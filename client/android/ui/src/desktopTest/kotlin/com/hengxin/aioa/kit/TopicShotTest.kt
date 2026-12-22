@@ -23,6 +23,8 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.Reactions
+import com.hengxin.aioa.ui.chat.ReactionRow
 import com.hengxin.aioa.ui.chat.Topic
 import com.hengxin.aioa.ui.chat.TopicCard
 import com.hengxin.aioa.ui.chat.TopicCardView
@@ -136,9 +138,14 @@ private fun StreamRoom(unfolded: Set<Long>) {
     ChatRoom(room, handler, "AIOA 开发群", count = 5, actions = { TopicEntry(2) {} })
 }
 
+private val TOPIC_RX = mapOf(
+    "t1" to """[{"emoji":"👀","users":[{"id":"bot","name":"小明的助手"}]}]""",
+    "t2" to """[{"emoji":"👍","users":[{"id":"ming","name":"小明"},{"id":"me","name":"HX"},{"id":"hong","name":"小红"}]},{"emoji":"🎉","users":[{"id":"hong","name":"小红"}]}]""",
+)
+
 /** 议题内页: 顶上议题卡 (展开, 带改动记录), 议题里的消息, 输入框上方 "发到议题"。 */
 @Composable
-private fun TopicRoom(plus: Boolean = false) {
+private fun TopicRoom(plus: Boolean = false, react: Boolean = false) {
     val room = remember {
         ChatRoomState(ME) { "12:40" }.apply {
             listOf(
@@ -162,6 +169,8 @@ private fun TopicRoom(plus: Boolean = false) {
             override fun avatar(who: Who) = whoFace(who)
             // 接入 Agent (#844): 议题页 + 里, 与群聊页同一处 (TopicPages 的 extras)
             override fun extras() = listOf(ChatAction("agent", "接入 Agent") {})
+            // 表情反应 (#999): 议题内页同群聊那一行 (TopicPages 的 below / reactTop)
+            override fun after(msg: ChatMsg): (@Composable () -> Unit)? = TOPIC_RX[msg.id]?.takeIf { react }?.let { l -> { ReactionRow(Reactions.parse(l), ME.id, {}, {}) } }
         }
     }
     ChatRoom(
@@ -270,6 +279,15 @@ class TopicShotTest {
     }) { TopicRoom() }
 
     @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }
+
+    // 议题里的消息也有表情条 (#999): 我贴过的 👍 高亮, 两条各一个 谁贴了
+    private fun roomReact(dark: Boolean, name: String) = shot(name, dark = dark, test = {
+        onAllNodesWithText(Reactions.WHO_TITLE, useUnmergedTree = true).assertCountEquals(2)
+    }) { TopicRoom(react = true) }
+
+    @Test fun 议题内页_表情_亮色() = roomReact(false, "12-room-reactions-light")
+
+    @Test fun 议题内页_表情_暗色() = roomReact(true, "12-room-reactions-dark")
 
     @Test fun 议题内页_加号接入Agent() = shot("11-room-plus-agent", test = { onNodeWithText("接入 Agent").assertExists() }) { TopicRoom(plus = true) }
 

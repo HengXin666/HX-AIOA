@@ -1,14 +1,13 @@
 import { CLIENT_KINDS, CLIENT_LABELS, PLUGIN_CATEGORIES } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Card } from "@hx/ui/ui/card";
 import { Input } from "@hx/ui/ui/input";
-import { Search } from "lucide-react";
-import { useMemo, useState, type MouseEvent } from "react";
+import { Search, SearchX } from "lucide-react";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import type { PluginItem } from "../../../core/plugins";
 import { ADMIN_STATES, EMPTY_FILTER, FEATS, STATES, categoryCounts, facetsOf, filterPlugins, type Feat, type MarketFilter, type MarketState } from "./filter";
 import { FitBadge, PluginIcon, facetBits, stateOf } from "./parts";
-import { KitChips } from "../../kit";
+import { KitChips, KitQuiet } from "../../kit";
 
 const MAX_CARD_TAGS = 3;
 
@@ -24,7 +23,7 @@ export function MarketGrid({ items, admin, owner, onOpen, onMenu }: { items: Plu
   const devs = shown.filter((p) => p.dev);
   const rest = shown.filter((p) => !p.dev);
   return (
-    <section className="flex flex-col gap-3">
+    <section className="grid gap-4">
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="pl-9" placeholder="搜索名字, 简介, 标签" value={f.q} onChange={(e) => set({ q: e.target.value })} />
@@ -36,12 +35,16 @@ export function MarketGrid({ items, admin, owner, onOpen, onMenu }: { items: Plu
         <KitChips label="状态" all="全部状态" value={f.state} onChange={(state) => set({ state })} options={states.map((s) => ({ value: s, label: s === "mine" && owner ? "已安装 / 启用" : STATES[s] }))} />
       </div>
       {!shown.length && (
-        <Card className="flex flex-col items-center gap-2 p-6 text-sm text-muted-foreground">
-          没有符合条件的插件。
-          <Button size="sm" variant="outline" onClick={() => setF(EMPTY_FILTER)}>
-            清除筛选
-          </Button>
-        </Card>
+        <MarketEmpty
+          icon={<SearchX />}
+          title="没有符合条件的插件"
+          hint="换个关键词, 或放宽筛选。"
+          action={
+            <Button size="sm" variant="outline" onClick={() => setF(EMPTY_FILTER)}>
+              清除筛选
+            </Button>
+          }
+        />
       )}
       {devs.length > 0 && <Grid title="开发中" list={devs} onOpen={onOpen} onMenu={onMenu} />}
       {rest.length > 0 && <Grid title={devs.length ? "市场" : undefined} list={rest} onOpen={onOpen} onMenu={onMenu} />}
@@ -51,8 +54,8 @@ export function MarketGrid({ items, admin, owner, onOpen, onMenu }: { items: Plu
 
 function Grid({ title, list, onOpen, onMenu }: { title?: string; list: PluginItem[]; onOpen: (id: string) => void; onMenu?: OnMenu }) {
   return (
-    <div className="flex flex-col gap-2">
-      {title && <h3 className="px-1 text-xs font-medium text-muted-foreground">{title}</h3>}
+    <div className="grid gap-2">
+      {title && <h3 className="px-1 text-sm font-medium">{title}</h3>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((p, i) => (
           <PluginCard key={p.id} p={p} i={i} onOpen={() => onOpen(p.id)} onMenu={onMenu?.(p)} />
@@ -67,7 +70,7 @@ function PluginCard({ p, i, onOpen, onMenu }: { p: PluginItem; i: number; onOpen
   const source = p.sourceName ?? p.allowed?.source;
   const tags = [...(p.category ?? []), ...(p.tags ?? []).map((t) => `#${t}`)].slice(0, MAX_CARD_TAGS + (p.category?.length ?? 0));
   return (
-    <button type="button" onClick={onOpen} onContextMenu={onMenu} className="flex h-full flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-left transition-colors hover:border-ring/60 hover:bg-muted/40">
+    <button type="button" onClick={onOpen} onContextMenu={onMenu} className="flex h-full flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-left shadow-sm transition-colors hover:border-ring/60">
       <span className="flex items-start gap-3">
         <PluginIcon name={p.icon || "puzzle"} url={p.iconUrl} i={i} size="md" />
         <span className="min-w-0 flex-1">
@@ -97,5 +100,16 @@ function PluginCard({ p, i, onOpen, onMenu }: { p: PluginItem; i: number; onOpen
         <FitBadge fit={p.client} />
       </span>
     </button>
+  );
+}
+
+/** 市场的两种空态 (#925, 对照 hxoa 面板 EmptyState): 虚线框里放 KitQuiet, 圆底图标 + 标题 + 说明 (+ 一个动作) */
+export function MarketEmpty({ icon, title, hint, action }: { icon: ReactNode; title: string; hint: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-dashed border-border">
+      <KitQuiet size="page" icon={icon} hint={hint} action={action}>
+        {title}
+      </KitQuiet>
+    </div>
   );
 }

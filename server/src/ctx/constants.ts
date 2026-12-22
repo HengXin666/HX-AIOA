@@ -34,7 +34,8 @@ export const TEXT_PLAIN = "text/plain; charset=utf-8";
 export const NEWEST = "newest";
 
 export const ERR_CTX_TOKEN = "外接令牌无效或已过期";
-export const ERR_CTX_PERM = "外接令牌没有这个权限";
+/** 403 说清缺哪项权限与怎么拿 (#998)。 */
+export const errCtxPermMissing = (perm: string) => `外接令牌缺少 ${perm} 权限: 请颁发人给这把令牌加上 ${perm}, 或换一把有 ${perm} 的令牌 (hxaioa ctx me 看本令牌权限)`;
 export const ERR_CTX_ROOM = "群不在外接令牌的范围内, 或已关闭外接";
 // 跨群读防泄漏 (#723)
 export const ERR_CTX_TASK_ROOM = "--task 的群不在这把令牌的范围内";

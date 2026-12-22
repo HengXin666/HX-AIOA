@@ -24,6 +24,8 @@ import { upload } from "./files";
 import { Outbox } from "./outbox";
 import { seenOf, unreadState, type UnreadGap } from "./unread";
 import { inTopic, streamPos } from "./topic-model";
+// 表情反应 (#999 片2) 跟着聊天一起订推送, 群聊页还没打开时别人贴的也收得到
+import "./reactions";
 
 export type Message = Exclude<Envelope, { kind: "metric" }>;
 // synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读

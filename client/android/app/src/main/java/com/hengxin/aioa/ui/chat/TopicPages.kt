@@ -36,6 +36,7 @@ import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
+import com.hengxin.aioa.proto.Reactions
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage
@@ -94,11 +95,19 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     var closing by remember { mutableStateOf(false) }
     var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    // 谁贴了 (#999): 消息序号与点开的那种表情
+    var whoFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val reload: suspend () -> Unit = {
         tps.page(group, id).onSuccess { (t, msgs) -> topic = t; loaded = msgs; head = msgs.isEmpty(); error = null }.onFailure { error = it.message }
         tps.edits(group, id).onSuccess { edits = it }
     }
     LaunchedEffect(id) { reload() }
+    // reaction 帧 (#999): 群流那份由 GroupReactions 换, 议题自己拉的 loaded 在这里换
+    LaunchedEffect(id) { GroupReactions.frames.collect { f -> loaded = GroupReactions.withReactions(loaded, f.seq, f.raw) } }
+    val rxOf: (Long) -> String? = { seq -> (loaded + g.messages).firstOrNull { it.seq == seq }?.reactions }
+    val react: (Long, String) -> Unit = { seq, e ->
+        GroupReactions.toggle(scope, context, seq, e, rxOf(seq)) { r -> loaded = GroupReactions.withReactions(loaded, seq, r); GroupReactions.show(g, seq, r) }
+    }
     // 回群流定位: 关掉议题 (也离开列表) 再翻到那条
     fun toGroup(seq: Long) { tps.close(); g.page = ChatPage.CHAT; g.jumpTo(seq) }
     // 群流里同 id 的议题卡换了新版 (别人或 Agent 改卡, 结议题): 换上并重读改动记录
@@ -134,6 +143,17 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             },
         ),
         onMoreMenu = { g.page = ChatPage.SETTINGS },
+        // 表情反应同群聊 (#999, 切点 ui.chat.message.reactions / ui.chat.message.react.pick)
+        below = { m ->
+            val rx = if (m.deleted == null) Reactions.parse(m.reactions) else emptyList()
+            if (rx.isEmpty()) null
+            else ({
+                androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
+                    ReactionRow(rx, Me.uid, { e -> react(m.seq, e) }, { e -> whoFor = m.seq to e })
+                }
+            })
+        },
+        reactTop = { m, close -> if (m.deleted != null || m.seq <= 0 || m.systemLine) null else ({ ReactPickRow(Reactions.parse(m.reactions), Me.uid) { e -> react(m.seq, e); close() } }) },
         mention = { if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") },
     )
     val handler = object : ChatRoomHandler by base {
@@ -202,6 +222,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
         { closing = false }, label = "结论", placeholder = "这件事最后怎么样了", confirmLabel = "结议题", description = "结论作为一条消息发回群流, 议题标为已结。",
         extra = { TopicReleaseRows(releasing, picks) },
     )
+    whoFor?.let { (seq, e) -> ReactWhoSheet(Reactions.parse(rxOf(seq)), Me.uid, e) { whoFor = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     removing?.let { m ->
         KitConfirm(true, "删除这条消息?", onConfirm = { g.remove(m, MessageDb.LOCAL_MODE); removing = null }, onDismiss = { removing = null }, description = "只从本机删除, 议题里其他人仍能看到。", action = "删除", danger = true)

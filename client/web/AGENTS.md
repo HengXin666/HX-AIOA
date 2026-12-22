@@ -187,4 +187,4 @@ cd client/web && node --import tsx src/ui/resources/host-model.check.ts  # 主�
 pnpm -C client/web build
 ```
 
-界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。合入前另一个 agent 按 skill `.agents/skills/hx-aioa-ixd-review` 只看截图做交互评审 (含第 7 问: 有没有切点, #578), 结果作为 `## 交互评审` 评论发在 PR 上, CI `ixd-gate` 没有它不准合 (#502)。
+界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。交互评审已下线 (#1009, 主人 2026-12-22 一律放行): 合入不再要 `## 交互评审` 评论, CI `ixd-gate` 只核出处与功能阐述 (含 `### 切点`, #578)。

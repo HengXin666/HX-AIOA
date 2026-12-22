@@ -173,14 +173,27 @@ export class Sockets {
     const v1 = JSON.stringify({ t: "ev", ev });
     const legacy = JSON.stringify(toMsgFrame(ev));
     const grp = groupOf(ev);
-    const { owner, byUid } = this.idx();
-    const members = byUid.size && grp ? [...this.audience(ev)].flatMap((u) => byUid.get(u) ?? []) : [];
-    const conns = grp && this.hidden(grp) ? members : [...owner, ...members];
     let n = 0;
-    for (const { ws, a } of conns) if (trySend(ws, a.proto === PROTO_V1 ? v1 : legacy)) n += 1;
+    for (const { ws, a } of this.evConns(ev)) if (trySend(ws, a.proto === PROTO_V1 ? v1 : legacy)) n += 1;
     // CLI 长连: 只给能读这个群的, 不计入送达 (送达只看人的设备)
     if (grp) for (const ws of this.listeners(grp)) trySend(ws, v1);
     return n;
+  }
+
+  /** 跟着某条消息的轻量帧 (表情反应 #999): 收的人同这条的 ev 帧, 只给 v1 连接。 */
+  toEvAudience(ev: Envelope, frame: unknown): void {
+    const text = JSON.stringify(frame);
+    const grp = groupOf(ev);
+    for (const { ws, a } of this.evConns(ev)) if (a.proto === PROTO_V1) trySend(ws, text);
+    if (grp) for (const ws of this.listeners(grp)) trySend(ws, text);
+  }
+
+  // 一条消息的收件连接: 主人 (群对主人不隐藏时) 加群成员的; 子号只查本群成员
+  private evConns(ev: Envelope): Conn[] {
+    const grp = groupOf(ev);
+    const { owner, byUid } = this.idx();
+    const members = byUid.size && grp ? [...this.audience(ev)].flatMap((u) => byUid.get(u) ?? []) : [];
+    return grp && this.hidden(grp) ? members : [...owner, ...members];
   }
 
   /** 主人看不到的群 (别人之间的单聊, 别的账号自己的通知群): 主人的推送与兜底推送都不含它。 */

@@ -133,7 +133,7 @@ class LinkService : Service(), LinkSocket.Listener {
 
     override fun onFrame(frame: ServerFrame) {
         LinkStats.hit(LinkStats.Key.RX)
-        val used = frame is ServerFrame.Welcome || frame is ServerFrame.Msg || frame is ServerFrame.Ev || frame is ServerFrame.Task || frame is ServerFrame.Sent ||
+        val used = frame is ServerFrame.Welcome || frame is ServerFrame.Msg || frame is ServerFrame.Ev || frame is ServerFrame.Task || frame is ServerFrame.Sent || frame is ServerFrame.Reacted ||
             (frame is ServerFrame.ChatSync && frame.faces.isNotEmpty())
         if (!used) LinkStats.hit(LinkStats.Key.RX_UNUSED)
         if (DebugReport.enabled(this)) LinkLog.add(this, "收到 ${frame.javaClass.simpleName}${if (used) "" else " (后台用不到)"}")
@@ -153,6 +153,8 @@ class LinkService : Service(), LinkSocket.Listener {
             is ServerFrame.Msg -> if (store(frame) && !AioaApp.uiForeground(application) && !quiet(frame)) notifier.message(frame)
             is ServerFrame.Ev -> if (frame.ev.kind != Constants.KIND_METRIC) onEvent(frame.ev)
             is ServerFrame.Task -> notifier.task(frame.task)
+            // 表情反应 (#999): 只改库里那条, 不响铃
+            is ServerFrame.Reacted -> io.execute { db.setReactions(frame.frame.seq, frame.frame.raw) }
             // 有人换了头像 (#468): 记下的成员头像跟着改, 之后的通知用新图
             is ServerFrame.ChatSync -> if (frame.faces.isNotEmpty()) io.execute { AvatarIndex.addMembers(this, frame.faces) }
             else -> Unit

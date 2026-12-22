@@ -448,17 +448,25 @@
     "server/src/ctx/register.ts": "agent.register.allow",
     "cli/src/ctx-handoff.mjs": "agent.handoff.save",
     "cli/src/ctx-kb.mjs": "ws.knowledge.search",
+    "cli/src/ctx-await.mjs": "写死: 派活后挂起等回复 (#998 切片3), 只读现有 ctx 读接口 (GET /ctx/messages, /ctx/topics/<id>), 能读什么由服务端令牌范围与过滤器决定; 本地只按 seq 游标, 是不是自己发的与调用方给的 --from 判断有没有回复, 无服务端可切的判定",
     "cli/src/ctx-update.mjs": "写死: 外接令牌的 hxaioa update, 应有版本由服务端 ctx/me 的 cli (协议 CLI_VERSION) 定, 本地只照它装 GitHub release cli-v<版本> 并校验 sha256 (复用 update.mjs 的 selfInstall), 与群密钥路径同一安全规则, 无可切的判定",
     "server/src/ctx/kb.ts": "ws.knowledge.search",
     "server/src/hxoa/kb.ts": "ws.knowledge.search",
     "protocol/src/v1/kb.ts": "ws.knowledge.search",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/KbRefs.kt": "ws.knowledge.cite",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Reactions.kt": "ui.chat.message.reactions",
     "client/web/src/ui/chat/KbRefs.tsx": "ws.knowledge.cite",
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/chat/KbRefView.kt": "ws.knowledge.cite",
     "protocol/src/v1/agent-handoff.ts": "ui.chat.agents.group",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentGroups.kt": "ui.chat.agents.group",
     "cli/src/ctx-dispatch.mjs": "ctx.dispatch.send",
+    "cli/src/ctx-bridges.mjs": "写死: #998 片5 只读监控命令, 取 /ctx/bridges 与 /ctx/agents 合并成表, 不做决策不改状态",
+    "protocol/src/v1/ctx-bridges.ts": "写死: #998 片5 监控状态判定纯函数, 进行中沿用 ctxBridgeTurnOpen (agent.mention.work 同一判定), 只读不改行为",
+    "server/src/ctx/bridges.ts": "写死: #998 片5 只读汇总颁发人的桥接令牌与最近一回合转发, 不碰网关不写库",
     "cli/src/ctx-mcp.mjs": "ctx.dispatch.send",
+    "cli/src/ctx-failover.mjs": "agent.dispatch.fail",
+    "cli/src/ctx-swap.mjs": "agent.dispatch.fail",
+    "cli/src/route.mjs": "写死: #998 片4 本机命令失败后换出口 / 换账号重跑, 出口与账号顺序全由调用方 --proxy / --profiles (或环境变量) 给, 分类复用片2 failCause, 不改服务端行为, 无服务端可切的判定",
     "protocol/src/v1/msg-conv.ts": "ui.chat.message.fold-into-card",
     "client/web/src/ui/chat/quote-chain.ts": "ui.chat.composer.mention",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgConv.kt": "ui.chat.message.fold-into-card",
@@ -501,7 +509,19 @@
     "server/src/bgm/cast.ts": "hengxin666.bgm.view",
     "server/src/bgm/person.ts": "hengxin666.bgm.person",
     "server/src/bgm/graph.ts": "写死: 关联条目按关系分组成图谱节点的纯函数, 无出网无存储",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms",
+    "protocol/src/v1/reaction.ts": "message.reaction.set",
+    "server/src/reactions.ts": "message.reaction.set",
+    "client/web/src/core/react-model.ts": "写死: 表情反应纯逻辑 (#999 片2), 群聊消息行唯一实现, 接口地址集中一处, 不引新切面",
+    "client/web/src/core/reactions.ts": "写死: 表情反应接真接口与推送 (#999 片2), 只把 react-model 接到 api 与 link, 不引新切面",
+    "cli/src/ctx-react.mjs": "写死: CLI 表情反应 (#999 片3) 只照服务端接口贴 / 取消 / 查并打印, 不在本地加规则; 谁能贴由服务端片1 定",
+    "protocol/src/v1/push-bot.ts": "bot.send",
+    "server/src/push-bot/points.ts": "bot.send",
+    "server/src/push-bot/api.ts": "bot.send",
+    "server/src/push-bot/model.ts": "bot.send",
+    "server/src/push-bot/rate.ts": "写死: 429 回应补 Retry-After 头的纯函数, 按自然分钟算剩余秒数, 不改限速判定",
+    "server/src/push-bot/constants.ts": "写死: 推送机器人的报错文案与默认图形常量",
+    "client/web/src/ui/chat/connect/PushBots.tsx": "bot.send"
   },
   "raise": {
     "AGENT_KINDS": {
@@ -514,6 +534,12 @@
       "server/src/ctx/mention.ts": {
         "to": 1,
         "理由": "在线改权限 (#882) 与颁发用同一条 kind 允许集校验, 只拦非法组合; 收窄仍走切点 agent.grant.scope, 插件可收紧"
+      }
+    },
+    "authorOf": {
+      "server/src/reactions.ts": {
+        "to": 1,
+        "理由": "表情反应 (#999) 记贴的人用发送者同一个账号 id (同撤回 recall.ts), 只读身份不改权限; 贴不贴仍过切点 message.reaction.set"
       }
     }
   }

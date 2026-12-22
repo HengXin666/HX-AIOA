@@ -39,7 +39,8 @@ function oldDb(opts: { allow?: boolean } = {}) {
   put(CH, { id: "t-1", title: "调研", state: "open", prio: 3, src: 7, note: "先看", created: 100, updated: 200 });
   put(CH, { id: "t-2", title: "做完的", state: "done", prio: 2, created: 101, updated: 300 });
   put("other_grp", { id: "t-1", title: "别的群", state: "doing", prio: 1, created: 102, updated: 400 });
-  return { sql, chats };
+  // 升级后是新的 DO 实例: 群资料缓存 (#1000) 从库里重新读, 不带造数据时那个实例的内存
+  return { sql, chats: new ChatStore(sql) };
 }
 
 test("迁移: 旧表搬进 pdata, 旧 id 全部改成新 id, 群与工作台不改名, 旧表删掉", () => {

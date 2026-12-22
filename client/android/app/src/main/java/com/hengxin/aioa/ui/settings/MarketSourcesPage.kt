@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitMenuBox
 import android.content.Context
@@ -19,8 +21,11 @@ import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.net.Api
@@ -85,7 +90,7 @@ private suspend fun call(context: Context, method: String, path: List<String>, b
 private fun time(ts: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(ts))
 
 private fun stateOf(s: MarketSource) = when {
-    s.error != null -> "拉取失败: ${s.error}"
+    s.error != null -> s.error
     s.at > 0 -> "${s.count} 个插件 · ${time(s.at)} 拉取" + if (s.skipped.isEmpty()) "" else " · 跳过 ${s.skipped.joinToString("; ")}"
     else -> "还没拉取"
 }
@@ -124,18 +129,29 @@ fun MarketSourcesPage(onBack: () -> Unit) {
             busy = false
         }
     }
-    LaunchedEffect(Unit) { val r = call(context, "GET", listOf(PATH_SOURCES)); list = parse(r.body); error = r.error }
+    // 第一次取: 失败时列表留空 (null), 页面出 KitError + 重试
+    suspend fun first() { val r = call(context, "GET", listOf(PATH_SOURCES)); if (r.error != null) error = r.error else list = parse(r.body) }
+    LaunchedEffect(Unit) { first() }
     val sources = list.orEmpty().filter { !it.local }
     val imports = list.orEmpty().firstOrNull { it.local }?.imports.orEmpty()
-    SettingsPageFrame("市场源", onBack) {
-        Paragraph("市场源填 GitHub 仓库首页或目录链接 (根目录或 plugins/ 下有 index.json), 私有仓库由主人添加。不想建源时可以导入单个插件: 给插件目录链接, 或粘贴 plugin.json 与提示词。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。", c.textSecondary, BODY_SP)
+    // #925 安卓片 A4 (对齐 Web 来源页与 hxoa 面板): 立即刷新全部在顶栏右侧, 说明收短; 拉取失败是行上的标签, 次行原因原样
+    val refresh = PageAction("立即刷新全部", "refresh-cw", active = busy, enabled = !busy && list != null) { run { call(context, "POST", listOf(PATH_REFRESH), JSONObject()) } }
+    SettingsPageFrame("市场源", onBack, action = refresh) {
+        Paragraph("市场源填 GitHub 仓库或目录链接 (根目录或 plugins/ 下有 index.json), 不想建源时可以导入单个插件。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。", c.textSecondary, BODY_SP)
+        // #925 安卓片 A2: 列表还没取到就失败是 KitError + 重试, 取的时候是骨架; 已有列表后的失败仍是一行
+        if (list == null) {
+            val err = error
+            if (err == null) KitLoading()
+            else SettingsGroup { KitError(err, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), title = "市场源没取到", onRetry = { error = null; scope.launch { first() } }) }
+            return@SettingsPageFrame
+        }
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         SettingsGroup("市场源", action = { TopBarSquare("plus", { adding = AddKind.SOURCE }, label = "添加市场源") }) {
             sources.forEach { s ->
-                val tag = when { s.official -> "官方"; s.private -> "私有"; else -> "" }
+                val tag = when { s.error != null -> "拉取失败"; s.official -> "官方"; s.private -> "私有"; else -> "" }
                 RowWithMenu(
                     s.name, stateOf(s), tag, if (s.official) "shield-check" else "globe",
-                    metaColor = if (s.error != null) c.danger else null, enabled = !s.official && !busy,
+                    statusColor = if (s.error != null) c.danger else null, enabled = !s.official && !busy,
                 ) { listOf(KitMenuItem(REMOVE, "trash-2", danger = true) { dropping = Drop.Source(s) }) }
                 if (s.private) {
                     val cur = when { !s.trust -> Trust.OFF; s.trustMajor -> Trust.MAJOR; else -> Trust.ON }
@@ -158,15 +174,12 @@ fun MarketSourcesPage(onBack: () -> Unit) {
             }
         }
         SettingsGroup("本地导入", action = { TopBarSquare("plus", { adding = AddKind.LINK }, label = "导入插件") }) {
-            if (imports.isEmpty()) KitQuiet("还没有导入的插件", icon = "puzzle")
+            if (imports.isEmpty()) KitQuiet("还没有导入的插件", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), icon = "puzzle")
             imports.forEach { p ->
                 RowWithMenu(p.name, "${p.id} · ${time(p.at)} 导入", p.version, "puzzle", enabled = !busy) {
                     listOf(KitMenuItem(REMOVE, "trash-2", danger = true) { dropping = Drop.Import(p) })
                 }
             }
-        }
-        SettingsGroup {
-            ActionRow("立即刷新全部", "refresh-cw", enabled = !busy) { run { call(context, "POST", listOf(PATH_REFRESH), JSONObject()) } }
         }
         adding?.let { kind -> MarketAddDialog(kind, { adding = null }) { scope.launch { reload() } } }
         KitConfirm(
@@ -187,18 +200,17 @@ fun MarketSourcesPage(onBack: () -> Unit) {
     }
 }
 
-/** 一行 (玻璃图标, 名称, 次行状态, 右侧标签) + 行尾 ⋯ 菜单; enabled 为假时不可点, 不画 ⋯。 */
+/** 一行 (玻璃图标, 名称, 次行状态, 右侧标签, 失败时标签危险色) + 行尾 ⋯ 菜单; enabled 为假时不可点, 不画 ⋯。 */
 @Composable
 private fun RowWithMenu(
     title: String, meta: String, status: String, icon: String,
-    metaColor: Color? = null, enabled: Boolean = true,
+    statusColor: Color? = null, enabled: Boolean = true,
     menu: () -> List<KitMenuItem>,
 ) {
     val end: (@Composable () -> Unit)? = if (enabled) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null
     KitMenuBox(menu, alignEnd = true) { open ->
         val click: (() -> Unit)? = if (enabled) open else null
-        // 拉取失败时次行用危险色, 平时用 KitRow 默认的淡色
-        if (metaColor != null) KitRow(title, meta, status = status, subColor = metaColor, lead = { GlassGlyph(icon) }, end = end, onClick = click)
-        else KitRow(title, meta, status = status, lead = { GlassGlyph(icon) }, end = end, onClick = click)
+        // 拉取失败时右侧状态 "拉取失败" 用危险色 (#925 A4), 次行是原因原样
+        KitRow(title, meta, status = status, statusColor = statusColor, lead = { GlassGlyph(icon) }, end = end, onClick = click)
     }
 }

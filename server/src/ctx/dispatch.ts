@@ -10,7 +10,7 @@ import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "..
 import type { Core } from "../core";
 import { say } from "../prompts/book";
 import { ApiFail, json, readJson } from "../http";
-import { CTX_TEXT_MAX, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
+import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT } from "./constants";
 import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
 import { issueAs } from "./grants-api";
 import { bad, guardedReader, roomDenied } from "./read";
@@ -35,7 +35,7 @@ const idOk = (v: unknown): v is string => typeof v === "string" && v.trim().leng
 
 /** 颁发人的网关服务: 要 dispatch 权限, 颁发人开着云 Agent 插件。 */
 function serviceOf(core: Core, g: CtxGrant): CloudAgentService {
-  if (!g.perms.includes(PERM)) throw forbidden(ERR_CTX_PERM);
+  if (!g.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
   if (!core.l2a.on(CLOUD_AGENT_PLUGIN, g.uid)) throw forbidden(ERR_NO_GATEWAY);
   return (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
 }
@@ -256,16 +256,17 @@ export async function patchAgent(c: CtxReq): Promise<Response> {
  * 上游明确拒了 (4xx, 没送达) 删掉记录可再发; 结果不明 (连不上 / 超时 / 上游 5xx, 网关可能已收下) 记下这个失败原样回, 不再重发。
  * 全站一个 Hub DO, 放内存够用 (CLI 的重试都在一两分钟内); DO 换实例后记录丢失, 同一 cid 会再发一次。
  */
-type Sent = { at: number; done: Promise<CtxDispatched>; settled?: boolean };
+type Sent = { at: number; done: Promise<object>; settled?: boolean };
 const sentByCid = new Map<string, Sent>();
 const ERR_UNSURE = "; 网关可能已经收下, 同一 cid 不再重发, 先看网关会话确认";
 const unsure = (e: unknown) => !(e instanceof ApiFail) || e.status >= 500;
 
-export function dedupeSend(key: string | undefined, send: () => Promise<CtxDispatched>, now = Date.now()): Promise<CtxDispatched> {
+/** 命中同一 cid 回原结果并带 dup (#998), 调度方据此知道这次没有再发。发活 (#880) 与桥接接入共用。 */
+export function dedupeSend<T extends object>(key: string | undefined, send: () => Promise<T>, now = Date.now()): Promise<T & { dup?: true }> {
   for (const [k, v] of sentByCid) if (v.settled && now - v.at > CID_DEDUPE_MS) sentByCid.delete(k);
   if (!key) return send();
   const hit = sentByCid.get(key);
-  if (hit) return hit.done;
+  if (hit) return (hit.done as Promise<T>).then((r) => ({ ...r, dup: true as const }));
   const entry: Sent = { at: now, done: send() };
   entry.done = entry.done.then(
     (r) => ((entry.settled = true), r),
@@ -280,13 +281,13 @@ export function dedupeSend(key: string | undefined, send: () => Promise<CtxDispa
     },
   );
   sentByCid.set(key, entry);
-  return entry.done;
+  return entry.done as Promise<T>;
 }
 
 export async function dispatch(c: CtxReq): Promise<Response> {
   const { cid, ...req } = parse(await readJson(c.req));
   const key = cid ? `${c.grant.id}\n${cid}` : undefined;
-  return json(await dedupeSend(key, () => dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core))));
+  return json(await dedupeSend<CtxDispatched>(key, () => dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core))));
 }
 
 export const dispatchReply = async (c: CtxReq) => json(await dispatchPoint(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId: decodeURIComponent(c.params[0] ?? "") }, replyCore(c.core)));
@@ -306,7 +307,8 @@ function parseBridge(raw: unknown): CtxDispatchBridgeReq {
   if (b.topic !== undefined && !(typeof b.topic === "number" && Number.isSafeInteger(b.topic) && b.topic > 0)) throw bad(ERR_TOPIC);
   const name = typeof b.name === "string" ? b.name.trim() : "";
   if (!CTX_AGENT_NAME_RE.test(name)) throw bad(`name 必填: ${CTX_AGENT_NAME_HINT}`);
-  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), name, ...(b.workspace === true ? { workspace: true } : {}) };
+  if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
+  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), name, ...(b.workspace === true ? { workspace: true } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
 }
 
 /** ctx.dispatch.bridge 的 core: 以颁发人名义给网关 Agent 颁桥接令牌 (范围 = 群或议题), 接入说明 (含它自己的 ctx 令牌与工作区登录) 由服务端直送到它账号的新对话; 调度方拿不到令牌明文。送不到收回令牌, 502。 */
@@ -396,9 +398,11 @@ export const bridgeCore =
   };
 
 export async function dispatchBridge(c: CtxReq): Promise<Response> {
-  const req = parseBridge(await readJson(c.req));
-  if (!c.grant.perms.includes(PERM)) throw forbidden(ERR_CTX_PERM);
+  const { cid, ...req } = parseBridge(await readJson(c.req));
+  if (!c.grant.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
   // 调度令牌自己读不到的群不能往里接人 (同读接口过 agent.read.guard)
   if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
-  return json(await dispatchPoint(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url)));
+  // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明
+  const key = cid ? `${c.grant.id}\nbridge\n${cid}` : undefined;
+  return json(await dedupeSend<CtxDispatchBridged>(key, () => dispatchPoint(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url))));
 }

@@ -4,6 +4,7 @@ import { DM_PROJECT_ID, NOVICE_WORKSPACE_ID, dmChannel, parseClientFrame, type P
 import { chatSend } from "../src/chat-send";
 import { PROTO_V1 } from "../src/constants";
 import { MY_PROJECT_ID, SETTING_CHAT_FOLDERS } from "../src/projects/constants";
+import { homeOrphans } from "../src/projects/home";
 import { migrateProjects } from "../src/projects/migrate";
 import { roleIn } from "../src/room-access";
 import type { Attachment } from "../src/sockets";
@@ -131,4 +132,21 @@ test("迁移: 旧域的群平铺进我的项目, 之后删掉 chatFolders, 每�
   settings = { ...settings, [SETTING_CHAT_FOLDERS]: [{ name: "旧端写回", groups: ["g2"] }] };
   assert.equal(await run(users), false);
   assert.deepEqual(Object.keys(settings), ["tz"]);
+});
+
+test("迁移都做完后的唤醒 (#1000): 不读账号表, 不扫群资料回填; 回填交给每日清理", async () => {
+  const t = chatCore(["u_a"]);
+  let settings: Record<string, unknown> = {};
+  const config = { settings: async () => settings, patchSettings: async (p: Record<string, unknown>) => ((settings = { ...settings, ...p }), settings) };
+  let reads = 0;
+  const users = () => (reads++, [OWNER_UID, "u_a"].map((id) => ({ id, role: id === OWNER_UID ? "owner" : "member" })));
+  const run = () => migrateProjects({ projects: t.projects, config: config as never, chats: t.chats }, t.sql, (fn) => fn(), users);
+  assert.equal(await run(), true);
+  assert.equal(reads, 1);
+  t.chats.replaceChat({ channel: "loose", updated: 1 });
+  assert.equal(await run(), false);
+  assert.equal(reads, 1);
+  assert.equal(t.projects.placeOf("loose"), null);
+  assert.deepEqual(homeOrphans({ chats: t.chats, projects: t.projects }), ["loose"]);
+  assert.equal(t.projects.projectOf("loose"), MY_PROJECT_ID);
 });

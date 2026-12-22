@@ -180,6 +180,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         if (frame is ServerFrame.AgentJoined) return com.hengxin.aioa.ui.groupinfo.AgentJoins.put(frame)
         if (frame is ServerFrame.Presence) return groups.presence.apply(frame)
         if (frame is ServerFrame.Online) return com.hengxin.aioa.ui.chat.PeopleOnline.apply(frame)
+        if (frame is ServerFrame.Reacted) return com.hengxin.aioa.ui.chat.GroupReactions.onFrame(viewModelScope, getApplication(), groups, frame.frame)
         if (frame is ServerFrame.Prompts) return com.hengxin.aioa.ui.settings.PromptsState.onFrame(frame.item)
         if (frame is ServerFrame.PluginUpdate) {
             PluginEvents.bump()

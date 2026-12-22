@@ -74,7 +74,11 @@ sealed interface ServerFrame {
         val systemLine: Boolean = false,
         // 知识库引用 (#953): data.kb 原文 (JSON 数组), 群聊气泡下一行按 proto/KbRefs.kt 画
         val kb: String? = null,
+        // 表情反应 (#999): reactions 原文, 气泡下一行按 proto/Reactions.kt 画
+        val reactions: String? = null,
     ) : ServerFrame
+    /** 表情反应变了 (#999): 整条消息的 reactions 一起下发, 以它为准覆盖本地。 */
+    data class Reacted(val frame: ReactionFrame) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame
     data class Metric(val subject: String, val points: List<MetricPoint>, val history: Boolean) : ServerFrame
@@ -217,6 +221,7 @@ object Frames {
             "term_close" -> ServerFrame.TermClose(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "plugin_update" -> ServerFrame.PluginUpdate(o.optString("id"), o.optString("change"))
             "probe_update_status" -> ProbeStatusDecode.decode(o)?.let { ServerFrame.ProbeUpdate(it) }
+            Reactions.FRAME -> Reactions.frame(o)?.let { ServerFrame.Reacted(it) }
             "prompts" -> o.optJSONObject("item")?.let(PromptsDecode::item)?.let { ServerFrame.Prompts(it) }
             // 终端文件侧栏 (#206): fs_res / fs_data / fs_ack / fs_done / fs_cancel 原样交给 TermFs; dk_* 交给 TermDocker
             else -> when {

@@ -119,6 +119,13 @@ export class EventStore {
     return saved;
   }
 
+  /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
+  rewrite(ev: Envelope): boolean {
+    const n = this.sql.exec("UPDATE ev SET body = ? WHERE seq = ?", strip(ev), ev.seq).rowsWritten;
+    if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
+    return n > 0;
+  }
+
   get(id: string): Envelope | null {
     return first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE id = ?`, id).toArray());
   }

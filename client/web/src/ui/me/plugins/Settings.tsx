@@ -6,7 +6,8 @@ import type { PluginSettingItem } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { saveSettings, settingsOf } from "../../../core/plugin-ext";
-import { errText, Group } from "../parts";
+import { errText } from "../parts";
+import { KitBlock } from "../../kit";
 
 type Draft = Record<string, unknown>;
 const JSON_TYPES = ["object", "array"];
@@ -52,7 +53,7 @@ export function PluginSettings({ id }: { id: string }) {
     }
   };
   return (
-    <Group title="设置">
+    <KitBlock title="设置">
       {items.map((i) => (
         <label key={i.id} className="flex flex-col gap-1 text-sm">
           <span className="flex items-center justify-between gap-3">
@@ -66,6 +67,6 @@ export function PluginSettings({ id }: { id: string }) {
       <Button className="self-start" size="sm" disabled={busy || Object.keys(draft).length === 0} onClick={() => void save()}>
         {busy ? "保存中" : "保存设置"}
       </Button>
-    </Group>
+    </KitBlock>
   );
 }

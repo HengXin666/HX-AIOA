@@ -219,6 +219,36 @@ export const AOP_POINTS = {
     core: "core:pick-most-left-in-group (server/src/ctx/quota-watch.ts, 协议 quotaPick / quotaSwitchText / quotaStuckText)",
     issue: "#894",
   },
+  // CLI 派活失败 (#998 片2): 按原因 (无额度 / 网络 / 502 / 未确认) 定重试同一个, 换给谁, 还是放弃; core: 在 cli/src/ctx-failover.mjs
+  "agent.dispatch.fail": {
+    run: "client",
+    sync: false,
+    subject: "issuer",
+    input: { agent: ctx("CtxDispatchAgent"), cause: ctx("DispatchFailCause"), attempt: ctx("number"), candidates: list("QuotaCandidate[]") },
+    output: { retry: scalar("boolean?"), to: scalar("string?"), skip: scalar("boolean?") },
+    core: "core:retry-then-next-in-group (cli/src/ctx-failover.mjs, 协议 quotaPick)",
+    issue: "#998",
+  },
+  // 消息表情反应 (#999 片1): 贴或取消前过一遍, 可换表情或拦下; user 是贴的人 (账号或 Agent 来源); core: 在 server/src/reactions.ts
+  "message.reaction.set": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), seq: ctx("number"), user: ctx("ReactionUser"), emoji: scalar("string"), on: ctx("boolean") },
+    output: { skip: scalar("boolean?"), emoji: scalar("string?") },
+    core: "core:reaction-pass (server/src/reactions.ts, 协议 applyReaction)",
+    issue: "#999",
+  },
+  // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
+  "bot.send": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { bot: ctx("SourceInfo"), chat: ctx("string"), payload: scalar("PushBotPayload") },
+    output: { id: scalar("string"), seq: scalar("number?") },
+    core: "core:push-bot-send (server/src/push-bot/points.ts)",
+    issue: "#718",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

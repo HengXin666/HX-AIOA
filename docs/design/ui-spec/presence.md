@@ -109,7 +109,7 @@ cause 四种: `User` (本人亲手), `Remote` (服务端推来的别人的变化
 | 数字 / 主数字 | `A.none` (首值直接出) | `U.roll` (> 1/s 时 `U.instant`) | 所在卡 `E.ring` | `X.none` | still |
 | 角标 / 计数 | `A.pop(0.6, 中心)` | `U.roll` + `U.resize(snappy)`; 99+ 不滚 | `E.bump` | `X.pop(0.6)`; 打开会话时延到返回列表再播 | still |
 | 标签 / 芯片 / 徽章 | `A.pop(0.9)` | 选中 `U.tint`, 文字 `U.fade` | `E.bump` | `X.pop(0.9)` | still |
-| 头像 | `A.image` | 换图 `U.fade`; 离线 alpha `U.tint` | `E.bump` | `X.none` | still; Agent 工作中 `R.spin` 环 2600, 不做 bob |
+| 头像 | `A.image` | 换图 `U.fade`; 离线 alpha `U.tint` | `E.bump` | `X.none` | still; Agent 工作中 `R.spin` 环 2600 (`KitWorkingRing`, 环色只取令牌 info / chart-4 / chart-3, 大头像带三个跳点, 减弱动效时环静止), 不做 bob |
 | 在线点 | `A.none` (首屏直接是当前态) | `U.tint`; 标题栏里另加一次 `E.bump`, 3s 内反复只变色 | - | `X.none` | still |
 | 列表行 (`KitRow`, 会话行, 设置行) | `A.insert`; 首进屏 `A.none` | 次行 / 值 `U.fade` / `U.roll`, 高度 `U.resize` | `E.flash` | User `X.shrink` / Remote `X.fade` / 滑删 `X.dismiss` | still |
 | 会话行预览 | 随行 | 新预览 `U.fade`; 正在输入 `U.fade` 成强调色 "正在输入…" | 随行 | 随行 | still |
@@ -419,7 +419,7 @@ g) 编辑 / 替代 (`ia.md` G2, D7), 群消息流式 (`ia.md` G12) 跟 `ia.md` �
 | 附件上传 | 有 (`files.ts`) | "上传中 N%" 文字 | 气泡内进度环 `U.value` | 换环, 不闪百分比 |
 | 流式回复 | 云 Agent 有 (`CloudAgentStream.kt`); 群消息缺 (`ia.md` G12) | 云 Agent 有 live 块, 无光标 | `U.stream` + `R.cursor` | 群里的 Agent 流式跟 `ia.md` G12 |
 | 工具调用 | 云 Agent 有 (`CaBlock.Tool` 状态); Agent GUI 有 (ACP, 安卓未接) | 状态标签直接换 | 工具卡行 | 过渡与单一状态胶囊 (`motion.md` §3.7) |
-| Agent 状态 | 云 Agent 有; 群里的 Agent 只有 typing / listening (`ia.md` G7) | `CaAvatar` 环 + bob | 状态胶囊行 | §4.3 e; 去掉 bob |
+| Agent 状态 | 云 Agent 有; 群里的 Agent 只有 typing / listening (`ia.md` G7) | Web 已改 `KitWorkingRing`, 无 bob (#581); 安卓 `CaAvatar` 环 + bob | 状态胶囊行 | §4.3 e; 去掉 bob |
 | 审批 | 有 (任务 `UserAction`; Agent GUI `perm_req` / `perm_done`) | 任务: kit `TaskCard` 选项 (`AgentPage.kt`, `OverviewV2.kt`); Agent GUI 审批安卓未接 | 审批卡行 | 别处已处理时原位变结果 |
 | Agent 间 | 编排有 (`AgOrchChild`, #192); 群里 `mentions: agent:` | 无专门呈现 | 同对方气泡 + "A -> B" 头 | 头部样式 (`hx-ktui.md` Orchestra 系列) |
 | 摘要 / 报告 | 有 (`kind: report`, `digest` 日 / 周) | 周报对话框, HTML 卡 | 摘要卡行 | 摘要卡件 (数据卡规范) |

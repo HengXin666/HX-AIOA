@@ -19,6 +19,7 @@ import { MEMORY_ROUTES } from "./api-agent-memory";
 import { AGENT_NEXT_ROUTES } from "./api-agent-next";
 import { CHAT_DELETE_ROUTES } from "./api-chat-delete";
 import { RECALL_ROUTES } from "./recall";
+import { REACTION_ROUTES } from "./reactions";
 import { ROOM_ROUTES } from "./api-rooms";
 import { FILE_ROUTES } from "./files/api";
 import { DRIVE_ROUTES } from "./drive/api";
@@ -44,6 +45,8 @@ import { PROFILE_ROUTES } from "./profile";
 import { PROJECTS_ROUTES } from "./projects/routes";
 import { CTX_GRANT_ROUTES } from "./ctx/grants-api";
 import { PROMPT_ROUTES } from "./prompts/api";
+import { PUSH_BOT_ROUTES } from "./push-bot/api";
+import { rateLimited } from "./push-bot/rate";
 import { handleCtx, isCtxPath } from "./ctx/route";
 export { ctxParts } from "./ctx/wire";
 export { isCtxSocket, isCtxWs } from "./ctx/route";
@@ -76,7 +79,7 @@ import { FLOW_ROUTES } from "./workflow/flow-api";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { toMsgFrame } from "./legacy";
 
-const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...LEGACY_GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES];
+const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...LEGACY_GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES];
 // 内核路由 + 服务端插件的路由 (门控已由插件宿主包好); 每个 Hub 算一次
 const routesOf = new WeakMap<Core, Route[]>();
 function routes(core: Core): Route[] {
@@ -138,7 +141,7 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     if (isCtxPath(url.pathname)) return await handleCtx(core, req, url);
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));
-    if (!who.owner && !core.registry.allow(who.key)) return await early(req, fail(429, ERR_RATE, CODE_RATE_LIMITED));
+    if (!who.owner && !core.registry.allow(who.key)) return await early(req, rateLimited(fail(429, ERR_RATE, CODE_RATE_LIMITED)));
     if (!url.pathname.startsWith(API_V1) && !url.pathname.startsWith(PATH_AGENT_GUI)) return (await legacy(core, req, url, who)) ?? fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
     for (const r of routes(core)) {
       if (r.method !== req.method) continue;

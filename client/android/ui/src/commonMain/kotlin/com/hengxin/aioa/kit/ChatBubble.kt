@@ -75,6 +75,8 @@ import kotlinx.coroutines.launch
 // bubbles.css 490-496 网格: 头像 32 + 间距 8 + 气泡; 尾巴 (外露 9) 伸进这 8 里
 val CHAT_AVATAR = 32.dp
 private val AVATAR_GAP = 8.dp
+/** 气泡排法下气泡到行边的距离 (头像 + 间距): 气泡下一行 (表情, 投递状态) 按它对齐气泡, 同 Web。 */
+val CHAT_BUBBLE_INDENT = CHAT_AVATAR + AVATAR_GAP
 /** 具名切点 (#661, 同协议 POINT_MESSAGE_MENTION): 气泡正文里按消息 mentions (msg.at) 整段高亮 @; core: LiuliText 的 parseInline。 */
 const val POINT_MESSAGE_MENTION = "ui.chat.message.mention"
 private val BUBBLE_MAX = 264.dp
