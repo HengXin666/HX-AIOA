@@ -60,8 +60,8 @@ export function candidatesOf(list, origin, tried) {
 
 /**
  * 等它报到: 窗口内群 (议题) 里出现它发的消息 (服务端在它第一次用令牌时以它的名义发 "已接入") 算确认; 先读一次 (报到可能早于连上流), 再从读到的 head 起等流 (#1044)。
- * 同一条流上服务端推它的操作状态 (#1053): switching (换 IP 等新出口) 算还在送, 窗口顺延到 retryAt 之后再给满 seconds; failed 立即结束, 原因用服务端的。
- * 返回 { ok, op? }: op 是让它结束的那帧 failed。
+ * 同一条流上服务端推它的操作状态 (#1053): switching (换 IP 等新出口) 算还在送, 窗口顺延到 retryAt 之后再给满 seconds; failed 与 unacked (#1055, 网关收下 90 秒没开始) 立即结束, 原因用服务端的。
+ * 返回 { ok, op? }: op 是让它结束的那帧 failed / unacked。
  */
 export async function confirmed(p, body, grant, seconds, since, wait = streamWait) {
   const until = Date.now() + seconds * 1000;
@@ -75,7 +75,8 @@ export async function confirmed(p, body, grant, seconds, since, wait = streamWai
   let failed;
   const onOp = (o, ctl) => {
     if (o.agent !== grant.id) return;
-    if (o.state === "failed") return void ((failed = o), ctl.stop());
+    // unacked (#1055): 网关收下 90 秒上游还没开始, 不再等, 按未确认交给换人
+    if (o.state === "failed" || o.state === "unacked") return void ((failed = o), ctl.stop());
     if (o.state === "switching" && o.retryAt) ctl.extend(msOf(o.retryAt) + seconds * 1000);
   };
   const got = await wait(p, { cursor: head, filters, deadline: until, pick: (e) => mine({ from: e.from, name: e.fromName }), onOp }).catch(() => ({ events: [] }));

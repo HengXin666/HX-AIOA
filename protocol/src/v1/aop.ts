@@ -349,6 +349,16 @@ export const AOP_POINTS = {
     core: "core:stream-op (protocol ctxOpMatches)",
     issue: "#1053",
   },
+  // 网关投 run.failed (#1055): 收下后转上游失败; core: 原因映成派活状态 reason (upstream_unreachable network, 原话带 hark_forbidden / 403 时 ip; quota_limit no_quota, auth auth, other send_fail) 与回合卡那一行 (协议 cloudRunFailOf), 切面可改说法或原因
+  "cloud-agent.run.fail": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { uid: ctx("string"), gateway: ctx("string"), replyTo: ctx("string"), reason: ctx("CloudRunFailReason"), error: ctx("string"), quota: ctx("CtxOpQuota?") },
+    output: { reason: scalar("CtxOpReason"), text: scalar("string") },
+    core: "core:run-fail (protocol cloudRunFailOf)",
+    issue: "#1055",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

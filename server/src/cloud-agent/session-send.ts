@@ -27,7 +27,7 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     const svc = hub.of(owner);
     if (!x.accountId) {
       const r = await svc.send(x.gateway, x.agentId, x.text, undefined, ...withMedia(x.media));
-      if (r.messageId && hub.bridges && hub.ctx) await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}) });
+      if (r.messageId && hub.bridges && hub.ctx) await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, runEvents: svc.runEvents(x.gateway), ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}) });
       return { ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ...(r.messageId ? { messageId: r.messageId } : {}) };
     }
     // 新开对话 (新桥接, 自动接入, 重置) 上游先建会话再收第一条, 慢; 建对话与这第一条按 CLOUD_AGENT_NEW_TALK_TIMEOUT_MS 等, 不用默认 20 秒 (502 排查片)
@@ -39,7 +39,7 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     if (r.messageId && hub.bridges && hub.ctx) {
       // 回调前也看上游动态 (#712): 请网关盯这个对话的实时动态, 再登记看动态的盯梢 (不是桥接的到点自己丢)
       await watchAccount(svc, x.gateway, x.accountId, projectId).catch(() => undefined);
-      await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, accountId: x.accountId, projectId });
+      await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, accountId: x.accountId, projectId, runEvents: svc.runEvents(x.gateway) });
     }
     return { accountId: x.accountId, projectId, ...(r.messageId ? { messageId: r.messageId } : {}) };
   },

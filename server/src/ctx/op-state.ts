@@ -1,9 +1,12 @@
 import { CTX_OP_KIND, ctxOpReasonOf, ctxOpText, type CtxGrant, type CtxOpPhase, type CtxOpState } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
+import type { CtxService } from "./service";
 
 // 操作状态 (#1053): 桥接派活每次状态迁移一帧, 只推给流订阅 (切点 ctx.stream.op), 不落库; 状态本身已在 ctx_bridge
 type Turn = { seq: number; room: string };
-type Extra = Partial<Pick<CtxOpState, "reason" | "detail" | "retryAt" | "rotations" | "quota">>;
+export type OpExtra = Partial<Pick<CtxOpState, "reason" | "detail" | "retryAt" | "rotations" | "quota" | "via">>;
+type Extra = OpExtra;
+type Ctx = Pick<CtxService, "store" | "stream" | "bridgeDoing">;
 type Sending = { g: CtxGrant; b: Turn; gateway: string; accountId?: string };
 const DETAIL_MAX = 200;
 
@@ -32,4 +35,21 @@ export class OpSending {
   of(uid: string, gateway: string, accountId: string): Sending[] {
     return [...this.list].filter((x) => x.g.uid === uid && x.gateway === gateway && (!x.accountId || x.accountId === accountId));
   }
+}
+
+/** 网关 run.started (#1055): 等回调中的这次转发推 delivered (via run), 回合卡写 live 一行 (经 ctx.bridgeDoing, 还没卡时开张); 不在等回调 (首条回复已到或已失败) 或令牌结束返回 false。 */
+export async function opStarted(ctx: Ctx, gateway: string, mid: string, live: string, now = Date.now()): Promise<boolean> {
+  const b = ctx.store.bridgeByMid(gateway, mid), g = b && ctx.store.grant(b.gid);
+  if (!b || !g || b.state !== "forwarded" || g.expires <= now) return false;
+  ctx.stream.op(opOf(g, b, "delivered", { via: "run" }, now));
+  await ctx.bridgeDoing(gateway, mid, live);
+  return true;
+}
+
+/** 订了运行事件的网关收下后 CTX_OP_UNACKED_MS 还没 run.started / run.failed / 回复 (#1055): 推一帧 unacked, 不改转发记录与回合卡; 已不在等回调返回 false。 */
+export function opUnacked(ctx: Ctx, gateway: string, mid: string, now = Date.now()): boolean {
+  const b = ctx.store.bridgeByMid(gateway, mid), g = b && ctx.store.grant(b.gid);
+  if (!b || !g || b.state !== "forwarded" || g.expires <= now) return false;
+  ctx.stream.op(opOf(g, b, "unacked", {}, now));
+  return true;
 }

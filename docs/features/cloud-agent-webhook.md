@@ -10,7 +10,7 @@
 
 | 方法 路径 | 请求 | 返回 |
 | --- | --- | --- |
-| `POST /api/v1/webhooks` | `{url, events: ["message.completed"], secret?}` | `{id, url, events, secret, createdAt}`; 没给 `secret` 时由服务生成, 只在创建时返回一次 |
+| `POST /api/v1/webhooks` | `{url, events: ["message.completed", "run.started", "run.failed"], secret?}` (运行事件见第 16 节; 不认识的事件回 400 `invalid_events`) | `{id, url, events, secret, createdAt}`; 没给 `secret` 时由服务生成, 只在创建时返回一次 |
 | `GET /api/v1/webhooks` | - | `{webhooks: [{id, url, events, createdAt, lastDeliveryAt?, lastStatus?}]}` (不含 secret) |
 | `PATCH /api/v1/webhooks/{id}` | `{url?, events?, rotateSecret?: true}` | 同创建; 轮换时返回新 secret |
 | `DELETE /api/v1/webhooks/{id}` | - | `{ok: true}` |
@@ -86,7 +86,7 @@ AIOA 客户端会直接连这个 SSE。为了浏览器能连, 也为了断线不
 ## 7. AIOA 实现说明 (服务端)
 
 - 代码: 开关与注册在 `server/src/cloud-agent/service.ts`, 回调在 `server/src/cloud-agent/webhook.ts`, 群推送在 `server/src/cloud-agent/notify.ts`; 公开路径由 `server/src/api.ts` 转发, 协议常量与类型在 `protocol/src/v1/plugin-cloud-agent.ts`。
-- 开关: `POST /api/v1/cloud-agent/gateways/{id}/notify` 带 `{enabled: boolean}`。打开时先 `GET /api/v1/webhooks` 找同 url 的回调, 有就复用 (本地没有 secret 时 `PATCH {rotateSecret: true}`), 没有就 `POST` 注册; secret 用 `seal/unseal` 加密进 `cloud_agent_gateway` 的 `hook_secret` / `hook_secret_prev`, 轮换前的旧 secret 保留 24 小时。关闭时 `DELETE /api/v1/webhooks/{id}` 并清空本地回调字段。
+- 开关: `POST /api/v1/cloud-agent/gateways/{id}/notify` 带 `{enabled: boolean}`。打开时先 `GET /api/v1/webhooks` 找同 url 的回调, 有就复用 (本地没有 secret 时 `PATCH {rotateSecret: true}`), 没有就 `POST` 注册; 注册与复用都订 `["message.completed", "run.started", "run.failed"]` (#1055, `server/src/cloud-agent/hook-events.ts`): 新建时网关回 400 `invalid_events` 就退回只订 `message.completed`, 复用的回调没订运行事件就 `PATCH {events}` 补订 (被 `invalid_events` 拒是旧网关), 结果记在 `cloud_agent_gateway.hook_run` (1 订上, 0 网关不支持, NULL 没问过), `notify.runEvents` 给出; #1055 前注册的在下一次自动检查 (`ensureNotify`, 列接入时) 补订一次, 再存一次开关也会再问 (网关可能升级了), 补订连不上记 `hook_at` 10 分钟后再问; secret 用 `seal/unseal` 加密进 `cloud_agent_gateway` 的 `hook_secret` / `hook_secret_prev`, 轮换前的旧 secret 保留 24 小时。关闭时 `DELETE /api/v1/webhooks/{id}` 并清空本地回调字段。
 - 回调: `POST /api/v1/cloud-agent/hook/{id}` 不要求 bearer。按 `X-Webhook-Id` 对保存的 webhook id, `X-Webhook-Timestamp` 与当前时间差不超过 300 秒, `X-Webhook-Signature` 按 `sha256=<hex>` 校验 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)`, 支持逗号分隔的多个值。`X-Webhook-Delivery` 写 `cloud_agent_delivery` 去重, 处理成功标 `done`, 失败删除记录等云端重试。
 - 推送: 发送接口在 notify 打开时把 `messageId` 写 `cloud_agent_sent`; 回调按 `replyTo` 找到这条, 用 `messages(id, botId, {accountId, projectId})` 取归一化消息, 取不到用 `preview`。`done` / `error` / `interrupted` 都往 `plugin-hengxin666.cloud-agent` 发一条带推送的消息, 群不存在时 `patchChat` 建群。消息带跳转目标 `data.open = {to: "plugin", plugin: "hengxin666.cloud-agent", path: [接入, accountId, projectId]}` 与 `data.url = /#/plugins/hengxin666.cloud-agent/...`, 点推送或气泡上的 "打开" 直达那个会话 (见 [api/cloud-agent.md](../api/cloud-agent.md) "提醒直达")。同一会话更早还在跑的发送 (运行中插话) 随这条一起落定。
 - 兼容: `?watch=1` 只作为旧客户端兼容, 未开提醒时先自动打开并登记, 不再排 `ctx.timers`; 旧 watcher 路由返回空数组。`CloudAgentGateway.notify` 返回 `{enabled, id?, lastDeliveryAt?, lastStatus?}`, 不返回 secret。
@@ -169,7 +169,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 主人 2026-12-16: 上游通信要推送式 (网关处理完 POST 给我们, 我们经长连推给用户), 不要我们轮询; 省 Cloudflare 请求, CPU 与 DO 用量。
 
-**网关现在推什么**: BotArk (`src/main/web/webhookStore.ts`) 只有 `message.completed` 一种事件。1.8.6 起 (#756) 首条之后继续盯同一会话 (`followReplies`, 在 VPS 上跑, 不占 Cloudflare), 每条回复落定都投, 回合结束再投 `final: true`; 1.8.5 及以前只投首条。还没有: Agent 动态 (思考 / 正在执行), 附件可下载。原路径与现在路径的对比 (耗时与 Cloudflare 用量): [bridge-push.svg](../design/mockups/bridge-push/bridge-push.svg)。
+**网关现在推什么**: BotArk (`src/main/web/webhookStore.ts`) 有 `message.completed`, 以及 #1055 起的 `run.started` / `run.failed` (第 16 节)。1.8.6 起 (#756) 首条之后继续盯同一会话 (`followReplies`, 在 VPS 上跑, 不占 Cloudflare), 每条回复落定都投, 回合结束再投 `final: true`; 1.8.5 及以前只投首条。还没有: Agent 动态 (思考 / 正在执行), 附件可下载。原路径与现在路径的对比 (耗时与 Cloudflare 用量): [bridge-push.svg](../design/mockups/bridge-push/bridge-push.svg)。
 
 **AIOA 还剩的取**:
 
@@ -197,9 +197,29 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 主人 2026-12-22: "我投递过去了, 但那边 IP 出错没连上上游, 我以为还在等待, 实际上已经失败了。" "在还没完全切换成功时, 你就去下定决策了, 这只会导致死循环永远不会成功啊。"
 
-**op_state**: 桥接转发每次状态迁移, 服务端往全局流 (`/api/v1/ctx/stream` 的 WS) 推一帧 `ctx_op { event: CtxOpState }` (协议 `ctx-stream.ts`): `forwarded` (网关收下), `switching` (换完 IP 等新出口, `retryAt` 后重发, `rotations` 第几次), `delivered` (首条回复回调到, 目前最接近 ACK 的信号), `done` (回合落定), `failed` (`reason`: `ip` 换满 IP 仍被拦, `no_quota` 409 / 429 或像额度的报错, `network` 5xx / 连不上 / 超时, `send_fail`, `auth` 401, `gone` 令牌结束或 404, `timeout` 31 分钟没等到回调; 分类在协议 `ctxOpReasonOf`)。帧里有那条 @ 的 `seq`, `room`, 被派活 Agent 的令牌 id 与名字, 父令牌 `issuer` (自助接入的才有), `text` 是服务端写好的一行 (`[派活] 名字 #seq 失败: IP 被拦 (已换 3 次)`)。只推给此刻连着, 读得到那个群, 且订阅条件放行的 WS (切点 `ctx.stream.op`, core 协议 `ctxOpMatches`: `kind` 指定了要含 `op_state`; 没指定 `kind` 时 `from` / `mention` 订阅不收; `room` 照样限群; `topic` 只收窄消息); 不落库, 没有游标, 断线期间的不补, 长轮询收不到, 落定状态仍以 `ctx_bridge` 与回合卡为准。CLI: `ctx watch` 默认与 `--kind op_state` 都收, stdout 一行 NDJSON, stderr 打 `text`; `ctx dispatch --confirm` 等报到时收到它的 `failed` 立即按服务端原因换人, `switching` 把报到窗口顺延到 `retryAt` 后再给满。
+**op_state**: 桥接转发每次状态迁移, 服务端往全局流 (`/api/v1/ctx/stream` 的 WS) 推一帧 `ctx_op { event: CtxOpState }` (协议 `ctx-stream.ts`): `forwarded` (网关收下), `switching` (换完 IP 等新出口, `retryAt` 后重发, `rotations` 第几次), `delivered` (送达: 订了运行事件的网关以 `run.started` 为准, `via: "run"`, 之后首条回复不再推; 旧网关以首条回复回调为准, `via: "reply"`), `unacked` (#1055, 订了运行事件的网关收下 90 秒还没 `run.started` / `run.failed` / 回复, 非终态, 见第 16 节), `done` (回合落定), `failed` (`reason`: `ip` 换满 IP 仍被拦, `no_quota` 409 / 429 或像额度的报错, `network` 5xx / 连不上 / 超时, `send_fail`, `auth` 401, `gone` 令牌结束或 404, `timeout` 31 分钟没等到回调; 分类在协议 `ctxOpReasonOf`)。帧里有那条 @ 的 `seq`, `room`, 被派活 Agent 的令牌 id 与名字, 父令牌 `issuer` (自助接入的才有), `text` 是服务端写好的一行 (`[派活] 名字 #seq 失败: IP 被拦 (已换 3 次)`)。只推给此刻连着, 读得到那个群, 且订阅条件放行的 WS (切点 `ctx.stream.op`, core 协议 `ctxOpMatches`: `kind` 指定了要含 `op_state`; 没指定 `kind` 时 `from` / `mention` 订阅不收; `room` 照样限群; `topic` 只收窄消息); 不落库, 没有游标, 断线期间的不补, 长轮询收不到, 落定状态仍以 `ctx_bridge` 与回合卡为准。CLI: `ctx watch` 默认与 `--kind op_state` 都收, stdout 一行 NDJSON, stderr 打 `text`; `ctx dispatch --confirm` 等报到时收到它的 `failed` 立即按服务端原因换人, `switching` 把报到窗口顺延到 `retryAt` 后再给满。
 
 **换 IP 的节奏** (`server/src/cloud-agent/rotate.ts` `withRotate`, 常量在协议 `plugin-cloud-agent-account.ts`): 403 才换 (切点 `cloud-agent.forbidden.retry`, core 最多 `CLOUD_AGENT_ROTATE_MAX` 次), 换完先等结果的 `waitMs` (core 3 秒起每次翻倍封顶 30 秒, 插件可改) 再重发; 换完 30 秒 (`CLOUD_AGENT_SETTLE_GRACE_MS`) 内连不上 / 超时 / 5xx 算新 IP 没稳, 同一 IP 2 秒起翻倍 (封顶 10 秒) 重试, 不再换也不计次, 过了宽限仍不通按 IP 失败; 再来 403 才再换; 总预算 2 分钟 (`CLOUD_AGENT_ROTATE_BUDGET_MS`) 用完判失败, 带换过几次。注意: 超时的那次网关可能已经收下, 宽限内重发可能让 Agent 收到两遍。
 
 **CF 用量**: 每次迁移 1 帧 WS 发送 (每个在线订阅一次 `ctx.stream.op` 判定, 订阅 60 秒缓存, 缓存过期时按令牌重算范围, 读令牌行 1 次); 不新增行写, 不新增请求; 换 IP 的等待在发起请求的 Worker / DO 里 `setTimeout`, 最坏一次发送多占约 2 分钟墙钟 (原先几秒)。
 
+
+## 16. 运行事件: 上游真正开始才算送达 (#1055)
+
+主人 2026-12-22: "必须等到云 Agent 网关的上游真正出现了所谓的 '思考响应', 我们这边才能算作真正的投递成功"。
+
+**契约** (头与签名同 `message.completed`, 协议常量 `CLOUD_AGENT_RUN_STARTED` / `CLOUD_AGENT_RUN_FAILED`):
+
+- `run.started` `{id, type, createdAt, botId, accountId, projectId, replyTo, at}`: 上游第一个思考 / 工具 / 正文片段到了, 每个 `replyTo` 只投一次 (重试可能重投)。
+- `run.failed` `{..., replyTo, reason: upstream_unreachable | quota_limit | auth | other, error, quota?: {used, total, resetAt (毫秒或 null)}}`: 收下后转上游失败, 立刻投; 之后不再投这个 `replyTo` 的 `run.started`, 但一定再投一条 `status: "error"` 的 `message.completed`。BotArk 把 Hark 出口 IP 被拒 (403 `hark_forbidden`) 报成 `upstream_unreachable`; `auth` 是 401 与非 Hark 的 403。
+- 发送接口当场拒的仍是同步的 HTTP 错误 (第 15 节), 没有回调。重试下事件不保证顺序, AIOA 按 `replyTo` 与转发记录的状态判, 不按到达先后。
+
+**AIOA 怎么处理** (`server/src/cloud-agent/hook-events.ts`, 验签, 时间戳与 `X-Webhook-Delivery` 去重同 `message.completed`; `replyTo` 对发送登记同一套 `sentFor`):
+
+- `run.started`: 转发记录还在等回调 (`forwarded`) 时推 `op_state delivered` (`via: "run"`, `[派活] 名字 #seq 已送达 (上游已开始)`), 经 `ctx.bridgeDoing` 在回合卡写一行动态 "上游已开始" (还没卡时开张; 盯梢接手后按会话的实时动态换掉), 在盯梢行记 `acked`, 首条回复回调不再推 delivered; 重投的, 首条回复之后或 `run.failed` 之后到的都忽略。不记 "最近一次回调" (省一次行写)。
+- `run.failed`: 原因经切点 `cloud-agent.run.fail` (core 协议 `cloudRunFailOf`): `upstream_unreachable` → `network` (原话带 `hark_forbidden` 或 403 时 → `ip`), `quota_limit` → `no_quota`, `auth` → `auth`, `other` → `send_fail`, 回合卡那一行 "上游连不上: 原话"。还在等回调的转发: 回合卡写一行出错 (还没卡时开张) 后经 `ctx.bridged` 判失败 (推 `op_state failed` 带 `reason` 与 `quota`, 回合卡落定出错, 工作流跟着落定), 像额度的交给同组备用 (#894); 盯梢中的经 `ctx.bridgeEnd` 落定出错; 丢掉盯梢行; 插件里的这次发送 (`syncRun`) 标出错, 通知群卡片写原因, 不再取会话。随后的 `message.completed` error 见转发记录已是 `failed`, 不回退也不再推 failed。
+- `unacked`: 只对 `hook_run = 1` 的网关。桥接转发发出时 pre 盯梢行的下次唤醒设在 90 秒后 (`CTX_OP_UNACKED_MS`); `run.started` 到了把它拨回原来的等回调时限 (不多醒), `run.failed` 丢掉这行; 到点仍在等回调就推一帧 `op_state unacked` (`[派活] 名字 #seq 网关收下 90 秒还没开始`, 非终态, 转发记录与回合卡不动), 再回到等回调的时限。CLI `ctx dispatch --confirm` 收到它按未确认换人 (0.9.19)。旧网关 (`hook_run` 0 或 NULL) 不推, 送达仍以首条回复为准。
+
+**切点**: `cloud-agent.run.fail` (新, 入参 `{uid, gateway, replyTo, reason, error, quota?}`, 结果 `{reason, text}`); 送达与动态仍经 `ctx.stream.op` 与 `agent.mention.reply`。
+
+**CF 用量** (每次桥接派活): `run.started` 一次回调 = 1 次 Worker / DO 请求, 投递去重 2 行写, 盯梢行 1 行写, 转发记录 `live` 1 行写, 回合卡提前开张 1 条消息写 (之后首条回复变成改这条), 1 帧 WS, 闹钟改设 1 次, 不多醒; 没开始的多醒 1 次闹钟加 1 行写; `run.failed` 与原来 `message.completed` 出错的落定同量, 外加投递去重 2 行写。不新增轮询与出网。

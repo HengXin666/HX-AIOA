@@ -1,4 +1,5 @@
 import { API_V1, MAX_ID_LENGTH } from "./constants";
+import type { CtxOpQuota, CtxOpReason } from "./ctx-stream";
 import { cloudMediaIsImage, cloudMediaLink, cloudMediaName, cloudMediaProxyUrl, type CloudMediaAt } from "./plugin-cloud-agent-media";
 
 // 云 Agent 网关 (服务端插件): 把多台云 Agent 服务的开放接口收敛成一套通用协议。
@@ -36,6 +37,39 @@ export const PATH_CLOUD_AGENT_REPLY = `${PATH_CLOUD_AGENT_AGENT}/reply`;
 export const PATH_CLOUD_AGENT_NOTIFY = `${PATH_CLOUD_AGENT_GATEWAY}/notify`;
 export const PATH_CLOUD_AGENT_HOOK = `${PATH_CLOUD_AGENT}/hook/{id}`;
 export const CLOUD_AGENT_HOOK_EVENT = "message.completed";
+// 网关运行事件 (#1055): run.started 上游第一个片段到 (真正送达), run.failed 收下后转上游失败; 注册时一起订, 旧网关回 400 invalid_events 就退回只订完成事件
+export const CLOUD_AGENT_RUN_STARTED = "run.started";
+export const CLOUD_AGENT_RUN_FAILED = "run.failed";
+export const CLOUD_AGENT_RUN_EVENTS = [CLOUD_AGENT_RUN_STARTED, CLOUD_AGENT_RUN_FAILED] as const;
+export const CLOUD_AGENT_HOOK_EVENTS = [CLOUD_AGENT_HOOK_EVENT, ...CLOUD_AGENT_RUN_EVENTS] as const;
+export const CLOUD_AGENT_INVALID_EVENTS = "invalid_events";
+export type CloudRunFailReason = "upstream_unreachable" | "quota_limit" | "auth" | "other";
+// 回合卡与派活状态的那一行 (run.started 写到回合卡的实时动态)
+export const CLOUD_AGENT_RUN_STARTED_LIVE = "上游已开始";
+const RUN_FAIL_OP: Record<CloudRunFailReason, CtxOpReason> = { upstream_unreachable: "network", quota_limit: "no_quota", auth: "auth", other: "send_fail" };
+const RUN_FAIL_TEXT: Record<CloudRunFailReason, string> = { upstream_unreachable: "上游连不上", quota_limit: "上游额度用完", auth: "上游鉴权失败", other: "上游出错" };
+const RUN_FAIL_ERR_MAX = 200;
+/** 网关给的原因归一: 不认识的当 other。 */
+export const cloudRunFailReasonOf = (v: unknown): CloudRunFailReason => (typeof v === "string" && v in RUN_FAIL_OP ? (v as CloudRunFailReason) : "other");
+// BotArk 把 Hark 出口 IP 被拒 (403 hark_forbidden) 也报成 upstream_unreachable, 原话里带它或 403 时算 IP 被拦
+const IP_REFUSED_RE = /hark_forbidden|\b403\b/i;
+/** 切点 cloud-agent.run.fail 的 core (#1055): 网关原因映成派活状态的 reason, 回合卡写 "上游连不上: 原话"。 */
+export function cloudRunFailOf(x: { reason: CloudRunFailReason; error: string }): { reason: CtxOpReason; text: string } {
+  const said = x.error.replace(/\s+/g, " ").trim().slice(0, RUN_FAIL_ERR_MAX);
+  const reason = x.reason === "upstream_unreachable" && IP_REFUSED_RE.test(said) ? "ip" : RUN_FAIL_OP[x.reason];
+  return { reason, text: said ? `${RUN_FAIL_TEXT[x.reason]}: ${said}` : RUN_FAIL_TEXT[x.reason] };
+}
+/** run.failed 的 quota 归一: used / total 是数, resetAt 是毫秒或 null (秒与能 Date.parse 的字符串也认); 都没有给 undefined。 */
+export function cloudRunQuotaOf(v: unknown): CtxOpQuota | undefined {
+  if (typeof v !== "object" || v === null) return undefined;
+  const o = v as Record<string, unknown>;
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : undefined);
+  const r = o.resetAt;
+  const at = typeof r === "string" ? Date.parse(r) : num(r);
+  const resetAt = at === undefined || !Number.isFinite(at) ? undefined : at < 1e12 ? at * 1000 : at;
+  const q: CtxOpQuota = { ...(num(o.used) !== undefined ? { used: num(o.used) } : {}), ...(num(o.total) !== undefined ? { total: num(o.total) } : {}), ...(resetAt !== undefined ? { resetAt } : {}) };
+  return Object.keys(q).length ? q : undefined;
+}
 // 一次投递处理中超过这么久就当上次处理被掐断 (网关 10 秒超时断开连接), 重试接过来; 网关首次重试在 60 秒后
 export const CLOUD_AGENT_HOOK_STALE_MS = 50_000;
 // 盯回复 (旧接口): ?watch=1 只保留兼容, 服务端不再排插件闹钟; 新流程由云端的 Webhook 回调驱动
@@ -73,6 +107,8 @@ export type CloudAgentGatewayInput = { name: string; base: string; token: string
 export type CloudAgentNotify = {
   enabled: boolean;
   id?: string;
+  // 订上了 run.started / run.failed (#1055); false 是网关不支持 (只订完成事件), 没有是还没确认
+  runEvents?: boolean;
   lastDeliveryAt?: number;
   lastStatus?: string;
 };

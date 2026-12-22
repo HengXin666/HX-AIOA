@@ -2,7 +2,7 @@ import {
   CLOUD_AGENT_CODE,
   CLOUD_AGENT_EVENTS,
   CLOUD_AGENT_HEALTH_MS,
-  CLOUD_AGENT_HOOK_EVENT,
+  CLOUD_AGENT_INVALID_EVENTS,
   CLOUD_AGENT_HOOK_STALE_MS,
   CLOUD_AGENT_MAX_GATEWAYS,
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
@@ -38,6 +38,7 @@ import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
 import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } from "./rotate";
+import { registerHook, upgradeHook } from "./hook-events";
 import { retryStale, STALE_REV, withBase } from "./meta-rev";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 
@@ -59,6 +60,7 @@ type Row = {
   hook_at: number | null;
   hook_last_at: number | null;
   hook_last_status: string | null;
+  hook_run: number | null;
 };
 type SentRow = { gateway: string; message_id: string; agent_id: string; agent_name: string | null; account_id: string | null; project_id: string | null; text: string; at: number; status: string; done_at: number | null; error: string | null; reply_id: string | null };
 /** 发送时登记的一条: 回调按 messageId 对上它, 再把回复推到插件群。 */
@@ -88,6 +90,8 @@ const HOOK_COLUMNS: Array<[string, string]> = [
   ["hook_at", "INTEGER"],
   ["hook_last_at", "INTEGER"],
   ["hook_last_status", "TEXT"],
+  // 订上了 run.started / run.failed (#1055): 1 订上, 0 网关不支持, NULL 没问过 (#1055 前注册的)
+  ["hook_run", "INTEGER"],
 ];
 // 发送登记表后加的列: 回调把完成情况写回来, 页面据此显示进行中
 const SENT_COLUMNS: Array<[string, string]> = [
@@ -151,11 +155,11 @@ export class CloudAgentService {
   }
 
   private rows(): Row[] {
-    return this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} WHERE u = ? ORDER BY at`, this.uid).toArray();
+    return this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status, hook_run FROM ${this.table} WHERE u = ? ORDER BY at`, this.uid).toArray();
   }
 
   private row(id: string): Row {
-    const row = this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
+    const row = this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status, hook_run FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
     if (!row) throw notFound(NO_GATEWAY);
     return row;
   }
@@ -188,7 +192,9 @@ export class CloudAgentService {
     if (!res.ok || !parsed || parsed.ok === false) {
       const message = str(obj(parsed?.error).message) || str(parsed?.error) || text.slice(0, ERR_MAX);
       const pass = PASS.includes(res.status);
-      const code = res.status === 409 && str(obj(parsed?.error).code) === STALE_REV ? STALE_REV : CLOUD_AGENT_CODE;
+      const up = str(obj(parsed?.error).code);
+      // 上游的错误码只透传要据此分支的两种: 409 stale_rev, 400 invalid_events (旧网关不认运行事件, #1055)
+      const code = (res.status === 409 && up === STALE_REV) || (res.status === 400 && up === CLOUD_AGENT_INVALID_EVENTS) ? up : CLOUD_AGENT_CODE;
       throw new ApiFail(pass ? res.status : 502, code, pass && message ? message : `云端接口返回 ${res.status}`);
     }
     return parsed;
@@ -233,6 +239,7 @@ export class CloudAgentService {
       ...(row.hook_id ? { id: row.hook_id } : {}),
       ...(row.hook_last_at ? { lastDeliveryAt: row.hook_last_at } : {}),
       ...(row.hook_last_status ? { lastStatus: row.hook_last_status } : {}),
+      ...(row.hook_run !== null && row.notify === 1 ? { runEvents: row.hook_run === 1 } : {}),
     };
   }
 
@@ -254,50 +261,42 @@ export class CloudAgentService {
           if (!(e instanceof ApiFail && e.status === 404)) throw e;
         }
       }
-      this.sql.exec(`UPDATE ${this.table} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_secret_prev = NULL, hook_prev_until = NULL, hook_url = NULL, hook_at = ? WHERE id = ? AND u = ?`, now, id, this.uid);
+      this.sql.exec(`UPDATE ${this.table} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_secret_prev = NULL, hook_prev_until = NULL, hook_url = NULL, hook_run = NULL, hook_at = ? WHERE id = ? AND u = ?`, now, id, this.uid);
       return this.toNotify(this.row(id));
     }
-    if (row.notify === 1 && row.hook_id && row.hook_secret) return this.toNotify(row);
+    // 已开着: 还没订上运行事件的补订一次 (#1055), 再存一次开关也会再问
+    if (row.notify === 1 && row.hook_id && row.hook_secret) {
+      if (row.hook_run !== 1) await this.upgradeRun(row, now);
+      return this.toNotify(this.row(id));
+    }
     if (!base) throw new ApiFail(400, "bad_request", "缺少 AIOA 服务地址");
     const token = await unseal(this.secret, row.token);
     const url = base.replace(/\/+$/, "") + PATH_CLOUD_AGENT_HOOK.replace("{id}", enc(id));
-    const listed = await this.callWith(row.base, token, "GET", "/webhooks");
-    const same = arr(listed.webhooks).filter((w) => str(w.url) === url);
-    // 有多条同 url 时优先本地记住的那条, 避免轮换到别的回调
-    const found = same.find((w) => row.hook_id !== null && str(w.id) === row.hook_id) ?? same[0];
-    let hookId: string;
-    let sealed: string;
+    const reg = await registerHook((m, p, b) => this.callWith(row.base, token, m, p, b), url, { hookId: row.hook_id, hasSecret: !!row.hook_secret });
+    const hookId = reg.hookId;
+    let sealed = row.hook_secret ?? "";
     let prevSealed: string | null = null;
     let prevUntil: number | null = null;
-    if (found) {
-      hookId = str(found.id);
-      if (!hookId) throw new ApiFail(502, CLOUD_AGENT_CODE, "云端没有返回 webhook id");
-      if (row.hook_id === hookId && row.hook_secret) {
-        sealed = row.hook_secret;
-        if (row.hook_secret_prev && row.hook_prev_until && row.hook_prev_until > now) {
-          prevSealed = row.hook_secret_prev;
-          prevUntil = row.hook_prev_until;
-        }
-      } else {
-        const rotated = await this.callWith(row.base, token, "PATCH", `/webhooks/${enc(hookId)}`, { rotateSecret: true });
-        const secret = str(rotated.secret);
-        if (!secret) throw new ApiFail(502, CLOUD_AGENT_CODE, "云端没有返回 webhook secret");
-        sealed = await seal(this.secret, secret);
-        // 复用别的记录或本地丢了当前 secret 时, 旧值只留着验证 24 小时内的老签名
-        if (row.hook_secret) {
-          prevSealed = row.hook_secret;
-          prevUntil = now + HOOK_ROTATE_MS;
-        }
-      }
-    } else {
-      const created = await this.callWith(row.base, token, "POST", "/webhooks", { url, events: [CLOUD_AGENT_HOOK_EVENT] });
-      hookId = str(created.id);
-      const secret = str(created.secret);
-      if (!hookId || !secret) throw new ApiFail(502, CLOUD_AGENT_CODE, "云端没有返回 webhook id 或 secret");
-      sealed = await seal(this.secret, secret);
-    }
-    this.sql.exec(`UPDATE ${this.table} SET notify = 1, hook_id = ?, hook_secret = ?, hook_secret_prev = ?, hook_prev_until = ?, hook_url = ?, hook_at = ? WHERE id = ? AND u = ?`, hookId, sealed, prevSealed, prevUntil, url, now, id, this.uid);
+    if (reg.secret) {
+      sealed = await seal(this.secret, reg.secret);
+      // 复用别的记录或本地丢了当前 secret 时, 旧值只留着验证 24 小时内的老签名
+      if (!reg.created && row.hook_secret) [prevSealed, prevUntil] = [row.hook_secret, now + HOOK_ROTATE_MS];
+    } else if (row.hook_secret_prev && row.hook_prev_until && row.hook_prev_until > now) [prevSealed, prevUntil] = [row.hook_secret_prev, row.hook_prev_until];
+    this.sql.exec(`UPDATE ${this.table} SET notify = 1, hook_id = ?, hook_secret = ?, hook_secret_prev = ?, hook_prev_until = ?, hook_url = ?, hook_at = ?, hook_run = ? WHERE id = ? AND u = ?`, hookId, sealed, prevSealed, prevUntil, url, now, reg.run === null ? null : Number(reg.run), id, this.uid);
     return this.toNotify(this.row(id));
+  }
+
+  // 已注册的回调补订运行事件; 没问到 (连不上) 保持 NULL, hook_at 记下这次, 10 分钟后自动再问
+  private async upgradeRun(row: Row, now: number): Promise<void> {
+    const token = await unseal(this.secret, row.token);
+    const run = await upgradeHook((m, p, b) => this.callWith(row.base, token, m, p, b), row.hook_id!);
+    this.sql.exec(`UPDATE ${this.table} SET hook_run = ?, hook_at = ? WHERE id = ? AND u = ?`, run === null ? row.hook_run : Number(run), now, row.id, this.uid);
+  }
+
+  /** 这条接入的回调订上了 run.started / run.failed (#1055): 桥接转发后据此等 90 秒推 unacked。 */
+  runEvents(id: string): boolean {
+    const row = this.row(id);
+    return row.notify === 1 && !!row.hook_id && row.hook_run === 1;
   }
 
   /** 回调验签要用的 id 与 secret (轮换期内新旧两把都在); 没开提醒时返回 null。 */
@@ -376,7 +375,8 @@ export class CloudAgentService {
   /** 后台提醒常开: 还没注册回调的接入注册一次; 失败记下原因, 10 分钟内不再重试。 */
   async ensureNotify(base: string, now = Date.now()): Promise<void> {
     for (const row of this.rows()) {
-      if (row.notify === 1 && row.hook_id) continue;
+      // 已开着且问过运行事件的不动; #1055 前注册的补订一次
+      if (row.notify === 1 && row.hook_id && row.hook_run !== null) continue;
       if (row.hook_at && now - row.hook_at < HOOK_RETRY_MS) continue;
       try {
         await this.setNotify(row.id, true, base, now);

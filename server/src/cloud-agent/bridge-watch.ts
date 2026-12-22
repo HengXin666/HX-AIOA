@@ -1,4 +1,5 @@
-import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
+import { opUnacked } from "../ctx/op-state";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
@@ -27,10 +28,11 @@ const PRE_ASK_MS = CTX_BRIDGE_TIMEOUT_MS - ASK_LEAD_MS;
 // 一回合的盯梢 (#681 方案 A): mid 是那次转发的网关消息 id (对上 ctx_bridge), cur 是上次发回群的那条回复 (游标, 重启后从它续), seen 是最近一条新回复的时间, media 是还没存成群文件的附件 (since 第一次取的时间);
 // next 是 poll (下次取会话) 与 mediaAt (下次再取附件) 里早的那个; done 是回复已盯完, 只等附件取完再定稿
 // pre (#712): 转发后等回调, 不取任何东西; doing 是上次写上去的动态 (取回复时从还在生成的消息推)
+// ack (#1055): 订了运行事件的网关, 到这个时刻还没 run.started / run.failed / 回复就推 unacked (多醒一次); acked 是 run.started 已推过 delivered
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean };
-export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing">;
-export type BridgePreInput = Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId">;
+export type BridgeWatch = { id: string; next: number; uid: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean };
+export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked">;
+export type BridgePreInput = Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId"> & { runEvents?: boolean };
 type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch">;
 
 const idOf = (gateway: string, mid: string) => `${gateway}:${mid}`;
@@ -62,11 +64,33 @@ export function sessionLive(list: CloudMessage[], mid: string): string {
 }
 
 /** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限前醒一次问网关会话 (还在跑就续等, 否则到时限把回合卡写出错); 不是桥接的发送到点就丢掉。 */
-export async function preWatchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, w: BridgePreInput, now = Date.now()): Promise<void> {
+export async function preWatchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, input: BridgePreInput, now = Date.now()): Promise<void> {
+  const { runEvents, ...w } = input;
   const id = idOf(w.gateway, w.mid);
   if (store.list().some((x) => x.id === id)) return;
-  store.put({ ...w, id, cur: "", seen: now, tries: 0, errors: 0, pre: true, next: now + PRE_ASK_MS });
+  const ack = runEvents ? now + CTX_OP_UNACKED_MS : undefined;
+  store.put({ ...w, id, cur: "", seen: now, tries: 0, errors: 0, pre: true, ...(ack ? { ack } : {}), next: ack ?? now + PRE_ASK_MS });
   await rearm(store, ctx, TIMER_BRIDGE);
+}
+
+const preOf = (store: WatchStore<BridgeWatch>, gateway: string, mid: string) => store.list().find((x) => x.id === idOf(gateway, mid) && x.pre);
+
+/** run.started 推过 delivered 了吗 (#1055): 首条回复回调据此不再推。 */
+export const preAcked = (store: WatchStore<BridgeWatch>, gateway: string, mid: string): boolean => !!preOf(store, gateway, mid)?.acked;
+
+/** 网关有了回音 (#1055 run.started): 撤掉 unacked 那次唤醒回到等回调的时限; acked 时记下已推 delivered, doing 是写上卡的动态 (盯梢接手后据此换掉); 没有 pre 行返回 false。 */
+export async function preHeard(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, opt: { acked: boolean; doing?: string }): Promise<boolean> {
+  const w = preOf(store, gateway, mid);
+  if (!w) return false;
+  const { ack, ...rest } = w;
+  store.put({ ...rest, ...(opt.acked ? { acked: true } : {}), ...(opt.doing ? { doing: opt.doing } : {}), next: ack ? w.seen + PRE_ASK_MS : w.next });
+  await rearm(store, ctx, TIMER_BRIDGE);
+  return true;
+}
+
+/** 回合已由 run.failed 落定 (#1055): 丢掉这一回合的盯梢行, 不再为它醒。 */
+export async function dropBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string): Promise<void> {
+  if (store.remove(idOf(gateway, mid))) await rearm(store, ctx, TIMER_BRIDGE);
 }
 
 /**
@@ -91,6 +115,11 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
         if (!core.ctx.bridgeOpen(w.gateway, w.mid, now)) {
           if (core.ctx.bridgeStale(w.gateway, w.mid, now)) await end("error");
           else store.remove(w.id);
+        } else if (w.ack && w.ack <= now) {
+          // 订了运行事件的网关收下 90 秒还没开始 (#1055): 推 unacked (非终态), 回到等回调的时限
+          opUnacked(core.ctx, w.gateway, w.mid, now);
+          const { ack: _ack, ...rest } = w;
+          store.put({ ...rest, next: w.seen + PRE_ASK_MS });
         } else {
           // 截止前问一次网关会话 (#790): 还在跑就续一个时限, 不说超时离线; 不在跑或问不到, 过了截止再醒来写出错
           const live = now - w.seen < CTX_BRIDGE_PUSH_QUIET_MS ? await svc.messages(w.gateway, w.agentId, scope).then((l) => sessionLive(l, w.mid), () => "") : "";

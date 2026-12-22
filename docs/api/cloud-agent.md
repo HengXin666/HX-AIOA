@@ -106,14 +106,14 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 
 ## 后台提醒 (Webhook)
 
-离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端), 默认关。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed"]}`, 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
+离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端), 默认关。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed", "run.started", "run.failed"]}` (旧网关回 400 `invalid_events` 时退回只订 `message.completed`, 已有回调补订 `PATCH {events}`, #1055), 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
 
 | 方法 路径 | 说明 |
 | --- | --- |
-| `POST /api/v1/cloud-agent/gateways/{id}/notify` | `{enabled: boolean}` 开 / 关后台提醒, 返回 `{enabled, id?, lastDeliveryAt?, lastStatus?}` |
+| `POST /api/v1/cloud-agent/gateways/{id}/notify` | `{enabled: boolean}` 开 / 关后台提醒, 返回 `{enabled, id?, lastDeliveryAt?, lastStatus?, runEvents?}` (`runEvents`: 订上了运行事件 true, 网关不支持 false, 没问过不给) |
 | `POST /api/v1/cloud-agent/hook/{id}` | 公开回调, 不需要 bearer; 校验 `X-Webhook-Id`, `X-Webhook-Timestamp` (与当前时间差不超过 300 秒) 与 `X-Webhook-Signature`, 按 `X-Webhook-Delivery` 去重 |
 
-回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。只处理 `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往接入所属账号的通知群 (主人是 `plugin-hengxin666.cloud-agent`, 子号见上) 发一条带推送的消息, 群不存在时自动建。
+回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。运行事件 `run.started` / `run.failed` 的处理见 [features/cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 16 节 (#1055); `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往接入所属账号的通知群 (主人是 `plugin-hengxin666.cloud-agent`, 子号见上) 发一条带推送的消息, 群不存在时自动建。
 
 发送接口在 notify 打开时把 `messageId` 记进 `cloud_agent_sent`; `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 落在 `cloud_agent_delivery`, 处理成功后标 `done`, 重复投递直接 200 不重复推送。
 
