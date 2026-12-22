@@ -24,9 +24,13 @@ function fakeBgm() {
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
     if (url.pathname === "/calendar") return ok([]);
+    // 详情用的公开接口 (条目, 角色, 关联)
+    if (url.pathname === `/v0/subjects/${SID}`) return ok({ id: SID, name: "Sousou no Frieren", name_cn: "葬送的芙莉莲", eps: EPS });
+    if (url.pathname === `/v0/subjects/${SID}/characters` || url.pathname === `/v0/subjects/${SID}/subjects`) return ok([]);
     if (st.mode === "down") throw new Error("ECONNRESET");
     if (st.mode === "revoked" || new Headers(init?.headers).get("Authorization") !== `Bearer ${PAT}`) return new Response("{}", { status: 401 });
     if (url.pathname === "/v0/me") return ok({ username: "loli" });
+    if (url.pathname === `/v0/users/loli/collections/${SID}`) return ok({ subject_id: SID, type: 3, ep_status: st.watched, rate: 0 });
     if (url.pathname === "/v0/users/loli/collections") {
       st.reads++;
       return ok({ total: 1, data: [{ subject: { id: SID, name: "Sousou no Frieren", name_cn: "葬送的芙莉莲", eps: EPS }, type: 3, ep_status: st.watched, rate: 0, updated_at: "2026-12-01" }] });
@@ -62,6 +66,13 @@ const linked = async () => {
   await actPage(s.svc, U, "pat", { token: PAT });
   return s;
 };
+/** 详情页 (收尾 #8710: 在看卡点进详情, 看完下一集在 "我的" 段)。 */
+const detail = async (svc: InstanceType<typeof BgmService>) => {
+  const r = await actPage(svc, U, "detail", { subject: SID });
+  assert.ok(r && r.view);
+  expectView(r.view, { slot: "space.panel" });
+  return JSON.stringify(r.view.nodes);
+};
 const wall = async (svc: InstanceType<typeof BgmService>) => {
   const v = await renderPage(svc, U, NOW);
   expectView(v, { slot: "space.panel" });
@@ -76,19 +87,22 @@ test("bgm 章节解析: 只留正片按集排好, 坏条目丢掉", () => {
   ]);
 });
 
-test("bgm 进度写入: 在看卡点一下看完第 5 集, 写回 bgm 并作废收藏缓存, 卡上变成看到 5", async () => {
+test("bgm 进度写入: 在看卡点进详情, 详情里点一下看完第 5 集, 写回 bgm 并作废收藏缓存, 回包仍是详情且进度变 5", async () => {
   const { svc, bgm, store } = await linked();
-  const before = await wall(svc);
-  assert.match(before, /看完第 5 集/);
-  assert.match(before, /"call":"next","label":"看完第 5 集","args":\{"subject":400602,"ep":5\}/);
+  assert.match(await wall(svc), /"call":"detail","label":"看详情","args":\{"subject":400602\}/);
+  const before = await detail(svc);
+  assert.match(before, /"call":"next","label":"看完第 5 集","tone":"primary","args":\{"subject":400602,"ep":5,"from":"detail"\}/);
   const reads = bgm.st.reads;
-  assert.deepEqual(await actPage(svc, U, "next", { subject: SID, ep: 5 }), { toast: "已记看完第 5 集" });
+  const r = await actPage(svc, U, "next", { subject: SID, ep: 5, from: "detail" });
+  assert.equal(r?.toast, "已记看完第 5 集");
+  assert.match(JSON.stringify(r?.view?.nodes), /看到 5\/12 集.*看完第 6 集/);
+  assert.deepEqual(await actPage(svc, U, "next", { subject: SID, ep: 6 }), { toast: "已记看完第 6 集" }, "不带 from 只回提示 (旧客户端与接口)");
+  bgm.st.patches.pop();
   assert.deepEqual(bgm.st.patches, [[epId(5)]]);
   assert.deepEqual(store.pending(U), []);
   const after = await wall(svc);
   assert.equal(bgm.st.reads, reads + 1, "写上后收藏缓存作废, 再打开重取");
-  assert.match(after, /"i":5,"label":"看到","n":12/);
-  assert.match(after, /看完第 6 集/);
+  assert.match(after, /"i":6,"label":"看到","n":12/);
   assert.doesNotMatch(after, /待写回/);
 });
 
@@ -117,7 +131,7 @@ test("bgm 进度写入: bgm 写失败不丢本地动作, 卡上先显示待写�
   assert.match(v, /"text":"待写回","tone":"warning"/);
   assert.match(v, /1 部的进度先记在本地, 还没写回 bgm.tv。bgm.tv 返回 502/);
   assert.match(v, /"call":"sync","label":"重试写回"/);
-  assert.match(v, /看完第 7 集/);
+  assert.match(await detail(svc), /看到 6\/12 集 \(待写回\).*看完第 7 集/);
   bgm.st.mode = "ok";
   assert.deepEqual(await actPage(svc, U, "sync", {}), { toast: "已写回 1 部" });
   assert.deepEqual(bgm.st.patches, [[epId(5), epId(6)]]);
@@ -161,10 +175,11 @@ test("bgm 进度写入: 授权失效提示重新连接, 待写留着, 断开重�
 test("bgm 进度写入: 未连接没有写入入口, 接口直接拦; 看完最后一集的卡不再给 +1; bgm 已追上的待写自动清", async () => {
   const fresh = await setup();
   assert.doesNotMatch(await wall(fresh.svc), /"call":"next"/);
+  assert.doesNotMatch(await detail(fresh.svc), /"call":"next"/);
   await assert.rejects(fresh.svc.progress(U, SID, 5), /还没连接/);
   const { svc, bgm, store } = await linked();
   bgm.st.watched = EPS;
-  assert.doesNotMatch(await wall(svc), /"call":"next"/);
+  assert.doesNotMatch(await detail(svc), /"call":"next"/, "看完最后一集不再给一键");
   const s2 = await linked();
   s2.store.putPending(U, { subject: SID, ep: 3, at: NOW, error: "旧的" });
   const v = await wall(s2.svc);

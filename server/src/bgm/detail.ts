@@ -38,10 +38,15 @@ function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDet
   const want = svc.store.wants(uid).find((w) => w.subject === d.id);
   const cur = want ? (want.type as BgmCollectionType) : mine?.type;
   const cells = [ui.cell("状态", cur ? BGM_COLLECTION_LABEL[cur] : "没收藏", cur ? "primary" : "muted")];
-  if (mine) cells.push(ui.cell("进度", `看到 ${mine.ep}${d.eps ? `/${d.eps}` : ""} 集`));
+  // 本地待写的进度叠上去 (#927); 在看且没看完给 "看完第 n 集" 一键 (收尾 #8710: 在看墙点卡改进详情)
+  const pend = svc.store.pending(uid).find((p) => p.subject === d.id);
+  const ep = Math.max(mine?.ep ?? 0, pend?.ep ?? 0);
+  if (mine || pend) cells.push(ui.cell("进度", `看到 ${ep}${d.eps ? `/${d.eps}` : ""} 集${pend ? " (待写回)" : ""}`));
+  const next = cur === WATCHING && (!d.eps || ep < d.eps) ? [ui.action("next", `看完第 ${ep + 1} 集`, { tone: "primary", args: { subject: d.id, ep: ep + 1, from: DETAIL_CALL.detail } })] : [];
   const adds = ADD_TYPES.filter((t) => t !== cur).map((t) => ui.action(DETAIL_CALL.collect, `加入${BGM_COLLECTION_LABEL[t]}`, { tone: t === WATCHING ? "primary" : "default", args: { subject: d.id, type: t } }));
   const head = want ? [ui.banner("warning", `"${BGM_COLLECTION_LABEL[want.type as BgmCollectionType] ?? "收藏"}" 先记在本地, 还没写回 bgm.tv。${want.error}`, { title: "待写回", action: ui.action(DETAIL_CALL.collect, "重试写回", { args: { subject: d.id, type: want.type } }) })] : [];
-  return [...head, ui.section("我的", [ui.kv(cells), ...(adds.length ? [ui.actions(adds)] : [])])];
+  const acts = [...next, ...adds];
+  return [...head, ui.section("我的", [ui.kv(cells), ...(acts.length ? [ui.actions(acts)] : [])])];
 }
 
 /** 详情: 大封面, 中文名与原名, 评分, 集数, 放送日, 简介, 我的状态与进度。 */

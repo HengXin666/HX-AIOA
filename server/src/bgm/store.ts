@@ -90,7 +90,8 @@ export class BgmStore {
 
   dropCollections(u: string): void {
     this.init();
-    this.sql.exec(`DELETE FROM ${this.t.cache} WHERE u = ? AND k LIKE 'c:%'`, u);
+    // 收藏列表 (c:) 与单部我的状态 (m:) 一起作废, 详情里的进度不滞后 (#8710 收尾)
+    this.sql.exec(`DELETE FROM ${this.t.cache} WHERE u = ? AND (k LIKE 'c:%' OR k LIKE 'm:%')`, u);
   }
 
   link(u: string): Link | null {
