@@ -45,4 +45,6 @@ class PluginsEmptyShotTest {
     @Test fun 市场为空() = shot("53-plugins-empty") { PluginsEmptyShot() }
     @Test fun 筛选无结果() = shot("54-plugins-nomatch") { PluginsNoMatchShot() }
     @Test fun 市场取不到() = shot("55-plugins-error") { PluginsErrorShot() }
+    @Test fun 详情取不到() = shot("56-plugin-detail-error") { PluginDetailErrorShot() }
+    @Test fun 市场源取不到() = shot("57-market-sources-error") { MarketSourcesErrorShot() }
 }
