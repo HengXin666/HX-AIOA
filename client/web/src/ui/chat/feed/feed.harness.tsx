@@ -22,6 +22,7 @@ type Fixture = { base: number; tags: FeedTag[]; feeds: { source: string; agoMin:
 const DATA = FX as unknown as Fixture;
 const HOME_FX = HOME as unknown as Fixture & { sinceMin: number };
 const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
 const NAMES = ["price", "oss", "care"] as const;
 const TITLES = ["价格盯梢", "开源雷达", "日常关照"];
 const HOME_CH = "fd-home";
@@ -57,6 +58,13 @@ MESSAGES.set(HOME_CH, HOME_MSGS as never);
 const ogOf = (it: FeedItem): FeedItem => (it.kind === "oss" && !it.cover && it.url?.startsWith("https://github.com/") ? { ...it, cover: { url: `https://opengraph.githubassets.com/1/${it.url.slice("https://github.com/".length)}`, w: 1200, h: 600, alt: it.title } } : it);
 const WALL_FEEDS = [...DATA.feeds.map((f) => ({ ...f, items: f.items.map(shifted) })), ...HOME_FX.feeds.filter((f) => f.items.every((it) => it.kind === "oss" || it.kind === "hot")).map((f) => ({ ...f, items: f.items.map((it) => homeShift(it, NOW - f.agoMin * MIN)) }))].sort((a, b) => b.agoMin - a.agoMin);
 const WALL_MSGS: unknown[] = WALL_FEEDS.map((f, i) => ({ id: `fw${i}`, seq: i + 1, ts: NOW - f.agoMin * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: `agent:w${i}`, name: f.source }, data: { title: f.items[0]!.title, severity: "info", feed: { source: f.source, items: f.items.map(ogOf) } } }));
+// #853: 同一件价格条目上一季的推送 (接成近半年走势) 与一条版本更新 (不进流), 排在最早
+const P0 = DATA.feeds[0]!.items[0]!;
+const P0S = shifted(P0).series!;
+const QUARTER = P0S.to! - P0S.from!;
+const OLD_PRICE: FeedItem = { ...P0, series: { ...P0S, values: P0S.values.map((v, i) => Math.round(v * (0.78 + (0.12 * i) / P0S.values.length))), from: P0S.from! - QUARTER - DAY, to: P0S.from! - DAY } };
+const RELEASE: FeedItem = { id: "rel:glance-v0.8", title: "Glance v0.8.0 发布: 新增日历组件", url: "https://github.com/glanceapp/glance/releases/tag/v0.8.0", kind: "oss" };
+WALL_MSGS.unshift({ id: "fw-old", seq: 0, ts: NOW - 100 * 24 * 60 * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: "agent:old", name: DATA.feeds[0]!.source }, data: { title: P0.title, severity: "info", feed: { source: DATA.feeds[0]!.source, items: [OLD_PRICE, RELEASE] } } });
 const priceBatch = WALL_MSGS.find((m) => (m as { source: { name: string } }).source.name === DATA.feeds[0]!.source) as { seq: number; id: string; data: { title: string } };
 const say = (seq: number, who: string, text: string, ago: number, reply?: boolean) => ({ id: `fwc${seq}`, seq, ts: NOW - ago * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: `user:${who}`, name: who }, by: `u_${seq}`, data: { title: text, severity: "info" }, ...(reply ? { reply: { seq: priceBatch.seq, id: priceBatch.id, src: DATA.feeds[0]!.source, text: priceBatch.data.title } } : {}) });
 // 文章 (#896): protocol/fixtures/feed/articles.json 一批 (三篇文章 + 一条指向长文的短讯) 排在最新, 过 parseFeed 拿到服务端算的阅读分钟, 标签换成本群的; 群里一句引用 DDR5 那篇
