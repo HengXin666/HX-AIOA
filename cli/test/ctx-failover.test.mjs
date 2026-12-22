@@ -112,14 +112,42 @@ test("命令行: ctx dispatch 无额度自动换人, stderr 写 已换, 用尽�
   const dir = home();
   try {
     assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
-    const d = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙"]);
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙", "--cid", "job-1"]);
     assert.equal(d.code, 0, d.stderr);
     assert.match(d.stderr, /已换 丙 \(gw1\/bot3\), 原因: 无额度 \(甲\)/);
     assert.match(d.stdout, /已把 开发-丙 \(ctx:ctx_n\) 接进群 1/);
+    // 与片1 共存: 换人用新 cid, 原样重试沿用同一个 (服务端同 cid 只接一次)
+    const posts = srv.reqs.filter((x) => x.path === `${CTX}/dispatch-bridge`).map((x) => x.body);
+    assert.equal(posts[0].cid, "job-1");
+    assert.notEqual(posts[1].cid, "job-1");
     full = true;
     const stuck = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙"]);
     assert.equal(stuck.code, 1);
     assert.match(stuck.stderr, /派活卡住/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("命令行: 502 原样重试同一个 Agent 沿用同一 cid", async () => {
+  const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", channel: "1" }, perms: ["read", "dispatch"], triggers: [], expires: 1_800_000_000_000, head: 1 };
+  let n = 0;
+  const srv = await fakeServer((r) => {
+    if (r.path === `${CTX}/me`) return { json: ME };
+    if (r.path.startsWith(`${CTX}/agents`)) return { json: { agents: LIST } };
+    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return ++n === 1 ? { status: 502, json: { error: "Bad Gateway" } } : { json: { grant: { id: "ctx_n", name: "开发-甲" }, delivered: true } };
+    return undefined;
+  });
+  const dir = home();
+  try {
+    assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-甲"]);
+    assert.equal(d.code, 0, d.stderr);
+    assert.match(d.stderr, /甲 502, 原样重试第 1 次/);
+    const posts = srv.reqs.filter((x) => x.path === `${CTX}/dispatch-bridge`).map((x) => x.body);
+    assert.equal(posts.length, 2);
+    assert.equal(posts[0].agentId, posts[1].agentId);
+    assert.equal(posts[0].cid, posts[1].cid);
   } finally {
     await srv.close();
   }
