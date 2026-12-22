@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type EventData, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
@@ -71,14 +71,19 @@ function implicitOf(author: SourceRef, ref: Envelope): string | undefined {
 
 /** 以机器人身份回帖; 显式 mentions 照发, 引用按 bots.ts 的规则补 @; 发到公开项目的群时颁发账号按 #259 自动加入。 */
 export async function send(c: CtxReq): Promise<Response> {
+  if (!c.grant.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
+  return json(await sendAs(c, parse(await readJson(c.req))));
+}
+
+/** send 的本体, 请求已解析; extra 是服务端自己填的 data 字段 (如投票 #1033), 判权与议题规则同 send。 */
+export async function sendAs(c: CtxReq, body: CtxSendRequest, extra?: Pick<EventData, "poll">): Promise<CtxSendResult> {
   const g = c.grant;
   if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
-  const body = parse(await readJson(c.req));
   const rd = new CtxReader(c.core, g, undefined, await topicReach(c.core, g));
   if (!rd.sees(body.room)) throw roomDenied();
   // 超时重发: 原样回原来那条, 不再落库, 触发与接力深度都不动
   const dup = body.cid ? resent(c.core, body.room, ctxSourceId(g.id), body.cid) : undefined;
-  if (dup) return json({ seq: dup.seq, ts: dup.ts, dup: true } satisfies CtxSendResult);
+  if (dup) return { seq: dup.seq, ts: dup.ts, dup: true };
   const input = messageInput({ text: body.text });
   if (typeof input === "string") throw bad(input);
   input.channel = body.room;
@@ -107,11 +112,12 @@ export async function send(c: CtxReq): Promise<Response> {
   // 知识库引用 (#953): 正文里的 [kb:..] 按这把令牌核对后挂进 data.kb, 正文不改
   const kb = await kbRefsForSend(core, g, body.room, body.text);
   if (kb) input.data = { ...input.data, kb };
+  if (extra) input.data = { ...input.data, ...extra };
   if (!core.rooms.member(body.room, g.uid)) joinOnSend(core, body.room, g.uid);
   const shared = core.rooms.shared(body.room);
   const ev = await core.pipeline.fromInput(input, { source, ...(body.cid ? { cid: body.cid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
   core.presence.sent(body.room, source.id);
-  return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
+  return { seq: ev.seq, ts: ev.ts };
 }
 
 /** 以授权的身份往群里发一条 (#641 网关回复归档, hxoa 会话转发, feed 是桥接回复里拆出的信息流 #705, reply 是引用的那条): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */

@@ -72,6 +72,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
   hxaioa ctx agent rename|move ... | bridges [--json] | swap [--apply] | release <令牌id> room|revoke   改网关 Agent, 桥接监控, 换人, 议题结了收回
   hxaioa ctx react <seq> [表情] [--off] | reactions <seq>   贴 / 取消表情, 看谁贴了
+  hxaioa ctx vote create <群> <问题> <选项...> [--multi] | cast <seq> <选项号> [--off] | show <seq>   投票
   hxaioa ctx register --name <名字> ...   有 register 权限时自助接入
   hxaioa ctx handoff [set --progress .. --conclusions .. --todos .. --memory ..]   交接包: 换对话或换人接手时带给下一位
   hxaioa ctx kb "<问句>" [--source topic,handoff,pick]   查工作区知识库
@@ -90,7 +91,7 @@ const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "dedupe"].map((k) => [k, STR])),
   ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "apply", "mention-only"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "apply", "mention-only", "multi"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   // send / ctx send 可多个; report 取最后一个
   file: { ...STR, multiple: true },

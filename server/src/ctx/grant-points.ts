@@ -157,6 +157,9 @@ export type GrantPoints = {
   "message.reaction.set": { in: { room: string; seq: number; user: ReactionUser; emoji: string; on: boolean }; out: { skip?: boolean; emoji?: string } };
   // 外接令牌传文件 (#1033, 契约登记在协议 AOP_POINTS, core: 在 server/src/files/api.ts): skip 拦下, reason 回给 Agent
   "agent.file.upload": { in: { grant: CtxGrant; room: string; name: string; size: number; mime: string }; out: { skip?: boolean; reason?: string } };
+  // 投票 (#1033 片8, 契约登记在协议 AOP_POINTS, core: 在 server/src/polls.ts): create 可改问题与选项, cast 可改选项 (空为撤回); skip 拦下
+  "message.poll.create": { in: { room: string; user: ReactionUser; question: string; options: string[]; multi: boolean }; out: { skip?: boolean; question?: string; options?: string[]; multi?: boolean } };
+  "message.poll.cast": { in: { room: string; seq: number; user: ReactionUser; choices: number[] }; out: { skip?: boolean; choices?: number[] } };
   // 群推送机器人发一条 (#718, 契约登记在协议 AOP_POINTS, core: 在 server/src/push-bot/points.ts)
   "bot.send": { in: { bot: SourceInfo; chat: string; payload: PushBotPayload }; out: PushBotSent };
   // 全局消息流 (#1033 片1, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/stream.ts)

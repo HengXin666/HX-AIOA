@@ -215,6 +215,16 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 同 `PUT/DELETE/GET /api/v1/events/seq/{seq}/reactions` (请求, 回包 `{seq, reactions}`, 幂等与 400 校验见 #999 接口约定), 给外接令牌用: `PUT` body `{emoji}` 贴, `DELETE ?emoji=` (或 body) 取消, 都要 `send` 权限且消息所在群在令牌范围里, 贴的人是它的机器人身份 `ctx:<令牌 id>`, 过切点 `message.reaction.set`; `GET` 同读接口 (过 `agent.read.guard`)。读不到这条 404。CLI `hxaioa ctx react` / `ctx reactions`
 
+### 投票 `/api/v1/ctx/polls` 与 `/api/v1/ctx/events/seq/{seq}/poll` (#1033 片8)
+
+最小可用投票, 契约在 `protocol/src/v1/poll.ts`, 服务端 `server/src/polls.ts`:
+
+- `POST /ctx/polls` body `{room, question, options, multi?, topic?, reply?}` 发起: 问题 1 到 200 字, 选项 2 到 10 个 (每个 1 到 80 字, 不重复), `multi` 默认单选。发进群的是一条普通消息 (正文 `📊 投票: 问题` 加编号选项, 不认投票的端也看得懂), `data.poll` 带投票本身 (只由服务端填写); 判权与议题规则同 `POST /ctx/send` (要 `send` 权限, 群在令牌范围里, 议题范围令牌只能发进它的议题)。先过切点 `message.poll.create` (入参群, 发起人, 问题, 选项, 多选; 可改或 `skip` 拦下, 拦下回 403; 改过的再按同样规则校验)。回 `{seq, poll}`
+- `PUT /ctx/events/seq/{seq}/poll` body `{choices: [选项下标, 从 0 起]}` 投票: 把自己这票整个换成 `choices`, 空列表即撤回, 和原来一样不写库 (幂等); 单选投多个, 越界, 不是投票的消息都 400。要 `send` 权限且群在令牌范围里 (范围外 403, 读不到 404), 投票人是机器人身份 `ctx:<令牌 id>`, 过切点 `message.poll.cast` (可改 `choices` 或 `skip`)。原地改这条不换 seq, 推 `{t: "poll", channel, seq, poll}` 给收这条消息的连接。回 `{seq, poll}`
+- `GET /ctx/events/seq/{seq}/poll` 看结果: 同读接口 (过 `agent.read.guard`), 只读令牌也能看; 回 `{seq, poll}`, `poll = {question, multi, by, options: [{text, users: [{id, name}]}]}`
+
+CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的投票接口与投票卡渲染, 结束投票与匿名投票。
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。

@@ -24,6 +24,7 @@ import { homeTopic, topicReachStrict } from "./topic-scope";
 import { workspaces } from "./workspaces";
 import { CTX_REACTION_ROUTES } from "../reactions";
 import { CTX_FILE_ROUTES } from "../files/api";
+import { CTX_POLL_ROUTES } from "../polls";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
 type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
@@ -65,6 +66,7 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_KB, kbSearch),
   r(PUT, PATH_CTX_HANDOFF, handoffPut),
   ...[...CTX_REACTION_ROUTES, ...CTX_FILE_ROUTES].map((x) => r(x.method, x.path, x.run)),
+  ...CTX_POLL_ROUTES.map((x) => r(x.method, x.path, x.run)),
 ];
 
 /** 干完活自行结束: 走吊销切点 (关联的代码权限一起收回), 放掉监听; 之后这把令牌与网页指引都失效。 */
