@@ -249,7 +249,9 @@ export const HXOA_TEMP_TEXT = {
  * 被我的令牌指着 (home) 就算我的, 否则算临时。两组都保持原顺序。
  */
 export function hxoaSplitTokens(tokens: readonly HxoaToken[], issued: ReadonlySet<string>, all: readonly HxoaToken[] = tokens): { mine: HxoaToken[]; temp: HxoaToken[] } {
-  const homeOfMine = new Set(all.filter((t) => !t.auto && !issued.has(t.id) && t.home).map((t) => t.home!));
-  const isTemp = (t: HxoaToken) => issued.has(t.id) || (t.auto === true && !homeOfMine.has(t.id));
+  // hxoad 2.30.8+ 自己也标 temp (hxoa#87): 别的 AIOA 或程序颁发的临时连接也收进来
+  const given = (t: HxoaToken) => issued.has(t.id) || t.temp === true;
+  const homeOfMine = new Set(all.filter((t) => !t.auto && !given(t) && t.home).map((t) => t.home!));
+  const isTemp = (t: HxoaToken) => given(t) || (t.auto === true && !homeOfMine.has(t.id));
   return { mine: tokens.filter((t) => !isTemp(t)), temp: tokens.filter(isTemp) };
 }
