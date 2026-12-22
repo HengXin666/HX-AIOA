@@ -44,8 +44,8 @@ export function chainAgent(seq: number, get: (seq: number) => ChainMsg | undefin
 }
 
 export type ConvMsg = ChainMsg & { seq: number; ts: number; mine: boolean; deleted?: boolean };
-// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq; fold: false 是非桥接原地连发 (#1056), 框里全露, 不折叠
-export type BridgeThread = { root: number; agent: string; replies: number[]; fold?: false };
+// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
+export type BridgeThread = { root: number; agent: string; replies: number[] };
 type Turn = { agent: string; seqs: number[]; last: number; replied: boolean };
 
 /** 一串回复的键 (开合状态按它记)。 */
@@ -99,12 +99,12 @@ export const rootReplyLine = (name: string, n: number, multi: boolean): string =
 /**
  * 切点 ui.chat.message.fold-into-card 的 core (#904 定版, 主人原话见 issue): 按发送者分三档
  * - 桥接云 Agent (isBridge): 一回合的回复收成一个内嵌框, 框锚在首条回复的时间位置 (threads 的键与 root 都是它), 其余回复只在框里画 (hidden); 根与补充留在原位
- * - 非桥接 Agent (CLI 直发): 单条普通气泡; 原地连发 (中间没别人说话, 间隔不超过 CTX_BRIDGE_QUIET_MS) 两条以上画成一个框, 锚在第一条, 框里全露不折叠 (fold: false, #1056)
+ * - 非桥接 Agent (CLI 直发): 不进框, 每条在自己的时间位置是普通消息 (#1056 #1059: 连发套框会画出框左边的贴边竖线), 同人连发靠消息行自己的头像分组
  * - 人: 不动
  */
 export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => boolean): ChatConvs {
   const bridged = (id: string) => isCtx(id) && isBridge(id);
-  const { sorted, get, turns } = turnsOf(list, bridged);
+  const { get, turns } = turnsOf(list, bridged);
   const threads = new Map<number, BridgeThread[]>();
   const hidden = new Set<number>();
   const roots = new Map<number, RootReply[]>();
@@ -118,25 +118,5 @@ export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => bo
     threads.set(anchor, [...(threads.get(anchor) ?? []), { root: anchor, agent: t.agent, replies }]);
     roots.set(root, [...(roots.get(root) ?? []), { agent: t.agent, anchor, n: replies.length }]);
   }
-  let run: ConvMsg[] = [];
-  const flush = () => {
-    if (run.length > 1) {
-      const anchor = run[0]!.seq;
-      threads.set(anchor, [{ root: anchor, agent: run[0]!.from, replies: run.map((m) => m.seq), fold: false }]);
-      run.slice(1).forEach((m) => hidden.add(m.seq));
-    }
-    run = [];
-  };
-  for (const m of sorted) {
-    if (taken.has(m.seq)) {
-      flush();
-      continue;
-    }
-    const prev = run[run.length - 1];
-    if (prev && (m.from !== prev.from || m.ts - prev.ts > CTX_BRIDGE_QUIET_MS)) flush();
-    if (isCtx(m.from) && !bridged(m.from)) run.push(m);
-    else flush();
-  }
-  flush();
   return { threads, hidden, roots };
 }

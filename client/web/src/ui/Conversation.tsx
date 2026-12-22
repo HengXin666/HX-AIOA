@@ -179,7 +179,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
-  // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复与非桥接原地连发收成框, 框锚在首条的位置; 非桥接框全露不折叠 (#1056)
+  // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复收成框, 框锚在首条的位置; 非桥接 (CLI 直发) 不进框 (#1059)
   const bridge = useBridge(thread?.items, me?.id, bots);
   const bySeq = useMemo(() => new Map((thread?.items ?? []).map((m) => [m.seq, m])), [thread?.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);

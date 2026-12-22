@@ -126,7 +126,7 @@ if (q.get("thread") === "multi") {
     MESSAGES.push({ ...ev(ctxSrc(id, name, kind), text, at), reply: ref } as (typeof MESSAGES)[number]);
   }
 }
-// order=1 (#904): 主流严格按时间; 我 @ 桥接 Hark, 小红插话, Hark 回 3 条 (框在首条回复处, 根下 "已回复 3 条"); 非桥接 Claude Code 原地连发 3 条画成框且全露不折叠 (#1056), 中间有人插话的不合
+// order=1 (#904): 主流严格按时间; 我 @ 桥接 Hark, 小红插话, Hark 回 3 条 (框在首条回复处, 根下 "已回复 3 条"); 非桥接 Claude Code 原地连发 3 条各在原位, 不进框 (#1059)
 if (q.get("order") === "1") {
   const me = { type: "user", id: `user:${OWNER.id}`, name: OWNER.display ?? OWNER.name };
   const hk = ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user");

@@ -50,7 +50,7 @@ class MsgConvTest {
         val bridge = strs(c.getJSONArray("bridge")).toSet()
         val msgs = objs(c.getJSONArray("msgs")).map { ConvMsg(it.getLong("seq"), it.getLong("ts"), it.getBoolean("mine"), it.getString("from"), strs(it.optJSONArray("mentions")), replyOf(it), it.optBoolean("deleted")) }
         val r = MsgConv.chatConvs(msgs) { it in bridge }
-        val want = objs(c.getJSONArray("threads")).map { BridgeThread(it.getLong("root"), it.getString("agent"), longs(it.getJSONArray("replies")), it.optBoolean("fold", true)) }
+        val want = objs(c.getJSONArray("threads")).map { BridgeThread(it.getLong("root"), it.getString("agent"), longs(it.getJSONArray("replies"))) }
         assertEquals(want, r.threads.values.flatten(), name)
         assertEquals(longs(c.getJSONArray("hidden")), r.hidden.sorted(), name)
         val roots = objs(c.getJSONArray("roots")).map { Triple(it.getLong("root"), it.getString("agent"), it.getLong("anchor") to it.getInt("n")) }
