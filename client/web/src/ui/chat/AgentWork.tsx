@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
 import { Check, Circle, GitPullRequest, LoaderCircle } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
-import { chats } from "../../core/chats";
+import { chats, type Message } from "../../core/chats";
 import { EXTERNAL } from "../../core/constants";
 import type { KitBadge } from "../kit";
 import { KIT_BAR } from "../kit/tone";
@@ -13,15 +13,15 @@ const PERCENT = 100;
 /** 本群已加载消息里的进度卡与发送者 (切点 ui.chat.agent.work 的入参之一); 卡换内容是同一条消息原地更新, 这里总是最新的。 */
 export function useThreadCards(channel: string): { from: string; card: ProgressCard }[] {
   const items = chats.thread(channel)?.items;
-  return useMemo(
-    () =>
-      (items ?? []).flatMap((m) => {
-        const card = m.kind === "event" && !m.deleted && m.data?.progress ? parseProgressCard(m.data.progress) : null;
-        return card ? [{ from: m.source.id, card }] : [];
-      }),
-    [items],
-  );
+  return useMemo(() => cardsOf(items), [items]);
 }
+
+/** 一串消息里的进度卡与发送者; 群流, 议题内页与侧栏全局入口共用。 */
+export const cardsOf = (items: readonly Message[] | undefined): { from: string; card: ProgressCard }[] =>
+  (items ?? []).flatMap((m) => {
+    const card = m.kind === "event" && !m.deleted && m.data?.progress ? parseProgressCard(m.data.progress) : null;
+    return card ? [{ from: m.source.id, card }] : [];
+  });
 
 /** 切点 ui.chat.agent.work (#779): 一个 Agent 在本群做的活, core 是协议 agentWorkOf; 没有进度卡时用服务端给的此刻进度 (#807)。 */
 export const workOf = (bot: Pick<CtxChatBot, "id" | "card" | "progress"> | undefined, id: string, cards: readonly { from: string; card: ProgressCard }[], live?: string): AgentWork | null =>

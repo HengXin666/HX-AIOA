@@ -251,7 +251,7 @@ class CtxStore {
 }
 
 export const ctx = new CtxStore();
-const useCtxSnap = () => useSyncExternalStore((fn) => ctx.changed.on(fn), ctx.snapshot);
+export const useCtxSnap = () => useSyncExternalStore((fn) => ctx.changed.on(fn), ctx.snapshot);
 
 /** 自己颁发的令牌 (含已过期); 首次用时读一次。 */
 export function useCtxGrants(): CtxGrant[] | null {

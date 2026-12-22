@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, agentWorkBusy, chatRepo, parseMsgCard, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, chatRepo, parseMsgCard, type MsgCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
@@ -29,7 +29,6 @@ import { DeleteConfirm, SelectBar } from "./chat/SelectBar";
 import { canFavorite, deleteKind } from "./chat/msg-perms";
 import { railOf, tasksIn, waitingOf } from "./chat/chat-tasks";
 import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
-import { AgentChat } from "./chat/MentionDelivery";
 import { useAnswer } from "./agent/useAnswer";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { BridgeReplies, goToMsg, RootReplies, useBridge } from "./chat/BridgeConv";
@@ -39,8 +38,8 @@ import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
 import { ChatAgentRail, ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
 import { readersLine, typingLine, workRail } from "./chat/bot-presence";
-import { AgentFaceView } from "./chat/AgentFace";
-import { useThreadCards, workOf } from "./chat/AgentWork";
+import { useThreadCards } from "./chat/AgentWork";
+import { railRows, useAgentTalk } from "./chat/agent-rail";
 import { agentTag, CONNECT_AGENT } from "./chat/agent-kinds";
 import { AgentConnect } from "./chat/connect/AgentConnect";
 import { isGroupChat } from "./chat/info/model";
@@ -159,18 +158,10 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const bots = useChatBots(channel);
   // 输入框上方的工作轨 (#712): 工作中的桥接 / 读写 Agent 与它此刻在做什么; 头像只读服务端解析的 agent.face (#711)
   // 点胶囊里的一行打开和它的临时窗口 (#773): 看进展与回复
-  const [talk, setTalk] = useState<CtxChatBot | null>(null);
-  // 每行带它在本群做的活 (#779, 切点 ui.chat.agent.work); 有在做或需要你看的进度卡, 在线状态里没它也列进来
+  const [withTalk, talkDialog] = useAgentTalk();
+  // 每行带它在本群做的活 (#779, 切点 ui.chat.agent.work); 有在做或需要你看的进度卡, 在线状态里没它也列进来; 与议题, 侧栏全局入口同一份行 (#1064)
   const threadCards = useThreadCards(channel);
-  const railRows = workRail(typing);
-  const agentRail = [
-    ...railRows.map((r) => ({ ...r, bot: bots?.find((b) => b.id === r.id), running: true })),
-    ...(bots ?? []).filter((b) => b.joined && !railRows.some((r) => r.id === b.id)).map((b) => ({ id: b.id, name: b.name, text: "", live: false, bot: b, running: false })),
-  ].flatMap(({ bot, running, ...r }) => {
-    const work = workOf(bot, r.id, threadCards, r.live ? r.text.slice(r.name.length).replace(/^[:：\s]+/, "") : "");
-    if (!running && !(work && agentWorkBusy(work))) return [];
-    return [{ id: r.id, name: r.name, text: r.text, work, running: running || work?.state.key === "working", face: <AgentFaceView face={bot?.face} name={r.name} size="sm" seed={r.id} />, ...(bot ? { onOpen: () => setTalk(bot) } : {}) }];
-  });
+  const agentRail = withTalk(railRows(channel, typing, bots, threadCards));
   const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots?.filter((b) => b.joined)), openCount ? `${openCount} 个议题进行中` : ""].filter(Boolean).join(" · ");
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
@@ -429,7 +420,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           handle={composer}
         />
       )}
-      {talk && <AgentChat channel={channel} bot={talk} name={talk.name} onClose={() => setTalk(null)} />}
+      {talkDialog}
       {todoDetail}
       {answerDialog}
       {connect && who && <AgentConnect channel={channel} onClose={() => setConnect(false)} canPoll={who.accountOwner} />}
