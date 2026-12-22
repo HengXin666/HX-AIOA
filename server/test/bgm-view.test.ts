@@ -7,6 +7,9 @@ const { BgmService } = await import("../src/bgm/service");
 const { BgmStore } = await import("../src/bgm/store");
 const { actPage, codeOf, renderPage, weekdayCn } = await import("../src/bgm/view");
 const { expectView } = await import("./expect-view");
+const { findNode, tabOf } = await import("./bgm-nodes");
+const { actToday, renderToday } = await import("../src/bgm/remind");
+const { TOKEN_PAGE } = await import("../src/bgm/constants");
 
 const U = "u-owner";
 const PAT = "pat-secret-123";
@@ -47,16 +50,39 @@ function setup(app: typeof APP | null = APP) {
 
 const nodesOf = (v: { nodes: unknown[] }) => JSON.stringify(v.nodes);
 
-test("bgm 界面: 未连接给跳转授权与折叠的令牌兜底; 部署没配应用时只给令牌", async () => {
+test("bgm 引导页: 未连接是三步 ① 令牌页 ② 粘贴框 ③ 追番, 搜索与放送只在折叠的先逛逛里", async () => {
+  const { svc } = setup(null);
+  const v = await renderPage(svc, U, NOW);
+  expectView(v, { slot: "space.panel" });
+  const titles = v.nodes.map((n) => (n.t === "section" ? n.title : n.t));
+  assert.deepEqual(titles, ["① 打开 Bangumi 令牌页", "② 粘贴令牌并连接", "③ 开始追番", "先逛逛"]);
+  assert.equal(TOKEN_PAGE, "https://next.bgm.tv/demo/access-token");
+  const link = findNode(v, "link")!;
+  assert.deepEqual(link, { t: "link", label: "打开 Bangumi 令牌页", url: TOKEN_PAGE });
+  const step2 = v.nodes[1]!;
+  assert.ok(step2.t === "section");
+  const form = step2.nodes.find((n) => n.t === "form");
+  assert.ok(form && form.t === "form" && form.id === "pat");
+  assert.deepEqual(form.fields, [{ name: "token", label: "Access Token", type: "textarea", placeholder: "把复制的令牌粘贴到这里" }], "令牌框从不预填");
+  assert.deepEqual(form.actions, [{ call: "pat", label: "连接并验证", tone: "primary" }]);
+  assert.ok(!v.nodes.some((n) => n.t === "form" || n.t === "group"), "顶层没有搜索框与放送, 不和引导平铺");
+  const explore = v.nodes[3]!;
+  assert.ok(explore.t === "section" && explore.fold === true);
+  assert.match(JSON.stringify(explore.nodes), /"id":"search".*"每日放送"/);
+  assert.doesNotMatch(JSON.stringify(v.nodes), /跳转 bgm.tv 授权|"call":"oauth"/, "没配应用不提 OAuth");
+  assert.equal(v.refresh?.everySec, undefined);
+  assert.equal(v.refresh?.data, true);
+});
+
+test("bgm 引导页: 部署配了应用时 OAuth 只是折叠的次级段, 排在三步之后", async () => {
   const { svc } = setup();
   const v = await renderPage(svc, U, NOW);
   expectView(v, { slot: "space.panel" });
-  assert.match(nodesOf(v), /跳转 bgm.tv 授权/);
-  assert.match(nodesOf(v), /"fold":true/);
-  const off = await renderPage(setup(null).svc, U, NOW);
-  expectView(off, { slot: "space.panel" });
-  assert.doesNotMatch(nodesOf(off), /跳转 bgm.tv 授权/);
-  assert.match(nodesOf(off), /用令牌连接/);
+  const i = v.nodes.findIndex((n) => n.t === "section" && n.title === "也可以跳转 bgm.tv 授权");
+  assert.equal(i, 3);
+  const o = v.nodes[i]!;
+  assert.ok(o.t === "section" && o.fold === true);
+  assert.match(JSON.stringify(o.nodes), /"call":"oauth","label":"跳转 bgm.tv 授权"\}/, "不是主按钮");
 });
 
 test("bgm 界面: 跳转授权回授权链接, 粘贴跳回地址后连上, state 只认本账号", async () => {
@@ -82,13 +108,45 @@ test("bgm 界面: 跳回地址的 code 与 state 在查询串或 hash 里都能�
   assert.equal(codeOf("not a url"), null);
 });
 
-test("bgm 界面: 用令牌连接后界面任何地方都不出现令牌; 空令牌直接拦下", async () => {
+test("bgm 引导页: 连接并验证成功直达追番主页, 令牌在任何界面都不出现; 空令牌与错令牌就地提示可重试", async () => {
   const { svc } = setup();
-  await assert.rejects(actPage(svc, U, "pat", { token: "  " }), /个人令牌/);
-  assert.deepEqual(await actPage(svc, U, "pat", { token: PAT }), { toast: "已连接 loli" });
-  const v = await renderPage(svc, U, NOW);
-  expectView(v, { slot: "space.panel" });
-  assert.ok(!JSON.stringify(v).includes(PAT));
+  const empty = await actPage(svc, U, "pat", { token: "  " });
+  assert.ok(empty && empty.view);
+  expectView(empty.view, { slot: "space.panel" });
+  assert.match(JSON.stringify(empty.view.nodes), /"t":"banner","tone":"danger".*还没粘贴令牌/);
+  const bad = await actPage(svc, U, "pat", { token: "wrong-token-xyz" });
+  assert.ok(bad && bad.view);
+  expectView(bad.view, { slot: "space.panel" });
+  const step2 = bad.view.nodes[1]!;
+  assert.ok(step2.t === "section" && step2.nodes[0]!.t === "banner" && step2.nodes[1]!.t === "form", "提示条就在粘贴框上面");
+  assert.match(JSON.stringify(step2.nodes[0]), /可重试/);
+  assert.ok(!JSON.stringify(bad).includes("wrong-token-xyz"), "错令牌也不回显");
+  assert.equal(svc.status(U).linked, false);
+  const ok = await actPage(svc, U, "pat", { token: PAT });
+  assert.ok(ok && ok.view);
+  assert.equal(ok.toast, "已连接 loli");
+  expectView(ok.view, { slot: "space.panel" });
+  const tabs = ok.view.nodes[0]!;
+  assert.ok(tabs.t === "tabs" && tabs.items[0]!.title === "追番", "第 ③ 步: 直接进追番主页");
+  const views = [ok, await renderPage(svc, U, NOW), await renderToday(svc, U, NOW), await actPage(svc, U, "repat", {})];
+  for (const x of views) assert.ok(!JSON.stringify(x).includes(PAT), "令牌不回显");
+});
+
+test("bgm 主页: 更换令牌给不预填的粘贴框, 换错了旧连接不动; 我的页签有账号, 更换令牌与断开", async () => {
+  const { svc } = setup(null);
+  await actPage(svc, U, "pat", { token: PAT });
+  const me = tabOf(await renderPage(svc, U, NOW), "我的");
+  assert.match(JSON.stringify(me), /"账号","value":"loli".*"call":"repat","label":"更换令牌".*"call":"unlink","label":"断开","tone":"danger","confirm"/);
+  const r = await actPage(svc, U, "repat", {});
+  assert.ok(r && r.view);
+  expectView(r.view, { slot: "space.panel" });
+  assert.equal(r.view.refresh, undefined, "子页不订阅刷新, 不被冲回主页");
+  const f = findNode(r.view, "form", (n) => n.id === "pat")!;
+  assert.equal(f.fields[0]!.value, undefined);
+  const bad = await actPage(svc, U, "pat", { token: "nope" });
+  assert.match(JSON.stringify(bad), /令牌不对或已过期/);
+  assert.match(JSON.stringify(bad), /返回番剧记录/);
+  assert.ok(svc.status(U).linked, "换错了旧连接还在");
 });
 
 test("bgm 界面: 在看海报墙, 封面, 评分或放送日, 看到 x/y, 今日更新与看完了角标", async () => {
@@ -96,15 +154,23 @@ test("bgm 界面: 在看海报墙, 封面, 评分或放送日, 看到 x/y, 今�
   await actPage(svc, U, "pat", { token: PAT });
   const v = await renderPage(svc, U, NOW);
   expectView(v, { slot: "space.panel" });
-  const group = v.nodes.find((n) => n.t === "group");
+  const tabs = v.nodes[0]!;
+  assert.ok(tabs.t === "tabs");
+  assert.deepEqual(tabs.items.map((t) => t.title), ["追番", "收藏", "放送", "发现", "我的"]);
+  const chase = tabOf(v, "追番");
+  const upd = chase[0]!;
+  assert.ok(upd.t === "group" && upd.title === "今日更新" && upd.count === "1 部更新 · 1 部待看", "首屏先今日更新 / 待看");
+  assert.match(JSON.stringify(upd), /"call":"next","label":"看完第 5 集","args":\{"subject":1,"ep":5\}/);
+  const group = chase.find((n) => n.t === "group" && n.title === "在看");
   assert.ok(group && group.t === "group");
-  assert.equal(group.title, "在看");
   assert.equal(group.count, "3 部");
   const wall = group.nodes[0]!;
   assert.ok(wall.t === "posters");
   const [a, b, c] = wall.items;
-  assert.deepEqual(a, { id: "1", title: "中1", cover: "https://lain.bgm.tv/pic/1.jpg", sub: "★ 8.3", progress: { i: 4, n: 12, label: "看到" }, badge: { text: "今日更新", tone: "primary" }, action: { call: "detail", label: "看详情", args: { subject: 1 } } });
+  assert.deepEqual(a, { id: "1", title: "中1", cover: "https://lain.bgm.tv/pic/1.jpg", sub: "★ 8.3", progress: { i: 4, n: 12, label: "看到" }, badge: { text: "今日更新", tone: "primary" }, action: { call: "detail", label: "看详情", args: { subject: 1 } }, quick: { call: "next", label: "看完第 5 集", tone: "primary", args: { subject: 1, ep: 5 } } });
   assert.equal(b!.badge?.text, "看完了");
+  assert.equal(b!.quick, undefined, "看完了的卡不给 +1");
+  assert.equal(c!.quick?.label, "看完第 6 集", "不知道总集数也给");
   assert.equal(b!.action?.call, "detail", "在看卡都点进详情 (收尾 #8710), 看完下一集在详情里");
   assert.equal(c!.sub, "2026-10-03");
   assert.deepEqual(c!.progress, { i: 5, label: "看到" });
@@ -137,14 +203,46 @@ test("bgm 界面: 没有在看是说清原因的空态; bgm 连不上有旧数�
   assert.match(nodesOf(down), /"call":"retry"/);
 });
 
-test("bgm 界面: 授权失效提示断开重连, 断开后回到未连接", async () => {
+test("bgm 界面: 令牌失效提示更换令牌, 断开后回到引导页", async () => {
   const { svc, bgm } = setup();
-  await actPage(svc, U, "pat", { token: PAT });
+  await svc.putPat(U, PAT);
   bgm.state.mode = "revoked";
   const v = await renderPage(svc, U, NOW);
   expectView(v, { slot: "space.panel" });
-  assert.match(nodesOf(v), /授权失效/);
+  assert.match(nodesOf(v), /令牌失效或过期.*"call":"repat","label":"更换令牌"/);
   await actPage(svc, U, "unlink", {});
   assert.equal(svc.status(U).linked, false);
-  assert.match(nodesOf(await renderPage(svc, U, NOW)), /连接 Bangumi/);
+  assert.match(nodesOf(await renderPage(svc, U, NOW)), /连接并验证/);
+});
+
+/** 假 ctx: core 只有 pushPData 用到的几样, publish 记下内核事件 (每次 pdata_sync 都会发一次)。 */
+function fakeCtx() {
+  const pushed: { uid: string; plugin: string; coll: string }[] = [];
+  const core = { sockets: { clients: () => [] }, users: { ownerId: () => U }, l2a: { publish: (uid: string, _ev: string, p: { plugin: string; coll: string }) => void pushed.push({ uid, plugin: p.plugin, coll: p.coll }) } };
+  return { ctx: { core: () => core } as never, pushed };
+}
+
+test("bgm 实时: 写类动作成功后推 pdata_sync (WebSocket 唤醒重取), 只读动作不推; 两个界面都不轮询", async () => {
+  const { svc } = setup(null);
+  const { ctx, pushed } = fakeCtx();
+  await actPage(svc, U, "pat", { token: "bad" }, ctx);
+  assert.equal(pushed.length, 0, "没连上不推");
+  await actPage(svc, U, "pat", { token: PAT }, ctx);
+  assert.deepEqual(pushed, [{ uid: U, plugin: "hengxin666.bgm", coll: "bgm" }]);
+  await actPage(svc, U, "search", { q: "" }, ctx);
+  await actPage(svc, U, "repat", {}, ctx);
+  assert.equal(pushed.length, 1, "只读不推");
+  await actPage(svc, U, "next", { subject: 1, ep: 5 }, ctx);
+  await actPage(svc, U, "sync", {}, ctx);
+  await actToday(svc, U, "remind.next", { subject: 1, ep: 6 }, ctx);
+  await actPage(svc, U, "unlink", {}, ctx);
+  assert.equal(pushed.length, 5);
+  for (const v of [await renderPage(svc, U, NOW), await renderToday(svc, U, NOW)]) {
+    assert.equal(v.refresh?.everySec, undefined);
+    assert.equal(v.refresh?.data, true);
+  }
+  await actPage(svc, U, "pat", { token: PAT });
+  const home = await renderPage(svc, U, NOW);
+  assert.equal(home.refresh?.everySec, undefined);
+  assert.equal(home.refresh?.data, true);
 });

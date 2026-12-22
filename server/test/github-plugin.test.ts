@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { memSql } from "./sql";
 
-const { GITHUB_PLUGIN, dailyRequests, parseManifest } = await import("@hx-aioa/protocol");
+const { BGM_PLUGIN, GITHUB_PLUGIN, dailyRequests, parseManifest } = await import("@hx-aioa/protocol");
 const { AllowStore } = await import("../src/plugins/allow-store");
 const { PluginKernel } = await import("../src/plugins/kernel");
 const { seedBuiltins, builtinRow } = await import("../src/plugins/builtins");
@@ -37,8 +37,11 @@ test("升级迁移: 现有部署视为已放行并为主人启用, 只跑一次"
   const { sql, k } = kernel();
   assert.ok(k.isEnabled(OWNER, GITHUB_PLUGIN));
   assert.equal(k.get(GITHUB_PLUGIN)?.meta.by, "升级迁移");
+  assert.ok(k.isEnabled(OWNER, BGM_PLUGIN), "番剧记录入口默认可见 (#1069)");
   k.setEnabled(OWNER, GITHUB_PLUGIN, false);
+  k.setEnabled(OWNER, BGM_PLUGIN, false);
   assert.ok(!kernel(sql).k.isEnabled(OWNER, GITHUB_PLUGIN), "停用后重启不被改回");
+  assert.ok(!kernel(sql).k.isEnabled(OWNER, BGM_PLUGIN), "番剧记录停用后也不被改回");
   k.revoke(GITHUB_PLUGIN);
   assert.equal(kernel(sql).k.get(GITHUB_PLUGIN), undefined, "撤销后不再补回");
 });
@@ -48,7 +51,7 @@ test("升级迁移: 旧插件种子照常跑, 已放行的不被覆盖", () => {
   const allow = new AllowStore(sql);
   const legacy = { ...builtinRow({ ...raw, id: "todo", api: undefined, engines: undefined, permissions: undefined, contributes: undefined, budget: undefined, server: undefined, clients: undefined, builtWith: undefined, tenancy: undefined, agent: { name: "a" } }, 1) };
   const k = new PluginKernel(allow, () => ({ rows: [legacy], uid: OWNER }), () => seedBuiltins(allow, OWNER, 1));
-  assert.deepEqual(k.enabledOf(OWNER).sort(), [GITHUB_PLUGIN, "todo"].sort());
+  assert.deepEqual(k.enabledOf(OWNER).sort(), [GITHUB_PLUGIN, BGM_PLUGIN, "todo"].sort(), "番剧记录默认放行并启用 (#1069)");
 
   const sql2 = memSql();
   const a2 = new AllowStore(sql2);

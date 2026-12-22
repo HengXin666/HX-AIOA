@@ -155,7 +155,7 @@ test("bgm 单集: 未连接只给引导连接, 不出格子; 接口直接拦", a
   const { eps } = await setup(false);
   const nodes = await section(eps);
   assert.ok(!nodes.some((n) => n.t === "grid"));
-  assert.match(JSON.stringify(nodes), /"call":"oauth","label":"连接 Bangumi"/);
+  assert.match(JSON.stringify(nodes), /"call":"home","label":"去连接"/);
   await assert.rejects(eps.mark(U, SID, epId(5), true), /还没连接/);
 });
 

@@ -53,7 +53,7 @@ async function setup(linked = true) {
   const store = new BgmStore(sql, { link: "p_bgm_link", state: "p_bgm_state", cache: "p_bgm_cache", pending: "p_bgm_pending", want: "p_bgm_want", review: "p_bgm_review" });
   const svc = new BgmService(store, new BgmClient(bgm.fetch), { secret: "server-secret", app: null, now: () => NOW });
   svc.remind = new BgmRemind(sql, "p_bgm_remind");
-  if (linked) await actPage(svc, U, "pat", { token: PAT });
+  if (linked) await svc.putPat(U, PAT);
   return { svc, bgm };
 }
 
@@ -65,10 +65,11 @@ const card = async (svc: InstanceType<typeof BgmService>) => {
 };
 const json = (v: unknown) => JSON.stringify(v);
 
-test("今日更新: 在看里今天放送的, 待看给看完下一集, 看完的变淡, 最多 4 部加开关行, 半小时刷新", async () => {
+test("今日更新: 在看里今天放送的, 待看给看完下一集, 看完的变淡, 最多 4 部加开关行, 实时重取不轮询", async () => {
   const { svc } = await setup();
   const v = await card(svc);
-  assert.equal(v.refresh?.everySec, 1800);
+  assert.equal(v.refresh?.everySec, undefined, "不定时轮询 (#1069)");
+  assert.equal(v.refresh?.data, true, "写进度后经 pdata_sync 实时重取");
   assert.equal(REMIND_VIEW, "hengxin666.bgm.today");
   const [stats, list] = v.nodes;
   assert.ok(stats?.t === "stats" && list?.t === "list");

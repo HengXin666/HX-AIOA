@@ -64,7 +64,7 @@ data class PvAttnRow(val id: String, val who: String, val what: String, val text
 /** 1.5 (#942) 格子的一格: label 短标签, on 高亮, tone 色点, dim 变淡, note 读屏说明。 */
 data class PvGridCell(val id: String, val label: String, val on: Boolean = false, val tone: String? = null, val dim: Boolean = false, val note: String? = null, val action: PvAction? = null)
 data class PvPosterProgress(val i: Int, val n: Int? = null, val label: String? = null)
-data class PvPoster(val id: String, val title: String, val cover: String? = null, val sub: String? = null, val badge: PvBadge? = null, val progress: PvPosterProgress? = null, val dim: Boolean = false, val action: PvAction? = null)
+data class PvPoster(val id: String, val title: String, val cover: String? = null, val sub: String? = null, val badge: PvBadge? = null, val progress: PvPosterProgress? = null, val dim: Boolean = false, val action: PvAction? = null, val quick: PvAction? = null)
 data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
     val id: String,

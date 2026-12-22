@@ -9,6 +9,7 @@ const { BgmStore } = await import("../src/bgm/store");
 const { actPage, renderPage } = await import("../src/bgm/view");
 const { cleanQuery, weekdayCn } = await import("../src/bgm/browse");
 const { expectView } = await import("./expect-view");
+const { findNode } = await import("./bgm-nodes");
 const { VIEW_AUTO_DEBOUNCE_MS, VIEW_TYPED_FIELDS } = await import("@hx-aioa/protocol");
 
 const U = "u-anon";
@@ -41,7 +42,9 @@ function setup() {
   return { svc, bgm, clock };
 }
 
-const groupOf = (v: PluginView, title: RegExp) => v.nodes.find((n): n is Extract<ViewNode, { t: "group" }> => n.t === "group" && title.test(n.title));
+// 未连接时搜索与放送在折叠的 "先逛逛" 段里 (#1069), 往里找
+const groupOf = (v: PluginView, title: RegExp) => findNode(v, "group", (n) => title.test(n.title));
+const searchForm = (v: PluginView) => findNode(v, "form", (n) => n.id === "search");
 const json = (v: PluginView) => JSON.stringify(v.nodes);
 
 async function search(svc: InstanceType<typeof BgmService>, q: string): Promise<PluginView> {
@@ -51,19 +54,22 @@ async function search(svc: InstanceType<typeof BgmService>, q: string): Promise<
   return r.view;
 }
 
-test("bgm 搜索: 搜索框置顶且自动提交, 未连接也能搜, 结果是海报卡", async () => {
+test("bgm 搜索: 未连接时在 \"先逛逛\" 里, 搜索框自动提交, 结果是海报卡且段展开", async () => {
   const { svc, bgm } = setup();
   const home = await renderPage(svc, U, NOW);
   expectView(home, { slot: "space.panel" });
-  const first = home.nodes[0]!;
+  const explore = home.nodes.at(-1)!;
+  assert.ok(explore.t === "section" && explore.title === "先逛逛" && explore.fold === true);
+  const first = explore.nodes[0]!;
   assert.ok(first.t === "form" && first.id === "search" && first.auto === true);
   assert.equal(first.fields[0]!.type, "text");
   assert.ok(VIEW_TYPED_FIELDS.includes("text") && VIEW_AUTO_DEBOUNCE_MS >= 300);
-  assert.match(json(home), /连接 Bangumi/);
+  assert.match(json(home), /连接并验证/);
   const v = await search(svc, "  芙莉莲 ");
   assert.deepEqual(bgm.state.keywords, ["芙莉莲"]);
-  const f = v.nodes[0]!;
-  assert.ok(f.t === "form" && f.fields[0]!.value === "芙莉莲");
+  const f = searchForm(v)!;
+  assert.ok(f.fields[0]!.value === "芙莉莲");
+  assert.ok(!findNode(v, "section", (n) => n.title === "先逛逛")!.fold, "有搜索词时展开");
   const g = groupOf(v, /搜索/)!;
   assert.equal(g.title, '搜索 "芙莉莲"');
   assert.equal(g.count, "2 部");

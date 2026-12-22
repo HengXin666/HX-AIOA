@@ -9,6 +9,7 @@ const { BgmStore } = await import("../src/bgm/store");
 const { actPage } = await import("../src/bgm/view");
 const { filterOf, filterBody, filterSummary } = await import("../src/bgm/filter");
 const { expectView } = await import("./expect-view");
+const { findNode, flatNodes } = await import("./bgm-nodes");
 
 const U = "u-owner";
 const NOW = Date.UTC(2026, 11, 23, 4);
@@ -46,7 +47,7 @@ const viewOf = (r: ViewReply | void): PluginView => {
 };
 const json = (v: PluginView) => JSON.stringify(v.nodes);
 const filterSection = (v: PluginView) => {
-  const s = v.nodes.find((n): n is Extract<ViewNode, { t: "section" }> => n.t === "section" && n.title === "筛选");
+  const s = findNode(v, "section", (n) => n.title === "筛选");
   assert.ok(s, "有筛选段");
   return s;
 };
@@ -73,7 +74,8 @@ test("bgm 筛选: 有搜索词时结果上方是默认收起的筛选段, 收起
   assert.deepEqual(f.fields.map((x) => x.name), ["kind", "year", "tags", "sort"]);
   assert.equal(f.fields[1]!.options![1]!.value, "2026");
   assert.deepEqual(f.actions[0]!.args, { q: "芙莉莲" });
-  assert.ok(v.nodes.indexOf(s) < v.nodes.findIndex((n) => n.t === "group" && n.title.startsWith("搜索")));
+  const all = flatNodes(v.nodes);
+  assert.ok(all.indexOf(s) < all.findIndex((n) => n.t === "group" && n.title.startsWith("搜索")));
   assert.doesNotMatch(json(await search(svc, { q: "" })), /"title":"筛选"/);
 });
 
@@ -83,10 +85,10 @@ test("bgm 筛选: 组合筛选变成 bgm 请求的 filter 与 sort, 仍只搜动
   const v = await search(svc, args);
   assert.deepEqual(bgm.state.bodies.at(-1), { keyword: "芙莉莲", sort: "rank", filter: { meta_tags: ["TV"], air_date: [">=2023-01-01", "<2024-01-01"], tag: ["奇幻"], type: [2] } });
   assert.equal(filterSection(v).summary, "TV · 2023 · 奇幻 · 按排名");
-  const box = v.nodes[0]!;
-  assert.ok(box.t === "form" && box.id === "search");
+  const box = findNode(v, "form", (n) => n.id === "search")!;
+  assert.ok(box);
   assert.deepEqual(box.actions[0]!.args, { kind: "TV", year: "2023", tags: "奇幻", sort: "rank" });
-  const w = v.nodes.find((n) => n.t === "group" && n.title === '搜索 "芙莉莲"');
+  const w = findNode(v, "group", (n) => n.title === '搜索 "芙莉莲"');
   assert.ok(w && w.t === "group" && w.nodes[0]!.t === "posters" && w.nodes[0]!.items[0]!.action?.call === "detail");
   await search(svc, args);
   assert.equal(bgm.state.bodies.length, 1);

@@ -8,7 +8,7 @@ import androidx.compose.runtime.setValue
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-// 插件界面 1.4 (#909 #915) 的海报墙节点 -> KitPosterGrid + KitPoster, 只做映射; 与 Web pview/ViewPosters.tsx 同规则: 点整张执行 action, 写了 confirm 先确认
+// 插件界面 1.4 (#909 #915) 的海报墙节点 -> KitPosterGrid + KitPoster, 只做映射; 与 Web pview/ViewPosters.tsx 同规则: 点整张执行 action, quick (#1069) 只执行 quick, 写了 confirm 都先确认
 private const val FAILED_ACT = "没有成功, 再试一次"
 
 @Composable
@@ -19,8 +19,15 @@ internal fun PvPosters(n: PvNode.Posters) {
 @Composable
 private fun PvPosterCard(p: PvPoster) {
     val host = LocalPvHost.current
-    var asking by remember { mutableStateOf(false) }
-    val a = p.action
+    var asking by remember { mutableStateOf<PvAction?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val run: (PvAction) -> Unit = { a ->
+        if (a === p.quick) {
+            busy = true
+            host.act(a, null) { busy = false }
+        } else host.act(a, null) {}
+    }
+    val tap: (PvAction) -> Unit = { if (it.confirm != null) asking = it else run(it) }
     KitPoster(
         p.title,
         cover = p.cover,
@@ -28,12 +35,14 @@ private fun PvPosterCard(p: PvPoster) {
         badge = p.badge?.let { KitTag(it.text, kitTone(it.tone), it.live) },
         progress = p.progress?.let { KitPosterProgress(it.i, it.n, it.label) },
         dim = p.dim,
-        onOpen = a?.let { { if (it.confirm != null) asking = true else host.act(it, null) {} } },
+        onOpen = p.action?.let { a -> { tap(a) } },
+        quick = p.quick?.let { q -> KitPosterQuick(q.label, kitTone(q.tone), busy) { tap(q) } },
     )
-    val confirm = a?.confirm ?: return
+    val a = asking ?: return
+    val confirm = a.confirm ?: return
     val (title, desc) = PvFmt.confirmParts(confirm, a.label)
-    KitConfirm(asking, title, onConfirm = {
+    KitConfirm(true, title, onConfirm = {
         val ok = suspendCancellableCoroutine { k -> host.act(a, null) { k.resume(it) } }
         if (!ok) error(FAILED_ACT)
-    }, onDismiss = { asking = false }, action = a.label, description = desc, danger = a.tone == "danger")
+    }, onDismiss = { asking = null }, action = a.label, description = desc, danger = a.tone == "danger")
 }
