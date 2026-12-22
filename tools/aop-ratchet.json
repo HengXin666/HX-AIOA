@@ -519,6 +519,7 @@
     "protocol/src/v1/reaction.ts": "message.reaction.set",
     "server/src/reactions.ts": "message.reaction.set",
     "server/src/ctx/stream.ts": "ctx.stream.subscribe",
+    "server/src/ctx/op-state.ts": "ctx.stream.op",
     "protocol/src/v1/ctx-stream.ts": "ctx.stream.match",
     "protocol/src/v1/edit.ts": "message.edit",
     "server/src/edit.ts": "message.edit",

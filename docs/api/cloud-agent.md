@@ -46,7 +46,7 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 这两个发送接口只收正文。群里 @ 桥接的云 Agent 时 (#672), 服务端经切点 `agent.session.send` 另外把这条消息与它引用的那条带的图片以 `media: [{name, mimeType, data(base64)}]` 发给上游 (只收 `image/*`, 单张 ≤10 MB, ≤9 张; 超限或读不到的在正文留 `[图片] 名字`, #691), 上游要求见 [cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 10 节。
 
-发送与新开对话 (上面两个发送接口, 新建项目对话, 以及桥接 @, 接入送达, 插件发消息) 被上游回 403 (多半账号出口 IP 被拦) 时, 服务端经切点 `cloud-agent.forbidden.retry` 自动换这个账号的 IP 再发同一请求, 最多 `CLOUD_AGENT_ROTATE_MAX` (3) 次 (#861; 发给 Agent 时先从工作区找它的账号); 换满或换 IP 自己失败才回 403, 原话后面带 "(已自动换 IP N 次)" 或 "(自动换 IP 失败: 原因)" (协议 `cloudAgentRotatedNote`, 判断用 `cloudAgentAutoRotated`); 换 IP 接口本身与非 403 不重试。手动 "随机换一个可用 IP" 仍保留作兜底。
+发送与新开对话 (上面两个发送接口, 新建项目对话, 以及桥接 @, 接入送达, 插件发消息) 被上游回 403 (多半账号出口 IP 被拦) 时, 服务端经切点 `cloud-agent.forbidden.retry` 自动换这个账号的 IP 再发同一请求, 最多 `CLOUD_AGENT_ROTATE_MAX` (3) 次 (#861; 发给 Agent 时先从工作区找它的账号); 换完先等新出口稳定 (3 秒起翻倍封顶 30 秒), 换完 30 秒内连不上 / 超时 / 5xx 同一 IP 退避重试不再换, 总预算 2 分钟 (#1053, 见 [cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 15 节); 换满或换 IP 自己失败才回 403, 原话后面带 "(已自动换 IP N 次)" 或 "(自动换 IP 失败: 原因)" (协议 `cloudAgentRotatedNote`, 判断用 `cloudAgentAutoRotated`); 换 IP 接口本身与非 403 不重试。手动 "随机换一个可用 IP" 仍保留作兜底。
 
 `accountId` 与 `projectId` 要么一起给 (直接取那个会话), 要么都不给 (取 Agent 当前的消息); 两种都只打一次远端, 不会先拉整个工作区。
 

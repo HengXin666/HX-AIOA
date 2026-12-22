@@ -21,6 +21,8 @@ import { flowSettled } from "../workflow/flow-run";
 import { packetContext } from "../topic/service";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream";
+import { OpSending, opFail, opOf } from "./op-state";
+import type { RotateSwitch } from "../cloud-agent/rotate";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -65,6 +67,8 @@ export class CtxService {
   private readonly gates = new Map<string, Promise<unknown>>();
   private readonly pumping = new Set<string>();
   private readonly pumpAgain = new Set<string>();
+  // 正在发给网关的桥接转发 (#1053): 换 IP 时推 op_state switching
+  private readonly sending = new OpSending();
 
   constructor(sql: SqlStorage, readonly host: WsHost | null, private readonly core: () => Core) {
     this.store = new CtxStore(sql);
@@ -157,22 +161,31 @@ export class CtxService {
     // 结议题后回到群里的 (#881): 新开对话时说明它现在在群里, 跟着这句 @ 一起送 (送达只认群里 @)
     const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : "";
     const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: forwardTopic(core, x.seq) });
+    const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
+      this.stream.op(opOf(g, row, "forwarded"));
       // 排过队的: 回合卡上的 "排队中" 换回工作中
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
       console.warn("桥接转发失败:", e);
       this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
+      this.stream.op(opOf(g, row, "failed", opFail(e)));
       void this.pump(g.id);
       await flowSettled(this.core(), row, "error");
       return { handled: true };
     } finally {
+      off();
       await this.rework(x.channel);
     }
+  }
+
+  /** 换完 IP 等新出口时 (#1053, 云 Agent 插件经 CloudAgentService.switching 通知): 这个账号上正在发的桥接各推一帧 switching。 */
+  switching(uid: string, x: Parameters<RotateSwitch>[0]): void {
+    for (const s of this.sending.of(uid, x.gateway, x.accountId)) this.stream.op(opOf(s.g, s.b, "switching", { retryAt: x.retryAt, rotations: x.rotations }));
   }
 
   /** 坑位空出来 (#723): 先来先到把排头的群转出去 (那个群排着的几条按顺序, 第一条开回合, 其余并进去), 直到坑满或队空, 再重排位次; 同一把令牌同时只跑一个。 */
@@ -207,6 +220,7 @@ export class CtxService {
     const ev = core.store.bySeq(b.seq);
     if (g.expires <= Date.now() || !ev || ev.deleted) {
       this.store.bridge({ ...b, state: "failed", reason: MENTION_REASON.gone, done: Date.now() });
+      this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
       await flowSettled(this.core(), b, "error");
       return;
@@ -241,11 +255,13 @@ export class CtxService {
     // 令牌已结束: 不再以它的身份发, 回合直接落定
     if (g.expires <= Date.now()) {
       this.store.bridgeDone(b, "replied", "");
+      this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
       await flowSettled(this.core(), b, "error");
       return true;
     }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", err));
+    this.stream.op(opOf(g, b, ok ? "delivered" : "failed", ok ? {} : opFail(err)));
     try {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
       const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok;
@@ -321,6 +337,8 @@ export class CtxService {
     if (!b) return;
     // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
     if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e));
+    // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
+    if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : { reason: b.state === "forwarded" ? "timeout" : "network" }));
     this.store.bridgeEnd(b);
     await this.rework(b.room);
     void this.pump(b.gid);

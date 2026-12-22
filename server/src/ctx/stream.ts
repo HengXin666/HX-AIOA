@@ -5,10 +5,13 @@ import {
   CTX_STREAM_MAX_WAIT_S,
   CTX_STREAM_Q,
   CTX_STREAM_SCAN,
+  ctxOpMatches,
   ctxStreamMatches,
   ctxTriggered,
   parseCtxStreamFilter,
   type CtxGrant,
+  type CtxOpFrame,
+  type CtxOpState,
   type CtxStreamBatch,
   type CtxStreamEvent,
   type CtxStreamFilter,
@@ -35,6 +38,7 @@ export const CTX_STREAM_TAG = "ctxs";
 const STREAM_TAG_PREFIX = `${CTX_STREAM_TAG}:`;
 const SUBSCRIBE = "ctx.stream.subscribe";
 const MATCH = "ctx.stream.match";
+const OP = "ctx.stream.op";
 const SWITCHING = 101;
 // WS 订阅的读者 (范围, 议题, 读防护) 在内存里缓存多久再按当前令牌重算
 const SUB_TTL_MS = 60_000;
@@ -62,6 +66,9 @@ export const streamMatch = (core: Core, x: { grant: CtxGrant; filter: CtxStreamF
   run(core, MATCH, x, async (y) => ({
     deliver: ctxStreamMatches(y.event, y.filter),
   }));
+
+/** 切点 ctx.stream.op 的 core (#1053): 操作状态帧按订阅条件判 (协议 ctxOpMatches)。 */
+export const streamOp = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; op: CtxOpState }) => run(core, OP, x, async (y) => ({ deliver: ctxOpMatches(y.op, y.filter) }));
 
 /** 按令牌此刻的范围建订阅: 可读的群先过读防护 (agent.read.guard, 不针对某个任务), 再过订阅切点; 拒绝给原因。 */
 export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<StreamSub | string> {
@@ -236,6 +243,17 @@ export class StreamHub {
     for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) void this.chain(ws, () => this.push(ws, ev));
   }
 
+  /** 操作状态 (#1053): 只推给此刻连着且读得到那个群的 WS 订阅, 不落库, 长轮询收不到。 */
+  op(o: CtxOpState): void {
+    for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? [])
+      void this.chain(ws, async () => {
+        const sub = await this.subOf(ws);
+        if (!sub || !sub.rd.sees(o.room)) return;
+        const r = await streamOp(this.core(), { grant: sub.grant, filter: sub.filter, op: o });
+        if (r.deliver) sendFrame(ws, { t: "ctx_op", event: r.op ?? o } satisfies CtxOpFrame);
+      });
+  }
+
   /** 吊销: 长轮询给 401, WS 关掉。 */
   revoked(id: string): void {
     this.wake(id, "revoked");
@@ -271,20 +289,26 @@ export class StreamHub {
     return next;
   }
 
-  private async push(ws: WebSocket, ev: Envelope): Promise<void> {
-    if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
+  /** 这个连接此刻的订阅: 令牌失效就关掉给 null; 休眠醒来或缓存过期按令牌此刻的范围重算, 范围收窄到不再允许这个订阅就断开。 */
+  private async subOf(ws: WebSocket): Promise<StreamSub | null> {
     const core = this.core();
     const att = attOf(ws);
     const g = att.ctx ? core.ctx.store.grant(att.ctx) : null;
-    if (!g || g.expires <= Date.now() || !core.users.get(g.uid) || !g.perms.includes("read")) return close(ws);
+    if (!g || g.expires <= Date.now() || !core.users.get(g.uid) || !g.perms.includes("read")) return (close(ws), null);
     let cached = this.subs.get(ws);
     if (!cached || Date.now() - cached.at > SUB_TTL_MS) {
-      // 休眠醒来或缓存过期: 按令牌此刻的范围重算, 范围收窄到不再允许这个订阅就断开
       const sub = await subFor(core, g, att.stream ?? {}, "ws");
-      if (typeof sub === "string") return close(ws, ERR_STREAM_SUB);
+      if (typeof sub === "string") return (close(ws, ERR_STREAM_SUB), null);
       this.subs.set(ws, (cached = { sub, at: Date.now() }));
     }
-    const e = await eventOf(core, cached.sub, ev);
+    return cached.sub;
+  }
+
+  private async push(ws: WebSocket, ev: Envelope): Promise<void> {
+    if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
+    const sub = await this.subOf(ws);
+    if (!sub) return;
+    const e = await eventOf(this.core(), sub, ev);
     this.marks.set(ws, ev.seq);
     if (e)
       sendFrame(ws, {

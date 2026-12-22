@@ -192,3 +192,14 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 4. 网关已修但 VPS 没部署: 附件缓存键丢查询串 (BotArk #41, f185dc2, v1.8.4), 1.8.3 下同一账号所有 `/api/files/<会话>/artifact?key=...` 回同一张图。
 
 **附件**: 回调后 1 秒取字节存进本群存储 (R2 或 Drive, `FileStore.save`), 卡上只引用本群文件, 之后不再依赖上游地址。上游 media 里的网页链接 (GitHub PR / 提交: http(s), 文件类, 没有类型, 不是签名直链, 末段无扩展名, `render.ts` 的 `isPageLink`) 归一时变成正文链接, 不当附件去取。
+
+## 15. 派活状态推给派活方, 换 IP 等新出口稳定 (#1053)
+
+主人 2026-12-22: "我投递过去了, 但那边 IP 出错没连上上游, 我以为还在等待, 实际上已经失败了。" "在还没完全切换成功时, 你就去下定决策了, 这只会导致死循环永远不会成功啊。"
+
+**op_state**: 桥接转发每次状态迁移, 服务端往全局流 (`/api/v1/ctx/stream` 的 WS) 推一帧 `ctx_op { event: CtxOpState }` (协议 `ctx-stream.ts`): `forwarded` (网关收下), `switching` (换完 IP 等新出口, `retryAt` 后重发, `rotations` 第几次), `delivered` (首条回复回调到, 目前最接近 ACK 的信号), `done` (回合落定), `failed` (`reason`: `ip` 换满 IP 仍被拦, `no_quota` 409 / 429 或像额度的报错, `network` 5xx / 连不上 / 超时, `send_fail`, `auth` 401, `gone` 令牌结束或 404, `timeout` 31 分钟没等到回调; 分类在协议 `ctxOpReasonOf`)。帧里有那条 @ 的 `seq`, `room`, 被派活 Agent 的令牌 id 与名字, 父令牌 `issuer` (自助接入的才有), `text` 是服务端写好的一行 (`[派活] 名字 #seq 失败: IP 被拦 (已换 3 次)`)。只推给此刻连着, 读得到那个群, 且订阅条件放行的 WS (切点 `ctx.stream.op`, core 协议 `ctxOpMatches`: `kind` 指定了要含 `op_state`; 没指定 `kind` 时 `from` / `mention` 订阅不收; `room` 照样限群; `topic` 只收窄消息); 不落库, 没有游标, 断线期间的不补, 长轮询收不到, 落定状态仍以 `ctx_bridge` 与回合卡为准。CLI: `ctx watch` 默认与 `--kind op_state` 都收, stdout 一行 NDJSON, stderr 打 `text`; `ctx dispatch --confirm` 等报到时收到它的 `failed` 立即按服务端原因换人, `switching` 把报到窗口顺延到 `retryAt` 后再给满。
+
+**换 IP 的节奏** (`server/src/cloud-agent/rotate.ts` `withRotate`, 常量在协议 `plugin-cloud-agent-account.ts`): 403 才换 (切点 `cloud-agent.forbidden.retry`, core 最多 `CLOUD_AGENT_ROTATE_MAX` 次), 换完先等结果的 `waitMs` (core 3 秒起每次翻倍封顶 30 秒, 插件可改) 再重发; 换完 30 秒 (`CLOUD_AGENT_SETTLE_GRACE_MS`) 内连不上 / 超时 / 5xx 算新 IP 没稳, 同一 IP 2 秒起翻倍 (封顶 10 秒) 重试, 不再换也不计次, 过了宽限仍不通按 IP 失败; 再来 403 才再换; 总预算 2 分钟 (`CLOUD_AGENT_ROTATE_BUDGET_MS`) 用完判失败, 带换过几次。注意: 超时的那次网关可能已经收下, 宽限内重发可能让 Agent 收到两遍。
+
+**CF 用量**: 每次迁移 1 帧 WS 发送 (每个在线订阅一次 `ctx.stream.op` 判定, 订阅 60 秒缓存, 缓存过期时按令牌重算范围, 读令牌行 1 次); 不新增行写, 不新增请求; 换 IP 的等待在发起请求的 Worker / DO 里 `setTimeout`, 最坏一次发送多占约 2 分钟墙钟 (原先几秒)。
+

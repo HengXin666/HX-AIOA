@@ -55,6 +55,17 @@ export type CloudProxy = { mode: string; host?: string; port?: number | null };
 export type CloudProxyRotated = { proxy: CloudProxy; probed: number; removed: number };
 // 按账号调上游被拒 (403, 多半出口 IP 被拦) 时服务端自动换 IP 重试的上限 (#861, 切点 cloud-agent.forbidden.retry)
 export const CLOUD_AGENT_ROTATE_MAX = 3;
+// 换 IP 后新出口要几秒才通 (#1053): 第 n 次换完先等 WAIT * 2^(n-1) 毫秒 (封顶 WAIT_MAX) 再重发; 切点结果的 waitMs 可改
+export const CLOUD_AGENT_ROTATE_WAIT_MS = 3000;
+export const CLOUD_AGENT_ROTATE_WAIT_MAX_MS = 30_000;
+// 换完后这段时间内连不上 / 超时 / 5xx 算新 IP 还没稳: 同一 IP 退避重试 (SETTLE_RETRY 起翻倍, 封顶 SETTLE_RETRY_MAX), 不再换也不计次
+export const CLOUD_AGENT_SETTLE_GRACE_MS = 30_000;
+export const CLOUD_AGENT_SETTLE_RETRY_MS = 2000;
+export const CLOUD_AGENT_SETTLE_RETRY_MAX_MS = 10_000;
+// 一次发送连换 IP 带等待的总预算, 用完判失败 (原因 ip, 带换过几次)
+export const CLOUD_AGENT_ROTATE_BUDGET_MS = 120_000;
+export const cloudAgentRotateWait = (attempt: number): number => Math.min(CLOUD_AGENT_ROTATE_WAIT_MAX_MS, CLOUD_AGENT_ROTATE_WAIT_MS * 2 ** Math.max(0, attempt - 1));
+export const cloudAgentSettleWait = (tries: number): number => Math.min(CLOUD_AGENT_SETTLE_RETRY_MAX_MS, CLOUD_AGENT_SETTLE_RETRY_MS * 2 ** Math.max(0, tries - 1));
 // 自动换过仍被拒时追加在上游原话后面; 客户端据此不再叫人先手动换 IP
 export const CLOUD_AGENT_ROTATED_MARK = "自动换 IP";
 export const cloudAgentRotatedNote = (n: number, rotateError?: string): string =>
