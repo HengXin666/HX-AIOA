@@ -128,7 +128,7 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   t.chats.patchChat(G1, { ctx: false });
   assert.deepEqual((await t.bots(memberWho(PEER))).bots, []);
   t.chats.patchChat(G1, { ctx: true });
-  t.sql.exec("UPDATE ctx_grant SET body = json_set(body, '$.expires', 1) WHERE id = ?", g.grant.id);
+  t.ctx.store.update({ ...t.ctx.store.grant(g.grant.id)!, expires: 1 });
   assert.deepEqual((await t.bots(memberWho(PEER))).bots, []);
 });
 
