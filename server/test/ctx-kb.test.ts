@@ -91,7 +91,7 @@ test("切点: ws.knowledge.search 能加命中与短路; ws.knowledge.sources �
   set({ "ws.knowledge.sources": [drop], "ws.knowledge.search": [spy] });
   const r = await g.req("GET", q("网关 超时"));
   assert.deepEqual(hits(r), []);
-  assert.deepEqual(seen, [["handoff"]]);
+  assert.deepEqual(seen, [["handoff", "pick"]]);
   assert.equal((await g.req("GET", q("网关", "&source=topic"))).status, 400, "删掉的来源当没有");
 });
 
@@ -153,4 +153,59 @@ test("kbChips: ok 的议题去重可点; 越权, 交接包, 缺字段的只计�
   assert.ok(!JSON.stringify(c).includes("不该显示"));
   assert.equal(kbHiddenText(3), "另有 3 条引用不可见");
   assert.deepEqual(kbChips(undefined), { shown: [], hidden: 0 });
+});
+
+// #971 第一片: 群精选 pick 来源。精选 = 主人标成日报 / 周报的群里带转发来源的消息
+async function pickWorld() {
+  const w = await world();
+  const put = (room: string, text: string, fwd = true) =>
+    w.t.store.put({ id: `p_${room}_${text.length}_${Math.random()}`, seq: 0, ts: Date.now(), kind: "event", channel: room, source: { id: "user:张三", name: "张三" }, ...(fwd ? { fwd: { src: "张三", ts: 1, channel: OTHER } } : {}), priority: "happening", data: { title: text, severity: "normal" } } as never).seq;
+  w.t.chats.patchChat(G, { digest: "daily" });
+  const picked = put(G, "精选: 新桥接建对话只等 20 秒, 网关 超时改 60 秒");
+  const plain = put(G, "闲聊: 网关 超时 又来了", false);
+  const otherPick = put(OTHER, "别的群精选: 网关 超时 机密", true);
+  return { ...w, picked, plain, otherPick };
+}
+
+test("群精选 (#971): 读得到的日报群里转发进来的才算; 不是精选的, 不是日报群的, 别的群的都搜不到; 议题范围令牌不查", async () => {
+  const { t, picked, b } = await pickWorld();
+  const g = await t.grant({ kind: "room", channel: G });
+  const r = await g.req("GET", q("网关 超时", "&source=pick"));
+  assert.equal(r.status, 200);
+  assert.deepEqual(hits(r), [`pick:${G}/${picked}`], "只有日报群里转发进来的那条");
+  const h = (r.body.hits as Hit[])[0]!;
+  assert.equal(h.title, "精选: 新桥接建对话只等 20 秒, 网关 超时改 60 秒");
+  assert.equal(h.room, G);
+  assert.ok((r.body.sources as { id: string; ok: boolean }[]).some((s) => s.id === "pick" && s.ok), "来源列表有群精选");
+  t.chats.patchChat(OTHER, { digest: "weekly" });
+  assert.ok(!hits(await g.req("GET", q("机密"))).length, "别的群 (令牌读不到) 的精选搜不到");
+  const only = await t.grant({ kind: "room", channel: G, topic: b });
+  assert.deepEqual(hits(await only.req("GET", q("网关 超时", "&source=pick"))), [], "议题范围令牌不查精选");
+  t.chats.patchChat(G, { digest: null } as never);
+  assert.deepEqual(hits(await g.req("GET", q("网关 超时", "&source=pick"))), [], "取消日报后不再算精选");
+});
+
+test("群精选引用 (#971): 同群读得到 ok 带摘要与 seq; 别的群, 不是精选, 坏引用一律 ok: false 不带内容", async () => {
+  const { t, picked, plain, otherPick } = await pickWorld();
+  const g = await t.grant({ kind: "room", channel: G });
+  const text = `按 [kb:pick:${G}/${picked}] 改; 另见 [kb:pick:${G}/${plain}] [kb:pick:${OTHER}/${otherPick}] [kb:pick:bad]`;
+  const r = await g.req("POST", "/send", { room: G, text });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const kb = (t.store.bySeq(r.body.seq as number)! as unknown as { data: { kb: { source: string; ref: string; ok: boolean; title?: string; seq?: number }[] } }).data.kb;
+  assert.deepEqual(kb.map((x) => x.ok), [true, false, false, false]);
+  assert.equal(kb[0]!.seq, picked);
+  assert.equal(kb[0]!.title, "精选: 新桥接建对话只等 20 秒, 网关 超时改 60 秒");
+  assert.ok(!JSON.stringify(kb.slice(1)).includes("机密") && kb.slice(1).every((x) => x.title === undefined && x.seq === undefined), "越权的不带内容");
+});
+
+test("kbChips 认群精选 (#971): ok 带 seq 可点, 其余计数", async () => {
+  const { kbChips, parseKbPickRef, kbPickRef } = await import("@hx-aioa/protocol");
+  assert.deepEqual(parseKbPickRef(kbPickRef(G, 42)), { room: G, seq: 42 });
+  assert.equal(parseKbPickRef("1001"), null);
+  const c = kbChips([
+    { source: "pick", ref: `${G}/42`, ok: true, title: "结论", room: G, seq: 42 },
+    { source: "pick", ref: `${G}/42`, ok: true, title: "结论", room: G, seq: 42 },
+    { source: "pick", ref: `${OTHER}/1`, ok: false },
+  ]);
+  assert.deepEqual(c, { shown: [{ room: G, seq: 42, title: "结论" }], hidden: 1 });
 });

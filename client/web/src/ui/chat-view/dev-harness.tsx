@@ -121,11 +121,12 @@ if (Q.has("quota")) {
 // 知识库引用 (#953 第三切片): &kb 一条带引用的 Agent 回复, 同群议题画成可点的引用, 越权的只一行 "另有 N 条引用不可见"
 if (Q.has("kb")) {
   const bot = { id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, type: "ctx", kind: "cloud-user" };
-  const text = "按 [kb:topic:1] 的结论, 桥接不注入; 另见 [kb:topic:9] 与 [kb:handoff:ctx_x]";
+  const text = `按 [kb:topic:1] 的结论, 桥接不注入; 精选 [kb:pick:${CH}/101]; 另见 [kb:topic:9] 与 [kb:handoff:ctx_x]`;
   const kb = [
     { source: "topic", ref: "1", ok: true, title: "桥接 502 排查", room: CH, topic: 1 },
     { source: "topic", ref: "9", ok: false },
     { source: "handoff", ref: "ctx_x", ok: false },
+    { source: "pick", ref: `${CH}/101`, ok: true, title: "新桥接建对话只等 20 秒, 改 60 秒", room: CH, seq: 101 },
   ];
   MESSAGES.push(ev(bot, text, 0.4, { data: { title: text, severity: "info", kb } }));
 }

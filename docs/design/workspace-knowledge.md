@@ -1,6 +1,6 @@
 # 工作区知识库: 来源, 索引, 检索切点, 权限隔离, Agent 引用 (#953)
 
-> 状态: 第一切片 (AIOA 侧 `topic` / `handoff` 检索, `hxaioa ctx kb`) 第二切片 (群里引用挂 `data.kb`, 切点 `ws.knowledge.cite`, skill 引用规矩) 与第三切片 (两端在气泡下画引用) 已实现; 机器侧与群精选在后续片。口径按第 8 节推荐定 (第 9 节)。
+> 状态: 第一切片 (AIOA 侧 `topic` / `handoff` 检索, `hxaioa ctx kb`) 第二切片 (群里引用挂 `data.kb`, 切点 `ws.knowledge.cite`, skill 引用规矩) 与第三切片 (两端在气泡下画引用) 已实现; 群精选 `pick` 第一片 (#971) 已实现: 读得到的日报 / 周报群里转发进来的消息, 引用 `[kb:pick:<群>/<seq>]` 同群读得到才 ok, 点了定位到那条; 机器侧在 #970。口径按第 8 节推荐定 (第 9 节)。
 
 ![工作区知识库: 来源, 索引, 检索切点, 权限, 引用](workspace-knowledge/arch.svg)
 

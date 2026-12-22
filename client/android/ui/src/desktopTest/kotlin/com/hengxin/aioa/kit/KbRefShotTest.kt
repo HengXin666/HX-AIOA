@@ -25,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 // 知识库引用 (#953 第三切片): 服务端核对过的 data.kb 在气泡下一行画 (App GroupRoomPage below 同, Web chat/KbRefs.tsx 同);
-// ok 的同群议题可点 "引用 · 标题", 越权的只一行 "另有 N 条引用不可见" (不露标题), 没有 data.kb 的旧消息什么都不画
+// ok 的同群议题与群精选 (#971) 可点 "引用 · 标题", 越权的只一行 "另有 N 条引用不可见" (不露标题), 没有 data.kb 的旧消息什么都不画
 private const val W = 412
 private const val H = 915
 private const val SCALE = 2f
@@ -37,8 +37,9 @@ private val A = Who("ctx:a", "调度桥接实测-01", WhoKind.Agent, Color.Unspe
 
 private const val OK_TITLE = "桥接 502 排查"
 private const val SECRET = "别的群的机密议题"
+private const val PICK_TITLE = "新桥接建对话只等 20 秒, 改 60 秒"
 // 服务端只给越权引用 ok: false 与来源 id, 不给标题; 这里故意带上 SECRET 验证客户端也不画
-private val KB = """[{"source":"topic","ref":"12","ok":true,"title":"$OK_TITLE","room":"g1","topic":12},{"source":"topic","ref":"12","ok":true,"title":"$OK_TITLE","room":"g1","topic":12},{"source":"topic","ref":"99","ok":false,"title":"$SECRET"},{"source":"handoff","ref":"ctx_x","ok":false}]"""
+private val KB = """[{"source":"topic","ref":"12","ok":true,"title":"$OK_TITLE","room":"g1","topic":12},{"source":"topic","ref":"12","ok":true,"title":"$OK_TITLE","room":"g1","topic":12},{"source":"topic","ref":"99","ok":false,"title":"$SECRET"},{"source":"handoff","ref":"ctx_x","ok":false},{"source":"pick","ref":"g1/88","ok":true,"title":"$PICK_TITLE","room":"g1","seq":88},{"source":"pick","ref":"g9/5","ok":false}]"""
 
 private val MSGS = listOf(
     ChatMsg("m1", ME, "@调度桥接实测-01 桥接要不要注入知识库?", "21:10"),
@@ -70,7 +71,8 @@ class KbRefShotTest {
         }
         mainClock.advanceTimeBy(SETTLE_MS)
         onAllNodesWithText("${KbRefs.LABEL} · $OK_TITLE").assertCountEquals(1)
-        onNodeWithText(KbRefs.hiddenText(2)).assertExists()
+        onAllNodesWithText("${KbRefs.LABEL} · $PICK_TITLE").assertCountEquals(1)
+        onNodeWithText(KbRefs.hiddenText(3)).assertExists()
         onAllNodesWithText(SECRET, substring = true).assertCountEquals(0)
         onRoot().captureRoboImage("$OUT/$name.png")
     }
@@ -81,8 +83,9 @@ class KbRefShotTest {
 
     @Test fun 解析规则() {
         val c = KbRefs.chips(KB)
-        assertEquals(listOf(12L), c.shown.map { it.topic })
-        assertEquals(2, c.hidden)
+        assertEquals(listOf(12L, 0L), c.shown.map { it.topic })
+        assertEquals(88L, c.shown[1].seq, "群精选 (#971) 带 seq, 点了定位到那条")
+        assertEquals(3, c.hidden)
         assertEquals(true, KbRefs.chips(null).empty)
         assertEquals(true, KbRefs.chips("not json").empty)
     }
