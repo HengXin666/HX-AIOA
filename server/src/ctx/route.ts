@@ -1,11 +1,11 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_KB, PATH_CTX_STREAM } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_KB, PATH_CTX_STREAM } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
-import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
+import { ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { agents, dispatch, dispatchBridge, dispatchReply, patchAgent } from "./dispatch";
 import { bridges } from "./bridges";
 import { releaseRouteByCtx } from "./topic-release";
@@ -32,7 +32,6 @@ export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; gra
 type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
 
 const r = (method: string, path: string, run: CtxRoute["run"]): CtxRoute => ({ method, re: new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`), run });
-const notImpl = () => fail(404, ERR_CTX_NOT_IMPL, CODE_NOT_FOUND);
 
 const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_ME, me),
@@ -47,7 +46,6 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_SEND, send),
   r(POST, PATH_CTX_WORKING, working),
   r(GET, PATH_CTX_WORKSPACES, workspaces),
-  r(GET, PATH_CTX_FILE, notImpl),
   r(GET, PATH_CTX_TOPICS, topics),
   r(POST, PATH_CTX_TOPICS, topicCreate),
   r(GET, PATH_CTX_TOPIC, topicRead),

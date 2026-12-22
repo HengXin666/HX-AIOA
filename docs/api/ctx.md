@@ -233,9 +233,9 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 
 同 `/api/v1/chats/{channel}/msg-pins` (回包, 幂等, 400 / 404 见 chat.md "群内消息置顶"), 给外接令牌用: `GET ?room=<群>` 列表 (同读接口, 过 `agent.read.guard`, 群不在范围里 403); `PUT /api/v1/ctx/msg-pins/{seq}` 置顶, `DELETE` 同路径取消, 群由消息定。判权过切点 `msg.pin.allow`: 令牌的群角色按颁发人 (主人是群主, 子号看成员表), `via: "ctx"`, `perms` 是令牌权限; `core:` 要 `send` 且颁发人是群主或管理员, 否则 403 带原因。置顶人记成机器人身份 `ctx:<令牌 id>`。CLI `hxaioa ctx pin` / `ctx unpin` / `ctx pins`
 
-### `GET /api/v1/ctx/file/{id}`
+### `GET /api/v1/ctx/file/{id}[?seq=消息]` (需 `read` 权限, #1047)
 
-预留, 未实现 (404)。
+外接令牌取群里的图片与文件。`id` 是消息附件 `file:<id>` 里的文件 id, 或消息 seq (纯数字, 取那条消息的文件, 一次请求); 有 seq (路径或 `?seq=`) 时那条消息要读得到 (同 `ctx thread`, 过 `agent.read.guard`, 过滤器 drop / mask 掉的当没有) 且附件就是这个文件, 群按消息算 (转发进来的也行); 不带 `seq` 时文件所在的群要读得到, 只读议题的令牌必须带 `seq`。之后过切点 `agent.file.read` (core: 原样放行; 插件回 `skip` 时 403 带 `reason`)。回 `CtxFileLink` = `{"url", "expires", "name", "mime", "size"}`: `url` 是短时地址 (R2 是带票据的相对路径 `/api/v1/files/{id}/data?...`, 不带令牌; Drive 是它给的签名地址), 字节不经本接口转。群读不到 403, 文件不存在, 没传完, 消息读不到或不带文件 (不带这个文件) 404, 没绑存储 503。CLI `hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]`。
 
 ## 5. 触发规则
 

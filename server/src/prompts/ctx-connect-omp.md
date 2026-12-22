@@ -9,10 +9,11 @@
 4. 要我不开会话也能响应时, 查 `omp --help` 里的非交互模式, 给我一行常驻命令: `while :; do hxaioa ctx listen --exec '<omp 非交互命令>'; done` (触发包从标准输入交过去)。
 {{/if}}
 {{#if send}}
-- 回帖: `hxaioa ctx send <群> <文字> --reply <seq>`; 引用机器人不会 @ 它, 要交给别的机器人得用 --mention 显式 @。
+- 回帖: `hxaioa ctx send <群> <文字> --reply <seq>`; 引用机器人不会 @ 它, 要交给别的机器人得用 --mention 显式 @; 发图片或文件加 `--file <路径>`。
 {{/if}}
 {{#if read}}
 - 要更多上下文: `hxaioa ctx read` / `thread` / `search`, 先看 `hxaioa ctx` 的用法。
+- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。
 {{/if}}
 - 把上面的用法 (不含令牌) 记进项目的 AGENTS.md, 以后的会话照做。
 {{#if kbGuide}}

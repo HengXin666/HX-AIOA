@@ -92,3 +92,64 @@ test("切点 agent.file.upload: 插件拦下时回 403 与原因, 不登记", as
   assert.equal(r.body.error, "这个群不收文件");
   assert.deepEqual(Object.keys(seen[0] as object).sort(), ["grant", "mime", "name", "room", "size"]);
 });
+
+// 外接令牌取文件 (#1047): read 权限, 群读得到才回短时地址; 范围外 403, 不存在 404, 切点可拦
+async function sentFile(t: ReturnType<typeof setup>, token: string) {
+  const f = t.files.create(G1, PNG.name, PNG.size, PNG.mime, "user:u_in");
+  t.files.done(f.id, PNG.size);
+  const sent = await t.req(token, "/send", { room: G1, text: "看图", file: f.id });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  return { id: f.id, seq: sent.body.seq as number };
+}
+
+async function getFile(t: ReturnType<typeof setup>, token: string, path: string) {
+  const url = new URL(`${BASE}/api/v1/ctx/file/${path}`);
+  const res = await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${token}` } }), url);
+  return { status: res.status, body: JSON.parse(await res.text()) as Record<string, any> };
+}
+
+test("ctx file: 按消息 seq, 文件 id 加 seq 或文件 id 换短时地址, 带原名, mime 与大小", async () => {
+  const t = setup();
+  const g = await t.grant({ kind: "room", channel: G1 });
+  const { id, seq } = await sentFile(t, g.token);
+  for (const path of [String(seq), `${id}?seq=${seq}`, id]) {
+    const r = await getFile(t, g.token, path);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.match(r.body.url, new RegExp(`^/api/v1/files/${id}/data\\?.*&n=`));
+    assert.deepEqual([r.body.name, r.body.mime, r.body.size], [PNG.name, PNG.mime, PNG.size]);
+    assert.ok(r.body.expires > Date.now());
+  }
+});
+
+test("ctx file 判权: 范围外的群 403, 没 read 403, 不存在 404, seq 不带这个文件 404", async () => {
+  const t = setup();
+  const g = await t.grant({ kind: "room", channel: G1 });
+  const { id, seq } = await sentFile(t, g.token);
+  const far = t.files.create(G3, "外.txt", 1, "text/plain", "user:u_x");
+  t.files.done(far.id, 1);
+  assert.equal((await getFile(t, g.token, far.id)).status, 403);
+  assert.equal((await getFile(t, g.token, `${far.id}?seq=${seq}`)).status, 404);
+  assert.equal((await getFile(t, g.token, "f_nope")).status, 404);
+  assert.equal((await getFile(t, g.token, `${id}?seq=999999`)).status, 404);
+  const text = await t.req(g.token, "/send", { room: G1, text: "没附件" });
+  assert.equal((await getFile(t, g.token, String(text.body.seq))).status, 404, "不带文件的消息 404");
+  const wo = await t.grant({ kind: "room", channel: G1 }, ["send"]);
+  const denied = await getFile(t, wo.token, id);
+  assert.equal(denied.status, 403);
+  assert.match(denied.body.error, /外接令牌缺少 read 权限/);
+  const other = await t.grant({ kind: "room", channel: G3 });
+  assert.equal((await getFile(t, other.token, `${id}?seq=${seq}`)).status, 403);
+});
+
+test("切点 agent.file.read: 插件拦下时回 403 与原因", async () => {
+  const t = setup();
+  const g = await t.grant({ kind: "room", channel: G1 });
+  const { id, seq } = await sentFile(t, g.token);
+  const seen: unknown[] = [];
+  const aspect = { plugin: "p", run: async (x: unknown) => (seen.push(x), { skip: true, reason: "这个文件不给 Agent" }) };
+  Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "agent.file.read" ? [aspect] : []) } });
+  const r = await getFile(t, g.token, `${id}?seq=${seq}`);
+  assert.equal(r.status, 403);
+  assert.equal(r.body.error, "这个文件不给 Agent");
+  assert.deepEqual(Object.keys(seen[0] as object).sort(), ["file", "grant", "room", "seq"]);
+});

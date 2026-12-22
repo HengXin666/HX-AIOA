@@ -29,6 +29,9 @@ const EXIT_STOP = 0;
 const EXIT_TIMEOUT = 2;
 const FATAL = new Set([401, 403, 404]);
 const LOG = "ctx watch: ";
+// 图片与文件行多带取回命令 (#1047), 正文里只有文件名
+const FILE_KINDS = new Set(["image", "file"]);
+const FETCH_CMD = "hxaioa ctx file";
 const NO_STREAM = "服务端还没有全局消息流 (GET /api/v1/ctx/stream, #1033 切片1), 先升级服务端; 只等 @ 用 hxaioa ctx listen";
 
 const note = (s) => process.stderr.write(`${LOG}${s}\n`);
@@ -281,7 +284,7 @@ export async function streamWatch(p, v, io) {
   };
   const emit = async (ev, gap) => {
     if (!Number.isInteger(ev?.cursor) || ev.cursor <= (st.cursor ?? -1)) return;
-    const line = `${JSON.stringify(gap ? { ...ev, gap } : ev)}\n`;
+    const line = `${JSON.stringify({ ...ev, ...(FILE_KINDS.has(ev.kind) ? { fetch: `${FETCH_CMD} ${ev.seq}` } : {}), ...(gap ? { gap } : {}) })}\n`;
     if (v.exec) {
       const code = await runExec(v.exec, ev, line);
       if (code !== 0) {

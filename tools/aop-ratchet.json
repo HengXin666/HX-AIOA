@@ -529,6 +529,7 @@
     "server/src/msg-pin/points.ts": "msg.pin.allow",
     "server/src/msg-pin/api.ts": "msg.pin.allow",
     "cli/src/ctx-pin.mjs": "写死: CLI 群内消息置顶 (#1033 片7) 只照服务端接口置顶 / 取消 / 列并打印, 不在本地判权; 谁能置顶由服务端切点 msg.pin.allow 定",
+    "cli/src/ctx-file.mjs": "写死: CLI 取文件 (#1047) 只照服务端给的短时地址下载并打印路径, 不在本地判权; 谁能取由服务端切点 agent.file.read 定",
     "client/web/src/core/react-model.ts": "写死: 表情反应纯逻辑 (#999 片2), 群聊消息行唯一实现, 接口地址集中一处, 不引新切面",
     "client/web/src/core/reactions.ts": "写死: 表情反应接真接口与推送 (#999 片2), 只把 react-model 接到 api 与 link, 不引新切面",
     "cli/src/ctx-react.mjs": "写死: CLI 表情反应 (#999 片3) 只照服务端接口贴 / 取消 / 查并打印, 不在本地加规则; 谁能贴由服务端片1 定",

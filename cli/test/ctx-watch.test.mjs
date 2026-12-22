@@ -245,3 +245,15 @@ test("ctx watch --kind op_state (#1053): 操作状态帧 stdout 一行 NDJSON, s
     await srv.close();
   }
 });
+
+test("ctx watch: 图片与文件行多带取回命令 fetch (#1047), 文字行不带", async () => {
+  const store = [evt(1, "g1", "看图"), { ...evt(2, "g1", "a.png 2KB"), kind: "image" }, { ...evt(3, "g1", "r.pdf 1MB"), kind: "file" }];
+  const { srv, dir } = await setup(undefined, (s, _n, req) => replay(s, req.query, store));
+  try {
+    const r = await run(dir, srv.base, ["ctx", "watch", "--timeout", "2"]);
+    assert.equal(r.code, 2, r.stderr);
+    assert.deepEqual(lines(r.stdout).map((e) => e.fetch), [undefined, "hxaioa ctx file 102", "hxaioa ctx file 103"]);
+  } finally {
+    await srv.close();
+  }
+});

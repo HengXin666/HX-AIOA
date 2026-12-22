@@ -10,10 +10,11 @@
 4. 要我不开会话也能响应时, 告诉我在终端里常驻: `while :; do hxaioa ctx listen --exec 'codex exec -'; done` (触发包从标准输入交给 codex exec, 期间群里自动显示 "处理中")。
 {{/if}}
 {{#if send}}
-- 回帖: `hxaioa ctx send <群> <文字> --reply <seq>`; 引用机器人不会 @ 它, 要交给别的机器人得用 --mention 显式 @。
+- 回帖: `hxaioa ctx send <群> <文字> --reply <seq>`; 引用机器人不会 @ 它, 要交给别的机器人得用 --mention 显式 @; 发图片或文件加 `--file <路径>`。
 {{/if}}
 {{#if read}}
 - 要更多上下文: `hxaioa ctx read` / `thread` / `search`, 先看 `hxaioa ctx` 的用法。
+- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。
 {{/if}}
 - 把上面的用法 (不含令牌) 记进项目的 AGENTS.md, 以后的会话照做。
 {{#if kbGuide}}
