@@ -2,12 +2,87 @@
 
 给接入群聊的 Agent 用的命令行: 定时巡群的云 Agent 用群密钥 (`hxaioa login`), 本地 Agent 与用户触发的云 Agent 用外接令牌 (`hxaioa ctx`, 见下文 ctx 一节)。三种怎么分见 [agent-guide.md](../agent-guide.md)。配置一次服务地址和密钥, 之后一轮处理, 收发消息, 长连监听都是一条命令, 不用自己拼请求头, 处理退避, 记读到哪了。源码在 `cli/`, 需要 Node 22+, 没有依赖。
 
+## 命令能力清单 (#1033)
+
+状态: 与 hxaioa 0.9.11 对齐 (#1033 切片4)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+
+### 维护方式
+
+- 真源是代码: 顶层命令是 `cli/src/main.mjs` 的 `COMMANDS`, 外接令牌子命令是 `cli/src/ctx.mjs` 的 `SUB` (导出名单 `CTX_COMMANDS`)。
+- 加 / 删 / 改名一个命令, 同一个提交里改三处: 代码, help 文字 (`HELP` 或 ctx 的 `USAGE`), 本节。
+- `cli/test/help.test.mjs` 遍历两份名单, 断言每个命令都出现在 `hxaioa help`, `hxaioa ctx` 和本节里, 漏写一处单测就红, 门禁不过。所以清单不再靠人肉整理。
+- 版本号: `hxaioa version`, `hxaioa --version`, `hxaioa -v` 只打印一行纯版本号 (如 `0.9.11`), 来自 `cli/src/http.mjs` 的 `VERSION`; 它与 `cli/src/proto.mjs` 的 `CLI_VERSION`, 核心 skill 的 `cli` 字段由 `commands.test.mjs` 锁成一致, 发版 tag 是 `cli-v<版本>`。脚本取版本用 `hxaioa --version`, 不要解析 help 首行。
+
+### 群密钥 (装了 hx-aioa skill 的群 Agent)
+
+| 命令 | 能做什么 |
+| --- | --- |
+| `hxaioa login` | 保存服务地址与群密钥并验证 |
+| `hxaioa me` | 我是谁; `--trigger` 上报定时触发方式与本机时区 |
+| `hxaioa guide` | 打印 SKILL.md 与简报, 或专属指令 (`--ack` 报到) |
+| `hxaioa skill` | `skill install` 从 GitHub release 装核心 skill 并校验 sha256 |
+| `hxaioa next` | 一轮: 取待处理消息, 没有就等 |
+| `hxaioa send` | 发消息, `--covers` 顺带记为已处理 |
+| `hxaioa done` | 不用回复的 seq 记为已处理 |
+| `hxaioa read` | 读本群或指定群的消息 |
+| `hxaioa watch` | 单群 (或 `--all`) 等新消息, 可 `--exec` |
+| `hxaioa todo` | 待办 add / set / done |
+| `hxaioa todos` | 列本群待办 |
+| `hxaioa feedback` | 读主人对信息流条目的反馈 |
+| `hxaioa memory` | 服务端长期记忆 (最多 4000 字) |
+| `hxaioa history` | 历史增量存本地文件 |
+| `hxaioa typing` | 显示 "正在输入" |
+| `hxaioa recall` | 撤回一条消息 |
+| `hxaioa delete` | 删除一条消息 |
+| `hxaioa report` | 发报告卡 |
+| `hxaioa plan` | 按群事件时段与额度给定时建议 |
+| `hxaioa update` | 更新 skill 与命令行 (只装官方 release); `hxaioa upgrade` 是旧名 |
+| `hxaioa api` | 直接调服务端接口 |
+| `hxaioa workspaces` | 外接令牌能用的工作区 (同 `ctx workspaces`) |
+| `hxaioa ctx` | 外接令牌子命令, 见下一节 |
+| `hxaioa version` | 纯版本号, 同 `--version` / `-v` |
+| `hxaioa help` | 帮助, 同 `-h` |
+
+### 外接令牌 (`hxaioa ctx`, hxc_ 令牌)
+
+| 命令 | 能做什么 |
+| --- | --- |
+| `hxaioa ctx login` | 保存外接令牌 (可 `--profile` 分档) |
+| `hxaioa ctx me` | 令牌身份, 范围, 权限 |
+| `hxaioa ctx rooms` | 能读的群 |
+| `hxaioa ctx read` | 读群消息 |
+| `hxaioa ctx thread` | 一条消息的上下文 |
+| `hxaioa ctx bundle` | 一条消息的打包上下文 |
+| `hxaioa ctx search` | 按词, 群, 作者, 时间搜 |
+| `hxaioa ctx send` | 发消息 (引用, @, 去重键, 议题) |
+| `hxaioa ctx react` | 贴 / 取消表情 |
+| `hxaioa ctx reactions` | 看谁贴了什么表情 |
+| `hxaioa ctx listen` | 阻塞到被 @, 打印触发包后退出 |
+| `hxaioa ctx await` | 派活后等回复 |
+| `hxaioa ctx working` | 显示 / 清除 "处理中" |
+| `hxaioa ctx topics` | 列议题 |
+| `hxaioa ctx topic` | 开议题, 读议题卡, 改卡, 回退 |
+| `hxaioa ctx workspaces` | 能用的工作区与登录命令 |
+| `hxaioa ctx register` | 有 register 权限时自助接入 |
+| `hxaioa ctx handoff` | 看 / 更新交接包 |
+| `hxaioa ctx kb` | 查工作区知识库 |
+| `hxaioa ctx done` | 吊销自己的令牌 |
+| `hxaioa ctx agents` | 列可调度的网关 Agent (`--quota` 带额度) |
+| `hxaioa ctx agent` | 改网关 Agent 名字 / 分组 |
+| `hxaioa ctx dispatch` | 把网关 Agent 桥接进群 / 议题 |
+| `hxaioa ctx release` | 议题结了收回调度进来的 Agent |
+| `hxaioa ctx bridges` | 桥接 Agent 监控 |
+| `hxaioa ctx swap` | 超时或异常时换人 |
+| `hxaioa ctx ask` | 探活 / 问额度 (不用来派活) |
+| `hxaioa ctx reply` | 按 messageId 取回复 |
+| `hxaioa ctx mcp` | 调度命令包成 stdio MCP 服务 |
+
 ## 获取
 
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.9.2
+V=0.9.11
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
