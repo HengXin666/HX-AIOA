@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitMenuBox
 import android.content.Context
@@ -19,6 +21,8 @@ import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Paragraph
@@ -124,11 +128,20 @@ fun MarketSourcesPage(onBack: () -> Unit) {
             busy = false
         }
     }
-    LaunchedEffect(Unit) { val r = call(context, "GET", listOf(PATH_SOURCES)); list = parse(r.body); error = r.error }
+    // 第一次取: 失败时列表留空 (null), 页面出 KitError + 重试
+    suspend fun first() { val r = call(context, "GET", listOf(PATH_SOURCES)); if (r.error != null) error = r.error else list = parse(r.body) }
+    LaunchedEffect(Unit) { first() }
     val sources = list.orEmpty().filter { !it.local }
     val imports = list.orEmpty().firstOrNull { it.local }?.imports.orEmpty()
     SettingsPageFrame("市场源", onBack) {
         Paragraph("市场源填 GitHub 仓库首页或目录链接 (根目录或 plugins/ 下有 index.json), 私有仓库由主人添加。不想建源时可以导入单个插件: 给插件目录链接, 或粘贴 plugin.json 与提示词。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。", c.textSecondary, BODY_SP)
+        // #925 安卓片 A2: 列表还没取到就失败是 KitError + 重试, 取的时候是骨架; 已有列表后的失败仍是一行
+        if (list == null) {
+            val err = error
+            if (err == null) KitLoading()
+            else SettingsGroup { KitError(err, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), title = "市场源没取到", onRetry = { error = null; scope.launch { first() } }) }
+            return@SettingsPageFrame
+        }
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         SettingsGroup("市场源", action = { TopBarSquare("plus", { adding = AddKind.SOURCE }, label = "添加市场源") }) {
             sources.forEach { s ->
@@ -158,7 +171,7 @@ fun MarketSourcesPage(onBack: () -> Unit) {
             }
         }
         SettingsGroup("本地导入", action = { TopBarSquare("plus", { adding = AddKind.LINK }, label = "导入插件") }) {
-            if (imports.isEmpty()) KitQuiet("还没有导入的插件", icon = "puzzle")
+            if (imports.isEmpty()) KitQuiet("还没有导入的插件", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), icon = "puzzle")
             imports.forEach { p ->
                 RowWithMenu(p.name, "${p.id} · ${time(p.at)} 导入", p.version, "puzzle", enabled = !busy) {
                     listOf(KitMenuItem(REMOVE, "trash-2", danger = true) { dropping = Drop.Import(p) })
