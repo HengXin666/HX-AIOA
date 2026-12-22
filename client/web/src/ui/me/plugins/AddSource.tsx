@@ -5,7 +5,8 @@ import { Textarea } from "@hx/ui/ui/textarea";
 import { useEffect, useState } from "react";
 import { addSource, importPlugin, importedText } from "../../../core/plugin-sources";
 import { MenuRow, errText } from "../../project/parts";
-import { KitOverlay } from "../../kit";
+import { TriangleAlert } from "lucide-react";
+import { KitNotice, KitOverlay } from "../../kit";
 
 // 市场源页的加号 (#118): 一个弹层, 先用菜单选加什么, 再填链接或粘贴清单
 export type AddKind = "source" | "link" | "paste";
@@ -89,7 +90,11 @@ export function AddSourceDialog({ open, kind: initial, onOpenChange, onDone }: {
       ) : (
         <Input autoFocus value={link} placeholder={PLACEHOLDER[kind]} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
       )}
-      {err && <p className="text-xs text-destructive">{err}</p>}
+      {err && (
+        <KitNotice tone="danger" icon={<TriangleAlert />}>
+          {err}
+        </KitNotice>
+      )}
     </KitOverlay>
   );
 }
