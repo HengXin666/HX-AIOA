@@ -4,9 +4,8 @@ import { Button } from "@hx/ui/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useAsset, type Detail, type PluginItem } from "../../../core/plugins";
-import { Group, Row } from "../parts";
 import { FitBadge, PluginIcon, platformLabel } from "./parts";
-import { KitOverlay } from "../../kit";
+import { KitBlock, KitOverlay, KitRow, KitRowGroup } from "../../kit";
 
 // 详情页的展示部分 (#203, 对照安卓 PluginShowcase.kt): 头部, 分类与标签, 截图, 分面与适用范围
 
@@ -17,12 +16,12 @@ export function ShowHead({ d, ver }: { d: Detail; ver: string }) {
       <div className="flex items-center gap-4">
         <PluginIcon name={e.icon || "puzzle"} url={d.iconUrl} size="lg" />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-semibold">{e.name}</h2>
-          <p className="text-xs text-muted-foreground">{[ver, e.author].filter(Boolean).join(", ")}</p>
+          <h1 className="truncate text-xl font-semibold tracking-tight">{e.name}</h1>
+          <p className="truncate font-mono text-xs text-muted-foreground">{[e.id, ver, e.author].filter(Boolean).join(" · ")}</p>
         </div>
         <FitBadge fit={(d as { client?: PluginItem["client"] }).client} />
       </div>
-      {e.summary && <p className="text-sm">{e.summary}</p>}
+      {e.summary && <p className="text-sm leading-relaxed text-muted-foreground">{e.summary}</p>}
       {Boolean(e.category?.length || e.tags?.length) && (
         <div className="flex flex-wrap gap-1.5">
           {(e.category ?? []).map((c) => (
@@ -87,12 +86,15 @@ export function Facets({ d }: { d: Detail }) {
   const t = d.manifest.tenancy;
   if (!f && !t) return null;
   return (
-    <Group title="适用范围与特性">
-      {f && <Row label="平台" value={f.platforms.map(platformLabel).join(", ")} />}
-      {f && <Row label="需要 Agent" value={f.agent ? "是" : "否"} />}
-      {f && <Row label="带服务端代码" value={f.server ? "是" : "否"} />}
-      {f && <Row label="连接外部服务" value={f.external.length ? f.external.join(", ") : "不连"} />}
-      {t && <p className="text-xs text-muted-foreground">适用范围: {tenancyLabel(t)}</p>}
-    </Group>
+    <KitBlock title="适用范围与特性" hint={t ? `适用范围: ${tenancyLabel(t)}` : undefined}>
+      {f && (
+        <KitRowGroup inset={false}>
+          <KitRow size="sm" title="平台" value={f.platforms.map(platformLabel).join(", ")} />
+          <KitRow size="sm" title="需要 Agent" value={f.agent ? "是" : "否"} />
+          <KitRow size="sm" title="带服务端代码" value={f.server ? "是" : "否"} />
+          <KitRow size="sm" title="连接外部服务" value={f.external.length ? f.external.join(", ") : "不连"} />
+        </KitRowGroup>
+      )}
+    </KitBlock>
   );
 }
