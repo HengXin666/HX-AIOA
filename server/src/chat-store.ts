@@ -3,6 +3,7 @@ import { ChatReads } from "./chat-read";
 import { FeedSignals } from "./feed-signals";
 import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
+import { MsgPinStore } from "./msg-pin/store";
 
 type MetaRow = { channel: string; body: string };
 type MetaRevRow = MetaRow & { rev: number };
@@ -38,6 +39,8 @@ export class ChatStore {
   readonly signals: FeedSignals;
   // 群下的议题 (#830)
   readonly topics: TopicStore;
+  // 群内消息置顶 (#1033), 不是群置顶偏好 pinned
+  readonly msgPins: MsgPinStore;
   // Agent 最近活跃 (#129): 只在内存, 合进主人视图, 最多每 30 分钟落库一次
   readonly active = new Map<string, number>();
   // keyId -> 群, 第一次按 key 找 Agent 时建, 之后随写入增量更新
@@ -60,6 +63,7 @@ export class ChatStore {
     this.reads = new ChatReads(sql);
     this.signals = new FeedSignals(sql);
     this.topics = new TopicStore(sql);
+    this.msgPins = new MsgPinStore(sql);
     sql.exec("CREATE TABLE IF NOT EXISTS favorite (account TEXT NOT NULL, seq INTEGER NOT NULL, saved INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq))");
     sql.exec("CREATE TABLE IF NOT EXISTS avatar (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS agent_memory (who TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)");
@@ -157,6 +161,7 @@ export class ChatStore {
     // 先取版本再删: 删掉的若是最大 rev 的那行, 删后再算会回退, ETag 撞上旧值
     const rev = this.rev() + 1;
     this.sql.exec("DELETE FROM chat_meta WHERE channel = ?", channel);
+    this.msgPins.dropChannel(channel);
     this.revCache = rev;
     this.metas?.delete(channel);
     this.keys = null;

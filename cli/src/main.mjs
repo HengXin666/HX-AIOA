@@ -70,6 +70,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--workspace]   调度: 把网关 Agent 桥接接进群 / 议题, 之后在那里 @ 它派活 (不用 ask 派活)
   hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--link url] [--close 结论]   议题: 列, 读, 改卡
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题
+  hxaioa ctx pin <seq> | unpin <seq> | pins <群>   群内消息置顶 / 取消 / 列表 (不是群置顶); 谁能置顶由服务端按群角色定
   hxaioa ctx ... --proxy 出口1,出口2 | --profiles 账号1,账号2   失败分类 (#998): 网络 (断网 / 超时 / 5xx) 换下一个出口重跑, 额度 (429 / 余额) 换下一个账号重跑; 用尽退出码 6 网络, 7 额度, --json 多一行 {ok:false,kind,action,hint}
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
   hxaioa ctx agent rename|move ... | bridges [--json] | swap [--apply] | release <令牌id> room|revoke   改网关 Agent, 桥接监控, 换人, 议题结了收回

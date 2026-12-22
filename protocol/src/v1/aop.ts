@@ -279,6 +279,26 @@ export const AOP_POINTS = {
     core: "core:edit-own (server/src/edit.ts, 只放行作者)",
     issue: "#1033",
   },
+  // 群内消息置顶 (#1033 片7): 谁能置顶 / 取消; role 是置顶人在群里的身份 (外接令牌按颁发人), via 是账号 / key / 外接令牌; core: 群主与管理员可以, 外接令牌还要 send
+  "msg.pin.allow": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), seq: ctx("number"), actor: ctx("MsgPinUser"), role: ctx("RoomRole?"), via: ctx("MsgPinVia"), perms: list("string[]"), on: ctx("boolean") },
+    output: { allow: scalar("boolean"), reason: scalar("string?") },
+    core: "core:pin-by-admin (server/src/msg-pin/points.ts)",
+    issue: "#1033",
+  },
+  // 列出群里置顶的消息: viewer 是看的人 (账号 id 或 ctx:<令牌 id>), 空串是推给全群的 msg_pins 帧; core: 原样给, 插件可过滤或重排
+  "msg.pin.list": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    input: { room: ctx("string"), viewer: ctx("string"), pins: list("MsgPin[]") },
+    output: { pins: list("MsgPin[]") },
+    core: "core:pin-list-pass (server/src/msg-pin/points.ts)",
+    issue: "#1033",
+  },
   // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
   "bot.send": {
     run: "server",

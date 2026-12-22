@@ -229,6 +229,10 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 
 同 `PUT /api/v1/events/seq/{seq}/edit` (body `{text}`, 回改好的整条消息, 带 `edited {at, count, history}`, 校验见 [chat.md 消息编辑](chat.md)), 给外接令牌用: 要 `send` 权限且消息所在群在令牌范围里, 只能改它自己 (`ctx:<令牌 id>`) 发的, 别人的 403, 读不到 404; 过切点 `message.edit`。原地改不换 seq, 不重新 @ 不响铃。CLI `hxaioa ctx edit <seq> <文字|->`, 群密钥同等能力 `hxaioa edit <seq> <文字|->`
 
+### 群内消息置顶 `/api/v1/ctx/msg-pins` (#1033)
+
+同 `/api/v1/chats/{channel}/msg-pins` (回包, 幂等, 400 / 404 见 chat.md "群内消息置顶"), 给外接令牌用: `GET ?room=<群>` 列表 (同读接口, 过 `agent.read.guard`, 群不在范围里 403); `PUT /api/v1/ctx/msg-pins/{seq}` 置顶, `DELETE` 同路径取消, 群由消息定。判权过切点 `msg.pin.allow`: 令牌的群角色按颁发人 (主人是群主, 子号看成员表), `via: "ctx"`, `perms` 是令牌权限; `core:` 要 `send` 且颁发人是群主或管理员, 否则 403 带原因。置顶人记成机器人身份 `ctx:<令牌 id>`。CLI `hxaioa ctx pin` / `ctx unpin` / `ctx pins`
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。

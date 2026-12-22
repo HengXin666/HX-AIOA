@@ -136,6 +136,17 @@
 - 改好推 `{ t: "ev", ev }` 给收这条消息 `ev` 帧的 v1 连接与能读这个群的 CLI 长连, 各端按 id 覆盖; 离线设备重新拉历史时带最新的
 - 改不改过切点 `message.edit` (`{ room, seq, editor, author, old, text }` → `{ allow, text? }`, `core:` 只放行作者, 正文原样)
 
+## 群内消息置顶 (#1033)
+
+与群置顶偏好 `pinned` (把整个群钉在会话列表顶, `PATCH /api/v1/chats/{channel}`) 是两回事, 这里一律叫 `msgPins` / `msg-pins`。
+
+- `GET /api/v1/chats/{channel}/msg-pins` → `{ room, pins: [{ seq, by: { id, name }, at, msg: { from, text, ts } }] }`, 按置顶时间从新到旧; 读得到这个群的都能看 (主人, 群成员, 看得到项目的子号, 带 `events:read` 的 key)。撤回 / 删除了的不列
+- `PUT /api/v1/chats/{channel}/msg-pins/{seq}` 置顶, `DELETE` 同路径取消, 都回 `{ room, seq, pinned, changed, pins }`; 已置顶再置顶, 没置顶再取消都回 200 且 `changed: false`, 不写库不推帧
+- 读不到这个群或消息不在这个群 404; 坏 seq, 撤回的, 指标, 任务不能置顶 (400); 一个群最多 50 条 (400)
+- 能不能置顶 / 取消只看切点 `msg.pin.allow` (`{ room, seq, actor, role, via, perms, on }` → `{ allow, reason? }`), `core:` 群主与管理员可以, 成员与接入 key 不行; 拒绝回 403 带 `reason`
+- 列表过切点 `msg.pin.list` (`{ room, viewer, pins }` → `{ pins }`, `core:` 原样)
+- 有变化时推 `{ t: "msg_pins", channel, pins }` (整份列表, 直接覆盖) 给收这条消息 `ev` 帧的连接与能读这个群的 CLI 长连
+
 ## HTML 卡片
 
 周报, 日报这类想自己定样式的内容可以带 HTML:
