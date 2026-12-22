@@ -116,14 +116,14 @@ test("--confirm 等报到 (#1044): 先读一次, 再从读到的 head 起只连 
     }, 50),
   );
   try {
-    assert.equal(await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now()), true);
+    assert.equal((await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now())).ok, true);
     const ws = srv.reqs.filter((x) => x.method === "WS");
     assert.equal(ws.length, 1);
     assert.deepEqual(ws[0].query, { cursor: "9", room: "1" });
     assert.equal(srv.reqs.filter((x) => x.path === `${CTX}/messages`).length, 1);
     push = false;
     srv.reqs.length = 0;
-    assert.equal(await confirmed(P(srv), { room: "1", topic: 7 }, GRANT, 3, Date.now()), false);
+    assert.equal((await confirmed(P(srv), { room: "1", topic: 7 }, GRANT, 3, Date.now())).ok, false);
     assert.deepEqual(srv.reqs.map((x) => x.method), ["GET", "WS"]);
   } finally {
     await srv.close();
@@ -138,14 +138,55 @@ test("--confirm: 报到早于连上流时读到就算; WS 连不上退回长轮�
     return undefined;
   });
   try {
-    assert.equal(await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now()), true);
+    assert.equal((await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now())).ok, true);
     assert.equal(srv.reqs.length, 1);
     early = false;
-    assert.equal(await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now()), true);
+    assert.equal((await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now())).ok, true);
     const poll = srv.reqs.filter((x) => x.path === STREAM && x.method === "GET");
     assert.equal(poll.length, 1);
     assert.equal(poll[0].query.cursor, "9");
     assert.ok(Number(poll[0].query.wait) <= 20, poll[0].query.wait);
+  } finally {
+    await srv.close();
+  }
+});
+
+// #1053: 服务端在同一条流上推它的操作状态 (ctx_op): failed 立即结束并带服务端原因, switching 顺延报到窗口
+const op = (state, extra = {}) => ({ t: "ctx_op", event: { kind: "op_state", op: "dispatch", seq: 10, room: "1", agent: GRANT.id, agentName: GRANT.name, state, ts: Date.now(), text: `[派活] ${GRANT.name} #10 ${state}`, ...extra } });
+
+test("--confirm: 流里来了它的 op_state failed, 不等窗口到点, 立即返回未确认并带服务端原因; 别人的不算", async () => {
+  const srv = await fakeServer((r) => (r.path === `${CTX}/messages` ? OLD : undefined), { ws: true });
+  srv.srv.on("ws", () =>
+    setTimeout(() => {
+      srv.push({ t: "ctx_stream_hello", cursor: 9, head: 9, filter: {}, heartbeatS: 30 });
+      srv.push({ ...op("failed", { reason: "no_quota" }), event: { ...op("failed").event, agent: "ctx_other" } });
+      setTimeout(() => srv.push(op("failed", { reason: "ip", rotations: 3, text: "[派活] 开发-甲 #10 失败: IP 被拦 (已换 3 次)" })), 100);
+    }, 50),
+  );
+  try {
+    const t0 = Date.now();
+    const c = await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now());
+    assert.equal(c.ok, false);
+    assert.equal(c.op.reason, "ip");
+    assert.ok(Date.now() - t0 < 5000, `秒级返回, 用了 ${Date.now() - t0} 毫秒`);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("--confirm: switching 算还在送, 窗口顺延到 retryAt 之后, 顺延期间报到仍算确认", async () => {
+  const srv = await fakeServer((r) => (r.path === `${CTX}/messages` ? OLD : undefined), { ws: true });
+  srv.srv.on("ws", () =>
+    setTimeout(() => {
+      srv.push({ t: "ctx_stream_hello", cursor: 9, head: 9, filter: {}, heartbeatS: 30 });
+      srv.push(op("switching", { retryAt: Date.now() + 2000, rotations: 1 }));
+      // 原窗口 1 秒早过了, 顺延后 2.5 秒报到
+      setTimeout(() => srv.push({ t: "ctx_stream", events: [joined(10)], cursor: 10, head: 10 }), 2500);
+    }, 50),
+  );
+  try {
+    const c = await confirmed(P(srv), { room: "1" }, GRANT, 1, Date.now());
+    assert.equal(c.ok, true);
   } finally {
     await srv.close();
   }

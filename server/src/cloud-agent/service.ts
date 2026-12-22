@@ -37,7 +37,7 @@ import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
 import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
-import { type ForbiddenRetry, withRotate } from "./rotate";
+import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } from "./rotate";
 import { retryStale, STALE_REV, withBase } from "./meta-rev";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 
@@ -117,6 +117,8 @@ export class CloudAgentService {
   private readonly sentTable: string;
   private readonly deliveryTable: string;
   retry?: ForbiddenRetry; // 切点 cloud-agent.forbidden.retry 绑好宿主的一层 (#861); 没绑时用 core
+  clock?: RotateClock; // 换 IP 后的等待 (#1053), 单测换假时钟
+  switching?: RotateSwitch; // 换完 IP 等新出口时通知宿主 (推 op_state switching)
 
   constructor(
     private readonly env: Env,
@@ -172,7 +174,7 @@ export class CloudAgentService {
       // 超时单独说清哪个接口等了多久, 并打一行日志 (CF 日志里能按接口统计), 与连不上区分开
       if (e instanceof Error && e.name === TIMEOUT_ERROR) {
         console.warn(`[cloud-agent] timeout ${method} ${path.split("?")[0]} ${ms}ms`);
-        throw new ApiFail(502, CLOUD_AGENT_CODE, cloudTimeoutText(method, path, ms));
+        throw Object.assign(new ApiFail(502, CLOUD_AGENT_CODE, cloudTimeoutText(method, path, ms)), { timedOut: true });
       }
       throw new ApiFail(502, CLOUD_AGENT_CODE, `连不上云端: ${e instanceof Error ? e.message : String(e)}`);
     }

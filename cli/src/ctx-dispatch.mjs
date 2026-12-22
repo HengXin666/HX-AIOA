@@ -16,8 +16,8 @@ const ASK_NOT_DISPATCH = "提醒: ask 只用于探活 / 问额度, 派活用 hxa
 // 网关回复不进群流, 只能拉: 3 秒起翻倍, 封顶 30 秒 (#1044; 服务端推送见 #1042)
 const POLL_MS = 3000;
 const POLL_MAX_MS = 30_000;
-// 发活要等网关受理 (服务端单次 20 秒, 被拒换 IP 最多再试 3 次): 单次超时放宽, 免得还在发就掐断重发 (#880); HXAIOA_SEND_TIMEOUT_MS 可改
-const SEND_TIMEOUT_MS = Number(process.env.HXAIOA_SEND_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_SEND_TIMEOUT_MS) : 120_000;
+// 发活要等网关受理 (服务端单次 20 秒, 被拒换 IP 带等待总预算 2 分钟, 协议 CLOUD_AGENT_ROTATE_BUDGET_MS, #1053): 单次超时放宽, 免得还在发就掐断重发 (#880); HXAIOA_SEND_TIMEOUT_MS 可改
+const SEND_TIMEOUT_MS = Number(process.env.HXAIOA_SEND_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_SEND_TIMEOUT_MS) : 150_000;
 // 与服务端 CTX_CID_MAX 一致
 const CID_MAX = 128;
 // 等到点还没回复的退出码, 与 ctx listen 超时一致

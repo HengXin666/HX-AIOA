@@ -339,6 +339,16 @@ export const AOP_POINTS = {
     core: "core:stream-match (protocol ctxStreamMatches)",
     issue: "#1033",
   },
+  // 操作状态帧送不送 (#1053): 桥接派活状态迁移 (forwarded / switching / delivered / done / failed) 推给能读那个群的流订阅, 只在内存不落库; core: 按订阅条件判 (协议 ctxOpMatches), 切面可改帧 (换说法, 补额度) 或拦下
+  "ctx.stream.op": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), filter: ctx("CtxStreamFilter"), op: scalar("CtxOpState") },
+    output: { deliver: scalar("boolean"), op: scalar("CtxOpState?") },
+    core: "core:stream-op (protocol ctxOpMatches)",
+    issue: "#1053",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

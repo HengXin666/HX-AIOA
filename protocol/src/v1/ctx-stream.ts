@@ -1,6 +1,7 @@
 // 全局消息流 (#1033 片1): 外接令牌一条连接收它可读范围内所有群的新消息, 不再逐群起进程或轮询
 // 游标 = 全局消息 seq (单调), 只在客户端存; 批的 cursor 是这次扫到的最后一条 (过滤掉的也算扫过), 下次从它之后续传, 不重不漏
 // 积压超过 CTX_STREAM_SCAN 条只补最近的, gap 写明跳过的游标段; 过滤在服务端执行 (切点 ctx.stream.subscribe / ctx.stream.match)
+import { quotaErrorLike } from "./agent-quota";
 import { API_V1 } from "./constants";
 import type { CtxMsgKind } from "./ctx";
 
@@ -39,7 +40,7 @@ export type CtxStreamFilter = {
   rooms?: string[];
   topics?: number[];
   from?: string[];
-  kinds?: CtxMsgKind[];
+  kinds?: (CtxMsgKind | typeof CTX_OP_KIND)[];
   mentionOnly?: boolean;
 };
 
@@ -80,7 +81,7 @@ export type CtxStreamHello = {
 };
 export type CtxStreamFrame = { t: "ctx_stream" } & CtxStreamBatch;
 
-const KINDS: readonly CtxMsgKind[] = ["text", "image", "file", "card", "feed", "mail", "bundle"];
+const KINDS: readonly string[] = ["text", "image", "file", "card", "feed", "mail", "bundle", "op_state"];
 const csv = (v: string | null) =>
   (v ?? "")
     .split(",")
@@ -96,12 +97,12 @@ export function parseCtxStreamFilter(q: URLSearchParams): CtxStreamFilter | stri
   const kinds = csv(q.get(CTX_STREAM_Q.kind));
   if ([rooms, topics, from, kinds].some((l) => l.length > CTX_STREAM_FILTER_MAX)) return `每种条件最多 ${CTX_STREAM_FILTER_MAX} 个`;
   if (topics.some((t) => !/^\d+$/.test(t))) return "topic 要是议题 id (数字)";
-  const bad = kinds.find((k) => !KINDS.includes(k as CtxMsgKind));
+  const bad = kinds.find((k) => !KINDS.includes(k));
   if (bad) return `kind 只能是 ${KINDS.join(", ")}`;
   if (rooms.length) out.rooms = rooms;
   if (topics.length) out.topics = topics.map(Number);
   if (from.length) out.from = from;
-  if (kinds.length) out.kinds = kinds as CtxMsgKind[];
+  if (kinds.length) out.kinds = kinds as CtxStreamFilter["kinds"];
   const m = q.get(CTX_STREAM_Q.mention);
   if (m === "1" || m === "true") out.mentionOnly = true;
   return out;
@@ -115,4 +116,68 @@ export function ctxStreamMatches(e: CtxStreamEvent, f: CtxStreamFilter): boolean
   if (f.kinds && !f.kinds.includes(e.kind)) return false;
   if (f.mentionOnly && !e.mentionsMe) return false;
   return true;
+}
+
+// 操作状态 (#1053): 桥接派活每次状态迁移推一帧 ctx_op, 只走 WS 实时帧, 不落库, 没有游标 (断线期间的不补, 落定状态以 ctx_bridge / 回合卡为准)
+// forwarded 已转给网关, switching 换 IP 等新出口稳定 (retryAt 后重发), delivered 首条回复到 (目前最接近 ACK 的信号), done 回合落定, failed 失败 (reason)
+export const CTX_OP_KIND = "op_state";
+export type CtxOpPhase = "forwarded" | "switching" | "delivered" | "done" | "failed";
+export type CtxOpReason = "ip" | "no_quota" | "network" | "send_fail" | "auth" | "gone" | "timeout";
+export type CtxOpState = {
+  kind: typeof CTX_OP_KIND;
+  op: "dispatch";
+  // 起这一回合的那条 @ 的 seq
+  seq: number;
+  room: string;
+  agent: string;
+  agentName: string;
+  // 接它进来的父令牌 (自助接入) id, 有才给
+  issuer?: string;
+  state: CtxOpPhase;
+  reason?: CtxOpReason;
+  detail?: string;
+  retryAt?: number;
+  rotations?: number;
+  quota?: number;
+  ts: number;
+  // 给人看的一行, 服务端按 ctxOpText 写好, 客户端原样打印
+  text: string;
+};
+export type CtxOpFrame = { t: "ctx_op"; event: CtxOpState };
+
+const OP_STATE_TEXT: Record<CtxOpPhase, string> = { forwarded: "已转给它", switching: "换 IP 中", delivered: "已送达 (首条回复到)", done: "已完成", failed: "失败" };
+const OP_REASON_TEXT: Record<CtxOpReason, string> = { ip: "IP 被拦", no_quota: "额度不足", network: "网络不通", send_fail: "发送失败", auth: "网关令牌失效", gone: "它已结束或过期", timeout: "超时没等到回调" };
+const SECOND = 1000;
+/** 一行人话: "[派活] 名字 #seq 失败: IP 被拦 (已换 3 次)"。 */
+export function ctxOpText(o: Omit<CtxOpState, "text">): string {
+  const head = `[派活] ${o.agentName} #${o.seq} ${OP_STATE_TEXT[o.state]}`;
+  if (o.state === "switching") return `${head} (第 ${o.rotations ?? 1} 次${o.retryAt ? `, ${Math.max(0, Math.round((o.retryAt - o.ts) / SECOND))} 秒后重发` : ""})`;
+  if (o.state !== "failed") return head;
+  const why = o.reason ? OP_REASON_TEXT[o.reason] : o.detail || "";
+  return `${head}: ${why}${o.reason === "ip" && o.rotations ? ` (已换 ${o.rotations} 次)` : ""}`;
+}
+
+const STATUS_AUTH = [401];
+const STATUS_GONE = [404, 410];
+const STATUS_QUOTA = [409, 429];
+const STATUS_FORBIDDEN = 403;
+const STATUS_SERVER = 500;
+/** 失败原因分类 (服务端发 op_state failed 时写 reason): 换过 IP 仍 403 是 ip, 409 / 429 或像额度的报错是 no_quota, 401 auth, 404 / 410 gone, 5xx (含连不上, 超时) network, 其余 send_fail。 */
+export function ctxOpReasonOf(x: { status?: number; message: string; rotated?: number }): CtxOpReason {
+  const s = x.status ?? 0;
+  if (s === STATUS_FORBIDDEN && x.rotated) return "ip";
+  if (STATUS_QUOTA.includes(s) || quotaErrorLike(x.message)) return "no_quota";
+  if (s === STATUS_FORBIDDEN) return "ip";
+  if (STATUS_AUTH.includes(s)) return "auth";
+  if (STATUS_GONE.includes(s)) return "gone";
+  if (s >= STATUS_SERVER) return "network";
+  return "send_fail";
+}
+
+/** 操作状态帧送不送这个订阅 (切点 ctx.stream.op 的 core): kind 指定了就要含 op_state; 没指定 kind 时 from / mention 只收窄消息, 也就不送; 指定了群就要在里面; topic 只收窄消息, 不挡操作状态。 */
+export function ctxOpMatches(o: CtxOpState, f: CtxStreamFilter): boolean {
+  const asked = f.kinds?.includes(CTX_OP_KIND);
+  if (f.kinds && !asked) return false;
+  if (!asked && (f.from || f.mentionOnly)) return false;
+  return !f.rooms || f.rooms.includes(o.room);
 }

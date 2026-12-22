@@ -58,18 +58,28 @@ export function candidatesOf(list, origin, tried) {
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft }));
 }
 
-/** 等它报到: 窗口内群 (议题) 里出现它发的消息 (服务端在它第一次用令牌时以它的名义发 "已接入") 算确认; 先读一次 (报到可能早于连上流), 再从读到的 head 起等流 (#1044)。 */
+/**
+ * 等它报到: 窗口内群 (议题) 里出现它发的消息 (服务端在它第一次用令牌时以它的名义发 "已接入") 算确认; 先读一次 (报到可能早于连上流), 再从读到的 head 起等流 (#1044)。
+ * 同一条流上服务端推它的操作状态 (#1053): switching (换 IP 等新出口) 算还在送, 窗口顺延到 retryAt 之后再给满 seconds; failed 立即结束, 原因用服务端的。
+ * 返回 { ok, op? }: op 是让它结束的那帧 failed。
+ */
 export async function confirmed(p, body, grant, seconds, since, wait = streamWait) {
   const until = Date.now() + seconds * 1000;
   const path = body.topic ? `${PATH_CTX}/topics/${body.topic}?format=json` : `${PATH_CTX}/messages?room=${enc(body.room)}&format=json`;
   const mine = (m) => m.from?.includes(grant.id) || m.name === grant.name;
   const r = await call(p, "GET", path).catch(() => ({}));
   const msgs = r.messages ?? r.msgs ?? [];
-  if (msgs.some((m) => mine(m) && msOf(m.ts ?? since) >= since - CLOCK_SLACK_MS)) return true;
+  if (msgs.some((m) => mine(m) && msOf(m.ts ?? since) >= since - CLOCK_SLACK_MS)) return { ok: true };
   const head = Number.isInteger(r.head) ? r.head : msgs.length ? Math.max(...msgs.map((m) => m.seq)) : undefined;
   const filters = { room: String(body.room), ...(body.topic ? { topic: String(body.topic) } : {}) };
-  const got = await wait(p, { cursor: head, filters, deadline: until, pick: (e) => mine({ from: e.from, name: e.fromName }) }).catch(() => ({ events: [] }));
-  return got.events.length > 0;
+  let failed;
+  const onOp = (o, ctl) => {
+    if (o.agent !== grant.id) return;
+    if (o.state === "failed") return void ((failed = o), ctl.stop());
+    if (o.state === "switching" && o.retryAt) ctl.extend(msOf(o.retryAt) + seconds * 1000);
+  };
+  const got = await wait(p, { cursor: head, filters, deadline: until, pick: (e) => mine({ from: e.from, name: e.fromName }), onOp }).catch(() => ({ events: [] }));
+  return got.events.length > 0 ? { ok: true } : { ok: false, ...(failed ? { op: failed } : {}) };
 }
 
 /**
@@ -92,9 +102,10 @@ export async function dispatchWithFailover(p, origin, { send, confirm = 0, log =
       if (!cause) throw e;
       trail.push(`${nameOf(agent)}: ${CAUSES[cause]} (${e.message})`);
     }
-    if (r && confirm > 0 && !(await confirmed(p, r.body, r.res.grant, confirm, since))) {
+    const c = r && confirm > 0 ? await confirmed(p, r.body, r.res.grant, confirm, since) : { ok: true };
+    if (!c.ok) {
       cause = "unconfirmed";
-      trail.push(`${nameOf(agent)}: ${CAUSES.unconfirmed} (${confirm} 秒内没报到)`);
+      trail.push(`${nameOf(agent)}: ${CAUSES.unconfirmed} (${c.op ? `服务端: ${c.op.text || c.op.reason}` : `${confirm} 秒内没报到`})`);
       // 没报到的令牌收回, 免得它晚到和接手的撞车
       await call(p, "POST", `${PATH_CTX}/grants/${enc(r.res.grant.id)}/release`, { action: "revoke" }).catch(() => {});
     }

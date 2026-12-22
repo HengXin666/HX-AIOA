@@ -2,6 +2,7 @@
 // 协议契约 (#1033 片1, protocol/src/v1/ctx-stream.ts): 批 { events, cursor, head, gap?: { from, to }, more? }, 事件
 // { cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts, bot? }, 游标是全局消息 seq;
 // WS 先给 ctx_stream_hello { cursor, heartbeatS }, 之后都是 ctx_stream 批; 过滤原样交给服务端, 本地只按游标去重
+// 操作状态 (#1053) 是另一种帧 ctx_op { event }: 桥接派活的 forwarded / switching / delivered / done / failed, 没有游标, 只走 WS, text 是服务端写好的一行
 import { spawn } from "node:child_process";
 import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
 import { tapNextWs } from "./ws-socket.mjs";
@@ -9,6 +10,7 @@ import { tapNextWs } from "./ws-socket.mjs";
 const PATH_STREAM = "/api/v1/ctx/stream";
 const FRAME_HELLO = "ctx_stream_hello";
 const FRAME_BATCH = "ctx_stream";
+const FRAME_OP = "ctx_op";
 const DEFAULT_WAIT_S = 25;
 // 协议 CTX_STREAM_MAX_WAIT_S
 const MAX_WAIT_S = 55;
@@ -74,7 +76,7 @@ function wsUrl(p, st, filters) {
 }
 
 /** 一条 WS 会话: 批按到达顺序串行交给 onBatch; 返回 { opened, code } 断开原因, onBatch 抛 Stop 时原样抛出。 */
-function wsSession(p, st, filters, { onHello, onBatch }, signal) {
+function wsSession(p, st, filters, { onHello, onBatch, onOp }, signal) {
   return new Promise((resolve, reject) => {
     let opened = false;
     let done = false;
@@ -142,9 +144,10 @@ function wsSession(p, st, filters, { onHello, onBatch }, signal) {
         if (Number(f.heartbeatS) > 0) pingEvery(Number(f.heartbeatS));
         return onHello(f);
       }
-      if (f?.t !== FRAME_BATCH) return;
+      if (f?.t === FRAME_OP && !onOp) return;
+      if (f?.t !== FRAME_BATCH && f?.t !== FRAME_OP) return;
       chain = chain
-        .then(() => !failed && onBatch(f))
+        .then(() => !failed && (f.t === FRAME_OP ? onOp(f.event) : onBatch(f)))
         .catch((e) => {
           failed ??= e;
           finish(null);
@@ -200,13 +203,20 @@ async function viaPoll(p, v, st, filters, onBatch, signal, io) {
 /**
  * 等第一批命中 (#1044): 从 cursor 之后按服务端过滤 (filters) 收流, 一批里 pick 为真的事件一起返回, 到 deadline 或 signal 中止时为空。
  * 走 ctx watch 同一套 WS (心跳, 退避重连), 连不上退回同一接口的长轮询; 返回 { events, cursor }, cursor 是收到的最后位置。
+ * onOp(op, { stop, extend }) 收操作状态帧 (#1053, 只有 WS 有): stop() 马上结束, extend(时间戳) 把 deadline 顺延到那时 (不提前)。
  */
-export async function streamWait(p, { cursor, filters = {}, pick, deadline = Infinity, signal }) {
+export async function streamWait(p, { cursor, filters = {}, pick, deadline = Infinity, signal, onOp }) {
   const st = { cursor };
   const ctl = new AbortController();
   const stop = () => ctl.abort();
   signal?.addEventListener("abort", stop, { once: true });
-  const timer = deadline < Infinity ? setTimeout(stop, Math.max(0, deadline - Date.now())) : null;
+  let timer = null;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = deadline < Infinity ? setTimeout(stop, Math.max(0, deadline - Date.now())) : null;
+  };
+  arm();
+  const extend = (at) => at > deadline && ((deadline = at), arm());
   let events = [];
   const onBatch = async ({ events: list = [], cursor: c }) => {
     if (events.length) return;
@@ -221,7 +231,8 @@ export async function streamWait(p, { cursor, filters = {}, pick, deadline = Inf
     return { body: await call(pp, "GET", `${PATH_STREAM}?${qs}`, undefined, { timeoutMs: longPollTimeout(q.wait) }) };
   };
   try {
-    if ((await viaWs(p, st, filters, { onHello, onBatch }, ctl.signal)) === "fallback") await viaPoll(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
+    const ops = onOp ? { onOp: (o) => onOp(o, { stop, extend }) } : {};
+    if ((await viaWs(p, st, filters, { onHello, onBatch, ...ops }, ctl.signal)) === "fallback") await viaPoll(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", stop);
@@ -235,7 +246,8 @@ function runExec(cmd, ev, line) {
     AIOA_CTX_SEQ: String(ev.seq ?? ""),
     AIOA_CTX_ROOM: ev.room ?? "",
     AIOA_CTX_TOPIC: ev.topicId ? String(ev.topicId) : "",
-    AIOA_CTX_CURSOR: String(ev.cursor),
+    AIOA_CTX_CURSOR: String(ev.cursor ?? ""),
+    AIOA_CTX_KIND: ev.kind ?? "",
   };
   return new Promise((resolve) => {
     const c = spawn(cmd, { shell: true, env, stdio: ["pipe", "inherit", "inherit"] });
@@ -290,9 +302,18 @@ export async function streamWatch(p, v, io) {
   };
   // 第一次从现在开始时记下服务端给的起点, 进程重启也不漏这之后的
   const onHello = (h) => st.cursor === undefined && advance(h.cursor);
+  // 操作状态 (#1053): stdout 照样一行 NDJSON (kind=op_state), stderr 打服务端写好的那行人话; 没有游标, 断线期间的不补, --exec 失败也不停
+  const onOp = async (o) => {
+    if (!o?.kind) return;
+    if (o.text) note(o.text);
+    const line = `${JSON.stringify(o)}\n`;
+    if (!v.exec) return void process.stdout.write(line);
+    const code = await runExec(v.exec, o, line);
+    if (code !== 0) note(`命令退出码 ${code} (操作状态 #${o.seq} ${o.state}, 不重收)`);
+  };
   note(`开始监听${Object.keys(filters).length ? ` (服务端过滤 ${new URLSearchParams(filters)})` : ""}, 游标 ${st.cursor ?? "head"}`);
   try {
-    const how = v.poll ? "fallback" : await viaWs(p, st, filters, { onHello, onBatch }, ctl.signal);
+    const how = v.poll ? "fallback" : await viaWs(p, st, filters, { onHello, onBatch, onOp }, ctl.signal);
     if (how === "fallback") {
       if (!v.poll) note("WS 连不上, 改用长轮询");
       await viaPoll(p, v, st, filters, onBatch, ctl.signal, io);

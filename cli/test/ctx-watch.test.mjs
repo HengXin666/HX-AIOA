@@ -228,6 +228,24 @@ test("ctx watch 收到 SIGTERM 正常停: 退出 0, 已交出的游标存好", a
   }
 });
 
+test("ctx watch --kind op_state (#1053): 操作状态帧 stdout 一行 NDJSON, stderr 打服务端写好的人话, 不动游标", async () => {
+  const OP = { kind: "op_state", op: "dispatch", seq: 42, room: "g1", agent: "ctx_x", agentName: "开发-甲", state: "failed", reason: "ip", rotations: 3, ts: 1, text: "[派活] 开发-甲 #42 失败: IP 被拦 (已换 3 次)" };
+  const { srv, dir } = await setup(undefined, (s, _n, req) => {
+    frame(s, { t: "ctx_stream_hello", cursor: Number(req.query.cursor ?? 0), head: HEAD, filter: {}, heartbeatS: 30 });
+    frame(s, { t: "ctx_op", event: OP });
+  });
+  try {
+    const r = await run(dir, srv.base, ["ctx", "watch", "--kind", "op_state", "--timeout", "2"]);
+    assert.equal(r.code, 2, r.stderr);
+    assert.deepEqual(lines(r.stdout), [OP]);
+    assert.match(r.stderr, /ctx watch: \[派活\] 开发-甲 #42 失败: IP 被拦 \(已换 3 次\)/);
+    assert.deepEqual(wsReqs(srv)[0].query, { kind: "op_state" });
+    assert.equal(savedCursor(dir), 0);
+  } finally {
+    await srv.close();
+  }
+});
+
 test("ctx watch: 图片与文件行多带取回命令 fetch (#1047), 文字行不带", async () => {
   const store = [evt(1, "g1", "看图"), { ...evt(2, "g1", "a.png 2KB"), kind: "image" }, { ...evt(3, "g1", "r.pdf 1MB"), kind: "file" }];
   const { srv, dir } = await setup(undefined, (s, _n, req) => replay(s, req.query, store));

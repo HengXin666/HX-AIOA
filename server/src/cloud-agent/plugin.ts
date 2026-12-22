@@ -47,6 +47,8 @@ export class CloudAgentHub {
       const core = this.ctx?.core();
       return core ? forbiddenRetry(core, x, rotateCore(s)) : rotateCore(s)(x);
     };
+    // 换完 IP 等新出口时 (#1053): 这个账号上正在转发的桥接推 op_state switching
+    s.switching = (x) => this.ctx?.core().ctx.switching(uid, x);
     return s;
   }
 
