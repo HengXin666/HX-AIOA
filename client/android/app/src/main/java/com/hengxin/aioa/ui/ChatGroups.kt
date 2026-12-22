@@ -10,6 +10,7 @@ import com.hengxin.aioa.data.GroupSummary
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.data.groupKey
+import com.hengxin.aioa.data.replaceLive
 import com.hengxin.aioa.data.replacedBy
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.Frames
@@ -438,7 +439,10 @@ class ChatGroups(
     fun onMessage(msg: ServerFrame.Msg, read: Boolean = true) {
         val key = msg.groupKey()
         msg.cid?.let { cid -> pending.removeAll { it.cid == cid } }
-        if (open == key) messages.removeAll { it.replacedBy(msg) }
+        if (open == key) {
+            messages.removeAll { it.replacedBy(msg) }
+            messages.replaceLive(msg)
+        }
         if (replyTo?.replacedBy(msg) == true) replyTo = null
         if (open == key && msg.deleted != MessageDb.DELETE_MODE && messages.none { it.seq == msg.seq }) {
             messages.add(msg)

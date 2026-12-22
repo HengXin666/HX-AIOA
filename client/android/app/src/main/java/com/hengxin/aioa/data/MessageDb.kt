@@ -21,6 +21,15 @@ fun ServerFrame.Msg.groupKey(): String = group ?: if (mine) MessageDb.MEMO_GROUP
 fun ServerFrame.Msg.replacedBy(n: ServerFrame.Msg): Boolean =
     seq != n.seq && ((n.id != null && id == n.id) || (n.deletedSeq > 0 && seq == n.deletedSeq))
 
+/** 进行中回合卡的直播帧 (#1043) 沿用当前 seq 只换内容: 同 id 同 seq 的那一条原地换掉, 返回是否换了; 不动顺序。 */
+fun MutableList<ServerFrame.Msg>.replaceLive(n: ServerFrame.Msg): Boolean {
+    if (n.id == null || n.deleted != null) return false
+    val i = indexOfFirst { it.seq == n.seq && it.id == n.id }
+    if (i < 0) return false
+    this[i] = n
+    return true
+}
+
 /** 群列表的一行: 最后一条消息与未读数。 */
 /** 本机消息库的累计 (#140), perDay 按设备时区分天。 */
 data class Lifetime(val total: Int, val agent: Int, val groups: Int, val first: Long, val perDay: Map<String, Int>)
@@ -74,7 +83,11 @@ class MessageDb private constructor(private val app: Context) :
             if (msg.deletedSeq > 0) db.delete(T_MSG, "$C_SEQ = ?", arrayOf(msg.deletedSeq.toString()))
             val fresh = msg.deleted != DELETE_MODE && db.insertWithOnConflict(T_MSG, null, valuesOf(msg), SQLiteDatabase.CONFLICT_IGNORE) != -1L
             // 重拉历史或补拉到已有的这条 (#999): reactions 以云端为准, 没带就清掉, 离线漏的帧由此补上
-            if (!fresh && msg.deleted == null) setReactions(msg.seq, msg.reactions)
+            // 同 id 同 seq 再来一次 (#1043 回合卡直播帧沿用 seq): 整行换成这一版, 仍算不是新消息
+            if (!fresh && msg.deleted == null) {
+                val same = msg.id != null && db.update(T_MSG, valuesOf(msg), "$C_SEQ = ? AND $C_ID = ?", arrayOf(msg.seq.toString(), msg.id)) > 0
+                if (!same) setReactions(msg.seq, msg.reactions)
+            }
             db.setTransactionSuccessful()
             return fresh
         } finally {
