@@ -12,6 +12,7 @@ import { kbSub } from "./ctx-kb.mjs";
 import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
+import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
 import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { streamWatch } from "./ctx-watch.mjs";
@@ -73,6 +74,7 @@ const USAGE = `用法:
 ${REACT_USAGE}
 ${VOTE_USAGE}
 ${EDIT_USAGE}
+${PIN_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); 给了 anchor / quote / seqs 就从群流收消息进议题
@@ -372,6 +374,10 @@ const SUB = {
   vote: (p, v, args) => vote(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   // 消息编辑 (#1033 片6): 只改自己发的
   edit: (p, v, args) => edit(call, ready(p), v, args, pathCtxEdit),
+  // 群内消息置顶 (#1033 片7): 置顶 / 取消 / 列表
+  pin: (p, v, args) => pin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
+  unpin: (p, v, args) => unpin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
+  pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...SWAP_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),

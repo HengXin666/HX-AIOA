@@ -296,6 +296,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `message.poll.create` | (群, 发起人 `{ id, name }`, 问题, 选项, 多选) → 改过的问题 / 选项 / 多选, 或拦下 | 否 | `server/src/polls.ts` 的 `pollCreateCore` 原样放行 (#1033 片8; 长度与去重在接口边界校验, 切面改过的再核一遍, 发成带 `data.poll` 的群消息) | #1033 |
 | `message.poll.cast` | (群, seq, 投票人 `{ id, name }`, 选项下标, 空为撤回) → 改过的选项, 或拦下 | 否 | `server/src/polls.ts` 的 `pollCastCore` 原样放行 (#1033 片8; 单选与越界在接口边界校验, 原地改这条, 推 `poll` 帧) | #1033 |
 | `message.edit` | (群, seq, 改的人 id, 是不是作者, 改前正文, 新正文) → 放不放行, 换成的正文 | 否 | `server/src/edit.ts` 的 `editCore` 只放行作者, 正文原样 (#1033 片6; 原地改不换 seq, 记 `edited` 标记与改前各版, 推 `ev` 帧, 不重新 @ 不响铃) | #1033 |
+| `msg.pin.allow` `msg.pin.list` | (群, seq, 置顶人 `{ id, name }`, 群角色 (外接令牌按颁发人), 来路 user / key / ctx, 令牌权限, 置顶或取消) → 放不放行与原因 / (群, 看的人, 置顶列表) → 列表 | 否 | `server/src/msg-pin/points.ts` 的 `pinAllowCore` (群主与管理员, 外接令牌还要 send) / `pinListCore` 原样 (#1033 片7; 与群置顶偏好 `chat.pin` 分开, 存 `msg_pin` 表, 推 `msg_pins` 帧) | #1033 |
 | `ingest.adapt` | (来源 id, 请求) → 事件 | 否 | `adapters/index.ts` `runAdapter`, `hooks.ts` `isHookAdapter` (H20); 插件加适配器 = 认领自己来源 id 的 `around` | P3 |
 
 推送只有一条路:
