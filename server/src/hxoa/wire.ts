@@ -35,6 +35,10 @@ export function toToken(v: unknown): HxoaToken {
     ...(t.auto === true ? { auto: true } : {}),
     ...(t.ro === true ? { ro: true } : {}),
     ...(paths.length ? { paths } : {}),
+    // hxoa#87: 临时连接 (2.30.8 前的 hxoad 不给)
+    ...(t.temp === true || t.kind === "temp" ? { temp: true } : {}),
+    ...(t.keep === true ? { keep: true } : {}),
+    ...(str(t, "recycle_at") ? { recycleAt: str(t, "recycle_at") } : {}),
   };
 }
 
@@ -70,6 +74,8 @@ export function toState(v: Obj): HxoaState {
         ...hxoaRemotesOf(w.remotes),
         online: num(w, "online"),
         tokens: (Array.isArray(w.tokens) ? w.tokens : []).map(toToken),
+        ...(w.temp === true ? { temp: true } : {}),
+        ...(num(w, "temp_tokens") ? { tempTokens: num(w, "temp_tokens") } : {}),
       };
     }),
   };

@@ -251,3 +251,26 @@ test("HXOA_PROFILE 接入说明与列表同一规则: 单个工作区也给, 名
     assert.deepEqual(said, names, text);
   }
 });
+
+// #1063 (hxoa#87): 映射颁发的是临时连接, hxoad 闲置过交接期会回收
+test("颁发的连接令牌标临时; 老令牌补标; hxoad 回收了令牌: 关联作废, 再查重新颁发能用的登录", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue();
+  const a = await t.list(g.token);
+  const first = a.body.workspaces[0]!.login!;
+  const id = /hx_conn_(t\d+)_/.exec(first)![1]!;
+  assert.equal(t.f.live.get(id)?.temp, true, "颁发时带 temp");
+
+  t.f.live.get(id)!.temp = false; // hxoa#87 之前建的
+  await t.list(g.token);
+  assert.equal(t.f.live.get(id)?.temp, true, "老令牌读到时补标");
+
+  const n = t.f.n;
+  t.f.live.delete(id); // hxoad 回收
+  const b = await t.list(g.token);
+  const again = b.body.workspaces[0]!.login!;
+  assert.notEqual(again, first, "不再给已回收的令牌");
+  assert.match(again, /hx_conn_t\d+_/);
+  assert.equal(t.f.n, n + 1, "只补建一把");
+  assert.equal((await t.list(g.token)).body.workspaces[0]!.login, again, "之后复用新的");
+});

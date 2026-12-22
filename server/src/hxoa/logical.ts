@@ -1,4 +1,4 @@
-import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaState, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
+import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaState, type HxoaToken, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -133,8 +133,34 @@ type Login = { base: string; secret: string; tok: string };
  * 挑中的机器上没有它的连接令牌就建一把 (只在线时), 用外接令牌明文封好记进关联; 封存的解不开时不换新的, 返回 "unsealed" 让调用方说明。
  * 没封存的旧令牌 (派活初始化时补发, #854 前也有转发补的) 正连着时也不换: 换了它正在跑的会话当场断, 新令牌的身份名与工作树分支 (hxoad 按 标签-令牌 id 起) 也会变; 返回 "inuse", 等它下线再换。
  */
+/** 关联的连接令牌在那台上的样子: 读到状态且找到是它, 读到状态却没有是 null (被 hxoad 回收或主人删了), 读不到状态是 undefined。 */
+function tokOn(machines: Machine[], l: Pick<LinkRow, "conn" | "tok">): HxoaToken | null | undefined {
+  const m = machines.find((c) => c.id === l.conn);
+  if (!m?.state) return undefined;
+  for (const w of m.state.workspaces) {
+    const t = w.tokens.find((x) => x.id === l.tok);
+    if (t) return t;
+  }
+  return null;
+}
+
+/**
+ * 回收 (hxoa#87, #1063): 映射颁发的是临时连接, 闲置过交接期 hxoad 会收掉。读到那台状态而令牌已不在, 关联作废, 这次重新颁发;
+ * 还在但是 hxoa#87 之前建的没标临时, 顺手补标, 好让它也能折叠和回收 (老 hxoad 不认, 不碍事)。
+ */
+async function settleLink(hub: HxoaHub, s: Source, l: LinkRow | undefined): Promise<LinkRow | undefined> {
+  if (!l) return l;
+  const t = tokOn(s.machines, l);
+  if (t === null) {
+    hub.mappings.dropLink(l.grant, l.conn, l.tok);
+    return undefined;
+  }
+  if (t && !t.temp) await hub.of(s.owner).markTemp(l.conn, l.tok).catch(() => undefined);
+  return l;
+}
+
 async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate): Promise<Login | "unsealed" | "inuse" | null> {
-  const l = linkAt(links, pick, s.binds[0]);
+  const l = await settleLink(hub, s, linkAt(links, pick, s.binds[0]));
   if (l?.sealed) {
     const secret = await unseal(x.token, l.sealed).catch(() => null);
     if (secret) return { base: l.base, secret, tok: l.tok };

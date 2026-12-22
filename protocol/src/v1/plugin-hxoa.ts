@@ -41,11 +41,13 @@ export type HxoaConnInput = { name: string; base: string; token: string };
 export type HxoaWorker = { exists: boolean; branch: string; ahead?: string; behind?: string; dirty?: string[] };
 // 连接令牌: 不含密钥本身, 要密钥就取连接提示; home 是它在 home 库里配对的令牌, auto 表示是配对时自动建的 (没人指向就被 hxoa 回收)
 // ro: 只读 (不能写, 执行, 合并); paths: 只开放工作区里这些目录 (hxoa#29); 老 hxoad 不给就当没有限制
-export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean; ro?: boolean; paths?: string[] };
+// temp: Agent 调度用的临时连接 (映射颁发的), 列表里折叠, 闲置过交接期由 hxoad 回收; recycleAt 是一直闲着的话哪天回收; keep 是主人标了保留 (hxoa#87, #1063)
+export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean; ro?: boolean; paths?: string[]; temp?: boolean; keep?: boolean; recycleAt?: string };
 // home 是关联的 home 库 (另一个工作区的 id); homeLib 表示它自己是登记过的 home 库 (hxoa 2.10.0+)
 // remotes: git 远端 (新版 hxoad 才给, #749 按它认不同机器上的同一工作区)
 export type HxoaRemote = { name: string; url: string };
-export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; remotes?: HxoaRemote[]; online: number; tokens: HxoaToken[] };
+// temp: Agent 自己登记的临时工作区 (用户在面板加的永远不是, 永不回收); tempTokens: tokens 里临时连接的个数 (hxoa#87)
+export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; remotes?: HxoaRemote[]; online: number; tokens: HxoaToken[]; temp?: boolean; tempTokens?: number };
 export type HxoaTunnel = { mode: string; state: string; url?: string; error?: string };
 // hxoad 自己每分钟从公网探一次 /v1/hello (state.reach): last 是最近一次, downSince 是这一串失败的第一次; 老 hxoad 不给
 export type HxoaReachLast = { ok: boolean; at: string; ms: number; via?: string; detail?: string };
@@ -247,7 +249,9 @@ export const HXOA_TEMP_TEXT = {
  * 被我的令牌指着 (home) 就算我的, 否则算临时。两组都保持原顺序。
  */
 export function hxoaSplitTokens(tokens: readonly HxoaToken[], issued: ReadonlySet<string>, all: readonly HxoaToken[] = tokens): { mine: HxoaToken[]; temp: HxoaToken[] } {
-  const homeOfMine = new Set(all.filter((t) => !t.auto && !issued.has(t.id) && t.home).map((t) => t.home!));
-  const isTemp = (t: HxoaToken) => issued.has(t.id) || (t.auto === true && !homeOfMine.has(t.id));
+  // hxoad 2.30.8+ 自己也标 temp (hxoa#87): 别的 AIOA 或程序颁发的临时连接也收进来
+  const given = (t: HxoaToken) => issued.has(t.id) || t.temp === true;
+  const homeOfMine = new Set(all.filter((t) => !t.auto && !given(t) && t.home).map((t) => t.home!));
+  const isTemp = (t: HxoaToken) => given(t) || (t.auto === true && !homeOfMine.has(t.id));
   return { mine: tokens.filter((t) => !isTemp(t)), temp: tokens.filter(isTemp) };
 }
