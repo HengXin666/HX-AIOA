@@ -18,7 +18,7 @@ const BRIDGES = {
 const AGENTS = { agents: [{ gateway: "gw1", agentId: "bot1", name: "白泽", busy: true, quotaLeft: 40 }, { gateway: "gw1", agentId: "bot2", name: "乙", busy: false, quotaLeft: 100, quotaFull: true }, { gateway: "gw1", agentId: "bot3", name: "丙", busy: false, quotaLeft: 0 }] };
 
 async function logged(agents = () => ({ json: AGENTS })) {
-  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/bridges` ? { json: BRIDGES } : r.path === `${CTX}/agents` ? agents() : undefined));
+  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/bridges` ? { json: BRIDGES } : r.path === `${CTX}/agents` ? agents(r) : undefined));
   const dir = home();
   assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
   return { srv, dir };
@@ -45,12 +45,60 @@ test("ctx bridges: 每个一行, 状态原因, 派活 seq, 最后活动, 网关�
   }
 });
 
-test("ctx bridges: 网关列表取不到照样列, 只是没有忙闲", async () => {
+test("ctx bridges: 网关列表取不到照样列, 标 忙闲额度未知, 原因进 stderr", async () => {
   const { srv, dir } = await logged(() => ({ status: 502, json: { error: "网关挂了" } }));
   try {
     const r = await run(dir, srv.base, ["ctx", "bridges"]);
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /^网关开发-白泽 \| 群 1 议题 #7 \| 进行中: 正在读代码 \| 派活 #4520 \| 最后活动 2 分钟前 \| 网关 gw1$/m);
+    assert.match(r.stdout, /^网关开发-白泽 \| 群 1 议题 #7 \| 进行中: 正在读代码 \| 派活 #4520 \| 最后活动 2 分钟前 \| 网关 gw1 忙闲额度未知$/m);
+    assert.match(r.stderr, /忙闲额度未知: 502/);
+  } finally {
+    await srv.close();
+  }
+});
+
+// #1033 片5: 网关额度慢时不整表挂死; 只发一次 (不重试), 到点先出列表, 慢的标未知
+const SLOW = { HXAIOA_AGENTS_TIMEOUT_MS: "300" };
+test("#1033 片5 ctx bridges: 额度接口慢到超时, 列表照出, 标未知, 只打一次额度接口", async () => {
+  const { srv, dir } = await logged(() => new Promise((r) => setTimeout(() => r({ json: AGENTS }), 3000)));
+  try {
+    const t0 = Date.now();
+    const r = await run(dir, srv.base, ["ctx", "bridges", "--json"], SLOW);
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(Date.now() - t0 < 2500, `不等满 3 秒: ${Date.now() - t0}ms`);
+    const j = JSON.parse(r.stdout);
+    assert.equal(j.bridges.length, 3);
+    assert.equal(j.bridges[0].busy, undefined);
+    assert.match(j.agentErrors[0].error, /连不上服务端/);
+    assert.equal(srv.reqs.filter((q) => q.path === `${CTX}/agents`).length, 1, "不重试");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("#1033 片5 ctx bridges: 服务端说额度还在取, 那一行写 额度未知, 网关提示进 stderr", async () => {
+  const pending = { agents: [{ gateway: "gw1", agentId: "bot1", name: "白泽", busy: true, quotaError: "额度还在取 (网关 /quota 慢), 稍后再查" }], errors: [{ gateway: "gw1", error: "额度还在取 (网关 /quota 慢), 稍后再查" }] };
+  const { srv, dir } = await logged(() => ({ json: pending }));
+  try {
+    const r = await run(dir, srv.base, ["ctx", "bridges"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^网关开发-白泽 .*\| 网关 忙 额度未知$/m);
+    assert.match(r.stderr, /网关 gw1 忙闲额度未知: 额度还在取/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("#1033 片5 ctx agents --quota: 额度接口慢到超时, 先出不带额度的列表, 额度标未知, 不重试挂死", async () => {
+  const { srv, dir } = await logged((q) => (q?.query?.quota ? new Promise((r) => setTimeout(() => r({ json: AGENTS }), 3000)) : { json: { agents: AGENTS.agents.map(({ quotaLeft, quotaFull, ...a }) => a) } }));
+  try {
+    const t0 = Date.now();
+    const r = await run(dir, srv.base, ["ctx", "agents", "--quota", "--flat"], SLOW);
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(Date.now() - t0 < 2500, `${Date.now() - t0}ms`);
+    assert.match(r.stdout, /白泽 \(gw1\/bot1\) .*额度取不到: 未知 \(额度接口超时\)/);
+    assert.match(r.stderr, /额度未知/);
+    assert.equal(srv.reqs.filter((q) => q.path === `${CTX}/agents` && q.query.quota).length, 1);
   } finally {
     await srv.close();
   }

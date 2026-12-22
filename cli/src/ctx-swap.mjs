@@ -4,7 +4,7 @@ import { PATH_CTX } from "./ctx-listen.mjs";
 import { PATH_AGENTS } from "./ctx-dispatch.mjs";
 import { PATH_BRIDGES, merge } from "./ctx-bridges.mjs";
 import { CAUSES, runFailPoint } from "./ctx-failover.mjs";
-import { call, enc } from "./http.mjs";
+import { call, enc, quotaOpts } from "./http.mjs";
 
 // 来源 protocol/src/v1/agent-quota.ts QUOTA_ERROR_RE
 const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
@@ -55,7 +55,7 @@ function planLine(s, applied) {
 export const SWAP_SUB = {
   async swap(p, v) {
     const r = await call(p, "GET", PATH_BRIDGES);
-    const agents = await call(p, "GET", `${PATH_AGENTS}?quota=1`, undefined, { retry5xx: false }).then((x) => x.agents ?? [], () => []);
+    const agents = await call(p, "GET", `${PATH_AGENTS}?quota=1`, undefined, { ...quotaOpts, retry5xx: false }).then((x) => x.agents ?? [], () => []);
     const byKey = new Map(agents.map((a) => [idOf(a), a]));
     const plan = await swapPlan(r.bridges.map((b) => merge(b, byKey.get(idOf(b)))), agents);
     if (v.apply) for (const s of plan) await call(p, "POST", `${PATH_CTX}/grants/${enc(s.id)}/release`, { action: "revoke" });
