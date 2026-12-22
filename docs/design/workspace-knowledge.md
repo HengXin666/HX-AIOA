@@ -64,6 +64,13 @@ type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number
 - 服务端接口草案: `GET /api/v1/ctx/kb?q=&key=&source=&limit=` (外接令牌), 对应 CLI `hxaioa ctx kb "<问句>" [--source topic,handoff] [--limit n]` (用的是外接令牌, 所以放在 `ctx` 下; 机器侧那片再加 `--key`)。
 - 机器侧经切点 `agent.workspaces` 已有的 hxoa 切面拿到 "这把令牌在哪台机器能用哪个工作区", 再用那台 hxoad 的接口查; 有工作区的 Agent 也可以直接在自己的工作树里 `hxoa kb` 查本机索引, 结果一样。
 
+### 5.1 机器侧接口 (#970 片 1 已落, hxoad 片 2 / 3 照此实现)
+
+- AIOA → hxoad: 管理令牌, `GET /v1/admin/workspaces/<工作区 id>/kb/search?q=<问句>&limit=<条数>`, 回 `{ ok: true, hits: KbHit[] }`。用工作区 id 而不是远端键: AIOA 只知道映射绑定的工作区 id, 远端键由 hxoad 自己从工作区解析。旧版没有这个接口回 404, AIOA 当 "没有命中" 处理, 不算离线。
+- `KbHit.source` 只收 `repo` / `pr`; `ref`: repo 为 `<路径>#<锚>@<短 sha>` (锚可省, 路径不含 `..`), pr 为 PR 号; 不认得的命中 AIOA 丢掉, 摘录截到 300 字 (协议 `kbRepoHits`)。
+- AIOA 侧在 `server/src/hxoa/kb.ts`: `ws.knowledge.sources` 只给授权带工作区标记的令牌列 `repo` / `pr` (一个工作区都没接上时标不可用); `ws.knowledge.search` 按授权关联的工作区, 依映射机器顺序问, 连不上回落下一台, 都连不上回 `repoOffline: true`。
+- 不加 `key` 参数: 一把令牌只问它授权关联到的工作区, 不能指定别的仓库。
+
 ## 6. 权限隔离 (与工作区凭证模型对齐)
 
 不建第三套令牌; 一次检索只认调用它的外接令牌 (`workspace-mapping.md` 第 5 节: 一条授权 = 外接令牌 + 各绑定上的 hxoa 连接令牌)。

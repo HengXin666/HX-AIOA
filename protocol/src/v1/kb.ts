@@ -19,7 +19,8 @@ export const ERR_KB_SOURCE = "没有这个来源";
 /** 一条命中: source 与 ref 拼成引用 [kb:<source>:<ref>]; at 是原处最后更新的毫秒; score 越大越靠前。 */
 export type KbHit = { source: string; ref: string; title: string; snippet: string; at: number; score: number; room?: string };
 export type KbSourceInfo = { id: string; name: string; ok: boolean };
-export type CtxKbResult = { q: string; hits: KbHit[]; sources: KbSourceInfo[] };
+// repoOffline (#970): 要了机器侧来源, 授权的工作区所在机器都连不上; 命中只有 AIOA 侧的
+export type CtxKbResult = { q: string; hits: KbHit[]; sources: KbSourceInfo[]; repoOffline?: boolean };
 
 /** 引用写法: Agent 回复里原样写, 两端后续片画成链接。 */
 export const kbCite = (h: Pick<KbHit, "source" | "ref">): string => `[kb:${h.source}:${h.ref}]`;
@@ -125,4 +126,41 @@ export function kbChips(refs: readonly KbRef[] | undefined): { shown: KbChip[]; 
     } else hidden++;
   }
   return { shown, hidden };
+}
+
+// 机器侧来源 (#970 片 1): repo (仓库文档: AGENTS.md, docs, skills) 与 pr (已合入 PR 的更新说明 / Why)。
+// AIOA 不存索引: hxoa 插件按令牌授权的工作区问那台机器的 hxoad; 只给授权带工作区标记的令牌 (设计稿口径 4)。
+export const KB_REPO_SOURCES = ["repo", "pr"] as const;
+export type KbRepoSource = (typeof KB_REPO_SOURCES)[number];
+export const KB_REPO_LABEL: Record<KbRepoSource, string> = { repo: "仓库文档", pr: "已合入 PR" };
+export const isKbRepoSource = (s: string): s is KbRepoSource => (KB_REPO_SOURCES as readonly string[]).includes(s);
+
+/** 仓库文档引用: <路径>#<锚>@<短 sha>, 锚可省; 引用 [kb:repo:docs/a.md#分组树@1a2b3c4]。 */
+export const kbRepoRef = (path: string, sha: string, anchor?: string): string => `${path}${anchor ? `#${anchor}` : ""}@${sha}`;
+const REPO_REF = /^([^#@\s]+)(?:#([^@\s]+))?@([0-9a-f]{7,40})$/;
+export function parseKbRepoRef(ref: string): { path: string; anchor?: string; sha: string } | null {
+  const m = REPO_REF.exec(ref);
+  if (!m || m[1]!.split("/").some((x) => x === ".." || x === "")) return null;
+  return { path: m[1]!, ...(m[2] ? { anchor: m[2] } : {}), sha: m[3]! };
+}
+/** PR 引用: PR 号; 引用 [kb:pr:977]。 */
+export const parseKbPrRef = (ref: string): number | null => (/^[1-9]\d{0,8}$/.test(ref) ? Number(ref) : null);
+
+/** hxoad 检索接口约定 (片 2 在 hxoa 仓实现): 管理令牌, GET /v1/admin/workspaces/<ws>/kb/search?q=&limit= 回 { ok, hits: KbHit[] }; 旧版没有回 404。 */
+export const hxoadKbPath = (ws: string, q: string, limit: number): string => `/workspaces/${encodeURIComponent(ws)}/kb/search?q=${encodeURIComponent(q)}&limit=${limit}`;
+
+/** hxoad 回的命中只收认得的: 来源是 repo / pr, 引用拼得出, 标题非空, 分数为正; 摘录截到 KB_SNIPPET_MAX; 不带 room。 */
+export function kbRepoHits(raw: unknown): KbHit[] {
+  if (!Array.isArray(raw)) return [];
+  const out: KbHit[] = [];
+  for (const h of raw as Record<string, unknown>[]) {
+    if (!h || typeof h !== "object") continue;
+    const { source, ref, title, snippet, at, score } = h;
+    if (typeof source !== "string" || !isKbRepoSource(source) || typeof ref !== "string" || typeof title !== "string" || !title.trim()) continue;
+    if (source === "repo" ? !parseKbRepoRef(ref) : parseKbPrRef(ref) === null) continue;
+    if (typeof score !== "number" || !(score > 0)) continue;
+    const text = typeof snippet === "string" ? snippet : "";
+    out.push({ source, ref, title: title.trim(), snippet: text.length > KB_SNIPPET_MAX ? `${text.slice(0, KB_SNIPPET_MAX)}…` : text, at: typeof at === "number" ? at : 0, score });
+  }
+  return out;
 }
