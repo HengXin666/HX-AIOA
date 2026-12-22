@@ -73,6 +73,8 @@ class MessageDb private constructor(private val app: Context) :
             msg.id?.let { db.delete(T_MSG, "$C_ID = ? AND $C_SEQ != ?", arrayOf(it, msg.seq.toString())) }
             if (msg.deletedSeq > 0) db.delete(T_MSG, "$C_SEQ = ?", arrayOf(msg.deletedSeq.toString()))
             val fresh = msg.deleted != DELETE_MODE && db.insertWithOnConflict(T_MSG, null, valuesOf(msg), SQLiteDatabase.CONFLICT_IGNORE) != -1L
+            // 重拉历史或补拉到已有的这条 (#999): reactions 以云端为准, 没带就清掉, 离线漏的帧由此补上
+            if (!fresh && msg.deleted == null) setReactions(msg.seq, msg.reactions)
             db.setTransactionSuccessful()
             return fresh
         } finally {
