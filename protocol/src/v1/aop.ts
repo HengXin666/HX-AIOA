@@ -249,6 +249,26 @@ export const AOP_POINTS = {
     core: "core:push-bot-send (server/src/push-bot/points.ts)",
     issue: "#718",
   },
+  // 全局消息流订阅 (#1033 片1): 外接令牌开流时过一遍, 可收窄过滤或拒绝; core: 指定的群都要在令牌可读范围内, 否则拒绝 (不越 scope); 可见性仍由服务端先判, 切面放不宽
+  "ctx.stream.subscribe": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), filter: scalar("CtxStreamFilter"), rooms: ctx("string[]"), via: ctx("\"ws\" | \"poll\"") },
+    output: { filter: scalar("CtxStreamFilter"), deny: scalar("string?") },
+    core: "core:stream-scope (server/src/ctx/stream.ts)",
+    issue: "#1033",
+  },
+  // 全局消息流每条送不送 (#1033 片1): 已过令牌可见性 (范围, 议题, 过滤器) 的消息才进来; core: 按订阅条件判 (协议 ctxStreamMatches), 切面可改事件或拦下
+  "ctx.stream.match": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), filter: ctx("CtxStreamFilter"), event: scalar("CtxStreamEvent") },
+    output: { deliver: scalar("boolean"), event: scalar("CtxStreamEvent?") },
+    core: "core:stream-match (protocol ctxStreamMatches)",
+    issue: "#1033",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

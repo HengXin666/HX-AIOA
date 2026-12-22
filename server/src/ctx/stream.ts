@@ -1,0 +1,305 @@
+import {
+  CTX_STREAM_BATCH,
+  CTX_STREAM_DEFAULT_WAIT_S,
+  CTX_STREAM_HEARTBEAT_S,
+  CTX_STREAM_MAX_WAIT_S,
+  CTX_STREAM_Q,
+  CTX_STREAM_SCAN,
+  ctxStreamMatches,
+  ctxTriggered,
+  parseCtxStreamFilter,
+  type CtxGrant,
+  type CtxStreamBatch,
+  type CtxStreamEvent,
+  type CtxStreamFilter,
+  type CtxStreamFrame,
+  type CtxStreamHello,
+  type Envelope,
+} from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_UNAUTHORIZED, PROTO_V1 } from "../constants";
+import type { Core } from "../core";
+import { ApiFail, clampInt, json } from "../http";
+import { type Attachment, attOf, sendFrame } from "../sockets";
+import { groupOf } from "../store";
+import { ctxRooms } from "./access";
+import { CTX_REVOKED_CODE, CTX_WS_DEVICE, ERR_CTX_TOKEN, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS, errCtxPermMissing } from "./constants";
+import { readGuard, run } from "./grant-points";
+import type { CtxReq } from "./route";
+import type { WsHost } from "./service";
+import { topicReach } from "./topic-scope";
+import { CtxReader } from "./view";
+
+// 全局消息流 (#1033 片1): 外接令牌一条连接收可读范围内所有群的新消息; 游标是全局 seq, 只在客户端存
+// 送达规则都在切点上: ctx.stream.subscribe 定订阅 (core: 不越 scope), ctx.stream.match 定每条送不送 (core: 按订阅条件)
+export const CTX_STREAM_TAG = "ctxs";
+const STREAM_TAG_PREFIX = `${CTX_STREAM_TAG}:`;
+const SUBSCRIBE = "ctx.stream.subscribe";
+const MATCH = "ctx.stream.match";
+const SWITCHING = 101;
+// WS 订阅的读者 (范围, 议题, 读防护) 在内存里缓存多久再按当前令牌重算
+const SUB_TTL_MS = 60_000;
+const ERR_STREAM_CURSOR = "cursor 超过当前 head: 游标只能用这个服务给过的";
+const ERR_STREAM_WS = "不支持 WS";
+const ERR_STREAM_SUB = "订阅已失效";
+
+type Via = "ws" | "poll";
+type Wake = "event" | "revoked" | "timeout";
+export type StreamSub = {
+  grant: CtxGrant;
+  rd: CtxReader;
+  filter: CtxStreamFilter;
+};
+
+/** 切点 ctx.stream.subscribe 的 core: 指定的群都要在这把令牌此刻可读的群里, 否则拒绝 (不越 scope)。 */
+export const streamSubscribe = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; rooms: string[]; via: Via }) =>
+  run(core, SUBSCRIBE, x, async (y) => {
+    const out = y.filter.rooms?.find((r) => !y.rooms.includes(r));
+    return out ? { filter: y.filter, deny: `群 ${out} 不在这把令牌的可读范围` } : { filter: y.filter };
+  });
+
+/** 切点 ctx.stream.match 的 core: 按订阅条件判 (协议 ctxStreamMatches)。 */
+export const streamMatch = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; event: CtxStreamEvent }) =>
+  run(core, MATCH, x, async (y) => ({
+    deliver: ctxStreamMatches(y.event, y.filter),
+  }));
+
+/** 按令牌此刻的范围建订阅: 可读的群先过读防护 (agent.read.guard, 不针对某个任务), 再过订阅切点; 拒绝给原因。 */
+export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<StreamSub | string> {
+  const rooms = ctxRooms(core, grant);
+  const g = await readGuard(core, { grant, tasks: [], rooms });
+  const out = await streamSubscribe(core, {
+    grant,
+    filter,
+    rooms: g.rooms,
+    via,
+  });
+  if (out.deny) return out.deny;
+  const guard = {
+    only: new Set(g.rooms),
+    denied: new Map(g.denied.map((d) => [d.room, d.reason])),
+    tasks: [],
+  };
+  return {
+    grant,
+    rd: new CtxReader(core, grant, guard, await topicReach(core, grant)),
+    filter: out.filter,
+  };
+}
+
+/** 一条消息对这个订阅的事件: 看不到的群, 议题外, 被令牌过滤器丢掉, 已删除, 订阅条件不中都给 null。 */
+export async function eventOf(core: Core, sub: StreamSub, ev: Envelope): Promise<CtxStreamEvent | null> {
+  if (ev.deleted) return null;
+  const room = groupOf(ev);
+  if (!room || !sub.rd.sees(room)) return null;
+  const m = sub.rd.msg(ev);
+  if (!m) return null;
+  const event: CtxStreamEvent = {
+    cursor: ev.seq,
+    room,
+    roomTitle: sub.rd.roomName(room),
+    ...(ev.topic !== undefined ? { topicId: ev.topic } : {}),
+    seq: ev.seq,
+    from: m.from,
+    fromName: m.name,
+    text: m.text || m.attach?.summary || "",
+    mentionsMe: ctxTriggered(ev, sub.grant.id),
+    kind: m.kind,
+    ts: m.ts,
+    ...(m.bot ? { bot: true } : {}),
+  };
+  const r = await streamMatch(core, {
+    grant: sub.grant,
+    filter: sub.filter,
+    event,
+  });
+  return r.deliver ? (r.event ?? event) : null;
+}
+
+/** 从 cursor 之后扫一批: 积压超过 CTX_STREAM_SCAN 跳到最近的并标 gap; 批的 cursor 是扫到的最后一条, 扫到 head 时就是 head。 */
+export async function scan(core: Core, sub: StreamSub, cursor: number, limit = CTX_STREAM_BATCH): Promise<CtxStreamBatch> {
+  const head = core.store.head();
+  const from = head - cursor > CTX_STREAM_SCAN ? head - CTX_STREAM_SCAN : cursor;
+  const evs = core.store.since(from, limit);
+  const events: CtxStreamEvent[] = [];
+  for (const ev of evs) {
+    const e = await eventOf(core, sub, ev);
+    if (e) events.push(e);
+  }
+  const more = evs.length >= limit && evs[evs.length - 1]!.seq < head;
+  return {
+    events,
+    cursor: more ? evs[evs.length - 1]!.seq : head,
+    head,
+    ...(from > cursor ? { gap: { from: cursor, to: from } } : {}),
+    ...(more ? { more } : {}),
+  };
+}
+
+function cursorOf(c: CtxReq): number {
+  const head = c.core.store.head();
+  const raw = c.url.searchParams.get(CTX_STREAM_Q.cursor);
+  if (raw === null || raw === "") return head;
+  const n = clampInt(raw, -1, Number.MAX_SAFE_INTEGER);
+  if (n < 0) throw new ApiFail(400, CODE_BAD_REQUEST, "cursor 要是非负整数");
+  if (n > head) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_STREAM_CURSOR);
+  return n;
+}
+
+async function open(c: CtxReq, via: Via): Promise<StreamSub> {
+  if (!c.grant.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
+  const filter = parseCtxStreamFilter(c.url.searchParams);
+  if (typeof filter === "string") throw new ApiFail(400, CODE_BAD_REQUEST, filter);
+  const sub = await subFor(c.core, c.grant, filter, via);
+  if (typeof sub === "string") throw new ApiFail(403, CODE_FORBIDDEN, sub);
+  return sub;
+}
+
+/** GET /ctx/stream: 带 Upgrade 是 WS 推送, 否则长轮询 (有事件, gap 或还没扫完马上回, 否则等到 wait 秒, 期间吊销给 401)。 */
+export async function stream(c: CtxReq): Promise<Response> {
+  const ws = c.req.headers.get(HEADER_UPGRADE) === UPGRADE_WS;
+  const sub = await open(c, ws ? "ws" : "poll");
+  const cursor = cursorOf(c);
+  if (ws) return streamWs(c, sub, cursor);
+  const limit = clampInt(c.url.searchParams.get(CTX_STREAM_Q.limit), CTX_STREAM_BATCH, CTX_STREAM_BATCH) || CTX_STREAM_BATCH;
+  const wait = clampInt(c.url.searchParams.get(CTX_STREAM_Q.wait), CTX_STREAM_DEFAULT_WAIT_S, CTX_STREAM_MAX_WAIT_S);
+  const deadline = Date.now() + wait * SECOND_MS;
+  let b = await scan(c.core, sub, cursor, limit);
+  while (!b.events.length && !b.more && !b.gap) {
+    const left = deadline - Date.now();
+    if (left <= 0) break;
+    const why = await c.core.ctx.stream.wait(c.grant.id, left);
+    if (why === "revoked") throw new ApiFail(401, CODE_UNAUTHORIZED, ERR_CTX_TOKEN);
+    if (why === "timeout") break;
+    b = await scan(c.core, sub, b.cursor, limit);
+  }
+  return json(b);
+}
+
+async function streamWs(c: CtxReq, sub: StreamSub, cursor: number): Promise<Response> {
+  const host = c.core.ctx.host;
+  if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_STREAM_WS);
+  const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+  host.acceptWebSocket(server, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + c.grant.id]);
+  // 同 listen: 当成没有群的子号 chat 连接, 收不到主人帧; 客户端发来的帧只有 PING_TEXT 被自动回
+  server.serializeAttachment({
+    device: CTX_WS_DEVICE,
+    proto: PROTO_V1,
+    role: "chat",
+    member: true,
+    reads: [],
+    ctx: c.grant.id,
+    stream: sub.filter,
+  } satisfies Attachment);
+  c.core.ctx.stream.attach(server, sub, cursor);
+  return new Response(null, { status: SWITCHING, webSocket: client });
+}
+
+/** WS 推送与长轮询等待者 (都只在内存): 每个连接一条串行链, 保证先补发再实时, 按 seq 升序, 推过的不再推。 */
+export class StreamHub {
+  private readonly subs = new WeakMap<WebSocket, { sub: StreamSub; at: number }>();
+  private readonly marks = new WeakMap<WebSocket, number>();
+  private readonly chains = new WeakMap<WebSocket, Promise<void>>();
+  private readonly waiters = new Map<string, Set<(why: Wake) => void>>();
+
+  constructor(
+    private readonly core: () => Core,
+    private readonly host: WsHost | null,
+  ) {}
+
+  /** 新连接: 先 hello, 再从 cursor 补发到 head (一批一帧)。 */
+  attach(ws: WebSocket, sub: StreamSub, cursor: number): void {
+    this.subs.set(ws, { sub, at: Date.now() });
+    this.marks.set(ws, cursor);
+    const core = this.core();
+    sendFrame(ws, {
+      t: "ctx_stream_hello",
+      cursor,
+      head: core.store.head(),
+      filter: sub.filter,
+      heartbeatS: CTX_STREAM_HEARTBEAT_S,
+    } satisfies CtxStreamHello);
+    void this.chain(ws, async () => {
+      let cur = cursor;
+      for (;;) {
+        const b = await scan(core, sub, cur);
+        if (b.events.length || b.gap) sendFrame(ws, { t: "ctx_stream", ...b } satisfies CtxStreamFrame);
+        cur = b.cursor;
+        this.marks.set(ws, Math.max(this.marks.get(ws) ?? 0, cur));
+        if (!b.more) break;
+      }
+    });
+  }
+
+  /** 落库后: 叫醒所有长轮询, 每个 WS 连接排一条判定。 */
+  onSaved(ev: Envelope): void {
+    for (const [id] of this.waiters) this.wake(id, "event");
+    for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) void this.chain(ws, () => this.push(ws, ev));
+  }
+
+  /** 吊销: 长轮询给 401, WS 关掉。 */
+  revoked(id: string): void {
+    this.wake(id, "revoked");
+    for (const ws of this.host?.getWebSockets(STREAM_TAG_PREFIX + id) ?? []) close(ws);
+  }
+
+  wait(id: string, ms: number): Promise<Wake> {
+    return new Promise((resolve) => {
+      let set = this.waiters.get(id);
+      if (!set) this.waiters.set(id, (set = new Set()));
+      const w = (why: Wake) => {
+        clearTimeout(timer);
+        resolve(why);
+      };
+      const timer = setTimeout(() => {
+        this.waiters.get(id)?.delete(w);
+        resolve("timeout");
+      }, ms);
+      set.add(w);
+    });
+  }
+
+  private wake(id: string, why: Wake): void {
+    const set = this.waiters.get(id);
+    if (!set) return;
+    this.waiters.delete(id);
+    for (const w of set) w(why);
+  }
+
+  private chain(ws: WebSocket, job: () => Promise<void>): Promise<void> {
+    const next = (this.chains.get(ws) ?? Promise.resolve()).then(job).catch((e) => console.error("全局消息流推送出错:", e));
+    this.chains.set(ws, next);
+    return next;
+  }
+
+  private async push(ws: WebSocket, ev: Envelope): Promise<void> {
+    if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
+    const core = this.core();
+    const att = attOf(ws);
+    const g = att.ctx ? core.ctx.store.grant(att.ctx) : null;
+    if (!g || g.expires <= Date.now() || !core.users.get(g.uid) || !g.perms.includes("read")) return close(ws);
+    let cached = this.subs.get(ws);
+    if (!cached || Date.now() - cached.at > SUB_TTL_MS) {
+      // 休眠醒来或缓存过期: 按令牌此刻的范围重算, 范围收窄到不再允许这个订阅就断开
+      const sub = await subFor(core, g, att.stream ?? {}, "ws");
+      if (typeof sub === "string") return close(ws, ERR_STREAM_SUB);
+      this.subs.set(ws, (cached = { sub, at: Date.now() }));
+    }
+    const e = await eventOf(core, cached.sub, ev);
+    this.marks.set(ws, ev.seq);
+    if (e)
+      sendFrame(ws, {
+        t: "ctx_stream",
+        events: [e],
+        cursor: ev.seq,
+        head: ev.seq,
+      } satisfies CtxStreamFrame);
+  }
+}
+
+function close(ws: WebSocket, reason = ERR_CTX_TOKEN): void {
+  try {
+    ws.close(CTX_REVOKED_CODE, reason);
+  } catch {
+    // 已关闭
+  }
+}

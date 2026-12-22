@@ -1,4 +1,4 @@
-import { type ClientKind, type Envelope, type HostCard, type StreamRole, globMatch } from "@hx-aioa/protocol";
+import { type ClientKind, type CtxStreamFilter, type Envelope, type HostCard, type StreamRole, globMatch } from "@hx-aioa/protocol";
 import { groupOf } from "./store";
 import { PROTO_LEGACY, PROTO_V1 } from "./constants";
 import { toMsgFrame } from "./legacy";
@@ -28,6 +28,8 @@ export type Attachment = {
   name?: string;
   // 外接令牌的 WS 监听 (#266): 令牌 id
   ctx?: string;
+  // 外接令牌的全局消息流 (#1033): 订阅条件 (过了切点 ctx.stream.subscribe 的)
+  stream?: CtxStreamFilter;
   // 握手时带的端与构建号 (#156), 插件界面按它过滤; 老客户端不带
   client?: ClientKind;
   cb?: number;
