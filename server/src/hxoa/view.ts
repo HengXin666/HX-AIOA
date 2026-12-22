@@ -17,6 +17,10 @@ type TokStates = Map<string, ViewCardState>;
 export type Issued = ReadonlySet<string>;
 const NONE: Issued = new Set();
 
+/** 默认收起的一组 (#1063, hxoa#87): 用 tree 节点不用嵌套 section, home 库段里的工作区展开后也不超 plugin-view 的 4 层嵌套 (超了整页 500)。 */
+const tempFold = (id: string, title: string, summary: string, rows: ViewRow[]): ViewNode[] =>
+  rows.length ? [ui.tree([{ id: `temp:${id}`, title, summary: [ui.cell("", summary)], open: false, rows }])] : [];
+
 /** worker 工作树一行 (同 hxoa 本机面板): 分支 · 领先 · 落后 · 未提交。 */
 function workerLine(t: HxoaToken): string | undefined {
   const w = t.worker;
@@ -91,7 +95,7 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, state
   const detail: ViewNode[] = [
     ...(isLib ? [ui.kv([ui.cell("关联它的项目", usedBy.length ? usedBy.map((x) => x.name).join(", ") : "还没有")])] : []),
     ui.list(rows(mine), temp.length ? HXOA_TEMP_TEXT.empty : "还没有连接令牌"),
-    ...(temp.length ? [ui.section(HXOA_TEMP_TEXT.title, [ui.list(rows(temp))], { fold: true, summary: HXOA_TEMP_TEXT.summary(temp.length, on(temp)) })] : []),
+    ...tempFold(`${conn}:${w.id}`, HXOA_TEMP_TEXT.title, HXOA_TEMP_TEXT.summary(temp.length, on(temp)), rows(temp)),
     ui.form(`tok-${w.id}`, [{ name: "label", label: "身份名", type: "text", placeholder: "字母数字 . _ -, 最长 32" }], [ui.action("addToken", "新建连接令牌", { args, tone: "primary", icon: "plus" })]),
     ui.form(`ws-${w.id}`, fields, [ui.action("patchWs", "保存", { args })], true),
     ui.actions(more),
@@ -130,8 +134,12 @@ export function connSection(c: HxoaConn, st: HxoaState | string, states: TokStat
   const facts = [ui.cell("版本", st.server), ui.cell("地址", st.publicUrl || c.base), ...(st.tunnel ? [ui.cell("隧道", st.tunnel.state, st.tunnel.error ? "danger" : st.tunnel.state === "running" ? "success" : "muted")] : [])];
   // 与 hxoa 面板一致: 项目工作区与 home 库分开列
   const { projects, libs } = hxoaSplit(st.workspaces);
-  const libList = libs.length ? [ui.section("home 库", [ui.list(libs.map((w) => workspaceRow(c, st, w, states, issued)))])] : [];
-  return ui.section(c.name, [...reachWarn(st), ui.kv(facts), ui.list(projects.map((w) => workspaceRow(c, st, w, states, issued)), "这台 hxoa 还没有项目工作区"), ...libList, manage], { summary: `${projects.length} 个工作区, ${libs.length} 个 home 库` });
+  const wsRow = (w: HxoaWorkspace) => workspaceRow(c, st, w, states, issued);
+  // hxoad 标了 temp 的工作区 (hxoa#87 hxoad 侧分类) 收进默认收起的一组
+  const own = projects.filter((w) => !w.temp);
+  const temp = projects.filter((w) => w.temp);
+  const libList = libs.length ? [ui.section("home 库", [ui.list(libs.map(wsRow))])] : [];
+  return ui.section(c.name, [...reachWarn(st), ui.kv(facts), ui.list(own.map(wsRow), "这台 hxoa 还没有项目工作区"), ...tempFold(c.id, HXOA_TEMP_TEXT.wsTitle(temp.length), "Agent 调度时建的, 需要时展开", temp.map(wsRow)), ...libList, manage], { summary: `${own.length} 个工作区, ${libs.length} 个 home 库` });
 }
 
 const addConnForm = (): ViewNode =>
