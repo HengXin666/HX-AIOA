@@ -108,6 +108,8 @@ fun ChatThread(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     actions: (ChatMsg) -> List<ChatAction> = { emptyList() },
     menuFor: String? = null,
+    // 长按菜单顶上的一排 (快捷表情, #999)
+    menuTop: (ChatMsg, () -> Unit) -> (@Composable () -> Unit)? = { _, _ -> null },
     onMenu: (String?) -> Unit = {},
     onQuote: (ChatMsg) -> Unit = {},
     onAvatar: (Who) -> Unit = {},
@@ -211,7 +213,7 @@ fun ChatThread(
         val target = menuFor?.let(byId::get)
         val h = host
         val b = target?.let { bubbles[it.id] }?.takeIf { it.isAttached }
-        if (target != null && h != null && b != null) MessageMenu(h.localBoundingBoxOf(b, false), h.size, actions(target)) { onMenu(null) }
+        if (target != null && h != null && b != null) MessageMenu(h.localBoundingBoxOf(b, false), h.size, actions(target), menuTop(target) { onMenu(null) }) { onMenu(null) }
     }
 }
 
@@ -275,7 +277,7 @@ private fun rememberTyping(typing: Who?, newest: ChatMsg?): Who? {
  * 点空白处或开始滚动即关闭。
  */
 @Composable
-private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, onDismiss: () -> Unit) {
+private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, top: (@Composable () -> Unit)?, onDismiss: () -> Unit) {
     val c = Aioa.colors
     val d = LocalDensity.current
     val motion = LocalChatMotion.current
@@ -309,6 +311,7 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
                 }
                 .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = MENU_PAD, vertical = MENU_PAD),
         ) {
+            top?.invoke()
             actions.chunked(cols).forEach { row ->
                 Row {
                     row.forEach { a ->

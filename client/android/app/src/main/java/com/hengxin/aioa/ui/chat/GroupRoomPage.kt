@@ -179,6 +179,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var bench by rememberSaveable(open) { mutableStateOf<String?>(null) }
     // 点投递状态开的临时对话 (#661)
     var chatWith by remember { mutableStateOf<Pair<com.hengxin.aioa.proto.MentionDelivery, String>?>(null) }
+    // 谁贴了 (#999): 消息序号与点开的那种表情
+    var whoFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
     // 工作中胶囊的弹层 (#789) 与从弹层一行开的临时对话
     var pillOpen by remember { mutableStateOf(false) }
     var talkWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
@@ -233,15 +235,20 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             val delivery = m.mine && m.deleted == null && m.seq > 0 && com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isNotEmpty()
             // 知识库引用 (#953): 服务端核对过的 data.kb, ok 的议题可点打开, 其余一行 "另有 N 条引用不可见"
             val kb = if (m.deleted == null) com.hengxin.aioa.proto.KbRefs.chips(m.kb) else com.hengxin.aioa.proto.KbChips(emptyList(), 0)
-            if (!delivery && kb.empty) null
+            // 表情反应 (#999, 切点 ui.chat.message.reactions): 点了贴上或取消, 长按看谁贴了
+            val rx = if (m.deleted == null) com.hengxin.aioa.proto.Reactions.parse(m.reactions) else emptyList()
+            if (!delivery && kb.empty && rx.isEmpty()) null
             else ({
                 androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
                     if (delivery) DeliveryLine(open, m.seq) { chatWith = it to m.text }
+                    ReactionRow(rx, Me.uid, { e -> GroupReactions.toggle(scope, context, g, m.seq, e) }, { e -> whoFor = m.seq to e })
                     if (!kb.empty) KbRefLine(kb, { k -> if (k.topic > 0) g.topics.show(k.room, k.topic) else if (k.room == open) g.jumpTo(k.seq) else g.openAt(k.room, k.seq) })
                 }
             })
         },
         onMoreMenu = { moreOpen = true },
+        // 长按菜单顶上的快捷表情 (#999, 切点 ui.chat.message.react.pick); 撤回的, 系统提示行与本机待发的不给
+        reactTop = { m, close -> if (m.deleted != null || m.seq <= 0 || m.systemLine) null else ({ ReactPickRow(com.hengxin.aioa.proto.Reactions.parse(m.reactions), Me.uid) { e -> GroupReactions.toggle(scope, context, g, m.seq, e); close() } }) },
         // 接入 Agent 的头像只画服务端解析的 face (#711, 同 @ 候选, 成员栏与 Web)
         agentFace = { who -> owners[who.id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == who.id }?.face },
         mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
@@ -401,6 +408,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     )
     if (notifyOpen) GroupNotifySheet(model, open) { notifyOpen = false }
     // 定时巡群 (agent:<keyId>) 的名单不给 keyId, 按名字认 (#754)
+    whoFor?.let { (seq, e) -> ReactWhoSheet(com.hengxin.aioa.proto.Reactions.parse(g.messages.firstOrNull { it.seq == seq }?.reactions), Me.uid, e) { whoFor = null } }
     chatWith?.let { (d, text) -> AgentChatSheet(owners[d.id], d.name, d, text, ctxRoom?.polls?.takeIf { d.id.startsWith(com.hengxin.aioa.proto.Mentions.AGENT_PREFIX) }?.firstOrNull { it.name == d.name }) { chatWith = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m ->

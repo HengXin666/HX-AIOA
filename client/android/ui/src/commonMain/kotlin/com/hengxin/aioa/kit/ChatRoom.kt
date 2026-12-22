@@ -115,6 +115,8 @@ interface ChatRoomHandler {
     suspend fun send(msg: ChatMsg): Boolean
     /** 长按菜单里在 复制 / 回复 之后追加的项 (转发, 收藏, 撤回, 删除...)。 */
     fun actions(msg: ChatMsg): List<ChatAction> = emptyList()
+    /** 长按菜单顶上的一排 (群聊是快捷表情, #999); close 收起菜单; null 不画。 */
+    fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = null
     fun onAvatar(who: Who) {}
     fun onBack() {}
     fun onMore() {}
@@ -242,6 +244,7 @@ fun ChatRoom(
                             ChatAction("message-square-reply", "回复") { state.replyTo = m },
                         ) + handler.actions(m)
                     },
+                    menuTop = handler::menuTop,
                     onQuote = { q -> if (state.messages.any { it.id == q.id }) state.focus(q.id) else handler.onQuote(q.id) },
                     onAvatar = handler::onAvatar,
                     onRetry = { m -> state.update(m.id) { it.copy(state = SendState.Sending) }; deliver(m) },
