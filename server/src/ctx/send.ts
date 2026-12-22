@@ -8,7 +8,7 @@ import { CODE_FORBIDDEN } from "../constants";
 import { ApiFail, json, readJson } from "../http";
 import { joinOnSend } from "../projects/sync";
 import { groupOf } from "../store";
-import { CTX_TEXT_MAX, ERR_CTX_CAUSE, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
+import { CTX_TEXT_MAX, ERR_CTX_CAUSE, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
 import { bad, gone, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { ctxSource } from "./mention";
@@ -69,7 +69,7 @@ function implicitOf(author: SourceRef, ref: Envelope): string | undefined {
 /** 以机器人身份回帖; 显式 mentions 照发, 引用按 bots.ts 的规则补 @; 发到公开项目的群时颁发账号按 #259 自动加入。 */
 export async function send(c: CtxReq): Promise<Response> {
   const g = c.grant;
-  if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
   const body = parse(await readJson(c.req));
   const rd = new CtxReader(c.core, g, undefined, await topicReach(c.core, g));
   if (!rd.sees(body.room)) throw roomDenied();

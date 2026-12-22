@@ -2,7 +2,7 @@ import { ctxBridgeState, type CtxBridgeInfo, type CtxBridges, type CtxGrant } fr
 import { CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
-import { ERR_CTX_PERM } from "./constants";
+import { errCtxPermMissing } from "./constants";
 import type { CtxReq } from "./route";
 
 // 桥接 Agent 监控 (#998 片5): 有 dispatch 的令牌列出颁发人调度出去的桥接 Agent (没过期的), 状态按 ctxBridgeState 判; 只读, 不碰网关
@@ -19,7 +19,7 @@ export function bridgeInfo(core: Core, g: CtxGrant, now: number): CtxBridgeInfo 
 }
 
 export async function bridges(c: CtxReq): Promise<Response> {
-  if (!c.grant.perms.includes(PERM)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  if (!c.grant.perms.includes(PERM)) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing(PERM));
   const now = Date.now();
   const list = c.core.ctx.store.grants(c.grant.uid).flatMap((g) => bridgeInfo(c.core, g, now) ?? []);
   list.sort((a, b) => b.lastActive - a.lastActive);

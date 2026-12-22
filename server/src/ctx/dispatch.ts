@@ -10,7 +10,7 @@ import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "..
 import type { Core } from "../core";
 import { say } from "../prompts/book";
 import { ApiFail, json, readJson } from "../http";
-import { CTX_TEXT_MAX, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
+import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT } from "./constants";
 import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
 import { issueAs } from "./grants-api";
 import { bad, guardedReader, roomDenied } from "./read";
@@ -35,7 +35,7 @@ const idOk = (v: unknown): v is string => typeof v === "string" && v.trim().leng
 
 /** 颁发人的网关服务: 要 dispatch 权限, 颁发人开着云 Agent 插件。 */
 function serviceOf(core: Core, g: CtxGrant): CloudAgentService {
-  if (!g.perms.includes(PERM)) throw forbidden(ERR_CTX_PERM);
+  if (!g.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
   if (!core.l2a.on(CLOUD_AGENT_PLUGIN, g.uid)) throw forbidden(ERR_NO_GATEWAY);
   return (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
 }
@@ -399,7 +399,7 @@ export const bridgeCore =
 
 export async function dispatchBridge(c: CtxReq): Promise<Response> {
   const { cid, ...req } = parseBridge(await readJson(c.req));
-  if (!c.grant.perms.includes(PERM)) throw forbidden(ERR_CTX_PERM);
+  if (!c.grant.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
   // 调度令牌自己读不到的群不能往里接人 (同读接口过 agent.read.guard)
   if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
   // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明

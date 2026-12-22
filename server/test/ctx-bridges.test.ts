@@ -37,8 +37,8 @@ function req(perms: CtxGrant["perms"]) {
   return { core, grant, url: new URL("https://aioa.example.com/api/v1/ctx/bridges"), params: [], req: new Request("https://aioa.example.com/api/v1/ctx/bridges") } as never;
 }
 
-test("接口: 没 dispatch 403; 只列没过期的桥接令牌, 按最后活动排, 字段齐", async () => {
-  await assert.rejects(bridges(req(["read"])), (e: unknown) => e instanceof ApiFail && e.status === 403);
+test("接口: 没 dispatch 403 且说明缺 dispatch 与怎么拿; 只列没过期的桥接令牌, 按最后活动排, 字段齐", async () => {
+  await assert.rejects(bridges(req(["read"])), (e: unknown) => e instanceof ApiFail && e.status === 403 && /缺少 dispatch 权限.*加上 dispatch/.test(e.message));
   const r = (await (await bridges(req(["read", "dispatch"]))).json()) as CtxBridges;
   assert.deepEqual(r.bridges.map((b) => b.id), ["ctx_a", "ctx_b"]);
   const [a, b] = r.bridges;

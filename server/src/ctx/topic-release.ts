@@ -7,7 +7,7 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { roleIn } from "../room-access";
 import { topicNote } from "../topic/service";
 import { revokeGrant, run } from "./grant-points";
-import { ERR_CTX_PERM, ERR_CTX_RELEASE_ACTION, ERR_CTX_RELEASE_OPEN, ERR_CTX_RELEASE_SCOPE, ERR_CTX_RELEASE_WHO } from "./constants";
+import { errCtxPermMissing, ERR_CTX_RELEASE_ACTION, ERR_CTX_RELEASE_OPEN, ERR_CTX_RELEASE_SCOPE, ERR_CTX_RELEASE_WHO } from "./constants";
 
 const DISPATCH = "dispatch";
 const ACTION_TEXT: Record<TopicAgentRelease, string> = { revoke: "删除了", room: "让它回到群里待命:" };
@@ -22,7 +22,7 @@ async function release(c: ReqCtx): Promise<Response> {
 
 /** 外接令牌经调度接入的 Agent (#893): 有 dispatch 的令牌以颁发人身份让它回群或删除, 只碰颁发人自己接入的 (issuer 判)。 */
 async function releaseByCtx(c: CtxReq): Promise<Response> {
-  if (!c.grant.perms.includes(DISPATCH)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  if (!c.grant.perms.includes(DISPATCH)) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing(DISPATCH));
   const g = c.core.ctx.store.grant(decodeURIComponent(c.params[0] ?? ""));
   return json(await releaseAs(c.core, c.grant.uid, g?.uid === c.grant.uid ? g : undefined, (await readJson(c.req) as Record<string, unknown>).action, false));
 }

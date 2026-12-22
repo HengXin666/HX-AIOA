@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | 400 | `bad_request` | 参数不合法 |
 | 401 | `unauthorized` | 令牌无效, 过期, 已吊销 |
-| 403 | `forbidden` | 没有对应权限 (`listen` / `send`), 群不在范围内或看不到, 群关了外接 |
+| 403 | `forbidden` | 没有对应权限 (`read` / `listen` / `send` / `dispatch`, `error` 写明缺哪项与怎么拿: "外接令牌缺少 dispatch 权限: 请颁发人给这把令牌加上 dispatch, ..."), 群不在范围内或看不到, 群关了外接 |
 | 404 | `not_found` | 消息不存在, 被过滤器 `drop`, 或不在可见范围 (三者不区分, 防止反推) |
 | 429 | `rate_limited` | 每个令牌每分钟最多 120 次 |
 
