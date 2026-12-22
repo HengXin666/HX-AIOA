@@ -16,9 +16,10 @@ export const threadAgentsLine = (n: number): string => `${n} 个 Agent 回复`;
 /** 切点 ui.chat.thread.multi 的 core。 */
 export function threadBlock(list: readonly BridgeThread[], open: boolean): ThreadBlock {
   const key = threadBlockKey(list[0]?.root ?? 0);
-  const more = list.reduce((n, t) => n + Math.max(0, t.replies.length - 1), 0);
+  // 非桥接连发框 (fold: false, #1056) 不收起, 没有开合行
+  const more = list.reduce((n, t) => n + (t.fold === false ? 0 : Math.max(0, t.replies.length - 1)), 0);
   const hidden = open ? 0 : more;
-  const segs = list.map((t) => ({ agent: t.agent, seqs: open ? [...t.replies] : t.replies.slice(-1) }));
+  const segs = list.map((t) => ({ agent: t.agent, seqs: open || t.fold === false ? [...t.replies] : t.replies.slice(-1) }));
   const fold = !more ? "" : open ? "收起" : `展开前面 ${hidden} 条`;
   const line = [list.length > 1 ? threadAgentsLine(list.length) : "", fold].filter(Boolean).join(SEP);
   return { key, ...(line ? { line } : {}), toggle: more > 0, hidden, segs };

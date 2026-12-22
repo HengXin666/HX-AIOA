@@ -176,5 +176,36 @@
         }
       ]
     }
+  },
+  {
+    "name": "非桥接连发三条, 收起状态也全露: 没有块头, 不能点 (#1056)",
+    "threads": [
+      {
+        "root": 50,
+        "agent": "ctx:np",
+        "replies": [
+          50,
+          51,
+          52
+        ],
+        "fold": false
+      }
+    ],
+    "open": false,
+    "want": {
+      "key": "t:50",
+      "toggle": false,
+      "hidden": 0,
+      "segs": [
+        {
+          "agent": "ctx:np",
+          "seqs": [
+            50,
+            51,
+            52
+          ]
+        }
+      ]
+    }
   }
 ]

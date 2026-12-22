@@ -8,8 +8,8 @@ open class ChainMsg(val from: String, val mentions: List<String> = emptyList(), 
 
 class ConvMsg(val seq: Long, val ts: Long, val mine: Boolean, from: String, mentions: List<String> = emptyList(), replySeq: Long? = null, val deleted: Boolean = false) : ChainMsg(from, mentions, replySeq)
 
-// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
-data class BridgeThread(val root: Long, val agent: String, val replies: List<Long>) { val key get() = "$root:$agent" }
+// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq; fold = false 是非桥接原地连发 (#1056), 框里全露, 不折叠
+data class BridgeThread(val root: Long, val agent: String, val replies: List<Long>, val fold: Boolean = true) { val key get() = "$root:$agent" }
 
 // 群流顺序 (#904): roots 是我 @ 桥接 Agent 的那条 -> 各 Agent 回了几条与框的位置
 data class RootReply(val agent: String, val anchor: Long, val n: Int)
@@ -92,7 +92,7 @@ object MsgConv {
     /**
      * 群流顺序 (#904, 切点 ui.chat.message.fold-into-card 的 core, 同协议 chatConvs): 主流严格按 seq, 消息不离开自己的时间位置, 折叠只在原地
      * - 桥接云 Agent: 一回合的回复收成框, 锚在首条回复 (threads 的键与 root 都是它), 其余回复只在框里画; 根与补充留原位, roots 给 "已回复 N 条"
-     * - 非桥接 Agent: 原地连发 (中间没别人, 间隔不超过 30 分钟) 两条以上合成框, 锚在第一条
+     * - 非桥接 Agent (CLI 直发): 原地连发 (中间没别人, 间隔不超过 30 分钟) 两条以上画成框, 锚在第一条, 框里全露不折叠 (#1056)
      */
     fun chatConvs(list: List<ConvMsg>, isBridge: (String) -> Boolean): ChatConvs {
         val bridged = { id: String -> isCtx(id) && isBridge(id) }
@@ -115,7 +115,7 @@ object MsgConv {
         fun flush() {
             if (run.size > 1) {
                 val anchor = run.first().seq
-                threads[anchor] = listOf(BridgeThread(anchor, run.first().from, run.map { it.seq }))
+                threads[anchor] = listOf(BridgeThread(anchor, run.first().from, run.map { it.seq }, fold = false))
                 run.drop(1).forEach { hidden += it.seq }
             }
             run.clear()
