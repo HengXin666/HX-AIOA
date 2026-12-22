@@ -96,7 +96,8 @@ object CtxJson {
         val b = body ?: return null
         val g = b.optJSONObject("grant")?.let(::grant) ?: return null
         val token = b.str("token") ?: return null
-        return CtxGrantIssued(g, token, b.optString("prompt"), b.optBoolean("delivered"))
+        val report = objects(b.optJSONArray("workspaceReport")).mapNotNull { o -> o.str("name")?.let { CtxWsItem(it, o.optString("state") == "linked", o.str("reason")) } }
+        return CtxGrantIssued(g, token, b.optString("prompt"), b.optBoolean("delivered"), report)
     }
 
     fun createJson(c: CtxGrantCreate): JSONObject = JSONObject()
