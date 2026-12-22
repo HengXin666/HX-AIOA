@@ -51,6 +51,11 @@ export class BgmStore {
   }
 
   /** 这个账号的收藏缓存作废 (写回进度后下次打开重取)。 */
+  reviews(u: string): ReviewDraft[] {
+    this.init();
+    return this.sql.exec<ReviewRow>(`SELECT subject, rate, comment, tags, at, error FROM ${this.t.review} WHERE u = ? ORDER BY at`, u).toArray().map((r) => ({ ...r, tags: JSON.parse(r.tags) as string[] }));
+  }
+
   review(u: string, subject: number): ReviewDraft | null {
     this.init();
     const r = this.sql.exec<ReviewRow>(`SELECT subject, rate, comment, tags, at, error FROM ${this.t.review} WHERE u = ? AND subject = ?`, u, subject).toArray()[0];
