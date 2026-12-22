@@ -75,7 +75,7 @@ export async function send(c: CtxReq): Promise<Response> {
   if (!rd.sees(body.room)) throw roomDenied();
   // 超时重发: 原样回原来那条, 不再落库, 触发与接力深度都不动
   const dup = body.cid ? resent(c.core, body.room, ctxSourceId(g.id), body.cid) : undefined;
-  if (dup) return json({ seq: dup.seq, ts: dup.ts } satisfies CtxSendResult);
+  if (dup) return json({ seq: dup.seq, ts: dup.ts, dup: true } satisfies CtxSendResult);
   const input = messageInput({ text: body.text });
   if (typeof input === "string") throw bad(input);
   input.channel = body.room;

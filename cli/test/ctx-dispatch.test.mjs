@@ -134,8 +134,10 @@ test("ctx dispatch 走桥接接进议题; release 让它回群; ask 提醒不用
     assert.equal((await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--name", "甲"])).code, 1, "#906 名字不是 业务职位-小名");
     const d = await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--topic", "#7", "--name", "助理-甲", "--workspace"]);
     assert.equal(d.code, 0, d.stderr);
-    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body, { gateway: "gw1", agentId: "bot1", room: "1", topic: 7, name: "助理-甲", workspace: true });
-    assert.match(d.stdout, /^已移到 AIOA使用中\/Hark\/调度中, 改名 助理-甲\n.*ctx:ctx_new.*议题 #7/);
+    const { cid, ...sentBody } = srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body;
+    assert.deepEqual(sentBody, { gateway: "gw1", agentId: "bot1", room: "1", topic: 7, name: "助理-甲", workspace: true });
+    assert.ok(typeof cid === "string" && cid.length > 0, "#998 自动带 cid");
+    assert.match(d.stdout, /^已移到 AIOA使用中\/Hark\/调度中, 改名 助理-甲\n.*ctx:ctx_new.*议题 #7, /);
     const rel = await run(dir, srv.base, ["ctx", "release", "ctx_new", "room"]);
     assert.equal(rel.code, 0, rel.stderr);
     assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/grants/ctx_new/release`).body, { action: "room" });
@@ -205,6 +207,29 @@ test("#906 MCP gateway_agents 按树输出, platform 进查询", async () => {
     assert.equal(await new Promise((r) => child.on("close", r)), 0);
     assert.match(JSON.parse(stdout.trim()).result.content[0].text, /^AIOA使用中 \(1\)\n  Hark \(1\)\n    待命 \(1\)\n      甲 \[hark\]/);
     assert.deepEqual(srv.reqs.filter((r) => r.path === `${CTX}/agents`).at(-1).query, { platform: "hark" });
+  } finally {
+    await srv.close();
+  }
+});
+
+// #998 回执: dispatch --cid 原样带上, 服务端回 dup 就打 "同 cid 已派过, 未重派"; --cid 不合法不发
+test("#998 ctx dispatch --cid 幂等回执; ask 回执带 cid 与重复提示", async () => {
+  const { srv, dir } = await logged((r) => {
+    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return { json: { grant: { id: "ctx_new", name: "助理-甲" }, delivered: true, dup: true } };
+    if (r.method === "POST" && r.path === `${CTX}/dispatch`) return { json: { messageId: "m1", gateway: "gw1", agentId: "bot1", dup: true } };
+    return undefined;
+  });
+  try {
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "gw1/bot1", "--room", "1", "--name", "助理-甲", "--cid", "job-998"]);
+    assert.equal(d.code, 0, d.stderr);
+    assert.equal(srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body.cid, "job-998");
+    assert.match(d.stdout, /\(同 cid job-998 已派过, 未重派\)/);
+    const j = await run(dir, srv.base, ["ctx", "dispatch", "gw1/bot1", "--room", "1", "--name", "助理-甲", "--cid", "job-998", "--json"]);
+    assert.deepEqual([JSON.parse(j.stdout).cid, JSON.parse(j.stdout).dup], ["job-998", true]);
+    assert.equal((await run(dir, srv.base, ["ctx", "dispatch", "gw1/bot1", "--room", "1", "--name", "助理-甲", "--cid", "x".repeat(129)])).code, 1);
+    assert.equal(srv.reqs.filter((r) => r.path === `${CTX}/dispatch-bridge`).length, 2, "不合法的不发");
+    const a = await run(dir, srv.base, ["ctx", "ask", "gw1/bot1", "在吗", "--cid", "q1"]);
+    assert.match(a.stdout, /messageId m1\) \(同 cid q1 已发过, 未重发\)/);
   } finally {
     await srv.close();
   }

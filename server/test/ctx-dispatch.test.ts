@@ -99,7 +99,7 @@ test("#880: 网关回 hark_ 前缀的 messageId 也取得到回复 (整回合); 
   const sent = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", body)));
   const again = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", body)));
   assert.equal(sent.messageId, "hark_h1");
-  assert.deepEqual(again, sent, "同一 cid 回原结果");
+  assert.deepEqual(again, { ...sent, dup: true }, "同一 cid 回原结果并标 dup (#998)");
   assert.equal(t.gw.sent.length, 1, "只真发一次");
   const get = async () => read<CtxDispatchReply>(await dispatchReply(t.req(g, "GET", `/api/v1/ctx/dispatch/${sent.messageId}`, undefined, [sent.messageId])));
   assert.equal((await get()).pending, true);
@@ -191,6 +191,20 @@ test("桥接调度: 形状与权限", async () => {
   assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1" }), 400, "#906 缺 name");
   assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1", name: "白泽" }), 400, "#906 name 不是 业务职位-小名");
   assert.equal(await call(t.grant(["read", "send"]), { gateway: t.mine, agentId: "bot1", room: "1", name: "网关开发-白泽" }), 403, "没有 dispatch");
+  assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1", name: "网关开发-白泽", cid: "x".repeat(129) }), 400, "#998 cid 太长");
+});
+
+// #998 桥接派活幂等: 同一键只真接一次, 重试回原结果带 dup; 进行中的重试等同一次; 别的键照常
+test("#998 dedupeSend: 同 cid 只接一次, 重复回原结果带 dup", async () => {
+  const { dedupeSend } = await import("../src/ctx/dispatch");
+  let n = 0;
+  const once = () => dedupeSend("g\nbridge\nk998", async () => ({ grant: `ctx_${++n}` }));
+  const [a, b] = await Promise.all([once(), once()]);
+  assert.deepEqual([a, b], [{ grant: "ctx_1" }, { grant: "ctx_1", dup: true }]);
+  assert.deepEqual(await once(), { grant: "ctx_1", dup: true });
+  assert.equal(n, 1, "只颁一次");
+  assert.deepEqual(await dedupeSend("g\nbridge\nk999", async () => ({ grant: `ctx_${++n}` })), { grant: "ctx_2" });
+  assert.deepEqual(await dedupeSend(undefined, async () => ({ grant: `ctx_${++n}` })), { grant: "ctx_3" }, "没 cid 不去重");
 });
 
 // #893 接入劝导: 之前调度送达但没报到的, 再调度不铸新令牌, 在同一对话追发只读劝导; 间隔内不重发, 用尽 409
