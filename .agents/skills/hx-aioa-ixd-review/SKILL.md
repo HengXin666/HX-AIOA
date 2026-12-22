@@ -10,6 +10,8 @@ metadata:
 
 用户原话 (#502): "你日后能不能专门出一个评审来遏制住这些问题? 并且必须要在 issue 的评论上去对功能进行阐述, 否则这个 PR 是禁止被合入的。"
 
+交互评审门禁已下线 (#1009, 主人 2026-12-22: "目前根本就不需要交互评审，全部一律放行确保符合我的意图即可"): 界面 PR 不再要 `## 交互评审` 评论, 出处加功能阐述即算核过意图; 下面的 "交互评审" 一节只作自愿参考, 不发也不拦合入。
+
 CI `ixd-gate` (`tools/ixd-gate.mjs`, `.github/workflows/ixd-gate.yml`) 是 main 的必需检查, 规则全在脚本里, 本 skill 讲怎么写过它:
 
 | 要求 | 谁写, 写在哪 | 门禁怎么认 |
@@ -17,7 +19,6 @@ CI `ixd-gate` (`tools/ixd-gate.mjs`, `.github/workflows/ixd-gate.yml`) 是 main 
 | PR 正文有 `Closes #N` 或 `Refs #N` | 开 PR 的人 | 关键字 + `#数字`, HTML 注释里的不算; 每个都要是 issue |
 | 每个引用的 issue 有功能阐述 | 实现者, 写在 issue 评论 | 首行 `## 功能阐述`, 六段 `### 做什么` `### 入口` `### 交互步骤` `### 对标` `### 不做` `### 切点` 都不空; `### 切点` 不挂切点要写 `无, 理由: ...` (#578); 改了界面时 `### 对标` 要点名主流 IM |
 | 切面棘轮 (#578) | 实现者改代码与 `tools/aop-ratchet.json`; 新的 `raise` / `registered` 默认写理由即可直接合入; 只有 PR 打了 `需评审` 标签 (主人明确要走 review) 才由主人发首行 `## 切面放行` 的评论逐行贴出 (Agent 不得代发) | 用 base 分支的 `check-aop` 核 PR 合进 base 后的树, 有错就红; 打了 `需评审` 标签时没放行的项也红; 放行评论只认主人与协作者, 以最新一条为准, 内容一字不差 |
-| 改了界面的 PR 有交互评审 | 评审 agent, 写在 PR 评论或 review | 首行 `## 交互评审`, 有 `### 对标` (点名主流 IM) 与 `### 问题`, 最后一行 `结论: 通过`; 以最新一条为准; `[致命]` / `[主要]` 没标 `[已解决]` 时不能通过 |
 
 "改了界面" = 改了 `client/web/index.html`, `client/web/src/**/*.tsx|css` (不含 `.check` / `.harness` / `.test`), 安卓 `app/src/main/java/**/ui/**.kt`, `app/src/main/res/**`, `ui/src/commonMain/**`。只认仓库主人与协作者写的评论。补了评论门禁自己重跑; 本机只读核对: `GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N>`。
 
@@ -45,7 +46,7 @@ CI `ixd-gate` (`tools/ixd-gate.mjs`, `.github/workflows/ixd-gate.yml`) 是 main 
 
 非界面需求 (CI, 服务端) 也写这六段, `### 对标` 写参照的同类做法, `### 入口` 写使用者怎么触发。
 
-## 交互评审 (评审 agent)
+## 交互评审 (评审 agent, 已下线, 仅参考, #1009)
 
 立场: 假定界面是错的, 要找出证据证明它没错才放行。只看截图, 需求原话, 功能阐述与 `docs/design/ui-spec/`; 不看 PR 说明与代码, 免得被实现者的理由带走 (与 `client/android/AGENTS.md` 的盲审一致, 两端都适用)。
 

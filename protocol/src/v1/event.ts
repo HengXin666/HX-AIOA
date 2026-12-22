@@ -6,6 +6,7 @@ import type { FlowConfirm } from "./workflow";
 import type { MailInfo } from "./mail";
 import type { NavTarget } from "./nav";
 import type { KbRef } from "./kb";
+import type { Reaction } from "./reaction";
 import {
   EVENT_STATUSES,
   KINDS,
@@ -134,6 +135,8 @@ type Common = {
   hop?: number;
   // 议题里的消息 (#830): 议题 id (根 seq); 群流不显示, 只在议题里
   topic?: number;
+  // 表情反应 (#999): 没人贴过时没有
+  reactions?: Reaction[];
 };
 export type MetricEnvelope = Common & { kind: "metric"; data: MetricData };
 export type EventEnvelope = Common & { kind: "event"; data: EventData };
