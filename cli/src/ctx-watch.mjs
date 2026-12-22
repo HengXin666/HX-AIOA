@@ -1,16 +1,18 @@
 // hxaioa ctx watch (#1033 切片2): 外接令牌的全局消息流, 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
-// 协议契约见 #1033: 事件 { cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts }, 游标全局单调;
-// 过滤 (群, 作者, 只要 @ 我) 原样交给服务端执行, 本地只按游标去重, 不再筛一遍
+// 协议契约 (#1033 片1, protocol/src/v1/ctx-stream.ts): 批 { events, cursor, head, gap?: { from, to }, more? }, 事件
+// { cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts, bot? }, 游标是全局消息 seq;
+// WS 先给 ctx_stream_hello { cursor, heartbeatS }, 之后都是 ctx_stream 批; 过滤原样交给服务端, 本地只按游标去重
 import { spawn } from "node:child_process";
 import { ApiError, headers } from "./http.mjs";
 import { tapNextWs } from "./ws-socket.mjs";
 
 const PATH_STREAM = "/api/v1/ctx/stream";
-const FRAME_EVENT = "ctx_event";
+const FRAME_HELLO = "ctx_stream_hello";
+const FRAME_BATCH = "ctx_stream";
 const DEFAULT_WAIT_S = 25;
-const PING_MS = 25_000;
-// 这么久一帧都没收到 (含 pong) 就当连接死了, 重连
-const DEAD_MS = PING_MS * 2 + 5000;
+// 心跳周期以 hello 的 heartbeatS 为准, 没给时用契约默认 30 秒; 2 个周期一帧都没收到 (含 pong) 就当断线
+const HEARTBEAT_S = 30;
+const DEAD_BEATS = 2;
 const BACKOFF_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
 // 握手连续失败这么多次退回长轮询; 从没连上过时第一次失败就退
@@ -40,13 +42,16 @@ class Stop extends Error {
   }
 }
 
-/** 过滤参数, 只交给服务端: --room 可逗号分隔多个群, --from 作者名字或账号 id, --mention-only 只要 @ 我 (含回复我)。 */
-export function filterParams(v) {
-  const room = String(v.room ?? "")
+const csv = (x) =>
+  String(x ?? "")
     .split(/[,\s]+/)
     .filter(Boolean)
     .join(",");
-  return { ...(room ? { room } : {}), ...(v.from ? { from: v.from } : {}), ...(v["mention-only"] ? { mention: "1" } : {}) };
+
+/** 过滤参数, 只交给服务端: --room / --topic / --from / --kind 都可逗号分隔多个, --mention-only 只要 @ 我。 */
+export function filterParams(v) {
+  const q = Object.fromEntries(["room", "topic", "from", "kind"].map((k) => [k, csv(v[k])]).filter(([, x]) => x));
+  return { ...q, ...(v["mention-only"] ? { mention: "1" } : {}) };
 }
 
 function startCursor(v, saved) {
@@ -63,8 +68,8 @@ function wsUrl(p, st, filters) {
   return u;
 }
 
-/** 一条 WS 会话: 帧按到达顺序串行交给 handle; 返回 { opened, code } 断开原因, handle 抛 Stop 时原样抛出。 */
-function wsSession(p, st, filters, handle, signal) {
+/** 一条 WS 会话: 批按到达顺序串行交给 onBatch; 返回 { opened, code } 断开原因, onBatch 抛 Stop 时原样抛出。 */
+function wsSession(p, st, filters, { onHello, onBatch }, signal) {
   return new Promise((resolve, reject) => {
     let opened = false;
     let done = false;
@@ -93,12 +98,19 @@ function wsSession(p, st, filters, handle, signal) {
     };
     const onAbort = () => finish({ opened, code: 1000 });
     signal.addEventListener("abort", onAbort, { once: true });
+    let beat = HEARTBEAT_S;
     const alive = () => {
       clearTimeout(dead);
       dead = setTimeout(() => {
         note("心跳超时, 重连");
         finish({ opened, code: 0 });
-      }, DEAD_MS);
+      }, beat * DEAD_BEATS * 1000);
+    };
+    const pingEvery = (s) => {
+      beat = s;
+      clearInterval(ping);
+      ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), s * 1000);
+      alive();
     };
     try {
       tap = tapNextWs();
@@ -108,8 +120,7 @@ function wsSession(p, st, filters, handle, signal) {
     }
     ws.onopen = () => {
       opened = true;
-      alive();
-      ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), PING_MS);
+      pingEvery(HEARTBEAT_S);
       // 收到关闭帧时 Node 只把 readyState 置为 CLOSING, 要等对端关 TCP 才发 close: 拆掉底层连接让 close 带上关闭码
       watch = setInterval(() => ws.readyState === WebSocket.CLOSING && tap.socket?.destroy(), CLOSING_CHECK_MS);
     };
@@ -122,9 +133,13 @@ function wsSession(p, st, filters, handle, signal) {
       } catch {
         return;
       }
-      if (f?.t !== FRAME_EVENT || !f.event) return;
+      if (f?.t === FRAME_HELLO) {
+        if (Number(f.heartbeatS) > 0) pingEvery(Number(f.heartbeatS));
+        return onHello(f);
+      }
+      if (f?.t !== FRAME_BATCH) return;
       chain = chain
-        .then(() => !failed && handle(f.event, !!f.gap))
+        .then(() => !failed && onBatch(f))
         .catch((e) => {
           failed ??= e;
           finish(null);
@@ -136,11 +151,11 @@ function wsSession(p, st, filters, handle, signal) {
   });
 }
 
-async function viaWs(p, st, filters, handle, signal) {
+async function viaWs(p, st, filters, on, signal) {
   let fails = 0;
   let everOpen = false;
   while (!signal.aborted) {
-    const r = await wsSession(p, st, filters, handle, signal);
+    const r = await wsSession(p, st, filters, on, signal);
     if (signal.aborted) return "stop";
     if (r.code === CLOSE_REVOKED) throw new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接");
     if (r.opened) {
@@ -156,7 +171,7 @@ async function viaWs(p, st, filters, handle, signal) {
   return "stop";
 }
 
-async function viaPoll(p, v, st, filters, handle, io, signal) {
+async function viaPoll(p, v, st, filters, onBatch, signal, io) {
   const wait = Number.parseInt(v.wait ?? DEFAULT_WAIT_S, 10);
   let fails = 0;
   const aborted = new Promise((r) => signal.addEventListener("abort", () => r(null), { once: true }));
@@ -173,13 +188,7 @@ async function viaPoll(p, v, st, filters, handle, io, signal) {
       await sleep(delay, signal);
       continue;
     }
-    const events = r.body?.events ?? [];
-    for (const [i, ev] of events.entries()) await handle(ev, i === 0 && r.gap);
-    // 一批里没有新事件时服务端也给 head 游标, 跟上它
-    if (Number.isInteger(r.cursor) && r.cursor > (st.cursor ?? -1) && !events.length) {
-      st.cursor = r.cursor;
-      io.save(st.cursor);
-    }
+    await onBatch(r.body ?? {});
   }
 }
 
@@ -202,7 +211,7 @@ function runExec(cmd, ev, line) {
 
 /**
  * 常驻: 每条新事件打印一行 NDJSON, 或 --exec 时逐条交给命令 (stdin 是那一行), 交出后才推进游标 (存在 ctx.json 的 watchCursor)。
- * 重连后服务端按游标补发, 游标不大于已交出的丢掉; 服务端标了 gap 时那一行带 "gap": true 并在 stderr 提醒。
+ * 重连后服务端按游标补发, 游标不大于已交出的丢掉; 服务端标了 gap 时 gap 之后第一行带 "gap": { from, to } 并在 stderr 提醒。
  */
 export async function streamWatch(p, v, io) {
   io.ready(p);
@@ -219,10 +228,14 @@ export async function streamWatch(p, v, io) {
   process.once("SIGINT", onSig);
   process.once("SIGTERM", onSig);
   const timeout = v.timeout === undefined ? null : setTimeout(() => stop(EXIT_TIMEOUT), Number.parseInt(v.timeout, 10) * 1000);
-  const handle = async (ev, gap) => {
+  const advance = (cursor) => {
+    if (!Number.isInteger(cursor) || cursor <= (st.cursor ?? -1)) return;
+    st.cursor = cursor;
+    io.save(cursor);
+  };
+  const emit = async (ev, gap) => {
     if (!Number.isInteger(ev?.cursor) || ev.cursor <= (st.cursor ?? -1)) return;
-    if (gap) note(`游标 ${st.cursor ?? "head"} 到 ${ev.cursor} 之间服务端没能补全, 可能漏了消息; 需要时用 hxaioa ctx read / search 补看`);
-    const line = `${JSON.stringify(gap ? { ...ev, gap: true } : ev)}\n`;
+    const line = `${JSON.stringify(gap ? { ...ev, gap } : ev)}\n`;
     if (v.exec) {
       const code = await runExec(v.exec, ev, line);
       if (code !== 0) {
@@ -230,15 +243,22 @@ export async function streamWatch(p, v, io) {
         throw new Stop(code);
       }
     } else process.stdout.write(line);
-    st.cursor = ev.cursor;
-    io.save(st.cursor);
+    advance(ev.cursor);
   };
+  const onBatch = async ({ events = [], cursor, gap }) => {
+    if (gap) note(`游标 ${gap.from} 到 ${gap.to} 之间积压太多没补发, 可能漏了消息; 需要时用 hxaioa ctx read 按群补看`);
+    for (const [i, ev] of events.entries()) await emit(ev, i === 0 ? gap : undefined);
+    // 批的游标是扫到的最后一条 (过滤掉的也算扫过), 全部交出后跟上它
+    advance(cursor);
+  };
+  // 第一次从现在开始时记下服务端给的起点, 进程重启也不漏这之后的
+  const onHello = (h) => st.cursor === undefined && advance(h.cursor);
   note(`开始监听${Object.keys(filters).length ? ` (服务端过滤 ${new URLSearchParams(filters)})` : ""}, 游标 ${st.cursor ?? "head"}`);
   try {
-    const how = v.poll ? "fallback" : await viaWs(p, st, filters, handle, ctl.signal);
+    const how = v.poll ? "fallback" : await viaWs(p, st, filters, { onHello, onBatch }, ctl.signal);
     if (how === "fallback") {
       if (!v.poll) note("WS 连不上, 改用长轮询");
-      await viaPoll(p, v, st, filters, handle, io, ctl.signal);
+      await viaPoll(p, v, st, filters, onBatch, ctl.signal, io);
     }
   } catch (e) {
     if (e instanceof Stop) return e.code;

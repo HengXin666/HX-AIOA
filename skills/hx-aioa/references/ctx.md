@@ -18,7 +18,7 @@
 
 ## 全局消息流
 
-要看令牌可读的所有群 (不只被 @), 用 `hxaioa ctx watch`: 常驻, 一行一条 JSON (`cursor, room, roomTitle, topicId, seq, from, fromName, text, mentionsMe, kind, ts`), 断线自己按游标重连, 不要逐群轮询。`--mention-only` 只要 @ 我的, `--room 群,群` / `--from 名字` 由服务端过滤; `--exec 命令` 逐条把那一行从 stdin 交给命令, 非 0 时停下, 重跑从同一条继续。退出码 1 是令牌失效或服务端还没有全局流, 停下告诉主人。被 @ 开工仍用 `ctx listen`。
+要看令牌可读的所有群 (不只被 @), 用 `hxaioa ctx watch`: 常驻, 一行一条 JSON (`cursor, room, roomTitle, topicId, seq, from, fromName, text, mentionsMe, kind, ts`, 漏了一段时带 `gap`), 断线自己按游标重连, 不要逐群轮询。`--mention-only` 只要 @ 我的, `--room 群,群` / `--topic id` / `--from 名字` / `--kind text` 由服务端过滤; `--exec 命令` 逐条把那一行从 stdin 交给命令, 非 0 时停下, 重跑从同一条继续。退出码 1 是令牌失效或服务端还没有全局流, 停下告诉主人。被 @ 开工仍用 `ctx listen`。
 
 ## 处理中
 

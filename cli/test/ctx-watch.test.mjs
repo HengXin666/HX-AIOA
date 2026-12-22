@@ -13,7 +13,7 @@ const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "user" }, perms: ["re
 const MAIN = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
 const SHORT_LEN = 126;
 
-// 契约里的一条事件: 两个群各有消息, 游标全局单调
+// 契约 (protocol/src/v1/ctx-stream.ts) 里的一条事件: 两个群各有消息, 游标全局单调
 const evt = (cursor, room, text, extra = {}) => ({
   cursor,
   room,
@@ -50,8 +50,14 @@ async function setup(handler = () => undefined, onWs = null) {
   return { srv, dir };
 }
 
-/** 按契约补发: 游标之后的都发 (服务端行为, 这里不做过滤)。 */
-const replay = (socket, q, store = STORE) => store.filter((e) => e.cursor > Number(q.cursor ?? 0)).forEach((e) => frame(socket, { t: "ctx_event", event: e }));
+const HEAD = 3;
+const batch = (socket, events, extra = {}) => frame(socket, { t: "ctx_stream", events, cursor: events.at(-1)?.cursor ?? HEAD, head: HEAD, ...extra });
+/** 按契约: 先 hello, 再把游标之后的补成一批 (服务端行为, 这里不做过滤)。 */
+function replay(socket, q, store = STORE) {
+  // 没给游标 = 从现在开始, 起点 0, 之后的三条当实时消息
+  frame(socket, { t: "ctx_stream_hello", cursor: Number(q.cursor ?? 0), head: HEAD, filter: {}, heartbeatS: 30 });
+  batch(socket, store.filter((e) => e.cursor > Number(q.cursor ?? 0)));
+}
 
 test("ctx watch 一条 WS 收两个群: 一行一条契约字段齐全的 NDJSON, 日志只走 stderr, --timeout 退出 2 并记游标", async () => {
   const { srv, dir } = await setup(undefined, (s, _n, req) => replay(s, req.query));
@@ -95,13 +101,13 @@ test("ctx watch 断线按游标重连: 服务端重发的旧事件不重复交�
 });
 
 test("ctx watch 过滤原样交给服务端: --mention-only --room 多群 --from; --cursor 盖过存的游标", async () => {
-  const { srv, dir } = await setup(undefined, (s) => frame(s, { t: "ctx_event", event: STORE[1] }));
+  const { srv, dir } = await setup(undefined, (s) => batch(s, [STORE[1]]));
   try {
-    const r = await run(dir, srv.base, ["ctx", "watch", "--mention-only", "--room", "g1, g2", "--from", "恒心", "--cursor", "#1", "--timeout", "1"]);
+    const r = await run(dir, srv.base, ["ctx", "watch", "--mention-only", "--room", "g1, g2", "--topic", "7", "--from", "恒心", "--kind", "text,file", "--cursor", "#1", "--timeout", "1"]);
     assert.equal(r.code, 2, r.stderr);
-    assert.deepEqual(wsReqs(srv)[0].query, { cursor: "1", room: "g1,g2", from: "恒心", mention: "1" });
+    assert.deepEqual(wsReqs(srv)[0].query, { cursor: "1", room: "g1,g2", topic: "7", from: "恒心", kind: "text,file", mention: "1" });
     assert.deepEqual(lines(r.stdout), [STORE[1]]);
-    assert.match(r.stderr, /服务端过滤 room=g1%2Cg2&from=.+&mention=1/);
+    assert.match(r.stderr, /服务端过滤 room=g1%2Cg2&topic=7&from=.+&kind=text%2Cfile&mention=1/);
     const bad = await run(dir, srv.base, ["ctx", "watch", "--cursor", "abc"]);
     assert.equal(bad.code, 1);
     assert.match(bad.stderr, /--cursor 要是非负整数/);
@@ -110,12 +116,14 @@ test("ctx watch 过滤原样交给服务端: --mention-only --room 多群 --from
   }
 });
 
-test("ctx watch 服务端标了 gap: 那一行带 gap:true, stderr 提醒可能漏了", async () => {
-  const { srv, dir } = await setup(undefined, (s) => frame(s, { t: "ctx_event", gap: true, event: evt(50, "g1", "离线很久后的") }));
+test("ctx watch 服务端标了 gap: gap 后第一行带 gap 段, stderr 提醒可能漏了; 批游标越过被过滤的也跟上", async () => {
+  const gap = { from: 3, to: 49 };
+  const { srv, dir } = await setup(undefined, (s) => batch(s, [evt(50, "g1", "离线很久后的"), evt(51, "g1", "接着的")], { gap, cursor: 60 }));
   try {
     const r = await run(dir, srv.base, ["ctx", "watch", "--cursor", "3", "--timeout", "1"]);
-    assert.deepEqual(lines(r.stdout), [{ ...evt(50, "g1", "离线很久后的"), gap: true }]);
-    assert.match(r.stderr, /游标 3 到 50 之间服务端没能补全/);
+    assert.deepEqual(lines(r.stdout), [{ ...evt(50, "g1", "离线很久后的"), gap }, evt(51, "g1", "接着的")]);
+    assert.match(r.stderr, /游标 3 到 49 之间积压太多没补发/);
+    assert.equal(savedCursor(dir), 60);
   } finally {
     await srv.close();
   }
@@ -137,12 +145,26 @@ test("ctx watch --exec 逐条交给命令: stdin 是那一行, 环境变量带 s
   }
 });
 
+test("ctx watch 第一次从现在开始: 记下 hello 给的起点, 重启后从那里续传", async () => {
+  const { srv, dir } = await setup(undefined, (s) => frame(s, { t: "ctx_stream_hello", cursor: 40, head: 40, filter: {}, heartbeatS: 30 }));
+  try {
+    const r = await run(dir, srv.base, ["ctx", "watch", "--timeout", "1"]);
+    assert.equal(r.code, 2, r.stderr);
+    assert.equal(r.stdout, "");
+    assert.equal(savedCursor(dir), 40);
+    await run(dir, srv.base, ["ctx", "watch", "--timeout", "1"]);
+    assert.equal(wsReqs(srv).at(-1).query.cursor, "40");
+  } finally {
+    await srv.close();
+  }
+});
+
 test("ctx watch --poll 长轮询: 带游标与过滤取批, 空批跟上服务端 head 游标", async () => {
   const { srv, dir } = await setup(({ path, query }) => {
     if (path !== STREAM) return undefined;
     const c = Number(query.cursor ?? 0);
-    if (c < 3) return { json: { events: STORE.filter((e) => e.cursor > c), cursor: 3 } };
-    return { json: { events: [], cursor: 9 } };
+    if (c < 3) return { json: { events: STORE.filter((e) => e.cursor > c), cursor: 3, head: 9, more: true } };
+    return { json: { events: [], cursor: 9, head: 9 } };
   });
   try {
     const r = await run(dir, srv.base, ["ctx", "watch", "--poll", "--wait", "1", "--mention-only", "--timeout", "2"]);
@@ -175,7 +197,7 @@ test("ctx watch 服务端没有全局流: WS 握手失败退回长轮询, 也是
 
 test("ctx watch 令牌被吊销 (关闭码 4401) 退出 1", async () => {
   const { srv, dir } = await setup(undefined, (s) => {
-    frame(s, { t: "ctx_event", event: STORE[0] });
+    batch(s, [STORE[0]]);
     setTimeout(() => s.write(closeFrame(4401)), 100);
   });
   try {
