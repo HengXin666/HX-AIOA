@@ -11,7 +11,7 @@ import { scopeText } from "./access";
 import { chainOf } from "./read";
 import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesFor } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
-import { CtxStore, type Bridge } from "./store";
+import { BRIDGE_KEEP_MS, CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { forwardTopic } from "../topic/service";
 import { CtxReader } from "./view";
@@ -426,6 +426,8 @@ export class CtxService {
     if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
     if (g.target) {
       const b = this.store.bridgeOf(g.id, x.seq);
+      // 转发记录一周后清掉 (#1043): 更早的 @ 回合早已结束, 不再当转发中让两端一直问
+      if (!b && ev.ts < Date.now() - BRIDGE_KEEP_MS) return out("delivered");
       if (b?.state === "forwarded" && !ctxBridgeTurnOpen(b, Date.now())) return out("failed", MENTION_REASON.timeout);
       if (b?.state === "queued") return out("forwarded", b.live ? `${b.live}, ${MENTION_REASON.queued}` : MENTION_REASON.queued);
       // 盯梢中首段已发回, 就是已回复

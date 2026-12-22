@@ -6,7 +6,7 @@ import { TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
 import { forbiddenRetry } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
 import { rotateCore } from "./rotate";
-import { CloudAgentService } from "./service";
+import { CloudAgentService, KEEP_MS } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
 import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, followAccount, type RunRow } from "./watch";
@@ -68,6 +68,12 @@ export class CloudAgentHub {
     return out;
   }
 
+  /** 每天的清理: 删掉一周前的发送与投递记录 (全部账号一起), 返回删了几行。 */
+  prune(now = Date.now()): number {
+    this.of(this.owner);
+    return this.sql.exec(`DELETE FROM ${this.t.sent} WHERE at < ?`, now - KEEP_MS).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.delivery} WHERE at < ?`, now - KEEP_MS).rowsWritten;
+  }
+
   /** 排下一次跟进 (已排了更早的不推迟)。 */
   async arm(now = Date.now(), due = now + 10_000): Promise<void> {
     await this.ctx?.timers.set(TIMER_FOLLOW, due, true);
@@ -106,6 +112,7 @@ export const cloudAgentPlugin = defineServerPlugin({
   aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS, ...GATEWAY_ONLINE_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
   boot: (hub) => void hub.resume(),
+  cron: { daily: (hub) => hub.prune() },
   // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名
   timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },
 });

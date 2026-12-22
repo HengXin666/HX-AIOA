@@ -26,6 +26,7 @@ function fakeStorage() {
     get: async (k: string) => kv.get(k),
     put: async (k: string, v: unknown) => void kv.set(k, v),
     delete: async (k: string) => kv.delete(k),
+    getAlarm: async () => alarm,
     setAlarm: async (t: number) => void (alarm = t),
     deleteAlarm: async () => void (alarm = null),
   } as unknown as DurableObjectStorage & { kv: Map<string, unknown>; alarm: () => number | null };

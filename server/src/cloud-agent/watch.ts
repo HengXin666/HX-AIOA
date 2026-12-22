@@ -8,7 +8,7 @@ import type { CloudAgentService } from "./service";
 const TIMER_WATCH = "cloud-agent:watch";
 const SEC = 1000;
 
-/** 正在盯的消息: 一行一条, 只在登记, 退避, 结束时写; 表第一次用到才建。桥接盯梢 (#681) 用同一张表的写法, 行形状自定。 */
+/** 正在盯的消息: 一行一条, 只在登记, 退避, 结束时写, 和存着的一样不写 (#1043); 表第一次用到才建。桥接盯梢 (#681) 用同一张表的写法, 行形状自定。 */
 export class WatchStore<R extends { id: string; next: number }> {
   private ready = false;
   constructor(
@@ -29,7 +29,7 @@ export class WatchStore<R extends { id: string; next: number }> {
 
   put(w: R): void {
     this.init();
-    this.sql.exec(`INSERT INTO ${this.table} (id, next, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET next = excluded.next, body = excluded.body`, w.id, w.next, JSON.stringify(w));
+    this.sql.exec(`INSERT INTO ${this.table} (id, next, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET next = excluded.next, body = excluded.body WHERE next != excluded.next OR body != excluded.body`, w.id, w.next, JSON.stringify(w));
   }
 
   remove(id: string): boolean {

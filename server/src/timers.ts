@@ -8,12 +8,17 @@ export class Timers {
     return (await this.storage.get<Record<string, number>>(KV_TIMERS)) ?? {};
   }
 
-  private async save(map: Record<string, number>): Promise<void> {
-    if (Object.keys(map).length) await this.storage.put(KV_TIMERS, map);
-    else await this.storage.delete(KV_TIMERS);
+  // 定时表变了才写 (#1043); 闹钟时间没变不重设
+  private async save(map: Record<string, number>, changed = true): Promise<void> {
+    if (changed) {
+      if (Object.keys(map).length) await this.storage.put(KV_TIMERS, map);
+      else await this.storage.delete(KV_TIMERS);
+    }
     const next = Math.min(...Object.values(map));
-    if (Number.isFinite(next)) await this.storage.setAlarm(next);
-    else await this.storage.deleteAlarm();
+    const cur = await this.storage.getAlarm();
+    if (Number.isFinite(next)) {
+      if (cur !== next) await this.storage.setAlarm(next);
+    } else if (cur !== null) await this.storage.deleteAlarm();
   }
 
   async get(name: string): Promise<number | undefined> {
@@ -24,7 +29,7 @@ export class Timers {
   async set(name: string, due: number, keepEarlier = false): Promise<void> {
     const map = await this.load();
     const cur = map[name];
-    if (keepEarlier && cur !== undefined && cur <= due) return;
+    if (cur === due || (keepEarlier && cur !== undefined && cur <= due)) return;
     map[name] = due;
     await this.save(map);
   }
@@ -41,7 +46,7 @@ export class Timers {
     const map = await this.load();
     const due = Object.keys(map).filter((k) => (map[k] ?? 0) <= now);
     for (const k of due) delete map[k];
-    await this.save(map);
+    await this.save(map, due.length > 0);
     return due;
   }
 }
