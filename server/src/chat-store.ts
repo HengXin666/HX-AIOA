@@ -77,7 +77,7 @@ export class ChatStore {
 
   setMemory(who: string, text: string, now = Date.now()): AgentMemory {
     if (!text) this.sql.exec("DELETE FROM agent_memory WHERE who = ?", who);
-    else this.sql.exec("INSERT OR REPLACE INTO agent_memory (who, text, updated) VALUES (?, ?, ?)", who, text, now);
+    else this.sql.exec("INSERT INTO agent_memory (who, text, updated) VALUES (?, ?, ?) ON CONFLICT (who) DO UPDATE SET text = excluded.text, updated = excluded.updated", who, text, now);
     return { text, updated: text ? now : 0 };
   }
 

@@ -27,6 +27,11 @@ const LEGACY_KIND: TokenAgentKind = "local";
 const BRIDGE_SINCE = 1797177600000;
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;
+// 转发记录留一周 (#1043): 落定 (或早已超时) 一周的行在每天的清理里删, 按令牌按群的扫描不随历史变大; 排队的不删
+export const BRIDGE_KEEP_MS = 7 * 86_400_000;
+// 还开着的转发 (等回调, 盯梢, 排队) 与落定的转发各一个部分索引 (#1043): 工作状态只读开着的与刚落定的, 不扫全群历史; 查询里写同一条件并用 INDEXED BY 钉住 (没有统计信息时规划器会挑按群的索引)
+const OPEN = "state IN ('forwarded', 'watching', 'queued')";
+const SETTLED = "state IN ('replied', 'failed')";
 // 一次性迁移的标记 (#1043): 种类按清单算, 清单变了标记跟着变, 重跑一次
 const MARK_BRIDGED = "bridge-old-672";
 const MARK_KINDS = "fix-kinds-586";
@@ -58,6 +63,8 @@ export class CtxStore {
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "turn")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN turn TEXT NOT NULL DEFAULT ''");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "live")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN live TEXT NOT NULL DEFAULT ''");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_room ON ctx_bridge (room, at)");
+    sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_open ON ctx_bridge (room) WHERE ${OPEN}`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_settled ON ctx_bridge (done) WHERE ${SETTLED}`);
     // 跨群读 (#723): 为 task 群的任务读了 room 群 (或被拦, denied 是原因), 进那一回合的执行记录; 只记跨群的
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_read (gid TEXT NOT NULL, task TEXT NOT NULL, room TEXT NOT NULL, what TEXT NOT NULL, denied TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_task ON ctx_read (gid, task, at)");
@@ -83,7 +90,10 @@ export class CtxStore {
   }
 
   bridge(b: Bridge): void {
-    this.sql.exec("INSERT OR REPLACE INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done);
+    this.sql.exec(
+      "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = ''",
+      b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done,
+    );
   }
 
   session(gid: string, room: string): BridgeSession | null {
@@ -91,7 +101,7 @@ export class CtxStore {
   }
 
   saveSession(gid: string, room: string, s: BridgeSession): void {
-    this.sql.exec("INSERT OR REPLACE INTO ctx_session (gid, room, account, project) VALUES (?, ?, ?, ?)", gid, room, s.accountId, s.projectId);
+    this.sql.exec("INSERT INTO ctx_session (gid, room, account, project) VALUES (?, ?, ?, ?) ON CONFLICT (gid, room) DO UPDATE SET account = excluded.account, project = excluded.project", gid, room, s.accountId, s.projectId);
   }
 
   /** 新开的上游对话记下, 之后进它 (#854 初始化只一次): 范围令牌记本群的 (room); 其余 (改了目标还没对话的) 记进接入目标, 期间目标被改过就不动。 */
@@ -130,7 +140,7 @@ export class CtxStore {
 
   /** 有排队的令牌: 坑位空出来时逐把放。 */
   queuedGrants(): string[] {
-    return this.sql.exec<{ gid: string }>("SELECT DISTINCT gid FROM ctx_bridge WHERE state = 'queued'").toArray().map((r) => r.gid);
+    return this.sql.exec<{ gid: string }>(`SELECT DISTINCT gid FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE ${OPEN} AND state = 'queued'`).toArray().map((r) => r.gid);
   }
 
   /** 本群在 seq 之前最近的一次转发 (#827): 新 @ 并不并进上一回合看它。 */
@@ -186,14 +196,27 @@ export class CtxStore {
     this.sql.exec("UPDATE ctx_bridge SET state = 'replied', done = ? WHERE gid = ? AND gateway = ? AND state = 'watching' AND turn = ?", now, b.gid, b.gateway, b.turn || b.mid);
   }
 
-  /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的)。 */
+  /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的); 开着的走 ctx_bridge_open, 落定的 done 不早于 at, 走 ctx_bridge_settled 只读 at 之后落定的 (#1043)。 */
   bridgeRoom(room: string, at: number, done: number): Bridge[] {
-    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND (at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued') ORDER BY at", room, at, done, at).toArray();
+    return this.sql
+      .exec<Bridge>(
+        `SELECT * FROM (SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE room = ? AND ${OPEN} AND (at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued')
+         UNION ALL SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done > ? AND room = ? AND (at > ? OR done > ?)) ORDER BY at`,
+        room, at, done, at, Math.min(at, done), room, at, done,
+      )
+      .toArray();
   }
 
-  /** 有最近转发或落定的群: DO 重启后按它重建工作状态。 */
+  /** 有最近转发或落定的群: DO 重启后按它重建工作状态; 同 bridgeRoom 只读开着的与最近落定的。 */
   bridgeRooms(at: number, done: number): string[] {
-    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued'", at, done, at).toArray().map((r) => r.room);
+    return this.sql
+      .exec<{ room: string }>(
+        `SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE ${OPEN} AND (at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued')
+         UNION SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done > ? AND (at > ? OR done > ?)`,
+        at, done, at, Math.min(at, done), at, done,
+      )
+      .toArray()
+      .map((r) => r.room);
   }
 
   /** 记下送达的触发; 重连补发的旧触发不回写。 */
@@ -323,7 +346,7 @@ export class CtxStore {
     const n = this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;
     this.drop(this.expired(now).map((g) => g.id));
     this.sql.exec("DELETE FROM ctx_cause WHERE gid NOT IN (SELECT id FROM ctx_grant)");
-    this.sql.exec("DELETE FROM ctx_bridge WHERE gid NOT IN (SELECT id FROM ctx_grant)");
+    this.sql.exec("DELETE FROM ctx_bridge WHERE gid NOT IN (SELECT id FROM ctx_grant) OR (state != 'queued' AND max(at, done) < ?)", now - BRIDGE_KEEP_MS);
     this.sql.exec("DELETE FROM ctx_session WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_read WHERE gid NOT IN (SELECT id FROM ctx_grant) OR at < ?", now - READ_KEEP_MS);
     return n;

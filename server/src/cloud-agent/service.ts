@@ -75,7 +75,8 @@ const ERR_MAX = 200;
 const NO_GATEWAY = "没有这条云 Agent 接入";
 const HOOK_ROTATE_MS = 24 * 60 * 60_000;
 // 发送登记与回调去重只留 7 天 (云端重试最多 24 小时), 写入时顺手清掉更早的
-const KEEP_MS = 7 * 24 * 60 * 60_000;
+// 发送与投递记录留一周, 每天的清理 cron 删 (#1043, 原来每次发送与回调都整表扫一遍)
+export const KEEP_MS = 7 * 24 * 60 * 60_000;
 // 旧表要补的列: 新装由 CREATE TABLE 一次建好, 升级时逐列 ALTER
 const HOOK_COLUMNS: Array<[string, string]> = [
   ["hook_id", "TEXT"],
@@ -309,7 +310,6 @@ export class CloudAgentService {
 
   /** 认领一次投递: 新的, 或处理中超过 CLOUD_AGENT_HOOK_STALE_MS (上次处理被网关超时掐断) 的归这次; 处理完的是 done, 还在处理的是 busy。 */
   claimDelivery(gateway: string, delivery: string, now = Date.now()): "claimed" | "done" | "busy" {
-    this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE at < ?`, now - KEEP_MS);
     if (this.sql.exec(`INSERT INTO ${this.deliveryTable} (gateway, delivery, status, at) VALUES (?, ?, 'pending', ?) ON CONFLICT (gateway, delivery) DO UPDATE SET at = excluded.at WHERE status = 'pending' AND at < ?`, gateway, delivery, now, now - CLOUD_AGENT_HOOK_STALE_MS).rowsWritten > 0) return "claimed";
     return this.sql.exec<{ status: string }>(`SELECT status FROM ${this.deliveryTable} WHERE gateway = ? AND delivery = ?`, gateway, delivery).one().status === "done" ? "done" : "busy";
   }
@@ -328,7 +328,6 @@ export class CloudAgentService {
 
   /** 发出的每条都登记: 页面靠它显示进行中, 回调靠它把 replyTo 对回发出的那条。 */
   recordSent(gateway: string, sent: SentInput, now = Date.now()): void {
-    this.sql.exec(`DELETE FROM ${this.sentTable} WHERE at < ?`, now - KEEP_MS);
     this.sql.exec(
       `INSERT INTO ${this.sentTable} (gateway, message_id, agent_id, agent_name, account_id, project_id, text, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gateway, message_id) DO UPDATE SET agent_id = excluded.agent_id, agent_name = excluded.agent_name, account_id = excluded.account_id, project_id = excluded.project_id, text = excluded.text, at = excluded.at, status = 'running', done_at = NULL, error = NULL, reply_id = NULL`,
       gateway,

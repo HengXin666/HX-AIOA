@@ -6,6 +6,7 @@ const SYSTEM_PREFIX = `${SRC_SYSTEM}:`;
 const TERMINAL = "终端";
 const ALIAS_MAX = 32;
 const BACKFILL_KEY = "sender_backfill";
+const SEEN_GAP_MS = 60_000;
 
 type Row = { sid: string; name: string; icon: string | null; alias: string | null; avatar: string | null; first: number; last: number; updated: number };
 
@@ -88,7 +89,8 @@ export class SenderStore {
     }
     // 默认名 / 图标跟着代码走 (改过名的不动别名)
     const name = cur.alias ? cur.name : src.name || cur.name;
-    this.sql.exec("UPDATE sender SET name = ?, icon = COALESCE(?, icon), last = MAX(last, ?) WHERE sid = ?", name, src.icon ?? null, now, src.id);
+    // 名字图标没变时最近出现最多一分钟写一次 (#1043, 列表只显示 "多久前")
+    if (name !== cur.name || (src.icon && src.icon !== cur.icon) || now - cur.last >= SEEN_GAP_MS) this.sql.exec("UPDATE sender SET name = ?, icon = COALESCE(?, icon), last = MAX(last, ?) WHERE sid = ?", name, src.icon ?? null, now, src.id);
     return cur.alias ? { ...ev, source: { ...src, name: cur.alias } } : ev;
   }
 
