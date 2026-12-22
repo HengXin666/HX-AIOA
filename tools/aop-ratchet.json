@@ -335,6 +335,11 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/ops.ts": "写死: Agent 能力登记表 (#1042 P1) 只是数据, 文档页与单测读它; 运行时管线与切点 op.<id>.<段> 在 P2 落地",
+    "protocol/src/v1/ops-def.ts": "写死: Agent 能力登记表 (#1042 P1) 只是数据, 文档页与单测读它; 运行时管线与切点 op.<id>.<段> 在 P2 落地",
+    "protocol/src/v1/ops-agent.ts": "写死: Agent 能力登记表 (#1042 P1) 只是数据, 文档页与单测读它; 运行时管线与切点 op.<id>.<段> 在 P2 落地",
+    "protocol/src/v1/ops-people.ts": "写死: Agent 能力登记表 (#1042 P1) 只是数据, 文档页与单测读它; 运行时管线与切点 op.<id>.<段> 在 P2 落地",
+    "client/web/src/ui/docs/ops-model.ts": "ui.docs.agent.filter",
     "server/src/ctx/topic-release.ts": "agent.topic.release",
     "protocol/src/v1/mapping.ts": "workspace.mapping.resolve",
     "protocol/src/v1/plugin-hxoa-push.ts": "workspace.presence",
@@ -539,6 +544,12 @@
     "client/web/src/ui/chat/connect/PushBots.tsx": "bot.send"
   },
   "raise": {
+    "路由常量": {
+      "protocol/src/v1/ops-def.ts": {
+        "to": 1,
+        "理由": "误报: COST_PUSH 的 \"push\" 是 Agent 能力登记表里等待走 WS 推送 (对 poll), 不是推送路由动作, 不影响响不响 (#1042)"
+      }
+    },
     "AGENT_KINDS": {
       "server/src/ctx/mention.ts": {
         "to": 1,

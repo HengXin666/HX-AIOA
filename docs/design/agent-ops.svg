@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="sans-serif" font-size="13">
+<rect width="1200" height="760" fill="#fff"/>
+<text x="24" y="32" font-size="18" font-weight="bold">Agent 能力 (op) 统一架构: 一张登记表, 一条模板管线, 处处可切</text>
+<!-- sources -->
+<rect x="24" y="56" width="260" height="190" rx="10" fill="#eef4ff" stroke="#4a6fd1"/>
+<text x="38" y="80" font-weight="bold">能力来源 (都写成 OpDef)</text>
+<text x="38" y="106">内核: protocol/src/v1/ops.ts</text>
+<text x="38" y="128">官方插件: 清单 provides.ops</text>
+<text x="38" y="150">私有 / 第三方插件: 同上</text>
+<text x="38" y="172">  第三方只能声明 webhook 实现</text>
+<text x="38" y="198" fill="#4a6fd1">id = 分组.动作 (topic.create)</text>
+<text x="38" y="220" fill="#4a6fd1">插件: 插件id.动作 (docker.restart)</text>
+<!-- registry -->
+<rect x="330" y="56" width="300" height="190" rx="10" fill="#f3f3f3" stroke="#333" stroke-width="1.5"/>
+<text x="344" y="80" font-weight="bold">OpDef 登记表 (唯一真源)</text>
+<text x="344" y="106">group / title / 一句说明</text>
+<text x="344" y="128">perm: 需要的权限 (glob 可授)</text>
+<text x="344" y="150">input / output: 契约 (同 AOP 字段种类)</text>
+<text x="344" y="172">mode: call | wait | stream</text>
+<text x="344" y="194">cost: 每次几个请求, 等待走推还是拉</text>
+<text x="344" y="216">events: 会发出的状态事件</text>
+<text x="344" y="238">since / owner / issue</text>
+<line x1="284" y1="150" x2="330" y2="150" stroke="#333" stroke-width="2"/>
+<!-- surfaces -->
+<rect x="680" y="56" width="496" height="190" rx="10" fill="#eefaf0" stroke="#2a8f3c"/>
+<text x="694" y="80" font-weight="bold">由登记表生成的五个面 (适配器, 不手写)</text>
+<text x="694" y="108">CLI: hxaioa &lt;分组&gt; &lt;动作&gt;, help 与补全</text>
+<text x="694" y="132">HTTP: POST /api/v1/ops/&lt;id&gt; (旧路由作别名或删除)</text>
+<text x="694" y="156">MCP: 每个 op 一个 tool, 按令牌权限过滤</text>
+<text x="694" y="180">Web 文档页: #/docs/agent 分组, SVG 图, 示例</text>
+<text x="694" y="204">docs/client/cli.md 清单: 生成, 单测比对</text>
+<text x="694" y="228" fill="#2a8f3c">门禁: 有路由没登记 / 缺 cost / 缺说明 → CI 红</text>
+<line x1="630" y1="150" x2="680" y2="150" stroke="#333" stroke-width="2"/>
+<!-- pipeline -->
+<text x="24" y="290" font-size="15" font-weight="bold">模板管线 runOp (宿主固定顺序; 每一段都是具名切点 op.&lt;id&gt;.&lt;段&gt;, 也有通配 op.*.&lt;段&gt;)</text>
+<g font-size="13">
+<rect x="24" y="306" width="150" height="70" rx="8" fill="#fff" stroke="#333"/><text x="36" y="332" font-weight="bold">1 parse</text><text x="36" y="356">按 input 校验</text>
+<rect x="190" y="306" width="150" height="70" rx="8" fill="#fff" stroke="#333"/><text x="202" y="332" font-weight="bold">2 authorize</text><text x="202" y="356">deny-wins 只收紧</text>
+<rect x="356" y="306" width="150" height="70" rx="8" fill="#fff" stroke="#333"/><text x="368" y="332" font-weight="bold">3 meter</text><text x="368" y="356">限流, CF 计量</text>
+<rect x="522" y="306" width="170" height="70" rx="8" fill="#fff6ee" stroke="#c77700" stroke-width="2"/><text x="534" y="332" font-weight="bold">4 run (策略)</text><text x="534" y="356">core: 或插件实现</text>
+<rect x="708" y="306" width="150" height="70" rx="8" fill="#fff" stroke="#333"/><text x="720" y="332" font-weight="bold">5 emit</text><text x="720" y="356">op_state 事件进流</text>
+<rect x="874" y="306" width="150" height="70" rx="8" fill="#fff" stroke="#333"/><text x="886" y="332" font-weight="bold">6 render</text><text x="886" y="356">text / json / mcp</text>
+<rect x="1040" y="306" width="136" height="70" rx="8" fill="#fff" stroke="#333"/><text x="1052" y="332" font-weight="bold">7 observe</text><text x="1052" y="356">审计, 只读</text>
+</g>
+<g stroke="#333" stroke-width="2"><line x1="174" y1="341" x2="190" y2="341"/><line x1="340" y1="341" x2="356" y2="341"/><line x1="506" y1="341" x2="522" y2="341"/><line x1="692" y1="341" x2="708" y2="341"/><line x1="858" y1="341" x2="874" y2="341"/><line x1="1024" y1="341" x2="1040" y2="341"/></g>
+<!-- hooks -->
+<rect x="24" y="400" width="560" height="170" rx="10" fill="#fff" stroke="#7a4ad1"/>
+<text x="38" y="424" font-weight="bold" fill="#7a4ad1">插件怎么挂 (沿用 docs/design/aop.md 的切面)</text>
+<text x="38" y="450">挂哪: 切点 op.topic.create.run, 或通配 op.*.meter</text>
+<text x="38" y="474">什么时候: around(jp, next) / modify / observe / replace</text>
+<text x="38" y="498">谁先谁后: 清单 before / after: [插件id], 层: user &gt; 插件 &gt; core</text>
+<text x="38" y="522">改什么: writes 声明字段, 宿主按 ctx / list / scalar / trail 合并</text>
+<text x="38" y="546">例: 计费插件挂 op.*.meter, 审批插件挂 op.grant.*.authorize</text>
+<!-- strategies -->
+<rect x="616" y="400" width="560" height="170" rx="10" fill="#fff" stroke="#c77700"/>
+<text x="630" y="424" font-weight="bold" fill="#c77700">一套接口一套实现: 模板 + 全策略 / 偏策略</text>
+<text x="630" y="450">defineOp(def, impl): impl 只写 run, 其余段用模板默认 (偏策略)</text>
+<text x="630" y="474">也可整段给 { parse, authorize, run, render } (全策略)</text>
+<text x="630" y="498">等待类 mode=wait 共用 WaitStrategy: ws-stream &gt; long-poll &gt; backoff</text>
+<text x="630" y="522">送达类共用 DeliverStrategy: bridge (派活) / gateway (探活)</text>
+<text x="630" y="546">策略按名登记, 插件可加新策略, 也是切点 strategy.&lt;种类&gt;.pick</text>
+<!-- lifecycle -->
+<rect x="24" y="594" width="1152" height="146" rx="10" fill="#fffef2" stroke="#999"/>
+<text x="38" y="618" font-weight="bold">异步 op 的回执 (像 TCP 的 ACK): 每次调用拿到 opRun id, 状态变化推进同一条全局流</text>
+<g font-size="13">
+<rect x="38" y="636" width="110" height="34" rx="6" fill="#fff" stroke="#333"/><text x="52" y="658">accepted</text>
+<rect x="178" y="636" width="110" height="34" rx="6" fill="#fff" stroke="#333"/><text x="192" y="658">delivered</text>
+<rect x="318" y="636" width="110" height="34" rx="6" fill="#fff" stroke="#333"/><text x="338" y="658">joined</text>
+<rect x="458" y="636" width="110" height="34" rx="6" fill="#fff" stroke="#333"/><text x="474" y="658">running</text>
+<rect x="598" y="636" width="110" height="34" rx="6" fill="#eefaf0" stroke="#2a8f3c"/><text x="626" y="658">done</text>
+<rect x="730" y="636" width="446" height="34" rx="6" fill="#fff0f0" stroke="#d33"/><text x="742" y="658">failed: undelivered | no_quota | network | timeout | revoked</text>
+</g>
+<g stroke="#333" stroke-width="2"><line x1="148" y1="653" x2="178" y2="653"/><line x1="288" y1="653" x2="318" y2="653"/><line x1="428" y1="653" x2="458" y2="653"/><line x1="568" y1="653" x2="598" y2="653"/></g>
+<line x1="513" y1="670" x2="900" y2="670" stroke="#d33" stroke-dasharray="5 4"/>
+<text x="38" y="700">running 带心跳 (TTL 90 秒), 断了推 timeout; 每段状态写时间戳, 文档页与 PR 给 p50 / p95 送达时延</text>
+<text x="38" y="724">派活方: hxaioa ctx watch --kind op_state --op &lt;id&gt;, 一条 WS 收全, 不轮询</text>
+</svg>

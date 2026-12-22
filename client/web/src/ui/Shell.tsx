@@ -29,6 +29,7 @@ const PAGES: Record<AreaId, ComponentType<AreaProps>> = {
   plugins: lazy(() => import("./space")),
   me: lazy(() => import("./me")),
   updates: lazy(() => import("./updates/Updates")),
+  docs: lazy(() => import("./docs")),
 };
 const CommandPalette = lazy(() => import("./CommandPalette"));
 

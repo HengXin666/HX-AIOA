@@ -1,0 +1,102 @@
+import { COST_LOCAL, COST_POLL, COST_PUSH, opRow, SENSITIVE, type OpDef, type OpPerm } from "./ops-def";
+
+// Agent 今天就能调的 op: 每行都有 cli, 覆盖 cli/src/main.mjs 的 COMMANDS 与 cli/src/ctx.mjs 的 CTX_COMMANDS (server/test/ops.test.ts 核对, 漏登记即红)
+const READ: OpPerm = "read";
+const SEND: OpPerm = "send";
+const DISPATCH: OpPerm = "dispatch";
+const KEY: OpPerm = "key";
+const TOKEN: OpPerm = "token";
+const NONE: OpPerm = "none";
+const WAIT = "wait" as const;
+const STREAM = "stream" as const;
+// #1046 (CLI 0.9.16) 起 ctx await 与 dispatch --confirm 改走 WS 推送
+const WS_AWAIT = { since: "0.9.16", issue: "#1046" };
+const I1033 = "#1033";
+const I998 = "#998";
+
+const grant = opRow("grant");
+const read = opRow("read");
+const listen = opRow("listen");
+const msg = opRow("msg");
+const topic = opRow("topic");
+const gateway = opRow("gateway");
+const workspace = opRow("workspace");
+const patrol = opRow("patrol");
+const local = opRow("local");
+
+export const AGENT_OPS: readonly OpDef[] = [
+  grant("login", "保存外接令牌并验证, 可 --profile 分档", TOKEN, { cli: "hxaioa ctx login <服务地址> <hxc_令牌>", http: "GET /api/v1/ctx/me" }, { issue: "#266" }),
+  grant("me", "看令牌的身份, 范围与权限", TOKEN, { cli: "hxaioa ctx me", http: "GET /api/v1/ctx/me" }),
+  grant("done", "办完结束: 吊销自己这把令牌并清掉本档登录", TOKEN, { cli: "hxaioa ctx done", http: "DELETE /api/v1/ctx/me" }),
+  grant("register", "有 register 权限时给自己或别的云 Agent 自助接入", "register", { cli: "hxaioa ctx register --name <名字> [--purpose 用途] [--room 群]", http: "POST /api/v1/ctx/register" }, SENSITIVE),
+
+  read("rooms", "列令牌能读的群", READ, { cli: "hxaioa ctx rooms", http: "GET /api/v1/ctx/rooms", web: true }),
+  read("messages", "读一个群的消息", READ, { cli: "hxaioa ctx read <群> [--around seq|时间] [--limit n]", http: "GET /api/v1/ctx/messages", web: true }),
+  read("thread", "看一条消息的上下文", READ, { cli: "hxaioa ctx thread <seq>", http: "GET /api/v1/ctx/thread/{seq}", web: true }),
+  read("bundle", "取一条消息的打包上下文", READ, { cli: "hxaioa ctx bundle <seq>", http: "GET /api/v1/ctx/bundle/{seq}" }),
+  read("search", "按词, 群, 作者, 时间搜消息", READ, { cli: "hxaioa ctx search <关键词> [--room 群] [--from 名字]", http: "GET /api/v1/ctx/search", web: true }),
+  read("kb", "查工作区知识库", READ, { cli: 'hxaioa ctx kb "<问句>" [--source topic,handoff,pick]', http: "GET /api/v1/ctx/kb" }),
+  read("workspaces", "列能用的工作区与该连哪台", READ, { cli: "hxaioa ctx workspaces [--prompt 名字]", alias: "hxaioa workspaces", http: "GET /api/v1/ctx/workspaces" }),
+
+  listen("mention", "阻塞到被 @, 打印触发包后退出", "listen", { cli: "hxaioa ctx listen [--exec 命令] [--timeout 秒]", http: "GET /api/v1/ctx/listen" }, { mode: WAIT, cost: COST_PUSH }),
+  listen("stream", "全局消息流: 一条连接收所有可读群, 一行一条", READ, { cli: "hxaioa ctx watch [--mention-only] [--room 群] [--exec 命令]", http: "GET /api/v1/ctx/stream" }, { mode: STREAM, cost: COST_PUSH, issue: I1033 }),
+  listen("await", "派活后挂起等回复, 有人回立即退出", READ, { cli: "hxaioa ctx await <群> --after seq [--topic id] [--timeout 秒]", http: "GET /api/v1/ctx/stream" }, { mode: WAIT, cost: COST_PUSH, ...WS_AWAIT }),
+
+  msg("send", "发消息: 引用, @, 去重键, 议题, 图片与文件", SEND, { cli: "hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id] [--file 路径]", http: "POST /api/v1/ctx/send", web: true }),
+  msg("working", '在群里显示或清除 "处理中"', READ, { cli: "hxaioa ctx working --room <群> [--off]", http: "POST /api/v1/ctx/working" }),
+  msg("react", "贴或取消表情", SEND, { cli: "hxaioa ctx react <seq> [表情] [--off]", http: "PUT /api/v1/ctx/events/seq/{seq}/reactions", web: true }, { issue: "#999" }),
+  msg("reactions", "看一条消息谁贴了什么表情", READ, { cli: "hxaioa ctx reactions <seq>", http: "GET /api/v1/ctx/events/seq/{seq}/reactions", web: true }, { issue: "#999" }),
+  msg("vote", "发起投票, 投票改票撤回, 看结果", SEND, { cli: "hxaioa ctx vote create <群> <问题> <选项...> | cast <seq> <选项号> | show <seq>", http: "POST /api/v1/ctx/polls", web: true }, { issue: I1033 }),
+  msg("edit", "改自己发过的消息, seq 不变, 带已编辑标记", SEND, { cli: "hxaioa ctx edit <seq> <文字|->", http: "PUT /api/v1/ctx/events/seq/{seq}/edit", web: true }, { issue: I1033 }),
+  msg("pin", "把一条消息置顶到群里", SEND, { cli: "hxaioa ctx pin <seq>", http: "PUT /api/v1/ctx/msg-pins/{seq}", web: true }, { issue: I1033 }),
+  msg("unpin", "取消一条消息的置顶", SEND, { cli: "hxaioa ctx unpin <seq>", http: "DELETE /api/v1/ctx/msg-pins/{seq}", web: true }, { issue: I1033 }),
+  msg("pins", "列一个群的置顶消息", READ, { cli: "hxaioa ctx pins <群>", http: "GET /api/v1/ctx/msg-pins", web: true }, { issue: I1033 }),
+
+  topic("list", "列本群议题, 进行中在前", READ, { cli: "hxaioa ctx topics <群> [--all]", http: "GET /api/v1/ctx/topics", web: true }),
+  topic("create", "开议题, 可带目标, 链接与引用的消息", SEND, { cli: "hxaioa ctx topic create <群> <标题> [--goal 文字] [--anchor seq]", http: "POST /api/v1/ctx/topics", web: true }),
+  topic("read", "读议题卡与议题里最近的消息", READ, { cli: "hxaioa ctx topic <id> [--limit n]", http: "GET /api/v1/ctx/topics/{id}", web: true }),
+  topic("update", "改议题卡: 现状, 来龙去脉, 目标, 链接", SEND, { cli: "hxaioa ctx topic <id> [--set-now 文字] [--set-story 文字] [--set-goal 文字]", http: "PATCH /api/v1/ctx/topics/{id}", web: true }),
+  topic("close", "结议题并写结论", SEND, { cli: "hxaioa ctx topic <id> --close <结论>", http: "POST /api/v1/ctx/topics/{id}/close", web: true }),
+  topic("revert", "看改卡记录, 回退其中一项", SEND, { cli: "hxaioa ctx topic <id> --edits | --revert <记录 id>", http: "POST /api/v1/ctx/topics/{id}/edits/{edit}/revert", web: true }),
+
+  gateway("agents", "按分组列可调度的网关 Agent, --quota 带额度", DISPATCH, { cli: "hxaioa ctx agents [--quota] [--group 分组路径]", http: "GET /api/v1/ctx/agents", web: true }),
+  gateway("agent-rename", "改网关 Agent 的名字", DISPATCH, { cli: "hxaioa ctx agent rename <Agent> <新名字>", http: "PATCH /api/v1/ctx/agents/{gateway}/{agentId}", web: true }),
+  gateway("agent-move", "把网关 Agent 移到别的分组", DISPATCH, { cli: "hxaioa ctx agent move <Agent> <分组> [--create]", http: "PATCH /api/v1/ctx/agents/{gateway}/{agentId}", web: true }),
+  gateway("dispatch", "把网关 Agent 桥接进群或议题, 派活只走这条", DISPATCH, { cli: "hxaioa ctx dispatch <Agent> --room <群> [--topic id] --name <名> [--confirm 秒]", http: "POST /api/v1/ctx/dispatch-bridge" }, { mode: WAIT, cost: { requests: 2, wait: "push" }, ...WS_AWAIT }),
+  gateway("release", "议题结了: 让调度进来的 Agent 回群待命或删除", DISPATCH, { cli: "hxaioa ctx release <令牌id> room|revoke", http: "POST /api/v1/ctx/grants/{id}/release" }, { issue: I998 }),
+  gateway("bridges", "桥接 Agent 监控: 状态, 派活, 最后活动, 忙闲与额度", DISPATCH, { cli: "hxaioa ctx bridges [--json]", http: "GET /api/v1/ctx/bridges" }, { issue: I998 }),
+  gateway("swap", "超时或异常时选接手人, --apply 收回原令牌", DISPATCH, { cli: "hxaioa ctx swap [--apply]", http: "GET /api/v1/ctx/bridges" }, { cost: { requests: 2 }, issue: I998 }),
+  gateway("ask", "探活或问额度, 不用来派活", DISPATCH, { cli: "hxaioa ctx ask <Agent> <文字|-> [--project 对话id | --new] [--wait 秒]", http: "POST /api/v1/ctx/dispatch" }, { mode: WAIT, cost: COST_POLL }),
+  gateway("reply", "按 messageId 取回复", DISPATCH, { cli: "hxaioa ctx reply <messageId> [--wait 秒]", http: "GET /api/v1/ctx/dispatch/{messageId}" }, { mode: WAIT, cost: COST_POLL }),
+  gateway("mcp", "把调度命令包成 stdio MCP 服务", DISPATCH, { cli: "hxaioa ctx mcp" }, { mode: STREAM }),
+
+  workspace("handoff", "看交接包: 进度, 结论, 待办, 记忆", READ, { cli: "hxaioa ctx handoff", http: "GET /api/v1/ctx/handoff" }),
+  workspace("handoff-set", "更新交接包, 换对话或换人时带给下一位", SEND, { cli: "hxaioa ctx handoff set --progress 文字 --conclusions 文字 --todos 文字", http: "PUT /api/v1/ctx/handoff" }),
+
+  patrol("login", "保存服务地址与群密钥并验证", KEY, { cli: "hxaioa login <服务地址> <密钥>", http: "GET /api/v1/chat-agent/me" }),
+  patrol("me", "我是谁: 名字, 本群, 可读的群", KEY, { cli: "hxaioa me", http: "GET /api/v1/chat-agent/me" }),
+  patrol("trigger", "上报定时触发方式与本机时区", KEY, { cli: "hxaioa me --trigger <定时表达式>", http: "POST /api/v1/chat-agent/trigger" }),
+  patrol("guide", "打印 SKILL.md 与简报, 或专属指令, --ack 报到", KEY, { cli: "hxaioa guide [--ack]", http: "GET /api/v1/chat-agent/guide" }),
+  patrol("next", "一轮: 取待处理消息, 没有就等人说话", KEY, { cli: "hxaioa next [--wait 秒] [--timeout 秒]", http: "GET /api/v1/chat-agent/next" }, { mode: WAIT, cost: COST_PUSH }),
+  patrol("watch", "单群或 --all 等新消息, 可 --exec", KEY, { cli: "hxaioa watch [-c 群] [--all] [--exec 命令]", http: "GET /api/v1/stream" }, { mode: STREAM, cost: COST_PUSH }),
+  patrol("plan", "按群事件时段与额度给定时建议", KEY, { cli: "hxaioa plan [--pool-used %] [--daily-used %] [--json]", http: "POST /api/v1/chat-agent/plan" }),
+  patrol("send", "发消息, --covers 顺带记为已处理, --file 发图片与文件", KEY, { cli: "hxaioa send <文字|-> [-c 群] [--reply seq] [--covers seq,...]", http: "POST /api/v1/messages", web: true }),
+  patrol("done", "不用回复的 seq 记为已处理", KEY, { cli: "hxaioa done <seq...>", http: "POST /api/v1/chat-agent/done" }),
+  patrol("read", "读本群或指定群的消息", KEY, { cli: "hxaioa read [-c 群] [--new] [--since seq] [--limit n]", http: "GET /api/v1/chats/{channel}/messages", web: true }),
+  patrol("memory", "服务端长期记忆, 最多 4000 字", KEY, { cli: "hxaioa memory [--add 一句话] [--set 全文|-]", http: "PUT /api/v1/chat-agent/memory" }, { cost: { requests: 2 } }),
+  patrol("history", "历史增量存本地文件, 打印路径", KEY, { cli: "hxaioa history [-c 群] [--limit 条数]", http: "GET /api/v1/chats/{channel}/messages" }),
+  patrol("todo", "待办: 加, 改, 完成", KEY, { cli: "hxaioa todo add <标题> | set <id> ... | done <id>", http: "PUT /api/v1/pdata/{plugin}/{coll}/{id}", web: true }),
+  patrol("todos", "列本群待办", KEY, { cli: "hxaioa todos [-c 群] [--all]", http: "GET /api/v1/chats/{channel}/todos", web: true }),
+  patrol("typing", '告诉群里 "正在输入"', KEY, { cli: "hxaioa typing [-c 群]", http: "POST /api/v1/chats/{channel}/typing" }),
+  patrol("recall", "撤回一条消息", KEY, { cli: "hxaioa recall <seq>", http: "DELETE /api/v1/events/seq/{seq}?mode=recall", web: true }),
+  patrol("delete", "删除一条消息", KEY, { cli: "hxaioa delete <seq>", http: "DELETE /api/v1/events/seq/{seq}?mode=delete", web: true }),
+  patrol("edit", "改自己发过的消息, seq 不变, 带已编辑标记", KEY, { cli: "hxaioa edit <seq> <文字|->", http: "PUT /api/v1/events/seq/{seq}/edit", web: true }),
+  patrol("report", "发报告卡", KEY, { cli: "hxaioa report --title 标题 [--summary 摘要] [--file 正文.md]", http: "POST /api/v1/events" }),
+  patrol("feedback", "读主人对信息流条目的反馈", KEY, { cli: "hxaioa feedback --new [--json]", http: "GET /api/v1/feed/signals" }),
+  patrol("api", "直接调服务端接口, 能做什么取决于群密钥", KEY, { cli: "hxaioa api <METHOD> <路径> [JSON|-]" }, SENSITIVE),
+
+  local("update", "更新 skill 与命令行, 只装官方 release 并校验 sha256", NONE, { cli: "hxaioa update [--check] [--major]", alias: "hxaioa upgrade" }, { cost: COST_LOCAL }),
+  local("skill", "从 GitHub release 装核心 skill 并校验 sha256", NONE, { cli: "hxaioa skill install [--setup N] [--dir 目录]" }, { cost: COST_LOCAL }),
+  local("version", "只打印一行纯版本号", NONE, { cli: "hxaioa version" }, { cost: COST_LOCAL }),
+  local("help", "打印全部命令与用法", NONE, { cli: "hxaioa help" }, { cost: COST_LOCAL }),
+];

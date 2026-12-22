@@ -1,4 +1,5 @@
-import { Bell, ChevronRight, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
+import { Bell, Bot, ChevronRight, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
+import { OP_PAGE_TITLE } from "@hx-aioa/protocol";
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useUser } from "../../app/hooks";
@@ -9,8 +10,8 @@ import { KeyRound } from "lucide-react";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { GithubIcon, KitQuiet } from "../kit";
 
-// hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
-type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
+// hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格); href: 进别的栏的整页 (Agent 能力 #/docs/agent, #1042)
+type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; href?: string; load?: ComponentType<{ owner: boolean; arg?: string }> };
 // 对照安卓 "我的" (docs/client/android/settings-map.md): 代理, 保活, 系统权限, APK 更新在 Web 端去掉。
 // 这里只放账号与整个应用的设置; 项目, 工作区, 群的设置跟着对象走 (切换器, 群设置, #393)
 const PAGES: Page[] = [
@@ -25,6 +26,7 @@ const PAGES: Page[] = [
   { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
   { id: "workflows", label: "工作流", icon: <Workflow />, group: "数据", wide: true, load: lazy(() => import("./Workflows")) },
   { id: "ctx", label: "外接令牌", icon: <KeyRound />, group: "数据", load: lazy(() => import("./ctx/CtxPage")) },
+  { id: "agent-ops", label: OP_PAGE_TITLE, icon: <Bot />, group: "数据", href: link("docs", "agent") },
   { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazy(() => import("./Storage")) },
   { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
   { id: "prompts", label: "提示词", icon: <ScrollText />, group: "管理", owner: true, wide: true, load: lazy(() => import("./Prompts")) },
@@ -41,7 +43,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
   const admin = user?.role === "owner" || user?.role === "admin";
   const owner = user?.role === "owner";
   const pages = PAGES.filter((p) => (!p.admin || admin) && (!p.owner || owner));
-  const current = pages.find((p) => p.id === loc.path[0]) ?? (layout === "narrow" ? null : pages[0]!);
+  const current = pages.find((p) => p.id === loc.path[0] && !p.href) ?? (layout === "narrow" ? null : pages[0]!);
   const listed = pages.filter((p) => !p.hidden);
   const groups = [...new Set(listed.map((p) => p.group))];
 
@@ -65,7 +67,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
               .filter((p) => p.group === g)
               .map((p) => (
                 <li key={p.id}>
-                  <a href={link("me", p.id)} className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm [&_svg]:size-4 ${current?.id === p.id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+                  <a href={p.href ?? link("me", p.id)} className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm [&_svg]:size-4 ${current?.id === p.id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
                     {p.icon}
                     <span className="flex-1">{p.label}</span>
                     {p.id === "shares" && <InboxBadge />}
