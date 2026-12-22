@@ -263,7 +263,7 @@ async function main() {
   if (values.version || cmd === "version") return out(VERSION);
   if (!cmd || cmd === "help" || values.help) return out(HELP);
   if (!COMMANDS[cmd]) throw new ApiError(0, `未知命令: ${cmd}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试; hxaioa help 看全部命令。`);
-  hardExit = cmd === "ctx" && (rest[0] === "listen" || rest[0] === "watch");
+  hardExit = cmd === "ctx" && ["listen", "watch", "await"].includes(rest[0]);
   const cfg = loadConfig();
   const code = await COMMANDS[cmd](cfg, values, rest);
   if (typeof code === "number") process.exitCode = code;

@@ -1,5 +1,6 @@
 // hxaioa ctx dispatch 失败换人 (#998 片2): 失败按原因分类, 经切点 agent.dispatch.fail 定重试 / 换人 / 放弃, 次数有上限
 import { PATH_CTX } from "./ctx-listen.mjs";
+import { streamWait } from "./ctx-watch.mjs";
 import { ApiError, call, enc, quotaOpts } from "./http.mjs";
 
 export const POINT_DISPATCH_FAIL = "agent.dispatch.fail";
@@ -9,7 +10,6 @@ export const CAUSES = { quota: "无额度", network: "网络", 502: "502", uncon
 export const MAX_ATTEMPTS = Number(process.env.HXAIOA_DISPATCH_ATTEMPTS) > 0 ? Number(process.env.HXAIOA_DISPATCH_ATTEMPTS) : 3;
 // 网络 / 502 先原样重试这么多次再换人
 const SAME_RETRIES = 1;
-const CONFIRM_POLL_MS = 3000;
 // 本机与服务端时钟差的余量; ts 是秒时换成毫秒
 const CLOCK_SLACK_MS = 30_000;
 const msOf = (ts) => (ts < 1e12 ? ts * 1000 : ts);
@@ -19,7 +19,6 @@ const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage lim
 const STATUS_CONFLICT = 409;
 const STATUS_BAD_GATEWAY = 502;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const idOf = (a) => `${a.gateway}/${a.agentId}`;
 const nameOf = (a) => a.name ?? idOf(a);
 
@@ -59,17 +58,18 @@ export function candidatesOf(list, origin, tried) {
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft }));
 }
 
-/** 等它报到: 窗口内群 (议题) 里出现它发的消息 (服务端在它第一次用令牌时以它的名义发 "已接入") 算确认。 */
-export async function confirmed(p, body, grant, seconds, since) {
+/** 等它报到: 窗口内群 (议题) 里出现它发的消息 (服务端在它第一次用令牌时以它的名义发 "已接入") 算确认; 先读一次 (报到可能早于连上流), 再从读到的 head 起等流 (#1044)。 */
+export async function confirmed(p, body, grant, seconds, since, wait = streamWait) {
   const until = Date.now() + seconds * 1000;
   const path = body.topic ? `${PATH_CTX}/topics/${body.topic}?format=json` : `${PATH_CTX}/messages?room=${enc(body.room)}&format=json`;
-  for (;;) {
-    const r = await call(p, "GET", path).catch(() => ({}));
-    const msgs = r.messages ?? r.msgs ?? [];
-    if (msgs.some((m) => (m.from?.includes(grant.id) || m.name === grant.name) && msOf(m.ts ?? since) >= since - CLOCK_SLACK_MS)) return true;
-    if (Date.now() + CONFIRM_POLL_MS > until) return false;
-    await sleep(CONFIRM_POLL_MS);
-  }
+  const mine = (m) => m.from?.includes(grant.id) || m.name === grant.name;
+  const r = await call(p, "GET", path).catch(() => ({}));
+  const msgs = r.messages ?? r.msgs ?? [];
+  if (msgs.some((m) => mine(m) && msOf(m.ts ?? since) >= since - CLOCK_SLACK_MS)) return true;
+  const head = Number.isInteger(r.head) ? r.head : msgs.length ? Math.max(...msgs.map((m) => m.seq)) : undefined;
+  const filters = { room: String(body.room), ...(body.topic ? { topic: String(body.topic) } : {}) };
+  const got = await wait(p, { cursor: head, filters, deadline: until, pick: (e) => mine({ from: e.from, name: e.fromName }) }).catch(() => ({ events: [] }));
+  return got.events.length > 0;
 }
 
 /**

@@ -3,13 +3,15 @@
 // { cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts, bot? }, 游标是全局消息 seq;
 // WS 先给 ctx_stream_hello { cursor, heartbeatS }, 之后都是 ctx_stream 批; 过滤原样交给服务端, 本地只按游标去重
 import { spawn } from "node:child_process";
-import { ApiError, headers } from "./http.mjs";
+import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
 import { tapNextWs } from "./ws-socket.mjs";
 
 const PATH_STREAM = "/api/v1/ctx/stream";
 const FRAME_HELLO = "ctx_stream_hello";
 const FRAME_BATCH = "ctx_stream";
 const DEFAULT_WAIT_S = 25;
+// 协议 CTX_STREAM_MAX_WAIT_S
+const MAX_WAIT_S = 55;
 // 心跳周期以 hello 的 heartbeatS 为准, 没给时用契约默认 30 秒; 2 个周期一帧都没收到 (含 pong) 就当断线
 const HEARTBEAT_S = 30;
 const DEAD_BEATS = 2;
@@ -190,6 +192,38 @@ async function viaPoll(p, v, st, filters, onBatch, signal, io) {
     }
     await onBatch(r.body ?? {});
   }
+}
+
+/**
+ * 等第一批命中 (#1044): 从 cursor 之后按服务端过滤 (filters) 收流, 一批里 pick 为真的事件一起返回, 到 deadline 或 signal 中止时为空。
+ * 走 ctx watch 同一套 WS (心跳, 退避重连), 连不上退回同一接口的长轮询; 返回 { events, cursor }, cursor 是收到的最后位置。
+ */
+export async function streamWait(p, { cursor, filters = {}, pick, deadline = Infinity, signal }) {
+  const st = { cursor };
+  const ctl = new AbortController();
+  const stop = () => ctl.abort();
+  signal?.addEventListener("abort", stop, { once: true });
+  const timer = deadline < Infinity ? setTimeout(stop, Math.max(0, deadline - Date.now())) : null;
+  let events = [];
+  const onBatch = async ({ events: list = [], cursor: c }) => {
+    if (events.length) return;
+    events = list.filter((e) => e.cursor > (st.cursor ?? -1) && pick(e));
+    st.cursor = Math.max(st.cursor ?? -1, ...list.map((e) => e.cursor), Number.isInteger(c) ? c : -1);
+    if (events.length) stop();
+  };
+  const onHello = (h) => st.cursor === undefined && (st.cursor = h.cursor);
+  const left = () => Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
+  const get = async (pp, _v, _path, q) => {
+    const qs = new URLSearchParams(Object.entries({ ...q, wait: Math.min(q.wait, left()) }).filter(([, x]) => x !== undefined));
+    return { body: await call(pp, "GET", `${PATH_STREAM}?${qs}`, undefined, { timeoutMs: longPollTimeout(q.wait) }) };
+  };
+  try {
+    if ((await viaWs(p, st, filters, { onHello, onBatch }, ctl.signal)) === "fallback") await viaPoll(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  }
+  return { events, cursor: st.cursor };
 }
 
 function runExec(cmd, ev, line) {
