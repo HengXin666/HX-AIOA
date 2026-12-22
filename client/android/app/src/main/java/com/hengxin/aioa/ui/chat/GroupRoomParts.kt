@@ -85,7 +85,10 @@ internal class GroupHandler(
     private val agentFace: (Who) -> com.hengxin.aioa.proto.AgentFace? = { null },
     // 气泡下面一行 (#661): 自己发的 @ 的投递状态
     private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
+    // 长按菜单顶上的快捷表情 (#999)
+    private val reactTop: (ServerFrame.Msg, () -> Unit) -> (@Composable () -> Unit)? = { _, _ -> null },
 ) : ChatRoomHandler {
+    override fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = gr.source[msg.id]?.let { reactTop(it, close) }
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? {
         val status = gr.source[msg.id]?.let(below)
         // 我 @ 桥接 Agent 的那条下面 "已回复 N 条" (#904), 点了跳到框
