@@ -1,4 +1,4 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, navHref, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, connectTopicValues, type ConnectPlace, type ConnectTopic } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, connectWsDegraded, connectWsReportText, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, navHref, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, connectTopicValues, type ConnectPlace, type ConnectTopic } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -40,7 +40,8 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
   const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target, place));
   // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
   const live = r.delivered ? tokenLive(r.grant) : undefined;
-  return { slot, ref: r.grant.id, line: live ? "" : r.prompt, copied: !!live, ...(live ? { target: live.target, grant: live } : {}) };
+  const ws = r.workspaceReport && connectWsDegraded(r.workspaceReport) ? connectWsReportText(r.workspaceReport) : undefined;
+  return { slot, ref: r.grant.id, line: live ? "" : r.prompt, copied: !!live, ...(live ? { target: live.target, grant: live } : {}), ...(ws ? { ws } : {}) };
 }
 
 /** 接入进度重读 (#653 #693): 外接令牌读授权列表, 定时巡群读群资料里的这个 Agent (服务端改了会同步过来)。 */
@@ -346,7 +347,7 @@ export function AgentConnect({ channel, onClose, canPoll, start, topic }: { chan
     </div>
   ) : undefined;
   const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick fill list={tlist} value={tval} disabled={locked} edit={targetEdit} loading={targets === null} reveal={err} goHref={(t) => navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) })} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
-  const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
+  const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} report={cred?.ws} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
   // 切点 ui.connect.desk (#741): 选了产品后窗口换成临时编辑台, 任务与设置在左, 怎么交给它与接哪个账号在右并钉在视野里; 没有账号这一栏时只有一列
   const main = slot && (
     <div className="flex min-w-0 flex-col gap-5">

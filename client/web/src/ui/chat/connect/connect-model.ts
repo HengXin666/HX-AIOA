@@ -33,7 +33,8 @@ export const agentKitFace = (f: AgentFace | undefined, key?: string): Face => ({
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话 projectId), 等待时就地看那个对话 (#647)
 // grant: 同时带回的授权或定时巡群的 Agent (#653 #693), 接入进度从它起步, 之后重读刷新
 export type LiveGrant = NonNullable<ConnectProgressIn["grant"]> & { target: CtxGrantTarget };
-export type Cred = { slot: Slot; ref: string; line: string; copied: boolean; target?: CtxGrantTarget; grant?: LiveGrant };
+// ws: 勾了工作区却有项没接上时的逐项说明 (#926), 全接上没有
+export type Cred = { slot: Slot; ref: string; line: string; copied: boolean; target?: CtxGrantTarget; grant?: LiveGrant; ws?: string };
 /** 外接令牌的进度输入: 只有送到了账号的才有 (target)。 */
 export const tokenLive = (g: CtxGrant): LiveGrant | undefined => (g.target ? { ...g, target: g.target } : undefined);
 /** 定时巡群的进度输入 (#693): 群密钥 keyId 当 id, 送达与打开时间记在群资料的 Agent 上。 */

@@ -29,7 +29,7 @@ const WS_GUIDE = "- 工作区会变 (主人加或撤权限, 机器上下线): �
 /** 假 hxoad: 管理接口只认 ADMIN; 建连接令牌回一次密钥; 连接令牌调 /v1/hello, 删了回 401; down 时连不上。 */
 function fakeHxoad() {
   const live = new Map<string, string>();
-  const f = { down: false, n: 0, live, labels: [] as string[] };
+  const f = { down: false, n: 0, live, labels: [] as string[], failWs: "" };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (f.down) throw new TypeError("fetch failed");
     const u = new URL(String(input));
@@ -40,6 +40,7 @@ function fakeHxoad() {
     const k = `${method} ${u.pathname.replace("/v1/admin", "")}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
     if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: f.labels.map((label, i) => ({ id: `l${i}`, label })) }, { id: WS2, name: "HX-Home", path: "/h", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
+    if (f.failWs && k === `POST /workspaces/${f.failWs}/tokens`) return Response.json({ ok: false, error: "工作区不在了" }, { status: 404 });
     if (k === `POST /workspaces/${WS_ID}/tokens` || k === `POST /workspaces/${WS2}/tokens`) {
       const id = `t${++f.n}`;
       const secret = `hx_conn_${id}_0123456789`;
@@ -169,26 +170,52 @@ test("hxoad 离线时吊销: 外接令牌照删, 连接令牌记待删 (pending)
   assert.deepEqual(t.hub.mappings.unrevoked(t.conn), []);
 });
 
-test("颁发失败不留半条: hxoad 连不上 502 且外接令牌收回; 没映射 409; 本地 Agent 400; workspace 不是布尔 400", async () => {
+// #926: 接不上工作区不整单失败: 授权照发只接消息, 逐项回结果; 本地 Agent 与参数错仍拒
+test("接不上工作区不整单失败: hxoad 连不上 / 工作区层 / 没映射都照发外接令牌, 逐项说明跳过; 本地 Agent 400; workspace 不是布尔 400", async () => {
   const t = await setup();
   t.f.down = true;
-  assert.equal((await t.issue()).status, 502);
+  const down = await t.issue();
+  assert.equal(down.status, 200, "hxoad 连不上也接入");
+  const d = issued(down);
+  assert.equal(d.workspace, undefined);
+  assert.deepEqual(d.workspaceReport?.map((i) => [i.name, i.state]), [["HX-AIOA", "skipped"]]);
+  assert.match(d.workspaceReport?.[0]?.reason ?? "", /建不了连接令牌/);
+  const kept = t.ctx.store.grants("u_in").find((g) => g.id === d.grant.id);
+  assert.ok(kept && !kept.revokedAt && !kept.workspace, "外接令牌留着, 去掉工作区标记");
+  assert.equal(t.hub.mappings.linksByGrant(d.grant.id).length, 0);
   t.f.down = false;
-  assert.deepEqual(t.ctx.store.grants("u_in"), [], "外接令牌收回了");
   assert.equal((await t.issue({ kind: "local", product: "codex" })).status, 400);
   assert.equal((await t.issue({ workspace: "yes" })).status, 400);
-  assert.equal((await t.issue({ scope: { kind: "workspace", id: WS } })).status, 409, "工作区层不挂映射");
+  const wide = issued(await t.issue({ scope: { kind: "workspace", id: WS }, name: "全工作区" }));
+  assert.deepEqual(wide.workspaceReport?.map((i) => i.state), ["skipped"]);
+  assert.match(wide.workspaceReport?.[0]?.reason ?? "", /整个工作区/);
   const bare = await setup({ mapped: false });
-  assert.equal((await bare.issue()).status, 409);
-  assert.deepEqual(bare.ctx.store.grants("u_in"), []);
+  const nb = issued(await bare.issue());
+  assert.equal(nb.workspace, undefined);
+  assert.match(nb.workspaceReport?.[0]?.reason ?? "", /没有工作区映射/);
+  assert.equal(bare.ctx.store.grants("u_in").filter((g) => !g.revokedAt).length, 1, "照发");
   assert.equal(t.f.live.size, 0);
 });
 
-test("没有切面接上 workspace (没有账号启用 hxoa): 409 且收回刚发的外接令牌", async () => {
+test("没有切面接上 workspace (没有账号启用 hxoa): 照发, 逐项写这里接不了工作区", async () => {
   const t = await setup({ hxoaOn: false });
   const r = await t.issue();
-  assert.deepEqual([r.status, r.body.error], [409, ERR_CTX_NO_WORKSPACE]);
-  assert.deepEqual(t.ctx.store.grants("u_in"), []);
+  assert.equal(r.status, 200);
+  assert.deepEqual(issued(r).workspaceReport, [{ name: "工作区", state: "skipped", reason: ERR_CTX_NO_WORKSPACE }]);
+  assert.equal(t.ctx.store.grants("u_in").filter((g) => !g.revokedAt).length, 1);
+});
+
+test("多个绑定里一个建不了: 其余照接不回滚, 逐项结果写清哪项跳过为什么", async () => {
+  const t = await setup({ mapped: false });
+  const vps = (await t.hub.of("u_pa").add({ name: "VPS", base: HXOA, token: ADMIN })).id;
+  await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID, note: "主仓" }, { conn: vps, ws: WS2 }] });
+  t.f.failWs = WS2;
+  const b = issued(await t.issue());
+  assert.ok(b.workspace?.tok, "接上的那个照给");
+  assert.deepEqual(b.workspaceReport?.map((i) => [i.name, i.state]), [["主仓", "linked"], ["HX-Home", "skipped"]]);
+  assert.match(b.workspaceReport?.[1]?.reason ?? "", /工作区不在了/);
+  assert.deepEqual(t.hub.mappings.linksByGrant(b.grant.id).map((l) => l.ws), [WS_ID]);
+  assert.ok(t.ctx.store.grants("u_in").find((g) => g.id === b.grant.id)?.workspace, "部分接上仍是经映射接入");
 });
 
 test("不要工作区时照旧: 有期限, 不建 hxoa 令牌, 网页指引没有 hxoa 段, 办完 ctx done", async () => {
