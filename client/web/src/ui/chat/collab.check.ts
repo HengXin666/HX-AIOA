@@ -3,7 +3,7 @@ import { MENTION_REASON, ctxAgentMode, ctxBotMentionable, ctxBotTag, pollListeni
 import { MOCK_BOTS } from "../../core/projects-mock";
 import { readersLine, typingLine, workRail } from "./bot-presence";
 import { AGENTS_LABEL, flatten, groupCandidates, MEMBERS_LABEL, type Candidate } from "./mention-groups";
-import { backspaceTag, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagRanges, typedQuery, typedTags } from "./quote-mention";
+import { backspaceTag, quoteMention, sentMentions, skipTag, snapCaret, swapQuoteTag, tagRanges, typedQuery, typedTags } from "./quote-mention";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -105,6 +105,11 @@ ok(JSON.stringify(backspaceTag("问 @Hark 2 ", 10, tags)) === JSON.stringify({ t
 ok(JSON.stringify(backspaceTag("问 @Hark 2", 9, tags)) === JSON.stringify({ text: "问 ", caret: 2 }), "紧跟实体退格整段删");
 ok(backspaceTag("问 @Hark 2 好", 12, tags) === null, "别处退格交给输入框");
 ok(snapCaret("@Hark 2 看", 3, tags) === 7, "光标落进实体挪到末尾");
+ok(skipTag("问 @Hark 2 好", 9, tags, -1) === 2, "实体右边按左键跳到 @ 前面 (#1065)");
+ok(skipTag("问 @Hark 2 好", 2, tags, 1) === 9, "实体左边按右键跳到实体后面");
+ok(skipTag("问 @Hark 2 好", 10, tags, -1) === null, "实体后的空格照常左移");
+ok(skipTag("问 @Hark 2 好", 1, tags, 1) === null, "普通文字照常右移");
+ok(skipTag("问 @Hark 2 好", 9, [], -1) === null, "不是实体的 @ 照常移动");
 ok(typedTags("@Claude Code 看下 @Hark", [{ id: "ctx:c", name: "Claude Code" }, { id: "ctx:h", name: "Hark" }]).get("@Claude Code") === "ctx:c", "手打含空格的名字也认");
 ok(typedQuery("问 @Hark ", ["Hark 2", "Codex"]) === "Hark ", "候选名以它开头时可以带空格");
 ok(typedQuery("问 @Hark 看", ["Hark 2"]) === null, "对不上候选就收起");
