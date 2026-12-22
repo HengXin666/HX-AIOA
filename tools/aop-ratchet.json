@@ -509,7 +509,9 @@
     "server/src/bgm/graph.ts": "写死: 关联条目按关系分组成图谱节点的纯函数, 无出网无存储",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms",
     "protocol/src/v1/reaction.ts": "message.reaction.set",
-    "server/src/reactions.ts": "message.reaction.set"
+    "server/src/reactions.ts": "message.reaction.set",
+    "client/web/src/core/react-model.ts": "写死: 表情反应纯逻辑 (#999 片2), 群聊消息行唯一实现, 接口地址集中一处, 不引新切面",
+    "client/web/src/core/reactions.ts": "写死: 表情反应接真接口与推送 (#999 片2), 只把 react-model 接到 api 与 link, 不引新切面"
   },
   "raise": {
     "AGENT_KINDS": {
