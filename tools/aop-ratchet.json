@@ -448,6 +448,7 @@
     "server/src/ctx/register.ts": "agent.register.allow",
     "cli/src/ctx-handoff.mjs": "agent.handoff.save",
     "cli/src/ctx-kb.mjs": "ws.knowledge.search",
+    "cli/src/ctx-await.mjs": "写死: 派活后挂起等回复 (#998 切片3), 只读现有 ctx 读接口 (GET /ctx/messages, /ctx/topics/<id>), 能读什么由服务端令牌范围与过滤器决定; 本地只按 seq 游标, 是不是自己发的与调用方给的 --from 判断有没有回复, 无服务端可切的判定",
     "cli/src/ctx-update.mjs": "写死: 外接令牌的 hxaioa update, 应有版本由服务端 ctx/me 的 cli (协议 CLI_VERSION) 定, 本地只照它装 GitHub release cli-v<版本> 并校验 sha256 (复用 update.mjs 的 selfInstall), 与群密钥路径同一安全规则, 无可切的判定",
     "server/src/ctx/kb.ts": "ws.knowledge.search",
     "server/src/hxoa/kb.ts": "ws.knowledge.search",

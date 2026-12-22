@@ -55,6 +55,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll]   阻塞到被 @ (默认 WS, --poll 长轮询), 打印触发包后退出 (0 触发, 2 超时)
   hxaioa workspaces [--prompt 名字] [--json]   能用的工作区: 每项现在该连哪台, 登录命令 (各用一个 HXOA_PROFILE); 主人加撤权限后再查就是新的
   hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
+  hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]   派活后挂起等回复, 有人回立即打印退出 (0 有回复, 2 超时, 1 令牌失效)
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id]   不带子命令看完整用法
   hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--workspace]   调度: 把网关 Agent 桥接接进群 / 议题, 之后在那里 @ 它派活 (不用 ask 派活)
