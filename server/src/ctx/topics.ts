@@ -3,7 +3,7 @@ import { CODE_FORBIDDEN } from "../constants";
 import { ApiFail, clampInt, json, readJson } from "../http";
 import { parsed } from "../topic/api";
 import { anchorOf, closeTopic, createTopic, listTopics, patchTopic, revertEdit, topicGone, topicPage, type TopicWho } from "../topic/service";
-import { ERR_CTX_PERM } from "./constants";
+import { errCtxPermMissing } from "./constants";
 import { gone, guardedReader, noteRead, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
@@ -22,7 +22,7 @@ async function writer(c: CtxReq, room: string, op: TopicWriteOp, t?: Topic, patc
   const mine = !!t && !!topicPage(c.core, t, Number.MAX_SAFE_INTEGER, 1, me).topic.mine;
   const x = { grant: c.grant, room, op, mine, ...(t ? { topic: t } : {}), ...(patch ? { patch } : {}) };
   const out = await run(c.core, "agent.topic.write", x, async (y) => ({ allow: ctxTopicWriteCore({ perms: y.grant.perms, op: y.op, mine: y.mine, ...(y.patch ? { patch: y.patch } : {}) }) }));
-  if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
   return { by: me, name: c.grant.name };
 }
 
