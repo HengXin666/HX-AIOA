@@ -239,6 +239,16 @@ export const AOP_POINTS = {
     core: "core:reaction-pass (server/src/reactions.ts, 协议 applyReaction)",
     issue: "#999",
   },
+  // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
+  "bot.send": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { bot: ctx("SourceInfo"), chat: ctx("string"), payload: scalar("PushBotPayload") },
+    output: { id: scalar("string"), seq: scalar("number?") },
+    core: "core:push-bot-send (server/src/push-bot/points.ts)",
+    issue: "#718",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

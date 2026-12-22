@@ -90,6 +90,7 @@ export const SOURCE_TYPE_INFOS: SourceTypeInfo[] = [
   { type: "script", name: "脚本", icon: "terminal", setup: "POST /api/v1/events 或 /api/v1/messages" },
   { type: "mail", name: "邮件", icon: "mail", setup: "邮件转发服务按通用 Webhook 接入" },
   { type: "pull", name: "拉取任务", icon: "refresh", setup: "家里机器运行 tools/puller.mjs" },
+  { type: "pushbot", name: "推送机器人", icon: "megaphone", setup: "群设置里建, POST /api/v1/bots/{bot}/send" },
 ];
 
 export function typeInfo(type: SourceType | string): SourceTypeInfo | undefined {

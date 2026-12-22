@@ -18,6 +18,7 @@ import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from 
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
 import { ConnectSettings, ConnectWorkspace, PushKey } from "./ConnectSettings";
+import { PushBots } from "./PushBots";
 import { useProjects } from "../../../core/projects";
 import { FAMILIES, MAKE, PRODUCT_PICK, credOf, kindOf, kindOfSlot, pollLive, productBrand, productOfSlot, productTags, slotOf, tokenLive, unused, type Cred, type Family, type LiveGrant, type Slot } from "./connect-model";
 
@@ -25,6 +26,8 @@ export type ConnectStart = { family: Family; push?: boolean; mode?: CloudMode; p
 const TAG_PX = 18;
 // 第三块 (#745): 消息推送, 与 云 Agent | 本地 Agent 并列
 const PUSH_TAB = "push";
+// 第四块 (#718): 本群的推送机器人
+const BOTS_TAB = "bots";
 
 type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget; place: ConnectPlace };
 async function issue(channel: string, slot: Slot, { name, task, values, workspace, target, place }: Ask): Promise<Cred> {
@@ -87,6 +90,7 @@ const tagsOf = (f: Family, featured: AgentFeatured): { value: AgentProduct; labe
 export function AgentConnect({ channel, onClose, canPoll, start, topic }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart; topic?: ConnectTopic }) {
   const [family, setFamily] = useState<Family>(start?.family ?? "cloud");
   const [push, setPush] = useState(!!start?.push);
+  const [pane, setPane] = useState(PUSH_TAB);
   const [mode, setMode] = useState<CloudMode>(start?.mode ?? "user");
   // 两个 tab 各记各点的产品, 换 tab 回来还在
   const [picked, setPicked] = useState<Partial<Record<Family, AgentProduct>>>(start?.product ? { [start.family]: start.product } : {});
@@ -413,7 +417,7 @@ export function AgentConnect({ channel, onClose, canPoll, start, topic }: { chan
 
   return (
     <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : slot || joined ? "desk" : "lg"} xOnly focusBody footer={push ? undefined : primary} bodyClass={liveGrant ? "min-h-0 flex-1" : slot || joined ? "-mx-2 min-h-0 flex-1 gap-5 overflow-y-auto px-2" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
-      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : push ? PUSH_TAB : family}>
+      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : push ? pane : family}>
         {liveGrant ? (
           // 切点 ui.connect.live (#647 #653): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着 (第 5 步打勾), 底部给 完成
           <ConnectLive grant={liveGrant} reload={reloadLive(channel, cred!)} pick={target} {...(joinedAt ? { joinedAt } : {})} />
@@ -426,7 +430,7 @@ export function AgentConnect({ channel, onClose, canPoll, start, topic }: { chan
             <div />
           </>
         ) : (
-          <KitTabs value={push ? PUSH_TAB : family} onChange={(id) => (id === PUSH_TAB ? setPush(true) : (setPush(false), setFamily(id as Family)))} items={[...FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local })), { id: PUSH_TAB, title: "消息推送", content: <PushKey /> }]} />
+          <KitTabs value={push ? pane : family} onChange={(id) => (id === PUSH_TAB || id === BOTS_TAB ? (setPush(true), setPane(id)) : (setPush(false), setFamily(id as Family)))} items={[...FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local })), { id: PUSH_TAB, title: "消息推送", content: <PushKey /> }, { id: BOTS_TAB, title: "推送机器人", content: <PushBots channel={channel} /> }]} />
         )}
       </div>
     </KitOverlay>
