@@ -20,7 +20,7 @@ import { originOf } from "./api-events";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE, GET, PUT } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { run } from "./ctx/grant-points";
-import { ERR_CTX_PERM } from "./ctx/constants";
+import { errCtxPermMissing } from "./ctx/constants";
 import { ctxSource } from "./ctx/mention";
 import { gone, guardedReader, roomDenied } from "./ctx/read";
 import type { CtxReq } from "./ctx/route";
@@ -125,7 +125,7 @@ export const REACTION_ROUTES: Route[] = [
 // 外接令牌版 (#999 片3): 贴 / 取消要 send 权限且群在令牌范围里 (同 ctx send), 贴的人是它的机器人身份 ctx:<令牌 id>; 查同 ctx 读 (过 agent.read.guard)
 async function ctxSet(c: CtxReq, raw: (seq: number) => Promise<unknown>, on: boolean): Promise<Response> {
   const { core, grant: g } = c;
-  if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
   const seq = seqOf(c);
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
   const ev = core.store.bySeq(seq);
