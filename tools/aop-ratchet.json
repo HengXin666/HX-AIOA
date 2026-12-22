@@ -506,7 +506,9 @@
     "server/src/bgm/cast.ts": "hengxin666.bgm.view",
     "server/src/bgm/person.ts": "hengxin666.bgm.person",
     "server/src/bgm/graph.ts": "写死: 关联条目按关系分组成图谱节点的纯函数, 无出网无存储",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms",
+    "protocol/src/v1/reaction.ts": "message.reaction.set",
+    "server/src/reactions.ts": "message.reaction.set"
   },
   "raise": {
     "AGENT_KINDS": {
@@ -519,6 +521,12 @@
       "server/src/ctx/mention.ts": {
         "to": 1,
         "理由": "在线改权限 (#882) 与颁发用同一条 kind 允许集校验, 只拦非法组合; 收窄仍走切点 agent.grant.scope, 插件可收紧"
+      }
+    },
+    "authorOf": {
+      "server/src/reactions.ts": {
+        "to": 1,
+        "理由": "表情反应 (#999) 记贴的人用发送者同一个账号 id (同撤回 recall.ts), 只读身份不改权限; 贴不贴仍过切点 message.reaction.set"
       }
     }
   }
