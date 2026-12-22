@@ -13,18 +13,18 @@ const SWAP_ATTEMPT = 2;
 const idOf = (a) => `${a.gateway}/${a.agentId}`;
 const out = (s) => process.stdout.write(`${s}\n`);
 
-/** 该不该换: 超时未回复算 未确认; 异常里像额度的算 无额度, 其余 (投递 / 回复失败) 算 502; 进行中 / 空闲 / 待确认不换。 */
+/** 该不该换: 超时未回复算 未确认; 异常里额度用完 (quotaLeft 为 0) 或原因像额度的算 无额度, 其余 (投递 / 回复失败) 算 502; 进行中 / 空闲 / 待确认不换。quotaFull 是满额未用, 不算。 */
 export function swapCause(b) {
   if (b.state === "timeout") return "unconfirmed";
   if (b.state !== "error") return undefined;
-  return b.quotaFull || QUOTA_RE.test(b.reason ?? "") ? "quota" : "502";
+  return b.quotaLeft === 0 || QUOTA_RE.test(b.reason ?? "") ? "quota" : "502";
 }
 
-/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且没满; 同平台的排前。 */
+/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且没用完 (quotaLeft > 0, 满额未用的 quotaFull 也算); 同平台的排前。 */
 export function swapCandidates(agents, origin, bridged) {
   const o = agents.find((a) => idOf(a) === idOf(origin));
   return agents
-    .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && !a.quotaFull && typeof a.quotaLeft === "number")
+    .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft > 0)
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (o?.platform && a.platform === o.platform ? 1000 : 0) }));
 }
 

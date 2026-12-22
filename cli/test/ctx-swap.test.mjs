@@ -1,7 +1,8 @@
 // hxaioa ctx swap (#998 换人闭环): 超时 / 异常两类判定, 选人, --apply 收回原令牌
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { swapCause, swapPlan } from "../src/ctx-swap.mjs";
+import { merge } from "../src/ctx-bridges.mjs";
+import { swapCandidates, swapCause, swapPlan } from "../src/ctx-swap.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
 const CTX = "/api/v1/ctx";
@@ -14,13 +15,16 @@ const AGENTS = { agents: [
   { gateway: "gw1", agentId: "bot6", name: "己", busy: false, quotaLeft: 30, platform: "hark" },
   { gateway: "gw1", agentId: "bot7", name: "庚", busy: false, quotaLeft: 90, platform: "other" },
   { gateway: "gw1", agentId: "bot8", name: "辛", busy: true, quotaLeft: 99, platform: "hark" },
-  { gateway: "gw1", agentId: "bot9", name: "壬", busy: false, quotaLeft: 0, quotaFull: true, platform: "hark" },
+  { gateway: "gw1", agentId: "bot9", name: "壬", busy: false, quotaLeft: 0, platform: "hark" },
 ] };
 
 test("判定: 超时未回复换 (未确认); 异常像额度的是无额度, 其余是 502; 进行中 / 待确认 / 空闲不换", () => {
   assert.equal(swapCause({ state: "timeout" }), "unconfirmed");
   assert.equal(swapCause({ state: "error", reason: "转给它失败 (额度用完)" }), "quota");
-  assert.equal(swapCause({ state: "error", reason: "额度满", quotaFull: true }), "quota");
+  assert.equal(swapCause({ state: "error", reason: "转给它失败", quotaLeft: 0 }), "quota");
+  // quotaFull 是满额未用 (协议: 每项都没用), 合并后不判异常, 不换
+  assert.equal(swapCause(merge({ state: "idle" }, { busy: false, quotaLeft: 100, quotaFull: true })), undefined);
+  assert.equal(swapCause(merge({ state: "idle" }, { busy: false, quotaLeft: 0 })), "quota");
   assert.equal(swapCause({ state: "error", reason: "转给它失败 (网关 502)" }), "502");
   for (const s of ["working", "pending", "idle"]) assert.equal(swapCause({ state: s }), undefined, s);
 });
@@ -31,6 +35,16 @@ test("计划: 只换超时与异常, 同平台空闲有额度的先, 不重复�
   assert.equal(plan[0].command, "hxaioa ctx dispatch gw1/bot6 --room 1 --topic 7 --name 开发-ctx_t");
   assert.equal(plan[0].release, "hxaioa ctx release ctx_t revoke");
   assert.equal(plan[0].task, 4520);
+});
+
+test("候选: 满额未用的可接手且排最前, 额度用完的不选", () => {
+  const agents = [
+    { gateway: "gw1", agentId: "full", name: "满", busy: false, quotaLeft: 100, quotaFull: true },
+    { gateway: "gw1", agentId: "half", name: "半", busy: false, quotaLeft: 50 },
+    { gateway: "gw1", agentId: "zero", name: "空", busy: false, quotaLeft: 0 },
+  ];
+  const c = swapCandidates(agents, { gateway: "gw1", agentId: "orig" }, new Set());
+  assert.deepEqual(c.map((x) => [x.id, x.left]), [["gw1/full", 100], ["gw1/half", 50]]);
 });
 
 async function logged() {
