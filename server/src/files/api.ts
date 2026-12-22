@@ -14,11 +14,21 @@ import {
   PATH_FILE_LINK,
   PATH_FILES,
   PATH_FILES_MIGRATE,
+  PATH_CTX_FILES,
+  PATH_CTX_FILE_COMMIT,
+  POINT_FILE_UPLOAD,
+  ctxSourceId,
   type Scope,
 } from "@hx-aioa/protocol";
 import { canRead } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, MEMO_GROUP, POST } from "../constants";
 import { type Core, type Principal, type ReqCtx, ROOM, type Route, route } from "../core";
+import { errCtxPermMissing } from "../ctx/constants";
+import { run } from "../ctx/grant-points";
+import { roomDenied } from "../ctx/read";
+import type { CtxReq } from "../ctx/route";
+import { topicReach } from "../ctx/topic-scope";
+import { CtxReader } from "../ctx/view";
 import { ApiFail, fail, json, readJson } from "../http";
 import { authorOf, mustSee, rank, roleIn } from "../room-access";
 import { DriveError } from "./drive";
@@ -51,53 +61,70 @@ function uploadGroup(core: Core, who: Principal, channel: string | undefined): s
   throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
 }
 
-/** 发消息时把附件 id 换成引用: 必须已传完, 且是发送者能读的群里的文件。 */
-export function attachFile(core: Core, who: Principal, id: unknown, channel: string | undefined): FileRef | string | undefined {
+/** 发消息时把附件 id 换成引用: 必须已传完, 且是发送者能读的群里的文件 (readable 判别的群)。 */
+export function attachRef(core: Core, id: unknown, readable: (grp: string) => boolean): FileRef | string | undefined {
   if (id === undefined || id === null || id === "") return undefined;
   if (typeof id !== "string") return "file 应为文件 id";
   const row = core.files.row(id);
   if (!row?.done) return "文件不存在或还没传完";
-  if (row.grp !== (channel || MEMO_GROUP) && !canRead(core, who, row.grp)) return ERR_FORBIDDEN;
+  if (!readable(row.grp)) return ERR_FORBIDDEN;
   return { id: row.id, name: row.name, size: row.size, mime: row.mime };
 }
+
+export const attachFile = (core: Core, who: Principal, id: unknown, channel: string | undefined) =>
+  attachRef(core, id, (grp) => grp === (channel || MEMO_GROUP) || canRead(core, who, grp));
 
 function mustEnabled(core: Core): void {
   if (!core.files.enabled) throw new ApiFail(503, CODE_UNAVAILABLE, "服务端还没绑定 R2 文件桶, 也没接入 HX-CF-Drive");
 }
 
-async function create(c: ReqCtx): Promise<Response> {
-  mustEnabled(c.core);
-  const b = (await readJson(c.req)) as Record<string, unknown> | undefined;
+type FileMeta = { name: string; size: number; mime: string };
+
+/** 登记请求里的文件名, 大小, mime; 不合法回 400。 */
+function metaOf(b: Record<string, unknown> | undefined): FileMeta | Response {
   const name = typeof b?.name === "string" ? b.name.trim().slice(0, FILE_NAME_MAX) : "";
   const size = typeof b?.size === "number" ? Math.floor(b.size) : -1;
   const mime = typeof b?.mime === "string" && MIME_RE.test(b.mime) ? b.mime.toLowerCase() : FILE_DEFAULT_MIME;
   if (!name || name.includes("/")) return fail(400, "需要文件名 (不含 /)", CODE_BAD_REQUEST);
   // 走 Drive 不设单文件上限 (主人要求); 走 R2 的 95 MB 上限由 pick() 判断
   if (size < 0 || !Number.isSafeInteger(size)) return fail(400, "需要文件大小", CODE_BAD_REQUEST);
+  return { name, size, mime };
+}
+
+async function create(c: ReqCtx): Promise<Response> {
+  mustEnabled(c.core);
+  const b = (await readJson(c.req)) as Record<string, unknown> | undefined;
+  const meta = metaOf(b);
+  if (meta instanceof Response) return meta;
   const grp = uploadGroup(c.core, c.who, typeof b?.channel === "string" ? b.channel : undefined);
-  const store = c.core.files.pick(size, storageOf(await c.core.config.settings()));
+  return register(c.core, grp, uploaderOf(c.core, c.who), meta);
+}
+
+/** 按存储路由选后端并登记, 回上传地址; 群与上传者由调用方判好。 */
+async function register(core: Core, grp: string, by: string, { name, size, mime }: FileMeta): Promise<Response> {
+  const store = core.files.pick(size, storageOf(await core.config.settings()));
   if (Array.isArray(store)) {
     const [status, msg] = store;
     return fail(status, msg, status === STATUS_QUOTA ? CODE_QUOTA : status === 503 ? CODE_UNAVAILABLE : CODE_BAD_REQUEST);
   }
-  const file = c.core.files.create(grp, name, size, mime, uploaderOf(c.core, c.who), store);
-  if (size > FILE_MAX_BYTES) return chunked(c, file, mime);
+  const file = core.files.create(grp, name, size, mime, by, store);
+  if (size > FILE_MAX_BYTES) return chunked(core, file, mime);
   const expires = Date.now() + FILE_UPLOAD_TTL_MS;
-  let upload = await ticketPath(c.core.env, "up", file.id, expires, size, store);
+  let upload = await ticketPath(core.env, "up", file.id, expires, size, store);
   // Drive 里的文件名带上原名, 方便在 Drive 后台认; 不签名, 只影响显示
   if (store === "cfd") upload += `&n=${encodeURIComponent(name)}`;
   return json({ file, upload, expires } satisfies FileCreated);
 }
 
 /** 超过单次请求上限的文件 (只会是 cfd): 向 Drive 申请分片票据, 客户端按片传, 最后提交。 */
-async function chunked(c: ReqCtx, file: FileRef, mime: string): Promise<Response> {
+async function chunked(core: Core, file: FileRef, mime: string): Promise<Response> {
   try {
-    const t = await c.core.files.startChunked(file.id, file.name, file.size, mime);
+    const t = await core.files.startChunked(file.id, file.name, file.size, mime);
     const expires = Date.now() + FILE_CHUNK_TTL_MS;
-    const upload = await chunkPath(c.core.env, file.id, expires, file.size, t.ticket);
+    const upload = await chunkPath(core.env, file.id, expires, file.size, t.ticket);
     return json({ file, upload, expires, chunks: { size: t.chunkSize, count: t.chunkCount } } satisfies FileCreated);
   } catch (e) {
-    await c.core.files.remove(file.id);
+    await core.files.remove(file.id);
     return driveFail(e);
   }
 }
@@ -110,10 +137,12 @@ function driveFail(e: unknown): Response {
 }
 
 /** 分片上传完成: 上传者 (或主人) 交全部回执。 */
-async function commit(c: ReqCtx): Promise<Response> {
+const commit = (c: ReqCtx) => commitAs(c, (by) => c.who.owner || by === uploaderOf(c.core, c.who));
+
+async function commitAs(c: { core: Core; req: Request; params: string[] }, mine: (by: string) => boolean): Promise<Response> {
   const row = c.core.files.row(decodeURIComponent(c.params[0] ?? ""));
   if (!row || row.done) return fail(404, "文件不存在, 已删除或已经提交", CODE_NOT_FOUND);
-  if (!c.who.owner && row.by !== uploaderOf(c.core, c.who)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  if (!mine(row.by)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const b = (await readJson(c.req)) as Record<string, unknown> | undefined;
   const receipts = b?.receipts;
   if (!Array.isArray(receipts) || !receipts.length || !receipts.every((x) => typeof x === "string")) return fail(400, "需要 receipts (字符串数组)");
@@ -170,6 +199,30 @@ async function migrate(c: ReqCtx): Promise<Response> {
   const r = await m.start(b.to, false, storageOf(await c.core.config.settings()));
   return typeof r === "string" ? fail(409, r) : json({ job: r });
 }
+
+/** 切点 agent.file.upload 的 core: 原样放行。 */
+export const uploadCore = async (): Promise<{ skip?: boolean; reason?: string }> => ({});
+
+// 外接令牌版 (#1033 片3): 要 send 权限, 群在令牌范围里 (同 ctx send); 上传者记为它的机器人身份 ctx:<令牌 id>, 只有它能提交分片
+async function ctxCreate(c: CtxReq): Promise<Response> {
+  const { core, grant: g } = c;
+  if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
+  mustEnabled(core);
+  const b = (await readJson(c.req)) as Record<string, unknown> | undefined;
+  const room = typeof b?.room === "string" ? b.room : "";
+  if (!room) return fail(400, "room 必填", CODE_BAD_REQUEST);
+  if (!new CtxReader(core, g, undefined, await topicReach(core, g)).sees(room)) throw roomDenied();
+  const meta = metaOf(b);
+  if (meta instanceof Response) return meta;
+  const out = await run(core, POINT_FILE_UPLOAD, { grant: g, room, ...meta }, uploadCore);
+  if (out.skip) return fail(403, out.reason || ERR_FORBIDDEN, CODE_FORBIDDEN);
+  return register(core, room, ctxSourceId(g.id), meta);
+}
+
+export const CTX_FILE_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [
+  { method: POST, path: PATH_CTX_FILES, run: ctxCreate },
+  { method: POST, path: PATH_CTX_FILE_COMMIT, run: (c) => commitAs(c, (by) => by === ctxSourceId(c.grant.id)) },
+];
 
 export const FILE_ROUTES: Route[] = [
   // 放在 /files/{id} 前面, 免得 migrate 被当成文件 id

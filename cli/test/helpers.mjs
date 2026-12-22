@@ -19,10 +19,13 @@ export async function fakeServer(handler, { ws = false } = {}) {
   const reqs = [];
   const sockets = [];
   const srv = createServer(async (req, res) => {
-    let body = "";
-    for await (const c of req) body += c;
+    const parts = [];
+    for await (const c of req) parts.push(c);
+    const raw = Buffer.concat(parts);
     const url = new URL(req.url, "http://x");
-    const rec = { method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), headers: req.headers, body: body ? JSON.parse(body) : undefined };
+    // 上传的字节 (PUT) 不是 JSON, 原样放 raw
+    const isJson = raw.length && !(req.method === "PUT" && !String(req.headers["content-type"] ?? "").includes("json"));
+    const rec = { method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), headers: req.headers, body: isJson ? JSON.parse(raw.toString("utf8")) : undefined, raw };
     reqs.push(rec);
     const r = (await handler(rec)) ?? { status: 404, json: { error: "没有" } };
     res.writeHead(r.status ?? 200, { "Content-Type": r.text === undefined ? "application/json" : "text/plain", ...(r.headers ?? {}) });

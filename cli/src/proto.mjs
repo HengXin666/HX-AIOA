@@ -13,6 +13,11 @@ export const PATH_AGENT_PLAN = `${API}/chat-agent/plan`;
 // 来源 protocol/src/v1/trigger.ts
 export const TRIGGER_TZ_MAX = 64;
 export const PATH_MESSAGES = `${API}/messages`;
+// 文件 (#1033 片3): 群密钥按 channel 登记, 外接令牌按 room 登记; 两步传与分片提交同 Web
+export const PATH_FILES = `${API}/files`;
+export const PATH_FILE_COMMIT = `${PATH_FILES}/{id}/commit`;
+export const PATH_CTX_FILES = `${API}/ctx/files`;
+export const PATH_CTX_FILE_COMMIT = `${PATH_CTX_FILES}/{id}/commit`;
 // 来源 protocol/src/v1/feed-signal.ts
 export const PATH_FEED_SIGNALS = `${API}/feed/signals`;
 // 来源 protocol/src/v1/topic.ts (#830)

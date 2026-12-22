@@ -292,6 +292,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `agent.quota.low` `agent.quota.switch` | (外接令牌, 群, 用得最多的一项, 已用百分比, 预警线) → 群里那一行或静默 / (用完的令牌, 群, 原因 (读数到 100% 或回合失败的上游原话), 卡点, 同组同群候选与剩余百分比) → 接手的令牌 id, 那一行, 或静默 | 否 | `ctx/quota-watch.ts` 的 `lowCore` / `switchCore` (#894, 文案与选人在协议 `agent-quota.ts`) | #894 |
 | `agent.dispatch.fail` | (派活失败的 Agent, 原因 无额度 / 网络 / 502 / 未确认, 第几次, 同组不忙没试过的候选与剩余百分比) → 原样重试, 换给谁, 或放弃 | 否 | CLI `cli/src/ctx-failover.mjs` 的 `failCore` (网络 / 502 先重试一次, 其余换同组剩得最多的, 选人同协议 `quotaPick`); 进程内插件挂 `failAspects` (#998 片2) | #998 |
 | `message.reaction.set` | (群, seq, 贴的人 `{ id, name }`, 表情, 贴或取消) → 换成的表情, 或拦下 | 否 | `server/src/reactions.ts` 的 `reactionCore` 原样放行 (#999 片1; 判成员与表情校验在接口边界, 存进事件本行, 推 `reaction` 帧) | #999 |
+| `agent.file.upload` | (外接令牌, 群, 文件名, 大小, mime) → 放行, 或拦下与原因 | 否 | `server/src/files/api.ts` 的 `uploadCore` 原样放行 (#1033 片3; 判 send 权限与群在令牌范围里在接口边界, 大小上限与存哪仍由存储路由 `pick` 定) | #1033 |
 | `ingest.adapt` | (来源 id, 请求) → 事件 | 否 | `adapters/index.ts` `runAdapter`, `hooks.ts` `isHookAdapter` (H20); 插件加适配器 = 认领自己来源 id 的 `around` | P3 |
 
 推送只有一条路:
