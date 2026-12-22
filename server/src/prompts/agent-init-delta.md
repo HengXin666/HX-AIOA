@@ -5,3 +5,6 @@
 
 {{harkGuide}}
 {{/if}}
+{{#if kbGuide}}
+- 知识库与引用 (第 4 版): {{kbGuide}}
+{{/if}}

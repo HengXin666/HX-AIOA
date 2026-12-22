@@ -147,6 +147,11 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   assert.match(msg1!, /hxoa ckpt/, "初始化里讲了怎么回报");
   assert.match(msg1!, /- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · \/x/, "初始化里列了工作区");
   assert.match(msg1!, /与 Hark 交流[\s\S]*被拒|拒绝了就立刻停/, "非 Hark 的初始化带与 Hark 交流的指南 (#899)");
+  // #972: 能读群的初始化带知识库与引用规矩: 先查, 一句结论带引用, 没命中直说, 越权引用不带内容
+  assert.match(msg1!, /hxaioa ctx kb "<问句>"/, "初始化教它查知识库 (#972)");
+  assert.match(msg1!, /\[kb:topic:7049\]/, "初始化给引用写法的例子");
+  assert.match(msg1!, /没命中: 直说没查到, 不编出处/, "没命中不引用, 不编");
+  assert.match(msg1!, /另有 N 条引用不可见", 不带内容/, "越权引用不带内容");
   assert.doesNotMatch(msg1!, /hxc_|hx_conn_/, "初始化提示不带任何令牌");
 
   const second = await t.send(grant, "做 #2");
@@ -161,6 +166,7 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   const last = t.g.convs.get("p0")!.at(-1)!;
   assert.match(last, new RegExp(`从第 ${AGENT_INIT_VERSION} 版更新到第 ${next} 版`));
   assert.match(last, /与 Hark 交流 \(第 3 版\)/, "增量说明给非 Hark 补发指南");
+  assert.match(last, /知识库与引用 \(第 4 版\): 知识库与引用 \(#953\)/, "增量说明补发知识库与引用规矩 (#972)");
   assert.doesNotMatch(last, new RegExp(INIT_MARK), "不重发整段");
   assert.match(last, /做 #3$/);
   assert.equal((await t.send(grant, "做 #4", { version: next })).step, "reuse");
@@ -314,6 +320,7 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   assert.match(sent, /`hxaioa ctx read c_\w+`|`hxaioa ctx read \S+`/, "群 ID 看上下文");
   assert.match(sent, /HXAIOA_HOME.+长期记忆|长期记忆.+HXAIOA_HOME/s, "登录状态与重新接上的办法持久化");
   assert.match(sent, /你每轮的回复会归档到这个群。/, "开着归档就照实说");
+  assert.match(sent, /- 知识库与引用 \(#953\)[\s\S]*hxaioa ctx kb/, "桥接与自动接入的接入说明带知识库与引用规矩 (#972)");
   // #661: 需求只来自这个对话, 群是只读上下文; 只读令牌不写怎么收 @, 经网关派 issue 照实写会转来
   assert.match(sent, /需求只来自我在这个对话里说的话/);
   // #672: 接了网关是桥接, 群里任何人的 @ 会转来, 回复发回群
@@ -435,4 +442,26 @@ test("Hark 类只看接入种类 (#899): 走网关的 Hark 也不收与 Hark 交
   assert.equal(harkClassOf("hark"), true);
   assert.equal(harkClassOf("muse"), false);
   assert.equal(harkClassOf(undefined), false);
+});
+
+test("知识库与引用规矩 (#972): 版本升到 4; 提示词页能改; 没有 read 的令牌不带, 桥接转发不带", async () => {
+  assert.equal(AGENT_INIT_VERSION, 4);
+  const t = await setup();
+  const base = t.core.prompts;
+  Object.assign(t.core, { prompts: { text: (id: string) => (id === "agent-kb-guide" ? "改过的引用规矩 KB-X" : base.text(id as never)) } });
+  const target = { ...t.target, accountId: ACCOUNT };
+  const b = await t.issue({ product: "hark", name: "Hark", target });
+  const sent = [...t.g.convs.values()].flat().join("\n");
+  assert.match(sent, /- 改过的引用规矩 KB-X/, "提示词页改了就按改的发");
+  assert.ok(b.grant.perms.includes("read"));
+  const { PROMPT_DEFAULTS } = await import("../src/prompts/defaults");
+  assert.doesNotMatch(PROMPT_DEFAULTS["agent-mention-forward"], /kbGuide|ctx kb/, "桥接转发不注入 (#875)");
+  const noRead = await t.req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", name: "只发", scope: { kind: "room", channel: G1 }, perms: ["send"], target });
+  assert.equal(noRead.status, 200, JSON.stringify(noRead.body));
+  {
+    const all = [...t.g.convs.values()].map((c) => c.join("\n"));
+    const mine = all.find((x) => x.includes('你以 "只发" 的身份'))!;
+    assert.ok(mine, "没有 read 的令牌也送到了");
+    assert.doesNotMatch(mine, /hxaioa ctx kb/, "没有 read 查不了知识库, 不教它引用");
+  }
 });

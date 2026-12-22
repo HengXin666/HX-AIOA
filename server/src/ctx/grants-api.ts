@@ -73,6 +73,7 @@ import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CT
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
 const DELIVER_PROMPT: PromptId = "agent-connect-deliver";
+const KB_GUIDE_PROMPT: PromptId = "agent-kb-guide";
 const ON = "1";
 const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
 const notFound = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
@@ -231,7 +232,9 @@ async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCa
   const taskPart = g.task ? sayPart(c.core.prompts, CONNECT_PARTS_PROMPT, "task", { task: g.task }) : "";
   // 交接包 (#877, 切点 agent.handoff.inject): 新开对话的接入语里带一次, 不进桥接转发 (第 4 节第 9 条)
   const handoff = await handoffForPrompt(c.core, g, cause);
-  return tidy(say(c.core.prompts, DELIVER_PROMPT, { ...vars, handoff, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart }));
+  // 知识库与引用规矩 (#972): 能读群的才给 (没有 read 查不了 hxaioa ctx kb); 桥接 (dispatch-bridge) 与自动接入, 重置都经这里
+  const kbGuide = g.perms.includes("read") ? say(c.core.prompts, KB_GUIDE_PROMPT) : "";
+  return tidy(say(c.core.prompts, DELIVER_PROMPT, { ...vars, handoff, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart, kbGuide }));
 }
 
 /** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
