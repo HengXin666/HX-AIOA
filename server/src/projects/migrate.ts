@@ -52,6 +52,11 @@ async function dropFolders(config: Core["config"]): Promise<void> {
 
 /** 项目模型迁移 (#259): 建新手村, 全部账号加入 (母号为管理员), 建邀请制 "我的项目" 收旧域里的群, 再删掉旧域设置。没有母号 (子号 DO, 还没初始化) 时不做。 */
 export async function migrateProjects(core: Pick<Core, "projects" | "config" | "chats">, sql: SqlStorage, tx: <T>(fn: () => T) => T, accounts: () => Account[], now = Date.now()): Promise<boolean> {
+  // 每次唤醒都会跑到这里 (#1000): 迁移都做完时不读账号表, 不扫群资料回填 (回填交给每日清理 cron), 只剩两次标记查询
+  if (done(sql, NOTIFY_DONE_KEY) && done(sql, PROJECTS_DONE_KEY)) {
+    await dropFolders(core.config);
+    return false;
+  }
   const users = accounts();
   const owner = users.find((u) => u.role === "owner");
   if (!owner) return false;
