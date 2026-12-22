@@ -78,6 +78,8 @@ data class TodoFold(val done: Int, val total: Int, val shut: Boolean, val canFol
  * 一行待办。lasts 为层级路径 (见 [TreePath]), fold 非空时这一行是父项 (左边是折叠箭头, 右边是进度条)。
  * showRepo / showArea 为在标注里写仓库 / 分区 (按仓库或分区分组时不必重复)。
  * above 为上级标题: 父项不在同一视图时 (看板别的列, 被筛掉, 重点待办) 在标题下标出, 层级不丢 (#152)。
+ * 派活看板 (#1062): who 在标题下写谁在做, onLink 非空时行尾一个外链钮 (关联 issue / PR);
+ * cleared 非空时勾选框是 "清除" (已完成的留在板上等主人勾): 没勾时空框不划线, 勾了打勾划线。
  */
 @Composable
 fun TodoLine(
@@ -91,8 +93,12 @@ fun TodoLine(
     showRepo: Boolean = false,
     showArea: Boolean = false,
     above: String? = null,
+    who: String? = null,
+    onLink: (() -> Unit)? = null,
+    cleared: Boolean? = null,
 ) {
     val c = Aioa.colors
+    val checked = cleared ?: row.finished
     val depth = lasts.size
     val inset = (START + depth * INDENT).dp
     val open = fold != null && fold.canFold && !fold.shut
@@ -109,7 +115,7 @@ fun TodoLine(
                 }
             } else {
                 Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).clickable(onClick = onTick), contentAlignment = Alignment.Center) {
-                    Icon(if (row.finished) "square-check" else "square", if (row.finished) c.success else c.textSecondary, 17.dp)
+                    Icon(if (checked) "square-check" else "square", if (checked) c.success else c.textSecondary, 17.dp)
                 }
             }
             row.issue?.let { Icon(if (row.ghOpen == false) "circle-check" else "circle-dot", if (row.ghOpen == false) DONE_PURPLE else c.success, 14.dp) }
@@ -121,25 +127,31 @@ fun TodoLine(
                         color = if (row.finished) c.textSecondary else c.text,
                         fontSize = 14.sp,
                         fontWeight = if (fold != null) FontWeight.SemiBold else FontWeight.Normal,
-                        textDecoration = if (row.finished) TextDecoration.LineThrough else null,
+                        textDecoration = if (checked) TextDecoration.LineThrough else null,
                     ),
                     overflow = TextOverflow.Ellipsis,
                     // 标题至少两行 (#139), 一行化后长标题只剩半句
                     maxLines = TITLE_LINES,
                 )
-                above?.let { AboveHint(it) }
+                above?.let { AboveHint(it, "corner-down-right") }
+                who?.let { AboveHint(it, "user") }
             }
             TodoMarks(row, now, fold, showRepo, showArea)
+            onLink?.let { go ->
+                Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).clickable(onClick = go), contentAlignment = Alignment.Center) {
+                    Icon("external-link", c.textSecondary, 14.dp)
+                }
+            }
         }
     }
 }
 
-/** 标题下的一行小字: 拐角箭头 + 上级标题。 */
+/** 标题下的一行小字: 图标 + 字 (拐角箭头 + 上级标题, 人形 + 谁在做)。 */
 @Composable
-private fun AboveHint(title: String) {
+private fun AboveHint(title: String, icon: String) {
     val c = Aioa.colors
     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon("corner-down-right", c.textSecondary, 11.dp)
+        Icon(icon, c.textSecondary, 11.dp)
         Spacer(Modifier.width(3.dp))
         BasicText(title, style = TextStyle(color = c.textSecondary, fontSize = MARK_SP.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

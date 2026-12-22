@@ -21,9 +21,9 @@ const prefsKey = (channel?: string) => `${PREFS}.${channel ?? "*"}`;
 function loadPrefs(channel?: string): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(prefsKey(channel)) ?? "{}") as Partial<Prefs>;
-    return { axis: p.axis ?? "state", f: { ...NO_FILTER, ...p.f }, all: p.all };
+    return { axis: p.axis ?? "lead", f: { ...NO_FILTER, ...p.f }, all: p.all };
   } catch {
-    return { axis: "state", f: NO_FILTER };
+    return { axis: "lead", f: NO_FILTER };
   }
 }
 // 来源里 "我的" 的取值 (src 为空串)
@@ -54,7 +54,9 @@ export function TodoBoard({ channel, onJump }: { channel?: string; onJump?: (cha
   useEffect(() => localStorage.setItem(prefsKey(channel), JSON.stringify(p)), [p, channel]);
   const scope = channel && !p.all ? channel : undefined;
   const mine = useMemo(() => all.filter((t) => !scope || t.channel === scope), [all, scope]);
-  const rows = mine.filter(keep(p.f));
+  // 按派活方看时已完成总在板上, 等主人勾选清除 (#1062)
+  const board = p.axis === "lead";
+  const rows = mine.filter(keep(board ? { ...p.f, done: true } : p.f));
   const secs = sections(rows, p.axis, all, now).map((s) => (p.axis === "area" && out.get(s.key) ? { ...s, sub: `${s.sub} · 已共享给 ${out.get(s.key)} 人` } : s));
   // 在共享来的分区里新建: 默认放进第一个可编辑的分区, 群用该分区已有待办的群 (服务端只认这些)
   const newIn = (): [string, string?] => {
@@ -62,9 +64,9 @@ export function TodoBoard({ channel, onJump }: { channel?: string; onJump?: (cha
     const area = mineAreas.find((s) => s.role === "write")?.rid ?? mineAreas[0]?.rid;
     return [all.find((t) => todoAreaOf(t) === area)?.channel ?? DEFAULT_TODO_GROUP, area];
   };
-  const kanban = p.axis === "state";
+  const kanban = p.axis === "state" || board;
   const toggle = (k: string) => setClosed((s) => (s.has(k) ? new Set([...s].filter((x) => x !== k)) : new Set([...s, k])));
-  const opts = { showGroup: !scope, showRepo: p.axis !== "repo", showArea: p.axis !== "area" && p.axis !== "due" };
+  const opts = { showGroup: !scope && !board, showRepo: p.axis !== "repo", showArea: p.axis !== "area" && p.axis !== "due" && !board, board };
   const setF = (f: Partial<TodoFilter>) => setP({ ...p, f: { ...p.f, ...f } });
 
   return (

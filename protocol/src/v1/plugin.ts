@@ -155,6 +155,12 @@ export type TodoItem = {
   runs?: number;
   lastDone?: number;
   prevDue?: number;
+  // 任务看板 (#1062): lead 是派活方 (调度方 Agent) 的名字, leadId 是它的令牌 id, 都由服务端按令牌盖上;
+  // who 是派给谁在做, link 是关联的 issue / PR 地址
+  lead?: string;
+  leadId?: string;
+  who?: string;
+  link?: string;
 };
 export type TodoGh = { state: "open" | "closed"; comments: number; parent?: number; subs?: number; title?: string; synced: number };
 export type TodoInput = {
@@ -173,6 +179,11 @@ export type TodoInput = {
   alarm?: boolean | null;
   star?: boolean | null;
   every?: TodoEvery | null;
+  who?: string | null;
+  link?: string | null;
+  // 只由服务端按外接令牌写, parseTodoInput 不收
+  lead?: string;
+  leadId?: string;
 };
 export type TodoList = { todos: TodoItem[] };
 
@@ -270,8 +281,26 @@ export function planError(k: string, v: unknown): string | null {
 }
 
 export const TODO_PLAN_KEYS = ["area", "due", "remind", "alarm", "star", "every"] as const;
+// 任务看板 (#1062) 里 Agent 能写的两项: 在做的人, 关联地址
+export const TODO_BOARD_KEYS = ["who", "link"] as const;
+export const MAX_TODO_WHO = 40;
+export const MAX_TODO_LINK = 300;
+
+/** who / link 的单值校验, null 表示清掉。 */
+export function boardError(k: string, v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (k === "who") return typeof v === "string" && v.trim() && v.length <= MAX_TODO_WHO ? null : `who 为 1 到 ${MAX_TODO_WHO} 字`;
+  if (k === "link") return typeof v === "string" && /^https:\/\/\S+$/.test(v) && v.length <= MAX_TODO_LINK ? null : `link 是 https 地址, 最多 ${MAX_TODO_LINK} 字`;
+  return null;
+}
 
 function parsePlan(raw: Record<string, unknown>, out: TodoInput): TodoInput | string {
+  for (const k of TODO_BOARD_KEYS) {
+    if (raw[k] === undefined) continue;
+    const err = boardError(k, raw[k]);
+    if (err) return err;
+    out[k] = typeof raw[k] === "string" ? (raw[k] as string).trim() : null;
+  }
   for (const k of TODO_PLAN_KEYS) {
     if (raw[k] === undefined) continue;
     const err = planError(k, raw[k]);

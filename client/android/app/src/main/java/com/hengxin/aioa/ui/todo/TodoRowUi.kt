@@ -32,15 +32,29 @@ fun rememberNow(): Long {
 // 选中态与标签的底色透明度, 待办各页共用
 internal const val CHIP_ALPHA = 0.12f
 
+/**
+ * 派活方视图的行 (#1062): 写谁在做, 有链接时点了打开; 已完成的勾选框是 "清除",
+ * clearing 是主人刚勾了清除, 正划线等删掉的 (uid), clear 勾 / 取消勾。
+ */
+internal class LeadMarks(val clearing: Set<String>, val clear: (TodoRow) -> Unit, val openLink: (String) -> Unit)
+
 @Composable
-internal fun NodeRows(n: TodoNode, depth: Int, closed: Set<String>, toggle: (String) -> Unit, open: (TodoRow) -> Unit, showRepo: Boolean = false, showArea: Boolean = false, lasts: TreePath = emptyList(), tick: (TodoRow) -> Unit) {
+internal fun NodeRows(n: TodoNode, depth: Int, closed: Set<String>, toggle: (String) -> Unit, open: (TodoRow) -> Unit, showRepo: Boolean = false, showArea: Boolean = false, lasts: TreePath = emptyList(), lead: LeadMarks? = null, tick: (TodoRow) -> Unit) {
     val r = n.row
     val key = "n:${r.channel}:${r.id}"
     val shut = key in closed
     // 子项都没显示 (藏了已完成, 在别的列) 也画进度 (#152), 只是不能折叠
     val fold = if (n.total > 0) TodoFold(n.done, n.total, shut, canFold = n.kids.isNotEmpty()) { toggle(key) } else null
-    TodoLine(r, LocalNow.current, { open(r) }, { tick(r) }, lasts = lasts, fold = fold, showRepo = showRepo, showArea = showArea, above = n.above?.title)
-    if (!shut) n.kids.forEachIndexed { i, k -> NodeRows(k, depth + 1, closed, toggle, open, showRepo, showArea, lasts + (i == n.kids.lastIndex), tick) }
+    // 派活方视图里已完成的: 勾选框是清除, 不是撤销完成
+    val clearBox = if (lead != null && r.finished) lead else null
+    TodoLine(
+        r, LocalNow.current, { open(r) }, { if (clearBox != null) clearBox.clear(r) else tick(r) },
+        lasts = lasts, fold = fold, showRepo = showRepo, showArea = showArea, above = n.above?.title,
+        who = if (lead != null) r.who else null,
+        onLink = if (lead != null) r.link?.let { url -> { lead.openLink(url) } } else null,
+        cleared = clearBox?.let { r.uid() in it.clearing },
+    )
+    if (!shut) n.kids.forEachIndexed { i, k -> NodeRows(k, depth + 1, closed, toggle, open, showRepo, showArea, lasts + (i == n.kids.lastIndex), lead, tick) }
 }
 
 @Composable

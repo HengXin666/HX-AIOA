@@ -73,6 +73,11 @@
 - 支持 MCP 的 Agent 也可以把 `hxaioa ctx mcp` 挂成 stdio MCP 服务, 工具 `gateway_agents` (参数 group / full / quota) `gateway_agent_rename` `gateway_agent_move` `gateway_ask` `gateway_reply`。
 - 没有 dispatch 权限 (403) 就别试, 告诉主人要在颁发时勾 "调度网关 Agent"。
 
+## 任务看板 (#1062)
+
+- 你派出去或自己在做的活, 写进主人的任务看板, 主人在两端按派活方看, 不用再挨个问你手头有什么: `hxaioa ctx board set <id> <活名> --state doing --who <谁在做> --link <issue 或 PR 地址>` (要 send 权限); 同一个 id 再写就是更新, 做完改 `--state done`。
+- 只能写自己那组 (派活方由服务端按你的令牌盖上), 不能删: 已完成的留在板上, 由主人勾选清除。`hxaioa ctx board` 看整块板, `--mine` 只看自己那组。
+
 ## 交接包与自助接入
 
 - 交接包是你存在 HX-AIOA 的进度, 结论, 待办与长期记忆; 主人重置你的对话或换别的 Agent 接手时, 它会被带进新对话的接入语。每轮结束, 或额度快用完时更新: `hxaioa ctx handoff set --progress "<做到哪>" --conclusions "<关键结论>" --todos "<还剩什么>"` (长期记忆 `--memory`; 只改给了的段, 四段合计 4000 字以内, 写要点不写过程); `hxaioa ctx handoff` 看现在存的。

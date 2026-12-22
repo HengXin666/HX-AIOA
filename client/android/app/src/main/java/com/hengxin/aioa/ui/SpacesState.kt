@@ -83,6 +83,10 @@ internal fun todoRow(o: JSONObject): Pair<String, TodoRow>? {
         everyN = b.optJSONObject("every")?.optInt("n", 1) ?: 1,
         runs = b.optInt("runs"),
         prevDue = b.optPositive("prevDue"),
+        lead = b.optString("lead").ifEmpty { null },
+        leadId = b.optString("leadId").ifEmpty { null },
+        who = b.optString("who").ifEmpty { null },
+        link = b.optString("link").takeIf { it.startsWith("https://") },
     )
 }
 

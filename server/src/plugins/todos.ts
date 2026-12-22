@@ -69,7 +69,7 @@ export class TodoStore {
       if (i.title !== undefined) next.title = i.title;
       if (i.state !== undefined) next.state = i.state;
       if (i.prio !== undefined) next.prio = i.prio;
-      for (const k of ["note", "src", "repo", "issue", "parent", ...TODO_PLAN_KEYS] as const) {
+      for (const k of ["note", "src", "repo", "issue", "parent", "who", "link", "lead", "leadId", ...TODO_PLAN_KEYS] as const) {
         if (i[k] === null) delete next[k];
         else if (i[k] !== undefined) (next as Record<string, unknown>)[k] = i[k];
       }

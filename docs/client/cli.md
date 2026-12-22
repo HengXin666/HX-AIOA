@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.19 对齐 (#1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.20 对齐 (#1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -65,6 +65,7 @@
 | `hxaioa ctx pin` | 群内消息置顶 (不是群置顶偏好 pinned), 谁能置顶由服务端切点 msg.pin.allow 按群角色定 |
 | `hxaioa ctx unpin` | 取消一条消息的置顶 |
 | `hxaioa ctx pins` | 列一个群的置顶消息 |
+| `hxaioa ctx board` | 任务看板 (#1062): 读颁发人看板上各派活方的活 (要 read); `board set` 写自己那组, 按 id 新建或更新, 状态 进行中 / 已完成, 谁在做, 关联地址 (要 send); 不能删, 已完成的由主人在两端勾选清除 |
 | `hxaioa ctx listen` | 阻塞到被 @, 打印触发包后退出 |
 | `hxaioa ctx watch` | 全局消息流: 一条连接收所有可读群, 一行一条 NDJSON, 常驻 |
 | `hxaioa ctx await` | 派活后等回复 |
@@ -91,7 +92,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.9.19
+V=0.9.20
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS

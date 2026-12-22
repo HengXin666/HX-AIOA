@@ -6,6 +6,7 @@ export { finished } from "./tree";
 
 // 待办的视图, 分组与文案 (对照安卓 todo/TodoModel.kt): 看板按状态分列, 其余是列表, 里面都是父子树
 export const AXES = [
+  { id: "lead", label: "派活方" },
   { id: "state", label: "看板" },
   { id: "area", label: "分区" },
   { id: "due", label: "截止" },
@@ -20,6 +21,10 @@ export const PRIOS = [1, 2, 3] as const;
 export const PRESET_AREAS = ["生活", "开发", "工作", "学习"];
 export const AREA_NONE = "未分区";
 export const NO_REPO = "未关联仓库";
+// 任务看板 (#1062): 没有派活方的是主人自己记的
+export const LEAD_NONE = "我自己";
+export const LEAD_DOING = "在做";
+export const LEAD_DONE = "已完成 · 勾选清除";
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
@@ -110,6 +115,7 @@ export function sections(rows: Todo[], axis: Axis, all: Todo[] = rows, now = Dat
     });
   }
   const roots = forest(rows, all, index);
+  if (axis === "lead") return byLead(roots);
   if (axis === "area") {
     return groupBy(roots, (n) => areaOf(n.t), AREA_ORDER).map(([area, ns]) => {
       const groups = byRepo(area, ns, "");
@@ -132,6 +138,23 @@ export function sections(rows: Todo[], axis: Axis, all: Todo[] = rows, now = Dat
   return groupBy(roots, (n) => repoKey(n.t), REPO_ORDER).map(([repo, ns]) => {
     const groups = groupBy(ns, (n) => dayOf(n.t.created), (a, b) => b.localeCompare(a)).map(([day, xs]) => ({ key: `${repo}|${day}`, title: dayTitle(day, now)[0], nodes: xs }));
     return { key: repo, title: repo === NO_REPO ? repo : repoName(repo), sub: `${count(groups)} 条 · ${groups.length} 天`, groups };
+  });
+}
+
+const LEAD_RANK: Partial<Record<TodoState, number>> = { doing: 0, open: 1, hold: 2 };
+const leadOf = (t: Todo) => t.lead || LEAD_NONE;
+const LEAD_ORDER = (a: string, b: string) => Number(a === LEAD_NONE) - Number(b === LEAD_NONE) || a.localeCompare(b);
+
+/** 按派活方分节 (#1062): 每节 在做 (进行中在前) 与 已完成 两组, 已完成留着等主人勾选清除。 */
+function byLead(roots: TodoNode[]): Section[] {
+  return groupBy(roots, (n) => leadOf(n.t), LEAD_ORDER).map(([lead, ns]) => {
+    const doing = ns.filter((n) => !finished(n.t)).sort((a, b) => (LEAD_RANK[a.t.state] ?? 1) - (LEAD_RANK[b.t.state] ?? 1) || b.t.updated - a.t.updated);
+    const done = ns.filter((n) => finished(n.t)).sort((a, b) => (b.t.doneAt ?? b.t.updated) - (a.t.doneAt ?? a.t.updated));
+    const groups = [
+      { key: `${lead}|doing`, title: LEAD_DOING, nodes: doing },
+      { key: `${lead}|done`, title: LEAD_DONE, nodes: done },
+    ].filter((g) => g.nodes.length);
+    return { key: `lead:${lead}`, title: lead, sub: `${doing.length} 在做 · ${done.length} 完成`, groups };
   });
 }
 

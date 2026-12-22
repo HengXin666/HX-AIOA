@@ -359,6 +359,26 @@ export const AOP_POINTS = {
     core: "core:run-fail (protocol cloudRunFailOf)",
     issue: "#1055",
   },
+  // 任务看板读 (#1062): 外接令牌读颁发人的看板, items 是各派活方的活; core: 原样给 (要 read 权限, 服务端先判), 插件可过滤或改写
+  "todo.board.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), items: list("BoardItem[]") },
+    output: { items: list("BoardItem[]") },
+    core: "core:board-pass (server/src/ctx/board.ts)",
+    issue: "#1062",
+  },
+  // 任务看板写 (#1062): 外接令牌写自己那组, inputs 已盖上派活方与行前缀; core: 原样写 (要 send 权限, 不给删), 插件可改入参或 deny 拦下
+  "todo.board.write": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), inputs: list("TodoInput[]") },
+    output: { inputs: list("TodoInput[]"), deny: scalar("string?") },
+    core: "core:board-own-group (server/src/ctx/board.ts)",
+    issue: "#1062",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

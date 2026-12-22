@@ -195,7 +195,7 @@ private fun Quota(label: String, left: String, note: String, used: Float, tone: 
 fun TodoBoardShot() {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
-        Tabs(listOf(TabItem("STATE", "看板", "square-kanban"), TabItem("AREA", "分区", "layers"), TabItem("DUE", "截止", "alarm-clock")), "AREA", {}, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+        Tabs(listOf(TabItem("LEAD", "派活方", "users"), TabItem("STATE", "看板", "square-kanban"), TabItem("AREA", "分区", "layers"), TabItem("DUE", "截止", "alarm-clock")), "AREA", {}, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("全部分区", false, "layers") {}
             Chip("重点", true, "star") {}
