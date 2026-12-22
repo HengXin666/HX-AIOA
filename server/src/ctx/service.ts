@@ -408,7 +408,7 @@ export class CtxService {
   async status(x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
     const core = this.core();
     const g = this.store.grant(x.id);
-    const name = g ? await botName(core, g, x.channel) : x.id;
+    const name = g ? await botName(core, g, x.channel) : endedName(core, x.id, x.channel, x.seq);
     const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: ctxMention(x.id), name, state, ...(reason ? { reason } : {}) });
     const ev = core.store.bySeq(x.seq);
     if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
@@ -500,4 +500,18 @@ export class CtxService {
       }
     }
   }
+}
+
+// 令牌结束后 @ 投递状态行的名字 (#671): 令牌记录已删, 从本群这个 Agent 留下的发言 (报到 "已接入", 回帖) 的来源名取; 先看最新一段, 再看这条 @ 之前一段; 取不到给空, 两端显示 "已结束的 Agent" (协议 mentionName)
+const ENDED_NAME_SCAN = 300;
+function endedName(core: Core, id: string, channel: string, seq: number): string {
+  const src = ctxSourceId(id);
+  for (const before of [Number.MAX_SAFE_INTEGER, seq]) {
+    const evs = core.store.groupBefore(channel, before, ENDED_NAME_SCAN);
+    for (let i = evs.length - 1; i >= 0; i--) {
+      const s = evs[i]!.source;
+      if (s?.id === src && s.name && s.name !== id) return s.name;
+    }
+  }
+  return "";
 }

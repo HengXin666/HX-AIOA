@@ -1,4 +1,4 @@
-import { MENTION_AGENT_PREFIX, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUS, connectTargetPath, navHref, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUS, connectTargetPath, navHref, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -69,12 +69,12 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
         <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
           {ICON[d.state]}
           <span className="max-w-80 whitespace-normal text-right">
-            @{d.name} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
+            @{mentionName(d)} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-foreground/70" aria-hidden />
         </Button>
       ))}
-      {open && <AgentChat channel={channel} bot={bot} poll={poll} name={open.name} status={open} quote={text} onClose={() => setOpen(null)} />}
+      {open && <AgentChat channel={channel} bot={bot} poll={poll} name={mentionName(open)} status={open} quote={text} onClose={() => setOpen(null)} />}
     </div>
   );
 }

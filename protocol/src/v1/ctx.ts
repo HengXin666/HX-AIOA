@@ -270,6 +270,9 @@ const BRIDGE_FAIL = { sendFail: ["网关没送到", "请接入它的人看下网
 export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
 export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
 export type MentionDeliveries = { items: MentionDelivery[] };
+// 令牌结束后找不到名字时状态行显示的字 (#671): 服务端给空, 或老服务端给回令牌 id (id 是 ctx:<令牌 id>) 时都换成它
+export const MENTION_ENDED_NAME = "已结束的 Agent";
+export const mentionName = (d: Pick<MentionDelivery, "id" | "name">): string => (!d.name || `${CTX_MENTION_PREFIX}${d.name}` === d.id ? MENTION_ENDED_NAME : d.name);
 export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败" };
 /** 还会变的状态: 两端隔一会儿再问。 */
 export const mentionPending = (d: Pick<MentionDelivery, "state">): boolean => d.state === "waiting" || d.state === "forwarded";
