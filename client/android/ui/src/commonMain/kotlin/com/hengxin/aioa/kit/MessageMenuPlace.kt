@@ -8,13 +8,13 @@ data class MenuPlace(val x: Float, val y: Float, val above: Boolean)
 
 /**
  * 长按菜单的位置 (#888): 先放气泡上方, 放不下放下方, 两边都放不下 (气泡很高或贴着上下边) 就放空间大的那边并压进可见区;
- * 横向以气泡为中心, 压进左右边距。结果整块落在 host (消息列表区, 不含标题栏与输入栏) 里, 留 margin, 不出屏也不被输入栏盖住。
+ * 横向贴气泡那一侧 (#999 评审, 对标 Telegram): 别人的与气泡左缘对齐, end (自己发的) 与右缘对齐, 压进左右边距。结果整块落在 host (消息列表区, 不含标题栏与输入栏) 里, 留 margin, 不出屏也不被输入栏盖住。
  * host 比菜单还小时贴着左上边距。
  */
-fun messageMenuPlace(anchor: Rect, host: IntSize, menu: IntSize, margin: Float, gap: Float): MenuPlace {
+fun messageMenuPlace(anchor: Rect, host: IntSize, menu: IntSize, margin: Float, gap: Float, end: Boolean = false): MenuPlace {
     val maxY = (host.height - menu.height - margin).coerceAtLeast(margin)
     val maxX = (host.width - menu.width - margin).coerceAtLeast(margin)
-    val x = (anchor.center.x - menu.width / 2f).coerceIn(margin, maxX)
+    val x = (if (end) anchor.right - menu.width else anchor.left).coerceIn(margin, maxX)
     val up = anchor.top - menu.height - gap
     val down = anchor.bottom + gap
     return when {

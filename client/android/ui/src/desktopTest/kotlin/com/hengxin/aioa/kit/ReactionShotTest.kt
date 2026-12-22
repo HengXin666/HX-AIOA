@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -48,11 +47,11 @@ private val MSGS = listOf(
 )
 
 @Composable
-private fun ReactRoom(menu: Boolean) {
+private fun ReactRoom(menu: String? = null) {
     val room = remember { ChatRoomState(ME) { "14:06" } }
     LaunchedEffect(Unit) {
         room.messages.clear(); room.messages.addAll(MSGS)
-        if (menu) room.menuFor = "m3"
+        room.menuFor = menu
     }
     val rx = remember { mapOf("m1" to Reactions.parse(RX), "m3" to Reactions.parse(RX2)) }
     val h = object : ChatRoomHandler {
@@ -78,7 +77,7 @@ class ReactionShotTest {
             onRoot().captureRoboImage("$OUT/$name.png")
         }
 
-    private fun row(dark: Boolean, name: String) = shot(dark, name, { ReactRoom(false) }) {
+    private fun row(dark: Boolean, name: String) = shot(dark, name, { ReactRoom() }) {
         onNodeWithText("3", useUnmergedTree = true).assertExists()
         onAllNodesWithText(Reactions.WHO_TITLE, useUnmergedTree = true).assertCountEquals(2)
     }
@@ -87,15 +86,17 @@ class ReactionShotTest {
 
     @Test fun 表情条暗色() = row(true, "14-reactions-dark")
 
-    @Test fun 长按快捷表情() = shot(false, "14-reactions-pick-light", { ReactRoom(true) }) {
+    // 菜单贴着被按的那条弹 (#999 评审): 别人的贴气泡左缘, 自己的贴右缘
+    private fun pick(dark: Boolean, name: String, id: String) = shot(dark, name, { ReactRoom(id) }) {
         Reactions.QUICK.forEach { onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() || error("缺快捷表情 $it") }
     }
 
-    private fun who(dark: Boolean, name: String) = shot(dark, name, {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.background(Aioa.colors.surface)) { ReactWhoBody(Reactions.parse(RX), ME.id, "🎉") }
-        }
-    }) {
+    @Test fun 长按快捷表情别人的() = pick(false, "14-reactions-pick-light", "m3")
+
+    @Test fun 长按快捷表情自己的() = pick(true, "14-reactions-pick-dark", "m2")
+
+    // 谁贴了: 同 App Sheet, 遮罩压暗聊天 (点遮罩收起), 弹层贴底
+    private fun who(dark: Boolean, name: String) = shot(dark, name, { ShotSheet({ ReactRoom() }) { ReactWhoBody(Reactions.parse(RX), ME.id, "🎉") } }) {
         // 我在 👍 与 ❤️ 两段里各一行
         onAllNodesWithText(Reactions.YOU, useUnmergedTree = true).assertCountEquals(2)
         onNodeWithText("🎉  1 人", useUnmergedTree = true).assertExists()
