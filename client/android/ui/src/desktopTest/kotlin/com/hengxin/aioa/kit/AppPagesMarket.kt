@@ -23,7 +23,7 @@ fun MarketSourcesShot() {
             MarketRow("官方", "18 个插件 · 12-05 13:48 拉取", "官方", "shield-check", menu = false)
             MarketRow("HengXin666/aioa-private-plugins", "4 个插件 · 12-05 13:48 拉取", "私有", "globe")
             MenuRow("信任此源全部插件", "信任, 不含大版本", meta = "出新版时自动放行; 要新权限, 新服务, 新 Agent 时照样拦下通知你") {}
-            MarketRow("loli/aioa-market", "6 个插件 · 12-05 13:20 拉取 · 跳过 hengxin666.todo: 官方命名空间", "", "globe")
+            KitRow("loli/aioa-market", "拉取失败: 404 index.json 不存在", subColor = Aioa.colors.danger, lead = { GlassGlyph("globe") }, end = { Ellipsis() })
         }
         AdminGroup("本地导入", action = { TopBarSquare("plus", {}) }) {
             MarketRow("站会助手", "xiaoming.standup · 12-03 14:00 导入", "1.2.0", "puzzle")
