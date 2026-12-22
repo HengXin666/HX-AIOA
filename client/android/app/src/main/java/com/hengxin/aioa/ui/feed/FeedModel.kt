@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import com.hengxin.aioa.proto.FeedStream
 import com.hengxin.aioa.proto.ServerFrame
 import org.json.JSONObject
 
@@ -29,10 +30,18 @@ fun feedOf(m: ServerFrame.Msg, tags: List<FeedTag> = DEFAULT_TAGS): List<FeedIte
     return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { feedItemOf(it, source, m.ts, m.seq) } }
 }
 
-/** 群里所有条目, 新的在前; 同 key 只留最新一次推送。 */
+/**
+ * 群里所有条目, 新的在前 (#853): 版本更新 (短讯) 不进流; 同 key 或同标题只留最新一次; 同 key 历次推送的走势按时刻并成一条长走势。
+ */
 fun feedItems(messages: List<ServerFrame.Msg>, tags: List<FeedTag> = DEFAULT_TAGS): List<FeedItem> {
-    val seen = HashSet<String>()
-    return messages.sortedByDescending { it.seq }.flatMap { feedOf(it, tags) }.filter { seen.add(it.key) }
+    val all = messages.sortedByDescending { it.seq }.flatMap { feedOf(it, tags) }.filterNot { !it.isArticle && FeedStream.isRelease(it.title) }
+    val history = all.groupBy { it.key }
+    val keys = HashSet<String>()
+    val titles = HashSet<String>()
+    return all.filter { keys.add(it.key) && titles.add(FeedStream.titleKey(it.title).ifEmpty { it.key }) }.map { e ->
+        val past = history[e.key].orEmpty().mapNotNull { h -> h.series }
+        if (past.size > 1) e.copy(series = FeedStream.merge(past)) else e
+    }
 }
 
 /**
