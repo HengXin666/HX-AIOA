@@ -15,3 +15,7 @@
 - 要更多上下文: `hxaioa ctx read` / `thread` / `search`, 先看 `hxaioa ctx` 的用法。
 {{/if}}
 - 把上面的用法 (不含令牌) 记进项目的 AGENTS.md, 以后的会话照做。
+{{#if kbGuide}}
+
+{{kbGuide}}
+{{/if}}

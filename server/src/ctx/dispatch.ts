@@ -388,7 +388,7 @@ export const bridgeCore =
     const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
     try {
       const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: BRIDGE_PERMS, triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
-      return { grant: out.grant, delivered: true, placed };
+      return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}) };
     } catch (e) {
       await svc.patchAgent(req.gateway, req.agentId, { name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) }).catch(() => undefined);
       throw e;

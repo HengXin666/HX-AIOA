@@ -186,7 +186,8 @@ export const AOP_POINTS = {
     sync: false,
     subject: "issuer",
     input: { grant: ctx("CtxGrant"), q: ctx("string"), sources: ctx("string[]"), rooms: ctx("string[]"), limit: scalar("number") },
-    output: { hits: list("KbHit[]") },
+    // repoOffline (#970): 机器侧来源的机器都连不上, hxoa 插件给
+    output: { hits: list("KbHit[]"), repoOffline: scalar("boolean") },
     core: "core:kb-search-topics-handoff (server/src/ctx/kb.ts)",
     issue: "#953",
   },

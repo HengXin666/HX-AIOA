@@ -49,3 +49,7 @@
 
 ## keep 保持最新
 更新: hxaioa 输出 "可用更新" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), {{#if auto}}大版本也一样{{/if}}{{#if !auto}}大版本先{{#if group}}在群里{{/if}}问我, 我回 "同意更新" 再装{{/if}} (开关以 hxaioa 提示为准)。
+{{#if kbGuide}}
+
+{{kbGuide}}
+{{/if}}

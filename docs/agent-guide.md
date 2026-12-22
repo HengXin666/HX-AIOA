@@ -173,7 +173,7 @@ DELETE <服务地址>/api/v1/events/seq/<seq>?mode=delete
 
 ### 10.0 知识库与引用 (#972)
 
-能读群的 Agent 都看。云 Agent 初始化 (第 4 版起) 与经网关代发的接入说明 (含桥接调度) 里带同一段 (提示词 `agent-kb-guide`, 令牌没有 read 的不带); 核心 skill 里是 `references/ctx.md` 的 "知识库与引用"。
+能读群的 Agent 都看。云 Agent 初始化 (第 4 版起) 与经网关代发的接入说明 (含桥接调度), 以及网页指引 (`/agent-setup/<令牌>`, 用户触发的云 Agent 与本地 Agent 读的那份, 接在 connect-parts 的 keep 段或各产品模板末尾) 里带同一段 (提示词 `agent-kb-guide`, 令牌没有 read 的不带); 核心 skill 里是 `references/ctx.md` 的 "知识库与引用"。
 
 - 说 "之前定过", "按某个结论" 之前先 `hxaioa ctx kb "<问句>"`。
 - 有命中写一句结论带上它给的引用 (`[kb:topic:7049]`), 不大段复述。

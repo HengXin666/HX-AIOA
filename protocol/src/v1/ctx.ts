@@ -208,7 +208,8 @@ export type CtxAgents = { agents: CtxGatewayAgent[]; groups?: Array<{ gateway: s
 // name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽
 export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean };
 // placed: 接入前移到的分组路径 (AIOA使用中/<平台>/调度中) 与改成的名字; 劝导重复调度时没有
-export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced };
+// workspaceReport: --workspace 时颁发的逐项结果 (#926), 有跳过项时调度方据此知道哪项没进工作区
+export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced; workspaceReport?: CtxWsItem[] };
 export type CtxAgentPlaced = { groupId: string; path: string[]; name: string };
 export const CTX_AGENT_NAME_RE = /^[^\s-][^-]{0,30}-[^\s-].{0,30}$/;
 export const CTX_AGENT_NAME_HINT = "名字要写 业务职位-小名, 如 网关开发-白泽";
