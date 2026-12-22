@@ -45,7 +45,8 @@ function fakeGateway() {
     if (k === "GET /accounts/a1/projects/p1/messages") return Response.json({ ok: true, messages });
     return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
   };
-  return { sent, messages, calls, fetch: fetch as typeof globalThis.fetch };
+  const seed = async (groups: Array<Record<string, unknown>>) => void (ws.groups = groups as never);
+  return { sent, messages, calls, seed, fetch: fetch as typeof globalThis.fetch };
 }
 
 async function setup() {
@@ -294,4 +295,24 @@ test("#906 释放回未使用: 移回 未使用/平台/空闲 名字不动; 另�
   const a = (await svc.workspace(t.mine)).agents.find((x) => x.id === "bot1");
   assert.deepEqual([a?.groupId, a?.name], [back?.groupId, "网关开发-白泽"]);
   assert.equal(await unplaceCore(core as never)({ grant: bridge("ctx_b", "bot1") }), null, "已不在 AIOA使用中, 再释放不动");
+});
+
+// #998 实测: 网关里 AIOA使用中 下已有两个同名 Hark (并发写或别的端按 id 合并留下的), 新调度要补建 调度中 时整棵树校验撞上旧重名, 409 不桥接
+test("#998 调度接入: 同一级已有重名分组 Hark 时, 复用已有路径不再 409", async () => {
+  const { placeCore } = await import("../src/ctx/dispatch");
+  const t = await setup();
+  const g = t.grant(["read", "dispatch"]);
+  const core = (t.req(g, "GET", "/") as unknown as { core: never }).core;
+  const svc = t.of(ISSUER);
+  const first = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot1", name: "网关开发-白泽" });
+  const ws = await svc.workspace(t.mine);
+  const hark = ws.groups.find((x) => x.name === "Hark")!;
+  // 远端按 id 合并分组, 旧的重名 Hark (空, 没有 调度中) 排在前面
+  const dup = { id: "g_dup", name: "Hark", parentId: hark.parentId };
+  await t.gw.seed([dup, ...ws.groups]);
+  const again = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot2", name: "写手-乙" });
+  assert.deepEqual(again.path, ["AIOA使用中", "其他平台", "调度中"], "别的平台补建分组不被旧重名挡住");
+  const third = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot1", name: "网关开发-白泽2" });
+  assert.equal(third.groupId, first.groupId, "重名 Hark 里挑已有 调度中 的那个, 不新建");
+  await assert.rejects(svc.updateWorkspace(t.mine, (c) => ({ groups: [...c.groups, { id: "g_new", name: "Hark", parentId: hark.parentId }] })), (e: unknown) => e instanceof ApiFail && e.status === 409, "这次新造出的重名仍拦");
 });
