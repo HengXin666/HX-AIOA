@@ -13,6 +13,7 @@ import { typeInfo } from "./adapters";
 import { randomId } from "./auth";
 import type { Config } from "./config";
 import {
+  CARD_PERSIST_MS,
   FALLBACK_DELAY_MS,
   HISTORY_MAX_LIMIT,
   KEY_ACKED_SEQ,
@@ -76,6 +77,9 @@ export class Pipeline {
   onSaved?: (ev: Envelope) => void;
   // 推送判定 (#259, 提醒设置与 notifyOf); Hub 挂上, 测试里不挂就照路由推
   notifies?: (ev: Envelope) => Promise<boolean>;
+  // 进行中的卡停在内存里时, 到点补落一次库 (#1043); 测试里换掉
+  later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms);
+  private flushing = new Set<string>();
 
   private fallbackOn(): boolean {
     return hasFallback(this.env) || Boolean(this.webpush?.ready()) || Boolean(this.ext?.hasTransport());
@@ -134,10 +138,26 @@ export class Pipeline {
       ev.route = decide(ev, sets, ctx);
       ev.route = this.ext?.route(ev) ?? ev.route;
     }
-    const saved = this.store.put(ev);
+    const live = this.store.hold(ev, previous, now);
+    await this.files?.track(previous, live ?? ev);
+    if (!live) return this.commit(ev, sets, now);
+    // 进度只发实时帧 (#1043): 不写库, 不进插件与外接令牌的落库钩子, 不排兜底推送; 停住不动时 CARD_PERSIST_MS 后补落最新版
+    if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
+    if (!this.flushing.has(live.id)) {
+      this.flushing.add(live.id);
+      this.later(() => {
+        this.flushing.delete(live.id);
+        const h = this.store.heldOf(live.id);
+        if (h) void this.commit(h, sets, Date.now());
+      }, CARD_PERSIST_MS);
+    }
+    return live;
+  }
+
+  private async commit(ev: Envelope, sets: RuleSets, now: number): Promise<Envelope> {
+    const saved = this.store.put(ev, now);
     this.ext?.saved(saved);
     this.onSaved?.(saved);
-    await this.files?.track(previous, saved);
     await this.deliver(saved, sets);
     return saved;
   }

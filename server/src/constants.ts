@@ -41,6 +41,8 @@ export const AGENT_ONLINE_MS = 120_000;
 export const AGENT_SEEN_PERSIST_MS = 600_000;
 export const ACTION_QUEUE_MS = 24 * 3600_000;
 export const PROGRESS_PERSIST_MS = 30_000;
+// 进行中的卡 (#1043): 同一张卡的进度最多这么久落一次库, 其间只发实时帧
+export const CARD_PERSIST_MS = 60_000;
 export const TASK_LOG_LIMIT = 500;
 export const TASK_ENVELOPE_PREFIX = "t_";
 

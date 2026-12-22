@@ -1,5 +1,5 @@
 import type { Envelope, Kind } from "@hx-aioa/protocol";
-import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
+import { CARD_PERSIST_MS, CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { legacyBodyText, textToEventData } from "./legacy";
 
 type Row = { seq: number; body: string };
@@ -24,6 +24,9 @@ export class EventStore {
   // 最近事件的内存尾巴 (升序): 规则合并, 总览每次都要看最近几百条, 唤醒后只读一次库, 之后随写入更新
   private tail: Envelope[] | null = null;
   private tailCap = 0;
+  // 进行中的卡 (#1043): 没落库的最新版 (seq 仍是库里那版的) 与上次落库的时刻, 按 id; 读单条 (get, bySeq, byDedupe) 先看 held
+  private readonly held = new Map<string, Envelope>();
+  private readonly wrote = new Map<string, number>();
 
   constructor(
     private readonly sql: SqlStorage,
@@ -93,7 +96,32 @@ export class EventStore {
     return ev.dedupeKey ? `${ev.source.id}|${ev.dedupeKey}` : null;
   }
 
-  put(ev: Envelope): Envelope {
+  /**
+   * 进行中的卡走一步 (#1043): 上一版与这一版都是 going, 群与议题没变, 且这张卡 CARD_PERSIST_MS 内落过库, 就不写库,
+   * 记下并返回带库里那版 seq 的实时帧 (客户端按 id 原地替换); 否则返回 null, 照常 put。
+   */
+  hold(ev: Envelope, prev: Envelope | null, now: number): Envelope | null {
+    if (!prev || prev.id !== ev.id || cardState(prev) !== "going" || cardState(ev) !== "going" || prev.deleted || ev.deleted) return null;
+    if (groupOf(prev) !== groupOf(ev) || prev.topic !== ev.topic || now - (this.wrote.get(ev.id) ?? -Infinity) >= CARD_PERSIST_MS) return null;
+    const live = { ...ev, seq: prev.seq };
+    this.held.set(ev.id, live);
+    return live;
+  }
+
+  /** 还没落库的那版 (库里这行还在时)。 */
+  heldOf(id: string): Envelope | null {
+    const h = this.held.get(id);
+    return h && this.sql.exec("SELECT 1 FROM ev WHERE id = ?", id).toArray().length ? h : null;
+  }
+
+  private fresh(ev: Envelope | null): Envelope | null {
+    return ev ? (this.held.get(ev.id) ?? ev) : null;
+  }
+
+  put(ev: Envelope, now = Date.now()): Envelope {
+    this.held.delete(ev.id);
+    if (cardState(ev) === "going") this.wrote.set(ev.id, now);
+    else this.wrote.delete(ev.id);
     this.sql.exec("DELETE FROM ev WHERE id = ?", ev.id);
     const row = this.sql
       .exec<{ seq: number }>(
@@ -123,11 +151,12 @@ export class EventStore {
   rewrite(ev: Envelope): boolean {
     const n = this.sql.exec("UPDATE ev SET body = ? WHERE seq = ?", strip(ev), ev.seq).rowsWritten;
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
+    if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
     return n > 0;
   }
 
   get(id: string): Envelope | null {
-    return first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE id = ?`, id).toArray());
+    return this.fresh(first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE id = ?`, id).toArray()));
   }
 
   // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息; groupOnly 只要群流 (不含发进议题的)
@@ -205,7 +234,7 @@ export class EventStore {
   }
 
   bySeq(seq: number): Envelope | null {
-    return first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq = ?`, seq).toArray());
+    return this.fresh(first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq = ?`, seq).toArray()));
   }
 
   /** 按 seq 批量取 (合并转发详情), 升序; 不存在的不返回。 */
@@ -221,7 +250,7 @@ export class EventStore {
   }
 
   byDedupe(key: string): Envelope | null {
-    return first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe = ? ORDER BY seq DESC LIMIT 1`, key).toArray());
+    return this.fresh(first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe = ? ORDER BY seq DESC LIMIT 1`, key).toArray()));
   }
 
   // 去重键以 prefix 开头的全部 (走 dedupe 索引的范围扫描)
@@ -273,6 +302,10 @@ export function groupOf(ev: Envelope): string | null {
   if (ev.channel) return ev.channel;
   if (ev.source.id.startsWith(DEVICE_PREFIX) || ev.source.id.startsWith(USER_SOURCE_PREFIX)) return MEMO_GROUP;
   return ev.source.name || ev.source.id;
+}
+
+function cardState(ev: Envelope): unknown {
+  return ev.kind === "event" ? (ev.data as { card?: { state?: unknown } }).card?.state : undefined;
 }
 
 function strip(ev: Envelope): string {
