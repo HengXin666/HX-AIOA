@@ -56,7 +56,10 @@ test("ctx 判权: 没 send 403, 范围外的群 403, 不存在 404, 坏表情 40
   const m = await t.say(G1, "开工");
   const out = await t.say(G3, "别的群");
   const ro = await t.grant({ kind: "room", channel: G1 }, ["read"]);
-  assert.equal((await t.req(ro.token, "PUT", m.seq, { emoji: "👍" })).status, 403);
+  const denied = await t.req(ro.token, "PUT", m.seq, { emoji: "👍" });
+  assert.equal(denied.status, 403);
+  assert.match(JSON.stringify(denied.body), /外接令牌缺少 send 权限/);
+  assert.match(JSON.stringify((await t.req(ro.token, "DELETE", m.seq, undefined, `?emoji=${encodeURIComponent("👍")}`)).body), /外接令牌缺少 send 权限/);
   const g = await t.grant({ kind: "room", channel: G1 });
   assert.equal((await t.req(g.token, "PUT", out.seq, { emoji: "👍" })).status, 403);
   assert.equal((await t.req(g.token, "GET", out.seq)).status, 404);
