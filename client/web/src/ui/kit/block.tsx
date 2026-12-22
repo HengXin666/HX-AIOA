@@ -101,7 +101,9 @@ export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: s
   const on = items.some((t) => t.id === cur) ? cur : (items[0]?.id ?? "");
   return (
     <Tabs value={on} onValueChange={onChange ?? setOwn} className="min-w-0">
-      <TabsList variant="line" className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
+      {/* 只横向滚动 (#584): overflow-x 非 visible 时竖向也成 auto; 标签按钮高 100%-1px 居中会下沉 0.5px, 选中下划线 (after, bottom -5px) 就超出标签条 1px (scrollHeight 37 / clientHeight 36),
+          经典滚动条下出竖滚动条, 藏掉竖向又会把下划线裁掉半像素; 按钮贴顶 (items-start) 让下划线正好落在标签条底边内 */}
+      <TabsList variant="line" className="max-w-full items-start justify-start overflow-x-auto overflow-y-hidden">
         {items.map((t) => (
           <TabsTrigger key={t.id} value={t.id} className="gap-1.5" onMouseDown={pointerFocus}>
             {t.title}
