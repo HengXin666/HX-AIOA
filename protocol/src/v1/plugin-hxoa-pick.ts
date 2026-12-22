@@ -1,6 +1,6 @@
 import { API_V1 } from "./constants";
 import { PATH_CTX } from "./ctx";
-import { hxoaLabelOf, type HxoaRemote } from "./plugin-hxoa";
+import { hxoaLabelOf, hxoaSplit, type HxoaRemote, type HxoaState } from "./plugin-hxoa";
 
 // 逻辑工作区 (#749): 同一个仓库在几台 hxoad 上各有一个工作区, 按 git 远端地址认成一个; 账号一份全局机器顺序 (不许单个工作区覆盖), 在线的里取最靠前的
 export const PATH_HXOA_ORDER = `${API_V1}/hxoa/order`;
@@ -171,3 +171,47 @@ export const HXOA_GRANT_TEXT = {
   loadFail: "读不到工作区授权",
   loadFix: "确认各台机器的 hxoad 在运行, 再点重试",
 } as const;
+
+// 占位映射 (hxoa#87): 别的在线机器上有、这台没有的工作区在这台出一行占位, 点开 "同步到这台" 才懒建 (blobless + sparse clone, 文件内容用到才取)
+// 只给有 git 远端的项目工作区出 (没远端就没法在别处同步); 主人标了禁止映射的逻辑键一律不出
+export type HxoaPlaceholder = { key: string; name: string; dir: string; remote: string; from: string; workers: boolean };
+export const HXOA_PLACEHOLDER_TEXT = {
+  title: "占位 · 别的机器有, 这台还没同步",
+  summary: (n: number) => `${n} 个, 点开才同步`,
+  badge: "占位",
+  value: "未同步",
+  sync: "同步到这台",
+  nomap: "禁止映射",
+  allow: "允许映射",
+  nomapBadge: "禁止映射",
+  note: "只拉提交与目录树, 检出根目录文件; 用到的目录再 git sparse-checkout add <目录>, 文件内容按需取。",
+};
+// 能交给 shell 的远端地址: https / ssh / scp 式, 不带空白与 shell 元字符
+const SAFE_REMOTE = /^(?:https?:\/\/|ssh:\/\/|git@)[^\s'"`$\\;|&<>(){}]+$/;
+
+/** 懒建命令: 在空目录里 blobless + sparse clone; 地址不安全时 null。 */
+export function hxoaLazyClone(remote: string): string | null {
+  return SAFE_REMOTE.test(remote) ? `git clone --filter=blob:none --sparse -- '${remote}' .` : null;
+}
+
+const baseName = (path: string) => path.split(/[/\\]/).filter(Boolean).pop() ?? "";
+
+/** 每台在线机器的占位, 按接入 id 分; 同一逻辑键取机器顺序 (machines 的先后) 最靠前的那台作来源。 */
+export function hxoaPlaceholders(machines: readonly { id: string; name: string; state: HxoaState | null }[], nomap: ReadonlySet<string>): Map<string, HxoaPlaceholder[]> {
+  const src = new Map<string, HxoaPlaceholder>();
+  for (const m of machines) {
+    for (const w of m.state ? hxoaSplit(m.state.workspaces).projects.filter((x) => !x.temp) : []) {
+      const r = hxoaPrimaryRemote(w.remotes ?? []);
+      const key = hxoaWsKey(m.id, w);
+      if (!r || key.startsWith(HXOA_LOCAL_KEY_PREFIX) || nomap.has(key) || src.has(key) || !hxoaLazyClone(r.url)) continue;
+      src.set(key, { key, name: w.name || baseName(w.path), dir: baseName(w.path) || key.split("/").pop()!, remote: r.url, from: m.name, workers: w.workers });
+    }
+  }
+  const out = new Map<string, HxoaPlaceholder[]>();
+  for (const m of machines) {
+    if (!m.state) continue;
+    const here = new Set(m.state.workspaces.map((w) => hxoaWsKey(m.id, w)));
+    out.set(m.id, [...src.values()].filter((p) => !here.has(p.key)));
+  }
+  return out;
+}
