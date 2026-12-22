@@ -3,11 +3,10 @@ import { test } from "node:test";
 import { ChatStore } from "../src/chat-store";
 import { memSql } from "./sql";
 
-// 数整表读 chat_meta 的次数 (#1000): 每次是 C 行 DO 行读取
-function counted() {
-  const sql = memSql();
+// 数整表读 chat_meta 的次数 (#1000, 含 MAX(rev)): 每次是 C 行 DO 行读取
+function counted(sql: SqlStorage = memSql()) {
   let scans = 0;
-  const wrapped = { exec: (q: string, ...b: unknown[]) => (/^SELECT channel, body FROM chat_meta$/.test(q.trim()) && scans++, sql.exec(q, ...b)) } as unknown as SqlStorage;
+  const wrapped = { exec: (q: string, ...b: unknown[]) => (/^SELECT .* FROM chat_meta$/.test(q.trim()) && scans++, sql.exec(q, ...b)) } as unknown as SqlStorage;
   return { sql, store: new ChatStore(wrapped), scans: () => scans };
 }
 
@@ -37,4 +36,21 @@ test("群资料 (#1000): 调用方改了 chats / chat 返回的对象, 不影响
   if (one) one.title = "脏";
   assert.equal(t.store.chats()[0]?.title, "一");
   assert.equal(t.store.chat("1001")?.title, "一");
+});
+
+test("群资料 (#1000 片3): 唤醒后先要版本 (GET /chats 的 ETag) 再拉全表, 只全表读一次; 写入与删行后版本只前进", () => {
+  const before = counted();
+  before.store.replaceChat({ channel: "1001", updated: 1 });
+  before.store.replaceChat({ channel: "1002", updated: 1 });
+  const t = counted(before.sql);
+  const r0 = t.store.rev();
+  assert.equal(r0, new ChatStore(before.sql).rev());
+  assert.deepEqual(t.store.chats().map((m) => m.channel), ["1001", "1002"]);
+  assert.equal(t.scans(), 1);
+  t.store.patchChat("1001", { title: "改" }, 2);
+  const r1 = t.store.rev();
+  assert.ok(r1 > r0);
+  t.store.dropChat("1001");
+  assert.ok(t.store.rev() > r1);
+  assert.equal(t.scans(), 1);
 });
