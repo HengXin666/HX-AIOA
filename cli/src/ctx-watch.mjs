@@ -1,0 +1,253 @@
+// hxaioa ctx watch (#1033 切片2): 外接令牌的全局消息流, 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
+// 协议契约见 #1033: 事件 { cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts }, 游标全局单调;
+// 过滤 (群, 作者, 只要 @ 我) 原样交给服务端执行, 本地只按游标去重, 不再筛一遍
+import { spawn } from "node:child_process";
+import { ApiError, headers } from "./http.mjs";
+import { tapNextWs } from "./ws-socket.mjs";
+
+const PATH_STREAM = "/api/v1/ctx/stream";
+const FRAME_EVENT = "ctx_event";
+const DEFAULT_WAIT_S = 25;
+const PING_MS = 25_000;
+// 这么久一帧都没收到 (含 pong) 就当连接死了, 重连
+const DEAD_MS = PING_MS * 2 + 5000;
+const BACKOFF_MS = 1000;
+const BACKOFF_MAX_MS = 30_000;
+// 握手连续失败这么多次退回长轮询; 从没连上过时第一次失败就退
+const WS_FAILS_TO_POLL = 3;
+const CLOSE_REVOKED = 4401;
+const CLOSING_CHECK_MS = 200;
+const CLOSE_GRACE_MS = 1000;
+// 退出码: 0 收到 SIGINT / SIGTERM 正常停, 1 令牌失效 / 服务端没有全局流 / 参数错, 2 --timeout 到了, 其它为 --exec 的退出码
+const EXIT_STOP = 0;
+const EXIT_TIMEOUT = 2;
+const FATAL = new Set([401, 403, 404]);
+const LOG = "ctx watch: ";
+const NO_STREAM = "服务端还没有全局消息流 (GET /api/v1/ctx/stream, #1033 切片1), 先升级服务端; 只等 @ 用 hxaioa ctx listen";
+
+const note = (s) => process.stderr.write(`${LOG}${s}\n`);
+const sleep = (ms, signal) =>
+  new Promise((r) => {
+    const t = setTimeout(r, ms);
+    signal.addEventListener("abort", () => (clearTimeout(t), r()), { once: true });
+  });
+const backoff = (n) => Math.min(BACKOFF_MAX_MS, BACKOFF_MS * 2 ** Math.max(0, n - 1));
+
+class Stop extends Error {
+  constructor(code) {
+    super(`exit ${code}`);
+    this.code = code;
+  }
+}
+
+/** 过滤参数, 只交给服务端: --room 可逗号分隔多个群, --from 作者名字或账号 id, --mention-only 只要 @ 我 (含回复我)。 */
+export function filterParams(v) {
+  const room = String(v.room ?? "")
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .join(",");
+  return { ...(room ? { room } : {}), ...(v.from ? { from: v.from } : {}), ...(v["mention-only"] ? { mention: "1" } : {}) };
+}
+
+function startCursor(v, saved) {
+  if (v.cursor === undefined) return Number.isInteger(saved) ? saved : undefined;
+  const c = Number.parseInt(String(v.cursor).replace(/^#/, ""), 10);
+  if (!Number.isInteger(c) || c < 0) throw new ApiError(0, "--cursor 要是非负整数 (从这个游标之后开始收)");
+  return c;
+}
+
+function wsUrl(p, st, filters) {
+  const u = new URL(PATH_STREAM, p.server.replace(/^http/, "ws"));
+  if (st.cursor !== undefined) u.searchParams.set("cursor", String(st.cursor));
+  for (const [k, x] of Object.entries(filters)) u.searchParams.set(k, x);
+  return u;
+}
+
+/** 一条 WS 会话: 帧按到达顺序串行交给 handle; 返回 { opened, code } 断开原因, handle 抛 Stop 时原样抛出。 */
+function wsSession(p, st, filters, handle, signal) {
+  return new Promise((resolve, reject) => {
+    let opened = false;
+    let done = false;
+    let chain = Promise.resolve();
+    let failed = null;
+    let ping = null;
+    let watch = null;
+    let dead = null;
+    let tap = null;
+    let ws = null;
+    const finish = (r, err) => {
+      if (done) return;
+      done = true;
+      clearInterval(ping);
+      clearInterval(watch);
+      clearTimeout(dead);
+      signal.removeEventListener("abort", onAbort);
+      try {
+        ws?.close();
+      } catch {}
+      const sock = tap?.socket;
+      if (sock) setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
+      // 已收到的帧处理完再交回, 游标才不会落在没处理的那条之后
+      failed ??= err;
+      chain.then(() => (failed ? reject(failed) : resolve(r)));
+    };
+    const onAbort = () => finish({ opened, code: 1000 });
+    signal.addEventListener("abort", onAbort, { once: true });
+    const alive = () => {
+      clearTimeout(dead);
+      dead = setTimeout(() => {
+        note("心跳超时, 重连");
+        finish({ opened, code: 0 });
+      }, DEAD_MS);
+    };
+    try {
+      tap = tapNextWs();
+      ws = new WebSocket(wsUrl(p, st, filters), { headers: headers(p.key) });
+    } catch {
+      return finish({ opened, code: 0 });
+    }
+    ws.onopen = () => {
+      opened = true;
+      alive();
+      ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), PING_MS);
+      // 收到关闭帧时 Node 只把 readyState 置为 CLOSING, 要等对端关 TCP 才发 close: 拆掉底层连接让 close 带上关闭码
+      watch = setInterval(() => ws.readyState === WebSocket.CLOSING && tap.socket?.destroy(), CLOSING_CHECK_MS);
+    };
+    ws.onmessage = (m) => {
+      alive();
+      if (typeof m.data !== "string" || m.data === "pong") return;
+      let f;
+      try {
+        f = JSON.parse(m.data);
+      } catch {
+        return;
+      }
+      if (f?.t !== FRAME_EVENT || !f.event) return;
+      chain = chain
+        .then(() => !failed && handle(f.event, !!f.gap))
+        .catch((e) => {
+          failed ??= e;
+          finish(null);
+        });
+    };
+    ws.onclose = (e) => finish({ opened, code: e.code });
+    // 有的 Node 版本握手失败只发 error 不发 close
+    ws.onerror = () => !opened && finish({ opened, code: 0 });
+  });
+}
+
+async function viaWs(p, st, filters, handle, signal) {
+  let fails = 0;
+  let everOpen = false;
+  while (!signal.aborted) {
+    const r = await wsSession(p, st, filters, handle, signal);
+    if (signal.aborted) return "stop";
+    if (r.code === CLOSE_REVOKED) throw new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接");
+    if (r.opened) {
+      everOpen = true;
+      fails = 0;
+    }
+    fails++;
+    if (!r.opened && fails >= (everOpen ? WS_FAILS_TO_POLL : 1)) return "fallback";
+    const delay = backoff(fails);
+    note(`连接断开 (关闭码 ${r.code || "无"}), ${Math.round(delay / 1000)} 秒后从游标 ${st.cursor ?? "head"} 重连`);
+    await sleep(delay, signal);
+  }
+  return "stop";
+}
+
+async function viaPoll(p, v, st, filters, handle, io, signal) {
+  const wait = Number.parseInt(v.wait ?? DEFAULT_WAIT_S, 10);
+  let fails = 0;
+  const aborted = new Promise((r) => signal.addEventListener("abort", () => r(null), { once: true }));
+  while (!signal.aborted) {
+    let r;
+    try {
+      r = await Promise.race([io.get(p, { ...v, json: true }, "/stream", { ...filters, cursor: st.cursor, wait }), aborted]);
+      if (!r) return;
+      fails = 0;
+    } catch (e) {
+      if (e instanceof ApiError && FATAL.has(e.status)) throw e.status === 404 ? new ApiError(404, NO_STREAM) : e;
+      const delay = backoff(++fails);
+      note(`拉取失败 (${e.message}), ${Math.round(delay / 1000)} 秒后重试`);
+      await sleep(delay, signal);
+      continue;
+    }
+    const events = r.body?.events ?? [];
+    for (const [i, ev] of events.entries()) await handle(ev, i === 0 && r.gap);
+    // 一批里没有新事件时服务端也给 head 游标, 跟上它
+    if (Number.isInteger(r.cursor) && r.cursor > (st.cursor ?? -1) && !events.length) {
+      st.cursor = r.cursor;
+      io.save(st.cursor);
+    }
+  }
+}
+
+function runExec(cmd, ev, line) {
+  const env = {
+    ...process.env,
+    AIOA_CTX_SEQ: String(ev.seq ?? ""),
+    AIOA_CTX_ROOM: ev.room ?? "",
+    AIOA_CTX_TOPIC: ev.topicId ? String(ev.topicId) : "",
+    AIOA_CTX_CURSOR: String(ev.cursor),
+  };
+  return new Promise((resolve) => {
+    const c = spawn(cmd, { shell: true, env, stdio: ["pipe", "inherit", "inherit"] });
+    c.on("error", () => resolve(1));
+    c.on("close", (n) => resolve(n ?? 1));
+    c.stdin.on("error", () => {});
+    c.stdin.end(line);
+  });
+}
+
+/**
+ * 常驻: 每条新事件打印一行 NDJSON, 或 --exec 时逐条交给命令 (stdin 是那一行), 交出后才推进游标 (存在 ctx.json 的 watchCursor)。
+ * 重连后服务端按游标补发, 游标不大于已交出的丢掉; 服务端标了 gap 时那一行带 "gap": true 并在 stderr 提醒。
+ */
+export async function streamWatch(p, v, io) {
+  io.ready(p);
+  const st = { cursor: startCursor(v, io.saved()) };
+  const filters = filterParams(v);
+  const ctl = new AbortController();
+  let exit = EXIT_STOP;
+  const stop = (code) => {
+    if (ctl.signal.aborted) return;
+    exit = code;
+    ctl.abort();
+  };
+  const onSig = () => stop(EXIT_STOP);
+  process.once("SIGINT", onSig);
+  process.once("SIGTERM", onSig);
+  const timeout = v.timeout === undefined ? null : setTimeout(() => stop(EXIT_TIMEOUT), Number.parseInt(v.timeout, 10) * 1000);
+  const handle = async (ev, gap) => {
+    if (!Number.isInteger(ev?.cursor) || ev.cursor <= (st.cursor ?? -1)) return;
+    if (gap) note(`游标 ${st.cursor ?? "head"} 到 ${ev.cursor} 之间服务端没能补全, 可能漏了消息; 需要时用 hxaioa ctx read / search 补看`);
+    const line = `${JSON.stringify(gap ? { ...ev, gap: true } : ev)}\n`;
+    if (v.exec) {
+      const code = await runExec(v.exec, ev, line);
+      if (code !== 0) {
+        note(`命令退出码 ${code}, 游标停在 ${st.cursor ?? "head"}: 下次从这里重收 #${ev.seq} (游标 ${ev.cursor})`);
+        throw new Stop(code);
+      }
+    } else process.stdout.write(line);
+    st.cursor = ev.cursor;
+    io.save(st.cursor);
+  };
+  note(`开始监听${Object.keys(filters).length ? ` (服务端过滤 ${new URLSearchParams(filters)})` : ""}, 游标 ${st.cursor ?? "head"}`);
+  try {
+    const how = v.poll ? "fallback" : await viaWs(p, st, filters, handle, ctl.signal);
+    if (how === "fallback") {
+      if (!v.poll) note("WS 连不上, 改用长轮询");
+      await viaPoll(p, v, st, filters, handle, io, ctl.signal);
+    }
+  } catch (e) {
+    if (e instanceof Stop) return e.code;
+    throw e;
+  } finally {
+    clearTimeout(timeout);
+    process.off("SIGINT", onSig);
+    process.off("SIGTERM", onSig);
+  }
+  note(`${exit === EXIT_TIMEOUT ? "--timeout 到了" : "已停止"}, 游标 ${st.cursor ?? "head"}`);
+  return exit;
+}

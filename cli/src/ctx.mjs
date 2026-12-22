@@ -11,6 +11,7 @@ import { kbSub } from "./ctx-kb.mjs";
 import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
+import { streamWatch } from "./ctx-watch.mjs";
 import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
 import { CTX_FULL_CHARS, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
@@ -51,6 +52,15 @@ const USAGE = `用法:
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
+  hxaioa ctx watch [--mention-only] [--room 群[,群]] [--from 名字] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]
+                                   全局消息流 (#1033): 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
+                                   ({cursor,room,roomTitle,topicId,seq,from,fromName,text,mentionsMe,kind,ts}, 补不全时带 "gap":true);
+                                   过滤由服务端执行; 交出 (打印或 --exec 退出 0) 才推进游标, 断线按游标重连不重不漏;
+                                   --exec 逐条把那一行从 stdin 交给命令 (AIOA_CTX_SEQ/ROOM/TOPIC/CURSOR), 非 0 时停下并以它退出, 下次从同一条重收;
+                                   --cursor 从这个游标之后开始 (默认上次停下的位置, 第一次从现在); 日志只走 stderr, 每行以 "ctx watch: " 开头;
+                                   退出码 0 收到 SIGINT/SIGTERM, 1 令牌失效或服务端没有全局流, 2 --timeout 到了, 其它为 --exec 的退出码
+                                   与 ctx listen 的区别: listen 只等 @ 我的一条触发包就退出; 与 hxaioa watch 的区别: 那个是群密钥, 只看本群
+                                   最小监听脚本: hxaioa ctx watch --mention-only --exec 'jq -r "\\(.roomTitle) #\\(.seq) \\(.fromName): \\(.text)"'
   hxaioa ctx working --room <群> [--off]
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--interval 秒]
                                    派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 断网自动重试
@@ -352,6 +362,7 @@ const SUB = {
   ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...SWAP_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
+  watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => loadCtx().profiles?.[p.name]?.watchCursor, save: (watchCursor) => saveProfile(p.name, { watchCursor }) }),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
 
