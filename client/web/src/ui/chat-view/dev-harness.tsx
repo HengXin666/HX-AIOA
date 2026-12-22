@@ -2,6 +2,8 @@ import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, quotaLow
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
+import { Sidebar, SidebarFooter, SidebarProvider } from "@hx/ui/ui/sidebar";
+import { AgentWorkItem } from "../shell/SidebarFly";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { appearance } from "../../core/appearance";
 import { refresh } from "../../core/auth";
@@ -38,6 +40,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
+// 全局入口 (#1064): &global 左边侧栏左下角的 "N 个 Agent 工作中", 点开与输入框左上胶囊同一个弹层
 // 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行; &hxoa (#807) 没有卡, 只有 hxoa 心跳拼的此刻进度
 // 聚合卡片 (#685): &card 云 Agent 通知群里三张完成推送卡片 (正在回复, 回完, 分段的一段对话 #861), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
 // 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
@@ -236,6 +239,8 @@ const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
 };
 // 议题里接的 Agent (#844, &topic 时): 只在它的议题里进 @ 候选, 议题卡 参与 一行有它
 const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
+// &global (#1064): 左边画侧栏左下角的全局 "N 个 Agent 工作中" 入口, 在线状态里的 Agent 带工作状态, 对照输入框左上胶囊
+const GLOBAL = Q.has("global");
 const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
   MESSAGES.push(
@@ -473,7 +478,7 @@ export default function ChatHarness() {
           setTimeout(() => link.frames.emit({ t: "reaction", channel: CH, seq: m.seq, reactions: [{ emoji: "👍", users: [{ id: "u2", name: "林" }] }] }), 2000);
         }
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
-        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }, ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : [])] });
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000, ...(GLOBAL ? { work: { state: "working" as const, live: "正在执行 pnpm typecheck" } } : {}) }, ...(GLOBAL && TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, until: Date.now() + 120_000, work: { state: "working" as const, live: "正在读议题卡" } }] : []), ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : [])] });
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
@@ -491,6 +496,15 @@ export default function ChatHarness() {
     <TooltipProvider>
     <KitImagePicker>
     <div className="flex h-dvh w-full">
+      {ready && GLOBAL && (
+        <SidebarProvider className="min-h-0 w-auto">
+          <Sidebar collapsible="none" className="border-r">
+            <SidebarFooter className="mt-auto">
+              <AgentWorkItem />
+            </SidebarFooter>
+          </Sidebar>
+        </SidebarProvider>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : TOPIC === 3 && TOPICS ? <TopicView channel={CH} id={TOPICS.open} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
       {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
       {ready && Q.has("palette") && (

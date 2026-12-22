@@ -129,7 +129,29 @@ export function ChatStatusLine({ children, live }: { children?: ReactNode; live?
 }
 
 // work: 它在本群做的活 (切点 ui.chat.agent.work, #779); running: 头像光环转不转 (在线状态里在干活, 或卡在做)
-export type ChatAgentRailItem = { id: string; name: string; text: string; face: ReactNode; work?: AgentWork | null; running?: boolean; onOpen?: () => void };
+// where: 在哪个群 (侧栏全局入口跨群列, 写在名字后)
+export type ChatAgentRailItem = { id: string; name: string; text: string; face: ReactNode; work?: AgentWork | null; running?: boolean; where?: string; onOpen?: () => void };
+
+/** 工作中弹层的行 (#1064): 输入框左上胶囊与侧栏左下全局入口共用; 有进度卡的多出 issue, 进度条, 检查点与 PR, 点一行开和它的窗口。 */
+export function AgentRailList({ items, onPicked }: { items: ChatAgentRailItem[]; onPicked: () => void }) {
+  return (
+    <KitRowGroup empty={false}>
+      {items.map((x) => (
+        <KitRow
+          key={`${x.where ?? ""}:${x.id}`}
+          size="sm"
+          lines={2}
+          title={x.where ? `${x.name} · ${x.where}` : x.name}
+          sub={x.work ? undefined : x.text.startsWith(x.name) ? x.text.slice(x.name.length).replace(/^[:：\s]+/, "") || RAIL_WORKING : x.text}
+          badges={x.work ? [{ text: x.work.state.label, tone: x.work.state.tone, live: x.work.state.key === "working" }] : undefined}
+          below={x.work ? <AgentWorkDetail w={x.work} /> : undefined}
+          media={<KitOrbit running={x.running ?? true}>{x.face}</KitOrbit>}
+          onOpen={x.onOpen ? () => (onPicked(), x.onOpen!()) : undefined}
+        />
+      ))}
+    </KitRowGroup>
+  );
+}
 
 /**
  * 输入框左上角的工作中胶囊 (#773, 取代 #712 的整条轨, 同安卓 ChatWorkRail 跟进): 每个在工作的 Agent 头像都套转动光环 (KitOrbit),
@@ -156,21 +178,7 @@ export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" side="top" className="w-96 p-1" data-agent-rail-pop="">
-          <KitRowGroup empty={false}>
-            {items.map((x) => (
-              <KitRow
-                key={x.id}
-                size="sm"
-                lines={2}
-                title={x.name}
-                sub={x.work ? undefined : x.text.startsWith(x.name) ? x.text.slice(x.name.length).replace(/^[:：\s]+/, "") || RAIL_WORKING : x.text}
-                badges={x.work ? [{ text: x.work.state.label, tone: x.work.state.tone, live: x.work.state.key === "working" }] : undefined}
-                below={x.work ? <AgentWorkDetail w={x.work} /> : undefined}
-                media={<KitOrbit running={x.running ?? true}>{x.face}</KitOrbit>}
-                onOpen={x.onOpen ? () => (setOpen(false), x.onOpen!()) : undefined}
-              />
-            ))}
-          </KitRowGroup>
+          <AgentRailList items={items} onPicked={() => setOpen(false)} />
         </PopoverContent>
       </Popover>
     </div>

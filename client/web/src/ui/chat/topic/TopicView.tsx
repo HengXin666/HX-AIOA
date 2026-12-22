@@ -14,15 +14,15 @@ import { topics, useTopics } from "../../../core/topics";
 import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
 import { MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
-import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type ChatAgentRailItem, type RowAction } from "../../chat-view";
+import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type RowAction } from "../../chat-view";
 import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
 import { agentTag, CONNECT_AGENT } from "../agent-kinds";
 import { AgentConnect } from "../connect/AgentConnect";
 import { isGroupChat } from "../info/model";
 import { useInfoWho } from "../info/who";
-import { AgentFace } from "../AgentFace";
-import { workRail } from "../bot-presence";
+import { railRows, useAgentTalk } from "../agent-rail";
+import { cardsOf } from "../AgentWork";
 import type { ForwardMode } from "../ForwardDialog";
 import { canFavorite, deleteKind } from "../msg-perms";
 import { DeleteConfirm, SelectBar } from "../SelectBar";
@@ -97,7 +97,10 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
   const people = t ? topicPeople(t, []) : [];
   // 只列议题里的 Agent (参与者) 在做什么; 议题外的活在群聊页
   const typing = pres.typing.filter((x) => x.id !== myId && people.some((p) => p.id === x.id));
-  const rail: ChatAgentRailItem[] = workRail(typing).map((r) => ({ id: r.id, name: r.name, text: r.text, running: true, face: <AgentFace channel={channel} sourceId={r.id} name={r.name} size="sm" /> }));
+  // 与群聊页同一个控件 (#1064): 行带进度卡与此刻进度, 点一行开和它的窗口; 只列议题里的 (参与者)
+  const [withTalk, talkDialog] = useAgentTalk();
+  const topicBots = bots?.filter((b) => people.some((p) => p.id === b.id));
+  const rail = withTalk(railRows(channel, typing, topicBots, cardsOf([...(chats.thread(channel)?.items ?? []), ...msgs])));
   const listening = pres.listening.map((l) => l.name);
   const owner = me?.role === "owner";
   const role = meta?.role;
@@ -209,6 +212,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
           )}
         </>
       )}
+      {talkDialog}
       {t && connect && <AgentConnect channel={channel} topic={{ id, title: t.title }} onClose={() => setConnect(false)} canPoll={false} />}
       {t && closing && <CloseTopic topic={t} channel={channel} agents={releasable(bots, id, me?.id, owner)} onClose={() => setClosing(false)} onDone={close} />}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}

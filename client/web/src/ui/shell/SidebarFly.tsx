@@ -6,7 +6,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sideb
 import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
-import { link } from "../../app/router";
+import { link, nav } from "../../app/router";
 import { chats, textOf, titleOf } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
 import { pageAlert } from "../../core/page-alert";
@@ -19,6 +19,10 @@ import { ago } from "../chat/agent-status";
 import { shortTime } from "../ChatList";
 import { KitAvatar, KitOrbit, KitQuiet, KitRow, KitRowGroup } from "../kit";
 import { AgentFace } from "../chat/AgentFace";
+import { railRows, useAgentTalk } from "../chat/agent-rail";
+import { cardsOf } from "../chat/AgentWork";
+import { AgentRailList } from "../chat-view";
+import { ctx, useCtxSnap } from "../../core/ctx";
 import { useBell } from "../bell/use-bell";
 
 // 侧栏的右侧弹层 (#736): 需要我 / 进行中 / 收件箱都从侧栏右缘向右弹出, 只列真数据, 不改当前页; 点里面的一条才跳转
@@ -82,7 +86,11 @@ export function StatusPair() {
   // 进行中 = 在跑的 Agent 任务 + 各群此刻在工作的 Agent (#773), 与左下角同一份, 两处数字一致
   const working = useWorkingAgents();
   const toggle = (f: Exclude<Fly, null>) => setFly(fly === f ? null : f);
+  // 和它的窗口挂在弹层外: 点一行先收起弹层, 窗口还在
+  const [withTalk, talkDialog] = useAgentTalk();
   return (
+    <>
+    {talkDialog}
     <Popover open={fly !== null} onOpenChange={(o) => !o && setFly(null)}>
       <PopoverAnchor asChild>
         <SidebarMenu data-fly-anchor="status" className="flex-row flex-wrap gap-1 group-data-[collapsible=icon]:flex-col">
@@ -92,9 +100,10 @@ export function StatusPair() {
       </PopoverAnchor>
       <PopoverContent side="right" align="start" sideOffset={FLY_OFFSET} className={FLY_CLASS} onInteractOutside={keepOn("status")}>
         {fly === "need" && <NeedList items={need} done={() => setFly(null)} />}
-        {fly === "run" && <RunList tasks={running} working={working} done={() => setFly(null)} />}
+        {fly === "run" && <RunList tasks={running} working={working} withTalk={withTalk} done={() => setFly(null)} />}
       </PopoverContent>
     </Popover>
+    </>
   );
 }
 
@@ -176,7 +185,7 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
   );
 }
 
-function RunList({ tasks, working, done }: { tasks: TaskSnapshot[]; working: { channel: string; entry: PresenceEntry }[]; done: () => void }) {
+function RunList({ tasks, working, withTalk, done }: { tasks: TaskSnapshot[]; working: Working[]; withTalk: WithTalk; done: () => void }) {
   const snap = useFeed();
   // 任务在哪个会话就链到哪, 不知道就链到 Agent 工作台 (中键新标签页, #856); 左键先切项目再收起浮层
   const taskHref = (t: TaskSnapshot) => {
@@ -198,7 +207,7 @@ function RunList({ tasks, working, done }: { tasks: TaskSnapshot[]; working: { c
           </Button>
         }
       />
-      {working.length > 0 && <WorkRows items={working} done={done} />}
+      {working.length > 0 && <WorkRows items={working} withTalk={withTalk} done={done} />}
       {tasks.length ? (
         <KitRowGroup>
           {tasks.map((t) => (
@@ -317,40 +326,29 @@ export function UnreadBadge({ n }: { n: number }) {
 }
 
 
-// 各群此刻在工作的 Agent 一行一个 (#773): 侧栏左下角与 进行中 弹层共用; 点一行进那个群
-function WorkRows({ items, done }: { items: { channel: string; entry: PresenceEntry }[]; done: () => void }) {
+type Working = { channel: string; entry: PresenceEntry };
+type WithTalk = ReturnType<typeof useAgentTalk>[0];
+
+// 各群此刻在工作的 Agent 一行一个 (#773): 侧栏左下角与 进行中 弹层共用, 与输入框左上胶囊同一份行 (#1064);
+// 在读名单按群懒加载, 弹层打开时才读; 名单里还没它的行进那个群
+function WorkRows({ items, withTalk, done }: { items: Working[]; withTalk: WithTalk; done: () => void }) {
   useChats();
-  return (
-    <KitRowGroup empty={false}>
-      {items.map(({ channel, entry }) => {
-        const meta = chats.meta(channel);
-        return (
-          <KitRow
-            key={`${channel}:${entry.id}`}
-            size="sm"
-            lines={2}
-            title={entry.name}
-            sub={[meta ? titleOf(meta) : "", entry.work?.live ?? "工作中"].filter(Boolean).join(" · ")}
-            media={
-              <KitOrbit running>
-                <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
-              </KitOrbit>
-            }
-            href={link("chat", channel)}
-            onOpen={done}
-          />
-        );
-      })}
-    </KitRowGroup>
-  );
+  useCtxSnap();
+  const rows = items.flatMap(({ channel, entry }) => {
+    const meta = chats.meta(channel);
+    return railRows(channel, [entry], ctx.chatBots(channel), cardsOf(chats.thread(channel)?.items), false).map((r) => ({ ...r, ...(meta ? { where: titleOf(meta) } : {}) }));
+  });
+  return <AgentRailList items={withTalk(rows, (r) => () => nav("chat", r.channel))} onPicked={done} />;
 }
 
-// 侧栏左下角头像行上方的全局进度 (#773, 切点 ui.shell.work.global 的 core): 各群此刻在工作的 Agent, 头像都转光环; 点开逐个列出, 点一行进那个群; 没有不画
+// 侧栏左下角头像行上方的全局进度 (#773, 切点 ui.shell.work.global 的 core): 各群此刻在工作的 Agent, 头像都转光环;
+// 点开与输入框左上胶囊同一个弹层 (#1064): 行带进度卡与此刻进度, 点一行开和它的窗口, 在读名单里还没它时进那个群; 没有不画
 const WORK_FACES = 2;
 export function AgentWorkItem() {
   const all = useWorkingAgents();
   const [open, setOpen] = useState(false);
-  if (!all.length) return null;
+  const [withTalk, talkDialog] = useAgentTalk();
+  if (!all.length) return talkDialog;
   const label = `${all.length} 个 Agent 工作中`;
   return (
     <SidebarMenu data-point={POINT_WORK_GLOBAL}>
@@ -368,11 +366,12 @@ export function AgentWorkItem() {
               <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>
             </SidebarMenuButton>
           </PopoverTrigger>
-          <PopoverContent side="right" align="end" sideOffset={12} className="w-80 p-1" data-agent-work-pop="">
-            <WorkRows items={all} done={() => setOpen(false)} />
+          <PopoverContent side="right" align="end" sideOffset={12} className="w-96 p-1" data-agent-work-pop="">
+            {open && <WorkRows items={all} withTalk={withTalk} done={() => setOpen(false)} />}
           </PopoverContent>
         </Popover>
       </SidebarMenuItem>
+      {talkDialog}
     </SidebarMenu>
   );
 }
