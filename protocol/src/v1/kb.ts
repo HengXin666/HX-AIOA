@@ -1,13 +1,13 @@
 import { API_V1 } from "./constants";
 
 // 工作区知识库 (#953, docs/design/workspace-knowledge.md): Agent 用外接令牌检索能引用出处的沉淀。
-// 第一切片只有 AIOA 侧来源: topic (议题卡), handoff (自己的交接包); 机器侧 repo / pr 与群精选 pick 在后续片。
+// AIOA 侧来源: topic (议题卡), handoff (自己的交接包), pick (群精选, #971); 机器侧 repo / pr 在后续片 (#970)。
 // 切点 ws.knowledge.sources 给来源列表, ws.knowledge.search 给命中; 都不建新表, 每次检索 0 行写。
 export const PATH_CTX_KB = `${API_V1}/ctx/kb`;
 export const KB_Q = { q: "q", source: "source", limit: "limit" } as const;
-export const KB_SOURCES = ["topic", "handoff"] as const;
+export const KB_SOURCES = ["topic", "handoff", "pick"] as const;
 export type KbSource = (typeof KB_SOURCES)[number];
-export const KB_SOURCE_LABEL: Record<KbSource, string> = { topic: "议题", handoff: "交接包" };
+export const KB_SOURCE_LABEL: Record<KbSource, string> = { topic: "议题", handoff: "交接包", pick: "群精选" };
 export const KB_LIMIT_DEFAULT = 8;
 export const KB_LIMIT_MAX = 20;
 export const KB_SNIPPET_MAX = 300;
@@ -84,7 +84,19 @@ export function parseKbQuery(sp: URLSearchParams): { q: string; sources?: string
 // 第二切片 (#953): 群里的引用。Agent 发的正文里的 [kb:来源:引用] 由服务端经切点 ws.knowledge.cite 按发消息那把令牌核对后挂进 data.kb;
 // 群里看到的不多于本来能看的: 议题要令牌读得到且就在发到的群才 ok (带标题), 交接包与别的群的议题只给 ok: false。
 export const KB_CITES_MAX = 8;
-export type KbRef = { source: string; ref: string; ok: boolean; title?: string; room?: string; topic?: number };
+export type KbRef = { source: string; ref: string; ok: boolean; title?: string; room?: string; topic?: number; seq?: number };
+
+// 群精选 (#971): 主人标成日报 / 周报的群里, 从别的群精选 (转发) 进来的消息; 引用 [kb:pick:<群>/<seq>]。标题取正文第一行前 40 字。
+export const KB_PICK_TITLE_MAX = 40;
+export const kbPickRef = (room: string, seq: number): string => `${room}/${seq}`;
+export function parseKbPickRef(ref: string): { room: string; seq: number } | null {
+  const m = /^([^/\s]+)\/(\d+)$/.exec(ref);
+  return m ? { room: m[1]!, seq: Number(m[2]) } : null;
+}
+export const kbPickTitle = (text: string): string => {
+  const line = text.trim().split("\n")[0]!.trim();
+  return line.length > KB_PICK_TITLE_MAX ? `${line.slice(0, KB_PICK_TITLE_MAX)}…` : line;
+};
 
 /** 正文里的引用, 去重保序, 最多 KB_CITES_MAX 个。 */
 export function kbRefsOf(text: string): { source: string; ref: string }[] {
@@ -97,15 +109,19 @@ export function kbRefsOf(text: string): { source: string; ref: string }[] {
 // 第三切片 (#953): 两端怎么画 data.kb。正文不改; 气泡下一行: ok 的议题画成可点的引用 (标题), 其余只计数成一行弱提示, 不露来源, id 与内容。安卓 proto/KbRefs.kt 同一规则。
 export const KB_CHIP_LABEL = "引用";
 export const kbHiddenText = (n: number): string => `另有 ${n} 条引用不可见`;
-export type KbChip = { room: string; topic: number; title: string };
+// 可点的引用: 议题带 topic (打开议题), 精选带 seq (定位到那条消息, #971)
+export type KbChip = { room: string; title: string; topic?: number; seq?: number };
 export function kbChips(refs: readonly KbRef[] | undefined): { shown: KbChip[]; hidden: number } {
   const shown: KbChip[] = [];
   const seen = new Set<string>();
   let hidden = 0;
   for (const r of refs ?? []) {
     if (r.ok && r.source === "topic" && r.room && typeof r.topic === "number" && r.title) {
-      const k = `${r.room}/${r.topic}`;
+      const k = `t:${r.room}/${r.topic}`;
       if (!seen.has(k)) (seen.add(k), shown.push({ room: r.room, topic: r.topic, title: r.title }));
+    } else if (r.ok && r.source === "pick" && r.room && typeof r.seq === "number" && r.title) {
+      const k = `p:${r.room}/${r.seq}`;
+      if (!seen.has(k)) (seen.add(k), shown.push({ room: r.room, seq: r.seq, title: r.title }));
     } else hidden++;
   }
   return { shown, hidden };

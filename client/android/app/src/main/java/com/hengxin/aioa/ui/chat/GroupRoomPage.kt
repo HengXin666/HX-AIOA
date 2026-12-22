@@ -237,7 +237,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             else ({
                 androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
                     if (delivery) DeliveryLine(open, m.seq) { chatWith = it to m.text }
-                    if (!kb.empty) KbRefLine(kb, { k -> g.topics.show(k.room, k.topic) })
+                    if (!kb.empty) KbRefLine(kb, { k -> if (k.topic > 0) g.topics.show(k.room, k.topic) else if (k.room == open) g.jumpTo(k.seq) else g.openAt(k.room, k.seq) })
                 }
             })
         },
