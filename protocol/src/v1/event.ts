@@ -7,6 +7,7 @@ import type { MailInfo } from "./mail";
 import type { NavTarget } from "./nav";
 import type { KbRef } from "./kb";
 import type { Reaction } from "./reaction";
+import type { Poll } from "./poll";
 import {
   EVENT_STATUSES,
   KINDS,
@@ -69,6 +70,8 @@ export type EventData = {
   flow?: FlowMark;
   // 群流里的议题卡与结论消息 (#830, topic.ts): 只由服务端填写, 卡随议题改动同 id 重发
   topic?: Topic;
+  // 投票 (#1033 片8, poll.ts): 只由服务端填写, 投票原地改这条
+  poll?: Poll;
   // 系统提示行 (#894, 额度预警与同组切换): 两端画成居中灰字一行 (同 "撤回了一条消息"), 不画头像与气泡; 只由服务端填写
   systemLine?: true;
   // 知识库引用 (#953, kb.ts): 正文里 [kb:来源:引用] 按发消息的令牌核对后的结果; 只由服务端填写

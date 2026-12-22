@@ -249,6 +249,26 @@ export const AOP_POINTS = {
     core: "core:file-upload-pass (server/src/files/api.ts)",
     issue: "#1033",
   },
+  // 投票发起 (#1033 片8): 发进群前过一遍, 可改问题与选项或拦下; user 是发起人 (Agent 来源); core: 在 server/src/polls.ts
+  "message.poll.create": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), user: ctx("ReactionUser"), question: scalar("string"), options: list("string[]"), multi: scalar("boolean") },
+    output: { skip: scalar("boolean?"), question: scalar("string?"), options: list("string[]?"), multi: scalar("boolean?") },
+    core: "core:poll-create-pass (server/src/polls.ts, 协议 parsePollCreate)",
+    issue: "#1033",
+  },
+  // 投票 (#1033 片8): 记票前过一遍, 可改选项或拦下; choices 是选项下标, 空为撤回; core: 在 server/src/polls.ts
+  "message.poll.cast": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), seq: ctx("number"), user: ctx("ReactionUser"), choices: list("number[]") },
+    output: { skip: scalar("boolean?"), choices: list("number[]?") },
+    core: "core:poll-cast-pass (server/src/polls.ts, 协议 applyVote)",
+    issue: "#1033",
+  },
   // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
   "bot.send": {
     run: "server",

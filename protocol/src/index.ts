@@ -103,6 +103,7 @@ export * from "./v1/agent-handoff";
 export * from "./v1/kb";
 export * from "./v1/agent-quota";
 export * from "./v1/reaction";
+export * from "./v1/poll";
 export * from "./v1/agent-line";
 export * from "./v1/thread-multi";
 export * from "./v1/ctx-bridges";
