@@ -28,6 +28,7 @@ test("react: 默认贴 👍 表述收到, 打印这条现在谁贴了 (自己写
     const req = srv.reqs.at(-1);
     assert.deepEqual(req.body, { emoji: "👍" });
     assert.equal(req.headers.authorization, "Bearer hxc_t");
+    assert.equal(req.path, "/api/v1/ctx/events/seq/42/reactions");
     assert.equal(r.stdout, "已给 #42 贴 👍\n#42 的表情:\n👍 2  主人, 我\n🎉 1  小明\n");
   } finally {
     await srv.close();

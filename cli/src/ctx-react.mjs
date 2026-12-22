@@ -1,13 +1,13 @@
 // hxaioa ctx react / reactions (#999 片3): 给群消息贴表情 (学 Telegram 的消息反应, 表述 "收到"), 取消, 看谁贴了; 用外接令牌
-// 接口按 #999 片1 定稿 (#1014, protocol/src/v1/reaction.ts PATH_EVENT_REACTIONS, 服务端 server/src/reactions.ts):
-//   PUT    /api/v1/events/seq/:seq/reactions  { emoji }   贴, 回 { seq, reactions }
-//   DELETE /api/v1/events/seq/:seq/reactions?emoji=       取消, 回 { seq, reactions }
-//   GET    /api/v1/events/seq/:seq/reactions              查, 回 { seq, reactions }
-//   reactions: [{ emoji, users: [{ id, name }] }]; 能不能贴 (群成员, 外接令牌要能在这个群发) 由服务端定
+// 接口同 #999 片1 定稿 (#1014) 的外接令牌版 (protocol/src/v1/reaction.ts PATH_CTX_EVENT_REACTIONS, 服务端 server/src/reactions.ts):
+//   PUT    /api/v1/ctx/events/seq/:seq/reactions  { emoji }   贴, 回 { seq, reactions }
+//   DELETE /api/v1/ctx/events/seq/:seq/reactions?emoji=       取消, 回 { seq, reactions }
+//   GET    /api/v1/ctx/events/seq/:seq/reactions              查, 回 { seq, reactions }
+//   reactions: [{ emoji, users: [{ id, name }] }], 自己是 ctx:<令牌 id>; 能不能贴 (send 权限, 群在令牌范围里) 由服务端定
 import { ApiError } from "./http.mjs";
 
-// 来源 protocol/src/v1/reaction.ts PATH_EVENT_REACTIONS / QUERY_EMOJI
-export const pathReact = (seq) => `/api/v1/events/seq/${seq}/reactions`;
+// 来源 protocol/src/v1/reaction.ts PATH_CTX_EVENT_REACTIONS / QUERY_EMOJI (/api/v1/events 只认账号与接入 key, 外接令牌走 ctx 版)
+export const pathReact = (seq) => `/api/v1/ctx/events/seq/${seq}/reactions`;
 // 表述 "收到" 默认贴这个
 export const DEFAULT_EMOJI = "👍";
 const HINT = `用法: hxaioa ctx react <seq> [表情, 默认 ${DEFAULT_EMOJI}] [--off] [--json] | hxaioa ctx reactions <seq> [--json]`;
