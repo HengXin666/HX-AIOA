@@ -9,6 +9,7 @@ import { ApiError, VERSION, call, enc } from "./http.mjs";
 import { syncHistory } from "./history.mjs";
 import { next } from "./next.mjs";
 import { plan } from "./plan.mjs";
+import { pinCid, reroute } from "./route.mjs";
 import { PATH_AGENT_DONE, PATH_AGENT_ME, PATH_AGENT_TRIGGER, PATH_MESSAGES, hostTimeZone } from "./proto.mjs";
 import { install, installedText, skillGuide } from "./skill.mjs";
 import { feedback } from "./feedback.mjs";
@@ -61,6 +62,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--workspace]   调度: 把网关 Agent 桥接接进群 / 议题, 之后在那里 @ 它派活 (不用 ask 派活)
   hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--link url] [--close 结论]   议题: 列, 读, 改卡
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题
+  hxaioa ctx ... --proxy 出口1,出口2 | --profiles 账号1,账号2   失败分类 (#998): 网络 (断网 / 超时 / 5xx) 换下一个出口重跑, 额度 (429 / 余额) 换下一个账号重跑; 用尽退出码 6 网络, 7 额度, --json 多一行 {ok:false,kind,action,hint}
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
 
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
@@ -74,7 +76,7 @@ const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm"].map((k) => [k, STR])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "apply"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
@@ -219,9 +221,14 @@ const COMMANDS = {
 let hardExit = false;
 const flushed = (s) => new Promise((r) => s.write("", r));
 
+// 失败时换出口 / 账号重跑要用 (#998 片4)
+let args = { values: {}, cmd: "" };
+
 async function main() {
   const { values, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true, strict: true });
   const [cmd, ...rest] = positionals;
+  args = { values, cmd };
+  pinCid(values);
   if (!cmd || cmd === "help" || values.help) return out(HELP);
   if (!COMMANDS[cmd]) throw new ApiError(0, `未知命令: ${cmd}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试; hxaioa help 看全部命令。`);
   hardExit = cmd === "ctx" && rest[0] === "listen";
@@ -238,7 +245,8 @@ async function finish() {
 
 main()
   .catch((e) => {
-    process.stderr.write(`${e instanceof ApiError || e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? e.message : e.stack}\n`);
+    if (e instanceof ApiError) return void (process.exitCode = reroute(e, args.values, args.cmd));
+    process.stderr.write(`${e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? e.message : e.stack}\n`);
     process.exitCode = 1;
   })
   .then(finish);

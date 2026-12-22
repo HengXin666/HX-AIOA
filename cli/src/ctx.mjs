@@ -112,7 +112,7 @@ function topicOf(v, room) {
 
 // 去重键 (#332): 每次调用一个, call 的重试沿用同一个请求体; 脚本重跑要幂等就传同一个 --cid
 function cidOf(v) {
-  if (v.cid === undefined) return randomUUID();
+  if (v.cid === undefined) return process.env.HXAIOA_CID || randomUUID();
   if (!v.cid || v.cid.length > CID_MAX) throw new ApiError(0, `--cid 要是 1 到 ${CID_MAX} 字`);
   return v.cid;
 }

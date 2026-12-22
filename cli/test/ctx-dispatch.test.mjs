@@ -61,7 +61,7 @@ test("ctx ask (#880): 发活卡住超时重试沿用同一个 cid; 服务端 5xx
     assert.ok(cids[0]);
     assert.equal(cids[0], cids[1], "重试沿用同一个 cid");
     const bad = await run(dir, srv.base, ["ctx", "ask", "gw1/bot1", "坏", "--cid", "k1"]);
-    assert.equal(bad.code, 1);
+    assert.equal(bad.code, 6, "5xx 归网络 (#998 片4)");
     const tries = srv.reqs.filter((r) => r.method === "POST" && r.body.text === "坏");
     assert.equal(tries.length, 1, "5xx 不重发");
     assert.equal(tries[0].body.cid, "k1", "--cid 原样带上");

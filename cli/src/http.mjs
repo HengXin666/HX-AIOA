@@ -1,11 +1,12 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
 
-export const VERSION = "0.9.7";
+export const VERSION = "0.9.8";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
-const RETRIES = 5;
+// 换出口 / 账号前自己重试几次; 调度方要快速换时 HXAIOA_RETRIES=0
+const RETRIES = /^\d+$/.test(process.env.HXAIOA_RETRIES ?? "") ? Number(process.env.HXAIOA_RETRIES) : 5;
 const BASE_DELAY_MS = 1000;
 const RAW_TIMEOUT_MS = 30_000;
 // 单次请求超时: 连接卡住也会断开, 按断网走重试 (ctx send 沿用 cid, 重发安全); HXAIOA_TIMEOUT_MS 可改
