@@ -208,16 +208,13 @@ export async function issueAs(c: Site, uid: string, b: Record<string, unknown>):
   const req: GrantReq = { kind, name, scope, perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}), ...(target ? { target } : {}), ...(task ? { task } : {}) };
   // 判重名到这里同步走完; 切面在 core: 落库后才会 await (建 hxoa 令牌), 不影响 #592
   const out = await issueGrant(c.core, { uid, req, minted, now, workspace });
-  // 要了工作区却没有切面接上 (没有启用 hxoa 的账号): 收回刚发的, 不留半条
-  if (workspace && !out.workspace) {
-    await revokeGrant(c.core, out.grant, "workspace");
-    throw conflict(ERR_CTX_NO_WORKSPACE);
-  }
+  // 要了工作区却没接上 (#926): 不整单失败, 授权照发只接消息; 切面给了逐项结果用它, 没有切面 (没启用 hxoa) 记整项跳过
+  const report = out.workspaceReport ?? (workspace && !out.workspace ? [{ name: "工作区", state: "skipped" as const, reason: ERR_CTX_NO_WORKSPACE }] : undefined);
   const url = agentSetupUrl(baseOf(c.url), out.token);
   const prompt = agentSetupLine(url);
   // 经网关代发的不是给主人复制的那句, 是主人口吻的一段: 两样持久工具怎么接好并记住, 令牌直接给, 不附链接 (#659)
   const grant = target ? await deliver(c, out.grant, await deliverText(c, out.grant, out.token)) : out.grant;
-  return { grant, token: out.token, prompt, ...(out.workspace ? { workspace: out.workspace } : {}), ...(target ? { delivered: true } : {}) };
+  return { grant, token: out.token, prompt, ...(out.workspace ? { workspace: out.workspace } : {}), ...(target ? { delivered: true } : {}), ...(report?.length ? { workspaceReport: report } : {}) };
 }
 
 /** 代发的接入说明 (#659): 工作区的登录变量来自切点 agent.grant.login (hxoa 插件给 hxoaBase / hxoaToken), 归档照令牌现算。 */

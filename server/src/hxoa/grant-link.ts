@@ -1,6 +1,7 @@
-import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, type CtxGrant, type Mapping, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, type CtxGrant, type CtxWsItem, type Mapping, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
+import { scopeText } from "../ctx/access";
 import { workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
@@ -12,6 +13,7 @@ import { Serial } from "./session";
 
 const ERR_KIND = "只有用户触发的云 Agent 经映射接入工作区; 本地 Agent 本来就在本机目录里";
 const ERR_NO_MAPPING = "这里没有工作区映射, 先在项目, 域或群的设置里建一条";
+const ERR_WS_SCOPE = "范围是整个工作区 (多个项目), 不经项目映射接工作区";
 const NOT_FOUND = 404;
 const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
@@ -41,6 +43,20 @@ export function wsGranted(core: Core, grant: CtxGrant, links: readonly LinkRow[]
   const g = core.ctx.store.grant(grant.id);
   if (g && !g.workspace) core.ctx.store.update({ ...g, workspace: true });
   return true;
+}
+
+// 逐项结果里绑定的显示名: 备注, 名字, 工作区 id 依次取
+const bindName = (b: WsBind): string => b.note || b.name || b.ws || b.conn;
+
+/** 一把连接令牌都没建成 (#926): 授权留着只接消息, 去掉工作区标记, 之后不当作经映射接入。 */
+function dropWsMark(core: Core, grant: CtxGrant): CtxGrant {
+  const { workspace: _ws, ...rest } = grant;
+  const g = core.ctx.store.grant(grant.id);
+  if (g?.workspace) {
+    const { workspace: _w, ...plain } = g;
+    core.ctx.store.update(plain);
+  }
+  return rest;
 }
 
 // #700 前迁来的关联没记工作区 (ws 空), 算映射的第一个绑定
@@ -74,7 +90,7 @@ const bindKey = (b: Pick<WsBind, "conn" | "ws">) => `${b.conn}\n${b.ws}`;
 
 /** 一条授权 = 外接令牌 + 映射每个绑定一把 hxoa 连接令牌 (#612 P7, #700): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
 export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
-  // 只认要了 workspace 的请求, 其余原样交给下一层; 先找映射再落外接令牌, 哪把连接令牌建失败就收回已建的与外接令牌, 不留半条
+  // 只认要了 workspace 的请求, 其余原样交给下一层 (#926): 接不上工作区不整单失败, 授权照发只接消息, 逐项回结果
   "agent.grant.issue": async (hub, jp, next, ctx) => {
     const x = jp.input;
     if (!x.workspace) return next();
@@ -82,20 +98,27 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const core = ctx.core();
     const place = grantPlace(core, x.req.scope);
     const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
-    if (!m) throw new ApiFail(409, CODE_CONFLICT, ERR_NO_MAPPING);
+    if (!m) {
+      const out = await next({ ...x, workspace: false });
+      return { ...out, workspaceReport: [{ name: scopeText(core, x.req.scope), state: "skipped", reason: place ? ERR_NO_MAPPING : ERR_WS_SCOPE }] };
+    }
     const out = await next({ ...x, req: { ...x.req, workspace: true, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
     const svc = hub.of(m.owner);
+    // 绑定逐个建连接令牌: 建不成的那项跳过并记原因, 已建的与外接令牌都不收回
     const issued: { b: WsBind; id: string; base: string; secret: string }[] = [];
-    try {
-      for (const b of m.binds) issued.push({ b, ...(await svc.issueToken(b.conn, b.ws, labelOf(out.grant))) });
-    } catch (e) {
-      for (const t of issued) await dropLinked(hub, { conn: t.b.conn, tok: t.id, owner: m.owner });
-      if (core.ctx.store.revoke(out.grant.uid, out.grant.id)) core.ctx.revoked(out.grant.id);
-      throw e;
+    const report: CtxWsItem[] = [];
+    for (const b of m.binds) {
+      try {
+        issued.push({ b, ...(await svc.issueToken(b.conn, b.ws, labelOf(out.grant))) });
+        report.push({ name: bindName(b), state: "linked" });
+      } catch (e) {
+        report.push({ name: bindName(b), state: "skipped", reason: `建不了连接令牌: ${e instanceof Error ? e.message : String(e)}` });
+      }
     }
     for (const t of issued) hub.mappings.link({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }, m.owner);
+    if (!issued.length) return { ...out, grant: dropWsMark(core, out.grant), workspaceReport: report };
     hub.status.drop(m);
-    return { ...out, workspace: { tok: issued[0]!.id } };
+    return { ...out, workspace: { tok: issued[0]!.id }, workspaceReport: report };
   },
   "agent.grant.revoke": async (hub, jp, next) => {
     const out = await next();

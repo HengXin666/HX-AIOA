@@ -1,7 +1,7 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf, connectChoiceText, connectScopeHint, connectTopicValues } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
-import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
+import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, connectWsDegraded, connectWsReportText, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel, connectRoute, connectTaskOf } from "@hx-aioa/protocol";
 import { CLOUD_QUOTA_TEXT, CONNECT_PROGRESS_STATUS, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine, connectProgressStatus } from "@hx-aioa/protocol";
 import { targetQuota } from "../info/model";
@@ -71,6 +71,10 @@ ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["send",
 ok(connectTokenBody("local", "1001", "Codex", "codex", {}, true).workspace === undefined, "本地 Agent 不带 workspace");
 ok(connectNoteOf("cloud-user", "hark") === "在 Hark 对话里发需求, 它在那里回复" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "接入后在群里 @ 它下指令", "Hark 标在 Hark 对话里发需求, 其他用户触发与本地 Agent 写在群里 @ 它 (#779)");
 ok(connectNoteIsLimit("cloud-user", "hark") && !connectNoteIsLimit("cloud-user", "grok") && !connectNoteIsLimit("local", "codex"), "只有 Hark 的说明画成提示条");
+// #926: 有跳过项才提示, 逐项写名字与原因
+const wsItems = [{ name: "主仓", state: "linked" as const }, { name: "HX-Home", state: "skipped" as const, reason: "建不了连接令牌: 工作区不在了" }];
+ok(connectWsDegraded(wsItems) && !connectWsDegraded([wsItems[0]!]) && !connectWsDegraded(undefined), "只有跳过项才算降级");
+ok(connectWsReportText(wsItems) === "工作区没全接上, Agent 已照常接入: 主仓 已接入; HX-Home 已跳过 (建不了连接令牌: 工作区不在了)", "逐项写名字与原因");
 ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
 ok(connectCanRotate("网关没送到: Hark 拒绝了请求 (403)", { accountId: "a" }) && !connectCanRotate("网关没送到: x", {}) && !connectCanRotate("别的错", { accountId: "a" }), "网关没送到且有账号才给换 IP 再接入 (#651)");
 ok(connectRetryOf("网关没送到: x", { accountId: "a" }) === "rotate" && connectRetryOf("工作区服务没连上", { accountId: "a" }) === "retry" && connectRetryOf("", { accountId: "a" }) === null && connectRetryOf("别的错") === null, "失败后只有一个重试入口: 网关没送到换 IP, 别的重试接入, 没选账号不变 (#654 盲审)");

@@ -65,13 +65,15 @@ export function ConnectSettings({ kind, product, workspace = false, place = {}, 
 }
 
 /** 切点 ui.connect.workspace (#612 P8, 同安卓 ConnectWorkspaceRow): 群有映射时 "同时接入工作区" 开关, 说明一句话给两份登录; 映射离线时下面一条警告。 */
-export function ConnectWorkspace({ state, on, disabled, onChange }: { state: WorkspaceState; on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+// report: 接入后有工作区项没接上时的逐项说明 (#926), 降级不算失败, 用警示条
+export function ConnectWorkspace({ state, on, disabled, report, onChange }: { state: WorkspaceState; on: boolean; disabled: boolean; report?: string; onChange: (on: boolean) => void }) {
   return (
     <div className="flex flex-col gap-2" data-connect-workspace={state}>
       <KitRowGroup>
         <KitRow size="sm" title={CONNECT_WORKSPACE} sub={CONNECT_WORKSPACE_NOTE} lines={2} actions={<Switch size="sm" aria-label={CONNECT_WORKSPACE} checked={on} disabled={disabled} onCheckedChange={onChange} />} />
       </KitRowGroup>
       {on && state === "offline" && <KitNotice tone="warning">{CONNECT_WORKSPACE_OFFLINE}</KitNotice>}
+      {report && <KitNotice tone="warning">{report}</KitNotice>}
     </div>
   );
 }
