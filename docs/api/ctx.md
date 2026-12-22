@@ -161,7 +161,12 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - CLI 0.7.2 起 `hxaioa ctx send` 自动带 `cause`: `--cause seq` 优先, 其次 `--exec` 子进程里的 `AIOA_CTX_SEQ`, 再其次上一次 `listen` 交出的触发 (存在配置档的 `trigger`)。
 - 发到公开或工作区内公开项目的群时, 颁发账号按 #259 自动加入该项目。
 - 自己发的消息不回推给自己的监听, 不会触发自己。
+- `file` (#1033): 先经下面的 `POST /ctx/files` 传完的文件 id, 一条一个; 消息 `data.file` 带上 `FileRef {id, name, size, mime}`。只认本群或令牌看得到的群里已传完的文件, 别的 400。
 - 返回 `CtxSendResult` = `{"seq": 4516, "ts": 1764781500000}`。
+
+### `POST /api/v1/ctx/files` 与 `POST /api/v1/ctx/files/{id}/commit` (需 `send` 权限, #1033)
+
+外接令牌传文件, 同 `/files` 两步传 (`protocol/src/v1/files.ts`): 请求 `CtxFileCreateRequest` = `{"room": "g_xxx", "name": "截图.png", "size": 20480, "mime"?: "image/png"}`, 群要在令牌范围里 (否则 403), 登记前过切点 `agent.file.upload` (core: 原样放行; 插件回 `skip` 时 403, 正文是它给的 `reason`)。结果 `FileCreated`: 没有 `chunks` 时把整个文件 PUT 到 `upload` (相对路径, 自带票据, 不带令牌); 有 `chunks` (超过 95 MB, 只有 Drive 能收) 时第 i 片 PUT 到 `${upload}&i=<i>`, 回执按序 `POST /ctx/files/{id}/commit {receipts}`, 只有登记它的令牌能提交。大小上限, 存哪与总量由存储路由定, 超了登记时就拒 (413 / 507)。上传者记为 `ctx:<id>`。CLI: `hxaioa ctx send <群> [文字] --file <路径> [--file ...]` (群密钥同 `hxaioa send --file`), 每个文件一条消息, 正文跟第一个文件, 其余正文 `[文件] 名字`; mime 按扩展名, 认不出看文件头; 某个文件失败只报它 (stderr, 退出码 1), 其余照发, 文件全失败时正文单独发出。
 
 ### `POST /api/v1/ctx/working` (需 `read` 权限, #321)
 

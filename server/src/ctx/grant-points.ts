@@ -155,6 +155,8 @@ export type GrantPoints = {
   "agent.quota.switch": { in: { grant: CtxGrant; room: string; cause: QuotaCause; task: string; candidates: QuotaCandidate[] }; out: { to?: string; text?: string; skip?: boolean } };
   // 表情反应 (#999, 契约登记在协议 AOP_POINTS, core: 在 server/src/reactions.ts): on 为真是贴; emoji 换表情, skip 拦下
   "message.reaction.set": { in: { room: string; seq: number; user: ReactionUser; emoji: string; on: boolean }; out: { skip?: boolean; emoji?: string } };
+  // 外接令牌传文件 (#1033, 契约登记在协议 AOP_POINTS, core: 在 server/src/files/api.ts): skip 拦下, reason 回给 Agent
+  "agent.file.upload": { in: { grant: CtxGrant; room: string; name: string; size: number; mime: string }; out: { skip?: boolean; reason?: string } };
   // 群推送机器人发一条 (#718, 契约登记在协议 AOP_POINTS, core: 在 server/src/push-bot/points.ts)
   "bot.send": { in: { bot: SourceInfo; chat: string; payload: PushBotPayload }; out: PushBotSent };
   // 全局消息流 (#1033 片1, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/stream.ts)

@@ -239,6 +239,16 @@ export const AOP_POINTS = {
     core: "core:reaction-pass (server/src/reactions.ts, 协议 applyReaction)",
     issue: "#999",
   },
+  // 外接令牌传文件 (#1033 片3): 登记前过一遍, 可拦下 (reason 是给 Agent 看的原因); 判 send 权限与群在范围里在接口边界; core: 在 server/src/files/api.ts
+  "agent.file.upload": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), name: scalar("string"), size: scalar("number"), mime: scalar("string") },
+    output: { skip: scalar("boolean?"), reason: scalar("string?") },
+    core: "core:file-upload-pass (server/src/files/api.ts)",
+    issue: "#1033",
+  },
   // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
   "bot.send": {
     run: "server",

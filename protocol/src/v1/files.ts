@@ -1,3 +1,5 @@
+import { API_V1 } from "./constants";
+
 // 文件: 字节放 R2 或 HX-CF-Drive (按主人的存储路由, 见下), 元数据放 Hub 的库; 消息里只带引用
 // 上传两步: POST /files 登记拿到带票据的上传地址, 再把字节 PUT 过去 (由 Worker 直接写 R2, 不经过 DO)
 // 下载: GET /files/{id}/link 换一条 24 小时内有效的地址, 由 Worker 直接从 R2 读; 客户端下载一次后本地永久缓存
@@ -23,6 +25,11 @@ export type FileChunks = { size: number; count: number };
 export type FileCreated = { file: FileRef; upload: string; expires: number; chunks?: FileChunks };
 export type FileChunkReceipt = { receipt: string };
 export type FileCommitRequest = { receipts: string[] };
+// 外接令牌传文件 (#1033 片3): 同 /files 两步传与分片提交, 群是 room (要 send 权限, 群在令牌范围里), 登记前过切点 agent.file.upload; 结果同 FileCreated
+export const PATH_CTX_FILES = `${API_V1}/ctx/files`;
+export const PATH_CTX_FILE_COMMIT = `${PATH_CTX_FILES}/{id}/commit`;
+export type CtxFileCreateRequest = { room: string; name: string; size: number; mime?: string };
+export const POINT_FILE_UPLOAD = "agent.file.upload";
 /**
  * TG 直连 (主人设备, 设置里开了 storage.direct): 换地址时带 ?direct=1, Drive 上的文件多给分片清单。
  * 手机用自己保存的 Bot 令牌按 bot 对上, getFile 后从 TG 并发下载每片, 按 chunkSize 写到对应偏移;

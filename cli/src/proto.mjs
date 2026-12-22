@@ -13,6 +13,11 @@ export const PATH_AGENT_PLAN = `${API}/chat-agent/plan`;
 // 来源 protocol/src/v1/trigger.ts
 export const TRIGGER_TZ_MAX = 64;
 export const PATH_MESSAGES = `${API}/messages`;
+// 文件 (#1033 片3): 群密钥按 channel 登记, 外接令牌按 room 登记; 两步传与分片提交同 Web
+export const PATH_FILES = `${API}/files`;
+export const PATH_FILE_COMMIT = `${PATH_FILES}/{id}/commit`;
+export const PATH_CTX_FILES = `${API}/ctx/files`;
+export const PATH_CTX_FILE_COMMIT = `${PATH_CTX_FILES}/{id}/commit`;
 // 来源 protocol/src/v1/feed-signal.ts
 export const PATH_FEED_SIGNALS = `${API}/feed/signals`;
 // 来源 protocol/src/v1/topic.ts (#830)
@@ -20,7 +25,7 @@ export const TOPIC_STATUS_TEXT = { open: "进行中", done: "已结", dropped: "
 export const TOPIC_FIELD_TEXT = { title: "标题", goal: "目标", now: "现在", story: "来龙去脉", conclusion: "结论", refs: "引用", links: "关联", status: "状态" };
 export const SKILL_GIT_BASE = "https://raw.githubusercontent.com";
 // 官方 release (#166): 只从 GitHub 下载, 校验和也只从 GitHub 拿
-export const CLI_VERSION = "0.9.11";
+export const CLI_VERSION = "0.9.12";
 // 外接令牌读接口 max_chars=0 是全文, 与协议 CTX_FULL_CHARS 一致 (#872)
 export const CTX_FULL_CHARS = 0;
 export const SKILL_REPO = "HengXin666/HX-AIOA";

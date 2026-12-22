@@ -2,6 +2,7 @@
 // hxaioa: HX-AIOA Agent 命令行。配置一次 (login), 之后直接收发消息, 长连监听; 装了 skill 的 Agent 一轮用 next / send --covers / done
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { ctx } from "./ctx.mjs";
 import { configPath, loadConfig, loadState, saveConfig, saveHead } from "./config.mjs";
 import { print } from "./format.mjs";
@@ -10,7 +11,7 @@ import { syncHistory } from "./history.mjs";
 import { next } from "./next.mjs";
 import { plan } from "./plan.mjs";
 import { pinCid, reroute } from "./route.mjs";
-import { PATH_AGENT_DONE, PATH_AGENT_ME, PATH_AGENT_TRIGGER, PATH_MESSAGES, hostTimeZone } from "./proto.mjs";
+import { PATH_AGENT_DONE, PATH_AGENT_ME, PATH_AGENT_TRIGGER, PATH_FILES, PATH_FILE_COMMIT, PATH_MESSAGES, hostTimeZone } from "./proto.mjs";
 import { install, installedText, skillGuide } from "./skill.mjs";
 import { feedback } from "./feedback.mjs";
 import { update } from "./updates.mjs";
@@ -40,7 +41,8 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa login <服务地址> <密钥>   保存配置 (${configPath}, 权限 600) 并验证
   hxaioa me                        我是谁: 名字, 本群, 可读的群
   hxaioa guide [--ack]             装了 skill: 打印 SKILL.md 与简报; 没装: 打印专属指令, --ack 顺带报到
-  hxaioa send <文字|->  [-c 群] [--reply seq] [--title 标题] [--html 文件] [--priority need_me|worth_reading] [--covers seq,...]
+  hxaioa send <文字|->  [-c 群] [--reply seq] [--title 标题] [--html 文件] [--priority need_me|worth_reading] [--covers seq,...] [--file 路径 ...]
+                                   --file 可写多次: 每个文件一条消息, 正文跟第一个文件走; 自动判类型, 大文件分片; 失败逐个报, 退出码 1
   hxaioa read  [-c 群] [--new] [--since seq] [--before seq] [--limit n] [--json]
   hxaioa watch [-c 群] [--all] [--once] [--timeout 秒] [--window 秒] [--any] [--exec 命令] [--json] [--mine] [--interval 秒]
   hxaioa memory [--add 一句话] [--set 全文|-]   长期记忆 (存服务端, 最多 4000 字)
@@ -62,7 +64,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx watch [--mention-only] [--room 群,群] [--topic id] [--from 名字] [--kind 类型] [--cursor n] [--exec 命令]   全局消息流 (#1033): 一条连接收令牌可读的所有群, 一行一条 NDJSON;
                                    与上面单群 watch (群密钥) 和 ctx listen (只等一条 @ 就退出) 不同, 常驻不退出; 详见 hxaioa ctx
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
-  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id]   不带子命令看完整用法
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id] [--file 路径 ...]   不带子命令看完整用法
   hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--workspace]   调度: 把网关 Agent 桥接接进群 / 议题, 之后在那里 @ 它派活 (不用 ask 派活)
   hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--link url] [--close 结论]   议题: 列, 读, 改卡
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题
@@ -86,10 +88,12 @@ const STR = { type: "string" };
 const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
-  ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
+  ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "dedupe"].map((k) => [k, STR])),
   ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "apply", "mention-only"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
+  // send / ctx send 可多个; report 取最后一个
+  file: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
   version: { ...BOOL, short: "v" },
 };
@@ -163,14 +167,23 @@ const COMMANDS = {
     throw new ApiError(0, "用法: hxaioa todo add|set|done ...");
   },
   async send(cfg, v, [text]) {
-    const body = { text: text === "-" || text === undefined ? stdin() : text };
+    const files = v.file ?? [];
+    const body = { text: text === "-" || (text === undefined && !files.length) ? stdin() : (text ?? "") };
     if (v.channel) body.channel = v.channel;
     if (v.reply) body.reply = num(v.reply);
     if (v.title) body.title = v.title;
     if (v.priority) body.priority = v.priority;
     if (v.html) body.html = readFileSync(v.html, "utf8");
     if (v.covers) body.covers = seqs([v.covers]);
-    out(await call(cfg, "POST", PATH_MESSAGES, body));
+    if (!files.length) return out(await call(cfg, "POST", PATH_MESSAGES, body));
+    // 标题, html, covers 只跟第一条; 文件登记到 -c 给的群, 没给是本群
+    const { title, html, covers, ...each } = body;
+    const first = { ...(title ? { title } : {}), ...(html ? { html } : {}), ...(covers ? { covers } : {}) };
+    const upload = (f) => uploadFile(cfg, { create: PATH_FILES, commit: PATH_FILE_COMMIT }, v.channel ? { channel: v.channel } : {}, f);
+    const post = (t, file, i) => call(cfg, "POST", PATH_MESSAGES, { ...each, ...(i ? {} : first), text: t, ...(file ? { file } : {}) }, { retry5xx: false });
+    const r = await sendWithFiles({ files, text: body.text.trim() ? body.text : "", upload, post });
+    out(v.json ? r : r.sent);
+    return reportFailed(r.failed);
   },
   async read(cfg, v) {
     const ch = await channelOf(cfg, v);
@@ -217,7 +230,7 @@ const COMMANDS = {
   delete: (cfg, v, [seq]) => call(cfg, "DELETE", `/api/v1/events/seq/${num(seq)}?mode=delete`).then(out),
   async report(cfg, v) {
     if (!v.title) throw new ApiError(0, "report 需要 --title");
-    const data = { title: v.title, ...(v.summary ? { summary: v.summary } : {}), ...(v.file ? { markdown: readFileSync(v.file, "utf8") } : {}) };
+    const data = { title: v.title, ...(v.summary ? { summary: v.summary } : {}), ...(v.file?.length ? { markdown: readFileSync(v.file.at(-1), "utf8") } : {}) };
     out(await call(cfg, "POST", "/api/v1/events", { kind: "report", data, ...(v.dedupe ? { dedupeKey: v.dedupe } : {}), ...(v.channel ? { channel: v.channel } : {}) }));
   },
   async api(cfg, v, [method, path, body]) {

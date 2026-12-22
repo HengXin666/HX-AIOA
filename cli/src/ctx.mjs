@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
+import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { awaitReply } from "./ctx-await.mjs";
 import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
 import { BRIDGES_SUB } from "./ctx-bridges.mjs";
@@ -14,7 +15,7 @@ import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { streamWatch } from "./ctx-watch.mjs";
 import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
-import { CTX_FULL_CHARS, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
+import { CTX_FULL_CHARS, PATH_CTX_FILES, PATH_CTX_FILE_COMMIT, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
 import { workspaces } from "./workspaces.mjs";
 
 const FORMAT_TEXT = "text";
@@ -64,7 +65,9 @@ const USAGE = `用法:
   hxaioa ctx working --room <群> [--off]
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--interval 秒]
                                    派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 断网自动重试
-  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id]
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id] [--file 路径 ...]
+                                   --file 可写多次: 每个文件一条消息, 正文跟第一个文件走; 图片与普通文件自动判类型, 大文件按服务端给的分片传;
+                                   某个文件失败只报它 (stderr, 退出码 1), 其余照发; 上限与存哪由服务端定
 ${REACT_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
@@ -325,7 +328,8 @@ const SUB = {
   },
   async send(p, v, [room, text]) {
     need(room, "群");
-    const body = { room, text: text === "-" || text === undefined ? readFileSync(0, "utf8") : text };
+    const files = v.file ?? [];
+    const body = { room, text: text === "-" || (text === undefined && !files.length) ? readFileSync(0, "utf8") : (text ?? "") };
     if (v.reply) body.reply = seqArg(v.reply);
     const mentions = mentionsArg(v.mention);
     if (mentions.length) body.mentions = mentions;
@@ -334,6 +338,7 @@ const SUB = {
     const topic = topicOf(v, room);
     if (topic) body.topic = topic;
     body.cid = cidOf(v);
+    if (files.length) return sendFiles(ready(p), v, body, files);
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
     if (v.json) return json({ ...r, cid: body.cid });
     out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}${receipt({ ...r, cid: body.cid }, "发")}`);
@@ -369,6 +374,16 @@ const SUB = {
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */
 export const CTX_COMMANDS = Object.keys(SUB);
 export { USAGE as CTX_USAGE };
+
+// 带文件发 (#1033 片3): 第 i 条的去重键是 cid#i, 重跑沿用同一个 cid 不会重复落库
+async function sendFiles(cfg, v, body, files) {
+  const upload = (f) => uploadFile(cfg, { create: PATH_CTX_FILES, commit: PATH_CTX_FILE_COMMIT }, { room: body.room }, f);
+  const post = (text, file, i) => call(cfg, "POST", `${PATH_CTX}/send`, { ...body, text, cid: i ? `${body.cid}#${i}`.slice(-CID_MAX) : body.cid, ...(file ? { file } : {}) });
+  const r = await sendWithFiles({ files, text: body.text.trim() ? body.text : "", upload, post });
+  if (v.json) json(r);
+  else for (const m of r.sent) out(`已发送 #${m.seq}${m.file ? ` 附件 ${m.file.name} (${m.file.mime})` : ""}${m.dup ? " (重发, 回原来那条)" : ""}`);
+  return reportFailed(r.failed);
+}
 
 export async function ctx(v, [sub, ...args]) {
   if (!sub) return out(USAGE);

@@ -1,5 +1,6 @@
 import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
+import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
@@ -21,6 +22,7 @@ const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外
 const ERR_MENTIONS = "mentions 需为账号 id 或 ctx:<id> 的列表";
 const ERR_TOPIC = "topic 须是议题 id";
 const ERR_TOPIC_OUT = "它只能发进接入它的议题";
+const ERR_FILE = "file 须是文件 id";
 // 一回合最多几张卡 (一张装满 MAX_CARD_BYTES 另起); 卡里还没有正文时的摘要
 const TURN_CARDS_MAX = 20;
 const TURN_EMPTY = "…";
@@ -36,9 +38,10 @@ function parse(raw: unknown): CtxSendRequest {
   if (b.mentions !== undefined && !Array.isArray(b.mentions)) throw bad(ERR_MENTIONS);
   if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
   if (b.topic !== undefined && !seqOk(b.topic)) throw bad(ERR_TOPIC);
+  if (b.file !== undefined && !(typeof b.file === "string" && b.file)) throw bad(ERR_FILE);
   // 机器人不能 @全体
   const mentions = parseMentions(b.mentions)?.filter((m) => m !== MENTION_ALL);
-  return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}), ...(seqOk(b.topic) ? { topic: b.topic } : {}) };
+  return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}), ...(seqOk(b.topic) ? { topic: b.topic } : {}), ...(typeof b.file === "string" ? { file: b.file } : {}) };
 }
 
 /** 回帖默认进它回应的那条触发所在的议题 (#830): 原因取 cause, 没给取本令牌在本群最近一次送达的触发。 */
@@ -80,6 +83,10 @@ export async function send(c: CtxReq): Promise<Response> {
   if (typeof input === "string") throw bad(input);
   input.channel = body.room;
   const core = c.core;
+  // 附件 (#1033): 先经 ctx/files 传完; 只认本群或令牌看得到的群里的文件
+  const file = attachRef(core, body.file, (grp) => grp === body.room || rd.sees(grp));
+  if (typeof file === "string") throw bad(file);
+  if (file && input.kind === "event") input.data = { ...input.data, file };
   const source = await ctxSource(core, g, body.room);
   const mentions = new Set(body.mentions);
   let ref: Envelope | null = null;

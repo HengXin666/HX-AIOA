@@ -496,8 +496,8 @@ export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 // mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)
 // cause: 这条回帖回应的触发 seq (#330), 接力深度按它算; 不给时按本令牌在本群最近一次送达的触发
 // cid: 超时重发的去重键 (#332), 同一机器人同一群窗口内同 cid 只落一条, 重复的回原来那条
-// topic: 发进哪个议题 (#830); 不给时取它回应的那条触发所在的议题
-export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string; topic?: number };
+// topic: 发进哪个议题 (#830); 不给时取它回应的那条触发所在的议题; file: 先经 PATH_CTX_FILES 传完的文件 id (#1033), 一条一个
+export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string; topic?: number; file?: string };
 export const CTX_CID_MAX = 128;
 // dup (#998): 同 cid 重发, 回原来那条的 seq, 没有再落库
 export type CtxSendResult = { seq: number; ts: number; dup?: true };
