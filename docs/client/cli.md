@@ -9,7 +9,8 @@
 ### 维护方式
 
 - 真源是代码: 顶层命令是 `cli/src/main.mjs` 的 `COMMANDS`, 外接令牌子命令是 `cli/src/ctx.mjs` 的 `SUB` (导出名单 `CTX_COMMANDS`)。
-- 加 / 删 / 改名一个命令, 同一个提交里改三处: 代码, help 文字 (`HELP` 或 ctx 的 `USAGE`), 本节。
+- 加 / 删 / 改名一个命令, 同一个提交里改四处: 代码, help 文字 (`HELP` 或 ctx 的 `USAGE`), 本节, 能力登记表 `protocol/src/v1/ops-agent.ts` (`server/test/ops.test.ts` 核对两份命令名单, 漏登记即红)。
+- 给人看的版本是 Web 文档页 `#/docs/agent` (我的 → Agent 能力, #1042): 每个能力的权限含义, 推还是拉, 每次几个 CF 请求, 多久知道结果, 也列出人能做但 Agent 暂不可用的; 内容只来自登记表 `protocol/src/v1/ops.ts`。
 - `cli/test/help.test.mjs` 遍历两份名单, 断言每个命令都出现在 `hxaioa help`, `hxaioa ctx` 和本节里, 漏写一处单测就红, 门禁不过。所以清单不再靠人肉整理。
 - 版本号: `hxaioa version`, `hxaioa --version`, `hxaioa -v` 只打印一行纯版本号 (如 `0.9.11`), 来自 `cli/src/http.mjs` 的 `VERSION`; 它与 `cli/src/proto.mjs` 的 `CLI_VERSION`, 核心 skill 的 `cli` 字段由 `commands.test.mjs` 锁成一致, 发版 tag 是 `cli-v<版本>`。脚本取版本用 `hxaioa --version`, 不要解析 help 首行。
 
