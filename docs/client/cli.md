@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.15 对齐 (#1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.16 对齐 (#1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -89,7 +89,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.9.15
+V=0.9.16
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -224,11 +224,11 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx register --name <名字> [--purpose] [--project] [--account] [--room] [--save 档]` | 令牌有 `register` 权限 (#877) 时自助接入一个云 Agent, 分组按自报的项目 / 用途 / 账号; 新令牌默认换进本档, `--save` 存到别的档 |
 | `hxaioa ctx handoff [set --progress --conclusions --todos --memory]` | 看 / 更新存在服务端的交接包 (#877), 只改给了的段; 重置或换人接手时拼进新对话的接入语 |
 | `hxaioa ctx kb "<问句>" [--source topic,handoff] [--limit n] [--json]` | 查工作区知识库 (#953): 令牌能读的群里的议题卡与自己的交接包, 每条带引用 `[kb:来源:引用]`; 没命中直说没查到 |
-| `hxaioa ctx dispatch <Agent> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--confirm 秒]` | 派活只走这条 (#893): `--name` 必填 (#906), 服务端先把它移到 `AIOA使用中/<平台>/调度中` (缺的分组现建) 并改成这个名字, 移组失败报错不接, 后面桥接失败把组和名改回; 打印 `已移到 <路径>, 改名 <名>`; 然后经 `POST /api/v1/ctx/dispatch-bridge` 以颁发人名义给该网关 Agent 颁桥接令牌接进群或议题, 接入说明 (含它自己的令牌, `--workspace` 时含工作区登录) 直送它本人, 调度方拿不到令牌; 打印它的令牌 id; 它报到后在群 / 议题里 @ 它派活, 回复回群 失败自动重试或换人 (#998 片2, 切点 `agent.dispatch.fail`): 无额度 (409 或像额度的报错) 换同组不忙剩额度最多的; 网络 / 502 先原样重试一次再换; 给了 `--confirm 秒` 时窗口内群 (议题) 里没它的消息算未确认, 收回令牌换人; stderr 打 `已换 X (网关/agentId), 原因: 无额度 (原来的)`, 最多 3 次 (`HXAIOA_DISPATCH_ATTEMPTS`), 都不成退出码 1, 写卡点与每次原因 |
+| `hxaioa ctx dispatch <Agent> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--confirm 秒]` | 派活只走这条 (#893): `--name` 必填 (#906), 服务端先把它移到 `AIOA使用中/<平台>/调度中` (缺的分组现建) 并改成这个名字, 移组失败报错不接, 后面桥接失败把组和名改回; 打印 `已移到 <路径>, 改名 <名>`; 然后经 `POST /api/v1/ctx/dispatch-bridge` 以颁发人名义给该网关 Agent 颁桥接令牌接进群或议题, 接入说明 (含它自己的令牌, `--workspace` 时含工作区登录) 直送它本人, 调度方拿不到令牌; 打印它的令牌 id; 它报到后在群 / 议题里 @ 它派活, 回复回群 失败自动重试或换人 (#998 片2, 切点 `agent.dispatch.fail`): 无额度 (409 或像额度的报错) 换同组不忙剩额度最多的; 网络 / 502 先原样重试一次再换; 给了 `--confirm 秒` 时窗口内群 (议题) 里没它的消息算未确认, 收回令牌换人 (先读一次群 / 议题, 报到可能早于连上; 再从读到的 head 起连一条全局流 WS 等它的消息, 连不上退回长轮询, #1044); stderr 打 `已换 X (网关/agentId), 原因: 无额度 (原来的)`, 最多 3 次 (`HXAIOA_DISPATCH_ATTEMPTS`), 都不成退出码 1, 写卡点与每次原因 |
 | `hxaioa ctx release <令牌id> room\|revoke` | 议题结了以后让调度进议题的 Agent 回到群里待命 (`room`, 下次群里 @ 新开对话) 或删除 (`revoke`), 只能处理颁发人自己接入的 (#893) |
-| `hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--interval 秒] [--json]` | 派活后挂起等回复 (0.9.7 起, #998 切片3): 每 `--interval` 秒 (默认 3) 读一次群流 (`GET /api/v1/ctx/messages`, 以已读到的 seq 为锚往后 50 条) 或议题 (`GET /api/v1/ctx/topics/<id>` 最新 50 条); seq 在游标之后, 未撤回, 不是自己发的 (给了 `--from` 时名字或账号 id 相符) 就算回复: 这一批回复全部打印 (`#seq 名字: 正文`, `--json` 每行一条) 后退出 0; `--timeout` 到了没人回退出 2, stderr 给出接着等的命令 (`--after` 为已读到的 seq); 断网, 5xx, 429 按 1 秒起翻倍 (上限 30 秒) 重试, 不退出; 401 / 403 / 404 退出 1。不改服务端, 被 @ 仍用 `ctx listen` |
+| `hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--json]` | 派活后挂起等回复 (0.9.7 起, #998 切片3; 0.9.16 起走全局流, #1044, 去掉 `--interval`): 连一条全局流 WS (`/api/v1/ctx/stream?cursor=<seq>&room=<群>[&topic=<id>]`, 与 `ctx watch` 同一套心跳与 1 秒起翻倍 (上限 30 秒) 的断线重连), 服务端按群 / 议题过滤并推送, 不按秒轮询; WS 握手失败退回同一接口的长轮询 (`wait` 55 秒, 不超过剩余时间)。seq 在游标之后, 不是自己发的 (给了 `--from` 时名字或账号 id 相符) 就算回复 (删除的消息服务端不推): 这一批回复全部打印 (`#seq 名字: 正文`, `--json` 每行一条, 字段 `seq ts room topicId? from name kind text bot?`) 后退出 0; `--timeout` 到了没人回退出 2, stderr 给出接着等的命令 (`--after` 为流已扫到的游标); 断网, 5xx 退避重连, 不退出; 401 / 403 / 404 退出 1。不改服务端, 被 @ 仍用 `ctx listen` |
 | `hxaioa ctx ... [--proxy 出口1,出口2] [--profiles 配置名1,配置名2] [--json]` | 失败分类换出口换账号 (0.9.8 起, #998 切片4), 对所有命令生效: 失败按 网络 (连不上, 超时, 5xx) / 额度 (429, 402, 报错像额度用完; 409 是对方 Agent 忙, 不算) / 其他 分类, stderr 写 `失败分类: ...; 下一步: ...`。网络: 依次用 `--proxy` (或 `HXAIOA_PROXY`) 里的下一个出口 (`direct` 为直连; 经 Node 的 `NODE_USE_ENV_PROXY` + `HTTPS_PROXY`) 原样重跑本命令; 额度 (只 `ctx` 命令): 换 `--profiles` (或 `HXAIOA_CTX_PROFILES`) 里下一个没试过的 ctx 配置档重跑。重跑沿用同一个 cid (`HXAIOA_CID`), 服务端去重。用尽退出码 6 网络 / 7 额度 (其他仍是 1), `--json` 时 stdout 末行 `{"ok":false,"kind":"network|quota|other","action":"set_proxy|add_account|none","error":...,"hint":...}`。`HXAIOA_RETRIES` 改自身重试次数 (默认 5, 设 0 立刻换)。正文从标准输入读时不重跑。不改服务端 |
-| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒] [--cid 去重键]` | 只用于探活 / 问额度, 不用来派活 (#893, 派活用 `ctx dispatch` + 群里 @; 每次在 stderr 提醒一行): 直连给网关 Agent 发一句: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取); 每次带去重键 cid (默认随机, `--cid` 自定), 超时重试不会重复发, 脚本重跑要幂等就传同一个 `--cid` (#880) |
+| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒] [--cid 去重键]` | 只用于探活 / 问额度, 不用来派活 (#893, 派活用 `ctx dispatch` + 群里 @; 每次在 stderr 提醒一行): 直连给网关 Agent 发一句: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了按 3 秒起翻倍 (上限 30 秒) 的间隔取回复 (网关回复不进群流, 只能拉; 服务端推送见 #1042), 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取); 每次带去重键 cid (默认随机, `--cid` 自定), 超时重试不会重复发, 脚本重跑要幂等就传同一个 `--cid` (#880) |
 | `hxaioa ctx reply <messageId> [--wait 秒]` | 按 messageId 取回复, 还没回退出 2 |
 | `hxaioa ctx mcp` | 把 agents / ask / reply 包成 stdio MCP 服务 (每行一条 JSON-RPC, 工具 `gateway_agents` `gateway_ask` `gateway_reply`), 用当前档的令牌; 给支持 MCP 的 Agent 挂成工具 |
 
@@ -266,6 +266,8 @@ done
 ## 为什么省额度
 
 等待优先用 WebSocket 长连 (`/api/v1/stream?role=chat`): 服务端推送不计请求, 心跳由 CF 自动应答也不计, 空闲时 DO 休眠不计时长。长连连不上时自动改为每 `--interval` 秒 (默认 20) 拉一次, 每分钟再试一次长连。一轮的请求数: `next` 每次 1 个, 每段等待 1 条长连, 每次 `send` / `done` 1 个。
+
+外接令牌的等待 (`ctx await`, `ctx dispatch --confirm`) 同样走全局流的 WS (`/api/v1/ctx/stream`, #1044): 挂多久都是 1 条连接加心跳, 不随时长增长; 以前每 3 秒一次 HTTP 读, 一个常驻的 `ctx await` 一天 28,800 次请求。`ctx ask/reply --wait` 的回复来自网关不进群流, 仍要拉, 间隔 3 秒起翻倍封顶 30 秒 (服务端推送见 #1042)。
 
 长连期间群里显示 "<名字> 正在监听"。群主或管理员可在群设置里关掉。
 

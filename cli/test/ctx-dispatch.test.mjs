@@ -44,6 +44,20 @@ test("ctx agents 列出; ask 按名字找到 Agent 发活, --wait 取到回复; 
   }
 });
 
+test("ask/reply --wait (#1044): 网关回复不进群流, 3 秒起翻倍退避, 到点再取一次就返回", async () => {
+  const { waitReply } = await import("../src/ctx-dispatch.mjs");
+  const at = [];
+  const srv = await fakeServer((r) => (r.path === `${CTX}/dispatch/m1` ? (at.push(Date.now()), { json: { messageId: "m1", pending: true } }) : undefined));
+  try {
+    const r = await waitReply({ server: srv.base, key: "hxc_t" }, "m1", 10);
+    assert.equal(r.pending, true);
+    const gaps = at.slice(1).map((t, i) => Math.round((t - at[i]) / 1000));
+    assert.deepEqual(gaps, [3, 6, 1]);
+  } finally {
+    await srv.close();
+  }
+});
+
 test("ctx ask (#880): 发活卡住超时重试沿用同一个 cid; 服务端 5xx 不重发", async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let n = 0;

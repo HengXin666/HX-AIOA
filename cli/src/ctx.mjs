@@ -66,8 +66,8 @@ const USAGE = `用法:
                                    与 ctx listen 的区别: listen 只等 @ 我的一条触发包就退出; 与 hxaioa watch 的区别: 那个是群密钥, 只看本群
                                    最小监听脚本: hxaioa ctx watch --mention-only --exec 'jq -r "\\(.roomTitle) #\\(.seq) \\(.fromName): \\(.text)"'
   hxaioa ctx working --room <群> [--off]
-  hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--interval 秒]
-                                   派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 断网自动重试
+  hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]
+                                   派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 只连一条全局流 WS 等推送, 不按秒轮询 (#1044), 断线自动重连
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id] [--file 路径 ...]
                                    --file 可写多次: 每个文件一条消息, 正文跟第一个文件走; 图片与普通文件自动判类型, 大文件按服务端给的分片传;
                                    某个文件失败只报它 (stderr, 退出码 1), 其余照发; 上限与存哪由服务端定
@@ -86,9 +86,9 @@ ${PIN_USAGE}
   hxaioa ctx bridges [--json]          桥接 Agent 监控 (#998): 每个一行 群 / 议题, 状态 (待确认 / 进行中 / 空闲 / 超时未回复 / 异常), 派活 #seq, 最后活动, 网关忙闲与额度; --json 给轮询
   hxaioa ctx agents [--quota] [--group 分组路径] [--platform 平台] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --quota 带额度 (最多等 20 秒, 慢了先出不带额度的列表并标未知), --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --platform 只列这个平台 (如 hark), --full 只列额度满的, --flat 不画树每行带分组)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
-  hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--cid 去重键] [--confirm 秒]   派活只走这条 (同 cid 只接一次, #998): 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893); 无额度 / 网络 / 502 / --confirm 秒内没报到时自动重试或换同组空闲有额度的下一个, 打印 已换 X 原因, 最多 3 次, 都不成退出码 1 并写卡点 (#998)
+  hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--cid 去重键] [--confirm 秒]   派活只走这条 (同 cid 只接一次, #998): 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893); 无额度 / 网络 / 502 / --confirm 秒内没报到 (等报到走全局流 WS, #1044) 时自动重试或换同组空闲有额度的下一个, 打印 已换 X 原因, 最多 3 次, 都不成退出码 1 并写卡点 (#998)
   hxaioa ctx release <令牌id> room|revoke   议题结了: 让调度进议题的 Agent 回到群里待命, 或删除
-  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @); 同一 cid 只发一次, --wait 每 3 秒取一次回复 (没等到退出码 2)
+  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @); 同一 cid 只发一次, --wait 等回复, 3 秒起翻倍退避封顶 30 秒取一次 (没等到退出码 2)
   hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
   hxaioa ctx mcp                    以上包成 stdio MCP 服务 (工具 gateway_agents / gateway_agent_rename / gateway_agent_move / gateway_ask / gateway_reply)
   通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)

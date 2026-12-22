@@ -13,7 +13,9 @@ export const PATH_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
 const pathRelease = (id) => `${PATH_CTX}/grants/${enc(id)}/release`;
 const RELEASE_ACTIONS = ["room", "revoke"];
 const ASK_NOT_DISPATCH = "提醒: ask 只用于探活 / 问额度, 派活用 hxaioa ctx dispatch <Agent> --room <群> [--topic id], 接好后在群里 @ 它 (#893)";
+// 网关回复不进群流, 只能拉: 3 秒起翻倍, 封顶 30 秒 (#1044; 服务端推送见 #1042)
 const POLL_MS = 3000;
+const POLL_MAX_MS = 30_000;
 // 发活要等网关受理 (服务端单次 20 秒, 被拒换 IP 最多再试 3 次): 单次超时放宽, 免得还在发就掐断重发 (#880); HXAIOA_SEND_TIMEOUT_MS 可改
 const SEND_TIMEOUT_MS = Number(process.env.HXAIOA_SEND_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_SEND_TIMEOUT_MS) : 120_000;
 // 与服务端 CTX_CID_MAX 一致
@@ -166,10 +168,11 @@ export const receipt = (r, what) => (r.dup ? ` (同 cid ${r.cid} 已${what}过, 
 
 export async function waitReply(p, messageId, seconds) {
   const until = Date.now() + seconds * 1000;
-  for (;;) {
+  for (let gap = POLL_MS; ; gap = Math.min(POLL_MAX_MS, gap * 2)) {
     const r = await call(p, "GET", `${PATH_DISPATCH}/${enc(messageId)}`);
-    if (!r.pending || Date.now() + POLL_MS > until) return r;
-    await sleep(POLL_MS);
+    const left = until - Date.now();
+    if (!r.pending || left <= 0) return r;
+    await sleep(Math.min(gap, left));
   }
 }
 
