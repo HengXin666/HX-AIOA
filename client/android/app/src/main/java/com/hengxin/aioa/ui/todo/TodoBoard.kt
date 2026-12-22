@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,9 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.ui.ALL_TODOS
 import com.hengxin.aioa.ui.SpacesState
+import com.hengxin.aioa.ui.openUrl
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // 左右与页边距同为 16 (#230)
 private const val PAD = 16
@@ -64,10 +68,12 @@ private const val TAB_TODO = "todo"
 private val CHAT_TODO = listOf(TabItem(TAB_CHAT, "聊天", "message-circle"), TabItem(TAB_TODO, "待办", "list-checks"))
 private val SWATCH = RoundedCornerShape(AioaShape.tag / 3)
 private const val PROGRESS_TICKS = 40
+// 主人勾了清除后先划线停一会儿再删 (#1062), 这段时间里再点一下就是反悔
+private const val CLEAR_DELAY_MS = 1_200L
 
 /**
- * 待办看板 (点子待办空间整页, 群里的 "待办" 页, 总览全屏看板同一个, #152): 看板 (按状态分列) 与 分区 / 截止 / 日期 / 仓库 四种列表,
- * 父子树可折叠, 父项显示全部子孙进度, 默认藏已完成。
+ * 待办看板 (点子待办空间整页, 群里的 "待办" 页, 总览全屏看板同一个, #152): 派活方 (默认, #1062), 看板 (按状态分列) 与 分区 / 截止 / 日期 / 仓库 四种列表,
+ * 父子树可折叠, 父项显示全部子孙进度, 默认藏已完成 (派活方视图例外: 已完成的留着等主人勾选清除)。
  * channel 为 null 时看本账号全部群的待办; 群里可在 "本群 / 全部" 间切换。右下角新建 (生活事务不必经过群)。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,13 +96,31 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
     val rows = if (everywhere || channel == null) spaces.allTodos() else spaces.todos(channel)
     val repos = remember(rows) { rows.orEmpty().map { it.repo ?: NO_REPO }.distinct().sortedWith(compareBy<String> { it == NO_REPO }.thenBy { it.lowercase() }) }
     val areas = remember(rows) { areasOf(rows.orEmpty()) }
-    val shown = remember(rows, filter) { rows.orEmpty().filter(filter::keep) }
+    // 派活方视图不管 "已完成 隐藏": 干完的要留在板上等主人勾掉
+    val shown = remember(rows, filter, axis) { rows.orEmpty().filter((if (axis == TodoAxis.LEAD) filter.copy(showDone = true) else filter)::keep) }
     val now = rememberNow()
     // 截止分桶 (今天 / 明天) 跟着时间走
     val all = rows.orEmpty()
     val secs = remember(shown, axis, now) { if (axis == TodoAxis.STATE) emptyList() else sections(shown, axis, all) }
     val cols = remember(shown, axis) { if (axis == TodoAxis.STATE) stateColumns(shown, all) else emptyList() }
     val toggle = { k: String -> closed = if (k in closed) closed - k else closed + k }
+    // 勾了清除正在划线等删的 (uid); 时间到了还在里面就删, 期间再点一下取消
+    var clearing by remember { mutableStateOf(setOf<String>()) }
+    val scope = rememberCoroutineScope()
+    val lead = LeadMarks(clearing, { r ->
+        val k = r.uid()
+        if (k in clearing) clearing = clearing - k
+        else {
+            clearing = clearing + k
+            scope.launch {
+                delay(CLEAR_DELAY_MS)
+                if (k in clearing) {
+                    clearing = clearing - k
+                    spaces.deleteTodo(r)
+                }
+            }
+        }
+    }) { url -> openUrl(context, url) }
     Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             if (channel != null) ScopeSwitch(everywhere) { everywhere = it }
@@ -115,7 +139,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
                 if (secs.isEmpty()) return@PullToRefreshBox Empty(if (rows.isEmpty()) "还没有待办, 点右下角新建, 或在群里丢个想法" else "筛选后没有待办")
                 CompositionLocalProvider(LocalNow provides now) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = PAD.dp, end = PAD.dp, bottom = 88.dp)) {
-                        for (s in secs) section(s, closed, toggle, everywhere, pick, tick)
+                        for (s in secs) section(s, closed, toggle, everywhere, pick, tick, lead.takeIf { isLeadSection(s) })
                     }
                 }
             }
@@ -155,7 +179,7 @@ private fun ScopeSwitch(all: Boolean, set: (Boolean) -> Unit) {
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun LazyListScope.section(s: TodoSection, closed: Set<String>, toggle: (String) -> Unit, showRepo: Boolean, open: (TodoRow) -> Unit, tick: (TodoRow) -> Unit) {
+private fun LazyListScope.section(s: TodoSection, closed: Set<String>, toggle: (String) -> Unit, showRepo: Boolean, open: (TodoRow) -> Unit, tick: (TodoRow) -> Unit, lead: LeadMarks? = null) {
     stickyHeader(key = "s:${s.key}") { SectionHeader(s) }
     for (g in s.groups) {
         item(key = "g:${g.key}") {
@@ -169,8 +193,9 @@ private fun LazyListScope.section(s: TodoSection, closed: Set<String>, toggle: (
                     KText("${g.count}", c.textSecondary, 12)
                     Icon(if (shut) "chevron-right" else "chevron-down", c.textSecondary, 16.dp, Modifier.padding(start = 6.dp))
                 }
-                // 按截止看时分组是分区, 不再标分区; 其余维度标出分区以便区分生活与开发
-                if (!shut) g.nodes.forEach { NodeRows(it, 0, closed, toggle, open, showRepo = showRepo && g.repo == null, showArea = !s.key.startsWith("due") && s.groups.size > 1, tick = tick) }
+                // 按截止看时分组是分区, 不再标分区; 派活方的组是 在做 / 已完成, 也不标; 其余维度标出分区以便区分生活与开发
+                val showArea = !s.key.startsWith("due") && lead == null && s.groups.size > 1
+                if (!shut) g.nodes.forEach { NodeRows(it, 0, closed, toggle, open, showRepo = showRepo && g.repo == null, showArea = showArea, lead = lead, tick = tick) }
             }
         }
     }

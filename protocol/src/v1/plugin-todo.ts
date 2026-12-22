@@ -1,5 +1,5 @@
 import { GH_LEGACY_ID, GH_PLUGIN_ID, GH_SERVICE } from "./gh";
-import { MAX_TODO_NOTE, PLUGIN_CHANNEL_PREFIX, PLUGIN_SPACE_PREFIX, TODO_PLAN_KEYS, TODO_PRIORITIES, TODO_STATES, isRepoName, planError, type TodoEvery, type TodoGh, type TodoItem, type TodoPriority, type TodoState } from "./plugin";
+import { MAX_TODO_NOTE, TODO_BOARD_KEYS, boardError, PLUGIN_CHANNEL_PREFIX, PLUGIN_SPACE_PREFIX, TODO_PLAN_KEYS, TODO_PRIORITIES, TODO_STATES, isRepoName, planError, type TodoEvery, type TodoGh, type TodoItem, type TodoPriority, type TodoState } from "./plugin";
 import type { PDataItem } from "./plugin-api";
 import { PERM_DATA_OWN, PLUGIN_API, type FieldType, type PluginExtras } from "./plugin-v2";
 
@@ -8,6 +8,7 @@ export const TODO_PLUGIN = "hengxin666.todo";
 export const TODO_LEGACY_ID = "todo";
 export const TODO_COLL = "items";
 export const MAX_TODO_TITLE = 200;
+export const MAX_TODO_LEAD = 40;
 
 // 旧 id -> 新 id: 旧客户端和旧书签里的路径照常能用
 const ALIASES = new Map([
@@ -27,7 +28,9 @@ const BOOL: FieldType = "boolean";
 // repo / issue / parent 关联 GitHub issue 与父待办; gh 是服务端同步的 issue 状态; doneAt 是完成时间
 export const TODO_FIELDS: Record<string, FieldType> = { channel: STR, title: STR, note: STR, state: STR, prio: NUM, src: NUM, created: NUM, repo: STR, issue: NUM, parent: STR, gh: OBJ, doneAt: NUM,
   // 分区 / 截止 / 提醒 / 周期 / 重点 (#105); runs 与 lastDone 由服务端在周期待办完成时维护
-  area: STR, due: NUM, remind: NUM, alarm: BOOL, star: BOOL, every: OBJ, runs: NUM, lastDone: NUM, prevDue: NUM };
+  area: STR, due: NUM, remind: NUM, alarm: BOOL, star: BOOL, every: OBJ, runs: NUM, lastDone: NUM, prevDue: NUM,
+  // 任务看板 (#1062): 派活方名字与令牌 id (服务端盖), 在做的人, 关联地址
+  lead: STR, leadId: STR, who: STR, link: STR };
 // 清单 v2 的数据声明; 迁移旧快照时补上, 与 plugins/hengxin666.todo/plugin.json 一致 (单测校验)
 export const TODO_V2: PluginExtras = {
   api: PLUGIN_API,
@@ -41,7 +44,8 @@ export const TODO_V2: PluginExtras = {
 
 // pdata 里的一行待办: id = <群>:<待办 id>, 更新时间用行自带的 updated
 export type TodoBody = { channel: string; title: string; note?: string; state: TodoState; prio: TodoPriority; src?: number; created: number; repo?: string; issue?: number; parent?: string; gh?: TodoGh; doneAt?: number;
-  area?: string; due?: number; remind?: number; alarm?: boolean; star?: boolean; every?: TodoEvery; runs?: number; lastDone?: number; prevDue?: number };
+  area?: string; due?: number; remind?: number; alarm?: boolean; star?: boolean; every?: TodoEvery; runs?: number; lastDone?: number; prevDue?: number;
+  lead?: string; leadId?: string; who?: string; link?: string };
 export const todoRowId = (channel: string, id: string): string => `${channel}:${id}`;
 
 /** pdata 行转回旧接口的 TodoItem; 墓碑或不属于该群的返回 null。 */
@@ -78,6 +82,12 @@ export function checkTodoBody(id: string, raw: unknown): string | null {
   if (b.runs != null && !(Number.isInteger(b.runs) && b.runs >= 0)) return "runs 是非负整数";
   if (b.lastDone != null && !Number.isInteger(b.lastDone)) return "lastDone 是毫秒时间戳";
   if (b.prevDue != null && planError("due", b.prevDue)) return "prevDue 是毫秒时间戳";
+  for (const k of TODO_BOARD_KEYS) {
+    const err = boardError(k, b[k]);
+    if (err) return err;
+  }
+  if (b.lead != null && !(typeof b.lead === "string" && b.lead.trim() && b.lead.length <= MAX_TODO_LEAD)) return `lead 为 1 到 ${MAX_TODO_LEAD} 字`;
+  if ((b.lead == null) !== (b.leadId == null)) return "lead 与 leadId 要一起写";
   return null;
 }
 

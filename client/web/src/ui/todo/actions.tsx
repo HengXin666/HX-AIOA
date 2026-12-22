@@ -37,6 +37,12 @@ export async function tick(t: Todo, done: boolean): Promise<void> {
   });
 }
 
+/** 主人清除看板上已完成的活 (#1062): 删掉这行, 两端随 pdata_sync 一起消失。 */
+export async function clearDone(t: Todo): Promise<void> {
+  await storeOf(t).remove(t);
+  kitToast(`已清除: ${t.title}`);
+}
+
 type Detail = { kind: "sheet"; channel: string; id: string } | { kind: "edit"; d: TodoDraft; fresh: boolean } | null;
 
 /** 待办详情与编辑的弹层: 返回 [打开详情, 新建, 要渲染的元素]; 详情里的数据跟着同步刷新。 */

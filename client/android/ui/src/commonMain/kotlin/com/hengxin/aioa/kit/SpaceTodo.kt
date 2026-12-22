@@ -46,6 +46,11 @@ data class TodoRow(
     val runs: Int = 0,
     // 周期待办推期前的截止, 撤销上次完成时退回去
     val prevDue: Long? = null,
+    // 派活看板 (#1062): 派活方 (派活的 Agent 名) 与它的令牌 id, 谁在做, 关联的 issue / PR 链接 (https)
+    val lead: String? = null,
+    val leadId: String? = null,
+    val who: String? = null,
+    val link: String? = null,
 ) {
     val finished: Boolean get() = state == STATE_DONE || state == STATE_DROPPED
 

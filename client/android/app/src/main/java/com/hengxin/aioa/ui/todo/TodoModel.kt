@@ -9,14 +9,17 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 看板的视图, 里面都是父子树: 看板 (按状态分列, #152), 其余是列表: 分区 (分区 > 仓库),
+ * 看板的视图, 里面都是父子树: 派活方 (#1062, 按派活的 Agent 分节, 节里 在做 / 已完成), 看板 (按状态分列, #152), 其余是列表: 分区 (分区 > 仓库),
  * 截止 (逾期 / 今天 / 明天 / 7 天内 / 以后 / 无截止), 日期 (创建的天 > 仓库), 仓库 (仓库 > 天)。
  */
 enum class TodoAxis(val label: String, val icon: String) {
-    STATE("看板", "square-kanban"), AREA("分区", "layers"), DUE("截止", "alarm-clock"), DATE("日期", "calendar-days"), REPO("仓库", "folder"),
+    LEAD("派活方", "users"), STATE("看板", "square-kanban"), AREA("分区", "layers"), DUE("截止", "alarm-clock"), DATE("日期", "calendar-days"), REPO("仓库", "folder"),
 }
 
 const val NO_REPO = "未关联仓库"
+/** 派活方视图里没写派活方的 (主人自己记的) 归这一节, 排最后。 */
+const val LEAD_SELF = "我自己"
+private const val LEAD_KEY = "lead:"
 private const val DAY_FMT = "yyyy-MM-dd"
 private const val SHORT_FMT = "MM-dd"
 private const val TIME_FMT = "HH:mm"
@@ -68,8 +71,8 @@ data class TodoFilter(
                 areas = p.getStringSet("$channel.areas", emptySet()).orEmpty(),
                 onlyStar = p.getBoolean("$channel.star", false),
             )
-            // 键从 axis 换成 view (#152): 默认改成看板, 旧版存下的默认分区不再沿用
-            return f to (TodoAxis.entries.firstOrNull { it.name == p.getString("$channel.$KEY_VIEW", null) } ?: TodoAxis.STATE)
+            // 键从 axis 换成 view (#152), 旧版存下的默认分区不再沿用; 没存过的默认派活方 (#1062), 存过的照旧
+            return f to (TodoAxis.entries.firstOrNull { it.name == p.getString("$channel.$KEY_VIEW", null) } ?: TodoAxis.LEAD)
         }
 
         fun save(context: Context, channel: String, f: TodoFilter, axis: TodoAxis) {
@@ -134,6 +137,7 @@ private fun dayIndex(ts: Long): Long = (ts + java.util.TimeZone.getDefault().get
 fun sections(rows: List<TodoRow>, axis: TodoAxis, all: List<TodoRow> = rows): List<TodoSection> {
     val roots = forest(rows, all)
     return when (axis) {
+        TodoAxis.LEAD -> leadSections(rows, all)
         TodoAxis.STATE -> stateColumns(rows, all).filter { it.count > 0 }.map { col ->
             TodoSection(col.state, stateLabel(col.state), "${col.count} 条", listOf(TodoGroup(col.state, "", col.nodes)))
         }
@@ -156,6 +160,40 @@ fun sections(rows: List<TodoRow>, axis: TodoAxis, all: List<TodoRow> = rows): Li
         }
     }
 }
+
+/** 在做组里的先后: 进行中在前, 再待进行, 挂起最后。 */
+private fun doingRank(r: TodoRow): Int = when (r.state) {
+    TodoRow.STATE_DOING -> 0
+    TodoRow.STATE_HOLD -> 2
+    else -> 1
+}
+
+/** 派活方的节 key; 没写派活方的归 [LEAD_SELF]。同名不同 Agent 按 leadId 分开。 */
+private fun leadKey(r: TodoRow): String? = r.leadId ?: r.lead
+
+/**
+ * 派活方视图 (#1062): 每个派活方一节 (标题是名字, 我自己最后), 节里两组: 在做 (进行中在前) 与 已完成 · 勾选清除。
+ * 已完成的不受 "已完成 隐藏" 影响 (由调用方放进 rows), 留在板上等主人勾选清除。
+ */
+fun leadSections(rows: List<TodoRow>, all: List<TodoRow> = rows): List<TodoSection> {
+    val by = rows.groupBy { leadKey(it) }
+    val order = compareBy<String?> { it == null }.thenBy { k -> (by[k]?.firstOrNull()?.lead ?: k).orEmpty().lowercase() }
+    return by.keys.sortedWith(order).map { k ->
+        val rs = by[k].orEmpty()
+        val title = if (k == null) LEAD_SELF else rs.firstNotNullOfOrNull { it.lead } ?: k
+        val key = LEAD_KEY + (k ?: "")
+        val doing = forest(rs.filter { !it.finished }, all).sortedBy { doingRank(it.row) }
+        val done = forest(rs.filter { it.finished }, all)
+        val groups = listOfNotNull(
+            TodoGroup("$key|doing", "在做", doing).takeIf { doing.isNotEmpty() },
+            TodoGroup("$key|done", "已完成 · 勾选清除", done).takeIf { done.isNotEmpty() },
+        )
+        TodoSection(key, title, "${doing.sumOf { it.size }} 在做 · ${done.sumOf { it.size }} 完成", groups)
+    }
+}
+
+/** 是不是派活方视图的节 (行上写谁在做, 已完成的勾选是清除)。 */
+fun isLeadSection(s: TodoSection): Boolean = s.key.startsWith(LEAD_KEY)
 
 /** 倒计时, 见组件库 todoCountdown; 第二项为 true 表示逾期或 24 小时内 (标红)。 */
 fun countdown(due: Long, now: Long = System.currentTimeMillis()): Pair<String, Boolean> = com.hengxin.aioa.kit.todoCountdown(due, now)

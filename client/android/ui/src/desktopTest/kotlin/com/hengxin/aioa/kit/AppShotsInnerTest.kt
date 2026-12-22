@@ -49,6 +49,8 @@ class AppShotsInnerTest {
     @Test fun 云agent列表() = shot("22-cloud-board", CLOUD_BOARD_H) { CloudBoardShot() }
     @Test fun 云agent额度() = shot("23-cloud-quota") { CloudQuotaShot() }
     @Test fun 待办看板() = shot("24-todo-board") { TodoBoardShot() }
+    // 派活看板 (#1062): 按派活方分组, 白泽那条已完成刚被勾选 (划掉, 1.2 秒后清除)
+    @Test fun 待办看板_派活方() = shot("24-todo-board-lead") { TodoLeadBoardShot() }
     @Test fun 邮件列表() = shot("25-mail-list") { MailListShot() }
     @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
     // 群信息整页 (#506): 群主与普通成员各一张, 拉长到看得见页底

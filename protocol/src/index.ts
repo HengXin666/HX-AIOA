@@ -49,6 +49,7 @@ export * from "./v1/plugin-trust";
 export * from "./v1/plugin-show";
 export * from "./v1/plugin-share";
 export * from "./v1/plugin-todo";
+export * from "./v1/todo-board";
 export * from "./v1/plugin-hxoa";
 export * from "./v1/plugin-hxoa-pick";
 export * from "./v1/plugin-hxoa-activity";
