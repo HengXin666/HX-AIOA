@@ -8,6 +8,7 @@ import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "
 import { actDetail, DETAIL_CALL, detailAction, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
+import { outboxOf, outboxText, outboxTotal, retryOutbox } from "./outbox";
 import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
 import { actPerson, PERSON_CALL } from "./person";
 import { actShelf, SHELF_CALL, shelfEntry } from "./shelf";
@@ -76,9 +77,8 @@ async function watching(svc: BgmService, uid: string, now: number): Promise<View
     const pend = new Map(svc.store.pending(uid).map((p) => [p.subject, p]));
     const wall = ui.posters(r.data.items.map((c) => watchingPoster(svc, uid, c, today, pend)), "还没有在看的番。在 bgm.tv 把番标成在看, 这里就会出现。");
     const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的数据。${r.error ?? ""}`, { action: ui.action(CALL.retry, "重试") })] : [];
-    const left = svc.store.pending(uid);
-    const why = left.find((p) => p.error)?.error;
-    if (left.length) head.push(ui.banner("warning", `${left.length} 部的进度先记在本地, 还没写回 bgm.tv。${why ?? ""}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回") }));
+    const box = outboxOf(svc, uid);
+    if (outboxTotal(box)) head.push(ui.banner("warning", outboxText(box), { title: "待写回", action: ui.action(CALL.sync, "重试写回") }));
     return [...head, ui.group("在看", [wall, shelfEntry()], { count: `${r.data.total} 部` })];
   } catch (e) {
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 授权失效了, 断开后重新连接。", { title: "需要重新连接", action: ui.action(CALL.unlink, "断开") })];
@@ -155,9 +155,8 @@ const RELINK = "Bangumi 授权失效了, 进度先记在本地; 断开后重新�
 async function writeBack(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply> {
   try {
     if (call === CALL.sync) {
-      const r = await svc.retryAll(uid);
-      const bad = r.filter((p) => !p.synced);
-      return { toast: bad.length ? `还有 ${bad.length} 部没写上: ${bad[0]?.error ?? ""}` : `已写回 ${r.length} 部` };
+      const r = await retryOutbox(svc, uid);
+      return { toast: r.left ? `还有 ${r.left} 部没写上: ${r.error ?? ""}` : `已写回 ${r.done} 部` };
     }
     const subject = args.subject;
     const ep = args.ep;

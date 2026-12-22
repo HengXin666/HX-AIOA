@@ -487,6 +487,7 @@
     "server/src/bgm/episodes.ts": "hengxin666.bgm.episodes",
     "server/src/bgm/browse.ts": "hengxin666.bgm.view",
     "server/src/bgm/filter.ts": "写死: 搜索筛选的解析与拼请求体的纯函数, 无行为",
+    "server/src/bgm/outbox.ts": "hengxin666.bgm.view",
     "client/web/src/ui/bgm/oauth-model.ts": "写死: bgm 授权回调地址解析与失败说法的纯函数, 无行为",
     "client/web/src/ui/bgm/OAuthCallback.tsx": "hengxin666.bgm.oauth.callback",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/pview/BgmOAuthLink.kt": "hengxin666.bgm.oauth.callback",
