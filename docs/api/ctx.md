@@ -225,6 +225,10 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的投票接口与投票卡渲染, 结束投票与匿名投票。
 
+### 消息编辑 `PUT /api/v1/ctx/events/seq/{seq}/edit` (#1033 片6)
+
+同 `PUT /api/v1/events/seq/{seq}/edit` (body `{text}`, 回改好的整条消息, 带 `edited {at, count, history}`, 校验见 [chat.md 消息编辑](chat.md)), 给外接令牌用: 要 `send` 权限且消息所在群在令牌范围里, 只能改它自己 (`ctx:<令牌 id>`) 发的, 别人的 403, 读不到 404; 过切点 `message.edit`。原地改不换 seq, 不重新 @ 不响铃。CLI `hxaioa ctx edit <seq> <文字|->`, 群密钥同等能力 `hxaioa edit <seq> <文字|->`
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。

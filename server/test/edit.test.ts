@@ -11,7 +11,7 @@ import { call, chatCore, memberWho, ownerWho } from "./chat-core";
 const CH = "开发群";
 const ROUTES = [...EDIT_ROUTES, ...CHAT_ROUTES];
 const path = (seq: number) => `/api/v1/events/seq/${seq}/edit`;
-const keyWho = (id: string): Principal => ({ owner: false, key: { id, name: id, scopes: ["events:read", "messages:send"], channels: [CH] } as never });
+const keyWho = (id: string): Principal => ({ owner: false, key: { id, name: id, scopes: ["messages:send", "events:write"], channels: [CH] } as never });
 
 async function req(core: Core, w: Principal, seq: number, body?: unknown) {
   try {
@@ -62,7 +62,15 @@ test("越权: 群成员改别人的 403, 主人没发过的也 403, 原文不动
   assert.equal(ev.edited, undefined);
 });
 
-test("群密钥改自己发的: 同等能力", async () => {
+test("主人不是作者: 改带 cid 的 Agent 回帖 403; 改自己发的通过", async () => {
+  const t = room();
+  const reply = t.store.put({ id: "m_bot", seq: 0, ts: 1, kind: "event", channel: CH, cid: "c1", priority: "happening", source: { id: "ctx:ctx_1", name: "Codex", type: "ctx" }, data: { title: "收到", severity: "normal" } } as Envelope);
+  assert.equal((await req(t.core, ownerWho, reply.seq, { text: "主人篡改" })).status, 403);
+  const mine = t.store.put({ id: "m_own", seq: 0, ts: 1, kind: "event", channel: CH, cid: "c2", by: "u_owner", priority: "happening", source: { id: "user:u_owner", name: "主人", type: "user" }, data: { title: "开会", severity: "normal" } } as Envelope);
+  assert.equal((await req(t.core, ownerWho, mine.seq, { text: "改到三点开会" })).status, 200);
+});
+
+test("群密钥改自己发的: 同等能力 (群密钥只有 send, 没有 events:read)", async () => {
   const t = room();
   const r = await req(t.core, keyWho("k1"), t.byKey, { text: "构建通过, 已发版" });
   assert.equal(r.status, 200, JSON.stringify(r.body));

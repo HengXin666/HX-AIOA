@@ -1,4 +1,4 @@
-import { ctxSourceId, editedNext, type Envelope, type EventData, PATH_CTX_EVENT_EDIT, PATH_EVENT_EDIT, POINT_MESSAGE_EDIT } from "@hx-aioa/protocol";
+import { ctxSourceId, editedNext, type Envelope, type EventData, globMatch, PATH_CTX_EVENT_EDIT, PATH_EVENT_EDIT, POINT_MESSAGE_EDIT, type Scope, SOURCE_TYPE_USER } from "@hx-aioa/protocol";
 import { canReadEv } from "./api-chats";
 import { originOf } from "./api-events";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NO_RESOURCE, ERR_TOO_LONG, MAX_TEXT_LENGTH, PUT } from "./constants";
@@ -11,13 +11,13 @@ import { CtxReader } from "./ctx/view";
 import { topicReach } from "./ctx/topic-scope";
 import { ApiFail, json, readJson } from "./http";
 import { legacyText, textToEventData } from "./legacy";
-import { isAuthor } from "./recall";
 import { groupOf } from "./store";
 
 // 消息编辑 (#1033 片6): 只改正文, 原地改不换 seq (引用, 议题, 表情都还认它), 不重新 @ 也不再响铃; 改不改过切点 message.edit
 const ERR_EDIT_DENIED = "只能编辑自己发的消息";
 const ERR_EDIT_KIND = "这条消息不能编辑";
 const ERR_EDIT_TEXT = "需要 text";
+const SEND_SCOPE: Scope = "messages:send";
 
 /** 切点 message.edit 的 core: 只放行作者, 正文原样。 */
 export const editCore = async (x: { author: boolean; text: string }): Promise<{ allow: boolean; text?: string }> => ({ allow: x.author, text: x.text });
@@ -52,9 +52,21 @@ async function editAs(core: Core, ev: Envelope, grp: string, raw: unknown, edito
   return next;
 }
 
+// 作者比撤回严: 主人只认自己 (人) 发的, 不因为带 cid 就把 Agent 回帖算成自己的; 子号按账号, 群密钥按来源
 function editorOf(core: Core, who: Principal, ev: Envelope): Editor {
-  const id = who.owner ? core.users.ownerId() : who.member ? who.member.user.id : originOf(core, who).source.id;
-  return { id: id ?? "", author: isAuthor(core, who, ev) };
+  if (who.owner) {
+    const id = core.users.ownerId() ?? "";
+    return { id, author: ev.source.type === SOURCE_TYPE_USER && (ev.by ? ev.by === id : !!ev.cid) };
+  }
+  if (who.member) return { id: who.member.user.id, author: !!ev.by && ev.by === who.member.user.id };
+  const id = originOf(core, who).source.id;
+  return { id, author: who.key.scopes.includes(SEND_SCOPE) && ev.source.id === id };
+}
+
+// 群密钥不带 events:read 也能改自己群里的: 同发消息, 要 send 且群在它的范围里
+function sees(core: Core, who: Principal, ev: Envelope, grp: string): boolean {
+  if (canReadEv(core, who, ev)) return true;
+  return !who.owner && !who.member && who.key.scopes.includes(SEND_SCOPE) && who.key.channels.some((p) => globMatch(p, grp));
 }
 
 const seqOf = (c: { params: string[] }): number => {
@@ -67,7 +79,7 @@ const seqOf = (c: { params: string[] }): number => {
 export async function editMessage(core: Core, who: Principal, seq: number, raw: unknown, now = Date.now()): Promise<Envelope> {
   const ev = core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
-  if (!ev || !grp || !canReadEv(core, who, ev)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
+  if (!ev || !grp || !sees(core, who, ev, grp)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   return editAs(core, ev, grp, raw, editorOf(core, who, ev), now);
 }
 

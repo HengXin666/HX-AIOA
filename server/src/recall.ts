@@ -40,7 +40,7 @@ export function tombstoneOf(ev: Envelope, mode: DeleteMode, now: number): Envelo
 const SEND_SCOPE = "messages:send";
 
 // 作者: 人按发送者账号 (旧消息没有 by, 主人带 cid 的算自己的); Agent 按自己的来源
-export function isAuthor(core: Core, who: Principal, ev: Envelope): boolean {
+function isAuthor(core: Core, who: Principal, ev: Envelope): boolean {
   if (who.owner) return !!ev.cid && (!ev.by || ev.by === authorOf(core, who));
   if (who.member) return !!ev.by && ev.by === who.member.user.id;
   return who.key.scopes.includes(SEND_SCOPE) && ev.source.id === originOf(core, who).source.id;
