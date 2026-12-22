@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.12 对齐 (#1033 切片3)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.13 对齐 (#1033 切片3, 片8 加 ctx vote)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -57,6 +57,7 @@
 | `hxaioa ctx send` | 发消息 (引用, @, 去重键, 议题, `--file` 图片与文件) |
 | `hxaioa ctx react` | 贴 / 取消表情 |
 | `hxaioa ctx reactions` | 看谁贴了什么表情 |
+| `hxaioa ctx vote` | 发起投票 (create), 投票改票撤回 (cast), 看结果 (show) |
 | `hxaioa ctx listen` | 阻塞到被 @, 打印触发包后退出 |
 | `hxaioa ctx watch` | 全局消息流: 一条连接收所有可读群, 一行一条 NDJSON, 常驻 |
 | `hxaioa ctx await` | 派活后等回复 |
