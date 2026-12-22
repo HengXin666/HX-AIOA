@@ -119,6 +119,17 @@ class AgentConnectTest {
     }
 
     @Test
+    fun 接入工作区逐项结果_有跳过才提示_文案与协议同词() {
+        val items = listOf(CtxWsItem("主仓", true), CtxWsItem("HX-Home", false, "建不了连接令牌: 工作区不在了"))
+        assertEquals("工作区没全接上, Agent 已照常接入: 主仓 已接入; HX-Home 已跳过 (建不了连接令牌: 工作区不在了)", ConnectWsReport.noticeOf(items))
+        assertNull(ConnectWsReport.noticeOf(listOf(items[0])))
+        assertNull(ConnectWsReport.noticeOf(emptyList()))
+        assertEquals("工作区没全接上, Agent 已照常接入: 工作区 已跳过 (原因不明)", ConnectWsReport.text(listOf(CtxWsItem("工作区", false))))
+        val ts = protocol("agent-connect.ts")
+        assertTrue("\"${ConnectWsReport.HEAD}\"" in ts && "\"${ConnectWsReport.UNKNOWN}\"" in ts && " 已接入` : `" in ts && " 已跳过 (" in ts)
+    }
+
+    @Test
     fun 同时接入工作区_文案与协议同词() {
         val ts = protocol("agent-connect.ts")
         assertTrue("CONNECT_WORKSPACE = \"${ConnectWs.TITLE}\"" in ts)

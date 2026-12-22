@@ -106,6 +106,8 @@ data class ConnectView(
     // 群所在的层级 (#723): 高级设置的 范围 只列这些
     val place: AgentConnect.Place = AgentConnect.Place(),
     val wsOn: Boolean = ConnectWs.DEFAULT,
+    // 颁发后有工作区项没接上时的逐项说明 (#926): 工作区开关下一条警示
+    val wsReport: String? = null,
     // 映射还在读: 用户触发先不能生成
     val wsReading: Boolean = false,
     // 接哪个账号 (#640 #693): null = 候选还在读, 读完前能直送的接法不能生成; 空列表 = 没有网关, 只能复制
@@ -218,11 +220,13 @@ private fun clock(ms: Long): String {
     return "%02d:%02d:%02d".format(cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), cal.get(java.util.Calendar.SECOND))
 }
 
-/** 切点 ui.connect.workspace (#612 P8, 同 Web ConnectWorkspace): 群有映射时 "同时接入工作区" 开关与一句说明; 映射离线时下面一条警告。 */
+/** 切点 ui.connect.workspace (#612 P8, 同 Web ConnectWorkspace): 群有映射时 "同时接入工作区" 开关与一句说明; 映射离线时下面一条警告; 颁发后有项跳过时逐项警示 (#926)。 */
 @Composable
-fun ConnectWorkspaceRow(state: ConnectWorkspace, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+fun ConnectWorkspaceRow(state: ConnectWorkspace, on: Boolean, enabled: Boolean, report: String? = null, onChange: (Boolean) -> Unit) {
     KitRowGroup { KitRow(ConnectWs.TITLE, ConnectWs.NOTE, subLines = 2, end = { FlatSwitch(on, enabled, onChange = onChange) }) }
     if (on && state == ConnectWorkspace.OFFLINE) KitNotice(ConnectWs.OFFLINE, KitTone.Warning)
+    // 降级不算失败 (#926): 逐项说明用警示条, 同 Web
+    report?.let { KitNotice(it, KitTone.Warning) }
 }
 
 /**
@@ -347,7 +351,7 @@ fun AgentConnectView(
                             v.fits?.firstOrNull { it.id == v.templateNow }?.let { ConnectTemplateSample(it) }
                         }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
-                        val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
+                        val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, v.wsReport, onWorkspace) }) else null
                         // 怎么交给它 (#693): 能直送且有候选时两条路都给; 复制时不画账号列表, 没有网关照旧给 "去接入网关"
                         if (v.route.gateway && !v.targets.isNullOrEmpty()) {
                             SectionLabel(ConnectRoutes.VIA_LABEL)

@@ -40,6 +40,8 @@ import com.hengxin.aioa.proto.ConnectGateway
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWorkspace
 import com.hengxin.aioa.proto.ConnectWs
+import com.hengxin.aioa.proto.ConnectWsReport
+import com.hengxin.aioa.proto.CtxWsItem
 import com.hengxin.aioa.proto.CtxGrantTarget
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -295,6 +297,8 @@ class AppShotsCtxTest {
     @Test fun 接入工作区其他云Agent() = shot("41-agent-connect-workspace-grok") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.GROK, name = "Grok Bot", workspace = ConnectWorkspace.ONLINE, advanced = true)) }
     // 409: 映射刚被删, 重读后这一行收起, 只剩说明 (#630)
     @Test fun 接入工作区映射没了() = shot("41-agent-connect-workspace-409") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.NONE, err = ConnectWs.issueError(409))) }
+    // #926: 颁发后有工作区项没接上, 开关下逐项警示 (同 Web)
+    @Test fun 接入工作区部分跳过() = shot("41-agent-connect-workspace-partial") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE, wsReport = ConnectWsReport.text(listOf(CtxWsItem("主仓", true), CtxWsItem("HX-Home", false, "建不了连接令牌: 工作区不在了"))))) }
     @Test fun 接入工作区关掉() = shot("41-agent-connect-workspace-off") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE, wsOn = false)) }
     @Test fun 接入额度四态() = shot("43-agent-connect-quota") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)) }
     @Test fun 接入进度颁发中() = shot("43-agent-connect-progress-issuing") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS, busy = true, progress = ConnectProgress.steps(null, issuing = true)), now = NOW) }

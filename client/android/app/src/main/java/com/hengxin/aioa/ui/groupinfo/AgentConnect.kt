@@ -32,6 +32,7 @@ import com.hengxin.aioa.proto.ConnectQuota
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWorkspace
 import com.hengxin.aioa.proto.ConnectWs
+import com.hengxin.aioa.proto.ConnectWsReport
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.proto.ConnectProgress
@@ -84,7 +85,8 @@ private fun productOf(slot: String): AgentProduct? = kindOf(slot).family.product
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与 agent_joined 帧对上; 没复制过的关页或换格时收回
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话), 等待时就地看那个对话 (#647)
 // live: 同时带回的授权或定时巡群的 Agent (#653 #693), 接入进度从它起步, 之后重读刷新
-private class Cred(val slot: String, val ref: String, val line: String, val target: CtxGrantTarget? = null, val live: ConnectGrantState? = null) {
+// ws: 勾了工作区却有项没接上时的逐项说明 (#926), 全接上为 null
+private class Cred(val slot: String, val ref: String, val line: String, val target: CtxGrantTarget? = null, val live: ConnectGrantState? = null, val ws: String? = null) {
     var copied by mutableStateOf(false)
 }
 
@@ -260,7 +262,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         ConnectView(
             push = push,
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured, place = place,
-            line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
+            line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReport = cred?.ws, wsReading = wsRead == null,
             targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
             templates = room?.templates?.takeIf { !roomReading && tplErr == null }, templatesErr = tplErr, template = tpl, draft = draft,
             // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
@@ -340,7 +342,7 @@ private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: St
         api.issue(CtxGrantCreate(t.name, scope, t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
-            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null, if (r.delivered) r.grant.progressState() else null).also { it.copied = r.delivered }
+            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null, if (r.delivered) r.grant.progressState() else null, ConnectWsReport.noticeOf(r.workspaceReport)).also { it.copied = r.delivered }
         }
     } else {
         val p = AgentConnect.pollAsk(ask.name, ask.task, ask.values, ask.target)
