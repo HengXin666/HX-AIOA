@@ -8,6 +8,7 @@ import type { NavTarget } from "./nav";
 import type { KbRef } from "./kb";
 import type { Reaction } from "./reaction";
 import type { Poll } from "./poll";
+import type { EditedInfo } from "./edit";
 import {
   EVENT_STATUSES,
   KINDS,
@@ -140,6 +141,8 @@ type Common = {
   topic?: number;
   // 表情反应 (#999): 没人贴过时没有
   reactions?: Reaction[];
+  // 编辑过 (#1033 片6): 没改过时没有
+  edited?: EditedInfo;
 };
 export type MetricEnvelope = Common & { kind: "metric"; data: MetricData };
 export type EventEnvelope = Common & { kind: "event"; data: EventData };
