@@ -450,3 +450,30 @@ test("建连接令牌要密钥 (#612 P7): call 带 secret 时成功回应留下�
   ok = false;
   await assert.rejects(call(true), (e: unknown) => e instanceof ApiFail && e.status === 409 && !e.message.includes(SECRET));
 });
+
+test("Agent 临时工作区收起 (#1063): AIOA 颁发的令牌进默认收起的一段, 行值只数我的; 配对 home 令牌跟着配它的那把走", async () => {
+  await withFetch([], async () => {
+    const hub = new HxoaHub(env, memSql(), OWNER);
+    const s = hub.of(OWNER);
+    const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
+    const issued = () => new Set([...hub.mappings.links(c.id).map((l) => l.tok), ...hub.mappings.unrevoked(c.id)]);
+    const plain = rowsOf(await renderHxoa(s, [], issued));
+    assert.equal(plain.find((r) => r.title === "ai-dev")!.value, "1 在线 / 共 2", "没有 Agent 令牌时照旧");
+    assert.ok(!JSON.stringify(plain).includes("Agent 临时"), "没有就不出这一段");
+    hub.mappings.link({ grant: "g1", conn: c.id, tok: "d5d6", ws: "a1b2", owner: OWNER, base: "https://h.example", sealed: "x" }, OWNER);
+    const v = await renderHxoa(s, [], issued);
+    expectView(v, { slot: "app.page" });
+    const ws = rowsOf(v).find((r) => r.title === "ai-dev")!;
+    assert.equal(ws.value, "1 在线 / 共 1", "行值只数我的令牌");
+    assert.ok(ws.badges?.some((b) => b.text === "Agent 临时 1"));
+    const fold = ws.detail!.find((n) => n.t === "section" && n.title === "Agent 临时工作区");
+    assert.ok(fold && fold.t === "section" && fold.fold === true && fold.summary === "1 个, 0 在线", "临时的默认收起");
+    const mine = ws.detail!.find((n) => n.t === "list");
+    assert.deepEqual(mine?.t === "list" && mine.rows.map((r) => r.id), ["t:c3d4"], "我的令牌在外面一眼能选");
+    const home = rowsOf(v).find((r) => r.title === "home")!;
+    assert.equal(home.value, "0 在线 / 共 1", "我的令牌配对的 home 令牌算我的");
+    hub.mappings.link({ grant: "g2", conn: c.id, tok: "c3d4", ws: "a1b2", owner: OWNER, base: "https://h.example", sealed: "x" }, OWNER);
+    const all = rowsOf(await renderHxoa(s, [], issued));
+    assert.ok(all.find((r) => r.title === "home")!.badges?.some((b) => b.text === "Agent 临时 1"), "配对它的那把是 Agent 的, home 令牌也收起");
+  });
+});

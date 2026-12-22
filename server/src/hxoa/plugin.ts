@@ -117,7 +117,8 @@ export const hxoaPlugin = defineServerPlugin({
   // 管理界面 (#216) 与活动页 (#438): 服务端拼 plugin-view, 挂 app.page; 两端不手写 hxoa 界面
   views: {
     [HXOA_VIEW]: {
-      render: (hub, uid) => renderHxoa(hub.of(uid), hub.order.rank(uid)),
+      // AIOA 颁发给 Agent 的令牌 (含 hxoad 离线时待补删的) 收进 Agent 临时一段 (#1063)
+      render: (hub, uid) => renderHxoa(hub.of(uid), hub.order.rank(uid), (conn) => new Set([...hub.mappings.links(conn).map((l) => l.tok), ...hub.mappings.unrevoked(conn)])),
       act: async (hub, uid, call, args) => {
         const r = actOrder(hub.order, uid, call, args) ?? (await actHxoa(hub.of(uid), call, args));
         await hub.arm();
