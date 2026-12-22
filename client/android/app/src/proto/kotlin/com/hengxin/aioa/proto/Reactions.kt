@@ -73,6 +73,17 @@ object Reactions {
         return "$names$more 贴了 ${r.emoji}"
     }
 
+    /** 一列消息里按 seq 换上 reactions (帧, 回包, 重拉的历史共用); 没这条或没变时原样返回同一列表。 */
+    fun <T> replace(list: List<T>, seq: Long, raw: String?, seqOf: (T) -> Long, rawOf: (T) -> String?, with: (T, String?) -> T): List<T> {
+        val i = list.indexOfFirst { seqOf(it) == seq }
+        if (i < 0 || rawOf(list[i]) == raw) return list
+        return list.toMutableList().also { it[i] = with(it[i], raw) }
+    }
+
+    /** 重拉历史: 已有的同 seq 一律以新拉到的为准, 新的没带 reactions 就清掉 (同服务端: 没人贴时没有这个字段)。 */
+    fun <T> refetched(list: List<T>, fresh: List<T>, seqOf: (T) -> Long, rawOf: (T) -> String?, with: (T, String?) -> T): List<T> =
+        fresh.fold(list) { acc, m -> replace(acc, seqOf(m), rawOf(m), seqOf, rawOf, with) }
+
     /** 消息库附加列 (JSON 对象) 里换上新的 reactions; raw 为 null 时去掉。 */
     fun withExtra(extra: String?, raw: String?): String? {
         val o = extra?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
