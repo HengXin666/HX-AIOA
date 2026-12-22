@@ -454,6 +454,7 @@
     "server/src/hxoa/kb.ts": "ws.knowledge.search",
     "protocol/src/v1/kb.ts": "ws.knowledge.search",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/KbRefs.kt": "ws.knowledge.cite",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Reactions.kt": "ui.chat.message.reactions",
     "client/web/src/ui/chat/KbRefs.tsx": "ws.knowledge.cite",
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/chat/KbRefView.kt": "ws.knowledge.cite",
     "protocol/src/v1/agent-handoff.ts": "ui.chat.agents.group",
