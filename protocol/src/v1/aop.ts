@@ -229,6 +229,16 @@ export const AOP_POINTS = {
     core: "core:retry-then-next-in-group (cli/src/ctx-failover.mjs, 协议 quotaPick)",
     issue: "#998",
   },
+  // 消息表情反应 (#999 片1): 贴或取消前过一遍, 可换表情或拦下; user 是贴的人 (账号或 Agent 来源); core: 在 server/src/reactions.ts
+  "message.reaction.set": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), seq: ctx("number"), user: ctx("ReactionUser"), emoji: scalar("string"), on: ctx("boolean") },
+    output: { skip: scalar("boolean?"), emoji: scalar("string?") },
+    core: "core:reaction-pass (server/src/reactions.ts, 协议 applyReaction)",
+    issue: "#999",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];
