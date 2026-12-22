@@ -2,7 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
-import { DISPATCH_SUB } from "./ctx-dispatch.mjs";
+import { awaitReply } from "./ctx-await.mjs";
+import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
+import { BRIDGES_SUB } from "./ctx-bridges.mjs";
+import { SWAP_SUB } from "./ctx-swap.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
 import { mcp } from "./ctx-mcp.mjs";
@@ -48,6 +51,8 @@ const USAGE = `用法:
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx working --room <群> [--off]
+  hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--interval 秒]
+                                   派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 断网自动重试
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id]
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
@@ -56,9 +61,11 @@ const USAGE = `用法:
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--link url] [--close 结论]
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
+  hxaioa ctx swap [--apply] [--json]   换人 (#998): 超时未回复或额度 / 投递异常的桥接 Agent 经切点 agent.dispatch.fail 选接手人, 给出收回原令牌与改派命令; --apply 收回原令牌
+  hxaioa ctx bridges [--json]          桥接 Agent 监控 (#998): 每个一行 群 / 议题, 状态 (待确认 / 进行中 / 空闲 / 超时未回复 / 异常), 派活 #seq, 最后活动, 网关忙闲与额度; --json 给轮询
   hxaioa ctx agents [--quota] [--group 分组路径] [--platform 平台] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --quota 带额度, --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --platform 只列这个平台 (如 hark), --full 只列额度满的, --flat 不画树每行带分组)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
-  hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace]   派活只走这条: 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893)
+  hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--cid 去重键] [--confirm 秒]   派活只走这条 (同 cid 只接一次, #998): 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893); 无额度 / 网络 / 502 / --confirm 秒内没报到时自动重试或换同组空闲有额度的下一个, 打印 已换 X 原因, 最多 3 次, 都不成退出码 1 并写卡点 (#998)
   hxaioa ctx release <令牌id> room|revoke   议题结了: 让调度进议题的 Agent 回到群里待命, 或删除
   hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @); 同一 cid 只发一次, --wait 每 3 秒取一次回复 (没等到退出码 2)
   hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
@@ -316,8 +323,8 @@ const SUB = {
     if (topic) body.topic = topic;
     body.cid = cidOf(v);
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
-    if (v.json) return json(r);
-    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);
+    if (v.json) return json({ ...r, cid: body.cid });
+    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}${receipt({ ...r, cid: body.cid }, "发")}`);
   },
   async working(p, v) {
     const room = need(v.room, " --room 群");
@@ -337,8 +344,9 @@ const SUB = {
   workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
   ...handoffSub(ready, saveProfile),
   ...kbSub(ready),
-  ...Object.fromEntries(Object.entries(DISPATCH_SUB).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...SWAP_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
+  await: (p, v, args) => awaitReply(ready(p), v, args),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
 

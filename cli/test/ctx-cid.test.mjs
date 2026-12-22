@@ -55,3 +55,18 @@ test("ctx send --cid 显式指定, 不合法的报错不发", async () => {
     await srv.close();
   }
 });
+
+test("#998 ctx send 回执带 seq 与 cid, 服务端标 dup 就提示未重发", async () => {
+  const srv = await fakeServer(({ path }) => (path === `${CTX}/me` ? { json: ME } : path === `${CTX}/send` ? { json: { seq: 4520, ts: 1, dup: true } } : undefined));
+  const dir = home();
+  try {
+    assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
+    const r = await run(dir, srv.base, ["ctx", "send", "g1", "好的", "--cid", "job-7"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^已发送 #4520 .*\(同 cid job-7 已发过, 未重发\)/);
+    const j = JSON.parse((await run(dir, srv.base, ["ctx", "send", "g1", "好的", "--cid", "job-7", "--json"])).stdout);
+    assert.deepEqual(j, { seq: 4520, ts: 1, dup: true, cid: "job-7" });
+  } finally {
+    await srv.close();
+  }
+});

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 交互门禁 (#502): PR 引用的 issue 要有 "## 功能阐述" 评论 (含 "### 切点", #578), 改了界面的 PR 还要有结论为通过的 "## 交互评审";
+// 交互门禁 (#502): PR 引用的 issue 要有 "## 功能阐述" 评论 (含 "### 切点", #578); 出处加阐述就算核过意图, 界面 PR 不再要 "## 交互评审" (#1009, 主人 2026-12-22: 交互评审一律放行);
 // 切面棘轮 (#578): 用本文件旁边的 check-aop.mjs (CI 里是 base 分支的) 核 PR 合进 base 后的树, 结论并进同一个状态
 //   node tools/ixd-gate.mjs --self-test   规则自测
 //   node tools/ixd-gate.mjs --pr <N>      只读核对一个 PR, 不写状态 (要 GH_TOKEN 或 GITHUB_TOKEN, 在仓库里跑)
@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 
 const CONTEXT = "ixd-gate";
 const SPEC_MARK = "## 功能阐述";
-const REVIEW_MARK = "## 交互评审";
 // 切面放行 (#578): check-aop 的 review 项 (新 raise, 新 registered) 要主人或协作者在 PR 上发首行为它的评论, 逐行贴出每一项
 const AOP_MARK = "## 切面放行";
 // 敏捷默认 (2026-12-19 主人): 切面放行只在主人明确要走 review 时才要, PR 打这些标签之一才核; 没打标签 review 项只列出, 不拦合入
@@ -28,12 +27,7 @@ const NO_MARK = /^[-*]?\s*(无|不涉及|暂无|待定|n\/a)/i;
 // 切点 id 的域 (设计 docs/design/aop.md 第 4 到 5 节); 插件自己的切点是 <插件 id>.<动作>, 至少三段
 const POINT_DOMAINS = new Set(["message", "push", "agent", "prompt", "perm", "msg", "sched", "ingest", "ui", "chat", "room", "aop"]);
 const isPointId = (id) => !NOT_POINT.test(id) && (POINT_DOMAINS.has(id.split(".")[0]) || id.split(".").length >= 3);
-const REVIEW_SECTIONS = ["### 对标", "### 问题"];
 const BENCH_SECTION = "### 对标";
-const ISSUE_SECTION = "### 问题";
-const VERDICT = /^结论\s*[:：]\s*(通过|不通过)\s*$/;
-const BLOCKER = /^[-*]\s*\[(致命|主要)\]/;
-const RESOLVED = "[已解决]";
 const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const IMS = ["微信", "企业微信", "QQ", "飞书", "Lark", "钉钉", "Telegram", "Slack", "Discord", "WhatsApp", "Teams", "LINE", "Signal", "Element"];
 const REF = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s*:?\s+#(\d+)\b/gi;
@@ -110,25 +104,6 @@ function checkSpec(issue, ui) {
   return errs;
 }
 
-function checkReview(notes) {
-  const note = latest(notes, REVIEW_MARK);
-  if (!note) return [`改了界面, PR 上没有首行为 "${REVIEW_MARK}" 的评论或 review`];
-  const secs = sections(note.body);
-  const errs = REVIEW_SECTIONS.filter((s) => !secs.has(s)).map((s) => `交互评审缺 "${s}" 段`);
-  if (secs.get(BENCH_SECTION) && !mentionsIm(secs.get(BENCH_SECTION).join(" "))) errs.push(`交互评审 "${BENCH_SECTION}" 没写对照的主流 IM`);
-  const last =
-    lines(note.body)
-      .filter((l) => l.trim() !== "")
-      .at(-1)
-      ?.trim() ?? "";
-  const verdict = VERDICT.exec(last)?.[1];
-  if (!verdict) errs.push(`交互评审最后一行要是 "结论: 通过" 或 "结论: 不通过"`);
-  else if (verdict !== "通过") errs.push("最新的交互评审结论是不通过");
-  const open = (secs.get(ISSUE_SECTION) ?? []).filter((l) => BLOCKER.test(l) && !l.includes(RESOLVED));
-  if (verdict === "通过" && open.length) errs.push(`交互评审还有 ${open.length} 条致命 / 主要问题没标 ${RESOLVED}, 不能结论通过`);
-  return errs;
-}
-
 const bare = (l) => l.trim().replace(/^[-*]\s+/, "").replaceAll("`", "");
 
 /**
@@ -156,7 +131,6 @@ export function evaluate({ body, files, issues, prNotes, aop = null, review = fa
     const issue = issues.find((i) => i.number === n);
     problems.push(...(issue ? checkSpec(issue, ui) : [`#${n} 不存在`]));
   }
-  if (ui) problems.push(...checkReview(prNotes));
   problems.push(...checkAop(aop, prNotes, review));
   const notices = !review && aop?.review.length ? [`切面棘轮有 ${aop.review.length} 项新登记/提高 (没打 "需评审" 标签, 默认不拦): ${aop.review.join("; ")}`] : [];
   return { ok: problems.length === 0, ui, refs, problems, notices };
@@ -260,7 +234,7 @@ async function runEvent() {
     const { pr, verdict } = await judge(number);
     report(number, verdict);
     if (pr.state !== "open") continue;
-    const description = (verdict.ok ? "功能阐述与交互评审齐全" : verdict.problems[0]).slice(0, 140);
+    const description = (verdict.ok ? "功能阐述齐全" : verdict.problems[0]).slice(0, 140);
     await gh(`/repos/${REPO}/statuses/${pr.head.sha}`, {
       method: "POST",
       body: JSON.stringify({ state: verdict.ok ? "success" : "failure", context: CONTEXT, description, target_url: run }),
@@ -286,11 +260,9 @@ function selfTest() {
       "### 切点",
       point,
     ].join("\n");
-  const review = (verdict, issues = "- [次要] 图标偏小") => [REVIEW_MARK, "### 对标", "微信 / Telegram", "### 问题", issues, `结论: ${verdict}`].join("\n");
   const issue = (body, association = "OWNER") => ({ number: 7, isPR: false, comments: [{ body, association, at: at(1) }] });
   const base = { body: "## Why\n...\nCloses #7", files: ["server/src/a.ts"], issues: [issue(spec())], prNotes: [] };
   const ui = { ...base, files: ["client/web/src/ui/chat/Composer.tsx"] };
-  const pass = (r) => ({ body: r, association: "OWNER", at: at(2) });
   const cases = [
     ["非界面 PR, 阐述齐全", base, true],
     ["没有 Closes", { ...base, body: "## Why\n修了点东西" }, false],
@@ -314,14 +286,12 @@ function selfTest() {
     ["路人写的阐述不算", { ...base, issues: [issue(spec(), "NONE")] }, false],
     ["引用的是 PR", { ...base, issues: [{ ...issue(spec()), isPR: true }] }, false],
     ["引用的 issue 不存在", { ...base, issues: [] }, false],
-    ["界面 PR 没有交互评审", ui, false],
-    ["界面 PR 评审通过", { ...ui, prNotes: [pass(review("通过"))] }, true],
-    ["界面 PR 阐述没对标 IM", { ...ui, issues: [issue(spec("参考设计稿"))], prNotes: [pass(review("通过"))] }, false],
-    ["评审不通过", { ...ui, prNotes: [pass(review("不通过"))] }, false],
-    ["最新一条评审说了算", { ...ui, prNotes: [pass(review("通过")), { ...pass(review("不通过")), at: at(3) }] }, false],
-    ["有主要问题却写通过", { ...ui, prNotes: [pass(review("通过", "- [主要] 多选放在 + 菜单"))] }, false],
-    ["主要问题已解决可通过", { ...ui, prNotes: [pass(review("通过", "- [主要] 多选放在 + 菜单 [已解决]"))] }, true],
-    ["结论不是最后一行", { ...ui, prNotes: [pass(`${review("通过")}\n补充`)] }, false],
+    // 交互评审下线 (#1009): 界面 PR 只核出处与功能阐述, 有没有 "## 交互评审", 结论写什么都不影响
+    ["界面 PR 没有交互评审也通过", ui, true],
+    ["界面 PR 评审写不通过也不拦", { ...ui, prNotes: [{ body: "## 交互评审\n### 问题\n- [主要] x\n结论: 不通过", association: "OWNER", at: at(2) }] }, true],
+    ["界面 PR 阐述没对标 IM 仍拦", { ...ui, issues: [issue(spec("参考设计稿"))] }, false],
+    ["界面 PR 没有功能阐述仍拦", { ...ui, issues: [{ number: 7, isPR: false, comments: [] }] }, false],
+    ["界面 PR 没有出处仍拦", { ...ui, body: "## Why\n改了样式" }, false],
     // 切面棘轮 (#578): 用 base 分支的 check-aop 核 PR 的合并树, 结论并进 ixd-gate
     ["切面棘轮报错拦下", { ...base, aop: { errors: ["server/src/c.ts 写了路由常量 1 次 (base 0)"], review: [] } }, false],
     ["base 还没有 check-aop 不核", { ...base, aop: null }, true],
@@ -346,7 +316,8 @@ function selfTest() {
       ];
     })(),
     ["自测文件不算界面", { ...base, files: ["client/web/src/ui/chat/collab.check.tsx", "client/web/src/core/outbox.ts"] }, true],
-    ["安卓页面算界面", { ...base, files: ["client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Composer.kt"] }, false],
+    ["安卓页面算界面, 阐述齐全即过", { ...base, files: ["client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Composer.kt"] }, true],
+    ["安卓页面阐述没对标 IM 拦", { ...base, issues: [issue(spec("参考设计稿"))], files: ["client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Composer.kt"] }, false],
     ["安卓长连接不算界面", { ...base, files: ["client/android/app/src/main/java/com/hengxin/aioa/link/Link.kt"] }, true],
   ];
   let failed = 0;

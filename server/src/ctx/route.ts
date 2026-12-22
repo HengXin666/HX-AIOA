@@ -1,4 +1,4 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_KB } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_KB } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
@@ -7,6 +7,7 @@ import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
 import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { agents, dispatch, dispatchBridge, dispatchReply, patchAgent } from "./dispatch";
+import { bridges } from "./bridges";
 import { releaseRouteByCtx } from "./topic-release";
 import { generateFace, revokeGrant } from "./grant-points";
 import { listen } from "./listen";
@@ -49,6 +50,7 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_TOPIC_REVERT, topicRevert),
   r(GET, PATH_CTX_TOPIC_ANCHOR, topicAnchor),
   r(GET, PATH_CTX_AGENTS, agents),
+  r(GET, PATH_CTX_BRIDGES, bridges),
   r(POST, PATH_CTX_DISPATCH, dispatch),
   r(GET, PATH_CTX_DISPATCH_REPLY, dispatchReply),
   r(POST, PATH_CTX_DISPATCH_BRIDGE, dispatchBridge),

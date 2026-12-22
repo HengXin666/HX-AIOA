@@ -118,6 +118,15 @@
 
 - `GET /api/v1/events/seq/{seq}` → 单条消息, 用于跳转到本地没有的被引用消息。批量见上面的合并转发。
 
+## 表情反应 (#999)
+
+- 消息带 `reactions: [{ emoji, users: [{ id, name }] }]`, 没人贴过时没有这个字段; emoji 按第一次有人贴的先后, users 按贴的先后。`id` 真人是账号 id, Agent 是来源 id; `name` 是贴时的显示名
+- `PUT /api/v1/events/seq/{seq}/reactions` body `{ emoji }` 贴; `DELETE` 同路径 `?emoji=<表情>` (或 body `{ emoji }`) 取消; `GET` 同路径查谁贴了。都回 `{ seq, reactions }`
+- 按 (人, emoji) 幂等: 已贴再贴, 没贴再取消都回 200 与当前反应, 不写库不推帧
+- 读不到这条当不存在 (404); 贴与取消要是这个群的成员 (主人, 群成员子号, 群在范围里且带 `messages:send` 的 key), 否则 403; emoji 只收一个表情 (不超过 16 个 UTF-16 码元), 一条最多 20 种, 撤回 / 删除的, 指标, 任务不能贴 (400)
+- 存在这条事件自己那一行, 原地更新, seq 不变; 变化时推 `{ t: "reaction", channel, seq, reactions }` 给收这条消息 `ev` 帧的连接与能读这个群的 CLI 长连; 离线设备不补帧, 重新拉历史时带最新的
+- 贴与取消过切点 `message.reaction.set` (`{ room, seq, user, emoji, on }` → `{ skip?, emoji? }`, `core:` 原样放行)
+
 ## HTML 卡片
 
 周报, 日报这类想自己定样式的内容可以带 HTML:

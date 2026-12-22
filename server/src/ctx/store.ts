@@ -115,6 +115,11 @@ export class CtxStore {
     return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND room = ? AND seq < ? ORDER BY seq DESC LIMIT 1", gid, room, seq).toArray()[0] ?? null;
   }
 
+  /** 这把令牌最近一回合的转发 (#998 片5 监控)。 */
+  bridgeLatest(gid: string): Bridge | null {
+    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1", gid).toArray()[0] ?? null;
+  }
+
   bridgeOf(gid: string, seq: number): Bridge | null {
     return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", gid, seq).toArray()[0] ?? null;
   }

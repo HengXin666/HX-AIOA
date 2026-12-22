@@ -43,6 +43,8 @@ export class ChatStore {
   private keys: Map<string, string> | null = null;
   // 群资料版本 (每行写入时取最大 rev + 1), GET /chats 的 ETag 用它; 不建索引 (索引会让每次写入多算一行), 每次唤醒扫一次
   private revCache: number | null = null;
+  // channel -> 原始 JSON (#1000): 唤醒后第一次全表读, 之后随 write / dropChat 增量更新; CLI 与客户端重连, 拉群列表都要全表, 不再每次读 C 行
+  private metas: Map<string, string> | null = null;
   // 新建了群 (#259 每个群都要有项目), 由项目模块接上
   onNewGroup?: (channel: string) => void;
 
@@ -74,13 +76,15 @@ export class ChatStore {
     return { text, updated: text ? now : 0 };
   }
 
+  // 每次重新解析: 调用方改了返回的对象也不会污染缓存
   chats(): ChatMeta[] {
-    return this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta").toArray().map((r) => JSON.parse(r.body) as ChatMeta);
+    this.metas ??= new Map(this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta").toArray().map((r) => [r.channel, r.body]));
+    return [...this.metas.values()].map((b) => JSON.parse(b) as ChatMeta);
   }
 
   chat(channel: string): ChatMeta | null {
-    const r = this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta WHERE channel = ?", channel).toArray()[0];
-    return r ? (JSON.parse(r.body) as ChatMeta) : null;
+    const body = this.metas ? this.metas.get(channel) : this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta WHERE channel = ?", channel).toArray()[0]?.body;
+    return body ? (JSON.parse(body) as ChatMeta) : null;
   }
 
   /** 群资料版本: 任何一行写入都 +1, 存在行里, 休眠唤醒后照样对。 */
@@ -108,8 +112,12 @@ export class ChatStore {
 
   private write(meta: ChatMeta): void {
     const rev = this.rev() + 1;
-    this.sql.exec("INSERT OR REPLACE INTO chat_meta (channel, body, rev) VALUES (?, ?, ?)", meta.channel, JSON.stringify(meta), rev);
+    const body = JSON.stringify(meta);
+    this.sql.exec("INSERT OR REPLACE INTO chat_meta (channel, body, rev) VALUES (?, ?, ?)", meta.channel, body, rev);
     this.revCache = rev;
+    // INSERT OR REPLACE 换了 rowid, 行排到最后; 先删再加, 全表读的顺序与库里一致
+    this.metas?.delete(meta.channel);
+    this.metas?.set(meta.channel, body);
     if (!this.keys) return;
     for (const [k, ch] of this.keys) if (ch === meta.channel) this.keys.delete(k);
     for (const a of meta.agents ?? []) this.keys.set(a.keyId, meta.channel);
@@ -139,6 +147,7 @@ export class ChatStore {
   dropChat(channel: string): void {
     this.sql.exec("DELETE FROM chat_meta WHERE channel = ?", channel);
     this.revCache = (this.revCache ?? 0) + 1;
+    this.metas?.delete(channel);
     this.keys = null;
   }
 
