@@ -30,7 +30,7 @@
   "roots": []
  },
  {
-  "name": "非桥接 Agent 原地连发 3 条: 画成一个框, 锚在第一条, 全露不折叠 (#1056)",
+  "name": "非桥接 Agent 原地连发 3 条: 不进框, 各在原位是普通消息 (#1059)",
   "bridge": [],
   "msgs": [
    {
@@ -67,22 +67,8 @@
     "mine": false
    }
   ],
-  "threads": [
-   {
-    "root": 2,
-    "agent": "ctx:np",
-    "replies": [
-     2,
-     3,
-     4
-    ],
-    "fold": false
-   }
-  ],
-  "hidden": [
-   3,
-   4
-  ],
+  "threads": [],
+  "hidden": [],
   "roots": []
  },
  {

@@ -62,7 +62,7 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
 }
 
 /**
- * 切点 ui.chat.message.fold-into-card 的界面 (#904, core 是协议 chatConvs): 一个框画在框锚 (首条) 的位置, 框里是桥接 Agent 一回合的回复或非桥接原地连发 (全露不折叠, #1056); 每条都是普通消息 (draw, 附件, 菜单, 跳转同群流)。
+ * 切点 ui.chat.message.fold-into-card 的界面 (#904, core 是协议 chatConvs): 一个框画在框锚 (首条) 的位置, 框里是桥接 Agent 一回合的回复 (非桥接不进框, #1059); 每条都是普通消息 (draw, 附件, 菜单, 跳转同群流)。
  * 一个根下的回复画成一块 (切点 ui.chat.thread.multi, core 协议 threadBlock, #877 盲审): 左缩进 + 一条竖线, 块头在块里; 一条 @ 了几个 Agent 时块内按回复人分小段 (每段的消息带名字头像, 段间留空不断线),
  * 块头 "2 个 Agent 回复 · 展开前面 1 条" (收起时每个 Agent 只露最新一条) / "收起"; 只 @ 一个时同 ui.message.card.fold 的 "展开前面 N 条"。
  */

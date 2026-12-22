@@ -15,7 +15,7 @@ private fun longs(a: JSONArray) = (0 until a.length()).map { a.getLong(it) }
 class ThreadMultiTest {
     @Test
     fun 同样例() = objs(CASES).forEach { c ->
-        val threads = objs(c.getJSONArray("threads")).map { BridgeThread(it.getLong("root"), it.getString("agent"), longs(it.getJSONArray("replies")), it.optBoolean("fold", true)) }
+        val threads = objs(c.getJSONArray("threads")).map { BridgeThread(it.getLong("root"), it.getString("agent"), longs(it.getJSONArray("replies"))) }
         val w = c.getJSONObject("want")
         val want = ThreadBlock(
             w.getString("key"), if (w.has("line")) w.getString("line") else null, w.getBoolean("toggle"), w.getInt("hidden"),
