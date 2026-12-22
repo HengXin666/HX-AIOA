@@ -21,7 +21,7 @@ export const AIOA = { name: "HX-AIOA", remotes: [{ name: "origin", url: "https:/
 export type FakeWs = { id: string; name: string; path: string; remotes?: unknown };
 /** 两台假 hxoad (按地址分): down 的连不上; 建连接令牌回一次密钥; withRemotes 为假时模拟老版本不返回 remotes; online 里的令牌在 state 里标在线。 */
 export function fakeHosts(spaces: Record<string, FakeWs[]>) {
-  const live = new Map<string, { host: string; secret: string; ws: string }>();
+  const live = new Map<string, { host: string; secret: string; ws: string; temp?: boolean }>();
   const f = { down: new Set<string>(), stateFail: new Set<string>(), online: new Set<string>(), n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
@@ -30,7 +30,7 @@ export function fakeHosts(spaces: Record<string, FakeWs[]>) {
     if (new Headers(init?.headers).get("Authorization") !== `Bearer ${ADMIN}`) return Response.json({ ok: false, error: "管理令牌无效" }, { status: 401 });
     const k = `${init?.method ?? "GET"} ${u.pathname.replace("/v1/admin", "")}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.28.0", admin: "aioa", public_url: host });
-    const ws = (spaces[host] ?? []).map((w) => ({ ...w, ...(f.withRemotes ? {} : { remotes: undefined }), workers: true, exec: true, git: true, online: 0, tokens: [...live].filter(([, v]) => v.host === host && v.ws === w.id).map(([id]) => ({ id, label: "x", online: f.online.has(id), ops: 0 })) }));
+    const ws = (spaces[host] ?? []).map((w) => ({ ...w, ...(f.withRemotes ? {} : { remotes: undefined }), workers: true, exec: true, git: true, online: 0, tokens: [...live].filter(([, v]) => v.host === host && v.ws === w.id).map(([id, v]) => ({ id, label: "x", online: f.online.has(id), ops: 0, ...(v.temp ? { temp: true } : {}) })) }));
     if (k === "GET /state" && f.stateFail.has(host)) return Response.json({ ok: false, error: "忙" }, { status: 500 });
     if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.28.0", public_url: host, workspaces: ws });
     const mint = /^POST \/workspaces\/(\w+)\/tokens$/.exec(k);
@@ -38,11 +38,20 @@ export function fakeHosts(spaces: Record<string, FakeWs[]>) {
       await f.onMint?.();
       const id = `t${++f.n}`;
       const secret = `hx_conn_${id}_0123456789`;
-      live.set(id, { host, secret, ws: mint[1]! });
+      const body = JSON.parse(String(init?.body ?? "{}")) as { temp?: boolean };
+      live.set(id, { host, secret, ws: mint[1]!, ...(body.temp ? { temp: true } : {}) });
       return Response.json({ ok: true, token: { id, label: "x", secret }, prompt: `hxoa --base ${host} --login ${secret}` });
     }
     const pr = /^GET \/tokens\/(\w+)\/prompt$/.exec(k);
     if (pr) return Response.json({ ok: true, prompt: `在容器副本里干活\nhxoa --base ${host} --login ${live.get(pr[1]!)?.secret}` });
+    // hxoa#87: 补标临时连接
+    const patch = /^PATCH \/tokens\/(\w+)$/.exec(k);
+    if (patch) {
+      const v = live.get(patch[1]!);
+      if (!v) return Response.json({ ok: false, error: "令牌不存在" }, { status: 404 });
+      Object.assign(v, JSON.parse(String(init?.body ?? "{}")) as { temp?: boolean });
+      return Response.json({ ok: true });
+    }
     const del = /^DELETE \/tokens\/(\w+)$/.exec(k);
     if (del) return live.delete(del[1]!) ? Response.json({ ok: true }) : Response.json({ ok: false, error: "没有这个令牌" }, { status: 404 });
     return Response.json({ ok: false, error: "not found" }, { status: 404 });

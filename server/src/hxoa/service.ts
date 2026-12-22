@@ -395,7 +395,8 @@ export class HxoaService {
     for (let i = 1; ; i++) {
       const label = hxoaFreeLabel(base, taken);
       try {
-        return await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label }, secret });
+        // 映射颁发的 (要密钥的) 是 Agent 的临时连接: hxoad 列表折叠, 闲置过交接期回收 (hxoa#87, #1063); 主人在插件里加的不带, 永不回收
+        return await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label, ...(secret ? { temp: true } : {}) }, secret });
       } catch (e) {
         if (i >= LABEL_TRIES || !(e instanceof ApiFail) || !e.message.includes(NAME_TAKEN)) throw e;
         taken.add(label);
@@ -407,6 +408,11 @@ export class HxoaService {
     const b = await this.go(id, "GET", `/tokens/${tok}/prompt`);
     const url = toReach(b.reach)?.url;
     return { prompt: str(b, "prompt"), ...(url ? { url } : {}) };
+  }
+
+  /** 把映射颁发的老令牌补标成临时连接 (hxoa#87 之前建的没标); 老 hxoad 不认这个字段, 照样回 200。 */
+  async markTemp(id: string, tok: string): Promise<void> {
+    await this.go(id, "PATCH", `/tokens/${tok}`, { body: { temp: true } });
   }
 
   async deleteToken(id: string, tok: string): Promise<void> {
