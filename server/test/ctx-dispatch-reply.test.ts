@@ -46,8 +46,8 @@ test("发活去重: 同一 cid 还在发时重试等同一次, 发成了回原�
   const b = dedupeSend("g\nk1", send);
   release();
   assert.deepEqual(await a, OK);
-  assert.deepEqual(await b, OK);
-  assert.deepEqual(await dedupeSend("g\nk1", send), OK);
+  assert.deepEqual(await b, { ...OK, dup: true }, "#998 重试回原结果标 dup");
+  assert.deepEqual(await dedupeSend("g\nk1", send), { ...OK, dup: true });
   assert.equal(n, 1);
   await dedupeSend("g\nk2", send);
   await dedupeSend(undefined, send);

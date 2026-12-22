@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
-import { DISPATCH_SUB } from "./ctx-dispatch.mjs";
+import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
 import { mcp } from "./ctx-mcp.mjs";
@@ -58,7 +58,7 @@ const USAGE = `用法:
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
   hxaioa ctx agents [--quota] [--group 分组路径] [--platform 平台] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --quota 带额度, --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --platform 只列这个平台 (如 hark), --full 只列额度满的, --flat 不画树每行带分组)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
-  hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace]   派活只走这条: 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893)
+  hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--cid 去重键]   派活只走这条 (同 cid 只接一次, #998): 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893)
   hxaioa ctx release <令牌id> room|revoke   议题结了: 让调度进议题的 Agent 回到群里待命, 或删除
   hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @); 同一 cid 只发一次, --wait 每 3 秒取一次回复 (没等到退出码 2)
   hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
@@ -316,8 +316,8 @@ const SUB = {
     if (topic) body.topic = topic;
     body.cid = cidOf(v);
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
-    if (v.json) return json(r);
-    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);
+    if (v.json) return json({ ...r, cid: body.cid });
+    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}${receipt({ ...r, cid: body.cid }, "发")}`);
   },
   async working(p, v) {
     const room = need(v.room, " --room 群");

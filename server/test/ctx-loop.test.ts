@@ -223,7 +223,8 @@ test("外接回帖带 cid (#332): 超时重发同 cid 回原来那条, 只落一
   t.reload();
   const again = await a.req("POST", "/send", msg);
   assert.equal(again.status, 200, JSON.stringify(again.body));
-  assert.deepEqual(again.body, first.body);
+  assert.deepEqual(again.body, { ...first.body, dup: true }, "#998 回执带原 seq 并标 dup");
+  assert.equal(first.body.dup, undefined, "第一次不标 dup");
   assert.equal(t.store.head(), first.body.seq);
   assert.equal(t.store.bySeq(first.body.seq)?.cid, CID);
   assert.equal(b.ws.frames.length, 1);
