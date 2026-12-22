@@ -18,6 +18,7 @@ import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.data.CrashLog
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.data.replaceLive
 import com.hengxin.aioa.data.replacedBy
 import com.hengxin.aioa.link.LinkSocket
 import com.hengxin.aioa.link.NotifyKit
@@ -239,7 +240,9 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     }
 
     // 按序号去重合并, 保持有序; 同 id 的新版本 (更新, 撤回) 替换旧的, 删除墓碑只删不加
+    // 回合卡直播帧 (#1043) 沿用当前 seq: 原地换内容, 不动 lastSeq
     private fun merge(incoming: List<ServerFrame.Msg>) {
+        incoming.forEach { if (it.seq <= lastSeq) messages.replaceLive(it) }
         val fresh = incoming.filter { it.seq > lastSeq }
         if (fresh.isEmpty()) return
         fresh.forEach { m -> messages.removeAll { it.replacedBy(m) } }
