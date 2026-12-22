@@ -30,6 +30,10 @@ export const PATH_CTX_FILES = `${API_V1}/ctx/files`;
 export const PATH_CTX_FILE_COMMIT = `${PATH_CTX_FILES}/{id}/commit`;
 export type CtxFileCreateRequest = { room: string; name: string; size: number; mime?: string };
 export const POINT_FILE_UPLOAD = "agent.file.upload";
+// 外接令牌取文件 (#1047): GET /ctx/file/{id}[?seq=消息], 要 read 权限, 文件所在的群 (给了 seq 时是带它的那条消息所在的群) 令牌读得到, 过切点 agent.file.read 后回短时地址, 字节不经 Worker 转
+export const POINT_FILE_READ = "agent.file.read";
+export const CTX_FILE_Q_SEQ = "seq";
+export type CtxFileLink = { url: string; expires: number; name: string; mime: string; size: number };
 /**
  * TG 直连 (主人设备, 设置里开了 storage.direct): 换地址时带 ?direct=1, Drive 上的文件多给分片清单。
  * 手机用自己保存的 Bot 令牌按 bot 对上, getFile 后从 TG 并发下载每片, 按 chunkSize 写到对应偏移;

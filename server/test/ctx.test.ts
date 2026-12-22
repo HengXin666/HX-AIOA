@@ -114,7 +114,7 @@ test("渲染: 群头日期头各一次, 引用摘要, 附件句柄, bot 标记, 
   assert.equal(lines.filter((l) => l.startsWith("# ")).length, 1);
   assert.equal(lines[1], "#4510 00:59 小明: 帮我看下 #230 的 CI 为什么挂了, 日志很长很长");
   assert.match(lines[2]!, /^#4512 \d\d:\d\d 恒心 ↩#4510「帮我看下 #230 的 CI 为什么挂了…」: @Codex 你来看看$/);
-  assert.match(lines[3]!, /^#4513 \d\d:\d\d 小明#2: \[图片 ci\.png 120KB file:f_ab12\]$/);
+  assert.match(lines[3]!, /^#4513 \d\d:\d\d 小明#2: \[图片 ci\.png 120KB file:f_ab12\] \(取回: hxaioa ctx file 4513\)$/);
   assert.match(lines[4]!, /^#4514 \d\d:\d\d 小明#2: \[聊天记录 12 条, 首条 "build 日志 第一行很长很长很长很长" bundle:4514\]$/);
   assert.match(lines[5]!, /系统 \[bot\]: /);
   assert.ok(!text.includes("撤回的"));
@@ -172,5 +172,5 @@ test("Envelope 归一: 人发的不带 bot, 文件与合并转发压成句柄", 
   assert.equal(f.attach?.handle, "file:f_1");
   const p = renderCtxPacket({ trigger: n, chain: [], context: [f], cursor: 9 });
   assert.ok(p.startsWith("cursor=9\n## 触发"));
-  assert.ok(p.includes("[图片 a.png 2KB file:f_1]"));
+  assert.ok(p.includes(`[图片 a.png 2KB file:f_1] (取回: hxaioa ctx file ${f.seq})`), "图片与文件行带取回命令 (#1047)");
 });

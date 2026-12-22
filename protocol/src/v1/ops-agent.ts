@@ -36,13 +36,14 @@ export const AGENT_OPS: readonly OpDef[] = [
   read("bundle", "取一条消息的打包上下文", READ, { cli: "hxaioa ctx bundle <seq>", http: "GET /api/v1/ctx/bundle/{seq}" }),
   read("search", "按词, 群, 作者, 时间搜消息", READ, { cli: "hxaioa ctx search <关键词> [--room 群] [--from 名字]", http: "GET /api/v1/ctx/search", web: true }),
   read("kb", "查工作区知识库", READ, { cli: 'hxaioa ctx kb "<问句>" [--source topic,handoff,pick]', http: "GET /api/v1/ctx/kb" }),
+  read("file", "取群里的图片与文件到本地, 按 seq 或文件 id", READ, { cli: "hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]", http: "GET /api/v1/ctx/file/{id}" }, { since: "0.9.17", issue: "#1047" }),
   read("workspaces", "列能用的工作区与该连哪台", READ, { cli: "hxaioa ctx workspaces [--prompt 名字]", alias: "hxaioa workspaces", http: "GET /api/v1/ctx/workspaces" }),
 
   listen("mention", "阻塞到被 @, 打印触发包后退出", "listen", { cli: "hxaioa ctx listen [--exec 命令] [--timeout 秒]", http: "GET /api/v1/ctx/listen" }, { mode: WAIT, cost: COST_PUSH }),
   listen("stream", "全局消息流: 一条连接收所有可读群, 一行一条", READ, { cli: "hxaioa ctx watch [--mention-only] [--room 群] [--exec 命令]", http: "GET /api/v1/ctx/stream" }, { mode: STREAM, cost: COST_PUSH, issue: I1033 }),
   listen("await", "派活后挂起等回复, 有人回立即退出", READ, { cli: "hxaioa ctx await <群> --after seq [--topic id] [--timeout 秒]", http: "GET /api/v1/ctx/stream" }, { mode: WAIT, cost: COST_PUSH, ...WS_AWAIT }),
 
-  msg("send", "发消息: 引用, @, 去重键, 议题, 图片与文件", SEND, { cli: "hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id] [--file 路径]", http: "POST /api/v1/ctx/send", web: true }),
+  msg("send", "发消息: 引用, @, 去重键, 议题, 图片与文件 (--file, 先传到本群存储)", SEND, { cli: "hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id] [--file 路径]", http: "POST /api/v1/ctx/send", web: true }, { since: "0.9.12", issue: I1033 }),
   msg("working", '在群里显示或清除 "处理中"', READ, { cli: "hxaioa ctx working --room <群> [--off]", http: "POST /api/v1/ctx/working" }),
   msg("react", "贴或取消表情", SEND, { cli: "hxaioa ctx react <seq> [表情] [--off]", http: "PUT /api/v1/ctx/events/seq/{seq}/reactions", web: true }, { issue: "#999" }),
   msg("reactions", "看一条消息谁贴了什么表情", READ, { cli: "hxaioa ctx reactions <seq>", http: "GET /api/v1/ctx/events/seq/{seq}/reactions", web: true }, { issue: "#999" }),

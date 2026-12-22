@@ -28,10 +28,11 @@
 - 后台循环 `hxaioa ctx listen`, 每收到一个触发包就按里面的要求干活; 干活超过 2 分钟时用 `hxaioa ctx working --room <群>` 续上 "处理中"。
 {{/if}}
 {{#if send}}
-- 用 `hxaioa ctx send <群> <文字> --reply <seq>` 回帖; 引用机器人不会 @ 它, 要交给别的机器人得显式 @。
+- 用 `hxaioa ctx send <群> <文字> --reply <seq>` 回帖; 引用机器人不会 @ 它, 要交给别的机器人得显式 @; 发图片或文件加 `--file <路径>`。
 {{/if}}
 {{#if read}}
 - 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`。
+- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。
 {{/if}}
 
 ## schedule 接法: 定时一轮

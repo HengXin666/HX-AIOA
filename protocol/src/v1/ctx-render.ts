@@ -8,6 +8,9 @@ const MIN_MS = 60_000;
 const INDENT = "\n  ";
 
 const BUNDLE_LABEL = "聊天记录";
+// 图片与文件行带上取回命令 (#1047), 只在 ctx 文本输出里
+const FILE_HANDLE = "file:";
+const CTX_FILE_CMD = "hxaioa ctx file";
 
 /** 一次调用内稳定的显示名: 不同发送人同名时后来者加 #2, #3。 */
 export class CtxNames {
@@ -56,7 +59,7 @@ function body(m: CtxMsg, maxChars: number): string {
     const first = m.bundle.head[0];
     const head = first ? `, 首条 "${ctxClip(oneLine(first.text), CTX_QUOTE_CHARS)}"` : "";
     parts.push(`[${BUNDLE_LABEL} ${m.bundle.count} 条${head} bundle:${m.seq}]`);
-  } else if (m.attach) parts.push(`[${m.attach.type} ${oneLine(m.attach.summary)} ${m.attach.handle}]`);
+  } else if (m.attach) parts.push(`[${m.attach.type} ${oneLine(m.attach.summary)} ${m.attach.handle}]${m.attach.handle.startsWith(FILE_HANDLE) ? ` (取回: ${CTX_FILE_CMD} ${m.seq})` : ""}`);
   if (m.text) parts.push(ctxClip(m.text.trim(), maxChars).replace(/\n/g, INDENT));
   return parts.join(" ");
 }

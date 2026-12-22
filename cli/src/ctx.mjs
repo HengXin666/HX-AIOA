@@ -13,6 +13,7 @@ import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
+import { FILE_USAGE, file } from "./ctx-file.mjs";
 import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { streamWatch } from "./ctx-watch.mjs";
@@ -58,7 +59,7 @@ const USAGE = `用法:
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx watch [--mention-only] [--room 群[,群]] [--topic id[,id]] [--from 名字[,名字]] [--kind text[,file]] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]
                                    全局消息流 (#1033): 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
-                                   ({cursor,room,roomTitle,topicId,seq,from,fromName,text,mentionsMe,kind,ts,bot}, 积压没补全时带 "gap":{from,to});
+                                   ({cursor,room,roomTitle,topicId,seq,from,fromName,text,mentionsMe,kind,ts,bot}, 图片与文件多带 "fetch":"hxaioa ctx file <seq>", 积压没补全时带 "gap":{from,to});
                                    过滤由服务端执行; 交出 (打印或 --exec 退出 0) 才推进游标, 断线按游标重连不重不漏;
                                    --exec 逐条把那一行从 stdin 交给命令 (AIOA_CTX_SEQ/ROOM/TOPIC/CURSOR), 非 0 时停下并以它退出, 下次从同一条重收;
                                    --cursor 从这个游标之后开始 (默认上次停下的位置, 第一次从现在); 日志只走 stderr, 每行以 "ctx watch: " 开头;
@@ -71,6 +72,7 @@ const USAGE = `用法:
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id] [--file 路径 ...]
                                    --file 可写多次: 每个文件一条消息, 正文跟第一个文件走; 图片与普通文件自动判类型, 大文件按服务端给的分片传;
                                    某个文件失败只报它 (stderr, 退出码 1), 其余照发; 上限与存哪由服务端定
+${FILE_USAGE}
 ${REACT_USAGE}
 ${VOTE_USAGE}
 ${EDIT_USAGE}
@@ -378,6 +380,8 @@ const SUB = {
   pin: (p, v, args) => pin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   unpin: (p, v, args) => unpin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
+  // 取群里的图片与文件 (#1047)
+  file: (p, v, args) => file(call, ready(p), v, args),
   ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...SWAP_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),

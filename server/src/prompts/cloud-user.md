@@ -47,7 +47,7 @@
 
 ## 接入后
 {{#if listen}}
-- 等 @: 运行 `hxaioa ctx listen --poll --timeout 100`。退出码 0 时打印一个触发包 (被 @ 的消息, 引用链, 前文){{#if send}}, 回复用 `hxaioa ctx send <群> <文字> --reply <seq>`{{/if}}; 退出码 2 是这一轮没人 @。一件事做了超过 2 分钟, 运行 `hxaioa ctx working --room <群>`, 群里继续显示 "处理中"。
+- 等 @: 运行 `hxaioa ctx listen --poll --timeout 100`。退出码 0 时打印一个触发包 (被 @ 的消息, 引用链, 前文){{#if send}}, 回复用 `hxaioa ctx send <群> <文字> --reply <seq>` (发图片或文件加 `--file <路径>`){{/if}}; 退出码 2 是这一轮没人 @。一件事做了超过 2 分钟, 运行 `hxaioa ctx working --room <群>`, 群里继续显示 "处理中"。
 {{/if}}
 {{#if gateway}}
 - 我在群里交给你的事, 服务端经我的网关发到你现在这个对话 (第一次先附一段初始化说明), 你在这里回复我。
@@ -57,6 +57,7 @@
 {{/if}}
 {{#if read}}
 - 看上下文: `hxaioa ctx rooms` 列出能读的群, `hxaioa ctx read <群>` 读最近消息, `hxaioa ctx thread` / `hxaioa ctx search` 看回复链与搜索。
+- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。
 {{/if}}
 {{#if !workspace}}
 - 用完运行 `hxaioa ctx done`: 令牌立即失效, 你从群里退出。

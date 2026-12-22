@@ -227,3 +227,15 @@ test("ctx watch 收到 SIGTERM 正常停: 退出 0, 已交出的游标存好", a
     await srv.close();
   }
 });
+
+test("ctx watch: 图片与文件行多带取回命令 fetch (#1047), 文字行不带", async () => {
+  const store = [evt(1, "g1", "看图"), { ...evt(2, "g1", "a.png 2KB"), kind: "image" }, { ...evt(3, "g1", "r.pdf 1MB"), kind: "file" }];
+  const { srv, dir } = await setup(undefined, (s, _n, req) => replay(s, req.query, store));
+  try {
+    const r = await run(dir, srv.base, ["ctx", "watch", "--timeout", "2"]);
+    assert.equal(r.code, 2, r.stderr);
+    assert.deepEqual(lines(r.stdout).map((e) => e.fetch), [undefined, "hxaioa ctx file 102", "hxaioa ctx file 103"]);
+  } finally {
+    await srv.close();
+  }
+});

@@ -249,6 +249,16 @@ export const AOP_POINTS = {
     core: "core:file-upload-pass (server/src/files/api.ts)",
     issue: "#1033",
   },
+  // 外接令牌取文件 (#1047): 换短时地址前过一遍, 可拦下 (reason 是给 Agent 看的原因); 判 read 权限与群读得到在接口边界; seq 是带这个文件的消息; core: 在 server/src/files/api.ts
+  "agent.file.read": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), file: ctx("FileRef"), seq: scalar("number?") },
+    output: { skip: scalar("boolean?"), reason: scalar("string?") },
+    core: "core:file-read-pass (server/src/files/api.ts)",
+    issue: "#1047",
+  },
   // 投票发起 (#1033 片8): 发进群前过一遍, 可改问题与选项或拦下; user 是发起人 (Agent 来源); core: 在 server/src/polls.ts
   "message.poll.create": {
     run: "server",

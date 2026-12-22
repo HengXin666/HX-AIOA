@@ -293,6 +293,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `agent.dispatch.fail` | (派活失败的 Agent, 原因 无额度 / 网络 / 502 / 未确认, 第几次, 同组不忙没试过的候选与剩余百分比) → 原样重试, 换给谁, 或放弃 | 否 | CLI `cli/src/ctx-failover.mjs` 的 `failCore` (网络 / 502 先重试一次, 其余换同组剩得最多的, 选人同协议 `quotaPick`); 进程内插件挂 `failAspects` (#998 片2) | #998 |
 | `message.reaction.set` | (群, seq, 贴的人 `{ id, name }`, 表情, 贴或取消) → 换成的表情, 或拦下 | 否 | `server/src/reactions.ts` 的 `reactionCore` 原样放行 (#999 片1; 判成员与表情校验在接口边界, 存进事件本行, 推 `reaction` 帧) | #999 |
 | `agent.file.upload` | (外接令牌, 群, 文件名, 大小, mime) → 放行, 或拦下与原因 | 否 | `server/src/files/api.ts` 的 `uploadCore` 原样放行 (#1033 片3; 判 send 权限与群在令牌范围里在接口边界, 大小上限与存哪仍由存储路由 `pick` 定) | #1033 |
+| `agent.file.read` | (外接令牌, 群, 文件, 带它的消息 seq) → 放行, 或拦下与原因 | 否 | `server/src/files/api.ts` 的 `readCore` 原样放行 (#1047; 判 read 权限与群读得到在接口边界, 回短时地址, 字节不经 Worker 转) | #1047 |
 | `message.poll.create` | (群, 发起人 `{ id, name }`, 问题, 选项, 多选) → 改过的问题 / 选项 / 多选, 或拦下 | 否 | `server/src/polls.ts` 的 `pollCreateCore` 原样放行 (#1033 片8; 长度与去重在接口边界校验, 切面改过的再核一遍, 发成带 `data.poll` 的群消息) | #1033 |
 | `message.poll.cast` | (群, seq, 投票人 `{ id, name }`, 选项下标, 空为撤回) → 改过的选项, 或拦下 | 否 | `server/src/polls.ts` 的 `pollCastCore` 原样放行 (#1033 片8; 单选与越界在接口边界校验, 原地改这条, 推 `poll` 帧) | #1033 |
 | `message.edit` | (群, seq, 改的人 id, 是不是作者, 改前正文, 新正文) → 放不放行, 换成的正文 | 否 | `server/src/edit.ts` 的 `editCore` 只放行作者, 正文原样 (#1033 片6; 原地改不换 seq, 记 `edited` 标记与改前各版, 推 `ev` 帧, 不重新 @ 不响铃) | #1033 |
