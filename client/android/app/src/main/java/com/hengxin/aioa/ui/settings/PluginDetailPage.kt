@@ -1,4 +1,3 @@
-5e549bb6 feat(android): 插件市场空态与报错对齐 hxoa 面板 (#925 安卓片) (#1017)
 package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.rememberKitCopy
