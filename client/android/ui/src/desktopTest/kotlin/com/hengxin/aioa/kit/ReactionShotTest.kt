@@ -39,6 +39,8 @@ private val B = Who("ctx:a", "调度桥接实测-01", WhoKind.Agent, Color.Unspe
 
 private val RX = """[{"emoji":"👍","users":[{"id":"u1","name":"月见里澪"},{"id":"me","name":"HX"},{"id":"ctx:a","name":"调度桥接实测-01"}]},{"emoji":"🎉","users":[{"id":"u1","name":"月见里澪"}]},{"emoji":"❤️","users":[{"id":"me","name":"HX"}]}]"""
 private val RX2 = """[{"emoji":"😂","users":[{"id":"u1","name":"月见里澪"},{"id":"ctx:a","name":"调度桥接实测-01"}]}]"""
+// 自己的消息也贴上, 看胶囊行靠气泡右缘
+private val RX3 = """[{"emoji":"👀","users":[{"id":"u1","name":"月见里澪"}]}]"""
 
 private val MSGS = listOf(
     ChatMsg("m1", A, "#1014 服务端表情反应已合, 安卓也接上吧", "14:02"),
@@ -53,7 +55,7 @@ private fun ReactRoom(menu: String? = null) {
         room.messages.clear(); room.messages.addAll(MSGS)
         room.menuFor = menu
     }
-    val rx = remember { mapOf("m1" to Reactions.parse(RX), "m3" to Reactions.parse(RX2)) }
+    val rx = remember { mapOf("m1" to Reactions.parse(RX), "m2" to Reactions.parse(RX3), "m3" to Reactions.parse(RX2)) }
     val h = object : ChatRoomHandler {
         override suspend fun send(msg: ChatMsg) = true
         override fun avatar(who: Who): @Composable (Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) }
@@ -79,7 +81,7 @@ class ReactionShotTest {
 
     private fun row(dark: Boolean, name: String) = shot(dark, name, { ReactRoom() }) {
         onNodeWithText("3", useUnmergedTree = true).assertExists()
-        onAllNodesWithText(Reactions.WHO_TITLE, useUnmergedTree = true).assertCountEquals(2)
+        onAllNodesWithText(Reactions.WHO_TITLE, useUnmergedTree = true).assertCountEquals(3)
     }
 
     @Test fun 表情条亮色() = row(false, "14-reactions-light")
