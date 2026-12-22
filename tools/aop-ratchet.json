@@ -447,6 +447,7 @@
     "client/web/src/ui/shell/topic-tree.ts": "ui.chat.topic.agents",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TopicAgents.kt": "ui.chat.topic.agents",
     "server/src/cloud-agent/rotate.ts": "cloud-agent.forbidden.retry",
+    "server/src/cloud-agent/hook-events.ts": "cloud-agent.run.fail",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ConnectWsReport.kt": "写死: 接入工作区逐项结果的类型与文案 (同协议 CtxWsItem / connectWsReportText) 纯函数, 无行为; 画在切点 ui.connect.workspace 的 core: (#926)",
     "server/src/cloud-agent/meta-rev.ts": "写死: 写分组树的乐观并发传输细节 (带 baseRev, 远端 stale_rev 时同一改动重放一次), 纯函数与重试包装, 不新增行为, 写路径仍经 ctx.dispatch.place / ctx.dispatch.unplace (#975)",
     "server/src/ctx/dispatch.ts": "ctx.dispatch.send",

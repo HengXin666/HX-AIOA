@@ -21,7 +21,7 @@ import { flowSettled } from "../workflow/flow-run";
 import { packetContext } from "../topic/service";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream";
-import { OpSending, opFail, opOf } from "./op-state";
+import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
 import type { RotateSwitch } from "../cloud-agent/rotate";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
@@ -249,7 +249,8 @@ export class CtxService {
   }
 
   /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#687) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
-  async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = ""): Promise<boolean> {
+  // opt (#1055): acked 是网关 run.started 已推过 delivered, 首条回复不再推; fail 是 run.failed 经切点算好的原因
+  async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = "", opt: { acked?: boolean; fail?: OpExtra } = {}): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
     // 令牌已结束: 不再以它的身份发, 回合直接落定
@@ -261,7 +262,7 @@ export class CtxService {
       return true;
     }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", err));
-    this.stream.op(opOf(g, b, ok ? "delivered" : "failed", ok ? {} : opFail(err)));
+    if (!ok || !opt.acked) this.stream.op(opOf(g, b, ok ? "delivered" : "failed", ok ? { via: "reply" } : (opt.fail ?? opFail(err))));
     try {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
       const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok;
@@ -332,13 +333,13 @@ export class CtxService {
   }
 
   /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合卡定稿 (state), 回合落定, 状态行里它消失。 */
-  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done"): Promise<void> {
+  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done", fail?: OpExtra): Promise<void> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b) return;
     // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
     if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e));
     // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
-    if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : { reason: b.state === "forwarded" ? "timeout" : "network" }));
+    if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : (fail ?? { reason: b.state === "forwarded" ? "timeout" : "network" })));
     this.store.bridgeEnd(b);
     await this.rework(b.room);
     void this.pump(b.gid);

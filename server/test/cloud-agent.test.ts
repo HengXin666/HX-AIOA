@@ -355,9 +355,9 @@ test("后台提醒: 开启时注册 webhook 并加密保存 secret, 同 url 没 
   const { cloud, sql, s, id } = await setup();
   const target = `${AIOA}/api/v1/cloud-agent/hook/${id}`;
   const on = await s.setNotify(id, true, AIOA, 1000);
-  assert.deepEqual(on, { enabled: true, id: "wh_1" });
+  assert.deepEqual(on, { enabled: true, id: "wh_1", runEvents: true });
   const created = cloud.calls.find((c) => c.method === "POST" && c.path === "/webhooks");
-  assert.deepEqual(created?.body, { url: target, events: ["message.completed"] });
+  assert.deepEqual(created?.body, { url: target, events: ["message.completed", "run.started", "run.failed"] });
   const stored = sql.exec<{ hook_secret: string; hook_id: string; notify: number }>(`SELECT hook_secret, hook_id, notify FROM ${TABLE} WHERE id = ?`, id).one();
   assert.equal(stored.hook_id, "wh_1");
   assert.equal(stored.notify, 1);

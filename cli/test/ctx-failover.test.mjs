@@ -174,6 +174,25 @@ test("--confirm: 流里来了它的 op_state failed, 不等窗口到点, 立即�
   }
 });
 
+test("--confirm: 流里来了它的 op_state unacked (网关收下 90 秒没开始), 不再等, 返回未确认", async () => {
+  const srv = await fakeServer((r) => (r.path === `${CTX}/messages` ? OLD : undefined), { ws: true });
+  srv.srv.on("ws", () =>
+    setTimeout(() => {
+      srv.push({ t: "ctx_stream_hello", cursor: 9, head: 9, filter: {}, heartbeatS: 30 });
+      srv.push(op("unacked", { text: "[派活] 开发-甲 #10 网关收下 90 秒还没开始" }));
+    }, 50),
+  );
+  try {
+    const t0 = Date.now();
+    const c = await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now());
+    assert.equal(c.ok, false);
+    assert.equal(c.op.state, "unacked");
+    assert.ok(Date.now() - t0 < 5000, `秒级返回, 用了 ${Date.now() - t0} 毫秒`);
+  } finally {
+    await srv.close();
+  }
+});
+
 test("--confirm: switching 算还在送, 窗口顺延到 retryAt 之后, 顺延期间报到仍算确认", async () => {
   const srv = await fakeServer((r) => (r.path === `${CTX}/messages` ? OLD : undefined), { ws: true });
   srv.srv.on("ws", () =>

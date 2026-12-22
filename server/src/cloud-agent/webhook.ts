@@ -1,12 +1,13 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { quotaFailed } from "../ctx/quota-watch";
 import { pluginOff } from "../plugins/sdk/gate";
-import { nudgeBridge, sessionLive, watchBridge } from "./bridge-watch";
-import { bareId, listId, turnParts, turnReplies, watchCursor } from "./render";
+import { nudgeBridge, preAcked, sessionLive, watchBridge } from "./bridge-watch";
+import { runEvent, sentFor } from "./hook-events";
+import { listId, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
@@ -122,7 +123,9 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   const push = typeof body.final === "boolean";
   const final = body.final === true;
   try {
-    const hit = await core.ctx.bridged(gateway, sent.message_id, first.parts, ok, ok ? "" : str(body.error) || status);
+    // 网关 run.started 已推过送达 (#1055): 首条回复不再推
+    const acked = !!hub.bridges && preAcked(hub.bridges, gateway, sent.message_id);
+    const hit = await core.ctx.bridged(gateway, sent.message_id, first.parts, ok, ok ? "" : str(body.error) || status, { acked });
     // 回合失败像额度用完 (#894): 交接包存好, 同组有备用就交给它
     if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
@@ -139,8 +142,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
 
 async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
-  const replyTo = str(body.replyTo);
-  const sent = replyTo ? (svc.sentOf(gateway, replyTo) ?? (bareId(replyTo) !== replyTo ? svc.sentOf(gateway, bareId(replyTo)) : undefined)) : undefined;
+  const sent = sentFor(svc, gateway, str(body.replyTo));
   if (sent) {
     const hookStatus = status === "error" || status === "interrupted" ? status : "done";
     // 运行中插话: 同一会话更早还在跑的发送被这条取代 (Hark 可能把它们并进同一条回复), 一起落定, 不挂到超时
@@ -199,6 +201,7 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
     const body = obj(parsed) as HookBody | null;
     if (!body) throw new ApiFail(400, "bad_request", "回调请求体不是 JSON 对象");
     if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(svc, hub, core, gateway, body, now);
+    else if (body.type === CLOUD_AGENT_RUN_STARTED || body.type === CLOUD_AGENT_RUN_FAILED) await runEvent(svc, hub, core, gateway, body, now);
     svc.finishDelivery(gateway, delivery);
     return json({ ok: true });
   } catch (e) {
