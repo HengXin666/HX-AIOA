@@ -103,6 +103,7 @@ export * from "./v1/kb";
 export * from "./v1/agent-quota";
 export * from "./v1/agent-line";
 export * from "./v1/thread-multi";
+export * from "./v1/ctx-bridges";
 export * from "./v1/ctx-filter";
 export * from "./v1/ctx-msg";
 export * from "./v1/ctx-render";
