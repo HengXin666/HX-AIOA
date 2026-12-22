@@ -366,6 +366,10 @@ const SUB = {
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
 
+/** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */
+export const CTX_COMMANDS = Object.keys(SUB);
+export { USAGE as CTX_USAGE };
+
 export async function ctx(v, [sub, ...args]) {
   if (!sub) return out(USAGE);
   if (!SUB[sub]) throw new ApiError(0, `未知子命令: ctx ${sub}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试。\n${USAGE}`);

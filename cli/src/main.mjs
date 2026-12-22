@@ -30,7 +30,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa feedback --new [--json]   推送前先读: 主人对信息流条目的反馈 (收藏, 用过, 失效, 有用, 噪音 + 理由, 打开过), 打印后游标前进;
                                    不带 --new 从头列 (--since 游标), 不动游标
   hxaioa skill install [--setup N] [--dir 目录]   从 GitHub 官方 release 装 skill 并校验 sha256 (接入语里用)
-  hxaioa update [--check] [--major]   更新 skill 与命令行: 只装 GitHub 官方 release 并校验 sha256, 装完在群里说一句;
+  hxaioa update | upgrade [--check] [--major]   更新 skill 与命令行: 只装 GitHub 官方 release 并校验 sha256, 装完在群里说一句;
                                    --check 只列出; 大版本在主人没开自动更新时要主人在群里同意后加 --major (upgrade 同 update)
   hxaioa me --trigger <定时表达式>     可选: 上报定时任务的触发方式 (顺带上报本机时区)
   hxaioa plan [--pool-used % --pool-reset ISO时间 --daily-used %] [--min-interval 分钟] [--json]
@@ -50,11 +50,13 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa recall <seq> | delete <seq>
   hxaioa report --title 标题 [--summary 摘要] [--file 正文.md] [--dedupe key]
   hxaioa api <METHOD> <路径> [JSON|-]
+  hxaioa version | --version | -v  只打印版本号一行 (如 0.9.11), 给脚本解析, 与发版 tag cli-v<版本> 一致
+  hxaioa help | -h                 本帮助; 全部命令与维护方式见仓库 docs/client/cli.md
 
 外接令牌 (本地 Agent 与用户触发的云 Agent, hxc_ 令牌, 不用群密钥)
   hxaioa ctx login <服务地址> <hxc_令牌>    之后 ctx me | rooms | read <群> | thread <seq> | bundle <seq> | search <词>
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll]   阻塞到被 @ (默认 WS, --poll 长轮询), 打印触发包后退出 (0 触发, 2 超时)
-  hxaioa workspaces [--prompt 名字] [--json]   能用的工作区: 每项现在该连哪台, 登录命令 (各用一个 HXOA_PROFILE); 主人加撤权限后再查就是新的
+  hxaioa workspaces [--prompt 名字] [--json]   能用的工作区: 每项现在该连哪台, 登录命令 (各用一个 HXOA_PROFILE); 主人加撤权限后再查就是新的 (同 hxaioa ctx workspaces)
   hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]   派活后挂起等回复, 有人回立即打印退出 (0 有回复, 2 超时, 1 令牌失效)
   hxaioa ctx watch [--mention-only] [--room 群,群] [--topic id] [--from 名字] [--kind 类型] [--cursor n] [--exec 命令]   全局消息流 (#1033): 一条连接收令牌可读的所有群, 一行一条 NDJSON;
@@ -66,6 +68,13 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题
   hxaioa ctx ... --proxy 出口1,出口2 | --profiles 账号1,账号2   失败分类 (#998): 网络 (断网 / 超时 / 5xx) 换下一个出口重跑, 额度 (429 / 余额) 换下一个账号重跑; 用尽退出码 6 网络, 7 额度, --json 多一行 {ok:false,kind,action,hint}
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
+  hxaioa ctx agent rename|move ... | bridges [--json] | swap [--apply] | release <令牌id> room|revoke   改网关 Agent, 桥接监控, 换人, 议题结了收回
+  hxaioa ctx react <seq> [表情] [--off] | reactions <seq>   贴 / 取消表情, 看谁贴了
+  hxaioa ctx register --name <名字> ...   有 register 权限时自助接入
+  hxaioa ctx handoff [set --progress .. --conclusions .. --todos .. --memory ..]   交接包: 换对话或换人接手时带给下一位
+  hxaioa ctx kb "<问句>" [--source topic,handoff,pick]   查工作区知识库
+  hxaioa ctx mcp                    以上调度命令包成 stdio MCP 服务
+  hxaioa ctx                        不带子命令: 打印全部 ctx 子命令与完整参数
 
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
   watch 默认只等人发的消息, --any 时别的 Agent 和系统消息也算; 消息打印 (或 --exec) 之后才记为读到。
@@ -82,6 +91,7 @@ const OPTIONS = {
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "apply", "mention-only"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
+  version: { ...BOOL, short: "v" },
 };
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(v, 10));
@@ -216,7 +226,6 @@ const COMMANDS = {
   },
   ctx: (cfg, v, rest) => ctx(v, rest),
   workspaces: (cfg, v, rest) => ctx(v, ["workspaces", ...rest]),
-  version: async () => out(VERSION),
 };
 
 // ctx listen 结束即退出: 拆不掉的半开连接或残留定时器不能挂住进程
@@ -231,6 +240,8 @@ async function main() {
   const [cmd, ...rest] = positionals;
   args = { values, cmd };
   pinCid(values);
+  // 纯版本号一行, 给脚本解析; 不读配置, 没登录也能跑
+  if (values.version || cmd === "version") return out(VERSION);
   if (!cmd || cmd === "help" || values.help) return out(HELP);
   if (!COMMANDS[cmd]) throw new ApiError(0, `未知命令: ${cmd}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试; hxaioa help 看全部命令。`);
   hardExit = cmd === "ctx" && (rest[0] === "listen" || rest[0] === "watch");
