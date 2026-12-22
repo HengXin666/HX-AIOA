@@ -206,6 +206,10 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 `q` 必填 (最多 200 字, 按空白切词, 每个词都要出现, 不分大小写); `source` 逗号分隔, 不给是全部可用来源, 给了没有的 400; `limit` 默认 8 最多 20。结果 `CtxKbResult {q, hits, sources}` (`protocol/src/v1/kb.ts`), 每条 `KbHit {source, ref, title, snippet, at, score, room?}`, 引用写法 `[kb:<source>:<ref>]` (`kbCite`)。先过切点 `ws.knowledge.sources` (core: 内置 `topic` 议题, `handoff` 交接包) 再过 `ws.knowledge.search` (入参带 `rooms` = 过了 `agent.read.guard` 后能读的群; core: 这些群里的议题 (含已结) 匹配标题, 目标, 现状, 经过, 结论, 议题范围令牌 (#844) 只看它的议题; 自己的交接包匹配 关键结论 与 长期记忆 两段; 分数高与新的在前)。不建表, 每次 0 行写; 摘录最多 300 字, 全文用原通道读 (`ctx topic`, `ctx handoff`)。命令行 `hxaioa ctx kb "<问句>" [--source ..] [--limit n]`。群里的引用 (第二切片): `POST /ctx/send` 与桥接回合卡发进群的正文里有 `[kb:来源:引用]` 时, 服务端经切点 `ws.knowledge.cite` 按发消息的令牌核对, 结果挂进 `data.kb` (`KbRef[] {source, ref, ok, title?, room?, topic?}`, 去重最多 8 个, 只由服务端填写, 正文不改); core: 议题要这把令牌读得到且就在发到的这个群才 `ok` 并带标题与议题 id, 别的群的议题, 交接包, 认不出的来源都只给 `ok: false` 不带内容。设计与后续片 (机器侧 `repo` / `pr`, 群精选, 两端画引用) 见 [docs/design/workspace-knowledge.md](../design/workspace-knowledge.md)。
 
+### 表情反应 `/api/v1/ctx/events/seq/{seq}/reactions` (#999 片3)
+
+同 `PUT/DELETE/GET /api/v1/events/seq/{seq}/reactions` (请求, 回包 `{seq, reactions}`, 幂等与 400 校验见 #999 接口约定), 给外接令牌用: `PUT` body `{emoji}` 贴, `DELETE ?emoji=` (或 body) 取消, 都要 `send` 权限且消息所在群在令牌范围里, 贴的人是它的机器人身份 `ctx:<令牌 id>`, 过切点 `message.reaction.set`; `GET` 同读接口 (过 `agent.read.guard`)。读不到这条 404。CLI `hxaioa ctx react` / `ctx reactions`
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。

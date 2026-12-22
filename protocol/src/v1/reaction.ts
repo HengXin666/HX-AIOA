@@ -12,6 +12,8 @@ export type ReactionFrame = { t: typeof FRAME_REACTION; channel: string; seq: nu
 
 // PUT 贴, DELETE 取消 (?emoji= 或 body), GET 谁贴了
 export const PATH_EVENT_REACTIONS = `${API_V1}/events/seq/{seq}/reactions`;
+// 外接令牌 (hxc_) 版 (#999 片3, CLI ctx react): 同请求同回包, 判权按令牌的群范围与 send 权限
+export const PATH_CTX_EVENT_REACTIONS = `${API_V1}/ctx/events/seq/{seq}/reactions`;
 export const QUERY_EMOJI = "emoji";
 export const POINT_REACTION_SET = "message.reaction.set";
 // 一个表情 (含 ZWJ 组合与国旗) 最多这么多 UTF-16 码元; 一条消息最多这么多种

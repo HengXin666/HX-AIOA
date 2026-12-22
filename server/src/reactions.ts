@@ -4,6 +4,7 @@ import {
   FRAME_REACTION,
   globMatch,
   PATH_EVENT_REACTIONS,
+  PATH_CTX_EVENT_REACTIONS,
   QUERY_EMOJI,
   type Reaction,
   type ReactionFrame,
@@ -19,6 +20,12 @@ import { originOf } from "./api-events";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE, GET, PUT } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { run } from "./ctx/grant-points";
+import { ERR_CTX_PERM } from "./ctx/constants";
+import { ctxSource } from "./ctx/mention";
+import { gone, guardedReader, roomDenied } from "./ctx/read";
+import type { CtxReq } from "./ctx/route";
+import { CtxReader } from "./ctx/view";
+import { topicReach } from "./ctx/topic-scope";
 import { ApiFail, json, readJson } from "./http";
 import { authorOf, roleIn } from "./room-access";
 import { groupOf } from "./store";
@@ -56,10 +63,16 @@ function target(core: Core, who: Principal, seq: number): { ev: Envelope; grp: s
 /** 贴上或取消; 已是这个状态时不写库不推帧 (幂等)。 */
 export async function setReaction(core: Core, who: Principal, seq: number, raw: unknown, on: boolean): Promise<ReactionsReply> {
   const { ev, grp } = target(core, who, seq);
+  return applyAs(core, ev, grp, raw, on, () => reactorOf(core, who, grp));
+}
+
+// 已判过能读; 先验消息与表情, 再定贴的人 (不是成员 403), 最后过切点
+async function applyAs(core: Core, ev: Envelope, grp: string, raw: unknown, on: boolean, userOf: () => ReactionUser | null | Promise<ReactionUser | null>): Promise<ReactionsReply> {
+  const seq = ev.seq;
   if (ev.deleted || ev.kind !== "event") throw new ApiFail(400, CODE_BAD_REQUEST, "这条消息不能贴表情");
   const emoji = reactionEmoji(raw);
   if (!emoji) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_EMOJI);
-  const user = reactorOf(core, who, grp);
+  const user = await userOf();
   if (!user) throw new ApiFail(403, CODE_FORBIDDEN, ERR_NOT_MEMBER);
   const out = await run(core, POINT, { room: grp, seq, user, emoji, on }, reactionCore);
   const final = out.skip ? null : reactionEmoji(out.emoji ?? emoji);
@@ -79,7 +92,7 @@ function save(core: Core, ev: Envelope, grp: string, reactions: Reaction[]): voi
   core.sockets.toEvAudience(next, frame);
 }
 
-const seqOf = (c: ReqCtx): number => {
+const seqOf = (c: { params: string[] }): number => {
   const seq = Number.parseInt(decodeURIComponent(c.params[0] ?? ""), 10);
   if (!Number.isFinite(seq) || seq <= 0) throw new ApiFail(400, CODE_BAD_REQUEST, "seq 不合法");
   return seq;
@@ -107,4 +120,38 @@ export const REACTION_ROUTES: Route[] = [
   route(PUT, PATH_EVENT_REACTIONS, ROOM, putReaction),
   route(DELETE, PATH_EVENT_REACTIONS, ROOM, deleteReaction),
   route(GET, PATH_EVENT_REACTIONS, ROOM, getReactions),
+];
+
+// 外接令牌版 (#999 片3): 贴 / 取消要 send 权限且群在令牌范围里 (同 ctx send), 贴的人是它的机器人身份 ctx:<令牌 id>; 查同 ctx 读 (过 agent.read.guard)
+async function ctxSet(c: CtxReq, raw: (seq: number) => Promise<unknown>, on: boolean): Promise<Response> {
+  const { core, grant: g } = c;
+  if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  const seq = seqOf(c);
+  const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
+  const ev = core.store.bySeq(seq);
+  const grp = ev ? groupOf(ev) : null;
+  if (!ev || !grp) throw gone();
+  if (!rd.sees(grp)) throw roomDenied();
+  if (!rd.msg(ev)) throw gone();
+  const body = await raw(seq);
+  return json(await applyAs(core, ev, grp, body, on, async () => {
+    const src = await ctxSource(core, g, grp);
+    return { id: src.id, name: src.name || src.id };
+  }));
+}
+
+async function ctxGet(c: CtxReq): Promise<Response> {
+  const seq = seqOf(c);
+  const rd = await guardedReader(c);
+  const ev = c.core.store.bySeq(seq);
+  const grp = ev ? groupOf(ev) : null;
+  if (!ev || !grp || !rd.sees(grp) || !rd.msg(ev)) throw gone();
+  const reply: ReactionsReply = { seq, reactions: ev.reactions ?? [] };
+  return json(reply);
+}
+
+export const CTX_REACTION_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [
+  { method: PUT, path: PATH_CTX_EVENT_REACTIONS, run: (c) => ctxSet(c, async () => emojiIn(await readJson(c.req)), true) },
+  { method: DELETE, path: PATH_CTX_EVENT_REACTIONS, run: (c) => ctxSet(c, async () => c.url.searchParams.get(QUERY_EMOJI) ?? emojiIn(await readJson(c.req)), false) },
+  { method: GET, path: PATH_CTX_EVENT_REACTIONS, run: ctxGet },
 ];

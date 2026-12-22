@@ -21,6 +21,7 @@ import { topicAnchor, topicClose, topicCreate, topicEdits, topicPatch, topicRead
 import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 import { workspaces } from "./workspaces";
+import { CTX_REACTION_ROUTES } from "../reactions";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
 type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
@@ -60,6 +61,7 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_HANDOFF, handoffGet),
   r(GET, PATH_CTX_KB, kbSearch),
   r(PUT, PATH_CTX_HANDOFF, handoffPut),
+  ...CTX_REACTION_ROUTES.map((x) => r(x.method, x.path, x.run)),
 ];
 
 /** 干完活自行结束: 走吊销切点 (关联的代码权限一起收回), 放掉监听; 之后这把令牌与网页指引都失效。 */
