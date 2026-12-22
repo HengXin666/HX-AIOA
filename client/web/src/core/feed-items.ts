@@ -1,4 +1,4 @@
-import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, feedIsArticle, feedReadingMinutes, type FeedAttention, type FeedCover, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, feedIsArticle, feedIsRelease, feedMergeSeries, feedReadingMinutes, type FeedAttention, type FeedCover, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -78,12 +78,12 @@ function entriesOf(m: Message): FeedEntry[] {
   const feed = d?.feed;
   if (!feed) {
     const [title = "", ...rest] = textOf(m).split("\n");
-    if (!title.trim()) return [];
+    if (!title.trim() || feedIsRelease({ title, url: d?.url })) return [];
     return [{ key: `m:${m.id}`, title, url: d?.url, kind: TAG_OTHER, summary: rest.join("\n").trim() || undefined, links: [], source: m.source.name, time: m.ts, ts: m.ts, seq: m.seq }];
   }
   const source = feed.source || m.source.name;
   return feed.items.flatMap((o) => {
-    if (!o.title?.trim()) return [];
+    if (!o.title?.trim() || feedIsRelease(o)) return [];
     const at = atOf(o.at);
     return [
       {
@@ -122,14 +122,30 @@ function entriesOf(m: Message): FeedEntry[] {
 /** 群里的聊天 (人发的, 或引用了别的消息), 不是推送: 不上墙, 信息流页底部那一行与详情的 "群里聊这条" 读它 (#874)。 */
 export const isFeedTalk = (m: Message): boolean => !(m.kind === "event" && m.data && (m.data as { feed?: unknown }).feed) && Boolean(m.by || m.reply);
 
-// 群里所有条目, 新的在前; 同 key 只留最新一次推送
+/** 换了 id 再推的同一条 (#853 "还会出现重复"): 同站同标题算一条。 */
+const sameKey = (e: Pick<FeedEntry, "title" | "site" | "source">): string => `${e.site || e.source}\n${e.title.replace(/\s+/g, "").toLowerCase()}`;
+
+// 群里所有条目, 新的在前; 同 key (或同站同标题) 只留最新一次推送; 版本更新不进流 (feedIsRelease);
+// 走势把同一条目历次推送的点接起来 (feedMergeSeries, #853 "至少给我近半年的趋势"), 推送方每次只给两个点也能看到长走势
 export function feedEntries(messages: Message[]): FeedEntry[] {
-  const seen = new Set<string>();
-  return [...messages]
+  const all = [...messages]
     .filter((m) => !m.deleted && !isFeedTalk(m))
     .sort((a, b) => b.seq - a.seq)
-    .flatMap(entriesOf)
-    .filter((e) => !seen.has(e.key) && Boolean(seen.add(e.key)));
+    .flatMap(entriesOf);
+  const history = new Map<string, FeedSeries[]>();
+  const keep: FeedEntry[] = [];
+  const seen = new Set<string>();
+  for (const e of all) {
+    if (e.series) history.set(e.key, [...(history.get(e.key) ?? []), e.series]);
+    const twin = sameKey(e);
+    if (seen.has(e.key) || seen.has(twin)) continue;
+    seen.add(e.key).add(twin);
+    keep.push(e);
+  }
+  return keep.map((e) => {
+    const past = history.get(e.key);
+    return past && past.length > 1 ? { ...e, series: feedMergeSeries(past) } : e;
+  });
 }
 
 /** 父 Agent 给每件事的结论 (feed.heads, #732): 新推送的优先。 */
