@@ -8,6 +8,7 @@ import { CardStore } from "./card-store";
 import { CARD_ASPECTS } from "./cards";
 import { DISPATCH_ASPECTS } from "./dispatch";
 import { GRANT_ASPECTS } from "./grant-link";
+import { KB_ASPECTS } from "./kb";
 import { GRANT_WS_ROUTES, GrantWsStore } from "./grant-ws";
 import { LOGICAL_ASPECTS } from "./logical";
 import { MappingStore } from "./mapping";
@@ -104,8 +105,8 @@ export const hxoaPlugin = defineServerPlugin({
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
   routes: () => [...ORDER_ROUTES, ...GRANT_WS_ROUTES, ...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
-  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡
-  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS, ...REPO_ASPECTS },
+  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡; 知识库 (#970): repo / pr 问授权工作区所在的 hxoad
+  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS, ...REPO_ASPECTS, ...KB_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   // 群的 Git 仓库 (#845): 上线前建的映射补算一次继承仓库
   boot: (hub, ctx) => {

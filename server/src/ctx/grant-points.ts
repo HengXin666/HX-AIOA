@@ -147,7 +147,7 @@ export type GrantPoints = {
   "agent.handoff.inject": { in: { grant: CtxGrant; handoff?: CtxHandoff; cause: HandoffCause }; out: { text: string } };
   // 工作区知识库 (#953): 来源列表与检索, core 在 ctx/kb.ts; rooms 是过了 agent.read.guard 后这把令牌能读的群
   "ws.knowledge.sources": { in: { grant: CtxGrant }; out: { sources: KbSourceInfo[] } };
-  "ws.knowledge.search": { in: { grant: CtxGrant; q: string; sources: string[]; rooms: string[]; limit: number }; out: { hits: KbHit[] } };
+  "ws.knowledge.search": { in: { grant: CtxGrant; q: string; sources: string[]; rooms: string[]; limit: number }; out: { hits: KbHit[]; repoOffline?: boolean } };
   // 群里的引用 (#953 第二切片): 正文里的 [kb:..] 按发消息的令牌核对, 结果挂进 data.kb
   "ws.knowledge.cite": { in: { grant: CtxGrant; room: string; cites: { source: string; ref: string }[] }; out: { refs: KbRef[] } };
   // 额度预警与同组切换 (#894, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/quota-watch.ts): low 每次越过 threshold 调一次; switch 用完或回合失败时调, to 是接手的令牌 id
