@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { dispatchWithFailover } from "./ctx-failover.mjs";
-import { ApiError, call, enc } from "./http.mjs";
+import { ApiError, call, enc, quotaOpts } from "./http.mjs";
 
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
 export const PATH_AGENTS = `${PATH_CTX}/agents`;
@@ -108,7 +108,7 @@ export function agentsQuery(v) {
   return q.length ? `?${q.join("&")}` : "";
 }
 
-const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`);
+const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`, undefined, v.quota || v.full ? quotaOpts : undefined);
 
 /** 改名 / 移组 (#877): ref 同 ask 的写法, body 是 {name} 或 {group, create}。 */
 /** ref 是 网关/agentId 时不查列表, 否则按名字或 agentId 在可调度列表里找。 */
@@ -181,7 +181,12 @@ function settle(r, v) {
 
 export const DISPATCH_SUB = {
   async agents(p, v) {
-    const r = await listAgents(p, v);
+    // 带额度的列表到点没回 (#1033 片5): 先出不带额度的列表 (快), 额度标未知; --full 要靠额度筛, 不降级
+    const r = await listAgents(p, v).catch(async (e) => {
+      if (!v.quota || v.full || !e.data?.network) throw e;
+      const bare = await listAgents(p, { ...v, quota: false });
+      return { ...bare, agents: bare.agents.map((a) => ({ ...a, quotaError: "未知 (额度接口超时)" })), errors: [...(bare.errors ?? []), { gateway: "*", error: `额度未知: ${e.message}` }] };
+    });
     if (v.json) return out(JSON.stringify(r, null, 2));
     const none = v.group || v.full || v.platform ? `没有符合条件的 Agent${v.group ? `; 分组有: ${groupPaths(r.groups ?? []).join(", ")}` : ""}` : "颁发人的网关里没有 Agent";
     const tree = v.flat ? null : agentTree(r);

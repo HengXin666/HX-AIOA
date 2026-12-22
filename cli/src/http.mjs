@@ -12,6 +12,9 @@ const RAW_TIMEOUT_MS = 30_000;
 // 单次请求超时: 连接卡住也会断开, 按断网走重试 (ctx send 沿用 cid, 重发安全); HXAIOA_TIMEOUT_MS 可改
 const DEFAULT_TIMEOUT_MS = 15_000;
 export const REQUEST_TIMEOUT_MS = Number(process.env.HXAIOA_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
+// 带额度的列表 (#1033 片5): 服务端最多等网关额度 8 秒, 慢的先标未知; 这里给一次请求的上限且不重试 (重试只会再等一轮), 不整表挂死; HXAIOA_AGENTS_TIMEOUT_MS 可改
+const AGENTS_TIMEOUT_MS = Number(process.env.HXAIOA_AGENTS_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_AGENTS_TIMEOUT_MS) : 20_000;
+export const quotaOpts = { timeoutMs: AGENTS_TIMEOUT_MS, retries: 0 };
 /** 长轮询 (服务端挂 waitS 秒) 的超时: 挂满再加一份普通超时当余量, 不提前掐断。 */
 export const longPollTimeout = (waitS) => Math.max(0, Number(waitS) || 0) * 1000 + REQUEST_TIMEOUT_MS;
 
@@ -56,8 +59,9 @@ function skillHeader(cfg) {
 /**
  * 调接口; 返回 JSON (或 raw=true 时返回 Response)。timeoutMs 是单次请求超时, 长轮询传 longPollTimeout(wait)。
  * retry5xx=false 给服务端已经动手的非幂等请求 (发活, #880): 5xx 不再重发, 只重试断网与 429。
+ * retries 覆盖重试次数: 重试只会再等一轮同样慢的请求时传 0 (#1033 片5 额度列表)。
  */
-export async function call(cfg, method, path, body, { raw = false, timeoutMs = REQUEST_TIMEOUT_MS, retry5xx = true } = {}) {
+export async function call(cfg, method, path, body, { raw = false, timeoutMs = REQUEST_TIMEOUT_MS, retry5xx = true, retries = RETRIES } = {}) {
   if (!cfg.server || !cfg.key) throw new ApiError(0, "还没登录: 先运行 hxaioa login <服务地址> <密钥>");
   const extra = { ...skillHeader(cfg), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   const init = { method, headers: headers(cfg.key, extra) };
@@ -67,11 +71,11 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
     try {
       res = await fetch(cfg.server + path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      if (i >= RETRIES) throw new ApiError(0, `连不上服务端: ${e.message}`, { network: true });
+      if (i >= retries) throw new ApiError(0, `连不上服务端: ${e.message}`, { network: true });
       await sleep(BASE_DELAY_MS * 2 ** i);
       continue;
     }
-    if ((res.status === 429 || (retry5xx && res.status >= 500)) && i < RETRIES) {
+    if ((res.status === 429 || (retry5xx && res.status >= 500)) && i < retries) {
       await sleep(BASE_DELAY_MS * 2 ** i);
       continue;
     }

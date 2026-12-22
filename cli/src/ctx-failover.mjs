@@ -1,6 +1,6 @@
 // hxaioa ctx dispatch 失败换人 (#998 片2): 失败按原因分类, 经切点 agent.dispatch.fail 定重试 / 换人 / 放弃, 次数有上限
 import { PATH_CTX } from "./ctx-listen.mjs";
-import { ApiError, call, enc } from "./http.mjs";
+import { ApiError, call, enc, quotaOpts } from "./http.mjs";
 
 export const POINT_DISPATCH_FAIL = "agent.dispatch.fail";
 // 失败原因, 与 protocol/src/v1/aop.ts agent.dispatch.fail 的 DispatchFailCause 一致
@@ -78,7 +78,7 @@ export async function confirmed(p, body, grant, seconds, since) {
  */
 export async function dispatchWithFailover(p, origin, { send, confirm = 0, log = () => {}, list }) {
   const tried = new Set([idOf(origin)]);
-  const loadList = list ?? (async () => (await call(p, "GET", PATH_AGENTS_QUOTA)).agents ?? []);
+  const loadList = list ?? (async () => (await call(p, "GET", PATH_AGENTS_QUOTA, undefined, quotaOpts)).agents ?? []);
   let agent = origin;
   const trail = [];
   for (let attempt = 1; ; attempt++) {

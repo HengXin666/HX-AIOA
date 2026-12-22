@@ -49,6 +49,13 @@ type P<K extends keyof GrantPoints> = GrantPoints[K];
 const QUOTA_MS = 60_000;
 // 网关没有整份 GET /quota 时才逐个账号查, 超过这么多个不查 (Worker 子请求有上限, #877 主人 619 个 Agent 时额度全空就是逐个查超限)
 const QUOTA_FANOUT_MAX = 20;
+// 逐个查时同时在飞的上限 (#1033 片5)
+const QUOTA_CONCURRENCY = 4;
+// 列表最多等额度这么久 (#1033 片5): 网关 /quota 慢时先回不带额度的列表, 额度在后台取完进缓存, 下次查直接用
+export const QUOTA_WAIT_MS = 8_000;
+// 额度缓存多久内直接用, 不再打网关 (CLI 重试与连查不重复触发网关 /quota)
+export const QUOTA_TTL_MS = 30_000;
+export const QUOTA_PENDING = "额度还在取 (网关 /quota 慢), 稍后再查";
 const FULL = 100;
 const norm = (v: string) => v.trim().toLowerCase();
 
@@ -56,13 +63,50 @@ function meters(q: CloudQuotaAccount): CtxQuotaMeter[] {
   return q.meters.map((m) => ({ label: m.label, used: m.unit === "percent" ? (m.percent ?? m.used) : m.used, limit: m.unit === "percent" ? FULL : m.limit, unit: m.unit }));
 }
 
+/** 同时最多 limit 个在跑, 依次跑完 items。 */
+async function eachLimit<T>(items: T[], limit: number, fn: (x: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) await fn(items[i++] as T);
+  }));
+}
+
 /** 一个网关的额度: 一次 GET /quota 取全部账号; 网关不给整份时账号少才逐个查。 */
 async function quotaMap(svc: CloudAgentService, gateway: string, accounts: string[]): Promise<Map<string, CloudQuotaAccount>> {
   const report = normalizeQuotaReport(await svc.call(gateway, "GET", "/quota", undefined, QUOTA_MS));
   const map = new Map(report.accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]));
   if (map.size || accounts.length > QUOTA_FANOUT_MAX) return map;
-  await Promise.all(accounts.map(async (id) => map.set(id, await accountQuota(svc, gateway, id).catch((e: unknown) => ({ accountId: id, meters: [], error: errText(e) })))));
+  await eachLimit(accounts, QUOTA_CONCURRENCY, async (id) => void map.set(id, await accountQuota(svc, gateway, id).catch((e: unknown) => ({ accountId: id, meters: [], error: errText(e) }))));
   return map;
+}
+
+type QuotaSlot = { at: number; map?: Map<string, CloudQuotaAccount>; flight?: Promise<Map<string, CloudQuotaAccount>> };
+// 每个颁发人的网关服务一份: 网关 id → 最近一次额度与在飞的请求 (服务实例随 DO 常驻, 换实例自然清空)
+const quotaSlots = new WeakMap<CloudAgentService, Map<string, QuotaSlot>>();
+
+type QuotaRead = { map: Map<string, CloudQuotaAccount>; pending: boolean };
+/**
+ * 带缓存与等待上限的额度 (#1033 片5): 30 秒内的直接用; 同一网关同时只有一个请求在飞, 并发与重试都等它;
+ * 最多等 QUOTA_WAIT_MS, 没回就先给上一份 (没有就空) 并标 pending, 请求照常跑完进缓存; 失败不进缓存, 原样抛给调用方。
+ */
+export async function cachedQuota(svc: CloudAgentService, gateway: string, accounts: string[], seen: (m: Map<string, CloudQuotaAccount>) => void, now = Date.now(), waitMs = QUOTA_WAIT_MS): Promise<QuotaRead> {
+  const slots = quotaSlots.get(svc) ?? (quotaSlots.set(svc, new Map()), quotaSlots.get(svc)!);
+  const slot = slots.get(gateway) ?? (slots.set(gateway, { at: 0 }), slots.get(gateway)!);
+  if (slot.map && now - slot.at < QUOTA_TTL_MS) return { map: slot.map, pending: false };
+  const flight = (slot.flight ??= quotaMap(svc, gateway, accounts).then(
+    (map) => (Object.assign(slot, { at: Date.now(), map, flight: undefined }), seen(map), map),
+    (e: unknown) => ((slot.flight = undefined), Promise.reject(e)),
+  ));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), waitMs)));
+  // 等不到的请求在后台跑完, 它的失败不算未处理
+  flight.catch(() => undefined);
+  try {
+    const map = await Promise.race([flight, late]);
+    return map ? { map, pending: false } : { map: slot.map ?? new Map(), pending: true };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
@@ -145,9 +189,10 @@ export const agentsCore =
           groups.push(...r.groups);
           if (!quota && !full) return r.rows;
           const accounts = [...new Set(r.rows.flatMap((a) => (a.accountId ? [a.accountId] : [])))];
-          const map = await quotaMap(svc, gw.id, accounts).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), new Map<string, CloudQuotaAccount>()));
-          for (const a of r.rows) withQuota(a, a.accountId ? map.get(a.accountId) : undefined);
-          void quotaSeen(core, grant.uid, gw.id, [...map.values()]).catch(() => undefined);
+          const seen = (m: Map<string, CloudQuotaAccount>) => void quotaSeen(core, grant.uid, gw.id, [...m.values()]).catch(() => undefined);
+          const q = await cachedQuota(svc, gw.id, accounts, seen).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), { map: new Map<string, CloudQuotaAccount>(), pending: false }));
+          if (q.pending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
+          for (const a of r.rows) withQuota(a, a.accountId ? (q.map.get(a.accountId) ?? (q.pending ? { accountId: a.accountId, meters: [], error: QUOTA_PENDING } : undefined)) : undefined);
           return r.rows;
         } catch (e) {
           errors.push({ gateway: gw.id, error: errText(e) });

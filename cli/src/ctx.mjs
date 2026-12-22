@@ -65,7 +65,7 @@ ${REACT_USAGE}
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
   hxaioa ctx swap [--apply] [--json]   换人 (#998): 超时未回复或额度 / 投递异常的桥接 Agent 经切点 agent.dispatch.fail 选接手人, 给出收回原令牌与改派命令; --apply 收回原令牌
   hxaioa ctx bridges [--json]          桥接 Agent 监控 (#998): 每个一行 群 / 议题, 状态 (待确认 / 进行中 / 空闲 / 超时未回复 / 异常), 派活 #seq, 最后活动, 网关忙闲与额度; --json 给轮询
-  hxaioa ctx agents [--quota] [--group 分组路径] [--platform 平台] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --quota 带额度, --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --platform 只列这个平台 (如 hark), --full 只列额度满的, --flat 不画树每行带分组)
+  hxaioa ctx agents [--quota] [--group 分组路径] [--platform 平台] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --quota 带额度 (最多等 20 秒, 慢了先出不带额度的列表并标未知), --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --platform 只列这个平台 (如 hark), --full 只列额度满的, --flat 不画树每行带分组)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
   hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--cid 去重键] [--confirm 秒]   派活只走这条 (同 cid 只接一次, #998): 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893); 无额度 / 网络 / 502 / --confirm 秒内没报到时自动重试或换同组空闲有额度的下一个, 打印 已换 X 原因, 最多 3 次, 都不成退出码 1 并写卡点 (#998)
   hxaioa ctx release <令牌id> room|revoke   议题结了: 让调度进议题的 Agent 回到群里待命, 或删除
