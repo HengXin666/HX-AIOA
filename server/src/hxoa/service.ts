@@ -4,6 +4,8 @@ import {
   HXOA_KIND_AGENT,
   HXOA_MAX_CONNS,
   hxoaFreeLabel,
+  hxoadKbPath,
+  kbRepoHits,
   hxoaParentDir,
   parseHxoaActivity,
   type HxoaActivity,
@@ -17,6 +19,7 @@ import {
   type HxoaState,
   type HxoaWsInput,
   type HxoaWsPatch,
+  type KbHit,
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -369,6 +372,11 @@ export class HxoaService {
     const b = await this.mint(id, ws, label, false);
     const url = toReach(b.reach)?.url;
     return { token: toToken(b.token), prompt: str(b, "prompt"), ...(url ? { url } : {}) };
+  }
+
+  /** 知识库机器侧检索 (#970): 这台 hxoad 查工作区的本机索引; 旧版没有接口回 404 (ApiFail), 连不上抛 HxoaDown。 */
+  async kbSearch(id: string, ws: string, q: string, limit: number): Promise<KbHit[]> {
+    return kbRepoHits((await this.go(id, "GET", hxoadKbPath(ws, q, limit))).hits);
   }
 
   /** 经工作区映射给云 Agent 建连接令牌 (#612): 密钥只在这次回应里, 交给调用方加密存放, 不进任何读接口; base 是这条接入的地址。 */

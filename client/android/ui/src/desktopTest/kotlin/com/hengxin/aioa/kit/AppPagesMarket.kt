@@ -7,29 +7,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 // 复刻 app/.../ui/settings/MarketSourcesPage.kt 与 MarketAddDialog.kt 的排法 (#118), 数据是假的
-private const val INTRO = "市场源填 GitHub 仓库首页或目录链接 (根目录或 plugins/ 下有 index.json), 私有仓库由主人添加。不想建源时可以导入单个插件: 给插件目录链接, 或粘贴 plugin.json 与提示词。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。"
+private const val INTRO = "市场源填 GitHub 仓库或目录链接 (根目录或 plugins/ 下有 index.json), 不想建源时可以导入单个插件。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。"
 private const val MANIFEST = "{ \"id\": \"xiaohong.weekly\", \"name\": \"周报整理\", \"version\": \"0.4.0\", ... }"
 
 @Composable
 private fun MarketRow(title: String, meta: String, status: String, icon: String, menu: Boolean = true) =
     KitRow(title, meta, status = status, lead = { GlassGlyph(icon) }, end = if (menu) ({ Ellipsis() }) else null)
 
-/** 同 App MarketSourcesPage: 市场源组 (+), 私有源下一行整源信任菜单, 本地导入组 (+), 最底刷新。 */
+/** 同 App MarketSourcesPage: 顶栏右侧刷新 (#925 A4), 市场源组 (+), 私有源下一行整源信任菜单, 拉取失败的源行上标签, 本地导入组 (+)。 */
 @Composable
 fun MarketSourcesShot() {
-    AdminFrame("市场源") {
+    AdminFrame("市场源", action = PageAction("立即刷新全部", "refresh-cw") {}) {
         Box(Modifier.padding(horizontal = 4.dp)) { Paragraph(INTRO, Aioa.colors.textSecondary, 13) }
         AdminGroup("市场源", action = { TopBarSquare("plus", {}) }) {
             MarketRow("官方", "18 个插件 · 12-05 13:48 拉取", "官方", "shield-check", menu = false)
             MarketRow("HengXin666/aioa-private-plugins", "4 个插件 · 12-05 13:48 拉取", "私有", "globe")
             MenuRow("信任此源全部插件", "信任, 不含大版本", meta = "出新版时自动放行; 要新权限, 新服务, 新 Agent 时照样拦下通知你") {}
-            MarketRow("loli/aioa-market", "6 个插件 · 12-05 13:20 拉取 · 跳过 hengxin666.todo: 官方命名空间", "", "globe")
+            KitRow("loli/aioa-market", "404 index.json 不存在", status = "拉取失败", statusColor = Aioa.colors.danger, lead = { GlassGlyph("globe") }, end = { Ellipsis() })
         }
         AdminGroup("本地导入", action = { TopBarSquare("plus", {}) }) {
             MarketRow("站会助手", "xiaoming.standup · 12-03 14:00 导入", "1.2.0", "puzzle")
             MarketRow("周报整理", "xiaohong.weekly · 12-05 13:55 导入", "0.3.1", "puzzle")
         }
-        AdminGroup { KitRow("立即刷新全部", lead = { GlassGlyph("refresh-cw") }) }
     }
 }
 

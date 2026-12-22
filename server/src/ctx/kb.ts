@@ -89,8 +89,8 @@ export async function kbSearch(c: CtxReq): Promise<Response> {
   const rd = await guardedReader(c);
   const rooms = [...(rd.guard?.only ?? [])].filter((r) => rd.sees(r)).sort();
   const reach = await topicReach(c.core, c.grant);
-  const { hits } = await kbPoint(c.core, "ws.knowledge.search", { grant: c.grant, q: p.q, sources: want, rooms, limit: p.limit }, searchCore(c.core, reach, rd));
-  return json({ q: p.q, hits: hits.slice(0, p.limit), sources } satisfies CtxKbResult);
+  const out = await kbPoint(c.core, "ws.knowledge.search", { grant: c.grant, q: p.q, sources: want, rooms, limit: p.limit }, searchCore(c.core, reach, rd));
+  return json({ q: p.q, hits: out.hits.slice(0, p.limit), sources, ...(out.repoOffline ? { repoOffline: true } : {}) } satisfies CtxKbResult);
 }
 
 /** ws.knowledge.cite 的 core (#953 第二切片): 同群且这把令牌读得到的议题才 ok 带标题; 其余一律 ok: false, 不带任何内容。 */

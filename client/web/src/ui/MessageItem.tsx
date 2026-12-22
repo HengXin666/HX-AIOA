@@ -1,8 +1,8 @@
 import { flowConfirmOf, navHref, parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
-import { memo } from "react";
+import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, SmilePlus, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
+import { memo, useState } from "react";
 import { kitCopy, kitToast } from "./kit/feedback";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
@@ -24,6 +24,7 @@ import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
+import { ReactionBar } from "./chat/Reactions";
 import { goToMsg } from "./chat/BridgeConv";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
@@ -73,6 +74,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const flat = useChatLook() !== "qq";
   // @ 按 mentions 对应的名字整段高亮 (#661), 自己发的 @ 了外接 Agent 时下面给投递状态
   const mentionNames = useMentionNames(m.channel ?? "", m.mentions);
+  // 贴表情那一排开着没 (#999 片2)
+  const [picking, setPicking] = useState(false);
   const delivery = mine && !m.deleted && m.channel && agentMentions(m.mentions).length > 0;
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
@@ -106,8 +109,11 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(m) };
   const starA: RowAction = { id: "star", label: "收藏", icon: <Star />, run: () => star(m) };
+  // 表情反应 (#999 片2): 快捷条第一个与菜单里都有 "贴表情", 点了在消息下面展开一排常用表情
+  const reactA: RowAction = { id: "react", label: "贴表情", icon: <SmilePlus />, run: () => setPicking(true) };
   const picksA: RowAction[] = picks.map((t) => ({ id: `pick:${t.channel}`, label: picks.length === 1 ? "精选" : `精选到 ${t.title}`, icon: <Sparkles />, run: () => pick(m, t) }));
   const menu: RowAction[] = [
+    reactA,
     copyA,
     fwd,
     ...(!tk && act.onPull ? [{ id: "topic-pull", label: "拉出议题", icon: <TopicNewIcon />, run: () => act.onPull!(m) }] : []),
@@ -122,7 +128,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     ...(can.recall ? [{ id: "recall", label: "撤回", icon: <Undo2 />, run: () => recall(m) }] : []),
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
-  const quick = [reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
+  const quick = [reactA, reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
   // 引用块: 普通消息在气泡里; 回合卡放进卡顶, 卡头已写这回合回的那句, 引用只留发起人
   const quote = m.reply && (
     <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
@@ -172,6 +178,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           {html && <HtmlCard html={html} />}
           {d?.kb && <KbRefLine refs={d.kb} />}
           {delivery && <MentionDeliveryLine channel={m.channel!} seq={m.seq} text={text} />}
+          <ReactionBar seq={m.seq} own={(m as { reactions?: unknown }).reactions} mine={mine} picking={picking} onPicked={() => setPicking(false)} />
         </>
       }
       quick={quick}

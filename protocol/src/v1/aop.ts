@@ -186,7 +186,8 @@ export const AOP_POINTS = {
     sync: false,
     subject: "issuer",
     input: { grant: ctx("CtxGrant"), q: ctx("string"), sources: ctx("string[]"), rooms: ctx("string[]"), limit: scalar("number") },
-    output: { hits: list("KbHit[]") },
+    // repoOffline (#970): 机器侧来源的机器都连不上, hxoa 插件给
+    output: { hits: list("KbHit[]"), repoOffline: scalar("boolean") },
     core: "core:kb-search-topics-handoff (server/src/ctx/kb.ts)",
     issue: "#953",
   },
@@ -217,6 +218,26 @@ export const AOP_POINTS = {
     output: { to: scalar("string?"), text: scalar("string?"), skip: scalar("boolean?") },
     core: "core:pick-most-left-in-group (server/src/ctx/quota-watch.ts, 协议 quotaPick / quotaSwitchText / quotaStuckText)",
     issue: "#894",
+  },
+  // CLI 派活失败 (#998 片2): 按原因 (无额度 / 网络 / 502 / 未确认) 定重试同一个, 换给谁, 还是放弃; core: 在 cli/src/ctx-failover.mjs
+  "agent.dispatch.fail": {
+    run: "client",
+    sync: false,
+    subject: "issuer",
+    input: { agent: ctx("CtxDispatchAgent"), cause: ctx("DispatchFailCause"), attempt: ctx("number"), candidates: list("QuotaCandidate[]") },
+    output: { retry: scalar("boolean?"), to: scalar("string?"), skip: scalar("boolean?") },
+    core: "core:retry-then-next-in-group (cli/src/ctx-failover.mjs, 协议 quotaPick)",
+    issue: "#998",
+  },
+  // 消息表情反应 (#999 片1): 贴或取消前过一遍, 可换表情或拦下; user 是贴的人 (账号或 Agent 来源); core: 在 server/src/reactions.ts
+  "message.reaction.set": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), seq: ctx("number"), user: ctx("ReactionUser"), emoji: scalar("string"), on: ctx("boolean") },
+    output: { skip: scalar("boolean?"), emoji: scalar("string?") },
+    core: "core:reaction-pass (server/src/reactions.ts, 协议 applyReaction)",
+    issue: "#999",
   },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;

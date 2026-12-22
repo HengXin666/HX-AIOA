@@ -20,8 +20,8 @@ import { useEffect, useState } from "react";
 import { KitCopy, kitToast } from "../../kit/feedback";
 import { api, fill } from "../../../core/auth";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
-import { errText, Group, Row } from "../parts";
-import { KitConfirm, KitSegment } from "../../kit";
+import { errText } from "../parts";
+import { KitBlock, KitConfirm, KitRow, KitRowGroup, KitSegment } from "../../kit";
 
 const SEC = 1000;
 const TOKEN_MIN = 20;
@@ -43,6 +43,7 @@ const put = (path: string, body: unknown) =>
 const time = (ms: number) => new Date(ms).toLocaleString(LOCALE);
 
 // GitHub 授权 (#167, 对照安卓 GhSection): 设备码或令牌; 授权后可收窄仓库范围, 开关能用它的云 Agent。令牌只存在服务端
+// 排法对齐 hxoa 面板 (#925 收尾): 与详情页其它组一样每组一张 KitBlock, 值与开关是 KitRow, 撤销授权放进危险操作块
 export function GhAuth() {
   const [st, setSt] = useState<GhStatus | null>(null);
   const [repos, setRepos] = useState<GhRepo[] | null>(null);
@@ -72,176 +73,130 @@ export function GhAuth() {
       (e) => kitToast.error(errText(e)),
     );
   };
+  const allowed = repos?.filter((r) => r.allowed).length ?? 0;
   return (
     <>
-      <Group title="GitHub 账号">
-        <p className="text-xs text-muted-foreground">
-          令牌加密存在你的服务端, 不下发给浏览器和任何 Agent。
-        </p>
-        <Row label="账号" value={st.auth.login} />
-        <Row
-          label="方式"
-          value={st.auth.kind === "pat" ? "令牌" : "设备码授权"}
-        />
-        {st.auth.expires && (
-          <Row
-            label="令牌到期"
-            value={`${time(st.auth.expires)}${st.auth.renewable ? " (自动续期)" : " (不能自动续期)"}`}
-          />
-        )}
-        <KitConfirm
-          trigger={
-            <Button
-              size="sm"
-              variant="outline"
-              className="self-start text-destructive"
-            >
-              <Trash2 />
-              撤销授权
-            </Button>
-          }
-          title="撤销 GitHub 授权?"
-          description="服务端删掉令牌, 依赖它的插件 Agent 不能再操作 GitHub。"
-          danger
-          action="撤销"
-          onConfirm={() =>
-            api(PATH_GH_TOKEN, { method: "DELETE" }).then(
-              () => (setRepos(null), reload()),
-            )
-          }
-        />
-      </Group>
-      <Group title="仓库范围">
-        <p className="text-xs text-muted-foreground">
-          GitHub 上授权的仓库是上限, 这里再收窄。手动开关的仓库优先于规则。
-        </p>
+      <KitBlock title="GitHub 账号" hint="令牌加密存在你的服务端, 不下发给浏览器和任何 Agent。">
+        <KitRowGroup empty={false}>
+          <KitRow size="sm" lines={1} title="账号" value={st.auth.login} />
+          <KitRow size="sm" lines={1} title="方式" value={st.auth.kind === "pat" ? "令牌" : "设备码授权"} />
+          {st.auth.expires && <KitRow size="sm" lines={1} title="令牌到期" sub={st.auth.renewable ? "自动续期" : "不能自动续期"} value={time(st.auth.expires)} />}
+        </KitRowGroup>
+      </KitBlock>
+      <KitBlock title="仓库范围">
+        <p className="text-xs leading-relaxed text-muted-foreground">GitHub 上授权的仓库是上限, 这里再收窄。手动开关的仓库优先于规则。</p>
         <KitSegment label="按最近推送收窄" value={String(rules.pushedDays ?? 0)} onChange={(v) => setRules({ ...rules, pushedDays: Number(v) || undefined })} options={QUICK_DAYS.map(([v, l]) => ({ value: v, label: l }))} />
-        <Toggle
-          label="全部公开仓库"
-          on={Boolean(rules.public)}
-          set={(on) => setRules({ ...rules, public: on })}
-        />
-        <Toggle
-          label="全部私有仓库"
-          on={Boolean(rules.private)}
-          set={(on) => setRules({ ...rules, private: on })}
-        />
-      </Group>
-      <Group
-        title={`仓库 (放行 ${repos?.filter((r) => r.allowed).length ?? 0} / ${repos?.length ?? 0})`}
+        <KitRowGroup empty={false}>
+          <Toggle label="全部公开仓库" on={Boolean(rules.public)} set={(on) => setRules({ ...rules, public: on })} />
+          <Toggle label="全部私有仓库" on={Boolean(rules.private)} set={(on) => setRules({ ...rules, private: on })} />
+        </KitRowGroup>
+      </KitBlock>
+      <KitBlock
+        title="仓库"
+        hint={`放行 ${allowed} / ${repos?.length ?? 0}`}
+        action={
+          <Button size="icon-sm" variant="ghost" aria-label="刷新列表" title="刷新列表" onClick={() => reload(true)}>
+            <RefreshCw />
+          </Button>
+        }
       >
-        <Button
-          size="xs"
-          variant="ghost"
-          className="self-start"
-          onClick={() => reload(true)}
-        >
-          <RefreshCw />
-          刷新列表
-        </Button>
-        <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
-          {repos?.map((r) => {
-            const ok = rules.repos ?? [];
-            const deny = rules.deny ?? [];
-            const hint = [
-              r.private ? "私有" : "公开",
-              r.pushed
-                ? `最近提交 ${new Date(r.pushed).toLocaleDateString(LOCALE)}`
-                : "",
-              ok.includes(r.repo)
-                ? "手动放行"
-                : deny.includes(r.repo)
-                  ? "手动排除"
-                  : "",
-            ]
-              .filter(Boolean)
-              .join(", ");
-            return (
+        <div className="max-h-96 overflow-y-auto">
+          <KitRowGroup empty={false}>
+            {repos?.map((r) => {
+              const ok = rules.repos ?? [];
+              const deny = rules.deny ?? [];
+              const hint = [
+                r.private ? "私有" : "公开",
+                r.pushed ? `最近提交 ${new Date(r.pushed).toLocaleDateString(LOCALE)}` : "",
+                ok.includes(r.repo) ? "手动放行" : deny.includes(r.repo) ? "手动排除" : "",
+              ]
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <Toggle
+                  key={r.repo}
+                  label={r.repo}
+                  hint={hint}
+                  on={r.allowed}
+                  set={(on) =>
+                    setRules({
+                      ...rules,
+                      repos: on ? [...ok, r.repo] : ok.filter((x) => x !== r.repo),
+                      deny: on ? deny.filter((x) => x !== r.repo) : [...deny, r.repo],
+                    })
+                  }
+                />
+              );
+            })}
+          </KitRowGroup>
+        </div>
+      </KitBlock>
+      {st.agents.length > 0 && (
+        <KitBlock title="能用它的云 Agent" hint="声明了依赖的插件 Agent 默认打开, 其他默认关。">
+          <KitRowGroup empty={false}>
+            {st.agents.map((a) => (
               <Toggle
-                key={r.repo}
-                label={r.repo}
-                hint={hint}
-                on={r.allowed}
+                key={a.keyId}
+                label={a.name}
+                hint={`${a.channel}${a.dep ? ", 插件声明了依赖" : ""}`}
+                on={a.allowed}
                 set={(on) =>
-                  setRules({
-                    ...rules,
-                    repos: on
-                      ? [...ok, r.repo]
-                      : ok.filter((x) => x !== r.repo),
-                    deny: on
-                      ? deny.filter((x) => x !== r.repo)
-                      : [...deny, r.repo],
-                  })
+                  void put(fill(PATH_GH_AGENT, a.keyId), { allowed: on }).then(
+                    () => reload(),
+                    (e) => kitToast.error(errText(e)),
+                  )
                 }
               />
-            );
-          })}
-        </div>
-      </Group>
-      {st.agents.length > 0 && (
-        <Group title="能用它的云 Agent">
-          <p className="text-xs text-muted-foreground">
-            声明了依赖的插件 Agent 默认打开, 其他默认关。
-          </p>
-          {st.agents.map((a) => (
-            <Toggle
-              key={a.keyId}
-              label={a.name}
-              hint={`${a.channel}${a.dep ? ", 插件声明了依赖" : ""}`}
-              on={a.allowed}
-              set={(on) =>
-                void put(fill(PATH_GH_AGENT, a.keyId), { allowed: on }).then(
-                  () => reload(),
-                  (e) => kitToast.error(errText(e)),
-                )
-              }
-            />
-          ))}
-        </Group>
+            ))}
+          </KitRowGroup>
+        </KitBlock>
       )}
       {st.ops.length > 0 && (
-        <Group title="最近操作">
-          {st.ops.slice(0, OPS_SHOWN).map((o, i) => (
-            <Row
-              key={i}
-              label={`${o.by} ${o.op} ${o.repo.split("/")[1] ?? o.repo}${o.issue ? `#${o.issue}` : ""}`}
-              value={
-                <span
-                  className={o.ok ? "" : "text-destructive"}
-                >{`${time(o.ts)}${o.ok ? "" : " 失败"}`}</span>
-              }
-            />
-          ))}
-        </Group>
+        <KitBlock title="最近操作">
+          <KitRowGroup empty={false}>
+            {st.ops.slice(0, OPS_SHOWN).map((o, i) => (
+              <KitRow
+                key={i}
+                size="sm"
+                lines={1}
+                title={`${o.by} ${o.op} ${o.repo.split("/")[1] ?? o.repo}${o.issue ? `#${o.issue}` : ""}`}
+                sub={time(o.ts)}
+                badges={o.ok ? undefined : [{ text: "失败", tone: "danger" }]}
+              />
+            ))}
+          </KitRowGroup>
+        </KitBlock>
       )}
+      <KitBlock title="危险操作" danger>
+        <KitRowGroup empty={false}>
+          <KitRow
+            danger
+            title="撤销授权"
+            sub="服务端删掉令牌, 依赖它的插件 Agent 不能再操作 GitHub。"
+            actions={
+              <KitConfirm
+                trigger={
+                  <Button size="sm" variant="outline" className="text-destructive">
+                    <Trash2 />
+                    撤销授权
+                  </Button>
+                }
+                title="撤销 GitHub 授权?"
+                description="服务端删掉令牌, 依赖它的插件 Agent 不能再操作 GitHub。"
+                danger
+                action="撤销"
+                onConfirm={() => api(PATH_GH_TOKEN, { method: "DELETE" }).then(() => (setRepos(null), reload()))}
+              />
+            }
+          />
+        </KitRowGroup>
+      </KitBlock>
     </>
   );
 }
 
-function Toggle({
-  label,
-  hint,
-  on,
-  set,
-}: {
-  label: string;
-  hint?: string;
-  on: boolean;
-  set: (on: boolean) => void;
-}) {
-  return (
-    <label className="flex items-center justify-between gap-3 text-sm">
-      <span className="min-w-0">
-        <span className="block truncate">{label}</span>
-        {hint && (
-          <span className="block truncate text-xs text-muted-foreground">
-            {hint}
-          </span>
-        )}
-      </span>
-      <Switch checked={on} onCheckedChange={set} />
-    </label>
-  );
+function Toggle({ label, hint, on, set }: { label: string; hint?: string; on: boolean; set: (on: boolean) => void }) {
+  return <KitRow size="sm" lines={1} title={label} sub={hint} actions={<Switch aria-label={label} checked={on} onCheckedChange={set} />} />;
 }
 
 // 没授权: 设备码 (在任何登录了 GitHub 的设备上输入) 或粘贴令牌
@@ -272,12 +227,10 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
   }, [dev?.id]);
   return (
     <>
-      <Group title="设备码授权">
-        <p className="text-xs text-muted-foreground">
-          {device
-            ? "在任何登录了 GitHub 的设备上打开地址, 输入下面的码。"
-            : "服务端没配齐 GH_CLIENT_ID 和 GH_CLIENT_SECRET, 设备码不可用, 先用令牌。"}
-        </p>
+      <KitBlock
+        title="设备码授权"
+        hint={device ? "在任何登录了 GitHub 的设备上打开地址, 输入下面的码。" : "服务端没配齐 GH_CLIENT_ID 和 GH_CLIENT_SECRET, 设备码不可用, 先用令牌。"}
+      >
         {!dev ? (
           <Button
             size="sm"
@@ -309,11 +262,9 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
             </p>
           </>
         )}
-      </Group>
-      <Group title="粘贴令牌">
-        <p className="text-xs text-muted-foreground">
-          fine-grained token, 仓库按需选, 权限给 Issues 读写。不能自动续期。
-        </p>
+      </KitBlock>
+      <KitBlock title="粘贴令牌">
+        <p className="text-xs leading-relaxed text-muted-foreground">fine-grained token, 仓库按需选, 权限给 Issues 读写。不能自动续期。</p>
         <Input
           type="password"
           placeholder="github_pat_..."
@@ -340,7 +291,7 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
             </a>
           </Button>
         </div>
-      </Group>
+      </KitBlock>
     </>
   );
 }

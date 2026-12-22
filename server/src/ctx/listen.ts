@@ -3,7 +3,7 @@ import { CODE_BAD_REQUEST, CODE_FORBIDDEN, PROTO_V1 } from "../constants";
 import { ApiFail, clampInt, json } from "../http";
 import { type Attachment, sendFrame } from "../sockets";
 import { groupOf } from "../store";
-import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, ERR_CTX_PERM, HEADER_UPGRADE, SECOND_MS, TEXT_PLAIN, UPGRADE_WS } from "./constants";
+import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, errCtxPermMissing, HEADER_UPGRADE, SECOND_MS, TEXT_PLAIN, UPGRADE_WS } from "./constants";
 import type { CtxReq } from "./route";
 import { fires, packetOf } from "./service";
 import { CtxReader, outOf } from "./view";
@@ -66,7 +66,7 @@ async function listenWs(c: CtxReq, rd: CtxReader): Promise<Response> {
 }
 
 export async function listen(c: CtxReq): Promise<Response> {
-  if (!c.grant.perms.includes("listen")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  if (!c.grant.perms.includes("listen")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("listen"));
   const reach = await topicReach(c.core, c.grant);
   const rd = new CtxReader(c.core, c.grant, undefined, reach);
   if (c.req.headers.get(HEADER_UPGRADE) === UPGRADE_WS) return listenWs(c, rd);

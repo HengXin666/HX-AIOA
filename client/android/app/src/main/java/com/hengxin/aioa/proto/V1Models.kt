@@ -101,6 +101,8 @@ data class Envelope(
     val systemLine: Boolean = false,
     // 知识库引用 data.kb (#953): 服务端按发消息的令牌核对过的 KbRef 数组原文, 由 proto/KbRefs.kt 解
     val kb: String? = null,
+    // 表情反应 (#999): 信封上的 reactions 原文 (JSON 数组), 由 proto/Reactions.kt 解; 没人贴时为 null
+    val reactions: String? = null,
 )
 
 /** 消息附件: 字节在服务端 R2, 消息里只有引用。 */

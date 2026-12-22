@@ -4,7 +4,8 @@ import { MOCK_NOW, MOCK_USERS } from "../../../core/projects-mock";
 import { mockApi, mockSignIn } from "../../dev/harness";
 import { Sources } from "./Sources";
 
-// ?mock=sources: 市场源与导入单个插件 (#118 验收截图), 管理员视角; &open=menu 开加号弹层并展开 "添加什么", &open=paste 切到粘贴并填好
+// ?mock=sources: 市场源与导入单个插件 (#118 验收截图), 管理员视角; &open=menu 开加号弹层并展开 "添加什么", &open=paste 切到粘贴并填好;
+// #925 第三片: &empty=1 只有官方源且没导入, &err=1 有个源拉取失败, &fail=1 整个列表取不到
 const MIN = 60_000;
 const SOURCES: MarketSource[] = [
   { id: "official", name: "官方", url: "", link: "https://raw.githubusercontent.com/HengXin666/HX-AIOA/main/plugins", official: true, added: 0, at: MOCK_NOW - 12 * MIN, count: 18 },
@@ -37,8 +38,15 @@ const MANIFEST = `{
   "engines": { "aioa": "^2" }
 }`;
 
+const q = new URLSearchParams(location.search);
+const listed = (): MarketSource[] => {
+  if (q.has("empty")) return [SOURCES[0]!, { ...SOURCES[3]!, count: 0, imports: [] }];
+  if (q.has("err")) return SOURCES.map((s) => (s.id === "loli-aioa-market" ? { ...s, error: "404 index.json 不存在", count: 0 } : s));
+  return SOURCES;
+};
+
 mockApi(MOCK_USERS[0]!, (path, init) => {
-  if (path === PATH_PLUGIN_SOURCES) return { sources: SOURCES };
+  if (path === PATH_PLUGIN_SOURCES) return q.has("fail") ? Response.json({ error: "市场源列表取不到: 服务端 502" }, { status: 502 }) : { sources: listed() };
   if (path === PATH_PLUGIN_IMPORTS) {
     const b = JSON.parse(String(init?.body ?? "{}")) as PluginImportInput;
     return { plugin: { id: "xiaohong.weekly", name: "周报整理", version: "0.4.0", at: MOCK_NOW, by: "u_me", ...(b.link ? { link: b.link } : {}) }, previous: "0.3.1" };

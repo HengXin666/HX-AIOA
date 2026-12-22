@@ -206,9 +206,11 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 export type CtxAgents = { agents: CtxGatewayAgent[]; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 // name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽
-export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean };
+// cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup
+export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; cid?: string };
 // placed: 接入前移到的分组路径 (AIOA使用中/<平台>/调度中) 与改成的名字; 劝导重复调度时没有
-export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced };
+// workspaceReport: --workspace 时颁发的逐项结果 (#926), 有跳过项时调度方据此知道哪项没进工作区
+export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced; workspaceReport?: CtxWsItem[]; dup?: true };
 export type CtxAgentPlaced = { groupId: string; path: string[]; name: string };
 export const CTX_AGENT_NAME_RE = /^[^\s-][^-]{0,30}-[^\s-].{0,30}$/;
 export const CTX_AGENT_NAME_HINT = "名字要写 业务职位-小名, 如 网关开发-白泽";
@@ -221,7 +223,8 @@ export const CTX_RELEASE_LEAF = "空闲";
 export const CTX_NUDGE_MAX = 3;
 export const CTX_NUDGE_GAP_MS = 120_000;
 export type CtxDispatchReq = { gateway: string; agentId: string; text: string; projectId?: string; fresh?: boolean; title?: string; cid?: string };
-export type CtxDispatched = { messageId: string; gateway: string; agentId: string; accountId?: string; projectId?: string };
+// dup (#998): 同 cid 重复, 回的是原来那次的结果, 没有再发
+export type CtxDispatched = { messageId: string; gateway: string; agentId: string; accountId?: string; projectId?: string; dup?: true };
 // 取回复: pending 为真时还在生成或还没回; status 是网关回调记下的完成情况
 export type CtxDispatchReply = { messageId: string; pending: boolean; text?: string; status?: string; error?: string };
 // 颁发账号自己管理 (账号登录态): 令牌与过滤器
@@ -493,7 +496,8 @@ export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 // topic: 发进哪个议题 (#830); 不给时取它回应的那条触发所在的议题
 export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string; topic?: number };
 export const CTX_CID_MAX = 128;
-export type CtxSendResult = { seq: number; ts: number };
+// dup (#998): 同 cid 重发, 回原来那条的 seq, 没有再落库
+export type CtxSendResult = { seq: number; ts: number; dup?: true };
 // 处理中 (#321): 触发包送达监听即在群里标记机器人在处理, on=false 清除, 机器人在该群回帖也清除; ttl 单位秒, 关掉时为 0
 export const CTX_WORKING_TTL_S = 120;
 export type CtxWorkingRequest = { room: string; on?: boolean };

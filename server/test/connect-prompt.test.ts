@@ -166,3 +166,20 @@ test("选了任务模板 (#705) 再直送: 每个定时巡群模板的任务原�
   }
   assert.deepEqual(t.agents().map((a) => [a.name, a.mode ?? "full"]), list.map((tp) => [tp.name, tp.routes.find((r) => r.startsWith("cloud-p")) === "cloud-push" ? "push" : "full"]));
 });
+
+test("网页指引 (agent-setup 页) 带知识库与引用规矩, 与桥接接入说明同口径; 不能读群的不带 (#972)", () => {
+  const KB = DEFAULT_BOOK.text("agent-kb-guide" as PromptId);
+  const cloud = promptOf({ base: BASE, name: "统一agent开发", token: "hxc_t", perms: ["read"], scope: "群 \"产研\"", kind: "cloud-user", product: "hark" });
+  const local = promptOf({ base: BASE, name: "小助手", token: "hxc_t", perms: ["read", "listen", "send"], scope: "群", kind: "local" });
+  for (const p of [cloud, local]) {
+    assert.ok(p.trimEnd().endsWith(KB.trim()), "规矩接在末尾, 正文就是提示词 agent-kb-guide");
+    assert.match(p, /hxaioa ctx kb "<问句>"/);
+    assert.match(p, /\[kb:topic:7049\]/, "教怎么写引用");
+    assert.match(p, /另有 N 条引用不可见", 不带内容/, "越权引用不带内容");
+    assert.equal(p.split("知识库与引用 (#953)").length, 2, "只出现一次");
+  }
+  const noRead = promptOf({ base: BASE, name: "小助手", token: "hxc_t", perms: ["send"], scope: "群", kind: "local" });
+  assert.ok(!noRead.includes("hxaioa ctx kb"), "没有 read 查不了知识库, 不教");
+  const book: PromptBook = { text: (id) => (id === "agent-kb-guide" ? "改过的规矩" : DEFAULT_BOOK.text(id)) };
+  assert.ok(promptOf({ base: BASE, name: "小助手", token: "hxc_t", perms: ["read"], scope: "群", kind: "local" }, book).endsWith("改过的规矩"), "主人在提示词页改的正文生效");
+});

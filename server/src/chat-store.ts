@@ -5,6 +5,7 @@ import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
 
 type MetaRow = { channel: string; body: string };
+type MetaRevRow = MetaRow & { rev: number };
 type FavRow = { seq: number; saved: number; body: string };
 type AvatarRow = { mime: string; data: ArrayBuffer };
 
@@ -41,8 +42,10 @@ export class ChatStore {
   readonly active = new Map<string, number>();
   // keyId -> 群, 第一次按 key 找 Agent 时建, 之后随写入增量更新
   private keys: Map<string, string> | null = null;
-  // 群资料版本 (每行写入时取最大 rev + 1), GET /chats 的 ETag 用它; 不建索引 (索引会让每次写入多算一行), 每次唤醒扫一次
+  // 群资料版本 (每行写入时取最大 rev + 1), GET /chats 的 ETag 用它; 不建索引 (索引会让每次写入多算一行), 每次唤醒扫一次, 与 metas 同一次全表读 (#1000)
   private revCache: number | null = null;
+  // channel -> 原始 JSON (#1000): 唤醒后第一次全表读, 之后随 write / dropChat 增量更新; CLI 与客户端重连, 拉群列表都要全表, 不再每次读 C 行
+  private metas: Map<string, string> | null = null;
   // 新建了群 (#259 每个群都要有项目), 由项目模块接上
   onNewGroup?: (channel: string) => void;
 
@@ -74,19 +77,29 @@ export class ChatStore {
     return { text, updated: text ? now : 0 };
   }
 
+  // 每次重新解析: 调用方改了返回的对象也不会污染缓存
   chats(): ChatMeta[] {
-    return this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta").toArray().map((r) => JSON.parse(r.body) as ChatMeta);
+    return [...this.load().values()].map((b) => JSON.parse(b) as ChatMeta);
   }
 
   chat(channel: string): ChatMeta | null {
-    const r = this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta WHERE channel = ?", channel).toArray()[0];
-    return r ? (JSON.parse(r.body) as ChatMeta) : null;
+    const body = this.metas ? this.metas.get(channel) : this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta WHERE channel = ?", channel).toArray()[0]?.body;
+    return body ? (JSON.parse(body) as ChatMeta) : null;
   }
 
   /** 群资料版本: 任何一行写入都 +1, 存在行里, 休眠唤醒后照样对。 */
   rev(): number {
-    this.revCache ??= this.sql.exec<{ r: number | null }>("SELECT MAX(rev) AS r FROM chat_meta").one().r ?? 0;
-    return this.revCache;
+    if (this.revCache === null) this.load();
+    return this.revCache ?? 0;
+  }
+
+  // 唤醒后第一次要版本或全表时读一次, 版本与群资料一起拿 (#1000): 原来 MAX(rev) 与全表各扫一遍, 每次唤醒 2C 行
+  private load(): Map<string, string> {
+    if (this.metas) return this.metas;
+    const rows = this.sql.exec<MetaRevRow>("SELECT channel, body, rev FROM chat_meta").toArray();
+    this.metas = new Map(rows.map((r) => [r.channel, r.body]));
+    this.revCache ??= rows.reduce((n, r) => Math.max(n, r.rev), 0);
+    return this.metas;
   }
 
   /** 单个群的资料版本 (成员列表的 ETag 用), 没有资料行为 0。 */
@@ -108,8 +121,12 @@ export class ChatStore {
 
   private write(meta: ChatMeta): void {
     const rev = this.rev() + 1;
-    this.sql.exec("INSERT OR REPLACE INTO chat_meta (channel, body, rev) VALUES (?, ?, ?)", meta.channel, JSON.stringify(meta), rev);
+    const body = JSON.stringify(meta);
+    this.sql.exec("INSERT OR REPLACE INTO chat_meta (channel, body, rev) VALUES (?, ?, ?)", meta.channel, body, rev);
     this.revCache = rev;
+    // INSERT OR REPLACE 换了 rowid, 行排到最后; 先删再加, 全表读的顺序与库里一致
+    this.metas?.delete(meta.channel);
+    this.metas?.set(meta.channel, body);
     if (!this.keys) return;
     for (const [k, ch] of this.keys) if (ch === meta.channel) this.keys.delete(k);
     for (const a of meta.agents ?? []) this.keys.set(a.keyId, meta.channel);
@@ -137,8 +154,11 @@ export class ChatStore {
 
   /** 删掉整行 (群 id 迁移用, #201); 删群走 replaceChat 写墓碑。 */
   dropChat(channel: string): void {
+    // 先取版本再删: 删掉的若是最大 rev 的那行, 删后再算会回退, ETag 撞上旧值
+    const rev = this.rev() + 1;
     this.sql.exec("DELETE FROM chat_meta WHERE channel = ?", channel);
-    this.revCache = (this.revCache ?? 0) + 1;
+    this.revCache = rev;
+    this.metas?.delete(channel);
     this.keys = null;
   }
 

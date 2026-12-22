@@ -283,6 +283,29 @@ test("权限: 不是颁发人也不是映射主人, 派不出去, Agent 在群�
   assert.equal(groupMsgs(t.store).filter((e) => e.source.id === ctxSourceId(g.id)).length, 1, "普通 @ 不回拒绝");
 });
 
+// #926 第三片: 接入时开了工作区, 派活到进不了工作区的地方: 点名哪项, 为什么, 怎么办, 话照普通 @ 转; 没开工作区的不提示
+test("派活进不了工作区: 没映射 / 接入时跳过各点名一句并照普通 @; 没开工作区的不提示", async () => {
+  const t = await setup();
+  const g = await t.issue({ product: "muse", name: "Muse" });
+  const replies = () => groupMsgs(t.store).filter((e) => e.source.id === ctxSourceId(g.id)) as EventEnvelope[];
+  const text = (e: EventEnvelope) => e.data.summary ?? e.data.title;
+  // 它那项接入时没接上 (关联没了, 授权仍是开了工作区的)
+  t.hub.mappings.unlink(g.id);
+  const asked = await t.say("u_in", "@Muse 做 #12", [ctxMention(g.id)]);
+  assert.equal(t.gw.p0.length, 0, "没当派活发到网关");
+  const r1 = replies()[0]!;
+  assert.equal(text(r1), "工作区派活没接上, 已照普通 @ 转给它: 项目「j:a」 已跳过 (它接入时这个工作区没接上); 怎么办: 修好映射 (如 hxoad 在线) 后重新接入并勾同时接入工作区");
+  assert.equal(r1.reply?.seq, asked.seq, "引用那句 @");
+  // 本群所在项目的映射删了
+  assert.ok(t.hub.mappings.clear({ kind: "project", id: "j:a" }));
+  await t.say("u_in", "@Muse 做 #21", [ctxMention(g.id)]);
+  assert.match(text(replies()[1]!), /项目「j:a」 已跳过 \(没有工作区映射\); 怎么办: 在项目, 域或群的设置里建一条工作区映射/);
+  // 没开工作区接入的: 照普通 @, 不回
+  const plain = await t.issue({ product: "muse", name: "Muse 2", workspace: false });
+  await t.say("u_in", "@Muse 2 做 #12", [ctxMention(plain.id)]);
+  assert.equal(groupMsgs(t.store).filter((e) => e.source.id === ctxSourceId(plain.id)).length, 0);
+});
+
 test("Hark 对话里派的活: 按分支名 hxoa/<身份>-<N>-... 在它接入的群出卡, 之后同样更新, PR 合入收卡", async () => {
   const t = await setup();
   const g = await t.issue({ product: "hark", name: "Hark", perms: ["read"] });

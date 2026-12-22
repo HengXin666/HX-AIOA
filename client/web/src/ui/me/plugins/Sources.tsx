@@ -1,17 +1,18 @@
 import type { ImportedPlugin, MarketSource } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ArrowLeft, Globe, PackagePlus, RefreshCw } from "lucide-react";
+import { ArrowLeft, Globe, PackagePlus, RefreshCw, TriangleAlert } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { LOCALE } from "../../../core/constants";
 import { dropImport, listSources, refreshSources, removeSource } from "../../../core/plugin-sources";
 import { setSourceTrust } from "../../../core/plugins";
-import { KitQuiet, KitRow, KitConfirm } from "../../kit";
-import { MenuRow, MoreMenu, PageError, SettingsGroup, errText } from "../../project/parts";
+import { KitConfirm, KitError, KitLoading, KitNotice, KitQuiet, KitRow } from "../../kit";
+import { MenuRow, MoreMenu, SettingsGroup, errText } from "../../project/parts";
 import { AddSourceDialog, type AddKind } from "./AddSource";
 
-// 市场源 (#167, 对照安卓 MarketSourcesPage, 管理员): 官方源在最前; 组标题的加号开一个弹层, 菜单选加市场源或导入单个插件 (#118)
+// 市场源 (#167, 对照安卓 MarketSourcesPage, 管理员): 官方源在最前; 组标题的加号开一个弹层, 菜单选加市场源或导入单个插件 (#118);
+// 排法对齐 hxoa 面板 (#925 第三片): 页头 h1 + 一行说明, 右上刷新, 列表取不到 KitError + 重试, 源拉取失败是行上的标签
 type Trust = "off" | "on" | "major";
 const TRUST_CHOICES = [
   { value: "off", label: "不信任", hint: "新版逐个手动放行" },
@@ -22,7 +23,7 @@ const trustOf = (s: MarketSource): Trust => (!s.trust ? "off" : s.trust.major ? 
 const time = (at: number) => new Date(at).toLocaleString(LOCALE);
 
 function stateOf(s: MarketSource): string {
-  if (s.error) return `拉取失败: ${s.error}`;
+  if (s.error) return s.error;
   const skipped = s.skipped?.length ? `, 跳过 ${s.skipped.join("; ")}` : "";
   return s.at ? `${s.count ?? 0} 个插件, ${time(s.at)} 拉取${skipped}` : "还没拉取";
 }
@@ -55,21 +56,39 @@ export function Sources({ onBack }: { onBack: () => void }) {
   const sources = list?.filter((s) => !s.local) ?? [];
   const imports = list?.find((s) => s.local);
   return (
-    <>
-      <Button size="sm" variant="ghost" className="self-start" onClick={onBack}>
+    <div className="grid gap-5">
+      <Button size="sm" variant="ghost" className="justify-self-start" onClick={onBack}>
         <ArrowLeft />
         插件
       </Button>
-      <p className="px-1 text-sm text-muted-foreground">
-        市场源填 GitHub 仓库首页或目录链接 (仓库根目录或 plugins/ 下有 index.json), 私有仓库由主人添加, 用主人的 GitHub 授权读取。不想建源时可以导入单个插件: 给插件目录链接, 或粘贴 plugin.json 与提示词。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。
-      </p>
-      <PageError text={err} />
+      <header className="flex flex-wrap items-start gap-3">
+        <div className="grid min-w-0 flex-1 gap-2">
+          <h1 className="text-xl font-semibold tracking-tight">市场源与导入</h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            市场源填 GitHub 仓库或目录链接 (根目录或 plugins/ 下有 index.json), 私有仓库由主人添加并用主人的 GitHub 授权读取; 不想建源时可以导入单个插件。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。
+          </p>
+        </div>
+        <Button variant="outline" size="sm" disabled={busy || !list} onClick={() => void run(refreshSources)}>
+          <RefreshCw />
+          立即刷新全部
+        </Button>
+      </header>
+      {err && !list && <KitError title="市场源没取到" reason={err} onRetry={load} />}
+      {err && list && (
+        <KitNotice tone="danger" icon={<TriangleAlert />}>
+          {err}
+        </KitNotice>
+      )}
+      {!list && !err && <KitLoading rows={4} />}
+      {list && (
+        <>
       <SettingsGroup title="市场源" icon={<Globe />} count={sources.length} add={{ label: "添加市场源或导入插件", onClick: () => setAdding("source") }}>
         {sources.map((s) => (
           <Fragment key={s.id}>
             <KitRow size="sm" lines={1}
               title={s.name}
-              sub={<span className={s.error ? "text-destructive" : undefined}>{stateOf(s)}</span>}
+              sub={stateOf(s)}
+              badges={s.error ? [{ text: "拉取失败", tone: "danger" }] : undefined}
               value={s.official ? <Badge variant="secondary">官方</Badge> : s.private ? <Badge variant="secondary">私有</Badge> : <span className="max-w-56 truncate text-xs text-muted-foreground">{s.link}</span>}
               actions={!s.official && <MoreMenu items={[{ label: "移除", danger: true, onSelect: () => setDropping({ kind: "source", s }) }]} />}
             />
@@ -104,13 +123,13 @@ export function Sources({ onBack }: { onBack: () => void }) {
             />
           ))
         ) : (
-          <KitQuiet icon={<PackagePlus />}>还没有导入的插件</KitQuiet>
+          <KitQuiet icon={<PackagePlus />} hint="给插件目录链接, 或粘贴 plugin.json 与提示词; 点右上角加号开始。">
+            还没有导入的插件
+          </KitQuiet>
         )}
       </SettingsGroup>
-      <Button variant="outline" className="self-start" disabled={busy} onClick={() => void run(refreshSources)}>
-        <RefreshCw />
-        立即刷新全部
-      </Button>
+        </>
+      )}
       <AddSourceDialog open={adding !== null} kind={adding ?? "source"} onOpenChange={(o) => !o && setAdding(null)} onDone={(text) => (kitToast(text), load())} />
       <KitConfirm
         open={dropping !== null}
@@ -121,6 +140,6 @@ export function Sources({ onBack }: { onBack: () => void }) {
         action="移除"
         onConfirm={() => (dropping ? run(() => (dropping.kind === "source" ? removeSource(dropping.s.id) : dropImport(dropping.p.id))) : undefined)}
       />
-    </>
+    </div>
   );
 }

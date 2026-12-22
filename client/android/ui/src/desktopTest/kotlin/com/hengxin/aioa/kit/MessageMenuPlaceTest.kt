@@ -41,6 +41,11 @@ class MessageMenuPlaceTest {
         inside(messageMenuPlace(Rect(780f, 700f, 824f, 800f), host, menu, m, gap))
     }
 
+    @Test fun 贴气泡那一侧() {
+        assertEquals(100f, messageMenuPlace(Rect(100f, 700f, 500f, 800f), host, menu, m, gap).x)
+        assertEquals(700f - 648f, messageMenuPlace(Rect(200f, 700f, 700f, 800f), host, menu, m, gap, end = true).x)
+    }
+
     @Test fun 窄屏一行少放() {
         assertEquals(6, messageMenuCols(824f, 104f, 12f, 20f, 6))
         assertEquals(4, messageMenuCols(500f, 104f, 12f, 20f, 6))

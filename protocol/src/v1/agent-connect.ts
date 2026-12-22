@@ -284,6 +284,8 @@ const WORKSPACE_ISSUE_ERROR: Readonly<Record<number, string>> = {
 export const connectWsDegraded = (items?: readonly CtxWsItem[]): boolean => !!items?.some((i) => i.state === "skipped");
 export const connectWsReportText = (items: readonly CtxWsItem[]): string =>
   "工作区没全接上, Agent 已照常接入: " + items.map((i) => (i.state === "linked" ? `${i.name} 已接入` : `${i.name} 已跳过 (${i.reason ?? "原因不明"})`)).join("; ");
+// 派活到接不了工作区的地方 (#926 第三片): 点名哪项, 为什么, 怎么办, 同逐项结果的 "名 已跳过 (原因)"; 话照普通 @ 转给它
+export const wsDispatchBlocked = (name: string, reason: string, fix: string): string => `工作区派活没接上, 已照普通 @ 转给它: ${name} 已跳过 (${reason}); 怎么办: ${fix}`;
 // 502 只认 hxoa 插件自己的 (code "hxoa"): 网关没送到 (#645, code "gateway") 等别的 502 照服务端原话, 免得被说成 hxoad 没连上 (#649); 带上服务端给的原因
 const WORKSPACE_ISSUE_CODE = "hxoa";
 export const workspaceIssueError = (status: number, code?: string, detail?: string): string | null => {
