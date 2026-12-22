@@ -117,14 +117,14 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, vie
         val items = market?.items
         if (market != null) error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         when {
-            market == null && error != null -> SettingsGroup { KitError(error.orEmpty(), title = "插件市场没取到", onRetry = { error = null; version++ }) }
+            market == null && error != null -> SettingsGroup { KitError(error.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), title = "插件市场没取到", onRetry = { error = null; version++ }) }
             items == null -> KitLoading()
-            items.isEmpty() -> SettingsGroup { KitQuiet("市场里还没有插件。管理员加了市场源或上传开发插件后会出现在这里", icon = "puzzle") }
+            items.isEmpty() -> SettingsGroup { KitQuiet("市场里还没有插件。管理员加了市场源或上传开发插件后会出现在这里", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), icon = "puzzle") }
             else -> {
                 MarketFilters(filter, market?.admin == true) { filter = it }
                 val shown = filterPlugins(items, filter)
                 if (shown.isEmpty()) SettingsGroup {
-                    KitQuiet("没有符合条件的插件, 换个关键词或清除筛选", icon = "search", action = {
+                    KitQuiet("没有符合条件的插件, 换个关键词或清除筛选", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), icon = "search", action = {
                         HxButton("清除筛选", { filter = MarketFilter(plats = emptySet()) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "x")
                     })
                 }

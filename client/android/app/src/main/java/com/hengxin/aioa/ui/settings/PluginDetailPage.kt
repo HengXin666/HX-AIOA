@@ -1,7 +1,9 @@
+5e549bb6 feat(android): 插件市场空态与报错对齐 hxoa 面板 (#925 安卓片) (#1017)
 package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitError
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -85,11 +87,14 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
     }
     val d = detail
     SettingsPageFrame(d?.entry?.name ?: "插件", onBack) {
-        error?.let { SettingsGroup { NoteRow(it, c.danger) } }
+        // #925 安卓片 A2: 详情还没取到就失败是 KitError + 重试 (同 Web 与 hxoa 面板); 已有详情后的失败仍是一行
         if (d == null) {
-            if (error == null) KitLoading()
+            val err = error
+            if (err == null) KitLoading()
+            else SettingsGroup { KitError(err, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), title = "插件详情没取到", onRetry = { error = null; reload() }) }
             return@SettingsPageFrame
         }
+        error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         val e = d.entry
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PluginIcon(e.icon, e.iconUrl, HEAD_ICON)
