@@ -17,6 +17,10 @@ import {
   PATH_CTX_FILES,
   PATH_CTX_FILE_COMMIT,
   POINT_FILE_UPLOAD,
+  POINT_FILE_READ,
+  CTX_FILE_Q_SEQ,
+  type CtxFileLink,
+  PATH_CTX_FILE,
   ctxSourceId,
   type Scope,
 } from "@hx-aioa/protocol";
@@ -25,13 +29,15 @@ import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN
 import { type Core, type Principal, type ReqCtx, ROOM, type Route, route } from "../core";
 import { errCtxPermMissing } from "../ctx/constants";
 import { run } from "../ctx/grant-points";
-import { roomDenied } from "../ctx/read";
+import { guardedReader, noteRead, roomDenied } from "../ctx/read";
 import type { CtxReq } from "../ctx/route";
 import { topicReach } from "../ctx/topic-scope";
 import { CtxReader } from "../ctx/view";
 import { ApiFail, fail, json, readJson } from "../http";
 import { authorOf, mustSee, rank, roleIn } from "../room-access";
+import { groupOf } from "../store";
 import { DriveError } from "./drive";
+import type { FileRow } from "./store";
 import { storageOf } from "./storage";
 import { chunkPath, ticketPath } from "./ticket";
 
@@ -40,6 +46,12 @@ const MIME_RE = /^[\w.+-]+\/[\w.+-]+$/;
 const CODE_UNAVAILABLE = "files_unavailable";
 const CODE_QUOTA = "quota";
 const STATUS_QUOTA = 507;
+const ERR_FILE_GONE = "文件不存在或已删除";
+const ERR_FILE_NOT_IN_MSG = "这条消息读不到或不带这个文件";
+const FILE_HANDLE = "file:";
+const SEQ_RE = /^\d+$/;
+// 执行记录里写读了什么 (#723)
+const WHAT_FILE = "取文件";
 
 /** 上传者: 人按账号 id, Agent / 脚本按 key。 */
 function uploaderOf(core: Core, who: Principal): string {
@@ -157,25 +169,29 @@ async function commitAs(c: { core: Core; req: Request; params: string[] }, mine:
 async function link(c: ReqCtx): Promise<Response> {
   mustEnabled(c.core);
   const row = c.core.files.row(decodeURIComponent(c.params[0] ?? ""));
-  if (!row?.done) return fail(404, "文件不存在或已删除", CODE_NOT_FOUND);
+  if (!row?.done) return fail(404, ERR_FILE_GONE, CODE_NOT_FOUND);
   if (!canRead(c.core, c.who, row.grp)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
-  c.core.files.touch(row.id);
+  // TG 直连只给主人, 且要主人在存储设置里开了 direct; 其他情况忽略这个参数, 照常给直链
+  const direct = c.url.searchParams.get(FILE_QUERY_DIRECT) === "1" && c.who.owner && !!row.ext && storageOf(await c.core.config.settings()).direct;
+  return signed(c.core, row, direct, (l) => l);
+}
+
+/** 换短时地址: cfd 由 Drive 签, r2 是带下载票据的相对路径; 记一次下载 (冷迁移看它)。 */
+async function signed<T>(core: Core, row: FileRow, direct: boolean, shape: (l: FileLink) => T): Promise<Response> {
+  core.files.touch(row.id);
   if (row.store === "cfd") {
     try {
-      const l = (await c.core.files.driveLink(row)) as FileLink;
-      // TG 直连只给主人, 且要主人在存储设置里开了 direct; 其他情况忽略这个参数, 照常给直链
-      if (c.url.searchParams.get(FILE_QUERY_DIRECT) === "1" && c.who.owner && row.ext && storageOf(await c.core.config.settings()).direct) {
-        l.direct = await c.core.files.manifest(row.ext);
-      }
-      return json(l satisfies FileLink);
+      const l = (await core.files.driveLink(row)) as FileLink;
+      if (direct && row.ext) l.direct = await core.files.manifest(row.ext);
+      return json(shape(l));
     } catch (e) {
       if (e instanceof DriveError) return fail(e.status === 404 ? 404 : 502, e.message, e.status === 404 ? CODE_NOT_FOUND : CODE_UNAVAILABLE);
       return fail(503, (e as Error).message, CODE_UNAVAILABLE);
     }
   }
   const expires = Date.now() + FILE_LINK_TTL_MS;
-  const url = `${await ticketPath(c.core.env, "dl", row.id, expires, 0)}&n=${encodeURIComponent(row.name)}`;
-  return json({ url, expires } satisfies FileLink);
+  const url = `${await ticketPath(core.env, "dl", row.id, expires, 0)}&n=${encodeURIComponent(row.name)}`;
+  return json(shape({ url, expires }));
 }
 
 async function remove(c: ReqCtx): Promise<Response> {
@@ -219,9 +235,44 @@ async function ctxCreate(c: CtxReq): Promise<Response> {
   return register(core, room, ctxSourceId(g.id), meta);
 }
 
+/** 切点 agent.file.read 的 core: 原样放行。 */
+export const readCore = async (): Promise<{ skip?: boolean; reason?: string }> => ({});
+
+/** 带文件的那条消息: 读得到 (同 ctx thread) 且附件是文件 (给了 id 时就是它), 否则 404; 群读不到 403。 */
+function carrier(rd: CtxReader, seq: number, id?: string): { room: string; id: string } {
+  const ev = Number.isSafeInteger(seq) && seq > 0 ? rd.core.store.bySeq(seq) : null;
+  const room = ev ? groupOf(ev) : null;
+  if (room && !rd.sees(room)) throw roomDenied();
+  const handle = ev && room ? rd.msg(ev)?.attach?.handle : undefined;
+  if (!room || !handle?.startsWith(FILE_HANDLE) || (id && handle !== `${FILE_HANDLE}${id}`)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_FILE_NOT_IN_MSG);
+  return { room, id: handle.slice(FILE_HANDLE.length) };
+}
+
+// 外接令牌取文件 (#1047): {id} 是文件 id 或消息 seq (纯数字, 一次请求取到那条消息的文件); 要 read 权限, 群读得到 (有 seq 按消息, 否则按文件所在的群), 过切点后回短时地址, 字节不经 Worker 转
+async function ctxLink(c: CtxReq): Promise<Response> {
+  const { core, grant: g } = c;
+  if (!g.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
+  mustEnabled(core);
+  const key = decodeURIComponent(c.params[0] ?? "");
+  const raw = SEQ_RE.test(key) ? key : c.url.searchParams.get(CTX_FILE_Q_SEQ);
+  const seq = raw === null ? undefined : Number(raw);
+  const rd = await guardedReader(c);
+  const at = seq === undefined ? null : carrier(rd, seq, SEQ_RE.test(key) ? undefined : key);
+  const row = core.files.row(at?.id ?? key);
+  if (!row?.done) return fail(404, ERR_FILE_GONE, CODE_NOT_FOUND);
+  const room = at?.room ?? row.grp;
+  if (!at && (!rd.sees(room) || rd.topicsOnly)) throw roomDenied();
+  noteRead(rd, room, WHAT_FILE);
+  const file: FileRef = { id: row.id, name: row.name, size: row.size, mime: row.mime };
+  const out = await run(core, POINT_FILE_READ, { grant: g, room, file, ...(seq !== undefined ? { seq } : {}) }, readCore);
+  if (out.skip) return fail(403, out.reason || ERR_FORBIDDEN, CODE_FORBIDDEN);
+  return signed(core, row, false, (l) => ({ url: l.url, expires: l.expires, name: row.name, mime: row.mime, size: row.size }) satisfies CtxFileLink);
+}
+
 export const CTX_FILE_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [
   { method: POST, path: PATH_CTX_FILES, run: ctxCreate },
   { method: POST, path: PATH_CTX_FILE_COMMIT, run: (c) => commitAs(c, (by) => by === ctxSourceId(c.grant.id)) },
+  { method: GET, path: PATH_CTX_FILE, run: ctxLink },
 ];
 
 export const FILE_ROUTES: Route[] = [

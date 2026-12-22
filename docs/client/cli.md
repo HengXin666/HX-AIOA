@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.16 对齐 (#1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.17 对齐 (#1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -57,6 +57,7 @@
 | `hxaioa ctx bundle` | 一条消息的打包上下文 |
 | `hxaioa ctx search` | 按词, 群, 作者, 时间搜 |
 | `hxaioa ctx send` | 发消息 (引用, @, 去重键, 议题, `--file` 图片与文件) |
+| `hxaioa ctx file` | 取群里的图片与文件到本地 (按 seq 或文件 id) |
 | `hxaioa ctx react` | 贴 / 取消表情 |
 | `hxaioa ctx reactions` | 看谁贴了什么表情 |
 | `hxaioa ctx vote` | 发起投票 (create), 投票改票撤回 (cast), 看结果 (show) |
@@ -90,7 +91,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.9.16
+V=0.9.17
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -211,9 +212,10 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx bundle <seq>` | 展开合并转发 |
 | `hxaioa ctx search <关键词>` | 关键词全部命中, `-词` 取反 (整个查询加引号, 如 `"CI -挂了"`); `--room g1,-g2`, `--from 名字`, `--has file,image,card,bundle,quote`, `--after` / `--before` 时间, `--limit n`; 只扫最近 30 天 |
 | `hxaioa ctx listen` | 阻塞到被 @ (或有人回复它的消息): 打印一个触发包 (群头 + 该群前 30 条 + 引用链 + 触发消息) 后退出 0, 积压的下次立刻拿到。默认连休眠 WS (空闲不占服务端时长), 25 秒心跳, 断线按 1 秒起翻倍 (上限 30 秒) 重连; 握手失败退回长轮询, `--poll` 直接长轮询 (`--wait 秒` 每次挂多久, 默认 25, 上限 55)。触发在议题里时触发包首行是 `cursor=N topic=<议题 id>`, 接着 `repo=`, `## 议题` 卡与 `## 议题前文` (0.9.0 起, 照服务端原样打印)。`--exec 命令` 改为把触发包从 stdin 交给命令 (环境变量 `AIOA_CTX_SEQ`, `AIOA_CTX_ROOM`, 0.9.0 起 `AIOA_CTX_TOPIC` 为触发所在的议题 id, 不在议题里为空), 期间在群里显示 "处理中", 退出码跟命令, 非 0 不推进游标; `--timeout 秒` 总共最多等多久, 到了退出 2 (WS 时顺手用一次 `wait=0` 把游标推到服务端 head, 这时恰好有触发就不推); 令牌失效退出 1 |
-| `hxaioa ctx watch [--mention-only] [--room 群[,群]] [--topic id[,id]] [--from 名字[,名字]] [--kind text[,file]] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]` | 全局消息流 (0.9.11 起, #1033 切片2): 常驻一条连接收令牌可读的所有群的新消息, 默认一行一条 NDJSON, 字段按 #1033 契约 (`protocol/src/v1/ctx-stream.ts`) `cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts, bot?`, 服务端积压太多没补全时 gap 之后第一行多 `"gap": {"from": a, "to": b}` 且 stderr 提醒。默认连 WS (`/api/v1/ctx/stream`, 先收 `ctx_stream_hello` 再收 `ctx_stream` 批, 按 hello 的 `heartbeatS` (默认 30 秒) 发 `ping`, 2 个周期没有任何帧当断线), 断线按 1 秒起翻倍 (上限 30 秒) 从游标重连, 重发的旧事件按游标丢掉, 不重不漏; 握手失败退回长轮询 (`GET /api/v1/ctx/stream?cursor=&wait=`, 回 `{events, cursor, head, gap?, more?}`), `--poll` 直接长轮询。`--room` / `--topic` / `--from` / `--kind` (都可逗号分隔多个) 与 `--mention-only` 原样交给服务端过滤, 本地不再筛; 每批交完跟上批的 `cursor` (过滤掉的也算扫过)。交出 (打印或 `--exec` 退出 0) 才推进游标 (存在 `ctx.json` 的 `watchCursor`, 和 listen 的游标分开), `--cursor n` 从 n 之后开始, 不给时接着上次, 第一次从现在 (记下 hello 给的起点, 重启也不漏)。`--exec` 逐条把那一行从 stdin 交给命令, 环境变量 `AIOA_CTX_SEQ` `AIOA_CTX_ROOM` `AIOA_CTX_TOPIC` `AIOA_CTX_CURSOR`, 不显示 "处理中"; 命令非 0 时停下并以它的退出码退出, 下次从同一条重收, 所以命令要能安全重跑。日志只走 stderr, 每行以 `ctx watch: ` 开头。退出码: 0 收到 SIGINT / SIGTERM, 1 令牌失效 (含 4401) 或服务端还没有全局流, 2 `--timeout` 到了, 其它为 `--exec` 的退出码。和 `ctx listen` (只等一条 @ 我的触发包就退出) 与群密钥的 `hxaioa watch` (单群) 都不同, 例子见下 |
+| `hxaioa ctx watch [--mention-only] [--room 群[,群]] [--topic id[,id]] [--from 名字[,名字]] [--kind text[,file]] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]` | 全局消息流 (0.9.11 起, #1033 切片2): 常驻一条连接收令牌可读的所有群的新消息, 默认一行一条 NDJSON, 字段按 #1033 契约 (`protocol/src/v1/ctx-stream.ts`) `cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts, bot?`, 图片与文件 (`kind` 为 `image` / `file`) 本地多带 `"fetch": "hxaioa ctx file <seq>"` (0.9.17 起, #1047), 服务端积压太多没补全时 gap 之后第一行多 `"gap": {"from": a, "to": b}` 且 stderr 提醒。默认连 WS (`/api/v1/ctx/stream`, 先收 `ctx_stream_hello` 再收 `ctx_stream` 批, 按 hello 的 `heartbeatS` (默认 30 秒) 发 `ping`, 2 个周期没有任何帧当断线), 断线按 1 秒起翻倍 (上限 30 秒) 从游标重连, 重发的旧事件按游标丢掉, 不重不漏; 握手失败退回长轮询 (`GET /api/v1/ctx/stream?cursor=&wait=`, 回 `{events, cursor, head, gap?, more?}`), `--poll` 直接长轮询。`--room` / `--topic` / `--from` / `--kind` (都可逗号分隔多个) 与 `--mention-only` 原样交给服务端过滤, 本地不再筛; 每批交完跟上批的 `cursor` (过滤掉的也算扫过)。交出 (打印或 `--exec` 退出 0) 才推进游标 (存在 `ctx.json` 的 `watchCursor`, 和 listen 的游标分开), `--cursor n` 从 n 之后开始, 不给时接着上次, 第一次从现在 (记下 hello 给的起点, 重启也不漏)。`--exec` 逐条把那一行从 stdin 交给命令, 环境变量 `AIOA_CTX_SEQ` `AIOA_CTX_ROOM` `AIOA_CTX_TOPIC` `AIOA_CTX_CURSOR`, 不显示 "处理中"; 命令非 0 时停下并以它的退出码退出, 下次从同一条重收, 所以命令要能安全重跑。日志只走 stderr, 每行以 `ctx watch: ` 开头。退出码: 0 收到 SIGINT / SIGTERM, 1 令牌失效 (含 4401) 或服务端还没有全局流, 2 `--timeout` 到了, 其它为 `--exec` 的退出码。和 `ctx listen` (只等一条 @ 我的触发包就退出) 与群密钥的 `hxaioa watch` (单群) 都不同, 例子见下 |
 | `hxaioa ctx working --room <群> [--off]` | 在群里显示 "处理中" (服务端给的 TTL 后自动消失, 要续就再跑), `--off` 清除; `--exec` 期间自动每 60 秒续一次, 结束清除 |
 | `hxaioa ctx send <群> <文字\|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id] [--file 路径 ...]` | `--file` (0.9.12 起, #1033): 可写多次, 每个文件一条消息, 正文跟第一个传成的文件, 其余正文 `[文件] 名字`; 有 `--file` 没写正文时不读标准输入; mime 按扩展名, 认不出看文件头; 大文件按服务端给的分片传; 某个文件失败 (不存在, 空, 超限) 只在 stderr 报它, 其余照发, 退出码 1, 文件全失败时正文单独发出; `--json` 打印 `{sent, failed}`; 第 i 条去重键 `cid#i`。 以机器人身份回帖, 每次调用自动带随机 `cid`, 超时或 5xx 的重试沿用它, 服务端认出重发不再落库 (0.7.3 起); 脚本重跑要幂等就传同一个 `--cid` (1 到 128 字); `--reply` 引用触发消息; 自动带 `cause` (回应的触发, 服务端按它算接力深度, 0.7.2 起): `--cause` 优先, 其次 `--exec` 里的 `AIOA_CTX_SEQ`, 再其次上一次 `listen` 交出的触发; `--mention` (可重复或逗号分隔) 写进请求的 `mentions`, 收账号 id 或 `ctx:<令牌 id>` (`ctx_xxx` 自动补 `ctx:`), 是机器人把事交给另一个机器人的唯一办法, 引用不会 @ 机器人; `-` 从标准输入读; `--topic` 发进议题 (0.9.0 起), 不写时 `--exec` 里回同群的帖默认进触发所在的议题 (`AIOA_CTX_TOPIC`), 其余由服务端按 `cause` 定 |
+| `hxaioa ctx file <seq\|文件 id> [-o 路径\|目录] [--force] [--json]` | 取群里的图片与文件 (0.9.17 起, #1047): 读消息, 触发包看到 `[图片 名字 大小 file:<id>] (取回: hxaioa ctx file <seq>)` 或 `ctx watch` 行里的 `fetch` 时用。`GET /api/v1/ctx/file/{seq\|文件 id}` 一次换短时地址 (要 `read` 权限, 群读得到, 切点 `agent.file.read`), 再直接下载 (地址自带票据, 不带令牌), 先写 `.part` 再改名, 大小对不上报错。默认存到当前目录用原名 (只取文件名部分), `-o` 是目录就放进去, 是路径就用它; 已存在不覆盖, `--force` 覆盖。打印保存的路径, `--json` 打印 `{path, name, mime, size, sha256}`; 403 / 404 原样报出, 退出码 1 |
 | `hxaioa ctx topics <群> [--all] [--json]` | 本群议题 (0.9.0 起, #831): 顺序以服务端为准 (切点 `topic.list.order`, 默认进行中在前, 按最近动静从新到旧), 一行 `#id [状态] 标题  N 条  最近动静 (如 2 分钟前)`; 已结与放弃默认不列, 末行 `已结 N 个, 加 --all 列出` |
 | `hxaioa ctx topic create <群> <标题> [--goal 文字\|-] [--link url] [--anchor seq \| --quote seq \| --seqs 1,2,3] [--json]` | 开议题 (#893, `POST /api/v1/ctx/topics`, 要 `send` 权限, 服务端切点 `agent.topic.write`): 标题可多词 (剩余参数拼起来), `--goal -` 从标准输入读, `--link` 同改卡的认法 (issue / pr / url); 给了 `--anchor` (从这条起) / `--quote` (从引用的这条起) / `--seqs` (逗号分隔, 指定哪几条) 就从群流把消息收进议题 (切点 `topic.anchor.collect`); 本地只拦群 / 标题必填与 seq 正整数, 其余照服务端原话报错 (只读令牌 403); 打印 `已开议题 #<id>「标题」(群 <群>, 收进 N 条)`, `--json` 原样打印 `{ topic }` |
 | `hxaioa ctx topic <id> [--before seq] [--limit n]` | 议题卡 + 议题里 `--before` 之前最近 `--limit` 条 (默认 30); 超了总字数时 stderr 提示续读命令 |
