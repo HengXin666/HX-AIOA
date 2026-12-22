@@ -47,4 +47,6 @@ class PluginsEmptyShotTest {
     @Test fun 市场取不到() = shot("55-plugins-error") { PluginsErrorShot() }
     @Test fun 详情取不到() = shot("56-plugin-detail-error") { PluginDetailErrorShot() }
     @Test fun 市场源取不到() = shot("57-market-sources-error") { MarketSourcesErrorShot() }
+    @Test fun 详情危险操作() = shot("58-plugin-detail-danger") { PluginDetailInstalledShot() }
+    @Test fun 详情开发中() = shot("59-plugin-detail-dev") { PluginDetailDevShot() }
 }
