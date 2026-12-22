@@ -6,7 +6,7 @@ import { call } from "./http.mjs";
 // 来源 protocol/src/v1/ctx-bridges.ts PATH_CTX_BRIDGES / CTX_BRIDGE_STATE_LABEL
 export const PATH_BRIDGES = `${PATH_CTX}/bridges`;
 const LABEL = { pending: "待确认", working: "进行中", idle: "空闲", timeout: "超时未回复", error: "异常" };
-const QUOTA_FULL = "额度满";
+const QUOTA_OUT = "额度用完";
 const MIN = 60_000;
 
 const out = (s) => process.stdout.write(`${s}\n`);
@@ -18,14 +18,14 @@ export function ago(at, now) {
   return m < 1 ? "刚刚" : m < 60 ? `${m} 分钟前` : `${Math.floor(m / 60)} 小时前`;
 }
 
-/** 合并网关的忙闲与额度: 额度满且本身不是异常的记成异常, 原来不是空闲的把原状态带进原因 (如 额度满, 超时未回复)。 */
+/** 合并网关的忙闲与额度: 额度用完 (quotaLeft 为 0) 且本身不是异常的记成异常, 原来不是空闲的把原状态带进原因 (如 额度用完, 超时未回复); quotaFull 是每项都没用 (满额未用), 只透出不改状态。 */
 export function merge(b, a) {
   if (!a) return { ...b, label: LABEL[b.state] ?? b.state };
-  const full = a.quotaFull === true;
-  const state = full && b.state !== "error" ? "error" : b.state;
+  const empty = a.quotaLeft === 0;
+  const state = empty && b.state !== "error" ? "error" : b.state;
   const was = b.state === "idle" ? "" : `, ${LABEL[b.state] ?? b.state}${b.reason ? `: ${b.reason}` : ""}`;
-  const reason = full && b.state !== "error" ? `${QUOTA_FULL}${was}` : b.reason;
-  return { ...b, state, label: LABEL[state] ?? state, ...(reason ? { reason } : {}), busy: a.busy, ...(a.quotaLeft !== undefined ? { quotaLeft: a.quotaLeft } : {}), ...(full ? { quotaFull: true } : {}) };
+  const reason = empty && b.state !== "error" ? `${QUOTA_OUT}${was}` : b.reason;
+  return { ...b, state, label: LABEL[state] ?? state, ...(reason ? { reason } : {}), busy: a.busy, ...(a.quotaLeft !== undefined ? { quotaLeft: a.quotaLeft } : {}), ...(a.quotaFull === true ? { quotaFull: true } : {}) };
 }
 
 export function bridgeLine(b, now) {
