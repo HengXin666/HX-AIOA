@@ -165,11 +165,12 @@ async function onReading(core: Core, g: CtxGrant, r: QuotaReading, now: number):
 /** 取到一个网关若干账号的额度: 记下读数, 接在这些账号上的单群 Agent 逐个判越线; 出错不影响读额度的那次请求。 */
 export async function quotaSeen(core: Core, uid: string, gateway: string, accounts: readonly CloudAccountQuota[], now = Date.now()): Promise<void> {
   if (!core.ctx) return;
+  const onGateway = core.ctx.store.live(now).filter((g) => g.uid === uid && g.target?.gateway === gateway && roomOf(g));
   for (const q of accounts) {
     const r = quotaReading(q);
     if (!r || !q.accountId) continue;
     lastLeft.set(acctKey(uid, gateway, q.accountId), { left: FULL - r.percent, at: now });
-    const mine = core.ctx.store.live(now).filter((g) => g.uid === uid && g.target?.gateway === gateway && g.target.accountId === q.accountId && roomOf(g));
+    const mine = onGateway.filter((g) => g.target!.accountId === q.accountId);
     for (const g of mine) await onReading(core, g, r, now).catch((e: unknown) => console.warn("额度预警失败:", e));
   }
 }

@@ -81,7 +81,7 @@ test("吊销与过期的令牌 401", async () => {
   t.ctx.store.revoke("u_in", g.grant.id);
   assert.equal((await g.get("/me")).status, 401);
   const e = await t.grant("u_in", { kind: "project", id: "j:a" });
-  t.sql.exec("UPDATE ctx_grant SET body = json_set(body, '$.expires', 1) WHERE id = ?", e.grant.id);
+  t.ctx.store.update({ ...t.ctx.store.grant(e.grant.id)!, expires: 1 });
   assert.equal((await e.get("/me")).status, 401);
   assert.equal((await t.req("hxc_nope", "GET", "/me")).status, 401);
 });

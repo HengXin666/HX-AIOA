@@ -116,7 +116,7 @@ test("在读列表带令牌名与产品; 发的消息来源盖上种类, 令牌�
 
 test("开库时按数据改正种类: #534 补成本地的 Hark 令牌变成用户触发, 其余不动", () => {
   const sql = memSql();
-  new CtxStore(sql);
+  sql.exec("CREATE TABLE ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
   const row = (id: string, body: object) => sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", id, `h_${id}`, A, JSON.stringify({ id, ...body }));
   row("g1", { kind: "local", product: "hark" });
   row("g2", { kind: "local", product: "codex" });
