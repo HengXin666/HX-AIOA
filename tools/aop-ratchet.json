@@ -463,6 +463,7 @@
     "protocol/src/v1/ctx-bridges.ts": "写死: #998 片5 监控状态判定纯函数, 进行中沿用 ctxBridgeTurnOpen (agent.mention.work 同一判定), 只读不改行为",
     "server/src/ctx/bridges.ts": "写死: #998 片5 只读汇总颁发人的桥接令牌与最近一回合转发, 不碰网关不写库",
     "cli/src/ctx-mcp.mjs": "ctx.dispatch.send",
+    "cli/src/ctx-failover.mjs": "agent.dispatch.fail",
     "protocol/src/v1/msg-conv.ts": "ui.chat.message.fold-into-card",
     "client/web/src/ui/chat/quote-chain.ts": "ui.chat.composer.mention",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgConv.kt": "ui.chat.message.fold-into-card",

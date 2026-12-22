@@ -219,6 +219,16 @@ export const AOP_POINTS = {
     core: "core:pick-most-left-in-group (server/src/ctx/quota-watch.ts, 协议 quotaPick / quotaSwitchText / quotaStuckText)",
     issue: "#894",
   },
+  // CLI 派活失败 (#998 片2): 按原因 (无额度 / 网络 / 502 / 未确认) 定重试同一个, 换给谁, 还是放弃; core: 在 cli/src/ctx-failover.mjs
+  "agent.dispatch.fail": {
+    run: "client",
+    sync: false,
+    subject: "issuer",
+    input: { agent: ctx("CtxDispatchAgent"), cause: ctx("DispatchFailCause"), attempt: ctx("number"), candidates: list("QuotaCandidate[]") },
+    output: { retry: scalar("boolean?"), to: scalar("string?"), skip: scalar("boolean?") },
+    core: "core:retry-then-next-in-group (cli/src/ctx-failover.mjs, 协议 quotaPick)",
+    issue: "#998",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

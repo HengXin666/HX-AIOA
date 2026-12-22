@@ -66,7 +66,7 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
     try {
       res = await fetch(cfg.server + path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      if (i >= RETRIES) throw new ApiError(0, `连不上服务端: ${e.message}`);
+      if (i >= RETRIES) throw new ApiError(0, `连不上服务端: ${e.message}`, { network: true });
       await sleep(BASE_DELAY_MS * 2 ** i);
       continue;
     }

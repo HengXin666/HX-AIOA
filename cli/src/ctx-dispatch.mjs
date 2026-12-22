@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
+import { dispatchWithFailover } from "./ctx-failover.mjs";
 import { ApiError, call, enc } from "./http.mjs";
 
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
@@ -198,9 +199,19 @@ export const DISPATCH_SUB = {
   },
   async dispatch(p, v, [ref]) {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);
-    const body = { ...bridgeBody(await refOf(p, ref), v), cid: cidArg(v.cid) };
-    const r = { ...(await call(p, "POST", PATH_DISPATCH_BRIDGE, body, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false })), cid: body.cid };
-    if (v.json) return out(JSON.stringify(r, null, 2));
+    const origin = await refOf(p, ref);
+    bridgeBody(origin, v);
+    // 失败或没在 --confirm 秒内报到就按原因重试或换同组下一个 (#998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
+    const cids = new Map([[`${origin.gateway}/${origin.agentId}`, cidArg(v.cid)]]);
+    const send = async (a) => {
+      const key = `${a.gateway}/${a.agentId}`;
+      if (!cids.has(key)) cids.set(key, cidArg());
+      const b = { ...bridgeBody(a, v), cid: cids.get(key) };
+      return { body: b, res: { ...(await call(p, "POST", PATH_DISPATCH_BRIDGE, b, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false })), cid: b.cid } };
+    };
+    const confirm = Number.parseInt(v.confirm ?? "0", 10);
+    const { body, res: r, attempts } = await dispatchWithFailover(p, origin, { send, confirm: confirm > 0 ? confirm : 0, log: note });
+    if (v.json) return out(JSON.stringify({ ...r, attempts }, null, 2));
     const where = body.topic ? `议题 #${body.topic}` : `群 ${body.room}`;
     if (r.placed) out(`已移到 ${r.placed.path.join("/")}, 改名 ${r.placed.name}`);
     out(`已把 ${r.grant.name} (ctx:${r.grant.id}) 接进${where}${receipt(r, "派")}, 接入说明已直送它本人; 它报到后在${where}里 @ 它派活, 议题结了用 hxaioa ctx release ${r.grant.id} room 让它回群`);
