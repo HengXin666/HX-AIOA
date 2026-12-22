@@ -26,7 +26,7 @@ test("一句话接入: 地址里只有凭据, 句子固定", () => {
 
 test("迁移: 之前颁发的令牌没有种类, 开库时一次补成本地 Agent, 已有种类的不动", () => {
   const sql = memSql();
-  new CtxStore(sql);
+  sql.exec("CREATE TABLE ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
   const row = (id: string, body: object) => sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", id, `h_${id}`, "u", JSON.stringify({ id, uid: "u", ...body }));
   row("old", { name: "旧" });
   row("cu", { name: "云", kind: "cloud-user" });

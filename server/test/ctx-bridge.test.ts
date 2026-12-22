@@ -175,7 +175,7 @@ test("桥接工作状态: 31 分钟没回调是超时 (状态行按 due 自己�
   assert.deepEqual(cold.workEntries(G1), []);
   await t.say(PEER, [hark], "@Hark 再来");
   assert.equal(cold.workEntries(G1).length, 1);
-  t.ctx.store.revoke(ISSUER, hark);
+  cold.store.revoke(ISSUER, hark);
   cold.revoked(hark);
   await tick();
   assert.deepEqual(cold.workEntries(G1), [], "令牌结束 (吊销) 后不显示, 不用等别的事件");

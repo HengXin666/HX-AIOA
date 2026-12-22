@@ -1,7 +1,7 @@
 // hxaioa ctx dispatch 失败换人 (#998 片2): 无额度 / 网络 / 502 / 未确认各一条, 加用尽
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dispatchWithFailover, failAspects, failCause } from "../src/ctx-failover.mjs";
+import { confirmed, dispatchWithFailover, failAspects, failCause } from "../src/ctx-failover.mjs";
 import { ApiError } from "../src/http.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
@@ -95,6 +95,57 @@ test("未确认: --confirm 秒内群里没它的消息就收回令牌换人; 接
     assert.equal(r.agent.name, "丙");
     assert.match(logs[0], /原因: 未确认/);
     assert.deepEqual(srv.reqs.find((x) => x.path === `${CTX}/grants/ctx_bot1/release`).body, { action: "revoke" });
+  } finally {
+    await srv.close();
+  }
+});
+
+const STREAM = `${CTX}/stream`;
+const P = (srv) => ({ server: srv.base, key: "hxc_t" });
+const GRANT = { id: "ctx_bot1", name: "开发-甲" };
+const joined = (seq) => ({ cursor: seq, room: "1", roomTitle: "群", seq, from: "ctx:ctx_bot1", fromName: "开发-甲", text: "已接入", mentionsMe: false, kind: "text", ts: Date.now() });
+const OLD = { json: { room: "1", head: 9, messages: [{ seq: 9, ts: 1, room: "1", from: "u:1", name: "主人", kind: "text", text: "旧的" }] } };
+
+test("--confirm 等报到 (#1044): 先读一次, 再从读到的 head 起只连 1 次 WS, 报到就返回; 到点没报到也只连 1 次", async () => {
+  let push = true;
+  const srv = await fakeServer((r) => (r.path === `${CTX}/messages` ? OLD : undefined), { ws: true });
+  srv.srv.on("ws", () =>
+    setTimeout(() => {
+      srv.push({ t: "ctx_stream_hello", cursor: 9, head: 9, filter: {}, heartbeatS: 30 });
+      if (push) setTimeout(() => srv.push({ t: "ctx_stream", events: [joined(10)], cursor: 10, head: 10 }), 1200);
+    }, 50),
+  );
+  try {
+    assert.equal(await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now()), true);
+    const ws = srv.reqs.filter((x) => x.method === "WS");
+    assert.equal(ws.length, 1);
+    assert.deepEqual(ws[0].query, { cursor: "9", room: "1" });
+    assert.equal(srv.reqs.filter((x) => x.path === `${CTX}/messages`).length, 1);
+    push = false;
+    srv.reqs.length = 0;
+    assert.equal(await confirmed(P(srv), { room: "1", topic: 7 }, GRANT, 3, Date.now()), false);
+    assert.deepEqual(srv.reqs.map((x) => x.method), ["GET", "WS"]);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("--confirm: 报到早于连上流时读到就算; WS 连不上退回长轮询 (wait 不超过剩余秒数)", async () => {
+  let early = true;
+  const srv = await fakeServer((r) => {
+    if (r.path === `${CTX}/messages`) return early ? { json: { head: 10, messages: [joined(10)] } } : OLD;
+    if (r.path === STREAM) return { json: { events: [joined(10)], cursor: 10, head: 10 } };
+    return undefined;
+  });
+  try {
+    assert.equal(await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now()), true);
+    assert.equal(srv.reqs.length, 1);
+    early = false;
+    assert.equal(await confirmed(P(srv), { room: "1" }, GRANT, 20, Date.now()), true);
+    const poll = srv.reqs.filter((x) => x.path === STREAM && x.method === "GET");
+    assert.equal(poll.length, 1);
+    assert.equal(poll[0].query.cursor, "9");
+    assert.ok(Number(poll[0].query.wait) <= 20, poll[0].query.wait);
   } finally {
     await srv.close();
   }

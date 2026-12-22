@@ -3,6 +3,8 @@ import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
 type BodyRow = { body: string };
+// 令牌常驻内存 (#1043): 按 id 存冻结的授权, hash 换 id; sorted 是按 id 排好的列表, 写时作废
+type Grants = { byId: Map<string, CtxGrant>; byHash: Map<string, string>; sorted: CtxGrant[] | null };
 export type CtxCause = { seq: number; hop: number };
 // 桥接 (#672): 群里 @ 经网关以接入人身份转给它的一次; mid 是网关消息 id, 回调的 replyTo 按它对上
 // watching (#681 方案 A): 网关回调只说明第一条回复写完, 首段发回后接着盯会话, 停了才 replied
@@ -25,13 +27,28 @@ const LEGACY_KIND: TokenAgentKind = "local";
 const BRIDGE_SINCE = 1797177600000;
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;
+// 一次性迁移的标记 (#1043): 种类按清单算, 清单变了标记跟着变, 重跑一次
+const MARK_BRIDGED = "bridge-old-672";
+const MARK_KINDS = "fix-kinds-586";
+
+const freeze = <T>(v: T): T => {
+  if (v && typeof v === "object" && !Object.isFrozen(v)) {
+    for (const x of Object.values(v)) freeze(x);
+    Object.freeze(v);
+  }
+  return v;
+};
 
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
+  private mem: Grants | null = null;
+
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
-    this.fixKinds();
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
+    const marks = new Map(sql.exec<{ k: string; v: string }>("SELECT k, v FROM ctx_mark").toArray().map((r) => [r.k, r.v]));
+    this.fixKinds(marks);
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_filter (uid TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, id))");
     // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
@@ -47,16 +64,22 @@ export class CtxStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_session (gid TEXT NOT NULL, room TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
     // #816 的已带段指纹表, #854 改成只在新开对话时带后不再用
     sql.exec("DROP TABLE IF EXISTS ctx_said");
-    this.bridgeOld();
+    this.bridgeOld(marks);
   }
 
-  /** 桥接上线 (#672) 前接入的网关 Hark 被固定成 "只有我能 @" (#635), 改成群里所有人; 每把只改一次 (bridged), 之后接入人再改的不动。 */
-  private bridgeOld(): void {
+  private mark(k: string, v: string): void {
+    this.sql.exec("INSERT INTO ctx_mark (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, v);
+  }
+
+  /** 桥接上线 (#672) 前接入的网关 Hark 被固定成 "只有我能 @" (#635), 改成群里所有人; 每把只改一次 (bridged), 之后接入人再改的不动; 整表只扫一次。 */
+  private bridgeOld(marks: Map<string, string>): void {
+    if (marks.has(MARK_BRIDGED)) return;
     this.sql.exec(
       `UPDATE ctx_grant SET body = json_set(body, '$.mention', json('{"mode":"all"}'), '$.bridged', 1) WHERE json_extract(body, '$.target.gateway') IS NOT NULL AND json_extract(body, '$.bridged') IS NULL AND json_extract(body, '$.created') < ? AND ${PRODUCT} IN (SELECT value FROM json_each(?))`,
       BRIDGE_SINCE,
       JSON.stringify(MANUAL_PRODUCTS),
     );
+    this.mark(MARK_BRIDGED, "1");
   }
 
   bridge(b: Bridge): void {
@@ -184,12 +207,15 @@ export class CtxStore {
     );
   }
 
-  /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行。 */
-  private fixKinds(): void {
+  /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行; 清单没变不再扫 (新颁发的令牌自带种类)。 */
+  private fixKinds(marks: Map<string, string>): void {
     const arms = TOKEN_AGENT_KINDS.map((k) => [JSON.stringify(ALL_PRODUCTS.filter((p) => tokenKindOf(undefined, p) === k)), k]);
-    const want = `CASE ${arms.map(() => `WHEN ${PRODUCT} IN (SELECT value FROM json_each(?)) THEN ?`).join(" ")} WHEN ${KIND} IN (SELECT value FROM json_each(?)) THEN ${KIND} ELSE ? END`;
     const args = [...arms.flat(), JSON.stringify(TOKEN_AGENT_KINDS), LEGACY_KIND];
+    const sig = JSON.stringify(args);
+    if (marks.get(MARK_KINDS) === sig) return;
+    const want = `CASE ${arms.map(() => `WHEN ${PRODUCT} IN (SELECT value FROM json_each(?)) THEN ?`).join(" ")} WHEN ${KIND} IN (SELECT value FROM json_each(?)) THEN ${KIND} ELSE ? END`;
     this.sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', ${want}) WHERE ${KIND} IS NOT ${want}`, ...args, ...args);
+    this.mark(MARK_KINDS, sig);
   }
 
   causeOf(gid: string, room: string): CtxCause | null {
@@ -220,46 +246,82 @@ export class CtxStore {
     if (req.task) grant.task = req.task;
     if (req.workspace) grant.workspace = true;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
+    this.put(grant, hash);
     return { grant, token };
   }
 
   /** 明文令牌换成授权; 过期当不存在, 最近使用最多 10 分钟写一次。 */
   async bySecret(token: string, client: string | null, now = Date.now()): Promise<CtxGrant | null> {
     if (!token.startsWith(CTX_TOKEN_PREFIX)) return null;
-    const row = this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE hash = ?", await sha256(token)).toArray()[0];
-    if (!row) return null;
-    const g = JSON.parse(row.body) as CtxGrant;
-    if (g.expires <= now) return null;
+    const id = this.cache().byHash.get(await sha256(token));
+    const g = id ? this.grant(id) : null;
+    if (!g || g.expires <= now) return null;
     if (!g.used || now - g.used > CTX_USED_GAP_MS) {
       g.used = now;
       if (client) g.client = client;
-      this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
+      this.update(g);
     }
     return g;
   }
 
+  /** 唤醒后第一次用到时整表读一次, 之后读令牌不再查库; 写令牌的每条路径同步改它。 */
+  private cache(): Grants {
+    if (this.mem) return this.mem;
+    const mem: Grants = { byId: new Map(), byHash: new Map(), sorted: null };
+    for (const r of this.sql.exec<{ id: string; hash: string; body: string }>("SELECT id, hash, body FROM ctx_grant").toArray()) {
+      mem.byId.set(r.id, freeze(JSON.parse(r.body) as CtxGrant));
+      mem.byHash.set(r.hash, r.id);
+    }
+    return (this.mem = mem);
+  }
+
+  private put(g: CtxGrant, hash?: string): void {
+    const mem = this.cache();
+    if (hash !== undefined) {
+      for (const [h, id] of mem.byHash) if (id === g.id) mem.byHash.delete(h);
+      mem.byHash.set(hash, g.id);
+    }
+    mem.byId.set(g.id, freeze(structuredClone(g)));
+    mem.sorted = null;
+  }
+
+  private drop(ids: Iterable<string>): void {
+    const mem = this.cache();
+    const gone = new Set(ids);
+    for (const id of gone) mem.byId.delete(id);
+    for (const [h, id] of mem.byHash) if (gone.has(id)) mem.byHash.delete(h);
+    mem.sorted = null;
+  }
+
+  /** 按 id 排好的全部令牌, 冻结的共享对象; 要改先拷 (grant 返回的是可改的拷贝)。 */
+  private all(): CtxGrant[] {
+    const mem = this.cache();
+    return (mem.sorted ??= [...mem.byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+  }
+
   grant(id: string): CtxGrant | null {
-    const row = this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE id = ?", id).toArray()[0];
-    return row ? (JSON.parse(row.body) as CtxGrant) : null;
+    const g = this.cache().byId.get(id);
+    return g ? structuredClone(g) : null;
   }
 
   grants(uid: string): CtxGrant[] {
-    return this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE uid = ? ORDER BY id", uid).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+    return this.all().filter((g) => g.uid === uid);
   }
 
   /** 没过期的; 过期的由每天的清理删掉。 */
   live(now = Date.now()): CtxGrant[] {
-    return this.sql.exec<BodyRow>(`SELECT body FROM ctx_grant WHERE ${EXPIRES} > ? ORDER BY id`, now).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+    return this.all().filter((g) => g.expires > now);
   }
 
   /** 已过期的; 每天的清理逐把走吊销切点。 */
   expired(now = Date.now()): CtxGrant[] {
-    return this.sql.exec<BodyRow>(`SELECT body FROM ctx_grant WHERE ${EXPIRES} <= ? ORDER BY id`, now).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+    return this.all().filter((g) => g.expires <= now);
   }
 
   /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
     const n = this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;
+    this.drop(this.expired(now).map((g) => g.id));
     this.sql.exec("DELETE FROM ctx_cause WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_bridge WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_session WHERE gid NOT IN (SELECT id FROM ctx_grant)");
@@ -269,7 +331,7 @@ export class CtxStore {
 
   /** 重置 (#811): 换令牌 hash 与授权体, 清掉每群对话, 下一句 @ 在各群重新开。 */
   rekey(g: CtxGrant, hash: string): void {
-    this.sql.exec("UPDATE ctx_grant SET hash = ?, body = ? WHERE id = ?", hash, JSON.stringify(g), g.id);
+    if (this.sql.exec("UPDATE ctx_grant SET hash = ?, body = ? WHERE id = ?", hash, JSON.stringify(g), g.id).rowsWritten > 0) this.put(g, hash);
     this.sql.exec("DELETE FROM ctx_session WHERE gid = ?", g.id);
   }
 
@@ -280,11 +342,11 @@ export class CtxStore {
 
   /** 范围是这个群 (含群里某个议题) 的令牌 (#881 连带删除)。 */
   roomGrants(room: string): CtxGrant[] {
-    return this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE json_extract(body, '$.scope.kind') = 'room' AND json_extract(body, '$.scope.channel') = ?", room).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+    return this.all().filter((g) => g.scope.kind === "room" && g.scope.channel === room);
   }
 
   update(g: CtxGrant): void {
-    this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
+    if (this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) this.put(g);
   }
 
   /** 第一次用上: 记下时间, 只有第一次返回 true (重复调用不再写)。 */
@@ -305,7 +367,10 @@ export class CtxStore {
 
   revoke(uid: string, id: string): boolean {
     const gone = this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
-    if (gone) this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id);
+    if (gone) {
+      this.drop([id]);
+      this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id);
+    }
     return gone;
   }
 
