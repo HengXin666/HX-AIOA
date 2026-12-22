@@ -27,6 +27,7 @@ import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.Point
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.kit.TabItem
 import com.hengxin.aioa.kit.Tabs

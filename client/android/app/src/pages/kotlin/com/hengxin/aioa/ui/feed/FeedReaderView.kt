@@ -34,6 +34,7 @@ import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitCoverImage
 import com.hengxin.aioa.kit.LocalReduceMotion
 import com.hengxin.aioa.kit.Point
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.Text as KText
 import kotlinx.coroutines.launch
 
