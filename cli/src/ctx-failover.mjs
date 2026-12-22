@@ -1,0 +1,116 @@
+// hxaioa ctx dispatch 失败换人 (#998 片2): 失败按原因分类, 经切点 agent.dispatch.fail 定重试 / 换人 / 放弃, 次数有上限
+import { PATH_CTX } from "./ctx-listen.mjs";
+import { ApiError, call, enc } from "./http.mjs";
+
+export const POINT_DISPATCH_FAIL = "agent.dispatch.fail";
+// 失败原因, 与 protocol/src/v1/aop.ts agent.dispatch.fail 的 DispatchFailCause 一致
+export const CAUSES = { quota: "无额度", network: "网络", 502: "502", unconfirmed: "未确认" };
+// 最多试几次 (含第一次); HXAIOA_DISPATCH_ATTEMPTS 可改
+export const MAX_ATTEMPTS = Number(process.env.HXAIOA_DISPATCH_ATTEMPTS) > 0 ? Number(process.env.HXAIOA_DISPATCH_ATTEMPTS) : 3;
+// 网络 / 502 先原样重试这么多次再换人
+const SAME_RETRIES = 1;
+const CONFIRM_POLL_MS = 3000;
+// 本机与服务端时钟差的余量; ts 是秒时换成毫秒
+const CLOCK_SLACK_MS = 30_000;
+const msOf = (ts) => (ts < 1e12 ? ts * 1000 : ts);
+const PATH_AGENTS_QUOTA = `${PATH_CTX}/agents?quota=1`;
+// 来源 protocol/src/v1/agent-quota.ts QUOTA_ERROR_RE
+const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
+const STATUS_CONFLICT = 409;
+const STATUS_BAD_GATEWAY = 502;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const idOf = (a) => `${a.gateway}/${a.agentId}`;
+const nameOf = (a) => a.name ?? idOf(a);
+
+/** 失败原因: 409 或像额度用完是 quota, 502, 连不上 / 超时是 network; 其余 (参数错, 没权限) 不归类, 原样报。 */
+export function failCause(e) {
+  if (!(e instanceof ApiError)) return undefined;
+  if (e.status === STATUS_CONFLICT || (e.status >= 400 && QUOTA_RE.test(e.message))) return "quota";
+  if (e.status === STATUS_BAD_GATEWAY) return "502";
+  if (e.status === 0 && e.data?.network) return "network";
+  return undefined;
+}
+
+// 来源 protocol/src/v1/agent-quota.ts quotaPick: 剩得最多的 (>0), 一样多取靠前的
+export const quotaPick = (list) => list.filter((c) => c.left > 0).reduce((best, c) => (!best || c.left > best.left ? c : best), undefined);
+
+/** agent.dispatch.fail 的 core: 网络 / 502 先原样重试一次; 其余或重试过了换同组剩得最多的; 没有就放弃。 */
+export const failCore = async ({ cause, attempt, candidates }) => {
+  if ((cause === "network" || cause === "502") && attempt <= SAME_RETRIES) return { retry: true };
+  const to = quotaPick(candidates);
+  return to ? { to: to.id } : { skip: true };
+};
+
+// 进程内插件在这里挂切面 (aspect(input, next)), 条件短路各自共存; 最里层是 failCore
+export const failAspects = [];
+
+export function runFailPoint(input, core = failCore) {
+  const chain = failAspects.reduceRight((next, aspect) => (i) => aspect(i, next), core);
+  return chain(input);
+}
+
+/** 候选: 与第一次选的 Agent 同组, 不忙, 没试过, 读得出剩余额度的。 */
+export function candidatesOf(list, origin, tried) {
+  const o = list.find((a) => idOf(a) === idOf(origin)) ?? origin;
+  const group = o.groupId ?? o.group;
+  return list
+    .filter((a) => (a.groupId ?? a.group) === group && group !== undefined && !a.busy && !tried.has(idOf(a)) && typeof a.quotaLeft === "number")
+    .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft }));
+}
+
+/** 等它报到: 窗口内群 (议题) 里出现它发的消息 (服务端在它第一次用令牌时以它的名义发 "已接入") 算确认。 */
+export async function confirmed(p, body, grant, seconds, since) {
+  const until = Date.now() + seconds * 1000;
+  const path = body.topic ? `${PATH_CTX}/topics/${body.topic}?format=json` : `${PATH_CTX}/messages?room=${enc(body.room)}&format=json`;
+  for (;;) {
+    const r = await call(p, "GET", path).catch(() => ({}));
+    const msgs = r.messages ?? r.msgs ?? [];
+    if (msgs.some((m) => (m.from?.includes(grant.id) || m.name === grant.name) && msOf(m.ts ?? since) >= since - CLOCK_SLACK_MS)) return true;
+    if (Date.now() + CONFIRM_POLL_MS > until) return false;
+    await sleep(CONFIRM_POLL_MS);
+  }
+}
+
+/**
+ * 派活带换人: send(agent) 发一次; 失败或 confirm 秒内没报到就经切点定下一步, 打印 "已换 X, 原因: Y"。
+ * 返回 {r, agent, attempts}; 用尽时抛错, 正文是卡点。
+ */
+export async function dispatchWithFailover(p, origin, { send, confirm = 0, log = () => {}, list }) {
+  const tried = new Set([idOf(origin)]);
+  const loadList = list ?? (async () => (await call(p, "GET", PATH_AGENTS_QUOTA)).agents ?? []);
+  let agent = origin;
+  const trail = [];
+  for (let attempt = 1; ; attempt++) {
+    let cause;
+    let r;
+    const since = Date.now();
+    try {
+      r = await send(agent);
+    } catch (e) {
+      cause = failCause(e);
+      if (!cause) throw e;
+      trail.push(`${nameOf(agent)}: ${CAUSES[cause]} (${e.message})`);
+    }
+    if (r && confirm > 0 && !(await confirmed(p, r.body, r.res.grant, confirm, since))) {
+      cause = "unconfirmed";
+      trail.push(`${nameOf(agent)}: ${CAUSES.unconfirmed} (${confirm} 秒内没报到)`);
+      // 没报到的令牌收回, 免得它晚到和接手的撞车
+      await call(p, "POST", `${PATH_CTX}/grants/${enc(r.res.grant.id)}/release`, { action: "revoke" }).catch(() => {});
+    }
+    if (!cause) return { ...r, agent, attempts: attempt };
+    if (attempt >= MAX_ATTEMPTS) throw new ApiError(0, `派活卡住: 试了 ${attempt} 次都没成, 最后原因 ${CAUSES[cause]}\n${trail.join("\n")}`);
+    const all = await loadList().catch(() => []);
+    const out = await runFailPoint({ agent, cause, attempt, candidates: candidatesOf(all, origin, tried) });
+    if (out.retry && !out.skip) {
+      log(`${nameOf(agent)} ${CAUSES[cause]}, 原样重试第 ${attempt} 次`);
+      continue;
+    }
+    if (out.skip || !out.to) throw new ApiError(0, `派活卡住: ${nameOf(agent)} ${CAUSES[cause]}, 同组没有空闲且有额度的可换\n${trail.join("\n")}`);
+    const next = all.find((a) => idOf(a) === out.to);
+    if (!next) throw new ApiError(0, `派活卡住: 切点给的 ${out.to} 不在可调度列表里\n${trail.join("\n")}`);
+    tried.add(out.to);
+    log(`已换 ${next.name} (${out.to}), 原因: ${CAUSES[cause]} (${nameOf(agent)})`);
+    agent = next;
+  }
+}

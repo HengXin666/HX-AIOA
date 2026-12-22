@@ -290,6 +290,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `cloud-agent.forbidden.retry` | (颁发人, 网关, 账号, 第几次换, 上游原话) → 换 IP 重试与否 | 否 | `cloud-agent/rotate.ts` `rotateCore` (#861, 表见 `docs/design/workspace-mapping.md` 切点段) | #861 |
 | `ctx.dispatch.agents` `ctx.dispatch.send` `ctx.dispatch.reply` `ctx.dispatch.patch` | (外接令牌, 请求) → 可调度的网关 Agent (带分组, 额度, 按分组 / 额度满过滤, #877) / 发出的 messageId / 回复 / 改名移组后的 Agent | 否 | `ctx/dispatch.ts` 的 core (#861 #877, 表见 `docs/design/workspace-mapping.md` 切点段) | #861 |
 | `agent.quota.low` `agent.quota.switch` | (外接令牌, 群, 用得最多的一项, 已用百分比, 预警线) → 群里那一行或静默 / (用完的令牌, 群, 原因 (读数到 100% 或回合失败的上游原话), 卡点, 同组同群候选与剩余百分比) → 接手的令牌 id, 那一行, 或静默 | 否 | `ctx/quota-watch.ts` 的 `lowCore` / `switchCore` (#894, 文案与选人在协议 `agent-quota.ts`) | #894 |
+| `agent.dispatch.fail` | (派活失败的 Agent, 原因 无额度 / 网络 / 502 / 未确认, 第几次, 同组不忙没试过的候选与剩余百分比) → 原样重试, 换给谁, 或放弃 | 否 | CLI `cli/src/ctx-failover.mjs` 的 `failCore` (网络 / 502 先重试一次, 其余换同组剩得最多的, 选人同协议 `quotaPick`); 进程内插件挂 `failAspects` (#998 片2) | #998 |
 | `ingest.adapt` | (来源 id, 请求) → 事件 | 否 | `adapters/index.ts` `runAdapter`, `hooks.ts` `isHookAdapter` (H20); 插件加适配器 = 认领自己来源 id 的 `around` | P3 |
 
 推送只有一条路:

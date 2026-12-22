@@ -1,0 +1,126 @@
+// hxaioa ctx dispatch 失败换人 (#998 片2): 无额度 / 网络 / 502 / 未确认各一条, 加用尽
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { dispatchWithFailover, failAspects, failCause } from "../src/ctx-failover.mjs";
+import { ApiError } from "../src/http.mjs";
+import { fakeServer, home, run } from "./helpers.mjs";
+
+const CTX = "/api/v1/ctx";
+const A = (agentId, name, left, extra = {}) => ({ gateway: "gw1", gatewayName: "VPS", agentId, name, groupId: "g1", busy: false, quotaLeft: left, ...extra });
+const LIST = [A("bot1", "甲", 0), A("bot2", "乙", 30), A("bot3", "丙", 80), A("bot4", "丁", 90, { busy: true }), A("bot5", "戊", 99, { groupId: "g2" })];
+const OK = (a) => ({ body: { room: "1" }, res: { grant: { id: `ctx_${a.agentId}`, name: a.name }, delivered: true } });
+const fail = (status, msg, data) => new ApiError(status, msg, data);
+
+async function go(errs, { confirm = 0, p = {} } = {}) {
+  const sent = [];
+  const logs = [];
+  const send = async (a) => {
+    sent.push(a.agentId);
+    const e = errs[sent.length - 1];
+    if (e) throw e;
+    return OK(a);
+  };
+  const r = await dispatchWithFailover(p, LIST[0], { send, confirm, log: (s) => logs.push(s), list: async () => LIST }).catch((e) => ({ error: e }));
+  return { r, sent, logs };
+}
+
+test("分类: 409 / 像额度的报错是无额度, 502, 连不上是网络, 参数错不归类", () => {
+  assert.equal(failCause(fail(409, "冲突")), "quota");
+  assert.equal(failCause(fail(400, "账号额度用完了")), "quota");
+  assert.equal(failCause(fail(502, "网关挂了")), "502");
+  assert.equal(failCause(fail(0, "连不上服务端: timeout", { network: true })), "network");
+  assert.equal(failCause(fail(0, "缺少 --room")), undefined);
+  assert.equal(failCause(fail(403, "没有 dispatch 权限")), undefined);
+});
+
+test("无额度: 换同组不忙剩得最多的 (丙), 打印 已换 丙 原因 无额度", async () => {
+  const { r, sent, logs } = await go([fail(409, "额度用完")]);
+  assert.deepEqual(sent, ["bot1", "bot3"]);
+  assert.equal(r.agent.name, "丙");
+  assert.equal(r.attempts, 2);
+  assert.match(logs[0], /^已换 丙 \(gw1\/bot3\), 原因: 无额度 \(甲\)/);
+});
+
+test("网络: 先原样重试一次, 再失败才换人", async () => {
+  const net = fail(0, "连不上服务端: timeout", { network: true });
+  const once = await go([net]);
+  assert.deepEqual(once.sent, ["bot1", "bot1"]);
+  assert.match(once.logs[0], /甲 网络, 原样重试第 1 次/);
+  const twice = await go([net, net]);
+  assert.deepEqual(twice.sent, ["bot1", "bot1", "bot3"]);
+  assert.match(twice.logs[1], /已换 丙 .*原因: 网络/);
+});
+
+test("502: 重试一次后换人", async () => {
+  const { r, sent, logs } = await go([fail(502, "Bad Gateway"), fail(502, "Bad Gateway")]);
+  assert.deepEqual(sent, ["bot1", "bot1", "bot3"]);
+  assert.equal(r.agent.agentId, "bot3");
+  assert.match(logs.at(-1), /原因: 502/);
+});
+
+test("用尽: 次数到上限报卡点; 同组没人可换也报卡点; 不归类的错原样抛", async () => {
+  const q = fail(409, "额度用完");
+  const all = await go([q, q, q]);
+  assert.deepEqual(all.sent, ["bot1", "bot3", "bot2"]);
+  assert.match(all.r.error.message, /派活卡住: 试了 3 次都没成, 最后原因 无额度/);
+  assert.match(all.r.error.message, /甲: 无额度[\s\S]*丙: 无额度[\s\S]*乙: 无额度/);
+  const lone = await dispatchWithFailover({}, LIST[4], { send: async () => { throw q; }, list: async () => LIST }).catch((e) => e);
+  assert.match(lone.message, /戊 无额度, 同组没有空闲且有额度的可换/);
+  const bad = await go([fail(403, "没有权限")]);
+  assert.equal(bad.r.error.message, "没有权限");
+  assert.deepEqual(bad.sent, ["bot1"]);
+});
+
+test("切点 agent.dispatch.fail: 插件可条件短路改去向, 其余照 core", async () => {
+  failAspects.push(async (i, next) => (i.cause === "quota" ? { to: "gw1/bot2" } : next(i)));
+  try {
+    const { r } = await go([fail(409, "额度用完")]);
+    assert.equal(r.agent.name, "乙");
+    const net = await go([fail(502, "x")]);
+    assert.deepEqual(net.sent, ["bot1", "bot1"], "非额度仍走 core 的重试");
+  } finally {
+    failAspects.length = 0;
+  }
+});
+
+test("未确认: --confirm 秒内群里没它的消息就收回令牌换人; 接手的报到算成", async () => {
+  const srv = await fakeServer((r) => {
+    if (r.path.startsWith(`${CTX}/messages`)) return { json: { room: "1", head: 9, messages: [{ seq: 9, ts: Date.now(), room: "1", from: "ctx:ctx_bot3", name: "丙", kind: "text", text: "已接入" }] } };
+    if (r.method === "POST" && r.path === `${CTX}/grants/ctx_bot1/release`) return { json: { action: "revoke" } };
+    return undefined;
+  });
+  try {
+    const { r, sent, logs } = await go([], { confirm: 1, p: { server: srv.base, key: "hxc_t" } });
+    assert.deepEqual(sent, ["bot1", "bot3"]);
+    assert.equal(r.agent.name, "丙");
+    assert.match(logs[0], /原因: 未确认/);
+    assert.deepEqual(srv.reqs.find((x) => x.path === `${CTX}/grants/ctx_bot1/release`).body, { action: "revoke" });
+  } finally {
+    await srv.close();
+  }
+});
+
+test("命令行: ctx dispatch 无额度自动换人, stderr 写 已换, 用尽退出码 1", async () => {
+  const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", channel: "1" }, perms: ["read", "dispatch"], triggers: [], expires: 1_800_000_000_000, head: 1 };
+  let full = false;
+  const srv = await fakeServer((r) => {
+    if (r.path === `${CTX}/me`) return { json: ME };
+    if (r.path.startsWith(`${CTX}/agents`)) return { json: { agents: LIST } };
+    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return r.body.agentId === "bot3" && !full ? { json: { grant: { id: "ctx_n", name: "开发-丙" }, delivered: true } } : { status: 409, json: { error: "额度用完" } };
+    return undefined;
+  });
+  const dir = home();
+  try {
+    assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙"]);
+    assert.equal(d.code, 0, d.stderr);
+    assert.match(d.stderr, /已换 丙 \(gw1\/bot3\), 原因: 无额度 \(甲\)/);
+    assert.match(d.stdout, /已把 开发-丙 \(ctx:ctx_n\) 接进群 1/);
+    full = true;
+    const stuck = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙"]);
+    assert.equal(stuck.code, 1);
+    assert.match(stuck.stderr, /派活卡住/);
+  } finally {
+    await srv.close();
+  }
+});

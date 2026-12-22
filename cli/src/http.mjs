@@ -1,7 +1,7 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
 
-export const VERSION = "0.9.6";
+export const VERSION = "0.9.7";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
@@ -66,7 +66,7 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
     try {
       res = await fetch(cfg.server + path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
-      if (i >= RETRIES) throw new ApiError(0, `连不上服务端: ${e.message}`);
+      if (i >= RETRIES) throw new ApiError(0, `连不上服务端: ${e.message}`, { network: true });
       await sleep(BASE_DELAY_MS * 2 ** i);
       continue;
     }
