@@ -7,6 +7,7 @@ import {
   hxoadKbPath,
   kbRepoHits,
   hxoaParentDir,
+  hxoaLazyClone,
   parseHxoaActivity,
   type HxoaActivity,
   type HxoaAgentActivity,
@@ -50,11 +51,17 @@ const HELLO_MS = 5000;
 const DEFAULT_MS = 20_000;
 // 合并要跑 git, 多等一会儿
 const MERGE_MS = 60_000;
+// 占位懒同步 (hxoa#87): blobless + sparse clone 只拉提交与目录树, 一般几十秒; hxoad exec 上限 1800 秒
+const CLONE_S = 600;
+const CLONE_MS = (CLONE_S + 30) * 1000;
+const TAIL = 300;
 const ID_BYTES = 6;
 // 公网探测同 hxoad 的 probePublic: 像 hxoa 客户端那样不带令牌 GET /v1/hello, 健康的 hxoad 回 401 + code
 export const PROBE_MS = 8000;
 const PROBE_UA = "hxoa/2";
 const ADMIN = "/v1/admin";
+// 连接令牌走的 Agent 接口 (hxoa 客户端同一套): 只有占位懒同步用它跑一次 clone
+const AGENT = "/v1";
 const LEGACY = "这是旧版存的工作区令牌, 管不了工作区。请删掉, 在 hxoa 面板 远程管理 里建管理令牌后重新接入 (需要 hxoa 2.4.1+)";
 
 type Row = { id: string; name: string; base: string; token: string; at: number; kind: string; watch: number; down_at: number; down_sent: number };
@@ -109,6 +116,8 @@ export const seenBase = (a: Pick<HxoaAgentActivity, "started">, s?: HxoaSeen): H
  */
 export function setupHxoa(sql: SqlStorage, owner: string): void {
   sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
+  // 禁止映射 (hxoa#87): 每账号一组逻辑键, 这些工作区不在别的机器出占位
+  sql.exec("CREATE TABLE IF NOT EXISTS hxoa_nomap (u TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (u, key)) WITHOUT ROWID");
   sql.exec("CREATE TABLE IF NOT EXISTS hxoa_seen (u TEXT NOT NULL, conn TEXT NOT NULL, lane TEXT NOT NULL, at INTEGER NOT NULL, ack INTEGER NOT NULL, started TEXT NOT NULL, ckpts INTEGER NOT NULL, fails INTEGER NOT NULL, writes INTEGER NOT NULL, PRIMARY KEY (u, conn, lane))");
   const cols = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('hxoa_conn')").toArray();
   if (!cols.some((c) => c.name === "kind")) sql.exec(`ALTER TABLE hxoa_conn ADD COLUMN kind TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`);
@@ -147,10 +156,10 @@ export class HxoaService {
   }
 
   /** 带管理令牌调 hxoa; hxoa 的错误 ({error}) 原样带回, 401 说明管理令牌被删了。secret: 只有经映射建连接令牌那一处要密钥, 成功回应才留, 调用方当场加密。 */
-  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number; secret?: boolean } = {}): Promise<Obj> {
+  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number; secret?: boolean; agent?: boolean } = {}): Promise<Obj> {
     let res: Response;
     try {
-      res = await this.net(base + ADMIN + path, {
+      res = await this.net(base + (init.agent ? AGENT : ADMIN) + path, {
         method,
         headers: { Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
@@ -361,6 +370,42 @@ export class HxoaService {
       throw e;
     }
     return { id: home.id, path };
+  }
+
+  /** 禁止映射的逻辑键 (hxoa#87)。 */
+  nomap(): Set<string> {
+    return new Set(this.sql.exec<{ key: string }>("SELECT key FROM hxoa_nomap WHERE u = ?", this.uid).toArray().map((r) => r.key));
+  }
+
+  setNomap(key: string, on: boolean): void {
+    if (on) this.sql.exec("INSERT INTO hxoa_nomap (u, key) VALUES (?, ?) ON CONFLICT DO NOTHING", this.uid, key);
+    else this.sql.exec("DELETE FROM hxoa_nomap WHERE u = ? AND key = ?", this.uid, key);
+  }
+
+  /**
+   * 占位同步到这台 (hxoa#87, hxoad 还没有原生接口时的做法): 同级目录 mkdir, 先按非 worker 登记 (exec 才落在工作区根),
+   * 建一把临时连接令牌经 /v1/exec 跑 blobless + sparse clone (文件内容用到才取), 再把 worker 开关照源工作区改回, 临时令牌一定删掉。
+   * clone 失败时撤掉登记, 目录留着 (可能有半截内容, 不替人删)。
+   */
+  async materialize(id: string, x: { parent: string; dir: string; name: string; remote: string; workers: boolean }): Promise<{ id: string; path: string }> {
+    const cmd = hxoaLazyClone(x.remote);
+    if (!cmd) throw new ApiFail(400, HXOA_CODE, "这个远端地址不能直接交给 git clone");
+    const path = (await this.mkdir(id, x.parent, x.dir)).path;
+    const ws = (await this.addWorkspace(id, { name: x.name, path, workers: false, exec: true })).id;
+    try {
+      const t = await this.issueToken(id, ws, "hxoa-lazy-sync");
+      try {
+        const r = await this.call(t.base, t.secret, "POST", "/exec", { body: { cmd, timeout: CLONE_S }, ms: CLONE_MS, agent: true });
+        if (r.code !== 0) throw new ApiFail(502, HXOA_CODE, `clone 失败: ${String(r.stderr ?? r.stdout ?? "").trim().slice(-TAIL)}`);
+      } finally {
+        await this.deleteToken(id, t.id).catch(() => undefined);
+      }
+      if (x.workers) await this.patchWorkspace(id, ws, { workers: true });
+    } catch (e) {
+      await this.deleteWorkspace(id, ws).catch(() => undefined);
+      throw e;
+    }
+    return { id: ws, path };
   }
 
   async deleteWorkspace(id: string, ws: string): Promise<void> {

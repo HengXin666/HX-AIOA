@@ -1,4 +1,4 @@
-import { HXOA_KIND_ADMIN, hxoaHomeDefault, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, type ViewReply, type ViewScalar } from "@hx-aioa/protocol";
+import { HXOA_KIND_ADMIN, hxoaHomeDefault, hxoaParentDir, hxoaPlaceholders, hxoaSplit, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, type ViewReply, type ViewScalar } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import type { HxoaService } from "./service";
 import { browseView, reachFailView } from "./view";
@@ -45,6 +45,28 @@ async function browse(svc: HxoaService, conn: string, path: string): Promise<Vie
   return { view: browseView(c, await svc.browse(conn, path)) };
 }
 
+const KEY_MAX = 300;
+const keyArg = (a: Args) => {
+  const v = str(a, "key");
+  if (!v || v.length > KEY_MAX) throw bad("key 不对");
+  return v;
+};
+
+/**
+ * 占位同步到这台 (hxoa#87): 占位从现在读到的各台状态重新算, 不信界面传来的远端与目录;
+ * 放在这台第一个项目工作区的同级目录 (没有项目工作区时不猜目录, 让人先加一个)。
+ */
+async function materialize(svc: HxoaService, conn: string, key: string): Promise<ViewReply> {
+  const conns = svc.conns().filter((c) => c.kind === HXOA_KIND_ADMIN);
+  const machines = await Promise.all(conns.map(async (c) => ({ id: c.id, name: c.name, state: await svc.state(c.id).catch(() => null) })));
+  const p = hxoaPlaceholders(machines, svc.nomap()).get(conn)?.find((x) => x.key === key);
+  if (!p) throw gone("这个占位已经不在了 (同步过, 禁止映射了, 或来源那台离线), 刷新看看");
+  const anchor = hxoaSplit(machines.find((m) => m.id === conn)!.state!.workspaces).projects[0];
+  if (!anchor) throw bad("这台还没有项目工作区, 不知道放在哪个目录; 先 添加工作区 一个");
+  const r = await svc.materialize(conn, { parent: hxoaParentDir(anchor.path), dir: p.dir, name: p.name, remote: p.remote, workers: p.workers });
+  return { toast: `已同步 ${p.name} 到 ${r.path} (按需取文件)` };
+}
+
 /** 界面动作 (#216): 参数一律经 protocol 的解析器校验, 只动 uid 这个账号自己的接入; 不回 view 时宿主重画整页。 */
 export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<ViewReply | void> {
   switch (call) {
@@ -85,6 +107,13 @@ export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<
       await svc.patchWorkspace(idArg(a, "conn"), idArg(a, "ws"), { homeLib: a.on === true });
       return { toast: a.on === true ? "已登记为 home 库" : "已改回普通工作区" };
     }
+    case "nomap": {
+      const on = a.on === true;
+      svc.setNomap(keyArg(a), on);
+      return { toast: on ? "已禁止映射, 别的机器不再出它的占位" : "已允许映射" };
+    }
+    case "materialize":
+      return materialize(svc, idArg(a, "conn"), keyArg(a));
     case "dropWs":
       await svc.deleteWorkspace(idArg(a, "conn"), idArg(a, "ws"));
       return { toast: "已移除工作区" };
