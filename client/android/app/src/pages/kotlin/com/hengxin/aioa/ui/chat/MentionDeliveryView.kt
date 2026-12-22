@@ -86,7 +86,7 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
         items.forEach { d ->
             Row(Modifier.pointerTap { onOpen(d) }.padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(icon(d.state), tint(d.state), CHIP_ICON)
-                Text("@${d.name} · ", c.textSecondary, CHIP_SP)
+                Text("@${d.shown} · ", c.textSecondary, CHIP_SP)
                 Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP, Modifier.widthIn(max = LINE_MAX), maxLines = 2)
                 Icon("chevron-right", c.textSecondary, CHIP_ICON)
             }

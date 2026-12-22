@@ -22,6 +22,13 @@ enum class MentionState(val wire: String, val label: String) {
 }
 
 data class MentionDelivery(val id: String, val name: String, val state: MentionState, val reason: String? = null) {
+    /** 同协议 mentionName (#671): 令牌结束后服务端给空, 或老服务端给回令牌 id 时显示 "已结束的 Agent"。 */
+    val shown: String get() = if (name.isEmpty() || "ctx:$name" == id) ENDED_NAME else name
+
+    companion object {
+        /** 同协议 MENTION_ENDED_NAME (#671)。 */
+        const val ENDED_NAME = "已结束的 Agent"
+    }
     /** 同协议 mentionStatusLine: 失败带原因, 其余只写状态。 */
     val line: String get() = if (reason != null && state == MentionState.FAILED) "${state.label}: $reason" else state.label
 }

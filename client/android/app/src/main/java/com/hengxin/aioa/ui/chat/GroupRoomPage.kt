@@ -409,7 +409,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     if (notifyOpen) GroupNotifySheet(model, open) { notifyOpen = false }
     // 定时巡群 (agent:<keyId>) 的名单不给 keyId, 按名字认 (#754)
     whoFor?.let { (seq, e) -> ReactWhoSheet(com.hengxin.aioa.proto.Reactions.parse(g.messages.firstOrNull { it.seq == seq }?.reactions), Me.uid, e) { whoFor = null } }
-    chatWith?.let { (d, text) -> AgentChatSheet(owners[d.id], d.name, d, text, ctxRoom?.polls?.takeIf { d.id.startsWith(com.hengxin.aioa.proto.Mentions.AGENT_PREFIX) }?.firstOrNull { it.name == d.name }) { chatWith = null } }
+    chatWith?.let { (d, text) -> AgentChatSheet(owners[d.id], d.shown, d, text, ctxRoom?.polls?.takeIf { d.id.startsWith(com.hengxin.aioa.proto.Mentions.AGENT_PREFIX) }?.firstOrNull { it.name == d.name }) { chatWith = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m ->
         val bot = m.sid?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(it) }?.let(owners::get)

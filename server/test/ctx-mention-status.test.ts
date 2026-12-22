@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENTION_REASON, bridgeFailReason, ctxMention, type CtxGrantTarget, type CtxPerm, type EventInput, type MentionDeliveries, type Project } from "@hx-aioa/protocol";
+import { MENTION_ENDED_NAME, MENTION_REASON, bridgeFailReason, ctxMention, ctxSourceId, mentionName, type CtxGrantTarget, type CtxPerm, type EventInput, type MentionDeliveries, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { ERR_CTX_NO_GATEWAY } from "../src/ctx/constants";
@@ -87,4 +87,24 @@ test("代发的接入说明照令牌实际行为写 (#661): 收 @ 才写怎么�
   const all = say(DEFAULT_BOOK, "agent-connect-deliver", { ...base, listen: "1", others: "1", mention: "群里任何人" });
   assert.match(all, /- 群里 @ 你: 群里任何人的 @ 会送到你, 用 `hxaioa ctx listen --poll --timeout 100` 收/);
   assert.doesNotMatch(all, /群里其他人不会/);
+});
+
+// #671: 令牌结束后状态行的名字从本群它留下的发言取, 取不到给空 (两端显示 "已结束的 Agent"), 不再回令牌 id
+test("令牌结束 (#671): 名字取它在本群留下的发言的来源名; 没发过言给空, 两端按 mentionName 显示已结束的 Agent; 不出现令牌 id", async () => {
+  const t = setup();
+  const spoke = await t.grant("Claude Code", ["read", "listen", "send"]);
+  const silent = await t.grant("Muse", ["read", "listen"]);
+  t.store.put({ id: `joined_${spoke}`, seq: 0, ts: Date.now(), kind: "event", channel: G1, source: { id: ctxSourceId(spoke), name: "Claude Code", type: "ctx" }, priority: "happening", data: { title: "Claude Code 已接入", severity: "normal" } } as never);
+  const seq = await t.say(ISSUER, [spoke, silent], "@Claude Code @Muse 实测 #661 投递状态, 请忽略");
+  for (const id of [spoke, silent]) assert.ok(t.ctx.store.revoke(ISSUER, id));
+  const r = await t.status(memberWho(ISSUER), seq);
+  assert.equal(r.status, 200);
+  const items = (r.body as MentionDeliveries).items;
+  assert.deepEqual(items.map((d) => [d.id, d.name, d.state, d.reason]), [
+    [ctxMention(spoke), "Claude Code", "failed", MENTION_REASON.gone],
+    [ctxMention(silent), "", "failed", MENTION_REASON.gone],
+  ]);
+  assert.ok(!JSON.stringify(items.map((d) => d.name)).includes("ctx_"), "名字里没有令牌 id");
+  assert.deepEqual(items.map(mentionName), ["Claude Code", MENTION_ENDED_NAME]);
+  assert.equal(mentionName({ id: ctxMention(spoke), name: spoke }), MENTION_ENDED_NAME, "老服务端给回令牌 id 时两端也不显示 id");
 });
