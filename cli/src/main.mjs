@@ -75,6 +75,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx agent rename|move ... | bridges [--json] | swap [--apply] | release <令牌id> room|revoke   改网关 Agent, 桥接监控, 换人, 议题结了收回
   hxaioa ctx react <seq> [表情] [--off] | reactions <seq>   贴 / 取消表情, 看谁贴了
   hxaioa ctx vote create <群> <问题> <选项...> [--multi] | cast <seq> <选项号> [--off] | show <seq>   投票
+  hxaioa ctx edit <seq> <文字|-> [--json]   改自己发过的消息 (同 hxaioa edit, 外接令牌身份)
   hxaioa ctx register --name <名字> ...   有 register 权限时自助接入
   hxaioa ctx handoff [set --progress .. --conclusions .. --todos .. --memory ..]   交接包: 换对话或换人接手时带给下一位
   hxaioa ctx kb "<问句>" [--source topic,handoff,pick]   查工作区知识库

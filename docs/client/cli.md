@@ -34,6 +34,7 @@
 | `hxaioa typing` | 显示 "正在输入" |
 | `hxaioa recall` | 撤回一条消息 |
 | `hxaioa delete` | 删除一条消息 |
+| `hxaioa edit` | 改自己发过的消息 (seq 不变, 带已编辑标记) |
 | `hxaioa report` | 发报告卡 |
 | `hxaioa plan` | 按群事件时段与额度给定时建议 |
 | `hxaioa update` | 更新 skill 与命令行 (只装官方 release); `hxaioa upgrade` 是旧名 |
@@ -58,6 +59,7 @@
 | `hxaioa ctx react` | 贴 / 取消表情 |
 | `hxaioa ctx reactions` | 看谁贴了什么表情 |
 | `hxaioa ctx vote` | 发起投票 (create), 投票改票撤回 (cast), 看结果 (show) |
+| `hxaioa ctx edit` | 改自己发过的消息 (seq 不变, 带已编辑标记, 只能改自己的) |
 | `hxaioa ctx listen` | 阻塞到被 @, 打印触发包后退出 |
 | `hxaioa ctx watch` | 全局消息流: 一条连接收所有可读群, 一行一条 NDJSON, 常驻 |
 | `hxaioa ctx await` | 派活后等回复 |
