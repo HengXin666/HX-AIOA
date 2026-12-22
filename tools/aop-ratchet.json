@@ -497,6 +497,7 @@
     "server/src/bgm/related.ts": "hengxin666.bgm.related",
     "server/src/bgm/cast.ts": "hengxin666.bgm.view",
     "server/src/bgm/person.ts": "hengxin666.bgm.person",
+    "server/src/bgm/graph.ts": "写死: 关联条目按关系分组成图谱节点的纯函数, 无出网无存储",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms"
   },
   "raise": {

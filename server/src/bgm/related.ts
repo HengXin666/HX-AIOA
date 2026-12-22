@@ -2,6 +2,7 @@ import type { BgmSubject, ViewNode, ViewPoster } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { BgmError } from "./client";
 import { API, TTL } from "./constants";
+import { graphNodes } from "./graph";
 import { subjectOf } from "./model";
 import type { BgmService } from "./service";
 
@@ -65,7 +66,8 @@ export async function relatedNodes(svc: BgmService, id: number, now = Date.now()
     const all = sortRelated(r.list);
     const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的关联作品。${r.stale}`)] : [];
     const more = all.length > MAX ? [ui.text(`还有 ${all.length - MAX} 部在 bgm.tv`, { tone: "muted", size: "s" })] : [];
-    return [ui.group("关联作品", [...head, ui.posters(all.slice(0, MAX).map(poster), "bgm.tv 上这部没有关联作品。"), ...more], { count: `${all.length} 部` })];
+    // 关系图谱 (#978): 同一份数据按关系分组, 默认收起
+    return [ui.group("关联作品", [...head, ui.posters(all.slice(0, MAX).map(poster), "bgm.tv 上这部没有关联作品。"), ...more], { count: `${all.length} 部` }), ...graphNodes(all)];
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     return [ui.group("关联作品", [ui.banner("warning", `关联作品暂时取不到: ${why}`, { action: ui.action("detail", "重试", { args: { subject: id } }) })])];
