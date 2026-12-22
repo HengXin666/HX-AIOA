@@ -8,6 +8,7 @@ import { BRIDGES_SUB } from "./ctx-bridges.mjs";
 import { SWAP_SUB } from "./ctx-swap.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
+import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { ago } from "./format.mjs";
@@ -54,6 +55,7 @@ const USAGE = `用法:
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--interval 秒]
                                    派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 断网自动重试
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id]
+${REACT_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); 给了 anchor / quote / seqs 就从群流收消息进议题
@@ -344,6 +346,9 @@ const SUB = {
   workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
   ...handoffSub(ready, saveProfile),
   ...kbSub(ready),
+  // 表情反应 (#999 片3): 贴 / 取消 / 看谁贴了
+  react: (p, v, args) => react(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
+  reactions: (p, v, args) => reactions(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...SWAP_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
