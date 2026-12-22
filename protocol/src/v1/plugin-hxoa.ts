@@ -232,3 +232,22 @@ export function hxoaSplit(all: HxoaWorkspace[]): { projects: HxoaWorkspace[]; li
   const libs = all.filter((w) => hxoaIsHomeLib(w, all));
   return { projects: all.filter((w) => !libs.includes(w)), libs };
 }
+
+// Agent 临时工作区 (#1063): 每个连接令牌在 worker 模式下就是一个工作树, Agent 调度一次建一个, 几十上百个会把用户自己的挤掉。
+// 用户自己建的 (面板 / hxoa 本机面板) 照常列; AIOA 颁发给 Agent 的 (hxoa_links 与待补删的 hxoa_unrevoked) 和只为它们配对自动建的 home 库令牌算临时, 收进默认收起的一段
+export const HXOA_TEMP_TEXT = {
+  title: "Agent 临时工作区",
+  summary: (n: number, online: number) => `${n} 个, ${online} 在线`,
+  badge: (n: number) => `Agent 临时 ${n}`,
+  empty: "还没有你自己的连接令牌",
+} as const;
+
+/**
+ * 令牌分成 我的 / Agent 临时: issued 是 AIOA 颁发给 Agent 的令牌 id; hxoad 配对自动建的 (auto) 跟着配它的那把走,
+ * 被我的令牌指着 (home) 就算我的, 否则算临时。两组都保持原顺序。
+ */
+export function hxoaSplitTokens(tokens: readonly HxoaToken[], issued: ReadonlySet<string>, all: readonly HxoaToken[] = tokens): { mine: HxoaToken[]; temp: HxoaToken[] } {
+  const homeOfMine = new Set(all.filter((t) => !t.auto && !issued.has(t.id) && t.home).map((t) => t.home!));
+  const isTemp = (t: HxoaToken) => issued.has(t.id) || (t.auto === true && !homeOfMine.has(t.id));
+  return { mine: tokens.filter((t) => !isTemp(t)), temp: tokens.filter(isTemp) };
+}

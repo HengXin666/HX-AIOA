@@ -1,4 +1,4 @@
-import { HXOA_PAGE_MOUNT, HXOA_VIEW, HXOA_HOME_SINCE, HXOA_KIND_AGENT, VIEW_CARD_STATE, hxoaAtLeast, hxoaHomeChoices, hxoaHomeLibs, hxoaIsHomeLib, hxoaSplit, type HxoaBrowse, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace, type PluginView, type ViewBadge, type ViewCardState, type ViewCell, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
+import { HXOA_PAGE_MOUNT, HXOA_VIEW, HXOA_HOME_SINCE, HXOA_KIND_AGENT, HXOA_TEMP_TEXT, VIEW_CARD_STATE, hxoaAtLeast, hxoaSplitTokens, hxoaHomeChoices, hxoaHomeLibs, hxoaIsHomeLib, hxoaSplit, type HxoaBrowse, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace, type PluginView, type ViewBadge, type ViewCardState, type ViewCell, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { tokenStates } from "./activity-view";
 import { orderSection } from "./order";
@@ -13,6 +13,9 @@ const PATHS_MAX = 80;
 const clip = (s: string) => (s.length > PATHS_MAX ? `${s.slice(0, PATHS_MAX - 1)}…` : s);
 // 令牌的状态词取自活动页: 每个令牌最活跃的那个 Agent
 type TokStates = Map<string, ViewCardState>;
+// AIOA 颁发给 Agent 的连接令牌 id (#1063), 这些与只为它们配对建的 home 库令牌收进 Agent 临时一段
+export type Issued = ReadonlySet<string>;
+const NONE: Issued = new Set();
 
 /** worker 工作树一行 (同 hxoa 本机面板): 分支 · 领先 · 落后 · 未提交。 */
 function workerLine(t: HxoaToken): string | undefined {
@@ -59,8 +62,11 @@ export function tokenRow(conn: string, t: HxoaToken, st?: ViewCardState): ViewRo
   };
 }
 
-/** 工作区一行: 名称, 目录, "n 在线 / 共 m", 是否关联 home 库 (收起时就看得到); 点开是令牌列表, 新建令牌, 开关与 home 库。 */
-export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, states: TokStates = new Map()): ViewRow {
+/**
+ * 工作区一行: 名称, 目录, 我的令牌 "n 在线 / 共 m", 是否关联 home 库 (收起时就看得到); 点开是我的令牌, 新建令牌, 开关与 home 库;
+ * Agent 临时的 (#1063) 不占这一行的数, 只标 "Agent 临时 n", 点开后收在默认收起的一段里, 想看再展开。
+ */
+export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, states: TokStates = new Map(), issued: Issued = NONE): ViewRow {
   const conn = c.id;
   const args = { conn, ws: w.id };
   const homeOk = hxoaAtLeast(st.server, HXOA_HOME_SINCE);
@@ -68,6 +74,9 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, state
   const isLib = hxoaIsHomeLib(w, st.workspaces);
   const { usedBy, choices } = hxoaHomeChoices(st.workspaces, w.id, st.server);
   const home = w.home ? st.workspaces.find((x) => x.id === w.home) : undefined;
+  const { mine, temp } = hxoaSplitTokens(w.tokens, issued, st.workspaces.flatMap((x) => x.tokens));
+  const on = (ts: HxoaToken[]) => ts.filter((t) => t.online).length;
+  const rows = (ts: HxoaToken[]) => ts.map((t) => tokenRow(conn, t, states.get(t.id)));
   const fields = [
     { name: "workers", label: "每个令牌一个 git 工作树 (worker 模式)", type: "switch" as const, value: w.workers },
     { name: "exec", label: "允许执行命令", type: "switch" as const, value: w.exec },
@@ -81,7 +90,8 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, state
   ];
   const detail: ViewNode[] = [
     ...(isLib ? [ui.kv([ui.cell("关联它的项目", usedBy.length ? usedBy.map((x) => x.name).join(", ") : "还没有")])] : []),
-    ui.list(w.tokens.map((t) => tokenRow(conn, t, states.get(t.id))), "还没有连接令牌"),
+    ui.list(rows(mine), temp.length ? HXOA_TEMP_TEXT.empty : "还没有连接令牌"),
+    ...(temp.length ? [ui.section(HXOA_TEMP_TEXT.title, [ui.list(rows(temp))], { fold: true, summary: HXOA_TEMP_TEXT.summary(temp.length, on(temp)) })] : []),
     ui.form(`tok-${w.id}`, [{ name: "label", label: "身份名", type: "text", placeholder: "字母数字 . _ -, 最长 32" }], [ui.action("addToken", "新建连接令牌", { args, tone: "primary", icon: "plus" })]),
     ui.form(`ws-${w.id}`, fields, [ui.action("patchWs", "保存", { args })], true),
     ui.actions(more),
@@ -91,10 +101,10 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, state
     id: `w:${conn}:${w.id}`,
     title: w.name || w.path,
     subtitle: w.path,
-    value: `${w.online} 在线 / 共 ${w.tokens.length}`,
-    tone: w.online ? "success" : "muted",
+    value: `${on(mine)} 在线 / 共 ${mine.length}`,
+    tone: on(mine) ? "success" : "muted",
     ...(w.branch ? { facts: [ui.cell("分支", w.branch)] } : {}),
-    badges: [...homeBadge, ...(w.workers ? [ui.badge("worker")] : []), ...(!w.exec ? [ui.badge("不能执行命令", "warning")] : [])],
+    badges: [...homeBadge, ...(w.workers ? [ui.badge("worker")] : []), ...(temp.length ? [ui.badge(HXOA_TEMP_TEXT.badge(temp.length))] : []), ...(!w.exec ? [ui.badge("不能执行命令", "warning")] : [])],
     detail,
   };
 }
@@ -108,7 +118,7 @@ function reachWarn(st: HxoaState): ViewNode[] {
 }
 
 /** 一台 hxoa: 状态, 工作区列表, 添加工作区 (先选目录), 改名与移除接入。 */
-export function connSection(c: HxoaConn, st: HxoaState | string, states: TokStates = new Map()): ViewNode {
+export function connSection(c: HxoaConn, st: HxoaState | string, states: TokStates = new Map(), issued: Issued = NONE): ViewNode {
   const args = { conn: c.id };
   const manage = ui.actions([
     ...(c.hello && typeof st !== "string" ? [ui.action("browse", "添加工作区", { args: { ...args, path: "" }, tone: "primary", icon: "folder" })] : []),
@@ -120,8 +130,8 @@ export function connSection(c: HxoaConn, st: HxoaState | string, states: TokStat
   const facts = [ui.cell("版本", st.server), ui.cell("地址", st.publicUrl || c.base), ...(st.tunnel ? [ui.cell("隧道", st.tunnel.state, st.tunnel.error ? "danger" : st.tunnel.state === "running" ? "success" : "muted")] : [])];
   // 与 hxoa 面板一致: 项目工作区与 home 库分开列
   const { projects, libs } = hxoaSplit(st.workspaces);
-  const libList = libs.length ? [ui.section("home 库", [ui.list(libs.map((w) => workspaceRow(c, st, w, states)))])] : [];
-  return ui.section(c.name, [...reachWarn(st), ui.kv(facts), ui.list(projects.map((w) => workspaceRow(c, st, w, states)), "这台 hxoa 还没有项目工作区"), ...libList, manage], { summary: `${projects.length} 个工作区, ${libs.length} 个 home 库` });
+  const libList = libs.length ? [ui.section("home 库", [ui.list(libs.map((w) => workspaceRow(c, st, w, states, issued)))])] : [];
+  return ui.section(c.name, [...reachWarn(st), ui.kv(facts), ui.list(projects.map((w) => workspaceRow(c, st, w, states, issued)), "这台 hxoa 还没有项目工作区"), ...libList, manage], { summary: `${projects.length} 个工作区, ${libs.length} 个 home 库` });
 }
 
 const addConnForm = (): ViewNode =>
@@ -134,7 +144,7 @@ const addConnForm = (): ViewNode =>
   ], { fold: true, summary: "hxoa 面板 远程管理 里建的管理令牌" });
 
 /** 整页: 两台以上时先是机器顺序, 再每台 hxoa 一段, 最后是接入表单; 连不上的那台只坏它自己那段。令牌的状态词取活动, 取不到就不标。 */
-export async function renderHxoa(svc: HxoaService, order: readonly { id: string; name: string }[] = []): Promise<PluginView> {
+export async function renderHxoa(svc: HxoaService, order: readonly { id: string; name: string }[] = [], issuedOf: (conn: string) => Issued = () => NONE): Promise<PluginView> {
   // 各台按全局机器顺序排 (#749), 机器顺序一段放在最前
   const at = (c: HxoaConn) => (order.some((m) => m.id === c.id) ? order.findIndex((m) => m.id === c.id) : order.length);
   const conns = (await svc.list()).sort((a, b) => at(a) - at(b));
@@ -143,7 +153,7 @@ export async function renderHxoa(svc: HxoaService, order: readonly { id: string;
     Promise.all(conns.map((c) => (live(c) ? svc.state(c.id).catch((e: unknown) => (e instanceof Error ? e.message : STATE_FAIL)) : Promise.resolve(c.error ?? STATE_FAIL)))),
     Promise.all(conns.map((c) => (live(c) ? svc.activity(c.id).catch(() => undefined) : Promise.resolve(undefined)))),
   ]);
-  const body = conns.length ? conns.map((c, i) => connSection(c, states[i]!, tokenStates(acts[i]))) : [ui.empty(HXOA_EMPTY)];
+  const body = conns.length ? conns.map((c, i) => connSection(c, states[i]!, tokenStates(acts[i]), issuedOf(c.id))) : [ui.empty(HXOA_EMPTY)];
   return ui.view([...orderSection(order), ...body, addConnForm()]);
 }
 
