@@ -5,7 +5,7 @@ import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_MAX, VIA_OAUTH } from "./constants";
 import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "./browse";
-import { actDetail, DETAIL_CALL, detailView } from "./detail";
+import { actDetail, DETAIL_CALL, detailAction, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
 import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
@@ -65,7 +65,8 @@ function watchingPoster(svc: BgmService, uid: string, c: BgmCollection, today: R
   const ep = p && p.ep > c.ep ? p.ep : c.ep;
   const poster = posterOf({ ...c, ep }, today);
   if (ep > c.ep) poster.badge = ui.badge("待写回", "warning");
-  if (!c.subject.eps || ep < c.subject.eps) poster.action = ui.action(CALL.next, `看完第 ${ep + 1} 集`, { args: { subject: c.subject.id, ep: ep + 1 } });
+  // 收尾 (#8710): 点卡进详情 (与搜索, 放送, 收藏, 关联的卡一致), 看完下一集在详情 "我的" 段与今日更新卡
+  poster.action = detailAction(c.subject.id);
   return poster;
 }
 
@@ -162,7 +163,9 @@ async function writeBack(svc: BgmService, uid: string, call: string, args: ViewA
     const ep = args.ep;
     if (typeof subject !== "number" || typeof ep !== "number") throw new ApiFail(400, CODE_BAD_REQUEST, "缺少条目或集数");
     const r = await svc.progress(uid, subject, ep);
-    return { toast: r.synced ? `已记看完第 ${ep} 集` : `进度先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 可以重试写回` };
+    const toast = r.synced ? `已记看完第 ${ep} 集` : `进度先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 可以重试写回`;
+    // 从详情点的 (from: detail) 回包带回详情, 不跳回主页
+    return args.from === DETAIL_CALL.detail ? { toast, view: await detailView(svc, uid, subject) } : { toast };
   } catch (e) {
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return { toast: RELINK };
     throw e;

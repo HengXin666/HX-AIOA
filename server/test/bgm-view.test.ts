@@ -103,9 +103,9 @@ test("bgm 界面: 在看海报墙, 封面, 评分或放送日, 看到 x/y, 今�
   const wall = group.nodes[0]!;
   assert.ok(wall.t === "posters");
   const [a, b, c] = wall.items;
-  assert.deepEqual(a, { id: "1", title: "中1", cover: "https://lain.bgm.tv/pic/1.jpg", sub: "★ 8.3", progress: { i: 4, n: 12, label: "看到" }, badge: { text: "今日更新", tone: "primary" }, action: { call: "next", label: "看完第 5 集", args: { subject: 1, ep: 5 } } });
+  assert.deepEqual(a, { id: "1", title: "中1", cover: "https://lain.bgm.tv/pic/1.jpg", sub: "★ 8.3", progress: { i: 4, n: 12, label: "看到" }, badge: { text: "今日更新", tone: "primary" }, action: { call: "detail", label: "看详情", args: { subject: 1 } } });
   assert.equal(b!.badge?.text, "看完了");
-  assert.equal(b!.action, undefined, "看完了的卡不再给 +1 (#927)");
+  assert.equal(b!.action?.call, "detail", "在看卡都点进详情 (收尾 #8710), 看完下一集在详情里");
   assert.equal(c!.sub, "2026-10-03");
   assert.deepEqual(c!.progress, { i: 5, label: "看到" });
   assert.equal(weekdayCn(Date.UTC(2026, 11, 20, 17)), 1);
