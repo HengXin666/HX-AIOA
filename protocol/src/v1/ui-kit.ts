@@ -61,6 +61,7 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "kitToast", use: "操作结果的轻量提示: 底部居中, 2 秒自动消失, 一句话 (\"已保存\" \"已复制\"); 失败写原因并带 \"重试\" (retry), 可撤销的操作带 \"撤销\" (undo) (#549, docs/design/ui-spec/patterns/feedback.md)", avoid: "页面直接引 sonner / Capsule / 系统 Toast; 按钮旁写一行字当反馈; 表单字段错误弹 toast (写在字段下方)", nodes: [] },
   { name: "KitCopy", use: "唯一复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 \"已复制\" 1.5 秒, 不另弹 toast, 复制失败才 toast 原因; field 是只读等宽框 + 右侧复制 (命令, 链接, 邀请码), 复制成功时 KitGlow 流光扫过一次, 不变边色; 菜单项里的复制用同文件的 kitCopy, 没有按钮可变, 那里才 toast (#549 #572 #577)", avoid: "页面直接调 navigator.clipboard / ClipboardManager; 复制了没反馈或各写各的文案与图标", nodes: [] },
   { name: "KitGlow", use: "流光着色 (#577): 一道柔和的渐变光扫过一块内容, 浅色主题深色内容, 深色主题浅色内容染上令牌色, 底色不变; 常驻 / 悬停 (安卓按住) / 一次性 (play 变大扫一次); 混合着色 (blend) 或文字高光 (ink, 只染字, 放在任何底上, 如 Agent 的 思考中); 系统减弱动效时不出光 (docs/design/ui-spec/patterns/glow.md)", avoid: "页面或别的件直接写混合模式 / 自造扫光 (渐变字加动画, keyframes 动 background-position, 动画渐变画笔写字) / 用 HX-UI 的 WorkingIndicator 与 shimmer; 为某一处单独调颜色或速度; 一屏多于一处装饰性常驻", nodes: [] },
+  { name: "KitWorkingRing", use: "Agent 工作中: 包住圆形头像, 外圈一道令牌色 (info / chart-4 / chart-3) 渐变环 2.6 秒转一圈 (presence.md R.spin 头像环), 36px 及以上右上角三个跳点; 系统减弱动效时环静止, 点不跳 (#581)", avoid: "页面里写 conic-gradient / sweepGradient 加旋转动画, 写死十六进制环色; 人物上下晃 (bob); 为某一处单独调环色或速度", nodes: [], planned: "Web 已有 (kit/working-ring.tsx), 安卓同名件下一片 (#581)" },
   { name: "KitNameDialog", use: "新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则", avoid: "拿它改已有的名字 (用 KitInlineEdit)", nodes: [] },
 ];
 

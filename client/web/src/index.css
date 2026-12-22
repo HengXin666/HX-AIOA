@@ -291,6 +291,61 @@ body {
 [data-chat-bubble="flat"] .aioa-msg-bubble::before {
   display: none;
 }
+/* 工作中环 KitWorkingRing (#581, presence.md R.spin 头像环 2600): 环色只取令牌 (info / chart-4 / chart-3, 与 KitGlow 同一组), 旋转渐变只写在这里;
+   头像自己带 2px 背景色描边, 环从描边外露出; 减弱动效时环静止, 跳点不跳 */
+.aioa-working-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0.9;
+  background: conic-gradient(from 0deg, var(--sem-info), var(--sem-chart-4), var(--sem-chart-3), var(--sem-info));
+  animation: aioa-working-spin 2600ms linear infinite;
+}
+@keyframes aioa-working-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.aioa-working-dots {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 9999px;
+  padding: 3px 0.25rem;
+  background: var(--sem-info);
+  box-shadow: 0 0 0 2px var(--background);
+  pointer-events: none;
+}
+.aioa-working-dots > span {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--background);
+  animation: aioa-working-dot 1100ms ease-in-out infinite;
+}
+@keyframes aioa-working-dot {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-35%);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aioa-working-ring,
+  .aioa-working-dots > span {
+    animation: none;
+  }
+}
 /* 流光着色 KitGlow (#577, docs/design/ui-spec/patterns/glow.md): 光带颜色取令牌 (tone 的 primary / accent / amber), 时长同 presence.md R.sheen (扫 1600 + 停 600), 缓动 cubic-bezier(0.42, 0, 0.58, 1) 与安卓 KitGlow.kt 同一条;
    浅色 lighten 染深色内容, 深色 darken 染浅色内容, 白底 / 黑底不变; 混合模式只写在这里 */
 .aioa-glow-clip {
