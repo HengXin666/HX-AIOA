@@ -123,6 +123,8 @@ private fun SeriesBlock(s: FeedSeries, verdict: FeedVerdict?) {
     val stamps = FeedDeep.stamps(s)
     val at = { i: Int -> stamps?.getOrNull(i)?.let { " $it" }.orEmpty() }
     val text = { v: Float -> FeedDeep.valueText(s, v.toDouble()) }
+    // 走势跨度一行 (#853): "到手价 · 近 6 个月", 同一条历次推送已在 feedItems 里并成一条
+    feedTrendCaption(s)?.let { KText(it, Aioa.colors.textSecondary, 12) }
     // 与 Web 同四格: 现在, 最低 (日期), 最高 (日期), 比起点; 手机宽度两行两格
     KitStats(
         listOf(

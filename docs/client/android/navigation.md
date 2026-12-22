@@ -143,7 +143,8 @@
 | 宽屏 (平板左侧导航) | 总览的服务器 / 插件看板 | 同一栏 | 先回日常看板, 再交给系统退出 |
 | 收藏 | 定位 | 所在群 | 群列表 |
 | 邮件群 | 筛选 / 厂商 / 点开一封 | 筛选态 / 详情 | 详情 → 列表 → 清筛选 → 群列表 |
-| 信息流 | 点卡片或链接 | 过渡层 FeedPeek | 关闭过渡层 |
+| 信息流 | 点一行 (#853) | 阅读页 FeedReader (从左侧滑入, 左滑下一条) | 右滑或返回键收回列表 (`FeedView` 的 `BackHandler` 只在打开时启用) |
+| 聊天里的推送卡 | 点卡片或链接 | 过渡层 FeedPeek | 关闭过渡层 |
 | 资源站 (S12) | 主机砖 / CF 额度数据卡 / 网盘 / GitHub / 空间小砖 | 主机详情, CF 额度, 网盘, GitHub (→ 仓库 / 选仓库), 空间面板 (状态切整页, `res/ResStation.kt` 的 `route`); 钉住的终端 / Docker 砖直接开终端弹层 / Docker 页 | 子页 → 站根 (GitHub 仓库与选仓库先回 GitHub 列表, `parentOf`, `ResRouteTest`); 网盘子目录先由 `DrivePage` 逐级退 |
 | GitHub 页顶部 | GitHub 额度行 (#766, #780 起只此一处) | 额度子页 (资源站 route `gh#quota`, 总线外壳 `BusPage(GITHUB, "#quota")`, 平板 `#quota`) | 子页 → GitHub 页 (`parentOf`) |
 | 资源 | Docker (#206, 有开了终端的在线主机时才显示; 站顶钉住砖或主机详情) | Docker 页 (状态切整页, `MetricsPage` 的 `docker`); 手机上点容器推入详情, 平板左列表右详情; 详情里 "进入终端" 开终端弹层的新标签 | 详情 → 容器列表 → 资源页 (`DockerPage` 的 `BackHandler` 只在详情时启用); 终端弹层关闭回 Docker 页 |
