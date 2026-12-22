@@ -1,4 +1,4 @@
-import { PROGRESS_HARK_GROUP, hasBind, sessionViaOf, type CtxGrant, type EventInput, type PromptId, type ProgressCard } from "@hx-aioa/protocol";
+import { PROGRESS_HARK_GROUP, hasBind, sessionViaOf, wsDispatchBlocked, type CtxGrant, type EventInput, type PromptId, type ProgressCard } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { refOf } from "../chat";
 import type { Core } from "../core";
@@ -6,6 +6,7 @@ import { dispatchSession, issueRead, sessionTarget, type GrantAdvices, type Gran
 import { ctxSource } from "../ctx/mention";
 import { say } from "../prompts/book";
 import { openCard } from "./cards";
+import { wsGranted } from "./grant-link";
 import { mappingAllowed, roomMapping, sameWorkspace } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
 
@@ -14,6 +15,23 @@ const DISPATCH: PromptId = "agent-dispatch";
 const SESSION = "workspace.agent.session";
 const ERR_SENT = "派活没发出去: ";
 const denied = (name: string) => `只有接入 ${name} 的人或本群工作区映射的主人能给它派活, 这次没有派出去。`;
+
+// 派活进不了工作区的三种原因与怎么办 (#926 第三片)
+type Blocked = "none" | "other" | "skipped";
+const BLOCKED: Record<Blocked, [string, string]> = {
+  none: ["没有工作区映射", "在项目, 域或群的设置里建一条工作区映射, 或到有工作区的群里派"],
+  other: ["本群的工作区不是它接入时的那个", "到它接入的群里派, 或在本群重新接入并勾同时接入工作区"],
+  skipped: ["它接入时这个工作区没接上", "修好映射 (如 hxoad 在线) 后重新接入并勾同时接入工作区"],
+};
+
+/** 点名的那一项: 群所在项目, 没有项目时用群名。 */
+function placeName(core: Core, channel: string): string {
+  const pid = core.projects.projectOf(channel);
+  if (pid) return `项目「${core.projects.project(pid)?.name ?? pid}」`;
+  return `群「${core.chats.chat(channel)?.title || channel}」`;
+}
+
+const blockedText = (core: Core, channel: string, why: Blocked): string => wsDispatchBlocked(placeName(core, channel), ...BLOCKED[why]);
 
 /** 被拒时 Agent 在群里回一句, 引用那句 @。 */
 async function reply(core: Core, g: CtxGrant, x: In, text: string): Promise<void> {
@@ -54,8 +72,14 @@ export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
     const core = ctx.core();
     const hit = roomMapping(core, hub, x.channel);
     // 进度卡跟它在本群映射里的第一把连接令牌; 本群映射和它的授权范围解析到的没有同一个工作区 (同 P12 会话接口的 404): 不当派活, 照普通 @
-    const link = hit ? hub.mappings.linksByGrant(x.grant.id).find((l) => hasBind(hit.mapping, l.conn)) : undefined;
-    if (!link || !hit || !sameWorkspace(core, hub, hit.mapping, x.grant)) return next();
+    const links = hub.mappings.linksByGrant(x.grant.id);
+    const link = hit ? links.find((l) => hasBind(hit.mapping, l.conn)) : undefined;
+    const same = !!hit && sameWorkspace(core, hub, hit.mapping, x.grant);
+    if (!link || !hit || !same) {
+      // #926: 接入时开了工作区的才点名 (哪项, 为什么, 怎么办), 话照普通 @ 转; 没开的本来就不进工作区, 不提示
+      if (wsGranted(core, x.grant, links)) await reply(core, x.grant, x, blockedText(core, x.channel, !hit ? "none" : !same ? "other" : "skipped"));
+      return next();
+    }
     if (!mappingAllowed(core, x.by, { act: SESSION, owner: link.owner, issuer: x.grant.uid })) {
       await reply(core, x.grant, x, denied(x.grant.name));
       return { handled: true };
