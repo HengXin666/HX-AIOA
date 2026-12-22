@@ -96,7 +96,8 @@ class ReactionShotTest {
             Box(Modifier.background(Aioa.colors.surface)) { ReactWhoBody(Reactions.parse(RX), ME.id, "🎉") }
         }
     }) {
-        onNodeWithText(Reactions.YOU, useUnmergedTree = true).assertExists()
+        // 我在 👍 与 ❤️ 两段里各一行
+        onAllNodesWithText(Reactions.YOU, useUnmergedTree = true).assertCountEquals(2)
         onNodeWithText("🎉  1 人", useUnmergedTree = true).assertExists()
     }
 
