@@ -202,8 +202,8 @@ fun ChatThread(
                     }
                     // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
                     val below = if (m.notice) null else after(m)
-                    // 两种排法都靠气泡那一侧 (自己发的靠右, 同 Web MentionDelivery items-end); Multica 下别人的对齐到正文左缘
-                    below?.let { a -> Box(Modifier.fillMaxWidth().padding(start = if (flat) CHAT_FLAT_INDENT else 0.dp), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
+                    // 对齐气泡那一侧 (#999 评审, 同 Web): 气泡排法让出头像, 别人的贴气泡左缘, 自己的贴右缘; Multica 下别人的对齐到正文左缘
+                    below?.let { a -> Box(Modifier.fillMaxWidth().padding(start = if (flat) CHAT_FLAT_INDENT else if (m.who.isMe) 0.dp else CHAT_BUBBLE_INDENT, end = if (!flat && m.who.isMe) CHAT_BUBBLE_INDENT else 0.dp), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
                     // 下面已有投递状态时不再叠一行 "已发送" (发送中 / 失败照常显示)
                     if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state, CHAT_FLAT_INDENT.takeIf { flat })
                     }
@@ -213,7 +213,7 @@ fun ChatThread(
         val target = menuFor?.let(byId::get)
         val h = host
         val b = target?.let { bubbles[it.id] }?.takeIf { it.isAttached }
-        if (target != null && h != null && b != null) MessageMenu(h.localBoundingBoxOf(b, false), h.size, actions(target), menuTop(target) { onMenu(null) }) { onMenu(null) }
+        if (target != null && h != null && b != null) MessageMenu(h.localBoundingBoxOf(b, false), h.size, target.who.isMe, actions(target), menuTop(target) { onMenu(null) }) { onMenu(null) }
     }
 }
 
@@ -273,11 +273,11 @@ private fun rememberTyping(typing: Who?, newest: ChatMsg?): Who? {
 
 /**
  * 长按菜单: 被长按的气泡微微抬起 (不压暗其余画面: 压暗只能盖住线程区, 标题栏和输入栏会露出一道分界);
- * 一条玻璃工具条悬浮在气泡上方 (放不下就到下方, 都放不下压进可见区, 见 messageMenuPlace, #888), 一行图标加小字, 不带三角; 窄屏一行少放几项。
+ * 一条玻璃工具条悬浮在气泡上方 (放不下就到下方, 都放不下压进可见区, 见 messageMenuPlace, #888), 贴气泡那一侧对齐 (end = 自己发的, #999); 一行图标加小字, 不带三角; 窄屏一行少放几项。
  * 点空白处或开始滚动即关闭。
  */
 @Composable
-private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, top: (@Composable () -> Unit)?, onDismiss: () -> Unit) {
+private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List<ChatAction>, top: (@Composable () -> Unit)?, onDismiss: () -> Unit) {
     val c = Aioa.colors
     val d = LocalDensity.current
     val motion = LocalChatMotion.current
@@ -294,7 +294,7 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
     val gap = with(d) { 10.dp.toPx() }
     val pad = with(d) { MENU_PAD.toPx() }
     val cols = messageMenuCols(host.width.toFloat(), with(d) { MENU_ITEM_W.toPx() }, pad, margin, MENU_ROW)
-    val place = messageMenuPlace(anchor, host, size, margin, gap)
+    val place = messageMenuPlace(anchor, host, size, margin, gap, end)
     val above = place.above
     val x = place.x
     val y = place.y
