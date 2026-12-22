@@ -514,7 +514,14 @@
     "server/src/reactions.ts": "message.reaction.set",
     "client/web/src/core/react-model.ts": "写死: 表情反应纯逻辑 (#999 片2), 群聊消息行唯一实现, 接口地址集中一处, 不引新切面",
     "client/web/src/core/reactions.ts": "写死: 表情反应接真接口与推送 (#999 片2), 只把 react-model 接到 api 与 link, 不引新切面",
-    "cli/src/ctx-react.mjs": "写死: CLI 表情反应 (#999 片3) 只照服务端接口贴 / 取消 / 查并打印, 不在本地加规则; 谁能贴由服务端片1 定"
+    "cli/src/ctx-react.mjs": "写死: CLI 表情反应 (#999 片3) 只照服务端接口贴 / 取消 / 查并打印, 不在本地加规则; 谁能贴由服务端片1 定",
+    "protocol/src/v1/push-bot.ts": "bot.send",
+    "server/src/push-bot/points.ts": "bot.send",
+    "server/src/push-bot/api.ts": "bot.send",
+    "server/src/push-bot/model.ts": "bot.send",
+    "server/src/push-bot/rate.ts": "写死: 429 回应补 Retry-After 头的纯函数, 按自然分钟算剩余秒数, 不改限速判定",
+    "server/src/push-bot/constants.ts": "写死: 推送机器人的报错文案与默认图形常量",
+    "client/web/src/ui/chat/connect/PushBots.tsx": "bot.send"
   },
   "raise": {
     "AGENT_KINDS": {
