@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
+import { BRIDGES_SUB } from "./ctx-bridges.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
 import { mcp } from "./ctx-mcp.mjs";
@@ -56,6 +57,7 @@ const USAGE = `用法:
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--link url] [--close 结论]
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
+  hxaioa ctx bridges [--json]          桥接 Agent 监控 (#998): 每个一行 群 / 议题, 状态 (待确认 / 进行中 / 空闲 / 超时未回复 / 异常), 派活 #seq, 最后活动, 网关忙闲与额度; --json 给轮询
   hxaioa ctx agents [--quota] [--group 分组路径] [--platform 平台] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --quota 带额度, --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --platform 只列这个平台 (如 hark), --full 只列额度满的, --flat 不画树每行带分组)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
   hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--cid 去重键]   派活只走这条 (同 cid 只接一次, #998): 先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893)
@@ -337,7 +339,7 @@ const SUB = {
   workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
   ...handoffSub(ready, saveProfile),
   ...kbSub(ready),
-  ...Object.fromEntries(Object.entries(DISPATCH_SUB).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
