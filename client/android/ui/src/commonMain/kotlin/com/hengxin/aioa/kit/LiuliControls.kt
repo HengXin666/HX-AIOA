@@ -2,6 +2,8 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,12 +32,14 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 private val MENU_H = 48.dp
 private val MENU_ICON = 18.dp
@@ -88,7 +93,7 @@ fun LiuliMenuItem(icon: String, label: String, onClick: () -> Unit, modifier: Mo
     }
 }
 
-/** 未读数 (details.css .q-badge-num): 主色底 + 主色上的字, 字重 500; 免打扰灰胶囊 (lists.css §3); 未读且没免打扰再带一圈主色光 (lists.css 80-84), 选中行里不带 (glow = false)。 */
+/** 未读数 (details.css .q-badge-num): 主色底 + 主色上的字, 字重 500; 免打扰灰胶囊 (lists.css §3); 未读且没免打扰再带一圈主色光 (lists.css 80-84), 选中行里不带 (glow = false)。静态; 出现, 收起与数字变化的动效在 `PopBadge` (ConvList.kt)。 */
 @Composable
 fun LiuliBadge(n: Int, muted: Boolean = false, modifier: Modifier = Modifier, glow: Boolean = true) {
     val c = Aioa.colors

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.HxMotion
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Chip
@@ -198,7 +199,7 @@ private fun LazyListScope.section(s: TodoSection, closed: Set<String>, toggle: (
         item(key = "g:${g.key}") {
             val c = Aioa.colors
             val shut = g.key in closed && g.title.isNotEmpty()
-            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).slab(CARD).animateContentSize()) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).slab(CARD).animateContentSize(HxMotion.smooth())) {
                 if (g.title.isNotEmpty()) Row(Modifier.fillMaxWidth().clickable { toggle(g.key) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (g.repo != null) Icon("github", repoColor(g.repo), 15.dp)
                     else Icon("layers", c.textSecondary, 14.dp)

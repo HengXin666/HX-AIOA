@@ -2,7 +2,6 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
@@ -56,6 +57,10 @@ import kotlinx.coroutines.launch
 
 private val DIALOG_MAX = 400.dp
 private val DIALOG_INSET = 24.dp
+// motion.md 2 Dialog: 进场从 0.95, 退场到 0.97; 菜单退场到 0.95
+private const val DIALOG_FROM = 0.95f
+private const val DIALOG_TO = 0.97f
+private const val MENU_OUT_SCALE = 0.95f
 // layout.css 1429-1470: 弹出菜单宽 176-260, 内边距 6, 项间 2
 private val MENU_MIN_W = 176.dp
 private val MENU_MAX_W = 260.dp
@@ -103,18 +108,8 @@ internal fun Modifier.overlaySkin(shape: Shape, weight: LiuliWeight): Modifier =
 @Composable
 internal fun OverlayContent(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBackdrop provides null, LocalInOverlay provides true, content = content)
 
-/** motion.css liuli-pop-in: 从下 6px 缩 0.96 浮起, 原点居中; 收回下沉 4px 缩 0.985; 减少动画时只有透明度。 */
-internal fun Modifier.popIn(k: Float, closing: Boolean, still: Boolean): Modifier = graphicsLayer {
-    alpha = k.coerceIn(0f, 1f)
-    if (still) return@graphicsLayer
-    val from = if (closing) LiuliMotion.POP_OUT_SCALE else LiuliMotion.POP_SCALE
-    val s = from + (1f - from) * k
-    scaleX = s; scaleY = s
-    translationY = (1f - k) * (if (closing) LiuliMotion.POP_OUT_DROP else LiuliMotion.POP_DROP).toPx()
-}
-
 /**
- * 居中的琉璃对话框卡 (layout.css 1850-1859: 遮罩 0.36, acrylic x 0.9, 圆角 14, pop-in)。内容自己排版与留白。
+ * 居中的琉璃对话框卡 (layout.css 1850-1859: 遮罩 0.36, acrylic x 0.9, 圆角 14; 进 0.95 -> 1 snappy + fadeIn, 退 -> 0.97 smooth + fadeOut)。内容自己排版与留白。
  * modifier 管卡的尺寸 (限宽, 限高), 放在材质之外。关闭先放退场动画再调 onDismiss; dismissible 为假时点外面与返回键都不关 (提交中)。
  */
 @Composable
@@ -126,22 +121,36 @@ fun GlassDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val shown = remember { Animatable(0f) }
+    // motion.md 2 Dialog: 透明度只走补间 (fadeIn / fadeOut), 缩放走弹簧 (进 0.95 -> 1 snappy, 退 1 -> 0.97 smooth), 原点居中
+    val fade = remember { Animatable(0f) }
+    val grow = remember { Animatable(DIALOG_FROM) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    var closing by remember { mutableStateOf(false) }
     val still = LocalReduceMotion.current
-    LaunchedEffect(Unit) { if (still) shown.snapTo(1f) else shown.animateTo(1f, islandEnterSpec()) }
-    val dismiss: () -> Unit = { scope.launch { closing = true; if (!still) shown.animateTo(0f, islandExitSpec()); onDismiss() } }
+    LaunchedEffect(Unit) {
+        if (still) { fade.snapTo(1f); grow.snapTo(1f); return@LaunchedEffect }
+        launch { grow.animateTo(1f, HxMotion.snappy()) }
+        fade.animateTo(1f, HxMotion.fadeIn())
+    }
+    val dismiss: () -> Unit = {
+        scope.launch {
+            if (!still) {
+                launch { grow.animateTo(DIALOG_TO, HxMotion.smooth()) }
+                fade.animateTo(0f, HxMotion.fadeOut())
+            }
+            onDismiss()
+        }
+    }
     val shape = RoundedCornerShape(Liuli.radius)
     val outsideOk = dismissible && dismissOnClickOutside
     Dialog({ if (dismissible) dismiss() }, DialogProperties(dismissible, outsideOk, usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val outside = if (outsideOk) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = dismiss) else Modifier
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }.background(MatColor.shade.copy(alpha = Liuli.DIALOG_SCRIM)).then(outside))
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }.background(MatColor.shade.copy(alpha = Liuli.DIALOG_SCRIM)).then(outside))
             WindowGlass(bounds, shape, OverlayTier.dialog)
+            // 缩放与透明度只挂在卡上; 透明度按 ModulateAlpha 直接乘到每次绘制, 不开离屏层, 淡入时投影不被裁成方角
             Column(
                 Modifier.padding(horizontal = DIALOG_INSET).then(modifier).widthIn(max = DIALOG_MAX).fillMaxWidth()
-                    .popIn(shown.value, closing, still)
+                    .graphicsLayer { alpha = fade.value; scaleX = grow.value; scaleY = grow.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
                     .onGloballyPositioned { bounds = it.boundsInRoot() }
                     .overlaySkin(shape, OverlayTier.dialog)
                     .clickable(remember { MutableInteractionSource() }, null) {},
@@ -151,7 +160,7 @@ fun GlassDialog(
 }
 
 /**
- * 锚在调用处父布局上的琉璃浮层 (layout.css 775-838 浮层 + 850-871 右键菜单): 只淡入 220ms (motion.css 52-61)。
+ * 锚在调用处父布局上的琉璃浮层 (layout.css 775-838 浮层 + 850-871 右键菜单): 从贴锚点的角 0.9 -> 1 snappy 弹出 + fadeInFast, 收起 -> 0.95 + fadeOutFast (motion.md 2 菜单)。
  * place 拿锚点与浮层的窗口坐标与大小, 返回浮层左上角; 点外面或返回键调 onDismiss。
  */
 @Composable
@@ -168,34 +177,56 @@ internal fun GlassPopup(
         val r = (lc.parentLayoutCoordinates ?: lc).boundsInWindow()
         anchor = IntRect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
     })
-    val shown = remember { Animatable(0f) }
+    // motion.md 2 菜单: 进 scale 0.9 -> 1 snappy + fadeInFast, 退 -> 0.95 + fadeOut 85ms; 缩放原点是贴着锚点的那个角
+    val fade = remember { Animatable(0f) }
+    val grow = remember { Animatable(HxMotion.POP_SCALE) }
     val still = LocalReduceMotion.current
     LaunchedEffect(visible) {
-        val to = if (visible) 1f else 0f
-        if (still) shown.snapTo(to) else shown.animateTo(to, tween(if (visible) LiuliMotion.DUR_MS else LiuliMotion.POP_OUT_MS, easing = LiuliMotion.cssEase))
+        if (still) { fade.snapTo(if (visible) 1f else 0f); grow.snapTo(1f); return@LaunchedEffect }
+        if (visible) {
+            if (fade.value == 0f) grow.snapTo(HxMotion.POP_SCALE)
+            launch { grow.animateTo(1f, HxMotion.snappy()) }
+            fade.animateTo(1f, HxMotion.fadeInFast())
+        } else {
+            launch { grow.animateTo(MENU_OUT_SCALE, HxMotion.fadeOutFast()) }
+            fade.animateTo(0f, HxMotion.fadeOutFast())
+        }
     }
-    if (!visible && shown.value == 0f) return
+    if (!visible && fade.value == 0f) return
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    var pivot by remember { mutableStateOf(TransformOrigin.Center) }
     val shape = RoundedCornerShape(Liuli.radius)
     Popup(popupPositionProvider = WindowOrigin, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss)) {
             WindowGlass(bounds, shape, weight)
+            // 缩放与透明度挂在铺满窗口的一层上, 原点换算到窗口里的那个角: 层比浮层大, 淡入时投影不被裁成方角
             Layout({
                 Column(
-                    modifier.graphicsLayer { alpha = shown.value }
-                        .onGloballyPositioned { bounds = it.boundsInRoot() }
+                    modifier.onGloballyPositioned { bounds = it.boundsInRoot() }
                         .overlaySkin(shape, weight)
                         .clickable(remember { MutableInteractionSource() }, null) {},
                 ) { OverlayContent { content() } }
-            }) { ms, cs ->
+            }, Modifier.graphicsLayer { alpha = fade.value; scaleX = grow.value; scaleY = grow.value; transformOrigin = pivot }) { ms, cs ->
                 val p = ms.first().measure(cs.copy(minWidth = 0, minHeight = 0))
                 layout(cs.maxWidth, cs.maxHeight) {
                     val at = place(anchor, IntSize(p.width, p.height), IntSize(cs.maxWidth, cs.maxHeight))
-                    p.place(at.x.coerceIn(0, (cs.maxWidth - p.width).coerceAtLeast(0)), at.y.coerceIn(0, (cs.maxHeight - p.height).coerceAtLeast(0)))
+                    val x = at.x.coerceIn(0, (cs.maxWidth - p.width).coerceAtLeast(0))
+                    val y = at.y.coerceIn(0, (cs.maxHeight - p.height).coerceAtLeast(0))
+                    val o = popOrigin(anchor, x, y, p.width)
+                    val at2 = TransformOrigin((x + o.pivotFractionX * p.width) / cs.maxWidth.coerceAtLeast(1), (y + o.pivotFractionY * p.height) / cs.maxHeight.coerceAtLeast(1))
+                    if (at2 != pivot) pivot = at2
+                    p.place(x, y)
                 }
             }
         }
     }
+}
+
+/** 浮层缩放的原点: 左右看浮层贴着锚点的哪一边, 上下看在锚点下面 (上角) 还是上面 (下角)。 */
+private fun popOrigin(anchor: IntRect, x: Int, y: Int, w: Int): TransformOrigin {
+    val left = kotlin.math.abs(x - anchor.left) <= kotlin.math.abs(x + w - anchor.right)
+    val below = y >= anchor.top + anchor.height / 2
+    return TransformOrigin(if (left) 0f else 1f, if (below) 0f else 1f)
 }
 
 /** 弹出窗口铺满整个窗口, 浮层自己按锚点摆 (这样 WindowGlass 重画的壁纸与主窗口对齐)。 */

@@ -1,4 +1,4 @@
-// HX-UI: Dialog / AlertDialog。居中琉璃卡 ([GlassDialog]: layout.css 1850-1859 acrylic x 0.9, 圆角 14, 遮罩 0.36, pop-in); 槽位与 Material AlertDialog 同名, 调用处换 import 即可。
+// HX-UI: Dialog / AlertDialog。居中琉璃卡 ([GlassDialog]: layout.css 1850-1859 acrylic x 0.9, 圆角 14, 遮罩 0.36, 进 0.95 -> 1 snappy + fadeIn, 退 -> 0.97 smooth + fadeOut); 槽位与 Material AlertDialog 同名, 调用处换 import 即可。
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Arrangement

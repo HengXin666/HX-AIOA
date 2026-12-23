@@ -1,5 +1,6 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,10 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -46,13 +49,15 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = Chip(label, se
 @Composable
 fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val c = Aioa.colors
+    // 选中 (motion.md 2 芯片): 底色与字色走 color 补间; 停稳时与静态画法一致
+    val k by animateFloatAsState(if (selected) 1f else 0f, hxSpec(HxMotion.color()), label = "chip")
     // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
     val skin = when {
-        selected -> Modifier.clip(PILL).background(c.text)
-        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
-        else -> Modifier.clip(PILL).background(c.surfaceAlt)
+        k >= 1f -> Modifier.clip(PILL).background(c.text)
+        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL).background(c.text.copy(alpha = k))
+        else -> Modifier.clip(PILL).background(hxMix(c.surfaceAlt, c.text, k))
     }
-    val fg = if (selected) c.background else c.text
+    val fg = hxMix(c.text, c.background, k)
     Row(
         modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -61,6 +66,13 @@ fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = M
         if (lead != null) lead() else icon?.let { Icon(it, fg, 14.dp) }
         Text(label, fg, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
+}
+
+/** 两色之间按 k 取色; 两端原样返回 (停稳时与静态画法逐像素一致)。 */
+internal fun hxMix(a: Color, b: Color, k: Float): Color = when {
+    k <= 0f -> a
+    k >= 1f -> b
+    else -> lerp(a, b, k)
 }
 
 /** 设置页里的一行: 图标, 标题, 右侧说明, 可点。 */

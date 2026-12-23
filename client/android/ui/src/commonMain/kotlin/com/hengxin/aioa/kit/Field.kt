@@ -1,5 +1,7 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,11 +62,19 @@ fun Field(
     val c = Aioa.colors
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(AioaShape.control)
-    val edge = when {
-        error.isNotEmpty() -> c.danger
-        focused -> c.accent.copy(alpha = FOCUS_ALPHA)
-        else -> Color.Transparent
-    }
+    // 聚焦与错误的边框色走 color 补间 (motion.md 2 输入框); 没有 "提交被拒" 的信号, 不做抖动
+    val edge by animateColorAsState(
+        when {
+            error.isNotEmpty() -> c.danger
+            focused -> c.accent.copy(alpha = FOCUS_ALPHA)
+            else -> Color.Transparent
+        },
+        hxSpec(HxMotion.color()),
+        label = "edge",
+    )
+    // 错误文字收起时还要画出旧字
+    var shownError by remember { mutableStateOf(error) }
+    if (error.isNotEmpty()) shownError = error
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label.isNotEmpty()) Text(label, c.textSecondary, 13)
         Row(
@@ -94,9 +104,7 @@ fun Field(
             }
             end?.invoke()
         }
-        when {
-            error.isNotEmpty() -> Paragraph(error, c.danger, 12)
-            hint.isNotEmpty() -> Paragraph(hint, c.textSecondary, 12)
-        }
+        AnimatedVisibility(error.isNotEmpty(), enter = hxExpandIn(), exit = hxShrinkOut()) { Paragraph(shownError, c.danger, 12) }
+        if (error.isEmpty() && hint.isNotEmpty()) Paragraph(hint, c.textSecondary, 12)
     }
 }

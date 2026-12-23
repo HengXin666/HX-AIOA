@@ -20,13 +20,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.TransformOrigin
@@ -147,16 +153,43 @@ fun hxPopOut(to: Float = 0.95f, origin: TransformOrigin = TransformOrigin.Center
     if (LocalReduceMotion.current) fadeOut(HxMotion.fadeOutFast())
     else scaleOut(HxMotion.fadeOutFast(), to, origin) + fadeOut(HxMotion.fadeOutFast())
 
-/** 展开 (折叠段, 错误文字, 次要内容): 高度 smooth + fadeIn。减弱时只淡入。 */
+/** 展开 (折叠段, 错误文字, 次要内容): 从上往下露出, 高度 smooth + fadeIn。减弱时只淡入。 */
 @Composable
 fun hxExpandIn(): EnterTransition =
-    if (LocalReduceMotion.current) fadeIn(HxMotion.fadeIn()) else expandVertically(HxMotion.smooth()) + fadeIn(HxMotion.fadeIn())
+    if (LocalReduceMotion.current) fadeIn(HxMotion.fadeIn()) else expandVertically(HxMotion.smooth(), Alignment.Top) + fadeIn(HxMotion.fadeIn())
 
 /** 收起: 高度 smooth + fadeOut。 */
 @Composable
 fun hxShrinkOut(): ExitTransition =
-    if (LocalReduceMotion.current) fadeOut(HxMotion.fadeOut()) else shrinkVertically(HxMotion.smooth()) + fadeOut(HxMotion.fadeOut())
+    if (LocalReduceMotion.current) fadeOut(HxMotion.fadeOut()) else shrinkVertically(HxMotion.smooth(), Alignment.Top) + fadeOut(HxMotion.fadeOut())
 
 /** 内容替换 (状态文字, 计数, 图标): 旧的 100ms 淡出, 新的晚 50ms 用 150ms 淡入, 共 200ms。 */
 fun <S> AnimatedContentTransitionScope<S>.hxCrossfade(): ContentTransform =
     fadeIn(tween(HxMotion.CROSS_IN_MS, HxMotion.CROSS_DELAY_MS, HxMotion.easeOut)) togetherWith fadeOut(tween(HxMotion.CROSS_OUT_MS, easing = HxMotion.easeOut))
+
+/** 列表项增删重排 (motion.md 2 列表插入): 新项 fadeIn, 位置 smooth, 远端删除 fadeOutFast; 减弱时直接到位。 */
+@Composable
+fun LazyItemScope.hxItem(modifier: Modifier = Modifier): Modifier =
+    modifier.animateItem(hxSpec(HxMotion.fadeIn()), hxSpec(HxMotion.smooth(IntOffset.VisibilityThreshold)), hxSpec(HxMotion.fadeOutFast()))
+
+// 页面推入时新页从宽度的这一份处滑入 (再远就用淡入替代, motion.md 1.3 位移量)
+private const val PUSH_PART = 4
+
+/** 页面推入与返回 (motion.md 2 页面推入): 新页从侧面 1/4 处 page 弹簧滑入并淡入, 旧页反向退 1/4 并更快淡出; forward 为假时反向。减弱时只 crossfade。 */
+fun <S> AnimatedContentTransitionScope<S>.hxPush(forward: Boolean, still: Boolean): ContentTransform {
+    if (still) return hxCrossfade()
+    val dir = if (forward) 1 else -1
+    val slide = HxMotion.page(IntOffset.VisibilityThreshold)
+    return (slideInHorizontally(slide) { it * dir / PUSH_PART } + fadeIn(HxMotion.fadeIn())) togetherWith
+        (slideOutHorizontally(slide) { -it * dir / PUSH_PART } + fadeOut(HxMotion.fadeOutFast()))
+}
+
+/** 整页首次出现时按推入的样子进来 (从侧面 1/4 处 page 弹簧滑入 + fadeIn), 给没有包在 AnimatedContent 里的整页用; 减弱时只淡入。 */
+fun Modifier.hxPushIn(): Modifier = composed {
+    val still = LocalReduceMotion.current
+    val alpha = remember { Animatable(0f) }
+    val shift = remember { Animatable(if (still) 0f else 1f) }
+    LaunchedEffect(Unit) { alpha.animateTo(1f, HxMotion.fadeIn()) }
+    LaunchedEffect(Unit) { if (!still) shift.animateTo(0f, HxMotion.page(0.001f)) }
+    graphicsLayer { this.alpha = alpha.value; translationX = shift.value * size.width / PUSH_PART }
+}

@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.HxMotion
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Card
@@ -160,7 +161,7 @@ fun FeedBubbleBody(items: List<FeedItem>, footer: @Composable () -> Unit, card: 
     val c = Aioa.colors
     var all by remember { mutableStateOf(false) }
     if (items.isEmpty()) return@Point
-    Column(Modifier.padding(top = 2.dp).animateContentSize()) {
+    Column(Modifier.padding(top = 2.dp).animateContentSize(HxMotion.smooth())) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             KText("${items.first().source} · ${items.size} 条", c.text, 14, weight = FontWeight.SemiBold)
             val tags = LocalFeedTags.current

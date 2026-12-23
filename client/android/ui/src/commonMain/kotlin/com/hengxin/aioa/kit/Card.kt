@@ -2,10 +2,10 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -45,6 +45,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -143,13 +145,7 @@ fun StatCard(
             else -> Row(verticalAlignment = Alignment.Bottom) {
                 val stale = state is CardState.Stale
                 Row(Modifier.alpha(if (stale) 0.5f else 1f), verticalAlignment = Alignment.Bottom) {
-                    AnimatedContent(
-                        targetState = fmt(value),
-                        transitionSpec = {
-                            (slideInVertically { it / 2 } + fadeIn(tween(200))) togetherWith
-                                (slideOutVertically { -it / 2 } + fadeOut(tween(150)))
-                        },
-                    ) { Text(it, c.text, 28, weight = FontWeight.SemiBold) }
+                    HxNumber(fmt(value)) { Text(it, c.text, 28, weight = FontWeight.SemiBold) }
                     Spacer(Modifier.width(3.dp))
                     Text(unit, c.textSecondary, 14, Modifier.padding(bottom = 5.dp))
                 }
@@ -168,6 +164,35 @@ fun StatCard(
         }
         foot?.let { (t, color) -> Text(t, color, 12) }
     }
+}
+
+private val NUMBER_RE = Regex("-?\\d+(\\.\\d+)?")
+
+private fun numberOf(s: String): Double? = NUMBER_RE.find(s.replace(",", ""))?.value?.toDoubleOrNull()
+
+/**
+ * 数字变化 (motion.md 2): 新值从下 (增大) 或上 (减小) 半格 snappy 滑入 + fadeInFast, 旧值反向滑出 + fadeOutFast, 宽度 snappy;
+ * 首次直接出值; 认不出数字时按增大; 减弱时直接换值。
+ */
+@Composable
+fun HxNumber(value: String, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) {
+    val still = LocalReduceMotion.current
+    AnimatedContent(
+        value,
+        modifier,
+        transitionSpec = {
+            if (still) EnterTransition.None togetherWith ExitTransition.None
+            else {
+                val from = numberOf(initialState)
+                val to = numberOf(targetState)
+                val d = if (from != null && to != null && to < from) -1 else 1
+                (slideInVertically(HxMotion.snappy(IntOffset.VisibilityThreshold)) { d * it / 2 } + fadeIn(HxMotion.fadeInFast())) togetherWith
+                    (slideOutVertically(HxMotion.snappy(IntOffset.VisibilityThreshold)) { -d * it / 2 } + fadeOut(HxMotion.fadeOutFast())) using
+                    SizeTransform(clip = false) { _, _ -> HxMotion.snappy(IntSize.VisibilityThreshold) }
+            }
+        },
+        label = "number",
+    ) { content(it) }
 }
 
 /** 状态小圆点。 */

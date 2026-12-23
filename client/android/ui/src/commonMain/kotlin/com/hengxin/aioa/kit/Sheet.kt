@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +44,8 @@ import kotlinx.coroutines.launch
 private val SHEET_INSET = 8.dp
 private const val DISMISS_FRACTION = 0.25f
 private const val DISMISS_VELOCITY = 1200f
+// 退场弹簧的目标比划出点再远一点, 划出时速度还在, 不在屏幕边上慢下来
+private const val SHEET_OVERSHOOT = 1.5f
 
 /** 弹层入场 (motion.css liuli-pop-in: 220ms --ll-ease) 与退场 (liuli-dock-pop-out: 120ms ease-in) 的时间曲线。 */
 fun islandEnterSpec() = tween<Float>(LiuliMotion.POP_MS, easing = LiuliMotion.ease)
@@ -65,7 +69,7 @@ fun Modifier.islandRise(k: Float, closing: Boolean, rise: Dp, still: Boolean = f
 /**
  * 底部弹层。onDismiss 在退场动画结束后才调, 调用方把 open 置假即可。
  * 内容自己负责内边距; 导航栏安全区由弹层处理, 内容不要再加 navigationBarsPadding。
- * 琉璃浮层材质, 从下 6px 缩 0.96 浮起 (220ms) 收回 (120ms), 遮罩 0.32 淡入 220ms ease; 减少动画时直接出现。
+ * 琉璃浮层材质, 从下 6px 缩 0.96 浮起 (220ms), 收回是向下 page 弹簧划出 (下滑松手带手势速度), 遮罩 0.32 淡入 220ms ease; 减少动画时直接出现与消失。
  * rise 给岛中心相对屏幕中线的横向偏移 ([islandOffset]) 时缩放原点在岛上, 默认在中线。
  */
 @Composable
@@ -77,34 +81,41 @@ fun Sheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, rise: Dp = 0.dp,
     var closing by remember { mutableStateOf(false) }
     val veil = remember { Animatable(0f) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    var screenH by remember { mutableStateOf(0f) }
+    var bottomGap by remember { mutableStateOf(0f) }
     val still = LocalReduceMotion.current
     LaunchedEffect(Unit) {
         if (still) { shown.snapTo(1f); veil.snapTo(1f); return@LaunchedEffect }
         launch { veil.animateTo(1f, tween(LiuliMotion.DUR_MS, easing = LiuliMotion.cssEase)) }
         shown.animateTo(1f, islandEnterSpec())
     }
-    val dismiss: () -> Unit = {
+    // 退场 (motion.md 2 Sheet): 向下 page 弹簧划出, 下滑松手时接着手势速度; 遮罩 fadeOut; 划出屏幕就收, 不等弹簧停稳
+    val close: (Float) -> Unit = { v ->
         scope.launch {
-            if (!still) {
+            if (!still && !closing) {
                 closing = true
-                launch { veil.animateTo(0f, islandExitSpec()) }
-                shown.animateTo(0f, islandExitSpec())
+                launch { veil.animateTo(0f, HxMotion.fadeOut()) }
+                val out = height + bottomGap
+                val slide = launch { drag.animateTo(out * SHEET_OVERSHOOT, HxMotion.page(), v) }
+                snapshotFlow { drag.value >= out }.first { it }
+                slide.cancel()
             }
             onDismiss()
         }
     }
+    val dismiss: () -> Unit = { close(0f) }
     val dragState = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { screenH = it.size.height.toFloat() }, contentAlignment = Alignment.BottomCenter) {
             val shape = RoundedCornerShape(Liuli.radius)
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(MatColor.shade.copy(alpha = Liuli.SCRIM)).clickable(remember { MutableInteractionSource() }, null, onClick = dismiss))
             WindowGlass(bounds, shape, OverlayTier.sheet)
             SheetSurface(
                 modifier.fillMaxWidth().navigationBarsPadding().padding(SHEET_INSET)
-                    .graphicsLayer { translationY = drag.value }.islandRise(shown.value, closing, rise, still)
-                    .onGloballyPositioned { height = it.size.height.toFloat(); bounds = it.boundsInRoot() }
+                    .graphicsLayer { translationY = drag.value }.islandRise(shown.value, false, rise, still)
+                    .onGloballyPositioned { height = it.size.height.toFloat(); bounds = it.boundsInRoot(); bottomGap = (screenH - bounds.bottom).coerceAtLeast(0f) }
                     .draggable(dragState, Orientation.Vertical, onDragStopped = { v ->
-                        if (drag.value > height * DISMISS_FRACTION || v > DISMISS_VELOCITY) dismiss() else drag.animateTo(0f, HxMotion.snappy())
+                        if (drag.value > height * DISMISS_FRACTION || v > DISMISS_VELOCITY) close(v) else if (still) drag.snapTo(0f) else drag.animateTo(0f, HxMotion.page(), v)
                     }),
                 content = content,
             )
