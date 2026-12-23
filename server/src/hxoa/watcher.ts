@@ -2,7 +2,6 @@ import { DurableObject } from "cloudflare:workers";
 import { HUB_NAME } from "../constants";
 import type { Env } from "../env";
 import { HxoaService } from "./service";
-import { WATCH_EVERY_MS } from "./watch";
 import { type Saved, WatchCore, type WatchItem } from "./watch-core";
 
 const KEY = "s";
@@ -28,7 +27,7 @@ export class HxoaWatcher extends DurableObject<Env> {
     const core = await this.load();
     if (core.sync(list)) await this.save(core);
     const cur = await this.ctx.storage.getAlarm();
-    if (core.size && cur === null) await this.ctx.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
+    if (core.size && cur === null) await this.ctx.storage.setAlarm(Date.now() + core.watch.nextIn());
     else if (!core.size && cur !== null) await this.ctx.storage.deleteAlarm();
   }
 

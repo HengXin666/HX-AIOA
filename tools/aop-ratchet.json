@@ -555,7 +555,9 @@
     "server/src/bgm/home.ts": "hengxin666.bgm.view",
     "server/src/bgm/live.ts": "hengxin666.bgm.view",
     "client/web/src/core/feed-swipe.ts": "ui.feed.swipe",
-    "protocol/src/v1/feed-flow.ts": "feed.item.admit"
+    "protocol/src/v1/feed-flow.ts": "feed.item.admit",
+    "server/src/hxoa/watch-core.ts": "写死: hxoa 提醒轮询外包 (#1080) 的搬运层, 判定与节奏仍走 watch.ts 的 HxoaWatch, 这里只攒给 Hub 的操作",
+    "server/src/hxoa/watcher.ts": "写死: 承载 hxoa 提醒轮询的 DO 外壳 (#1080), 只读写一行存储与排闹钟, 不含判定"
   },
   "raise": {
     "路由常量": {
