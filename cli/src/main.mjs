@@ -26,8 +26,9 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa send <文字|-> --reply seq --covers 849,850   回复并把这些 seq 记为已处理
   hxaioa done <seq...>             不用回复的记为已处理
   hxaioa todo add <标题> [--prio n] [--area 生活] [--due "11-30 18:00"] [--remind 分钟] [--every month|2week] [--star] [--alarm]
-                [--repo r] [--issue n] [--parent id] [--note s] [--src seq] [--id id]
-  hxaioa todo set <id> [--title t] [--state open|hold|doing|done] [--prio n] [--repo r] [--issue n] [--parent id] [--note s]
+                [--repo r] [--issue n] [--parent id] [--after id,id] [--note s] [--src seq] [--id id]
+                同群已有同 repo#issue 的待办时拒建并给出那条的 id, 改用 todo set
+  hxaioa todo set <id> [--title t] [--state open|hold|doing|done] [--prio n] [--repo r] [--issue n] [--parent id] [--after id,id] [--note s]
   hxaioa todo done <id> [--note s]     冲突时打印当前行, 退出码 3
   hxaioa feedback --new [--json]   推送前先读: 主人对信息流条目的反馈 (收藏, 用过, 失效, 有用, 噪音 + 理由, 打开过), 打印后游标前进;
                                    不带 --new 从头列 (--since 游标), 不动游标

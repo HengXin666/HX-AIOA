@@ -9,12 +9,15 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 看板的视图, 里面都是父子树: 派活方 (#1062, 按派活的 Agent 分节, 节里 在做 / 已完成), 看板 (按状态分列, #152), 其余是列表: 分区 (分区 > 仓库),
+ * 看板的视图: 接下来 (默认, #1100: 只画现在能做的, 见 pages 的 TodoNextView), 其余都是父子树: 派活方 (#1062, 按派活的 Agent 分节, 节里 在做 / 已完成), 看板 (按状态分列, #152), 其余是列表: 分区 (分区 > 仓库),
  * 截止 (逾期 / 今天 / 明天 / 7 天内 / 以后 / 无截止), 日期 (创建的天 > 仓库), 仓库 (仓库 > 天)。
  */
 enum class TodoAxis(val label: String, val icon: String) {
-    LEAD("派活方", "users"), STATE("看板", "square-kanban"), AREA("分区", "layers"), DUE("截止", "alarm-clock"), DATE("日期", "calendar-days"), REPO("仓库", "folder"),
+    NEXT("接下来", "list-checks"), LEAD("派活方", "users"), STATE("看板", "square-kanban"), AREA("分区", "layers"), DUE("截止", "alarm-clock"), DATE("日期", "calendar-days"), REPO("仓库", "folder"),
 }
+
+/** 四种列表视图收在分段的 "列表" 一项下, 下面一排标签再选 (分段不超过 5 项)。 */
+val LIST_AXES = listOf(TodoAxis.AREA, TodoAxis.DUE, TodoAxis.DATE, TodoAxis.REPO)
 
 const val NO_REPO = "未关联仓库"
 /** 派活方视图里没写派活方的 (主人自己记的) 归这一节, 排最后。 */
@@ -59,7 +62,8 @@ data class TodoFilter(
 
     companion object {
         private const val PREFS = "todo_board"
-        private const val KEY_VIEW = "view"
+        // 默认视图改成接下来 (#1100), 换键让旧版存下的派活方不再沿用
+        private const val KEY_VIEW = "view-next"
 
         fun load(context: Context, channel: String): Pair<TodoFilter, TodoAxis> {
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -71,8 +75,7 @@ data class TodoFilter(
                 areas = p.getStringSet("$channel.areas", emptySet()).orEmpty(),
                 onlyStar = p.getBoolean("$channel.star", false),
             )
-            // 键从 axis 换成 view (#152), 旧版存下的默认分区不再沿用; 没存过的默认派活方 (#1062), 存过的照旧
-            return f to (TodoAxis.entries.firstOrNull { it.name == p.getString("$channel.$KEY_VIEW", null) } ?: TodoAxis.LEAD)
+            return f to (TodoAxis.entries.firstOrNull { it.name == p.getString("$channel.$KEY_VIEW", null) } ?: TodoAxis.NEXT)
         }
 
         fun save(context: Context, channel: String, f: TodoFilter, axis: TodoAxis) {
@@ -137,6 +140,7 @@ private fun dayIndex(ts: Long): Long = (ts + java.util.TimeZone.getDefault().get
 fun sections(rows: List<TodoRow>, axis: TodoAxis, all: List<TodoRow> = rows): List<TodoSection> {
     val roots = forest(rows, all)
     return when (axis) {
+        TodoAxis.NEXT -> emptyList()
         TodoAxis.LEAD -> leadSections(rows, all)
         TodoAxis.STATE -> stateColumns(rows, all).filter { it.count > 0 }.map { col ->
             TodoSection(col.state, stateLabel(col.state), "${col.count} 条", listOf(TodoGroup(col.state, "", col.nodes)))

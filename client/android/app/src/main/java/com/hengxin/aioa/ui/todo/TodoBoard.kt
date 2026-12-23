@@ -4,6 +4,8 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.proto.TodoNextBoard
 import com.hengxin.aioa.kit.TickMeter
 import com.hengxin.aioa.kit.TickPart
 import androidx.compose.foundation.shape.CircleShape
@@ -72,7 +74,8 @@ private const val PROGRESS_TICKS = 40
 private const val CLEAR_DELAY_MS = 1_200L
 
 /**
- * 待办看板 (点子待办空间整页, 群里的 "待办" 页, 总览全屏看板同一个, #152): 派活方 (默认, #1062), 看板 (按状态分列) 与 分区 / 截止 / 日期 / 仓库 四种列表,
+ * 待办看板 (点子待办空间整页, 群里的 "待办" 页, 总览全屏看板同一个, #152): 接下来 (默认, #1100: 只画现在能做的, 卡住的折成一行, 已完成不画),
+ * 派活方 (#1062), 看板 (按状态分列) 与 分区 / 截止 / 日期 / 仓库 四种列表,
  * 父子树可折叠, 父项显示全部子孙进度, 默认藏已完成 (派活方视图例外: 已完成的留着等主人勾选清除)。
  * channel 为 null 时看本账号全部群的待办; 群里可在 "本群 / 全部" 间切换。右下角新建 (生活事务不必经过群)。
  */
@@ -89,6 +92,8 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
     LaunchedEffect(filter, axis) { TodoFilter.save(context, prefsKey, filter, axis) }
     // 折叠的分组 / 父节点; 父节点默认展开
     var closed by rememberSaveable(prefsKey) { mutableStateOf(setOf<String>()) }
+    // 接下来视图里展开了的 "在等前置" / "挂起"
+    var unfold by rememberSaveable(prefsKey) { mutableStateOf(setOf<String>()) }
     var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editing by remember { mutableStateOf<TodoRow?>(null) }
     var sheet by remember { mutableStateOf(false) }
@@ -103,6 +108,8 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
     val all = rows.orEmpty()
     val secs = remember(shown, axis, now) { if (axis == TodoAxis.STATE) emptyList() else sections(shown, axis, all) }
     val cols = remember(shown, axis) { if (axis == TodoAxis.STATE) stateColumns(shown, all) else emptyList() }
+    // 流转按全部待办算 (前置被筛掉也照样卡人), 画哪些再按筛选
+    val next = remember(rows, filter, axis) { if (axis == TodoAxis.NEXT) TodoNextBoard.of(all, (filter.copy(showDone = true))::keep) else null }
     val toggle = { k: String -> closed = if (k in closed) closed - k else closed + k }
     // 勾了清除正在划线等删的 (uid); 时间到了还在里面就删, 期间再点一下取消
     var clearing by remember { mutableStateOf(setOf<String>()) }
@@ -125,7 +132,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
         Column(Modifier.fillMaxSize()) {
             if (channel != null) ScopeSwitch(everywhere) { everywhere = it }
             AxisSwitch(axis) { axis = it }
-            FilterBar(filter, { sheet = true }, { filter = filter.copy(onlyStar = !filter.onlyStar) }) { filter = filter.copy(showDone = !filter.showDone) }
+            FilterBar(filter, axis != TodoAxis.NEXT, { sheet = true }, { filter = filter.copy(onlyStar = !filter.onlyStar) }) { filter = filter.copy(showDone = !filter.showDone) }
             rows?.takeIf { it.isNotEmpty() }?.let { Progress(it) }
             // 共享 (#204): 只在整页看板 (全部群) 出现
             if (channel == null) SharedStrip()
@@ -133,6 +140,12 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
                 if (rows == null) return@PullToRefreshBox Empty("", loading = true)
                 val pick = { r: TodoRow -> picked = r.channel to r.id }
                 val tick = { r: TodoRow -> spaces.setTodo(r.channel, r, !r.finished) }
+                if (next != null) return@PullToRefreshBox CompositionLocalProvider(LocalNow provides now) {
+                    val acts = TodoNextActs(pick, tick) { axis = TodoAxis.STATE; filter = filter.copy(showDone = true) }
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                        todoNextItems(next, now, unfold, { k -> unfold = if (k in unfold) unfold - k else unfold + k }, acts)
+                    }
+                }
                 if (axis == TodoAxis.STATE && rows.isNotEmpty()) return@PullToRefreshBox CompositionLocalProvider(LocalNow provides now) {
                     TodoKanban(cols, closed, toggle, everywhere, pick, tick)
                 }
@@ -160,7 +173,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
             undoRoll = { spaces.undoRoll(r) },
         ) { seq -> picked = null; onJump(r.channel, seq) }
     }
-    editing?.let { r -> TodoEdit(r, areas, fresh = rows?.none { it.channel == r.channel && it.id == r.id } != false, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
+    editing?.let { r -> TodoEdit(r, areas, pool = rows.orEmpty(), fresh = rows?.none { it.channel == r.channel && it.id == r.id } != false, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
     if (sheet) FilterSheet(filter, repos, areas, { filter = it }) { sheet = false }
 }
 
@@ -214,14 +227,18 @@ private fun SectionHeader(s: TodoSection) {
     }
 }
 
-/** 看板维度切换: kit KitSegment, 与页边距对齐。 */
+/** 看板维度切换: 分段 接下来 / 派活方 / 看板 / 列表, 选了列表再在下面一排标签里挑 分区 / 截止 / 日期 / 仓库。 */
 @Composable
 private fun AxisSwitch(axis: TodoAxis, set: (TodoAxis) -> Unit) {
-    KitSegment(TodoAxis.entries, axis, { it.label }, set, Modifier.padding(horizontal = PAD.dp, vertical = 8.dp), fill = true)
+    val list = axis in LIST_AXES
+    KitSegment(TOP_AXES, if (list) TodoAxis.AREA else axis, { if (it == TodoAxis.AREA) "列表" else it.label }, { set(if (it == TodoAxis.AREA && list) axis else it) }, Modifier.padding(horizontal = PAD.dp, vertical = 8.dp), fill = true)
+    if (list) KitChips(LIST_AXES, { it == axis }, { it.label }, set, Modifier.padding(horizontal = PAD.dp).padding(bottom = 4.dp), icon = { it.icon })
 }
 
+private val TOP_AXES = listOf(TodoAxis.NEXT, TodoAxis.LEAD, TodoAxis.STATE, TodoAxis.AREA)
+
 @Composable
-private fun FilterBar(f: TodoFilter, openSheet: () -> Unit, toggleStar: () -> Unit, toggleDone: () -> Unit) {
+private fun FilterBar(f: TodoFilter, doneChip: Boolean, openSheet: () -> Unit, toggleStar: () -> Unit, toggleDone: () -> Unit) {
     val area = when {
         f.areas.isEmpty() -> "全部分区"
         f.areas.size == 1 -> f.areas.first()
@@ -230,7 +247,8 @@ private fun FilterBar(f: TodoFilter, openSheet: () -> Unit, toggleStar: () -> Un
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PAD.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BarChip("layers", area, f.areas.isNotEmpty(), openSheet)
         BarChip("star", "重点", f.onlyStar, toggleStar)
-        BarChip(if (f.showDone) "eye" else "eye-off", if (f.showDone) "已完成 显示" else "已完成 隐藏", f.showDone, toggleDone)
+        // 接下来不画已完成, 这个开关没意义
+        if (doneChip) BarChip(if (f.showDone) "eye" else "eye-off", if (f.showDone) "已完成 显示" else "已完成 隐藏", f.showDone, toggleDone)
         BarChip("sliders-horizontal", "筛选", f.repos.isNotEmpty() || f.onlyIssue || f.prios.size < 3, openSheet)
     }
 }

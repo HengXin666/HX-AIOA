@@ -131,7 +131,7 @@ class TodoUi(
                 undoRoll = { spaces.undoRoll(r) },
             ) { seq -> picked = null; onJump(r.channel, seq) }
         }
-        editing?.let { r -> TodoEdit(r, areasOf(rows), fresh = rows.none { it.channel == r.channel && it.id == r.id }, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
+        editing?.let { r -> TodoEdit(r, areasOf(rows), pool = rows, fresh = rows.none { it.channel == r.channel && it.id == r.id }, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
     }
 }
 

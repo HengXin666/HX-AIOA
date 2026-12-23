@@ -64,6 +64,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TodoRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.proto.afterError
 import java.util.Calendar
 import java.util.TimeZone
 import androidx.compose.material3.Text as M3Text
@@ -78,16 +80,19 @@ private const val EVENING = 18
 private const val MORNING = 9
 
 /**
- * 新建或编辑待办: 标题, 说明, 分区, 优先级, 星标, 截止 (快捷 + 日期时间), 提醒, 闹钟响铃, 周期。
+ * 新建或编辑待办: 标题, 说明, 分区, 优先级, 星标, 前置 (#1100, 从 pool 里同群没结束的选), 截止 (快捷 + 日期时间), 提醒, 闹钟响铃, 周期。
  * 开提醒时顺带检查通知 / 精确闹钟 / 全屏提醒权限, 缺哪个给一个去开的入口。save 拿到 (改后的待办, 是否新建)。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> Unit, save: (Pair<TodoRow, Boolean>) -> Unit) {
+fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, pool: List<TodoRow> = emptyList(), close: () -> Unit, save: (Pair<TodoRow, Boolean>) -> Unit) {
     val c = Aioa.colors
     var r by remember(start.id) { mutableStateOf(start) }
     var customArea by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var afterOpen by remember { mutableStateOf(false) }
+    val group = remember(pool, start.channel) { pool.filter { it.channel == start.channel } }
+    val afterErr = afterError(group, r.id, r.after)
     Sheet(close) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -111,6 +116,9 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
             }
             Label("优先级")
             KitSegment(PRIO_CHOICES.map { it.first }, r.prio, { p -> PRIO_CHOICES.first { it.first == p }.second }, { r = r.copy(prio = it) })
+            Label("前置")
+            AfterRow(group, r, afterOpen, { afterOpen = !afterOpen }) { t -> r = r.copy(after = if (t.id in r.after) r.after - t.id else r.after + t.id) }
+            afterErr?.let { Paragraph(it, c.danger, 12) }
             Label("截止")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val evening = at(0, EVENING)
@@ -140,11 +148,30 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
                     Paragraph("勾完成后自动排到下一期 (如每月交电费), 不用每次新建。", c.textSecondary, 12)
                 }
             }
-            val ok = r.title.isNotBlank()
+            val ok = r.title.isNotBlank() && afterErr == null
             HxButton(if (fresh) "新建" else "保存", { save(r.copy(title = r.title.trim()) to fresh); close() }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = ok)
         }
     }
     if (picking) DueDialog(r.due, { picking = false }) { r = withDue(r, it) }
+}
+
+/**
+ * 前置一行: 次行写选了哪些, 点开就地列出同群没结束的待办勾选; 会成环的 (等着它的后续) 不列, 已选的总在列表里好取消。
+ */
+@Composable
+private fun AfterRow(group: List<TodoRow>, r: TodoRow, open: Boolean, toggle: () -> Unit, pick: (TodoRow) -> Unit) {
+    val choices = remember(group, r.id, r.after) {
+        group.filter { t -> t.id != r.id && (t.id in r.after || (!t.finished && afterError(group, r.id, listOf(t.id)) == null)) }
+    }
+    val names = group.filter { it.id in r.after }.map { it.title }
+    KitRowGroup {
+        KitRow(
+            if (r.after.isEmpty()) "不等别的待办" else "等 ${r.after.size} 条做完",
+            names.joinToString("、").ifEmpty { "做完这些才排进接下来" },
+            lead = { GlassGlyph("link") }, open = open, onClick = toggle,
+        )
+        if (open) TodoAfterPick(choices, r.after, pick)
+    }
 }
 
 /** 设截止: 第一次设时默认提前 15 分钟提醒, 改时间不动已选的提醒。 */

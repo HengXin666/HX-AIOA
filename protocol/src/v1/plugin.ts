@@ -111,6 +111,8 @@ export type TodoPriority = (typeof TODO_PRIORITIES)[number];
 export const MAX_TODOS = 500;
 export const MAX_TODO_NOTE = 2000;
 export const MAX_TODO_BATCH = 50;
+// 先后依赖 (#1100): 一条待办最多挂几个前置
+export const MAX_TODO_AFTER = 20;
 export const TODO_SYNC_TOPIC = "todos";
 // 分区 (#105): 生活, 开发这类自由文字; 不填时开发类 (关联了仓库) 归 "开发", 其余归 "未分区"
 export const MAX_TODO_AREA = 20;
@@ -161,6 +163,10 @@ export type TodoItem = {
   leadId?: string;
   who?: string;
   link?: string;
+  // 先后依赖 (#1100): 前置待办的 id (同群, 不带群前缀); 不存在或已删的视为已满足
+  after?: string[];
+  // 同一件事并到整理员 / App 那条上时, 派活方自己的活 id, 只由服务端写
+  bid?: string;
 };
 export type TodoGh = { state: "open" | "closed"; comments: number; parent?: number; subs?: number; title?: string; synced: number };
 export type TodoInput = {
@@ -181,9 +187,11 @@ export type TodoInput = {
   every?: TodoEvery | null;
   who?: string | null;
   link?: string | null;
+  after?: string[] | null;
   // 只由服务端按外接令牌写, parseTodoInput 不收
   lead?: string;
   leadId?: string;
+  bid?: string;
 };
 export type TodoList = { todos: TodoItem[] };
 
@@ -247,6 +255,13 @@ export function parseTodoInput(raw: unknown): TodoInput | string {
     if (raw.parent === raw.id) return "parent 不能是自己";
     out.parent = raw.parent as string | null;
   }
+  if (raw.after !== undefined) {
+    if (raw.after !== null) {
+      const err = afterShapeError(raw.id, raw.after);
+      if (err) return err;
+    }
+    out.after = raw.after === null ? null : [...new Set(raw.after as string[])];
+  }
   if (raw.src !== undefined) {
     if (raw.src !== null && !(typeof raw.src === "number" && Number.isInteger(raw.src) && raw.src > 0)) return "src 必须是消息 seq";
     out.src = raw.src as number | null;
@@ -278,6 +293,14 @@ export function planError(k: string, v: unknown): string | null {
     default:
       return null;
   }
+}
+
+/** after 的形状: 待办 id 数组, 不含自己, 不超过上限; 成环由写入端按整群查 (todo-next.ts afterError)。 */
+export function afterShapeError(id: string, v: unknown): string | null {
+  if (!Array.isArray(v) || !v.every((x) => typeof x === "string" && ID_RE.test(x))) return "after 是前置待办 id 的数组";
+  if (new Set(v).size > MAX_TODO_AFTER) return `after 最多 ${MAX_TODO_AFTER} 个前置`;
+  if (v.includes(id)) return "after 不能含自己";
+  return null;
 }
 
 export const TODO_PLAN_KEYS = ["area", "due", "remind", "alarm", "star", "every"] as const;

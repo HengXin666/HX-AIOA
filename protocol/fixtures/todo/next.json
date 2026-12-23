@@ -1,0 +1,311 @@
+{
+  "说明": "#1100 先后依赖与「接下来」: protocol 单测 (server/test/todo-next.test.ts) 与安卓单测读同一份; items 是输入, flow 是 todoFlow 的期望, next 是 nextOrder 的 id 顺序, afterError 是写前置时的整群校验 (error 为 null 表示通过)",
+  "items": [
+    {
+      "id": "a",
+      "title": "待办 a",
+      "state": "open",
+      "prio": 2,
+      "created": 1,
+      "updated": 1
+    },
+    {
+      "id": "b",
+      "title": "待办 b",
+      "state": "doing",
+      "prio": 3,
+      "created": 2,
+      "updated": 2
+    },
+    {
+      "id": "c",
+      "title": "待办 c",
+      "state": "open",
+      "prio": 2,
+      "created": 3,
+      "updated": 3,
+      "after": [
+        "a"
+      ]
+    },
+    {
+      "id": "d",
+      "title": "待办 d",
+      "state": "open",
+      "prio": 2,
+      "created": 4,
+      "updated": 4,
+      "after": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "id": "e",
+      "title": "待办 e",
+      "state": "done",
+      "prio": 2,
+      "created": 5,
+      "updated": 5
+    },
+    {
+      "id": "f",
+      "title": "待办 f",
+      "state": "open",
+      "prio": 2,
+      "created": 6,
+      "updated": 6,
+      "after": [
+        "ghost"
+      ]
+    },
+    {
+      "id": "g",
+      "title": "待办 g",
+      "state": "hold",
+      "prio": 2,
+      "created": 7,
+      "updated": 7,
+      "after": [
+        "a"
+      ]
+    },
+    {
+      "id": "h",
+      "title": "待办 h",
+      "state": "open",
+      "prio": 3,
+      "created": 8,
+      "updated": 8,
+      "star": true
+    },
+    {
+      "id": "i",
+      "title": "待办 i",
+      "state": "open",
+      "prio": 2,
+      "created": 9,
+      "updated": 9,
+      "due": 5000
+    },
+    {
+      "id": "j",
+      "title": "待办 j",
+      "state": "open",
+      "prio": 2,
+      "created": 10,
+      "updated": 10,
+      "due": 3000
+    },
+    {
+      "id": "k",
+      "title": "待办 k",
+      "state": "open",
+      "prio": 1,
+      "created": 11,
+      "updated": 11
+    },
+    {
+      "id": "l",
+      "title": "待办 l",
+      "state": "dropped",
+      "prio": 2,
+      "created": 12,
+      "updated": 12
+    },
+    {
+      "id": "m",
+      "title": "待办 m",
+      "state": "open",
+      "prio": 2,
+      "created": 13,
+      "updated": 13,
+      "after": [
+        "l"
+      ]
+    },
+    {
+      "id": "n",
+      "title": "待办 n",
+      "state": "open",
+      "prio": 2,
+      "created": 14,
+      "updated": 14,
+      "after": [
+        "n"
+      ]
+    },
+    {
+      "id": "o",
+      "title": "待办 o",
+      "state": "open",
+      "prio": 2,
+      "created": 0,
+      "updated": 0
+    }
+  ],
+  "flow": {
+    "a": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": [
+        "c",
+        "d",
+        "g"
+      ]
+    },
+    "b": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "c": {
+      "status": "blocked",
+      "waiting": [
+        "a"
+      ],
+      "unlocks": []
+    },
+    "d": {
+      "status": "blocked",
+      "waiting": [
+        "a"
+      ],
+      "unlocks": []
+    },
+    "e": {
+      "status": "done",
+      "waiting": [],
+      "unlocks": []
+    },
+    "f": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "g": {
+      "status": "hold",
+      "waiting": [
+        "a"
+      ],
+      "unlocks": []
+    },
+    "h": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "i": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "j": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "k": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "l": {
+      "status": "done",
+      "waiting": [],
+      "unlocks": []
+    },
+    "m": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "n": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    },
+    "o": {
+      "status": "next",
+      "waiting": [],
+      "unlocks": []
+    }
+  },
+  "next": [
+    "b",
+    "h",
+    "j",
+    "i",
+    "k",
+    "a",
+    "o",
+    "f",
+    "m",
+    "n"
+  ],
+  "afterError": [
+    {
+      "id": "a",
+      "after": [
+        "a"
+      ],
+      "error": "after 不能含自己"
+    },
+    {
+      "id": "a",
+      "after": [
+        "c"
+      ],
+      "error": "前置成环: a -> c -> a"
+    },
+    {
+      "id": "e",
+      "after": [
+        "d"
+      ],
+      "error": "前置成环: e -> d -> e"
+    },
+    {
+      "id": "a",
+      "after": [
+        "ghost"
+      ],
+      "error": null
+    },
+    {
+      "id": "new",
+      "after": [
+        "c",
+        "d"
+      ],
+      "error": null
+    },
+    {
+      "id": "x",
+      "after": [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20"
+      ],
+      "error": "after 最多 20 个前置"
+    }
+  ]
+}

@@ -25,6 +25,8 @@ test("boardText: 按派活方分组, 自己标 (我), 已完成打 [x]", () => {
 test("boardItem: 只带给了的字段, 坏状态与缺 id 报错", () => {
   assert.deepEqual(boardItem({ state: "doing", who: "我" }, ["a1", "做", "看板"]), { id: "a1", title: "做 看板", state: "doing", who: "我" });
   assert.deepEqual(boardItem({ issue: "12", repo: "o/r" }, ["a1"]), { id: "a1", repo: "o/r", issue: 12 });
+  assert.deepEqual(boardItem({ after: "t-1,t-2" }, ["a1"]), { id: "a1", after: ["t-1", "t-2"] });
+  assert.deepEqual(boardItem({ after: "" }, ["a1"]), { id: "a1", after: null });
   assert.throws(() => boardItem({ state: "dropped" }, ["a1"]));
   assert.throws(() => boardItem({}, []));
 });

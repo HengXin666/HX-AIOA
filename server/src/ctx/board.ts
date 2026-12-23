@@ -1,5 +1,5 @@
-import { BOARD_GROUP, BOARD_MINE_Q, MAX_BOARD_BATCH, TODO_PLUGIN, boardItemOf, boardTodoId, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput } from "@hx-aioa/protocol";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
+import { BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, TODO_PLUGIN, boardItemOf, boardTodoId, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { syncTodos } from "../plugins/api-todos";
@@ -34,6 +34,26 @@ export async function boardRead(c: CtxReq): Promise<Response> {
 /** 盖章: 行 id 加派活方前缀, 派活方名字与令牌 id 由服务端写, Agent 写不了别人那组。 */
 export const stamp = (g: CtxGrant, i: TodoInput): TodoInput => ({ ...i, id: boardTodoId(g.id, i.id), lead: g.name, leadId: g.id });
 
+type Todos = ReturnType<typeof store>;
+// 并到别的行时只带派活方管的几项, 标题与说明归那条原来的写入方 (#1100)
+const MERGE_KEYS = ["state", "who", "link", "lead", "leadId", "after"] as const;
+
+/**
+ * 同一件事只留一条 (#1100): 已并过的按 bid 写回那条; 新活带 repo+issue 而群里已有整理员 / App 的同号行, 并到那条上记 bid;
+ * 那条已由别的派活方在派就拒。
+ */
+function merged(rows: ReturnType<Todos["list"]>, g: CtxGrant, i: TodoInput): TodoInput {
+  const bid = i.id.slice(boardTodoId(g.id, "").length);
+  const hit = rows.find((t) => t.bid === bid && t.leadId === g.id);
+  if (!hit && (rows.some((t) => t.id === i.id) || !i.repo || !i.issue)) return i;
+  const t = hit ?? rows.find((x) => x.repo === i.repo && x.issue === i.issue && !x.id.startsWith(BOARD_ROW_PREFIX));
+  if (!t) return i;
+  if (t.leadId && t.leadId !== g.id) throw new ApiFail(409, CODE_CONFLICT, `这件事 (待办 ${t.id}) 已由 ${t.lead} 在派`);
+  const out: TodoInput = { id: t.id, bid };
+  for (const k of MERGE_KEYS) if (i[k] !== undefined) (out as Record<string, unknown>)[k] = i[k];
+  return out;
+}
+
 /** POST /ctx/board {items} (#1062): 要 send; 只写自己那组, 没有删除 (清除只归主人)。切点 todo.board.write。 */
 export async function boardWrite(c: CtxReq): Promise<Response> {
   const b = ((await readJson(c.req)) ?? {}) as Partial<BoardWrite>;
@@ -50,7 +70,9 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   if (out.deny) throw new ApiFail(403, CODE_FORBIDDEN, out.deny);
   const own = boardTodoId(c.grant.id, "");
   if (out.inputs.some((x) => !x.id.startsWith(own))) throw new ApiFail(403, CODE_FORBIDDEN, "只能写自己那组");
-  const w = todos.upsert(BOARD_GROUP, out.inputs, Date.now(), c.grant.uid);
+  // 一次请求只扫一遍本群 (每群至多 500 行), 并条与写入共用
+  const rows = todos.list(BOARD_GROUP, c.grant.uid);
+  const w = todos.upsert(BOARD_GROUP, out.inputs.map((i) => merged(rows, c.grant, i)), Date.now(), c.grant.uid, rows);
   if (typeof w === "string") throw new ApiFail(400, CODE_BAD_REQUEST, w);
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
   return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id) ?? []) } satisfies BoardList);

@@ -120,7 +120,7 @@ function scoped(c: ReqCtx, t: Target, id: string, next?: unknown): boolean {
 function fixBody(c: ReqCtx, t: Target, id: string, body: unknown): unknown {
   if (!t.hooks?.fix) return body;
   const prev = c.core.pdata.get(t.acct, t.plugin, t.coll.id, id);
-  return t.hooks.fix(prev && !prev.deleted ? prev.body : null, body, id);
+  return t.hooks.fix(prev && !prev.deleted ? prev.body : null, body, id, { core: c.core, acct: t.acct });
 }
 // 行所在的群是否在 key 的白名单里; 不按群限制或不限范围时恒为真
 const inScope = (t: Target, body: unknown): boolean => !t.scope || (t.scope as string[]).some((p) => globMatch(p, channelOf(t, body) ?? ""));

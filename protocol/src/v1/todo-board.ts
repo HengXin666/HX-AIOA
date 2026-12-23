@@ -13,18 +13,19 @@ export const BOARD_STATES: readonly TodoState[] = TODO_STATES.filter((s) => s !=
 export const BOARD_MINE_Q = "mine";
 
 export const boardTodoId = (leadId: string, id: string): string => `${BOARD_ROW_PREFIX}${leadId}.${id}`;
-/** 看板行的活 id (去掉派活方前缀); 不是看板行返回 null。 */
-export function boardLocalId(t: Pick<TodoItem, "id" | "leadId">): string | null {
+/** 看板行的活 id (去掉派活方前缀; 并进整理员 / App 那条的认 bid); 不是看板行返回 null。 */
+export function boardLocalId(t: Pick<TodoItem, "id" | "leadId" | "bid">): string | null {
+  if (t.bid && t.leadId) return t.bid;
   const p = t.leadId ? `${BOARD_ROW_PREFIX}${t.leadId}.` : "";
   return p && t.id.startsWith(p) ? t.id.slice(p.length) : null;
 }
 
 // 读到的一条: mine 是这条归读的这把令牌
-export type BoardItem = Pick<TodoItem, "title" | "state" | "note" | "repo" | "issue" | "who" | "link" | "updated" | "doneAt"> & { id: string; lead: string; leadId: string; mine: boolean };
+export type BoardItem = Pick<TodoItem, "title" | "state" | "note" | "repo" | "issue" | "who" | "link" | "updated" | "doneAt" | "after"> & { id: string; lead: string; leadId: string; mine: boolean };
 export type BoardList = { items: BoardItem[] };
 export type BoardWrite = { items: unknown[] };
 
-const BOARD_KEYS = ["id", "title", "state", "note", "repo", "issue", "who", "link"] as const;
+const BOARD_KEYS = ["id", "title", "state", "note", "repo", "issue", "who", "link", "after"] as const;
 const ID_RE = new RegExp(`^[\\w-]{1,${MAX_BOARD_ID}}$`);
 
 /** Agent 写的一条: 只收看板认的字段, 状态不能是放弃; id 是派活方自己的活 id, 落库前由服务端加前缀。 */
@@ -42,6 +43,6 @@ export function parseBoardInput(raw: unknown): TodoInput | string {
 export function boardItemOf(t: TodoItem, reader: string): BoardItem | null {
   const id = boardLocalId(t);
   if (id === null || !t.lead || !t.leadId) return null;
-  const { title, state, note, repo, issue, who, link, updated, doneAt } = t;
-  return { id, title, state, lead: t.lead, leadId: t.leadId, mine: t.leadId === reader, updated, ...(note ? { note } : {}), ...(repo ? { repo } : {}), ...(issue ? { issue } : {}), ...(who ? { who } : {}), ...(link ? { link } : {}), ...(doneAt ? { doneAt } : {}) };
+  const { title, state, note, repo, issue, who, link, updated, doneAt, after } = t;
+  return { id, title, state, lead: t.lead, leadId: t.leadId, mine: t.leadId === reader, updated, ...(note ? { note } : {}), ...(repo ? { repo } : {}), ...(issue ? { issue } : {}), ...(who ? { who } : {}), ...(link ? { link } : {}), ...(doneAt ? { doneAt } : {}), ...(after?.length ? { after } : {}) };
 }

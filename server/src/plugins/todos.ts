@@ -1,4 +1,4 @@
-import { todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { afterError, todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import { PDataStore } from "./pdata";
 import { migrateTodo, type Tx } from "./todo-migrate";
 import { rollTodo } from "./todo-plan";
@@ -20,10 +20,29 @@ export function normTodo(prev: TodoBody | null, next: TodoBody, now = Date.now()
   else out.doneAt = prev?.state === DONE ? (prev.doneAt ?? out.doneAt ?? now) : now;
   if (prev?.gh && prev.repo === out.repo && prev.issue === out.issue) out.gh = prev.gh;
   else delete out.gh;
+  // bid 只由看板并进来时写 (TodoStore.upsert), 别处写的不算
+  if (prev?.bid) out.bid = prev.bid;
+  else delete out.bid;
   // 周期待办刚完成: 推到下一期 (回到 open, 不留 doneAt), 免得每期都手动新建
   // 新建时就是完成的不推 (导入旧数据, 或建错了)
   if (out.state === DONE && prev && prev.state !== DONE && out.every && out.due) return rollTodo(out, now);
   return out;
+}
+
+// CLI 认 "的待办 <id>, 一件事只留一条" 提示改用 todo set
+export const dupError = (repo: string, issue: number, id: string): string => `本群已有 ${repo}#${issue} 的待办 ${id}, 一件事只留一条, 改那一条`;
+
+export const todosIn = (pdata: PDataStore, acct: string, grp: string): TodoItem[] => pdata.withPrefix(acct, TODO_PLUGIN, TODO_COLL, `${grp}:`).flatMap((it) => todoOf(it, grp) ?? []);
+
+/** 写一行前的整群约束 (#1100): 新关联的 repo#issue 不能与同群别的行重, 改了的前置不能成环; 返回错误文字。 */
+export function todoGuard(group: () => TodoItem[], id: string, prev: TodoBody | null, body: TodoBody): string | null {
+  const pair = !!body.repo && !!body.issue && !(prev?.repo === body.repo && prev.issue === body.issue);
+  const after = !!body.after?.length && JSON.stringify(prev?.after) !== JSON.stringify(body.after);
+  if (!pair && !after) return null;
+  const items = group();
+  const twin = pair ? items.find((t) => t.id !== id && t.repo === body.repo && t.issue === body.issue) : undefined;
+  if (twin) return dupError(body.repo!, body.issue!, twin.id);
+  return after ? afterError(items, id, body.after!) : null;
 }
 
 const live = (it: PDataItem | null): TodoBody | null => (it && !it.deleted ? (it.body as TodoBody) : null);
@@ -45,7 +64,7 @@ export class TodoStore {
   }
 
   list(grp: string, acct = this.owner()): TodoItem[] {
-    return this.rows(`${grp}:`, acct).flatMap((it) => todoOf(it, grp) ?? []);
+    return todosIn(this.pdata, acct, grp);
   }
 
   get(grp: string, id: string, acct = this.owner()): TodoItem | null {
@@ -54,8 +73,10 @@ export class TodoStore {
   }
 
   /** 按 id 合并; 返回错误文字或改后的条目, 内容没变的不写库。 */
-  upsert(grp: string, inputs: TodoInput[], now = Date.now(), acct = this.owner()): TodoWrite | string {
-    const have = new Set(this.list(grp, acct).map((t) => t.id));
+  upsert(grp: string, inputs: TodoInput[], now = Date.now(), acct = this.owner(), pre?: TodoItem[]): TodoWrite | string {
+    // 整群只读一遍 (调用方已读过就传 pre); 本批写过的行就地换进去, 重号与成环校验看得到前面几条 (#1100)
+    const items = pre ? [...pre] : this.list(grp, acct);
+    const have = new Set(items.map((t) => t.id));
     const fresh = inputs.filter((i) => !have.has(i.id));
     if (have.size + fresh.length > MAX_TODOS) return `每个群最多 ${MAX_TODOS} 条待办, 先删掉一些已完成的`;
     if (fresh.some((i) => !i.title)) return "新增待办需要 title";
@@ -69,18 +90,23 @@ export class TodoStore {
       if (i.title !== undefined) next.title = i.title;
       if (i.state !== undefined) next.state = i.state;
       if (i.prio !== undefined) next.prio = i.prio;
-      for (const k of ["note", "src", "repo", "issue", "parent", "who", "link", "lead", "leadId", ...TODO_PLAN_KEYS] as const) {
+      for (const k of ["note", "src", "repo", "issue", "parent", "who", "link", "lead", "leadId", "after", ...TODO_PLAN_KEYS] as const) {
         if (i[k] === null) delete next[k];
         else if (i[k] !== undefined) (next as Record<string, unknown>)[k] = i[k];
       }
       const body = normTodo(old, next, now);
+      if (i.bid) body.bid = i.bid;
       if (old && JSON.stringify(old) === JSON.stringify(body)) continue;
-      const bad = checkTodoBody(rid, body);
+      const bad = checkTodoBody(rid, body) ?? todoGuard(() => items, i.id, old, body);
       if (bad) return bad;
       const r = this.pdata.put(acct, TODO_PLUGIN, TODO_COLL, rid, cur?.ver ?? 0, body, now);
       if ("error" in r) return r.error;
       if (!("ok" in r)) return "待办正被别处修改, 请重试";
-      out.todos.push(todoOf(r.ok)!);
+      const done = todoOf(r.ok)!;
+      const at = items.findIndex((t) => t.id === done.id);
+      if (at < 0) items.push(done);
+      else items[at] = done;
+      out.todos.push(done);
       out.rev = r.ok.rev;
     }
     return out;

@@ -28,7 +28,7 @@ private val SECTIONS = listOf(
 fun TodoLeadBoardShot(clearing: String? = "e") {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
-        Tabs(listOf(TabItem("LEAD", "派活方", "users"), TabItem("STATE", "看板", "square-kanban"), TabItem("AREA", "分区", "layers"), TabItem("DUE", "截止", "alarm-clock")), "LEAD", {}, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+        KitSegment(listOf("接下来", "派活方", "看板", "列表"), "派活方", { it }, {}, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fill = true)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SECTIONS.forEach { s ->
                 Text("${s.lead}  ${s.doing.size} 在做 · ${s.done.size} 完成", c.text, 15, weight = FontWeight.SemiBold)

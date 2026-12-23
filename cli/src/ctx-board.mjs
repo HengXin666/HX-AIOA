@@ -3,12 +3,13 @@
 //   GET  /api/v1/ctx/board[?mine=1]   要 read, 回 { items: [{ id, title, state, lead, leadId, mine, who?, link?, ... }] }
 //   POST /api/v1/ctx/board {items}     要 send, 只写自己那组 (派活方按令牌盖章), 没有删除
 import { ApiError } from "./http.mjs";
+import { parseAfter } from "./todo.mjs";
 
 // 来源 protocol/src/v1/todo-board.ts PATH_CTX_BOARD / BOARD_STATES
 export const PATH_BOARD = "/api/v1/ctx/board";
 const STATES = ["open", "doing", "hold", "done"];
 const LABEL = { open: "待进行", doing: "进行中", hold: "挂起", done: "已完成" };
-const HINT = "用法: hxaioa ctx board [--mine] [--json] | ctx board set <id> [标题] [--state doing|done|open|hold] [--who 谁在做] [--link https://...] [--note 说明] [--repo o/r --issue N]";
+const HINT = "用法: hxaioa ctx board [--mine] [--json] | ctx board set <id> [标题] [--state doing|done|open|hold] [--who 谁在做] [--link https://...] [--note 说明] [--repo o/r --issue N] [--after 同群待办 id,id]";
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 
 /** 给人读: 按派活方分组, 每组先在做后已完成; 自己那组标 (我)。 */
@@ -31,6 +32,7 @@ export function boardItem(v, [id, ...title]) {
   if (title.length) item.title = title.join(" ");
   for (const k of ["state", "who", "link", "note", "repo"]) if (v[k] !== undefined) item[k] = v[k];
   if (v.issue !== undefined) item.issue = Number(v.issue);
+  if (v.after !== undefined) item.after = parseAfter(v.after).length ? parseAfter(v.after) : null;
   return item;
 }
 
@@ -47,4 +49,5 @@ export async function board(call, cfg, v, [sub, ...args]) {
 }
 
 export const BOARD_USAGE = `  hxaioa ctx board [--mine]            任务看板: 各派活方手头的活与已完成的 (要 read); --mine 只看自己那组
-  hxaioa ctx board set <id> [标题] [--state doing|done] [--who 谁在做] [--link url]   写自己那组 (要 send), 同 id 再写就是更新; 已完成的由主人勾选清除, Agent 不删`;
+  hxaioa ctx board set <id> [标题] [--state doing|done] [--who 谁在做] [--link url] [--repo o/r --issue N] [--after id,id]
+                                       写自己那组 (要 send), 同 id 再写就是更新; 带 repo+issue 而群里已有同号待办时并到那条上; --after 是先做完的同群待办 id; 已完成的由主人勾选清除, Agent 不删`;
