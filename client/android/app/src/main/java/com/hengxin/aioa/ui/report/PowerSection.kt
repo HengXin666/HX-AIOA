@@ -9,12 +9,12 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.PowerModel
 import com.hengxin.aioa.data.PowerParts
 import com.hengxin.aioa.data.WeekReport
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.StackBars
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.StackBars
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.hxPalette
 
 // 周报耗电块 (#142): 只算本 App, 按 CPU / 流量 / 唤醒 / 前台时长估算; 整机电量只留一行做参考
 

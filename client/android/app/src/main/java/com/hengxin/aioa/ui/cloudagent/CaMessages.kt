@@ -6,14 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatNote
 import com.hengxin.aioa.kit.ChatToolCard
 import com.hengxin.aioa.kit.ChatToolState
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.chat.MarkdownText
 import com.hengxin.aioa.ui.chat.MdColors
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
 
 // 云 Agent 消息的正文 (对照 Web Messages.tsx): 经 ChatRoomHandler.content 画在组件库气泡里, 颜色跟气泡前景走。
 // 自己的按 Markdown 显示; 回复按块渲染 (正文, 工具卡片, 状态, 错误); 附件在最后

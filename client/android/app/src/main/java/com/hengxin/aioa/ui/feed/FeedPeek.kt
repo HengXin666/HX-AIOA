@@ -8,11 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.browser.Browser
-import com.hengxin.aioa.kit.KitImageLoader
-import com.hengxin.aioa.kit.LocalKitImages
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.KitImageLoader
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.ui.cloudagent.CaMediaLoader
+import com.hengxin.hxui.LocalKitImages
+import com.hengxin.hxui.Sheet
 
 /**
  * 点卡片先出的过渡层 (底部弹层, 切点 ui.feed.expand 的安卓 core: 实现): 内容是 pages 的 FeedPeekBody (截图测的是同一份);

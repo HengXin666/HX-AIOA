@@ -11,20 +11,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitField
-import com.hengxin.aioa.kit.KitFieldType
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CheckItem
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitField
+import com.hengxin.hxui.KitFieldType
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitTone
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.Sheet
-import com.hengxin.aioa.kit.SheetHeader
-import com.hengxin.aioa.kit.TextDialog
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.Sheet
+import com.hengxin.hxui.SheetHeader
+import com.hengxin.hxui.TextDialog
 
 /** 一条规则的弹层: 动作与消息类型用菜单, 其余每个字段一行显示当前值, 点开单字段对话框; 改动即时写回草稿, 页头保存才提交; 删除这条要二次确认。 */
 @Composable

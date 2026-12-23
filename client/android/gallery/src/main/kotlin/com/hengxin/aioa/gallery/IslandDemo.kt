@@ -29,23 +29,23 @@ import com.hengxin.aioa.kit.WsGroup
 import com.hengxin.aioa.kit.WsProject
 import com.hengxin.aioa.kit.WsTree
 import com.hengxin.aioa.kit.WsTab
-import com.hengxin.aioa.kit.KitTab
-import com.hengxin.aioa.kit.KitTabs
+import com.hengxin.hxui.KitTab
+import com.hengxin.hxui.KitTabs
 import com.hengxin.aioa.kit.WorkspaceTree
-import com.hengxin.aioa.kit.CONTENT_LAYER
-import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.glassBackdrop
-import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.liuliShadow
+import com.hengxin.hxui.CONTENT_LAYER
+import com.hengxin.hxui.Liuli
+import com.hengxin.hxui.glassBackdrop
+import com.hengxin.hxui.liuli
+import com.hengxin.hxui.liuliShadow
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
-import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.hxui.PAGE_MARGIN
 import com.hengxin.aioa.kit.QuickAction
 import com.hengxin.aioa.kit.QuickMenu
 import com.hengxin.aioa.kit.SearchCapsule
-import com.hengxin.aioa.kit.SheetHeader
-import com.hengxin.aioa.kit.SheetSurface
+import com.hengxin.hxui.SheetHeader
+import com.hengxin.hxui.SheetSurface
 
 private val PHONE_W = 390.dp
 private val PHONE_H = 760.dp

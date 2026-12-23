@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.ProgressCard
 import com.hengxin.aioa.proto.ProgressCards
 import com.hengxin.aioa.ui.chat.ProgressCardView
+import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONArray
 import java.io.File

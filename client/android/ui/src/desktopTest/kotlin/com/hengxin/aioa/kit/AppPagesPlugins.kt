@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/settings/PluginsPage.kt 的空态与报错 (#925 安卓片), 数据是假的; 页面结构改了同步这里
 private const val PLUGINS_INTRO = "插件把一种玩法打包分发: 一个群 + 一个云 Agent (提示词) + 一个工作台面板, 数据归启用它的账号。不在手机上运行代码, 云 Agent 在它自己的环境里跑。"

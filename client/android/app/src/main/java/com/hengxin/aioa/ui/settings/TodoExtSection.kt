@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.rememberKitCopy
+import com.hengxin.hxui.rememberKitCopy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -16,8 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitSegment
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date

@@ -6,11 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TodoFold
 import com.hengxin.aioa.kit.TodoLine
 import com.hengxin.aioa.kit.TodoRow
-import com.hengxin.aioa.kit.TreePath
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.TreePath
 import kotlinx.coroutines.delay
 
 /** 倒计时用的 "现在": 看板等每分钟换一次, 只让读它的行重组, 列表不重建 (滚动位置不丢)。 */

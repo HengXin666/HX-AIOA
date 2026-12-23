@@ -1,5 +1,7 @@
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
+
 // GitHub 页复刻 (AppPagesGithub.kt) 与图表截图共用的假数据
 val GH_HEAT: List<Int> = List(140) { i -> if (i < 3) -1 else listOf(0, 1, 0, 2, 3, 0, 4, 1, 0, 2)[(i * 7 + i / 5) % 10] }
 val GH_PR_STACKS: List<List<Float>> = List(14) { i -> listOf((i % 3).toFloat(), ((i + 1) % 2).toFloat(), if (i == 5) 1f else 0f) }

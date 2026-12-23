@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,14 +27,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTagChip
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTagChip
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.Text as KText
 import com.hengxin.aioa.proto.FeedBasis
 import com.hengxin.aioa.proto.FeedRel
 import com.hengxin.aioa.proto.FeedRels

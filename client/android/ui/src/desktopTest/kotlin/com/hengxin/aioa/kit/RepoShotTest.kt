@@ -25,6 +25,7 @@ import com.hengxin.aioa.proto.MappingLevel
 import com.hengxin.aioa.proto.Repo
 import com.hengxin.aioa.proto.RepoRef
 import com.hengxin.aioa.proto.RepoSource
+import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 import kotlin.test.assertEquals

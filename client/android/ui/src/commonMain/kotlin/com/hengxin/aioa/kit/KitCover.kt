@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 封面卡与封面 (对齐 HX-UI CoverCard / TextCover / TrendCover, v2.27.0, #874): 封面墙上的一张卡 = 封面 + 至多两行标题 + 一行灰色元信息,
 // 整卡一个点按 (长按给调用方出菜单); 不放标签, 徽章, 按钮。没图的条目用大字封面或走势封面 (大字 + 说明 + 底部无轴面积走势), 图形画终态不做入场动画。

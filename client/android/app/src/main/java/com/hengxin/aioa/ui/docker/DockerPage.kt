@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.docker
 
-import com.hengxin.aioa.kit.KitChips
+import com.hengxin.hxui.KitChips
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,15 +20,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitNotice
 import com.hengxin.aioa.kit.KitPage
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.StateBody
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.StateBody
 import com.hengxin.aioa.proto.HostCard
 import com.hengxin.aioa.ui.term.DK_PROBE_MIN
 import com.hengxin.aioa.ui.term.DkContainer

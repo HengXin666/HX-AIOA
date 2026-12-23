@@ -1,13 +1,13 @@
 package com.hengxin.aioa.ui.agents
 
-import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.hxui.HomeSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
 import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.compose.runtime.Composable
@@ -18,11 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HomeRow
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.hxPalette
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage

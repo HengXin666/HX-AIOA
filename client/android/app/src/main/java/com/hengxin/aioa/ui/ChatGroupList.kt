@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.hxItem
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.KitMenuBox
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Field
+import com.hengxin.hxui.hxItem
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.KitMenuBox
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.Field
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -15,14 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Alignment
-import com.hengxin.aioa.kit.TopBarRound
+import com.hengxin.hxui.TopBarRound
 import com.hengxin.aioa.ui.bus.BusConvRow
 import com.hengxin.aioa.kit.PinFold
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.enter
+import com.hengxin.hxui.enter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

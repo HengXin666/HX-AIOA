@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import com.hengxin.hxui.*
 import kotlin.test.Test
 
 // 云 Agent 账号分组 (app AccountGroups) 的组合形状: app 的页面跑不了桌面单测, 这里照它的循环写一份, 点分组头只重组这一层

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.ui.chat.MsgCardView
+import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONArray
 import org.json.JSONObject

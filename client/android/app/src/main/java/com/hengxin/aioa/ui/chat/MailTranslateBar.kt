@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.Sheet
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,9 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Icon
 
 private const val WAN = 10000.0
 

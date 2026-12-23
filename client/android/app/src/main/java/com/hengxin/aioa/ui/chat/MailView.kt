@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.KitChips
+import com.hengxin.hxui.KitChips
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -30,14 +30,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.LocalLiuli
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.LocalLiuli
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.TopBarRound
+import com.hengxin.hxui.page
+import com.hengxin.hxui.pressable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

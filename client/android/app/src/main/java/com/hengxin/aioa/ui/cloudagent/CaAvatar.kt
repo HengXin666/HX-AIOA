@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.hxui.chartPalette
 import android.content.Context
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -36,7 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.mascotPainter
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 
 // 账号头像 (#187, 对照 Web Avatar.tsx): 看板娘的 12 张 Q 版头像, 每个账号按 id 固定一张 (与 Web 同一个哈希);
 // 用户在信息页换的只记在本机 (界面偏好)。状态叠在图上: 工作中是动图 (外圈彩色光环转, 人物轻晃, 右上三点跳), 出错红点, 离线变灰

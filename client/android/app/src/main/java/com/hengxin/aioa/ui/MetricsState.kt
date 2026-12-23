@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import com.hengxin.aioa.proto.HostCard
 import com.hengxin.aioa.proto.MetricPoint
 import com.hengxin.aioa.proto.ProbeHost

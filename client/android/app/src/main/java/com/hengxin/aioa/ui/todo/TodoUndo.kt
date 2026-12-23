@@ -1,13 +1,13 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.liuliShadow
-import com.hengxin.aioa.kit.LiuliWeight
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.liuli
+import com.hengxin.hxui.liuliShadow
+import com.hengxin.hxui.LiuliWeight
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Text as KText
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,8 +16,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.ui.SpacesState
 import kotlinx.coroutines.delay
 

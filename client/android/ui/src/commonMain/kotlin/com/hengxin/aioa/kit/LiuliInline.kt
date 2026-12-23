@@ -1,6 +1,7 @@
 // HX-UI: 无对应件。气泡里的行内 Markdown 与 @ (qqnt-liuli-theme renderer/index.js llInlineMarkdown / llAtPass, assets/markdown.css): 行内代码胶囊, 粗体, 斜体, 删除线, 剧透, @别人 / @我。
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background

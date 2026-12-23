@@ -1,14 +1,14 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
 import com.hengxin.aioa.ui.clipCopy
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,9 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.browser.Browser
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.ui.settings.SwitchRow
 import kotlinx.coroutines.launch
 
@@ -95,8 +95,8 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
                 c.textSecondary, 12, modifier = Modifier.padding(SHEET_PAD.dp, 4.dp))
             val list = chats
             when {
-                list == null -> com.hengxin.aioa.kit.KitLoading(Modifier.padding(SHEET_PAD.dp))
-                list.isEmpty() -> com.hengxin.aioa.kit.KitQuiet(if (agent) "还没有接入${com.hengxin.aioa.Constants.CLOUD_AGENT} 的群" else "还没有群", Modifier.padding(horizontal = SHEET_PAD.dp))
+                list == null -> com.hengxin.hxui.KitLoading(Modifier.padding(SHEET_PAD.dp))
+                list.isEmpty() -> com.hengxin.hxui.KitQuiet(if (agent) "还没有接入${com.hengxin.aioa.Constants.CLOUD_AGENT} 的群" else "还没有群", Modifier.padding(horizontal = SHEET_PAD.dp))
                 else -> list.forEach { g ->
                     val hint = g.agents.joinToString(" / ") { it.name }.ifEmpty { null }
                     SheetRow(if (g.agents.isEmpty()) "message-circle" else "sparkles", g.title ?: g.channel, hint, checked = pick == g.channel) { pick = g.channel }

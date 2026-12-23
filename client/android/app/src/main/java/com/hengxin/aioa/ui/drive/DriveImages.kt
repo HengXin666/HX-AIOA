@@ -11,10 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.KitImage
-import com.hengxin.aioa.kit.KitImageViewer
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.KitViewerAction
+import com.hengxin.hxui.KitImage
+import com.hengxin.hxui.KitImageViewer
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.KitViewerAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

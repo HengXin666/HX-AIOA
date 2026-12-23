@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 复刻 app/.../ui 的 chat/MailList + MailDetail, settings/CfUsagePage (CfTimelineSection, CfZonesSection), settings 调试页图表 (DebugCharts, AppPowerVisual), HomeSearch, EventSheet 的排法, 假数据
 private val CUM = listOf(0f, 0.8f, 1.9f, 3.1f, 4.6f, 6.0f, 7.2f, 8.9f, 10.4f, 12.1f)

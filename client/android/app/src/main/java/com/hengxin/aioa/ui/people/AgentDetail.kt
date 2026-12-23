@@ -4,22 +4,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
 import com.hengxin.aioa.kit.KitEntityHead
 import com.hengxin.aioa.kit.KitEntitySize
-import com.hengxin.aioa.kit.KitStat
-import com.hengxin.aioa.kit.KitStats
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.PageFrame
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.SoftTag
+import com.hengxin.hxui.KitStat
+import com.hengxin.hxui.KitStats
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.PageFrame
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.SoftTag
 import com.hengxin.aioa.ui.chat.ChatMeta
 
 private const val NOTE_SP = 12

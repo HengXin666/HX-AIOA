@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf

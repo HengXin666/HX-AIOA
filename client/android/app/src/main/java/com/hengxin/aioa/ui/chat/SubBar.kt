@@ -4,9 +4,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.PageAction
-import com.hengxin.aioa.kit.PageBar
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.PageAction
+import com.hengxin.hxui.PageBar
 
 /**
  * 二级页顶栏 (域, 合并转发详情): 就是 kit 的 [PageBar] (返回 48 方块, 标题左对齐, 右上至多一颗圆钮),

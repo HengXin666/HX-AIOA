@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/res/GhQuotaPage (#766 #780) 的排法: 入口行 (GitHub 页顶部), 额度子页 (授权指引, 本月, 按天, 分仓库); 数字同 Web overview-mock
 private const val TICKS = 40

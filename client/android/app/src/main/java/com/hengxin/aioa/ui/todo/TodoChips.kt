@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.hxui.ListGroup
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
@@ -15,11 +15,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.TodoFold
 import com.hengxin.aioa.kit.TodoLine
 import com.hengxin.aioa.kit.TodoRow
-import com.hengxin.aioa.kit.TreePath
+import com.hengxin.hxui.TreePath
 import com.hengxin.aioa.ui.SpacesState
 
 private const val CARD_MAX_W = 300

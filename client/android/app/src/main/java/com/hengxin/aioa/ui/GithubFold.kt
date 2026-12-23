@@ -27,10 +27,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
 
 // GitHub 页与单仓库页的卡片折叠 (#144): 点卡片头收起 / 展开, 折起的卡片 key 存本机, 下次打开照旧
 private const val PREFS_FOLD = "github_fold"

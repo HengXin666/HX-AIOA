@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.term
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.KitInlineEdit
-import com.hengxin.aioa.kit.KitNameDialog
-import com.hengxin.aioa.kit.KitMenu
-import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.KitInlineEdit
+import com.hengxin.hxui.KitNameDialog
+import com.hengxin.hxui.KitMenu
+import com.hengxin.hxui.KitMenuItem
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,13 +36,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.ProgressLine
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.ProgressLine
+import com.hengxin.hxui.Text as KitText
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.Job

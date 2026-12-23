@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

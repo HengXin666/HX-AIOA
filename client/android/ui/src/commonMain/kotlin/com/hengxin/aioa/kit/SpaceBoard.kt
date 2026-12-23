@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 private const val SECONDS_PER_MINUTE = 60
 private val PANEL_MIN_CELL = 170.dp

@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Appearance
-import com.hengxin.aioa.kit.ChatLook
-import com.hengxin.aioa.kit.DEFAULT_RADIUS
+import com.hengxin.hxui.Appearance
+import com.hengxin.hxui.ChatLook
+import com.hengxin.hxui.DEFAULT_RADIUS
 import org.json.JSONObject
 import java.io.File
 

@@ -28,7 +28,7 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.AppConfig
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.link.LinkService
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.ui.SettingsModel
@@ -147,7 +147,7 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
                         onSave = { img -> AvatarUploads.await(context, AvatarUploads.ME, img.bytes, saveMe) },
                         seed = com.hengxin.aioa.data.Me.label, progress = job?.takeIf { it.running }?.progress,
                     )
-                    com.hengxin.aioa.kit.Text("点开看大图, 长按更换", c.textSecondary, 12, Modifier.padding(top = 4.dp))
+                    com.hengxin.hxui.Text("点开看大图, 长按更换", c.textSecondary, 12, Modifier.padding(top = 4.dp))
                     job?.error?.let { e ->
                         ErrorNote("头像上传失败: $e", Modifier.padding(top = 6.dp), kind = job.kind ?: ErrKind.guess(e), onRetry = { upload(job.bytes) }, onDismiss = { AvatarUploads.clear(AvatarUploads.ME) })
                     }

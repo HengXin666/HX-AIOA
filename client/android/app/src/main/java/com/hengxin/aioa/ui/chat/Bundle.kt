@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.DialogBackdrop
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.DialogBackdrop
+import com.hengxin.hxui.page
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
@@ -32,10 +32,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.Bundle
 import com.hengxin.aioa.proto.ServerFrame
@@ -97,7 +97,7 @@ fun BundleView(b: Bundle, via: Long, close: () -> Unit) {
                 if (err != null) item {
                     Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("取原消息失败: $err", c.danger, 13)
-                        com.hengxin.aioa.kit.HxButton("重试", { tries++ }, icon = "refresh-cw")
+                        com.hengxin.hxui.HxButton("重试", { tries++ }, icon = "refresh-cw")
                     }
                 } else if (got == null) item { Text("正在取原消息…", c.textSecondary, 13, Modifier.padding(vertical = 16.dp)) }
                 else b.refs.forEach { seq ->

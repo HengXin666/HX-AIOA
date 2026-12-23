@@ -18,13 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.LineChart
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.Ring
-import com.hengxin.aioa.kit.chartPalette
-import com.hengxin.aioa.kit.fmt
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.LineChart
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.Ring
+import com.hengxin.hxui.chartPalette
+import com.hengxin.hxui.fmt
+import com.hengxin.hxui.Text as KText
 import org.json.JSONArray
 import org.json.JSONObject
 

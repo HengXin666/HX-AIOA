@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.LiuliPage
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.LiuliPage
+import com.hengxin.hxui.ListGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,19 +37,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaSize
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.PageAction
-import com.hengxin.aioa.kit.PageFrame
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaSize
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.PageAction
+import com.hengxin.hxui.PageFrame
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
 
 private const val ROW_SP = 15
 private const val VALUE_SP = 13

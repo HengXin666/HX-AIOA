@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import dev.chrisbanes.haze.HazeState
 
 /** 总线台的尺寸 (layouts-v2.md §3.3 高度表)。 */

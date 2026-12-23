@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.hxui.*
 
 // 媒体海报 (#909 #915, 与 Web kit/poster.tsx 同名同义): 番剧, 书籍, 游戏, 搜索结果通用, 不认哪种媒体;
 // 2:3 封面 (取不到画占位, 高度不变), 左上角标, 标题两行 (固定两行高, 一排对齐), 次行, "看到 9/13" + 细进度条 (没有总数只写数, 不画条), 点整张

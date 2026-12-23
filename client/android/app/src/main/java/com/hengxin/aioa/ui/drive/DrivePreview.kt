@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.drive
 
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.Card
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.Card
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -45,12 +45,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.ProgressLine
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.ProgressLine
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.ui.hxoa.FullPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

@@ -10,12 +10,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.Text as KitText
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.ui.ctx.CtxApi
 

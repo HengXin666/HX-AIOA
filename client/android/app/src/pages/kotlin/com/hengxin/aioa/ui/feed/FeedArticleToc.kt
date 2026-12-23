@@ -20,7 +20,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Chip
+import com.hengxin.hxui.Chip
 import kotlinx.coroutines.launch
 
 // 阅读页目录 (#896, 同 Web ArticleView 的 Toc: 只列 H2, 跟随高亮, 点击跳转)。

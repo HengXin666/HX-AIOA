@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 实体资料页头 (#535 entity-card), 对齐 Web src/ui/kit/entity.tsx 的 KitEntityHead: 账号, 工作区, 项目, 群, 发送者 / 成员, Agent 一律这一个件
 

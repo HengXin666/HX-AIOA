@@ -3,7 +3,7 @@ package com.hengxin.aioa.ui.chat
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.PlaceKind
-import com.hengxin.aioa.kit.Icons
+import com.hengxin.hxui.Icons
 import com.hengxin.aioa.proto.SenderLook
 import android.content.Context
 import android.graphics.Bitmap

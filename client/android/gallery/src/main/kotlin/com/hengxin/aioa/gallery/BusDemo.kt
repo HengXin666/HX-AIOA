@@ -21,14 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.BusDesk
 import com.hengxin.aioa.kit.BusKey
 import com.hengxin.aioa.kit.BusLens
 import com.hengxin.aioa.kit.BusSize
 import com.hengxin.aioa.kit.BusTopBar
 import com.hengxin.aioa.kit.ButtonStyle
-import com.hengxin.aioa.kit.CountChip
+import com.hengxin.hxui.CountChip
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.LensBar
 import com.hengxin.aioa.kit.OfflineStrip
@@ -36,12 +36,12 @@ import com.hengxin.aioa.kit.TaskCard
 import com.hengxin.aioa.kit.TaskCardData
 import com.hengxin.aioa.kit.TaskOption
 import com.hengxin.aioa.kit.TaskPhase
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.kit.TrayHead
 import com.hengxin.aioa.kit.TrayStrip
-import com.hengxin.aioa.kit.glassBackdrop
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.CONTENT_LAYER
+import com.hengxin.hxui.glassBackdrop
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.CONTENT_LAYER
 
 // 布局 v2 S01 总线根 (layouts-v2-screens.md): 会话列表 + 镜头条 + 总线台; 托盘收起 / 展开两态, 离线一态。
 

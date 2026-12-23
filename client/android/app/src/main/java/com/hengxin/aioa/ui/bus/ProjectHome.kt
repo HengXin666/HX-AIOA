@@ -1,14 +1,14 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.hxItem
+import com.hengxin.hxui.hxItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.LiuliHeading
-import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.hxui.LiuliHeading
+import com.hengxin.hxui.PAGE_MARGIN
 import com.hengxin.aioa.kit.PinPos
 import com.hengxin.aioa.kit.PlaceKind
 import com.hengxin.aioa.kit.WsFace

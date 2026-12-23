@@ -11,20 +11,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.GlassBox
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.Spinner
-import com.hengxin.aioa.kit.TabItem
-import com.hengxin.aioa.kit.Tabs
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.Spinner
+import com.hengxin.hxui.TabItem
+import com.hengxin.hxui.Tabs
+import com.hengxin.hxui.Text
 
 // 布局 v2 S13 / S14 / S15 / S18 样张: App 的 ui/people 与 settings/MeRoot 用同一组件 (KitRow, GlassGlyph), 这里用假数据复刻
 private const val SEP = " · "

@@ -13,12 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.AppearancePrefs
-import com.hengxin.aioa.kit.AioaColors
-import com.hengxin.aioa.kit.AppScaffold
-import com.hengxin.aioa.kit.NavItem
 import com.hengxin.aioa.ui.settings.MeDeps
 import com.hengxin.aioa.ui.settings.MeHost
 import com.hengxin.aioa.ui.settings.SettingsPage
+import com.hengxin.hxui.AioaColors
+import com.hengxin.hxui.AppScaffold
+import com.hengxin.hxui.NavItem
 
 enum class Tab(val label: String, val icon: String) {
     OVERVIEW("总览", "layout-dashboard"),

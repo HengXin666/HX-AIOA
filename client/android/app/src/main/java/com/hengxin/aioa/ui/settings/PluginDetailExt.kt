@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,7 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import kotlinx.coroutines.launch
 
 // 插件详情里的 "命令" 与 "设置" 区 (#176): 来自 commands 与 settings 扩展点, 没有就不显示

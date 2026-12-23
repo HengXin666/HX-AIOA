@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.KitMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue

@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.AlertDialog
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -33,19 +33,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pressable
 import kotlinx.coroutines.launch
 
 // 会话切换 (#187, 对照 Web SessionPicker.tsx): 顶部一个按钮显示当前会话, 点开是底部抽屉里的列表,

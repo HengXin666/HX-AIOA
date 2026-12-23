@@ -2,6 +2,7 @@
 // 头像放大 1.06, 群头像圆角 12 好友圆形, 选中实底), 字号照 typography.css (名 14 / 500, 摘要 12, 时间 11 on-glass-3); 置顶组照 pin-groups.css (底板 acrylic 28% + brand 9%, 标题 "置顶 · N", 收起时不画底板); 行高按手机 64。
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform

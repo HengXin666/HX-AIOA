@@ -18,6 +18,7 @@ import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.protocolFeatured
 import com.hengxin.aioa.ui.groupinfo.AgentConnectView
 import com.hengxin.aioa.ui.groupinfo.ConnectView
+import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test

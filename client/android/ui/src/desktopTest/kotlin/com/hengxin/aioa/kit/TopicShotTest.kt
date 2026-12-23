@@ -45,6 +45,7 @@ import com.hengxin.aioa.ui.chat.TopicSlot
 import com.hengxin.aioa.ui.chat.TopicStatus
 import com.hengxin.aioa.ui.chat.TopicSwitchRow
 import com.hengxin.aioa.ui.chat.Topics
+import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 import kotlin.test.assertEquals

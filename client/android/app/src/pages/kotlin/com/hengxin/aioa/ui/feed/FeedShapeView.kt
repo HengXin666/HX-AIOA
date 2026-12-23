@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,18 +27,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.AppleType
-import com.hengxin.aioa.kit.LocalFonts
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.LocalLiuli
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.color
-import com.hengxin.aioa.kit.textColor
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.AppleType
+import com.hengxin.hxui.LocalFonts
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.Liuli
+import com.hengxin.hxui.LocalLiuli
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.color
+import com.hengxin.hxui.textColor
+import com.hengxin.hxui.Text as KText
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedQuote
 import com.hengxin.aioa.proto.FeedSeries

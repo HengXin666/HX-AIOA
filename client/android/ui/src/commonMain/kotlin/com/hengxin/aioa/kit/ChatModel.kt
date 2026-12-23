@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.graphics.Color
+import com.hengxin.hxui.*
 import kotlinx.coroutines.channels.Channel
 
 enum class WhoKind { Me, Person, Agent }

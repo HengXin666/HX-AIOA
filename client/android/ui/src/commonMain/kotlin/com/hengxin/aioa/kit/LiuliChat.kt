@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import com.materialkolor.palettes.CorePalette
 
 /** 一条在连发组里的位置 (bubbles.css §9 data-liuli-g): 头像在上 (data-liuli-avatar-position='top', 同 QQ / 微信), 名字, 头像与尾巴都只在组首与单条。 */

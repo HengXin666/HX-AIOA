@@ -30,6 +30,7 @@ import com.hengxin.aioa.ui.chat.RailAgentsView
 import com.hengxin.aioa.ui.chat.WorkPillRow
 import com.hengxin.aioa.ui.chat.WorkPillView
 import com.hengxin.aioa.ui.chat.workPillText
+import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test

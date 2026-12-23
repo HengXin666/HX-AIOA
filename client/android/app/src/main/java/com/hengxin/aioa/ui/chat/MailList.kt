@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitRow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,22 +35,22 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CountChip
-import com.hengxin.aioa.kit.Dot
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.RevealAction
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.SwipeQuick
-import com.hengxin.aioa.kit.SwipeReveal
-import com.hengxin.aioa.kit.Text as KitText
-import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.CountChip
+import com.hengxin.hxui.Dot
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.RevealAction
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.SwipeQuick
+import com.hengxin.hxui.SwipeReveal
+import com.hengxin.hxui.Text as KitText
+import com.hengxin.hxui.liuli
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.pressable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

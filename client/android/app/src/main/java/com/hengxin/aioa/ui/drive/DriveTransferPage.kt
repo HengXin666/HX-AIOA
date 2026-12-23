@@ -13,18 +13,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.Glyph
+import com.hengxin.hxui.ListGroup
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.TickMeter
+import com.hengxin.hxui.TickPart
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.pointerTap
 import com.hengxin.aioa.ui.hxoa.FullPage
 
 /** 传输页 (#158): 上传与保存到手机放在一起; 下载可暂停, 继续, 取消, 完成后打开或在文件夹中显示。 */

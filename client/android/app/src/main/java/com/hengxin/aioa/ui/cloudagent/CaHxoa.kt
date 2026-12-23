@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.link.NavTarget
 import com.hengxin.aioa.net.Api
@@ -30,6 +29,7 @@ import com.hengxin.aioa.ui.hxoa.HxoaGrantText
 import com.hengxin.aioa.ui.hxoa.HxoaGrantView
 import com.hengxin.aioa.ui.hxoa.copyText
 import com.hengxin.aioa.ui.hxoa.parseConns
+import com.hengxin.hxui.Sheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

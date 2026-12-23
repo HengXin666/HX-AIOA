@@ -11,17 +11,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.CodeBlock
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.term.DkComposeFile
 import com.hengxin.aioa.ui.term.TermDocker
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.CodeBlock
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Text
 
 private const val YAML = "yaml"
 const val NO_COMPOSE_TEXT = "这个项目的容器上没有记录配置文件 (不是用 docker compose 起的, 或 compose 版本太旧)"

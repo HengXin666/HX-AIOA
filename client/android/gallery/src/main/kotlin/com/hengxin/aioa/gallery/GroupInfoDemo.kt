@@ -29,24 +29,24 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.hxui.page
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HomeRow
+import com.hengxin.hxui.HomeSection
 import com.hengxin.aioa.kit.HomeSpace
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.Panel
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.SoftTag
+import com.hengxin.hxui.LiveDot
+import com.hengxin.hxui.Panel
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.SoftTag
 import com.hengxin.aioa.kit.SpaceTabs
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.enter
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.enter
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.pointerTap
 
 // 群信息 (#506, 对标微信 / 飞书): 头部不放计数, 成员横排, Agent, 快捷入口, 资料, 消息, 群管理, 危险操作。
 // 头部, 计数, Agent 全部来自已缓存的群列表 (ChatMeta), 打开不发请求; 成员头像走成员缓存。

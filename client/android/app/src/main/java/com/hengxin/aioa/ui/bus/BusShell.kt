@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.LocalReduceMotion
+import com.hengxin.hxui.LocalReduceMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,12 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.config.Auth
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.Island
-import com.hengxin.aioa.kit.KitDepth
-import com.hengxin.aioa.kit.KitPages
-import com.hengxin.aioa.kit.LocalLiuli
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.KitDepth
+import com.hengxin.hxui.KitPages
+import com.hengxin.hxui.LocalLiuli
+import com.hengxin.hxui.page
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatScreen
 import com.hengxin.aioa.ui.HomeSearchPage
@@ -94,7 +94,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
     val system = rememberSystemItems(chat, actions) { push(BusPage.People) }
     val pages = rememberSaveableStateHolder()
     // 自选的上传图标 (#142, img: / svg:) 按头像那套取: 内存 → 磁盘 → 下载一次
-    CompositionLocalProvider(LocalPageStates provides pages, com.hengxin.aioa.kit.LocalIconImage provides { ref -> rememberIconImage(ref) }) {
+    CompositionLocalProvider(LocalPageStates provides pages, com.hengxin.hxui.LocalIconImage provides { ref -> rememberIconImage(ref) }) {
         Box(Modifier.fillMaxSize()) {
             // 先登记: 推入的页与会话自己的返回 (后登记) 优先
             BackHandler(enabled = !nav.atRoot) { back() }
@@ -181,7 +181,7 @@ private const val GH_QUOTA = "#quota"
 /** 上传图标的图片; 不是上传的或还没加载好返回 null。 */
 @Composable
 private fun rememberIconImage(ref: String): androidx.compose.ui.graphics.ImageBitmap? {
-    val id = com.hengxin.aioa.kit.IconRef.imageId(ref) ?: return null
+    val id = com.hengxin.hxui.IconRef.imageId(ref) ?: return null
     val context = LocalContext.current
     val img by androidx.compose.runtime.produceState(com.hengxin.aioa.ui.chat.Avatars.cached(id), id) { value = com.hengxin.aioa.ui.chat.Avatars.load(context, id) }
     return img

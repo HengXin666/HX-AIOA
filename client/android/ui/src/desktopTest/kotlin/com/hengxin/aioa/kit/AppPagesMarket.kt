@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/settings/MarketSourcesPage.kt 与 MarketAddDialog.kt 的排法 (#118), 数据是假的
 private const val INTRO = "市场源填 GitHub 仓库或目录链接 (根目录或 plugins/ 下有 index.json), 不想建源时可以导入单个插件。第三方与导入的插件都要逐个放行, 不能用官方命名空间, 不能带服务端代码。"

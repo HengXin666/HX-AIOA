@@ -1,6 +1,7 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.runtime.Composable
+import com.hengxin.hxui.*
 
 /** 一个指标点。 */
 data class MetricSample(val ts: Long, val value: Float)

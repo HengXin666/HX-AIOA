@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.share
 
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,8 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.settings.NoteRow

@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.BigReadout
-import com.hengxin.aioa.kit.FocusBars
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
+import com.hengxin.hxui.BigReadout
+import com.hengxin.hxui.FocusBars
+import com.hengxin.hxui.TickMeter
+import com.hengxin.hxui.TickPart
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,8 +21,8 @@ import com.hengxin.aioa.data.PowerModel
 import com.hengxin.aioa.data.PowerParts
 import com.hengxin.aioa.data.UsageLog
 import com.hengxin.aioa.data.WeekReports
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.ui.report.Legend
 import com.hengxin.aioa.ui.report.mah
 import com.hengxin.aioa.ui.report.powerColors

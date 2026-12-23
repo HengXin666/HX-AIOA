@@ -19,27 +19,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitFold
-import com.hengxin.aioa.kit.KitInlineEdit
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTagChip
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.SheetHeader
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitFold
+import com.hengxin.hxui.KitInlineEdit
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTagChip
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.SheetHeader
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.pointerTap
 import kotlinx.coroutines.launch
 
 // 议题内页与 @ 开成议题的画法 (#833, 同 Web 样图 f3 f4), 只依赖 kit 与 TopicModel: App 与截图测试画同一份
@@ -213,7 +213,7 @@ fun ColumnScope.TopicChooseBody(topics: List<Topic>?, now: Long, onPick: (Topic)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         val open = topics?.filter { it.open }
         when {
-            open == null -> com.hengxin.aioa.kit.KitLoading(rows = 3)
+            open == null -> com.hengxin.hxui.KitLoading(rows = 3)
             open.isEmpty() -> KitQuiet("没有进行中的议题。长按消息用 拉出议题 新开一个", icon = "topic")
             else -> KitRowGroup { open.forEach { t -> TopicRow(t, now) { onPick(t) } } }
         }

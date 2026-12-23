@@ -1,6 +1,7 @@
 // HX-UI: 无对应件。聊天线程里的一行, 琉璃气泡 (形状与配色在 LiuliChat.kt, 正文排版在 LiuliInline.kt): 连发成组, 头像在组首顶端, 名字与标签在它右边同一行 (气泡外, 组首上方); Agent 也是气泡, 状态写在气泡里。
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform

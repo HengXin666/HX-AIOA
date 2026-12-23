@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 多张图的宫格 (与 Web kit/album.tsx 同名, docs/design/ui-spec/patterns/image.md): cols 列方形格; 给了 max 只画前 max 格, 多的在最后一格盖 "+N";
 // 格下可带一行说明; bitmap 为空时画占位 (wait 时转圈, note 写原因); 点一格交给调用方 (KitImageViewer 左右翻)

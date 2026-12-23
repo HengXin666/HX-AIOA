@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -12,7 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
 import com.hengxin.aioa.link.NotifyKit
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.PUSH_GUIDE_TITLE
 import com.hengxin.aioa.ui.notificationsOn
 import com.hengxin.aioa.ui.NotifyState

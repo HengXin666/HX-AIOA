@@ -24,19 +24,19 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.overlaySkin
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CheckBox
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.page
+import com.hengxin.hxui.overlaySkin
+import com.hengxin.hxui.GlassBox
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CheckBox
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.Meter
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.LiveDot
+import com.hengxin.hxui.Meter
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.hxPalette
 
 // 会话页的交互稿: @ 选人, 按住说话, 长按菜单, 多选, 合并转发卡片
 
@@ -110,7 +110,7 @@ private fun MentionRow(face: @Composable () -> Unit, name: String, sub: String, 
 
 /** Agent 头像: 认得出品牌画品牌标, 认不出画看板娘; 不画通用机器人图标。 */
 @Composable
-internal fun AgentFace(name: String, size: androidx.compose.ui.unit.Dp = com.hengxin.aioa.kit.META_LEAD) {
+internal fun AgentFace(name: String, size: androidx.compose.ui.unit.Dp = com.hengxin.hxui.META_LEAD) {
     val brand = com.hengxin.aioa.kit.brandOf(name)
     if (brand != null) com.hengxin.aioa.kit.BrandAvatar(brand, size) else com.hengxin.aioa.kit.KitAvatar(name, size, com.hengxin.aioa.kit.Face.Other())
 }

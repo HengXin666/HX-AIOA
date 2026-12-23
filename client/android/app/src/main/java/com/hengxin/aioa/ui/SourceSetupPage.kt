@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.hxui.KitRowGroup
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -18,23 +18,23 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.config.ConfigStore
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.CodeBlock
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitFold
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitSteps
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.Spinner
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.CodeBlock
+import com.hengxin.hxui.GlassBox
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitFold
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitSteps
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.Spinner
+import com.hengxin.hxui.Text
 
 private const val HINT_SP = 12
 private const val COPY = "复制"

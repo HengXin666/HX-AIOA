@@ -14,10 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.KitError
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitOverlay
-import com.hengxin.aioa.kit.KitOverlayKind
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.link.NavTarget
 import com.hengxin.aioa.proto.AgentKinds
@@ -38,6 +34,10 @@ import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.cloudagent.CloudAgentChat
 import com.hengxin.aioa.ui.cloudagent.rememberCloudStream
 import com.hengxin.aioa.ui.ctx.CtxApi
+import com.hengxin.hxui.KitError
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitOverlay
+import com.hengxin.hxui.KitOverlayKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch

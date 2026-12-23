@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.KitImage
-import com.hengxin.aioa.kit.KitImageViewer
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.liuliWash
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.KitImage
+import com.hengxin.hxui.KitImageViewer
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.GlassBox
+import com.hengxin.hxui.liuliWash
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

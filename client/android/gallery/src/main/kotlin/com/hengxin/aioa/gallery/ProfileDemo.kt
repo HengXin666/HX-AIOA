@@ -22,22 +22,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.liuliShadow
-import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.SheetSurface
-import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.page
+import com.hengxin.hxui.liuliShadow
+import com.hengxin.hxui.liuli
+import com.hengxin.hxui.SheetSurface
+import com.hengxin.hxui.Liuli
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HomeRow
+import com.hengxin.hxui.HomeSection
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.LiveDot
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.hxPalette
 
 // 点头像出资料卡 (底部弹层), 长按头像直接在输入框插入 @名字; Agent 的资料卡多一个 "Agent 设置" 入口
 

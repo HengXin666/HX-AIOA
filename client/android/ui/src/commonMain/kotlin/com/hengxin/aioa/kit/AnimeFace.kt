@@ -73,6 +73,7 @@ import com.hengxin.aioa.kit.res.anime_avatar_58
 import com.hengxin.aioa.kit.res.anime_avatar_59
 import com.hengxin.aioa.kit.res.anime_avatar_60
 import com.hengxin.aioa.kit.res.anime_avatar_61
+import com.hengxin.hxui.*
 import org.jetbrains.compose.resources.painterResource
 
 /** 兜底画法的切点 id (与协议 POINT_AVATAR_FALLBACK 同值): 插件的皮可整个替换或在上面再盖一层。 */

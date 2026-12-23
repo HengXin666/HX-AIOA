@@ -14,10 +14,10 @@ import androidx.core.graphics.drawable.IconCompat
 import com.hengxin.aioa.data.AvatarFiles
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.UserFaces
-import com.hengxin.aioa.kit.LucidePaths
 import com.hengxin.aioa.kit.ThemeDarkArgb
 import com.hengxin.aioa.proto.FaceFill
 import com.hengxin.aioa.proto.SenderLook
+import com.hengxin.hxui.LucidePaths
 import java.io.File
 
 /**

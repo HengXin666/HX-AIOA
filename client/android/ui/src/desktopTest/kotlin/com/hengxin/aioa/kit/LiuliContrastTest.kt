@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -76,7 +77,7 @@ class LiuliContrastTest {
         val fails = mutableListOf<String>()
         walls.forEach { (name, img) ->
             val p = liuliPalette(liuliSource(img))
-            val colors = tokensOf(Appearance(dark = true, liuli = p)).colors
+            val colors = aioaTokensOf(Appearance(dark = true, liuli = p)).colors
             val wall = Wallpaper(img, DIM, 0.dp)
             val ink = ChartInk(colors.text, colors.text, 1f, liuliGlass(wall, LiuliColor.base, p.acrylic, p.onGlass))
             val pal = chartPaletteOf(colors, true).onGlass(ink)

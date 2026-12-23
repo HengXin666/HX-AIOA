@@ -6,19 +6,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.BigReadout
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.Readout
-import com.hengxin.aioa.kit.Readouts
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.TickLegend
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.BigReadout
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.Readout
+import com.hengxin.hxui.Readouts
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.TickLegend
+import com.hengxin.hxui.TickMeter
+import com.hengxin.hxui.TickPart
 import com.hengxin.aioa.ui.term.DkContainer
 
 // 收起时右侧最多列几个对外端口 (与 Web PORTS_SHOWN 同值)

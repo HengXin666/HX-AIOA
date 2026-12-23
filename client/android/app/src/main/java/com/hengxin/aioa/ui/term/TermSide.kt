@@ -11,16 +11,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Appearance
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.LocalTokens
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Appearance
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.LocalSkin
+import com.hengxin.hxui.LocalTokens
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
 import androidx.compose.ui.text.font.FontWeight
-import com.hengxin.aioa.kit.tokensOf
+import com.hengxin.hxui.tokensOf
 
 /**
  * 终端窗口的左栏 (#206): 顶部标题 "文件" (手机上带收起), 中间是文件树, 底部是主机占用; Docker 已是资源页里的独立页面。
@@ -45,5 +46,5 @@ fun TermSide(onClose: (() -> Unit)?, modifier: Modifier = Modifier, footer: @Com
 @Composable
 fun TermDark(content: @Composable () -> Unit) {
     val base = Aioa.tokens
-    CompositionLocalProvider(LocalTokens provides if (base.dark) base else tokensOf(Appearance(dark = true)), content = content)
+    CompositionLocalProvider(LocalTokens provides if (base.dark) base else tokensOf(Appearance(dark = true), LocalSkin.current), content = content)
 }

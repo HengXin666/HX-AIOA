@@ -9,9 +9,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Sheet
-import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.proto.MappingLevel
 import com.hengxin.aioa.proto.MappingRead
 import com.hengxin.aioa.proto.Workspace
@@ -19,6 +16,9 @@ import com.hengxin.aioa.proto.WsBind
 import com.hengxin.aioa.proto.domainTarget
 import com.hengxin.aioa.ui.hxoa.HxoaConn
 import com.hengxin.aioa.ui.hxoa.HxoaState
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.Sheet
+import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 

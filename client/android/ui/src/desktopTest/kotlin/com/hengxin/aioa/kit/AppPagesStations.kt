@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/res (ResStation, ResTiles, ResCfCards, ResHostPage, ResHostTrends) 与 ui/people/ParticipantsPage 的排法
 private val HOT_PCT = 90f
