@@ -131,3 +131,10 @@ fun kitClampPan(offset: Offset, scale: Float, box: Size): Offset {
     val my = (box.height * (scale - 1f) / 2f).coerceAtLeast(0f)
     return Offset(offset.x.coerceIn(-mx, mx), offset.y.coerceIn(-my, my))
 }
+
+/** 没放大时横滑多远翻页: 左滑 (dx 为负) 下一张 1, 右滑上一张 -1, 不够远 0。 */
+fun kitSwipeStep(dx: Float, threshold: Float): Int = when {
+    dx <= -threshold -> 1
+    dx >= threshold -> -1
+    else -> 0
+}

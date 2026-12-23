@@ -3,7 +3,6 @@ package com.hengxin.aioa.ui.drive
 import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Card
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -11,8 +10,6 @@ import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,19 +29,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -65,8 +58,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private const val IMAGE_PX = 2048
-private const val ZOOM_MAX = 5f
 private const val TEXT_SP = 12
 private const val PDF_RATIO = 0.707f
 
@@ -74,7 +65,7 @@ private const val PDF_RATIO = 0.707f
 private class Load<T>(val progress: Float = 0f, val value: T? = null, val error: String? = null)
 
 /**
- * 预览页 (#158): 图片 (双指缩放), 文本 / 代码, PDF (系统 PdfRenderer), 音频与视频 (VideoView 播直链), 其他显示信息卡。
+ * 预览页 (#158): 图片改在 KitImageViewer 里看 (#1090, DriveImages.kt), 这里是文本 / 代码, PDF (系统 PdfRenderer), 音频与视频 (VideoView 播直链), 其他显示信息卡。
  * 内容走直链或 App 临时缓存, 不进下载目录; 底部是保存到手机, 分享链接, 发到群, 用其他应用打开。
  */
 @Composable
@@ -85,11 +76,10 @@ internal fun PreviewPage(n: DriveNode, back: () -> Unit, show: (DriveDialog) -> 
     FullPage(back, n.name, listOf(sizeText(n.size), timeText(n.updatedAt)).filter { it.isNotEmpty() }.joinToString(" · ")) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (previewOf(n)) {
-                Preview.IMAGE -> ImageBody(n)
                 Preview.TEXT -> TextBody(n)
                 Preview.PDF -> PdfBody(n)
                 Preview.AUDIO, Preview.VIDEO -> MediaBody(n)
-                Preview.INFO -> InfoCard(n)
+                Preview.IMAGE, Preview.INFO -> InfoCard(n)
             }
         }
         Card {
@@ -150,35 +140,6 @@ private fun Loading(l: Load<*>, content: @Composable (Any) -> Unit) {
 
 @Composable
 private fun Center(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
-
-@Composable
-private fun ImageBody(n: DriveNode) {
-    val file = cachedFile(n)
-    Loading(file) { f ->
-        val img by produceState<Load<ImageBitmap>>(Load(1f), f) { value = withContext(Dispatchers.IO) { decode(f as File)?.let { Load(1f, it) } ?: Load(0f, null, "图片解码失败") } }
-        Loading(img) { bmp -> ZoomImage(bmp as ImageBitmap) }
-    }
-}
-
-/** 双指缩放与拖动, 双击复原。 */
-@Composable
-private fun ZoomImage(bmp: ImageBitmap) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.fillMaxSize().background(Color.Black)
-        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = 1f; offset = Offset.Zero }) }
-        .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(1f, ZOOM_MAX); offset = if (scale == 1f) Offset.Zero else offset + pan } }) {
-        Image(bmp, null, Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y), contentScale = ContentScale.Fit)
-    }
-}
-
-private fun decode(file: File): ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, bounds)
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= IMAGE_PX || bounds.outHeight / (sample * 2) >= IMAGE_PX) sample *= 2
-    return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-}
 
 @Composable
 private fun TextBody(n: DriveNode) {

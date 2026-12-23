@@ -46,16 +46,21 @@ private fun landscape(w: Int = 1200, h: Int = 800): ImageBitmap = ImageBitmap(w,
     c.drawCircle(androidx.compose.ui.geometry.Offset(w * 0.7f, h * 0.3f), h * 0.12f, Paint().apply { color = Color.hsv(45f, 0.7f, 0.98f) })
 }
 
+// 同 App 根上的 core:image-share (ui/ImageShare.kt)
+private val SHARE: KitImageMenuAdvice = { _, next -> next() + listOf(KitMenuItem("分享", "share-2"), KitMenuItem("用其他应用打开", "external-link")) }
+
 private fun picked(i: Int) = samplePhoto(i).let { KitPicked(ByteArray(0), "image/jpeg", it.width, it.height, it, "p$i.jpg") }
 
 class KitImageShotTest {
-    private fun shot(name: String, h: Int = H, content: @Composable BoxScope.() -> Unit) {
+    private fun shot(name: String, h: Int = H, dark: Boolean = true, content: @Composable BoxScope.() -> Unit) {
         val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (h * SCALE).toInt())
         val palette = liuliPalette(liuliSource(wall))
         val scene = ImageComposeScene((W * SCALE).toInt(), (h * SCALE).toInt(), Density(SCALE)) {
             CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                AioaTheme(Appearance(dark = true, liuli = palette)) {
-                    WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { KitImagePicker(NoSource) { Box(Modifier.fillMaxSize()) { content() } } }
+                AioaTheme(Appearance(dark = dark, liuli = palette)) {
+                    WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) {
+                        KitImagePicker(NoSource) { CompositionLocalProvider(LocalKitImageMenu provides listOf(SHARE)) { Box(Modifier.fillMaxSize()) { content() } } }
+                    }
                 }
             }
         }
@@ -90,6 +95,17 @@ class KitImageShotTest {
     @Test
     fun 看消息图片() = shot("viewer-image") {
         KitImageViewerBody(listOf(KitImage(landscape(), "a"), KitImage(null, "b")), 0, {}, listOf(KitViewerAction("保存", "download") {}))
+    }
+
+    // #1090: 点图在 App 内打开 / 双击放大 / 右上 ⋯ 是分享入口, 亮暗各一张
+    private val three = listOf(KitImage(landscape(), "a"), KitImage(samplePhoto(2), "b"), KitImage(samplePhoto(4), "c"))
+
+    @Test
+    fun 看图_打开_放大_菜单() = listOf(true, false).forEach { dark ->
+        val tag = if (dark) "dark" else "light"
+        shot("viewer-open-$tag", dark = dark) { KitImageViewerBody(three, 0, {}) }
+        shot("viewer-zoom-$tag", dark = dark) { KitImageViewerBody(three, 0, {}, zoom = KIT_ZOOM_DOUBLE) }
+        shot("viewer-menu-$tag", dark = dark) { KitImageViewerBody(three, 0, {}, menu = { listOf(KitMenuItem("分享链接", "link")) }, menuOpen = true) }
     }
 
     @Test

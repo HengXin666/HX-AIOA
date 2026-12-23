@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.kit.KitImageFormat
 import com.hengxin.aioa.kit.KitImagePicker
+import com.hengxin.aioa.kit.LocalKitImageMenu
 import com.hengxin.aioa.kit.KitImageSource
 import com.hengxin.aioa.kit.KitPicked
 import com.hengxin.aioa.kit.KitSourceImage
@@ -73,7 +75,7 @@ private class ImagePickerHost(private val context: Context) : KitImageSource {
     }
 }
 
-/** App 根上挂一次 (MainActivity), 页面用 kit 的 rememberKitImagePicker() 取。 */
+/** App 根上挂一次 (MainActivity), 页面用 kit 的 rememberKitImagePicker() 取; 看大图 ⋯ 菜单的默认切面 core:image-share 也挂在这里 (#1090)。 */
 @Composable
 fun ImagePickerRoot(content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -82,7 +84,8 @@ fun ImagePickerRoot(content: @Composable () -> Unit) {
     val many = rememberLauncherForActivityResult(PickMultipleVisualMedia(MAX_ITEMS)) { host.settle(it) }
     host.one = { one.launch(it) }
     host.many = { many.launch(it) }
-    KitImagePicker(host, content)
+    val share = remember { listOf(imageShareCore(context)) }
+    CompositionLocalProvider(LocalKitImageMenu provides share) { KitImagePicker(host, content) }
 }
 
 /** 选好的图写进附件目录 (与拍照同一处, 7 天后清), 给按 Uri 发文件的老路径用。 */

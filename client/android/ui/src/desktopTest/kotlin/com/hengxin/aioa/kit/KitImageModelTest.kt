@@ -91,6 +91,26 @@ class KitImageModelTest {
     }
 
     @Test
+    fun 没放大时横滑够远才翻页() {
+        assertEquals(1, kitSwipeStep(-80f, 64f))
+        assertEquals(-1, kitSwipeStep(80f, 64f))
+        assertEquals(0, kitSwipeStep(30f, 64f))
+    }
+
+    @Test
+    fun 看图菜单切面按层叠加_后挂的在外层_可短路() {
+        val img = KitImage(null, "a")
+        val share: KitImageMenuAdvice = { _, next -> next() + KitMenuItem("分享") }
+        val drop: KitImageMenuAdvice = { _, next -> next().filter { it.label != "分享" } }
+        val mine: KitImageMenuAdvice = { i, next -> if (i.alt == "a") next() + KitMenuItem("识别文字") else next() }
+        val base = listOf(KitMenuItem("分享链接"))
+        assertEquals(listOf("分享链接", "分享", "识别文字"), kitImageMenu(img, base, listOf(share, mine)).map { it.label })
+        assertEquals(listOf("分享链接"), kitImageMenu(img, base, listOf(share, drop)).map { it.label })
+        assertEquals(listOf("分享链接"), kitImageMenu(KitImage(null, "b"), base, listOf(mine)).map { it.label })
+        assertEquals(base, kitImageMenu(img, base, emptyList()))
+    }
+
+    @Test
     fun 选图管线_头像必裁并缩到256() = runBlocking {
         val host = FakeSource(listOf(KitSourceImage(ImageBitmap(800, 400), "image/jpeg", "p.jpg")))
         val state = KitImagePickerState(host)

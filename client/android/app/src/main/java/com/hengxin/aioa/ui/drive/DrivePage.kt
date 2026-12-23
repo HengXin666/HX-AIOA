@@ -88,6 +88,7 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<DriveDialog?>(null) }
     var menu by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<DriveNode?>(null) }
+    var imaging by remember { mutableStateOf<Pair<List<DriveNode>, Int>?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
     // 根目录的列表顺带用量 (stats=1), 首页一次请求拿齐; 列完在后台预取前几个子目录 (#159)
@@ -158,6 +159,7 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
     }
     val open: (DriveNode) -> Unit = { n ->
         if (n.dir) { query = null; found = null; path = if (n.path.isNotEmpty()) n.path else DrivePaths.join(path, n.name) }
+        else if (previewOf(n) == Preview.IMAGE) imaging = driveImagesOf(sortNodes(found ?: items.orEmpty(), sort), n)
         else viewing = n
     }
     val shown = sortNodes(found ?: items.orEmpty(), sort)
@@ -208,6 +210,7 @@ fun DrivePage(chat: ChatModel, modifier: Modifier = Modifier) {
     }
     if (menu) PageMenu({ menu = false }, { sub = Sub.TRANSFERS }, { sub = Sub.TRASH }, { sub = Sub.SHARES }, { refresh(fresh = true) }) { dialog = DriveDialog.About }
     acting?.let { n -> NodeActions(n, { acting = null }, open, { renaming = it.id }) { dialog = it } }
+    imaging?.let { (list, i) -> DriveImageViewer(list, i, { imaging = null }) { dialog = it } }
     dialog?.let { d ->
         DriveDialogs(d, api, chat, path, sort, { sort = it; prefs.sort = it }, { dialog = null }, ::apply)
     }

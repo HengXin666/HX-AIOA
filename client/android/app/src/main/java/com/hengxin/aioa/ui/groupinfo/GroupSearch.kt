@@ -22,7 +22,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.hengxin.aioa.kit.KitImage
 import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.KitViewerAction
+import com.hengxin.aioa.ui.chat.FileTransfer
 import com.hengxin.aioa.ui.chat.THUMB_PX
+import com.hengxin.aioa.ui.chat.VIEW_PX
 import com.hengxin.aioa.ui.chat.autoImage
 import com.hengxin.aioa.ui.chat.imageOf
 import androidx.compose.runtime.getValue
@@ -112,9 +114,6 @@ private fun HitList(model: ChatModel, group: String, files: Boolean, all: List<S
     }
 }
 
-// 群相册看大图时的解码边长
-private const val VIEW_PX = 2048
-
 /** 本机库里本群带图片的消息, 新的在前, 同一张图只留最新一条 (同 Web photosOf)。 */
 private fun albumOf(db: MessageDb, group: String): List<ServerFrame.Msg> =
     db.inGroup(group, SCAN).filter { it.file?.image == true }.asReversed().distinctBy { it.file?.id }
@@ -145,7 +144,7 @@ internal fun GroupAlbumPage(model: ChatModel, group: String, onBack: () -> Unit)
     val list = msgs ?: return
     val i = at ?: return
     LaunchedEffect(i) { list[i].file?.let { f -> if (big[f.id] == null) imageOf(context, f, VIEW_PX, true)?.let { big[f.id] = it } } }
-    val images = list.map { m -> m.file.let { f -> KitImage(f?.let { big[it.id] ?: thumbs[it.id] }, f?.name.orEmpty()) } }
+    val images = list.map { m -> m.file.let { f -> KitImage(f?.let { big[it.id] ?: thumbs[it.id] }, f?.name.orEmpty(), file = f?.takeIf { big[it.id] != null }?.let { FileTransfer.cached(context, it)?.path }) } }
     val back = KitViewerAction(ALBUM_BACK, "message-square") { k -> at = null; open(model, group, list[k]) }
     KitImageViewer(images, i, onClose = { at = null }, actions = listOf(back), onIndex = { at = it })
 }

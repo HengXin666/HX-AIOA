@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.kit.kitToast
+import com.hengxin.aioa.kit.KitImage
+import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.GlassBox
 import com.hengxin.aioa.kit.liuliWash
@@ -43,28 +45,38 @@ private val SHAPE = RoundedCornerShape(AioaShape.control)
 // 小图片自动下载显示; 大图和其他文件点了才下, 省流量也省额度
 private const val AUTO_IMAGE_BYTES = 2L * 1024 * 1024
 internal const val THUMB_PX = 720
+// 看大图的解码边长 (群相册同一条)
+internal const val VIEW_PX = 2048
 private const val PCT_SCALE = 100
 private val EXT_BOX = 36.dp
 
-/** 消息里的附件: 图片显示缩略图, 其他文件显示名字和大小; 点开下载 (只下一次) 并用系统应用打开。 */
+/** 消息里的附件: 图片显示缩略图, 点开在 App 内看大图 (KitImageViewer, #1090); 其他文件显示名字和大小, 点开下载 (只下一次) 并用系统应用打开。 */
 @Composable
 fun FileCard(f: FileRef, fg: Color, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var local by remember(f.id) { mutableStateOf(FileTransfer.cached(context, f)) }
     var progress by remember(f.id) { mutableStateOf<Float?>(null) }
+    var viewing by remember(f.id) { mutableStateOf(false) }
     val fetch: (Boolean) -> Unit = { openAfter ->
         if (progress == null) {
             progress = 0f
             scope.launch {
                 FileTransfer.download(context, f) { p -> scope.launch { progress = p } }
                     .onSuccess { local = it; if (openAfter) FileTransfer.open(context, it, f.mime) }
-                    .onFailure { kitToast(it.message ?: "下载失败") }
+                    .onFailure { kitToast(it.message ?: "下载失败"); viewing = false }
                 progress = null
             }
         }
     }
-    val click = { local?.let { FileTransfer.open(context, it, f.mime) } ?: fetch(true); Unit }
+    val click = {
+        when {
+            f.image -> { viewing = true; if (local == null) fetch(false) }
+            else -> local?.let { FileTransfer.open(context, it, f.mime) } ?: fetch(true)
+        }
+        Unit
+    }
+    if (viewing) ImageView(f, local) { viewing = false }
     if (f.image) {
         LaunchedEffect(f.id) { if (local == null && f.size <= AUTO_IMAGE_BYTES) fetch(false) }
         val bmp = thumb(local)
@@ -81,6 +93,16 @@ fun FileCard(f: FileRef, fg: Color, modifier: Modifier = Modifier) {
             KitText("${FileTransfer.sizeText(f.size)} · $state", fg.copy(alpha = 0.65f), 11, maxLines = Int.MAX_VALUE)
         }
     }
+}
+
+/** 图片文件看大图: 下好前转圈, 下好按 VIEW_PX 解码; 原文件路径给 ⋯ 菜单的分享。 */
+@Composable
+private fun ImageView(f: FileRef, local: File?, onClose: () -> Unit) {
+    val got by produceState<Pair<File, ImageBitmap?>?>(null, local) {
+        value = local?.let { it to withContext(Dispatchers.IO) { runCatching { decode(it, VIEW_PX) }.getOrNull() } }
+    }
+    val g = got
+    KitImageViewer(listOf(KitImage(g?.second, f.name, failed = g != null && g.second == null, file = local?.path)), onClose = onClose)
 }
 
 @Composable
