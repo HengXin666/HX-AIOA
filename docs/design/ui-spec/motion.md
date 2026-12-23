@@ -336,7 +336,7 @@ kit 的玻璃是 Haze (`kit/Glass.kt` 的 `Modifier.glass`, 背景源 `glassBack
 | 首页 | 列表首屏级联 (`liuliCascade`), 增删 `hxItem()`; 岛按下 0.97 / 0.9; 标题与工作区小字 crossfade; 进行中, 项目树, 更多的展开 smooth + 箭头 snappy |
 | 页面 | `KitPages` (#1110): 首页推入页与会话按深度推入 / 返回 (新页整页 `page` 弹簧滑入盖住, 旧页退 25%), 平级交叉淡入; "我" 的子页同一张表 (`kitPageTransform`) |
 | 聊天 | 发送状态 200ms 后才出现, 至少留 300ms, 换级 crossfade; 回到底部胶囊 `kitPopIn` + 计数 crossfade; 其余补间换成令牌 |
-| 还没做 | 预测返回跟手 (`PredictiveBackHandler`), 平板 `Shell.kt` 的标签切换; 应用内横幅 (`MessageBanner.kt`) 上滑关闭; 云 Agent 头像循环改 `StartOffset` 与去 bob (`CaAvatar.kt`); 下拉刷新跟手; 错误抖动 (缺 "提交被拒" 信号) |
+| 还没做 | 预测返回跟手 (`PredictiveBackHandler`), 平板 `Shell.kt` 的标签切换; 应用内横幅 (`MessageBanner.kt`) 上滑关闭; 云 Agent 头像循环改 `StartOffset` 与去 bob (`CaAvatar.kt`); 下拉刷新跟手 |
 
 ## 已定 (#1107, 2026-12-24)
 
