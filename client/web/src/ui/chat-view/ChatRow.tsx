@@ -80,9 +80,9 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
     setOpen({ x: right ? r.right : r.left, y: r.bottom, btn: true });
   };
   // 悬停快捷条 (仿飞书电脑版): qq 浮在气泡上沿远离头像的一角; multica 浮在整行右上 (同 Multica 评论头部右侧的操作)
-  const toolbar = (
+  const bar = (
     <div
-      className={`absolute top-0 z-10 flex items-center gap-0.5 rounded-full border border-border/60 bg-popover/95 p-0.5 shadow-sm backdrop-blur transition-opacity ${flat ? "right-2 -translate-y-1/2" : `-translate-y-[70%] ${right ? "left-2 flex-row-reverse" : "right-2"}`} ${selecting ? "invisible" : open?.btn ? "opacity-100" : HOVER_REVEAL}`}
+      className={`flex shrink-0 items-center gap-0.5 rounded-full border border-border/60 bg-popover/95 p-0.5 shadow-sm backdrop-blur transition-opacity ${selecting ? "invisible" : open?.btn ? "pointer-events-auto opacity-100" : HOVER_REVEAL}`}
     >
       {quick.map((a) => (
         <Button key={a.id} size="icon-xs" variant="ghost" aria-label={a.label} title={a.label} onClick={a.run} className="rounded-full transition-transform active:scale-90">
@@ -92,6 +92,14 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
       <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多" className="rounded-full" onClick={fromBtn}>
         <Ellipsis />
       </Button>
+    </div>
+  );
+  // 气泡比快捷条窄时快捷条往空白那侧伸, 不越过消息列 (#1122: 自己的短消息曾把滚动区撑出横向滚动); 自己的气泡用 rtl 镜像
+  const toolbar = flat ? (
+    <div className="pointer-events-none absolute top-0 right-2 z-10 -translate-y-1/2">{bar}</div>
+  ) : (
+    <div dir={right ? "rtl" : undefined} className="pointer-events-none absolute inset-x-2 top-0 z-10 flex -translate-y-[70%] justify-end-safe">
+      {bar}
     </div>
   );
   const content = flat ? (
