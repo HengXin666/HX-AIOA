@@ -65,14 +65,14 @@ sealed interface CardState {
  */
 fun Modifier.pressable(onClick: () -> Unit): Modifier = pressable(onClick = onClick, onLongClick = null)
 
-/** 按下微缩 (0.96, 120ms, 不回弹; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
+/** 按下微缩 (0.96, press 弹簧 0.15s 临界附近, 可打断; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
 fun Modifier.pressable(onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
         var pressed by remember { mutableStateOf(false) }
         val still = LocalReduceMotion.current
         val scale by animateFloatAsState(
             if (pressed && !still) AioaMotion.PRESS_SCALE else 1f,
-            tween(AioaMotion.PRESS_MS, easing = AioaMotion.easeOut),
+            KitMotion.press(),
         )
         graphicsLayer { scaleX = scale; scaleY = scale }
             .pointerInput(onClick, onLongClick) {
@@ -136,7 +136,8 @@ fun StatCard(
     val c = Aioa.colors
     Card(onClick = onClick) {
         CardHeader(icon, title, source)
-        when (state) {
+        // 加载 / 空 / 出错 / 有值之间原地交叉淡入 (#1107), 同一类状态里数值变化不重播
+        KitSwap(state, label = "card-state", contentKey = { it::class }) { state -> when (state) {
             CardState.Loading -> KitLoading(rows = 1)
             CardState.Empty -> KitQuiet("暂无数据")
             is CardState.Error -> KitError(state.reason)
@@ -146,8 +147,11 @@ fun StatCard(
                     AnimatedContent(
                         targetState = fmt(value),
                         transitionSpec = {
-                            (slideInVertically { it / 2 } + fadeIn(tween(200))) togetherWith
-                                (slideOutVertically { -it / 2 } + fadeOut(tween(150)))
+                            // 数字变化 (motion.md §2): 增大向上滚, snappy + fadeInFast, 退场更快
+                            val up = if (initialState.length == targetState.length) targetState > initialState else targetState.length > initialState.length
+                            val d = if (up) 1 else -1
+                            (slideInVertically(KitMotion.offsetSnappy()) { d * it / 2 } + fadeIn(KitMotion.fadeIn(KitMotion.FADE_FAST_MS))) togetherWith
+                                (slideOutVertically(KitMotion.offsetSnappy()) { -d * it / 2 } + fadeOut(KitMotion.fadeOut(KitMotion.FADE_FAST_OUT_MS)))
                         },
                     ) { Text(it, c.text, 28, weight = FontWeight.SemiBold) }
                     Spacer(Modifier.width(3.dp))
@@ -160,7 +164,7 @@ fun StatCard(
                     }
                 } else Spacer(Modifier.weight(1f))
             }
-        }
+        } }
         val foot = when {
             state is CardState.Stale -> "已过期 · 最后更新 ${state.lastUpdate}" to c.warning
             delta != null && state == CardState.Ready -> delta to c.textSecondary

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,9 +105,11 @@ fun KitRow(
 ) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
-    val press by animateFloatAsState(if (pressed && pressTint) 1f else 0f, tween(AioaMotion.PRESS_MS, easing = AioaMotion.standard))
+    val press by animateFloatAsState(if (pressed && pressTint) 1f else 0f, KitMotion.color(), label = "row-press")
     val tint = c.accent.copy(alpha = Liuli.PRESS_ALPHA)
-    val bg = if (selected) Modifier.background(c.surfaceAlt) else Modifier
+    // 选中底色渐变 (motion.md §1.3 color), 不硬切
+    val sel by androidx.compose.animation.animateColorAsState(if (selected) c.surfaceAlt else c.surfaceAlt.copy(alpha = 0f), KitMotion.color(), label = "row-sel")
+    val bg = Modifier.background(sel)
     val textStart = META_PAD_H + if (lead != null) META_LEAD + META_GAP else 0.dp
     Column(modifier.fillMaxWidth().padding(start = META_INDENT * indent).alpha(if (dim) META_DIM else 1f)) {
         Row(

@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -215,7 +215,7 @@ private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, sl
         var open by rememberSaveable(i) { mutableStateOf(i >= openFrom) }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // 每段左上角一行淡色时间 (#712), 同 Web PartTime
-            Row(Modifier.clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.kitClickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(if (open) "chevron-down" else "chevron-right", c.textSecondary, ICON)
                 MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
                 if (!open) Box(Modifier.weight(1f)) { Text(preview(p), c.textSecondary, SMALL_SP) }

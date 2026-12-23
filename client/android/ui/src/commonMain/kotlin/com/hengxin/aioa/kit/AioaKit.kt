@@ -110,7 +110,10 @@ fun KitTabs(
             }
             trailing?.invoke(this)
         }
-        content(cur)
+        // 标签是平级: 换页只交叉淡入, 不滑动 (motion.md §2 标签切换)
+        KitSwap(cur, Modifier.fillMaxWidth(), label = "kit-tabs") { id ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { content(id) }
+        }
     }
 }
 

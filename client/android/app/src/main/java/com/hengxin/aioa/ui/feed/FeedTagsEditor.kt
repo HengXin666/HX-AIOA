@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.GlassBox
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitOverlay
@@ -14,7 +15,6 @@ import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.kit.Paragraph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +65,7 @@ fun FeedTagsDialog(current: List<FeedTag>, onDismiss: () -> Unit, onSave: (List<
                 tags.forEachIndexed { i, t ->
                     TagRow(t, i > 0, i < tags.lastIndex, { editing = i }, { tags = tags.swap(i, i - 1) }, { tags = tags.swap(i, i + 1) }) { tags = tags.filterIndexed { j, _ -> j != i } }
                 }
-                if (tags.size < MAX_TAGS) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).clickable { editing = NEW }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (tags.size < MAX_TAGS) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).kitClickable { editing = NEW }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon("tag", c.accent, 16.dp)
                     Paragraph("添加标签", c.accent, 14, modifier = Modifier.padding(start = 6.dp))
                 }
@@ -106,7 +106,7 @@ private fun TagRow(t: FeedTag, up: Boolean, down: Boolean, onEdit: () -> Unit, o
 @Composable
 private fun IconBtn(icon: String, enabled: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Box(Modifier.size(32.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(32.dp).clip(CircleShape).kitClickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, if (enabled) c.textSecondary else c.border, 16.dp)
     }
 }
@@ -139,7 +139,7 @@ private fun TagEditDialog(old: FeedTag?, others: List<FeedTag>, onDismiss: () ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FEED_COLORS.forEach { k ->
                         val on = k == color
-                        Box(Modifier.size(26.dp).clip(CircleShape).background(tagColor(k)).border(if (on) 3.dp else 0.dp, c.text, CircleShape).clickable { color = k })
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(tagColor(k)).border(if (on) 3.dp else 0.dp, c.text, CircleShape).kitClickable { color = k })
                     }
                 }
                 err?.let { Paragraph(it, c.danger, 12) }

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import androidx.compose.foundation.clickable
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -150,7 +150,7 @@ private fun UrlBox(url: String, label: String?, onCopy: () -> Unit) {
             KText(if (label != null) "$label · $host" else host, c.text, 13, weight = FontWeight.SemiBold)
             if (rest.isNotBlank() && rest != "/") KText(rest, c.textSecondary, 12, maxLines = 2)
         }
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(AioaShape.tag)).clickable(onClick = onCopy), contentAlignment = Alignment.Center) { Icon("copy", c.textSecondary, 16.dp) }
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(AioaShape.tag)).kitClickable(onClick = onCopy), contentAlignment = Alignment.Center) { Icon("copy", c.textSecondary, 16.dp) }
     }
 }
 
@@ -165,7 +165,7 @@ private fun LinkRow(label: String, url: String, onClick: () -> Unit) {
 @Composable
 private fun FeedLongRow(a: FeedItem, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.padding(top = 12.dp).fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 12.dp).fillMaxWidth().kitClickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         KText(FEED_LONG_PREFIX, c.textSecondary, 15)
         KText(a.title, c.accent, 15, Modifier.weight(1f, fill = false), maxLines = 2)
     }
@@ -178,5 +178,5 @@ fun feedLongOf(it: FeedItem, all: List<FeedItem>): FeedItem? = it.more?.let { id
 
 @Composable
 private fun SquareButton(icon: String, tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(BTN_DP.dp).liuliWash(BOX).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, tint, 19.dp) }
+    Box(Modifier.size(BTN_DP.dp).liuliWash(BOX).kitClickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, tint, 19.dp) }
 }

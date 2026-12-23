@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Sheet
@@ -7,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -188,7 +188,7 @@ private fun Label(text: String) = KText(text, Aioa.colors.textSecondary, HINT_SP
 @Composable
 private fun SheetChip(label: String, on: Boolean, dot: Color, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.clip(CircleShape).background(if (on) c.secondaryContainer else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(CircleShape).background(if (on) c.secondaryContainer else c.surfaceAlt).kitClickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.padding(end = 6.dp).size(8.dp).clip(RoundedCornerShape(AioaShape.tag / 3)).background(dot))
         KText(label, if (on) c.accent else c.text, 13, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
         if (on) Icon("check", c.accent, 14.dp, Modifier.padding(start = 4.dp))

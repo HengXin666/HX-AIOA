@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.kitClickable
 import android.content.ClipboardManager
 import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,9 +99,9 @@ fun TerminalDialog(
                         tabs.forEach { t -> TabChip(t, stateOf(t.sid), t.sid == cur?.sid, { onSelect(t.sid) }, { onCloseTab(t.sid) }) }
                         cur?.let { t -> Key("+") { onAdd(t.subject) } }
                     }
-                    if (cur != null) Text(if (side) "收起侧栏" else "侧栏", c.accent, 15, Modifier.padding(start = 10.dp).clickable { side = !side })
+                    if (cur != null) Text(if (side) "收起侧栏" else "侧栏", c.accent, 15, Modifier.padding(start = 10.dp).kitClickable { side = !side })
                     if (wide && curState != null) Text(if (curState.phase == Phase.READY) "已连接" else curState.note, c.textSecondary, 12, Modifier.padding(start = 8.dp))
-                    Text("关闭", c.accent, 15, Modifier.padding(start = 14.dp).clickable(onClick = onClose))
+                    Text("关闭", c.accent, 15, Modifier.padding(start = 14.dp).kitClickable(onClick = onClose))
                 }
                 if (!wide && curState != null && curState.phase != Phase.READY) Text(curState.note, c.textSecondary, 12, Modifier.padding(horizontal = 12.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -153,13 +153,13 @@ private fun TabChip(tab: TermTab, state: TermPaneState, on: Boolean, onClick: ()
         else -> c.warning
     }
     Row(
-        Modifier.clip(KEY_SHAPE).background(if (on) c.surfaceAlt else Color.Transparent).clickable(onClick = onClick)
+        Modifier.clip(KEY_SHAPE).background(if (on) c.surfaceAlt else Color.Transparent).kitClickable(onClick = onClick)
             .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
         Text(tab.title, if (on) c.text else c.textSecondary, 13, Modifier.padding(start = 6.dp), if (on) FontWeight.SemiBold else FontWeight.Normal)
-        Text("×", c.textSecondary, 15, Modifier.padding(start = 6.dp).clickable(onClick = onClose).padding(horizontal = 4.dp))
+        Text("×", c.textSecondary, 15, Modifier.padding(start = 6.dp).kitClickable(onClick = onClose).padding(horizontal = 4.dp))
     }
 }
 
@@ -167,7 +167,7 @@ private fun TabChip(tab: TermTab, state: TermPaneState, on: Boolean, onClick: ()
 private fun Key(label: String, on: Boolean = false, onClick: () -> Unit) {
     val c = Aioa.colors
     Box(
-        Modifier.clip(KEY_SHAPE).background(if (on) c.accent else c.surfaceAlt).clickable(onClick = onClick)
+        Modifier.clip(KEY_SHAPE).background(if (on) c.accent else c.surfaceAlt).kitClickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) { Text(label, if (on) c.onAccent else c.text, 13) }
 }

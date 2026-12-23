@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Chip
 import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,7 +64,7 @@ fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit)
         }
         if (open.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有待办, 点新建或去群里丢个想法", icon = "list-checks")
         open.take(limit).forEach { NodeRows(it, 0, closed, toggle, ui.open, showRepo = true, showArea = area == ALL, tick = ui.tick) }
-        if (open.size > limit) KitText("还有 ${open.size - limit} 条, 打开看板看全部", c.textSecondary, 12, Modifier.padding(start = 12.dp, top = 6.dp).clickable { board = true })
+        if (open.size > limit) KitText("还有 ${open.size - limit} 条, 打开看板看全部", c.textSecondary, 12, Modifier.padding(start = 12.dp, top = 6.dp).kitClickable { board = true })
         if (!board) UndoBar(spaces, Modifier.padding(top = 8.dp))
     } }
     ui.Sheets()
