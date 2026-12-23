@@ -79,6 +79,8 @@ const HOOK_ROTATE_MS = 24 * 60 * 60_000;
 // 发送登记与回调去重只留 7 天 (云端重试最多 24 小时), 写入时顺手清掉更早的
 // 发送与投递记录留一周, 每天的清理 cron 删 (#1043, 原来每次发送与回调都整表扫一遍)
 export const KEEP_MS = 7 * 24 * 60 * 60_000;
+/** 发送表按 (接入, 时间) 的索引名 (#1043)。 */
+export const sentAtIndex = (sentTable: string) => `${sentTable}_gat`;
 // 旧表要补的列: 新装由 CREATE TABLE 一次建好, 升级时逐列 ALTER
 const HOOK_COLUMNS: Array<[string, string]> = [
   ["hook_id", "TEXT"],
@@ -147,6 +149,8 @@ export class CloudAgentService {
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
     const sentCols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${this.sentTable}')`).toArray().map((c) => c.name));
     for (const [name, type] of SENT_COLUMNS) if (!sentCols.has(name)) sql.exec(`ALTER TABLE ${this.sentTable} ADD COLUMN ${name} ${type}`);
+    // 按接入按时间取 (#1043): 唤醒与每次跟进只读近 31 分钟发的, 最近 24 小时列表只读 24 小时内的, 不按接入整段扫一周的发送
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${sentAtIndex(this.sentTable)} ON ${this.sentTable} (gateway, at)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.deliveryTable} (gateway TEXT NOT NULL, delivery TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, delivery))`);
   }
 
@@ -354,7 +358,7 @@ export class CloudAgentService {
   /** 最近 24 小时发出的消息与完成情况, 新的在前; 等太久没回调的显示为超时。 */
   runs(gateway: string, now = Date.now()): CloudRun[] {
     this.row(gateway);
-    const list = this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} WHERE gateway = ? AND at >= ? ORDER BY at DESC LIMIT ?`, gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT).toArray();
+    const list = this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} INDEXED BY ${sentAtIndex(this.sentTable)} WHERE gateway = ? AND at >= ? ORDER BY at DESC LIMIT ?`, gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT).toArray();
     return list.map((r) => {
       const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as CloudRunStatus;
       return {
