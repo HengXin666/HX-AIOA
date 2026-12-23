@@ -2,6 +2,7 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -109,7 +110,7 @@ object Liuli {
     const val WALL_SIDEBAR = 0.35f
 
     /** 不透明的亚克力色 (退化用): 暗色调按这一档的透明度叠在底上。 */
-    fun opaque(weight: LiuliWeight, tint: Color = LiuliColor.tint): Color = tint.copy(alpha = weight.alpha).compositeOver(LiuliColor.base)
+    fun opaque(weight: LiuliWeight, tint: Color = LiuliColor.tint, base: Color = LiuliColor.base): Color = tint.copy(alpha = weight.alpha).compositeOver(base)
 }
 
 /** 系统 "减少动画" (安卓开发者选项动画缩放为 0): 动效直接落到终态 (motion.css prefers-reduced-motion)。App 根上提供。 */
@@ -126,7 +127,8 @@ private fun saturation(s: Float): ColorFilter = ColorFilter.colorMatrix(ColorMat
  */
 @Composable
 fun Modifier.liuliShadow(shape: Shape, float: Boolean = false, glow: Boolean = true): Modifier {
-    val brand = if (glow) Modifier.dropShadow(shape, Shadow(Liuli.GLOW_RADIUS, Aioa.colors.accent.copy(alpha = Liuli.GLOW_ALPHA))) else Modifier
+    val a = Aioa.colors.glow
+    val brand = if (glow && a > 0f) Modifier.dropShadow(shape, Shadow(Liuli.GLOW_RADIUS, Aioa.colors.accent.copy(alpha = a))) else Modifier
     return then(brand).dropShadow(shape, if (float) Liuli.shadowFloat else Liuli.shadow)
 }
 
@@ -166,8 +168,12 @@ fun Modifier.liuliWash(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard)
 
 /** 不透明的琉璃 (没有取样源时的退化): 裁成 shape, 铺这一档的不透明亚克力色。弹层窗口自己的面板在没有壁纸时也用它。 */
 @Composable
-fun Modifier.liuliSolid(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard): Modifier =
-    clip(shape).background(Liuli.opaque(weight, Aioa.colors.acrylic))
+fun Modifier.liuliSolid(shape: Shape, weight: LiuliWeight = LiuliWeight.Standard): Modifier {
+    val c = Aioa.colors
+    // HX-UI-KT: 叠在自己的底上并描发丝边; 默认主题底同 LiuliColor.base, 发丝边透明, 画法不变
+    val solid = clip(shape).background(Liuli.opaque(weight, c.acrylic, c.background))
+    return if (c.hairline.alpha > 0f) solid.border(Dp.Hairline, c.hairline, shape) else solid
+}
 
 private const val FLOOR_SAMPLE = 32
 private const val FLOOR_STEP = 0.01f

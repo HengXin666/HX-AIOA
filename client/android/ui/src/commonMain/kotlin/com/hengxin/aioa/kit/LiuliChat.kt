@@ -187,7 +187,10 @@ fun liuliChatColors(): LiuliChatColors {
     return remember(c) {
         val core = CorePalette.of(c.accent.toArgb())
         LiuliChatColors(
-            selfBg = Color(core.a1.tone(30)), selfFg = Color(core.a1.tone(90)), selfLink = Color(core.a3.tone(80)),
+            // HX-UI-KT Ink 皮 (黑白): 自己的气泡走中性次要底, 不从白色重建色调
+            selfBg = if (c.accent == HxKtSkin.Ink.brand) HxKt.self else Color(core.a1.tone(30)),
+            selfFg = if (c.accent == HxKtSkin.Ink.brand) c.text else Color(core.a1.tone(90)),
+            selfLink = if (c.accent == HxKtSkin.Ink.brand) c.text else Color(core.a3.tone(80)),
             otherBg = c.acrylic.copy(alpha = LiuliBubble.OTHER_ALPHA), otherFg = c.text,
             link = c.accent, name = c.tertiary,
             atMeBg = c.tertiaryContainer, atMeFg = c.onTertiaryContainer,

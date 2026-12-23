@@ -3,6 +3,7 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -40,6 +41,10 @@ private val grain: ImageBitmap by lazy {
 @Composable
 fun Modifier.chatBackdrop(): Modifier {
     val dark = Aioa.tokens.dark
+    // HX-UI-KT (有发丝边的实色皮): 聊天底与页面同一档底色, 不画天光与颗粒
+    val solid = Aioa.colors.hairline.alpha > 0f
+    val bg = Aioa.colors.background
+    if (solid) return drawBehind { drawRect(bg) }
     return drawWithCache {
         val base = if (dark) Brush.verticalGradient(listOf(Graphite.g1, Graphite.g0))
         else Brush.verticalGradient(listOf(Color(0xFFF6F7F9), Color(0xFFEDEFF3)))
