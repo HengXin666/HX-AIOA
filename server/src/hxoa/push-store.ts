@@ -1,7 +1,8 @@
 import type { HxoaAuditEvent, HxoaPushState, HxoaTokenEvent, HxoaTokenEventKind } from "@hx-aioa/protocol";
 
 // 推送登记: 每个账号每台 hxoad (= 一条接入) 一行; secret 是 AES-GCM 密文, 只在验签时解开, 任何读接口都不返回
-export type PushRow = { conn: string; u: string; secret: string; url: string; state: HxoaPushState; tried: number; error: string };
+// ov: 1 = 这次登记已把总览公钥交给 hxoad (#1115 P2)
+export type PushRow = { conn: string; u: string; secret: string; url: string; state: HxoaPushState; tried: number; error: string; ov?: number };
 type AuditRow = { id: number; at: number; got: number; event: string; tok: string; label: string; ws: string; ws_name: string; ip: string };
 // 每条接入留最近这么多条令牌事件
 export const AUDIT_KEEP = 500;
@@ -13,10 +14,16 @@ export class PushStore {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS hxoa_push_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, conn TEXT NOT NULL, u TEXT NOT NULL, at INTEGER NOT NULL, got INTEGER NOT NULL, event TEXT NOT NULL, tok TEXT NOT NULL, label TEXT NOT NULL, ws TEXT NOT NULL, ws_name TEXT NOT NULL, ip TEXT NOT NULL, UNIQUE (conn, at, event, tok))",
     );
+    if (!sql.exec("SELECT 1 FROM pragma_table_info('hxoa_push') WHERE name = 'ov'").toArray().length) sql.exec("ALTER TABLE hxoa_push ADD COLUMN ov INTEGER NOT NULL DEFAULT 0");
   }
 
   get(conn: string): PushRow | null {
-    return this.sql.exec<PushRow>("SELECT conn, u, secret, url, state, tried, error FROM hxoa_push WHERE conn = ?", conn).toArray()[0] ?? null;
+    return this.sql.exec<PushRow>("SELECT conn, u, secret, url, state, tried, error, ov FROM hxoa_push WHERE conn = ?", conn).toArray()[0] ?? null;
+  }
+
+  /** 登记成功时记下总览公钥是否一起交了过去。 */
+  markOv(conn: string, ov: boolean): void {
+    this.sql.exec("UPDATE hxoa_push SET ov = ? WHERE conn = ? AND ov != ?", ov ? 1 : 0, conn, ov ? 1 : 0);
   }
 
   save(r: PushRow): void {

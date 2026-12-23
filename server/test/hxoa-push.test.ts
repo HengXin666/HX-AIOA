@@ -9,6 +9,7 @@ import { readMapped, StatusCache } from "../src/hxoa/mapping-status";
 import { HxoaHub } from "../src/hxoa/plugin";
 import { ensurePush, handleHxoaPush } from "../src/hxoa/push";
 import { PUSH_ROUTES } from "../src/hxoa/push-api";
+import { issueOverviewToken, OVERVIEW_TOKEN_ROUTES } from "../src/hxoa/overview-token";
 import { PUSH_FORGET_MS } from "../src/hxoa/push-live";
 import { BASE as ORIGIN, call, chatCore, memberWho } from "./chat-core";
 
@@ -27,7 +28,7 @@ const goTime = (ms: number) => new Date(ms).toISOString().replace("Z", "123456Z"
 
 /** 假 hxoad: 记下 PUT /push 登记的地址与密钥; old 时没有推送接口 (404); calls 记管理接口调用。 */
 function fakeHxoad() {
-  const f = { old: false, down: false, calls: [] as string[], push: null as null | { url: string; secret?: string; every?: number } };
+  const f = { old: false, down: false, noOv: false, calls: [] as string[], push: null as null | { url: string; secret?: string; every?: number; overview_key?: string; overview_origins?: string[] } };
   const tok = (id: string, label: string) => ({ id, label, online: true, ops: 3, worker: { exists: true, branch: `hxoa/${label}-${id}` } });
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (f.down) throw new TypeError("fetch failed");
@@ -38,7 +39,8 @@ function fakeHxoad() {
     if (k === "PUT /push") {
       if (f.old) return new Response("404 page not found", { status: 404 });
       f.push = JSON.parse(String(init?.body));
-      return Response.json({ ok: true });
+      // v2.30.12 起回应里有 has_overview_key (#1115 P2); noOv 模拟老 hxoad
+      return Response.json(f.noOv ? { ok: true } : { ok: true, push: { has_overview_key: !!f.push?.overview_key } });
     }
     if (k === "GET /state")
       return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: BASE, workspaces: [{ id: "a1b2", name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 2, tokens: [tok("c3d4", "hark"), tok("e5e6", "codex")] }] });
@@ -244,4 +246,51 @@ test("心跳带 step_title 时 lane 带步骤名, 此刻进度写第几步 · �
   const live = new PushLive();
   live.heartbeat("c1", msg, at);
   assert.equal(live.lane("c1", "t1", at)?.title, "对齐插件首页呈现", "心跳自带名字时不靠轮询缓存");
+});
+
+test("总览令牌 (#1115 P2): 登记推送时把 Ed25519 公钥与来源交给 hxoad; 令牌按 hxoad 的格式签, 公钥验得过, 只给接入主人, 只列交过公钥的主机", async () => {
+  const t = await setup();
+  const pub = t.f.push?.overview_key ?? "";
+  assert.match(pub, /^[A-Za-z0-9+/]{43}=$/);
+  assert.deepEqual(t.f.push?.overview_origins, [new URL(ORIGIN).origin]);
+  assert.equal(t.hub.push.get(t.conn)?.ov, 1);
+  const r = await issueOverviewToken(t.hub, "u_pa", T0);
+  assert.deepEqual(r.hosts, [{ conn: t.conn, name: "本机", base: BASE }]);
+  assert.equal(r.exp, T0 + 86_400_000);
+  const [p, body, sig] = r.token.split(".");
+  assert.equal(p, "hxov1");
+  const claims = JSON.parse(Buffer.from(body ?? "", "base64url").toString());
+  assert.deepEqual({ ...claims, jti: "x" }, { v: 1, acct: "u_pa", spaces: ["*"], hosts: ["h.example"], iat: T0 / 1000, exp: T0 / 1000 + 86_400, jti: "x" });
+  const { createPublicKey, verify } = await import("node:crypto");
+  const key = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(pub, "base64")]), format: "der", type: "spki" });
+  assert.ok(verify(null, Buffer.from(`hxov1.${body}`), key, Buffer.from(sig ?? "", "base64url")));
+  // 管理令牌不进令牌, 回应里也没有
+  assert.ok(!JSON.stringify(r).includes(ADMIN_TOKEN));
+  // 别的账号没有自己的接入: 令牌不列任何主机
+  assert.deepEqual((await issueOverviewToken(t.hub, "u_in", T0)).hosts, []);
+  // 同一把密钥: 再取一次公钥不变
+  assert.equal(await t.hub.ovKeys.pub(), pub);
+  // 走接口: 登录的人拿得到, 不必是群成员
+  const res = await t.req("u_pa", "GET", "/overview/token", undefined, OVERVIEW_TOKEN_ROUTES);
+  assert.equal(res.status, 200);
+});
+
+test("总览令牌: 老 hxoad 不认总览公钥时记 ov=0, 10 分钟内不重登记, 过后再登记, 升级后补上", async () => {
+  const t = await setup();
+  t.f.noOv = true;
+  t.hub.push.markOv(t.conn, false);
+  const n = () => t.f.calls.filter((c) => c === "PUT /push").length;
+  const before = n();
+  const tried = t.hub.push.get(t.conn)?.tried ?? 0;
+  await ensurePush(t.hub, "u_pa", t.conn, ORIGIN, tried + 60_000);
+  assert.equal(n(), before);
+  await ensurePush(t.hub, "u_pa", t.conn, ORIGIN, tried + 700_000);
+  assert.equal(n(), before + 1);
+  assert.equal(t.hub.push.get(t.conn)?.ov, 0);
+  assert.deepEqual((await issueOverviewToken(t.hub, "u_pa", T0)).hosts, []);
+  t.f.noOv = false;
+  await ensurePush(t.hub, "u_pa", t.conn, ORIGIN, tried + 1_400_000);
+  assert.equal(t.hub.push.get(t.conn)?.ov, 1);
+  await ensurePush(t.hub, "u_pa", t.conn, ORIGIN, tried + 3_000_000);
+  assert.equal(n(), before + 2);
 });

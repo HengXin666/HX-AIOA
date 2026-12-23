@@ -80,13 +80,16 @@ const due = (state: string, tried: number, now: number) => (state === "old" ? no
 export async function ensurePush(hub: HxoaHub, uid: string, conn: string, origin: string, now: number, eager = false): Promise<void> {
   const url = origin.replace(/\/+$/, "") + PATH_HXOA_PUSH.replace("{id}", conn);
   const row = hub.push.get(conn);
-  if (row && row.u === uid && row.url === url && (row.state === "on" || (!eager && !due(row.state, row.tried, now)))) return;
+  // 已登记好但还没交过总览公钥的 (#1115 P2 之前登记的) 再登记一次
+  if (row && row.u === uid && row.url === url && ((row.state === "on" && (row.ov === 1 || now - row.tried < RETRY_ERROR_MS)) || (row.state !== "on" && !eager && !due(row.state, row.tried, now)))) return;
   const svc = hub.of(uid);
   const sealed = row && row.u === uid ? row.secret : await svc.sealText(hex(crypto.getRandomValues(new Uint8Array(SECRET_BYTES))));
   hub.push.save({ conn, u: uid, secret: sealed, url, state: "pending", tried: now, error: "" });
   try {
-    await svc.setPush(conn, { url, secret: await svc.openText(sealed), every: HXOA_PUSH_EVERY_S });
+    const got = await svc.setPush(conn, { url, secret: await svc.openText(sealed), every: HXOA_PUSH_EVERY_S, overview_key: await hub.ovKeys.pub(), overview_origins: [new URL(origin).origin] });
     hub.push.mark(conn, "on");
+    // 老 hxoad 不认总览字段 (回应里没有 has_overview_key): 记 0, 10 分钟后再试, 升级后自动补上
+    hub.push.markOv(conn, got.push?.has_overview_key === true);
   } catch (e) {
     const old = e instanceof ApiFail && e.status === NOT_FOUND;
     hub.push.mark(conn, old ? "old" : "error", old ? "" : e instanceof Error ? e.message : String(e));
