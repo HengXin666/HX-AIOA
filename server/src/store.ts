@@ -9,6 +9,8 @@ const META_FLOOR = "floor";
 // 群流 (#830): 发进议题的消息 (topic 列非空) 不算; 议题卡与结论是群消息, 只在 data.topic 里带议题, topic 列为空
 const STREAM_ONLY = " AND topic IS NULL";
 const only = (groupOnly: boolean) => (groupOnly ? STREAM_ONLY : "");
+// 只要群流时钉住 ev_stream (#1043): 议题消息多的群里, 巡群与触发前文不再把议题行读一遍再丢掉
+const evOf = (groupOnly: boolean) => (groupOnly ? "ev INDEXED BY ev_stream" : "ev");
 // 只在一次性回填旧行时用; 新行在写入时用 groupOf 算好存进 grp 列
 const GROUP_KEY = `COALESCE(NULLIF(json_extract(body, '$.channel'), ''), CASE WHEN json_extract(body, '$.source.id') LIKE '${DEVICE_PREFIX}%' THEN '${MEMO_GROUP}' ELSE COALESCE(NULLIF(json_extract(body, '$.source.name'), ''), json_extract(body, '$.source.id')) END)`;
 
@@ -71,6 +73,7 @@ export class EventStore {
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_grp ON ev (grp, seq) WHERE grp IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_kind ON ev (kind, seq)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS ev_stream ON ev (grp, seq) WHERE grp IS NOT NULL AND topic IS NULL");
   }
 
   // 一次性把旧 msg 表并入 ev, 保留原 seq, 旧客户端补拉不断档
@@ -162,18 +165,18 @@ export class EventStore {
   // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息; groupOnly 只要群流 (不含发进议题的)
   inChannel(channel: string, since: number, limit: number, groupOnly = false): Envelope[] {
     return this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq > ?${only(groupOnly)} ORDER BY seq LIMIT ?`, channel, since, limit)
+      .exec<Row>(`SELECT ${COLS} FROM ${evOf(groupOnly)} WHERE grp = ? AND seq > ?${only(groupOnly)} ORDER BY seq LIMIT ?`, channel, since, limit)
       .toArray()
       .map(parse);
   }
 
-  // 某来源在群里最后一条的 seq (云 Agent 游标初始化用)
+  // 某来源在群里最后一条的 seq (云 Agent 游标初始化用); 倒着找到第一条就停, MAX() 会把整群读一遍
   lastBy(grp: string, sourceId: string): number | null {
-    return this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE grp = ? AND json_extract(body, '$.source.id') = ?", grp, sourceId).one().m ?? null;
+    return this.sql.exec<{ seq: number }>("SELECT seq FROM ev WHERE grp = ? AND json_extract(body, '$.source.id') = ? ORDER BY seq DESC LIMIT 1", grp, sourceId).toArray()[0]?.seq ?? null;
   }
 
   lastBefore(grp: string, ts: number): number | null {
-    return this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE grp = ? AND ts < ?", grp, ts).one().m ?? null;
+    return this.sql.exec<{ seq: number }>("SELECT seq FROM ev WHERE grp = ? AND ts < ? ORDER BY seq DESC LIMIT 1", grp, ts).toArray()[0]?.seq ?? null;
   }
 
   // 议题里 before 之前的一页 (升序), 走 ev_topic 索引
@@ -206,7 +209,7 @@ export class EventStore {
   // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的; groupOnly 同 inChannel
   groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
     return this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq < ?${only(groupOnly)} ORDER BY seq DESC LIMIT ?`, key, before, limit)
+      .exec<Row>(`SELECT ${COLS} FROM ${evOf(groupOnly)} WHERE grp = ? AND seq < ?${only(groupOnly)} ORDER BY seq DESC LIMIT ?`, key, before, limit)
       .toArray()
       .map(parse)
       .reverse();
@@ -265,17 +268,15 @@ export class EventStore {
     return rows.toArray().map(parse);
   }
 
-  // 子号补拉: 只要自己所在群的; 按 seq 范围扫增量再按 grp 过滤
+  // 几个群 seq 之后的, 按 seq 升序最多 limit 条: 逐群走 (grp, seq) 再合并 (#1043), 一条 IN 查询会按主键扫全库增量或整群排序
   sinceIn(grps: string[], seq: number, limit: number): Envelope[] {
-    if (!grps.length) return [];
-    const marks = grps.map(() => "?").join(", ");
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND grp IN (${marks}) ORDER BY seq LIMIT ?`, seq, ...grps, limit).toArray().map(parse);
+    const all = [...new Set(grps)].flatMap((g) => this.inChannel(g, seq, limit));
+    return all.sort((a, b) => a.seq - b.seq).slice(0, limit);
   }
 
   recentIn(grps: string[], n: number): Envelope[] {
-    if (!grps.length) return [];
-    const marks = grps.map(() => "?").join(", ");
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE grp IN (${marks}) ORDER BY seq DESC LIMIT ?`, ...grps, n).toArray().map(parse).reverse();
+    const all = [...new Set(grps)].flatMap((g) => this.groupBefore(g, Number.MAX_SAFE_INTEGER, n));
+    return all.sort((a, b) => a.seq - b.seq).slice(-n);
   }
 
   before(seq: number, limit: number, kind: Kind): Envelope[] {
