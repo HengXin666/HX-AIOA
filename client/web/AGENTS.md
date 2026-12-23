@@ -103,6 +103,7 @@
   - `?mock=workspace&scene=<名>`: 群信息 "工作区" 子页与映射编辑 (#612 P5, `ui/chat/info/workspace.tsx` + `ui/project/MappingRow.tsx`, 假数据 `workspace-mock.ts`); 场景 `root` (群信息页的 "工作区" 一行) `inherited` `override` `offline` (读到过之后 hxoad 断了: 保留旧卡片变灰, 重置会话停用) `pending` `resetask` (重置 Codex 会话的确认框) `reset` (Hark 重置会话后给要贴的初始化提示) `revokeask` (吊销确认框) `revoke` (吊销时 hxoad 离线: 卡片拿掉, 列表下一行 "已吊销 · 代码权限待收回", 可关, 不计 Agent 数) `member` (普通成员只看) `gone` (建映射的人已离开) `edit` (继承中打开本群映射弹层) `overedit` (本群覆盖时的弹层) `drop` (删除本群映射: 弹层就地切成确认) `project` (项目设置的 "工作区映射" 组) `projectedit` (项目映射弹层, 两个工作区, #700; 添加区字段竖排 `KitForm stack`) `projectempty` (项目还没有映射时的弹层) `domainmenu` (域行 ⋯ 菜单) `domain` (域菜单的映射弹层)。可见性, 继承文案, 状态标签, 行动作 (映射主人或颁发人才有 吊销 / 重置会话, 中性小按钮) 与离线保留旧状态是 `ui/chat/info/model.ts` 的纯函数 (多个绑定时 `inherited` 等场景按工作区分组, 协议 `bindGroups`, #700), 自测 `model.check.ts`; 页面可见时约 8 秒重取 (`WORKSPACE_POLL_MS`)。
   - `?mock=page-alert`: 正在看 1101 时私聊, 1102 @我, 1103 没 @ 我先后到达, 顶部横幅与标题 (2) (#416)。
   - `?mock=agentops`: Agent 能力文档页 (#1042), 不要服务端; `&hash=%23/docs/agent/gateway` 看某一组。
+  - `?mock=todo-next`: 待办插件打开的那一页 (#1100), 默认 1000 条 (700 已完成), 默认视图 接下来; `&tv=<看法>` 换视图 (lead state area due date repo), `&n=` `&done=` 条数, `&lat=` 每页延迟毫秒, `&page=` 每页条数; 首屏计时读 `window.__todoT0`。待办默认视图 接下来 (协议 `todoFlow` / `nextOrder`: 只画现在能做的, 在等前置 / 挂起 / 已完成折起, HX-UI `VirtualList`), 看法记在查询串 `?tv=`; 行是 `KitRow` (`TodoLine.tsx`); 本机缓存 `core/todos.ts` (IndexedDB 存行与 rev, 先画缓存再按 rev 增量, 每页到就画)。
 
 ## 铃铛 (#270)
 
@@ -186,6 +187,7 @@ cd client/web && node --import tsx src/ui/kit/inline-edit.check.ts  # 就地编�
 cd client/web && node --import tsx src/ui/kit/avatar.check.tsx  # 头像兜底只有中性图形, PersonAvatar 按 uid 取真头像 (#394 #462 #469)
 cd client/web && node --import tsx src/ui/chat/msg-perms.check.ts && node --import tsx src/ui/chat/message-text.check.tsx  # 消息操作权限与 Markdown 正文 (#416)
 cd client/web && node --import tsx src/core/outbox.check.ts  # 发件箱的附件上传, 取消, 重试 (#416)
+cd client/web && node --import tsx src/ui/todo/next-model.check.ts  # 待办「接下来」分段, 前置只认同群 (#1100)
 cd client/web && node --import tsx src/ui/resources/host-model.check.ts  # 主机详情的读数文字与配色 (#416)
 pnpm -C client/web build
 ```

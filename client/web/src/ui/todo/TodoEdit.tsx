@@ -1,15 +1,17 @@
 import { Label } from "@hx/ui/ui/label";
-import type { TodoPriority, TodoState } from "@hx-aioa/protocol";
+import { afterError, type TodoPriority } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
+import { TreeSelect } from "@hx/ui/ui/tree-select";
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { chats, titleOf } from "../../core/chats";
 import { storeOf, type TodoDraft } from "../../core/todos";
 import { DEFAULT_REMIND, EVERY_UNITS, localTz, PRIO_LABEL, PRIOS, REMIND_OPTIONS, remindText, STATE_LABEL, STATES } from "./model";
+import { finished } from "./tree";
 import { KitChips, KitSegment, KitOverlay } from "../kit";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -40,13 +42,24 @@ const QUICK = [
   ["monday", "下周一"],
 ] as const;
 
-/** 新建 / 编辑待办 (对照安卓 TodoEdit): 标题, 说明, 状态, 优先级, 分区, 截止 (快捷 + 日期时间), 提醒, 手机响铃, 周期, 重点。 */
+/** 新建 / 编辑待办 (对照安卓 TodoEdit): 标题, 说明, 状态, 优先级, 前置 (#1100), 分区, 截止 (快捷 + 日期时间), 提醒, 手机响铃, 周期, 重点。 */
 export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; fresh: boolean; areas: string[]; onClose: () => void }) {
   const [d, setD] = useState<TodoDraft>(draft);
   const set = <K extends keyof TodoDraft>(k: K, v: TodoDraft[K]) => setD((x) => ({ ...x, [k]: v }));
   // 第一次设截止时默认提前 15 分钟提醒; 去掉截止时提醒和周期一起去掉 (服务端要求先有截止)
   const setDue = (due?: number) => setD((x) => (due === undefined ? { ...x, due: undefined, remind: undefined, alarm: undefined, every: undefined } : { ...x, due, remind: x.due === undefined ? (x.remind ?? DEFAULT_REMIND) : x.remind }));
+  // 前置只能选同群没结束的待办 (不含自己); 已结束或已删的前置不在选项里, 原样留着
+  const same = storeOf(d).all().filter((t) => t.channel === d.channel);
+  const options = useMemo(() => same.filter((t) => t.id !== d.id && !finished(t)).map((t) => ({ id: t.id, label: t.title, trailing: <span className="text-xs text-muted-foreground">{STATE_LABEL[t.state]}</span> })), [same, d.id]);
+  const shown = (d.after ?? []).filter((id) => options.some((o) => o.id === id));
+  const setAfter = (ids: string[]) => {
+    const kept = (d.after ?? []).filter((id) => !options.some((o) => o.id === id));
+    const after = [...new Set([...ids, ...kept])];
+    set("after", after.length ? after : undefined);
+  };
+  const afterErr = d.after?.length ? afterError(same, d.id, d.after) : null;
   const save = () => {
+    if (afterErr) return;
     void storeOf(d).save({ ...d, title: d.title.trim(), note: d.note?.trim() || undefined }, fresh);
     onClose();
   };
@@ -71,6 +84,9 @@ export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; f
         </Field>
         <Field label="优先级">
           <KitSegment label="优先级" value={String(d.prio)} onChange={(v) => set("prio", Number(v) as TodoPriority)} options={PRIOS.map((p) => ({ value: String(p), label: PRIO_LABEL[p] }))} />
+        </Field>
+        <Field label="前置" description="这些做完才轮到它, 之前它不进 接下来" error={afterErr ?? undefined}>
+          <TreeSelect multiple nodes={options} value={shown} onChange={setAfter} placeholder={options.length ? "不等谁, 现在就能做" : "本群没有别的未完成待办"} disabled={!options.length} clearable maxTags={2} aria-label="前置" />
         </Field>
         <Field label="分区">
           <div className="flex flex-wrap gap-1">
@@ -142,7 +158,7 @@ export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; f
         <Button variant="ghost" onClick={onClose}>
           取消
         </Button>
-        <Button className="ml-auto" disabled={!d.title.trim()} onClick={save}>
+        <Button className="ml-auto" disabled={!d.title.trim() || Boolean(afterErr)} onClick={save}>
           保存
         </Button>
       </div>

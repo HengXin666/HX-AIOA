@@ -1,11 +1,12 @@
-import type { TodoEvery, TodoEveryUnit, TodoState } from "@hx-aioa/protocol";
+import { nextOrder, todoFlow, type TodoEvery, type TodoEveryUnit, type TodoFlow, type TodoState } from "@hx-aioa/protocol";
 import { DEFAULT_TODO_GROUP, type Todo } from "../../core/todos";
-import { finished, forest, TodoIndex, type TodoNode, sizeOf } from "./tree";
+import { finished, forest, TodoIndex, todoOrder, type TodoNode, sizeOf } from "./tree";
 
 export { finished } from "./tree";
 
 // 待办的视图, 分组与文案 (对照安卓 todo/TodoModel.kt): 看板按状态分列, 其余是列表, 里面都是父子树
 export const AXES = [
+  { id: "next", label: "接下来" },
   { id: "lead", label: "派活方" },
   { id: "state", label: "看板" },
   { id: "area", label: "分区" },
@@ -14,6 +15,7 @@ export const AXES = [
   { id: "repo", label: "仓库" },
 ] as const;
 export type Axis = (typeof AXES)[number]["id"];
+export const DEFAULT_AXIS: Axis = "next";
 export const STATES: TodoState[] = ["open", "doing", "hold", "done"];
 export const STATE_LABEL: Record<TodoState, string> = { open: "待进行", doing: "进行中", hold: "挂起", done: "已完成", dropped: "已放弃" };
 export const PRIO_LABEL = { 1: "急", 2: "普通", 3: "以后" } as const;
@@ -197,3 +199,27 @@ export function remindText(min: number): string {
 
 /** 当前时区偏移 (分钟, 东为正), 周期待办按月 / 年推期时按当地日历算。 */
 export const localTz = (now = Date.now()) => -new Date(now).getTimezoneOffset();
+
+/** 先后依赖 (#1100): after 只指同群的待办, 按群各算一遍 todoFlow, 键换成 uid (群:id)。 */
+export function flowOf(rows: readonly Todo[]): Map<string, TodoFlow> {
+  const byChannel = new Map<string, Todo[]>();
+  for (const t of rows) byChannel.set(t.channel, [...(byChannel.get(t.channel) ?? []), t]);
+  const out = new Map<string, TodoFlow>();
+  for (const [ch, ts] of byChannel) for (const [id, f] of todoFlow(ts)) out.set(`${ch}:${id}`, { ...f, waiting: f.waiting.map((x) => `${ch}:${x}`), unlocks: f.unlocks.map((x) => `${ch}:${x}`) });
+  return out;
+}
+
+/** 「接下来」视图的四段: 现在能做的 (nextOrder), 在等前置的, 挂起的, 已完成的 (新完成的在前)。 */
+export type NextView = { next: Todo[]; blocked: Todo[]; hold: Todo[]; done: Todo[]; flow: Map<string, TodoFlow>; byUid: Map<string, Todo> };
+export function nextView(rows: readonly Todo[], all: readonly Todo[] = rows): NextView {
+  const flow = flowOf(all);
+  const byUid = new Map(all.map((t) => [`${t.channel}:${t.id}`, t]));
+  const statusOf = (t: Todo) => flow.get(`${t.channel}:${t.id}`)?.status;
+  // nextOrder 按 id 认 flow, 换成按 uid 的视图再排
+  const keyed = rows.map((t) => ({ ...t, id: `${t.channel}:${t.id}`, src0: t }));
+  const next = nextOrder(keyed, flow).map((x) => x.src0);
+  const blocked = rows.filter((t) => statusOf(t) === "blocked").sort(todoOrder);
+  const hold = rows.filter((t) => statusOf(t) === "hold").sort(todoOrder);
+  const done = rows.filter(finished).sort((a, b) => (b.doneAt ?? b.updated) - (a.doneAt ?? a.updated));
+  return { next, blocked, hold, done, flow, byUid };
+}
