@@ -294,3 +294,18 @@ test("总览令牌: 老 hxoad 不认总览公钥时记 ov=0, 10 分钟内不重�
   await ensurePush(t.hub, "u_pa", t.conn, ORIGIN, tried + 3_000_000);
   assert.equal(n(), before + 2);
 });
+
+test("总览公钥 (#1115): 之前登记的接入 (ov=0) 收到心跳时补登记一次, 不等有人打开群; 10 分钟内的心跳不重复登记", async () => {
+  const t = await setup();
+  t.hub.push.markOv(t.conn, false);
+  const n = () => t.f.calls.filter((c) => c === "PUT /push").length;
+  const before = n();
+  const tried = t.hub.push.get(t.conn)?.tried ?? 0;
+  const at = tried + 700_000;
+  assert.equal((await t.send(beat(at), at)).status, 200);
+  assert.equal(n(), before + 1);
+  assert.equal(t.hub.push.get(t.conn)?.ov, 1);
+  assert.ok(t.f.push?.overview_key);
+  assert.equal((await t.send(beat(at + 60_000), at + 60_000)).status, 200);
+  assert.equal(n(), before + 1);
+});

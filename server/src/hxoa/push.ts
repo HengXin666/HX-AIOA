@@ -57,6 +57,10 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
+  // 还没把总览公钥交给这台 hxoad (#1115): 收心跳时顺手补登记一次, 不等有人打开映射的群, 不加轮询; 失败 10 分钟后的心跳再试
+  if (msg.type === "heartbeat" && row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
+    await ensurePush(hub, row.u, conn, new URL(row.url).origin, now).catch((e: unknown) => console.error("补登记总览公钥失败:", e));
+  }
   // 进度卡跟着心跳走 (#612 P11); 出错不影响收推送
   if (msg.type === "heartbeat") {
     const obs = beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) }));
