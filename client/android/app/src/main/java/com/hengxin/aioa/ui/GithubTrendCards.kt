@@ -4,12 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.FocusBars
-import com.hengxin.aioa.kit.StackBars
-import com.hengxin.aioa.kit.TrendChart
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.DataCard
+import com.hengxin.hxui.FocusBars
+import com.hengxin.hxui.StackBars
+import com.hengxin.hxui.TrendChart
+import com.hengxin.hxui.chartPalette
 import kotlin.math.roundToInt
 
 // GitHub 走势的数据卡 (布局 v2, refs/grok-cards.png): 提交只亮当前柱 + 均值虚线, PR / Issue 用堆叠柱分开 合入 / 新开 / 关闭, 评论是走势线 + avg。

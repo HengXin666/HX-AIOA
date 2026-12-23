@@ -20,6 +20,7 @@ import com.hengxin.aioa.proto.MentionGroups
 import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.Unread
 import com.hengxin.aioa.proto.UnreadState
+import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/chat/GroupRoomPage: 群聊只写适配层, 页面就是 kit 的 ChatRoom
 private val ME = Who("me", "我", WhoKind.Me, Color(0xFF9DB4FF))

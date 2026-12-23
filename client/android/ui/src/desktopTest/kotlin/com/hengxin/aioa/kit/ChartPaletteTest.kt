@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.math.abs
 import kotlin.test.Test
@@ -27,7 +28,7 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
 class ChartPaletteTest {
-    private val both = listOf(tokensOf(Appearance(dark = false)), tokensOf(Appearance(dark = true)))
+    private val both = listOf(aioaTokensOf(Appearance(dark = false)), aioaTokensOf(Appearance(dark = true)))
 
     @Test
     fun seriesHaveContrastOnBackgroundAndSurface() {
@@ -65,7 +66,7 @@ class ChartPaletteTest {
 
     @Test
     fun userAccentBecomesPrimary() {
-        val t = tokensOf(Appearance(accent = ACCENT_CHOICES[2]))
+        val t = aioaTokensOf(Appearance(accent = ACCENT_CHOICES[2]))
         val p = chartPaletteOf(t.colors, t.dark).primary
         assertTrue(contrastOf(p, ACCENT_CHOICES[2]!!) < 1.3f)
     }

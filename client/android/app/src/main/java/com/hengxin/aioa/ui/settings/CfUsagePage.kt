@@ -1,14 +1,14 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.hengxin.aioa.kit.Card
+import com.hengxin.hxui.Card
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,13 +27,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.dataToneOf
-import com.hengxin.aioa.kit.RingMeter
-import com.hengxin.aioa.kit.TickPart
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.DataCard
+import com.hengxin.hxui.dataToneOf
+import com.hengxin.hxui.RingMeter
+import com.hengxin.hxui.TickPart
 import androidx.compose.ui.text.font.FontWeight
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

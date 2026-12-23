@@ -16,6 +16,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test

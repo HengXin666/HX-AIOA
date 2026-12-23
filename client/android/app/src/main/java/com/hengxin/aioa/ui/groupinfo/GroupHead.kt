@@ -21,17 +21,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.KitAvatarEdit
 import com.hengxin.aioa.kit.KitEntityHead
-import com.hengxin.aioa.kit.KitPicked
+import com.hengxin.hxui.KitPicked
 import com.hengxin.aioa.kit.KitEntitySize
-import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.LiveDot
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.pointerTap
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.AvatarJob
 import com.hengxin.aioa.ui.chat.rememberGroupFace
@@ -73,7 +73,7 @@ internal fun GroupHead(
         digestLabel(meta?.digest)?.let { SoftTag(it, pal.chart3) }
         if (meta?.isFeed == true || meta?.isMail == true) SoftTag(viewLabel(meta), pal.chart4)
         // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo, 同 Web 群信息头): 跟在位置后面, 点了用浏览器打开
-        repo?.let { r -> com.hengxin.aioa.kit.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.aioa.kit.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } }
+        repo?.let { r -> com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.hxui.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } }
     }) {
         // #535: 点开看大图, 能改时长按更换 (KitAvatarEdit, 必经 1:1 圆形裁剪); 上传在应用级续传, 回到页面接着看进度
         val kind = groupPlace(group)

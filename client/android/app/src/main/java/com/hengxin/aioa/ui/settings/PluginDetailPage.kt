@@ -1,17 +1,17 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.rememberKitCopy
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitError
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.hxui.rememberKitCopy
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitError
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.ListGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.AlertDialog
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,9 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.ui.chat.HtmlCard
 import com.hengxin.aioa.ui.chat.MarkdownText
 import com.hengxin.aioa.ui.chat.MdColors

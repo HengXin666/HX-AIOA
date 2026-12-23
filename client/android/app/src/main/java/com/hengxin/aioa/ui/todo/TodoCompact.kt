@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.Chip
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.Chip
 import androidx.compose.foundation.shape.CircleShape
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,13 +30,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardHeader
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.CardHeader
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.ui.SpacesState
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Text as KitText
 
 private const val FOCUS_LIMIT = 5
 private const val ALL = "全部"
@@ -62,7 +62,7 @@ fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit)
             SmallChip("plus", "新建", false) { ui.create(area.takeIf { it != ALL && it != TodoRow.AREA_NONE }) }
             (listOf(ALL) + areas).forEach { a -> SmallChip(null, a, a == area) { area = a } }
         }
-        if (open.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有待办, 点新建或去群里丢个想法", icon = "list-checks")
+        if (open.isEmpty()) com.hengxin.hxui.KitQuiet("没有待办, 点新建或去群里丢个想法", icon = "list-checks")
         open.take(limit).forEach { NodeRows(it, 0, closed, toggle, ui.open, showRepo = true, showArea = area == ALL, tick = ui.tick) }
         if (open.size > limit) KitText("还有 ${open.size - limit} 条, 打开看板看全部", c.textSecondary, 12, Modifier.padding(start = 12.dp, top = 6.dp).kitClickable { board = true })
         if (!board) UndoBar(spaces, Modifier.padding(top = 8.dp))
@@ -96,7 +96,7 @@ fun TodoBoardScreen(spaces: SpacesState, close: () -> Unit, onJump: (String, Lon
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(c.page).statusBarsPadding()) {
             // 页头与其它子页同一套 (PageBar: 48 返回, 17 半粗标题左对齐)
-            com.hengxin.aioa.kit.PageBar("全部待办", close)
+            com.hengxin.hxui.PageBar("全部待办", close)
             TodoBoard(spaces, null, { ch, seq -> close(); onJump(ch, seq) }, Modifier.fillMaxSize())
         }
     }

@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.ListGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,21 +22,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitSteps
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.PageAction
-import com.hengxin.aioa.kit.PageFrame
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.StateBody
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitSteps
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.PageAction
+import com.hengxin.hxui.PageFrame
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.StateBody
 import com.hengxin.aioa.ui.people.SourceDetail
 import com.hengxin.aioa.ui.people.sourceMeta
 

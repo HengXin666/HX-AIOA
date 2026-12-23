@@ -15,11 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text as KText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

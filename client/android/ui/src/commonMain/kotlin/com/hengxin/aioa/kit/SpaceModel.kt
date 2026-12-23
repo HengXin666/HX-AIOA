@@ -1,5 +1,7 @@
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
+
 // 工作台 schema 的客户端镜像, 对应 protocol/src/v1/space.ts 与 space-layout.ts; Web 与安卓渲染同一份布局
 
 /** 组件类型, 与协议 ITEM_TYPES 一一对应。 */

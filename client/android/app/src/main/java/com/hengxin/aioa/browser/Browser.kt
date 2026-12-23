@@ -1,6 +1,6 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import android.content.Context
 import android.content.Intent
 import android.net.Uri

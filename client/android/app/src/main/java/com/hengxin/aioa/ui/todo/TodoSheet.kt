@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.Sheet
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
@@ -36,17 +36,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.browser.Browser
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.Paragraph
 import com.hengxin.aioa.kit.TodoRow
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.Text as KText
 
 private const val GITHUB = "https://github.com/"
 // 抽屉内容左右 16 (与页边距同), 字号走 kit 档位

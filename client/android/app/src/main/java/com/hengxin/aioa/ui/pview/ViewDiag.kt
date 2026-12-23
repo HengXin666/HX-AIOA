@@ -13,13 +13,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.Auth
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.KitFold
-import com.hengxin.aioa.kit.KitText
-import com.hengxin.aioa.kit.KitTextSize
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.settings.PluginEvents
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitFold
+import com.hengxin.hxui.KitText
+import com.hengxin.hxui.KitTextSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray

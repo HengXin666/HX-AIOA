@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitConfirm
 import com.hengxin.aioa.link.DebugForward
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.activity.compose.BackHandler
-import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.AlertDialog
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,10 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.net.NodeInfo
 import com.hengxin.aioa.ui.SettingsModel
 

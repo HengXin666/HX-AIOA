@@ -6,17 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.kit.KitActions
-import com.hengxin.aioa.kit.KitButton
-import com.hengxin.aioa.kit.KitField
-import com.hengxin.aioa.kit.KitFieldType
-import com.hengxin.aioa.kit.KitForm
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxMention
 import com.hengxin.aioa.proto.CtxMentionMode
+import com.hengxin.hxui.KitActions
+import com.hengxin.hxui.KitButton
+import com.hengxin.hxui.KitField
+import com.hengxin.hxui.KitFieldType
+import com.hengxin.hxui.KitForm
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitTone
 import kotlinx.coroutines.launch
 
 private const val F_MODE = "mention"

@@ -25,12 +25,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.AppearanceEditor
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.AppearanceEditor
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
 
 private const val ROW_SP = 15
 private val CHECK_DP = 18.dp

@@ -1,7 +1,7 @@
 package com.hengxin.aioa.gallery
 
 import androidx.compose.foundation.background
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.hxui.AioaShape
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,15 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.AioaTheme
-import com.hengxin.aioa.kit.AppScaffold
-import com.hengxin.aioa.kit.Appearance
-import com.hengxin.aioa.kit.AppearanceEditor
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.Group
-import com.hengxin.aioa.kit.NavItem
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.AppScaffold
+import com.hengxin.hxui.Appearance
+import com.hengxin.hxui.AppearanceEditor
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.Group
+import com.hengxin.hxui.NavItem
+import com.hengxin.hxui.Text
 
 /** 预览设备, 尺寸为逻辑分辨率 (dp)。 */
 enum class Device(val title: String, val size: DpSize) {

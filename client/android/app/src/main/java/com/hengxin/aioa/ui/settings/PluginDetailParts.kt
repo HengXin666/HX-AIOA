@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 
 // 高危权限的说明: 放行与启用前单独确认
 private val RISKY_LABEL = mapOf(

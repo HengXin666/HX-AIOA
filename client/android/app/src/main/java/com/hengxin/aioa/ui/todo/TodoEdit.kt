@@ -2,24 +2,24 @@
 
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.HxButtonSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.DatePickerDefaults
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.HxButton
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.HxButton
 import androidx.compose.foundation.shape.CircleShape
-import com.hengxin.aioa.kit.Text as KText
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.Text as KText
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Sheet
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
@@ -41,9 +41,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.material3.DatePicker
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -62,9 +62,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.TodoRow
-import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.hxui.GlassGlyph
 import com.hengxin.aioa.proto.afterError
 import java.util.Calendar
 import java.util.TimeZone
@@ -285,7 +285,7 @@ private fun Label(text: String) = Paragraph(text, Aioa.colors.textSecondary, 12,
 
 @Composable
 private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    com.hengxin.aioa.kit.Chip(label, on, icon, modifier, onClick = onClick)
+    com.hengxin.hxui.Chip(label, on, icon, modifier, onClick = onClick)
 
 @Composable
 private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {

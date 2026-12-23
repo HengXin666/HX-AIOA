@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.Text as KText
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.DialogBackdrop
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.Text as KText
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.DialogBackdrop
+import com.hengxin.hxui.page
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.ui.chat.HtmlCard
 
 private const val HTML_MAX_DP = 4000

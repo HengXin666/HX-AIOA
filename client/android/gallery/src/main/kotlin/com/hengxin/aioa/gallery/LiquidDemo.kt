@@ -24,25 +24,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AppleType
-import com.hengxin.aioa.kit.CONTENT_LAYER
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AppleType
+import com.hengxin.hxui.CONTENT_LAYER
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
-import com.hengxin.aioa.kit.LiuliWeight
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.SquircleShape
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.glassBackdrop
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.liuliShadow
-import com.hengxin.aioa.kit.liuliWash
+import com.hengxin.hxui.LiuliWeight
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.SquircleShape
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.glassBackdrop
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.liuli
+import com.hengxin.hxui.liuliShadow
+import com.hengxin.hxui.liuliWash
 
 // 苹果底层试样: 连续曲率圆角, 苹果字号档, 玻璃浮在真实内容上。玻璃是琉璃 (Kit 件), 内容登记在手机的取样源上。
 

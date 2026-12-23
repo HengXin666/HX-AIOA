@@ -25,20 +25,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.liuliWash
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.page
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.liuliWash
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.ProgressLine
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.enter
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.LiveDot
+import com.hengxin.hxui.ProgressLine
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.enter
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.pointerTap
 
 // 会话页设计稿: 结构照 QQ 手机版 (头像 + 名字 + 气泡, 引用在气泡顶, 输入框下一排功能钮), 视觉用 HX-UI ink
 

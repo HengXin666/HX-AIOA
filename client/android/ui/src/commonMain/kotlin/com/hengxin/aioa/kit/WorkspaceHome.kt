@@ -2,6 +2,7 @@
 // 尺寸照仓库 (顶栏 56 / 标题 22, 搜索框 = Field 与搜索井 48 / 图标 18 / 字 15, 进度 4, 行 56); 材质与状态照琉璃 (dsh style-guide 6.4 输入框, pin-groups 折叠, motion.css 错落)。
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform

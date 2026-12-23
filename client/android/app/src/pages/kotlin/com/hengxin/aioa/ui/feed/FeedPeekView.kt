@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,20 +24,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Paragraph
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvHost
-import com.hengxin.aioa.kit.liuliWash
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.liuliWash
+import com.hengxin.hxui.Text as KText
 import java.net.URI
 import java.net.URLDecoder
 import java.text.SimpleDateFormat

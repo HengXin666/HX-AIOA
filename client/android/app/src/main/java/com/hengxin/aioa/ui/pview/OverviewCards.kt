@@ -9,9 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.SheetAction
+import com.hengxin.hxui.SectionTitle
 import org.json.JSONArray
 
 // 总览上的插件卡片 (#214 插槽 overview.card, 对照 Web overview/PluginCards.tsx): 插件默认不进总览,

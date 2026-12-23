@@ -23,11 +23,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.kit.BrandAvatar
-import com.hengxin.aioa.kit.Icons
+import com.hengxin.hxui.Icons
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.proto.SenderLook
 import com.hengxin.aioa.kit.brandOf
-import com.hengxin.aioa.kit.liuli
+import com.hengxin.hxui.liuli
 import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

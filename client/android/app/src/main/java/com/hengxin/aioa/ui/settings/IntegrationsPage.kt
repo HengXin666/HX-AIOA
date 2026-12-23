@@ -1,13 +1,13 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.GlassGlyph
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.HomeSection
+import com.hengxin.hxui.page
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
 import com.hengxin.aioa.ui.RowAction
@@ -121,7 +121,7 @@ fun IntegrationsPage(onBack: () -> Unit) {
         SubPage("接入总览", onBack, "刷新" to { refresh(); Unit }, icon = "refresh-cw") {
             error?.let { com.hengxin.aioa.ui.ErrorCard(it) }
             val all = list
-            if (all == null) com.hengxin.aioa.kit.KitLoading()
+            if (all == null) com.hengxin.hxui.KitLoading()
             else {
                 SECTIONS.forEach { (kind, label) -> Section(label.first, label.second, all.filter { it.kind == kind }) { confirm = it } }
                 val rest = all.filter { it.kind != KIND_PUSH && it.kind != KIND_INTERACTIVE }
@@ -144,8 +144,8 @@ fun IntegrationsPage(onBack: () -> Unit) {
 private fun Section(title: String, hint: String, items: List<Integration>, onRevoke: (Integration) -> Unit) {
     val k = Aioa.colors
     HomeSection(title, items.size) {
-        com.hengxin.aioa.kit.Text(hint, k.textSecondary, 12, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), maxLines = 3)
-        if (items.isEmpty()) com.hengxin.aioa.kit.KitQuiet("还没有", Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+        com.hengxin.hxui.Text(hint, k.textSecondary, 12, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), maxLines = 3)
+        if (items.isEmpty()) com.hengxin.hxui.KitQuiet("还没有", Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { items.forEach { IntegrationRow(it, onRevoke) } }
     }
 }

@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
 import androidx.compose.foundation.layout.padding
-import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.hxui.KitQuiet
 import android.content.Context
 import android.os.PowerManager
 import androidx.compose.foundation.layout.Arrangement
@@ -17,17 +17,17 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.CONV_AVATAR
 import com.hengxin.aioa.kit.ConvLine
 import com.hengxin.aioa.kit.ConvRow
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.PageFrame
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.PageFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SystemActions
 import com.hengxin.aioa.ui.chat.MentionOps
 import com.hengxin.aioa.ui.chat.lookFace
-import com.hengxin.aioa.kit.Icons
+import com.hengxin.hxui.Icons
 import com.hengxin.aioa.proto.SenderLook
 import com.hengxin.aioa.update.AutoUpdate
 import kotlinx.coroutines.delay

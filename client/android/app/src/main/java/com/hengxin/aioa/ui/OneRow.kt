@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,10 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
 
 private const val META_ALPHA = 0.8f
 private val META_MAX = 160.dp

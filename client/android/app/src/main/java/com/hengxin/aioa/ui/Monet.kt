@@ -10,12 +10,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.Dp
-import com.hengxin.aioa.kit.DynamicPalette
-import com.hengxin.aioa.kit.LiuliPalette
-import com.hengxin.aioa.kit.Wallpaper
-import com.hengxin.aioa.kit.animateLiuli
-import com.hengxin.aioa.kit.liuliPalette
-import com.hengxin.aioa.kit.liuliSource
+import com.hengxin.hxui.DynamicPalette
+import com.hengxin.hxui.LiuliPalette
+import com.hengxin.hxui.Wallpaper
+import com.hengxin.hxui.animateLiuli
+import com.hengxin.hxui.liuliPalette
+import com.hengxin.hxui.liuliSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

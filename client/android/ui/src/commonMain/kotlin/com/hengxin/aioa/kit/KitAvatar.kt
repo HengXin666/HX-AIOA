@@ -32,6 +32,7 @@ import com.hengxin.aioa.kit.res.ca_avatar_09
 import com.hengxin.aioa.kit.res.ca_avatar_10
 import com.hengxin.aioa.kit.res.ca_avatar_11
 import com.hengxin.aioa.kit.res.ca_avatar_12
+import com.hengxin.hxui.*
 import org.jetbrains.compose.resources.painterResource
 
 private val MASCOTS = listOf(

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.pview
 
-import com.hengxin.aioa.kit.FlowItem
+import com.hengxin.hxui.FlowItem
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvAttnRow

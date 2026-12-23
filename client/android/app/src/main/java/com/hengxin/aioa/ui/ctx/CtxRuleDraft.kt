@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.ctx
 
-import com.hengxin.aioa.kit.KitField
-import com.hengxin.aioa.kit.KitFieldType
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.proto.CtxMatch
 import com.hengxin.aioa.proto.CtxMatchKind
 import com.hengxin.aioa.proto.CtxRule
 import com.hengxin.aioa.proto.CtxRuleAction
+import com.hengxin.hxui.KitField
+import com.hengxin.hxui.KitFieldType
 
 private const val F_DO = "do"
 private const val F_FROM = "from"

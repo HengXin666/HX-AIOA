@@ -11,20 +11,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAlbum
 import com.hengxin.aioa.kit.KitAlbumTile
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitText
-import com.hengxin.aioa.kit.KitTextSize
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitText
+import com.hengxin.hxui.KitTextSize
+import com.hengxin.hxui.ListGroup
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.pointerTap
 
 // 群相册的画法 (#691, 同 Web ui/chat/info/files.tsx AlbumPage): App 的 GroupSearch.kt 取数与解码, 这里只排版; :ui 的截图测试编这个文件
 // 三个切点同协议 files.ts: 群文件列表, 群相册入口行, 群相册网格

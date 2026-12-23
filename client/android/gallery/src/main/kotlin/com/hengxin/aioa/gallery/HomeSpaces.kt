@@ -3,19 +3,19 @@ package com.hengxin.aioa.gallery
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CheckBox
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CheckBox
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.ProgressLine
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.SpaceHeader
-import com.hengxin.aioa.kit.Panel
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.Glyph
+import com.hengxin.hxui.HomeRow
+import com.hengxin.hxui.HomeSection
+import com.hengxin.hxui.ProgressLine
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.SpaceHeader
+import com.hengxin.hxui.Panel
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.hxPalette
 
 // 各空间的示例内容, 只用组件库的分组与行 (插件区块也只能用这些)
 

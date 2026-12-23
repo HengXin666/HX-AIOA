@@ -1,18 +1,18 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.GlassBox
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitOverlay
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.GlassBox
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitOverlay
 import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.ui.DialogAction
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Text as KText
-import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Text as KText
+import com.hengxin.hxui.Paragraph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,8 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.AlertDialog
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
 
 private const val NEW = -1
 

@@ -10,8 +10,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.KitError
-import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.hxui.KitError
+import com.hengxin.hxui.KitLoading
 import com.hengxin.aioa.proto.ConnectGrantState
 import com.hengxin.aioa.proto.ConnectProgress
 import com.hengxin.aioa.proto.ConnectQuota

@@ -1,14 +1,14 @@
 package com.hengxin.aioa.ui.hxoa
 
 import androidx.compose.foundation.layout.Box
-import com.hengxin.aioa.kit.WallpaperFill
+import com.hengxin.hxui.WallpaperFill
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.hengxin.aioa.kit.PageAction
-import com.hengxin.aioa.kit.PageBar
+import com.hengxin.hxui.PageAction
+import com.hengxin.hxui.PageBar
 
 // hxoa 管理的手写页 (#142 #144) 已退役, 改由插件服务端给界面挂到插件页面 (#216); 这里只留网盘还在用的全屏页外壳,
 // 云 Agent 的 "工作区" 授权浮层 (CaHxoa.kt, #749) 读写 hxoa/agent-ws 接口

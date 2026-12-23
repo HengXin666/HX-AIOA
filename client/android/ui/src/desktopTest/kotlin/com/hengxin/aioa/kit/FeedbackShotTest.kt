@@ -22,6 +22,7 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.AfterTest

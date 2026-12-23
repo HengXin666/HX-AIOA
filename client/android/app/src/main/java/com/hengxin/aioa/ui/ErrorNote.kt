@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.HxButtonSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.hengxin.aioa.net.ErrKind

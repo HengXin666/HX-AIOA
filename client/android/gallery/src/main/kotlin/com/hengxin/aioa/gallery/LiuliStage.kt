@@ -13,22 +13,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.AioaTheme
-import com.hengxin.aioa.kit.Appearance
-import com.hengxin.aioa.kit.GlassBackdrop
-import com.hengxin.aioa.kit.LocalBackdrop
-import com.hengxin.aioa.kit.LocalLiuli
-import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.Wallpaper
-import com.hengxin.aioa.kit.WallpaperFill
-import com.hengxin.aioa.kit.WallpaperHost
-import com.hengxin.aioa.kit.glassBackdrop
-import com.hengxin.aioa.kit.liuliDefaultWallpaper
-import com.hengxin.aioa.kit.liuliPalette
-import com.hengxin.aioa.kit.liuliSource
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.rememberGlassState
+import com.hengxin.hxui.Appearance
+import com.hengxin.hxui.GlassBackdrop
+import com.hengxin.hxui.LocalBackdrop
+import com.hengxin.hxui.LocalLiuli
+import com.hengxin.hxui.Liuli
+import com.hengxin.hxui.Wallpaper
+import com.hengxin.hxui.WallpaperFill
+import com.hengxin.hxui.WallpaperHost
+import com.hengxin.hxui.glassBackdrop
+import com.hengxin.hxui.liuliDefaultWallpaper
+import com.hengxin.hxui.liuliPalette
+import com.hengxin.hxui.liuliSource
+import com.hengxin.hxui.page
+import com.hengxin.hxui.rememberGlassState
 
 // 画廊的琉璃底: 同 App 根 (MainActivity: 壁纸取色 + WallpaperHost, BusRoot: LocalLiuli), 只做暗色。
 // 压暗同 AppShotsTest 的 WALL_DIM; 内置壁纸按手机逻辑分辨率 x2 画

@@ -21,17 +21,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.pressable
-import com.hengxin.aioa.kit.TabItem
-import com.hengxin.aioa.kit.Tabs
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.page
+import com.hengxin.hxui.pressable
+import com.hengxin.hxui.TabItem
+import com.hengxin.hxui.Tabs
+import com.hengxin.hxui.Text as KText
 
 // 信息流 (#853 重做, 原 #874 两列封面墙): 一行频道 (推荐 + 本群标签, 文章, 右边 收藏 / 看过), 下面单列对齐的行, 行间分隔线;
 // 短讯一行是 FeedRow (FeedRowView.kt), 文章一行是 FeedArticleRow; 反馈在长按的同一份菜单里。

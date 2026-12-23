@@ -26,6 +26,7 @@ import com.hengxin.aioa.proto.ConvMsg
 import com.hengxin.aioa.proto.MsgConv
 import com.hengxin.aioa.proto.ThreadMulti
 import com.hengxin.aioa.ui.chat.ThreadFoldRow
+import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 

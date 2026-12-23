@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

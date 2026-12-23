@@ -6,7 +6,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.QuotaLines
 import com.hengxin.aioa.proto.QuotaMeter
@@ -14,6 +13,7 @@ import com.hengxin.aioa.ui.cloudagent.CaQuotaAccount
 import com.hengxin.aioa.ui.cloudagent.CaQuotaQueue
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.cloudagent.followQuotaStale
+import com.hengxin.hxui.KitFact
 
 /** 只查我接入且接了网关账号的 (#688, 同 Web railQuotaKeys): 网关账号是接入人的, 别人查会被拒, 也不该看到。 */
 private fun CtxChatBot.quotaKey(me: String?): Pair<String, String>? {

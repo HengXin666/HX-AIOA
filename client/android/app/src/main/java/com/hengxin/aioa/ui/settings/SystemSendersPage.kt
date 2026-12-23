@@ -10,9 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.META_LEAD
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.META_LEAD
+import com.hengxin.hxui.KitRow
 import com.hengxin.aioa.ui.chat.ChatDirectory
 import com.hengxin.aioa.ui.chat.SenderEditSheet
 import com.hengxin.aioa.ui.chat.SenderFace

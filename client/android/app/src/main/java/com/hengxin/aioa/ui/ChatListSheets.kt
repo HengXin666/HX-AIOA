@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.hxui.KitConfirm
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.ui.chat.RoomApi
-import com.hengxin.aioa.kit.KitNameDialog
+import com.hengxin.hxui.KitNameDialog
 
 // 列表上弹出的东西: 长按群的操作, 打标签, 新建 / 加入 / 删除
 internal sealed interface ListDialog {

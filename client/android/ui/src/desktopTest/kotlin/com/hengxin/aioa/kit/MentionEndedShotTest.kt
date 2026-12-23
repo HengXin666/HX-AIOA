@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.ui.chat.MentionDeliveryLine
+import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 import kotlin.test.assertEquals

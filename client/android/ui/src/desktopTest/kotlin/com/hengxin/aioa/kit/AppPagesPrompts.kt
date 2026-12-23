@@ -10,6 +10,7 @@ import com.hengxin.aioa.proto.PromptItem
 import com.hengxin.aioa.proto.PromptList
 import com.hengxin.aioa.proto.PromptVar
 import com.hengxin.aioa.proto.PromptsDecode
+import com.hengxin.hxui.*
 import org.json.JSONArray
 import org.json.JSONObject
 

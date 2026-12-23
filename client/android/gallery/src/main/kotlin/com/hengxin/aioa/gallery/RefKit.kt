@@ -22,21 +22,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AppleType
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.LiuliWeight
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.Meter
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.liuliShadow
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AppleType
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.LiuliWeight
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.Meter
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.liuli
+import com.hengxin.hxui.liuliShadow
 
 // 参考件试样 (Pinterest 看板 MadmanCHR 手机界面设计): 余额首页 (大数字, 圆形动作, 横幅, 交易列表, 底部分段) 与习惯小组件。
 // 原稿是 "暗底 + 一角色光"; 琉璃里底是壁纸, 件全用 Kit: 圆钮是 Pill 档胶囊, 卡与分组是薄涂, 一屏只有一个实心主色件。

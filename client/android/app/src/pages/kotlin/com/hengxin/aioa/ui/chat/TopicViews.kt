@@ -12,24 +12,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.KitError
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTagChip
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.KitError
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTagChip
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
 
 // 议题 (#833) 在群流与列表里的画法, 只依赖 kit 与本包的 TopicModel: App 与截图测试画同一份 (同 Web 样图 docs/design/mockups/topic.html f1 f2)
 

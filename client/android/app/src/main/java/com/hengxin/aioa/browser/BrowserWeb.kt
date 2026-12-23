@@ -1,6 +1,6 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context

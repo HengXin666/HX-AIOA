@@ -11,12 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
 
 private const val NAME_MAX = 40
 private const val LABEL_SP = 13

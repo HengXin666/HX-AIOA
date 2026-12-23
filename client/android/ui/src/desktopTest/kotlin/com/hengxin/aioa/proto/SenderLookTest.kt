@@ -1,6 +1,6 @@
 package com.hengxin.aioa.proto
 
-import com.hengxin.aioa.kit.LucidePaths
+import com.hengxin.hxui.LucidePaths
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

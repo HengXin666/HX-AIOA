@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
+import com.hengxin.hxui.*
 import kotlin.random.Random
 
 private const val GRAIN_PX = 128

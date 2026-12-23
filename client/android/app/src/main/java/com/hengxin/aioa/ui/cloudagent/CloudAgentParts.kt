@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.BigReadout
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
+import com.hengxin.hxui.BigReadout
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.TickMeter
+import com.hengxin.hxui.TickPart
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,8 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Text
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar

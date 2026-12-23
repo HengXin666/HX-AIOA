@@ -29,23 +29,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.HxMotion
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.PageAction
-import com.hengxin.aioa.kit.PageBar
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text as KitText
-import com.hengxin.aioa.kit.WallpaperFill
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.HxMotion
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.HomeSection
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.ListGroup
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.PageAction
+import com.hengxin.hxui.PageBar
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text as KitText
+import com.hengxin.hxui.WallpaperFill
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.pressable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 

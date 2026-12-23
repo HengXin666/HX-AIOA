@@ -1,6 +1,7 @@
 // HX-UI: 无对应件。聊天输入区: 左上方叠放的驻留 Agent, 回复条, 琉璃浮动输入卡 (layout.css 107-145, 1308-1344) 与从 + 向上弹出的 "更多" 菜单 (layout.css 1429-1560)。
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role

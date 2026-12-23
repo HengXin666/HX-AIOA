@@ -21,20 +21,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.liuliWash
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CountChip
+import com.hengxin.hxui.page
+import com.hengxin.hxui.liuliWash
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CountChip
 import com.hengxin.aioa.kit.HomeTopBar
 import com.hengxin.aioa.kit.SpaceTabs
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.enter
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.enter
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.pointerTap
 
 // 消息列表 v2: 只有一列; 置顶多了折叠; "域" 是列表里的一行 (点进去是一组群, 像 QQ 的群助手);
 // 顶上一排是 "标签" (企业微信式, 人和群都能打), 只做筛选

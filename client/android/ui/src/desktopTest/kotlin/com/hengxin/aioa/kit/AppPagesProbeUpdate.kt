@@ -29,6 +29,7 @@ import com.hengxin.aioa.proto.ProbeStatus
 import com.hengxin.aioa.proto.UpdOffer
 import com.hengxin.aioa.proto.UpdRun
 import com.hengxin.aioa.proto.UpdState
+import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/res/ProbeUpdateBar.kt 与 ResTiles.kt 主机砖 (#488 #519); 数据走 App 同一份 UpdOffer / UpdRun / ProbeHost
 private val HOSTS = listOf(

@@ -11,20 +11,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CodeBlock
-import com.hengxin.aioa.kit.KitConfirmPreview
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTab
-import com.hengxin.aioa.kit.KitTabs
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.TabItem
-import com.hengxin.aioa.kit.Tabs
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CodeBlock
+import com.hengxin.hxui.KitConfirmPreview
+import com.hengxin.hxui.HomeRow
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitTab
+import com.hengxin.hxui.KitTabs
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.ListGroup
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.TabItem
+import com.hengxin.hxui.Tabs
+import com.hengxin.hxui.Text
 
 const val DEMO_COMPOSE = """services:
   web:

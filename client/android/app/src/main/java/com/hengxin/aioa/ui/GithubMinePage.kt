@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.AnimatedItems
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.AnimatedItems
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,16 +10,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.Readout
-import com.hengxin.aioa.kit.Readouts
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.Readout
+import com.hengxin.hxui.Readouts
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Text
 
 // 今日卡片里最多列几条, 其余收进 "还有 N 条"
 private const val TODAY_SHOWN = 8

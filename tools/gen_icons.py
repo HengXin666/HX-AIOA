@@ -55,7 +55,7 @@ CUSTOM = {
     "topic-put": ["M22 11V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H12", "M8.5 6.5l-.75 7.5", "M12.5 6.5l-.75 7.5", "M5.5 8.75h8.5", "M5.25 11.75h8.5", "M22 17.5h-7", "m18 14.5-3 3 3 3"],
     "topic-done": ["M22 11V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H12", "M8.5 6.5l-.75 7.5", "M12.5 6.5l-.75 7.5", "M5.5 8.75h8.5", "M5.25 11.75h8.5", "m15 17.5 2.5 2.5 4.5-4.5"],
 }
-OUT = Path(__file__).resolve().parent.parent / "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit/LucideIcons.kt"
+OUT = Path(__file__).resolve().parent.parent / "client/android/hxui/src/commonMain/kotlin/com/hengxin/hxui/LucideIcons.kt"
 
 
 def fetch(name: str) -> str:
@@ -100,7 +100,7 @@ def camel(name: str) -> str:
 def main() -> int:
     lines = [
         "// 由 tools/gen_icons.py 生成, 请勿手改。图标来自 Lucide (ISC 许可)。",
-        "package com.hengxin.aioa.kit",
+        "package com.hengxin.hxui",
         "",
         "/** 图标名到 SVG 路径的映射, 由 [Icons] 转成 ImageVector; 只有字符串, :link 进程画通知头像也读它 (不加载 Compose 类)。 */",
         "object LucidePaths {",

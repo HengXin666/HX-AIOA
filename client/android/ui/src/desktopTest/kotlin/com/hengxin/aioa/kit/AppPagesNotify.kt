@@ -16,6 +16,7 @@ import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.notifyHint
 import com.hengxin.aioa.proto.notifyLabel
+import com.hengxin.hxui.*
 
 private data class NotifyRowShot(val icon: String, val title: String, val hint: String, val on: Boolean)
 

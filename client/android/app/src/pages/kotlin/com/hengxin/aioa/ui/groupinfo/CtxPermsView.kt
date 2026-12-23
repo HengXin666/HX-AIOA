@@ -7,19 +7,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.KitFold
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.CtxPermsEdit
 import com.hengxin.aioa.proto.PermsLogRow
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.KitFold
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
 
 /**
  * 管理弹层里的权限一段 (#882): 只给颁发人 (App 侧读到令牌才传); allowed 是这种 Agent 能勾的, picked 是正在编辑的, saved 是服务端现有的;

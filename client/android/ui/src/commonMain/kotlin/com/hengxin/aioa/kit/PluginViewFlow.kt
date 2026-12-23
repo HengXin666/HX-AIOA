@@ -1,6 +1,7 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.runtime.Composable
+import com.hengxin.hxui.*
 
 // 插件界面 1.7 (#1104) 的依赖流节点 -> KitFlow, 只做映射; 与 Web pview/ViewFlow.tsx 同规则: check 加 id, link / unlink 加 from 与 to, unlink 写了 confirm 先确认
 private fun PvAction.with(more: Map<String, Any>) = copy(args = args + more)

@@ -11,7 +11,7 @@ import { webHits } from "./check-glow-web";
 const WEB = { roots: ["client/web/src"], skip: [/\/ui\/kit\/glow\.tsx$/, /\.check\.tsx?$/] };
 const ANDROID = {
   roots: ["client/android/app/src/main/java", "client/android/hxui/src/commonMain", "client/android/ui/src/commonMain", "client/android/gallery/src"],
-  skip: [/\/kit\/KitGlow\.kt$/, /\/build\//],
+  skip: [/\/(?:kit|hxui)\/KitGlow\.kt$/, /\/build\//],
 };
 
 export function hits(text: string, kind: Kind, file = ""): string[] {

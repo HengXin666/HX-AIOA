@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.TopBarRound
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.TopBarRound
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -37,15 +37,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.MutableSharedFlow
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.ItemType
 import com.hengxin.aioa.kit.Space
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pressable
 import com.hengxin.aioa.link.registerNavHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

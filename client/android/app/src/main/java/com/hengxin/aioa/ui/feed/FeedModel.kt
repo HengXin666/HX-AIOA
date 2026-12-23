@@ -5,7 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiReply
 import kotlinx.coroutines.CoroutineScope

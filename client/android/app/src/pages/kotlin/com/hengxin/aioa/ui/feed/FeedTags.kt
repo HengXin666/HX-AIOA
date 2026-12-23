@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.hxui.chartPalette
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import org.json.JSONArray
 import org.json.JSONObject
 

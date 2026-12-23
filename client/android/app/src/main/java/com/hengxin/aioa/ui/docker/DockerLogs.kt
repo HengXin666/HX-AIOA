@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.docker
 
-import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.hxui.KitLoading
 import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -22,9 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.ui.term.DK_LOG_TAIL
 import com.hengxin.aioa.ui.term.DkContainer
 import com.hengxin.aioa.ui.term.LogFollow

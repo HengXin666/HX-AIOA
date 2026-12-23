@@ -1,6 +1,6 @@
 package com.hengxin.aioa.update
 
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import android.content.Context
 import android.os.Handler
 import android.os.Looper

@@ -23,8 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaColors
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaColors
 
 // 亮暗分界: 背景亮度低于它按暗色画
 private const val DARK_LUMA = 0.5f

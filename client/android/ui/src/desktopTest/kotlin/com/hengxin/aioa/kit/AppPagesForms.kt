@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.INVITE_TTL_DEFAULT
 import com.hengxin.aioa.proto.ttlLabel
+import com.hengxin.hxui.*
 
 // 盲审 #387 "邀请和过滤器还是平铺表单" 改成行 + 弹层后的复刻: App settings/MembersPage.kt 与 ui/ctx/CtxRuleSheet.kt, 假数据
 private const val INVITE_NOTE = "邀请码只能用一次。对方在 App 首次配置页填服务端地址, 邀请码, 自己的用户名和密码即可注册。"

@@ -10,19 +10,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.BigNumber
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.DataTone
-import com.hengxin.aioa.kit.HeatCells
-import com.hengxin.aioa.kit.HeatScale
-import com.hengxin.aioa.kit.MiniSpark
-import com.hengxin.aioa.kit.RingMeter
-import com.hengxin.aioa.kit.StackBars
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.TickPart
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.BigNumber
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.DataCard
+import com.hengxin.hxui.DataTone
+import com.hengxin.hxui.HeatCells
+import com.hengxin.hxui.HeatScale
+import com.hengxin.hxui.MiniSpark
+import com.hengxin.hxui.RingMeter
+import com.hengxin.hxui.StackBars
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.TickPart
+import com.hengxin.hxui.chartPalette
 
 // 数据卡家族补的图 (kit/Charts2.kt): 热力格, 堆叠柱, 分段环, 迷你火花线; 只喂假数据
 private val HEAT = List(140) { i -> if (i < 3) -1 else listOf(0, 1, 0, 2, 3, 0, 4, 1, 0, 2)[(i * 7 + i / 5) % 10] }

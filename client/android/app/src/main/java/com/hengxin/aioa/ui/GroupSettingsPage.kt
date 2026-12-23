@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.hxui.HomeSection
 import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.activity.compose.BackHandler
@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.enter
+import com.hengxin.hxui.enter
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.proto.placeLabel
 import com.hengxin.aioa.ui.agents.AgentSettingsPage
@@ -140,7 +140,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     val job = AvatarUploads.jobs[avatarKey]
     val saveGroup: suspend (String) -> String? = { id -> dir.saveAvatar(group, id) }
     val upload = { bytes: ByteArray -> AvatarUploads.start(context, avatarKey, bytes, saveGroup) }
-    val onAvatar: (suspend (com.hengxin.aioa.kit.KitPicked) -> Unit)? = if (manage) ({ img -> AvatarUploads.await(context, avatarKey, img.bytes, saveGroup) }) else null
+    val onAvatar: (suspend (com.hengxin.hxui.KitPicked) -> Unit)? = if (manage) ({ img -> AvatarUploads.await(context, avatarKey, img.bytes, saveGroup) }) else null
     LaunchedEffect(job?.done, meta?.avatar) { if (job?.done != null && job.done == meta?.avatar) AvatarUploads.clear(avatarKey) }
     val doInvite = { scope.launch { api.invite(group).onSuccess { invite = it }.onFailure { dir.error = it.message } }; Unit }
     GiPage(if (dm) "聊天信息" else "群信息", busy.orEmpty(), onBack) {
@@ -179,7 +179,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                     GiValue("议题", g.topics.openCount(group).let { if (it > 0) "进行中 $it" else "" }, true) { push(GsPage.Topics) }
                     // 没填时灰显映射的 hxoa 工作区继承来的仓库, 次行写来源 (#845, 同 Web 群资料)
                     val inherit = meta?.repoInherit
-                    com.hengxin.aioa.kit.Point(com.hengxin.aioa.ui.chat.Topics.POINT_REPO) { GiEdit("Git 项目", meta?.repo.orEmpty(), manage, allowEmpty = true, placeholder = inherit?.url ?: "仓库链接, 清空即解除", validate = { r -> if (r.isBlank() || Regex("""^https?://\S+$""").matches(r.trim())) null else "要粘贴 http(s) 链接" }, ghost = inherit?.let { com.hengxin.aioa.proto.Repo.label(it.url) }.orEmpty(), sub = if (inherit != null) com.hengxin.aioa.proto.Repo.hint(meta?.repo, inherit) else "", shown = com.hengxin.aioa.proto.Repo::label) { dir.setRepo(group, it) } }
+                    com.hengxin.hxui.Point(com.hengxin.aioa.ui.chat.Topics.POINT_REPO) { GiEdit("Git 项目", meta?.repo.orEmpty(), manage, allowEmpty = true, placeholder = inherit?.url ?: "仓库链接, 清空即解除", validate = { r -> if (r.isBlank() || Regex("""^https?://\S+$""").matches(r.trim())) null else "要粘贴 http(s) 链接" }, ghost = inherit?.let { com.hengxin.aioa.proto.Repo.label(it.url) }.orEmpty(), sub = if (inherit != null) com.hengxin.aioa.proto.Repo.hint(meta?.repo, inherit) else "", shown = com.hengxin.aioa.proto.Repo::label) { dir.setRepo(group, it) } }
                 }
                 if (!memo && !dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { GiValue("所属项目", it, true, null) }
             }

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -33,16 +33,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.HxMotion
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.liuliWash
+import com.hengxin.hxui.HxMotion
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.liuliWash
 import com.hengxin.aioa.proto.FeedDeep
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.Text as KText
 
 // 信息流卡片与聊天里的推送卡 (#666 起放 pages): 卡片是具名切点 ui.feed.card, 推送卡是 ui.feed.bubble; 点卡片的去向交给调用方 (App 出过渡层 FeedPeek)
 const val POINT_FEED_CARD = "ui.feed.card"

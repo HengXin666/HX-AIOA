@@ -9,13 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.KitError
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitText
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentTemplate
 import com.hengxin.aioa.proto.ConnectTemplates
 import com.hengxin.aioa.ui.feed.DEFAULT_TAGS
@@ -25,6 +18,13 @@ import com.hengxin.aioa.ui.feed.FeedMarkStore
 import com.hengxin.aioa.ui.feed.LocalFeedTags
 import com.hengxin.aioa.ui.feed.feedItemOf
 import com.hengxin.aioa.ui.feed.parseFeedTags
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.KitError
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitText
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.Text
 import org.json.JSONArray
 
 // 切点 ui.connect.templates (#705, 同 Web ConnectTemplates): 任务框上方的模板标签; 模板全由服务端下发, 这里不写模板文本

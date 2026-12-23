@@ -8,10 +8,10 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
-import com.hengxin.aioa.kit.KitImage
-import com.hengxin.aioa.kit.KitImageMenuAdvice
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.KitImage
+import com.hengxin.hxui.KitImageMenuAdvice
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

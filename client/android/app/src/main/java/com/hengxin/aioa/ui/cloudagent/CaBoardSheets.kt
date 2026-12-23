@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.KitNameDialog
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.KitNameDialog
+import com.hengxin.hxui.kitToast
 import android.content.Context
 import androidx.compose.runtime.Composable
 import com.hengxin.aioa.ui.chat.ActionSheet

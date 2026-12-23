@@ -13,8 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.browser.Browser
-import com.hengxin.aioa.kit.KitImageLoader
-import com.hengxin.aioa.kit.LocalKitImages
+import com.hengxin.hxui.KitImageLoader
+import com.hengxin.hxui.LocalKitImages
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ServerFrame
@@ -23,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.ui.chat.MailAvatar
 import com.hengxin.aioa.ui.chat.MarkdownText
 import com.hengxin.aioa.ui.chat.MdColors

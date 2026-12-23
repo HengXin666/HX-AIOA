@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.settings.NoteRow
@@ -16,6 +15,7 @@ import com.hengxin.aioa.ui.settings.RowDivider
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import com.hengxin.aioa.ui.settings.SettingsPage
 import com.hengxin.aioa.ui.settings.SettingsPageFrame
+import com.hengxin.hxui.Aioa
 import kotlinx.coroutines.launch
 
 private const val ICON_SHARE = "users"
