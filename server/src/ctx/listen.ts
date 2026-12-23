@@ -8,6 +8,7 @@ import type { CtxReq } from "./route";
 import { fires, packetOf } from "./service";
 import { CtxReader, outOf } from "./view";
 import { topicReach } from "./topic-scope";
+import { ctxRooms } from "./access";
 
 export const HEADER_CTX_GAP = "X-Ctx-Gap";
 export const HEADER_CTX_ROOM = "X-Ctx-Room";
@@ -22,7 +23,8 @@ export function findTrigger(rd: CtxReader, cursor: number): Found {
   const head = store.head();
   const gap = head - cursor > CTX_LISTEN_SCAN;
   const start = gap ? head - CTX_LISTEN_SCAN : cursor;
-  for (const ev of store.since(start, CTX_LISTEN_SCAN)) if (fires(rd, ev)) return { ev, gap, head };
+  // 只扫令牌看得到的群 (#1043): 触发只会来自这些群, 别的群消息再多也不读
+  for (const ev of store.sinceIn(ctxRooms(rd.core, rd.grant), start, CTX_LISTEN_SCAN)) if (fires(rd, ev)) return { ev, gap, head };
   return { gap, head };
 }
 
