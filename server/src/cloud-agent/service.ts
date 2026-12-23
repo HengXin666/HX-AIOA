@@ -433,8 +433,12 @@ export class CloudAgentService {
   private mutate(id: string, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
     return retryStale(async () => {
       const current = await this.workspace(id);
-      const next = applyPatch(current, build(current));
-      await this.call(id, "POST", "/workspace/metadata", withBase(metaBody(next), current.rev));
+      const patch = build(current);
+      const next = applyPatch(current, patch);
+      // 本次新建或改动的分组这次保留 (#1098), 没动的空分组同步时回收
+      const before = new Map(current.groups.map((g) => [g.id, g]));
+      const keep = next.groups.filter((g) => { const b = before.get(g.id); return !b || b.name !== g.name || b.parentId !== g.parentId || b.collapsed !== g.collapsed || b.order !== g.order; }).map((g) => g.id);
+      await this.call(id, "POST", "/workspace/metadata", withBase(metaBody(next, keep), current.rev));
       return next;
     });
   }

@@ -114,3 +114,28 @@ test("platformId 也认: 工作区与账号列表都读得出平台, 统一小�
   assert.equal(list.accounts.find((a) => a.id === "b1")?.platform, "hark", "账号列表没给的从工作区补");
   assert.equal(list.accounts.find((a) => a.id === "b3")?.platform, undefined);
 });
+
+test("空分组回收 (#1098): 空叶子与变空父组不提交, 一级根与有 Agent 的组保留, removeEmptyGroups=true", async () => {
+  const { accountMetaBody } = await import("../src/cloud-agent/accounts");
+  let ws = normalizeWorkspace(flatRaw());
+  ws = applyPatch(ws, addGroupPatch(ws, "g_parent", "父", IDLE));
+  ws = applyPatch(ws, addGroupPatch(ws, "g_leaf", "空叶", "g_parent"));
+  ws = applyPatch(ws, addGroupPatch(ws, "g_empty", "空组", IDLE));
+  const body = metaBody(ws);
+  const ids = body.groups.map((g) => g.id);
+  assert.equal(body.removeEmptyGroups, true);
+  assert.ok(!ids.includes("g_leaf") && !ids.includes("g_parent") && !ids.includes("g_empty"), "空壳回收");
+  assert.ok(ids.includes(AIOA) && ids.includes(LOCAL) && ids.includes(IDLE), "一级根保留");
+  assert.ok(ids.includes("g_ws") && ids.includes("g_aioa") && ids.includes("g_misc"), "有 Agent 的组保留");
+  const list = normalizeAccounts({ accounts: [{ id: "a1", handle: "a1@x.com" }] }, ws);
+  const ab = accountMetaBody(list, "a1", { name: "甲" });
+  assert.equal(ab.removeEmptyGroups, true);
+  assert.ok(!ab.groups.some((g) => g.id === "g_empty"), "账号侧同样回收");
+});
+
+test("空分组回收 (#1098): 本次新建的空分组在该次同步保留", () => {
+  let ws = normalizeWorkspace(flatRaw());
+  ws = applyPatch(ws, addGroupPatch(ws, "g_new", "新组", IDLE));
+  assert.ok(metaBody(ws, ["g_new"]).groups.some((g) => g.id === "g_new"));
+  assert.ok(!metaBody(ws).groups.some((g) => g.id === "g_new"), "下次同步没成员就回收");
+});

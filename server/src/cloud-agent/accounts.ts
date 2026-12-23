@@ -10,7 +10,7 @@ import {
   type CloudProxy,
 } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
-import { groupBody, type MetaBody, platformOf } from "./workspace";
+import { groupBody, type MetaBody, platformOf, pruneEmptyGroups } from "./workspace";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -76,9 +76,9 @@ export function accountMetaBody(list: CloudAccountList, accountId: string, chang
     const pinned = c.pinned ?? a.pinned;
     return [{ matchHandle: a.email, name: c.name ?? a.name, groupId: c.groupId ?? a.groupId, ...(pinned !== undefined ? { pinned } : {}) }];
   });
-  // 用到 "未分组" 时一并提交, 云端没有就建上
-  const groups = list.groups.map(groupBody);
-  return { groups, bots, removeEmptyGroups: false };
+  // 空分组同步时回收 (#1098): 只留一级根, 有账号的分组与祖先, 其余空壳让网关删掉
+  const groups = pruneEmptyGroups(list.groups, bots.map((b) => b.groupId)).map(groupBody);
+  return { groups, bots, removeEmptyGroups: true };
 }
 
 /** 云端代理视图只留模式, 地址与端口。 */
