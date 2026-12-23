@@ -1,0 +1,59 @@
+// hxaioa ctx cf (#1106): 调度方自己拿 CF 计量, 不用主人登录截图
+// 接口见 protocol/src/v1/cf-usage.ts (服务端 server/src/ctx/cf.ts):
+//   GET /api/v1/ctx/cf[?prev=1]   要 read, 回 { prev, usage?: {items:[{key,label,used,limit,unit,by?}]}, usageError?, sql?: {day,wakes,entries,rowsRead,rowsWritten,rows:[{entry,stmt,n,r,w}]} }
+// 只在跑命令时查一次 (服务端用量缓存 10 分钟), 不轮询
+import { ApiError } from "./http.mjs";
+
+// 来源 protocol/src/v1/cf-usage.ts PATH_CTX_CF / CTX_CF_PREV_Q
+export const PATH_CF = "/api/v1/ctx/cf";
+const TOP_DEFAULT = 20;
+const ENTRY_TOP = 10;
+const BY_TOP = 2;
+const HINT = "用法: hxaioa ctx cf [--prev] [--top n] [--entry 入口关键词] [--json]";
+const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
+const fmt = (n) => Math.round(n ?? 0).toLocaleString("en-US");
+const pct = (used, limit) => (limit ? ` (${((used / limit) * 100).toFixed(1)}%)` : "");
+const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
+
+function usageLines(r) {
+  if (r.usageError) return [`用量: 查不到 (${r.usageError})`];
+  if (!r.usage?.configured) return ["用量: 服务端没配 CF 令牌, 只有 SQL 计量"];
+  const items = r.usage.items ?? [];
+  const head = `用量 (全账号, ${r.usage.day} UTC 日${r.prev ? "" : `, 截至 ${utc(r.usage.at)} UTC`}):`;
+  const line = (x) => `  ${x.label} ${fmt(x.used)} / ${fmt(x.limit)} ${x.unit}${pct(x.used, x.limit)}${x.by?.length ? `  主要: ${x.by.slice(0, BY_TOP).map((b) => `${b.name} ${fmt(b.used)}`).join(", ")}` : ""}`;
+  return [head, ...items.map(line)];
+}
+
+function sqlLines(sql, top, entry) {
+  if (!sql) return ["SQL 计量: 服务端没有计量"];
+  const rows = (sql.rows ?? []).filter((x) => !entry || x.entry.includes(entry));
+  const entries = Object.entries(sql.entries ?? {}).filter(([k]) => !entry || k.includes(entry)).sort((a, b) => b[1] - a[1]);
+  const lines = [`SQL 计量 (Hub DO, ${sql.day} UTC 日, ${utc(sql.since)} 起): 唤醒 ${fmt(sql.wakes)} 次, 读 ${fmt(sql.rowsRead)} 行, 写 ${fmt(sql.rowsWritten)} 行`];
+  if (entries.length) lines.push(`入口次数前 ${Math.min(ENTRY_TOP, entries.length)}:`, ...entries.slice(0, ENTRY_TOP).map(([k, n]) => `  ${fmt(n)}  ${k}`));
+  lines.push(`语句按读行数前 ${Math.min(top, rows.length)} (共 ${rows.length} 条${entry ? `, 入口含 "${entry}"` : ""}):`);
+  lines.push(...rows.slice(0, top).map((x) => `  读 ${fmt(x.r)}  写 ${fmt(x.w)}  ×${fmt(x.n)}  ${x.entry} | ${x.stmt}`));
+  return lines;
+}
+
+/** 给人读: 先 CF 账单口径的四项, 再 Hub 的入口与语句明细。 */
+export function cfText(r, { top = TOP_DEFAULT, entry } = {}) {
+  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...sqlLines(r.sql, top, entry)].join("\n");
+}
+
+function topOf(v) {
+  if (v.top === undefined) return TOP_DEFAULT;
+  const n = Number(v.top);
+  if (!Number.isInteger(n) || n < 1) throw new ApiError(0, `--top 要正整数\n${HINT}`);
+  return n;
+}
+
+export async function cf(call, cfg, v, args) {
+  if (args.length) throw new ApiError(0, `ctx cf 不带参数\n${HINT}`);
+  const top = topOf(v);
+  const r = await call(cfg, "GET", `${PATH_CF}${v.prev ? "?prev=1" : ""}`);
+  out(v.json ? JSON.stringify(r ?? {}, null, 2) : cfText(r ?? {}, { top, entry: v.entry }));
+}
+
+export const CF_USAGE = `  hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]
+                                       CF 计量 (要 read): 全账号行读, 行写, 请求, DO 时长对照免费额度, 再列 Hub 的入口次数与语句明细 (按读行数);
+                                       --prev 看前一天 (UTC 日); 只在跑时查一次, 服务端用量缓存 10 分钟, 不要定时跑`;
