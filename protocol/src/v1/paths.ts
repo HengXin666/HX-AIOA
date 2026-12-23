@@ -14,6 +14,7 @@ export const PATH_MESSAGES = `${API_V1}/messages`;
 export const PATH_OVERVIEW = `${API_V1}/overview`;
 // 总览只读令牌 (#1115 P2)
 export const PATH_OVERVIEW_TOKEN = `${API_V1}/overview/token`;
+export const PATH_CTX_OVERVIEW_TOKEN = `${API_V1}/ctx/overview/token`;
 export const PATH_METRICS_LATEST = `${API_V1}/metrics/latest`;
 export const PATH_RULES = `${API_V1}/rules`;
 export const PATH_RULES_ORDER = `${API_V1}/rules/order`;

@@ -3,6 +3,8 @@
 
 // 令牌有效期; 客户端缓存到过期前 OVERVIEW_TOKEN_RENEW_S 再换, 每台设备每天至多取一次
 export const OVERVIEW_TOKEN_TTL_S = 86_400;
+// 外接令牌 (Agent) 取的只读总览令牌只给 1 小时, 范围是它本来就能用的工作区 (#1115 自测闭环)
+export const OVERVIEW_CTX_TOKEN_TTL_S = 3_600;
 export const OVERVIEW_TOKEN_RENEW_S = 600;
 export const OVERVIEW_TOKEN_PREFIX = "hxov1.";
 

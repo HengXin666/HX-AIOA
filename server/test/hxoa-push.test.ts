@@ -9,7 +9,7 @@ import { readMapped, StatusCache } from "../src/hxoa/mapping-status";
 import { HxoaHub } from "../src/hxoa/plugin";
 import { ensurePush, handleHxoaPush } from "../src/hxoa/push";
 import { PUSH_ROUTES } from "../src/hxoa/push-api";
-import { issueOverviewToken, OVERVIEW_TOKEN_ROUTES } from "../src/hxoa/overview-token";
+import { issueOverviewToken, OVERVIEW_TOKEN_ROUTES, overviewTokenForAgent } from "../src/hxoa/overview-token";
 import { PUSH_FORGET_MS } from "../src/hxoa/push-live";
 import { BASE as ORIGIN, call, chatCore, memberWho } from "./chat-core";
 
@@ -308,4 +308,16 @@ test("总览公钥 (#1115): 之前登记的接入 (ov=0) 收到心跳时补登�
   assert.ok(t.f.push?.overview_key);
   assert.equal((await t.send(beat(at + 60_000), at + 60_000)).status, 200);
   assert.equal(n(), before + 1);
+});
+
+test("外接令牌取总览令牌 (#1115): 只含它能用的工作区名, 只列交过公钥的主机, 1 小时, acct 记 ctx:<id>", async () => {
+  const t = await setup();
+  const cand = { conn: t.conn, host: "本机", ws: "a1b2", name: "HX-AIOA", path: "/x", online: true };
+  const list = { workspaces: [{ key: "k", name: "hx-aioa", profile: "hx-aioa", pick: cand, candidates: [cand, { ...cand, conn: "nope", name: "HX-AIOA" }] }], order: [], granted: true };
+  const r = await overviewTokenForAgent(t.hub, "g1", list, T0);
+  assert.deepEqual(r.hosts, [{ conn: t.conn, name: "本机", base: BASE }]);
+  assert.equal(r.exp, T0 + 3_600_000);
+  const claims = JSON.parse(Buffer.from(r.token.split(".")[1] ?? "", "base64url").toString());
+  assert.deepEqual([claims.acct, claims.spaces, claims.hosts, claims.exp - claims.iat], ["ctx:g1", ["HX-AIOA"], ["h.example"], 3600]);
+  assert.deepEqual((await overviewTokenForAgent(t.hub, "g2", { workspaces: [], order: [], granted: false }, T0)).hosts, []);
 });

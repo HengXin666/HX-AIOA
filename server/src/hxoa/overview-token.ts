@@ -1,4 +1,4 @@
-import { HXOA_PLUGIN, OVERVIEW_TOKEN_PREFIX, OVERVIEW_TOKEN_TTL_S, PATH_OVERVIEW_TOKEN, type OverviewClaims, type OverviewHost, type OverviewTokenReply } from "@hx-aioa/protocol";
+import { HXOA_PLUGIN, OVERVIEW_CTX_TOKEN_TTL_S, OVERVIEW_TOKEN_PREFIX, OVERVIEW_TOKEN_TTL_S, type AgentWsList, PATH_OVERVIEW_TOKEN, type OverviewClaims, type OverviewHost, type OverviewTokenReply } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN, GET } from "../constants";
 import { ROOM, route, type ReqCtx, type Route } from "../core";
 import { ApiFail, json } from "../http";
@@ -74,10 +74,31 @@ export async function issueOverviewToken(hub: HxoaHub, uid: string, now = Date.n
     .bases()
     .filter((c) => hub.push.get(c.id)?.ov === 1)
     .map((c) => ({ conn: c.id, name: c.name, base: c.base.replace(/\/+$/, "") }));
+  return signFor(hub, uid, ["*"], hosts, OVERVIEW_TOKEN_TTL_S, now);
+}
+
+/**
+ * 切点 perm.check 动作 overview.token.issue 的 core (外接令牌): Agent 只拿它本来就能用的工作区 (agent.workspaces 列出的候选,
+ * 同 hxaioa workspaces), spaces 是这些工作区在 hxoad 上的名字, 1 小时有效, acct 记成 ctx:<令牌 id>; 不含任何连接令牌。
+ */
+export function overviewTokenForAgent(hub: HxoaHub, grantId: string, list: AgentWsList, now = Date.now()): Promise<OverviewTokenReply> {
+  const cands = list.workspaces.flatMap((w) => w.candidates);
+  const spaces = [...new Set(cands.map((c) => c.name).filter(Boolean))];
+  const hosts: OverviewHost[] = [];
+  for (const conn of new Set(cands.map((c) => c.conn))) {
+    const row = hub.push.get(conn);
+    if (row?.ov !== 1) continue;
+    const c = hub.of(row.u).bases().find((b) => b.id === conn);
+    if (c) hosts.push({ conn, name: c.name, base: c.base.replace(/\/+$/, "") });
+  }
+  return signFor(hub, `ctx:${grantId}`, spaces, hosts, OVERVIEW_CTX_TOKEN_TTL_S, now);
+}
+
+async function signFor(hub: HxoaHub, acct: string, spaces: string[], hosts: OverviewHost[], ttl: number, now: number): Promise<OverviewTokenReply> {
   const iat = Math.floor(now / 1000);
-  const exp = iat + OVERVIEW_TOKEN_TTL_S;
+  const exp = iat + ttl;
   const jti = b64url(crypto.getRandomValues(new Uint8Array(12)));
-  const claims: OverviewClaims = { v: 1, acct: uid, spaces: ["*"], hosts: [...new Set(hosts.map((h) => hostOf(h.base)).filter(Boolean))], iat, exp, jti };
+  const claims: OverviewClaims = { v: 1, acct, spaces, hosts: [...new Set(hosts.map((h) => hostOf(h.base)).filter(Boolean))], iat, exp, jti };
   return { token: await hub.ovKeys.sign(claims), exp: exp * 1000, hosts };
 }
 
