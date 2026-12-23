@@ -3,7 +3,6 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,7 +60,7 @@ fun SwipeReveal(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<RevealAc
                 Row(Modifier.fillMaxHeight().align(Alignment.CenterEnd)) {
                     actions.forEach { a ->
                         Column(
-                            Modifier.fillMaxHeight().width(ACTION_WIDTH).background(a.color).clickable { onOpen(false); a.run() },
+                            Modifier.fillMaxHeight().width(ACTION_WIDTH).background(a.color).kitClickable { onOpen(false); a.run() },
                             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(a.icon, Aioa.colors.onAccent, 20.dp)

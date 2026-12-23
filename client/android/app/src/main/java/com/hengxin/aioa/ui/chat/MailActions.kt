@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.ui.clipCopy
@@ -9,7 +10,6 @@ import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,7 +115,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
             Text(
                 if (busy) "转发中..." else if (save) "保存规则并转这封" else "转发",
                 Modifier.padding(SHEET_PAD.dp, 10.dp).fillMaxWidth().clip(RoundedCornerShape(AioaShape.control)).background(if (target != null) c.accent else c.surfaceAlt)
-                    .clickable(enabled = target != null && !busy) {
+                    .kitClickable(enabled = target != null && !busy) {
                         busy = true
                         scope.launch {
                             val t = target ?: return@launch

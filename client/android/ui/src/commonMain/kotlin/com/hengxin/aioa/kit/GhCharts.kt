@@ -1,7 +1,6 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -132,7 +130,7 @@ private fun MixCanvas(
     val colors = Aioa.colors
     val measurer = rememberTextMeasurer()
     val reveal = remember(series.map { it.label }, n) { Animatable(0f) }
-    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(DRAW_MS, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(DRAW_MS, easing = AioaMotion.easeOut)) }
     val small = TextStyle(color = axis, fontSize = 10.sp)
     val rightStyle = small.copy(color = right.singleOrNull()?.color ?: axis)
     val bg = Aioa.colors.surface
@@ -265,7 +263,7 @@ fun MixLegend(
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         series.forEachIndexed { i, s ->
             val off = s.label in hidden
-            val tap = onToggle?.let { f -> Modifier.clickable { f(s.label) } } ?: Modifier
+            val tap = onToggle?.let { f -> Modifier.kitClickable { f(s.label) } } ?: Modifier
             Row(tap, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Canvas(Modifier.size(16.dp, 10.dp)) { swatch(if (off) s.copy(color = s.color.copy(alpha = HIDDEN_ALPHA)) else s, c.surface) }
                 Text(s.label + (values.getOrNull(i)?.let { " $it" } ?: ""), if (off) c.textSecondary.copy(alpha = HIDDEN_ALPHA) else c.textSecondary, 12)

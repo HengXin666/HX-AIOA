@@ -1,7 +1,6 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,11 +109,11 @@ fun TodoLine(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (fold != null && fold.canFold) {
-                Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).clickable(onClick = fold.toggle), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).kitClickable(onClick = fold.toggle), contentAlignment = Alignment.Center) {
                     Icon(if (fold.shut) "chevron-right" else "chevron-down", c.textSecondary, 15.dp)
                 }
             } else {
-                Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).clickable(onClick = onTick), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).kitClickable(onClick = onTick), contentAlignment = Alignment.Center) {
                     Icon(if (checked) "square-check" else "square", if (checked) c.success else c.textSecondary, 17.dp)
                 }
             }
@@ -138,7 +137,7 @@ fun TodoLine(
             }
             TodoMarks(row, now, fold, showRepo, showArea)
             onLink?.let { go ->
-                Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).clickable(onClick = go), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(MARK.dp).clip(MARK_SHAPE).kitClickable(onClick = go), contentAlignment = Alignment.Center) {
                     Icon("external-link", c.textSecondary, 14.dp)
                 }
             }

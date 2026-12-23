@@ -2,7 +2,6 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -185,7 +184,7 @@ fun HomeTopBar(
     dot: Boolean = false,
 ) {
     val c = Aioa.colors
-    val turn by animateFloatAsState(if (titleOpen) 180f else 0f, tween(MENU_ENTER_MS, easing = FastOutSlowInEasing))
+    val turn by animateFloatAsState(if (titleOpen) 180f else 0f, tween(MENU_ENTER_MS, easing = AioaMotion.easeOut))
     Row(modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
         TopBarSquare("menu", onMenu, dot = dot)
         // 标题字与二级页 / 聊天页同一条竖线 (紧跟左按钮, x=52), 点按区往右留 8

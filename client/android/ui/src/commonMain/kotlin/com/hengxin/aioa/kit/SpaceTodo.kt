@@ -1,6 +1,5 @@
 package com.hengxin.aioa.kit
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -93,7 +92,7 @@ fun TodoView(item: SpaceItem, source: SpaceSource, handler: SpaceHandler) {
     Column(Modifier.fillMaxWidth()) { todoForest(open).take(limit).forEach { line.Draw(it, emptyList()) } }
     if (done.isEmpty()) return
     var shown by rememberSaveable(item.id) { mutableStateOf(false) }
-    Row(Modifier.clickable { shown = !shown }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.kitClickable { shown = !shown }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (shown) "chevron-up" else "chevron-down", c.textSecondary, 14.dp)
         Spacer(Modifier.width(4.dp))
         Text("已完成 ${done.size} 条", c.textSecondary, 12)
