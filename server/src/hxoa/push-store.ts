@@ -24,9 +24,18 @@ export class PushStore {
   /** 登记成功时记下总览公钥是否一起交了过去。 */
   markOv(conn: string, ov: boolean): void {
     this.sql.exec("UPDATE hxoa_push SET ov = ? WHERE conn = ? AND ov != ?", ov ? 1 : 0, conn, ov ? 1 : 0);
+    this.ovRows = null;
+  }
+
+  private ovRows: Pick<PushRow, "conn" | "u" | "secret">[] | null = null;
+  /** 交过总览公钥的接入 (#1115 P3 转发事件用), 记在内存, 登记变了才重读。 */
+  withOv(): Pick<PushRow, "conn" | "u" | "secret">[] {
+    this.ovRows ??= this.sql.exec<Pick<PushRow, "conn" | "u" | "secret">>("SELECT conn, u, secret FROM hxoa_push WHERE ov = 1").toArray();
+    return this.ovRows;
   }
 
   save(r: PushRow): void {
+    this.ovRows = null;
     this.sql.exec(
       "INSERT INTO hxoa_push (conn, u, secret, url, state, tried, error) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conn) DO UPDATE SET u = excluded.u, secret = excluded.secret, url = excluded.url, state = excluded.state, tried = excluded.tried, error = excluded.error",
       r.conn, r.u, r.secret, r.url, r.state, r.tried, r.error,
@@ -38,6 +47,7 @@ export class PushStore {
   }
 
   drop(conn: string): void {
+    this.ovRows = null;
     this.sql.exec("DELETE FROM hxoa_push WHERE conn = ?", conn);
   }
 

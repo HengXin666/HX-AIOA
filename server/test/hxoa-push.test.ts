@@ -321,3 +321,30 @@ test("外接令牌取总览令牌 (#1115): 只含它能用的工作区名, 只�
   assert.deepEqual([claims.acct, claims.spaces, claims.hosts, claims.exp - claims.iat], ["ctx:g1", ["HX-AIOA"], ["h.example"], 3600]);
   assert.deepEqual((await overviewTokenForAgent(t.hub, "g2", { workspaces: [], order: [], granted: false }, T0)).hosts, []);
 });
+
+test("总览转发 (#1115 P3): 推给交过公钥的 hxoad, 带推送密钥签名与 at; 状态没变 1 分钟内不重复推", async () => {
+  const t = await setup();
+  const { forwardOverview } = await import("../src/hxoa/overview-forward");
+  const got: { url: string; sig: string; body: string }[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    const url = String(u);
+    if (!url.endsWith("/v1/overview/events")) return real(u as string, init);
+    got.push({ url, sig: new Headers(init?.headers).get("X-Hxoa-Signature") ?? "", body: new TextDecoder().decode(init?.body as Uint8Array) });
+    return new Response('{"ok":true,"taken":1}');
+  }) as typeof fetch;
+  try {
+    const ev = { id: "ext:ctx:g1", label: "青蘅", space: "100013", state: "working" as const, at: new Date(T0).toISOString() };
+    assert.equal(await forwardOverview(t.hub, [ev], T0), 1);
+    assert.equal(got.length, 1);
+    assert.equal(got[0]!.url, `${BASE}/v1/overview/events`);
+    assert.match(got[0]!.sig, /^sha256=[0-9a-f]{64}$/);
+    assert.equal(JSON.parse(got[0]!.body).events[0].id, "ext:ctx:g1");
+    assert.equal(await forwardOverview(t.hub, [ev], T0 + 30_000), 0);
+    assert.equal(await forwardOverview(t.hub, [{ ...ev, state: "idle" }], T0 + 31_000), 1);
+    t.hub.push.markOv(t.conn, false);
+    assert.equal(await forwardOverview(t.hub, [{ ...ev, state: "working" }], T0 + 200_000), 0);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
