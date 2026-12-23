@@ -7,7 +7,7 @@ const { HxoaHub } = await import("../src/hxoa/plugin");
 const { HxoaDown } = await import("../src/hxoa/service");
 const { renderActivity, sparkSum, cardState } = await import("../src/hxoa/activity-view");
 const { actHxoa } = await import("../src/hxoa/view-act");
-const { HxoaWatch, scanActivity, ckptKind, DOWN_AFTER_MS, WATCH_EVERY_MS } = await import("../src/hxoa/watch");
+const { HxoaWatch, scanActivity, ckptKind, DOWN_AFTER_MS, WATCH_EVERY_MS, WATCH_IDLE_MS } = await import("../src/hxoa/watch");
 const { expectView } = await import("./expect-view");
 const { ApiFail } = await import("../src/http");
 
@@ -182,6 +182,37 @@ test("断线提醒: 连续两轮连不上才发一次, 恢复时发 已恢复 �
   await w.tick(T0 + 30 * MIN);
   await w.tick(T0 + 30 * MIN + DOWN_AFTER_MS + 1000);
   assert.equal(sent.length, 2, "hxoa 回了错误说明连得上");
+});
+
+// #1043: 空闲时 5 分钟一轮, 有事在做 30 秒一轮; 空闲久了 (进程换过) 窗口按空闲间隔, 不漏期间的计划
+test("提醒节奏: 有命令在跑或刚定计划 30 秒一轮, 空闲 5 分钟一轮, 刚断线 30 秒后确认, 断着提醒过的按空闲", async () => {
+  const { w, sent, state } = rig();
+  await w.tick(T0);
+  assert.equal(w.nextIn(), WATCH_EVERY_MS, "有命令在跑");
+  const idle = agent({ current: undefined, state: "quiet", plan: { steps: ["a"], done: 1, at: iso(T0 - 40 * MIN) }, ckpt: { phase: "impl", decision: "x", at: iso(T0 - 30 * MIN) } });
+  state.act = activity([idle], T0 + 30_000);
+  await w.tick(T0 + 30_000);
+  assert.equal(w.nextIn(), WATCH_IDLE_MS, "没命令在跑, 计划检查点都旧了");
+  state.act = activity([{ ...idle, plan: { steps: ["b"], done: 0, at: iso(T0 + 30_000 + 4 * MIN) } }], T0 + 30_000 + WATCH_IDLE_MS);
+  await w.tick(T0 + 30_000 + WATCH_IDLE_MS);
+  assert.equal(sent.length, 1, "空闲那 5 分钟里定的计划照样提醒");
+  assert.equal(w.nextIn(), WATCH_EVERY_MS, "刚定计划回到 30 秒");
+  const fresh = rig();
+  fresh.state.act = activity([{ ...idle, plan: { steps: ["c"], done: 0, at: iso(T0 - 4 * MIN) } }]);
+  await fresh.w.tick(T0);
+  assert.equal(fresh.sent.length, 1, "进程换过 (没有上一轮): 窗口按空闲间隔, 不漏 4 分钟前的计划");
+  const d = rig();
+  d.state.err = new HxoaDown("530");
+  await d.w.tick(T0);
+  assert.equal(d.w.nextIn(), WATCH_EVERY_MS, "刚断线: 30 秒后确认");
+  await d.w.tick(T0 + WATCH_EVERY_MS);
+  assert.equal(d.sent.length, 1);
+  await d.w.tick(T0 + 2 * WATCH_EVERY_MS);
+  assert.equal(d.w.nextIn(), WATCH_IDLE_MS, "断着已提醒过: 按空闲, 不为长期离线一直 30 秒唤醒");
+  d.state.err = null;
+  d.state.act = activity([idle], T0 + 10 * MIN);
+  await d.w.tick(T0 + 10 * MIN);
+  assert.equal(d.sent.at(-1)!.title, "hxoa 家里 已恢复");
 });
 
 /** 假 hxoa: hello 与活动 (src.agents / src.now 随时可改); mode 切换老版本 (404) 与断线 (隧道 530)。 */

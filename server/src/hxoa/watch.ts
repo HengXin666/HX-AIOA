@@ -4,9 +4,12 @@ import type { PluginNotice } from "../plugins/sdk/notify";
 // 关键节点提醒 (#438): 定时拉每条开着提醒的接入的活动, 新计划, 验证, 交付, 命令卡住时推给账号本人
 export const WATCH_TIMER = "hxoa.watch";
 export const WATCH_EVERY_MS = 30_000;
+// 空闲时一轮的间隔 (#1043): 没有命令在跑, 近 10 分钟没有新计划 / 检查点, 没有待确认的断线, 就 5 分钟看一次;
+// 30 秒一个闹钟空闲时一天唤醒 Hub 2,880 次, 每次唤醒各模块 boot 都跑一遍
+export const WATCH_IDLE_MS = 5 * 60_000;
 export const STUCK_MS = 10 * 60_000;
 // 上一轮的 hxoa 时刻太旧 (闹钟停过) 时只看最近一个周期, 不补发积压
-const STALE_MS = 3 * WATCH_EVERY_MS;
+const STALE_MS = WATCH_IDLE_MS + 3 * WATCH_EVERY_MS;
 const SENT_MAX = 500;
 const MIN_MS = 60_000;
 const VERIFY_RE = /verify|验证/i;
@@ -115,14 +118,22 @@ export class HxoaWatch {
   private readonly sent = new Set<string>();
   // 太老的 hxoa (没有活动接口) 一小时内不再拉
   private readonly old = new Map<string, number>();
+  // 这一轮看到有事在做 (下一轮按 30 秒); 否则按空闲间隔
+  private hot = false;
 
   constructor(private readonly deps: WatchDeps) {}
 
   /** 跑一轮; 返回还有没有要盯的接入 (没有就不再排闹钟)。 */
   async tick(nowLocal = Date.now()): Promise<boolean> {
     const conns = this.deps.conns().filter((c) => this.deps.enabled(c.u));
+    this.hot = false;
     await Promise.all(conns.map((c) => this.one(c, nowLocal)));
     return conns.length > 0;
+  }
+
+  /** 下一轮隔多久: 上一轮有事在做 30 秒, 空闲 5 分钟。 */
+  nextIn(): number {
+    return this.hot ? WATCH_EVERY_MS : WATCH_IDLE_MS;
   }
 
   private async one(c: WatchConn, nowLocal: number): Promise<void> {
@@ -141,9 +152,11 @@ export class HxoaWatch {
     await this.cameUp(c, k, nowLocal);
     const now = ms(act.now);
     const prev = this.last.get(k);
-    const lo = prev !== undefined && now - prev <= STALE_MS && prev < now ? prev : now - WATCH_EVERY_MS;
+    const lo = prev !== undefined && now - prev <= STALE_MS && prev < now ? prev : now - WATCH_IDLE_MS;
     this.last.set(k, now);
+    if (busy(act, now)) this.hot = true;
     for (const e of scanActivity(act, lo)) {
+      this.hot = true;
       const key = `${k}:${e.key}`;
       if (this.sent.has(key)) continue;
       this.remember(key);
@@ -153,6 +166,8 @@ export class HxoaWatch {
 
   private async wentDown(c: WatchConn, k: string, now: number, why: string): Promise<void> {
     const st = this.deps.down(c, now);
+    // 刚连不上还没提醒: 下一轮 30 秒后确认; 提醒过的长期离线不再催快
+    if (!st.sent) this.hot = true;
     if (st.sent || now - st.since < DOWN_AFTER_MS) return;
     const key = `${k}:down:${st.since}`;
     this.deps.downSent(c);
@@ -163,6 +178,7 @@ export class HxoaWatch {
 
   private async cameUp(c: WatchConn, k: string, now: number): Promise<void> {
     const st = this.deps.up(c);
+    if (st) this.hot = true;
     if (!st?.sent) return;
     const key = `${k}:up:${st.since}`;
     if (this.sent.has(key)) return;
@@ -176,6 +192,11 @@ export class HxoaWatch {
     const first = this.sent.values().next().value;
     if (first !== undefined) this.sent.delete(first);
   }
+}
+
+/** 这台 hxoa 有事在做: 有命令在跑, 或近 10 分钟定过计划 / 到过检查点。 */
+export function busy(act: HxoaActivity, now = ms(act.now)): boolean {
+  return act.agents.some((a) => a.current || (a.plan && now - ms(a.plan.at) <= STUCK_MS) || (a.ckpt && now - ms(a.ckpt.at) <= STUCK_MS));
 }
 
 /** 要盯的接入: 管理令牌接入且开着提醒。 */
