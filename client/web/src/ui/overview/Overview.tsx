@@ -16,6 +16,7 @@ import { chats } from "../../core/chats";
 import { CLOUD_AGENT_LABEL, LOCALE } from "../../core/constants";
 import { useNotifyView } from "../../core/notify";
 import { Agents } from "./Agents";
+import { BotBoard } from "./BotBoard";
 import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
 import { Layer, NeedMe } from "./Layers";
@@ -78,6 +79,9 @@ function Daily() {
       </StaggerItem>
       <StaggerItem className="xl:col-span-5 3xl:col-span-6 empty:hidden">
         <Agents />
+      </StaggerItem>
+      <StaggerItem className="xl:col-span-7 3xl:col-span-6 empty:hidden">
+        <BotBoard />
       </StaggerItem>
       <StaggerItem className="xl:col-span-12 3xl:col-span-6">
         <Hosts />
