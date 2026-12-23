@@ -31,6 +31,11 @@ export class MappingStore {
     return this.sql.exec("SELECT 1 FROM hxoa_flag WHERE k = ?", k).toArray().length > 0;
   }
 
+  /** 删掉 prefix 开头, 除 keep 以外的标记 (按主键范围, 不扫别的)。 */
+  unflag(prefix: string, keep: string): void {
+    this.sql.exec("DELETE FROM hxoa_flag WHERE k >= ? AND k < ? AND k != ?", prefix, prefix + "\uffff", keep);
+  }
+
   flag(k: string): void {
     this.sql.exec("INSERT INTO hxoa_flag (k) VALUES (?) ON CONFLICT DO NOTHING", k);
   }

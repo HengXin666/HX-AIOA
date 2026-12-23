@@ -83,8 +83,8 @@
       "server/src/plugins/sdk/notify.ts": 1
     },
     "WATCH_EVERY_MS": {
-      "server/src/hxoa/plugin.ts": 2,
-      "server/src/hxoa/watch.ts": 3
+      "server/src/hxoa/plugin.ts": 1,
+      "server/src/hxoa/watch.ts": 2
     },
     "STUCK_MS": {
       "server/src/hxoa/activity-view.ts": 1,
@@ -120,6 +120,7 @@
       "server/src/drive/api.ts": 1,
       "server/src/files/api.ts": 1,
       "server/src/hub.ts": 1,
+      "server/src/reactions.ts": 1,
       "server/src/recall.ts": 1
     },
     "ctxSees": {
@@ -258,6 +259,7 @@
       "protocol/src/v1/constants.ts": 1,
       "protocol/src/v1/ctx.ts": 1,
       "protocol/src/v1/github.ts": 2,
+      "protocol/src/v1/ops-def.ts": 1,
       "server/src/agent-joined.ts": 1,
       "server/src/agent-sync.ts": 1,
       "server/src/chat-send.ts": 2,

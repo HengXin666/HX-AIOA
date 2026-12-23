@@ -85,9 +85,9 @@ export class HxoaHub {
   /**
    * 有开着提醒的接入就排下一轮 (已排了更早的不推迟)。
    * 绑了 HXOA_WATCH (#1080) 时轮询外包给 HxoaWatcher: 这里只把要盯的接入整份同步过去, Hub 不再每 30 秒被闹钟唤醒;
-   * 之前排下的 Hub 闹钟清掉。没绑 (本地, 测试) 时照旧在 Hub 里轮询。
+   * 之前排下的 Hub 闹钟清掉。没绑 (本地, 测试) 时照旧在 Hub 里轮询; ifMissing: 唤醒时只补排没排的, 不把空闲的 5 分钟拉回 30 秒, 也不写定时表 (#1043)。
    */
-  async arm(): Promise<void> {
+  async arm(ifMissing = false): Promise<void> {
     if (!this.ctx) return;
     const ns = this.env.HXOA_WATCH;
     if (ns) {
@@ -95,7 +95,9 @@ export class HxoaHub {
       await this.ctx.timers.clear(WATCH_TIMER);
       return;
     }
-    if (watchedConns(this.sql).length) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
+    if (!watchedConns(this.sql).length) return;
+    if (ifMissing && (await this.ctx.timers.get(WATCH_TIMER)) !== undefined) return;
+    await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
   }
 
   /** 交给 HxoaWatcher 的清单: 开着提醒的管理令牌接入, 账号关了 hxoa 插件的不盯; 令牌是密文, 断线状态带过去接上。 */
@@ -125,7 +127,7 @@ export class HxoaHub {
   async fire(): Promise<void> {
     // 外包后上线前排下的最后一个闹钟: 同步一次清单给 HxoaWatcher, 不再续排
     if (this.env.HXOA_WATCH) return this.arm();
-    if ((await this.watch.tick()) && this.ctx) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS);
+    if ((await this.watch.tick()) && this.ctx) await this.ctx.timers.set(WATCH_TIMER, Date.now() + this.watch.nextIn());
   }
 }
 
@@ -141,7 +143,7 @@ export const hxoaPlugin = defineServerPlugin({
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   // 群的 Git 仓库 (#845): 上线前建的映射补算一次继承仓库
   boot: (hub, ctx) => {
-    void hub.arm();
+    void hub.arm(true);
     void backfillRepos(ctx.core(), hub).catch((e) => console.warn("补算群的 Git 仓库失败:", e));
     // hxoa#87 之前颁发的连接令牌补标临时, 好让 hxoad 折叠与回收 (#1063)
     void backfillTemp(hub).catch((e) => console.warn("补标临时连接失败:", e));

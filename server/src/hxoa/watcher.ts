@@ -41,6 +41,7 @@ export class HxoaWatcher extends DurableObject<Env> {
       const hub = this.env.HUB.get(this.env.HUB.idFromName(HUB_NAME));
       await hub.hxoaWatch(ops).catch((e: unknown) => console.error("hxoa 提醒交给 Hub 失败:", e));
     }
-    await this.ctx.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
+    // 节奏同 Hub 里的轮询 (#1043 片7): 有事在做 30 秒, 空闲 5 分钟
+    await this.ctx.storage.setAlarm(Date.now() + core.watch.nextIn());
   }
 }
