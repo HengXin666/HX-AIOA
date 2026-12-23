@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.hxItem
 import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitMenuBox
@@ -81,7 +82,7 @@ fun GroupList(model: ChatModel) {
                     }
                     entries.forEachIndexed { i, e ->
                         item(key = e.key) {
-                            val mod = Modifier.animateItem().enter(minOf(i, MAX_ENTER))
+                            val mod = hxItem().enter(minOf(i, MAX_ENTER))
                             when (e) {
                                 is ListEntry.Conv -> BusConvRow(e.row, live(e.row.key), false, { g.openGroup(e.row.key) }, { dialog = ListDialog.Actions(e.row.key) }, mod)
                                 is ListEntry.Fold -> PinFold(e.hidden, e.open, { pinsOpen = !pinsOpen }, mod)

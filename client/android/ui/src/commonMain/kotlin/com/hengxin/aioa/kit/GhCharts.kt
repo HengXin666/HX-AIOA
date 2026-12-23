@@ -130,7 +130,7 @@ private fun MixCanvas(
     val colors = Aioa.colors
     val measurer = rememberTextMeasurer()
     val reveal = remember(series.map { it.label }, n) { Animatable(0f) }
-    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(DRAW_MS, easing = AioaMotion.easeOut)) }
+    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(DRAW_MS, easing = HxMotion.easeOut)) }
     val small = TextStyle(color = axis, fontSize = 10.sp)
     val rightStyle = small.copy(color = right.singleOrNull()?.color ?: axis)
     val bg = Aioa.colors.surface

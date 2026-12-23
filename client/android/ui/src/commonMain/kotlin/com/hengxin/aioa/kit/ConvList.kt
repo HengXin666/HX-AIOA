@@ -2,11 +2,17 @@
 // 头像放大 1.06, 群头像圆角 12 好友圆形, 选中实底), 字号照 typography.css (名 14 / 500, 摘要 12, 时间 11 on-glass-3); 置顶组照 pin-groups.css (底板 acrylic 28% + brand 9%, 标题 "置顶 · N", 收起时不画底板); 行高按手机 64。
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
@@ -44,6 +51,8 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.ui.unit.dp
 
 /** 会话头像直径 (仓库 KitRow 的 40)。 */
@@ -135,7 +144,7 @@ private fun SelectedPlate(modifier: Modifier) {
 
 /**
  * 会话行: 头像 | 名称 / 预览 | 右列上时间, 下未读数 (与预览行对齐, 绝不和时间同一行)。
- * 行间无线; 按下 = 桌面 hover 态 (brand 8% 底 160ms, 头像放大 1.06 220ms)。pin 给了就画置顶组底板。
+ * 行间无线; 按下 = 桌面 hover 态 (brand 8% 底 160ms, 头像放大 1.06 220ms) + 整行微缩 0.98 (press 弹簧, motion.md 2); 未读数弹出 / 收起 (motion.md 3.9)。pin 给了就画置顶组底板。
  * selected: 平板双栏里当前打开的会话 (选中实底, 字按对比度挑, 名字 600, 角标不带光)。
  */
 @Composable
@@ -151,7 +160,7 @@ fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = M
     Box(modifier.fillMaxWidth().drawBehind { if (pin != null && plateColor != null) plate(pin, plateColor) }.padding(horizontal = ROW_MARGIN)) {
         if (selected) SelectedPlate(Modifier.matchParentSize())
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(Liuli.radiusRow)).background(tint)
+            Modifier.fillMaxWidth().hxPressed(pressed, HxMotion.CARD_SCALE).clip(RoundedCornerShape(Liuli.radiusRow)).background(tint)
                 .pressState({ pressed = it }, onClick, onLong)
                 .heightIn(min = CONV_AVATAR + ROW_PAD_V * 2).padding(horizontal = ROW_PAD_H, vertical = ROW_PAD_V),
             verticalAlignment = Alignment.CenterVertically,
@@ -167,7 +176,8 @@ fun ConvRow(line: ConvLine, lead: @Composable () -> Unit, modifier: Modifier = M
                     if (pin != null) Icon("pin", ink?.meta ?: c.textTertiary, PIN_ICON)
                     Text(line.time, ink?.meta ?: c.textTertiary, TIME_SP)
                 }
-                if (unread) LiuliBadge(line.unread, line.muted, glow = !selected) else Box(Modifier.height(18.dp))
+                // 角标位常留 18 高 (与预览行对齐); 未读从 0 变有时弹出, 读完缩回
+                Box(Modifier.height(18.dp), contentAlignment = Alignment.CenterEnd) { PopBadge(line.unread, muted = line.muted, glow = !selected) }
             }
         }
     }
@@ -188,4 +198,34 @@ fun pinPos(i: Int, n: Int): PinPos = when {
     i == 0 -> PinPos.First
     i == n - 1 -> PinPos.Last
     else -> PinPos.Middle
+}
+
+/**
+ * 会显隐的未读角标 ([LiuliBadge], motion.md 3.9): 从 0 变有时 0.6 -> 1 snappy + fadeInFast 弹出, 变回 0 时缩回 + fadeOutFast;
+ * 数字变化 crossfade, 胶囊宽度 snappy。首次组合直接是终态 (不弹); 停稳时不套动画图层 (图层边界会裁掉角标的光晕), 静止画面与 LiuliBadge 相同。
+ */
+@Composable
+fun PopBadge(n: Int, modifier: Modifier = Modifier, muted: Boolean = false, glow: Boolean = true) {
+    val vis = remember { MutableTransitionState(n > 0) }
+    vis.targetState = n > 0
+    // 收起动画里还写最后一个数, 不写 0
+    val count = remember { MutableTransitionState(n.coerceAtLeast(1)) }
+    if (n > 0) count.targetState = n
+    if (vis.isIdle && count.isIdle) {
+        if (vis.currentState) Box(modifier) { LiuliBadge(count.currentState, muted, glow = glow) }
+    } else {
+        AnimatedVisibility(vis, modifier, enter = kitPopIn(HxMotion.BADGE_SCALE), exit = kitPopOut(HxMotion.BADGE_SCALE)) {
+            rememberTransition(count, label = "badge").AnimatedContent(
+                transitionSpec = { kitSwap() using SizeTransform(clip = false) { _, _ -> HxMotion.snappy() } },
+                contentAlignment = Alignment.Center,
+            ) { k -> LiuliBadge(k, muted, glow = glow) }
+        }
+    }
+}
+
+/** 按下缩放 (motion.md 2): pressed 为真时缩到 scale, 按下与松开都走 press 弹簧; 减弱时不缩。给自己记按下态的琉璃行用 (hxPress 读 InteractionSource)。 */
+internal fun Modifier.hxPressed(pressed: Boolean, scale: Float = HxMotion.PRESS_SCALE): Modifier = composed {
+    val still = LocalReduceMotion.current
+    val k by animateFloatAsState(if (pressed && !still) scale else 1f, HxMotion.press(), label = "press")
+    graphicsLayer { scaleX = k; scaleY = k }
 }

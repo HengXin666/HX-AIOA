@@ -43,14 +43,13 @@ fun TextButton(
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val k by animateFloatAsState(if (pressed) 1f else 0f, Springs.press())
+    // 按下: 缩放走 press 弹簧 (hxPress), 淡底只走补间 (透明度不过冲); 不叠 ripple
+    val k by animateFloatAsState(if (pressed) 1f else 0f, if (pressed) HxMotion.fadeInFast() else HxMotion.fadeOutFast(), label = "ghostWash")
     val c = Aioa.colors
     Row(
         modifier.defaultMinSize(minHeight = GHOST_MIN_H)
-            .graphicsLayer {
-                val s = 1f - (1f - PRESS_SCALE) * k
-                scaleX = s; scaleY = s; alpha = if (enabled) 1f else Label.TERTIARY
-            }
+            .hxPress(source, PRESS_SCALE)
+            .graphicsLayer { alpha = if (enabled) 1f else Label.TERTIARY }
             .clip(SquircleShape(CAPSULE))
             .background(c.text.copy(alpha = PRESS_WASH * k))
             .clickable(source, null, enabled = enabled, onClick = onClick)

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -52,10 +53,13 @@ fun KitMedia(url: String, onOpen: (String) -> Unit, modifier: Modifier = Modifie
     val state by produceState<MediaState>(MediaState.Loading, url, loader) {
         value = runCatching { loader.load(url) }.getOrNull()?.let { MediaState.Ready(it) } ?: MediaState.Failed
     }
-    when (val s = state) {
-        MediaState.Loading -> KitLoading(modifier, rows = 1, height = MEDIA_LOADING_H)
-        MediaState.Failed -> MediaLink(url, onOpen, modifier, alt)
-        is MediaState.Ready -> MediaImage(s.img, alt, modifier) { if (onView?.invoke(url) != true) it() }
+    // 骨架 -> 图 / 拉不到: crossfade fadeIn 180ms, 不缩放 (motion.md 2 图片加载)
+    Crossfade(state, modifier, animationSpec = hxSpec(HxMotion.fadeIn()), label = "media") { s ->
+        when (s) {
+            MediaState.Loading -> KitLoading(Modifier, rows = 1, height = MEDIA_LOADING_H)
+            MediaState.Failed -> MediaLink(url, onOpen, Modifier, alt)
+            is MediaState.Ready -> MediaImage(s.img, alt, Modifier) { if (onView?.invoke(url) != true) it() }
+        }
     }
 }
 

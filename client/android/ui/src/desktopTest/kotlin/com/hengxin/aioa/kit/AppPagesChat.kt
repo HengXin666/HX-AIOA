@@ -43,8 +43,14 @@ private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两�
 
 /** 群聊: 真人与 Agent 混排, 引用, 跨天分隔, 停靠的 Agent。 */
 @Composable
-fun GroupChatPage() {
-    val room = remember {
+fun GroupChatPage(state: ChatRoomState? = null) {
+    val room = state ?: remember { groupChatRoom() }
+    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) } } }
+    ChatRoom(room, handler, "HX-AIOA 开发", count = 5)
+}
+
+/** 群聊截图的会话状态; 动效帧 (动效_群聊发送) 拿它在截图中途追加自己发的一条。 */
+internal fun groupChatRoom(): ChatRoomState =
         ChatRoomState(ME) { "20:16" }.apply {
             listOf(
                 ChatMsg("m1", ALICE, "晚上那个 PR 大家看了吗?", "20:02", divider = "今天 20:02"),
@@ -61,10 +67,9 @@ fun GroupChatPage() {
             draft = "我也看看"
             docked = listOf(DockedAgent(CODEX, false, "待命"), DockedAgent(CLAUDE, true, "整理 #230 评论"))
         }
-    }
-    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) } } }
-    ChatRoom(room, handler, "HX-AIOA 开发", count = 5)
-}
+
+/** 动效帧里 "我" 发出的一条。 */
+internal fun groupChatSent(id: String, text: String, state: SendState) = ChatMsg(id, ME, text, "20:16", state = state)
 
 private val UNREAD_TEXTS = listOf("PR 合了, 大家拉一下 main", "安卓构建绿了", "截图我放评论里了", "@我 帮忙看下第 3 张", "分隔线颜色是不是太亮", "我觉得刚好", "那就先这样", "晚点我再跑一遍桌面测试", "盲审排上了吗", "排上了, 明早出结果", "我把 Web 的截图也补上", "两端用词对齐了", "那我先合 Web 那边", "等安卓构建绿了再说")
 

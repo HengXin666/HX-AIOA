@@ -1,8 +1,9 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.ui.unit.dp
 
 private val GROUP_SHAPE = RoundedCornerShape(AioaShape.container)
@@ -61,7 +66,7 @@ fun StatTile(icon: String?, value: String, label: String, modifier: Modifier = M
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         icon?.let { Icon(it, c.textSecondary, 16.dp) }
-        Text(value, valueColor, 22, weight = FontWeight.SemiBold)
+        HxNumber(value) { Text(it, valueColor, 22, weight = FontWeight.SemiBold) }
         // dot: 语义色只点在说明前的圆点上 (KitStats), 数字保持中性色
         if (dot == null) Text(label, c.textSecondary, 12)
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -187,13 +192,18 @@ fun FlatSwitch(on: Boolean, enabled: Boolean = true, onColor: Color? = null, onC
     val c = Aioa.colors
     val dark = Aioa.tokens.dark
     // 开启: 两种主题都是主色轨道 + 白圆钮, 同 Web 开关 (#723 评审: 不靠圆钮位置分辨); 给了 onColor 开态轨道用它 (如语义蓝)
-    val track by animateColorAsState(if (on) onColor ?: c.accent else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
-    val knob by animateColorAsState(Color.White, tween(AioaMotion.STATE_MS))
-    val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, tween(AioaMotion.STATE_MS, easing = AioaMotion.easeOut))
+    val track by animateColorAsState(if (on) onColor ?: c.accent else (if (dark) Graphite.g4 else c.border), HxMotion.color())
+    val knob by animateColorAsState(Color.White, HxMotion.color())
+    val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, hxSpec(HxMotion.snappy(Dp.VisibilityThreshold)))
+    // 按下时拇指横向拉宽 4dp (press), 开态往左长, 贴着右缘不动
+    var pressed by remember { mutableStateOf(false) }
+    val widen by animateDpAsState(if (pressed && enabled) SWITCH_WIDEN else 0.dp, hxSpec(HxMotion.press(Dp.VisibilityThreshold)))
+    val knobH = SWITCH_H - SWITCH_GAP * 2
     // 触控区只往上下补到 48: 左右补会让轨道右缘比同列文字缩进 2dp
-    Box(Modifier.width(SWITCH_W).height(AioaSize.touch).alpha(if (enabled) 1f else DISABLED).pointerTap { if (enabled) onChange?.invoke(!on) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.width(SWITCH_W).height(AioaSize.touch).alpha(if (enabled) 1f else DISABLED).pressState({ pressed = it }, { if (enabled) onChange?.invoke(!on) }), contentAlignment = Alignment.Center) {
         Box(Modifier.width(SWITCH_W).height(SWITCH_H).clip(CircleShape).background(track)) {
-            Box(Modifier.offset(x = x, y = SWITCH_GAP).size(SWITCH_H - SWITCH_GAP * 2).clip(CircleShape).background(knob))
+            val shift = widen * ((x - SWITCH_GAP) / (SWITCH_ON_X - SWITCH_GAP))
+            Box(Modifier.offset(x = x - shift, y = SWITCH_GAP).size(knobH + widen, knobH).clip(CircleShape).background(knob))
         }
     }
 }
@@ -201,6 +211,7 @@ fun FlatSwitch(on: Boolean, enabled: Boolean = true, onColor: Color? = null, onC
 private val SWITCH_W = 44.dp
 private val SWITCH_H = 26.dp
 private val SWITCH_GAP = 2.dp
+private val SWITCH_WIDEN = 4.dp
 private val SWITCH_ON_X = SWITCH_W - SWITCH_H + SWITCH_GAP
 private const val DISABLED = 0.5f
 
@@ -214,8 +225,10 @@ fun SoftTag(text: String, tone: Color) {
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
     val c = Aioa.colors
+    // 值变化 smooth (motion.md 2 进度条); 首次直接出值
+    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), hxSpec(HxMotion.smooth(0.001f)), label = "progress")
     Box(modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.surfaceAlt)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(c.text))
+        Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(c.text))
     }
 }
 
@@ -223,11 +236,16 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
 @Composable
 fun CheckBox(done: Boolean) {
     val c = Aioa.colors
+    // 做完: 底与边 color 补间, 勾 0.6 -> 1 snappy 弹出 (同角标)
+    val fill by animateColorAsState(if (done) c.text else Color.Transparent, hxSpec(HxMotion.color()), label = "checkFill")
+    val edge by animateColorAsState(if (done) c.text else c.border, hxSpec(HxMotion.color()), label = "checkEdge")
     Box(Modifier.size(LEAD.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(20.dp).clip(RoundedCornerShape(AioaShape.tag)).background(if (done) c.text else Color.Transparent)
-                .border(1.5.dp, if (done) c.text else c.border, RoundedCornerShape(AioaShape.tag)),
+            Modifier.size(20.dp).clip(RoundedCornerShape(AioaShape.tag)).background(fill)
+                .border(1.5.dp, edge, RoundedCornerShape(AioaShape.tag)),
             contentAlignment = Alignment.Center,
-        ) { if (done) Icon("check", c.background, 14.dp) }
+        ) {
+            AnimatedVisibility(done, enter = kitPopIn(HxMotion.BADGE_SCALE), exit = kitPopOut(HxMotion.BADGE_SCALE)) { Icon("check", c.background, 14.dp) }
+        }
     }
 }

@@ -1,10 +1,10 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -59,11 +59,10 @@ private const val DRAWER_RATIO = 0.84f
 // 松手时速度超过这个值 (px/s) 就按方向开合, 否则看过没过一半
 private const val FLING_VELOCITY = 800f
 private const val HALF = 0.5f
-private val DRAWER_SPRING = spring<Float>(dampingRatio = 0.92f, stiffness = 520f)
+private val DRAWER_SPRING = HxMotion.page<Float>()
 // 顶栏高度: 首页与各页 (聊天等) 共用, 换页时标题不跳
 internal val BAR_HEIGHT = 56.dp
 private val MENU_WIDTH = 248.dp
-private const val MENU_ENTER_MS = 160
 private val MENU_INSET = 8.dp
 
 /** 首页侧边栏的开合进度 0..1: 拖动时同步跟手 (drag), 松手后由动画吸附到开或关。 */
@@ -184,7 +183,7 @@ fun HomeTopBar(
     dot: Boolean = false,
 ) {
     val c = Aioa.colors
-    val turn by animateFloatAsState(if (titleOpen) 180f else 0f, tween(MENU_ENTER_MS, easing = AioaMotion.easeOut))
+    val turn by animateFloatAsState(if (titleOpen) 180f else 0f, hxSpec(HxMotion.snappy()), label = "title-turn")
     Row(modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
         TopBarSquare("menu", onMenu, dot = dot)
         // 标题字与二级页 / 聊天页同一条竖线 (紧跟左按钮, x=52), 点按区往右留 8
@@ -193,7 +192,8 @@ fun HomeTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(title, c.text, 17, weight = FontWeight.SemiBold)
+            // 换空间时名字 crossfade (motion.md 1.3)
+            AnimatedContent(title, transitionSpec = { kitSwap() }, label = "shell-title") { t -> Text(t, c.text, 17, weight = FontWeight.SemiBold) }
             Icon("chevron-down", c.textSecondary, 18.dp, Modifier.graphicsLayer { rotationZ = turn })
         }
         Spacer(Modifier.weight(1f))
@@ -205,14 +205,17 @@ fun HomeTopBar(
 @Composable
 fun TopBarRound(icon: String, active: Boolean, label: String = iconLabel(icon), onClick: () -> Unit) {
     val c = Aioa.colors
+    // 描边换色走 color 补间; 按下圆钮缩到 0.9 (press 弹簧, motion.md 2 图标按钮)
+    val ring by animateColorAsState(if (active) c.text else c.border, hxSpec(HxMotion.color()), label = "round")
+    var pressed by remember { mutableStateOf(false) }
     val skin = when {
-        active -> Modifier.clip(CircleShape).border(1.dp, c.text, CircleShape).background(c.surface)
+        active -> Modifier.clip(CircleShape).border(1.dp, ring, CircleShape).background(c.surface)
         Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, CircleShape).clip(CircleShape)
-        else -> Modifier.clip(CircleShape).border(1.dp, c.border, CircleShape).background(c.surface)
+        else -> Modifier.clip(CircleShape).border(1.dp, ring, CircleShape).background(c.surface)
     }
-    Box(Modifier.size(BAR_BUTTON).iconButton(label, onClick).pointerTap(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(BAR_BUTTON).iconButton(label, onClick).pressState({ pressed = it }, onClick), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(36.dp).then(skin),
+            Modifier.size(36.dp).hxPressed(pressed, HxMotion.ICON_SCALE).then(skin),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, c.text, 18.dp) }
     }
@@ -268,7 +271,7 @@ fun SpaceTabs(spaces: List<HomeSpace>, selected: String, onSelect: (String) -> U
         ) {
             spaces.forEach { s ->
                 val on = s.id == selected
-                val k by animateFloatAsState(if (on) 1f else 0f, tween(MENU_ENTER_MS))
+                val k by animateFloatAsState(if (on) 1f else 0f, hxSpec(HxMotion.color()), label = "tab-line")
                 Column(
                     Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(8.dp)).pointerTap { onSelect(s.id) }
                         .padding(horizontal = 8.dp),
@@ -279,9 +282,10 @@ fun SpaceTabs(spaces: List<HomeSpace>, selected: String, onSelect: (String) -> U
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         // 每个标签带图标 (#139), 一眼分得清
-                        Icon(s.icon, if (on) c.text else c.textSecondary, 16.dp)
-                        Text(s.title, if (on) c.text else c.textSecondary, 15, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                        if (s.badge > 0) CountChip(s.badge)
+                        val ink by animateColorAsState(if (on) c.text else c.textSecondary, hxSpec(HxMotion.color()), label = "tab-ink")
+                        Icon(s.icon, ink, 16.dp)
+                        Text(s.title, ink, 15, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                        PopCount(s.badge)
                     }
                     Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(c.text.copy(alpha = k)))
                 }

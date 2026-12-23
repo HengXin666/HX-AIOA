@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
@@ -105,15 +108,20 @@ fun KitRow(
 ) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
-    val press by animateFloatAsState(if (pressed && pressTint) 1f else 0f, KitMotion.color(), label = "row-press")
+    // 按下底色只走补间 (透明度不过冲); 可点的行按下缩 0.97 (press 弹簧), 不叠 ripple
+    val press by animateFloatAsState(if (pressed && pressTint) 1f else 0f, if (pressed) HxMotion.fadeInFast() else HxMotion.fadeOutFast(), label = "rowTint")
+    val still = LocalReduceMotion.current
+    val tap = onClick != null || onLong != null
+    val squeeze by animateFloatAsState(if (pressed && tap && !still) HxMotion.PRESS_SCALE else 1f, HxMotion.press(), label = "rowPress")
+    val turn by animateFloatAsState(if (open == true) 180f else 0f, hxSpec(HxMotion.snappy()), label = "rowChevron")
     val tint = c.accent.copy(alpha = Liuli.PRESS_ALPHA)
     // 选中底色渐变 (motion.md §1.3 color), 不硬切
-    val sel by androidx.compose.animation.animateColorAsState(if (selected) c.surfaceAlt else c.surfaceAlt.copy(alpha = 0f), KitMotion.color(), label = "row-sel")
+    val sel by androidx.compose.animation.animateColorAsState(if (selected) c.surfaceAlt else c.surfaceAlt.copy(alpha = 0f), HxMotion.color(), label = "row-sel")
     val bg = Modifier.background(sel)
     val textStart = META_PAD_H + if (lead != null) META_LEAD + META_GAP else 0.dp
     Column(modifier.fillMaxWidth().padding(start = META_INDENT * indent).alpha(if (dim) META_DIM else 1f)) {
         Row(
-            Modifier.fillMaxWidth().then(bg).drawBehind { if (press > 0f) pressBlock(tint.copy(alpha = tint.alpha * press)) }
+            Modifier.fillMaxWidth().graphicsLayer { scaleX = squeeze; scaleY = squeeze }.then(bg).drawBehind { if (press > 0f) pressBlock(tint.copy(alpha = tint.alpha * press)) }
                 .pointerInput(onClick, onLong) {
                     detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick?.invoke() }, onLongPress = onLong?.let { l -> { _: Offset -> l() } })
                 }
@@ -135,11 +143,19 @@ fun KitRow(
                     if (tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { tags.forEach { t -> KitTagChip(t, t.tone.color(c.textSecondary)) } }
                 }
             }
-            open?.let { Icon(if (it) KIT_ICON_OPEN else KIT_ICON_CLOSED, c.textSecondary, META_CHEVRON) }
+            // 一个向下的箭头, 展开时 snappy 转到朝上 (停稳时与 chevron-up 同形)
+            if (open != null) Icon(KIT_ICON_CLOSED, c.textSecondary, META_CHEVRON, Modifier.rotate(turn))
             end?.invoke()
         }
-        val tail = listOfNotNull(below, detail.takeIf { open == true })
-        if (tail.isNotEmpty()) Column(Modifier.padding(start = textStart, end = META_PAD_H, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { tail.forEach { f -> f(this) } }
+        // 展开内容: 高度 smooth + 淡入 (kitRevealIn), 收起反向
+        val tailPad = Modifier.padding(start = textStart, end = META_PAD_H, bottom = 12.dp)
+        val more: @Composable ColumnScope.(Boolean) -> Unit = { alone ->
+            if (detail != null) AnimatedVisibility(open == true, enter = kitRevealIn(), exit = kitRevealOut()) {
+                Column(if (alone) tailPad else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { detail() }
+            }
+        }
+        if (below != null) Column(tailPad, verticalArrangement = Arrangement.spacedBy(8.dp)) { below(); more(false) }
+        else more(true)
     }
 }
 

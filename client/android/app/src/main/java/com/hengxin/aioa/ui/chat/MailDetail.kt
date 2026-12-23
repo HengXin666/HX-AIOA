@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.HxMotion
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Card
@@ -130,7 +131,7 @@ private fun Recipient(m: MailItem) {
     val c = Aioa.colors
     var open by remember { mutableStateOf(false) }
     ListGroup(Modifier.padding(top = 4.dp)) {
-        Column(Modifier.fillMaxWidth().pointerTap { open = !open }.animateContentSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().pointerTap { open = !open }.animateContentSize(HxMotion.smooth()).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 KitText("发给", c.textSecondary, 13)
                 KitText("我 · ${accountLabel(m.account)}", c.text, 13, Modifier.padding(start = 4.dp).weight(1f), weight = FontWeight.Medium)

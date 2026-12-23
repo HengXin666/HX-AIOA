@@ -36,8 +36,11 @@ fun kitMenuShown(items: List<KitMenuItem>): List<KitMenuItem> {
 /** 受控菜单: 放在锚点同一个父布局里, 贴着锚点弹出; 选了一项先关再执行。 */
 @Composable
 fun KitMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<KitMenuItem>, alignEnd: Boolean = false) {
+    // 收起动画 (GlassMenu: 缩到 0.95 + 淡出) 期间还画关之前的那些项, 不先变成空卡
+    val kept = remember { arrayOf(items) }
+    if (expanded) kept[0] = items
     GlassMenu(expanded, onDismiss, alignEnd = alignEnd) {
-        if (expanded) kitMenuShown(items).forEach { item ->
+        kitMenuShown(kept[0]).forEach { item ->
             val pick = { onDismiss(); item.onClick() }
             when {
                 item.sep -> GlassMenuDivider()
