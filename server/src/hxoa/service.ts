@@ -126,9 +126,12 @@ export function setupHxoa(sql: SqlStorage, owner: string): void {
   // 断线开始时刻与是否提醒过, 只在断开 / 提醒 / 恢复时写, 休眠醒来也接得上
   if (!cols.some((c) => c.name === "down_at")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN down_at INTEGER NOT NULL DEFAULT 0");
   if (!cols.some((c) => c.name === "down_sent")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN down_sent INTEGER NOT NULL DEFAULT 0");
-  if (cols.some((c) => c.name === "u")) return;
-  sql.exec("ALTER TABLE hxoa_conn ADD COLUMN u TEXT NOT NULL DEFAULT ''");
-  sql.exec("UPDATE hxoa_conn SET u = ? WHERE u = ''", owner);
+  if (!cols.some((c) => c.name === "u")) {
+    sql.exec("ALTER TABLE hxoa_conn ADD COLUMN u TEXT NOT NULL DEFAULT ''");
+    sql.exec("UPDATE hxoa_conn SET u = ? WHERE u = ''", owner);
+  }
+  // 按账号取接入 (#1043): 管理页, 活动页 (每 5 秒刷新), 机器顺序都按 u 取, 原来整表扫
+  sql.exec("CREATE INDEX IF NOT EXISTS hxoa_conn_u ON hxoa_conn (u, at)");
 }
 
 /** 一个账号的 hxoa 管理 (#200 起按账号独享): 每条 = 名字 + 服务地址 + 管理令牌 (密文); 操作都由服务端带令牌转给 hxoa 的 /v1/admin/*。 */
@@ -258,9 +261,15 @@ export class HxoaService {
 
   /** 这台 hxoa 的实时活动; 没有这个接口 (404) 说明 hxoa 太老, 格式不合契约时报 502。 */
   async activity(id: string): Promise<HxoaActivity> {
+    const r = this.row(id);
+    return this.activityAt(r.base, r.token);
+  }
+
+  /** 不读库: 拿接入地址与密文令牌直接拉活动; 提醒外包到 HxoaWatcher (#1080) 后它没有 hxoa_conn 表, 用这个。 */
+  async activityAt(base: string, sealed: string): Promise<HxoaActivity> {
     let raw: Obj;
     try {
-      raw = await this.go(id, "GET", "/activity", { ms: HELLO_MS });
+      raw = await this.call(base, await unseal(this.secret, sealed), "GET", "/activity", { ms: HELLO_MS });
     } catch (e) {
       if (e instanceof ApiFail && e.status === 404 && e.code === HXOA_CODE) throw new ApiFail(404, HXOA_OLD_CODE, HXOA_ACTIVITY_OLD);
       throw e;

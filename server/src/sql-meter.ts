@@ -294,7 +294,7 @@ export function meterHub(cls: { prototype: object }): void {
     alarm: () => "alarm",
     halfHourly: () => "cron halfHourly",
   };
-  for (const name of ["fetch", "webSocketMessage", "webSocketClose", "webSocketError", "alarm", "halfHourly", "fileDone", "fileSweep", "mailIn", "mailPrune"]) {
+  for (const name of ["fetch", "webSocketMessage", "webSocketClose", "webSocketError", "alarm", "halfHourly", "hxoaWatch", "fileDone", "fileSweep", "mailIn", "mailPrune"]) {
     const orig = proto[name];
     if (typeof orig !== "function") continue;
     const entry = label[name] ?? (() => `rpc ${name}`);

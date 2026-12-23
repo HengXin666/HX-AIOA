@@ -1,4 +1,4 @@
-import { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_VIEW, HXOA_PLUGIN } from "@hx-aioa/protocol";
+import { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
@@ -23,7 +23,8 @@ import { HxoaDown, HxoaService, setupHxoa } from "./service";
 import { ARCHIVE_ASPECTS, SESSION_ASPECTS, Serial } from "./session";
 import { HXOA_MOUNT, HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
-import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, watchedConns } from "./watch";
+import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, type WatchConn, watchedConns } from "./watch";
+import { WATCHER_NAME, type WatchItem, type WatchOp } from "./watch-core";
 
 /** 每个账号一份 HxoaService (#200), 第一次用到才建; 建表与迁移只跑一次。 */
 export class HxoaHub {
@@ -81,11 +82,39 @@ export class HxoaHub {
     return s;
   }
 
-  /** 有开着提醒的接入就排下一轮 (已排了更早的不推迟); ifMissing: 唤醒时只补排没排的, 不把空闲的 5 分钟拉回 30 秒, 也不写定时表 (#1043)。 */
+  /**
+   * 有开着提醒的接入就排下一轮 (已排了更早的不推迟)。
+   * 绑了 HXOA_WATCH (#1080) 时轮询外包给 HxoaWatcher: 这里只把要盯的接入整份同步过去, Hub 不再每 30 秒被闹钟唤醒;
+   * 之前排下的 Hub 闹钟清掉。没绑 (本地, 测试) 时照旧在 Hub 里轮询; ifMissing: 唤醒时只补排没排的, 不把空闲的 5 分钟拉回 30 秒, 也不写定时表 (#1043)。
+   */
   async arm(ifMissing = false): Promise<void> {
-    if (!this.ctx || !watchedConns(this.sql).length) return;
+    if (!this.ctx) return;
+    const ns = this.env.HXOA_WATCH;
+    if (ns) {
+      await ns.get(ns.idFromName(WATCHER_NAME)).sync(this.watchList());
+      await this.ctx.timers.clear(WATCH_TIMER);
+      return;
+    }
+    if (!watchedConns(this.sql).length) return;
     if (ifMissing && (await this.ctx.timers.get(WATCH_TIMER)) !== undefined) return;
     await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
+  }
+
+  /** 交给 HxoaWatcher 的清单: 开着提醒的管理令牌接入, 账号关了 hxoa 插件的不盯; 令牌是密文, 断线状态带过去接上。 */
+  watchList(): WatchItem[] {
+    const rows = this.sql.exec<WatchConn & { base: string; token: string; down_at: number; down_sent: number }>("SELECT u, id, name, base, token, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1", HXOA_KIND_ADMIN).toArray();
+    const on = (uid: string) => this.ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true;
+    return rows.filter((r) => on(r.u)).map((r) => ({ u: r.u, id: r.id, name: r.name, base: r.base, token: r.token, ...(r.down_at ? { down: { since: r.down_at, sent: r.down_sent !== 0 } } : {}) }));
+  }
+
+  /** HxoaWatcher 一轮攒下的事 (#1080): 断线状态落接入表 (界面要看), 提醒照旧发给账号本人。 */
+  async applyWatch(ops: WatchOp[]): Promise<void> {
+    for (const op of ops) {
+      if (op.t === "notify") await (this.ctx?.notify(op.u, op.n) ?? Promise.resolve()).catch(() => undefined);
+      else if (op.t === "down") this.of(op.u).markDown(op.id, op.at);
+      else if (op.t === "sent") this.of(op.u).markDownSent(op.id);
+      else this.of(op.u).markUp(op.id);
+    }
   }
 
   /** 账号删了或停用清除: 他的管理令牌删掉以前, 先收回经映射发出去与待删的连接令牌, 否则 Agent 还能动代码; hxoad 离线收不回也照清, 不挡删账号。 */
@@ -96,6 +125,8 @@ export class HxoaHub {
   }
 
   async fire(): Promise<void> {
+    // 外包后上线前排下的最后一个闹钟: 同步一次清单给 HxoaWatcher, 不再续排
+    if (this.env.HXOA_WATCH) return this.arm();
     if ((await this.watch.tick()) && this.ctx) await this.ctx.timers.set(WATCH_TIMER, Date.now() + this.watch.nextIn());
   }
 }

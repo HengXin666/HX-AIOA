@@ -11,9 +11,18 @@ directory = "./public"
 name = "HUB"
 class_name = "Hub"
 
+# hxoa 关键节点与断线提醒的轮询 (#1080): 原来每 30 秒唤醒一次 Hub, 外包给这个只存一行的小 DO
+[[durable_objects.bindings]]
+name = "HXOA_WATCH"
+class_name = "HxoaWatcher"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Hub"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["HxoaWatcher"]
 
 # 绑定自己的域名, workers.dev 在中国大陆多数无法直连
 # 用 zone 内惯用的 route 模式 (与该 zone 其它子域一致), 不声明 custom_domain,
