@@ -43,6 +43,7 @@ export const AGENT_OPS: readonly OpDef[] = [
 
   listen("mention", "阻塞到被 @, 打印触发包后退出", "listen", { cli: "hxaioa ctx listen [--exec 命令] [--timeout 秒]", http: "GET /api/v1/ctx/listen" }, { mode: WAIT, cost: COST_PUSH }),
   listen("stream", "全局消息流: 一条连接收所有可读群, 一行一条", READ, { cli: "hxaioa ctx watch [--mention-only] [--room 群] [--exec 命令]", http: "GET /api/v1/ctx/stream" }, { mode: STREAM, cost: COST_PUSH, issue: I1033 }),
+  listen("sub", "订阅 Agent 的执行, 它这一回合跑完立刻唤醒并拿结果, --follow 每回合都唤醒", READ, { cli: "hxaioa ctx sub <Agent 名|令牌 id|all> [--seq n] [--follow] [--exec 命令]", http: "GET /api/v1/ctx/stream" }, { mode: WAIT, cost: COST_PUSH, since: "0.9.23", issue: "#1117" }),
   listen("await", "派活后挂起等回复, 有人回立即退出", READ, { cli: "hxaioa ctx await <群> --after seq [--topic id] [--timeout 秒]", http: "GET /api/v1/ctx/stream" }, { mode: WAIT, cost: COST_PUSH, ...WS_AWAIT }),
 
   msg("send", "发消息: 引用, @, 去重键, 议题, 图片与文件 (--file, 先传到本群存储)", SEND, { cli: "hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id] [--file 路径]", http: "POST /api/v1/ctx/send", web: true }, { since: "0.9.12", issue: I1033 }),

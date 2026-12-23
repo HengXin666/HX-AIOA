@@ -11,6 +11,8 @@ const PATH_STREAM = "/api/v1/ctx/stream";
 const FRAME_HELLO = "ctx_stream_hello";
 const FRAME_BATCH = "ctx_stream";
 const FRAME_OP = "ctx_op";
+// 在跑回合快照 (#1117): 收操作状态的连接每次连上先来一帧 { ops, ts }, 只有给了 onSnap 的才用
+const FRAME_SNAP = "ctx_op_snap";
 const DEFAULT_WAIT_S = 25;
 // 协议 CTX_STREAM_MAX_WAIT_S
 const MAX_WAIT_S = 55;
@@ -42,7 +44,7 @@ const sleep = (ms, signal) =>
   });
 const backoff = (n) => Math.min(BACKOFF_MAX_MS, BACKOFF_MS * 2 ** Math.max(0, n - 1));
 
-class Stop extends Error {
+export class Stop extends Error {
   constructor(code) {
     super(`exit ${code}`);
     this.code = code;
@@ -76,7 +78,7 @@ function wsUrl(p, st, filters) {
 }
 
 /** 一条 WS 会话: 批按到达顺序串行交给 onBatch; 返回 { opened, code } 断开原因, onBatch 抛 Stop 时原样抛出。 */
-function wsSession(p, st, filters, { onHello, onBatch, onOp }, signal) {
+function wsSession(p, st, filters, { onHello, onBatch, onOp, onSnap }, signal) {
   return new Promise((resolve, reject) => {
     let opened = false;
     let done = false;
@@ -144,10 +146,10 @@ function wsSession(p, st, filters, { onHello, onBatch, onOp }, signal) {
         if (Number(f.heartbeatS) > 0) pingEvery(Number(f.heartbeatS));
         return onHello(f);
       }
-      if (f?.t === FRAME_OP && !onOp) return;
-      if (f?.t !== FRAME_BATCH && f?.t !== FRAME_OP) return;
+      if ((f?.t === FRAME_OP && !onOp) || (f?.t === FRAME_SNAP && !onSnap)) return;
+      if (f?.t !== FRAME_BATCH && f?.t !== FRAME_OP && f?.t !== FRAME_SNAP) return;
       chain = chain
-        .then(() => !failed && (f.t === FRAME_OP ? onOp(f.event) : onBatch(f)))
+        .then(() => !failed && (f.t === FRAME_OP ? onOp(f.event) : f.t === FRAME_SNAP ? onSnap(f) : onBatch(f)))
         .catch((e) => {
           failed ??= e;
           finish(null);
@@ -159,7 +161,7 @@ function wsSession(p, st, filters, { onHello, onBatch, onOp }, signal) {
   });
 }
 
-async function viaWs(p, st, filters, on, signal) {
+export async function viaWs(p, st, filters, on, signal) {
   let fails = 0;
   let everOpen = false;
   while (!signal.aborted) {
