@@ -11,12 +11,12 @@ const op = (seq, state, agent = "ctx_bz", agentName = "白泽") => ({ kind: "op_
 const hello = (cursor) => ({ t: "ctx_stream_hello", cursor, head: cursor, filter: { kinds: ["op_state"] }, heartbeatS: 30 });
 const snap = (ops) => ({ t: "ctx_op_snap", ops, ts: 1 });
 const frame = (event) => ({ t: "ctx_op", event });
-const THREAD = { root: { seq: 7001, room: "g1" }, replies: [{ seq: 7002, from: "ctx:ctx_bz", name: "白泽", kind: "text", text: "做完了, PR #9" }, { seq: 7003, from: "u:人", name: "人", kind: "text", text: "好" }] };
+const THREAD = { seq: 7001, room: "g1", agents: [{ id: "ctx_bz", name: "白泽" }], replies: [{ seq: 7002, from: "ctx:ctx_bz", name: "白泽", kind: "text", text: "做完了, PR #9" }, { seq: 7003, from: "u:人", name: "人", kind: "text", text: "好" }] };
 const wsReqs = (srv) => srv.reqs.filter((q) => q.method === "WS" && q.path === STREAM);
 const gets = (srv) => srv.reqs.filter((q) => q.method === "GET" && q.path !== `${CTX}/me`);
 
 async function logged(onWs) {
-  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/thread/7001` ? { json: THREAD } : undefined), { ws: true });
+  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/turn/7001` ? { json: THREAD } : undefined), { ws: true });
   srv.srv.on("ws", (s) => onWs(srv, s, wsReqs(srv).length));
   const dir = home();
   const l = await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"]);
@@ -35,7 +35,7 @@ test("在跑的回合跑完立刻退出 0, 打印它的回复; 只连一条 kind
     assert.equal(r.stdout, "[派活] 白泽 #7001 done\n  #7002 做完了, PR #9\n");
     assert.match(r.stderr, /在跑: 白泽 #7001 \(delivered\)/);
     assert.deepEqual(wsReqs(srv).map((q) => q.query), [{ kind: "op_state", agent: "白泽" }]);
-    assert.deepEqual(gets(srv).map((q) => q.path), [`${CTX}/thread/7001`]);
+    assert.deepEqual(gets(srv).map((q) => q.path), [`${CTX}/turn/7001`]);
   } finally {
     await srv.close();
   }
@@ -98,4 +98,16 @@ test("账本: --follow 场景每回合各吐一次, all 订阅任何 Agent", () 
   const s = new SubBook(null, 5);
   assert.equal(s.op(op(4, "done")), null);
   assert.equal(s.op(op(5, "done")).seq, 5);
+});
+
+test("--seq 指定的回合订阅前已回过: 直接给结果 (读 /turn, 跨议题也行)", async () => {
+  const { srv, dir } = await logged((srv) => setTimeout(() => (srv.push(hello(9)), srv.push(snap([]))), 50));
+  try {
+    const r = await run(dir, srv.base, ["ctx", "sub", "白泽", "--seq", "7001", "--json", "--timeout", "10"]);
+    assert.equal(r.code, 0, r.stderr);
+    const o = JSON.parse(r.stdout);
+    assert.deepEqual([o.seq, o.state, o.agentName, o.replies.map((m) => m.text)], [7001, "settled", "白泽", ["做完了, PR #9"]]);
+  } finally {
+    await srv.close();
+  }
 });

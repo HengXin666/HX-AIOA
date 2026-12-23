@@ -68,10 +68,13 @@ export class SubBook {
   }
 }
 
-/** 这一回合的结果: 起回合那条 @ 的回复里它自己发的 (一次 ctx thread)。 */
+// 回合结果 (GET /ctx/turn/{seq}): 收得到状态就读得到结果, 别的议题里的回合也行
+const turnPath = (seq) => `${PATH_CTX}/turn/${seq}`;
+
+/** 这一回合的结果: 起回合那条 @ 下它自己的回复 (一次请求)。 */
 export async function resultOf(p, o, io = { call }) {
   try {
-    const t = await io.call(p, "GET", `${PATH_CTX}/thread/${o.seq}`);
+    const t = await io.call(p, "GET", turnPath(o.seq));
     return (t.replies ?? []).filter((m) => m.from === `ctx:${o.agent}`).map((m) => ({ seq: m.seq, kind: m.kind, text: m.text }));
   } catch (e) {
     return [{ error: e.message }];
@@ -132,9 +135,9 @@ export async function subscribe(p, v, [who], io = { ws: viaWs, call, out: (s) =>
     for (const o of r.gone) await deliver(o);
     // 指定的回合不在跑: 已经回过就直接给结果, 否则等它开始
     if (r.first && seq && !r.running.length) {
-      const t = await io.call(p, "GET", `${PATH_CTX}/thread/${seq}`).catch(() => null);
-      const m = (t?.replies ?? []).find((x) => x.from?.startsWith("ctx:") && book.mine(x.from.slice(4), x.name));
-      if (m) await deliver({ kind: OP_KIND, op: "dispatch", seq, room: t.root?.room ?? "", agent: m.from.slice(4), agentName: m.name, state: SETTLED, ts: Date.now(), text: `[派活] ${m.name} #${seq} 订阅前已落定` });
+      const t = await io.call(p, "GET", turnPath(seq)).catch(() => null);
+      const a = (t?.agents ?? []).find((x) => book.mine(x.id, x.name) && t.replies?.some((m) => m.from === `ctx:${x.id}`));
+      if (a) await deliver({ kind: OP_KIND, op: "dispatch", seq, room: t.room ?? "", agent: a.id, agentName: a.name, state: SETTLED, ts: Date.now(), text: `[派活] ${a.name} #${seq} 订阅前已落定` });
     }
   };
   const onOp = async (o) => {
