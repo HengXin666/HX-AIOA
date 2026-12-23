@@ -114,13 +114,13 @@ private fun DrawScope.segPath(g: FlowSeg, col: Int, h: Float, x0: Float, lane: F
 }
 
 // 刚改过的行闪一下底色再褪去, 比 HxMotion.color 慢, 让人看得见是哪一行
-private const val FLASH_MS = 700
+private const val FLOW_FLASH_MS = 700
 
 @Composable
 private fun FlowRow(it: FlowItem, rail: FlowRailRow, cols: Int, last: Boolean, flash: Boolean, onCheck: ((String) -> Unit)?, checkLabel: String) {
     val c = Aioa.colors
     val fc = flowColors()
-    val bg by animateColorAsState(if (flash) fc.soft else c.surface.copy(alpha = 0f), tween(FLASH_MS), label = "flash")
+    val bg by animateColorAsState(if (flash) fc.soft else c.surface.copy(alpha = 0f), tween(FLOW_FLASH_MS), label = "flash")
     val quiet = it.state == "wait" || it.state == "hold"
     val ended = it.state in FlowLayout.ENDED
     val railW = RAIL_PAD * 2 + DOT_R * 2 + LANE * (cols - 1).coerceAtLeast(0)
