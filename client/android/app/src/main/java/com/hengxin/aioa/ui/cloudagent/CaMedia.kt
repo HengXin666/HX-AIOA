@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,6 +32,8 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxUi
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitImage
+import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.KitMedia
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.pressable
@@ -43,8 +46,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
 
-// 消息里的图片与文件 (对照 Web MessageParts.tsx 的 MediaLink): 图片有地址就拉缩略图 (点开进查看器 CaImageViewer), 文件画成一行卡片;
-// Hub 代理地址 (以 / 开头) 带 AIOA 凭据取, 点开时下到本机交给系统打开; 代理取不到 (云端 404) 时与没给地址同样说 "云端暂未提供下载"
+// 消息里的图片与文件 (对照 Web MessageParts.tsx 的 MediaLink): 图片有地址就拉缩略图 (点开进 KitImageViewer), 文件画成一行卡片;
+// Hub 代理地址 (以 / 开头) 带 AIOA 凭据取, 文件点开时下到本机交给系统打开; 代理取不到 (云端 404) 时与没给地址同样说 "云端暂未提供下载"
 private const val THUMB_MAX = 240
 private const val MEM_ITEMS = 24
 private const val MAX_BYTES = 8 * 1024 * 1024
@@ -121,9 +124,10 @@ internal fun MediaList(media: List<CaMedia>) {
     val scope = rememberCoroutineScope()
     // 代理取不到的 (云端 404 或还没有附件接口), 改成没有地址的说法
     val gone = remember(media) { mutableStateListOf<String>() }
-    // 点图片先在查看器里看大图, 查看器右上 (system) 再交给系统 / 浏览器
-    var viewing by remember(media) { mutableStateOf<CaMedia?>(null) }
-    val open = { m: CaMedia, system: Boolean ->
+    // 点图片在 App 内看大图 (KitImageViewer, #1090), 分享与用其他应用打开在查看器右上 ⋯
+    var viewing by remember(media) { mutableStateOf<Pair<List<CaMedia>, Int>?>(null) }
+    val images = media.filter { it.image && it.url != null && it.url !in gone }
+    val open = { m: CaMedia ->
         val url = m.url
         when {
             url == null -> Unit
@@ -134,7 +138,7 @@ internal fun MediaList(media: List<CaMedia>) {
                     // 标成文件但下回来是图片 (响应头 image/* 或能解码) 的, 也进查看器, 不交给别的应用
                     when {
                         got == null -> gone.add(url)
-                        !system && CaMediaLoader.isImage(got.first, got.second) -> viewing = m
+                        CaMediaLoader.isImage(got.first, got.second) -> viewing = listOf(m) to 0
                         else -> FileTransfer.open(context, got.first, m.mime ?: got.second)
                     }
                 }
@@ -142,11 +146,10 @@ internal fun MediaList(media: List<CaMedia>) {
             }
         }
     }
-    val images = media.filter { it.image && it.url != null && it.url !in gone }
     val files = media - images.toSet()
-    viewing?.let { v -> CaImageViewer(v.url!!, v.name, { viewing = null }) { viewing = null; open(v, true) } }
+    viewing?.let { (list, at) -> MediaViewer(list, at) { viewing = null } }
     Column {
-        images.forEach { m -> Thumb(m, { viewing = it }) { gone.add(m.url!!) } }
+        images.forEachIndexed { i, m -> Thumb(m, { viewing = images to i }) { gone.add(m.url!!) } }
         if (files.isNotEmpty()) KitRowGroup {
             files.forEachIndexed { i, m ->
                 val c = Aioa.colors
@@ -156,11 +159,25 @@ internal fun MediaList(media: List<CaMedia>) {
                     listOfNotNull(m.mime, sizeText(m.size), if (url == null) MEDIA_GONE else null).joinToString(" · "),
                     lead = { Icon(if (m.image) "image" else "file", c.textSecondary, 18.dp) },
                     end = url?.let { { Icon("download", c.textSecondary, 16.dp) } },
-                    onClick = url?.let { { open(m, false) } },
+                    onClick = url?.let { { open(m) } },
                 )
             }
         }
     }
+}
+
+/** 一条消息里的图左右翻; 位图按需拉, 拉不到写原因。 */
+@Composable
+private fun MediaViewer(list: List<CaMedia>, start: Int, onClose: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val got = remember(list) { mutableStateMapOf<String, ImageBitmap?>() }
+    var at by remember(list) { mutableStateOf(start) }
+    LaunchedEffect(at) {
+        val url = list.getOrNull(at)?.url ?: return@LaunchedEffect
+        if (url !in got) got[url] = CaMediaLoader.load(context, url)
+    }
+    val images = list.map { m -> m.url.let { u -> KitImage(u?.let { got[it] ?: CaMediaLoader.cached(it) }, m.name.orEmpty(), failed = u == null || (u in got && got[u] == null)) } }
+    KitImageViewer(images, start, onClose, onIndex = { at = it }, gone = "图片拉不到")
 }
 
 @Composable

@@ -12,7 +12,6 @@ export const LEGACY: Record<string, number> = {
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Bundle.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/HtmlCard.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/MailPeek.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaImageViewer.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/EventSheet.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/feed/FeedHtmlSheet.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/HomeSearch.kt": 1,

@@ -1,7 +1,5 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.test.Test
@@ -20,17 +18,6 @@ class CaMediaShowTest {
         assertTrue(m.media[0].image)
         assertEquals(proxy, m.media[0].url)
         assertTrue(replyBlocks(m).isEmpty())
-    }
-
-    @Test
-    fun 查看器_双击放大再双击复原_平移不出界_缩放以手指为中心() {
-        assertEquals(2.5f, doubleTapScale(1f))
-        assertEquals(1f, doubleTapScale(2.5f))
-        val box = Size(1000f, 2000f)
-        assertEquals(Offset(500f, -1000f), clampPan(Offset(9999f, -9999f), 2f, box))
-        assertEquals(Offset.Zero, clampPan(Offset(30f, 40f), 1f, box))
-        // 在右上 (100, -200) 处从 1 倍放到 2 倍: 该点保持不动, 图往左下挪
-        assertEquals(Offset(-100f, 200f), zoomAround(Offset.Zero, Offset(100f, -200f), 1f, 2f))
     }
 
     @Test

@@ -59,8 +59,9 @@
 ### KitImageViewer
 
 - Web: `<KitImageViewer images={[{ src, alt }]} index={0} open onClose actions={[{ label, icon, onSelect }]} />`。
-- 安卓: `KitImageViewer(images: List<KitImage>, index: Int, onClose: () -> Unit, actions: List<KitViewerAction>)`, `KitImage(bitmap: ImageBitmap?, alt, failed)`; 截图与画廊画 `KitImageViewerBody`。
-- 缩放, 拖动, 双击复位, 多张时左右翻页; 返回键 / Esc / 点空白关闭; 动作放底部 (更换, 保存)。头像, 群聊消息图片, 云 Agent 图片, 网盘图片预览, 插件界面与信息流详情里的图片 (`KitMedia` 件内点开, 右下角 "看大图" 标, #666) 都用它; 安卓群聊图片不再交给外部应用打开。
+- 安卓: `KitImageViewer(images: List<KitImage>, index: Int, onClose: () -> Unit, actions: List<KitViewerAction>, menu: (Int) -> List<KitMenuItem>)`, `KitImage(bitmap: ImageBitmap?, alt, failed, file)` (`file` 是本机原文件路径, 有就分享原文件); 截图与画廊画 `KitImageViewerBody`。
+- 缩放, 拖动, 双击放大 / 复位, 多张时左右翻页 (安卓没放大时横滑也翻); 返回键 / Esc / 点空白关闭; 主要动作放底部 (更换, 保存, 发到群), 分享一类放右上 ⋯ 次级菜单, 点图本身只看图 (#1090)。头像, 群聊消息图片 (文件卡), 云 Agent 图片, 网盘图片 (同一文件夹左右翻), 群相册, 回合卡宫格, 插件界面与信息流详情里的图片 (`KitMedia` 件内点开, 右下角 "看大图" 标, #666) 都用它; 安卓任何图片都不再点了就交给外部应用。
+- 切点 (#578): 整个查看器包在 `Point("ui.image.viewer")`; 右上 ⋯ 的项是切点 `ui.image.menu`, 切面 `KitImageMenuAdvice = (image, next) -> 项` 经 `LocalKitImageMenu` 一层层包 (后挂的在外层, 最里层是调用方的 `menu`), App 根上 (`ImagePickerRoot`) 挂默认切面 `core:image-share` (`ui/ImageShare.kt`): "分享" 与 "用其他应用打开", 有原文件交原文件, 没有就把看到的图存成 PNG。来源不同的入口不写 "交给系统还是 App 内看" 的分支。Web 端的 ⋯ 菜单是跟进 (#1090)。
 
 ### KitAlbum
 
@@ -126,6 +127,6 @@
 | 壁纸 | 安卓 | `ui/settings/Wallpapers.kt` (PickVisualMedia) | 设置 > 外观 | 否 |
 | 云 Agent 账号 | 安卓 | `ui/cloudagent/CaAccountInfo.kt`, `CaAvatar.kt` | 只能选看板娘, 存本机 | - |
 | 看大图 | Web | `ui/cloudagent/ImageViewer.tsx` (消息, 云 Agent), `ui/drive/Preview.tsx` (裸 img) | 两套; 头像都不能点开 | - |
-| 看大图 | 安卓 | `ui/cloudagent/CaImageViewer.kt`, `ui/drive/DrivePreview.kt` (ZoomImage); 群聊图片 `ui/chat/FileCard.kt` 交给外部应用 | 三种; 头像都不能点开 | - |
+| 看大图 | 安卓 | 已迁完 (#1090): 文件卡, 云 Agent, 网盘图片都进 `KitImageViewer`, `CaImageViewer.kt` 与网盘 `ZoomImage` 已删 | 一种 | - |
 
 路径相对 `client/web/src` 与 `client/android/app/src/main/java/com/hengxin/aioa`。导航 / 空间图标可以是图标库的图标, 归选择器 (`picker.md`) 模式; 其中的 "上传图片" 照样走 `KitImagePicker` (`avatar`)。
