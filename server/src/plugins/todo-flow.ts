@@ -123,7 +123,7 @@ function write(svc: TodoSvc, uid: string, ctx: PluginContext, grp: string, input
 }
 
 /** 完成 / 重新打开, 连线, 删线, 快速添加; 回包带新界面与一句提示 (解锁了谁)。 */
-export function actFlow(svc: TodoSvc, uid: string, call: string, args: ViewArgs, ctx: PluginContext): ViewReply {
+export function actFlow(svc: TodoSvc, uid: string, call: string, args: ViewArgs, ctx: PluginContext, now = Date.now()): ViewReply {
   const rows = rowsOf(svc, uid);
   const by = new Map(rows.map((r) => [r.key, r]));
   const need = (k: string) => {
@@ -162,5 +162,5 @@ export function actFlow(svc: TodoSvc, uid: string, call: string, args: ViewArgs,
     write(svc, uid, ctx, pluginChannel(TODO_PLUGIN), [{ id: `m-${Date.now().toString(36)}`, title, ...(keep ? { area } : {}) }]);
     toast = `已添加${quote(title)}`;
   } else throw bad(`不认识的动作: ${call}`);
-  return { view: renderFlow(svc, uid), toast };
+  return { view: renderFlow(svc, uid, now), toast };
 }
