@@ -68,10 +68,15 @@ export function AgentWorkDetail({ w }: { w: AgentWork }) {
       ) : (
         title
       )}
+      {/* 第几步加步骤名整句写出, 窄弹层里换行不截断 (#879 验收: 步骤名要读得全) */}
+      {w.step && (
+        <span className="line-clamp-2 min-w-0 break-words text-foreground tabular-nums" title={w.step} data-agent-work-step="">
+          {w.step}
+        </span>
+      )}
       {(w.step || w.pr) && (
         <div className="flex min-w-0 items-center gap-2">
           {w.step && <WorkProgress w={w} className="min-w-0" />}
-          {w.step && <span className="min-w-0 truncate text-foreground tabular-nums" title={w.step}>{w.step}</span>}
           {w.pr && (
             <Button asChild size="xs" variant="outline" className="relative z-10 ml-auto shrink-0">
               <a href={w.pr.url} {...EXTERNAL} data-agent-work-pr="">

@@ -88,9 +88,10 @@ fun AgentWorkDetail(w: AgentWork) {
     Point(AgentWorks.POINT) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (AgentWorks.showTitle(w)) Text(w.title, c.text, 13, w.url?.let { u -> Modifier.pointerTap { uri.openUri(u) } } ?: Modifier, weight = FontWeight.Medium, maxLines = 2)
+            // 第几步加步骤名整句写出, 窄弹层里换行不截断 (#879 验收, 同 Web)
+            w.step?.let { Text(it, c.text, SUB_SP, maxLines = 2) }
             if (w.step != null || w.pr != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AgentWorkBar(w)
-                w.step?.let { Text(it, c.text, SUB_SP, Modifier.weight(1f, fill = false), maxLines = 1) }
                 Spacer(Modifier.weight(1f))
                 w.pr?.let { p -> HxButton("#${p.number}", { uri.openUri(p.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Xs, icon = "git-pull-request") }
             }
