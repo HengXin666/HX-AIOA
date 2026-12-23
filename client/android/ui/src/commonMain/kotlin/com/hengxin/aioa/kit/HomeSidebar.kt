@@ -66,11 +66,6 @@ data class SideRecent(
 /** 侧栏账号头 (#139): 我的头像与昵称, 下面一行连接状态与服务器; avatar 为空时画中性人形。 */
 data class SideAccount(val name: String, val server: String, val online: Boolean, val avatar: (@Composable () -> Unit)? = null)
 
-/** 点按, 不带缩放动效 (列表行用; 卡片才用 pressable)。 */
-fun Modifier.pointerTap(onTap: () -> Unit): Modifier = this.then(
-    Modifier.pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) },
-)
-
 private val ROW_SHAPE = RoundedCornerShape(10.dp)
 private const val MORE_KEY = "#more"
 
@@ -205,7 +200,6 @@ private fun SpaceTree(s: HomeSpace, selected: String, onSelect: (String) -> Unit
         }
     }
 }
-
 
 @Composable
 private fun SpaceRow(s: HomeSpace, on: Boolean, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {

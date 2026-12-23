@@ -4,7 +4,7 @@ import { join } from "node:path";
 // 动效令牌守卫 (#1107, docs/design/ui-spec/motion.md 第 1 节): 安卓的时长, 曲线与弹簧只从 kit Motion.kt 的 HxMotion 取 (琉璃皮的关键帧在 LiuliMotion.kt)。
 // 禁止: Material 曲线 (FastOutSlowIn 一族), 已删的 Springs / AioaMotion / KitMotion, 裸 clickable (Material 水波, 与按压回弹不一致), 不带规格的 animateItem(); 棘轮: 别处手写的 spring(..), 字面量毫秒的 tween(..), 不带规格的 animateContentSize(), 只减不增; 不带规格的 animateItem() 禁止。
 // pnpm run check:kit 跑它; 存量见 tools/motion-ratchet.json, 减少后跑 --write 更新。
-const ROOTS = ["client/android/app/src/main/java", "client/android/app/src/pages/kotlin", "client/android/ui/src/commonMain", "client/android/gallery/src"];
+const ROOTS = ["client/android/app/src/main/java", "client/android/app/src/pages/kotlin", "client/android/hxui/src/commonMain", "client/android/ui/src/commonMain", "client/android/gallery/src"];
 const HOMES = [/\/kit\/Motion\.kt$/, /\/kit\/LiuliMotion\.kt$/, /\/kit\/KitTransitions\.kt$/];
 const RATCHET = "tools/motion-ratchet.json";
 

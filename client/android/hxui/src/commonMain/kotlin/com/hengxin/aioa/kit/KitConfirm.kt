@@ -64,7 +64,7 @@ fun KitConfirm(
 
 /** 对话框卡里的内容 (单独拿出来给画廊与截图测试用); 材质由外层 [GlassDialog] 或 [KitConfirmPreview] 给。 */
 @Composable
-internal fun ConfirmCard(
+fun ConfirmCard(
     title: String,
     description: String,
     action: String,

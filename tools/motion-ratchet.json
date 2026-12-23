@@ -2,10 +2,11 @@
   "说明": "动效令牌棘轮 (#1107): 每条规则每个文件的存量, 只减不增; 规则见 tools/check-motion.ts",
   "raw-tween": {
     "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/CaAvatar.kt": 1,
-    "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/HomeCharts.kt": 2,
-    "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/KitFeedback.kt": 2,
-    "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Orbit.kt": 1,
-    "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/RadialCharts.kt": 1
+    "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit/MiniCharts.kt": 2,
+    "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit/KitFeedback.kt": 2,
+    "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit/RadialCharts.kt": 1,
+    "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/KitFlow.kt": 1,
+    "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Orbit.kt": 1
   },
   "raw-spring": {
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/chat/ReactionView.kt": 1

@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.IntOffset
  * bounds 取自弹层面板的 onGloballyPositioned (已含位移与缩放), 所以面板动, 玻璃跟着动。
  */
 @Composable
-internal fun WindowGlass(bounds: Rect, shape: Shape, weight: LiuliWeight = LiuliWeight.Standard) {
+fun WindowGlass(bounds: Rect, shape: Shape, weight: LiuliWeight = LiuliWeight.Standard) {
     if (LocalWallpaper.current == null || bounds.isEmpty) return
     val state = rememberGlassState()
     val density = LocalDensity.current
