@@ -52,7 +52,7 @@ private val KIT_TOAST_MAX = 320.dp
 object KitToastState {
     data class Note(val text: String, val error: Boolean, val action: String?, val onAction: (() -> Unit)?, val ms: Long, val id: Long)
     var current by mutableStateOf<Note?>(null)
-        internal set
+        set
     private var seq = 0L
 
     internal fun post(text: String, error: Boolean, long: Boolean, retry: (() -> Unit)?, undo: (() -> Unit)?) {

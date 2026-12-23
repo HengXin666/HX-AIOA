@@ -106,7 +106,7 @@ internal fun Modifier.overlaySkin(shape: Shape, weight: LiuliWeight): Modifier =
 
 /** 弹层里玻璃不叠玻璃 (liuli.css 169-185): 内容拿不到主窗口的取样源, 里面的玻璃件退成薄涂 (Modifier.liuli 看 LocalInOverlay)。 */
 @Composable
-internal fun OverlayContent(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBackdrop provides null, LocalInOverlay provides true, content = content)
+fun OverlayContent(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBackdrop provides null, LocalInOverlay provides true, content = content)
 
 /**
  * 居中的琉璃对话框卡 (layout.css 1850-1859: 遮罩 0.36, acrylic x 0.9, 圆角 14; 进 0.95 -> 1 snappy + fadeIn, 退 -> 0.97 smooth + fadeOut)。内容自己排版与留白。
@@ -164,7 +164,7 @@ fun GlassDialog(
  * place 拿锚点与浮层的窗口坐标与大小, 返回浮层左上角; 点外面或返回键调 onDismiss。
  */
 @Composable
-internal fun GlassPopup(
+fun GlassPopup(
     visible: Boolean,
     onDismiss: () -> Unit,
     place: (anchor: IntRect, size: IntSize, window: IntSize) -> IntOffset,

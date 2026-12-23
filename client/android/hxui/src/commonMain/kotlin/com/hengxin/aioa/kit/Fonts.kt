@@ -6,12 +6,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import com.hengxin.aioa.kit.res.Res
-import com.hengxin.aioa.kit.res.inter_display_light
-import com.hengxin.aioa.kit.res.inter_display_medium
-import com.hengxin.aioa.kit.res.inter_medium
-import com.hengxin.aioa.kit.res.inter_regular
-import com.hengxin.aioa.kit.res.inter_semibold
+import com.hengxin.hxui.res.Res
+import com.hengxin.hxui.res.inter_display_light
+import com.hengxin.hxui.res.inter_display_medium
+import com.hengxin.hxui.res.inter_medium
+import com.hengxin.hxui.res.inter_regular
+import com.hengxin.hxui.res.inter_semibold
 import org.jetbrains.compose.resources.Font
 
 /** 从这个字号起换 Inter Display: 字面更紧, 大标题与大数字不显得松散。 */

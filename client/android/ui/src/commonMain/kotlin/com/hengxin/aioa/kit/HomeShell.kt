@@ -60,8 +60,6 @@ private const val DRAWER_RATIO = 0.84f
 private const val FLING_VELOCITY = 800f
 private const val HALF = 0.5f
 private val DRAWER_SPRING = HxMotion.page<Float>()
-// 顶栏高度: 首页与各页 (聊天等) 共用, 换页时标题不跳
-internal val BAR_HEIGHT = 56.dp
 private val MENU_WIDTH = 248.dp
 private val MENU_INSET = 8.dp
 
@@ -201,26 +199,6 @@ fun HomeTopBar(
     }
 }
 
-/** 顶栏右上的圆钮 (首页菜单, 聊天页更多): 48dp 触区里 36dp 的圆; 深色是玻璃圆钮, 浅色描边; active 时描边变实。各页顶栏只这一颗是圆的。 */
-@Composable
-fun TopBarRound(icon: String, active: Boolean, label: String = iconLabel(icon), onClick: () -> Unit) {
-    val c = Aioa.colors
-    // 描边换色走 color 补间; 按下圆钮缩到 0.9 (press 弹簧, motion.md 2 图标按钮)
-    val ring by animateColorAsState(if (active) c.text else c.border, hxSpec(HxMotion.color()), label = "round")
-    var pressed by remember { mutableStateOf(false) }
-    val skin = when {
-        active -> Modifier.clip(CircleShape).border(1.dp, ring, CircleShape).background(c.surface)
-        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, CircleShape).clip(CircleShape)
-        else -> Modifier.clip(CircleShape).border(1.dp, ring, CircleShape).background(c.surface)
-    }
-    Box(Modifier.size(BAR_BUTTON).iconButton(label, onClick).pressState({ pressed = it }, onClick), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(36.dp).hxPressed(pressed, HxMotion.ICON_SCALE).then(skin),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, c.text, 18.dp) }
-    }
-}
-
 /** 菜单里的一项; divider 为 true 时在它上面画分隔线。 */
 data class MenuEntry(
     val key: String,
@@ -295,15 +273,3 @@ fun SpaceTabs(spaces: List<HomeSpace>, selected: String, onSelect: (String) -> U
     }
 }
 
-/** 数字角标: 小圆角块; strong 为需要处理 (红底)。 */
-@Composable
-fun CountChip(n: Int, strong: Boolean = false) {
-    val c = Aioa.colors
-    Box(
-        Modifier.height(18.dp).clip(RoundedCornerShape(6.dp)).background(if (strong) c.danger else c.surfaceAlt)
-            .padding(horizontal = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(if (n > 99) "99+" else n.toString(), if (strong) androidx.compose.ui.graphics.Color.White else c.textSecondary, 11, weight = FontWeight.SemiBold)
-    }
-}

@@ -33,16 +33,16 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 | HX-UI | 模块 | 安卓对应 | 状态 | 优先级 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| Accordion | components | `KitFold` (AioaKit.kt) | 部分 | P2 | 只有单段折叠, 没有 "多段互斥展开" |
-| Alert | components | `KitNotice` (AioaKit.kt), `app:MessageBanner.kt`, `app:ErrorNote.kt` | 部分 | P0 | 页内提示条, 不是对话框 (kit `Alert.kt` 是 Dialog, 见下); `HxAlertVariant` (default/info/success/warning/destructive) 已生成但无人用; 收成 `HxAlert`, `KitNotice` 转调。Web 12 |
+| Accordion | components | `KitFold` (Kit.kt) | 部分 | P2 | 只有单段折叠, 没有 "多段互斥展开" |
+| Alert | components | `KitNotice` (Kit.kt), `app:MessageBanner.kt`, `app:ErrorNote.kt` | 部分 | P0 | 页内提示条, 不是对话框 (kit `Alert.kt` 是 Dialog, 见下); `HxAlertVariant` (default/info/success/warning/destructive) 已生成但无人用; 收成 `HxAlert`, `KitNotice` 转调。Web 12 |
 | Avatar | components | `app:chat/Avatar.kt` `LetterAvatar`, `Initial` (HomeSidebar.kt) | 部分 | P0 | 字母头像在 App 私有, 图片头像没有通用件; 提升为 `HxAvatar` (图片 / 字母 / 组) |
-| Badge | components | `SoftTag`, `CountChip` (HomeBlocks.kt, HomeShell.kt) | 部分 | P0 | `HxBadgeVariant` 6 档未实现, `SoftTag` 只有语义浅底一种。Web 43 |
+| Badge | components | `SoftTag`, `CountChip` (Blocks.kt, HomeShell.kt) | 部分 | P0 | `HxBadgeVariant` 6 档未实现, `SoftTag` 只有语义浅底一种。Web 43 |
 | Breadcrumb | components | 无 | 不适用 | P3 | 手机用页头返回, 不做面包屑 |
 | Button | components | `HxButton` (HxButton.kt), `TextButton` (TextButton.kt, ghost) | 有 | - | 变体穷尽; `shimmer` 变体按规范不出光效, 按 Default 的实底画; icon 尺寸已在 `HxButtonSize`; `TextButton` 是 Material 同签名的 ghost 件, App 37 个文件已换用 |
 | Calendar | components | 无 (`app:todo/TodoEdit.kt` 用 M3 `DatePicker`) | 缺 | P1 | 见 3.7 |
-| Card | components | `Card` / `CardHeader` (Card.kt), `Panel` (HomeCharts.kt) | 有 | - | Web 14 |
-| Chart (ChartContainer) | components | `chartPalette()` / `hxPalette()` (ChartPalette.kt, HomeCharts.kt) | 部分 | P2 | 有配色, 没有统一的图例 / 提示框 / 坐标轴容器; 现在每个图各画各的 |
-| Checkbox | components | `CheckBox` (HomeBlocks.kt) | 有 | - | 缺半选态 (树多选要用) |
+| Card | components | `Card` / `CardHeader` (Card.kt), `Panel` (MiniCharts.kt) | 有 | - | Web 14 |
+| Chart (ChartContainer) | components | `chartPalette()` / `hxPalette()` (ChartPalette.kt, MiniCharts.kt) | 部分 | P2 | 有配色, 没有统一的图例 / 提示框 / 坐标轴容器; 现在每个图各画各的 |
+| Checkbox | components | `CheckBox` (Blocks.kt) | 有 | - | 缺半选态 (树多选要用) |
 | ChipGroup | components | `Chip` (Controls.kt) | 部分 | P1 | 单个可选片有; 没有组件级单选 / 多选模型 (`chip-group-model`) |
 | Collapsible | components | `KitFold` | 有 | - | |
 | Command | components | `app:HomeSearch.kt` `HomeSearchPage` | 部分 | P1 | 搜索面板在 App 私有; 提升为 `HxCommand` (输入 + 分组结果 + 空态)。Web 8 |
@@ -59,13 +59,13 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | HoverCard | components | 无 | 不适用 | - | 无 hover; 需要时用 Popover |
 | ImageCropper | components | `kit:KitImageCrop.kt` (`KitImagePicker` 的裁剪页, #535) | 有 | - | 头像 1:1 圆 / 壁纸按屏幕 / 消息图换比例, 旋转, 双击复位 |
 | Input | components | `Field` (单行) | 部分 | P0 | `HxInputSize` (sm/default/lg) 未实现, `Field` 固定 48 高; App 19 个文件 33 处 `OutlinedTextField` 待迁 (#230)。Web 43 |
-| Item | components | `HomeRow` + `ListGroup` (HomeBlocks.kt), `KitRow` / `KitRowGroup` | 有 | - | 名字不同; 加 `HxItem` 别名即可 |
+| Item | components | `HomeRow` + `ListGroup` (Blocks.kt), `KitRow` / `KitRowGroup` | 有 | - | 名字不同; 加 `HxItem` 别名即可 |
 | Kbd | components | 无 (终端快捷键行是 App 私有 `app:ChatComposer.kt` `Key` 一类) | 不适用 | P3 | 手机无键盘提示; 终端快捷键行另算 |
 | Label | components | `Field` 内置标签, `Label` 透明度层级 (Type.kt) | 有 | - | |
 | MentionInput | components | `app:chat/Mention.kt`, `app:chat/MentionList.kt`, `app:ChatComposer.kt` | 部分 | P1 | 群聊 @ 在 App 私有; 见 3.5 |
 | Pagination | components | 无 | 不适用 | P3 | 手机用滚动加载 |
 | Popover | components | 无 | 缺 | P1 | 锚定浮层 (说明, 小表单); Web 9 |
-| Progress | components | `ProgressLine` (HomeBlocks.kt), `ProgressBar` (TaskCard.kt), `KitSteps` | 有 | - | 两个件同义, 合并为 `HxProgress` |
+| Progress | components | `ProgressLine` (Blocks.kt), `ProgressBar` (Progress.kt), `KitSteps` | 有 | - | 两个件同义, 合并为 `HxProgress` |
 | RadioGroup | components | 无 (表单 Select 用一排 `Chip` 代替) | 缺 | P0 | 设置页单选目前靠 Chip 或 M3; 做 `HxRadioGroup` (行式 + 卡片式 `RadioGroupCard`) |
 | Resizable | components | 无 | 缺 | P3 | 只对平板 / 桌面画廊有意义, 见 3.8 |
 | ScrollArea | components | 平台滚动 | 不适用 | - | Compose 原生滚动即可 |
@@ -77,14 +77,14 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Slider | components | 无 | 缺 | P1 | `HxTrackSize` 已生成; 音量 / 阈值 / 模型 effort 要用 |
 | Sonner (Toaster) | components | `kitToast` + `KitToastHost` (KitFeedback.kt, #549) | 已有 | - | 底部琉璃胶囊, 新的顶替旧的 (不排队); 成功 / 失败语义色, 动作键 "重试" / "撤销"; 规则 `patterns/feedback.md`。Web 7 |
 | Spin | components | `Spinner`, `DelayedSpinner` (Spinner.kt) | 有 | - | |
-| Switch | components | `FlatSwitch` (HomeBlocks.kt) | 有 | - | |
-| Table | components | `KitTable` (AioaKitMore.kt) | 部分 | P2 | 只读小表; 排序 / 横滑固定首列见 DataTable |
+| Switch | components | `FlatSwitch` (Blocks.kt) | 有 | - | |
+| Table | components | `KitTable` (KitMore.kt) | 部分 | P2 | 只读小表; 排序 / 横滑固定首列见 DataTable |
 | Tabs | components | `Tabs` + `TabItem` (Tabs.kt), `KitTabs`, `SpaceTabs` (HomeShell.kt) | 部分 | P1 | 只有 `default` 轨道式, `HxTabsListVariant.line` 未实现 |
 | Textarea | components | `Field` 多行 | 有 | - | |
 | ToggleGroup | components | `Tabs` (分段), `Chip` | 部分 | P0 | 缺分段控件 (`HxToggleVariant` / `HxToggleSize` 未接)。Web 15 |
 | Toggle | components | `Chip` | 部分 | P2 | 单个按下态按钮 |
 | Tooltip | components | 无 | 缺 | P2 | 移动端是长按说明, 与 Popover 共用浮层 |
-| Tree | components | `KitTree` (AioaKit.kt), `Modifier.treeGuides` (TreeGuides.kt), `TodoView` / `todoForest` (SpaceTodo.kt), `app:todo/TodoTree.kt` | 部分 | P1 | 有连线与分组树, 缺通用展开 / 选择 / 懒加载模型, 见 3.9 |
+| Tree | components | `KitTree` (Kit.kt), `Modifier.treeGuides` (TreeGuides.kt), `TodoView` / `todoForest` (SpaceTodo.kt), `app:todo/TodoTree.kt` | 部分 | P1 | 有连线与分组树, 缺通用展开 / 选择 / 懒加载模型, 见 3.9 |
 | UploadList | components | `app:chat/FileCard.kt`, `app:drive/DriveTransfers.kt` | 部分 | P2 | 传输进度在网盘页私有 |
 | VirtualList | components | 平台 `LazyColumn` / `LazyVerticalGrid` | 有 | - | 原生即虚拟列表; 只缺 "贴底跟随" 工具 (见 agent Conversation) |
 
@@ -92,21 +92,21 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 | HX-UI | 模块 | 安卓对应 | 状态 | 优先级 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| AreaTrend | data | `AreaChart` (HomeCharts.kt), `LineChart` (Chart.kt) | 有 | - | Web 2 |
+| AreaTrend | data | `AreaChart` (MiniCharts.kt), `LineChart` (Chart.kt) | 有 | - | Web 2 |
 | BarCompare | data | `app:report/WeekCharts.kt` `DayBars` / `StackBars` | 部分 | P1 | 柱图在周报页私有, 提升并加分组 / 横向 |
-| Donut | data | `Ring` (HomeCharts.kt, 单值), `app:report/WeekCharts.kt` `Donut` | 部分 | P1 | 多段环在 App 私有。Web 3 |
+| Donut | data | `Ring` (MiniCharts.kt, 单值), `app:report/WeekCharts.kt` `Donut` | 部分 | P1 | 多段环在 App 私有。Web 3 |
 | Sparkline | data | `Sparkline` (Chart.kt) | 有 | - | |
 | DataTable | data | `KitTable` | 部分 | P2 | 缺排序, 列宽, 固定首列, 行选择 |
 | ComboChart | data | `ComboChart` + `ComboSeries` (ComboChart.kt) | 有 | - | |
 | MixChart | data | `MixChart` / `DualMixChart` (GhCharts.kt) | 有 | - | |
-| StatTile | data | `StatTile` (HomeBlocks.kt), `StatCard` (Card.kt), `KitStats` | 有 | - | |
+| StatTile | data | `StatTile` (Blocks.kt), `StatCard` (Card.kt), `KitStats` | 有 | - | |
 | RadarCompare | data | 无 | 缺 | P2 | Canvas 多边形 |
-| Gauge | data | `Meter` (分段条, HomeCharts.kt), `Ring`, `RadialBars` (RadialCharts.kt) | 部分 | P1 | 缺半圆表盘 + 分段 `GaugeBand` |
+| Gauge | data | `Meter` (分段条, MiniCharts.kt), `Ring`, `RadialBars` (RadialCharts.kt) | 部分 | P1 | 缺半圆表盘 + 分段 `GaugeBand` |
 | ScatterBubble | data | 无 | 缺 | P2 | |
 | ConversionFunnel | data | 无 | 缺 | P2 | |
 | ShareTreemap | data | 无 | 缺 | P2 | squarify 布局 |
 | SankeyFlow | data | 无 | 缺 | P2 | 见 3.3 |
-| HeatCalendar | data | `Heatmap` (HomeCharts.kt), `app:GithubHeat.kt` `GithubHeatCard` | 部分 | P1 | 格子有, 缺日期轴 / 月份标 / 点按提示 |
+| HeatCalendar | data | `Heatmap` (MiniCharts.kt), `app:GithubHeat.kt` `GithubHeatCard` | 部分 | P1 | 格子有, 缺日期轴 / 月份标 / 点按提示 |
 | Candlestick | data | 无 | 缺 | P2 | 含指标 `sma/ema/macd/boll/kdj/rsi` (纯函数, 照搬) |
 | Intraday | data | 无 | 缺 | P3 | 分时 |
 | DepthChart | data | 无 | 缺 | P3 | |
@@ -124,7 +124,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | GlobeArcs | data (3D) | 无 | 不适用 | P3 | 同上 |
 | Scatter3D | data (3D) | 无 | 不适用 | P3 | 同上 |
 | Map3D | data (3D) | 无 | 不适用 | P3 | 同上 |
-| 动画 `useChartAnimation` / `useArcTween` | data | `rememberReveal` / `Modifier.enter` / `CountUp` (HomeCharts.kt) | 部分 | P2 | 进场动画各图自写, 收成一个 `rememberChartReveal` |
+| 动画 `useChartAnimation` / `useArcTween` | data | `rememberReveal` / `Modifier.enter` / `CountUp` (MiniCharts.kt) | 部分 | P2 | 进场动画各图自写, 收成一个 `rememberChartReveal` |
 
 ### 2.3 agent (Agent 对话件, 安卓目前只有云 Agent 聊天在用类似东西)
 
@@ -143,7 +143,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | TerminalOutput | agent | 无 (`app:docker/DockerLogs.kt` 用 WebView) | 缺 | P1 | ANSI 只读输出, 见 3.1 |
 | 工具视图 (terminal/read/write/edit/search/webFetch/webSearch/image/todo/question/subagent/generic) | agent | 无 | 缺 | P2 | 依赖 ToolCall + DiffView + TerminalOutput |
 | TodoList / TodoCallCard | agent | `TodoLine` (TodoLine.kt), `TodoView` (SpaceTodo.kt) | 部分 | P2 | 待办件是 AIOA 自己的模型, 对一下状态名 |
-| ApprovalBar | agent | `TaskCard` 选项按钮 (TaskCard.kt) | 部分 | P2 | |
+| ApprovalBar | agent | `TaskCard` 选项按钮 (Progress.kt) | 部分 | P2 | |
 | PathLink | agent | 无 | 缺 | P3 | |
 | AgentParts / ActivityGroup / Notice | agent | `CaBody` | 部分 | P2 | 分组折叠 "活动" 缺 |
 | Disclosure / StatusPill | agent | `KitFold`, `SoftTag`, `LiveDot` | 部分 | P2 | |
@@ -179,7 +179,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 | HX-UI | 模块 | 安卓对应 | 状态 | 优先级 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| LiveDot | effects | `LiveDot` (HomeCharts.kt), `Dot` (Card.kt) | 有 | - | Web 3 |
+| LiveDot | effects | `LiveDot` (MiniCharts.kt), `Dot` (Card.kt) | 有 | - | Web 3 |
 | Backdrop | effects | `KitBackdrop` (AioaKitBrand.kt), `WallpaperFill` | 有 | - | 点阵版, 只在 `KitPage` 页头 |
 | Marquee | effects | 无 (Compose `Modifier.basicMarquee` 可用) | 部分 | P3 | 平台自带, 加令牌化包装即可 |
 | SpotlightCard | effects | 无 | 不适用 | - | 光效, 违背 "不发光" |
@@ -189,8 +189,8 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | TiltCard | effects | 无 | 不适用 | - | 同上 |
 | ClickSpark | effects | 无 | 不适用 | - | 装饰性 |
 | 预设 `spring` / `ease` / `duration` / `reveal` | motion | `HxMotion` (Motion.kt) | 有 | - | 已收成一处 (#1107), `check-motion.ts` 守 |
-| Reveal / Stagger / StaggerItem | motion | `rememberReveal` / `Modifier.enter` (HomeCharts.kt), `AnimatedItems` (AnimatedItems.kt) | 部分 | P2 | 规范只许表达状态; 列表进场统一用一个 `Modifier.hxReveal` |
-| AnimatedNumber | motion | `CountUp` (HomeCharts.kt), `StatCard` 滚动数字 | 有 | - | |
+| Reveal / Stagger / StaggerItem | motion | `rememberReveal` / `Modifier.enter` (MiniCharts.kt), `AnimatedItems` (AnimatedItems.kt) | 部分 | P2 | 规范只许表达状态; 列表进场统一用一个 `Modifier.hxReveal` |
+| AnimatedNumber | motion | `CountUp` (MiniCharts.kt), `StatCard` 滚动数字 | 有 | - | |
 | TextReveal | motion | 无 | 不适用 | P3 | 装饰性 |
 | MotionProvider (减弱动效) | motion | `LocalReduceMotion` + `hxSpec` (Motion.kt) | 有 | - | 跟系统 "移除动画", kit 件经 `hxSpec` / `hx*` 修饰符取值 |
 | useUnfold / unfold 计划 | motion | `HomeShellState` (抽屉开合) | 部分 | P3 | |

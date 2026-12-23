@@ -223,9 +223,3 @@ fun PopBadge(n: Int, modifier: Modifier = Modifier, muted: Boolean = false, glow
     }
 }
 
-/** 按下缩放 (motion.md 2): pressed 为真时缩到 scale, 按下与松开都走 press 弹簧; 减弱时不缩。给自己记按下态的琉璃行用 (hxPress 读 InteractionSource)。 */
-internal fun Modifier.hxPressed(pressed: Boolean, scale: Float = HxMotion.PRESS_SCALE): Modifier = composed {
-    val still = LocalReduceMotion.current
-    val k by animateFloatAsState(if (pressed && !still) scale else 1f, HxMotion.press(), label = "press")
-    graphicsLayer { scaleX = k; scaleY = k }
-}

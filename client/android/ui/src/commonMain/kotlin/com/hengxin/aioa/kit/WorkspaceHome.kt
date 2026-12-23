@@ -49,7 +49,6 @@ val TOP_FACE = 32.dp
 private val SEARCH_ICON = 18.dp
 private val FOLD_ROW = 48.dp
 private val BAR_H = 4.dp
-internal val SHEET_PAD = 20.dp
 private const val DAY_SP = 22
 private const val ROW_SP = 15
 private const val META_SP = 12
@@ -173,15 +172,6 @@ private fun ActivityLine(item: ActivityItem, modifier: Modifier) {
             }
             item.progress?.let { Bar(it) }
         }
-    }
-}
-
-/** 岛弹层的头: 标题 22 + 右侧可选的一个动作。 */
-@Composable
-fun SheetHeader(title: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().heightIn(min = AioaSize.touch).padding(horizontal = SHEET_PAD), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Aioa.colors.text, AppleType.TITLE2, Modifier.weight(1f), weight = FontWeight.SemiBold)
-        action?.invoke()
     }
 }
 
