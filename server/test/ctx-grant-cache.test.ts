@@ -66,14 +66,14 @@ test("改拿到的授权不影响存着的; 新开的 store 读回同样的数�
   assert.deepEqual(new CtxStore(sql).grant(a.grant.id), s.grant(a.grant.id));
 });
 
-test("读令牌不查库: 唤醒后整表读一次, 之后 live / grant / bySecret / 颁发都不再读 ctx_grant", async () => {
+test("读令牌不查库: 唤醒后读快照一行, 之后 live / grant / bySecret / 颁发都不再读 ctx_grant", async () => {
   const base = memSql();
   await new CtxStore(base).issue("u1", req("旧"));
   const { sql, reads } = spy(base);
   const s = new CtxStore(sql);
   assert.deepEqual(reads, [], "开库不扫令牌表");
   s.live();
-  assert.equal(reads.length, 1);
+  assert.equal(reads.length, 0, "有快照时唤醒不读令牌表");
   const a = await s.issue("u1", req("A"));
   s.live();
   s.grants("u1");
@@ -81,7 +81,79 @@ test("读令牌不查库: 唤醒后整表读一次, 之后 live / grant / bySecr
   s.grant(a.grant.id);
   await s.bySecret(a.token, "cli");
   s.update({ ...s.grant(a.grant.id)!, name: "A2" });
-  assert.equal(reads.length, 1);
+  assert.equal(reads.length, 0);
+});
+
+// 每条读语句碰到的表 (#1043 片6): 令牌表与快照
+function tables(sql: SqlStorage) {
+  const seen: string[] = [];
+  const wrapped = { exec: (q: string, ...b: unknown[]) => (/^\s*select/i.test(q) && /\bctx_(grant|snap)\b/.test(q) && seen.push(/\bctx_snap\b/.test(q) ? "snap" : "grant"), sql.exec(q, ...b)) } as unknown as SqlStorage;
+  return { sql: wrapped, seen };
+}
+
+test("令牌快照: 每次唤醒只读快照一行, 颁发, 改名, 吊销, 清理后新唤醒读回一样", async () => {
+  const base = memSql();
+  const s = new CtxStore(base);
+  const now = 1_000_000;
+  for (let i = 0; i < 50; i++) await s.issue("u1", req(`T${i}`), now);
+  const a = await s.issue("u1", req("A"), now);
+  const b = await s.issue("u2", req("B", DAY), now);
+  s.update({ ...s.grant(a.grant.id)!, name: "A2" });
+  assert.equal(s.revoke("u1", s.live(now).find((g) => g.name === "T0")!.id), true);
+  const wake = () => {
+    const t = tables(base);
+    return { s: new CtxStore(t.sql), seen: t.seen };
+  };
+  const w1 = wake();
+  assert.deepEqual(w1.s.live(now), s.live(now), "新唤醒读回同样的令牌");
+  assert.deepEqual(w1.seen, ["snap"], "51 把令牌只读快照一行");
+  assert.equal((await w1.s.bySecret(b.token, null, now))?.name, "B");
+  assert.equal(w1.s.prune(now + 2 * DAY), 1);
+  const w2 = wake();
+  assert.equal(w2.s.grant(b.grant.id), null, "清理掉的不在快照里");
+  assert.equal(w2.s.live(now).length, 50);
+  assert.equal((await w2.s.bySecret(a.token, null, now))?.name, "A2");
+});
+
+test("令牌快照: 吊销后新唤醒拿旧明文认证失败", async () => {
+  const base = memSql();
+  const s = new CtxStore(base);
+  const a = await s.issue("u1", req("A"));
+  assert.ok(await s.bySecret(a.token, null));
+  s.revoke("u1", a.grant.id);
+  assert.equal(await new CtxStore(base).bySecret(a.token, null), null);
+});
+
+test("令牌快照: 认证记 used 不每次唤醒重写, 快照里的 used 旧了先按主键对一次库", async () => {
+  const base = memSql();
+  const now = 1_000_000;
+  const a = await new CtxStore(base).issue("u1", req("A"), now);
+  const writes = () => base.exec<{ n: number }>("SELECT COUNT(*) AS n FROM ctx_grant WHERE json_extract(body, '$.used') IS NOT NULL").one().n;
+  const w1 = new CtxStore(base);
+  await w1.bySecret(a.token, "cli", now + 20 * 60_000);
+  assert.equal(writes(), 1, "第一次用写 used");
+  // 快照没更新 (不到一小时), 下一次唤醒的快照里 used 仍是空
+  const t = tables(base);
+  const w2 = new CtxStore(t.sql);
+  const before = base.exec<{ body: string }>("SELECT body FROM ctx_grant").one().body;
+  const g = await w2.bySecret(a.token, "cli", now + 21 * 60_000);
+  assert.equal(g?.used, now + 20 * 60_000, "按库里的 used 算, 10 分钟内不再写");
+  assert.equal(base.exec<{ body: string }>("SELECT body FROM ctx_grant").one().body, before, "没重写");
+  assert.deepEqual(t.seen, ["snap", "grant"], "只多按主键读一行");
+  await w2.bySecret(a.token, "cli", now + 22 * 60_000);
+  assert.deepEqual(t.seen, ["snap", "grant"], "同一次唤醒不再对库");
+});
+
+test("令牌快照: 没有快照的老库第一次唤醒整表读一次并写快照", async () => {
+  const base = memSql();
+  const a = await new CtxStore(base).issue("u1", req("A"));
+  base.exec("DELETE FROM ctx_snap");
+  const t1 = tables(base);
+  assert.equal(new CtxStore(t1.sql).grant(a.grant.id)?.name, "A");
+  assert.deepEqual(t1.seen, ["snap", "grant"]);
+  const t2 = tables(base);
+  assert.equal(new CtxStore(t2.sql).grant(a.grant.id)?.name, "A");
+  assert.deepEqual(t2.seen, ["snap"]);
 });
 
 test("一次性迁移: 第二次开库不再跑", () => {
