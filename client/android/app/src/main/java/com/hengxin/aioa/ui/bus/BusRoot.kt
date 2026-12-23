@@ -49,6 +49,7 @@ import com.hengxin.aioa.kit.LocalBackdrop
 import com.hengxin.aioa.kit.OfflineStrip
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.kit.PinFold
+import com.hengxin.aioa.kit.hxItem
 import com.hengxin.aioa.kit.PinPos
 import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.liuliCascade
@@ -155,7 +156,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
             if (activity.isNotEmpty()) ActivityFold(activity, activityOpen, { activityOpen = !activityOpen }, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = IslandSize.reserve + navBottom)) {
                 if (pinned.isNotEmpty()) {
-                    item(key = "pins") { PinFold(pinned.size, pinsOpen, { pinsOpen = !pinsOpen }, Modifier.animateItem()) }
+                    item(key = "pins") { PinFold(pinned.size, pinsOpen, { pinsOpen = !pinsOpen }, hxItem()) }
                     if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())) { conv(r, i, pinPos(i, pinned.size)) } } }
                 }
                 if (entered != null) {
@@ -167,7 +168,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                         if (unread > 0 || entered.manage || view.canNotifyDomain(d.id)) dialog = ListDialog.DomainActions(d, entered.id, chats, unread)
                     }
                 }
-                rest.forEachIndexed { i, e -> item(key = e.key) { Box(Modifier.animateItem()) { conv(e.row, i, null) } } }
+                rest.forEachIndexed { i, e -> item(key = e.key) { Box(hxItem()) { conv(e.row, i, null) } } }
                 when {
                     rest.isNotEmpty() || pinned.isNotEmpty() || entered?.chats?.isNotEmpty() == true -> Unit
                     !chat.loaded -> item(key = "loading") { KitLoading(Modifier.padding(horizontal = LIST_PAD, vertical = 8.dp), rows = SKELETONS) }

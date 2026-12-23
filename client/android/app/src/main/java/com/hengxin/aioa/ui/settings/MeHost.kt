@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.LocalReduceMotion
+import com.hengxin.aioa.kit.hxPush
+import com.hengxin.aioa.kit.HxMotion
 import com.hengxin.aioa.kit.LiuliPage
 import androidx.compose.foundation.layout.Spacer
 import com.hengxin.aioa.kit.page
@@ -7,12 +10,7 @@ import com.hengxin.aioa.ui.KeepState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,9 +40,6 @@ import com.hengxin.aioa.ui.SourcesPage
 import com.hengxin.aioa.ui.SystemActions
 import com.hengxin.aioa.ui.people.IdentitySheet
 
-private const val SLIDE_MS = 240
-private const val FADE_MS = 160
-private const val SLIDE_PART = 4
 private val TWO_PANE_MIN = 720.dp
 private val LIST_PANE = 340.dp
 
@@ -93,17 +88,14 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
                 // 两块之间留停靠间距 (layout.css --ll-dock-gap 8), 不画分隔线 (no-dividers.css)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Crossfade(detail, animationSpec = tween(FADE_MS)) { KeepState("me:${it.name}") { Detail(it, deps, if (entered && it == initial) back else null, back) } }
+                    Crossfade(detail, animationSpec = HxMotion.fadeIn()) { KeepState("me:${it.name}") { Detail(it, deps, if (entered && it == initial) back else null, back) } }
                 }
             }
         } else {
+            val still = LocalReduceMotion.current
             AnimatedContent(
                 targetState = page,
-                transitionSpec = {
-                    val dir = if (targetState != SettingsPage.ROOT) 1 else -1
-                    (slideInHorizontally(tween(SLIDE_MS)) { it * dir / SLIDE_PART } + fadeIn(tween(SLIDE_MS))) togetherWith
-                        (slideOutHorizontally(tween(SLIDE_MS)) { -it * dir / SLIDE_PART } + fadeOut(tween(FADE_MS)))
-                },
+                transitionSpec = { hxPush(targetState != SettingsPage.ROOT, still) },
                 label = "me",
             ) { p ->
                 KeepState("me:${p.name}") {

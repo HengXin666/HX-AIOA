@@ -1,9 +1,8 @@
 // HX-UI: 无直接对应件。v9 工作区 dock (#255 §2, #256): 灵动岛式三块分开的琉璃岛, 中间宽的主岛 (左边菜单图标 + 当前工作区名, 点开切换工作区), 左右两个圆形小岛 (⊕ 新建, 🔔 需要我知道的事)。
-// 材质照 qqnt-liuli-theme layout.css 顶部两颗胶囊 (pill 透明度 + --ll-shadow, 不带品牌微光), 按压照 motion.css §3 (0.9, 80ms 按下 / 180ms spring 松开)。
+// 材质照 qqnt-liuli-theme layout.css 顶部两颗胶囊 (pill 透明度 + --ll-shadow, 不带品牌微光); 动效照 motion.md 第 2 节 (#1107): 按下走 HxMotion.press, 主岛 0.97, 圆岛 0.9; 角标 0.6 -> 1 snappy 弹出, 数字 crossfade。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,8 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -56,7 +59,7 @@ private const val MAIN_SP = 15
 private val MAIN_ICON = 18.dp
 
 /**
- * 灵动岛 dock: 三块各自独立的玻璃, 中间有空隙, 按下回弹 (0.96)。open 的那个岛化进弹层里 (淡出), 弹层关掉再回来。
+ * 灵动岛 dock: 三块各自独立的玻璃, 中间有空隙, 按下缩放 (主岛 0.97, 圆岛 0.9, press 弹簧)。open 的那个岛化进弹层里 (淡出), 弹层关掉再淡回来。
  * 只在首页出现; 推入页没有 dock, 弹层盖住 dock。
  */
 @Composable
@@ -81,19 +84,26 @@ fun IslandDock(
 }
 
 @Composable
-private fun Modifier.island(spec: IslandSpec, open: Boolean, onTap: () -> Unit): Modifier {
-    val fade by animateFloatAsState(if (open) 0f else 1f, liuliSpec(tween(LiuliMotion.POP_MS, easing = LiuliMotion.ease)))
+private fun Modifier.island(spec: IslandSpec, open: Boolean, scale: Float, onTap: () -> Unit): Modifier {
+    // 透明度走 effects 补间 (不过冲): 化进弹层时快淡出, 回来时 fadeIn
+    val fade by animateFloatAsState(if (open) 0f else 1f, hxSpec(if (open) HxMotion.fadeOut() else HxMotion.fadeIn()), label = "island")
     val said = listOfNotNull(spec.label, spec.text.ifEmpty { null }, spec.badge.takeIf { it > 0 }?.let { "$it 条" }).joinToString(", ")
-    return alpha(fade).iconButton(said, onTap).liuliPress(onTap)
+    return alpha(fade).iconButton(said, onTap).islandPress(scale, onTap)
+}
+
+/** 岛的按下: 记按下态, 缩到 scale 走 press 弹簧 (减弱时不缩), 点按触发 onTap。 */
+private fun Modifier.islandPress(scale: Float, onTap: () -> Unit): Modifier = composed {
+    var pressed by remember { mutableStateOf(false) }
+    hxPressed(pressed, scale).pressState({ pressed = it }, onTap)
 }
 
 @Composable
 private fun SideIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, onTap: () -> Unit) {
-    Box(Modifier.size(IslandSize.side).island(spec, open, onTap)) {
+    Box(Modifier.size(IslandSize.side).island(spec, open, HxMotion.ICON_SCALE, onTap)) {
         Box(Modifier.fillMaxSize().liuliShadow(CircleShape, glow = false).liuli(CircleShape, LiuliWeight.Pill, backdrop), contentAlignment = Alignment.Center) {
             Icon(spec.icon, Aioa.colors.text, IslandSize.icon)
         }
-        if (spec.badge > 0) LiuliBadge(spec.badge, modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
+        PopBadge(spec.badge, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
     }
 }
 
@@ -101,17 +111,17 @@ private fun SideIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, on
 private fun MainIsland(spec: IslandSpec, open: Boolean, backdrop: HazeState?, onTap: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, onTap).liuliShadow(SquircleShape(CAPSULE), glow = false).liuli(SquircleShape(CAPSULE), LiuliWeight.Pill, backdrop).padding(horizontal = 18.dp),
+        Modifier.size(IslandSize.main, IslandSize.side).island(spec, open, HxMotion.PRESS_SCALE, onTap).liuliShadow(SquircleShape(CAPSULE), glow = false).liuli(SquircleShape(CAPSULE), LiuliWeight.Pill, backdrop).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
         Icon(spec.icon, c.text, MAIN_ICON)
         if (spec.text.isNotEmpty()) Text(spec.text, c.text, MAIN_SP, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
         // 主岛角标: 其它会话里要提醒的未读 (#259), 跟在名字后面
-        if (spec.badge > 0) LiuliBadge(spec.badge)
+        PopBadge(spec.badge)
     }
 }
 
 /** 岛上的计数角标 = 琉璃未读数 ([LiuliBadge])。 */
 @Composable
-fun IslandBadge(n: Int, modifier: Modifier = Modifier) = LiuliBadge(n, modifier = modifier)
+fun IslandBadge(n: Int, modifier: Modifier = Modifier) = PopBadge(n, modifier)

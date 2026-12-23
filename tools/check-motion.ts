@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 
 // 动效令牌守卫 (#1107, docs/design/ui-spec/motion.md 第 1 节): 安卓的时长, 曲线与弹簧只从 kit Motion.kt 的 HxMotion 取 (琉璃皮的关键帧在 LiuliMotion.kt)。
-// 禁止: Material 曲线 (FastOutSlowIn 一族), 已删的 Springs / AioaMotion; 棘轮: 别处手写的 spring(..), 字面量毫秒的 tween(..), 不带规格的 animateContentSize(), 只减不增。
+// 禁止: Material 曲线 (FastOutSlowIn 一族), 已删的 Springs / AioaMotion; 棘轮: 别处手写的 spring(..), 字面量毫秒的 tween(..), 不带规格的 animateContentSize(), 只减不增; 不带规格的 animateItem() 禁止。
 // pnpm run check:kit 跑它; 存量见 tools/motion-ratchet.json, 减少后跑 --write 更新。
 const ROOTS = ["client/android/app/src/main/java", "client/android/app/src/pages/kotlin", "client/android/ui/src/commonMain", "client/android/gallery/src"];
 const HOMES = [/\/kit\/Motion\.kt$/, /\/kit\/LiuliMotion\.kt$/];
@@ -14,6 +14,7 @@ const RULES: Rule[] = [
   { id: "legacy-token", re: /\b(Springs|AioaMotion)\./g, ban: true, why: "已并进 HxMotion" },
   { id: "raw-spring", re: /(?<![\w.])spring(<[^>]*>)?\(\s*(dampingRatio|stiffness|[\d.]+f)/g, ban: false, why: "弹簧用 HxMotion.press/snappy/smooth/page/bouncy/gentle" },
   { id: "raw-tween", re: /(?<![\w.])tween(<[^>]*>)?\(\s*(durationMillis\s*=\s*)?\d/g, ban: false, why: "时长用 HxMotion 的 fadeIn/fadeOut/color 或具名常量" },
+  { id: "bare-animate-item", re: /\.animateItem\(\s*\)/g, ban: true, why: "列表项用 hxItem() (fadeIn + smooth 位置 + fadeOutFast)" },
   { id: "bare-content-size", re: /\.animateContentSize\(\s*\)/g, ban: false, why: "给规格: animateContentSize(HxMotion.smooth())" },
 ];
 
@@ -39,6 +40,8 @@ const CASES: [string, string, number][] = [
   ["tween(HxMotion.FADE_IN_MS)", "raw-tween", 0],
   ["// tween(180) 注释里不算", "raw-tween", 0],
   ["Modifier.animateContentSize()", "bare-content-size", 1],
+  ["Box(Modifier.animateItem()) {", "bare-animate-item", 1],
+  ["Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())", "bare-animate-item", 0],
   ["Modifier.animateContentSize(HxMotion.smooth())", "bare-content-size", 0],
 ];
 

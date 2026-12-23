@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.hxItem
 import com.hengxin.aioa.kit.KitCopy
 import com.hengxin.aioa.ui.chat.Names
 import android.text.format.DateUtils
@@ -75,7 +76,7 @@ fun FavoritesPage(model: ChatModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap),
         ) {
             items(dir.favorites, key = { it.seq }) { f ->
-                Card(Modifier.animateItem()) {
+                Card(hxItem()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         com.hengxin.aioa.ui.chat.SenderAvatar(f.msg, com.hengxin.aioa.ui.chat.MESSAGE_AVATAR)
                         Text(Names.of(f.msg), c.text, 13, Modifier.weight(1f), FontWeight.Medium)

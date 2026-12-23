@@ -2,11 +2,9 @@
 // 尺寸照仓库 (顶栏 56 / 标题 22, 搜索框 = Field 与搜索井 48 / 图标 18 / 字 15, 进度 4, 行 56); 材质与状态照琉璃 (dsh style-guide 6.4 输入框, pin-groups 折叠, motion.css 错落)。
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,6 +58,7 @@ private const val TRACK_ALPHA = 0.12f
 /**
  * 首页顶栏: 左边写当前项目名 (overline 是它上方的小字, 如所在工作区), 右边圆形头像 (点进我)。
  * 头像只收账号头像图 photo; 没有时画中性人形 (#462), 不收别的内容, 免得又塞回首字或图标占位。lead 是项目名左边的项目图标 (#411, 私聊不给)。
+ * 换项目时项目名与上方小字 crossfade (motion.md 1.3), 有无 overline / lead 的高度变化走 smooth。
  */
 @Composable
 fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, name: String, modifier: Modifier = Modifier, overline: String? = null, lead: (@Composable () -> Unit)? = null) {
@@ -68,9 +67,16 @@ fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, name: S
             lead()
             Spacer(Modifier.width(LEAD_GAP))
         }
-        Column(Modifier.weight(1f)) {
-            if (overline != null) Text(overline, Aioa.colors.textSecondary, META_SP)
-            Text(title, Aioa.colors.text, DAY_SP, weight = FontWeight.SemiBold)
+        AnimatedContent(
+            overline to title,
+            Modifier.weight(1f),
+            transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } },
+            label = "home-title",
+        ) { (over, name) ->
+            Column(Modifier.fillMaxWidth()) {
+                if (over != null) Text(over, Aioa.colors.textSecondary, META_SP)
+                Text(name, Aioa.colors.text, DAY_SP, weight = FontWeight.SemiBold)
+            }
         }
         Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).iconButton("我", onAvatar, keepChildren = true).liuliPress(onAvatar)) {
             if (photo != null) Image(photo, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -84,7 +90,7 @@ const val HOME_AVATAR_TAG = "home-avatar"
 
 /**
  * 搜索框 (点开搜索): 高 48, 圆角 = 控件 10 (Field / 搜索井), 图标 18 + 提示 15; 面照 dsh 输入框 (标准琉璃 + 1px 玻璃边),
- * 按下时是它的聚焦态: 边换主色 70%, 外面一圈 3px 主色 12% (140ms)。
+ * 按下时是它的聚焦态: 边换主色 70%, 外面一圈 3px 主色 12% (140ms), 同时整块微缩 0.98 (press 弹簧)。
  */
 @Composable
 fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifier, backdrop: HazeState? = LocalBackdrop.current) {
@@ -93,7 +99,7 @@ fun SearchCapsule(hint: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val ring = liuliStateTint(pressed, FOCUS_RING, LiuliMotion.FAST_MS)
     val shape = RoundedCornerShape(AioaShape.control)
     Row(
-        modifier.fillMaxWidth().height(AioaSize.field).dropShadow(shape, Shadow(0.dp, ring, spread = RING_W))
+        modifier.fillMaxWidth().height(AioaSize.field).hxPressed(pressed, HxMotion.CARD_SCALE).dropShadow(shape, Shadow(0.dp, ring, spread = RING_W))
             .liuli(shape, LiuliWeight.Standard, backdrop).pressState({ pressed = it }, onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -111,7 +117,7 @@ private val RING_W = 3.dp
 data class ActivityItem(val id: String, val title: String, val meta: String, val progress: Float? = null, val onClick: () -> Unit = {}, val face: @Composable (androidx.compose.ui.unit.Dp) -> Unit)
 
 /**
- * 进行中折叠条: 一块标准琉璃 (圆角 14, card-shadow); 收起时一行 ("N 件进行中" + 箭头, 有进度数据才画合计进度条), 点了向下展开 (pin-groups.js 180ms 高度 + 透明度), 再点收起。
+ * 进行中折叠条: 一块标准琉璃 (圆角 14, card-shadow); 收起时一行 ("N 件进行中" + 箭头, 有进度数据才画合计进度条), 点了向下展开 (高度 smooth + fadeIn, motion.md 2 卡片展开), 再点收起。
  * 默认收起; 没有条目时整块不画。
  */
 @Composable
@@ -133,7 +139,7 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
                 Bar(total)
             }
         }
-        AnimatedVisibility(open, enter = expandVertically(liuliToggle()) + fadeIn(liuliToggle()), exit = shrinkVertically(liuliToggle()) + fadeOut(liuliToggle())) {
+        AnimatedVisibility(open, enter = hxExpandIn(), exit = hxShrinkOut()) {
             Column(Modifier.padding(bottom = 4.dp)) { items.forEachIndexed { i, it -> ActivityLine(it, Modifier.liuliCascade(i)) } }
         }
     }
@@ -142,8 +148,10 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
 @Composable
 private fun Bar(p: Float) {
     val c = Aioa.colors
+    // 进度变化走 smooth (motion.md 2 进度条); 首次直接是当前值
+    val v by androidx.compose.animation.core.animateFloatAsState(p.coerceIn(0f, 1f), hxSpec(HxMotion.smooth(0.001f)), label = "bar")
     Box(Modifier.fillMaxWidth().height(BAR_H).clip(CircleShape).background(c.text.copy(alpha = TRACK_ALPHA))) {
-        Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).height(BAR_H).clip(CircleShape).background(c.accent))
+        Box(Modifier.fillMaxWidth(v).height(BAR_H).clip(CircleShape).background(c.accent))
     }
 }
 
@@ -152,7 +160,7 @@ private fun ActivityLine(item: ActivityItem, modifier: Modifier) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(Liuli.radiusRow)).background(liuliStateTint(pressed))
+        modifier.fillMaxWidth().padding(horizontal = 6.dp).hxPressed(pressed, HxMotion.CARD_SCALE).clip(RoundedCornerShape(Liuli.radiusRow)).background(liuliStateTint(pressed))
             .pressState({ pressed = it }, item.onClick).heightIn(min = AioaSize.row).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

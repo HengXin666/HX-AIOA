@@ -1,13 +1,10 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.hxPushIn
+import com.hengxin.aioa.kit.LocalReduceMotion
+import com.hengxin.aioa.kit.hxPush
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,9 +45,6 @@ import com.hengxin.aioa.ui.settings.ROLE_OWNER
 import com.hengxin.aioa.ui.settings.SettingsPage
 import com.hengxin.aioa.ui.settings.WorkspaceSettingsPage
 
-private const val SLIDE_MS = 240
-private const val FADE_MS = 160
-private const val SLIDE_PART = 4
 
 /**
  * 手机外壳 (v9 #256): 一个根 (首页 + 灵动岛 dock) + 推入的页 + 盖在最上面的会话; 岛弹层至多一个 (sheet)。
@@ -100,15 +94,12 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
             BackHandler(enabled = !nav.atRoot) { back() }
             val chatOpen = g.open != null || g.favoritesOpen
             if (chatOpen) {
-                Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) { ChatScreen(chat, onOpenPlugins = { g.close(); openMe(SettingsPage.PLUGINS) }) }
+                Box(Modifier.fillMaxSize().hxPushIn().background(Aioa.colors.page).safeDrawingPadding()) { ChatScreen(chat, onOpenPlugins = { g.close(); openMe(SettingsPage.PLUGINS) }) }
             } else {
+                val still = LocalReduceMotion.current
                 AnimatedContent(
                     targetState = nav.top,
-                    transitionSpec = {
-                        val dir = if (targetState != null) 1 else -1
-                        (slideInHorizontally(tween(SLIDE_MS)) { it * dir / SLIDE_PART } + fadeIn(tween(SLIDE_MS))) togetherWith
-                            (slideOutHorizontally(tween(SLIDE_MS)) { -it * dir / SLIDE_PART } + fadeOut(tween(FADE_MS)))
-                    },
+                    transitionSpec = { hxPush(targetState != null, still) },
                     label = "bus",
                 ) { page ->
                     if (page == null) {

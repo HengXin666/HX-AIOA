@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,8 +108,10 @@ private fun ValueView(item: SpaceItem, b: SpaceBind, source: SpaceSource, trend:
     val c = Aioa.colors
     val pts = source.series(b)
     val v = pts.lastOrNull()?.value ?: 0f
+    // 越过阈值换级别色走 color 补间 (motion.md 1.3)
+    val tone by animateColorAsState(levelColor(item, v, c), hxSpec(HxMotion.color()), label = "level")
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(fmt(v), levelColor(item, v, c), 28, weight = FontWeight.SemiBold)
+        Text(fmt(v), tone, 28, weight = FontWeight.SemiBold)
         Spacer(Modifier.width(3.dp))
         Text(unitOf(item, b, source), c.textSecondary, 13, Modifier.padding(bottom = 4.dp))
         Spacer(Modifier.weight(1f))
@@ -130,8 +134,9 @@ private fun LineView(item: SpaceItem, b: SpaceBind, source: SpaceSource) {
 private fun RingView(item: SpaceItem, b: SpaceBind, source: SpaceSource) {
     val c = Aioa.colors
     val v = source.series(b).lastOrNull()?.value ?: 0f
-    val ratio = (v / (item.num("max") ?: PERCENT_MAX)).coerceIn(0f, 1f)
-    val color = levelColor(item, v, c).let { if (it == c.text) c.accent else it }
+    // 值变化: 弧长 smooth, 颜色 color 补间 (motion.md 2 进度条 / 圆环); 首次直接是当前值
+    val ratio by animateFloatAsState((v / (item.num("max") ?: PERCENT_MAX)).coerceIn(0f, 1f), hxSpec(HxMotion.smooth(0.001f)), label = "ring")
+    val color by animateColorAsState(levelColor(item, v, c).let { if (it == c.text) c.accent else it }, hxSpec(HxMotion.color()), label = "ring-tone")
     Box(Modifier.size(RING_SIZE), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(RING_SIZE)) {
             val w = 7.dp.toPx()
@@ -161,8 +166,9 @@ private fun StatusGrid(item: SpaceItem, source: SpaceSource) {
             v > 0f -> c.success to "在线"
             else -> c.danger to "离线"
         }
+        val dot by animateColorAsState(color, hxSpec(HxMotion.color()), label = "status")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(color)
+            Dot(dot)
             Spacer(Modifier.width(8.dp))
             Text(labels.getOrNull(i) ?: b.subject, c.text, 14, Modifier.weight(1f))
             Text(text, color, 13)

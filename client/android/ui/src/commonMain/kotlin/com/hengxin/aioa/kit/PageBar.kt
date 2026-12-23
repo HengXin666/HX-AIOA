@@ -1,6 +1,10 @@
 // HX-UI: 无对应件 (几何沿用首页顶栏 HomeTopBar)。二级页的顶栏与整页骨架, 让首页, 聊天, 设置, 子页换页时标题不跳。
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,6 +46,8 @@ private val TITLE_AFTER_BUTTON = 0.dp
 private val TITLE_NO_BUTTON = PAGE_MARGIN - BAR_EDGE
 private const val TITLE_SP = 17
 private const val SUB_SP = 12
+// 滚动后顶栏底边的细线
+private val EDGE_W = 0.5.dp
 // 内容限宽: 平板上一列设置不拉满整屏
 val PAGE_MAX = 680.dp
 
@@ -57,9 +68,10 @@ fun TopBarSquare(icon: String, onClick: () -> Unit, modifier: Modifier = Modifie
     val c = Aioa.colors
     Box(modifier.size(BAR_BUTTON).clip(RoundedCornerShape(AioaShape.control)).iconButton(if (dot) "$label, 有未读" else label, onClick).pressable(onClick), contentAlignment = Alignment.Center) {
         Icon(icon, c.text, 22.dp)
-        if (dot) {
+        // 未读点弹出 / 收起同角标 (motion.md 3.9)
+        AnimatedVisibility(dot, Modifier.align(Alignment.TopEnd), enter = hxPopIn(HxMotion.BADGE_SCALE), exit = hxPopOut(HxMotion.BADGE_SCALE)) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 8.dp).size(9.dp).clip(CircleShape)
+                Modifier.padding(top = 9.dp, end = 8.dp).size(9.dp).clip(CircleShape)
                     .background(c.background).padding(1.5.dp).clip(CircleShape).background(c.danger),
             )
         }
@@ -69,6 +81,7 @@ fun TopBarSquare(icon: String, onClick: () -> Unit, modifier: Modifier = Modifie
 /**
  * 二级页顶栏, 与首页顶栏 / 聊天页标题栏同一套: 56dp 高, 左 48dp 圆角方块返回, 标题 17 半粗左对齐 (副标题 12 次要色),
  * 右上至多一颗圆钮; actions 给要放别的件的页 (插件页面的按钮组)。
+ * scrolled: 内容滚离顶部时为真, 底边一道细线按 color 补间淡入 (motion.md 4 材质渐入), 回到顶部淡出; 标题与副标题换字时 crossfade。
  */
 @Composable
 fun PageBar(
@@ -78,13 +91,27 @@ fun PageBar(
     sub: String = "",
     action: PageAction? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    scrolled: Boolean = false,
 ) {
     val c = Aioa.colors
-    Row(modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
+    val edge by animateColorAsState(if (scrolled) c.border else c.border.copy(alpha = 0f), hxSpec(HxMotion.color()), label = "bar-edge")
+    Row(
+        modifier.fillMaxWidth().height(BAR_HEIGHT).drawBehind {
+            if (edge.alpha > 0f) drawLine(edge, Offset(0f, size.height - EDGE_W.toPx() / 2), Offset(size.width, size.height - EDGE_W.toPx() / 2), EDGE_W.toPx())
+        }.padding(horizontal = BAR_EDGE),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (onBack != null) TopBarSquare("chevron-left", onBack)
-        Column(Modifier.weight(1f).padding(start = if (onBack != null) TITLE_AFTER_BUTTON else TITLE_NO_BUTTON, end = 8.dp)) {
-            Text(title, c.text, TITLE_SP, weight = FontWeight.SemiBold)
-            if (sub.isNotEmpty()) Text(sub, c.textSecondary, SUB_SP)
+        AnimatedContent(
+            title to sub,
+            Modifier.weight(1f).padding(start = if (onBack != null) TITLE_AFTER_BUTTON else TITLE_NO_BUTTON, end = 8.dp),
+            transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } },
+            label = "page-title",
+        ) { (t, s) ->
+            Column(Modifier.fillMaxWidth()) {
+                Text(t, c.text, TITLE_SP, weight = FontWeight.SemiBold)
+                if (s.isNotEmpty()) Text(s, c.textSecondary, SUB_SP)
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
         action?.let { a ->
@@ -110,10 +137,12 @@ fun PageFrame(
     scroll: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val scrollState = rememberScrollState()
+    val moved by remember { derivedStateOf { scrollState.value > 0 } }
     Column(modifier.fillMaxSize().background(Aioa.colors.page)) {
-        PageBar(title, onBack, sub = sub, action = action)
+        PageBar(title, onBack, sub = sub, action = action, scrolled = scroll && moved)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            val body = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            val body = if (scroll) Modifier.verticalScroll(scrollState) else Modifier
             Column(
                 Modifier.widthIn(max = PAGE_MAX).fillMaxWidth().then(body).padding(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 4.dp, bottom = PAGE_BOTTOM),
                 verticalArrangement = Arrangement.spacedBy(gap),

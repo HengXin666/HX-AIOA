@@ -2,7 +2,11 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -40,6 +44,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -282,22 +289,65 @@ internal fun FailMark(onRetry: () -> Unit) {
     ) { Text("!", c.background, 12, weight = FontWeight.SemiBold) }
 }
 
-/** 我方最后一条下面的状态行, 与气泡右缘对齐; indent 给了 (Multica 排法) 靠左对齐到正文左缘。 */
+/**
+ * 我方最后一条下面的状态行, 与气泡右缘对齐; indent 给了 (Multica 排法) 靠左对齐到正文左缘。
+ * 时序照 motion.md 3.0 / 3.2: "发送中" 等过 200ms 还没回执才出现 (高度 smooth + 淡入), 出现后至少留 300ms 再换; 换字 crossfade; 失败立刻换。
+ */
 @Composable
 fun SendStatusLine(state: SendState, indent: Dp? = null) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = indent ?: 0.dp), horizontalArrangement = if (indent != null) Arrangement.Start else Arrangement.End) {
-        AnimatedContent(state, transitionSpec = { fadeIn(tween(150, 50)) togetherWith fadeOut(tween(100)) }) { s ->
-            when (s) {
-                SendState.Sending -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DelayedSpinner(true, 10.dp, c.textSecondary)
-                    Text("发送中", c.textSecondary, 11)
+    val shown = heldSendState(state)
+    // 收起动画里还写最后一个状态
+    val keep = remember { arrayOf(state) }
+    if (shown != null) keep[0] = shown
+    AnimatedVisibility(shown != null, enter = hxExpandIn(), exit = hxShrinkOut()) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = indent ?: 0.dp), horizontalArrangement = if (indent != null) Arrangement.Start else Arrangement.End) {
+            AnimatedContent(shown ?: keep[0], transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } }, label = "send-status") { s ->
+                when (s) {
+                    SendState.Sending -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Spinner(10.dp, c.textSecondary) // 行本身已晚 200ms 才出现, 转圈不再另等
+                        Text("发送中", c.textSecondary, 11)
+                    }
+                    SendState.Sent -> Text("已发送", c.textSecondary, 11)
+                    SendState.Failed -> Text("发送失败, 点按 ! 重发", c.danger, 11)
                 }
-                SendState.Sent -> Text("已发送", c.textSecondary, 11)
-                SendState.Failed -> Text("发送失败, 点按 ! 重发", c.danger, 11)
             }
         }
     }
+}
+
+/**
+ * 状态行此刻该写的状态 (null = 不出现): 首次组合就是已发送 / 失败时直接是它 (静止画面不变);
+ * 发送中按帧时间等 SPINNER_DELAY_MS 才露出, 露出后回执来了也要留够 SPINNER_HOLD_MS; 减弱时不等。
+ */
+@Composable
+private fun heldSendState(state: SendState): SendState? {
+    val still = LocalReduceMotion.current
+    var shown by remember { mutableStateOf(if (state == SendState.Sending && !still) null else state) }
+    var since by remember { mutableStateOf(0L) }
+    LaunchedEffect(state, still) {
+        when {
+            still || state == SendState.Failed -> shown = state
+            state == SendState.Sending -> if (shown != SendState.Sending) {
+                waitFrameMs(HxMotion.SPINNER_DELAY_MS)
+                shown = SendState.Sending
+                since = withFrameMillis { it }
+            }
+            shown == SendState.Sending -> {
+                waitFrameMs(HxMotion.SPINNER_HOLD_MS - (withFrameMillis { it } - since))
+                shown = state
+            }
+            else -> shown = state
+        }
+    }
+    return shown
+}
+
+/** 按帧时钟等 ms 毫秒 (截图场景里随虚拟时间走, 不按墙钟)。 */
+private suspend fun waitFrameMs(ms: Long) {
+    if (ms <= 0) return
+    val start = withFrameMillis { it }
+    while (withFrameMillis { it } - start < ms) Unit
 }
 
 private fun AgentPhase.label(batch: Int): String = when (this) {
@@ -326,9 +376,9 @@ fun AgentStatusLine(phase: AgentPhase, batch: Int, fg: Color) {
         phase to batch,
         transitionSpec = {
             when (motion) {
-                ChatMotion.Spring -> (slideInVertically(HxMotion.snappy()) { it / 3 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically(HxMotion.snappy()) { -it / 3 } + fadeOut(tween(100)))
-                ChatMotion.Soft -> fadeIn(tween(150, 50)) togetherWith fadeOut(tween(100))
-                ChatMotion.Off -> ContentTransform(fadeIn(tween(0)), fadeOut(tween(0)))
+                ChatMotion.Spring -> (slideInVertically(HxMotion.snappy()) { it / 3 } + fadeIn(tween(HxMotion.CROSS_IN_MS, HxMotion.CROSS_DELAY_MS, HxMotion.easeOut))) togetherWith (slideOutVertically(HxMotion.snappy()) { -it / 3 } + fadeOut(tween(HxMotion.CROSS_OUT_MS, easing = HxMotion.easeOut)))
+                ChatMotion.Soft -> hxCrossfade()
+                ChatMotion.Off -> ContentTransform(EnterTransition.None, ExitTransition.None)
             }
         },
     ) { (p, n) ->
@@ -373,7 +423,7 @@ fun TypingBubble(who: Who, names: Boolean = true) {
     val dots: @Composable () -> Unit = {
         Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(3) { i ->
-                val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = HxMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
+                val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(HxMotion.BREATHE_MS / 2, easing = HxMotion.easeOut), RepeatMode.Reverse, StartOffset(i * DOT_PHASE_MS, StartOffsetType.FastForward)))
                 val v = if (still) .6f else k
                 Box(Modifier.offset(y = (-2).dp * (v - .35f) / .65f).size(6.dp).alpha(v).clip(CircleShape).background(mat.fg.copy(alpha = .7f)))
             }
@@ -405,6 +455,8 @@ internal fun Babble(text: String, sizeSp: Int) {
 }
 
 private const val TIME_SP = 11
+// 打字三点错相 (motion.md 3.6)
+private const val DOT_PHASE_MS = 200
 private val BABBLE_PAD_H = 8.dp
 private val BABBLE_PAD_V = 2.dp
 

@@ -5,6 +5,9 @@
 // 排法照 qqnt-liuli-theme 联系人分组头 (layout.css 480-497: 圆角 10, 外边距 0 6, 按下 brand 8%); 选中 = 主色淡底 + ✓ + 品牌微光, 无光条; 未读 = 名字加粗 + 未读数 (不带光圈)。
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -132,12 +138,21 @@ fun WorkspaceTree(
             val open = g.id !in shut
             WsHead(g, open, { shut = if (open) shut + g.id else shut - g.id }) { onWorkspace(g.id) }
             // 组合循环里不用 return@forEach 跳过后面的件, 会让槽表错位 (#444)
-            if (open) {
-                val fold = if (filter == WsFilter.ALL) wsFold(g.projects) else WsFold(g.projects, emptyList())
-                val all = g.id in more
-                val rows = if (all) g.projects else fold.shown
-                rows.forEach { p -> ProjectRow(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) } }
-                if (fold.hidden.isNotEmpty()) MoreRow(if (all) "收起" else "更多 ${fold.hidden.size} 个", all) { more = if (all) more - g.id else more + g.id }
+            // 展开 / 收起与 "更多" 都是高度 smooth + 淡入淡出 (motion.md 2 卡片展开); 首次组合不播
+            AnimatedVisibility(open, enter = hxExpandIn(), exit = hxShrinkOut()) {
+                Column {
+                    val fold = if (filter == WsFilter.ALL) wsFold(g.projects) else WsFold(g.projects, emptyList())
+                    val all = g.id in more
+                    val folded = fold.hidden.map { it.id }.toSet()
+                    g.projects.forEach { p ->
+                        key(p.id) {
+                            AnimatedVisibility(all || p.id !in folded, enter = hxExpandIn(), exit = hxShrinkOut()) {
+                                ProjectRow(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) }
+                            }
+                        }
+                    }
+                    if (fold.hidden.isNotEmpty()) MoreRow(if (all) "收起" else "更多 ${fold.hidden.size} 个", all) { more = if (all) more - g.id else more + g.id }
+                }
             }
         }
     }
@@ -182,7 +197,7 @@ private fun WsHead(g: WsGroup, open: Boolean, onToggle: () -> Unit, onMenu: () -
         WsFace(g.icon, g.name, WS_FACE, PlaceKind.WORKSPACE)
         val here = g.projects.firstOrNull { it.current }?.takeIf { !open }
         Titles(g.name, "${g.projects.size} 个项目" + (here?.let { " · 当前 ${it.name}" } ?: ""), AppleType.HEADLINE, if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, Modifier.weight(1f))
-        if (unread > 0 && !open) LiuliBadge(unread, glow = false)
+        PopBadge(if (open) 0 else unread, glow = false)
         Icon("chevron-down", c.textSecondary, 18.dp, Modifier.rotate(turn))
         if (g.manage) Box(Modifier.size(TAIL).clip(CircleShape).iconButton("${g.name} 工作区菜单", onMenu).pressState({}, onMenu), contentAlignment = Alignment.Center) {
             Icon("ellipsis", c.textSecondary, 18.dp)
@@ -221,7 +236,7 @@ private fun ProjectEnd(p: WsProject, onStar: () -> Unit) {
     val c = Aioa.colors
     if (p.pending) SoftTag("等审批", c.warning)
     p.tag?.let { SoftTag(it, c.text.copy(alpha = Label.SECONDARY)) }
-    if (p.unread > 0) LiuliBadge(p.unread, glow = false)
+    PopBadge(p.unread, glow = false)
     if (p.current) Icon("check", c.accent, 18.dp)
     if (p.starable) LiuliStar(p.starred, onStar) else Spacer(Modifier.width(8.dp))
 }
@@ -231,7 +246,9 @@ private fun ProjectEnd(p: WsProject, onStar: () -> Unit) {
 private fun MoreRow(label: String, open: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
     TreeLine(false, onClick, null, MORE_ROW, INDENT) {
-        Box(Modifier.size(PROJECT_FACE), contentAlignment = Alignment.Center) { Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, 16.dp) }
+        // 箭头转向走 snappy (motion.md 2), 转 180° 的 chevron-down 即 chevron-up
+        val turn by animateFloatAsState(if (open) 180f else 0f, hxSpec(HxMotion.snappy()), label = "more")
+        Box(Modifier.size(PROJECT_FACE), contentAlignment = Alignment.Center) { Icon("chevron-down", c.textSecondary, 16.dp, Modifier.graphicsLayer { rotationZ = turn }) }
         Text(label, c.textSecondary, AppleType.FOOTNOTE, modifier = Modifier.weight(1f).padding(start = 6.dp))
     }
 }
@@ -259,9 +276,11 @@ private fun TreeLine(
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Liuli.radiusSm)
-    val selected = if (current) Modifier.liuliShadow(shape).clip(shape).background(c.accent.copy(alpha = Liuli.SELECTED_ALPHA)) else Modifier.clip(shape)
+    // 选中底色走 color 补间 (motion.md 1.3); 按下整行微缩 0.98 (press 弹簧)
+    val fill by animateColorAsState(if (current) c.accent.copy(alpha = Liuli.SELECTED_ALPHA) else Color.Transparent, hxSpec(HxMotion.color()), label = "tree-sel")
+    val selected = if (current) Modifier.liuliShadow(shape).clip(shape).background(fill) else Modifier.clip(shape).background(fill)
     Row(
-        modifier.liuliRise().fillMaxWidth().padding(horizontal = ROW_MARGIN).then(selected).background(liuliStateTint(pressed, ms = LiuliMotion.FAST_MS))
+        modifier.liuliRise().hxPressed(pressed, HxMotion.CARD_SCALE).fillMaxWidth().padding(horizontal = ROW_MARGIN).then(selected).background(liuliStateTint(pressed, ms = LiuliMotion.FAST_MS))
             .pressState({ pressed = it }, onClick, onLong).height(height).padding(start = start, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
