@@ -5,7 +5,7 @@ import { join } from "node:path";
 // 页面里不再写一行 "加载中" 文字, 不直接拼 HX-UI Empty / Skeleton, 安卓不再用已删的 Skeleton / BusEmpty。pnpm run check:kit 里跑。
 const WEB = "client/web/src/ui";
 const WEB_SKIP = [/\/kit\//, /\/ui\/dev\//, /dev-harness/, /dev-mock/, /\.harness\.tsx$/, /\.check\.tsx?$/];
-const ANDROID = ["client/android/app/src/main/java", "client/android/hxui/src/commonMain", "client/android/ui/src/commonMain", "client/android/gallery/src"];
+const ANDROID = ["client/android/app/src/main/java", "client/android/ui/src/commonMain", "client/android/gallery/src"];
 const LOADING_TEXT = /加载中|读取中|TXT_LOADING/;
 type Rule = { re: RegExp; why: string; web: boolean };
 const RULES: Rule[] = [

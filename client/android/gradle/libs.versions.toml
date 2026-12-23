@@ -1,4 +1,6 @@
 [versions]
+# HX-UI-KT 组件库 (HengXin666/HX-UI-KT, #1107); 联调见 settings.gradle.kts 的 hxUiKt
+hxUiKt = "0.1.0"
 agp = "9.5.3"
 kotlin = "2.4.21"
 composeMultiplatform = "1.12.2"
@@ -17,6 +19,7 @@ haze = "2.2.0"
 materialkolor = "4.1.1"
 
 [libraries]
+hx-ui-kt = { group = "io.github.hengxin666", name = "hx-ui-kt", version.ref = "hxUiKt" }
 haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 haze-blur = { group = "dev.chrisbanes.haze", name = "haze-blur", version.ref = "haze" }
 haze-glass = { group = "dev.chrisbanes.haze", name = "haze-glass", version.ref = "haze" }

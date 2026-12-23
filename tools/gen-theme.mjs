@@ -9,11 +9,13 @@ import { fileURLToPath } from "node:url";
 import { compareErrors, compareRows } from "./theme/compare.mjs";
 import { themeDoc } from "./theme/doc.mjs";
 import { lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
+import { hxUiKtSrc, hxUiKtVersion } from "./hx-ui-kt-src.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// HX-UI 生成物与通用令牌在 :hxui (HX-UI-KT, 包 com.hengxin.hxui, #1107), 默认皮肤只取 HX-UI;
+// HX-UI 生成物与通用令牌在 HX-UI-KT (独立仓 HengXin666/HX-UI-KT, 包 com.hengxin.hxui, #1107), 默认皮肤只取 HX-UI;
+// 本仓只读钉住版本的库源码 (tools/hx-ui-kt-src.mjs) 核对它与 design/theme.json 一致, 不往库里写, 库里的要改去 HX-UI-KT 发版;
 // AIOA 自己的主题 (android.light / dark, 主题插件旧名, :link 用的色值) 生成到 :ui, 经 HxTheme 的 overrides 注入
-const KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/hxui";
+const KIT = hxUiKtSrc();
 const BIZ = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const P = {
   theme: "design/theme.json",
@@ -386,7 +388,8 @@ function context() {
 function check(theme, ctx, files) {
   const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...validate(theme, ctx)];
   if (errs.length) return errs;
-  for (const [p, text] of Object.entries(render(theme, ctx.hx))) if (files.get(p) !== text) errs.push(`${p} 不是最新, 运行 pnpm run gen:theme`);
+  for (const [p, text] of Object.entries(render(theme, ctx.hx)))
+    if (files.get(p) !== text) errs.push(p.startsWith(KIT) ? `${p.slice(p.lastIndexOf("/") + 1)} 不是最新: HX-UI-KT ${hxUiKtVersion()} 里的这份与 design/theme.json 对不上, 去 HengXin666/HX-UI-KT 改并发版, 再改 hxUiKt 版本` : `${p} 不是最新, 运行 pnpm run gen:theme`);
   errs.push(...compareErrors(compareRows(theme, ctx.hx.tokens, ctx.hx.lock.skin)));
   return [...errs, ...lint(files, ctx.webVars)];
 }
@@ -463,7 +466,10 @@ else if (arg === "--check") {
     console.error(errs.join("\n"));
     process.exit(1);
   }
-  const out = render(theme, ctx.hx);
-  for (const [p, text] of Object.entries(out)) writeFileSync(join(ROOT, p), text);
-  console.log(`已生成: ${Object.keys(out).join(", ")}`);
+  const out = Object.entries(render(theme, ctx.hx));
+  // 库里的生成物不在本仓: 对不上就提示去 HX-UI-KT 发版
+  for (const [p, text] of out) if (p.startsWith(KIT) && read(p) !== text) console.warn(`${p.slice(p.lastIndexOf("/") + 1)} 与 HX-UI-KT ${hxUiKtVersion()} 对不上, 去 HengXin666/HX-UI-KT 改并发版`);
+  const mine = out.filter(([p]) => !p.startsWith(KIT));
+  for (const [p, text] of mine) writeFileSync(join(ROOT, p), text);
+  console.log(`已生成: ${mine.map(([p]) => p).join(", ")}`);
 }
