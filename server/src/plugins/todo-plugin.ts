@@ -7,7 +7,7 @@ import { EXT_ROUTES } from "./ext";
 import { defineServerPlugin } from "./sdk/types";
 import { newRemind } from "./todo-notice";
 import { TIMER_TODO, TODO_AT } from "./todo-remind";
-import { TodoStore, normTodo } from "./todos";
+import { TodoStore, normTodo, todoGuard, todosIn } from "./todos";
 import { todoShareWrite } from "./todo-share";
 import type { TodoSvc } from "./todo-svc";
 
@@ -40,9 +40,10 @@ export const todoPlugin = defineServerPlugin({
   pdata: {
     channelOf: (body) => (body as Partial<TodoBody> | null | undefined)?.channel,
     check: (id, body) => checkTodoBody(id, body),
-    fix: (prev, body, id) => {
-      const out = normTodo((prev as TodoBody | null) ?? null, body as TodoBody);
-      const err = checkTodoBody(id, out);
+    fix: (prev, body, id, at) => {
+      const old = (prev as TodoBody | null) ?? null;
+      const out = normTodo(old, body as TodoBody);
+      const err = checkTodoBody(id, out) ?? todoGuard(() => todosIn(at.core.pdata, at.acct, out.channel), id.slice(out.channel.length + 1), old, out);
       if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
       return out;
     },

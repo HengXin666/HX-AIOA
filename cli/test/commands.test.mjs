@@ -115,6 +115,33 @@ test("todo add/set: 分区, 截止 (东八区), 提醒, 周期, 星标; 空串�
   }
 });
 
+test("todo add/set --after: 逗号分隔去重, 空串清掉; 同 repo#issue 被拒时提示改用 todo set (#1100)", async () => {
+  const rows = {};
+  const srv = await fakeServer(({ method, path, body }) => {
+    if (!path.startsWith(ITEMS)) return undefined;
+    const id = decodeURIComponent(path.slice(ITEMS.length));
+    if (method === "GET") return rows[id] ? { json: { item: rows[id] } } : { status: 404, json: { error: "没有这一行" } };
+    if (body.body.issue === 1100) return { status: 400, json: { error: "本群已有 o/r#1100 的待办 t-5, 一件事只留一条, 改那一条" } };
+    rows[id] = { id, ver: body.ver + 1, rev: 1, updated: 1, body: body.body };
+    return { json: { item: rows[id] } };
+  });
+  const dir = home(CFG);
+  try {
+    const a = await run(dir, srv.base, ["todo", "add", "写文档", "--id", "t-2", "--after", "t-1, b.x.w1,t-1"]);
+    assert.equal(a.code, 0, a.stderr);
+    assert.deepEqual(rows["g1:t-2"].body.after, ["t-1", "b.x.w1"]);
+    assert.match(a.stdout, /写文档 \[等 t-1,b\.x\.w1\]/);
+    const s = await run(dir, srv.base, ["todo", "set", "t-2", "--after", ""]);
+    assert.equal(s.code, 0, s.stderr);
+    assert.equal(rows["g1:t-2"].body.after, undefined);
+    const dup = await run(dir, srv.base, ["todo", "add", "又一条", "--id", "t-3", "--repo", "o/r", "--issue", "1100"]);
+    assert.notEqual(dup.code, 0);
+    assert.match(dup.stderr, /待办 t-5, 一件事只留一条.*hxaioa todo set t-5/);
+  } finally {
+    await srv.close();
+  }
+});
+
 test("未知命令退出 1 并提示 hxaioa update; 不带参数与 help 退出 0", async () => {
   const dir = home();
   const u = await run(dir, "http://127.0.0.1:9", ["nosuch"]);

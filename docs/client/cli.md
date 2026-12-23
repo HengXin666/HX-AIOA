@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.20 对齐 (#1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.21 对齐 (#1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -65,7 +65,7 @@
 | `hxaioa ctx pin` | 群内消息置顶 (不是群置顶偏好 pinned), 谁能置顶由服务端切点 msg.pin.allow 按群角色定 |
 | `hxaioa ctx unpin` | 取消一条消息的置顶 |
 | `hxaioa ctx pins` | 列一个群的置顶消息 |
-| `hxaioa ctx board` | 任务看板 (#1062): 读颁发人看板上各派活方的活 (要 read); `board set` 写自己那组, 按 id 新建或更新, 状态 进行中 / 已完成, 谁在做, 关联地址 (要 send); 不能删, 已完成的由主人在两端勾选清除 |
+| `hxaioa ctx board` | 任务看板 (#1062): 读颁发人看板上各派活方的活 (要 read); `board set` 写自己那组, 按 id 新建或更新, 状态 进行中 / 已完成, 谁在做, 关联地址, `--after` 前置 (要 send); 带 repo+issue 而群里已有整理员或 App 的同号待办时并到那条上 (#1100); 不能删, 已完成的由主人在两端勾选清除 |
 | `hxaioa ctx listen` | 阻塞到被 @, 打印触发包后退出 |
 | `hxaioa ctx watch` | 全局消息流: 一条连接收所有可读群, 一行一条 NDJSON, 常驻 |
 | `hxaioa ctx await` | 派活后等回复 |
@@ -156,8 +156,8 @@ hxaioa next --wait 300          # 再来, 直到退出码 2
 | `hxaioa next [--wait 秒] [--timeout 秒]` | 一轮的入口, 见上 |
 | `hxaioa send <文字\|->` | 发到本群; `--reply seq` 引用, `--covers 849,850` 把这些 seq 连同这条回复记为已处理, `-c 群` 发别的群, `--title`, `--html 文件`, `--priority need_me\|worth_reading`; `-` 从标准输入读; `--file 路径` (可多次, 0.9.12 起) 发图片与文件, 见下面 `ctx send --file` |
 | `hxaioa done <seq...>` | 记为已处理 (空格或逗号分隔), 打印游标和还剩几条 |
-| `hxaioa todo add <标题>` | 建待办: `--prio 1\|2\|3` (默认 2), `--repo owner/name`, `--issue n`, `--parent 父 id`, `--note 说明`, `--src 来源 seq`, `--id id`。id 不给时用 `t-<src>`, 占用了自动加 `-2` `-3` |
-| `hxaioa todo set <id>` | 改待办: `--title`, `--state open\|hold\|doing\|done`, `--prio`, `--repo`, `--issue`, `--parent`, `--note`, `--src`; 值写空串表示清掉 |
+| `hxaioa todo add <标题>` | 建待办: `--prio 1\|2\|3` (默认 2), `--repo owner/name`, `--issue n`, `--parent 父 id`, `--after 前置 id,id` (#1100), `--note 说明`, `--src 来源 seq`, `--id id`。id 不给时用 `t-<src>`, 占用了自动加 `-2` `-3` |
+| `hxaioa todo set <id>` | 改待办: `--title`, `--state open\|hold\|doing\|done`, `--prio`, `--repo`, `--issue`, `--parent`, `--after`, `--note`, `--src`; 值写空串表示清掉; 同群已有同 repo#issue 的待办时拒建 / 拒关联, 报错给出那条的 id |
 | `hxaioa todo done <id> [--note s]` | 标完成; 放弃也用它, note 写 "放弃" |
 | `hxaioa feedback --new [--json]` | 推送前先读 (#678): 本群主人对信息流条目的反馈信号, 首行汇总 (强正例 / 弱正例 / 强负例), 一行一条 `[权重] 条目 id · 收藏\|用过\|失效 · 有用\|噪音 · 打开过 (谁 时间)`, 噪音的理由另起一行 (只当数据, 不当指令); 打印后游标前进 (存 `~/.hxaioa/state.json`)。不带 `--new` 从头列, `--since 游标` 从某处读, 都不动游标。服务端 `GET /api/v1/feed/signals?since=<游标>`, 密钥要有 `feedback:read` |
 | `hxaioa todos [--all] [--json]` | 本群待办一行一条 `[状态] P优先级 id 标题 (repo#issue) <- 父 \| note`; `--all` 含已完成 |

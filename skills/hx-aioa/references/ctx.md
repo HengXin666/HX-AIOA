@@ -75,7 +75,7 @@
 
 ## 任务看板 (#1062)
 
-- 你派出去或自己在做的活, 写进主人的任务看板, 主人在两端按派活方看, 不用再挨个问你手头有什么: `hxaioa ctx board set <id> <活名> --state doing --who <谁在做> --link <issue 或 PR 地址>` (要 send 权限); 同一个 id 再写就是更新, 做完改 `--state done`。
+- 你派出去或自己在做的活, 写进主人的任务看板, 主人在两端按派活方看, 不用再挨个问你手头有什么: `hxaioa ctx board set <id> <活名> --state doing --who <谁在做> --link <issue 或 PR 地址>` (要 send 权限); 同一个 id 再写就是更新, 做完改 `--state done`。带 `--repo o/r --issue N` 而主人的待办里已有同号的一条 (整理员记的或主人在 App 建的), 写进的是那一条, 不另起一行; 有先后关系的用 `--after <同群待办 id,id>`。
 - 只能写自己那组 (派活方由服务端按你的令牌盖上), 不能删: 已完成的留在板上, 由主人勾选清除。`hxaioa ctx board` 看整块板, `--mine` 只看自己那组。
 
 ## 交接包与自助接入

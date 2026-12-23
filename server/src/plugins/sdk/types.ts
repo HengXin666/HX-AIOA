@@ -78,8 +78,8 @@ export type PDataHooks = {
   channelOf?: (body: unknown) => string | undefined;
   /** 集合声明之外的取值校验。 */
   check?: (id: string, body: unknown) => string | null;
-  /** 写入前规范化 (服务端维护的字段), 返回最终写入的内容; 不合法就抛 ApiFail。 */
-  fix?: (prev: unknown, body: unknown, id: string) => unknown;
+  /** 写入前规范化 (服务端维护的字段), 返回最终写入的内容; 不合法就抛 ApiFail。at 是写入的账号, 供整群约束查同集合。 */
+  fix?: (prev: unknown, body: unknown, id: string, at: { core: Core; acct: string }) => unknown;
   /** 主人账号的数据改了 (channels 为涉及的群), 例如通知旧客户端。 */
   touched?: (core: Core, channels: string[]) => void;
   /**

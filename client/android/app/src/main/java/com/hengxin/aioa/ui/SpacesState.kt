@@ -47,6 +47,7 @@ private const val KEY_TODOS_SYNC = "todos-sync"
 private const val HTTP_CONFLICT = 409
 private const val CHANGE_DISABLED = "disabled"
 private const val CHANGE_REVOKED = "revoked"
+private const val KEY_AFTER = "after"
 // todos 里这个键放本账号全部群的待办
 const val ALL_TODOS = "*"
 
@@ -87,6 +88,7 @@ internal fun todoRow(o: JSONObject): Pair<String, TodoRow>? {
         leadId = b.optString("leadId").ifEmpty { null },
         who = b.optString("who").ifEmpty { null },
         link = b.optString("link").takeIf { it.startsWith("https://") },
+        after = b.optJSONArray(KEY_AFTER)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } }.orEmpty(),
     )
 }
 
@@ -100,6 +102,7 @@ internal fun planInto(body: JSONObject, r: TodoRow) {
     opt("remind", r.remind?.takeIf { r.due != null })
     opt("alarm", r.alarm.takeIf { it && r.due != null })
     opt("star", r.star.takeIf { it })
+    opt(KEY_AFTER, r.after.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
     val tz = java.util.TimeZone.getDefault().getOffset(r.due ?: System.currentTimeMillis()) / TodoRow.MINUTE_MS.toInt()
     // 按月 / 年的锚定日取截止那天 (31 号在短月落月底, 下个月回到 31 号)
     val day = r.due?.let { java.util.Calendar.getInstance().apply { timeInMillis = it }.get(java.util.Calendar.DAY_OF_MONTH) }
@@ -167,6 +170,7 @@ class SpacesState(
     // pdata 行原文 (id, ver, body), 写回时要带 ver; 只在 todoLock 里改
     private val todoRows = HashMap<String, JSONObject>()
     private var todoRev = 0L
+    private var todoCached = false
     private val todoLock = Mutex()
     private val primed = HashSet<String>()
     private val asked = HashSet<String>()
@@ -345,6 +349,7 @@ class SpacesState(
                 todoLock.withLock {
                     todoRows.clear()
                     todoRev = 0L
+                    com.hengxin.aioa.ui.todo.TodoCache.clear(context)
                 }
                 com.hengxin.aioa.link.TodoAlarms.sync(context, emptyList())
                 withContext(Dispatchers.Main) { for (ch in todoAsked) todos[ch] = emptyList() }
@@ -359,10 +364,21 @@ class SpacesState(
         withContext(Dispatchers.Main) { done() }
     }
 
+    /** 增量拉待办 (#1100): 第一次先画本机缓存, 再 since=rev 补; 还有下一页时先把已到的画出来, 拉完再存缓存, 排闹钟。 */
     private fun pullTodos(): Unit = io {
         todoLock.withLock {
-            do {
-                val r = call(url(Constants.PDATA_API, Constants.TODO_PLUGIN, Constants.TODO_COLL)?.newBuilder()?.addQueryParameter(Constants.QUERY_SINCE, todoRev.toString())?.build(), "GET", null) ?: return@withLock
+            if (!todoCached) {
+                todoCached = true
+                com.hengxin.aioa.ui.todo.TodoCache.load(context)?.let { (rev, rows) ->
+                    todoRows.putAll(rows)
+                    todoRev = rev
+                    publishTodos(alarms = false)
+                }
+            }
+            var more = true
+            var got = false
+            while (more) {
+                val r = call(url(Constants.PDATA_API, Constants.TODO_PLUGIN, Constants.TODO_COLL)?.newBuilder()?.addQueryParameter(Constants.QUERY_SINCE, todoRev.toString())?.build(), "GET", null) ?: break
                 val items = r.optJSONArray("items") ?: JSONArray()
                 // 服务端回收过墓碑或清除过数据: 这一页从头给, 本地副本先清空
                 if (r.optBoolean("reset")) todoRows.clear()
@@ -371,13 +387,22 @@ class SpacesState(
                     if (o.optBoolean("deleted")) todoRows.remove(o.optString(KEY_ID)) else todoRows[o.optString(KEY_ID)] = o
                 }
                 todoRev = r.optLong("rev", todoRev)
-            } while (r.optBoolean("more"))
-            val all = todoRows.values.mapNotNull(::todoRow)
-            val byGroup = all.groupBy({ it.first }, { it.second })
-            // 本地闹钟按最新的待办重排 (到点提醒不靠长连)
-            com.hengxin.aioa.link.TodoAlarms.sync(context, all.mapNotNull { com.hengxin.aioa.ui.todo.alarmPlan(it.second) })
-            withContext(Dispatchers.Main) { for (ch in todoAsked) todos[ch] = if (ch == ALL_TODOS) all.map { it.second } else byGroup[ch].orEmpty() }
+                got = true
+                more = r.optBoolean("more")
+                if (more) publishTodos(alarms = false)
+            }
+            if (!got) return@withLock
+            publishTodos(alarms = true)
+            com.hengxin.aioa.ui.todo.TodoCache.save(context, todoRev, todoRows.values.toList())
         }
+    }
+
+    /** 把副本交给界面; alarms 为真时按全量重排本地闹钟 (到点提醒不靠长连), 没拉完的中间页不排。只在 todoLock 里调。 */
+    private suspend fun publishTodos(alarms: Boolean) {
+        val all = todoRows.values.mapNotNull(::todoRow)
+        val byGroup = all.groupBy({ it.first }, { it.second })
+        if (alarms) com.hengxin.aioa.link.TodoAlarms.sync(context, all.mapNotNull { com.hengxin.aioa.ui.todo.alarmPlan(it.second) })
+        withContext(Dispatchers.Main) { for (ch in todoAsked) todos[ch] = if (ch == ALL_TODOS) all.map { it.second } else byGroup[ch].orEmpty() }
     }
 
     private fun line(role: String, text: String) = ChatLine(

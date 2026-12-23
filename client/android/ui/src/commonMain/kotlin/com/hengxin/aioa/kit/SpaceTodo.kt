@@ -51,6 +51,8 @@ data class TodoRow(
     val leadId: String? = null,
     val who: String? = null,
     val link: String? = null,
+    // 先后依赖 (#1100): 同群前置待办的 id, 都结束了它才算 "接下来" 能做的
+    val after: List<String> = emptyList(),
 ) {
     val finished: Boolean get() = state == STATE_DONE || state == STATE_DROPPED
 

@@ -195,7 +195,9 @@ private fun Quota(label: String, left: String, note: String, used: Float, tone: 
 fun TodoBoardShot() {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
-        Tabs(listOf(TabItem("LEAD", "派活方", "users"), TabItem("STATE", "看板", "square-kanban"), TabItem("AREA", "分区", "layers"), TabItem("DUE", "截止", "alarm-clock")), "AREA", {}, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+        // 同 App AxisSwitch (#1100): 分段 接下来 / 派活方 / 看板 / 列表, 列表下一排标签选 分区 / 截止 / 日期 / 仓库
+        KitSegment(listOf("接下来", "派活方", "看板", "列表"), "列表", { it }, {}, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fill = true)
+        KitChips(listOf("分区" to "layers", "截止" to "alarm-clock", "日期" to "calendar-days", "仓库" to "folder"), { it.first == "分区" }, { it.first }, {}, Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), icon = { it.second })
         Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("全部分区", false, "layers") {}
             Chip("重点", true, "star") {}

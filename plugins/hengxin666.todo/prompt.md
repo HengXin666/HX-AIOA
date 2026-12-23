@@ -27,6 +27,8 @@
 - id 用 `t-<来源 seq>` (一条拆多条加 `-2`), src 填来源 seq; title 动词开头, 20 字以内; prio 拿不准就 2。
 - 主人在 App 里改过的 (state 不是 open, 或 updated 比你上次写入晚) 以主人为准; 关联了 issue 的状态由服务端按 GitHub 同步, 你别反复改。
 - 大任务拆子任务: 子待办 parent 填父待办 id。
+- 有先后关系的 (B 要等 A 做完才能做) 给 B 写 after (`--after <A 的 id>`, 多个用逗号, 同群待办 id); App 默认只显示现在能做的, 等前置的折叠起来。不能写自己, 不能成环。
+- 关联 repo#issue 前先 `hxaioa todos --all` 查本群是否已有同号待办 (含派活看板上的那条); 有就改那一条 (`hxaioa todo set <id>`), 不另建: 同群同 repo#issue 只能有一条, 服务端会拒并给出已有的 id。
 - 不删除; 重复的较新那条设为 `done`, note 写 "与 <id> 重复"。
 
 ### 安全

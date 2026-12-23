@@ -31,4 +31,10 @@ test("待办集合: 校验与规范化走插件的 pdata 规则, key 只能写�
   const key = { owner: false, key: { id: "k", scopes: [], channels: ["c1"] } };
   await assert.rejects(put(key, "c2:t-3", { channel: "c2", title: "别的群", state: "open", prio: 2, src: 1, created: 1 }), (e: { status?: number }) => e.status === 403, "key 写不了白名单外的群");
   assert.equal((await put(key, "c1:t-4", { channel: "c1", title: "本群", state: "open", prio: 2, src: 1, created: 1 })).status, 200);
+  // #1100: 同群同 repo#issue 只留一条, 前置不成环
+  const issue = { repo: "HengXin666/HX-AIOA", issue: 1100 };
+  assert.equal((await put({ owner: true }, "c1:t-5", { channel: "c1", title: "一件事", state: "open", prio: 2, created: 1, ...issue })).status, 200);
+  await assert.rejects(put({ owner: true }, "c1:m-6", { channel: "c1", title: "同一件事", state: "open", prio: 2, created: 1, ...issue }), (e: { status?: number; message?: string }) => e.status === 400 && /待办 t-5/.test(e.message ?? ""), "重号拒并给出已有 id");
+  assert.equal((await put({ owner: true }, "c1:t-7", { channel: "c1", title: "后做", state: "open", prio: 2, created: 1, after: ["t-5"] })).status, 200);
+  await assert.rejects(put({ owner: true }, "c1:t-5", { channel: "c1", title: "一件事", state: "open", prio: 2, created: 1, ...issue, after: ["t-7"] }, 1), (e: { status?: number }) => e.status === 400, "前置成环");
 });

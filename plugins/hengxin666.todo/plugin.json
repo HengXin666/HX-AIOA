@@ -2,7 +2,7 @@
   "id": "hengxin666.todo",
   "name": "点子待办",
   "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "api": "2",
   "server": true,
   "tenancy": {
@@ -56,7 +56,7 @@
     "schedule": "长连等新消息 (hxaioa watch), 每 30 分钟兜底一次, 外加主人说 \"整理一下\" 时立即跑一次",
     "interval": 1800,
     "task": "把新想法整理成待办, 每条消息都回应。",
-    "skill": "1.1"
+    "skill": "1.2"
   },
   "permissions": [
     "data:own"
@@ -90,7 +90,9 @@
           "lead": "string",
           "leadId": "string",
           "who": "string",
-          "link": "string"
+          "link": "string",
+          "after": "array",
+          "bid": "string"
         }
       }
     ]

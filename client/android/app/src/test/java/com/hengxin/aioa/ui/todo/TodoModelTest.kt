@@ -15,7 +15,7 @@ class TodoModelTest {
 
     @Test
     fun 派活方_按派活方分节_我自己最后_在做与已完成两组() {
-        assertEquals(TodoAxis.LEAD, TodoAxis.entries.first())
+        assertEquals(TodoAxis.NEXT, TodoAxis.entries.first())
         val rows = listOf(
             row("a1", lead = "小澪"), row("a2", lead = "小澪", state = TodoRow.STATE_DOING), row("a3", lead = "小澪", state = TodoRow.STATE_DONE),
             row("b1", lead = "Codex", state = TodoRow.STATE_HOLD), row("m1"), row("m2", state = TodoRow.STATE_DONE),

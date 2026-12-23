@@ -57,7 +57,7 @@ fun TodoChips(spaces: SpacesState, channel: String, seq: Long, mine: Boolean, on
             undoRoll = { spaces.undoRoll(r) },
         ) { s -> picked = null; onJump(s) }
     }
-    editing?.let { r -> TodoEdit(r, areasOf(rows), fresh = false, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
+    editing?.let { r -> TodoEdit(r, areasOf(rows), pool = rows, fresh = false, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
 }
 
 // 这条消息生出来的待办: 父项也来自这条消息时只画父项 (子项在它下面)
