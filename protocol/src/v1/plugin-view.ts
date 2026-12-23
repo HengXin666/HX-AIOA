@@ -1,5 +1,6 @@
 import { API_V1 } from "./constants";
 import { THEME_SERIES } from "./theme.gen";
+import { checkViewFetch, type ViewFetch } from "./plugin-view-fetch";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -186,7 +187,8 @@ export type ViewGridCell = { id: string; label: string; on?: boolean; tone?: Vie
 export type ViewRefresh = { data?: boolean; everySec?: number };
 /** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
 export type ViewKpi = ViewCell & { delta?: ViewBadge; spark?: number[] };
-export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[] };
+// fetch (1.6, #1097): 请客户端用用户自己的网络取的请求, 见 plugin-view-fetch.ts
+export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[]; fetch?: ViewFetch[] };
 /** 动作的回包: 新界面 (不给就由宿主重取当前界面) 与一句提示。 */
 // copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
 export type ViewReply = { view?: PluginView; toast?: string; copy?: string };
@@ -446,6 +448,7 @@ export function checkPluginView(v: unknown): string[] {
   const r = v.refresh;
   if (r !== undefined && !(isObj(r) && (r.data === undefined || typeof r.data === "boolean") && (r.everySec === undefined || (Number.isInteger(r.everySec) && (r.everySec as number) >= MIN_VIEW_POLL_S)))) c.errs.push(`refresh 只能是 {data?: 布尔, everySec?: 不小于 ${MIN_VIEW_POLL_S} 的整数}`);
   if (v.kpi !== undefined) kpi(c, v.kpi);
+  if (v.fetch !== undefined) c.errs.push(...checkViewFetch(v.fetch));
   nodes(c, "nodes", v.nodes, 1);
   if (c.n > MAX_VIEW_NODES) c.errs.push(`节点超过 ${MAX_VIEW_NODES} 个`);
   return c.errs;

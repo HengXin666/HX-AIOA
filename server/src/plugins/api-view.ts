@@ -1,9 +1,9 @@
-import { MOUNTS_POINT, PATH_PLUGIN_VIEW, QUERY_SLOT, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
+import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_NET, VIEW_NET_ON, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, pathParam, readJson } from "../http";
 import { acct, effective, pluginParam } from "./allow-common";
-import type { ViewAt } from "./sdk/types";
+import type { ViewAt, ViewClient } from "./sdk/types";
 import { noteView } from "./view-diag";
 
 const CODE_BAD_VIEW = "bad_view";
@@ -45,9 +45,21 @@ function checked(t: { uid: string; id: string; view: string; at?: ViewAt }, v: P
   return v;
 }
 
+// ?net=1 (#1097): 客户端会按界面的 fetch 用用户自己的网络去取
+const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON });
+
 async function getView(c: ReqCtx): Promise<Response> {
   const t = target(c);
-  return json(checked(t, await c.core.l2a.view(t.id, t.view, t.uid, t.at)));
+  return json(checked(t, await c.core.l2a.view(t.id, t.view, t.uid, t.at, clientOf(c))));
+}
+
+/** 客户端交回 fetch 的回包, 插件入库后回重画的界面。 */
+async function fetched(c: ReqCtx): Promise<Response> {
+  const t = target(c);
+  const got = parseViewFetched(await readJson(c.req).catch(() => null));
+  if (!got) throw new ApiFail(400, CODE_BAD_REQUEST, "要有 key, ok, status, body");
+  const r = await c.core.l2a.fetched(t.id, t.view, t.uid, got, clientOf(c));
+  return json({ ...r, ...(r.view ? { view: checked(t, r.view) } : {}) } satisfies ViewReply);
 }
 
 async function act(c: ReqCtx): Promise<Response> {
@@ -55,8 +67,8 @@ async function act(c: ReqCtx): Promise<Response> {
   const body = (await readJson(c.req).catch(() => null)) as ViewActBody | null;
   const err = checkViewAct(body);
   if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
-  const r = await c.core.l2a.act(t.id, t.view, t.uid, body!.call, { ...(body!.form ?? {}), ...(body!.args ?? {}) }, t.at);
+  const r = await c.core.l2a.act(t.id, t.view, t.uid, body!.call, { ...(body!.form ?? {}), ...(body!.args ?? {}) }, t.at, clientOf(c));
   return json({ ...r, ...(r.view ? { view: checked(t, r.view) } : {}) } satisfies ViewReply);
 }
 
-export const VIEW_ROUTES: Route[] = [route(GET, PATH_PLUGIN_VIEW, ROOM, getView), route(POST, PATH_PLUGIN_VIEW, ROOM, act)];
+export const VIEW_ROUTES: Route[] = [route(GET, PATH_PLUGIN_VIEW, ROOM, getView), route(POST, PATH_PLUGIN_VIEW, ROOM, act), route(POST, PATH_PLUGIN_VIEW_FETCHED, ROOM, fetched)];

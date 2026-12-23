@@ -2,7 +2,9 @@ import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UN
 import { CODE_BAD_REQUEST } from "../constants";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
-import { BgmClient, BgmError, type OAuthApp } from "./client";
+import { BgmClient, BgmError, bgmReq, type OAuthApp } from "./client";
+import { BgmPending, failed, landed, type Lazy, type Need } from "./lazy";
+import { calendarOf, collectionsOf, searchOf } from "./model";
 import { OAUTH_AUTHORIZE, REFRESH_AHEAD, STATE_TTL, TTL, VIA_OAUTH, VIA_PAT } from "./constants";
 import type { BgmEpisodes } from "./episodes";
 import type { BgmRemind } from "./remind";
@@ -12,6 +14,11 @@ import type { BgmStore, Link } from "./store";
 export type BgmEnv = { secret: string; app: OAuthApp | null; now: () => number };
 
 const SEARCH_KEY = "s:";
+// 客户端直连交回的公开数据按账号另存, 不写进各账号共用的缓存
+const MINE_KEY = "u:";
+// 这个账号的收藏里有私密条目 (不带令牌看不到), 收藏只由服务端取
+const PRIV_KEY = "p:";
+const PRIV_TTL = 24 * 60 * 60_000;
 const PRUNE_AFTER = 24 * 60 * 60_000;
 // 密钥派生与 gh 插件分开命名空间, 同一个服务端 secret 派生不同的钥匙
 const keyOf = (secret: string) => `bgm:${secret}`;
@@ -27,6 +34,16 @@ export class BgmService {
     readonly bgm: BgmClient,
     private readonly env: BgmEnv,
   ) {}
+
+  /** 这次渲染不等出网 (#1097): 有它时缓存没命中不去取, 记进 lazy 并抛 BgmPending。 */
+  lazy?: Lazy;
+
+  /** 同一个服务, 但读缓存不出网; 只用于一次渲染。 */
+  lazily(lazy: Lazy): BgmService {
+    const s = Object.create(this) as BgmService;
+    s.lazy = lazy;
+    return s;
+  }
 
   /** 单集状态 (#942): 插件创建时挂上, 有自己的待写表。 */
   eps?: BgmEpisodes;
@@ -108,11 +125,27 @@ export class BgmService {
     throw e;
   }
 
-  /** 读穿缓存: 新鲜就不出网; 过期去取, 取不到回旧数据并带 error; 一份都没有才报错。 */
-  private async cached<T>(key: string, owner: string, ttl: number, load: () => Promise<T>): Promise<BgmReply<T>> {
+  /** 公开数据: 共用缓存与这个账号直连交回的一份里取新的。 */
+  private hitOf(key: string, owner: string) {
+    const shared = this.store.cached(key);
+    const mine = !owner && this.lazy ? this.store.cached(`${MINE_KEY}${this.lazy.uid}:${key}`) : null;
+    return mine && (!shared || mine.at > shared.at) ? mine : shared;
+  }
+
+  /**
+   * 读穿缓存: 新鲜就不出网; 过期去取, 取不到回旧数据并带 error; 一份都没有才报错。
+   * 渲染时 (lazy) 不出网: 有旧的先给旧的, 没有抛 BgmPending, 要取的记进 lazy 由渲染收尾去取。
+   */
+  private async cached<T>(key: string, owner: string, ttl: number, load: () => Promise<T>, ask?: Need["ask"]): Promise<BgmReply<T>> {
     const now = this.env.now();
-    const hit = this.store.cached(key);
+    const hit = this.hitOf(key, owner);
     if (hit && now - hit.at < ttl) return { data: JSON.parse(hit.body) as T, at: hit.at };
+    if (this.lazy) {
+      const f = this.lazy.want({ key, owner, load, ...(ask ? { ask } : {}) });
+      if (hit) return { data: JSON.parse(hit.body) as T, at: hit.at, ...(f ? { stale: true as const, error: f.error } : {}) };
+      if (f) return this.fail(new BgmError(f.status, f.error), BGM_CODE_BAD_TOKEN);
+      throw new BgmPending();
+    }
     try {
       const data = await load();
       this.store.putCache(key, owner, now, JSON.stringify(data));
@@ -124,21 +157,52 @@ export class BgmService {
     }
   }
 
+  /** 渲染收尾里服务端自己取一条: 成功写缓存, bgm 失败记退避 (块上给错误与重试)。 */
+  async run(uid: string, n: Need): Promise<void> {
+    try {
+      this.store.putCache(n.key, n.owner, this.env.now(), JSON.stringify(await n.load()));
+      landed(uid, n.key);
+    } catch (e) {
+      failed(uid, n.key, { status: e instanceof BgmError ? e.status : 0, error: e instanceof Error ? e.message : String(e), at: this.env.now() });
+    }
+  }
+
+  /** 客户端直连交回的数据入缓存: 账号自己的按原键, 公开的按账号另存。 */
+  feed(uid: string, n: Need, data: unknown): void {
+    this.store.putCache(n.owner ? n.key : `${MINE_KEY}${uid}:${n.key}`, n.owner || uid, this.env.now(), JSON.stringify(data));
+    landed(uid, n.key);
+  }
+
   calendar() {
-    return this.cached("cal", "", TTL.calendar, this.bgm.calendar);
+    return this.cached("cal", "", TTL.calendar, this.bgm.calendar, { req: bgmReq.calendar(), parse: calendarOf });
   }
 
   search(keyword: string, limit: number, offset: number, f: SearchFilter = NO_FILTER) {
     this.store.prune(SEARCH_KEY, this.env.now() - PRUNE_AFTER);
-    return this.cached(`${SEARCH_KEY}${limit}:${offset}:${filterKey(f)}${keyword}`, "", TTL.search, () => this.bgm.search(keyword, limit, offset, filterBody(f)));
+    this.store.prune(MINE_KEY, this.env.now() - PRUNE_AFTER);
+    const ask = { req: bgmReq.search(keyword, limit, offset, filterBody(f)), parse: searchOf };
+    return this.cached(`${SEARCH_KEY}${limit}:${offset}:${filterKey(f)}${keyword}`, "", TTL.search, () => this.bgm.search(keyword, limit, offset, filterBody(f)), ask);
   }
 
+  /** 收藏: 不带令牌能看全的账号交给客户端直连 (公开收藏); 有私密条目或一天里还没核过的由服务端带令牌取。 */
   async collections(u: string, type: number | undefined, limit: number, offset: number) {
     const key = `c:${u}:${type ?? 0}:${limit}:${offset}`;
-    return this.cached(key, u, TTL.collections, async () => {
-      const t = await this.token(u);
-      return this.bgm.collections(t.token, t.user, type, limit, offset);
-    });
+    const user = this.store.link(u)?.user;
+    const priv = this.store.cached(`${PRIV_KEY}${u}`);
+    // 一天里先由服务端带令牌取一次, 确认没有私密条目, 之后才交给客户端直连
+    const open = user && priv && this.env.now() - priv.at < PRIV_TTL && priv.body === "false";
+    return this.cached(
+      key,
+      u,
+      TTL.collections,
+      async () => {
+        const t = await this.token(u);
+        const r = await this.bgm.collections(t.token, t.user, type, limit, offset);
+        this.store.putCache(`${PRIV_KEY}${u}`, u, this.env.now(), String(r.priv));
+        return r.page;
+      },
+      open ? { req: bgmReq.collections(user, type, limit, offset), parse: collectionsOf } : undefined,
+    );
   }
 
   /**

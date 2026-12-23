@@ -8,7 +8,7 @@ import type { BgmService } from "./service";
 
 // 未连接的独立引导页 (#1069): ① 打开令牌页 ② 粘贴令牌连接 ③ 进追番主页; 逛逛与 OAuth 都是折叠的次级入口
 export type GuideErr = { title: string; text: string };
-export type GuideOpt = { err?: GuideErr; q?: string; f?: SearchFilter; now?: number };
+export type GuideOpt = { err?: GuideErr; q?: string; f?: SearchFilter; now?: number; find?: BgmService };
 
 const hint = (text: string) => ui.text(text, { tone: "muted", size: "s" });
 
@@ -33,13 +33,13 @@ function oauthNodes(st: BgmStatus): ViewNode[] {
 }
 
 /** 先逛逛: 搜索与每日放送, 不连接也能用; 有搜索词时展开, 结果直接看得到。 */
-async function exploreNodes(svc: BgmService, q: string, f: SearchFilter, now: number): Promise<ViewNode> {
-  const [search, cal] = await Promise.all([searchNodes(svc, q, f, now), calendarNodes(svc, now)]);
+async function exploreNodes(svc: BgmService, q: string, f: SearchFilter, now: number, find: BgmService): Promise<ViewNode> {
+  const [search, cal] = await Promise.all([searchNodes(find, q, f, now), calendarNodes(svc, now)]);
   return ui.section("先逛逛", [...search, ...cal], { fold: !q, summary: "不连接也能搜番, 看每日放送" });
 }
 
 export async function guideView(svc: BgmService, st: BgmStatus, opt: GuideOpt = {}): Promise<PluginView> {
-  const explore = await exploreNodes(svc, opt.q ?? "", opt.f ?? NO_FILTER, opt.now ?? svc.now());
+  const explore = await exploreNodes(svc, opt.q ?? "", opt.f ?? NO_FILTER, opt.now ?? svc.now(), opt.find ?? svc);
   // 带错误条的那次回包不订阅数据变化, 免得别处一写就把提示冲掉
   return ui.view([stepOpen(), stepPaste(opt.err), stepGo(), ...oauthNodes(st), explore], opt.err ? {} : { refresh: LIVE });
 }

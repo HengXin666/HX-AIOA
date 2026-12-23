@@ -1,4 +1,4 @@
-import { PERM_LOCATION, SERVICE_PREFIX, checkSense, satisfies, type SenseSpec, type SenseSyncFrame, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange, type PluginView, type ShareResource, type ViewReply } from "@hx-aioa/protocol";
+import { PERM_LOCATION, SERVICE_PREFIX, checkSense, satisfies, type SenseSpec, type SenseSyncFrame, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange, type PluginView, type ShareResource, type ViewFetched, type ViewReply } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
@@ -9,7 +9,7 @@ import { guardedFetch } from "./net";
 import { notifyPlugin, unnotifyPlugin } from "./notify";
 import { SenseStore } from "../sense-store";
 import type { BoundAdvice, GrantPoint } from "../../ctx/grant-points";
-import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt } from "./types";
+import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt, ViewClient } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
 const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
@@ -170,15 +170,22 @@ export class PluginHost<D extends Defs> {
   }
 
   /** 画一个界面 (#209); 调用方已判过启用与清单声明。 */
-  async view(plugin: string, view: string, uid: string, at?: ViewAt): Promise<PluginView> {
-    return this.defs[plugin]!.views![view]!.render(this.get(plugin), uid, this.ctx(plugin), at);
+  async view(plugin: string, view: string, uid: string, at?: ViewAt, client?: ViewClient): Promise<PluginView> {
+    return this.defs[plugin]!.views![view]!.render(this.get(plugin), uid, this.ctx(plugin), at, client);
   }
 
   /** 界面上的动作: 插件没写 act 或没回新界面, 就重画当前界面。 */
-  async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt): Promise<ViewReply> {
+  async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt, client?: ViewClient): Promise<ViewReply> {
     const def = this.defs[plugin]!.views![view]!;
-    const r = (await def.act?.(this.get(plugin), uid, call, args, this.ctx(plugin), at)) ?? {};
-    return r.view ? r : { ...r, view: await this.view(plugin, view, uid, at) };
+    const r = (await def.act?.(this.get(plugin), uid, call, args, this.ctx(plugin), at, client)) ?? {};
+    return r.view ? r : { ...r, view: await this.view(plugin, view, uid, at, client) };
+  }
+
+  /** 客户端按界面 fetch 取回的回包 (#1097): 插件没写 fetched 就丢掉, 照常重画。 */
+  async fetched(plugin: string, view: string, uid: string, got: ViewFetched, client?: ViewClient): Promise<ViewReply> {
+    const def = this.defs[plugin]!.views![view]!;
+    const r = (await def.fetched?.(this.get(plugin), uid, got, this.ctx(plugin), client)) ?? {};
+    return r.view ? r : { ...r, view: await this.view(plugin, view, uid, undefined, client) };
   }
 
   /** 插件自己 pdata 集合的附加规则 (没有就是 undefined)。 */
