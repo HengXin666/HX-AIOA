@@ -49,7 +49,6 @@ data class TaskCardData(
     val pending: String? = null,
 )
 
-private val BUTTON_SHAPE = RoundedCornerShape(50)
 private const val DISABLED_ALPHA = 0.4f
 
 /** 任务卡选项按钮: 就是 HxButton 的小号, 留着这个名字给 TaskCard 的选项用。 */
@@ -61,15 +60,6 @@ fun PillButton(label: String, style: ButtonStyle, enabled: Boolean = true, onCli
         ButtonStyle.Plain -> HxButtonVariant.Secondary
     }
     HxButton(label, onClick, variant = variant, size = HxButtonSize.Sm, enabled = enabled)
-}
-
-/** 细进度条, 只画两层圆角矩形。 */
-@Composable
-fun ProgressBar(value: Float, color: Color = Aioa.colors.accent) {
-    val c = Aioa.colors
-    Box(Modifier.fillMaxWidth().height(4.dp).clip(BUTTON_SHAPE).background(c.surfaceAlt)) {
-        Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).height(4.dp).clip(BUTTON_SHAPE).background(color))
-    }
 }
 
 /** Agent 任务卡: 状态, 进度, 等待确认时给出选项按钮; onOption 收到选项 id。 */

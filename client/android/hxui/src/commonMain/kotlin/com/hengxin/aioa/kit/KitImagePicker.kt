@@ -53,12 +53,12 @@ interface KitImageSource {
     suspend fun encode(bitmap: ImageBitmap, format: KitImageFormat, quality: Int): ByteArray
 }
 
-internal class KitCropAsk(val src: ImageBitmap, val crop: KitCrop, val aspect: Float, val done: CompletableDeferred<ImageBitmap?>)
+class KitCropAsk(val src: ImageBitmap, val crop: KitCrop, val aspect: Float, val done: CompletableDeferred<ImageBitmap?>)
 internal class KitReview(val items: List<KitPicked>, val done: CompletableDeferred<List<KitPicked>>)
 
 /** 选图的状态机: 空闲 → (裁剪中 | 预览中) → 交出; 同一时刻只有一个对话框。 */
-class KitImagePickerState internal constructor(private val host: KitImageSource) {
-    internal var ask by mutableStateOf<KitCropAsk?>(null)
+class KitImagePickerState constructor(private val host: KitImageSource) {
+    var ask by mutableStateOf<KitCropAsk?>(null)
     internal var review by mutableStateOf<KitReview?>(null)
     internal var screen = IntSize.Zero
 

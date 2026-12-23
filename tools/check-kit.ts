@@ -5,7 +5,9 @@ import { CLIENT_CAPS, CLIENT_KINDS, CUSTOM_GLYPHS, FN_ICON, KIT_NAMES, NATIVE_FR
 // AIOA Kit 两端核对 (#214): 目录里每个件两端都有, 插件图标两端都内置, 手写插件界面不新增, 页面里的原生控件只减不增 (棘轮)。
 // pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
 const WEB_KIT = "client/web/src/ui/kit/index.ts";
-const ANDROID_KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
+// 通用件在 :hxui (HX-UI-KT), 业务件在 :ui; 两处一起看 (#1107)
+const ANDROID_KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit";
+const ANDROID_BIZ = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const ANDROID_ICONS = `${ANDROID_KIT}/LucideIcons.kt`;
 const WEB_SRC = "client/web/src/ui";
 const WEB_TOPIC = "client/web/src/ui/chat/topic";
@@ -47,7 +49,7 @@ const built = KIT_NAMES.filter((n) => !UI_KIT.find((k) => k.name === n)?.planned
 for (const n of built) if (!new RegExp(`\\b${n}\\b`).test(web)) errs.push(`Web ${WEB_KIT} 没有导出 ${n}`);
 
 if (existsSync(ANDROID_KIT)) {
-  const kt = readdirSync(ANDROID_KIT).filter((f) => f.endsWith(".kt")).map((f) => read(join(ANDROID_KIT, f))).join("\n");
+  const kt = [ANDROID_KIT, ANDROID_BIZ].filter((d) => existsSync(d)).flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".kt")).map((f) => read(join(d, f)))).join("\n");
   for (const n of built) if (!new RegExp(`fun (<[^>]+> )?${n}\\(`).test(kt)) errs.push(`安卓 kit 包里没有 @Composable fun ${n}(...)`);
   const icons = read(ANDROID_ICONS);
   for (const i of UI_ICONS) if (!icons.includes(`"${i}" to`)) errs.push(`安卓 LucideIcons.kt 缺图标 ${i} (tools/gen_icons.py 加上再生成)`);
@@ -90,7 +92,7 @@ const glassHits = (file: string, rules: [RegExp, string][]) =>
     for (const [re, why] of rules) if (re.test(line)) errs.push(`${file}:${i + 1}: ${why}`);
   });
 for (const dir of ANDROID_GLASS_SCOPES) for (const f of walk(dir, /\.kt$/, [], [/\/build\//])) glassHits(f, GLASS_RULES);
-for (const f of walk(ANDROID_KIT, /\.kt$/, [], [])) {
+for (const f of [...walk(ANDROID_KIT, /\.kt$/, [], []), ...walk(ANDROID_BIZ, /\.kt$/, [], [])]) {
   const name = f.slice(f.lastIndexOf("/") + 1);
   glassHits(f, KIT_GLASS_RULES.filter(([, , allow]) => !allow.includes(name)).map(([re, why]) => [re, why] as [RegExp, string]));
 }
