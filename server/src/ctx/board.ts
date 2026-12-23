@@ -70,9 +70,9 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   if (out.deny) throw new ApiFail(403, CODE_FORBIDDEN, out.deny);
   const own = boardTodoId(c.grant.id, "");
   if (out.inputs.some((x) => !x.id.startsWith(own))) throw new ApiFail(403, CODE_FORBIDDEN, "只能写自己那组");
-  // 一次请求只扫一遍本群, 不按条重扫 (每群至多 500 行)
+  // 一次请求只扫一遍本群 (每群至多 500 行), 并条与写入共用
   const rows = todos.list(BOARD_GROUP, c.grant.uid);
-  const w = todos.upsert(BOARD_GROUP, out.inputs.map((i) => merged(rows, c.grant, i)), Date.now(), c.grant.uid);
+  const w = todos.upsert(BOARD_GROUP, out.inputs.map((i) => merged(rows, c.grant, i)), Date.now(), c.grant.uid, rows);
   if (typeof w === "string") throw new ApiFail(400, CODE_BAD_REQUEST, w);
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
   return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id) ?? []) } satisfies BoardList);

@@ -73,9 +73,9 @@ export class TodoStore {
   }
 
   /** 按 id 合并; 返回错误文字或改后的条目, 内容没变的不写库。 */
-  upsert(grp: string, inputs: TodoInput[], now = Date.now(), acct = this.owner()): TodoWrite | string {
-    // 整群只读一遍; 本批写过的行就地换进去, 重号与成环校验看得到前面几条 (#1100)
-    const items = this.list(grp, acct);
+  upsert(grp: string, inputs: TodoInput[], now = Date.now(), acct = this.owner(), pre?: TodoItem[]): TodoWrite | string {
+    // 整群只读一遍 (调用方已读过就传 pre); 本批写过的行就地换进去, 重号与成环校验看得到前面几条 (#1100)
+    const items = pre ? [...pre] : this.list(grp, acct);
     const have = new Set(items.map((t) => t.id));
     const fresh = inputs.filter((i) => !have.has(i.id));
     if (have.size + fresh.length > MAX_TODOS) return `每个群最多 ${MAX_TODOS} 条待办, 先删掉一些已完成的`;
