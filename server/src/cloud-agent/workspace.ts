@@ -135,15 +135,31 @@ export function applyPatch(current: CloudAgentWorkspace, patch: CloudAgentGroupP
   return { ...current, groups, agents };
 }
 
-/** 远端元数据接口要整组分组与全部 Agent: 按叠好的快照重建, 原有的 collapsed 与 pinned 原样带上。 */
-export function metaBody(next: CloudAgentWorkspace): MetaBody {
-  const groups = next.groups.map(groupBody);
+/**
+ * 同步时回收空分组 (#1098): 只留一级根, 有 Agent 的分组, 它们的祖先, 与本次明确新建或改名的分组 (keep);
+ * 其余空壳不再提交, 配合 removeEmptyGroups 让网关把堆积的空分组一并删掉, 变空即自动回收。
+ */
+export function pruneEmptyGroups(groups: CloudAgentGroup[], used: Iterable<string>, keep: Iterable<string> = []): CloudAgentGroup[] {
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const alive = new Set<string>([...ROOT_IDS, ...keep]);
+  for (const id of used) {
+    for (let g = byId.get(id); g && !alive.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) alive.add(g.id);
+  }
+  for (const id of [...alive]) {
+    for (let g = byId.get(id); g?.parentId && !alive.has(g.parentId); g = byId.get(g.parentId)) alive.add(g.parentId);
+  }
+  return groups.filter((g) => alive.has(g.id));
+}
+
+/** 远端元数据接口要整组分组与全部 Agent: 按叠好的快照重建, 原有的 collapsed 与 pinned 原样带上; 空分组回收见 pruneEmptyGroups。 */
+export function metaBody(next: CloudAgentWorkspace, keep: Iterable<string> = []): MetaBody {
   // 没有账号 handle 的 Agent 远端匹配不到, 不提交 (applyPatch 已保证被改的那几个都有)
   const bots = next.agents.flatMap((a) => {
     const handle = handleOf(next, a);
     return handle ? [{ matchHandle: handle, name: a.name, groupId: a.groupId, ...(a.pinned !== undefined ? { pinned: a.pinned } : {}) }] : [];
   });
-  return { groups, bots, removeEmptyGroups: false };
+  const groups = pruneEmptyGroups(next.groups, next.agents.map((a) => a.groupId), keep).map(groupBody);
+  return { groups, bots, removeEmptyGroups: true };
 }
 
 export function addGroupPatch(current: CloudAgentWorkspace, id: string, name: string, parentId?: string): CloudAgentGroupPatch {
