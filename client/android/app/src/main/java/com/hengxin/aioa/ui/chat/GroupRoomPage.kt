@@ -94,8 +94,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val c = Aioa.colors
     val isOwner = remember { Auth.load(context)?.role == ROLE_OWNER }
     val me = Who(ME_ID, Me.label, WhoKind.Me, c.accent)
-    val room = remember(open) { ChatRoomState(me) { hhmm(System.currentTimeMillis()) } }
-    val gr = remember(room) { GroupRoom(room) }
+    // 群流的会话状态 (消息, 滚动位置, 展开的框) 这次打开内一直留着: 进议题, 议题列表, 群设置再回来停在原处 (#1088)
+    val gr = remember(open, g.visit) { g.streamOf(g.visit) { GroupRoom(ChatRoomState(me) { hhmm(System.currentTimeMillis()) }) } }
+    val room = gr.room
     // 草稿跟着群存在 ChatGroups 里: 进群设置 / 收藏再回来不丢 (#139); 选过的 @ 也在那里
     val composer = remember(open) { g.composerOf(open) }
     DisposableEffect(room) {

@@ -3,10 +3,6 @@ package com.hengxin.aioa.ui.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.hengxin.aioa.proto.SeenItem
 import com.hengxin.aioa.proto.ServerFrame
@@ -42,13 +38,14 @@ internal fun UnreadLanding(g: ChatGroups, gr: GroupRoom) {
     val items = seen(gr)
     val st = Unread.state(items, at.read, g.hasMore, Unread.gapOf(items, at.read, at.total))
     val line = st.first?.takeIf { st.count > 0 }?.let(gr::idOfSeq)
-    var landed by remember(at.read, at.deep) { mutableStateOf(false) }
+    // 记在 GroupRoom 上 (这次打开一直留着): 进议题再回来不重新定位 (#1088)
+    val key = at.read to at.deep
     SideEffect { room.unreadLine = line }
     // 服务端的页前条数晚到: 只改还挂着的右上条
-    LaunchedEffect(at.total) { if (landed && line == null && room.unreadAbove != null) room.unreadAbove = Unread.aboveLabel(st) }
+    LaunchedEffect(at.total) { if (gr.landedAt == key && line == null && room.unreadAbove != null) room.unreadAbove = Unread.aboveLabel(st) }
     LaunchedEffect(at.read, at.deep, items.isNotEmpty()) {
-        if (landed || items.isEmpty()) return@LaunchedEffect
-        landed = true
+        if (gr.landedAt == key || items.isEmpty()) return@LaunchedEffect
+        gr.landedAt = key
         when {
             at.deep || st.count == 0 -> Unit
             line != null -> room.land(line)
