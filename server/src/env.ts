@@ -1,7 +1,10 @@
 import type { Hub } from "./hub";
+import type { HxoaWatcher } from "./hxoa/watcher";
 
 export interface Env {
   HUB: DurableObjectNamespace<Hub>;
+  // 可选, hxoa 提醒的轮询外包 (#1080); 没绑时照旧由 Hub 的闹钟轮询
+  HXOA_WATCH?: DurableObjectNamespace<HxoaWatcher>;
   AUTH_TOKEN: string;
   TOKEN_SECRET?: string;
   SETUP_CODE?: string;

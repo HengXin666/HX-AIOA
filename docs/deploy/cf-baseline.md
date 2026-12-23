@@ -44,10 +44,10 @@
 | 记转发 `bridge` (upsert) | 1 | 约 5 到 6 (行 + mid, room, 两个开着的部分索引) | 每次转发 | 估 |
 | 回调对上 `bridgeByMid` (索引 `(gateway, mid)`) | 1 | 0 | 每次回调, 进度, 盯梢 | 估 |
 | `bridgeFirst` / `bridgeDone` / `bridgeSeen` / `bridgeEnd` (部分索引 `ctx_bridge_gopen`) | 改前 Bg, 改后该令牌开着的转发 | 改到的行 × 约 4 (状态换两个部分索引) | 每次回调与盯梢 | 计划 cf-rows-bridge |
-| `bridgeAlive` (主键前缀 gid, 要碰已失败的行) | Bg | 改到的行 × 约 4 | 网关说还在跑时 | 估 |
+| `bridgeAlive` (主键前缀 gid, 要碰已失败的行) | Bg | 改到的行 × 约 4 | 网关说还在跑时 (每次回合最多几次) | 估; 留: 已失败的行按 turn 找, 加索引每次转发多写 1 行, 不划算 |
 | `bridgeDoing` (主键) | 1 | 1 | 每次上游动态 | 估 |
 | 工作态 `bridgeRoom` | 本群开着的 + 近 33 分钟落定的 | 0 | 每次转发, 回调, 31 秒存活检查 | 计划 do-rows-1043 |
-| 执行记录 `bridgeAt` (索引 `(room, at)`) | Rr | 0 | 点开回合卡的执行记录 | 估 |
+| 执行记录 `bridgeAt` (索引 `(room, seq)`, #1080 片换掉 `(room, at)`) | 改前 Rr; 改后 1 | 0 (索引换了一个, 写入不变) | 点开回合卡的执行记录 | 计划 cf-rows-1080 |
 | `bridgeBefore` / `bridgeLatest` / `bridgeOf` | ≤Bg / 1 / 1 | 0 | 补充判定 / 监控 / 每次转发 | 估 |
 
 ### 云 Agent 发送 (桥接走网关时每次一行)
@@ -63,7 +63,7 @@
 
 | 点位 | 读 | 写 | 依据 |
 |---|---|---|---|
-| 令牌清理 `prune`: 过期令牌, 已不在的令牌的触发, 转发, 对话, 跨群读 | G + 各表整表 (NOT IN 子查询) | 删掉的行 × (1 + 索引数) | 估 |
+| 令牌清理 `prune`: 过期令牌, 已不在的令牌的触发, 转发, 对话, 跨群读 | 改前 G + 四张表整表 (NOT IN 子查询); 改后 过期与吊销的令牌各走主键前缀 + 超过一周的转发走 `(done)` / 开着的部分索引 + `ctx_read (at)` | 删掉的行 × (1 + 索引数); 吊销时 +1 (`ctx_gone`) | 计划 cf-rows-1080 (上线后第一次清理照老办法扫一次孤儿) |
 | 发送与投递清理 (`at < 一周前`) | S + 投递表整表 (一天一次, 可以接受) | 同上 | 估 |
 
 ## 轮询与卡片删插 (服务端性能-归朴)
@@ -93,6 +93,55 @@
 | 进行中回合卡步骤 `hold` (#1050) | 0 | 60 秒内 0, 之后同 `put` | 每步 | 计划 card-hold-1043 |
 | `ev_stream` 首次建索引 | 全表 1 次 | 存量群流行数 1 次 | 上线后第一次唤醒 | 估 |
 
-## 其它模块
+## 唤醒乘数与外包 (#1080, 服务端性能-归朴)
 
-其余模块按同样格式补在这里。
+Hub 每次被唤醒都要重跑全部模块的构造与 boot (建表, 迁移标记, 令牌快照, 插件清单, 云 Agent 跟进, 桥接工作态 ...), 下面 "每次唤醒" 一栏都乘 W。W 的大头是 hxoa 关键节点与断线提醒的 30 秒闹钟: 空闲时每个闹钟都是一次唤醒, 一天 2,880 次。
+
+代码: `server/src/hxoa/watcher.ts` (DO `HxoaWatcher`, 绑定 `HXOA_WATCH`), `watch-core.ts`, `plugin.ts` 的 `arm` / `applyWatch`, `hub.ts` 的 RPC `hxoaWatch`。
+
+| 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 读 / 天 | 依据 |
+|---|---|---|---|---|---|
+| 提醒轮询 (改前: Hub 闹钟 `hxoa.watch`) | 一次 Hub 唤醒 (I) + `hxoa_conn` 整表 + 每条接入 1 | 定时表 1 | 2,880 | 2,880 × (I + 接入数) | 估 |
+| 提醒轮询 (改后: `HxoaWatcher` 闹钟) | 1 (存储只有一行: 清单 + 断线状态) | 断线状态变化时 1 | 2,880 | 2,880 | 计划 hxoa-watcher-1080 |
+| 轮询有事 (要提醒, 断线, 恢复) 才叫 Hub `hxoaWatch` | I + 每条事 1 到 2 | 断线状态 1 | 事件次数 (个位到几十) | 很小 | 估 |
+| Hub 同步清单 `arm` → `sync` | Hub 侧 `hxoa_conn` 开着提醒的行; Watcher 侧 1 | 清单变了才 1 | Hub 唤醒 + 改接入 | 接入数 × W' | 计划 hxoa-watcher-1080 |
+
+I (一次 Hub 唤醒的读) 的组成 (估, 每项都是 "表的行数", 都是小表): 令牌快照 1 + 迁移标记 ≤2, 桥接工作态个位到几十, 云 Agent 跟进 Gw + F, 群资料 `chat_meta` 整表 (群数, 第一次要版本时), 插件 `plugin_allow` / `plugin_choice` / `plugin_import` / `plugin_source` / `plugin` 整表, 定时表 1, 各表 `pragma_table_info` 迁移检查。量级几百行一次; 外包后少掉的是 2,880 × I, 估 每天 -50 万到 -150 万行读 (I 取 200 到 500), 上线后按计量 `init` 次数核对。
+
+## 其它模块 (服务端性能-归朴, #1080)
+
+做法: 全量测试 (1,488 条) 跑一遍, 每条 SELECT / UPDATE / DELETE 记 `EXPLAIN QUERY PLAN`, 挑出整表扫 (`SCAN 表`) 的语句逐条过; 走索引 (`SEARCH`) 的按 "读 = 命中行" 不单列。符号: C 群数, P 插件相关小表的行数, Tk 任务行数, Fr R2 文件行数, X 该表行数。"留" 的都写了原因。
+
+### 每次唤醒 (乘 W)
+
+| 点位 | 读 / 次 | 写 / 次 | 依据 |
+|---|---|---|---|
+| 群资料 `ChatStore.load` (`chat_meta` 整表, 版本一起拿) | C | 0 | 估 (#1000 已合成一次); 留: 每次唤醒一次, 靠降 W |
+| 插件清单 `allows` / `choices` / `ImportStore.list` / `MarketStore.sources` / `PluginStore` / 信任表 | P (各表整表) | 0 | 估; 留: 都是几十行内的配置表, 靠降 W |
+| 事件表建索引与补列检查 (`PRAGMA table_info(ev)`, `CREATE INDEX IF NOT EXISTS`) | 列数 | 0 | 估 |
+| 迁移 (`migrateGroupIds`, `migrateProjects`, `todo-migrate`, `chat-ids-migrate`) | 0 (有标记就跳过; 只在第一次跑时整表) | 0 | 计划 (测试里只在建库时出现) |
+
+### 请求路径
+
+| 点位 | 读 / 次 | 写 / 次 | 频次 | 依据 |
+|---|---|---|---|---|
+| hxoa 接入列表 `HxoaService.rows` / 机器顺序 `order` / 活动页 (每 5 秒刷新) | 改前 `hxoa_conn` 整表; 改后 该账号的接入 (索引 `hxoa_conn_u (u, at)`) | 0; 改接入时 +1 索引 | 打开 hxoa 页面, 活动页每 5 秒 | 计划 cf-rows-1080 |
+| 云 Agent 接入列表 `CloudAgentService.rows` | 改前 网关表整表; 改后 该账号的接入 (索引 `<表>_u (u, at)`) | 0; 改接入时 +1 | 打开接入页, 回调 | 估 |
+| 任务列表 `TaskStore.tasks` | 改前 Tk (整表扫再排序); 改后 ≤limit (索引 `task_state (state, updated)` / `task_updated`) | 0; 每次存任务 +2 索引 | 打开 Agent 任务页 | 计划 cf-rows-1080 |
+| 上传前算 R2 总量 `FileStore.r2Bytes` | Fr | 0 | 每次上传走 R2 | 估; 留: 一次上传一次, 加覆盖索引读行数不变 |
+| 分享限流 `ShareStore.count` / 截断 `COUNT(*)` | `share_log` 整表 (有上限 `MAX_SHARE_LOG`) | 0 | 每次分享 | 估; 留: 表有上限, 分享很少 |
+| Agent 界面请求 `AgentGuiStore.open` | `agent_gui_req` 整表 (答复 24 小时, 未答 7 天就删) | 0 | 客户端连上 | 估; 留: 表有保留期, 行数个位 |
+| 项目分区 `places` (`domain WHERE project IN`) | `domain` 整表 | 0 | 打开项目侧栏 | 估; 留: 分区几十行 |
+| hxoa 映射找接入 (`json_each(binds)`) | `hxoa_mapping` 整表 | 0 | 删接入, 派活找映射 | 估; 留: 映射几十行, json 字段没法建索引 |
+| 番剧缓存清理 (`p_bgm_cache` 按 u / 前缀删) | X | 删掉的行 | 刷新番剧, 每天 | 估; 留: 缓存表小 |
+| 推送订阅去重 (`webpush WHERE endpoint`) | X | 删掉的行 | 订阅推送 | 估; 留: 每账号几台设备 |
+| 工作流当天次数 (`wf_run WHERE at >= ?`) | X | 0 | 每次派工作流 | 估; 留: 表小 |
+
+### 每天一次 / 删账号 / 删群
+
+| 点位 | 读 | 写 | 依据 |
+|---|---|---|---|
+| 登录 IP 清理, 邀请过期, Agent 界面请求清理, 番剧状态过期 | 各表整表 | 删掉的行 | 估; 留: 一天一次, 表小 |
+| 删账号: hxoa 各表, 云 Agent 网关表, 卡片, 推送 (`WHERE u = ?`) | 各表整表 | 删掉的行 | 估; 留: 删账号极少 |
+| 删群 / 删分区: `chat_read`, `notify_pref`, `room_invite`, `chat_place` | 各表整表 | 删掉的行 | 估; 留: 极少 |
+| 插件卸载 `plugin_enable` / `plugin_choice` / `plugin_pick` | 各表整表 | 删掉的行 | 估; 留: 极少 |

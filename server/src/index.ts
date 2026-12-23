@@ -13,6 +13,7 @@ import { meterHub } from "./sql-meter";
 // #169: Hub 的每个入口都按 "入口 + 语句" 记 SQLite 行读写
 meterHub(Hub);
 export { Hub };
+export { HxoaWatcher } from "./hxoa/watcher";
 
 // Worker 只做 CORS 预检与健康检查, 鉴权与路由都在 Hub 内, 便于多账号时按用户分派
 export default {

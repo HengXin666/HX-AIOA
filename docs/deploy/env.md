@@ -29,6 +29,7 @@
 | `TOKEN_SECRET` | `TOKEN_SECRET` (secret) | 多账号必填 | 签发访问令牌, 派生 webhook 签名, 加密 GitHub 授权令牌。缺了退回用 `AUTH_TOKEN` 派生, 更换会让所有 webhookSecret 和已存令牌失效 |
 | `SETUP_CODE` | `SETUP_CODE` (secret) | 多账号必填 | 一次性母号初始化口令 (`POST /api/v1/setup`)。缺了不能初始化母号 |
 | `HUB` | wrangler.toml 绑定 | 必填 | Durable Object, 全部数据都在这里 |
+| `HXOA_WATCH` | wrangler.toml 绑定 | 可选 | Durable Object `HxoaWatcher`, hxoa 关键节点与断线提醒的 30 秒轮询外包到这里 (#1080), 存储只有一行; 没有就照旧由 Hub 的闹钟轮询 |
 | `FILES` | wrangler.toml 绑定 (R2) | 可选 | 文件桶。部署建不了桶时自动去掉, 文件接口返回 503 |
 | `TEMP_MAIL_DB` | wrangler.toml 绑定 (D1) | 可选 | 临时邮箱库, 每天清理超期邮件。没有就不清理 |
 | `PLUGIN_MARKET` | 本地 `--var` | 可选 | 插件市场根地址, 只给本地测试用。不配就读仓库 main 的 `plugins/` |

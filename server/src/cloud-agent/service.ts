@@ -146,6 +146,8 @@ export class CloudAgentService {
       sql.exec(`ALTER TABLE ${table} ADD COLUMN u TEXT NOT NULL DEFAULT ''`);
       sql.exec(`UPDATE ${table} SET u = ? WHERE u = ''`, owner);
     }
+    // 按账号取接入 (#1043): 每次列表, 回调找接入都按 u 取, 原来整表扫
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${table}_u ON ${table} (u, at)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
     const sentCols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${this.sentTable}')`).toArray().map((c) => c.name));
     for (const [name, type] of SENT_COLUMNS) if (!sentCols.has(name)) sql.exec(`ALTER TABLE ${this.sentTable} ADD COLUMN ${name} ${type}`);

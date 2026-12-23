@@ -10,6 +10,9 @@ export class TaskStore {
     sql.exec("CREATE TABLE IF NOT EXISTS task (id TEXT PRIMARY KEY, state TEXT NOT NULL, updated INTEGER NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS task_log (n INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS task_log_task ON task_log (task_id)");
+    // 任务列表 (#1043): 按状态或全部按更新时间倒序取前 limit 条, 原来整表扫再排序
+    sql.exec("CREATE INDEX IF NOT EXISTS task_state ON task (state, updated)");
+    sql.exec("CREATE INDEX IF NOT EXISTS task_updated ON task (updated)");
     sql.exec("CREATE TABLE IF NOT EXISTS act (aid TEXT PRIMARY KEY, agent TEXT NOT NULL, state TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS agent (id TEXT PRIMARY KEY, body TEXT NOT NULL)");
   }

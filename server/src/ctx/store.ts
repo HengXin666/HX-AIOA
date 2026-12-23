@@ -24,7 +24,6 @@ export type BridgeSession = { accountId: string; projectId: string };
 // live: 盯梢最近取到的上游动态 (#712), 进工作状态
 export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
-const EXPIRES = "json_extract(body, '$.expires')";
 const KIND = "json_extract(body, '$.kind')";
 const PRODUCT = "json_extract(body, '$.product')";
 const ALL_PRODUCTS = [...new Set<string>([...CTX_PRODUCTS, ...CLOUD_PRODUCTS])];
@@ -43,6 +42,7 @@ const GOPEN = "ctx_bridge INDEXED BY ctx_bridge_gopen";
 // 一次性迁移的标记 (#1043): 种类按清单算, 清单变了标记跟着变, 重跑一次
 const MARK_BRIDGED = "bridge-old-672";
 const MARK_KINDS = "fix-kinds-586";
+const MARK_ORPHANS = "orphans-1043";
 
 const freeze = <T>(v: T): T => {
   if (v && typeof v === "object" && !Object.isFrozen(v)) {
@@ -71,7 +71,11 @@ export class CtxStore {
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "done")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN done INTEGER NOT NULL DEFAULT 0");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "turn")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN turn TEXT NOT NULL DEFAULT ''");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "live")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN live TEXT NOT NULL DEFAULT ''");
-    sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_room ON ctx_bridge (room, at)");
+    // 回合卡的执行记录按 (群, 消息 seq) 找这次转发 (#1043): 原来 (room, at) 索引要读这个群一周的转发, 换成 (room, seq) 读一行, 写入代价不变
+    sql.exec("DROP INDEX IF EXISTS ctx_bridge_room");
+    sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_rseq ON ctx_bridge (room, seq)");
+    // 吊销了等每天清理的令牌 (#1043), 清理按它删, 不再 NOT IN 整表扫
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_gone (gid TEXT PRIMARY KEY) WITHOUT ROWID");
     sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_open ON ctx_bridge (room) WHERE ${OPEN}`);
     sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_settled ON ctx_bridge (done) WHERE ${SETTLED}`);
     // 按令牌的开着的转发 (#1043 片6): 判坑位, 排队, 回调落定, 盯梢只碰这把令牌开着的几行, 不扫它一周的历史
@@ -79,6 +83,7 @@ export class CtxStore {
     // 跨群读 (#723): 为 task 群的任务读了 room 群 (或被拦, denied 是原因), 进那一回合的执行记录; 只记跨群的
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_read (gid TEXT NOT NULL, task TEXT NOT NULL, room TEXT NOT NULL, what TEXT NOT NULL, denied TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_task ON ctx_read (gid, task, at)");
+    sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_at ON ctx_read (at)");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_session (gid TEXT NOT NULL, room TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
     // #816 的已带段指纹表, #854 改成只在新开对话时带后不再用
     sql.exec("DROP TABLE IF EXISTS ctx_said");
@@ -401,15 +406,30 @@ export class CtxStore {
 
   /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
-    const n = this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;
+    const expired = this.expired(now).map((g) => g.id);
+    // 过期的从内存里的令牌表 (快照) 挑出来按主键删, 不整表扫 json 过期时间
+    let n = 0;
+    for (const id of expired) if (this.sql.exec("DELETE FROM ctx_grant WHERE id = ?", id).rowsWritten > 0) n++;
     if (n > 0) {
-      this.drop(this.expired(now).map((g) => g.id));
+      this.drop(expired);
       this.snap(now);
     } else if (this.cache().usedDirty) this.snap(now);
-    this.sql.exec("DELETE FROM ctx_cause WHERE gid NOT IN (SELECT id FROM ctx_grant)");
-    this.sql.exec("DELETE FROM ctx_bridge WHERE gid NOT IN (SELECT id FROM ctx_grant) OR (state != 'queued' AND max(at, done) < ?)", now - BRIDGE_KEEP_MS);
-    this.sql.exec("DELETE FROM ctx_session WHERE gid NOT IN (SELECT id FROM ctx_grant)");
-    this.sql.exec("DELETE FROM ctx_read WHERE gid NOT IN (SELECT id FROM ctx_grant) OR at < ?", now - READ_KEEP_MS);
+    // 已不在的令牌 (#1043): 原来四张表各用 NOT IN 子查询整表扫; 改成只按这次过期的与吊销时记下的 gid 走主键前缀删
+    const gone = new Set([...expired, ...this.sql.exec<{ gid: string }>("SELECT gid FROM ctx_gone").toArray().map((r) => r.gid)]);
+    for (const gid of gone) {
+      for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
+    }
+    this.sql.exec("DELETE FROM ctx_gone");
+    // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
+    if (!this.sql.exec("SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).toArray().length) {
+      for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid NOT IN (SELECT id FROM ctx_grant)`);
+      this.mark(MARK_ORPHANS, "1");
+    }
+    // 超过一周的转发: 落定的走 (done) 部分索引, 还开着的 (盯梢, 转发) 走开着的部分索引, 排队的不删; 同改前 max(at, done) < 切点
+    const cut = now - BRIDGE_KEEP_MS;
+    this.sql.exec(`DELETE FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done < ? AND at < ?`, cut, cut);
+    this.sql.exec(`DELETE FROM ${GOPEN} WHERE ${OPEN} AND state != 'queued' AND max(at, done) < ?`, cut);
+    this.sql.exec("DELETE FROM ctx_read INDEXED BY ctx_read_at WHERE at < ?", now - READ_KEEP_MS);
     return n;
   }
 
@@ -461,6 +481,8 @@ export class CtxStore {
       this.drop([id]);
       this.snap();
       this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id);
+      // 转发, 对话, 跨群读照旧留到每天的清理再删 (执行记录当天还看得到), 记下 gid 免得清理整表找
+      this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid) VALUES (?)", id);
     }
     return gone;
   }
