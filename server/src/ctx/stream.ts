@@ -6,11 +6,13 @@ import {
   CTX_STREAM_Q,
   CTX_STREAM_SCAN,
   ctxOpMatches,
+  ctxOpSnapWanted,
   ctxStreamMatches,
   ctxTriggered,
   parseCtxStreamFilter,
   type CtxGrant,
   type CtxOpFrame,
+  type CtxOpSnapFrame,
   type CtxOpState,
   type CtxStreamBatch,
   type CtxStreamEvent,
@@ -27,6 +29,7 @@ import { groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, CTX_WS_DEVICE, ERR_CTX_TOKEN, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS, errCtxPermMissing } from "./constants";
 import { readGuard, run } from "./grant-points";
+import { opSnapshot } from "./op-state";
 import type { CtxReq } from "./route";
 import type { WsHost } from "./service";
 import { topicReach } from "./topic-scope";
@@ -226,6 +229,7 @@ export class StreamHub {
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
     } satisfies CtxStreamHello);
     void this.chain(ws, async () => {
+      await this.snap(ws, sub);
       let cur = cursor;
       for (;;) {
         const b = await scan(core, sub, cur);
@@ -252,6 +256,19 @@ export class StreamHub {
         const r = await streamOp(this.core(), { grant: sub.grant, filter: sub.filter, op: o });
         if (r.deliver) sendFrame(ws, { t: "ctx_op", event: r.op ?? o } satisfies CtxOpFrame);
       });
+  }
+
+  /** 在跑回合快照 (#1117): 收操作状态的连接一连上就知道此刻谁在跑, 重连靠它对账断线期间落定的回合; 和实时帧同一套读防护与切点。 */
+  private async snap(ws: WebSocket, sub: StreamSub): Promise<void> {
+    if (!ctxOpSnapWanted(sub.filter)) return;
+    const core = this.core();
+    const ops: CtxOpState[] = [];
+    for (const o of opSnapshot(core.ctx)) {
+      if (!sub.rd.sees(o.room)) continue;
+      const r = await streamOp(core, { grant: sub.grant, filter: sub.filter, op: o });
+      if (r.deliver) ops.push(r.op ?? o);
+    }
+    sendFrame(ws, { t: "ctx_op_snap", ops, ts: Date.now() } satisfies CtxOpSnapFrame);
   }
 
   /** 吊销: 长轮询给 401, WS 关掉。 */
