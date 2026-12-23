@@ -44,7 +44,7 @@ export const TODO_V2: PluginExtras = {
   clients: ["android", "web"],
   optional: { [GH_SERVICE]: "^1" },
   permissions: [PERM_DATA_OWN],
-  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }] },
+  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }], views: [{ id: TODO_FLOW_VIEW, title: "接下来" }] },
   budget: { agentPoll: 0 },
 };
 
