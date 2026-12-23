@@ -155,8 +155,35 @@ async function settleLink(hub: HxoaHub, s: Source, l: LinkRow | undefined): Prom
     hub.mappings.dropLink(l.grant, l.conn, l.tok);
     return undefined;
   }
-  if (t && !t.temp) await hub.of(s.owner).markTemp(l.conn, l.tok).catch(() => undefined);
+  // 状态读不到 (大仓 worker 多时 hxoad 的 state 会超过 6 秒) 也补标, 每把只成功标一次
+  if (!t?.temp) await markTempOnce(hub, s.owner, l.conn, l.tok);
   return l;
+}
+
+const tempFlag = (conn: string, tok: string) => `temp:${conn}:${tok}`;
+const TEMP_DONE = "temp:backfilled";
+// 每次唤醒最多补标这么多把 (免费套餐一次调用的子请求有上限)
+const TEMP_BATCH = 20;
+
+/** 让 hxoad 把这把连接令牌标成临时 (hxoa#87), 标成或令牌已不在 (404) 都记下, 之后不再发; hxoad 连不上下次再试。 */
+async function markTempOnce(hub: HxoaHub, owner: string, conn: string, tok: string): Promise<void> {
+  const k = tempFlag(conn, tok);
+  if (hub.mappings.flagged(k)) return;
+  await hub
+    .of(owner)
+    .markTemp(conn, tok)
+    .then(
+      () => hub.mappings.flag(k),
+      (e: unknown) => (e instanceof ApiFail && e.status === NOT_FOUND ? hub.mappings.flag(k) : undefined),
+    );
+}
+
+/** 唤醒时补标 hxoa#87 之前颁发的连接令牌 (#1063): 没人再列工作区的老 Agent 也能被 hxoad 识别为临时并回收; 全部标完记一个总标记, 之后唤醒只读一行。 */
+export async function backfillTemp(hub: HxoaHub): Promise<void> {
+  if (hub.mappings.flagged(TEMP_DONE)) return;
+  const todo = hub.mappings.allLinks().filter((l) => !hub.mappings.flagged(tempFlag(l.conn, l.tok)));
+  if (!todo.length) return hub.mappings.flag(TEMP_DONE);
+  for (const l of todo.slice(0, TEMP_BATCH)) await markTempOnce(hub, l.u, l.conn, l.tok);
 }
 
 async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate): Promise<Login | "unsealed" | "inuse" | null> {

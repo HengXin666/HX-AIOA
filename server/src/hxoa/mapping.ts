@@ -158,6 +158,11 @@ export class MappingStore {
     if (s && !s.endedAt) this.sql.exec("UPDATE hxoa_session SET body = ? WHERE grant = ? AND gen = ?", JSON.stringify({ ...s, endedAt: now }), grant, s.gen);
   }
 
+  /** 全部经映射颁发的连接令牌 (hxoa#87 前颁发的补标临时用)。 */
+  allLinks(): { conn: string; tok: string; u: string }[] {
+    return this.sql.exec<{ conn: string; tok: string; u: string }>("SELECT DISTINCT conn, tok, u FROM hxoa_links").toArray();
+  }
+
   /** 这个账号的管理令牌发出去还没收回的连接令牌: 经映射颁发的与离线时没删成的。 */
   owned(uid: string): { conn: string; tok: string }[] {
     return this.sql.exec<{ conn: string; tok: string }>("SELECT conn, tok FROM hxoa_links WHERE u = ? UNION SELECT conn, tok FROM hxoa_unrevoked WHERE u = ?", uid, uid).toArray();

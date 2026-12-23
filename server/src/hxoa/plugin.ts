@@ -10,7 +10,7 @@ import { DISPATCH_ASPECTS } from "./dispatch";
 import { GRANT_ASPECTS } from "./grant-link";
 import { KB_ASPECTS } from "./kb";
 import { GRANT_WS_ROUTES, GrantWsStore } from "./grant-ws";
-import { LOGICAL_ASPECTS } from "./logical";
+import { LOGICAL_ASPECTS, backfillTemp } from "./logical";
 import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
 import { HxoaOrderStore, ORDER_ROUTES, actOrder } from "./order";
@@ -112,6 +112,8 @@ export const hxoaPlugin = defineServerPlugin({
   boot: (hub, ctx) => {
     void hub.arm();
     void backfillRepos(ctx.core(), hub).catch((e) => console.warn("补算群的 Git 仓库失败:", e));
+    // hxoa#87 之前颁发的连接令牌补标临时, 好让 hxoad 折叠与回收 (#1063)
+    void backfillTemp(hub).catch((e) => console.warn("补标临时连接失败:", e));
   },
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
   // 管理界面 (#216) 与活动页 (#438): 服务端拼 plugin-view, 挂 app.page; 两端不手写 hxoa 界面

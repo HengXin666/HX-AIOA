@@ -4,6 +4,7 @@ import { type HxoaOrderRead, type Mapping } from "@hx-aioa/protocol";
 import { workspacesFor } from "../src/ctx/grant-points";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { ORDER_ROUTES } from "../src/hxoa/order";
+import { backfillTemp } from "../src/hxoa/logical";
 import { LOCAL, VPS, AIOA, setup, SPACES, BINDS } from "./hxoa-logical-setup";
 
 // #749: 外接令牌列出能用的工作区; 同一仓库在本机与 VPS 上按远端认成一个, 按全局机器顺序与在线挑一台
@@ -273,4 +274,16 @@ test("颁发的连接令牌标临时; 老令牌补标; hxoad 回收了令牌: �
   assert.match(again, /hx_conn_t\d+_/);
   assert.equal(t.f.n, n + 1, "只补建一把");
   assert.equal((await t.list(g.token)).body.workspaces[0]!.login, again, "之后复用新的");
+});
+
+test("唤醒补标 (hxoa#87 前颁发的): 每把只标一次, 全部标完后唤醒不再发", async () => {
+  const t = await setup(SPACES, BINDS);
+  await t.issue();
+  for (const v of t.f.live.values()) v.temp = false;
+  await backfillTemp(t.hub);
+  assert.ok([...t.f.live.values()].every((v) => v.temp), "都标上了");
+  for (const v of t.f.live.values()) v.temp = false;
+  await backfillTemp(t.hub);
+  await backfillTemp(t.hub);
+  assert.ok([...t.f.live.values()].every((v) => !v.temp), "标过的不再发");
 });
