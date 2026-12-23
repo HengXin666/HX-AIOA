@@ -31,7 +31,7 @@ private const val OUT = "build/outputs/roborazzi/flow"
 private val LAYOUT = JSONObject(File("../../../protocol/fixtures/flow/layout.json").readText())
 private val VIEWS = JSONObject(File("../../../protocol/fixtures/plugin-view/flow.json").readText())
 
-private object NoHost : PvHost {
+private object FlowNoHost : PvHost {
     override fun now() = 0L
     override fun local(ts: Long, fmt: String) = ""
     override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = done(true)
@@ -117,7 +117,7 @@ class PluginViewFlowTest {
     @Test
     fun checkSendsId() = runDesktopComposeUiTest(PHONE, SHOT_H) {
         val calls = mutableListOf<PvAction>()
-        val host = object : PvHost by NoHost {
+        val host = object : PvHost by FlowNoHost {
             override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) { calls += action; done(true) }
         }
         val site = flows(abc[0].nodes).first { it.graph }
@@ -141,7 +141,7 @@ class PluginViewFlowTest {
         setContent {
             AioaTheme(Appearance(dark = dark)) {
                 Adaptive(Modifier) {
-                    Column(Modifier.width(PHONE.dp).background(Aioa.colors.background).padding(vertical = 16.dp).testTag(TAG)) { PluginViewBody(view, NoHost) }
+                    Column(Modifier.width(PHONE.dp).background(Aioa.colors.background).padding(vertical = 16.dp).testTag(TAG)) { PluginViewBody(view, FlowNoHost) }
                 }
             }
         }
