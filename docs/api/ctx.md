@@ -237,6 +237,10 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 
 外接令牌取群里的图片与文件。`id` 是消息附件 `file:<id>` 里的文件 id, 或消息 seq (纯数字, 取那条消息的文件, 一次请求); 有 seq (路径或 `?seq=`) 时那条消息要读得到 (同 `ctx thread`, 过 `agent.read.guard`, 过滤器 drop / mask 掉的当没有) 且附件就是这个文件, 群按消息算 (转发进来的也行); 不带 `seq` 时文件所在的群要读得到, 只读议题的令牌必须带 `seq`。之后过切点 `agent.file.read` (core: 原样放行; 插件回 `skip` 时 403 带 `reason`)。回 `CtxFileLink` = `{"url", "expires", "name", "mime", "size"}`: `url` 是短时地址 (R2 是带票据的相对路径 `/api/v1/files/{id}/data?...`, 不带令牌; Drive 是它给的签名地址), 字节不经本接口转。群读不到 403, 文件不存在, 没传完, 消息读不到或不带文件 (不带这个文件) 404, 没绑存储 503。CLI `hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]`。
 
+### `GET /api/v1/ctx/cf[?prev=1]` (需 `read` 权限, #1106)
+
+调度方自己拿 CF 计量, 不用主人登录。回 `CtxCfReport {prev, usage?, usageError?, sql?}` (`protocol/src/v1/cf-usage.ts`): `usage` 与 `GET /api/v1/cf/usage` 同形 (全账号 Worker 请求, DO 请求, DO 时长, DO 与 D1 行读写对照每日免费额度, 当天带按 worker 拆分), 服务端缓存 10 分钟; `sql` 与 `GET /api/v1/cf/sql` 同形 (Hub 按 "入口 + 语句" 的行读写, 唤醒次数, 每个入口次数)。`prev=1` 两份都换成前一天 (UTC 日), 前一天的用量不按 worker 拆。CF 查不到时只给 `usageError`, 不影响 `sql`。过切点 `agent.cf.read` (core: 颁发人账号还在就现取, 与他登录读 `/cf/sql` 同一份; 插件回 `deny` 时 403)。只给数字与语句模板, 不带 CF 令牌, 不带参数值; 每次 1 个 Worker 请求 + 1 个 DO 请求, 不建表, 最多读 1 行 (计量存档)。命令行 `hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]`, 只在要用时跑, 不要定时跑。
+
 ## 5. 触发规则
 
 1. 消息落库后判断: `mentions` 含 `ctx:<id>` (结构化 @, 不靠正文匹配, 一条消息对一个机器人最多触发一次), 发送者不是这个令牌自己 (只排除自己; 同一颁发账号的机器人之间可以显式 @ 交接, 用户 2026-12-05, #321)。

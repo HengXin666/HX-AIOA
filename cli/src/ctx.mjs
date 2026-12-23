@@ -14,6 +14,7 @@ import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
 import { BOARD_USAGE, board } from "./ctx-board.mjs";
+import { CF_USAGE, cf } from "./ctx-cf.mjs";
 import { FILE_USAGE, file } from "./ctx-file.mjs";
 import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
@@ -80,6 +81,7 @@ ${VOTE_USAGE}
 ${EDIT_USAGE}
 ${PIN_USAGE}
 ${BOARD_USAGE}
+${CF_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); 给了 anchor / quote / seqs 就从群流收消息进议题
@@ -385,6 +387,8 @@ const SUB = {
   pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   // 任务看板 (#1062): 读整块板, 写自己那组
   board: (p, v, args) => board(call, ready(p), v, args),
+  // CF 计量 (#1106): 用量与 SQL 明细, 跑一次查一次
+  cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
   file: (p, v, args) => file(call, ready(p), v, args),
   ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...SWAP_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),

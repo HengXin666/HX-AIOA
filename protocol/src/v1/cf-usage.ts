@@ -1,5 +1,6 @@
 // CF 额度 (#215): GET /api/v1/cf/usage 的返回; 带 ?bucket=1h|30m 时另给今天 (UTC 日) 的时段序列 timeline。
 // 见 docs/deploy/cf-usage.md "按时段"。
+import { PATH_CTX } from "./ctx";
 
 /** 时段桶: 1h (默认) 或 30m。 */
 export const CF_BUCKETS = ["1h", "30m"] as const;
@@ -55,3 +56,14 @@ export type CfUsage = {
 };
 
 export const isCfBucket = (v: unknown): v is CfBucket => typeof v === "string" && (CF_BUCKETS as readonly string[]).includes(v);
+
+// SQL 计量 (#169): GET /api/v1/cf/sql 的返回, 按 "入口 + 语句" 累计 Hub DO SQLite 的行读写; n 是执行次数
+export type CfSqlRow = { entry: string; stmt: string; n: number; r: number; w: number };
+// wakes: 当天 Hub DO 被唤醒的次数; entries: 每个入口跑了几次
+export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[] };
+
+// 外接令牌读 CF 计量 (#1106): 要 read, 切点 agent.cf.read 放行; ?prev=1 换成前一天 (UTC 日), usage 为那天的全账号用量
+export const PATH_CTX_CF = `${PATH_CTX}/cf`;
+export const CTX_CF_PREV_Q = "prev";
+// usage 查不到 (没配 CF 令牌, CF 接口出错) 时给 usageError, 不影响 sql
+export type CtxCfReport = { prev: boolean; usage?: CfUsage; usageError?: string; sql?: CfSqlReport };
