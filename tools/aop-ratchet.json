@@ -574,7 +574,8 @@
     "protocol/src/v1/overview-token.ts": "perm.check",
     "server/src/hxoa/overview-token.ts": "perm.check",
     "client/web/src/core/direct-source.ts": "写死: 直连传输层 (令牌缓存, 连, 退避, 快照缓存), 不做取舍; 能看什么由 Hub 签的令牌 (perm.check overview.token.issue) 决定",
-    "server/src/ctx/overview-token.ts": "perm.check"
+    "server/src/ctx/overview-token.ts": "perm.check",
+    "server/src/hxoa/overview-forward.ts": "overview.event.forward"
   },
   "raise": {
     "路由常量": {

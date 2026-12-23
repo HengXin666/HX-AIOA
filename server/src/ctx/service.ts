@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -9,7 +9,7 @@ import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
-import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesFor } from "./grant-points";
+import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesFor } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
 import { BRIDGE_KEEP_MS, CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
@@ -469,8 +469,11 @@ export class CtxService {
   async working(g: CtxGrant, room: string, on: boolean): Promise<void> {
     const core = this.core();
     const id = ctxSourceId(g.id);
-    if (on) core.presence.typed(room, id, await botName(core, g, room), Date.now(), CTX_WORKING_TTL_S * SECOND_MS);
+    const name = await botName(core, g, room);
+    if (on) core.presence.typed(room, id, name, Date.now(), CTX_WORKING_TTL_S * SECOND_MS);
     else core.presence.sent(room, id);
+    // Bot 工作面板 (#1115 P3): 顺带推给能直连的总览源, 不等它, 失败不影响处理中标记
+    void overviewForward(core, { events: [{ id: `${OVERVIEW_EXT_PREFIX}ctx:${g.id}`, label: name, space: room, state: on ? "working" : "idle", at: new Date().toISOString() }] }).catch(() => undefined);
   }
 
   private wake(id: string, ev: Envelope | null): boolean {

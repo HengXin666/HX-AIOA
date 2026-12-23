@@ -27,3 +27,10 @@ export type OverviewClaims = {
 export type OverviewHost = { conn: string; name: string; base: string };
 
 export type OverviewTokenReply = { token: string; exp: number; hosts: OverviewHost[] };
+
+// Hub 顺带推给 hxoad 的总览事件 (#1115 P3, hxoad POST /v1/overview/events, 推送密钥签名): 外接 Agent 等 hxoad 自己看不到的行
+export const OVERVIEW_EVENTS_PATH = "/v1/overview/events";
+export const OVERVIEW_EXT_PREFIX = "ext:";
+// 同一个 Agent 状态没变时至多这么久推一次 (处理中续期)
+export const OVERVIEW_FORWARD_MIN_MS = 60_000;
+export type OverviewEvent = { id: string; label: string; agent?: string; space?: string; state: "working" | "idle" | "quiet"; step?: string; step_title?: string; attention?: number; at: string };
