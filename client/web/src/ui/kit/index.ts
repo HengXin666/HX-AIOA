@@ -16,6 +16,7 @@ export { KitAvatarEdit } from "./avatar-edit";
 export { KitImagePicker, useKitImagePicker, type KitCrop, type KitImagePickerApi, type KitPicked, type KitPickOptions } from "./image-picker";
 export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-viewer";
 export { KitCellGrid, type KitGridCell } from "./cells";
+export { KitFlow, type KitFlowItem, type KitFlowProps, type KitFlowShow } from "./flow";
 export { KitPoster, KitPosterGrid, posterProgressText, type KitPosterBadge, type KitPosterProgress, type KitPosterQuick } from "./poster";
 export { KitAlbum, KIT_ALBUM_MAX, kitAlbumCols, type KitAlbumTile } from "./album";
 export { KitChips, KitSegment, type KitChoice } from "./picker";

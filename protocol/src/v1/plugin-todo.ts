@@ -8,6 +8,8 @@ import { MAX_BOARD_ID } from "./todo-board";
 export const TODO_PLUGIN = "hengxin666.todo";
 export const TODO_LEGACY_ID = "todo";
 export const TODO_COLL = "items";
+// 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图, 服务端插件出, 两端通用渲染
+export const TODO_FLOW_VIEW = "hengxin666.todo.flow";
 export const MAX_TODO_TITLE = 200;
 export const MAX_TODO_LEAD = 40;
 
@@ -38,11 +40,11 @@ export const TODO_FIELDS: Record<string, FieldType> = { channel: STR, title: STR
 // 清单 v2 的数据声明; 迁移旧快照时补上, 与 plugins/hengxin666.todo/plugin.json 一致 (单测校验)
 export const TODO_V2: PluginExtras = {
   api: PLUGIN_API,
-  engines: { aioa: "^2", android: ">=121", web: ">=164" },
+  engines: { aioa: "^2", android: ">=186", web: ">=240" },
   clients: ["android", "web"],
   optional: { [GH_SERVICE]: "^1" },
   permissions: [PERM_DATA_OWN],
-  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }] },
+  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }], views: [{ id: TODO_FLOW_VIEW, title: "接下来" }] },
   budget: { agentPoll: 0 },
 };
 

@@ -97,6 +97,8 @@ function nodes(c: Ctx, at: string, list: readonly ViewNode[], loud: boolean): vo
         return n.items.forEach((x, j) => (icon(c, `${here}.items[${j}]`, x.action), icon(c, `${here}.items[${j}].quick`, x.quick)));
       case "grid":
         return n.items.forEach((x, j) => icon(c, `${here}.items[${j}]`, x.action));
+      case "flow":
+        return (["check", "open", "link", "unlink"] as const).forEach((k) => icon(c, `${here}.${k}`, n[k]));
       default:
         return;
     }

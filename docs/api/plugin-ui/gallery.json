@@ -1966,6 +1966,95 @@
               },
               {
                 "t": "section",
+                "title": "KitFlow",
+                "nodes": [
+                  {
+                    "t": "flow",
+                    "items": [
+                      {
+                        "id": "design",
+                        "title": "出设计稿",
+                        "state": "next",
+                        "meta": "周一 18:00",
+                        "unlocks": 1
+                      },
+                      {
+                        "id": "front",
+                        "title": "写前端页面",
+                        "state": "wait",
+                        "after": [
+                          "design"
+                        ],
+                        "meta": "周三 · 等‘出设计稿’"
+                      },
+                      {
+                        "id": "api",
+                        "title": "写接口",
+                        "state": "next",
+                        "meta": "今天",
+                        "tone": "warning"
+                      },
+                      {
+                        "id": "join",
+                        "title": "联调",
+                        "state": "wait",
+                        "after": [
+                          "front",
+                          "api"
+                        ],
+                        "meta": "12月18日 · 等 2 项"
+                      },
+                      {
+                        "id": "live",
+                        "title": "上线",
+                        "state": "wait",
+                        "after": [
+                          "join"
+                        ],
+                        "meta": "12月23日 10:00"
+                      }
+                    ],
+                    "title": "事项",
+                    "count": "2 项可做",
+                    "graph": true,
+                    "check": {
+                      "call": "demo",
+                      "label": "完成"
+                    },
+                    "link": {
+                      "call": "demo",
+                      "label": "连线",
+                      "icon": "link"
+                    },
+                    "unlink": {
+                      "call": "demo",
+                      "label": "删除依赖",
+                      "confirm": "删除这条依赖? 后续不再等它。",
+                      "tone": "danger"
+                    }
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "依赖流 (#1104, 照 NextTodo): 事项加前置; 列表看法左侧轨道画依赖 (可做主色实线圈, 等待中轨道色虚线圈, 已完成主色实心对勾, 从可做出发的线主色), 列数超上限不画线; 关系图看法分层画布 (可做主色容器填充, 等待中白底描边, 已完成灰底划掉), 网点背景随平移缩放, 选中亮前后链其余变淡, 点 连线 依次点前置与后续加依赖, 连出环当场拒绝并列出环, 点连线确认后删除; 顶部 列表 | 关系图 分段"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "用 list 加文字 \"等 2 项\" 冒充依赖; 页面自己拼 svg 画关系; 颜色做装饰 (颜色只表示可做, 逾期, 今天到期)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"flow\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitActions",
                 "nodes": [
                   {
@@ -2535,7 +2624,7 @@
                 ]
               }
             ],
-            "badge": "47"
+            "badge": "48"
           },
           {
             "id": "slots",

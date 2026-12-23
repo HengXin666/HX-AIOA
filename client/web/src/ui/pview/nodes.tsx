@@ -8,6 +8,7 @@ import { ViewTree } from "./ViewTree";
 import { ViewAttention, ViewCards, ViewChips, ViewDigest, ViewGroup, ViewRail } from "./ViewAgent";
 import { ViewPosters } from "./ViewPosters";
 import { ViewGrid } from "./ViewGrid";
+import { ViewFlow } from "./ViewFlow";
 
 // 插件界面 (#209) 渲染器: 每种节点一一映射到 AIOA Kit 的同名件 (#214, 目录 protocol/src/v1/ui-kit.ts), 这里不再自拼样式
 
@@ -96,6 +97,8 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
       return <ViewPosters n={n} />;
     case "grid":
       return <ViewGrid n={n} />;
+    case "flow":
+      return <ViewFlow n={n} />;
     default:
       // 老客户端不认识的新节点不画 (协议只加不改)
       return null;

@@ -1,0 +1,1006 @@
+{
+ "_": "#1104 待办插件依赖流界面样例 (服务端 renderFlow 在 2026-12-11 20:00 东八区出的真界面, 生成脚本同 server 单测); 安卓 PluginViewFlowTest 解析并截图, abc 是三项一串依次完成后的界面",
+ "view": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "tabs",
+    "items": [
+     {
+      "id": "next",
+      "title": "接下来",
+      "nodes": [
+       {
+        "t": "text",
+        "text": "12月11日 星期五, 11 项可做",
+        "tone": "muted"
+       },
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加事项"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus"
+         }
+        ]
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:weekly",
+          "title": "写周报",
+          "state": "next",
+          "meta": "工作 · 今天 17:00",
+          "tone": "danger"
+         },
+         {
+          "id": "plugin-todo:veg",
+          "title": "买菜",
+          "state": "next",
+          "meta": "生活 · 今天 18:00",
+          "tone": "danger"
+         },
+         {
+          "id": "plugin-todo:vit",
+          "title": "吃维生素",
+          "state": "next",
+          "meta": "生活 · 今天 19:00",
+          "tone": "danger"
+         }
+        ],
+        "title": "已逾期",
+        "count": "3 项",
+        "check": {
+         "call": "done",
+         "label": "完成"
+        }
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:words",
+          "title": "背单词 50 个",
+          "state": "next",
+          "meta": "学习 · 今天 22:00",
+          "tone": "warning"
+         }
+        ],
+        "title": "今天",
+        "count": "1 项",
+        "check": {
+         "call": "done",
+         "label": "完成"
+        }
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:exam",
+          "title": "做一套真题",
+          "state": "next",
+          "meta": "学习 · 明天"
+         },
+         {
+          "id": "plugin-todo:lab",
+          "title": "交实验报告",
+          "state": "next",
+          "meta": "学习 · 明天"
+         },
+         {
+          "id": "plugin-todo:run",
+          "title": "跑步 5 公里",
+          "state": "next",
+          "meta": "生活 · 周一 07:00"
+         },
+         {
+          "id": "plugin-todo:design",
+          "title": "出设计稿",
+          "state": "next",
+          "meta": "网站改版 · 周一 18:00",
+          "unlocks": 1
+         },
+         {
+          "id": "plugin-todo:api",
+          "title": "写接口",
+          "state": "next",
+          "meta": "网站改版 · 周二"
+         },
+         {
+          "id": "plugin-todo:gift",
+          "title": "买生日礼物",
+          "state": "next",
+          "meta": "家人 · 周二",
+          "unlocks": 1
+         }
+        ],
+        "title": "7 天内",
+        "count": "6 项",
+        "check": {
+         "call": "done",
+         "label": "完成"
+        }
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:call",
+          "title": "给奶奶打电话",
+          "state": "next",
+          "meta": "家人 · 12月23日 19:00"
+         }
+        ],
+        "title": "以后",
+        "count": "1 项",
+        "check": {
+         "call": "done",
+         "label": "完成"
+        }
+       }
+      ]
+     },
+     {
+      "id": "area0",
+      "title": "网站改版",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘网站改版’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "网站改版"
+          }
+         }
+        ]
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:design",
+          "title": "出设计稿",
+          "state": "next",
+          "meta": "周一 18:00",
+          "unlocks": 1
+         },
+         {
+          "id": "plugin-todo:front",
+          "title": "写前端页面",
+          "state": "wait",
+          "after": [
+           "plugin-todo:design"
+          ],
+          "meta": "周三 · 等‘出设计稿’"
+         },
+         {
+          "id": "plugin-todo:api",
+          "title": "写接口",
+          "state": "next",
+          "meta": "周二"
+         },
+         {
+          "id": "plugin-todo:join",
+          "title": "联调",
+          "state": "wait",
+          "after": [
+           "plugin-todo:front",
+           "plugin-todo:api"
+          ],
+          "meta": "12月18日 · 等 2 项"
+         },
+         {
+          "id": "plugin-todo:live",
+          "title": "上线",
+          "state": "wait",
+          "after": [
+           "plugin-todo:join"
+          ],
+          "meta": "12月23日 10:00 · 等‘联调’"
+         }
+        ],
+        "title": "事项",
+        "count": "2 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       },
+       {
+        "t": "section",
+        "title": "已完成 1 项",
+        "fold": true,
+        "nodes": [
+         {
+          "t": "flow",
+          "items": [
+           {
+            "id": "plugin-todo:ref",
+            "title": "风格参考",
+            "state": "done"
+           }
+          ],
+          "check": {
+           "call": "done",
+           "label": "重新打开"
+          }
+         }
+        ]
+       }
+      ],
+      "badge": "5"
+     },
+     {
+      "id": "area1",
+      "title": "学习",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘学习’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "学习"
+          }
+         }
+        ]
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:words",
+          "title": "背单词 50 个",
+          "state": "next",
+          "meta": "今天 22:00",
+          "tone": "warning"
+         },
+         {
+          "id": "plugin-todo:exam",
+          "title": "做一套真题",
+          "state": "next",
+          "meta": "明天"
+         },
+         {
+          "id": "plugin-todo:lab",
+          "title": "交实验报告",
+          "state": "next",
+          "meta": "明天"
+         }
+        ],
+        "title": "事项",
+        "count": "3 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       }
+      ],
+      "badge": "3"
+     },
+     {
+      "id": "area2",
+      "title": "家人",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘家人’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "家人"
+          }
+         }
+        ]
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:gift",
+          "title": "买生日礼物",
+          "state": "next",
+          "meta": "周二",
+          "unlocks": 1
+         },
+         {
+          "id": "plugin-todo:party",
+          "title": "生日聚餐",
+          "state": "wait",
+          "after": [
+           "plugin-todo:gift"
+          ],
+          "meta": "12月20日 · 等‘买生日礼物’"
+         },
+         {
+          "id": "plugin-todo:call",
+          "title": "给奶奶打电话",
+          "state": "next",
+          "meta": "12月23日 19:00"
+         }
+        ],
+        "title": "事项",
+        "count": "2 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       }
+      ],
+      "badge": "3"
+     },
+     {
+      "id": "area3",
+      "title": "生活",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘生活’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "生活"
+          }
+         }
+        ]
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:veg",
+          "title": "买菜",
+          "state": "next",
+          "meta": "今天 18:00",
+          "tone": "danger"
+         },
+         {
+          "id": "plugin-todo:vit",
+          "title": "吃维生素",
+          "state": "next",
+          "meta": "今天 19:00",
+          "tone": "danger"
+         },
+         {
+          "id": "plugin-todo:run",
+          "title": "跑步 5 公里",
+          "state": "next",
+          "meta": "周一 07:00"
+         }
+        ],
+        "title": "事项",
+        "count": "3 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       }
+      ],
+      "badge": "3"
+     },
+     {
+      "id": "area4",
+      "title": "工作",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘工作’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "工作"
+          }
+         }
+        ]
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:weekly",
+          "title": "写周报",
+          "state": "next",
+          "meta": "今天 17:00",
+          "tone": "danger"
+         }
+        ],
+        "title": "事项",
+        "count": "1 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       }
+      ],
+      "badge": "1"
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "abc": [
+  {
+   "v": 1,
+   "nodes": [
+    {
+     "t": "tabs",
+     "items": [
+      {
+       "id": "next",
+       "title": "接下来",
+       "nodes": [
+        {
+         "t": "text",
+         "text": "12月11日 星期五, 1 项可做",
+         "tone": "muted"
+        },
+        {
+         "t": "form",
+         "id": "add",
+         "fields": [
+          {
+           "name": "title",
+           "label": "添加事项",
+           "type": "text",
+           "placeholder": "添加事项"
+          }
+         ],
+         "actions": [
+          {
+           "call": "add",
+           "label": "添加",
+           "icon": "plus"
+          }
+         ]
+        },
+        {
+         "t": "flow",
+         "items": [
+          {
+           "id": "plugin-todo:a",
+           "title": "A 收集需求",
+           "state": "next",
+           "meta": "三项验证",
+           "unlocks": 1
+          }
+         ],
+         "title": "无截止",
+         "count": "1 项",
+         "check": {
+          "call": "done",
+          "label": "完成"
+         }
+        }
+       ]
+      },
+      {
+       "id": "area0",
+       "title": "三项验证",
+       "nodes": [
+        {
+         "t": "form",
+         "id": "add",
+         "fields": [
+          {
+           "name": "title",
+           "label": "添加事项",
+           "type": "text",
+           "placeholder": "添加到‘三项验证’"
+          }
+         ],
+         "actions": [
+          {
+           "call": "add",
+           "label": "添加",
+           "icon": "plus",
+           "args": {
+            "area": "三项验证"
+           }
+          }
+         ]
+        },
+        {
+         "t": "flow",
+         "items": [
+          {
+           "id": "plugin-todo:a",
+           "title": "A 收集需求",
+           "state": "next",
+           "unlocks": 1
+          },
+          {
+           "id": "plugin-todo:b",
+           "title": "B 写方案",
+           "state": "wait",
+           "after": [
+            "plugin-todo:a"
+           ],
+           "meta": "等‘A 收集需求’"
+          },
+          {
+           "id": "plugin-todo:c",
+           "title": "C 实现",
+           "state": "wait",
+           "after": [
+            "plugin-todo:b"
+           ],
+           "meta": "等‘B 写方案’"
+          }
+         ],
+         "title": "事项",
+         "count": "1 项可做",
+         "graph": true,
+         "check": {
+          "call": "done",
+          "label": "完成"
+         },
+         "link": {
+          "call": "link",
+          "label": "连线",
+          "icon": "link"
+         },
+         "unlink": {
+          "call": "unlink",
+          "label": "删除依赖",
+          "confirm": "删除这条依赖? 后续不再等它。",
+          "tone": "danger"
+         },
+         "empty": "这个分区还没有待办"
+        }
+       ],
+       "badge": "3"
+      }
+     ]
+    }
+   ],
+   "refresh": {
+    "data": true
+   }
+  },
+  {
+   "v": 1,
+   "nodes": [
+    {
+     "t": "tabs",
+     "items": [
+      {
+       "id": "next",
+       "title": "接下来",
+       "nodes": [
+        {
+         "t": "text",
+         "text": "12月11日 星期五, 1 项可做",
+         "tone": "muted"
+        },
+        {
+         "t": "form",
+         "id": "add",
+         "fields": [
+          {
+           "name": "title",
+           "label": "添加事项",
+           "type": "text",
+           "placeholder": "添加事项"
+          }
+         ],
+         "actions": [
+          {
+           "call": "add",
+           "label": "添加",
+           "icon": "plus"
+          }
+         ]
+        },
+        {
+         "t": "flow",
+         "items": [
+          {
+           "id": "plugin-todo:b",
+           "title": "B 写方案",
+           "state": "next",
+           "after": [
+            "plugin-todo:a"
+           ],
+           "meta": "三项验证",
+           "unlocks": 1
+          }
+         ],
+         "title": "无截止",
+         "count": "1 项",
+         "check": {
+          "call": "done",
+          "label": "完成"
+         }
+        }
+       ]
+      },
+      {
+       "id": "area0",
+       "title": "三项验证",
+       "nodes": [
+        {
+         "t": "form",
+         "id": "add",
+         "fields": [
+          {
+           "name": "title",
+           "label": "添加事项",
+           "type": "text",
+           "placeholder": "添加到‘三项验证’"
+          }
+         ],
+         "actions": [
+          {
+           "call": "add",
+           "label": "添加",
+           "icon": "plus",
+           "args": {
+            "area": "三项验证"
+           }
+          }
+         ]
+        },
+        {
+         "t": "flow",
+         "items": [
+          {
+           "id": "plugin-todo:b",
+           "title": "B 写方案",
+           "state": "next",
+           "after": [
+            "plugin-todo:a"
+           ],
+           "unlocks": 1
+          },
+          {
+           "id": "plugin-todo:c",
+           "title": "C 实现",
+           "state": "wait",
+           "after": [
+            "plugin-todo:b"
+           ],
+           "meta": "等‘B 写方案’"
+          }
+         ],
+         "title": "事项",
+         "count": "1 项可做",
+         "graph": true,
+         "check": {
+          "call": "done",
+          "label": "完成"
+         },
+         "link": {
+          "call": "link",
+          "label": "连线",
+          "icon": "link"
+         },
+         "unlink": {
+          "call": "unlink",
+          "label": "删除依赖",
+          "confirm": "删除这条依赖? 后续不再等它。",
+          "tone": "danger"
+         },
+         "empty": "这个分区还没有待办"
+        },
+        {
+         "t": "section",
+         "title": "已完成 1 项",
+         "fold": true,
+         "nodes": [
+          {
+           "t": "flow",
+           "items": [
+            {
+             "id": "plugin-todo:a",
+             "title": "A 收集需求",
+             "state": "done"
+            }
+           ],
+           "check": {
+            "call": "done",
+            "label": "重新打开"
+           }
+          }
+         ]
+        }
+       ],
+       "badge": "2"
+      }
+     ]
+    }
+   ],
+   "refresh": {
+    "data": true
+   }
+  },
+  {
+   "v": 1,
+   "nodes": [
+    {
+     "t": "tabs",
+     "items": [
+      {
+       "id": "next",
+       "title": "接下来",
+       "nodes": [
+        {
+         "t": "text",
+         "text": "12月11日 星期五, 1 项可做",
+         "tone": "muted"
+        },
+        {
+         "t": "form",
+         "id": "add",
+         "fields": [
+          {
+           "name": "title",
+           "label": "添加事项",
+           "type": "text",
+           "placeholder": "添加事项"
+          }
+         ],
+         "actions": [
+          {
+           "call": "add",
+           "label": "添加",
+           "icon": "plus"
+          }
+         ]
+        },
+        {
+         "t": "flow",
+         "items": [
+          {
+           "id": "plugin-todo:c",
+           "title": "C 实现",
+           "state": "next",
+           "after": [
+            "plugin-todo:b"
+           ],
+           "meta": "三项验证"
+          }
+         ],
+         "title": "无截止",
+         "count": "1 项",
+         "check": {
+          "call": "done",
+          "label": "完成"
+         }
+        }
+       ]
+      },
+      {
+       "id": "area0",
+       "title": "三项验证",
+       "nodes": [
+        {
+         "t": "form",
+         "id": "add",
+         "fields": [
+          {
+           "name": "title",
+           "label": "添加事项",
+           "type": "text",
+           "placeholder": "添加到‘三项验证’"
+          }
+         ],
+         "actions": [
+          {
+           "call": "add",
+           "label": "添加",
+           "icon": "plus",
+           "args": {
+            "area": "三项验证"
+           }
+          }
+         ]
+        },
+        {
+         "t": "flow",
+         "items": [
+          {
+           "id": "plugin-todo:c",
+           "title": "C 实现",
+           "state": "next",
+           "after": [
+            "plugin-todo:b"
+           ]
+          }
+         ],
+         "title": "事项",
+         "count": "1 项可做",
+         "graph": true,
+         "check": {
+          "call": "done",
+          "label": "完成"
+         },
+         "link": {
+          "call": "link",
+          "label": "连线",
+          "icon": "link"
+         },
+         "unlink": {
+          "call": "unlink",
+          "label": "删除依赖",
+          "confirm": "删除这条依赖? 后续不再等它。",
+          "tone": "danger"
+         },
+         "empty": "这个分区还没有待办"
+        },
+        {
+         "t": "section",
+         "title": "已完成 2 项",
+         "fold": true,
+         "nodes": [
+          {
+           "t": "flow",
+           "items": [
+            {
+             "id": "plugin-todo:b",
+             "title": "B 写方案",
+             "state": "done",
+             "after": [
+              "plugin-todo:a"
+             ]
+            },
+            {
+             "id": "plugin-todo:a",
+             "title": "A 收集需求",
+             "state": "done"
+            }
+           ],
+           "check": {
+            "call": "done",
+            "label": "重新打开"
+           }
+          }
+         ]
+        }
+       ],
+       "badge": "1"
+      }
+     ]
+    }
+   ],
+   "refresh": {
+    "data": true
+   }
+  }
+ ]
+}

@@ -18,6 +18,8 @@ import {
   type ViewTimeFmt,
   type ViewTone,
   type ViewTreeNode,
+  type ViewFlowItem,
+  type ViewFlowNode,
 } from "@hx-aioa/protocol";
 
 type Opt<T> = Partial<T>;
@@ -76,6 +78,8 @@ export const ui = {
   posters: (items: ViewPoster[], empty?: string): Node<"posters"> => ({ t: "posters", items, ...(empty ? { empty } : {}) }),
   /** 1.5 (#942): 格子 (KitCellGrid), 集数 / 章节 / 签到日; label 最多 4 个字, on 高亮, tone 色点, dim 变淡。 */
   grid: (items: ViewGridCell[], opt: Opt<Pick<Node<"grid">, "title" | "note" | "empty">> = {}): Node<"grid"> => ({ t: "grid", items, ...opt }),
+  /** 1.7 (#1104): 依赖流 (KitFlow), 列表轨道与关系图; items 的 after 是组内前置的 id, 动作见 ViewFlowNode (check / open 收 id, link / unlink 收 from, to)。 */
+  flow: (items: ViewFlowItem[], opt: Opt<Omit<ViewFlowNode, "t" | "items">> = {}): ViewFlowNode => ({ t: "flow", items, ...opt }),
   /** 动作: call 回到本插件 views 的 act; icon 只用 UI_ICONS 里的名字。 */
   action: (call: string, label: string, opt: Opt<ViewAction> = {}): ViewAction => ({ call, label, ...opt }),
   /** 标签; live: 圆点跳动 (正在进行)。 */

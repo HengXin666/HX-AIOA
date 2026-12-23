@@ -104,6 +104,19 @@ sealed interface PvNode {
     // 1.4 (#909): 海报墙
     data class Posters(val items: List<PvPoster>, val empty: String? = null) : PvNode
     data class Grid(val items: List<PvGridCell>, val title: String? = null, val note: String? = null, val empty: String? = null) : PvNode
+    // 1.7 (#1104): 依赖流, 事项形状同 KitFlow 的 FlowItem (协议 ViewFlowItem)
+    data class Flow(
+        val items: List<FlowItem>,
+        val title: String? = null,
+        val count: String? = null,
+        val graph: Boolean = false,
+        val show: String = "list",
+        val empty: String? = null,
+        val check: PvAction? = null,
+        val open: PvAction? = null,
+        val link: PvAction? = null,
+        val unlink: PvAction? = null,
+    ) : PvNode
 }
 
 /** 1.2: 界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#431)。 */
