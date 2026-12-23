@@ -12,7 +12,7 @@ export const TOPIC_AGENT = { id: "ctx:ctx_topic", name: "白屏排查" };
 export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev: Ev; ch: string; now: number; me: Who; lin: Who; xm: Who; helper: Who; fresh?: boolean }) {
   const xh = { id: "user:u_xh", name: "小红" };
   const issue = "https://github.com/HengXin666/HX-AIOA/issues/831";
-  // 已结的议题: 原卡留在根 seq, 结论卡作为新消息顶一次
+  // 已结的议题: 结论消息作为新消息顶一次, 卡结单时原地重发换到结论之后的 seq (#904); 群流只画卡这一张 (#1086)
   const doneCard = ev(xm, "议题: 构建变慢", 2.9);
   const done: Topic = {
     id: doneCard.seq, room: ch, title: "构建变慢一分钟", status: "done",
@@ -49,6 +49,7 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
   ];
   const after = ev(lin, "收到, 我晚点看", 0.8);
   const end = ev(lin, "结论: 构建变慢一分钟", 0.6, { dedupeKey: topicEndKey(done.id), data: { title: "结论: 构建变慢一分钟", severity: "info", topic: done } });
+  Object.assign(doneCard, { seq: ev(xm, "", 0.6).seq, ts: end.ts });
   const topics = new Map((fresh ? [done] : [open, done]).map((t) => [t.id, t]));
   let edits: TopicEdit[] = [
     { id: 1, topic: open.id, by: "u_xm", name: "小明", at: now - 2.3 * MIN, field: "goal", before: "查登录页白屏", after: open.card.goal },

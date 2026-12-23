@@ -95,7 +95,9 @@ private val STREAM = listOf(
     Line(4521, BOT, "原因: Service Worker 缓存了旧 index.html", "12:38", inTopic = true),
     // 同一张卡改过之后同 id 新 seq 重发: 只留最新一版, 放在它自己的 seq 4541 (#904, 不钉根 seq 4512)
     Line(4530, HONG, "议题卡", "12:39", topic = WHITE.copy(card = WHITE.card.copy(now = "旧的一版"))),
-    Line(4540, LIN, "议题卡", "12:40", topic = BUILD, end = true),
+    // 结单 (#1086): 结论消息 4539, 卡同 id 重发到 4540 (已结); 群流只画卡这一张
+    Line(4539, LIN, "议题卡", "12:40", topic = BUILD, end = true),
+    Line(4540, LIN, "议题卡", "12:40", topic = BUILD),
     Line(4541, HONG, "议题卡", "12:40", topic = WHITE),
     Line(4545, MING, "发版前回归要不要再跑一遍", "12:41"),
 )
@@ -253,6 +255,7 @@ class TopicShotTest {
     // 卡在自己最新的 seq (#904 主流按时间, 结论卡之后), 只留最新一版; 收进的两条与发进议题的那条都不在群流; 结论卡在原位
     @Test fun 群流_QQ_暗色() = shot("01-stream-qq-dark", test = {
         onAllNodesWithText("登录页白屏").assertCountEquals(1)
+        onAllNodesWithText("构建慢了一分钟").assertCountEquals(1)
         onNodeWithText("2 条已收进议题, 展开").assertExists()
         onNodeWithText("我这也复现了, 控制台一堆 404").assertDoesNotExist()
         onNodeWithText("原因: Service Worker 缓存了旧 index.html").assertDoesNotExist()
@@ -304,7 +307,8 @@ class TopicShotTest {
     }
 
     @Test fun 群流排法_卡在自己seq() = assertEquals(
-        listOf(4500L, 4512L, 4520L, 4540L, WHITE.id, 4545L),
+        // 已结的 BUILD 只剩卡 (#1086), 结论消息 4539 不出
+        listOf(4500L, 4512L, 4520L, BUILD.id, WHITE.id, 4545L),
         arranged(emptySet()).map { s -> s.topic?.takeIf { !s.end }?.id ?: s.item.seq },
     )
 }

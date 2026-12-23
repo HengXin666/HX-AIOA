@@ -18,17 +18,25 @@ export function streamPos(m: Msg): number {
 // 群流的一行: 普通消息, 或一张议题卡带着开议题时从群流收进去的消息 (原消息不动, 折进卡里)
 export type StreamRow = { m: Msg; folded: Msg[] };
 
-/** 切点 ui.chat.topic.stream 的 core: 议题内消息不出; 议题卡在自己最新的 seq (调用方已按 streamPos 排好); 收进议题的群消息折进它的卡, 卡不在本地时照常显示。 */
+/**
+ * 切点 ui.chat.topic.stream 的 core: 议题内消息不出; 议题卡在自己最新的 seq (调用方已按 streamPos 排好); 收进议题的群消息折进它的卡, 卡不在本地时照常显示。
+ * 已结的议题群流只留一张卡 (#1086): 卡在本地且已结时结论消息不再单出一行 (卡结单时换到结单那一刻的 seq, 带现算的参与者与条数);
+ * 只看状态不看谁先谁后, 历史上已结的同样只剩一张; 卡不在本地时结论消息照常显示。
+ */
 export function topicStream(items: readonly Msg[]): StreamRow[] {
   const owner = new Map<number, number>();
+  const closed = new Set<number>();
   for (const m of items) {
     const t = topicKind(m) === "card" ? topicOf(m) : undefined;
-    if (t) for (const s of t.collected) owner.set(s, t.id);
+    if (!t) continue;
+    for (const s of t.collected) owner.set(s, t.id);
+    if (t.status !== "open") closed.add(t.id);
   }
   const folded = new Map<number, Msg[]>();
   const rows: StreamRow[] = [];
   for (const m of items) {
     if (inTopic(m) !== undefined) continue;
+    if (topicKind(m) === "end" && closed.has(topicOf(m)!.id)) continue;
     const to = topicKind(m) ? undefined : owner.get(m.seq);
     if (to !== undefined) {
       folded.set(to, [...(folded.get(to) ?? []), m]);
@@ -132,13 +140,12 @@ export function withRepo(links: readonly TopicLink[], repo: string | undefined):
 export const TOPIC_TONE: Record<TopicStatus, "primary" | "success" | "muted"> = { open: "primary", done: "success", dropped: "muted" };
 export const topicStatusText = (s: TopicStatus): string => TOPIC_STATUS_TEXT[s];
 
-/** 群流卡片上写什么 (切点 ui.chat.topic.card 的文案): 卡是目标与现在, 结论消息是结论; 头像行的 "N 人参与 · M 条 · 时间"。 */
+/** 群流卡片上写什么 (切点 ui.chat.topic.card 的文案, 同安卓 TopicCardView): 进行中的卡是目标与现在, 已结的卡与结论消息一样只写结论 (#1086); 头像行的 "N 人参与 · M 条 · 时间"。 */
 export function topicFace(t: Topic, kind: "card" | "end"): { lines: { label: string; text: string }[]; go: string } {
-  if (kind === "end") return { lines: [{ label: "结论", text: t.card.conclusion ?? t.card.goal }], go: "看过程" };
+  if (kind === "end" || t.status !== "open") return { lines: [{ label: "结论", text: t.card.conclusion ?? t.card.goal }], go: "看过程" };
   const lines = [{ label: "目标", text: t.card.goal }];
   if (t.card.now) lines.push({ label: "现在", text: t.card.now });
-  if (t.status !== "open" && t.card.conclusion) lines.push({ label: "结论", text: t.card.conclusion });
-  return { lines, go: t.status === "open" ? "进入议题" : "看过程" };
+  return { lines, go: "进入议题" };
 }
 
 // 参与者: 开议题的人 + 议题里与收进来的消息的发送者, 先出现的在前

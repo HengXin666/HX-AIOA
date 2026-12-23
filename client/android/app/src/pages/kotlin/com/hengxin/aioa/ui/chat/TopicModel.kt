@@ -208,6 +208,7 @@ object Topics {
     /**
      * 切点 ui.chat.topic.stream 的 core (群流怎么排, 同 docs/api/topics.md 第 1 节): 发进议题的不出现; 议题卡只留每个议题最新的一版,
      * 放在它自己的 seq (#904 主流严格按时间, 不再钉在议题根 seq); 收进议题的消息从原位置拿掉, 展开时按原顺序接在那张卡下。
+     * 已结的议题只留一张卡 (#1086, 同 Web topicStream): 卡在本地且已结时结论消息不再单出一格, 历史已结同样; 卡不在本地时结论照常。
      */
     fun <T> arrange(items: List<T>, seq: (T) -> Long, inTopic: (T) -> Boolean, cardOf: (T) -> Pair<Topic, Boolean>?, expanded: Set<Long>): List<TopicSlot<T>> {
         val shown = items.filter { !inTopic(it) }
@@ -215,11 +216,13 @@ object Topics {
         shown.forEach { m -> cardOf(m)?.takeIf { !it.second }?.let { (t) -> if (cards[t.id]?.let { seq(it) < seq(m) } != false) cards[t.id] = m } }
         val topicOf = cards.mapValues { cardOf(it.value)!!.first }
         val collected = topicOf.values.flatMapTo(HashSet()) { it.collected }
+        val closed = topicOf.filterValues { !it.open }.keys
         val bySeq = shown.associateBy(seq)
         val base = shown.filter { m ->
             val c = cardOf(m)
             when {
                 c != null && !c.second -> cards[c.first.id] === m
+                c != null -> c.first.id !in closed
                 else -> seq(m) !in collected
             }
         }
