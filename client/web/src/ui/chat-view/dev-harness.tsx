@@ -447,8 +447,17 @@ function convShot(tries = 20): void {
     }, 400);
 }
 
+// &topicback (#1088): 地址 #topic 时换成议题内页, 去掉 #topic 回群流 (同 App 路由, 群流会话卸载再挂载), 核退出议题回到原位置
+const inTopicNow = () => Q.has("topicback") && location.hash === "#topic";
+
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
+  const [inTopic, setInTopic] = useState(inTopicNow);
+  useEffect(() => {
+    const on = () => setInTopic(inTopicNow());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   const { setMode, setAccent } = useTheme();
   // 截图默认暗色 ink (与 ?mock= 入口一致), &theme=light 看浅色
   useEffect(() => {
@@ -505,7 +514,7 @@ export default function ChatHarness() {
           </Sidebar>
         </SidebarProvider>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : TOPIC === 3 && TOPICS ? <TopicView channel={CH} id={TOPICS.open} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
+      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : (TOPIC === 3 || inTopic) && TOPICS ? <TopicView channel={CH} id={TOPICS.open} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
       {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
       {ready && Q.has("palette") && (
         <Suspense fallback={null}>

@@ -111,6 +111,8 @@ internal class GroupRoom(val room: ChatRoomState) {
     // cid -> 本地气泡 id, 与反查
     private val alias = mutableMapOf<String, String>()
     private val claimed = mutableMapOf<String, String>()
+    // 这次打开已按哪个已读位置定位过 (UnreadLanding): 进议题再回来不再跳到未读线
+    var landedAt: Pair<Long, Boolean>? = null
     fun toggleThread(key: String) { if (threadOpen.remove(key) == null) threadOpen[key] = true }
 
     /** 要跳到的那条收在框里没露出来时先展开那个框; 展开了返回 true (列表重排后再跳)。 */
