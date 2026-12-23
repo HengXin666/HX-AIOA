@@ -17,7 +17,7 @@
 | 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 读 / 天 | 依据 |
 |---|---|---|---|---|---|
 | `CtxStore` 构造: 读迁移标记 `ctx_mark` | ≤2 | 0 | W | ≤2W | 估 (#1045) |
-| 第一次用到令牌: `ctx_grant` 整表进内存 (`cache()`) | G | 0 | 有外接令牌活动的唤醒 | ≤G·W | 估 (#1045) |
+| 第一次用到令牌: 读快照 `ctx_snap` 一行进内存 (`cache()`); 没有快照 (老库或超 1.5 MB) 才整表读并写快照 | 改前 G, 改后 1 | 0 (没快照那次 1) | 有外接令牌活动的唤醒 | 改前 ≤G·W, 改后 ≤W | 计划 ctx-grant-cache |
 | 桥接工作态重建 `warm()`: `bridgeRooms` + `queuedGrants` | 开着的转发 + 近 33 分钟落定的 | 0 | 推在线状态的唤醒 | 个位到几十 × W | 计划 do-rows-1043 |
 | 云 Agent 插件 boot `resume()` → `following()` | 改前: S (按接入整段扫一周发送); 改后: Gw + F | 0 | W | 改前 S·W, 改后 (Gw+F)·W | 计划 cf-rows-bridge |
 
@@ -25,25 +25,26 @@
 
 | 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
 |---|---|---|---|---|
-| 认证 `bySecret` (内存) | 0 | 每把令牌 10 分钟最多 1 (`used`) | 每个 ctx 请求 | 估 (#1045) |
+| 认证 `bySecret` (内存) | 0; 快照里 used 超 10 分钟时本次唤醒第一次碰这把按主键对库 1 | 每把令牌 10 分钟最多 1 (`used`); 只改 used 时快照最多每小时并进一次 (+1) | 每个 ctx 请求 | 计划 ctx-grant-cache |
 | `grant` / `live` / `grants` / `roomGrants` / `expired` (内存) | 0 | 0 | 每条带 @ 的消息, 每次回帖算名字 | 估 (#1045) |
 | 过滤器 `filter` (`ctx_filter` 主键) | 1 | 0 | 带过滤器的令牌每个请求 | 估 |
 | 触发接力 `causeOf` / `noteCause` (`ctx_cause` 主键) | 1 / 1 | 0 / ≤1 | 每次回帖 / 每次送达 | 估 |
-| 跨群读 `activeRooms` | Bg + 该令牌的群数 | 0 | 范围令牌每次跨群读 | 估 |
+| 跨群读 `activeRooms` | 改前 Bg, 改后该令牌开着的转发 + 该令牌的群数 | 0 | 范围令牌每次跨群读 | 计划 cf-rows-bridge |
 | 跨群读记录 `noteRead` / `reads` | 0 / ≤50 (索引 `(gid, task, at)`) | 2 / 0 | 每次跨群读 / 看执行记录 | 估 |
 | 每群对话 `session` / `saveSession` (主键) | 1 / 1 | 0 / 1 | 每次桥接转发 / 新开对话 | 估 |
-| 颁发 `add` | 0 | 3 (行 + hash 唯一索引 + uid 索引) | 每次接入 | 估 |
-| 改授权 `update` / `join` / `open` / `rekey` | 1 | 1 (rekey 另 +2 hash 索引) | 改名, 第一次接入, 重置 | 估 |
-| 吊销 `revoke` | 1 + 该令牌的触发行 | 3 + 触发行 | 每次结束 | 估 |
+| 颁发 `add` | 0 | 4 (行 + hash 唯一索引 + uid 索引 + 快照) | 每次接入 | 估 |
+| 改授权 `update` / `join` / `open` / `rekey` | 1 | 2 (行 + 快照; rekey 另 +2 hash 索引) | 改名, 第一次接入, 重置 | 估 |
+| 吊销 `revoke` | 1 + 该令牌的触发行 | 4 + 触发行 (含快照) | 每次结束 | 估 |
 
 ### 桥接转发 (`ctx_bridge`, 一行一次 @ 转发)
 
 | 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
 |---|---|---|---|---|
-| 判坑位 `busyRooms` + 排队 `queued` (主键前缀 gid) | 2Bg | 0 | 每次转发 | 估 |
-| 记转发 `bridge` (upsert) | 1 | 约 4 到 5 (行 + mid, room, 开着的部分索引) | 每次转发 | 估 |
+| 判坑位 `busyRooms` + 排队 `queued` (部分索引 `ctx_bridge_gopen`) | 改前 2Bg, 改后该令牌开着的转发 ×2 | 0 | 每次转发 | 计划 cf-rows-bridge |
+| 记转发 `bridge` (upsert) | 1 | 约 5 到 6 (行 + mid, room, 两个开着的部分索引) | 每次转发 | 估 |
 | 回调对上 `bridgeByMid` (索引 `(gateway, mid)`) | 1 | 0 | 每次回调, 进度, 盯梢 | 估 |
-| `bridgeFirst` / `bridgeDone` / `bridgeAlive` / `bridgeSeen` / `bridgeEnd` (主键前缀 gid) | Bg | 改到的行 × 约 3 (状态换部分索引) | 每次回调与盯梢 | 估 |
+| `bridgeFirst` / `bridgeDone` / `bridgeSeen` / `bridgeEnd` (部分索引 `ctx_bridge_gopen`) | 改前 Bg, 改后该令牌开着的转发 | 改到的行 × 约 4 (状态换两个部分索引) | 每次回调与盯梢 | 计划 cf-rows-bridge |
+| `bridgeAlive` (主键前缀 gid, 要碰已失败的行) | Bg | 改到的行 × 约 4 | 网关说还在跑时 | 估 |
 | `bridgeDoing` (主键) | 1 | 1 | 每次上游动态 | 估 |
 | 工作态 `bridgeRoom` | 本群开着的 + 近 33 分钟落定的 | 0 | 每次转发, 回调, 31 秒存活检查 | 计划 do-rows-1043 |
 | 执行记录 `bridgeAt` (索引 `(room, at)`) | Rr | 0 | 点开回合卡的执行记录 | 估 |

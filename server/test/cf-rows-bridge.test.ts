@@ -65,3 +65,38 @@ test("索引建在已有的发送表上, 再次唤醒不重复建", () => {
   mk();
   assert.equal(raw.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 't_sent_gat'").one().n, 1);
 });
+
+// 桥接按令牌的查询 (#1043 片6): 一把令牌一周几百行历史, 判坑位, 排队, 回调落定, 盯梢只碰开着的几行
+test("按令牌的桥接查询走开着的部分索引, 结果同改动前", async () => {
+  const { CtxStore } = await import("../src/ctx/store");
+  const raw = memSql();
+  const s = new CtxStore(raw);
+  const b = (seq: number, x: Record<string, unknown>) => ({ gid: "g1", seq, room: "r1", gateway: "gw", mid: `m${seq}`, state: "replied" as const, reason: "", at: NOW - DAY, done: NOW - DAY + MIN, ...x });
+  for (let i = 0; i < 400; i++) s.bridge(b(i, { at: NOW - 6 * DAY + i * 20 * MIN, done: NOW - 6 * DAY + i * 20 * MIN + 1000, state: i % 5 ? "replied" : "failed" }));
+  s.bridge(b(1000, { state: "forwarded", at: NOW - 5 * MIN, done: 0 }));
+  s.bridge(b(1001, { state: "forwarded", at: NOW - 4 * MIN, done: 0, room: "r2" }));
+  s.bridge(b(1002, { state: "queued", at: NOW - 3 * MIN, done: 0, room: "r3" }));
+  s.bridge(b(1003, { state: "watching", at: NOW - 20 * MIN, done: NOW - 2 * MIN, turn: "t1" }));
+  raw.exec("UPDATE ctx_bridge SET turn = 't1' WHERE seq = 1003");
+  const since = NOW - 31 * MIN;
+  const old = {
+    busy: raw.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE gid = ? AND state = 'forwarded' AND max(at, done) > ?", "g1", since).toArray().map((r) => r.room).sort(),
+    queued: raw.exec<{ seq: number }>("SELECT seq FROM ctx_bridge WHERE gid = ? AND state = 'queued' ORDER BY at, seq", "g1").toArray().map((r) => r.seq),
+    first: raw.exec<{ seq: number }>("SELECT seq FROM ctx_bridge WHERE gid = ? AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ? AND mid != '' ORDER BY at, seq LIMIT 1", "g1", "gw", "r1", NOW).toArray().map((r) => r.seq),
+  };
+  assert.deepEqual(s.busyRooms("g1", NOW).sort(), old.busy);
+  assert.deepEqual(s.queued("g1").map((r) => r.seq), old.queued);
+  assert.deepEqual([s.bridgeFirst(b(1000, { state: "forwarded", at: NOW, done: 0 })).seq], old.first);
+  assert.deepEqual(s.activeRooms("g1", NOW, () => 0).sort(), ["r1", "r2"]);
+  const plans: string[] = [];
+  for (const q of [
+    "SELECT DISTINCT room FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE gid = 'g1' AND state IN ('forwarded', 'watching', 'queued') AND state = 'forwarded'",
+    "UPDATE ctx_bridge INDEXED BY ctx_bridge_gopen SET done = 1 WHERE gid = 'g1' AND state IN ('forwarded', 'watching', 'queued') AND state = 'watching' AND turn = 't1'",
+  ]) plans.push(...raw.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${q}`).toArray().map((r) => r.detail));
+  assert.ok(plans.every((d) => !/^SCAN ctx_bridge\b/.test(d)), JSON.stringify(plans));
+  s.bridgeDone(b(1000, { state: "forwarded", at: NOW, done: 0 }), "watching", "", NOW);
+  assert.equal(s.bridgeOf("g1", 1000)?.state, "watching");
+  assert.equal(s.bridgeOf("g1", 1001)?.state, "forwarded", "别的群不动");
+  s.bridgeEnd({ ...b(1003, {}), turn: "t1" }, NOW);
+  assert.equal(s.bridgeOf("g1", 1003)?.state, "replied");
+});
