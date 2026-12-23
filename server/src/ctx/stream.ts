@@ -5,6 +5,7 @@ import {
   CTX_STREAM_MAX_WAIT_S,
   CTX_STREAM_Q,
   CTX_STREAM_SCAN,
+  CTX_OP_KIND,
   ctxOpMatches,
   ctxOpSnapWanted,
   ctxStreamMatches,
@@ -325,6 +326,8 @@ export class StreamHub {
     if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
     const sub = await this.subOf(ws);
     if (!sub) return;
+    // 只订操作状态的连接 (#1117 ctx sub): 消息一条也不会命中, 不读行不判定
+    if (sub.filter.kinds?.every((k) => k === CTX_OP_KIND)) return void this.marks.set(ws, ev.seq);
     const e = await eventOf(this.core(), sub, ev);
     this.marks.set(ws, ev.seq);
     if (e)

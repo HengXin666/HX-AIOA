@@ -87,6 +87,17 @@ test("agent 参数解析成 agents, 去掉 ctx: 前缀", () => {
   assert.deepEqual(parseCtxStreamFilter(new URLSearchParams("kind=op_state&agent=ctx:ctx_a,白泽")), { kinds: ["op_state"], agents: ["ctx_a", "白泽"] });
 });
 
+test("只订操作状态的连接收不到消息帧, 也照样收快照", async () => {
+  const t = setup();
+  const me = await t.issue("派活脚本", ["read", "send"]);
+  const frames: { t: string }[] = [];
+  const ws = { send: (x: string) => void frames.push(JSON.parse(x)), close() {}, deserializeAttachment: () => ({ ctx: me, stream: { kinds: ["op_state"] } }) } as unknown as WebSocket;
+  Object.assign(t.ctx.stream, { host: { getWebSockets: () => [ws] } });
+  t.ctx.stream.attach(ws, (await subFor(t.core, t.ctx.store.grant(me)!, { kinds: ["op_state"] }, "ws")) as StreamSub, t.core.store.head());
+  await t.say([], "大家好");
+  assert.deepEqual(frames.map((f) => f.t), ["ctx_stream_hello", "ctx_op_snap"]);
+});
+
 test("ctxOpSnapWanted 与 ctxOpMatches 同口径", () => {
   assert.equal(ctxOpSnapWanted({}), true);
   assert.equal(ctxOpSnapWanted({ kinds: ["op_state", "text"] }), true);
