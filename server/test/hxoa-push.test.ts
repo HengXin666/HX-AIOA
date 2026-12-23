@@ -320,6 +320,8 @@ test("外接令牌取总览令牌 (#1115): 只含它能用的工作区名, 只�
   const claims = JSON.parse(Buffer.from(r.token.split(".")[1] ?? "", "base64url").toString());
   assert.deepEqual([claims.acct, claims.spaces, claims.hosts, claims.exp - claims.iat], ["ctx:g1", ["HX-AIOA"], ["h.example"], 3600]);
   assert.deepEqual((await overviewTokenForAgent(t.hub, "g2", { workspaces: [], order: [], granted: false }, T0)).hosts, []);
+  const withRooms = await overviewTokenForAgent(t.hub, "g3", list, T0, ["插件开发"]);
+  assert.deepEqual(JSON.parse(Buffer.from(withRooms.token.split(".")[1] ?? "", "base64url").toString()).spaces, ["HX-AIOA", "插件开发"]);
 });
 
 test("总览转发 (#1115 P3): 推给交过公钥的 hxoad, 带推送密钥签名与 at; 状态没变 1 分钟内不重复推", async () => {

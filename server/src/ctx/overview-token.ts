@@ -7,12 +7,16 @@ import { overviewTokenForAgent } from "../hxoa/overview-token";
 import { errCtxPermMissing } from "./constants";
 import { agentWorkspaces } from "./grant-points";
 import type { CtxReq } from "./route";
+import { ctxRooms } from "./access";
+import { CtxReader } from "./view";
 
-/** GET /ctx/overview/token (#1115): 要 read; 范围同 hxaioa workspaces 能用的工作区, 1 小时只读; hxoa 插件没开时回空主机。 */
+/** GET /ctx/overview/token (#1115): 要 read; 范围是 hxaioa workspaces 能用的工作区与它能读的群 (外接 Agent 行按群名归类), 1 小时只读。 */
 export async function overviewToken(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
   if (!c.core.l2a.on(HXOA_PLUGIN)) throw new ApiFail(404, "not_found", "hxoa 插件没开");
   const hub = c.core.l2a.get(HXOA_PLUGIN) as HxoaHub;
   const list = await agentWorkspaces(c.core, { grant: c.grant, token: bearerOf(c.req) });
-  return json(await overviewTokenForAgent(hub, c.grant.id, list));
+  const rd = new CtxReader(c.core, c.grant);
+  const rooms = ctxRooms(c.core, c.grant).filter((r) => rd.sees(r)).map((r) => rd.roomName(r));
+  return json(await overviewTokenForAgent(hub, c.grant.id, list, Date.now(), rooms));
 }
