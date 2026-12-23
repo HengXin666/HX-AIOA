@@ -38,15 +38,15 @@ import kotlinx.coroutines.delay
 
 // 依赖流 (#1104, 与 Web kit/flow.tsx 同名同义, 照 NextTodo docs/ui.md 轨道与 docs/ui/graph.md): 列表看法左侧轨道画依赖, 关系图看法见 KitFlowGraph.kt
 // "可做" 用成功色 (NextTodo 主色翡翠绿只表示可做), 等待中用轨道色虚线圈, 颜色只表示状态
-internal val LANE = 24.dp
-internal val RAIL_PAD = 16.dp
-internal val DOT_R = 11.dp
+private val LANE = 24.dp
+private val RAIL_PAD = 16.dp
+private val DOT_R = 11.dp
 private val ROW_MIN = 64.dp
 private const val HOT_ALPHA = 0.65f
 private const val TITLE_SP = 16
 private const val META_SP = 13
 private const val HEAD_SP = 13
-internal const val FLASH_MS = 1600L
+private const val FLASH_MS = 1600L
 
 /** 可做, 轨道, 可做的淡底 (primary-container), 次要线色。 */
 internal data class FlowColors(val accent: Color, val rail: Color, val soft: Color, val outline: Color)
