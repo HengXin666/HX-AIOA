@@ -79,6 +79,81 @@ export function useChatScroll(count: number, older?: () => Promise<unknown> | un
   return { box, stick, onScroll, away, measure, toBottom };
 }
 
+// 退出议题回到进去前的位置 (#1088, 同安卓 ChatRoomState.list): 群流会话按群重新挂载, 离开时记下看得见的消息各离滚动区顶多远;
+// 中间去的是同一个群的议题内页, 回来才按它摆回去, 别的路径 (换群, 从列表重新进) 照旧停在未读或底部
+
+// 看得见的消息 (seq, 上沿离滚动区顶的距离), 从上往下; 第一条回来时被收进框没画出来, 就用下一条
+export type Seen = readonly (readonly [number, number])[];
+type Left = { channel: string; seen: Seen; topic: boolean };
+
+const MSG_ID = /^m-(\d+)$/;
+let left: Left | null = null;
+
+const seenIn = (box: HTMLElement): Seen => {
+  const top = box.getBoundingClientRect().top;
+  const bottom = top + box.clientHeight;
+  const out: [number, number][] = [];
+  for (const el of box.querySelectorAll<HTMLElement>("[id^='m-']")) {
+    const seq = Number(MSG_ID.exec(el.id)?.[1]);
+    const r = el.getBoundingClientRect();
+    if (seq && r.bottom > top && r.top < bottom) out.push([seq, r.top - top]);
+  }
+  return out;
+};
+
+/** 群流会话卸载时调: 记下这个群停在哪。 */
+export function leaveStream(channel: string, box: HTMLElement | null): void {
+  const seen = box ? seenIn(box) : [];
+  left = seen.length ? { channel, seen, topic: false } : null;
+}
+
+/** 议题内页挂载时调: 是从这个群的群流进来的, 退出时要回原处。 */
+export function enterTopic(channel: string): void {
+  if (left?.channel === channel) left.topic = true;
+}
+
+/** 群流会话渲染时看: 刚从这个群的议题出来就给出离开时的位置, 否则 null (不改状态, 摆回去后 dropSpot)。 */
+export function peekSpot(channel: string): Seen | null {
+  return left?.topic && left.channel === channel ? left.seen : null;
+}
+
+export function dropSpot(): void {
+  left = null;
+}
+
+// 摆回去后内容还会长 (头像, 卡片, 字体晚到): 这段时间内跟着重摆, 用户自己动了滚轮或手指就停
+const HOLD_MS = 1500;
+const USER_INPUT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+/** 摆回离开时的位置, 并在内容晚到撑高的一小段时间里逐帧保持; 返回停止保持的函数。 */
+export function holdSpot(box: HTMLElement, seen: Seen): () => void {
+  const end = performance.now() + HOLD_MS;
+  let frame = 0;
+  const tick = () => {
+    restoreSpot(box, seen);
+    frame = performance.now() < end ? requestAnimationFrame(tick) : 0;
+  };
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    for (const e of USER_INPUT) box.removeEventListener(e, stop);
+  };
+  tick();
+  for (const e of USER_INPUT) box.addEventListener(e, stop, { passive: true });
+  return stop;
+}
+
+// 把记下的那条摆回离开时的高度; 一条都没画出来时返回 false
+function restoreSpot(box: HTMLElement, seen: Seen): boolean {
+  const top = box.getBoundingClientRect().top;
+  for (const [seq, offset] of seen) {
+    const el = document.getElementById(`m-${seq}`);
+    if (!el || !box.contains(el)) continue;
+    box.scrollTop += el.getBoundingClientRect().top - top - offset;
+    return true;
+  }
+  return false;
+}
+
 /** 消息列表的滚动区与居中的列; lead 放在列外 (加载中之类的提示), float 是浮在列表上的条 (JumpPill)。群聊与云 Agent 对话共用。 */
 export function ChatScroll({ box, onScroll, lead, float, children }: { box: RefObject<HTMLDivElement | null>; onScroll: () => void; lead?: ReactNode; float?: ReactNode; children: ReactNode }) {
   return (

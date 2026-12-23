@@ -18,7 +18,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -84,6 +83,11 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     var unreadLine by mutableStateOf<String?>(null)
     /** 右上 "n 条未读"; null 不画。分隔线已在列表里时点了直接跳, 否则交给 [ChatRoomHandler.onUnreadAbove]; 跳过去或分隔线进了屏幕后界面清掉。 */
     var unreadAbove by mutableStateOf<String?>(null)
+    /** 线程的滚动位置跟着会话状态走 (#1088): 页面暂时离开 (进议题, 群设置) 再回来, 同一个 state 还停在原处, 不回到底部。 */
+    val list = LazyListState()
+    // 右下 "n 条新消息" 的数, 与已经处理过的最新一条 (回来时不再当成新到的)
+    internal var unread by mutableIntStateOf(0)
+    internal var newest: String? = null
     internal var landing by mutableStateOf<String?>(null)
     internal var target by mutableStateOf<String?>(null)
     internal val fresh = mutableStateListOf<String>()
@@ -175,24 +179,24 @@ fun ChatRoom(
     actions: @Composable RowScope.() -> Unit = {},
     subLead: (@Composable () -> Unit)? = null,
 ) {
-    val list = rememberLazyListState()
+    val list = state.list
     val scope = rememberCoroutineScope()
     val top by rememberUpdatedState(handler)
     // 翻历史: 看到最早几条之一就要上一页
-    val nearTop by remember { derivedStateOf { list.layoutInfo.totalItemsCount > 0 && (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - PREFETCH } }
+    val nearTop by remember(list) { derivedStateOf { list.layoutInfo.totalItemsCount > 0 && (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - PREFETCH } }
     LaunchedEffect(nearTop) { if (nearTop) top.onReachTop() }
-    val atBottom by remember { derivedStateOf { list.firstVisibleItemIndex <= 1 } }
-    var unread by remember { mutableIntStateOf(0) }
+    val atBottom by remember(list) { derivedStateOf { list.firstVisibleItemIndex <= 1 } }
     val newest = state.messages.lastOrNull()
-    // 新消息: 停在底部就跟上去; 往上翻着看时只记数, 回到底部钮变成 "N 条新消息"
-    LaunchedEffect(newest?.id) {
-        if (newest == null) return@LaunchedEffect
-        if (atBottom || newest.who.isMe) list.animateScrollToItem(0) else unread++
+    // 新消息: 停在底部就跟上去; 往上翻着看时只记数, 回到底部钮变成 "N 条新消息"; 离开再回来时最新一条没变就不动
+    LaunchedEffect(state, newest?.id) {
+        if (newest == null || newest.id == state.newest) return@LaunchedEffect
+        state.newest = newest.id
+        if (atBottom || newest.who.isMe) list.animateScrollToItem(0) else state.unread++
     }
-    LaunchedEffect(atBottom) { if (atBottom) unread = 0 }
+    LaunchedEffect(atBottom) { if (atBottom) state.unread = 0 }
     LaunchedEffect(state.landing) {
         val id = state.landing ?: return@LaunchedEffect
-        if (landOn(list, state.messages, id)) { unread = freshFrom(state.messages, id); state.unreadAbove = null }
+        if (landOn(list, state.messages, id)) { state.unread = freshFrom(state.messages, id); state.unreadAbove = null }
         // 做完再清: 先清会换掉这个 effect 的键, 把还在等布局的它取消掉
         state.landing = null
     }
@@ -264,7 +268,7 @@ fun ChatRoom(
                 )
                 // 画在线程之上: 空状态里的按钮 (重试) 要能点到
                 if (state.messages.isEmpty()) empty()
-                JumpToBottom(list, unread, 12.dp)
+                JumpToBottom(list, state.unread, 12.dp)
                 JumpToUnread(state.unreadAbove, 12.dp) {
                     state.unreadLine?.takeIf { id -> state.messages.any { it.id == id } }?.let(state::land) ?: handler.onUnreadAbove()
                 }

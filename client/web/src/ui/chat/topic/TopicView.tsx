@@ -17,6 +17,7 @@ import { MessageItem, PendingItem, type MessageActions } from "../../MessageItem
 import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type RowAction } from "../../chat-view";
 import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
+import { enterTopic } from "../../chat-view/ChatScroll";
 import { agentTag, CONNECT_AGENT } from "../agent-kinds";
 import { AgentConnect } from "../connect/AgentConnect";
 import { isGroupChat } from "../info/model";
@@ -57,6 +58,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
   useEffect(() => {
     load();
     topics.view(id);
+    enterTopic(channel);
     return () => topics.view(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channel, id]);

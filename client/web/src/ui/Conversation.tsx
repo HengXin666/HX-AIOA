@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
 import { AgentIcon } from "./kit";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
 import { NavLink } from "../app/nav-link";
@@ -37,6 +37,7 @@ import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
 import { ChatAgentRail, ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
+import { dropSpot, holdSpot, leaveStream, peekSpot } from "./chat-view/ChatScroll";
 import { readersLine, typingLine, workRail } from "./chat/bot-presence";
 import { useThreadCards } from "./chat/AgentWork";
 import { railRows, useAgentTalk } from "./chat/agent-rail";
@@ -109,7 +110,24 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     },
     [channel, stick],
   );
-  const jump = useUnreadJump({ items: seenItems, read: meta ? (meta.read ?? 0) : undefined, more: Boolean(thread?.more), gap: thread?.gap, synced: Boolean(thread?.synced), skip: Boolean(focus), reach, box, away, measure, toBottom });
+  // 刚从这个群的议题出来 (#1088): 摆回进去前的位置, 不停在未读或底部; 离开群流时记下停在哪
+  const [back] = useState(() => (focus ? null : peekSpot(channel)));
+  useLayoutEffect(() => {
+    const el = box.current;
+    let stop = () => undefined as void;
+    if (back && el) {
+      dropSpot();
+      stick.current = false;
+      stop = holdSpot(el, back);
+      measure();
+    }
+    return () => {
+      stop();
+      leaveStream(channel, box.current ?? el);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel]);
+  const jump = useUnreadJump({ items: seenItems, read: meta ? (meta.read ?? 0) : undefined, more: Boolean(thread?.more), gap: thread?.gap, synced: Boolean(thread?.synced), skip: Boolean(focus || back), reach, box, away, measure, toBottom });
 
   // 看得见才算读过: 页面在前台时上报, 切回来再补
   const top = thread?.items[thread.items.length - 1]?.seq ?? 0;

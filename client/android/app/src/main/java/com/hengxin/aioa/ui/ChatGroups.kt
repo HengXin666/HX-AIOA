@@ -20,6 +20,7 @@ import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.ChatDirectory
 import com.hengxin.aioa.ui.chat.ChatHistory
 import com.hengxin.aioa.ui.chat.ChatMeta
+import com.hengxin.aioa.ui.chat.GroupRoom
 import com.hengxin.aioa.ui.chat.OpenRead
 import com.hengxin.aioa.ui.chat.pageUnread
 import com.hengxin.aioa.ui.chat.plainPreview
@@ -196,6 +197,11 @@ class ChatGroups(
     // 第几次打开群: 消息列表的保存状态按次区分, 重新进群从最新一条开始
     var visit = 0
         private set
+    // 这次打开的群流会话状态 (#1088): 离开群流页 (进议题, 群设置) 时页面拆掉, 它留着, 回来接着用
+    private var stream: Pair<Int, GroupRoom>? = null
+
+    internal fun streamOf(visit: Int, make: () -> GroupRoom): GroupRoom =
+        stream?.takeIf { it.first == visit }?.second ?: make().also { stream = visit to it }
 
     fun openGroup(key: String) {
         if (open == key) return
@@ -337,6 +343,7 @@ class ChatGroups(
         val key = open
         if (key != null) messages.lastOrNull()?.let { directory.reportRead(key, it.seq) }
         open = null
+        stream = null
         page = ChatPage.CHAT
         replyTo = null
         messages.clear()
