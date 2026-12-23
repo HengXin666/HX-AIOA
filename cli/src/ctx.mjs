@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { awaitReply } from "./ctx-await.mjs";
+import { subscribe } from "./ctx-sub.mjs";
 import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
 import { BRIDGES_SUB } from "./ctx-bridges.mjs";
 import { SWAP_SUB } from "./ctx-swap.mjs";
@@ -72,6 +73,11 @@ const USAGE = `用法:
   hxaioa ctx working --room <群> [--off]
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]
                                    派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 只连一条全局流 WS 等推送, 不按秒轮询 (#1044), 断线自动重连
+  hxaioa ctx sub <Agent 名|令牌 id[,...]|all> [--room 群] [--seq n] [--follow] [--exec 命令] [--timeout 秒] [--json]
+                                   订阅 Agent 的执行 (#1117): 它在跑就等这一回合, 没在跑就等下一回合, 跑完 (done/failed) 立刻唤醒并打印回合结果 (它在起回合那条 @ 下的回复);
+                                   只挂一条全局流 WS (kind=op_state), 连上先收在跑回合快照, 重连按快照对账断线期间落定的回合 (state=settled); 不轮询, WS 不通直接退出 1;
+                                   --seq 只等那一回合 (已经回过就直接给结果); --follow 常驻, 每回合落定都唤醒一次; --exec 把一行 JSON 从 stdin 交给命令 (AIOA_CTX_AGENT/AGENT_NAME/SEQ/ROOM/STATE), 在里面派下一件;
+                                   退出码 0 跑完, 3 失败, 2 --timeout 到了, 1 令牌失效 / 看不到 / WS 不通
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id] [--file 路径 ...]
                                    --file 可写多次: 每个文件一条消息, 正文跟第一个文件走; 图片与普通文件自动判类型, 大文件按服务端给的分片传;
                                    某个文件失败只报它 (stderr, 退出码 1), 其余照发; 上限与存哪由服务端定
@@ -394,6 +400,7 @@ const SUB = {
   ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...SWAP_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
+  sub: (p, v, args) => subscribe(ready(p), v, args),
   watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => loadCtx().profiles?.[p.name]?.watchCursor, save: (watchCursor) => saveProfile(p.name, { watchCursor }) }),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };

@@ -7,7 +7,7 @@ import type { CtxMsgKind } from "./ctx";
 
 export const PATH_CTX_STREAM = `${API_V1}/ctx/stream`;
 
-// 查询参数: room / topic / from / kind 可逗号分隔多个; mention=1 只要 @ 我的
+// 查询参数: room / topic / from / kind / agent 可逗号分隔多个; mention=1 只要 @ 我的
 export const CTX_STREAM_Q = {
   cursor: "cursor",
   wait: "wait",
@@ -17,6 +17,8 @@ export const CTX_STREAM_Q = {
   from: "from",
   kind: "kind",
   mention: "mention",
+  // #1117: 只要这些 Agent (令牌 id 或名字) 的操作状态; 只收窄操作状态, 不挡消息
+  agent: "agent",
 } as const;
 
 // 补发最多回看多少条; 超过的标 gap
@@ -42,6 +44,7 @@ export type CtxStreamFilter = {
   from?: string[];
   kinds?: (CtxMsgKind | typeof CTX_OP_KIND)[];
   mentionOnly?: boolean;
+  agents?: string[];
 };
 
 // 事件契约 (#1033, 片 1/2 共用; 改动先回写 issue): topicId 只在议题里的消息有
@@ -95,7 +98,8 @@ export function parseCtxStreamFilter(q: URLSearchParams): CtxStreamFilter | stri
   const topics = csv(q.get(CTX_STREAM_Q.topic));
   const from = csv(q.get(CTX_STREAM_Q.from));
   const kinds = csv(q.get(CTX_STREAM_Q.kind));
-  if ([rooms, topics, from, kinds].some((l) => l.length > CTX_STREAM_FILTER_MAX)) return `每种条件最多 ${CTX_STREAM_FILTER_MAX} 个`;
+  const agents = csv(q.get(CTX_STREAM_Q.agent)).map((a) => a.replace(/^ctx:/, ""));
+  if ([rooms, topics, from, kinds, agents].some((l) => l.length > CTX_STREAM_FILTER_MAX)) return `每种条件最多 ${CTX_STREAM_FILTER_MAX} 个`;
   if (topics.some((t) => !/^\d+$/.test(t))) return "topic 要是议题 id (数字)";
   const bad = kinds.find((k) => !KINDS.includes(k));
   if (bad) return `kind 只能是 ${KINDS.join(", ")}`;
@@ -103,6 +107,7 @@ export function parseCtxStreamFilter(q: URLSearchParams): CtxStreamFilter | stri
   if (topics.length) out.topics = topics.map(Number);
   if (from.length) out.from = from;
   if (kinds.length) out.kinds = kinds as CtxStreamFilter["kinds"];
+  if (agents.length) out.agents = agents;
   const m = q.get(CTX_STREAM_Q.mention);
   if (m === "1" || m === "true") out.mentionOnly = true;
   return out;
@@ -121,7 +126,7 @@ export function ctxStreamMatches(e: CtxStreamEvent, f: CtxStreamFilter): boolean
 // 操作状态 (#1053): 桥接派活每次状态迁移推一帧 ctx_op, 只走 WS 实时帧, 不落库, 没有游标 (断线期间的不补, 落定状态以 ctx_bridge / 回合卡为准)
 // forwarded 已转给网关, switching 换 IP 等新出口稳定 (retryAt 后重发), delivered 送达 (via run: 网关 run.started 上游开始, #1055; reply: 首条回复到, 旧网关), unacked 订了运行事件的网关收下 CTX_OP_UNACKED_MS 还没开始 (非终态), done 回合落定, failed 失败 (reason)
 export const CTX_OP_KIND = "op_state";
-export type CtxOpPhase = "forwarded" | "switching" | "delivered" | "unacked" | "done" | "failed";
+export type CtxOpPhase = "queued" | "forwarded" | "switching" | "delivered" | "unacked" | "done" | "failed";
 export const CTX_OP_UNACKED_MS = 90_000;
 // 上游报的额度 (网关 run.failed 的 quota, #1055); resetAt 毫秒
 export type CtxOpQuota = { used?: number; total?: number; resetAt?: number };
@@ -148,9 +153,17 @@ export type CtxOpState = {
   text: string;
 };
 export type CtxOpFrame = { t: "ctx_op"; event: CtxOpState };
+// 在跑回合快照 (#1117): 收操作状态的 WS 每次连上 (含重连), 在补发前推一帧, ops 是此刻还开着的回合 (排队, 等回调, 盯梢中), 每回合一条;
+// 订阅方据此知道目标是不是正在跑, 重连后对账: 等的回合不在快照里就是断线期间落定了, 不靠轮询补
+export type CtxOpSnapFrame = { t: "ctx_op_snap"; ops: CtxOpState[]; ts: number };
+/** 这个订阅要不要快照: 和 ctxOpMatches 同一口径, 只是不看具体群。 */
+export function ctxOpSnapWanted(f: CtxStreamFilter): boolean {
+  if (f.kinds) return f.kinds.includes(CTX_OP_KIND);
+  return !f.from && !f.mentionOnly;
+}
 
 const SECOND = 1000;
-const OP_STATE_TEXT: Record<CtxOpPhase, string> = { forwarded: "已转给它", switching: "换 IP 中", delivered: "已送达", unacked: `网关收下 ${CTX_OP_UNACKED_MS / SECOND} 秒还没开始`, done: "已完成", failed: "失败" };
+const OP_STATE_TEXT: Record<CtxOpPhase, string> = { queued: "排队中", forwarded: "已转给它", switching: "换 IP 中", delivered: "已送达", unacked: `网关收下 ${CTX_OP_UNACKED_MS / SECOND} 秒还没开始`, done: "已完成", failed: "失败" };
 const OP_VIA_TEXT = { run: "上游已开始", reply: "首条回复到" } as const;
 const OP_REASON_TEXT: Record<CtxOpReason, string> = { ip: "IP 被拦", no_quota: "额度不足", network: "网络不通", send_fail: "发送失败", auth: "网关令牌失效", gone: "它已结束或过期", timeout: "超时没等到回调" };
 /** 一行人话: "[派活] 名字 #seq 失败: IP 被拦 (已换 3 次)"。 */
@@ -181,10 +194,11 @@ export function ctxOpReasonOf(x: { status?: number; message: string; rotated?: n
   return "send_fail";
 }
 
-/** 操作状态帧送不送这个订阅 (切点 ctx.stream.op 的 core): kind 指定了就要含 op_state; 没指定 kind 时 from / mention 只收窄消息, 也就不送; 指定了群就要在里面; topic 只收窄消息, 不挡操作状态。 */
+/** 操作状态帧送不送这个订阅 (切点 ctx.stream.op 的 core): kind 指定了就要含 op_state; 没指定 kind 时 from / mention 只收窄消息, 也就不送; 指定了群就要在里面; agent (#1117) 只认那些 Agent 的令牌 id 或名字; topic 只收窄消息, 不挡操作状态。 */
 export function ctxOpMatches(o: CtxOpState, f: CtxStreamFilter): boolean {
   const asked = f.kinds?.includes(CTX_OP_KIND);
   if (f.kinds && !asked) return false;
   if (!asked && (f.from || f.mentionOnly)) return false;
+  if (f.agents && !f.agents.includes(o.agent) && !f.agents.includes(o.agentName)) return false;
   return !f.rooms || f.rooms.includes(o.room);
 }
