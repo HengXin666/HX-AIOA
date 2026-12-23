@@ -225,6 +225,11 @@ export class HxoaService {
   }
 
   /** 接入列表, 只读本地表不连 hxoa。 */
+  /** 接入的地址 (总览令牌列可直连的主机, #1115 P2); 不含令牌。 */
+  bases(): { id: string; name: string; base: string }[] {
+    return this.rows().filter((r) => r.kind === HXOA_KIND_ADMIN).map((r) => ({ id: r.id, name: r.name, base: r.base }));
+  }
+
   conns(): HxoaConnRow[] {
     return this.rows().map((r) => ({ id: r.id, name: r.name, kind: r.kind, watch: r.watch !== 0, ...(r.down_at ? { down: { since: r.down_at, sent: r.down_sent !== 0 } } : {}) }));
   }
@@ -483,8 +488,8 @@ export class HxoaService {
   }
 
   /** 登记或关掉 hxoad 推送 (url 为空即关, hxoa P9); 没有推送接口的老版本回 404。 */
-  async setPush(id: string, body: { url: string; secret?: string; every?: number }): Promise<void> {
-    await this.go(id, "PUT", "/push", { body });
+  async setPush(id: string, body: { url: string; secret?: string; every?: number; overview_key?: string; overview_origins?: string[] }): Promise<{ push?: { has_overview_key?: boolean } }> {
+    return (await this.go(id, "PUT", "/push", { body })) as { push?: { has_overview_key?: boolean } };
   }
 
   async merge(id: string, tok: string): Promise<{ output: string }> {
