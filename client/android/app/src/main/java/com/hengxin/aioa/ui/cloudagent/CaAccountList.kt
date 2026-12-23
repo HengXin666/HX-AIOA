@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.Field
@@ -11,7 +12,6 @@ import com.hengxin.aioa.kit.KitInlineEdit
 import com.hengxin.aioa.kit.SectionTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,7 +145,7 @@ private fun GroupBranch(g: CaGroup, depth: Int, t: TreeCtx) {
 private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, root: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).kitClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

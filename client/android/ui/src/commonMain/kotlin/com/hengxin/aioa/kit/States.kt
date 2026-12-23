@@ -37,7 +37,8 @@ private const val STALE_ALPHA = 0.55f
 private const val HINT_SP = 13
 private const val LOADING_ROWS = 3
 private const val ROW_FADE = 0.18f
-private const val PULSE_MS = 700
+// motion.md §1.3 breathe: 一个来回 1200ms
+private const val PULSE_MS = 600
 private const val INLINE_W = 64
 private const val INLINE_H = 12
 // 胶囊骨架 (同 Web CHIP_WIDTHS 的意思): 与一排两到四字的标签相近
@@ -66,7 +67,7 @@ fun KitQuiet(text: String, modifier: Modifier = Modifier, icon: String = "inbox"
 fun KitLoading(modifier: Modifier = Modifier, rows: Int = LOADING_ROWS, height: Int? = null, inline: Boolean = false, chips: Int = 0) {
     val c = Aioa.colors
     // 减少动画时不呼吸 (截图测试也靠它: 无限动画等不到空闲)
-    val a = if (LocalReduceMotion.current) 1f else rememberInfiniteTransition().animateFloat(0.4f, 1f, infiniteRepeatable(tween(PULSE_MS), RepeatMode.Reverse)).value
+    val a = if (LocalReduceMotion.current) 1f else rememberInfiniteTransition().animateFloat(0.4f, 1f, infiniteRepeatable(tween(PULSE_MS, easing = androidx.compose.animation.core.EaseInOutSine), RepeatMode.Reverse)).value
     val shape = RoundedCornerShape(AioaShape.tag)
     if (inline) return Box(modifier.alpha(a).width(INLINE_W.dp).height(INLINE_H.dp).clip(shape).background(c.surfaceAlt))
     if (height != null) return Box(modifier.alpha(a).fillMaxWidth().height(height.dp).clip(shape).background(c.surfaceAlt))

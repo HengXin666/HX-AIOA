@@ -4,7 +4,7 @@
       "id": "hengxin666.todo",
       "name": "点子待办",
       "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-      "version": "2.9.0",
+      "version": "3.0.0",
       "icon": "list-checks",
       "tags": [
         "待办",
@@ -16,7 +16,7 @@
         "id": "hengxin666.todo",
         "name": "点子待办",
         "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-        "version": "2.9.0",
+        "version": "3.0.0",
         "api": "2",
         "server": true,
         "tenancy": {
@@ -35,8 +35,8 @@
         ],
         "engines": {
           "aioa": "^2",
-          "android": ">=121",
-          "web": ">=164"
+          "android": ">=186",
+          "web": ">=240"
         },
         "clients": [
           "android",
@@ -109,6 +109,12 @@
                 "bid": "string"
               }
             }
+          ],
+          "views": [
+            {
+              "id": "hengxin666.todo.flow",
+              "title": "接下来"
+            }
           ]
         },
         "budget": {
@@ -121,8 +127,26 @@
           "tab": "primary",
           "panels": [
             {
+              "id": "flow",
+              "title": "接下来",
+              "icon": "git-branch",
+              "size": "full",
+              "refresh": {
+                "mode": "push"
+              },
+              "items": [
+                {
+                  "id": "flow",
+                  "type": "plugin_view",
+                  "props": {
+                    "view": "hengxin666.todo.flow"
+                  }
+                }
+              ]
+            },
+            {
               "id": "todos",
-              "title": "待办",
+              "title": "看板",
               "icon": "list-checks",
               "size": "l",
               "refresh": {
@@ -157,8 +181,8 @@
       ],
       "engines": {
         "aioa": "^2",
-        "android": ">=121",
-        "web": ">=164"
+        "android": ">=186",
+        "web": ">=240"
       },
       "tenancy": {
         "audience": "all",

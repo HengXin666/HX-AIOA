@@ -1,6 +1,6 @@
 # 动效与状态呈现规范 (Apple 风格)
 
-与 `visual-principles.md` (一屏怎么有层次), `android-components.md` (每个件长什么样) 配套: 这份管 "东西怎么出现, 怎么离开, 怎么变"。目标是 iOS 的手感: 弹簧驱动, 可打断, 从来源处长出, 短。弹簧 token 在 kit `Springs.kt` (与 §1.2 数值一致), 淡入与颜色 token, 减弱开关待加 (§6.2)。本规范与 `android-components.md` §4 冲突处 (按下 "不回弹", 发送与切页 "不加动画") 以本规范为准, 那份待同步 (见文末待定)。
+与 `visual-principles.md` (一屏怎么有层次), `android-components.md` (每个件长什么样) 配套: 这份管 "东西怎么出现, 怎么离开, 怎么变"。目标是 iOS 的手感: 弹簧驱动, 可打断, 从来源处长出, 短。弹簧 token 在 kit `Springs.kt` (与 §1.2 数值一致), 页面转场, 内容替换, 行内展开, 小件进出, 错误抖动与可点按压在 kit `KitTransitions.kt` (`KitPages` `KitSwap` `kitRevealIn` `kitPopIn` `rememberKitShake` `kitClickable`, #1107; 盘点见 `motion-audit.md`), 淡入与颜色 token, 减弱开关待加 (§6.2)。本规范与 `android-components.md` §4 冲突处 (按下 "不回弹", 发送与切页 "不加动画") 以本规范为准, 那份待同步 (见文末待定)。
 
 依据 (2026-12 查阅):
 - Apple HIG Motion: 动效要有目的; 可选, 不能是传达重要信息的唯一手段; 反馈动画简短精确; App 里高频交互一般不加动效; 让人能取消动效, 不必等它播完。https://developer.apple.com/design/human-interface-guidelines/motion

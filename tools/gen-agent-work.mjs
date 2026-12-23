@@ -38,6 +38,8 @@ const CASES = [
   ["此刻进度做完了不画", { bot: { id: BOT, progress: { ...prog, state: "done" } }, cards: [] }],
   ["计划项画成 To Do: 前 done 项已做, 第 done 项正在做, 其余待做 (#827)", { bot: { id: BOT, card: card(827, 1, { step: { done: 2, total: 5, title: "写清单", items: ["读 issue", "改协议", "写清单", "补单测", "出截图"] } }) }, cards: [] }],
   ["没有卡时此刻进度的计划项也画 (#827)", { bot: { id: BOT, progress: { ...prog, step: { done: 0, total: 2, title: "跑单测", items: ["跑单测", "推分支"] } } }, cards: [] }],
+  ["第几步后面跟计划项里的步骤名, start 与上游已开始不显示 (#879)", { bot: { id: BOT, card: card(879, 5, { step: { done: 2, total: 7, items: ["读代码", "改协议", "对齐插件首页呈现", "改 Web", "改安卓", "截图", "合入"] }, ckpt: { phase: "step", text: "start", at: 5 } }) }, cards: [], live: "上游已开始" }],
+  ["真没上报步骤名时写未上报步骤名, 不摆空词 (#879)", { bot: { id: BOT, progress: { state: "working", step: { done: 2, total: 7, title: "start" }, ckpt: { phase: "step", text: "start", at: 1 }, at: 1 } }, cards: [], live: "工作中" }],
 ];
 
 const clean = (v) => JSON.parse(JSON.stringify(v));

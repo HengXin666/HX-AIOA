@@ -126,11 +126,11 @@ fun Modifier.liuliRise(): Modifier = composed {
     graphicsLayer { alpha = p; translationY = (1f - p) * LiuliMotion.RISE_DROP.toPx() }
 }
 
-/** 按压回弹 (motion.css §3): 按下 80ms 缩到 0.9, 松开 180ms spring 回来。 */
+/** 按压回弹 (motion.css §3 的 0.9 档): 按下与松开都走 press 弹簧, 中途松手以当前速度转回。 */
 fun Modifier.liuliPress(onClick: () -> Unit): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
-    val spec = if (pressed) tween<Float>(LiuliMotion.PRESS_IN_MS, easing = LiuliMotion.cssEase) else tween(LiuliMotion.PRESS_OUT_MS, easing = LiuliMotion.spring)
-    val scale by animateFloatAsState(if (pressed) LiuliMotion.PRESS_SCALE else 1f, liuliSpec(spec), label = "press")
+    // 与 pressable 同一根 press 弹簧 (#1107 统一按压), 缩放档保留琉璃图标钮的 0.9
+    val scale by animateFloatAsState(if (pressed) LiuliMotion.PRESS_SCALE else 1f, liuliSpec(KitMotion.press()), label = "press")
     graphicsLayer { scaleX = scale; scaleY = scale }
         .pointerInput(onClick) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick() }) }
 }

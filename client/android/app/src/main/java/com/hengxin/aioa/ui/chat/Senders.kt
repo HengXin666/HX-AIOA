@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.KitEntityHead
 import com.hengxin.aioa.kit.KitEntitySize
 import com.hengxin.aioa.kit.KitInlineEdit
@@ -7,7 +8,6 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -202,7 +202,7 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // 资料头一律 KitEntityHead (#535 entity-card); 点头像换头像
             KitEntityHead(info?.display ?: fallbackName, sub = if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid) {
-                SenderFace(sid, info?.display ?: fallbackName, KitEntitySize.Card.face, Modifier.clickable { if (!busy) pick() })
+                SenderFace(sid, info?.display ?: fallbackName, KitEntitySize.Card.face, Modifier.kitClickable { if (!busy) pick() })
             }
             if (info == null) {
                 KitText("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", MaterialTheme.colorScheme.outline, 13, maxLines = Int.MAX_VALUE)

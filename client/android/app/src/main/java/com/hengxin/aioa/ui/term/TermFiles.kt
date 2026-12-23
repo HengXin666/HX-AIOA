@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.KitInlineEdit
@@ -11,7 +12,6 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -172,7 +172,7 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
             items(list, key = { it.name }) { e ->
                 Box {
                     Row(
-                        Modifier.fillMaxWidth().combinedClickable(onClick = { if (e.dir) go(joinPath(path, e.name)) else if (xfer == null) download(e, false) }, onLongClick = { menu = e })
+                        Modifier.fillMaxWidth().kitClickable(onClick = { if (e.dir) go(joinPath(path, e.name)) else if (xfer == null) download(e, false) }, onLongClick = { menu = e })
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

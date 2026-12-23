@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -164,7 +164,7 @@ fun FeedTodo(text: String, alert: Boolean, wash: Modifier, modifier: Modifier = 
 @Composable
 fun FeedDeepOpen(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(modifier.clip(TAG).clickable(onClick = onClick).padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(TAG).kitClickable(onClick = onClick).padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon("external-link", c.accent, 13.dp)
         Spacer(Modifier.width(4.dp))
         KText(FeedDeep.DEEP_OPEN, c.accent, 12, weight = FontWeight.Medium)

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.KitImage
 import com.hengxin.aioa.kit.KitImageViewer
@@ -8,7 +9,6 @@ import com.hengxin.aioa.kit.GlassBox
 import com.hengxin.aioa.kit.liuliWash
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -81,11 +81,11 @@ fun FileCard(f: FileRef, fg: Color, modifier: Modifier = Modifier) {
         LaunchedEffect(f.id) { if (local == null && f.size <= AUTO_IMAGE_BYTES) fetch(false) }
         val bmp = thumb(local)
         if (bmp != null) {
-            Image(bmp, f.name, modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(SHAPE).clickable(onClick = click), contentScale = ContentScale.Fit)
+            Image(bmp, f.name, modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(SHAPE).kitClickable(onClick = click), contentScale = ContentScale.Fit)
             return
         }
     }
-    Row(modifier.liuliWash(SHAPE).clickable(onClick = click).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.liuliWash(SHAPE).kitClickable(onClick = click).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         GlassBox(EXT_BOX) { KitText(extOf(f.name), fg, 11, weight = FontWeight.Bold) }
         Column(Modifier.padding(start = 10.dp).widthIn(max = 200.dp)) {
             KitText(f.name, fg, 15, maxLines = 2)

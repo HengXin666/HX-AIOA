@@ -1,4 +1,4 @@
-import { PLUGIN_VAR_CHANNEL, PLUGIN_VAR_TITLE, demoteTab, pluginSpaceId, type PluginInstall, type PluginManifest } from "@hx-aioa/protocol";
+import { ITEM_PLUGIN_VIEW, PLUGIN_VAR_CHANNEL, PLUGIN_VAR_TITLE, demoteTab, pluginSpaceId, type PluginInstall, type PluginManifest } from "@hx-aioa/protocol";
 import { SEED_BY } from "./builtins";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
@@ -10,12 +10,20 @@ import { bumpSetup, pluginSkill } from "../agent-want";
 
 export const CODE_NOT_ALLOWED = "plugin_not_allowed";
 
+/** 工作台面板里的 plugin_view 只写 view, 是哪个插件由宿主补上 (#209, 同 widgets.ts; #1104 待办 "接下来" 面板靠它)。 */
+export function withViewPlugin<T>(space: T, id: string): T {
+  const s = space as { panels?: { items?: { type?: string; props?: Record<string, unknown> }[] }[] };
+  if (!Array.isArray(s?.panels)) return space;
+  const panels = s.panels.map((p) => (Array.isArray(p?.items) ? { ...p, items: p.items.map((it) => (it?.type === ITEM_PLUGIN_VIEW ? { ...it, props: { ...it.props, plugin: id } } : it)) } : p));
+  return { ...s, panels } as T;
+}
+
 /** 插件工作台: 按清单写入 (覆盖同 id), 返回工作台 id; 清单没有工作台就返回 undefined。 */
 export async function applySpace(core: Core, id: string, m: PluginManifest, channel: string, title: string): Promise<string | undefined> {
   if (!m.space) return undefined;
   const raw = JSON.parse(JSON.stringify(m.space).replaceAll(PLUGIN_VAR_CHANNEL, channel).replaceAll(PLUGIN_VAR_TITLE, title));
   // tab: "primary" 只给可信来源, 其余降为 auto (#139)
-  const space = trustedPlugin(core, id) ? raw : demoteTab(raw);
+  const space = withViewPlugin(trustedPlugin(core, id) ? raw : demoteTab(raw), id);
   const r = await core.spaces.put({ ...space, id: pluginSpaceId(id) }, `plugin:${id}`);
   if ("errors" in r) throw new ApiFail(400, CODE_BAD_REQUEST, `插件布局有误: ${r.errors.join("; ")}`);
   pushSpace(core, r.space);

@@ -151,6 +151,18 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
       { title: "正片 13 集", note: "看过 9 · 1 集待写回" },
     ),
   ],
+  KitFlow: () => [
+    ui.flow(
+      [
+        { id: "design", title: "出设计稿", state: "next", meta: "周一 18:00", unlocks: 1 },
+        { id: "front", title: "写前端页面", state: "wait", after: ["design"], meta: "周三 · 等\u2018出设计稿\u2019" },
+        { id: "api", title: "写接口", state: "next", meta: "今天", tone: "warning" },
+        { id: "join", title: "联调", state: "wait", after: ["front", "api"], meta: "12月18日 · 等 2 项" },
+        { id: "live", title: "上线", state: "wait", after: ["join"], meta: "12月23日 10:00" },
+      ],
+      { title: "事项", count: "2 项可做", graph: true, check: ui.action("demo", "完成"), link: ui.action("demo", "连线", { icon: "link" }), unlink: ui.action("demo", "删除依赖", { confirm: "删除这条依赖? 后续不再等它。", tone: "danger" }) },
+    ),
+  ],
   KitDigest: () => [{ t: "digest", title: "自上次查看以来", items: [ui.cell("个检查点", "4"), ui.cell("次失败", "1", "danger")], note: "来自 2 个 Agent", action: ui.action("demo", "全部标为已看", { args: { what: "已看" } }) }],
 };
 

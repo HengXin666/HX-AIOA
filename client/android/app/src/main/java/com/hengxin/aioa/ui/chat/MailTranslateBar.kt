@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,7 +96,7 @@ fun TranslateLine(m: MailItem, tr: MailTr, lang: String, run: () -> Unit, cancel
         else -> "${lang}邮件" to "翻译成中文"
     }
     Row(
-        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).combinedClickable(onClick = tap, onLongClick = { sheet = true }).padding(vertical = 4.dp),
+        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).kitClickable(onClick = tap, onLongClick = { sheet = true }).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon("languages", c.textSecondary, 15.dp)

@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.LiuliPage
 import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +131,7 @@ fun InputRow(label: String, value: String, placeholder: String = "", secret: Boo
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Text(label, c.textSecondary, HINT_SP) }
             if (secret) {
-                Box(Modifier.clip(CircleShape).clickable { reveal = !reveal }.padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Box(Modifier.clip(CircleShape).kitClickable { reveal = !reveal }.padding(horizontal = 8.dp, vertical = 2.dp)) {
                     Text(if (reveal) TEXT_HIDE else TEXT_SHOW, c.textSecondary, HINT_SP)
                 }
             }

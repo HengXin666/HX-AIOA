@@ -1,5 +1,6 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.kit.KitConfirm
@@ -8,7 +9,6 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,7 +118,7 @@ private fun SiteSection(title: String, list: List<SiteRecord>, now: Long, act: S
 private fun SiteRow(r: SiteRecord, now: Long, act: SiteRowActions) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clickable { act.open(r) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().kitClickable { act.open(r) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -130,7 +130,7 @@ private fun SiteRow(r: SiteRecord, now: Long, act: SiteRowActions) {
         }
         // 危险项在最后 (context-menu.md 第 2 节)
         KitMenuBox({ listOf(KitMenuItem("忘记记录", onClick = { act.forget(r) }), KitMenuItem(LOGOUT, danger = true, onClick = { act.logout(r) })) }, alignEnd = true) { open ->
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = open), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).kitClickable(onClick = open), contentAlignment = Alignment.Center) {
                 Icon("ellipsis", c.textSecondary, 18.dp)
             }
         }

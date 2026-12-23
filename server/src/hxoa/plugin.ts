@@ -5,7 +5,7 @@ import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { renderActivity } from "./activity-view";
 import { HXOA_ROUTES } from "./api";
 import { CardStore } from "./card-store";
-import { CARD_ASPECTS } from "./cards";
+import { CARD_ASPECTS, noteStepTitles } from "./cards";
 import { DISPATCH_ASPECTS } from "./dispatch";
 import { GRANT_ASPECTS } from "./grant-link";
 import { KB_ASPECTS } from "./kb";
@@ -161,7 +161,7 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
     [HXOA_ACTIVITY_VIEW]: {
-      render: (hub, uid) => renderActivity(hub.of(uid)),
+      render: (hub, uid) => renderActivity(hub.of(uid), Date.now(), (conn, act) => noteStepTitles(hub, conn, act)),
       act: async (hub, uid, call, args) => {
         const r = await actHxoa(hub.of(uid), call, args);
         await hub.arm();

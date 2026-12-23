@@ -139,7 +139,7 @@ object ProgressCards {
     private fun planOf(c: ProgressCard): FacePlan? {
         val s = c.step ?: return null
         val i = if (c.state == DONE) s.total else s.done
-        return FacePlan(i, s.total, s.title ?: if (i >= s.total) PLAN_DONE else "")
+        return FacePlan(i, s.total, AgentWorks.stepName(s) ?: if (i >= s.total) PLAN_DONE else AgentWorks.UNNAMED)
     }
 
     /** 同协议 ckptLineOf: 卡住的警示色排第一, 否则上一步, 再否则翻成人话的检查点。 */

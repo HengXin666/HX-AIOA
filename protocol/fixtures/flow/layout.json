@@ -1,0 +1,1244 @@
+{
+ "cases": [
+  {
+   "name": "网站改版",
+   "items": [
+    {
+     "id": "design",
+     "state": "next",
+     "after": []
+    },
+    {
+     "id": "front",
+     "state": "wait",
+     "after": [
+      "design"
+     ]
+    },
+    {
+     "id": "api",
+     "state": "next",
+     "after": []
+    },
+    {
+     "id": "join",
+     "state": "wait",
+     "after": [
+      "front",
+      "api"
+     ]
+    },
+    {
+     "id": "live",
+     "state": "wait",
+     "after": [
+      "join",
+      "design"
+     ]
+    },
+    {
+     "id": "old",
+     "state": "done",
+     "after": []
+    }
+   ],
+   "edges": [
+    {
+     "from": "design",
+     "to": "front"
+    },
+    {
+     "from": "front",
+     "to": "join"
+    },
+    {
+     "from": "api",
+     "to": "join"
+    },
+    {
+     "from": "join",
+     "to": "live"
+    }
+   ],
+   "ended": [
+    {
+     "from": "design",
+     "to": "front"
+    },
+    {
+     "from": "front",
+     "to": "join"
+    },
+    {
+     "from": "api",
+     "to": "join"
+    },
+    {
+     "from": "join",
+     "to": "live"
+    }
+   ],
+   "rail": {
+    "cols": 2,
+    "rows": [
+     {
+      "id": "design",
+      "col": 0,
+      "segs": [
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": true
+       }
+      ]
+     },
+     {
+      "id": "front",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": true
+       },
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "api",
+      "col": 1,
+      "segs": [
+       {
+        "k": "pass",
+        "lane": 0,
+        "hot": false
+       },
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": true
+       }
+      ]
+     },
+     {
+      "id": "join",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": true
+       },
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "live",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "old",
+      "col": 0,
+      "segs": []
+     }
+    ]
+   },
+   "desk": {
+    "nodes": [
+     {
+      "id": "design",
+      "layer": 0,
+      "x": 0,
+      "y": 0,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "front",
+      "layer": 1,
+      "x": 256,
+      "y": 44,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "api",
+      "layer": 0,
+      "x": 0,
+      "y": 88,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "join",
+      "layer": 2,
+      "x": 512,
+      "y": 88,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "live",
+      "layer": 3,
+      "x": 768,
+      "y": 88,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "old",
+      "layer": 0,
+      "x": 0,
+      "y": 176,
+      "w": 184,
+      "h": 60
+     }
+    ],
+    "edges": [
+     {
+      "from": "design",
+      "to": "front",
+      "pts": [
+       [
+        184,
+        30
+       ],
+       [
+        256,
+        74
+       ]
+      ]
+     },
+     {
+      "from": "front",
+      "to": "join",
+      "pts": [
+       [
+        440,
+        74
+       ],
+       [
+        512,
+        118
+       ]
+      ]
+     },
+     {
+      "from": "api",
+      "to": "join",
+      "pts": [
+       [
+        184,
+        118
+       ],
+       [
+        348,
+        162
+       ],
+       [
+        512,
+        118
+       ]
+      ]
+     },
+     {
+      "from": "join",
+      "to": "live",
+      "pts": [
+       [
+        696,
+        118
+       ],
+       [
+        768,
+        118
+       ]
+      ]
+     }
+    ],
+    "width": 952,
+    "height": 236
+   },
+   "phone": {
+    "nodes": [
+     {
+      "id": "design",
+      "layer": 0,
+      "x": 0,
+      "y": 0,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "front",
+      "layer": 1,
+      "x": 74,
+      "y": 116,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "api",
+      "layer": 0,
+      "x": 148,
+      "y": 0,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "join",
+      "layer": 2,
+      "x": 148,
+      "y": 232,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "live",
+      "layer": 3,
+      "x": 148,
+      "y": 348,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "old",
+      "layer": 0,
+      "x": 296,
+      "y": 0,
+      "w": 128,
+      "h": 60
+     }
+    ],
+    "edges": [
+     {
+      "from": "design",
+      "to": "front",
+      "pts": [
+       [
+        64,
+        60
+       ],
+       [
+        138,
+        116
+       ]
+      ]
+     },
+     {
+      "from": "front",
+      "to": "join",
+      "pts": [
+       [
+        138,
+        176
+       ],
+       [
+        212,
+        232
+       ]
+      ]
+     },
+     {
+      "from": "api",
+      "to": "join",
+      "pts": [
+       [
+        212,
+        60
+       ],
+       [
+        286,
+        146
+       ],
+       [
+        212,
+        232
+       ]
+      ]
+     },
+     {
+      "from": "join",
+      "to": "live",
+      "pts": [
+       [
+        212,
+        292
+       ],
+       [
+        212,
+        348
+       ]
+      ]
+     }
+    ],
+    "width": 424,
+    "height": 408
+   },
+   "chain": {
+    "design": [
+     "design",
+     "front",
+     "join",
+     "live"
+    ],
+    "front": [
+     "design",
+     "front",
+     "join",
+     "live"
+    ],
+    "api": [
+     "api",
+     "join",
+     "live"
+    ],
+    "join": [
+     "api",
+     "design",
+     "front",
+     "join",
+     "live"
+    ],
+    "live": [
+     "api",
+     "design",
+     "front",
+     "join",
+     "live"
+    ],
+    "old": [
+     "old"
+    ]
+   }
+  },
+  {
+   "name": "三项一串",
+   "items": [
+    {
+     "id": "a",
+     "state": "next"
+    },
+    {
+     "id": "b",
+     "state": "wait",
+     "after": [
+      "a"
+     ]
+    },
+    {
+     "id": "c",
+     "state": "wait",
+     "after": [
+      "b"
+     ]
+    }
+   ],
+   "edges": [
+    {
+     "from": "a",
+     "to": "b"
+    },
+    {
+     "from": "b",
+     "to": "c"
+    }
+   ],
+   "ended": [
+    {
+     "from": "a",
+     "to": "b"
+    },
+    {
+     "from": "b",
+     "to": "c"
+    }
+   ],
+   "rail": {
+    "cols": 1,
+    "rows": [
+     {
+      "id": "a",
+      "col": 0,
+      "segs": [
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": true
+       }
+      ]
+     },
+     {
+      "id": "b",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": true
+       },
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "c",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": false
+       }
+      ]
+     }
+    ]
+   },
+   "desk": {
+    "nodes": [
+     {
+      "id": "a",
+      "layer": 0,
+      "x": 0,
+      "y": 0,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "b",
+      "layer": 1,
+      "x": 256,
+      "y": 0,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "c",
+      "layer": 2,
+      "x": 512,
+      "y": 0,
+      "w": 184,
+      "h": 60
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "pts": [
+       [
+        184,
+        30
+       ],
+       [
+        256,
+        30
+       ]
+      ]
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "pts": [
+       [
+        440,
+        30
+       ],
+       [
+        512,
+        30
+       ]
+      ]
+     }
+    ],
+    "width": 696,
+    "height": 60
+   },
+   "phone": {
+    "nodes": [
+     {
+      "id": "a",
+      "layer": 0,
+      "x": 0,
+      "y": 0,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "b",
+      "layer": 1,
+      "x": 0,
+      "y": 116,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "c",
+      "layer": 2,
+      "x": 0,
+      "y": 232,
+      "w": 128,
+      "h": 60
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "b",
+      "pts": [
+       [
+        64,
+        60
+       ],
+       [
+        64,
+        116
+       ]
+      ]
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "pts": [
+       [
+        64,
+        176
+       ],
+       [
+        64,
+        232
+       ]
+      ]
+     }
+    ],
+    "width": 128,
+    "height": 292
+   },
+   "chain": {
+    "a": [
+     "a",
+     "b",
+     "c"
+    ],
+    "b": [
+     "a",
+     "b",
+     "c"
+    ],
+    "c": [
+     "a",
+     "b",
+     "c"
+    ]
+   }
+  },
+  {
+   "name": "露营示例",
+   "items": [
+    {
+     "id": "t",
+     "state": "next"
+    },
+    {
+     "id": "camp",
+     "state": "wait",
+     "after": [
+      "t"
+     ]
+    },
+    {
+     "id": "list",
+     "state": "wait",
+     "after": [
+      "t"
+     ]
+    },
+    {
+     "id": "buy",
+     "state": "wait",
+     "after": [
+      "list"
+     ]
+    },
+    {
+     "id": "pack",
+     "state": "wait",
+     "after": [
+      "buy"
+     ]
+    },
+    {
+     "id": "go",
+     "state": "wait",
+     "after": [
+      "camp",
+      "pack"
+     ]
+    }
+   ],
+   "edges": [
+    {
+     "from": "t",
+     "to": "camp"
+    },
+    {
+     "from": "t",
+     "to": "list"
+    },
+    {
+     "from": "camp",
+     "to": "go"
+    },
+    {
+     "from": "list",
+     "to": "buy"
+    },
+    {
+     "from": "buy",
+     "to": "pack"
+    },
+    {
+     "from": "pack",
+     "to": "go"
+    }
+   ],
+   "ended": [
+    {
+     "from": "t",
+     "to": "camp"
+    },
+    {
+     "from": "t",
+     "to": "list"
+    },
+    {
+     "from": "camp",
+     "to": "go"
+    },
+    {
+     "from": "list",
+     "to": "buy"
+    },
+    {
+     "from": "buy",
+     "to": "pack"
+    },
+    {
+     "from": "pack",
+     "to": "go"
+    }
+   ],
+   "rail": {
+    "cols": 2,
+    "rows": [
+     {
+      "id": "t",
+      "col": 0,
+      "segs": [
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": true
+       }
+      ]
+     },
+     {
+      "id": "camp",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": true
+       },
+       {
+        "k": "pass",
+        "lane": 0,
+        "hot": true
+       },
+       {
+        "k": "out",
+        "lane": 1,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "list",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": true
+       },
+       {
+        "k": "pass",
+        "lane": 1,
+        "hot": false
+       },
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "buy",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": false
+       },
+       {
+        "k": "pass",
+        "lane": 1,
+        "hot": false
+       },
+       {
+        "k": "out",
+        "lane": 0,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "pack",
+      "col": 0,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 0,
+        "hot": false
+       },
+       {
+        "k": "pass",
+        "lane": 1,
+        "hot": false
+       },
+       {
+        "k": "out",
+        "lane": 1,
+        "hot": false
+       }
+      ]
+     },
+     {
+      "id": "go",
+      "col": 1,
+      "segs": [
+       {
+        "k": "in",
+        "lane": 1,
+        "hot": false
+       }
+      ]
+     }
+    ]
+   },
+   "desk": {
+    "nodes": [
+     {
+      "id": "t",
+      "layer": 0,
+      "x": 0,
+      "y": 44,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "camp",
+      "layer": 1,
+      "x": 256,
+      "y": 0,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "list",
+      "layer": 1,
+      "x": 256,
+      "y": 88,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "buy",
+      "layer": 2,
+      "x": 512,
+      "y": 88,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "pack",
+      "layer": 3,
+      "x": 768,
+      "y": 88,
+      "w": 184,
+      "h": 60
+     },
+     {
+      "id": "go",
+      "layer": 4,
+      "x": 1024,
+      "y": 44,
+      "w": 184,
+      "h": 60
+     }
+    ],
+    "edges": [
+     {
+      "from": "t",
+      "to": "camp",
+      "pts": [
+       [
+        184,
+        74
+       ],
+       [
+        256,
+        30
+       ]
+      ]
+     },
+     {
+      "from": "t",
+      "to": "list",
+      "pts": [
+       [
+        184,
+        74
+       ],
+       [
+        256,
+        118
+       ]
+      ]
+     },
+     {
+      "from": "camp",
+      "to": "go",
+      "pts": [
+       [
+        440,
+        30
+       ],
+       [
+        604,
+        30
+       ],
+       [
+        860,
+        30
+       ],
+       [
+        1024,
+        74
+       ]
+      ]
+     },
+     {
+      "from": "list",
+      "to": "buy",
+      "pts": [
+       [
+        440,
+        118
+       ],
+       [
+        512,
+        118
+       ]
+      ]
+     },
+     {
+      "from": "buy",
+      "to": "pack",
+      "pts": [
+       [
+        696,
+        118
+       ],
+       [
+        768,
+        118
+       ]
+      ]
+     },
+     {
+      "from": "pack",
+      "to": "go",
+      "pts": [
+       [
+        952,
+        118
+       ],
+       [
+        1024,
+        74
+       ]
+      ]
+     }
+    ],
+    "width": 1208,
+    "height": 148
+   },
+   "phone": {
+    "nodes": [
+     {
+      "id": "t",
+      "layer": 0,
+      "x": 74,
+      "y": 0,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "camp",
+      "layer": 1,
+      "x": 0,
+      "y": 116,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "list",
+      "layer": 1,
+      "x": 148,
+      "y": 116,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "buy",
+      "layer": 2,
+      "x": 148,
+      "y": 232,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "pack",
+      "layer": 3,
+      "x": 148,
+      "y": 348,
+      "w": 128,
+      "h": 60
+     },
+     {
+      "id": "go",
+      "layer": 4,
+      "x": 74,
+      "y": 464,
+      "w": 128,
+      "h": 60
+     }
+    ],
+    "edges": [
+     {
+      "from": "t",
+      "to": "camp",
+      "pts": [
+       [
+        138,
+        60
+       ],
+       [
+        64,
+        116
+       ]
+      ]
+     },
+     {
+      "from": "t",
+      "to": "list",
+      "pts": [
+       [
+        138,
+        60
+       ],
+       [
+        212,
+        116
+       ]
+      ]
+     },
+     {
+      "from": "camp",
+      "to": "go",
+      "pts": [
+       [
+        64,
+        176
+       ],
+       [
+        64,
+        262
+       ],
+       [
+        64,
+        378
+       ],
+       [
+        138,
+        464
+       ]
+      ]
+     },
+     {
+      "from": "list",
+      "to": "buy",
+      "pts": [
+       [
+        212,
+        176
+       ],
+       [
+        212,
+        232
+       ]
+      ]
+     },
+     {
+      "from": "buy",
+      "to": "pack",
+      "pts": [
+       [
+        212,
+        292
+       ],
+       [
+        212,
+        348
+       ]
+      ]
+     },
+     {
+      "from": "pack",
+      "to": "go",
+      "pts": [
+       [
+        212,
+        408
+       ],
+       [
+        138,
+        464
+       ]
+      ]
+     }
+    ],
+    "width": 276,
+    "height": 524
+   },
+   "chain": {
+    "t": [
+     "buy",
+     "camp",
+     "go",
+     "list",
+     "pack",
+     "t"
+    ],
+    "camp": [
+     "camp",
+     "go",
+     "t"
+    ],
+    "list": [
+     "buy",
+     "go",
+     "list",
+     "pack",
+     "t"
+    ],
+    "buy": [
+     "buy",
+     "go",
+     "list",
+     "pack",
+     "t"
+    ],
+    "pack": [
+     "buy",
+     "go",
+     "list",
+     "pack",
+     "t"
+    ],
+    "go": [
+     "buy",
+     "camp",
+     "go",
+     "list",
+     "pack",
+     "t"
+    ]
+   }
+  }
+ ],
+ "cycles": [
+  {
+   "from": "live",
+   "to": "design",
+   "cycle": [
+    "design",
+    "front",
+    "join",
+    "live"
+   ]
+  },
+  {
+   "from": "design",
+   "to": "live",
+   "cycle": null
+  },
+  {
+   "from": "c",
+   "to": "a",
+   "cycle": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "from": "a",
+   "to": "a",
+   "cycle": [
+    "a"
+   ]
+  },
+  {
+   "from": "go",
+   "to": "t",
+   "cycle": [
+    "t",
+    "camp",
+    "go"
+   ]
+  }
+ ]
+}

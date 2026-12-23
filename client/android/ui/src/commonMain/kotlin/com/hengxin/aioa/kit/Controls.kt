@@ -1,6 +1,9 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -46,13 +49,11 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = Chip(label, se
 @Composable
 fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val c = Aioa.colors
-    // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
-    val skin = when {
-        selected -> Modifier.clip(PILL).background(c.text)
-        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
-        else -> Modifier.clip(PILL).background(c.surfaceAlt)
-    }
-    val fg = if (selected) c.background else c.text
+    // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据; 选中与取消时实心底和字色渐变 (motion.md §2 芯片: color)
+    val on by animateFloatAsState(if (selected) 1f else 0f, KitMotion.color(), label = "chip")
+    val base = if (Aioa.tokens.dark) Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL) else Modifier.clip(PILL).background(c.surfaceAlt)
+    val skin = base.background(c.text.copy(alpha = on))
+    val fg = lerp(c.text, c.background, on)
     Row(
         modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -60,7 +60,7 @@ fun FeedRelBlock(rel: FeedRel, wrong: Boolean, open: Boolean, onOpen: (Boolean) 
     val strong = rel.strong && !wrong
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            Modifier.clip(PILL).border(1.dp, c.border, PILL).clickable { onOpen(!open) }.padding(horizontal = 8.dp, vertical = 3.dp),
+            Modifier.clip(PILL).border(1.dp, c.border, PILL).kitClickable { onOpen(!open) }.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -94,7 +94,7 @@ fun FeedRelBlock(rel: FeedRel, wrong: Boolean, open: Boolean, onOpen: (Boolean) 
             // 提示占满一行 (窄屏不再剩一个字折到第二行), 按钮在下面靠右
             if (onWrong != null) Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 Paragraph(REL_WRONG_HINT, c.textSecondary, 12)
-                Row(Modifier.align(Alignment.End).clip(PANEL).clickable(onClick = onWrong).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.End).clip(PANEL).kitClickable(onClick = onWrong).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (wrong) "undo-2" else "unlink", c.text, 14.dp)
                     Spacer(Modifier.width(4.dp))
                     KText(if (wrong) REL_WRONG_UNDO else FeedRels.WRONG, c.text, 13, weight = FontWeight.Medium)
@@ -119,7 +119,7 @@ private fun BasisRow(b: FeedBasis) {
             b.text?.let { t -> Paragraph("\"$t\"", c.textSecondary, 12, maxLines = 3) }
         }
         b.url?.let { u ->
-            KText("打开", c.accent, 12, modifier = Modifier.padding(start = 8.dp).clip(PANEL).clickable { uri.openUri(u) }.padding(horizontal = 4.dp, vertical = 2.dp))
+            KText("打开", c.accent, 12, modifier = Modifier.padding(start = 8.dp).clip(PANEL).kitClickable { uri.openUri(u) }.padding(horizontal = 4.dp, vertical = 2.dp))
         }
     }
 }

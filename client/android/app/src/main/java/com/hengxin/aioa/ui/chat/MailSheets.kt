@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,7 +64,7 @@ fun VendorList(list: List<MailFacet>, pick: (String) -> Unit) {
     val context = LocalContext.current
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
         items(list, key = { it.key }) { f ->
-            Row(Modifier.fillMaxWidth().background(c.surface).clickable { pick(f.key) }.padding(horizontal = MAIL_PAD.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(c.surface).kitClickable { pick(f.key) }.padding(horizontal = MAIL_PAD.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 MailAvatar(f.from ?: f.key, f.key, 40.dp)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(f.key, c.text, 15, maxLines = 1)
