@@ -1,5 +1,5 @@
 import { topicCardKey, topicEndKey, type Envelope, type Topic } from "@hx-aioa/protocol";
-import { anchorAt, anchorStep, editValueText, linkKindOf, linkLabel, mentionsAgent, pickFrom, picked, streamPos, takenSeqs, titleFrom, topicEditLine, topicFace, topicFilter, topicStream, withRepo } from "./topic-model";
+import { anchorAt, anchorStep, editValueText, linkKindOf, linkLabel, mentionsAgent, pickFrom, picked, streamPos, takenSeqs, titleFrom, topicEditLine, topicFace, topicFilter, topicKind, topicStream, withRepo } from "./topic-model";
 
 // 议题 (#832): 群流排法, 卡上文案, 开成议题的起点与勾选
 const same = (a: unknown, b: unknown, what: string) => {
@@ -25,6 +25,14 @@ same(rows[2]!.folded.map((m) => m.seq), [2, 4], "收进的两条折进卡");
 same(rows.map((r) => r.m.seq), [...rows.map((r) => r.m.seq)].sort((a, b) => a - b), "不变量: 群流画出的行严格按 seq");
 same(topicStream([msg(2), msg(4)]).map((r) => r.m.seq), [2, 4], "卡不在本地时不藏");
 same([...takenSeqs(items)], [2, 4], "已被收走的 seq");
+
+// 已结只留一张卡 (#1086): 卡结单时换到最新 seq 并带结论, 结论消息不再单出一行; 历史已结 (结论在前, 卡在后) 同样一张; 卡不在本地时结论照常
+const done = { ...t, status: "done" as const, card: { ...t.card, conclusion: "SW 缓存" } };
+const closedRows = topicStream([msg(1), end(10, done), card(11, done)]);
+same(closedRows.map((r) => [r.m.seq, topicKind(r.m)]), [[1, null], [11, "card"]], "已结: 群流只剩卡");
+same(closedRows[1]!.folded.length, 0, "收进的消息不在本地时不折");
+same(topicStream([msg(1), end(10, done)]).map((r) => r.m.seq), [1, 10], "卡不在本地: 结论消息照常");
+same(topicStream([end(10, done), card(11, { ...t, card: { ...t.card } })]).map((r) => r.m.seq), [10, 11], "改回进行中: 上次的结论还在");
 
 // 起点与勾选: 服务端默认 anchor 5, seqs [5, 7] (6 是闲聊被去掉); 往前拖到 3, 新纳入的 3, 4 默认选中
 const cands = [1, 3, 4, 5, 6, 7];
@@ -56,6 +64,7 @@ same(withRepo([{ kind: "url", url: "https://github.com/x/y" }], "https://github.
 // 卡上文案与筛选
 same(topicFace(topic({ card: { goal: "修掉白屏", now: "已定位", refs: [] } }), "card"), { lines: [{ label: "目标", text: "修掉白屏" }, { label: "现在", text: "已定位" }], go: "进入议题" }, "进行中的卡");
 same(topicFace(topic({ status: "done", card: { goal: "g", conclusion: "改好了", refs: [] } }), "end").lines, [{ label: "结论", text: "改好了" }], "结论卡");
+same(topicFace(topic({ status: "done", card: { goal: "g", now: "n", conclusion: "改好了", refs: [] } }), "card"), { lines: [{ label: "结论", text: "改好了" }], go: "看过程" }, "已结的卡同结论卡 (#1086)");
 const list = [topic({ id: 1 }), topic({ id: 2, status: "done" }), topic({ id: 4, status: "dropped" })];
 same(topicFilter(list, "open").map((x) => x.id), [1], "进行中");
 same(topicFilter(list, "closed").map((x) => x.id), [2, 4], "已结含放弃");

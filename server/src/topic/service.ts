@@ -146,7 +146,7 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   const applied = topicApply(t, { status: req.status, conclusion: req.conclusion }, who, now);
   const out = await conclusionCard(core, { topic: applied.topic, conclusion: req.conclusion, by: who.by });
   const refs = out.refs.filter((s) => s !== t.id);
-  const data: EventData = { ...textToEventData([out.title, out.text, ...(refs.length ? [`引用 ${refs.map((s) => `#${s}`).join(" ")}`] : [])].join("\n")), topic: applied.topic };
+  const data: EventData = { ...textToEventData([out.title, out.text, ...(refs.length ? [`引用 ${refs.map((s) => `#${s}`).join(" ")}`] : [])].join("\n")), topic: fresh(core, applied.topic) };
   const card = core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
   const draft = { id: "", seq: 0, ts: now, kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, dedupeKey: topicEndKey(t.id), ...(card ? { reply: refOf(card) } : {}) } as Envelope;
   const end = await core.pipeline.ingest(draft, null);

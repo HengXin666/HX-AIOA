@@ -98,6 +98,7 @@ test("改卡留痕与回退: 每次改一项一行, 回退改回并另记一行;
 test("结议题: 状态与结论进卡, 结论作为新消息回到群流 (不在议题里), 卡变结论卡; 再结 409", async () => {
   const t = setup();
   const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏" })).id;
+  await t.post("议题里", { topic: id, from: { id: "user:u2", name: "人2", type: "user", by: "u2" } });
   const r = await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics/${id}/close`, { conclusion: "SW 缓存了旧 index.html" });
   const tp = topicOf(r);
   assert.deepEqual([tp.status, tp.card.conclusion, tp.closedBy], ["done", "SW 缓存了旧 index.html", r.body.conclusion]);
@@ -105,6 +106,9 @@ test("结议题: 状态与结论进卡, 结论作为新消息回到群流 (不�
   assert.equal(end.topic, undefined, "结论在群流");
   assert.equal(end.kind === "event" && end.data.topic?.id, id);
   assert.match(end.kind === "event" ? (end.data.summary ?? "") : "", /SW 缓存/);
+  const snap = end.kind === "event" ? end.data.topic : undefined;
+  assert.deepEqual([snap?.count, snap?.people?.length], [tp.count, tp.people?.length], "结论消息的快照带现算的条数与参与者 (#1086, 不再 0 条)");
+  assert.equal(tp.count, 1);
   const card = t.cards(id).find((e) => e.seq !== end.seq)!;
   assert.equal(card.kind === "event" && card.data.topic?.status, "done");
   assert.equal((await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics/${id}/close`, { conclusion: "再结" })).status, 409);

@@ -98,7 +98,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const card = parsed && typeof parsed === "object" ? parsed : null;
   // 回合卡 (#687): 卡自己是一张 Agent 卡, 同进度卡不画气泡, 也不再写标题行
   const turn = !!card?.face;
-  // 议题卡与结论卡 (#832): 画成卡, 不画气泡; 头部写 "开了议题" / "结了议题"
+  // 议题卡与结论卡 (#832): 画成卡, 不画气泡; 头部写 "开了议题" / "结了议题"; 已结的卡 (#1086 群流只留它) 写 "开的议题已结", 名字仍是开议题的人
   const tk = topicKind(m);
   const topic = tk ? topicOf(m) : undefined;
   const opener = tk === "card" ? topicOpenerMsg(m, topic) : null;
@@ -163,7 +163,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
               {tag}
             </Badge>
           )}
-          {tk && <span>{tk === "end" ? "结了议题" : "开了议题"}</span>}
+          {tk && <span>{tk === "end" ? "结了议题" : topic?.status === "open" ? "开了议题" : "开的议题已结"}</span>}
           <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }

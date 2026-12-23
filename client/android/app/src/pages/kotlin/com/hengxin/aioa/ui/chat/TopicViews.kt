@@ -62,8 +62,8 @@ fun TopicFaces(t: Topic, face: TopicFace) {
 }
 
 /**
- * 切点 ui.chat.topic.card 的 core: 群流里的议题卡 (end 为结论卡)。卡头 图标 + 标题 + 状态; 进行中写 目标 / 现在, 结论卡写结论;
- * 卡脚 参与者, 条数, 多久前, 右边 "进入议题 ›" (结论卡 "看过程 ›"); 有收进的消息时最下面一行 "N 条已收进议题, 展开"。
+ * 切点 ui.chat.topic.card 的 core: 群流里的议题卡 (end 为结论卡)。卡头 图标 + 标题 + 状态; 进行中写 目标 / 现在, 已结的卡与结论卡写结论;
+ * 卡脚 参与者, 条数, 多久前, 右边 "进入议题 ›" (已结 "看过程 ›", 同 Web topicFace, #1086); 有收进的消息时最下面一行 "N 条已收进议题, 展开"。
  */
 @Composable
 fun TopicCardView(t: Topic, end: Boolean, now: Long, unfolded: Boolean, onOpen: () -> Unit, onFold: () -> Unit, face: TopicFace) = Point(Topics.POINT_CARD) {
@@ -72,7 +72,7 @@ fun TopicCardView(t: Topic, end: Boolean, now: Long, unfolded: Boolean, onOpen: 
     Card(Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(if (end && t.status == TopicStatus.Done) "circle-check" else if (end) "ban" else "topic", topicTone(t.status), 18.dp)
+                Icon(if (t.open) "topic" else if (t.status == TopicStatus.Done) "circle-check" else "ban", topicTone(t.status), 18.dp)
                 Text(t.title, c.text, 15, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 2)
                 TopicStatusTag(t.status)
             }
@@ -84,7 +84,7 @@ fun TopicCardView(t: Topic, end: Boolean, now: Long, unfolded: Boolean, onOpen: 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TopicFaces(t, face)
                 Text(Topics.facts(t, now), c.textSecondary, 12, Modifier.weight(1f), maxLines = 2)
-                Text(if (end) "看过程" else "进入议题", c.accent, 13, weight = FontWeight.Medium)
+                Text(if (end || !t.open) "看过程" else "进入议题", c.accent, 13, weight = FontWeight.Medium)
                 Icon("chevron-right", c.accent, 14.dp)
             }
             if (!end && t.collected.isNotEmpty()) Row(

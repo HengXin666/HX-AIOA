@@ -72,6 +72,17 @@ class TopicModelTest {
         assertEquals(20L, open[4].under)
     }
 
+    @Test fun 已结只留一张卡_历史同样_卡不在本地时结论照常() {
+        val done = TopicSamples.build.copy(id = 20, collected = emptyList())
+        val arrange = { items: List<M> -> Topics.arrange(items, { it.seq }, { it.topic != null }, { m -> m.card?.let { it to m.end } }, emptySet()) }
+        val one = arrange(listOf(M(10), M(50, card = done, end = true), M(51, card = done)))
+        assertEquals(listOf(10L, 51L), one.map { it.item.seq })
+        assertFalse(one.last().end)
+        assertEquals(listOf(10L, 50L), arrange(listOf(M(10), M(50, card = done, end = true))).map { it.item.seq })
+        val reopened = done.copy(status = TopicStatus.Open)
+        assertEquals(listOf(50L, 51L), arrange(listOf(M(50, card = done, end = true), M(51, card = reopened))).map { it.item.seq })
+    }
+
     @Test fun 结论卡认去重键() {
         assertTrue(Topics.isEnd("topic:4513:end", 4513))
         assertFalse(Topics.isEnd("topic:4513", 4513))

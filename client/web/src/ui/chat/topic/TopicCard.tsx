@@ -35,7 +35,7 @@ export function TopicCard({ topic: t, kind, folded }: { m: Message; topic: Topic
               <WhoStack room={t.room} people={people} />
               <span className="min-w-0 truncate">
                 {topicCount(topicPeopleCount(t, people), t.count)}
-                {kind === "card" && t.status === "open" ? ` · ${topicWhen(t.last)}` : ""}
+                {kind === "card" ? ` · ${topicWhen(t.last)}` : ""}
               </span>
               <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-info" asChild data-topic-go="">
                 <NavLink href={topicHref(t.room, t.id)}>
