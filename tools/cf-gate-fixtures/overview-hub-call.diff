@@ -1,0 +1,13 @@
+diff --git a/client/web/src/ui/overview/BotBoard.tsx b/client/web/src/ui/overview/BotBoard.tsx
+index 1111111..2222222 100644
+--- a/client/web/src/ui/overview/BotBoard.tsx
++++ b/client/web/src/ui/overview/BotBoard.tsx
+@@ -1,3 +1,8 @@
+ import { Bot } from "lucide-react";
++import { api } from "../../core/auth";
++// 每 5 秒问一次服务端兜底
++export function poll(): void {
++  setInterval(() => void api("/api/v1/plugin-view/hxoa/activity"), 5000);
++}
+ export const x = 1;
+ export const y = 2;

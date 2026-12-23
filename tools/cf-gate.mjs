@@ -87,7 +87,20 @@ export function detect(files) {
       if (at.length) flags.push({ id: r.id, file, lines: at.map((l) => l.n), text: at[0].text.trim().slice(0, 120), why: r.why, fix: r.fix });
     }
   }
-  return { triggered: hits.length > 0, hits, flags };
+  return { triggered: hits.length > 0, hits, flags, blocks: forbidden(files) };
+}
+
+/** 硬规则 (#1115 P7): 某些文件里加了这类写法就红, 评审也放不过 (总览直连不许请求 Hub)。注释行不算。 */
+export function forbidden(files) {
+  const out = [];
+  for (const { filename: file, patch } of files) {
+    for (const r of RULES.forbid ?? []) {
+      if (!matches(r.globs, file)) continue;
+      const at = hunks(patch ?? "").flatMap((h) => h.lines.filter((l) => l.added && !COMMENT.test(l.text) && rx(r.re).test(l.text) && (!r.unless || !rx(r.unless).test(l.text))));
+      if (at.length) out.push(`${r.id}: ${file}:${at.map((l) => l.n).join(",")} ${at[0].text.trim().slice(0, 100)} (${r.why}; ${r.fix})`);
+    }
+  }
+  return out;
 }
 
 const lines = (body) =>
@@ -168,7 +181,7 @@ export function checkReview(notes, det) {
 /** 纯规则: 输入 PR 的改动文件 (带补丁) 与 PR 上的评论和 review。 */
 export function evaluate({ files, prNotes }) {
   const det = detect(files);
-  const problems = det.triggered ? checkReview(prNotes, det) : [];
+  const problems = [...det.blocks, ...(det.triggered ? checkReview(prNotes, det) : [])];
   return { ok: problems.length === 0, ...det, problems };
 }
 
@@ -308,6 +321,10 @@ function selfTest() {
   expect("首行不是标记不算", judge([ok(`说明\n${sampleReview({ flags: flags701 })}`)]).length, 1);
   expect("最新一条说了算", judge([ok(sampleReview({ flags: flags701 })), ok(sampleReview({ flags: flags701, verdict: "需改" }), "OWNER", 2)]).length, 1);
   expect("改了再评通过", judge([ok(sampleReview({ flags: flags701, verdict: "需改" })), ok(sampleReview({ flags: flags701 }), "OWNER", 2)]), []);
+
+  const ov = fixture("overview-hub-call.diff");
+  expect("总览里加 Hub 请求: 硬拦, 合格评审也不放", evaluate({ files: ov, prNotes: [ok(sampleReview({ flags: "- `interval-poll` `fetch`: 无" }))] }).problems.some((p) => p.startsWith("overview-hub-call: client/web/src/ui/overview/BotBoard.tsx:")), true);
+  expect("总览换令牌那一行不拦", forbidden(fixture("overview-token-ok.diff")), []);
 
   const failed = checks.filter(([, pass]) => !pass);
   for (const [name, , got, want] of failed) console.error(`失败: ${name}, 期望 ${JSON.stringify(want)}, 实际 ${JSON.stringify(got)}`);

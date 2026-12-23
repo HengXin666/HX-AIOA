@@ -70,3 +70,7 @@ D1 行写入 / 行读取 (#762) 也进每日记录与周报, 但不设目标与�
 ## 定期回看
 
 每周一看系统通知群里的周报 (或 `GET /api/v1/cf/history?days=7`): 有超线的天就按当天的 `top` 去 `GET /api/v1/cf/sql?prev=1` (只保留前一天) 或代码里找对应入口。
+
+## 总览为什么不耗额度 (#1115)
+
+Bot 工作面板 (总览页) 的数据由浏览器直连 VPS 上的 hxoad (`/v1/overview/stream`, SSE) 读, 不经 Worker / DO: 打开一次与挂一小时都是 0 个 Worker / DO 请求, 每台设备每天只为换只读令牌请求 Hub 一次 (`GET /api/v1/overview/token`)。VPS 连不上时只显示快照与时刻, 不退回 Hub 轮询。`cf-gate` 的硬规则 `overview-hub-call` (`tools/cf-gate-rules.json` 的 `forbid`) 拦下总览直连文件里新加的 Hub 请求, 额度评审也放不过。实测 (2026-12-23 20:40 到 21:40 UTC, 关着): hx-aioa 每小时 1,078 W, 1,357 DO; 拿活动页当总览时按 5 秒轮询每小时多 720 W + 720 DO。
