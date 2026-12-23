@@ -69,7 +69,7 @@ class AgentWorkTest {
     @Test
     fun 成员行次行与行尾标签() {
         val w = AgentWorks.of("ctx:a", ProgressCard(12, "Codex", "working", title = "标题", step = ProgressStep(2, 4), at = 1), null, emptyList())!!
-        assertEquals("#12 · 第 3/4 步", AgentWorks.sub(w), "次行不再写状态词")
+        assertEquals("#12 · 第 3/4 步 · 未上报步骤名", AgentWorks.sub(w), "次行不再写状态词, 没上报步骤名时明说 (#879)")
         assertEquals(0.75, w.fill!!.toDouble(), RATIO_EPS, "进度条按正在做的第 3/4 步填, 与文字一致")
         assertEquals("工作中", AgentWorks.badge(w, online = true)?.text)
         assertNull(AgentWorks.badge(w, online = false), "离线时不写工作中, 由行写离线")
