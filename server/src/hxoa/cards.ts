@@ -127,6 +127,14 @@ export async function observeAgents(core: Core, hub: HxoaHub, conn: string, obs:
   }
 }
 
+/** 活动页 (每 5 秒重取, 只在可见时) 读到的计划顺手记进步骤名缓存 (#879): 心跳不带名字的旧 hxoad 也能在工作中弹层写出这一步叫什么, 不另起请求。 */
+export function noteStepTitles(hub: HxoaHub, conn: string, act: HxoaActivity): void {
+  for (const l of act.agents) {
+    const title = l.plan?.steps[Math.min(l.plan.done, l.plan.steps.length - 1)];
+    if (title && l.plan) hub.live.stepTitle(conn, l.tok, l.plan.done, title, progressItems(l.plan.steps));
+  }
+}
+
 /** 轮询的群工作区状态加上 activity: 人话进度经切点 workspace.progress.digest (core: laneDigest), 卡点取 hxoa 还开着的第一条 attention。 */
 export function obsOfStatus(m: Mapping, s: MappingStatus, act: HxoaActivity | null): AgentObs[] {
   return s.agents.map((a) => {

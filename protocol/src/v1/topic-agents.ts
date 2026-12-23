@@ -1,4 +1,4 @@
-import { PROGRESS_STATE_LABEL, progressStepText, type ProgressCard, type ProgressState } from "./progress-card";
+import { PROGRESS_STATE_LABEL, progressStepLine, type ProgressCard, type ProgressState } from "./progress-card";
 import { CTX_MENTION_PREFIX, ctxWorkOf, type CtxWork } from "./ctx";
 import type { ViewTone } from "./plugin-view";
 
@@ -28,7 +28,7 @@ export function topicWorkersOf(typing: readonly { id: string; name: string; unti
 
 const lineOf = (c: ProgressCard): string => {
   if (c.state === "blocked") return [PROGRESS_STATE_LABEL.blocked, c.blocker].filter(Boolean).join(" · ");
-  return progressStepText(c.step) || c.act?.text || PROGRESS_STATE_LABEL[c.state];
+  return progressStepLine(c.step) || c.act?.text || PROGRESS_STATE_LABEL[c.state];
 };
 
 /** 切点 ui.chat.topic.agents 的 core: 每张卡取最新一版 (议题与 Agent 带卡那条的 seq, 点了定位), 留在跑且不太旧的, 按议题 (issue 号) 分组, 新动静的议题在前; 工作中的桥接 Agent 没在任何议题里的单列一组, 放最后。 */

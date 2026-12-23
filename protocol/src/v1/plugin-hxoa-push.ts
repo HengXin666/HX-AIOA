@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import { PROGRESS_STEP_ITEM_MAX } from "./progress-card";
 
 // hxoad 外推 (#612 P10, hxoa 侧 HengXin666/hxoa#28): 心跳每分钟一次, 令牌有变化时推事件; 请求体用登记时给的密钥签 HMAC-SHA256
 export const PATH_HXOA_PUSH = `${API_V1}/hxoa/{id}/push`;
@@ -15,7 +16,8 @@ export type HxoaTokenEventKind = (typeof HXOA_TOKEN_EVENTS)[number];
 export const HXOA_TOKEN_EVENT_LABEL: Record<HxoaTokenEventKind, string> = { created: "新建", deleted: "删除", connected: "连上", bye: "结束", offline: "掉线" };
 
 export type HxoaPushWs = { id: string; name: string; homeLib?: boolean; tokens: number; online: string[] };
-export type HxoaPushLane = { tok: string; label: string; agent?: string; ws: string; state: string; last?: number; step?: { done: number; total: number }; ckpt?: { phase: string; decision: string } };
+// stepTitle: 正在做的那步叫什么 (#879, hxoad 心跳 step_title, 旧 hxoad 不带)
+export type HxoaPushLane = { tok: string; label: string; agent?: string; ws: string; state: string; last?: number; step?: { done: number; total: number }; stepTitle?: string; ckpt?: { phase: string; decision: string } };
 export type HxoaHeartbeat = { type: "heartbeat"; at: number; server: string; publicUrl: string; workspaces: HxoaPushWs[]; lanes: HxoaPushLane[] };
 export type HxoaPushToken = { id: string; workspace: string; label: string; lastIp?: string; ops?: number };
 export type HxoaTokenEvent = { type: "token"; at: number; server: string; event: HxoaTokenEventKind; token: HxoaPushToken; workspace?: { id: string; name: string } };
@@ -73,6 +75,7 @@ function laneOf(v: unknown, at: string): HxoaPushLane {
   const o = v as Obj;
   const step = STEP_RE.exec(text(o, "step"));
   const ckpt = text(o, "ckpt");
+  const stepTitle = text(o, "step_title").trim().slice(0, PROGRESS_STEP_ITEM_MAX);
   const cut = ckpt.indexOf(CKPT_SEP);
   const last = time(o.last);
   return {
@@ -83,6 +86,7 @@ function laneOf(v: unknown, at: string): HxoaPushLane {
     state: text(o, "state"),
     ...(last !== undefined ? { last } : {}),
     ...(step ? { step: { done: Math.min(Number(step[1]), Number(step[2])), total: Number(step[2]) } } : {}),
+    ...(step && stepTitle ? { stepTitle } : {}),
     ...(ckpt ? { ckpt: cut < 0 ? { phase: ckpt, decision: "" } : { phase: ckpt.slice(0, cut), decision: ckpt.slice(cut + CKPT_SEP.length) } } : {}),
   };
 }

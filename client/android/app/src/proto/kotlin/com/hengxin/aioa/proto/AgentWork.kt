@@ -25,7 +25,7 @@ data class TodoWindow(val items: List<AgentTodo>, val before: Int, val after: In
 
 /**
  * 一行的显示模型 (同协议 AgentWork): title 是 "#12 标题", 没有 issue 时是当前那步, 检查点或分支; state 的 key 是进度卡状态;
- * step 是 "第 2/5 步", ratio 是协议的已完成比例 (done/total, 与样例逐例核对); fill 是安卓进度条填到哪 (正在做的第 n 步 n/m, 与 step 文字一致, #823 评审); note 是卡点, 最近检查点或此刻动态; line 是 "#12 · 第 2/5 步 · 工作中"; todo 是计划各项 (#827, 没上报计划项时为空); fresh 是服务端此刻的 hxoa 心跳 (不是卡)。
+ * step 是 "第 2/5 步 · 步骤名" (#879, 没上报名字写未上报步骤名), ratio 是协议的已完成比例 (done/total, 与样例逐例核对); fill 是安卓进度条填到哪 (正在做的第 n 步 n/m, 与 step 文字一致, #823 评审); note 是卡点, 最近检查点或此刻动态; line 是 "#12 · 第 2/5 步 · 工作中"; todo 是计划各项 (#827, 没上报计划项时为空); fresh 是服务端此刻的 hxoa 心跳 (不是卡)。
  */
 data class AgentWork(
     val title: String,
@@ -36,7 +36,6 @@ data class AgentWork(
     val issue: Int? = null,
     val url: String? = null,
     val step: String? = null,
-    val stepTitle: String? = null,
     val ratio: Float? = null,
     val fill: Float? = null,
     val note: String? = null,
@@ -60,26 +59,46 @@ object AgentWorks {
 
     fun of(c: ProgressCard): AgentProgress = AgentProgress(c.state, c.issue, c.title, c.url, c.step, c.branch, c.pr, c.ckpt, c.blocker, c.at)
 
+    // 同协议 PROGRESS_EMPTY_WORDS / PROGRESS_STEP_UNNAMED (#879): 只说状态的空词不当步骤名, 标题或动态; 没名字时明说
+    private val EMPTY_WORDS = setOf("start", "started", "step", "doing", "working", "running", "done", "开工", "开始", "工作中", "进行中", "在做", "上游已开始", "首条回复到")
+    const val UNNAMED = "未上报步骤名"
+
+    /** 同协议 isEmptyWord。 */
+    fun isEmptyWord(s: String?): Boolean = s.isNullOrBlank() || s.trim().lowercase() in EMPTY_WORDS
+
+    /** 同协议 stepNameOf: 上报的步骤名, 没有就取计划项里正在做的那项; 空词不算。 */
+    fun stepName(s: ProgressStep?): String? {
+        if (s == null) return null
+        val item = s.items?.takeIf { it.isNotEmpty() }?.let { it[minOf(s.done, it.size - 1)] }
+        return listOf(s.title, item).map { it?.trim() }.firstOrNull { !isEmptyWord(it) }
+    }
+
     /** 同协议 progressStepText (不带步骤标题): "第 n/m 步", n 是正在做的那步; 没有计划为空串。 */
     fun stepText(s: ProgressStep?): String = if (s == null || s.total <= 0) "" else "第 ${minOf(s.done + 1, s.total)}/${s.total} 步"
+
+    /** 同协议 progressStepLine: "第 n/m 步 · 步骤名", 没名字写未上报步骤名; 没有计划为空串。 */
+    fun stepLine(s: ProgressStep?): String = stepText(s).let { if (it.isEmpty()) it else "$it$SEP${stepName(s) ?: UNNAMED}" }
 
     /** 同协议 agentWorkBusy: 在做与需要你看算在干活, 胶囊里没在线动态也列出它。 */
     fun busy(w: AgentWork): Boolean = w.key == WORKING || w.key == BLOCKED
 
     private fun line(c: AgentProgress, live: String?): AgentWork {
         val s = c.step
-        val step = stepText(s)
-        val ck = c.ckpt
-        val ckText = ck?.let { k -> ProgressCards.phaseText(k.phase).let { p -> "$p: ${k.text.ifEmpty { p }}" } }
+        val step = stepLine(s)
+        val name = stepName(s)
+        val ckh = c.ckpt?.let { ProgressCards.ckptHuman(it.phase, it.text) }?.takeUnless { isEmptyWord(it.second) }
+        val ckText = ckh?.let { "${it.first}: ${it.second}" }
+        val liveText = live?.takeUnless { isEmptyWord(it) }?.trim()
         val tag = ProgressCards.tag(c.state)
         val n = c.issue
-        val title = if (n != null) c.title?.let { "#$n $it" } ?: "#$n" else s?.title?.ifEmpty { null } ?: ck?.text?.ifEmpty { null } ?: c.branch ?: tag.text
-        val raw = c.blocker ?: ckText ?: live?.trim()?.ifEmpty { null }
-        val note = raw?.takeUnless { n == null && (it == title || it.endsWith(": $title")) }
+        val title = if (n != null) c.title?.let { "#$n $it" } ?: "#$n" else name ?: ckh?.second ?: c.branch ?: liveText ?: UNNAMED
+        val raw = c.blocker ?: ckText ?: liveText
+        fun same(x: String, y: String?) = y != null && (x == y || x.endsWith(": $y"))
+        val note = raw?.takeUnless { same(it, name) || (n == null && same(it, title)) }
         return AgentWork(
             title, c.state, tag, listOf(n?.let { "#$it" }.orEmpty(), step, tag.text).filter { it.isNotEmpty() }.joinToString(SEP), c.at,
             issue = n, url = c.url,
-            step = step.ifEmpty { null }, stepTitle = s?.title?.takeIf { step.isNotEmpty() && it.isNotEmpty() && it != title },
+            step = step.ifEmpty { null },
             ratio = s?.takeIf { step.isNotEmpty() }?.let { minOf(it.done, it.total).toFloat() / it.total },
             fill = s?.takeIf { step.isNotEmpty() }?.let { minOf(it.done + 1, it.total).toFloat() / it.total },
             note = note, pr = c.pr,
@@ -117,11 +136,17 @@ object AgentWorks {
         return progress?.takeIf { it.state != DONE }?.let { line(it, live).copy(fresh = true) }
     }
 
-    /** 成员行次行 (同 Web AgentWorkSub): "#12 · 第 3/4 步"; 没有 issue 时 "第 3/4 步 · 当前那步"; 状态只在行尾标签说一次。 */
+    /** 成员行次行 (同 Web AgentWorkSub): "#12 · 第 3/4 步 · 步骤名" (#879); 没有计划时补上标题; 状态只在行尾标签说一次。 */
     fun sub(w: AgentWork): String {
         val head = w.line.removeSuffix(w.state.text).trimEnd().removeSuffix("·").trimEnd()
-        return if (w.issue != null) head else listOf(head, w.title).filter { it.isNotEmpty() }.joinToString(SEP)
+        return if (w.issue != null || head.contains(w.title)) head else listOf(head, w.title).filter { it.isNotEmpty() }.joinToString(SEP)
     }
+
+    /** 弹层行要不要单写标题 (同 Web AgentWorkDetail): 没 issue 且标题就是步骤名时不重复。 */
+    fun showTitle(w: AgentWork): Boolean = w.issue != null || w.step?.endsWith(w.title) != true
+
+    /** 没进度的行 (同 Web railSub): 此刻动态; 只有空词时写未上报步骤名 (#879)。 */
+    fun railSub(live: String): String = if (isEmptyWord(live)) UNNAMED else live
 
     /** 成员行尾标签 (同 Web agentWorkBadge): 需要你看与此刻进度一直显示, 其余在线时显示状态词; 离线返回 null, 由调用方写离线 (卡已经旧了)。 */
     fun badge(w: AgentWork, online: Boolean): FaceTag? = w.state.takeIf { w.key == BLOCKED || online || w.fresh }

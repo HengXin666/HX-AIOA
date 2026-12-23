@@ -80,22 +80,22 @@ fun AgentWorkBar(w: AgentWork, modifier: Modifier = Modifier, offline: Boolean =
     Box(modifier.width(BAR_W)) { ProgressBar(r, tone.color(Aioa.colors.text)) }
 }
 
-/** 弹层一行的下半: #N 标题 (最多两行, 点了开 issue), 细进度条与第 n/m 步, 有 PR 时行尾 #PR (点了开 PR); 有计划项时下面是 To Do 清单 (#827, 代替当前那步一行), 最下一行最近检查点或此刻动态。 */
+/** 弹层一行的下半: #N 标题 (最多两行, 点了开 issue; 没 issue 且标题就是步骤名时不重复), 细进度条与 "第 n/m 步 · 步骤名" (#879), 有 PR 时行尾 #PR (点了开 PR); 有计划项时下面是 To Do 清单 (#827, 代替当前那步一行), 最下一行最近检查点或此刻动态。 */
 @Composable
 fun AgentWorkDetail(w: AgentWork) {
     val c = Aioa.colors
     val uri = LocalUriHandler.current
     Point(AgentWorks.POINT) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(w.title, c.text, 13, w.url?.let { u -> Modifier.pointerTap { uri.openUri(u) } } ?: Modifier, weight = FontWeight.Medium, maxLines = 2)
+            if (AgentWorks.showTitle(w)) Text(w.title, c.text, 13, w.url?.let { u -> Modifier.pointerTap { uri.openUri(u) } } ?: Modifier, weight = FontWeight.Medium, maxLines = 2)
             if (w.step != null || w.pr != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AgentWorkBar(w)
-                w.step?.let { Text(it, c.textSecondary, SUB_SP) }
+                w.step?.let { Text(it, c.text, SUB_SP, Modifier.weight(1f, fill = false), maxLines = 1) }
                 Spacer(Modifier.weight(1f))
                 w.pr?.let { p -> HxButton("#${p.number}", { uri.openUri(p.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Xs, icon = "git-pull-request") }
             }
             if (w.todo.isNotEmpty()) AgentTodoList(w.todo)
-            (if (w.todo.isEmpty()) w.note ?: w.stepTitle else w.note)?.let { Text(it, c.textSecondary, SUB_SP) }
+            w.note?.let { Text(it, c.textSecondary, SUB_SP) }
         }
     }
 }
@@ -138,7 +138,7 @@ fun WorkPillView(rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, onCl
                     val detail: (@Composable ColumnScope.() -> Unit)? = if (w == null) null else ({ AgentWorkDetail(w) })
                     val open: (() -> Unit)? = if (onOpen == null) null else ({ onOpen(r) })
                     KitRow(
-                        r.name, if (w == null) r.text.removePrefix(r.name).trimStart(':', '：', ' ').ifEmpty { TITLE } else "",
+                        r.name, if (w == null) AgentWorks.railSub(r.text.removePrefix(r.name).trimStart(':', '：', ' ')) else "",
                         subLines = 2, tags = listOfNotNull(w?.let(::workTag)),
                         lead = { KitAvatar(r.id, FACE, Face.Agent(faceBrand(r.face), photo(r.face.avatar))) },
                         end = if (open == null) null else ({ Icon(CHEVRON, Aioa.colors.textSecondary, CHEVRON_SIZE) }),

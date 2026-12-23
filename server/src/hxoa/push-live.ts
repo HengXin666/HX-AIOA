@@ -84,7 +84,8 @@ export class PushLive {
     if (!lane) return null;
     const branch = this.branch(conn, tok);
     const t = this.titles.get(`${conn}\n${tok}`);
-    const title = t && lane.step && t.done === lane.step.done ? t.title : undefined;
+    // 心跳自带步骤名 (#879) 优先, 旧 hxoad 不带时用活动页或轮询读到的同一步
+    const title = lane.stepTitle ?? (t && lane.step && t.done === lane.step.done ? t.title : undefined);
     const items = t?.items && lane.step && t.items.length === lane.step.total ? t.items : undefined;
     return { lane, at: lane.last ?? cur.beat.at, ...(branch ? { branch } : {}), ...(title ? { title } : {}), ...(items ? { items } : {}) };
   }
@@ -126,7 +127,7 @@ export class PushLive {
 }
 
 /** 心跳里每个连接令牌最近有动静的那条, 换成群工作区一行的形状 (进度卡用, #612 P11); 名字与分支心跳不带, 取名单。 */
-export function beatAgents(live: PushLive, conn: string, b: HxoaHeartbeat): (MappedAgent & { ws: string })[] {
+export function beatAgents(live: PushLive, conn: string, b: HxoaHeartbeat): (MappedAgent & { ws: string; stepTitle?: string })[] {
   const toks = [...new Set(b.lanes.map((l) => l.tok))];
   return toks.map((tok) => {
     const lane = latest(b.lanes.filter((l) => l.tok === tok))!;
@@ -137,6 +138,7 @@ export function beatAgents(live: PushLive, conn: string, b: HxoaHeartbeat): (Map
       name: lane.label || tok,
       state: laneState(lane),
       ...(lane.step ? { planStep: lane.step.done, planTotal: lane.step.total } : {}),
+      ...(lane.stepTitle ? { stepTitle: lane.stepTitle } : {}),
       ...(lane.ckpt ? { ckpt: { ...lane.ckpt, at: new Date(lane.last ?? b.at).toISOString() } } : {}),
       ...(branch ? { branch } : {}),
       ...(lane.last !== undefined ? { last: lane.last } : {}),
