@@ -57,7 +57,7 @@ fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = n
     else Modifier.pointerInput(onClick, onLongClick) { detectTapGestures(onLongPress = { onLongClick() }) { onClick?.invoke() } }
     val motion = LocalChatMotion.current
     val theta by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(ORBIT_MS, easing = LinearEasing)))
-    val lit by animateFloatAsState(if (running && ring) 1f else 0f, tween(280, easing = AioaMotion.easeOut))
+    val lit by animateFloatAsState(if (running && ring) 1f else 0f, tween(280, easing = HxMotion.easeOut))
     val angle = if (motion != ChatMotion.Off) theta else 60f
     val tint = who.tint
     Box(

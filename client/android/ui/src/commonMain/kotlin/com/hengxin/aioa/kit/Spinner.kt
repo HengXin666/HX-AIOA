@@ -43,10 +43,10 @@ fun DelayedSpinner(busy: Boolean, size: Dp = 20.dp, color: Color = Aioa.colors.t
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(busy) {
         if (busy) {
-            delay(AioaMotion.SPINNER_DELAY_MS)
+            delay(HxMotion.SPINNER_DELAY_MS)
             shown = true
         } else if (shown) {
-            delay(AioaMotion.SPINNER_HOLD_MS)
+            delay(HxMotion.SPINNER_HOLD_MS)
             shown = false
         }
     }

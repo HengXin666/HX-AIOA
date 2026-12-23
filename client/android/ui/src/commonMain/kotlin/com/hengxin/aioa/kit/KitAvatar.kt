@@ -5,6 +5,7 @@
 // 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -129,6 +130,12 @@ fun fallbackFace(who: Who): Face = if (who.kind == WhoKind.Agent) Face.Agent(bra
 /** 头像: 有图画图, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 系统发送者画来源图形, 认不出的 Agent 按 seed 画内置二次元头像 (生成的种子或来源 id, 与 Web 同), 人与非账号来源画中性人形; 一律圆形。 */
 @Composable
 fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier) {
+    // 图晚到 (占位 -> 图) 与换图: crossfade fadeIn 180ms, 不缩放 (motion.md 2 图片加载); 第一次就有图 (缓存命中) 直接画
+    Crossfade(face, modifier, animationSpec = hxSpec(HxMotion.fadeIn()), label = "avatar") { f -> AvatarBody(seed, size, f, Modifier) }
+}
+
+@Composable
+private fun AvatarBody(seed: String, size: Dp, face: Face, modifier: Modifier) {
     val photo = face.photo
     when {
         photo != null -> Image(photo, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)

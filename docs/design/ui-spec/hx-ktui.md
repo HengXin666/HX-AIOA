@@ -9,7 +9,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | 层 | 内容 | 现状 |
 | --- | --- | --- |
 | L0 令牌 | HX-UI 导出的 `tokens.json` / `components.json` 经 `tools/gen-theme.mjs` 生成 `HxUiTokens.kt` (HxPalette, 圆角, 动效) 与 `HxVariants.kt` (每个组件的变体枚举) | 已落地, CI `--check` 防漂移 (`hx-ui-sync.md`) |
-| L1 苹果层 | `Squircle.kt` (连续曲率圆角 `SquircleShape` / `concentric`), `Type.kt` (`AppleType` 字号表 + 动态字距, `Label` 用透明度分层级), `Glass.kt` (Haze 2.x 液态玻璃 `Modifier.glass` / `glassBackdrop`, `GlassWeight`), `Wallpaper.kt` (`WallpaperHost` / `WallpaperFill` / `DialogBackdrop`, 玻璃取样源, 根上挂 `CapsuleHost`), `WindowGlass.kt` (弹层窗口内重画壁纸作玻璃源), `Spec.kt` (`AioaShape` / `AioaSize` / `AioaMotion`), `Springs.kt` (六档弹簧 token, 见 `motion.md`) | 已在 kit, 是 HX-KTUI 的地基, 不再重复造 |
+| L1 苹果层 | `Squircle.kt` (连续曲率圆角 `SquircleShape` / `concentric`), `Type.kt` (`AppleType` 字号表 + 动态字距, `Label` 用透明度分层级), `Glass.kt` (Haze 2.x 液态玻璃 `Modifier.glass` / `glassBackdrop`, `GlassWeight`), `Wallpaper.kt` (`WallpaperHost` / `WallpaperFill` / `DialogBackdrop`, 玻璃取样源, 根上挂 `CapsuleHost`), `WindowGlass.kt` (弹层窗口内重画壁纸作玻璃源), `Spec.kt` (`AioaShape` / `AioaSize`), `Motion.kt` (`HxMotion`: 六档弹簧, 淡入与颜色, 错峰, 减弱; 见 `motion.md`) | 已在 kit, 是 HX-KTUI 的地基, 不再重复造 |
 | L2 HX-KTUI 基础件 | 与 HX-UI `components/ui` 同名同变体: `HxButton` 已是样板 (`when` 穷尽 `HxButtonVariant`, HX-UI 加变体即编译失败) | 只有 Button 按 `components.json` 实现; 弹层三件 `AlertDialog` / `Sheet` / `Capsule` 与 ghost 按钮 `TextButton` 已进 kit 并替换了 App 里的 M3 件; 其余是 kit 里的近似件 (名字不同) 或 App 私有件 |
 | L3 领域件 | `data` (图表, 表格), `agent` (Markdown, 代码, 工具调用, 计划, 轨迹), `blueprint`, 终端 | 图表有 10 余个 Canvas 件; agent / blueprint / 终端基本缺 |
 | L4 AIOA Kit | `Kit*` (目录 `protocol/src/v1/ui-kit.ts`, 两端同名), 插件界面只映射到这里 | 已落地, 继续作为插件可见的唯一组合层, 内部改用 HX-KTUI 件 |
@@ -188,11 +188,11 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Magnetic | effects | 无 | 不适用 | - | 依赖指针跟随 |
 | TiltCard | effects | 无 | 不适用 | - | 同上 |
 | ClickSpark | effects | 无 | 不适用 | - | 装饰性 |
-| 预设 `spring` / `ease` / `duration` / `reveal` | motion | `Springs` (Springs.kt), `AioaMotion` (Spec.kt), `HxUiTokens` 动效 | 部分 | P1 | 三处 token 并存, 按 `motion.md` 第 6.2 节收进同一处 (叫 `Springs` 还是 `HxMotion` 见该文待定) |
+| 预设 `spring` / `ease` / `duration` / `reveal` | motion | `HxMotion` (Motion.kt) | 有 | - | 已收成一处 (#1107), `check-motion.ts` 守 |
 | Reveal / Stagger / StaggerItem | motion | `rememberReveal` / `Modifier.enter` (HomeCharts.kt), `AnimatedItems` (AnimatedItems.kt) | 部分 | P2 | 规范只许表达状态; 列表进场统一用一个 `Modifier.hxReveal` |
 | AnimatedNumber | motion | `CountUp` (HomeCharts.kt), `StatCard` 滚动数字 | 有 | - | |
 | TextReveal | motion | 无 | 不适用 | P3 | 装饰性 |
-| MotionProvider (减弱动效) | motion | 无 | 缺 | P1 | 按 `motion.md` 第 1.4 节做 `LocalHxReduceMotion` (系统 "移除动画" 或 App 开关), 所有动效 token 经它取值 |
+| MotionProvider (减弱动效) | motion | `LocalReduceMotion` + `hxSpec` (Motion.kt) | 有 | - | 跟系统 "移除动画", kit 件经 `hxSpec` / `hx*` 修饰符取值 |
 | useUnfold / unfold 计划 | motion | `HomeShellState` (抽屉开合) | 部分 | P3 | |
 | NumberRoll | text | `StatCard` 内的上下滚动 | 部分 | P2 | Web 1; 抽成独立件 |
 | SplitText | text | 无 | 不适用 | - | 装饰性 |
@@ -326,7 +326,7 @@ client/android/
 **阶段 0: 基建 (S 到 M)**
 
 - 内容: `HxComponents.kt` 生成 + 对照表校验测试; 画廊 "HX-KTUI" 分组与截图测试模板; M3 件棘轮: 现在 `pnpm run check:kit` 只数写死颜色 / 字号 / 圆角 (`design/ui-debt.json`), `LayoutLintTest` 只查行内半权重占位, 都不数 M3 件, 要在 `tools/check-kit.ts` 的安卓规则里加上 `material3` 的 `DropdownMenu` / `OutlinedTextField` / `DatePicker` / `TimePicker` 与 `android.widget.Toast`; 动效 token 按 `motion.md` 第 6.2 节收进同一处并接 `LocalHxReduceMotion`。
-- 验收: HX-UI 加一个组件时本仓库测试失败并指出缺哪一行; 画廊出现空的 HX-KTUI 分组页; 页面新增一处上述 M3 件时 `pnpm run check:kit` 失败; 减弱动效打开时 `Springs` 各档无回弹, `pressable` 与进场动画不再位移 (桌面单测断言取到的 spec)。
+- 验收: HX-UI 加一个组件时本仓库测试失败并指出缺哪一行; 画廊出现空的 HX-KTUI 分组页; 页面新增一处上述 M3 件时 `pnpm run check:kit` 失败; 减弱动效打开时 `HxMotion` 各档无回弹, `pressable` 与进场动画不再位移 (桌面单测断言取到的 spec)。
 
 **阶段 1: P0 基础件与浮层 (约 2 周)**
 

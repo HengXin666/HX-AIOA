@@ -130,7 +130,7 @@ fun Modifier.liuliRise(): Modifier = composed {
 fun Modifier.liuliPress(onClick: () -> Unit): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     // 与 pressable 同一根 press 弹簧 (#1107 统一按压), 缩放档保留琉璃图标钮的 0.9
-    val scale by animateFloatAsState(if (pressed) LiuliMotion.PRESS_SCALE else 1f, liuliSpec(KitMotion.press()), label = "press")
+    val scale by animateFloatAsState(if (pressed) LiuliMotion.PRESS_SCALE else 1f, liuliSpec(HxMotion.press()), label = "press")
     graphicsLayer { scaleX = scale; scaleY = scale }
         .pointerInput(onClick) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick() }) }
 }

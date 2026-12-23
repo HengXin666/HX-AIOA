@@ -1,9 +1,9 @@
 package com.hengxin.aioa.gallery
 
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,7 +128,7 @@ private fun Toggles() = Shelf("开关与勾选", "两套: 组件库 FlatSwitch /
     var a by remember { mutableStateOf(true) }
     var b by remember { mutableStateOf(false) }
     Sample("FlatSwitch", 5) { FlatSwitch(a) { a = it } }
-    Sample("CheckBox", 1) { Box(Modifier.clickable { b = !b }) { CheckBox(b) } }
+    Sample("CheckBox", 1) { Box(Modifier.kitClickable { b = !b }) { CheckBox(b) } }
     M3Toggles()
 }
 

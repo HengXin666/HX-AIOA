@@ -1,6 +1,13 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -21,6 +28,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,12 +40,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 // 三态 (#537 加载不留白, docs/design/ui-spec/patterns/states.md): 空 KitQuiet, 加载 KitLoading, 出错 KitError; 与 Web kit/states.tsx 同名同参
 private const val STALE_ALPHA = 0.55f
+private val STATE_DROP = 8.dp
 private const val HINT_SP = 13
 private const val LOADING_ROWS = 3
 private const val ROW_FADE = 0.18f
@@ -66,8 +81,13 @@ fun KitQuiet(text: String, modifier: Modifier = Modifier, icon: String = "inbox"
 @OptIn(ExperimentalLayoutApi::class)
 fun KitLoading(modifier: Modifier = Modifier, rows: Int = LOADING_ROWS, height: Int? = null, inline: Boolean = false, chips: Int = 0) {
     val c = Aioa.colors
+    // 快的加载不闪骨架: 晚 200ms 才出现 (motion.md 2 骨架), 之前留同尺寸的空位; 减少动画时直接出现
+    val still = LocalReduceMotion.current
+    var late by remember { mutableStateOf(still) }
+    LaunchedEffect(Unit) { if (!late) { delay(HxMotion.SPINNER_DELAY_MS); late = true } }
+    val enter by animateFloatAsState(if (late) 1f else 0f, HxMotion.fadeIn(), label = "skeleton")
     // 减少动画时不呼吸 (截图测试也靠它: 无限动画等不到空闲)
-    val a = if (LocalReduceMotion.current) 1f else rememberInfiniteTransition().animateFloat(0.4f, 1f, infiniteRepeatable(tween(PULSE_MS, easing = androidx.compose.animation.core.EaseInOutSine), RepeatMode.Reverse)).value
+    val a = enter * if (still) 1f else rememberInfiniteTransition().animateFloat(0.4f, 1f, infiniteRepeatable(tween(PULSE_MS, easing = androidx.compose.animation.core.EaseInOutSine), RepeatMode.Reverse)).value
     val shape = RoundedCornerShape(AioaShape.tag)
     if (inline) return Box(modifier.alpha(a).width(INLINE_W.dp).height(INLINE_H.dp).clip(shape).background(c.surfaceAlt))
     if (height != null) return Box(modifier.alpha(a).fillMaxWidth().height(height.dp).clip(shape).background(c.surfaceAlt))
@@ -110,25 +130,38 @@ fun StateBody(
     emptyIcon: String = "inbox",
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    when (state) {
-        CardState.Loading -> KitLoading(rows = 1)
-        CardState.Empty -> KitQuiet(emptyText, icon = emptyIcon)
-        is CardState.Error -> KitError(state.reason, onRetry = onRetry)
-        is CardState.Stale -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.alpha(STALE_ALPHA), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-            Text("已过期 · 最后更新 ${state.lastUpdate}", Aioa.colors.warning, 12)
+    // 换态 (骨架 -> 内容 / 错误): crossfade, 尺寸 smooth (motion.md 2 骨架 -> 内容); 同一态里的数据变化不换场
+    val still = LocalReduceMotion.current
+    AnimatedContent(
+        state,
+        transitionSpec = {
+            (if (still) EnterTransition.None togetherWith ExitTransition.None else kitSwap()) using
+                SizeTransform(clip = false) { _, _ -> HxMotion.smooth(IntSize.VisibilityThreshold) }
+        },
+        contentKey = { it::class },
+        label = "stateBody",
+    ) { s ->
+        when (s) {
+            CardState.Loading -> KitLoading(rows = 1)
+            CardState.Empty -> KitQuiet(emptyText, icon = emptyIcon)
+            is CardState.Error -> KitError(s.reason, onRetry = onRetry)
+            is CardState.Stale -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.alpha(STALE_ALPHA), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+                Text("已过期 · 最后更新 ${s.lastUpdate}", Aioa.colors.warning, 12)
+            }
+            CardState.Ready -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
-        CardState.Ready -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
 /** 状态行: 16 的图标 + 一句话 (可换行), 图标与首行文字居中对齐。 */
 @Composable
 private fun StateLine(icon: String, text: String, tint: Color, ink: Color) {
+    // 出现 (motion.md 2 空状态): 图标淡入 + 从下 8dp smooth 升起, 文字晚一拍 (错峰一格); 只播一次
     Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.height(LINE_H), contentAlignment = Alignment.Center) { Icon(icon, tint, 16.dp) }
+        Box(Modifier.height(LINE_H).hxAppear(0, STATE_DROP), contentAlignment = Alignment.Center) { Icon(icon, tint, 16.dp) }
         Spacer(Modifier.width(8.dp))
-        Paragraph(text, ink, HINT_SP)
+        Paragraph(text, ink, HINT_SP, modifier = Modifier.hxAppear(1, STATE_DROP))
     }
 }
 

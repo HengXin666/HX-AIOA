@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.hxItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -42,11 +43,11 @@ internal fun LazyListScope.projectSections(
     p.sections().forEach { s ->
         val d = s.domain
         if (d != null) item(key = "dom:${d.id}") {
-            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, Modifier.animateItem().padding(horizontal = PAGE_MARGIN), lead = { WsFace(d.icon.orEmpty(), d.name, DOMAIN_FACE, PlaceKind.DOMAIN) }, onLong = onDomainLong?.let { l -> { l(d) } })
+            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, hxItem().padding(horizontal = PAGE_MARGIN), lead = { WsFace(d.icon.orEmpty(), d.name, DOMAIN_FACE, PlaceKind.DOMAIN) }, onLong = onDomainLong?.let { l -> { l(d) } })
         }
         if (d == null || d.id !in closed) s.chats.forEach { place ->
             val n = i++
-            item(key = "c:${place.channel}") { Box(Modifier.animateItem()) { conv(rows[place.channel] ?: placeRow(place, metas[place.channel]), n, null) } }
+            item(key = "c:${place.channel}") { Box(hxItem()) { conv(rows[place.channel] ?: placeRow(place, metas[place.channel]), n, null) } }
         }
     }
 }

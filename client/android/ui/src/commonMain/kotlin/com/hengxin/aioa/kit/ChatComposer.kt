@@ -129,7 +129,7 @@ fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) 
     val c = Aioa.colors
     val sorted = agents.sortedByDescending { it.running }
     val bg = c.background
-    AnimatedVisibility(agents.isNotEmpty(), enter = fadeIn(tween(180)) + expandVertically(Springs.smooth()), exit = fadeOut(tween(125)) + shrinkVertically(Springs.smooth())) {
+    AnimatedVisibility(agents.isNotEmpty(), enter = kitRevealIn(), exit = kitRevealOut()) {
         Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             sorted.forEachIndexed { i, a ->
                 // 先画的在上层: 摞的左边是最要紧的那个
@@ -144,7 +144,7 @@ fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) 
             AnimatedContent(
                 pick,
                 Modifier.offset(x = -DOCK_OVERLAP * (sorted.size - 1) + 8.dp),
-                transitionSpec = { (fadeIn(tween(150, 50)) + slideInHorizontally(Springs.snappy()) { -it / 6 }) togetherWith fadeOut(tween(100)) },
+                transitionSpec = { (fadeIn(tween(HxMotion.CROSS_IN_MS, HxMotion.CROSS_DELAY_MS, HxMotion.easeOut)) + slideInHorizontally(HxMotion.snappy()) { -it / 6 }) togetherWith fadeOut(tween(HxMotion.CROSS_OUT_MS, easing = HxMotion.easeOut)) },
             ) { p ->
                 if (p != null) Row(
                     Modifier.liuli(RoundedCornerShape(percent = 50), LiuliWeight.Pill).padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -165,7 +165,7 @@ fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) 
 @Composable
 private fun ReplyBar(target: ChatMsg?, onCancel: () -> Unit) {
     val c = Aioa.colors
-    AnimatedVisibility(target != null, enter = expandVertically(Springs.smooth()) + fadeIn(tween(180)), exit = shrinkVertically(Springs.smooth()) + fadeOut(tween(125))) {
+    AnimatedVisibility(target != null, enter = kitRevealIn(), exit = kitRevealOut()) {
         val t = target ?: return@AnimatedVisibility
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp),
@@ -303,7 +303,7 @@ fun ChatComposer(
                     AnimatedContent(
                         stop,
                         Modifier.padding(vertical = (FIELD_MIN - SEND_KEY) / 2),
-                        transitionSpec = { (scaleIn(Springs.snappy(), .6f) + fadeIn(tween(120))) togetherWith (scaleOut(tween(85), .6f) + fadeOut(tween(85))) },
+                        transitionSpec = { (scaleIn(HxMotion.snappy(), HxMotion.BADGE_SCALE) + fadeIn(HxMotion.fadeInFast())) togetherWith (scaleOut(HxMotion.fadeOutFast(), HxMotion.BADGE_SCALE) + fadeOut(HxMotion.fadeOutFast())) },
                     ) { s ->
                         // 停止是凸起灰钮 + 文字色方块, 与主色发送钮一眼分开
                         if (s) Box(Modifier.size(SEND_KEY).semantics { role = Role.Button; contentDescription = "停止"; onClick { onStop(); true } }.liuliPress(onStop).raisedSkin(CircleShape), contentAlignment = Alignment.Center) {

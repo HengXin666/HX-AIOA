@@ -63,7 +63,7 @@ fun hxPalette(): HxPalette {
 @Composable
 fun rememberReveal(delayMs: Int = 0, durationMs: Int = DRAW_MS): Float {
     val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, tween(durationMs, delayMillis = delayMs, easing = AioaMotion.easeOut)) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(durationMs, delayMillis = delayMs, easing = HxMotion.easeOut)) }
     return a.value
 }
 

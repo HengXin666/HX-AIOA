@@ -26,11 +26,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+
+private val TAB_GAP = 2.dp
 
 /** 一页: id 给调用方认, label 是显示的字, icon 是 lucide 名 (可空), badge 大于 0 时在字后面放计数。 */
 data class TabItem(val id: String, val label: String, val icon: String? = null, val badge: Int = 0)
@@ -57,8 +60,8 @@ fun Tabs(items: List<TabItem>, selected: String, onSelect: (String) -> Unit, mod
         LaunchedEffect(target, still) {
             if (still) { lead.snapTo(target); tail.snapTo(target); return@LaunchedEffect }
             val right = target > lead.value
-            launch { (if (right) lead else tail).animateTo(target, Springs.snappy()) }
-            launch { delay(TRAIL_MS); (if (right) tail else lead).animateTo(target, Springs.snappy()) }
+            launch { (if (right) lead else tail).animateTo(target, HxMotion.snappy(Dp.VisibilityThreshold)) }
+            launch { delay(TRAIL_MS); (if (right) tail else lead).animateTo(target, HxMotion.snappy(Dp.VisibilityThreshold)) }
         }
         if (idx >= 0) {
             val left = minOf(lead.value, tail.value)
@@ -68,7 +71,7 @@ fun Tabs(items: List<TabItem>, selected: String, onSelect: (String) -> Unit, mod
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(GAP), verticalAlignment = Alignment.CenterVertically) {
             items.forEach { t ->
                 val on = t.id == selected
-                val fg by animateColorAsState(if (on) c.text else c.textSecondary, KitMotion.color(), label = "tab")
+                val fg by animateColorAsState(if (on) c.text else c.textSecondary, HxMotion.color(), label = "tab")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(inner).pointerTap { onSelect(t.id) }.padding(horizontal = 10.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center,

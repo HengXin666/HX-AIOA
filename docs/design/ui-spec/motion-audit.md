@@ -24,7 +24,7 @@
 - 4: `pressable` 与 `liuliPress` 改 press 弹簧 (可打断), 78 处裸 `clickable` 由脚本 (`tools` 外的一次性 codemod) 换成 `kitClickable`; `tools/check-motion.ts` 进 `check:kit` 防回退。
 - 5 6: `Tabs` 选中块前沿先走后沿晚 30ms (§4.2), 字色 180ms; `KitTabs` 内容交叉淡入; `Chip` / `KitRow` 选中渐变。
 - 7: `Field` 描边颜色渐变, 错误 / 提示行内展开与交叉淡入, 新错误抖一次。
-- 8 9: `StatCard` 状态交叉淡入, 数字按增减方向滚; Material 曲线换 `AioaMotion.easeOut`, 骨架呼吸按 §1.3 1200ms 一个来回。
+- 8 9: `StatCard` 状态交叉淡入, 数字按增减方向滚; Material 曲线换 `HxMotion.easeOut`, 骨架呼吸按 §1.3 1200ms 一个来回。
 - 减弱动态效果 (`LocalReduceMotion`): 位移全部换成淡入, 不抖, 不缩。
 
 ## 还没做 (下一批)
@@ -32,4 +32,4 @@
 - 预测返回手势 (`PredictiveBackHandler`) 跟手驱动 `KitPages` 进度。
 - 列表增删: 首页会话行, 待办, 成员列表的 `animateItem` 与删除先缩后移。
 - 搜索页 (全屏 Dialog) 进出, 推送引导与更新公告弹层的玻璃渐入。
-- 琉璃 `LiuliMotion` 的 tween 族与 `Springs` 合并 (等组件库令牌定稿, 与听澜 / 望舒对齐后做)。
+- 令牌已收进 `HxMotion` (Motion.kt, #1107 望舒), `KitMotion` 与 `Springs` / `AioaMotion` 删除, `KitTransitions` 改从 `HxMotion` 取值; 琉璃 `LiuliMotion` 仍是叠在上面的皮。

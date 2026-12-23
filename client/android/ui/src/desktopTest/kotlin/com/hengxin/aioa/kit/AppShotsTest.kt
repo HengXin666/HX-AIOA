@@ -29,6 +29,8 @@ private const val OUT = "build/outputs/roborazzi/app"
 // 动效帧: 每 40ms 一帧, 出到 app/motion/<名字>/
 private const val MOTION_STEP_MS = 40L
 private const val MOTION_OUT = "$OUT/motion"
+private const val CHAT_SEND_MS = 720L
+private const val CHAT_ACK_MS = 360L
 // 同 App 壁纸默认压暗 35%
 private const val WALL_DIM = 0.35f
 
@@ -103,6 +105,18 @@ class AppShotsTest {
         scene.close()
     }
 
+    /** 动效帧, 不先停稳: 从第 0 毫秒起每 40ms 截一帧 (首次进入的错峰)。 */
+    private fun entry(name: String, ms: Long, page: @Composable () -> Unit) {
+        val out = File(MOTION_OUT, name).apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val scene = liuliScene(page)
+        var t = 0L
+        while (t <= ms) {
+            scene.save(File(out, "%03d.png".format(t)), t)
+            t += MOTION_STEP_MS
+        }
+        scene.close()
+    }
+
     @Test fun 首页() = liuliShot("01-home") { HomePage() }
     @Test fun 首页_新建() = liuliShot("02-new-sheet") { HomePage(Island.Start) }
     @Test fun 首页_切换项目树() = liuliShot("03-switch-tree") { HomePage(HomeState(Island.Switch, project = SHOT_PROJECT)) }
@@ -129,6 +143,29 @@ class AppShotsTest {
     @Test fun 动效_弹层升起() = motion("sheet-open", HomeState(), HomeState(Island.Start), 400)
     @Test fun 动效_切换页签() = motion("switch-tab", HomeState(Island.Switch), HomeState(Island.Switch, tab = WsTab.PLUGINS), 400)
     @Test fun 动效_进行中展开() = motion("activity-expand", HomeState(), HomeState(activityOpen = true), 400)
+    // #1107: 首页首次进入 (会话行错峰浮入), 切换项目弹层收起 (主岛淡回), 置顶组展开, 群聊发送 (气泡入场, 发送中晚 200ms 出现并留够 300ms 再换已发送)
+    @Test fun 动效_首页首次进入() = entry("home-entry", 480) { HomePage() }
+    @Test fun 动效_切换弹层收起() = motion("switch-close", HomeState(Island.Switch, project = SHOT_PROJECT), HomeState(project = SHOT_PROJECT), 400)
+    @Test fun 动效_置顶展开() = motion("pin-expand", HomeState(), HomeState(pinsOpen = true), 400)
+    @Test fun 动效_群聊发送() {
+        val out = File(MOTION_OUT, "chat-send").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val room = groupChatRoom()
+        val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+                AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { GroupChatPage(room) } }
+            }
+        }
+        val start = scene.settle()
+        Snapshot.withMutableSnapshot { room.draft = ""; room.append(groupChatSent("s1", "我也看看", SendState.Sending)) }
+        var t = 0L
+        while (t <= CHAT_SEND_MS) {
+            // 360ms 收到回执: 发送中已在 200ms 露出, 留够 300ms (到 500ms) 才换成已发送
+            if (t == CHAT_ACK_MS) Snapshot.withMutableSnapshot { room.update("s1") { it.copy(state = SendState.Sent) } }
+            scene.save(File(out, "%03d.png".format(t)), start + t)
+            t += MOTION_STEP_MS
+        }
+        scene.close()
+    }
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
     @Test fun 群聊_at选择分组() = shot("04-group-mention") { GroupChatMentionPage() }
     @Test fun 群聊_Agent身份标() = shot("04-group-agent-tags") { GroupChatMentionPage(picker = false) }

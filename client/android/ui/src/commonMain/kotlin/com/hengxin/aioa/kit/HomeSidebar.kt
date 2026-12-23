@@ -6,7 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -173,14 +173,14 @@ private fun SideRow(icon: String, title: String, badge: Int, on: Boolean, muted:
     val c = Aioa.colors
     val tint = if (muted) c.textSecondary else c.text
     Row(
-        Modifier.fillMaxWidth().clip(ROW_SHAPE).background(if (on) c.surface else c.sidebar).pointerTap(onClick)
+        Modifier.fillMaxWidth().clip(ROW_SHAPE).background(rowFill(on)).pointerTap(onClick)
             .padding(horizontal = 10.dp, vertical = if (small) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(icon, tint, if (small) 16.dp else 19.dp)
         Text(title, tint, if (small) 14 else 15, Modifier.weight(1f))
-        if (badge > 0) CountChip(badge)
+        PopCount(badge)
     }
 }
 
@@ -190,13 +190,13 @@ private fun SpaceTree(s: HomeSpace, selected: String, onSelect: (String) -> Unit
     val c = Aioa.colors
     if (s.children.isEmpty()) return SpaceRow(s, s.id == selected, { onSelect(s.id) })
     var open by rememberSaveable(s.id) { mutableStateOf(s.id == selected || s.children.any { it.id == selected }) }
-    val turn by animateFloatAsState(if (open) 90f else 0f, tween(TREE_TURN_MS))
+    val turn by animateFloatAsState(if (open) 90f else 0f, hxSpec(HxMotion.snappy()), label = "tree-turn")
     SpaceRow(s, s.id == selected, { onSelect(s.id) }) {
         Box(Modifier.size(30.dp).clip(ROW_SHAPE).pointerTap { open = !open }, contentAlignment = Alignment.Center) {
             Icon("chevron-right", c.textSecondary, 16.dp, Modifier.graphicsLayer { rotationZ = turn })
         }
     }
-    AnimatedVisibility(open) {
+    AnimatedVisibility(open, enter = kitRevealIn(), exit = kitRevealOut()) {
         Column(Modifier.padding(start = 22.dp).drawBehind {
             // 树的竖线
             drawRect(c.border.copy(alpha = 0.7f), topLeft = androidx.compose.ui.geometry.Offset(0f, 4f), size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height - 8f))
@@ -206,13 +206,12 @@ private fun SpaceTree(s: HomeSpace, selected: String, onSelect: (String) -> Unit
     }
 }
 
-private const val TREE_TURN_MS = 180
 
 @Composable
 private fun SpaceRow(s: HomeSpace, on: Boolean, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(ROW_SHAPE).background(if (on) c.surface else c.sidebar).pointerTap(onClick)
+        Modifier.fillMaxWidth().clip(ROW_SHAPE).background(rowFill(on)).pointerTap(onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -226,7 +225,7 @@ private fun SpaceRow(s: HomeSpace, on: Boolean, onClick: () -> Unit, trailing: (
             if (s.hint.isNotEmpty()) Text(s.hint, c.textSecondary, 12)
         }
         if (s.plugin != null) Text("插件", c.textSecondary, 11, Modifier.clip(RoundedCornerShape(5.dp)).background(c.surfaceAlt).padding(horizontal = 5.dp, vertical = 1.dp))
-        if (s.badge > 0) CountChip(s.badge)
+        PopCount(s.badge)
         trailing?.invoke()
     }
 }
@@ -235,7 +234,7 @@ private fun SpaceRow(s: HomeSpace, on: Boolean, onClick: () -> Unit, trailing: (
 private fun RecentRow(r: SideRecent, on: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(ROW_SHAPE).background(if (on) c.surface else c.sidebar).pointerTap(onClick)
+        Modifier.fillMaxWidth().clip(ROW_SHAPE).background(rowFill(on)).pointerTap(onClick)
             .padding(horizontal = 9.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -245,7 +244,7 @@ private fun RecentRow(r: SideRecent, on: Boolean, onClick: () -> Unit) {
             Text(r.title, c.text, 14)
             Text(r.sub, c.textSecondary, 12)
         }
-        if (r.unread > 0) CountChip(r.unread)
+        PopCount(r.unread)
     }
 }
 
@@ -293,4 +292,23 @@ fun HomeComposer(placeholder: String, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) { Icon("arrow-up", c.onAccent, 19.dp) }
     }
+}
+
+/** 侧栏行的底色: 选中 surface, 否则侧栏色; 切换走 color 补间 (motion.md 1.3)。 */
+@Composable
+private fun rowFill(on: Boolean): androidx.compose.ui.graphics.Color {
+    val c = Aioa.colors
+    val k by animateColorAsState(if (on) c.surface else c.sidebar, hxSpec(HxMotion.color()), label = "side-row")
+    return k
+}
+
+/** 会显隐的 [CountChip]: 出现 0.6 -> 1 snappy, 消失缩回 (motion.md 3.9); 首次组合直接是终态, 停稳时不套动画图层。 */
+@Composable
+internal fun PopCount(n: Int) {
+    val vis = androidx.compose.runtime.remember { androidx.compose.animation.core.MutableTransitionState(n > 0) }
+    vis.targetState = n > 0
+    val keep = androidx.compose.runtime.remember { IntArray(1) }
+    if (n > 0) keep[0] = n
+    if (vis.isIdle) { if (vis.currentState) CountChip(keep[0]) }
+    else AnimatedVisibility(vis, enter = kitPopIn(HxMotion.BADGE_SCALE), exit = kitPopOut(HxMotion.BADGE_SCALE)) { CountChip(keep[0]) }
 }

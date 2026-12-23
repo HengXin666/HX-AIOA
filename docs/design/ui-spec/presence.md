@@ -144,7 +144,7 @@ cause 四种: `User` (本人亲手), `Remote` (服务端推来的别人的变化
 | 插件视图节点 | 按映射到的 Kit 件取上面同类行; 无 `id` 的节点只用 `A.none` / `U.fade` | 刷新按 id 对比 (§4.3) | 按件 | 按件 | 插件不能开驻扎 |
 | 页面 | `A.overlay(page)` | 大标题 -> 小标题 `U.fade` + 4dp | - | `X.overlay(page)`, 预测返回跟手 | - |
 
-## 3. Kotlin API (kit 新文件 `Presence.kt`, 与 `Springs.kt` 同目录; 文档示意)
+## 3. Kotlin API (kit 新文件 `Presence.kt`, 与 `Motion.kt` 同目录; 文档示意)
 
 ### 3.1 规格与预设
 
@@ -261,7 +261,7 @@ fun LazyItemScope.presenceItem(key: PresenceKey, spec: PresenceSpec): Modifier =
         .presence(key, spec)
 ```
 
-`animateItem` 的三个参数都是 `FiniteAnimationSpec?`, 传 null 即关掉该项。`Springs.smooth()` 现在不带 `visibilityThreshold`, 给 placement 用要补一个带阈值的重载 (`motion.md` §1.2 自建 spring 规则)。
+`animateItem` 的三个参数都是 `FiniteAnimationSpec?`, 传 null 即关掉该项。`HxMotion.smooth(threshold)` 带可选 `visibilityThreshold`, 给 placement 用时传上 (`motion.md` §1.2 自建 spring 规则)。
 
 ### 3.4 减弱动态效果
 

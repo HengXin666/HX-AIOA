@@ -1,5 +1,14 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.ui.layout.layout
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -19,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 // AIOA Kit 第一批件 (#214), 名字与 protocol/src/v1/ui-kit.ts 一致; 只拼 ListGroup / KitRow / StatTile 等现有件与令牌; KitRow 在 KitRow.kt
@@ -84,11 +95,14 @@ fun KitFold(title: String, summary: String? = null, modifier: Modifier = Modifie
     var open by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
     ListGroup(modifier) {
         KitRow(title, if (open) "" else summary.orEmpty(), open = open, onClick = { open = !open })
-        if (open) Column(
-            Modifier.fillMaxWidth().padding(start = INSET, end = INSET, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
+        // 展开 / 收起: 高度 smooth + 淡入淡出 (motion.md 2 卡片展开); 箭头在 KitRow 里 snappy 转
+        AnimatedVisibility(open, enter = kitRevealIn(), exit = kitRevealOut()) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = INSET, end = INSET, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -103,7 +117,7 @@ fun KitTabs(
     content: @Composable ColumnScope.(String) -> Unit,
 ) {
     val cur = tabs.firstOrNull { it.id == selected }?.id ?: tabs.firstOrNull()?.id ?: return
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 tabs.forEach { t -> Chip(listOfNotNull(t.title, t.badge).joinToString(" "), t.id == cur) { onSelect(t.id) } }
@@ -112,9 +126,18 @@ fun KitTabs(
         }
         // 标签是平级: 换页只交叉淡入, 不滑动 (motion.md §2 标签切换)
         KitSwap(cur, Modifier.fillMaxWidth(), label = "kit-tabs") { id ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { content(id) }
+            Column(Modifier.fillMaxWidth().gapAboveIfAny(TABS_GAP), verticalArrangement = Arrangement.spacedBy(TABS_GAP)) { content(id) }
         }
     }
+}
+
+private val TABS_GAP = 10.dp
+
+/** 页签与内容之间的间距只在内容非空时留 (空内容时与不包 AnimatedContent 一样高)。 */
+private fun Modifier.gapAboveIfAny(gap: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
+    val p = m.measure(c)
+    val top = if (p.height > 0) gap.roundToPx() else 0
+    layout(p.width, p.height + top) { p.place(0, top) }
 }
 
 /** 一排数字格: 数字中性色, 语义色只点在说明前的圆点上。 */
@@ -151,7 +174,8 @@ fun KitFacts(items: List<KitFact>, modifier: Modifier = Modifier) {
 @Composable
 fun KitTree(nodes: List<KitNode>, open: Set<String>, onToggle: (String) -> Unit, modifier: Modifier = Modifier, leaf: @Composable (String, Int) -> Unit) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
-        nodes.forEach { g -> KitRowGroup { TreeGroup(g, 0, open, onToggle, leaf) } }
+        // 顶层组是一屏的卡片列表: 首次出现错峰升起 (hxAppear 只播一次, 刷新不重播)
+        nodes.forEachIndexed { i, g -> key(g.id) { KitRowGroup(Modifier.hxAppear(i)) { TreeGroup(g, 0, open, onToggle, leaf) } } }
     }
 }
 
@@ -174,7 +198,8 @@ fun KitNotice(text: String, tone: KitTone, modifier: Modifier = Modifier, title:
         KitTone.Success -> "circle-check"
         else -> "bell"
     }
-    ListGroup(modifier) {
+    // 出现: 淡入 + 从下 6dp smooth 升起, 只播一次
+    ListGroup(modifier.hxAppear(drop = HxMotion.SMALL_DROP)) {
         Row(Modifier.fillMaxWidth().padding(INSET), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(glyph, color, 16.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

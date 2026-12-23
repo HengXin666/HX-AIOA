@@ -3,13 +3,12 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -140,8 +139,8 @@ fun ChatThread(
     val motion = LocalChatMotion.current
     // 流式输出时不做位移动画: 每次长高都让上面所有消息弹一下, 看起来是被拽着走, 也白白多算
     val streaming = msgs.any { it.streaming }
-    val place: FiniteAnimationSpec<IntOffset>? = if (motion == ChatMotion.Spring && !streaming) Springs.smooth() else null
-    val out: FiniteAnimationSpec<Float>? = if (motion == ChatMotion.Off) null else tween(140)
+    val place: FiniteAnimationSpec<IntOffset>? = if (motion == ChatMotion.Spring && !streaming) HxMotion.smooth() else null
+    val out: FiniteAnimationSpec<Float>? = if (motion == ChatMotion.Off) null else HxMotion.fadeOut()
     var host by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // 每条气泡最近一次的位置; 菜单打开时据此算锚点 (长按与程序打开走同一条路)
     val bubbles = remember { mutableMapOf<String, LayoutCoordinates>() }
@@ -285,8 +284,8 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
     val grow = remember { Animatable(if (motion == ChatMotion.Off) 1f else 0f) }
     LaunchedEffect(Unit) {
         when (motion) {
-            ChatMotion.Spring -> grow.animateTo(1f, Springs.snappy())
-            ChatMotion.Soft -> grow.animateTo(1f, tween(160, easing = AioaMotion.easeOut))
+            ChatMotion.Spring -> grow.animateTo(1f, HxMotion.snappy())
+            ChatMotion.Soft -> grow.animateTo(1f, HxMotion.fadeIn())
             ChatMotion.Off -> Unit
         }
     }
@@ -369,10 +368,14 @@ fun BoxScope.JumpToUnread(label: String?, top: Dp, onClick: () -> Unit) {
 @Composable
 private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, label: String, onClick: () -> Unit) {
     val c = Aioa.colors
+    // motion.md 3.10: 出现 scale 0.9 -> 1 snappy + 从下 12dp 升起, 起点 底部中心; 退场 fadeOutFast; 字 (条数) 变化 crossfade, 胶囊宽度 snappy
+    val still = LocalReduceMotion.current
+    val rise = with(LocalDensity.current) { HxMotion.CARD_DROP.roundToPx() }
+    val origin = TransformOrigin(.5f, 1f)
     AnimatedVisibility(
         visible, modifier,
-        enter = scaleIn(Springs.snappy(), .9f) + fadeIn(tween(120)),
-        exit = scaleOut(tween(85), .9f) + fadeOut(tween(85)),
+        enter = if (still) kitPopIn() else kitPopIn(origin = origin) + slideInVertically(HxMotion.snappy()) { rise },
+        exit = if (still) kitPopOut() else kitPopOut(HxMotion.POP_SCALE, origin) + slideOutVertically(HxMotion.snappy()) { rise },
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
@@ -381,7 +384,9 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(icon, c.text, 18.dp)
-            Text(label, c.text, 13, weight = FontWeight.Medium)
+            AnimatedContent(label, transitionSpec = { kitSwap() using SizeTransform(clip = false) { _, _ -> HxMotion.snappy() } }, label = "jump") { t ->
+                Text(t, c.text, 13, weight = FontWeight.Medium)
+            }
         }
     }
 }
@@ -409,7 +414,7 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
             // 副行前可放一段 (#845: 群的 Git 仓库胶囊), 没有时版面不变
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (subLead != null) { subLead(); Spacer(Modifier.width(6.dp)) }
-                AnimatedContent(sub to live, Modifier.weight(1f, fill = false), transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
+                AnimatedContent(sub to live, Modifier.weight(1f, fill = false), transitionSpec = { (slideInVertically(HxMotion.smooth()) { it / 2 } + fadeIn(tween(HxMotion.CROSS_IN_MS, HxMotion.CROSS_DELAY_MS, HxMotion.easeOut))) togetherWith (slideOutVertically(HxMotion.smooth()) { -it / 2 } + fadeOut(tween(HxMotion.CROSS_OUT_MS, easing = HxMotion.easeOut))) }) { (s, l) ->
                     // 状态行可能带出错原因与下一步 (#681): 放宽到两行不截原因, 行高同单行, 平时一行时版面不变
                     Text(s, if (l) c.accent else c.textSecondary, 11, maxLines = 2, tight = true)
                 }

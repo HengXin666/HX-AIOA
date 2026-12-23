@@ -69,7 +69,7 @@ fun Field(
             focused -> c.accent.copy(alpha = FOCUS_ALPHA)
             else -> c.accent.copy(alpha = 0f)
         },
-        KitMotion.color(),
+        HxMotion.color(),
         label = "field-edge",
     )
     val shake = rememberKitShake(error)

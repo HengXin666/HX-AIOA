@@ -1,6 +1,6 @@
 # 动效与状态呈现规范 (Apple 风格)
 
-与 `visual-principles.md` (一屏怎么有层次), `android-components.md` (每个件长什么样) 配套: 这份管 "东西怎么出现, 怎么离开, 怎么变"。目标是 iOS 的手感: 弹簧驱动, 可打断, 从来源处长出, 短。弹簧 token 在 kit `Springs.kt` (与 §1.2 数值一致), 页面转场, 内容替换, 行内展开, 小件进出, 错误抖动与可点按压在 kit `KitTransitions.kt` (`KitPages` `KitSwap` `kitRevealIn` `kitPopIn` `rememberKitShake` `kitClickable`, #1107; 盘点见 `motion-audit.md`), 淡入与颜色 token, 减弱开关待加 (§6.2)。本规范与 `android-components.md` §4 冲突处 (按下 "不回弹", 发送与切页 "不加动画") 以本规范为准, 那份待同步 (见文末待定)。
+与 `visual-principles.md` (一屏怎么有层次), `android-components.md` (每个件长什么样) 配套: 这份管 "东西怎么出现, 怎么离开, 怎么变"。目标是 iOS 的手感: 弹簧驱动, 可打断, 从来源处长出, 短。全部动效令牌只在 kit `Motion.kt` 的 `HxMotion` (弹簧, 淡入, 颜色, 错峰, 等待时长, 与 §1 数值一致) 和它的修饰符 (`hxPress` `hxAppear` `hxItem` `hxSpec`); 转场与进出在 `KitTransitions.kt` (`KitPages` 按深度推入 / 返回, `KitSwap` / `kitSwap` 原地交叉淡入, `kitPopIn` `kitPopOut` `kitRevealIn` `kitRevealOut` `kitRiseIn`, `rememberKitShake`, `kitClickable`), 数值都从 `HxMotion` 取; 琉璃皮的关键帧另在 `LiuliMotion.kt`; 逐页盘点见 `motion-audit.md`。`pnpm run check:kit` 里的 `tools/check-motion.ts` 守住: 禁 Material 曲线, 已删的 `Springs` / `AioaMotion` / `KitMotion`, 裸 `clickable`, 别处手写弹簧, 字面量毫秒补间与不带规格的 `animateContentSize()` 只减不增 (`tools/motion-ratchet.json`)。`android-components.md` §4 已改成指向本规范 (#1107)。
 
 依据 (2026-12 查阅):
 - Apple HIG Motion: 动效要有目的; 可选, 不能是传达重要信息的唯一手段; 反馈动画简短精确; App 里高频交互一般不加动效; 让人能取消动效, 不必等它播完。https://developer.apple.com/design/human-interface-guidelines/motion
@@ -10,6 +10,9 @@
 - iOS 26 Liquid Glass: 同一 `GlassEffectContainer` 内的玻璃形状可以融合与变形 (`glassEffectID`); `.materialize` 过渡淡入内容, 材质本身动画出现或消失, 不与其它玻璃对齐形状。https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views , https://developer.apple.com/documentation/swiftui/glasseffecttransition/materialize
 - Emil Kowalski: UI 动画一般 < 300ms (弹窗, 抽屉, sheet 可到 500ms); 进出用 ease-out, 屏上移动用 ease-in-out, UI 上不用 ease-in; 不从 scale(0) 出现, 从 0.9~0.97; 按下 scale 0.97; 弹层从触发点长出, 居中弹窗例外; 每天上百次的操作 (尤其键盘触发) 不做动画。https://emilkowal.ski/ui/7-practical-animation-tips , https://github.com/emilkowalski/skills/blob/main/skills/review-animations/STANDARDS.md
 - iMessage 细节: Apple 没有公开参数, 下文相关数值取自公开复刻 (Ben Sage 的 Swift Chat: 打字点 "呼吸波", "已送达" 以同样的缩放淡入成 "已读", 气泡从输入栏升起; 若干复刻测得点与点错相约 0.2s, 一圈约 1.2~1.4s), 属估计值。https://sage.me/imessage , https://github.com/Meliwat/awesome-ios-design-md/blob/main/design-md/messaging/imessage/DESIGN.md
+- Android 预测返回 (developer.android.com/develop/ui/compose/system/predictive-back-setup, 2026-12 查阅): 全屏面在返回手势中内容随进度缩小 (约到 90%), 越过提交阈值后切到下一态; 安卓 15+ 系统自带回到桌面 / 跨 Activity 动画, 根 Activity 截返回会关掉它。https://developer.android.com/design/ui/mobile/guides/patterns/predictive-back
+- Compose 动画性能 (developer.android.com/jetpack/compose/animation/quick-guide): 动画值放在 draw 阶段读 (`graphicsLayer {}` / lambda 版修饰符), 不进组合与布局; `hxPress` `hxAppear` 都这样写。
+- M3 Expressive 的 motion scheme 区分 Expressive 与 Standard, 减弱动效时位移 / 回弹 / 循环去掉, 只留短淡入 (m3.material.io/blog/m3-expressive-motion-theming); 与 §1.4 的降级一致。
 - Material 仅作对照: M3 Expressive 弹簧 (阻尼比/刚度) spatial fast 0.6/800, default 0.8/380, slow 0.8/200; effects 1.0/3800, 1.0/1600, 1.0/800。我们不用它 spatial 的回弹量 (0.6 太弹), 只借 "spatial 与 effects 分开" 的思路: 位置大小用弹簧, 颜色透明度不过冲。https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExpressiveMotionTokens.kt
 - 上面没有标出处的时长, 距离, 比例都是本规范的设计取值 (估计值), 落地后对照 iOS 真机录屏调整, 调整时改这里与 kit token, 不在调用处改。
 
@@ -56,7 +59,7 @@ fun <T> appleSpring(response: Float, bounce: Float = 0f, threshold: T? = null) =
 
 ### 1.3 淡入淡出与颜色 (effects: 不过冲)
 
-透明度, 颜色, 模糊半径不允许过冲: 用 tween + `AioaMotion.easeOut` (cubic-bezier(0.23, 1, 0.32, 1)), 或 dampingRatio 1 的弹簧。驱动 alpha 的 `Animatable` 不能用 `snappy` / `bouncy`。
+透明度, 颜色, 模糊半径不允许过冲: 用 tween + `HxMotion.easeOut` (cubic-bezier(0.23, 1, 0.32, 1)), 或 dampingRatio 1 的弹簧。驱动 alpha 的 `Animatable` 不能用 `snappy` / `bouncy`。
 
 | token | 时长 | 曲线 | 用在 |
 |---|---|---|---|
@@ -71,11 +74,11 @@ fun <T> appleSpring(response: Float, bounce: Float = 0f, threshold: T? = null) =
 - 位移量: 小件 4~8dp, 卡片 12~16dp, 页面 = 宽度的 25% (旧页) / 100% (新页)。超过就用淡入替代。
 - 错峰 (stagger): 每项 30ms, 最多前 6 项 (之后的同时出现), 总延迟不超过 180ms; 只在首次进入一屏时错峰, 刷新与翻页不错峰。
 - 多个循环之间的错相用 `infiniteRepeatable(..., initialStartOffset = StartOffset(ms, StartOffsetType.FastForward))`, 不用 `tween(delayMillis)` (每圈都会加延迟, 周期不同会逐渐错乱)。
-- 转圈只在等待超过 200ms 后出现, 出现后至少留 300ms (沿用 `AioaMotion.SPINNER_DELAY_MS` / `SPINNER_HOLD_MS`, kit `DelayedSpinner`)。
+- 转圈只在等待超过 200ms 后出现, 出现后至少留 300ms (沿用 `HxMotion.SPINNER_DELAY_MS` / `SPINNER_HOLD_MS`, kit `DelayedSpinner`)。
 
 ### 1.4 减弱动态效果
 
-两个来源取或: 系统 `Settings.Global.ANIMATOR_DURATION_SCALE == 0` ("移除动画"), 与 App 内设置 "减少动态效果" (待加, 放外观页)。kit 在 commonMain 定义 `LocalHxReduceMotion = staticCompositionLocalOf { false }`; App 根读 `Settings.Global.getFloat(contentResolver, ANIMATOR_DURATION_SCALE, 1f) == 0f || 设置值` 后提供; 桌面画廊提供一个开关便于截图。所有 token 经它取值:
+两个来源取或: 系统 `Settings.Global.ANIMATOR_DURATION_SCALE == 0` ("移除动画"), 与 App 内设置 "减少动态效果" (待加, 放外观页)。kit 的 `LocalReduceMotion` (`Liuli.kt`) 就是这个开关; App 根 (`MainActivity` 经 `rememberReduceMotion`, `Monet.kt`) 读 `ANIMATOR_DURATION_SCALE == 0f` 后提供, 截图测试提供 true 拍终态。kit 件经 `hxSpec` 与 `hx*` 修饰符取值, 不另读:
 - 系统缩放为 0 时, Compose 经 `MotionDurationScale` 读到 0, `animate*AsState`, `AnimatedVisibility`, `Animatable` 直接跳到终态; 所以每个状态的终态必须单独可读, 信息不能只靠动画表达 (例如打字点不动时仍有 "正在输入" 文字或静止的三点)。
 - App 内开关打开 (系统未关动画) 时按 HIG 降级: 所有弹簧 bounce 归 0 (`bouncy`, `snappy` -> `smooth`); x/y 位移与缩放改为 `crossfade`; 不做模糊渐变 (玻璃直接取终值模糊, 整体 `fadeIn`); 循环停掉改静态 (打字点静止, 思考光带去掉, 流式光标常亮, 转圈保留但仅转圈本身); 不做抖动, 改为红色描边 + 文字。
 - 自己用帧回调推进的动画 (Canvas 里的 `withFrameNanos`, 图表描线) 必须自己读这个开关。
@@ -321,58 +324,24 @@ kit 的玻璃是 Haze (`kit/Glass.kt` 的 `Modifier.glass`, 背景源 `glassBack
 
 ---
 
-## 6. 现有代码的缺口 (2026-12-02 工作区, `grep -rnE "animate[A-Z]|AnimatedVisibility|AnimatedContent|Crossfade|tween\(|spring|infiniteRepeatable"` 约 78 处)
+## 6. 落地状态 (#1107, 2026-12-24)
 
-### 6.1 现有动画清单
+令牌收进 `HxMotion` 之后, kit 基础件与首页, 聊天两块主界面按 §2 补齐了进场 / 退场 / 变化; 静止画面与改前逐像素对照 (`AppShotsTest` 63 张, 只有分段控件选中块改成滑块后的抗锯齿差 < 0.1%)。分帧截图: `KitMotionShotTest` 出到 `ui/build/outputs/roborazzi/kit/motion/`, `AppShotsTest` 的 `动效_*` 出到 `.../app/motion/`。
 
-| 位置 | 现在做法 | 问题 |
-|---|---|---|
-| `kit/HxUiTokens.kt` `Duration` (150/250/500), `Easing` (out, inOut, spring) | 时长 + 三条贝塞尔 | 与 `kit/Spec.kt` 的 `AioaMotion` 是两套, ease-out 也是两条 ((0.22, 1, 0.36, 1) 与 (0.23, 1, 0.32, 1), `README.md` 令牌表写前者); `Easing.spring` 是 (0.34, 1.56, 0.64, 1) 的假回弹贝塞尔, 不保速度 |
-| `kit/Spec.kt` `AioaMotion` (按下 120, 状态 180, 浮层 240, 退场 70%, 按下 0.97, 转圈延迟) | 注释写 "不用回弹" | 方向与本规范 (弹簧为主) 冲突, 要改; 延迟转圈与退场 70% 规则保留 |
-| `kit/Springs.kt` | §1.2 的六个弹簧, 数值一致; 用在 `Sheet` `Alert` `Capsule` `TextButton` | `bouncy` 注释写 "发送, 计数", 与 §1.2 的用途不符; 没有淡入 token 与减弱开关 |
-| `kit/KitFeedback.kt` (原 `Capsule.kt`, #549) | 进场 `snappy` + 自底部 slideIn + `fadeIn`, 退场 `fadeOut` | 已按 §2 提示胶囊 |
-| `kit/Alert.kt` | 进出都 `Springs.snappy`, alpha 取同一个弹簧值再截断 | alpha 挂在会过冲的弹簧上 (§1.3 禁止); 退场应 `smooth` + `fadeOut` |
-| `kit/Sheet.kt` | 进场 `page`, 退场与回弹 `snappy` | 退场应 `page` (或带手势速度); 未松手前的回弹用 `snappy` 可以 |
-| `kit/HomeShell.kt` `DRAWER_SPRING` (0.92 / 520) | 抽屉开合用弹簧 | 私有常量, 约 response 0.28s; 换成 `page`; 菜单箭头/显隐用 `tween(MENU_ENTER_MS = 160, FastOutSlowInEasing)` |
-| `ui/chat/ChatMotion.kt` `sendIn()` | `tween(240, FastOutSlowInEasing)`, alpha 0->1, 上移固定 48px, scale 0.92 | px 不随密度; 不是弹簧; 从 alpha 0 起, 像浮现而非从输入栏升起; 距离写死而不是实测 |
-| `ui/chat/ChatMotion.kt` `NewMessagesChip` | 直接 `if` 显示, 实心主色 + 阴影 | 无进出动画, 计数变化不动, 非玻璃; 见 3.10 |
-| `ui/ChatThread.kt` | `animateItem()` 默认参数; 来消息在底部时 `animateScrollToItem(0)`; 本地行状态文字 "发送中" / "上传中 N%" / "发送失败, 点击重发" | 状态立即显示 (没有 200ms 延迟); 状态文字切换无动画; 失败无图标无抖动; 本地行 -> 服务端行 key 同为 `c<cid>` 但 `contentType` 取行的类, 子树重建, 状态行会突然消失; 已贴底时还额外 `animateScrollToItem` |
-| `ui/ChatBubble.kt` 高亮 `animateColorAsState` 默认 | 颜色过渡 | 应走 `color` token |
-| `ui/chat/ChatPresence.kt`, `ChatRoomBar.kt`, `bus/BusRows.kt` | "X 正在输入…" 文字替换副标题/预览, 按 `until` 过期 | 无线程内打字气泡; 文字直接替换无 `crossfade`; 没有 300ms 延迟与 1000ms 最短显示 |
-| `ui/cloudagent/CaAvatar.kt` | 转圈 900ms 一圈; 环 2600ms; bob 单程 950ms (来回 1.9s); 三点单程 550ms, `tween(delayMillis = i * 150)` | `infiniteRepeatable(tween)` 魔法数字; 转圈与 kit `Spinner` (800ms) 不一致; bob 持续摆动, 列表里多头像同时晃; 三点的延迟写在 tween 里, 每圈都加, 三个点周期不同会逐渐错乱 (应 `StartOffset`); 不受减弱模式控制 |
-| `ui/cloudagent/CaMessages.kt`, `CaChatParts.kt` | 工具卡状态标签 "执行中/完成/出错", "正在工作中…" 文字, `FailedNote` | 全部直接替换无过渡; 无流式光标; 错误条无进场; 状态不是单一胶囊而是散落文字; `CaThread.typing()` 为空 |
-| `kit/Card.kt` 按下 | `tween(AioaMotion.PRESS_MS, easeOut)` scale 0.97 | 应为 `press` 弹簧 |
-| `kit/Card.kt` 数字 `AnimatedContent` | 整串上滑 + 淡入 200/150 | 整串而不是按位; 不分增减方向; 不是弹簧 |
-| `kit/Card.kt` `Skeleton` | alpha 0.4<->1, 单程 700ms (一圈 1.4s) | 骨架 -> 内容无 `crossfade`; 无 200ms 延迟; 不走 token |
-| `kit/HomeBlocks.kt` 开关 | 轨道色 + 拇指 `tween(AioaMotion.STATE_MS)` | 拇指应 `snappy` 带微回弹, 应可拖 |
-| `kit/HomeSidebar.kt`, `ui/GithubFold.kt` | 箭头旋转 tween / 默认, `AnimatedVisibility` 默认 expand+fade | 默认参数各处不一; 改 `smooth` + chevron `snappy` |
-| `kit/AnimatedItems.kt`, `ui/hxoa/Hxoa.kt` (`tween(FADE_MS, index * STAGGER_MS)`) | 进场 expand + fade / 错峰淡入上移 | 错峰无上限; 应 30ms x 最多 6 |
-| `ui/feed/FeedCard.kt`, `ui/todo/TodoBoard.kt`, `ui/chat/MailDetail.kt` 等 | `animateContentSize()` 默认 | 改 `smooth` token |
-| `ui/settings/MeHost.kt`, `ui/chat/MailView.kt` | 推入: `slideIn/Out + fade`, `tween(SLIDE_MS)` (240 / 260) | 只有这两处有页面推入动画; 不是弹簧; 无返回手势跟手 |
-| `ui/Shell.kt` | `when (tab)` 直接切换; `BackHandler` 返回 | 标签切换和页面栈都没有转场; 不支持预测返回 |
-| `kit/GhCharts.kt`, `kit/HomeCharts.kt`, `kit/Chart.kt`, `kit/RadialCharts.kt` | 描线 tween + FastOutSlowIn; 光点/脉冲 (如 `LiveDot` 1400ms) 无限循环 | 循环不受减弱模式; 描线应 `gentle`; 一屏多个脉冲同时跑 |
-| `ui/MessageBanner.kt` | `slideInVertically + fadeIn` 默认, Material `Surface` 阴影 6dp | 无上滑关闭手势; 非玻璃; 同会话新消息会重新进场 |
-| `ui/SpaceManage.kt` | 已换成 kit `kitToast` (#549) | - |
-| material3 `AlertDialog` (51 处) / `ModalBottomSheet` (1) / `DropdownMenu` (6), 共 33 个文件 | Material 默认动效 | 动效不是本规范的; 按 `android-components.md` §5 换成 kit 弹层; 菜单起点不在触发点 |
-| `ui/chat/MailList.kt`, `ui/ChatGroupList.kt` | Material `PullToRefreshBox` | 指示器是 Material 圆; 列表不随手下移 |
-| `kit/Glass.kt` | `Modifier.glass(state, radius, weight, tint)` 静态 | 没有进度参数, 玻璃只能整体 alpha 出现; 没有变形能力 |
-| 全仓 | 0 处读 `ANIMATOR_DURATION_SCALE` 或减弱设置 | 无减弱动态效果支持; 无限循环在系统关动画时行为未验证 |
+| 范围 | 现在 |
+|---|---|
+| 令牌与守卫 | `HxMotion` 唯一的家; `check-motion.ts`: Material 曲线, `Springs` / `AioaMotion`, 不带规格的 `animateItem()` 禁止; 手写弹簧 1 处, 字面量补间 7 处在棘轮里 |
+| 基础件 | 芯片 / 开关 (拇指 snappy, 按下拉宽 4dp) / 复选 (勾 0.6 弹出) / 分段 (选中块滑动) / 输入框 (聚焦与错误色, 错误文字展开) / 行与卡片按下 / 数字按方向滚 (`HxNumber`) / 折叠 (自上展开 + 箭头 snappy) / 空与错状态升起 / 骨架晚 200ms / 图片淡入 / 角标 `PopBadge` (`kitPopIn(HxMotion.BADGE_SCALE)`) |
+| 弹层 | Dialog 0.95 -> 1 snappy + fadeIn, 退 0.97 smooth + fadeOut (透明度不挂弹簧, ModulateAlpha 不裁投影); 菜单从贴锚点的角 0.9 长出; Sheet 退场 `page` 带手势速度 |
+| 首页 | 列表首屏级联 (`liuliCascade`), 增删 `hxItem()`; 岛按下 0.97 / 0.9; 标题与工作区小字 crossfade; 进行中, 项目树, 更多的展开 smooth + 箭头 snappy |
+| 页面 | `KitPages` (#1110): 首页推入页与会话按深度推入 / 返回 (新页整页 `page` 弹簧滑入盖住, 旧页退 25%), 平级交叉淡入; "我" 的子页同一张表 (`kitPageTransform`) |
+| 聊天 | 发送状态 200ms 后才出现, 至少留 300ms, 换级 crossfade; 回到底部胶囊 `kitPopIn` + 计数 crossfade; 其余补间换成令牌 |
+| 还没做 | 预测返回跟手 (`PredictiveBackHandler`), 平板 `Shell.kt` 的标签切换; 应用内横幅 (`MessageBanner.kt`) 上滑关闭; 云 Agent 头像循环改 `StartOffset` 与去 bob (`CaAvatar.kt`); 下拉刷新跟手 |
 
-### 6.2 落地顺序建议
+## 已定 (#1107, 2026-12-24)
 
-1. kit: `Springs` 之外补淡入/颜色/循环 token 与 `LocalHxReduceMotion`, 把 `HxUiTokens.Duration/Easing` 与 `AioaMotion` 收进同一处 (旧名保留为过渡别名); 修 `Capsule` `Alert` `Sheet` 的偏差 (§6.1); `Glass` 加 `progress`。
-2. 聊天线程: `sendIn` 改实测距离 + 弹簧; 状态行组件 (3.2); 打字气泡 (3.6); 回到底部玻璃按钮 (3.10)。
-3. Agent: 单一状态胶囊 + 流式光标 + 工具卡过渡 (3.7); 去掉头像 bob, 三点改 `StartOffset`。
-4. 弹层: dialog / menu 换 kit 件, 逐步替换 Material 默认。
-5. 页面栈与标签: Shell 层转场 + 预测返回。
-6. 图表与骨架: 循环受减弱开关控制, 骨架延迟与 `crossfade`。
-
----
-
-## 待定 (需要主人决定)
-
-1. `android-components.md` §4 (按下 120ms 不回弹, 发送/切页不加动画) 与本规范冲突: 是否以本规范为准并同步改那份与 `Spec.kt` 注释。
-2. token 的家: 继续用 `Springs` + 新增一个淡入对象, 还是按原计划合并为一个 `HxMotion`; `README.md` 令牌表的动效一行 (150/250/500, ease-out (0.22, 1, 0.36, 1)) 跟着改成哪套。
-3. 已送达/已读, 编辑, 表情回应三项要协议支持, 是否排进协议计划; 不排就从本规范删掉 3.2 后两行与 3.4, 3.11。
-4. 列表里多个工作中的 Agent 头像环同时转, 是否计入 "一屏不超过 2 个循环"; 若计入, 列表行改静止环, 只在标题栏转。
-5. App 内 "减少动态效果" 开关是否要做 (只靠系统 "移除动画" 也可以, 但系统开关会关掉全部动画而不是降级)。
+1. `android-components.md` §4 与本规范冲突处以本规范为准, 那一节已改为指向这里; `Spec.kt` 不再有动效段。
+2. 令牌的家是 `HxMotion` (`Motion.kt`), `Springs` 与 `AioaMotion` 的动效常量已迁入并删除; HX-UI `README.md` 令牌表的动效一行以 `HxMotion` 为准, 琉璃皮 (`LiuliMotion`) 是叠在上面的皮, 不另起令牌。
+3. 已送达 / 已读, 编辑, 表情回应仍等协议; 规范保留, 端上没有对应状态时不画。
+4. 列表里多个工作中的 Agent 头像环计入 "一屏不超过 2 个循环": 列表行静止环, 只在标题栏与会话里转。
+5. App 内 "减少动态效果" 开关先不做, 只跟系统 "移除动画"; 需要时在外观页加一行, 经 `LocalReduceMotion` 提供, kit 不用改。

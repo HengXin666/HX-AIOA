@@ -147,7 +147,7 @@ private fun HomeBody(s: HomeState) {
                 if (entered != null) projectHome(entered.id) { ch, i -> conv(CONVS.first { it.channel == ch }, i) } else {
                     if (pinned.isNotEmpty()) item(key = "pins") { PinFold(pinned.size, s.pinsOpen, {}) }
                     if (s.pinsOpen) pinned.forEachIndexed { i, r ->
-                        item(key = "p" + r.channel) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, pin = pinPos(i, pinned.size)) }
+                        item(key = "p" + r.channel) { Box(Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())) { ConvRow(ConvLine(r.title, previewOf(r.sender, r.text), r.time, r.unread, r.muted), { FaceOf(r, CONV_AVATAR) }, pin = pinPos(i, pinned.size)) } }
                     }
                     flat.filter { !it.pinned }.forEachIndexed { i, r -> item(key = r.channel) { conv(r, i) } }
                 }

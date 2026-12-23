@@ -91,8 +91,8 @@ internal fun FlatMessage(
     val motion = LocalChatMotion.current
     val scope = rememberCoroutineScope()
     val press = remember { Animatable(1f) }
-    LaunchedEffect(flash) { if (flash > 0 && motion != ChatMotion.Off) { press.animateTo(1.02f, Springs.press()); press.animateTo(1f, Springs.bouncy()) } }
-    val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.01f else 1f, Springs.snappy())
+    LaunchedEffect(flash) { if (flash > 0 && motion != ChatMotion.Off) { press.animateTo(1.02f, HxMotion.press()); press.animateTo(1f, HxMotion.bouncy()) } }
+    val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.01f else 1f, HxMotion.snappy())
     val phase = status?.phase ?: AgentPhase.Done
     val busy = agent && msg.streaming && phase !is AgentPhase.Done && phase !is AgentPhase.Failed
     val hit = remember(msg.text, msg.at, me, msg.who.id) { chatHitsMe(msg, me) }
@@ -113,9 +113,9 @@ internal fun FlatMessage(
                 .pointerInput(msg.id) {
                     detectTapGestures(
                         onPress = {
-                            if (motion != ChatMotion.Off) scope.launch { press.animateTo(.99f, Springs.press()) }
+                            if (motion != ChatMotion.Off) scope.launch { press.animateTo(.99f, HxMotion.press()) }
                             tryAwaitRelease()
-                            if (motion != ChatMotion.Off) scope.launch { press.animateTo(1f, Springs.snappy()) }
+                            if (motion != ChatMotion.Off) scope.launch { press.animateTo(1f, HxMotion.snappy()) }
                         },
                         onLongPress = { onLongPress() },
                     )
