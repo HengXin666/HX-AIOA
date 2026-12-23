@@ -163,7 +163,7 @@ export function FlowGraph({ items, flash, onLink, onUnlink }: FlowGraphProps) {
                   className={`flex size-full cursor-pointer flex-col justify-center gap-0.5 rounded-[14px] border px-3.5 text-left outline-none transition-colors duration-700 focus-visible:ring-2 focus-visible:ring-sem-accent ${look} ${it.place ? "border-dashed" : ""}`}
                   style={{ background: it.state === "next" || flash.has(n.id) ? ACCENT_SOFT : undefined, boxShadow: picked ? `0 0 0 2px ${ACCENT}` : undefined }}
                 >
-                  <span className={`truncate text-sm font-medium ${ended ? "text-sem-text-muted line-through" : "text-sem-text"}`}>{it.title}</span>
+                  <span className={`max-w-full truncate text-sm font-medium ${ended ? "text-sem-text-muted line-through" : "text-sem-text"}`}>{it.title}</span>
                   <FlowMeta it={{ ...it, unlocks: 0 }} small />
                 </button>
               </div>
