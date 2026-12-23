@@ -1,0 +1,8 @@
+diff --git a/client/web/src/core/direct-source.ts b/client/web/src/core/direct-source.ts
+index 1111111..2222222 100644
+--- a/client/web/src/core/direct-source.ts
++++ b/client/web/src/core/direct-source.ts
+@@ -1,2 +1,3 @@
+ export const a = 1;
++  const r = await api<OverviewTokenReply>(PATH_OVERVIEW_TOKEN);
+ export const b = 2;
