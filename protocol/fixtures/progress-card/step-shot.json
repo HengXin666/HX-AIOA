@@ -1,0 +1,467 @@
+{
+ "now": 1765500000000,
+ "view": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "actions",
+    "items": [
+     {
+      "call": "watch",
+      "label": "关闭提醒",
+      "args": {
+       "conn": "c1",
+       "on": false
+      },
+      "icon": "bell"
+     },
+     {
+      "call": "refresh",
+      "label": "刷新",
+      "icon": "refresh-cw"
+     }
+    ]
+   },
+   {
+    "t": "group",
+    "title": "HX-AIOA",
+    "icon": "folder",
+    "count": "5 个 Agent",
+    "nodes": [
+     {
+      "t": "cards",
+      "items": [
+       {
+        "id": "c1:t0:a1",
+        "prefix": "进度开发-青栀/",
+        "title": "Hark",
+        "state": "doing",
+        "fresh": {
+         "text": "新 3 检查点 · 6 改动",
+         "tone": "primary"
+        },
+        "series": 3,
+        "plan": {
+         "i": 6,
+         "n": 7,
+         "step": "合入部署并截图"
+        },
+        "ckpt": {
+         "label": "验证",
+         "text": "工作中弹层与活动页并排截图",
+         "time": {
+          "at": 1765499880000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "text": "还没有操作",
+         "tone": "muted"
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765496400000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "0 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "40 次"
+         }
+        ],
+        "actions": [
+         {
+          "call": "seen",
+          "label": "标为已看",
+          "args": {
+           "conn": "c1",
+           "lane": "t0:a1"
+          },
+          "icon": "eye"
+         }
+        ],
+        "fold": "原始操作流",
+        "detail": [
+         {
+          "t": "rail",
+          "items": [],
+          "empty": "还没有操作"
+         }
+        ]
+       },
+       {
+        "id": "c1:t1:a2",
+        "prefix": "插件市场-云栖/",
+        "title": "Codex",
+        "state": "doing",
+        "fresh": {
+         "text": "新 4 检查点 · 7 改动",
+         "tone": "primary"
+        },
+        "series": 2,
+        "plan": {
+         "i": 1,
+         "n": 4,
+         "step": "对齐插件首页呈现"
+        },
+        "ckpt": {
+         "label": "实现",
+         "text": "卡片换成 KitEntityCard",
+         "time": {
+          "at": 1765499880000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "text": "还没有操作",
+         "tone": "muted"
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765496100000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "0 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "47 次"
+         }
+        ],
+        "actions": [
+         {
+          "call": "seen",
+          "label": "标为已看",
+          "args": {
+           "conn": "c1",
+           "lane": "t1:a2"
+          },
+          "icon": "eye"
+         }
+        ],
+        "fold": "原始操作流",
+        "detail": [
+         {
+          "t": "rail",
+          "items": [],
+          "empty": "还没有操作"
+         }
+        ]
+       },
+       {
+        "id": "c1:t2:a3",
+        "prefix": "知识库-墨竹/",
+        "title": "Claude",
+        "state": "doing",
+        "fresh": {
+         "text": "新 5 检查点 · 8 改动",
+         "tone": "primary"
+        },
+        "series": 0,
+        "plan": {
+         "i": 0,
+         "n": 4,
+         "step": "抽取正文二级标题"
+        },
+        "ckpt": {
+         "label": "调研",
+         "text": "读 markdown 渲染管线",
+         "time": {
+          "at": 1765499880000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "text": "还没有操作",
+         "tone": "muted"
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765495800000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "0 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "54 次"
+         }
+        ],
+        "actions": [
+         {
+          "call": "seen",
+          "label": "标为已看",
+          "args": {
+           "conn": "c1",
+           "lane": "t2:a3"
+          },
+          "icon": "eye"
+         }
+        ],
+        "fold": "原始操作流",
+        "detail": [
+         {
+          "t": "rail",
+          "items": [],
+          "empty": "还没有操作"
+         }
+        ]
+       },
+       {
+        "id": "c1:t3:a4",
+        "prefix": "推送链路-白露/",
+        "title": "Codex",
+        "state": "doing",
+        "fresh": {
+         "text": "新 6 检查点 · 9 改动",
+         "tone": "primary"
+        },
+        "series": 1,
+        "plan": {
+         "i": 3,
+         "n": 5,
+         "step": "跑压测"
+        },
+        "ckpt": {
+         "label": "测试",
+         "text": "跑唤醒压测",
+         "time": {
+          "at": 1765499880000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "text": "还没有操作",
+         "tone": "muted"
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765495500000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "0 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "61 次"
+         }
+        ],
+        "actions": [
+         {
+          "call": "seen",
+          "label": "标为已看",
+          "args": {
+           "conn": "c1",
+           "lane": "t3:a4"
+          },
+          "icon": "eye"
+         }
+        ],
+        "fold": "原始操作流",
+        "detail": [
+         {
+          "t": "rail",
+          "items": [],
+          "empty": "还没有操作"
+         }
+        ]
+       },
+       {
+        "id": "c1:t4:a5",
+        "prefix": "待办看板-秋棠/",
+        "title": "Grok",
+        "state": "doing",
+        "fresh": {
+         "text": "新 7 检查点 · 10 改动",
+         "tone": "primary"
+        },
+        "series": 2,
+        "plan": {
+         "i": 4,
+         "n": 6,
+         "step": "Web 缓存先画"
+        },
+        "ckpt": {
+         "label": "实现",
+         "text": "IndexedDB 先画再拉",
+         "time": {
+          "at": 1765499880000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "text": "还没有操作",
+         "tone": "muted"
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765495200000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "0 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "68 次"
+         }
+        ],
+        "actions": [
+         {
+          "call": "seen",
+          "label": "标为已看",
+          "args": {
+           "conn": "c1",
+           "lane": "t4:a5"
+          },
+          "icon": "eye"
+         }
+        ],
+        "fold": "原始操作流",
+        "detail": [
+         {
+          "t": "rail",
+          "items": [],
+          "empty": "还没有操作"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "progress": [
+  {
+   "id": "ctx:a1",
+   "name": "进度开发-青栀",
+   "progress": {
+    "issue": 879,
+    "title": "工作中进度要写步骤名",
+    "url": "https://github.com/HengXin666/HX-AIOA/issues/879",
+    "state": "working",
+    "step": {
+     "done": 6,
+     "total": 7,
+     "title": "合入部署并截图"
+    },
+    "ckpt": {
+     "phase": "verify",
+     "text": "工作中弹层与活动页并排截图",
+     "at": 1765499880000
+    },
+    "at": 1765499940000
+   }
+  },
+  {
+   "id": "ctx:a2",
+   "name": "插件市场-云栖",
+   "progress": {
+    "issue": 1105,
+    "title": "插件首页卡片对齐 Kit",
+    "url": "https://github.com/HengXin666/HX-AIOA/issues/1105",
+    "state": "working",
+    "step": {
+     "done": 1,
+     "total": 4,
+     "title": "对齐插件首页呈现"
+    },
+    "ckpt": {
+     "phase": "impl",
+     "text": "卡片换成 KitEntityCard",
+     "at": 1765499880000
+    },
+    "at": 1765499940000
+   }
+  },
+  {
+   "id": "ctx:a3",
+   "name": "知识库-墨竹",
+   "progress": {
+    "issue": 1098,
+    "title": "知识库正文目录",
+    "url": "https://github.com/HengXin666/HX-AIOA/issues/1098",
+    "state": "working",
+    "step": {
+     "done": 0,
+     "total": 4,
+     "title": "抽取正文二级标题"
+    },
+    "ckpt": {
+     "phase": "research",
+     "text": "读 markdown 渲染管线",
+     "at": 1765499880000
+    },
+    "at": 1765499940000
+   }
+  },
+  {
+   "id": "ctx:a4",
+   "name": "推送链路-白露",
+   "progress": {
+    "issue": 1043,
+    "title": "唤醒路径压额度",
+    "url": "https://github.com/HengXin666/HX-AIOA/issues/1043",
+    "state": "working",
+    "step": {
+     "done": 3,
+     "total": 5,
+     "title": "跑压测"
+    },
+    "ckpt": {
+     "phase": "test",
+     "text": "跑唤醒压测",
+     "at": 1765499880000
+    },
+    "at": 1765499940000
+   }
+  },
+  {
+   "id": "ctx:a5",
+   "name": "待办看板-秋棠",
+   "progress": {
+    "issue": 1100,
+    "title": "待办先后依赖",
+    "url": "https://github.com/HengXin666/HX-AIOA/issues/1100",
+    "state": "working",
+    "step": {
+     "done": 4,
+     "total": 6,
+     "title": "Web 缓存先画"
+    },
+    "ckpt": {
+     "phase": "impl",
+     "text": "IndexedDB 先画再拉",
+     "at": 1765499880000
+    },
+    "at": 1765499940000
+   }
+  }
+ ]
+}
