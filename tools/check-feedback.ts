@@ -5,7 +5,7 @@ import { join } from "node:path";
 // 页面里直接写剪贴板, 直接引 sonner / CopyField, 安卓系统 Toast 与旧 Capsule 都报错。pnpm run check:kit 跑它; --self-test 先自测规则。
 const WEB = { roots: ["client/web/src"], skip: [/\/ui\/kit\/feedback\.tsx$/, /\.check\.tsx?$/] };
 const ANDROID = {
-  roots: ["client/android/app/src/main/java", "client/android/hxui/src/commonMain", "client/android/ui/src/commonMain", "client/android/gallery/src"],
+  roots: ["client/android/app/src/main/java", "client/android/ui/src/commonMain", "client/android/gallery/src"],
   skip: [/\/(?:kit|hxui)\/KitFeedback\.kt$/, /\/ui\/Clip\.kt$/, /\/build\//],
 };
 const WEB_RULES: [RegExp, string][] = [

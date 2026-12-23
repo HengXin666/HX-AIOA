@@ -21,8 +21,8 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            // 通用件, 令牌与动效在 :hxui (HX-UI-KT, #1107)
-            api(project(":hxui"))
+            // 通用件, 令牌与动效在 HX-UI-KT (#1107, 独立仓, 钉 libs.versions.toml 的 hxUiKt)
+            api(libs.hx.ui.kt)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)

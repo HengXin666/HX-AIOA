@@ -1,12 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { hxUiKtSrc } from "./hx-ui-kt-src.mjs";
 import { CLIENT_CAPS, CLIENT_KINDS, CUSTOM_GLYPHS, FN_ICON, KIT_NAMES, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
 
 // AIOA Kit 两端核对 (#214): 目录里每个件两端都有, 插件图标两端都内置, 手写插件界面不新增, 页面里的原生控件只减不增 (棘轮)。
 // pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
 const WEB_KIT = "client/web/src/ui/kit/index.ts";
-// 通用件在 :hxui (HX-UI-KT), 业务件在 :ui; 两处一起看 (#1107)
-const ANDROID_KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/hxui";
+// 通用件在钉住版本的 HX-UI-KT (tools/hx-ui-kt-src.mjs 取源码), 业务件在 :ui; 两处一起看 (#1107)
+const ANDROID_KIT = hxUiKtSrc();
 const ANDROID_BIZ = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const ANDROID_ICONS = `${ANDROID_KIT}/LucideIcons.kt`;
 const WEB_SRC = "client/web/src/ui";

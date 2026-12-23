@@ -10,7 +10,7 @@ import { webHits } from "./check-glow-web";
 // pnpm run check:kit 跑它, 先 --self-test 自测规则 (用例在 check-glow-cases.ts)。
 const WEB = { roots: ["client/web/src"], skip: [/\/ui\/kit\/glow\.tsx$/, /\.check\.tsx?$/] };
 const ANDROID = {
-  roots: ["client/android/app/src/main/java", "client/android/hxui/src/commonMain", "client/android/ui/src/commonMain", "client/android/gallery/src"],
+  roots: ["client/android/app/src/main/java", "client/android/ui/src/commonMain", "client/android/gallery/src"],
   skip: [/\/(?:kit|hxui)\/KitGlow\.kt$/, /\/build\//],
 };
 
