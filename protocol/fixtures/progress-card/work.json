@@ -75,9 +75,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 3/4 步",
+      "step": "第 3/4 步 · 未上报步骤名",
       "ratio": 0.5,
-      "line": "#12 · 第 3/4 步 · 工作中",
+      "line": "#12 · 第 3/4 步 · 未上报步骤名 · 工作中",
       "at": 20
     },
     "busy": true
@@ -130,9 +130,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 3/4 步",
+      "step": "第 3/4 步 · 未上报步骤名",
       "ratio": 0.5,
-      "line": "#12 · 第 3/4 步 · 工作中",
+      "line": "#12 · 第 3/4 步 · 未上报步骤名 · 工作中",
       "at": 20
     },
     "busy": true
@@ -229,10 +229,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 2/4 步",
+      "step": "第 2/4 步 · 写解码",
       "ratio": 0.25,
-      "stepTitle": "写解码",
-      "line": "#7 · 第 2/4 步 · 工作中",
+      "line": "#7 · 第 2/4 步 · 写解码 · 工作中",
       "at": 5
     },
     "busy": true
@@ -289,10 +288,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 2/4 步",
+      "step": "第 2/4 步 · 写解码",
       "ratio": 0.25,
-      "stepTitle": "写解码",
-      "line": "#6 · 第 2/4 步 · 工作中",
+      "line": "#6 · 第 2/4 步 · 写解码 · 工作中",
       "at": 2
     },
     "busy": true
@@ -335,11 +333,10 @@
         "label": "需要你看",
         "tone": "warning"
       },
-      "step": "第 2/4 步",
+      "step": "第 2/4 步 · 写解码",
       "ratio": 0.25,
-      "stepTitle": "写解码",
       "note": "等你定配色",
-      "line": "#3 · 第 2/4 步 · 需要你看",
+      "line": "#3 · 第 2/4 步 · 写解码 · 需要你看",
       "at": 1
     },
     "busy": true
@@ -417,15 +414,14 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 2/4 步",
+      "step": "第 2/4 步 · 写解码",
       "ratio": 0.25,
-      "stepTitle": "写解码",
       "note": "验证: 跑 desktopTest",
       "pr": {
         "number": 790,
         "url": "https://github.com/o/r/pull/790"
       },
-      "line": "#9 · 第 2/4 步 · 工作中",
+      "line": "#9 · 第 2/4 步 · 写解码 · 工作中",
       "at": 3
     },
     "busy": true
@@ -457,9 +453,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 4/4 步",
+      "step": "第 4/4 步 · 未上报步骤名",
       "ratio": 1,
-      "line": "#4 · 第 4/4 步 · 工作中",
+      "line": "#4 · 第 4/4 步 · 未上报步骤名 · 工作中",
       "at": 1
     },
     "busy": true
@@ -494,9 +490,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 2/3 步",
+      "step": "第 2/3 步 · 跑单测",
       "ratio": 0.3333333333333333,
-      "line": "第 2/3 步 · 工作中",
+      "line": "第 2/3 步 · 跑单测 · 工作中",
       "at": 5,
       "fresh": true
     },
@@ -537,11 +533,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 2/3 步",
+      "step": "第 2/3 步 · 跑单测",
       "ratio": 0.3333333333333333,
-      "stepTitle": "跑单测",
-      "note": "测试: 跑单测",
-      "line": "#807 · 第 2/3 步 · 工作中",
+      "line": "#807 · 第 2/3 步 · 跑单测 · 工作中",
       "at": 5,
       "fresh": true
     },
@@ -623,10 +617,9 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 2/4 步",
+      "step": "第 2/4 步 · 写解码",
       "ratio": 0.25,
-      "stepTitle": "写解码",
-      "line": "#12 · 第 2/4 步 · 工作中",
+      "line": "#12 · 第 2/4 步 · 写解码 · 工作中",
       "at": 1
     },
     "busy": true
@@ -695,9 +688,8 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 3/5 步",
+      "step": "第 3/5 步 · 写清单",
       "ratio": 0.4,
-      "stepTitle": "写清单",
       "todo": [
         {
           "text": "读 issue",
@@ -720,7 +712,7 @@
           "state": "todo"
         }
       ],
-      "line": "#827 · 第 3/5 步 · 工作中",
+      "line": "#827 · 第 3/5 步 · 写清单 · 工作中",
       "at": 1
     },
     "busy": true
@@ -759,7 +751,7 @@
         "label": "工作中",
         "tone": "primary"
       },
-      "step": "第 1/2 步",
+      "step": "第 1/2 步 · 跑单测",
       "ratio": 0,
       "todo": [
         {
@@ -771,8 +763,128 @@
           "state": "todo"
         }
       ],
-      "line": "第 1/2 步 · 工作中",
+      "line": "第 1/2 步 · 跑单测 · 工作中",
       "at": 5,
+      "fresh": true
+    },
+    "busy": true
+  },
+  {
+    "name": "第几步后面跟计划项里的步骤名, start 与上游已开始不显示 (#879)",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 879,
+          "title": "标题 879",
+          "url": "https://github.com/o/r/issues/879",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 2,
+            "total": 7,
+            "items": [
+              "读代码",
+              "改协议",
+              "对齐插件首页呈现",
+              "改 Web",
+              "改安卓",
+              "截图",
+              "合入"
+            ]
+          },
+          "at": 5,
+          "ckpt": {
+            "phase": "step",
+            "text": "start",
+            "at": 5
+          }
+        }
+      },
+      "cards": [],
+      "live": "上游已开始"
+    },
+    "expect": {
+      "issue": 879,
+      "title": "#879 标题 879",
+      "url": "https://github.com/o/r/issues/879",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 3/7 步 · 对齐插件首页呈现",
+      "ratio": 0.2857142857142857,
+      "todo": [
+        {
+          "text": "读代码",
+          "state": "done"
+        },
+        {
+          "text": "改协议",
+          "state": "done"
+        },
+        {
+          "text": "对齐插件首页呈现",
+          "state": "now"
+        },
+        {
+          "text": "改 Web",
+          "state": "todo"
+        },
+        {
+          "text": "改安卓",
+          "state": "todo"
+        },
+        {
+          "text": "截图",
+          "state": "todo"
+        },
+        {
+          "text": "合入",
+          "state": "todo"
+        }
+      ],
+      "line": "#879 · 第 3/7 步 · 对齐插件首页呈现 · 工作中",
+      "at": 5
+    },
+    "busy": true
+  },
+  {
+    "name": "真没上报步骤名时写未上报步骤名, 不摆空词 (#879)",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "progress": {
+          "state": "working",
+          "step": {
+            "done": 2,
+            "total": 7,
+            "title": "start"
+          },
+          "ckpt": {
+            "phase": "step",
+            "text": "start",
+            "at": 1
+          },
+          "at": 1
+        }
+      },
+      "cards": [],
+      "live": "工作中"
+    },
+    "expect": {
+      "title": "未上报步骤名",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 3/7 步 · 未上报步骤名",
+      "ratio": 0.2857142857142857,
+      "line": "第 3/7 步 · 未上报步骤名 · 工作中",
+      "at": 1,
       "fresh": true
     },
     "busy": true

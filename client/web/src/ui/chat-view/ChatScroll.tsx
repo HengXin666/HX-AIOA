@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { POINT_WORK_PILL, type AgentWork } from "@hx-aioa/protocol";
+import { isEmptyWord, POINT_WORK_PILL, PROGRESS_STEP_UNNAMED, type AgentWork } from "@hx-aioa/protocol";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { KitGlow, KitOrbit, KitRow, KitRowGroup } from "../kit";
 import { AgentWorkDetail } from "../chat/AgentWork";
@@ -207,6 +207,12 @@ export function ChatStatusLine({ children, live }: { children?: ReactNode; live?
 // where: 在哪个群 (侧栏全局入口跨群列, 写在名字后)
 export type ChatAgentRailItem = { id: string; name: string; text: string; face: ReactNode; work?: AgentWork | null; running?: boolean; where?: string; onOpen?: () => void };
 
+/** 没有进度的行写此刻动态; 只有空词 (工作中, 上游已开始) 时明说没上报步骤名 (#879), 不原样摆空词。 */
+const railSub = (x: ChatAgentRailItem): string => {
+  const live = x.text.startsWith(x.name) ? x.text.slice(x.name.length).replace(/^[:：\s]+/, "") : x.text;
+  return isEmptyWord(live) ? PROGRESS_STEP_UNNAMED : live;
+};
+
 /** 工作中弹层的行 (#1064): 输入框左上胶囊与侧栏左下全局入口共用; 有进度卡的多出 issue, 进度条, 检查点与 PR, 点一行开和它的窗口。 */
 export function AgentRailList({ items, onPicked }: { items: ChatAgentRailItem[]; onPicked: () => void }) {
   return (
@@ -217,7 +223,7 @@ export function AgentRailList({ items, onPicked }: { items: ChatAgentRailItem[];
           size="sm"
           lines={2}
           title={x.where ? `${x.name} · ${x.where}` : x.name}
-          sub={x.work ? undefined : x.text.startsWith(x.name) ? x.text.slice(x.name.length).replace(/^[:：\s]+/, "") || RAIL_WORKING : x.text}
+          sub={x.work ? undefined : railSub(x)}
           badges={x.work ? [{ text: x.work.state.label, tone: x.work.state.tone, live: x.work.state.key === "working" }] : undefined}
           below={x.work ? <AgentWorkDetail w={x.work} /> : undefined}
           media={<KitOrbit running={x.running ?? true}>{x.face}</KitOrbit>}

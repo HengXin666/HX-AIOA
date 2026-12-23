@@ -21,11 +21,8 @@ object TopicAgents {
     private const val BLOCKED_LABEL = "需要你看"
     private val STATE_LABEL = mapOf("queued" to "待开工", "working" to "在做", BLOCKED to BLOCKED_LABEL, "done" to "已完成")
 
-    /** 同协议 progressStepText: "第 n/m 步 · 标题"。 */
-    private fun stepText(s: ProgressStep?): String {
-        if (s == null || s.total <= 0) return ""
-        return "第 ${minOf(s.done + 1, s.total)}/${s.total} 步" + (s.title?.let { " · $it" } ?: "")
-    }
+    /** 同协议 progressStepLine (#879): "第 n/m 步 · 步骤名", 没名字写未上报步骤名。 */
+    private fun stepText(s: ProgressStep?): String = AgentWorks.stepLine(s)
 
     private fun lineOf(c: ProgressCard): String =
         if (c.state == BLOCKED) listOfNotNull(BLOCKED_LABEL, c.blocker).joinToString(" · ")

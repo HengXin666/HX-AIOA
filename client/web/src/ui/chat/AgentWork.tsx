@@ -44,10 +44,10 @@ export function AgentWorkBar({ w }: { w: AgentWork }) {
   return <WorkProgress w={w} className="mt-1.5" />;
 }
 
-/** 右栏 Agent 行的次行: "#12 · 第 3/4 步"; 没有 issue 时 "第 3/4 步 · 当前那步" (#807), 什么都没有时是标题; 状态只在行尾标签里说一次 (见 agentWorkBadge), 不与在线标签并排两个状态。 */
+/** 右栏 Agent 行的次行: "#12 · 第 3/4 步 · 步骤名" (#879); 没有计划时补上标题; 状态只在行尾标签里说一次 (见 agentWorkBadge), 不与在线标签并排两个状态。 */
 export function AgentWorkSub({ w }: { w: AgentWork }) {
   const head = w.line.slice(0, w.line.length - w.state.label.length).replace(/\s*·\s*$/, "");
-  const text = w.issue !== undefined ? head : [head, w.title].filter(Boolean).join(" · ");
+  const text = w.issue !== undefined || head.includes(w.title) ? head : [head, w.title].filter(Boolean).join(" · ");
   return <span data-point={POINT_AGENT_WORK}>{text}</span>;
 }
 
@@ -55,9 +55,10 @@ export function AgentWorkSub({ w }: { w: AgentWork }) {
 export const agentWorkBadge = (w: AgentWork, online: boolean): KitBadge | null =>
   w.state.key === "blocked" || online || w.fresh ? { text: w.state.label, tone: w.state.tone, ...(w.state.key === "working" ? { live: true } : {}) } : null;
 
-/** 工作中胶囊弹层里一行的下半: #N 标题 (最多两行, 点了开 issue), 细进度条, 第 n/m 步与 PR, 最近检查点或此刻动态。 */
+/** 工作中胶囊弹层里一行的下半: #N 标题 (最多两行, 点了开 issue; 没 issue 且标题就是步骤名时不重复), 细进度条, "第 n/m 步 · 步骤名" (#879) 与 PR, 最近检查点或此刻动态。 */
 export function AgentWorkDetail({ w }: { w: AgentWork }) {
-  const title = <span className="line-clamp-2 min-w-0 break-words font-medium text-foreground">{w.title}</span>;
+  const showTitle = w.issue !== undefined || !w.step?.endsWith(w.title);
+  const title = showTitle && <span className="line-clamp-2 min-w-0 break-words font-medium text-foreground">{w.title}</span>;
   return (
     <div className="mt-1 flex min-w-0 flex-col gap-1 text-xs" data-point={POINT_AGENT_WORK} data-agent-work={w.state.key}>
       {w.url ? (
@@ -70,7 +71,7 @@ export function AgentWorkDetail({ w }: { w: AgentWork }) {
       {(w.step || w.pr) && (
         <div className="flex min-w-0 items-center gap-2">
           {w.step && <WorkProgress w={w} className="min-w-0" />}
-          {w.step && <span className="shrink-0 text-muted-foreground tabular-nums">{w.step}</span>}
+          {w.step && <span className="min-w-0 truncate text-foreground tabular-nums" title={w.step}>{w.step}</span>}
           {w.pr && (
             <Button asChild size="xs" variant="outline" className="relative z-10 ml-auto shrink-0">
               <a href={w.pr.url} {...EXTERNAL} data-agent-work-pr="">
@@ -80,7 +81,7 @@ export function AgentWorkDetail({ w }: { w: AgentWork }) {
           )}
         </div>
       )}
-      {w.todo ? <AgentTodo items={w.todo} /> : (w.stepTitle || w.note) && <span className="min-w-0 truncate text-muted-foreground">{w.note ?? w.stepTitle}</span>}
+      {w.todo ? <AgentTodo items={w.todo} /> : w.note && <span className="min-w-0 truncate text-muted-foreground">{w.note}</span>}
       {w.todo && w.note && <span className="min-w-0 truncate text-muted-foreground">{w.note}</span>}
     </div>
   );

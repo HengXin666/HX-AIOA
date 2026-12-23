@@ -230,3 +230,18 @@ test("协议: Go 纳秒时间与零值, 心跳的 step / ckpt 拆开, 未知 typ
   assert.equal(parseHxoaPush({ ...tokenEv(T0, "created"), token: { id: "" } }), "token.id: 要是非空字符串");
   assert.deepEqual([presenceOf(undefined, T0), presenceOf(T0, T0 + HXOA_PUSH_OFFLINE_MS), presenceOf(T0, T0 + HXOA_PUSH_OFFLINE_MS + 1)], ["unknown", "online", "offline"]);
 });
+
+test("心跳带 step_title 时 lane 带步骤名, 此刻进度写第几步 · 步骤名 (#879)", async () => {
+  const { PushLive } = await import("../src/hxoa/push-live");
+  const at = Date.now();
+  const raw = { type: "heartbeat", at: new Date(at).toISOString(), server: "hxoad/2.31.0", public_url: BASE, workspaces: [{ id: WS, name: "t", tokens: 1, online: 1, online_tokens: ["t1"] }], activity: { agents: 1, working: 1, idle: 0, quiet: 0, lanes: [{ tok: "t1", label: "a", ws: WS, state: "working", last: new Date(at).toISOString(), step: "2/7", step_title: "对齐插件首页呈现", ckpt: "step: start" }] } };
+  const msg = parseHxoaPush(raw);
+  assert.ok(typeof msg !== "string" && msg.type === "heartbeat", String(msg));
+  if (typeof msg === "string" || msg.type !== "heartbeat") return;
+  assert.equal(msg.lanes[0]?.stepTitle, "对齐插件首页呈现");
+  const old = parseHxoaPush({ ...raw, activity: { ...raw.activity, lanes: [{ ...raw.activity.lanes[0], step_title: undefined }] } });
+  assert.ok(typeof old !== "string" && old.type === "heartbeat" && old.lanes[0]?.stepTitle === undefined, "旧 hxoad 不带也能解析");
+  const live = new PushLive();
+  live.heartbeat("c1", msg, at);
+  assert.equal(live.lane("c1", "t1", at)?.title, "对齐插件首页呈现", "心跳自带名字时不靠轮询缓存");
+});

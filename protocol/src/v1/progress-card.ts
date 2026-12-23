@@ -82,6 +82,25 @@ export function cardStep(card: ProgressCard, ev: ProgressEvent): ProgressCard {
 }
 
 /** "第 n/m 步 · 标题": n 是正在做的那步 (做完时是 m), 没有计划返回空串。 */
+// 只说状态不说在做什么的空词 (#879): 不当步骤名, 标题或此刻动态显示; 比较时去空白, 不分大小写
+export const PROGRESS_EMPTY_WORDS = ["start", "started", "step", "doing", "working", "running", "done", "开工", "开始", "工作中", "进行中", "在做", "上游已开始", "首条回复到"] as const;
+// 有计划却没上报步骤名时, 第几步后面写这个, 不留空也不摆空词 (#879)
+export const PROGRESS_STEP_UNNAMED = "未上报步骤名";
+export const isEmptyWord = (s: string | undefined): boolean => !s?.trim() || (PROGRESS_EMPTY_WORDS as readonly string[]).includes(s.trim().toLowerCase());
+
+/** 正在做的那步叫什么 (#879): 上报的步骤名, 没有就取计划项里正在做的那项; 空词不算, 都没有为 undefined。 */
+export function stepNameOf(s: ProgressStep | undefined): string | undefined {
+  if (!s) return undefined;
+  const item = s.items?.[Math.min(s.done, s.items.length - 1)];
+  return [s.title, item].map((x) => x?.trim()).find((x): x is string => !isEmptyWord(x));
+}
+
+/** 所有工作中进度入口同一口径 (#879): "第 n/m 步 · 步骤名", 没名字时写未上报步骤名; 没有计划为空串。 */
+export function progressStepLine(s: ProgressStep | undefined): string {
+  const n = progressStepText(s ? { done: s.done, total: s.total } : undefined);
+  return n ? `${n} · ${stepNameOf(s) ?? PROGRESS_STEP_UNNAMED}` : "";
+}
+
 export function progressStepText(s?: ProgressStep): string {
   if (!s || s.total <= 0) return "";
   const n = Math.min(s.done + 1, s.total);
@@ -207,7 +226,7 @@ export type ProgressFace = {
 function planOf(c: ProgressCard): ViewPlan | undefined {
   if (!c.step) return undefined;
   const i = c.state === "done" ? c.step.total : c.step.done;
-  return { i, n: c.step.total, step: c.step.title ?? (i >= c.step.total ? PROGRESS_PLAN_DONE : "") };
+  return { i, n: c.step.total, step: i >= c.step.total ? (stepNameOf(c.step) ?? PROGRESS_PLAN_DONE) : (stepNameOf(c.step) ?? PROGRESS_STEP_UNNAMED) };
 }
 
 /** 检查点一行: 卡住的 (block 阶段) 警示色排第一; 否则上一个计划项做完了什么; 再否则翻成人话的最近检查点, 只有状态词的 (start) 不画。 */
@@ -256,9 +275,8 @@ export type AgentWork = {
   title: string;
   url?: string;
   state: { key: ProgressState; label: string; tone: ViewTone };
-  // "第 2/5 步" 与当前那步的标题; ratio 是进度条 0 到 1
+  // "第 2/5 步 · 当前那步叫什么" (#879, 没上报名字写未上报步骤名); ratio 是进度条 0 到 1
   step?: string;
-  stepTitle?: string;
   ratio?: number;
   // To Do 清单 (#827): 计划各项, done 已做, now 正在做, todo 待做; 没上报计划项时没有
   todo?: { text: string; state: AgentTodoState }[];
@@ -277,25 +295,28 @@ export type AgentWorkInput = { bot: { id: string; card?: ProgressCard; progress?
 /** 这张卡算不算 "正在干活" (胶囊里没在线动态也列出它): 在做与需要你看。 */
 export const agentWorkBusy = (w: Pick<AgentWork, "state">): boolean => w.state.key === "working" || w.state.key === "blocked";
 
-/** 一张卡或一份无卡进度画成一行。 */
+/** 一张卡或一份无卡进度画成一行: 第几步后面总跟步骤名 (#879), 检查点只留人话, 空词 (start, 工作中, 上游已开始) 不进标题与动态。 */
 function workLine(c: AgentProgress, live?: string): AgentWork {
   const s = c.step;
-  const step = s ? progressStepText({ done: s.done, total: s.total }) : "";
+  const step = progressStepLine(s);
+  const name = stepNameOf(s);
   const ck = c.ckpt;
-  const ckText = ck ? `${ckptPhaseText(ck.phase)}: ${ck.text || ckptPhaseText(ck.phase)}` : undefined;
+  const ckh = ck ? ckptHuman(ck.phase, ck.text) : null;
+  const ckText = ckh && !isEmptyWord(ckh.text) ? `${ckh.label}: ${ckh.text}` : undefined;
+  const liveText = isEmptyWord(live) ? undefined : live?.trim();
   const label = PROGRESS_STATE_LABEL[c.state];
   const n = c.issue;
-  const title = n !== undefined ? (c.title ? `#${n} ${c.title}` : `#${n}`) : s?.title || ck?.text || c.branch || label;
-  const rawNote = c.blocker ?? ckText ?? (live?.trim() || undefined);
-  const note = n === undefined && rawNote && (rawNote === title || rawNote.endsWith(`: ${title}`)) ? undefined : rawNote;
-  const stepTitle = s?.title && s.title !== title ? s.title : undefined;
+  const title = n !== undefined ? (c.title ? `#${n} ${c.title}` : `#${n}`) : (name ?? (ckh && !isEmptyWord(ckh.text) ? ckh.text : undefined) ?? c.branch ?? liveText ?? PROGRESS_STEP_UNNAMED);
+  const rawNote = c.blocker ?? ckText ?? liveText;
+  const same = (x: string, y: string | undefined) => !!y && (x === y || x.endsWith(`: ${y}`));
+  const note = rawNote && !same(rawNote, name) && !(n === undefined && same(rawNote, title)) ? rawNote : undefined;
   const todo = s?.items?.map((text, i): { text: string; state: AgentTodoState } => ({ text, state: i < s.done || c.state === "done" ? "done" : i === s.done ? "now" : "todo" }));
   return {
     ...(n !== undefined ? { issue: n } : {}),
     title,
     ...(c.url ? { url: c.url } : {}),
     state: { key: c.state, label, tone: PROGRESS_STATE_TONE[c.state] },
-    ...(s && step ? { step, ratio: Math.min(s.done, s.total) / s.total, ...(stepTitle ? { stepTitle } : {}) } : {}),
+    ...(s && step ? { step, ratio: Math.min(s.done, s.total) / s.total } : {}),
     ...(note ? { note } : {}),
     ...(todo?.length ? { todo } : {}),
     ...(c.pr ? { pr: c.pr } : {}),

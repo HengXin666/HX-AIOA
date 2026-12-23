@@ -28,7 +28,6 @@ private fun AgentWork.toJson(): JSONObject = JSONObject().apply {
     url?.let { put("url", it) }
     put("state", JSONObject().put("key", key).put("label", state.text).put("tone", state.tone))
     step?.let { put("step", it) }
-    stepTitle?.let { put("stepTitle", it) }
     note?.let { put("note", it) }
     pr?.let { put("pr", JSONObject().put("number", it.number).put("url", it.url)) }
     put("line", line)

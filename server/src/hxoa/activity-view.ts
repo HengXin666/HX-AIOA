@@ -270,9 +270,10 @@ export function sparkSum(xs: number[][]): number[] {
   return Array.from({ length: len }, (_, i) => sum(xs.map((x) => x[i - (len - x.length)] ?? 0)));
 }
 
-async function load(svc: HxoaService, c: HxoaConnRow, local: number): Promise<ConnAct> {
+async function load(svc: HxoaService, c: HxoaConnRow, local: number, onAct?: (conn: string, act: HxoaActivity) => void): Promise<ConnAct> {
   try {
     const act = await svc.activity(c.id);
+    onAct?.(c.id, act);
     svc.markUp(c.id, true);
     // 上次查看: 这台 hxoa 第一次打开时记基线 (不算新, 失败仍开着); 之后只有 "标为已看" 才写, 轮询不写
     let seen = svc.seen(c.id);
@@ -338,8 +339,8 @@ function fitActivity(all: ConnAct[], local: number): PluginView {
 }
 
 /** 整页: 需要你看, 自上次查看以来, 每台 hxoa 的工作区分组; 每 5 秒重取 (只在页面可见时)。 */
-export async function renderActivity(svc: HxoaService, local = Date.now()): Promise<PluginView> {
+export async function renderActivity(svc: HxoaService, local = Date.now(), onAct?: (conn: string, act: HxoaActivity) => void): Promise<PluginView> {
   const conns = svc.conns().filter((c) => c.kind === HXOA_KIND_ADMIN);
   if (!conns.length) return ui.view([ui.empty(ACTIVITY_EMPTY)]);
-  return fitActivity(await Promise.all(conns.map((c) => load(svc, c, local))), local);
+  return fitActivity(await Promise.all(conns.map((c) => load(svc, c, local, onAct))), local);
 }
