@@ -2,7 +2,6 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -60,11 +59,10 @@ private const val DRAWER_RATIO = 0.84f
 // 松手时速度超过这个值 (px/s) 就按方向开合, 否则看过没过一半
 private const val FLING_VELOCITY = 800f
 private const val HALF = 0.5f
-private val DRAWER_SPRING = spring<Float>(dampingRatio = 0.92f, stiffness = 520f)
+private val DRAWER_SPRING = HxMotion.page<Float>()
 // 顶栏高度: 首页与各页 (聊天等) 共用, 换页时标题不跳
 internal val BAR_HEIGHT = 56.dp
 private val MENU_WIDTH = 248.dp
-private const val MENU_ENTER_MS = 160
 private val MENU_INSET = 8.dp
 
 /** 首页侧边栏的开合进度 0..1: 拖动时同步跟手 (drag), 松手后由动画吸附到开或关。 */
@@ -185,7 +183,7 @@ fun HomeTopBar(
     dot: Boolean = false,
 ) {
     val c = Aioa.colors
-    val turn by animateFloatAsState(if (titleOpen) 180f else 0f, tween(MENU_ENTER_MS, easing = FastOutSlowInEasing))
+    val turn by animateFloatAsState(if (titleOpen) 180f else 0f, HxMotion.snappy())
     Row(modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
         TopBarSquare("menu", onMenu, dot = dot)
         // 标题字与二级页 / 聊天页同一条竖线 (紧跟左按钮, x=52), 点按区往右留 8
@@ -269,7 +267,7 @@ fun SpaceTabs(spaces: List<HomeSpace>, selected: String, onSelect: (String) -> U
         ) {
             spaces.forEach { s ->
                 val on = s.id == selected
-                val k by animateFloatAsState(if (on) 1f else 0f, tween(MENU_ENTER_MS))
+                val k by animateFloatAsState(if (on) 1f else 0f, HxMotion.color())
                 Column(
                     Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(8.dp)).pointerTap { onSelect(s.id) }
                         .padding(horizontal = 8.dp),

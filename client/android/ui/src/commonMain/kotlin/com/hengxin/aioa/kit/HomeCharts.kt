@@ -1,7 +1,6 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -64,7 +63,7 @@ fun hxPalette(): HxPalette {
 @Composable
 fun rememberReveal(delayMs: Int = 0, durationMs: Int = DRAW_MS): Float {
     val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, tween(durationMs, delayMillis = delayMs, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(durationMs, delayMillis = delayMs, easing = HxMotion.easeOut)) }
     return a.value
 }
 

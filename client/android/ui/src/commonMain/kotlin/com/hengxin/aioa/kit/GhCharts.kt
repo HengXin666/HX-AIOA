@@ -1,7 +1,6 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -132,7 +131,7 @@ private fun MixCanvas(
     val colors = Aioa.colors
     val measurer = rememberTextMeasurer()
     val reveal = remember(series.map { it.label }, n) { Animatable(0f) }
-    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(DRAW_MS, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(DRAW_MS, easing = HxMotion.easeOut)) }
     val small = TextStyle(color = axis, fontSize = 10.sp)
     val rightStyle = small.copy(color = right.singleOrNull()?.color ?: axis)
     val bg = Aioa.colors.surface
