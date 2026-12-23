@@ -6,7 +6,7 @@ import { join } from "node:path";
 const WEB = { roots: ["client/web/src"], skip: [/\/ui\/kit\/feedback\.tsx$/, /\.check\.tsx?$/] };
 const ANDROID = {
   roots: ["client/android/app/src/main/java", "client/android/hxui/src/commonMain", "client/android/ui/src/commonMain", "client/android/gallery/src"],
-  skip: [/\/kit\/KitFeedback\.kt$/, /\/ui\/Clip\.kt$/, /\/build\//],
+  skip: [/\/(?:kit|hxui)\/KitFeedback\.kt$/, /\/ui\/Clip\.kt$/, /\/build\//],
 };
 const WEB_RULES: [RegExp, string][] = [
   [/navigator\.clipboard\.write|execCommand\(\s*["']copy["']/, "直接写剪贴板, 改用 kitCopy (菜单项) 或 KitCopy (按钮, 长文本 field)"],

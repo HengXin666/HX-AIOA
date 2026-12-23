@@ -16,11 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.proto.MsgConv
 
 private const val MUTED = 0.65f
@@ -61,7 +61,7 @@ fun ConvView(segs: List<ConvSeg>, fg: Color, modifier: Modifier = Modifier) = Po
 fun ThreadFoldRow(label: String, open: Boolean, toggle: Boolean = true, onToggle: () -> Unit) = Point(MsgConv.INTO_CARD_POINT) {
     Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.CenterStart) {
         if (toggle) HxButton(label, onToggle, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, icon = if (open) "chevron-down" else "chevron-right")
-        else Text(label, com.hengxin.aioa.kit.Aioa.colors.textSecondary, NAME_SP, Modifier.padding(horizontal = 8.dp))
+        else Text(label, com.hengxin.hxui.Aioa.colors.textSecondary, NAME_SP, Modifier.padding(horizontal = 8.dp))
     }
 }
 

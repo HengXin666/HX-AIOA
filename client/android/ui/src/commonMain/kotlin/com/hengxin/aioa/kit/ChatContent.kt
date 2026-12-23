@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 private const val TOOL_BG_ALPHA = .08f
 private const val MUTED_ALPHA = .7f

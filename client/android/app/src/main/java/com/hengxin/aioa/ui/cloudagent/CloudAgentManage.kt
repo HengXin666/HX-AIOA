@@ -7,9 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.KitOverlay
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.KitOverlay
+import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.launch
 
 // 接入管理 (新增先验证健康与令牌, 改名 (点名字或铅笔就地改, #535), 删除, 健康检查); 对照 Web Gateways.tsx

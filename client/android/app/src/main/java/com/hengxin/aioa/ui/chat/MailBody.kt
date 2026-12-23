@@ -25,17 +25,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.HtmlCompat
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text as KitText
 import kotlinx.coroutines.launch
 
 private const val BODY_MIN = 120

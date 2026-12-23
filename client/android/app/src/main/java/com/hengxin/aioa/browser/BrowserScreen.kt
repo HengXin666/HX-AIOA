@@ -1,10 +1,10 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.KitMenuBox
-import com.hengxin.aioa.kit.OverlayTier
-import com.hengxin.aioa.kit.liuli
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.KitMenuBox
+import com.hengxin.hxui.OverlayTier
+import com.hengxin.hxui.liuli
+import com.hengxin.hxui.page
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -45,10 +45,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pressable
 
 class BrowserActions(
     val close: () -> Unit,

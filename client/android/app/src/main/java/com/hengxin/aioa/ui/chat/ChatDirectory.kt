@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.KIT_SAVE_FAILED
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.KIT_SAVE_FAILED
+import com.hengxin.hxui.kitToast
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

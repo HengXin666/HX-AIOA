@@ -1,6 +1,6 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.page
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.config.AppearanceStore
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 
 const val SITES_TITLE = "网站与登录"
 

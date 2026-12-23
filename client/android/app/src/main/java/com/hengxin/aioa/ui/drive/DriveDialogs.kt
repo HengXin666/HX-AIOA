@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.drive
 
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -11,7 +11,7 @@ import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.ActionSheet
 import com.hengxin.aioa.ui.chat.SheetAction
-import com.hengxin.aioa.kit.KitNameDialog
+import com.hengxin.hxui.KitNameDialog
 import kotlinx.coroutines.launch
 
 private const val SEND_MAX = 30

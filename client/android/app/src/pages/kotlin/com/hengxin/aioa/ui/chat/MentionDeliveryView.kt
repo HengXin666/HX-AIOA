@@ -17,25 +17,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.Face
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.KitFact
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.SheetHeader
-import com.hengxin.aioa.kit.TopBarSquare
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.Point
+import com.hengxin.hxui.KitFact
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.SheetHeader
+import com.hengxin.hxui.TopBarSquare
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.Point
 import com.hengxin.aioa.proto.AgentWorks
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
@@ -146,7 +146,7 @@ fun railStateTag(s: RailState): KitTag = when (s) {
  */
 @Composable
 fun AgentGroupHeadRow(head: String, open: Boolean, onToggle: () -> Unit) = Point(com.hengxin.aioa.proto.AgentGroups.POINT) {
-    com.hengxin.aioa.kit.LiuliHeading(head, open, onToggle, Modifier.padding(horizontal = GROUP_HEAD_PAD))
+    com.hengxin.hxui.LiuliHeading(head, open, onToggle, Modifier.padding(horizontal = GROUP_HEAD_PAD))
 }
 
 /**

@@ -17,12 +17,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.kit.CardState
+import com.hengxin.hxui.CardState
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PluginViewBody
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvHost
-import com.hengxin.aioa.kit.StateBody
+import com.hengxin.hxui.StateBody
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ServerFrame
 import kotlinx.coroutines.CoroutineScope

@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.background
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Hairline
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Hairline
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

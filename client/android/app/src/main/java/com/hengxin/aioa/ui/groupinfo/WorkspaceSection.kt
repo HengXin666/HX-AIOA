@@ -15,8 +15,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.proto.ChatWorkspace
 import com.hengxin.aioa.proto.MappedAgent
 import com.hengxin.aioa.proto.MappingLevel
@@ -24,6 +22,8 @@ import com.hengxin.aioa.proto.ProjectsView
 import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ctx.CtxGrants
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 

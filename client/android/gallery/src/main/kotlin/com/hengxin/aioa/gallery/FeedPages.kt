@@ -9,10 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ButtonStyle
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.FeedItem
 import com.hengxin.aioa.kit.KitCoverCard
 import com.hengxin.aioa.kit.KitTextCover
@@ -23,8 +20,11 @@ import com.hengxin.aioa.kit.TaskCard
 import com.hengxin.aioa.kit.TaskCardData
 import com.hengxin.aioa.kit.TaskOption
 import com.hengxin.aioa.kit.TaskPhase
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.Tone
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.Text
 
 private val NEED_ME = listOf(
     FeedItem("e1", "alert-triangle", "磁盘 sda 故障", "SMART 报告 12 个重映射扇区", "群晖 NAS", "2 分钟前", Tone.Critical),

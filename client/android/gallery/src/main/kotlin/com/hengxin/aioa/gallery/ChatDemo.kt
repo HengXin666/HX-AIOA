@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.AgentPhase
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMotion
@@ -28,16 +28,16 @@ import com.hengxin.aioa.kit.ChatToolCard
 import com.hengxin.aioa.kit.ChatToolState
 import com.hengxin.aioa.kit.DockedAgent
 import com.hengxin.aioa.kit.AgentBrand
-import com.hengxin.aioa.kit.HxUi
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.HxUi
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.LocalChatMotion
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
 import com.hengxin.aioa.kit.frameDelay
-import com.hengxin.aioa.kit.pressable
-import com.hengxin.aioa.kit.raisedSkin
+import com.hengxin.hxui.pressable
+import com.hengxin.hxui.raisedSkin
 
 // 头像底色取 HX-UI 暗色图表色与品牌色 (只做暗色), 不写死色值
 private val TINTS = HxUi.dark

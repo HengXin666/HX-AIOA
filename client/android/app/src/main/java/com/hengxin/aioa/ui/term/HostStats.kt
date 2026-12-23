@@ -8,10 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.MetricsState
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
 import kotlin.math.roundToInt
 
 // 与 protocol metric-fields 同名: cpu / mem 是百分比, rx / tx 是 KB/s

@@ -17,6 +17,7 @@ import com.hengxin.aioa.proto.GroupRole
 import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.menu
 import com.hengxin.aioa.proto.swipe
+import com.hengxin.hxui.*
 
 // 会话行的左滑与长按 (#359), 同 App bus/RowActs.kt: 操作来自 proto/RowActions.kt, 颜色同 revealOf
 internal fun shotFacts(r: FakeConv) = GroupFacts(r.pinned, r.unread, canNotify = true, muted = r.muted, role = GroupRole.MEMBER, dm = !r.group, shared = true)

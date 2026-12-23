@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.rememberKitCopy
+import com.hengxin.hxui.rememberKitCopy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.RevealAction
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.RevealAction
 import com.hengxin.aioa.proto.DomainFacts
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.GroupFacts

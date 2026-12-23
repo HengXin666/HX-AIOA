@@ -9,11 +9,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Dot
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Dot
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.TickMeter
+import com.hengxin.hxui.TickPart
 import org.json.JSONObject
 
 // CF 额度按 worker 拆分的共用部件: 图例, 分段刻度条, 展开明细

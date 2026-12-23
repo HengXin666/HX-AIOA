@@ -18,17 +18,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
 import com.hengxin.aioa.kit.KitCoverImage
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MiniSpark
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.color
-import com.hengxin.aioa.kit.pressable
-import com.hengxin.aioa.kit.textColor
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.MiniSpark
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.color
+import com.hengxin.hxui.pressable
+import com.hengxin.hxui.textColor
+import com.hengxin.hxui.Text as KText
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedStream

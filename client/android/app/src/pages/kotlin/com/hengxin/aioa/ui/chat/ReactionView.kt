@@ -28,18 +28,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.LocalReduceMotion
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.SheetLabel
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.proto.Reaction
 import com.hengxin.aioa.proto.Reactions
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.LocalReduceMotion
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.Sheet
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.pressable
 
 // 表情反应 (#999, 对标 Telegram, 同 Web chat/Reactions.tsx): 只依赖 kit 与 proto, App 与截图测试画同一份
 const val POINT_REACTIONS = "ui.chat.message.reactions"

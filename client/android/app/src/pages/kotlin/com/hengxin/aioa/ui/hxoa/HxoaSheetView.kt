@@ -6,23 +6,23 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitCopy
-import com.hengxin.aioa.kit.KitError
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.HomeSection
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitCopy
+import com.hengxin.hxui.KitError
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Text
 
 // 云 Agent 对话页 "工作区" 浮层的画法 (#749 切片 2, 切点 ui.cloudagent.hxoa.grant, 对照 Web HxoaLink.tsx): 给这个账号接入的 Agent 勾选授权哪些逻辑工作区, 再把引导放进输入框;
 // 无状态, 状态与网络在 App 的 cloudagent/CaHxoa.kt; :ui 截图测试也编这个文件, 截的就是真浮层 (#630)

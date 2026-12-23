@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.KitMenu
-import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.hxui.KitMenu
+import com.hengxin.hxui.KitMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,24 +18,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CheckItem
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitQuiet
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.Paragraph
 import com.hengxin.aioa.kit.PlaceKind
-import com.hengxin.aioa.kit.Sheet
-import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.hxui.Sheet
+import com.hengxin.hxui.SheetHeader
 import com.hengxin.aioa.kit.SheetLabel
-import com.hengxin.aioa.kit.TextDialog
-import com.hengxin.aioa.kit.TopBarSquare
+import com.hengxin.hxui.TextDialog
+import com.hengxin.hxui.TopBarSquare
 import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.FLAT_LABEL
@@ -54,7 +54,7 @@ import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.hxui.KitInlineEdit
 
 // 域的图标: 工作区是文件夹, 项目是 layers, 域用 tag (Lucide 白名单里没有 hash, 取最接近的)
 internal const val DOMAIN_ICON = "tag"

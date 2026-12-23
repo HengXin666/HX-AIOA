@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.AgentFace
+import com.hengxin.hxui.*
 import com.hengxin.aioa.proto.AgentWorks
 import com.hengxin.aioa.proto.ProgressCard
 import com.hengxin.aioa.proto.ProgressCkpt

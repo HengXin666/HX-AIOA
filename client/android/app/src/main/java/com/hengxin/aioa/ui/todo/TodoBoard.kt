@@ -1,24 +1,24 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.HxMotion
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.KitChips
+import com.hengxin.hxui.HxMotion
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.KitChips
 import com.hengxin.aioa.proto.TodoNextBoard
-import com.hengxin.aioa.kit.TickMeter
-import com.hengxin.aioa.kit.TickPart
+import com.hengxin.hxui.TickMeter
+import com.hengxin.hxui.TickPart
 import androidx.compose.foundation.shape.CircleShape
-import com.hengxin.aioa.kit.slab
-import com.hengxin.aioa.kit.Tabs
-import com.hengxin.aioa.kit.TabItem
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Text as KText
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.slab
+import com.hengxin.hxui.Tabs
+import com.hengxin.hxui.TabItem
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Text as KText
+import com.hengxin.hxui.page
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -54,8 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.ui.ALL_TODOS
 import com.hengxin.aioa.ui.SpacesState

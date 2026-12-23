@@ -4,13 +4,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Text
 
 @Composable
 internal fun listTime(ts: Long): String = listTime(LocalContext.current, ts)

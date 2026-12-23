@@ -13,9 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.HostCard
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Text
 
 const val BEAT_SLOTS = 60
 const val BEAT_SLOT_MS = 24 * 60_000L

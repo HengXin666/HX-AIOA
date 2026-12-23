@@ -1,5 +1,7 @@
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
+
 // 插件界面的纯逻辑, 与 Web client/web/src/core/pview-fmt.ts 同一套规则
 private const val SEC = 1000L
 private const val MIN_S = 60L

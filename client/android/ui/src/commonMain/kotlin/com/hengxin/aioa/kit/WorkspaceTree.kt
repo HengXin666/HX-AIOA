@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 private val PAD = 20.dp
 private val ROW_MARGIN = 6.dp

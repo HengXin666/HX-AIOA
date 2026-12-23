@@ -8,20 +8,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.TodoRow
-import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.kit.todoCountdown
 import com.hengxin.aioa.proto.TodoFlowStatus
 import com.hengxin.aioa.proto.TodoNextBoard
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.pointerTap
 
 // 「接下来」(#1100, 同 Web 待办默认视图): 只画现在能做的, 卡住的与挂起的各折成一行, 已完成不画只留入口
 const val POINT_TODO_NEXT_ROW = "ui.todo.next.row"
@@ -114,7 +114,7 @@ fun TodoAfterPick(pool: List<TodoRow>, picked: List<String>, onToggle: (TodoRow)
             val on = r.id in picked
             KitRow(
                 r.title, listOfNotNull(todoPeople(r), r.issue?.let { "#$it" }).joinToString(SEP),
-                selected = on, end = { if (on) com.hengxin.aioa.kit.Icon("check", Aioa.colors.accent, 16.dp) },
+                selected = on, end = { if (on) com.hengxin.hxui.Icon("check", Aioa.colors.accent, 16.dp) },
                 onClick = { onToggle(r) },
             )
         }

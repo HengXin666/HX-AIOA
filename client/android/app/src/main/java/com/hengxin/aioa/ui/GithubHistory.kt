@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.hxui.KitLoading
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,15 +17,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.kit.AnimatedItems
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.AnimatedItems
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.ListGroup
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Text as KText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.TodoRow
 
 // 看板视图 (#152): 按状态分列, 横向滑动; 列宽占屏宽大半, 露出下一列的边提示还能滑, 平板上几列并排
@@ -78,7 +78,7 @@ private fun KanbanColumn(
             KText(stateLabel(col.state), c.text, 14, Modifier.padding(start = 8.dp).weight(1f), weight = FontWeight.SemiBold)
             KText("${col.count}", c.textSecondary, 12)
         }
-        if (col.nodes.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有${stateLabel(col.state)}的待办", Modifier.padding(horizontal = 12.dp), icon = "list-checks")
+        if (col.nodes.isEmpty()) com.hengxin.hxui.KitQuiet("没有${stateLabel(col.state)}的待办", Modifier.padding(horizontal = 12.dp), icon = "list-checks")
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = FAB_ROOM.dp)) {
             items(col.nodes, key = { "${col.state}|${it.row.uid()}" }) { n ->
                 NodeRows(n, 0, closed, toggle, open, showRepo = showRepo, showArea = true, tick = tick)

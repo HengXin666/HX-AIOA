@@ -9,25 +9,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ChartRef
-import com.hengxin.aioa.kit.KitFact
-import com.hengxin.aioa.kit.KitFacts
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitStat
-import com.hengxin.aioa.kit.KitStats
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTagChip
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.LineChart
-import com.hengxin.aioa.kit.MiniSpark
-import com.hengxin.aioa.kit.SparkRef
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.ChartRef
+import com.hengxin.hxui.KitFact
+import com.hengxin.hxui.KitFacts
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitStat
+import com.hengxin.hxui.KitStats
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTagChip
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.LineChart
+import com.hengxin.hxui.MiniSpark
+import com.hengxin.hxui.SparkRef
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PluginViewBody
-import com.hengxin.aioa.kit.Point
+import com.hengxin.hxui.Point
 import com.hengxin.aioa.kit.PvHost
-import com.hengxin.aioa.kit.color
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.color
+import com.hengxin.hxui.Text as KText
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
@@ -139,7 +139,7 @@ private fun SeriesBlock(s: FeedSeries, verdict: FeedVerdict?) {
         s.high?.let { ChartRef(it.value.toFloat(), it.label ?: HIGH, KitTone.Danger.color()) },
     )
     LineChart(
-        s.values.mapIndexed { i, v -> com.hengxin.aioa.kit.Point(FeedDeep.pointName(s.values.size, i, stamps?.getOrNull(i)), v.toFloat()) },
+        s.values.mapIndexed { i, v -> com.hengxin.hxui.Point(FeedDeep.pointName(s.values.size, i, stamps?.getOrNull(i)), v.toFloat()) },
         NO_UNIT,
         height = CHART_H,
         refs = refs,

@@ -1,6 +1,7 @@
 // HX-UI: 无对应件。整页聊天: 插件只给数据 (ChatRoomState) 和动作 (ChatRoomHandler), 界面 (标题栏, 线程, 菜单, 输入栏, 驻留 Agent) 全由这里画。
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.RowScope

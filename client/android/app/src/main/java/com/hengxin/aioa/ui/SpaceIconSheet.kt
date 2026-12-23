@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,14 +29,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Icons
-import com.hengxin.aioa.kit.KitCrop
-import com.hengxin.aioa.kit.KitPickOptions
-import com.hengxin.aioa.kit.rememberKitImagePicker
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Icons
+import com.hengxin.hxui.KitCrop
+import com.hengxin.hxui.KitPickOptions
+import com.hengxin.hxui.rememberKitImagePicker
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
 import kotlinx.coroutines.launch
 
 // 换空间图标 (#142): 从组件库图标集里选 (按英文名或中文关键词搜), 或上传 PNG / JPEG / WebP / SVG ([SpaceIconImport])。
@@ -104,7 +104,7 @@ fun SpaceIconSheet(title: String, current: String, changed: Boolean, onPick: (St
             Text("上传的图片先裁成方形, 原色显示; 要跟主题变色就选上面的图标", c.textSecondary, 12, maxLines = 2)
             err?.let { Text(it, c.danger, 12) }
             Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜图标, 如 server, 服务器")
-            if (names.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有匹配的图标", Modifier.padding(horizontal = 4.dp), icon = "search")
+            if (names.isEmpty()) com.hengxin.hxui.KitQuiet("没有匹配的图标", Modifier.padding(horizontal = 4.dp), icon = "search")
             LazyVerticalGrid(GridCells.Adaptive(52.dp), Modifier.fillMaxWidth().heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(names, key = { it }) { n ->
                     val on = n == current

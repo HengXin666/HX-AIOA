@@ -1,20 +1,20 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.AnimatedItems
+import com.hengxin.hxui.AnimatedItems
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardHeader
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.Dot
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.CardHeader
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.Dot
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Text
 
 /** 总览里的 GitHub 卡: 仓库数, 开放 PR, 最新 CI, 最近几条动态; 点进 GitHub 列表页。 */
 @Composable

@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -25,9 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Icon
 import kotlinx.coroutines.launch
 
 private const val PAD = 20

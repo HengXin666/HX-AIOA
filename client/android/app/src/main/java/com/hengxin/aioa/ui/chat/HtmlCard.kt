@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import com.hengxin.aioa.browser.Browser
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.hxui.AioaShape
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.LruCache
@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf

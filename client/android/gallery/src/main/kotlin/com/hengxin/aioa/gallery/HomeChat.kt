@@ -15,16 +15,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CountChip
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CountChip
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.enter
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.enter
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.pointerTap
 
 // 消息空间: Telegram 式会话列表, 顶部是 "域" (几个群收成一组, 存账号设置, 不多发请求); 点进去是 QQ 式会话页
 

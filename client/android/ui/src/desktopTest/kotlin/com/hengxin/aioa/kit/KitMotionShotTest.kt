@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test

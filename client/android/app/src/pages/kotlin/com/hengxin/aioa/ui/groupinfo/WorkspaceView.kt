@@ -8,29 +8,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Face
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.KitCopy
-import com.hengxin.aioa.kit.KitError
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.META_LEAD
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.proto.ChatWorkspace
 import com.hengxin.aioa.proto.ManualPaste
 import com.hengxin.aioa.proto.MappedAgent
 import com.hengxin.aioa.proto.Workspace
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitCopy
+import com.hengxin.hxui.KitError
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.META_LEAD
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.SectionTitle
 
 // 群信息 "工作区" 段的画法 (#612 P6, 设计 docs/design/workspace-mapping.md 第 10 节): App 的 WorkspaceSection 管取数, 刷新与确认, 这里只按 WorkspaceShow 排版; :ui 的截图测试编这个文件
 const val POINT_GROUP_WORKSPACE = "ui.group.workspace"

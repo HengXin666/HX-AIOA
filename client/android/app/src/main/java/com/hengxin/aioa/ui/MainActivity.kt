@@ -4,10 +4,10 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
 import com.hengxin.aioa.link.NavTarget
 import com.hengxin.aioa.ui.pview.BgmOAuthLink
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import com.hengxin.aioa.ui.settings.rememberWallpaper
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.WallpaperHost
+import com.hengxin.hxui.page
+import com.hengxin.hxui.WallpaperHost
 import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.annotation.SuppressLint
@@ -44,9 +44,9 @@ import com.hengxin.aioa.browser.BrowserUriHandler
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearanceStore
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.AioaTheme
-import com.hengxin.aioa.kit.LocalReduceMotion
+import com.hengxin.hxui.LocalReduceMotion
 import com.hengxin.aioa.kit.PushGuideState
 import com.hengxin.aioa.update.AutoUpdate
 import com.hengxin.aioa.update.ReleaseNote

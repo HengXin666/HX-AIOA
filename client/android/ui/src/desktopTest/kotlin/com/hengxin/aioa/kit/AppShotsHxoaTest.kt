@@ -24,6 +24,7 @@ import com.hengxin.aioa.ui.hxoa.HxoaAgentWsRead
 import com.hengxin.aioa.ui.hxoa.HxoaCand
 import com.hengxin.aioa.ui.hxoa.HxoaGrantBody
 import com.hengxin.aioa.ui.hxoa.HxoaGrantView
+import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test

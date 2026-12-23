@@ -1,6 +1,6 @@
 package com.hengxin.aioa.gallery
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,33 +23,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.QuickAction
 import com.hengxin.aioa.kit.QuickMenu
-import com.hengxin.aioa.kit.Sheet
-import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.hxui.Sheet
+import com.hengxin.hxui.SheetHeader
 import com.hengxin.aioa.kit.ButtonStyle
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.CheckBox
-import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.CheckBox
+import com.hengxin.hxui.KitConfirm
 import com.hengxin.aioa.kit.DropMenu
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.Glyph
+import com.hengxin.hxui.HomeRow
+import com.hengxin.hxui.HomeSection
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.MenuEntry
-import com.hengxin.aioa.kit.Meter
+import com.hengxin.hxui.Meter
 import com.hengxin.aioa.kit.PillButton
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.ProgressBar
-import com.hengxin.aioa.kit.ProgressLine
-import com.hengxin.aioa.kit.SettingRow
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.ProgressBar
+import com.hengxin.hxui.ProgressLine
+import com.hengxin.hxui.SettingRow
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
 
 // 次数是 app/src/main 里的调用处数 (2026-12 盘点), 只用来看哪些该收敛
 private const val CAPTION_SP = 11

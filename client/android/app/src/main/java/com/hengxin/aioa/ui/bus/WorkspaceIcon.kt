@@ -11,11 +11,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.KitCrop
-import com.hengxin.aioa.kit.KitPickOptions
+import com.hengxin.hxui.KitCrop
+import com.hengxin.hxui.KitPickOptions
 import com.hengxin.aioa.kit.MASCOT_COUNT
-import com.hengxin.aioa.kit.rememberKitImagePicker
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.rememberKitImagePicker
+import com.hengxin.hxui.Sheet
 import com.hengxin.aioa.kit.WsIconChoice
 import com.hengxin.aioa.kit.WsIconPicker
 import com.hengxin.aioa.kit.mascotAsset

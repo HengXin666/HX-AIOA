@@ -2,8 +2,8 @@ package com.hengxin.aioa.ui.docker
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.ui.term.DkContainer
+import com.hengxin.hxui.Aioa
 
 // Docker 页 (#206) 的文案与判断: 与 Web client/web/src/term/docker.ts 同名同值
 const val RUNNING = "running"

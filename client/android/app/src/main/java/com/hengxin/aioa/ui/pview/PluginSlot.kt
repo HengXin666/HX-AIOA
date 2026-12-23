@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.pview
 
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.page
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,12 +18,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.KitBlock
-import com.hengxin.aioa.kit.KitFold
-import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitBlock
+import com.hengxin.hxui.KitFold
+import com.hengxin.hxui.KitNotice
 import com.hengxin.aioa.kit.KitPage
-import com.hengxin.aioa.kit.KitTone
+import com.hengxin.hxui.KitTone
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.ui.settings.ContribCache

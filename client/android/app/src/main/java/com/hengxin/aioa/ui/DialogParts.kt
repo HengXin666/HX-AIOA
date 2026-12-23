@@ -3,10 +3,10 @@ package com.hengxin.aioa.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.TextButton
 
 // 对话框里的字 (#230): 换掉 material3 Text, 字号与 kit KitConfirm 的卡一致 (标题 17 半粗, 正文 15 次要色, 按钮 15)
 private const val TITLE_SP = 17

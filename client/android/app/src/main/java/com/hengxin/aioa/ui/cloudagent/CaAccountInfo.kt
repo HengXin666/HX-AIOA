@@ -1,14 +1,14 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.Card
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.Card
 import com.hengxin.aioa.kit.KitEntityHead
 import com.hengxin.aioa.kit.KitEntitySize
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.TopBarRound
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,14 +37,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pressable
 import com.hengxin.aioa.ui.copyTo
 import kotlinx.coroutines.launch
 

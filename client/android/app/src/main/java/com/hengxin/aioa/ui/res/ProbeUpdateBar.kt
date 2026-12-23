@@ -12,20 +12,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.ProgressBar
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.PROBE_VERSION
 import com.hengxin.aioa.proto.UpdOffer
 import com.hengxin.aioa.proto.UpdRun
 import com.hengxin.aioa.proto.UpdState
 import com.hengxin.aioa.ui.MetricsState
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.ProgressBar
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
 import kotlinx.coroutines.delay
 
 private const val TICK_MS = 1_000L

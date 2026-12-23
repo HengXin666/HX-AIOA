@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.overlayGlass
+import com.hengxin.hxui.Liuli
+import com.hengxin.hxui.overlayGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,11 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
 import com.hengxin.aioa.proto.MentionGroups
 
 private val LIST_MAX = 280.dp

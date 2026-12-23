@@ -6,10 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
-import com.hengxin.aioa.kit.KitMenuBox
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.TextDialog
-import com.hengxin.aioa.kit.rememberKitCopy
+import com.hengxin.hxui.KitMenuBox
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.TextDialog
+import com.hengxin.hxui.rememberKitCopy
 
 // Menu labels match the Web card buttons; the same text, icons and order live in Web feed-actions.tsx
 private val STATE_MENU = listOf(Triple(MARK_STAR, "收藏", "star"), Triple(MARK_USED, "用过了", "check"), Triple(MARK_DEAD, "标失效", "ban"))

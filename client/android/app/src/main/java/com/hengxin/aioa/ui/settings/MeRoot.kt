@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.hxui.ListGroup
 import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
@@ -22,9 +22,9 @@ import com.hengxin.aioa.browser.SITES_TITLE
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.TopBarRound
+import com.hengxin.hxui.KitRow
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.chat.SelfAvatar
 import com.hengxin.aioa.ui.people.roleName

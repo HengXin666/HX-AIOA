@@ -1,5 +1,7 @@
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
+
 // 插件界面 (plugin-view v1.1, #209 #214) 的数据模型: 与 protocol/src/v1/plugin-view.ts 一一对应, App 从 JSON 解析成它, 这里只管画
 data class PvTime(val at: Long, val fmt: String, val label: String? = null)
 data class PvAction(val call: String, val label: String, val args: Map<String, Any> = emptyMap(), val confirm: String? = null, val tone: String? = null, val icon: String? = null)

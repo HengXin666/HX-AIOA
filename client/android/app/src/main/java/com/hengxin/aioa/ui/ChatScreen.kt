@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.KitDepth
-import com.hengxin.aioa.kit.KitPages
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.KitDepth
+import com.hengxin.hxui.KitPages
+import com.hengxin.hxui.Aioa
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.R
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.ui.chat.GroupRoomPage
 
 internal val PAD = 12.dp

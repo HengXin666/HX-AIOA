@@ -11,8 +11,9 @@ import { themeDoc } from "./theme/doc.mjs";
 import { lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// 生成物在 :hxui (HX-UI-KT 通用层, #1107); :ui 是 AIOA 业务件, 也查有没有手写的主题覆盖
-const KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit";
+// HX-UI 生成物与通用令牌在 :hxui (HX-UI-KT, 包 com.hengxin.hxui, #1107), 默认皮肤只取 HX-UI;
+// AIOA 自己的主题 (android.light / dark, 主题插件旧名, :link 用的色值) 生成到 :ui, 经 HxTheme 的 overrides 注入
+const KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/hxui";
 const BIZ = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const P = {
   theme: "design/theme.json",
@@ -26,6 +27,7 @@ const P = {
   webKit: "client/web/src/ui/kit/",
   protoTs: "protocol/src/v1/theme.gen.ts",
   kt: `${KIT}/ThemeTokens.kt`,
+  aioaKt: `${BIZ}/AioaThemeTokens.kt`,
   hxKt: `${KIT}/HxUiTokens.kt`,
   hxVariantsKt: `${KIT}/HxVariants.kt`,
   tokensKt: `${KIT}/Tokens.kt`,
@@ -38,8 +40,9 @@ const P = {
 const HEADER = "由 tools/gen-theme.mjs 从 design/theme.json 生成, 请勿手改";
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const AIOA_VAR = /^--aioa-/;
-// 只该出现在 ThemeTokens.kt 的默认主题, 色板与 tone 表
-const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal", "KitTone"];
+// 只该出现在生成物里的默认主题, 色板与 tone 表
+const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal", "KitTone", "ThemeDarkArgb"];
+const KT_GENERATED = () => [P.kt, P.aioaKt];
 // 组合默认主题的文件: 色值只从生成物取, 不写死, 不直接取 HX-UI 变量
 const KT_GUARDED = [P.tokensKt, P.liuliKt, P.chartKt, P.controlsKt];
 
@@ -137,26 +140,25 @@ function darkArgb(theme) {
     .map(([t, h]) => `    const val ${kebab(t).toUpperCase().replaceAll("-", "_")} = 0xFF${h.slice(1).toUpperCase()}.toInt()`);
 }
 
+// HX-UI 的皮肤落到 AioaColors: 每个语义令牌取 web.vars 的第一个 HX-UI 变量, 与 Web 同一份映射
+function hxSkinRows(theme, mode) {
+  return entries(theme.android.fields).map(([t, f]) => `        ${f} = HxUi.${mode}.${camel(theme.web.vars[t][0].slice(2))},`);
+}
+
 function kotlin(theme) {
   const fields = entries(theme.android.fields);
   const enumRows = fields.map(([t, f]) => `    ${pascal(t)}("${t}", "${f}"),`);
-  const legacyRows = entries(theme.legacy).map(([k, v]) => `    "${k}" to listOf(${v.map((t) => `ThemeToken.${pascal(t)}`).join(", ")}),`);
   const out = [
-    "package com.hengxin.aioa.kit",
+    "package com.hengxin.hxui",
     "",
     "import androidx.compose.ui.graphics.Color",
     "",
     `// ${HEADER}`,
     "",
-    "/** AIOA 语义令牌, 与协议 THEME_SEMANTIC 同名同序; field 是 AioaColors 的字段。 */",
+    "/** 语义令牌, 与协议 THEME_SEMANTIC 同名同序; field 是 AioaColors 的字段。 */",
     "enum class ThemeToken(val key: String, val field: String) {",
     ...enumRows,
     "}",
-    "",
-    `/** ${theme.legacy.$comment}, 与协议 THEME_LEGACY 同表。 */`,
-    "val THEME_LEGACY: Map<String, List<ThemeToken>> = mapOf(",
-    ...legacyRows,
-    ")",
     "",
     "/** 语义令牌对应的颜色。 */",
     "operator fun AioaColors.get(t: ThemeToken): Color = when (t) {",
@@ -183,15 +185,42 @@ function kotlin(theme) {
     const note = (k) => (colors.$notes?.[k] ? ` // ${colors.$notes[k]}` : "");
     out.push("", `/** ${colors.$comment}。 */`, `object ${group} {`, ...entries(colors).map(([k, v]) => `    val ${k} = ${ktColor(v)}${note(k)}`), "}");
   }
-  out.push("", "/** 默认深色主题的语义令牌色值 (ARGB), 给不能用 Compose 的地方 (:link 进程画通知头像); const 编译期内联, 不加载 Compose 类。 */", "object ThemeDarkArgb {", ...darkArgb(theme), "}");
   const ap = theme.appearance;
   out.push("", `/** ${ap.$comment}; 与 Web APPEARANCE 同表。 */`, `val APPEARANCE_ACCENTS: List<Color> = listOf(${ap.accents.map(ktColor).join(", ")})`, `val APPEARANCE_RADIUS: List<Int> = listOf(${ap.radius.join(", ")})`);
-  out.push("", "/** 默认主题: 外观没有取色与主题插件时的令牌。 */", "object Minimal {");
+  out.push("", "/** 库的默认皮肤: 只取锁定的 HX-UI (HxUi.VERSION), 语义令牌按 web.vars 落到 HX-UI 变量; 使用方的主题经 HxTheme 的 overrides 换掉它。 */", "val HxUiSkin = HxSkin(");
+  for (const mode of ["light", "dark"]) out.push(`    ${mode} = AioaColors(`, ...hxSkinRows(theme, mode), "    ),");
+  out.push(")", "");
+  return out.join("\n");
+}
+
+function kotlinAioa(theme) {
+  const legacyRows = entries(theme.legacy).map(([k, v]) => `    "${k}" to listOf(${v.map((t) => `ThemeToken.${pascal(t)}`).join(", ")}),`);
+  const out = [
+    "package com.hengxin.aioa.kit",
+    "",
+    "import androidx.compose.ui.graphics.Color",
+    "import com.hengxin.hxui.*",
+    "",
+    `// ${HEADER}`,
+    "",
+    `/** ${theme.legacy.$comment}, 与协议 THEME_LEGACY 同表。 */`,
+    "val THEME_LEGACY: Map<String, List<ThemeToken>> = mapOf(",
+    ...legacyRows,
+    ")",
+    "",
+    "/** 默认深色主题的语义令牌色值 (ARGB), 给不能用 Compose 的地方 (:link 进程画通知头像); const 编译期内联, 不加载 Compose 类。 */",
+    "object ThemeDarkArgb {",
+    ...darkArgb(theme),
+    "}",
+    "",
+    "/** AIOA 默认主题: 外观没有取色与主题插件时的令牌。 */",
+    "object Minimal {",
+  ];
   for (const mode of ["light", "dark"]) {
     const rows = entries(theme.android[mode]).map(([f, v]) => `        ${f} = ${ktValue(mode, v)},`);
     out.push(`    // ${theme.android[mode].$comment}`, `    val ${mode} = AioaColors(`, ...rows, "    )");
   }
-  out.push("}", "");
+  out.push("}", "", "/** AIOA 的皮肤, 经 HxTheme(overrides = AioaSkin) 注入 HX-UI-KT。 */", "val AioaSkin = HxSkin(Minimal.light, Minimal.dark)", "");
   return out.join("\n");
 }
 
@@ -296,6 +325,7 @@ export const render = (theme, hx) => ({
   [P.kitTs]: kitTs(theme),
   [P.protoTs]: protoTs(theme),
   [P.kt]: kotlin(theme),
+  [P.aioaKt]: kotlinAioa(theme),
   [P.hxKt]: tokensKt(hx.tokens, hx.lock.skin),
   [P.hxVariantsKt]: variantsKt(hx.components),
   [P.doc]: themeDoc(theme, hx),
@@ -319,12 +349,13 @@ export function lint(files, webVars) {
         for (const n of new Set([...text.matchAll(KIT_VAR)].map((m) => m[1]).filter(hx))) errs.push(`${path}: Kit 引用了 HX-UI 变量 --${n}, 改用 --sem-* 或 TONE`);
         for (const m of new Set([...text.matchAll(KIT_CLASS)].filter((m) => hx(m[1])).map((m) => m[0]))) errs.push(`${path}: Kit 用了 HX-UI 颜色类 ${m}, 改用 sem-* 类`);
       }
-    } else if (path.endsWith(".kt") && path !== P.kt) {
+    } else if (path.endsWith(".kt") && !KT_GENERATED().includes(path)) {
       if (KT_GUARDED.includes(path)) {
         if (/Color\(0x/.test(text)) errs.push(`${path}: 默认主题写死了颜色, 改 design/theme.json`);
         if (/\bHxUi\./.test(text)) errs.push(`${path}: 默认主题直接取了 HX-UI 变量, 改 design/theme.json`);
       }
       for (const o of KT_OWNED) if (new RegExp(`\\b(?:object|enum class) ${o}\\b`).test(text)) errs.push(`${path}: ${o} 只能由 design/theme.json 生成`);
+      if (path.startsWith(KIT) && /\b(?:Minimal|AioaSkin|ThemeDarkArgb|THEME_LEGACY)\b/.test(text)) errs.push(`${path}: HX-UI-KT 只认 HX-UI, AIOA 的主题经 HxTheme 的 overrides 注入, 不进 :hxui`);
     }
   }
   return errs;
@@ -392,6 +423,8 @@ function selfTest(theme, ctx, files) {
     ["图表直接取 HX-UI 变量", (t, f) => f.set(P.chartKt, f.get(P.chartKt) + "\nval x = HxUi.dark.chart2\n"), "ChartPalette.kt: 默认主题直接取了 HX-UI 变量"],
     ["安卓字段缺了", (t) => (t.android.fields.info = null), "AioaColors 没有字段 null"],
     ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "Graphite 只能由 design/theme.json 生成"],
+    ["AIOA 主题写进 HX-UI-KT", (t, f) => f.set(`${KIT}/Kit.kt`, "val skin = AioaSkin"), "HX-UI-KT 只认 HX-UI"],
+    ["HX-UI 不是 HX-UI-KT 认的版本", withHx((hx) => { hx.lock.version = "2.28.0"; hx.tokens.version = "2.28.0"; hx.webPkg.dependencies["@hx/ui"] = "x/v2.28.0/x.tgz"; }), "HX-UI-KT 只认 HX-UI 2.27.0"],
     ["端内另写 tone 表", (t, f) => f.set(`${KIT}/KitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
     ["锁定的不是语义令牌", (t) => t.locked.tokens.push("succes"), "locked 里的 succes 不是语义令牌"],
     ["契约文档过期", (t, f) => f.set(P.doc, ""), "docs/api/theme.md 不是最新"],

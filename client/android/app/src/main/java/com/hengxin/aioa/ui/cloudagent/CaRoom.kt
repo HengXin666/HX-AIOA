@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.ui.chat.SelfAvatar
 import com.hengxin.aioa.kit.AgentPhase
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMsg
 import com.hengxin.aioa.kit.ChatNote

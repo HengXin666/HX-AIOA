@@ -5,7 +5,7 @@ import { join } from "node:path";
 // 禁止: Material 曲线 (FastOutSlowIn 一族), 已删的 Springs / AioaMotion / KitMotion, 裸 clickable (Material 水波, 与按压回弹不一致), 不带规格的 animateItem(); 棘轮: 别处手写的 spring(..), 字面量毫秒的 tween(..), 不带规格的 animateContentSize(), 只减不增; 不带规格的 animateItem() 禁止。
 // pnpm run check:kit 跑它; 存量见 tools/motion-ratchet.json, 减少后跑 --write 更新。
 const ROOTS = ["client/android/app/src/main/java", "client/android/app/src/pages/kotlin", "client/android/hxui/src/commonMain", "client/android/ui/src/commonMain", "client/android/gallery/src"];
-const HOMES = [/\/kit\/Motion\.kt$/, /\/kit\/LiuliMotion\.kt$/, /\/kit\/KitTransitions\.kt$/];
+const HOMES = [/\/(?:kit|hxui)\/Motion\.kt$/, /\/(?:kit|hxui)\/LiuliMotion\.kt$/, /\/(?:kit|hxui)\/KitTransitions\.kt$/];
 const RATCHET = "tools/motion-ratchet.json";
 
 type Rule = { id: string; re: RegExp; ban: boolean; why: string };

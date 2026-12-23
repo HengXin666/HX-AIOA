@@ -36,17 +36,17 @@ fun rememberPending(group: String, a: ChatAgent, now: Long): Int? {
 @Composable
 fun SkillMarks(group: String, a: ChatAgent, now: Long) {
     if (!isSkillAgent(a)) return
-    val c = com.hengxin.aioa.kit.Aioa.colors
+    val c = com.hengxin.hxui.Aioa.colors
     val s = rememberSkill(a, now)
     val pending = rememberPending(group, a, now)
     when (s.gap) {
         SkillGap.SAME -> Unit
-        SkillGap.MINOR -> com.hengxin.aioa.kit.Icon("download", c.accent, 12.dp)
-        SkillGap.MAJOR -> com.hengxin.aioa.kit.Icon("alert-triangle", c.danger, 12.dp)
+        SkillGap.MINOR -> com.hengxin.hxui.Icon("download", c.accent, 12.dp)
+        SkillGap.MAJOR -> com.hengxin.hxui.Icon("alert-triangle", c.danger, 12.dp)
     }
     pending?.takeIf { it > 0 }?.let {
-        com.hengxin.aioa.kit.Icon("inbox", c.textSecondary, 12.dp)
-        com.hengxin.aioa.kit.Text("$it", c.textSecondary, 11)
+        com.hengxin.hxui.Icon("inbox", c.textSecondary, 12.dp)
+        com.hengxin.hxui.Text("$it", c.textSecondary, 11)
     }
-    if (runInfo(a, now)?.late == true) com.hengxin.aioa.kit.Icon("clock", c.danger, 12.dp)
+    if (runInfo(a, now)?.late == true) com.hengxin.hxui.Icon("clock", c.danger, 12.dp)
 }

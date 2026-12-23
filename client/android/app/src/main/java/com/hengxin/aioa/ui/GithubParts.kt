@@ -10,13 +10,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Dot
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Dot
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
 
 const val ICON_GITHUB = "github"
 const val ICON_PR = "git-pull-request"

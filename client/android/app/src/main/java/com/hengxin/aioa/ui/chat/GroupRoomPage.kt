@@ -38,8 +38,8 @@ import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.kitToast
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomState
@@ -48,12 +48,12 @@ import com.hengxin.aioa.kit.ChatRail
 import com.hengxin.aioa.kit.ChatWorkRail
 import com.hengxin.aioa.kit.ComposerChip
 import com.hengxin.aioa.kit.DockedAgent
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
-import com.hengxin.aioa.kit.hxPalette
-import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.hxui.hxPalette
+import com.hengxin.hxui.pointerTap
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage
@@ -198,7 +198,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     }
     // 文件走系统文档选择器; 图片走 KitImagePicker (#535: 可多选, 预览里可裁剪, 压到长边 2048), 写进附件目录再按文件发
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { sendFile(g, room, gr, it) } }
-    val pickImages = com.hengxin.aioa.kit.rememberKitImagePicker()
+    val pickImages = com.hengxin.hxui.rememberKitImagePicker()
     // 拍照期间进程可能被回收 (#139): Uri 存进 saved state, 回来还认得这张照片
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> shot?.takeIf { ok }?.let { g.sendFile(it, "") } }
@@ -258,7 +258,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             ChatAction("image", "图片") {
                 scope.launch {
                     val imgs = try {
-                        pickImages(com.hengxin.aioa.kit.KitPickOptions(com.hengxin.aioa.kit.KitCrop.Optional, multiple = true))
+                        pickImages(com.hengxin.hxui.KitPickOptions(com.hengxin.hxui.KitCrop.Optional, multiple = true))
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -389,12 +389,12 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             body = other,
             actions = { if (tp.enabled && picked == null) TopicEntry(g.topics.openCount(open)) { g.page = ChatPage.TOPICS } },
             // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副行前, 点了用浏览器打开
-            subLead = meta?.effectiveRepo?.takeIf { picked == null && !dm }?.let { r -> @Composable { com.hengxin.aioa.kit.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.aioa.kit.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } } },
+            subLead = meta?.effectiveRepo?.takeIf { picked == null && !dm }?.let { r -> @Composable { com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.hxui.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } } },
         )
     }
     tp.Overlays(meta?.effectiveRepo?.url, candidates)
     if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
-    if (pillOpen && pill.isNotEmpty()) com.hengxin.aioa.kit.KitOverlay({ pillOpen = false }, com.hengxin.aioa.kit.KitOverlayKind.Sheet) {
+    if (pillOpen && pill.isNotEmpty()) com.hengxin.hxui.KitOverlay({ pillOpen = false }, com.hengxin.hxui.KitOverlayKind.Sheet) {
         WorkPillView(pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
     }
     talkWith?.let { b -> AgentChatSheet(b, b.name, null) { talkWith = null } }
@@ -424,7 +424,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     removing?.let { m ->
         val admin = meta?.canManage == true
         // 管理员删全员, 其他人只删本机 (#139, 规范 message-pages §8; 服务端也只放行管理员的全员删除)
-        com.hengxin.aioa.kit.KitConfirm(
+        com.hengxin.hxui.KitConfirm(
             true, "删除这条消息?", onConfirm = { g.remove(m, if (admin) MessageDb.DELETE_MODE else MessageDb.LOCAL_MODE); removing = null },
             onDismiss = { removing = null },
             description = if (admin) "群里所有人都看不到了, 不能恢复。" else "只从本机删除, 群里其他人仍能看到。",

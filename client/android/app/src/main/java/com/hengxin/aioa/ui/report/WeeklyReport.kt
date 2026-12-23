@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.report
 
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.Dot
-import com.hengxin.aioa.kit.heatTint
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.Dot
+import com.hengxin.hxui.heatTint
 import androidx.compose.foundation.shape.CircleShape
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.ListGroup
+import com.hengxin.hxui.AioaShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,19 +39,19 @@ import com.hengxin.aioa.data.Tally
 import com.hengxin.aioa.data.UsageState
 import com.hengxin.aioa.data.WeekReport
 import com.hengxin.aioa.data.WeekReports
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.CountUp
-import com.hengxin.aioa.kit.Panel
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.enter
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CardState
+import com.hengxin.hxui.Chip
+import com.hengxin.hxui.CountUp
+import com.hengxin.hxui.Panel
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.enter
+import com.hengxin.hxui.hxPalette
 import com.hengxin.aioa.ui.ChatModel
-import com.hengxin.aioa.kit.PageFrame
-import com.hengxin.aioa.kit.StackBars
+import com.hengxin.hxui.PageFrame
+import com.hengxin.hxui.StackBars
 import com.hengxin.aioa.ui.chat.Names
 import com.hengxin.aioa.ui.chat.Senders
 import kotlinx.coroutines.Dispatchers
@@ -170,7 +170,7 @@ private fun Usage(r: WeekReport, state: UsageState, modifier: Modifier) {
         }
         DayBars(perDay, perDay.map { if (it >= 60) "${it / 60}h${it % 60}" else "${it}m" }, emptyList(), DAYS.map { "周$it" }, pal.chart2, pal.chart5, Modifier.fillMaxWidth().height(170.dp))
         Text("一天里什么时候在用 (本周合计分钟)", c.textSecondary, 12)
-        com.hengxin.aioa.kit.AreaChart(byHour.map { it.toFloat() }, pal.chart2, Modifier.fillMaxWidth().height(90.dp), delayMs = 300)
+        com.hengxin.hxui.AreaChart(byHour.map { it.toFloat() }, pal.chart2, Modifier.fillMaxWidth().height(90.dp), delayMs = 300)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { listOf("0 点", "6 点", "12 点", "18 点", "23 点").forEach { Text(it, c.textSecondary, 11) } }
     }
 }

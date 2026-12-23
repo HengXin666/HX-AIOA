@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.KitStep
-import com.hengxin.aioa.kit.LocalReduceMotion
-import com.hengxin.aioa.kit.kitPageTransform
-import com.hengxin.aioa.kit.HxMotion
-import com.hengxin.aioa.kit.LiuliPage
+import com.hengxin.hxui.KitStep
+import com.hengxin.hxui.LocalReduceMotion
+import com.hengxin.hxui.kitPageTransform
+import com.hengxin.hxui.HxMotion
+import com.hengxin.hxui.LiuliPage
 import androidx.compose.foundation.layout.Spacer
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.page
 import com.hengxin.aioa.ui.KeepState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.config.AppearancePrefs
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.config.Auth
-import com.hengxin.aioa.kit.Aioa
+import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SettingsModel
 import com.hengxin.aioa.ui.SourcesPage

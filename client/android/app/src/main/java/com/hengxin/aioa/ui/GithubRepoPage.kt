@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.KitChips
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.AnimatedItems
+import com.hengxin.hxui.KitChips
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.AnimatedItems
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -17,19 +17,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CardState
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CardState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.text.font.FontWeight
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.Readout
-import com.hengxin.aioa.kit.Readouts
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.Readout
+import com.hengxin.hxui.Readouts
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Text
 
 private enum class RepoTab(val label: String) { TIMELINE("动态"), HISTORY("历史"), BRANCHES("未合入"), PRS(LABEL_PR), ISSUES(LABEL_ISSUE), CI(LABEL_CI) }
 

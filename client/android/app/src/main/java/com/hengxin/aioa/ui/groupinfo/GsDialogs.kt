@@ -1,19 +1,19 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.KitInlineEdit
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRow
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.KitInlineEdit
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,8 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.ui.ChatGroups
 import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.DIGEST_DAILY

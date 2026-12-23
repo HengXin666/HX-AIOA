@@ -1,10 +1,10 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.KitMenuBox
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.KitMenuBox
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.kitToast
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.AlertDialog
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,9 +36,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.ui.settings.ActionRow
 import com.hengxin.aioa.ui.settings.InfoRow
 import com.hengxin.aioa.ui.settings.InputRow

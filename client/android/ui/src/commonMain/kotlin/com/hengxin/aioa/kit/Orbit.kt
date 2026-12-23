@@ -1,6 +1,7 @@
 // HX-UI: 无对应件。Agent 头像: 品牌或中性人形 (KitAvatar); 在跑时套一道贴身的行星光环。
 package com.hengxin.aioa.kit
 
+import com.hengxin.hxui.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.VectorConverter

@@ -6,26 +6,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.proto.MappingLevel
 import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.proto.WsBind
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CheckItem
+import com.hengxin.hxui.Field
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.SheetHeader
 
 // 映射行与选择弹层的画法 (#612 P6, 设计第 3 节; #700 一层多个工作区): App 的 WorkspaceMapping.kt 取数与保存, 这里只按 MappingPick 排版; :ui 的截图测试编这个文件
 const val POINT_PROJECT_MAPPING = "ui.project.mapping"

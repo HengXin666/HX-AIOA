@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.hxui.KitLoading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,16 +14,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.AdaptiveGrid
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ChartTick
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitSegment
-import com.hengxin.aioa.kit.TrendChart
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.hxui.AdaptiveGrid
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.ChartTick
+import com.hengxin.hxui.DataCard
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.TrendChart
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.chartPalette
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat

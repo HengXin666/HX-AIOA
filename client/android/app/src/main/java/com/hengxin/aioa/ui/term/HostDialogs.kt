@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.term
 
-import com.hengxin.aioa.kit.kitClickable
-import com.hengxin.aioa.kit.rememberKitCopy
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Field
+import com.hengxin.hxui.kitClickable
+import com.hengxin.hxui.rememberKitCopy
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.Field
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import com.hengxin.aioa.kit.AlertDialog
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CheckBox
+import com.hengxin.hxui.AlertDialog
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CheckBox
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

@@ -27,11 +27,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pressable
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pressable
 
 // 详情页的展示部分 (#203, 对照 Web Showcase.tsx): 分类与标签, 截图 (横滑, 点开全屏), 分面与适用范围
 private val SHOT_H = 220.dp

@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 
 // Agent 一眼看全的件 (#612), 对齐 Web client/web/src/ui/kit/agent.tsx 同名件: 卡片, 分组头, 时间线, 文件片, 需要你看, 自上次查看以来
 private const val SMALL_SP = 12

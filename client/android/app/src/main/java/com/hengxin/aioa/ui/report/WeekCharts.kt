@@ -21,8 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.rememberReveal
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.rememberReveal
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin

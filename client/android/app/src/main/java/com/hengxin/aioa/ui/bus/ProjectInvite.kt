@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.rememberKitCopy
+import com.hengxin.hxui.rememberKitCopy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,13 +8,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.hxui.CheckItem
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.GlassGlyph
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.TextDialog
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.TextDialog
 import com.hengxin.aioa.proto.FLAT_LABEL
 import com.hengxin.aioa.proto.ProjectInvite
 import com.hengxin.aioa.proto.ProjectView

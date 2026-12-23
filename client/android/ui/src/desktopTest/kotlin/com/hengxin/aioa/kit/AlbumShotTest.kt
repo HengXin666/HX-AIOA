@@ -15,6 +15,7 @@ import com.hengxin.aioa.ui.groupinfo.ALBUM_BACK
 import com.hengxin.aioa.ui.groupinfo.ALBUM_TITLE
 import com.hengxin.aioa.ui.groupinfo.AlbumGrid
 import com.hengxin.aioa.ui.groupinfo.AlbumTile
+import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test

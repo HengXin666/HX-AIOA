@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.agents
 
-import com.hengxin.aioa.kit.KitCopy
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.KitCopy
+import com.hengxin.hxui.Sheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,14 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Text
 
 private const val FIRST_TITLE = "身份与命令"
 private const val PLUGIN_MARK = "插件任务"

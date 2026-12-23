@@ -1,14 +1,14 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.rememberKitCopy
-import com.hengxin.aioa.kit.KitMenu
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.hxui.rememberKitCopy
+import com.hengxin.hxui.KitMenu
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.PAGE_MARGIN
 import com.hengxin.aioa.ui.groupinfo.GiSection
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.page
 import com.hengxin.aioa.Constants
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -19,10 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import com.hengxin.aioa.kit.AlertDialog
+import com.hengxin.hxui.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.TextButton
+import com.hengxin.hxui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,16 +37,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.HomeSection
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HomeRow
+import com.hengxin.hxui.HomeSection
+import com.hengxin.hxui.AioaShape
 import com.hengxin.aioa.kit.HomeSpace
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.SoftTag
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.LiveDot
+import com.hengxin.hxui.SoftTag
 import com.hengxin.aioa.kit.SpaceTabs
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.hxPalette
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.agents.AgentsSection
 import androidx.compose.foundation.layout.size
@@ -161,7 +161,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
             }
             item { SearchBox(q, "搜索成员") { q = it } }
             if (q.isBlank() && rail.isNotEmpty()) item {
-                com.hengxin.aioa.kit.SectionTitle(com.hengxin.aioa.proto.AgentKinds.UNKNOWN, rail.size)
+                com.hengxin.hxui.SectionTitle(com.hengxin.aioa.proto.AgentKinds.UNKNOWN, rail.size)
                 RailAgentsView(rail, { r -> if (r.poll) pollWith = r.name else chatWith = ctxRoom?.bots?.firstOrNull { it.id == r.id } }, photo = { rememberAvatarBitmap(it) })
             }
             error?.let { e -> item { GiNote(e, Aioa.colors.danger) } }

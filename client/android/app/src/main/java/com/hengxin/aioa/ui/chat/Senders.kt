@@ -1,12 +1,12 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import com.hengxin.aioa.kit.KitEntityHead
 import com.hengxin.aioa.kit.KitEntitySize
-import com.hengxin.aioa.kit.KitInlineEdit
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.KitInlineEdit
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.hengxin.aioa.kit.Text as KitText
+import com.hengxin.hxui.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -33,7 +33,7 @@ import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.Icons
+import com.hengxin.hxui.Icons
 import com.hengxin.aioa.proto.SenderLook
 import androidx.compose.ui.graphics.ImageBitmap
 import com.hengxin.aioa.data.AvatarIndex
@@ -182,11 +182,11 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
     var editing by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // #535: 选图走 KitImagePicker (1:1 圆形裁剪, WebP 256)
-    val pickImage = com.hengxin.aioa.kit.rememberKitImagePicker()
+    val pickImage = com.hengxin.hxui.rememberKitImagePicker()
     val pick: () -> Unit = {
         scope.launch {
             val img = try {
-                pickImage(com.hengxin.aioa.kit.KitPickOptions(com.hengxin.aioa.kit.KitCrop.Avatar)).firstOrNull()
+                pickImage(com.hengxin.hxui.KitPickOptions(com.hengxin.hxui.KitCrop.Avatar)).firstOrNull()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.term
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import android.content.ClipboardManager
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -40,9 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.ui.MetricsState
 
 private const val ESC = "\u001b"

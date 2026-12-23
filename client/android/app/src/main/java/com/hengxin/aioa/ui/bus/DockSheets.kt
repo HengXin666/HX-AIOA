@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.KitQuiet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,17 +19,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitTab
-import com.hengxin.aioa.kit.KitTabs
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitTab
+import com.hengxin.hxui.KitTabs
 import com.hengxin.aioa.kit.TaskOption
 import com.hengxin.aioa.kit.QuickAction
 import com.hengxin.aioa.kit.QuickMenu
-import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.hxui.SheetHeader
 import com.hengxin.aioa.kit.SheetLabel
-import com.hengxin.aioa.kit.liuliCascade
+import com.hengxin.hxui.liuliCascade
 import com.hengxin.aioa.proto.TaskSnapshot
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.rememberAnswer

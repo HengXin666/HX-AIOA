@@ -6,14 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.BigNumber
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.DataTone
-import com.hengxin.aioa.kit.dataToneOf
-import com.hengxin.aioa.kit.RingMeter
-import com.hengxin.aioa.kit.TickPart
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.BigNumber
+import com.hengxin.hxui.DataCard
+import com.hengxin.hxui.DataTone
+import com.hengxin.hxui.dataToneOf
+import com.hengxin.hxui.RingMeter
+import com.hengxin.hxui.TickPart
+import com.hengxin.hxui.chartPalette
 
 // CI 成功率 (布局 v2 数据卡): 成功 / 失败 / 运行中 / 其他 四段的分段环, 中间是成功率; GitHub 页按各仓库最新一次, 仓库页按最近几次运行
 private const val CI_PCT = 100

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.hxui.KitQuiet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -13,14 +13,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.groupKey
-import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardHeader
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.color
+import com.hengxin.hxui.Card
+import com.hengxin.hxui.CardHeader
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.color
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.proto.DataEntry
 import com.hengxin.aioa.proto.Lane

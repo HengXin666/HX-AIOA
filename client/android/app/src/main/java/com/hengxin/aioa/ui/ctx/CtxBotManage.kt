@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.hxui.KitConfirm
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectTarget
@@ -62,7 +62,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
         scope.launch {
             // 400 (不在允许集, 被切点收窄) 照服务端原话提示, 勾选保留让人改
             api.patchPerms(id, picked.mapNotNull { com.hengxin.aioa.proto.CtxPerm.of(it) })
-                .onSuccess { took(it); onChanged(); com.hengxin.aioa.kit.kitToast(CtxPermsEdit.SAVED) }
+                .onSuccess { took(it); onChanged(); com.hengxin.hxui.kitToast(CtxPermsEdit.SAVED) }
                 .onFailure { err = it.message ?: CtxPermsEdit.LOAD_FAIL }
             busy = false
         }
@@ -164,7 +164,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             val g = api.reset(id).getOrThrow()
             target = g.target
             onChanged()
-            com.hengxin.aioa.kit.kitToast(AgentKinds.BRIDGE_RESET_DONE)
+            com.hengxin.hxui.kitToast(AgentKinds.BRIDGE_RESET_DONE)
         },
         { resetting = false },
         action = AgentKinds.BRIDGE_RESET,

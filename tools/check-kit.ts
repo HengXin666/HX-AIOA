@@ -6,7 +6,7 @@ import { CLIENT_CAPS, CLIENT_KINDS, CUSTOM_GLYPHS, FN_ICON, KIT_NAMES, NATIVE_FR
 // pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
 const WEB_KIT = "client/web/src/ui/kit/index.ts";
 // 通用件在 :hxui (HX-UI-KT), 业务件在 :ui; 两处一起看 (#1107)
-const ANDROID_KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit";
+const ANDROID_KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/hxui";
 const ANDROID_BIZ = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const ANDROID_ICONS = `${ANDROID_KIT}/LucideIcons.kt`;
 const WEB_SRC = "client/web/src/ui";
@@ -16,7 +16,7 @@ const ANDROID_SRC = "client/android/app/src";
 const DEBT = "design/ui-debt.json";
 // 原生控件与写死颜色: kit 目录本身, 终端 (xterm 自绘), dev 截图入口与自测不算
 const RAW = /<(button|input|select|textarea)\b|#[0-9a-fA-F]{6}\b|#(?=[0-9a-fA-F]{0,2}[a-fA-F])[0-9a-fA-F]{3}\b|\b(rgba?|hsla?)\(|\b(bg|text|border)-(zinc|slate|neutral|gray|stone)-\d/g;
-const SKIP = [/\/kit\//, /\/term\//, /dev-harness/, /\/ui\/dev\//, /\.harness\.tsx$/, /\.check\.tsx?$/];
+const SKIP = [/\/kit\//, /\/com\/hengxin\/hxui\//, /\/term\//, /dev-harness/, /\/ui\/dev\//, /\.harness\.tsx$/, /\.check\.tsx?$/];
 // 安卓页面: 写死颜色, 字号与手拼圆角容器 (组件库 kit 包本身不算)
 const ANDROID_PAGES = "client/android/app/src/main/java/com/hengxin/aioa/ui";
 const RAW_KT = /Color\(0x|fontSize\s*=\s*\d+(\.\d+)?\.sp|RoundedCornerShape\(\d/g;

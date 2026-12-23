@@ -13,16 +13,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ChartPalette
 import com.hengxin.aioa.kit.DualMixChart
-import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.MixChart
 import com.hengxin.aioa.kit.MixLegend
 import com.hengxin.aioa.kit.MixSeries
 import com.hengxin.aioa.kit.MixStyle
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.chartPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.ChartPalette
+import com.hengxin.hxui.KitSegment
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.chartPalette
 
 // 走势合一图 (#145): 提交, PR, Issue, 评论画在一张双轴图里, PR / Issue / 评论共用左轴, 提交用右轴;
 // 图例点选显隐, 可切回 "拆分" (每类一张小图, 选中同一格)。GitHub 页总走势与单仓库页共用

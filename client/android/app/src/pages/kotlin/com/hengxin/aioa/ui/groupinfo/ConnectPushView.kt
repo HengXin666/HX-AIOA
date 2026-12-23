@@ -9,19 +9,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.KitCopy
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitText
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.KitCopy
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitText
+import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.Text
 
 /** 消息推送一块此刻的样子 (#747, 同 Web PushKey): prefix 是已有那把的前缀, plain 是刚生成的明文 (只在这一次有)。 */
 data class PushKeyState(val loading: Boolean = true, val prefix: String? = null, val plain: String? = null, val busy: Boolean = false, val err: String? = null)

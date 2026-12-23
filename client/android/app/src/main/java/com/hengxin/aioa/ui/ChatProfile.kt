@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.Sheet
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.Sheet
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,15 +26,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HxButton
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.HxButton
 import com.hengxin.aioa.kit.KitEntityHead
 import com.hengxin.aioa.kit.KitEntitySize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.LiveDot
-import com.hengxin.aioa.kit.SoftTag
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.LiveDot
+import com.hengxin.hxui.SoftTag
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.hxPalette
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.agents.AgentState
 import com.hengxin.aioa.ui.agents.ago
@@ -63,7 +63,7 @@ import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.kit.KitAvatarEdit
-import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.hxui.KitInlineEdit
 import com.hengxin.aioa.ui.chat.colorOf
 import com.hengxin.aioa.ui.chat.joinedDay
 import com.hengxin.aioa.ui.chat.openDirect

@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.PAGE_MARGIN
-import com.hengxin.aioa.kit.PageBar
-import com.hengxin.aioa.kit.DialogBackdrop
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.PAGE_MARGIN
+import com.hengxin.hxui.PageBar
+import com.hengxin.hxui.DialogBackdrop
+import com.hengxin.hxui.page
 import com.hengxin.aioa.browser.Browser
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -26,8 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Text
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Text
 import com.hengxin.aioa.proto.Envelope
 import com.hengxin.aioa.proto.chatText
 import com.hengxin.aioa.ui.chat.HtmlCard

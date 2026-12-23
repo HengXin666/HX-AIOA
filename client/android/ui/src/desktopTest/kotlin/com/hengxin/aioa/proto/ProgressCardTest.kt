@@ -1,6 +1,6 @@
 package com.hengxin.aioa.proto
 
-import com.hengxin.aioa.kit.THEME_SERIES
+import com.hengxin.hxui.THEME_SERIES
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

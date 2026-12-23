@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.hxui.kitClickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -19,16 +19,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaShape
 import com.hengxin.aioa.kit.Face
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTagChip
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTagChip
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.Text as KText
 import com.hengxin.aioa.proto.FeedQuote
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
@@ -209,7 +209,7 @@ fun statusColor(st: String): Color = Aioa.colors.let { c ->
 
 // 类别是有色淡底 (同 Web secondary Badge 的分组感), 状态与判词是中性胶囊 + 语义色圆点 (list-row #600, 同 Web Badge outline dot)
 @Composable
-fun SoftTag(text: String, color: Color) = com.hengxin.aioa.kit.SoftTag(text, color)
+fun SoftTag(text: String, color: Color) = com.hengxin.hxui.SoftTag(text, color)
 
 @Composable
 fun FeedStatusTag(st: String) = KitTagChip(KitTag(STATUS_LABEL.getValue(st)), statusColor(st))

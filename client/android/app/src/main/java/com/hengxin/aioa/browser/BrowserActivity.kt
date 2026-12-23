@@ -1,7 +1,7 @@
 package com.hengxin.aioa.browser
 
 import com.hengxin.aioa.ui.clipCopy
-import com.hengxin.aioa.kit.kitToast
+import com.hengxin.hxui.kitToast
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap

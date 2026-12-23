@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import kotlinx.coroutines.launch
 
 /** Multica 排法的头像 (同 Web CHAT_AVATAR_PX_FLAT 28): 与 "名字 时间" 那一行同高。 */

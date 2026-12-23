@@ -10,11 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.kitToast
-import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.Field
+import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.CheckItem
+import com.hengxin.hxui.Field
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.TextDialog
+import com.hengxin.hxui.TextDialog
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

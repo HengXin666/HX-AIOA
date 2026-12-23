@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.*
 import kotlinx.coroutines.launch
 
 private const val TYPING_SHOW_MS = 300L

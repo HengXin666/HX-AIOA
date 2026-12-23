@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitMenu
-import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitMenu
+import com.hengxin.hxui.KitMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,19 +14,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitQuiet
-import com.hengxin.aioa.kit.KitTone
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.CheckItem
+import com.hengxin.hxui.KitConfirm
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.KitNotice
+import com.hengxin.hxui.KitQuiet
+import com.hengxin.hxui.KitTone
 import com.hengxin.aioa.kit.MenuRow
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.TextDialog
-import com.hengxin.aioa.kit.TopBarSquare
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.TextDialog
+import com.hengxin.hxui.TopBarSquare
 import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.PENDING_LABEL
@@ -47,7 +47,7 @@ import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import com.hengxin.aioa.ui.settings.SettingsPageFrame
 import kotlinx.coroutines.launch
-import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.hxui.KitInlineEdit
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -94,8 +94,8 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             KitRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
             // 项目层映射的 hxoa 工作区的 Git 仓库 (#845, 切点 ui.project.repo, 同 Web 项目页头): 只读, 次行写来源, 点了用浏览器打开; 改在下面的工作区映射
             p.repoInherit?.let { r ->
-                com.hengxin.aioa.kit.Point(com.hengxin.aioa.proto.Repo.POINT_PROJECT) {
-                    KitRow(com.hengxin.aioa.proto.Repo.TITLE, com.hengxin.aioa.proto.Repo.sourceLine(r), status = com.hengxin.aioa.proto.Repo.label(r.url), subLines = 2, lead = { com.hengxin.aioa.kit.GlassGlyph(com.hengxin.aioa.kit.REPO_ICON) }, end = { com.hengxin.aioa.kit.Icon("external-link", com.hengxin.aioa.kit.Aioa.colors.textSecondary, 14.dp) }, onClick = { com.hengxin.aioa.ui.openUrl(context, r.url) })
+                com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_PROJECT) {
+                    KitRow(com.hengxin.aioa.proto.Repo.TITLE, com.hengxin.aioa.proto.Repo.sourceLine(r), status = com.hengxin.aioa.proto.Repo.label(r.url), subLines = 2, lead = { com.hengxin.hxui.GlassGlyph(com.hengxin.hxui.REPO_ICON) }, end = { com.hengxin.hxui.Icon("external-link", com.hengxin.hxui.Aioa.colors.textSecondary, 14.dp) }, onClick = { com.hengxin.aioa.ui.openUrl(context, r.url) })
                 }
             }
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access), enabled = p.manage) { close ->

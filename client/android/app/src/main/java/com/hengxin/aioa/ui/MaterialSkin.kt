@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.page
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -15,9 +15,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaColors
-import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.AioaColors
+import com.hengxin.hxui.AioaShape
 
 // 还没迁到组件库的 Material 件 (#230 分批替换) 先按同一套规范换皮: 颜色全映射, 形状四档, 字号与字重同 Text。
 private const val SOFT_ALPHA = 0.12f

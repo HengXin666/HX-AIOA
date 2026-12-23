@@ -14,17 +14,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.proto.ConnectProgress
 import com.hengxin.aioa.proto.ConnectQuota
 import com.hengxin.aioa.proto.ConnectStep
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.ui.cloudagent.CloudAccountAvatar
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
+import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
 
 private val CHAT_CORNER = 12.dp
 private val AVATAR = 32.dp

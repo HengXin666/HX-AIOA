@@ -29,13 +29,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KitCoverImage
-import com.hengxin.aioa.kit.LocalReduceMotion
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.page
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.LocalReduceMotion
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.page
+import com.hengxin.hxui.Text as KText
 import kotlinx.coroutines.launch
 
 // 阅读页 (#853, 切点 ui.feed.expand 的安卓 core:): 主人原话 "点进去之后, 现在是下滑看下一篇文章, 能不能变成左右滑啊? ...

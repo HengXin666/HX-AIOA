@@ -27,16 +27,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Chip
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.Hairline
+import com.hengxin.hxui.Hairline
 import com.hengxin.aioa.kit.KitCoverImage
-import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.Point
-import com.hengxin.aioa.kit.pressable
-import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.hxui.Paragraph
+import com.hengxin.hxui.Point
+import com.hengxin.hxui.pressable
+import com.hengxin.hxui.Text as KText
 
 // 文章形态安卓件 (#896, 同 Web ArticleList / ArticleView): 文章频道单列行 (切点 ui.feed.article.row) 与阅读页正文 (切点 ui.feed.reader)。
 // 行: 作者行 (推送 Agent 头像与名字, 整理自 来源 · 时间), 两行标题, 三行摘要, 右侧封面小图, 底部一行 群里 N 条 / 收藏 / N 分钟读完; 条目之间只用分隔线, 不套卡片。

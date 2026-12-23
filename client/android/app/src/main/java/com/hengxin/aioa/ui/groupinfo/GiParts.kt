@@ -1,11 +1,11 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import com.hengxin.aioa.kit.KitMenuItem
-import com.hengxin.aioa.kit.KitMenuBox
-import com.hengxin.aioa.kit.Hairline
-import com.hengxin.aioa.kit.LiuliPage
-import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.page
+import com.hengxin.hxui.KitMenuItem
+import com.hengxin.hxui.KitMenuBox
+import com.hengxin.hxui.Hairline
+import com.hengxin.hxui.LiuliPage
+import com.hengxin.hxui.ListGroup
+import com.hengxin.hxui.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,24 +37,24 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.PageAction
-import com.hengxin.aioa.kit.PageBar
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.PageAction
+import com.hengxin.hxui.PageBar
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.KitAvatar
-import com.hengxin.aioa.kit.CountUp
-import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.PAGE_MARGIN
-import com.hengxin.aioa.kit.SectionTitle
-import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.hxui.CountUp
+import com.hengxin.hxui.FlatSwitch
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.PAGE_MARGIN
+import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.TopBarRound
+import com.hengxin.hxui.Icon
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.KitInlineEdit
 
 // 群聊设置 / 成员 / Agent 设置共用的小件, 照画廊 GroupInfoDemo 搬过来
 internal const val ICON_NEXT = "chevron-right"

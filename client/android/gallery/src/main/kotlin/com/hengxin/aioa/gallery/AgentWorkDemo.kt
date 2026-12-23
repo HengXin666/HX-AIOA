@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.AgentBench
 import com.hengxin.aioa.kit.AgentBenchData
-import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ApprovalOption
 import com.hengxin.aioa.kit.ApprovalRisk
 import com.hengxin.aioa.kit.BenchChange
@@ -31,7 +30,8 @@ import com.hengxin.aioa.kit.ChatWorkRail
 import com.hengxin.aioa.kit.ComposerChip
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
-import com.hengxin.aioa.kit.hxPalette
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.hxPalette
 
 // 布局 v2 S04 / S05 样稿: 运维群里 Agent 在工作 (上下文条, 工作轨, 审批卡, 输入坞芯片) 与 Agent 工作台
 
