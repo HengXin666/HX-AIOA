@@ -11,7 +11,9 @@ import { themeDoc } from "./theme/doc.mjs";
 import { lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
+// 生成物在 :hxui (HX-UI-KT 通用层, #1107); :ui 是 AIOA 业务件, 也查有没有手写的主题覆盖
+const KIT = "client/android/hxui/src/commonMain/kotlin/com/hengxin/aioa/kit";
+const BIZ = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const P = {
   theme: "design/theme.json",
   hxTokens: "client/web/node_modules/@hx/ui/dist/tokens.json",
@@ -359,7 +361,7 @@ function check(theme, ctx, files) {
 }
 
 function repoFiles() {
-  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), P.protoTs, P.doc].filter((p) => p !== P.doc || existsSync(join(ROOT, p)));
+  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), ...walk(BIZ, [".kt"]), P.protoTs, P.doc].filter((p) => p !== P.doc || existsSync(join(ROOT, p)));
   return new Map(paths.map((p) => [p, read(p)]));
 }
 
@@ -390,7 +392,7 @@ function selfTest(theme, ctx, files) {
     ["图表直接取 HX-UI 变量", (t, f) => f.set(P.chartKt, f.get(P.chartKt) + "\nval x = HxUi.dark.chart2\n"), "ChartPalette.kt: 默认主题直接取了 HX-UI 变量"],
     ["安卓字段缺了", (t) => (t.android.fields.info = null), "AioaColors 没有字段 null"],
     ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "Graphite 只能由 design/theme.json 生成"],
-    ["端内另写 tone 表", (t, f) => f.set(`${KIT}/AioaKitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
+    ["端内另写 tone 表", (t, f) => f.set(`${KIT}/KitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
     ["锁定的不是语义令牌", (t) => t.locked.tokens.push("succes"), "locked 里的 succes 不是语义令牌"],
     ["契约文档过期", (t, f) => f.set(P.doc, ""), "docs/api/theme.md 不是最新"],
     ["两端色值不同没写原因", (t) => (t.android.light.background = "#123456"), "compare: background light 两端不同"],

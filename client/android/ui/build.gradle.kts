@@ -21,6 +21,8 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
+            // 通用件, 令牌与动效在 :hxui (HX-UI-KT, #1107)
+            api(project(":hxui"))
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)
@@ -48,7 +50,7 @@ kotlin {
     }
 }
 
-// 组件库自带的字体 (Inter 子集) 走 Compose 资源, 两端同一份文件
+// 业务件自带的图 (内置二次元头像, 云 Agent 头像) 走 Compose 资源
 compose.resources {
     packageOfResClass = "com.hengxin.aioa.kit.res"
     publicResClass = false

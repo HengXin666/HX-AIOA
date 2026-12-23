@@ -49,7 +49,7 @@ private val NUMERIC = setOf(KitFieldType.Number, KitFieldType.Phone, KitFieldTyp
 
 /** 一个按钮 (HxButton): danger -> Destructive, primary -> Default, 其余 Secondary; confirm 先原地确认, 执行中禁用。 */
 @Composable
-internal fun KitButtonView(b: KitButton, small: Boolean = false) {
+fun KitButtonView(b: KitButton, small: Boolean = false) {
     var busy by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     val variant = when (b.tone) {

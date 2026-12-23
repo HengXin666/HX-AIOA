@@ -40,8 +40,8 @@ import androidx.compose.ui.unit.dp
 val PAGE_MARGIN = 16.dp
 private val PAGE_BOTTOM = 24.dp
 // 顶栏几何: 左右各 4, 左按钮 48 (触区不小于 48); 有返回时标题紧跟按钮落在 x=52 (与聊天页 ChatHeader 同一条竖线), 没有返回时落在页边距 16 上
-internal val BAR_EDGE = 4.dp
-internal val BAR_BUTTON = 48.dp
+val BAR_EDGE = 4.dp
+val BAR_BUTTON = 48.dp
 private val TITLE_AFTER_BUTTON = 0.dp
 private val TITLE_NO_BUTTON = PAGE_MARGIN - BAR_EDGE
 private const val TITLE_SP = 17

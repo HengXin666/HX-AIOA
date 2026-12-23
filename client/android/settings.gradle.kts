@@ -22,5 +22,5 @@ rootProject.name = "HX-AIOA"
 
 // -PdesktopOnly=true 时只构建组件库的桌面目标和画廊, 电脑上不需要安卓 SDK
 val desktopOnly = providers.gradleProperty("desktopOnly").orNull == "true"
-include(":ui", ":gallery")
+include(":hxui", ":ui", ":gallery")
 if (!desktopOnly) include(":app")
