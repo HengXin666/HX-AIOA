@@ -23,6 +23,19 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
+/** 一串可点开的待办标题, 已结束的划掉。 */
+function TodoLinks({ rows, onOpen }: { rows: Todo[]; onOpen: (t: Todo) => void }) {
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      {rows.map((x) => (
+        <Button key={x.id} variant="link" size="xs" className={`h-auto p-0 text-left ${finished(x) ? "text-muted-foreground line-through" : "text-foreground"}`} onClick={() => onOpen(x)}>
+          {x.title}
+        </Button>
+      ))}
+    </span>
+  );
+}
+
 const fullTime = (ms: number) => new Date(ms).toLocaleString("zh-CN", { hour12: false });
 
 /**
@@ -36,6 +49,10 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
   const kids = forest(all.filter((x) => index.parentOf(x) && uid(index.parentOf(x)!) === uid(t)), all, index).map((n) => ({ ...n, above: undefined }));
   const group = chats.meta(t.channel);
   const every = everyText(t.every);
+  // 先后依赖 (#1100): 它等的前置, 与等它的后续 (同群)
+  const same = all.filter((x) => x.channel === t.channel);
+  const pre = (t.after ?? []).flatMap((id) => same.filter((x) => x.id === id));
+  const post = same.filter((x) => x.after?.includes(t.id));
   const setState = (s: TodoState) => (s === "done" ? void tick(t, true) : void storeOf(t).setState(t, s));
   const setPrio = (p: TodoPriority) => void storeOf(t).save({ ...storeOf(t).draftOf(t), prio: p }, false);
   const star = () => void storeOf(t).save({ ...storeOf(t).draftOf(t), star: t.star ? undefined : true }, false);
@@ -118,6 +135,16 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
                 <ExternalLink className="size-3" />
               </a>
               {t.gh && <span className="ml-2 text-muted-foreground">{t.gh.state === "closed" ? "已关闭" : "开放中"}{t.gh.comments ? `, ${t.gh.comments} 条评论` : ""}</span>}
+            </Row>
+          )}
+          {pre.length > 0 && (
+            <Row k="前置">
+              <TodoLinks rows={pre} onOpen={onOpen} />
+            </Row>
+          )}
+          {post.length > 0 && (
+            <Row k="解锁">
+              <TodoLinks rows={post} onOpen={onOpen} />
             </Row>
           )}
           {parent && (

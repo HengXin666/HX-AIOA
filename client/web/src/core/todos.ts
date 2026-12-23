@@ -1,6 +1,7 @@
 import { PATH_PDATA_COLL, PATH_PDATA_ITEM, QUERY_OWNER, QUERY_SINCE, TODO_COLL, TODO_PLUGIN, todoOf, type PDataItem, type PDataList, type TodoBody, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import { kitToast } from "../ui/kit/feedback";
-import { api, ApiError, authChanged, fill } from "./auth";
+import { api, ApiError, authChanged, currentUser, fill } from "./auth";
+import { cacheGet, cachePut } from "./cache";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 
@@ -14,8 +15,14 @@ export const DEFAULT_TODO_GROUP = "plugin-todo";
 // App 里新建的待办 id: m- 加时间 (36 进制), 与 Agent 的 t-<seq> 区分
 export const newTodoId = () => `m-${Date.now().toString(36)}`;
 
+// 本机缓存 (#1100): 上次拉到的行 + rev 存在 IndexedDB (core/cache, 键带账号 id, 退出登录整库清空)
+type TodoCache = { rev: number; rows: PDataItem[] };
+const CACHE_KEY = "todos";
+const SAVE_CACHE_MS = 400;
+
 // 待办 (对照安卓 SpacesState 的待办部分): 数据在插件数据 pdata 的一个集合里, 各群共用;
-// 第一次用到时全量拉, 之后收到 pdata_sync 按 rev 增量拉; 写回带行版本, 冲突就重拉
+// 第一次用到时先画本机缓存, 再按缓存的 rev 增量拉 (没有缓存时第一页到就画, 其余页接着拉);
+// 之后收到 pdata_sync 按 rev 增量拉; 写回带行版本, 冲突就重拉
 // owner 给了就是别人共享给我的那份 (#204): 带 ?owner= 读写, 只读时不写
 class TodoStore {
   readonly changed = new Emitter<void>();
@@ -27,6 +34,8 @@ class TodoStore {
   private rev = 0;
   private asked = false;
   private pulling: Promise<void> | null = null;
+  private booting: Promise<void> | null = null;
+  private saving: ReturnType<typeof setTimeout> | null = null;
   private list: Todo[] = [];
 
   constructor(readonly owner?: string) {}
@@ -70,8 +79,37 @@ class TodoStore {
     return this.list;
   }
 
+  private cacheKey(): string | null {
+    const me = currentUser()?.id;
+    return me ? `${CACHE_KEY}:${me}:${this.owner ?? ""}` : null;
+  }
+
+  // 先画本机缓存; 已经拉到过 (rev > 0) 就不再用旧缓存盖
+  private boot(): Promise<void> {
+    this.booting ??= (async () => {
+      const key = this.cacheKey();
+      const hit = key ? await cacheGet<TodoCache>(key) : undefined;
+      if (!hit?.rows?.length || this.rev > 0) return;
+      for (const it of hit.rows) this.rows.set(it.id, it);
+      this.rev = hit.rev;
+      this.loaded = true;
+      this.rebuild();
+    })();
+    return this.booting;
+  }
+
+  private saveCache(): void {
+    const key = this.cacheKey();
+    if (!key || this.saving) return;
+    this.saving = setTimeout(() => {
+      this.saving = null;
+      void cachePut(key, { rev: this.rev, rows: [...this.rows.values()] } satisfies TodoCache);
+    }, SAVE_CACHE_MS);
+  }
+
   async pull(): Promise<void> {
     this.pulling ??= (async () => {
+      await this.boot();
       try {
         let more = true;
         while (more) {
@@ -83,6 +121,12 @@ class TodoStore {
           }
           this.rev = r.rev;
           more = r.more;
+          // 每页到了就画并记进缓存 (行与 rev 一致, 下次从这里接着拉): 没有缓存时第一页就出来, 不等全量
+          if (more && (r.items.length || r.reset)) {
+            this.loaded = true;
+            this.rebuild();
+            this.saveCache();
+          }
         }
         this.error = null;
       } catch (e) {
@@ -91,6 +135,7 @@ class TodoStore {
         this.loaded = true;
         this.pulling = null;
         this.rebuild();
+        if (!this.error) this.saveCache();
       }
     })();
     return this.pulling;
@@ -169,6 +214,9 @@ class TodoStore {
   }
 
   private reset(): void {
+    if (this.saving) clearTimeout(this.saving);
+    this.saving = null;
+    this.booting = null;
     this.rows.clear();
     this.rev = 0;
     this.asked = false;
