@@ -48,7 +48,7 @@ export function FlowDot({ state, cx, cy, r }: { state: ViewFlowState; cx: number
 export function FlowMeta({ it, small }: { it: KitFlowItem; small?: boolean }) {
   if (!it.meta && !it.unlocks) return null;
   return (
-    <span className={`flex min-w-0 items-center gap-2 tabular-nums ${small ? "text-xs" : "text-[13px]"} text-sem-text-muted`}>
+    <span className={`flex min-w-0 max-w-full items-center gap-2 tabular-nums ${small ? "text-xs" : "text-[13px]"} text-sem-text-muted`}>
       {it.meta && <span className={`truncate ${it.tone ? (META_TONE[it.tone] ?? "") : ""}`}>{it.meta}</span>}
       {!!it.unlocks && <span className="shrink-0 font-medium text-sem-success">↳ 解锁 {it.unlocks} 项</span>}
     </span>
