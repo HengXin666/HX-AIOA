@@ -112,6 +112,14 @@ export class TodoStore {
     return out;
   }
 
+  /** 账号全部群的待办, 带所在群 (依赖流界面 #1104 跨群列)。 */
+  all(acct: string): TodoLinked[] {
+    return this.rows("", acct).flatMap((it) => {
+      const item = todoOf(it);
+      return item ? [{ grp: (it.body as TodoBody).channel, item }] : [];
+    });
+  }
+
   /** 账号用到的分区 (共享面板列出来选), 待办多的在前。 */
   areas(acct: string): string[] {
     const n = new Map<string, number>();

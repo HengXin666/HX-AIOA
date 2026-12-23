@@ -8,6 +8,8 @@ import { MAX_BOARD_ID } from "./todo-board";
 export const TODO_PLUGIN = "hengxin666.todo";
 export const TODO_LEGACY_ID = "todo";
 export const TODO_COLL = "items";
+// 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图, 服务端插件出, 两端通用渲染
+export const TODO_FLOW_VIEW = "hengxin666.todo.flow";
 export const MAX_TODO_TITLE = 200;
 export const MAX_TODO_LEAD = 40;
 

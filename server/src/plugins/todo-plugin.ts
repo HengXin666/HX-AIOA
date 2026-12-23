@@ -1,4 +1,4 @@
-import { TODO_PLUGIN, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
+import { TODO_FLOW_VIEW, TODO_PLUGIN, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import manifest from "../../../plugins/hengxin666.todo/plugin.json";
@@ -9,6 +9,7 @@ import { newRemind } from "./todo-notice";
 import { TIMER_TODO, TODO_AT } from "./todo-remind";
 import { TodoStore, normTodo, todoGuard, todosIn } from "./todos";
 import { todoShareWrite } from "./todo-share";
+import { actFlow, renderFlow } from "./todo-flow";
 import type { TodoSvc } from "./todo-svc";
 
 /**
@@ -58,6 +59,8 @@ export const todoPlugin = defineServerPlugin({
     list: (svc, owner) => svc.todos.areas(owner).map((a) => ({ rid: a, title: a })),
     title: (_svc, _owner, type, rid) => (type === TODO_SHARE_AREA ? rid : null),
   },
+  // 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图
+  views: { [TODO_FLOW_VIEW]: { render: (svc, uid) => renderFlow(svc, uid), act: (svc, uid, call, args, ctx) => actFlow(svc, uid, call, args, ctx) } },
   changed: (svc) => svc.remind.kick(),
   routes: () => [...TODO_ROUTES.map((r) => ({ ...r, gate: "none" as const })), ...EXT_ROUTES],
 });
