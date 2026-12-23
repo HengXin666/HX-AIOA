@@ -21,6 +21,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -178,5 +179,26 @@ class ChatLiuliShotTest {
         }
         CASCADE_AT.forEach { at -> File(out, "%03d.png".format(at)).writeBytes(scene.render(at * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
         scene.close()
+    }
+
+    /** 聊天栏横向拖不动 (#1122): 消息栏往右, 往左拖到一半与松手后, 消息都在原位 (本页没接左滑引用), 拖到一半各出一张图。 */
+    @Test fun 横向拖不动() = scene({ LiuliChatPage("琉璃 · 设计讨论组", GROUP, true) }) {
+        mainClock.advanceTimeBy(SETTLE_MS)
+        val msg = onNodeWithText("换张壁纸试试", substring = true)
+        val home = msg.getUnclippedBoundsInRoot()
+        msg.performTouchInput { down(center); moveBy(Offset(width * .8f, 0f)); moveBy(Offset(width * .4f, 0f)) }
+        mainClock.advanceTimeBy(200)
+        onRoot().captureRoboImage("$OUT/08-chat-drag-right.png")
+        kotlin.test.assertEquals(home, msg.getUnclippedBoundsInRoot(), "往右拖消息栏不该动")
+        msg.performTouchInput { up() }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        kotlin.test.assertEquals(home, msg.getUnclippedBoundsInRoot(), "松手后在原位")
+        msg.performTouchInput { down(center); moveBy(Offset(-width * .8f, 0f)); moveBy(Offset(-width * .4f, 0f)) }
+        mainClock.advanceTimeBy(200)
+        onRoot().captureRoboImage("$OUT/09-chat-drag-left.png")
+        msg.performTouchInput { up() }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        kotlin.test.assertEquals(home, msg.getUnclippedBoundsInRoot(), "往左拖松手后在原位")
+        onRoot().captureRoboImage("$OUT/10-chat-drag-released.png")
     }
 }
