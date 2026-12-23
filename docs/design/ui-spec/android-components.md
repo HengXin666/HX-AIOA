@@ -1,6 +1,6 @@
 # 安卓组件规范 (#230)
 
-App 界面属于 "操作" 类: 追求精确, 一致, 让人不用想; 不追求花哨。每类控件只有一种写法, 同一个动作在任何页面长得一样。令牌在 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Spec.kt` (`AioaShape` / `AioaSize` / `AioaMotion`), 颜色在 `Tokens.kt`。画廊 "规范版" 页是本文的活样本, "现用组件" 页是迁移前的存量对照。
+App 界面属于 "操作" 类: 追求精确, 一致, 让人不用想; 不追求花哨。每类控件只有一种写法, 同一个动作在任何页面长得一样。令牌在 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Spec.kt` (`AioaShape` / `AioaSize`), 动效在 `Motion.kt` (`HxMotion`), 颜色在 `Tokens.kt`。画廊 "规范版" 页是本文的活样本, "现用组件" 页是迁移前的存量对照。
 
 一屏的层级, 层次感, 数据卡与图表见 `visual-principles.md`。
 
@@ -50,13 +50,7 @@ App 界面属于 "操作" 类: 追求精确, 一致, 让人不用想; 不追求�
 
 ## 4. 动效
 
-| 场景 | 时长 | 曲线 |
-| --- | --- | --- |
-| 按下 (`pressable`) | 120ms, 缩到 0.97, 不回弹 | `AioaMotion.easeOut` |
-| 状态切换 (开关, 选中) | 180ms | `easeOut` |
-| 浮层进场 | 240ms, 退场 70% | 抽屉 `AioaMotion.drawer` |
-
-- 高频操作 (发送, 切页, 键盘) 不加动画; 动效只表达状态, 不做装饰; 不用脉冲圆点。
+时长, 曲线与弹簧只取 kit `HxMotion` (`Motion.kt`), 场景与数值见 `motion.md` (§1 令牌, §2 每类件的进场 / 退场 / 变化, §5 评审清单)。按下用 `press` 弹簧缩到 0.97 (大卡 0.98, 图标钮 0.9, `Modifier.hxPress`), 状态色 `HxMotion.color()` 180ms, 弹层 `page` 弹簧; 每个件都要有对应的动效, 只表达状态与空间关系, 不做装饰。
 
 ## 5. 图表 (深色荧光)
 
