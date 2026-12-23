@@ -96,6 +96,8 @@ fun KitImageViewerBody(
     menuOpen: Boolean = false,
 ) = Point(POINT_IMAGE_VIEWER) {
     val c = Aioa.colors
+    // 底是 scrim (亮色主题是黑), 字照底色取对比色, 不用正文色
+    val ink = contrastOn(c.scrim)
     var at by remember(index) { mutableIntStateOf(index.coerceIn(0, (images.size - 1).coerceAtLeast(0))) }
     var scale by remember(at) { mutableFloatStateOf(if (round) 1f else zoom.coerceIn(1f, KIT_ZOOM_MAX)) }
     var offset by remember(at) { mutableStateOf(Offset.Zero) }
@@ -163,8 +165,8 @@ fun KitImageViewerBody(
                 b, alt, Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
                 contentScale = ContentScale.Fit,
             )
-            cur == null || cur.failed -> Text(gone, c.textSecondary, 13)
-            else -> Spinner(28.dp, c.textSecondary)
+            cur == null || cur.failed -> Text(gone, ink, 13)
+            else -> Spinner(28.dp, ink)
         }
         val items = cur?.let { kitImageMenu(it, menu(at), LocalKitImageMenu.current) }.orEmpty()
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -178,7 +180,7 @@ fun KitImageViewerBody(
             Row(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (images.size > 1) {
                     HxButton(onClick = { flip(-1) }, icon = "chevron-left", variant = HxButtonVariant.Secondary, size = HxButtonSize.Icon, enabled = at > 0)
-                    Text("${at + 1} / ${images.size}", c.text, 13)
+                    Text("${at + 1} / ${images.size}", ink, 13)
                     HxButton(onClick = { flip(1) }, icon = "chevron-right", variant = HxButtonVariant.Secondary, size = HxButtonSize.Icon, enabled = at < images.size - 1)
                 }
                 actions.forEach { a -> HxButton(a.label, { a.onSelect(at) }, variant = HxButtonVariant.Secondary, icon = a.icon) }
