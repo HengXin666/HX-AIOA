@@ -572,7 +572,8 @@
     "cli/src/ctx-sub.mjs": "写死: 订阅 Agent 执行 (#1117) 只挂全局流 WS /ctx/stream?kind=op_state&agent=, 订谁与能收什么由服务端切点 ctx.stream.subscribe / ctx.stream.op 决定 (快照帧也逐条过 ctx.stream.op); 本地只按 --seq 认回合与按快照对账断线期间落定的, 落定后读一次 ctx thread 取结果, 无服务端可切的判定",
     "cli/src/ctx-cf.mjs": "写死: 命令行只把 GET /ctx/cf 的报表排成文字, 放行与取数都在服务端切点 agent.cf.read",
     "protocol/src/v1/overview-token.ts": "perm.check",
-    "server/src/hxoa/overview-token.ts": "perm.check"
+    "server/src/hxoa/overview-token.ts": "perm.check",
+    "client/web/src/core/direct-source.ts": "写死: 直连传输层 (令牌缓存, 连, 退避, 快照缓存), 不做取舍; 能看什么由 Hub 签的令牌 (perm.check overview.token.issue) 决定"
   },
   "raise": {
     "路由常量": {
