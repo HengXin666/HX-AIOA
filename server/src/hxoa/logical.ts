@@ -162,6 +162,8 @@ async function settleLink(hub: HxoaHub, s: Source, l: LinkRow | undefined): Prom
 
 const tempFlag = (conn: string, tok: string) => `temp:${conn}:${tok}`;
 const TEMP_DONE = "temp:backfilled";
+// 没标完 (有接入连不上) 时一天只试一次 (#1043): 不然每次唤醒都读全部连接令牌, 每把再查一次标记
+const TEMP_TRY = "temp:try:";
 // 每次唤醒最多补标这么多把 (免费套餐一次调用的子请求有上限)
 const TEMP_BATCH = 20;
 
@@ -179,10 +181,17 @@ async function markTempOnce(hub: HxoaHub, owner: string, conn: string, tok: stri
 }
 
 /** 唤醒时补标 hxoa#87 之前颁发的连接令牌 (#1063): 没人再列工作区的老 Agent 也能被 hxoad 识别为临时并回收; 全部标完记一个总标记, 之后唤醒只读一行。 */
-export async function backfillTemp(hub: HxoaHub): Promise<void> {
+export async function backfillTemp(hub: HxoaHub, now = Date.now()): Promise<void> {
   if (hub.mappings.flagged(TEMP_DONE)) return;
+  const day = TEMP_TRY + new Date(now).toISOString().slice(0, 10);
+  if (hub.mappings.flagged(day)) return;
+  hub.mappings.unflag(TEMP_TRY, day);
+  hub.mappings.flag(day);
   const todo = hub.mappings.allLinks().filter((l) => !hub.mappings.flagged(tempFlag(l.conn, l.tok)));
-  if (!todo.length) return hub.mappings.flag(TEMP_DONE);
+  if (!todo.length) {
+    hub.mappings.unflag(TEMP_TRY, "");
+    return hub.mappings.flag(TEMP_DONE);
+  }
   for (const l of todo.slice(0, TEMP_BATCH)) await markTempOnce(hub, l.u, l.conn, l.tok);
 }
 

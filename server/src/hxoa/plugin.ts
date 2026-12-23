@@ -81,9 +81,11 @@ export class HxoaHub {
     return s;
   }
 
-  /** 有开着提醒的接入就排下一轮 (已排了更早的不推迟)。 */
-  async arm(): Promise<void> {
-    if (this.ctx && watchedConns(this.sql).length) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
+  /** 有开着提醒的接入就排下一轮 (已排了更早的不推迟); ifMissing: 唤醒时只补排没排的, 不把空闲的 5 分钟拉回 30 秒, 也不写定时表 (#1043)。 */
+  async arm(ifMissing = false): Promise<void> {
+    if (!this.ctx || !watchedConns(this.sql).length) return;
+    if (ifMissing && (await this.ctx.timers.get(WATCH_TIMER)) !== undefined) return;
+    await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
   }
 
   /** 账号删了或停用清除: 他的管理令牌删掉以前, 先收回经映射发出去与待删的连接令牌, 否则 Agent 还能动代码; hxoad 离线收不回也照清, 不挡删账号。 */
@@ -94,7 +96,7 @@ export class HxoaHub {
   }
 
   async fire(): Promise<void> {
-    if ((await this.watch.tick()) && this.ctx) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS);
+    if ((await this.watch.tick()) && this.ctx) await this.ctx.timers.set(WATCH_TIMER, Date.now() + this.watch.nextIn());
   }
 }
 
@@ -110,7 +112,7 @@ export const hxoaPlugin = defineServerPlugin({
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   // 群的 Git 仓库 (#845): 上线前建的映射补算一次继承仓库
   boot: (hub, ctx) => {
-    void hub.arm();
+    void hub.arm(true);
     void backfillRepos(ctx.core(), hub).catch((e) => console.warn("补算群的 Git 仓库失败:", e));
     // hxoa#87 之前颁发的连接令牌补标临时, 好让 hxoad 折叠与回收 (#1063)
     void backfillTemp(hub).catch((e) => console.warn("补标临时连接失败:", e));

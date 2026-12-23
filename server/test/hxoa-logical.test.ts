@@ -287,3 +287,22 @@ test("唤醒补标 (hxoa#87 前颁发的): 每把只标一次, 全部标完后�
   await backfillTemp(t.hub);
   assert.ok([...t.f.live.values()].every((v) => !v.temp), "标过的不再发");
 });
+
+// #1043: hxoad 连不上标不完时一天只试一次, 不在每次唤醒读全部连接令牌
+test("补标临时: 有台连不上标不完时同一天不再试, 第二天再试, 标完记总标记", async () => {
+  const t = await setup(SPACES, BINDS);
+  await t.issue();
+  for (const v of t.f.live.values()) v.temp = false;
+  t.f.down.add(LOCAL);
+  const D = Date.parse("2026-12-23T01:00:00Z");
+  await backfillTemp(t.hub, D);
+  const after1 = [...t.f.live.values()].filter((v) => v.temp).length;
+  t.f.down.delete(LOCAL);
+  await backfillTemp(t.hub, D + 3_600_000);
+  assert.equal([...t.f.live.values()].filter((v) => v.temp).length, after1, "同一天不再试");
+  await backfillTemp(t.hub, D + 86_400_000);
+  assert.ok([...t.f.live.values()].every((v) => v.temp), "第二天连上了补标完");
+  await backfillTemp(t.hub, D + 2 * 86_400_000);
+  assert.equal(t.hub.mappings.flagged("temp:backfilled"), true);
+  assert.equal(t.hub.mappings.flagged("temp:try:2026-12-24"), false, "标完清掉按天的标记");
+});
