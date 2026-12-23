@@ -7,12 +7,15 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Appearance
 import com.hengxin.aioa.kit.ChatLook
 import com.hengxin.aioa.kit.DEFAULT_RADIUS
+import com.hengxin.aioa.kit.HxKtSkin
 import org.json.JSONObject
 import java.io.File
 
-// 默认壁纸: 琉璃内置的抽象渐变 (自绘, #256)
-const val WALL_DEFAULT = "liuli"
+// 默认不铺壁纸: HX-UI-KT 实色皮 (#1107), 壁纸改为设置里的可选项
+const val WALL_DEFAULT = "none"
 const val WALL_DIM_DEFAULT = 35
+// HX-UI-KT 之前的默认壁纸 (琉璃内置渐变)
+private const val LEGACY_WALL = "liuli"
 
 
 /** 用户的外观设置, 只存相对默认值的覆盖。 */
@@ -36,6 +39,8 @@ data class AppearancePrefs(
         radius = radius.dp,
         compact = compact,
         chat = ChatLook.of(chat),
+        // HX-UI-KT 靛蓝 (#1107, 主人 2026-12-24 定)
+        kt = HxKtSkin.Indigo,
     )
 
     fun with(a: Appearance) = copy(
@@ -54,6 +59,8 @@ object AppearanceStore {
     private const val KEY_WALL_DIM = "wallDim"
     private const val KEY_WALL_BLUR = "wallBlur"
     private const val KEY_CHAT = "chat"
+    // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
+    private const val KEY_HXKT = "hxkt"
 
     fun load(context: Context): AppearancePrefs {
         val o = JsonFile.read(file(context)) ?: return AppearancePrefs()
@@ -63,7 +70,7 @@ object AppearanceStore {
             radius = o.optInt(KEY_RADIUS, d.radius),
             compact = o.optBoolean(KEY_COMPACT, d.compact),
             newShell = o.optBoolean(KEY_NEW_SHELL, d.newShell),
-            wallpaper = o.optString(KEY_WALL, d.wallpaper),
+            wallpaper = o.optString(KEY_WALL, d.wallpaper).let { w -> if (!o.has(KEY_HXKT) && w == LEGACY_WALL) d.wallpaper else w },
             wallDim = o.optInt(KEY_WALL_DIM, d.wallDim),
             wallBlur = o.optInt(KEY_WALL_BLUR, d.wallBlur),
             chat = o.optString(KEY_CHAT).takeIf { k -> ChatLook.entries.any { it.key == k } },
@@ -72,7 +79,7 @@ object AppearanceStore {
 
     fun save(context: Context, p: AppearancePrefs) {
         val o = JSONObject().put(KEY_RADIUS, p.radius).put(KEY_COMPACT, p.compact).put(KEY_NEW_SHELL, p.newShell)
-            .put(KEY_WALL, p.wallpaper).put(KEY_WALL_DIM, p.wallDim).put(KEY_WALL_BLUR, p.wallBlur)
+            .put(KEY_WALL, p.wallpaper).put(KEY_WALL_DIM, p.wallDim).put(KEY_WALL_BLUR, p.wallBlur).put(KEY_HXKT, true)
         p.accent?.let { o.put(KEY_ACCENT, it) }
         p.chat?.let { o.put(KEY_CHAT, it) }
         JsonFile.write(file(context), o)
