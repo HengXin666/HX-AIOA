@@ -104,7 +104,7 @@ fun Sheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, rise: Dp = 0.dp,
                     .graphicsLayer { translationY = drag.value }.islandRise(shown.value, closing, rise, still)
                     .onGloballyPositioned { height = it.size.height.toFloat(); bounds = it.boundsInRoot() }
                     .draggable(dragState, Orientation.Vertical, onDragStopped = { v ->
-                        if (drag.value > height * DISMISS_FRACTION || v > DISMISS_VELOCITY) dismiss() else drag.animateTo(0f, Springs.snappy())
+                        if (drag.value > height * DISMISS_FRACTION || v > DISMISS_VELOCITY) dismiss() else drag.animateTo(0f, HxMotion.snappy())
                     }),
                 content = content,
             )

@@ -86,7 +86,7 @@ fun KitToastHost() {
         if (KitToastState.current?.id == note.id) KitToastState.current = null
     }
     Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = KIT_TOAST_LIFT), contentAlignment = Alignment.BottomCenter) {
-        AnimatedVisibility(note != null, enter = slideInVertically(Springs.snappy()) { it } + fadeIn(tween(120)), exit = fadeOut(tween(180))) {
+        AnimatedVisibility(note != null, enter = slideInVertically(HxMotion.snappy()) { it } + fadeIn(tween(120)), exit = fadeOut(tween(180))) {
             note?.let { ToastPill(it) }
         }
     }

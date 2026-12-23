@@ -106,7 +106,7 @@ fun KitRow(
 ) {
     val c = Aioa.colors
     var pressed by remember { mutableStateOf(false) }
-    val press by animateFloatAsState(if (pressed && pressTint) 1f else 0f, tween(AioaMotion.PRESS_MS, easing = AioaMotion.standard))
+    val press by animateFloatAsState(if (pressed && pressTint) 1f else 0f, HxMotion.press())
     val tint = c.accent.copy(alpha = Liuli.PRESS_ALPHA)
     val bg = if (selected) Modifier.background(c.surfaceAlt) else Modifier
     val textStart = META_PAD_H + if (lead != null) META_LEAD + META_GAP else 0.dp

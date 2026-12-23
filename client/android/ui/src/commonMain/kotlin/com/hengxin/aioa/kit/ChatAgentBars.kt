@@ -72,7 +72,7 @@ fun ChatContextBar(items: List<ChatContextItem>, onClick: () -> Unit, modifier: 
     ) {
         ChatAvatar(first.who, CONTEXT_FACE)
         Text(first.who.name, c.text, 13, weight = FontWeight.Medium)
-        AnimatedContent(first.readout(), Modifier.weight(1f), transitionSpec = { fadeIn(tween(AioaMotion.STATE_MS)) togetherWith fadeOut(tween(AioaMotion.PRESS_MS)) }) { t ->
+        AnimatedContent(first.readout(), Modifier.weight(1f), transitionSpec = { hxCrossfade() }) { t ->
             Text(t, c.textSecondary, 12)
         }
         if (items.size > 1) Text("+${items.size - 1}", c.textSecondary, 12, weight = FontWeight.Medium)
@@ -106,7 +106,7 @@ fun ChatWorkRail(rail: ChatRail, onClick: () -> Unit, modifier: Modifier = Modif
                 }
             }
         }
-        AnimatedContent(rail.text, Modifier.weight(1f).padding(horizontal = 10.dp), transitionSpec = { fadeIn(tween(AioaMotion.STATE_MS)) togetherWith fadeOut(tween(AioaMotion.PRESS_MS)) }) { t ->
+        AnimatedContent(rail.text, Modifier.weight(1f).padding(horizontal = 10.dp), transitionSpec = { hxCrossfade() }) { t ->
             Text(t, if (rail.active != null) c.text else c.textSecondary, 13)
         }
         rail.progress?.let { p ->

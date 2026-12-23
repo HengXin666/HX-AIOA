@@ -98,7 +98,7 @@ fun ChatAvatar(who: Who, size: Dp = CHAT_AVATAR, onClick: (() -> Unit)? = null, 
         Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape)
             .pointerInput(onClick, onLongClick) {
                 detectTapGestures(onLongPress = onLongClick?.let { l -> { l() } }) {
-                    if (motion != ChatMotion.Off) scope.launch { pop.animateTo(.86f, Springs.press()); pop.animateTo(1f, Springs.bouncy()) }
+                    if (motion != ChatMotion.Off) scope.launch { pop.animateTo(.86f, HxMotion.press()); pop.animateTo(1f, HxMotion.bouncy()) }
                     onClick?.invoke()
                 }
             },
@@ -169,10 +169,10 @@ fun ChatMessage(
     val scope = rememberCoroutineScope()
     val press = remember { Animatable(1f) }
     // 定位到这条 (点了引用跳过来): 气泡轻轻弹一下 (不描光圈)
-    LaunchedEffect(flash) { if (flash > 0 && motion != ChatMotion.Off) { press.animateTo(1.04f, Springs.press()); press.animateTo(1f, Springs.bouncy()) } }
+    LaunchedEffect(flash) { if (flash > 0 && motion != ChatMotion.Off) { press.animateTo(1.04f, HxMotion.press()); press.animateTo(1f, HxMotion.bouncy()) } }
     val phase = status?.phase ?: AgentPhase.Done
     val busy = agent && msg.streaming && phase !is AgentPhase.Done && phase !is AgentPhase.Failed
-    val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.03f else 1f, Springs.snappy())
+    val lift by animateFloatAsState(if (held && motion != ChatMotion.Off) 1.03f else 1f, HxMotion.snappy())
     val shape = remember(group, mine) { LiuliBubbleShape(group, mine) }
     val inner = remember(group, mine) { LiuliBubbleClip(group, mine) }
     val mat = liuliBubbleMaterial(mine)
@@ -201,9 +201,9 @@ fun ChatMessage(
                         .pointerInput(msg.id) {
                             detectTapGestures(
                                 onPress = {
-                                    if (motion != ChatMotion.Off) scope.launch { press.animateTo(.97f, Springs.press()) }
+                                    if (motion != ChatMotion.Off) scope.launch { press.animateTo(.97f, HxMotion.press()) }
                                     tryAwaitRelease()
-                                    if (motion != ChatMotion.Off) scope.launch { press.animateTo(1f, Springs.snappy()) }
+                                    if (motion != ChatMotion.Off) scope.launch { press.animateTo(1f, HxMotion.snappy()) }
                                 },
                                 onLongPress = { onLongPress() },
                             )
@@ -274,7 +274,7 @@ private fun QuoteLine(q: ChatMsg, fg: Color, mine: Boolean, onClick: () -> Unit)
 internal fun FailMark(onRetry: () -> Unit) {
     val c = Aioa.colors
     val s = remember { Animatable(.6f) }
-    LaunchedEffect(Unit) { s.animateTo(1f, Springs.bouncy()) }
+    LaunchedEffect(Unit) { s.animateTo(1f, HxMotion.bouncy()) }
     Box(
         Modifier.size(20.dp).graphicsLayer { scaleX = s.value; scaleY = s.value }.clip(CircleShape).background(c.danger)
             .pointerInput(Unit) { detectTapGestures { onRetry() } },
@@ -326,7 +326,7 @@ fun AgentStatusLine(phase: AgentPhase, batch: Int, fg: Color) {
         phase to batch,
         transitionSpec = {
             when (motion) {
-                ChatMotion.Spring -> (slideInVertically(Springs.snappy()) { it / 3 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically(Springs.snappy()) { -it / 3 } + fadeOut(tween(100)))
+                ChatMotion.Spring -> (slideInVertically(HxMotion.snappy()) { it / 3 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically(HxMotion.snappy()) { -it / 3 } + fadeOut(tween(100)))
                 ChatMotion.Soft -> fadeIn(tween(150, 50)) togetherWith fadeOut(tween(100))
                 ChatMotion.Off -> ContentTransform(fadeIn(tween(0)), fadeOut(tween(0)))
             }
@@ -373,7 +373,7 @@ fun TypingBubble(who: Who, names: Boolean = true) {
     val dots: @Composable () -> Unit = {
         Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(3) { i ->
-                val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = AioaMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
+                val k by t.animateFloat(.35f, 1f, infiniteRepeatable(tween(600, easing = HxMotion.easeOut), RepeatMode.Reverse, StartOffset(i * 200, StartOffsetType.FastForward)))
                 val v = if (still) .6f else k
                 Box(Modifier.offset(y = (-2).dp * (v - .35f) / .65f).size(6.dp).alpha(v).clip(CircleShape).background(mat.fg.copy(alpha = .7f)))
             }

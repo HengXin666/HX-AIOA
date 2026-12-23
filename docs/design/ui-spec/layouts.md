@@ -178,7 +178,7 @@
 - 不叠卡: 卡里分区用 `stack` 间距, 0.5 分隔线或井; 卡里的行直接用 `HomeRow`, 不再包 `Card`。
 - 玻璃不叠玻璃: 抽屉 (Thick) 里的分组用 `surfaceAlt` 实色, 不再挂 glass; 玻璃卡上不放玻璃按钮, 改井色按钮。
 - 着色玻璃 (`tint`) 一屏最多一个, 只给主操作 (发送, FAB)。
-- 顶栏默认透明, 内容滚到栏下 (`firstVisibleItemScrollOffset > 0` 或 `scroll.value > 0`) 才出材质与 0.5 底线, 用 `AioaMotion.STATE_MS` 渐变。
+- 顶栏默认透明, 内容滚到栏下 (`firstVisibleItemScrollOffset > 0` 或 `scroll.value > 0`) 才出材质与 0.5 底线, 用 `HxMotion.color()` 渐变。
 
 ## 3. 布局模板
 

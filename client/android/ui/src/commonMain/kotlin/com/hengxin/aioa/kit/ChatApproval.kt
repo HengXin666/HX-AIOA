@@ -115,7 +115,7 @@ fun ChatApprovalCard(
             }
         }
         // 更大范围: 不与主键同排, 选中后确认框重复命令与范围
-        AnimatedVisibility(moreOpen, enter = expandVertically(Springs.smooth()) + fadeIn(tween(AioaMotion.STATE_MS)), exit = shrinkVertically(Springs.smooth()) + fadeOut(tween(AioaMotion.PRESS_MS))) {
+        AnimatedVisibility(moreOpen, enter = hxExpandIn(), exit = hxShrinkOut()) {
             Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).overlaySkin(RoundedCornerShape(AioaShape.menu), AioaShape.menu).padding(vertical = 4.dp)) {
                 a.more.forEach { o ->
                     Row(Modifier.fillMaxWidth().heightIn(min = AioaSize.touch).pointerTap { moreOpen = false; asking = o }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {

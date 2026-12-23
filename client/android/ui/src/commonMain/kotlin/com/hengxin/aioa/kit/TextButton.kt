@@ -43,7 +43,7 @@ fun TextButton(
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val k by animateFloatAsState(if (pressed) 1f else 0f, Springs.press())
+    val k by animateFloatAsState(if (pressed) 1f else 0f, HxMotion.press())
     val c = Aioa.colors
     Row(
         modifier.defaultMinSize(minHeight = GHOST_MIN_H)

@@ -71,8 +71,8 @@ fun Modifier.pressable(onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)?
         var pressed by remember { mutableStateOf(false) }
         val still = LocalReduceMotion.current
         val scale by animateFloatAsState(
-            if (pressed && !still) AioaMotion.PRESS_SCALE else 1f,
-            tween(AioaMotion.PRESS_MS, easing = AioaMotion.easeOut),
+            if (pressed && !still) HxMotion.CARD_SCALE else 1f,
+            HxMotion.press(),
         )
         graphicsLayer { scaleX = scale; scaleY = scale }
             .pointerInput(onClick, onLongClick) {

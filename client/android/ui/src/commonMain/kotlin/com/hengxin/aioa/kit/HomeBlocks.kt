@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.ui.unit.dp
 
 private val GROUP_SHAPE = RoundedCornerShape(AioaShape.container)
@@ -187,9 +188,9 @@ fun FlatSwitch(on: Boolean, enabled: Boolean = true, onColor: Color? = null, onC
     val c = Aioa.colors
     val dark = Aioa.tokens.dark
     // 开启: 两种主题都是主色轨道 + 白圆钮, 同 Web 开关 (#723 评审: 不靠圆钮位置分辨); 给了 onColor 开态轨道用它 (如语义蓝)
-    val track by animateColorAsState(if (on) onColor ?: c.accent else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
-    val knob by animateColorAsState(Color.White, tween(AioaMotion.STATE_MS))
-    val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, tween(AioaMotion.STATE_MS, easing = AioaMotion.easeOut))
+    val track by animateColorAsState(if (on) onColor ?: c.accent else (if (dark) Graphite.g4 else c.border), HxMotion.color())
+    val knob by animateColorAsState(Color.White, HxMotion.color())
+    val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, hxSpec(HxMotion.snappy(Dp.VisibilityThreshold)))
     // 触控区只往上下补到 48: 左右补会让轨道右缘比同列文字缩进 2dp
     Box(Modifier.width(SWITCH_W).height(AioaSize.touch).alpha(if (enabled) 1f else DISABLED).pointerTap { if (enabled) onChange?.invoke(!on) }, contentAlignment = Alignment.Center) {
         Box(Modifier.width(SWITCH_W).height(SWITCH_H).clip(CircleShape).background(track)) {

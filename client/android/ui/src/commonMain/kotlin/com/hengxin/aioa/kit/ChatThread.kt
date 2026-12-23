@@ -140,7 +140,7 @@ fun ChatThread(
     val motion = LocalChatMotion.current
     // 流式输出时不做位移动画: 每次长高都让上面所有消息弹一下, 看起来是被拽着走, 也白白多算
     val streaming = msgs.any { it.streaming }
-    val place: FiniteAnimationSpec<IntOffset>? = if (motion == ChatMotion.Spring && !streaming) Springs.smooth() else null
+    val place: FiniteAnimationSpec<IntOffset>? = if (motion == ChatMotion.Spring && !streaming) HxMotion.smooth() else null
     val out: FiniteAnimationSpec<Float>? = if (motion == ChatMotion.Off) null else tween(140)
     var host by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // 每条气泡最近一次的位置; 菜单打开时据此算锚点 (长按与程序打开走同一条路)
@@ -285,8 +285,8 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
     val grow = remember { Animatable(if (motion == ChatMotion.Off) 1f else 0f) }
     LaunchedEffect(Unit) {
         when (motion) {
-            ChatMotion.Spring -> grow.animateTo(1f, Springs.snappy())
-            ChatMotion.Soft -> grow.animateTo(1f, tween(160, easing = AioaMotion.easeOut))
+            ChatMotion.Spring -> grow.animateTo(1f, HxMotion.snappy())
+            ChatMotion.Soft -> grow.animateTo(1f, tween(160, easing = HxMotion.easeOut))
             ChatMotion.Off -> Unit
         }
     }
@@ -371,7 +371,7 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
     val c = Aioa.colors
     AnimatedVisibility(
         visible, modifier,
-        enter = scaleIn(Springs.snappy(), .9f) + fadeIn(tween(120)),
+        enter = scaleIn(HxMotion.snappy(), .9f) + fadeIn(tween(120)),
         exit = scaleOut(tween(85), .9f) + fadeOut(tween(85)),
     ) {
         val shape = RoundedCornerShape(percent = 50)
