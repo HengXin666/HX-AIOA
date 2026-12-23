@@ -307,7 +307,8 @@ class TopicShotTest {
     }
 
     @Test fun 群流排法_卡在自己seq() = assertEquals(
-        listOf(4500L, 4512L, 4520L, 4540L, WHITE.id, 4545L),
+        // 已结的 BUILD 只剩卡 (#1086), 结论消息 4539 不出
+        listOf(4500L, 4512L, 4520L, BUILD.id, WHITE.id, 4545L),
         arranged(emptySet()).map { s -> s.topic?.takeIf { !s.end }?.id ?: s.item.seq },
     )
 }
