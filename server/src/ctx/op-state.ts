@@ -1,4 +1,4 @@
-import { CTX_OP_KIND, ctxOpReasonOf, ctxOpText, type CtxGrant, type CtxOpPhase, type CtxOpState } from "@hx-aioa/protocol";
+import { CTX_OP_KIND, ctxBridgeTurnOpen, ctxOpReasonOf, ctxOpText, type CtxBridgeRow, type CtxGrant, type CtxOpPhase, type CtxOpState } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import type { CtxService } from "./service";
 
@@ -52,4 +52,17 @@ export function opUnacked(ctx: Ctx, gateway: string, mid: string, now = Date.now
   if (!b || !g || b.state !== "forwarded" || g.expires <= now) return false;
   ctx.stream.op(opOf(g, b, "unacked", {}, now));
   return true;
+}
+
+// 在跑回合快照 (#1117) 里每种开着的转发记成哪个阶段: 盯梢中是首条回复已到
+const SNAP_PHASE = { queued: "queued", forwarded: "forwarded", watching: "delivered" } as const satisfies Record<string, CtxOpPhase>;
+
+/** 此刻还开着的回合 (排队, 等回调没过时限, 盯梢中), 每回合一条操作状态; 令牌结束的不给。连上全局流时按订阅再筛 (StreamHub.attach)。 */
+export function opSnapshot(ctx: Pick<CtxService, "store">, now = Date.now()): CtxOpState[] {
+  return ctx.store.openTurns().flatMap((b) => {
+    const phase = SNAP_PHASE[b.state as keyof typeof SNAP_PHASE];
+    const g = phase && ctx.store.grant(b.gid);
+    if (!g || g.expires <= now || (phase !== "queued" && !ctxBridgeTurnOpen(b as CtxBridgeRow, now))) return [];
+    return [opOf(g, b, phase, { ...(phase === "delivered" ? { via: "reply" as const } : {}), ...(b.live ? { detail: b.live } : {}) }, now)];
+  });
 }

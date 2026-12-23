@@ -64,6 +64,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa workspaces [--prompt 名字] [--json]   能用的工作区: 每项现在该连哪台, 登录命令 (各用一个 HXOA_PROFILE); 主人加撤权限后再查就是新的 (同 hxaioa ctx workspaces)
   hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]   派活后挂起等回复, 有人回立即打印退出 (0 有回复, 2 超时, 1 令牌失效)
+  hxaioa ctx sub <Agent 名|令牌 id|all> [--seq n] [--follow] [--exec 命令] [--timeout 秒]   订阅 Agent 的执行 (#1117): 跑完立刻唤醒并打印结果 (0 跑完, 3 失败, 2 超时), --follow 每回合都唤醒
   hxaioa ctx watch [--mention-only] [--room 群,群] [--topic id] [--from 名字] [--kind 类型] [--cursor n] [--exec 命令]   全局消息流 (#1033): 一条连接收令牌可读的所有群, 一行一条 NDJSON;
                                    与上面单群 watch (群密钥) 和 ctx listen (只等一条 @ 就退出) 不同, 常驻不退出; 详见 hxaioa ctx
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
@@ -99,8 +100,8 @@ const OPTIONS = {
   channel: { ...STR, short: "c" },
   output: { ...STR, short: "o" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "apply", "mention-only", "multi", "force", "prev"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry", "seq"].map((k) => [k, STR])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "apply", "mention-only", "multi", "force", "prev", "follow"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   // send / ctx send 可多个; report 取最后一个
   file: { ...STR, multiple: true },

@@ -48,6 +48,8 @@ private const val TITLE_SP = 16
 private const val META_SP = 13
 private const val HEAD_SP = 13
 private const val FLASH_MS = 1600L
+// 闪烁底色淡出的时长, 比整段闪烁短, 留出停顿
+private const val FLASH_FADE_MS = 700
 
 /** 可做, 轨道, 可做的淡底 (primary-container), 次要线色。 */
 internal data class FlowColors(val accent: Color, val rail: Color, val soft: Color, val outline: Color)
@@ -118,7 +120,7 @@ private fun DrawScope.segPath(g: FlowSeg, col: Int, h: Float, x0: Float, lane: F
 private fun FlowRow(it: FlowItem, rail: FlowRailRow, cols: Int, last: Boolean, flash: Boolean, onCheck: ((String) -> Unit)?, checkLabel: String) {
     val c = Aioa.colors
     val fc = flowColors()
-    val bg by animateColorAsState(if (flash) fc.soft else c.surface.copy(alpha = 0f), tween(700), label = "flash")
+    val bg by animateColorAsState(if (flash) fc.soft else c.surface.copy(alpha = 0f), tween(FLASH_FADE_MS), label = "flash")
     val quiet = it.state == "wait" || it.state == "hold"
     val ended = it.state in FlowLayout.ENDED
     val railW = RAIL_PAD * 2 + DOT_R * 2 + LANE * (cols - 1).coerceAtLeast(0)
