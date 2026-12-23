@@ -42,9 +42,8 @@ const MERGE_KEYS = ["state", "who", "link", "lead", "leadId", "after"] as const;
  * 同一件事只留一条 (#1100): 已并过的按 bid 写回那条; 新活带 repo+issue 而群里已有整理员 / App 的同号行, 并到那条上记 bid;
  * 那条已由别的派活方在派就拒。
  */
-function merged(todos: Todos, g: CtxGrant, i: TodoInput): TodoInput {
+function merged(rows: ReturnType<Todos["list"]>, g: CtxGrant, i: TodoInput): TodoInput {
   const bid = i.id.slice(boardTodoId(g.id, "").length);
-  const rows = todos.list(BOARD_GROUP, g.uid);
   const hit = rows.find((t) => t.bid === bid && t.leadId === g.id);
   if (!hit && (rows.some((t) => t.id === i.id) || !i.repo || !i.issue)) return i;
   const t = hit ?? rows.find((x) => x.repo === i.repo && x.issue === i.issue && !x.id.startsWith(BOARD_ROW_PREFIX));
@@ -71,7 +70,9 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   if (out.deny) throw new ApiFail(403, CODE_FORBIDDEN, out.deny);
   const own = boardTodoId(c.grant.id, "");
   if (out.inputs.some((x) => !x.id.startsWith(own))) throw new ApiFail(403, CODE_FORBIDDEN, "只能写自己那组");
-  const w = todos.upsert(BOARD_GROUP, out.inputs.map((i) => merged(todos, c.grant, i)), Date.now(), c.grant.uid);
+  // 一次请求只扫一遍本群, 不按条重扫 (每群至多 500 行)
+  const rows = todos.list(BOARD_GROUP, c.grant.uid);
+  const w = todos.upsert(BOARD_GROUP, out.inputs.map((i) => merged(rows, c.grant, i)), Date.now(), c.grant.uid);
   if (typeof w === "string") throw new ApiFail(400, CODE_BAD_REQUEST, w);
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
   return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id) ?? []) } satisfies BoardList);

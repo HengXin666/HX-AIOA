@@ -74,7 +74,9 @@ export class TodoStore {
 
   /** 按 id 合并; 返回错误文字或改后的条目, 内容没变的不写库。 */
   upsert(grp: string, inputs: TodoInput[], now = Date.now(), acct = this.owner()): TodoWrite | string {
-    const have = new Set(this.list(grp, acct).map((t) => t.id));
+    // 整群只读一遍; 本批写过的行就地换进去, 重号与成环校验看得到前面几条 (#1100)
+    const items = this.list(grp, acct);
+    const have = new Set(items.map((t) => t.id));
     const fresh = inputs.filter((i) => !have.has(i.id));
     if (have.size + fresh.length > MAX_TODOS) return `每个群最多 ${MAX_TODOS} 条待办, 先删掉一些已完成的`;
     if (fresh.some((i) => !i.title)) return "新增待办需要 title";
@@ -95,12 +97,16 @@ export class TodoStore {
       const body = normTodo(old, next, now);
       if (i.bid) body.bid = i.bid;
       if (old && JSON.stringify(old) === JSON.stringify(body)) continue;
-      const bad = checkTodoBody(rid, body) ?? todoGuard(() => this.list(grp, acct), i.id, old, body);
+      const bad = checkTodoBody(rid, body) ?? todoGuard(() => items, i.id, old, body);
       if (bad) return bad;
       const r = this.pdata.put(acct, TODO_PLUGIN, TODO_COLL, rid, cur?.ver ?? 0, body, now);
       if ("error" in r) return r.error;
       if (!("ok" in r)) return "待办正被别处修改, 请重试";
-      out.todos.push(todoOf(r.ok)!);
+      const done = todoOf(r.ok)!;
+      const at = items.findIndex((t) => t.id === done.id);
+      if (at < 0) items.push(done);
+      else items[at] = done;
+      out.todos.push(done);
       out.rev = r.ok.rev;
     }
     return out;
