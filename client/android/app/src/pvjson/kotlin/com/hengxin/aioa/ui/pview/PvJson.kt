@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.pview
 
+import com.hengxin.aioa.kit.FlowItem
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvAttnRow
@@ -112,6 +113,11 @@ object PvJson {
 
     private fun gridCell(o: JSONObject) = PvGridCell(o.optString("id"), o.optString(K_LABEL), o.optBoolean("on"), o.str(K_TONE), o.optBoolean("dim"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))
 
+    // 1.7 (#1104): 依赖流的一项
+    private fun flowItem(o: JSONObject) = FlowItem(
+        o.optString("id"), o.optString(K_TITLE), o.optString("state"), strings(o.optJSONArray("after")), o.str("meta"), o.str(K_TONE), o.optInt("unlocks"), o.str("place"),
+    )
+
     private fun JSONObject.peek(): Int? = if (has(K_PEEK)) optInt(K_PEEK).takeIf { it > 0 } else null
 
     private fun tree(o: JSONObject): PvTreeNode = PvTreeNode(
@@ -147,6 +153,11 @@ object PvJson {
         // 1.4 (#909): 海报墙
         "posters" -> PvNode.Posters(o.optJSONArray(K_ITEMS).map(::poster), o.str(K_EMPTY))
         "grid" -> PvNode.Grid(o.optJSONArray(K_ITEMS).map(::gridCell), o.str(K_TITLE), o.str(K_NOTE), o.str(K_EMPTY))
+        // 1.7 (#1104): 依赖流
+        "flow" -> PvNode.Flow(
+            o.optJSONArray(K_ITEMS).map(::flowItem), o.str(K_TITLE), o.str("count"), o.optBoolean("graph"), o.str("show") ?: "list", o.str(K_EMPTY),
+            action(o.optJSONObject("check")), action(o.optJSONObject("open")), action(o.optJSONObject("link")), action(o.optJSONObject("unlink")),
+        )
         else -> null
     }
 
