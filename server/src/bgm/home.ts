@@ -7,6 +7,7 @@ import { detailAction } from "./detail";
 import { NO_FILTER, type SearchFilter } from "./filter";
 import { outboxOf, outboxText, outboxTotal } from "./outbox";
 import { itemRow, todayOf, unwatched, type BgmTodayItem } from "./remind";
+import { BgmPending, loadingNodes } from "./lazy";
 import type { BgmService } from "./service";
 import { shelfNodes } from "./shelf";
 import type { Pending } from "./store";
@@ -16,7 +17,8 @@ const WATCHING = 3;
 const WISH = 1;
 const failText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export type HomeOpt = { q?: string; f?: SearchFilter; now?: number };
+// find: 画搜索结果用的服务 (不会直连的客户端搜索要等结果, 重取会丢搜索词)
+export type HomeOpt = { q?: string; f?: SearchFilter; now?: number; find?: BgmService };
 
 /** 一部番一张海报: 中文名优先, 次行评分 (没有评分写放送日), 看到 ep / 总集数, 今日更新或看完了角标。 */
 export function posterOf(c: BgmCollection, today: ReadonlySet<number>): ViewPoster {
@@ -72,6 +74,7 @@ async function chaseNodes(svc: BgmService, uid: string, now: number): Promise<Vi
     if (outboxTotal(box)) head.push(ui.banner("warning", outboxText(box), { title: "待写回", action: ui.action(PAGE_CALL.sync, "重试写回") }));
     return [...head, ...upd, ui.group("在看", [wall], { count: `${r.data.total} 部` })];
   } catch (e) {
+    if (e instanceof BgmPending) return loadingNodes("在看");
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 令牌失效或过期了, 到 \"我的\" 更换令牌重新连接。", { title: "需要重新连接", action: ui.action(PAGE_CALL.repat, "更换令牌") })];
     return [ui.banner("danger", `读不到在看列表: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(PAGE_CALL.retry, "重试") })];
   }
@@ -88,7 +91,7 @@ function mineNodes(st: BgmStatus): ViewNode[] {
 /** 已连接主页: 五个页签, 追番在前; 搜索结果画在 "发现" 页签 (客户端按页签 id 记着当前页)。 */
 export async function homeView(svc: BgmService, uid: string, st: BgmStatus, opt: HomeOpt = {}): Promise<PluginView> {
   const now = opt.now ?? svc.now();
-  const [chase, shelf, cal, find] = await Promise.all([chaseNodes(svc, uid, now), shelfNodes(svc, uid, { type: WISH }), calendarNodes(svc, now), searchNodes(svc, opt.q ?? "", opt.f ?? NO_FILTER, now)]);
+  const [chase, shelf, cal, find] = await Promise.all([chaseNodes(svc, uid, now), shelfNodes(svc, uid, { type: WISH }), calendarNodes(svc, now), searchNodes(opt.find ?? svc, opt.q ?? "", opt.f ?? NO_FILTER, now)]);
   const tabs = ui.tabs([ui.tab("chase", "追番", chase), ui.tab("shelf", "收藏", shelf), ui.tab("air", "放送", cal), ui.tab("find", "发现", find), ui.tab("me", "我的", mineNodes(st))]);
   return ui.view([tabs], { refresh: LIVE });
 }

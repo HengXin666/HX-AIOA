@@ -1,8 +1,9 @@
-import { pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
+import { pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_NET, VIEW_NET_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { kitCopy, kitToast } from "../ui/kit/feedback";
 import { api } from "./auth";
 import { link } from "./link";
+import { freshFetches, pullOne } from "./pview-net";
 import { SECOND, type FormValues } from "./pview-fmt";
 
 // 数据变化后等一下再重取: 采集一轮会连着写好几个集合
@@ -19,11 +20,10 @@ export type ViewApi = ViewState & { act: (a: ViewAction, form?: FormValues) => P
 export type ViewOpts = { slot?: SlotId; ctx?: Record<string, string>; initial?: PluginView };
 
 /** 经插槽打开 (#214) 时带上插槽与上下文, 插件按位置画, 动作也回到同一位置。 */
+// net=1 (#1097): 告诉插件 Web 会按界面的 fetch 用浏览器直连, 插件就不必等服务端出网
 function pathOf(plugin: string, view: string, o: ViewOpts): string {
-  const base = pluginViewPath(plugin, view);
-  if (!o.slot) return base;
-  const q = new URLSearchParams({ [QUERY_SLOT]: o.slot, ...(o.ctx && Object.keys(o.ctx).length ? { [QUERY_SLOT_CTX]: JSON.stringify(o.ctx) } : {}) });
-  return `${base}?${q}`;
+  const q = new URLSearchParams({ [QUERY_VIEW_NET]: VIEW_NET_ON, ...(o.slot ? { [QUERY_SLOT]: o.slot } : {}), ...(o.slot && o.ctx && Object.keys(o.ctx).length ? { [QUERY_SLOT_CTX]: JSON.stringify(o.ctx) } : {}) });
+  return `${pluginViewPath(plugin, view)}?${q}`;
 }
 
 // 页面不可见时不定时重取 (#214 额度)
@@ -66,6 +66,24 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
       clearTimeout(t);
     };
   }, [onData, plugin, reload]);
+  // 界面要客户端直连的请求各自取, 取到一条交回一条, 回包的界面直接换上; 慢的只慢它那一块
+  const started = useRef(new Set<string>());
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const asks = st.view?.fetch;
+  useEffect(() => {
+    const done = `${pluginViewFetchedPath(plugin, view)}?${QUERY_VIEW_NET}=${VIEW_NET_ON}`;
+    for (const f of freshFetches(asks, started.current))
+      void pullOne(f)
+        .then((got) => api<ViewReply>(done, { method: "POST", body: JSON.stringify(got) }))
+        .then((r) => alive.current && r.view && set({ view: r.view, error: null, loading: false }))
+        .catch((e: unknown) => alive.current && set((s) => ({ ...s, error: errOf(e) })));
+  }, [asks, plugin, view]);
   const every = st.view?.refresh?.everySec;
   useEffect(() => {
     if (!every || !visible) return;

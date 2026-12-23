@@ -1,4 +1,4 @@
-import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewReply, ViewScalar } from "@hx-aioa/protocol";
+import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewFetched, ViewReply, ViewScalar } from "@hx-aioa/protocol";
 import type { Core, Route } from "../../core";
 import type { GrantAdvices } from "../../ctx/grant-points";
 import type { Env } from "../../env";
@@ -97,9 +97,13 @@ export type PDataHooks = {
 export type ViewArgs = Record<string, ViewScalar>;
 /** 界面挂在哪 (#214): 插槽与宿主给的上下文 (只有插槽登记过的键, 如 app.page 的 path, host.detail 的 host); 不经插槽取时没有。 */
 export type ViewAt = { slot: SlotId; ctx: Record<string, string> };
+/** 发请求的客户端 (#1097): net 为真表示它会按界面的 fetch 用用户自己的网络去取, 插件就不必自己出网。 */
+export type ViewClient = { net: boolean };
 export type ViewDef<S> = {
-  render: (svc: S, uid: string, ctx: PluginContext, at?: ViewAt) => PluginView | Promise<PluginView>;
-  act?: (svc: S, uid: string, call: string, args: ViewArgs, ctx: PluginContext, at?: ViewAt) => ViewReply | void | Promise<ViewReply | void>;
+  render: (svc: S, uid: string, ctx: PluginContext, at?: ViewAt, client?: ViewClient) => PluginView | Promise<PluginView>;
+  act?: (svc: S, uid: string, call: string, args: ViewArgs, ctx: PluginContext, at?: ViewAt, client?: ViewClient) => ViewReply | void | Promise<ViewReply | void>;
+  /** 客户端按 fetch 取回的回包 (#1097): 插件自己核 key 与解析入库; 不回 view 时宿主重画。 */
+  fetched?: (svc: S, uid: string, got: ViewFetched, ctx: PluginContext, client?: ViewClient) => ViewReply | void | Promise<ViewReply | void>;
 };
 
 export type ServerPluginDef<S = unknown> = {

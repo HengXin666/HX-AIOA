@@ -12,7 +12,7 @@ import { actToday, BgmRemind, REMIND_VIEW, renderToday } from "./remind";
 import { PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
-import { actPage, renderPage } from "./view";
+import { actPage, drawPage, fetchedPage } from "./view";
 
 // 显式标类型: 经登记表推断会成环
 const svcOf = (c: ReqCtx): BgmService => (c.core.l2a as { get: (id: string) => unknown }).get(BGM_PLUGIN) as BgmService;
@@ -40,7 +40,7 @@ export function oauthApp(env: Env): OAuthApp | null {
 /**
  * bgm.tv 番剧记录 (#910): 授权与只读接口; 界面未连接是令牌三步引导 (#1069), 已连接是追番主页;
  * 进度写入 (#927) 先记本地待写再写回 bgm, 失败可重试。
- * 令牌只在服务端 (加密落库), 任何接口都不回显; 只读接口经缓存, 打开页面不直打 bgm。
+ * 令牌只在服务端 (加密落库), 任何接口都不回显; 打开页面不等出网 (#1097): 公开数据交给会直连的客户端用用户自己的网络取, 其余服务端回包后再取。
  */
 export const bgmPlugin = defineServerPlugin({
   id: BGM_PLUGIN,
@@ -91,7 +91,11 @@ export const bgmPlugin = defineServerPlugin({
   ],
   views: {
     // 写成功后经 ctx.core() 推 pdata_sync, 界面实时重取 (#1069)
-    [BGM_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args, ctx) => actPage(svc, uid, call, args, ctx) },
+    [BGM_VIEW]: {
+      render: (svc, uid, ctx, _at, client) => drawPage(svc, uid, ctx, client ?? { net: false }),
+      act: (svc, uid, call, args, ctx, _at, client) => actPage(svc, uid, call, args, ctx, client ?? { net: false }),
+      fetched: (svc, uid, got, ctx, client) => fetchedPage(svc, uid, got, ctx, client),
+    },
     [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args, ctx) => actToday(svc, uid, call, args, ctx) },
   },
   purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0) + (svc.remind?.purge(uid) ?? 0),

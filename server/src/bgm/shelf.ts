@@ -4,6 +4,7 @@ import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { detailAction } from "./detail";
 import type { BgmService } from "./service";
+import { BgmPending, loadingNodes } from "./lazy";
 
 // 我的收藏 (#952): 五状态分类, 三种排序; 一类一次取至多 SHELF_MAX 部, 在服务端排
 export const SHELF_CALL = "shelf";
@@ -79,6 +80,7 @@ export async function shelfNodes(svc: BgmService, uid: string, args: ViewArgs = 
     const more = r.data.total > r.data.items.length ? [ui.text(`只排了最近更新的 ${r.data.items.length} 部, 共 ${r.data.total} 部。`, { tone: "muted", size: "s" })] : [];
     return [picker(type, sort), ...head, ui.group(label, [wall, ...more], { count: `${r.data.total} 部` })];
   } catch (e) {
+    if (e instanceof BgmPending) return [picker(type, sort), ...loadingNodes(label)];
     const relink = e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN;
     const bad = relink ? ui.banner("danger", "Bangumi 授权失效了, 到 \"我的\" 更换令牌后重新连接。", { title: "需要重新连接", action: ui.action(HOME, "返回番剧记录") }) : ui.banner("danger", `读不到${label}的收藏: ${failText(e)}`, { title: "bgm.tv 出错", action: retry });
     return [picker(type, sort), bad];

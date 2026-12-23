@@ -1,4 +1,4 @@
-import type { BgmMine, BgmReview } from "@hx-aioa/protocol";
+import { VIEW_FETCH_TIMEOUT_MS, type BgmMine, type BgmReview, type ViewFetch } from "@hx-aioa/protocol";
 import { API, EP_MAX, EP_WATCHED, OAUTH_TOKEN, SUBJECT_ANIME, USER_AGENT } from "./constants";
 import { type Grant, calendarOf, collectionsOf, episodesOf, grantOf, searchOf, usernameOf, detailOf, mineOf, castOf } from "./model";
 
@@ -14,6 +14,30 @@ export class BgmError extends Error {
 
 export type OAuthApp = { id: string; secret: string; redirect: string };
 
+/** 公开只读请求的写法 (#1097): 服务端自己取与交给客户端直连共用同一份, 都不带令牌。 */
+export type BgmReq = Omit<ViewFetch, "key">;
+const JSON_POST = { "Content-Type": "application/json" };
+export const bgmReq = {
+  calendar: (): BgmReq => ({ url: `${API}/calendar` }),
+  search: (keyword: string, limit: number, offset: number, extra: { filter: Record<string, string[]>; sort?: string } = { filter: {} }): BgmReq => ({
+    url: `${API}/v0/search/subjects?limit=${limit}&offset=${offset}`,
+    method: "POST",
+    headers: JSON_POST,
+    body: JSON.stringify({ keyword, ...(extra.sort ? { sort: extra.sort } : {}), filter: { ...extra.filter, type: [SUBJECT_ANIME] } }),
+  }),
+  collections: (user: string, type: number | undefined, limit: number, offset: number): BgmReq => {
+    const q = new URLSearchParams({ subject_type: String(SUBJECT_ANIME), limit: String(limit), offset: String(offset) });
+    if (type) q.set("type", String(type));
+    return { url: `${API}/v0/users/${encodeURIComponent(user)}/collections?${q}` };
+  },
+};
+// 收藏回包里有私密条目: 不带令牌的直连看不到它们, 这个账号的收藏就只由服务端带令牌取
+export const hasPrivate = (raw: unknown): boolean => {
+  const d = (raw as { data?: unknown } | null)?.data;
+  return Array.isArray(d) && d.some((x) => (x as { private?: unknown } | null)?.private === true);
+};
+const send = (r: BgmReq): RequestInit => ({ method: r.method ?? "GET", ...(r.headers ? { headers: r.headers } : {}), ...(r.body ? { body: r.body } : {}) });
+
 /** 只管和 bgm 说话 (出网经宿主按清单放行的 fetch), 回包在这里解析成自己的类型。 */
 export class BgmClient {
   constructor(private readonly fetch: typeof globalThis.fetch) {}
@@ -25,9 +49,10 @@ export class BgmClient {
     if (token) headers.set("Authorization", `Bearer ${token}`);
     let res: Response;
     try {
-      res = await this.fetch(url, { ...init, headers });
+      res = await this.fetch(url, { ...init, headers, signal: AbortSignal.timeout(VIEW_FETCH_TIMEOUT_MS) });
     } catch (e) {
-      throw new BgmError(0, `连不上 bgm.tv: ${e instanceof Error ? e.message : String(e)}`);
+      const late = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+      throw new BgmError(0, late ? `bgm.tv ${VIEW_FETCH_TIMEOUT_MS / 1000} 秒没响应` : `连不上 bgm.tv: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (!res.ok) throw new BgmError(res.status, res.status === 401 ? "bgm 令牌无效或已过期" : `bgm.tv 返回 ${res.status}`);
     if (empty) return null;
@@ -38,24 +63,20 @@ export class BgmClient {
     }
   }
 
-  calendar = async () => calendarOf(await this.call(`${API}/calendar`));
+  calendar = async () => calendarOf(await this.call(bgmReq.calendar().url));
 
   /** extra 是筛选 (#969): 并进 filter 的条件与 sort; 只搜动画。 */
-  search = async (keyword: string, limit: number, offset: number, extra: { filter: Record<string, string[]>; sort?: string } = { filter: {} }) =>
-    searchOf(
-      await this.call(`${API}/v0/search/subjects?limit=${limit}&offset=${offset}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keyword, ...(extra.sort ? { sort: extra.sort } : {}), filter: { ...extra.filter, type: [SUBJECT_ANIME] } }),
-      }),
-    );
+  search = async (keyword: string, limit: number, offset: number, extra: { filter: Record<string, string[]>; sort?: string } = { filter: {} }) => {
+    const r = bgmReq.search(keyword, limit, offset, extra);
+    return searchOf(await this.call(r.url, send(r)));
+  };
 
   me = async (token: string) => usernameOf(await this.call(`${API}/v0/me`, {}, token));
 
+  /** 带令牌取收藏 (含私密条目); priv 表示里面有私密条目。 */
   collections = async (token: string, user: string, type: number | undefined, limit: number, offset: number) => {
-    const q = new URLSearchParams({ subject_type: String(SUBJECT_ANIME), limit: String(limit), offset: String(offset) });
-    if (type) q.set("type", String(type));
-    return collectionsOf(await this.call(`${API}/v0/users/${encodeURIComponent(user)}/collections?${q}`, {}, token));
+    const raw = await this.call(bgmReq.collections(user, type, limit, offset).url, {}, token);
+    return { page: collectionsOf(raw), priv: hasPrivate(raw) };
   };
 
   /** 我对这部番正片的章节收藏, 按集排好 (正片最多 EP_MAX 集一页取完)。 */

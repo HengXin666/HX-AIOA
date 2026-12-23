@@ -28,6 +28,7 @@ jobs:
         run: |
           node --import tsx src/core/chats-text.check.ts
           node --import tsx src/core/feed-swipe.check.ts
+          node --import tsx src/core/pview-net.check.ts
           node --import tsx src/ui/overview/items.check.ts
           node --import tsx src/ui/chat/gesture.check.ts
           node --import tsx src/ui/chat/msg-card.check.tsx

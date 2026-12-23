@@ -1,7 +1,7 @@
-import { BGM_CODE_BAD_TOKEN, type PluginView, type ViewReply } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, type PluginView, type ViewFetched, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
-import type { PluginContext, ViewArgs } from "../plugins/sdk/types";
+import type { PluginContext, ViewArgs, ViewClient } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_CALL } from "./constants";
 import { BROWSE_CALL, cleanQuery, weekdayCn } from "./browse";
@@ -13,6 +13,7 @@ import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
 import { guideView, repatView, type GuideErr } from "./guide";
 import { homeView } from "./home";
 import { changed } from "./live";
+import { clearFails, Lazy, parseFetched, settle, takeIssued } from "./lazy";
 import { actPerson, PERSON_CALL } from "./person";
 import { actShelf, SHELF_CALL } from "./shelf";
 import type { BgmService } from "./service";
@@ -28,6 +29,35 @@ export async function renderPage(svc: BgmService, uid: string, now = Date.now(),
   const st = svc.status(uid);
   return st.linked ? homeView(svc, uid, st, { q, f, now }) : guideView(svc, st, { q, f, now });
 }
+
+type Draw = { q?: string; f?: SearchFilter };
+
+/**
+ * 打开界面 (#1097): 不等出网, 缓存没命中的块先画加载中; 会直连的客户端拿到 fetch 用自己的网络取,
+ * 别的由服务端在回包之后取完推重取。搜索只对会直连的客户端延后 (别的端重取会丢搜索词)。
+ */
+export async function drawPage(svc: BgmService, uid: string, ctx?: PluginContext, client?: ViewClient, d: Draw = {}): Promise<PluginView> {
+  const now = svc.now();
+  const lazy = new Lazy(uid, now, d);
+  const s = svc.lazily(lazy);
+  const st = svc.status(uid);
+  const opt = { q: d.q ?? "", f: d.f ?? NO_FILTER, now, find: client?.net ? s : svc };
+  const v = st.linked ? await homeView(s, uid, st, opt) : await guideView(s, st, opt);
+  return settle(v, lazy, client, ctx, (n) => svc.run(uid, n));
+}
+
+/** 客户端交回直连的回包: 解析得了入缓存, 取失败或解析不了由服务端兜底再取一次, 然后按原参数重画。 */
+export async function fetchedPage(svc: BgmService, uid: string, got: ViewFetched, ctx?: PluginContext, client?: ViewClient): Promise<ViewReply> {
+  const it = takeIssued(uid, got.key);
+  if (!it) return { view: await drawPage(svc, uid, ctx, client) };
+  const data = parseFetched(it.n, got);
+  if (data !== null) svc.feed(uid, it.n, data);
+  else await svc.run(uid, it.n);
+  return { view: await drawPage(svc, uid, ctx, client, it.draw as Draw) };
+}
+
+// 宿主给了 client (线上都给) 走不等出网的渲染; 单测直接调时照旧取完再画
+const page = (svc: BgmService, uid: string, ctx: PluginContext | undefined, client: ViewClient | undefined, d: Draw = {}) => (client ? drawPage(svc, uid, ctx, client, d) : renderPage(svc, uid, svc.now(), d.q, d.f));
 
 /** 授权跳转后 bgm 回到回调页 (#931 自动完成), 地址里带 code 与 state; 回调页没接上时由用户粘贴回来。 */
 export function codeOf(back: string): { code: string; state: string } | null {
@@ -61,7 +91,7 @@ function patErr(e: unknown): GuideErr {
 }
 
 /** 粘贴令牌连接: 成功直接回追番主页 (第 ③ 步); 失败回原页面带提示条, 不抛错。 */
-async function linkPat(svc: BgmService, uid: string, args: ViewArgs, ctx?: PluginContext): Promise<ViewReply> {
+async function linkPat(svc: BgmService, uid: string, args: ViewArgs, ctx?: PluginContext, client?: ViewClient): Promise<ViewReply> {
   const was = svc.status(uid);
   const fail = async (err: GuideErr) => ({ view: was.linked ? repatView(err) : await guideView(svc, was, { err, now: svc.now() }), toast: err.title });
   const token = str(args.token).trim();
@@ -73,10 +103,10 @@ async function linkPat(svc: BgmService, uid: string, args: ViewArgs, ctx?: Plugi
     return fail(patErr(e));
   }
   changed(ctx, uid);
-  return { view: await homeView(svc, uid, st, { now: svc.now() }), toast: `已连接 ${st.user ?? "Bangumi"}` };
+  return { view: client ? await drawPage(svc, uid, ctx, client) : await homeView(svc, uid, st, { now: svc.now() }), toast: `已连接 ${st.user ?? "Bangumi"}` };
 }
 
-export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs, ctx?: PluginContext): Promise<ViewReply | void> {
+export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs, ctx?: PluginContext, client?: ViewClient): Promise<ViewReply | void> {
   // 集数动作 (#942) 在详情页里点, 回包带回详情页, 不跳回主页
   if (svc.eps && call.startsWith(EP_CALL)) {
     const r = await svc.eps.act(uid, call, args);
@@ -84,10 +114,10 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
     return typeof args.subject === "number" ? { ...r, view: await detailView(svc, uid, args.subject) } : r;
   }
   if (call === BROWSE_CALL.search) {
-    const now = svc.now();
-    return { view: await renderPage(svc, uid, now, cleanQuery(args.q), filterOf(args, now)) };
+    clearFails(uid);
+    return { view: await page(svc, uid, ctx, client, { q: cleanQuery(args.q), f: filterOf(args, svc.now()) }) };
   }
-  if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home || call === CALL.retry) return;
+  if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home || call === CALL.retry) return void clearFails(uid);
   if (call === DETAIL_CALL.detail) return actDetail(svc, uid, call, args);
   if (call === DETAIL_CALL.collect) return written(ctx, uid, await actDetail(svc, uid, call, args));
   if (call === PERSON_CALL) return actPerson(svc, args);
@@ -101,7 +131,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
     changed(ctx, uid);
     return { toast: `已连接 ${st.user ?? "Bangumi"}` };
   }
-  if (call === CALL.pat) return linkPat(svc, uid, args, ctx);
+  if (call === CALL.pat) return linkPat(svc, uid, args, ctx, client);
   if (call === CALL.repat) return { view: repatView() };
   if (call === CALL.unlink) {
     svc.unlink(uid);

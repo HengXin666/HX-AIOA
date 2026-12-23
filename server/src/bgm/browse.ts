@@ -4,6 +4,7 @@ import { PAGE_MAX, QUERY_MAX } from "./constants";
 import { detailAction } from "./detail";
 import { filterArgs, filterSummary, isFiltered, KINDS, NO_FILTER, type SearchFilter, SORTS, thisYear, TAG_MAX, YEAR_MIN } from "./filter";
 import type { BgmService } from "./service";
+import { BgmPending, loadingNodes } from "./lazy";
 
 // 搜索与每日放送 (#932): 公开只读, 未连接也能用; 卡片与在看墙同一种海报
 export const BROWSE_CALL = { search: "search", calendar: "calendar" } as const;
@@ -64,6 +65,7 @@ export async function searchNodes(svc: BgmService, q: string, f: SearchFilter = 
     const wall = ui.posters(r.data.items.map((s) => subjectPoster(s)), none);
     return [...top, ...head, ui.group(`搜索 "${q}"`, [wall], { count: `${r.data.total} 部` })];
   } catch (e) {
+    if (e instanceof BgmPending) return [...top, ...loadingNodes(`搜索 "${q}"`)];
     return [...top, ui.banner("danger", `搜索失败: ${failText(e)}`, { title: "bgm.tv 出错", action: retry })];
   }
 }
@@ -87,6 +89,7 @@ export async function calendarNodes(svc: BgmService, now: number): Promise<ViewN
     const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的放送表。${r.error ?? ""}`, { action: ui.action(BROWSE_CALL.calendar, "重试") })] : [];
     return [...head, ui.group("每日放送", [weekTabs(r.data, now)])];
   } catch (e) {
+    if (e instanceof BgmPending) return loadingNodes("每日放送");
     return [ui.banner("danger", `读不到每日放送: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(BROWSE_CALL.calendar, "重试") })];
   }
 }
