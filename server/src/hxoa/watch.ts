@@ -7,6 +7,8 @@ export const WATCH_EVERY_MS = 30_000;
 // 空闲时一轮的间隔 (#1043): 没有命令在跑, 近 10 分钟没有新计划 / 检查点, 没有待确认的断线, 就 5 分钟看一次;
 // 30 秒一个闹钟空闲时一天唤醒 Hub 2,880 次, 每次唤醒各模块 boot 都跑一遍
 export const WATCH_IDLE_MS = 5 * 60_000;
+// 计划 / 检查点在这么久以内算有事在做
+const BUSY_MS = 10 * 60_000;
 export const STUCK_MS = 10 * 60_000;
 // 上一轮的 hxoa 时刻太旧 (闹钟停过) 时只看最近一个周期, 不补发积压
 const STALE_MS = WATCH_IDLE_MS + 3 * WATCH_EVERY_MS;
@@ -196,7 +198,7 @@ export class HxoaWatch {
 
 /** 这台 hxoa 有事在做: 有命令在跑, 或近 10 分钟定过计划 / 到过检查点。 */
 export function busy(act: HxoaActivity, now = ms(act.now)): boolean {
-  return act.agents.some((a) => a.current || (a.plan && now - ms(a.plan.at) <= STUCK_MS) || (a.ckpt && now - ms(a.ckpt.at) <= STUCK_MS));
+  return act.agents.some((a) => a.current || (a.plan && now - ms(a.plan.at) <= BUSY_MS) || (a.ckpt && now - ms(a.ckpt.at) <= BUSY_MS));
 }
 
 /** 要盯的接入: 管理令牌接入且开着提醒。 */
