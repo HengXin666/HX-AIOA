@@ -81,9 +81,10 @@ export async function issueOverviewToken(hub: HxoaHub, uid: string, now = Date.n
  * 切点 perm.check 动作 overview.token.issue 的 core (外接令牌): Agent 只拿它本来就能用的工作区 (agent.workspaces 列出的候选,
  * 同 hxaioa workspaces), spaces 是这些工作区在 hxoad 上的名字, 1 小时有效, acct 记成 ctx:<令牌 id>; 不含任何连接令牌。
  */
-export function overviewTokenForAgent(hub: HxoaHub, grantId: string, list: AgentWsList, now = Date.now()): Promise<OverviewTokenReply> {
+export function overviewTokenForAgent(hub: HxoaHub, grantId: string, list: AgentWsList, now = Date.now(), rooms: string[] = []): Promise<OverviewTokenReply> {
   const cands = list.workspaces.flatMap((w) => w.candidates);
-  const spaces = [...new Set(cands.map((c) => c.name).filter(Boolean))];
+  // 工作区名 + 它能读的群名 (Hub 转来的外接 Agent 行按所在群名归类, #1115 P3)
+  const spaces = [...new Set([...cands.map((c) => c.name), ...rooms].filter(Boolean))];
   const hosts: OverviewHost[] = [];
   for (const conn of new Set(cands.map((c) => c.conn))) {
     const row = hub.push.get(conn);

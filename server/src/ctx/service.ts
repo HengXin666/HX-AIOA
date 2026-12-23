@@ -473,7 +473,7 @@ export class CtxService {
     if (on) core.presence.typed(room, id, name, Date.now(), CTX_WORKING_TTL_S * SECOND_MS);
     else core.presence.sent(room, id);
     // Bot 工作面板 (#1115 P3): 顺带推给能直连的总览源, 不等它, 失败不影响处理中标记
-    void overviewForward(core, { events: [{ id: `${OVERVIEW_EXT_PREFIX}ctx:${g.id}`, label: name, space: room, state: on ? "working" : "idle", at: new Date().toISOString() }] }).catch(() => undefined);
+    void overviewForward(core, { events: [{ id: `${OVERVIEW_EXT_PREFIX}ctx:${g.id}`, label: name, space: new CtxReader(core, g).roomName(room), state: on ? "working" : "idle", at: new Date().toISOString() }] }).catch(() => undefined);
   }
 
   private wake(id: string, ev: Envelope | null): boolean {
