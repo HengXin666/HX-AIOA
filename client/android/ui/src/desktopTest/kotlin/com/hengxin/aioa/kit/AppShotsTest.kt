@@ -34,15 +34,17 @@ private const val CHAT_ACK_MS = 360L
 // 同 App 壁纸默认压暗 35%
 private const val WALL_DIM = 0.35f
 
-/** v9 首页 (#256) 的场景: 只有深色, 铺内置壁纸, 主色从壁纸取 (同 App MainActivity 的 WallpaperHost + 琉璃取色); 内部页截图也用它。 */
+/**
+ * v9 首页 (#256) 的场景, 同 App 默认 (#1107): 只有深色, HX-UI-KT 靛蓝皮, 不铺壁纸; 内部页截图也用它。
+ * warm: 用户自己选了一张差异很大的暖色亮壁纸, 看实色皮压在壁纸上的琉璃控件是否跟着背景变 (#399 验收)。
+ */
 internal fun appLiuliScene(warm: Boolean = false, page: @Composable () -> Unit): ImageComposeScene {
-    // warm: 换一张差异很大的暖色亮壁纸, 看琉璃控件是否跟着背景变 (#399 验收)
-    val wall = if (warm) warmWallpaper((W * SCALE).toInt(), (H * SCALE).toInt()) else liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
-    val palette = liuliPalette(liuliSource(wall))
+    val wall = if (warm) warmWallpaper((W * SCALE).toInt(), (H * SCALE).toInt()) else null
+    val palette = wall?.let { liuliPalette(liuliSource(it)) }
     return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
         CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-            AioaTheme(Appearance(dark = true, liuli = palette)) {
-                WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+            AioaTheme(Appearance(dark = true, liuli = palette, kt = HxKtSkin.Indigo)) {
+                WallpaperHost(wall?.let { Wallpaper(it, WALL_DIM, 0.dp) }) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
             }
         }
     }
@@ -59,7 +61,7 @@ class AppShotsTest {
         for (dark in listOf(false, true)) {
             val scene = ImageComposeScene((width * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                    AioaTheme(Appearance(dark = dark)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+                    AioaTheme(Appearance(dark = dark, kt = HxKtSkin.Indigo)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
                 }
             }
             var t = 0L

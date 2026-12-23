@@ -56,6 +56,9 @@ data class AioaColors(
     // 语义色作小字 (#727): 浅色底上 HX-UI 的橙 / 绿只有约 2:1 / 3.2:1, 浅色默认主题加深到 >= 4.5:1 (同 Web --aioa-*-text); 曲线, 描边, 圆点仍用 success / warning; 深色同原色
     val successText: Color = success,
     val warningText: Color = warning,
+    // HX-UI-KT (#1107): 实色表面的发丝边 (透明 = 不画), 品牌微光的 α (0 = 不发光)
+    val hairline: Color = Color.Transparent,
+    val glow: Float = Liuli.GLOW_ALPHA,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -84,6 +87,8 @@ data class Appearance(
     val liuli: LiuliPalette? = null,
     // 聊天消息行的排法 (#797, 同 Web 外观的 chat)
     val chat: ChatLook = ChatLook.DEFAULT,
+    // HX-UI-KT 皮 (#1107, 深色): 实色近黑底, 盖过壁纸取色与系统取色
+    val kt: HxKtSkin? = null,
 )
 
 /** 系统动态取色给的两色: 主色 (选中, 主按钮, 进度) 与第三色 (名字, 角标)。 */
@@ -140,6 +145,7 @@ fun tokensOf(a: Appearance): AioaTokens {
     val dyn = a.dynamic
     val lp = a.liuli
     val default = when {
+        a.dark && a.kt != null -> HxKt.dark(a.kt)
         !a.dark -> Minimal.light
         lp != null -> Minimal.dark.copy(
             accent = lp.primary, onAccent = lp.onPrimary, tertiary = lp.tertiary, text = lp.onGlass, textSecondary = lp.onGlass2,

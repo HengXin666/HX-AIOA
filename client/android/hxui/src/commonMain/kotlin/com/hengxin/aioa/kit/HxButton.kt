@@ -109,8 +109,8 @@ private fun LiuliButtonBox(
     }
     var m = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)
     if (live) m = m.liuliPress(onClick)
-    if (variant == HxButtonVariant.Default || variant == HxButtonVariant.Shimmer) {
-        m = m.dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(Liuli.GLOW_RADIUS, c.accent.copy(alpha = Liuli.GLOW_ALPHA)))
+    if ((variant == HxButtonVariant.Default || variant == HxButtonVariant.Shimmer) && c.glow > 0f) {
+        m = m.dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(Liuli.GLOW_RADIUS, c.accent.copy(alpha = c.glow)))
     }
     m = m.clip(shape).background(look.bg).let { b -> look.border?.let { b.border(1.dp, it, shape) } ?: b }
     // 链接同 Web link: 主色字, 不留左右内边距, 常规字重
