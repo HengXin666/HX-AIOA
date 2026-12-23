@@ -1,6 +1,6 @@
 # 外接令牌接口 (ctx, #266)
 
-以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Muse 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 两种都能阻塞监听, 被 @ 时开工; 用户触发的办完 `DELETE /api/v1/ctx/me` 自己结束。主人在会话输入卡 + 或群成员的 + 里颁发, Agent 收到一句 `帮我按照 <url> 严格操作`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
+以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Loai 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 两种都能阻塞监听, 被 @ 时开工; 用户触发的办完 `DELETE /api/v1/ctx/me` 自己结束。主人在会话输入卡 + 或群成员的 + 里颁发, Agent 收到一句 `帮我按照 <url> 严格操作`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
 
 令牌看到的 = 颁发账号能看到的 ∩ 范围 ∩ 过滤器 ∩ 群没关外接。类型, 过滤器引擎与文本渲染在 `protocol/src/v1/ctx.ts`, 服务端代码在 `server/src/ctx/`。
 
@@ -236,6 +236,10 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 ### `GET /api/v1/ctx/file/{id}[?seq=消息]` (需 `read` 权限, #1047)
 
 外接令牌取群里的图片与文件。`id` 是消息附件 `file:<id>` 里的文件 id, 或消息 seq (纯数字, 取那条消息的文件, 一次请求); 有 seq (路径或 `?seq=`) 时那条消息要读得到 (同 `ctx thread`, 过 `agent.read.guard`, 过滤器 drop / mask 掉的当没有) 且附件就是这个文件, 群按消息算 (转发进来的也行); 不带 `seq` 时文件所在的群要读得到, 只读议题的令牌必须带 `seq`。之后过切点 `agent.file.read` (core: 原样放行; 插件回 `skip` 时 403 带 `reason`)。回 `CtxFileLink` = `{"url", "expires", "name", "mime", "size"}`: `url` 是短时地址 (R2 是带票据的相对路径 `/api/v1/files/{id}/data?...`, 不带令牌; Drive 是它给的签名地址), 字节不经本接口转。群读不到 403, 文件不存在, 没传完, 消息读不到或不带文件 (不带这个文件) 404, 没绑存储 503。CLI `hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]`。
+
+### `GET /api/v1/ctx/turn/{seq}` (需 `read` 权限, #1117)
+
+派活回合的结果: `seq` 是起回合那条 @。回 `CtxTurnResult {seq, room, agents: [{id, name}], replies}` (`protocol/src/v1/ctx.ts`), `replies` 只含被派活 Agent 在那条 @ 下的回复, 字段同 `ctx thread` 的消息。群要可读 (读防护), 每个被派活 Agent 的 done 帧要过切点 `ctx.stream.op` (core: 协议 `ctxOpMatches`, 订阅条件按 `kind=op_state`); 不受议题范围限制, 收得到状态就读得到结果。不是派活回合或没有放行的 Agent 回 404。CLI `hxaioa ctx sub` 落定后读它。
 
 ### `GET /api/v1/ctx/cf[?prev=1]` (需 `read` 权限, #1106)
 

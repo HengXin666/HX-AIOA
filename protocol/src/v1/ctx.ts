@@ -176,6 +176,8 @@ export const PATH_CTX_ME = `${PATH_CTX}/me`;
 export const PATH_CTX_ROOMS = `${PATH_CTX}/rooms`;
 export const PATH_CTX_MESSAGES = `${PATH_CTX}/messages`;
 export const PATH_CTX_THREAD = `${PATH_CTX}/thread/{seq}`;
+// 回合结果 (#1117): 收得到这一回合的操作状态就读得到它的结果, 别的议题里的回合也行
+export const PATH_CTX_TURN = `${PATH_CTX}/turn/{seq}`;
 export const PATH_CTX_BUNDLE = `${PATH_CTX}/bundle/{seq}`;
 export const PATH_CTX_SEARCH = `${PATH_CTX}/search`;
 export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
@@ -476,6 +478,8 @@ export type CtxMessages = CtxPage & { room: string; head: number };
 // 引用链往上 + 回复它的往下 + 前后各几条
 export type CtxThreadQuery = CtxCommonQuery & { seq: number; around?: number };
 export type CtxThread = { root: CtxMsg; chain: CtxMsg[]; replies: CtxMsg[]; around: CtxMsg[] };
+// 一回合的结果: 起回合那条 @ 的 seq 与群, 被派活的 Agent (令牌 id 与名字), 它们在那条 @ 下的回复 (只这些, 不带议题里别的消息)
+export type CtxTurnResult = { seq: number; room: string; agents: { id: string; name: string }[]; replies: CtxMsg[] };
 export type CtxBundleQuery = CtxCommonQuery & { seq: number };
 export type CtxBundle = CtxPage & { seq: number; count: number };
 // 条件仿 Zulip narrow, 前缀 "-" 取反 (如 from=-u1, has=-file)
@@ -510,7 +514,7 @@ export type CtxWorkingResult = { ok: true; ttl: number };
 // workspace (#612): 同时经范围的工作区映射颁发 hxoa 连接令牌, 只给用户触发的云 Agent; 两把都不过期, 一起吊销
 export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct; workspace?: boolean; target?: CtxGrantTarget; task?: string };
 // 本地 Agent 接的哪个产品 (#413 #571): 主人在接入窗口里点选, 网页指引按它出写法; 主流命令行 Agent 都单列 (2026 年主流对比里的终端 Agent, 云与本地都有的如 OpenClaw, Hermes Agent 两边都列), other 只兜底; 合并成一个产品的只列一项 (Cursor 的 agent CLI 已并进 Grok Build CLI, 见 https://docs.grok.com/build/whats-new)
-export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "grok", "opencode", "pi", "openclaw", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "warp", "junie", "muse", "devin", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
+export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "grok", "opencode", "pi", "openclaw", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "warp", "junie", "loai", "devin", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
 export type CtxProduct = (typeof CTX_PRODUCTS)[number];
 export const CTX_PRODUCT_DEFAULT: CtxProduct = "other";
 export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
@@ -533,7 +537,7 @@ export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
   droid: "Factory Droid",
   warp: "Warp",
   junie: "Junie CLI",
-  muse: "Muse Code",
+  loai: "Loai Code",
   devin: "Devin CLI",
   goose: "Goose",
   crush: "Crush",
@@ -556,7 +560,7 @@ export const CTX_PRODUCT_PROMPT = Object.fromEntries(CTX_PRODUCTS.map((p) => [p,
 /** 通用指引里写的产品名; 兜底的 "其他本地 Agent" 不写。 */
 export const ctxProductName = (p: CtxProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CTX_PRODUCT_TITLE[p]);
 // 云 Agent 是哪个产品 (#571): 主人在接入窗口里点选, 网页指引写上产品名; 有云端电脑, 能照网页指引装命令行的云端助理都单列, other 只兜底
-export const CLOUD_PRODUCTS = ["hark", "manus", "chatgpt", "claude", "gemini", "devin", "genspark", "coze", "openclaw", "kimi", "minimax", "grok", "muse", "perplexity", "hermes", "other"] as const;
+export const CLOUD_PRODUCTS = ["hark", "manus", "chatgpt", "claude", "gemini", "devin", "genspark", "coze", "openclaw", "kimi", "minimax", "grok", "loai", "perplexity", "hermes", "other"] as const;
 export type CloudProduct = (typeof CLOUD_PRODUCTS)[number];
 export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
   hark: "Hark",
@@ -571,7 +575,7 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
   kimi: "Kimi",
   minimax: "MiniMax Agent",
   grok: "Grok Bot",
-  muse: "Meta Muse",
+  loai: "Meta Loai",
   perplexity: "Perplexity Computer",
   hermes: "Hermes Agent",
   other: "其他云 Agent",

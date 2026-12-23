@@ -568,6 +568,7 @@
     "server/src/hxoa/watch-core.ts": "写死: hxoa 提醒轮询外包 (#1080) 的搬运层, 判定与节奏仍走 watch.ts 的 HxoaWatch, 这里只攒给 Hub 的操作",
     "server/src/hxoa/watcher.ts": "写死: 承载 hxoa 提醒轮询的 DO 外壳 (#1080), 只读写一行存储与排闹钟, 不含判定",
     "server/src/ctx/cf.ts": "agent.cf.read",
+    "server/src/ctx/turn.ts": "ctx.stream.op",
     "cli/src/ctx-sub.mjs": "写死: 订阅 Agent 执行 (#1117) 只挂全局流 WS /ctx/stream?kind=op_state&agent=, 订谁与能收什么由服务端切点 ctx.stream.subscribe / ctx.stream.op 决定 (快照帧也逐条过 ctx.stream.op); 本地只按 --seq 认回合与按快照对账断线期间落定的, 落定后读一次 ctx thread 取结果, 无服务端可切的判定",
     "cli/src/ctx-cf.mjs": "写死: 命令行只把 GET /ctx/cf 的报表排成文字, 放行与取数都在服务端切点 agent.cf.read"
   },

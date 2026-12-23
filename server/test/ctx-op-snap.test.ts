@@ -4,6 +4,8 @@ import { ctxMention, ctxOpSnapWanted, parseCtxStreamFilter, type CtxGrantTarget,
 import { messageInput } from "../src/api-events";
 import { CtxService } from "../src/ctx/service";
 import { subFor, type StreamSub } from "../src/ctx/stream";
+import { thread } from "../src/ctx/read";
+import { turnResult } from "../src/ctx/turn";
 import { OWNER_UID, chatCore } from "./chat-core";
 
 // #1117: 收操作状态的 WS 一连上先推在跑回合快照 ctx_op_snap, 订阅方据此知道谁在跑, 重连靠它对账, 不轮询
@@ -28,8 +30,9 @@ function setup() {
   t.projects.joinWorkspace(WS, ISSUER, "member");
   t.projects.ensureProject(proj("j:a"));
   t.projects.place(G1, "j:a", 0);
-  const issue = async (name: string, perms: ("read" | "send")[], target?: CtxGrantTarget) => {
-    const r = await ctx.store.issue(ISSUER, { kind: target ? "cloud-user" : "local", name, ...(target ? { product: "hark" } : {}), scope: target ? { kind: "room", channel: G1 } : { kind: "workspace", id: WS }, perms, mention: { mode: "all" }, ttlMs: 86_400_000 } as never);
+  const issue = async (name: string, perms: ("read" | "send")[], target?: CtxGrantTarget, topic?: number) => {
+    const scope = target || topic ? { kind: "room", channel: G1, ...(topic ? { topic } : {}) } : { kind: "workspace", id: WS };
+    const r = await ctx.store.issue(ISSUER, { kind: target ? "cloud-user" : "local", name, ...(target ? { product: "hark" } : {}), scope, perms, mention: { mode: "all" }, ttlMs: 86_400_000 } as never);
     const g = ctx.store.grant(r.grant.id)!;
     if (target) ctx.store.update({ ...g, target });
     ctx.store.join(ctx.store.grant(g.id)!);
@@ -50,7 +53,15 @@ function setup() {
     await tick();
     return (ev as { seq: number }).seq;
   };
-  return { ...t, ctx, issue, connect, say };
+  const get = async (fn: typeof thread, gid: string, seq: number) => {
+    const url = new URL(`http://x/api/v1/ctx/x/${seq}`);
+    try {
+      return { status: 200, body: await (await fn({ core: t.core, req: new Request(url), url, params: [String(seq)], grant: ctx.store.grant(gid)! })).json() };
+    } catch (e) {
+      return { status: (e as { status?: number }).status ?? 500, body: null };
+    }
+  };
+  return { ...t, ctx, issue, connect, say, get };
 }
 
 test("连上先推快照: 等回调是 forwarded, 首条回复后盯梢中是 delivered, 落定后不在", async () => {
@@ -104,4 +115,22 @@ test("ctxOpSnapWanted 与 ctxOpMatches 同口径", () => {
   assert.equal(ctxOpSnapWanted({ kinds: ["text"] }), false);
   assert.equal(ctxOpSnapWanted({ from: ["x"] }), false);
   assert.equal(ctxOpSnapWanted({ mentionOnly: true }), false);
+});
+
+test("回合结果: 议题范围的令牌读不到别处的 thread, 但读得到它收得到状态的那一回合里被派活 Agent 的回复", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  // 只读一个 (不在的) 议题的令牌: 群流一概读不到, 和跨议题订阅的处境一样
+  const sub = await t.issue("订阅方", ["read"], undefined, 999);
+  const seq = await t.say([hark], "@Hark 修一下");
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "修好了, PR #9" }], true);
+  await t.say([], "路人插一句");
+  assert.equal((await t.get(thread, sub, seq)).status, 404);
+  const r = await t.get(turnResult, sub, seq);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.agents, [{ id: hark, name: "Hark" }]);
+  assert.equal(r.body.replies.length, 1);
+  assert.equal(r.body.replies[0].from, `ctx:${hark}`);
+  assert.match(JSON.stringify(r.body.replies[0]), /修好了/);
+  assert.equal((await t.get(turnResult, sub, seq + 1)).status, 404);
 });

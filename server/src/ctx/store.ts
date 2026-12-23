@@ -225,6 +225,7 @@ export class CtxStore {
   }
 
   /** 所有开着的转发 (#1117 在跑回合快照): 走部分索引 ctx_bridge_open, 只有排队, 等回调与盯梢中的几行。 */
+  bridgesAt = (room: string, seq: number): Bridge[] => this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND seq = ?", room, seq).toArray();
   openTurns = (): Bridge[] => this.sql.exec<Bridge>(`SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE ${OPEN} ORDER BY at, seq`).toArray();
   /** 有最近转发或落定的群: DO 重启后按它重建工作状态; 同 bridgeRoom 只读开着的与最近落定的。 */
   bridgeRooms(at: number, done: number): string[] {
