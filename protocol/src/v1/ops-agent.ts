@@ -38,6 +38,8 @@ export const AGENT_OPS: readonly OpDef[] = [
   read("kb", "查工作区知识库", READ, { cli: 'hxaioa ctx kb "<问句>" [--source topic,handoff,pick]', http: "GET /api/v1/ctx/kb" }),
   read("file", "取群里的图片与文件到本地, 按 seq 或文件 id", READ, { cli: "hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]", http: "GET /api/v1/ctx/file/{id}" }, { since: "0.9.17", issue: "#1047" }),
   read("workspaces", "列能用的工作区与该连哪台", READ, { cli: "hxaioa ctx workspaces [--prompt 名字]", alias: "hxaioa workspaces", http: "GET /api/v1/ctx/workspaces" }),
+  read("board", "读任务看板, board set 写自己那组 (要 send)", READ, { cli: "hxaioa ctx board [--mine] | board set <id> [标题] [--state doing|done]", http: "GET /api/v1/ctx/board" }, { issue: "#1062" }),
+  read("cf", "看 CF 行读写, 请求, 时长与入口语句明细", READ, { cli: "hxaioa ctx cf [--prev] [--top n] [--entry 关键词]", http: "GET /api/v1/ctx/cf" }, { since: "0.9.22", issue: "#1106" }),
 
   listen("mention", "阻塞到被 @, 打印触发包后退出", "listen", { cli: "hxaioa ctx listen [--exec 命令] [--timeout 秒]", http: "GET /api/v1/ctx/listen" }, { mode: WAIT, cost: COST_PUSH }),
   listen("stream", "全局消息流: 一条连接收所有可读群, 一行一条", READ, { cli: "hxaioa ctx watch [--mention-only] [--room 群] [--exec 命令]", http: "GET /api/v1/ctx/stream" }, { mode: STREAM, cost: COST_PUSH, issue: I1033 }),

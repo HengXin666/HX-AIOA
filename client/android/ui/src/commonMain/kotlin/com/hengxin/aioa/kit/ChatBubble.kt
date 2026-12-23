@@ -300,9 +300,9 @@ fun SendStatusLine(state: SendState, indent: Dp? = null) {
     // 收起动画里还写最后一个状态
     val keep = remember { arrayOf(state) }
     if (shown != null) keep[0] = shown
-    AnimatedVisibility(shown != null, enter = hxExpandIn(), exit = hxShrinkOut()) {
+    AnimatedVisibility(shown != null, enter = kitRevealIn(), exit = kitRevealOut()) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = indent ?: 0.dp), horizontalArrangement = if (indent != null) Arrangement.Start else Arrangement.End) {
-            AnimatedContent(shown ?: keep[0], transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } }, label = "send-status") { s ->
+            AnimatedContent(shown ?: keep[0], transitionSpec = { kitSwap() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } }, label = "send-status") { s ->
                 when (s) {
                     SendState.Sending -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Spinner(10.dp, c.textSecondary) // 行本身已晚 200ms 才出现, 转圈不再另等
@@ -377,7 +377,7 @@ fun AgentStatusLine(phase: AgentPhase, batch: Int, fg: Color) {
         transitionSpec = {
             when (motion) {
                 ChatMotion.Spring -> (slideInVertically(HxMotion.snappy()) { it / 3 } + fadeIn(tween(HxMotion.CROSS_IN_MS, HxMotion.CROSS_DELAY_MS, HxMotion.easeOut))) togetherWith (slideOutVertically(HxMotion.snappy()) { -it / 3 } + fadeOut(tween(HxMotion.CROSS_OUT_MS, easing = HxMotion.easeOut)))
-                ChatMotion.Soft -> hxCrossfade()
+                ChatMotion.Soft -> kitSwap()
                 ChatMotion.Off -> ContentTransform(EnterTransition.None, ExitTransition.None)
             }
         },

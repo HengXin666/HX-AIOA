@@ -379,6 +379,16 @@ export const AOP_POINTS = {
     core: "core:board-own-group (server/src/ctx/board.ts)",
     issue: "#1062",
   },
+  // 外接令牌读 CF 计量 (#1106): 当天 (prev 为前一天) 的全账号用量与 Hub 的 SQL 计量; core: 颁发人账号还在 (能登录读 /cf/sql 的人) 就现取 (用量 10 分钟缓存), 插件可 deny 拦下或删减明细
+  "agent.cf.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), prev: scalar("boolean"), now: scalar("number") },
+    output: { report: ctx("CtxCfReport?"), deny: scalar("string?") },
+    core: "core:cf-issuer-read (server/src/ctx/cf.ts)",
+    issue: "#1106",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

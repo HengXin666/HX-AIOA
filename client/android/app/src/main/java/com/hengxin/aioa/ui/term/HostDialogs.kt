@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,7 +69,7 @@ fun AddHostDialog(onClose: () -> Unit) {
                 if (cmd == null) {
                     Field(name, { name = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = "名字 (如 nas-01)")
                     Hint("小写字母, 数字和 -, 卡片上显示这个名字。")
-                    Row(Modifier.fillMaxWidth().clickable { shell = !shell }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().kitClickable { shell = !shell }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         CheckBox(shell)
                         Text("允许终端", fontSize = 14.sp)
                     }

@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Sheet
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,7 +67,7 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
                         KitText("转到 ${r.channel}" + if (r.keep) "" else " · 转完从列表删掉", c.textSecondary, 12, maxLines = Int.MAX_VALUE)
                     }
                     Switch(r.on, { on -> scope.launch { s.saveRules(s.rules.map { if (it.id == r.id) it.copy(on = on) else it }) } })
-                    Icon("trash-2", c.textSecondary, 18.dp, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).clickable { scope.launch { s.saveRules(s.rules.filter { it.id != r.id }) } })
+                    Icon("trash-2", c.textSecondary, 18.dp, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).kitClickable { scope.launch { s.saveRules(s.rules.filter { it.id != r.id }) } })
                 }
             }
         }
@@ -92,6 +92,6 @@ private fun Line(k: String, v: String, remove: () -> Unit) {
             KitText(k, c.text, 15, maxLines = 1)
             KitText(v, c.textSecondary, 12, maxLines = Int.MAX_VALUE)
         }
-        Icon("trash-2", c.textSecondary, 18.dp, Modifier.clip(RoundedCornerShape(AioaShape.tag)).clickable(onClick = remove))
+        Icon("trash-2", c.textSecondary, 18.dp, Modifier.clip(RoundedCornerShape(AioaShape.tag)).kitClickable(onClick = remove))
     }
 }

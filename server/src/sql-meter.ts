@@ -1,3 +1,4 @@
+import type { CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度); cron 每 30 分钟落一次库。
 // 每天 (UTC) 换一份, 前一天留一份。
@@ -15,18 +16,8 @@ const ENTRY_METER = "meter";
 
 type Acc = { n: number; r: number; w: number };
 // n: 执行次数 (KV 为调用次数), r / w: 读写行数
-export type SqlMeterRow = { entry: string; stmt: string; n: number; r: number; w: number };
-export type SqlMeterReport = {
-  day: string;
-  since: number;
-  at: number;
-  // 当天 DO 被唤醒 (重新构造) 的次数, 每次都要重跑建表与迁移检查
-  wakes: number;
-  entries: Record<string, number>;
-  rowsRead: number;
-  rowsWritten: number;
-  rows: SqlMeterRow[];
-};
+export type SqlMeterRow = CfSqlRow;
+export type SqlMeterReport = CfSqlReport;
 type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[] };
 
 const dayOf = (ms: number) => new Date(Math.floor(ms / DAY_MS) * DAY_MS).toISOString().slice(0, 10);

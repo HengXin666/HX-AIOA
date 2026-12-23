@@ -62,23 +62,21 @@ fun Field(
     val c = Aioa.colors
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(AioaShape.control)
-    // 聚焦与错误的边框色走 color 补间 (motion.md 2 输入框); 没有 "提交被拒" 的信号, 不做抖动
+    // 聚焦与出错的描边渐变 (motion.md §2 输入框: color 180ms); 新出现的错误抖一次 (§2 错误抖动, 减弱动态效果时不抖)
     val edge by animateColorAsState(
         when {
             error.isNotEmpty() -> c.danger
             focused -> c.accent.copy(alpha = FOCUS_ALPHA)
-            else -> Color.Transparent
+            else -> c.accent.copy(alpha = 0f)
         },
-        hxSpec(HxMotion.color()),
-        label = "edge",
+        HxMotion.color(),
+        label = "field-edge",
     )
-    // 错误文字收起时还要画出旧字
-    var shownError by remember { mutableStateOf(error) }
-    if (error.isNotEmpty()) shownError = error
+    val shake = rememberKitShake(error)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label.isNotEmpty()) Text(label, c.textSecondary, 13)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = AioaSize.field)
+            Modifier.fillMaxWidth().then(shake).heightIn(min = AioaSize.field)
                 .liuli(shape, OverlayTier.input)
                 .border(1.dp, edge, shape).padding(horizontal = 14.dp),
             verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
@@ -104,7 +102,10 @@ fun Field(
             }
             end?.invoke()
         }
-        AnimatedVisibility(error.isNotEmpty(), enter = hxExpandIn(), exit = hxShrinkOut()) { Paragraph(shownError, c.danger, 12) }
-        if (error.isEmpty() && hint.isNotEmpty()) Paragraph(hint, c.textSecondary, 12)
+        // 错误与提示原地替换, 高度跟着 smooth 展开收起
+        val note = if (error.isNotEmpty()) error to true else if (hint.isNotEmpty()) hint to false else null
+        AnimatedVisibility(note != null, enter = kitRevealIn(), exit = kitRevealOut()) {
+            KitSwap(note ?: ("" to false), label = "field-note") { (t, bad) -> Paragraph(t, if (bad) c.danger else c.textSecondary, 12) }
+        }
     }
 }

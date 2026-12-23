@@ -196,7 +196,7 @@ private fun SpaceTree(s: HomeSpace, selected: String, onSelect: (String) -> Unit
             Icon("chevron-right", c.textSecondary, 16.dp, Modifier.graphicsLayer { rotationZ = turn })
         }
     }
-    AnimatedVisibility(open, enter = hxExpandIn(), exit = hxShrinkOut()) {
+    AnimatedVisibility(open, enter = kitRevealIn(), exit = kitRevealOut()) {
         Column(Modifier.padding(start = 22.dp).drawBehind {
             // 树的竖线
             drawRect(c.border.copy(alpha = 0.7f), topLeft = androidx.compose.ui.geometry.Offset(0f, 4f), size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height - 8f))
@@ -310,5 +310,5 @@ internal fun PopCount(n: Int) {
     val keep = androidx.compose.runtime.remember { IntArray(1) }
     if (n > 0) keep[0] = n
     if (vis.isIdle) { if (vis.currentState) CountChip(keep[0]) }
-    else AnimatedVisibility(vis, enter = hxPopIn(HxMotion.BADGE_SCALE), exit = hxPopOut(HxMotion.BADGE_SCALE)) { CountChip(keep[0]) }
+    else AnimatedVisibility(vis, enter = kitPopIn(HxMotion.BADGE_SCALE), exit = kitPopOut(HxMotion.BADGE_SCALE)) { CountChip(keep[0]) }
 }

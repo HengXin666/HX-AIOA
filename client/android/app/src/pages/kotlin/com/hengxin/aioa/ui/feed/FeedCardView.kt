@@ -1,10 +1,9 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,7 +108,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
             FeedTitle(it.title, if (judged != null) CARD_TITLE_SP + 1 else CARD_TITLE_SP, dead, Modifier.weight(1f), maxLines = 3)
             // 收藏固定在标题行最右, 热区 36dp 溢出这一行并右移贴齐卡片边
             if (!readOnly) Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).size(22.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.requiredSize(36.dp).clip(CircleShape).clickable { marks.toggle(MARK_STAR, it.key) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(36.dp).clip(CircleShape).kitClickable { marks.toggle(MARK_STAR, it.key) }, contentAlignment = Alignment.Center) {
                     Icon("star", if (star) c.warning else c.textSecondary, 17.dp)
                 }
             }
@@ -150,7 +149,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
     val framed = modifier.feedShapeFrame(shape)
     if (readOnly) Card(framed, onClick = { onOpen(null) }, content = body)
     else FeedMenuBox(marks, it) { open ->
-        if (flat) Column(framed.combinedClickable(onLongClick = open) { onOpen(null) }.padding(12.dp).alpha(fade), content = body)
+        if (flat) Column(framed.kitClickable(onLongClick = open) { onOpen(null) }.padding(12.dp).alpha(fade), content = body)
         else Card(framed.alpha(fade), onClick = { onOpen(null) }, onLongClick = open, content = body)
     }
 }
@@ -172,7 +171,7 @@ fun FeedBubbleBody(items: List<FeedItem>, footer: @Composable () -> Unit, card: 
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (items.size > COLLAPSED) {
-                Row(Modifier.clip(TAG).clickable { all = !all }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(TAG).kitClickable { all = !all }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Paragraph(if (all) "收起" else "展开其余 ${items.size - COLLAPSED} 条", c.accent, 13)
                     Icon(if (all) "chevron-up" else "chevron-down", c.accent, 15.dp)
                 }

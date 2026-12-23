@@ -214,9 +214,9 @@ fun PopBadge(n: Int, modifier: Modifier = Modifier, muted: Boolean = false, glow
     if (vis.isIdle && count.isIdle) {
         if (vis.currentState) Box(modifier) { LiuliBadge(count.currentState, muted, glow = glow) }
     } else {
-        AnimatedVisibility(vis, modifier, enter = hxPopIn(HxMotion.BADGE_SCALE), exit = hxPopOut(HxMotion.BADGE_SCALE)) {
+        AnimatedVisibility(vis, modifier, enter = kitPopIn(HxMotion.BADGE_SCALE), exit = kitPopOut(HxMotion.BADGE_SCALE)) {
             rememberTransition(count, label = "badge").AnimatedContent(
-                transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.snappy() } },
+                transitionSpec = { kitSwap() using SizeTransform(clip = false) { _, _ -> HxMotion.snappy() } },
                 contentAlignment = Alignment.Center,
             ) { k -> LiuliBadge(k, muted, glow = glow) }
         }

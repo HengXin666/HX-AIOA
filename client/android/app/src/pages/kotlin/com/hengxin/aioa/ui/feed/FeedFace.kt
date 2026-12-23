@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.feed
 
-import androidx.compose.foundation.clickable
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -217,7 +217,7 @@ fun FeedStatusTag(st: String) = KitTagChip(KitTag(STATUS_LABEL.getValue(st)), st
 @Composable
 fun LinkChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(modifier.clip(TAG).clickable(onClick = onClick).padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(TAG).kitClickable(onClick = onClick).padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon("link", c.accent, 13.dp)
         Spacer(Modifier.width(3.dp))
         KText(label, c.accent, 12)

@@ -1,7 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitStep
 import com.hengxin.aioa.kit.LocalReduceMotion
-import com.hengxin.aioa.kit.hxPush
+import com.hengxin.aioa.kit.kitPageTransform
 import com.hengxin.aioa.kit.HxMotion
 import com.hengxin.aioa.kit.LiuliPage
 import androidx.compose.foundation.layout.Spacer
@@ -95,7 +96,7 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
             val still = LocalReduceMotion.current
             AnimatedContent(
                 targetState = page,
-                transitionSpec = { hxPush(targetState != SettingsPage.ROOT, still) },
+                transitionSpec = { kitPageTransform(if (targetState != SettingsPage.ROOT) KitStep.Push else KitStep.Pop, still) },
                 label = "me",
             ) { p ->
                 KeepState("me:${p.name}") {

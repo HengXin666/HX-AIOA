@@ -65,7 +65,7 @@ fun MenuRow(
 fun CheckItem(label: String, checked: Boolean, onClick: () -> Unit, hint: String = "", enabled: Boolean = true, icon: String? = null) =
     GlassMenuItem(label, onClick, icon = icon, hint = hint, enabled = enabled, trailing = {
         // 勾选弹出 / 收起 (motion.md 2 芯片选中)
-        Box(Modifier.size(MARK)) { AnimatedVisibility(checked, enter = hxPopIn(), exit = hxPopOut()) { Icon(CHECK, Aioa.colors.accent, MARK) } }
+        Box(Modifier.size(MARK)) { AnimatedVisibility(checked, enter = kitPopIn(), exit = kitPopOut()) { Icon(CHECK, Aioa.colors.accent, MARK) } }
     })
 
 /**
@@ -177,7 +177,7 @@ fun KitPeoplePicker(
     val c = Aioa.colors
     val shown = remember(people, query) { filterPeople(people, query) }
     Column(modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SheetHeader(title, action = if (picked.isEmpty()) null else ({ AnimatedContent(picked.size, transitionSpec = { hxCrossfade() }, label = "picked") { n -> Text("已选 $n", c.textSecondary, 13) } }))
+        SheetHeader(title, action = if (picked.isEmpty()) null else ({ AnimatedContent(picked.size, transitionSpec = { kitSwap() }, label = "picked") { n -> Text("已选 $n", c.textSecondary, 13) } }))
         Field(query, onQuery, Modifier.padding(horizontal = SHEET_PAD), placeholder = hint, lead = { Icon("search", c.textSecondary, 18.dp) })
         Column(Modifier.fillMaxWidth().heightIn(max = PICK_LIST_MAX).verticalScroll(rememberScrollState())) {
             if (shown.isEmpty()) KitQuiet(empty, Modifier.padding(horizontal = SHEET_PAD), icon = "search")

@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.res
 
+import com.hengxin.aioa.kit.kitClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,7 +72,7 @@ internal fun PinnedRow(tools: List<PinTool>, onOpen: (PinTool) -> Unit, onUnpin:
     val c = Aioa.colors
     Grid(tools, PIN_MIN) { t, m ->
         KitMenuBox({ listOf(KitMenuItem("取消钉住") { onUnpin(t) }) }) { hold ->
-            Panel(m.height(PIN_H).alpha(if (t.live) 1f else OFF_ALPHA).combinedClickable(onLongClick = hold) { if (t.live) onOpen(t) }) {
+            Panel(m.height(PIN_H).alpha(if (t.live) 1f else OFF_ALPHA).kitClickable(onLongClick = hold) { if (t.live) onOpen(t) }) {
                 Row(Modifier.padding(horizontal = 12.dp).weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(t.icon, c.text, 20.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -93,7 +93,7 @@ internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCa
     Grid(hosts.withIndex().toList(), HOST_MIN) { (i, h), m ->
         val v = hostValues(state, h)
         KitMenuBox({ menu(h) }) { hold ->
-            Panel(m.heightIn(min = HOST_H).alpha(if (h.online) 1f else OFF_ALPHA).pressable().combinedClickable(onLongClick = hold) { open(h.subject) }) {
+            Panel(m.heightIn(min = HOST_H).alpha(if (h.online) 1f else OFF_ALPHA).kitClickable(onLongClick = hold) { open(h.subject) }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("%02d %s".format(i + 1, hostLabel(h.hostname, h.subject)), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)

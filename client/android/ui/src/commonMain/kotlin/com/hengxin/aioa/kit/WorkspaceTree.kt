@@ -139,14 +139,14 @@ fun WorkspaceTree(
             WsHead(g, open, { shut = if (open) shut + g.id else shut - g.id }) { onWorkspace(g.id) }
             // 组合循环里不用 return@forEach 跳过后面的件, 会让槽表错位 (#444)
             // 展开 / 收起与 "更多" 都是高度 smooth + 淡入淡出 (motion.md 2 卡片展开); 首次组合不播
-            AnimatedVisibility(open, enter = hxExpandIn(), exit = hxShrinkOut()) {
+            AnimatedVisibility(open, enter = kitRevealIn(), exit = kitRevealOut()) {
                 Column {
                     val fold = if (filter == WsFilter.ALL) wsFold(g.projects) else WsFold(g.projects, emptyList())
                     val all = g.id in more
                     val folded = fold.hidden.map { it.id }.toSet()
                     g.projects.forEach { p ->
                         key(p.id) {
-                            AnimatedVisibility(all || p.id !in folded, enter = hxExpandIn(), exit = hxShrinkOut()) {
+                            AnimatedVisibility(all || p.id !in folded, enter = kitRevealIn(), exit = kitRevealOut()) {
                                 ProjectRow(p, { onPick(p.id) }, { onStar(p.id) }) { onLong(p.id) }
                             }
                         }

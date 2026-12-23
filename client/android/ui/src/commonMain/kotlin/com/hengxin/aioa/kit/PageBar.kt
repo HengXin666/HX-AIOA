@@ -69,7 +69,7 @@ fun TopBarSquare(icon: String, onClick: () -> Unit, modifier: Modifier = Modifie
     Box(modifier.size(BAR_BUTTON).clip(RoundedCornerShape(AioaShape.control)).iconButton(if (dot) "$label, 有未读" else label, onClick).pressable(onClick), contentAlignment = Alignment.Center) {
         Icon(icon, c.text, 22.dp)
         // 未读点弹出 / 收起同角标 (motion.md 3.9)
-        AnimatedVisibility(dot, Modifier.align(Alignment.TopEnd), enter = hxPopIn(HxMotion.BADGE_SCALE), exit = hxPopOut(HxMotion.BADGE_SCALE)) {
+        AnimatedVisibility(dot, Modifier.align(Alignment.TopEnd), enter = kitPopIn(HxMotion.BADGE_SCALE), exit = kitPopOut(HxMotion.BADGE_SCALE)) {
             Box(
                 Modifier.padding(top = 9.dp, end = 8.dp).size(9.dp).clip(CircleShape)
                     .background(c.background).padding(1.5.dp).clip(CircleShape).background(c.danger),
@@ -105,7 +105,7 @@ fun PageBar(
         AnimatedContent(
             title to sub,
             Modifier.weight(1f).padding(start = if (onBack != null) TITLE_AFTER_BUTTON else TITLE_NO_BUTTON, end = 8.dp),
-            transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } },
+            transitionSpec = { kitSwap() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } },
             label = "page-title",
         ) { (t, s) ->
             Column(Modifier.fillMaxWidth()) {

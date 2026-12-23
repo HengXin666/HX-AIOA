@@ -193,7 +193,7 @@ fun HomeTopBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // 换空间时名字 crossfade (motion.md 1.3)
-            AnimatedContent(title, transitionSpec = { hxCrossfade() }, label = "shell-title") { t -> Text(t, c.text, 17, weight = FontWeight.SemiBold) }
+            AnimatedContent(title, transitionSpec = { kitSwap() }, label = "shell-title") { t -> Text(t, c.text, 17, weight = FontWeight.SemiBold) }
             Icon("chevron-down", c.textSecondary, 18.dp, Modifier.graphicsLayer { rotationZ = turn })
         }
         Spacer(Modifier.weight(1f))

@@ -82,7 +82,7 @@ class KitMotionShotTest {
         }
     }
 
-    // KitFold 的开合记在自己里面 (rememberSaveable), 这里用同一套 KitRow open + detail 驱动: 箭头 snappy 转, 内容 hxExpandIn
+    // KitFold 的开合记在自己里面 (rememberSaveable), 这里用同一套 KitRow open + detail 驱动: 箭头 snappy 转, 内容 kitRevealIn
     @Test fun 折叠展开() = motion("fold-expand") { on ->
         KitRowGroup {
             KitRow("最近一次部署", if (on) "" else "3 分钟前 · 成功", open = on, onClick = {}, detail = {

@@ -8,7 +8,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 
 /**
- * 增量列表 (用于普通 Column 里): 按 key 复用每一项, 只有后来新出现的项才展开淡入 (hxExpandIn: 高度 smooth + fadeIn),
+ * 增量列表 (用于普通 Column 里): 按 key 复用每一项, 只有后来新出现的项才展开淡入 (kitRevealIn: 自上展开 smooth + fadeIn),
  * 首次显示 (缓存秒出) 不播动画; 已有项内容变了原地更新, 不整体重绘。
  */
 @Composable
@@ -20,7 +20,7 @@ fun <T> AnimatedItems(items: List<T>, key: (T) -> Any, content: @Composable (T) 
         key(k) {
             val fresh = !first[0] && k !in seen
             val state = remember { MutableTransitionState(!fresh).apply { targetState = true } }
-            AnimatedVisibility(state, enter = hxExpandIn()) { content(item) }
+            AnimatedVisibility(state, enter = kitRevealIn()) { content(item) }
         }
     }
     SideEffect {

@@ -1,9 +1,11 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.kitClickable
+import com.hengxin.aioa.kit.KitDepth
+import com.hengxin.aioa.kit.KitPages
 import com.hengxin.aioa.kit.Aioa
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,7 @@ import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -46,25 +49,44 @@ fun ChatScreen(model: ChatModel, onOpenPlugins: () -> Unit = {}) {
         KeepState("chat:list") { GroupList(model) }
         return
     }
-    if (g.page == ChatPage.SETTINGS) {
-        BackHandler { g.page = ChatPage.CHAT }
-        KeepState("chat:set:$open") { GroupSettingsPage(model, open, { g.page = ChatPage.CHAT }, onOpenPlugins) }
-        return
+    // 群里的整页 (群设置, 议题列表, 议题内页) 盖在群聊上, 推入返回同一套转场 (#1107)
+    val topic = g.topics.openIn(open)
+    val layer = when {
+        g.page == ChatPage.SETTINGS -> RoomLayer.Settings
+        topic != null -> RoomLayer.Topic(topic)
+        g.page == ChatPage.TOPICS -> RoomLayer.Topics
+        else -> RoomLayer.Room
     }
-    // 议题 (#833): 列表与议题内页都是群里的整页; 内页盖在来处上 (从列表进的返回回列表, 从群流进的回群聊)
-    g.topics.openIn(open)?.let { id ->
-        BackHandler { g.topics.close() }
-        com.hengxin.aioa.ui.chat.TopicRoomPage(model, open, id)
-        return
+    KitPages(layer, Modifier.fillMaxSize(), label = "room:$open") { l ->
+        when (l) {
+            RoomLayer.Settings -> {
+                BackHandler { g.page = ChatPage.CHAT }
+                KeepState("chat:set:$open") { GroupSettingsPage(model, open, { g.page = ChatPage.CHAT }, onOpenPlugins) }
+            }
+            // 议题 (#833): 列表与议题内页都是群里的整页; 内页盖在来处上 (从列表进的返回回列表, 从群流进的回群聊)
+            is RoomLayer.Topic -> {
+                BackHandler { g.topics.close() }
+                com.hengxin.aioa.ui.chat.TopicRoomPage(model, open, l.id)
+            }
+            RoomLayer.Topics -> {
+                BackHandler { g.page = ChatPage.CHAT }
+                KeepState("chat:topics:$open") { com.hengxin.aioa.ui.chat.TopicListPage(model, open, { g.page = ChatPage.CHAT }, onOpened = {}) }
+            }
+            RoomLayer.Room -> {
+                BackHandler { g.close() }
+                // 会话页是组件库整页聊天 ChatRoom, 适配在 chat/GroupRoomPage.kt (#230)
+                GroupRoomPage(model, open)
+            }
+        }
     }
-    if (g.page == ChatPage.TOPICS) {
-        BackHandler { g.page = ChatPage.CHAT }
-        KeepState("chat:topics:$open") { com.hengxin.aioa.ui.chat.TopicListPage(model, open, { g.page = ChatPage.CHAT }, onOpened = {}) }
-        return
-    }
-    BackHandler { g.close() }
-    // 会话页是组件库整页聊天 ChatRoom, 适配在 chat/GroupRoomPage.kt (#230)
-    GroupRoomPage(model, open)
+}
+
+/** 群里的一层: 群聊为底, 设置与议题列表推入一层, 议题内页再深一层。 */
+private sealed class RoomLayer(override val depth: Int) : KitDepth {
+    data object Room : RoomLayer(0)
+    data object Settings : RoomLayer(1)
+    data object Topics : RoomLayer(1)
+    data class Topic(val id: Long) : RoomLayer(2)
 }
 
 /** 普通页面标题行 (群列表等在用)。 */
@@ -81,7 +103,7 @@ internal fun Header(title: String, online: Boolean, onBack: (() -> Unit)? = null
 
 @Composable
 internal fun BackButton(onBack: () -> Unit) {
-    Box(Modifier.size(36.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(36.dp).kitClickable(onClick = onBack), contentAlignment = Alignment.Center) {
         Icon("chevron-down", MaterialTheme.colorScheme.onSurface, 22.dp, Modifier.rotate(BACK_ROTATE))
     }
 }

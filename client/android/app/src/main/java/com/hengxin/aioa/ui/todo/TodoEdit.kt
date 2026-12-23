@@ -2,6 +2,7 @@
 
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitSegment
@@ -30,7 +31,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -239,7 +239,7 @@ private fun Permissions(alarm: Boolean) {
             else open?.let { runCatching { context.startActivity(it) } }
             Unit
         }
-        KitNotice(text, KitTone.Warning, Modifier.clickable(onClick = fix), action = { HxButton("去开启", fix, variant = HxButtonVariant.Link, size = HxButtonSize.Sm) })
+        KitNotice(text, KitTone.Warning, Modifier.kitClickable(onClick = fix), action = { HxButton("去开启", fix, variant = HxButtonVariant.Link, size = HxButtonSize.Sm) })
     }
 }
 

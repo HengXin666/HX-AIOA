@@ -115,7 +115,9 @@ fun KitRow(
     val squeeze by animateFloatAsState(if (pressed && tap && !still) HxMotion.PRESS_SCALE else 1f, HxMotion.press(), label = "rowPress")
     val turn by animateFloatAsState(if (open == true) 180f else 0f, hxSpec(HxMotion.snappy()), label = "rowChevron")
     val tint = c.accent.copy(alpha = Liuli.PRESS_ALPHA)
-    val bg = if (selected) Modifier.background(c.surfaceAlt) else Modifier
+    // 选中底色渐变 (motion.md §1.3 color), 不硬切
+    val sel by androidx.compose.animation.animateColorAsState(if (selected) c.surfaceAlt else c.surfaceAlt.copy(alpha = 0f), HxMotion.color(), label = "row-sel")
+    val bg = Modifier.background(sel)
     val textStart = META_PAD_H + if (lead != null) META_LEAD + META_GAP else 0.dp
     Column(modifier.fillMaxWidth().padding(start = META_INDENT * indent).alpha(if (dim) META_DIM else 1f)) {
         Row(
@@ -145,10 +147,10 @@ fun KitRow(
             if (open != null) Icon(KIT_ICON_CLOSED, c.textSecondary, META_CHEVRON, Modifier.rotate(turn))
             end?.invoke()
         }
-        // 展开内容: 高度 smooth + 淡入 (hxExpandIn), 收起反向
+        // 展开内容: 高度 smooth + 淡入 (kitRevealIn), 收起反向
         val tailPad = Modifier.padding(start = textStart, end = META_PAD_H, bottom = 12.dp)
         val more: @Composable ColumnScope.(Boolean) -> Unit = { alone ->
-            if (detail != null) AnimatedVisibility(open == true, enter = hxExpandIn(), exit = hxShrinkOut()) {
+            if (detail != null) AnimatedVisibility(open == true, enter = kitRevealIn(), exit = kitRevealOut()) {
                 Column(if (alone) tailPad else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { detail() }
             }
         }

@@ -129,7 +129,7 @@ fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) 
     val c = Aioa.colors
     val sorted = agents.sortedByDescending { it.running }
     val bg = c.background
-    AnimatedVisibility(agents.isNotEmpty(), enter = hxExpandIn(), exit = hxShrinkOut()) {
+    AnimatedVisibility(agents.isNotEmpty(), enter = kitRevealIn(), exit = kitRevealOut()) {
         Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             sorted.forEachIndexed { i, a ->
                 // 先画的在上层: 摞的左边是最要紧的那个
@@ -165,7 +165,7 @@ fun AgentDock(agents: List<DockedAgent>, selected: String?, onSelect: (String?) 
 @Composable
 private fun ReplyBar(target: ChatMsg?, onCancel: () -> Unit) {
     val c = Aioa.colors
-    AnimatedVisibility(target != null, enter = hxExpandIn(), exit = hxShrinkOut()) {
+    AnimatedVisibility(target != null, enter = kitRevealIn(), exit = kitRevealOut()) {
         val t = target ?: return@AnimatedVisibility
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp),

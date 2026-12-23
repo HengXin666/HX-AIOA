@@ -1,6 +1,6 @@
 # 动效与状态呈现规范 (Apple 风格)
 
-与 `visual-principles.md` (一屏怎么有层次), `android-components.md` (每个件长什么样) 配套: 这份管 "东西怎么出现, 怎么离开, 怎么变"。目标是 iOS 的手感: 弹簧驱动, 可打断, 从来源处长出, 短。全部动效令牌只在 kit `Motion.kt` 的 `HxMotion` (弹簧, 淡入, 颜色, 错峰, 等待时长, 与 §1 数值一致) 和它的修饰符 (`hxPress` `hxAppear` `hxPopIn` `hxPopOut` `hxExpandIn` `hxShrinkOut` `hxCrossfade` `hxSpec`); 琉璃皮的关键帧另在 `LiuliMotion.kt`。`pnpm run check:kit` 里的 `tools/check-motion.ts` 守住: 禁 Material 曲线与已删的 `Springs` / `AioaMotion`, 别处手写弹簧, 字面量毫秒补间与不带规格的 `animateContentSize()` 只减不增 (`tools/motion-ratchet.json`)。`android-components.md` §4 已改成指向本规范 (#1107)。
+与 `visual-principles.md` (一屏怎么有层次), `android-components.md` (每个件长什么样) 配套: 这份管 "东西怎么出现, 怎么离开, 怎么变"。目标是 iOS 的手感: 弹簧驱动, 可打断, 从来源处长出, 短。全部动效令牌只在 kit `Motion.kt` 的 `HxMotion` (弹簧, 淡入, 颜色, 错峰, 等待时长, 与 §1 数值一致) 和它的修饰符 (`hxPress` `hxAppear` `hxItem` `hxSpec`); 转场与进出在 `KitTransitions.kt` (`KitPages` 按深度推入 / 返回, `KitSwap` / `kitSwap` 原地交叉淡入, `kitPopIn` `kitPopOut` `kitRevealIn` `kitRevealOut` `kitRiseIn`, `rememberKitShake`, `kitClickable`), 数值都从 `HxMotion` 取; 琉璃皮的关键帧另在 `LiuliMotion.kt`; 逐页盘点见 `motion-audit.md`。`pnpm run check:kit` 里的 `tools/check-motion.ts` 守住: 禁 Material 曲线, 已删的 `Springs` / `AioaMotion` / `KitMotion`, 裸 `clickable`, 别处手写弹簧, 字面量毫秒补间与不带规格的 `animateContentSize()` 只减不增 (`tools/motion-ratchet.json`)。`android-components.md` §4 已改成指向本规范 (#1107)。
 
 依据 (2026-12 查阅):
 - Apple HIG Motion: 动效要有目的; 可选, 不能是传达重要信息的唯一手段; 反馈动画简短精确; App 里高频交互一般不加动效; 让人能取消动效, 不必等它播完。https://developer.apple.com/design/human-interface-guidelines/motion
@@ -331,12 +331,12 @@ kit 的玻璃是 Haze (`kit/Glass.kt` 的 `Modifier.glass`, 背景源 `glassBack
 | 范围 | 现在 |
 |---|---|
 | 令牌与守卫 | `HxMotion` 唯一的家; `check-motion.ts`: Material 曲线, `Springs` / `AioaMotion`, 不带规格的 `animateItem()` 禁止; 手写弹簧 1 处, 字面量补间 7 处在棘轮里 |
-| 基础件 | 芯片 / 开关 (拇指 snappy, 按下拉宽 4dp) / 复选 (勾 0.6 弹出) / 分段 (选中块滑动) / 输入框 (聚焦与错误色, 错误文字展开) / 行与卡片按下 / 数字按方向滚 (`HxNumber`) / 折叠 (自上展开 + 箭头 snappy) / 空与错状态升起 / 骨架晚 200ms / 图片淡入 / 角标 `PopBadge` |
+| 基础件 | 芯片 / 开关 (拇指 snappy, 按下拉宽 4dp) / 复选 (勾 0.6 弹出) / 分段 (选中块滑动) / 输入框 (聚焦与错误色, 错误文字展开) / 行与卡片按下 / 数字按方向滚 (`HxNumber`) / 折叠 (自上展开 + 箭头 snappy) / 空与错状态升起 / 骨架晚 200ms / 图片淡入 / 角标 `PopBadge` (`kitPopIn(HxMotion.BADGE_SCALE)`) |
 | 弹层 | Dialog 0.95 -> 1 snappy + fadeIn, 退 0.97 smooth + fadeOut (透明度不挂弹簧, ModulateAlpha 不裁投影); 菜单从贴锚点的角 0.9 长出; Sheet 退场 `page` 带手势速度 |
 | 首页 | 列表首屏级联 (`liuliCascade`), 增删 `hxItem()`; 岛按下 0.97 / 0.9; 标题与工作区小字 crossfade; 进行中, 项目树, 更多的展开 smooth + 箭头 snappy |
-| 页面 | 首页推入页与 "我" 的子页: `hxPush` (新页从 1/4 处 `page` 弹簧滑入 + fadeIn, 旧页反向退 1/4 + fadeOutFast); 打开会话: `hxPushIn` 整页滑入 |
-| 聊天 | 发送状态 200ms 后才出现, 至少留 300ms, 换级 crossfade; 回到底部胶囊 `hxPopIn` + 计数 crossfade; 其余补间换成令牌 |
-| 还没做 | 预测返回跟手 (`PredictiveBackHandler`), 关会话的退场 (会话页由 `ChatScreen` 按模型直接画, 退场时旧内容已不在, 要先把会话页的状态按键留住), 平板 `Shell.kt` 的标签切换; 应用内横幅 (`MessageBanner.kt`) 上滑关闭; 云 Agent 头像循环改 `StartOffset` 与去 bob (`CaAvatar.kt`); 下拉刷新跟手; 错误抖动 (缺 "提交被拒" 信号) |
+| 页面 | `KitPages` (#1110): 首页推入页与会话按深度推入 / 返回 (新页整页 `page` 弹簧滑入盖住, 旧页退 25%), 平级交叉淡入; "我" 的子页同一张表 (`kitPageTransform`) |
+| 聊天 | 发送状态 200ms 后才出现, 至少留 300ms, 换级 crossfade; 回到底部胶囊 `kitPopIn` + 计数 crossfade; 其余补间换成令牌 |
+| 还没做 | 预测返回跟手 (`PredictiveBackHandler`), 平板 `Shell.kt` 的标签切换; 应用内横幅 (`MessageBanner.kt`) 上滑关闭; 云 Agent 头像循环改 `StartOffset` 与去 bob (`CaAvatar.kt`); 下拉刷新跟手; 错误抖动 (缺 "提交被拒" 信号) |
 
 ## 已定 (#1107, 2026-12-24)
 

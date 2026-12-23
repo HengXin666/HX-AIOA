@@ -1,10 +1,7 @@
 package com.hengxin.aioa.ui.bus
 
-import com.hengxin.aioa.kit.hxPushIn
 import com.hengxin.aioa.kit.LocalReduceMotion
-import com.hengxin.aioa.kit.hxPush
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +22,8 @@ import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Island
+import com.hengxin.aioa.kit.KitDepth
+import com.hengxin.aioa.kit.KitPages
 import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.ChatModel
@@ -45,6 +44,13 @@ import com.hengxin.aioa.ui.settings.ROLE_OWNER
 import com.hengxin.aioa.ui.settings.SettingsPage
 import com.hengxin.aioa.ui.settings.WorkspaceSettingsPage
 
+private const val CHAT_DEPTH = Int.MAX_VALUE
+private const val CHAT_FAV = "fav"
+
+/** 外壳里的一层: 推入页 (page, 首页为 null) 或盖在最上的会话 (chat); 同深替换 (换会话) 只交叉淡入。 */
+internal data class BusLayer(val page: BusPage?, val chat: String?, override val depth: Int) : KitDepth {
+    val key: String get() = chat ?: page?.let { "p:${it.kind.name}:${it.arg}" } ?: "root"
+}
 
 /**
  * 手机外壳 (v9 #256): 一个根 (首页 + 灵动岛 dock) + 推入的页 + 盖在最上面的会话; 岛弹层至多一个 (sheet)。
@@ -92,27 +98,23 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
         Box(Modifier.fillMaxSize()) {
             // 先登记: 推入的页与会话自己的返回 (后登记) 优先
             BackHandler(enabled = !nav.atRoot) { back() }
-            val chatOpen = g.open != null || g.favoritesOpen
-            if (chatOpen) {
-                Box(Modifier.fillMaxSize().hxPushIn().background(Aioa.colors.page).safeDrawingPadding()) { ChatScreen(chat, onOpenPlugins = { g.close(); openMe(SettingsPage.PLUGINS) }) }
-            } else {
-                val still = LocalReduceMotion.current
-                AnimatedContent(
-                    targetState = nav.top,
-                    transitionSpec = { hxPush(targetState != null, still) },
-                    label = "bus",
-                ) { page ->
-                    if (page == null) {
-                        Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                            KeepState("bus:root") { BusRoot(chat, needs, system, sheet, { sheet = it }, push) { searching = true } }
-                        }
-                    } else {
-                        Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) {
-                            // 推入页与首页同一张壁纸上的琉璃件 (#281)
-                            CompositionLocalProvider(LocalLiuli provides true) {
-                                KeepState("bus:${page.kind.name}:${page.arg}") {
-                                    Page(chat, page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { push(BusPage.Resources) }) { sheet = Island.Bell }
-                                }
+            // 会话盖在最上 (深度最大), 推入页按栈深, 首页为 0; 方向与时长由 kit KitPages 按深度定 (#1107)
+            val layer = when {
+                g.favoritesOpen -> BusLayer(null, CHAT_FAV, CHAT_DEPTH)
+                g.open != null -> BusLayer(null, "g:${g.open}", CHAT_DEPTH)
+                else -> BusLayer(nav.top, null, nav.stack.size)
+            }
+            KitPages(layer, Modifier.fillMaxSize(), label = "bus", contentKey = { it.key }) { l ->
+                when {
+                    l.chat != null -> Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) { ChatScreen(chat, onOpenPlugins = { g.close(); openMe(SettingsPage.PLUGINS) }) }
+                    l.page == null -> Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        KeepState("bus:root") { BusRoot(chat, needs, system, sheet, { sheet = it }, push) { searching = true } }
+                    }
+                    else -> Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) {
+                        // 推入页与首页同一张壁纸上的琉璃件 (#281)
+                        CompositionLocalProvider(LocalLiuli provides true) {
+                            KeepState("bus:${l.page.kind.name}:${l.page.arg}") {
+                                Page(chat, l.page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { push(BusPage.Resources) }) { sheet = Island.Bell }
                             }
                         }
                     }

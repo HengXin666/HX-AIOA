@@ -245,7 +245,7 @@ fun CheckBox(done: Boolean) {
                 .border(1.5.dp, edge, RoundedCornerShape(AioaShape.tag)),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedVisibility(done, enter = hxPopIn(HxMotion.BADGE_SCALE), exit = hxPopOut(HxMotion.BADGE_SCALE)) { Icon("check", c.background, 14.dp) }
+            AnimatedVisibility(done, enter = kitPopIn(HxMotion.BADGE_SCALE), exit = kitPopOut(HxMotion.BADGE_SCALE)) { Icon("check", c.background, 14.dp) }
         }
     }
 }

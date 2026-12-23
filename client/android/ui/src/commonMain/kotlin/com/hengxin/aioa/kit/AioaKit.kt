@@ -96,7 +96,7 @@ fun KitFold(title: String, summary: String? = null, modifier: Modifier = Modifie
     ListGroup(modifier) {
         KitRow(title, if (open) "" else summary.orEmpty(), open = open, onClick = { open = !open })
         // 展开 / 收起: 高度 smooth + 淡入淡出 (motion.md 2 卡片展开); 箭头在 KitRow 里 snappy 转
-        AnimatedVisibility(open, enter = hxExpandIn(), exit = hxShrinkOut()) {
+        AnimatedVisibility(open, enter = kitRevealIn(), exit = kitRevealOut()) {
             Column(
                 Modifier.fillMaxWidth().padding(start = INSET, end = INSET, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -124,17 +124,10 @@ fun KitTabs(
             }
             trailing?.invoke(this)
         }
-        // 换页: 内容 crossfade, 不滑 (标签平级, 不暗示方向); 高度 smooth
-        val still = LocalReduceMotion.current
-        AnimatedContent(
-            cur,
-            Modifier.fillMaxWidth(),
-            transitionSpec = {
-                (if (still) EnterTransition.None togetherWith ExitTransition.None else hxCrossfade()) using
-                    SizeTransform(clip = false) { _, _ -> HxMotion.smooth(IntSize.VisibilityThreshold) }
-            },
-            label = "kitTabs",
-        ) { id -> Column(Modifier.fillMaxWidth().gapAboveIfAny(TABS_GAP), verticalArrangement = Arrangement.spacedBy(TABS_GAP)) { content(id) } }
+        // 标签是平级: 换页只交叉淡入, 不滑动 (motion.md §2 标签切换)
+        KitSwap(cur, Modifier.fillMaxWidth(), label = "kit-tabs") { id ->
+            Column(Modifier.fillMaxWidth().gapAboveIfAny(TABS_GAP), verticalArrangement = Arrangement.spacedBy(TABS_GAP)) { content(id) }
+        }
     }
 }
 

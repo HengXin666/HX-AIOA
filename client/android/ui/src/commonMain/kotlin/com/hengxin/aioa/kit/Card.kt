@@ -67,7 +67,7 @@ sealed interface CardState {
  */
 fun Modifier.pressable(onClick: () -> Unit): Modifier = pressable(onClick = onClick, onLongClick = null)
 
-/** 按下微缩 (0.96, 120ms, 不回弹; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
+/** 按下微缩 (0.96, press 弹簧 0.15s 临界附近, 可打断; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
 fun Modifier.pressable(onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
         var pressed by remember { mutableStateOf(false) }
@@ -138,7 +138,8 @@ fun StatCard(
     val c = Aioa.colors
     Card(onClick = onClick) {
         CardHeader(icon, title, source)
-        when (state) {
+        // 加载 / 空 / 出错 / 有值之间原地交叉淡入 (#1107), 同一类状态里数值变化不重播
+        KitSwap(state, label = "card-state", contentKey = { it::class }) { state -> when (state) {
             CardState.Loading -> KitLoading(rows = 1)
             CardState.Empty -> KitQuiet("暂无数据")
             is CardState.Error -> KitError(state.reason)
@@ -156,7 +157,7 @@ fun StatCard(
                     }
                 } else Spacer(Modifier.weight(1f))
             }
-        }
+        } }
         val foot = when {
             state is CardState.Stale -> "已过期 · 最后更新 ${state.lastUpdate}" to c.warning
             delta != null && state == CardState.Ready -> delta to c.textSecondary

@@ -70,7 +70,7 @@ fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, name: S
         AnimatedContent(
             overline to title,
             Modifier.weight(1f),
-            transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } },
+            transitionSpec = { kitSwap() using SizeTransform(clip = false) { _, _ -> HxMotion.smooth() } },
             label = "home-title",
         ) { (over, name) ->
             Column(Modifier.fillMaxWidth()) {
@@ -139,7 +139,7 @@ fun ActivityFold(items: List<ActivityItem>, open: Boolean, onToggle: () -> Unit,
                 Bar(total)
             }
         }
-        AnimatedVisibility(open, enter = hxExpandIn(), exit = hxShrinkOut()) {
+        AnimatedVisibility(open, enter = kitRevealIn(), exit = kitRevealOut()) {
             Column(Modifier.padding(bottom = 4.dp)) { items.forEachIndexed { i, it -> ActivityLine(it, Modifier.liuliCascade(i)) } }
         }
     }

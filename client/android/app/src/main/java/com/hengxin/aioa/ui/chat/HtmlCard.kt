@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.kitClickable
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.kit.AioaShape
 import android.annotation.SuppressLint
@@ -11,7 +12,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -137,7 +137,7 @@ fun HtmlCard(html: String, modifier: Modifier = Modifier, maxHeight: Dp = 420.dp
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (tall) "展开全部" else "全屏", MaterialTheme.colorScheme.primary, 11, Modifier.clip(RoundedCornerShape(AioaShape.tag)).clickable { full = true }.padding(end = 6.dp, top = 1.dp, bottom = 1.dp), maxLines = Int.MAX_VALUE)
+            Text(if (tall) "展开全部" else "全屏", MaterialTheme.colorScheme.primary, 11, Modifier.clip(RoundedCornerShape(AioaShape.tag)).kitClickable { full = true }.padding(end = 6.dp, top = 1.dp, bottom = 1.dp), maxLines = Int.MAX_VALUE)
             Spacer(Modifier.weight(1f))
             footer?.invoke()
         }
@@ -154,7 +154,7 @@ fun HtmlViewer(html: String, title: String = "卡片", onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, MaterialTheme.colorScheme.onSurface, 15, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
-                Text("关闭", MaterialTheme.colorScheme.primary, 15, Modifier.clickable(onClick = onClose))
+                Text("关闭", MaterialTheme.colorScheme.primary, 15, Modifier.kitClickable(onClick = onClose))
             }
             AndroidView({ ctx -> sandbox(ctx) {} }, Modifier.fillMaxWidth().weight(1f).background(Color.Transparent), update = { it.show(html, theme) })
         }

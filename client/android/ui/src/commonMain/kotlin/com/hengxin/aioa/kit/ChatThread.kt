@@ -374,8 +374,8 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
     val origin = TransformOrigin(.5f, 1f)
     AnimatedVisibility(
         visible, modifier,
-        enter = if (still) hxPopIn() else hxPopIn(origin = origin) + slideInVertically(HxMotion.snappy()) { rise },
-        exit = if (still) hxPopOut() else hxPopOut(HxMotion.POP_SCALE, origin) + slideOutVertically(HxMotion.snappy()) { rise },
+        enter = if (still) kitPopIn() else kitPopIn(origin = origin) + slideInVertically(HxMotion.snappy()) { rise },
+        exit = if (still) kitPopOut() else kitPopOut(HxMotion.POP_SCALE, origin) + slideOutVertically(HxMotion.snappy()) { rise },
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
@@ -384,7 +384,7 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(icon, c.text, 18.dp)
-            AnimatedContent(label, transitionSpec = { hxCrossfade() using SizeTransform(clip = false) { _, _ -> HxMotion.snappy() } }, label = "jump") { t ->
+            AnimatedContent(label, transitionSpec = { kitSwap() using SizeTransform(clip = false) { _, _ -> HxMotion.snappy() } }, label = "jump") { t ->
                 Text(t, c.text, 13, weight = FontWeight.Medium)
             }
         }
