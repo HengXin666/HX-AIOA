@@ -109,3 +109,12 @@ test("PATCH settings 的 homeTabs: 校验后存, null 删掉", async () => {
   const gone = await cfg.patchSettings({ homeTabs: null });
   assert.equal("homeTabs" in (gone as object), false);
 });
+
+test("工作台面板里的 plugin_view 由宿主补上插件 id (#1104)", async () => {
+  const { withViewPlugin } = await import("../src/plugins/update");
+  const s = { id: "todo", title: "点子待办", panels: [{ id: "flow", title: "接下来", items: [{ id: "flow", type: "plugin_view", props: { view: "hengxin666.todo.flow" } }, { id: "t", type: "todo", props: {} }] }] };
+  const out = withViewPlugin(s, ID);
+  assert.deepEqual(out.panels[0]!.items[0]!.props, { view: "hengxin666.todo.flow", plugin: ID });
+  assert.deepEqual(out.panels[0]!.items[1]!.props, {});
+  assert.equal(withViewPlugin(null, ID), null);
+});
