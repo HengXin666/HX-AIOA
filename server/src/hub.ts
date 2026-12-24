@@ -114,18 +114,15 @@ import { projectParts, wireProjects } from "./projects/wire";
 export class Hub extends DurableObject<Env> {
   private readonly core: Core;
   private readonly timers: Timers;
-  private readonly storage: DurableObjectStorage;
+  private readonly storage: DurableObjectStorage; // 计量包在 schemaVer 外面 (#1342), pragma 缓存读写也计数
   private accounts?: Accounts;
   private owner?: string | undefined;
   readonly meter = new SqlMeter(); // #169: 读写都走计量过的存储 (meter.store), 入口由 index.ts 的 meterHub 标记
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // #1174: 判表判列的结果存进 schema_ver, 唤醒不再逐表读 pragma_table_info
-    // 子号 Hub 与主 Hub 同类, 计量的边缘缓存按实例分开 (#1165)
-    // 计量包在 schemaVer 外面 (#1342): pragma 缓存的读写也计数, 不再是计量外的盲区
-    const storage = schemaVer(this.meter.wrap(ctx.storage, env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString()));
-    this.storage = storage;
+    // #1174 判列缓存存 schema_ver; 子号 Hub 计量边缘缓存按实例分开 (#1165)
+    const storage = (this.storage = schemaVer(this.meter.wrap(ctx.storage, env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString())));
     const sql = storage.sql;
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到

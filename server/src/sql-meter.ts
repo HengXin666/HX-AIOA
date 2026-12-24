@@ -1,4 +1,5 @@
 import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlHour, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+import { REST, SEP, addTo, intoHour, rowKey, smallest, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
@@ -9,15 +10,9 @@ const KEY_PREV = "sql_meter_prev";
 const KEY_SEEN = "sql_meter_seen";
 type SeenSaved = CfSeen & { upto: string };
 const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
-// 小时桶 (#1342): 只留最近 26 小时, 每桶语句行封顶, 超出的并进其他; 跟当天累计一起落同一行 KV, 不新增落库次数
-const HOURS_KEEP_MS = 26 * HOUR_MS;
-const MAX_HOUR_ROWS = 80;
 const MAX_ROWS = 400;
 const STMT_MAX = 160;
 const OTHER = "其他";
-const SEP = "\u0001";
-const REST = `${OTHER}${SEP}${OTHER}`;
 // 单次事件读超过这么多行打一条日志, Workers Logs 里能按入口查
 const LOUD_READ = 5_000;
 
@@ -53,8 +48,6 @@ export function pathKey(method: string, path: string): string {
 
 type Cursor = SqlStorageCursor<Record<string, SqlStorageValue>>;
 
-// 行的键: 入口, 语句, 插件 (有才带)
-const rowKey = (entry: string, stmt: string, plugin = "") => (plugin ? `${entry}${SEP}${stmt}${SEP}${plugin}` : `${entry}${SEP}${stmt}`);
 const meters = new WeakMap<object, SqlMeter>();
 
 /** 计量过的存储是哪个计量包的 (#1191): 插件宿主拿它给每个插件包一层带插件名的存储。 */
@@ -95,22 +88,6 @@ export function pluginUse(rows: SqlMeterRow[], quota = PLUGIN_WRITE_QUOTA): CfPl
     m.set(r.plugin, u);
   }
   return [...m.values()].sort((a, b) => b.r - a.r || b.w - a.w);
-}
-
-const weight = (r: Acc) => r.r + r.w;
-
-function smallest(map: Map<string, SqlMeterRow>): [string, SqlMeterRow] | null {
-  let min: [string, SqlMeterRow] | null = null;
-  for (const e of map) if (e[0] !== REST && (!min || weight(e[1]) < weight(min[1]))) min = e;
-  return min;
-}
-
-function addTo(map: Map<string, SqlMeterRow>, r: Acc): void {
-  const rest = map.get(REST) ?? { entry: OTHER, stmt: OTHER, n: 0, r: 0, w: 0 };
-  rest.n += r.n;
-  rest.r += r.r;
-  rest.w += r.w;
-  map.set(REST, rest);
 }
 
 export class SqlMeter {
@@ -372,7 +349,7 @@ export class SqlMeter {
       }
     }
     saved.rows = [...map.values()];
-    this.intoHour(saved, snapRows, now);
+    saved.hours = intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now);
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;
     if (this.ms.size) {
@@ -384,38 +361,6 @@ export class SqlMeter {
     this.ms.clear();
     this.wakes = 0;
     return saved;
-  }
-
-  /** 这一段累计并进当前小时桶 (#1342): 入口次数, 唤醒, 入口+语句行读写; 老桶按 26 小时清掉。 */
-  private intoHour(saved: Saved, rows: SqlMeterRow[], now: number): void {
-    saved.hours ??= {};
-    for (const k of Object.keys(saved.hours)) if (Number(k) < now - HOURS_KEEP_MS) delete saved.hours[k];
-    if (!rows.length && !this.hits.size && !this.wakes) return;
-    const at = Math.floor(now / HOUR_MS) * HOUR_MS;
-    const hour = (saved.hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] });
-    hour.wakes += this.wakes;
-    for (const [e, n] of this.hits) hour.entries[e] = (hour.entries[e] ?? 0) + n;
-    const map = new Map(hour.rows.map((r) => [rowKey(r.entry, r.stmt, r.plugin), r]));
-    for (const r of rows) {
-      hour.rowsRead += r.r;
-      hour.rowsWritten += r.w;
-      const k = rowKey(r.entry, r.stmt, r.plugin);
-      const o = map.get(k);
-      if (o) {
-        o.n += r.n;
-        o.r += r.r;
-        o.w += r.w;
-      } else if (map.size < MAX_HOUR_ROWS) map.set(k, { ...r });
-      else {
-        const min = smallest(map);
-        if (min && weight(r) > weight(min[1])) {
-          map.delete(min[0]);
-          map.set(k, { ...r });
-          addTo(map, min[1]);
-        } else addTo(map, r);
-      }
-    }
-    hour.rows = [...map.values()].sort((a, b) => b.r - a.r || b.w - a.w);
   }
 
   private async save(saved: Saved): Promise<void> {
