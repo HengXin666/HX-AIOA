@@ -48,6 +48,14 @@ export type LegacyUse = {
 // title 为群现在的名字; gone 为这把 key 已不在任何群里 (删了或轮换了)
 export type LegacyUseRow = LegacyUse & { title?: string; gone?: true };
 export type LegacyUseList = { days: number; uses: LegacyUseRow[] };
+// 外接令牌 (要 read) 读的汇总 (#1195): 不带 key, 群与 Agent 名字, 只给下线要看的数
+export const PATH_CTX_LEGACY_USE = `${API_V1}/ctx/legacy-use`;
+// n: 近 LEGACY_USE_DAYS 天次数; keys: 其间调过的 key 数; last: 最近一次 (窗口内的行里有才给);
+// zero: 最近一次之后 (没有就从计量起点 since 之后) 已过完几个整 UTC 日, 今天不算; ready: zero >= LEGACY_USE_DAYS
+export type LegacyEntryStat = { n: number; keys: number; last?: number; zero: number; ready: boolean };
+// clients: 窗口内各客户端版本 (skill 与 User-Agent 最近一次看到的) 有几把 key 在用哪些入口
+export type LegacyClient = { skill?: string; ua?: string; keys: number; entries: LegacyEntry[] };
+export type LegacyUseSummary = { days: number; since: number; at: number; entries: Record<LegacyEntry, LegacyEntryStat>; daily: { day: string; hits: Partial<Record<LegacyEntry, number>> }[]; clients: LegacyClient[] };
 export type AgentMemory = { text: string; updated: number };
 
 export function parseTyping(f: Record<string, unknown>): TypingFrame | null {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HEADER_SKILL, LEGACY_USE_DAYS, PATH_AGENT_DONE, PATH_AGENT_NEXT, PATH_LEGACY_USE, type LegacyUseList } from "@hx-aioa/protocol";
+import { HEADER_SKILL, LEGACY_USE_DAYS, PATH_AGENT_DONE, PATH_AGENT_NEXT, PATH_CTX_LEGACY_USE, PATH_LEGACY_USE, type LegacyUseList } from "@hx-aioa/protocol";
+import { ctxLegacyUse, legacySummary } from "../src/legacy-use";
+import type { CtxReq } from "../src/ctx/route";
 import { AGENT_NEXT_ROUTES } from "../src/api-agent-next";
 import { PRESENCE_ROUTES, chatConnected } from "../src/api-presence";
 import { ChatStore } from "../src/chat-store";
@@ -148,4 +150,36 @@ test("key 不在任何群里了 (删了或轮换) 标 gone", async () => {
   t.chats.legacy.hit("k-rotated", "next", { channel: CH }, Date.now());
   const u = (await usesOf(t.core, t.owner)).uses.find((x) => x.keyId === "k-rotated")!;
   assert.equal(u.gone, true);
+});
+
+test("外接令牌 (要 read) 读汇总: 每入口次数, key 数, 连续为 0 天数; 不带 key 与群; 没有 read 403", async () => {
+  const t = setup();
+  const d0 = Date.UTC(2026, 11, 24, 8);
+  t.chats.legacy.hit(KEY, "ws", { channel: CH, skill: SKILL, ua: UA }, d0);
+  t.chats.legacy.hit(KEY, "next", { channel: CH, skill: SKILL, ua: UA }, d0 + MIN);
+  t.chats.legacy.hit("k-2", "next", { skill: SKILL, ua: UA }, d0 + 2 * DAY);
+  const s = legacySummary(t.chats.legacy, d0 + 3 * DAY);
+  assert.equal(s.days, LEGACY_USE_DAYS);
+  assert.equal(s.since, d0);
+  assert.deepEqual(s.entries.ws, { n: 1, keys: 1, last: d0, zero: 2, ready: false });
+  assert.deepEqual(s.entries.next, { n: 2, keys: 2, last: d0 + 2 * DAY, zero: 0, ready: false });
+  // 从没调过的入口从计量起点算
+  assert.deepEqual(s.entries.trigger, { n: 0, keys: 0, zero: 2, ready: false });
+  assert.deepEqual(s.daily, [{ day: "2026-12-26", hits: { next: 1 } }, { day: "2026-12-24", hits: { ws: 1, next: 1 } }]);
+  assert.deepEqual(s.clients, [{ skill: SKILL, ua: UA, keys: 2, entries: ["next", "ws"] }]);
+  assert.ok(!JSON.stringify(s).includes(KEY) && !JSON.stringify(s).includes(CH));
+  // 最近一次 ws 过了 14 个整天: 可以下线
+  assert.equal(legacySummary(t.chats.legacy, d0 + 15 * DAY).entries.ws.ready, true);
+
+  const req = (perms: string[]) => ({ core: t.core, req: new Request(BASE + PATH_CTX_LEGACY_USE), url: new URL(BASE + PATH_CTX_LEGACY_USE), params: [], grant: { perms } }) as unknown as CtxReq;
+  assert.equal(ctxLegacyUse(req(["read"])).status, 200);
+  assert.throws(() => ctxLegacyUse(req(["send"])), /缺少 read/);
+});
+
+test("计量起点: 没有调用时第一次读汇总记下, 之后不变; 调用路径不写起点", () => {
+  const t = setup();
+  const d0 = Date.UTC(2026, 11, 24, 8);
+  assert.equal(legacySummary(t.chats.legacy, d0).since, d0);
+  assert.equal(legacySummary(new ChatStore(t.sql).legacy, d0 + DAY).since, d0);
+  assert.deepEqual(legacySummary(t.chats.legacy, d0 + 16 * DAY).entries.ws, { n: 0, keys: 0, zero: 15, ready: true });
 });

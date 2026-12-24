@@ -27,14 +27,15 @@ COMMENT_MARKER = "<!-- hx-governance:commit-lint -->"
 ZERO_SHA = "0" * 40
 
 CONVENTIONAL = re.compile(
-    r"^(?P<type>[A-Za-z]+)(?:\((?P<scope>[^()\s][^()]*)\))?(?P<breaking>!)?: (?P<subject>\S.*)$"
+    r"^(?P<type>[A-Za-z][A-Za-z0-9-]*)(?:\((?P<scope>[^()\s][^()]*)\))?(?P<breaking>!)?: (?P<subject>\S.*)$"
 )
 BRACKET = re.compile(
-    r"^\[(?P<type>[A-Za-z]+)(?:\((?P<scope>[^()\s][^()]*)\))?\](?P<breaking>!)?(?:: ?| )(?P<subject>\S.*)$"
+    r"^\[(?P<type>[A-Za-z][A-Za-z0-9-]*)(?:\((?P<scope>[^()\s][^()]*)\))?\](?P<breaking>!)?(?:: ?| )(?P<subject>\S.*)$"
 )
 # Looser shapes, only used to recognise a style while sampling history and to rescue a title.
-LOOSE_CONVENTIONAL = re.compile(r"^(?P<type>[A-Za-z]+)(?:\((?P<scope>[^()]*)\))?!?\s*[:：]\s*(?P<subject>.*)$")
-LOOSE_BRACKET = re.compile(r"^[\[【](?P<type>[A-Za-z]+)(?:\((?P<scope>[^()]*)\))?[\]】]!?\s*[:：]?\s*(?P<subject>.*)$")
+PR_SUFFIX = re.compile(r" \(#\d+\)$")
+LOOSE_CONVENTIONAL = re.compile(r"^(?P<type>[A-Za-z][A-Za-z0-9-]*)(?:\((?P<scope>[^()]*)\))?!?\s*[:：]\s*(?P<subject>.*)$")
+LOOSE_BRACKET = re.compile(r"^[\[【](?P<type>[A-Za-z][A-Za-z0-9-]*)(?:\((?P<scope>[^()]*)\))?[\]】]!?\s*[:：]?\s*(?P<subject>.*)$")
 IGNORED = re.compile(
     r"^(Merge (pull request|branch|remote-tracking branch|tag|commit|.+ into )|Revert \"|Initial commit$|"
     r"(fixup|squash|amend)! )"
@@ -72,6 +73,7 @@ class Convention:
     baseline: str = ""
     pr_commits: str = "warn"
     skip_bot_commits: bool = True
+    bot_prefixes: tuple[str, ...] = ()
 
 
 @dataclass
@@ -115,6 +117,7 @@ def parse_convention(text: str) -> Convention:
         baseline=str(data.get("baseline") or ""),
         pr_commits=pr_commits,
         skip_bot_commits=str(data.get("skip_bot_commits", "true")).lower() != "false",
+        bot_prefixes=tuple(data["bot_prefixes"]) if isinstance(data.get("bot_prefixes"), list) else (),
     )
 
 
@@ -172,7 +175,7 @@ def detect_style(headers: list[str], min_share: float = 0.3, min_count: int = 1)
 def validate(header: str, convention: Convention) -> list[str]:
     if not header.strip():
         return ["提交信息为空"]
-    if is_ignored(header):
+    if is_ignored(header) or header.startswith(convention.bot_prefixes):
         return []
     pattern = CONVENTIONAL if convention.style == "conventional" else BRACKET
     match = pattern.match(header)
@@ -181,8 +184,10 @@ def validate(header: str, convention: Convention) -> list[str]:
         errors.append(f"格式应为 {STYLE_EXAMPLE[convention.style]}")
     elif match.group("type") not in convention.types:
         errors.append(f"类型 `{match.group('type')}` 不在允许列表里: {', '.join(convention.types)}")
-    if len(header) > convention.max_header_length:
-        errors.append(f"标题行 {len(header)} 个字符, 超过 {convention.max_header_length}")
+    # GitHub squash merges append " (#123)" to the PR title, which already passed this check.
+    length = len(PR_SUFFIX.sub("", header))
+    if length > convention.max_header_length:
+        errors.append(f"标题行 {length} 个字符, 超过 {convention.max_header_length}")
     return errors
 
 
