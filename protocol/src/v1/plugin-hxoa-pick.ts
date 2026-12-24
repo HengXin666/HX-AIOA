@@ -233,6 +233,15 @@ export function hxoaLazyClone(remote: string): string | null {
   return SAFE_REMOTE.test(remote) ? `git clone --filter=blob:none --sparse -- '${remote}' .` : null;
 }
 
+/** 开通工作区 (#1212) 的建库命令: 有远端先整库 clone, 拿到提交就用它; 远端不在或是空库就 git init, 挂上 origin, 补一个空的初始提交 (workers 要有 HEAD 才能开工作树)。 */
+export function hxoaInitRepo(remote: string | undefined): string | null {
+  if (remote && !SAFE_REMOTE.test(remote)) return null;
+  const head = "git rev-parse -q --verify HEAD >/dev/null";
+  const clone = remote ? `GIT_TERMINAL_PROMPT=0 git clone -q -- '${remote}' . 2>/dev/null && ${head} || ` : "";
+  const origin = remote ? `{ git remote get-url origin >/dev/null 2>&1 || git remote add origin '${remote}'; } && ` : "";
+  return `${clone}{ { [ -d .git ] || git init -q -b main; } && ${origin}{ ${head} || git -c user.name=hxoa -c user.email=hxoa@localhost commit -q --allow-empty -m init; }; }`;
+}
+
 const baseName = (path: string) => path.split(/[/\\]/).filter(Boolean).pop() ?? "";
 
 /** 每台在线机器的占位, 按接入 id 分; 同一逻辑键取机器顺序 (machines 的先后) 最靠前的那台作来源。 */
