@@ -43,7 +43,8 @@ import { RouteTable, compilePath } from "../route-table";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
 // op 是协议 ops-agent.ts 里这个接口所属的 Agent 能力 id; 处理函数都经 runOp (切点 op.<id>.run, #1168)
-type CtxRoute = { method: string; path: string; op: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
+// ws: 这条路由是 WS 握手 (令牌可走 ?token=, Hub 不按主连接处理)
+type CtxRoute = { method: string; path: string; op: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response>; ws?: true };
 export type CtxRouteDef = { method: string; path: string; op: string; run: CtxRoute["run"] };
 
 // 自助线上测试群 (#1195) 的几个接口同属一个 Agent 能力
@@ -59,8 +60,8 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_TURN, "listen.sub", turnResult),
   r(GET, PATH_CTX_BUNDLE, "read.bundle", bundle),
   r(GET, PATH_CTX_SEARCH, "read.search", search),
-  r(GET, PATH_CTX_LISTEN, "listen.mention", listen),
-  r(GET, PATH_CTX_STREAM, "listen.stream", stream),
+  { ...r(GET, PATH_CTX_LISTEN, "listen.mention", listen), ws: true },
+  { ...r(GET, PATH_CTX_STREAM, "listen.stream", stream), ws: true },
   r(POST, PATH_CTX_SEND, "msg.send", send),
   r(POST, PATH_CTX_WORKING, "msg.working", working),
   r(GET, PATH_CTX_WORKSPACES, "read.workspaces", workspaces),
@@ -129,7 +130,7 @@ async function selfFace(core: Core, g: CtxGrant): Promise<void> {
 
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;
 export const isCtxPath = (path: string) => path.startsWith(CTX_PATH_PREFIX);
-export const isCtxWs = (url: URL) => url.pathname === PATH_CTX_LISTEN || url.pathname === PATH_CTX_STREAM;
+export const isCtxWs = (url: URL) => TABLE.find(GET, url.pathname)?.route.ws === true;
 // 外接 WS 只往外推, 客户端发来的帧 (如 ctx_ack) 一律忽略
 export const isCtxSocket = (ws: WebSocket) => !!attOf(ws).ctx;
 
