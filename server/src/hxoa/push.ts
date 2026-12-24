@@ -30,7 +30,7 @@ const bad = (t: string) => new ApiFail(400, "bad_request", t);
 /**
  * 切点 ingest.adapt 来源 hxoa 的 core: 实现: POST /api/v1/hxoa/{id}/push, 不认 bearer, 按接入 id 找登记的密钥验签。
  * 签名对原始请求体常量时间比对; 心跳的 at 不比上一次新或离服务端时间太远当重放, 回 200 不生效 (hxoad 不重试, 不必让它记错误);
- * 令牌事件按 (接入, at, 事件, 令牌) 去重。
+ * 令牌事件按 (接入, at, 事件, 令牌) 在内存去重, 同样挡离服务端时间太远的; 不再落库 (#1355)。
  */
 export async function handleHxoaPush(core: Core, req: Request, conn: string, now = Date.now()): Promise<Response> {
   if (!core.l2a.on(HXOA_PLUGIN)) return pluginOff(req);
@@ -53,7 +53,7 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   if (msg.type === "heartbeat") {
     if (hub.live.heartbeat(conn, msg, now) === "replay") return json({ ok: true, ignored: "replay" });
   } else {
-    if (!hub.push.audit(conn, row.u, msg, now)) return json({ ok: true, ignored: "replay" });
+    if (hub.live.tokenSeen(conn, msg, now) === "replay") return json({ ok: true, ignored: "replay" });
     hub.live.token(conn, msg);
   }
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)

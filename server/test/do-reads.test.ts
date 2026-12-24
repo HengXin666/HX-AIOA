@@ -10,29 +10,27 @@ import { EventStore } from "../src/store";
 import { TREND_KEEP_MS, TrendStore } from "../src/github/trend";
 import type { TrendRow } from "../src/github/trend-fetch";
 import { MappingStore } from "../src/hxoa/mapping";
-import { AUDIT_KEEP, AUDIT_TRIM, PushStore } from "../src/hxoa/push-store";
+import { PushStore } from "../src/hxoa/push-store";
 import { SchemaVer } from "../src/schema-ver";
 import { memSql } from "./sql";
 
 // #1174 DO 读热点治理: 行为不变, 只是读得少
 
+// 模拟 #1355 前写进冻结表的历史 (同原 audit() 的列)
+const seedAudit = (sql: SqlStorage, conn: string, u: string, e: HxoaTokenEvent, got: number) =>
+  sql.exec("INSERT INTO hxoa_push_audit (conn, u, at, got, event, tok, label, ws, ws_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", conn, u, e.at, got, e.event, e.token.id, e.token.label, e.token.workspace, "", "");
 const ev = (i: number): HxoaTokenEvent => ({ at: 1_000 + i, event: "connected", token: { id: `t${i}`, label: "x", workspace: "w" } }) as unknown as HxoaTokenEvent;
 
-test("审计: 截断摊薄后每条接入仍至少留 AUDIT_KEEP 条, 不会无限长, 重放不重记 (#1174)", () => {
+test("审计冻结表 (#1355): 没有写入口, events() 只读兜底按 (conn, id) 索引分页, 新的在前", () => {
   const sql = memSql();
   const s = new PushStore(sql);
-  const total = AUDIT_KEEP + 40 * AUDIT_TRIM;
-  for (let i = 0; i < total; i++) {
-    assert.equal(s.audit("c1", "u", ev(i), i), true);
-    if (i % 3 === 0) s.audit("c2", "u", ev(i), i);
-  }
-  assert.equal(s.audit("c1", "u", ev(total - 1), 0), false);
-  const n = (c: string) => (sql.exec("SELECT COUNT(*) AS n FROM hxoa_push_audit WHERE conn = ?", c).toArray()[0] as { n: number }).n;
-  // 两条接入交替写也都会被截断; 随机摊薄, 超过 10 倍期望的概率可以忽略
-  for (const c of ["c1", "c2"]) assert.ok(n(c) >= Math.min(AUDIT_KEEP, c === "c1" ? total : Math.ceil(total / 3)) && n(c) <= AUDIT_KEEP + 10 * AUDIT_TRIM, `${c} 留了 ${n(c)}`);
-  const { events } = s.events("c1", 3);
-  assert.deepEqual(events.map((e) => e.tok), [`t${total - 1}`, `t${total - 2}`, `t${total - 3}`]);
-  const plan = JSON.stringify(sql.exec("EXPLAIN QUERY PLAN SELECT id FROM hxoa_push_audit WHERE conn = ? ORDER BY id DESC LIMIT 1 OFFSET 500", "c1").toArray());
+  assert.equal("audit" in s, false);
+  for (let i = 0; i < 10; i++) seedAudit(sql, i % 2 ? "c2" : "c1", "u", ev(i), i);
+  const { events, more } = s.events("c1", 3);
+  assert.deepEqual(events.map((e) => e.tok), ["t8", "t6", "t4"]);
+  assert.equal(more, true);
+  assert.deepEqual(s.events("c1", 3, events[2]!.id).events.map((e) => e.tok), ["t2", "t0"]);
+  const plan = JSON.stringify(sql.exec("EXPLAIN QUERY PLAN SELECT id, at, got, event, tok, label, ws, ws_name, ip FROM hxoa_push_audit WHERE conn = ? AND id < ? ORDER BY id DESC LIMIT ?", "c1", 1e15, 4).toArray());
   assert.match(plan, /hxoa_push_audit_conn/);
   assert.doesNotMatch(plan, /TEMP B-TREE/);
 });
@@ -237,7 +235,7 @@ test("删账号不整表扫 (#1321): 审计与关联按 u 走索引, 第三方�
     const plan = JSON.stringify(sql.exec(`EXPLAIN QUERY PLAN ${q}`, ...q.split("?").slice(1).map(() => "u1")).toArray());
     assert.match(plan, /USING (COVERING )?INDEX hxoa_(links|push_audit)_u/, q);
   }
-  for (let i = 0; i < 20; i++) s.audit("c1", i % 2 ? "u1" : "u2", ev(i), i);
+  for (let i = 0; i < 20; i++) seedAudit(sql, "c1", i % 2 ? "u1" : "u2", ev(i), i);
   assert.equal(s.purge("u1"), 10);
   assert.equal((sql.exec("SELECT COUNT(*) AS n FROM hxoa_push_audit").toArray()[0] as { n: number }).n, 10);
   const d = new Directory(sql);

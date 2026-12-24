@@ -1,4 +1,4 @@
-import { HXOA_AUDIT_LIMIT, HXOA_AUDIT_MAX, HXOA_PLUGIN, PATH_HXOA_AUDIT, type HxoaAudit } from "@hx-aioa/protocol";
+import { HXOA_AUDIT_LIMIT, HXOA_AUDIT_MAX, HXOA_PLUGIN, HXOAD_AUDIT_PATH, PATH_HXOA_AUDIT, type HxoaAudit } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET } from "../constants";
 import { ROOM, route, type ReqCtx, type Route } from "../core";
 import { ApiFail, clampInt, json } from "../http";
@@ -10,7 +10,7 @@ const NO_CONN = "没有这条 hxoa 接入";
 /** 切点 perm.check 动作 hxoa.audit.read 的 core: 实现: 只有接入主人本人 (令牌事件里有对方 IP)。 */
 export const auditAllowed = (hub: HxoaHub, uid: string, conn: string): boolean => hub.of(uid).conns().some((c) => c.id === conn);
 
-/** GET /api/v1/hxoa/{id}/audit?before=&limit=: 推送登记状态与令牌事件, 新的在前; 不含密钥与推送地址。 */
+/** GET /api/v1/hxoa/{id}/audit?before=&limit=: 推送登记状态与 #1355 前的令牌事件 (冻结表), 新的在前; 之后的到 hxoad 直连读 (direct); 不含密钥与推送地址。 */
 function audit(c: ReqCtx, now = Date.now()): Response {
   const uid = personOf(c.core, c.who);
   if (!uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
@@ -28,7 +28,7 @@ function audit(c: ReqCtx, now = Date.now()): Response {
     ...(beatAt !== undefined ? { beatAt } : {}),
     presence: hub.live.presence(conn, now),
   };
-  return json({ push, ...hub.push.events(conn, limit, before || undefined) } satisfies HxoaAudit);
+  return json({ push, ...hub.push.events(conn, limit, before || undefined), frozen: true, direct: HXOAD_AUDIT_PATH } satisfies HxoaAudit);
 }
 
 export const PUSH_ROUTES: Route[] = [route(GET, PATH_HXOA_AUDIT, ROOM, (c) => audit(c))];
