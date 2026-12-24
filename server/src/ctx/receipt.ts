@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, type CtxGrant, type Envelope, type RouteInfo, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, type CtxGrant, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopOf, isBotSource, senderUid } from "../bots";
 import { refOf } from "../chat";
@@ -8,6 +8,7 @@ import { groupOf } from "../store";
 import { flowSettled } from "../workflow/flow-run";
 import { aop } from "../aop/run";
 import { CTX_TEXT_MAX } from "./constants";
+import { ROUTE_ROOM, ROUTE_SELF } from "./send";
 import { ctxSource } from "./mention";
 import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
@@ -16,8 +17,6 @@ import { CtxReader } from "./view";
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 去重键 rcpt:<状态>:<seq>, 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一条已完成
 export const RECEIPT_KEY = "rcpt:";
 const POINT = "agent.turn.receipt";
-const ROUTE_PUSH: RouteInfo = { action: "push", channels: ["ws"], reason: "回合回执" };
-const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "回合回执" };
 const REPLY_MAX = 300;
 const MINUTE_MS = 60_000;
 const STATE_TEXT = { done: "已完成", error: "出错" } as const;
@@ -60,7 +59,7 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
   Object.assign(input, { channel: room, dedupeKey: keyOf(state, ref.seq), mentions: [to], hop: hopOf(ref), reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
   const source = await ctxSource(core, g, room);
-  await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_PUSH : ROUTE_SELF);
+  await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF);
   core.presence.sent(room, source.id);
   return true;
 }
