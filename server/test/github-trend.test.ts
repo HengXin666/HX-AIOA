@@ -74,7 +74,7 @@ test("走势解析: 提交按 GitHub 日期, PR 区分合入与关闭, 评论分
 });
 
 test("走势同步: 第一页带全部, 评论与我开的 Issue / PR 往前补到 12 周前就停; 重复同步不重写 (#142 #145)", async () => {
-  const store = new TrendStore(memSql());
+  const store = new TrendStore(memKv().storage, memSql());
   const st = emptyTrend();
   const asked: TrendVars[] = [];
   const OCT = "2026-10-01T00:00:00Z";
@@ -104,21 +104,21 @@ test("走势同步: 第一页带全部, 评论与我开的 Issue / PR 往前补�
   assert.equal(st.pa, "P200");
   assert.ok(st.at);
   // 100 个 + 最近更新列表里的 PR_2 PR_3; 8 月的 PR_x 超出保留期不写
-  assert.equal(store.since(0).filter((r) => r.kind === "pr").length, 102);
+  assert.equal((await store.since(0)).filter((r) => r.kind === "pr").length, 102);
   // 补完之后只要一页; 内容没变不写
   asked.length = 0;
   const again = await trendStep(store, "t", st, NOW, 4, async (_t, v) => (asked.push(v), FULL));
   assert.equal(asked.length, 1);
   assert.equal(again, 0);
-  assert.equal(store.footprints("star")[0]?.body.repo, "x/y");
+  assert.equal((await store.footprints("star"))[0]?.body.repo, "x/y");
   // star 取消后整份替换掉
   await trendStep(store, "t", st, NOW, 1, async () => ({ ...FULL, viewer: { ...FULL.viewer, starredRepositories: { edges: [] } } }));
-  assert.equal(store.footprints("star").length, 0);
-  assert.equal(store.footprints("repo").length, 2);
+  assert.equal((await store.footprints("star")).length, 0);
+  assert.equal((await store.footprints("repo")).length, 2);
 });
 
 test("走势同步: 旧状态 (搜索游标) 升级后从最新一页起补我开的 Issue / PR, 补完才算回填完成 (#145)", async () => {
-  const store = new TrendStore(memSql());
+  const store = new TrendStore(memKv().storage, memSql());
   const st = { cursor: NOW, caught: true, cmtDone: true } as unknown as TrendState;
   const asked: TrendVars[] = [];
   const back = FULL.viewer.back;
@@ -140,10 +140,11 @@ test("走势同步: 旧状态 (搜索游标) 升级后从最新一页起补我�
 test("单仓库走势: repo 只算这个仓库的行, 不带足迹, ETag 分开 (#144)", async () => {
   const sql = memSql();
   const kv = memKv();
-  const store = new TrendStore(sql);
-  store.put(parseTrend(FULL, true).rows, true, NOW);
-  store.put([{ k: "c:o/x:2026-11-27", kind: "commit", ts: NOW, body: { repo: "o/x", day: "2026-11-27", n: 9 } }], false, NOW);
+  const store = new TrendStore(kv.storage, sql);
+  await store.put(parseTrend(FULL, true).rows, true, NOW);
+  await store.put([{ k: "c:o/x:2026-11-27", kind: "commit", ts: NOW, body: { repo: "o/x", day: "2026-11-27", n: 9 } }], false, NOW);
   await kv.storage.put("githubTrend", { ...emptyTrend(), at: NOW });
+  // 页面读的是同一份快照: 换个实例 (相当于 DO 重新唤醒) 也读得到
   const svc = new GithubService({} as never, sql, kv.storage, { sources: () => [] } as never).of("");
   const all = await svc.trend(TZ, NOW);
   const one = await svc.trend(TZ, NOW, "A/B");
@@ -157,8 +158,7 @@ test("单仓库走势: repo 只算这个仓库的行, 不带足迹, ETag 分开 
 });
 
 test("走势同步: 超出保留期的旧提交不写, 数据没变时第二次同步写入 0 行 (#145)", async () => {
-  const sql = memSql();
-  const store = new TrendStore(sql);
+  const store = new TrendStore(memKv().storage, memSql());
   const st = emptyTrend();
   const DAY = 24 * 3600_000;
   // 贡献集合拉回的 200 天前那天: 以前每次同步都先插后删, 一天 48 次 cron 白写上千行
@@ -170,7 +170,7 @@ test("走势同步: 超出保留期的旧提交不写, 数据没变时第二次�
   const fake = async (_t: string, v: TrendVars) => (asked.push(v), page);
   const first = await trendStep(store, "t", st, NOW, 1, fake);
   assert.ok(first > 0);
-  assert.equal(sql.exec("SELECT 1 FROM gh_trend WHERE k = ?", `c:a/b:${oldDay}`).toArray().length, 0);
+  assert.equal((await store.since(0)).filter((r) => r.k === `c:a/b:${oldDay}`).length, 0);
   // 只向 GitHub 要保留期内的贡献
   assert.ok(Date.parse(asked[0]!.from) >= NOW - TREND_KEEP_MS);
   const second = await trendStep(store, "t", st, NOW + 30 * 60_000, 1, fake);

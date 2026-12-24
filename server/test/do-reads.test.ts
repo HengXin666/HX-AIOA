@@ -12,6 +12,7 @@ import type { TrendRow } from "../src/github/trend-fetch";
 import { MappingStore } from "../src/hxoa/mapping";
 import { AUDIT_KEEP, AUDIT_TRIM, PushStore } from "../src/hxoa/push-store";
 import { SchemaVer } from "../src/schema-ver";
+import { memKv } from "./github-kv";
 import { memSql } from "./sql";
 
 // #1174 DO 读热点治理: 行为不变, 只是读得少
@@ -64,22 +65,22 @@ test("账号目录: 用户读走内存, 改名, 改密码, 删号后立刻读到
 const NOW = Date.parse("2026-12-24T00:00:00Z");
 const row = (k: string, kind: TrendRow["kind"], ts: number, v = 1): TrendRow => ({ k, kind, ts, body: { v } }) as unknown as TrendRow;
 
-test("走势表增量: 没变不写, 过期删, 整份重拿时没出现的 star / 新建仓库删, 足迹按时间取 (#1174)", () => {
-  const sql = memSql();
-  const s = new TrendStore(sql);
-  const old = NOW - TREND_KEEP_MS - 1;
+test("走势快照增量: 没变不写, 整周过期删, 整份重拿时没出现的 star / 新建仓库删, 足迹按时间取 (#1174)", async () => {
+  const kv = memKv();
+  const s = new TrendStore(kv.storage, memSql());
+  const old = NOW - TREND_KEEP_MS - 8 * 24 * 3600_000;
   const first = [row("c1", "commit" as TrendRow["kind"], NOW - 1000), row("c2", "commit" as TrendRow["kind"], NOW - 2000), row("s1", "star", old), row("s2", "star", NOW - 5), row("r1", "repo", NOW - 9), row("x", "commit" as TrendRow["kind"], old)];
-  assert.equal(s.put(first, true, NOW), 5);
-  assert.equal(s.put(first, true, NOW), 0);
-  assert.equal(s.put([row("c1", "commit" as TrendRow["kind"], NOW - 1000, 2), row("s2", "star", NOW - 5), row("r1", "repo", NOW - 9)], true, NOW), 2);
-  assert.deepEqual(s.since(0).map((r) => r.k).sort(), ["c1", "c2", "r1", "s2"]);
-  assert.deepEqual(s.since(0).find((r) => r.k === "c1")?.body, { v: 2 });
-  assert.equal(s.put([], false, NOW + TREND_KEEP_MS), 2);
-  assert.deepEqual(s.footprints("star").map((r) => r.k), ["s2"]);
-  assert.deepEqual(s.footprints("repo").map((r) => r.k), ["r1"]);
-  const plan = (q: string) => JSON.stringify(sql.exec(`EXPLAIN QUERY PLAN ${q}`).toArray());
-  assert.match(plan("SELECT k, kind FROM gh_trend WHERE kind IN ('repo', 'star')"), /gh_trend_kept/);
-  assert.match(plan("SELECT k FROM gh_trend WHERE ts >= 5"), /gh_trend_ts/);
+  // 本周一块 + 足迹一块 + 目录
+  assert.equal(await s.put(first, true, NOW), 3);
+  assert.equal(await s.put(first, true, NOW), 0);
+  assert.equal(await s.put([row("c1", "commit" as TrendRow["kind"], NOW - 1000, 2), row("s2", "star", NOW - 5), row("r1", "repo", NOW - 9)], true, NOW), 2);
+  assert.deepEqual((await s.since(0)).map((r) => r.k).sort(), ["c1", "c2", "r1", "s2"]);
+  assert.deepEqual((await s.since(0)).find((r) => r.k === "c1")?.body, { v: 2 });
+  // 整周过期: 删周块并改目录
+  assert.equal(await s.put([], false, NOW + TREND_KEEP_MS + 8 * 24 * 3600_000), 2);
+  assert.deepEqual((await s.footprints("star")).map((r) => r.k), ["s2"]);
+  assert.deepEqual((await s.footprints("repo")).map((r) => r.k), ["r1"]);
+  assert.deepEqual((await new TrendStore(kv.storage, memSql()).since(0)).map((r) => r.k).sort(), ["r1", "s2"], "新实例读到的与内存一致");
 });
 
 test("schema_ver: 判列结果存一行, 新实例不再查库; ALTER / DROP / 真建表后重新查 (#1174)", () => {
@@ -214,19 +215,22 @@ test("群资料: 按频道读走整表副本, 唤醒后只读一次 (#1281)", ()
   assert.equal(chats.chat("g1")?.title, "一");
 });
 
-test("GitHub 走势: 打开走势页重复读不再扫近百天的行, 同步写进新行后立刻读到 (#1281)", () => {
-  const { sql, reads } = counted();
-  const s = new TrendStore(sql);
-  s.put([row("c1", "commit" as TrendRow["kind"], NOW - 1000), row("c2", "commit" as TrendRow["kind"], NOW - 5000)], false, NOW);
-  reads();
-  assert.equal(s.since(NOW - 10_000).length, 2);
-  assert.equal(s.since(NOW - 2000).length, 1, "起点更晚在内存里筛");
-  s.since(NOW - 10_000)[0]!.k = "改了不影响";
-  assert.deepEqual(s.since(NOW - 10_000).map((r) => r.k).sort(), ["c1", "c2"]);
-  assert.equal(reads(), 1);
-  s.put([row("c3", "commit" as TrendRow["kind"], NOW - 10)], false, NOW);
-  assert.equal(s.since(NOW - 10_000).length, 3);
-  assert.equal(s.since(NOW - 20_000).length, 3, "起点更早重读");
+test("GitHub 走势: 打开走势页重复读不再读库, 同步写进新行后立刻读到 (#1281)", async () => {
+  const kv = memKv();
+  let gets = 0;
+  const storage = { ...kv.storage, get: (k: string | string[]) => ((gets += Array.isArray(k) ? k.length : 1), kv.storage.get(k as string)) } as unknown as DurableObjectStorage;
+  const s = new TrendStore(storage, memSql());
+  await s.put([row("c1", "commit" as TrendRow["kind"], NOW - 1000), row("c2", "commit" as TrendRow["kind"], NOW - 5000)], false, NOW);
+  const fresh = new TrendStore(storage, memSql());
+  gets = 0;
+  assert.equal((await fresh.since(NOW - 10_000)).length, 2);
+  assert.equal((await fresh.since(NOW - 2000)).length, 1, "起点更晚在内存里筛");
+  (await fresh.since(NOW - 10_000))[0]!.k = "改了不影响";
+  assert.deepEqual((await fresh.since(NOW - 10_000)).map((r) => r.k).sort(), ["c1", "c2"]);
+  assert.equal(gets, 2, "目录一行 + 一块");
+  await fresh.put([row("c3", "commit" as TrendRow["kind"], NOW - 10)], false, NOW);
+  assert.equal((await fresh.since(NOW - 10_000)).length, 3);
+  assert.equal(gets, 2, "自己写的不再读回");
 });
 
 test("删账号不整表扫 (#1321): 审计与关联按 u 走索引, 第三方令牌直接删, 没建 user_secret 也不报错", () => {

@@ -7,7 +7,7 @@ import {
 } from "@hx-aioa/protocol";
 import { Box } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { api } from "../../core/auth";
+import { ghApi } from "../../core/gh-direct";
 import { KitBlock, KitQuiet, KitSegment, KitLoading } from "../kit";
 import { useLight3D } from "./use3d";
 
@@ -44,7 +44,7 @@ export function RepoBars({
     let live = true;
     void Promise.all(
       top.map((r) =>
-        api<GithubTrendResult>(
+        ghApi<GithubTrendResult>(
           `${PATH_GITHUB_TREND}?tz=${tz}&repo=${encodeURIComponent(r.repo)}`,
         ).then(
           (t) => [r.repo, t] as const,

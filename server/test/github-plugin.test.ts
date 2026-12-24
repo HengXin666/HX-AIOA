@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { memKv } from "./github-kv";
 import { memSql } from "./sql";
 
 const { BGM_PLUGIN, GITHUB_PLUGIN, dailyRequests, parseManifest } = await import("@hx-aioa/protocol");
@@ -85,7 +86,7 @@ test("门控: 按调用者自己的账号启用 (#200), 子号与主人各开各
 
 test("清除数据: 清空全部 GitHub 表", () => {
   const sql = memSql();
-  const s = new GithubStore(sql);
+  const s = new GithubStore(sql, memKv().storage);
   const a = new ActivityStore(sql);
   s.saveMeta({ repo: "o/r", url: "u", stars: 1, openIssues: 0, updatedAt: 1 });
   a.add([{ id: "e1", ts: Date.now(), kind: "push", repo: "o/r", title: "t" }]);

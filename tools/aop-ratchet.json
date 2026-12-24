@@ -632,7 +632,10 @@
     "cli/src/direct-http.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只有对网关的请求封装, SSE 切分, 去重与退避重连",
     "cli/src/direct-ws.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只解析网关的工作区与额度, 锁定判定与服务端 isLocalLockedAgent 同口径, 人员池分段只是打印",
     "server/src/ctx/bridge-mem.ts": "写死: #1350 桥接转发行的瞬时字段 (live, 盯梢 done) 只放内存的缓存, 读时盖到行上, 没有用户可见或插件可改的判定",
-    "server/src/ctx/turn-rebuild.ts": "写死: #1350 休眠丢了回合卡中间版时按网关会话重建 (只把丢的回复重新接上, 写卡仍走 send.ts 回合卡同一套写法), 不新增判定或推送路由"
+    "server/src/ctx/turn-rebuild.ts": "写死: #1350 休眠丢了回合卡中间版时按网关会话重建 (只把丢的回复重新接上, 写卡仍走 send.ts 回合卡同一套写法), 不新增判定或推送路由",
+    "client/web/src/core/gh-direct.ts": "写死: GitHub 只读数据先直连 hxoad 后读快照, 与总览 direct-source 同一条直连路线, 契约 docs/api/github-direct.md 定路线, 切点运行时 P1 落地时与总览一起迁 (#1354)",
+    "protocol/src/v1/github-direct.ts": "写死: GitHub 只读数据先直连 hxoad 后读快照, 与总览 direct-source 同一条直连路线, 契约 docs/api/github-direct.md 定路线, 切点运行时 P1 落地时与总览一起迁 (#1354)",
+    "server/src/github/trend-store.ts": "写死: 走势云端存储换成 KV 分块快照, 只改存哪里, 回应形状不变, 无用户可改变的行为 (#1354)"
   },
   "raise": {
     "路由常量": {

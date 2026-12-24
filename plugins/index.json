@@ -580,7 +580,7 @@
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -593,7 +593,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.9.0",
+        "version": "1.10.0",
         "icon": "github",
         "iconImage": "assets/icon.png",
         "category": [
@@ -734,7 +734,12 @@
               "view": "hengxin666.github.footprint",
               "title": "足迹",
               "icon": "star",
-              "summary": "我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub"
+              "summary": "我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub",
+              "nav": {
+                "seg": "gh",
+                "label": "GitHub",
+                "icon": "github"
+              }
             }
           ]
         },

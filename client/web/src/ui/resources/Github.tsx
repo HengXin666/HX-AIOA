@@ -29,6 +29,7 @@ import { go, href } from "../../app/router";
 import { useKitMenu } from "../kit/KitMenu";
 import { linkMenu } from "../kit/linkMenu";
 import { api, fill } from "../../core/auth";
+import { ghApi } from "../../core/gh-direct";
 import { EXTERNAL, TXT_LOAD_MORE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { KitBlock, KitLoading, type Tone, TONE, KitSegment } from "../kit";
@@ -80,7 +81,7 @@ function RepoList() {
 function RepoDetail({ repo }: { repo: string }) {
   const [owner, name] = repo.split("/");
   const d = useOnce(repo, () =>
-    api<GithubRepoDetail>(fill(PATH_GITHUB_REPO, owner ?? "", name ?? "")),
+    ghApi<GithubRepoDetail>(fill(PATH_GITHUB_REPO, owner ?? "", name ?? "")),
   );
   const r = d.data?.repo;
   const br = useOnce("branches", () =>

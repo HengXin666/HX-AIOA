@@ -2,6 +2,7 @@ import { GITHUB_BRANCH_DEFAULT_DAYS, GITHUB_BRANCH_MAX_DAYS, PATH_GITHUB_BRANCHE
 import { CODE_FORBIDDEN, CODE_NOT_CONFIGURED, CODE_NOT_FOUND, ERR_NO_GITHUB_TOKEN, ERR_NO_RESOURCE, GET, POST, PUT } from "../constants";
 import { type Handler, type Need, OWNER, ROOM, type Route, route } from "../core";
 import { personOf } from "../plugins/who";
+import { SYNC_SHARE } from "./acct";
 import { githubFor } from "./gate";
 import { HistoryFail } from "./history";
 import { etagged, fail, json, readJson } from "../http";
@@ -34,7 +35,8 @@ export const GITHUB_ROUTES: Route[] = [
     return d ? json(d) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
   }),
   gh(POST, PATH_GITHUB_SYNC, OWNER, async (c) => {
-    const r = await githubFor(c.core, c.who).sync();
+    // 手动同步: 走势不等 3 小时的快照间隔
+    const r = await githubFor(c.core, c.who).sync(SYNC_SHARE, true);
     return r ? json(r) : noToken();
   }),
   gh(GET, PATH_GITHUB_AVAILABLE, OWNER, async (c) => {

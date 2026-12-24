@@ -12,6 +12,7 @@ import {
 import { FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
+import { ghApi } from "../../core/gh-direct";
 import { useOnce } from "../resources/useOnce";
 import { Repos } from "./gh/Repos";
 import { Tasks } from "./gh/Tasks";
@@ -30,13 +31,13 @@ export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
   // 选了仓库后整体重取
   const [rev, setRev] = useState(0);
   const repos = useOnce(`gh-repos-${rev}`, () =>
-    api<GithubReposResult>(PATH_GITHUB_REPOS),
+    ghApi<GithubReposResult>(PATH_GITHUB_REPOS),
   );
   const daily = useOnce(`gh-daily-${rev}`, () =>
-    api<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=14&tz=${tzMin()}`),
+    ghApi<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=14&tz=${tzMin()}`),
   );
   const act = useOnce("gh-act", () =>
-    api<GithubActivityResult>(
+    ghApi<GithubActivityResult>(
       `${PATH_GITHUB_ACTIVITY}?since=${startOfToday()}`,
     ),
   );

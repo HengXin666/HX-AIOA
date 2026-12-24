@@ -1,99 +1,18 @@
 import type { GithubFootprint, GithubTrendPoint, GithubTrendSeries } from "@hx-aioa/protocol";
 import { GITHUB_TREND_DAYS, GITHUB_TREND_WEEKS } from "@hx-aioa/protocol";
 import { lastDates } from "./heatmap";
-import { type TrendFetcher, type TrendKind, type TrendPage, type TrendRow, FOOTPRINT_LIMIT, fetchTrend, parseTrend } from "./trend-fetch";
+import { type TrendFetcher, type TrendPage, type TrendRow, fetchTrend, parseTrend } from "./trend-fetch";
+import { TREND_HORIZON_MS, TREND_KEEP_MS, type TrendStore } from "./trend-store";
+
+export { TREND_HORIZON_MS, TREND_KEEP_MS, TrendStore } from "./trend-store";
 
 const DAY_MS = 24 * 3600_000;
 const WEEK = 7;
-// 往前补多久: 12 周 + 本周 + 余量; 行按最后一次动静留 HORIZON + 7 天
-export const TREND_HORIZON_MS = 98 * DAY_MS;
-export const TREND_KEEP_MS = TREND_HORIZON_MS + WEEK * DAY_MS;
 const KEEP_MS = TREND_KEEP_MS;
-// 新建仓库与 star 每次整份重拿, 不按时间删
-const KEPT: TrendKind[] = ["repo", "star"];
 
 // ia / pa: 贡献集合里我开的 Issue / PR 往前翻的游标; 旧状态没有 iDone / pDone, 读到 undefined 就当没翻完 (#145)
 export type TrendState = { at?: number; before?: string; cmtDone: boolean; ia?: string; pa?: string; iDone?: boolean; pDone?: boolean };
 export const emptyTrend = (): TrendState => ({ cmtDone: false });
-
-type Row = { k: string; kind: TrendKind; ts: number; body: string };
-
-// 新建仓库 / star 走部分索引 gh_trend_kept: 语句里的条件要和索引的 WHERE 一字不差, SQLite 才用它
-const KEPT_WHERE = "kind IN ('repo', 'star')";
-const COLS = "k, kind, ts, body";
-
-/** 只读写用到的行 (#1174): 不再在唤醒后整表读进内存; 比对只查这一页的 k, 过期走 ts 索引, 新建仓库 / star 走部分索引。 */
-export class TrendStore {
-  // sfx: 账号后缀 (#200, 主人为空)
-  constructor(
-    private readonly sql: SqlStorage,
-    private readonly sfx = "",
-  ) {
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_trend")} (k TEXT PRIMARY KEY, kind TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_trend_ts")} ON ${this.tb("gh_trend")} (ts)`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_trend_kept")} ON ${this.tb("gh_trend")} (kind, ts) WHERE ${KEPT_WHERE}`);
-  }
-
-  private tb(name: string): string {
-    return name + this.sfx;
-  }
-
-  private drop(k: string): number {
-    return this.sql.exec(`DELETE FROM ${this.tb("gh_trend")} WHERE k = ?`, k).rowsWritten;
-  }
-
-  /**
-   * 按 k 去重, 内容没变不写; full 时删掉这次没出现的新建仓库 / star; 返回写入行数。
-   * 超出保留期的行 (新建仓库 / star 除外) 不写: 写了也会被同一次清理删掉, 每次同步白白一插一删 (#145)。
-   */
-  put(rows: TrendRow[], full: boolean, now: number): number {
-    let n = 0;
-    const cut = now - KEEP_MS;
-    const t = this.tb("gh_trend");
-    const live = rows.filter((r) => r.ts >= cut || KEPT.includes(r.kind));
-    const old = new Map(
-      this.sql
-        .exec<Row>(`SELECT ${COLS} FROM ${t} WHERE k IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(live.map((r) => r.k))]))
-        .toArray()
-        .map((r) => [r.k, r]),
-    );
-    for (const r of live) {
-      const body = JSON.stringify(r.body);
-      const o = old.get(r.k);
-      if (o && o.body === body && o.ts === r.ts) continue;
-      n += this.sql.exec(`INSERT INTO ${t} (k, kind, ts, body) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET ts = excluded.ts, body = excluded.body`, r.k, r.kind, r.ts, body).rowsWritten;
-      old.set(r.k, { k: r.k, kind: o?.kind ?? r.kind, ts: r.ts, body });
-    }
-    if (full) {
-      const keep = new Set(rows.filter((r) => KEPT.includes(r.kind)).map((r) => `${r.kind}\u0001${r.k}`));
-      for (const r of this.sql.exec<Pick<Row, "k" | "kind">>(`SELECT k, kind FROM ${t} WHERE ${KEPT_WHERE}`).toArray()) if (!keep.has(`${r.kind}\u0001${r.k}`)) n += this.drop(r.k);
-    }
-    n += this.sql.exec(`DELETE FROM ${t} WHERE ts < ? AND kind NOT IN ('repo', 'star')`, cut).rowsWritten;
-    if (n) this.recent = null;
-    return n;
-  }
-
-  private parse(rows: Row[]): TrendRow[] {
-    return rows.map((r) => ({ k: r.k, kind: r.kind, ts: r.ts, body: JSON.parse(r.body) }));
-  }
-
-  // 最近一次 since 读到的行留内存 (#1281): 走势页每次打开要读近百天几千行, 同步写进新行 (put / clear 写了) 才作废; 再要更晚的起点在内存里筛
-  private recent: { ts: number; rows: Row[] } | null = null;
-
-  since(ts: number): TrendRow[] {
-    if (!this.recent || ts < this.recent.ts) this.recent = { ts, rows: this.sql.exec<Row>(`SELECT ${COLS} FROM ${this.tb("gh_trend")} WHERE ts >= ?`, ts).toArray() };
-    return this.parse(this.recent.rows.filter((r) => r.ts >= ts));
-  }
-
-  footprints(kind: "repo" | "star"): TrendRow[] {
-    return this.parse(this.sql.exec<Row>(`SELECT ${COLS} FROM ${this.tb("gh_trend")} WHERE ${KEPT_WHERE} AND kind = ? ORDER BY ts DESC LIMIT ?`, kind, FOOTPRINT_LIMIT).toArray());
-  }
-
-  clear(): number {
-    this.recent = null;
-    return this.sql.exec(`DELETE FROM ${this.tb("gh_trend")}`).rowsWritten;
-  }
-}
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -113,7 +32,7 @@ export async function trendStep(store: TrendStore, token: string, state: TrendSt
     // 贡献集合只拉保留期内的: 拉一年的话一大半是马上要删的旧提交 (#145)
     const data = await fetcher(token, { from: iso(now - KEEP_MS), to: iso(now + DAY_MS), full, older, ...(older ? { before: state.before } : {}), back: bi || bp, bi, bp, ...(bi && state.ia ? { ia: state.ia } : {}), ...(bp && state.pa ? { pa: state.pa } : {}) });
     const page: TrendPage = parseTrend(data, full);
-    wrote += store.put(page.rows, full, now);
+    wrote += await store.put(page.rows, full, now);
     advance(state, page, now);
   }
   state.at = now;
