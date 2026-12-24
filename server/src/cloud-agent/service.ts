@@ -78,7 +78,6 @@ const PASS = [400, 401, 403, 404, 409, ...QUOTA_STATUSES];
 const ERR_MAX = 200;
 const NO_GATEWAY = "没有这条云 Agent 接入";
 const HOOK_ROTATE_MS = 24 * 60 * 60_000;
-// 发送登记与回调去重只留 7 天 (云端重试最多 24 小时), 写入时顺手清掉更早的
 // 发送与投递记录留一周, 每天的清理 cron 删 (#1043, 原来每次发送与回调都整表扫一遍)
 export const KEEP_MS = 7 * 24 * 60 * 60_000;
 /** 发送表按 (接入, 时间) 的索引名 (#1043)。 */
@@ -247,17 +246,10 @@ export class CloudAgentService {
     };
   }
 
-  /** 最近一次回调 (#1360): 不再每次回调写库, 设置页打开 (列表带探测) 时读网关自己记的 lastDeliveryAt / lastStatus; 取不到就不带。 */
+  /** 最近一次回调 (#1360): 不再每次回调写库, 设置页打开 (列表带探测) 时读网关自己记的; 取不到就不带。 */
   private async hookSeen(row: Row, notify: CloudAgentNotify): Promise<CloudAgentNotify> {
-    if (!notify.enabled || !row.hook_id) return notify;
-    try {
-      const hook = arr((await this.call(row.id, "GET", "/webhooks")).webhooks).find((w) => str(w.id) === row.hook_id);
-      const at = hook && typeof hook.lastDeliveryAt === "number" ? hook.lastDeliveryAt : undefined;
-      const status = hook ? str(hook.lastStatus) : "";
-      return { ...notify, ...(at ? { lastDeliveryAt: at } : {}), ...(status ? { lastStatus: status } : {}) };
-    } catch {
-      return notify;
-    }
+    const hook = notify.enabled ? arr((await this.call(row.id, "GET", "/webhooks").catch((): Record<string, unknown> => ({}))).webhooks).find((w) => str(w.id) === row.hook_id) : undefined;
+    return hook ? { ...notify, ...(typeof hook.lastDeliveryAt === "number" ? { lastDeliveryAt: hook.lastDeliveryAt } : {}), ...(str(hook.lastStatus) ? { lastStatus: str(hook.lastStatus) } : {}) } : notify;
   }
 
   notifyState(id: string): CloudAgentNotify {
@@ -326,10 +318,7 @@ export class CloudAgentService {
     return secrets.length ? { hookId: row.hook_id, secrets } : null;
   }
 
-  /**
-   * 非桥接发送的回复归档只做一次 (#1360): 回调去重只在内存, DO 回收后同一投递再来时靠这一格挡住重复归档。
-   * 回复 id 记在发送那行 (原来每次回调 delivery 两行 + hook_last 一行, 现在只在有发送行且要归档时一行); 已记过返回 false。
-   */
+  /** 非桥接发送的回复归档只做一次 (#1360): 回调去重只在内存, DO 回收后同一投递再来靠发送行上记的回复 id 挡住; 已记过返回 false。 */
   claimArchive(gateway: string, messageId: string, replyId: string): boolean {
     return this.sql.exec(`UPDATE ${this.sentTable} SET archived = ? WHERE gateway = ? AND message_id = ? AND (archived IS NULL OR archived != ?)`, replyId, gateway, messageId, replyId).rowsWritten > 0;
   }

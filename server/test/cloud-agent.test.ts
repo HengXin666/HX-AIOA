@@ -440,14 +440,10 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_3", status: "error", error: "模型超时" }, "d3"), id);
   assert.equal(posted.length, 2);
   assert.match(posted[1]!.text, /模型超时/);
-  // 最近一次回调不再记库 (#1360): 接入表一行不写, 设置页打开 (列表带探测) 时读网关自己记的
-  const row = sql.exec<{ hook_last_at: number | null }>(`SELECT hook_last_at FROM ${TABLE} WHERE id = ?`, id).one();
-  assert.equal(row.hook_last_at, null, "回调不写接入表");
+  // 最近一次回调与投递去重不再记库 (#1360), 设置页打开 (列表带探测) 时读网关自己记的
+  assert.deepEqual([sql.exec<{ t: number | null }>(`SELECT hook_last_at AS t FROM ${TABLE} WHERE id = ?`, id).one().t, sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${DELIVERY}`).one().n], [null, 0]);
   Object.assign(cloud.hooks[0]!, { lastDeliveryAt: 1234, lastStatus: "error" });
-  const probed = (await s.list(true))[0]!.notify;
-  assert.equal(probed.lastStatus, "error");
-  assert.equal(probed.lastDeliveryAt, 1234);
-  assert.equal(sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${DELIVERY}`).one().n, 0, "投递去重不落库");
+  assert.deepEqual(((await s.list(true))[0]!.notify as { lastStatus?: string; lastDeliveryAt?: number }), { ...s.notifyState(id), lastStatus: "error", lastDeliveryAt: 1234 });
   // 轮换期: 逗号分隔的多个签名任意一个对就能过
   const raw4 = JSON.stringify(body);
   const ts4 = Math.floor(Date.now() / 1000);
