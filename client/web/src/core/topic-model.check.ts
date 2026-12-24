@@ -1,5 +1,5 @@
 import { topicCardKey, topicEndKey, type Envelope, type Topic } from "@hx-aioa/protocol";
-import { anchorAt, anchorStep, streamPage, editValueText, linkKindOf, linkLabel, mentionsAgent, pickFrom, picked, streamPos, takenSeqs, titleFrom, topicEditLine, topicFace, topicFilter, topicKind, topicStream, withRepo } from "./topic-model";
+import { anchorAt, anchorStep, streamLasts, streamPage, editValueText, linkKindOf, linkLabel, mentionsAgent, pickFrom, picked, streamPos, takenSeqs, titleFrom, topicEditLine, topicFace, topicFilter, topicKind, topicStream, withRepo } from "./topic-model";
 
 // 议题 (#832): 群流排法, 卡上文案, 开成议题的起点与勾选
 const same = (a: unknown, b: unknown, what: string) => {
@@ -85,3 +85,6 @@ same([allTopic.shown.length, allTopic.more, allTopic.cursor], [0, true, 201], "�
 same(streamPage(raw.slice(0, 12), 50, () => true).more, false, "不满一页才是到头");
 same(streamPage(raw, 50, (m) => m.seq !== 200).shown.map((m) => m.seq), [210, 220, 230, 240], "本机删掉的照样滤掉, 不影响到没到头");
 console.log("topic-model.check: 通过");
+
+// 总览预览 (#17940): 每群最后一条只认群流里看得到的, 议题内的 (含旧缓存) 丢掉
+same(Object.keys(streamLasts({ g: msg(7, { topic: 3 }), h: msg(8), k: undefined })), ["h"], "议题内消息与空项不当预览");
