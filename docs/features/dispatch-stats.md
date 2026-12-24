@@ -1,6 +1,6 @@
 # 按群调度统计 (#1159)
 
-云 Agent 页右上角 "调度统计" 打开一张表: 一行一个群, 列是近 3 天的 派活 / 完成 / 失败 / 超时, 和此刻的 在跑。Web 是弹窗, 安卓是云 Agent 页的子页。
+云 Agent 页右上角 "调度统计" 打开一张表: 一行一个群, 列是近 3 天的 派活 / 完成 / 失败 / 超时, 和此刻的 在跑。Web 是弹窗 (`client/web/src/ui/cloudagent/DispatchStats.tsx`), 安卓是云 Agent 页顶行图表按钮打开的底部浮层 (画法 `app/src/pages/.../cloudagent/DispatchStatsView.kt`, 读与在跑本地刷新 `app/src/main/.../cloudagent/DispatchStatsSheet.kt`, 解码与文字 `proto/DispatchStats.kt`, 单测 `DispatchStatsTest`, 截图 `AppShotsHxoaTest` 49-ca-dispatch-stats-*)。安卓的 "在跑" 跟 `ChatPresence` 收到的 presence 帧本地变 (打开后收到过推送的群才换本地数)。
 
 ## 口径
 

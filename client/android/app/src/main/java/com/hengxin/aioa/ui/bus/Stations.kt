@@ -100,11 +100,11 @@ fun ResourcesStation(chat: ChatModel, open: (BusPage) -> Unit) = MetricsPage(
  * 返回: 对话里先退回账号列表 (CloudAgentBoard 自己的 BackHandler, 后登记优先), 列表根再由 BusShell 出栈。
  */
 @Composable
-fun CloudStation(onBack: () -> Unit) {
+fun CloudStation(chat: ChatModel, onBack: () -> Unit) {
     var atList by rememberSaveable { mutableStateOf(true) }
     Column(Modifier.fillMaxSize()) {
         if (atList) PageBar(CLOUD_TITLE, onBack)
-        CloudAgentBoard(Modifier.weight(1f).fillMaxWidth(), onRoot = { atList = it })
+        CloudAgentBoard(Modifier.weight(1f).fillMaxWidth(), onRoot = { atList = it }, presence = chat.groups.presence)
     }
 }
 

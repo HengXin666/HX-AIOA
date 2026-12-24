@@ -217,6 +217,6 @@ private fun SpacePage(chat: ChatModel, id: String, back: () -> Unit) {
         com.hengxin.aioa.ui.todo.TodoBoard(chat.spaces, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f))
     }
     // 云 Agent 网关空间 (平板, 或没有外壳入口时): 整页就是云 Agent, 它自己管列表 / 对话的滚动和返回
-    if (isCloudAgentSpace(s)) return PageFrame(s.title, back, scroll = false) { CloudAgentBoard(Modifier.weight(1f)) }
+    if (isCloudAgentSpace(s)) return PageFrame(s.title, back, scroll = false) { CloudAgentBoard(Modifier.weight(1f), presence = chat.groups.presence) }
     PageFrame(s.title, back) { SpacesSection(chat, s.id) }
 }

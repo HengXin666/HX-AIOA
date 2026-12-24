@@ -47,6 +47,8 @@ import com.hengxin.aioa.kit.Space
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.pressable
 import com.hengxin.aioa.link.registerNavHandler
+import com.hengxin.aioa.proto.DispatchStats
+import com.hengxin.aioa.ui.chat.ChatPresence
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,7 +91,7 @@ private fun rememberVisible(): Boolean {
 
 /** onRoot: 是否停在账号列表根 (不在对话里), 外壳据此决定画不画自己的顶栏; 默认不关心。 */
 @Composable
-fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {}) {
+fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {}, presence: ChatPresence? = null) {
     val context = LocalContext.current.applicationContext
     val api = remember { CloudAgentApi(context) }
     val scope = rememberCoroutineScope()
@@ -112,6 +114,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     var query by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf<BoardSheet?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
+    var stats by remember { mutableStateOf(false) }
     val queue = remember(gw) { CaQuotaQueue({ api.quota(gw, it) }, initial = CaQuotaQueue.restore(gw)) }
     DisposableEffect(queue) { onDispose { CaQuotaQueue.keep(gw, queue) } }
 
@@ -271,6 +274,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (gws!!.size > 1) KitChips(gws!!, { it.id == gw }, { it.name }, { g -> pickGw(g.id); pick(null) }, Modifier.weight(1f))
                         else Text(current?.name.orEmpty(), c.textSecondary, 13, Modifier.weight(1f))
+                        TopBarRound("chart-column", false, DispatchStats.TITLE) { stats = true }
                         TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }
@@ -296,5 +300,6 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         }
     }
     sheet?.let { s -> BoardSheets(s, list, acts) { sheet = null } }
+    if (stats) DispatchStatsSheet(presence, visible) { stats = false }
     if (manage) GatewaysDialog(api, { manage = false }) { scope.launch { loadGws() } }
 }
