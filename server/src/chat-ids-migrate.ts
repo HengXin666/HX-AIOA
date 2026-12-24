@@ -2,6 +2,7 @@ import { TODO_COLL, TODO_PLUGIN, todoRowId, type ChatMeta, type KeyInfo, type Ru
 import { fixedChannel, nextGroupId } from "./chat-ids";
 import type { Core } from "./core";
 import { markDone } from "./migrations";
+import { placeChanged } from "./projects/schema";
 import { hasTable } from "./schema";
 
 // 老群迁到数字 id (#201): 以前建群拿第一次的群名当 channel, 改名后接入语, 推送都还挂着旧名。
@@ -35,6 +36,7 @@ function moveRows(sql: SqlStorage, from: string, to: string): void {
   sql.exec("UPDATE ev SET grp = ?, body = json_set(body, '$.channel', ?) WHERE grp = ?", to, to, from);
   if (hasTable(sql, "fav")) sql.exec("UPDATE fav SET body = json_set(body, '$.channel', ?) WHERE json_extract(body, '$.channel') = ?", to, from);
   for (const [table, col] of GROUP_COLUMNS) if (hasTable(sql, table)) sql.exec(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, to, from);
+  placeChanged(sql);
 }
 
 // 资料行换 id: 没设过群名的用旧 channel 当群名, 旧 channel 记进 aliases

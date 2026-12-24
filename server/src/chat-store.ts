@@ -92,7 +92,8 @@ export class ChatStore {
   }
 
   chat(channel: string): ChatMeta | null {
-    const body = this.metas ? this.metas.get(channel) : this.sql.exec<MetaRow>("SELECT channel, body FROM chat_meta WHERE channel = ?", channel).toArray()[0]?.body;
+    // 走整表副本 (#1281): 表只有几十行, 唤醒后读一次; 原来副本没加载时每次按频道查, 一个闹钟查二十几遍
+    const body = this.load().get(channel);
     return body ? (JSON.parse(body) as ChatMeta) : null;
   }
 

@@ -1,7 +1,7 @@
 import { DOMAIN_TARGET_PREFIX, checkPlace, projectOfChat, selfOwnerOf, type ChatPlace, type Domain, type NotifyMode } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "../auth";
 import { PROJECT_INVITE_PREFIX } from "./constants";
-import { projectTables } from "./schema";
+import { placeChanged, placeGen, projectTables } from "./schema";
 
 type DomainRow = { id: string; project: string; name: string; ord: number; icon: string | null };
 type PlaceRow = { channel: string; project: string; domain: string | null; ord: number };
@@ -18,10 +18,24 @@ export class PlaceStore {
     projectTables(sql);
   }
 
+  // 群位置整表放内存 (#1281): 原来按频道, 按项目每个请求各查好几遍; 表只有几十行, 结构写入 (placeGen) 后才重读
+  private rows: { gen: number; all: ChatPlace[] } | null = null;
+
+  private all(): ChatPlace[] {
+    const gen = placeGen(this.sql);
+    if (this.rows?.gen !== gen) this.rows = { gen, all: this.sql.exec<PlaceRow>("SELECT * FROM chat_place ORDER BY ord, channel").toArray().map(toPlace) };
+    return this.rows.all;
+  }
+
+  private wrote(n: number): boolean {
+    if (n) placeChanged(this.sql);
+    return n > 0;
+  }
+
   /** 群放进项目 (不带域); 单聊与账号自己的通知群不收, 已有位置的不动。 */
   place(channel: string, project: string, ord: number): boolean {
     if (selfOwnerOf(channel) || checkPlace({ channel, project }, () => undefined)) return false;
-    return this.sql.exec("INSERT INTO chat_place (channel, project, domain, ord) VALUES (?, ?, NULL, ?) ON CONFLICT DO NOTHING", channel, project, ord).rowsWritten > 0;
+    return this.wrote(this.sql.exec("INSERT INTO chat_place (channel, project, domain, ord) VALUES (?, ?, NULL, ?) ON CONFLICT DO NOTHING", channel, project, ord).rowsWritten);
   }
 
   /** 群所在项目: 单聊归私聊项目, 没有位置的是未归类 (null)。 */
@@ -30,22 +44,23 @@ export class PlaceStore {
   }
 
   placeOf(channel: string): ChatPlace | null {
-    const r = this.sql.exec<PlaceRow>("SELECT * FROM chat_place WHERE channel = ?", channel).toArray()[0];
-    return r ? toPlace(r) : null;
+    const p = this.all().find((x) => x.channel === channel);
+    return p ? { ...p } : null;
   }
 
   places(projects: readonly string[]): ChatPlace[] {
     if (!projects.length) return [];
-    return this.sql.exec<PlaceRow>(`SELECT * FROM chat_place WHERE project IN (${marks(projects.length)}) ORDER BY ord, channel`, ...projects).toArray().map(toPlace);
+    const want = new Set(projects);
+    return this.all().filter((p) => want.has(p.project)).map((p) => ({ ...p }));
   }
 
   /** 放到某处 (已有位置就挪过去); 校验由调用方先做。 */
   setPlace(p: ChatPlace): void {
-    this.sql.exec("INSERT INTO chat_place (channel, project, domain, ord) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET project = excluded.project, domain = excluded.domain, ord = excluded.ord", p.channel, p.project, p.domain ?? null, p.ord);
+    this.wrote(this.sql.exec("INSERT INTO chat_place (channel, project, domain, ord) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET project = excluded.project, domain = excluded.domain, ord = excluded.ord", p.channel, p.project, p.domain ?? null, p.ord).rowsWritten);
   }
 
   unplace(channel: string): boolean {
-    return this.sql.exec("DELETE FROM chat_place WHERE channel = ?", channel).rowsWritten > 0;
+    return this.wrote(this.sql.exec("DELETE FROM chat_place WHERE channel = ?", channel).rowsWritten);
   }
 
   nextPlaceOrd(project: string): number {
@@ -77,7 +92,7 @@ export class PlaceStore {
 
   /** 删域: 它的群平铺到项目下, 域的提醒设置一并删。 */
   deleteDomain(id: string): void {
-    this.sql.exec("UPDATE chat_place SET domain = NULL WHERE domain = ?", id);
+    this.wrote(this.sql.exec("UPDATE chat_place SET domain = NULL WHERE domain = ?", id).rowsWritten);
     this.sql.exec("DELETE FROM notify_pref WHERE target = ?", DOMAIN_TARGET_PREFIX + id);
     this.sql.exec("DELETE FROM domain WHERE id = ?", id);
   }
@@ -86,7 +101,7 @@ export class PlaceStore {
   protected dropPlaces(project: string): string[] {
     const chats = this.places([project]).map((p) => p.channel);
     for (const d of this.domains([project])) this.deleteDomain(d.id);
-    this.sql.exec("DELETE FROM chat_place WHERE project = ?", project);
+    this.wrote(this.sql.exec("DELETE FROM chat_place WHERE project = ?", project).rowsWritten);
     this.sql.exec("DELETE FROM project_invite WHERE project = ?", project);
     return chats;
   }

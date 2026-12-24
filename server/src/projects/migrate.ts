@@ -4,6 +4,7 @@ import { MY_PROJECT_ID, MY_PROJECT_NAME, NOTIFY_DONE_KEY, PROJECTS_DONE_KEY, ROL
 import { markDone } from "../migrations";
 import { homeOrphans } from "./home";
 import { NOVICE } from "./store";
+import { placeChanged } from "./schema";
 
 // 旧 chatFolders: [{ name, groups }]; 只取群 id, 按出现顺序去重
 function folderGroups(raw: unknown): string[] {
@@ -42,6 +43,7 @@ export function migrateMuted(chats: Core["chats"], sql: SqlStorage, tx: <T>(fn: 
     markDone(sql, NOTIFY_DONE_KEY, now);
     return moved;
   });
+  placeChanged(sql);
   if (n) console.log("提醒迁移: 免打扰迁入", n, "条");
   return n;
 }

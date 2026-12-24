@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HxoaTokenEvent } from "@hx-aioa/protocol";
+import type { Envelope } from "@hx-aioa/protocol";
 import { Directory } from "../src/accounts/directory";
+import { ChatStore } from "../src/chat-store";
+import { ProjectStore } from "../src/projects/store";
+import { RoomStore } from "../src/rooms";
+import { EventStore } from "../src/store";
 import { TREND_KEEP_MS, TrendStore } from "../src/github/trend";
 import type { TrendRow } from "../src/github/trend-fetch";
 import { AUDIT_KEEP, AUDIT_TRIM, PushStore } from "../src/hxoa/push-store";
@@ -105,4 +110,81 @@ test("schema_ver: 判列结果存一行, 新实例不再查库; ALTER / DROP / �
   v2.exec(raw, "DROP TABLE a", []);
   assert.deepEqual(cols(v2, "a"), []);
   assert.equal(hits, 4);
+});
+
+// #1281: 数一下真正打到库上的查询 (写也算), 缓存命中时应为 0
+function counted() {
+  const raw = memSql();
+  const seen: string[] = [];
+  const sql = { exec: (q: string, ...a: SqlStorageValue[]) => (seen.push(q), raw.exec(q, ...a)) } as unknown as SqlStorage;
+  return { sql, seen, reads: () => seen.splice(0).filter((q) => /^\s*SELECT/i.test(q)).length };
+}
+
+test("群成员与群位置: 读走内存, 结构写入 (加人, 进项目, 挪群) 后立刻读到, 已读只改那一行不重读 (#1281)", () => {
+  const { sql, reads } = counted();
+  const rooms = new RoomStore(sql, () => "u_owner");
+  const projects = new ProjectStore(sql, () => "u_owner");
+  rooms.add("g1", "u_a", "admin", 1);
+  projects.place("g1", "j:p", 0);
+  projects.joinProject("j:p", "u_b", "member", 2);
+  reads();
+  assert.deepEqual(rooms.members("g1").map((m) => [m.member, m.role]), [["u_a", "admin"], ["u_b", "member"]]);
+  assert.equal(reads(), 1, "第一次读整张合并表");
+  for (let i = 0; i < 10; i++) {
+    rooms.member("g1", "u_b");
+    rooms.count("g1");
+    rooms.shared("g1");
+    rooms.roomsOf("u_a");
+    projects.placeOf("g1");
+    projects.places(["j:p"]);
+  }
+  assert.equal(reads(), 1, "之后成员只走内存, 群位置第一次读一遍整表");
+  rooms.patchPrefs("g1", "u_b", { read: 9 });
+  assert.equal(rooms.member("g1", "u_b")?.prefs.read, 9);
+  rooms.member("g1", "u_b")!.prefs.read = 1;
+  assert.equal(rooms.member("g1", "u_b")?.prefs.read, 9, "调用方改返回值不污染副本");
+  reads();
+  rooms.patchPrefs("g1", "u_b", { read: 10 });
+  rooms.member("g1", "u_b");
+  assert.equal(reads(), 0, "已读前进不重读合并表");
+  projects.leaveProject("j:p", "u_b");
+  assert.equal(rooms.member("g1", "u_b"), null);
+  projects.unplace("g1");
+  assert.equal(projects.placeOf("g1"), null);
+  rooms.remove("g1", "u_a");
+  assert.equal(rooms.shared("g1"), false);
+  assert.deepEqual(rooms.page("g1", null, 5), []);
+});
+
+const msg = (id: string, topic: number, by: string, ts: number): Envelope => ({ id, ts, kind: "message", source: { id: by, name: by, type: "user" }, channel: "g1", topic, data: { text: id } }) as unknown as Envelope;
+
+test("议题汇总: 同一批议题第二次读不扫消息, 新消息只作废它所在的议题, 挪议题两边都作废 (#1281)", () => {
+  const { sql, reads } = counted();
+  const store = new EventStore(sql, (fn) => fn());
+  store.put(msg("a", 1, "x", 1));
+  store.put(msg("b", 1, "y", 2));
+  store.put(msg("c", 2, "x", 3));
+  reads();
+  const sum = () => store.topicStats([1, 2], [], null).map((r) => `${r.topic}:${r.who}:${r.n}`).sort();
+  assert.deepEqual(sum(), ["1:x:1", "1:y:1", "2:x:1"]);
+  assert.equal(reads(), 1);
+  sum();
+  assert.equal(reads(), 0, "命中缓存");
+  store.put(msg("d", 2, "x", 4));
+  assert.deepEqual(sum(), ["1:x:1", "1:y:1", "2:x:2"]);
+  assert.equal(reads(), 1, "只重算议题 2");
+  store.put(msg("b", 2, "y", 2));
+  assert.deepEqual(sum(), ["1:x:1", "2:x:2", "2:y:1"], "从议题 1 挪到 2");
+  store.put({ ...msg("a", 1, "x", 1), deleted: { at: 5 } } as unknown as Envelope);
+  assert.deepEqual(sum(), ["2:x:2", "2:y:1"], "撤回的不算");
+});
+
+test("群资料: 按频道读走整表副本, 唤醒后只读一次 (#1281)", () => {
+  const { sql, reads } = counted();
+  const chats = new ChatStore(sql);
+  chats.replaceChat({ channel: "g1", title: "一", updated: 1 });
+  reads();
+  for (let i = 0; i < 20; i++) chats.chat("g1");
+  assert.ok(reads() <= 1, "最多整表一次");
+  assert.equal(chats.chat("g1")?.title, "一");
 });

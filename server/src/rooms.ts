@@ -1,6 +1,6 @@
 import { ROOM_INVITE_PREFIX, type ChatPatch, type RoomRole } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "./auth";
-import { projectTables } from "./projects/schema";
+import { placeChanged, placeGen, projectTables } from "./projects/schema";
 import { ensureColumns } from "./schema";
 
 type MemberRow = { grp: string; member: string; role: string; joined: number; prefs: string | null };
@@ -18,10 +18,8 @@ function merged(roomWhere: string, placeWhere: string): string {
       LEFT JOIN chat_pref c ON c.grp = p.channel AND c.uid = m.member WHERE ${placeWhere} AND m.member <> ?
   ) GROUP BY grp, member`;
 }
-const BY_GRP = merged("grp = ?", "p.channel = ?");
-const BY_USER = merged("member = ?", "m.member = ?");
-const BY_PAIR = merged("grp = ? AND member = ?", "p.channel = ? AND m.member = ?");
-const ALL = merged("1", "1");
+const ALL = `SELECT * FROM (${merged("1", "1")}) ORDER BY joined, member`;
+const copy = (m: Membership): Membership => ({ ...m, prefs: { ...m.prefs } });
 
 // 多人群的成员与邀请, 与消息同在主库; 主键都以 grp 开头, 按群查走索引
 export class RoomStore {
@@ -38,57 +36,71 @@ export class RoomStore {
     ensureColumns(sql, "room_invite", [["workspaces", "TEXT"]]);
   }
 
+  // 合并后的成员表放内存 (#1281): 原来一个请求按群, 按人, 按 (群, 人) 跑十几遍合并查询; 表只有几十行, 结构写入 (placeGen) 后才重读
+  private cache: { gen: number; owner: string; rows: Membership[] } | null = null;
+
+  private all(): Membership[] {
+    const gen = placeGen(this.sql);
+    const owner = this.owner();
+    if (this.cache?.gen !== gen || this.cache.owner !== owner) this.cache = { gen, owner, rows: this.sql.exec<MemberRow>(ALL, owner).toArray().map(toMembership) };
+    return this.cache.rows;
+  }
+
   members(grp: string): Membership[] {
-    return this.sql.exec<MemberRow>(`SELECT * FROM (${BY_GRP}) ORDER BY joined, member`, grp, grp, this.owner()).toArray().map(toMembership);
+    return this.all().filter((m) => m.grp === grp).map(copy);
   }
 
   /** 按 (joined, member) 翻页 (#130): after 为上一页最后一个。 */
   page(grp: string, after: { joined: number; member: string } | null, limit: number): Membership[] {
-    const rows = after
-      ? this.sql.exec<MemberRow>(`SELECT * FROM (${BY_GRP}) WHERE joined > ? OR (joined = ? AND member > ?) ORDER BY joined, member LIMIT ?`, grp, grp, this.owner(), after.joined, after.joined, after.member, limit)
-      : this.sql.exec<MemberRow>(`SELECT * FROM (${BY_GRP}) ORDER BY joined, member LIMIT ?`, grp, grp, this.owner(), limit);
-    return rows.toArray().map(toMembership);
+    const rows = this.members(grp);
+    return (after ? rows.filter((m) => m.joined > after.joined || (m.joined === after.joined && m.member > after.member)) : rows).slice(0, limit);
   }
 
   /** 有成员的群 (主人改头像时这些群的成员列表要失效)。 */
   sharedGroups(): string[] {
-    return this.sql.exec<{ grp: string }>(`SELECT DISTINCT grp FROM (${ALL})`, this.owner()).toArray().map((r) => r.grp);
+    return [...new Set(this.all().map((m) => m.grp))];
   }
 
   member(grp: string, uid: string): Membership | null {
-    const r = this.sql.exec<MemberRow>(BY_PAIR, grp, uid, grp, uid, this.owner()).toArray()[0];
-    return r ? toMembership(r) : null;
+    const m = this.all().find((x) => x.grp === grp && x.member === uid);
+    return m ? copy(m) : null;
   }
 
   // 有成员的群才是多人群, 只有自己的群不在表里
   shared(grp: string): boolean {
-    return this.sql.exec(`SELECT 1 FROM (${BY_GRP}) LIMIT 1`, grp, grp, this.owner()).toArray().length > 0;
+    return this.all().some((m) => m.grp === grp);
   }
 
   count(grp: string): number {
-    return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM (${BY_GRP})`, grp, grp, this.owner()).one().n;
+    return this.all().reduce((n, m) => n + (m.grp === grp ? 1 : 0), 0);
   }
 
   roomsOf(uid: string): Membership[] {
-    return this.sql.exec<MemberRow>(BY_USER, uid, uid, this.owner()).toArray().map(toMembership);
+    return this.all().filter((m) => m.member === uid).map(copy);
   }
 
   add(grp: string, uid: string, role: Exclude<RoomRole, "owner">, now = Date.now()): void {
-    this.sql.exec("INSERT INTO room_member (grp, member, role, joined) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", grp, uid, role, now);
+    if (this.sql.exec("INSERT INTO room_member (grp, member, role, joined) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", grp, uid, role, now).rowsWritten) placeChanged(this.sql);
   }
 
   setRole(grp: string, uid: string, role: Exclude<RoomRole, "owner">): boolean {
-    return this.sql.exec("UPDATE room_member SET role = ? WHERE grp = ? AND member = ?", role, grp, uid).rowsWritten > 0;
+    return this.changed(this.sql.exec("UPDATE room_member SET role = ? WHERE grp = ? AND member = ?", role, grp, uid).rowsWritten);
   }
 
   remove(grp: string, uid: string): boolean {
-    return this.sql.exec("DELETE FROM room_member WHERE grp = ? AND member = ?", grp, uid).rowsWritten > 0;
+    return this.changed(this.sql.exec("DELETE FROM room_member WHERE grp = ? AND member = ?", grp, uid).rowsWritten);
+  }
+
+  private changed(n: number): boolean {
+    if (n) placeChanged(this.sql);
+    return n > 0;
   }
 
   // 删号时退出所有群
   forget(uid: string): void {
     this.sql.exec("DELETE FROM room_member WHERE member = ?", uid);
     this.sql.exec("DELETE FROM chat_pref WHERE uid = ?", uid);
+    placeChanged(this.sql);
   }
 
   // 成员自己的置顶与已读; 已读只前进, 免打扰在 notify_pref。只经项目进来的人没有 room_member 行, 落 chat_pref
@@ -100,6 +112,9 @@ export class RoomStore {
     const text = JSON.stringify(next);
     if (this.sql.exec("UPDATE room_member SET prefs = ? WHERE grp = ? AND member = ?", text, grp, uid).rowsWritten) this.sql.exec("DELETE FROM chat_pref WHERE grp = ? AND uid = ?", grp, uid);
     else this.sql.exec("INSERT INTO chat_pref (grp, uid, prefs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET prefs = excluded.prefs", grp, uid, text);
+    // 已读每次 ack 都走这里: 只改内存里这一行, 不作废整表 (合并结果的 prefs 就是刚写的这份)
+    const hit = this.cache?.gen === placeGen(this.sql) ? this.cache.rows.find((m) => m.grp === grp && m.member === uid) : undefined;
+    if (hit) hit.prefs = { ...next };
     return next;
   }
 
@@ -130,6 +145,7 @@ export class RoomStore {
     this.sql.exec("DELETE FROM chat_pref WHERE grp = ?", grp);
     this.sql.exec("DELETE FROM notify_pref WHERE target = ?", grp);
     this.sql.exec("DELETE FROM chat_place WHERE channel = ?", grp);
+    placeChanged(this.sql);
   }
 }
 
