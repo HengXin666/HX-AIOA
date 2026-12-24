@@ -115,6 +115,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Flow -> PvFlow(n)
         is PvNode.Bars -> PvBars(n)
         is PvNode.Heat -> PvHeat(n)
+        is PvNode.Kanban -> PvKanban(n)
     }
 }
 

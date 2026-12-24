@@ -10,6 +10,7 @@ import { ViewPosters } from "./ViewPosters";
 import { ViewGrid } from "./ViewGrid";
 import { ViewBars } from "./ViewBars";
 import { ViewHeat } from "./ViewHeat";
+import { ViewKanban } from "./ViewKanban";
 import { ViewFlow } from "./ViewFlow";
 
 // 插件界面 (#209) 渲染器: 每种节点一一映射到 AIOA Kit 的同名件 (#214, 目录 protocol/src/v1/ui-kit.ts), 这里不再自拼样式
@@ -103,6 +104,8 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
       return <ViewBars n={n} />;
     case "heat":
       return <ViewHeat n={n} />;
+    case "kanban":
+      return <ViewKanban n={n} />;
     case "flow":
       return <ViewFlow n={n} />;
     default:

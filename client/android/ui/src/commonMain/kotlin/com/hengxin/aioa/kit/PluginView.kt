@@ -7,6 +7,8 @@ data class PvTime(val at: Long, val fmt: String, val label: String? = null)
 data class PvAction(val call: String, val label: String, val args: Map<String, Any> = emptyMap(), val confirm: String? = null, val tone: String? = null, val icon: String? = null)
 data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null)
 data class PvBadge(val text: String, val tone: String? = null, val live: Boolean = false)
+data class PvKanbanCard(val id: String, val title: String, val meta: String? = null, val tone: String? = null, val ring: String? = null, val done: Boolean = false, val badge: PvBadge? = null)
+data class PvKanbanColumn(val id: String, val title: String, val cards: List<PvKanbanCard>, val count: String? = null, val tone: String? = null, val empty: String? = null)
 data class PvLink(val label: String, val url: String)
 data class PvOption(val value: String, val label: String)
 data class PvField(
@@ -113,6 +115,7 @@ sealed interface PvNode {
     data class Bars(val labels: List<String>, val series: List<PvBarSeries>, val title: String? = null, val value: String? = null, val note: String? = null, val avg: Float? = null, val focus: Int? = null, val empty: String? = null, val line: PvBarSeries? = null) : PvNode
     // 1.10 (#1196): 热力格, start 是第一格日期, values 每天一格; focus 为 null 时高亮最后一格
     data class Heat(val start: String, val values: List<Float>, val title: String? = null, val value: String? = null, val note: String? = null, val unit: String? = null, val tone: String? = null, val focus: Int? = null, val empty: String? = null) : PvNode
+    data class Kanban(val columns: List<PvKanbanColumn>, val title: String? = null, val check: PvAction? = null, val open: PvAction? = null, val move: PvAction? = null, val empty: String? = null) : PvNode
     // 1.7 (#1104): 依赖流, 事项形状同 KitFlow 的 FlowItem (协议 ViewFlowItem)
     data class Flow(
         val items: List<FlowItem>,
