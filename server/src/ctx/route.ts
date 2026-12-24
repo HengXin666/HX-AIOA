@@ -36,13 +36,14 @@ import { CTX_FILE_ROUTES } from "../files/api";
 import { CTX_POLL_ROUTES } from "../polls";
 import { CTX_EDIT_ROUTES } from "../edit";
 import { CTX_MSG_PIN_ROUTES } from "../msg-pin/api";
+import { RouteTable, compilePath } from "../route-table";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
 // op 是协议 ops-agent.ts 里这个接口所属的 Agent 能力 id; 处理函数都经 runOp (切点 op.<id>.run, #1168)
 type CtxRoute = { method: string; path: string; op: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
 export type CtxRouteDef = { method: string; path: string; op: string; run: CtxRoute["run"] };
 
-const r = (method: string, path: string, op: string, run: CtxRoute["run"]): CtxRoute => ({ method, path, op, re: new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`), run });
+const r = (method: string, path: string, op: string, run: CtxRoute["run"]): CtxRoute => ({ method, path, op, re: compilePath(path), run });
 
 const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_ME, "grant.me", me),
@@ -90,6 +91,7 @@ const ROUTES: CtxRoute[] = [
   r(PUT, PATH_CTX_HANDOFF, "workspace.handoff-set", handoffPut),
   ...[...CTX_REACTION_ROUTES, ...CTX_FILE_ROUTES, ...CTX_EDIT_ROUTES, ...CTX_MSG_PIN_ROUTES, ...CTX_POLL_ROUTES].map((x) => r(x.method, x.path, x.op, x.run)),
 ];
+const TABLE = new RouteTable(ROUTES);
 /** 外接令牌路由表的 (方法, 路径, op), 单测核对每条都登记了 Agent 能力。 */
 export const CTX_ROUTE_OPS: readonly Pick<CtxRoute, "method" | "path" | "op">[] = ROUTES.map(({ method, path, op }) => ({ method, path, op }));
 
@@ -144,12 +146,11 @@ export async function handleCtx(core: Core, req: Request, url: URL): Promise<Res
   if (!grant) return fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
   await firstUse(core, grant);
-  for (const x of ROUTES) {
-    if (x.method !== req.method) continue;
-    const m = x.re.exec(url.pathname);
-    if (!m) continue;
+  const hit = TABLE.find(req.method, url.pathname);
+  if (hit) {
+    const x = hit.route;
     try {
-      const c: CtxReq = { core, req, url, params: m.slice(1), grant };
+      const c: CtxReq = { core, req, url, params: hit.params, grant };
       return await runOp(core, x.op, { method: req.method, path: url.pathname, uid: grant.uid, grant, req }, () => x.run(c));
     } catch (e) {
       if (e instanceof ApiFail) return fail(e.status, e.message, e.code);
