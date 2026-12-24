@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.browser.Browser
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.AnimatedItems
 import androidx.activity.compose.BackHandler
@@ -44,7 +45,7 @@ fun TodayCard(mine: GithubMine) {
     if (t.items.isEmpty()) return
     val shown = if (expanded) t.items else t.items.take(TODAY_SHOWN)
     KitRowGroup {
-        AnimatedItems(shown, { it.id }) { a -> GhRow(activityIcon(a.kind), a.title, a.repo.substringAfter('/'), status = ago(a.ts)) { openUrl(context, a.url) } }
+        AnimatedItems(shown, { it.id }) { a -> GhRow(activityIcon(a.kind), a.title, a.repo.substringAfter('/'), status = ago(a.ts)) { Browser.open(context, a.url) } }
     }
     if (!expanded && t.items.size > TODAY_SHOWN) Chip("还有 ${t.items.size - TODAY_SHOWN} 条", false) { expanded = true }
 }

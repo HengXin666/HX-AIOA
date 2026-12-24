@@ -1,9 +1,8 @@
 package com.hengxin.aioa.ui.pview
 
+import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.ui.clipWrite
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -122,10 +121,6 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
     }
 }
 
-private fun openUrl(context: Context, url: String) = runCatching {
-    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
 /** 页面在前台 (至少 STARTED) 才算可见; 退到后台就停轮询。 */
 @Composable
 fun rememberPageVisible(): Boolean {
@@ -157,7 +152,7 @@ fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<
             override fun now() = System.currentTimeMillis()
             override fun local(ts: Long, fmt: String): String = SimpleDateFormat(LOCAL_FMT[fmt] ?: LOCAL_FMT.getValue("datetime"), Locale.ROOT).format(Date(ts))
             override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = views.act(plugin, view, action, form, query, done)
-            override fun open(url: String) { openUrl(context, url) }
+            override fun open(url: String) { Browser.open(context, url) }
         }
     }
     val v = slot?.view ?: return StateBody(slot?.error?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view, query) }) {}

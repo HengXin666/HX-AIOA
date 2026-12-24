@@ -33,6 +33,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.proto.LinkRoute
 import com.hengxin.aioa.proto.plainLine
 
 /** Markdown 的块: 只支持聊天里常见的写法, 解析结果按文本缓存。 */
@@ -54,7 +55,8 @@ private const val MAX_HEADING = 6
 private val BULLET = Regex("^\\s*([-*+]|\\d{1,3}[.)])\\s+(.*)$")
 private val RULE = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
 private val HEADING = Regex("^(#{1,6})\\s+(.*)$")
-private val URL = Regex("https?://[^\\s<>()\\[\\]]+[^\\s<>()\\[\\].,;:!?'\"]")
+private const val LINK_PRESS_ALPHA = 0.18f
+private const val BARE_HEADS = "hHwWgG"
 private val CODE_SHAPE = RoundedCornerShape(AioaShape.tag)
 private val RULE_W = 120.dp
 
@@ -112,9 +114,18 @@ fun parseMarkdown(src: String): List<MdBlock> {
     return out
 }
 
-/** 行内: `代码`, **粗**, *斜*, ~~删除~~, [文字](链接), 裸链接。 */
+/**
+ * 链接样式 (#1211): 链接色 + 中等字重 + 下划线, 自己的气泡里链接色等于正文色时靠加粗与下划线区分; 按下铺一层链接色淡底, 手指知道点中了。
+ * 点了交给 LocalUriHandler (BrowserUriHandler → Browser.open → LinkRoute), 网页一律进内置浏览器。
+ */
+private fun linkStyles(c: MdColors) = TextLinkStyles(
+    style = SpanStyle(color = c.link, fontWeight = if (c.link == c.text) FontWeight.Bold else FontWeight.Medium, textDecoration = TextDecoration.Underline),
+    pressedStyle = SpanStyle(background = c.link.copy(alpha = LINK_PRESS_ALPHA)),
+)
+
+/** 行内: `代码`, **粗**, *斜*, ~~删除~~, [文字](链接), 裸链接 (http(s)://, www., github.com/, 到中文或全角标点为止)。 */
 fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedString {
-    val links = TextLinkStyles(SpanStyle(color = c.link, textDecoration = TextDecoration.Underline))
+    val links = linkStyles(c)
     var i = 0
     while (i < src.length) {
         val ch = src[i]
@@ -126,6 +137,7 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
             i = end + close.length
             return true
         }
+        val bare = if (ch in BARE_HEADS) LinkRoute.bareAt(src, i) else null
         when {
             ch == '\\' && i + 1 < src.length -> { append(src[i + 1]); i += 2 }
             ch == '`' -> {
@@ -148,12 +160,9 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
                     i = end + 1
                 } else { append(ch); i++ }
             }
-            ch == 'h' && (src.startsWith("http://", i) || src.startsWith("https://", i)) -> {
-                val m = URL.matchAt(src, i)
-                if (m != null) {
-                    withLink(LinkAnnotation.Url(m.value, links)) { append(m.value) }
-                    i += m.value.length
-                } else { append(ch); i++ }
+            bare != null -> {
+                withLink(LinkAnnotation.Url(bare, links)) { append(bare) }
+                i += bare.length
             }
             ch == '@' && c.at.isNotEmpty() -> {
                 val n = c.at.firstOrNull { src.startsWith("@$it", i) }

@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.browser.Browser
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
@@ -64,10 +63,6 @@ fun activityIcon(kind: String): String = when (kind) {
     "star" -> ICON_STAR
     "comment" -> "message-square"
     else -> ICON_GITHUB
-}
-
-fun openUrl(context: Context, url: String?) {
-    Browser.open(context, url)
 }
 
 /** 页面可见期间登记到 GithubState, 收到 github 事件时才刷新。 */

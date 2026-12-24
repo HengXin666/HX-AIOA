@@ -95,7 +95,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             // 项目层映射的 hxoa 工作区的 Git 仓库 (#845, 切点 ui.project.repo, 同 Web 项目页头): 只读, 次行写来源, 点了用浏览器打开; 改在下面的工作区映射
             p.repoInherit?.let { r ->
                 com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_PROJECT) {
-                    KitRow(com.hengxin.aioa.proto.Repo.TITLE, com.hengxin.aioa.proto.Repo.sourceLine(r), status = com.hengxin.aioa.proto.Repo.label(r.url), subLines = 2, lead = { com.hengxin.hxui.GlassGlyph(com.hengxin.hxui.REPO_ICON) }, end = { com.hengxin.hxui.Icon("external-link", com.hengxin.hxui.Aioa.colors.textSecondary, 14.dp) }, onClick = { com.hengxin.aioa.ui.openUrl(context, r.url) })
+                    KitRow(com.hengxin.aioa.proto.Repo.TITLE, com.hengxin.aioa.proto.Repo.sourceLine(r), status = com.hengxin.aioa.proto.Repo.label(r.url), subLines = 2, lead = { com.hengxin.hxui.GlassGlyph(com.hengxin.hxui.REPO_ICON) }, end = { com.hengxin.hxui.Icon("external-link", com.hengxin.hxui.Aioa.colors.textSecondary, 14.dp) }, onClick = { com.hengxin.aioa.browser.Browser.open(context, r.url) })
                 }
             }
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access), enabled = p.manage) { close ->

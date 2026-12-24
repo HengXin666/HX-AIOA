@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.UriHandler
+import com.hengxin.aioa.proto.LinkRoute
 
-// App 内所有链接的统一入口: http(s) 进内置浏览器, 其他协议交给系统
+// App 内所有链接的统一入口 (切点 ui.link.open 的 core: 实现, #1211): 网页 (含没写协议的 github.com/...) 进内置浏览器,
+// mailto / tel 这类交给系统; 去向只由 LinkRoute 判定, 别处不要自己发 ACTION_VIEW
 object Browser {
     const val EXTRA_URL = "url"
     private val WEB_SCHEMES = setOf("http", "https")
@@ -17,9 +19,11 @@ object Browser {
         Intent(context, BrowserActivity::class.java).putExtra(EXTRA_URL, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun open(context: Context, url: String?) {
-        if (url.isNullOrBlank()) return
-        val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return
-        if (isWeb(uri)) context.startActivity(intent(context, uri.toString())) else external(context, uri)
+        when (val r = LinkRoute.of(url)) {
+            is LinkRoute.InApp -> context.startActivity(intent(context, r.url))
+            is LinkRoute.System -> external(context, Uri.parse(r.url))
+            LinkRoute.None -> if (!url.isNullOrBlank()) kitToast("打不开这个链接")
+        }
     }
 
     /** 交给系统 (外部浏览器或对应 App)。 */
