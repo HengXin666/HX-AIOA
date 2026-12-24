@@ -145,7 +145,8 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
     const name = o.id === main ? MAIN : o.id === watcher ? WATCHER : u ? `子号 Hub ${u.name}` : `${o.cls || "DO"} ${o.id.slice(0, ID_SHORT)}`;
     return { name, o, u };
   });
-  const active = named.filter((x) => x.u && (x.o.rowsRead > 0 || x.o.rowsWritten > 0)).slice(0, SUB_MAX);
+  // 子号只取账单量最大的几个 (#1344): 不排序时取到谁看账单返回顺序, 大头可能被漏掉
+  const active = named.filter((x) => x.u && (x.o.rowsRead > 0 || x.o.rowsWritten > 0)).sort((a, b) => b.o.rowsRead + b.o.rowsWritten - (a.o.rowsRead + a.o.rowsWritten)).slice(0, SUB_MAX);
   for (const x of active) {
     const rep = await env.HUB.get(env.HUB.idFromName(USER_HUB_PREFIX + x.u!.id)).meterReport(prev).catch(() => null);
     if (rep) others.push({ name: x.name, rep });
