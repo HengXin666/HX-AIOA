@@ -131,7 +131,7 @@ async function setup() {
     { id: CLOUD_AGENT_PLUGIN, svc: cloud, aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS } },
     { id: GITHUB_PLUGIN, svc: null, aspects: FAKE_ISSUES },
   ]);
-  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { ...host, on: () => true } });
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { ...host, on: () => true, publish: () => undefined } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
   // 卡片不写死路由, 走规则引擎: 补上夹具里规则引擎要的设置与时区
   Object.assign((t.core.pipeline as unknown as { config: object }).config, { settings: async () => ({}), tz: async () => "Asia/Shanghai" });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { test } from "node:test";
-import { HXOA_PUSH_OFFLINE_MS, parseHxoaPush, presenceOf, type HxoaAudit, type Mapping, type Project } from "@hx-aioa/protocol";
+import { HXOA_PLUGIN, HXOA_PUSH_OFFLINE_MS, parseHxoaPush, presenceOf, type HxoaAudit, type Mapping, type Project } from "@hx-aioa/protocol";
 import type { Core, Principal } from "../src/core";
 import { ApiFail } from "../src/http";
 import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
@@ -55,7 +55,9 @@ async function setup(old = false) {
   const { f, net } = fakeHxoad();
   f.old = old;
   const hub = new HxoaHub(env, t.sql, "u_owner", net);
-  Object.assign(t.core, { l2a: { get: () => hub, on: () => true, aspects: () => [] } });
+  // 活动页的 pdata_sync (#1189) 经内核事件记下
+  const pdata: { plugin: string; coll: string }[] = [];
+  Object.assign(t.core, { l2a: { get: () => hub, on: () => true, aspects: () => [], publish: (_u: string, _ev: string, p: { plugin: string; coll: string }) => void pdata.push(p) } });
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   for (const u of ["u_pa", "u_in"]) t.projects.joinWorkspace(WS, u, "member");
   t.projects.ensureProject({ id: "j:a", workspace: WS, name: "a", access: "invite", status: "active", createdBy: "u_owner", created: 1, ord: 0 } satisfies Project);
@@ -90,7 +92,7 @@ async function setup(old = false) {
   };
   const read = (now: number) => readMapped(hub, m, ORIGIN, now);
   const audit = async (uid: string, q = "") => (await req(uid, "GET", `/hxoa/${conn}/audit${q}`, undefined, PUSH_ROUTES)) as { status: number; body: HxoaAudit & Record<string, unknown> };
-  return { ...t, f, hub, conn, m, req, send, read, audit };
+  return { ...t, f, hub, conn, m, req, send, read, audit, pdata };
 }
 
 const beat = (at: number, lanes: unknown[] = [], online = ["c3d4"]) => ({
@@ -359,8 +361,11 @@ test("心跳内容变了, 令牌事件, 离线后又来心跳才推 workspace_up
   await t.send(beat(T0, [], ["c3d4", "e5f6"]));
   assert.equal(n(), 1);
   assert.deepEqual(ws.frames.at(-1), { t: "workspace_update", conn: t.conn });
+  const acts = () => t.pdata.filter((p) => p.plugin === HXOA_PLUGIN && p.coll === "activity").length;
+  assert.equal(acts(), 1, "活动页跟着重取 (#1189)");
   await t.send(beat(T0 + 60_000, [], ["c3d4", "e5f6"]), T0 + 60_000);
   assert.equal(n(), 1, "只有 at 变了不推");
+  assert.equal(acts(), 1, "活动页也不重取");
   await t.send(beat(T0 + 120_000, [], ["c3d4"]), T0 + 120_000);
   assert.equal(n(), 2, "在线的令牌变了");
   await t.send(tokenEv(T0 + 130_000, "connected", "e5f6"), T0 + 130_000);

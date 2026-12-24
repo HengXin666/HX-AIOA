@@ -154,6 +154,12 @@
       "fix": "改成服务端推送 (长连接帧), 或拉长间隔并在后台 / 隐藏时停"
     },
     {
+      "id": "view-poll",
+      "re": "\\beverySec\\s*:",
+      "why": "插件界面定时重取: 请求数 = 开着界面的端数 × 频率 (#1189); 插件要清单 budget.viewPoll 声明才生效, 官方插件不快于 60 秒",
+      "fix": "改 refresh: { data: true }, 数据变了推 pdata_sync; 按时刻变的用 Timers 在下一个变化时刻推一次"
+    },
+    {
       "id": "loop-delay",
       "re": "while\\s*\\(\\s*(true|isActive)\\s*\\)",
       "context": "delay\\s*\\(",

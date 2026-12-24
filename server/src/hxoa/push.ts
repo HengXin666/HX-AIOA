@@ -2,7 +2,9 @@ import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_OFFLINE_MS, WORKSPACE_UP
 import { safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
+import { pushPData } from "../plugins/notify";
 import { pluginOff } from "../plugins/sdk/gate";
+import { ACTIVITY_COLL } from "./activity-view";
 import { observeAgents } from "./cards";
 import type { HxoaHub } from "./plugin";
 import { beatAgents } from "./push-live";
@@ -57,7 +59,11 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
-  if (beatChanged(conn, msg, now)) core.sockets.toAllClients({ t: WORKSPACE_UPDATE_FRAME, conn } satisfies WorkspaceUpdateFrame);
+  if (beatChanged(conn, msg, now)) {
+    core.sockets.toAllClients({ t: WORKSPACE_UPDATE_FRAME, conn } satisfies WorkspaceUpdateFrame);
+    // 活动页 (refresh.data) 跟着重取, 代替每 5 秒轮询 (#1189)
+    pushPData(core, row.u, HXOA_PLUGIN, ACTIVITY_COLL, now);
+  }
   // 还没把总览公钥交给这台 hxoad (#1115): 收心跳时顺手补登记一次, 不等有人打开映射的群, 不加轮询; 失败 10 分钟后的心跳再试
   if (msg.type === "heartbeat" && row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
     await ensurePush(hub, row.u, conn, new URL(row.url).origin, now).catch((e: unknown) => console.error("补登记总览公钥失败:", e));

@@ -81,7 +81,7 @@
 放行前把新清单放进当前白名单整体做静态检查 (`checkPlugins`), 有冲突返回 409 `plugin_conflict` 与 `conflicts` (`kind`: engine, requires, duplicate, single, order, conflicts, budget), 不写入。
 
 - `single`: 单选扩展点或服务有多个提供者, 放行时用 `defaults` 指定默认即可通过; 默认只能有一个, 给新插件时旧的自动去掉。
-- `budget`: 白名单全部插件估算每天请求超过 5 万 (免费额度一半)。估算 = cron 每天次数 + Agent 定时拉取 (86400 / 秒) + 自报的 `requestsPerDay`。
+- `budget`: 白名单全部插件估算每天请求超过 5 万 (免费额度一半)。估算 = cron 每天次数 + Agent 定时拉取 (86400 / 秒) + 界面定时重取 `budget.viewPoll` (3600 / 秒, 按每天可见一小时, #1189) + 自报的 `requestsPerDay`。
 - 高危权限 (`ui.webview`, `core.replace`, `net:*`, `data:read:*`) 放行后在 `allow[].risky` 里列出, 客户端在放行与启用前单独确认。
 - 清单写 `"server": true` (带服务端代码) 但这次部署里没有 (不在 `L2A_PLUGINS`) 的, 放行返回 409 `plugin_needs_deploy`: 代码要先走 PR 合进仓库并部署。
 - `GET` 还给出 `server` (这次部署编进去的服务端插件) 与 `dev` (本账号开没开开发模式)。
