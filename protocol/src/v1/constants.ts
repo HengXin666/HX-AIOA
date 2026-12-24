@@ -62,7 +62,7 @@ export const ITEM_TYPES = [
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
-// chat: 定时巡群的云 Agent用自己的 key 长连收群消息 (CLI 的 watch)
+// chat: 旧版 CLI 的 watch 用群密钥长连收群消息; 已废弃 (#1195), 新版 CLI 订 /ctx/stream, 只留给装着旧版的 Agent, 下线条件见 docs/api/stream.md
 export const STREAM_ROLES = ["client", "agent", "probe", "chat"] as const;
 export type StreamRole = (typeof STREAM_ROLES)[number];
 

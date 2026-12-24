@@ -7,7 +7,7 @@ import { groupOf } from "../store";
 import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, errCtxPermMissing, HEADER_UPGRADE, SECOND_MS, TEXT_PLAIN, UPGRADE_WS } from "./constants";
 import type { CtxReq } from "./route";
 import { packetOf } from "./service";
-import { eventOf, streamSubscribe, type StreamSub } from "./stream";
+import { eventOf, streamSubscribe, type GrantSub } from "./stream";
 import { triggerFires } from "./trigger-fire";
 import { CtxReader, outOf } from "./view";
 import { topicReach } from "./topic-scope";
@@ -25,19 +25,19 @@ type Found = { ev?: Envelope; gap: boolean; head: number };
 type Via = "ws" | "poll";
 
 /** 预设订阅: 读者不加读防护 (直接 @ 它的照旧送到, 同旧 listen), 订阅条件过 ctx.stream.subscribe; 被拒给原因。 */
-export async function listenSub(core: Core, grant: CtxGrant, via: Via, rd?: CtxReader): Promise<StreamSub | string> {
-  const out = await streamSubscribe(core, { grant, filter: CTX_LISTEN_PRESET, rooms: ctxRooms(core, grant), via });
+export async function listenSub(core: Core, grant: CtxGrant, via: Via, rd?: CtxReader): Promise<GrantSub | string> {
+  const out = await streamSubscribe(core, { uid: grant.uid, grant, filter: CTX_LISTEN_PRESET, rooms: ctxRooms(core, grant), via });
   if (out.deny) return out.deny;
   return { grant, rd: rd ?? new CtxReader(core, grant, undefined, await topicReach(core, grant)), filter: out.filter };
 }
 
 /** 这条消息是这个预设订阅的触发吗: agent.trigger.fire 放行, 且按订阅条件 (ctx.stream.match) 送。 */
-export async function presetFires(core: Core, sub: StreamSub, ev: Envelope): Promise<boolean> {
+export async function presetFires(core: Core, sub: GrantSub, ev: Envelope): Promise<boolean> {
   return triggerFires(sub.rd, ev) && (await eventOf(core, sub, ev)) !== null;
 }
 
 /** cursor 之后最早的一条触发; 积压超过 CTX_LISTEN_SCAN 条只看最近的并标 gap。不写库。 */
-export async function findTrigger(core: Core, sub: StreamSub, cursor: number): Promise<Found> {
+export async function findTrigger(core: Core, sub: GrantSub, cursor: number): Promise<Found> {
   const store = core.store;
   const head = store.head();
   const gap = head - cursor > CTX_LISTEN_SCAN;
@@ -83,7 +83,7 @@ function cursorOf(c: CtxReq): number {
 }
 
 /** 预设连接接上 StreamHub: 先补发 start 之后积压的触发 (最多 CTX_WS_BACKLOG 条, 每条记送达), 之后实时交来的经同一条链推。 */
-export function attachListen(core: Core, ws: WebSocket, sub: StreamSub, start: number): void {
+export function attachListen(core: Core, ws: WebSocket, sub: GrantSub, start: number): void {
   core.ctx.stream.attachPreset(ws, start, async (mark) => {
     let cur = start;
     for (let i = 0; i < CTX_WS_BACKLOG; i++) {
@@ -97,7 +97,7 @@ export function attachListen(core: Core, ws: WebSocket, sub: StreamSub, start: n
 }
 
 /** WS 监听: 休眠 API, 附件带订阅条件 (休眠醒来照它判)。 */
-function listenWs(c: CtxReq, sub: StreamSub): Response {
+function listenWs(c: CtxReq, sub: GrantSub): Response {
   const host = c.core.ctx.host;
   if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, "不支持 WS");
   const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];

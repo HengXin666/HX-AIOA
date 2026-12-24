@@ -153,12 +153,17 @@ export class Sockets {
     return out;
   }
 
-  /** CLI 长连里能读这个群的。 */
+  /** CLI 长连里能读这个群的 (含订全局流的群密钥, #1195; presence 的 "在监听" 按它)。 */
   listeners(channel: string): WebSocket[] {
     return this.all().filter((ws) => {
       const a = attOf(ws);
       return a.role === "chat" && (a.reads ?? []).some((p) => globMatch(p, channel));
     });
+  }
+
+  // 收 ev 帧的 CLI 长连: 只有 role=chat 旧入口; 订全局流的 (有 ctx) 收它自己的 ctx_stream 帧
+  private evListeners(channel: string): WebSocket[] {
+    return this.listeners(channel).filter((ws) => !attOf(ws).ctx);
   }
 
   /** 某把 key 的 CLI 长连 (定时巡群的云 Agent收 guide 帧, 插件 Agent 收指令更新)。 */
@@ -185,7 +190,7 @@ export class Sockets {
     let n = 0;
     for (const { ws, a } of this.evConns(ev)) if (trySend(ws, a.proto === PROTO_V1 ? v1 : legacy)) n += 1;
     // CLI 长连: 只给能读这个群的, 不计入送达 (送达只看人的设备)
-    if (grp) for (const ws of this.listeners(grp)) trySend(ws, v1);
+    if (grp) for (const ws of this.evListeners(grp)) trySend(ws, v1);
     return n;
   }
 
@@ -194,7 +199,7 @@ export class Sockets {
     const text = JSON.stringify(frame);
     const grp = groupOf(ev);
     for (const { ws, a } of this.evConns(ev)) if (a.proto === PROTO_V1) trySend(ws, text);
-    if (grp) for (const ws of this.listeners(grp)) trySend(ws, text);
+    if (grp) for (const ws of this.evListeners(grp)) trySend(ws, text);
   }
 
   // 一条消息的收件连接: 主人 (群对主人不隐藏时) 加群成员的; 子号只查本群成员

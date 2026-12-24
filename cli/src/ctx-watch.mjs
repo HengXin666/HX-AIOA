@@ -9,8 +9,8 @@ import { backoffMs } from "./retry.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 import { PATH_CTX_STREAM as PATH_STREAM } from "./paths.gen.mjs";
 
-const FRAME_HELLO = "ctx_stream_hello";
-const FRAME_BATCH = "ctx_stream";
+export const FRAME_HELLO = "ctx_stream_hello";
+export const FRAME_BATCH = "ctx_stream";
 const FRAME_OP = "ctx_op";
 // 在跑回合快照 (#1117): 收操作状态的连接每次连上先来一帧 { ops, ts }, 只有给了 onSnap 的才用
 const FRAME_SNAP = "ctx_op_snap";
@@ -20,9 +20,9 @@ const DEFAULT_WAIT_S = 25;
 // 协议 CTX_STREAM_MAX_WAIT_S
 const MAX_WAIT_S = 55;
 // 心跳周期以 hello 的 heartbeatS 为准, 没给时用契约默认 30 秒; 2 个周期一帧都没收到 (含 pong) 就当断线
-const HEARTBEAT_S = 30;
-const DEAD_BEATS = 2;
-const CLOSE_REVOKED = 4401;
+export const HEARTBEAT_S = 30;
+export const DEAD_BEATS = 2;
+export const CLOSE_REVOKED = 4401;
 // 退出码: 0 收到 SIGINT / SIGTERM 正常停, 1 令牌失效 / 服务端没有全局流 / 参数错, 2 --timeout 到了, 其它为 --exec 的退出码
 const EXIT_STOP = 0;
 const EXIT_TIMEOUT = 2;

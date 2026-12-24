@@ -91,7 +91,7 @@ import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame } from 
 import { EventStore, groupOf } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
-import { chatBacklog, chatConnected, mayListen, typingFrom } from "./api-presence";
+import { chatBacklog, chatCompat, chatConnected, mayListen, typingFrom } from "./api-presence";
 import { Presence } from "./presence";
 import { memberKey } from "./member";
 import { Spaces } from "./spaces";
@@ -144,7 +144,7 @@ export class Hub extends DurableObject<Env> {
     const pipeline = new Pipeline(env, storage, store, config, metrics, sockets, this.timers, files, new SenderStore(sql));
     const spaces = new Spaces(storage);
     const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces, (id) => store.get(id)?.channel);
-    const registry = new Registry(sql);
+    const registry = new Registry(sql, (id) => this.core.ctx.stream.keyGone(id));
     const terms = new Terminals(all, () => env.TOKEN_SECRET || env.AUTH_TOKEN, (text, loud) => termAudit(this.core, text, loud));
     const checkPassword = async (id: string, pw: string) => verifyPassword(pw, this.acct().dir.passOf(id) ?? "");
     const users = {
@@ -322,7 +322,7 @@ export class Hub extends DurableObject<Env> {
     const floor = this.core.store.floor();
     // 断线期间有墓碑被清理: 让客户端丢掉 floor 之前的缓存, 补拉改为最近一批
     const resync = Number.isFinite(since) && since > 0 && since < floor;
-    const compat = compatFor(url);
+    const compat = role === "chat" ? chatCompat(url) : compatFor(url);
     if (v1) sendFrame(server, { t: "welcome", head, v: PROTOCOL_VERSION, now: Date.now(), role, ...me, ...(resync ? { resync, floor } : {}), ...(compat ? { compat } : {}) });
     else sendFrame(server, { t: "welcome", head });
     if (listen) {

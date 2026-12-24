@@ -60,7 +60,7 @@ function takeRound(now) {
 async function waitHuman(cfg, me, channel, since, ms) {
   let got = false;
   const opts = { channels: [channel], peek: true, since, timeout: ms / 1000, deliver: () => (got = true) };
-  await watch(cfg, me, opts);
+  if ((await watch(cfg, me, opts)) === EXIT_ERROR) throw new ApiError(401, "密钥已失效");
   return got;
 }
 
@@ -120,6 +120,7 @@ export async function next(cfg, v) {
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
     out.push(`出错: ${e.message}`);
+    if (e.status === 401) return emit(EXIT_ERROR, "密钥已失效, 结束本轮; 主人重新接入后再跑");
     if (e.status === 409 && e.data?.code === EXPIRED) return emit(EXIT_ERROR, "skill 过了大版本兼容期, 本群暂停处理: 运行 hxaioa update --check 看策略, 按 skill 的 \"更新\" 一节更新后再跑 hxaioa next");
     return emit(EXIT_ERROR, `稍后原样再跑 ${nextCmd(wait)}; 一直出错就结束本轮`);
   }

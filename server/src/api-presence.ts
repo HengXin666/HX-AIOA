@@ -1,5 +1,6 @@
-import { AGENT_ACTIVE_FLUSH_MS, AGENT_ACTIVE_STEP_MS, PATH_AGENT_ME, PATH_LEGACY_USE, PATH_CHAT_TYPING, USER_SOURCE_PREFIX, globMatch, type ChatAgentMe, type KeyInfo } from "@hx-aioa/protocol";
+import { LEGACY_CHAT_MSG, PROTOCOL_VERSION, compatOf, deprecatedCompat, type Compat, AGENT_ACTIVE_FLUSH_MS, AGENT_ACTIVE_STEP_MS, PATH_AGENT_ME, PATH_LEGACY_USE, PATH_CHAT_TYPING, USER_SOURCE_PREFIX, globMatch, type ChatAgentMe, type KeyInfo } from "@hx-aioa/protocol";
 import { canRead } from "./api-chats";
+import { compatFor } from "./compat";
 import { pushActive } from "./chat-sync";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN, GET, HISTORY_MAX_LIMIT, OWNER_NAME, POST } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
@@ -74,6 +75,9 @@ export function chatConnected(core: Core, ws: WebSocket, att: Attachment, who: P
   ws.serializeAttachment(att);
   return me;
 }
+
+/** role=chat 已废弃 (#1195): 握手一律带 compat, 兼容的升到 update 并说明改订 /ctx/stream, 旧版 CLI 会提示更新。 */
+export const chatCompat = (url: URL): Compat => deprecatedCompat(compatFor(url) ?? compatOf(undefined, PROTOCOL_VERSION), LEGACY_CHAT_MSG);
 
 /** welcome 之后补发 since 之后能读的群消息。 */
 export function chatBacklog(core: Core, ws: WebSocket, who: Principal, since: number): void {
