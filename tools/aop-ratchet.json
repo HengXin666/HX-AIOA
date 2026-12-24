@@ -502,6 +502,8 @@
     "protocol/src/v1/reaction.ts": "message.reaction.set",
     "server/src/reactions.ts": "message.reaction.set",
     "server/src/ctx/stream.ts": "ctx.stream.subscribe",
+    "server/src/ctx/stream-hub.ts": "ctx.stream.match",
+    "server/src/ctx/key-stream.ts": "ctx.stream.subscribe",
     "server/src/ctx/op-state.ts": "ctx.stream.op",
     "protocol/src/v1/ctx-stream.ts": "ctx.stream.match",
     "protocol/src/v1/edit.ts": "message.edit",

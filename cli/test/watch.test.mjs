@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { reconnectDelay } from "../src/watch.mjs";
-import { ev, fakeServer, home, readJsonFile, run } from "./helpers.mjs";
+import { batch, ev, fakeServer, home, readJsonFile, run } from "./helpers.mjs";
 
 const CFG = { me: { name: "イデア", channel: "g1", sourceId: "agent:1" } };
 const ME = { me: CFG.me };
@@ -35,14 +35,19 @@ test("定时拉取分支: 同一批两条, --once 只交出第一条, head 停�
   }
 });
 
-test("长连分支: 连发两条, --once 只交出第一条, last 不越过它", async () => {
-  const srv = await fakeServer(({ path }) => (path === "/api/v1/chat-agent/me" ? { json: ME } : undefined), { ws: true });
-  srv.srv.on("ws", () =>
-    setTimeout(() => {
-      srv.push({ t: "ev", ev: ev(849, "第一条") });
-      srv.push({ t: "ev", ev: ev(850, "第二条") });
-    }, 200),
-  );
+// 服务端: 群 g1 的消息按 since 给; 长连上推的是全局流 (#1195) 的批
+function roomServer(list, opts) {
+  return fakeServer(({ path, query }) => {
+    if (path === "/api/v1/chat-agent/me") return { json: ME };
+    if (path === "/api/v1/chats/g1/messages") return { json: { messages: list().filter((e) => e.seq > Number(query.since)), head: list().at(-1)?.seq ?? 0 } };
+  }, opts);
+}
+const pulls = (srv) => srv.reqs.filter((r) => r.path === "/api/v1/chats/g1/messages");
+
+test("长连分支: 订 /ctx/stream 不再用 role=chat; 流里连来两条, 按群拉原消息, --once 只交出第一条, last 不越过它", async () => {
+  const msgs = [ev(849, "第一条"), ev(850, "第二条")];
+  const srv = await roomServer(() => msgs, { ws: true });
+  srv.srv.on("ws", () => setTimeout(() => srv.push(batch(...msgs)), 200));
   const dir = home(CFG);
   try {
     const w = await run(dir, srv.base, ["watch", "--once", "--timeout", "5"]);
@@ -52,6 +57,35 @@ test("长连分支: 连发两条, --once 只交出第一条, last 不越过它",
     const st = readJsonFile(join(dir, "state.json"));
     assert.equal(st.last, 849);
     assert.equal(st.heads.g1, 849);
+    const conn = srv.reqs.filter((r) => r.method === "WS");
+    assert.deepEqual(
+      conn.map((r) => r.path),
+      ["/api/v1/ctx/stream"],
+    );
+    assert.equal(conn[0].query.role, undefined);
+    assert.equal(conn[0].query.token, undefined);
+    assert.equal(conn[0].headers.authorization, "Bearer k-test");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("长连分支: 自己发的与别的群的不拉, --json 输出原样 Envelope; 下一批人发的才叫醒", async () => {
+  const mine = { ...ev(860, "我自己"), source: { id: "agent:1", name: "イデア", type: "agent" } };
+  const other = ev(861, "别的群", "user", "g9");
+  const human = ev(862, "主人说");
+  const msgs = [mine, human];
+  const srv = await roomServer(() => msgs, { ws: true });
+  srv.srv.on("ws", () => {
+    setTimeout(() => srv.push(batch(mine, other)), 150);
+    setTimeout(() => srv.push(batch(human)), 400);
+  });
+  const dir = home(CFG);
+  try {
+    const w = await run(dir, srv.base, ["watch", "--once", "--json", "--timeout", "5"]);
+    assert.equal(w.code, 0, w.stderr);
+    assert.deepEqual(JSON.parse(w.stdout.trim()), human);
+    assert.equal(pulls(srv).length, 1);
   } finally {
     await srv.close();
   }
@@ -85,10 +119,10 @@ test("重连退避: 1 秒起翻倍封顶 30 秒, 抖动加 0-50%", () => {
 
 test("长连断了按退避重连, 不退回定时拉取, 重连后照样收到", async () => {
   let n = 0;
-  const srv = await fakeServer(({ path }) => (path === "/api/v1/chat-agent/me" ? { json: ME } : undefined), { ws: true });
+  const srv = await roomServer(() => [ev(851, "重连后")], { ws: true });
   srv.srv.on("ws", (socket) => {
     if (++n === 1) return setTimeout(() => socket.destroy(), 100);
-    setTimeout(() => srv.push({ t: "ev", ev: ev(851, "重连后") }), 100);
+    setTimeout(() => srv.push(batch(ev(851, "重连后"))), 100);
   });
   const dir = home(CFG);
   try {
@@ -97,7 +131,7 @@ test("长连断了按退避重连, 不退回定时拉取, 重连后照样收到"
     assert.match(w.stdout, /#851 .*重连后/);
     assert.match(w.stderr, /秒后重连/);
     assert.equal(srv.reqs.filter((r) => r.method === "WS").length, 2);
-    assert.equal(srv.reqs.filter((r) => r.path === "/api/v1/chats/g1/messages").length, 0);
+    assert.equal(pulls(srv).length, 1, "只有被流叫醒的那一次拉, 没有定时拉取");
   } finally {
     await srv.close();
   }

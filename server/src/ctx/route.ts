@@ -15,6 +15,7 @@ import { releaseRouteByCtx } from "./topic-release";
 import { generateFace, revokeGrant } from "./grant-points";
 import { listen } from "./listen";
 import { stream } from "./stream";
+import { keyStream } from "./key-stream";
 import { handoffGet, handoffPut, register } from "./register";
 import { kbSearch } from "./kb";
 import { ctxSource } from "./mention";
@@ -129,6 +130,16 @@ function ctxCredential(req: Request, url: URL): string {
   return ws ? credentialOf(req, url) : bearerOf(req);
 }
 
+/** 群密钥只开放全局消息流 (#1195, 替代 role=chat 长连); 别的接口与认不出的 key 给 null。 */
+async function keyRoute(core: Core, req: Request, url: URL): Promise<Response | null> {
+  try {
+    return await keyStream(core, req, url, ctxCredential(req, url));
+  } catch (e) {
+    if (e instanceof ApiFail) return fail(e.status, e.message, e.code);
+    throw e;
+  }
+}
+
 /** 外接令牌认证: 过期, 吊销, 颁发账号已删都当无效。 */
 export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGrant | null> {
   const g = await core.ctx.store.bySecret(ctxCredential(req, url), req.headers.get("User-Agent"));
@@ -138,7 +149,7 @@ export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGr
 /** /api/v1/ctx/* 入口: 只认外接令牌 (hxc_), 不走接入 key 与账号登录。 */
 export async function handleCtx(core: Core, req: Request, url: URL): Promise<Response> {
   const grant = await grantOf(core, req, url);
-  if (!grant) return fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
+  if (!grant) return (await keyRoute(core, req, url)) ?? fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
   await firstUse(core, grant);
   for (const x of ROUTES) {

@@ -10,7 +10,7 @@
 
 | 接口组 | 凭证 |
 | --- | --- |
-| `/api/v1/ctx/*` (给外部 Agent) | `Authorization: Bearer hxc_...` (外接令牌); 只有 WS 握手 (`/ctx/listen` 带 `Upgrade: websocket`) 可用 `?token=hxc_...`, 其余接口带查询串令牌一律 401 |
+| `/api/v1/ctx/*` (给外部 Agent) | `Authorization: Bearer hxc_...` (外接令牌); 只有 WS 握手 (`/ctx/listen` 与 `/ctx/stream` 带 `Upgrade: websocket`) 可用 `?token=hxc_...`, 其余接口带查询串令牌一律 401; `GET /ctx/stream` 也认群密钥 (#1195, 见下) |
 | `/api/v1/ctx-grants`, `/api/v1/ctx-filters` (设置页) | 账号登录的访问令牌 `hxa_...` (主人或子号, 各管各的); 接入 key 403; 外接令牌不是登录凭证, 401 |
 
 - 令牌只存 sha256, 明文只在颁发时返回一次。前 `prefix` 位用于列表展示。
@@ -117,6 +117,10 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 | `limit` | 默认 50, 上限 200, 取最新的, 结果按时间升序 |
 
 先过滤再匹配: 被 `mask` 的正文只匹配占位文本, 被 `redact` 的部分搜不到, 被 `drop` 的消息不存在。json: `CtxSearch` = `{q?, messages, cursor?, omitted?}`。
+
+### 群密钥订 `GET /api/v1/ctx/stream` (#1195)
+
+`/ctx/*` 里只有全局消息流也认群密钥 (定时巡群的云 Agent 的 key, 要 `events:read`), 替代已废弃的 `/api/v1/stream?role=chat`; 别的 `/ctx` 接口用群密钥一律 401。订阅身份就是这把 key, 不另造外接令牌: 可读的群是 key 的读群白名单 (`channels`, 通配同 `GET /chats/{群}/messages`), 不过外接令牌的过滤器, 议题范围与读防护; `room=` 指定白名单外的群 403。WS (`Authorization: Bearer <key>`, 握手也可 `?token=`) 与 `?wait=` 长轮询, 游标, gap, 帧与回应同外接令牌; `mentionsMe` 是结构化 @ 了这把 key (`agent:<keyId>`, @全体 不算) 且不是它自己发的, 所以 `mention=1` 就是它的 "只等 @ 我" 预设。只推消息批, 不推派活状态 (`ctx_op` / `ctx_op_snap`) 与 ask 回复 (`ctx_ask`)。订阅与每条判定过同一组切点 `ctx.stream.subscribe` / `ctx.stream.match` (入参 `key` 是 `ChatAgentMe`, `grant` 不给, `uid` 是颁发人), 投递是同一个 `StreamHub`。WS 连着时这把 key 在白名单里的群的 `presence.listening` 里 (同 role=chat), 主人改群资料或插件更新时照样收 `guide` / `plugin_update` 帧, 但不再收 role=chat 的 `ev` 帧。吊销跟着 key: 删 key (含轮换) 立刻断开 (4401), 长轮询回 401; 过期与白名单变动在订阅 60 秒缓存过期时按 key 此刻的状态重算, 白名单不再允许这个订阅就断开。hxaioa 0.9.36 起 `watch` 与 `next --wait` 用它 (收到批后按群用 `GET /chats/{群}/messages?since=` 拉原样消息, 输出不变)。
 
 ### `/api/v1/ctx/listen` = `/ctx/stream` 的触发预设 (#1195)
 

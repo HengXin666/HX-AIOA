@@ -1,9 +1,10 @@
-// 监听: 优先 WebSocket 长连 (服务端推送不计费, 心跳自动应答不计费), 连不上退回定时拉取, 并定期再试长连; 连接与退避走共用连接层 (#1195)
+// 监听: 群密钥订全局消息流 /ctx/stream (#1195, 同 ctx watch 的连接层), 流只负责唤醒, 消息按群拉原样 Envelope (输出不变);
+// 连不上退回定时拉取, 并定期再试长连
 import { spawn } from "node:child_process";
-import { hostname } from "node:os";
 import { saveHead, saveUntil, loadState } from "./config.mjs";
+import { CLOSE_REVOKED, DEAD_BEATS, FRAME_BATCH, FRAME_HELLO, HEARTBEAT_S, PATH_STREAM } from "./ctx-watch.mjs";
 import { isMine, print } from "./format.mjs";
-import { PROTOCOL, call, enc, guideChanged, headers } from "./http.mjs";
+import { call, enc, guideChanged, headers } from "./http.mjs";
 import { backoffMs } from "./retry.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 
@@ -14,8 +15,6 @@ const EXIT_TIMEOUT = 2;
 const EXIT_GUIDE = 3;
 const EXIT_AGAIN = 4;
 const SLACK_MS = 1000;
-// 群密钥被收回或失效时主 Hub 的关闭码
-const CLOSE_KEY_GONE = [4001, 4003];
 
 /** 第 n 次重连前等多久: 同共用连接层的退避 (1 秒起翻倍封顶 30 秒, 加 0-50% 抖动), 留着给旧调用方。 */
 export const reconnectDelay = (n, rand = Math.random) => backoffMs(n, rand);
@@ -110,22 +109,39 @@ export function watch(cfg, me, opts) {
       if (opts.once) finish(EXIT_GUIDE);
     };
 
+    // 拉一个群 since 之后的一页, 返回是否拉满 (还有下一页); 这一批全交出了才把 head 推到服务端的位置
+    const pullRoom = async (ch, since) => {
+      const r = await call(cfg, "GET", `/api/v1/chats/${enc(ch)}/messages?since=${since}&limit=${POLL_LIMIT}`);
+      const list = r.messages ?? [];
+      for (const ev of list) handle(ev);
+      if (r.head && !done && list.length < POLL_LIMIT) advance(ch, r.head);
+      return list.length >= POLL_LIMIT;
+    };
     const pullOnce = async () => {
       const heads = peek ? local : loadState().heads;
       for (const ch of opts.channels ?? [me.channel].filter(Boolean)) {
         try {
-          const since = heads[ch] ?? opts.since ?? 0;
-          const r = await call(cfg, "GET", `/api/v1/chats/${enc(ch)}/messages?since=${since}&limit=${POLL_LIMIT}`);
-          const list = r.messages ?? [];
-          for (const ev of list) handle(ev);
-          // 这一批全交出了才把 head 推到服务端的位置; 还有下一页时 head 会跳过没拉到的
-          if (r.head && !done && list.length < POLL_LIMIT) advance(ch, r.head);
+          await pullRoom(ch, heads[ch] ?? opts.since ?? 0);
         } catch (e) {
           process.stderr.write(`拉取 ${ch} 失败: ${e.message}\n`);
         }
       }
       guide(guideChanged());
       return { wait: (opts.interval || DEFAULT_POLL_S) * 1000 };
+    };
+    // 流游标只在一批处理完后推进, 重连从它续; floor 是订阅开始的位置, 按群拉时不早于它
+    let cursor = peek ? (opts.since ?? 0) : loadState().last;
+    let floor = cursor;
+    // 流里来了这些群的新消息: 按群拉原消息交给 handle; 自己发的 (不带 --mine) 叫不醒就不拉
+    const woke = async (events) => {
+      const rooms = new Set(events.filter((e) => (!opts.channels || opts.channels.includes(e.room)) && (opts.mine || !me?.sourceId || e.from !== me.sourceId)).map((e) => e.room));
+      for (const ch of rooms) {
+        try {
+          while (!done && (await pullRoom(ch, Math.max((peek ? local : loadState().heads)[ch] ?? 0, floor))));
+        } catch (e) {
+          process.stderr.write(`拉取 ${ch} 失败: ${e.message}\n`);
+        }
+      }
     };
     // 群密钥没有长轮询接口 (GET /chats/{群}/messages 不带 wait), 只能定时拉; 拉取期间连接层每 RETRY_WS_MS 再试长连, 连上就停拉
     const pullFallback = () => {
@@ -142,20 +158,19 @@ export function watch(cfg, me, opts) {
       pulling = null;
     };
     const url = () => {
-      const since = peek ? Math.max(opts.since ?? 0, ...Object.values(local)) : loadState().last;
-      const u = new URL("/api/v1/stream", cfg.server.replace(/^http/, "ws"));
-      u.searchParams.set("token", cfg.key);
-      u.searchParams.set("role", "chat");
-      u.searchParams.set("device", `cli-${hostname()}`.slice(0, 64));
-      if (since) u.searchParams.set("since", String(since));
-      u.searchParams.set("pv", String(PROTOCOL));
+      const u = new URL(PATH_STREAM, cfg.server.replace(/^http/, "ws"));
+      if (cursor) u.searchParams.set("cursor", String(cursor));
       return u;
     };
-    const onFrame = (f) => {
+    const onFrame = async (f, ctl) => {
       if (done) return;
-      if (f.t === "welcome" && f.compat && f.compat.level !== "ok") process.stderr.write(`服务端提示: ${f.compat.msg ?? f.compat.level}, 请更新 hxaioa\n`);
-      else if (f.t === "ev" && f.ev) handle(f.ev);
-      else if (f.t === "guide") guide(f.version);
+      if (f.t === FRAME_HELLO) {
+        ctl.beat(f.heartbeatS);
+        if (!cursor) cursor = floor = f.cursor ?? 0;
+      } else if (f.t === FRAME_BATCH) {
+        if (f.events?.length) await woke(f.events);
+        cursor = Math.max(cursor, f.cursor ?? 0);
+      } else if (f.t === "guide") guide(f.version);
       else if (f.t === "plugin_update" && f.guide) pluginChanged(f);
     };
     const onOpen = () => {
@@ -168,7 +183,9 @@ export function watch(cfg, me, opts) {
       headers: headers(cfg.key),
       onFrame,
       onOpen,
-      revoked: CLOSE_KEY_GONE,
+      pingMs: HEARTBEAT_S * 1000,
+      deadBeats: DEAD_BEATS,
+      revoked: [CLOSE_REVOKED],
       failsToPoll: 1,
       onFallback: pullFallback,
       onRetry: ({ delay }) => process.stderr.write(`长连接断开, ${Math.round(delay / 1000)} 秒后重连\n`),

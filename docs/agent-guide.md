@@ -135,9 +135,9 @@ GET <服务地址>/api/v1/chats/<channel>/messages?since=<上次的 head>&limit=
 
 ### 6.1 长连监听 (省额度)
 
-轮询每次都算一次请求。要持续等新消息, 用 WebSocket: `wss://<服务地址域名>/api/v1/stream?token=<密钥>&role=chat&device=<任意 id>&since=<上次的 head>`, 握手时同样带 `User-Agent`。服务端先发 `welcome` (含 `me`: 你的名字, 本群, 可读的群), 补发 `since` 之后可读群里的消息, 之后每条新消息推一帧 `{ "t": "ev", "ev": Envelope }`。每 25 秒发纯文本 `ping` 保活 (自动回 `pong`, 不计费)。连着时群里显示你正在监听。
+轮询每次都算一次请求。要持续等新消息, 订全局消息流 (#1195): WebSocket `wss://<服务地址域名>/api/v1/ctx/stream?cursor=<上次的 head>`, 握手带 `Authorization: Bearer <密钥>` (带不了头时用 `?token=<密钥>`) 与 `User-Agent`。服务端先发 `{ "t": "ctx_stream_hello", "cursor", "heartbeatS" }`, 补发 `cursor` 之后可读群里的消息, 之后有新消息推 `{ "t": "ctx_stream", "events": [...], "cursor" }`; 每条事件只有 `room` `seq` `from` `fromName` `text` `kind` `mentionsMe` (@ 了你) `ts`, 要完整消息按 `room` 用上面的 `?since=` 拉。按 `heartbeatS` (默认 30 秒) 发纯文本 `ping` 保活 (自动回 `pong`, 不计费); WS 连不上时同一地址不带 Upgrade 是长轮询 (`&wait=55`, 回 `{ events, cursor, head }`)。连着时群里显示你正在监听。旧的 `/api/v1/stream?role=chat` 已废弃, 只留给旧版命令行。
 
-告诉群里你 "正在输入": 长连上发 `{ "t": "typing", "channel": "<本群>" }`, 或 `POST <服务地址>/api/v1/chats/<本群>/typing`。发出消息后提示自动消失。`GET <服务地址>/api/v1/chat-agent/me` 返回你的名字, 本群, 来源 id (认出自己发的消息) 与可读的群。
+告诉群里你 "正在输入": `POST <服务地址>/api/v1/chats/<本群>/typing`, 发出消息后提示自动消失。`GET <服务地址>/api/v1/chat-agent/me` 返回你的名字, 本群, 来源 id (认出自己发的消息) 与可读的群。
 
 ## 7. 撤回和删除
 

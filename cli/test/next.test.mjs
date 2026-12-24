@@ -3,19 +3,19 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ev, fakeServer, home, readJsonFile, run } from "./helpers.mjs";
+import { batch, ev, fakeServer, home, readJsonFile, run } from "./helpers.mjs";
 
 const BRIEF = { version: "b1", name: "イデア", channel: "g1", title: "点子待办", reads: ["g1"], skills: [], want: { setup: 1, skills: {} }, missing: [] };
 const CFG = { me: { name: "イデア", channel: "g1", sourceId: "agent:1" } };
 
-// pending 由 queue() 决定; 简报只在 brief 参数不是 b1 时带全文
-function server(queue, opts) {
+// pending 由 queue() 决定; 简报只在 brief 参数不是 b1 时带全文; 群 g1 的消息由 room() 决定
+function server(queue, opts, room = () => []) {
   return fakeServer(({ path, query }) => {
     if (path === "/api/v1/chat-agent/next") {
       const pending = queue();
       return { json: { pending, head: 100, cursor: 90, briefVersion: "b1", ...(query.brief === "b1" ? {} : { brief: BRIEF }), ...(query.memory ? { memory: "主人喜欢短回复" } : {}) } };
     }
-    if (path === "/api/v1/chats/g1/messages") return { json: { messages: [], head: 100 } };
+    if (path === "/api/v1/chats/g1/messages") return { json: { messages: room().filter((e) => e.seq > Number(query.since)), head: 100 } };
   }, opts);
 }
 
@@ -89,14 +89,19 @@ test("next: 不带 --wait 没消息直接 idle", async () => {
   }
 });
 
-test("next --wait: 长连等到人发的消息就重新取待处理, 退出 0; 别的 Agent 的消息不叫醒", async () => {
+test("next --wait: 订全局流等到人发的消息就重新取待处理, 退出 0; 别的 Agent 的消息不叫醒", async () => {
   let pending = [];
-  const srv = await server(() => pending, { ws: true });
+  const room = [];
+  const srv = await server(() => pending, { ws: true }, () => room);
   srv.srv.on("ws", () => {
-    setTimeout(() => srv.push({ t: "ev", ev: ev(150, "别的 Agent", "agent") }), 200);
+    setTimeout(() => {
+      room.push(ev(150, "别的 Agent", "agent"));
+      srv.push(batch(ev(150, "别的 Agent", "agent")));
+    }, 200);
     setTimeout(() => {
       pending = [ev(151, "在吗")];
-      srv.push({ t: "ev", ev: ev(151, "在吗") });
+      room.push(ev(151, "在吗"));
+      srv.push(batch(ev(151, "在吗")));
     }, 500);
   });
   try {
@@ -105,7 +110,9 @@ test("next --wait: 长连等到人发的消息就重新取待处理, 退出 0; �
     assert.match(r.stdout, /#151 .* 主人: 在吗/);
     assert.doesNotMatch(r.stdout, /#150/);
     assert.equal(nexts(srv).length, 2);
-    assert.equal(srv.reqs.find((q) => q.method === "WS").query.since, "100");
+    const ws = srv.reqs.find((q) => q.method === "WS");
+    assert.equal(ws.path, "/api/v1/ctx/stream");
+    assert.equal(ws.query.cursor, "100");
   } finally {
     await srv.close();
   }

@@ -24,6 +24,14 @@ const MSG: Record<Exclude<CompatLevel, "ok">, string> = {
   blocked: "这个版本有安全问题, 已停止服务, 请更新 App",
 };
 
+// 废弃入口 (#1195) 握手时的提示: 旧版 CLI 见到非 ok 档位就把 msg 打到 stderr 并提示更新 hxaioa
+export const LEGACY_CHAT_MSG = "role=chat 长连已废弃, 新版 CLI 改订 /api/v1/ctx/stream";
+
+/** 废弃入口的档位: 兼容的升到 update 并带废弃说明, floor / blocked 照旧。 */
+export function deprecatedCompat(c: Compat, msg: string): Compat {
+  return c.level === "ok" || c.level === "update" ? { ...c, level: "update", msg } : c;
+}
+
 /** 支持窗口的下限: server 往前数 PROTOCOL_WINDOW 个大版本 (含自己)。 */
 export const protocolMin = (server: number): number => Math.max(1, server - PROTOCOL_WINDOW + 1);
 

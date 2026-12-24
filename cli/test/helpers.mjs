@@ -79,3 +79,11 @@ export function run(dir, server, args, env = {}, stdin) {
 }
 
 export const ev = (seq, text, type = "user", channel = "g1") => ({ seq, ts: 1_700_000_000_000 + seq, channel, kind: "event", source: { id: `${type}:${seq}`, name: type === "user" ? "主人" : "别人", type }, data: { title: text } });
+
+/** 全局消息流 (/ctx/stream) 的一批: 每条消息只带唤醒要的字段, 群密钥的 watch 收到后按群拉原消息。 */
+export const batch = (...evs) => ({
+  t: "ctx_stream",
+  events: evs.map((e) => ({ cursor: e.seq, seq: e.seq, room: e.channel, roomTitle: e.channel, from: e.source.id, fromName: e.source.name, text: e.data.title, mentionsMe: false, kind: "text", ts: e.ts })),
+  cursor: evs.at(-1)?.seq ?? 0,
+  head: evs.at(-1)?.seq ?? 0,
+});

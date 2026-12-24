@@ -47,6 +47,10 @@ export type CtxStreamFilter = {
   agents?: string[];
 };
 
+// 群密钥也能订本流 (#1195): 订阅身份 id 是 key:<keyId>, 范围是这把 key 的读群白名单, 不另造外接令牌
+export const CTX_STREAM_KEY_PREFIX = "key:";
+export const ctxStreamKeyId = (keyId: string) => CTX_STREAM_KEY_PREFIX + keyId;
+
 // /ctx/listen 是本流的 "触发" 预设 (#1195): 订阅条件固定只要 @ 我, 再过 agent.trigger.fire 且没被桥接接走才送, 帧与回应保持触发包旧形状
 export const CTX_LISTEN_PRESET: CtxStreamFilter = { mentionOnly: true };
 

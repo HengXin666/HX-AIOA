@@ -19,7 +19,7 @@ import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postIn
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { turnSettled } from "./receipt";
 import { topicReach } from "./topic-scope";
-import { StreamHub } from "./stream";
+import { StreamHub } from "./stream-hub";
 import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";

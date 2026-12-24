@@ -11,7 +11,11 @@ const USED_GAP = 10 * 60_000;
 export class Registry {
   private readonly rate = new Map<string, { minute: number; count: number }>();
 
-  constructor(private readonly sql: SqlStorage) {
+  // onDelete: 删 key 后要断开的 (#1195: 用这把 key 订的全局流)
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly onDelete: (id: string) => void = () => {},
+  ) {
     sql.exec("CREATE TABLE IF NOT EXISTS apikey (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS source (id TEXT PRIMARY KEY, body TEXT NOT NULL)");
   }
@@ -66,7 +70,9 @@ export class Registry {
   }
 
   deleteKey(id: string): boolean {
-    return this.sql.exec("DELETE FROM apikey WHERE id = ?", id).rowsWritten > 0;
+    const gone = this.sql.exec("DELETE FROM apikey WHERE id = ?", id).rowsWritten > 0;
+    if (gone) this.onDelete(id);
+    return gone;
   }
 
   // webhook 签名密钥由服务端 secret 派生, 不落库
