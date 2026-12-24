@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.KitLoading
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val PATH = "api/v1/cf/usage"
+private const val PATH = ApiPaths.PATH_CF_USAGE
 private const val WARN = 0.8f
 // 用到一半算留意, 到 WARN 算严重
 private const val CF_HALF = 0.5f

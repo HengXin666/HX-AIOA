@@ -2,10 +2,11 @@
 // 连不上退回定时拉取, 并定期再试长连
 import { spawn } from "node:child_process";
 import { saveHead, saveUntil, loadState } from "./config.mjs";
-import { CLOSE_REVOKED, DEAD_BEATS, FRAME_BATCH, FRAME_HELLO, HEARTBEAT_S, PATH_STREAM } from "./ctx-watch.mjs";
+import { CLOSE_REVOKED, DEAD_BEATS, FRAME_BATCH, FRAME_HELLO, HEARTBEAT_S } from "./ctx-watch.mjs";
 import { isMine, print } from "./format.mjs";
 import { call, enc, guideChanged, headers } from "./http.mjs";
 import { backoffMs } from "./retry.mjs";
+import { PATH_CTX_STREAM as PATH_STREAM } from "./paths.gen.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 
 const RETRY_WS_MS = 60_000;

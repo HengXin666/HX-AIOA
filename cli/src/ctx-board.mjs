@@ -4,9 +4,10 @@
 //   POST /api/v1/ctx/board {items}     要 send, 只写自己那组 (派活方按令牌盖章), 没有删除
 import { ApiError } from "./http.mjs";
 import { parseAfter } from "./todo.mjs";
+import { PATH_CTX_BOARD as PATH_BOARD } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/todo-board.ts PATH_CTX_BOARD / BOARD_STATES
-export const PATH_BOARD = "/api/v1/ctx/board";
+export { PATH_BOARD };
 const STATES = ["open", "doing", "hold", "done"];
 const LABEL = { open: "待进行", doing: "进行中", hold: "挂起", done: "已完成" };
 const HINT = "用法: hxaioa ctx board [--mine] [--json] | ctx board set <id> [标题] [--state doing|done|open|hold] [--who 谁在做] [--link https://...] [--note 说明] [--repo o/r --issue N] [--after 同群待办 id,id]";

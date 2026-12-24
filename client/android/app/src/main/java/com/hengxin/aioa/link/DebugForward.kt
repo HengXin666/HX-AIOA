@@ -3,6 +3,7 @@ package com.hengxin.aioa.link
 import android.content.Context
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -29,7 +30,7 @@ object DebugForward {
     private const val KEEP_LINES = 300
     private const val TRIM_AT_BYTES = 48 * 1024L
     private const val MAX_FORWARD_LINES = 40
-    private const val MESSAGES = "api/v1/messages"
+    private const val MESSAGES = ApiPaths.PATH_MESSAGES
     private const val HTTP_FAIL = 400
     private val FAIL_WORDS = listOf("断", "失败", "已死", "错误")
     private val lock = Any()

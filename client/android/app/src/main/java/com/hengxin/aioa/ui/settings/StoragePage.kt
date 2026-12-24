@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitError
 import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.KitConfirm
@@ -42,8 +43,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private const val FILES_API = "api/v1/files"
-private const val SETTINGS_API = "api/v1/settings"
+private const val FILES_API = ApiPaths.PATH_FILES
+private const val SETTINGS_API = ApiPaths.PATH_SETTINGS
 private const val KEY_STORAGE = "storage"
 private const val STORE_R2 = "r2"
 private const val STORE_CFD = "cfd"
@@ -56,7 +57,7 @@ private const val MODE_ALL_CFD = "all-cfd"
 private const val MODE_SPLIT = "split"
 private const val MODE_ALL_R2 = "all-r2"
 private val STORE_LABELS = listOf(STORE_R2 to "R2", STORE_CFD to "Drive")
-private const val MIGRATE_API = "api/v1/files/migrate"
+private const val MIGRATE_API = ApiPaths.PATH_FILES_MIGRATE
 private const val MIGRATE_POLL_MS = 3000L
 private val COLD_DAYS = listOf(0, 30, 90, 180)
 

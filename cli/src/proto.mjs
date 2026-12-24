@@ -1,28 +1,13 @@
 // 协议常量与版本算法的命令行副本: 命令行是 .mjs 不能直接 import ts
 // 来源 protocol/src/v1/agent-skill.ts 与 plugin-todo.ts, 改协议时两边一起改
-export const API = "/api/v1";
+// 路径常量来自生成的 paths.gen.mjs (pnpm run gen:paths), 不再手抄
+import { API_V1 as API, PATH_AGENT_NEXT, PATH_AGENT_DONE, PATH_AGENT_TRIGGER, PATH_AGENT_ME, PATH_AGENT_PLAN, PATH_MESSAGES, PATH_FILES, PATH_FILE_COMMIT, PATH_CTX_FILES, PATH_CTX_FILE_COMMIT, PATH_PLUGIN_ACTIONS, PATH_CTX_PLUGIN_ACTIONS, PATH_FEED_SIGNALS } from "./paths.gen.mjs";
+export { API, PATH_AGENT_NEXT, PATH_AGENT_DONE, PATH_AGENT_TRIGGER, PATH_AGENT_ME, PATH_AGENT_PLAN, PATH_MESSAGES, PATH_FILES, PATH_FILE_COMMIT, PATH_CTX_FILES, PATH_CTX_FILE_COMMIT, PATH_PLUGIN_ACTIONS, PATH_CTX_PLUGIN_ACTIONS, PATH_FEED_SIGNALS };
 export const CORE_SKILL = "hx-aioa";
 export const HEADER_SKILL = "X-Aioa-Skill";
 export const HEADER_SKILL_WANT = "X-Aioa-Want";
-export const PATH_AGENT_NEXT = `${API}/chat-agent/next`;
-export const PATH_AGENT_DONE = `${API}/chat-agent/done`;
-export const PATH_AGENT_TRIGGER = `${API}/chat-agent/trigger`;
-export const PATH_AGENT_ME = `${API}/chat-agent/me`;
-// 来源 protocol/src/v1/agent-plan.ts
-export const PATH_AGENT_PLAN = `${API}/chat-agent/plan`;
 // 来源 protocol/src/v1/trigger.ts
 export const TRIGGER_TZ_MAX = 64;
-export const PATH_MESSAGES = `${API}/messages`;
-// 文件 (#1033 片3): 群密钥按 channel 登记, 外接令牌按 room 登记; 两步传与分片提交同 Web
-export const PATH_FILES = `${API}/files`;
-export const PATH_FILE_COMMIT = `${PATH_FILES}/{id}/commit`;
-export const PATH_CTX_FILES = `${API}/ctx/files`;
-export const PATH_CTX_FILE_COMMIT = `${PATH_CTX_FILES}/{id}/commit`;
-// 来源 protocol/src/v1/plugin-actions.ts (#1170)
-export const PATH_PLUGIN_ACTIONS = `${API}/plugin-actions`;
-export const PATH_CTX_PLUGIN_ACTIONS = `${API}/ctx/plugin-actions`;
-// 来源 protocol/src/v1/feed-signal.ts
-export const PATH_FEED_SIGNALS = `${API}/feed/signals`;
 // 来源 protocol/src/v1/topic.ts (#830)
 export const TOPIC_STATUS_TEXT = { open: "进行中", done: "已结", dropped: "放弃" };
 export const TOPIC_FIELD_TEXT = { title: "标题", goal: "目标", now: "现在", story: "来龙去脉", conclusion: "结论", refs: "引用", links: "关联", status: "状态" };

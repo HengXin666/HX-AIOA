@@ -91,20 +91,22 @@ export function pluginParam(path: string, m: RegExpExecArray): string {
   return decodeURIComponent(m[at] ?? "");
 }
 import { toMsgFrame } from "./sockets";
+import { RouteTable, compilePath } from "./route-table";
 
-const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...EDIT_ROUTES, ...MSG_PIN_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES, ...DISPATCH_STATS_ROUTES, ...RECEIPT_STATS_ROUTES];
+/** 内核路由表 (不含插件路由), 单测核对注册表分桶与整表顺序扫命中一致。 */
+export const ROUTES: readonly Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...EDIT_ROUTES, ...MSG_PIN_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES, ...DISPATCH_STATS_ROUTES, ...RECEIPT_STATS_ROUTES];
 // 内核路由 + 服务端插件的路由 (门控已由插件宿主包好); 每个 Hub 算一次
-const routesOf = new WeakMap<Core, Route[]>();
-function routes(core: Core): Route[] {
-  let r = routesOf.get(core);
-  if (!r) routesOf.set(core, (r = [...ROUTES, ...core.l2a.routes()]));
-  return r;
+const tableOf = new WeakMap<Core, RouteTable<Route>>();
+function table(core: Core): RouteTable<Route> {
+  let t = tableOf.get(core);
+  if (!t) tableOf.set(core, (t = new RouteTable([...ROUTES, ...core.l2a.routes()])));
+  return t;
 }
-const HOOK_RE = new RegExp(`^${PATH_HOOKS}/([^/]+)/([^/]+)$`);
+const HOOK_RE = compilePath(`${PATH_HOOKS}/{source}/{secret}`);
 // 云 Agent 回调是公开路由: 不认 bearer, 由插件自己验签 (X-Webhook-Signature)
-const CLOUD_AGENT_HOOK_RE = new RegExp(`^${PATH_CLOUD_AGENT_HOOK.replace("{id}", "([^/]+)")}$`);
+const CLOUD_AGENT_HOOK_RE = compilePath(PATH_CLOUD_AGENT_HOOK);
 // hxoad 推送同理: 不认 bearer, hxoa 插件按接入验签 (X-Hxoa-Signature)
-const HXOA_PUSH_RE = new RegExp(`^${PATH_HXOA_PUSH.replace("{id}", "([^/]+)")}$`);
+const HXOA_PUSH_RE = compilePath(PATH_HXOA_PUSH);
 
 export async function principalOf(core: Core, req: Request, url: URL): Promise<Principal | null> {
   const cred = credentialOf(req, url);
@@ -156,10 +158,9 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));
     if (!who.owner && !core.registry.allow(who.key)) return await early(req, rateLimited(fail(429, ERR_RATE, CODE_RATE_LIMITED)));
     if (!url.pathname.startsWith(API_V1) && !url.pathname.startsWith(PATH_AGENT_GUI)) return (await legacy(core, req, url, who)) ?? fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
-    for (const r of routes(core)) {
-      if (r.method !== req.method) continue;
-      const m = r.re.exec(url.pathname);
-      if (!m) continue;
+    const hit = table(core).find(req.method, url.pathname);
+    if (hit) {
+      const { route: r, m } = hit;
       core.meter?.relabel(`${r.method} ${r.path}`);
       // 插件路由 (#1191): {plugin} 或 plugin-view/{id} 的那一段就是插件 id, 整个入口记在它名下
       const pid = r.plugin ?? pluginParam(r.path, m);

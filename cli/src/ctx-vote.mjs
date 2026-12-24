@@ -5,8 +5,9 @@
 //   GET  /api/v1/ctx/events/seq/:seq/poll                                                       回 { seq, poll }
 //   poll: { question, multi, by, options: [{ text, users: [{ id, name }] }] }; 谁能发起 / 投由服务端定
 import { ApiError } from "./http.mjs";
+import { PATH_CTX_POLLS as PATH_POLLS } from "./paths.gen.mjs";
 
-export const PATH_POLLS = "/api/v1/ctx/polls";
+export { PATH_POLLS };
 export const pathPoll = (seq) => `/api/v1/ctx/events/seq/${seq}/poll`;
 const HINT = `用法: hxaioa ctx vote create <群> <问题> <选项1> <选项2> [...] [--multi] [--topic id] [--reply seq]
        hxaioa ctx vote cast <seq> <选项号...> | --off     (选项号从 1 起; 多选可写多个; --off 撤回)

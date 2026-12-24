@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.chat
 import android.content.Context
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.SeenItem
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.Unread
@@ -42,7 +43,7 @@ class ChatHistory(private val context: Context) {
         const val GET = "GET"
         const val DELETE = "DELETE"
         const val MESSAGES = "messages"
-        const val EVENTS_SEQ = "api/v1/events/seq"
+        const val EVENTS_SEQ = ApiPaths.PATH_EVENTS_BY_SEQS
         const val QUERY_BEFORE = "before"
         const val QUERY_LIMIT = "limit"
         const val QUERY_MODE = "mode"

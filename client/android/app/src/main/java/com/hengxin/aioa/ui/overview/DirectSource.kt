@@ -11,6 +11,7 @@ import com.hengxin.aioa.kit.applyDiff
 import com.hengxin.aioa.kit.routeOrder
 import com.hengxin.aioa.kit.sortRows
 import com.hengxin.aioa.kit.sseParse
+import com.hengxin.aioa.proto.ApiPaths
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +37,7 @@ private const val PREFS = "overview"
 private const val KEY_TOKEN = "token"
 private const val KEY_SNAP = "snap"
 private const val KEY_LAST = "last"
-private const val PATH_OVERVIEW_TOKEN = "api/v1/overview/token"
+private const val PATH_OVERVIEW_TOKEN = ApiPaths.PATH_OVERVIEW_TOKEN
 private const val RENEW_MS = 600_000L
 private const val STALL_S = 70L
 private const val BACKOFF_MIN_MS = 2_000L

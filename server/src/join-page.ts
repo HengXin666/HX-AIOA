@@ -3,9 +3,10 @@ import { agentSetupPage } from "./agent-setup-page";
 import { baseOf } from "./api-rooms";
 import { GET } from "./constants";
 import type { Core } from "./core";
+import { compilePath } from "./route-table";
 
 const RELEASES = "https://github.com/HengXin666/HX-AIOA/releases/latest";
-const PAGE_RE = new RegExp(`^${PATH_JOIN_PAGE.replace("{code}", "([^/]+)")}$`);
+const PAGE_RE = compilePath(PATH_JOIN_PAGE);
 const HTML = "text/html; charset=utf-8";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

@@ -1,9 +1,9 @@
 // hxaioa ctx grant (#1241): 带 register 的令牌管自己接进来的子接入 (服务端切点 agent.grant.delegate): 列出, 改名字 / 范围 / 权限
 import { ApiError, call, enc } from "./http.mjs";
 import { PATH_CTX } from "./ctx-listen.mjs";
+import { PATH_CTX_CHILDREN as PATH_GRANTS } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/agent-handoff.ts PATH_CTX_CHILDREN / PATH_CTX_CHILD
-const PATH_GRANTS = `${PATH_CTX}/grants`;
 export const GRANT_USAGE = `用法:
   hxaioa ctx grant ls [--json]
   hxaioa ctx grant set <令牌 id> [--name 名字] [--scope room:<群>[#议题] | project:j:.. | domain:d:.. | workspace:w:..] [--perms read,send,...] [--json]

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.AioaColors
 import com.hengxin.hxui.GlassGlyph
@@ -38,7 +39,7 @@ import java.util.Locale
 
 // GitHub Actions 额度 (#766): 与 Web 的 GhQuotaPage 同一个接口; 服务端缓存 1 小时, 这里只在打开时取, 不轮询
 const val GH_QUOTA_TITLE = "GitHub 额度"
-private const val PATH = "api/v1/github/quota"
+private const val PATH = ApiPaths.PATH_GITHUB_QUOTA
 private const val CACHE = "gh-quota"
 // ResPins.kt 已有同包 internal PCT (100.0), 这里换名免得冲突
 private const val GH_PCT = 100

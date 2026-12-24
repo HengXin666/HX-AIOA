@@ -295,6 +295,8 @@
   "registered": {
     "server/src/event-text.ts": "写死: 由 legacy.ts 拆出改名 (#1194 H7 第 5 块), 只有事件与纯文本互转的纯函数, 没有用户可见或插件可改的行为",
     "server/src/accounts/adopt-avatar.ts": "写死: 由 legacy-avatar.ts 改名 (#1194 H7 第 5 块), 启动时把设置里的旧主人头像搬到账号上, 逻辑未改, 由 startup-migrations.ts 的 MIGRATIONS 账本调用",
+    "cli/src/paths.gen.mjs": "写死: gen:paths 从协议生成的路径常量表 (#1194 H7 第 4 块), 只有常量没有行为, 改协议后 pnpm run gen:paths 重生成",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ApiPaths.kt": "写死: gen:paths 从协议生成的路径常量表 (#1194 H7 第 4 块), 只有常量没有行为, 改协议后 pnpm run gen:paths 重生成",
     "cli/src/retry.mjs": "写死: 重连退避加抖动的纯函数 (#1166), 只有等待时长, 没有用户可见或插件可改的行为",
     "cli/src/stream-link.mjs": "写死: 收消息共用连接层 (#1195 H8), 只有建连, 心跳, 退避重连与 WS 不通时的拉取循环, 收什么由服务端切点 (ctx.stream.subscribe / ctx.stream.match / agent.trigger.fire) 决定, 无用户可见或插件可改的判定",
     "server/src/github/hook-fresh.ts": "写死: 定时同步要不要出网的内部判断 (#1190), 只记 webhook 与全量时间, 没有用户可见或插件可改的行为",
@@ -596,7 +598,8 @@
     "server/src/startup-migrations.ts": "写死: Hub 启动一次性迁移的顺序表 (#1194), 每段是旧数据升级, 没有用户可见或插件可改的行为",
     "server/src/legacy-use.ts": "写死: #1195 旧收消息入口 (next/done/trigger, role=chat) 的调用计量, 只记不改任何行为, 主人只读; 旧入口下线时随之删除",
     "server/src/ctx/children.ts": "agent.grant.delegate",
-    "cli/src/ctx-grant.mjs": "agent.grant.delegate"
+    "cli/src/ctx-grant.mjs": "agent.grant.delegate",
+    "server/src/route-table.ts": "写死: 路由分发机制 (路径模板编译与分桶查找), 不是可定制的业务行为, 命中结果与整表顺序扫一致"
   },
   "raise": {
     "路由常量": {

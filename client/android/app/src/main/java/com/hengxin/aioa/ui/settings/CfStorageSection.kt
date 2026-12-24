@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 // CF 存储: R2/KV/D1 的大小与本期用量对照免费额度, 下面列出每个桶/库; 服务端缓存 5 分钟
-private const val PATH = "api/v1/cf/storage"
+private const val PATH = ApiPaths.PATH_CF_STORAGE
 private const val UNIT_BYTES = "B"
 private const val WARN = 0.8f
 private val KIND_LABEL = mapOf("r2" to "R2", "kv" to "KV", "d1" to "D1")
