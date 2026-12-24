@@ -1,0 +1,16 @@
+{
+  "note": "超 500 行的存量文件, 只许变短 (tools/check-lines.mjs)",
+  "files": {
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/ChatGroups.kt": 512,
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentConnect.kt": 545,
+    "client/web/src/ui/chat-view/dev-harness.tsx": 529,
+    "protocol/src/v1/ctx.ts": 616,
+    "protocol/src/v1/feed.ts": 557,
+    "server/src/cloud-agent/service.ts": 533,
+    "server/src/ctx/service.ts": 524,
+    "server/src/ctx/store.ts": 509,
+    "server/src/hub.ts": 517,
+    "server/test/cloud-agent.test.ts": 505,
+    "server/test/ctx-bridge.test.ts": 528
+  }
+}

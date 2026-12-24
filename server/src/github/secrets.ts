@@ -42,7 +42,7 @@ export class UserSecrets {
     const show = this.row(user, kind)?.show ?? 1;
     const at = Date.now();
     this.sql.exec(
-      "INSERT OR REPLACE INTO user_secret (user, kind, value, login, scopes, show, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO user_secret (user, kind, value, login, scopes, show, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user, kind) DO UPDATE SET value = excluded.value, login = excluded.login, scopes = excluded.scopes, show = excluded.show, at = excluded.at",
       user,
       kind,
       await seal(this.secret(), token),

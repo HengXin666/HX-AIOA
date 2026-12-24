@@ -29,7 +29,7 @@ export class WebPushStore {
     // 同一个 endpoint 挂到新设备 id 上 (清了本地存储): 旧行作废
     this.sql.exec("DELETE FROM webpush WHERE endpoint = ? AND NOT (uid = ? AND device = ?)", sub.endpoint, uid, device);
     this.sql.exec(
-      "INSERT OR REPLACE INTO webpush (uid, device, endpoint, p256dh, auth, updated) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO webpush (uid, device, endpoint, p256dh, auth, updated) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (uid, device) DO UPDATE SET endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, updated = excluded.updated",
       uid,
       device,
       sub.endpoint,

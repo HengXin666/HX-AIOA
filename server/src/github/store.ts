@@ -90,7 +90,7 @@ export class GithubStore {
     const body = JSON.stringify(item);
     const old = this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb(table)} WHERE k = ? AND num = ?`, repoKey(repo), item.number).toArray()[0];
     if (old?.body === body) return;
-    this.sql.exec(`INSERT OR REPLACE INTO ${this.tb(table)} (k, num, body) VALUES (?, ?, ?)`, repoKey(repo), item.number, body);
+    this.sql.exec(`INSERT INTO ${this.tb(table)} (k, num, body) VALUES (?, ?, ?) ON CONFLICT (k, num) DO UPDATE SET body = excluded.body`, repoKey(repo), item.number, body);
   }
 
   private remove(table: string, repo: string, num: number): void {
@@ -125,7 +125,7 @@ export class GithubStore {
     const body = JSON.stringify(run);
     const old = this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_run")} WHERE k = ? AND rid = ?`, repoKey(repo), rid).toArray()[0];
     if (old?.body === body) return;
-    this.sql.exec(`INSERT OR REPLACE INTO ${this.tb("gh_run")} (k, rid, at, body) VALUES (?, ?, ?, ?)`, repoKey(repo), rid, run.at, body);
+    this.sql.exec(`INSERT INTO ${this.tb("gh_run")} (k, rid, at, body) VALUES (?, ?, ?, ?) ON CONFLICT (k, rid) DO UPDATE SET at = excluded.at, body = excluded.body`, repoKey(repo), rid, run.at, body);
     this.sql.exec(`DELETE FROM ${this.tb("gh_run")} WHERE k = ? AND rid NOT IN (SELECT rid FROM ${this.tb("gh_run")} WHERE k = ? ORDER BY at DESC LIMIT ?)`, repoKey(repo), repoKey(repo), GITHUB_KEEP);
   }
 

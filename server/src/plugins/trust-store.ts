@@ -33,7 +33,7 @@ export class TrustStore {
   }
 
   put(t: TrustRow): void {
-    this.sql.exec("INSERT OR REPLACE INTO plugin_trust (id, body) VALUES (?, ?)", t.id, JSON.stringify(t));
+    this.sql.exec("INSERT INTO plugin_trust (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", t.id, JSON.stringify(t));
     this.all().set(t.id, t);
   }
 
@@ -57,7 +57,7 @@ export class TrustStore {
   }
 
   putSource(id: string, t: SourceTrust): void {
-    this.sql.exec("INSERT OR REPLACE INTO plugin_trust_source (id, body) VALUES (?, ?)", id, JSON.stringify(t));
+    this.sql.exec("INSERT INTO plugin_trust_source (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", id, JSON.stringify(t));
     this.allSources().set(id, t);
   }
 
