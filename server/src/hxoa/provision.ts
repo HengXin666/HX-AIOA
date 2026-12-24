@@ -80,7 +80,7 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
   const svc = hub.of(g.uid);
   const conn = near.pick.conn;
   if (!svc.conns().some((r) => r.id === conn && r.kind === HXOA_KIND_ADMIN)) throw bad(`「${near.name}」所在的机器不是接入人自己的, 只能建在他的机器上`);
-  if (!near.pick.online) throw conflict(`「${near.name}」所在的 ${near.pick.host} 现在离线, 等它上线再开`);
+  if (!near.pick.online) throw conflict(`「${near.name}」所在的 ${near.pick.host} 现在离线, 等它上线再开${near.note ? ` (${near.note})` : ""}`);
   const host = near.pick.host;
   const state = await svc.state(conn);
   const key = req.repo ? (hxoaRemoteKey(repoUrl(req.repo)) ?? "") : "";

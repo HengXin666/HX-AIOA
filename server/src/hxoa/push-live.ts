@@ -62,6 +62,12 @@ export class PushLive {
     return presenceOf(this.conns.get(conn)?.beatAt, now);
   }
 
+  /** 心跳新鲜时它报的工作区 id (读状态超时也能认出那台还活着, #1260); 没心跳或已过期返回 null。 */
+  beatWs(conn: string, now: number): string[] | null {
+    if (this.presence(conn, now) !== "online") return null;
+    return this.conns.get(conn)!.beat.workspaces.map((w) => w.id);
+  }
+
   beatAt(conn: string): number | undefined {
     return this.conns.get(conn)?.beatAt;
   }
