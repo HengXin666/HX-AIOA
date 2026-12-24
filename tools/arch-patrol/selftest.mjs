@@ -8,7 +8,7 @@ import { diff, summary } from "./report.mjs";
 import { blankComments, evalNum, Repo } from "./repo.mjs";
 import { matches, routeMetrics, twinsOf } from "./routes.mjs";
 import { agentRouteMetric } from "./routes-op.mjs";
-import { androidCallerPaths, handlerOf, resolveExpr } from "./routes-scan.mjs";
+import { androidCallerPaths, handlerOf, resolveExpr, tsCallerPaths } from "./routes-scan.mjs";
 
 const mem = (o) => new Repo("", new Map(Object.entries(o)));
 const AOP_SRC = 'export const AOP_POINTS = {\n  // 注释 "x.y": 不算\n  "agent.a.b": { core: "core:x { y }" },\n  "push.decide": {\n    run: "server",\n  },\n};\n';
@@ -109,6 +109,10 @@ export function selfTest() {
       "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ApiPaths.kt": 'object ApiPaths {\n    const val PATH_CHATS = "api/v1/chats"\n}\n',
       "client/android/app/src/main/java/com/hengxin/aioa/Constants.kt": "object Constants {}\n",
     })).has("/api/v1/chats/{x}/todos-ext/{x}")],
+    ["零参箭头拼的路径: ${room()}/messages 代入箭头的模板", (() => {
+      const c = tsCallerPaths(mem({ "tools/e2e-x.mjs": 'const ROOMS = `${V1}/ctx/rooms`;\nconst room = () => `${ROOMS}/${enc(G)}`;\nawait api("POST", `${room()}/messages`, {});\n' }), ["tools/e2e-x.mjs"], { V1: "/api/v1", ROOMS: "/api/v1/ctx/rooms" });
+      return c.has("/api/v1/ctx/rooms/{x}/messages") && c.get("/api/v1/ctx/rooms/{x}/messages")[0] === "tools/e2e-x.mjs:3";
+    })()],
     ["常量模板解析", resolveExpr("`${API}/x`", { API: "/api/v1" }) === "/api/v1/x" && resolveExpr("`${NOPE}/x`", {}, true) === null],
     ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 18 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
     ["写死分发的入口不算死接口", routes.dead.external.length > 0 && !routes.dead.items.some((i) => i.includes(":0"))],
