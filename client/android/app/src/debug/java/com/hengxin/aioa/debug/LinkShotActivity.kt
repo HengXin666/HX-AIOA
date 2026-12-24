@@ -19,6 +19,7 @@ import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.browser.BrowserUriHandler
 import com.hengxin.aioa.config.AppearanceStore
 import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.page
 import com.hengxin.aioa.kit.AioaTheme
 import com.hengxin.hxui.KitRepoChip
 import com.hengxin.aioa.ui.AioaMaterial
