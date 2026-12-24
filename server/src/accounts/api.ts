@@ -22,11 +22,12 @@ import { ACTOR_LEGACY, HEADER_CLIENT_IP } from "./constants";
 import * as admin from "./routes-admin";
 import { type Body, join, login, setup } from "./routes-public";
 import type { Accounts } from "./service";
+import { RouteTable, compilePath } from "../route-table";
 
 type Ctx = { a: Accounts; req: Request; url: URL; id: string; body: () => Promise<Body>; who: () => Promise<admin.AcctWho> };
-type AcctRoute = { method: string; re: RegExp; run: (c: Ctx) => Promise<Response> | Response };
+type AcctRoute = { method: string; path: string; re: RegExp; run: (c: Ctx) => Promise<Response> | Response };
 
-const r = (method: string, path: string, run: AcctRoute["run"]): AcctRoute => ({ method, re: new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`), run });
+const r = (method: string, path: string, run: AcctRoute["run"]): AcctRoute => ({ method, path, re: compilePath(path), run });
 
 const ROUTES: AcctRoute[] = [
   r(GET, PATH_SETUP, (c) => json({ done: Boolean(c.a.dir.owner()) })),
@@ -52,6 +53,7 @@ const ROUTES: AcctRoute[] = [
   r(PATCH, PATH_GROUP, async (c) => admin.patchGroup(c.a, await c.who(), c.id, await c.body())),
   r(DELETE, PATH_GROUP, async (c) => admin.dropGroup(c.a, await c.who(), c.id)),
 ];
+const TABLE = new RouteTable(ROUTES);
 
 const unauthorized = () => new ApiFail(401, CODE_UNAUTHORIZED, ERR_UNAUTHORIZED);
 
@@ -65,10 +67,9 @@ async function whoOf(a: Accounts, req: Request, url: URL, legacyToken: string): 
 
 // 账号接口只在主 Hub 处理; 不是账号路径时返回 null, 交给事件等接口
 export async function handleAccounts(a: Accounts, req: Request, url: URL, legacyToken: string): Promise<Response | null> {
-  for (const route of ROUTES) {
-    if (route.method !== req.method) continue;
-    const m = route.re.exec(url.pathname);
-    if (!m) continue;
+  const hit = TABLE.find(req.method, url.pathname);
+  if (hit) {
+    const { route, m } = hit;
     const ctx: Ctx = {
       a,
       req,

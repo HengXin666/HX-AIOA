@@ -596,7 +596,8 @@
     "server/src/startup-migrations.ts": "写死: Hub 启动一次性迁移的顺序表 (#1194), 每段是旧数据升级, 没有用户可见或插件可改的行为",
     "server/src/legacy-use.ts": "写死: #1195 旧收消息入口 (next/done/trigger, role=chat) 的调用计量, 只记不改任何行为, 主人只读; 旧入口下线时随之删除",
     "server/src/ctx/children.ts": "agent.grant.delegate",
-    "cli/src/ctx-grant.mjs": "agent.grant.delegate"
+    "cli/src/ctx-grant.mjs": "agent.grant.delegate",
+    "server/src/route-table.ts": "写死: 路由分发机制 (路径模板编译与分桶查找), 不是可定制的业务行为, 命中结果与整表顺序扫一致"
   },
   "raise": {
     "路由常量": {

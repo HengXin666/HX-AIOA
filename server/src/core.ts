@@ -34,6 +34,7 @@ import type { WfStore } from "./workflow/store";
 import type { FlowStore } from "./workflow/flow-store";
 import type { EventStore } from "./store";
 import type { WebPush } from "./webpush/service";
+import { compilePath } from "./route-table";
 
 // AUTH_TOKEN 视为母号的全权限凭证; 接入 key 只写不读, 按 scope 授权
 // 账号登录的设备在自己的 DO 里同样视为 owner, user / session 用于审计与踢下线
@@ -111,10 +112,8 @@ export type Route = { method: string; path: string; re: RegExp; need: Need; hand
 export const OWNER: Need = "owner";
 export const ROOM: Need = "room";
 
-// 路径常量里的 {x} 段变成捕获组
 export function route(method: string, path: string, need: Need, handler: Handler): Route {
-  const re = new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`);
-  return { method, path, re, need, handler };
+  return { method, path, re: compilePath(path), need, handler };
 }
 
 export function allowed(who: Principal, need: Need): boolean {

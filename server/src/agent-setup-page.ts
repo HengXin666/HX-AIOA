@@ -5,8 +5,9 @@ import type { Core } from "./core";
 import { scopeText } from "./ctx/access";
 import { adapterFor, grantLogins, grantOpen, setupPage } from "./ctx/grant-points";
 import { grantVars, promptOf } from "./ctx/grants-api";
+import { compilePath } from "./route-table";
 
-const PAGE_RE = new RegExp(`^${PATH_AGENT_SETUP.replace("{secret}", "([^/]+)")}$`);
+const PAGE_RE = compilePath(PATH_AGENT_SETUP);
 
 // product: 主人在接入窗口里点的产品名 (#571), 兜底的 "其他" 为空串
 type Guide = { kind: AgentKind; product: string; text: string };

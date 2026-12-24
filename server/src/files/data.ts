@@ -5,9 +5,10 @@ import { json } from "../http";
 import { Drive, DriveError } from "./drive";
 import { driveName } from "./store";
 import { checkChunk, checkTicket } from "./ticket";
+import { compilePath } from "../route-table";
 
-const DATA_RE = new RegExp(`^${PATH_FILE_DATA.replace("{id}", "([^/]+)")}$`);
-const CHUNK_RE = new RegExp(`^${PATH_FILE_CHUNK.replace("{id}", "([^/]+)")}$`);
+const DATA_RE = compilePath(PATH_FILE_DATA);
+const CHUNK_RE = compilePath(PATH_FILE_CHUNK);
 const QUERY_NAME = "n";
 // 内容不会变 (同一 id 只写一次), 客户端与浏览器可以放心缓存到票据过期
 const CACHE = "private, max-age=86400, immutable";
