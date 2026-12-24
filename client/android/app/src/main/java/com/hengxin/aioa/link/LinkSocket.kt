@@ -35,6 +35,8 @@ class LinkSocket(
     interface Listener {
         fun onFrame(frame: ServerFrame)
         fun onStatus(online: Boolean)
+        /** 原样的文本帧 (含解析不了的), 在 onFrame 之前回调; :link 用它转给绑上来的界面 (#1301)。 */
+        fun onText(text: String) {}
         fun onNetwork() {}
     }
 
@@ -266,8 +268,11 @@ class LinkSocket(
                 handler.post { onPong() }
                 return
             }
-            val frame = Frames.parse(text) ?: return
-            main.post { listener.onFrame(frame) }
+            val frame = Frames.parse(text)
+            main.post {
+                listener.onText(text)
+                if (frame != null) listener.onFrame(frame)
+            }
         }
 
         // 服务端发来关闭帧后必须回应, 否则 OkHttp 会一直挂着这条半关闭的连接, 永远等不到 onClosed

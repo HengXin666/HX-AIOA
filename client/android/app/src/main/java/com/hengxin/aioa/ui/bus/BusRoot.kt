@@ -150,7 +150,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
             HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), Me.label, overline = view.workspaceOf(project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
-            if (!chat.online && chat.loaded) Offline(chat)
+            if (!chat.online && chat.loaded && chat.settled) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error
             if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = LIST_PAD, vertical = 4.dp), onDismiss = { g.clearError() })
             if (activity.isNotEmpty()) ActivityFold(activity, activityOpen, { activityOpen = !activityOpen }, Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
@@ -195,5 +195,8 @@ private fun Offline(chat: ChatModel) {
     LaunchedEffect(busy) { if (busy) { delay(RECONNECT_MS); busy = false } }
     val last = chat.messages.lastOrNull()?.ts
     val text = if (last != null) "离线 · 已缓存到 ${listTime(last)}" else "离线 · 正在重连"
-    OfflineStrip(text, { busy = true; chat.reconnect() }, Modifier.padding(vertical = 4.dp), busy)
+    // 后台常驻被省电策略限制时连接会被系统掐断 (#1301): 离线条直接给去设置的入口
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val limited = remember { !context.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }
+    OfflineStrip(text, { busy = true; chat.reconnect() }, Modifier.padding(vertical = 4.dp), busy, chat.setup.takeIf { limited })
 }

@@ -18,6 +18,9 @@ class Link {
   readonly frames = new Emitter<Frame>();
   readonly states = new Emitter<LinkState>();
   state: LinkState = "idle";
+  // 浏览器为省资源冻结或丢弃过本页, 且回来时没连着 (#1301): 界面据此引导把本站设为始终活跃
+  readonly frozen = new Emitter<boolean>();
+  wasFrozen = false;
   mode: Mode | null = null;
   private readonly id = crypto.randomUUID();
   private running = false;
@@ -33,8 +36,10 @@ class Link {
     if (this.running) return;
     this.running = true;
     document.addEventListener("visibilitychange", this.onVisible);
-    window.addEventListener("online", this.onVisible);
+    document.addEventListener("resume", this.onResume);
+    window.addEventListener("online", this.onRecheck);
     window.addEventListener("pagehide", this.onHide);
+    if ((document as { wasDiscarded?: boolean }).wasDiscarded) this.markFrozen();
     void this.holdTab().then(() => this.running && this.open());
   }
 
@@ -42,7 +47,8 @@ class Link {
     if (!this.running) return;
     this.running = false;
     document.removeEventListener("visibilitychange", this.onVisible);
-    window.removeEventListener("online", this.onVisible);
+    document.removeEventListener("resume", this.onResume);
+    window.removeEventListener("online", this.onRecheck);
     window.removeEventListener("pagehide", this.onHide);
     this.post({ op: "bye" });
     const { port, bc, hub } = this;
@@ -196,6 +202,18 @@ class Link {
   }
 
   private readonly onVisible = (): void => this.post({ op: "visible", visible: visible() });
+  private readonly onRecheck = (): void => this.post({ op: "recheck" });
+  // 冻结期间本页 JS 全停; 主标签/单页模式下连接跟着停, 回来先探活, 不在线就记下来给界面引导
+  private readonly onResume = (): void => {
+    if (this.state !== "online") this.markFrozen();
+    this.post({ op: "recheck" });
+  };
+
+  private markFrozen(): void {
+    if (this.wasFrozen) return;
+    this.wasFrozen = true;
+    this.frozen.emit(true);
+  }
   private readonly onHide = (): void => this.post({ op: "visible", visible: false });
 
   private set(s: LinkState): void {

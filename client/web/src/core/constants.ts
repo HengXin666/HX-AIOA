@@ -2,6 +2,7 @@
 export const STORAGE_REFRESH = "aioa.refresh";
 export const STORAGE_DEVICE = "aioa.device";
 export const STORAGE_HINT_APK = "aioa.hint.apk";
+export const STORAGE_HINT_FROZEN = "aioa.hint.frozen";
 export const STORAGE_PANE = "aioa.pane";
 export const STORAGE_CHAT_LIST_W = "aioa.chatListW";
 export const STORAGE_APPEARANCE = "aioa.appearance";
@@ -17,6 +18,10 @@ export const HEARTBEAT_MS = 25_000;
 export const HALF_DEAD_CLOSE = 4000;
 export const RECONNECT_MIN_MS = 1_000;
 export const RECONNECT_MAX_MS = 30_000;
+// 页面都在后台时断线重连的退避上限 (#1301): 回到前台会立刻连, 后台不必追得那么紧
+export const RECONNECT_HIDDEN_MAX_MS = 300_000;
+// 回到前台探活: 发 ping 后这么久没任何回音就当连接已死, 重建
+export const PROBE_MS = 3_000;
 // 访问令牌提前这么久换新, 避免请求途中过期
 export const REFRESH_EARLY_MS = 60_000;
 export const PAGE_SIZE = 50;

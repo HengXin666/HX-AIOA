@@ -1,5 +1,5 @@
 import { CLOSE_KICKED, CLOSE_REVOKED, PING_TEXT, PONG_TEXT, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_DEVICE, QUERY_SINCE, QUERY_TOKEN, STREAM_PATH } from "@hx-aioa/protocol";
-import { HALF_DEAD_CLOSE, HEARTBEAT_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, REFRESH_EARLY_MS, TOKEN_WAIT_MS } from "./constants";
+import { HALF_DEAD_CLOSE, HEARTBEAT_MS, PROBE_MS, RECONNECT_HIDDEN_MAX_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, REFRESH_EARLY_MS, TOKEN_WAIT_MS } from "./constants";
 import { pongLate, withJitter } from "./reconnect";
 import type { Frame, FromHub, LinkState, Token, ToHub } from "./link-proto";
 
@@ -9,7 +9,8 @@ const STICKY = new Set(["welcome", "probes", "hosts", "agents", "online", "ag_ho
 
 /**
  * 一个浏览器里唯一的那条 WebSocket。SharedWorker, 选出来的主标签, 或单页兜底都用它;
- * 页面只是 Client。所有页面都隐藏且断线时不重连, 有页面回到前台再连。
+ * 页面只是 Client。连着的连接闲时服务端休眠, 不耗额度, 所以页面都隐藏也保持连接 (#1301):
+ * 隐藏时断了照常退避重连 (退避上限放宽), 页面回到前台对开着的连接发一次 ping 探活, 没回音才重建。
  */
 export class LinkHub {
   private clients = new Map<string, Client>();
@@ -21,6 +22,7 @@ export class LinkHub {
   private pingAt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private beat: ReturnType<typeof setInterval> | undefined;
+  private probe: ReturnType<typeof setTimeout> | undefined;
   private since = 0;
   private token: Token | null = null;
   private waiting: ((t: Token | null) => void) | null = null;
@@ -78,8 +80,14 @@ export class LinkHub {
       case "seen":
         if (m.seq > this.since) this.since = m.seq;
         return;
-      case "visible":
+      case "visible": {
+        const back = m.visible && !this.anyVisible();
         c.visible = m.visible;
+        if (back) this.recheck();
+        return this.wake();
+      }
+      case "recheck":
+        this.recheck();
         return this.wake();
       case "bye":
         return this.remove(id);
@@ -127,9 +135,9 @@ export class LinkHub {
     if (this.send({ t: "watch", subjects: all })) this.sentWatch = key;
   }
 
-  // 有页面在前台且没连着: 立刻连 (退避清零)
+  // 没连着: 立刻连 (退避清零)。页面在不在前台都连: 连着闲置不耗额度, 回来就是连着的
   private wake(): void {
-    if (this.stopped || this.ws || !this.anyVisible() || this.clients.size === 0) return;
+    if (this.stopped || this.ws || this.clients.size === 0) return;
     clearTimeout(this.timer);
     this.retry = RECONNECT_MIN_MS;
     void this.connect();
@@ -186,11 +194,7 @@ export class LinkHub {
       this.beat = setInterval(() => {
         if (ws.readyState !== WebSocket.OPEN) return;
         if (pongLate(this.pingAt, this.heardAt, Date.now())) {
-          // 半死的连接 close 可能很久才回 onclose: 先摘掉回调, 立刻按断开处理
-          const onclose = ws.onclose;
-          ws.onclose = null;
-          ws.close();
-          return onclose?.call(ws, new CloseEvent("close", { code: HALF_DEAD_CLOSE }));
+          return this.drop(ws);
         }
         ws.send(PING_TEXT);
         if (this.pingAt <= this.heardAt) this.pingAt = Date.now();
@@ -211,6 +215,7 @@ export class LinkHub {
     };
     ws.onclose = (e) => {
       clearInterval(this.beat);
+      clearTimeout(this.probe);
       if (this.ws === ws) this.ws = null;
       if (e.code === CLOSE_KICKED || e.code === CLOSE_REVOKED) {
         this.broadcast({ op: "kicked" });
@@ -237,16 +242,40 @@ export class LinkHub {
     if (STICKY.has(f.t)) this.sticky.set(f.t, f);
   }
 
+  // 半死的连接 close 可能很久才回 onclose: 先摘掉回调, 立刻按断开处理
+  private drop(ws: WebSocket): void {
+    const onclose = ws.onclose;
+    ws.onclose = null;
+    ws.close();
+    onclose?.call(ws, new CloseEvent("close", { code: HALF_DEAD_CLOSE }));
+  }
+
+  // 第一个页面回到前台: 睡眠/冻结后连接可能已半死却没报关闭, 发一次 ping, PROBE_MS 内没任何回音就重建 (带 since 补发)
+  private recheck(): void {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const at = Date.now();
+    ws.send(PING_TEXT);
+    clearTimeout(this.probe);
+    this.probe = setTimeout(() => {
+      if (this.ws !== ws || this.heardAt >= at) return;
+      this.drop(ws);
+      this.wake();
+    }, PROBE_MS);
+  }
+
+  // 断线退避重连; 页面都在后台时退避上限放宽, 回到前台 wake() 会清零立刻连
   private schedule(): void {
-    if (this.stopped || !this.anyVisible() || this.clients.size === 0) return;
+    if (this.stopped || this.clients.size === 0) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.connect(), withJitter(this.retry));
-    this.retry = Math.min(this.retry * 2, RECONNECT_MAX_MS);
+    this.retry = Math.min(this.retry * 2, this.anyVisible() ? RECONNECT_MAX_MS : RECONNECT_HIDDEN_MAX_MS);
   }
 
   shutdown(): void {
     this.stopped = true;
     clearTimeout(this.timer);
+    clearTimeout(this.probe);
     clearInterval(this.beat);
     const ws = this.ws;
     this.ws = null;

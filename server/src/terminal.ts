@@ -92,6 +92,8 @@ export class Terminals {
     if (f.t === "term_open") return this.open(ws, att, f);
     if (f.t === "term_attach") return this.attach(ws, att, f);
     const probe = isProbe(att);
+    // 客户端主动脱离 (#1301): 安卓界面退到后台但长连接还在 (:link 共用), 会话留在探针上, 回来凭 term_attach 接回
+    if (f.t === "term_detach" && !probe) return this.detach(ws, f.sid);
     if (!(probe ? FROM_PROBE : FROM_CLIENT).has(f.t)) return;
     if (!probe && !isOwnerClient(att)) return void sendFrame(ws, { t: "term_close", sid: f.sid, reason: ERR_DENIED });
     if (!termsOf(ws).includes(f.sid)) {
@@ -166,6 +168,13 @@ export class Terminals {
     if (!termsOf(ws).includes(f.sid)) setTerms(ws, [...termsOf(ws), f.sid]);
     const { subject: _s, ...rest } = f;
     sendFrame(probe, rest);
+  }
+
+  private detach(ws: WebSocket, sid: string): void {
+    if (!termsOf(ws).includes(sid)) return;
+    const peer = this.peerOf(ws, sid, true);
+    if (peer) sendFrame(peer, { t: "term_detach", sid });
+    this.drop(ws, sid);
   }
 
   private drop(ws: WebSocket, sid: string): void {

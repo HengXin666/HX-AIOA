@@ -14,6 +14,7 @@ import { ListDialogs, type ListDialog } from "./chat-list/dialogs";
 import { layoutList, scopeOf, type Entry } from "./chat-list/layout";
 import { ProjectSwitch } from "./chat-list/ProjectSwitch";
 import { ConvRow, DomainRow, type RowCtx } from "./chat-list/rows";
+import { FrozenHint } from "./FrozenHint";
 import { KitChips, KitLoading } from "./kit";
 
 const Favorites = lazy(() => import("./chat/Favorites"));
@@ -115,6 +116,7 @@ export function ChatList({ active }: { active: string | null }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      <FrozenHint />
       {fav && (
         <Suspense fallback={null}>
           <Favorites onClose={() => setFav(false)} />

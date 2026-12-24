@@ -54,7 +54,7 @@ server/public/           现有静态资源 (install.sh, probe*.mjs, hxaioa.mjs)
 | 心跳沿用协议 ping (服务端 `setWebSocketAutoResponse` 回), 不唤醒 DO | 现有约束 |
 | 指标只在可见时 `watch` (IntersectionObserver + `visibilitychange`), 页面隐藏立即退订 | 探针有人看才推 |
 | 读接口先看本地 IndexedDB 缓存再带 ETag 校验 | 首屏不等网络, 304 仍算请求, 所以只在推送说变了或用户进页时才校验 |
-| 重连指数退避, 页面隐藏且断线时不重连, 回到前台再连 | 避免后台标签反复握手 |
+| 重连指数退避; 页面都隐藏也保持连接, 断了照常重连 (退避上限 5 分钟), 回到前台先 ping 探活, 3 秒没回音才重建 (#1301) | 连着闲置时服务端休眠不耗额度, 回到前台就是连着的; 建连才耗额度 |
 | 预算: 一个常开的 Web 标签一天 Worker + DO 请求合计不超过 500 次 | 写进 e2e, 超了失败 |
 
 ## 3. 前端技术选型

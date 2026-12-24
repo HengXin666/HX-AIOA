@@ -36,6 +36,8 @@ class LinkService : Service(), LinkSocket.Listener {
     private lateinit var picker: NodePicker
     private lateinit var watchdog: LinkWatchdog
     private lateinit var maintenance: Maintenance
+    // 界面进程绑上来共用这条连接 (#1301)
+    private lateinit var host: LinkHost
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
 
@@ -65,6 +67,7 @@ class LinkService : Service(), LinkSocket.Listener {
         picker = NodePicker(this) { handler.post { socket.restart() } }
         maintenance = Maintenance(this, io)
         watchdog = LinkWatchdog(this, socket) { maintenance.runIfDue() }
+        host = LinkHost(socket::send, { socket.check(Constants.UI_FRESH_MS) { if (it == LinkSocket.Probe.DEAD) LinkLog.add(this, "界面回到前台: 连接已死, 已重连") } }) { socket.restart() }
         LinkLog.add(this, "后台服务启动")
         socket.start()
         picker.start()
@@ -117,7 +120,7 @@ class LinkService : Service(), LinkSocket.Listener {
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?): IBinder? = host.messenger.binder
 
     // adb shell dumpsys activity service com.hengxin.aioa/.link.LinkService [demand|reload|optimize]
     // dumpsys 在主线程回调, 探测端口和查节点要联网, 放到子线程里做
@@ -127,7 +130,10 @@ class LinkService : Service(), LinkSocket.Listener {
 
     override fun onStatus(online: Boolean) {
         if (online) watchdog.onOnline() else picker.optimizeSoon()
+        host.status(online)
     }
+
+    override fun onText(text: String) = host.frame(text)
 
     override fun onNetwork() = watchdog.onNetworkChanged()
 
