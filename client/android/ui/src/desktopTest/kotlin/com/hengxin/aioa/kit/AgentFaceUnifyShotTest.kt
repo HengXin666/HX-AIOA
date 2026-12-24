@@ -54,7 +54,7 @@ class AgentFaceUnifyShotTest {
     }
 
     /** App 的 ChatRoomHandler.avatar 对接入 Agent 的画法: 服务端 face 的种子与品牌。 */
-    private val agentFace: @Composable (Dp) -> Unit = { s -> KitAvatar(agentSeed(FACE, SID), s, agentKitFace(FACE, null)) }
+    private val agentFace: @Composable (Dp) -> Unit = { s -> KitAvatar(agentSeed(FACE, SID), s, face = agentKitFace(FACE, null)) }
 
     @Composable
     private fun Label(text: String) = Text(text, Aioa.colors.textSecondary, 12)
