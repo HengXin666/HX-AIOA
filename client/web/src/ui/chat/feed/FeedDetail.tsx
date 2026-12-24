@@ -1,5 +1,4 @@
 import { FEED_TREND_DAYS, FEED_TREND_RANGES, feedPct, feedSeriesDays, feedSeriesRange, feedSeriesStats, feedSeriesTimes, feedValueText, type FeedSeries, type FeedTrendRange } from "@hx-aioa/protocol";
-import { AreaTrend } from "@hx/ui/data";
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { useState } from "react";
 import { EXTERNAL } from "../../../core/constants";
@@ -7,6 +6,7 @@ import { textOf, type Message } from "../../../core/chats";
 import { clock, monthDay, type FeedEntry } from "../../../core/feed-items";
 import { feedOpen } from "../../../core/feed-open";
 import { StaticNodes } from "../../pview/PluginView";
+import { KitCombo, type KitComboRef } from "../../kit/chart";
 import { feedCoverKind } from "./FeedCard";
 
 // 短讯详情的几块 (#874 #853, 切点 ui.feed.detail): 视觉主体 (图, 或带坐标与区间切换的走势), 正文一层看全, 群里聊这条; 阅读层 FeedReader 把它们排成一列
@@ -16,6 +16,13 @@ const QUOTE = "> ";
 const CHART_H = 280;
 const LOW = "最低";
 const HIGH = "最高";
+const VALUE = "数值";
+
+/** 参考线: 最低 / 最高 (或推送写的目标价一类), 名字后面带价格, 同安卓 SeriesBlock 的 ChartRef。 */
+function refsOf(s: FeedSeries): KitComboRef[] {
+  const ref = (r: { value: number; label?: string } | undefined, name: string, color: string): KitComboRef[] => (r ? [{ value: r.value, label: `${r.label ?? name} ${feedValueText(s, r.value)}`, color }] : []);
+  return [...ref(s.low, LOW, "var(--sem-success)"), ...ref(s.high, HIGH, "var(--sem-danger)")];
+}
 
 /** 走势横轴标签: 跨两天以上写月-日, 否则写时:分; 没有时刻写序号。 */
 function stamps(s: FeedSeries): string[] {
@@ -70,7 +77,21 @@ export function Visual({ e }: { e: FeedEntry }) {
         {!ranged && span > 0 && ` · 近 ${span} 天`}
       </div>
       <div className="mt-3">
-        <AreaTrend data={s.values.map((v, i) => ({ t: xs[i], v }))} x="t" series={[{ key: "v", label: s.label ?? "数值" }]} valueFormatter={(v) => feedValueText(s, v)} height={CHART_H} />
+        {/* 悬浮读数写 日期 + 带币种的价格 (#1202, 同安卓 LineChart 的按住读数): HX-UI AreaTrend 的提示框不吃 valueFormatter, 价格是裸数字; 改用 kit KitCombo (对齐安卓 ComboChart 的 tipLabel / tipValue) 画单条价格线 */}
+        <KitCombo
+          data={s.values.map((v, i) => ({ t: xs[i]!, v }))}
+          bars={[]}
+          lines={[{ key: "v", label: s.label ?? VALUE }]}
+          refs={refsOf(s)}
+          dots={[{ at: s.values.length - 1, value: st.last, label: feedValueText(s, st.last) }]}
+          domain="data"
+          xFormatter={(edge) => xs[Math.min(edge, xs.length - 1)] ?? ""}
+          lineFormatter={(v) => feedValueText(s, v)}
+          tipLabel={(row) => String(row.t)}
+          tipValue={(_, v) => feedValueText(s, v)}
+          legend={false}
+          height={CHART_H}
+        />
       </div>
     </div>
   );
