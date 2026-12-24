@@ -35,14 +35,12 @@ import { KitBlock, KitLoading, type Tone, TONE, KitSegment } from "../kit";
 import { useOnce } from "./useOnce";
 import { DevBoard } from "../overview/Dev";
 import { GH_QUOTA_SEG, GhQuotaBrief, GhQuotaPage } from "./GhQuota";
-import { Trend } from "../overview/DevTrend";
+import { PluginSlot } from "../pview/Slot";
 import { CI_COLOR } from "../overview/gh/parts";
 import {
-  localTimeZone,
   PATH_GITHUB_BRANCHES,
-  PATH_GITHUB_TREND,
+  SLOT_CTX_REPO,
   type GithubBranchesResult,
-  type GithubTrendResult,
 } from "@hx-aioa/protocol";
 import { NavLink } from "../../app/nav-link";
 
@@ -85,12 +83,6 @@ function RepoDetail({ repo }: { repo: string }) {
     api<GithubRepoDetail>(fill(PATH_GITHUB_REPO, owner ?? "", name ?? "")),
   );
   const r = d.data?.repo;
-  const tz = encodeURIComponent(localTimeZone());
-  const trend = useOnce(`trend-${repo}`, () =>
-    api<GithubTrendResult>(
-      `${PATH_GITHUB_TREND}?tz=${tz}&repo=${encodeURIComponent(repo)}`,
-    ),
-  );
   const br = useOnce("branches", () =>
     api<GithubBranchesResult>(PATH_GITHUB_BRANCHES),
   );
@@ -161,7 +153,8 @@ function RepoDetail({ repo }: { repo: string }) {
           </div>
         </KitBlock>
       )}
-      <Trend data={trend.data} className="" />
+      {/* 单仓库走势 (#1291): github 插件挂在 repo.detail, 服务端出界面 */}
+      <PluginSlot slot="repo.detail" ctx={{ [SLOT_CTX_REPO]: repo }} />
       {d.data && (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-5">
           <Links

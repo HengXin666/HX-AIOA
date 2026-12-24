@@ -151,6 +151,7 @@ export default defineServerPlugin({
 | `overview.card` | 总览卡片 | block | 用户添加后 | 2 | stats list banner empty kv progress bars heat | 至多 5 行, 刷新不快于 60 秒 |
 | `plugin.detail` | 插件详情状态段 | fold | 是 | 1 | 全部 | - |
 | `host.detail` | 主机详情 | block | 是 | 1 | stats list banner empty kv progress bars heat | 至多 5 行, ctx: host |
+| `repo.detail` | 仓库详情 | block | 是 | 1 | stats list banner empty kv progress bars heat | 至多 5 行, ctx: repo |
 
 清单写法如下。
 

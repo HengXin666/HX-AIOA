@@ -111,7 +111,7 @@ fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
             DrivePage(chat, Modifier.weight(1f))
         }
         route == R_GH_PICK -> GithubPickPage(chat.github, back)
-        route.startsWith(R_GH_REPO) -> GithubRepoPage(chat.github, route.removePrefix(R_GH_REPO), back)
+        route.startsWith(R_GH_REPO) -> GithubRepoPage(chat.github, chat.views, route.removePrefix(R_GH_REPO), back)
         route == R_GH -> GithubPage(chat.github, chat.views, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }, { route = R_GH_QUOTA }) { route = ""; act.addSource() }
         route.startsWith(R_SPACE) -> SpacePage(chat, route.removePrefix(R_SPACE), back)
         else -> StationRoot(chat, act, pins, nav) { route = it }

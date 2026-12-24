@@ -99,7 +99,7 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
                         meStart = SettingsPage.SOURCES
                         nav = nav.go(Tab.ME)
                     }
-                } else GithubRepoPage(chat.github, gh) { github = "" }
+                } else GithubRepoPage(chat.github, chat.views, gh) { github = "" }
             }
             if (gh == null) {
             KeepState("tab:${tab.name}") {

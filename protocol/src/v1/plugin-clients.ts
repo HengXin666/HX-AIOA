@@ -106,7 +106,8 @@ export function missingCaps(m: Pick<PluginManifest, "id" | "space" | "contribute
     if (n.kind === "space") return caps.space;
     if (n.kind === "item") return caps.items[n.name as ItemType];
     if (n.kind === "perm") return caps.perms[n.name];
-    if (n.kind === "slot") return caps.slots[n.name];
+    // 插槽: 这端有这个插件的手写界面 (native) 时, 手写的那一版顶着, 插槽登记前的构建号也算能用 (#1291 仓库页走势: 旧安卓还是手写卡)
+    if (n.kind === "slot") return Math.min(caps.slots[n.name] ?? Infinity, native ?? Infinity);
     const generic = isExtPoint(n.name) ? caps.points[n.name] : undefined;
     return Math.min(generic ?? Infinity, native ?? Infinity);
   };

@@ -44,9 +44,11 @@ const val SLOT_APP_PAGE = "app.page"
 const val SLOT_PLUGIN_DETAIL = "plugin.detail"
 const val SLOT_OVERVIEW_CARD = "overview.card"
 const val SLOT_HOST_DETAIL = "host.detail"
-// 插槽上下文键, 与 protocol SLOT_CTX_PATH / SLOT_CTX_HOST 一致
+const val SLOT_REPO_DETAIL = "repo.detail"
+// 插槽上下文键, 与 protocol SLOT_CTX_PATH / SLOT_CTX_HOST / SLOT_CTX_REPO 一致
 const val SLOT_CTX_PATH = "path"
 const val SLOT_CTX_HOST = "host"
+const val SLOT_CTX_REPO = "repo"
 // 挂载清单的扩展点, 与 protocol MOUNTS_POINT 一致
 const val MOUNTS_POINT = "mounts"
 // overview.card 的最小刷新间隔 (秒), 与协议 SLOTS["overview.card"].minPoll 一致

@@ -7,6 +7,8 @@ import type { GithubService } from "./service";
 
 // 每日动态 (#1259 每日柱状图, H9 第三块; #1196 并入提交热力): 原来两端各手写 "走势" 与 "提交热力", 现在由这里拼, 挂插槽 overview.card
 export const DAILY_VIEW = `${GITHUB_PLUGIN}.daily`;
+// 单仓库走势 (#1291): 挂插槽 repo.detail, 宿主给 ctx repo; 原来两端仓库页各手写 (Web DevTrend, 安卓 RepoTrendCard)
+export const REPO_VIEW = `${GITHUB_PLUGIN}.repo`;
 // pdata_sync 的集合名: 走势不存 pdata, 只借这一帧叫开着的界面重取
 export const TREND_COLL = "trend";
 // "2026-12-11" → "12-11"
@@ -71,6 +73,12 @@ export function dailyView(t: GithubTrendResult, heat: ViewNode[] = []): PluginVi
 export async function renderDaily(svc: GithubService, uid: string, tz: string, now = Date.now()): Promise<PluginView> {
   const [t, heat] = await Promise.all([svc.of(uid).trend(tz, now), readHeat(svc, uid, tz, now)]);
   return dailyView(t.body, heat);
+}
+
+/** 单仓库页: 同一个走势只算这个仓库的行 (GithubAcct.trend 带 repo); ctx 来自客户端, 只当本账号数据里的键。 */
+export async function renderRepoTrend(svc: GithubService, uid: string, tz: string, repo: string, now = Date.now()): Promise<PluginView> {
+  if (!repo) return ui.view([ui.empty("从 GitHub 仓库页打开才有这个仓库的走势")]);
+  return dailyView((await svc.of(uid).trend(tz, now, repo)).body);
 }
 
 /** 半小时同步跑完一个账号: 走势可能变了, 推 pdata_sync 叫开着的界面重取 (不轮询)。 */

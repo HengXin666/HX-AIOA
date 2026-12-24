@@ -2,7 +2,7 @@
   "id": "hengxin666.github",
   "name": "GitHub 接入",
   "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "icon": "github",
   "iconImage": "assets/icon.png",
   "category": [
@@ -102,6 +102,10 @@
       {
         "id": "hengxin666.github.daily",
         "title": "每日动态"
+      },
+      {
+        "id": "hengxin666.github.repo",
+        "title": "单仓库走势"
       }
     ],
     "mounts": [
@@ -120,6 +124,14 @@
         "title": "每日动态",
         "icon": "activity",
         "summary": "近 140 天提交热力, 近 14 天每天的提交, PR, Issue 与评论, 近 12 周提交"
+      },
+      {
+        "id": "hengxin666.github.repo",
+        "slot": "repo.detail",
+        "view": "hengxin666.github.repo",
+        "title": "我在这个仓库的走势",
+        "icon": "activity",
+        "summary": "我在这个仓库近 14 天每天的提交, PR, Issue 与评论, 近 12 周提交"
       }
     ]
   },
