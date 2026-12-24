@@ -9,6 +9,10 @@ const DESIGN = "docs/design/aop.md";
 const RATCHET = "tools/aop-ratchet.json";
 const SRC_DIRS = ["server/src/", "protocol/src/", "client/web/src/", "cli/src/"];
 const POINT_ID = /^[a-z][\w-]*(?:\.[\w-]+)+$/;
+// op 的模板切点 (#1168 第 2 块): 契约键 op.*.<段> 在 aop-points-op.ts 的 AOP_OP_POINTS, 服务端 GrantPoints 用模板索引 [x: AopOpPoint]
+const OP_FILE = "protocol/src/v1/aop-points-op.ts";
+const OP_KEY = /^op\.\*\.[\w-]+$/;
+const OP_SIG = /^ {2}\[\w+:\s*AopOpPoint\]\s*:/m;
 
 /** 登记表块里第一层的键 ("x.y": { 或 "x.y": ...): 只认两个空格缩进的行。 */
 export function topKeys(block) {
@@ -41,10 +45,19 @@ export function contractParts(repo) {
     });
 }
 
+/** 模板切点: 协议 AOP_OP_POINTS 的键 (op.*.<段>), 与服务端 GrantPoints 有没有 [x: AopOpPoint] 模板索引。 */
+export function opPoints(repo) {
+  const block = repo.has(OP_FILE) ? blockAfter(repo.code(OP_FILE), "export const AOP_OP_POINTS =")?.text : "";
+  const keys = [...(block ?? "").matchAll(/^ {2}"([^"]+)"\s*:/gm)].map((m) => m[1]).filter((k) => OP_KEY.test(k));
+  return { keys, server: OP_SIG.test(blockAfter(repo.code(GRANT_FILE), "export type GrantPoints")?.text ?? "") };
+}
+
 export function aopMetrics(repo) {
   const notes = [];
-  const contract = [...new Set([...topKeys(blockAfter(repo.code(AOP_FILE), "export const AOP_POINTS =")?.text), ...contractParts(repo)])];
-  const grant = topKeys(blockAfter(repo.code(GRANT_FILE), "export type GrantPoints")?.text);
+  const op = opPoints(repo);
+  const contract = [...new Set([...topKeys(blockAfter(repo.code(AOP_FILE), "export const AOP_POINTS =")?.text), ...contractParts(repo), ...op.keys])];
+  // 服务端有模板索引却没有契约时记一个 op.*.? 缺口
+  const grant = [...topKeys(blockAfter(repo.code(GRANT_FILE), "export type GrantPoints")?.text), ...(op.server ? (op.keys.length ? op.keys : ["op.*.?"]) : [])];
   const cliHits = repo.grep(repo.files("cli/src/"), /\bconst\s+POINT_\w+\s*=\s*"[a-z][\w.-]+"/);
   const cli = cliHits.map((h) => h.text.match(/"([^"]+)"/)[1]);
   if (!contract.length) notes.push(`aop: ${AOP_FILE} 里没读到 AOP_POINTS`);
@@ -52,7 +65,7 @@ export function aopMetrics(repo) {
   const all = new Set([...contract, ...grant, ...cli]);
   const missing = [...all].filter((p) => !contract.includes(p));
   const src = repo.files(SRC_DIRS);
-  const runs = repo.grep(src, /\baop\.run\s*\(/);
+  const runs = repo.grep(src, /\baop\.run(?:Sync)?\s*\(/);
   let core = null;
   if (repo.has(DESIGN)) {
     const ids = corePoints(repo.read(DESIGN));
@@ -80,9 +93,9 @@ export function aopMetrics(repo) {
   }
   return {
     metrics: {
-      points: { value: all.size || null, how: "协议 AOP_POINTS 键 (含 aop-points-*.ts 拆出的块), 服务端 GrantPoints 键, CLI 的 POINT_* 常量取并集", contract: contract.length, server: grant.length, cli: cli.length },
+      points: { value: all.size || null, how: "协议 AOP_POINTS 键 (含 aop-points-*.ts 拆出的块) 与 op 模板切点 AOP_OP_POINTS (op.*.<段>), 服务端 GrantPoints 键 (模板索引 [x: AopOpPoint] 记成 op.*.<段>), CLI 的 POINT_* 常量取并集", contract: contract.length, server: grant.length, cli: cli.length },
       contracted: { value: all.size ? contract.length : null, ratio: all.size ? +(contract.length / all.size).toFixed(3) : null, how: "并集里在协议 AOP_POINTS 有契约 (subject/input/output/core) 的个数与比例", missing },
-      runCalls: { value: runs.length, how: "server/protocol/web/cli 的 src 去注释后 aop.run( 的调用次数", items: runs.map(loc) },
+      runCalls: { value: runs.length, how: "server/protocol/web/cli 的 src 去注释后 aop.run( 与同步切点 aop.runSync( 的调用次数", items: runs.map(loc) },
       coreMigrated: core,
       ratchetDirect: ratchet,
     },

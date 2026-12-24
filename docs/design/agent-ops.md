@@ -119,7 +119,7 @@ export default defineOp(OPS["gateway.dispatch"], {
 | --- | --- | --- |
 | P0 | #1044 等待类命令走 WS | 请求数不随等待时长增长 |
 | P1 | `protocol/src/v1/ops.ts` 登记现有 35 个 ctx 子命令与 26 个顶层命令 (另有只在 Web 上的人能做的操作, 标 Agent 暂不可用); Web 文档页; help 与 `cli.md` 清单由它生成留到 P2 | 漏登记单测红; 文档页亮暗截图 |
-| P2 | 服务端 `runOp` 模板与 `/api/v1/ops/<id>`; CLI 通用分派 `hxaioa <分组> <动作>`; ctx 命令迁过去, 旧路由删 | 一个 op 只写一处实现 |
+| P2 | 服务端 `runOp` 模板与 `/api/v1/ops/<id>`; CLI 通用分派 `hxaioa <分组> <动作>`; ctx 命令迁过去, 旧路由删。已落地 run 段 (#1168 第 2 块): `runOp(core, opId, input, impl)` (`server/src/aop/op.ts`) = `aop.run(core, "op.<id>.run", ...)`, 外接令牌路由表与群密钥路由都经它 (尺子 `routes.agentNotRunOp` 改前 47 改后 0); 其余段, `/api/v1/ops/<id>` 与 CLI 通用分派还没做 | 一个 op 只写一处实现 |
 | P3 | 权限 glob, 颁发页按分组勾 | 越权被 authorize 拒 |
 | P4 | `op_state` 回执与心跳, 派活方只用 `ctx watch` | 送达 → 完成全程推送, 时延进 PR |
 | P5 | 插件 `provides.ops`, MCP 自动列 tool | 一个官方插件 (如 docker) 的操作 Agent 可调 |

@@ -40,7 +40,7 @@ JSON 顶层: `meta` (`schema: 1`, 生成时间, git HEAD, 列文件方式), `met
 | `poll.android` | 安卓轮询 (粗计) | main 与 pages 下 `delay(` 参数含 POLL / REFRESH_MS / WATCH_MS / SAFETY_ / `every *` |
 | `poll.pluginEverySec` | 插件界面定时重取 | server/src 的 `everySec:` (不算 SDK 定义) |
 | `poll.serverAlarmUpstream` | 服务端盯上游 | `*_POLL_MS` `*_EVERY_MS` `TIMER_*FOLLOW*` 常量 + wrangler `crons` |
-| `routes.*` | 路由可达性 | 移植自 `routes-audit.py`: 路由表 × 五端 (web, android, cli, tools, agent 文档) 模板匹配; `dead` 去掉写死分发入口与人工核过的漏判, `e2eOnly` 只有 `tools/e2e-*`, `broken` 调用方有服务端无, `mechanisms` 自编正则的助手 + 手写分发, `twins` ctx 与群侧同后缀成对 |
+| `routes.*` | 路由可达性 | 移植自 `routes-audit.py`: 路由表 × 五端 (web, android, cli, tools, agent 文档) 模板匹配; `dead` 去掉写死分发入口与人工核过的漏判, `e2eOnly` 只有 `tools/e2e-*`, `broken` 调用方有服务端无, `mechanisms` 自编正则的助手 + 手写分发, `twins` ctx 与群侧同后缀成对; `agentNotRunOp` (#1168 第 2 块) Agent 专用路由 (`/ctx/` `/chat-agent/`) 里对得上 `ops-agent.ts` 某行 http, 条目却没带 op id 或仓里没有 `runOp` 的条数 (`tools/arch-patrol/routes-op.mjs`) |
 | `dup.cliWebSockets` | CLI 各写一套长连 | `cli/src` 含 `new WebSocket(` 的文件 |
 | `dup.legacyFiles` | 旧协议与一次性迁移 | src 下文件名含 legacy / compat / migrate |
 | `dup.pathConstCopies` | 手抄路径常量 | CLI 解析为 `/api` 的常量 + 安卓 `const val X = "api/v1…"`; 另记同协议值与安卓内部重复 |

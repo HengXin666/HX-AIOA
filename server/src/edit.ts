@@ -104,4 +104,4 @@ async function ctxEdit(c: CtxReq): Promise<Response> {
   return json(await editAs(core, ev, grp, await readJson(c.req), { id: me, author: ev.source.id === me }, Date.now()));
 }
 
-export const CTX_EDIT_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [{ method: PUT, path: PATH_CTX_EVENT_EDIT, run: ctxEdit }];
+export const CTX_EDIT_ROUTES: { method: string; path: string; op: string; run: (c: CtxReq) => Promise<Response> }[] = [{ method: PUT, path: PATH_CTX_EVENT_EDIT, op: "msg.edit", run: ctxEdit }];

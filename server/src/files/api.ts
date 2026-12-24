@@ -269,10 +269,10 @@ async function ctxLink(c: CtxReq): Promise<Response> {
   return signed(core, row, false, (l) => ({ url: l.url, expires: l.expires, name: row.name, mime: row.mime, size: row.size }) satisfies CtxFileLink);
 }
 
-export const CTX_FILE_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [
-  { method: POST, path: PATH_CTX_FILES, run: ctxCreate },
-  { method: POST, path: PATH_CTX_FILE_COMMIT, run: (c) => commitAs(c, (by) => by === ctxSourceId(c.grant.id)) },
-  { method: GET, path: PATH_CTX_FILE, run: ctxLink },
+export const CTX_FILE_ROUTES: { method: string; path: string; op: string; run: (c: CtxReq) => Promise<Response> }[] = [
+  { method: POST, path: PATH_CTX_FILES, op: "msg.send", run: ctxCreate },
+  { method: POST, path: PATH_CTX_FILE_COMMIT, op: "msg.send", run: (c) => commitAs(c, (by) => by === ctxSourceId(c.grant.id)) },
+  { method: GET, path: PATH_CTX_FILE, op: "read.file", run: ctxLink },
 ];
 
 export const FILE_ROUTES: Route[] = [

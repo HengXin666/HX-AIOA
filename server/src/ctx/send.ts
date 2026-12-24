@@ -4,6 +4,8 @@ import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
+import { aop } from "../aop/run";
+import type { GrantPoints } from "./grant-points";
 import { resent } from "../cid";
 import { CODE_FORBIDDEN } from "../constants";
 import { ApiFail, json, readJson } from "../http";
@@ -39,8 +41,8 @@ function parse(raw: unknown): CtxSendRequest {
   if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
   if (b.topic !== undefined && !seqOk(b.topic)) throw bad(ERR_TOPIC);
   if (b.file !== undefined && !(typeof b.file === "string" && b.file)) throw bad(ERR_FILE);
-  // 机器人不能 @全体
-  const mentions = parseMentions(b.mentions)?.filter((m) => m !== MENTION_ALL);
+  // 机器人不能 @全体: 在切点 agent.mention.parse 的 core 里滤
+  const mentions = parseMentions(b.mentions);
   return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}), ...(seqOk(b.topic) ? { topic: b.topic } : {}), ...(typeof b.file === "string" ? { file: b.file } : {}) };
 }
 
@@ -69,6 +71,18 @@ function implicitOf(author: SourceRef, ref: Envelope): string | undefined {
   return implicitMentionsAllowed(author) || !isBotSource(ref.source) ? ref.by : undefined;
 }
 
+type ParseIn = GrantPoints["agent.mention.parse"]["in"];
+type ParseOut = GrantPoints["agent.mention.parse"]["out"];
+
+/** 切点 agent.mention.parse 的 core (H17): 机器人不能 @全体, 引用按 bots.ts 的规则补 @, 不 @ 自己; 接力深度见 hopFor。 */
+function parseCore(c: CtxReq, x: ParseIn): ParseOut {
+  const mentions = new Set(x.mentions.filter((m) => m !== MENTION_ALL));
+  const implicit = x.ref ? implicitOf(x.sender, x.ref) : undefined;
+  if (implicit) mentions.add(implicit);
+  mentions.delete(x.sender.id);
+  return { mentions: [...mentions], hop: hopFor(c, x.room, x.cause, x.ref) };
+}
+
 /** 以机器人身份回帖; 显式 mentions 照发, 引用按 bots.ts 的规则补 @; 发到公开项目的群时颁发账号按 #259 自动加入。 */
 export async function send(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
@@ -93,18 +107,16 @@ export async function sendAs(c: CtxReq, body: CtxSendRequest, extra?: Pick<Event
   if (typeof file === "string") throw bad(file);
   if (file && input.kind === "event") input.data = { ...input.data, file };
   const source = await ctxSource(core, g, body.room);
-  const mentions = new Set(body.mentions);
   let ref: Envelope | null = null;
   if (body.reply !== undefined) {
     ref = core.store.bySeq(body.reply);
     if (!ref || groupOf(ref) !== body.room || !rd.msg(ref)) throw gone();
     input.reply = refOf(ref);
-    const implicit = implicitOf(source, ref);
-    if (implicit) mentions.add(implicit);
   }
-  mentions.delete(source.id);
-  if (mentions.size) input.mentions = [...mentions];
-  input.hop = hopFor(c, body.room, body.cause, ref);
+  // 切点 agent.mention.parse (#1168): 这条 @ 了谁, 接力多深
+  const at = aop.runSync(core, "agent.mention.parse", { grant: g, room: body.room, sender: source, mentions: body.mentions ?? [], ref, ...(body.cause !== undefined ? { cause: body.cause } : {}) }, (x) => parseCore(c, x));
+  if (at.mentions.length) input.mentions = at.mentions;
+  input.hop = at.hop;
   // 议题范围 (#844): 没写议题进它的议题, 写了别的议题或要发群流拒收
   const topic = (body.topic ? topicForSend(core, body.room, body.topic) : causeTopic(c, body.room, body.cause)) ?? homeTopic(rd.reach, g);
   if (rd.topicsOnly && !(topic && rd.reach?.topics.has(topic))) throw new ApiFail(403, CODE_FORBIDDEN, ERR_TOPIC_OUT);
