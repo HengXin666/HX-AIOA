@@ -58,11 +58,12 @@ export class Presence {
     for (const m of this.chats.chats()) if (patterns.some((p) => globMatch(p, m.channel))) this.push(m.channel, now, gone);
   }
 
-  /** 新连上的客户端: 有人在的群各补一帧。 */
-  snapshot(send: (f: PresenceFrame) => void, now = Date.now()): void {
+  /** 新连上的客户端: 有人在的群各补一帧; sees 同推帧 (toChannel) 的范围, 子号只补自己所在的群 (#1315: 以前补全站, 群外的状态之后不再推, 进行中一直挂着)。 */
+  snapshot(send: (f: PresenceFrame) => void, sees: (channel: string) => boolean = () => true, now = Date.now()): void {
     const chans = new Set([...this.polls.keys(), ...this.typing.keys(), ...(this.work()?.workRooms() ?? [])]);
     for (const m of this.chats.chats()) if (this.sockets.listeners(m.channel).length) chans.add(m.channel);
     for (const ch of chans) {
+      if (!sees(ch)) continue;
       const f = this.frame(ch, now);
       if (f.listening.length || f.typing.length) send(f);
     }
