@@ -21,6 +21,8 @@ function fakeGateway() {
     accounts: { a1: { id: "a1", handle: "me@x.com", platform: "hark" }, a2: { id: "a2", handle: "two@x.com" } } as Record<string, { id: string; handle: string; platform?: string }>,
   };
   const calls = { accountQuota: 0, meta: 0 };
+  // #1158 P3: 各账号当天已用 (满 100), 与 bot2 发活回 402
+  const state = { used: { a1: 40, a2: 0 } as Record<string, number>, fail402: false };
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = new URL(String(input)).pathname.replace("/api/v1", "");
     const k = `${init?.method ?? "GET"} ${path}`;
@@ -28,7 +30,7 @@ function fakeGateway() {
     if (k === "GET /health") return Response.json({ ok: true });
     if (k === "GET /workspace") return Response.json({ ok: true, workspace: ws });
     if (k === "GET /accounts/a1/quota") return (calls.accountQuota++, Response.json({ ok: true, accountId: "a1", quota: { dailyUsed: 40, dailyLimit: 100 } }));
-    if (k === "GET /quota") return Response.json({ ok: true, quotas: [{ accountId: "a1", quota: { dailyUsed: 40, dailyLimit: 100 } }, { accountId: "a2", quota: { dailyUsed: 0, dailyLimit: 100 } }] });
+    if (k === "GET /quota") return Response.json({ ok: true, quotas: Object.entries(state.used).map(([accountId, dailyUsed]) => ({ accountId, quota: { dailyUsed, dailyLimit: 100 } })) });
     if (k === "POST /workspace/metadata") {
       calls.meta++;
       ws.groups = body.groups;
@@ -38,6 +40,7 @@ function fakeGateway() {
     }
     // #880: 网关回带来源前缀的 messageId, 会话列表里是去掉前缀的
     if (k === "POST /bots/bot1/messages" && body.text === "做 C") return (sent.push({ path, text: body.text }), messages.push({ id: `h${sent.length}`, role: "user", text: body.text, createdAt: 10 + sent.length }), Response.json({ ok: true, messageId: `hark_h${sent.length}`, accountId: "a1", projectId: "p1" }));
+    if (k === "POST /bots/bot2/messages" && state.fail402) return Response.json({ ok: false, error: { message: "额度用完" } }, { status: 402 });
     if (k === "POST /bots/bot2/messages") return (sent.push({ path, text: body.text }), Response.json({ ok: true, messageId: "m7", accountId: "a2", projectId: "p7" }));
     if (k === "POST /bots/bot1/messages") return (sent.push({ path, text: body.text }), Response.json({ ok: true, messageId: "m1", accountId: "a1", projectId: "p1" }));
     if (k === "POST /accounts/a1/projects") return Response.json({ ok: true, project: { id: "p9", title: body.title } });
@@ -46,7 +49,7 @@ function fakeGateway() {
     return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
   };
   const seed = async (groups: Array<Record<string, unknown>>) => void (ws.groups = groups as never);
-  return { sent, messages, calls, seed, fetch: fetch as typeof globalThis.fetch };
+  return { sent, messages, calls, state, seed, fetch: fetch as typeof globalThis.fetch };
 }
 
 async function setup() {
@@ -315,4 +318,55 @@ test("#998 调度接入: 同一级已有重名分组 Hark 时, 复用已有路�
   const third = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot1", name: "网关开发-白泽2" });
   assert.equal(third.groupId, first.groupId, "重名 Hark 里挑已有 调度中 的那个, 不新建");
   await assert.rejects(svc.updateWorkspace(t.mine, (c) => ({ groups: [...c.groups, { id: "g_new", name: "Hark", parentId: hark.parentId }] })), (e: unknown) => e instanceof ApiFail && e.status === 409, "这次新造出的重名仍拦");
+});
+
+test("#1158 ?pick=1: 已接入 (AIOA使用中 下) 空闲有额度的排前, 忙的不进, 给统计; 名字不参与", async () => {
+  const t = await setup();
+  await t.gw.seed([{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g_run", name: "调度中", parentId: "g_root_aioa" }, { id: "g2", name: "待命", parentId: "g_root_aioa" }, { id: "g_root_idle", name: "未使用" }]);
+  const g = t.grant(["read", "dispatch"]);
+  const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
+  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, busy: 1 });
+  assert.deepEqual(r.pick?.map((a) => [a.agentId, a.attached]), [["bot2", true]], "bot1 忙不进; bot2 在 AIOA使用中/待命 下算已接入");
+  assert.equal(r.agents.length, 2, "原列表照给");
+  const plain = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));
+  assert.equal(plain.pick, undefined, "不带 pick 不给");
+});
+
+const pathIn = async (svc: CloudAgentService, gateway: string, agentId: string): Promise<string> => {
+  const { groupPath } = await import("../src/ctx/dispatch");
+  const ws = await svc.workspace(gateway);
+  return groupPath(ws.groups, ws.agents.find((x) => x.id === agentId)!.groupId).join("/");
+};
+const P3_GROUPS = [{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g2", name: "待命", parentId: "g_root_aioa" }, { id: "g1", name: "调度中", parentId: "g_root_aioa" }, { id: "g_root_idle", name: "未使用" }];
+
+test("#1158 P3 读数剩 0: 标额度用完, 空闲的移到 未使用/平台/额度用完 不进 pick; 正在干活的只标不移; 再查不再写", async () => {
+  const t = await setup();
+  await t.gw.seed(P3_GROUPS);
+  Object.assign(t.gw.state.used, { a1: 100, a2: 100 });
+  const g = t.grant(["read", "dispatch"]);
+  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: { grants: () => [] } } });
+  const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
+  assert.deepEqual(r.agents.map((a) => [a.agentId, a.quotaOut]), [["bot1", true], ["bot2", true]]);
+  assert.deepEqual([r.pick, r.stats?.quotaOut, r.stats?.idleWithQuota], [[], 2, 0]);
+  assert.equal(await pathIn(t.of(ISSUER), t.mine, "bot2"), "未使用/其他平台/额度用完", "bot2 空闲, 移出待命池, 名字不动");
+  assert.equal((await t.of(ISSUER).workspace(t.mine)).agents.find((x) => x.id === "bot2")?.name, "写手");
+  assert.equal(await pathIn(t.of(ISSUER), t.mine, "bot1"), "AIOA使用中/调度中", "bot1 在忙, 只标不移");
+  const meta = t.gw.calls.meta;
+  await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1"));
+  assert.equal(t.gw.calls.meta, meta, "已在 额度用完 下的不再发写请求");
+});
+
+test("#1158 P3 派活收到 402: 原样回 402, 记号让列表标额度用完 (约 1 小时后恢复) 并移出待命池", async () => {
+  const t = await setup();
+  await t.gw.seed(P3_GROUPS);
+  t.gw.state.fail402 = true;
+  const g = t.grant(["read", "dispatch"]);
+  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: { grants: () => [] } } });
+  await assert.rejects(dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot2", text: "做 B" })), (e: unknown) => e instanceof ApiFail && e.status === 402);
+  assert.equal(await pathIn(t.of(ISSUER), t.mine, "bot2"), "未使用/其他平台/额度用完");
+  const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents")));
+  const bot2 = r.agents.find((a) => a.agentId === "bot2")!;
+  assert.equal(bot2.quotaOut, true, "不带额度查也标 (402 记号在内存)");
+  assert.ok(Math.abs(bot2.quotaResetAt! - (Date.now() + 3_600_000)) < 60_000);
+  assert.equal(r.agents.find((a) => a.agentId === "bot1")?.quotaOut, undefined);
 });

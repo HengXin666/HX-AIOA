@@ -26,6 +26,8 @@ async function go(errs, { confirm = 0, p = {} } = {}) {
 
 test("分类: 409 / 像额度的报错是无额度, 502, 连不上是网络, 参数错不归类", () => {
   assert.equal(failCause(fail(409, "冲突")), "quota");
+  assert.equal(failCause(fail(402, "Payment Required")), "quota", "#1158 网关原样带回的 402");
+  assert.equal(failCause(fail(429, "Too Many Requests")), "quota");
   assert.equal(failCause(fail(400, "账号额度用完了")), "quota");
   assert.equal(failCause(fail(502, "网关挂了")), "502");
   assert.equal(failCause(fail(0, "连不上服务端: timeout", { network: true })), "network");
@@ -64,8 +66,9 @@ test("用尽: 次数到上限报卡点; 同组没人可换也报卡点; 不归�
   assert.deepEqual(all.sent, ["bot1", "bot3", "bot2"]);
   assert.match(all.r.error.message, /派活卡住: 试了 3 次都没成, 最后原因 无额度/);
   assert.match(all.r.error.message, /甲: 无额度[\s\S]*丙: 无额度[\s\S]*乙: 无额度/);
-  const lone = await dispatchWithFailover({}, LIST[4], { send: async () => { throw q; }, list: async () => LIST }).catch((e) => e);
-  assert.match(lone.message, /戊 无额度, 同组没有空闲且有额度的可换/);
+  const solo = [A("bot1", "甲", 0), A("bot5", "戊", 99, { groupId: "g2" })];
+  const lone = await dispatchWithFailover({}, solo[1], { send: async () => { throw q; }, list: async () => solo }).catch((e) => e);
+  assert.match(lone.message, /戊 无额度, 没有空闲且有额度的可换/);
   const bad = await go([fail(403, "没有权限")]);
   assert.equal(bad.r.error.message, "没有权限");
   assert.deepEqual(bad.sent, ["bot1"]);
@@ -262,4 +265,38 @@ test("命令行: 502 原样重试同一个 Agent 沿用同一 cid", async () => 
   } finally {
     await srv.close();
   }
+});
+
+// #1158: 402 额度用完不原样重试同一个, 立刻换; 同组没人时换别组空闲有额度的, 剩 0 的不选
+test("402: 不重试同一个, 直接换同组剩得最多的", async () => {
+  const { r, sent, logs } = await go([fail(402, "网关没送到: 额度用完")]);
+  assert.deepEqual(sent, ["bot1", "bot3"]);
+  assert.equal(r.attempts, 2);
+  assert.match(logs[0], /^已换 丙 .*原因: 无额度 \(甲\)/);
+});
+
+test("同组没人可换时换别组空闲有额度的; 剩 0, 忙的不选", async () => {
+  const list = [A("bot1", "甲", 50), A("bot2", "乙", 0), A("bot6", "己", 70, { groupId: "g2" }), A("bot7", "庚", 95, { groupId: "g3", busy: true })];
+  const sent = [];
+  const send = async (a) => {
+    sent.push(a.agentId);
+    if (sent.length === 1) throw fail(402, "额度用完");
+    return OK(a);
+  };
+  const r = await dispatchWithFailover({}, list[0], { send, list: async () => list });
+  assert.deepEqual(sent, ["bot1", "bot6"]);
+  assert.equal(r.agent.name, "己");
+});
+
+test("#1158 换人先给已接入 (AIOA使用中 下) 的, 哪怕别组剩得少", async () => {
+  const list = [A("bot1", "甲", 50), A("bot2", "乙", 90), A("bot8", "辛", 20, { groupId: "g9", attached: true })];
+  const sent = [];
+  const send = async (a) => {
+    sent.push(a.agentId);
+    if (sent.length === 1) throw fail(402, "额度用完");
+    return OK(a);
+  };
+  const r = await dispatchWithFailover({}, list[0], { send, list: async () => list });
+  assert.deepEqual(sent, ["bot1", "bot8"]);
+  assert.equal(r.agent.name, "辛");
 });

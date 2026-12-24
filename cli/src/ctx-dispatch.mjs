@@ -31,8 +31,12 @@ const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const meterText = (m) => (m.unit === "percent" ? `${m.label} 用了 ${m.used}%` : `${m.label} ${m.used}/${m.limit}`);
 
-/** 额度一段: 满 / 剩 n% (各项 已用/总量); 取不到写原因; 没查额度时为空。 */
+/** 额度一段: 用完 (带恢复时刻) / 满 / 剩 n% (各项 已用/总量); 取不到写原因; 没查额度时为空。 */
+// 恢复时刻按 UTC+8 写 (#1158 P3), 如 12-24 08:00
+const resetText = (ms) => new Date(ms + 8 * 3_600_000).toISOString().slice(5, 16).replace("T", " ");
+
 export function quotaText(a) {
+  if (a.quotaOut) return ` 额度用完${a.quotaResetAt ? `, ${resetText(a.quotaResetAt)} 恢复` : ""}`;
   if (a.quotaLeft === undefined) return a.quotaError ? ` 额度取不到: ${a.quotaError}` : "";
   const detail = a.quotaMeters?.length ? ` (${a.quotaMeters.map(meterText).join(", ")})` : "";
   return a.quotaFull ? ` 额度满${detail}` : ` 额度剩 ${a.quotaLeft}%${detail}`;
@@ -104,13 +108,34 @@ export function flatLines(r) {
   return r.agents.map((a) => agentLine({ ...a, group: paths.get(`${a.gateway}\u0000${a.groupId}`) ?? a.group })).join("\n");
 }
 
-/** GET /ctx/agents 的查询: --group 分组, --full 只要额度满的, --quota 带额度。 */
+/** GET /ctx/agents 的查询: --group 分组, --full 只要额度满的, --quota 带额度, --pick 另给排好的可派列表与统计 (#1158, 隐含 quota)。 */
 export function agentsQuery(v) {
-  const q = [v.quota || v.full ? "quota=1" : "", v.full ? "full=1" : "", v.group ? `group=${enc(v.group)}` : "", v.platform ? `platform=${enc(v.platform)}` : ""].filter(Boolean);
+  const q = [v.pick ? "pick=1" : "", (v.quota || v.full) && !v.pick ? "quota=1" : "", v.full ? "full=1" : "", v.group ? `group=${enc(v.group)}` : "", v.platform ? `platform=${enc(v.platform)}` : ""].filter(Boolean);
   return q.length ? `?${q.join("&")}` : "";
 }
 
-const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`, undefined, v.quota || v.full ? quotaOpts : undefined);
+const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`, undefined, v.quota || v.full || v.pick ? quotaOpts : undefined);
+
+// 来源 protocol/src/v1/agent-pick.ts PICK_TIER_TEXT: 服务端已按档排好, 这里只给每行标是哪一档
+const TIER_TEXT = ["已接入 有额度", "已接入 额度未知", "未使用 有额度", "未使用 额度未知"];
+const tierOf = (a) => (a.attached ? 0 : 2) + (typeof a.quotaLeft === "number" ? 0 : 1);
+const AUTO = "auto";
+
+/** --pick 的输出 (#1158): 排好的可派列表 (第一行就是 dispatch auto 会选的), 末尾一行统计。 */
+export function pickLines(r) {
+  const s = r.stats;
+  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}, 忙 ${s.busy}` : "";
+  const rows = (r.pick ?? []).map((a, i) => `${i + 1}. [${TIER_TEXT[tierOf(a)]}] ${agentLine(a)}`);
+  return [...(rows.length ? rows : ["没有空闲且有额度的 Agent"]), ...(head ? [head] : [])].join("\n");
+}
+
+/** dispatch auto (#1158): 取服务端排序 (切点 ctx.dispatch.pick) 的第一个; 已接入空闲有额度的优先, 名字对不上不是新接的理由。 */
+export async function autoAgent(p) {
+  const r = await listAgents(p, { pick: true });
+  const a = r.pick?.[0];
+  if (!a) throw new ApiError(0, `没有空闲且有额度的 Agent 可派${r.stats ? ` (共 ${r.stats.total} 个, 忙 ${r.stats.busy}, 额度用完 ${r.stats.quotaOut})` : ""}; hxaioa ctx agents --pick 看现场`);
+  return a;
+}
 
 /** 改名 / 移组 (#877): ref 同 ask 的写法, body 是 {name} 或 {group, create}。 */
 /** ref 是 网关/agentId 时不查列表, 否则按名字或 agentId 在可调度列表里找。 */
@@ -191,6 +216,11 @@ export const DISPATCH_SUB = {
       return { ...bare, agents: bare.agents.map((a) => ({ ...a, quotaError: "未知 (额度接口超时)" })), errors: [...(bare.errors ?? []), { gateway: "*", error: `额度未知: ${e.message}` }] };
     });
     if (v.json) return out(JSON.stringify(r, null, 2));
+    if (v.pick) {
+      out(pickLines(r));
+      for (const e of r.errors ?? []) note(`网关 ${e.gateway} 取不到: ${e.error}`);
+      return;
+    }
     const none = v.group || v.full || v.platform ? `没有符合条件的 Agent${v.group ? `; 分组有: ${groupPaths(r.groups ?? []).join(", ")}` : ""}` : "颁发人的网关里没有 Agent";
     const tree = v.flat ? null : agentTree(r);
     out(r.agents.length ? (tree ?? flatLines(r)) : none);
@@ -207,9 +237,11 @@ export const DISPATCH_SUB = {
   },
   async dispatch(p, v, [ref]) {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);
-    const origin = await refOf(p, ref);
+    // auto (#1158): 不点名, 取排序第一个 (已接入空闲有额度的优先), 照旧改成 --name
+    const origin = ref === AUTO ? await autoAgent(p) : await refOf(p, ref);
     bridgeBody(origin, v);
-    // 失败或没在 --confirm 秒内报到就按原因重试或换同组下一个 (#998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
+    if (ref === AUTO) note(`auto 选了 ${origin.name} (${origin.gateway}/${origin.agentId}) [${TIER_TEXT[tierOf(origin)]}]`);
+    // 失败或没在 --confirm 秒内报到就按原因重试或换下一个 (先同组, #1158; #998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
     const cids = new Map([[`${origin.gateway}/${origin.agentId}`, cidArg(v.cid)]]);
     const send = async (a) => {
       const key = `${a.gateway}/${a.agentId}`;

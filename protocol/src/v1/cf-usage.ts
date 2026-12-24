@@ -60,10 +60,15 @@ export const isCfBucket = (v: unknown): v is CfBucket => typeof v === "string" &
 // SQL 计量 (#169): GET /api/v1/cf/sql 的返回, 按 "入口 + 语句" 累计 Hub DO SQLite 的行读写; n 是执行次数
 export type CfSqlRow = { entry: string; stmt: string; n: number; r: number; w: number };
 // wakes: 当天 Hub DO 被唤醒的次数; entries: 每个入口跑了几次
-export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[] };
+// ms (#1165): 每个入口累计墙钟毫秒 (含等 I/O); parts: 合并了哪些 DO 实例 (主 Hub, HxoaWatcher, 子号 Hub), 非主 Hub 的入口名前带 [实例]
+export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWritten: number };
+export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[] };
+// 计量对账 (#1165): 账单按 DO 对象拆 (只算本 Worker 的命名空间), metered 是同一实例的计量; read / write 是 计量合计 / 账单合计
+export type CfObjectUse = { name: string; rowsRead: number; rowsWritten: number; duration: number; meteredRead?: number; meteredWritten?: number };
+export type CfCover = { read: number; write: number; billedRead: number; billedWritten: number; objects: CfObjectUse[] };
 
 // 外接令牌读 CF 计量 (#1106): 要 read, 切点 agent.cf.read 放行; ?prev=1 换成前一天 (UTC 日), usage 为那天的全账号用量
 export const PATH_CTX_CF = `${PATH_CTX}/cf`;
 export const CTX_CF_PREV_Q = "prev";
 // usage 查不到 (没配 CF 令牌, CF 接口出错) 时给 usageError, 不影响 sql
-export type CtxCfReport = { prev: boolean; usage?: CfUsage; usageError?: string; sql?: CfSqlReport };
+export type CtxCfReport = { prev: boolean; usage?: CfUsage; usageError?: string; sql?: CfSqlReport; cover?: CfCover; coverError?: string };

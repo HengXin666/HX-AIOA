@@ -60,8 +60,7 @@ import { notePoll } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
 import { roomNames } from "./ctx/mention";
 import { checkTarget } from "./ctx/access";
-import { ERR_CTX_DELIVER } from "./ctx/constants";
-import { deliverConnect } from "./ctx/grant-points";
+import { deliverConnect, deliverFail } from "./ctx/grant-points";
 import { uidOf } from "./projects/access";
 import { syncChat, syncFavorites } from "./chat-sync";
 import { groupOf } from "./store";
@@ -267,7 +266,7 @@ async function deliverPoll(c: ReqCtx, channel: string, agent: ChatAgent, key: st
     return next;
   } catch (e) {
     dropAgent(c.core, channel, agent.keyId);
-    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+    throw deliverFail(e);
   }
 }
 

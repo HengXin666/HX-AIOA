@@ -7,7 +7,6 @@ import { ApiError } from "./http.mjs";
 // 来源 protocol/src/v1/cf-usage.ts PATH_CTX_CF / CTX_CF_PREV_Q
 export const PATH_CF = "/api/v1/ctx/cf";
 const TOP_DEFAULT = 20;
-const ENTRY_TOP = 10;
 const BY_TOP = 2;
 const HINT = "用法: hxaioa ctx cf [--prev] [--top n] [--entry 入口关键词] [--json]";
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
@@ -24,12 +23,31 @@ function usageLines(r) {
   return [head, ...items.map(line)];
 }
 
+const share = (x) => `${(x * 100).toFixed(1)}%`;
+const secs = (ms) => (ms >= 10_000 ? `${fmt(ms / 1000)} s` : `${fmt(ms)} ms`);
+
+// #1165: 计量 / 账单 的覆盖率, 再按 DO 对象逐个对
+function coverLines(r) {
+  if (r.coverError) return [`覆盖率: 账单按对象查不到 (${r.coverError})`];
+  const c = r.cover;
+  if (!c) return [];
+  const lines = [`覆盖率 (计量 / 账单, 本 Worker 的 DO): 读 ${share(c.read)} (${fmt(r.sql?.rowsRead)} / ${fmt(c.billedRead)}), 写 ${share(c.write)} (${fmt(r.sql?.rowsWritten)} / ${fmt(c.billedWritten)})`];
+  for (const o of c.objects ?? []) {
+    const m = o.meteredRead === undefined ? "没有计量" : `计量读 ${fmt(o.meteredRead)} 写 ${fmt(o.meteredWritten)}`;
+    lines.push(`  ${o.name}: 账单读 ${fmt(o.rowsRead)} 写 ${fmt(o.rowsWritten)} 时长 ${fmt(o.duration)} GB-s, ${m}`);
+  }
+  return lines;
+}
+
 function sqlLines(sql, top, entry) {
   if (!sql) return ["SQL 计量: 服务端没有计量"];
   const rows = (sql.rows ?? []).filter((x) => !entry || x.entry.includes(entry));
   const entries = Object.entries(sql.entries ?? {}).filter(([k]) => !entry || k.includes(entry)).sort((a, b) => b[1] - a[1]);
-  const lines = [`SQL 计量 (Hub DO, ${sql.day} UTC 日, ${utc(sql.since)} 起): 唤醒 ${fmt(sql.wakes)} 次, 读 ${fmt(sql.rowsRead)} 行, 写 ${fmt(sql.rowsWritten)} 行`];
-  if (entries.length) lines.push(`入口次数前 ${Math.min(ENTRY_TOP, entries.length)}:`, ...entries.slice(0, ENTRY_TOP).map(([k, n]) => `  ${fmt(n)}  ${k}`));
+  const ms = sql.ms ?? {};
+  const parts = sql.parts?.length > 1 ? `, 含 ${sql.parts.map((p) => `${p.name} 读 ${fmt(p.rowsRead)}`).join(", ")}` : "";
+  const lines = [`SQL 计量 (${sql.parts?.length > 1 ? "DO 合计" : "Hub DO"}, ${sql.day} UTC 日, ${utc(sql.since)} 起): 唤醒 ${fmt(sql.wakes)} 次, 读 ${fmt(sql.rowsRead)} 行, 写 ${fmt(sql.rowsWritten)} 行${parts}`];
+  const took = (k, n) => (ms[k] === undefined ? "" : `  耗时 共 ${secs(ms[k])} 均 ${secs(ms[k] / n)}`);
+  if (entries.length) lines.push(`入口次数前 ${Math.min(top, entries.length)}:`, ...entries.slice(0, top).map(([k, n]) => `  ${fmt(n)}  ${k}${took(k, n)}`));
   lines.push(`语句按读行数前 ${Math.min(top, rows.length)} (共 ${rows.length} 条${entry ? `, 入口含 "${entry}"` : ""}):`);
   lines.push(...rows.slice(0, top).map((x) => `  读 ${fmt(x.r)}  写 ${fmt(x.w)}  ×${fmt(x.n)}  ${x.entry} | ${x.stmt}`));
   return lines;
@@ -37,7 +55,7 @@ function sqlLines(sql, top, entry) {
 
 /** 给人读: 先 CF 账单口径的四项, 再 Hub 的入口与语句明细。 */
 export function cfText(r, { top = TOP_DEFAULT, entry } = {}) {
-  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...sqlLines(r.sql, top, entry)].join("\n");
+  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry)].join("\n");
 }
 
 function topOf(v) {

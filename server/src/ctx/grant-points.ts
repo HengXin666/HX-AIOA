@@ -1,10 +1,10 @@
-import { type OverviewEvent, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport } from "@hx-aioa/protocol";
+import { type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport, type DispatchStats } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./constants";
+import { ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
 import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
@@ -135,12 +135,16 @@ export type GrantPoints = {
   // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
   // group: 只列这个分组 (名或 id); full: 只列额度满的 (#877)
   "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean; platform?: string }; out: CtxAgents };
+  // 派活选人 (#1158): agents 是带额度的列表; core 按协议 dispatchPickCore 分档 (已接入空闲有额度的在前, 名字不参与) 并给统计
+  "ctx.dispatch.pick": { in: { grant: CtxGrant; agents: CtxGatewayAgent[] }; out: { pick: CtxGatewayAgent[]; stats: DispatchStats } };
   "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
   "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
   "ctx.dispatch.bridge": { in: { grant: CtxGrant; req: CtxDispatchBridgeReq }; out: CtxDispatchBridged };
   "ctx.dispatch.place": { in: { grant: CtxGrant; gateway: string; agentId: string; name: string }; out: CtxAgentPlaced };
   // 桥接令牌释放后把 Agent 移回 未使用/<平台>/空闲 (#906); null 是不用移 (不是桥接, 还有别的有效桥接, 已被人手移出 AIOA使用中)
   "ctx.dispatch.unplace": { in: { grant: CtxGrant }; out: CtxAgentPlaced | null };
+  // 额度用完移出待命池 (#1158 P3): agentIds 是标了 quotaOut 的; core 把不忙, 没有有效桥接指着的移到 未使用/<平台>/额度用完, 插件可改成只标不移
+  "ctx.dispatch.recycle": { in: { grant: CtxGrant; gateway: string; agentIds: string[] }; out: { moved: string[] } };
   // 改网关 Agent 的名字与分组 (#877): core 经网关工作区元数据接口改, 只碰颁发人自己的网关
   "ctx.dispatch.patch": { in: { grant: CtxGrant; gateway: string; agentId: string; patch: CtxAgentPatchReq }; out: CtxGatewayAgent };
   // 自助接入与交接包 (#877, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/register.ts)
@@ -312,6 +316,10 @@ export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
     return { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   });
 
+/** 接入说明送不到: 上游 402 / 429 (额度用完, 限流) 原样带回状态码 (#1158), 调度方据此立刻换人; 其余记 502。 */
+export const deliverFail = (e: unknown) =>
+  new ApiFail(e instanceof ApiFail && QUOTA_STATUSES.includes(e.status) ? e.status : 502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+
 /** 任务模板 (#705): core 原样给入参里的清单。 */
 export const connectTemplates = (core: Core, x: In<typeof TEMPLATES>) => run(core, TEMPLATES, x, async (y) => ({ templates: y.templates }));
 
@@ -415,7 +423,7 @@ export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<ty
 /** 网关 run.failed 怎么算 (#1055): core 见协议 cloudRunFailOf。 */
 export const runFail = (core: Core, x: In<typeof RUN_FAIL>) => run(core, RUN_FAIL, x, async (y) => cloudRunFailOf(y));
 
-export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place" | "ctx.dispatch.unplace";
+export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.pick" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place" | "ctx.dispatch.unplace" | "ctx.dispatch.recycle";
 /** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
 export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
 

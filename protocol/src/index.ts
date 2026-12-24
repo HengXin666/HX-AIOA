@@ -110,6 +110,7 @@ export * from "./v1/gateway-online";
 export * from "./v1/agent-handoff";
 export * from "./v1/kb";
 export * from "./v1/agent-quota";
+export * from "./v1/agent-pick";
 export * from "./v1/reaction";
 export * from "./v1/poll";
 export * from "./v1/edit";
