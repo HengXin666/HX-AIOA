@@ -1,14 +1,14 @@
-import { POINT_TURN_THREAD, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, msgCardSegs, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
+import { POINT_TURN_THREAD, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, msgCardSegs, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
+import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Download, ScrollText, Loader2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { useChatLook } from "../../core/appearance";
+import { useState } from "react";
 import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
 import { useNow } from "../agent/gui/parts";
-import { KIT_ALBUM_MAX, KitAgentCard, KitAvatar, KitAlbum, KitChevron, KitFold, KitImageViewer, KitNotice, kitToast, type KitAlbumTile } from "../kit";
+import { KIT_ALBUM_MAX, KIT_BADGE, KitAvatar, KitAlbum, KitChevron, KitFold, KitImageViewer, KitNotice, kitToast, type KitAlbumTile } from "../kit";
 import { useUser } from "../../app/hooks";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { CONV_AVATAR_PX } from "../chat-view";
@@ -27,10 +27,6 @@ const MEDIA_WAIT = "正在取";
 const SUB_REPLY = "回复";
 const TURN_INSERT = "补充";
 const TURN_INSERT_WHO = "有人";
-const OPEN_LAST = 2;
-const SUB_LIVE = "进行中";
-const TURN_FOLD_CLOSE = "收起过程";
-const DOT_DONE = "bg-sem-text-muted";
 const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
 // 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次
@@ -44,19 +40,6 @@ export function turnTime(at: number, now: number): string {
   const d = new Date(at);
   const hm = d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString(LOCALE, { month: "numeric", day: "numeric" })} ${hm}`;
-}
-
-/** 每段左上角一行淡色时间: 第一次出现的时间, 原地改过 (换成文件, 组里接了新项) 且不在同一分钟再写 "更新 X" (协议 turnEdited)。 */
-function PartTime({ t, now }: { t: MsgCardTimes; now: number }) {
-  if (!t.at) return null;
-  const at = turnTime(t.at, now);
-  const upd = turnEdited(t) && t.upd ? turnTime(t.upd, now) : at;
-  return (
-    <time dateTime={new Date(turnStamp(t) ?? t.at).toISOString()} className="text-[11px] leading-none text-sem-text-muted tabular-nums" data-slot="part-time">
-      {at}
-      {upd !== at ? ` · 更新 ${upd}` : ""}
-    </time>
-  );
 }
 
 function stepSummary(steps: MsgCardStep[]): string | undefined {
@@ -228,121 +211,79 @@ export function turnFoldSummary(parts: readonly MsgCardPart[]): string {
   return out.filter(Boolean).join(" · ");
 }
 
-// 收起时的一行预览 (#805): 正文取第一行, 操作写步数与最后一步, 附件写几项
-const PREVIEW_MAX = 60;
-function preview(p: MsgCardPart): string {
-  if (p.type === "markdown" || p.type === "note") return p.text.split("\n").find((l) => l.trim())?.trim().slice(0, PREVIEW_MAX) ?? "";
-  if (p.type === "steps") return `${p.steps.length} 步 · ${p.steps.at(-1)?.name ?? ""}`;
-  return `${p.media.length} 项`;
-}
-
-// 主人在回合中途的补充 (#805): 时间线上一个强调色的点, 写谁补充了什么, 一直展开
-// 用户补充靠右画成和自己发言同色的气泡, 与 Agent 的步骤分开 (#827)
-function TurnInsert({ p, now }: { p: Extract<MsgCardPart, { type: "note" }>; now: number }) {
+// 主人在回合中途的补充 (#805 #827): 靠右画成和自己发言同色的气泡, 头行 "名字 补充"
+function TurnInsert({ p }: { p: Extract<MsgCardPart, { type: "note" }> }) {
   return (
-    <li className="relative flex min-w-0 flex-col items-end gap-1.5 pl-8" data-slot="turn-insert">
-      <span aria-hidden className="absolute top-0.5 -left-[1.35rem] size-2.5 rounded-full border-2 border-sem-info bg-sem-card ring-2 ring-sem-card" />
+    <div className="flex min-w-0 flex-col items-end gap-1 self-stretch" data-slot="turn-insert">
       <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
         <span className="font-medium text-sem-text">{p.by || TURN_INSERT_WHO}</span>
         <span>{TURN_INSERT}</span>
-        <PartTime t={p} now={now} />
       </span>
       <p data-mine="" className="aioa-msg-bubble max-w-[85%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words">
         {p.text}
       </p>
-    </li>
+    </div>
   );
 }
 
-// 每段点头行展开 / 收起 (#805), 收起时只留一行预览
-function TurnSub({ p, head, now, start }: { p: MsgCardPart; head: string; now: number; start: boolean }) {
-  const [open, setOpen] = useState(start);
+// 这一回合按网关原始顺序 (#15364): 说的话直接是正文, 操作收成一行, 附件, 提示, 主人补充靠右; 服务端标的 fold (长正文) 不再折, 正常聊天不会把一句回复藏起来
+function TurnPart({ p }: { p: MsgCardPart }) {
+  if (p.type === "markdown") return <div data-slot="turn-say" className="min-w-0 max-w-full break-words"><MessageText text={p.text} /></div>;
+  if (p.type === "note" && p.ins) return <TurnInsert p={p} />;
   return (
-    <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub" data-open={open ? "" : undefined}>
-      <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
-      <Button variant="ghost" size="xs" className="-ml-2 h-auto max-w-full min-w-0 justify-start gap-2 py-0.5 text-[11px] leading-none font-normal text-sem-text-muted" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <KitChevron open={open} />
-        <span className="font-medium">{head}</span>
-        <PartTime t={p} now={now} />
-        {!open && <span className="min-w-0 truncate text-sem-text-muted" data-slot="turn-preview">{preview(p)}</span>}
-      </Button>
-      {open && <Part p={p} turn />}
-    </li>
+    <div className="min-w-0 max-w-full" data-slot="turn-part">
+      <Part p={p} turn />
+    </div>
   );
 }
 
-// fold: Multica 排法把最后一段之前的过程收成一行, 点开再看; QQ 排法照旧全部摊开
-function TurnThread({ parts, live, liveAt, now, fold }: { parts: MsgCardPart[]; live?: string; liveAt?: number; now: number; fold: boolean }) {
-  const [open, setOpen] = useState(false);
-  let n = 0;
-  const heads = parts.map((p) => (p.type === "markdown" ? `${SUB_REPLY} ${++n}` : SUB_LABEL[p.type]));
-  const hide = fold && !open && parts.length > 1 ? parts.length - 1 : 0;
-  // 默认展开最后两段与补充之后的那段; 更早的收成一行, 点开再看 (#805)
-  const lastIns = parts.reduce((at, p, i) => (p.type === "note" && p.ins ? i : at), -1);
-  const openFrom = Math.min(Math.max(0, parts.length - OPEN_LAST), lastIns < 0 ? parts.length : lastIns + 1);
-  return (
-    <ol className="flex min-w-0 flex-col gap-3 border-l border-sem-border pl-4" data-slot="turn-thread" data-point={POINT_TURN_THREAD}>
-      {fold && parts.length > 1 && (
-        <li className="relative flex min-w-0" data-slot="turn-fold">
-          <span aria-hidden className={`absolute top-2 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
-          <Button variant="ghost" size="xs" className="-ml-2 max-w-full text-sem-text-muted" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <KitChevron open={open} />
-            <span className="truncate">{open ? TURN_FOLD_CLOSE : turnFoldSummary(parts.slice(0, -1))}</span>
-          </Button>
-        </li>
-      )}
-      {parts.map((p, i) => (i < hide ? null : p.type === "note" && p.ins ? <TurnInsert key={i} p={p} now={now} /> : <TurnSub key={i} p={p} head={heads[i]!} now={now} start={i >= openFrom} />))}
-      {live && (
-        <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-live">
-          <span aria-hidden className="absolute top-0.5 -left-[1.3rem] size-2 animate-pulse rounded-full bg-sem-info ring-2 ring-sem-card" />
-          <span className="flex items-center gap-1.5 text-[11px] leading-none text-sem-text-muted">
-            <Loader2 aria-hidden className="size-3 animate-spin text-sem-info motion-reduce:animate-none" data-turn-spin="" />
-            <span className="font-medium">{SUB_LIVE}</span>
-            {liveAt ? <span className="tabular-nums">{turnTime(liveAt, now)}</span> : null}
-          </span>
-          <p className="text-sm text-sem-text">{live}</p>
-        </li>
-      )}
-    </ol>
-  );
-}
-
-function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: MsgCardFace; quote?: ReactNode; channel?: string }) {
+/**
+ * 桥接回合 (#687, #15364 改): 群里 @ 桥接的 Agent 后它回的话和群里别的发言一样画进消息气泡 (QQ 排法是对方气泡, Multica 排法是正文, 由 MessageItem 的 ChatRow 给), 一眼看得见, 不收进卡;
+ * 原来卡头的状态, "更新于" 与 执行记录 (#712) 收成正文下方一行淡色小字, 进行中时上面多一行它此刻在做什么。时间与动态都是服务端盖的字段, 这里只读。
+ */
+function TurnCardView({ card, face, channel }: { card: MsgCard; face: MsgCardFace; channel?: string }) {
   const now = useNow(NOW_TICK_MS);
   const [record, setRecord] = useState(false);
   const upd = face.upd ?? face.at;
-  const fold = useChatLook() !== "qq";
   return (
-    <div className="w-[34rem] max-w-full" data-slot="turn-card">
-      <KitAgentCard
-        quote={quote}
-        title={face.title}
-        state={{ label: face.state.label, tone: face.state.tone, live: !!face.live }}
-        /* 任何排法都不画系列色侧条 (#797 #808, 主人: 侧边黄/绿色条不要) */
-        facts={face.facts}
-        head={
-          <>
-            <time dateTime={new Date(upd).toISOString()} className="text-xs text-sem-text-muted tabular-nums" data-slot="turn-updated">
-              {TURN_UPDATED} {turnTime(upd, now)}
-            </time>
-            {channel && face.src && (
-              <Button variant="ghost" size="xs" className="text-sem-text-muted" onClick={() => setRecord(true)}>
-                <ScrollText />
-                {TURN_RECORD_TITLE}
-              </Button>
-            )}
-          </>
-        }
-        body={<TurnThread parts={card.parts} live={face.live} liveAt={face.liveAt} now={now} fold={fold} />}
-      />
+    <div className="flex min-w-0 max-w-full flex-col items-start gap-2" data-slot="turn-card" data-point={POINT_TURN_THREAD}>
+      {card.parts.map((p, i) => (
+        <TurnPart key={i} p={p} />
+      ))}
+      {face.live && (
+        <p className="flex min-w-0 items-center gap-1.5 text-xs text-sem-text-muted" data-slot="turn-live">
+          <Loader2 aria-hidden className="size-3 shrink-0 animate-spin text-sem-info motion-reduce:animate-none" data-turn-spin="" />
+          <span className="min-w-0 truncate">{face.live}</span>
+          {face.liveAt ? <span className="shrink-0 tabular-nums">{turnTime(face.liveAt, now)}</span> : null}
+        </p>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-sem-text-muted" data-slot="turn-meta">
+        <Badge variant="outline" dot={KIT_BADGE[face.state.tone]} live={!!face.live} className="shrink-0">
+          {face.state.label}
+        </Badge>
+        <time dateTime={new Date(upd).toISOString()} className="tabular-nums" data-slot="turn-updated">
+          {TURN_UPDATED} {turnTime(upd, now)}
+        </time>
+        {face.facts.map((f) => (
+          <span key={f.label} className="tabular-nums">
+            {f.label} {f.value}
+          </span>
+        ))}
+        {channel && face.src && (
+          <Button variant="ghost" size="xs" className="text-sem-text-muted" onClick={() => setRecord(true)}>
+            <ScrollText />
+            {TURN_RECORD_TITLE}
+          </Button>
+        )}
+      </div>
       {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} parts={card.parts} time={turnTime} onClose={() => setRecord(false)} />}
     </div>
   );
 }
 
-/** quote: 回合卡把引用块画在卡顶 (群聊 MessageItem 给, 不再画在卡外); channel 给了才有 执行记录 键。 */
-export function MsgCardView({ card, quote, channel }: { card: MsgCard; quote?: ReactNode; channel?: string }) {
-  if (card.face) return <TurnCardView card={card} face={card.face} quote={quote} channel={channel} />;
+/** channel 给了才有 执行记录 键; 桥接回合的引用块由消息行画在气泡里 (#15364)。 */
+export function MsgCardView({ card, channel }: { card: MsgCard; channel?: string }) {
+  if (card.face) return <TurnCardView card={card} face={card.face} channel={channel} />;
   const segs = msgCardSegs(card);
   if (segs) return <SegCard segs={segs} />;
   if (!card.parts.length) return null;

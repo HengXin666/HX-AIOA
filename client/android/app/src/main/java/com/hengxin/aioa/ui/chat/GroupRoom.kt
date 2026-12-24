@@ -161,7 +161,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             if (s.topic != null || s.under != null) tops[id] = s
             val box = folded.threads[m.seq].orEmpty()
             folded.roots[m.seq]?.let { l -> roots[id] = l.map { r -> com.hengxin.aioa.proto.MsgConv.rootReplyLine(look.owners[r.agent]?.name ?: r.agent, r.n, l.size > 1) to r.anchor } }
-            if (box.isEmpty()) out += toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
+            if (box.isEmpty()) out += toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now))
             else {
                 // 框 (切点 ui.chat.thread.multi, core ThreadMulti.block, 同 Web BridgeReplies): 收起时只露最新一条, 块头画在框里第一条露出的消息上方; 每条照普通消息画
                 val key = com.hengxin.aioa.proto.ThreadMulti.key(m.seq)
@@ -175,7 +175,7 @@ internal class GroupRoom(val room: ChatRoomState) {
                         next[xid] = x
                         inThreads[xid] = si > 0 && i == 0
                         if (si == 0 && i == 0) b.line?.let { threads[xid] = ThreadRowData(key, it, threadOpen.containsKey(key), b.toggle) }
-                        out += toMsg(x, xid, me, look, if (first) dividerOf(m.ts, prev, now) else "", cards[x.seq]?.face != null)
+                        out += toMsg(x, xid, me, look, if (first) dividerOf(m.ts, prev, now) else "")
                         first = false
                     }
                 }
@@ -214,7 +214,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         apply(out)
     }
 
-    private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String, turn: Boolean): ChatMsg {
+    private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String): ChatMsg {
         // 外接令牌的 Agent 改名后旧消息也按在读名单的名字 (#757, 同 Web Conversation)
         val name = look.owners[m.sid]?.name?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) } ?: Names.of(m)
         if (m.deleted != null) return ChatMsg(id, SYSTEM, "${if (m.mine) "你" else name} 撤回了一条消息", hhmm(m.ts), divider = divider, notice = true)
@@ -235,9 +235,8 @@ internal class GroupRoom(val room: ChatRoomState) {
         return ChatMsg(
             id, who, copyText(m), hhmm(m.ts),
             replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
-            // 派活进度卡自带外框, 不再套气泡 (#636); 回合卡同样不套气泡, 且自成一张 (头像名字, 引用进卡顶, #687)
+            // 派活进度卡自带外框, 不再套气泡 (#636); 桥接回合 (#687) 自 #15364 起照普通发言套气泡, 引用照普通回复画在气泡里
             bare = m.progress != null || m.topicCard != null,
-            card = turn,
         )
     }
 
