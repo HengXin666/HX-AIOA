@@ -93,4 +93,23 @@ const ref = (id: string): FileRef => ({ id, name: pic.name, size: pic.size, mime
   box.clear();
 }
 
+{
+  // 输入框带两张图发送 (#1312): 第一张带正文与 @ 与议题, 后传完的第二张也排在第一张之后发
+  const { box, calls, sent } = rig();
+  const b = new File([new Uint8Array(10)], "二.png", { type: "image/png" });
+  const first = box.sendFile("g1", pic, { text: "看这两张图", mentions: ["user:u2"], topic: 7 });
+  box.sendFile("g1", b, { topic: 7 }, first);
+  ok(box.of("g1")[0]!.text === "看这两张图" && box.of("g1")[1]!.text === FILE_TEXT_PREFIX + "二.png", "本地占位: 第一张显示那句话, 第二张 [文件] 名字");
+  calls[1]!.ok(ref("f_b"));
+  await tick();
+  ok(sent.length === 0, "第二张先传完也等第一张");
+  calls[0]!.ok(ref("f_a"));
+  await tick();
+  await tick();
+  ok(sent.length === 2 && sent[0]!.file === "f_a" && sent[1]!.file === "f_b", "按选的顺序发");
+  ok(sent[0]!.body.kind === "text" && sent[0]!.body.text === "看这两张图" && sent[0]!.mentions?.[0] === "user:u2" && sent[0]!.topic === 7, "第一张带正文, @ 与议题");
+  ok(sent[1]!.body.kind === "text" && sent[1]!.body.text === FILE_TEXT_PREFIX + "二.png" && !sent[1]!.mentions && sent[1]!.topic === 7, "第二张只带议题");
+  box.clear();
+}
+
 console.log(`outbox.check: ${n} 项通过`);
