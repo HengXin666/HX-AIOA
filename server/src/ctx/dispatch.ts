@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_ROOT_GROUPS, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, dispatchFailCounts, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -8,6 +8,7 @@ import { placePatch } from "../cloud-agent/workspace";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, reuseBridge, withBridges } from "./pool";
+import { failRows } from "./dispatch-fail";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -285,7 +286,7 @@ export function agents(c: CtxReq): Promise<Response> {
   const platform = q.get(CTX_AGENTS_QUERY.platform)?.trim();
   const pick = q.get(CTX_AGENTS_QUERY.pick) === "1";
   const input = { grant: c.grant, quota: pick || q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}), ...(platform ? { platform } : {}) };
-  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))) } : r));
+  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: dispatchFailCounts(failRows(c.core, c.grant.uid)) } : r));
 }
 
 function patchArg(raw: unknown): CtxAgentPatchReq {

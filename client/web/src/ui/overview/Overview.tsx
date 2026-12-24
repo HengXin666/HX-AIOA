@@ -17,6 +17,7 @@ import { CLOUD_AGENT_LABEL, LOCALE } from "../../core/constants";
 import { useNotifyView } from "../../core/notify";
 import { Agents } from "./Agents";
 import { BotBoard } from "./BotBoard";
+import { DispatchFailsBlock } from "../cloudagent/DispatchFails";
 import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
 import { Layer, NeedMe } from "./Layers";
@@ -68,6 +69,10 @@ function Daily() {
       {/* Bot 看板 (#1146): 排在需要我与脉搏之后, 第一屏就看得到 */}
       <StaggerItem className="xl:col-span-12 3xl:col-span-8">
         <BotBoard />
+      </StaggerItem>
+      {/* 派活没接成 (#1294): 四类计数与名单, 拒接过的标出来 */}
+      <StaggerItem className="xl:col-span-6 3xl:col-span-4">
+        <DispatchFailsBlock />
       </StaggerItem>
       <StaggerItem className="xl:col-span-4 3xl:col-span-3">
         <Sources />

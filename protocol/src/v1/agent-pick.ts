@@ -8,14 +8,14 @@ export const PICK_TIER = { attachedQuota: 0, attachedUnknown: 1, freshQuota: 2, 
 export type PickTier = (typeof PICK_TIER)[keyof typeof PICK_TIER];
 export const PICK_TIER_TEXT: Record<PickTier, string> = { 0: "已接入 有额度", 1: "已接入 额度未知", 2: "未使用 有额度", 3: "未使用 额度未知" };
 
-export type PickRow = Pick<CtxGatewayAgent, "gateway" | "agentId" | "busy" | "attached" | "quotaLeft" | "quotaOut" | "bridge">;
+export type PickRow = Pick<CtxGatewayAgent, "gateway" | "agentId" | "busy" | "attached" | "quotaLeft" | "quotaOut" | "bridge" | "refused">;
 
 /** 额度用完: 服务端标了 quotaOut (派活收到过 402, P3), 或读数剩 0。 */
 export const quotaOutOf = (a: Pick<CtxGatewayAgent, "quotaLeft" | "quotaOut">): boolean => a.quotaOut === true || a.quotaLeft === 0;
 
-/** 一个 Agent 的档; 忙, 额度用完, 桥接在跑或卡住 (#1251) 的给 undefined (不可派)。 */
+/** 一个 Agent 的档; 忙, 额度用完, 桥接在跑或卡住 (#1251), 拒接过 (#1294) 的给 undefined (不可派)。 */
 export function pickTier(a: PickRow): PickTier | undefined {
-  if (a.busy || quotaOutOf(a) || bridgeBlocked(a.bridge)) return undefined;
+  if (a.busy || quotaOutOf(a) || bridgeBlocked(a.bridge) || a.refused) return undefined;
   const known = typeof a.quotaLeft === "number";
   if (a.attached) return known ? PICK_TIER.attachedQuota : PICK_TIER.attachedUnknown;
   return known ? PICK_TIER.freshQuota : PICK_TIER.freshUnknown;

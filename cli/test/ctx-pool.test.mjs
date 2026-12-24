@@ -26,3 +26,11 @@ test("没有可复用时末行写接新的; 群里待命的写 群 x 待命", ()
   assert.match(poolLine(A("r", { attached: true, bridge: B("idle") })), /\| 群 100008 待命 \| 空闲 \| 额度未知$/);
   assert.match(poolLines({ agents: [], pick: [] }), /没有可派的人$/);
 });
+
+test("派活没接成 (#1294): 次行四类次数, 拒接过的单列一段写原话, 不混进额度用完或卡住", () => {
+  const bad = A("bad", { refused: { kind: "no_workspace", at: 1, said: "我不走工作区授权" } });
+  const text = poolLines({ agents: [bad, A("f", { quotaLeft: 5 })], pick: [A("f", { quotaLeft: 5 })], fails: { policy_refused: 2, no_workspace: 1, no_quota: 0, timeout: 3 } });
+  assert.equal(text.split("\n")[1], "派活没接成: 策略拒接 2, 工作区没开 1, 没额度 0, 超时没回应 3");
+  assert.match(text, /拒接过 \(不再派\) 1:\n {2}原名-bad \(gw\/bad\) \| 工作区没开 \| 已拒接 · 不再派: "我不走工作区授权" \| 额度未知/);
+  assert.doesNotMatch(text, /额度用完或卡住/);
+});

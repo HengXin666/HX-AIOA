@@ -293,6 +293,9 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/dispatch-fail.ts": "dispatch.fail.classify",
+    "server/src/ctx/dispatch-fail.ts": "dispatch.fail.classify",
+    "client/web/src/ui/cloudagent/DispatchFails.tsx": "ui.overview.dispatch-fails",
     "protocol/src/v1/ctx-e2e.ts": "写死: #1195 自助线上测试口的路径, 上限与形状常量, 没有行为",
     "server/src/ctx/e2e-room.ts": "op.grant.e2e.run",
     "server/src/event-text.ts": "写死: 由 legacy.ts 拆出改名 (#1194 H7 第 5 块), 只有事件与纯文本互转的纯函数, 没有用户可见或插件可改的行为",

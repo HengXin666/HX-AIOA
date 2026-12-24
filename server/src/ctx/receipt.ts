@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, refusalOf, type CtxGrant, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, ctxSourceId, declineOf, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopOf, isBotSource, senderUid } from "../bots";
 import { refOf } from "../chat";
@@ -14,6 +14,7 @@ import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
 import { boardFollow, boardReconcile } from "./board";
+import { noteFail } from "./dispatch-fail";
 
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 去重键 rcpt:<状态>:<seq>, 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一条已完成
 export const RECEIPT_KEY = "rcpt:";
@@ -79,23 +80,34 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
   return true;
 }
 
-/** 明确拒绝接活的完成回合 (#1266) 改记成失败: 转发记录写 failed + 原因, 人员池与选人闸门据此不再选它; 返回原因。 */
-function refused(core: Core, b: Bridge, now: number): string {
-  const why = refusalOf(turnOutput(core, b.gid, b.seq, TURN_KEY));
-  const row = why ? core.ctx.store.bridgeOf(b.gid, b.seq) : null;
-  if (!why || !row) return "";
-  core.ctx.store.bridge({ ...row, state: "failed", reason: why, done: now });
-  return why;
+type Decline = { kind: DispatchFailKind; why: string; said: string };
+/** 明确拒接 (#1266) 或不走工作区授权 (#1294) 的完成回合改记成失败: 转发记录写 failed + 原因, 人员池与选人闸门据此不再选它。 */
+function refused(core: Core, b: Bridge, now: number): Decline | null {
+  const d = declineOf(turnOutput(core, b.gid, b.seq, TURN_KEY)) ?? null;
+  const row = d ? core.ctx.store.bridgeOf(b.gid, b.seq) : null;
+  if (!d || !row) return null;
+  core.ctx.store.bridge({ ...row, state: "failed", reason: d.why, done: now });
+  return d;
 }
 
-/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 推进工作流 (#819), 看板跟着变, 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
+/** 落定出错记进派活没接成 (#1294): 拒接的原话链到它的回合卡, 别的链到派活那条 @。 */
+async function noteTurnFail(core: Core, g: CtxGrant, b: Bridge, d: Decline | null, reason: string, now: number): Promise<void> {
+  const card = d ? core.store.byDedupe(`${ctxSourceId(g.id)}|${TURN_KEY}${b.seq}`) : null;
+  const at = card ?? core.store.bySeq(b.seq);
+  const topic = at?.topic;
+  await noteFail(core, g, { room: b.room, seq: card?.seq ?? b.seq, ...(topic ? { topic } : {}), reason, ...(d ? { decline: d.kind } : {}), said: d?.said ?? reason }, now);
+}
+
+/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 看板跟着变, 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
 export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now()): Promise<void> {
-  const refuse = settled === "done" ? refused(core, b, now) : "";
+  const decline = settled === "done" ? refused(core, b, now) : null;
+  const refuse = decline?.why ?? "";
   const state: ReceiptState = refuse ? "error" : settled;
   await flowSettled(core, b, state);
   try {
     const g = core.ctx.store.grant(b.gid);
     const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "");
+    if (g && state === "error") await noteTurnFail(core, g, b, decline, failWhy, now).catch((e: unknown) => console.warn("派活没接成没记上:", e));
     // 看板跟着真实执行状态 (#1266): 它名下进行中的活改挂起写原因, 不等派活方手改
     const board = g ? await boardFollow(core, g, state, failWhy, now).catch((e: unknown) => (console.warn("看板跟随回合失败:", e), [] as string[])) : [];
     // 顺手对账颁发人看板上别人的存量假在做 (#16307); 不进这条回执

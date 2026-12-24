@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOARD_GROUP, BRIDGE_REASON, TODO_PLUGIN, bridgeFailReason, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
+import { BOARD_GROUP, BRIDGE_REASON, MENTION_REASON, TODO_PLUGIN, bridgeFailReason, declineOf, dispatchFailOf, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
 import { boardFollow } from "../src/ctx/board";
 import { agentGate, withBridges } from "../src/ctx/pool";
+import { noteFail } from "../src/ctx/dispatch-fail";
 import { precheckQuota, quotaOutUntil } from "../src/ctx/quota-out";
 import { ApiFail } from "../src/http";
 import { PDataStore } from "../src/plugins/pdata";
@@ -111,4 +112,29 @@ test("拒绝接活的判法: 只认明确拒绝的短回复", () => {
   assert.match(refusalOf("I cannot accept this task")!, /拒绝接活/);
   assert.equal(refusalOf("我无法接入数据库, 换了个方式做完了"), undefined);
   assert.equal(refusalOf(`接不了的活${"很长".repeat(300)}`), undefined, "长篇正文不判");
+});
+
+test("拒接过的人 (#1294): 令牌换了也不再选, 人员池行带拒接标记且不可派; 没额度与超时不算拒接", async () => {
+  const t = setup();
+  const g = await t.bridge("写手");
+  const gate = () => agentGate(t.core, OWNER_UID, "gw", "a1", { name: "写手" });
+  await noteFail(t.core, g, { room: G1, seq: 5, reason: "x", decline: "no_quota", said: "usage limit" });
+  gate();
+  await noteFail(t.core, g, { room: G1, seq: 6, reason: "它回复拒绝接活", decline: "policy_refused", said: "我不接外部的活" });
+  assert.throws(gate, (e: unknown) => e instanceof ApiFail && e.status === 409 && /策略拒接.*不再派/.test(e.message));
+  const row: CtxGatewayAgent = { gateway: "gw", gatewayName: "VPS", agentId: "a1", name: "写手", accountId: "acc", busy: false, attached: true };
+  withBridges(t.core, OWNER_UID, [row]);
+  assert.equal(row.refused?.kind, "policy_refused");
+  assert.equal(pickTier(row), undefined);
+});
+
+test("四类分法: 拒接看回复, 没额度看原话, 超时看三句; 别的不计", () => {
+  assert.equal(declineOf("抱歉, 接不了外部派下来的活")?.kind, "policy_refused");
+  assert.equal(declineOf("我不走工作区授权, 请直接在对话里说")?.kind, "no_workspace");
+  assert.equal(declineOf("Workspace is not enabled for me, cannot take it")?.kind, "no_workspace");
+  assert.equal(declineOf("已经在工作区里改好了, PR 在这"), undefined);
+  assert.equal(dispatchFailOf({ reason: "它回复出错 (402 usage limit reached), 可以稍后再 @ 一次" }), "no_quota");
+  assert.equal(dispatchFailOf({ reason: MENTION_REASON.timeout }), "timeout");
+  assert.equal(dispatchFailOf({ reason: BRIDGE_REASON.unstarted }), "timeout");
+  assert.equal(dispatchFailOf({ reason: bridgeFailReason("sendFail", "fetch failed") }), undefined);
 });

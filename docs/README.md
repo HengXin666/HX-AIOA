@@ -32,6 +32,7 @@
 |---|---|
 | [release-notes.md](features/release-notes.md) | 更新说明与更新页 (#787): PR 正文的 `## 更新说明` 段 (- 功能区 \| 一句话), notes-gate, 部署时生成 release-notes.json, 侧栏 更新动态, 更新页与新版本弹窗, 对照 Multica |
 | [dispatch-stats.md](features/dispatch-stats.md) | 按群调度统计 (#1159): 云 Agent 页近 3 天每群派活, 完成, 失败, 超时, 在跑; 读时算一条 SQL 走两个部分索引, 不轮询 |
+| [dispatch-fails.md](features/dispatch-fails.md) | 派活没接成 (#1294): 落定出错按策略拒接 / 工作区没开 / 没额度 / 超时没回应四类记, 总览与云 Agent 页给计数与名单 (原话链接), 拒接过的不再派 |
 | [turn-receipt.md](features/turn-receipt.md) | 回合回执与回执监听 (#1209): 桥接回合落定时服务端 @ 回发起人一次; 云 Agent 页 "回执监听" 与 `hxaioa ctx receipts` 看谁在听, 回执数, 省下的等待; 读时算, 不轮询 |
 | [scope-agent.md](features/scope-agent.md) | 范围 Agent: 一次接入在工作区 / 项目 / 域内各群通用, 桥接每群一个对话, 3 个坑位与排队 (#723) |
 | [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |

@@ -156,6 +156,17 @@ export const AOP_POINTS_MSG = {
     core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
     issue: "#1159",
   },
+  // 派活没接成的原因 (#1294): 回合落定出错时分类, 四类之一才记进表 (总览, 人员池计数与名单, 拒接的不再派); decline 是回复认出的拒接类, said 是原话; core: 协议 dispatchFailOf, 切面可改分类或原话, 给空 kind 不记
+  "dispatch.fail.classify": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), seq: ctx("number"), reason: ctx("string"), decline: ctx("DispatchFailKind?"), said: ctx("string") },
+    output: { kind: scalar("DispatchFailKind?"), said: scalar("string") },
+    core: "core:dispatch-fail (protocol dispatchFailOf)",
+    issue: "#1294",
+  },
   // 回执监听观测 (#1209): 近 3 天每个桥接 Agent 谁在听 (收过回执的人, 此刻挂着订阅的连接), 回执数, 省下的等待; core: 一条走 ctx_bridge_settled 的 SQL 读时算, 出口按看的人收窄群
   "receipt.stats.read": {
     run: "server",

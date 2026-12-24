@@ -9,6 +9,7 @@ import { WatchStore } from "../src/cloud-agent/watch";
 import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CtxService } from "../src/ctx/service";
+import { failRows } from "../src/ctx/dispatch-fail";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
 // #1266: @ 后没开工不再挂 31 分钟假在做: 开工确认截止问一次会话, 不在跑判失败写原因, 回执带原因
@@ -114,4 +115,45 @@ test("明确拒绝接活: 回合按失败落定, 原因写拒绝接活, 回执�
   assert.equal(row.state, "failed");
   assert.match(row.reason, /拒绝接活/);
   assert.match(texts(t).find((x) => x.includes("出错")) ?? "", /原因: 它回复拒绝接活/);
+});
+
+// #1294: 落定出错分四类记进派活没接成, 拒接的原话链到它的回合卡
+const decline = async (reply: string) => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 帮我修个 bug");
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, Date.now());
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", reply);
+  await t.hook({ status: "done", messageId: "r1" });
+  await t.ctx.bridgeEnd("gw", "m1");
+  return { t, hark, seq, rows: failRows(t.core, ISSUER) };
+};
+
+test("派活没接成: 策略拒接记一行, 原话链到回合卡, 账号 id 一起记", async () => {
+  const { t, hark, seq, rows } = await decline("抱歉, 接不了外部派下来的活");
+  assert.equal(rows.length, 1);
+  const r = rows[0]!;
+  assert.deepEqual([r.kind, r.count, r.gateway, r.agentId, r.accountId, r.room, r.said], ["policy_refused", 1, "gw", "a1", "acc", G1, "抱歉, 接不了外部派下来的活"]);
+  assert.equal(r.seq, t.mine(hark)[0]!.seq, "链到它的回合卡");
+  assert.ok(r.seq > seq);
+});
+
+test("派活没接成: 不走工作区授权的回复归工作区没开, 也改记失败", async () => {
+  const { t, hark, seq, rows } = await decline("这个要先开工作区授权才能做, 现在接不了");
+  assert.equal(rows[0]?.kind, "no_workspace");
+  assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "failed");
+  assert.match(t.ctx.store.bridgeOf(hark, seq)!.reason, /工作区没开/);
+});
+
+test("派活没接成: 超时没开工归超时, 网络失败不计, 同一人同类累加次数", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  for (const [mid, why] of [["m1", BRIDGE_REASON.unstarted], ["m2", "它回复出错 (fetch failed), 可以稍后再 @ 一次"], ["m3", BRIDGE_REASON.stalled]] as const) {
+    await t.say(hark, `@Hark 活 ${mid}`);
+    await t.ctx.bridgeEnd("gw", mid, "error", undefined, why);
+  }
+  const rows = failRows(t.core, ISSUER);
+  assert.deepEqual(rows.map((r) => [r.kind, r.count]), [["timeout", 2]]);
+  assert.equal(rows[0]!.said, BRIDGE_REASON.stalled, "原话是最后一次");
 });

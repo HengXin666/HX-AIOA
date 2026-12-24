@@ -163,6 +163,7 @@ export const PATH_CTX_TURN = "/api/v1/ctx/turn/{seq}";
 export const PATH_CTX_WORKING = "/api/v1/ctx/working";
 export const PATH_CTX_WORKSPACES = "/api/v1/ctx/workspaces";
 export const PATH_DEVICE_WEBPUSH = "/api/v1/devices/{device}/webpush";
+export const PATH_DISPATCH_FAILS = "/api/v1/dispatch/fails";
 export const PATH_DISPATCH_STATS = "/api/v1/dispatch/stats";
 export const PATH_DMS = "/api/v1/dms";
 export const PATH_DRIVE = "/api/v1/drive";
