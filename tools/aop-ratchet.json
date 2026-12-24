@@ -579,6 +579,9 @@
     "server/src/ctx/receipt.ts": "agent.turn.receipt",
     "server/src/ctx/receipt-stats.ts": "receipt.stats.read",
     "client/web/src/ui/cloudagent/ReceiptStats.tsx": "写死: 只把 GET /receipts/stats 的结果排成表, 口径与能看哪些群都在服务端切点 receipt.stats.read; 打开与回前台读一次, 不设定时器",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ReceiptStats.kt": "写死: 只解码 GET /receipts/stats 并照协议排表格文字与合计行, 口径与能看哪些 Agent 都在服务端切点 receipt.stats.read",
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/ReceiptStatsSheet.kt": "写死: 打开与回前台各读一次 GET /receipts/stats, 不设定时器; 口径在服务端切点 receipt.stats.read",
+    "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/cloudagent/ReceiptStatsView.kt": "写死: 只把结果画成表, 无状态",
     "cli/src/ctx-receipts.mjs": "写死: #1209 只读观测命令, 取一次 /ctx/receipts/stats 排成行, 口径在服务端切点 receipt.stats.read, 不做决策不改状态",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LinkRoute.kt": "ui.link.open",
     "server/src/perm.ts": "perm.check"

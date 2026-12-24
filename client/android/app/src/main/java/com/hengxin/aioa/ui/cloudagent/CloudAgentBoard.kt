@@ -48,6 +48,7 @@ import com.hengxin.hxui.Text
 import com.hengxin.hxui.pressable
 import com.hengxin.aioa.link.registerNavHandler
 import com.hengxin.aioa.proto.DispatchStats
+import com.hengxin.aioa.proto.ReceiptStats
 import com.hengxin.aioa.ui.chat.ChatPresence
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -115,6 +116,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     var sheet by remember { mutableStateOf<BoardSheet?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
     var stats by remember { mutableStateOf(false) }
+    var receipts by remember { mutableStateOf(false) }
     val queue = remember(gw) { CaQuotaQueue({ api.quota(gw, it) }, initial = CaQuotaQueue.restore(gw)) }
     DisposableEffect(queue) { onDispose { CaQuotaQueue.keep(gw, queue) } }
 
@@ -275,6 +277,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                         if (gws!!.size > 1) KitChips(gws!!, { it.id == gw }, { it.name }, { g -> pickGw(g.id); pick(null) }, Modifier.weight(1f))
                         else Text(current?.name.orEmpty(), c.textSecondary, 13, Modifier.weight(1f))
                         TopBarRound("chart-column", false, DispatchStats.TITLE) { stats = true }
+                        TopBarRound("bell-ring", false, ReceiptStats.TITLE) { receipts = true }
                         TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }
@@ -301,5 +304,6 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     }
     sheet?.let { s -> BoardSheets(s, list, acts) { sheet = null } }
     if (stats) DispatchStatsSheet(presence, visible) { stats = false }
+    if (receipts) ReceiptStatsSheet(visible) { receipts = false }
     if (manage) GatewaysDialog(api, { manage = false }) { scope.launch { loadGws() } }
 }

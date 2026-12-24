@@ -21,6 +21,11 @@ import com.hengxin.aioa.ui.cloudagent.DispatchStatsBody
 import com.hengxin.aioa.ui.cloudagent.DispatchStatsUi
 import com.hengxin.aioa.proto.DispatchStatsRoom
 import com.hengxin.aioa.proto.RoomDispatchStats
+import com.hengxin.aioa.proto.ReceiptAgentStats
+import com.hengxin.aioa.proto.ReceiptListener
+import com.hengxin.aioa.proto.ReceiptStatsData
+import com.hengxin.aioa.ui.cloudagent.ReceiptStatsBody
+import com.hengxin.aioa.ui.cloudagent.ReceiptStatsUi
 import com.hengxin.aioa.ui.cloudagent.GatewaysView
 import com.hengxin.aioa.ui.cloudagent.caGatewayDropTitle
 import com.hengxin.aioa.ui.hxoa.HxoaAgentWs
@@ -112,21 +117,32 @@ private val STATS = RoomDispatchStats(0L, 1798086000000L, 259_200_000L, listOf(
 @Composable
 private fun StatsShot(v: DispatchStatsUi) { ShotSheet({}) { DispatchStatsBody(v) } }
 
+// 回执监听 (#1222): 三个桥接 Agent, 一个有在线订阅与漏发, 一个没人听; 2026-12-24 14:50 (UTC+8)
+private val RECEIPTS = ReceiptStatsData(1798093481000L, 1798095000000L, 259_200_000L, listOf(
+    ReceiptAgentStats("ctx:a", "Codex 桥", "r2", "HX-AIOA 开发", 5, 4, listOf(812L), 4_470_000L, 1,
+        listOf(ReceiptListener("u1", "衡笙", "receipt", 4), ReceiptListener("ctx:pm", "PM", "sub", 0))),
+    ReceiptAgentStats("ctx:b", "Claude 桥", "r1", "UI/UX产研大群", 3, 3, emptyList(), 1_260_000L, 0, listOf(ReceiptListener("u1", "衡笙", "receipt", 3))),
+    ReceiptAgentStats("ctx:c", "羊毛巡群", "r3", "羊毛情报", 0, 0, emptyList(), 0L, 0, emptyList()),
+))
+
+@Composable
+private fun ReceiptShot(v: ReceiptStatsUi) { ShotSheet({}) { ReceiptStatsBody(v) } }
+
 class AppShotsHxoaTest {
-    private fun shot(name: String, page: @Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = true, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
         val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
         val palette = liuliPalette(liuliSource(wall))
         val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
             CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                AioaTheme(Appearance(dark = true, liuli = palette)) {
+                AioaTheme(Appearance(dark = dark, liuli = palette)) {
                     WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { LiuliPage { page() } } }
                 }
             }
         }
         var t = 0L
         while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
-        File(out, "$name-dark.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        File(out, "$name-${if (dark) "dark" else "light"}.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
     }
 
@@ -152,4 +168,10 @@ class AppShotsHxoaTest {
     @Test fun 调度统计空() = shot("49-ca-dispatch-stats-empty") { StatsShot(DispatchStatsUi(STATS.copy(rooms = emptyList()))) }
     @Test fun 调度统计读失败() = shot("49-ca-dispatch-stats-error") { StatsShot(DispatchStatsUi(null, "服务端没有回应 (502)")) }
     @Test fun 调度统计在读() = shot("49-ca-dispatch-stats-loading") { StatsShot(DispatchStatsUi(null)) }
+
+    // 回执监听 (#1222): 云 Agent 页右上 铃 打开; 表 (订阅中, 漏发, 没人听, 合计行), 空, 读失败, 在读; 深浅两套
+    @Test fun 回执监听() { for (d in listOf(true, false)) shot("50-ca-receipt-stats", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS)) } }
+    @Test fun 回执监听空() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-empty", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = emptyList()))) } }
+    @Test fun 回执监听读失败() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-error", d) { ReceiptShot(ReceiptStatsUi(null, "服务端没有回应 (502)")) } }
+    @Test fun 回执监听在读() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-loading", d) { ReceiptShot(ReceiptStatsUi(null)) } }
 }
