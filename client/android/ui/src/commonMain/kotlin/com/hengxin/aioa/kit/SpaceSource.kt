@@ -32,6 +32,8 @@ interface SpaceSource {
     val todoView: (@Composable (subject: String, limit: Int) -> Unit)? get() = null
     /** 插件界面 (plugin_view) 的渲染: App 取界面, 执行动作, 用 PluginViewBody 画; 没给时只显示提示。 */
     val pluginView: (@Composable (plugin: String, view: String) -> Unit)? get() = null
+    /** 自带页头的插件界面 (#1160 点子待办): 宿主替它画标题与按钮, 面板不再写一行标题。 */
+    fun ownsHead(plugin: String): Boolean = false
 }
 
 /** 组件上的用户操作; 危险按钮的二次确认由实现方负责。 */
