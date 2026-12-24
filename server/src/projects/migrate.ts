@@ -1,6 +1,7 @@
 import { NOVICE_WORKSPACE_ID, type ChatMeta } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { MY_PROJECT_ID, MY_PROJECT_NAME, NOTIFY_DONE_KEY, PROJECTS_DONE_KEY, ROLE_ADMIN, ROLE_MEMBER, SETTING_CHAT_FOLDERS } from "./constants";
+import { markDone } from "../migrations";
 import { homeOrphans } from "./home";
 import { NOVICE } from "./store";
 
@@ -38,7 +39,7 @@ export function migrateMuted(chats: Core["chats"], sql: SqlStorage, tx: <T>(fn: 
       if (muted === true) moved += mute(owner, meta.channel);
       chats.replaceChat(meta);
     }
-    sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT DO NOTHING", NOTIFY_DONE_KEY, now);
+    markDone(sql, NOTIFY_DONE_KEY, now);
     return moved;
   });
   if (n) console.log("提醒迁移: 免打扰迁入", n, "条");
@@ -75,7 +76,7 @@ export async function migrateProjects(core: Pick<Core, "projects" | "config" | "
     d.projects.joinProject(MY_PROJECT_ID, owner.id, ROLE_ADMIN, now);
     return groups.filter((g, i) => d.projects.place(g, MY_PROJECT_ID, i)).length;
   });
-  sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT DO NOTHING", PROJECTS_DONE_KEY, now);
+  markDone(sql, PROJECTS_DONE_KEY, now);
   if (placed) console.log("项目迁移: 我的项目收了", placed, "个群");
   await dropFolders(core.config);
   homeOrphans(core);

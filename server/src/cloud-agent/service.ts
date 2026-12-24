@@ -42,6 +42,7 @@ import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } 
 import { registerHook, upgradeHook } from "./hook-events";
 import { retryStale, STALE_REV, withBase } from "./meta-rev";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
+import { ensureColumns } from "../schema";
 
 // AbortSignal.timeout 到点时 fetch 抛的错名
 const TIMEOUT_ERROR = "TimeoutError";
@@ -142,17 +143,11 @@ export class CloudAgentService {
     this.sentTable = sentTable ?? table.replace(/_gateway$/, "") + "_sent";
     this.deliveryTable = deliveryTable ?? table.replace(/_gateway$/, "") + "_delivery";
     sql.exec(`CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)`);
-    const cols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((c) => c.name));
-    for (const [name, type] of HOOK_COLUMNS) if (!cols.has(name)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
-    if (!cols.has("u")) {
-      sql.exec(`ALTER TABLE ${table} ADD COLUMN u TEXT NOT NULL DEFAULT ''`);
-      sql.exec(`UPDATE ${table} SET u = ? WHERE u = ''`, owner);
-    }
+    if (ensureColumns(sql, table, [...HOOK_COLUMNS, ["u", "TEXT NOT NULL DEFAULT ''"]]).has("u")) sql.exec(`UPDATE ${table} SET u = ? WHERE u = ''`, owner);
     // 按账号取接入 (#1043): 每次列表, 回调找接入都按 u 取, 原来整表扫
     sql.exec(`CREATE INDEX IF NOT EXISTS ${table}_u ON ${table} (u, at)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
-    const sentCols = new Set(sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${this.sentTable}')`).toArray().map((c) => c.name));
-    for (const [name, type] of SENT_COLUMNS) if (!sentCols.has(name)) sql.exec(`ALTER TABLE ${this.sentTable} ADD COLUMN ${name} ${type}`);
+    ensureColumns(sql, this.sentTable, SENT_COLUMNS);
     // 按接入按时间取 (#1043): 唤醒与每次跟进只读近 31 分钟发的, 最近 24 小时列表只读 24 小时内的, 不按接入整段扫一周的发送
     sql.exec(`CREATE INDEX IF NOT EXISTS ${sentAtIndex(this.sentTable)} ON ${this.sentTable} (gateway, at)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.deliveryTable} (gateway TEXT NOT NULL, delivery TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, delivery))`);

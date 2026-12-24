@@ -1,3 +1,4 @@
+import { ensureColumns } from "../schema";
 // 项目模型的主库表 (#259); RoomStore 合并成员时也要用, 两边建表都走这里
 const TABLES = [
   "CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, name TEXT NOT NULL, create_project TEXT NOT NULL, builtin INTEGER NOT NULL, created INTEGER NOT NULL, ord INTEGER NOT NULL)",
@@ -18,16 +19,12 @@ const TABLES = [
 
 // 后加的列, 老库补上: 工作区图标 (#399), 项目图标 (#411), 域头像 (#457), 项目继承的 Git 仓库 (#845, JSON)
 const ADDED_COLUMNS = [
-  ["workspace", "icon TEXT"],
-  ["project", "icon TEXT"],
-  ["project", "repo TEXT"],
-  ["domain", "icon TEXT"],
+  ["workspace", [["icon", "TEXT"]]],
+  ["project", [["icon", "TEXT"], ["repo", "TEXT"]]],
+  ["domain", [["icon", "TEXT"]]],
 ] as const;
 
 export function projectTables(sql: SqlStorage): void {
   for (const q of TABLES) sql.exec(q);
-  for (const [table, col] of ADDED_COLUMNS) {
-    const name = col.split(" ")[0];
-    if (!sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`).toArray().some((c) => c.name === name)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`);
-  }
+  for (const [table, cols] of ADDED_COLUMNS) ensureColumns(sql, table, cols);
 }

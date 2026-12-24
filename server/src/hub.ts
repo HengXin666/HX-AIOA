@@ -81,7 +81,7 @@ import { onlineChanged, onlineSnapshot } from "./online";
 import { buildOverview } from "./group";
 import { ChatStore } from "./chat-store";
 import { ApiFail, fail } from "./http";
-import { toMsgFrame } from "./legacy";
+import { toMsgFrame } from "./sockets";
 import { MetricRouter } from "./metrics";
 import { probeFrame } from "./probe-frames";
 import { Pipeline } from "./pipeline";
@@ -91,7 +91,6 @@ import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame } from 
 import { EventStore, groupOf } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
-import { adoptSettingsAvatar } from "./accounts/legacy-avatar";
 import { chatBacklog, chatConnected, mayListen, typingFrom } from "./api-presence";
 import { Presence } from "./presence";
 import { memberKey } from "./member";
@@ -106,8 +105,8 @@ import { WebPushStore } from "./webpush/store";
 import { SqlMeter, type SqlMeterReport } from "./sql-meter";
 import { schemaVer } from "./schema-ver";
 import { ensureChannel } from "./chat-ids";
-import { migrateGroupIds } from "./chat-ids-migrate";
-import { migrateProjects } from "./projects/migrate";
+import { runMigrations } from "./migrations";
+import { MIGRATIONS } from "./startup-migrations";
 import { homeOrphans, wireHomes } from "./projects/home";
 import { projectParts, wireProjects } from "./projects/wire";
 
@@ -166,7 +165,7 @@ export class Hub extends DurableObject<Env> {
     this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => this.core.chats.signals.grantRead(this.core)).then(() => this.core.prompts.load()).then(() => adoptSettingsAvatar(this.acct(), () => this.core.config.settings())));
+    void ctx.blockConcurrencyWhile(() => runMigrations(sql, MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct())).then(() => this.core.prompts.load()));
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员
@@ -317,7 +316,7 @@ export class Hub extends DurableObject<Env> {
 
     const head = this.core.store.head();
     const user = who.owner ? who.user : who.member?.user;
-    const listen = role === "chat" ? chatConnected(this.core, server, att, who) : undefined;
+    const listen = role === "chat" ? chatConnected(this.core, server, att, who, req) : undefined;
     const me = { ...(user ? { user, session } : {}), ...(uid ? { uid } : {}), ...(listen ? { me: listen } : {}) };
     const since = Number(url.searchParams.get(QUERY_SINCE) ?? Number.NaN);
     const floor = this.core.store.floor();

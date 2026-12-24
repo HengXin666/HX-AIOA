@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { CTX_SOURCE_TYPE, ctxMention, ctxTriggered, type CtxGrantTarget, type Envelope, type EventInput, type Project, type ReceiptStats } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { CtxService } from "../src/ctx/service";
-import { legacyText } from "../src/legacy";
+import { eventText } from "../src/event-text";
 import { receiptStatsLoad } from "../src/ctx/receipt-stats";
 import { CTX_STREAM_TAG } from "../src/ctx/stream";
 import { OWNER_UID, chatCore } from "./chat-core";
@@ -71,7 +71,7 @@ test("人 @ 桥接 Agent: 落定时收一条 @ 他的回执, 引用那条 @, 带
   assert.deepEqual(got[0]!.mentions, [ISSUER]);
   assert.equal(got[0]!.reply?.seq, seq);
   assert.equal(got[0]!.source.id, ctxMention(hark));
-  const text = legacyText(got[0]!);
+  const text = eventText(got[0]!);
   assert.match(text, /Hark 已完成 · 用时 1 分/);
   assert.match(text, /> 改好了, 见 PR #1/);
 });
@@ -102,8 +102,8 @@ test("出错的回合也回执, 带原因", async () => {
   await tick();
   const failed = t.receipts(head);
   assert.equal(failed.length, 1);
-  assert.match(legacyText(failed[0]!), /Hark 出错/);
-  assert.match(legacyText(failed[0]!), /原因: /);
+  assert.match(eventText(failed[0]!), /Hark 出错/);
+  assert.match(eventText(failed[0]!), /原因: /);
 });
 
 test("判出错后迟到成功 (#790): 先回一条出错, 落定时再补一条已完成; 同状态不重发", async () => {
@@ -116,7 +116,7 @@ test("判出错后迟到成功 (#790): 先回一条出错, 落定时再补一条
   await t.ctx.bridgeEnd("gw", "m1");
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const got = t.receipts(head).map(legacyText);
+  const got = t.receipts(head).map(eventText);
   assert.equal(got.length, 2);
   assert.match(got[0]!, /Hark 出错/);
   assert.match(got[1]!, /Hark 已完成[\s\S]*其实做完了/);
@@ -201,7 +201,7 @@ test("#1228 回执里的最后一段回复跳过只有链接的段", async () =>
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "修好了, 已合入部署" }, { type: "markdown", text: "[#1219](https://github.com/o/r/pull/1219)\n- [#1209](https://github.com/o/r/issues/1209)" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const text = legacyText(t.receipts(head)[0]!);
+  const text = eventText(t.receipts(head)[0]!);
   assert.match(text, /> 修好了, 已合入部署/);
   assert.doesNotMatch(text, /#1219/);
 });

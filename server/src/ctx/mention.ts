@@ -49,7 +49,7 @@ import { senderUid } from "../bots";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
-import { legacyText } from "../legacy";
+import { eventText } from "../event-text";
 import { groupOf } from "../store";
 import { connectTemplates, gatewayOnline, grantMode, grantProfile, grantReconfigure, grantScope, mentionStatus, turnRecord, resolveFace, workCard, type GrantPoints } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
@@ -184,7 +184,7 @@ async function mentionDeliveries(c: ReqCtx): Promise<Response> {
   if (!ev || groupOf(ev) !== channel) throw new ApiFail(404, CODE_NOT_FOUND, "消息不存在");
   if (senderUid(c.core, ev) !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   // 外接令牌按令牌 id 问; 定时巡群 (#752) 带着 agent: 前缀问, core 按处理游标答
-  const ids = parseDispatch(legacyText(ev)) ? [] : [...new Set((ev.mentions ?? []).flatMap((m) => (m.startsWith(CTX_MENTION_PREFIX) ? [m.slice(CTX_MENTION_PREFIX.length)] : m.startsWith(MENTION_AGENT_PREFIX) ? [m] : [])))];
+  const ids = parseDispatch(eventText(ev)) ? [] : [...new Set((ev.mentions ?? []).flatMap((m) => (m.startsWith(CTX_MENTION_PREFIX) ? [m.slice(CTX_MENTION_PREFIX.length)] : m.startsWith(MENTION_AGENT_PREFIX) ? [m] : [])))];
   const items = await Promise.all(ids.map((id) => mentionStatus(c.core, { id, channel, seq, by: uid })));
   return json({ items } satisfies MentionDeliveries);
 }

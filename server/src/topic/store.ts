@@ -1,4 +1,5 @@
 import type { Topic, TopicEdit, TopicStatus } from "@hx-aioa/protocol";
+import { hasTable } from "../schema";
 
 // 议题与改卡记录 (#830), 与群资料同一个 DO SQLite; 表在第一次用到议题时才建, 唤醒不多读
 type TopicRow = { body: string };
@@ -11,7 +12,7 @@ export class TopicStore {
 
   private db(): SqlStorage {
     if (this.ready) return this.sql;
-    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('topic') LIMIT 1").toArray().length) {
+    if (!hasTable(this.sql, "topic")) {
       this.sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL)");
       this.sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
       this.sql.exec("CREATE TABLE IF NOT EXISTS topic_edit (id INTEGER PRIMARY KEY AUTOINCREMENT, topic INTEGER NOT NULL, body TEXT NOT NULL)");
