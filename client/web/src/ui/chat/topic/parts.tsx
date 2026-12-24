@@ -72,11 +72,6 @@ export function WhoStack({ room, people, max = 4 }: { room: string; people: read
   );
 }
 
-/** 议题里有 Agent 在工作中: 在线状态里正在干活且在参与者里的 Agent 名字。 */
-export function workingIn(people: readonly Who[], typing: readonly { id: string; name: string }[]): string[] {
-  return typing.filter((x) => (x.id.startsWith(`${CTX_SOURCE_TYPE}:`) || x.id.startsWith("agent:")) && people.some((p) => p.id === x.id)).map((x) => x.name);
-}
-
 // 右栏页签 (#832): 议题 / 成员 / 公告 / 文件; 页头 议题 N 打开右栏并切到 议题
 export type RailTab = "topics" | "members" | "notice" | "files";
 const railTabChanged = new Emitter<void>();
