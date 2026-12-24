@@ -620,7 +620,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=201",
-          "web": ">=258"
+          "web": ">=662"
         },
         "clients": [
           "android",
@@ -738,7 +738,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=201",
-        "web": ">=258"
+        "web": ">=662"
       },
       "tenancy": {
         "audience": "all",

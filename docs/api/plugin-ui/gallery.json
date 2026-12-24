@@ -3072,11 +3072,39 @@
                         "size": "s"
                       }
                     ]
+                  },
+                  {
+                    "id": "repo.detail",
+                    "title": "仓库详情",
+                    "subtitle": "repo.detail",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "block"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "1"
+                      },
+                      {
+                        "label": "最多行",
+                        "value": "5"
+                      }
+                    ],
+                    "badges": [],
+                    "detail": [
+                      {
+                        "t": "text",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat",
+                        "tone": "muted",
+                        "size": "s"
+                      }
+                    ]
                   }
                 ]
               }
             ],
-            "badge": "5"
+            "badge": "6"
           },
           {
             "id": "icons",
