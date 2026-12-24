@@ -161,6 +161,10 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
         { label: "新开", values: [1, 1, 0, 1, 2, 1, 0, 0, 2, 1, 1, 1, 2, 0], tone: "primary" },
         { label: "关闭", values: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0], tone: "danger" },
       ], { title: "PR", value: "14 合入" }),
+      ui.bars(days, [
+        { label: "PR", values: [2, 1, 0, 3, 4, 1, 1, 0, 5, 2, 4, 1, 4, 1], tone: "primary" },
+        { label: "Issue", values: [1, 0, 0, 1, 2, 0, 1, 0, 1, 1, 0, 2, 1, 0], tone: "warning" },
+      ], { title: "合一", line: { label: "提交", values: commits, tone: "success" }, note: "提交看左轴, PR / Issue 看右轴 (#1300 双轴)" }),
     ];
   },
   KitHeat: () => {

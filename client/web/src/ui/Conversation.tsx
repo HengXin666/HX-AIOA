@@ -436,6 +436,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           onAgentAt={setAgentAt}
           intercept={intercept}
           handle={composer}
+          pasteImages
         />
       )}
       {talkDialog}

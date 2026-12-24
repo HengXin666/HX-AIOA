@@ -206,8 +206,13 @@ class ChatStore {
     this.outbox.send(channel, text, extra);
   }
 
-  sendFiles(channel: string, files: File[], extra: { reply?: Message } = {}): void {
-    for (const f of files) this.outbox.sendFile(channel, f, extra);
+  // 一批附件: 上传并行, 按选的顺序发; text / mentions 只跟第一张走 (输入框带图发送, #1312), 引用与议题每张都带
+  sendFiles(channel: string, files: File[], extra: { reply?: Message; text?: string; mentions?: string[]; topic?: number } = {}): void {
+    const { text, mentions, ...each } = extra;
+    let prev: Promise<void> | undefined;
+    files.forEach((f, i) => {
+      prev = this.outbox.sendFile(channel, f, i === 0 ? { ...each, text, mentions } : each, prev);
+    });
   }
 
   // 首次连上拉最近一批事件, 给列表补每个会话的最后一条; 只有主人能读全量事件

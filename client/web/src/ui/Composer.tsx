@@ -1,8 +1,9 @@
 import { TYPING_THROTTLE_MS, type ChatMeta } from "@hx-aioa/protocol";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { Button } from "@hx/ui/ui/button";
+import { X } from "lucide-react";
 import { mentionsAgent } from "../core/topic-model";
-import { TopicNewIcon } from "./kit";
+import { TopicNewIcon, kitToast, useKitImagePicker } from "./kit";
 import { MentionList, useCandidates, type Candidate } from "./chat/Mentions";
 import { flatten, groupCandidates } from "./chat/mention-groups";
 import { quoteChain } from "./chat/quote-chain";
@@ -33,7 +34,28 @@ type Props = {
   onAgentAt?: (has: boolean) => void;
   intercept?: (text: string, mentions: string[], reply: Message | null) => Promise<void> | null;
   handle?: MutableRefObject<ComposerHandle | null>;
+  // 输入框里粘贴的图先放进输入卡顶部的待发托盘, 发送时随这句话一起发 (#1312); 只开在群聊与议题
+  pasteImages?: boolean;
 };
+
+type Pic = { file: File; url: string };
+const imagesOf = (d: DataTransfer | null): File[] => [...(d?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+
+// 待发的图: 缩略图一排, 每张右上角可去掉
+function PicTray({ pics, onRemove }: { pics: Pic[]; onRemove: (i: number) => void }) {
+  return (
+    <div className="mx-3 mt-2.5 flex flex-wrap gap-2" data-composer-pics={pics.length}>
+      {pics.map((p, i) => (
+        <span key={p.url} className="relative size-16 overflow-hidden rounded-lg border border-border">
+          <img src={p.url} alt={p.file.name} className="size-full object-cover" />
+          <Button size="icon-xs" variant="secondary" aria-label={`去掉 ${p.file.name}`} title="去掉" onClick={() => onRemove(i)} className="absolute top-0.5 right-0.5 size-5 rounded-full opacity-90">
+            <X />
+          </Button>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 // 未加入项目的群 (服务端 role 为空): 输入框提示发言即加入
 function useJoinHint(channel: string): string | undefined {
@@ -44,7 +66,7 @@ function useJoinHint(channel: string): string | undefined {
 }
 
 // 输入框 (外观与按键在 chat-view/ChatInput, 与云 Agent 对话共用): 草稿存本地 (刷新, 版本更新不丢); 输入时最多每 4 秒报一次 "正在输入"; @ 候选; 引用即 @
-export function Composer({ channel, meta, reply, onClearReply, extras, topic, scope, placeholder, onAgentAt, intercept, handle }: Props) {
+export function Composer({ channel, meta, reply, onClearReply, extras, topic, scope, placeholder, onAgentAt, intercept, handle, pasteImages }: Props) {
   const [text, setDraft] = useDraft(DRAFT + channel + (topic ? `.t${topic}` : ""));
   const lastTyping = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -63,6 +85,30 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
   const flat = flatten(groups);
   const showAt = at !== null && flat.length > 0;
   const joinHint = useJoinHint(channel);
+  const [pics, setPics] = useState<Pic[]>([]);
+  const picker = useKitImagePicker();
+  const dropPics = (keep: (i: number) => boolean) =>
+    setPics((old) => {
+      for (const [i, p] of old.entries()) if (!keep(i)) URL.revokeObjectURL(p.url);
+      return old.filter((_, i) => keep(i));
+    });
+  // 粘贴: 原生监听挂在输入框上, 先于会话外层 Dropzone 的 paste (那边会把图立刻单独发出去); 只拦图片, 文字与别的文件照旧
+  useEffect(() => {
+    const el = box.current;
+    if (!pasteImages || !el) return;
+    const on = (e: ClipboardEvent) => {
+      const images = imagesOf(e.clipboardData);
+      if (!images.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void picker.prepare(images, { crop: "none", multiple: true }).then(
+        (ps) => setPics((old) => [...old, ...ps.map((p) => ({ file: new File([p.blob], p.name, { type: p.mime }), url: p.preview }))]),
+        (err: unknown) => kitToast.error(`图片没放进来: ${err instanceof Error ? err.message : String(err)}`),
+      );
+    };
+    el.addEventListener("paste", on);
+    return () => el.removeEventListener("paste", on);
+  }, [pasteImages, picker]);
   // 文字与光标一起改 (#689): 新文字落进输入框后在同一次提交里放光标, 不等下一帧, 也不被弹层关闭时的焦点归还抢走
   const caretTo = useRef<number | null>(null);
   const placeCaret = () => {
@@ -146,11 +192,15 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
 
   const send = () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t && !pics.length) return;
     const mentions = sentMentions(t, new Map([...typedTags(t, every), ...picked.current]));
-    const taken = intercept?.(t, mentions, reply);
-    if (taken) void taken.catch(() => setDraft(t));
-    else chats.send(channel, t, { reply: reply ?? undefined, mentions, ...(topic ? { topic } : {}) });
+    const files = pics.map((p) => p.file);
+    const scoped = { reply: reply ?? undefined, ...(topic ? { topic } : {}) };
+    const taken = t ? intercept?.(t, mentions, reply) : null;
+    if (taken) void taken.then(() => files.length && chats.sendFiles(channel, files, scoped), () => setDraft(t));
+    else if (files.length) chats.sendFiles(channel, files, { ...scoped, text: t, mentions });
+    else chats.send(channel, t, { ...scoped, mentions });
+    dropPics(() => false);
     picked.current.clear();
     quoteTag.current = null;
     lastTyping.current = 0;
@@ -217,7 +267,7 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
       // 开成议题打开时 (#832), 发送键与回车就是 "发送并开议题": 换成议题图标与同名提示, 不与托盘上的键各说各的
       action={
         intercept && (
-          <Button size="icon" aria-label="发送并开议题" title="发送并开议题 (Enter)" disabled={!text.trim()} onClick={send} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full disabled:opacity-100" data-topic-send="">
+          <Button size="icon" aria-label="发送并开议题" title="发送并开议题 (Enter)" disabled={!text.trim() && !pics.length} onClick={send} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full disabled:opacity-100" data-topic-send="">
             <TopicNewIcon />
           </Button>
         )
@@ -226,6 +276,8 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
       onClearQuote={onClearReply}
       placeholder={placeholder ?? (joinHint && `${joinHint} (Enter 发送, Shift+Enter 换行)`)}
       scope={scope}
+      attachments={pics.length > 0 && <PicTray pics={pics} onRemove={(at) => dropPics((i) => i !== at)} />}
+      ready={pics.length > 0}
       inputRef={box}
       onKeyDown={onKey}
       onBlur={() => setAt(null)}

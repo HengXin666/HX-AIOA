@@ -23,14 +23,13 @@ import kotlin.test.assertTrue
 import org.json.JSONObject
 
 // 单仓库走势 (#1291, H9): GitHub 仓库页的走势改由服务端出, 挂 repo.detail (仓库页画 PluginSlotBlocks); 样例是 server/test/github-repo-view.test.ts 出的真界面
-// 两态 (有动静 / 这个仓库还没动静) 并排, 手机宽, 外框同 PluginSlotBlocks 的 KitBlock, 亮暗各一张
+// 三栏 (有动静 / "详细" 展开的双轴合一图 #1300 / 这个仓库还没动静) 并排, 手机宽, 外框同 PluginSlotBlocks 的 KitBlock, 亮暗各一张
 private const val PHONE = 412
-private const val SHOT_W = PHONE * 2 + 24
+private const val SHOT_W = PHONE * 3 + 32
 private const val SHOT_H = 1300
 private const val TAG = "ghr"
 private const val OUT = "build/outputs/roborazzi/ghr"
 private val FX = JSONObject(File("../../../protocol/fixtures/plugin-view/github-repo.json").readText())
-private val STATES = listOf("data", "quiet")
 
 private object GhrNoHost : PvHost {
     override fun now() = 0L
@@ -45,7 +44,10 @@ class PluginViewGhRepoTest {
     @Test fun ghrLight() = shot(false)
 
     private fun shot(dark: Boolean) = runDesktopComposeUiTest(SHOT_W, SHOT_H) {
-        val views = STATES.map { PvJson.view(FX.getJSONObject(it)) }
+        // "详细" 默认收起: 第三栏把 14 天页末尾那段里的双轴柱单独画出来
+        val detail = FX.getJSONObject("data").getJSONArray("nodes").getJSONObject(1).getJSONArray("items").getJSONObject(0).getJSONArray("nodes").let { it.getJSONObject(it.length() - 1) }.getJSONArray("nodes")
+        val combo = JSONObject().put("v", 1).put("nodes", detail)
+        val views = listOf(PvJson.view(FX.getJSONObject("data")), PvJson.view(combo), PvJson.view(FX.getJSONObject("quiet")))
         setContent {
             AioaTheme(Appearance(dark = dark)) {
                 Adaptive(Modifier) {
@@ -56,7 +58,7 @@ class PluginViewGhRepoTest {
             }
         }
         waitForIdle()
-        for (t in listOf("14 天提交", "近 12 周提交", "还没有提交")) assertTrue(onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty(), t)
+        for (t in listOf("14 天提交", "12 周", "看左轴", "还没有提交")) assertTrue(onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty(), t)
         File(OUT).mkdirs()
         onNodeWithTag(TAG).captureRoboImage("$OUT/ghr-${if (dark) "dark" else "light"}.png")
     }

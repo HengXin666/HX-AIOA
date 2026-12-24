@@ -45,6 +45,7 @@ export type KitMenuItem =
   | "sep"
   | { title: string };
 export type Point = { x: number; y: number };
+const RELEASE_GUARD_MS = 400;
 const isSep = (it: KitMenuItem): it is "sep" => it === "sep";
 const iconOf = (I?: Icon) => (!I ? null : isValidElement(I) ? I : <I />);
 const isHidden = (it: KitMenuItem) => typeof it !== "string" && "hidden" in it && it.hidden === true;
@@ -67,8 +68,10 @@ export function KitMenu({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const openedAt = useRef(0);
   useEffect(() => {
     if (!at) return;
+    openedAt.current = performance.now();
     ref.current?.dispatchEvent(
       new window.MouseEvent("contextmenu", {
         bubbles: true,
@@ -92,6 +95,10 @@ export function KitMenu({
       <ContextMenuContent
         className={className}
         aria-label={label}
+        // Linux / macOS 按下右键就弹菜单, 指针落在项上时松开右键会被 Radix 当成点了那一项 (#1312): 刚打开时的非左键松开不算
+        onPointerUpCapture={(e) => {
+          if (e.button !== 0 && performance.now() - openedAt.current < RELEASE_GUARD_MS) e.stopPropagation();
+        }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           onClosed?.();

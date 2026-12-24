@@ -1,5 +1,6 @@
 import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, manualProducts, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
+import { BridgeLast } from "./bridge-last";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 import { ensureColumns } from "../schema";
 
@@ -24,7 +25,6 @@ export type BridgeSession = { accountId: string; projectId: string };
 // turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
 // live: 盯梢最近取到的上游动态 (#712), 进工作状态
 export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
-const LATEST_MANY_SQL = `SELECT (SELECT json_object('gid', gid, 'seq', seq, 'room', room, 'gateway', gateway, 'mid', mid, 'state', state, 'reason', reason, 'at', at, 'done', done, 'turn', turn, 'live', live) FROM ctx_bridge WHERE gid = j.value ORDER BY seq DESC LIMIT 1) AS b FROM json_each(?) AS j`;
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 const KIND = "json_extract(body, '$.kind')";
 const PRODUCT = "json_extract(body, '$.product')";
@@ -57,6 +57,7 @@ const freeze = <T>(v: T): T => {
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
   private mem: Grants | null = null;
+  private lb?: BridgeLast;
 
   constructor(readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
@@ -107,6 +108,7 @@ export class CtxStore {
   }
 
   bridge(b: Bridge): void {
+    this.lb?.stale(b.gid);
     this.sql.exec(
       "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = ''",
       b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done,
@@ -165,17 +167,8 @@ export class CtxStore {
     return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND room = ? AND seq < ? ORDER BY seq DESC LIMIT 1", gid, room, seq).toArray()[0] ?? null;
   }
 
-  /** 这些令牌各自最近一回合 (#998 片5, #1199): 一条 json_each 语句, 不用 UNION (DO 限复合 SELECT 支数); 读行同逐个查, 失败退回逐个查。 */
-  bridgeLatestMany(gids: readonly string[]): Map<string, Bridge> {
-    const one = (gid: string) => this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1", gid).toArray()[0];
-    try {
-      const rows = gids.length ? this.sql.exec<{ b: string | null }>(LATEST_MANY_SQL, JSON.stringify(gids)).toArray() : [];
-      return new Map(rows.flatMap((r) => (r.b ? [JSON.parse(r.b) as Bridge] : [])).map((b) => [b.gid, b]));
-    } catch (e) {
-      console.warn(`ctx bridgeLatestMany 退回逐个查: ${e instanceof Error ? e.message : String(e)}`);
-      return new Map(gids.flatMap((g) => { const b = one(g); return b ? [[g, b] as const] : []; }));
-    }
-  }
+  /** 这些令牌各自最近一回合 (#998 片5, #1199): 记住过的不再读表 (#1303, 见 bridge-last.ts)。 */
+  bridgeLatestMany(gids: readonly string[]): Map<string, Bridge> { return (this.lb ??= new BridgeLast(this.sql)).many(gids); }
 
   bridgeOf(gid: string, seq: number): Bridge | null {
     return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", gid, seq).toArray()[0] ?? null;
@@ -188,6 +181,7 @@ export class CtxStore {
 
   /** 记下这一次转发的上游动态 (#712)。 */
   bridgeDoing(b: Bridge, live: string): void {
+    this.lb?.stale(b.gid);
     this.sql.exec("UPDATE ctx_bridge SET live = ? WHERE gid = ? AND seq = ?", live, b.gid, b.seq);
   }
 
@@ -202,21 +196,25 @@ export class CtxStore {
 
   /** 回复落定: 这一次与同一令牌在同一群在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
   bridgeDone(b: Bridge, state: BridgeState, reason: string, now = Date.now()): void {
+    this.lb?.stale(b.gid);
     this.sql.exec(`UPDATE ${GOPEN} SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ?`, state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at);
   }
 
   /** 网关说会话还在跑 (#790): 这一回合 (等回调的这行, 或已判出错的几行) 回到等回调, 截止从 now 再算 (协议 ctxBridgeTurnOpen 看 done)。 */
   bridgeAlive(b: Bridge, now = Date.now()): void {
+    this.lb?.stale(b.gid);
     this.sql.exec("UPDATE ctx_bridge SET state = 'forwarded', reason = '', done = ? WHERE gid = ? AND gateway = ? AND ((state = 'forwarded' AND mid = ?) OR (state = 'failed' AND turn = ?))", now, b.gid, b.gateway, b.mid, b.turn || b.mid);
   }
 
   /** 盯梢 (#681) 发回一段新回复: 这一回合 (b 那次回调落定的几行) 的最近动静记到 done; 更早还在盯的别的回合不动。 */
   bridgeSeen(b: Bridge, now = Date.now()): void {
+    this.lb?.stale(b.gid);
     this.sql.exec(`UPDATE ${GOPEN} SET done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ?`, now, b.gid, b.gateway, b.turn || b.mid);
   }
 
   /** 盯梢停了: 这一回合落定为 replied。 */
   bridgeEnd(b: Bridge, now = Date.now()): void {
+    this.lb?.stale(b.gid);
     this.sql.exec(`UPDATE ${GOPEN} SET state = 'replied', done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ?`, now, b.gid, b.gateway, b.turn || b.mid);
   }
 
@@ -416,6 +414,7 @@ export class CtxStore {
 
   /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
+    this.lb?.stale();
     const expired = this.expired(now).map((g) => g.id);
     // 过期的从内存里的令牌表 (快照) 挑出来按主键删, 不整表扫 json 过期时间
     let n = 0;
