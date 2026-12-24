@@ -4,6 +4,7 @@ import { agentJoined } from "../agent-joined";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
+import { runOp } from "../aop/op";
 import { attOf } from "../sockets";
 import { ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { agents, dispatch, dispatchBridge, dispatchReply, patchAgent } from "./dispatch";
@@ -34,51 +35,54 @@ import { CTX_EDIT_ROUTES } from "../edit";
 import { CTX_MSG_PIN_ROUTES } from "../msg-pin/api";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
-type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
+// op 是协议 ops-agent.ts 里这个接口所属的 Agent 能力 id; 处理函数都经 runOp (切点 op.<id>.run, #1168)
+type CtxRoute = { method: string; path: string; op: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
+export type CtxRouteDef = { method: string; path: string; op: string; run: CtxRoute["run"] };
 
-const r = (method: string, path: string, run: CtxRoute["run"]): CtxRoute => ({ method, re: new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`), run });
+const r = (method: string, path: string, op: string, run: CtxRoute["run"]): CtxRoute => ({ method, path, op, re: new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`), run });
 
 const ROUTES: CtxRoute[] = [
-  r(GET, PATH_CTX_ME, me),
-  r(DELETE, PATH_CTX_ME, end),
-  r(GET, PATH_CTX_ROOMS, rooms),
-  r(GET, PATH_CTX_MESSAGES, messages),
-  r(GET, PATH_CTX_THREAD, thread),
-  r(GET, PATH_CTX_TURN, turnResult),
-  r(GET, PATH_CTX_BUNDLE, bundle),
-  r(GET, PATH_CTX_SEARCH, search),
-  r(GET, PATH_CTX_LISTEN, listen),
-  r(GET, PATH_CTX_STREAM, stream),
-  r(POST, PATH_CTX_SEND, send),
-  r(POST, PATH_CTX_WORKING, working),
-  r(GET, PATH_CTX_WORKSPACES, workspaces),
-  r(GET, PATH_CTX_BOARD, boardRead),
-  r(POST, PATH_CTX_BOARD, boardWrite),
-  r(GET, PATH_CTX_CF, cfRead),
-  r(GET, PATH_CTX_OVERVIEW_TOKEN, overviewToken),
-  r(GET, PATH_CTX_TOPICS, topics),
-  r(POST, PATH_CTX_TOPICS, topicCreate),
-  r(GET, PATH_CTX_TOPIC, topicRead),
-  r(PATCH, PATH_CTX_TOPIC, topicPatch),
-  r(POST, PATH_CTX_TOPIC_CLOSE, topicClose),
-  r(GET, PATH_CTX_TOPIC_EDITS, topicEdits),
-  r(POST, PATH_CTX_TOPIC_REVERT, topicRevert),
-  r(GET, PATH_CTX_TOPIC_ANCHOR, topicAnchor),
-  r(GET, PATH_CTX_AGENTS, agents),
-  r(GET, PATH_CTX_BRIDGES, bridges),
-  r(GET, PATH_CTX_DISPATCH_STATS, ctxDispatchStats),
-  r(POST, PATH_CTX_DISPATCH, dispatch),
-  r(GET, PATH_CTX_DISPATCH_REPLY, dispatchReply),
-  r(POST, PATH_CTX_DISPATCH_BRIDGE, dispatchBridge),
-  r(POST, PATH_CTX_GRANT_RELEASE_BY_CTX, releaseRouteByCtx),
-  r(PATCH, PATH_CTX_AGENT, patchAgent),
-  r(POST, PATH_CTX_REGISTER, register),
-  r(GET, PATH_CTX_HANDOFF, handoffGet),
-  r(GET, PATH_CTX_KB, kbSearch),
-  r(PUT, PATH_CTX_HANDOFF, handoffPut),
-  ...[...CTX_REACTION_ROUTES, ...CTX_FILE_ROUTES, ...CTX_EDIT_ROUTES, ...CTX_MSG_PIN_ROUTES].map((x) => r(x.method, x.path, x.run)),
-  ...CTX_POLL_ROUTES.map((x) => r(x.method, x.path, x.run)),
+  r(GET, PATH_CTX_ME, "grant.me", me),
+  r(DELETE, PATH_CTX_ME, "grant.done", end),
+  r(GET, PATH_CTX_ROOMS, "read.rooms", rooms),
+  r(GET, PATH_CTX_MESSAGES, "read.messages", messages),
+  r(GET, PATH_CTX_THREAD, "read.thread", thread),
+  r(GET, PATH_CTX_TURN, "listen.sub", turnResult),
+  r(GET, PATH_CTX_BUNDLE, "read.bundle", bundle),
+  r(GET, PATH_CTX_SEARCH, "read.search", search),
+  r(GET, PATH_CTX_LISTEN, "listen.mention", listen),
+  r(GET, PATH_CTX_STREAM, "listen.stream", stream),
+  r(POST, PATH_CTX_SEND, "msg.send", send),
+  r(POST, PATH_CTX_WORKING, "msg.working", working),
+  r(GET, PATH_CTX_WORKSPACES, "read.workspaces", workspaces),
+  r(GET, PATH_CTX_BOARD, "read.board", boardRead),
+  r(POST, PATH_CTX_BOARD, "read.board", boardWrite),
+  r(GET, PATH_CTX_CF, "read.cf", cfRead),
+  r(GET, PATH_CTX_OVERVIEW_TOKEN, "read.overview-token", overviewToken),
+  r(GET, PATH_CTX_TOPICS, "topic.list", topics),
+  r(POST, PATH_CTX_TOPICS, "topic.create", topicCreate),
+  r(GET, PATH_CTX_TOPIC, "topic.read", topicRead),
+  r(PATCH, PATH_CTX_TOPIC, "topic.update", topicPatch),
+  r(POST, PATH_CTX_TOPIC_CLOSE, "topic.close", topicClose),
+  r(GET, PATH_CTX_TOPIC_EDITS, "topic.revert", topicEdits),
+  r(POST, PATH_CTX_TOPIC_REVERT, "topic.revert", topicRevert),
+  r(GET, PATH_CTX_TOPIC_ANCHOR, "topic.create", topicAnchor),
+  r(GET, PATH_CTX_AGENTS, "gateway.agents", agents),
+  r(GET, PATH_CTX_BRIDGES, "gateway.bridges", bridges),
+  r(GET, PATH_CTX_DISPATCH_STATS, "gateway.agents", ctxDispatchStats),
+  r(POST, PATH_CTX_DISPATCH, "gateway.ask", dispatch),
+  r(GET, PATH_CTX_DISPATCH_REPLY, "gateway.reply", dispatchReply),
+  r(POST, PATH_CTX_DISPATCH_BRIDGE, "gateway.dispatch", dispatchBridge),
+  r(POST, PATH_CTX_GRANT_RELEASE_BY_CTX, "gateway.release", releaseRouteByCtx),
+  r(PATCH, PATH_CTX_AGENT, "gateway.agent-rename", patchAgent),
+  r(POST, PATH_CTX_REGISTER, "grant.register", register),
+  r(GET, PATH_CTX_HANDOFF, "workspace.handoff", handoffGet),
+  r(GET, PATH_CTX_KB, "read.kb", kbSearch),
+  r(PUT, PATH_CTX_HANDOFF, "workspace.handoff-set", handoffPut),
+  ...[...CTX_REACTION_ROUTES, ...CTX_FILE_ROUTES, ...CTX_EDIT_ROUTES, ...CTX_MSG_PIN_ROUTES, ...CTX_POLL_ROUTES].map((x) => r(x.method, x.path, x.op, x.run)),
 ];
+/** 外接令牌路由表的 (方法, 路径, op), 单测核对每条都登记了 Agent 能力。 */
+export const CTX_ROUTE_OPS: readonly Pick<CtxRoute, "method" | "path" | "op">[] = ROUTES.map(({ method, path, op }) => ({ method, path, op }));
 
 /** 干完活自行结束: 走吊销切点 (关联的代码权限一起收回), 放掉监听; 之后这把令牌与网页指引都失效。 */
 async function end(c: CtxReq): Promise<Response> {
@@ -136,7 +140,8 @@ export async function handleCtx(core: Core, req: Request, url: URL): Promise<Res
     const m = x.re.exec(url.pathname);
     if (!m) continue;
     try {
-      return await x.run({ core, req, url, params: m.slice(1), grant });
+      const c: CtxReq = { core, req, url, params: m.slice(1), grant };
+      return await runOp(core, x.op, { method: req.method, path: url.pathname, uid: grant.uid, grant, req }, () => x.run(c));
     } catch (e) {
       if (e instanceof ApiFail) return fail(e.status, e.message, e.code);
       throw e;

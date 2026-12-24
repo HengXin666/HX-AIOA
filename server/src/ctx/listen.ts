@@ -5,7 +5,8 @@ import { type Attachment, sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, errCtxPermMissing, HEADER_UPGRADE, SECOND_MS, TEXT_PLAIN, UPGRADE_WS } from "./constants";
 import type { CtxReq } from "./route";
-import { fires, packetOf } from "./service";
+import { packetOf } from "./service";
+import { triggerFires } from "./trigger-fire";
 import { CtxReader, outOf } from "./view";
 import { topicReach } from "./topic-scope";
 import { ctxRooms } from "./access";
@@ -24,7 +25,7 @@ export function findTrigger(rd: CtxReader, cursor: number): Found {
   const gap = head - cursor > CTX_LISTEN_SCAN;
   const start = gap ? head - CTX_LISTEN_SCAN : cursor;
   // 只扫令牌看得到的群 (#1043): 触发只会来自这些群, 别的群消息再多也不读
-  for (const ev of store.sinceIn(ctxRooms(rd.core, rd.grant), start, CTX_LISTEN_SCAN)) if (fires(rd, ev)) return { ev, gap, head };
+  for (const ev of store.sinceIn(ctxRooms(rd.core, rd.grant), start, CTX_LISTEN_SCAN)) if (triggerFires(rd, ev)) return { ev, gap, head };
   return { gap, head };
 }
 

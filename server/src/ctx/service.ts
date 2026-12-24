@@ -13,12 +13,12 @@ import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, pruneGra
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
-import { forwardTopic } from "../topic/service";
+import { forwardTopic, packetContext } from "../topic/service";
 import { CtxReader } from "./view";
+import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { flowSettled } from "../workflow/flow-run";
-import { packetContext } from "../topic/service";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream";
 import { ctxStatus, pushMention } from "./mention-status";
@@ -33,8 +33,8 @@ const FORWARD_PROMPT = "agent-mention-forward";
 // 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
 const SESSION_TITLE_SEP = " · ";
 
-/** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
-export function fires(rd: CtxReader, ev: Envelope): boolean {
+/** 切点 agent.trigger.fire 的 core (调用方经 trigger-fire.ts triggerFires): 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
+export function firesCore(rd: CtxReader, ev: Envelope): boolean {
   const g = rd.grant;
   if (ev.deleted || !ctxHearsMention(g)) return false;
   if (!ctxTriggered(ev, g.id)) return false;
@@ -107,7 +107,7 @@ export class CtxService {
 
   /** 一把令牌听这条消息: 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活; 否则触发了就送。 */
   private hear(rd: CtxReader, ev: Envelope, cmd: ReturnType<typeof parseDispatch>): void {
-    const hit = fires(rd, ev);
+    const hit = triggerFires(rd, ev);
     if (cmd && !hopOf(ev) && ctxTriggered(ev, rd.grant.id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
     else if (hit) void this.route(rd, ev);
   }

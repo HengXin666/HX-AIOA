@@ -18,6 +18,7 @@ import { fail, json, readJson } from "./http";
 import { autoUpgrade } from "./plugins/update";
 import { sayPart } from "./prompts/book";
 import { sendFrame } from "./sockets";
+import { viaOp } from "./aop/op";
 
 /**
  * 旧 Agent 的专属指令路径 (#585): 没上报过 skill 的完整接入还靠它。整块可单独删掉,
@@ -88,4 +89,6 @@ async function agentAck(c: ReqCtx): Promise<Response> {
   return json({ ok: true, version: g.version });
 }
 
-export const LEGACY_GUIDE_ROUTES: Route[] = [route(GET, PATH_AGENT_GUIDE, SEND_SCOPE, agentGuideOf), route(POST, PATH_AGENT_GUIDE_ACK, SEND_SCOPE, agentAck)];
+// 打印指引与报到都是 Agent 能力 patrol.guide (hxaioa guide [--ack])
+const OP_GUIDE = "patrol.guide";
+export const LEGACY_GUIDE_ROUTES: Route[] = [route(GET, PATH_AGENT_GUIDE, SEND_SCOPE, viaOp(OP_GUIDE, agentGuideOf)), route(POST, PATH_AGENT_GUIDE_ACK, SEND_SCOPE, viaOp(OP_GUIDE, agentAck))];

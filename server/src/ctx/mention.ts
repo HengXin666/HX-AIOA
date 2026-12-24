@@ -57,6 +57,7 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
 import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARROWED } from "./constants";
+import { aop } from "../aop/run";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -138,7 +139,8 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
   const names = await roomBotNames(c.core, channel, grants.filter((g) => g.joined));
   const settings = await c.core.config.settings();
-  const featured = featuredOf(settings[SETTING_CONNECT_FEATURED]);
+  // 切点 agent.kinds (#1168, H1 H24): core 是协议 AGENT_KINDS 与实例设置 connectFeatured (没设用 FEATURED_PRODUCTS)
+  const { kinds, featured } = await aop.run(c.core, "agent.kinds", { uid, channel }, async () => ({ kinds: AGENT_KINDS, featured: featuredOf(settings[SETTING_CONNECT_FEATURED]) }));
   const now = Date.now();
   // 网关连通 (#861) 各把并行取, 同一网关的探测由插件合并
   const reach = new Map(await Promise.all(grants.filter((g) => g.joined && g.target).map(async (g) => [g.id, (await gatewayOnline(c.core, { grant: g, channel, now }).catch(() => ({}) as { reach?: undefined })).reach] as const)));
@@ -147,7 +149,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const joined = !!g.joined;
     const { mode } = await grantMode(c.core, g);
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
-    const face = await resolveFace(c.core, { grant: g, family: AGENT_KINDS[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.faceSeed ? { seed: g.faceSeed } : {}), ...(g.product ? { product: g.product } : {}) });
+    const face = await resolveFace(c.core, { grant: g, family: kinds[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.faceSeed ? { seed: g.faceSeed } : {}), ...(g.product ? { product: g.product } : {}) });
     const { editable } = await grantProfile(c.core, { grant: g, by: uid });
     const { card, progress } = joined ? await workCard(c.core, { grant: g, channel }) : {};
     bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });

@@ -1,12 +1,13 @@
 // arch-patrol 的规则自测: node tools/arch-patrol.mjs --self-test 调用; 每条规则一个小样本, 改规则先改这里看它失败
 import { agentMetrics, productHits } from "./agent.mjs";
-import { aopMetrics, corePoints, topKeys } from "./aop.mjs";
+import { aopMetrics, corePoints, opPoints, topKeys } from "./aop.mjs";
 import { dupMetrics, ownedBy } from "./dup.mjs";
 import { pluginMatrix, sizeMetrics } from "./plugins.mjs";
 import { pollMetrics, webPollAt } from "./poll.mjs";
 import { diff, summary } from "./report.mjs";
 import { blankComments, evalNum, Repo } from "./repo.mjs";
 import { matches, routeMetrics } from "./routes.mjs";
+import { agentRouteMetric } from "./routes-op.mjs";
 import { resolveExpr } from "./routes-scan.mjs";
 
 const mem = (o) => new Repo("", new Map(Object.entries(o)));
@@ -46,6 +47,28 @@ const parts = mem({
   "server/src/ctx/grant-points.ts": GRANT_SRC,
 });
 
+// Agent 路由经 runOp (#1168 第 2 块): ops-agent 有 http 的 op, 路由条目同一行带 op id (字面量或同文件常量), 仓里有 runOp
+const OPS_SRC = 'grant("me", "看", TOKEN, { cli: "x", http: "GET /api/v1/ctx/me" }),\nmsg("send", "发", SEND, { cli: "y", http: "POST /api/v1/ctx/send" }),\npatrol("next", "一轮", KEY, { cli: "z", http: "GET /api/v1/chat-agent/next?wait=1" }),\npatrol("read", "读", KEY, { cli: "w", http: "GET /api/v1/chats/{channel}/messages" }),\n';
+const opRoutes = [
+  { method: "GET", path: "/api/v1/ctx/me", file: "server/src/ctx/route.ts", line: 1 },
+  { method: "POST", path: "/api/v1/ctx/send", file: "server/src/ctx/route.ts", line: 2 },
+  { method: "GET", path: "/api/v1/chat-agent/next", file: "server/src/next.ts", line: 2 },
+  { method: "GET", path: "/api/v1/chats/{channel}/messages", file: "server/src/chats.ts", line: 1 },
+];
+const opTree = (runOp) => mem({
+  "protocol/src/v1/ops-agent.ts": OPS_SRC,
+  "server/src/ctx/route.ts": 'r(GET, PATH_CTX_ME, "grant.me", me),\nr(POST, PATH_CTX_SEND, send),\n',
+  "server/src/next.ts": 'const OP_NEXT = "patrol.next";\nroute(GET, PATH_AGENT_NEXT, KEY, viaOp(OP_NEXT, next)),\n',
+  "server/src/chats.ts": "route(GET, PATH_CHAT_MSG, ROOM, h),\n",
+  "server/src/aop/op.ts": runOp ? "export function runOp(core, op, input, impl) {}\n" : "",
+});
+const OP_PARTS = mem({
+  "protocol/src/v1/aop.ts": "export const AOP_POINTS = { ...AOP_POINTS_A } as const;\n",
+  "protocol/src/v1/aop-points-a.ts": 'export const AOP_POINTS_A = {\n  "agent.a.b": {},\n};\n',
+  "protocol/src/v1/aop-points-op.ts": 'export const AOP_OP_POINTS = {\n  "op.*.run": {},\n};\n',
+  "server/src/ctx/grant-points.ts": 'export type GrantPoints = {\n  "agent.a.b": { in: {}; out: {} };\n  [op: AopOpPoint]: { in: {}; out: {} };\n};\n',
+});
+
 export function selfTest() {
   const agent = agentMetrics(tree);
   const aop = aopMetrics(tree).metrics;
@@ -67,6 +90,9 @@ export function selfTest() {
     ["没有 AgentAdapter 时为 0", agent.adapterRegistry.value === 0],
     ["登记表只认第一层键, 嵌套与注释不算", topKeys(AOP_SRC).join() === "agent.a.b,push.decide"],
     ["拆出去的登记表块也算契约", ((m) => m.points.value === 2 && m.contracted.value === 2 && !m.contracted.missing.length)(aopMetrics(parts).metrics)],
+    ["op 模板切点: AOP_OP_POINTS 的 op.*.run 算契约, GrantPoints 的模板索引算服务端", ((m) => opPoints(OP_PARTS).server && m.points.value === 2 && m.contracted.value === 2 && m.points.server === 2)(aopMetrics(OP_PARTS).metrics)],
+    ["Agent 路由: 带 op id (字面量或同文件常量) 且有 runOp 的不算, 没带的算, 人用的路由不算", ((m) => m.value === 1 && m.agentRoutes === 3 && m.items[0].startsWith("POST /api/v1/ctx/send"))(agentRouteMetric(opTree(true), opRoutes))],
+    ["Agent 路由: 仓里没有 runOp 时都算", agentRouteMetric(opTree(false), opRoutes).value === 3],
     ["切点并集与契约数", aop.points.value === 3 && aop.contracted.value === 2 && aop.contracted.missing.join() === "agent.c.d"],
     ["核心切点: 第 4 节 P1-P4 加第 8 节 ui.*, 已登记的不算", corePoints(DESIGN).join() === "push.decide,sched.tick,ui.msg.actions"],
     ["核心切点在代码里出现才算已迁", aop.coreMigrated.value === 1 && aop.coreMigrated.items[0] === "push.decide"],

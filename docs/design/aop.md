@@ -260,6 +260,8 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 - 组链 (`server/src/aop/chain.ts`): 主体取得到且是本部署账号时, 链 = 主体启用的切面, 再按 `reach` 加群主 (`room-owner`, 入参有群时) 与部署主人 (`deploy-owner`) 启用的 (这两个都是母号), `agent-issuer` 取 `grant.uid`; 同一插件只排最外那段, 段内按插件 id, 有 `before` / `after` 时拓扑排; 经别的账号进来的切面要在清单声明对得上的 `reach`, 带 `reach` 的 `replace` 不进链。主体取不到 (入参没有 uid, 或不是本部署的账号, 如群密钥的定时巡群) 时退回 "任一账号启用" 的旧行为
 - 模式与合并 (`server/src/aop/merge.ts`): `observe` / `modify` / `around` / `replace` 与 `ctx` / `scalar` / `list` / `trail` 的合并按第 3.1, 3.3 节; `next` 至多跑一次; 第 3.8 节的降级 (next 前出错当它不存在, next 后出错用 next 的结果, `budgetMs` 只算自己的时间并触发 `jp.signal`) 与第 3.4 节的 `claim` 短路约束都在运行时里
 - 插件声明: `defineServerPlugin` 的 `aspectMeta: { "<切点>": { mode, writes, before, after, reach, budgetMs } }`; 没声明的旧切面按 `around`, `writes` 视为入参与结果的全部非 `ctx` 字段, 出错照旧往外抛 (现有插件靠 `ApiFail` 回 403 / 409), 所以现有行为不变; 声明过的切面里明确拦下 (`ApiFail`) 算短路, 同样受 `claim` 约束
+- 同步切点 (#1168 第 2 块): 登记表 `sync: true` 的点 (`message.beforeSave` `push.decide` `agent.trigger.fire` `agent.mention.parse`) 经 `aop.runSync` (`server/src/aop/sync.ts`): 组链, 排序, 合并与 `aop.run` 同一套, 切面与 `next` 同步返回, 返回 Promise 的切面当出错降级; 空链与没有插件宿主时直接同步调 `core:`, 不多等一拍
+- op 切点 (#1168 第 2 块): `runOp(core, opId, input, impl)` (`server/src/aop/op.ts`) = `aop.run(core, "op.<id>.run", ...)`, 契约按段取 `AOP_OP_POINTS`
 - 还没做的: 内置切点暂未登记 `claim` (群密钥 `ChatAgent.plugin` 是 "由哪个插件安装", 令牌与群密钥的 `plugin` 归属在 P2), `claim` 取不到时不限短路; 契约类型只粗查基本类型与数组; 链按调用现算, 不缓存; `GET /api/v1/aop/points` 未做
 
 ## 4. 服务端切点
@@ -268,11 +270,11 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 
 | 切点 | 入参 → 结果 | 同步 | 现在 | 期 |
 | --- | --- | --- | --- | --- |
-| `message.beforeSave` | 信封 → 信封或丢弃 | 是 | `message.beforeSend` pipeline | P1 |
-| `agent.mention.parse` | (发送人, 正文, 引用, `mentions`) → `mentions` + 接力深度 | 是 | 引用回复算不算 @ `bots.ts` `implicitMentionsAllowed`, 深度 `hopAfter`, 机器人不能 @全体 `ctx/send.ts` (H17) | P2 |
-| `push.decide` | (消息或事件, `mentioned`, 收件账号, 来源 `kind`, 调用方建议的路由 `hint`) → `{ ring, channels, reason, title, body, delayMs, bucket }`; `channels` 是 `list`, `reason` 是 `trail` | 是 | `notifyOf` + 规则引擎 + `push.route` (H4); 固定路由 `pipeline.ts:130` `fixed` (H23); 标题正文 `PUSH_TITLE` `notify.ts` `N 条新消息: ...`, 兜底表 `FALLBACK` 与 `FALLBACK_DELAY_MS`, 聚合窗口 `aggregateWindowSec` (H14) | P2 |
-| `push.deliver` | 推送任务 (通道, 收件人, 标题, 正文) → 送达与否 | 否 | `core.push.transport` + 内置通道 (mipush, wxpusher, webpush, ws) | P1 |
-| `agent.trigger.fire` | (消息, Agent 凭据) → 触发与否 + 触发包 | 是 | `ctx/service.ts` `fires` `packetOf`; 触发包正文怎么排 `protocol/src/v1/ctx-render.ts` 经 `prompt.render` (H6) | P2 |
+| `message.beforeSave` | 信封 → 信封或丢弃 | 是 | `message.beforeSend` pipeline; 已迁 (#1168 第 2 块): `Pipeline.ingest` 经 `aop.runSync`, 旧 pipeline 是 `core:` 那一段 | P1 |
+| `agent.mention.parse` | (发送人, 正文, 引用, `mentions`) → `mentions` + 接力深度 | 是 | 引用回复算不算 @ `bots.ts` `implicitMentionsAllowed`, 深度 `hopAfter`, 机器人不能 @全体 `ctx/send.ts` (H17); 已迁 (#1168 第 2 块): 外接令牌回帖 `sendAs` 经 `aop.runSync`, `core:` 是 `send.ts` `parseCore` | P2 |
+| `push.decide` | (消息或事件, `mentioned`, 收件账号, 来源 `kind`, 调用方建议的路由 `hint`) → `{ ring, channels, reason, title, body, delayMs, bucket }`; `channels` 是 `list`, `reason` 是 `trail` | 是 | `notifyOf` + 规则引擎 + `push.route` (H4); 固定路由 `pipeline.ts:130` `fixed` (H23); 标题正文 `PUSH_TITLE` `notify.ts` `N 条新消息: ...`, 兜底表 `FALLBACK` 与 `FALLBACK_DELAY_MS`, 聚合窗口 `aggregateWindowSec` (H14); 已迁一半 (#1168 第 2 块): 路由判定 (规则引擎 + `push.route` pipeline) 经 `aop.runSync`, 结果暂为 `RouteInfo` (`action` `channels` `rule` `merged` `reason`); 带 `fixed` 的照旧不进链, `hint`, `notifyOf`, 标题正文时机留在下一块 | P2 |
+| `push.deliver` | 推送任务 (通道, 收件人, 标题, 正文) → 送达与否 | 否 | `core.push.transport` + 内置通道 (mipush, wxpusher, webpush, ws); 已迁 (#1168 第 2 块): 兜底推送 `runFallback` 经 `aop.run`, 结果 `via` 是实际发了的通道; ws 实时帧不经它 | P1 |
+| `agent.trigger.fire` | (消息, Agent 凭据) → 触发与否 + 触发包 | 是 | `ctx/service.ts` `fires` `packetOf`; 触发包正文怎么排 `protocol/src/v1/ctx-render.ts` 经 `prompt.render` (H6); 已迁触发与否 (#1168 第 2 块): `ctx/trigger-fire.ts` `triggerFires` 经 `aop.runSync`, `core:` 是 `service.ts` `firesCore`; 触发包前文已在 `agent.context.compose` | P2 |
 | `agent.trigger.deliver` | (触发包, Agent 含 `plugin`) → 已送达 | 否 | 外接令牌: 长轮询 / WS 推包 (H7); 定时巡群已登记 (#752, `server/src/ctx/grant-points.ts`): 入参 (Agent, 群, seq, 发消息的人, 正文, 任务标题, 渲染好的提示词 `agent-patrol-mention`) → `{ handled }`, `core:` 不接 (等下一轮 `next`), 云 Agent 插件对有账号与对话的投进任务对话 | P2 |
 | `agent.workflow.start` | (交接物 `WfHandoff`, now) → `{ run?, duplicate?, error? }` | 否 | 独立评审节点 (#769, `server/src/workflow/points.ts`): `core:` 同一 `repo#pr@sha` 只评一次 (失败的可重来), 每天上限 `WF_DAILY_MAX`, 按评审令牌的网关账号经 `agent.session.send` 新开对话 `评审 PR #N @sha` (正文提示词 `workflow-review`), 写运行记录 `wf_run`; 入口 `POST /api/v1/workflow/review` 按 `WORKFLOW_HOOK_SECRET` 验签 | 已登记 |
 | `agent.workflow.verdict` | (运行, 回复正文, 状态) → `{ verdict: 通过 / 需改 / null, posted }` | 否 | `core:` 协议 `parseReview` 切出三段与结论, 没有 `## 代码评审` 不落定; 落定一次后每段过 `vcs.pr.comment`, 再过 `agent.workflow.route`; `agent.reply.archive` 的 `core:` 先认评审运行的对话交给它 | 已登记 |
@@ -287,11 +289,11 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `workflow.post.send` | (运行, 工作流, 节点, 渲染好的文字) → `{ seq? }` | 否 | `core:` 以 "工作流 <名字>" 的身份把文字发进群 (带 `data.flow` 标记) | 已登记 |
 | `workflow.node.kinds` | (账号, 群, 种类表 `FlowKindInfo[]`) → `{ kinds }` | 否 | `core:` 协议 `flowPalette` (除触发外每种一项); 随 `GET /flows/{id}` 下发, 编排器节点库只画它; 插件可删减, 改名, 换说明, 排序 (加新种类要先有节点执行切点, 不在本期) | 已登记 |
 | `vcs.pr.comment` | (uid, 仓库, PR 号, 正文) → `{ posted, url? }` | 否 | `core:` 不发; GitHub 授权插件 `hengxin666.gh` 一层以 uid 的授权发 issue 评论, 没授权 `next()` | 已登记 |
-| `agent.kinds` | 账号 → `AgentKindInfo[]` (每种带可选的产品清单: 名字, 图标, 网页指引) | 是 | `AGENT_KINDS` (H1), 放开见第 3.11 节; 接入窗口的产品清单与品牌图标 `CTX_PRODUCTS` `CLOUD_PRODUCTS` `BRANDS` `productBrand` (H24) 成为它的默认值, 插件追加产品是对列表字段 `add` | P2 |
+| `agent.kinds` | 账号 → `AgentKindInfo[]` (每种带可选的产品清单: 名字, 图标, 网页指引) | 是 | `AGENT_KINDS` (H1), 放开见第 3.11 节; 接入窗口的产品清单与品牌图标 `CTX_PRODUCTS` `CLOUD_PRODUCTS` `BRANDS` `productBrand` (H24) 成为它的默认值, 插件追加产品是对列表字段 `add`; 已迁 (#1168 第 2 块): `GET /chats/{channel}/ctx` 的 `featured` 与在读名单的种类经 `aop.run`, 结果暂为 `{ kinds, featured }` 两个 scalar, 颁发校验与两端常量表还没收口 | P2 |
 | `agent.reply.notify` | (云 Agent 回复或超时, hxoa Agent 动态) → 提醒 (正文, 时机, 路由) | 否 | `cloud-agent/watch.ts` `notifyPluginGroup` 的文案与 30 分钟超时, `CLOUD_AGENT_ROUTE` (H8 H13); `hxoa/watch.ts` 的提醒标题与 `WATCH_EVERY_MS` (H13) | P3 |
 | `prompt.render` | (提示词 id, 变量) → 正文 | 是 | 提示词书与拼装, 接入语 (H2 H3); 触发包与巡群给 Agent 读的聊天记录正文 `ctx-render.ts` (`[bot]` 标记, `CTX_TZ_OFFSET_MIN`, "聊天记录", H6) 的 id 是 `ctx.render`; 核心 skill `skills/hx-aioa` 的文件也是它的 id (`skill:hx-aioa/<文件>`), CLI 装 skill 时经它取 (H18) | P3 |
 | `perm.check` | (谁, 动作, 资源) → 允许 / 拒绝 + 原因 | 是 | `ownerSees` `ctxSees` `permsAllowed` 门控 (H10); 撤回删除 `mayRecall` `mayAdmin` `RECALL_WINDOW_MS`, 信息流写入 `feedGuard` (H16) | P3 |
-| `msg.recall` | (消息, 操作人, 撤回或删除) → 墓碑 | 否 | `recall.ts` 墓碑文案 `TEXT_RECALLED` 与静默路由 (H16) | P3 |
+| `msg.recall` | (消息, 操作人, 撤回或删除) → 墓碑 | 否 | `recall.ts` 墓碑文案 `TEXT_RECALLED` 与静默路由 (H16); 已迁文案 (#1168 第 2 块): `removeMessage` 判权之后经 `aop.run`, 结果 `title`, 路由固定不响铃 | P3 |
 | `msg.forward` | (消息们, 目标) → 新消息 | 否 | 服务端补 "转发自", Web `msg-actions.ts` `forwardText` (H15) | P4 |
 | `agent.patrol.next` | (群, 群密钥) → 这一轮的消息 | 否 | `api-agent-next.ts` | P3 |
 | `sched.tick` | (节拍) → 要跑的任务列表 | 否 | `cron.ts` (H9) | P3 |
@@ -312,6 +314,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `message.poll.cast` | (群, seq, 投票人 `{ id, name }`, 选项下标, 空为撤回) → 改过的选项, 或拦下 | 否 | `server/src/polls.ts` 的 `pollCastCore` 原样放行 (#1033 片8; 单选与越界在接口边界校验, 原地改这条, 推 `poll` 帧) | #1033 |
 | `message.edit` | (群, seq, 改的人 id, 是不是作者, 改前正文, 新正文) → 放不放行, 换成的正文 | 否 | `server/src/edit.ts` 的 `editCore` 只放行作者, 正文原样 (#1033 片6; 原地改不换 seq, 记 `edited` 标记与改前各版, 推 `ev` 帧, 不重新 @ 不响铃) | #1033 |
 | `msg.pin.allow` `msg.pin.list` | (群, seq, 置顶人 `{ id, name }`, 群角色 (外接令牌按颁发人), 来路 user / key / ctx, 令牌权限, 置顶或取消) → 放不放行与原因 / (群, 看的人, 置顶列表) → 列表 | 否 | `server/src/msg-pin/points.ts` 的 `pinAllowCore` (群主与管理员, 外接令牌还要 send) / `pinListCore` 原样 (#1033 片7; 与群置顶偏好 `chat.pin` 分开, 存 `msg_pin` 表, 推 `msg_pins` 帧) | #1033 |
+| `op.<id>.run` | (op id, 方法, 路径, 调用方账号 `uid`, 群密钥 `key`, 外接令牌 `grant`, 请求) → `{ res }` | 否 | Agent 能力的模板管线 run 段 (#1042, `docs/design/agent-ops.md` 第 4 节): 外接令牌路由表 `ctx/route.ts` 每条带 op id 经 `runOp`, 群密钥路由 (`chat-agent/me` `next` `done` `trigger` `plan` `guide` `ack` `memory`) 经 `viaOp`; `core:` 是原处理函数; 契约按段登记一次 (`AOP_OP_POINTS` 的 `op.*.run`, 服务端 `GrantPoints` 用模板索引); 其余段留后 | #1168 |
 | `ingest.adapt` | (来源 id, 请求) → 事件 | 否 | `adapters/index.ts` `runAdapter`, `hooks.ts` `isHookAdapter` (H20); 插件加适配器 = 认领自己来源 id 的 `around` | P3 |
 
 推送只有一条路:

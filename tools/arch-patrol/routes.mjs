@@ -1,4 +1,5 @@
 // 路由对照的比对半边 (移植自 routes-audit.py): 路由 × 调用方模板匹配, 死接口, 只有 e2e, 断链, 路由机制, 群/ctx 双份
+import { agentRouteMetric } from "./routes-op.mjs";
 import { collect } from "./routes-scan.mjs";
 
 const SIDES = ["web", "android", "cli", "tools", "agent-doc"];
@@ -127,6 +128,7 @@ export function routeMetrics(repo) {
       e2eOnly: { value: e2eOnly.length, how: "调用方只有 tools/e2e-*.mjs 的路由 (只有 tools 调用的总数另记 toolsOnly, 含探针 probe.mjs 这类产品脚本)", toolsOnly: toolsOnly.length, items: e2eOnly.map(at) },
       broken: { value: broken.length, how: "调用方有, 服务端无: 调用方路径 (不算相对拼接) 匹配不到任何路由, 也不是 {sub} 或某路由前缀", items: broken },
       mechanisms: { value: mech.helpers.length + mech.hand.length, how: "自己编路径正则的路由表助手 (签名 (method: string, path: string, ...), 附近有 new RegExp) 种数 (只包一层 route() 的记 wrappers), 加手写正则或常量比较分发 (new RegExp(`^${PATH_..}`), pathname === PATH_, new Set([PATH_..])) 处数", helpers: mech.helpers.length, wrappers: mech.wrappers.map((h) => `${h.file}:${h.line}`), handDispatch: mech.hand.length, objShapeFiles: mech.shapes.length, items: [...mech.helpers, ...mech.hand].map((h) => `${h.file}:${h.line}`) },
+      agentNotRunOp: agentRouteMetric(repo, routes),
       twins: { value: twins.length, how: "/api/v1/ctx/<后缀> 与 /api/v1/chats/{群}/<后缀> 方法相同, 后缀模板相同的成对路由", items: twins },
     },
     notes: unresolved.length ? [`routes: ${unresolved.length} 条路由路径没解析出来, 记作 ?常量名`] : [],
