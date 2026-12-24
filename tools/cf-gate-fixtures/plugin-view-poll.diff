@@ -1,0 +1,9 @@
+diff --git a/server/src/metro/view.ts b/server/src/metro/view.ts
+index 1111111..2222222 100644
+--- a/server/src/metro/view.ts
++++ b/server/src/metro/view.ts
+@@ -1,2 +1,3 @@
+ import { ui } from "../plugins/sdk/view";
+-export const page = () => ui.view([ui.text("行程")], { refresh: { data: true } });
++// 每 30 秒重取一次插件页
++export const page = () => ui.view([ui.text("行程")], { refresh: { everySec: 30 } });

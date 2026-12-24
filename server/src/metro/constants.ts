@@ -38,6 +38,8 @@ export const TIMER = "metro";
 export const TIMER_SCHED = `${TIMER}:sched:`;
 export const TIMER_TICK = `${TIMER}:tick:`;
 export const NOTICE_KEY = "trip";
+// 行程或路线变了推 pdata_sync 用的集合名 (不落 pdata 表, 只让开着的界面经 refresh.data 重取, #1189)
+export const METRO_COLL = "trip";
 
 export const MAX_ROUTES = 20;
 // 手机感知 (#223): 每个常用路线的起终点站各一个围栏 (米); 定时出发前后多久内算 "这一班"
