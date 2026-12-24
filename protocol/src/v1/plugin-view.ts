@@ -4,6 +4,7 @@ import { checkViewFetch, type ViewFetch } from "./plugin-view-fetch";
 import { checkFlowNode, type ViewFlowNode } from "./plugin-view-flow";
 import { checkBarsNode, type ViewBarsNode } from "./plugin-view-bars";
 import { checkHeatNode, type ViewHeatNode } from "./plugin-view-heat";
+import { checkKanbanNode, type ViewKanbanNode } from "./plugin-view-kanban";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -125,14 +126,16 @@ export type ViewNode =
   // 1.9 (#1259): 柱状图, 单系列高亮一格, 多系列堆叠; 形状见 plugin-view-bars.ts
   | ViewBarsNode
   // 1.10 (#1196): 热力格, 一天一格按周排列; 形状见 plugin-view-heat.ts
-  | ViewHeatNode;
+  | ViewHeatNode
+  // 1.11 (#1308): 看板, 一列一种状态, 卡片可勾选, 打开, 移列; 形状见 plugin-view-kanban.ts
+  | ViewKanbanNode;
 /** 自动提交的表单里打字的字段停顿多久才提交; 两端同值 (安卓 PluginViewForm.kt 的 AUTO_DEBOUNCE_MS)。 */
 export const VIEW_AUTO_DEBOUNCE_MS = 400;
 /** 打字的字段: 自动提交时防抖, 别的字段 (选择, 开关, 数字) 改了立刻提交。 */
 export const VIEW_TYPED_FIELDS: readonly string[] = ["text", "textarea"];
 export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow", "bars", "heat"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow", "bars", "heat", "kanban"];
 
 // ---- 1.3 (#612): 一个干活的 Agent (或任何一条工作线) 一眼看全; 通用节点, 不点名哪个插件 ----
 // 状态词两端同一张表: 在做 (在跑或刚有操作) / 等待 (一阵没动) / 空闲 (很久没动) / 已结束 (计划做完)
@@ -441,6 +444,8 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       return checkBarsNode({ text, tone, fail: (a, m) => fail(c, a, m), count: (k) => void (c.n += k) }, at, n);
     case "heat":
       return checkHeatNode({ text, tone, fail: (a, m) => fail(c, a, m), count: (k) => void (c.n += k) }, at, n);
+    case "kanban":
+      return checkKanbanNode({ text, tone, badge: (a, v) => void (badge(v) || fail(c, a, "badge 要有 text, tone 要对")), fail: (a, m) => fail(c, a, m), action: (a, v) => action(c, a, v), count: (k) => void (c.n += k) }, at, n);
   }
 }
 

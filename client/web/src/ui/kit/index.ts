@@ -18,6 +18,7 @@ export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-vie
 export { KitCellGrid, type KitGridCell } from "./cells";
 export { KitBars, type KitBarSeries } from "./bars";
 export { KitHeat } from "./heat";
+export { KitKanban, type KitKanbanCard, type KitKanbanColumn } from "./kanban";
 export { KitFlow, type KitFlowItem, type KitFlowProps, type KitFlowShow } from "./flow";
 export { KitPoster, KitPosterGrid, posterProgressText, type KitPosterBadge, type KitPosterProgress, type KitPosterQuick } from "./poster";
 export { KitAlbum, KIT_ALBUM_MAX, kitAlbumCols, type KitAlbumTile } from "./album";
