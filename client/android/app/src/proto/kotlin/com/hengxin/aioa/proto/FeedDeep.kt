@@ -27,6 +27,8 @@ data class FeedSeriesStats(val first: Double, val last: Double, val min: Double,
 
 object FeedDeep {
     private const val MIN_POINTS = 2
+    /** 走势最少几个点才画图 (#1151, 同协议 FEED_SERIES_MIN): 接口现在拒收更少的, 库里的旧数据两端都不画, 当没有走势。 */
+    const val SERIES_MIN = 7
     private const val MAX_FRACTION = 2
     private const val PERCENT = 100
     private const val PERMILLE = 1000
@@ -48,6 +50,9 @@ object FeedDeep {
         val at = o.optJSONArray("at")?.let { a -> (0 until a.length()).map { a.optLong(it) } }?.takeIf { it.size == values.size }
         return FeedSeries(values, at, o.time("from"), o.time("to"), o.s("label"), o.s("unit"), o.s("currency"), ref(o.optJSONObject("low")), ref(o.optJSONObject("high")))
     }
+
+    /** 这条走势够不够画图 (同协议 feedSeriesDrawable): 点数不少于 [SERIES_MIN]。 */
+    fun drawable(s: FeedSeries?): Boolean = (s?.values?.size ?: 0) >= SERIES_MIN
 
     fun verdict(o: JSONObject?): FeedVerdict? = o?.s("text")?.let { FeedVerdict(it, o.s("tone"), o.s("note")) }
 
@@ -72,7 +77,7 @@ object FeedDeep {
     /** 一条该画成哪种卡: 写了 interrupt 是打断; 否则有走势是走势卡, 有判词是判断卡, 有详情或写了 deep 是深读卡, 其余是一眼看完的简讯。 */
     fun shape(attention: String?, series: FeedSeries?, verdict: FeedVerdict?, detail: String?): String = when {
         attention == ATTENTION_INTERRUPT -> SHAPE_ALERT
-        series != null -> SHAPE_TREND
+        drawable(series) -> SHAPE_TREND
         verdict != null -> SHAPE_VERDICT
         detail != null || attention == ATTENTION_DEEP -> SHAPE_DEEP
         else -> SHAPE_BRIEF

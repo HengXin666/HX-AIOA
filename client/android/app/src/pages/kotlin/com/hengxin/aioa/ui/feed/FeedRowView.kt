@@ -71,7 +71,7 @@ fun FeedRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Point(POIN
                 }
                 if (cover != null) Box(Modifier.width(THUMB_W).height(THUMB_H).clip(THUMB)) { KitCoverImage(cover.url, cover.alt) {} }
             }
-            it.series?.let { s -> TrendStrip(s, it, onOpen) }
+            it.series?.takeIf(com.hengxin.aioa.proto.FeedDeep::drawable)?.let { s -> TrendStrip(s, it, onOpen) }
         }
     }
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedStream
 import com.hengxin.aioa.proto.ServerFrame
 import org.json.JSONObject
@@ -40,7 +41,9 @@ fun feedItems(messages: List<ServerFrame.Msg>, tags: List<FeedTag> = DEFAULT_TAG
     val titles = HashSet<String>()
     return all.filter { keys.add(it.key) && titles.add(FeedStream.titleKey(it.title).ifEmpty { it.key }) }.map { e ->
         val past = history[e.key].orEmpty().mapNotNull { h -> h.series }
-        if (past.size > 1) e.copy(series = FeedStream.merge(past)) else e
+        // 并完还不够点数 (#1151) 就当没有走势: 墙上不画走势条, 阅读页不出图, 不画两三个点连成的假图
+        val series = if (past.size > 1) FeedStream.merge(past) else e.series
+        if (series === e.series && FeedDeep.drawable(series)) e else e.copy(series = series?.takeIf(FeedDeep::drawable))
     }
 }
 

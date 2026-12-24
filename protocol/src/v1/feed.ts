@@ -16,7 +16,7 @@ export type FeedLink = { label: string; url: string };
 /** 参考线: 如 90 天低点, 目标价。 */
 export type FeedRef = { value: number; label?: string };
 /**
- * 一条走势: values 按时间先后, 2 到 MAX_VIEW_SPARK 个; 时刻二选一: at 逐点 (毫秒, 递增), 或 from / to 首末点 (中间等距), 都不给就只画形状;
+ * 一条走势: values 按时间先后, FEED_SERIES_MIN 到 MAX_VIEW_SPARK 个 (#1151 少于下限的接口拒收, 两端也不画); 时刻二选一: at 逐点 (毫秒, 递增), 或 from / to 首末点 (中间等距), 都不给就只画形状;
  * currency 是 ISO 4217 代码 (CNY 显示成 ¥), 否则 unit 写在数字后; low / high 画成参考线。
  */
 export type FeedSeries = { values: number[]; at?: number[]; from?: number; to?: number; label?: string; unit?: string; currency?: string; low?: FeedRef; high?: FeedRef };
@@ -77,6 +77,13 @@ export type FeedItem = {
 // source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名; heads 是父 Agent 给每件事的一句结论 (#732, 首屏组头)
 export type FeedData = { source?: string; items: FeedItem[]; heads?: FeedHead[] };
 
+/**
+ * 走势最少几个点 (#1151): 两三个点连成的线没有形状, 画出来是假图。口径: 推送规范要日价或周价不少于 20 个点 (近半年),
+ * 这里是硬下限, 取一周的日价 7 个; 少于它 POST /messages 整批 400, 两端对库里的旧数据也不画图 (feedSeriesDrawable)。
+ */
+export const FEED_SERIES_MIN = 7;
+/** 这条走势够不够画图: 点数不少于 FEED_SERIES_MIN; 不够的当没有走势 (封面写大字, 详情不出图)。 */
+export const feedSeriesDrawable = (s: Pick<FeedSeries, "values"> | undefined | null): s is FeedSeries => (s?.values.length ?? 0) >= FEED_SERIES_MIN;
 export const MAX_FEED_ITEMS = 50;
 const MAX_FEED_TITLE = 200;
 const MAX_FEED_SUMMARY = 400;
@@ -219,7 +226,7 @@ export const feedBasisLabel = (n: number): string => (n > 0 ? `依据 · ${n} �
 /** 一条该画成哪种卡: attention 写了 interrupt 是打断; 否则有走势是走势卡, 有判词是判断卡, 有详情或写了 deep 是深读卡, 其余是一眼看完的简讯。 */
 export function feedShape(it: Pick<FeedItem, "attention" | "series" | "verdict" | "detail">): FeedShape {
   if (it.attention === "interrupt") return "interrupt";
-  if (it.series) return "trend";
+  if (feedSeriesDrawable(it.series)) return "trend";
   if (it.verdict) return "verdict";
   if (it.detail?.length || it.attention === "deep") return "deep";
   return "brief";
@@ -235,7 +242,8 @@ function parseRef(v: unknown, at: string): FeedRef | string {
 function parseSeries(v: unknown, at: string): FeedSeries | string {
   if (!isObj(v)) return `${at} 需要是对象`;
   const { values } = v;
-  if (!Array.isArray(values) || values.length < 2 || values.length > MAX_VIEW_SPARK || !values.every(isNum)) return `${at}.values 需要 2 到 ${MAX_VIEW_SPARK} 个数字`;
+  if (!Array.isArray(values) || values.length > MAX_VIEW_SPARK || !values.every(isNum)) return `${at}.values 需要 ${FEED_SERIES_MIN} 到 ${MAX_VIEW_SPARK} 个数字`;
+  if (values.length < FEED_SERIES_MIN) return `${at}.values 只有 ${values.length} 个点, 走势至少 ${FEED_SERIES_MIN} 个 (日价或周价, 近半年不少于 20 个); 点不够就不写 series, 用 summary / verdict 说结论`;
   const out: FeedSeries = { values: values as number[] };
   if (v.at !== undefined) {
     const times = Array.isArray(v.at) ? v.at.map(timeOf) : [];

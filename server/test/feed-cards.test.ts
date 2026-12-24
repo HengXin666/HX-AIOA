@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FEED_VISUAL_UNTIL, feedPointName, feedPointTip, feedSeriesStats, feedStepPct, feedTrendTone, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
+import { FEED_SERIES_MIN, FEED_VISUAL_UNTIL, feedSeriesDrawable, feedPointName, feedPointTip, feedSeriesStats, feedStepPct, feedTrendTone, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
 import { EVENT_ROUTES } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CODE_FEED_REQUIRED, feedAsRaw } from "../src/feed-guard";
@@ -33,24 +33,35 @@ test("feed-cards: 老条目不带新字段时输出不变", () => {
   assert.deepEqual(r.items[0], { title: "x", summary: "s" });
 });
 
+const V = [1, 2, 3, 4, 5, 6, 7];
+
 test("feed-cards: series 的点数, 数字, 时刻, 单位与参考线", () => {
-  assert.match(err({ series: { values: [1] } }), /series\.values 需要 2 到 240/);
+  assert.match(err({ series: { values: [1] } }), /series\.values 只有 1 个点, 走势至少 7 个/);
+  // #1151: 两个点连不成走势, 接口直接拒收 (少于 FEED_SERIES_MIN 个)
+  assert.match(err({ series: { values: [899, 1069] } }), /series\.values 只有 2 个点, 走势至少 7 个/);
+  assert.match(err({ series: { values: V.slice(0, FEED_SERIES_MIN - 1) } }), /走势至少 7 个/);
+  assert.ok(typeof one({ series: { values: V } }) !== "string");
   assert.match(err({ series: { values: Array(241).fill(1) } }), /series\.values/);
-  assert.match(err({ series: { values: [1, "2"] } }), /series\.values/);
-  assert.match(err({ series: { values: [1, Number.NaN] } }), /series\.values/);
-  assert.match(err({ series: { values: [1, 2], at: [1_700_000_000_000] } }), /series\.at/);
-  assert.match(err({ series: { values: [1, 2], at: [1_700_000_100_000, 1_700_000_000_000] } }), /series\.at.*递增/);
-  assert.match(err({ series: { values: [1, 2], from: 1_700_000_000_000 } }), /from \/ to/);
-  assert.match(err({ series: { values: [1, 2], from: 1_700_000_100_000, to: 1_700_000_000_000 } }), /from \/ to/);
-  assert.match(err({ series: { values: [1, 2], currency: "cny" } }), /currency/);
-  assert.match(err({ series: { values: [1, 2], low: { value: "1" } } }), /series\.low/);
-  const ok = one({ series: { values: [10, 20, 15], from: "2026-12-01T00:00:00Z", to: "2026-12-03T00:00:00Z", unit: "GB", high: { value: 20 } } }) as FeedData;
+  assert.match(err({ series: { values: [...V.slice(1), "2"] } }), /series\.values/);
+  assert.match(err({ series: { values: [...V.slice(1), Number.NaN] } }), /series\.values/);
+  assert.match(err({ series: { values: V, at: [1_700_000_000_000] } }), /series\.at/);
+  assert.match(err({ series: { values: V, at: [...V.slice(2).map((_, i) => 1_700_000_000_000 + i), 1_700_000_100_000, 1_700_000_000_000] } }), /series\.at.*递增/);
+  assert.match(err({ series: { values: V, from: 1_700_000_000_000 } }), /from \/ to/);
+  assert.match(err({ series: { values: V, from: 1_700_000_100_000, to: 1_700_000_000_000 } }), /from \/ to/);
+  assert.match(err({ series: { values: V, currency: "cny" } }), /currency/);
+  assert.match(err({ series: { values: V, low: { value: "1" } } }), /series\.low/);
+  const ok = one({ series: { values: [10, 20, 15, 12, 14, 18, 16], from: Date.UTC(2026, 11, 1), to: Date.UTC(2026, 11, 7), unit: "GB", high: { value: 20 } } }) as FeedData;
   const s = ok.items[0]!.series!;
-  assert.deepEqual(feedSeriesTimes(s), [Date.parse("2026-12-01T00:00:00Z"), Date.parse("2026-12-02T00:00:00Z"), Date.parse("2026-12-03T00:00:00Z")]);
+  assert.deepEqual(feedSeriesTimes(s), [1, 2, 3, 4, 5, 6, 7].map((d) => Date.UTC(2026, 11, d)));
   assert.deepEqual(s.high, { value: 20 });
   assert.equal(feedValueText(s, 1241), "1,241 GB");
   assert.equal(feedValueText({ currency: "CNY" }, 980), "¥980");
   assert.equal(feedSeriesTimes({ values: [1, 2] }), null);
+  // 库里的旧数据 (下限之前收的 2 点走势) 两端不画图: 不算走势卡
+  assert.equal(feedSeriesDrawable({ values: [899, 1069] }), false);
+  assert.equal(feedSeriesDrawable({ values: V }), true);
+  assert.equal(feedShape({ series: { values: [899, 1069] } }), "brief");
+  assert.equal(feedShape({ series: { values: V } }), "trend");
 });
 
 test("feed-cards: 卡片上的几个数从走势算", () => {
@@ -98,6 +109,15 @@ function feedHub() {
   const who = { owner: false, key: { id: "k1", name: "价格 Agent", sourceId: SRC, scopes: ["messages:send", "events:read"], channels: [G] } } as unknown as Principal;
   return { t, post: (body: Record<string, unknown>) => call(t.core, EVENT_ROUTES, who, "POST", PATH_MESSAGES, { channel: G, ...body }) };
 }
+
+test("feed-cards: 2 个点的走势整批 400 拒收, 不入库 (#1151)", async () => {
+  const { t, post } = feedHub();
+  const before = t.store.size;
+  const r = await post({ feed: { source: "价格 Agent", items: [{ ...PRICE, series: { values: [899, 1069], from: "2026-12-16", to: "2026-12-23", label: "到手价", currency: "CNY" } }] } });
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  assert.match(JSON.stringify(r.body), /series\.values 只有 2 个点, 走势至少 7 个/);
+  assert.equal(t.store.size, before);
+});
 
 test("feed-cards: 信息流群收带 series / detail 的 feed, 存下的条目与发的一致", async () => {
   const { t, post } = feedHub();
