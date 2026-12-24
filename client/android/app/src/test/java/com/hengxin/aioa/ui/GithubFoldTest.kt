@@ -21,9 +21,4 @@ class GithubFoldTest {
         assertEquals("fork", repoOrigin(true, null))
         assertEquals("fork 自 pingdotgg/t3code", repoOrigin(true, "pingdotgg/t3code"))
     }
-
-    @Test
-    fun 单仓库走势缓存名() {
-        assertEquals("gh-trend-repo-a_b", repoTrendCache("a/b"))
-    }
 }

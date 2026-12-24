@@ -115,7 +115,7 @@ export default defineServerPlugin({
 - 语义色 tone: `default` `muted` `primary` `success` `warning` `danger` (没有别的颜色, 强调用 primary)。插件不能指定颜色, 只能给 tone; 每个 tone 落到哪个语义令牌见 `docs/api/theme.md` 的 tone 表, 两端同表。
 - 时刻 fmt: `ago` `in` `clock` `date` `datetime` `span` (ago 多久前, in 多久后, 两端每秒走)。
 - 表单字段 type: `text` `number` `select` `switch` `phone` `code` `textarea`。
-- 清单 `clients` 写 `["android", "web"]`, `engines` 写 `{ "aioa": "^2", "android": ">=N", "web": ">=M" }`, N 与 M 不低于用到的插槽在能力表 (`CLIENT_CAPS.<端>.slots`) 登记的构建号; 目前已发布的最大构建号是 安卓 217, Web 283。
+- 清单 `clients` 写 `["android", "web"]`, `engines` 写 `{ "aioa": "^2", "android": ">=N", "web": ">=M" }`, N 与 M 不低于用到的插槽在能力表 (`CLIENT_CAPS.<端>.slots`) 登记的构建号; 目前已发布的最大构建号是 安卓 217, Web 662。
 
 ## 重点数字 kpi (铃铛数据道)
 
@@ -151,6 +151,7 @@ export default defineServerPlugin({
 | `overview.card` | 总览卡片 | block | 用户添加后 | 2 | stats list banner empty kv progress bars heat | 至多 5 行, 刷新不快于 60 秒 |
 | `plugin.detail` | 插件详情状态段 | fold | 是 | 1 | 全部 | - |
 | `host.detail` | 主机详情 | block | 是 | 1 | stats list banner empty kv progress bars heat | 至多 5 行, ctx: host |
+| `repo.detail` | 仓库详情 | block | 是 | 1 | stats list banner empty kv progress bars heat | 至多 5 行, ctx: repo |
 
 清单写法如下。
 

@@ -1,4 +1,4 @@
-import { GITHUB_PLUGIN } from "@hx-aioa/protocol";
+import { GITHUB_PLUGIN, SLOT_CTX_REPO } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.github/plugin.json";
 import { GITHUB_EVENT_HEADER } from "../adapters/github";
 import { type PluginContext, defineServerPlugin } from "../plugins/sdk/types";
@@ -7,7 +7,7 @@ import { ME_GITHUB_ROUTES } from "./me-api";
 import { githubNet } from "./net";
 import { GithubService } from "./service";
 import { heatChanged } from "./heat-view";
-import { DAILY_VIEW, renderDaily, trendChanged } from "./trend-view";
+import { DAILY_VIEW, REPO_VIEW, renderDaily, renderRepoTrend, trendChanged } from "./trend-view";
 import { BRANCHES_VIEW, branchesChanged, renderBranches } from "./view";
 import { GITHUB_ASPECTS, emitPr } from "./vcs-points";
 
@@ -45,10 +45,11 @@ export const githubPlugin = defineServerPlugin({
   },
   // 切点 (#612 P11): PR 事件经 vcs.pr.event 发出 (不点名谁接), issue 标题经 vcs.issue.read 给出
   aspects: GITHUB_ASPECTS,
-  // 未合入分支 (#1248), 每日动态 (#1259 每日柱状图 + #1196 提交热力): 服务端拼 plugin-view, 挂插槽 overview.card; 两端不手写
+  // 未合入分支 (#1248), 每日动态 (#1259 每日柱状图 + #1196 提交热力): 服务端拼 plugin-view, 挂插槽 overview.card; 单仓库走势 (#1291) 挂 repo.detail; 两端不手写
   views: {
     [BRANCHES_VIEW]: { render: (svc, uid) => renderBranches(svc, uid) },
     [DAILY_VIEW]: { render: async (svc, uid, ctx) => renderDaily(svc, uid, await ctx.core().config.tz()) },
+    [REPO_VIEW]: { render: async (svc, uid, ctx, at) => renderRepoTrend(svc, uid, await ctx.core().config.tz(), at?.ctx[SLOT_CTX_REPO] ?? "") },
   },
   purge: (svc, uid) => svc.purge(uid),
   forget: (svc, uid) => svc.forget(uid),

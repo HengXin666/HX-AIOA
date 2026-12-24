@@ -16,6 +16,7 @@ import GH_FX from "../../../../../protocol/fixtures/plugin-view/gh-auth.json";
 import GHB_FX from "../../../../../protocol/fixtures/plugin-view/github-branches.json";
 import GHD_FX from "../../../../../protocol/fixtures/plugin-view/github-daily.json";
 import GHH_FX from "../../../../../protocol/fixtures/plugin-view/github-heat.json";
+import GHR_FX from "../../../../../protocol/fixtures/plugin-view/github-repo.json";
 import { GitBranch } from "lucide-react";
 
 // 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
@@ -152,6 +153,11 @@ const GHH = new URLSearchParams(location.search).has("ghh");
 const GHH_STATES = ["data", "filling", "off"] as const;
 const ghhOf = (url: string) => GHH_FX[GHH_STATES.find((k) => url.endsWith(`/${k}`)) ?? "data"] as View;
 
+// &ghr: GitHub 仓库页的 repo.detail "我在这个仓库的走势" (#1291), 样例是服务端单测出的真界面; 宽同仓库页 (整页一栏)
+const GHR = new URLSearchParams(location.search).has("ghr");
+const GHR_STATES = ["data", "quiet"] as const;
+const ghrOf = (url: string) => GHR_FX[GHR_STATES.find((k) => url.endsWith(`/${k}`)) ?? "data"] as View;
+
 // &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
 const SRC = new URLSearchParams(location.search).get("pvsrc");
 const real = window.fetch.bind(window);
@@ -162,6 +168,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
   // 同服务端: 动作回新的界面
   if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) return markSeen(init.body), Response.json({ view: AGENTS_VIEW });
+  if (url.includes("/plugin-view/") && GHR) return Response.json(init?.method === "POST" ? {} : ghrOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHH) return Response.json(init?.method === "POST" ? {} : ghhOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHD) return Response.json(init?.method === "POST" ? {} : ghdOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHB) return Response.json(init?.method === "POST" ? {} : ghbOf(url.split("?")[0]!));
@@ -204,7 +211,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH) return;
+    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH && !GHR) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
@@ -218,6 +225,21 @@ export default function PluginViewHarness() {
       <div className="h-dvh bg-background">
         <KitPage title="Agent 活动" sub="插件界面 1.3 的 Agent 节点 (#612): 需要你看, 自上次查看以来, 分组头, Agent 卡片, 时间线, 文件片, 行尾常显动作" icon={<LayoutGrid />}>
           <PluginView plugin="hengxin666.demo" view="agents" bare />
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
+  if (GHR)
+    return (
+      <div className="min-h-dvh bg-background">
+        <KitPage title="我在这个仓库的走势" sub="GitHub 仓库页的 repo.detail 插槽 (#1291): 仓库页整栏宽, 有动静 / 这个仓库还没动静 两态都是服务端出的插件界面 (柱状图件 KitBars)" icon={<LayoutGrid />}>
+          <div className="flex flex-col gap-4">
+            {GHR_STATES.map((k) => (
+              <KitBlock key={k} title="我在这个仓库的走势" hint="我在这个仓库近 14 天每天的提交, PR, Issue 与评论, 近 12 周提交" icon={<LayoutGrid />}>
+                <PluginView plugin="hengxin666.demo" view={k} bare />
+              </KitBlock>
+            ))}
+          </div>
         </KitPage>
         <KitToaster />
       </div>

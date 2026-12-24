@@ -121,15 +121,6 @@ export const GPanorama = glyph(
   </>,
 );
 
-/** 走势: 一条折线, 终点一个点 */
-export const GTrend = glyph(
-  <>
-    <path d="M1.5 12.5 5 8.5l3 2L12.3 5" />
-    <circle cx="13.2" cy="4" r="1.3" {...DOT} />
-    <path d="M1.5 14.5h13" opacity={0.35} />
-  </>,
-);
-
 /** 仓库: 一本书, 书脊一个提交点 */
 export const GRepo = glyph(
   <>

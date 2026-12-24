@@ -45,7 +45,6 @@ const val FOLD_BRANCHES = "branches"
 const val FOLD_TODAY = "today"
 const val FOLD_REPOS = "repos"
 const val FOLD_REPO_HEAD = "repo-head"
-const val FOLD_REPO_TREND = "repo-trend"
 const val FOLD_REPO_LIST = "repo-list"
 
 /** 折起的 key 集合里切换一个: shut 为 true 加进去, false 拿掉。 */

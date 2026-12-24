@@ -1,6 +1,10 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.browser.Browser
+import com.hengxin.aioa.ui.pview.PluginSlotBlocks
+import com.hengxin.aioa.ui.pview.PluginViews
+import com.hengxin.aioa.ui.pview.SLOT_CTX_REPO
+import com.hengxin.aioa.ui.pview.SLOT_REPO_DETAIL
 import com.hengxin.hxui.KitChips
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.AnimatedItems
@@ -10,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,7 +39,7 @@ private enum class RepoTab(val label: String) { TIMELINE("动态"), HISTORY("历
 
 /** 仓库详情: 分段看动态, PR, Issue, CI; 每条点开浏览器, 返回键回列表。 */
 @Composable
-fun GithubRepoPage(state: GithubState, repo: String, onBack: () -> Unit) {
+fun GithubRepoPage(state: GithubState, views: PluginViews, repo: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var tab by rememberSaveable(repo) { mutableStateOf(if (state.openBranchesTab) RepoTab.BRANCHES else RepoTab.TIMELINE) }
     LaunchedEffect(repo) {
@@ -50,15 +53,15 @@ fun GithubRepoPage(state: GithubState, repo: String, onBack: () -> Unit) {
     val detail = state.details[repo]
     val summary = detail?.repo ?: state.repos.firstOrNull { it.repo == repo }
     val url = summary?.url?.ifEmpty { null } ?: GH_WEB_ROOT + repo
-    var reload by rememberSaveable(repo) { mutableIntStateOf(0) }
-    GhRefreshBox(false, { state.loadDetail(repo); reload++ }) {
+    GhRefreshBox(false, { state.loadDetail(repo) }) {
         SubPage(repo.substringAfter('/'), onBack, "在 GitHub 打开" to { Browser.open(context, url) }, icon = "external-link") {
             summary?.let { RepoHeader(it, open?.size) }
             detail?.runs?.takeIf { it.isNotEmpty() }?.let { runs ->
                 val last = runs.maxByOrNull { it.at }
                 CiRateCard(runs.map { it.status }, "最近 ${runs.size} 次", last?.let { metaOf("最新 ${it.workflow.ifEmpty { LABEL_CI }}", it.branch, ago(it.at)) }.orEmpty()) { tab = RepoTab.CI }
             }
-            RepoTrendCard(repo, reload)
+            // 单仓库走势 (#1291): github 插件挂在 repo.detail, 服务端出界面; 数据变了推 pdata_sync 重取
+            PluginSlotBlocks(SLOT_REPO_DETAIL, views, mapOf(SLOT_CTX_REPO to repo))
             KitChips(RepoTab.entries, { tab == it }, { it.label + count(detail, it, open) }, { tab = it }, Modifier.padding(top = 8.dp))
             val error = state.detailErrors[repo]
             if (tab == RepoTab.HISTORY) HistoryTab(state.history, repo) { Browser.open(context, it) }

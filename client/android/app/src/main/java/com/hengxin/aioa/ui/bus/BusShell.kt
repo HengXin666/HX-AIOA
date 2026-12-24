@@ -170,7 +170,7 @@ private fun GithubStation(chat: ChatModel, arg: String, push: (BusPage) -> Unit,
             chat.sources.startAdd(com.hengxin.aioa.Constants.SOURCE_GITHUB)
             push(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name))
         }
-        else -> com.hengxin.aioa.ui.GithubRepoPage(gh, arg, back)
+        else -> com.hengxin.aioa.ui.GithubRepoPage(gh, chat.views, arg, back)
     }
 }
 

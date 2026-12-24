@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -13,10 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.Constants
 import com.hengxin.hxui.Aioa
-import com.hengxin.hxui.Card
 import com.hengxin.hxui.Chip
-import com.hengxin.hxui.KitSegment
-import com.hengxin.hxui.Paragraph
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.KitRowGroup
 import com.hengxin.aioa.net.ApiCache
@@ -44,25 +40,6 @@ fun FootprintSection(gh: GithubState) {
     // 下拉刷新结束时再问一次, 没变是 304
     LaunchedEffect(gh.refreshing) { if (!gh.refreshing) loadTrend(context) { trend = it } }
     FootprintCard(trend ?: return)
-}
-
-/** 走势一段: 小标题 + 范围切换, 数据卡, 可展开的详细图; GitHub 页与单仓库页共用。 */
-@Composable
-fun TrendSection(s: GhTrendSeries, weekly: Boolean, onWeekly: (Boolean) -> Unit, key: String, note: String = "") {
-    val c = Aioa.colors
-    var picked by rememberSaveable(key) { mutableIntStateOf(-1) }
-    var detail by rememberSaveable(key) { mutableStateOf(false) }
-    GhHead("走势") {
-        KitSegment(listOf(false, true), weekly, { if (it) "12 周" else "14 天" }, { onWeekly(it); picked = -1 })
-        Chip("详细", detail) { detail = !detail }
-    }
-    if (detail) Card {
-        val sel = picked.takeIf { it in s.points.indices } ?: s.points.lastIndex
-        TrendPanel(s.points, weekly, picked, { picked = it }, key)
-        Paragraph(trendLine(s.points[sel], weekly), c.text, 13)
-    }
-    TrendCards(s.points, weekly, s.received)
-    if (note.isNotEmpty()) Text(note, c.textSecondary, GH_META_SP)
 }
 
 /** 足迹: 我新建的仓库 / 我 star 的仓库, 带时间, 点开 GitHub。 */
