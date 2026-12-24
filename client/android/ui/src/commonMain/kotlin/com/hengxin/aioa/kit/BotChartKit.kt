@@ -135,10 +135,12 @@ fun BotChart(rows: List<BotRow>, now: Long, alpha: Float, preset: BotChartPreset
                                     var scrub = false
                                     var pinch0 = 0f
                                     var zoom0 = zoom
-                                    while (true) {
+                                    var down = true
+                                    while (down) {
                                         val e = awaitPointerEvent(PointerEventPass.Main)
                                         val ps = e.changes.filter { it.pressed }
-                                        if (ps.isEmpty()) break
+                                        down = ps.isNotEmpty()
+                                        if (!down) continue
                                         if (ps.size >= 2) {
                                             val dist = hypot(ps[0].position.x - ps[1].position.x, ps[0].position.y - ps[1].position.y)
                                             if (pinch0 == 0f) { pinch0 = dist; zoom0 = zoom; probe = null }

@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { TONE } from "../kit";
+import { Button } from "@hx/ui/ui/button";
+import { KitSegment, TONE } from "../kit";
 import {
   anchoredScroll,
   clampZoom,
@@ -162,7 +163,7 @@ export function BotChart({ rows, now, todayOf }: { rows: BotRow[]; now: number; 
     if (pts.current.size) return;
     const g = gesture.current;
     // 轻点空白处收起读值与明细; 拖过的松手后读值留着, 再点一下才收
-    if (g?.kind === "tap" && !g.moved && !(e.target as Element).closest("button")) {
+    if (g?.kind === "tap" && !g.moved && !(e.target as Element).closest("button,[role=button]")) {
       setProbe(null);
       setOpen(null);
     }
@@ -199,29 +200,17 @@ export function BotChart({ rows, now, todayOf }: { rows: BotRow[]; now: number; 
         </div>
         <div className="flex items-center gap-1.5">
           <time className="hidden tabular-nums sm:inline">{rangeLabel}</time>
-          <div role="group" aria-label="时间范围" className="flex rounded-md bg-sem-muted p-0.5">
-            {RANGES.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                title={r.title}
-                aria-pressed={range === r.id}
-                onClick={() => pickRange(r.id)}
-                className="whitespace-nowrap rounded px-1.5 py-0.5 text-xs aria-pressed:bg-sem-background aria-pressed:text-sem-text aria-pressed:shadow-sm"
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
+          <KitSegment label="时间范围" options={RANGES.map((r) => ({ value: r.id, label: r.label }))} value={range} onChange={pickRange} />
+          <Button
+            size="xs"
+            variant="secondary"
             onClick={() => zoomAround(zoomStep(zoom))}
             title="点击切换 1/2/4×; Ctrl+滚轮, 刻度尺上滚轮或双指在 1 到 8× 间缩放, 放大后横拖刻度尺平移"
             aria-label={zoom >= 4 ? "还原时间轴" : "放大时间轴"}
-            className="min-w-9 rounded-md bg-sem-muted px-1.5 py-0.5 tabular-nums"
+            className="min-w-9 tabular-nums"
           >
             {zoom % 1 ? zoom.toFixed(1) : zoom}×
-          </button>
+          </Button>
         </div>
       </div>
       <div className="flex">
@@ -272,12 +261,14 @@ export function BotChart({ rows, now, todayOf }: { rows: BotRow[]; now: number; 
                   const live = r.running && c.b >= now - 1000;
                   const left = fracOf(period, c.a) * width;
                   return (
-                    <button
+                    <span
                       key={c.a}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={(e) => tap(i, c, e.currentTarget)}
+                      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), tap(i, c, e.currentTarget))}
                       aria-label={`${r.label} ${clock(c.a)} 到 ${clock(c.b)}${c.parts.length > 1 ? ` (合并 ${c.parts.length} 段)` : ""}`}
-                      className="absolute top-1/2 h-3 -translate-y-1/2 rounded-sm outline-offset-1 hover:brightness-110 focus-visible:outline-2"
+                      className="absolute top-1/2 h-3 -translate-y-1/2 cursor-pointer rounded-sm outline-offset-1 hover:brightness-110 focus-visible:outline-2"
                       style={{ left, width: Math.max(3, fracOf(period, c.b) * width - left), background: live ? TONE.success : TONE.info }}
                     />
                   );
@@ -349,9 +340,9 @@ function Detail({ row, c, left, top, onClose }: { row: BotRow; c: Cluster; left:
       <div className="mb-1 flex items-center gap-1.5">
         <span className="size-2 rounded-full" style={{ background: STATE_COLOR[row.state] }} />
         <strong className="min-w-0 flex-1 truncate text-sm">{row.label}</strong>
-        <button type="button" aria-label="关闭" onClick={onClose} className="text-sem-text-muted hover:text-sem-text">
-          <X className="size-3.5" />
-        </button>
+        <Button size="icon-xs" variant="ghost" aria-label="关闭" onClick={onClose} className="text-sem-text-muted">
+          <X />
+        </Button>
       </div>
       {row.step && <p className="mb-1 truncate text-sem-text-muted">第 {row.step} 步{row.step_title ? ` · ${row.step_title}` : ""}</p>}
       <p className="mb-1.5 tabular-nums">
@@ -366,9 +357,9 @@ function Detail({ row, c, left, top, onClose }: { row: BotRow; c: Cluster; left:
         ))}
       </ul>
       {c.parts.length > SHOWN && (
-        <button type="button" className="mt-1 text-sem-info" onClick={() => setAll(!all)}>
+        <Button size="xs" variant="link" className="mt-1 h-auto p-0" onClick={() => setAll(!all)}>
           {all ? "收起" : `查看全部 ${c.parts.length} 段`}
-        </button>
+        </Button>
       )}
     </div>
   );
