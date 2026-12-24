@@ -1,9 +1,9 @@
 // 巡检项 4 的插件矩阵与规范 4.1 的行数: 每个官方插件的 views, 客户端点名, everySec, INSERT OR REPLACE, 共享, Agent 可见
 import { pluginConsts } from "./dup.mjs";
 
-const CODE_EXT = /\.(ts|tsx|mts|cts|js|mjs|cjs|kt|kts|py|sh|ps1|css)$/;
-const GENERATED = /\.gen\.|\/generated\/|server\/src\/prompts\/defaults\.ts$|prompts-default\.mjs$|plugin-l2a-private\.ts$|pnpm-lock|\.min\./;
-const LIMIT = 500;
+export const CODE_EXT = /\.(ts|tsx|mts|cts|js|mjs|cjs|kt|kts|py|sh|ps1|css)$/;
+export const GENERATED = /\.gen\.|\/generated\/|server\/src\/prompts\/defaults\.ts$|prompts-default\.mjs$|plugin-l2a-private\.ts$|pnpm-lock|\.min\./;
+export const LIMIT = 500;
 const NEAR = 451;
 const CLIENT_DIRS = ["client/web/src/", "client/android/app/src/"];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");

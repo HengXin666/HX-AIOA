@@ -20,6 +20,11 @@ const MINE_KEY = "u:";
 const PRIV_KEY = "p:";
 const PRIV_TTL = 24 * 60 * 60_000;
 const PRUNE_AFTER = 24 * 60 * 60_000;
+// 清缓存 (#H2): 每个实例最多每小时一次 (原来每次搜索两遍); 详情类 (条目, 角色, 关联, 人物) 30 天没刷新的也清掉, 原来只进不出
+const SWEEP_MS = 60 * 60_000;
+const DETAIL_KEEP = 30 * 24 * 60 * 60_000;
+const DETAIL_KEYS = ["d:", "r:", "rel:", "per:", "perw:"] as const;
+const swept = new WeakMap<object, number>();
 // 密钥派生与 gh 插件分开命名空间, 同一个服务端 secret 派生不同的钥匙
 const keyOf = (secret: string) => `bgm:${secret}`;
 const randomState = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -173,13 +178,22 @@ export class BgmService {
     landed(uid, n.key);
   }
 
+  /** 过期缓存按前缀清; 同一个存储每小时最多一次。 */
+  private sweep(): void {
+    const now = this.env.now();
+    if (now - (swept.get(this.store) ?? -Infinity) < SWEEP_MS) return;
+    swept.set(this.store, now);
+    this.store.prune(SEARCH_KEY, now - PRUNE_AFTER);
+    this.store.prune(MINE_KEY, now - PRUNE_AFTER);
+    for (const p of DETAIL_KEYS) this.store.prune(p, now - DETAIL_KEEP);
+  }
+
   calendar() {
     return this.cached("cal", "", TTL.calendar, this.bgm.calendar, { req: bgmReq.calendar(), parse: calendarOf });
   }
 
   search(keyword: string, limit: number, offset: number, f: SearchFilter = NO_FILTER) {
-    this.store.prune(SEARCH_KEY, this.env.now() - PRUNE_AFTER);
-    this.store.prune(MINE_KEY, this.env.now() - PRUNE_AFTER);
+    this.sweep();
     const ask = { req: bgmReq.search(keyword, limit, offset, filterBody(f)), parse: searchOf };
     return this.cached(`${SEARCH_KEY}${limit}:${offset}:${filterKey(f)}${keyword}`, "", TTL.search, () => this.bgm.search(keyword, limit, offset, filterBody(f)), ask);
   }

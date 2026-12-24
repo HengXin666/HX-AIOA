@@ -73,7 +73,7 @@ export function migrateTodo(sql: SqlStorage, pdata: PDataStore, owner: () => str
     const has = new Set(sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map((r) => r.name));
     renameIds(sql, has);
     const n = has.has(OLD_TABLE) ? moveData(sql, pdata, owner()) : 0;
-    sql.exec("INSERT OR REPLACE INTO plugin_flag (k, v) VALUES (?, ?)", FLAG, "1");
+    sql.exec("INSERT INTO plugin_flag (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", FLAG, "1");
     return n;
   });
 }

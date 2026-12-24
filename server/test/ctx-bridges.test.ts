@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { CTX_BRIDGE_TIMEOUT_MS, ctxBridgeState, type CtxBridgeRow, type CtxBridges, type CtxGrant } from "@hx-aioa/protocol";
 import { bridges } from "../src/ctx/bridges";
 import { ApiFail } from "../src/http";
+import { CtxStore } from "../src/ctx/store";
+import { memSql } from "./sql";
 
 const NOW = 1_800_000_000_000;
 const row = (state: CtxBridgeRow["state"], at: number, extra: Partial<CtxBridgeRow> = {}): CtxBridgeRow => ({ state, at, done: 0, reason: "", ...extra });
@@ -24,6 +26,7 @@ test("状态: 待确认 / 进行中 / 超时未回复 / 异常 / 空闲", () => 
 const ISSUER = "u_in";
 const base = (id: string, extra: Partial<CtxGrant>): CtxGrant => ({ id, name: id, uid: ISSUER, kind: "cloud-user", scope: { kind: "room", channel: "1" }, perms: ["read", "send"], triggers: ["mention"], prefix: "", created: 1, expires: 9e15, target: { gateway: "gw1", agentId: id }, ...extra });
 
+const asked: string[][] = [];
 function req(perms: CtxGrant["perms"]) {
   const grants: CtxGrant[] = [
     base("ctx_a", { name: "网关开发-白泽", scope: { kind: "room", channel: "1", topic: 7 }, delivered: 100, joined: 200, used: 300 }),
@@ -32,7 +35,7 @@ function req(perms: CtxGrant["perms"]) {
     base("ctx_local", { kind: "local", target: undefined }),
   ];
   const rows: Record<string, unknown> = { ctx_a: { gid: "ctx_a", seq: 4520, room: "1", gateway: "gw1", mid: "m", state: "failed", reason: "投递失败", at: 400, done: 450 } };
-  const core = { ctx: { store: { grants: (uid: string) => (uid === ISSUER ? grants : []), bridgeLatest: (gid: string) => rows[gid] ?? null } } };
+  const core = { ctx: { store: { grants: (uid: string) => (uid === ISSUER ? grants : []), bridgeLatestMany: (gids: string[]) => { asked.push(gids); return new Map(gids.flatMap((g) => (rows[g] ? [[g, rows[g]]] : []))); } } } };
   const grant = { ...base("ctx_me", { kind: "local" }), perms };
   return { core, grant, url: new URL("https://aioa.example.com/api/v1/ctx/bridges"), params: [], req: new Request("https://aioa.example.com/api/v1/ctx/bridges") } as never;
 }
@@ -45,4 +48,22 @@ test("接口: 没 dispatch 403 且说明缺 dispatch 与怎么拿; 只列没过�
   assert.deepEqual({ ...a, expires: 0 }, { id: "ctx_a", name: "网关开发-白泽", gateway: "gw1", agentId: "ctx_a", room: "1", topic: 7, state: "error", reason: "投递失败", task: { seq: 4520, at: 400 }, lastActive: 450, expires: 0 });
   assert.equal(b!.state, "pending");
   assert.equal(b!.task, undefined);
+  assert.deepEqual(asked.at(-1), ["ctx_a", "ctx_b"], "#1199: 只为在看的令牌一次批量取, 过期的与本地的不查");
+});
+
+test("#1199 批量取最近回合: 与逐个查同结果, 超过 100 把分条, 一把都没有不查", () => {
+  const sql = memSql();
+  const store = new CtxStore(sql);
+  const gids = Array.from({ length: 130 }, (_, i) => `ctx_${i}`);
+  for (const [i, gid] of gids.entries()) for (let k = 0; k < (i % 3); k++) store.bridge({ gid, seq: 100 + i * 10 + k, room: "1", gateway: "gw", mid: `m${i}-${k}`, state: "replied", reason: "", at: 1000 + k, done: 2000 + k });
+  const one = (gid: string) => sql.exec("SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1", gid).toArray()[0] ?? null;
+  let n = 0;
+  const counted = { exec: (q: string, ...b: unknown[]) => (q.includes("UNION ALL") || /FROM ctx_bridge WHERE gid = \?/.test(q) ? n++ : 0, sql.exec(q, ...b)) } as unknown as SqlStorage;
+  const many = Object.assign(Object.create(CtxStore.prototype), { sql: counted }) as CtxStore;
+  const got = many.bridgeLatestMany(gids);
+  assert.equal(n, 2, "130 把分成两条语句");
+  for (const g of gids) assert.deepEqual(got.has(g) ? { ...got.get(g) } : null, one(g) ? { ...one(g) } : null, g);
+  n = 0;
+  assert.equal(many.bridgeLatestMany([]).size, 0);
+  assert.equal(n, 0);
 });

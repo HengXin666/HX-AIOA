@@ -42,7 +42,7 @@ export type CtxStreamFilter = {
   rooms?: string[];
   topics?: number[];
   from?: string[];
-  kinds?: (CtxMsgKind | typeof CTX_OP_KIND)[];
+  kinds?: (CtxMsgKind | typeof CTX_OP_KIND | typeof CTX_ASK_KIND)[];
   mentionOnly?: boolean;
   agents?: string[];
 };
@@ -81,10 +81,12 @@ export type CtxStreamHello = {
   head: number;
   filter: CtxStreamFilter;
   heartbeatS: number;
+  // 会推直连 ask 的回复到帧 ctx_ask (#1169); 旧服务端没有, 客户端据此退回取回复的老办法
+  ask?: boolean;
 };
 export type CtxStreamFrame = { t: "ctx_stream" } & CtxStreamBatch;
 
-const KINDS: readonly string[] = ["text", "image", "file", "card", "feed", "mail", "bundle", "op_state"];
+const KINDS: readonly string[] = ["text", "image", "file", "card", "feed", "mail", "bundle", "op_state", "ask_reply"];
 const csv = (v: string | null) =>
   (v ?? "")
     .split(",")
@@ -201,4 +203,23 @@ export function ctxOpMatches(o: CtxOpState, f: CtxStreamFilter): boolean {
   if (!asked && (f.from || f.mentionOnly)) return false;
   if (f.agents && !f.agents.includes(o.agent) && !f.agents.includes(o.agentName)) return false;
   return !f.rooms || f.rooms.includes(o.room);
+}
+
+// 直连 ask 回复到 (#1169): 网关回调或跟进落定时推一帧 ctx_ask, 只走 WS 不落库, 没有游标; 等的一方收到后 GET /ctx/dispatch/{messageId} 取一次, 断线期间的靠重连后取一次对账
+export const CTX_ASK_KIND = "ask_reply";
+export type CtxAskReply = {
+  kind: typeof CTX_ASK_KIND;
+  // 发活时回给调用方的 messageId (认不出时是网关里的原 id)
+  messageId: string;
+  gateway: string;
+  // done / error / interrupted; done 只说明有回复写完, 回合是否结束以取回的 pending 为准
+  status: string;
+  ts: number;
+};
+export type CtxAskFrame = { t: "ctx_ask"; event: CtxAskReply };
+
+/** 回复到帧送不送这个订阅的订阅条件部分 (切点 ctx.stream.ask 的 core 还要核令牌): kind 指定了就要含 ask_reply; 没指定 kind 时带了群, 议题, 发送者, @ 或 Agent 条件的订阅不收 (这些只收窄别的帧)。 */
+export function ctxAskMatches(f: CtxStreamFilter): boolean {
+  if (f.kinds) return f.kinds.includes(CTX_ASK_KIND);
+  return !f.rooms && !f.topics && !f.from && !f.mentionOnly && !f.agents;
 }

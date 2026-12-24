@@ -83,7 +83,8 @@ export class Pipeline {
   // 休眠后内存里的卡没了就不补 (库里是最多 60 秒前的一版, 落定时照常写最终版)
   later: (fn: () => unknown, ms: number, id: string) => void = (fn, ms, id) => {
     this.held.set(id, fn);
-    this.timers.set(TIMER_CARD_PREFIX + id, Date.now() + ms, true).catch((e: unknown) => console.error("进度卡补落闹钟没排上:", e));
+    // 单测里有的不挂 Timers, 那时不排
+    this.timers?.set?.(TIMER_CARD_PREFIX + id, Date.now() + ms, true)?.catch((e: unknown) => console.error("进度卡补落闹钟没排上:", e));
   };
   private flushing = new Set<string>();
   private readonly held = new Map<string, () => unknown>();

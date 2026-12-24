@@ -19,7 +19,7 @@ export class ImportStore {
   }
 
   put(row: ImportRow): void {
-    this.sql.exec("INSERT OR REPLACE INTO plugin_import (id, body) VALUES (?, ?)", row.id, JSON.stringify(row));
+    this.sql.exec("INSERT INTO plugin_import (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", row.id, JSON.stringify(row));
   }
 
   drop(id: string): boolean {

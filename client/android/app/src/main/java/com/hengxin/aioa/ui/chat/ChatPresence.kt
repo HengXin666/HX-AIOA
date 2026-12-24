@@ -13,10 +13,17 @@ private const val USER_PREFIX = "user:"
 /** 群里谁在监听 / 输入: 服务端只在变化时推一帧, 到点过期由这里按 until 自己判断。 */
 class ChatPresence {
     private val frames = mutableStateMapOf<String, ServerFrame.Presence>()
+    // 每个群最后一帧到的时刻 (#1159 调度统计: 打开后收到过推送的群才用本地在跑数)
+    private val stamps = mutableStateMapOf<String, Long>()
 
     fun apply(f: ServerFrame.Presence) {
+        stamps[f.channel] = System.currentTimeMillis()
         if (f.listening.isEmpty() && f.typing.isEmpty()) frames.remove(f.channel) else frames[f.channel] = f
     }
+
+    /** since 之后收到过这个群的推送时给它此刻的 typing (可能为空), 没收到过为 null。 */
+    fun typingSince(channel: String, since: Long): List<PresenceEntry>? =
+        if ((stamps[channel] ?: 0L) > since) frames[channel]?.typing.orEmpty() else null
 
     /** 顶栏显示的一行 (Agent 写工作中 / 出错 / 超时, 人写正在输入, 见 PresenceLine); 自己不算; 都没有时为 null。 */
     fun line(channel: String, now: Long): String? {

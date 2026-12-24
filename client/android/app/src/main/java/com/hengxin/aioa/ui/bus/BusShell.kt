@@ -149,7 +149,7 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
             TrayPage(chat, leave)
         }
         BusPage.Kind.SYSTEM -> SystemPage(system, back)
-        BusPage.Kind.CLOUD -> CloudStation(back)
+        BusPage.Kind.CLOUD -> CloudStation(chat, back)
         BusPage.Kind.PROJECT -> ProjectSettingsPage(chat, page.arg, back)
         BusPage.Kind.WORKSPACE -> {
             val context = LocalContext.current

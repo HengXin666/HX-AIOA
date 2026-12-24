@@ -17,6 +17,10 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.cloudagent.CA_GATEWAY_DROP_NOTE
 import com.hengxin.aioa.ui.cloudagent.CaGateway
 import com.hengxin.aioa.ui.cloudagent.GatewaysBody
+import com.hengxin.aioa.ui.cloudagent.DispatchStatsBody
+import com.hengxin.aioa.ui.cloudagent.DispatchStatsUi
+import com.hengxin.aioa.proto.DispatchStatsRoom
+import com.hengxin.aioa.proto.RoomDispatchStats
 import com.hengxin.aioa.ui.cloudagent.GatewaysView
 import com.hengxin.aioa.ui.cloudagent.caGatewayDropTitle
 import com.hengxin.aioa.ui.hxoa.HxoaAgentWs
@@ -98,6 +102,16 @@ private fun ConfirmOver(page: @Composable () -> Unit, title: String, note: Strin
     }
 }
 
+// 调度统计 (#1159): 三个群, 一个有排队; 2026-12-24 12:20 (UTC+8)
+private val STATS = RoomDispatchStats(0L, 1798086000000L, 259_200_000L, listOf(
+    DispatchStatsRoom("r1", "UI/UX产研大群", 41, 33, 3, 2, 3, 0),
+    DispatchStatsRoom("r2", "HX-AIOA 开发", 17, 15, 1, 0, 1, 1),
+    DispatchStatsRoom("r3", "羊毛情报", 6, 6, 0, 0, 0, 0),
+))
+
+@Composable
+private fun StatsShot(v: DispatchStatsUi) { ShotSheet({}) { DispatchStatsBody(v) } }
+
 class AppShotsHxoaTest {
     private fun shot(name: String, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
@@ -131,4 +145,11 @@ class AppShotsHxoaTest {
     @Test fun 管理接入() = shot("46-ca-gateways") { ShotDialog({}) { GatewaysBody(GatewaysView(GATEWAYS)) } }
     @Test fun 管理接入改名() = shot("46-ca-gateways-rename") { ShotDialog({}) { GatewaysBody(GatewaysView(GATEWAYS, renaming = "g1")) } }
     @Test fun 管理接入删除确认() = shot("46-ca-gateways-drop") { ConfirmOver({ ShotDialog({}) { GatewaysBody(GatewaysView(GATEWAYS)) } }, caGatewayDropTitle("家里 NAS"), CA_GATEWAY_DROP_NOTE) }
+
+    // 调度统计 (#1159): 云 Agent 页右上 图表 打开; 表, 在跑按推送本地变 (r1 变 2), 空, 读失败, 在读
+    @Test fun 调度统计() = shot("49-ca-dispatch-stats") { StatsShot(DispatchStatsUi(STATS)) }
+    @Test fun 调度统计在跑本地变() = shot("49-ca-dispatch-stats-live") { StatsShot(DispatchStatsUi(STATS, busy = mapOf("r1" to 2))) }
+    @Test fun 调度统计空() = shot("49-ca-dispatch-stats-empty") { StatsShot(DispatchStatsUi(STATS.copy(rooms = emptyList()))) }
+    @Test fun 调度统计读失败() = shot("49-ca-dispatch-stats-error") { StatsShot(DispatchStatsUi(null, "服务端没有回应 (502)")) }
+    @Test fun 调度统计在读() = shot("49-ca-dispatch-stats-loading") { StatsShot(DispatchStatsUi(null)) }
 }

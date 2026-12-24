@@ -56,7 +56,7 @@ export class BgmEpisodes {
 
   private put(u: string, p: EpPending): void {
     this.init();
-    this.sql.exec(`INSERT OR REPLACE INTO ${this.table} (u, subject, ep, type, at, error) VALUES (?, ?, ?, ?, ?, ?)`, u, p.subject, p.ep, p.type, p.at, p.error);
+    this.sql.exec(`INSERT INTO ${this.table} (u, subject, ep, type, at, error) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (u, ep) DO UPDATE SET subject = excluded.subject, type = excluded.type, at = excluded.at, error = excluded.error`, u, p.subject, p.ep, p.type, p.at, p.error);
   }
 
   /** 写上了才删; 只删类型没变的那行 (写的同时又点了一次, 新的留着)。 */

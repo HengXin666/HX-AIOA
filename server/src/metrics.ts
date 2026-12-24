@@ -62,7 +62,7 @@ export class MetricRouter {
   offline(card: HostCard): void {
     const { shell: _s, ...info } = card.info;
     const body: HostCard = { ...card, info, online: false, seen: Date.now() };
-    this.sql.exec("INSERT OR REPLACE INTO probe_host (subject, body) VALUES (?, ?)", card.subject, JSON.stringify(body));
+    this.sql.exec("INSERT INTO probe_host (subject, body) VALUES (?, ?) ON CONFLICT (subject) DO UPDATE SET body = excluded.body", card.subject, JSON.stringify(body));
   }
 
   // 连着的、提供这个主体的探针 (#184)
@@ -161,7 +161,7 @@ export class MetricRouter {
     const body: MetricLatest = { ts, values };
     const units = this.units.get(subject);
     if (units) body.units = units;
-    this.sql.exec("INSERT OR REPLACE INTO metric_latest (subject, ts, body) VALUES (?, ?, ?)", subject, ts, JSON.stringify(body));
+    this.sql.exec("INSERT INTO metric_latest (subject, ts, body) VALUES (?, ?, ?) ON CONFLICT (subject) DO UPDATE SET ts = excluded.ts, body = excluded.body", subject, ts, JSON.stringify(body));
   }
 
   // 内存里的最新值优先, 休眠后退回落库的值

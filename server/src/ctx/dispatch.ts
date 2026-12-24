@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_ROOT_GROUPS, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -10,10 +10,16 @@ import { markRows, onQuotaFail, recycle } from "./quota-out";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
+<<<<<<< HEAD
 import { ApiFail, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT } from "./constants";
 import { type GrantPoints, sendSession } from "./grant-points";
 import { aop } from "../aop/run";
+=======
+import { ApiFail, clampInt, json, readJson } from "../http";
+import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT, SECOND_MS } from "./constants";
+import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
+>>>>>>> origin/main
 import { issueAs } from "./grants-api";
 import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
@@ -338,10 +344,33 @@ export function dedupeSend<T extends object>(key: string | undefined, send: () =
 export async function dispatch(c: CtxReq): Promise<Response> {
   const { cid, ...req } = parse(await readJson(c.req));
   const key = cid ? `${c.grant.id}\n${cid}` : undefined;
+<<<<<<< HEAD
   return json(await dedupeSend<CtxDispatched>(key, () => aop.run(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core))));
 }
 
 export const dispatchReply = async (c: CtxReq) => json(await aop.run(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId: decodeURIComponent(c.params[0] ?? "") }, replyCore(c.core)));
+=======
+  const r = await dedupeSend<CtxDispatched>(key, () => dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core)));
+  // 回复到时只推给发起的令牌 (#1169, 切点 ctx.stream.ask)
+  c.core.ctx?.stream.asked(r.messageId, c.grant.id);
+  return json(r);
+}
+
+/** GET /ctx/dispatch/{id}[?wait=秒]: 给了 wait 且还没回复时挂起, 这条 ask 有回复或落定才醒再取一次 (#1169, WS 不通时的回退), 不按秒轮询。 */
+export async function dispatchReply(c: CtxReq): Promise<Response> {
+  const messageId = decodeURIComponent(c.params[0] ?? "");
+  const get = () => dispatchPoint(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId }, replyCore(c.core));
+  const deadline = Date.now() + clampInt(c.url.searchParams.get(CTX_STREAM_Q.wait), 0, CTX_STREAM_MAX_WAIT_S) * SECOND_MS;
+  let since = Date.now();
+  let r = await get();
+  while (r.pending && Date.now() < deadline) {
+    if (!c.core.ctx || (await c.core.ctx.stream.waitAsk(messageId, deadline - Date.now(), since)) === "timeout") break;
+    since = Date.now();
+    r = await get();
+  }
+  return json(deadline > since ? { ...r, waited: true } : r);
+}
+>>>>>>> origin/main
 
 // 桥接接入 (#893): 被调度的 Agent 是用户触发的云 Agent, 只读群 + 被 @ 时经网关转发, 回复以它的名字回群; 不给 dispatch, 不能再调度别人
 const BRIDGE_KIND = "cloud-user";

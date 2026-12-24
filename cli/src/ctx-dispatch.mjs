@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { dispatchWithFailover } from "./ctx-failover.mjs";
-import { ApiError, call, enc, quotaOpts } from "./http.mjs";
+import { viaWs } from "./ctx-watch.mjs";
+import { ApiError, call, enc, longPollTimeout, quotaOpts } from "./http.mjs";
 
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
 export const PATH_AGENTS = `${PATH_CTX}/agents`;
@@ -13,9 +14,14 @@ export const PATH_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
 const pathRelease = (id) => `${PATH_CTX}/grants/${enc(id)}/release`;
 const RELEASE_ACTIONS = ["room", "revoke"];
 const ASK_NOT_DISPATCH = "提醒: ask 只用于探活 / 问额度, 派活用 hxaioa ctx dispatch <Agent> --room <群> [--topic id], 接好后在群里 @ 它 (#893)";
-// 网关回复不进群流, 只能拉: 3 秒起翻倍, 封顶 30 秒 (#1044; 服务端推送见 #1042)
+// 等回复走推送 (#1169): 订全局流的 ctx_ask 帧 (来源 protocol/src/v1/ctx-stream.ts CTX_ASK_KIND), WS 不通用 ?wait= 长轮询 (上限同 CTX_STREAM_MAX_WAIT_S)
+const ASK_KIND = "ask_reply";
+const ASK_WAIT_MAX_S = 55;
+// 旧服务端没有推送也不认 ?wait=, 马上回 pending: 只对它退回旧的退避 (3 秒起翻倍, 封顶 30 秒)
 const POLL_MS = 3000;
 const POLL_MAX_MS = 30_000;
+// 与服务端 bareId 一致: 回调里的 id 可能少了来源前缀 (hark_)
+const bareId = (id) => String(id).replace(/^[a-z][a-z0-9]*_/i, "");
 // 发活要等网关受理 (服务端单次 20 秒, 被拒换 IP 带等待总预算 2 分钟, 协议 CLOUD_AGENT_ROTATE_BUDGET_MS, #1053): 单次超时放宽, 免得还在发就掐断重发 (#880); HXAIOA_SEND_TIMEOUT_MS 可改
 const SEND_TIMEOUT_MS = Number(process.env.HXAIOA_SEND_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_SEND_TIMEOUT_MS) : 150_000;
 // 与服务端 CTX_CID_MAX 一致
@@ -191,14 +197,54 @@ export function cidArg(cid) {
 /** 回执尾巴 (#998): 同 cid 重复的标出来, 调度方据此知道这次没有再发; cid 在 --json 里。 */
 export const receipt = (r, what) => (r.dup ? ` (同 cid ${r.cid} 已${what}过, 未重${what})` : "");
 
-export async function waitReply(p, messageId, seconds) {
-  const until = Date.now() + seconds * 1000;
+const getReply = (p, id, io, wait = 0) => io.call(p, "GET", `${PATH_DISPATCH}/${enc(id)}${wait > 0 ? `?wait=${wait}` : ""}`, undefined, wait > 0 ? { timeoutMs: longPollTimeout(wait) } : undefined);
+
+/** WS 不通 (或服务端不推 ctx_ask) 时: 同一接口带 ?wait= 挂起, 服务端这条有回复才回; 回应没有 waited 的旧服务端才按旧退避等。 */
+async function viaPoll(p, messageId, until, io) {
   for (let gap = POLL_MS; ; gap = Math.min(POLL_MAX_MS, gap * 2)) {
-    const r = await call(p, "GET", `${PATH_DISPATCH}/${enc(messageId)}`);
+    const r = await getReply(p, messageId, io, Math.min(ASK_WAIT_MAX_S, Math.ceil((until - Date.now()) / 1000)));
     const left = until - Date.now();
     if (!r.pending || left <= 0) return r;
-    await sleep(Math.min(gap, left));
+    if (!r.waited) await sleep(Math.min(gap, left));
   }
+}
+
+/**
+ * 等回复 (#1169): 订 /ctx/stream 的 ctx_ask 帧 (kind=ask_reply), 每次连上 (含重连) 先取一次对账, 收到这条的帧再取一次, 不按秒轮询;
+ * 连不上或服务端不推 (hello 没有 ask) 退回 viaPoll; 到点还没回复再取一次照旧返回 pending。ask, reply 与 MCP gateway_ask 共用。
+ */
+export async function waitReply(p, messageId, seconds, io = { call, ws: viaWs }) {
+  const until = Date.now() + seconds * 1000;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), seconds * 1000);
+  let last = null;
+  let err = null;
+  let legacy = false;
+  let chain = Promise.resolve();
+  const check = () =>
+    (chain = chain
+      .then(async () => {
+        if (ctl.signal.aborted) return;
+        last = await getReply(p, messageId, io);
+        if (!last.pending) ctl.abort();
+      })
+      .catch((e) => ((err = e), ctl.abort())));
+  const on = {
+    onHello: (h) => (h.ask ? void check() : ((legacy = true), ctl.abort())),
+    onBatch: async () => {},
+    onAsk: async (e) => (bareId(e?.messageId ?? "") === bareId(messageId) ? check() : undefined),
+  };
+  let how;
+  try {
+    how = await io.ws(p, {}, { kind: ASK_KIND }, on, ctl.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+  await chain;
+  if (err) throw err;
+  if (last && !last.pending) return last;
+  if (how === "fallback" || legacy) return viaPoll(p, messageId, until, io);
+  return getReply(p, messageId, io);
 }
 
 function settle(r, v) {

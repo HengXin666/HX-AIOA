@@ -57,7 +57,9 @@ export function pollMetrics(repo) {
   const opsPoll = repo.grep(opsFiles, /\bCOST_POLL\b/, (ln) => !/^\s*import\b/.test(ln));
   const opsPush = repo.grep(opsFiles, /\bCOST_PUSH\b/, (ln) => !/^\s*import\b/.test(ln));
   const waitDef = repo.grep(cliFiles, /\bexport\s+async\s+function\s+(waitReply)\b/);
-  const reuse = waitDef.length ? repo.grep(cliFiles, /\bwaitReply\(/, (ln, f) => !waitDef.some((d) => d.file === f) && !/^\s*import\b/.test(ln)) : [];
+  // waitReply 改成订阅推送 (onAsk) 后, 复用它不再算轮询, 只剩它内部的 viaPoll 回退照实计
+  const pushWait = waitDef.some((d) => /\bonAsk\b/.test(repo.read(d.file)));
+  const reuse = waitDef.length && !pushWait ? repo.grep(cliFiles, /\bwaitReply\(/, (ln, f) => !waitDef.some((d) => d.file === f) && !/^\s*import\b/.test(ln)) : [];
   const fallbacks = repo.grep(cliFiles, /\b(?:async\s+)?function\s+(?:viaPoll|startPolling|pollLoop)\b|\bconst\s+(?:viaPoll|startPolling|pollLoop)\s*=/);
   const cliItems = [...opsPoll.map((h) => `${loc(h)} (ops 表 wait: poll)`), ...reuse.map((h) => `${loc(h)} (复用退避轮询 waitReply)`), ...fallbacks.map((h) => `${loc(h)} (WS 失败回退轮询)`)];
 

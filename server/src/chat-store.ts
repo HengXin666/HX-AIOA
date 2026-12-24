@@ -126,10 +126,9 @@ export class ChatStore {
   private write(meta: ChatMeta): void {
     const rev = this.rev() + 1;
     const body = JSON.stringify(meta);
-    this.sql.exec("INSERT OR REPLACE INTO chat_meta (channel, body, rev) VALUES (?, ?, ?)", meta.channel, body, rev);
+    this.sql.exec("INSERT INTO chat_meta (channel, body, rev) VALUES (?, ?, ?) ON CONFLICT (channel) DO UPDATE SET body = excluded.body, rev = excluded.rev", meta.channel, body, rev);
     this.revCache = rev;
-    // INSERT OR REPLACE 换了 rowid, 行排到最后; 先删再加, 全表读的顺序与库里一致
-    this.metas?.delete(meta.channel);
+    // 原地更新 (#H1) 不换 rowid, 行留在原位; Map.set 同样留在原位, 全表读的顺序与库里一致
     this.metas?.set(meta.channel, body);
     if (!this.keys) return;
     for (const [k, ch] of this.keys) if (ch === meta.channel) this.keys.delete(k);
@@ -202,7 +201,7 @@ export class ChatStore {
 
   addFavorite(account: string, ev: Envelope, now = Date.now()): Favorite {
     const stub: FavStub = { id: ev.id, ts: ev.ts, src: ev.source.name || ev.source.id, text: stubText(ev), ...(ev.channel ? { channel: ev.channel } : {}) };
-    this.favs().exec("INSERT OR REPLACE INTO favorite (account, seq, saved, body) VALUES (?, ?, ?, ?)", account, ev.seq, now, JSON.stringify(stub));
+    this.favs().exec("INSERT INTO favorite (account, seq, saved, body) VALUES (?, ?, ?, ?) ON CONFLICT (account, seq) DO UPDATE SET saved = excluded.saved, body = excluded.body", account, ev.seq, now, JSON.stringify(stub));
     return { seq: ev.seq, saved: now, ev };
   }
 

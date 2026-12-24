@@ -43,7 +43,7 @@ export class MailStore {
       for (const r of sql.exec<{ account: string }>("SELECT DISTINCT account FROM mail").toArray()) {
         if (isRelayAddress(r.account)) sql.exec("UPDATE mail SET account = ? WHERE account = ?", MAIL_ACCOUNT_UNKNOWN, r.account);
       }
-      sql.exec("INSERT OR REPLACE INTO mail_conf (k, v) VALUES (?, ?)", KEY_RELAY_FIXED, "true");
+      sql.exec("INSERT INTO mail_conf (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", KEY_RELAY_FIXED, "true");
     }
     // 规则转发过的信 (按去重键): 重投时不再转, 转完删掉的也不会复活; 保留 30 天
     sql.exec("CREATE TABLE IF NOT EXISTS mail_fwd (dedupe TEXT PRIMARY KEY, ts INTEGER NOT NULL)");
@@ -54,7 +54,7 @@ export class MailStore {
   }
 
   add(r: MailRow): void {
-    this.sql.exec("INSERT OR REPLACE INTO mail (ev, ts, account, vendor, frm, subj, cat) VALUES (?, ?, ?, ?, ?, ?, ?)", r.ev, r.ts, r.account, r.vendor, r.frm, r.subj.toLowerCase(), r.cat);
+    this.sql.exec("INSERT INTO mail (ev, ts, account, vendor, frm, subj, cat) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ev) DO UPDATE SET ts = excluded.ts, account = excluded.account, vendor = excluded.vendor, frm = excluded.frm, subj = excluded.subj, cat = excluded.cat", r.ev, r.ts, r.account, r.vendor, r.frm, r.subj.toLowerCase(), r.cat);
     this.cache = null;
   }
 
@@ -70,7 +70,7 @@ export class MailStore {
   }
 
   setConf(k: string, v: unknown): void {
-    this.sql.exec("INSERT OR REPLACE INTO mail_conf (k, v) VALUES (?, ?)", k, JSON.stringify(v));
+    this.sql.exec("INSERT INTO mail_conf (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, JSON.stringify(v));
     this.conf.set(k, v);
   }
 
@@ -79,7 +79,7 @@ export class MailStore {
   }
 
   markForwarded(dedupe: string, now = Date.now()): void {
-    this.sql.exec("INSERT OR REPLACE INTO mail_fwd (dedupe, ts) VALUES (?, ?)", dedupe, now);
+    this.sql.exec("INSERT INTO mail_fwd (dedupe, ts) VALUES (?, ?) ON CONFLICT (dedupe) DO UPDATE SET ts = excluded.ts", dedupe, now);
   }
 
   /** 按时间倒序的事件 id; 多取一条用来判断还有没有更早的。 */

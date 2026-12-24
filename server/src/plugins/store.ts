@@ -42,7 +42,7 @@ export class PluginStore {
 
   save(install: PluginInstall, name: string, prompt: string, job?: PluginJob): void {
     const saved: Saved = { install, prompt, name, ...(job ? { job } : {}) };
-    this.sql.exec("INSERT OR REPLACE INTO plugin (id, body) VALUES (?, ?)", install.id, JSON.stringify(saved));
+    this.sql.exec("INSERT INTO plugin (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", install.id, JSON.stringify(saved));
     this.all().set(install.id, saved);
   }
 

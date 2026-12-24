@@ -36,7 +36,7 @@ export class AllowStore {
   }
 
   setFlag(k: string): void {
-    this.sql.exec("INSERT OR REPLACE INTO plugin_flag (k, v) VALUES (?, ?)", k, "1");
+    this.sql.exec("INSERT INTO plugin_flag (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, "1");
   }
 
   clearFlag(k: string): void {
@@ -56,7 +56,7 @@ export class AllowStore {
   }
 
   putAllow(row: AllowRow): void {
-    this.sql.exec("INSERT OR REPLACE INTO plugin_allow (id, body) VALUES (?, ?)", row.meta.id, JSON.stringify(row));
+    this.sql.exec("INSERT INTO plugin_allow (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", row.meta.id, JSON.stringify(row));
   }
 
   /** 撤销放行: 连同所有账号的启用与选择一起删。 */
@@ -93,7 +93,7 @@ export class AllowStore {
   }
 
   setChoice(uid: string, point: string, plugin: string | null): void {
-    if (plugin) this.sql.exec("INSERT OR REPLACE INTO plugin_choice (uid, point, plugin) VALUES (?, ?, ?)", uid, point, plugin);
+    if (plugin) this.sql.exec("INSERT INTO plugin_choice (uid, point, plugin) VALUES (?, ?, ?) ON CONFLICT (uid, point) DO UPDATE SET plugin = excluded.plugin", uid, point, plugin);
     else this.sql.exec("DELETE FROM plugin_choice WHERE uid = ? AND point = ?", uid, point);
   }
 }

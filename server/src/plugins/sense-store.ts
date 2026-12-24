@@ -16,7 +16,7 @@ export class SenseStore {
 
   put(acct: string, plugin: string, spec: SenseSpec | null): void {
     this.init();
-    if (spec) this.sql.exec("INSERT OR REPLACE INTO plugin_sense (acct, plugin, spec) VALUES (?, ?, ?)", acct, plugin, JSON.stringify(spec));
+    if (spec) this.sql.exec("INSERT INTO plugin_sense (acct, plugin, spec) VALUES (?, ?, ?) ON CONFLICT (acct, plugin) DO UPDATE SET spec = excluded.spec", acct, plugin, JSON.stringify(spec));
     else this.sql.exec("DELETE FROM plugin_sense WHERE acct = ? AND plugin = ?", acct, plugin);
   }
 
