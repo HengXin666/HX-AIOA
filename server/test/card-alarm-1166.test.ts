@@ -23,10 +23,10 @@ test("进度卡停住: 排一个 card:<id> 闹钟 (不重复排), 到点补落�
   await card("b");
   await card("c");
   assert.equal(set.length, 1, "同一张卡只排一次");
-  assert.equal(set[0]![0], TIMER_CARD_PREFIX + first.id);
+  assert.equal(set[0]![0], TIMER_CARD_PREFIX + "all", "全卡共用一个补落闹钟 (#1342)");
   assert.equal(set[0]![2], true, "已有更早的不推迟");
   assert.equal((store.since(0, 10)[0]?.data as { title?: string }).title, "a");
-  await p.flushHeld(first.id);
+  await p.flushHeld("all");
   assert.equal((store.since(0, 10)[0]?.data as { title?: string }).title, "c", "到点补落最新版");
   await card("d");
   assert.equal(set.length, 2, "补落后再停住会再排");

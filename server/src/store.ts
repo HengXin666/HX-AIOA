@@ -157,6 +157,34 @@ export class EventStore {
     return saved;
   }
 
+  /**
+   * 进行中的卡中间版原地落库 (#1342): 库里这行还是 going 且群, 议题, 去重键, cid 都没变时只改正文与 ts,
+   * 不删不插, 索引列不变, 约 12 行写降到 1 行, seq 不变 (在线帧本来就同 seq 原地替换, 补拉读到最新正文)。
+   * 落定仍走 put 换新 seq 进补拉。库里已不是 going (落定, 撤回, 换群) 回 null, 调用方照常 put。
+   */
+  rewriteGoing(ev: Envelope, now = Date.now()): Envelope | null {
+    if (cardState(ev) !== "going") return null;
+    const hit = this.sql
+      .exec<{ seq: number; topic: number | null }>(
+        "UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic",
+        strip(ev),
+        ev.ts,
+        ev.id,
+        groupOf(ev),
+        ev.topic ?? null,
+        EventStore.dedupeOf(ev),
+        ev.cid ?? null,
+      )
+      .toArray();
+    if (!hit.length) return null;
+    const saved = { ...ev, seq: hit[0]!.seq };
+    this.held.delete(ev.id);
+    this.wrote.set(ev.id, now);
+    this.staleTopic(hit[0]!.topic);
+    if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
+    return saved;
+  }
+
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
   rewrite(ev: Envelope): boolean {
     const hit = this.sql.exec<{ topic: number | null }>("UPDATE ev SET body = ? WHERE seq = ? RETURNING topic", strip(ev), ev.seq).toArray();

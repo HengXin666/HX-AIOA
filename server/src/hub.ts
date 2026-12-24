@@ -114,6 +114,7 @@ import { projectParts, wireProjects } from "./projects/wire";
 export class Hub extends DurableObject<Env> {
   private readonly core: Core;
   private readonly timers: Timers;
+  private readonly storage: DurableObjectStorage;
   private accounts?: Accounts;
   private owner?: string | undefined;
   readonly meter = new SqlMeter(); // #169: 读写都走计量过的存储 (meter.store), 入口由 index.ts 的 meterHub 标记
@@ -122,7 +123,9 @@ export class Hub extends DurableObject<Env> {
     super(ctx, env);
     // #1174: 判表判列的结果存进 schema_ver, 唤醒不再逐表读 pragma_table_info
     // 子号 Hub 与主 Hub 同类, 计量的边缘缓存按实例分开 (#1165)
-    const storage = this.meter.wrap(schemaVer(ctx.storage), env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString());
+    // 计量包在 schemaVer 外面 (#1342): pragma 缓存的读写也计数, 不再是计量外的盲区
+    const storage = schemaVer(this.meter.wrap(ctx.storage, env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString()));
+    this.storage = storage;
     const sql = storage.sql;
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
@@ -206,15 +209,15 @@ export class Hub extends DurableObject<Env> {
   async mailPrune(): Promise<number> {
     await this.core.ctx.prune().catch((e) => console.error("清理过期外接令牌失败:", e));
     this.acct().pruneTrusted();
-    await heatmapDaily(this.core, this.meter.store).catch((e) => console.error("提交热力图累计失败:", e));
+    await heatmapDaily(this.core, this.storage).catch((e) => console.error("提交热力图累计失败:", e));
     return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => (homeOrphans(this.core), this.core.mail.prune()));
   }
 
   // 主 Hub 才有账号目录; 子号 DO 只收主 Hub 转发来的请求
   private acct(): Accounts {
     if (!this.accounts) {
-      this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
-      wireProjects(this.accounts, this.core, this.meter.store.sql, (fn) => this.meter.store.transactionSync(fn));
+      this.accounts = new Accounts(this.storage.sql, this.env, (u, ids) => this.kickUser(u, ids));
+      wireProjects(this.accounts, this.core, this.storage.sql, (fn) => this.storage.transactionSync(fn));
       this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.chats.signals.forget(uid), this.core.chats.forgetFavorites(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
@@ -254,8 +257,8 @@ export class Hub extends DurableObject<Env> {
         // 已关闭
       }
     }
-    await this.meter.store.deleteAlarm();
-    await this.meter.store.deleteAll();
+    await this.storage.deleteAlarm();
+    await this.storage.deleteAll();
   }
 
   private async preAuth(req: Request, url: URL): Promise<Response | Principal | undefined> {
@@ -367,7 +370,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   async halfHourly(): Promise<string> {
-    const r = await halfHourly(this.core, this.meter.store);
+    const r = await halfHourly(this.core, this.storage);
     return Object.keys(r).length ? JSON.stringify(r) : "";
   }
 
@@ -465,7 +468,7 @@ export class Hub extends DurableObject<Env> {
         if (att.device.startsWith(ANDROID_DEVICE_PREFIX)) await this.core.pipeline.onAck(frame.seq);
         return;
       case "reg":
-        if (att.role === "client") await this.meter.store.put(KEY_PUSH_TOKEN, frame.pushToken);
+        if (att.role === "client") await this.storage.put(KEY_PUSH_TOKEN, frame.pushToken);
         return;
     }
   }

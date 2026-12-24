@@ -133,3 +133,33 @@ test("计量满 800 条后来的大头顶掉最小的一行, 不并进其他 (#1
   assert.equal(r.rows.find((x) => x.entry === "GET /late")?.r, 50, "晚来的整表扫描单独成行");
   assert.equal(r.rows.reduce((n, x) => n + x.r, 0), 900 + 50, "合计不少");
 });
+
+test("计量小时桶 (#1342): 跨小时增量按入口+语句分开, 落库仍每 20 分钟一行, putAt 随缓存更新", async () => {
+  const { storage, kv, puts } = fakeStorage();
+  const m = new SqlMeter();
+  const store = m.wrap(storage);
+  store.sql.exec("CREATE TABLE t (a)");
+  const t0 = Date.parse("2026-12-24T01:10:00Z");
+  m.enter("GET /a");
+  store.sql.exec("INSERT INTO t VALUES (1)");
+  await m.leave(t0);
+  m.enter("GET /b");
+  store.sql.exec("INSERT INTO t VALUES (2)");
+  store.sql.exec("INSERT INTO t VALUES (3)");
+  await m.leave(t0 + 3_600_000);
+  const r = await m.report(t0 + 3_600_000);
+  assert.equal(r.hours?.length, 2);
+  assert.equal(r.hours?.[0]?.at, Date.parse("2026-12-24T01:00:00Z"));
+  assert.equal(r.hours?.[0]?.rows.find((x) => x.entry === "GET /a")?.w, 1);
+  assert.equal(r.hours?.[1]?.rows.find((x) => x.entry === "GET /b")?.w, 2);
+  assert.equal(r.hours?.[1]?.entries["GET /b"], 1);
+  // 两次入口相隔 1 小时: 各落一次, 没有多余落库
+  assert.equal(puts.length, 2);
+  assert.equal((kv.get("sql_meter") as { putAt: number }).putAt, t0 + 3_600_000);
+  // 新唤醒从库里接上, 小时桶不丢
+  const m2 = new SqlMeter();
+  m2.wrap(storage);
+  const r2 = await m2.report(t0 + 3_700_000);
+  assert.equal(r2.hours?.length, 2);
+  assert.equal(r2.hours?.[1]?.rowsWritten, 2);
+});

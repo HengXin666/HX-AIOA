@@ -40,6 +40,31 @@ function coverLines(r) {
   return lines;
 }
 
+// 小时桶 (#1342): 最近几小时的行读/行写, 最新一小时比上一小时哪个入口写涨了, 按最近完整小时速率推算全天行写占比
+const WRITE_LIMIT = 100_000;
+function hourLines(sql) {
+  const hours = sql?.hours ?? [];
+  if (!hours.length) return [];
+  const lines = ["按小时 (UTC, 计量口径):"];
+  for (const h of hours.slice(-4)) lines.push(`  ${utc(h.at)} 读 ${fmt(h.rowsRead)} 写 ${fmt(h.rowsWritten)} 唤醒 ${fmt(h.wakes)}`);
+  const byEntry = (h) => {
+    const m = new Map();
+    for (const r of h?.rows ?? []) m.set(r.entry, (m.get(r.entry) ?? 0) + r.w);
+    return m;
+  };
+  const last = hours.at(-1);
+  const prev = hours.at(-2);
+  if (prev) {
+    const a = byEntry(last);
+    const b = byEntry(prev);
+    const up = [...a].map(([k, w]) => [k, w - (b.get(k) ?? 0)]).filter(([, d]) => d > 0).sort((x, y) => y[1] - x[1]).slice(0, 3);
+    if (up.length) lines.push(`  最新一小时比上一小时写涨得多的入口: ${up.map(([k, d]) => `${k} +${fmt(d)}`).join(", ")}`);
+    const perDay = prev.rowsWritten * 24;
+    lines.push(`  按上一完整小时速率推算全天行写约 ${fmt(perDay)} (免费额度 ${((perDay / WRITE_LIMIT) * 100).toFixed(1)}%)`);
+  }
+  return lines;
+}
+
 function sqlLines(sql, top, entry) {
   if (!sql) return ["SQL 计量: 服务端没有计量"];
   const rows = (sql.rows ?? []).filter((x) => !entry || x.entry.includes(entry));
@@ -59,7 +84,7 @@ function sqlLines(sql, top, entry) {
 
 /** 给人读: 先 CF 账单口径的四项, 再 Hub 的入口与语句明细。 */
 export function cfText(r, { top = TOP_DEFAULT, entry } = {}) {
-  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry)].join("\n");
+  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry), ...hourLines(r.sql)].join("\n");
 }
 
 function topOf(v) {

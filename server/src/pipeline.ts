@@ -89,18 +89,24 @@ export class Pipeline {
   // 休眠后内存里的卡没了就不补 (库里是最多 60 秒前的一版, 落定时照常写最终版)
   later: (fn: () => unknown, ms: number, id: string) => void = (fn, ms, id) => {
     this.held.set(id, fn);
-    // 单测里有的不挂 Timers, 那时不排
-    this.timers?.set?.(TIMER_CARD_PREFIX + id, Date.now() + ms, true)?.catch((e: unknown) => console.error("进度卡补落闹钟没排上:", e));
+    // 全卡共用一个补落闹钟 (#1342): 每卡一个时定时表每卡每分钟写 2 行, 共用后一批只写 2 行; 已有更早的不推迟, 到点把攒着的一起补落
+    this.timers?.set?.(TIMER_CARD_PREFIX + "all", Date.now() + ms, true)?.catch((e: unknown) => console.error("进度卡补落闹钟没排上:", e));
   };
   private flushing = new Set<string>();
   private readonly held = new Map<string, () => unknown>();
 
-  /** 闹钟到点 (#1166): 补落这张卡内存里的最新版。 */
+  /** 闹钟到点 (#1166): 补落内存里的最新版; all 是全卡共用闹钟 (#1342), 一起补落; 单 id 是部署前排下的旧闹钟。 */
   async flushHeld(id: string): Promise<void> {
-    const fn = this.held.get(id);
-    this.held.delete(id);
-    this.flushing.delete(id);
-    await fn?.();
+    if (id !== "all") {
+      const fn = this.held.get(id);
+      this.held.delete(id);
+      this.flushing.delete(id);
+      await fn?.();
+      return;
+    }
+    const fns = [...this.held.values()];
+    this.held.clear();
+    for (const fn of fns) await fn();
   }
 
   private fallbackOn(): boolean {
@@ -166,7 +172,7 @@ export class Pipeline {
     }
     const live = this.store.hold(ev, previous, now);
     await this.files?.track(previous, live ?? ev);
-    if (!live) return this.commit(ev, sets, now);
+    if (!live) return this.commit(ev, sets, now, !!previous);
     // 进度只发实时帧 (#1043): 不写库, 不进插件与外接令牌的落库钩子, 不排兜底推送; 停住不动时 CARD_PERSIST_MS 后补落最新版
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
     if (!this.flushing.has(live.id)) {
@@ -175,7 +181,7 @@ export class Pipeline {
         () => {
           this.flushing.delete(live.id);
           const h = this.store.heldOf(live.id);
-          return h ? this.commit(h, sets, Date.now()) : undefined;
+          return h ? this.commit(h, sets, Date.now(), true) : undefined;
         },
         CARD_PERSIST_MS,
         live.id,
@@ -184,8 +190,9 @@ export class Pipeline {
     return live;
   }
 
-  private async commit(ev: Envelope, sets: RuleSets, now: number): Promise<Envelope> {
-    const saved = this.store.put(ev, now);
+  private async commit(ev: Envelope, sets: RuleSets, now: number, hadPrev = false): Promise<Envelope> {
+    // 进行中的卡中间版原地改正文 (#1342), 不删不插; 其余 (新消息, 落定) 照常 put 换新 seq
+    const saved = (hadPrev ? this.store.rewriteGoing(ev, now) : null) ?? this.store.put(ev, now);
     this.ext?.saved(saved);
     this.onSaved?.(saved);
     await this.deliver(saved, sets);

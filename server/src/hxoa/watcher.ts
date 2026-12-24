@@ -6,8 +6,8 @@ import { HxoaService } from "./service";
 import { type Saved, WatchCore, type WatchItem } from "./watch-core";
 
 const KEY = "s";
-// 计量 (#1165) 每小时最多落一次库: 本实例每天只读写几百行, 一天 ≤ 24 行写够了
-const METER_PERSIST_MS = 60 * 60_000;
+// 计量落库与主 Hub 对齐 20 分钟 (#1342): 一天 ≤ 72 行写, 小时桶增量不滞后超过 20 分钟
+const METER_PERSIST_MS = 20 * 60_000;
 
 /** 只有一个实例 (idFromName(WATCHER_NAME)); 存储里只有一行 (清单 + 断线状态), 每次闹钟唤醒读这一行。 */
 export class HxoaWatcher extends DurableObject<Env> {
