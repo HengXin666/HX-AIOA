@@ -1,5 +1,6 @@
 import { KIT_DOT, TONE, type KitTone } from "./tone";
 import { KitQuiet } from "./states";
+import { KitCombo } from "./chart";
 
 // 柱状图 (#1259, 与安卓 KitBars 同名同义): 一个系列时高亮一格 (默认最后一格) 别的变淡, 可带均值虚线;
 // 多个系列堆叠带图例 (每项带合计); 横轴只标头, 中, 尾三格。柱是普通块, 不引图表库
@@ -11,9 +12,44 @@ export type KitBarSeries = { label: string; values: number[]; tone?: KitTone };
 const colorOf = (t?: KitTone) => (!t || t === "default" ? TONE.primary : KIT_DOT[t]);
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
-export function KitBars({ labels, series, title, value, note, avg, focus, empty }: { labels: string[]; series: KitBarSeries[]; title?: string; value?: string; note?: string; avg?: number; focus?: number; empty?: string }) {
+const COMBO_H = 200;
+const LINE_KEY = "line";
+
+/** 双轴 (#1300): 柱 (右轴) + 一条线 (左轴), 量级不同也都看得清; 悬停看这一格各系列的数。 */
+function BarsWithLine({ labels, series, line }: { labels: string[]; series: KitBarSeries[]; line: KitBarSeries }) {
+  const data = labels.map((l, i) => ({ x: l, [LINE_KEY]: line.values[i] ?? 0, ...Object.fromEntries(series.map((s, k) => [`s${k}`, s.values[i] ?? 0])) }));
+  const tick = [0, Math.floor(labels.length / 2), labels.length - 1];
+  return (
+    <KitCombo
+      data={data}
+      bars={series.map((s, k) => ({ key: `s${k}`, label: s.label, color: colorOf(s.tone) }))}
+      lines={[{ key: LINE_KEY, label: line.label, color: colorOf(line.tone) }]}
+      ticks={tick}
+      xFormatter={(e) => labels[Math.min(e, labels.length - 1)] ?? ""}
+      tipLabel={(r) => String(r.x)}
+      lineAxisLabel={line.label}
+      barAxisLabel={series.map((s) => s.label).join(" / ")}
+      height={COMBO_H}
+    />
+  );
+}
+
+export function KitBars({ labels, series, line, title, value, note, avg, focus, empty }: { labels: string[]; series: KitBarSeries[]; line?: KitBarSeries; title?: string; value?: string; note?: string; avg?: number; focus?: number; empty?: string }) {
   const totals = labels.map((_, i) => series.reduce((n, s) => n + (s.values[i] ?? 0), 0));
   if (!labels.length || !series.length) return <KitQuiet>{empty ?? "这段时间没有数据"}</KitQuiet>;
+  if (line)
+    return (
+      <div data-kit="bars" className="flex flex-col gap-2">
+        {(title || value) && (
+          <div className="flex items-baseline justify-between gap-2">
+            {title && <span className="text-sm font-medium text-sem-text">{title}</span>}
+            {value && <span className="text-sm font-semibold tabular-nums text-sem-text">{value}</span>}
+          </div>
+        )}
+        <BarsWithLine labels={labels} series={series} line={line} />
+        {note && <p className="text-xs text-sem-text-muted">{note}</p>}
+      </div>
+    );
   const max = Math.max(1, avg ?? 0, ...totals);
   const one = series.length === 1;
   const hi = focus ?? labels.length - 1;

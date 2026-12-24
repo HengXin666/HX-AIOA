@@ -30,8 +30,28 @@ test("仓库页: 带 ctx repo 只取这个仓库的走势, 画法同每日动态
   expectView(v, { slot: "repo.detail" });
   assert.deepEqual(calls, [{ uid: "u1", tz: "Asia/Shanghai", repo: REPO }]);
   assert.deepEqual(v.refresh, { data: true });
-  const bars = v.nodes.filter((n) => n.t === "bars");
-  assert.deepEqual(bars.map((b) => b.t === "bars" && b.title), ["提交", "PR", "Issue", "评论", "近 12 周提交"]);
+  assert.deepEqual(v.nodes.map((n) => n.t), ["stats", "tabs"]);
+  const tabs = v.nodes[1]!;
+  assert.ok(tabs.t === "tabs");
+  // #1300: 14 天 / 12 周 切换补回; 每页末尾一段收起的 "详细", 柱 (右轴) + 提交线 (左轴)
+  assert.deepEqual(tabs.items.map((p) => p.title), ["14 天", "12 周"]);
+  const d14 = tabs.items[0]!.nodes;
+  assert.deepEqual(d14.map((n) => (n.t === "bars" ? n.title : n.t)), ["提交", "PR", "Issue", "评论", "section"]);
+  const detail = d14.at(-1)!;
+  assert.ok(detail.t === "section" && detail.fold && detail.title === "详细");
+  const combo = detail.nodes[0]!;
+  assert.ok(combo.t === "bars" && combo.line);
+  assert.deepEqual(combo.line.values, COMMITS);
+  assert.deepEqual(combo.series.map((x) => x.label), ["PR", "Issue", "评论"]);
+  const w12 = tabs.items[1]!.nodes;
+  assert.ok(w12[0]!.t === "bars" && w12[0]!.labels.length === 12 && w12.at(-1)!.t === "section");
+});
+
+test("柱状图叠线 (#1300): line 与 labels 一样长才过校验", async () => {
+  const { checkPluginView } = await import("@hx-aioa/protocol");
+  const ok = { v: 1 as const, nodes: [{ t: "bars" as const, labels: ["a", "b"], series: [{ label: "PR", values: [1, 2] }], line: { label: "提交", values: [3, 4] } }] };
+  assert.deepEqual(checkPluginView(ok), []);
+  assert.notDeepEqual(checkPluginView({ ...ok, nodes: [{ ...ok.nodes[0]!, line: { label: "提交", values: [3] } }] }), []);
 });
 
 test("没带 repo 不取数, 这个仓库没动静写原因; 样例 JSON 与单测同出", async () => {

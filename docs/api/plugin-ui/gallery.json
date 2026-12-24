@@ -2096,6 +2096,89 @@
                     "value": "14 合入"
                   },
                   {
+                    "t": "bars",
+                    "labels": [
+                      "12-11",
+                      "12-12",
+                      "12-13",
+                      "12-14",
+                      "12-15",
+                      "12-16",
+                      "12-17",
+                      "12-18",
+                      "12-19",
+                      "12-20",
+                      "12-21",
+                      "12-22",
+                      "12-23",
+                      "12-24"
+                    ],
+                    "series": [
+                      {
+                        "label": "PR",
+                        "values": [
+                          2,
+                          1,
+                          0,
+                          3,
+                          4,
+                          1,
+                          1,
+                          0,
+                          5,
+                          2,
+                          4,
+                          1,
+                          4,
+                          1
+                        ],
+                        "tone": "primary"
+                      },
+                      {
+                        "label": "Issue",
+                        "values": [
+                          1,
+                          0,
+                          0,
+                          1,
+                          2,
+                          0,
+                          1,
+                          0,
+                          1,
+                          1,
+                          0,
+                          2,
+                          1,
+                          0
+                        ],
+                        "tone": "warning"
+                      }
+                    ],
+                    "title": "合一",
+                    "line": {
+                      "label": "提交",
+                      "values": [
+                        3,
+                        5,
+                        0,
+                        8,
+                        12,
+                        6,
+                        4,
+                        0,
+                        14,
+                        7,
+                        11,
+                        5,
+                        13,
+                        6
+                      ],
+                      "tone": "success"
+                    },
+                    "note": "提交看左轴, PR / Issue 看右轴 (#1300 双轴)"
+                  },
+                  {
                     "t": "kv",
                     "items": [
                       {
@@ -3095,7 +3178,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, tabs, section",
                         "tone": "muted",
                         "size": "s"
                       }

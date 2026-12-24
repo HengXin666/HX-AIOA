@@ -167,6 +167,7 @@ object PvJson {
         "bars" -> PvNode.Bars(
             strings(o.optJSONArray("labels")), o.optJSONArray("series").map(::barSeries), o.str(K_TITLE), o.str(K_VALUE), o.str(K_NOTE),
             if (o.has("avg")) o.optDouble("avg").toFloat() else null, if (o.has("focus")) o.optInt("focus") else null, o.str(K_EMPTY),
+            o.optJSONObject("line")?.let(::barSeries),
         )
         // 1.10 (#1196): 热力格
         "heat" -> PvNode.Heat(

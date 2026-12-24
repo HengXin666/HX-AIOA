@@ -63,8 +63,8 @@ export const SLOTS = {
   "plugin.detail": { title: "插件详情状态段", frame: "fold", shown: true, limit: 1 },
   // 主机详情里一段, ctx 给主机 id; Web 已登记, 安卓还没登记
   "host.detail": { title: "主机详情", frame: "block", shown: true, limit: 1, nodes: CARD_NODES, maxRows: CARD_ROWS, ctx: [SLOT_CTX_HOST] },
-  // 仓库详情里一段 (#1291), ctx 给仓库全名 owner/name; Web 与安卓的 GitHub 仓库页都画
-  "repo.detail": { title: "仓库详情", frame: "block", shown: true, limit: 1, nodes: CARD_NODES, maxRows: CARD_ROWS, ctx: [SLOT_CTX_REPO] },
+  // 仓库详情里一段 (#1291), ctx 给仓库全名 owner/name; Web 与安卓的 GitHub 仓库页都画; 整栏宽, 另收标签页与折叠段 (#1300)
+  "repo.detail": { title: "仓库详情", frame: "block", shown: true, limit: 1, nodes: [...CARD_NODES, "tabs", "section"], maxRows: CARD_ROWS, ctx: [SLOT_CTX_REPO] },
 } as const satisfies Record<string, SlotDef>;
 export type SlotId = keyof typeof SLOTS;
 export const SLOT_IDS = Object.keys(SLOTS) as SlotId[];
