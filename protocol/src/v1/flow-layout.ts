@@ -1,6 +1,6 @@
 import { flowEnded, type ViewFlowItem } from "./plugin-view-flow";
 
-// 依赖流 (#1104) 的轨道与关系图排法, 两端同一套; 安卓照 protocol/fixtures/flow/layout.json 移植 (FlowLayout.kt)
+// 依赖流 (#1104) 的边与轨道排法, 两端同一套; 安卓照 protocol/fixtures/flow/layout.json 移植 (HX-UI-KT FlowLayout.kt); 关系图排法在 flow-graph.ts
 /** 一条依赖: from 是前置, to 是后续 (to.after 里有 from)。 */
 export type DepEdge = { from: string; to: string };
 type FlowLike = Pick<ViewFlowItem, "id" | "state" | "after">;
@@ -79,107 +79,6 @@ export function flowRail(items: readonly FlowLike[], edges: readonly DepEdge[]):
     return { id: t.id, col, segs };
   });
   return { cols, rows };
-}
-
-export type DepBox = { id: string; layer: number; x: number; y: number; w: number; h: number };
-export type DepPath = DepEdge & { pts: [number, number][] };
-export type DepGraph = { nodes: DepBox[]; edges: DepPath[]; width: number; height: number };
-/** 关系图尺寸: 电脑从左到右 (h), 手机从上到下 (v); 节点宽高, 层距, 同层间距。 */
-export type DepGraphOpt = { dir: "h" | "v"; w: number; h: number; gapLayer: number; gapNode: number };
-export const FLOW_GRAPH_DESK: DepGraphOpt = { dir: "h", w: 184, h: 60, gapLayer: 72, gapNode: 28 };
-export const FLOW_GRAPH_PHONE: DepGraphOpt = { dir: "v", w: 128, h: 60, gapLayer: 56, gapNode: 20 };
-const SWEEPS = 4;
-
-/** 分层布局: 没有前置的在第一层, 每项排在它最远的前置后一层; 跨层的边经过占位点, 不穿节点; 层内按重心排, 减少交叉。 */
-export function flowGraph(items: readonly { id: string }[], edges: readonly DepEdge[], o: DepGraphOpt): DepGraph {
-  const ids = items.map((t) => t.id);
-  const preds = new Map<string, string[]>(ids.map((id) => [id, []]));
-  for (const e of edges) if (preds.has(e.to) && preds.has(e.from)) preds.get(e.to)!.push(e.from);
-  const layer = new Map<string, number>();
-  const depth = (id: string, guard: Set<string>): number => {
-    const known = layer.get(id);
-    if (known !== undefined) return known;
-    if (guard.has(id)) return 0;
-    guard.add(id);
-    const d = Math.max(-1, ...preds.get(id)!.map((p) => depth(p, guard))) + 1;
-    guard.delete(id);
-    layer.set(id, d);
-    return d;
-  };
-  ids.forEach((id) => depth(id, new Set()));
-  const layers: string[][] = [];
-  const put = (id: string, l: number) => (layers[l] ??= []).push(id);
-  ids.forEach((id) => put(id, layer.get(id)!));
-  // 跨层的边拆成每层一个占位点
-  const chains: { e: DepEdge; via: string[] }[] = [];
-  const up = new Map<string, string[]>();
-  const link = (a: string, b: string) => up.set(b, [...(up.get(b) ?? []), a]);
-  for (const e of edges) {
-    const a = layer.get(e.from);
-    const b = layer.get(e.to);
-    if (a === undefined || b === undefined || b <= a) continue;
-    const via: string[] = [];
-    let prev = e.from;
-    for (let l = a + 1; l < b; l++) {
-      const d = `\u0000${e.from}\u0000${e.to}\u0000${l}`;
-      put(d, l);
-      layer.set(d, l);
-      via.push(d);
-      link(prev, d);
-      prev = d;
-    }
-    link(prev, e.to);
-    chains.push({ e, via });
-  }
-  const down = new Map<string, string[]>();
-  for (const [b, as] of up) for (const a of as) down.set(a, [...(down.get(a) ?? []), b]);
-  const pos = new Map<string, number>();
-  const index = () => layers.forEach((l) => l.forEach((id, i) => pos.set(id, i)));
-  index();
-  const bary = (id: string, nb: Map<string, string[]>) => {
-    const xs = (nb.get(id) ?? []).map((n) => pos.get(n)!);
-    return xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : pos.get(id)!;
-  };
-  for (let s = 0; s < SWEEPS; s++) {
-    const nb = s % 2 === 0 ? up : down;
-    const order = s % 2 === 0 ? layers.slice(1) : layers.slice(0, -1).reverse();
-    for (const l of order) {
-      const key = new Map(l.map((id) => [id, bary(id, nb)]));
-      l.sort((a, b) => key.get(a)! - key.get(b)! || pos.get(a)! - pos.get(b)!);
-      l.forEach((id, i) => pos.set(id, i));
-    }
-  }
-  const along = o.dir === "h" ? o.w : o.h;
-  const across = o.dir === "h" ? o.h : o.w;
-  const widest = Math.max(1, ...layers.map((l) => l.length));
-  const span = widest * across + (widest - 1) * o.gapNode;
-  const at = new Map<string, [number, number]>();
-  layers.forEach((l, li) => {
-    const own = l.length * across + (l.length - 1) * o.gapNode;
-    l.forEach((id, i) => {
-      const a = li * (along + o.gapLayer);
-      const c = (span - own) / 2 + i * (across + o.gapNode);
-      at.set(id, o.dir === "h" ? [a, c] : [c, a]);
-    });
-  });
-  const nodes: DepBox[] = ids.map((id) => {
-    const [x, y] = at.get(id)!;
-    return { id, layer: layer.get(id)!, x, y, w: o.w, h: o.h };
-  });
-  const centre = (id: string): [number, number] => {
-    const [x, y] = at.get(id)!;
-    return [x + o.w / 2, y + o.h / 2];
-  };
-  const paths = chains.map(({ e, via }): DepPath => {
-    const [fx, fy] = centre(e.from);
-    const [tx, ty] = centre(e.to);
-    const start: [number, number] = o.dir === "h" ? [fx + o.w / 2, fy] : [fx, fy + o.h / 2];
-    const end: [number, number] = o.dir === "h" ? [tx - o.w / 2, ty] : [tx, ty - o.h / 2];
-    return { ...e, pts: [start, ...via.map(centre), end] };
-  });
-  const layersN = Math.max(1, layers.length);
-  const length = layersN * along + (layersN - 1) * o.gapLayer;
-  return { nodes, edges: paths, width: o.dir === "h" ? length : span, height: o.dir === "h" ? span : length };
 }
 
 /** 加一条依赖 from → to 会不会成环: 会就返回环上的 id (从 to 顺着后续走回 from), 不会返回 null。 */
