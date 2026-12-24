@@ -191,7 +191,8 @@ export function androidCallerPaths(repo) {
     if (/^"[^"]*"$/.test(a)) return a.slice(1, -1).replace(/\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*/g, (m) => local[m.replace(/^[${}]+|[${}]+$/g, "")] ?? "{x}");
     const n = a.split(".").pop();
     if (a.startsWith("Constants.") && Object.hasOwn(CONSTS_KT, n)) return CONSTS_KT[n];
-    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(n) && Object.hasOwn(local, n)) return local[n];
+    // 空串多半是别处 data class 的默认值 (val id: String = ""), 不是路径段: 当变量
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(n) && Object.hasOwn(local, n) && local[n] !== "") return local[n];
     return "{x}";
   };
   // 生成的 ApiPaths.kt 只是常量表, 不是调用方

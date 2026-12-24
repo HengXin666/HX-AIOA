@@ -8,7 +8,7 @@ import { diff, summary } from "./report.mjs";
 import { blankComments, evalNum, Repo } from "./repo.mjs";
 import { matches, routeMetrics } from "./routes.mjs";
 import { agentRouteMetric } from "./routes-op.mjs";
-import { resolveExpr } from "./routes-scan.mjs";
+import { androidCallerPaths, resolveExpr } from "./routes-scan.mjs";
 
 const mem = (o) => new Repo("", new Map(Object.entries(o)));
 const AOP_SRC = 'export const AOP_POINTS = {\n  // 注释 "x.y": 不算\n  "agent.a.b": { core: "core:x { y }" },\n  "push.decide": {\n    run: "server",\n  },\n};\n';
@@ -104,6 +104,11 @@ export function selfTest() {
     ["CLI 等待类: ops 的 COST_POLL 与回退轮询函数", poll.cliWaitOps.value === 2 && poll.cliWaitOps.opsPoll === 1 && poll.cliWaitOps.fallbacks === 1],
     ["插件 everySec 数服务端用法", poll.pluginEverySec.value === 1],
     ["路由模板匹配: 段变量, 粘连变量", matches("/api/v1/chats/{channel}/messages", "/api/v1/chats/{x}/messages") && matches("/api/v1/a/{id}/close", "/api/v1/a{x}/close") && !matches("/api/v1/a", "/api/v1/b")],
+    ["安卓段拼接: 别处 val x: String = 空串不当路径段, ApiPaths 别名能解析", androidCallerPaths(mem({
+      "client/android/app/src/main/java/A.kt": 'data class K(val id: String = "")\nobject A {\n  private const val CHATS = ApiPaths.PATH_CHATS\n  fun rm(c: String, id: String) = call(DELETE, listOf(CHATS, c, "todos-ext", id))\n}\n',
+      "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ApiPaths.kt": 'object ApiPaths {\n    const val PATH_CHATS = "api/v1/chats"\n}\n',
+      "client/android/app/src/main/java/com/hengxin/aioa/Constants.kt": "object Constants {}\n",
+    })).has("/api/v1/chats/{x}/todos-ext/{x}")],
     ["常量模板解析", resolveExpr("`${API}/x`", { API: "/api/v1" }) === "/api/v1/x" && resolveExpr("`${NOPE}/x`", {}, true) === null],
     ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 18 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
     ["写死分发的入口不算死接口", routes.dead.external.length > 0 && !routes.dead.items.some((i) => i.includes(":0"))],
