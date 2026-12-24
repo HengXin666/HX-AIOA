@@ -94,19 +94,22 @@ async function failed(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   const quota = cloudRunQuotaOf(body.quota);
   const out = await runFail(core, { uid: svc.uid, gateway, replyTo: mid, reason: cloudRunFailReasonOf(body.reason), error: str(body.error), ...(quota ? { quota } : {}) });
   const b = core.ctx?.store.bridgeByMid(gateway, mid);
+  // 已回过首段 (盯梢中) 的回合, 网关 30 分钟等不及的 interrupted 之类不是真失败 (#1266): 按已回复落定, 不再挂一个超时出错
+  const late = b?.state === "watching" && (out.reason === "send_fail" || out.reason === "timeout");
   if (b && core.ctx) {
     const fail = { reason: out.reason, detail: out.text.slice(0, DETAIL_MAX), ...(quota ? { quota } : {}) };
     const g = core.ctx.store.grant(b.gid);
-    const open = b.state === "forwarded" || b.state === "watching";
+    const open = !late && (b.state === "forwarded" || b.state === "watching");
     // 回合卡写上失败原因 (还没卡时开张), 下面落定成出错; 已落定 (随后的 message.completed 先到) 的不动
     if (g && open) await replyMention(core, { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "append", parts: [{ type: "note", tone: "danger", text: out.text }] } }).catch((e: unknown) => console.warn("回合卡写失败原因出错:", e));
     if (b.state === "forwarded") {
       if (await core.ctx.bridged(gateway, mid, [], false, out.text, { fail })) await quotaFailed(core, b, out.text).catch((e: unknown) => console.warn("额度切换失败:", e));
-    } else if (b.state === "watching") await core.ctx.bridgeEnd(gateway, mid, "error", fail);
+    } else if (late) await core.ctx.bridgeEnd(gateway, mid, "done");
+    else if (b.state === "watching") await core.ctx.bridgeEnd(gateway, mid, "error", fail);
   }
   if (hub.bridges && hub.ctx) await dropBridge(hub.bridges, hub.ctx, gateway, mid);
-  await syncRun(svc, core, sent, { hook: { status: "error", error: out.text }, list: [] }, now);
-  svc.markHook(gateway, "error", now);
+  await syncRun(svc, core, sent, late ? { hook: { status: "done" } } : { hook: { status: "error", error: out.text }, list: [] }, now);
+  svc.markHook(gateway, late ? "done" : "error", now);
 }
 
 /** 运行事件的回调入口 (验签与去重同 message.completed): 对不上发送登记的忽略。run.started 不记最近一次回调 (省一次行写)。 */

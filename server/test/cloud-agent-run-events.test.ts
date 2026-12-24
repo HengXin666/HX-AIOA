@@ -245,3 +245,17 @@ test("注册: #1055 前已注册的回调在下一次检查时 PATCH 补订; 旧
   await old.s.setNotify(old.id, true, "https://aioa.example.com", 10_000_001);
   assert.deepEqual(old.calls.map((c) => c.method), ["PATCH"]);
 });
+
+test("已回过的回合, 网关 30 分钟 interrupted 迟到 (#1266): 按已回复落定, 不再挂超时出错, 不发出错回执", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  const seq = await t.say(hark, "@Hark 先停着待命");
+  t.ctx.store.bridgeDone(t.ctx.store.bridgeOf(hark, seq)!, "watching", "");
+  await t.ev({ type: "run.failed", reason: "other", error: "超过 30 分钟仍未回完" });
+  assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "replied", "回合按已回复落定");
+  const texts = t.core.store.since(0, 200).map((e) => JSON.stringify(e.data));
+  assert.ok(!texts.some((x) => x.includes("超过 30 分钟仍未回完")), "卡上不写这条假失败");
+  assert.ok(!texts.some((x) => x.includes("Hark 出错")), "不发出错回执");
+  await t.ev({ type: "run.failed", reason: "quota_limit", error: "daily cap" });
+  assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "replied", "已落定的再来失败也不动");
+});
