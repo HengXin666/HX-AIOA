@@ -69,6 +69,7 @@ import {
   PROTO_V1,
   UNKNOWN_DEVICE,
   BG_DEVICE_PREFIX,
+  HUB_NAME,
 } from "./constants";
 import { type Core, type Principal, allowed } from "./core";
 import { publicPage } from "./join-page";
@@ -102,7 +103,7 @@ import { agentGuiOf, isAgFrame } from "./agent-gui";
 import { Timers } from "./timers";
 import { WebPush } from "./webpush/service";
 import { WebPushStore } from "./webpush/store";
-import { SqlMeter } from "./sql-meter";
+import { SqlMeter, type SqlMeterReport } from "./sql-meter";
 import { schemaVer } from "./schema-ver";
 import { ensureChannel } from "./chat-ids";
 import { migrateGroupIds } from "./chat-ids-migrate";
@@ -121,7 +122,8 @@ export class Hub extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // #1174: 判表判列的结果存进 schema_ver, 唤醒不再逐表读 pragma_table_info
-    const storage = this.meter.wrap(schemaVer(ctx.storage));
+    // 子号 Hub 与主 Hub 同类, 计量的边缘缓存按实例分开 (#1165)
+    const storage = this.meter.wrap(schemaVer(ctx.storage), env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString());
     const sql = storage.sql;
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
@@ -173,6 +175,11 @@ export class Hub extends DurableObject<Env> {
     const user = this.core.users.get(att.uid);
     if (!user) return null;
     return { owner: false, key: memberKey(user), member: { user, session: "" } };
+  }
+
+  // RPC (主 Hub 的 ctx cf, #1165): 本实例的 SQL 计量, 主 Hub 合并子号 Hub 的
+  async meterReport(prev: boolean): Promise<SqlMeterReport> {
+    return this.meter.report(Date.now(), prev);
   }
 
   // RPC (Worker): R2 写完后回报实际大小; 登记已被删掉时返回 false, Worker 会删掉刚写的对象
