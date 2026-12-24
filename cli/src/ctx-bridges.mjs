@@ -2,9 +2,10 @@
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { PATH_AGENTS } from "./ctx-dispatch.mjs";
 import { call, quotaOpts } from "./http.mjs";
+import { PATH_CTX_BRIDGES as PATH_BRIDGES } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/ctx-bridges.ts PATH_CTX_BRIDGES / CTX_BRIDGE_STATE_LABEL
-export const PATH_BRIDGES = `${PATH_CTX}/bridges`;
+export { PATH_BRIDGES };
 const LABEL = { pending: "待确认", working: "进行中", idle: "空闲", timeout: "超时未回复", error: "异常" };
 const QUOTA_OUT = "额度用完";
 const UNKNOWN = "忙闲额度未知";

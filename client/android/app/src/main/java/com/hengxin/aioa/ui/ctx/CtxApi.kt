@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.ConnectWorkspace
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.Ctx
@@ -25,7 +26,7 @@ import com.hengxin.aioa.proto.CtxRoomBots
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val API = "api/v1"
+private const val API = ApiPaths.API_V1
 private const val HTTP_CONFLICT = 409
 private const val GET = "GET"
 private const val DELETE = "DELETE"

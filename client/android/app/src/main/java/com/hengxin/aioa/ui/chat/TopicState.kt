@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.V1Decode
 import com.hengxin.aioa.proto.toMsg
@@ -15,7 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 // 议题 (#833) 的取数与页面状态: 接口 docs/api/topics.md (人用, 路径带群); 界面在 TopicPages.kt, 画法在 pages 的 TopicViews.kt
-private const val CHATS = "api/v1/chats"
+private const val CHATS = ApiPaths.PATH_CHATS
 private const val TOPICS = "topics"
 private const val GET = "GET"
 private const val POST = "POST"

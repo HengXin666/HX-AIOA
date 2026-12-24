@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import android.content.Context
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -250,14 +251,14 @@ class PluginApi(private val context: Context) {
 
     companion object {
         const val DEFAULT_ICON = "puzzle"
-        private const val PATH = "api/v1/plugins"
+        private const val PATH = ApiPaths.PATH_PLUGINS
         private const val KEY_INSTALLED = "installed"
         private const val KEY_ALLOWED = "allowed"
         private const val KEY_ENABLED = "enabled"
-        private const val PATH_ALLOW = "api/v1/plugin-allow"
+        private const val PATH_ALLOW = ApiPaths.PATH_PLUGIN_ALLOW_LIST
         private const val PATH_CHOICE = "api/v1/plugin-choice"
-        private const val PATH_DEV = "api/v1/plugin-dev"
-        private const val PATH_TRUST = "api/v1/plugin-trust"
+        private const val PATH_DEV = ApiPaths.PATH_PLUGIN_DEV_MODE
+        private const val PATH_TRUST = ApiPaths.PATH_PLUGIN_TRUST_LIST
         private const val PATH_TRUST_SOURCE = "api/v1/plugin-trust-source"
         private const val KEY_ICON_URL = "iconUrl"
         private const val KEY_FACETS = "facets"

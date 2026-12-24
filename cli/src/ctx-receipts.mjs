@@ -1,9 +1,10 @@
 // hxaioa ctx receipts (#1209): 回执监听观测, 每个桥接 Agent 一行: 谁在听, 回执 / 应回执回合 (#1228), 漏发的回合, 省下的等待, 在线订阅; 只在跑时取一次, 不轮询
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { call } from "./http.mjs";
+import { PATH_CTX_RECEIPT_STATS as PATH_RECEIPTS } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/turn-receipt.ts PATH_CTX_RECEIPT_STATS / receiptSavedText / receiptListenersText
-export const PATH_RECEIPTS = `${PATH_CTX}/receipts/stats`;
+export { PATH_RECEIPTS };
 const MIN = 60_000;
 const HOUR_MIN = 60;
 

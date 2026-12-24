@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui
 
 import android.content.Context
 import com.hengxin.aioa.net.ApiCache
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.ui.chat.Avatars
 import com.hengxin.hxui.IconRef
 import kotlinx.coroutines.Dispatchers
@@ -11,7 +12,7 @@ import kotlinx.coroutines.withContext
 // 图由 KitImagePicker 裁好压好 (#535, 1:1 WebP 256, 不再收 SVG); 仓库头像 (看板娘) 直接传。
 object SpaceIconImport {
     private const val MAX_UPLOAD = 64 * 1024
-    private const val PATH = "api/v1/avatars"
+    private const val PATH = ApiPaths.PATH_AVATARS
     private const val PNG = "image/png"
 
     /** 已经处理好的图 (PNG / WebP, 不超过上限) 直接上传, 返回头像 id; 仓库头像 (吉祥物) 当工作区图标时用 (#399)。 */

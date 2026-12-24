@@ -3,9 +3,10 @@
 //   GET /api/v1/ctx/cf[?prev=1]   要 read, 回 { prev, usage?: {items:[{key,label,used,limit,unit,by?}]}, usageError?, sql?: {day,wakes,entries,rowsRead,rowsWritten,rows:[{entry,stmt,n,r,w}]} }
 // 只在跑命令时查一次 (服务端用量缓存 10 分钟), 不轮询
 import { ApiError } from "./http.mjs";
+import { PATH_CTX_CF as PATH_CF } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/cf-usage.ts PATH_CTX_CF / CTX_CF_PREV_Q
-export const PATH_CF = "/api/v1/ctx/cf";
+export { PATH_CF };
 const TOP_DEFAULT = 20;
 const BY_TOP = 2;
 const HINT = "用法: hxaioa ctx cf [--prev] [--top n] [--entry 入口关键词] [--json]";

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.fileSizeText
 import android.content.Context
 import android.content.Intent
@@ -24,7 +25,7 @@ import java.io.File
 
 /** 文件上传下载: 先向服务端登记 / 换地址, 字节直接走存储后端 (R2 或 HX-CF-Drive, 由服务端决定); 下载过的文件留在本机, 同一个文件只下载一次。 */
 object FileTransfer {
-    private const val FILES_API = "api/v1/files"
+    private const val FILES_API = ApiPaths.PATH_FILES
     private const val LINK = "link"
     private const val COMMIT = "commit"
     private const val QUERY_DIRECT = "direct"

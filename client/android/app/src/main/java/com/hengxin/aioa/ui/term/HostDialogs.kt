@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.kitClickable
 import com.hengxin.hxui.rememberKitCopy
 import com.hengxin.hxui.KitConfirm
@@ -40,8 +41,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private const val POST = "POST"
-private const val PATH_PROBES = "api/v1/probes"
-private const val PATH_TICKET = "api/v1/shell/ticket"
+private const val PATH_PROBES = ApiPaths.PATH_PROBES
+private const val PATH_TICKET = ApiPaths.PATH_SHELL_TICKET
 private const val CANCEL = "取消"
 private val NAME_RE = Regex("^[a-z0-9][a-z0-9-]{0,31}$")
 

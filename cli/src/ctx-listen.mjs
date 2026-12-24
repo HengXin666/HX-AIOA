@@ -2,9 +2,10 @@
 import { spawn } from "node:child_process";
 import { ApiError, call, headers } from "./http.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
+import { PATH_CTX, PATH_CTX_WORKING } from "./paths.gen.mjs";
 
-export const PATH_CTX = "/api/v1/ctx";
-export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
+export { PATH_CTX };
+export { PATH_CTX_WORKING };
 const PATH_LISTEN = "/listen";
 const DEFAULT_WAIT_S = 25;
 const EXIT_TIMEOUT = 2;

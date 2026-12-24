@@ -10,7 +10,7 @@ data class ReceiptTotals(val receipts: Int, val turns: Int, val savedMs: Long, v
 
 object ReceiptStats {
     // 同协议 PATH_RECEIPT_STATS (相对服务端根)
-    const val PATH = "api/v1/receipts/stats"
+    const val PATH = ApiPaths.PATH_RECEIPT_STATS
     const val TITLE = "回执监听"
     // 同 Web ReceiptStats.tsx EMPTY / NOTE
     const val EMPTY = "近 3 天没有应回执的桥接回合, 也没有挂着的订阅。"

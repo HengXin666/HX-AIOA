@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.hxoa
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.ui.clipWrite
 import android.content.Context
 import com.hengxin.aioa.net.Api
@@ -10,7 +11,7 @@ import org.json.JSONObject
 
 // hxoa 管理 (内置插件 hengxin666.hxoa, #104) 的数据与接口。接口见 docs/api/hxoa.md
 
-internal const val HXOA_PATH = "api/v1/hxoa"
+internal const val HXOA_PATH = ApiPaths.PATH_HXOA
 // 本机两层缓存的键: 接入列表, 每台的状态
 internal const val CACHE_CONNS = "hxoa:conns"
 internal fun cacheState(id: String) = "hxoa:state:$id"

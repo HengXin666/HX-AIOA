@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.kitClickable
 import com.hengxin.aioa.kit.KitEntityHead
 import com.hengxin.aioa.kit.KitEntitySize
@@ -60,7 +61,7 @@ data class SenderInfo(
 
 object Senders {
     private val metas = mutableStateMapOf<String, SenderInfo>()
-    const val PATH = "api/v1/senders"
+    const val PATH = ApiPaths.PATH_SENDERS
     const val CACHE = "senders"
     const val TOPIC = "senders"
 
