@@ -211,13 +211,17 @@
    {
     "t": "bars",
     "labels": [
-     "026-1"
+     "12-03",
+     "12-09",
+     "12-15"
     ],
     "series": [
      {
       "label": "计入额度的分钟",
       "values": [
-       1290
+       420,
+       260,
+       610
       ]
      }
     ]
@@ -461,6 +465,8 @@
       "id": "a1",
       "title": "推送 3 个提交到 main",
       "subtitle": "HX-AIOA",
+      "value": "15:40",
+      "tone": "muted",
       "time": {
        "at": 1798098000000,
        "fmt": "ago"
@@ -476,6 +482,8 @@
       "id": "a2",
       "title": "PR #88 已合并",
       "subtitle": "HX-UI",
+      "value": "14:30",
+      "tone": "muted",
       "time": {
        "at": 1798093800000,
        "fmt": "ago"
@@ -491,6 +499,8 @@
       "id": "a3",
       "title": "Issue #1361 打开",
       "subtitle": "HX-AIOA",
+      "value": "14:00",
+      "tone": "muted",
       "time": {
        "at": 1798092000000,
        "fmt": "ago"
@@ -506,6 +516,8 @@
       "id": "b0",
       "title": "推送 1 个提交到 main",
       "subtitle": "HX-Home",
+      "value": "13:00",
+      "tone": "muted",
       "time": {
        "at": 1798088400000,
        "fmt": "ago"
@@ -521,6 +533,8 @@
       "id": "b1",
       "title": "推送 2 个提交到 main",
       "subtitle": "HX-Home",
+      "value": "12:00",
+      "tone": "muted",
       "time": {
        "at": 1798084800000,
        "fmt": "ago"

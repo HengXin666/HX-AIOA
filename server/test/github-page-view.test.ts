@@ -7,12 +7,13 @@ import { PICK_VIEW, pickView, track } from "../src/github/pick-view";
 import { QUOTA_ROWS, QUOTA_VIEW, quotaView, resetIn } from "../src/github/quota-view";
 import { PICK_HREF, PICK_MOUNT, REPOS_MAX, REPOS_VIEW, REPO_HREF, reposView } from "../src/github/repos-view";
 import type { GithubService } from "../src/github/service";
-import { TODAY_ROWS, TODAY_VIEW, todayStart, todayView, zoneMinutes } from "../src/github/today-view";
+import { TODAY_ROWS, TODAY_VIEW, clockOf, todayStart, todayView, zoneMinutes } from "../src/github/today-view";
 import { expectView } from "./expect-view";
 
 // #1361: GitHub 页最后一块手写区 (仓库列表 + CI, Actions 额度, 选择仓库, 铃铛总览卡) 改由服务端出; 样例 JSON 给 Web ?mock=github-page 与安卓 PluginViewGhPageTest 截图
 const FX_URL = new URL("../../protocol/fixtures/plugin-view/github-page.json", import.meta.url);
 const NOW = Date.UTC(2026, 11, 24, 8);
+const TZ = "Asia/Shanghai";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const GH = "HengXin666";
@@ -27,7 +28,7 @@ const REPOS: GithubReposResult = {
     repo("t3code", { fork: true, parent: "pingdotgg/t3code", lastPush: { at: NOW - 9 * 24 * HOUR, by: GH, branch: "dev", commits: 1 } }),
   ],
 };
-const usage = (repoName: string, quantity: number, day: number) => ({ date: `Thu 2026-12-${String(day).padStart(2, "0")} 12:00 AM UTC (UTC+00:00)`, product: "actions", sku: "Actions Linux", quantity, unitType: "Minutes", netAmount: 0, repositoryName: repoName });
+const usage = (repoName: string, quantity: number, day: number) => ({ date: `2026-12-${String(day).padStart(2, "0")}T00:00:00Z`, product: "actions", sku: "Actions Linux", quantity, unitType: "Minutes", netAmount: 0, repositoryName: repoName });
 const QUOTA = githubQuotaOf({
   login: GH,
   now: NOW,
@@ -141,7 +142,7 @@ test("选择仓库: 每个仓库一行开关, 已关注的开着; 拨开关改�
 });
 
 test("今天: 提交 / 推送 / 开放 PR / 最新 CI 一排, 今天的动态至多 5 行; 主人时区的今天零点", () => {
-  const v = todayView(ACT, REPOS);
+  const v = todayView(ACT, REPOS, TZ);
   expectView(v, { slot: "overview.card" });
   assert.equal(v.title, `今天, @${GH}`);
   const s = v.nodes[0]!;
@@ -149,10 +150,13 @@ test("今天: 提交 / 推送 / 开放 PR / 最新 CI 一排, 今天的动态至
   assert.deepEqual(s.items.map((c) => [c.label, c.value, c.tone]), [["今天提交", "11", "primary"], ["推送", "5", undefined], ["开放 PR", "4", undefined], ["最新 CI", "运行中", "primary"]]);
   assert.equal(rowsOf(v).length, TODAY_ROWS);
   assert.equal(rowsOf(v)[0]!.title, "推送 3 个提交到 main");
-  const quiet = todayView({ ...ACT, items: [] }, REPOS);
+  // 行尾是主人时区的 时:分 (没有值的行两端会画成 "-")
+  assert.deepEqual(rowsOf(v).map((r) => r.value), rowsOf(v).map((r) => clockOf(TZ, r.time!.at)));
+  assert.match(rowsOf(v)[0]!.value!, /^\d{2}:\d{2}$/);
+  const quiet = todayView({ ...ACT, items: [] }, REPOS, TZ);
   expectView(quiet, { slot: "overview.card" });
   assert.ok(quiet.nodes[1]!.t === "empty");
-  expectView(todayView({ ...ACT, items: [] }, { synced: false, repos: [] }), { slot: "overview.card" });
+  expectView(todayView({ ...ACT, items: [] }, { synced: false, repos: [] }, TZ), { slot: "overview.card" });
   assert.equal(zoneMinutes("Asia/Shanghai", NOW), 480);
   assert.equal(todayStart("Asia/Shanghai", NOW), Date.UTC(2026, 11, 23, 16));
   assert.equal(todayStart("UTC", NOW), Date.UTC(2026, 11, 24));
@@ -183,7 +187,7 @@ test("样例 JSON 与单测同出 (GH_FX=1 重新生成)", () => {
     repos: reposView(REPOS, true),
     quota: quotaView(QUOTA, NOW),
     pick: pickView(AVAILABLE),
-    today: todayView(ACT, REPOS),
+    today: todayView(ACT, REPOS, TZ),
   };
   if (process.env.GH_FX) writeFileSync(FX_URL, `${JSON.stringify(fx, null, 1)}\n`);
   const saved = JSON.parse(readFileSync(FX_URL, "utf8")) as Record<string, unknown>;
