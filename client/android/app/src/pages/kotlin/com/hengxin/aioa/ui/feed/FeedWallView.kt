@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.feed
 
 import androidx.compose.foundation.background
+import com.hengxin.hxui.slab
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.Chip
 import com.hengxin.hxui.KitChips
-import com.hengxin.hxui.Hairline
 import com.hengxin.hxui.KitQuiet
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.page
@@ -51,12 +52,16 @@ private val MODES = listOf(TabItem(FEED_TO_FEED, FEED_TO_FEED), TabItem(FEED_TO_
 /** 频道行右边的两个筛选 (同 Web FEED_PICKS): 收藏的, 点开看过的。 */
 enum class FeedPick(val label: String) { FAV("收藏"), SEEN("看过") }
 
+private val ROW_SHAPE = RoundedCornerShape(12.dp)
+private val ROW_GAP_X = 10.dp
+private val ROW_GAP_Y = 4.dp
+
 /** 封面画哪种 (同 Web feedCoverKind): 图 > 走势 > 大字; 图取不到时由 KitCoverImage 退回大字。 */
 enum class FeedCoverKind { IMAGE, TREND, TEXT }
 
 fun feedCoverKind(it: FeedItem): FeedCoverKind = when {
     it.cover != null -> FeedCoverKind.IMAGE
-    it.series != null -> FeedCoverKind.TREND
+    com.hengxin.aioa.proto.FeedDeep.drawable(it.series) -> FeedCoverKind.TREND
     else -> FeedCoverKind.TEXT
 }
 
@@ -133,10 +138,13 @@ fun FeedWall(
                 Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 24.dp),
             )
             else LazyColumn(Modifier.fillMaxSize(), list) {
+                // 每行一块实底 (#1151): 琉璃主题页面底透明, 行直接压在壁纸上时字和走势糊进壁纸, 行与行只靠一条发丝线分不开;
+                // kit slab 是列表分组的面 (暗色石墨板, 亮色浅底描边), 块间留缝, 一条一块
                 lazyItems(shown, key = { it.key }) { e ->
-                    if (e.isArticle) FeedArticleRow(e, marks, onTalk = { talkKey = e.key; onOpen(e.key) }) { talkKey = null; onOpen(e.key) }
-                    else FeedRow(e, marks) { talkKey = null; onOpen(e.key) }
-                    Hairline(Modifier.padding(horizontal = 16.dp))
+                    Column(Modifier.padding(horizontal = ROW_GAP_X, vertical = ROW_GAP_Y).fillMaxWidth().slab(ROW_SHAPE)) {
+                        if (e.isArticle) FeedArticleRow(e, marks, onTalk = { talkKey = e.key; onOpen(e.key) }) { talkKey = null; onOpen(e.key) }
+                        else FeedRow(e, marks) { talkKey = null; onOpen(e.key) }
+                    }
                 }
             }
         }

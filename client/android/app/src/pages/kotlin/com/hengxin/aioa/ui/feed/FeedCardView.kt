@@ -129,7 +129,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = gap + 2.dp)) }
         it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.rel != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = gap)) }
         it.todo?.let { s -> FeedTodo(s, alert, Modifier.liuliWash(TAG), Modifier.padding(top = gap + 2.dp)) }
-        it.series?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = gap), pinned = sparkPin) { onOpen(null) } }
+        it.series?.takeIf(FeedDeep::drawable)?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = gap), pinned = sparkPin) { onOpen(null) } }
         // 底部: 站点, 时间, 计数 (拿不到的不画, 计数是次要色) 各是一段, 放不下整段换行, 不截半个时间 (#727); 右下: 深读卡的 "读原文" (去原站), 否则链接 (窄卡里最先让位)
         Row(Modifier.padding(top = gap + 2.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

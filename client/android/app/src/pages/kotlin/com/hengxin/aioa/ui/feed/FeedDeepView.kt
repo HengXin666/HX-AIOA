@@ -1,5 +1,13 @@
 package com.hengxin.aioa.ui.feed
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -138,6 +146,14 @@ private fun SeriesBlock(s: FeedSeries, verdict: FeedVerdict?) {
         s.low?.let { ChartRef(it.value.toFloat(), it.label ?: LOW, KitTone.Success.color()) },
         s.high?.let { ChartRef(it.value.toFloat(), it.label ?: HIGH, KitTone.Danger.color()) },
     )
+    // 横着拖是在图上读数 (#1151): 阅读页左右滑换篇 / 收回会把这一拖抢走, 气泡一闪就跟着页面滑走; 横拖过阈值后图把这一拖留给自己, 竖滑照常滚正文
+    Box(Modifier.fillMaxWidth().keepHorizontalDrag()) {
+        FeedLineChart(s, verdict, refs, text, st, stamps)
+    }
+}
+
+@Composable
+private fun FeedLineChart(s: FeedSeries, verdict: FeedVerdict?, refs: List<ChartRef>, text: (Float) -> String, st: com.hengxin.aioa.proto.FeedSeriesStats, stamps: List<String>?) {
     LineChart(
         s.values.mapIndexed { i, v -> com.hengxin.hxui.Point(FeedDeep.pointName(s.values.size, i, stamps?.getOrNull(i)), v.toFloat()) },
         NO_UNIT,
@@ -148,4 +164,28 @@ private fun SeriesBlock(s: FeedSeries, verdict: FeedVerdict?) {
         endLabel = FeedDeep.valueText(s, st.last),
         color = seriesTone(verdict).color(),
     )
+}
+
+/**
+ * 手指在这块上横着拖 (横向位移先过 touchSlop 且大于竖向) 时把这一拖吃掉, 外层的横滑 (阅读页换篇 / 收回) 不再接手;
+ * 里面的图在吃掉之前已经读到了这次移动, 读数照常跟手。竖向先过阈值就放手, 交给外层滚动; 鼠标不处理 (悬停读数本来就不拖)。
+ */
+internal fun Modifier.keepHorizontalDrag(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.type == PointerType.Mouse) return@awaitEachGesture
+        val slop = viewConfiguration.touchSlop
+        var total = Offset.Zero
+        var mine = false
+        while (true) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            if (!c.pressed) break
+            if (!mine) {
+                total += c.positionChange()
+                if (abs(total.x) > slop && abs(total.x) > abs(total.y)) mine = true
+                else if (abs(total.y) > slop) break
+            }
+            if (mine) c.consume()
+        }
+    }
 }
