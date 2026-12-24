@@ -117,3 +117,36 @@ fun ChatWorkRail(rail: ChatRail, onClick: () -> Unit, modifier: Modifier = Modif
         Box(Modifier.padding(start = 6.dp).size(6.dp).clip(CircleShape).background(if (rail.active != null) c.success else c.border))
     }
 }
+
+private val PILL_H = 40.dp
+private val PILL_FACE = 24.dp
+// 头像之间 12dp: 光环各向外 4dp, 并排时环与环之间还留 4dp, 不叠 (同 Web gap-3)
+private val PILL_FACE_GAP = 12.dp
+private const val PILL_MAX_FACES = 3
+
+/** 工作中胶囊的一个头像: seed 是选二次元头像的种子, face 是画法, running 是它的光环转不转。 */
+@Immutable
+data class ChatPillFace(val seed: String, val face: Face, val running: Boolean)
+
+/**
+ * 工作中胶囊 (#773 #1147, 同 Web ChatAgentRail 的胶囊): 输入框左上角一颗圆胶囊, 宽随内容; 至多 3 个头像各自套转动光环 (KitOrbit), 头像并排不叠,
+ * 多的写 +N, 后接 label ("名字 工作中" / "N 个 Agent 工作中"), 放不下时截断。点开由调用方弹出逐个 Agent 的弹层。
+ */
+@Composable
+fun ChatWorkPill(faces: List<ChatPillFace>, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (faces.isEmpty()) return
+    val c = Aioa.colors
+    Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, top = 4.dp, bottom = 6.dp)) {
+        Row(
+            modifier.height(PILL_H).slab(RoundedCornerShape(percent = 50)).pointerTap(onClick).padding(start = 8.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PILL_FACE_GAP), verticalAlignment = Alignment.CenterVertically) {
+                faces.take(PILL_MAX_FACES).forEach { f -> KitOrbit(f.running) { KitAvatar(f.seed, PILL_FACE, f.face) } }
+            }
+            if (faces.size > PILL_MAX_FACES) Text("+${faces.size - PILL_MAX_FACES}", c.textSecondary, 12)
+            Text(label, c.text, 12, Modifier.weight(1f, fill = false), maxLines = 1)
+        }
+    }
+}

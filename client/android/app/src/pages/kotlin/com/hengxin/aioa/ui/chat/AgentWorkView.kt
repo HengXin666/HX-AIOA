@@ -15,15 +15,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.ChatPillFace
+import com.hengxin.aioa.kit.ChatWorkPill
+import com.hengxin.aioa.kit.KitOrbit
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.proto.AgentFace
 import com.hengxin.aioa.proto.AgentTodo
 import com.hengxin.aioa.proto.AgentWork
 import com.hengxin.aioa.proto.AgentWorks
 import com.hengxin.aioa.proto.FaceTag
-import com.hengxin.aioa.ui.groupinfo.faceBrand
+import com.hengxin.aioa.ui.groupinfo.agentKitFace
+import com.hengxin.aioa.ui.groupinfo.agentSeed
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
@@ -64,8 +68,20 @@ private val TODO_ROW_GAP = 4.dp
 /** 胶囊里的一个 Agent: text 是在线状态的一行 ("名字: 此刻动态" / "名字 工作中", 只有卡时为空), work 是它在本群做的活, running 是此刻在干活。 */
 data class WorkPillRow(val id: String, val name: String, val text: String, val work: AgentWork?, val running: Boolean, val face: AgentFace = AgentFace())
 
-/** 胶囊上那一行字: 有在线动态写动态, 只有卡的写 "名字 状态词"。 */
-fun workPillText(rows: List<WorkPillRow>): String = rows.joinToString(" · ") { r -> r.text.ifEmpty { "${r.name} ${r.work?.state?.text ?: TITLE}" } }
+/** 胶囊上那一行字 (同 Web ChatAgentRail): 一个写 "名字 工作中", 多个写 "N 个 Agent 工作中"; 各自在做什么在弹层里。 */
+fun workPillLabel(rows: List<WorkPillRow>): String = if (rows.size == 1) "${rows[0].name} $TITLE" else "${rows.size} 个 Agent $TITLE"
+
+/** 一个 Agent 的头像: 种子与画法同消息里 (agentKitFace / agentSeed, #1147)。 */
+@Composable
+private fun WorkFace(r: WorkPillRow, size: Dp, photo: @Composable (String?) -> ImageBitmap?) =
+    KitAvatar(agentSeed(r.face, r.id), size, agentKitFace(r.face, photo(r.face.avatar)))
+
+/** 输入框上方的工作中胶囊 (切点 ui.chat.work.pill 的入口, 同 Web ChatAgentRail): 头像各自套光环, 点开是 WorkPillView 弹层。 */
+@Composable
+fun WorkPill(rows: List<WorkPillRow>, onClick: () -> Unit, photo: @Composable (String?) -> ImageBitmap? = { null }) {
+    val faces = rows.map { r -> ChatPillFace(agentSeed(r.face, r.id), agentKitFace(r.face, photo(r.face.avatar)), r.running) }
+    ChatWorkPill(faces, workPillLabel(rows), onClick)
+}
 
 private fun toneOf(t: FaceTag): KitTone = KitTone.entries.firstOrNull { it.key == t.tone } ?: KitTone.Default
 
@@ -141,7 +157,7 @@ fun WorkPillView(rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, onCl
                     KitRow(
                         r.name, if (w == null) AgentWorks.railSub(r.text.removePrefix(r.name).trimStart(':', '：', ' ')) else "",
                         subLines = 2, tags = listOfNotNull(w?.let(::workTag)),
-                        lead = { KitAvatar(r.id, FACE, Face.Agent(faceBrand(r.face), photo(r.face.avatar))) },
+                        lead = { KitOrbit(r.running) { WorkFace(r, FACE, photo) } },
                         end = if (open == null) null else ({ Icon(CHEVRON, Aioa.colors.textSecondary, CHEVRON_SIZE) }),
                         below = detail,
                         onClick = open,
