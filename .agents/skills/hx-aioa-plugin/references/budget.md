@@ -33,7 +33,8 @@
 - `cron`: 5 段 cron, 估每天触发次数 (只看分和时, 上界)。
 - `agentPoll`: 0 表示 Agent 用长连, 否则不小于 60 秒。
 - `requestsPerDay`: 自报的其它请求 (客户端调接口, webhook 等), 非负整数。
+- `viewPoll` (#1189): `{ "everySec": 60, "why": "上游没有推送接口" }`, 界面确要定时重取才写。不写时宿主丢掉界面的 `refresh.everySec` (服务端日志记一行告警); 写了取声明与界面值较慢的。市场插件不小于 60 秒。首选 `refresh: { data: true }` + 服务端推 `pdata_sync` (写入点调 `pushPData`), 按时刻推进的用 `ctx.timers` 在下一个变化时刻推一次。
 
-估算 (`dailyRequests`) = cron 每天次数 + Agent 轮次 x 3 + `requestsPerDay`; Agent 周期取 `agentPoll` 与 `agent.interval` 里较短的正数。全部插件合计超过 5 万 (`PLUGIN_DAILY_BUDGET`, 额度一半) 时放行与市场 CI 都拒绝 (`budget` 冲突)。市场 CI 按市场里全部插件算, 服务端放行按白名单算。
+估算 (`dailyRequests`) = cron 每天次数 + Agent 轮次 x 3 + 界面定时重取 `ceil(3600 / viewPoll.everySec)` (按每天可见一小时) + `requestsPerDay`; Agent 周期取 `agentPoll` 与 `agent.interval` 里较短的正数。全部插件合计超过 5 万 (`PLUGIN_DAILY_BUDGET`, 额度一半) 时放行与市场 CI 都拒绝 (`budget` 冲突)。市场 CI 按市场里全部插件算, 服务端放行按白名单算。
 
 估算是自报的, 没有机制保证与代码一致: 写服务端插件时按真实的 cron, webhook 量与客户端调用量填, 审查时核对。估算不含行写入, 写库多的插件在 PR 里另外说明每天大约写多少行。

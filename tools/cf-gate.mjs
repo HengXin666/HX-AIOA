@@ -299,6 +299,7 @@ function selfTest() {
   const poll = run("web-poll.diff");
   expect("Web 加 setInterval 轮询: 触发", poll.triggered, true);
   expect("Web 加 setInterval 轮询: 标出轮询", ids(poll), "interval-poll");
+  expect("插件界面加 everySec 定时重取: 标出 (#1189)", ids(run("plugin-view-poll.diff")), "view-poll");
   expect("安卓断线立刻重连: 标出没退避", ids(run("android-reconnect.diff")), "reconnect-no-backoff");
   expect("安卓断线重连带退避: 不标", ids(run("android-reconnect-backoff.diff")), "");
   expect("wrangler 新 cron: 触发并标出", ids(run("wrangler-cron.diff")), "cron");

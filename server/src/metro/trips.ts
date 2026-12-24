@@ -143,7 +143,8 @@ export function render(net: Network, t: Trip, now: number): { title: string; tex
 
 /**
  * 下一个该看一眼的时刻: 出发前是出门时刻 (响一次) 与第一班开走 (往后滚一班);
- * 之后是上车, 每个换乘站, 快到, 到达; 都过了返回 null。
+ * 之后是上车, 每个换乘站, 沿途每站, 快到, 到达; 都过了返回 null。
+ * 沿途每站也排一次, 界面与常驻通知的 "到哪站" 靠它推进, 不靠客户端定时拉 (#1189)。
  */
 export function nextTick(t: Trip, now: number): number | null {
   const board = boardAt(t);
@@ -154,6 +155,7 @@ export function nextTick(t: Trip, now: number): number | null {
   }
   const end = eta(t);
   const xfers = t.plan.legs.slice(1).map((l) => l.board + t.shift - MIN_MS);
-  const marks = [board, ...xfers, end - ARRIVE_AHEAD_MS, end + ARRIVE_AHEAD_MS].filter((x) => x > now + SEC);
+  const stops = t.times.slice(1).map((x) => x + t.shift);
+  const marks = [board, ...xfers, ...stops, end - ARRIVE_AHEAD_MS, end + ARRIVE_AHEAD_MS].filter((x) => x > now + SEC);
   return marks.length ? Math.min(...marks) : null;
 }

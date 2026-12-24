@@ -1,5 +1,6 @@
 import type { PluginManifest } from "./plugin";
-import { AGENT_ROUND_REQUESTS, DAY_S, EXT_POINTS, cardOf, isExtPoint, type Contribution, type ExtPoint } from "./plugin-v2";
+import { AGENT_ROUND_REQUESTS, DAY_S, EXT_POINTS, VIEW_POLL_VISIBLE_S, cardOf, isExtPoint, type Contribution, type ExtPoint, type PluginBudget } from "./plugin-v2";
+import type { PluginView } from "./plugin-view";
 import { satisfies } from "./semver";
 
 // 静态冲突检测: 清单里能算出来的全部在这里算, 市场 CI 与服务端放行时共用
@@ -29,14 +30,29 @@ export function cronPerDay(cron: string): number {
 }
 
 /**
- * 一个插件每天估算的请求数: cron + Agent 轮次 x 每轮请求 + 自报的其他请求。
+ * 一个插件每天估算的请求数: cron + Agent 轮次 x 每轮请求 + 界面定时重取 (按每天可见一小时) + 自报的其他请求。
  * Agent 周期取 agentPoll 与 agent.interval 里较短的正数, 写 agentPoll: 0 也盖不掉 interval。
  */
 export function dailyRequests(m: PluginManifest): number {
   const b = m.budget ?? {};
   const periods = [b.agentPoll ?? 0, m.agent?.interval ?? 0].filter((x) => x > 0);
   const rounds = periods.length ? Math.ceil(DAY_S / Math.min(...periods)) : 0;
-  return (b.cron ? cronPerDay(b.cron) : 0) + rounds * AGENT_ROUND_REQUESTS + (b.requestsPerDay ?? 0);
+  const views = b.viewPoll ? Math.ceil(VIEW_POLL_VISIBLE_S / b.viewPoll.everySec) : 0;
+  return (b.cron ? cronPerDay(b.cron) : 0) + rounds * AGENT_ROUND_REQUESTS + views + (b.requestsPerDay ?? 0);
+}
+
+/**
+ * 界面定时重取只认清单 budget.viewPoll (#1189): 没声明就丢掉 refresh.everySec 并回一句告警, 声明了取两者较慢的;
+ * refresh.data (数据变了推送重取) 照常保留。
+ */
+export function gateViewPoll(budget: PluginBudget | undefined, v: PluginView): { view: PluginView; warn?: string } {
+  const every = v.refresh?.everySec;
+  if (every === undefined) return { view: v };
+  const { everySec: _drop, ...rest } = v.refresh!;
+  const decl = budget?.viewPoll?.everySec;
+  if (decl !== undefined) return { view: { ...v, refresh: { ...rest, everySec: Math.max(decl, every) } } };
+  const { refresh: _r, ...bare } = v;
+  return { view: Object.keys(rest).length ? { ...bare, refresh: rest } : bare, warn: `界面写了 refresh.everySec: ${every}, 清单没声明 budget.viewPoll, 已忽略 (改用 refresh.data 推送)` };
 }
 
 type Entry = { plugin: string; c: Contribution };

@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 只在 debug 包: 链接实测演示页 (#1211), tools/link-shot.sh 在模拟器上 am start 它 -->
+<!-- 只在 debug 包里, 给模拟器上的改前改后实测用, release 包没有: 通知演示入口 (#1208), 链接演示页 (#1211) -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <receiver
+            android:name=".link.NotifyShotReceiver"
+            android:exported="true"
+            android:process=":link">
+            <intent-filter>
+                <action android:name="com.hengxin.aioa.debug.NOTIFY_SHOT" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".debug.LinkShotActivity"
             android:exported="true" />

@@ -96,12 +96,21 @@ object Constants {
     const val GROUP_ALERT = "com.hengxin.aioa.group.ALERT"
     const val GROUP_AGENT = "com.hengxin.aioa.group.AGENT"
     const val GROUP_EVENT = "com.hengxin.aioa.group.EVENT"
+    const val GROUP_PLUGIN = "com.hengxin.aioa.group.PLUGIN"
     val VIBRATE_PATTERN = longArrayOf(0, 250, 150, 250)
 
     const val HISTORY_PAGE = 300
     // 与 protocol TYPING_THROTTLE_MS 一致: 输入期间最多每 4 秒报一次 "正在输入"
     const val TYPING_THROTTLE_MS = 4000L
-    const val NOTIFY_MAX_LINES = 6
+    // 会话通知展开后最多列几条 (#1208)
+    const val NOTIFY_MAX_LINES = 3
+    // 同一会话弹过横幅后, 这么久内再来不 @ 我的消息只静默更新 (#1208)
+    const val NOTIFY_REALERT_MS = 60_000L
+    // 进行中的插件卡兜底超时 (#1208): 结束态没收到也不会永远挂着; 带倒计时的到点后再留一会
+    const val LIVE_TIMEOUT_MS = 2 * 3_600_000L
+    const val LIVE_AFTER_UNTIL_MS = 10 * 60_000L
+    // 通知按钮 "正在提交" 的兜底超时 (#1208): 进程被杀或请求挂住时自己消失
+    const val NOTIFY_SENDING_TIMEOUT_MS = 60_000L
     // 通知里回复后等服务端回执的时长, 过了就在通知里写明没发出去 (#322)
     const val NOTIFY_REPLY_WAIT_MS = 15_000L
     const val TIME_GAP_MS = 5 * 60_000L
@@ -248,6 +257,7 @@ object Constants {
     const val ACTION_INSTALL_RESULT = "com.hengxin.aioa.INSTALL_RESULT"
     const val ACTION_AGENT_ACT = "com.hengxin.aioa.AGENT_ACT"
     const val ACTION_NOTICE_ACT = "com.hengxin.aioa.NOTICE_ACT"
+    const val ACTION_NOTICE_DISMISS = "com.hengxin.aioa.NOTICE_DISMISS"
     const val ACTION_NOTICE_ALARM = "com.hengxin.aioa.NOTICE_ALARM"
     // 消息通知上的回复与标为已读 (#322); 回复输入框的字段名
     const val ACTION_MSG_REPLY = "com.hengxin.aioa.MSG_REPLY"

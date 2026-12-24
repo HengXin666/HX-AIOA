@@ -26,7 +26,11 @@ function fakeCtx() {
   const timers = new Map<string, number>();
   const notes: PluginNotice[] = [];
   const senses: (SenseSpec | null)[] = [];
+  // pdata_sync 推给界面连接 (这里没有连接), 同时发内核事件: 记下事件即可核对推了几次
+  const syncs: { plugin: string; coll: string; rev?: number }[] = [];
+  const core = { users: { ownerId: () => U }, sockets: { clients: () => [] }, l2a: { publish: (_u: string, _ev: string, p: { plugin: string; coll: string }) => void syncs.push(p) } };
   const ctx = {
+    core: () => core,
     id: METRO_PLUGIN,
     settings: () => ({}),
     table: (n: string) => `p_metro_${n}`,
@@ -35,7 +39,7 @@ function fakeCtx() {
     sense: async (_u: string, spec: SenseSpec | null) => void senses.push(spec),
   };
   const store = new MetroStore(memSql(), { routes: "p_metro_routes", trip: "p_metro_trip", fix: "p_metro_fix", end: "p_metro_end" });
-  return { svc: new MetroService(ctx as never, store), timers, notes, senses };
+  return { svc: new MetroService(ctx as never, store), timers, notes, senses, syncs };
 }
 
 test("地铁: 线网能按站名找站, 写错给提示", () => {
@@ -245,4 +249,34 @@ test("地铁: 一条路线来回用 上一趟到了 B 下一趟从 B 回; 没有
   // 步行时间可改
   assert.deepEqual([svc.editWalk(U, r.id, { wa: 12 }).wa, svc.store.route(U, r.id)!.wb], [12, 5]);
   assert.throws(() => svc.editWalk(U, r.id, { wa: -1 }), /步行时间/);
+});
+
+test("地铁: 插件页与总览卡片不定时拉 (#1189), 只带 refresh.data; 等车倒计时交给客户端走", async () => {
+  const { svc } = fakeCtx();
+  for (const v of [renderPage(svc, U, WED_8), renderGlance(svc, U, WED_8)]) assert.deepEqual(v.refresh, { data: true }, "空态也不拉");
+  await svc.start(U, { from: "车公庙", to: "深圳北站" }, WED_8);
+  for (const v of [renderPage(svc, U, WED_8), renderGlance(svc, U, WED_8)]) assert.deepEqual(v.refresh, { data: true });
+  const rows = JSON.stringify(renderPage(svc, U, WED_8).nodes);
+  assert.match(rows, /"fmt":"in"/);
+  assert.doesNotMatch(rows, /分钟后/);
+});
+
+test("地铁: 路线与行程变了推 pdata_sync; 车上按闹钟逐站推进, 每次响都推一次并排下一站", async () => {
+  const { svc, timers, syncs } = fakeCtx();
+  const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站" }, WED_8);
+  assert.equal(syncs.length, 1);
+  assert.deepEqual({ ...syncs[0], rev: 0 }, { plugin: METRO_PLUGIN, coll: "trip", rev: 0 });
+  await svc.start(U, { route: r.id, dir: "ab" }, WED_8);
+  const t = (await svc.board(U, WED_8 + 5 * MIN))!;
+  const n = syncs.length;
+  const tick = `metro:tick:${U}`;
+  const stops = t.times.slice(1).map((x) => x + t.shift).filter((x) => x > WED_8 + 5 * MIN + 1000);
+  assert.equal(timers.get(tick), Math.min(stops[0]!, t.plan.arrive - 2 * MIN), "下一次闹钟是下一站 (或快到)");
+  const at1 = timers.get(tick)!;
+  await svc.onTimer(tick, at1);
+  assert.ok(syncs.length > n, "闹钟响了推一次");
+  assert.ok(timers.get(tick)! > at1, "排了下一次");
+  await svc.stop(U);
+  assert.equal(svc.trip(U), null);
+  assert.ok(syncs.length > n + 1, "结束也推");
 });
