@@ -74,7 +74,8 @@ export async function issueOverviewToken(hub: HxoaHub, uid: string, now = Date.n
     .bases()
     .filter((c) => hub.push.get(c.id)?.ov === 1)
     .map((c) => ({ conn: c.id, name: c.name, base: c.base.replace(/\/+$/, "") }));
-  return signFor(hub, uid, ["*"], hosts, OVERVIEW_TOKEN_TTL_S, now);
+  // 主人的令牌带 audit: 浏览器拿它到 hxoad 直连读令牌事件审计 (#1355)
+  return signFor(hub, uid, ["*"], hosts, OVERVIEW_TOKEN_TTL_S, now, hosts.map((h) => h.conn));
 }
 
 /**
@@ -95,11 +96,11 @@ export function overviewTokenForAgent(hub: HxoaHub, grantId: string, list: Agent
   return signFor(hub, `ctx:${grantId}`, spaces, hosts, OVERVIEW_CTX_TOKEN_TTL_S, now);
 }
 
-async function signFor(hub: HxoaHub, acct: string, spaces: string[], hosts: OverviewHost[], ttl: number, now: number): Promise<OverviewTokenReply> {
+async function signFor(hub: HxoaHub, acct: string, spaces: string[], hosts: OverviewHost[], ttl: number, now: number, audit?: string[]): Promise<OverviewTokenReply> {
   const iat = Math.floor(now / 1000);
   const exp = iat + ttl;
   const jti = b64url(crypto.getRandomValues(new Uint8Array(12)));
-  const claims: OverviewClaims = { v: 1, acct, spaces, hosts: [...new Set(hosts.map((h) => hostOf(h.base)).filter(Boolean))], iat, exp, jti };
+  const claims: OverviewClaims = { v: 1, acct, spaces, hosts: [...new Set(hosts.map((h) => hostOf(h.base)).filter(Boolean))], ...(audit ? { audit } : {}), iat, exp, jti };
   return { token: await hub.ovKeys.sign(claims), exp: exp * 1000, hosts };
 }
 

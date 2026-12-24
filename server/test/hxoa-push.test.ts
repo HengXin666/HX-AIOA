@@ -147,7 +147,9 @@ test("重放: 同一心跳再来, 更早的, 离服务端时间超过 5 分钟�
   assert.deepEqual((await t.send(beat(T0 + 60_000), T0 + 60_000 + 301_000)).body, { ok: true, ignored: "replay" }, "旧请求体隔很久再投");
   assert.deepEqual((await t.send(tokenEv(T0, "connected"))).body, { ok: true });
   assert.deepEqual((await t.send(tokenEv(T0, "connected"), T0 + 5000)).body, { ok: true, ignored: "replay" });
-  assert.equal((await t.audit("u_pa")).body.events.length, 1);
+  assert.deepEqual((await t.send(tokenEv(T0 + 1000, "connected"), T0 + 1000 + 301_000)).body, { ok: true, ignored: "replay" }, "令牌事件同样挡离服务端太远的");
+  // #1355: 令牌事件不再落库, 去重只在内存
+  assert.equal((await t.audit("u_pa")).body.events.length, 0);
 });
 
 test("推送新鲜时读状态用推送, 不打 hxoad; 名单取最近一次轮询; 令牌事件改名单与在线", async () => {
@@ -208,10 +210,17 @@ test("老 hxoad 没有推送接口: 登记记 old, 照旧轮询; 删掉最后一
   assert.equal((await t.send(beat(Date.now()), Date.now(), { secret: "x".repeat(64) })).status, 404, "关了以后不再收");
 });
 
-test("审计: 新的在前, 分页; 只有接入主人能读, 别人 404, Agent 的 key 403; 删账号一起清", async () => {
+test("审计 (冻结表, #1355): 推送不再记; 之前的历史新的在前, 分页; 只有接入主人能读, 别人 404, Agent 的 key 403; 删账号一起清", async () => {
   const t = await setup();
-  for (const [i, ev] of ["created", "connected", "bye", "offline", "deleted"].entries()) await t.send(tokenEv(T0 + i * 1000, ev), T0 + i * 1000);
+  for (const [i, ev] of ["created", "connected", "bye", "offline", "deleted"].entries()) assert.deepEqual((await t.send(tokenEv(T0 + i * 1000, ev), T0 + i * 1000)).body, { ok: true });
+  const n = () => (t.sql.exec("SELECT COUNT(*) AS n FROM hxoa_push_audit").toArray()[0] as { n: number }).n;
+  assert.equal(n(), 0, "推送不写审计表");
+  // 模拟 #1355 前留下的历史
+  for (const [i, ev] of ["created", "connected", "bye", "offline", "deleted"].entries())
+    t.sql.exec("INSERT INTO hxoa_push_audit (conn, u, at, got, event, tok, label, ws, ws_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", t.conn, "u_pa", T0 + i * 1000, T0 + i * 1000, ev, "c3d4", "hark", "a1b2", "HX-AIOA", "203.0.113.7");
   const p1 = await t.audit("u_pa", "?limit=2");
+  assert.equal(p1.status, 200);
+  assert.deepEqual([p1.body.frozen, p1.body.direct], [true, "/v1/overview/audit"]);
   assert.deepEqual(p1.body.events.map((e) => e.event), ["deleted", "offline"]);
   assert.equal(p1.body.more, true);
   assert.deepEqual([p1.body.events[0]!.tok, p1.body.events[0]!.label, p1.body.events[0]!.ip, p1.body.events[0]!.wsName], ["c3d4", "hark", "203.0.113.7", "HX-AIOA"]);
@@ -262,7 +271,7 @@ test("总览令牌 (#1115 P2): 登记推送时把 Ed25519 公钥与来源交给 
   const [p, body, sig] = r.token.split(".");
   assert.equal(p, "hxov1");
   const claims = JSON.parse(Buffer.from(body ?? "", "base64url").toString());
-  assert.deepEqual({ ...claims, jti: "x" }, { v: 1, acct: "u_pa", spaces: ["*"], hosts: ["h.example"], iat: T0 / 1000, exp: T0 / 1000 + 86_400, jti: "x" });
+  assert.deepEqual({ ...claims, jti: "x" }, { v: 1, acct: "u_pa", spaces: ["*"], hosts: ["h.example"], audit: [t.conn], iat: T0 / 1000, exp: T0 / 1000 + 86_400, jti: "x" });
   const { createPublicKey, verify } = await import("node:crypto");
   const key = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(pub, "base64")]), format: "der", type: "spki" });
   assert.ok(verify(null, Buffer.from(`hxov1.${body}`), key, Buffer.from(sig ?? "", "base64url")));

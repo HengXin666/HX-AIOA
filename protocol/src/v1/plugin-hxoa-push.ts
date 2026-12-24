@@ -3,8 +3,10 @@ import { PROGRESS_STEP_ITEM_MAX } from "./progress-card";
 
 // hxoad 外推 (#612 P10, hxoa 侧 HengXin666/hxoa#28): 心跳每分钟一次, 令牌有变化时推事件; 请求体用登记时给的密钥签 HMAC-SHA256
 export const PATH_HXOA_PUSH = `${API_V1}/hxoa/{id}/push`;
-// 令牌事件审计 (接入主人读), 界面后做
+// 令牌事件审计 (接入主人读), 界面后做; #1355 起 Hub 不再记, 这里只回冻结表里之前的历史
 export const PATH_HXOA_AUDIT = `${API_V1}/hxoa/{id}/audit`;
+// hxoad 直连读令牌事件审计 (#1355): GET ?conn=&before=&limit=, Bearer 总览令牌且其 audit 声明列了 conn; 回 { events: HxoaAuditEvent[], more }
+export const HXOAD_AUDIT_PATH = "/v1/overview/audit";
 export const HXOA_PUSH_SIG_HEADER = "X-Hxoa-Signature";
 export const HXOA_PUSH_EVENT_HEADER = "X-Hxoa-Event";
 export const HXOA_PUSH_SIG_PREFIX = "sha256=";
@@ -37,7 +39,8 @@ export function presenceOf(beatAt: number | undefined, now: number): HxoaPresenc
 
 export type HxoaAuditEvent = { id: number; at: number; got: number; event: HxoaTokenEventKind; tok: string; label: string; ws?: string; wsName?: string; ip?: string };
 export type HxoaPushInfo = { state: HxoaPushState | "off"; tried?: number; error?: string; beatAt?: number; presence: HxoaPresence };
-export type HxoaAudit = { push: HxoaPushInfo; events: HxoaAuditEvent[]; more: boolean };
+// frozen: events 是 #1355 前的历史 (Hub 不再记); direct: 之后的到 hxoad 这个路径直连读
+export type HxoaAudit = { push: HxoaPushInfo; events: HxoaAuditEvent[]; more: boolean; frozen: true; direct: string };
 export const HXOA_AUDIT_LIMIT = 50;
 export const HXOA_AUDIT_MAX = 100;
 

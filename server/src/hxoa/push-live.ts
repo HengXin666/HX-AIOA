@@ -4,6 +4,8 @@ import { presenceOf, type HxoaHeartbeat, type HxoaPresence, type HxoaPushLane, t
 export const PUSH_SKEW_MS = 300_000;
 // 心跳断了这么久就忘掉推送状态, 回到轮询: hxoad 那边关了推送或丢了密钥时不至于一直显示离线
 export const PUSH_FORGET_MS = 600_000;
+// 令牌事件去重 (#1355, 代替落库的 UNIQUE (conn, at, event, tok)): 每条接入记最近这么多把键, 满了丢最早的
+export const TOKEN_SEEN_KEEP = 256;
 
 type Tok = { label: string; ws: string; branch?: string };
 // beatAt 是收到心跳的服务端时刻 (判在线用它, 不信 hxoad 的钟), at 是心跳自带的时刻 (只用来挡重放)
@@ -28,11 +30,25 @@ export class PushLive {
   private readonly conns = new Map<string, Live>();
   // 轮询 activity 读到的当前那步标题 (心跳不带), 按 连接\n令牌 记最近一次; 只在内存, 换步后不再用
   private readonly titles = new Map<string, { done: number; title: string; items?: string[] }>();
+  // 收过的令牌事件 at|event|tok, 按接入; Set 按插入序, 丢最早的
+  private readonly seen = new Map<string, Set<string>>();
 
   heartbeat(conn: string, b: HxoaHeartbeat, now: number): PushApplied {
     const cur = this.conns.get(conn);
     if (Math.abs(now - b.at) > PUSH_SKEW_MS || (cur && b.at <= cur.at)) return "replay";
     this.conns.set(conn, { beatAt: now, at: b.at, beat: b, ...(cur?.roster ? { roster: cur.roster } : {}) });
+    return "ok";
+  }
+
+  /** 令牌事件重放: 离服务端时间超过 PUSH_SKEW_MS, 或这条接入收过同一条 (at, 事件, 令牌); 只在内存, 重启后窗口内的重发会再生效一次 (幂等, 只改名单与在线)。 */
+  tokenSeen(conn: string, e: HxoaTokenEvent, now: number): PushApplied {
+    if (Math.abs(now - e.at) > PUSH_SKEW_MS) return "replay";
+    const k = `${e.at}|${e.event}|${e.token.id}`;
+    let s = this.seen.get(conn);
+    if (!s) this.seen.set(conn, (s = new Set()));
+    if (s.has(k)) return "replay";
+    s.add(k);
+    if (s.size > TOKEN_SEEN_KEEP) s.delete(s.values().next().value as string);
     return "ok";
   }
 
@@ -87,6 +103,7 @@ export class PushLive {
 
   drop(conn: string): void {
     this.conns.delete(conn);
+    this.seen.delete(conn);
     for (const k of this.titles.keys()) if (k.startsWith(`${conn}\n`)) this.titles.delete(k);
   }
 
