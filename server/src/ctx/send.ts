@@ -11,6 +11,7 @@ import { CODE_FORBIDDEN } from "../constants";
 import { ApiFail, json, readJson } from "../http";
 import { joinOnSend } from "../projects/sync";
 import { groupOf } from "../store";
+import { hintRoute } from "../rules/engine";
 import { CTX_TEXT_MAX, ERR_CTX_CAUSE, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
 import { bad, gone, roomDenied } from "./read";
 import type { CtxReq } from "./route";
@@ -19,8 +20,8 @@ import { CtxReader } from "./view";
 import { topicForSend } from "../topic/service";
 import { homeTopic, topicReach, topicReachStrict } from "./topic-scope";
 
-export const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
-export const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
+export const ROUTE_ROOM: RouteInfo = hintRoute("room", "外接回帖");
+export const ROUTE_SELF: RouteInfo = hintRoute("quiet", "外接回帖");
 const ERR_MENTIONS = "mentions 需为账号 id 或 ctx:<id> 的列表";
 const ERR_TOPIC = "topic 须是议题 id";
 const ERR_TOPIC_OUT = "它只能发进接入它的议题";

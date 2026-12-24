@@ -24,14 +24,15 @@ import { CODE_NOT_FOUND, GET, OWNER_NAME, POST, PUT } from "../constants";
 import { type Core, OWNER, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, badJson, fail, json, readJson } from "../http";
 import { removeMessage } from "../recall";
-import { ownerSees } from "../room-access";
+import { ownerSeesRoom } from "../perm";
+import { hintRoute } from "../rules/engine";
 
 const KEY_PREFS = "prefs";
 const KEY_RULES = "rules";
 // 转发正文上限: 够 Agent 读懂, 不把整封资讯塞进群
 const MAX_FWD_TEXT = 3500;
 const TZ_MS = 8 * 3600_000;
-const ROUTE_FWD: RouteInfo = { action: "silent", channels: ["ws"], reason: "邮件转发" };
+const ROUTE_FWD: RouteInfo = hintRoute("quiet", "邮件转发");
 const ERR_NO_MAIL = "邮件不存在";
 const ERR_NO_CHAT = "目标群不存在";
 
@@ -54,7 +55,7 @@ async function plainOf(core: Core, ev: Envelope): Promise<string> {
 export async function forwardMail(core: Core, ev: Envelope, channel: string, by?: string): Promise<Envelope> {
   if (ev.kind !== "event" || !ev.data.mail) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_MAIL);
   // 转发与自动规则都以母号身份发, 母号看不到的群 (#487) 当不存在
-  if (!core.chats.chat(channel) || !ownerSees(core, channel)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_CHAT);
+  if (!core.chats.chat(channel) || !ownerSeesRoom(core, channel)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_CHAT);
   const m = ev.data.mail;
   const body = (await plainOf(core, ev)).trim();
   const cut = body.length > MAX_FWD_TEXT ? `${body.slice(0, MAX_FWD_TEXT)}\n...(已截断, 原文见附件)` : body;

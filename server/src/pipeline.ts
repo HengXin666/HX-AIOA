@@ -251,6 +251,7 @@ export class Pipeline {
       const viaPlugin = await this.ext?.transport({ title: x.title, body: x.body, count: x.count, urgent: x.urgent, seq: x.seq });
       if (viaPlugin) for (const c of VENDOR) left.delete(c);
       await sendFallback(this.env, {
+        title: x.title,
         preview: x.body,
         count: x.count,
         pushToken: await this.storage.get<string>(KEY_PUSH_TOKEN),

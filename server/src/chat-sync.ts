@@ -1,6 +1,7 @@
 import type { AgentActiveFrame, ChatMeta, ChatReadFrame, ChatSyncFrame } from "@hx-aioa/protocol";
 import type { Core } from "./core";
-import { memberView, ownerSees, ownerView } from "./room-access";
+import { ownerSeesRoom } from "./perm";
+import { memberView, ownerView } from "./room-access";
 
 const TOPIC = "chats";
 
@@ -15,7 +16,7 @@ export function syncChat(core: Core, channel: string, opt: { also?: string[]; ow
   const gone = new Set(opt.also ?? []);
   core.sockets.toEach([...members, ...gone], (uid) => {
     if (uid === null) {
-      if (!ownerSees(core, channel)) return null;
+      if (!ownerSeesRoom(core, channel)) return null;
       return meta && !meta.deleted ? { ...bare, chat: ownerView(core, meta) } : bare;
     }
     const chat: ChatMeta | null = gone.has(uid) ? null : memberView(core, channel, uid);

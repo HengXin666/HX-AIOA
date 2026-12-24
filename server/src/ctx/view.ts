@@ -21,7 +21,7 @@ import type { Core } from "../core";
 import { json } from "../http";
 import { cardRefOk } from "../room-access";
 import { groupOf } from "../store";
-import { ctxSees } from "./access";
+import { ctxCanSee } from "../perm";
 import { reachHas, topicReachStrict, type TopicReach } from "./topic-scope";
 import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
 
@@ -66,7 +66,7 @@ export class CtxReader {
   }
 
   sees(channel: string | undefined): boolean {
-    return !!channel && ctxSees(this.core, this.grant, channel) && (!this.guard || this.guard.only.has(channel));
+    return !!channel && ctxCanSee(this.core, this.grant, channel) && (!this.guard || this.guard.only.has(channel));
   }
 
   roomName(ch: string): string {

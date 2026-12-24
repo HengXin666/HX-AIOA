@@ -3,11 +3,11 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { ERR_CTX_SCOPE, ERR_SCOPE_READ_OFF, ERR_TARGET_KIND, ERR_TARGET_SHAPE, scopeLeak } from "./constants";
-import { ownerSees } from "../room-access";
+import { ctxCanSee, ownerSeesRoom } from "../perm";
 
-/** 颁发账号看不看得到这个群: 主人同 ownerSees; 子号是成员, 或按 #259 看得到群所在项目。 */
+/** 颁发账号看不看得到这个群: 主人经切点 perm.check (room.see); 子号是成员, 或按 #259 看得到群所在项目。 */
 export function issuerSees(core: Core, uid: string, channel: string): boolean {
-  if (uid === core.users.ownerId()) return ownerSees(core, channel);
+  if (uid === core.users.ownerId()) return ownerSeesRoom(core, channel);
   return !!core.rooms.member(channel, uid) || core.projects.canSeeChat(uid, channel);
 }
 
@@ -82,7 +82,7 @@ export function ctxClosed(core: Core, channel: string): boolean {
   return !!meta && (meta.ctx === false || !!meta.deleted);
 }
 
-/** 令牌看得到这个群 = 颁发账号看得到 ∩ 范围 ∩ 群没关外接。 */
+/** 令牌看得到这个群 = 颁发账号看得到 ∩ 范围 ∩ 群没关外接; 是切点 perm.check 的 core (ctx.see), 别处经 perm.ts 的 ctxCanSee 调。 */
 export function ctxSees(core: Core, g: Pick<CtxGrant, "uid" | "scope">, channel: string): boolean {
   return !!channel && inScope(core, g.scope, channel) && !ctxClosed(core, channel) && issuerSees(core, g.uid, channel);
 }
@@ -105,7 +105,7 @@ function candidates(core: Core, scope: CtxScope): string[] {
 
 /** 令牌 (或将要颁发的令牌) 当前看得到的全部群。 */
 export function ctxRooms(core: Core, g: Pick<CtxGrant, "uid" | "scope">): string[] {
-  return candidates(core, g.scope).filter((ch) => ctxSees(core, g, ch));
+  return candidates(core, g.scope).filter((ch) => ctxCanSee(core, g, ch));
 }
 
 /** 颁发时校验: 颁发账号看得到这个工作区 / 项目 / 域 / 群。 */

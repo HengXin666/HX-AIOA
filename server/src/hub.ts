@@ -73,7 +73,7 @@ import {
 } from "./constants";
 import { type Core, type Principal, allowed } from "./core";
 import { publicPage } from "./join-page";
-import { authorOf, ownerFeed, ownerSees } from "./room-access";
+import { authorOf, ownerFeed, ownerHides } from "./room-access";
 import { chatSend } from "./chat-send";
 import type { Env } from "./env";
 import { halfHourly, heatmapDaily, majorRemind } from "./cron";
@@ -138,7 +138,7 @@ export class Hub extends DurableObject<Env> {
         const grp = groupOf(ev);
         return new Set(grp ? rooms.members(grp).map((m) => m.member) : []);
       },
-      (grp) => !ownerSees(this.core, grp),
+      (grp) => ownerHides(this.core, grp),
     );
     this.timers = new Timers(storage);
     const files = new FileStore(sql, env.FILES, Drive.from(env));
@@ -355,7 +355,7 @@ export class Hub extends DurableObject<Env> {
     // 插件工作台按端给 (#156), 组件空间只给启用了的账号 (#200); 子号的在上面
     if (v1) for (const space of await spacesOf(this.core, uid ?? this.core.users.ownerId(), true, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
     if (Number.isFinite(since)) {
-      const evs = (resync ? this.core.store.recent(HISTORY_MAX_LIMIT) : this.core.store.since(since, HISTORY_MAX_LIMIT)).filter((ev) => ownerSees(this.core, groupOf(ev) ?? ""));
+      const evs = ownerFeed(this.core, resync ? this.core.store.recent(HISTORY_MAX_LIMIT) : this.core.store.since(since, HISTORY_MAX_LIMIT));
       for (const ev of evs) sendFrame(server, v1 ? { t: "ev", ev } : toMsgFrame(ev));
     }
     return new Response(null, { status: 101, webSocket: client });

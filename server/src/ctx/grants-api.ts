@@ -26,7 +26,6 @@ import {
   PATH_CTX_GRANT_RESET,
   type CtxGrantReset,
   agentSetupLine,
-  AGENT_KINDS,
   agentSetupUrl,
   ctxRuleProblem,
   AGENT_NAME_EMPTY,
@@ -36,9 +35,7 @@ import {
   agentNameTaken,
   defaultAgentName,
   isFamilyProduct,
-  isTokenKind,
   tokenKindOf,
-  permsAllowed,
   productName,
   tokenPrompt,
   type CtxFilter,
@@ -50,6 +47,8 @@ import {
   type CtxScope,
   type CtxTrigger,
   type TokenAgentKind,
+  type AgentKind,
+  type AgentKindInfo,
   type PromptId,
   type HandoffCause,
 } from "@hx-aioa/protocol";
@@ -66,7 +65,8 @@ import { checkTarget, issuerSeesScope, scopeArg, scopeText } from "./access";
 import { adapterFor, grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, deliverFail, resetBridge } from "./grant-points";
 import type { GrantReq } from "./store";
 import { handoffForPrompt } from "./register";
-import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
+import { CTX_MENTION_ROUTES, agentKinds, mentionArg, roomNames, scopeNames } from "./mention";
+import { kindPermsOk } from "../perm";
 import { CTX_RELEASE_ROUTES } from "./topic-release";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
 
@@ -123,9 +123,13 @@ function workspaceArg(v: unknown): boolean {
   throw bad(ERR_CTX_WORKSPACE);
 }
 
+type Kinds = Record<AgentKind, AgentKindInfo>;
+// 拿外接令牌的种类: 切点 agent.kinds 的结果里凭据是 token 的 (core 同协议 TOKEN_AGENT_KINDS)
+const tokenKindIn = (kinds: Kinds, v: unknown): v is TokenAgentKind => typeof v === "string" && Object.hasOwn(kinds, v) && kinds[v as AgentKind].credential === "token";
+
 // 种类 (#586): 没给时由产品推导 (只在一张清单里的产品), 认不出拒收, 不兜底成本地 Agent; 给了与产品不符的由 productArg 拒收
-function kindArg(kind: unknown, product: unknown): TokenAgentKind {
-  const k = kind === undefined ? tokenKindOf(undefined, product) : isTokenKind(kind) ? kind : undefined;
+function kindArg(kinds: Kinds, kind: unknown, product: unknown): TokenAgentKind {
+  const k = kind === undefined ? tokenKindOf(undefined, product) : tokenKindIn(kinds, kind) ? kind : undefined;
   if (!k) throw bad(ERR_CTX_KIND);
   return k;
 }
@@ -137,9 +141,10 @@ function nameArg(v: unknown): string {
 }
 
 // 本地 Agent 按 CTX_PRODUCTS 认, 用户触发的云 Agent 按 CLOUD_PRODUCTS 认 (#571)
-function productArg(kind: TokenAgentKind, v: unknown): AgentProduct | undefined {
+function productArg(kinds: Kinds, kind: TokenAgentKind, v: unknown): AgentProduct | undefined {
   if (v === undefined) return undefined;
-  if (!isFamilyProduct(AGENT_KINDS[kind].family, v)) throw bad(ERR_CTX_PRODUCT);
+  const family = kinds[kind]?.family;
+  if (!family || !isFamilyProduct(family, v)) throw bad(ERR_CTX_PRODUCT);
   return v;
 }
 
@@ -171,13 +176,15 @@ export async function issueAs(c: Site, uid: string, b: Record<string, unknown>):
   if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
   // 议题范围 (#844): 议题要在这个群
   if (scope.kind === "room" && scope.topic && c.core.chats.topics.get(scope.topic)?.room !== scope.channel) throw bad(ERR_CTX_SCOPE);
-  const kind = kindArg(b.kind, b.product);
+  // 种类与产品校验只经切点 agent.kinds (#1168 第 3 块, H1 H24); 范围不是群时 channel 为空
+  const { kinds } = await agentKinds(c.core, uid, scope.kind === "room" ? scope.channel : "");
+  const kind = kindArg(kinds, b.kind, b.product);
   const named = b.name === undefined ? undefined : nameArg(b.name);
-  if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
+  if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !kindPermsOk(c.core, uid, kind, b.perms)) throw bad(ERR_CTX_PERMS);
   const workspace = workspaceArg(b.workspace);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
-  const product = productArg(kind, b.product);
+  const product = productArg(kinds, kind, b.product);
   const target = await checkTarget(c.core, uid, kind, b.target);
   const task = taskArg(b.task);
   // 权限收窄走切点 agent.grant.scope (#635): core: Hark 只留读与发 (归档), 谁能 @ 只有我; 插件可改

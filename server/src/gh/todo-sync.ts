@@ -4,7 +4,8 @@ import type { Core } from "../core";
 import { syncTodos } from "../plugins/api-todos";
 import { graphql } from "./client";
 import { ghOf as ghHub, ghUsers } from "./gate";
-import { ownerSees } from "../room-access";
+import { seesRoom } from "../perm";
+import { hintRoute } from "../rules/engine";
 import { todoSvc } from "../plugins/todo-svc";
 import type { HookFresh } from "../github/hook-fresh";
 
@@ -12,7 +13,7 @@ import type { HookFresh } from "../github/hook-fresh";
 const CHUNK = 40;
 const SYNC_GAP = 5 * 60_000;
 const NOTICE_SOURCE = { id: "system:gh", name: "GitHub 同步", icon: FN_ICON.github };
-const NOTICE_ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "GitHub 同步" };
+const NOTICE_ROUTE: RouteInfo = hintRoute("quiet", "GitHub 同步");
 const FIELDS = "state title comments { totalCount } parent { number } subIssuesSummary { total }";
 const FIELDS_LITE = "state title comments { totalCount }";
 
@@ -81,7 +82,7 @@ async function notice(core: Core, channel: string, text: string): Promise<void> 
 const keyOf = (h: Hit) => `${h.item.repo!.toLowerCase()}#${h.item.issue}`;
 
 // 账号看得到这个群的待办: 主人看自己看得到的群, 子号看自己在的群
-const sees = (core: Core, uid: string, grp: string) => (uid === core.users.ownerId() ? ownerSees(core, grp) : !!core.rooms.member(grp, uid));
+const sees = (core: Core, uid: string, grp: string) => seesRoom(core, uid, grp);
 
 /** 定时同步这一轮要对账的关联 issue (#1190): webhook 健康的仓库跳过, 每 8 小时仍全量一次; 返回要同步的键与仓库。 */
 export async function dueTodoIssues(core: Core, fresh: HookFresh, now = Date.now()): Promise<{ keys: Set<string>; repos: string[] }> {

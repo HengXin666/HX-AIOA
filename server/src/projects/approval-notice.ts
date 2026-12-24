@@ -1,11 +1,11 @@
 import { selfChannel, type EventInput, type Project, type RouteInfo } from "@hx-aioa/protocol";
 import type { Core } from "../core";
+import { hintRoute } from "../rules/engine";
 import { APPROVAL_ROOM, APPROVAL_TITLE, ROLE_ADMIN } from "./constants";
 
 const SOURCE = { id: "system:project-approval", name: APPROVAL_TITLE, icon: "stamp" };
-// 要审批人拍板, 响一下; 子号只走长连, 厂商推送与 Web Push 只发到母号的设备
-const ROUTE: RouteInfo = { action: "push", channels: ["ws", "mipush", "wxpusher", "webpush"], reason: APPROVAL_TITLE };
-const QUIET: RouteInfo = { action: "silent", channels: ["ws"], reason: APPROVAL_TITLE };
+// 结果出来后原地改卡, 静默
+const QUIET: RouteInfo = hintRoute("quiet", APPROVAL_TITLE);
 
 export type ApprovalOutcome = "approved" | "rejected" | "withdrawn";
 const OUTCOME_TEXT: Record<ApprovalOutcome, string> = { approved: "已通过", rejected: "已驳回", withdrawn: "发起人已撤回" };
@@ -44,7 +44,8 @@ export async function approvalRequested(core: Core, p: Project): Promise<void> {
       dedupeKey: `${keyPrefix(p.id)}${uid}`,
       data: { title: `${APPROVAL_TITLE}: ${p.name}`, summary: `${nameOf(core, p.createdBy)} 申请在工作区「${ws}」新建项目「${p.name}」, 到工作区设置里审批`, severity: "normal" },
     };
-    const via = uid === core.users.ownerId() ? ROUTE : { ...ROUTE, channels: ["ws" as const] };
+    // 要审批人拍板, 响一下; 子号只走长连, 厂商推送与 Web Push 只发到母号的设备
+    const via = hintRoute(uid === core.users.ownerId() ? "loud" : "room", APPROVAL_TITLE);
     await core.pipeline.fromInput(input, { source: SOURCE, sourceInfo: null, by: p.createdBy }, via);
   }
 }

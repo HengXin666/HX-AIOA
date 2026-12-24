@@ -1,5 +1,6 @@
 import { messageInput } from "./api-events";
 import type { Core } from "./core";
+import { hintRoute } from "./rules/engine";
 
 const TERM_SOURCE = "终端";
 const TERM_ICON = "square-terminal";
@@ -9,5 +10,5 @@ export async function termAudit(core: Core, text: string, loud: boolean): Promis
   const input = messageInput({ text });
   if (typeof input === "string") return;
   const origin = { source: { id: TERM_SOURCE, name: TERM_SOURCE, icon: TERM_ICON }, sourceInfo: null };
-  await core.pipeline.fromInput(input, origin, loud ? undefined : { action: "silent", channels: ["ws"], reason: "终端关闭" });
+  await core.pipeline.fromInput(input, origin, loud ? undefined : hintRoute("quiet", "终端关闭"));
 }

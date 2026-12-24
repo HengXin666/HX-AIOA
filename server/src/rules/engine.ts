@@ -9,6 +9,20 @@ const RINGING: RuleAction[] = ["alert", "push"];
 
 export type RuleSets = { user: Rule[]; source: Rule[] };
 
+// 调用方建议的路由档位 (#1168 第 3 块, 盘点 H23): 内核各处提醒只说要哪一档与原因, 档位怎么落成路由由 push.decide 的 core 这一侧唯一持有;
+// quiet 只走长连不响, room 长连里响 (群聊), loud 长连加厂商推送与 Web Push。带档位的照旧不进链 (fixed), 下一块改成 push.decide 的入参 hint
+export type RouteTier = "quiet" | "room" | "loud";
+export function hintRoute(tier: RouteTier, reason: string): RouteInfo {
+  switch (tier) {
+    case "quiet":
+      return { action: "silent", channels: [...QUIET_CHANNELS], reason };
+    case "room":
+      return { action: "push", channels: [...QUIET_CHANNELS], reason };
+    case "loud":
+      return { action: "push", channels: [...PUSH_CHANNELS], reason };
+  }
+}
+
 // 聚合与降噪需要的历史, 由调用方从收件箱查好再传入, 引擎本身保持纯函数
 export type RuleContext = {
   now: number;

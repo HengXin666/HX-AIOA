@@ -2,11 +2,12 @@ import { dmPeers, selfOwnerOf, type ChatAgent, type ChatMeta, type Envelope, typ
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_DM, ERR_FORBIDDEN, ERR_NO_RESOURCE, ERR_SELF_ROOM } from "./constants";
 import type { Core, Handler, Principal } from "./core";
 import { ApiFail } from "./http";
+import { ownerSeesRoom } from "./perm";
 import { groupOf } from "./store";
 
 // 我在群里的身份: 主人在它看得到的群都是群主, 看不到的群 (#487) 不算成员; 子号看成员表; key 不是成员
 export function roleIn(core: Core, who: Principal, grp: string): RoomRole | null {
-  if (who.owner) return ownerSees(core, grp) ? "owner" : null;
+  if (who.owner) return ownerSeesRoom(core, grp) ? "owner" : null;
   if (!who.member) return null;
   return core.rooms.member(grp, who.member.user.id)?.role ?? null;
 }
@@ -38,7 +39,7 @@ function dmView(core: Core, view: ChatMeta, uid: string): ChatMeta {
   return { ...view, kind: "dm", peer, role: "member", members: 2, ...title, ...avatar };
 }
 
-/** 主人能不能看到这个群: 别人之间的单聊与别的账号自己的通知群 (#200) 不给主人看。 */
+/** 主人能不能看到这个群: 别人之间的单聊与别的账号自己的通知群 (#200) 不给主人看; 是切点 perm.check 的 core (room.see), 别处经 perm.ts 调。 */
 export function ownerSees(core: Core, channel: string): boolean {
   const pair = dmPeers(channel);
   if (pair) return pair.includes(core.users.ownerId());
@@ -48,7 +49,7 @@ export function ownerSees(core: Core, channel: string): boolean {
 
 /** 写入前: 母号对看不到的群按不存在处理 (#487); 子号与 key 不在这里判断。 */
 export function mustSee(core: Core, who: Principal, channel: string): void {
-  if (who.owner && !ownerSees(core, channel)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
+  if (who.owner && !ownerSeesRoom(core, channel)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
 }
 
 /** 路径第一段是群的路由: 先过 mustSee。 */
@@ -66,7 +67,10 @@ export function cardRefOk(core: Core, card: Envelope): (ev: Envelope) => boolean
 }
 
 /** 母号看不看得到这条事件: 按它归的群 (没写 channel 的按来源归群, 指标不归群)。 */
-export const ownerSeesEv = (core: Core, ev: Envelope): boolean => ownerSees(core, groupOf(ev) ?? "");
+export const ownerSeesEv = (core: Core, ev: Envelope): boolean => ownerSeesRoom(core, groupOf(ev) ?? "");
+
+/** 母号看不到这个群 (长连推送按它跳过母号的连接)。 */
+export const ownerHides = (core: Core, grp: string): boolean => !ownerSeesRoom(core, grp);
 
 /** 母号的总览与各种全量读事件只含它看得到的群, 不含别的账号自己的通知群与别人之间的单聊 (#481)。 */
 export const ownerFeed = (core: Core, evs: Envelope[]): Envelope[] => evs.filter((e) => ownerSeesEv(core, e));

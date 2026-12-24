@@ -12,7 +12,7 @@ import {
   type WorkspaceView,
 } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { ownerSees } from "../room-access";
+import { ownerSeesRoom } from "../perm";
 import { ROLE_ADMIN } from "./constants";
 
 type Ctx = { core: Core; uid: string; sys: boolean; wsRoles: Map<string, "admin" | "member">; roles: Map<string, "admin" | "member"> };
@@ -66,7 +66,7 @@ function visibleStars(x: Ctx, stars: StarRef[], projects: ProjectView[]): StarRe
   const ps = new Set(projects.map((p) => p.id));
   const ds = new Set(projects.flatMap((p) => p.domains.map((d) => d.id)));
   const cs = new Set(projects.flatMap((p) => p.chats.map((c) => c.channel)));
-  const chatOk = (ch: string) => cs.has(ch) || (x.sys ? ownerSees(x.core, ch) : !!x.core.rooms.member(ch, x.uid));
+  const chatOk = (ch: string) => cs.has(ch) || (x.sys ? ownerSeesRoom(x.core, ch) : !!x.core.rooms.member(ch, x.uid));
   return stars.filter((s) => (s.k === "project" ? ps.has(s.id) : s.k === "domain" ? ds.has(s.id) : chatOk(s.id)));
 }
 

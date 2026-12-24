@@ -1,9 +1,11 @@
 import { navHref, type DeliveryChannel, type Envelope } from "@hx-aioa/protocol";
-import { MIPUSH_ENDPOINT, PUSH_TITLE, WXPUSHER_ENDPOINT } from "./constants";
+import { MIPUSH_ENDPOINT, WXPUSHER_ENDPOINT } from "./constants";
 import type { Env } from "./env";
 import type { WebPush } from "./webpush/service";
 
 export type FallbackJob = {
+  // 通知标题: 切点 push.deliver 入参的 title (切面改过的照用), 小米推送按它出标题
+  title: string;
   preview: string;
   count: number;
   pushToken: string | undefined;
@@ -23,7 +25,7 @@ export async function sendFallback(env: Env, job: FallbackJob): Promise<void> {
   const text = job.count > 1 ? `${job.count} 条新消息: ${job.preview}` : job.preview;
   const tasks: Promise<void>[] = [];
   if (job.channels.has("mipush") && env.MIPUSH_APP_SECRET && env.MIPUSH_PACKAGE && job.pushToken) {
-    tasks.push(miPush(env.MIPUSH_APP_SECRET, env.MIPUSH_PACKAGE, job.pushToken, text, miPayload(job.last, text)));
+    tasks.push(miPush(env.MIPUSH_APP_SECRET, env.MIPUSH_PACKAGE, job.pushToken, job.title, text, miPayload(job.last, text)));
   }
   const uid = job.wxUid || env.WXPUSHER_UID;
   if (job.channels.has("wxpusher") && env.WXPUSHER_APP_TOKEN && uid) {
@@ -45,11 +47,11 @@ export function miPayload(last: Envelope, text: string): string {
   return open ? JSON.stringify({ text, open, url: navHref(open) }) : text;
 }
 
-async function miPush(secret: string, pkg: string, regId: string, text: string, payload: string): Promise<void> {
+async function miPush(secret: string, pkg: string, regId: string, title: string, text: string, payload: string): Promise<void> {
   const form = new URLSearchParams({
     registration_id: regId,
     restricted_package_name: pkg,
-    title: PUSH_TITLE,
+    title,
     description: text,
     payload,
     pass_through: "0",

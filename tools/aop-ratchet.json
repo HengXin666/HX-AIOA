@@ -6,7 +6,6 @@
       "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
       "protocol/src/v1/agent-connect.ts": 2,
       "protocol/src/v1/agent-kinds.ts": 5,
-      "server/src/ctx/grants-api.ts": 1,
       "server/src/ctx/mention.ts": 1
     },
     "TOKEN_AGENT_KINDS": {
@@ -14,8 +13,7 @@
       "server/src/ctx/store.ts": 2
     },
     "isTokenKind": {
-      "protocol/src/v1/agent-kinds.ts": 3,
-      "server/src/ctx/grants-api.ts": 1
+      "protocol/src/v1/agent-kinds.ts": 3
     },
     "agentSetupLine": {
       "server/src/api-chats.ts": 1,
@@ -96,19 +94,7 @@
       "client/web/src/ui/Composer.tsx": 1
     },
     "ownerSees": {
-      "server/src/api-chat-meta.ts": 1,
-      "server/src/api-chats.ts": 2,
-      "server/src/api-members.ts": 2,
-      "server/src/api-presence.ts": 1,
-      "server/src/chat-sync.ts": 1,
-      "server/src/ctx/access.ts": 1,
-      "server/src/ctx/mention.ts": 1,
-      "server/src/gh/todo-sync.ts": 1,
-      "server/src/hub.ts": 2,
-      "server/src/mail/rules.ts": 1,
-      "server/src/projects/push.ts": 1,
-      "server/src/projects/view.ts": 1,
-      "server/src/room-access.ts": 3
+      "server/src/perm.ts": 1
     },
     "authorOf": {
       "server/src/api-chats.ts": 2,
@@ -120,19 +106,15 @@
       "server/src/recall.ts": 1
     },
     "ctxSees": {
-      "server/src/ctx/access.ts": 1,
-      "server/src/ctx/mention.ts": 1,
-      "server/src/ctx/view.ts": 1
+      "server/src/perm.ts": 1
     },
     "permsAllowed": {
-      "server/src/ctx/grants-api.ts": 1,
-      "server/src/ctx/mention.ts": 1
+      "server/src/perm.ts": 1
     },
     "pushOf": {
       "server/src/agent-gui.ts": 1
     },
     "PUSH_TITLE": {
-      "server/src/notify.ts": 1,
       "server/src/pipeline.ts": 1,
       "server/src/webpush/service.ts": 2
     },
@@ -234,39 +216,17 @@
     },
     "固定路由": {
       "server/src/adapters/index.ts": 1,
-      "server/src/agent-joined.ts": 1,
-      "server/src/agent-sync.ts": 1,
-      "server/src/chat-send.ts": 2,
-      "server/src/cloud-agent/notify.ts": 2,
-      "server/src/ctx/send.ts": 2,
-      "server/src/gh/todo-sync.ts": 1,
-      "server/src/mail/rules.ts": 1,
       "server/src/pipeline.ts": 2,
-      "server/src/plugins/sdk/notify.ts": 1,
       "server/src/plugins/sdk/pipeline-ext.ts": 1,
-      "server/src/plugins/share-notice.ts": 1,
-      "server/src/projects/approval-notice.ts": 2,
-      "server/src/recall.ts": 1,
       "server/src/rules/builtin.ts": 3,
-      "server/src/rules/engine.ts": 1,
-      "server/src/term-audit.ts": 1
+      "server/src/rules/engine.ts": 4
     },
     "路由常量": {
       "protocol/src/v1/constants.ts": 1,
       "protocol/src/v1/ctx.ts": 1,
       "protocol/src/v1/github.ts": 2,
       "protocol/src/v1/ops-def.ts": 1,
-      "server/src/agent-joined.ts": 1,
-      "server/src/agent-sync.ts": 1,
-      "server/src/chat-send.ts": 2,
-      "server/src/cloud-agent/notify.ts": 2,
-      "server/src/ctx/send.ts": 2,
-      "server/src/gh/todo-sync.ts": 1,
-      "server/src/mail/rules.ts": 1,
       "server/src/pipeline.ts": 1,
-      "server/src/plugins/sdk/notify.ts": 1,
-      "server/src/plugins/share-notice.ts": 1,
-      "server/src/projects/approval-notice.ts": 2,
       "server/src/rules/engine.ts": 2
     }
   },
@@ -620,7 +580,8 @@
     "server/src/ctx/receipt-stats.ts": "receipt.stats.read",
     "client/web/src/ui/cloudagent/ReceiptStats.tsx": "写死: 只把 GET /receipts/stats 的结果排成表, 口径与能看哪些群都在服务端切点 receipt.stats.read; 打开与回前台读一次, 不设定时器",
     "cli/src/ctx-receipts.mjs": "写死: #1209 只读观测命令, 取一次 /ctx/receipts/stats 排成行, 口径在服务端切点 receipt.stats.read, 不做决策不改状态",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LinkRoute.kt": "ui.link.open"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LinkRoute.kt": "ui.link.open",
+    "server/src/perm.ts": "perm.check"
   },
   "raise": {
     "路由常量": {
@@ -636,15 +597,33 @@
       }
     },
     "permsAllowed": {
-      "server/src/ctx/mention.ts": {
+      "server/src/perm.ts": {
         "to": 1,
-        "理由": "在线改权限 (#882) 与颁发用同一条 kind 允许集校验, 只拦非法组合; 收窄仍走切点 agent.grant.scope, 插件可收紧"
+        "理由": "切点 perm.check 的 core: (#1168 第 3 块) 唯一持有, 别处一律经 server/src/perm.ts 的 permCheck (结果与 core 取与, 插件只能收紧)"
       }
     },
     "authorOf": {
       "server/src/reactions.ts": {
         "to": 1,
         "理由": "表情反应 (#999) 记贴的人用发送者同一个账号 id (同撤回 recall.ts), 只读身份不改权限; 贴不贴仍过切点 message.reaction.set"
+      }
+    },
+    "ownerSees": {
+      "server/src/perm.ts": {
+        "to": 1,
+        "理由": "切点 perm.check 的 core: (#1168 第 3 块) 唯一持有, 别处一律经 server/src/perm.ts 的 permCheck (结果与 core 取与, 插件只能收紧)"
+      }
+    },
+    "ctxSees": {
+      "server/src/perm.ts": {
+        "to": 1,
+        "理由": "切点 perm.check 的 core: (#1168 第 3 块) 唯一持有, 别处一律经 server/src/perm.ts 的 permCheck (结果与 core 取与, 插件只能收紧)"
+      }
+    },
+    "固定路由": {
+      "server/src/rules/engine.ts": {
+        "to": 4,
+        "理由": "路由档位 hintRoute (quiet / room / loud, #1168 第 3 块) 收口 12 处调用方的固定路由字面量, 档位怎么落成路由只在 push.decide 的 core:rules 这一处 (盘点 H23)"
       }
     }
   }

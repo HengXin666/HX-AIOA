@@ -23,7 +23,8 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "./core";
 import { etagged, fail, json, readJson } from "./http";
 import { newChatPlace, placeNewChat } from "./projects/api-places";
 import { refreshChatRepo } from "./repo/points";
-import { memberView, ownerSees, ownerView, roleIn } from "./room-access";
+import { ownerSeesRoom } from "./perm";
+import { memberView, ownerView, roleIn } from "./room-access";
 
 const READ_SCOPE = "events:read";
 const ERR_TITLE_EMPTY = "群名不能为空";
@@ -42,7 +43,7 @@ function visibleChats(c: ReqCtx): ChatMeta[] {
   const core = c.core;
   if (c.who.owner) {
     const reads = core.chats.reads.all(core.users.ownerId());
-    return core.chats.chats().filter((m) => ownerSees(core, m.channel)).map((m) => ownerView(core, m, reads));
+    return core.chats.chats().filter((m) => ownerSeesRoom(core, m.channel)).map((m) => ownerView(core, m, reads));
   }
   const member = c.who.member;
   if (member) return core.rooms.roomsOf(member.user.id).flatMap((m) => memberView(core, m.grp, member.user.id) ?? []);

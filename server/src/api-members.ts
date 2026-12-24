@@ -2,7 +2,8 @@ import { MEMBERS_DEFAULT_LIMIT, MEMBERS_MAX_LIMIT, QUERY_CURSOR, QUERY_LIMIT, QU
 import { CODE_FORBIDDEN, ERR_FORBIDDEN } from "./constants";
 import type { Core, ReqCtx } from "./core";
 import { clampInt, etagged, fail, json } from "./http";
-import { closedRoom, mustRole, ownerSees } from "./room-access";
+import { ownerSeesRoom } from "./perm";
+import { closedRoom, mustRole } from "./room-access";
 import type { Membership } from "./rooms";
 
 type After = { joined: number; member: string };
@@ -26,7 +27,7 @@ const later = (m: Membership, a: After | null) => !a || m.joined > a.joined || (
 export function membersPage(core: Core, grp: string, q: string, after: After | null, limit: number): RoomMembers {
   const ownerId = core.users.ownerId();
   const pair = dmPeers(grp);
-  const owner = !after && ownerSees(core, grp) ? core.users.get(ownerId) : null;
+  const owner = !after && ownerSeesRoom(core, grp) ? core.users.get(ownerId) : null;
   const out: RoomMember[] = owner && hit(owner, q) ? [brief(owner, pair ? "member" : "owner", 0)] : [];
   const want = Math.max(1, limit - out.length);
   // 不搜索时直接按键翻页; 搜索要看账号名字, 只能整群过一遍 (群一般不大)
@@ -56,7 +57,7 @@ export function membersPage(core: Core, grp: string, q: string, after: After | n
 function peopleOf(core: Core, grp: string): string[] {
   const ownerId = core.users.ownerId();
   const ids = core.rooms.members(grp).map((m) => m.member);
-  return ownerSees(core, grp) ? [ownerId, ...ids.filter((id) => id !== ownerId)] : ids;
+  return ownerSeesRoom(core, grp) ? [ownerId, ...ids.filter((id) => id !== ownerId)] : ids;
 }
 
 /** GET /chats/{c}/presence (#130): 在线的人与最近在线时间, 现算不缓存; 群成员与主人能看。 */

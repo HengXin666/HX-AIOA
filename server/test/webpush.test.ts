@@ -221,7 +221,7 @@ test("明文: 正文截断, 没有群时 tag 用默认值", () => {
 test("兜底: 未配置 VAPID 或没有订阅时不发 Web Push", async () => {
   const sent = mockFetch(() => 201);
   const { sub } = await uaKeys();
-  const job = (web: WebPush) => ({ preview: "x", count: 1, pushToken: undefined, channels: new Set(["webpush" as const]), wxUid: undefined, last: ev() as Envelope, urgent: false, web });
+  const job = (web: WebPush) => ({ title: "x", preview: "x", count: 1, pushToken: undefined, channels: new Set(["webpush" as const]), wxUid: undefined, last: ev() as Envelope, urgent: false, web });
   const off = setup({} as Env);
   off.store.put(OWNER_UID, WEB, sub);
   assert.equal(off.web.ready(), false);
