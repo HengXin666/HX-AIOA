@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
 import { backoffMs } from "./retry.mjs";
-import { tapNextWs } from "./ws-socket.mjs";
+import { link, pollLoop } from "./stream-link.mjs";
 
 const PATH_STREAM = "/api/v1/ctx/stream";
 const FRAME_HELLO = "ctx_stream_hello";
@@ -22,11 +22,7 @@ const MAX_WAIT_S = 55;
 // 心跳周期以 hello 的 heartbeatS 为准, 没给时用契约默认 30 秒; 2 个周期一帧都没收到 (含 pong) 就当断线
 const HEARTBEAT_S = 30;
 const DEAD_BEATS = 2;
-// 握手连续失败这么多次退回长轮询; 从没连上过时第一次失败就退
-const WS_FAILS_TO_POLL = 3;
 const CLOSE_REVOKED = 4401;
-const CLOSING_CHECK_MS = 200;
-const CLOSE_GRACE_MS = 1000;
 // 退出码: 0 收到 SIGINT / SIGTERM 正常停, 1 令牌失效 / 服务端没有全局流 / 参数错, 2 --timeout 到了, 其它为 --exec 的退出码
 const EXIT_STOP = 0;
 const EXIT_TIMEOUT = 2;
@@ -38,12 +34,6 @@ const FETCH_CMD = "hxaioa ctx file";
 const NO_STREAM = "服务端还没有全局消息流 (GET /api/v1/ctx/stream, #1033 切片1), 先升级服务端; 只等 @ 用 hxaioa ctx listen";
 
 const note = (s) => process.stderr.write(`${LOG}${s}\n`);
-const sleep = (ms, signal) =>
-  new Promise((r) => {
-    const t = setTimeout(r, ms);
-    signal.addEventListener("abort", () => (clearTimeout(t), r()), { once: true });
-  });
-const backoff = (n) => backoffMs(n);
 
 export class Stop extends Error {
   constructor(code) {
@@ -78,129 +68,49 @@ function wsUrl(p, st, filters) {
   return u;
 }
 
-/** 一条 WS 会话: 批按到达顺序串行交给 onBatch; 返回 { opened, code } 断开原因, onBatch 抛 Stop 时原样抛出。 */
-function wsSession(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk }, signal) {
-  return new Promise((resolve, reject) => {
-    let opened = false;
-    let done = false;
-    let chain = Promise.resolve();
-    let failed = null;
-    let ping = null;
-    let watch = null;
-    let dead = null;
-    let tap = null;
-    let ws = null;
-    const finish = (r, err) => {
-      if (done) return;
-      done = true;
-      clearInterval(ping);
-      clearInterval(watch);
-      clearTimeout(dead);
-      signal.removeEventListener("abort", onAbort);
-      try {
-        ws?.close();
-      } catch {}
-      const sock = tap?.socket;
-      if (sock) setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
-      // 已收到的帧处理完再交回, 游标才不会落在没处理的那条之后
-      failed ??= err;
-      chain.then(() => (failed ? reject(failed) : resolve(r)));
-    };
-    const onAbort = () => finish({ opened, code: 1000 });
-    signal.addEventListener("abort", onAbort, { once: true });
-    let beat = HEARTBEAT_S;
-    const alive = () => {
-      clearTimeout(dead);
-      dead = setTimeout(() => {
-        note("心跳超时, 重连");
-        finish({ opened, code: 0 });
-      }, beat * DEAD_BEATS * 1000);
-    };
-    const pingEvery = (s) => {
-      beat = s;
-      clearInterval(ping);
-      ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), s * 1000);
-      alive();
-    };
-    try {
-      tap = tapNextWs();
-      ws = new WebSocket(wsUrl(p, st, filters), { headers: headers(p.key) });
-    } catch {
-      return finish({ opened, code: 0 });
+/** WS 收流 (连接, 心跳, 退避重连在共用连接层): 返回 "stop" 或 "fallback" (连不上); 令牌吊销抛错; on 的回调抛错原样抛出。 */
+export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk }, signal) {
+  const onFrame = (f, ctl) => {
+    if (f?.t === FRAME_HELLO) {
+      ctl.beat(f.heartbeatS);
+      return onHello(f);
     }
-    ws.onopen = () => {
-      opened = true;
-      pingEvery(HEARTBEAT_S);
-      // 收到关闭帧时 Node 只把 readyState 置为 CLOSING, 要等对端关 TCP 才发 close: 拆掉底层连接让 close 带上关闭码
-      watch = setInterval(() => ws.readyState === WebSocket.CLOSING && tap.socket?.destroy(), CLOSING_CHECK_MS);
-    };
-    ws.onmessage = (m) => {
-      alive();
-      if (typeof m.data !== "string" || m.data === "pong") return;
-      let f;
-      try {
-        f = JSON.parse(m.data);
-      } catch {
-        return;
-      }
-      if (f?.t === FRAME_HELLO) {
-        if (Number(f.heartbeatS) > 0) pingEvery(Number(f.heartbeatS));
-        return onHello(f);
-      }
-      if ((f?.t === FRAME_OP && !onOp) || (f?.t === FRAME_SNAP && !onSnap) || (f?.t === FRAME_ASK && !onAsk)) return;
-      if (f?.t !== FRAME_BATCH && f?.t !== FRAME_OP && f?.t !== FRAME_SNAP && f?.t !== FRAME_ASK) return;
-      chain = chain
-        .then(() => !failed && (f.t === FRAME_OP ? onOp(f.event) : f.t === FRAME_SNAP ? onSnap(f) : f.t === FRAME_ASK ? onAsk(f.event) : onBatch(f)))
-        .catch((e) => {
-          failed ??= e;
-          finish(null);
-        });
-    };
-    ws.onclose = (e) => finish({ opened, code: e.code });
-    // 有的 Node 版本握手失败只发 error 不发 close
-    ws.onerror = () => !opened && finish({ opened, code: 0 });
+    if (f?.t === FRAME_BATCH) return onBatch(f);
+    if (f?.t === FRAME_OP) return onOp?.(f.event);
+    if (f?.t === FRAME_SNAP) return onSnap?.(f);
+    if (f?.t === FRAME_ASK) return onAsk?.(f.event);
+  };
+  const r = await link({
+    url: () => wsUrl(p, st, filters),
+    headers: headers(p.key),
+    onFrame,
+    pingMs: HEARTBEAT_S * 1000,
+    deadBeats: DEAD_BEATS,
+    onDead: () => note("心跳超时, 重连"),
+    revoked: [CLOSE_REVOKED],
+    onRetry: ({ delay, code }) => note(`连接断开 (关闭码 ${code || "无"}), ${Math.round(delay / 1000)} 秒后从游标 ${st.cursor ?? "head"} 重连`),
+    signal,
   });
+  if (r.how === "revoked") throw new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接");
+  return r.how;
 }
 
-export async function viaWs(p, st, filters, on, signal) {
-  let fails = 0;
-  let everOpen = false;
-  while (!signal.aborted) {
-    const r = await wsSession(p, st, filters, on, signal);
-    if (signal.aborted) return "stop";
-    if (r.code === CLOSE_REVOKED) throw new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接");
-    if (r.opened) {
-      everOpen = true;
-      fails = 0;
-    }
-    fails++;
-    if (!r.opened && fails >= (everOpen ? WS_FAILS_TO_POLL : 1)) return "fallback";
-    const delay = backoff(fails);
-    note(`连接断开 (关闭码 ${r.code || "无"}), ${Math.round(delay / 1000)} 秒后从游标 ${st.cursor ?? "head"} 重连`);
-    await sleep(delay, signal);
-  }
-  return "stop";
-}
-
-async function viaPoll(p, v, st, filters, onBatch, signal, io) {
+/** WS 连不上时同一接口长轮询; 401 / 403 / 404 停下, 别的错退避再试。 */
+function pollStream(p, v, st, filters, onBatch, signal, io) {
   const wait = Number.parseInt(v.wait ?? DEFAULT_WAIT_S, 10);
-  let fails = 0;
-  const aborted = new Promise((r) => signal.addEventListener("abort", () => r(null), { once: true }));
-  while (!signal.aborted) {
-    let r;
-    try {
-      r = await Promise.race([io.get(p, { ...v, json: true }, "/stream", { ...filters, cursor: st.cursor, wait }), aborted]);
-      if (!r) return;
-      fails = 0;
-    } catch (e) {
+  return pollLoop({
+    signal,
+    step: async () => {
+      const r = await io.get(p, { ...v, json: true }, "/stream", { ...filters, cursor: st.cursor, wait });
+      if (!signal.aborted) await onBatch(r.body ?? {});
+    },
+    onError: (e, fails) => {
       if (e instanceof ApiError && FATAL.has(e.status)) throw e.status === 404 ? new ApiError(404, NO_STREAM) : e;
-      const delay = backoff(++fails);
+      const delay = backoffMs(fails);
       note(`拉取失败 (${e.message}), ${Math.round(delay / 1000)} 秒后重试`);
-      await sleep(delay, signal);
-      continue;
-    }
-    await onBatch(r.body ?? {});
-  }
+      return delay;
+    },
+  });
 }
 
 /**
@@ -235,7 +145,7 @@ export async function streamWait(p, { cursor, filters = {}, pick, deadline = Inf
   };
   try {
     const ops = onOp ? { onOp: (o) => onOp(o, { stop, extend }) } : {};
-    if ((await viaWs(p, st, filters, { onHello, onBatch, ...ops }, ctl.signal)) === "fallback") await viaPoll(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
+    if ((await viaWs(p, st, filters, { onHello, onBatch, ...ops }, ctl.signal)) === "fallback") await pollStream(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", stop);
@@ -319,7 +229,7 @@ export async function streamWatch(p, v, io) {
     const how = v.poll ? "fallback" : await viaWs(p, st, filters, { onHello, onBatch, onOp }, ctl.signal);
     if (how === "fallback") {
       if (!v.poll) note("WS 连不上, 改用长轮询");
-      await viaPoll(p, v, st, filters, onBatch, ctl.signal, io);
+      await pollStream(p, v, st, filters, onBatch, ctl.signal, io);
     }
   } catch (e) {
     if (e instanceof Stop) return e.code;
