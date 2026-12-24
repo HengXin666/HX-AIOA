@@ -4,7 +4,7 @@ import { ApiFail } from "../http";
 import { pushPData } from "../plugins/notify";
 import type { PluginContext } from "../plugins/sdk/types";
 import { localClock, providerOf, type ArrivalProvider } from "./arrivals";
-import { AUTO_WINDOW_MS, BACK_AFTER_MIN, DAY_MS, END_FRESH_MS, FIX_FRESH_MS, MAX_WALK_MIN, METRO_COLL, OPTIONS, PENDING_MAX_MS, SENSE_R_M, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS } from "./constants";
+import { AUTO_WINDOW_MS, BACK_AFTER_MIN, DAY_MS, END_FRESH_MS, FIX_FRESH_MS, MAX_WALK_MIN, METRO_COLL, OPTIONS, PENDING_MAX_MS, SENSE_R_M, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS, METRO_SHARE_LIVE, METRO_SHARE_TRIP } from "./constants";
 import { gcjToWgs } from "./coord";
 import { initial, step, whichSide } from "./locate";
 import { shenzhen, type Network, type Station } from "./network";
@@ -54,7 +54,20 @@ export class MetroService {
   /** 行程或路线变了: 推 pdata_sync, 开着的插件页与总览卡片 (refresh.data) 重取, 不定时拉; 单测没给 core 时跳过。 */
   private changed(u: string): void {
     const core = this.ctx.core?.();
-    if (core) pushPData(core, u, this.ctx.id, METRO_COLL, Date.now());
+    if (!core) return;
+    const at = Date.now();
+    pushPData(core, u, this.ctx.id, METRO_COLL, at);
+    // 共享了实时行程的成员 (#1192) 也推一次, 他们开着的页面跟着重取; 推送不轮询
+    for (const m of this.ctx.members?.(u, METRO_SHARE_TRIP, METRO_SHARE_LIVE) ?? []) if (m.state === "active") pushPData(core, m.uid, this.ctx.id, METRO_COLL, at);
+  }
+
+  /** 别人共享给我的实时行程 (#1192): 所有者显示名与他现在的行程 (没有为 null)。 */
+  sharedTrips(u: string): { owner: string; name: string; trip: Trip | null }[] {
+    const core = this.ctx.core?.();
+    return (this.ctx.shared?.(u, METRO_SHARE_TRIP) ?? []).filter((s) => s.rid === METRO_SHARE_LIVE).map((s) => {
+      const p = core?.users.get(s.owner);
+      return { owner: s.owner, name: p ? p.display || p.name : s.owner, trip: this.trip(s.owner) };
+    });
   }
 
   provider(u: string): ArrivalProvider {

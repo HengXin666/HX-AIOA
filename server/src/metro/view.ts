@@ -86,13 +86,22 @@ const ADD_FIELDS = [
 ];
 
 /** 插件页: 进行中的行程在最上, 常用路线列表, 添加表单折叠在最后; 行程与路线变了经 pdata_sync 重取 (#1189)。 */
+/** 别人共享给我的实时行程 (#1192): 每人一段, 有行程显示起终点, 现在到哪, 预计到达; 只读。 */
+function sharedNodes(svc: MetroService, u: string, now: number) {
+  return svc.sharedTrips(u).map(({ owner, name, trip: t }) => {
+    if (!t) return ui.section(`${name} 的行程`, [ui.text("现在没有进行中的行程", { tone: "muted", size: "s" })]);
+    const at = svc.net.stations[t.path[idxNow(t, now)]!]?.name ?? "";
+    return ui.section(`${name} 的行程`, [ui.list([{ id: `${owner}:${t.id}`, title: `${t.plan.from} → ${t.plan.to}`, subtitle: `${at ? `现在 ${at}, ` : ""}预计 ${clock(eta(t))} 到` }], "")]);
+  });
+}
+
 export function renderPage(svc: MetroService, u: string, now = Date.now()): PluginView {
   const t = svc.trip(u);
   const routes = svc.store.routes(u);
   const head = t ? tripNodes(svc, t, now) : [];
   const add = routes.length < MAX_ROUTES ? [ui.section("添加常用路线", [ui.form("add", ADD_FIELDS, [ui.action("add", "添加", { tone: "primary", icon: "plus" })])], { fold: true, summary: "起点, 终点, 可选定时与步行时间" })] : [];
   const tip = "一条路线来回用: 去程从起点出发, 回程从终点出发; 快捷方式按你在哪头自动选方向。";
-  return ui.view([...head, ui.list(routes.map(routeRow), "还没有常用路线, 在下面添加"), ...add, ui.text(tip, { tone: "muted", size: "s" }), ui.text(`数据: ${svc.net.source}; 到站时间按时刻表估算`, { tone: "muted", size: "s" })], { refresh: { data: true } });
+  return ui.view([...head, ...sharedNodes(svc, u, now), ui.list(routes.map(routeRow), "还没有常用路线, 在下面添加"), ...add, ui.text(tip, { tone: "muted", size: "s" }), ui.text(`数据: ${svc.net.source}; 到站时间按时刻表估算`, { tone: "muted", size: "s" })], { refresh: { data: true } });
 }
 
 /** 总览卡片: 有行程时显示进度, 没有时一句空态; 都不定时拉, 行程开始, 推进, 结束时经 pdata_sync 重取。 */
