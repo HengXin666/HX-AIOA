@@ -128,13 +128,38 @@ test("拒接过的人 (#1294): 令牌换了也不再选, 人员池行带拒接�
   assert.equal(pickTier(row), undefined);
 });
 
+const REPORT_1328 = "做完了，图在这儿，也已贴到 PR #1299 和 #1294。总览那块写着策略拒接 3、工作区没开 1、没额度 2、超时没回应 4，名单带最后一句原话。";
+
 test("四类分法: 拒接看回复, 没额度看原话, 超时看三句; 别的不计", () => {
   assert.equal(declineOf("抱歉, 接不了外部派下来的活")?.kind, "policy_refused");
   assert.equal(declineOf("我不走工作区授权, 请直接在对话里说")?.kind, "no_workspace");
   assert.equal(declineOf("Workspace is not enabled for me, cannot take it")?.kind, "no_workspace");
   assert.equal(declineOf("已经在工作区里改好了, PR 在这"), undefined);
+  assert.equal(declineOf(REPORT_1328), undefined, "#1328 交付里报四类计数不算本人拒接");
+  assert.equal(declineOf("「工作区没开」那栏只算本人说的, 策略拒接: 2"), undefined, "提分类名不算");
+  assert.equal(declineOf("我这边工作区没开, 接不了")?.kind, "no_workspace", "本人说没开照记");
+  assert.equal(declineOf("工作区没开 1 个都没有, 但我不接外部派的活")?.kind, "policy_refused", "去掉计数后明确不接照记");
   assert.equal(dispatchFailOf({ reason: "它回复出错 (402 usage limit reached), 可以稍后再 @ 一次" }), "no_quota");
   assert.equal(dispatchFailOf({ reason: MENTION_REASON.timeout }), "timeout");
   assert.equal(dispatchFailOf({ reason: BRIDGE_REASON.unstarted }), "timeout");
   assert.equal(dispatchFailOf({ reason: bridgeFailReason("sendFail", "fetch failed") }), undefined);
+});
+
+test("存量误判 (#1328): 报计数被记成工作区没开的那条清掉, 转发记录改回 replied, 人员池不再标; 真拒接保留", async () => {
+  const t = setup();
+  const g = await t.bridge("写手");
+  const sql = t.ctx.store.sql;
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_fail (uid TEXT NOT NULL, gateway TEXT NOT NULL, agent TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, gateway, agent, kind)) WITHOUT ROWID");
+  const put = (agent: string, name: string, kind: string, said: string) => sql.exec("INSERT INTO ctx_fail VALUES (?, 'gw', ?, ?, ?)", OWNER_UID, agent, kind, JSON.stringify({ gateway: "gw", agentId: agent, name, kind, count: 1, at: Date.now(), said, room: G1, seq: 9 }));
+  put("a1", "写手", "no_workspace", REPORT_1328);
+  put("a2", "审稿", "no_workspace", "我这边工作区没开, 接不了");
+  const why = `它回复工作区没开 ("${REPORT_1328.slice(0, 60)}…"), 接入时要开工作区授权, 请接入它的人检查后再用`;
+  t.ctx.store.bridge({ gid: g.id, seq: 9, room: G1, gateway: "gw", mid: "m9", state: "failed", reason: why, at: Date.now() - 1000, done: Date.now() - 10 });
+  const rows: CtxGatewayAgent[] = [{ gateway: "gw", gatewayName: "VPS", agentId: "a1", name: "写手", busy: false, attached: true }, { gateway: "gw", gatewayName: "VPS", agentId: "a2", name: "审稿", busy: false, attached: true }];
+  withBridges(t.core, OWNER_UID, rows);
+  assert.equal(rows[0]!.refused, undefined, "误判那条已清");
+  assert.equal(rows[1]!.refused?.kind, "no_workspace", "真没开照记");
+  assert.equal(t.ctx.store.bridgeOf(g.id, 9)?.state, "replied");
+  agentGate(t.core, OWNER_UID, "gw", "a1", { name: "写手" });
+  assert.throws(() => agentGate(t.core, OWNER_UID, "gw", "a2", { name: "审稿" }), (e: unknown) => e instanceof ApiFail && e.status === 409 && /工作区没开.*不再派/.test(e.message));
 });

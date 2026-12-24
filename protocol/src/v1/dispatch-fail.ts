@@ -40,12 +40,16 @@ const SAID_CLIP = 60;
 const WS_RE = /工作区|workspace/i;
 const WS_NEG_RE = /没开|未开|没有开|没授权|未授权|没有授权|不走|不在|需要|要先|得先|请先|先(开|授权|接入)|无法|不能|not (?:enabled|authorized|granted)|isn't (?:enabled|authorized)|without/i;
 const clipSaid = (t: string) => t.replace(/\s+/g, " ").slice(0, DISPATCH_SAID_MAX);
+// 提到分类名或报计数 (#1328) 不是本人拒接, 认之前先去掉: 分类名后跟次数 ("工作区没开 1", "策略拒接: 3 次") 加了引号 (「工作区没开」) 或说的是那一类 ("工作区没开那栏"); 光说 "工作区没开, 接不了" 照记
+const LABELS = Object.values(DISPATCH_FAIL_LABEL).join("|");
+const LABEL_RE = new RegExp(`(?:${LABELS})\\s*[:：=]?\\s*\\d+|["'“‘「『【《(（\\[](?:${LABELS})["'”’」』】》)）\\]]|(?:${LABELS})(?=\\s*[这那]?一?(?:类|栏|项|列|块|分类|计数|名单))`, "g");
 
 /** 回复是拒接就给类别, 落定原因与原话; 工作区没开先认 (它也常带 "接不了"), 否则按 refusalOf 认策略拒接。 */
 export function declineOf(reply: string): { kind: DispatchFailKind; why: string; said: string } | undefined {
-  const t = reply.trim();
-  if (!t || t.length > DECLINE_MAX) return undefined;
-  const said = clipSaid(t);
+  const raw = reply.trim();
+  if (!raw || raw.length > DECLINE_MAX) return undefined;
+  const said = clipSaid(raw);
+  const t = raw.replace(LABEL_RE, " ");
   if (WS_RE.test(t) && WS_NEG_RE.test(t)) {
     const head = said.slice(0, SAID_CLIP);
     return { kind: "no_workspace", why: `它回复工作区没开 ("${head}${said.length > SAID_CLIP ? "…" : ""}"), 接入时要开工作区授权, 请接入它的人检查后再用`, said };
@@ -53,6 +57,9 @@ export function declineOf(reply: string): { kind: DispatchFailKind; why: string;
   const why = refusalOf(t);
   return why ? { kind: "policy_refused", why, said } : undefined;
 }
+
+/** 存量复核 (#1328): 记成拒接类的原话只是提到分类名或报计数, 按现规则已不算这一类, 该清掉。 */
+export const declineMislabeled = (kind: DispatchFailKind, said: string): boolean => dispatchRefused(kind) && new RegExp(LABEL_RE.source).test(said) && declineOf(said)?.kind !== kind;
 
 const TIMEOUT_REASONS: readonly string[] = [MENTION_REASON.timeout, BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
 
