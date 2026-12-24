@@ -91,7 +91,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
     val openMe: (SettingsPage) -> Unit = { p -> push(if (p == SettingsPage.ROOT) BusPage.Me else BusPage(BusPage.Kind.ME, p.name)) }
     NavDispatch(chat, goTab, openMe)
     val needs = rememberNeeds(chat)
-    val system = rememberSystemItems(chat, actions) { push(BusPage.People) }
+    val system = rememberSystemItems(chat, actions) { group, keyId -> openAgentSettings(chat, group, keyId) }
     val pages = rememberSaveableStateHolder()
     // 自选的上传图标 (#142, img: / svg:) 按头像那套取: 内存 → 磁盘 → 下载一次
     CompositionLocalProvider(LocalPageStates provides pages, com.hengxin.hxui.LocalIconImage provides { ref -> rememberIconImage(ref) }) {

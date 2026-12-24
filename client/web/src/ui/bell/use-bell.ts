@@ -1,9 +1,11 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { useAttention, useChats, useFeed } from "../../app/hooks";
 import { pending } from "../../core/attention";
-import { bellModel, BELL_PARAM, BELL_TABS, type BellModel, type BellTab, type ChatAlert } from "../../core/bell-model";
-import { chats, groupOf, textOf, titleOf } from "../../core/chats";
+import { currentUser } from "../../core/auth";
+import { atMeChats, bellModel, BELL_PARAM, BELL_TABS, type BellModel, type BellTab, type ChatSource } from "../../core/bell-model";
+import { chats, groupOf, mentionsMe, textOf, titleOf } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
+import { waitingOf } from "../chat/chat-tasks";
 
 const LAYER_KEYS = ["need_me", "happening", "worth_reading"] as const;
 const URL_EVENT = "aioa:bell";
@@ -39,11 +41,11 @@ export function useBell(): BellModel {
   const nv = useNotifyView();
   return useMemo(() => {
     const items = LAYER_KEYS.flatMap((k) => pending(snap.layers[k]));
-    const alerts: ChatAlert[] = list.chats.flatMap((c) => {
+    const sources: ChatSource[] = list.chats.map((c) => {
       const last = list.last[c.channel];
-      const msgs = chats.thread(c.channel)?.items ?? (last ? [last] : []);
-      return nv.badge(c, msgs).alerts > 0 ? [{ channel: c.channel, title: titleOf(c), preview: last ? textOf(last) : "", ts: last?.ts ?? 0 }] : [];
+      return { chat: c, title: titleOf(c), msgs: chats.thread(c.channel)?.items ?? (last ? [last] : []), preview: last ? textOf(last) : "", ts: last?.ts ?? 0 };
     });
-    return bellModel({ items, waiting: att.waiting, chats: alerts, channelOf: groupOf });
+    const alerts = atMeChats(sources, currentUser()?.id ?? "", (c, msgs) => nv.badge(c, msgs).alerts, mentionsMe);
+    return bellModel({ items, waiting: waitingOf(att.waiting), chats: alerts, channelOf: groupOf, taskChannel: snap.taskChannel });
   }, [snap, att, list, nv]);
 }

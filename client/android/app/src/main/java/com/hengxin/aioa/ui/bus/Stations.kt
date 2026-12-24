@@ -66,15 +66,19 @@ fun PeopleStation(chat: ChatModel, open: (BusPage) -> Unit, onBack: () -> Unit) 
     ParticipantsPage(
         chat, onBack,
         openChat = { g.openGroup(it) },
-        openAgent = { group, keyId ->
-            g.openGroup(group)
-            g.settingsAgent = keyId
-            g.page = ChatPage.SETTINGS
-        },
+        openAgent = { group, keyId -> openAgentSettings(chat, group, keyId) },
         onInvite = { open(BusPage(BusPage.Kind.ME, SettingsPage.MEMBERS.name)) },
         onTasks = { open(BusPage(BusPage.Kind.AGENTS)) },
         onCloud = { open(BusPage.Cloud) },
     )
+}
+
+/** 进某个群的某个 Agent 设置: 参与者站与系统会话的 Agent 项共用。 */
+fun openAgentSettings(chat: ChatModel, group: String, keyId: String) {
+    val g = chat.groups
+    g.openGroup(group)
+    g.settingsAgent = keyId
+    g.page = ChatPage.SETTINGS
 }
 
 /** 资源站 (S12, ui/res): 资源页自己画站根, 分区芯片与子页 (主机, 网盘, CF, GitHub, 空间), 子页返回自己退; 云 Agent 网关空间推入云 Agent 整页。 */

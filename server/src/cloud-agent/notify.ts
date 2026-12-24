@@ -21,7 +21,7 @@ export function cloudAgentOpen(l: CloudAgentLink): NavTarget {
 
 /**
  * 往接入所属账号的通知群发一条消息, 推送走宿主 pipeline; link 给了就带跳转目标 (data.open / data.url)。
- * live (#223): 同一个 key 原地更新, 发出时 "正在回复" 常驻, 回复落定时同 key 结束并响; card (#685) 是整轮的聚合卡片。
+ * live (#223): 同一个 key 原地更新, 进行中只经长连, 回复落定时同 key 响一次; card (#685) 是整轮的聚合卡片。
  */
 export async function notifyPluginGroup(core: Core, uid: string, text: string, route: RouteInfo = CLOUD_AGENT_ROUTE, link?: CloudAgentLink, live?: { key: string; live: LiveInfo; card?: MsgCard }): Promise<void> {
   await notifyPlugin(core, CLOUD_AGENT_PLUGIN, uid, { text, route, ...(link ? { open: cloudAgentOpen(link) } : {}), ...(live ?? {}) }, { group: GROUP_TITLE, source: SOURCE });
@@ -34,7 +34,7 @@ export function runShown(core: Core, uid: string, messageId: string): { text: st
   return { text: ev.data.summary ?? ev.data.title, ...(ev.data.card ? { card: ev.data.card } : {}), ...(ev.data.live ? { live: ev.data.live } : {}) };
 }
 
-// 切点 hengxin666.cloud-agent.run.push 的 core: 实现 (#685): 第一次落定响一次, 进行中与落定后的补发只走长连; 不给 route 用云 Agent 的默认路由
+// 切点 hengxin666.cloud-agent.run.push 的 core: 实现 (#685 #1149): 进行中不常驻通知栏 (过程噪音), 第一次落定响一次, 落定后的补发只走长连; 不给 route 用云 Agent 的默认路由
 export function runDelivery(state: MsgCardState, first: boolean): { route?: RouteInfo; live: LiveInfo } {
   if (state === "going") return { live: RUN_GOING };
   return { live: first ? RUN_DONE : RUN_LATE };
@@ -43,10 +43,14 @@ export function runDelivery(state: MsgCardState, first: boolean): { route?: Rout
 // 一条发送的实时通知 key: 发出与回复落定 (回调的 replyTo) 都按 messageId 找到同一条
 export const runKey = (messageId: string) => `run:${messageId}`;
 export const RUN_DONE: LiveInfo = { ongoing: false };
-const RUN_GOING: LiveInfo = { ongoing: true, silent: true };
+// 进行中只经长连原地更新卡片, 不在通知栏常驻 (#1149: "正在回复" 是过程噪音)
+const RUN_GOING: LiveInfo = { ongoing: false, silent: true };
 const RUN_LATE: LiveInfo = { ongoing: false, silent: true };
 
-/** 发出去了: 通知栏常驻一条 "正在回复" (不响), 等回调落定时原地换成结果。 */
+/** 卡片是否还在进行中: 看卡片自己的状态; 发出时那条 (notifyRunning) 还没有卡片, 也算进行中。 */
+export const runGoing = (shown: { card?: MsgCard } | undefined): boolean => shown !== undefined && (shown.card?.state ?? "going") === "going";
+
+/** 发出去了: 通知群里一条 "正在回复" (不响不常驻), 等回调落定时原地换成结果。 */
 export async function notifyRunning(core: Core, uid: string, messageId: string, who: string, text: string, link: CloudAgentLink): Promise<void> {
   await notifyPluginGroup(core, uid, `云 Agent 「${who}」正在回复 "${text}"`, CLOUD_AGENT_ROUTE, link, { key: runKey(messageId), live: RUN_GOING });
 }

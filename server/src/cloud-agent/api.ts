@@ -112,7 +112,7 @@ async function reminded<T extends { messageId?: string; accountId?: string; proj
     if (!svc.notifyState(w.gateway).enabled) await svc.setNotify(w.gateway, true, baseOf(c.url));
     svc.recordSent(w.gateway, { messageId: sent.messageId, agentId: w.agentId, accountId: sent.accountId, projectId: sent.projectId, text: w.text });
   }
-  // 开着回调提醒的: 先挂一条 "正在回复" 常驻通知 (#223), 回调落定时原地换成结果; 发不出提醒不影响发送
+  // 开着回调提醒的: 先在通知群挂一条 "正在回复" (不常驻, #1149), 回调落定时原地换成结果; 发不出提醒不影响发送
   if (svc.notifyState(w.gateway).enabled) {
     const link = { gateway: w.gateway, accountId: sent.accountId, projectId: sent.projectId };
     await notifyRunning(c.core, svc.uid, sent.messageId, w.agentId || "云端", w.text.slice(0, RUN_QUOTE_MAX), link).catch((e) => console.error("云 Agent 进行中提醒失败:", e));
