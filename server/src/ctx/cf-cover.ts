@@ -1,0 +1,125 @@
+import type { CfCover, CfObjectUse, CfSqlReport } from "@hx-aioa/protocol";
+import { USER_HUB_PREFIX } from "../accounts/constants";
+import { gql } from "../api-cf";
+import { rest } from "../api-cf-storage";
+import { cfCached } from "../cf-cache";
+import { HUB_NAME } from "../constants";
+import type { Core } from "../core";
+import { WATCHER_NAME } from "../hxoa/watch-core";
+
+// 计量对账 (#1165): 账单按 DO 对象拆, 和各实例的 SQL 计量逐个对; 只在跑 ctx cf 时查一次, 缓存 10 分钟, 不轮询
+const DAY_MS = 86_400_000;
+const CACHE_MS = 10 * 60_000;
+const OBJ_LIMIT = 1000;
+const SHOW = 8;
+// 账单里读写过的子号 Hub 才去要它的计量, 最多这么多个 (每个是一次 DO 请求)
+const SUB_MAX = 5;
+const ID_SHORT = 6;
+const MAIN = "主 Hub";
+const WATCHER = "HxoaWatcher";
+
+const OBJ_QUERY = `query($a: String!, $s: Time!, $e: Time!) { viewer { accounts(filter: {accountTag: $a}) {
+  durableObjectsPeriodicGroups(limit: ${OBJ_LIMIT}, filter: {datetime_geq: $s, datetime_leq: $e}) { sum { duration rowsRead rowsWritten } dimensions { namespaceId objectId } }
+} } }`;
+
+type Group = { sum: { duration?: number; rowsRead?: number; rowsWritten?: number }; dimensions: { namespaceId: string; objectId: string } };
+type Namespace = { id: string; script?: string; class?: string };
+export type BilledObject = { ns: string; cls: string; id: string; rowsRead: number; rowsWritten: number; duration: number };
+
+/** [start, end) 本 Worker 各 DO 对象的账单 (主 Hub 所在命名空间的同一脚本)。 */
+async function billedObjects(core: Core, start: number, end: number): Promise<BilledObject[]> {
+  const env = core.env;
+  const vars = { a: env.CF_ACCOUNT_ID!, s: new Date(start).toISOString(), e: new Date(end - 1).toISOString() };
+  const [data, nss] = await Promise.all([
+    gql<{ viewer?: { accounts?: { durableObjectsPeriodicGroups?: Group[] }[] } }>(env, OBJ_QUERY, vars),
+    rest<Namespace[]>(env, `/accounts/${env.CF_ACCOUNT_ID}/workers/durable_objects/namespaces?per_page=100`).catch(() => [] as Namespace[]),
+  ]);
+  const groups = data.viewer?.accounts?.[0]?.durableObjectsPeriodicGroups ?? [];
+  const main = env.HUB.idFromName(HUB_NAME).toString();
+  const hubNs = groups.find((g) => g.dimensions.objectId === main)?.dimensions.namespaceId;
+  const script = nss.find((n) => n.id === hubNs)?.script;
+  const ours = new Set(nss.filter((n) => script && n.script === script).map((n) => n.id));
+  if (hubNs) ours.add(hubNs);
+  const m = new Map<string, BilledObject>();
+  for (const g of groups) {
+    const { namespaceId: ns, objectId: id } = g.dimensions;
+    if (!ours.has(ns)) continue;
+    const o = m.get(id) ?? { ns, cls: nss.find((n) => n.id === ns)?.class ?? "", id, rowsRead: 0, rowsWritten: 0, duration: 0 };
+    o.rowsRead += g.sum.rowsRead ?? 0;
+    o.rowsWritten += g.sum.rowsWritten ?? 0;
+    o.duration += g.sum.duration ?? 0;
+    m.set(id, o);
+  }
+  return [...m.values()];
+}
+
+type Named = { name: string; rep: CfSqlReport };
+
+/** 几个实例的计量并成一份: 非主 Hub 的入口名前带 [实例], parts 列每个实例的合计。 */
+export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
+  const tag = (name: string, k: string) => `[${name}] ${k}`;
+  const out: CfSqlReport = { ...main, rows: [...main.rows], entries: { ...main.entries }, ms: { ...(main.ms ?? {}) }, parts: [{ name: MAIN, wakes: main.wakes, rowsRead: main.rowsRead, rowsWritten: main.rowsWritten }] };
+  for (const { name, rep } of others) {
+    out.rows.push(...rep.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })));
+    for (const [k, n] of Object.entries(rep.entries)) out.entries[tag(name, k)] = n;
+    for (const [k, n] of Object.entries(rep.ms ?? {})) out.ms![tag(name, k)] = n;
+    out.wakes += rep.wakes;
+    out.rowsRead += rep.rowsRead;
+    out.rowsWritten += rep.rowsWritten;
+    out.parts!.push({ name, wakes: rep.wakes, rowsRead: rep.rowsRead, rowsWritten: rep.rowsWritten });
+  }
+  out.rows.sort((a, b) => b.r - a.r || b.w - a.w);
+  return out;
+}
+
+/** 账单对象配上名字与它的计量; read / write = 计量合计 / 账单合计。 */
+export function coverOf(billed: { name: string; o: BilledObject }[], parts: { name: string; rowsRead: number; rowsWritten: number }[]): CfCover {
+  const metered = new Map(parts.map((p) => [p.name, p]));
+  const billedRead = billed.reduce((n, b) => n + b.o.rowsRead, 0);
+  const billedWritten = billed.reduce((n, b) => n + b.o.rowsWritten, 0);
+  const mr = parts.reduce((n, p) => n + p.rowsRead, 0);
+  const mw = parts.reduce((n, p) => n + p.rowsWritten, 0);
+  const objects: CfObjectUse[] = billed
+    .sort((a, b) => b.o.rowsRead - a.o.rowsRead)
+    .slice(0, SHOW)
+    .map(({ name, o }) => {
+      const p = metered.get(name);
+      return { name, rowsRead: o.rowsRead, rowsWritten: o.rowsWritten, duration: Math.round(o.duration), ...(p ? { meteredRead: p.rowsRead, meteredWritten: p.rowsWritten } : {}) };
+    });
+  return { read: billedRead ? mr / billedRead : 0, write: billedWritten ? mw / billedWritten : 0, billedRead, billedWritten, objects };
+}
+
+/** 主 Hub 的计量 + HxoaWatcher + 账单里活跃的子号 Hub, 并给出对账; 没配 CF 令牌时只合并计量, 不对账。 */
+export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now: number): Promise<{ sql: CfSqlReport; cover?: CfCover; coverError?: string }> {
+  const env = core.env;
+  const others: Named[] = [];
+  const watch = env.HXOA_WATCH;
+  if (watch) {
+    const rep = await watch.get(watch.idFromName(WATCHER_NAME)).meterReport(prev).catch(() => null);
+    if (rep) others.push({ name: WATCHER, rep });
+  }
+  if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID) return { sql: mergeReports(own, others) };
+  const end = prev ? Math.floor(now / DAY_MS) * DAY_MS : now;
+  const start = prev ? end - DAY_MS : Math.floor(now / DAY_MS) * DAY_MS;
+  let billed: BilledObject[];
+  try {
+    billed = await cfCached(`do-objects:${prev ? "prev" : "now"}:${new Date(start).toISOString().slice(0, 10)}`, CACHE_MS, now, () => billedObjects(core, start, end));
+  } catch (e) {
+    return { sql: mergeReports(own, others), coverError: e instanceof Error ? e.message : String(e) };
+  }
+  const main = env.HUB.idFromName(HUB_NAME).toString();
+  const watcher = watch?.idFromName(WATCHER_NAME).toString();
+  const subs = new Map((core.users.list?.() ?? []).filter((u) => u.role !== "owner").map((u) => [env.HUB.idFromName(USER_HUB_PREFIX + u.id).toString(), u]));
+  const named = billed.map((o) => {
+    const u = subs.get(o.id);
+    const name = o.id === main ? MAIN : o.id === watcher ? WATCHER : u ? `子号 Hub ${u.name}` : `${o.cls || "DO"} ${o.id.slice(0, ID_SHORT)}`;
+    return { name, o, u };
+  });
+  const active = named.filter((x) => x.u && (x.o.rowsRead > 0 || x.o.rowsWritten > 0)).slice(0, SUB_MAX);
+  for (const x of active) {
+    const rep = await env.HUB.get(env.HUB.idFromName(USER_HUB_PREFIX + x.u!.id)).meterReport(prev).catch(() => null);
+    if (rep) others.push({ name: x.name, rep });
+  }
+  const sql = mergeReports(own, others);
+  return { sql, cover: coverOf(named, sql.parts ?? []) };
+}

@@ -4,6 +4,7 @@ import { cfCached } from "../cf-cache";
 import { CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
+import { meterAll } from "./cf-cover";
 import { errCtxPermMissing } from "./constants";
 import { run } from "./grant-points";
 import type { CtxReq } from "./route";
@@ -32,8 +33,9 @@ async function load(core: Core, x: { grant: CtxGrant; prev: boolean; now: number
     (u) => ({ usage: u }),
     (e) => ({ usageError: errOf(e) }),
   );
-  const sql = core.meter ? await core.meter.report(x.now, x.prev) : undefined;
-  return { report: { prev: x.prev, ...usage, ...(sql ? { sql } : {}) } };
+  const own = core.meter ? await core.meter.report(x.now, x.prev) : undefined;
+  const all = own ? await meterAll(core, own, x.prev, x.now) : undefined;
+  return { report: { prev: x.prev, ...usage, ...(all ?? {}) } };
 }
 
 /** GET /ctx/cf[?prev=1] (#1106): 要 read; CF 行读写, 请求, 时长与 SQL 计量 (入口 + 语句), 切点 agent.cf.read。 */
