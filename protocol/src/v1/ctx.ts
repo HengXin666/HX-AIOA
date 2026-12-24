@@ -8,6 +8,7 @@ import type { PromptId } from "./prompts";
 import type { CtxReach } from "./gateway-online";
 import type { AgentProgress, ProgressCard } from "./progress-card";
 import type { Topic } from "./topic";
+import type { DispatchStats } from "./agent-pick";
 import type { CtxAgentGroup } from "./agent-handoff";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
@@ -194,18 +195,20 @@ export const PATH_CTX_DISPATCH_REPLY = `${PATH_CTX}/dispatch/{messageId}`;
 // 改名与移组 (#877, 要 dispatch 权限, 切点 ctx.dispatch.patch): 用网关自己的工作区元数据接口改, 名字与分组同网关侧栏
 export const PATH_CTX_AGENT = `${PATH_CTX}/agents/{gateway}/{agentId}`;
 // 列表过滤 (#877): ?group=<分组名或 id> 只列这一组, ?full=1 只列额度满的 (隐含 quota=1), ?quota=1 带额度
-export const CTX_AGENTS_QUERY = { quota: "quota", group: "group", full: "full", platform: "platform" } as const;
+// ?pick=1 (#1158): 另给 pick (可派的按切点 ctx.dispatch.pick 排好, 已接入空闲有额度的在前) 与 stats; 隐含 quota=1
+export const CTX_AGENTS_QUERY = { quota: "quota", group: "group", full: "full", platform: "platform", pick: "pick" } as const;
 /** 一项额度: 已用 / 总量 (unit 为 percent 时都是百分数)。 */
 export type CtxQuotaMeter = { label: string; used: number; limit: number; unit: string };
 /**
  * 颁发人网关里一个可调度的云 Agent; group / groupId 是网关侧栏的分组; busy: 网关快照报忙 (只在网关桌面界面开着时有), 或经本服务发给它的活还在跑 (busySource 说是哪个);
  * quotaLeft 是账号最紧一项剩余 %, quotaFull 是每项都没用, quotaMeters 是各项已用 / 总量 (要 ?quota=1, 网关一次 GET /quota 全取)。
  */
-export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run"; activity?: string; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string };
+export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run"; activity?: string; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string; attached?: boolean };
 // group: 分组名或 id; create 为真时没有这个名字的分组就新建
 export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean };
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
-export type CtxAgents = { agents: CtxGatewayAgent[]; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
+// attached (#1158): 在 AIOA使用中 下 (已接入); pick / stats: ?pick=1 时给, 见 agent-pick.ts
+export type CtxAgents = { agents: CtxGatewayAgent[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 // name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽
 // cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup

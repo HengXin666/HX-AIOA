@@ -316,3 +316,15 @@ test("#998 调度接入: 同一级已有重名分组 Hark 时, 复用已有路�
   assert.equal(third.groupId, first.groupId, "重名 Hark 里挑已有 调度中 的那个, 不新建");
   await assert.rejects(svc.updateWorkspace(t.mine, (c) => ({ groups: [...c.groups, { id: "g_new", name: "Hark", parentId: hark.parentId }] })), (e: unknown) => e instanceof ApiFail && e.status === 409, "这次新造出的重名仍拦");
 });
+
+test("#1158 ?pick=1: 已接入 (AIOA使用中 下) 空闲有额度的排前, 忙的不进, 给统计; 名字不参与", async () => {
+  const t = await setup();
+  await t.gw.seed([{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g_run", name: "调度中", parentId: "g_root_aioa" }, { id: "g2", name: "待命", parentId: "g_root_aioa" }, { id: "g_root_idle", name: "未使用" }]);
+  const g = t.grant(["read", "dispatch"]);
+  const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
+  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, busy: 1 });
+  assert.deepEqual(r.pick?.map((a) => [a.agentId, a.attached]), [["bot2", true]], "bot1 忙不进; bot2 在 AIOA使用中/待命 下算已接入");
+  assert.equal(r.agents.length, 2, "原列表照给");
+  const plain = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));
+  assert.equal(plain.pick, undefined, "不带 pick 不给");
+});
