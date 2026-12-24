@@ -7,7 +7,6 @@ const keyOf = (address, port) => `${address}:${port}`;
 // undici 建的连接按本端地址记, 连接关了就删
 const sockets = new Map();
 let pending = null;
-let subscribed = false;
 
 function onConnected({ socket }) {
   const k = keyOf(socket.localAddress, socket.localPort);
@@ -22,13 +21,12 @@ function onOpen({ address }) {
   pending = null;
 }
 
+// 加载即订阅: WS 握手可能复用之前 HTTP 请求留下的长连接, 晚订就认不出它
+dc.subscribe(CH_CONNECTED, onConnected);
+dc.subscribe(CH_WS_OPEN, onOpen);
+
 /** 新建 WS 前调用 (一次只开一条); 握手成功后返回对象的 socket 是它的底层连接, 拿不到为 null。 */
 export function tapNextWs() {
-  if (!subscribed) {
-    dc.subscribe(CH_CONNECTED, onConnected);
-    dc.subscribe(CH_WS_OPEN, onOpen);
-    subscribed = true;
-  }
   pending = { socket: null };
   return pending;
 }

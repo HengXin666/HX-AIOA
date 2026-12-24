@@ -118,6 +118,23 @@ test("next --wait: 订全局流等到人发的消息就重新取待处理, 退�
   }
 });
 
+test("next --wait: 等的时候密钥删了 (4401), 退出 1, 最后一行说密钥失效, 不当成 idle", async () => {
+  const srv = await server(() => [], { ws: true });
+  srv.srv.on("ws", (socket) => {
+    socket.removeAllListeners("data");
+    const body = Buffer.concat([Buffer.from([0x11, 0x31]), Buffer.from("revoked")]);
+    setTimeout(() => socket.write(Buffer.concat([Buffer.from([0x88, body.length]), body])), 200);
+  });
+  try {
+    const r = await run(home(CFG), srv.base, ["next", "--wait", "20", "--timeout", "10"]);
+    assert.equal(r.code, 1, r.stdout + r.stderr);
+    assert.match(lastLine(r.stdout), /^下一步: 密钥已失效/);
+    assert.equal(nexts(srv).length, 1);
+  } finally {
+    await srv.close();
+  }
+});
+
 test("next: 过了大版本兼容期 (409) 最后一行指向 hxaioa update (#166)", async () => {
   const srv = await fakeServer(() => ({ status: 409, json: { error: "旧版 skill 已过兼容期", code: "skill_major_expired" } }));
   try {

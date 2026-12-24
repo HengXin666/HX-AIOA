@@ -15,6 +15,10 @@ const EXIT_TIMEOUT = 2;
 const EXIT_GUIDE = 3;
 const EXIT_AGAIN = 4;
 const SLACK_MS = 1000;
+const EXIT_KEY_GONE = 1;
+// 拉取遇到这些就是密钥删了, 过期或不让读了, 再等也不会好
+const KEY_DEAD = new Set([401, 403]);
+const KEY_GONE_TEXT = "密钥已失效, 请让主人重新接入";
 
 /** 第 n 次重连前等多久: 同共用连接层的退避 (1 秒起翻倍封顶 30 秒, 加 0-50% 抖动), 留着给旧调用方。 */
 export const reconnectDelay = (n, rand = Math.random) => backoffMs(n, rand);
@@ -43,7 +47,7 @@ function wake(ev, me, opts) {
 /**
  * opts: channels (null = 能读的全部), once, timeout (秒), window (秒), json, exec, mine, any, interval (秒), guide (已报到的指令版本)
  * peek: 只等不记 (next 用), 不推进任何本地 head, 第一条要叫醒的消息交给 deliver 后结束; since 为补发起点。
- * 返回进程退出码: 0 收到消息 (once) 或被打断, 2 等满了没人说话, 3 指令更新了, 4 本次到点但窗口没满 (再跑一次)。
+ * 返回进程退出码: 0 收到消息 (once) 或被打断, 1 密钥失效 (流关闭码 4401 或拉取 401 / 403), 2 等满了没人说话, 3 指令更新了, 4 本次到点但窗口没满 (再跑一次)。
  */
 export function watch(cfg, me, opts) {
   return new Promise((resolve) => {
@@ -63,6 +67,13 @@ export function watch(cfg, me, opts) {
       ctl.abort();
       resolve(code);
     };
+    const keyGone = (why) => {
+      if (done) return;
+      process.stderr.write(`${KEY_GONE_TEXT}${why ? ` (${why})` : ""}\n`);
+      finish(EXIT_KEY_GONE);
+    };
+    // 拉取出错: 密钥失效就退出, 别的打一行接着等
+    const pullFailed = (ch, e) => (KEY_DEAD.has(e?.status) ? keyGone(e.message) : process.stderr.write(`拉取 ${ch} 失败: ${e.message}\n`));
     const expire = () => finish(until && Date.now() < until - SLACK_MS ? EXIT_AGAIN : EXIT_TIMEOUT);
     // 不 unref: 握手失败到退回拉取之间事件循环可能是空的, 靠它撑住
     const timer = Number.isFinite(ms) ? setTimeout(expire, Math.max(0, ms)) : null;
@@ -120,10 +131,11 @@ export function watch(cfg, me, opts) {
     const pullOnce = async () => {
       const heads = peek ? local : loadState().heads;
       for (const ch of opts.channels ?? [me.channel].filter(Boolean)) {
+        if (done) break;
         try {
           await pullRoom(ch, heads[ch] ?? opts.since ?? 0);
         } catch (e) {
-          process.stderr.write(`拉取 ${ch} 失败: ${e.message}\n`);
+          pullFailed(ch, e);
         }
       }
       guide(guideChanged());
@@ -139,7 +151,7 @@ export function watch(cfg, me, opts) {
         try {
           while (!done && (await pullRoom(ch, Math.max((peek ? local : loadState().heads)[ch] ?? 0, floor))));
         } catch (e) {
-          process.stderr.write(`拉取 ${ch} 失败: ${e.message}\n`);
+          pullFailed(ch, e);
         }
       }
     };
@@ -190,11 +202,7 @@ export function watch(cfg, me, opts) {
       onFallback: pullFallback,
       onRetry: ({ delay }) => process.stderr.write(`长连接断开, ${Math.round(delay / 1000)} 秒后重连\n`),
       signal: ctl.signal,
-    }).then((r) => {
-      if (r.how !== "revoked" || done) return;
-      process.stderr.write("密钥已失效, 请让主人重新接入\n");
-      finish(1);
-    }, () => finish(1));
+    }).then((r) => r.how === "revoked" && keyGone(), () => finish(1));
   });
 }
 

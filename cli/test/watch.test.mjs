@@ -136,3 +136,41 @@ test("长连断了按退避重连, 不退回定时拉取, 重连后照样收到"
     await srv.close();
   }
 });
+
+// 本地 wrangler (workerd) 删 key 时发了 4401 关闭帧却不关 TCP; 长连握手又复用了 whoami 留下的 HTTP 长连接
+test("删 key: 收到 4401 关闭帧而对端不关 TCP, watch 退出 1 提示密钥失效, 不重连不拉取", async () => {
+  const srv = await roomServer(() => [], { ws: true });
+  srv.srv.on("ws", (socket) => {
+    socket.removeAllListeners("data");
+    const body = Buffer.concat([Buffer.from([0x11, 0x31]), Buffer.from("revoked")]);
+    setTimeout(() => socket.write(Buffer.concat([Buffer.from([0x88, body.length]), body])), 200);
+  });
+  const dir = home(CFG);
+  try {
+    const w = await run(dir, srv.base, ["watch", "--timeout", "10"]);
+    assert.equal(w.code, 1, w.stderr);
+    assert.match(w.stderr, /密钥已失效/);
+    assert.doesNotMatch(w.stderr, /重连|定时拉取/);
+    assert.equal(srv.reqs.filter((r) => r.method === "WS").length, 1);
+    assert.equal(pulls(srv).length, 0);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("长连握手不通且拉取回 401: watch 退出 1 提示密钥失效, 不一直重试", async () => {
+  const srv = await fakeServer(({ path }) => {
+    if (path === "/api/v1/chat-agent/me") return { json: ME };
+    if (path === "/api/v1/chats/g1/messages") return { status: 401, json: { error: "未授权" } };
+  });
+  const dir = home(CFG);
+  try {
+    const w = await run(dir, srv.base, ["watch", "--timeout", "10", "--interval", "1"]);
+    assert.equal(w.code, 1, w.stderr);
+    assert.equal(w.stderr.match(/密钥已失效/g)?.length, 1, w.stderr);
+    assert.doesNotMatch(w.stderr, /拉取 g1 失败/);
+    assert.equal(pulls(srv).length, 1);
+  } finally {
+    await srv.close();
+  }
+});
