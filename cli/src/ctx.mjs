@@ -49,6 +49,7 @@ const USAGE = `用法:
   hxaioa ctx login <服务地址> <hxc_令牌>
   hxaioa ctx me | rooms
   hxaioa ctx workspaces [--prompt 名字]   能用的工作区与该连哪台 (同 hxaioa workspaces)
+  hxaioa ctx workspaces new|check <名字> [--near 工作区] [--repo owner/name] [--project 项目]   开通工作区 / 只核验 (要 provision)
   hxaioa ctx done                  办完结束: 吊销这把令牌并清掉本档登录
   hxaioa ctx register --name <名字> [--purpose 用途] [--project 项目] [--account 宿主/账号] [--room 群] [--save 档]
                                    令牌有 register 权限时给自己 (或别的云 Agent) 自助接入, 新令牌默认换进本档
@@ -378,7 +379,7 @@ const SUB = {
     out(rows.length ? rows.join("\n") : "(本群还没有议题)");
   },
   topic,
-  workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
+  workspaces: async (p, v, args) => out(await workspaces(call, ready(p), v, args)),
   ...handoffSub(ready, saveProfile),
   ...kbSub(ready),
   // 表情反应 (#999 片3): 贴 / 取消 / 看谁贴了

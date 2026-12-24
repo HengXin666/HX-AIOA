@@ -26,8 +26,8 @@ import {
 // 外接令牌页 (#350) 的纯逻辑: 范围选项, 颁发草稿校验, 谁能 @ 与过滤器规则的文案, 过滤预览; 不碰浏览器
 export const NAME_MAX = 32;
 // 切点 ui.ctx.grant.perms (POINT_CTX_GRANT_PERMS): 令牌卡权限行的说法, register 用户语言写 "可自助接入群" (#892 盲审)
-export const PERM_LABEL: Record<CtxPerm, string> = { read: "读取", listen: "监听", send: "回帖", dispatch: "调度网关 Agent", register: REGISTER_PERM_LABEL };
-export const PERM_HINT: Record<CtxPerm, string> = { read: "查上下文, 搜索", listen: "被 @ 时唤醒", send: "以机器人身份回帖", dispatch: "列出并派活给你网关里的云 Agent", register: "别的云 Agent 凭它自己接进范围内的群, 群里会说一句谁接的" };
+export const PERM_LABEL: Record<CtxPerm, string> = { read: "读取", listen: "监听", send: "回帖", dispatch: "调度网关 Agent", register: REGISTER_PERM_LABEL, provision: "开通工作区" };
+export const PERM_HINT: Record<CtxPerm, string> = { read: "查上下文, 搜索", listen: "被 @ 时唤醒", send: "以机器人身份回帖", dispatch: "列出并派活给你网关里的云 Agent", register: "别的云 Agent 凭它自己接进范围内的群, 群里会说一句谁接的", provision: "在你的机器上新建工作区, 直授给它, 并进项目映射, 放行 GitHub 仓库" };
 export const SCOPE_KIND_LABEL = CTX_SCOPE_KIND_LABEL;
 export const MENTION_LABEL: Record<CtxMentionMode, string> = { self: "仅自己", all: "所有人", list: "指定成员" };
 export const MENTION_HINT: Record<CtxMentionMode, string> = { self: "只有我 @ 它才触发", all: "看得到群的人都能 @", list: "名单里的人与我" };

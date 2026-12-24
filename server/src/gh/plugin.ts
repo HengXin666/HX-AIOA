@@ -7,6 +7,7 @@ import { ghExpiryCheck } from "./expiry";
 import { ghUsers } from "./gate";
 import { GhHub } from "./hub";
 import { GH_ASPECTS } from "./pr-comment";
+import { GH_PROVISION_ASPECTS } from "./provision";
 import { ghNet } from "./net";
 import type { GhService } from "./service";
 import { HookFresh } from "../github/hook-fresh";
@@ -61,6 +62,6 @@ export const ghPlugin = defineServerPlugin({
     },
   },
   // PR 评论 (#769): 独立评审节点以评审令牌颁发人的授权发
-  aspects: GH_ASPECTS,
+  aspects: { ...GH_ASPECTS, ...GH_PROVISION_ASPECTS },
   purge: (hub, uid) => hub.purge(uid),
 });

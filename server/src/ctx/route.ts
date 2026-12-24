@@ -1,4 +1,4 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
@@ -23,9 +23,10 @@ import { send } from "./send";
 import { topicAnchor, topicClose, topicCreate, topicEdits, topicPatch, topicRead, topicRevert, topics } from "./topics";
 import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
-import { workspaces } from "./workspaces";
+import { provision, workspaces } from "./workspaces";
 import { boardRead, boardWrite } from "./board";
 import { cfRead } from "./cf";
+import { ctxActionRun, ctxActions } from "./plugin-actions";
 import { overviewToken } from "./overview-token";
 import { CTX_REACTION_ROUTES } from "../reactions";
 import { CTX_FILE_ROUTES } from "../files/api";
@@ -52,9 +53,12 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_SEND, send),
   r(POST, PATH_CTX_WORKING, working),
   r(GET, PATH_CTX_WORKSPACES, workspaces),
+  r(POST, PATH_CTX_WORKSPACES, provision),
   r(GET, PATH_CTX_BOARD, boardRead),
   r(POST, PATH_CTX_BOARD, boardWrite),
   r(GET, PATH_CTX_CF, cfRead),
+  r(GET, PATH_CTX_PLUGIN_ACTIONS, ctxActions),
+  r(POST, PATH_CTX_PLUGIN_ACTION, ctxActionRun),
   r(GET, PATH_CTX_OVERVIEW_TOKEN, overviewToken),
   r(GET, PATH_CTX_TOPICS, topics),
   r(POST, PATH_CTX_TOPICS, topicCreate),

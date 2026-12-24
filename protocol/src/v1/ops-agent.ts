@@ -78,6 +78,8 @@ export const AGENT_OPS: readonly OpDef[] = [
 
   workspace("handoff", "看交接包: 进度, 结论, 待办, 记忆", READ, { cli: "hxaioa ctx handoff", http: "GET /api/v1/ctx/handoff" }),
   workspace("handoff-set", "更新交接包, 换对话或换人时带给下一位", SEND, { cli: "hxaioa ctx handoff set --progress 文字 --conclusions 文字 --todos 文字", http: "PUT /api/v1/ctx/handoff" }),
+  workspace("provision", "开通工作区: 建在已能用的工作区旁边, 直授给自己, 并进项目映射, 放行 GitHub 仓库, 逐项核验", "provision", { cli: "hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]", http: "POST /api/v1/ctx/workspaces" }, { ...SENSITIVE, issue: "#1212" }),
+  workspace("provision-check", "只核验开通的工作区各项配好没有, 不写", "provision", { cli: "hxaioa workspaces check <名字> [--repo owner/name] [--project 项目]", http: "POST /api/v1/ctx/workspaces" }, { issue: "#1212" }),
 
   patrol("login", "保存服务地址与群密钥并验证", KEY, { cli: "hxaioa login <服务地址> <密钥>", http: "GET /api/v1/chat-agent/me" }),
   patrol("me", "我是谁: 名字, 本群, 可读的群", KEY, { cli: "hxaioa me", http: "GET /api/v1/chat-agent/me" }),
