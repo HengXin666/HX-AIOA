@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { replyArchive } from "../src/ctx/grant-points";
 import { test } from "node:test";
-import { AGENT_INIT_VERSION, CLOUD_AGENT_PLUGIN, harkClassOf, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, CLOUD_AGENT_PLUGIN, agentAdapterOf, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
 import { setupGuide } from "../src/agent-setup-page";
 import { CloudAgentHub } from "../src/cloud-agent/plugin";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
@@ -439,9 +439,9 @@ test("直接发送带任务 (#693): 经网关送到新对话的接入说明里�
 });
 
 test("Hark 类只看接入种类 (#899): 走网关的 Hark 也不收与 Hark 交流的指南", () => {
-  assert.equal(harkClassOf("hark"), true);
-  assert.equal(harkClassOf("muse"), false);
-  assert.equal(harkClassOf(undefined), false);
+  assert.equal(agentAdapterOf("hark").manual, true);
+  assert.equal(agentAdapterOf("muse").manual, false);
+  assert.equal(agentAdapterOf(undefined).manual, false);
 });
 
 test("知识库与引用规矩 (#972): 版本升到 4; 提示词页能改; 没有 read 的令牌不带, 桥接转发不带", async () => {

@@ -3,7 +3,7 @@ import { baseOf, saveAgents, setupText } from "./api-chats";
 import { GET } from "./constants";
 import type { Core } from "./core";
 import { scopeText } from "./ctx/access";
-import { grantLogins, grantOpen, setupPage } from "./ctx/grant-points";
+import { adapterFor, grantLogins, grantOpen, setupPage } from "./ctx/grant-points";
 import { grantVars, promptOf } from "./ctx/grants-api";
 
 const PAGE_RE = new RegExp(`^${PATH_AGENT_SETUP.replace("{secret}", "([^/]+)")}$`);
@@ -23,7 +23,7 @@ export async function setupGuide(core: Core, base: string, secret: string, ua: s
     // 产品由主人在接入窗口里选 (#571), 不让 Agent 自己挑; 没存产品的旧令牌走通用写法; 经映射接入的再加工作区登录段 (#612), 密钥按这把外接令牌现解
     const { logins } = await grantLogins(core, g, secret);
     const workspace = logins.join("\n");
-    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(g.product ? { product: g.product } : {}), ...(g.task ? { task: g.task } : {}), workspace, vars: grantVars(g, !!workspace) }, core.prompts);
+    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(g.product ? { product: g.product } : {}), ...(g.task ? { task: g.task } : {}), workspace, vars: grantVars(g, !!workspace, await adapterFor(core, g.product)) }, core.prompts);
     return { kind: g.kind, product: productName(g.kind, g.product), text };
   }
   if (!secret.startsWith(KEY_PREFIX)) return null;

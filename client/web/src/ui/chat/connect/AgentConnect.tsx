@@ -1,4 +1,4 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, connectWsDegraded, connectWsReportText, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, navHref, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, connectTopicValues, type ConnectPlace, type ConnectTopic } from "@hx-aioa/protocol";
+import { keyKind, AGENT_KIND_CAPS, connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, connectWsDegraded, connectWsReportText, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, navHref, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, connectTopicValues, type ConnectPlace, type ConnectTopic } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -33,7 +33,7 @@ type Ask = { name: string; task: string; values: ConnectValues; workspace: boole
 async function issue(channel: string, slot: Slot, { name, task, values, workspace, target, place }: Ask): Promise<Cred> {
   const kind = kindOfSlot(slot);
   const product = productOfSlot(slot);
-  if (kind === "cloud-poll") {
+  if (keyKind(kind)) {
     const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(connectPollBody(channel, name, task, product as CloudProduct, values, target?.target)) });
     oneTime.put(r.agent.sourceId, r);
     // 服务端已经网关直送整段接入语 (#693): 同用户触发, 不给那一句话, 直接看进度
@@ -244,7 +244,7 @@ export function AgentConnect({ channel, onClose, canPoll, start, topic }: { chan
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fits, slot]);
   // 映射读到前用户触发先不能生成, 免得按没有映射发出去
-  const ready = !!slot && !agentNameError(name, inRoom) && (!taskField?.required || !!task.trim()) && (kind !== "cloud-user" || ws !== null) && (!direct || (targets !== null && (tlist.length === 0 || !!target)));
+  const ready = !!slot && !agentNameError(name, inRoom) && (!taskField?.required || !!task.trim()) && (!AGENT_KIND_CAPS[kind].workspace || ws !== null) && (!direct || (targets !== null && (tlist.length === 0 || !!target)));
 
   const rotateRetry = async () => {
     const t = target?.target;
@@ -389,7 +389,7 @@ export function AgentConnect({ channel, onClose, canPoll, start, topic }: { chan
   const cloudTop = (
     <>
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
-      {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
+      {!AGENT_KIND_CAPS[kind].bridged && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
       {pick}
     </>
   );

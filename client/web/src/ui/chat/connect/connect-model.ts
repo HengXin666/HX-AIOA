@@ -1,5 +1,5 @@
 import type { ChatAgent, ConnectProgressIn, CtxGrant, CtxGrantTarget } from "@hx-aioa/protocol";
-import { CLOUD_PRODUCT_TITLE, type AgentFace, CTX_PRODUCT_TITLE, pickProducts, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
+import { kindOfFamily, CLOUD_PRODUCT_TITLE, type AgentFace, CTX_PRODUCT_TITLE, pickProducts, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
 import { BRANDS, type BrandId } from "../../../agentgui/brands";
 import type { Face } from "../../kit";
 
@@ -7,7 +7,7 @@ import type { Face } from "../../kit";
 export type Family = "local" | "cloud";
 export const FAMILIES: readonly Family[] = ["cloud", "local"];
 
-export const kindOf = (family: Family, mode: CloudMode): AgentKind => (family === "local" ? "local" : mode === "user" ? "cloud-user" : "cloud-poll");
+export const kindOf = (family: Family, mode: CloudMode): AgentKind => kindOfFamily(family, mode);
 
 export const PRODUCT_PICK = "你用的是哪个";
 export const NAME_LABEL = "名称";

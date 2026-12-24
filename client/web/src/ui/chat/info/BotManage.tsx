@@ -1,4 +1,4 @@
-import { connectPlaceOf, connectScopeHint, connectScopeOf, BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, connectPlaceOf, connectScopeHint, connectScopeOf, BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
@@ -143,7 +143,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
         sub="点头像看大图并更换, 长按直接换; 全群看到同一张"
       />
       <KitRowGroup empty={false}>
-        {bot.kind === "cloud-user" && (
+        {AGENT_KIND_CAPS[bot.kind].bridged && (
           <KitRow
             size="sm"
             lines={2}
@@ -165,10 +165,10 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
             }
           />
         )}
-        {bot.kind === "cloud-user" && (
+        {AGENT_KIND_CAPS[bot.kind].bridged && (
           <KitRow size="sm" lines={2} title={CTX_ARCHIVE} sub={CTX_ARCHIVE_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_ARCHIVE} checked={on} onCheckedChange={flip} />} />
         )}
-        {bot.kind === "cloud-user" && (
+        {AGENT_KIND_CAPS[bot.kind].bridged && (
           <KitRow size="sm" lines={2} title={CTX_FEED} sub={CTX_FEED_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_FEED} checked={feed} onCheckedChange={flipFeed} />} />
         )}
         {/* 接在议题里的 (#881): 议题结了以后回到群里或删除; 议题还在进行中时服务端拒绝并说原因 */}

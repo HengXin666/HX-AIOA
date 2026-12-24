@@ -13,7 +13,6 @@ import {
   progressItems,
   progressText,
   sameCard,
-  sessionViaOf,
   type EventInput,
   type HxoaActivity,
   type MappedAgent,
@@ -28,7 +27,7 @@ import {
 } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import type { Core } from "../core";
-import { cardUpdate, issueRead, type GrantAdvices } from "../ctx/grant-points";
+import { adapterFor, cardUpdate, issueRead, type GrantAdvices } from "../ctx/grant-points";
 import { ctxSource } from "../ctx/mention";
 import type { CardRow } from "./card-store";
 import { roomMapping } from "./mapping-api";
@@ -107,12 +106,15 @@ function agentEvent(a: AgentObs, since: number, now: number): ProgressAgentEvent
 async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now: number): Promise<void> {
   const issue = issueOfBranch(a.branch) ?? issueOfText(a.ckpt?.decision);
   const g = a.grant ? core.ctx.store.grant(a.grant) : null;
-  if (!issue || !g || sessionViaOf(g.product, g.target) !== "manual" || g.scope.kind !== "room") return;
+  if (!issue || !g || g.scope.kind !== "room") return;
+  // 只给有自己卡片来源的产品 (适配器 cardOrigin, 如 Hark) 且会话靠主人手动贴的 (#1167)
+  const ad = await adapterFor(core, g.product);
+  if (!ad.cardOrigin || !ad.manualSession(g.target)) return;
   const channel = g.scope.channel;
   const hit = roomMapping(core, hub, channel);
   if (!hit || !hasBind(hit.mapping, conn, a.ws) || hub.cards.find(channel, issue, g.id)) return;
   const info = await issueRead(core, { uid: g.uid, number: issue });
-  const card: ProgressCard = { issue, ...(info.title ? { title: info.title } : {}), ...(info.url ? { url: info.url } : {}), agent: g.name, state: "queued", origin: "hark", at: now };
+  const card: ProgressCard = { issue, ...(info.title ? { title: info.title } : {}), ...(info.url ? { url: info.url } : {}), agent: g.name, state: "queued", origin: ad.cardOrigin, at: now };
   const first = await cardUpdate(core, { card, event: agentEvent(a, 0, now) });
   await openCard(core, hub, { channel, issue, grant: g.id, conn, tok: a.tok, u: hit.mapping.owner, card: first }, now);
 }

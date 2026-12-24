@@ -1,3 +1,4 @@
+import { cardFactsOf } from "./agent-adapters";
 import type { DispatchMode } from "./mapping";
 import { ckptHuman, ckptPhaseLabel, type ProgressAct, type ProgressPrev } from "./progress-digest";
 import { viewSeriesOf, type ViewCell, type ViewLine, type ViewLink, type ViewPlan, type ViewTone } from "./plugin-view";
@@ -202,8 +203,6 @@ export function progressText(c: ProgressCard): string {
 // 在做蓝, 已完成绿 (与进度条同色), 需要你看黄, 待开工灰
 export const PROGRESS_STATE_TONE: Record<ProgressState, ViewTone> = { queued: "muted", working: "primary", blocked: "warning", done: "success" };
 // Hark 这类只在自己对话里干活的: 小事实里多一格 "Hark: 在 Hark 对话里发需求, 它在那里回复" (手机宽度放不进标题行)
-export const PROGRESS_HARK_LABEL = "Hark";
-export const PROGRESS_HARK_ONLY = "在 Hark 对话里发需求, 它在那里回复";
 export const PROGRESS_BLOCKER_LABEL = "卡点";
 export const PROGRESS_PLAN_DONE = "计划做完";
 // hxoa 检查点的常见阶段写中文; 认不出的原样 (进度卡与群信息工作区段同用)
@@ -259,7 +258,7 @@ export function progressFace(c: ProgressCard): ProgressFace {
     ...(now ? { now } : {}),
     ...(c.blocker && c.blocker !== ck?.text ? { err: { label: PROGRESS_BLOCKER_LABEL, text: c.blocker, tone: "warning" as const } } : {}),
     // 发送者就是这个 Agent (头像与名字在卡上方), 小事实不再写一遍
-    facts: [...(c.origin === "hark" ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
+    facts: [...cardFactsOf(c.origin), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
     links: [...(c.url ? [{ label: `Issue #${c.issue}`, url: c.url }] : []), ...(pr ? [{ label: `PR #${pr.number}`, url: pr.url }] : [])],
   };
 }

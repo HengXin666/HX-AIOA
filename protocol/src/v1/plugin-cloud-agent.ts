@@ -1,3 +1,4 @@
+import { ipRefusedText } from "./agent-adapters";
 import { API_V1, MAX_ID_LENGTH } from "./constants";
 import type { CtxOpQuota, CtxOpReason } from "./ctx-stream";
 import { cloudMediaIsImage, cloudMediaLink, cloudMediaName, cloudMediaProxyUrl, type CloudMediaAt } from "./plugin-cloud-agent-media";
@@ -54,12 +55,11 @@ const RUN_FAIL_TEXT: Record<CloudRunFailReason, string> = { upstream_unreachable
 const RUN_FAIL_ERR_MAX = 200;
 /** 网关给的原因归一: 不认识的当 other。 */
 export const cloudRunFailReasonOf = (v: unknown): CloudRunFailReason => (typeof v === "string" && v in RUN_FAIL_OP ? (v as CloudRunFailReason) : "other");
-// BotArk 把 Hark 出口 IP 被拒 (403 hark_forbidden) 也报成 upstream_unreachable, 原话里带它或 403 时算 IP 被拦
-const IP_REFUSED_RE = /hark_forbidden|\b403\b/i;
+// 网关把出口 IP 被拒也报成 upstream_unreachable; 原话像哪个产品的 IP 被拦 (适配器 ipRefused, #1167) 或带 403 时算 IP 被拦
 /** 切点 cloud-agent.run.fail 的 core (#1055): 网关原因映成派活状态的 reason, 回合卡写 "上游连不上: 原话"。 */
 export function cloudRunFailOf(x: { reason: CloudRunFailReason; error: string }): { reason: CtxOpReason; text: string } {
   const said = x.error.replace(/\s+/g, " ").trim().slice(0, RUN_FAIL_ERR_MAX);
-  const reason = x.reason === "upstream_unreachable" && IP_REFUSED_RE.test(said) ? "ip" : RUN_FAIL_OP[x.reason];
+  const reason = x.reason === "upstream_unreachable" && ipRefusedText(said) ? "ip" : RUN_FAIL_OP[x.reason];
   return { reason, text: said ? `${RUN_FAIL_TEXT[x.reason]}: ${said}` : RUN_FAIL_TEXT[x.reason] };
 }
 /** run.failed 的 quota 归一: used / total 是数, resetAt 是毫秒或 null (秒与能 Date.parse 的字符串也认); 都没有给 undefined。 */

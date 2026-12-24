@@ -1,4 +1,4 @@
-import type { AgentKind } from "./agent-kinds";
+import { keyKind, type AgentKind } from "./agent-kinds";
 import type { AgentMode } from "./chat";
 import type { PromptId } from "./prompts";
 
@@ -26,7 +26,7 @@ export const CONNECT_PART_VARS = ["identity", "taskPart", "setupPart", "modePart
 export type ConnectPartVar = (typeof CONNECT_PART_VARS)[number];
 
 /** 种类与接法 -> 接法表的行: 定时巡群按 mode 分完整接入与仅推送。 */
-export const connectRoute = (kind: AgentKind, mode?: AgentMode): ConnectRoute => (kind === "cloud-poll" ? (mode === "push" ? "cloud-push" : "cloud-poll") : kind);
+export const connectRoute = (kind: AgentKind, mode?: AgentMode): ConnectRoute => (keyKind(kind) ? (mode === "push" ? "cloud-push" : "cloud-poll") : (kind as ConnectRoute));
 /** 这份提示词是哪种接法的骨架 (预览按它拼片段); 不是骨架的为 undefined。 */
 export const connectRouteOfPrompt = (id: string): ConnectRoute | undefined => SKELETON_ROUTES.find((r) => CONNECT_SPECS[r].prompts.new === id || CONNECT_SPECS[r].prompts.again === id);
 /** 这种接法能不能选网关账号直送。 */

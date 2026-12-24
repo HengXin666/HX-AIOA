@@ -1,4 +1,4 @@
-import { AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_CLOUD, AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
@@ -40,7 +40,7 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   // 议题范围的 (#844) 只进它那个议题的候选
   const mentionable = (bots ?? []).filter((b) => ctxBotMentionable(b, topic)).map((b) => {
     const k = AGENT_KINDS[b.kind];
-    return { id: b.id, name: b.name, face: b.face, cloud: k.family === "cloud", note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
+    return { id: b.id, name: b.name, face: b.face, cloud: AGENT_FAMILY_CLOUD[k.family], note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
   });
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));

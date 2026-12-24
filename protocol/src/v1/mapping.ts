@@ -41,14 +41,8 @@ export type AgentSessionVia = (typeof AGENT_SESSION_VIA)[number];
 type SessionBase = { grant: string; gen: number; initVersion: number; initAt?: number; resetAt?: number; endedAt?: number };
 export type AgentSession = SessionBase &
   ({ via: "gateway"; gateway: string; agentId: string; accountId?: string; projectId?: string } | { via: "manual"; gateway?: never; agentId?: never; accountId?: never; projectId?: never });
-// 只在自己对话里派活的产品 (#612 "Hark 的边界"): 会话固定 manual, 外接令牌只有读与发 (发只归档每轮回复), 不在群里报到与领单; 是切点 agent.kinds 的默认值
-export const MANUAL_PRODUCTS: readonly AgentProduct[] = ["hark"];
-// Hark 这类: 读群上下文, 发只用来把每轮回复归档到群 (初始化提示里写明), 不收群消息 (没有 listen)
+// Hark 这类 (只在自己对话里派活, 原 MANUAL_PRODUCTS, #612): 读群上下文, 发只用来把每轮回复归档到群 (初始化提示里写明), 不收群消息 (没有 listen); 哪些产品算这类见 agent-adapters.ts
 export const MANUAL_PERMS: readonly CtxPerm[] = ["read", "send"];
-// 接入时选了网关账号 (target, #640) 就走网关, Hark 也一样; 没选且是 MANUAL_PRODUCTS 才手动贴
-/** Hark 类 (#899): 接入种类在 MANUAL_PRODUCTS 里, 不论走网关还是手动贴; 只从这份数据推导, 不按品牌写分支。 */
-export const harkClassOf = (product: AgentProduct | undefined): boolean => !!product && MANUAL_PRODUCTS.includes(product);
-export const sessionViaOf = (product: AgentProduct | undefined, target?: unknown): AgentSessionVia => (!target && product && MANUAL_PRODUCTS.includes(product) ? "manual" : "gateway");
 /** 接入窗口, 群信息工作区段与进度卡的标注, 如 "在 Hark 对话里发需求, 它在那里回复"。 */
 export const manualDispatchLine = (productName: string): string => `在 ${productName} 对话里发需求, 它在那里回复`;
 // 派活时选: 继续当前会话 (默认) 或 新任务, 重置会话
@@ -90,8 +84,7 @@ export const sessionState = (s: Pick<SessionBase, "initVersion" | "initAt">, ver
 /** 重置: 新开对话 (gen + 1, 清初始化与网关对话); 旧对话一律保留不删, 留给主人回看与排查, 派活只认最新一轮 (主人 2026-12-12 01:48)。 */
 export function resetSession(s: AgentSession, now: number): AgentSession {
   const base = { grant: s.grant, gen: s.gen + 1, initVersion: 0, resetAt: now };
-  if (s.via === "manual") return { ...base, via: "manual" };
-  return { ...base, via: "gateway", gateway: s.gateway, agentId: s.agentId, ...(s.accountId ? { accountId: s.accountId } : {}) };
+  return s.gateway ? { ...base, via: "gateway", gateway: s.gateway, agentId: s.agentId, ...(s.accountId ? { accountId: s.accountId } : {}) } : { ...base, via: "manual" };
 }
 
 // 群信息 "工作区" 段的四个状态, 与 hxoa 本机面板同词
