@@ -50,7 +50,8 @@ export const PATH_MAIL_FACETS = `${API_V1}/mail/facets`;
 export const PATH_MAIL_HX_EMAIL = `${API_V1}/mail/hx-email`;
 export const PATH_MAIL_BODY = `${API_V1}/mail/{id}/body`;
 /** 发件方网站图标 (按主域名代理并缓存), 404 表示没有, 客户端用首字母。 */
-export const PATH_MAIL_ICON = `${API_V1}/mail/icon/{domain}`;
+export const PATH_MAIL_ICON_ROOT = `${PATH_MAIL}/icon`;
+export const PATH_MAIL_ICON = `${PATH_MAIL_ICON_ROOT}/{domain}`;
 /** 认不出收件账号 (旧信没存投递地址) 时的账号值。 */
 export const MAIL_ACCOUNT_UNKNOWN = "";
 export const QUERY_VENDOR = "vendor";

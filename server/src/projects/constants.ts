@@ -1,4 +1,4 @@
-import { API_V1, type ProjectRole, type ProjectStatus } from "@hx-aioa/protocol";
+import { API_V1, PATH_PROJECTS, PATH_PROJECT_STARS, PATH_WORKSPACES, type ProjectRole, type ProjectStatus } from "@hx-aioa/protocol";
 
 export const ROLE_ADMIN: ProjectRole = "admin";
 export const ROLE_MEMBER: ProjectRole = "member";
@@ -20,11 +20,10 @@ export const PROJECTS_FRAME = "projects";
 export const APPROVAL_ROOM = "project-approval";
 export const APPROVAL_TITLE = "待审批项目";
 
-export const PATH_WORKSPACES = `${API_V1}/workspaces`;
+export { PATH_PROJECTS, PATH_PROJECT_STARS, PATH_WORKSPACES };
 export const PATH_WORKSPACE = `${PATH_WORKSPACES}/{id}`;
 export const PATH_WORKSPACE_MEMBERS = `${PATH_WORKSPACE}/members`;
 export const PATH_WORKSPACE_MEMBER = `${PATH_WORKSPACE_MEMBERS}/{uid}`;
-export const PATH_PROJECTS = `${API_V1}/projects`;
 export const PATH_PROJECT = `${PATH_PROJECTS}/{id}`;
 export const PATH_PROJECT_APPROVE = `${PATH_PROJECT}/approve`;
 export const PATH_PROJECT_JOIN = `${PATH_PROJECT}/join`;
@@ -34,7 +33,6 @@ export const PATH_PROJECT_MEMBER = `${PATH_PROJECT_MEMBERS}/{uid}`;
 export const PATH_PROJECT_DOMAINS = `${PATH_PROJECT}/domains`;
 export const PATH_PROJECT_DOMAIN = `${PATH_PROJECT_DOMAINS}/{domain}`;
 export const PATH_CHAT_PLACE = `${API_V1}/chats/{channel}/place`;
-export const PATH_PROJECT_STARS = `${API_V1}/stars`;
 
 export const ERR_NO_WORKSPACE = "工作区不存在";
 export const ERR_NO_PROJECT = "项目不存在";

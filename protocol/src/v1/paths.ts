@@ -89,7 +89,15 @@ export const PATH_ME = `${API_V1}/me`;
 export const PATH_ME_PASSWORD = `${API_V1}/me/password`;
 // 群或域的提醒 (#259): body 为 NotifyPut
 export const PATH_ME_NOTIFY = `${API_V1}/me/notify`;
-export const PATH_ME_DEVICE = `${API_V1}/me/devices/{id}`;
+// 安卓按段拼 listOf(前缀, id); 服务端只有 /me/devices/{id}
+export const PATH_ME_DEVICES_ROOT = `${API_V1}/me/devices`;
+// ctx.ts 的 PATH_CTX_FILE 去掉 /{id} (ctx.ts 行数棘轮满了放这里)
+export const PATH_CTX_FILE_ROOT = `${API_V1}/ctx/file`;
+// 项目, 工作区, 收藏 (#1194 H7: 从 server/src/projects/constants.ts 挪来, 安卓同源)
+export const PATH_WORKSPACES = `${API_V1}/workspaces`;
+export const PATH_PROJECTS = `${API_V1}/projects`;
+export const PATH_PROJECT_STARS = `${API_V1}/stars`;
+export const PATH_ME_DEVICE = `${PATH_ME_DEVICES_ROOT}/{id}`;
 export const PATH_INVITES = `${API_V1}/invites`;
 export const PATH_USERS = `${API_V1}/users`;
 export const PATH_USER = `${API_V1}/users/{id}`;

@@ -5,7 +5,8 @@ import { VIEW_NODE_TYPES, type PluginView, type ViewNode, type ViewNodeType, typ
 // 标题, 图标, 背景由宿主画, 插件只给内容树; 新增挂载不改主仓。设计见 docs/design/ui-kit.md。
 export const MOUNTS_POINT = "mounts";
 // 一次取某个插槽里本账号全部挂载的界面 (带 ETag); 单个界面仍走 plugin-view
-export const PATH_PLUGIN_SLOT = `${API_V1}/plugin-slot/{slot}`;
+export const PATH_PLUGIN_SLOT_ROOT = `${API_V1}/plugin-slot`;
+export const PATH_PLUGIN_SLOT = `${PATH_PLUGIN_SLOT_ROOT}/{slot}`;
 export const pluginSlotPath = (slot: string) => `${API_V1}/plugin-slot/${encodeURIComponent(slot)}`;
 export const QUERY_SLOT_CTX = "ctx";
 // 单个界面经插槽打开时带 ?slot=<插槽>&ctx=<JSON>
@@ -14,7 +15,8 @@ export const QUERY_SLOT = "slot";
 export const QUERY_SLOT_PLUGIN = "plugin";
 export const QUERY_SLOT_ONLY = "only";
 // 插件界面诊断 (最近的校验错误与写法告警, 只在内存): 插件详情页给作者看
-export const PATH_PLUGIN_VIEW_DIAG = `${API_V1}/plugin-view-diag/{id}`;
+export const PATH_PLUGIN_VIEW_DIAG_ROOT = `${API_V1}/plugin-view-diag`;
+export const PATH_PLUGIN_VIEW_DIAG = `${PATH_PLUGIN_VIEW_DIAG_ROOT}/{id}`;
 export const pluginViewDiagPath = (plugin: string) => `${API_V1}/plugin-view-diag/${encodeURIComponent(plugin)}`;
 export type ViewDiagEntry = { view: string; at: number; errors: string[]; lint: string[] };
 export type ViewDiag = { plugin: string; items: ViewDiagEntry[] };

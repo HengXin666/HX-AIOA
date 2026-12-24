@@ -8,9 +8,8 @@ import { basename, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ApiError, USER_AGENT } from "./http.mjs";
+import { PATH_CTX_FILE_ROOT } from "./paths.gen.mjs";
 
-// 来源 protocol/src/v1/ctx.ts PATH_CTX_FILE
-export const PATH_CTX_FILE = "/api/v1/ctx/file";
 const FILE_HANDLE = "file:";
 const HINT = "用法: hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]";
 // 大文件下载慢, 只限连上与首字节; 字节流本身不设总时长
@@ -25,9 +24,9 @@ export function fileTarget(raw) {
   if (/^#?\d+$/.test(s)) {
     const n = Number(s.replace(/^#/, ""));
     if (n <= 0) throw new ApiError(0, "seq 要是正整数");
-    return `${PATH_CTX_FILE}/${n}`;
+    return `${PATH_CTX_FILE_ROOT}/${n}`;
   }
-  return `${PATH_CTX_FILE}/${encodeURIComponent(s.startsWith(FILE_HANDLE) ? s.slice(FILE_HANDLE.length) : s)}`;
+  return `${PATH_CTX_FILE_ROOT}/${encodeURIComponent(s.startsWith(FILE_HANDLE) ? s.slice(FILE_HANDLE.length) : s)}`;
 }
 
 /** 存到哪: -o 是已有目录 (或以 / 结尾) 时放进去用原名, 是文件路径就用它; 不给放当前目录。 */

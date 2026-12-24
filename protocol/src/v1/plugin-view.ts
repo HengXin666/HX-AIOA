@@ -11,7 +11,8 @@ export const VIEW_VERSION = 1;
 export const VIEWS_POINT = "views";
 export const ITEM_PLUGIN_VIEW = "plugin_view";
 // GET 取界面; POST { call, args, form } 执行动作, 回 ViewReply
-export const PATH_PLUGIN_VIEW = `${API_V1}/plugin-view/{id}/{view}`;
+export const PATH_PLUGIN_VIEW_ROOT = `${API_V1}/plugin-view`;
+export const PATH_PLUGIN_VIEW = `${PATH_PLUGIN_VIEW_ROOT}/{id}/{view}`;
 export const pluginViewPath = (plugin: string, view: string) => `${API_V1}/plugin-view/${encodeURIComponent(plugin)}/${encodeURIComponent(view)}`;
 
 export const VIEW_TONES = ["default", "muted", "primary", "success", "warning", "danger"] as const;

@@ -161,26 +161,26 @@ object Constants {
     const val FEED_SIGNALS_PATH = ApiPaths.PATH_FEED_SIGNALS
     const val FEED_REFILL_PATH = ApiPaths.PATH_FEED_REFILL
     const val SOURCES_PATH = ApiPaths.PATH_SOURCES
-    const val PROJECTS_PATH = "api/v1/projects"
+    const val PROJECTS_PATH = ApiPaths.PATH_PROJECTS
     const val CLIENT_PROMPTS_PATH = ApiPaths.PATH_CLIENT_PROMPTS
     const val PROMPTS_PATH = ApiPaths.PATH_PROMPTS
-    const val WORKSPACES_PATH = "api/v1/workspaces"
-    const val STARS_PATH = "api/v1/stars"
+    const val WORKSPACES_PATH = ApiPaths.PATH_WORKSPACES
+    const val STARS_PATH = ApiPaths.PATH_PROJECT_STARS
     const val ME_NOTIFY_PATH = ApiPaths.PATH_ME_NOTIFY
     const val SOURCE_TYPES_PATH = ApiPaths.PATH_SOURCE_TYPES
     const val EVENTS_PATH = ApiPaths.CLOUD_AGENT_EVENTS
     const val KEYS_PATH = ApiPaths.PATH_KEYS
     const val CHATS_API = ApiPaths.PATH_CHATS
     // 插件数据 pdata 与待办插件 (#101): 待办存在 hengxin666.todo 的 items 集合, 与 protocol/src/v1/plugin-todo.ts 一致
-    const val PDATA_API = "api/v1/pdata"
+    const val PDATA_API = ApiPaths.PATH_PDATA_ROOT
     // 插件界面 (#209): GET 取界面, POST { call, args, form } 执行动作
-    const val PLUGIN_VIEW_API = "api/v1/plugin-view"
+    const val PLUGIN_VIEW_API = ApiPaths.PATH_PLUGIN_VIEW_ROOT
     // 插件界面插槽 (#214): GET plugin-slot/{slot} 一次取这个插槽本账号全部挂载 (带 ETag), 与 protocol/src/v1/ui-slots.ts 一致
-    const val PLUGIN_SLOT_API = "api/v1/plugin-slot"
+    const val PLUGIN_SLOT_API = ApiPaths.PATH_PLUGIN_SLOT_ROOT
     const val QUERY_SLOT = "slot"
     const val QUERY_SLOT_CTX = "ctx"
     // 插件界面诊断 (#214, 只给主账号): GET plugin-view-diag/{插件} 回最近的校验错误与写法告警
-    const val PLUGIN_VIEW_DIAG_API = "api/v1/plugin-view-diag"
+    const val PLUGIN_VIEW_DIAG_API = ApiPaths.PATH_PLUGIN_VIEW_DIAG_ROOT
     // 共享与邀请 (#204); 待办按分区共享
     const val SHARES_PATH = ApiPaths.PATH_SHARES
     const val TODO_SHARE_AREA = "area"
@@ -193,9 +193,9 @@ object Constants {
     const val HARNESS = "agent harness"
     const val TODO_COLL = "items"
     // 插件扩展点 (#176): 生效贡献与插件设置; 与 protocol plugin.ts / plugin-todo.ts 一致
-    const val PLUGIN_CONTRIB_PATH = "api/v1/plugin-contrib"
-    const val PLUGIN_SETTINGS_PATH = "api/v1/plugin-settings"
-    const val PLUGIN_COMMAND_PATH = "api/v1/plugin-command"
+    const val PLUGIN_CONTRIB_PATH = ApiPaths.PATH_PLUGIN_CONTRIB_ROOT
+    const val PLUGIN_SETTINGS_PATH = ApiPaths.PATH_PLUGIN_SETTINGS_ROOT
+    const val PLUGIN_COMMAND_PATH = ApiPaths.PATH_PLUGIN_COMMAND_ROOT
     // 插件群 = 前缀 + 槽位 (改过 id 的插件沿用旧 id 的群, 见 protocol pluginChannel)
     const val PLUGIN_CHANNEL_PREFIX = "plugin-"
     val PLUGIN_SLOTS = mapOf(TODO_PLUGIN to "todo")
@@ -226,7 +226,7 @@ object Constants {
     const val AUTH_REFRESH_PATH = ApiPaths.PATH_AUTH_REFRESH
     const val AUTH_LOGOUT_PATH = ApiPaths.PATH_AUTH_LOGOUT
     const val ME_PATH = ApiPaths.PATH_ME
-    const val ME_DEVICES_PATH = "api/v1/me/devices"
+    const val ME_DEVICES_PATH = ApiPaths.PATH_ME_DEVICES_ROOT
     const val ME_PASSWORD_PATH = ApiPaths.PATH_ME_PASSWORD
     const val JOIN_PATH = ApiPaths.PATH_JOIN
     const val USERS_PATH = ApiPaths.PATH_USERS

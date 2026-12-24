@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.Icons
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.proto.SenderLook
@@ -36,7 +37,7 @@ import java.io.File
 /** 发件方网站图标: 服务端按主域名代理; 本地内存 + 磁盘缓存, 没有图标的也记下 (1 天后再试)。 */
 object MailIcons {
     private const val DIR = "mail-icons"
-    private const val PATH = "api/v1/mail/icon"
+    private const val PATH = ApiPaths.PATH_MAIL_ICON_ROOT
     private const val MEM_ITEMS = 96
     private const val HIT_TTL_MS = 7L * 86_400_000
     private const val MISS_TTL_MS = 86_400_000L

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { PATH_CTX_FILE, destOf, fileTarget } from "../src/ctx-file.mjs";
+import { destOf, fileTarget } from "../src/ctx-file.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
 const CTX = "/api/v1/ctx";
@@ -26,9 +26,9 @@ async function logged(handler) {
 }
 
 test("参数: 纯数字是 seq, file:<id> 与 f_xxx 是文件 id; 存放位置按 -o", () => {
-  assert.equal(fileTarget("#42"), `${PATH_CTX_FILE}/42`);
-  assert.equal(fileTarget("file:f_ab"), `${PATH_CTX_FILE}/f_ab`);
-  assert.equal(fileTarget("f_ab"), `${PATH_CTX_FILE}/f_ab`);
+  assert.equal(fileTarget("#42"), "/api/v1/ctx/file/42");
+  assert.equal(fileTarget("file:f_ab"), "/api/v1/ctx/file/f_ab");
+  assert.equal(fileTarget("f_ab"), "/api/v1/ctx/file/f_ab");
   assert.throws(() => fileTarget(""), /缺少 seq 或文件 id/);
   const d = mkdtempSync(join(tmpdir(), "hxf-"));
   assert.equal(destOf(d, "a.png", "x"), join(d, "a.png"));
