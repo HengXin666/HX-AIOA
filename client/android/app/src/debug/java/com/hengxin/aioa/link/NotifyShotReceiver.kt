@@ -28,7 +28,14 @@ class NotifyShotReceiver : BroadcastReceiver() {
         val n = notifier ?: Notifier(app, MessageDb.get(app)).also { notifier = it }
         val now = System.currentTimeMillis()
         val list = if (scene == ALL) SCENES else listOf(scene)
-        list.forEach { play(app, n, it, now) }
+        val pending = goAsync()
+        Thread {
+            try {
+                list.forEach { play(app, n, it, now) }
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 
     private fun play(context: Context, n: Notifier, scene: String, now: Long) {
@@ -72,7 +79,8 @@ class NotifyShotReceiver : BroadcastReceiver() {
         private const val EXTRA_SCENE = "scene"
         private const val ALL = "all"
         private const val LINK = "link"
-        private const val GAP_MS = 400L
+        // 系统对同一个 App 的提醒限流 (约 1 秒一次), 间隔短了后面的会被系统吞掉, 量不准
+        private const val GAP_MS = 1500L
         private const val GROUP = "demo-group"
         private const val PLUGIN_CH = "demo:plugin-cloud-agent"
         private val PLUGIN_SRC = JSONObject().put("id", "plugin:cloud-agent").put("name", "云 Agent").put("type", "plugin")

@@ -1,0 +1,3 @@
+12-24 05:46:31.621   486   486 I notification_alert: [0|com.hengxin.aioa|2|msg:demo-group|10175,1,1,0]
+12-24 05:46:33.943   486   486 I notification_alert: [0|com.hengxin.aioa|2|msg:demo-group|10175,1,1,0]
+12-24 05:46:35.845   486   486 I notification_alert: [0|com.hengxin.aioa|6|gh:demo-gh|10175,0,1,0]

@@ -11,7 +11,7 @@ ours() { adb shell dumpsys notification --noredact | grep -E "NotificationRecord
 shade() { adb shell cmd statusbar expand-notifications; sleep 2; }
 collapse() { adb shell cmd statusbar collapse; sleep 1; }
 ui() { for _ in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml && return; sleep 1; done; }
-# 找含某段文字的节点中心: 打印 "x y"
+# 找含某段文字的节点中心: 打印 "x y"; 第二个参数为 exact 时文字要完全相同
 center() {
   python3 -c '
 import re,sys
@@ -20,7 +20,8 @@ for m in re.finditer(r"<node [^>]*>", xml):
     n=m.group(0)
     t=re.search(r"text=\"([^\"]*)\"", n); d=re.search(r"content-desc=\"([^\"]*)\"", n)
     s=(t.group(1) if t else "")+" "+(d.group(1) if d else "")
-    if key in s:
+    exact=len(sys.argv)>2
+    if (exact and t and t.group(1)==key) or (not exact and key in s):
         b=re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", n)
         if b:
             x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break

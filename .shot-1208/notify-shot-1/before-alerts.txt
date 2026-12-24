@@ -1,0 +1,7 @@
+12-24 05:44:55.330   486   486 I notification_alert: [0|com.hengxin.aioa|2|msg:demo-group|10174,1,1,0]
+12-24 05:44:56.600   486   486 I notification_alert: [0|com.hengxin.aioa|2|msg:demo-group|10174,1,1,0]
+12-24 05:44:58.494   486   486 I notification_alert: [0|com.hengxin.aioa|2|msg:demo-group|10174,1,1,0]
+12-24 05:44:59.578   486   486 I notification_alert: [0|com.hengxin.aioa|2|msg:demo-group|10174,1,1,0]
+12-24 05:45:01.467   486   486 I notification_alert: [0|com.hengxin.aioa|2|msg:demo-group|10174,1,1,0]
+12-24 05:45:02.531   486   486 I notification_alert: [0|com.hengxin.aioa|9|live:demo-done|10174,1,1,0]
+12-24 05:45:03.825   486   486 I notification_alert: [0|com.hengxin.aioa|4|alert:demo-alert|10174,1,1,0]
