@@ -1,6 +1,6 @@
 import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { opUnacked } from "../ctx/op-state";
-import { bridgeLost, bridgeRebuild } from "../ctx/turn-rebuild";
+import { bridgeLost, bridgeRebuild } from "./turn-rebuild";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";

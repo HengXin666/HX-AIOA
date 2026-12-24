@@ -217,6 +217,7 @@ export type GrantPoints = {
   "dispatch.fail.classify": { in: { grant: CtxGrant; room: string; seq: number; reason: string; decline?: DispatchFailKind; said: string }; out: { kind?: DispatchFailKind; said: string } };
   // 回合回执与回执监听观测 (#1209, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/receipt.ts 与 receipt-stats.ts)
   "agent.turn.receipt": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[] }; out: { to?: string; text: string } };
+  "agent.turn.settled": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; now: number }; out: { board: string[] } };
   "receipt.stats.read": { in: { uid: string; since: number; now: number }; out: ReceiptStats };
   // 插件通用动作 (#1170, 契约登记在协议 AOP_POINTS, core: 在 server/src/plugins/api-actions.ts)
   "plugin.action.run": { in: { uid: string; plugin: string; action: string; write: boolean; args: Record<string, unknown> }; out: { status: number; body: unknown } };
