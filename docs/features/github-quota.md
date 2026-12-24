@@ -6,9 +6,9 @@
 
 额度属于 GitHub, 只有一个入口: 资源 → GitHub 页顶部 (#780; #766 首版放在工作台第一层, 资源分栏, 安卓切换岛弹层与资源站, 四处入口, 已收掉)。
 
-- 电脑端: `#/res/gh` 顶部额度条 (`client/web/src/ui/resources/GhQuota.tsx` 的 `GhQuotaBrief`: 本月百分比按等级上色, 70% 起警告色, 90% 起危险色, 用量, 距重置; 读不到账单时写出认出的令牌与缺的权限), 点 "详情" 进 `#/res/gh/quota` (GitHub 页的子页, 返回回 GitHub)。
-- 安卓: GitHub 页 (资源站 GitHub, 平板与总线外壳同一页 `ui/GithubPage.kt`) 顶部一行 `GhQuotaEntry`, 点进额度子页 (资源站 route `gh#quota`, 总线外壳 `BusPage(GITHUB, "#quota")`, 平板 `#quota`), 返回回 GitHub 页。
-- 都只在本账号启用了 GitHub 插件时出现。
+- #1361 起额度是 github 插件的服务端界面 `hengxin666.github.quota` (`server/src/github/quota-view.ts`), 挂 `res.detail` (order 10, GitHub 页最上面一张); 两端 GitHub 页 (Web `#/res/gh` 的 `resources/Github.tsx`, 安卓 `ui/GithubPage.kt`) 只画插槽, 不再有手写的额度条, 额度子页与 `#/res/gh/quota` / `gh#quota` 路由。
+- 界面: 本月百分比 (等级色: 70% 起警告, 90% 起危险), 分钟, 剩余, 距重置; 计划, 公开仓库分钟, 存储, 已付; 按天走势; 分仓库排行; 读不到账单时是授权指引 (认出的令牌种类, 缺的权限, 步骤与直达链接)。
+- 只在本账号启用了 GitHub 插件时出现。
 
 ## 页面
 
@@ -33,11 +33,11 @@
 
 ## 成本
 
-一次刷新约 23 个 GitHub 子请求 (免费计划每次调用上限 50)。结果走 `cfCached` (内存 + Cache API) 缓存 1 小时, 不写 DO / D1 / KV; `fresh=1` 仍至少隔 5 分钟。#780 起只在打开 GitHub 页时取 (Web 额度条与额度页共用一份, 页面可见时 30 分钟才再取一次; 安卓先显示本机缓存), 不再每次开 App 由侧栏取。按主人一天开 50 次页面估: Worker 请求 +50 / 天 (额度 10 万), DO 请求 +50 (每次 1 个 Hub 请求), DO 行读写 0。见 HX-Home `wiki/shared/cf-account-quota.md`。
+一次刷新约 23 个 GitHub 子请求 (免费计划每次调用上限 50)。结果走 `cfCached` (内存 + Cache API) 缓存 1 小时, 不写 DO / D1 / KV; `fresh=1` 仍至少隔 5 分钟。#780 起只在打开 GitHub 页时取, #1361 起由插槽批量接口渲染界面时取 (界面不轮询, 同一小时缓存), 不再每次开 App 由侧栏取。按主人一天开 50 次页面估: Worker 请求 +50 / 天 (额度 10 万), DO 请求 +50 (每次 1 个 Hub 请求), DO 行读写 0。见 HX-Home `wiki/shared/cf-account-quota.md`。
 
 ## 切点
 
-- `ui.res.github.quota`: GitHub 页顶部的额度条 / 行 (入参: 额度结果; 结果: 标题, 读数, 颜色, 授权提示); 默认 `core:` 实现是 Web `GhQuotaBrief`, 安卓 `GhQuotaEntry` (#780 起替代 `ui.shell.nav.ghquota` 与 `ui.res.ghquota.entry`)。
+- `ui.res.github.quota`: GitHub 页的额度块 (入参: 额度结果; 结果: 界面树); #1361 起它就是插件界面 `hengxin666.github.quota` 挂在 `res.detail` 插槽, 插件与内部源码按插槽 / 界面切面改写, 两端不再有 `core:` 手写实现 (原 Web `GhQuotaBrief`, 安卓 `GhQuotaEntry` 已删)。
 - `github.quota.auth`: 读不到账单时的授权指引 (入参: 令牌种类, 来源, 缺的 scope; 结果: `GithubAuthHelp`); 默认 `core:` 实现是协议 `githubAuthHelp`, 插件可换文案或改成自己的授权流程。
 - `github.quota.read`: 取数与聚合 (入参: 令牌, 关注仓库, 时间; 结果: `GithubQuotaResult`); 默认 `core:` 实现是 `fetchQuota` + `githubQuotaOf`, 插件可改阈值, 改计划额度表或短路成别的来源。
 - 切点运行时 (P1) 还没落地, 以上先登记 id; 多个插件同点各自条件短路可共存。
