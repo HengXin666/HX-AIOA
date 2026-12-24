@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, nudgeBridge, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, bridgeSeed, fireBridge, nudgeBridge, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { eventText } from "../src/event-text";
 import type { Principal } from "../src/core";
@@ -223,7 +223,7 @@ test("桥接回发 (#674): 回合结束时一回合连续几条回复按顺序�
 
 // #681 方案 A: 网关回调只说明第一条回复写完; 首段发回后由闹钟接着盯网关会话, 后续回复以普通消息陆续发回
 function watchKit(t: ReturnType<typeof setup>) {
-  const store = new WatchStore<BridgeWatch>(t.sql, "p_bridge");
+  const store = new WatchStore<BridgeWatch>();
   const alarms: Record<string, number | undefined> = {};
   const pctx = { core: () => t.core, timers: { set: async (n: string, at: number) => void (alarms[n] = at), clear: async (n: string) => void delete alarms[n] } } as never;
   const msgs: CloudMessage[] = [];
@@ -256,7 +256,7 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   assert.equal(eventText(mine()[0]!), "先看日志\n\n找到了, 是配置\n\n已改好", "没有新的就不发, 不重复");
   const cold = new CtxService(t.sql, null, () => t.core);
   Object.assign(t.core, { ctx: cold });
-  const again = new WatchStore<BridgeWatch>(t.sql, "p_bridge");
+  const again = new WatchStore<BridgeWatch>(() => bridgeSeed(cold.store.openTurns(), () => ({ uid: ISSUER, agentId: "a1" }), t0 + 200_000));
   k.add("r4", "assistant", "补一句");
   await k.fire(again, t0 + 200_000);
   assert.deepEqual(mine().map(eventText), ["先看日志\n\n找到了, 是配置\n\n已改好\n\n补一句"], "重启后按游标续盯, 不重发");
@@ -419,7 +419,7 @@ test("回复按信息流展示 (#710): 这个 Agent 关掉后信息流 JSON 按�
 // #712: 上游此刻在做什么, 回调前就开张回合卡; 每段与卡头带时间; 执行记录按 "接入人或能 @ 它" 给
 test("上游动态 (#712, #729): 回调前不轮询只在时限醒; 回调后取回复时从还在生成的消息推动态写到回合卡, 不另 GET 动态; 落定后不再写; 时间盖在每段上", async () => {
   const t = setup();
-  const store = new WatchStore<BridgeWatch>(t.sql, "p_live");
+  const store = new WatchStore<BridgeWatch>();
   const alarms: Record<string, number | undefined> = {};
   const pctx = { core: () => t.core, timers: { set: async (n: string, at: number) => void (alarms[n] = at), clear: async (n: string) => void delete alarms[n] } } as never;
   const msgs: CloudMessage[] = [];

@@ -1,32 +1,58 @@
 import { KV_TIMERS } from "./constants";
 
 // DO 只有一个闹钟: 多个定时任务 (兜底推送, 聚合窗口, 确认超时) 共用, 闹钟总是设在最早的到期时间
+// 软定时 (#1367): 插件声明的名字只记内存不进定时表, 实例回收就丢; 到期任务由插件从自己的源头推导, 闹钟本体照常触发
 export class Timers {
+  private readonly soft = new Map<string, number>();
+  private readonly softNames = new Set<string>();
+  // 本实例里报过到 (设过, 清过或已探过一次) 的软定时
+  private readonly heard = new Set<string>();
+  private draining = false;
+
   constructor(private readonly storage: DurableObjectStorage) {}
+
+  /** 声明哪些名字是软定时 (插件宿主建起时调)。 */
+  declareSoft(names: readonly string[]): void {
+    for (const n of names) this.softNames.add(n);
+  }
 
   private async load(): Promise<Record<string, number>> {
     return (await this.storage.get<Record<string, number>>(KV_TIMERS)) ?? {};
   }
 
-  // 定时表变了才写 (#1043); 闹钟时间没变不重设
+  // 定时表变了才写 (#1043); 闹钟时间没变不重设; 一次闹钟处理中不设, 处理完统一设一次 (#1367)
   private async save(map: Record<string, number>, changed = true): Promise<void> {
     if (changed) {
       if (Object.keys(map).length) await this.storage.put(KV_TIMERS, map);
       else await this.storage.delete(KV_TIMERS);
     }
-    const next = Math.min(...Object.values(map));
+    if (!this.draining) await this.sync(map);
+  }
+
+  private async sync(map: Record<string, number>): Promise<void> {
+    let next = Math.min(...Object.values(map), ...this.soft.values());
     const cur = await this.storage.getAlarm();
+    // 冷实例里还有软定时没报到: 闹钟只许提前不许推后, 免得把它的那次弄丢 (最多多醒一次)
+    if (cur !== null && [...this.softNames].some((n) => !this.heard.has(n))) next = Math.min(next, cur);
     if (Number.isFinite(next)) {
       if (cur !== next) await this.storage.setAlarm(next);
     } else if (cur !== null) await this.storage.deleteAlarm();
   }
 
   async get(name: string): Promise<number | undefined> {
-    return (await this.load())[name];
+    return this.soft.get(name) ?? (await this.load())[name];
   }
 
-  // keepEarlier: 已有更早的同名定时不推迟 (用于合并多条兜底推送)
+  // keepEarlier: 已有更早的同名定时不推迟 (用于合并多条兜底推送); 软定时只改内存
   async set(name: string, due: number, keepEarlier = false): Promise<void> {
+    if (this.softNames.has(name)) {
+      this.heard.add(name);
+      const cur = this.soft.get(name);
+      if (cur === due || (keepEarlier && cur !== undefined && cur <= due)) return;
+      this.soft.set(name, due);
+      if (!this.draining) await this.sync(await this.load());
+      return;
+    }
     const map = await this.load();
     const cur = map[name];
     if (cur === due || (keepEarlier && cur !== undefined && cur <= due)) return;
@@ -35,18 +61,39 @@ export class Timers {
   }
 
   async clear(name: string): Promise<void> {
+    if (this.softNames.has(name)) {
+      this.heard.add(name);
+      if (this.soft.delete(name) && !this.draining) await this.sync(await this.load());
+      return;
+    }
     const map = await this.load();
     if (!(name in map)) return;
     delete map[name];
     await this.save(map);
   }
 
-  // 取出全部到期的名字并重设闹钟
-  async takeDue(now: number): Promise<string[]> {
-    const map = await this.load();
-    const due = Object.keys(map).filter((k) => (map[k] ?? 0) <= now);
-    for (const k of due) delete map[k];
-    await this.save(map, due.length > 0);
-    return due;
+  /**
+   * 闹钟到点: 取出全部到期的名字逐个交给 run, 处理完只设一次闹钟。
+   * 本实例还没报到的软定时也交出去探一次 (回收后内存没了, 由它按源头推导到期任务)。
+   */
+  async drain(now: number, run: (name: string) => Promise<void>): Promise<void> {
+    this.draining = true;
+    try {
+      const map = await this.load();
+      const due = Object.keys(map).filter((k) => (map[k] ?? 0) <= now);
+      for (const k of due) delete map[k];
+      if (due.length) await this.save(map);
+      for (const n of this.softNames) {
+        if (!this.heard.has(n) || (this.soft.get(n) ?? Infinity) <= now) {
+          this.heard.add(n);
+          this.soft.delete(n);
+          due.push(n);
+        }
+      }
+      for (const name of due) await run(name);
+    } finally {
+      this.draining = false;
+      await this.sync(await this.load());
+    }
   }
 }

@@ -50,6 +50,7 @@ export class PluginHost<D extends Defs> {
     private readonly timers: Timers,
   ) {
     this.sense = new SenseStore(sql);
+    for (const d of Object.values(defs)) if (d.timer?.soft) timers.declareSoft?.(d.timer.soft);
   }
 
   /** 手机感知的要求 (#223): ctx.sense 写, GET /sense 读。 */

@@ -26,7 +26,7 @@ function setup(runEvents = true) {
   const socks: WebSocket[] = [];
   const host = { acceptWebSocket: (ws: WebSocket) => void socks.push(ws), getWebSockets: (tag?: string) => (tag === CTX_STREAM_TAG ? socks : []) };
   const ctx = new CtxService(t.sql, host as never, () => t.core);
-  const store = new WatchStore<BridgeWatch>(t.sql, "p_run");
+  const store = new WatchStore<BridgeWatch>();
   const alarms: Record<string, number | undefined> = {};
   const pctx = { core: () => t.core, timers: { set: async (k: string, at: number) => void (alarms[k] = at), clear: async (k: string) => void delete alarms[k] } } as never;
   let n = 0;

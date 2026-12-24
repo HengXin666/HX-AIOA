@@ -9,87 +9,45 @@ const TIMER_WATCH = "cloud-agent:watch";
 const SEC = 1000;
 
 /**
- * 正在盯的消息: 一行一条, 只在登记, 退避, 结束时写, 和存着的一样不写 (#1043); 表第一次用到才建。桥接盯梢 (#681) 用同一张表的写法, 行形状自定。
- * sched 是纯排程字段 (#1350, 如 next, poll, tries): 只改它们时只记内存不写库, 闹钟仍是唤醒源; 休眠后库里那行的 next 旧了, 到点就当已到期。
+ * 正在盯的消息 (#1367): 只在 DO 内存, 不写库; 实例回收后第一次读时由 seed 从源头 (开着的回合) 重新推出来。
+ * 桥接盯梢 (#681) 用它, 行形状自定。
  */
 export class WatchStore<R extends { id: string; next: number }> {
-  private ready = false;
-  // 内存里的最新行 (含排程) 与库里那行去掉排程后的样子
-  private readonly mem = new Map<string, R>();
-  private readonly saved = new Map<string, string>();
-  constructor(
-    private readonly sql: SqlStorage,
-    private readonly table: string,
-    private readonly sched: readonly string[] = [],
-  ) {}
+  private rows: Map<string, R> | null = null;
 
-  private init(): void {
-    if (this.ready) return;
-    this.ready = true;
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (id TEXT PRIMARY KEY, next INTEGER NOT NULL, body TEXT NOT NULL)`);
-  }
+  constructor(private readonly seed: () => R[] = () => []) {}
 
-  private core(w: R): string {
-    if (!this.sched.length) return JSON.stringify(w);
-    const rest: Record<string, unknown> = { ...w };
-    for (const k of this.sched) delete rest[k];
-    return JSON.stringify(rest);
+  private all(): Map<string, R> {
+    if (!this.rows) {
+      this.rows = new Map();
+      for (const r of this.seed()) this.rows.set(r.id, r);
+    }
+    return this.rows;
   }
 
   list(): R[] {
-    this.init();
-    const rows = this.sql.exec<{ body: string }>(`SELECT body FROM ${this.table} ORDER BY next`).toArray().map((r) => JSON.parse(r.body) as R);
-    if (!this.sched.length) return rows;
-    for (const r of rows) if (!this.saved.has(r.id)) this.saved.set(r.id, this.core(r));
-    return rows.map((r) => this.mem.get(r.id) ?? r).sort((a, b) => a.next - b.next);
+    return [...this.all().values()].sort((a, b) => a.next - b.next);
   }
 
   put(w: R): void {
-    this.init();
-    if (this.sched.length) {
-      this.mem.set(w.id, w);
-      const core = this.core(w);
-      const was = this.saved.get(w.id) ?? this.sql.exec<{ body: string }>(`SELECT body FROM ${this.table} WHERE id = ?`, w.id).toArray().map((r) => this.core(JSON.parse(r.body) as R))[0];
-      if (was === core) return;
-      this.saved.set(w.id, core);
-    }
-    this.sql.exec(`INSERT INTO ${this.table} (id, next, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET next = excluded.next, body = excluded.body WHERE next != excluded.next OR body != excluded.body`, w.id, w.next, JSON.stringify(w));
+    this.all().set(w.id, w);
   }
 
   remove(id: string): boolean {
-    this.init();
-    this.mem.delete(id);
-    this.saved.delete(id);
-    return this.sql.exec(`DELETE FROM ${this.table} WHERE id = ?`, id).rowsWritten > 0;
-  }
-
-  purge(): number {
-    this.init();
-    this.mem.clear();
-    this.saved.clear();
-    return this.sql.exec(`DELETE FROM ${this.table}`).rowsWritten;
+    return this.all().delete(id);
   }
 
   nextAt(): number | undefined {
-    this.init();
-    if (this.sched.length) return this.list()[0]?.next;
-    return this.sql.exec<{ n: number | null }>(`SELECT MIN(next) AS n FROM ${this.table}`).one().n ?? undefined;
+    return this.list()[0]?.next;
   }
 }
 
 /** 第 tries 次之后隔多久再查 (退避, 封顶在最后一档)。 */
 export const stepOf = (tries: number, steps: readonly number[] = CLOUD_AGENT_WATCH_STEPS_S) => steps[Math.min(tries, steps.length - 1)]! * SEC;
 
-// 上次排下的闹钟 (#1350): 最早到期没变且还在将来就不再去碰定时表; 闹钟到点时 (fire 开头) 调 rearmed 作废
-const armed = new WeakMap<object, Map<string, number | undefined>>();
-export const rearmed = (store: object): void => void armed.delete(store);
-
-/** 闹钟设在表里最早到期的一行, 没有就清掉。 */
-export async function rearm(store: WatchStore<{ id: string; next: number }>, ctx: PluginContext, timer = TIMER_WATCH, now = Date.now()): Promise<void> {
+/** 闹钟设在表里最早到期的一行, 没有就清掉 (软定时只改内存, 没变不重设闹钟, #1367)。 */
+export async function rearm(store: WatchStore<{ id: string; next: number }>, ctx: PluginContext, timer = TIMER_WATCH): Promise<void> {
   const next = store.nextAt();
-  const memo = armed.get(store) ?? armed.set(store, new Map()).get(store)!;
-  if (memo.has(timer) && memo.get(timer) === next && (next === undefined || next > now)) return;
-  memo.set(timer, next);
   if (next === undefined) await ctx.timers.clear(timer);
   else await ctx.timers.set(timer, next);
 }

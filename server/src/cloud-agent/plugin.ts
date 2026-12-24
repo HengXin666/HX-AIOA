@@ -3,7 +3,7 @@ import type { Env } from "../env";
 import manifest from "./manifest.json";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
-import { BRIDGE_SCHED, TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
+import { TIMER_BRIDGE, bridgeSeed, fireBridge, type BridgeOrigin, type BridgeWatch } from "./bridge-watch";
 import { forbiddenRetry } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
 import { rotateCore } from "./rotate";
@@ -31,8 +31,27 @@ export class CloudAgentHub {
     private readonly owner: string,
     readonly ctx?: PluginContext,
   ) {
-    this.bridges = t.bridge ? new WatchStore<BridgeWatch>(sql, t.bridge, BRIDGE_SCHED) : null;
+    // 盯梢行只在内存 (#1367), 回收后第一次读时按开着的回合推出来; 原来的盯梢表不再用
+    this.bridges = t.bridge ? new WatchStore<BridgeWatch>(() => this.seedBridges()) : null;
+    if (t.bridge) sql.exec(`DROP TABLE IF EXISTS ${t.bridge}`);
     this.netOf = this.reach.wrap(this.net);
+  }
+
+  private seedBridges(): BridgeWatch[] {
+    const core = this.ctx?.core();
+    if (!core?.ctx) return [];
+    return bridgeSeed(core.ctx.store.openTurns(), (gateway, mid, gid) => this.origin(gateway, mid, core.ctx.store.grant(gid)?.target ?? undefined));
+  }
+
+  /** 这次转发归哪个账号, 发给哪个网关 Agent, 会话在哪 (发送记录优先, 没有退回令牌的目标); 不是本插件的接入返回 null。 */
+  private origin(gateway: string, mid: string, target?: { agentId?: string; accountId?: string; projectId?: string }): BridgeOrigin | null {
+    const uid = this.ownerOf(gateway);
+    if (!uid) return null;
+    const svc = this.of(uid);
+    const s = svc.sentOf(gateway, mid);
+    const accountId = s?.account_id || target?.accountId;
+    const projectId = s?.project_id || target?.projectId;
+    return { uid, agentId: s?.agent_id || target?.agentId || "", ...(accountId && projectId ? { accountId, projectId } : {}), ...(svc.runEvents(gateway) ? { push: true } : {}) };
   }
 
   of(uid: string): CloudAgentService {
@@ -120,5 +139,6 @@ export const cloudAgentPlugin = defineServerPlugin({
   boot: (hub) => void hub.resume(),
   cron: { daily: (hub) => hub.prune() },
   // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名
-  timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },
+  // 盯梢闹钟是软定时 (#1367): 不写定时表, 回收后闹钟到点探一次, 按开着的回合推出到期任务
+  timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], soft: [TIMER_BRIDGE], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },
 });

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CtxStore, type Bridge } from "../src/ctx/store";
 import { CloudAgentHub } from "../src/cloud-agent/plugin";
-import { WatchStore } from "../src/cloud-agent/watch";
 import { SenderStore } from "../src/senders";
 import { Timers } from "../src/timers";
 import type { Env } from "../src/env";
@@ -117,28 +116,19 @@ test("定时表没变不写, 闹钟时间没变不重设", async () => {
   assert.deepEqual(n, { put: 1, set: 1 });
   await t.set("b", 200);
   assert.deepEqual(n, { put: 2, set: 1 }, "最早的没变, 闹钟不重设");
-  assert.deepEqual(await t.takeDue(50), []);
+  const due = async (now: number) => {
+    const out: string[] = [];
+    await t.drain(now, async (x) => void out.push(x));
+    return out;
+  };
+  assert.deepEqual(await due(50), []);
   assert.deepEqual(n, { put: 2, set: 1 }, "没到期的不写");
   alarm = null; // 闹钟响过就没了
-  assert.deepEqual(await t.takeDue(150), ["a"]);
+  assert.deepEqual(await due(150), ["a"]);
   assert.deepEqual(n, { put: 3, set: 2 });
   assert.equal(alarm, 200);
   await t.clear("b");
   assert.equal(alarm, null);
-});
-
-test("盯梢行和存着的一样不写", () => {
-  const base = memSql();
-  let written = 0;
-  const sql = { exec: (q: string, ...b: unknown[]) => { const r = base.exec(q, ...b); written += r.rowsWritten; return r; } } as unknown as SqlStorage;
-  const store = new WatchStore<{ id: string; next: number; x: string }>(sql, "w");
-  store.put({ id: "a", next: 1, x: "1" });
-  written = 0;
-  store.put({ id: "a", next: 1, x: "1" });
-  assert.equal(written, 0);
-  store.put({ id: "a", next: 2, x: "1" });
-  assert.equal(written, 1);
-  assert.deepEqual(store.list(), [{ id: "a", next: 2, x: "1" }]);
 });
 
 test("系统发送者最近出现只记内存从不写库 (#1350), 改名立即写; 读的时候带上内存里的最近出现", () => {

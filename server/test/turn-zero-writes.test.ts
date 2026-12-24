@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ctxMention, type CloudMessage, type CtxGrantTarget, type Envelope, type EventInput, type MsgCard, type MsgCardPart, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { BRIDGE_SCHED, fireBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { bridgeSeed, fireBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage } from "../src/cloud-agent/render";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
@@ -53,7 +53,8 @@ function setup(sql: SqlStorage, msgs: CloudMessage[]) {
     await new Promise((r) => setTimeout(r, 20));
     return ev.seq;
   };
-  const wstore = new WatchStore<BridgeWatch>(t.sql, "p_zero", BRIDGE_SCHED);
+  // 盯梢行只在内存 (#1367): 新实例按开着的回合推出来
+  const wstore = new WatchStore<BridgeWatch>(() => bridgeSeed(ctx.store.openTurns(), () => ({ uid: ISSUER, agentId: "a1", accountId: "acc", projectId: "p1" })));
   const pctx = { core: () => t.core, timers: { set: async () => undefined, clear: async () => undefined } } as never;
   const asked = { n: 0 };
   const svc = { uid: ISSUER, messages: async () => (asked.n++, msgs), direct: async () => { throw new Error("不该取附件"); }, fetch: async () => { throw new Error("不该取附件"); } };

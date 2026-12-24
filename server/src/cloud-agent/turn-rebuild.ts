@@ -10,14 +10,14 @@ const TURN_CARDS_MAX = 20;
 
 export type TurnLost = { from: string; files: Record<string, FileRef> };
 
-/** 这一回合的卡哪张还在进行中却不是本实例落过的: 返回起收回复的那次转发 (同一回合最早一行) 的网关消息 id 与卡上已存好的附件; 不用重建为 null。 */
-export async function bridgeLost(core: Core, gateway: string, mid: string): Promise<TurnLost | null> {
+/** 这一回合的卡哪张还在进行中却不是本实例落过的: 返回起收回复的那次转发 (同一回合最早一行) 的网关消息 id 与卡上已存好的附件; 不用重建为 null。any (#1367): 盯梢行回收后重建时, 卡没丢也照样给。 */
+export async function bridgeLost(core: Core, gateway: string, mid: string, any = false): Promise<TurnLost | null> {
   const store = core.ctx.store;
   const b = store.bridgeByMid(gateway, mid), g = b && store.grant(b.gid);
   if (!b || !g || b.state !== "watching") return null;
   const key = `${TURN_KEY}${await turnAnchor(core, g, b.seq, TURN_KEY)}`;
   const slots = turnSlots(core, ctxSourceId(g.id), key);
-  if (!slots.some((s) => s.card.state === "going" && core.store.lost(s.ev.id))) return null;
+  if (!slots.some((s) => s.card.state === "going" && (any || core.store.lost(s.ev.id)))) return null;
   const turn = b.turn || b.mid;
   const rows = store.openTurns().filter((r) => r.gid === b.gid && r.gateway === gateway && (r.turn || r.mid) === turn && r.mid);
   const files: Record<string, FileRef> = {};
