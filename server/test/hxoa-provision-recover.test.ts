@@ -4,13 +4,14 @@ import { PATH_CTX_WORKSPACES, type CtxGrantIssued, type CtxProvisioned } from "@
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { handleCtx } from "../src/ctx/route";
 import { BASE as HUB } from "./chat-core";
+import { timing } from "../src/hxoa/logical";
 import { BINDS, LOCAL, SPACES, VPS, setup } from "./hxoa-logical-setup";
 
 // #1212 线上重跑第二轮: 心跳在别判离线, 不留错映射, check 不超时
-async function harness() {
+async function harness(workspace = true) {
   const spaces = structuredClone(SPACES);
   const t = await setup(spaces, BINDS);
-  const resp = await t.req("u_pa", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", name: "PM", scope: { kind: "project", id: "j:a" }, perms: ["read", "provision"], workspace: true });
+  const resp = await t.req("u_pa", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", name: "PM", scope: { kind: "project", id: "j:a" }, perms: ["read", "provision"], workspace });
   const issued = resp.body as unknown as CtxGrantIssued;
   const post = async (body: unknown) => {
     const url = new URL(HUB + PATH_CTX_WORKSPACES);
@@ -35,7 +36,7 @@ test("读不到状态但推送心跳在: 照开不判离线; 心跳也没有才 
   h.beat();
   const r = await h.post({ name: "e2e-a", near: "HX-AIOA", project: "j:a" });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual(ok(r.body), { workspace: true, grant: true, mapping: true, github: "skip", login: r.body.steps.at(-1)!.ok }, "前四项都配上");
+  assert.deepEqual(ok(r.body), { workspace: true, grant: true, mapping: true, github: "skip", login: true }, "五项都配上, 新工作区记进心跳快照当场给登录");
   assert.equal(h.spaces[LOCAL]!.filter((w) => w.name === "e2e-a").length, 1);
   h.beat();
   const again = await h.post({ name: "e2e-a", near: "HX-AIOA", project: "j:a" });
@@ -83,4 +84,26 @@ test("check: 读不到状态也不抛 409 不等慢机器, 各项回 ✗ 和原�
   assert.equal(down.status, 200, JSON.stringify(down.body));
   assert.equal(down.body.steps[0]!.ok, false);
   assert.match(down.body.steps[0]!.note, /连不上/);
+});
+
+test("一条命令五项全 ✓: 接入时没勾同时接入工作区也给登录; 别的机器读状态慢不拖住开通", async () => {
+  const h = await harness(false);
+  const real = { ...timing };
+  Object.assign(timing, { stateMs: 30, provisionMs: 3000 });
+  h.t.f.slow.add(VPS);
+  h.t.f.slowMs = 1500;
+  try {
+    const pre = await h.post({ name: "e2e-d", near: "HX-AIOA", project: "j:a", check: true });
+    assert.equal(pre.status, 200);
+    const t0 = Date.now();
+    const r = await h.post({ name: "e2e-d", near: "HX-AIOA", project: "j:a" });
+    const took = Date.now() - t0;
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(ok(r.body), { workspace: true, grant: true, mapping: true, github: "skip", login: true }, JSON.stringify(r.body.steps));
+    assert.ok(took < 1000, `只等目标机, 慢的 VPS 不拖 (用了 ${took} ms)`);
+    const check = await h.post({ name: "e2e-d", near: "HX-AIOA", project: "j:a", check: true });
+    assert.deepEqual(ok(check.body), { workspace: true, grant: true, mapping: true, github: "skip", login: true }, JSON.stringify(check.body.steps));
+  } finally {
+    Object.assign(timing, real);
+  }
 });

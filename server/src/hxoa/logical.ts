@@ -31,10 +31,12 @@ async function within<T>(p: Promise<T>, ms: number): Promise<Read<T>> {
 }
 
 /** 账号全部接入按全局机器顺序, 各读一次状态 (并行)。 */
-async function machinesOf(hub: HxoaHub, uid: string, ms = timing.stateMs): Promise<Machine[]> {
+/** waitConn: 只有这一台等 timing.provisionMs (开通的目标机), 其余照 timing.stateMs; 不然一台离线的就让开通白等 45 秒 (#1212 线上 new 超过 120 秒)。 */
+async function machinesOf(hub: HxoaHub, uid: string, waitConn?: string): Promise<Machine[]> {
   const svc = hub.of(uid);
   return Promise.all(
     hub.order.rank(uid).map(async (m): Promise<Machine> => {
+      const ms = m.id === waitConn ? timing.provisionMs : timing.stateMs;
       const r = await within(svc.state(m.id, ms), ms);
       if ("ok" in r) return { ...m, state: r.ok };
       const beat = hub.live.beatWs(m.id, Date.now());
@@ -110,14 +112,14 @@ function allowed(binds: readonly WsBind[], machines: Machine[], byKey: Map<strin
  */
 type Source = { owner: string; binds: WsBind[]; mapping?: Mapping; machines: Machine[] };
 
-async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, ms?: number): Promise<Source[]> {
+async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, waitConn?: string): Promise<Source[]> {
   const place = grantPlace(core, grant.scope);
   const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
   const direct = hub.grantWs.binds(grant.id);
   const owners = [...new Set([...(hit ? [hit.owner] : []), ...direct.map((d) => d.owner), ...hub.mappings.linksByGrant(grant.id).map((l) => l.owner)])];
   return Promise.all(
     owners.map(async (owner): Promise<Source> => {
-      const machines = await machinesOf(hub, owner, ms);
+      const machines = await machinesOf(hub, owner, waitConn);
       const m = hit && hit.owner === owner ? learnKeys(hub, await withSnapshot(hub, hit), machines) : undefined;
       const binds = [...(m?.binds ?? [])];
       for (const d of direct) if (d.owner === owner && !binds.some((b) => keyOf(b) === d.bind.key)) binds.push(d.bind);
@@ -293,9 +295,9 @@ async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
 }
 
 /** 一把外接令牌能用的逻辑工作区 (#749): 范围解析到的映射与主人直授的取并集, 同仓跨机器合一, 按全局机器顺序与在线挑一台; 有工作区权限的给登录, 点名的给 hxoad 提示词。 */
-/** stateMs: 开通时传 timing.provisionMs, 等慢机器读完真状态。 */
-export async function listFor(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; prompt?: string; stateMs?: number }): Promise<AgentWsList> {
-  const sources = await sourcesOf(core, hub, x.grant, x.stateMs);
+/** waitConn: 开通时传目标机, 只等它读完真状态。 */
+export async function listFor(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; prompt?: string; waitConn?: string }): Promise<AgentWsList> {
+  const sources = await sourcesOf(core, hub, x.grant, x.waitConn);
   if (!sources.length) return { workspaces: [], order: [], granted: false };
   // 和映射补发令牌同一条队: 同一把外接令牌同时查两次, 或查时正好在补发, 都不重复建令牌
   return topping.run(x.grant.id, async () => {
