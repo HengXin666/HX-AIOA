@@ -120,6 +120,7 @@ export * from "./v1/agent-line";
 export * from "./v1/thread-multi";
 export * from "./v1/ctx-bridges";
 export * from "./v1/dispatch-stats";
+export * from "./v1/turn-receipt";
 export * from "./v1/ctx-filter";
 export * from "./v1/ctx-stream";
 export * from "./v1/ctx-msg";

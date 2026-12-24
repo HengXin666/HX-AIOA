@@ -1,7 +1,7 @@
-import { CLOUD_AGENT_PLUGIN, DISPATCH_STATS_TITLE, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, DISPATCH_STATS_TITLE, RECEIPT_STATS_TITLE, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { ChartColumn, Plus, RefreshCw, Settings2 } from "lucide-react";
+import { BellRing, ChartColumn, Plus, RefreshCw, Settings2 } from "lucide-react";
 import { AgentIcon } from "../kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { caEvents } from "./liveSync";
@@ -18,6 +18,7 @@ import { KitNameDialog, KitOverlay } from "../kit";
 import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_NEW_GROUP, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { DispatchStatsDialog } from "./DispatchStats";
+import { ReceiptStatsDialog } from "./ReceiptStats";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
 import { useQuotaQueue } from "./quotaQueue";
@@ -56,6 +57,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
   const [stats, setStats] = useState(false);
+  const [receipts, setReceipts] = useState(false);
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -256,6 +258,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         <ChartColumn />
         {DISPATCH_STATS_TITLE}
       </Button>
+      <Button size="sm" variant="ghost" onClick={() => setReceipts(true)}>
+        <BellRing />
+        {RECEIPT_STATS_TITLE}
+      </Button>
       <Button size="sm" variant="ghost" onClick={() => setManage("list")}>
         <Settings2 />
         {TXT_CA_MANAGE}
@@ -376,6 +382,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         </CaBoundary>
       )}
       <DispatchStatsDialog open={stats} onClose={() => setStats(false)} />
+      <ReceiptStatsDialog open={receipts} onClose={() => setReceipts(false)} />
       {!wide && (
         <KitOverlay open={info && Boolean(account)} onClose={() => setInfo(false)} kind="drawer" size="sm" title="账号信息" bodyClass="-mx-4">
           {infoPane}

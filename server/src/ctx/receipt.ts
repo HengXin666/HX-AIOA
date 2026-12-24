@@ -1,0 +1,85 @@
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, type CtxGrant, type Envelope, type RouteInfo, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { messageInput } from "../api-events";
+import { hopOf, isBotSource, senderUid } from "../bots";
+import { refOf } from "../chat";
+import type { Core } from "../core";
+import { joinOnSend } from "../projects/sync";
+import { groupOf } from "../store";
+import { flowSettled } from "../workflow/flow-run";
+import { aop } from "../aop/run";
+import { CTX_TEXT_MAX } from "./constants";
+import { ctxSource } from "./mention";
+import type { Bridge } from "./store";
+import { TURN_KEY, turnOutput } from "./supplement";
+import { CtxReader } from "./view";
+
+// 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 去重键 rcpt:<状态>:<seq>, 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一条已完成
+export const RECEIPT_KEY = "rcpt:";
+const POINT = "agent.turn.receipt";
+const ROUTE_PUSH: RouteInfo = { action: "push", channels: ["ws"], reason: "回合回执" };
+const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "回合回执" };
+const REPLY_MAX = 300;
+const MINUTE_MS = 60_000;
+const STATE_TEXT = { done: "已完成", error: "出错" } as const;
+
+export const RECEIPT_STATES = ["done", "error"] as const;
+export type ReceiptState = (typeof RECEIPT_STATES)[number];
+const keyOf = (state: ReceiptState, seq: number) => `${RECEIPT_KEY}${state}:${seq}`;
+export const receiptKey = (gid: string, seq: number, state: ReceiptState): string => `${CTX_MENTION_PREFIX}${gid}|${keyOf(state, seq)}`;
+
+/** 起回合那条是谁发的: 人给账号 id, 外接令牌给 ctx:<id> 并按它的模式分读写 / 桥接 / 只读; 认不出 (系统, 插件) 给 null。 */
+export function receiptFrom(core: Core, ev: Envelope): TurnReceiptFrom | null {
+  if (isBotSource(ev.source)) {
+    if (ev.source.type !== CTX_SOURCE_TYPE || !ev.source.id.startsWith(CTX_MENTION_PREFIX)) return null;
+    const g = core.ctx.store.grant(ev.source.id.slice(CTX_MENTION_PREFIX.length));
+    if (!g) return null;
+    const mode = ctxAgentMode(g);
+    return { id: ev.source.id, name: g.name, kind: mode === "readwrite" ? "agent" : mode === "bridge" ? "bridge" : "readonly" };
+  }
+  const uid = senderUid(core, ev);
+  const u = uid ? core.users.get(uid) : null;
+  return uid && u ? { id: uid, name: u.display || u.name, kind: "user" } : null;
+}
+
+const clip = (s: string) => (s.length > REPLY_MAX ? `${s.slice(0, REPLY_MAX)}…` : s);
+
+/** 切点 agent.turn.receipt 的 core:turn-receipt: 起回合的人 (人, 读写 / 桥接 / 只读 Agent) 都收一条 @, 自己不收; 人走推送, 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
+function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number }): { to?: string; text: string } {
+  const f = x.from;
+  if (!f || f.id === `${CTX_MENTION_PREFIX}${x.grant.id}`) return { text: "" };
+  const head = `@${f.name} ${x.grant.name} ${STATE_TEXT[x.state]} · 用时 ${Math.max(1, Math.round(x.ms / MINUTE_MS))} 分`;
+  const tail = x.state === "error" ? (x.reason ? `\n原因: ${x.reason}` : "") : x.reply ? `\n> ${clip(x.reply).replace(/\n/g, "\n> ")}` : "";
+  return { to: f.id, text: `${head}${tail}` };
+}
+
+/** 发一条回执: 引用起回合那条, @ to, 接力深度沿用那条 (不加一层, 同 ctx sub), 同一回合同一状态只发一次。 */
+async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string, state: ReceiptState, to: string, text: string): Promise<boolean> {
+  if (core.store.byDedupe(receiptKey(g.id, ref.seq, state)) || !new CtxReader(core, g).sees(room)) return false;
+  const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
+  if (typeof input === "string") return false;
+  Object.assign(input, { channel: room, dedupeKey: keyOf(state, ref.seq), mentions: [to], hop: hopOf(ref), reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
+  if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
+  const source = await ctxSource(core, g, room);
+  await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_PUSH : ROUTE_SELF);
+  core.presence.sent(room, source.id);
+  return true;
+}
+
+/** 回合落定 (五条路径都走这里): 推进工作流 (#819), 再经切点 agent.turn.receipt 给起回合的人发回执; 令牌已结束, 原消息没了或原消息就是回执不发。 */
+export async function turnSettled(core: Core, b: Bridge, state: ReceiptState, now = Date.now()): Promise<void> {
+  await flowSettled(core, b, state);
+  try {
+    const g = core.ctx.store.grant(b.gid);
+    const ref = core.store.bySeq(b.seq);
+    const room = ref ? groupOf(ref) : null;
+    // 回执本身起的回合 (桥接 Agent 收到回执后跑的那一回合) 不再回执, 两个桥接 Agent 互相派活也不会来回 @
+    if (!g || g.expires <= now || !ref || ref.deleted || !room || ref.dedupeKey?.split("|").pop()?.startsWith(RECEIPT_KEY)) return;
+    const reason = state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "";
+    const reply = state === "done" ? turnOutput(core, b.gid, b.seq, TURN_KEY) : "";
+    const x = { grant: g, channel: room, seq: b.seq, state, from: receiptFrom(core, ref), reason, reply, ms: now - b.at };
+    const out = await aop.run(core, POINT, x, async (y) => coreReceipt(y));
+    if (out.to && out.text) await postReceipt(core, g, ref, room, state, out.to, out.text);
+  } catch (e) {
+    console.warn("回合回执没发出去:", e);
+  }
+}
