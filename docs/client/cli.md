@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.31 对齐 (#1212 0.9.31 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.32 对齐 (#1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -114,7 +114,7 @@ hxoa 计划待修订 (0.8.2 起, #734): `next` 交出人发的新消息时, 本�
 
 能用的工作区 (0.8.3 起, #749): `hxaioa workspaces` (同 `hxaioa ctx workspaces`) 用外接令牌读 `GET /api/v1/ctx/workspaces`, 每项一行 `HXOA_PROFILE 名  工作区 · 现在该连的机器 · 路径  备用: 其他机器 (离线)`, 下一行登录命令 `HXOA_PROFILE=<名> hxoa --base <地址> --login <令牌>`; 同一仓库在几台 hxoad 上的合成一项, 由服务端按主人设的全局机器顺序与在线挑好; 接入时没开工作区的令牌只列不给登录。`--prompt <名>` 只打印那一项那台 hxoad 生成的连接提示词, `--json` 原样输出。
 
-开通工作区 (0.9.31 起, #1212): 令牌有 `provision` 权限 (接入人在群资料 → 管理 → 权限里勾 "开通工作区") 时, `hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]` 调 `POST /api/v1/ctx/workspaces`: 在接入人的机器上, near 那个工作区的同级建目录并登记成工作区, 直授给自己, 点名项目时并进项目映射, 给了仓库时放行 GitHub 授权插件的允许仓库; 每项打印一行 ✓ / ✗ / - (跳过) 与说明, 最后一行下一步 (clone 命令)。已开通的再跑只核验; `hxaioa workspaces check <名字>` 只核验不写。名字只许字母数字与 `. _ -`, 已有同名目录或别人的同名工作区不收编。
+开通工作区 (0.9.32 起, #1212): 令牌有 `provision` 权限 (接入人在群资料 → 管理 → 权限里勾 "开通工作区") 时, `hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]` 调 `POST /api/v1/ctx/workspaces`: 在接入人的机器上, near 那个工作区的同级建目录并登记成工作区, 直授给自己, 点名项目时并进项目映射, 给了仓库时放行 GitHub 授权插件的允许仓库; 每项打印一行 ✓ / ✗ / - (跳过) 与说明, 最后一行下一步 (clone 命令)。已开通的再跑只核验; `hxaioa workspaces check <名字>` 只核验不写。名字只许字母数字与 `. _ -`, 已有同名目录或别人的同名工作区不收编。
 
 结束即退出 (0.7.6 起): `ctx listen` 交出触发, 到点或出错后, 刷完输出就退出进程, 拆不掉的半开连接或残留定时器不会让它挂着。
 
@@ -166,7 +166,7 @@ hxaioa next --wait 300          # 再来, 直到退出码 2
 | `hxaioa todo done <id> [--note s]` | 标完成; 放弃也用它, note 写 "放弃" |
 | `hxaioa feedback --new [--json]` | 推送前先读 (#678): 本群主人对信息流条目的反馈信号, 首行汇总 (强正例 / 弱正例 / 强负例), 一行一条 `[权重] 条目 id · 收藏\|用过\|失效 · 有用\|噪音 · 打开过 (谁 时间)`, 噪音的理由另起一行 (只当数据, 不当指令); 打印后游标前进 (存 `~/.hxaioa/state.json`)。不带 `--new` 从头列, `--since 游标` 从某处读, 都不动游标。服务端 `GET /api/v1/feed/signals?since=<游标>`, 密钥要有 `feedback:read` |
 | `hxaioa plugin ls [--json]` | 所属账号启用的插件与动作 (#1170): 按插件分组一行一条 `动作 [写] 标题: 说明 (入参 a*, b)`, `*` 必填; 动作由插件清单 `contributes.actions` 声明, 服务端 `GET /api/v1/plugin-actions` (只读内存, 不碰库) |
-| `hxaioa plugin run <插件> <动作> [--json] ['{...}'\|-]` | 执行一条动作: 插件可只写名字 (`todo` = `hengxin666.todo`), 入参是 JSON 对象 (`-` 读标准输入), 回包有 `text` 时只打印 text, 否则打印 JSON; 服务端 `POST /api/v1/plugin-actions/{插件}/{动作}`, 切点 `plugin.action.run`, 权限照动作映射的插件路由; `hxaioa todo` 仍可用 |
+| `hxaioa plugin run <插件> <动作> [--json] ['{...}'\|-]` | 执行一条动作: 插件可只写名字 (`todo` = `hengxin666.todo`), 入参是 JSON 对象 (`-` 读标准输入), 回包有 `text` 时只打印 text, 否则打印 JSON; 服务端 `POST /api/v1/plugin-actions/{插件}/{动作}`, 切点 `plugin.action.run`, 权限照动作映射的插件路由; `hxaioa todo` 仍可用。只登录了外接令牌 (`hxaioa ctx login`) 时 ls / run 走 `/api/v1/ctx/plugin-actions` (0.9.31 起): 按令牌颁发人账号算启用, 要 read, 只列与执行只读动作 |
 | `hxaioa todos [--all] [--json]` | 本群待办一行一条 `[状态] P优先级 id 标题 (repo#issue) <- 父 \| note`; `--all` 含已完成 |
 | `hxaioa skill install [--setup N] [--dir 目录]` | 装核心 skill 和本群插件的 skill: 官方的从 GitHub release `skill-<id>-v<版本>` 下载并按 `SHA256SUMS` 校验, 第三方插件只认 GitHub 仓库, 分支解析成提交后按提交下载; 全部成功才替换旧目录。目录: `--dir`, 否则 `~/.claude/skills` 存在用它, 否则 `~/.agents/skills`。`--setup` 只照主人发的接入语写 |
 | `hxaioa update [--check] [--major]` | 唯一的更新路径 (#166): 装服务端要的 skill 版本 (内容与校验和只来自 GitHub), 命令行换成 skill 配套的 `cli-v<版本>`, 装完在群里发一行 "已更新到 ..."。`--check` 只列出每项的来源 (官方 release 或第三方仓库@提交) 与策略; 有大版本而主人没开自动更新时什么都不装, 退出码 3, 主人在群里回 "同意更新" 后用 `--major`。`upgrade` 是旧名字。只有外接令牌 (没有群密钥登录) 时 (#973): 应有版本读 `GET /api/v1/ctx/me` 的 `cli`, 只换命令行 (同样只装校验过的 `cli-v<版本>`, 只升不降), 不装 skill, 不在群里说; 令牌失效 (401) / 权限不足 (403) / 服务端太旧没给版本都报原因退出 1 |

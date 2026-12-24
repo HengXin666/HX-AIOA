@@ -607,6 +607,7 @@
     "protocol/src/v1/plugin-actions.ts": "plugin.action.run",
     "cli/src/plugin.mjs": "写死: 命令行只把 GET /plugin-actions 排成文字并转发 run, 列哪些动作与怎么执行都在服务端切点 plugin.action.run",
     "protocol/src/v1/plugin-todo-actions.ts": "plugin.action.run",
+    "server/src/ctx/plugin-actions.ts": "plugin.action.run",
     "server/src/hxoa/provision.ts": "agent.workspace.provision",
     "server/src/gh/provision.ts": "agent.workspace.provision"
   },

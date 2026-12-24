@@ -103,6 +103,7 @@ internal fun ProfileSheet(
                 target?.let(onMention)
                 close()
             } else if (bot != null) BotCard(bot, botTarget?.let { t -> { onMention(t); close() } }, onBotChanged)
+            else if (Ctx.isCtxSource(sid)) FarBotCard(sid, Names.of(msg))
             else PersonCard(model, group, msg, members, target, onMention, close)
         }
     }
@@ -230,6 +231,14 @@ private fun Fact(label: String, value: String) {
 
 private const val TIME_FMT = "MM-dd HH:mm"
 private const val ONLINE = "在线"
+
+/** 外接令牌 Agent 不在本群在读名单 (令牌过期, 群关了读, 已移出) 时的资料卡 (#1213): 头像与消息里同一张兜底, 不再落成真人卡或 "还没登记"。 */
+@Composable
+private fun ColumnScope.FarBotCard(sid: String, name: String) {
+    KitEntityHead(name, sub = AgentKinds.UNKNOWN) { AgentFaceAvatar(sid, null, KitEntitySize.Card.face) }
+    Spacer(Modifier.height(14.dp))
+    Fact("状态", "不在本群的在读名单, 只能看")
+}
 
 /**
  * 外接令牌接入的 Agent 的资料卡 (#757, 同 Web SenderCard 的 BotEditDialog): 种类与谁接入, @它;

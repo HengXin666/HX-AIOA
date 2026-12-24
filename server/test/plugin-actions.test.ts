@@ -97,3 +97,39 @@ test("官方插件: 不写 call 的动作代码都实现了, call 都落在插�
   }
   assert.ok(n >= 5);
 });
+
+test("外接令牌 (ctx): 按颁发人账号列出, 只列与执行只读动作, 写动作 403, 没有 read 也 403", async () => {
+  const { ctxActions, ctxActionRun, ctxWho } = await import("../src/ctx/plugin-actions");
+  const core = setup({ [OWNER]: [ID, OTHER] });
+  const grant = { id: "ctx_1", name: "t", uid: OWNER, kind: "agent", scope: { kind: "room", channel: "c1" }, perms: ["read"] } as never;
+  const creq = (method: string, path: string, body?: unknown, g = grant) => {
+    const url = new URL(`http://x${path}`);
+    const m = /^\/api\/v1\/ctx\/plugin-actions\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+    return { core, url, params: m ? m.slice(1) : [], grant: g, req: new Request(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }) } as never;
+  };
+  assert.deepEqual((ctxWho(grant) as { key: { channels: string[]; scopes: string[] } }).key.channels, ["c1"]);
+  const list = (await (await ctxActions(creq("GET", "/api/v1/ctx/plugin-actions"))).json()) as { actions: { action: string; write: boolean }[] };
+  assert.deepEqual(list.actions.map((a) => a.action), ["list", "code", "evil"], "写动作不列");
+  hits.length = 0;
+  const ok = await ctxActionRun(creq("POST", `/api/v1/ctx/plugin-actions/${ID}/list`, { repo: "on" }));
+  assert.equal(ok.status, 200);
+  assert.deepEqual(hits, ["GET on closed"], "切面照常生效");
+  await assert.rejects(ctxActionRun(creq("POST", `/api/v1/ctx/plugin-actions/${ID}/add`, { title: "t" })), (e: { status?: number }) => e.status === 403);
+  const noRead = { ...(grant as object), perms: ["send"] } as never;
+  assert.throws(() => ctxActions(creq("GET", "/api/v1/ctx/plugin-actions", undefined, noRead)), (e: { status?: number }) => e.status === 403);
+});
+
+test("官方内置插件随部署升快照: 版本更新且权限不变才换, 第三方源, 私有, 开发, 权限变了都不动", async () => {
+  const { refreshBuiltins } = await import("../src/plugins/builtins");
+  const todo = (await import("../../plugins/hengxin666.todo/plugin.json", { with: { type: "json" } })).default as { id: string; permissions?: string[] };
+  const puts: { meta: { id: string; version: string } }[] = [];
+  const store = { putAllow: (r: never) => puts.push(r) } as never;
+  const old = (meta: Record<string, unknown>, permissions = todo.permissions) => ({ meta: { id: todo.id, version: "0.0.1", name: "t", by: "x", at: 0, ...meta }, manifest: { ...todo, version: "0.0.1", permissions }, prompt: "" }) as never;
+  assert.equal(refreshBuiltins(store, [old({})], 5), true);
+  assert.equal(puts[0]!.meta.version, (todo as unknown as { version: string }).version);
+  puts.length = 0;
+  for (const m of [{ source: "s" }, { private: true }, { dev: true }]) assert.equal(refreshBuiltins(store, [old(m)]), false);
+  assert.equal(refreshBuiltins(store, [old({}, [...(todo.permissions ?? []), "core.net"])]), false, "权限变了等管理员");
+  assert.equal(refreshBuiltins(store, [old({ version: "99.0.0" })]), false, "白名单更新就不动");
+  assert.equal(puts.length, 0);
+});
