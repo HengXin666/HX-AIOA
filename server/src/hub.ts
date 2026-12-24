@@ -331,7 +331,6 @@ export class Hub extends DurableObject<Env> {
     }
     if (role !== "client") return new Response(null, { status: 101, webSocket: client });
     if (v1 && uid && !att.bg) await this.core.projectFeed.sendFull(server, uid);
-    // 补帧范围同推帧 (sockets.toChannel): 主人全收, 子号只收自己所在的群
     if (!att.bg) this.core.presence.snapshot((f) => sendFrame(server, f), att.member ? (ch) => !!uid && !!this.core.rooms.member(ch, uid) : undefined);
     // 真人在线只走长连接帧 (#139): 先给自己一帧全量, 再告诉同群的人我上线了
     if (!att.bg && uid && v1) {
