@@ -75,12 +75,12 @@ export function useNotifyView(): NotifyView {
 }
 
 // 本地有的消息里数; 没缓存时只有最后一条
-const messagesOf = (c: ChatMeta, last: Message | undefined): readonly Message[] => chats.thread(c.channel)?.items ?? (last ? [last] : []);
+const messagesOf = (c: ChatMeta): readonly Message[] => chats.recent(c.channel);
 
 /** 每个项目节点 (含私聊与未归类) 的 {unread, alerts}。 */
 export function useProjectBadges(): ReadonlyMap<string, ProjectBadge> {
   const snap = useChatSnap();
   const { view } = useProjects();
   const nv = useNotifyView();
-  return useMemo(() => projectBadges(view, snap.chats, (c) => nv.badge(c, messagesOf(c, snap.last[c.channel]))), [view, snap, nv]);
+  return useMemo(() => projectBadges(view, snap.chats, (c) => nv.badge(c, messagesOf(c))), [view, snap, nv]);
 }

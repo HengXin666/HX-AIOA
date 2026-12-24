@@ -236,6 +236,8 @@ export class LinkHub {
     } else if (f.t === "welcome") {
       const head = Number(f.head) || 0;
       if (f.resync || head > this.since) this.since = head;
+      // 新连接 (#17754): 服务端随后补的在线状态只含此刻有人的群, 断线前缓存的旧帧丢掉, 免得已停的 Agent 一直显示进行中
+      this.presence.clear();
     } else if (f.t === "presence" && typeof f.channel === "string") {
       this.presence.set(f.channel, f);
     }

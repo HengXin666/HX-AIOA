@@ -14,6 +14,12 @@ class PresenceStore {
 
   attach(): () => void {
     const off = link.frames.on((f) => {
+      // 新连接 (#17754): 服务端紧接着补此刻有人的群, 其余群视为没人; 不清的话断线期间停下的 Agent 一直挂着进行中, 要刷新才消失
+      if (f.t === "welcome") {
+        if (!this.map.size) return;
+        this.map.clear();
+        return this.bump();
+      }
       if (f.t !== "presence" || typeof f.channel !== "string") return;
       this.map.set(f.channel, { listening: list(f.listening), typing: list(f.typing) });
       this.bump();

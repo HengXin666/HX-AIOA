@@ -306,6 +306,7 @@
     "cli/src/retry.mjs": "写死: 重连退避加抖动的纯函数 (#1166), 只有等待时长, 没有用户可见或插件可改的行为",
     "cli/src/stream-link.mjs": "写死: 收消息共用连接层 (#1195 H8), 只有建连, 心跳, 退避重连与 WS 不通时的拉取循环, 收什么由服务端切点 (ctx.stream.subscribe / ctx.stream.match / agent.trigger.fire) 决定, 无用户可见或插件可改的判定",
     "server/src/github/hook-fresh.ts": "写死: 定时同步要不要出网的内部判断 (#1190), 只记 webhook 与全量时间, 没有用户可见或插件可改的行为",
+    "client/web/src/core/chat-tail.ts": "写死: 没打开过的群记最近几条的纯函数 (#1315), 只给侧栏角标与提醒计数用, 没有用户可配或插件可改的行为",
     "client/web/src/core/reconnect.ts": "写死: 重连抖动与半死判定的纯函数 (#1166), 只有等待时长与判定, 没有用户可见或插件可改的行为",
     "protocol/src/v1/agent-pick.ts": "ctx.dispatch.pick",
     "protocol/src/v1/agent-adapter.ts": "agent.adapter.resolve",
