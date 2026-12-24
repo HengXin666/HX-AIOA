@@ -1,12 +1,13 @@
-import { AGENT_ACTIVE_FLUSH_MS, AGENT_ACTIVE_STEP_MS, PATH_AGENT_ME, PATH_CHAT_TYPING, USER_SOURCE_PREFIX, globMatch, type ChatAgentMe, type KeyInfo } from "@hx-aioa/protocol";
+import { AGENT_ACTIVE_FLUSH_MS, AGENT_ACTIVE_STEP_MS, PATH_AGENT_ME, PATH_LEGACY_USE, PATH_CHAT_TYPING, USER_SOURCE_PREFIX, globMatch, type ChatAgentMe, type KeyInfo } from "@hx-aioa/protocol";
 import { canRead } from "./api-chats";
 import { pushActive } from "./chat-sync";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN, GET, HISTORY_MAX_LIMIT, OWNER_NAME, POST } from "./constants";
-import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
+import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { fail, json } from "./http";
 import { ownerSeesRoom } from "./perm";
 import { type Attachment, sendFrame } from "./sockets";
 import { viaOp } from "./aop/op";
+import { legacyList, legacyWs } from "./legacy-use";
 
 const READ_SCOPE = "events:read";
 
@@ -61,10 +62,13 @@ export function mayListen(who: Principal): boolean {
   return who.owner || (!who.member && who.key.scopes.includes(READ_SCOPE));
 }
 
-/** CLI 长连接上: 记下能读的群与名字, 返回给 welcome 的身份。 */
-export function chatConnected(core: Core, ws: WebSocket, att: Attachment, who: Principal): ChatAgentMe {
+/** CLI 长连接上: 记下能读的群与名字, 返回给 welcome 的身份; 群密钥连上记一次旧入口调用 (#1195)。 */
+export function chatConnected(core: Core, ws: WebSocket, att: Attachment, who: Principal, req: Request): ChatAgentMe {
   const me: ChatAgentMe = who.owner ? { keyId: "", name: OWNER_NAME, reads: ["*"] } : agentMe(core, who.key);
-  if (!who.owner) touchAgent(core, who.key.id);
+  if (!who.owner) {
+    touchAgent(core, who.key.id);
+    legacyWs(core, who.key.id, me, req);
+  }
   att.reads = me.reads;
   att.name = me.name;
   ws.serializeAttachment(att);
@@ -106,4 +110,8 @@ function getMe(c: ReqCtx): Response {
   return json({ me: agentMe(c.core, c.who.key) });
 }
 
-export const PRESENCE_ROUTES: Route[] = [route(POST, PATH_CHAT_TYPING, ROOM, postTyping), route(GET, PATH_AGENT_ME, ROOM, viaOp("patrol.me", getMe))];
+export const PRESENCE_ROUTES: Route[] = [
+  route(POST, PATH_CHAT_TYPING, ROOM, postTyping),
+  route(GET, PATH_AGENT_ME, ROOM, viaOp("patrol.me", getMe)),
+  route(GET, PATH_LEGACY_USE, OWNER, (c) => json(legacyList(c.core))),
+];

@@ -39,12 +39,17 @@ export async function heatmapDaily(core: Core, storage?: DurableObjectStorage): 
 }
 
 /**
- * cron 每 30 分钟一次 RPC 做完: Agent 活跃落库, CF 额度检查, 始终信任插件的自动放行, 各服务端插件的 halfHourly (按启用跳过)。
+ * cron 每 30 分钟一次 RPC 做完: Agent 活跃与旧入口调用计量落库, CF 额度检查, 始终信任插件的自动放行, 各服务端插件的 halfHourly (按启用跳过)。
  * 不多一次 DO 请求; 返回各插件的结果, 只用于日志。
  */
 export async function halfHourly(core: Core, storage: DurableObjectStorage): Promise<Record<string, unknown>> {
   const env = core.env;
   flushActive(core);
+  try {
+    core.chats.legacy.flush();
+  } catch (e) {
+    console.error("旧入口调用计量落库失败:", e);
+  }
   try {
     core.agentGui.sweep();
   } catch (e) {
