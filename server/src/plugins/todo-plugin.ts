@@ -11,6 +11,7 @@ import { TodoStore, normTodo, todoGuard, todosIn } from "./todos";
 import { todoShareWrite } from "./todo-share";
 import { actFlow, renderFlow } from "./todo-flow";
 import { TODO_ACTIONS } from "./todo-actions";
+import { TODO_BOARD_ASPECTS } from "./todo-board-follow";
 import type { TodoSvc } from "./todo-svc";
 
 /**
@@ -64,6 +65,8 @@ export const todoPlugin = defineServerPlugin({
   views: { [TODO_FLOW_VIEW]: { render: (svc, uid) => renderFlow(svc, uid), act: (svc, uid, call, args, ctx) => actFlow(svc, uid, call, args, ctx) } },
   // 通用动作 (#1170): 列, 加, 改待办; Agent 经 hxaioa plugin, 外部接入经 MCP
   actions: TODO_ACTIONS,
+  // 任务面板的跟随与对账 (#1358): 挂在通用切点回合落定与读面板上, 读写自己的 pdata 集合
+  aspects: TODO_BOARD_ASPECTS,
   changed: (svc) => svc.remind.kick(),
   routes: () => [...TODO_ROUTES.map((r) => ({ ...r, gate: "none" as const })), ...EXT_ROUTES],
 });

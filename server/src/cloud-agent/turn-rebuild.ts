@@ -1,11 +1,11 @@
 import { ctxSourceId, turnApply, turnFits, type FileRef, type MsgCard, type MsgCardPart, type TurnHead } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { ctxSource } from "./mention";
-import { turnSlots, writeTurn, type TurnWrite } from "./send";
-import { TURN_KEY, turnAnchor } from "./supplement";
-import { CtxReader } from "./view";
+import { ctxSource } from "../ctx/mention";
+import { turnSlots, writeTurn, type TurnWrite } from "../ctx/send";
+import { TURN_KEY, turnAnchor } from "../ctx/supplement";
+import { CtxReader } from "../ctx/view";
 
-// 休眠后重建回合卡 (#1350): 进行中的中间版只在内存, DO 休眠就丢; 桥接回合落定前按网关会话 (VPS 上的 BotArk) 把回复重新接上, 落定那一步写进库
+// 休眠后重建回合卡 (#1350, 云 Agent 插件自己的盯梢流程里用, #1358 从内核挪来): 进行中的中间版只在内存, DO 休眠就丢; 桥接回合落定前按网关会话 (VPS 上的 BotArk) 把回复重新接上, 落定那一步写进库
 const TURN_CARDS_MAX = 20;
 
 export type TurnLost = { from: string; files: Record<string, FileRef> };

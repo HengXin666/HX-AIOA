@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { BOARD_GROUP, BRIDGE_REASON, MENTION_REASON, TODO_PLUGIN, bridgeFailReason, declineOf, dispatchFailOf, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
-import { boardFollow } from "../src/ctx/board";
+import { boardSettled } from "../src/plugins/todo-board-follow";
+import { todoL2a } from "./todo-board-l2a";
 import { agentGate, withBridges } from "../src/ctx/pool";
 import { noteFail } from "../src/ctx/dispatch-fail";
 import { precheckQuota, quotaOutUntil } from "../src/ctx/quota-out";
@@ -11,6 +12,8 @@ import { ApiFail } from "../src/http";
 import { PDataStore } from "../src/plugins/pdata";
 import { TodoStore } from "../src/plugins/todos";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
+
+const boardFollow = (t: { core: Parameters<typeof boardSettled>[0]; todos: TodoStore }, g: Parameters<typeof boardSettled>[2], state: "done" | "error", reason: string) => boardSettled(t.core, { todos: t.todos } as never, g, state, reason, Date.now());
 
 // #1266: 回合落定后看板跟着真实执行状态; 额度失败的人从可派里剔掉; 派前预检剩 0 回 402
 const G1 = "1001";
@@ -24,7 +27,7 @@ function setup() {
     ctx,
     config: { settings: async () => ({}) },
     kernel: { isEnabled: (uid: string, id: string) => uid === OWNER_UID && id === TODO_PLUGIN },
-    l2a: { aspects: () => [], get: () => ({ todos }), publish: () => undefined, on: () => false },
+    l2a: todoL2a(() => t.core, todos).l2a,
   });
   const lead = ctx.store.issue(OWNER_UID, { kind: "local", name: "NeKo-PM", scope: { kind: "room", channel: G1 }, perms: ["read", "send"], ttlMs: 86_400_000 });
   const bridge = async (name: string) => {
@@ -50,16 +53,16 @@ test("看板跟着回合: 负责人回合失败, 它名下进行中的改挂起�
     { id: "i3", title: "别人的", state: "doing", who: "调度开发-衡池二号" },
     { id: "i4", title: "还没开始", state: "open", who: "调度开发-衡池" },
   ]);
-  const changed = await boardFollow(t.core, g, "error", "@ 后 5 分钟没开工 (网关收下了, 上游一直没开始), 换一位或请接入它的人看下网关");
+  const changed = await boardFollow(t, g, "error", "@ 后 5 分钟没开工 (网关收下了, 上游一直没开始), 换一位或请接入它的人看下网关");
   assert.deepEqual(changed.sort(), ["两人一起做", "假在做的活"]);
   const rows = new Map(t.todos.list(BOARD_GROUP).map((r) => [r.title, r]));
   assert.equal(rows.get("假在做的活")!.state, "hold");
   assert.match(rows.get("假在做的活")!.note ?? "", /^\[\d\d-\d\d \d\d:\d\d\] 执行失败: @ 后 5 分钟没开工.*\n原说明$/);
   assert.equal(rows.get("别人的")!.state, "doing", "名字只差后缀的不算");
   assert.equal(rows.get("还没开始")!.state, "open");
-  assert.deepEqual(await boardFollow(t.core, g, "error", "再一次"), [], "已挂起的不重复改");
+  assert.deepEqual(await boardFollow(t, g, "error", "再一次"), [], "已挂起的不重复改");
   await t.write([{ id: "i5", title: "做完一回合", state: "doing", who: "调度开发-衡池" }]);
-  assert.deepEqual(await boardFollow(t.core, g, "done", ""), ["做完一回合"]);
+  assert.deepEqual(await boardFollow(t, g, "done", ""), ["做完一回合"]);
   assert.match(t.todos.list(BOARD_GROUP).find((r) => r.title === "做完一回合")!.note ?? "", /回合已结束, 负责人已停/);
 });
 

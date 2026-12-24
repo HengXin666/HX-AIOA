@@ -266,6 +266,12 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 
 看板列表 (`PDataStore.withPrefix`) 记下快照时 (账号, 插件) 的最大 rev, 再读只查 rev (估约 5 行), 没变直接回内存快照; `put` / `remove` 写成功就地改快照那一行, 回合落定的 follow 与 reconcile 不再各扫一遍整组。单测 `server/test/board-cache.test.ts` 量: 120 行的看板第二次 `GET /ctx/board` 读 pdata 行从 240 降到 2 (语句返回行数口径), 写一行后再读加 follow + reconcile 整组扫描从每次 2 遍降到 0。改前每回合 follow + reconcile 各扫整组 (约 120 行), 100 回合约 24,000 行/天; 改后约 100 × 2 × 5 = 1,000 行/天 (估), 看板读 (`GET /ctx/board`) 每次从 2 × 整组降到约 5 行, 占 API/巡检 580,000 里多少要按 `hxaioa ctx cf` 入口明细核 (未核)。没接成记录 `ctx_fail` 按颁发人缓存, 人员池每个网关 `withBridges` 与选人闸门 `agentGate` 不再各读一遍, `noteFail` 写后失效。
 
+#### 任务面板对账与跟随归待办插件 (#1358)
+
+所有权: 跟随与存量对账从核心 `ctx/board.ts` 搬进待办插件 `server/src/plugins/todo-board-follow.ts`, 核心回合落定 (`ctx/receipt.ts turnSettled`) 只过通用切点 `agent.turn.settled` (`core:` 空), 读面板的对账挂在 `todo.board.read`; 没装待办插件时这一片 0 行读写。数据仍在 Hub DO 的 pdata (插件独立后端通道未就绪, 换后端只换 `TodoStore` 的存储)。
+
+写行 (CF 口径: 改到的行 + 受影响的索引各一行, 单测 `server/test/board-follow-writes.test.ts`): 每改一条 2 行 (`pdata` 行 + `pdata_coll_rev`; 墓碑部分索引不动), 改前改后相同; 一次落定跟随 1 条 + 对账 1 条改前 4 行分两次 upsert 两次同步, 改后 4 行一次 upsert 一次同步; 已挂起的再落定 0 行。全天 (估, 未经线上计量核对): 100 回合 × 跟随最多 1 条 × 2 行 ≤200, 存量对账一条一生只挂起一次, 按每天 ≤50 条 ≤100, 合计 ≤300 行写/天; 上面预算表 "看板挂起约 3 行/回合" 按 2 行/条 计。
+
 ## 26 进行中派生状态不写 CF (#1350)
 
 主人定: 回合卡, 工作状态, 进度这类 VPS 能算好的派生状态不进 CF 核心库; 插件带来的数据存插件后端。改法: 回合卡中间版只留 DO 内存发实时帧 (补拉读内存覆盖, 同 seq), 开张与落定照旧落库, 落定仍换新 seq; 卡补落闹钟整类删除 (线上已排的旧 `card:` 闹钟到点丢弃); `ctx_bridge.live` 与发送者最近出现只留内存, `bridgeSeen` 每回合最多 10 分钟落一次; 盯梢表只在游标, 附件, 终态标记变时写, 排程字段留内存, 最早到点不变不重设闹钟; 桥接回合的回调不再走 `syncRun` 画插件通知群重复卡, 也不排 `cloud-agent:follow`。DO 回收丢了内存里的中间版时, 桥接回合落定前从 BotArk 取本回合全部回复重建, 最终消息不丢; VPS 离线时显示最后落定版。人在回合中途补充的 @ (`supplement.ts`) 网关重建不出来, 记 1 行原地 UPDATE (`durable`)。
