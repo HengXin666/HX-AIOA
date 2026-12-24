@@ -35,9 +35,11 @@ class CaLoadGateTest {
     @Test
     fun 两次开始至少隔_gap() = runBlocking {
         val starts = mutableListOf<Long>()
-        val gate = CaLoadGate<Unit>(gap)
-        gate.run { starts += System.currentTimeMillis() }
-        gate.run { starts += System.currentTimeMillis() }
-        assertTrue(starts[1] - starts[0] >= gap)
+        // 与 delay 同用单调时钟, 并容 1ms 取整: 门记 lastAt 与块里取时之间可能跨过一个毫秒刻度, 原写法偶发差 1ms 变红
+        val mono = { System.nanoTime() / 1_000_000 }
+        val gate = CaLoadGate<Unit>(gap, mono)
+        gate.run { starts += mono() }
+        gate.run { starts += mono() }
+        assertTrue(starts[1] - starts[0] >= gap - 1)
     }
 }

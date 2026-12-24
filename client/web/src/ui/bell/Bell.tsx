@@ -3,8 +3,8 @@ import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Bell as BellIcon, CheckCheck } from "lucide-react";
 import { useMemo } from "react";
-import { link } from "../../app/router";
-import { bellTotal, dataLane, type BellModel, type BellTab, type CollabItem, type DataLane } from "../../core/bell-model";
+import { bellTotal, dataLane, type BellModel, type BellTab, type CollabGo, type CollabItem, type DataLane } from "../../core/bell-model";
+import { NavLink } from "../../app/nav-link";
 import { placeIndex, useProjects } from "../../core/projects";
 import { ago } from "../chat/agent-status";
 import { KitQuiet, KitRow, KitRowGroup, KitTabs } from "../kit";
@@ -14,7 +14,8 @@ import { setBellTab, useBell, useBellTab } from "./use-bell";
 
 // 铃铛 (#270): 顶栏右上, 弹层两道 协作 | 数据; 角标只计协作未处理与数据里没确认的 critical; 数据道是总览 (#582)
 const TAB_TITLE: Record<BellTab, string> = { collab: "协作", data: "数据" };
-const OPEN_CHAT = "看会话";
+// 按钮文案跟着去处走 (#1149)
+const GO_LABEL: Record<CollabGo, string> = { chat: "看会话", task: "看任务", open: "打开" };
 const FIRST: BellTab = "collab";
 // 协作道是一列短行, 保持原宽; 数据道放两台设备并排与总览卡片, 加宽 (#582)
 const WIDTH: Record<BellTab, string> = { collab: "w-[30rem]", data: "w-[38rem]" };
@@ -42,7 +43,7 @@ export function BellView({ model, lane, tab, onTab }: { model: BellModel; lane: 
           value={tab ?? FIRST}
           onChange={(id) => onTab(id as BellTab)}
           items={[
-            { id: FIRST, title: TAB_TITLE.collab, badge: model.collab.length || undefined, content: <Collab items={model.collab} /> },
+            { id: FIRST, title: TAB_TITLE.collab, badge: model.collab.length || undefined, content: <Collab items={model.collab} onDone={() => onTab(null, true)} /> },
             { id: "data", title: TAB_TITLE.data, badge: lane.badge || undefined, content: <BellData lane={lane} onDone={() => onTab(null, true)} /> },
           ]}
         />
@@ -51,13 +52,17 @@ export function BellView({ model, lane, tab, onTab }: { model: BellModel; lane: 
   );
 }
 
-const go = (href: string) => (
-  <Button asChild size="xs" variant="outline">
-    <a href={href}>{OPEN_CHAT}</a>
-  </Button>
-);
+// 去处是真链接 (#856), 左键在本页打开时顺手关弹层, 同数据道
+const go = (it: CollabItem, onDone: () => void) =>
+  it.href ? (
+    <Button asChild size="xs" variant="outline">
+      <NavLink href={it.href} newTab={it.open?.to === "url"} onNav={onDone}>
+        {GO_LABEL[it.go]}
+      </NavLink>
+    </Button>
+  ) : undefined;
 
-function Collab({ items }: { items: CollabItem[] }) {
+function Collab({ items, onDone }: { items: CollabItem[]; onDone: () => void }) {
   if (!items.length)
     return (
       <KitQuiet icon={<CheckCheck />} tone="success">
@@ -67,7 +72,7 @@ function Collab({ items }: { items: CollabItem[] }) {
   return (
     <KitRowGroup>
       {items.map((it) => (
-        <KitRow key={`${it.kind}:${it.id}`} title={it.title} sub={it.meta} value={ago(it.ts)} tone="muted" open={it.kind === "task" ? go(link("overview")) : it.channel ? go(link("chat", it.channel)) : undefined} />
+        <KitRow key={`${it.kind}:${it.id}`} title={it.title} sub={it.meta} value={ago(it.ts)} tone="muted" open={go(it, onDone)} />
       ))}
     </KitRowGroup>
   );

@@ -63,7 +63,9 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
   cloud.msgs.push({ id: "r1", role: "assistant", text: "我先找找参考图", createdAt: T0 + 1, jobStatus: "running" });
   assert.equal(await syncRun(s, core, row(), {}, T0 + 10), "going");
   assert.equal(posted.length, 1);
-  assert.deepEqual(live(posted[0]!), { ongoing: true, silent: true });
+  // 进行中不常驻通知栏也不响, 只经长连原地更新 (#1149)
+  assert.deepEqual(live(posted[0]!), { ongoing: false, silent: true });
+  assert.equal(rings(posted), 0);
   const c0 = posted[0]!.input.data.card;
   assert.deepEqual({ state: c0.state, parts: c0.parts }, { state: "going", parts: [{ type: "markdown", text: "我先找找参考图" }] });
   // 段 (#861): 我发的那条一段, 它每条回复各一段 (带 id, 谁, 时间), 不再并成一段
