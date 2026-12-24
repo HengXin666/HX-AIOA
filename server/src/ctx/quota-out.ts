@@ -37,7 +37,7 @@ export function readingOut(q: CloudQuotaAccount | undefined): number | null | un
   return at.length ? Math.max(...at) : null;
 }
 
-/** 给一个网关的列表行标 quotaOut / quotaResetAt (402 记号, 或这次读数剩 0); 返回标了的 agentId。 */
+/** 给一个网关的列表行标 quotaOut / quotaResetAt (402 记号, 或这次读数剩 0); 返回要移出待命池的: 标了, 不忙, 还不在 额度用完 下的 (已移过的不再触发, 不多读不多写)。 */
 export function markRows(uid: string, rows: CtxGatewayAgent[], quotas: Map<string, CloudQuotaAccount>, now = Date.now()): string[] {
   const out: string[] = [];
   for (const a of rows) {
@@ -46,7 +46,7 @@ export function markRows(uid: string, rows: CtxGatewayAgent[], quotas: Map<strin
     if (until === undefined) continue;
     a.quotaOut = true;
     a.quotaResetAt = until;
-    out.push(a.agentId);
+    if (!a.busy && a.group !== CTX_QUOTA_OUT_LEAF) out.push(a.agentId);
   }
   return out;
 }

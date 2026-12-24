@@ -23,6 +23,9 @@ test("402 记号: 标进列表行, 到点消失; 读数剩 0 也标", () => {
   const rows = [row("b1", "a1"), row("b2", "a2"), row("b3", "a3")];
   const quotas = new Map([["a2", { accountId: "a2", meters: [{ id: "d", label: "d", used: 100, limit: 100, unit: "count" as const }] }]]);
   assert.deepEqual(markRows("u", rows, quotas, now), ["b1", "b2"]);
+  const again = [{ ...row("b1", "a1"), group: "额度用完" }, { ...row("b2", "a2"), busy: true }];
+  assert.deepEqual(markRows("u", again, quotas, now), [], "已在 额度用完 下的与忙的照标, 但不再触发移组");
+  assert.deepEqual(again.map((r) => r.quotaOut), [true, true]);
   assert.deepEqual(rows.map((r) => [r.quotaOut, r.quotaResetAt]), [[true, now + H], [true, now + H], [undefined, undefined]]);
   assert.equal(quotaOutUntil("u", "gw", "b1", now + H), undefined, "到点消失");
 });
