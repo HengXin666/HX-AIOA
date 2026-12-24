@@ -204,7 +204,7 @@ export type CtxQuotaMeter = { label: string; used: number; limit: number; unit: 
  * 颁发人网关里一个可调度的云 Agent; group / groupId 是网关侧栏的分组; busy: 网关快照报忙 (只在网关桌面界面开着时有), 或经本服务发给它的活还在跑 (busySource 说是哪个);
  * quotaLeft 是账号最紧一项剩余 %, quotaFull 是每项都没用, quotaMeters 是各项已用 / 总量 (要 ?quota=1, 网关一次 GET /quota 全取)。
  */
-export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run" | "bridge"; activity?: string; bridge?: CtxAgentBridge; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string; attached?: boolean; quotaOut?: boolean; quotaResetAt?: number; refused?: import("./dispatch-fail").CtxAgentRefused };
+export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run" | "bridge"; activity?: string; bridge?: CtxAgentBridge; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string; attached?: boolean; localOnly?: boolean; quotaOut?: boolean; quotaResetAt?: number; refused?: import("./dispatch-fail").CtxAgentRefused };
 // group: 分组名或 id; create 为真时没有这个名字的分组就新建
 export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean };
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)

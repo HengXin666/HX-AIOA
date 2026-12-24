@@ -4,6 +4,7 @@ import type { Core } from "../core";
 import { sendSession, type GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { createProject, watchAccount } from "./account-ops";
+import { assertNotLocalLocked } from "./workspace";
 import { preWatchBridge } from "./bridge-watch";
 import { recordItems } from "./render";
 import type { CloudAgentHub } from "./plugin";
@@ -25,6 +26,8 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     if (owner === null) return next();
     if (owner !== x.uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_NOT_ISSUER);
     const svc = hub.of(owner);
+    // 本地锁定账号只限桌面本地使用, ctx 发出的 send / bridge / 桥接转发 / 劝导统一在此兜底拦截
+    await assertNotLocalLocked(svc, x.gateway, { agentId: x.agentId, ...(x.accountId ? { accountId: x.accountId } : {}) });
     if (!x.accountId) {
       const r = await svc.send(x.gateway, x.agentId, x.text, undefined, ...withMedia(x.media));
       if (r.messageId && hub.bridges && hub.ctx) await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, runEvents: svc.runEvents(x.gateway), ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}) });

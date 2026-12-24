@@ -10,7 +10,7 @@ import {
   type CloudProxy,
 } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
-import { groupBody, type MetaBody, platformOf, pruneEmptyGroups } from "./workspace";
+import { groupBody, localLockKeepGroupIds, type MetaBody, platformOf, pruneEmptyGroups } from "./workspace";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -77,7 +77,8 @@ export function accountMetaBody(list: CloudAccountList, accountId: string, chang
     return [{ matchHandle: a.email, name: c.name ?? a.name, groupId: c.groupId ?? a.groupId, ...(pinned !== undefined ? { pinned } : {}) }];
   });
   // 空分组同步时回收 (#1098): 只留一级根, 有账号的分组与祖先, 其余空壳让网关删掉
-  const groups = pruneEmptyGroups(list.groups, bots.map((b) => b.groupId)).map(groupBody);
+  // 按分组 localLocked / 「本地锁定」叶子 / localUsage 保留锁组与本地使用组
+  const groups = pruneEmptyGroups(list.groups, bots.map((b) => b.groupId), localLockKeepGroupIds(list.groups)).map(groupBody);
   return { groups, bots, removeEmptyGroups: true };
 }
 

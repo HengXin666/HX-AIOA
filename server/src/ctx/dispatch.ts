@@ -4,7 +4,7 @@ import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
-import { placePatch } from "../cloud-agent/workspace";
+import { assertNotLocalLocked, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch } from "../cloud-agent/workspace";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, reuseBridge, withBridges } from "./pool";
@@ -174,7 +174,8 @@ async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: strin
       const live = a.status === BUSY || !!a.activity;
       const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
       const attached = groupPath(ws.groups, a.groupId)[0] === CLOUD_AGENT_ROOT_GROUPS[0].name;
-      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(attached ? { attached } : {}) };
+      const localOnly = isLocalLockedAgent(ws, a);
+      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(attached ? { attached } : {}), ...(localOnly ? { localOnly } : {}) };
     });
   const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...(g.parentId ? { parentId: g.parentId } : {}), count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows, groups };
@@ -218,6 +219,7 @@ export const patchCore =
   async ({ grant, gateway, agentId, patch }: P<"ctx.dispatch.patch">["in"]): Promise<CtxGatewayAgent> => {
     const svc = serviceOf(core, grant);
     await mineOf(svc, gateway);
+    await assertNotLocalLocked(svc, gateway, { agentId });
     const ws = await svc.workspace(gateway);
     let groupId: string | undefined;
     if (patch.group) {
@@ -227,6 +229,7 @@ export const patchCore =
       else if (patch.create) groupId = (await svc.addGroup(gateway, patch.group.trim())).id;
       else throw new ApiFail(404, CODE_NOT_FOUND, `${ERR_NO_GROUP}: ${patch.group}; 现有 ${pathList(ws.groups)}`);
     }
+    if (groupId && groupLocalLocked(ws.groups, groupId)) throw new ApiFail(403, "account_locked_local_only", "目标分组属于本地锁定分组，仅本地使用，不能远程移入");
     const a = await svc.patchAgent(gateway, agentId, { ...(patch.name ? { name: patch.name } : {}), ...(groupId ? { groupId } : {}) });
     const gwName = (await svc.list()).find((g) => g.id === gateway)?.name ?? gateway;
     const group = groupId ? (ws.groups.find((g) => g.id === groupId)?.name ?? patch.group!.trim()) : ws.groups.find((g) => g.id === a.groupId)?.name;
@@ -240,6 +243,7 @@ export const sendCore =
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
     const accountId = req.projectId || req.fresh ? (await svc.agent(req.gateway, req.agentId)).accountId || undefined : undefined;
+    await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId, ...(accountId ? { accountId } : {}) });
     const out = await sendSession(core, {
       uid: grant.uid,
       gateway: req.gateway,
@@ -414,6 +418,7 @@ export const placeCore =
     const next = await svc.updateWorkspace(gateway, (c) => {
       const a = c.agents.find((x) => x.id === agentId);
       if (!a) throw new ApiFail(404, CODE_NOT_FOUND, `Agent ${agentId} 不存在`);
+      if (isLocalLockedAgent(c, a)) throw localLockedError(c, { agentId, groupId: a.groupId, accountId: a.accountId });
       const r = placePatch(c, agentId, CLOUD_AGENT_ROOT_GROUPS[0].id, [platformLabel(platformOf(c, a.accountId)), CTX_DISPATCH_LEAF], name, newGroupId);
       groupId = r.groupId;
       return r.patch;
@@ -434,6 +439,7 @@ export const unplaceCore =
     const ws = await svc.workspace(t.gateway);
     const a = ws.agents.find((x) => x.id === t.agentId);
     if (!a || groupPath(ws.groups, a.groupId)[0] !== CLOUD_AGENT_ROOT_GROUPS[0].name) return null;
+    if (isLocalLockedAgent(ws, a)) return null;
     let groupId = "";
     const next = await svc.updateWorkspace(t.gateway, (c) => {
       const r = placePatch(c, a.id, CLOUD_AGENT_ROOT_GROUPS[2].id, [platformLabel(platformOf(c, a.accountId)), CTX_RELEASE_LEAF], a.name, newGroupId);
@@ -448,6 +454,7 @@ export const bridgeCore =
   async ({ grant, req }: P<"ctx.dispatch.bridge">["in"]): Promise<CtxDispatchBridged> => {
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
+    await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId });
     const pending = unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
     const before = await svc.agent(req.gateway, req.agentId);

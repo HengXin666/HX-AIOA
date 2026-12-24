@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_GROUP_DEPTH_MAX, CLOUD_AGENT_ROOT_GROUPS, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_GROUP_DEPTH_MAX, CLOUD_AGENT_LOCAL_LOCK_LEAF, CLOUD_AGENT_ROOT_GROUPS, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 
 type Obj = Record<string, unknown>;
@@ -15,16 +15,61 @@ const conflict = (text: string) => new ApiFail(409, CLOUD_AGENT_CODE, text);
 
 function account(raw: Obj): CloudAgentAccount {
   const id = str(raw.id);
-  return { id, name: str(raw.displayName) || str(raw.handle) || id, handle: str(raw.handle), status: str(raw.status) || "offline", ...(platformOf(raw) ? { platform: platformOf(raw) } : {}) };
+  return { id, name: str(raw.displayName) || str(raw.handle) || id, handle: str(raw.handle), status: str(raw.status) || "offline", ...(platformOf(raw) ? { platform: platformOf(raw) } : {}), ...(raw.localLocked === true ? { localLocked: true } : {}) };
 }
 
 function group(raw: Obj): CloudAgentGroup {
   const order = num(raw.order);
-  return { id: str(raw.id), name: str(raw.name), ...(typeof raw.collapsed === "boolean" ? { collapsed: raw.collapsed } : {}), ...(str(raw.parentId) ? { parentId: str(raw.parentId) } : {}), ...(order !== undefined ? { order } : {}) };
+  return { id: str(raw.id), name: str(raw.name), ...(typeof raw.collapsed === "boolean" ? { collapsed: raw.collapsed } : {}), ...(str(raw.parentId) ? { parentId: str(raw.parentId) } : {}), ...(order !== undefined ? { order } : {}), ...(raw.localLocked === true ? { localLocked: true } : {}), ...(raw.localUsage === true ? { localUsage: true } : {}) };
 }
 
 /** 分组的远端写法: 只带有值的字段。 */
-export const groupBody = (g: CloudAgentGroup): CloudAgentGroup => ({ id: g.id, name: g.name, ...(g.collapsed !== undefined ? { collapsed: g.collapsed } : {}), ...(g.parentId ? { parentId: g.parentId } : {}), ...(g.order !== undefined ? { order: g.order } : {}) });
+export const groupBody = (g: CloudAgentGroup): CloudAgentGroup => ({ id: g.id, name: g.name, ...(g.collapsed !== undefined ? { collapsed: g.collapsed } : {}), ...(g.parentId ? { parentId: g.parentId } : {}), ...(g.order !== undefined ? { order: g.order } : {}), ...(g.localLocked ? { localLocked: true } : {}), ...(g.localUsage ? { localUsage: true } : {}) });
+
+/** 分组本身或祖先链上有 localLocked / 「本地锁定」组 (含「本地锁定」叶子与其下子组)。 */
+export function groupLocalLocked(groups: CloudAgentGroup[], groupId: string | undefined): boolean {
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const seen = new Set<string>();
+  for (let g = groupId ? byId.get(groupId) : undefined; g && !seen.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) {
+    seen.add(g.id);
+    if (g.localLocked === true || g.name === CLOUD_AGENT_LOCAL_LOCK_LEAF) return true;
+  }
+  return false;
+}
+
+/** 命中任一锁定信号即本地锁定: 账号/Agent localLocked、分组链 localLocked 或「本地锁定」、handle ∈ workspace.localLocks。 */
+export function isLocalLockedAgent(ws: CloudAgentWorkspace, target: { groupId?: string; accountId?: string; localLocked?: boolean }): boolean {
+  if (target.localLocked === true) return true;
+  if (groupLocalLocked(ws.groups, target.groupId)) return true;
+  const acc = ws.accounts.find((x) => x.id === target.accountId);
+  if (acc?.localLocked === true) return true;
+  const handle = (acc?.handle ?? "").trim().toLowerCase();
+  return !!handle && (ws.localLocks ?? []).some((h) => h.trim().toLowerCase() === handle);
+}
+
+export const CODE_ACCOUNT_LOCKED_LOCAL_ONLY = "account_locked_local_only";
+
+/** 锁定账号禁止远程调度的 403 错误 (文案带 handle 与「仅本地使用」「本地锁定」)。 */
+export function localLockedError(ws: CloudAgentWorkspace, target: { agentId?: string; groupId?: string; accountId?: string }): ApiFail {
+  const acc = ws.accounts.find((x) => x.id === target.accountId);
+  const label = acc?.handle || acc?.name || target.agentId || target.accountId || "";
+  return new ApiFail(403, CODE_ACCOUNT_LOCKED_LOCAL_ONLY, `账号 ${label} 已标记仅本地使用（本地锁定/本地使用中），禁止远程调度、发消息与桥接；请改用 AIOA使用中/未使用 下的其它 Agent 或网页会话`);
+}
+
+/** 查网关工作区并校验目标 Agent 不是本地锁定账号, 是则抛 403 account_locked_local_only。 */
+export async function assertNotLocalLocked(svc: { workspace(id: string): Promise<CloudAgentWorkspace> }, gateway: string, target: { agentId?: string; accountId?: string }): Promise<void> {
+  if (typeof svc?.workspace !== "function") return;
+  const ws = await svc.workspace(gateway);
+  const a = target.agentId ? ws.agents.find((x) => x.id === target.agentId) : undefined;
+  const accountId = target.accountId || a?.accountId || undefined;
+  if (a && isLocalLockedAgent(ws, a)) throw localLockedError(ws, { ...target, groupId: a.groupId, accountId: accountId ?? a.accountId });
+  if (!a && accountId && isLocalLockedAgent(ws, { accountId })) throw localLockedError(ws, { ...target, accountId });
+}
+
+/** 元数据整组提交时必须保留的分组 id: 「本地锁定」叶子、localLocked / localUsage 组 (祖先由 pruneEmptyGroups 连带保留)。 */
+export function localLockKeepGroupIds(groups: CloudAgentGroup[]): string[] {
+  return groups.filter((g) => g.name === CLOUD_AGENT_LOCAL_LOCK_LEAF || g.localLocked === true || g.localUsage === true).map((g) => g.id);
+}
 
 const [AIOA, , IDLE] = CLOUD_AGENT_ROOT_GROUPS;
 const ROOT_IDS: ReadonlySet<string> = new Set(CLOUD_AGENT_ROOT_GROUPS.map((g) => g.id));
@@ -82,6 +127,7 @@ function agent(raw: Obj): CloudAgent {
     name: str(raw.name) || str(raw.id),
     groupId: str(raw.groupId),
     accountId: str(raw.activeAccountId),
+    ...(raw.localLocked === true ? { localLocked: true } : {}),
     ...(str(raw.activeSessionId) ? { sessionId: str(raw.activeSessionId) } : {}),
     ...(str(raw.activeSessionTitle) ? { sessionTitle: str(raw.activeSessionTitle) } : {}),
     ...(raw.activityBusy === true ? { status: "busy" } : {}),
@@ -99,7 +145,8 @@ export function normalizeWorkspace(raw: unknown): CloudAgentWorkspace {
   return {
     groups: migrateGroups(rows(root.groups).map(group).filter((g) => g.id && g.name)),
     agents: rows(root.bots).map(agent).filter((a) => a.id),
-    accounts: Object.values(obj(root.accounts)).map((a) => account(obj(a))),
+    accounts: Object.entries(obj(root.accounts)).map(([k, v]) => { const o = obj(v); return account(o.id ? o : { ...o, id: k }); }),
+    ...(Array.isArray(root.localLocks) ? { localLocks: root.localLocks.map((h) => str(h)).filter(Boolean) } : {}),
     ...(num(root.updatedAtMs) !== undefined ? { updatedAt: num(root.updatedAtMs) } : {}),
     ...(num(root.groupsRev) !== undefined ? { rev: num(root.groupsRev) } : {}),
   };
@@ -158,7 +205,7 @@ export function metaBody(next: CloudAgentWorkspace, keep: Iterable<string> = [])
     const handle = handleOf(next, a);
     return handle ? [{ matchHandle: handle, name: a.name, groupId: a.groupId, ...(a.pinned !== undefined ? { pinned: a.pinned } : {}) }] : [];
   });
-  const groups = pruneEmptyGroups(next.groups, next.agents.map((a) => a.groupId), keep).map(groupBody);
+  const groups = pruneEmptyGroups(next.groups, next.agents.map((a) => a.groupId), [...keep, ...localLockKeepGroupIds(next.groups)]).map(groupBody);
   return { groups, bots, removeEmptyGroups: true };
 }
 

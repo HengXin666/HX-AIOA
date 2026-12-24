@@ -117,9 +117,9 @@ export type CloudAgentNotify = {
 };
 
 // platform: 网关给的平台 (如 hark), 原样透传, 没给就没有 (#906)
-export type CloudAgentAccount = { id: string; name: string; handle: string; status: string; platform?: string };
+export type CloudAgentAccount = { id: string; name: string; handle: string; status: string; platform?: string; localLocked?: boolean };
 // 分组是树 (#906): parentId 空为一级; order 是同级排序 (小的在前); Agent 只挂叶子分组
-export type CloudAgentGroup = { id: string; name: string; collapsed?: boolean; parentId?: string; order?: number };
+export type CloudAgentGroup = { id: string; name: string; collapsed?: boolean; parentId?: string; order?: number; localLocked?: boolean; localUsage?: boolean };
 // 一级分组按使用归属分三类, id 固定, 迁移与调度都按它找
 export const CLOUD_AGENT_ROOT_GROUPS = [
   { id: "g_root_aioa", name: "AIOA使用中" },
@@ -127,11 +127,14 @@ export const CLOUD_AGENT_ROOT_GROUPS = [
   { id: "g_root_idle", name: "未使用" },
 ] as const;
 export const CLOUD_AGENT_GROUP_DEPTH_MAX = 3;
+// BotArk 锁定叶子名 (本地使用中/<平台>/本地锁定) 与桌面本机正在使用的分组标记 localUsage
+export const CLOUD_AGENT_LOCAL_LOCK_LEAF = "本地锁定";
 export type CloudAgent = {
   id: string;
   name: string;
   groupId: string;
   accountId: string;
+  localLocked?: boolean;
   sessionId?: string;
   sessionTitle?: string;
   status?: string;
@@ -151,6 +154,7 @@ export type CloudAgentWorkspace = {
   groups: CloudAgentGroup[];
   agents: CloudAgent[];
   accounts: CloudAgentAccount[];
+  localLocks?: string[];
   updatedAt?: number;
   /** 远端分组树版本 (BotArk groupsRev, #975); 老版本没有 */
   rev?: number;
