@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.browser.Browser
 import com.hengxin.hxui.HxMotion
 import com.hengxin.hxui.kitClickable
 import com.hengxin.hxui.HxButton
@@ -59,7 +60,6 @@ import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.ui.ALL_TODOS
 import com.hengxin.aioa.ui.SpacesState
-import com.hengxin.aioa.ui.openUrl
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -128,7 +128,7 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
                 }
             }
         }
-    }) { url -> openUrl(context, url) }
+    }) { url -> Browser.open(context, url) }
     Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             if (channel != null) ScopeSwitch(everywhere) { everywhere = it }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.res
 
+import com.hengxin.aioa.browser.Browser
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,7 +25,6 @@ import com.hengxin.hxui.Point
 import com.hengxin.hxui.TickMeter
 import com.hengxin.hxui.TickPart
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.ui.openUrl
 import com.hengxin.aioa.ui.settings.ActionRow
 import com.hengxin.aioa.ui.settings.InfoRow
 import com.hengxin.aioa.ui.settings.NoteRow
@@ -180,7 +180,7 @@ private fun AuthHelp(a: GhAuthHelp) {
     val context = LocalContext.current
     SettingsGroup(a.title, footer = "补上之前分钟显示 -, 运行次数与时长照常。") {
         a.steps.forEachIndexed { i, s -> NoteRow("${i + 1}. $s", c.warning) }
-        a.links.forEach { (label, url) -> ActionRow(label, "external-link", onClick = { openUrl(context, url) }) }
+        a.links.forEach { (label, url) -> ActionRow(label, "external-link", onClick = { Browser.open(context, url) }) }
     }
 }
 

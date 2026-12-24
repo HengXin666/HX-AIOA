@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.browser.Browser
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -92,7 +93,7 @@ private fun FootprintCard(t: GhTrend) {
             val origin = if (stars) "" else repoOrigin(f.fork, f.parent)
             val meta = metaOf(origin, if (f.private) "私有" else "", f.description.orEmpty())
             val icon = if (stars) ICON_STAR else if (f.fork) ICON_FORK else "folder"
-            GhRow(icon, f.repo.substringAfter('/'), meta, value = f.stars?.let { "★ $it" }.orEmpty(), status = footDate(f.at)) { openUrl(context, f.url) }
+            GhRow(icon, f.repo.substringAfter('/'), meta, value = f.stars?.let { "★ $it" }.orEmpty(), status = footDate(f.at)) { Browser.open(context, f.url) }
         }
     }
     if (!all && list.size > FOOT_SHOWN) Chip("再显示 ${list.size - FOOT_SHOWN} 个", false) { all = true }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只在 debug 包: 链接实测演示页 (#1211), tools/link-shot.sh 在模拟器上 am start 它 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".debug.LinkShotActivity"
+            android:exported="true" />
+    </application>
+</manifest>

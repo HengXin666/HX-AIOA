@@ -73,7 +73,7 @@ internal fun GroupHead(
         digestLabel(meta?.digest)?.let { SoftTag(it, pal.chart3) }
         if (meta?.isFeed == true || meta?.isMail == true) SoftTag(viewLabel(meta), pal.chart4)
         // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo, 同 Web 群信息头): 跟在位置后面, 点了用浏览器打开
-        repo?.let { r -> com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.hxui.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } }
+        repo?.let { r -> com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.hxui.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.browser.Browser.open(context, r.url) }) } }
     }) {
         // #535: 点开看大图, 能改时长按更换 (KitAvatarEdit, 必经 1:1 圆形裁剪); 上传在应用级续传, 回到页面接着看进度
         val kind = groupPlace(group)

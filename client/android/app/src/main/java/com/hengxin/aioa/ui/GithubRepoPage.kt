@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.browser.Browser
 import com.hengxin.hxui.KitChips
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.AnimatedItems
@@ -51,7 +52,7 @@ fun GithubRepoPage(state: GithubState, repo: String, onBack: () -> Unit) {
     val url = summary?.url?.ifEmpty { null } ?: GH_WEB_ROOT + repo
     var reload by rememberSaveable(repo) { mutableIntStateOf(0) }
     GhRefreshBox(false, { state.loadDetail(repo); reload++ }) {
-        SubPage(repo.substringAfter('/'), onBack, "在 GitHub 打开" to { openUrl(context, url) }, icon = "external-link") {
+        SubPage(repo.substringAfter('/'), onBack, "在 GitHub 打开" to { Browser.open(context, url) }, icon = "external-link") {
             summary?.let { RepoHeader(it, open?.size) }
             detail?.runs?.takeIf { it.isNotEmpty() }?.let { runs ->
                 val last = runs.maxByOrNull { it.at }
@@ -60,14 +61,14 @@ fun GithubRepoPage(state: GithubState, repo: String, onBack: () -> Unit) {
             RepoTrendCard(repo, reload)
             KitChips(RepoTab.entries, { tab == it }, { it.label + count(detail, it, open) }, { tab = it }, Modifier.padding(top = 8.dp))
             val error = state.detailErrors[repo]
-            if (tab == RepoTab.HISTORY) HistoryTab(state.history, repo) { openUrl(context, it) }
+            if (tab == RepoTab.HISTORY) HistoryTab(state.history, repo) { Browser.open(context, it) }
             else {
                 val shown = when {
                     detail != null -> if (rows(detail, tab, open) == 0) CardState.Empty else CardState.Ready
                     error != null -> CardState.Error(error)
                     else -> CardState.Loading
                 }
-                if (shown == CardState.Ready && detail != null) KitRowGroup { TabBody(detail, tab, open) { openUrl(context, it) } }
+                if (shown == CardState.Ready && detail != null) KitRowGroup { TabBody(detail, tab, open) { Browser.open(context, it) } }
                 else Card { StateBody(shown, emptyText(tab, open != null), { state.loadDetail(repo) }, emptyIcon = tabIcon(tab)) {} }
             }
         }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.browser.Browser
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -95,7 +96,7 @@ fun OpenBranchRow(b: GhOpenBranch) {
         b.name, metaOf(b.pr?.let { "#$it" }.orEmpty(), b.by, ago(b.at)),
         value = "+${b.ahead}", status = "落后 ${b.behind}", valueColor = c.success,
         statusColor = if (b.behind > 0) c.warning else c.textSecondary,
-        lead = { GlassGlyph("git-branch", tint) }, onClick = { openUrl(context, b.prUrl ?: b.url) },
+        lead = { GlassGlyph("git-branch", tint) }, onClick = { Browser.open(context, b.prUrl ?: b.url) },
     )
 }
 

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.browser.Browser
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.KitMenuBox
@@ -115,7 +116,7 @@ private fun RepoRow(repo: GhRepo, unmerged: Int, open: () -> Unit) {
     KitMenuBox({
         listOf(
             KitMenuItem("查看仓库", onClick = open),
-            KitMenuItem("在 GitHub 打开") { openUrl(context, url) },
+            KitMenuItem("在 GitHub 打开") { Browser.open(context, url) },
             KitMenuItem("复制仓库名") { copyTo(context, repo.repo, "仓库名") },
             KitMenuItem("复制 GitHub 链接") { copyTo(context, url, "链接") },
             KitMenuItem("复制 clone 命令") { copyTo(context, "git clone $url.git", " clone 命令") },

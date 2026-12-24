@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
 import android.content.Context
-import android.net.Uri
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.net.Api
@@ -56,8 +55,8 @@ object PluginCommands {
      */
     suspend fun run(context: Context, cmd: PluginCommand, channel: String, send: (String, String) -> Boolean): String = when (val r = cmd.run) {
         is CommandRun.Open -> {
-            Browser.external(context, Uri.parse(r.url))
-            "已在浏览器打开"
+            Browser.open(context, r.url)
+            "已在内置浏览器打开"
         }
         is CommandRun.Send -> if (send(channel, r.text)) "已发到插件群: ${r.text}" else "没连上服务端, 没发出去"
         // 打开内核共享面板, 不经插件服务端
