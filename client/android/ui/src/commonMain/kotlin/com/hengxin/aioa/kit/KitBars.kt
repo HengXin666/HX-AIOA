@@ -44,6 +44,7 @@ fun KitBars(
     avg: Float? = null,
     focus: Int? = null,
     empty: String? = null,
+    line: KitBarSeries? = null,
 ) {
     val c = Aioa.colors
     if (labels.isEmpty() || series.isEmpty()) {
@@ -60,7 +61,12 @@ fun KitBars(
             }
         }
         val at = focus ?: labels.lastIndex
-        if (series.size == 1) {
+        if (line != null) {
+            // 双轴 (#1300, 同 Web KitCombo): 柱只占下半截按自己的最大值, 线用左轴; 按住看这一格各系列的数
+            val bars = series.mapIndexed { k, s -> ComboSeries(s.label, s.values, colors[k], ComboKind.BAR) }
+            val ln = ComboSeries(line.label, line.values, (if (line.tone == KitTone.Default) KitTone.Primary else line.tone).color(c.accent))
+            ComboChart(labels, bars + ln, ticks = listOf(0, labels.lastIndex / 2, labels.lastIndex), tipLabel = { labels.getOrElse(it) { "" } }, tipValue = { _, v -> oneDecimal(v) })
+        } else if (series.size == 1) {
             val s = series[0]
             FocusBars(s.values, colors[0], current = at, labels = ticks, target = avg?.takeIf { it > 0f }, fmt = ::oneDecimal)
         } else {

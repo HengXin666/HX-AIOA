@@ -75,10 +75,73 @@ export async function renderDaily(svc: GithubService, uid: string, tz: string, n
   return dailyView(t.body, heat);
 }
 
+/** 一段时间 (14 天或 12 周) 的各张柱, 末尾一段默认收起的 "详细": PR / Issue / 评论 的柱 (右轴) + 提交线 (左轴), 同迁移前的双轴合一图。 */
+function spanNodes(ps: GithubTrendPoint[], unit: string, received: number, backfill: boolean): ViewNode[] {
+  const labels = ps.map((p) => short(p.label));
+  const commits = sum(ps, (p) => p.commits);
+  const merged = sum(ps, (p) => p.prMerged);
+  const closed = sum(ps, (p) => p.issueClosed);
+  const prs = ps.map((p) => p.prMerged + p.prOpened + p.prClosed);
+  const issues = ps.map((p) => p.issueClosed + p.issueOpened + p.issueDropped);
+  const talk = ps.map((p) => p.prComments + p.issueComments);
+  const avg = mean(commits, ps.length);
+  const best = ps.reduce((a, b) => (b.commits > a.commits ? b : a), ps[0]!);
+  const nodes: ViewNode[] = [
+    ui.bars(labels, [{ label: "提交", values: ps.map((p) => p.commits) }], {
+      title: "提交",
+      value: `${commits} 次`,
+      ...(avg > 0 ? { avg } : {}),
+      note: [best.commits ? `最多 ${short(best.label)} · ${best.commits} 次` : `这段时间还没有提交`, unit === "周" ? "每格是一周, 标的是那周周一" : "", backfill ? "" : "正在补更早的记录, 早些的格子可能偏少"].filter(Boolean).join("; "),
+    }),
+  ];
+  if (prs.some(Boolean))
+    nodes.push(ui.bars(labels, [
+      { label: "合入", values: ps.map((p) => p.prMerged), tone: "success" },
+      { label: "新开", values: ps.map((p) => p.prOpened), tone: "primary" },
+      { label: "没合入就关", values: ps.map((p) => p.prClosed), tone: "danger" },
+    ], { title: "PR", value: `${merged} 合入` }));
+  if (issues.some(Boolean))
+    nodes.push(ui.bars(labels, [
+      { label: "完成", values: ps.map((p) => p.issueClosed), tone: "success" },
+      { label: "新开", values: ps.map((p) => p.issueOpened), tone: "warning" },
+      { label: "未完成就关", values: ps.map((p) => p.issueDropped), tone: "muted" },
+    ], { title: "Issue", value: `${closed} 关闭` }));
+  const c = talk.reduce((a, b) => a + b, 0);
+  if (c) nodes.push(ui.bars(labels, [{ label: "评论", values: talk, tone: "warning" }], { title: "评论", value: `${c} 条`, ...(received > 0 ? { note: `新开的 Issue / PR 收到 ${received} 条评论` } : {}) }));
+  nodes.push(
+    ui.section("详细", [
+      ui.bars(labels, [
+        { label: "PR", values: prs, tone: "primary" },
+        { label: "Issue", values: issues, tone: "warning" },
+        { label: "评论", values: talk, tone: "muted" },
+      ], { line: { label: "提交", values: ps.map((p) => p.commits), tone: "success" }, note: `提交看左轴, PR / Issue / 评论看右轴; 每格是一${unit}` }),
+    ], { fold: true, summary: "提交与 PR / Issue / 评论 叠在一张图" }),
+  );
+  return nodes;
+}
+
+/** 单仓库页 (#1291, #1300): 一排合计, 再分 "14 天" "12 周" 两页, 各带收起的双轴 "详细" (迁移前两端都有的切换与合一图)。 */
+export function repoView(t: GithubTrendResult): PluginView {
+  const opt = { refresh: { data: true } };
+  const ps = t.days.points;
+  const ws = t.weeks.points;
+  const all = (xs: GithubTrendPoint[]) => sum(xs, (p) => p.commits + p.prMerged + p.prOpened + p.prClosed + p.issueClosed + p.issueOpened + p.issueDropped + p.prComments + p.issueComments);
+  if (!ps.length || all(ps) + all(ws) === 0) return ui.view([ui.empty(t.login ? "最近 12 周还没有提交, PR, Issue 与评论" : "还没同步到 GitHub 动态, 授权并选好仓库后半小时内出现")], opt);
+  const commits = sum(ps, (p) => p.commits);
+  const merged = sum(ps, (p) => p.prMerged);
+  const closed = sum(ps, (p) => p.issueClosed);
+  const tabs = [ui.tab("d14", "14 天", spanNodes(ps, "天", t.days.received, t.backfill.done))];
+  if (ws.length) tabs.push(ui.tab("w12", "12 周", spanNodes(ws, "周", t.weeks.received, t.backfill.done), `${sum(ws, (p) => p.commits)} 提交`));
+  return ui.view([
+    ui.stats([ui.cell("14 天提交", String(commits), "primary"), ui.cell("日均", String(mean(commits, ps.length))), ui.cell("PR 合入", String(merged), merged ? "success" : "muted"), ui.cell("Issue 关闭", String(closed), closed ? "success" : "muted")]),
+    ui.tabs(tabs),
+  ], opt);
+}
+
 /** 单仓库页: 同一个走势只算这个仓库的行 (GithubAcct.trend 带 repo); ctx 来自客户端, 只当本账号数据里的键。 */
 export async function renderRepoTrend(svc: GithubService, uid: string, tz: string, repo: string, now = Date.now()): Promise<PluginView> {
   if (!repo) return ui.view([ui.empty("从 GitHub 仓库页打开才有这个仓库的走势")]);
-  return dailyView((await svc.of(uid).trend(tz, now, repo)).body);
+  return repoView((await svc.of(uid).trend(tz, now, repo)).body);
 }
 
 /** 半小时同步跑完一个账号: 走势可能变了, 推 pdata_sync 叫开着的界面重取 (不轮询)。 */
