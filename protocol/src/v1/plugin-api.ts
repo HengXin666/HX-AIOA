@@ -7,18 +7,24 @@ export const PATH_PLUGIN_ENABLED = `${API_V1}/plugins/{id}/enabled`;
 // 新账号/成员默认启用 (只有主人): PUT 打开并立即给还没表过态的成员启用, DELETE 关掉 (已启用的不动)
 export const PATH_PLUGIN_DEFAULT_ON = `${API_V1}/plugin-allow/{id}/default-on`;
 export type PluginDefaultOnSet = { defaultOn: boolean; applied: number };
-export const PATH_PLUGIN_CHOICE = `${API_V1}/plugin-choice/{point}`;
+// *_ROOT 是模板的前缀, 给按段拼路径的客户端 (安卓 listOf(前缀, 段...)) 用, 由 gen:paths 生成过去
+export const PATH_PLUGIN_CHOICE_ROOT = `${API_V1}/plugin-choice`;
+export const PATH_PLUGIN_CHOICE = `${PATH_PLUGIN_CHOICE_ROOT}/{point}`;
 // 本账号在某扩展点上实际生效的贡献 (single 已裁决, pipeline 已排序), 客户端按它渲染命令, 组件, 主题
-export const PATH_PLUGIN_CONTRIB = `${API_V1}/plugin-contrib/{point}`;
+export const PATH_PLUGIN_CONTRIB_ROOT = `${API_V1}/plugin-contrib`;
+export const PATH_PLUGIN_CONTRIB = `${PATH_PLUGIN_CONTRIB_ROOT}/{point}`;
 // 开发模式: 管理员在自己账号上装本地插件, 只允许 L0 / L1 / L3 (不带服务端代码)
 export const PATH_PLUGIN_DEV_MODE = `${API_V1}/plugin-dev`;
 export const PATH_PLUGIN_DEV = `${API_V1}/plugin-dev/{id}`;
 // 插件命令 (commands 扩展点) 的 run.api 由服务端代理执行, 只能落在该插件自己的接口上 (#176)
-export const PATH_PLUGIN_COMMAND = `${API_V1}/plugin-command/{id}/{command}`;
+export const PATH_PLUGIN_COMMAND_ROOT = `${API_V1}/plugin-command`;
+export const PATH_PLUGIN_COMMAND = `${PATH_PLUGIN_COMMAND_ROOT}/{id}/{command}`;
 // 插件设置 (settings 扩展点, layered): 清单给默认值, 账号自己的值覆盖; 服务端插件经 ctx.settings(uid) 读
-export const PATH_PLUGIN_SETTINGS = `${API_V1}/plugin-settings/{id}`;
-export const PATH_PDATA_COLL = `${API_V1}/pdata/{plugin}/{coll}`;
-export const PATH_PDATA_ITEM = `${API_V1}/pdata/{plugin}/{coll}/{id}`;
+export const PATH_PLUGIN_SETTINGS_ROOT = `${API_V1}/plugin-settings`;
+export const PATH_PLUGIN_SETTINGS = `${PATH_PLUGIN_SETTINGS_ROOT}/{id}`;
+export const PATH_PDATA_ROOT = `${API_V1}/pdata`;
+export const PATH_PDATA_COLL = `${PATH_PDATA_ROOT}/{plugin}/{coll}`;
+export const PATH_PDATA_ITEM = `${PATH_PDATA_COLL}/{id}`;
 
 export const MAX_PDATA_BODY = 16_000;
 export const MAX_PDATA_ROWS = 2_000;

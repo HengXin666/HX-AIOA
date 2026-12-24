@@ -256,10 +256,10 @@ class PluginApi(private val context: Context) {
         private const val KEY_ALLOWED = "allowed"
         private const val KEY_ENABLED = "enabled"
         private const val PATH_ALLOW = ApiPaths.PATH_PLUGIN_ALLOW_LIST
-        private const val PATH_CHOICE = "api/v1/plugin-choice"
+        private const val PATH_CHOICE = ApiPaths.PATH_PLUGIN_CHOICE_ROOT
         private const val PATH_DEV = ApiPaths.PATH_PLUGIN_DEV_MODE
         private const val PATH_TRUST = ApiPaths.PATH_PLUGIN_TRUST_LIST
-        private const val PATH_TRUST_SOURCE = "api/v1/plugin-trust-source"
+        private const val PATH_TRUST_SOURCE = ApiPaths.PATH_PLUGIN_TRUST_SOURCE_ROOT
         private const val KEY_ICON_URL = "iconUrl"
         private const val KEY_FACETS = "facets"
         private const val KEY_ADMIN = "admin"

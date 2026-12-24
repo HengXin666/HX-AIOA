@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.config.JsonFile
 import com.hengxin.aioa.kit.of
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.ThemeOverride
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,7 @@ import java.io.File
  */
 object PluginTheme {
     private const val FILE = "plugin-theme.json"
-    private const val PATH = "api/v1/plugin-contrib/core.theme.base"
+    private const val PATH = "${ApiPaths.PATH_PLUGIN_CONTRIB_ROOT}/core.theme.base"
     private const val KEY_LIGHT = "light"
     private const val KEY_DARK = "dark"
     private val _flow = MutableStateFlow<ThemeOverride?>(null)

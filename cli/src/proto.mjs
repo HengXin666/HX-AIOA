@@ -28,7 +28,6 @@ export const skillBundleName = (id) => `${id}.skill.json`;
 export const QUERY_UPDATE = "update";
 export const TODO_PLUGIN = "hengxin666.todo";
 export const TODO_COLL = "items";
-export const PATH_TODO_ITEMS = `${API}/pdata/${TODO_PLUGIN}/${TODO_COLL}`;
 export const todoRowId = (channel, id) => `${channel}:${id}`;
 
 const VER = /^(\d+)\.(\d+)$/;

@@ -1,5 +1,6 @@
 // hxaioa ctx dispatch 失败换人 (#998 片2): 失败按原因分类, 经切点 agent.dispatch.fail 定重试 / 换人 / 放弃, 次数有上限
 import { PATH_CTX } from "./ctx-listen.mjs";
+import { PATH_CTX_AGENTS } from "./paths.gen.mjs";
 import { streamWait } from "./ctx-watch.mjs";
 import { ApiError, call, enc, quotaOpts } from "./http.mjs";
 
@@ -13,7 +14,6 @@ const SAME_RETRIES = 1;
 // 本机与服务端时钟差的余量; ts 是秒时换成毫秒
 const CLOCK_SLACK_MS = 30_000;
 const msOf = (ts) => (ts < 1e12 ? ts * 1000 : ts);
-const PATH_AGENTS_QUOTA = `${PATH_CTX}/agents?quota=1`;
 // 来源 protocol/src/v1/agent-quota.ts QUOTA_ERROR_RE
 const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
 const STATUS_CONFLICT = 409;
@@ -95,7 +95,7 @@ export async function confirmed(p, body, grant, seconds, since, wait = streamWai
  */
 export async function dispatchWithFailover(p, origin, { send, confirm = 0, log = () => {}, list }) {
   const tried = new Set([idOf(origin)]);
-  const loadList = list ?? (async () => (await call(p, "GET", PATH_AGENTS_QUOTA, undefined, quotaOpts)).agents ?? []);
+  const loadList = list ?? (async () => (await call(p, "GET", `${PATH_CTX_AGENTS}?quota=1`, undefined, quotaOpts)).agents ?? []);
   let agent = origin;
   const trail = [];
   for (let attempt = 1; ; attempt++) {

@@ -1,6 +1,7 @@
 // 待办: 走插件数据接口 (pdata, hengxin666.todo/items), 行 id 为 <群>:<待办 id>, 写入带读到的 ver, 冲突时打印当前行
 import { ApiError, call, enc } from "./http.mjs";
-import { PATH_TODO_ITEMS, todoRowId } from "./proto.mjs";
+import { PATH_PDATA_ROOT } from "./paths.gen.mjs";
+import { TODO_COLL, TODO_PLUGIN, todoRowId } from "./proto.mjs";
 
 export const EXIT_CONFLICT = 3;
 const STATE_LABEL = { open: "待进行", hold: "挂起", doing: "进行中", done: "已完成", dropped: "已完成" };
@@ -60,7 +61,7 @@ function rowTodo(item) {
   return { ...b, id: item.id.startsWith(prefix) ? item.id.slice(prefix.length) : item.id, ver: item.ver };
 }
 
-const itemPath = (channel, id) => `${PATH_TODO_ITEMS}/${enc(todoRowId(channel, id))}`;
+const itemPath = (channel, id) => `${PATH_PDATA_ROOT}/${TODO_PLUGIN}/${TODO_COLL}/${enc(todoRowId(channel, id))}`;
 
 /** 命令行参数 -> 要改的字段; 空串表示清掉这个字段。 */
 function fieldsOf(v) {
