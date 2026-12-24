@@ -6,6 +6,7 @@ import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
 import { placePatch } from "../cloud-agent/workspace";
 import { quotaSeen } from "./quota-watch";
+import { markRows, onQuotaFail, recycle } from "./quota-out";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -188,12 +189,14 @@ export const agentsCore =
         try {
           const r = await gatewayRows(svc, gw, group, platform);
           groups.push(...r.groups);
-          if (!quota && !full) return r.rows;
+          if (!quota && !full) return (markRows(grant.uid, r.rows, new Map()), r.rows);
           const accounts = [...new Set(r.rows.flatMap((a) => (a.accountId ? [a.accountId] : [])))];
           const seen = (m: Map<string, CloudQuotaAccount>) => void quotaSeen(core, grant.uid, gw.id, [...m.values()]).catch(() => undefined);
           const q = await cachedQuota(svc, gw.id, accounts, seen).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), { map: new Map<string, CloudQuotaAccount>(), pending: false }));
           if (q.pending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
           for (const a of r.rows) withQuota(a, a.accountId ? (q.map.get(a.accountId) ?? (q.pending ? { accountId: a.accountId, meters: [], error: QUOTA_PENDING } : undefined)) : undefined);
+          // #1158 P3: 额度用完的标出来, 不忙没在干活的移出待命池
+          await recycle(core, grant, gw.id, markRows(grant.uid, r.rows, q.map));
           return r.rows;
         } catch (e) {
           errors.push({ gateway: gw.id, error: errText(e) });
@@ -241,7 +244,7 @@ export const sendCore =
       ...(accountId && req.projectId ? { projectId: req.projectId } : {}),
       title: req.title || grant.name,
       text: req.text,
-    });
+    }).catch(onQuotaFail(core, grant, req.gateway, req.agentId));
     if (!out.messageId) throw new ApiFail(502, CLOUD_AGENT_CODE, ERR_NO_MESSAGE);
     return { messageId: out.messageId, gateway: req.gateway, agentId: req.agentId, ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   };
@@ -379,8 +382,8 @@ async function nudge(core: Core, g: CtxGrant, now: number): Promise<number> {
 }
 
 const ERR_PLACE = "移组改名失败, 没有桥接";
-const newGroupId = () => "g_" + [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const platformLabel = (p: string | undefined) => (p ? p[0]!.toUpperCase() + p.slice(1) : CTX_DISPATCH_NO_PLATFORM);
+export const newGroupId = () => "g_" + [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const platformLabel = (p: string | undefined) => (p ? p[0]!.toUpperCase() + p.slice(1) : CTX_DISPATCH_NO_PLATFORM);
 
 /** ctx.dispatch.place 的 core (#906): 调度接入前把 Agent 放进 AIOA使用中/<平台>/调度中 (缺的分组现建) 并改成调度给的名字, 一次提交。 */
 export const placeCore =
@@ -440,7 +443,7 @@ export const bridgeCore =
       return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}) };
     } catch (e) {
       await svc.patchAgent(req.gateway, req.agentId, { name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) }).catch(() => undefined);
-      throw e;
+      return onQuotaFail(core, grant, req.gateway, req.agentId)(e);
     }
   };
 

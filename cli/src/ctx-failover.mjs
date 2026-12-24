@@ -60,7 +60,7 @@ export function candidatesOf(list, origin, tried) {
   const o = list.find((a) => idOf(a) === idOf(origin)) ?? origin;
   const group = o.groupId ?? o.group;
   return list
-    .filter((a) => !a.busy && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft > 0)
+    .filter((a) => !a.busy && !a.quotaOut && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft > 0)
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (a.attached ? ATTACHED_BONUS : 0) + (group !== undefined && (a.groupId ?? a.group) === group ? SAME_GROUP_BONUS : 0) }));
 }
 

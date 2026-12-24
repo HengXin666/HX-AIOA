@@ -143,6 +143,8 @@ export type GrantPoints = {
   "ctx.dispatch.place": { in: { grant: CtxGrant; gateway: string; agentId: string; name: string }; out: CtxAgentPlaced };
   // 桥接令牌释放后把 Agent 移回 未使用/<平台>/空闲 (#906); null 是不用移 (不是桥接, 还有别的有效桥接, 已被人手移出 AIOA使用中)
   "ctx.dispatch.unplace": { in: { grant: CtxGrant }; out: CtxAgentPlaced | null };
+  // 额度用完移出待命池 (#1158 P3): agentIds 是标了 quotaOut 的; core 把不忙, 没有有效桥接指着的移到 未使用/<平台>/额度用完, 插件可改成只标不移
+  "ctx.dispatch.recycle": { in: { grant: CtxGrant; gateway: string; agentIds: string[] }; out: { moved: string[] } };
   // 改网关 Agent 的名字与分组 (#877): core 经网关工作区元数据接口改, 只碰颁发人自己的网关
   "ctx.dispatch.patch": { in: { grant: CtxGrant; gateway: string; agentId: string; patch: CtxAgentPatchReq }; out: CtxGatewayAgent };
   // 自助接入与交接包 (#877, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/register.ts)
@@ -421,7 +423,7 @@ export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<ty
 /** 网关 run.failed 怎么算 (#1055): core 见协议 cloudRunFailOf。 */
 export const runFail = (core: Core, x: In<typeof RUN_FAIL>) => run(core, RUN_FAIL, x, async (y) => cloudRunFailOf(y));
 
-export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.pick" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place" | "ctx.dispatch.unplace";
+export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.pick" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place" | "ctx.dispatch.unplace" | "ctx.dispatch.recycle";
 /** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
 export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
 

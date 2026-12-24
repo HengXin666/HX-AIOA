@@ -31,8 +31,12 @@ const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const meterText = (m) => (m.unit === "percent" ? `${m.label} 用了 ${m.used}%` : `${m.label} ${m.used}/${m.limit}`);
 
-/** 额度一段: 满 / 剩 n% (各项 已用/总量); 取不到写原因; 没查额度时为空。 */
+/** 额度一段: 用完 (带恢复时刻) / 满 / 剩 n% (各项 已用/总量); 取不到写原因; 没查额度时为空。 */
+// 恢复时刻按 UTC+8 写 (#1158 P3), 如 12-24 08:00
+const resetText = (ms) => new Date(ms + 8 * 3_600_000).toISOString().slice(5, 16).replace("T", " ");
+
 export function quotaText(a) {
+  if (a.quotaOut) return ` 额度用完${a.quotaResetAt ? `, ${resetText(a.quotaResetAt)} 恢复` : ""}`;
   if (a.quotaLeft === undefined) return a.quotaError ? ` 额度取不到: ${a.quotaError}` : "";
   const detail = a.quotaMeters?.length ? ` (${a.quotaMeters.map(meterText).join(", ")})` : "";
   return a.quotaFull ? ` 额度满${detail}` : ` 额度剩 ${a.quotaLeft}%${detail}`;
