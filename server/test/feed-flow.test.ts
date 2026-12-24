@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { feedIsRelease, feedMergeSeries, feedSeriesDays, feedSeriesRange } from "@hx-aioa/protocol";
+import { feedIsNotice, feedIsRelease, feedMergeSeries, feedSeriesDays, feedSeriesRange } from "@hx-aioa/protocol";
 
 // #853: 版本更新不进信息流, 同一条目历次推送的走势接成一条
 const DAY = 86_400_000;
@@ -11,6 +11,13 @@ test("版本更新认得出, 别的不误伤", () => {
   assert.equal(feedIsRelease({ title: "看这个", url: "https://github.com/a/b/releases/tag/v1.0" }), true);
   for (const title of ["DDR5 32GB 到手价 ¥899, 比上周低 2.5%", "RTX 4090 价格更新", "某站送 5.5 元额度", "免费领 Claude 一个月"]) assert.equal(feedIsRelease({ title }), false, title);
   assert.equal(feedIsRelease({ title: "Rust 1.84 发布, 逐条读懂", form: "article", body_md: "正文" }), false);
+});
+
+test("指令更新按来源不进信息流 (#18843), 别的来源不误伤", () => {
+  assert.equal(feedIsNotice("system:guide"), true);
+  for (const id of [undefined, "", "system:gh", "plugin:market", "agent:k1", "user:u1", "system:guide2"]) assert.equal(feedIsNotice(id), false, String(id));
+  // 指令版本是哈希, 标题猜不出来, 所以必须按来源认
+  assert.equal(feedIsRelease({ title: "小助手 的专属指令已更新到 3f9c2a1e: 下次干活前先运行 hxaioa guide --ack" }), false);
 });
 
 test("两次各两个点的推送接成四个点, 同一天取新的", () => {
