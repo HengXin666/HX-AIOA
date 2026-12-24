@@ -1,6 +1,5 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.hxui.kitClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,14 +37,9 @@ import com.hengxin.hxui.HxButtonVariant
 import com.hengxin.hxui.HxUi
 import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.KIT_ALBUM_MAX
-import com.hengxin.aioa.kit.KitAgentCard
 import com.hengxin.aioa.kit.KitAlbum
 import com.hengxin.aioa.kit.KitAlbumTile
-import com.hengxin.hxui.KitFact
 import com.hengxin.hxui.KitFold
-import com.hengxin.hxui.KitGlow
-import com.hengxin.hxui.KitGlowLook
-import com.hengxin.hxui.KitGlowTrigger
 import com.hengxin.hxui.KitImage
 import com.hengxin.hxui.KitImageViewer
 import com.hengxin.hxui.KitNotice
@@ -55,7 +49,6 @@ import com.hengxin.aioa.kit.ChatGroup
 import com.hengxin.aioa.kit.LiuliBubble
 import com.hengxin.aioa.kit.LiuliBubbleClip
 import com.hengxin.aioa.kit.liuliBubbleMaterial
-import com.hengxin.aioa.kit.LocalChatQuote
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.Spinner
 import com.hengxin.hxui.Text
@@ -68,13 +61,14 @@ import com.hengxin.aioa.proto.MsgCardSeg
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.TurnRecord
 import com.hengxin.hxui.KitTagChip
+import com.hengxin.hxui.color
 import com.hengxin.hxui.Sheet
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画在气泡里: 正文, 折叠的操作, 图片与文件, 提示; 与 Web chat/MsgCard.tsx 同排法.
-// 带 face 的是回合卡 (#687): 整块画成 KitAgentCard, 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段.
+// 带 face 的是桥接回合 (#687): #15364 起画进消息气泡 (不再是 KitAgentCard), 排序, 状态与小事实都由服务端算好, 这里只读字段.
 // 只依赖 kit 与 proto; 正文, 附件与群文件由调用方给 (App 用 MarkdownText, 云 Agent 的 MediaList 与 FileCard), 截图测试直接渲染它
 private const val SMALL_SP = 12
 // 收起的长正文露约 6 行, 同 Web line-clamp-6
@@ -201,58 +195,51 @@ private fun TurnAlbum(run: List<MsgCardMedia>, slots: TurnSlots) {
     }
 }
 
+/**
+ * 这一回合按网关原始顺序 (#15364): 说的话直接是正文 (气泡由消息行套, 同别的发言), 长正文不再折; 操作收成一行, 附件, 提示照旧, 主人补充靠右。
+ * 进行中时下面一行写它此刻在做什么。字色跟气泡 (fg)。
+ */
 @Composable
 private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, now: Long) {
-    val c = Aioa.colors
-    // 默认展开最后两段与最后一条补充之后的段, 更早的收成一行预览, 点头行展开 / 收起 (#805, 同 Web)
-    val lastIns = card.parts.indexOfLast { it is MsgCardPart.Note && it.ins != null }
-    val openFrom = minOf(maxOf(0, card.parts.size - OPEN_LAST), if (lastIns < 0) card.parts.size else lastIns + 1)
-    card.parts.forEachIndexed { i, p ->
-        if (p is MsgCardPart.Note && p.ins != null) {
-            TurnInsert(p, now)
-            return@forEachIndexed
-        }
-        var open by rememberSaveable(i) { mutableStateOf(i >= openFrom) }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // 每段左上角一行淡色时间 (#712), 同 Web PartTime
-            Row(Modifier.kitClickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(if (open) "chevron-down" else "chevron-right", c.textSecondary, ICON)
-                MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
-                if (!open) Box(Modifier.weight(1f)) { Text(preview(p), c.textSecondary, SMALL_SP) }
+    val muted = fg.copy(alpha = MUTED_ALPHA)
+    card.parts.forEach { p ->
+        when {
+            p is MsgCardPart.Note && p.ins != null -> TurnInsert(p, now)
+            p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
             }
-            if (open) when {
-                p is MsgCardPart.Md && p.fold -> FoldText { slots.text(p.text) }
-                p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
-                }
-                else -> Part(p, fg, slots.text, slots.media)
-            }
+            else -> Part(p, fg, slots.text, slots.media)
         }
     }
     face.live?.let { live ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon("terminal", c.textSecondary, ICON)
-            Box(Modifier.weight(1f)) { KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(live, c.text, SMALL_SP) } }
-            face.liveAt?.let { Text(MsgCards.timeText(it, now), c.textSecondary, TIME_SP) }
+            Spinner(ICON, muted)
+            Box(Modifier.weight(1f, fill = false)) { Text(live, muted, SMALL_SP) }
+            face.liveAt?.let { Text(MsgCards.timeText(it, now), muted, TIME_SP) }
         }
     }
 }
 
-private const val OPEN_LAST = 2
-private const val PREVIEW_MAX = 60
+/** 正文下方一行淡色小字 (#712 的卡头搬到这里, #15364): 状态词, "更新于", 执行记录; 小事实另起一行。 */
+@Composable
+private fun TurnMeta(face: MsgCardFace, fg: Color, onRecord: (() -> Unit)?, now: Long) {
+    val muted = fg.copy(alpha = MUTED_ALPHA)
+    val t = tone(face.tone)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            KitTagChip(KitTag(face.label, t, live = face.live != null), t.color(muted))
+            Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", muted, TIME_SP)
+            if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
+        }
+        if (face.facts.isNotEmpty()) Text(face.facts.joinToString("  ") { (l, v) -> "$l $v" }, muted, TIME_SP)
+    }
+}
+
 private const val INSERT = "补充"
 private const val INSERT_WHO = "有人"
 // 补充气泡最宽占卡内宽度的比例, 同 Web max-w-[85%]; 字同聊天气泡正文
 private const val INSERT_MAX = 0.85f
 private const val INSERT_SP = 14
-
-/** 收起时的一行预览 (#805): 正文取第一行, 操作写步数与最后一步, 附件写几项。 */
-private fun preview(p: MsgCardPart): String = when (p) {
-    is MsgCardPart.Md -> p.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(PREVIEW_MAX).orEmpty()
-    is MsgCardPart.Note -> p.text.take(PREVIEW_MAX)
-    is MsgCardPart.Steps -> "${p.steps.size} 步 · ${p.steps.lastOrNull()?.name.orEmpty()}"
-    is MsgCardPart.Media -> "${p.media.size} 项"
-}
 
 /**
  * 主人在回合中途的补充 (#805): 整段靠右 (#827, 同 Web TurnInsert), 头行 "名字 补充 时间" 右对齐,
@@ -279,29 +266,23 @@ private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
 }
 
 /**
- * 回合卡 (#687): 卡顶是引用 (消息行经 LocalChatQuote 交来), 卡头首行是这回合回的那句, 次行状态词, 右侧 "更新于" 与 执行记录 (#712, onRecord 给了才有, 同 Web),
- * 正文按网关原始顺序 (每段左上时间), 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。
+ * 桥接回合 (#687, #15364 改): 回的话和群里别的发言一样画在消息气泡里 (GroupRoom 不再标 ChatMsg.card, 引用块由消息行画), 一眼看得见, 不收进卡;
+ * 切点 ui.chat.turn.thread 包住整段 (同 Web TurnCardView)。
  */
 @Composable
 private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, onRecord: (() -> Unit)?, now: Long) =
-    KitAgentCard(
-        face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = null /* 侧色条任何排法都不画 (#808, 主人: 侧边黄/绿色条不要) */,
-        facts = face.facts.map { (l, v) -> KitFact(l, v) },
-        // 卡头次行右侧 (同 Web head): 名字独占一行不截断, 次行 状态词 + "更新于" + 执行记录
-        head = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", Aioa.colors.textSecondary, TIME_SP)
-                if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
-            }
-        },
-        // 卡里的多段回复与补充 (切点 ui.chat.turn.thread, 同 Web TurnThread)
-        body = { Point(MsgCards.POINT_THREAD) { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BODY_GAP)) { TurnBody(card, face, fg, slots, now) } } },
-        quote = LocalChatQuote.current,
-    )
+    Point(MsgCards.POINT_THREAD) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(BODY_GAP)) {
+            TurnBody(card, face, fg, slots, now)
+            TurnMeta(face, fg, onRecord, now)
+        }
+    }
 
 private val RECORD_MAX_H = 560.dp
-// 同 KitAgentCard 正文块的间距, 包进切点后不变
-private val BODY_GAP = 10.dp
+// 回合里各段的间距, 同 Web gap-2
+private val BODY_GAP = 8.dp
+// 气泡里的淡色小字: 气泡字色压淡
+private const val MUTED_ALPHA = 0.62f
 
 /**
  * 执行记录弹层 (#712, 同 Web TurnRecordView 抽屉): 网关里这个对话的完整记录, 这一回合标出, 进行中的那一步工具名旁转圈;

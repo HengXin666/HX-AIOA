@@ -67,7 +67,7 @@ private const val FX_DIR = "../../../protocol/fixtures/msg-card"
 private const val TEXT_SP = 15
 private const val TINT_ALPHA = 0.1f
 private const val TURN_H = 1000
-private const val TURN_DONE_H = 1500
+private const val TURN_DONE_H = 2100
 
 private class Fx(val title: String, val card: MsgCard)
 private val FX: Map<String, Fx> = JSONArray(File("$FX_DIR/cards.json").readText()).let { a ->
@@ -91,7 +91,7 @@ private val CONV_MSGS = listOf(ChatMsg("c1", HARK, "卡片", "15:31", divider = 
 private val CONV_OF = mapOf("c1" to "conv")
 private val SEG_AVATAR = 24.dp
 
-// 回合卡 (#687): 群里 @ 桥接的 Hark 后转回的卡, 样例 turns.json (协议 turnApply 的输出); 卡自带外框不套气泡, 头像与名字在卡上方, 引用块在卡顶 (只留发起人)
+// 桥接回合 (#687, #15364): 群里 @ 桥接的 Hark 后转回的话, 样例 turns.json (协议 turnApply 的输出); 和别的发言一样画在气泡里, 引用块在气泡里 (只留发起人), 状态与执行记录在正文下方一行
 // 样例的时间是一次真实回合 (秒级); 截图搬到同一个钟 TURN_NOW 附近并拉开 TURN_STRETCH 倍, 消息头, 卡里每段, 弹层时间一致 (同 Web dev-harness &turn):
 // 卡开张 = 消息时间, 已完成 40 分钟前, 出错 20 分钟前, 工作中 8.5 分钟前 (动态落在 "刚刚", 每段 "N 分钟前")
 private const val TURN_STRETCH = 6
@@ -149,7 +149,7 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, record: Result
         ChatRoomState(ME) { hm(TURN_NOW) }.apply {
             append(ChatMsg("t-lin", LIN, "NAS 首页先调研一下再定稿", hm(first - 2 * MIN_MS), divider = "今天 ${hm(first - 2 * MIN_MS)}"), animate = false)
             append(ChatMsg("t0", ME, "@Hark $TURN_ASK", hm(first - MIN_MS / 2)), animate = false)
-            cards.forEach { append(ChatMsg("t-$it", HARK, "回合卡", hm(turnOpen(it)), replyTo = "t0", quote = ChatQuote("HX", "@Hark $TURN_ASK"), card = true), animate = false) }
+            cards.forEach { append(ChatMsg("t-$it", HARK, "回合卡", hm(turnOpen(it)), replyTo = "t0", quote = ChatQuote("HX", "@Hark $TURN_ASK")), animate = false) }
             names = true; subtitle = "3 人在线"
         }
     }
@@ -159,8 +159,7 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, record: Result
             override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, fallbackFace(who)) }
             override fun before(msg: ChatMsg): (@Composable () -> Unit)? = above(msg)
             override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = turns[msg.id.removePrefix("t-")]?.let { card ->
-                { _: Color ->
-                    val fg = Aioa.colors.text
+                { fg: Color ->
                     MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) }, bitmap = { m -> CAT.takeIf { m.file != null } }, onRecord = {}, now = TURN_NOW)
                 }
             }
@@ -170,6 +169,10 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, record: Result
     // 弹层同 App TurnRecordPanel (Sheet), 截图同窗口摆 (ShotSheet)
     if (open) ShotSheet(page) { TurnRecordBody(record, TURN_NOW) } else page()
 }
+
+// 引用照普通回复画在气泡里 (#15364): @ 那句在原消息和引用里各一次
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+private fun androidx.compose.ui.test.DesktopComposeUiTest.quoteShown() = kotlin.test.assertTrue(onAllNodesWithText("@Hark", substring = true).fetchSemanticsNodes().size >= 2, "引用块在气泡里")
 
 // 中途补充 (#805 #827): 工作中那张卡里主人补了一句, 靠右画成自己发言的气泡, 头行 "HX 补充 N 分钟前" 右对齐
 private const val INSERT_TEXT = "顺便把 Unraid 的 Docker 页也截一张"
@@ -260,11 +263,9 @@ class MsgCardShotTest {
     @Test fun 回合卡_进行中_暗色() = shot(true, "11-turn-going-dark", { TurnRoom(listOf("going"), workRail(TURNS.getValue("going").face!!.live)) }, TURN_H) {
         onNodeWithText("工作中").assertExists()
         onNodeWithText(MsgCards.MEDIA_WAIT).assertExists()
-        onNodeWithText("回复 HX").assertExists()
+        quoteShown()
         onNodeWithText(MsgCards.RECORD).assertExists()
         onNodeWithText("${MsgCards.UPDATED} 2 分钟前").assertExists()
-        onNodeWithText("6 分钟前").assertExists()
-        onNodeWithText("4 分钟前 · 更新 2 分钟前").assertExists()
         onNodeWithText(MsgCards.JUST).assertExists()
         onNodeWithText("Hark: 正在执行 generate_image").assertExists()
     }
@@ -289,21 +290,22 @@ class MsgCardShotTest {
     // 出错: 取不到的图写明, 底部提示, 引用块在卡顶
     @Test fun 回合卡_出错_暗色() = shot(true, "11-turn-error-dark", { TurnRoom(listOf("error")) }, TURN_H) {
         onNodeWithText("网关断开, 后面的内容没取到").assertExists()
-        onNodeWithText("回复 HX").assertExists()
+        quoteShown()
         onNodeWithText(MsgCards.MEDIA_GONE).assertExists()
     }
 
     // 已完成整卡: 头像与名字, 引用, 已完成卡头, 操作组收成 "3 步 · 最后一步" 一行, 长结论 "展开全文", 四张图 2x2 宫格, 文件, 小事实; 暗色与亮色
     @Test fun 回合卡_已完成_暗色() = shot(true, "11-turn-done-dark", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
         onNodeWithText("已完成").assertExists()
-        onNodeWithText("3 步 · generate_image").assertExists()
-        onNodeWithText(MsgCards.FOLD_OPEN).assertExists()
+        onNodeWithText("做完了", substring = true).assertExists()
+        onNodeWithText("三家的首页代表两种做法", substring = true).assertExists()
+        onNodeWithText(MsgCards.FOLD_OPEN).assertDoesNotExist()
         onNodeWithText("三家布局对比").assertExists()
         onNodeWithText("1.1 MB").assertExists()
     }
 
     @Test fun 回合卡_已完成_亮色() = shot(false, "11-turn-done-light", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
-        onNodeWithText(MsgCards.FOLD_OPEN).assertExists()
+        onNodeWithText("做完了", substring = true).assertExists()
         onNodeWithText("已完成").assertExists()
         onNodeWithText(MsgCards.RECORD).assertExists()
         onNodeWithText("${MsgCards.UPDATED} 28 分钟前").assertExists()
@@ -322,7 +324,8 @@ class MsgCardShotTest {
 
     // Multica 排法 (#797): 回合卡过程的折叠沿用 #805 的逐段折叠 (两种排法一样), 这里只出 Multica 下的截图, 并核对不画侧色条 (#808)
     @Test fun 回合卡_已完成_Multica() = shot(true, "11-turn-done-multica", { TurnRoom(listOf("done")) }, TURN_DONE_H, ChatLook.Multica) {
-        onNodeWithText("回复 HX").assertExists()
+        quoteShown()
+        onNodeWithText("做完了", substring = true).assertExists()
     }
 
     @Test fun 回合卡_进行中_Multica() = shot(true, "11-turn-going-multica", { TurnRoom(listOf("going"), workRail(TURNS.getValue("going").face!!.live)) }, TURN_H, ChatLook.Multica) {
