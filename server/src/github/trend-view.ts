@@ -2,9 +2,10 @@ import { GITHUB_PLUGIN, type GithubTrendPoint, type GithubTrendResult, type Plug
 import type { Core } from "../core";
 import { pushPData } from "../plugins/notify";
 import { ui } from "../plugins/sdk/view";
+import { readHeat } from "./heat-view";
 import type { GithubService } from "./service";
 
-// 每日柱状图 (#1259, H9 第三块): 原来两端各手写 "走势" (安卓 TrendCard + TrendCards, Web DevTrend), 现在由这里拼, 挂插槽 overview.card
+// 每日动态 (#1259 每日柱状图, H9 第三块; #1196 并入提交热力): 原来两端各手写 "走势" 与 "提交热力", 现在由这里拼, 挂插槽 overview.card
 export const DAILY_VIEW = `${GITHUB_PLUGIN}.daily`;
 // pdata_sync 的集合名: 走势不存 pdata, 只借这一帧叫开着的界面重取
 export const TREND_COLL = "trend";
@@ -16,8 +17,8 @@ const sum = (ps: GithubTrendPoint[], f: (p: GithubTrendPoint) => number) => ps.r
 const short = (label: string) => label.slice(MONTH_AT) || label;
 const mean = (n: number, k: number) => (k ? Math.round((n * TENTH) / k) / TENTH : 0);
 
-/** 走势结果 → 界面: 一排合计, 近 14 天提交 (今天高亮, 日均虚线), PR / Issue 堆叠, 评论, 近 12 周提交; 都是 0 时一句空态。 */
-export function dailyView(t: GithubTrendResult): PluginView {
+/** 走势结果 → 界面: 一排合计, 提交热力 (heat 给了才有, #1196), 近 14 天提交 (今天高亮, 日均虚线), PR / Issue 堆叠, 评论, 近 12 周提交; 都是 0 时一句空态。 */
+export function dailyView(t: GithubTrendResult, heat: ViewNode[] = []): PluginView {
   const opt = { refresh: { data: true } };
   const ps = t.days.points;
   const ws = t.weeks.points;
@@ -30,11 +31,12 @@ export function dailyView(t: GithubTrendResult): PluginView {
   const comments = sum(ps, (p) => p.prComments + p.issueComments);
   const weekly = sum(ws, (p) => p.commits);
   if (!ps.length || commits + prAll + issueAll + comments + weekly === 0)
-    return ui.view([ui.empty(t.login ? "最近 12 周还没有提交, PR, Issue 与评论" : "还没同步到 GitHub 动态, 授权并选好仓库后半小时内出现")], opt);
+    return heat.length ? ui.view(heat, opt) : ui.view([ui.empty(t.login ? "最近 12 周还没有提交, PR, Issue 与评论" : "还没同步到 GitHub 动态, 授权并选好仓库后半小时内出现")], opt);
   const avg = mean(commits, ps.length);
   const best = ps.reduce((a, b) => (b.commits > a.commits ? b : a), ps[0]!);
   const nodes: ViewNode[] = [
     ui.stats([ui.cell("14 天提交", String(commits), "primary"), ui.cell("日均", String(avg)), ui.cell("PR 合入", String(merged), merged ? "success" : "muted"), ui.cell("Issue 关闭", String(closed), closed ? "success" : "muted")]),
+    ...heat,
     ui.bars(labels, [{ label: "提交", values: ps.map((p) => p.commits) }], {
       title: "提交",
       value: `${commits} 次`,
@@ -67,7 +69,8 @@ export function dailyView(t: GithubTrendResult): PluginView {
 }
 
 export async function renderDaily(svc: GithubService, uid: string, tz: string, now = Date.now()): Promise<PluginView> {
-  return dailyView((await svc.of(uid).trend(tz, now)).body);
+  const [t, heat] = await Promise.all([svc.of(uid).trend(tz, now), readHeat(svc, uid, tz, now)]);
+  return dailyView(t.body, heat);
 }
 
 /** 半小时同步跑完一个账号: 走势可能变了, 推 pdata_sync 叫开着的界面重取 (不轮询)。 */

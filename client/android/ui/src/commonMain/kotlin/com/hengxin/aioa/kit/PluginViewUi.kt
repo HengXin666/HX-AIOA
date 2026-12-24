@@ -114,6 +114,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Grid -> PvGrid(n)
         is PvNode.Flow -> PvFlow(n)
         is PvNode.Bars -> PvBars(n)
+        is PvNode.Heat -> PvHeat(n)
     }
 }
 

@@ -111,6 +111,8 @@ sealed interface PvNode {
     data class Grid(val items: List<PvGridCell>, val title: String? = null, val note: String? = null, val empty: String? = null) : PvNode
     // 1.9 (#1259): 柱状图, focus 为 null 时高亮最后一格
     data class Bars(val labels: List<String>, val series: List<PvBarSeries>, val title: String? = null, val value: String? = null, val note: String? = null, val avg: Float? = null, val focus: Int? = null, val empty: String? = null) : PvNode
+    // 1.10 (#1196): 热力格, start 是第一格日期, values 每天一格; focus 为 null 时高亮最后一格
+    data class Heat(val start: String, val values: List<Float>, val title: String? = null, val value: String? = null, val note: String? = null, val unit: String? = null, val tone: String? = null, val focus: Int? = null, val empty: String? = null) : PvNode
     // 1.7 (#1104): 依赖流, 事项形状同 KitFlow 的 FlowItem (协议 ViewFlowItem)
     data class Flow(
         val items: List<FlowItem>,

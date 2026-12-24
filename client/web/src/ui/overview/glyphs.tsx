@@ -138,28 +138,6 @@ export const GRepo = glyph(
   </>,
 );
 
-/** 提交热力: 3×3 小格, 一格实心 */
-export const GHeat = glyph(
-  <>
-    {[2, 6.5, 11].flatMap((y) =>
-      [2, 6.5, 11].map((x) =>
-        x === 11 && y === 6.5 ? null : (
-          <rect
-            key={`${x}-${y}`}
-            x={x}
-            y={y}
-            width="3"
-            height="3"
-            rx="0.6"
-            opacity={x + y < 9 ? 0.45 : 1}
-          />
-        ),
-      ),
-    )}
-    <rect x="11" y="6.5" width="3" height="3" rx="0.6" {...DOT} />
-  </>,
-);
-
 /** 足迹: 一串虚点走到终点 */
 export const GFootprint = glyph(
   <>

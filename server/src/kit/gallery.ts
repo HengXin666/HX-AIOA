@@ -163,6 +163,11 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
       ], { title: "PR", value: "14 合入" }),
     ];
   },
+  KitHeat: () => {
+    // 固定样例: 2026-08-07 起 140 天, 工作日多, 周末少, 隔几天断一次
+    const values = Array.from({ length: 140 }, (_, i) => (i % 11 === 5 ? 0 : i % 7 >= 5 ? i % 3 : 2 + ((i * 7) % 9)));
+    return [ui.heat("2026-08-07", values, { title: "提交热力", value: "本周 23 次", unit: "次提交", note: "近 140 天亮了 118 天, 共 612 次" })];
+  },
   KitFlow: () => [
     ui.flow(
       [

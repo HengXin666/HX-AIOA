@@ -56,14 +56,13 @@ fun GithubPage(state: GithubState, views: PluginViews, onBack: () -> Unit, openR
         SubPage(GITHUB_TITLE, onBack, (if (state.syncing) "同步中..." else "同步") to sync, icon = "refresh-cw", busy = state.syncing) {
             state.error?.let { ErrorCard(it) }
             openQuota?.let { com.hengxin.aioa.ui.res.GhQuotaEntry(it, card = true) }
-            GithubHeatCard(state)
             if (state.repos.isNotEmpty()) {
                 CiRateCard(
                     state.repos.map { it.ci?.status }, "各仓库最新一次",
                     metaOf("${state.repos.size} 个仓库", "开放 ${state.openPrs} $LABEL_PR", "${state.openIssues} $LABEL_ISSUE"),
                 )
             }
-            // 未合入分支, 每日柱状图等 GitHub 接入插件的卡片 (#1248 #1259): 服务端界面挂 overview.card, 这里画本插件的挂载
+            // 未合入分支, 每日动态 (提交热力 + 每日柱状图) 等 GitHub 接入插件的卡片 (#1248 #1259 #1196): 服务端界面挂 overview.card, 这里画本插件的挂载
             PluginSlotBlocks(SLOT_OVERVIEW_CARD, views, plugin = Constants.GITHUB_PLUGIN)
             FootprintSection(state)
             TodayCard(state.mine)

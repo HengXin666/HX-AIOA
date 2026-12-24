@@ -168,6 +168,11 @@ object PvJson {
             strings(o.optJSONArray("labels")), o.optJSONArray("series").map(::barSeries), o.str(K_TITLE), o.str(K_VALUE), o.str(K_NOTE),
             if (o.has("avg")) o.optDouble("avg").toFloat() else null, if (o.has("focus")) o.optInt("focus") else null, o.str(K_EMPTY),
         )
+        // 1.10 (#1196): 热力格
+        "heat" -> PvNode.Heat(
+            o.optString("start"), o.optJSONArray("values").let { v -> if (v == null) emptyList() else (0 until v.length()).map { v.optDouble(it).toFloat() } },
+            o.str(K_TITLE), o.str(K_VALUE), o.str(K_NOTE), o.str("unit"), o.str(K_TONE), if (o.has("focus")) o.optInt("focus") else null, o.str(K_EMPTY),
+        )
         else -> null
     }
 
