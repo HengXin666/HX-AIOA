@@ -13,6 +13,8 @@ import { PluginView } from "./PluginView";
 import AGENTS_FX from "../../../../../protocol/fixtures/plugin-view/agents.json";
 import POSTERS_FX from "../../../../../protocol/fixtures/plugin-view/posters.json";
 import GH_FX from "../../../../../protocol/fixtures/plugin-view/gh-auth.json";
+import TODO_EXT_FX from "../../../../../protocol/fixtures/plugin-view/todo-ext.json";
+import TODO_SHARED_FX from "../../../../../protocol/fixtures/plugin-view/todo-shared.json";
 import GHB_FX from "../../../../../protocol/fixtures/plugin-view/github-branches.json";
 import GHD_FX from "../../../../../protocol/fixtures/plugin-view/github-daily.json";
 import GHH_FX from "../../../../../protocol/fixtures/plugin-view/github-heat.json";
@@ -140,6 +142,15 @@ const GH = new URLSearchParams(location.search).has("gh");
 const GH_STATES = ["none", "device", "authed"] as const;
 const ghOf = (url: string) => GH_FX[GH_STATES.find((k) => url.endsWith(`/${k}`)) ?? "authed"] as View;
 
+// &todo: 点子待办的外部接入 (plugin.detail) 与共享给我的待办 (space.panel, #1362), 样例是服务端单测出的真界面; 外部接入三态各占详情页右栏宽, 共享两态各占空间面板宽
+const TODO = new URLSearchParams(location.search).has("todo");
+const TODO_EXT_STATES = ["none", "made", "keys"] as const;
+const TODO_SHARED_STATES = ["list", "empty"] as const;
+const todoOf = (url: string) => {
+  const ext = TODO_EXT_STATES.find((k) => url.endsWith(`/${k}`));
+  return (ext ? TODO_EXT_FX[ext] : TODO_SHARED_FX[TODO_SHARED_STATES.find((k) => url.endsWith(`/${k}`)) ?? "list"]) as View;
+};
+
 // &ghb: GitHub 接入的 "未合入分支" overview.card (#1248), 样例是服务端单测出的真界面; 宽同开发看板半栏 (lg:col-span-6)
 const GHB = new URLSearchParams(location.search).has("ghb");
 const GHB_STATES = ["data", "none", "off"] as const;
@@ -189,6 +200,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/plugin-view/") && GHH) return Response.json(init?.method === "POST" ? {} : ghhOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHD) return Response.json(init?.method === "POST" ? {} : ghdOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHB) return Response.json(init?.method === "POST" ? {} : ghbOf(url.split("?")[0]!));
+  if (url.includes("/plugin-view/") && TODO) return Response.json(init?.method === "POST" ? {} : todoOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GH) return Response.json(init?.method === "POST" ? {} : ghOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : POSTERS ? POSTERS_FX.view : VIEW);
   return new Response("", { status: 503 });
@@ -228,7 +240,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH && !GHR && !KB && !GHF) return;
+    if (!AGENTS && !POSTERS && !GH && !TODO && !GHB && !GHD && !GHH && !GHR && !KB && !GHF) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
@@ -324,6 +336,32 @@ export default function PluginViewHarness() {
               <KitBlock key={k} title="未合入分支" hint="关注仓库里最近有提交, 还没合入默认分支的分支" icon={<GitBranch />}>
                 <PluginView plugin="hengxin666.demo" view={k} bare />
               </KitBlock>
+            ))}
+          </div>
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
+  if (TODO)
+    return (
+      <div className="min-h-dvh bg-background">
+        <KitPage title="点子待办" sub="#1362: 上排 插件详情 plugin.detail 的外部接入 (没发过 / 刚新建 / 有一把在用), 下排 空间面板 space.panel 的共享给我的 (有共享 / 没人共享); 都是服务端出的插件界面" icon={<LayoutGrid />}>
+          <div className="flex flex-wrap items-start gap-5">
+            {TODO_EXT_STATES.map((k) => (
+              <div key={k} className="w-[340px] shrink-0">
+                <KitFold title="外部接入" defaultOpen>
+                  <PluginView plugin="hengxin666.todo" view={k} bare />
+                </KitFold>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-wrap items-start gap-5">
+            {TODO_SHARED_STATES.map((k) => (
+              <div key={k} className="w-[420px] shrink-0">
+                <KitBlock title="共享给我的">
+                  <PluginView plugin="hengxin666.todo" view={k} bare />
+                </KitBlock>
+              </div>
             ))}
           </div>
         </KitPage>

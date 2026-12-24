@@ -1,6 +1,7 @@
 import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_NET, VIEW_NET_ON, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
+import { baseOf } from "../api-chats";
 import { ApiFail, json, pathParam, readJson } from "../http";
 import { acct, effective, pluginParam } from "./allow-common";
 import type { ViewAt, ViewClient } from "./sdk/types";
@@ -46,7 +47,7 @@ function checked(t: { uid: string; id: string; view: string; at?: ViewAt }, v: P
 }
 
 // ?net=1 (#1097): 客户端会按界面的 fetch 用用户自己的网络去取
-const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON });
+const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON, base: baseOf(c.url) });
 
 async function getView(c: ReqCtx): Promise<Response> {
   const t = target(c);

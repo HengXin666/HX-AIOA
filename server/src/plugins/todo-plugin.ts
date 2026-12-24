@@ -1,4 +1,4 @@
-import { TODO_FLOW_VIEW, TODO_PLUGIN, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
+import { TODO_EXT_VIEW, TODO_FLOW_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import manifest from "../../../plugins/hengxin666.todo/plugin.json";
@@ -10,6 +10,8 @@ import { TIMER_TODO, TODO_AT } from "./todo-remind";
 import { TodoStore, normTodo, todoGuard, todosIn } from "./todos";
 import { todoShareWrite } from "./todo-share";
 import { actFlow, renderFlow } from "./todo-flow";
+import { actExt, renderExt } from "./todo-ext-view";
+import { actShared, renderShared } from "./todo-shared-view";
 import { TODO_ACTIONS } from "./todo-actions";
 import { TODO_BOARD_ASPECTS } from "./todo-board-follow";
 import type { TodoSvc } from "./todo-svc";
@@ -61,8 +63,12 @@ export const todoPlugin = defineServerPlugin({
     list: (svc, owner) => svc.todos.areas(owner).map((a) => ({ rid: a, title: a })),
     title: (_svc, _owner, type, rid) => (type === TODO_SHARE_AREA ? rid : null),
   },
-  // 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图
-  views: { [TODO_FLOW_VIEW]: { render: (svc, uid) => renderFlow(svc, uid), act: (svc, uid, call, args, ctx) => actFlow(svc, uid, call, args, ctx) } },
+  // 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图; 外部接入挂插件详情, 共享给我的挂空间面板 (#1362), 两端不再手写
+  views: {
+    [TODO_FLOW_VIEW]: { render: (svc, uid) => renderFlow(svc, uid), act: (svc, uid, call, args, ctx) => actFlow(svc, uid, call, args, ctx) },
+    [TODO_EXT_VIEW]: { render: (_svc, uid, ctx) => renderExt(ctx, uid), act: (_svc, uid, call, args, ctx, _at, client) => actExt(ctx, uid, call, args, client) },
+    [TODO_SHARED_VIEW]: { render: (svc, uid, ctx) => renderShared(svc, uid, ctx), act: (svc, uid, call, args, ctx) => actShared(svc, uid, call, args, ctx) },
+  },
   // 通用动作 (#1170): 列, 加, 改待办; Agent 经 hxaioa plugin, 外部接入经 MCP
   actions: TODO_ACTIONS,
   // 任务面板的跟随与对账 (#1358): 挂在通用切点回合落定与读面板上, 读写自己的 pdata 集合

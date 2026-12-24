@@ -57,7 +57,8 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
     if (!onData) return;
     let t: ReturnType<typeof setTimeout> | undefined;
     const off = link.frames.on((f) => {
-      if (f.t !== "pdata_sync" || f.plugin !== plugin || f.owner) return;
+      // 带 owner 的是别人共享给我的那份变了 (#204): 共享来的界面 (如共享给我的待办, #1362) 同样要重取
+      if (f.t !== "pdata_sync" || f.plugin !== plugin) return;
       clearTimeout(t);
       t = setTimeout(reload, DATA_DEBOUNCE_MS);
     });

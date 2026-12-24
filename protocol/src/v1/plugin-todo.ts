@@ -4,6 +4,7 @@ import type { PDataItem } from "./plugin-api";
 import { PERM_DATA_OWN, PLUGIN_API, type FieldType, type PluginExtras } from "./plugin-v2";
 import { MAX_BOARD_ID } from "./todo-board";
 import { TODO_ACTIONS } from "./plugin-todo-actions";
+import type { MountDecl } from "./ui-slots";
 
 // 待办插件 (#101): 旧 id todo 改成 hengxin666.todo, 数据从专用 todo 表搬进 pdata 的 items 集合
 export const TODO_PLUGIN = "hengxin666.todo";
@@ -11,6 +12,10 @@ export const TODO_LEGACY_ID = "todo";
 export const TODO_COLL = "items";
 // 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图, 服务端插件出, 两端通用渲染
 export const TODO_FLOW_VIEW = "hengxin666.todo.flow";
+// 外部接入 (#1362): 插件详情 plugin.detail 里发, 列, 吊销只碰待办的接入密钥; 原来安卓手写
+export const TODO_EXT_VIEW = "hengxin666.todo.ext";
+// 共享给我的待办 (#1362): 插件空间面板 space.panel, 按所有者与分区列行, 可编辑的能勾完成; 原来安卓手写
+export const TODO_SHARED_VIEW = "hengxin666.todo.shared";
 export const MAX_TODO_TITLE = 200;
 export const MAX_TODO_LEAD = 40;
 
@@ -38,14 +43,25 @@ export const TODO_FIELDS: Record<string, FieldType> = { channel: STR, title: STR
   lead: STR, leadId: STR, who: STR, link: STR,
   // 先后依赖 (#1100): 前置待办 id; bid 是并进来的看板活 id (服务端写)
   after: ARR, bid: STR };
+// 共享我的分区 (#204, #1362): 原来安卓看板顶上手写的 "共享" 片, 改成命令 run.share 打开内核共享面板
+export const TODO_COMMANDS = [{ id: "hengxin666.todo.share", title: "共享我的待办分区", icon: "users", run: { share: "area" } }];
+export const TODO_VIEWS = [
+  { id: TODO_FLOW_VIEW, title: "接下来" },
+  { id: TODO_EXT_VIEW, title: "外部接入" },
+  { id: TODO_SHARED_VIEW, title: "共享给我的" },
+];
+export const TODO_MOUNTS: MountDecl[] = [
+  { id: "hengxin666.todo.ext", slot: "plugin.detail", view: TODO_EXT_VIEW, title: "外部接入", icon: "key-round", summary: "让 Hark, Claude, Cursor 等直接读写待办的密钥" },
+  { id: "hengxin666.todo.shared", slot: "space.panel", view: TODO_SHARED_VIEW, title: "共享给我的", icon: "users", summary: "别人共享给你的待办分区" },
+];
 // 清单 v2 的数据声明; 迁移旧快照时补上, 与 plugins/hengxin666.todo/plugin.json 一致 (单测校验)
 export const TODO_V2: PluginExtras = {
   api: PLUGIN_API,
-  engines: { aioa: "^2", android: ">=186", web: ">=240" },
+  engines: { aioa: "^2", android: ">=201", web: ">=258" },
   clients: ["android", "web"],
   optional: { [GH_SERVICE]: "^1" },
   permissions: [PERM_DATA_OWN],
-  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }], views: [{ id: TODO_FLOW_VIEW, title: "接下来" }], actions: TODO_ACTIONS },
+  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }], commands: TODO_COMMANDS, views: TODO_VIEWS, mounts: TODO_MOUNTS, actions: TODO_ACTIONS },
   budget: { agentPoll: 0 },
 };
 

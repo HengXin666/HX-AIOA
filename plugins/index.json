@@ -4,7 +4,7 @@
       "id": "hengxin666.todo",
       "name": "点子待办",
       "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "icon": "list-checks",
       "tags": [
         "待办",
@@ -16,7 +16,7 @@
         "id": "hengxin666.todo",
         "name": "点子待办",
         "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-        "version": "3.2.0",
+        "version": "3.3.0",
         "api": "2",
         "server": true,
         "tenancy": {
@@ -35,16 +35,16 @@
         ],
         "engines": {
           "aioa": "^2",
-          "android": ">=186",
-          "web": ">=240"
+          "android": ">=201",
+          "web": ">=258"
         },
         "clients": [
           "android",
           "web"
         ],
         "builtWith": {
-          "android": 154,
-          "web": 164
+          "android": 1150,
+          "web": 700
         },
         "optional": {
           "service:gh.issues": "^1"
@@ -110,10 +110,46 @@
               }
             }
           ],
+          "commands": [
+            {
+              "id": "hengxin666.todo.share",
+              "title": "共享我的待办分区",
+              "icon": "users",
+              "run": {
+                "share": "area"
+              }
+            }
+          ],
           "views": [
             {
               "id": "hengxin666.todo.flow",
               "title": "接下来"
+            },
+            {
+              "id": "hengxin666.todo.ext",
+              "title": "外部接入"
+            },
+            {
+              "id": "hengxin666.todo.shared",
+              "title": "共享给我的"
+            }
+          ],
+          "mounts": [
+            {
+              "id": "hengxin666.todo.ext",
+              "slot": "plugin.detail",
+              "view": "hengxin666.todo.ext",
+              "title": "外部接入",
+              "icon": "key-round",
+              "summary": "让 Hark, Claude, Cursor 等直接读写待办的密钥"
+            },
+            {
+              "id": "hengxin666.todo.shared",
+              "slot": "space.panel",
+              "view": "hengxin666.todo.shared",
+              "title": "共享给我的",
+              "icon": "users",
+              "summary": "别人共享给你的待办分区"
             }
           ],
           "actions": [
@@ -324,6 +360,24 @@
           "tab": "primary",
           "panels": [
             {
+              "id": "shared",
+              "title": "共享给我的",
+              "icon": "users",
+              "size": "m",
+              "refresh": {
+                "mode": "push"
+              },
+              "items": [
+                {
+                  "id": "shared",
+                  "type": "plugin_view",
+                  "props": {
+                    "view": "hengxin666.todo.shared"
+                  }
+                }
+              ]
+            },
+            {
               "id": "flow",
               "title": "接下来",
               "icon": "git-branch",
@@ -354,8 +408,8 @@
       ],
       "engines": {
         "aioa": "^2",
-        "android": ">=186",
-        "web": ">=240"
+        "android": ">=201",
+        "web": ">=258"
       },
       "tenancy": {
         "audience": "all",

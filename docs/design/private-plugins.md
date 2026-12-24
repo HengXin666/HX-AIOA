@@ -22,6 +22,19 @@
 
 只有清单的私有插件 (如 hxoa, 云 Agent, 代码仍在主仓) 不受影响, 生成时跳过。
 
+## 两份清单要一起改 (#1357 #1363)
+
+hxoa 与云 Agent 的代码在主仓, 清单有两份:
+
+| 清单 | 位置 | 谁用 |
+| --- | --- | --- |
+| 上架清单 | 私有源 `hengxin666.cloud-agent/plugin.json`, `hengxin666.hxoa/plugin.json` | 市场展示, 放行白名单 |
+| 随部署副本 | 主仓 `server/src/cloud-agent/manifest.json`, `server/src/hxoa/manifest.json` | `plugin.ts` import, 单测 `server/test/shipped-manifest.test.ts` 核对与代码一致 |
+
+- 改清单 (升版本, 加挂载, 改权限等) 两边一起改: 主仓 PR 改随部署副本, 私有源 PR 改上架清单并 `build:index` 同步 `index.json`, 两边版本号相同。先合主仓, 再合私有源 (私有源 CI 读的是主仓 main)。
+- 漏改一边私有源 CI 会红: 任务 "上架清单与随部署副本一致" (私有源 `tools/check-shipped.mjs`) 用 gh 读主仓 main 的随部署副本, 与上架清单逐字段比; 只忽略 `budget.viewPoll` (只随代码走), 键序与排版不同不算。私有源的 PR, 推 main, 每日定时都跑, 主仓合了副本而私有源没跟, 最迟第二天也会红; 手动跑可指定主仓 ref, 先核还没合的分支。
+- 上架清单不搬进主仓公开的 `plugins/`: 会遮住私有源 (#1357)。
+
 ## 生成
 
 `pnpm run gen:private` (`tools/private-plugins.ts`, `postinstall` 也跑):
@@ -39,7 +52,7 @@
 
 - 主仓 `plugins.yml` 的 `private` 任务: 用 `tools/fixtures/private-plugins` 当私有源, 生成, 类型检查, 跑夹具单测, 证明链路可用; 不需要任何密钥。
 - `deploy.yml`: 配了仓库 secret `PRIVATE_PLUGINS_KEY` (私有源的只读 deploy key) 时把私有源拉到 `private/plugins`, `pnpm install --frozen-lockfile` 时生成, 再跑 `pnpm run test:private`, 类型检查, 部署。没配时跳过, 照常部署公开部分。
-- 私有源 CI: 拉主仓, `AIOA_PRIVATE_PLUGINS` 指向自己, 生成, 类型检查, 单测, 市场检查 (`check-plugins --all`)。
+- 私有源 CI: 拉主仓, `AIOA_PRIVATE_PLUGINS` 指向自己, 生成, 类型检查, 单测, 市场检查 (`check-plugins --all`); 另有任务核对上架清单与主仓随部署副本 (见上文 "两份清单要一起改")。
 
 ## 保密边界
 

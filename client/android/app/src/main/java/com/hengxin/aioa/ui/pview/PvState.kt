@@ -107,7 +107,8 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
     }
 
     fun onFrame(frame: ServerFrame): Boolean {
-        if (frame !is ServerFrame.PDataSync || frame.owner != null) return false
+        // 带 owner 的是别人共享给我的那份变了 (#204): 共享来的界面 (如共享给我的待办, #1362) 同样要重取
+        if (frame !is ServerFrame.PDataSync) return false
         for (k in slots.keys.toList()) {
             val (plugin, view) = parts(k)
             if (plugin != frame.plugin || slots[k]?.view?.refreshData != true) continue

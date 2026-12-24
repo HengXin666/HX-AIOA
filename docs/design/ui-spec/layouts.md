@@ -72,7 +72,7 @@
 | 插件详情 | `settings/PluginDetailPage.kt` `PluginDetailExt.kt` | `SettingsPageFrame` | 52 + 页内 18 号标题 | 16 / 20 | README 14 | 无 | L3 |
 | 插件页面 (app.page) | `pview/PluginSlot.kt` | `KitPage` + `imePadding` | `KitPage` 页头 | 16 / 12 | 令牌 | 无 | L3 (卡片型 L1) |
 | 数据源 | `SourcesPage.kt` `SourceSetupPage.kt` | `SubPage` VS + `imePadding` | 返回 Chip | 16 / 12, 字 14 / 12 | `Card{行}` | 无 | L5 |
-| 底部抽屉 (约 20 处) | `chat/ActionSheet.kt` `SpaceManage.kt` `SpaceIconSheet.kt` `todo/TodoSheet.kt` `TodoEdit.kt` `SharedTodos.kt` `chat/Mail*Sheet*.kt` `chat/Senders.kt` `share/ShareSheet.kt` `NotesSheet.kt` `feed/FeedPeek.kt` `agents/GuideSheet.kt` | 工作区里正从 MBS 迁到 kit `Sheet` (悬浮, 距屏边 8, 圆角 32, 自带导航条 inset; 未提交) + VS / LC | 有的有标题行 | 内容内边距 4 / 10 / 12 / 14 / 16 / 18 / 20 七种 | 2~14 | 部分调用处仍留 `navigationBarsPadding` | L7 |
+| 底部抽屉 (约 20 处) | `chat/ActionSheet.kt` `SpaceManage.kt` `SpaceIconSheet.kt` `todo/TodoSheet.kt` `TodoEdit.kt` `chat/Mail*Sheet*.kt` `chat/Senders.kt` `share/ShareSheet.kt` `NotesSheet.kt` `feed/FeedPeek.kt` `agents/GuideSheet.kt` | 工作区里正从 MBS 迁到 kit `Sheet` (悬浮, 距屏边 8, 圆角 32, 自带导航条 inset; 未提交) + VS / LC | 有的有标题行 | 内容内边距 4 / 10 / 12 / 14 / 16 / 18 / 20 七种 | 2~14 | 部分调用处仍留 `navigationBarsPadding` | L7 |
 | 对话框 | `ConfirmDialog` 用处, `groupinfo/GsDialogs.kt` `drive/DriveDialogs.kt` `term/HostDialogs.kt` `ChatGroupList.kt` (Name / Join) | `Dialog` / AS | - | - | - | - | L7 |
 
 ### 1.4 不一致 (按影响排序)
