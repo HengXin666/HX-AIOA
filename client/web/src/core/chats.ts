@@ -24,7 +24,7 @@ import { upload } from "./files";
 import { Outbox } from "./outbox";
 import { pushTail, recentOf } from "./chat-tail";
 import { seenOf, unreadState, type UnreadGap } from "./unread";
-import { inTopic, streamPage, streamPos } from "./topic-model";
+import { inTopic, streamLasts, streamPage, streamPos } from "./topic-model";
 // 表情反应 (#999 片2) 跟着聊天一起订推送, 群聊页还没打开时别人贴的也收得到
 import "./reactions";
 
@@ -220,7 +220,7 @@ class ChatStore {
     if (currentUser()?.role !== "owner" || this.head === 0) return;
     const since = Math.max(0, this.head - RECENT_SIZE);
     const r = await apiRaw<{ events: Envelope[] }>(`${PATH_EVENTS}?${QUERY_SINCE}=${since}&${QUERY_LIMIT}=${RECENT_SIZE}&${QUERY_KIND}=event`);
-    const last = { ...this.snap.last };
+    const last = streamLasts(this.snap.last);
     for (const ev of r.data?.events ?? []) {
       const g = groupOf(ev);
       if (!g || ev.kind === "metric" || ev.deleted || this.isHidden(ev) || inTopic(ev) !== undefined) continue;
@@ -328,10 +328,10 @@ class ChatStore {
     const list = await cacheGet<CachedList>(this.key("chats"));
     if (!list) return;
     this.etag = list.etag;
-    const last = { ...list.last };
+    const last = streamLasts(list.last);
     await Promise.all(
       list.chats.map(async (c) => {
-        const items = (await cacheGet<Message[]>(this.key(`t:${c.channel}`)))?.filter((m) => !this.isHidden(m));
+        const items = (await cacheGet<Message[]>(this.key(`t:${c.channel}`)))?.filter((m) => inTopic(m) === undefined && !this.isHidden(m));
         if (!items?.length || this.threads.has(c.channel)) return;
         this.threads.set(c.channel, { items, loaded: false, more: true, synced: false });
         const end = items[items.length - 1]!;

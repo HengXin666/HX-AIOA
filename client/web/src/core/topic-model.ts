@@ -9,6 +9,10 @@ export const topicOf = (m: Msg): Topic | undefined => (m.kind === "event" ? m.da
 export const topicKind = (m: Msg): "card" | "end" | null => topicMsgKind(m);
 /** 发进议题的消息: 群流不显示, 只在议题里。 */
 export const inTopic = (m: Msg): number | undefined => m.topic;
+/** 会话列表每群的最后一条 (#17940): 议题内消息群流看不到, 不能当预览; 旧缓存里留下的也一并丢掉。 */
+export function streamLasts<T extends Msg>(last: Readonly<Record<string, T | undefined>>): Record<string, T | undefined> {
+  return Object.fromEntries(Object.entries(last).filter(([, m]) => m && inTopic(m) === undefined));
+}
 
 /**
  * 群流翻一页 (#16995): 服务端按原始 seq 分页, 原始条数满一页才可能还有更早的; 议题内消息滤掉后剩下几条不能拿来判断到头,
