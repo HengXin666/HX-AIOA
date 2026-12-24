@@ -1,4 +1,4 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
@@ -17,6 +17,7 @@ import { generateFace, revokeGrant } from "./grant-points";
 import { listen } from "./listen";
 import { stream } from "./stream";
 import { keyStream } from "./key-stream";
+import { e2eAddKey, e2eCreate, e2eDrop, e2eDropKey, e2eSay, e2eView } from "./e2e-room";
 import { handoffGet, handoffPut, register } from "./register";
 import { children, setChild } from "./children";
 import { kbSearch } from "./kb";
@@ -45,6 +46,8 @@ export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; gra
 type CtxRoute = { method: string; path: string; op: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
 export type CtxRouteDef = { method: string; path: string; op: string; run: CtxRoute["run"] };
 
+// 自助线上测试群 (#1195) 的几个接口同属一个 Agent 能力
+const E2E_OP = "grant.e2e";
 const r = (method: string, path: string, op: string, run: CtxRoute["run"]): CtxRoute => ({ method, path, op, re: compilePath(path), run });
 
 const ROUTES: CtxRoute[] = [
@@ -74,6 +77,12 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_DISPATCH_STATS, "gateway.agents", ctxDispatchStats),
   r(GET, PATH_CTX_RECEIPT_STATS, "gateway.receipts", ctxReceiptStats),
   r(GET, PATH_CTX_LEGACY_USE, "read.legacy", ctxLegacyUse),
+  r(POST, PATH_CTX_E2E_ROOMS, E2E_OP, e2eCreate),
+  r(GET, PATH_CTX_E2E_ROOM, E2E_OP, e2eView),
+  r(DELETE, PATH_CTX_E2E_ROOM, E2E_OP, e2eDrop),
+  r(POST, PATH_CTX_E2E_SAY, E2E_OP, e2eSay),
+  r(POST, PATH_CTX_E2E_KEYS, E2E_OP, e2eAddKey),
+  r(DELETE, PATH_CTX_E2E_KEY, E2E_OP, e2eDropKey),
   r(POST, PATH_CTX_DISPATCH, "gateway.ask", dispatch),
   r(GET, PATH_CTX_DISPATCH_REPLY, "gateway.reply", dispatchReply),
   r(POST, PATH_CTX_DISPATCH_BRIDGE, "gateway.dispatch", dispatchBridge),
