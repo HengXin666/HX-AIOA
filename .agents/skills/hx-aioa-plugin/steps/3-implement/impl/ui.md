@@ -149,10 +149,10 @@ export default defineServerPlugin({
 | --- | --- | --- | --- | --- | --- | --- |
 | `space.panel` | 插件空间面板 | block | 是 | 64 | 全部 | - |
 | `app.page` | 独立页面 | page | 是 | 3 | 全部 | ctx: path |
-| `overview.card` | 总览卡片 | block | 用户添加后 | 2 | stats list banner empty kv progress bars heat | 至多 5 行, 刷新不快于 60 秒 |
+| `overview.card` | 总览卡片 | block | 用户添加后 | 3 | stats list banner empty kv progress bars heat | 至多 5 行, 刷新不快于 60 秒 |
 | `plugin.detail` | 插件详情状态段 | fold | 是 | 1 | 全部 | - |
 | `host.detail` | 主机详情 | block | 是 | 1 | stats list banner empty kv progress bars heat | 至多 5 行, ctx: host |
-| `res.detail` | 资源页详情 | block | 是 | 2 | stats list banner empty kv progress bars heat tabs section link | 至多 40 行 |
+| `res.detail` | 资源页详情 | block | 是 | 3 | stats list banner empty kv progress bars heat tabs section link actions | 至多 40 行 |
 | `res.nav` | 资源子项 | page | 是 | 4 | 全部 | - |
 | `space.page` | 插件空间整页 | page | 是 | 1 | 全部 | - |
 | `space.action` | 插件空间页头动作 | dialog | 是 | 4 | 全部 | - |

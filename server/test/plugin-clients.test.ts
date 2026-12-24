@@ -56,15 +56,15 @@ test("clientLevel: 没写 clients 按安卓, 低于下界要更新, 超出上界
   assert.deepEqual(clientLevel(ok(base({ clients: ["*"] })), "web", 1), { level: "ok" });
 });
 
-test("能力表: 缺的组件, 扩展点, 权限逐项列出; 手写界面的插件算支持; 组件级 clients 收窄后不再要求", () => {
+test("能力表: 缺的组件, 扩展点, 权限逐项列出; 手写界面都已退役, 不再按插件 id 豁免; 组件级 clients 收窄后不再要求", () => {
   const m = ok(base({ space: todoSpace([{ id: "t", type: "todo" }]), contributes: { widgets: [{ id: "alice.notes.w" }] }, permissions: ["ui.webview"] }));
   assert.deepEqual(missingCaps(m, "android", 84).map((n) => n.name).sort(), ["todo", "ui.webview", "widgets"]);
   // Web 已能画工作台与 todo (#170), 只差扩展点与权限; 更早的构建号四样都缺
   assert.deepEqual(missingCaps(m, "web", CLIENT_CAPS.web.known).map((n) => n.kind).sort(), ["perm", "point"]);
   assert.deepEqual(missingCaps(m, "web", 136).map((n) => n.kind).sort(), ["item", "perm", "point", "space"]);
   const gh = ok(base({ id: "hengxin666.github", contributes: { widgets: [{ id: "hengxin666.github.card" }] } }));
-  assert.equal(missingCaps(gh, "android", 121).length, 0);
-  assert.equal(missingCaps(gh, "android", 120).length, 1);
+  // GitHub 接入的手写卡片退役 (#1361): 没有 panel 的 widgets 在安卓上按扩展点算, 安卓没登记 widgets
+  assert.deepEqual(missingCaps(gh, "android", CLIENT_CAPS.android.known).map((n) => n.name), ["widgets"]);
   const narrow = ok(base({ contributes: { widgets: [{ id: "alice.notes.w", clients: ["android"] }] } }));
   assert.equal(missingCaps(narrow, "web", 1).length, 0);
 });

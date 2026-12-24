@@ -50,7 +50,11 @@ export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
 /** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认。 */
 export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string };
+// url 是 http(s) 外链, 或 "#/" 开头的站内地址 (#1361, 同 Web 的 hash 路由, 如 #/res/gh/<仓库>, #/plugins/<插件>/<页面>): 两端在应用里跳转, 不开浏览器
 export type ViewLink = { label: string; url: string };
+export const VIEW_IN_APP = "#/";
+/** 站内地址: 两端按路由跳转 (Web 改 hash, 安卓交给宿主页或跳转目标), 不当外链。 */
+export const isInAppHref = (url: string): boolean => url.startsWith(VIEW_IN_APP);
 // live: 圆点跳动, 表示 "正在进行" (如 Agent 正在干活); 不认识它的老客户端画成普通标签
 export type ViewBadge = { text: string; tone?: ViewTone; live?: boolean };
 /** 一格数据: 标签 + 值 (或一个时刻, 按 fmt 显示); stats 排成卡片, kv 排成一行行。 */
@@ -211,7 +215,7 @@ export type ViewActBody = { call: string; args?: Record<string, ViewScalar>; for
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const has = (list: readonly string[], v: unknown) => typeof v === "string" && list.includes(v);
 const NAME_RE = /^[a-zA-Z][\w.-]{0,63}$/;
-const URL_RE = /^https?:\/\/[^\s]{1,2000}$/;
+const URL_RE = /^(https?:\/\/|#\/)[^\s]{1,2000}$/;
 const IMG_RE = /^https:\/\/[^\s]{1,2000}$/;
 
 type Ctx = { n: number; errs: string[] };
@@ -260,7 +264,7 @@ function row(c: Ctx, at: string, r: unknown, depth: number): void {
   if (!tone(r.tone) || (r.delta !== undefined && !badge(r.delta)) || !time(r.time)) fail(c, at, "tone / delta / time 不合法");
   if (r.badges !== undefined && !(Array.isArray(r.badges) && r.badges.length <= MAX_VIEW_ARGS && r.badges.every(badge))) fail(c, at, "badges 不合法");
   if (r.spark !== undefined && !(Array.isArray(r.spark) && r.spark.length <= MAX_VIEW_SPARK && r.spark.every((x) => typeof x === "number" && Number.isFinite(x)))) fail(c, at, `spark 是至多 ${MAX_VIEW_SPARK} 个数`);
-  if (r.links !== undefined && !(Array.isArray(r.links) && r.links.length <= MAX_VIEW_ARGS && r.links.every((l) => isObj(l) && text(l.label) && typeof l.url === "string" && URL_RE.test(l.url)))) fail(c, at, "links 要是 [{label, url}], url 只能是 http(s)");
+  if (r.links !== undefined && !(Array.isArray(r.links) && r.links.length <= MAX_VIEW_ARGS && r.links.every((l) => isObj(l) && text(l.label) && typeof l.url === "string" && URL_RE.test(l.url)))) fail(c, at, "links 要是 [{label, url}], url 只能是 http(s) 或 #/ 开头的站内地址");
   if (r.toggle !== undefined) {
     if (!isObj(r.toggle) || typeof r.toggle.on !== "boolean") fail(c, at, "toggle 要有 on 与 action");
     else action(c, `${at}.toggle`, r.toggle.action);
@@ -381,7 +385,7 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       if (typeof n.url !== "string" || !IMG_RE.test(n.url) || !text(n.alt, true)) fail(c, at, "image 只能是 https 地址");
       return;
     case "link":
-      if (!text(n.label) || typeof n.url !== "string" || !URL_RE.test(n.url)) fail(c, at, "link 要有 label 与 http(s) url");
+      if (!text(n.label) || typeof n.url !== "string" || !URL_RE.test(n.url)) fail(c, at, "link 要有 label 与 http(s) 或 #/ 开头的站内 url");
       return;
     case "actions":
       if (!Array.isArray(n.items) || n.items.length > MAX_VIEW_ARGS) return fail(c, at, "items 必须是数组");

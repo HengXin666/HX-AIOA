@@ -1,0 +1,543 @@
+{
+ "_": "#1361 GitHub 页插件界面样例 (server/test/github-page-view.test.ts 出的真界面, GH_FX=1 重新生成); Web ?mock=github-page 与安卓 PluginViewGhPageTest 截图用",
+ "repos": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "stats",
+    "items": [
+     {
+      "label": "仓库",
+      "value": "4"
+     },
+     {
+      "label": "开放 PR",
+      "value": "4",
+      "tone": "primary"
+     },
+     {
+      "label": "开放 Issue",
+      "value": "11",
+      "tone": "warning"
+     },
+     {
+      "label": "CI 失败",
+      "value": "1",
+      "tone": "danger"
+     }
+    ]
+   },
+   {
+    "t": "list",
+    "rows": [
+     {
+      "id": "HengXin666/HX-AIOA",
+      "title": "HX-AIOA",
+      "subtitle": "CI 失败 · 安卓构建 · main",
+      "value": "CI 失败",
+      "tone": "danger",
+      "time": {
+       "at": 1798098000000,
+       "fmt": "ago",
+       "label": "推送 "
+      },
+      "note": "消息总线 + Agent 的个人 App",
+      "links": [
+       {
+        "label": "仓库详情",
+        "url": "#/res/gh/HengXin666%2FHX-AIOA"
+       },
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA"
+       },
+       {
+        "label": "最新 CI: 安卓构建",
+        "url": "https://github.com/HengXin666/x/actions/runs/1"
+       }
+      ]
+     },
+     {
+      "id": "HengXin666/HX-UI",
+      "title": "HX-UI",
+      "subtitle": "自建 · ★ 18 · 1 PR",
+      "value": "CI 通过",
+      "tone": "success",
+      "time": {
+       "at": 1798088400000,
+       "fmt": "ago",
+       "label": "推送 "
+      },
+      "links": [
+       {
+        "label": "仓库详情",
+        "url": "#/res/gh/HengXin666%2FHX-UI"
+       },
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-UI"
+       },
+       {
+        "label": "最新 CI: CI",
+        "url": "https://github.com/HengXin666/x/actions/runs/1"
+       }
+      ]
+     },
+     {
+      "id": "HengXin666/HX-Home",
+      "title": "HX-Home",
+      "subtitle": "自建 · 2 Issue",
+      "value": "CI 运行中",
+      "tone": "primary",
+      "time": {
+       "at": 1798005600000,
+       "fmt": "ago",
+       "label": "推送 "
+      },
+      "links": [
+       {
+        "label": "仓库详情",
+        "url": "#/res/gh/HengXin666%2FHX-Home"
+       },
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-Home"
+       },
+       {
+        "label": "最新 CI: CI",
+        "url": "https://github.com/HengXin666/x/actions/runs/1"
+       }
+      ]
+     },
+     {
+      "id": "HengXin666/t3code",
+      "title": "t3code",
+      "subtitle": "fork 自 pingdotgg/t3code",
+      "time": {
+       "at": 1797321600000,
+       "fmt": "ago",
+       "label": "推送 "
+      },
+      "links": [
+       {
+        "label": "仓库详情",
+        "url": "#/res/gh/HengXin666%2Ft3code"
+       },
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/t3code"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "actions",
+    "items": [
+     {
+      "call": "sync",
+      "label": "立即同步",
+      "icon": "refresh-cw"
+     }
+    ]
+   },
+   {
+    "t": "link",
+    "label": "选择关注的仓库",
+    "url": "#/plugins/hengxin666.github/hengxin666.github.pick"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "quota": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "stats",
+    "items": [
+     {
+      "label": "本月已用 · 2026-12",
+      "value": "64.5%",
+      "tone": "success"
+     },
+     {
+      "label": "分钟",
+      "value": "1290 / 2000"
+     },
+     {
+      "label": "剩余",
+      "value": "710",
+      "tone": "success"
+     },
+     {
+      "label": "距重置",
+      "value": "7 天 16 小时",
+      "tone": "muted"
+     }
+    ]
+   },
+   {
+    "t": "kv",
+    "items": [
+     {
+      "label": "计划 · HengXin666",
+      "value": "free"
+     },
+     {
+      "label": "公开仓库 (不计费)",
+      "value": "900 分"
+     },
+     {
+      "label": "存储 / 0.5 GB",
+      "value": "-"
+     },
+     {
+      "label": "本月已付",
+      "value": "$0.00",
+      "tone": "muted"
+     },
+     {
+      "label": "数据",
+      "time": {
+       "at": 1798099200000,
+       "fmt": "ago"
+      },
+      "hint": "服务端缓存 1 小时"
+     }
+    ]
+   },
+   {
+    "t": "bars",
+    "labels": [
+     "026-1"
+    ],
+    "series": [
+     {
+      "label": "计入额度的分钟",
+      "values": [
+       1290
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "分仓库 · 本月 4 个",
+    "fold": true,
+    "summary": "分钟来自账单 (按系统倍率); 失败与平均按最近 100 次运行抽样",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "HengXin666/HX-AIOA",
+        "title": "HengXin666/HX-AIOA",
+        "subtitle": "公开 (不计费) · 运行 1284 次",
+        "value": "900 分",
+        "facts": [
+         {
+          "label": "失败",
+          "value": "9 / 100",
+          "tone": "danger"
+         },
+         {
+          "label": "平均",
+          "value": "7.1 分"
+         }
+        ],
+        "links": [
+         {
+          "label": "在 GitHub 看 Actions",
+          "url": "https://github.com/HengXin666/HX-AIOA/actions"
+         }
+        ]
+       },
+       {
+        "id": "HengXin666/hx-notes",
+        "title": "HengXin666/hx-notes",
+        "subtitle": "私有 · 运行 211 次 · 占 53%",
+        "value": "680 分",
+        "facts": [
+         {
+          "label": "失败",
+          "value": "3 / 100",
+          "tone": "danger"
+         },
+         {
+          "label": "平均",
+          "value": "3.9 分"
+         }
+        ],
+        "links": [
+         {
+          "label": "在 GitHub 看 Actions",
+          "url": "https://github.com/HengXin666/hx-notes/actions"
+         }
+        ]
+       },
+       {
+        "id": "HengXin666/HX-CF-Drive",
+        "title": "HengXin666/HX-CF-Drive",
+        "subtitle": "私有 · 占 47%",
+        "value": "610 分",
+        "links": [
+         {
+          "label": "在 GitHub 看 Actions",
+          "url": "https://github.com/HengXin666/HX-CF-Drive/actions"
+         }
+        ]
+       },
+       {
+        "id": "lolioa/HX-UI",
+        "title": "lolioa/HX-UI",
+        "subtitle": "公开 (不计费) · 运行 64 次",
+        "value": "0 分",
+        "badges": [
+         {
+          "text": "不计入你的额度",
+          "tone": "muted"
+         }
+        ],
+        "facts": [
+         {
+          "label": "失败",
+          "value": "1 / 64",
+          "tone": "danger"
+         },
+         {
+          "label": "平均",
+          "value": "3.3 分"
+         }
+        ],
+        "links": [
+         {
+          "label": "在 GitHub 看 Actions",
+          "url": "https://github.com/lolioa/HX-UI/actions"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "actions",
+    "items": [
+     {
+      "call": "quota.fresh",
+      "label": "刷新额度",
+      "icon": "refresh-cw"
+     }
+    ]
+   }
+  ]
+ },
+ "pick": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "stats",
+    "items": [
+     {
+      "label": "已关注",
+      "value": "2",
+      "tone": "primary"
+     },
+     {
+      "label": "HengXin666 的仓库",
+      "value": "3"
+     }
+    ]
+   },
+   {
+    "t": "list",
+    "rows": [
+     {
+      "id": "HengXin666/HX-AIOA",
+      "title": "HengXin666/HX-AIOA",
+      "subtitle": "消息总线 + Agent 的个人 App",
+      "value": "2026-12-24",
+      "tone": "primary",
+      "toggle": {
+       "on": true,
+       "action": {
+        "call": "track",
+        "label": "不再关注",
+        "args": {
+         "repo": "HengXin666/HX-AIOA",
+         "on": false
+        }
+       }
+      }
+     },
+     {
+      "id": "HengXin666/hx-notes",
+      "title": "HengXin666/hx-notes",
+      "badges": [
+       {
+        "text": "私有",
+        "tone": "muted"
+       }
+      ],
+      "value": "2026-12-24",
+      "tone": "muted",
+      "toggle": {
+       "on": false,
+       "action": {
+        "call": "track",
+        "label": "关注",
+        "args": {
+         "repo": "HengXin666/hx-notes",
+         "on": true
+        }
+       }
+      }
+     },
+     {
+      "id": "HengXin666/HX-UI",
+      "title": "HengXin666/HX-UI",
+      "subtitle": "界面组件库",
+      "value": "2026-12-24",
+      "tone": "primary",
+      "toggle": {
+       "on": true,
+       "action": {
+        "call": "track",
+        "label": "不再关注",
+        "args": {
+         "repo": "HengXin666/HX-UI",
+         "on": false
+        }
+       }
+      }
+     }
+    ]
+   },
+   {
+    "t": "actions",
+    "items": [
+     {
+      "call": "sync",
+      "label": "立即同步",
+      "icon": "refresh-cw"
+     }
+    ]
+   }
+  ]
+ },
+ "today": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "stats",
+    "items": [
+     {
+      "label": "今天提交",
+      "value": "11",
+      "tone": "primary"
+     },
+     {
+      "label": "推送",
+      "value": "5"
+     },
+     {
+      "label": "开放 PR",
+      "value": "4"
+     },
+     {
+      "label": "最新 CI",
+      "value": "运行中",
+      "tone": "primary",
+      "hint": "CI · main"
+     }
+    ]
+   },
+   {
+    "t": "list",
+    "rows": [
+     {
+      "id": "a1",
+      "title": "推送 3 个提交到 main",
+      "subtitle": "HX-AIOA",
+      "time": {
+       "at": 1798098000000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA"
+       }
+      ]
+     },
+     {
+      "id": "a2",
+      "title": "PR #88 已合并",
+      "subtitle": "HX-UI",
+      "time": {
+       "at": 1798093800000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-UI"
+       }
+      ]
+     },
+     {
+      "id": "a3",
+      "title": "Issue #1361 打开",
+      "subtitle": "HX-AIOA",
+      "time": {
+       "at": 1798092000000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA"
+       }
+      ]
+     },
+     {
+      "id": "b0",
+      "title": "推送 1 个提交到 main",
+      "subtitle": "HX-Home",
+      "time": {
+       "at": 1798088400000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-Home"
+       }
+      ]
+     },
+     {
+      "id": "b1",
+      "title": "推送 2 个提交到 main",
+      "subtitle": "HX-Home",
+      "time": {
+       "at": 1798084800000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-Home"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  },
+  "title": "今天, @HengXin666"
+ }
+}

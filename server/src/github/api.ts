@@ -11,7 +11,7 @@ const READ = "events:read";
 const DAY_MS = 24 * 3600_000;
 const MAX_RANGE_MS = 31 * DAY_MS;
 const TZ_MAX_MIN = 14 * 60;
-const MAX_TRACKED = 100;
+export const MAX_TRACKED = 100;
 const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 // 热力图可选的年份: GitHub 2008 年上线
 const MIN_YEAR = 2008;
