@@ -6,7 +6,7 @@
 
 - 什么时候发: 回合落定的五条路径 (盯梢停 `bridgeEnd`, 首段回调出错, 令牌已结束, 转发失败, 排队放行时原消息没了) 都经 `server/src/ctx/receipt.ts` 的 `turnSettled`: 先推进工作流 (#819, 原 `flowSettled`), 再走切点 `agent.turn.receipt`。
 - 发给谁: 起回合那条 @ 的发送者。人 @ 的给账号 id (走普通推送); 外接令牌 @ 的给 `ctx:<令牌 id>`: 读写 Agent 由它已有的一条 `ctx listen` 收到触发, 桥接 Agent 转进它的网关对话, 只读 Agent 在 `ctx watch --mention-only` 里看得到。桥接 Agent 自己, 系统与插件发的不回执。
-- 长什么样: 一条普通消息, 引用起回合那条 @, 正文 `@发起人 <Agent> 已完成 · 用时 N 分` 加最后一段回复 (截 300 字, 引用格式); 出错写 `出错` 与原因。
+- 长什么样: 一条普通消息, 引用起回合那条 @, 正文 `@发起人 <Agent> 已完成 · 用时 N 分` 加最后一段回复 (截 300 字, 引用格式; 只有链接的段 (PR / issue 链接列表) 跳过, 取它前面最后一段正文, 全是链接才用最后一段, #1228); 出错写 `出错` 与原因。
 - 只发一次: 去重键 `rcpt:<状态>:<seq>` (状态 done / error), 同状态重复落定不重发; 判出错后迟到成功 (#790) 落定时再补一条已完成。
 - 不会来回 @: 接力深度沿用起回合那条 (不加一层, 和 `ctx sub` 一样不让 PM 派几轮就到 `CTX_HOP_MAX`); 回执本身起的回合 (桥接 Agent 收到回执后跑的那一回合) 不再回执。
 - 并进上一回合 (#827) 的后续 @ 不单独回执, 回执给起回合的人。
@@ -16,15 +16,17 @@
 云 Agent 页右上角 "回执监听" 打开一张表 (`client/web/src/ui/cloudagent/ReceiptStats.tsx`), 一行一个桥接 Agent; 命令行 `hxaioa ctx receipts [--json]` 给同一份数字。安卓另开单跟进。
 
 - 谁在听: 近 3 天收过它回执的人 (名字后是条数), 加上此刻挂着 `ctx sub` 或 `--kind op_state` 的 `ctx watch` 收它派活状态的连接 (标 "订阅中", 读 WS 附件, 不读库)。
-- 回执 / 落定回合: 窗口内落定的回合里发了回执的条数 (按去重键在库里查到才算)。
-- 省下等待: 这些回合从派出到落定的时长合计, 也就是原本要挂一条订阅干等的时间; 省下的订阅连接数等于回执数。
+- 应回执 (`turns`, #1228): 窗口内落定且该发回执的回合数。窗口起点取 3 天前与回执上线时刻 (协议 `RECEIPT_SINCE`, PR #1219 部署完 2026-12-24 06:24:41 UTC) 较晚的那个, 之前落定的回合没有回执可发, 不进分母; 网关把几条 @ 并成一回合 (同 `turn`) 的算一回合; 该不该发与落定时同一判据 `receiptTo` (`server/src/ctx/receipt.ts`): 令牌落定时已结束, 原消息没了, 原消息就是回执 (回执引起的回合), 起回合的是系统, 插件或它自己, 都不算。
+- 回执: 应回执回合里按去重键在库里查到回执的回合数; `missed` 列出应发而没查到回执的回合 (起回合那条 @ 的 seq), 正常为空, CLI 写 `漏发 #seq`, Web 回执格写 `(漏 N)`。
+- 和调度统计 (#1159) 对不上的地方: 调度统计按 "窗口内派出" 数每一条 @, `超时` 是等回调过了时限却还没落定的 (表里仍是开着的状态, 没走落定, 也就没有回执); 回执监听按 "窗口内落定" 数回合, 不含超时, 不含令牌已删的, 并成一回合的几条 @ 算一条。所以 `done + failed + timeout` 会比这里的回合数大。
+- 省下等待: 发了回执的回合从派出到落定的时长合计, 也就是原本要挂一条订阅干等的时间; 省下的订阅连接数等于回执数。
 - 在线订阅: 此刻挂着的订阅连接数; 回执上线后它该往 0 走。
 - 谁能看: 主人看所有群; 普通成员只看自己在的群; 外接令牌 `GET /api/v1/ctx/receipts/stats` (要 `read`) 只看读得到的群。
 
 ## 怎么算, 花多少
 
-- `GET /api/v1/receipts/stats` → `ReceiptStats {since, now, windowMs, agents: {agent, name, room, roomName, turns, receipts, savedMs, live, listeners: {id, name, via, receipts}[]}[]}` (协议 `protocol/src/v1/turn-receipt.ts`)。
-- 一条 SQL (`server/src/ctx/receipt-stats.ts`) 走已有部分索引 `ctx_bridge_settled`, 每个落定回合按去重键查回执 (每种状态一次); 不建表不建索引。打开, 回前台, 点刷新各读一次, 不设定时器。
+- `GET /api/v1/receipts/stats` → `ReceiptStats {since, now, windowMs, agents: {agent, name, room, roomName, turns, receipts, missed, savedMs, live, listeners: {id, name, via, receipts}[]}[]}` (协议 `protocol/src/v1/turn-receipt.ts`)。
+- 一条 SQL (`server/src/ctx/receipt-stats.ts`) 走已有部分索引 `ctx_bridge_settled` (只按 `done` 取窗口内落定的), 按 `turn` 归并成回合, 每回合按去重键查回执 (每行每种状态一次), 没回执的再按 `receiptTo` 判该不该发; 不建表不建索引。打开, 回前台, 点刷新各读一次, 不设定时器。
 - 回执每回合多写一条消息 (约 5 行); 按 12-23 线上约 150 个桥接回合 / 天, 约 750 行 / 天, 占行写入免费额度 0.75%。
 
 ## 切点

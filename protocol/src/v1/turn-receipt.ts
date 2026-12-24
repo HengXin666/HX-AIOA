@@ -9,18 +9,21 @@ export type TurnReceiptFrom = { id: string; name: string; kind: "user" | "agent"
 export const PATH_RECEIPT_STATS = `${API_V1}/receipts/stats`;
 export const PATH_CTX_RECEIPT_STATS = `${PATH_CTX}/receipts/stats`;
 export const RECEIPT_STATS_WINDOW_MS = DISPATCH_STATS_WINDOW_MS;
+// 回执上线时刻 (#1209 PR #1219 服务端部署完, 2026-12-24 06:24:41 UTC): 之前落定的回合没有回执可发, 观测窗口起点取它与 3 天前较晚的那个 (#1228)
+export const RECEIPT_SINCE = 1_798_093_481_000;
 
 // via: receipt 是近 3 天收过它的回执, sub 是此刻挂着 ctx sub / ctx watch 收它的派活状态的连接
 export type ReceiptListener = { id: string; name: string; via: "receipt" | "sub"; receipts: number };
-// turns: 窗口内落定的回合; receipts: 其中发了回执的; savedMs: 这些回合从派出到落定的时长合计 (原本要挂订阅等这么久); live: 此刻在线订阅连接数
-export type ReceiptAgentStats = { agent: string; name: string; room: string; roomName: string; turns: number; receipts: number; savedMs: number; live: number; listeners: ReceiptListener[] };
+// turns: 窗口内落定且应回执的回合 (#1228, 判据同落定发回执; 网关把几条 @ 并成一回合的算一回合); receipts: 其中发了回执的; missed: 应发未发的回合 (起回合那条的 seq), 正常为空
+// savedMs: 发了回执的回合从派出到落定的时长合计 (原本要挂订阅等这么久); live: 此刻在线订阅连接数
+export type ReceiptAgentStats = { agent: string; name: string; room: string; roomName: string; turns: number; receipts: number; missed: number[]; savedMs: number; live: number; listeners: ReceiptListener[] };
 export type ReceiptStats = { since: number; now: number; windowMs: number; agents: ReceiptAgentStats[] };
 
 export const RECEIPT_STATS_TITLE = "回执监听";
 export const RECEIPT_STATS_COLUMNS = [
   { key: "listeners", label: "谁在听" },
   { key: "receipts", label: "回执" },
-  { key: "turns", label: "落定回合" },
+  { key: "turns", label: "应回执" },
   { key: "savedMs", label: "省下等待" },
   { key: "live", label: "在线订阅" },
 ] as const satisfies readonly { key: keyof ReceiptAgentStats; label: string }[];
