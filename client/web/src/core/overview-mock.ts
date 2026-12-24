@@ -127,6 +127,15 @@ const mockQuota = () =>
   });
 
 /** 总览件用到的接口; 别的返回 undefined 交给调用方。 */
+// 资源子项 (#1359): 主机, GitHub, 网盘三个插件清单里的 res.nav 挂载
+const RES_MOUNTS = [
+  ["hengxin666.hosts", "hosts", "res.hosts", "主机", 10],
+  ["hengxin666.github", "nav", "res.gh", "GitHub", 30],
+  ["hengxin666.drive", "drive", "res.drive", "网盘", 40],
+  ["hengxin666.hosts", "term", "res.term", "终端", 50],
+  ["hengxin666.hosts", "docker", "res.docker", "Docker", 60],
+].map(([plugin, id, host, title, order]) => ({ id: `${plugin}.${id}`, slot: "res.nav", host, title, order, plugin }));
+
 export function overviewRoute(path: string): unknown {
   if (path.endsWith(PATH_GITHUB_REPOS)) return { repos: [repo("HX-AIOA", 3), repo("HX-UI", 1), repo("HX-Home", 0)], synced: true };
   if (path.endsWith(PATH_GITHUB_HEATMAP)) return { days: heatDays, updated: NOW, backfill: { done: true, repos: 3, pending: 0, oldest: "2021-03-02" } };
@@ -154,7 +163,7 @@ export function overviewRoute(path: string): unknown {
         { key: "kvr", label: "KV 读", used: 12_000, limit: 100_000, unit: "次" },
       ],
     };
-  if (path.endsWith(`/plugin-contrib/${MOUNTS_POINT}`)) return { items: [{ ...CARD, view$: undefined }] };
+  if (path.endsWith(`/plugin-contrib/${MOUNTS_POINT}`)) return { items: [{ ...CARD, view$: undefined }, ...RES_MOUNTS] };
   if (path.includes("/plugin-slot/overview.card")) return { slot: CARD.slot, items: [CARD] };
   if (path.includes(`/plugin-view/${CARD.plugin}`)) return CARD_VIEW;
   return undefined;

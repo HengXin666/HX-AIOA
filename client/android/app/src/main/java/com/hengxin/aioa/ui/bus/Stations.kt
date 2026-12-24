@@ -40,7 +40,6 @@ import com.hengxin.aioa.ui.boardSpaces
 import com.hengxin.aioa.ui.boardTitle
 import com.hengxin.aioa.ui.chat.MentionOps
 import com.hengxin.aioa.ui.cloudagent.CloudAgentBoard
-import com.hengxin.aioa.ui.drive.DriveGate
 import com.hengxin.aioa.ui.settings.SettingsPage
 
 const val PEOPLE_TITLE = "参与者"
@@ -116,5 +115,5 @@ fun AgentsStation(chat: ChatModel, onBack: () -> Unit) = StationFrame(TASKS_TITL
 @Composable
 fun BoardStation(chat: ChatModel, board: String, openGithub: () -> Unit, go: (com.hengxin.aioa.ui.Tab) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(board) { if (chat.spaces.board != board) chat.spaces.board = board }
-    StationFrame(boardTitle(board, chat.spaces.spaces, DriveGate.on == true), onBack) { com.hengxin.aioa.ui.OverviewPage(chat, openGithub, go) }
+    StationFrame(boardTitle(board, chat.spaces.spaces, com.hengxin.aioa.ui.rememberDriveOn()), onBack) { com.hengxin.aioa.ui.OverviewPage(chat, openGithub, go) }
 }

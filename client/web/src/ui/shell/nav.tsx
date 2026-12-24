@@ -1,17 +1,24 @@
-import { Activity, ChartColumn, Cloud, Container, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
-import { useEffect } from "react";
-import { useAttention } from "../../app/hooks";
+import { Activity, ChartColumn, LayoutDashboard, MessageSquare, Puzzle, Server, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { useAttention, useUser } from "../../app/hooks";
 import { nav, type AreaId } from "../../app/router";
 import { useProjectBadges } from "../../core/notify";
+import { resNav, type ResHost } from "../../core/res-nav";
+import { useMounts } from "../../core/slots";
+import { resSub } from "./host-icons";
 
 /** 子页: path 是区域下的路径段 (空数组为区域首页); owner 只给主人看 */
-/** id: 账号设置 homeTabs 里的页面 id, 与安卓一致 (#daily, CHAT, AGENT, RESOURCES, ME, #servers, #drive); 安卓没有的子页用 #hosts / #cf; 插件登记的资源页是 res:<seg> */
+/** id: 账号设置 homeTabs 里的页面 id, 与安卓一致 (#daily, CHAT, AGENT, RESOURCES, ME, #servers, #drive); 安卓没有的子页用 #hosts / #cf / #github */
 export type NavSub = {
   id: string;
   label: string;
   icon: LucideIcon;
   path: string[];
   owner?: boolean;
+  // 插件挂载给的图标名 (UI_ICONS), 用户自选的优先
+  iconName?: string;
+  // 资源子项挂的宿主原生页 (#1359)
+  host?: ResHost;
 };
 export type NavItem = {
   id: string;
@@ -49,18 +56,8 @@ export const NAV: NavItem[] = [
     label: "资源",
     icon: Server,
     key: "4",
-    subs: [
-      { id: "#hosts", label: "主机", icon: Monitor, path: ["hosts"] },
-      { id: "#cf", label: "CF 额度", icon: Cloud, path: ["cf"], owner: true },
-      // GitHub 入口由插件挂载登记 (#1354, res.detail 的 nav), 不在这里写死
-      // 网盘从总览挪到资源 (#186); id 仍是 #drive, 与安卓的 homeTabs 对得上
-      // 成员也显示 (#188): 主人授权了文件夹才看得到内容
-      { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"] },
-      // 多标签终端 + 文件侧边栏 (#126), 只给主人 (三道门的第三道是主账号密码)
-      { id: "#term", label: "终端", icon: SquareTerminal, path: ["term"], owner: true },
-      // Docker 独立大页 (#206): 按 compose 项目分组的容器, 详情, 日志, compose 文件; 门槛与终端相同, 只给主人
-      { id: "#docker", label: "Docker", icon: Container, path: ["docker"], owner: true },
-    ],
+    // 子项由插件在 res.nav 声明 (#1359), 运行时由 useResNav 填入; CF 额度是宿主 core 条目
+    subs: [],
   },
   // 插件 (#167): 子项是插件空间, 运行时由侧栏填入 (与安卓 "空间" 一级页对齐)
   {
@@ -73,6 +70,13 @@ export const NAV: NavItem[] = [
   },
   { id: "ME", area: "me", label: "我的", icon: UserRound, key: "6" },
 ];
+
+/** 资源子项 (主机, CF 额度, GitHub, 网盘, 终端, Docker): 宿主 core 条目 + 本账号 res.nav 挂载, 只给主人的已按角色滤掉。 */
+export function useResNav(): NavSub[] {
+  const mounts = useMounts("res.nav");
+  const owner = useUser()?.role === "owner";
+  return useMemo(() => resNav(mounts, owner).map(resSub), [mounts, owner]);
+}
 
 // -1 表示有新内容但数不出条数, 只画圆点
 export type Counts = Partial<Record<AreaId, { n: number; tone: "danger" | "plain" }>>;

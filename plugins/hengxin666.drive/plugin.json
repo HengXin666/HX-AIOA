@@ -1,0 +1,50 @@
+{
+  "id": "hengxin666.drive",
+  "name": "网盘",
+  "summary": "资源下的 网盘 入口: 文件, 传输与预览; 成员只看得到主人授权的文件夹。停用后资源下不再显示网盘。",
+  "version": "1.0.0",
+  "icon": "hard-drive",
+  "category": [
+    "工具"
+  ],
+  "tags": [
+    "网盘",
+    "文件"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "prompt": "prompt.md",
+  "group": {
+    "title": "网盘"
+  },
+  "api": "2",
+  "server": false,
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=1146",
+    "web": ">=700"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "builtWith": {
+    "android": 1146,
+    "web": 700
+  },
+  "contributes": {
+    "mounts": [
+      {
+        "id": "hengxin666.drive.drive",
+        "slot": "res.nav",
+        "host": "res.drive",
+        "title": "网盘",
+        "order": 40
+      }
+    ]
+  }
+}

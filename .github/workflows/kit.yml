@@ -34,6 +34,8 @@ jobs:
           node --import tsx src/ui/overview/bot-timeline.check.ts
           node --import tsx src/core/feed-swipe.check.ts
           node --import tsx src/core/reconnect.check.ts
+          node --import tsx src/core/res-nav.check.ts
+          node --import tsx src/core/space-mounts.check.ts
           node --import tsx src/core/link-hub.check.ts
           node --import tsx src/core/pview-net.check.ts
           node --import tsx src/ui/overview/items.check.ts

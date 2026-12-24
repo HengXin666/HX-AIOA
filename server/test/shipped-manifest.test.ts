@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLOUD_AGENT_PLUGIN, HXOA_PLUGIN, L2A_TENANCY, MOUNTS_POINT, isUiIcon, mountsError, parseManifest, sameTenancy, type PluginManifest } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, DISPATCH_FAILS_TITLE, DISPATCH_STATS_TITLE, HXOA_PLUGIN, L2A_TENANCY, RECEIPT_STATS_TITLE, MOUNTS_POINT, isUiIcon, mountsError, parseManifest, sameTenancy, type PluginManifest } from "@hx-aioa/protocol";
 import cloudAgentManifest from "../src/cloud-agent/manifest.json";
 import hxoaManifest from "../src/hxoa/manifest.json";
 import { AllowStore } from "../src/plugins/allow-store";
@@ -77,4 +77,19 @@ test("cloud-agent: 宿主按这份清单落成组件空间 widgets:hengxin666.cl
   assert.ok(sp, "启用后落成空间");
   const types = (sp.panels ?? []).flatMap((p: any) => (p.items ?? []).map((i: any) => i.type));
   assert.deepEqual(types, ["cloud_agent"]);
+});
+
+test("cloud-agent: 清单在 space.page 挂云 Agent 整页, 在 space.action 挂三个统计弹窗 (#1359), 经宿主注册后能取到", () => {
+  const kernel = new PluginKernel(new AllowStore(memSql()));
+  kernel.put(builtinRow(cloudAgentManifest, 1));
+  kernel.setEnabled("u1", CLOUD_AGENT_PLUGIN, true);
+  const got = kernel.contributions("u1", MOUNTS_POINT).map((e: any) => [e.c.slot, e.c.host, e.c.title]);
+  assert.deepEqual(got, [
+    ["space.page", "cloud-agent.space", "云 Agent"],
+    ["space.action", "dispatch.stats", DISPATCH_STATS_TITLE],
+    ["space.action", "dispatch.fails", DISPATCH_FAILS_TITLE],
+    ["space.action", "receipt.stats", RECEIPT_STATS_TITLE],
+  ]);
+  kernel.setEnabled("u1", CLOUD_AGENT_PLUGIN, false);
+  assert.deepEqual(kernel.contributions("u1", MOUNTS_POINT), [], "停用后没有整页与弹窗挂载");
 });

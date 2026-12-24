@@ -2,7 +2,7 @@
   "id": "hengxin666.cloud-agent",
   "name": "云 Agent 网关",
   "summary": "把多台云 Agent 服务接入 AIOA: 统一管理分组与 Agent, 发消息并按消息 id 取回复, 消息渲染和额度查询。",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "icon": "cloud",
   "iconImage": "assets/icon.png",
   "category": [
@@ -61,6 +61,35 @@
             }
           ]
         }
+      }
+    ],
+    "mounts": [
+      {
+        "id": "hengxin666.cloud-agent.space",
+        "slot": "space.page",
+        "host": "cloud-agent.space",
+        "title": "云 Agent"
+      },
+      {
+        "id": "hengxin666.cloud-agent.dispatch-stats",
+        "slot": "space.action",
+        "host": "dispatch.stats",
+        "title": "调度统计",
+        "order": 10
+      },
+      {
+        "id": "hengxin666.cloud-agent.dispatch-fails",
+        "slot": "space.action",
+        "host": "dispatch.fails",
+        "title": "派活没接成",
+        "order": 20
+      },
+      {
+        "id": "hengxin666.cloud-agent.receipt-stats",
+        "slot": "space.action",
+        "host": "receipt.stats",
+        "title": "回执监听",
+        "order": 30
       }
     ]
   },

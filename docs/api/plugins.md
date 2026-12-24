@@ -223,6 +223,7 @@
 - 内置插件清单补 `"server": true` 后各升了一个补丁版本 (待办 2.1.1, GitHub 接入 1.0.1, GitHub 授权 2.0.1, hxoa 接入 1.0.1); 已迁移的部署快照还是旧版本, 管理员会看到 "可更新", 重新放行即可, 不放行也照常工作。
 - 升级迁移 (`server/src/plugins/builtins.ts`, 只针对插件化之前就有的待办, GitHub 接入, GitHub 授权; 新的服务端插件部署后要管理员放行): 第一次唤醒时若不在白名单, 用打包的清单放进白名单并为主人启用 (`by: "升级迁移"`), 只做一次, 之后撤销或停用都不会被改回。GitHub 授权只在升级前装过旧 base 插件 `gh` 时迁移, 并删掉旧安装记录。
 - cron 每 30 分钟一次 RPC (`Hub.halfHourly`, `server/src/cron.ts`) 做完 CF 额度检查, 再由宿主跑各启用插件的 `cron.halfHourly` (待办 issue 同步与 GitHub 授权到期检查归 `hengxin666.gh`, 回填归 `hengxin666.github`); 每天一次的跑 `cron.daily` (GitHub 热力图)。
+- 资源入口插件 (#1359, 只有清单, `"server": false`, 随部署 `BUNDLED`): `hengxin666.hosts` (主机) 挂 资源 下的 主机, 终端, Docker; `hengxin666.drive` (网盘) 挂 网盘; GitHub 入口归 `hengxin666.github`, CF 额度是宿主自己的。它们在 `contributes.mounts` 写 `host` (宿主原生页, `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES`) 而不是 `view`; 升级迁移时放行, 为主人和现有成员启用并打开成员默认启用一次, 之后停用了资源下就不显示对应项。
 - 所有插件按账号独享 (#200): GitHub 数据是每个账号自己的 (自己的令牌, 主人没绑定时用 `GITHUB_TOKEN` 兜底); 每个账号自己启用, 自己配置。
 
 ## 开发模式

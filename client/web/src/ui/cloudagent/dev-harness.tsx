@@ -130,7 +130,16 @@ const RECEIPTS = [
 // 后台提醒开关 (#416): POST /notify 来回切
 const NOTIFY = { on: true };
 
+// 云 Agent 清单 (server/src/cloud-agent/manifest.json) 挂的整页与页头动作 (#1359)
+const CA_MOUNTS = [
+  { id: "hengxin666.cloud-agent.space", slot: "space.page", host: "cloud-agent.space", title: "云 Agent" },
+  { id: "hengxin666.cloud-agent.dispatch-stats", slot: "space.action", host: "dispatch.stats", title: "调度统计", order: 10 },
+  { id: "hengxin666.cloud-agent.dispatch-fails", slot: "space.action", host: "dispatch.fails", title: "派活没接成", order: 20 },
+  { id: "hengxin666.cloud-agent.receipt-stats", slot: "space.action", host: "receipt.stats", title: "回执监听", order: 30 },
+].map((m) => ({ ...m, plugin: "hengxin666.cloud-agent" }));
+
 function route(path: string, method: string, body?: unknown): unknown {
+  if (path.endsWith("/plugin-contrib/mounts")) return { point: "mounts", card: "multiple", items: CA_MOUNTS };
   if (path.includes("/hxoa/agent-ws/")) return agentWs(method, body);
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
   // 有一台在线的 hxoa 接入, 浮窗才出 "工作区" 按钮
@@ -188,7 +197,7 @@ window.fetch = async (input, init) => {
 localStorage.setItem(STORAGE_REFRESH, "mock");
 localStorage.setItem(STORAGE_CA_ACCOUNT, ACCOUNTS[0]!.id);
 
-const SPACE = { id: "s1", title: "云 Agent", panels: [{ items: [{ type: "cloud_agent" }] }] } as unknown as SpaceWithState;
+const SPACE = { id: "widgets:hengxin666.cloud-agent", title: "云 Agent", panels: [{ items: [{ type: "cloud_agent" }] }] } as unknown as SpaceWithState;
 
 // 默认暗色 ink, &theme=light 看浅色 (同 ?mock= 入口)
 const THEME = new URLSearchParams(location.search).get("theme") === "light" ? "light" : "dark";

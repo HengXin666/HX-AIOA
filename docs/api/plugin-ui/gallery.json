@@ -3293,6 +3293,54 @@
                     ]
                   },
                   {
+                    "id": "res.nav",
+                    "title": "资源子项",
+                    "subtitle": "res.nav",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "page"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "4"
+                      }
+                    ],
+                    "badges": []
+                  },
+                  {
+                    "id": "space.page",
+                    "title": "插件空间整页",
+                    "subtitle": "space.page",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "page"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "1"
+                      }
+                    ],
+                    "badges": []
+                  },
+                  {
+                    "id": "space.action",
+                    "title": "插件空间页头动作",
+                    "subtitle": "space.action",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "dialog"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "4"
+                      }
+                    ],
+                    "badges": []
+                  },
+                  {
                     "id": "repo.detail",
                     "title": "仓库详情",
                     "subtitle": "repo.detail",
@@ -3323,7 +3371,7 @@
                 ]
               }
             ],
-            "badge": "7"
+            "badge": "10"
           },
           {
             "id": "icons",

@@ -580,7 +580,7 @@
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.10.0",
+      "version": "1.11.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -593,7 +593,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.10.0",
+        "version": "1.11.0",
         "icon": "github",
         "iconImage": "assets/icon.png",
         "category": [
@@ -734,12 +734,14 @@
               "view": "hengxin666.github.footprint",
               "title": "足迹",
               "icon": "star",
-              "summary": "我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub",
-              "nav": {
-                "seg": "gh",
-                "label": "GitHub",
-                "icon": "github"
-              }
+              "summary": "我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub"
+            },
+            {
+              "id": "hengxin666.github.nav",
+              "slot": "res.nav",
+              "host": "res.gh",
+              "title": "GitHub",
+              "order": 30
             }
           ]
         },
@@ -1264,6 +1266,178 @@
         ],
         "budget": {
           "requestsPerDay": 300
+        }
+      }
+    },
+    {
+      "id": "hengxin666.hosts",
+      "name": "主机",
+      "summary": "资源下的 主机, 终端, Docker 入口: 主机经探针上报指标; 终端与 Docker 经探针长连, 只给主人。停用后资源下不再显示这三项。",
+      "version": "1.0.0",
+      "author": "HengXin666",
+      "icon": "monitor",
+      "tags": [
+        "主机",
+        "终端",
+        "Docker"
+      ],
+      "category": [
+        "工具"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1146",
+        "web": ">=700"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.hosts",
+        "name": "主机",
+        "summary": "资源下的 主机, 终端, Docker 入口: 主机经探针上报指标; 终端与 Docker 经探针长连, 只给主人。停用后资源下不再显示这三项。",
+        "version": "1.0.0",
+        "icon": "monitor",
+        "category": [
+          "工具"
+        ],
+        "tags": [
+          "主机",
+          "终端",
+          "Docker"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "prompt": "prompt.md",
+        "group": {
+          "title": "主机"
+        },
+        "api": "2",
+        "server": false,
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1146",
+          "web": ">=700"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "builtWith": {
+          "android": 1146,
+          "web": 700
+        },
+        "contributes": {
+          "mounts": [
+            {
+              "id": "hengxin666.hosts.hosts",
+              "slot": "res.nav",
+              "host": "res.hosts",
+              "title": "主机",
+              "order": 10
+            },
+            {
+              "id": "hengxin666.hosts.term",
+              "slot": "res.nav",
+              "host": "res.term",
+              "title": "终端",
+              "order": 50
+            },
+            {
+              "id": "hengxin666.hosts.docker",
+              "slot": "res.nav",
+              "host": "res.docker",
+              "title": "Docker",
+              "order": 60
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "hengxin666.drive",
+      "name": "网盘",
+      "summary": "资源下的 网盘 入口: 文件, 传输与预览; 成员只看得到主人授权的文件夹。停用后资源下不再显示网盘。",
+      "version": "1.0.0",
+      "author": "HengXin666",
+      "icon": "hard-drive",
+      "tags": [
+        "网盘",
+        "文件"
+      ],
+      "category": [
+        "工具"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1146",
+        "web": ">=700"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.drive",
+        "name": "网盘",
+        "summary": "资源下的 网盘 入口: 文件, 传输与预览; 成员只看得到主人授权的文件夹。停用后资源下不再显示网盘。",
+        "version": "1.0.0",
+        "icon": "hard-drive",
+        "category": [
+          "工具"
+        ],
+        "tags": [
+          "网盘",
+          "文件"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "prompt": "prompt.md",
+        "group": {
+          "title": "网盘"
+        },
+        "api": "2",
+        "server": false,
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1146",
+          "web": ">=700"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "builtWith": {
+          "android": 1146,
+          "web": 700
+        },
+        "contributes": {
+          "mounts": [
+            {
+              "id": "hengxin666.drive.drive",
+              "slot": "res.nav",
+              "host": "res.drive",
+              "title": "网盘",
+              "order": 40
+            }
+          ]
         }
       }
     }

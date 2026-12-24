@@ -64,6 +64,9 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 | `app.page` | 独立页面: Web 侧栏 "插件" 树下一项, 路由 `#/plugins/_page/<挂载>`; 安卓 我的 → 插件 的 "插件页面" 子页 | Page (页头 + Backdrop) | 是 |
 | `overview.card` | 总览上一张卡 | Block | 否, 用户在总览 "添加卡片" 选了才显示 (守 "插件不进总览" 的默认) |
 | `plugin.detail` | 插件详情页设置下方一段 (账号, 额度, 授权) | Fold | 是 |
+| `res.nav` | 资源下一项: Web 侧栏 资源 子项与资源页分栏, 安卓资源站的段 (#1359) | Page | 是 |
+| `space.page` | 插件自己空间 `widgets:<插件 id>` 的整页, 有它就不画面板网格 (#1359) | Page | 是 |
+| `space.action` | 插件自己空间页头一个按钮, 点了开弹窗 (#1359) | Dialog (页头按钮 + KitOverlay) | 是 |
 
 清单:
 
@@ -77,7 +80,8 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 }
 ```
 
-- 校验 (`plugin-v2.ts`): `mounts` 只给 `"server": true` 的插件; `slot` 必须是登记过的; `view` 必须在本插件 `views` 里; `id` 以插件 id 开头; 每个插槽每插件至多 N 个 (`SLOT_LIMIT`)。
+- 宿主原生页 (#1359): 挂载写 `host` 代替 `view` (二选一), 值是 `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES` 里登记在这个插槽的 id (资源子项, 云 Agent 整页, 三个统计弹窗); 路由段与只给主人由登记表定, 两端按 id 查本端组件表, 漏登记编译报错。插件停用, 入口就没有; `res.cf` 这类 `core` 条目只由宿主自己放。
+- 校验 (`plugin-v2.ts`): 挂 `view` 的 `mounts` 只给 `"server": true` 的插件, 只挂 `host` 的不要; `slot` 必须是登记过的; `view` 必须在本插件 `views` 里, `host` 必须是这个插槽的原生页; `id` 以插件 id 开头; 每个插槽每插件至多 N 个 (`SLOT_LIMIT`)。
 - 宿主: `GET /api/v1/plugin-contrib/mounts?client=&cb=` 给本账号生效且本端支持的挂载; 客户端 `<Slot name>` (Web) / `PluginSlot(name)` (安卓) 取挂载, 套外框, 里面放 `PluginView`。外框标题, 图标, 背景都由宿主画。
 - 按端兼容: 能力表加 `slots: { "app.page": N, ... }`, `mounts` 列进 `CLIENT_POINTS`; 只登记已发布的构建号, 没发布前市场 CI 按 "需要更新" 提示。
 - 插槽可以声明它接受的节点子集与尺寸 (如 `overview.card` 只收 `stats` `list` (至多 5 行) `banner` `empty`), 宿主下发前校验, 超出就报给作者而不是让各端猜。

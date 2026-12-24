@@ -42,8 +42,15 @@ import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.HxButtonVariant
 import com.hengxin.hxui.Icon
-import com.hengxin.aioa.kit.ItemType
 import com.hengxin.aioa.kit.Space
+import com.hengxin.aioa.ui.HOST_CLOUD_AGENT_SPACE
+import com.hengxin.aioa.ui.HOST_DISPATCH_STATS
+import com.hengxin.aioa.ui.HOST_RECEIPT_STATS
+import com.hengxin.aioa.ui.hostActionsOf
+import com.hengxin.aioa.ui.hostPageOf
+import com.hengxin.aioa.ui.widgetSpaceOf
+import com.hengxin.aioa.ui.pview.PluginMounts
+import com.hengxin.aioa.ui.pview.SlotMount
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.pressable
 import com.hengxin.aioa.link.registerNavHandler
@@ -68,12 +75,12 @@ private val HIDDEN = setOf(403, 404)
 // 分组折叠写回云端的防抖 (每次写回要取一次工作区再整份提交)
 private const val COLLAPSE_DEBOUNCE_MS = 1_500L
 
-/** 整个空间里有 cloud_agent 组件就整页显示, 按组件类型认, 不认插件 id。 */
 // 同一账号多久最多请云端盯一次, 一次最多几个 (与 Web 一致)
 private const val WATCH_EVERY_MS = 120_000L
 private const val WATCH_BATCH = 6
 
-fun isCloudAgentSpace(s: Space): Boolean = s.panels.any { p -> p.items.any { it.type == ItemType.CLOUD_AGENT } }
+/** 插件在 space.page 挂了云 Agent 原生整页 (#1359) 的空间才整页显示, 按挂载认, 不认插件 id。 */
+fun isCloudAgentSpace(s: Space, mounts: List<SlotMount> = PluginMounts.cache.flow.value): Boolean = hostPageOf(s, mounts) == HOST_CLOUD_AGENT_SPACE
 
 private fun prefs(context: Context) = context.getSharedPreferences(CA_PREFS, Context.MODE_PRIVATE)
 
@@ -97,6 +104,8 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     val api = remember { CloudAgentApi(context) }
     val scope = rememberCoroutineScope()
     val visible = rememberVisible()
+    val all = com.hengxin.aioa.ui.rememberAllMounts()
+    val actions = remember(all) { hostActionsOf(widgetSpaceOf(CA_PLUGIN), all) }
     var gws by remember { mutableStateOf<List<CaGateway>?>(null) }
     var off by remember { mutableStateOf(false) }
     var gw by rememberSaveable { mutableStateOf(prefs(context).getString(KEY_GATEWAY, null).orEmpty()) }
@@ -276,8 +285,11 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (gws!!.size > 1) KitChips(gws!!, { it.id == gw }, { it.name }, { g -> pickGw(g.id); pick(null) }, Modifier.weight(1f))
                         else Text(current?.name.orEmpty(), c.textSecondary, 13, Modifier.weight(1f))
-                        TopBarRound("chart-column", false, DispatchStats.TITLE) { stats = true }
-                        TopBarRound("bell-ring", false, ReceiptStats.TITLE) { receipts = true }
+                        // 调度统计, 回执监听: 插件在 space.action 挂的页头动作 (#1359); 派活没接成安卓还没有
+                        for (a in actions) when (a.host) {
+                            HOST_DISPATCH_STATS -> TopBarRound(a.icon ?: "chart-column", false, a.title) { stats = true }
+                            HOST_RECEIPT_STATS -> TopBarRound(a.icon ?: "bell-ring", false, a.title) { receipts = true }
+                        }
                         TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }

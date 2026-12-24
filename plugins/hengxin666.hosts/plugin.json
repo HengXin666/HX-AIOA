@@ -1,0 +1,65 @@
+{
+  "id": "hengxin666.hosts",
+  "name": "主机",
+  "summary": "资源下的 主机, 终端, Docker 入口: 主机经探针上报指标; 终端与 Docker 经探针长连, 只给主人。停用后资源下不再显示这三项。",
+  "version": "1.0.0",
+  "icon": "monitor",
+  "category": [
+    "工具"
+  ],
+  "tags": [
+    "主机",
+    "终端",
+    "Docker"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "prompt": "prompt.md",
+  "group": {
+    "title": "主机"
+  },
+  "api": "2",
+  "server": false,
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=1146",
+    "web": ">=700"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "builtWith": {
+    "android": 1146,
+    "web": 700
+  },
+  "contributes": {
+    "mounts": [
+      {
+        "id": "hengxin666.hosts.hosts",
+        "slot": "res.nav",
+        "host": "res.hosts",
+        "title": "主机",
+        "order": 10
+      },
+      {
+        "id": "hengxin666.hosts.term",
+        "slot": "res.nav",
+        "host": "res.term",
+        "title": "终端",
+        "order": 50
+      },
+      {
+        "id": "hengxin666.hosts.docker",
+        "slot": "res.nav",
+        "host": "res.docker",
+        "title": "Docker",
+        "order": 60
+      }
+    ]
+  }
+}

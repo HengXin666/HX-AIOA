@@ -109,6 +109,8 @@ export type Contribution = {
   // mounts: 挂到哪个插槽, 挂哪个界面, 外框摘要与排序
   slot?: SlotId;
   view?: string;
+  // mounts: 宿主原生页 (host-pages.ts HOST_PAGES), 与 view 二选一
+  host?: string;
   summary?: string;
   order?: number;
   // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
@@ -309,7 +311,7 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
         seen.add(cid);
       }
       if (cardOf(p) === "single" && !((raw.permissions as unknown[] | undefined) ?? []).includes(PERM_REPLACE)) return `替换核心扩展点 ${p} 需要权限 ${PERM_REPLACE}`;
-      if (isServerPoint(p) && list.length && raw.server !== true) return `${p} 由服务端插件代码执行, 只有 "server": true 的插件能贡献`;
+      if (isServerPoint(p) && list.some((c) => !hostOnly(p, c)) && raw.server !== true) return `${p} 由服务端插件代码执行, 只有 "server": true 的插件能贡献`;
     }
   }
   if (raw.emits !== undefined && !(strList(raw.emits, EVENT_RE) && (raw.emits as string[]).every((ev) => ev.startsWith(`${id}.`)))) return `emits 的事件名必须以 "${id}." 开头`;
@@ -322,6 +324,9 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   if (net && raw.server !== true) return `${net} 只给带服务端代码的插件 ("server": true)`;
   return tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? mountRefError(raw) ?? budget(raw.budget);
 }
+
+// 只挂宿主原生页的 mounts 不跑插件代码, 只有清单的插件也能声明
+const hostOnly = (p: ExtPoint, c: unknown): boolean => p === MOUNTS_POINT && isObj(c) && c.view === undefined && c.host !== undefined;
 
 /** 面板里的 plugin_view 组件只能指向本插件 contributes.views 声明过的界面。 */
 function viewRefError(raw: Record<string, unknown>): string | null {

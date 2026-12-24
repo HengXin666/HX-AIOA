@@ -40,11 +40,11 @@ import { PAGE_SEG } from "../pview/Slot";
 import { NewProjectAction, ProjectTree, WorkspaceSwitcher } from "./ProjectTree";
 import { Recent } from "./Recent";
 import { AgentWorkItem, BotBoardItem, InboxItem, StatusPair } from "./SidebarFly";
-import { NAV, useNavKeys, type NavItem, type NavSub } from "./nav";
+import { NAV, useNavKeys, useResNav, type NavItem, type NavSub } from "./nav";
 import { Bell } from "../bell/Bell";
 import { UpdatesItem } from "../updates/UpdatesItem";
 import { UPDATES_TITLE } from "../updates/parts";
-import { OP_PAGE_TITLE, type MountNav } from "@hx-aioa/protocol";
+import { OP_PAGE_TITLE } from "@hx-aioa/protocol";
 
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
@@ -63,9 +63,6 @@ type Sub = NavSub & { area: AreaId };
 const SPACE_PREFIX = "space:";
 // 插件挂到 app.page 插槽的独立页面 (#214), 图标由插件清单给 (UI_ICONS)
 const PAGE_PREFIX = "page:";
-// 插件登记的资源页入口 (#1354, 挂载的 nav): 排在写死的哪一项后面
-const RES_PREFIX = "res:";
-const RES_AFTER = "#cf";
 const HIDE_IN_ICON = "group-data-[collapsible=icon]:hidden";
 const ICON_CENTER = "group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!";
 const QUIET_BTN = "rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground";
@@ -143,20 +140,20 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
   const { list: spaces } = useSpaces();
   const shown = spaces.filter((s) => !s.state?.hidden);
   const pages = useMounts("app.page");
-  const resPages = useResNav();
-  // 插件空间的图标存在空间自己的 state.icon, 合进同一张表给 NavIcon 用
+  const resNav = useResNav();
+  // 插件空间的图标存在空间自己的 state.icon, 合进同一张表给 NavIcon 用; 资源子项插件给的图标垫在用户自选的下面
   const icons = useMemo(
     () => ({
+      ...Object.fromEntries(resNav.flatMap((s) => (s.iconName ? [[s.id, s.iconName]] : []))),
       ...base,
       ...Object.fromEntries(shown.flatMap((s) => (spaceIcon(s) ? [[SPACE_PREFIX + s.id, spaceIcon(s)!]] : []))),
       ...Object.fromEntries(pages.flatMap((m) => (m.icon ? [[PAGE_PREFIX + m.id, m.icon]] : []))),
-      ...Object.fromEntries(resPages.flatMap((n) => (n.icon ? [[RES_PREFIX + n.seg, n.icon]] : []))),
     }),
-    [base, shown, pages, resPages],
+    [base, shown, pages, resNav],
   );
   const res = NAV.find((n) => n.area === "res")!;
   const plug = NAV.find((n) => n.area === "plugins")!;
-  const resSubs: Sub[] = withResNav((res.subs ?? []).map((s) => ({ ...s, area: res.area })), resPages, res.area).concat(SERVERS).filter((s) => !s.owner || owner);
+  const resSubs: Sub[] = [...resNav.map((s) => ({ ...s, area: res.area })), SERVERS].filter((s) => !s.owner || owner);
   const plugSubs: Sub[] = [
     ...shown.map((s) => ({ id: SPACE_PREFIX + s.id, label: s.title, icon: LayoutGrid, path: [s.id], area: plug.area })),
     ...pages.map((m) => ({ id: PAGE_PREFIX + m.id, label: m.title, icon: LayoutGrid, path: [PAGE_SEG, m.id], area: plug.area })),
@@ -376,16 +373,4 @@ export function TopBar({ area, onSearch, extra }: { area: AreaId; onSearch: () =
       </Button>
     </header>
   );
-}
-
-/** 资源页入口来自插件挂载 (res.detail 的 nav), 同一个 seg 只列一项; 插件停用就没有。 */
-function useResNav(): MountNav[] {
-  const mounts = useMounts("res.detail");
-  return useMemo(() => [...new Map(mounts.flatMap((m) => (m.nav ? [[m.nav.seg, m.nav] as const] : []))).values()], [mounts]);
-}
-
-function withResNav(fixed: Sub[], navs: MountNav[], area: AreaId): Sub[] {
-  const items: Sub[] = navs.map((n) => ({ id: RES_PREFIX + n.seg, label: n.label, icon: LayoutGrid, path: [n.seg], area }));
-  const at = fixed.findIndex((s) => s.id === RES_AFTER) + 1;
-  return [...fixed.slice(0, at), ...items, ...fixed.slice(at)];
 }
