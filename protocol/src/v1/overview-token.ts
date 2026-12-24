@@ -18,6 +18,8 @@ export type OverviewClaims = {
   grps?: string[];
   // 能连的主机 (Host 头)
   hosts: string[];
+  // 能读令牌事件审计 (含对方 IP) 的接入 id (#1355, hxoad GET /v1/overview/audit); 只有接入主人的令牌带
+  audit?: string[];
   iat: number;
   exp: number;
   jti: string;
