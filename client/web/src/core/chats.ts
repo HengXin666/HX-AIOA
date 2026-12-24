@@ -22,6 +22,7 @@ import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
 import { Outbox } from "./outbox";
+import { pushTail, recentOf } from "./chat-tail";
 import { seenOf, unreadState, type UnreadGap } from "./unread";
 import { inTopic, streamPage, streamPos } from "./topic-model";
 // 表情反应 (#999 片2) 跟着聊天一起订推送, 群聊页还没打开时别人贴的也收得到
@@ -57,6 +58,8 @@ class ChatStore {
   readonly outbox = new Outbox(() => this.bump(), { send: (f) => link.send(f), upload });
   private snap: Snapshot = { chats: [], last: {}, version: 0 };
   private threads = new Map<string, Thread>();
+  // 没有线程的群收到的最近几条 (#17754), 只在内存; 角标与需要我按它数, 不再只看最后一条
+  private tails = new Map<string, Message[]>();
   private etag: string | null = null;
   private head = 0;
   private ready: Promise<void> = Promise.resolve();
@@ -69,6 +72,8 @@ class ChatStore {
 
   snapshot = (): Snapshot => this.snap;
   thread = (channel: string): Thread | undefined => this.threads.get(channel);
+  /** 数角标 / 提醒用的消息: 线程, 或没打开过的群收到的最近几条加最后一条。 */
+  recent = (channel: string): readonly Message[] => recentOf(this.threads.get(channel)?.items, this.tails.get(channel), this.snap.last[channel]);
   meta = (channel: string): ChatMeta | undefined => this.snap.chats.find((c) => c.channel === channel);
 
   attach(): () => void {
@@ -98,6 +103,8 @@ class ChatStore {
     const t = this.threads.get(c.channel);
     const me = currentUser()?.id;
     if (t?.items.length) return unreadState(t.items.map((m) => seenOf(m, me)), read, t.more, t.gap).count;
+    const n = (this.tails.get(c.channel) ?? []).filter((m) => m.seq > read && m.by !== me && !m.deleted).length;
+    if (n) return n;
     const last = this.snap.last[c.channel];
     return last && last.seq > read && last.by !== me ? -1 : 0;
   }
@@ -148,6 +155,7 @@ class ChatStore {
       const lastSeq = got[got.length - 1]!.seq;
       keep = full ? have.filter((m) => m.seq >= first) : have.filter((m) => m.seq > lastSeq);
     }
+    this.tails.delete(channel);
     this.threads.set(channel, { items: mergeSeq(got, keep), loaded: true, more: full, synced: true, cursor: before, ...(after !== undefined && n !== undefined ? { gap: { after, n } } : {}) });
     this.saveThread(channel);
     // 先放开再通知: 画完发现还不满一屏会马上要下一页, 不能拿到这次已经结束的
@@ -210,7 +218,9 @@ class ChatStore {
     const last = { ...this.snap.last };
     for (const ev of r.data?.events ?? []) {
       const g = groupOf(ev);
-      if (g && ev.kind !== "metric" && !ev.deleted && !this.isHidden(ev) && (last[g]?.seq ?? 0) < ev.seq) last[g] = ev;
+      if (!g || ev.kind === "metric" || ev.deleted || this.isHidden(ev) || inTopic(ev) !== undefined) continue;
+      if ((last[g]?.seq ?? 0) < ev.seq) last[g] = ev;
+      if (!this.threads.has(g)) this.tails.set(g, pushTail(this.tails.get(g), ev));
     }
     this.snap = { ...this.snap, last, version: this.snap.version + 1 };
     this.saveList();
@@ -263,7 +273,7 @@ class ChatStore {
       const rest = t.items.filter((m) => m.id !== ev.id);
       this.threads.set(g, { ...t, items: ev.deleted?.mode === "delete" ? rest : mergeSeq([ev], rest) });
       this.saveThread(g);
-    }
+    } else this.tails.set(g, pushTail(this.tails.get(g), ev));
     const last = { ...this.snap.last, [g]: ev.deleted ? this.snap.last[g] : ev };
     const known = this.snap.chats.some((c) => c.channel === g);
     this.snap = { ...this.snap, last, version: this.snap.version + 1 };
@@ -275,6 +285,7 @@ class ChatStore {
   private upsert(chat: ChatMeta, save = true): void {
     if (chat.deleted) {
       this.threads.delete(chat.channel);
+      this.tails.delete(chat.channel);
       return this.publish(this.snap.chats.filter((c) => c.channel !== chat.channel), save);
     }
     const t = this.threads.get(chat.channel);
@@ -354,12 +365,14 @@ class ChatStore {
   private dropThreads(): void {
     for (const ch of this.threads.keys()) void cachePut(this.key(`t:${ch}`), []);
     this.threads.clear();
+    this.tails.clear();
   }
 
   private reset(): void {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     this.threads.clear();
+    this.tails.clear();
     this.hidden.clear();
     this.outbox.clear();
     this.snap = { chats: [], last: {}, version: this.snap.version + 1 };

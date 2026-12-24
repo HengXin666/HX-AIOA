@@ -248,7 +248,7 @@ export function useInbox(): Mail[] {
     const out: Mail[] = [];
     for (const c of list.chats) {
       const last = list.last[c.channel];
-      const msgs = chats.thread(c.channel)?.items ?? (last ? [last] : []);
+      const msgs = chats.recent(c.channel);
       const n = nv.badge(c, msgs).alerts;
       if (n <= 0) continue;
       const key = projectKeyOf(view, c.channel);

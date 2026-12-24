@@ -43,7 +43,7 @@ export function useBell(): BellModel {
     const items = LAYER_KEYS.flatMap((k) => pending(snap.layers[k]));
     const sources: ChatSource[] = list.chats.map((c) => {
       const last = list.last[c.channel];
-      return { chat: c, title: titleOf(c), msgs: chats.thread(c.channel)?.items ?? (last ? [last] : []), preview: last ? textOf(last) : "", ts: last?.ts ?? 0 };
+      return { chat: c, title: titleOf(c), msgs: chats.recent(c.channel), preview: last ? textOf(last) : "", ts: last?.ts ?? 0 };
     });
     const alerts = atMeChats(sources, currentUser()?.id ?? "", (c, msgs) => nv.badge(c, msgs).alerts, mentionsMe);
     return bellModel({ items, waiting: waitingOf(att.waiting), chats: alerts, channelOf: groupOf, taskChannel: snap.taskChannel });
