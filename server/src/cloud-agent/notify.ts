@@ -1,13 +1,14 @@
 import { CLOUD_AGENT_PLUGIN, FN_ICON, type LiveInfo, type MsgCard, type MsgCardState, type NavTarget, type RouteInfo } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { currentNotice, notifyPlugin, pluginNoticeChannel } from "../plugins/sdk/notify";
+import { hintRoute } from "../rules/engine";
 
 const GROUP_TITLE = "云 Agent";
 const SOURCE = { id: "system:cloud-agent", name: GROUP_TITLE, icon: FN_ICON.agent };
 // 回完了要响一下 (走厂商推送与 Web Push); 失败或中断也要让人看到
-export const CLOUD_AGENT_ROUTE: RouteInfo = { action: "push", channels: ["ws", "mipush", "wxpusher", "webpush"], reason: "云 Agent 回复" };
+export const CLOUD_AGENT_ROUTE: RouteInfo = hintRoute("loud", "云 Agent 回复");
 // 旧的盯回复超时只静默入群
-export const CLOUD_AGENT_QUIET_ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "云 Agent 提醒" };
+export const CLOUD_AGENT_QUIET_ROUTE: RouteInfo = hintRoute("quiet", "云 Agent 提醒");
 
 /** 账号自己的通知群: 主人是插件群; 子号是它自己的通知群 (self:), 只有它是成员, 主人的群列表与推送里都没有 (#200)。 */
 export const notifyChannel = (core: Core, uid: string): string => pluginNoticeChannel(core, CLOUD_AGENT_PLUGIN, uid);

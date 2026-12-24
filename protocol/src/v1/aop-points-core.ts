@@ -80,4 +80,15 @@ export const AOP_POINTS_CORE = {
     core: "core:tombstone-text (server/src/recall.ts tombstoneOf, 消息已撤回 / 消息已删除)",
     issue: "#1168",
   },
+  // 权限判定 (H10, #1168 第 3 块): uid 想对资源做 action (room.see 看得到群, ctx.see 外接令牌读得到群, agent.perms 颁发的权限在种类上限里); 非 core 切面只能收紧, 结果与 core 取与 (deny-wins)
+  "perm.check": {
+    run: "server",
+    sync: true,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), owner: ctx("boolean?"), action: ctx("PermAction"), channel: ctx("string?"), scope: ctx("CtxScope?"), kind: ctx("AgentKind?"), perms: ctx("CtxPerm[]?") },
+    output: { allowed: scalar("boolean"), reason: trail("string?") },
+    core: "core:perm (server/src/perm.ts permCore: room.see 主人按 ownerSees, 子号按成员; ctx.see 按 ctxSees; agent.perms 按 permsAllowed)",
+    issue: "#1168",
+  },
 } as const satisfies Record<string, AopPointDef>;

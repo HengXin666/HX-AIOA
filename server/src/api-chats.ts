@@ -55,7 +55,8 @@ import { setupFor } from "./agent-prompt";
 import { guideFor, withGuidePending } from "./agent-sync";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { authorOf, closedRoom, ownerSees, roleIn, seenRoom } from "./room-access";
+import { ownerSeesRoom } from "./perm";
+import { authorOf, closedRoom, roleIn, seenRoom } from "./room-access";
 import { notePoll } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
 import { roomNames } from "./ctx/mention";
@@ -82,14 +83,14 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 export function canRead(core: Core, who: Principal, channel: string): boolean {
   // 主人读得到的就是它群列表里的群: 别的账号自己的通知群与别人之间的单聊不给 (#481)
-  if (who.owner) return ownerSees(core, channel);
+  if (who.owner) return ownerSeesRoom(core, channel);
   // 看得到项目就能读它的群, 不必先加入 (#259)
   if (who.member) return roleIn(core, who, channel) !== null || core.projects.canSeeChat(who.member.user.id, channel);
   return who.key.scopes.includes(READ_SCOPE) && who.key.channels.some((p) => globMatch(p, channel));
 }
 
 /** 读不读得到归在 grp 的事件; null 是不归群的 (指标等), 只有主人读得到。 */
-export const canReadIn = (core: Core, who: Principal, grp: string | null): boolean => (who.owner ? ownerSees(core, grp ?? "") : !!grp && canRead(core, who, grp));
+export const canReadIn = (core: Core, who: Principal, grp: string | null): boolean => (who.owner ? ownerSeesRoom(core, grp ?? "") : !!grp && canRead(core, who, grp));
 
 /** 按 seq / id 拿到的事件读不读得到: 每个按 seq / id 取事件的入口都先过它, 读不到的当不存在 (#485)。 */
 export const canReadEv = (core: Core, who: Principal, ev: Envelope): boolean => canReadIn(core, who, groupOf(ev));

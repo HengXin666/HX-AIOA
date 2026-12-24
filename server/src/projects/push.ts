@@ -1,6 +1,6 @@
 import { CTX_SOURCE_TYPE, DM_PROJECT_ID, NOTIFY_ALL_SETTING, SOURCE_TYPE_USER, domainTarget, notifyOf, pushNotifies, type Envelope, type NotifyMode } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { ownerSees } from "../room-access";
+import { ownerSeesRoom } from "../perm";
 import { groupOf } from "../store";
 import { AGENT_SOURCE_TYPE } from "../bots";
 
@@ -10,7 +10,7 @@ const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURC
 /** 群成员才收推送与能设提醒: 母号看得到全部群, 但群在项目里时要是项目成员。 */
 export function notifyMember(core: Core, grp: string, uid: string): boolean {
   if (uid !== core.users.ownerId()) return !!core.rooms.member(grp, uid);
-  if (!ownerSees(core, grp)) return false;
+  if (!ownerSeesRoom(core, grp)) return false;
   const project = core.projects.projectOf(grp);
   return !project || project === DM_PROJECT_ID || !!core.projects.projectRole(project, uid);
 }

@@ -2,6 +2,7 @@ import { MAX_LIVE_ACTIONS, MAX_LIVE_LABEL, MAX_REMIND_AHEAD_MS, checkLive, check
 import { messageInput } from "../../api-events";
 import type { Core } from "../../core";
 import { tombstoneOf } from "../../recall";
+import { hintRoute } from "../../rules/engine";
 
 /**
  * 插件发到自己通知群的一条消息 (ctx.notify)。
@@ -21,7 +22,7 @@ export type NoticeLook = { group?: string; source?: { id: string; name: string; 
 const WS = "ws";
 // 插件清单没给图标时插件通知的发送者图形 (#859, 协议 SENDER_GLYPH_PREFIX)
 const PLUGIN_ICON = "puzzle";
-export const PLUGIN_NOTICE_ROUTE: RouteInfo = { action: "push", channels: [WS, "mipush", "wxpusher", "webpush"], reason: "插件提醒" };
+export const PLUGIN_NOTICE_ROUTE: RouteInfo = hintRoute("loud", "插件提醒");
 
 /** 宿主校验跳转目标: 形状合法, plugin 目标只能是调用插件自己 (防越权跳进别的插件界面)。 */
 export function checkOpen(plugin: string, raw: unknown): NavTarget {

@@ -10,10 +10,11 @@ import { type Attachment, sendFrame } from "./sockets";
 import { groupOf } from "./store";
 import { joinOnSend } from "./projects/sync";
 import { cardRefOk, mustSee } from "./room-access";
+import { hintRoute } from "./rules/engine";
 import { topicForSend } from "./topic/service";
 
-const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "本人发送" };
-const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "群聊" };
+const ROUTE_SELF: RouteInfo = hintRoute("quiet", "本人发送");
+const ROUTE_ROOM: RouteInfo = hintRoute("room", "群聊");
 const OWNER_WHO: Principal = { owner: true };
 
 /** 长连接上的 send 帧: 人发消息 (子号只能发到自己所在的群, 也只能引用 / 转发 / 合并自己看得到的消息)。 */

@@ -32,7 +32,6 @@ import {
   AGENT_KINDS,
   CTX_PERMS,
   CTX_PERMS_LOG_MAX,
-  permsAllowed,
   type CtxPerm,
   type CtxChatBot,
   type CtxChatBots,
@@ -52,10 +51,11 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { connectTemplates, gatewayOnline, grantMode, grantProfile, grantReconfigure, grantScope, mentionStatus, turnRecord, resolveFace, workCard } from "./grant-points";
+import { connectTemplates, gatewayOnline, grantMode, grantProfile, grantReconfigure, grantScope, mentionStatus, turnRecord, resolveFace, workCard, type GrantPoints } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
-import { authorOf, ownerSees } from "../room-access";
-import { checkTarget, ctxRooms, ctxSees, scopeArg } from "./access";
+import { ctxCanSee, kindPermsOk, ownerSeesRoom } from "../perm";
+import { authorOf } from "../room-access";
+import { checkTarget, ctxRooms, scopeArg } from "./access";
 import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARROWED } from "./constants";
 import { aop } from "../aop/run";
 
@@ -97,6 +97,12 @@ async function roomBotNames(core: Core, channel: string, grants: readonly CtxGra
   return names;
 }
 
+/** 切点 agent.kinds (#1168, H1 H24): core 是协议 AGENT_KINDS 与实例设置 connectFeatured (没设用 FEATURED_PRODUCTS); 在读名单与颁发校验都只经它取种类。 */
+export async function agentKinds(core: Core, uid: string, channel: string): Promise<GrantPoints["agent.kinds"]["out"]> {
+  const settings = await core.config.settings();
+  return aop.run(core, "agent.kinds", { uid, channel }, async () => ({ kinds: AGENT_KINDS, featured: featuredOf(settings[SETTING_CONNECT_FEATURED]) }));
+}
+
 /** 机器人在某群的显示名, 与本群在读列表的 name 一致; channel 为空 (范围令牌的 "已接入") 时不消歧。 */
 export async function botName(core: Core, g: CtxGrant, channel: string): Promise<string> {
   const grants = roomGrants(core, channel, Date.now()).filter((x) => x.id !== g.id && x.joined);
@@ -112,13 +118,13 @@ export async function ctxSource(core: Core, g: CtxGrant, channel: string): Promi
 
 function readerOf(c: ReqCtx, channel: string): string {
   const uid = authorOf(c.core, c.who);
-  const ok = c.who.owner ? ownerSees(c.core, channel) : !!c.who.member && canRead(c.core, c.who, channel);
+  const ok = c.who.owner ? ownerSeesRoom(c.core, channel) : !!c.who.member && canRead(c.core, c.who, channel);
   if (!uid || !ok) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   return uid;
 }
 
 const liveGrants = (core: Core, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid));
-const seeing = (core: Core, live: CtxGrant[], channel: string) => live.filter((g) => ctxSees(core, g, channel));
+const seeing = (core: Core, live: CtxGrant[], channel: string) => live.filter((g) => ctxCanSee(core, g, channel));
 const roomGrants = (core: Core, channel: string, now: number) => seeing(core, liveGrants(core, now), channel);
 // 只有接入成功 (joined) 的令牌占名 (#661): 没接入或接入失败的不挡后来的同名
 const namesIn = (core: Core, live: CtxGrant[], channel: string, exceptKey?: string): string[] =>
@@ -139,8 +145,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
   const names = await roomBotNames(c.core, channel, grants.filter((g) => g.joined));
   const settings = await c.core.config.settings();
-  // 切点 agent.kinds (#1168, H1 H24): core 是协议 AGENT_KINDS 与实例设置 connectFeatured (没设用 FEATURED_PRODUCTS)
-  const { kinds, featured } = await aop.run(c.core, "agent.kinds", { uid, channel }, async () => ({ kinds: AGENT_KINDS, featured: featuredOf(settings[SETTING_CONNECT_FEATURED]) }));
+  const { kinds, featured } = await agentKinds(c.core, uid, channel);
   const now = Date.now();
   // 网关连通 (#861) 各把并行取, 同一网关的探测由插件合并
   const reach = new Map(await Promise.all(grants.filter((g) => g.joined && g.target).map(async (g) => [g.id, (await gatewayOnline(c.core, { grant: g, channel, now }).catch(() => ({}) as { reach?: undefined })).reach] as const)));
@@ -222,7 +227,7 @@ function renamed(core: Core, g: CtxGrant, v: unknown): string {
 /** 在线改权限 (#882): 校验同颁发 (CTX_PERMS, kind 允许集), 过切点 agent.grant.scope; 切点收掉了要的就拒, 不悄悄降成别的。 */
 async function permsArg(core: Core, g: CtxGrant, v: unknown): Promise<CtxPerm[]> {
   const asked = Array.isArray(v) && v.every((x) => typeof x === "string") ? CTX_PERMS.filter((p) => (v as string[]).includes(p)) : [];
-  if (!asked.length || asked.length !== (v as string[]).length || !permsAllowed(g.kind, asked)) throw bad(ERR_CTX_PERMS);
+  if (!asked.length || asked.length !== (v as string[]).length || !kindPermsOk(core, g.uid, g.kind, asked)) throw bad(ERR_CTX_PERMS);
   const out = await grantScope(core, { uid: g.uid, kind: g.kind, ...(g.product ? { product: g.product } : {}), perms: asked, ...(g.mention ? { mention: g.mention } : {}), workspace: g.workspace === true, ...(g.target ? { target: g.target } : {}) });
   if (asked.some((p) => !out.perms.includes(p))) throw bad(ERR_CTX_PERMS_NARROWED);
   return asked;

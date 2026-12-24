@@ -16,6 +16,7 @@ import type { AopJp, AspectMeta } from "../aop/types";
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic";
+export type PermAction = "room.see" | "ctx.see" | "agent.perms";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
@@ -72,6 +73,8 @@ export type GrantPoints = {
   "push.deliver": { in: { uid: string; seq: number; count: number; title: string; body: string; urgent: boolean; channels: DeliveryChannel[] }; out: { via: string[] } };
   "agent.kinds": { in: { uid: string; channel: string }; out: { kinds: Record<AgentKind, AgentKindInfo>; featured: AgentFeatured } };
   "msg.recall": { in: { ev: Envelope; by?: string; mode: DeleteMode; channel?: string }; out: { title: string } };
+  // 权限判定 (H10, #1168 第 3 块, 同步): 非 core 切面只能收紧, 调用方经 server/src/perm.ts 的 permCheck 把结果与 core 取与
+  "perm.check": { in: { uid: string; owner?: boolean; action: PermAction; channel?: string; scope?: CtxScope; kind?: AgentKind; perms?: readonly CtxPerm[] }; out: { allowed: boolean; reason?: string } };
   // Agent 能力 op 的 run 段 (#1042, 契约 op.*.run 在协议 aop-points-op.ts): 外接令牌与群密钥的路由都经 runOp (server/src/aop/op.ts)
   [op: AopOpPoint]: { in: OpRunIn; out: { res: Response } };
   "agent.trigger.deliver": { in: { agent: ChatAgent; channel: string; seq: number; by: string; text: string; title: string; prompt: string }; out: { handled: boolean } };

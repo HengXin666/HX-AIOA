@@ -8,11 +8,12 @@ import { messageInput } from "./api-events";
 import { GET } from "./constants";
 import type { Core, Principal } from "./core";
 import { sayPart } from "./prompts/book";
+import { hintRoute } from "./rules/engine";
 import { agentActions } from "./plugins/api-actions";
 
 // 指令更新通知: 服务端以 "指令更新" 身份发到 Agent 所在的群, 不响铃
 const NOTICE_SOURCE = { id: "system:guide", name: "指令更新", icon: "compass" };
-const NOTICE_ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "指令更新" };
+const NOTICE_ROUTE: RouteInfo = hintRoute("quiet", "指令更新");
 const SWITCHING = 101;
 // 这些接口改的东西会进专属指令 (群资料, Agent, 插件, GitHub 授权, 提示词覆盖)
 const GUIDE_INPUTS = [`${API_V1}/chats/`, `${API_V1}/plugins`, `${API_V1}/plugin-allow`, `${API_V1}/gh/`, PATH_PROMPTS];

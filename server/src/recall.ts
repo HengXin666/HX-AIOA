@@ -14,6 +14,7 @@ import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_NO_RESOUR
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { authorOf, rank, roleIn } from "./room-access";
 import { groupOf } from "./store";
+import { hintRoute } from "./rules/engine";
 import { ApiFail, fail, json } from "./http";
 
 const TEXT_RECALLED = "消息已撤回";
@@ -32,7 +33,7 @@ export function tombstoneOf(ev: Envelope, mode: DeleteMode, now: number, title =
     source: ev.source,
     priority: ev.priority,
     data: { title, severity: "normal" },
-    route: { action: "silent", channels: ["ws"], reason: title },
+    route: hintRoute("quiet", title),
     deleted: { mode, at: now, seq: ev.deleted?.seq ?? ev.seq },
   } as Envelope;
   if (ev.channel) t.channel = ev.channel;
