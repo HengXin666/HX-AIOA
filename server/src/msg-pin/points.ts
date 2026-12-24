@@ -1,6 +1,6 @@
 import { type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, POINT_MSG_PIN_ALLOW, POINT_MSG_PIN_LIST } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { run } from "../ctx/grant-points";
+import { aop } from "../aop/run";
 import { errCtxPermMissing } from "../ctx/constants";
 import { rank } from "../room-access";
 
@@ -19,6 +19,6 @@ export const pinAllowCore = async (x: MsgPinAllowIn): Promise<MsgPinAllowOut> =>
 /** 切点 msg.pin.list 的 core: 原样给。 */
 export const pinListCore = async (x: { pins: MsgPin[] }): Promise<{ pins: MsgPin[] }> => ({ pins: x.pins });
 
-export const pinAllow = (core: Core, x: MsgPinAllowIn) => run(core, POINT_MSG_PIN_ALLOW, x, pinAllowCore);
+export const pinAllow = (core: Core, x: MsgPinAllowIn) => aop.run(core, POINT_MSG_PIN_ALLOW, x, pinAllowCore);
 
-export const pinList = (core: Core, x: { room: string; viewer: string; pins: MsgPin[] }) => run(core, POINT_MSG_PIN_LIST, x, pinListCore);
+export const pinList = (core: Core, x: { room: string; viewer: string; pins: MsgPin[] }) => aop.run(core, POINT_MSG_PIN_LIST, x, pinListCore);

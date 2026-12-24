@@ -1,7 +1,8 @@
 import { FLOW_CHANGES, FLOW_KINDS, FLOW_OTHER, FLOW_OUTPUT_MAX, FLOW_PASS, FLOW_SOURCE_TYPE, FLOW_STEPS_MAX, FLOW_THEN, ctxMention, flowNext, flowRunOpen, flowSpec, flowTriggerNode, renderFlowText, type Envelope, type Flow, type FlowConfirm, type FlowConfirmState, type FlowNode, type FlowRun, type FlowRunState, type FlowStep, type FlowTriggerInfo } from "@hx-aioa/protocol";
 import { isBotSource, senderUid } from "../bots";
 import type { Core } from "../core";
-import { grantMode, run, type GrantPoints } from "../ctx/grant-points";
+import { grantMode, type GrantPoints } from "../ctx/grant-points";
+import { aop } from "../aop/run";
 import { botName } from "../ctx/mention";
 import { TURN_KEY, turnOutput } from "../ctx/supplement";
 import { legacyText } from "../legacy";
@@ -119,7 +120,7 @@ async function advance(core: Core, flow: Flow, start: FlowRun, from: string, exi
 
 /** 切点 workflow.run.start: core 同一工作流同时只跑一次, 记运行, 从触发往下推进到第一个要等的地方。 */
 export const startFlow = (core: Core, x: In<typeof FLOW_RUN_START>) =>
-  run(core, FLOW_RUN_START, x, async ({ flow, trigger, now }) => {
+  aop.run(core, FLOW_RUN_START, x, async ({ flow, trigger, now }) => {
     const store = core.flows;
     if (!store) return { error: ERR_FLOW_STORE };
     if (store.openRun(flow.id)) return { error: ERR_FLOW_BUSY };
@@ -134,7 +135,7 @@ export const startFlow = (core: Core, x: In<typeof FLOW_RUN_START>) =>
 
 /** 切点 workflow.step.dispatch: core 以 "工作流 <名字>" 的身份在群里 @ 那个桥接云 Agent 带上提示词, 之后走现有桥接转发与回合卡; 回 @ 那条的 seq。 */
 export const dispatchStep = (core: Core, x: In<typeof FLOW_STEP_DISPATCH>) =>
-  run(core, FLOW_STEP_DISPATCH, x, async ({ run: r, flow, node, agent, text, session }) => {
+  aop.run(core, FLOW_STEP_DISPATCH, x, async ({ run: r, flow, node, agent, text, session }) => {
     const g = agent ? core.ctx.store.grant(agent) : null;
     if (!g) return { error: agent ? ERR_FLOW_AGENT_GONE : ERR_FLOW_NO_AGENT };
     if (g.expires <= Date.now() || !new CtxReader(core, g).sees(flow.channel) || (await grantMode(core, g)).mode !== "bridge") return { error: ERR_FLOW_AGENT_GONE };
@@ -143,7 +144,7 @@ export const dispatchStep = (core: Core, x: In<typeof FLOW_STEP_DISPATCH>) =>
   });
 
 /** 切点 workflow.step.done: core 回合正常落定且有回复才算做完, 输出是最后一条回复 (截到上限)。 */
-export const doneStep = (core: Core, x: In<typeof FLOW_STEP_DONE>) => run(core, FLOW_STEP_DONE, x, async ({ state, text }) => ({ ok: state === "done" && !!text.trim(), output: text.slice(0, FLOW_OUTPUT_MAX) }));
+export const doneStep = (core: Core, x: In<typeof FLOW_STEP_DONE>) => aop.run(core, FLOW_STEP_DONE, x, async ({ state, text }) => ({ ok: state === "done" && !!text.trim(), output: text.slice(0, FLOW_OUTPUT_MAX) }));
 
 /** 桥接回合落定 (CtxService 定稿, 出错, 转发失败) 时调: 群里第 seq 条是哪次运行在等的 Agent 步骤, 认领后推进; 重复的落定认领不到, 什么也不做; 出错不往外抛。 */
 export async function flowSettled(core: Core, b: { gid: string; seq: number }, state: "done" | "error"): Promise<void> {

@@ -1,6 +1,6 @@
 import { ctxScopeTopic, ctxTopicReachCore, type CtxGrant, type Envelope } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { run } from "./grant-points";
+import { aop } from "../aop/run";
 
 // 议题范围 (#844): 读者能读的议题 (各带开议题时收进来的 seq) 与能不能读群流
 export type TopicReach = { topics: Map<number, Set<number>>; stream: boolean };
@@ -26,7 +26,7 @@ export async function topicReach(core: Core, g: CtxGrant): Promise<TopicReach | 
   if (id === undefined || g.scope.kind !== "room") return null;
   const topic = core.chats.topics.get(id);
   if (!topic || topic.room !== g.scope.channel) return { topics: new Map(), stream: false };
-  const out = await run(core, "agent.topic.reach", { grant: g, topic }, async (x) => ctxTopicReachCore(x.topic.id));
+  const out = await aop.run(core, "agent.topic.reach", { grant: g, topic }, async (x) => ctxTopicReachCore(x.topic.id));
   return reachOf(core, g.scope.channel, out.topics, out.stream);
 }
 

@@ -19,7 +19,7 @@ import { canReadEv } from "./api-chats";
 import { originOf } from "./api-events";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE, GET, PUT } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { run } from "./ctx/grant-points";
+import { aop } from "./aop/run";
 import { errCtxPermMissing } from "./ctx/constants";
 import { ctxSource } from "./ctx/mention";
 import { gone, guardedReader, roomDenied } from "./ctx/read";
@@ -74,7 +74,7 @@ async function applyAs(core: Core, ev: Envelope, grp: string, raw: unknown, on: 
   if (!emoji) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_EMOJI);
   const user = await userOf();
   if (!user) throw new ApiFail(403, CODE_FORBIDDEN, ERR_NOT_MEMBER);
-  const out = await run(core, POINT, { room: grp, seq, user, emoji, on }, reactionCore);
+  const out = await aop.run(core, POINT, { room: grp, seq, user, emoji, on }, reactionCore);
   const final = out.skip ? null : reactionEmoji(out.emoji ?? emoji);
   if (!final) return { seq, reactions: ev.reactions ?? [] };
   if (on && reactionFull(ev.reactions, final)) throw new ApiFail(400, CODE_BAD_REQUEST, `一条消息最多 ${REACTION_KINDS_MAX} 种表情`);

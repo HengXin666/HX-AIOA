@@ -28,7 +28,7 @@ import { canRead } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, MEMO_GROUP, POST } from "../constants";
 import { type Core, type Principal, type ReqCtx, ROOM, type Route, route } from "../core";
 import { errCtxPermMissing } from "../ctx/constants";
-import { run } from "../ctx/grant-points";
+import { aop } from "../aop/run";
 import { guardedReader, noteRead, roomDenied } from "../ctx/read";
 import type { CtxReq } from "../ctx/route";
 import { topicReach } from "../ctx/topic-scope";
@@ -230,7 +230,7 @@ async function ctxCreate(c: CtxReq): Promise<Response> {
   if (!new CtxReader(core, g, undefined, await topicReach(core, g)).sees(room)) throw roomDenied();
   const meta = metaOf(b);
   if (meta instanceof Response) return meta;
-  const out = await run(core, POINT_FILE_UPLOAD, { grant: g, room, ...meta }, uploadCore);
+  const out = await aop.run(core, POINT_FILE_UPLOAD, { grant: g, room, ...meta }, uploadCore);
   if (out.skip) return fail(403, out.reason || ERR_FORBIDDEN, CODE_FORBIDDEN);
   return register(core, room, ctxSourceId(g.id), meta);
 }
@@ -264,7 +264,7 @@ async function ctxLink(c: CtxReq): Promise<Response> {
   if (!at && (!rd.sees(room) || rd.topicsOnly)) throw roomDenied();
   noteRead(rd, room, WHAT_FILE);
   const file: FileRef = { id: row.id, name: row.name, size: row.size, mime: row.mime };
-  const out = await run(core, POINT_FILE_READ, { grant: g, room, file, ...(seq !== undefined ? { seq } : {}) }, readCore);
+  const out = await aop.run(core, POINT_FILE_READ, { grant: g, room, file, ...(seq !== undefined ? { seq } : {}) }, readCore);
   if (out.skip) return fail(403, out.reason || ERR_FORBIDDEN, CODE_FORBIDDEN);
   return signed(core, row, false, (l) => ({ url: l.url, expires: l.expires, name: row.name, mime: row.mime, size: row.size }) satisfies CtxFileLink);
 }

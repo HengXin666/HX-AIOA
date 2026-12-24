@@ -39,6 +39,13 @@ const tree = mem({
   "plugins/index.json": JSON.stringify({ plugins: [{ id: "hengxin666.todo", manifest: { shares: [{ type: "area" }], contributes: { views: [{ id: "v" }] } } }] }),
 });
 
+// 登记表按域拆在 aop-points-*.ts (#1168): aop.ts 只展开合并, 键从拆出的块里数
+const parts = mem({
+  "protocol/src/v1/aop.ts": "export const AOP_POINTS = { ...AOP_POINTS_A } as const;\n",
+  "protocol/src/v1/aop-points-a.ts": 'export const AOP_POINTS_A = {\n  "agent.a.b": {},\n  "agent.c.d": {\n    run: "server",\n  },\n};\n',
+  "server/src/ctx/grant-points.ts": GRANT_SRC,
+});
+
 export function selfTest() {
   const agent = agentMetrics(tree);
   const aop = aopMetrics(tree).metrics;
@@ -59,6 +66,7 @@ export function selfTest() {
     ["种类分支: 本机删除的 local 不算, 看得到种类的文件算, 安卓 main 算", agent.kindBranches.value === 2 && agent.kindBranches.byPart.android === 1],
     ["没有 AgentAdapter 时为 0", agent.adapterRegistry.value === 0],
     ["登记表只认第一层键, 嵌套与注释不算", topKeys(AOP_SRC).join() === "agent.a.b,push.decide"],
+    ["拆出去的登记表块也算契约", ((m) => m.points.value === 2 && m.contracted.value === 2 && !m.contracted.missing.length)(aopMetrics(parts).metrics)],
     ["切点并集与契约数", aop.points.value === 3 && aop.contracted.value === 2 && aop.contracted.missing.join() === "agent.c.d"],
     ["核心切点: 第 4 节 P1-P4 加第 8 节 ui.*, 已登记的不算", corePoints(DESIGN).join() === "push.decide,sched.tick,ui.msg.actions"],
     ["核心切点在代码里出现才算已迁", aop.coreMigrated.value === 1 && aop.coreMigrated.items[0] === "push.decide"],

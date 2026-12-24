@@ -8,7 +8,7 @@ import { gone, guardedReader, noteRead, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
 import { topicReach } from "./topic-scope";
-import { run } from "./grant-points";
+import { aop } from "../aop/run";
 
 // 外接令牌的议题接口 (#830, docs/api/topics.md): 范围覆盖本群就能列和读 (过 agent.read.guard), 开, 改, 结过切点 agent.topic.write (#862)
 const WHAT_TOPIC = "读议题";
@@ -21,7 +21,7 @@ async function writer(c: CtxReq, room: string, op: TopicWriteOp, t?: Topic, patc
   const me = ctxSourceId(c.grant.id);
   const mine = !!t && !!topicPage(c.core, t, Number.MAX_SAFE_INTEGER, 1, me).topic.mine;
   const x = { grant: c.grant, room, op, mine, ...(t ? { topic: t } : {}), ...(patch ? { patch } : {}) };
-  const out = await run(c.core, "agent.topic.write", x, async (y) => ({ allow: ctxTopicWriteCore({ perms: y.grant.perms, op: y.op, mine: y.mine, ...(y.patch ? { patch: y.patch } : {}) }) }));
+  const out = await aop.run(c.core, "agent.topic.write", x, async (y) => ({ allow: ctxTopicWriteCore({ perms: y.grant.perms, op: y.op, mine: y.mine, ...(y.patch ? { patch: y.patch } : {}) }) }));
   if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
   return { by: me, name: c.grant.name };
 }

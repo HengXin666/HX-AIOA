@@ -3,7 +3,7 @@ import { canReadEv } from "./api-chats";
 import { originOf } from "./api-events";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NO_RESOURCE, ERR_TOO_LONG, MAX_TEXT_LENGTH, PUT } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
-import { run } from "./ctx/grant-points";
+import { aop } from "./aop/run";
 import { errCtxPermMissing } from "./ctx/constants";
 import { gone, roomDenied } from "./ctx/read";
 import type { CtxReq } from "./ctx/route";
@@ -42,7 +42,7 @@ async function editAs(core: Core, ev: Envelope, grp: string, raw: unknown, edito
   if (ev.deleted || ev.kind !== "event") throw new ApiFail(400, CODE_BAD_REQUEST, ERR_EDIT_KIND);
   const text = textIn(raw);
   const old = legacyText(ev);
-  const out = await run(core, POINT_MESSAGE_EDIT, { room: grp, seq: ev.seq, editor: editor.id, author: editor.author, old, text }, editCore);
+  const out = await aop.run(core, POINT_MESSAGE_EDIT, { room: grp, seq: ev.seq, editor: editor.id, author: editor.author, old, text }, editCore);
   if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, ERR_EDIT_DENIED);
   const final = textIn({ text: out.text ?? text });
   if (final === old) return ev;

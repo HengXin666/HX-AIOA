@@ -5,7 +5,7 @@ import { ApiFail, json, readJson } from "../http";
 import { syncTodos } from "../plugins/api-todos";
 import { todoSvc } from "../plugins/todo-svc";
 import { errCtxPermMissing } from "./constants";
-import { run } from "./grant-points";
+import { aop } from "../aop/run";
 import { bad } from "./read";
 import type { CtxReq } from "./route";
 
@@ -27,7 +27,7 @@ export async function boardRead(c: CtxReq): Promise<Response> {
   need(c.grant, "read");
   const all = board(c.core, c.grant);
   const items = c.url.searchParams.has(BOARD_MINE_Q) ? all.filter((x) => x.mine) : all;
-  const out = await run(c.core, "todo.board.read", { grant: c.grant, items }, async (x) => ({ items: x.items }));
+  const out = await aop.run(c.core, "todo.board.read", { grant: c.grant, items }, async (x) => ({ items: x.items }));
   return json({ items: out.items } satisfies BoardList);
 }
 
@@ -66,7 +66,7 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
     parsed.push(stamp(c.grant, p));
   }
   const todos = store(c.core, c.grant);
-  const out = await run(c.core, "todo.board.write", { grant: c.grant, inputs: parsed }, async (x) => ({ inputs: x.inputs }));
+  const out = await aop.run(c.core, "todo.board.write", { grant: c.grant, inputs: parsed }, async (x) => ({ inputs: x.inputs }));
   if (out.deny) throw new ApiFail(403, CODE_FORBIDDEN, out.deny);
   const own = boardTodoId(c.grant.id, "");
   if (out.inputs.some((x) => !x.id.startsWith(own))) throw new ApiFail(403, CODE_FORBIDDEN, "只能写自己那组");

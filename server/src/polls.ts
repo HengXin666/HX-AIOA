@@ -1,7 +1,7 @@
 import { applyVote, type Envelope, FRAME_POLL, newPoll, parsePollCreate, PATH_CTX_EVENT_POLL, PATH_CTX_POLLS, type Poll, pollChoices, type PollFrame, type PollReply, pollText, type ReactionUser } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, GET, POST, PUT } from "./constants";
 import type { Core } from "./core";
-import { run } from "./ctx/grant-points";
+import { aop } from "./aop/run";
 import { errCtxPermMissing } from "./ctx/constants";
 import { ctxSource } from "./ctx/mention";
 import { bad, gone, guardedReader, roomDenied } from "./ctx/read";
@@ -40,7 +40,7 @@ async function create(c: CtxReq): Promise<Response> {
   if (typeof req === "string") throw bad(req);
   if (!new CtxReader(c.core, c.grant, undefined, await topicReach(c.core, c.grant)).sees(req.room)) throw roomDenied();
   const user = await voter(c, req.room);
-  const out = await run(c.core, CREATE, { room: req.room, user, question: req.question, options: req.options, multi: req.multi }, pollCreateCore);
+  const out = await aop.run(c.core, CREATE, { room: req.room, user, question: req.question, options: req.options, multi: req.multi }, pollCreateCore);
   if (out.skip) throw new ApiFail(403, CODE_FORBIDDEN, ERR_SKIPPED);
   // 切面改过的问题与选项再按边界规则核一遍
   const fin = parsePollCreate({ ...req, question: out.question ?? req.question, options: out.options ?? req.options, multi: out.multi ?? req.multi });
@@ -71,7 +71,7 @@ async function cast(c: CtxReq): Promise<Response> {
   const choices = pollChoices(await readJson(c.req), poll);
   if (typeof choices === "string") throw bad(choices);
   const user = await voter(c, grp);
-  const out = await run(core, CAST, { room: grp, seq, user, choices }, pollCastCore);
+  const out = await aop.run(core, CAST, { room: grp, seq, user, choices }, pollCastCore);
   if (out.skip) throw new ApiFail(403, CODE_FORBIDDEN, ERR_SKIPPED);
   const fin = out.choices ? pollChoices({ choices: out.choices }, poll) : choices;
   if (typeof fin === "string") throw bad(fin);

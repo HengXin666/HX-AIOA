@@ -1,7 +1,7 @@
 import { ACTIONS_POINT, PATH_PLUGIN_ACTION, PATH_PLUGIN_ACTIONS, actionName, callParams, inputOf, type ActionCall, type PluginActionInfo, type PluginActionList } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST } from "../constants";
 import { allowed, type Core, type ReqCtx, ROOM, type Route, route } from "../core";
-import { run } from "../ctx/grant-points";
+import { aop } from "../aop/run";
 import { ApiFail, json, pathParam, readJson } from "../http";
 import { effective, pluginParam } from "./allow-common";
 import { extWritable } from "./ext";
@@ -86,7 +86,7 @@ export async function runAction(c: ReqCtx, plugin: string, name: string, args: R
   if (!e || !usable(c, e)) throw new ApiFail(404, CODE_NOT_FOUND, "没有这个动作, 或插件没启用");
   if (e.write && readOnly(c)) throw new ApiFail(403, CODE_FORBIDDEN, "这把密钥只读");
   const action = actionName(plugin, e.id);
-  return run(c.core, "plugin.action.run", { uid, plugin, action, write: e.write === true, args }, async (x) =>
+  return aop.run(c.core, "plugin.action.run", { uid, plugin, action, write: e.write === true, args }, async (x) =>
     e.call ? viaRoute(c, x.plugin, e.call, x.args) : { status: 200, body: await c.core.l2a.action(x.plugin, x.action, x.uid, x.args, c) },
   );
 }

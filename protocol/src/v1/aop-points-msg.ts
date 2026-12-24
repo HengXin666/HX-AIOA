@@ -1,0 +1,247 @@
+// 切点契约登记表的一段 (#578 #1168): 消息与群内操作 (表情, 投票, 编辑, 置顶, 机器人), 外接令牌的文件, 消息流, 看板, 议题范围, CF 计量; 由 aop.ts 合并成 AOP_POINTS
+import { ctx, list, scalar, REACH_DEPLOY, REACH_ROOM, type AopPointDef } from "./aop-def";
+
+export const AOP_POINTS_MSG = {
+  // 消息表情反应 (#999 片1): 贴或取消前过一遍, 可换表情或拦下; user 是贴的人 (账号或 Agent 来源); core: 在 server/src/reactions.ts
+  "message.reaction.set": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "user.id", reach: REACH_ROOM,
+    input: { room: ctx("string"), seq: ctx("number"), user: ctx("ReactionUser"), emoji: scalar("string"), on: ctx("boolean") },
+    output: { skip: scalar("boolean?"), emoji: scalar("string?") },
+    core: "core:reaction-pass (server/src/reactions.ts, 协议 applyReaction)",
+    issue: "#999",
+  },
+  // 外接令牌传文件 (#1033 片3): 登记前过一遍, 可拦下 (reason 是给 Agent 看的原因); 判 send 权限与群在范围里在接口边界; core: 在 server/src/files/api.ts
+  "agent.file.upload": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), name: scalar("string"), size: scalar("number"), mime: scalar("string") },
+    output: { skip: scalar("boolean?"), reason: scalar("string?") },
+    core: "core:file-upload-pass (server/src/files/api.ts)",
+    issue: "#1033",
+  },
+  // 外接令牌取文件 (#1047): 换短时地址前过一遍, 可拦下 (reason 是给 Agent 看的原因); 判 read 权限与群读得到在接口边界; seq 是带这个文件的消息; core: 在 server/src/files/api.ts
+  "agent.file.read": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), file: ctx("FileRef"), seq: scalar("number?") },
+    output: { skip: scalar("boolean?"), reason: scalar("string?") },
+    core: "core:file-read-pass (server/src/files/api.ts)",
+    issue: "#1047",
+  },
+  // 投票发起 (#1033 片8): 发进群前过一遍, 可改问题与选项或拦下; user 是发起人 (Agent 来源); core: 在 server/src/polls.ts
+  "message.poll.create": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "user.id", reach: REACH_ROOM,
+    input: { room: ctx("string"), user: ctx("ReactionUser"), question: scalar("string"), options: list("string[]"), multi: scalar("boolean") },
+    output: { skip: scalar("boolean?"), question: scalar("string?"), options: list("string[]?"), multi: scalar("boolean?") },
+    core: "core:poll-create-pass (server/src/polls.ts, 协议 parsePollCreate)",
+    issue: "#1033",
+  },
+  // 投票 (#1033 片8): 记票前过一遍, 可改选项或拦下; choices 是选项下标, 空为撤回; core: 在 server/src/polls.ts
+  "message.poll.cast": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "user.id", reach: REACH_ROOM,
+    input: { room: ctx("string"), seq: ctx("number"), user: ctx("ReactionUser"), choices: list("number[]") },
+    output: { skip: scalar("boolean?"), choices: list("number[]?") },
+    core: "core:poll-cast-pass (server/src/polls.ts, 协议 applyVote)",
+    issue: "#1033",
+  },
+  // 消息编辑 (#1033 片6): 改正文前过一遍; editor 是改的人 (账号或 Agent 来源), author 是 core 判的 "这条是他发的", allow 为假时 403, text 可换正文; core: 在 server/src/edit.ts
+  "message.edit": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "editor", reach: REACH_ROOM,
+    input: { room: ctx("string"), seq: ctx("number"), editor: ctx("string"), author: ctx("boolean"), old: ctx("string"), text: scalar("string") },
+    output: { allow: scalar("boolean"), text: scalar("string?") },
+    core: "core:edit-own (server/src/edit.ts, 只放行作者)",
+    issue: "#1033",
+  },
+  // 群内消息置顶 (#1033 片7): 谁能置顶 / 取消; role 是置顶人在群里的身份 (外接令牌按颁发人), via 是账号 / key / 外接令牌; core: 群主与管理员可以, 外接令牌还要 send
+  "msg.pin.allow": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "actor.id", reach: REACH_ROOM,
+    input: { room: ctx("string"), seq: ctx("number"), actor: ctx("MsgPinUser"), role: ctx("RoomRole?"), via: ctx("MsgPinVia"), perms: list("string[]"), on: ctx("boolean") },
+    output: { allow: scalar("boolean"), reason: scalar("string?") },
+    core: "core:pin-by-admin (server/src/msg-pin/points.ts)",
+    issue: "#1033",
+  },
+  // 列出群里置顶的消息: viewer 是看的人 (账号 id 或 ctx:<令牌 id>), 空串是推给全群的 msg_pins 帧; core: 原样给, 插件可过滤或重排
+  "msg.pin.list": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "viewer", reach: REACH_ROOM,
+    input: { room: ctx("string"), viewer: ctx("string"), pins: list("MsgPin[]") },
+    output: { pins: list("MsgPin[]") },
+    core: "core:pin-list-pass (server/src/msg-pin/points.ts)",
+    issue: "#1033",
+  },
+  // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
+  "bot.send": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "bot.userId", reach: REACH_ROOM,
+    input: { bot: ctx("SourceInfo"), chat: ctx("string"), payload: scalar("PushBotPayload") },
+    output: { id: scalar("string"), seq: scalar("number?") },
+    core: "core:push-bot-send (server/src/push-bot/points.ts)",
+    issue: "#718",
+  },
+  // 全局消息流订阅 (#1033 片1): 外接令牌开流时过一遍, 可收窄过滤或拒绝; core: 指定的群都要在令牌可读范围内, 否则拒绝 (不越 scope); 可见性仍由服务端先判, 切面放不宽
+  "ctx.stream.subscribe": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), filter: scalar("CtxStreamFilter"), rooms: ctx("string[]"), via: ctx("\"ws\" | \"poll\"") },
+    output: { filter: scalar("CtxStreamFilter"), deny: scalar("string?") },
+    core: "core:stream-scope (server/src/ctx/stream.ts)",
+    issue: "#1033",
+  },
+  // 全局消息流每条送不送 (#1033 片1): 已过令牌可见性 (范围, 议题, 过滤器) 的消息才进来; core: 按订阅条件判 (协议 ctxStreamMatches), 切面可改事件或拦下
+  "ctx.stream.match": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), filter: ctx("CtxStreamFilter"), event: scalar("CtxStreamEvent") },
+    output: { deliver: scalar("boolean"), event: scalar("CtxStreamEvent?") },
+    core: "core:stream-match (protocol ctxStreamMatches)",
+    issue: "#1033",
+  },
+  // 操作状态帧送不送 (#1053): 桥接派活状态迁移 (forwarded / switching / delivered / done / failed) 推给能读那个群的流订阅, 只在内存不落库; core: 按订阅条件判 (协议 ctxOpMatches), 切面可改帧 (换说法, 补额度) 或拦下
+  "ctx.stream.op": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), filter: ctx("CtxStreamFilter"), op: scalar("CtxOpState") },
+    output: { deliver: scalar("boolean"), op: scalar("CtxOpState?") },
+    core: "core:stream-op (protocol ctxOpMatches)",
+    issue: "#1053",
+  },
+  // 直连 ask 回复到帧送不送 (#1169): 网关回调或跟进落定时推给发起这次 ask 的令牌的流订阅, 只在内存不落库; core: 同一颁发人, 有 dispatch, 是发起的令牌, 订阅条件按协议 ctxAskMatches; 切面可改帧或拦下
+  "ctx.stream.ask": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), filter: ctx("CtxStreamFilter"), uid: ctx("string"), origin: ctx("string?"), reply: scalar("CtxAskReply") },
+    output: { deliver: scalar("boolean"), reply: scalar("CtxAskReply?") },
+    core: "core:stream-ask (server/src/ctx/stream.ts, protocol ctxAskMatches)",
+    issue: "#1169",
+  },
+  // 按群调度统计 (#1159): 近 3 天群里 @ 网关 Agent 的派活, 完成, 失败, 超时, 在跑; core: 一条只走两个部分索引的 SQL 读时算, 插件可改口径或加列
+  "dispatch.stats.read": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), since: scalar("number"), now: scalar("number") },
+    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), rooms: list("DispatchStatsRoom[]") },
+    core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
+    issue: "#1159",
+  },
+  // 任务看板读 (#1062): 外接令牌读颁发人的看板, items 是各派活方的活; core: 原样给 (要 read 权限, 服务端先判), 插件可过滤或改写
+  "todo.board.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), items: list("BoardItem[]") },
+    output: { items: list("BoardItem[]") },
+    core: "core:board-pass (server/src/ctx/board.ts)",
+    issue: "#1062",
+  },
+  // 任务看板写 (#1062): 外接令牌写自己那组, inputs 已盖上派活方与行前缀; core: 原样写 (要 send 权限, 不给删), 插件可改入参或 deny 拦下
+  "todo.board.write": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), inputs: list("TodoInput[]") },
+    output: { inputs: list("TodoInput[]"), deny: scalar("string?") },
+    core: "core:board-own-group (server/src/ctx/board.ts)",
+    issue: "#1062",
+  },
+  // 外接令牌读 CF 计量 (#1106): 当天 (prev 为前一天) 的全账号用量与 Hub 的 SQL 计量; core: 颁发人账号还在 (能登录读 /cf/sql 的人) 就现取 (用量 10 分钟缓存), 插件可 deny 拦下或删减明细
+  "agent.cf.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), prev: scalar("boolean"), now: scalar("number") },
+    output: { report: scalar("CtxCfReport?"), deny: scalar("string?") },
+    core: "core:cf-issuer-read (server/src/ctx/cf.ts)",
+    issue: "#1106",
+  },
+  // 跨群读防泄漏 (#723): tasks 是这次读为哪些群的任务, rooms 是范围内候选群; 结果放行的群与拦下的原因
+  "agent.read.guard": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), tasks: ctx("string[]"), rooms: ctx("string[]") },
+    output: { rooms: list("string[]"), denied: list("{ room: string; reason: string }[]") },
+    core: "core:read-guard (server/src/ctx/access.ts readGuardCore)",
+    issue: "#723",
+  },
+  // 议题范围 (#844): 只在议题里接入的令牌能读哪些议题, 能不能读群流
+  "agent.topic.reach": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), topic: ctx("Topic") },
+    output: { topics: list("number[]"), stream: scalar("boolean") },
+    core: "core:topic-only (protocol ctxTopicReachCore)",
+    issue: "#844",
+  },
+  // 外接令牌开 / 改 / 结议题 (#862): mine 是议题里有消息 @ 了它
+  "agent.topic.write": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), op: ctx("TopicWriteOp"), topic: ctx("Topic?"), patch: scalar("TopicPatch?"), mine: ctx("boolean") },
+    output: { allow: scalar("boolean") },
+    core: "core:topic-write (protocol ctxTopicWriteCore)",
+    issue: "#862",
+  },
+  // 结议题时议题里的 Agent 删除或回到群里 (#881): issuer 是接入人在操作, owner 是群主
+  "agent.topic.release": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), by: ctx("string"), topic: ctx("number"), action: ctx("TopicAgentRelease"), issuer: ctx("boolean"), owner: ctx("boolean") },
+    output: { allow: scalar("boolean"), reason: scalar("string?") },
+    core: "core:issuer-or-owner (protocol topicReleaseCore)",
+    issue: "#881",
+  },
+  // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core 空
+  "overview.event.forward": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { events: list("OverviewEvent[]") },
+    output: {  },
+    core: "core:none (server/src/ctx/grant-points.ts overviewForward)",
+    issue: "#1115",
+  },
+} as const satisfies Record<string, AopPointDef>;

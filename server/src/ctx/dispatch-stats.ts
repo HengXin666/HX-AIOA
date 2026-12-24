@@ -4,7 +4,7 @@ import { type Core, ROOM, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { roleIn } from "../room-access";
 import { errCtxPermMissing } from "./constants";
-import { run } from "./grant-points";
+import { aop } from "../aop/run";
 import { guardedReader } from "./read";
 import type { CtxReq } from "./route";
 
@@ -23,7 +23,7 @@ async function load(core: Core, x: { uid: string; since: number; now: number }):
 
 /** 先过切点 (插件可改口径或加列), 再按看的人能看哪些群收窄: 切面拿到全量, 出口只给看得到的群。 */
 async function statsFor(core: Core, uid: string, sees: (room: string) => boolean, now = Date.now()): Promise<RoomDispatchStats> {
-  const out = await run(core, "dispatch.stats.read", { uid, since: now - DISPATCH_STATS_WINDOW_MS, now }, (x) => load(core, x));
+  const out = await aop.run(core, "dispatch.stats.read", { uid, since: now - DISPATCH_STATS_WINDOW_MS, now }, (x) => load(core, x));
   return { ...out, rooms: out.rooms.filter((r) => sees(r.room)) };
 }
 

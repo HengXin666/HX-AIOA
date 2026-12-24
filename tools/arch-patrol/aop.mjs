@@ -2,6 +2,8 @@
 import { blockAfter, loc } from "./repo.mjs";
 
 const AOP_FILE = "protocol/src/v1/aop.ts";
+// 登记表按域拆在 aop-points-*.ts (#1168), 每个文件一块 export const AOP_POINTS_<域>
+const AOP_PART = /^protocol\/src\/v1\/aop-points-[\w-]+\.ts$/;
 const GRANT_FILE = "server/src/ctx/grant-points.ts";
 const DESIGN = "docs/design/aop.md";
 const RATCHET = "tools/aop-ratchet.json";
@@ -28,9 +30,20 @@ export function corePoints(md) {
   return [...ids];
 }
 
+/** 拆出去的登记表块里的键: aop-points-*.ts 每个 export const AOP_POINTS_<域> 块。 */
+export function contractParts(repo) {
+  return repo
+    .files("protocol/src/v1/")
+    .filter((f) => AOP_PART.test(f))
+    .flatMap((f) => {
+      const src = repo.code(f);
+      return [...src.matchAll(/export const (AOP_POINTS_\w+)\s*=/g)].flatMap((m) => topKeys(blockAfter(src, m[0])?.text));
+    });
+}
+
 export function aopMetrics(repo) {
   const notes = [];
-  const contract = topKeys(blockAfter(repo.code(AOP_FILE), "export const AOP_POINTS")?.text);
+  const contract = [...new Set([...topKeys(blockAfter(repo.code(AOP_FILE), "export const AOP_POINTS =")?.text), ...contractParts(repo)])];
   const grant = topKeys(blockAfter(repo.code(GRANT_FILE), "export type GrantPoints")?.text);
   const cliHits = repo.grep(repo.files("cli/src/"), /\bconst\s+POINT_\w+\s*=\s*"[a-z][\w.-]+"/);
   const cli = cliHits.map((h) => h.text.match(/"([^"]+)"/)[1]);
@@ -67,9 +80,9 @@ export function aopMetrics(repo) {
   }
   return {
     metrics: {
-      points: { value: all.size || null, how: "协议 AOP_POINTS 键, 服务端 GrantPoints 键, CLI 的 POINT_* 常量取并集", contract: contract.length, server: grant.length, cli: cli.length },
+      points: { value: all.size || null, how: "协议 AOP_POINTS 键 (含 aop-points-*.ts 拆出的块), 服务端 GrantPoints 键, CLI 的 POINT_* 常量取并集", contract: contract.length, server: grant.length, cli: cli.length },
       contracted: { value: all.size ? contract.length : null, ratio: all.size ? +(contract.length / all.size).toFixed(3) : null, how: "并集里在协议 AOP_POINTS 有契约 (subject/input/output/core) 的个数与比例", missing },
-      runCalls: { value: runs.length, how: "server/protocol/web/cli 的 src 去注释后 aop.run( 的调用次数 (现用的最小版 run() 不算)", items: runs.map(loc) },
+      runCalls: { value: runs.length, how: "server/protocol/web/cli 的 src 去注释后 aop.run( 的调用次数", items: runs.map(loc) },
       coreMigrated: core,
       ratchetDirect: ratchet,
     },

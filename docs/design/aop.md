@@ -1,6 +1,6 @@
 # 处处可切面 (AOP): "万物皆插件" 的 "皆" 怎么落地
 
-> 状态: 设计已定 (第 10 节五条已按主人规则 "设计取舍按最符合用户意图的最优解直接做" 落定, 2026-12-11), 未开始实现 · 总议题 #578 · 现状盘点见 [aop/inventory.md](aop/inventory.md)
+> 状态: 设计已定 (第 10 节五条已按主人规则 "设计取舍按最符合用户意图的最优解直接做" 落定, 2026-12-11); P1 切点运行时 `aop.run` 已落地 (#1168, 见第 3.12 节), 服务端切点全部经它调, 登记表 `AOP_POINTS` 覆盖全部切点; 链缓存, 可观测接口与旧扩展点迁移未做 · 总议题 #578 · 现状盘点见 [aop/inventory.md](aop/inventory.md)
 
 ## 0. 主人原话 (2026-12-10)
 
@@ -253,6 +253,15 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 - `agent.kinds` 切点的结果是 `AgentKindInfo[]`, 插件种类经它出现在两端接入窗口; `TOKEN_AGENT_KINDS` `isTokenKind` 改成按 `base` 判
 - 两端解析: 未知的 `x:y` 种类按服务端下发的 `AgentKindInfo` 画 (名字, 说明, 图标), 行为按 `base`; 安卓 `AgentKind` 从 `enum` 改成 `sealed` (`Core(enum)` + `Plugin(id, base)`), Web 同理
 
+### 3.12 已落地: 切点运行时 `aop.run` (#1168)
+
+- 入口 `aop.run(core, point, input, inner)` (`server/src/aop/run.ts`), `inner` 是这个切点的 `core:` 默认实现; 原来 `server/src/ctx/grant-points.ts` 里 "任一账号启用就进链, 按插件 id 排" 的最小版 `run` 已删, 所有调用点改成 `aop.run`
+- 登记表: `protocol/src/v1/aop.ts` 的 `AOP_POINTS` 由按域拆开的 `aop-points-*.ts` 合并 (形状在 `aop-def.ts`), 键与服务端 `GrantPoints` 加 CLI 的 `POINT_*` 一一对上 (单测 `server/test/aop-points.test.ts`, 类型断言 `AopKeysMatch`); 每个切点多两项: `subjectAt` (主体账号 uid 在入参里的点分路径, 如 `grant.uid` `uid` `by`) 与 `reach`
+- 组链 (`server/src/aop/chain.ts`): 主体取得到且是本部署账号时, 链 = 主体启用的切面, 再按 `reach` 加群主 (`room-owner`, 入参有群时) 与部署主人 (`deploy-owner`) 启用的 (这两个都是母号), `agent-issuer` 取 `grant.uid`; 同一插件只排最外那段, 段内按插件 id, 有 `before` / `after` 时拓扑排; 经别的账号进来的切面要在清单声明对得上的 `reach`, 带 `reach` 的 `replace` 不进链。主体取不到 (入参没有 uid, 或不是本部署的账号, 如群密钥的定时巡群) 时退回 "任一账号启用" 的旧行为
+- 模式与合并 (`server/src/aop/merge.ts`): `observe` / `modify` / `around` / `replace` 与 `ctx` / `scalar` / `list` / `trail` 的合并按第 3.1, 3.3 节; `next` 至多跑一次; 第 3.8 节的降级 (next 前出错当它不存在, next 后出错用 next 的结果, `budgetMs` 只算自己的时间并触发 `jp.signal`) 与第 3.4 节的 `claim` 短路约束都在运行时里
+- 插件声明: `defineServerPlugin` 的 `aspectMeta: { "<切点>": { mode, writes, before, after, reach, budgetMs } }`; 没声明的旧切面按 `around`, `writes` 视为入参与结果的全部非 `ctx` 字段, 出错照旧往外抛 (现有插件靠 `ApiFail` 回 403 / 409), 所以现有行为不变; 声明过的切面里明确拦下 (`ApiFail`) 算短路, 同样受 `claim` 约束
+- 还没做的: 内置切点暂未登记 `claim` (群密钥 `ChatAgent.plugin` 是 "由哪个插件安装", 令牌与群密钥的 `plugin` 归属在 P2), `claim` 取不到时不限短路; 契约类型只粗查基本类型与数组; 链按调用现算, 不缓存; `GET /api/v1/aop/points` 未做
+
 ## 4. 服务端切点
 
 第一批登记这些, 覆盖盘点里的 H1 到 H24。"现在" 一列是搬成 `core:` 切面的那段代码
@@ -456,7 +465,7 @@ aspects: {
 - 不让客户端加载插件代码; 插件的皮与操作项只能是声明式
 - 不做通配切点 (按名字或正则补丁任意函数, 如 Vencord): 只认登记过的具名切点, 这样冲突可算, 升级不碎 (#99 调研结论)
 - 不为了切而切: 纯展示的常量 (颜色值以外的间距, 动效时长) 归主题与 Kit, 不单独登记
-- 本 PR 不写切点运行时; 只落门禁与棘轮两个检查脚本
+- P0 那个 PR 不写切点运行时, 只落门禁与棘轮两个检查脚本 (运行时 P1 见第 3.12 节, #1168)
 
 ## 10. 已拍板 (2026-12-11)
 

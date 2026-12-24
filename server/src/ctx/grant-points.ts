@@ -1,4 +1,4 @@
-import { type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxAskReply, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport, type DispatchStats, type RoomDispatchStats } from "@hx-aioa/protocol";
+import { type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport, type DispatchStats, type CtxAskReply, type RoomDispatchStats } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -10,9 +10,11 @@ import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
 import { readGuardCore } from "./access";
 import { reviewArchive } from "../workflow/points";
+import { aop } from "../aop/run";
+import type { AopJp, AspectMeta } from "../aop/types";
 
-// 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
-// 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
+// 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
+// 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
@@ -197,10 +199,11 @@ export type GrantPoint = keyof GrantPoints;
 type In<P extends GrantPoint> = GrantPoints[P]["in"];
 type Out<P extends GrantPoint> = GrantPoints[P]["out"];
 export type Next<P extends GrantPoint> = (input?: In<P>) => Promise<Out<P>>;
-export type Advice<S, P extends GrantPoint> = (svc: S, jp: { point: P; input: In<P> }, next: Next<P>, ctx: PluginContext) => Promise<Out<P>>;
+// jp 里宿主另给 self (插件 id 与启用人), subject (主体账号), signal (超时)
+export type Advice<S, P extends GrantPoint> = (svc: S, jp: { point: P; input: In<P> } & Partial<AopJp>, next: Next<P>, ctx: PluginContext) => Promise<Out<P>>;
 export type GrantAdvices<S> = { [P in GrantPoint]?: Advice<S, P> };
-// 宿主绑好服务与上下文的一层切面
-export type BoundAdvice<P extends GrantPoint> = { plugin: string; run: (input: In<P>, next: Next<P>) => Promise<Out<P>> };
+// 宿主绑好服务与上下文的一层切面; uid 是启用它的账号, via 是经哪种 reach 进的链, seg 是来源段 (0 是主体)
+export type BoundAdvice<P extends GrantPoint> = AspectMeta & { plugin: string; uid?: string; via?: readonly AopReach[]; seg?: number; run: (input: In<P>, next: Next<P>, jp?: AopJp) => Promise<Out<P>> };
 
 const SCOPE = "agent.grant.scope";
 // 选了网关账号的 Hark (#640): 回复由网关回调转进群 (#641), 令牌只读
@@ -251,37 +254,27 @@ const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
 
-export function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
-  // 没有插件宿主的 Core (单测, 工具) 只跑 core:
-  const chain = core.l2a?.aspects(point) ?? [];
-  const at = (i: number, x: In<P>): Promise<Out<P>> => {
-    const a = chain[i];
-    return a ? a.run(x, (y = x) => at(i + 1, y)) : inner(x);
-  };
-  return at(0, input);
-}
-
 /** 颁发前的权限: core: Hark 这类 (sessionViaOf = manual) 只留 MANUAL_PERMS (读, 发), 谁能 @ 记只有我; 接了网关账号的是桥接 (#672), 只留读, 谁能 @ 默认群里所有人; 其余原样。 */
 export const grantScope = (core: Core, x: In<typeof SCOPE>) =>
-  run(core, SCOPE, x, async (y) => {
+  aop.run(core, SCOPE, x, async (y) => {
     if (sessionViaOf(y.product) !== "manual") return { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) };
     const manual = sessionViaOf(y.product, y.target) === "manual";
     return { perms: y.perms.filter((p) => (manual ? MANUAL_PERMS : READ_ONLY).includes(p)), mention: { mode: manual ? "self" : "all" } };
   });
 
 /** 颁发: core: 只落外接令牌。 */
-export const issueGrant = (core: Core, input: In<typeof ISSUE>) => run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));
+export const issueGrant = (core: Core, input: In<typeof ISSUE>) => aop.run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));
 
 /** 吊销的唯一入口 (令牌页, Agent 自己结束, 每天清理, 群信息工作区段): core: 删外接令牌并放掉它的监听。 */
 export async function revokeGrant(core: Core, grant: CtxGrant, cause: GrantCause) {
-  const out = await run(core, REVOKE, { grant, cause }, async (x) => {
+  const out = await aop.run(core, REVOKE, { grant, cause }, async (x) => {
     const revoked = core.ctx.store.revoke(x.grant.uid, x.grant.id);
     if (revoked) core.ctx.revoked(x.grant.id);
     return { revoked };
   });
   // 释放回未使用 (#906): 尽力而为, 不挡吊销; 颁发失败收回 (workspace) 不算释放。动态导入免得与 dispatch.ts 互相引用
   if (out.revoked && cause !== "workspace" && grant.target)
-    await run(core, "ctx.dispatch.unplace", { grant }, async (y) => (await import("./dispatch")).unplaceCore(core)(y)).catch(() => null);
+    await aop.run(core, "ctx.dispatch.unplace", { grant }, async (y) => (await import("./dispatch")).unplaceCore(core)(y)).catch(() => null);
   return out;
 }
 
@@ -292,31 +285,31 @@ export async function pruneGrants(core: Core, now = Date.now()): Promise<number>
   return n + core.ctx.store.prune(now);
 }
 
-export const grantLogins = (core: Core, grant: CtxGrant, token: string) => run(core, LOGIN, { grant, token }, async () => ({ logins: [] }));
+export const grantLogins = (core: Core, grant: CtxGrant, token: string) => aop.run(core, LOGIN, { grant, token }, async () => ({ logins: [] }));
 
 /** 接入链接被读取 (#653): core: 记下第一次读取的时间 (只写一次)。 */
-export const grantOpen = (core: Core, x: In<typeof OPEN>) => run(core, OPEN, x, async (y) => ({ opened: core.ctx.store.open(y.grant, y.now) }));
+export const grantOpen = (core: Core, x: In<typeof OPEN>) => aop.run(core, OPEN, x, async (y) => ({ opened: core.ctx.store.open(y.grant, y.now) }));
 
 /** 接入说明页 (#657): core: 200 出 Markdown 正文, 无效 404; Accept 带 text/html 时同一份正文用纯文本, 不渲染 HTML。 */
 export const setupPage = (core: Core, x: In<typeof PAGE>) =>
-  run(core, PAGE, x, async (y) => ({ status: y.text ? 200 : 404, type: y.accept?.includes("text/html") ? PLAIN : MARKDOWN, body: y.text ? `# ${y.title ?? ""}\n\n${y.text}\n` : PAGE_GONE }));
+  aop.run(core, PAGE, x, async (y) => ({ status: y.text ? 200 : 404, type: y.accept?.includes("text/html") ? PLAIN : MARKDOWN, body: y.text ? `# ${y.title ?? ""}\n\n${y.text}\n` : PAGE_GONE }));
 
 type Defaulted<P extends GrantPoint, K extends keyof In<P>> = Omit<In<P>, K> & Partial<Pick<In<P>, K>>;
 
 /** 派活 (P11 调): core: 没有会话层, 409; 模式默认继续当前会话, 版本默认协议的初始化提示版本。 */
 export const dispatchSession = (core: Core, x: Defaulted<typeof DISPATCH, "mode" | "version" | "now">) =>
-  run(core, DISPATCH, { mode: DISPATCH_MODE_DEFAULT, version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
+  aop.run(core, DISPATCH, { mode: DISPATCH_MODE_DEFAULT, version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
 
 /** 重置会话: core: 没有会话层, 409。 */
 export const resetAgentSession = (core: Core, x: Defaulted<typeof RESET, "version" | "now">) =>
-  run(core, RESET, { version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
+  aop.run(core, RESET, { version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
 
 /** 发到网关: core: 没有接上网关, 409。 */
-export const sendSession = (core: Core, x: In<typeof SEND>) => run(core, SEND, x, conflict(ERR_CTX_NO_GATEWAY));
+export const sendSession = (core: Core, x: In<typeof SEND>) => aop.run(core, SEND, x, conflict(ERR_CTX_NO_GATEWAY));
 
 /** 自动接入: core 经 agent.session.send 发到目标账号的新对话 (标题 "接入 <名称>"), 外接令牌与群密钥同一条路。 */
 export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
-  run(core, DELIVER, x, async ({ uid, name, target: t, prompt }) => {
+  aop.run(core, DELIVER, x, async ({ uid, name, target: t, prompt }) => {
     const out = await sendSession(core, { uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(name), text: prompt });
     return { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   });
@@ -326,89 +319,89 @@ export const deliverFail = (e: unknown) =>
   new ApiFail(e instanceof ApiFail && QUOTA_STATUSES.includes(e.status) ? e.status : 502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
 
 /** 任务模板 (#705): core 原样给入参里的清单。 */
-export const connectTemplates = (core: Core, x: In<typeof TEMPLATES>) => run(core, TEMPLATES, x, async (y) => ({ templates: y.templates }));
+export const connectTemplates = (core: Core, x: In<typeof TEMPLATES>) => aop.run(core, TEMPLATES, x, async (y) => ({ templates: y.templates }));
 
 /** 群里 @ 派活 (P11): core: 不接, 照普通 @ 送达。 */
-export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WORK, x, async () => ({ handled: false }));
+export const dispatchMention = (core: Core, x: In<typeof WORK>) => aop.run(core, WORK, x, async () => ({ handled: false }));
 
 /** 第一次派活的网关目标: core: 不知道。 */
 // core: 接入时选了网关账号 (#640) 就用它; 没选交给插件 (同名匹配)
-export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
+export const sessionTarget = (core: Core, x: In<typeof TARGET>) => aop.run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
 
 /** 网关回复归档进群 (#641): core 不转群 (由管会话的插件 hxoa 找到授权后发); 是评审运行的对话就交给 agent.workflow.verdict (#769)。 */
 export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) =>
-  run(core, ARCHIVE, x, async (y) => {
+  aop.run(core, ARCHIVE, x, async (y) => {
     await reviewArchive(core, y);
     return { sent: 0 };
   });
 
 /** @ 投递状态: id 带 agent: 的是定时巡群 (#752), core 按处理游标算 (api-agent-next pollStatus); 外接令牌 core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
-export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? pollStatus(core, y) : core.ctx.status(y)));
+export const mentionStatus = (core: Core, x: In<typeof STATUS>) => aop.run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? pollStatus(core, y) : core.ctx.status(y)));
 
 /** Agent 模式 (#672): core 按接入方式推断 (协议 ctxAgentMode), 插件可按自己的通道改。 */
 /** 切点 agent.face (#711): core 是协议 agentFace (设的图 > 单独展示的产品 > 兜底)。 */
-export const resolveFace = (core: Core, x: In<typeof FACE>) => run(core, FACE, x, async (y) => agentFace(y));
+export const resolveFace = (core: Core, x: In<typeof FACE>) => aop.run(core, FACE, x, async (y) => agentFace(y));
 
 /** 切点 agent.face.generate: core 按令牌 id 与接入时间出一个二次元头像种子 (协议 animeSeedOf)。 */
-export const generateFace = (core: Core, x: In<typeof FACE_GEN>) => run(core, FACE_GEN, x, async (y) => ({ seed: animeSeedOf(y.grant.id, y.now) }));
+export const generateFace = (core: Core, x: In<typeof FACE_GEN>) => aop.run(core, FACE_GEN, x, async (y) => ({ seed: animeSeedOf(y.grant.id, y.now) }));
 
 /** 切点 agent.grant.profile: core 只有颁发令牌的人 (创建者) 能改名字与头像; 插件可放宽 (如群主) 或收紧。 */
-export const grantProfile = (core: Core, x: In<typeof PROFILE>) => run(core, PROFILE, x, async (y) => ({ editable: y.by === y.grant.uid }));
+export const grantProfile = (core: Core, x: In<typeof PROFILE>) => aop.run(core, PROFILE, x, async (y) => ({ editable: y.by === y.grant.uid }));
 
 /** 桥接重置 (#811): core 由调用方给 (要渲染接入语, 在 grants-api)。 */
-export const resetBridge = (core: Core, x: In<typeof BRIDGE_RESET>, inner: (y: In<typeof BRIDGE_RESET>) => Promise<Out<typeof BRIDGE_RESET>>) => run(core, BRIDGE_RESET, x, inner);
+export const resetBridge = (core: Core, x: In<typeof BRIDGE_RESET>, inner: (y: In<typeof BRIDGE_RESET>) => Promise<Out<typeof BRIDGE_RESET>>) => aop.run(core, BRIDGE_RESET, x, inner);
 
-export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
+export const grantMode = (core: Core, grant: CtxGrant) => aop.run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 
 /** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
-export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, FORWARD, x, (y) => core.ctx.forward(y));
+export const forwardMention = (core: Core, x: In<typeof FORWARD>) => aop.run(core, FORWARD, x, (y) => core.ctx.forward(y));
 
 /** 补充判定 (#778): core 只认人说的, 被引用那条 @ 了它或是它发的。 */
-export const supplementMention = (core: Core, x: In<typeof SUPPLEMENT>) => run(core, SUPPLEMENT, x, async (y) => ({ supplement: y.hop === 0 && (y.ref.mentioned || y.ref.own) }));
+export const supplementMention = (core: Core, x: In<typeof SUPPLEMENT>) => aop.run(core, SUPPLEMENT, x, async (y) => ({ supplement: y.hop === 0 && (y.ref.mentioned || y.ref.own) }));
 
 /** 新 @ 并进还在跑的上一回合 (#827): core 只认人说的, 在跑且之间没重置。 */
-export const mergeTurn = (core: Core, x: In<typeof MERGE>) => run(core, MERGE, x, async (y) => ({ merge: y.hop === 0 && y.running && !y.reset }));
+export const mergeTurn = (core: Core, x: In<typeof MERGE>) => aop.run(core, MERGE, x, async (y) => ({ merge: y.hop === 0 && y.running && !y.reset }));
 
 /** 定时巡群被 @ (#752): core 不接, 照旧等下一轮 next (这条带 mentioned); 云 Agent 插件把接了网关账号的投进它建定时任务的对话。 */
-export const deliverTrigger = (core: Core, x: In<typeof TRIGGER_DELIVER>) => run(core, TRIGGER_DELIVER, x, async () => ({ handled: false }));
+export const deliverTrigger = (core: Core, x: In<typeof TRIGGER_DELIVER>) => aop.run(core, TRIGGER_DELIVER, x, async () => ({ handled: false }));
 
 /** 桥接回发 (#672): core 见 CtxService.reply, 以它的身份发回原群并引用那条 @。 */
-export const replyMention = (core: Core, x: In<typeof REPLY>) => run(core, REPLY, x, (y) => core.ctx.reply(y));
+export const replyMention = (core: Core, x: In<typeof REPLY>) => aop.run(core, REPLY, x, (y) => core.ctx.reply(y));
 
 /** 桥接工作状态 (#681): core 是协议 ctxBridgeWork (没超时的转发是工作中, 刚落定的失败或超时带原因), 插件可换状态或说法。 */
-export const workMention = (core: Core, x: In<typeof BUSY>) => run(core, BUSY, x, async (y) => ctxBridgeWork(y.rows, y.now) ?? {});
+export const workMention = (core: Core, x: In<typeof BUSY>) => aop.run(core, BUSY, x, async (y) => ctxBridgeWork(y.rows, y.now) ?? {});
 
 /** 桥接调度 (#723): core 同群在跑就放行 (话追加进正在跑的回合, 网关会并成一回合 #674); 坑满或前面有别的群排队就排队; 否则放行。 */
 export const bridgeAdmit = (core: Core, x: In<typeof ADMIT>) =>
-  run(core, ADMIT, x, async (y) => ({ admit: y.busy.includes(y.channel) || (y.busy.length < y.slots && (!y.queue.length || y.queue[0] === y.channel)) }));
+  aop.run(core, ADMIT, x, async (y) => ({ admit: y.busy.includes(y.channel) || (y.busy.length < y.slots && (!y.queue.length || y.queue[0] === y.channel)) }));
 
 /** 跨群读 (#723): core 见 access.ts readGuardCore (单群令牌原样; 群主关了读本群的拦; 有任务群时要等于任务群, 或任务群的人都看得到它)。 */
-export const readGuard = (core: Core, x: In<typeof GUARD>) => run(core, GUARD, x, async (y) => readGuardCore(core, y));
+export const readGuard = (core: Core, x: In<typeof GUARD>) => aop.run(core, GUARD, x, async (y) => readGuardCore(core, y));
 
 /** 执行记录 (#712): core 只判权限, 不许看 denied; 许看但没有管会话的插件接时说没有记录 (网关对话由云 Agent 插件取)。 */
-export const turnRecord = (core: Core, x: In<typeof RECORD>) => run(core, RECORD, x, async (y) => (y.allowed ? { items: [], note: TURN_RECORD_NONE } : { denied: true }));
+export const turnRecord = (core: Core, x: In<typeof RECORD>) => aop.run(core, RECORD, x, async (y) => (y.allowed ? { items: [], note: TURN_RECORD_NONE } : { denied: true }));
 
 /** 网关连通 (#861): core 不认识网关, 给空; 云 Agent 插件按最近一次请求或 /health 探测给。 */
-export const gatewayOnline = (core: Core, x: In<typeof ONLINE>) => run(core, ONLINE, x, async () => ({}));
+export const gatewayOnline = (core: Core, x: In<typeof ONLINE>) => aop.run(core, ONLINE, x, async () => ({}));
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
-export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));
+export const cardUpdate = (core: Core, x: In<typeof CARD>) => aop.run(core, CARD, x, async (y) => cardStep(y.card, y.event));
 
 /** 它在本群做什么 (#779): core: 没有卡。 */
-export const workCard = (core: Core, x: In<typeof WORK_CARD>) => run(core, WORK_CARD, x, async () => ({}));
+export const workCard = (core: Core, x: In<typeof WORK_CARD>) => aop.run(core, WORK_CARD, x, async () => ({}));
 
 /** PR 事件: core: 什么也不改。 */
-export const prEvent = (core: Core, x: In<typeof PR>) => run(core, PR, x, async () => ({ cards: 0 }));
+export const prEvent = (core: Core, x: In<typeof PR>) => aop.run(core, PR, x, async () => ({ cards: 0 }));
 
 /** issue 标题: core: 不知道。 */
-export const issueRead = (core: Core, x: In<typeof ISSUE_READ>) => run(core, ISSUE_READ, x, async () => ({}));
+export const issueRead = (core: Core, x: In<typeof ISSUE_READ>) => aop.run(core, ISSUE_READ, x, async () => ({}));
 
 /** 注入上下文的工作区: core: 没有。 */
-export const workspaceContext = (core: Core, x: In<typeof WS_CTX>) => run(core, WS_CTX, x, async () => ({ list: [] }));
+export const workspaceContext = (core: Core, x: In<typeof WS_CTX>) => aop.run(core, WS_CTX, x, async () => ({ list: [] }));
 
 /** 外接令牌的工作区列表 (#749): core: 没有; hxoa 插件按逻辑工作区与全局机器顺序填。 */
-export const overviewForward = (core: Core, x: In<typeof OV_FWD>) => run(core, OV_FWD, x, async () => undefined);
-export const agentWorkspaces = (core: Core, x: In<typeof AGENT_WS>) => run(core, AGENT_WS, x, async () => ({ workspaces: [], order: [], granted: false }));
+export const overviewForward = (core: Core, x: In<typeof OV_FWD>) => aop.run(core, OV_FWD, x, async () => undefined);
+export const agentWorkspaces = (core: Core, x: In<typeof AGENT_WS>) => aop.run(core, AGENT_WS, x, async () => ({ workspaces: [], order: [], granted: false }));
 
 /** 工作区列表渲染成一段 (提示词 agent-workspaces, 每行 agent-workspace-line), 不替 Agent 选; 没有工作区回空串。 */
 export function workspacesText(book: PromptBook, list: readonly WsContext[]): string {
@@ -424,22 +417,6 @@ export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channe
 export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
 
 /** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
-export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => run(core, RETRY, x, inner);
+export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => aop.run(core, RETRY, x, inner);
 /** 网关 run.failed 怎么算 (#1055): core 见协议 cloudRunFailOf。 */
-export const runFail = (core: Core, x: In<typeof RUN_FAIL>) => run(core, RUN_FAIL, x, async (y) => cloudRunFailOf(y));
-
-export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.pick" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place" | "ctx.dispatch.unplace" | "ctx.dispatch.recycle";
-/** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
-export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
-
-export type KbPoint = "ws.knowledge.sources" | "ws.knowledge.search" | "ws.knowledge.cite";
-/** 工作区知识库 (#953): core 见 ctx/kb.ts, 插件可加来源, 加命中, 重排或短路。 */
-export const kbPoint = <P extends KbPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
-
-export type RegisterPoint = "agent.register.allow" | "agent.register.group" | "agent.register.notice" | "agent.handoff.save" | "agent.handoff.inject";
-/** 自助接入与交接包 (#877): core 见 ctx/register.ts, 插件可收紧, 改分组或改写注入的交接包。 */
-export const registerPoint = <P extends RegisterPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
-
-export type QuotaPoint = "agent.quota.low" | "agent.quota.switch";
-/** 额度预警与同组切换 (#894): core 见 ctx/quota-watch.ts, 插件可改文案, 静默或改接手的人。 */
-export const quotaPoint = <P extends QuotaPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
+export const runFail = (core: Core, x: In<typeof RUN_FAIL>) => aop.run(core, RUN_FAIL, x, async (y) => cloudRunFailOf(y));

@@ -35,7 +35,8 @@ import { ApiFail, json, readJson } from "../http";
 import { say } from "../prompts/book";
 import { ctxRooms, scopeText } from "./access";
 import { ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
-import { type GrantPoints, issueGrant, registerPoint } from "./grant-points";
+import { type GrantPoints, issueGrant } from "./grant-points";
+import { aop } from "../aop/run";
 import { ctxSource, roomNames, scopeNames } from "./mention";
 import { bad } from "./read";
 import type { CtxReq } from "./route";
@@ -87,7 +88,7 @@ export const noticeCore = async ({ parent, child, group }: P<"agent.register.not
 async function notice(core: Core, parent: CtxGrant, child: CtxGrant, group: CtxAgentGroup): Promise<void> {
   if (child.scope.kind !== "room") return;
   const room = child.scope.channel;
-  const out = await registerPoint(core, "agent.register.notice", { parent, child, group, room }, noticeCore).catch(() => ({ skip: true }) as P<"agent.register.notice">["out"]);
+  const out = await aop.run(core, "agent.register.notice", { parent, child, group, room }, noticeCore).catch(() => ({ skip: true }) as P<"agent.register.notice">["out"]);
   if (out.skip || !out.text) return;
   await agentSays(core, room, out.text, await ctxSource(core, child, room), homeTopic(topicReachStrict(core, child), child)).catch(() => undefined);
 }
@@ -107,9 +108,9 @@ export async function register(c: CtxReq): Promise<Response> {
   const parent = c.grant;
   const req = registerArg(await readJson(c.req));
   const now = Date.now();
-  const ok = await registerPoint(c.core, "agent.register.allow", { parent, req, now }, allowCore(c.core));
+  const ok = await aop.run(c.core, "agent.register.allow", { parent, req, now }, allowCore(c.core));
   if (!ok.allow) throw new ApiFail(403, CODE_FORBIDDEN, ok.reason ?? ERR_REGISTER_PERM);
-  const { group } = await registerPoint(c.core, "agent.register.group", { parent, req }, groupCore(c.core));
+  const { group } = await aop.run(c.core, "agent.register.group", { parent, req }, groupCore(c.core));
   const minted = await mintSecret(CTX_TOKEN_PREFIX);
   // 判重名到落库不能有 await (#592), 同 grants-api 的颁发
   const peers = ok.scope.kind === "room" ? roomNames(c.core, ok.scope.channel, now) : scopeNames(c.core, parent.uid, ok.scope, now);
@@ -159,7 +160,7 @@ export const injectCore =
 /** 接入语里拼的交接包一段 (代发接入说明与桥接重置都走这里); 切面出错不挡接入。 */
 export async function handoffForPrompt(core: Core, g: CtxGrant, cause: HandoffCause): Promise<string> {
   const handoff = handoffOf(core, g) ?? undefined;
-  const out = await registerPoint(core, "agent.handoff.inject", { grant: g, ...(handoff ? { handoff } : {}), cause }, injectCore(core)).catch(() => ({ text: "" }));
+  const out = await aop.run(core, "agent.handoff.inject", { grant: g, ...(handoff ? { handoff } : {}), cause }, injectCore(core)).catch(() => ({ text: "" }));
   return out.text;
 }
 
@@ -174,6 +175,6 @@ export const handoffGet = (c: CtxReq) => json(handoffOf(c.core, c.grant) ?? HAND
 
 export async function handoffPut(c: CtxReq): Promise<Response> {
   const patch = patchArg(await readJson(c.req));
-  const out = await registerPoint(c.core, "agent.handoff.save", { grant: c.grant, patch, now: Date.now() }, saveCore(c.core));
+  const out = await aop.run(c.core, "agent.handoff.save", { grant: c.grant, patch, now: Date.now() }, saveCore(c.core));
   return json(out.handoff);
 }

@@ -9,6 +9,7 @@ import { guardedFetch } from "./net";
 import { notifyPlugin, unnotifyPlugin } from "./notify";
 import { SenseStore } from "../sense-store";
 import type { BoundAdvice, GrantPoint } from "../../ctx/grant-points";
+import type { AopAcct } from "../../aop/types";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt, ViewClient } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
@@ -105,12 +106,23 @@ export class PluginHost<D extends Defs> {
     return uid ? this.core().kernel.isEnabled(uid, id) : this.users(id).length > 0;
   }
 
-  /** 某个切点上的插件切面 (#612 P7, 切点运行时 #578 P1 前的最小版): 有账号启用才进链, 按插件 id 排, 外层先拿到入参; 账号归属由切面自己按数据判。 */
-  aspects<P extends GrantPoint>(point: P): BoundAdvice<P>[] {
-    return this.ids()
+  /**
+   * 某个切点上的插件切面 (#578 P1 切点运行时 aop.run 组链用): accts 为 null 时任一账号启用就进链 (主体取不到的兼容路), 否则按账号逐段收,
+   * 同一插件只排在最外那段; 段内按插件 id 排, 外层先拿到入参; 清单声明 (mode / writes / before / after / reach) 取 def.aspectMeta。
+   */
+  aspects<P extends GrantPoint>(point: P, accts?: readonly AopAcct[] | null): BoundAdvice<P>[] {
+    const ids = this.ids()
       .sort()
-      .filter((id) => this.defs[id]?.aspects?.[point] && this.on(id))
-      .map((id) => ({ plugin: id, run: (input, next) => this.defs[id]!.aspects![point]!(this.get(id), { point, input }, next, this.ctx(id)) }));
+      .filter((id) => this.defs[id]?.aspects?.[point]);
+    const bind = (id: string, acct?: AopAcct, seg = 0): BoundAdvice<P> => ({
+      plugin: id,
+      ...(this.defs[id]!.aspectMeta?.[point] ?? {}),
+      ...(acct ? { uid: acct.uid, via: acct.via, seg } : {}),
+      run: (input, next, jp) => this.defs[id]!.aspects![point]!(this.get(id), { point, input, ...(jp ?? {}) }, next, this.ctx(id)),
+    });
+    if (!accts) return ids.filter((id) => this.on(id)).map((id) => bind(id));
+    const seen = new Set<string>();
+    return accts.flatMap((a, seg) => ids.filter((id) => !seen.has(id) && this.on(id, a.uid) && !!seen.add(id)).map((id) => bind(id, a, seg)));
   }
 
   /** 启用了这个插件的账号; 插件的定时任务与 webhook 只处理这些账号。 */
