@@ -6,7 +6,8 @@ import { topicFilter, TOPIC_FILTERS, TOPIC_TONE, type TopicFilter } from "../../
 import { topics, useTopics } from "../../../core/topics";
 import { textOf } from "../../../core/chats";
 import { KitChips, KitError, KitLoading, KitNameDialog, KitQuiet, KitRow, KitRowGroup, kitToast, KIT_DOT } from "../../kit";
-import { openTopic, topicHref, TOPIC_ICON, TOPIC_POINT, topicPeople, topicWhen, WhoStack, workingIn } from "./parts";
+import { openTopic, topicHref, TOPIC_ICON, TOPIC_POINT, topicPeople, topicWhen, WhoStack } from "./parts";
+import { RailWorkers } from "./RailWorkers";
 
 // 列表里每个进行中的议题先取一页消息 (最新一句, 参与者, 未读); 最多这么多个
 const PREVIEW_MAX = 10;
@@ -60,26 +61,27 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
             const d = topics.detail(t.id);
             const last = d?.messages.at(-1);
             const people = topicPeople(t, []);
-            const work = t.status === "open" ? workingIn(people, pres.typing) : [];
             const unread = topics.unread(t);
             const line = t.status !== "open" ? (t.card.conclusion ? `结论: ${t.card.conclusion}` : t.card.goal) : last ? `${last.source.name}: ${textOf(last).split("\n")[0]}` : (t.card.now ?? t.card.goal);
             return (
               <KitRow
                 key={t.id}
                 title={t.title}
-                media={<span aria-hidden className={`size-2 rounded-full ${KIT_DOT[TOPIC_TONE[t.status]]}`} />}
+                media={<span aria-hidden className="size-2 rounded-full" style={{ background: KIT_DOT[TOPIC_TONE[t.status]] }} />}
                 dim={t.status !== "open"}
                 active={t.id === current}
                 lines={1}
                 sub={line}
                 below={
-                  <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <WhoStack room={channel} people={people} max={3} />
-                    <span className="min-w-0 truncate">
-                      {t.count} 条 · {t.status === "open" ? topicWhen(t.last) : `${topicWhen(t.last)} 结`}
-                      {work.length > 0 && <span className="text-info"> · {work.join(", ")} 工作中</span>}
+                  <>
+                    <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      <WhoStack room={channel} people={people} max={3} />
+                      <span className="min-w-0 truncate">
+                        {t.count} 条 · {t.status === "open" ? topicWhen(t.last) : `${topicWhen(t.last)} 结`}
+                      </span>
                     </span>
-                  </span>
+                    {t.status === "open" && <RailWorkers channel={channel} topic={t.id} people={people} typing={pres.typing} />}
+                  </>
                 }
                 badges={unread > 0 ? [{ text: String(unread), tone: "primary" }] : unread < 0 ? [{ text: "新", tone: "primary" }] : undefined}
                 href={topicHref(channel, t.id)}

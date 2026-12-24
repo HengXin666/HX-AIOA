@@ -1,4 +1,4 @@
-import { agentWorkOf, parseProgressCard, POINT_AGENT_WORK, type AgentTodoState, type AgentWork, type CtxChatBot, type ProgressCard } from "@hx-aioa/protocol";
+import { agentWorkOf, parseProgressCard, POINT_AGENT_WORK, type AgentTodoState, type AgentWork, type CtxChatBot, type ProgressCard, type ViewTone } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
 import { Check, Circle, GitPullRequest, LoaderCircle } from "lucide-react";
@@ -32,11 +32,14 @@ const INFO_BAR = "[&>[data-slot=progress-indicator]]:bg-sem-info";
 // 进度条定宽 (#799): 条在行的文字列里, 文字列随行尾标签 (工作中 / 需要你看) 变宽变窄, 不定宽几行就一长一短; 放不下时按可用宽度收
 const BAR_WIDTH = "w-32 max-w-full shrink";
 
-/** 细进度条 (计划第几步), 颜色与状态词同色, 各行同宽。 */
+/** 细进度条, 颜色与状态词同色; 侧栏议题树与右栏议题展开 (#1282) 也用它。 */
+export function ToneBar({ ratio, tone, label, className }: { ratio: number; tone: ViewTone; label?: string; className: string }) {
+  return <Progress value={ratio * PERCENT} size="sm" tone={KIT_BAR[tone]} aria-label={label} className={tone === "primary" ? `${className} ${INFO_BAR}` : className} />;
+}
+
+/** 计划第几步的细进度条, 各行同宽。 */
 function WorkProgress({ w, className }: { w: AgentWork; className: string }) {
-  const tone = w.state.tone;
-  const cls = `${BAR_WIDTH} ${className}`;
-  return <Progress value={(w.ratio ?? 0) * PERCENT} size="sm" tone={KIT_BAR[tone]} aria-label={w.step} className={tone === "primary" ? `${cls} ${INFO_BAR}` : cls} />;
+  return <ToneBar ratio={w.ratio ?? 0} tone={w.state.tone} label={w.step} className={`${BAR_WIDTH} ${className}`} />;
 }
 
 export function AgentWorkBar({ w }: { w: AgentWork }) {

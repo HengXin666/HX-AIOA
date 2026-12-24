@@ -12,6 +12,7 @@ import { ChatList } from "../ChatList";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { ProjectTree } from "../shell/ProjectTree";
 import { Recent } from "../shell/Recent";
+import { presence } from "../../core/presence";
 
 // ?mock=projects: 项目切换与项目内列表 (#347 验收截图)。&enter=<项目 id> 进入哪个项目 (默认产品组), &open=switch 打开切换弹层,
 // &menu=<群号> 或 &menu=d:<域 id> / &menu=p:<项目 id> 打开右键菜单, &sub=1 再展开其中的 "提醒" 子菜单; &side=icon 侧栏收成图标栏 (页头变回切换弹层), &more=1 展开每个工作区的 "更多"
@@ -113,8 +114,9 @@ async function boot(): Promise<void> {
   await Promise.all(CHATS.map((c) => chats.loadThread(c.channel)));
   for (const items of THREADS.values()) link.frames.emit({ t: "ev", ev: items[items.length - 1] });
   if (params.get("topics")) {
+    presence.attach();
     ctx.seedBots(TOPIC_CH, TOPIC_BOTS as unknown as Parameters<typeof ctx.seedBots>[1]);
-    link.frames.emit({ t: "presence", channel: TOPIC_CH, listening: [], typing: [{ id: "ctx:g_muse", name: "Muse", work: { state: "working" } }] });
+    link.frames.emit({ t: "presence", channel: TOPIC_CH, listening: [], typing: [{ id: "ctx:g_muse", name: "Muse", work: { state: "working", live: "正在执行 pnpm -C client/web build" } }] });
   }
 }
 
