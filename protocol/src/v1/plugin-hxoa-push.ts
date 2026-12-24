@@ -10,6 +10,9 @@ export const HXOAD_AUDIT_PATH = "/v1/overview/audit";
 export const HXOA_PUSH_SIG_HEADER = "X-Hxoa-Signature";
 export const HXOA_PUSH_EVENT_HEADER = "X-Hxoa-Event";
 export const HXOA_PUSH_SIG_PREFIX = "sha256=";
+// hxoad 签名读 Hub 的请求 (#1376, GET /api/v1/github/tracked): unix 秒, 签进签名正文, 偏离服务端超过 HXOA_TS_SKEW_MS 不认
+export const HXOA_TS_HEADER = "X-Hxoa-Timestamp";
+export const HXOA_TS_SKEW_MS = 300_000;
 export const HXOA_PUSH_EVERY_S = 60;
 // 与 hxoa 自己判令牌离线同一个数: 3 分钟没心跳算 hxoad 离线
 export const HXOA_PUSH_OFFLINE_MS = 180_000;

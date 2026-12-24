@@ -122,6 +122,11 @@ export class GithubAcct {
     return trackedRepos(this.store, this.registry, await this.choice());
   }
 
+  /** 关注清单 (owner/name), 与 GitHub 页同一套算法; hxoad 签名读 (#1376) 用。 */
+  trackedList(): Promise<string[]> {
+    return this.tracked();
+  }
+
   async repos(): Promise<GithubReposResult> {
     const now = Date.now();
     const repos = (await this.tracked()).map((r) => this.store.summary(this.store.meta(r) ?? emptyMeta(r, now)));

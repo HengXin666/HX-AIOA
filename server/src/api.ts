@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
 import { CF_BUDGET_ROUTES } from "./cf-budget";
@@ -78,6 +78,7 @@ import { GUIDE_ROUTES, stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
 import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { handleHxoaPush } from "./hxoa/push";
+import { handleHxoaTracked } from "./hxoa/tracked";
 import { handleWorkflowHook } from "./workflow/hook";
 import { FLOW_ROUTES } from "./workflow/flow-api";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
@@ -103,9 +104,9 @@ function table(core: Core): RouteTable<Route> {
   if (!t) tableOf.set(core, (t = new RouteTable([...ROUTES, ...core.l2a.routes()])));
   return t;
 }
-// 公开入口 (#1194): 都是 POST, 不认 bearer, 各自验签, 先于鉴权分发; 与内核表同一个注册表, 按登记顺序首个命中
+// 公开入口 (#1194): 不认 bearer, 各自验签, 先于鉴权分发; 按方法分桶, 同路径别的方法 (如 PUT 关注清单) 照旧进内核表; 按登记顺序首个命中
 type PublicRoute = { method: string; path: string; re: RegExp; run: (core: Core, req: Request, url: URL, p: string[]) => Promise<Response> };
-const pub = (path: string, run: PublicRoute["run"]): PublicRoute => ({ method: POST, path, re: compilePath(path), run });
+const pub = (path: string, run: PublicRoute["run"], method = POST): PublicRoute => ({ method, path, re: compilePath(path), run });
 export const PUBLIC_ROUTES: readonly PublicRoute[] = [
   pub(`${PATH_HOOKS}/{source}/{secret}`, (core, req, url, p) => handleHook(core, req, url, p[0] ?? "", p[1] ?? "")),
   // 云 Agent 回调: 由插件自己验签 (X-Webhook-Signature)
@@ -114,6 +115,8 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = [
   pub(PATH_HXOA_PUSH, (core, req, _url, p) => handleHxoaPush(core, req, decodeURIComponent(p[0] ?? ""))),
   // 评审节点 (#769): 按 WORKFLOW_HOOK_SECRET 验签
   pub(PATH_WORKFLOW_REVIEW, (core, req) => handleWorkflowHook(core, req)),
+  // hxoad 读关注清单 (#1376): 按推送登记验签 (X-Hxoa-Timestamp + X-Hxoa-Signature), 只读
+  pub(PATH_GITHUB_TRACKED, (core, req) => handleHxoaTracked(core, req), GET),
 ];
 export const PUBLIC_TABLE = new RouteTable(PUBLIC_ROUTES);
 
