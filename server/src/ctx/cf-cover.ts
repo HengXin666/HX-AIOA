@@ -6,7 +6,7 @@ import { cfCached } from "../cf-cache";
 import { HUB_NAME } from "../constants";
 import type { Core } from "../core";
 import { WATCHER_NAME } from "../hxoa/watch-core";
-import { pluginUse } from "../sql-meter";
+import { mergeSeen, pluginUse } from "../sql-meter";
 
 // 计量对账 (#1165): 账单按 DO 对象拆, 和各实例的 SQL 计量逐个对; 只在跑 ctx cf 时查一次, 缓存 10 分钟, 不轮询
 const DAY_MS = 86_400_000;
@@ -71,6 +71,8 @@ export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
   }
   out.rows.sort((a, b) => b.r - a.r || b.w - a.w);
   out.plugins = pluginUse(out.rows);
+  const seen = mergeSeen([{ name: "", seen: main.seen }, ...others.map((o) => ({ name: o.name, seen: o.rep.seen }))], tag);
+  if (seen) out.seen = seen;
   return out;
 }
 
