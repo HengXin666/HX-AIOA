@@ -106,6 +106,8 @@ object Constants {
     val VIBRATE_PATTERN = longArrayOf(0, 250, 150, 250)
 
     const val HISTORY_PAGE = 300
+    // 上滑翻一页群流的条数 (#17869, 同 Web PAGE_SIZE): 本地库与云端都只取群流, 一页都是能显示的
+    const val OLDER_PAGE = 20
     // 与 protocol TYPING_THROTTLE_MS 一致: 输入期间最多每 4 秒报一次 "正在输入"
     const val TYPING_THROTTLE_MS = 4000L
     // 会话通知展开后最多列几条 (#1208)
