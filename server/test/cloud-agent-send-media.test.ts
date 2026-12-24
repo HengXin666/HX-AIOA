@@ -22,7 +22,7 @@ test("网关发消息带图 (#691): media 原样进请求体, 超时放宽; 没�
   await send(hub, { point: "agent.session.send", input: { ...base, accountId: "acc", projectId: "p1", media } }, next, {} as never);
   await send(hub, { point: "agent.session.send", input: { ...base, media } }, next, {} as never);
   await send(hub, { point: "agent.session.send", input: base }, next, {} as never);
-  assert.deepEqual(calls[0], ["project", "gw", "acc", "p1", "看图", { media }, CLOUD_AGENT_MEDIA_TIMEOUT_MS]);
-  assert.deepEqual(calls[1], ["send", "gw", "bot1", "看图", undefined, { media }, CLOUD_AGENT_MEDIA_TIMEOUT_MS]);
-  assert.deepEqual(calls[2], ["send", "gw", "bot1", "看图", undefined, {}, undefined]);
+  assert.deepEqual(calls[0], ["project", "gw", "acc", "p1", "看图", { media }, CLOUD_AGENT_MEDIA_TIMEOUT_MS, true]);
+  assert.deepEqual(calls[1], ["send", "gw", "bot1", "看图", undefined, { media }, CLOUD_AGENT_MEDIA_TIMEOUT_MS, true]);
+  assert.deepEqual(calls[2], ["send", "gw", "bot1", "看图", undefined, {}, undefined, true]);
 });

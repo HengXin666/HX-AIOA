@@ -164,7 +164,7 @@ export class CtxService {
     const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: forwardTopic(core, x.seq) });
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
-      const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
+      const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
       this.stream.op(opOf(g, row, "forwarded"));

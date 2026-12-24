@@ -115,7 +115,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 
 回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。运行事件 `run.started` / `run.failed` 的处理见 [features/cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 16 节 (#1055); `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往接入所属账号的通知群 (主人是 `plugin-hengxin666.cloud-agent`, 子号见上) 发一条带推送的消息, 群不存在时自动建。
 
-发送接口在 notify 打开时把 `messageId` 记进 `cloud_agent_sent`; `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 落在 `cloud_agent_delivery`, 处理成功后标 `done`, 重复投递直接 200 不重复推送。
+发送接口在 notify 打开时把 `messageId` 记进 `cloud_agent_sent`; `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 在内存去重 (#1360, 不再落 `cloud_agent_delivery`), 处理成功后重复投递直接 200; DO 回收后再来的由处理幂等兜住 (首次落定才响, 状态不回退, 归档按回复 id 记一次)。桥接转发 (`agent.session.send` 带 `bridge`) 不记 `cloud_agent_sent`, 状态看 `ctx_bridge`。
 
 ### 提醒直达 (跳转目标 open)
 

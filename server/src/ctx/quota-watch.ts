@@ -51,24 +51,41 @@ const lastLeft = new Map<string, { left: number; at: number }>();
 const acctKey = (uid: string, gateway: string, accountId: string) => `${uid}\n${gateway}\n${accountId}`;
 const roomOf = (g: CtxGrant): string | undefined => (g.scope.kind === "room" ? g.scope.channel : undefined);
 
-function stateOf(core: Core, g: CtxGrant): State {
-  const t = core.chats.memory(`${STATE_KEY}${g.id}`).text;
-  try {
-    return t ? (JSON.parse(t) as State) : {};
-  } catch {
-    return {};
-  }
+// 越线状态只在内存 (#1360, 原来借核心 agent_memory 每次变化写一行): 回收后第一次要用时恢复, 用完看网关分组 (已在 额度用完 下), 预警与用完看群里 24 小时内最近一条额度系统行
+const states = new Map<string, State>();
+const RECOVER_SCAN = 100;
+const RECOVER_MS = 24 * 60 * 60_000;
+
+/** 回收后恢复一把令牌的越线状态: 群里最近的额度系统行 (行上记着令牌与 low/out), 网关上已在 额度用完 分组的算用完; 都没有就是没越过线。 */
+function recover(core: Core, g: CtxGrant, now: number, outGroup: boolean): State {
+  const room = roomOf(g);
+  let s: State = {};
+  if (room)
+    for (const ev of core.store.groupBefore(room, Number.MAX_SAFE_INTEGER, RECOVER_SCAN).reverse()) {
+      if (ev.source?.id !== SOURCE.id || ev.kind !== "event" || ev.data.quota?.gid !== g.id || now - ev.ts > RECOVER_MS) continue;
+      s = ev.data.quota.kind === "out" ? { low: true, out: true } : { low: true };
+      break;
+    }
+  if (outGroup) s = { low: true, out: true };
+  return s;
 }
 
-function setState(core: Core, g: CtxGrant, s: State): void {
-  core.chats.setMemory(`${STATE_KEY}${g.id}`, s.low || s.out ? JSON.stringify(s) : "");
+function stateOf(core: Core, g: CtxGrant, now: number, outGroup = false): State {
+  const s = states.get(g.id) ?? recover(core, g, now, outGroup);
+  states.set(g.id, s);
+  return s;
+}
+
+function setState(g: CtxGrant, s: State): void {
+  states.set(g.id, s.low || s.out ? s : {});
 }
 
 /** 群里一行系统提示 (两端居中灰字); 响不响铃不写死, 照常走规则引擎与推送切点; 议题范围的令牌说在它的议题里。 */
-export async function systemLine(core: Core, room: string, text: string, topic?: number): Promise<void> {
+export async function systemLine(core: Core, room: string, text: string, topic?: number, quota?: EventData["quota"]): Promise<void> {
   const input = messageInput({ text });
   if (typeof input === "string" || input.kind !== "event") return;
   (input.data as EventData).systemLine = true;
+  if (quota) (input.data as EventData).quota = quota;
   input.channel = room;
   if (topic) input.topic = topic;
   await core.pipeline.fromInput(input, { source: SOURCE, sourceInfo: null });
@@ -133,39 +150,37 @@ async function exhausted(core: Core, g: CtxGrant, room: string, cause: QuotaCaus
   const candidates = await candidatesOf(core, g, room, now, cause.kind === "reading" || quotaErrorLike(cause.error));
   const out = await aop.run(core, "agent.quota.switch", { grant: g, room, cause, task, candidates }, switchCore).catch((e: unknown) => (console.warn("切点 agent.quota.switch 出错:", e), { skip: true }) as P<"agent.quota.switch">["out"]);
   if (out.skip) return;
-  setState(core, g, { low: true, out: true });
+  setState(g, { low: true, out: true });
   // 交接包存服务端: 没写进度时记下卡点, 其余段不动
   const saved = !handoff?.progress.trim() ? (await aop.run(core, "agent.handoff.save", { grant: g, patch: { progress: `额度用完时卡在: ${task}` }, now }, saveCore(core))).handoff : handoff;
   const to = out.to ? core.ctx.store.grant(out.to) : null;
   const ok = !!to && to.uid === g.uid && to.expires > now;
-  if (out.text) await systemLine(core, room, out.text, topicOf(core, g));
+  if (out.text) await systemLine(core, room, out.text, topicOf(core, g), { gid: g.id, kind: "out" });
   if (!ok) return;
   await carry(core, saved, to!, now);
   // 卡住的那条原样转给接手的, 只加一句事实标注 (桥接只传信息, AGENTS.md 4.9)
   if (stuck) await forwardMention(core, { grant: to!, channel: room, seq: stuck.seq, by: stuck.by, text: `${stuck.text}\n${quotaHandedNote(g.name)}` });
 }
 
-async function onReading(core: Core, g: CtxGrant, r: QuotaReading, now: number): Promise<void> {
+async function onReading(core: Core, g: CtxGrant, r: QuotaReading, now: number, outGroup: boolean): Promise<void> {
   const room = roomOf(g)!;
-  const s = stateOf(core, g);
-  if (r.percent < QUOTA_LOW_PERCENT) {
-    if (s.low || s.out) setState(core, g, {});
-    return;
-  }
+  // 线下不用知道之前的状态 (不读群, 不恢复), 直接清掉
+  if (r.percent < QUOTA_LOW_PERCENT) return setState(g, {});
+  const s = stateOf(core, g, now, outGroup);
   if (r.percent >= QUOTA_OUT_PERCENT) {
     if (s.out) return;
-    setState(core, g, { low: true, out: true });
+    setState(g, { low: true, out: true });
     return exhausted(core, g, room, { kind: "reading", percent: r.percent }, undefined, now);
   }
   // 用完后又回到线上线下之间: 只清掉用完, 不再预警
-  if (s.low) return s.out ? setState(core, g, { low: true }) : undefined;
-  setState(core, g, { low: true });
+  if (s.low) return s.out ? setState(g, { low: true }) : undefined;
+  setState(g, { low: true });
   const out = await aop.run(core, "agent.quota.low", { grant: g, room, meter: r.meter, percent: r.percent, threshold: QUOTA_LOW_PERCENT }, lowCore).catch((e: unknown) => (console.warn("切点 agent.quota.low 出错:", e), { skip: true }) as P<"agent.quota.low">["out"]);
-  if (!out.skip && out.text) await systemLine(core, room, out.text, topicOf(core, g));
+  if (!out.skip && out.text) await systemLine(core, room, out.text, topicOf(core, g), { gid: g.id, kind: "low" });
 }
 
 /** 取到一个网关若干账号的额度: 记下读数, 接在这些账号上的单群 Agent 逐个判越线; 出错不影响读额度的那次请求。 */
-export async function quotaSeen(core: Core, uid: string, gateway: string, accounts: readonly CloudAccountQuota[], now = Date.now()): Promise<void> {
+export async function quotaSeen(core: Core, uid: string, gateway: string, accounts: readonly CloudAccountQuota[], now = Date.now(), outAgents: ReadonlySet<string> = new Set()): Promise<void> {
   if (!core.ctx) return;
   const onGateway = core.ctx.store.live(now).filter((g) => g.uid === uid && g.target?.gateway === gateway && roomOf(g));
   for (const q of accounts) {
@@ -173,7 +188,7 @@ export async function quotaSeen(core: Core, uid: string, gateway: string, accoun
     if (!r || !q.accountId) continue;
     lastLeft.set(acctKey(uid, gateway, q.accountId), { left: FULL - r.percent, at: now });
     const mine = onGateway.filter((g) => g.target!.accountId === q.accountId);
-    for (const g of mine) await onReading(core, g, r, now).catch((e: unknown) => console.warn("额度预警失败:", e));
+    for (const g of mine) await onReading(core, g, r, now, !!g.target!.agentId && outAgents.has(g.target!.agentId)).catch((e: unknown) => console.warn("额度预警失败:", e));
   }
 }
 
@@ -188,5 +203,5 @@ export async function quotaFailed(core: Core, b: { gid: string; seq: number; roo
   await exhausted(core, g, b.room, { kind: "error", error }, stuck, now);
 }
 
-/** 单测用: 清掉内存里的读数。 */
-export const resetQuotaReadings = () => lastLeft.clear();
+/** 单测用: 清掉内存里的读数与越线状态, 相当于 DO 被回收。 */
+export const resetQuotaReadings = () => (lastLeft.clear(), states.clear());

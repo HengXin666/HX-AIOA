@@ -1,5 +1,6 @@
 import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, cloudQuotaLeft, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
+import { bridgedRunning } from "../cloud-agent/bridge-runs";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import type { Core } from "../core";
@@ -78,7 +79,8 @@ export const recycleCore =
     const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(grant.uid);
     const now = Date.now();
     const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));
-    const running = svc.runs(gateway).filter((r) => r.status === "running");
+    // 桥接转发不在发送表 (#1360): 在跑的并上 ctx_bridge 里等回调的
+    const running = [...svc.runs(gateway).filter((r) => r.status === "running"), ...bridgedRunning(core, grant.uid, gateway, now)];
     const want = new Set(agentIds);
     const free = (c: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number]): string | undefined => {
       if (!want.has(a.id) || bridged.has(a.id) || a.status === BUSY || a.activity || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;

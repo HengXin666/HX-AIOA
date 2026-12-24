@@ -3,7 +3,6 @@ import {
   CLOUD_AGENT_EVENTS,
   CLOUD_AGENT_HEALTH_MS,
   CLOUD_AGENT_INVALID_EVENTS,
-  CLOUD_AGENT_HOOK_STALE_MS,
   CLOUD_AGENT_MAX_GATEWAYS,
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
   CLOUD_AGENT_MESSAGE_LIMIT,
@@ -104,6 +103,8 @@ const SENT_COLUMNS: Array<[string, string]> = [
   ["done_at", "INTEGER"],
   ["error", "TEXT"],
   ["reply_id", "TEXT"],
+  // 归档过的回复 id (#1360, 回调去重不落库后防 DO 回收后重复归档)
+  ["archived", "TEXT"],
 ];
 // 回调注册失败后隔这么久再试, 免得每次列表都打云端
 const HOOK_RETRY_MS = 10 * 60_000;
@@ -228,7 +229,7 @@ export class CloudAgentService {
         if (!probe) return item;
         try {
           const { ok: _ok, ...health } = await this.health(row.id);
-          return { ...item, health };
+          return { ...item, health, notify: await this.hookSeen(row, this.toNotify(row)) };
         } catch (e) {
           return { ...item, error: e instanceof Error ? e.message : String(e) };
         }
@@ -244,6 +245,19 @@ export class CloudAgentService {
       ...(row.hook_last_status ? { lastStatus: row.hook_last_status } : {}),
       ...(row.hook_run !== null && row.notify === 1 ? { runEvents: row.hook_run === 1 } : {}),
     };
+  }
+
+  /** 最近一次回调 (#1360): 不再每次回调写库, 设置页打开 (列表带探测) 时读网关自己记的 lastDeliveryAt / lastStatus; 取不到就不带。 */
+  private async hookSeen(row: Row, notify: CloudAgentNotify): Promise<CloudAgentNotify> {
+    if (!notify.enabled || !row.hook_id) return notify;
+    try {
+      const hook = arr((await this.call(row.id, "GET", "/webhooks")).webhooks).find((w) => str(w.id) === row.hook_id);
+      const at = hook && typeof hook.lastDeliveryAt === "number" ? hook.lastDeliveryAt : undefined;
+      const status = hook ? str(hook.lastStatus) : "";
+      return { ...notify, ...(at ? { lastDeliveryAt: at } : {}), ...(status ? { lastStatus: status } : {}) };
+    } catch {
+      return notify;
+    }
   }
 
   notifyState(id: string): CloudAgentNotify {
@@ -312,22 +326,12 @@ export class CloudAgentService {
     return secrets.length ? { hookId: row.hook_id, secrets } : null;
   }
 
-  /** 认领一次投递: 新的, 或处理中超过 CLOUD_AGENT_HOOK_STALE_MS (上次处理被网关超时掐断) 的归这次; 处理完的是 done, 还在处理的是 busy。 */
-  claimDelivery(gateway: string, delivery: string, now = Date.now()): "claimed" | "done" | "busy" {
-    if (this.sql.exec(`INSERT INTO ${this.deliveryTable} (gateway, delivery, status, at) VALUES (?, ?, 'pending', ?) ON CONFLICT (gateway, delivery) DO UPDATE SET at = excluded.at WHERE status = 'pending' AND at < ?`, gateway, delivery, now, now - CLOUD_AGENT_HOOK_STALE_MS).rowsWritten > 0) return "claimed";
-    return this.sql.exec<{ status: string }>(`SELECT status FROM ${this.deliveryTable} WHERE gateway = ? AND delivery = ?`, gateway, delivery).one().status === "done" ? "done" : "busy";
-  }
-
-  finishDelivery(gateway: string, delivery: string): void {
-    this.sql.exec(`UPDATE ${this.deliveryTable} SET status = 'done' WHERE gateway = ? AND delivery = ?`, gateway, delivery);
-  }
-
-  releaseDelivery(gateway: string, delivery: string): void {
-    this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE gateway = ? AND delivery = ?`, gateway, delivery);
-  }
-
-  markHook(id: string, status: string, now = Date.now()): void {
-    this.sql.exec(`UPDATE ${this.table} SET hook_last_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, status, id, this.uid);
+  /**
+   * 非桥接发送的回复归档只做一次 (#1360): 回调去重只在内存, DO 回收后同一投递再来时靠这一格挡住重复归档。
+   * 回复 id 记在发送那行 (原来每次回调 delivery 两行 + hook_last 一行, 现在只在有发送行且要归档时一行); 已记过返回 false。
+   */
+  claimArchive(gateway: string, messageId: string, replyId: string): boolean {
+    return this.sql.exec(`UPDATE ${this.sentTable} SET archived = ? WHERE gateway = ? AND message_id = ? AND (archived IS NULL OR archived != ?)`, replyId, gateway, messageId, replyId).rowsWritten > 0;
   }
 
   /** 发出的每条都登记: 页面靠它显示进行中, 回调靠它把 replyTo 对回发出的那条。 */
@@ -491,10 +495,11 @@ export class CloudAgentService {
     return { messages: arr(body.messages).map(normalizerOf(id, this.row(id).base, accountId)), ...cloudPageOf(body) };
   }
 
-  async sendToProject(id: string, accountId: string, projectId: string, text: string, extra: Obj = {}, ms?: number): Promise<{ accepted: true; projectId: string; messageId?: string }> {
+  /** record: 记发送登记 (#1360: 桥接转发不记, 它的状态在 ctx_bridge)。 */
+  async sendToProject(id: string, accountId: string, projectId: string, text: string, extra: Obj = {}, ms?: number, record = true): Promise<{ accepted: true; projectId: string; messageId?: string }> {
     const body = await withRotate(this, id, accountId, () => this.call(id, "POST", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages`, { ...extra, text }, ms));
     const sent: { accepted: true; projectId: string; messageId?: string } = { accepted: true, projectId, ...pick(body, "messageId") };
-    if (sent.messageId) this.recordSent(id, { messageId: sent.messageId, accountId, projectId, text });
+    if (sent.messageId && record) this.recordSent(id, { messageId: sent.messageId, accountId, projectId, text });
     return sent;
   }
 
@@ -507,10 +512,10 @@ export class CloudAgentService {
   }
 
   /** 只等远端受理就返回; 回复由调用方拿 messageId 轮询 reply。extra 是随消息的其它字段 (如 media, #691), 带图时 ms 放宽。 */
-  async send(id: string, agentId: string, text: string, projectId?: string, extra: Obj = {}, ms?: number): Promise<CloudAgentSent> {
+  async send(id: string, agentId: string, text: string, projectId?: string, extra: Obj = {}, ms?: number, record = true): Promise<CloudAgentSent> {
     const body = await withRotate(this, id, async () => (await this.agent(id, agentId)).accountId, () => this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { ...extra, text, ...(projectId ? { projectId } : {}) }, ms));
     const sent: CloudAgentSent = { accepted: true, agentId, ...pick(body, "messageId", "accountId", "projectId") };
-    if (sent.messageId) this.recordSent(id, { messageId: sent.messageId, agentId, accountId: sent.accountId, projectId: sent.projectId, text });
+    if (sent.messageId && record) this.recordSent(id, { messageId: sent.messageId, agentId, accountId: sent.accountId, projectId: sent.projectId, text });
     return sent;
   }
 

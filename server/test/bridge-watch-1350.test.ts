@@ -4,7 +4,7 @@ import { hmac } from "../src/auth";
 import { BRIDGE_SCHED, TIMER_BRIDGE, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage } from "../src/cloud-agent/render";
 import { WatchStore, rearm } from "../src/cloud-agent/watch";
-import { handleCloudAgentHook } from "../src/cloud-agent/webhook";
+import { handleCloudAgentHook, resetDeliveries } from "../src/cloud-agent/webhook";
 import { memSql } from "./sql";
 import { meterWrites } from "./write-meter";
 
@@ -22,6 +22,7 @@ async function signed(body: unknown, delivery: string): Promise<Request> {
 }
 
 function hookKit(bridged: boolean) {
+  resetDeliveries();
   const posted: unknown[] = [];
   const armed: number[] = [];
   const finished: unknown[][] = [];
