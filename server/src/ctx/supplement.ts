@@ -2,7 +2,7 @@ import { CTX_MENTION_PREFIX, ctxBridgeTurnOpen, ctxHearsMention, ctxMention, ctx
 import { fileOf } from "../files/store";
 import { hopOf, senderUid } from "../bots";
 import type { Core } from "../core";
-import { legacyText } from "../legacy";
+import { eventText } from "../event-text";
 import { groupOf } from "../store";
 import { mergeTurn, supplementMention } from "./grant-points";
 import { mentionAllowed } from "./mention";
@@ -25,7 +25,7 @@ const LEAD_MENTIONS = /^(@\S+\s*)+/;
 const TURN_TITLE = "回复";
 // 工作流 (#819) 发的 @ 带 flow 标记, fresh 的进新对话
 export const flowMark = (ev: Envelope) => (ev.kind === "event" ? ev.data.flow : undefined);
-export const titleOf = (ev?: Envelope | null): string => (ev && !ev.deleted ? legacyText(ev) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
+export const titleOf = (ev?: Envelope | null): string => (ev && !ev.deleted ? eventText(ev) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
 /** 转给它的正文: 只 @ 了它自己时去掉 "@名字" (按整个名字, 后面须是空白, 标点或结尾, "@Hark2" 与不带 @ 的同名文字都不算); 还 @ 了别人 (others) 时原样。 */
 export const dropSelfMention = (text: string, name: string, others = false): string => (others ? text : text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=$|[\\s,.!?，。:：])\\s*`, "g"), "").trim());
 
@@ -61,9 +61,9 @@ export async function routeSupplements(core: Core, ev: Envelope, skip: Set<strin
 /** 转给它的正文: "补充 (引用: 原话前 80 字): 这条说的"。 */
 export function supplementText(core: Core, ev: Envelope): string {
   const ref = ev.reply ? core.store.bySeq(ev.reply.seq) : undefined;
-  const quote = ref ? legacyText(ref).replace(/\s+/g, " ").trim() : "";
+  const quote = ref ? eventText(ref).replace(/\s+/g, " ").trim() : "";
   const cut = quote.length > QUOTE_MAX ? `${quote.slice(0, QUOTE_MAX)}…` : quote;
-  return `${SUPPLEMENT_MARK}${cut ? ` (引用: ${cut})` : ""}: ${legacyText(ev)}`;
+  return `${SUPPLEMENT_MARK}${cut ? ` (引用: ${cut})` : ""}: ${eventText(ev)}`;
 }
 
 // 同一任务只留一张回合卡 (#805): 补充往上找它接的是哪一回合, 最多找这么多层引用; 卡最多拆这么多张 (同 send.ts)
@@ -134,7 +134,7 @@ export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: num
   if (ask && !ask.deleted && !done) {
     const uid = senderUid(core, ask);
     const by = (uid && core.users.get(uid)?.display) || "";
-    await postTurn(core, g, room, key, { op: "insert", seq, by, text: legacyText(ask), at: ask.ts }, head, anchor);
+    await postTurn(core, g, room, key, { op: "insert", seq, by, text: eventText(ask), at: ask.ts }, head, anchor);
   }
   return { key, head, anchor };
 }
