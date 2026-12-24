@@ -23,6 +23,15 @@ const cursorOf = (m: Membership) => `${m.joined}_${m.member}`;
 const hit = (u: UserPublic, q: string) => !q || u.name.toLowerCase().includes(q) || (u.display || "").toLowerCase().includes(q);
 const later = (m: Membership, a: After | null) => !a || m.joined > a.joined || (m.joined === a.joined && m.member > a.member);
 
+/** 一个人在群里的名单行 (chat_sync 的 roster 增量用, #1295); 群主是主人, 不在群里给 null。 */
+export function memberBrief(core: Core, grp: string, uid: string): RoomMember | null {
+  const u = core.users.get(uid);
+  if (!u) return null;
+  if (uid === core.users.ownerId()) return ownerSeesRoom(core, grp) ? brief(u, dmPeers(grp) ? "member" : "owner", 0) : null;
+  const m = core.rooms.member(grp, uid);
+  return m ? brief(u, m.role, m.joined) : null;
+}
+
 /** 一页成员: 群主 (主人) 只在第一页最前面; 单聊里主人不是一方时与别人的通知群里不列出。q 按用户名与昵称过滤。 */
 export function membersPage(core: Core, grp: string, q: string, after: After | null, limit: number): RoomMembers {
   const ownerId = core.users.ownerId();

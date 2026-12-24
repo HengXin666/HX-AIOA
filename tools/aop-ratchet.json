@@ -612,7 +612,9 @@
     "server/src/route-table.ts": "写死: 路由分发机制 (路径模板编译与分桶查找), 不是可定制的业务行为, 命中结果与整表顺序扫一致",
     "protocol/src/v1/agent-pool.ts": "ctx.dispatch.pick",
     "server/src/ctx/pool.ts": "ctx.dispatch.bridge",
-    "cli/src/ctx-pool.mjs": "写死: #1251 只读人员池命令, 取 /ctx/agents?pick=1 分段打印, 选人与复用由服务端切点 ctx.dispatch.pick / ctx.dispatch.bridge 定"
+    "cli/src/ctx-pool.mjs": "写死: #1251 只读人员池命令, 取 /ctx/agents?pick=1 分段打印, 选人与复用由服务端切点 ctx.dispatch.pick / ctx.dispatch.bridge 定",
+    "client/web/src/core/roster.ts": "ui.chat.mention.candidates",
+    "client/web/src/core/roster-model.ts": "写死: @ 名单增量的纯函数 (按 id 增删改, 排序, 人数核对), 没有用户可见行为, 行为挂在 ui.chat.mention.candidates"
   },
   "raise": {
     "路由常量": {

@@ -10,7 +10,6 @@ export type CandidateInput = { head: readonly Candidate[]; bots: readonly Candid
 
 export const AGENTS_LABEL = MENTION_AGENTS_LABEL;
 export const MEMBERS_LABEL = "群成员";
-const PER_GROUP = 6;
 
 const match = (q: string) => {
   const k = q.toLowerCase();
@@ -23,7 +22,7 @@ const uniq = (cs: readonly Candidate[]): Candidate[] => {
   return cs.filter((c) => !seen.has(c.id) && !!seen.add(c.id));
 };
 
-/** 按输入过滤后分组; 空组去掉, 每组最多 PER_GROUP 个。 */
+/** 按输入过滤后分组; 空组去掉, 不截断: 不输前缀也列全名单, 卡里滚动看完 (#1295)。 */
 export function groupCandidates({ head, bots, users }: CandidateInput, q: string): CandidateGroup[] {
   const hit = match(q);
   const groups: CandidateGroup[] = [
@@ -31,7 +30,7 @@ export function groupCandidates({ head, bots, users }: CandidateInput, q: string
     { key: "agents", label: AGENTS_LABEL, items: uniq([...head.filter((c) => c.kind === "agent"), ...bots]).filter(hit) },
     { key: "users", label: MEMBERS_LABEL, items: uniq(users).filter(hit) },
   ];
-  return groups.filter((g) => g.items.length).map((g) => ({ ...g, items: g.items.slice(0, PER_GROUP) }));
+  return groups.filter((g) => g.items.length);
 }
 
 /** 键盘上下选按显示顺序走一遍; key 带组名。 */

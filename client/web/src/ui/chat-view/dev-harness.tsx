@@ -216,7 +216,7 @@ if (CONV !== null) {
     MESSAGES.push(ask, ev(lin, "我先去开会, 回来看", 2.8), r1, r2, s1, s2, r3);
   }
 }
-// &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (#861: Grok 网关连通是待命, Hark 网关被拦是离线并写原因) (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
+// &mention (#661 #672, 同安卓 MentionShotTest; #1295 排第 7 的 NeKo-PM 以前要输前缀才露出来): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (#861: Grok 网关连通是待命, Hark 网关被拦是离线并写原因) (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
 const MENTION = Q.has("mention");
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
@@ -241,7 +241,7 @@ const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
 const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
 // &global (#1064): 左边画侧栏左下角的全局 "N 个 Agent 工作中" 入口, 在线状态里的 Agent 带工作状态, 对照输入框左上胶囊
 const GLOBAL = Q.has("global");
-const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
+const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!, { id: "ctx:ctx_neko", name: "NeKo-PM", label: "NeKo-PM", kind: "local", face: {}, issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite" }] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),

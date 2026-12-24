@@ -15,10 +15,11 @@ import {
   ROOM_INVITE_MAX_USES,
   ROOM_INVITE_TTL_HOURS,
   type ChatSyncFrame,
+  type RosterDelta,
   type RoomInviteCreated,
   type RoomJoined,
 } from "@hx-aioa/protocol";
-import { chatPresence, commonRooms, listMembers } from "./api-members";
+import { chatPresence, commonRooms, listMembers, memberBrief } from "./api-members";
 import { syncChat } from "./chat-sync";
 import { CODE_CONFLICT, CODE_EXPIRED, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_BAD_CHANNEL, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, type ReqCtx, ROOM, type Route, route } from "./core";
@@ -37,9 +38,15 @@ const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 export const baseOf = (u: URL) => (LOCAL_HOSTS.includes(u.hostname) ? u.origin : `https://${u.host}`);
 
 // 成员或群资料变了: 带上资料推给群成员与主人 (#129)
-export function syncChats(core: Core, channel: string): void {
-  syncChat(core, channel);
+export function syncChats(core: Core, channel: string, roster?: RosterDelta): void {
+  syncChat(core, channel, roster ? { roster } : {});
 }
+
+/** 这个人在群里的最新名单行, 作为增量 put; 已不在群里就是 del。 */
+const rosterOf = (core: Core, grp: string, uid: string): RosterDelta => {
+  const m = memberBrief(core, grp, uid);
+  return m ? { put: [m] } : { del: [uid] };
+};
 
 /**
  * 有人改了昵称或头像: 他所在的群 (主人是所有多人群) 资料版本 +1 并推给在线的端 (开着的群据此重拉成员, 单聊换对方头像),
@@ -50,7 +57,7 @@ export function profileChanged(core: Core, uid: string): void {
   const peers = new Set<string>();
   for (const g of grps) {
     core.chats.patchChat(g, {});
-    syncChat(core, g);
+    syncChat(core, g, { roster: rosterOf(core, g, uid) });
     for (const m of core.rooms.members(g)) peers.add(m.member);
   }
   const frame = { t: "chat_sync", topic: CHAT_SYNC_FACES, faces: { [uid]: core.users.get(uid)?.avatar ?? "" } } satisfies ChatSyncFrame;
@@ -77,7 +84,7 @@ async function addMember(c: ReqCtx): Promise<Response> {
   const role = body.role === "admin" && mine === "owner" ? "admin" : "member";
   c.core.rooms.add(grp, u.id, role);
   c.core.chats.patchChat(grp, {});
-  syncChats(c.core, grp);
+  syncChats(c.core, grp, rosterOf(c.core, grp, u.id));
   return listMembers(c);
 }
 
@@ -91,7 +98,7 @@ async function patchMember(c: ReqCtx): Promise<Response> {
   const role = body.role === "admin" ? "admin" : "member";
   if (!c.core.rooms.setRole(grp, param(c, 1), role)) return fail(404, ERR_NOT_MEMBER, CODE_NOT_FOUND);
   c.core.chats.patchChat(grp, {});
-  syncChats(c.core, grp);
+  syncChats(c.core, grp, rosterOf(c.core, grp, param(c, 1)));
   return listMembers(c);
 }
 
@@ -109,7 +116,7 @@ function removeMember(c: ReqCtx): Response {
   }
   if (!c.core.rooms.remove(grp, uid)) return fail(404, ERR_NOT_MEMBER, CODE_NOT_FOUND);
   c.core.chats.patchChat(grp, {});
-  syncChat(c.core, grp, { also: [uid] });
+  syncChat(c.core, grp, { also: [uid], roster: { del: [uid] } });
   return json({ ok: true });
 }
 
@@ -142,7 +149,7 @@ export async function joinRoom(core: Core, uid: string, code: string): Promise<s
     core.rooms.add(r.grp, uid, "member");
     await core.rooms.useInvite(code);
     core.chats.patchChat(r.grp, {});
-    syncChats(core, r.grp);
+    syncChats(core, r.grp, rosterOf(core, r.grp, uid));
   }
   return r.grp;
 }

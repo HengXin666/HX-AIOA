@@ -84,6 +84,11 @@ ok(flatten(g).filter((x) => x.c.id === "u_xm").length === 1, "重复的成员只
 ok(new Set(flatten(g).map((x) => x.key)).size === flatten(g).length, "键唯一");
 ok(g.at(-1)!.items.map((c) => c.id).join() === "u_xm,u_xh,u_zy", "群成员就是传进来的本群成员");
 ok(!flatten(g).some((x) => x.c.id === "u_out"), "群外的人不在候选");
+// #1295: 不输前缀列全名单, 不截断 (以前每组只出 6 个, 第 7 个起要输前缀才露出来)
+const many = Array.from({ length: 40 }, (_, i) => ({ id: `ctx:b${i}`, name: i === 39 ? "NeKo-PM" : `B${i}`, kind: "bot" as const }));
+const crowd = groupCandidates({ head, bots: many, users: Array.from({ length: 120 }, (_, i) => u(`u_${i}`, `人${i}`)) }, "");
+ok(crowd[1]!.items.some((c) => c.name === "NeKo-PM") && crowd[1]!.items.length === 41, "不输前缀 Agent 段列全部, 排在后面的也在");
+ok(crowd.at(-1)!.items.length === 120, "群成员不截断, 滚动看完");
 const q = groupCandidates({ head, bots, users }, "小明");
 ok(q.map((x) => x.label).join() === `${AGENTS_LABEL},${MEMBERS_LABEL}`, "过滤后空组去掉");
 
