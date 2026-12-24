@@ -8,7 +8,7 @@ export const DISPATCH_STATS_WINDOW_MS = 3 * 86_400_000;
 // sent: 窗口内收到的 @ (一条 @ 转给一个 Agent 算一次); done / failed / timeout: 其中已回完, 失败, 等回调超时的; running: 此刻在跑 (含排队) 的 Agent 数, 不限窗口; queued: 其中排队的转发
 export type DispatchStatsCount = { sent: number; done: number; failed: number; timeout: number; running: number; queued: number };
 export type DispatchStatsRoom = DispatchStatsCount & { room: string; name: string };
-export type DispatchStats = { since: number; now: number; windowMs: number; rooms: DispatchStatsRoom[] };
+export type RoomDispatchStats = { since: number; now: number; windowMs: number; rooms: DispatchStatsRoom[] };
 // 统计读的一行转发: 群, 哪把令牌, 状态与时间
 export type DispatchStatsRow = Pick<CtxBridgeRow, "state" | "at" | "done"> & { room: string; gid: string };
 export const DISPATCH_STATS_COLUMNS = [

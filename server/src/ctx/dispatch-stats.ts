@@ -1,4 +1,4 @@
-import { DISPATCH_STATS_WINDOW_MS, PATH_DISPATCH_STATS, dispatchStatsCount, type DispatchStats, type DispatchStatsRow } from "@hx-aioa/protocol";
+import { DISPATCH_STATS_WINDOW_MS, PATH_DISPATCH_STATS, dispatchStatsCount, type RoomDispatchStats, type DispatchStatsRow } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -14,7 +14,7 @@ export const ROWS_SQL = `SELECT room, gid, state, at, done FROM ctx_bridge INDEX
   UNION ALL SELECT room, gid, state, at, done FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE state IN ('forwarded', 'watching', 'queued')`;
 
 /** 切点 dispatch.stats.read 的 core:bridge-window: 上面一条 SQL, 按群归总 (协议 dispatchStatsCount); 名字取群标题。 */
-async function load(core: Core, x: { uid: string; since: number; now: number }): Promise<DispatchStats> {
+async function load(core: Core, x: { uid: string; since: number; now: number }): Promise<RoomDispatchStats> {
   const rows = core.ctx.store.sql.exec<DispatchStatsRow>(ROWS_SQL, x.since, x.since).toArray();
   const rooms = [...dispatchStatsCount(rows, x.since, x.now)].map(([room, c]) => ({ room, name: core.chats.chat(room)?.title || room, ...c }));
   rooms.sort((a, b) => b.sent - a.sent || b.running - a.running || a.name.localeCompare(b.name));
@@ -22,7 +22,7 @@ async function load(core: Core, x: { uid: string; since: number; now: number }):
 }
 
 /** 先过切点 (插件可改口径或加列), 再按看的人能看哪些群收窄: 切面拿到全量, 出口只给看得到的群。 */
-async function statsFor(core: Core, uid: string, sees: (room: string) => boolean, now = Date.now()): Promise<DispatchStats> {
+async function statsFor(core: Core, uid: string, sees: (room: string) => boolean, now = Date.now()): Promise<RoomDispatchStats> {
   const out = await run(core, "dispatch.stats.read", { uid, since: now - DISPATCH_STATS_WINDOW_MS, now }, (x) => load(core, x));
   return { ...out, rooms: out.rooms.filter((r) => sees(r.room)) };
 }

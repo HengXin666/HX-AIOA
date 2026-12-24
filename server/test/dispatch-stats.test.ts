@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AOP_POINTS, CTX_BRIDGE_TIMEOUT_MS, DISPATCH_STATS_WINDOW_MS, dispatchStatsCount, type DispatchStats } from "@hx-aioa/protocol";
+import { AOP_POINTS, CTX_BRIDGE_TIMEOUT_MS, DISPATCH_STATS_WINDOW_MS, dispatchStatsCount, type RoomDispatchStats } from "@hx-aioa/protocol";
 import type { Principal } from "../src/core";
 import { CtxService } from "../src/ctx/service";
 import { DISPATCH_STATS_ROUTES, ROWS_SQL } from "../src/ctx/dispatch-stats";
@@ -26,10 +26,10 @@ function setup(aspects: Record<string, unknown[]> = {}) {
   return { t, ctx, put };
 }
 
-async function get(core: unknown, who: Partial<Principal>): Promise<DispatchStats> {
+async function get(core: unknown, who: Partial<Principal>): Promise<RoomDispatchStats> {
   const r = DISPATCH_STATS_ROUTES[0]!;
   const res = await r.handler({ core, who, req: new Request(`${BASE}${r.path}`), url: new URL(`${BASE}${r.path}`), params: [] } as never);
-  return JSON.parse(await res.text()) as DispatchStats;
+  return JSON.parse(await res.text()) as RoomDispatchStats;
 }
 
 function seed(put: ReturnType<typeof setup>["put"]) {
@@ -85,7 +85,7 @@ test("接口: 普通成员只看自己在的群", async () => {
 });
 
 test("切点 dispatch.stats.read: 插件能改结果, 出口仍按看的人收窄", async () => {
-  const extra = { plugin: "p", run: async (x: unknown, next: (y?: unknown) => Promise<DispatchStats>) => {
+  const extra = { plugin: "p", run: async (x: unknown, next: (y?: unknown) => Promise<RoomDispatchStats>) => {
     const out = await next(x);
     return { ...out, rooms: [...out.rooms, { room: "secret", name: "x", sent: 1, done: 0, failed: 0, timeout: 0, running: 0, queued: 0 }] };
   } };
@@ -103,7 +103,7 @@ test("外接令牌: 要 read, 只给它读得到的群", async () => {
   const url = new URL(`${BASE}/api/v1/ctx/dispatch/stats`);
   const res = await handleCtx(s.t.core, new Request(url, { headers: { Authorization: `Bearer ${g.token}` } }), url);
   assert.equal(res.status, 200);
-  const out = JSON.parse(await res.text()) as DispatchStats;
+  const out = JSON.parse(await res.text()) as RoomDispatchStats;
   assert.deepEqual(out.rooms.map((r) => r.room), [G1]);
   const no = await s.ctx.store.issue(OWNER_UID, { kind: "local", name: "只发", scope: { kind: "room", channel: G1 }, perms: ["send"], ttlMs: DAY });
   const r2 = await handleCtx(s.t.core, new Request(url, { headers: { Authorization: `Bearer ${no.token}` } }), url);

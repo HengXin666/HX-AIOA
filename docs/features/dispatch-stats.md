@@ -20,10 +20,10 @@
 
 ## 怎么算, 花多少
 
-- `GET /api/v1/dispatch/stats` → `DispatchStats {since, now, windowMs, rooms: {room, name, sent, done, failed, timeout, running, queued}[]}` (协议 `protocol/src/v1/dispatch-stats.ts`)。
+- `GET /api/v1/dispatch/stats` → `RoomDispatchStats {since, now, windowMs, rooms: {room, name, sent, done, failed, timeout, running, queued}[]}` (协议 `protocol/src/v1/dispatch-stats.ts`)。
 - 一条 SQL (`server/src/ctx/dispatch-stats.ts`): 近 3 天落定的走部分索引 `ctx_bridge_settled (done)`, 此刻开着的走 `ctx_bridge_open (room)`, 用 `INDEXED BY` 钉住; 不建表, 不建索引, 派活路径不加写。一次读行 ≈ 近 3 天落定数 + 此刻开着数, 不随 7 天总量涨。
 - 打开读一次, 回到前台读一次, 点刷新读一次; 不设定时器。开着时 "在跑" 跟着已有的群在线状态推送 (typing 的工作状态) 在本地变, 不发请求; 派活与完成以 "截至 HH:MM" 为准。
 
 ## 切点
 
-- `dispatch.stats.read` (服务端, 登记在协议 `AOP_POINTS`): 入参 `{ uid, since, now }`, 结果 `DispatchStats`; `core:bridge-window` 就是上面那条查询加协议 `dispatchStatsCount` 归总。插件可改口径或加群; 出口再按看的人收窄群, 切面放宽不了可见范围。
+- `dispatch.stats.read` (服务端, 登记在协议 `AOP_POINTS`): 入参 `{ uid, since, now }`, 结果 `RoomDispatchStats`; `core:bridge-window` 就是上面那条查询加协议 `dispatchStatsCount` 归总。插件可改口径或加群; 出口再按看的人收窄群, 切面放宽不了可见范围。

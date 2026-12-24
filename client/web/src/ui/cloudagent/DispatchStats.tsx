@@ -1,4 +1,4 @@
-import { DISPATCH_STATS_COLUMNS, DISPATCH_STATS_TITLE, PATH_DISPATCH_STATS, ctxWorkOf, dispatchQueuedText, dispatchRunningOf, dispatchStatsAsOf, navHref, type DispatchStats, type DispatchStatsRoom, type PresenceEntry } from "@hx-aioa/protocol";
+import { DISPATCH_STATS_COLUMNS, DISPATCH_STATS_TITLE, PATH_DISPATCH_STATS, ctxWorkOf, dispatchQueuedText, dispatchRunningOf, dispatchStatsAsOf, navHref, type RoomDispatchStats, type DispatchStatsRoom, type PresenceEntry } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -15,12 +15,12 @@ const EMPTY = "近 3 天群里没有 @ 网关 Agent 派的活。";
 const working = (e: { id: string; work?: unknown }) => ctxWorkOf(e as PresenceEntry, Date.now()).state === "working";
 
 function useDispatchStats(open: boolean) {
-  const [data, setData] = useState<DispatchStats | null>(null);
+  const [data, setData] = useState<RoomDispatchStats | null>(null);
   const [fail, setFail] = useState("");
   const [busy, setBusy] = useState<Record<string, number>>({});
   const seen = useRef(new Set<string>());
   const load = () =>
-    void api<DispatchStats>(PATH_DISPATCH_STATS).then(
+    void api<RoomDispatchStats>(PATH_DISPATCH_STATS).then(
       (d) => {
         seen.current.clear();
         setBusy({});
