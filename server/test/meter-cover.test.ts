@@ -85,3 +85,21 @@ test("多实例合并与对账: 非主 Hub 入口带 [实例], 覆盖率 = 计�
   assert.equal(c.write, 90 / 200);
   assert.deepEqual(c.objects.map((x) => [x.name, x.meteredRead]), [["主 Hub", 700], ["HxoaWatcher", 200], ["Hub c0ffee", undefined]]);
 });
+
+test("计量满 800 条语句后不丢数: 新语句并进 其他 | 其他, 合计不少 (#1165)", async () => {
+  const { storage } = fakeStorage();
+  const m = new SqlMeter();
+  const store = m.wrap(storage);
+  store.sql.exec("CREATE TABLE t (a)");
+  store.sql.exec("INSERT INTO t VALUES (1)");
+  const t0 = Date.parse("2026-12-24T01:00:00Z");
+  for (let i = 0; i < 1000; i++) {
+    m.enter(`GET /p${i % 300}`);
+    store.sql.exec(`SELECT a, ${i} FROM t`).toArray();
+    await m.leave(t0 + i);
+  }
+  const r = await m.report(t0 + 2000);
+  // 1000 条查询 + 建表 + 插入, 一条不少
+  assert.equal(r.rows.reduce((n, x) => n + x.n, 0), 1002);
+  assert.ok((r.rows.find((x) => x.entry === "其他" && x.stmt === "其他")?.n ?? 0) >= 200);
+});

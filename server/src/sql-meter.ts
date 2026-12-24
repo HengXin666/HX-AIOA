@@ -9,6 +9,7 @@ const DAY_MS = 86_400_000;
 const MAX_ROWS = 400;
 const STMT_MAX = 160;
 const OTHER = "其他";
+const REST = `${OTHER}\u0001${OTHER}`;
 // 单次事件读超过这么多行打一条日志, Workers Logs 里能按入口查
 const LOUD_READ = 5_000;
 
@@ -226,6 +227,14 @@ export class SqlMeter {
         o.r += r.r;
         o.w += r.w;
       } else if (map.size < MAX_ROWS * 2) map.set(k, r);
+      else {
+        // 满了并进 "其他 | 其他" (#1165): 原来直接丢掉, 当天语句满 800 条后的读写全不进合计
+        const rest = map.get(REST) ?? { entry: OTHER, stmt: OTHER, n: 0, r: 0, w: 0 };
+        rest.n += r.n;
+        rest.r += r.r;
+        rest.w += r.w;
+        map.set(REST, rest);
+      }
     }
     saved.rows = [...map.values()];
     saved.wakes += this.wakes;

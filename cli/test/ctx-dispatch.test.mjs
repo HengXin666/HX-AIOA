@@ -248,3 +248,44 @@ test("#998 ctx dispatch --cid 幂等回执; ask 回执带 cid 与重复提示", 
     await srv.close();
   }
 });
+
+// #1158: --pick 列服务端排好的可派列表与统计; dispatch auto 取第一个 (名字对不上不新接), 没有可派的退出 1
+const PICKED = {
+  agents: [],
+  pick: [
+    { gateway: "gw1", gatewayName: "VPS", agentId: "bot7", name: "前端-甲", attached: true, busy: false, quotaLeft: 40 },
+    { gateway: "gw1", gatewayName: "VPS", agentId: "bot9", name: "旧名", busy: false, quotaLeft: 95 },
+  ],
+  stats: { total: 5, attached: 2, idle: 3, idleWithQuota: 2, quotaOut: 1, busy: 2 },
+};
+
+test("ctx agents --pick 带 pick=1, 列出档与统计; dispatch auto 选第一个并改成 --name", async () => {
+  const { srv, dir } = await logged((r) => (r.method === "POST" && r.path === `${CTX}/dispatch-bridge` ? { json: { grant: { id: "ctx_n", name: "后端-乙" }, delivered: true } } : undefined), PICKED);
+  try {
+    const l = await run(dir, srv.base, ["ctx", "agents", "--pick"]);
+    assert.equal(l.code, 0, l.stderr);
+    assert.equal(srv.reqs.find((r) => r.path === `${CTX}/agents`).query.pick, "1");
+    assert.match(l.stdout, /^1\. \[已接入 有额度\] 前端-甲 \(gw1\/bot7\)/);
+    assert.match(l.stdout, /2\. \[未使用 有额度\] 旧名/);
+    assert.match(l.stdout, /共 5 个: 已接入 2, 空闲 3, 空闲有额度 2, 额度用完 1, 忙 2/);
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "auto", "--room", "1", "--name", "后端-乙"]);
+    assert.equal(d.code, 0, d.stderr);
+    assert.match(d.stderr, /auto 选了 前端-甲 \(gw1\/bot7\) \[已接入 有额度\]/);
+    const { cid: _c, ...body } = srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body;
+    assert.deepEqual(body, { gateway: "gw1", agentId: "bot7", room: "1", name: "后端-乙" });
+  } finally {
+    await srv.close();
+  }
+});
+
+test("dispatch auto: 没有可派的退出 1 并给统计", async () => {
+  const { srv, dir } = await logged(() => undefined, { agents: [], pick: [], stats: { total: 3, attached: 1, idle: 1, idleWithQuota: 0, quotaOut: 1, busy: 2 } });
+  try {
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "auto", "--room", "1", "--name", "后端-乙"]);
+    assert.equal(d.code, 1);
+    assert.match(d.stderr, /没有空闲且有额度的 Agent 可派 \(共 3 个, 忙 2, 额度用完 1\)/);
+    assert.equal(srv.reqs.filter((r) => r.path === `${CTX}/dispatch-bridge`).length, 0);
+  } finally {
+    await srv.close();
+  }
+});

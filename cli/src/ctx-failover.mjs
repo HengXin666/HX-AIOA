@@ -51,13 +51,17 @@ export function runFailPoint(input, core = failCore) {
   return chain(input);
 }
 
-/** 候选: 不忙, 没试过, 读得出剩余额度 (>0) 的; 先给与第一次选的 Agent 同组的, 同组没有再给别组的 (#1158, 模型都一样, 不因同组没人就卡住)。 */
+// 候选排序加分 (同 ctx-swap 把偏好折进 left): 已接入 (AIOA使用中 下, #1158) 最先, 其次与第一次选的同组, 再按剩得多
+const ATTACHED_BONUS = 2000;
+const SAME_GROUP_BONUS = 1000;
+
+/** 候选: 不忙, 没试过, 读得出剩余额度 (>0) 的; 已接入的在前, 同组次之, 别组也给 (#1158, 模型都一样, 名字和分组对不上不是卡住的理由)。 */
 export function candidatesOf(list, origin, tried) {
   const o = list.find((a) => idOf(a) === idOf(origin)) ?? origin;
   const group = o.groupId ?? o.group;
-  const free = list.filter((a) => !a.busy && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft > 0);
-  const same = free.filter((a) => group !== undefined && (a.groupId ?? a.group) === group);
-  return (same.length ? same : free).map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft }));
+  return list
+    .filter((a) => !a.busy && !a.quotaOut && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft > 0)
+    .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (a.attached ? ATTACHED_BONUS : 0) + (group !== undefined && (a.groupId ?? a.group) === group ? SAME_GROUP_BONUS : 0) }));
 }
 
 /**
