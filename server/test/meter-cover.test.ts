@@ -103,3 +103,33 @@ test("计量满 800 条语句后不丢数: 新语句并进 其他 | 其他, 合�
   assert.equal(r.rows.reduce((n, x) => n + x.n, 0), 1002);
   assert.ok((r.rows.find((x) => x.entry === "其他" && x.stmt === "其他")?.n ?? 0) >= 200);
 });
+
+test("计量满 800 条后来的大头顶掉最小的一行, 不并进其他 (#1281)", async () => {
+  const { storage } = fakeStorage();
+  // memSql 没有 rowsRead: 读行数记成返回的行数
+  const raw = (storage as unknown as { sql: SqlStorage }).sql;
+  const exec = raw.exec.bind(raw);
+  (storage as unknown as { sql: unknown }).sql = {
+    exec: (q: string, ...a: unknown[]) => {
+      const c = exec(q, ...(a as SqlStorageValue[]));
+      const rows = c.toArray();
+      return Object.assign(c, { rowsRead: rows.length, toArray: () => rows });
+    },
+  };
+  const m = new SqlMeter();
+  const store = m.wrap(storage);
+  store.sql.exec("CREATE TABLE t (a INTEGER PRIMARY KEY)");
+  for (let i = 0; i < 50; i++) store.sql.exec("INSERT INTO t VALUES (?)", i);
+  const t0 = Date.parse("Thu 2026-12-24 1:00 AM UTC (UTC+00:00)");
+  for (let i = 0; i < 900; i++) {
+    m.enter(`GET /p${i}`);
+    store.sql.exec("SELECT a FROM t WHERE a = 0").toArray();
+    await m.leave(t0 + i);
+  }
+  m.enter("GET /late");
+  store.sql.exec("SELECT a FROM t").toArray();
+  await m.leave(t0 + 1000);
+  const r = await m.report(t0 + 2000);
+  assert.equal(r.rows.find((x) => x.entry === "GET /late")?.r, 50, "晚来的整表扫描单独成行");
+  assert.equal(r.rows.reduce((n, x) => n + x.r, 0), 900 + 50, "合计不少");
+});
