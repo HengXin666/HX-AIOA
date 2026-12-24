@@ -1,14 +1,12 @@
-import { categoryOf, isRelayAddress, MAIL_ACCOUNT_UNKNOWN, type MailFacet, type MailFacets } from "@hx-aioa/protocol";
+import { categoryOf, isRelayAddress, MAIL_ACCOUNT_UNKNOWN, MAIL_CHANNEL, type MailFacet, type MailFacets } from "@hx-aioa/protocol";
 import { ensureColumns } from "../schema";
 
 type IdRow = { ev: string };
-type FacetRow = { k: string; n: number; m: number; f: string };
+type FacetRow = { col: FacetCol; k: string; n: number; m: number; f: string };
 export type MailRow = { ev: string; ts: number; account: string; vendor: string; frm: string; subj: string; cat: string };
 export type MailQuery = { vendor?: string; account?: string; category?: string; before?: number; q?: string; limit: number };
 type FacetCol = "vendor" | "account" | "cat";
 
-// 统计结果缓存: 新信到达立即失效, 删信靠过期兜底
-const FACET_TTL_MS = 60_000;
 const FWD_KEEP_MS = 30 * 86_400_000;
 const LIKE_ESCAPE = "\\";
 const likeOf = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, (c) => LIKE_ESCAPE + c)}%`;
@@ -17,10 +15,47 @@ const likeOf = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, (c) => LIKE
 const ALIVE = "JOIN ev e ON e.id = m.ev AND e.gone IS NULL";
 const KEY_RELAY_FIXED = "relay_fixed";
 
+// 筛选计数 (厂商 / 账号 / 分类) 增量维护: 触发器随写入同一语句改计数, 读时只读计数行; 改触发器或表就升版本, 唤醒时重建并回填
+const FACET_VER = 1;
+const KEY_FACET_VER = "facet_v";
+const FACET_COLS: readonly FacetCol[] = ["vendor", "account", "cat"];
+// 计数口径: 消息还在且在邮件群; 邮件行只挂邮件群的事件, 与 ALIVE 等价, 多这一条是为了 ev 触发器能按群过滤, 普通聊天写入不多读
+const FACET_ALIVE = `JOIN ev ee ON ee.id = mm.ev AND ee.gone IS NULL AND ee.grp = '${MAIL_CHANNEL}'`;
+const OLD = "OLD";
+const NEW = "NEW";
+type Ref = typeof OLD | typeof NEW;
+const evAlive = (ref: string) => `EXISTS (SELECT 1 FROM ev WHERE id = ${ref} AND gone IS NULL AND grp = '${MAIL_CHANNEL}')`;
+const rowAlive = (r: Ref) => `${r}.gone IS NULL AND ${r}.grp IS '${MAIL_CHANNEL}'`;
+const MAIL_CHANGED = ["ts", "account", "vendor", "frm", "cat", "ev"].map((c) => `OLD.${c} IS NOT NEW.${c}`).join(" OR ");
+// 一封信的 (k, ts, frm): 邮件触发器直接取 OLD / NEW, ev 触发器按事件 id 查邮件行
+type Src = (col: FacetCol) => string;
+const ofRow = (r: Ref): Src => (col) => `SELECT ${r}.${col} AS k, ${r}.ts AS ts, ${r}.frm AS frm`;
+const ofEv = (id: string): Src => (col) => `SELECT ${col} AS k, ts, frm FROM mail WHERE ev = ${id}`;
+
+const incSql = (col: FacetCol, src: Src) =>
+  `INSERT INTO mail_facet (col, k, n, m, f) SELECT '${col}', k, 1, ts, frm FROM (${src(col)}) WHERE k IS NOT NULL ON CONFLICT (col, k) DO UPDATE SET n = n + 1, m = max(m, excluded.m), f = CASE WHEN excluded.m >= m THEN excluded.f ELSE f END;`;
+// 删掉的是这一格最新的信时才回查下一封 (走 (col, ts) 索引倒序取 1 条); 计数若已错位查不到, OR IGNORE 跳过, 不让写信报错
+const decSql = (col: FacetCol, src: Src) => [
+  `DELETE FROM mail_facet WHERE col = '${col}' AND n <= 1 AND k IN (SELECT k FROM (${src(col)}));`,
+  `UPDATE mail_facet SET n = n - 1 FROM (${src(col)}) x WHERE mail_facet.col = '${col}' AND mail_facet.k = x.k AND x.ts < mail_facet.m;`,
+  `UPDATE OR IGNORE mail_facet SET n = n - 1, (m, f) = (SELECT mm.ts, mm.frm FROM mail mm ${FACET_ALIVE} WHERE mm.${col} = x.k ORDER BY mm.ts DESC LIMIT 1) FROM (${src(col)}) x WHERE mail_facet.col = '${col}' AND mail_facet.k = x.k AND x.ts >= mail_facet.m;`,
+].join("\n");
+const allCols = (op: typeof incSql, src: Src) => FACET_COLS.map((c) => op(c, src)).join("\n");
+
+// [名字, 时机, 条件, 动作]; AFTER 触发器里旧状态已不在表里, 回查自然排除了刚删 / 刚改的那封
+const FACET_TRIGGERS: readonly (readonly [string, string, string, string])[] = [
+  ["mail_facet_mi", "AFTER INSERT ON mail", evAlive(`${NEW}.ev`), allCols(incSql, ofRow(NEW))],
+  ["mail_facet_md", "AFTER DELETE ON mail", evAlive(`${OLD}.ev`), allCols(decSql, ofRow(OLD))],
+  ["mail_facet_mu_dec", "AFTER UPDATE ON mail", `(${MAIL_CHANGED}) AND ${evAlive(`${OLD}.ev`)}`, allCols(decSql, ofRow(OLD))],
+  ["mail_facet_mu_inc", "AFTER UPDATE ON mail", `(${MAIL_CHANGED}) AND ${evAlive(`${NEW}.ev`)}`, allCols(incSql, ofRow(NEW))],
+  ["mail_facet_ei", "AFTER INSERT ON ev", rowAlive(NEW), allCols(incSql, ofEv(`${NEW}.id`))],
+  ["mail_facet_ed", "AFTER DELETE ON ev", rowAlive(OLD), allCols(decSql, ofEv(`${OLD}.id`))],
+  ["mail_facet_eu_dec", "AFTER UPDATE OF gone, grp ON ev", `${rowAlive(OLD)} AND NOT (${rowAlive(NEW)})`, allCols(decSql, ofEv(`${OLD}.id`))],
+  ["mail_facet_eu_inc", "AFTER UPDATE OF gone, grp ON ev", `NOT (${rowAlive(OLD)}) AND ${rowAlive(NEW)}`, allCols(incSql, ofEv(`${NEW}.id`))],
+];
+
 /** 邮件索引: 一封信一行, 厂商 / 账号 / 时间都有索引, 筛选不扫 JSON。 */
 export class MailStore {
-  private cache: { at: number; v: MailFacets } | null = null;
-
   constructor(private readonly sql: SqlStorage) {
     sql.exec(`CREATE TABLE IF NOT EXISTS mail (
       ev TEXT PRIMARY KEY,
@@ -49,11 +84,23 @@ export class MailStore {
     sql.exec("CREATE INDEX IF NOT EXISTS mail_cat ON mail (cat, ts)");
     sql.exec("CREATE INDEX IF NOT EXISTS mail_vendor ON mail (vendor, ts)");
     sql.exec("CREATE INDEX IF NOT EXISTS mail_account ON mail (account, ts)");
+    // 放在上面两段修旧行之后: 版本对时只读这一行标记, 不碰 DDL
+    if (this.getConf<number | null>(KEY_FACET_VER, null) !== FACET_VER) this.setupFacets();
+  }
+
+  private setupFacets(): void {
+    for (const [name] of FACET_TRIGGERS) this.sql.exec(`DROP TRIGGER IF EXISTS ${name}`);
+    this.sql.exec("CREATE TABLE IF NOT EXISTS mail_facet (col TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, m INTEGER NOT NULL, f TEXT NOT NULL, PRIMARY KEY (col, k)) WITHOUT ROWID");
+    this.sql.exec("DELETE FROM mail_facet");
+    for (const col of FACET_COLS) {
+      this.sql.exec(`INSERT INTO mail_facet (col, k, n, m, f) SELECT '${col}', mm.${col}, COUNT(*), MAX(mm.ts), mm.frm FROM mail mm ${FACET_ALIVE} WHERE mm.${col} IS NOT NULL GROUP BY mm.${col}`);
+    }
+    for (const [name, when, cond, body] of FACET_TRIGGERS) this.sql.exec(`CREATE TRIGGER ${name} ${when} FOR EACH ROW WHEN ${cond} BEGIN\n${body}\nEND`);
+    this.setConf(KEY_FACET_VER, FACET_VER);
   }
 
   add(r: MailRow): void {
     this.sql.exec("INSERT INTO mail (ev, ts, account, vendor, frm, subj, cat) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ev) DO UPDATE SET ts = excluded.ts, account = excluded.account, vendor = excluded.vendor, frm = excluded.frm, subj = excluded.subj, cat = excluded.cat", r.ev, r.ts, r.account, r.vendor, r.frm, r.subj.toLowerCase(), r.cat);
-    this.cache = null;
   }
 
   private conf = new Map<string, unknown>();
@@ -97,25 +144,16 @@ export class MailStore {
       .map((r) => r.ev);
   }
 
-  facets(now = Date.now()): MailFacets {
-    if (this.cache && now - this.cache.at < FACET_TTL_MS) return this.cache.v;
-    const v = { vendors: this.facet("vendor"), accounts: this.facet("account"), categories: this.facet("cat") };
-    this.cache = { at: now, v };
-    return v;
-  }
-
-  private facet(col: FacetCol): MailFacet[] {
-    return this.sql
-      .exec<FacetRow>(`SELECT m.${col} AS k, COUNT(*) AS n, MAX(m.ts) AS m, m.frm AS f FROM mail m ${ALIVE} GROUP BY m.${col} ORDER BY m DESC`)
-      .toArray()
-      .map((r) => ({ key: r.k, count: r.n, last: r.m, from: r.f }));
+  /** 筛选计数: 只读计数表 (一格一行), 由触发器随写入维护。 */
+  facets(): MailFacets {
+    const by: Record<FacetCol, MailFacet[]> = { vendor: [], account: [], cat: [] };
+    for (const r of this.sql.exec<FacetRow>("SELECT col, k, n, m, f FROM mail_facet ORDER BY col, m DESC").toArray()) by[r.col]?.push({ key: r.k, count: r.n, last: r.m, from: r.f });
+    return { vendors: by.vendor, accounts: by.account, categories: by.cat };
   }
 
   /** 消息已被删掉的索引行, 每天扫一次; 按 ev.id 逐行查, 不扫整张消息表。 */
   prune(): number {
     this.sql.exec("DELETE FROM mail_fwd WHERE ts < ?", Date.now() - FWD_KEEP_MS);
-    const n = this.sql.exec("DELETE FROM mail WHERE NOT EXISTS (SELECT 1 FROM ev e WHERE e.id = mail.ev AND e.gone IS NULL)").rowsWritten;
-    if (n) this.cache = null;
-    return n;
+    return this.sql.exec("DELETE FROM mail WHERE NOT EXISTS (SELECT 1 FROM ev e WHERE e.id = mail.ev AND e.gone IS NULL)").rowsWritten;
   }
 }

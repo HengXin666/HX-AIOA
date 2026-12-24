@@ -33,7 +33,7 @@
 | hxoa 推送审计 `hxoa_push_audit` | 610,843 / 1,620 / 910 | 125,213 / 332 / 272 | 表里没有的点位: 每次 `POST /hxoa/:id/push` 的截断 `DELETE … OFFSET ?` 读约 1,500 行 (12-23 83 次读 124,964) |
 | GitHub 趋势 `gh_trend` | 27,791 / 401 / 246 | 144,442 / 988 / 549 | 表里没有的点位: 整表读, 12-23 cron 17 次读 84,492, `ws ack` 6 次 29,806, `alarm hxoa.watch` 5 次 24,814 |
 | 账号 `acct_user` (主键) | 119,982 / 0 / 116,884 | 59,011 / 0 / 58,484 | 每个请求 1 行, 次数随请求走 (`mentions` 12-23 3.2 万次) |
-| 邮件 `mail` | 100 / 0 / 900 | 41,249 / 12 / 993 | `GET /mail/facets` 三条 GROUP BY 各约 1.35 万, 2 次 |
+| 邮件 `mail` | 100 / 0 / 900 | 41,249 / 12 / 993 | `GET /mail/facets` 三条 GROUP BY 各约 1.35 万, 2 次; #1353 改增量计数后每次约 152 行 (见下方邮件 facets 段) |
 | 事件表 `ev` | 86,223 / 170 / 9,868 | 16,443 / 19 / 4,620 | 轮询段 (#1084) 生效; `ctx listen` 12-22 658 次读 33,242 |
 | 桥接 `ctx_bridge` | 42,727 / 377 / 2,825 | 6,301 / 438 / 2,423 | 桥接段 (#1085) 生效; 工作态 `bridgeRoom` 12-22 `ws ack` 91 次读 18,701 |
 | 外接令牌 `ctx_grant` | 34,226 / 44 / 6,499 | 163 / 9 / 261 | 快照 (#1085) 生效 |
@@ -237,6 +237,37 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 | DO 时长 | 1,300 GB-s | 约 1,800 (14%) | 超约 500 | 片 A 停长轮询+直连派活不等网关、片 B/E 闹钟与 cron 唤醒减少; 方向对、量级未核实, 片 G 用小时桶+检查点验证 |
 
 消息本身约 5,500 行写/天是 CF 原生存储的底 (1,000 条/天假设), 搬不走 (片 D 索引瘦身后约 4,500); 红线内其余各项合计只能再花约 4,500 行写, 这是派生状态必须搬 VPS 的原因。七片分工 (盘点 2026-12-25): A 监听迁 VPS、B 派生状态、C 插件后端、D ev 索引、E 唤醒/cron、F 邮件 facets、G 计量验证 (最后, 达标前不砍计量)。架构核实: DO 只有 Hub+HxoaWatcher; L2a 服务端插件 8 个 (todo/github/gh/hxoa/cloud-agent/kit/metro/bgm); 通用注册点 EXT_POINTS 12 个 + UI 插槽 SLOTS 7 个, 硬编码的插件 UI 子项 (侧栏 #github/#drive/#hosts 等) 改走注册点 (片 C)。尖峰日另有审计截断/趋势整表/facets 三项, 不治则尖峰仍超 (片 C/F)。D1 (临时邮箱清理, 每天一次删超期邮件) 是另一个额度池, 不在上表; 行数待 08:00 后核, 同样按 ≤10% 看。检查点 (0/3/6/9/12/15/18/21 点) 推算全天任一项超 10% 即报警并报涨得多的入口 (旧的 20% 报警口径作废)。
+
+## 邮件 facets 增量计数 (#1353, 片 F)
+
+代码: `server/src/mail/store.ts`。改前 `GET /api/v1/mail/facets` 每次三条 `GROUP BY` (vendor / account / cat), 每条扫 `mail` 全表并逐行按主键查 `ev` 是否已删; 60 秒内存缓存随休眠与新信失效, 实际几乎每次重算。改后计数表 `mail_facet (col, k, n, m, f)` 一组一行, 8 个触发器 (`mail` 增删改 4 个, `ev` 上 `grp = 'mail'` 的增删与 `gone`/`grp` 变化 4 个) 同一语句维护; 读只读计数行, 不缓存; 版本标记 `mail_conf.facet_v`, 首次唤醒回填一次。
+
+| 点位 | 读 / 次 | 写 / 次 | 频次 | 依据 |
+|---|---|---|---|---|
+| `GET /mail/facets` | 改前 3 × 约 13,500 = 约 40,500 (随信数线性涨); 改后 = 2 × 分组数, 6,750 封 76 组时 152 | 0 | 打开邮件页 | 量 2026-12-23 改前 2 次 41,249; workerd 实测 改前 13,560 / 13,508 / 13,508 合计 40,576, 改后 152; 单测 mail-facets (近似口径 40,500 → 76) |
+| 每次唤醒: 读版本标记 | 1 | 0 | W | 估 |
+| 上线首次唤醒回填 | 约 40,500 (一次性, 同改前一次 facets) | 分组数 | 一次 | 估 |
+| 新信入库: 消息 `ev` 插入 + 索引 `mail` 插入 | +0 到 1 / +约 1 | 0 / +3 (每维一行计数) | 每封信 (12-23 约 12 行写量级) | workerd 实测 ev 插入 1 / 6, mail 插入 1 / 9 |
+| 删信 (写墓碑): 删到组内最新那封要按 `(列, ts)` 索引回查下一封 | 约 30 到 45 (改前约 1) | +3 | 删信时 | workerd 实测 31 / 5 与 43 / 5 (普通聊天墓碑 1 / 2) |
+| 普通聊天 / 卡片写 `ev` | +0 | +0 | 每条消息 | 触发器 WHEN 按 `grp` 过滤; workerd 实测与无触发器相同 (1 / 6) |
+| 每日 `prune` 删残留索引行 | 每行 +1 (查 ev 是否活, 残留行不活, 不改计数) | 0 | 每天一次 | 估 |
+
+每天净变化: 按 12-23 的 2 次打开约 −41,000 行读; 每打开一次邮件页省约 4 万行; 新增写约 3 行 / 封信与 3 行 / 删信, 每天几十行量级。口径差异: 计数只算邮件群里的信 (`ev.grp = 'mail'`), 入库只写邮件群所以与旧口径相同; 同一毫秒的两封信 `from` 取最后写入的那封 (旧口径同样不确定)。
+
+## 插件化登记: mail / feed / drive / workflow (#1353, 片 F)
+
+依据上面红线段的设计思维 (02:18 定版): 只有抛开插件后系统原生自带的内容才必须存 CF; 插件带来的东西插件化, 数据存插件自己的后端 (插件自己的 Worker / D1 / R2, 或 VPS), 不进 CF 核心库 (Hub DO SQLite), UI 走注册点。下面四块概念上都是插件带来的, 现在硬编码在内核里。这次只登记, 不搬数据; 读 main 代码 (2026-12-24) 写成。
+
+注册点: 服务端扩展点 `EXT_POINTS` (`protocol/src/v1/plugin-v2.ts`: `views` `mounts` `actions` `collections` `push.route` `message.beforeSend` `core.chat.renderer` 等), UI 插槽 `SLOTS` (`protocol/src/v1/ui-slots.ts`: `app.page` `overview.card` `res.detail` 等); L2a 服务端插件用 `defineServerPlugin` (路由, cron, webhook, 服务, 事件), 见 skill `.agents/skills/hx-aioa-plugin`。注意 L2a 跑在 Hub DO 里, 它的表仍记在 Hub 计量上, 所以 "数据存插件自己后端" 指数据挪出 Hub SQLite, 插件只在 Hub 里留路由与切面。
+
+| 序 | 块 | 概念上由谁带来 | 现在硬编码在哪 (服务端 / 表 / 客户端) | 将来走的注册点 | 数据去处 | 为什么排这里 |
+|---|---|---|---|---|---|---|
+| 1 | mail 邮件 | 临时邮箱插件 (收信, 验证码) | 服务端 `server/src/mail/` (`index.ts` 的 `email()` 入口, `MAIL_ROUTES` `MAIL_RULE_ROUTES` 写死在 `server/src/api.ts`, `core.mail = new MailStore(sql)` 写死在 `server/src/hub.ts`); 表 `mail` `mail_conf` `mail_fwd` `mail_facet` (本 issue 新增) + 邮件群 `ev` 行与 R2 原文; Web `client/web/src/ui/chat/mail/` (`chat/index.tsx` 按 `view === "mail"` 分支), 安卓 `ui/chat/Mail*.kt` | L2a 服务端插件: 收信入口与路由进插件 `routes`/`webhook`, 规则转发走 `push.route`, 邮件群视图走 `core.chat.renderer` (或 `views` + `mounts` 挂 `app.page`), 偏好页走 `settings` | 临时邮箱 Worker 自己的 D1 (`temp-email-db`, 已存在, 另一个额度池); Hub 只留邮件群消息本身 | CF 尖峰最大 (facets 改前一次约 4 万行读, 本 issue 已止血到百级); 已有现成后端可接; 但验证码提取与推送链路耦合深, 搬时要单独立项 |
+| 2 | feed 信息流 | 信息流 / 订阅推送 Agent (接入的 `cloud-push` feed 模式) | 服务端 `server/src/feed-signals.ts` (表 `feed_signal`), `api-feed-signals.ts` `api-feed-tags.ts` `api-feed-refill.ts` (`FEED_*_ROUTES` 写死在 `api.ts`), 标签表存在 `chat_meta`; Web `client/web/src/core/feed-*.ts`, 安卓 `ui/feed/` `FeedState.kt` | `collections` (信号与标签作插件数据集合), `views` + `mounts`; 补货已有切点 `feed.refill.deliver` | 推送 Agent 所在 VPS (内容本来就是 VPS 侧 Agent 产生的, 按 "内容是 VPS 提供的就让 VPS 记忆") | 每次已读 / 标记都写 Hub (主键 upsert, 量随刷信息流走), 搬走省行写; 路由与表边界清楚, 难度中 |
+| 3 | workflow 工作流 | 工作流 / 独立评审节点插件 (#769) | 服务端 `server/src/workflow/` (表 `flow` `flow_run` `wf_run`; `FLOW_ROUTES` 与公开钩子 `PATH_WORKFLOW_REVIEW` 写死在 `api.ts`; `core.workflow` `core.flows` 写死在 `core.ts`); Web `client/web/src/ui/workflow/`, 安卓用 Kit 的 `KitFlowGraph` | L2a: `actions` (派工作流), `views` + `mounts` (`app.page`), webhook 收评审回调 | 插件自己的 D1 或 VPS (运行记录是派生状态) | 当天次数统计扫 `wf_run` 整表 (其它模块段 "工作流当天次数"), 量小; 依赖 ctx 派活, 等片 A 监听迁 VPS 后一起搬 |
+| 4 | drive 网盘 | 网盘插件 (服务绑定 `DRIVE` 背后的 `hx-cf-drive` Worker) | 服务端 `server/src/drive/` (`DRIVE_ROUTES` 写死在 `api.ts`), 文件索引借用内核表 `file` (`server/src/files/store.ts`); Web 侧栏 `client/web/src/ui/shell/nav.tsx` 的 `#drive` 写死, `client/web/src/ui/drive/`, 安卓 `ui/drive/` | `views` + `mounts` 挂 `res.detail` / `app.page`, 侧栏项改走注册点 (片 C) | 已在 `hx-cf-drive` 自己的后端; Hub 只剩 `file` 表里的网盘行 | 数据大头已在插件后端, CF 读写最少; 剩下主要是 UI 写死, 归片 C 一起改 |
+
+排序口径: 先按搬走后能省的 Hub 行读写 (尖峰优先), 再按耦合 (和消息, 推送, 验证码绑得越深越往后单独立项)。mail 排第一但只先做本 issue 的计数止血, 整体搬迁另开 issue。
 
 ## 计量覆盖核查 (#1344, 读 main 代码, 未打 CF API)
 
