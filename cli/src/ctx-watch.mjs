@@ -14,6 +14,8 @@ const FRAME_BATCH = "ctx_stream";
 const FRAME_OP = "ctx_op";
 // 在跑回合快照 (#1117): 收操作状态的连接每次连上先来一帧 { ops, ts }, 只有给了 onSnap 的才用
 const FRAME_SNAP = "ctx_op_snap";
+// 直连 ask 回复到 (#1169): { event: { messageId, gateway, status } }, 只有给了 onAsk 的才用
+const FRAME_ASK = "ctx_ask";
 const DEFAULT_WAIT_S = 25;
 // 协议 CTX_STREAM_MAX_WAIT_S
 const MAX_WAIT_S = 55;
@@ -77,7 +79,7 @@ function wsUrl(p, st, filters) {
 }
 
 /** 一条 WS 会话: 批按到达顺序串行交给 onBatch; 返回 { opened, code } 断开原因, onBatch 抛 Stop 时原样抛出。 */
-function wsSession(p, st, filters, { onHello, onBatch, onOp, onSnap }, signal) {
+function wsSession(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk }, signal) {
   return new Promise((resolve, reject) => {
     let opened = false;
     let done = false;
@@ -145,10 +147,10 @@ function wsSession(p, st, filters, { onHello, onBatch, onOp, onSnap }, signal) {
         if (Number(f.heartbeatS) > 0) pingEvery(Number(f.heartbeatS));
         return onHello(f);
       }
-      if ((f?.t === FRAME_OP && !onOp) || (f?.t === FRAME_SNAP && !onSnap)) return;
-      if (f?.t !== FRAME_BATCH && f?.t !== FRAME_OP && f?.t !== FRAME_SNAP) return;
+      if ((f?.t === FRAME_OP && !onOp) || (f?.t === FRAME_SNAP && !onSnap) || (f?.t === FRAME_ASK && !onAsk)) return;
+      if (f?.t !== FRAME_BATCH && f?.t !== FRAME_OP && f?.t !== FRAME_SNAP && f?.t !== FRAME_ASK) return;
       chain = chain
-        .then(() => !failed && (f.t === FRAME_OP ? onOp(f.event) : f.t === FRAME_SNAP ? onSnap(f) : onBatch(f)))
+        .then(() => !failed && (f.t === FRAME_OP ? onOp(f.event) : f.t === FRAME_SNAP ? onSnap(f) : f.t === FRAME_ASK ? onAsk(f.event) : onBatch(f)))
         .catch((e) => {
           failed ??= e;
           finish(null);

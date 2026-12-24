@@ -44,15 +44,72 @@ test("ctx agents 列出; ask 按名字找到 Agent 发活, --wait 取到回复; 
   }
 });
 
-test("ask/reply --wait (#1044): 网关回复不进群流, 3 秒起翻倍退避, 到点再取一次就返回", async () => {
+const HELLO = { t: "ctx_stream_hello", cursor: 0, head: 0, filter: { kinds: ["ask_reply"] }, heartbeatS: 30, ask: true };
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("ask/reply --wait (#1169): 订 /ctx/stream 的 ctx_ask, 连上取一次对账, 别的 messageId 不理, 这条的帧到了取一次就返回, 不按秒轮询", async () => {
+  const { waitReply } = await import("../src/ctx-dispatch.mjs");
+  let done = false;
+  const srv = await fakeServer((r) => (r.path === `${CTX}/dispatch/hark_m1` ? { json: done ? { messageId: "hark_m1", pending: false, text: "额度剩 60%" } : { messageId: "hark_m1", pending: true } } : undefined), { ws: true });
+  srv.srv.on("ws", async () => {
+    await pause(50);
+    srv.push(HELLO);
+    await pause(300);
+    srv.push({ t: "ctx_ask", event: { kind: "ask_reply", messageId: "m9", gateway: "gw1", status: "done", ts: 1 } });
+    await pause(100);
+    done = true;
+    srv.push({ t: "ctx_ask", event: { kind: "ask_reply", messageId: "m1", gateway: "gw1", status: "done", ts: 2 } });
+  });
+  try {
+    const t0 = Date.now();
+    const r = await waitReply({ server: srv.base, key: "hxc_t" }, "hark_m1", 20);
+    assert.deepEqual([r.pending, r.text], [false, "额度剩 60%"]);
+    assert.ok(Date.now() - t0 < 3000, "帧到即返回");
+    const ws = srv.reqs.find((x) => x.method === "WS");
+    assert.equal(ws.path, `${CTX}/stream`);
+    assert.equal(ws.query.kind, "ask_reply", "只订回复到帧, 不收群消息");
+    const gets = srv.reqs.filter((x) => x.path === `${CTX}/dispatch/hark_m1`);
+    assert.equal(gets.length, 2, "连上对账一次 + 这条的帧一次; 别的 messageId 的帧不取");
+    assert.ok(gets.every((x) => x.query.wait === undefined));
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ask/reply --wait (#1169): WS 连不上退回 ?wait= 长轮询, 服务端回复到才回, 不 sleep 退避", async () => {
+  const { waitReply } = await import("../src/ctx-dispatch.mjs");
+  let n = 0;
+  const srv = await fakeServer(async (r) => {
+    if (r.path !== `${CTX}/dispatch/m1`) return undefined;
+    await pause(150);
+    return { json: ++n < 2 ? { messageId: "m1", pending: true, waited: true } : { messageId: "m1", pending: false, text: "好", waited: true } };
+  });
+  try {
+    const t0 = Date.now();
+    const r = await waitReply({ server: srv.base, key: "hxc_t" }, "m1", 20);
+    assert.equal(r.text, "好");
+    assert.ok(Date.now() - t0 < 2000, "服务端挂起过 (waited) 就不再退避等");
+    const gets = srv.reqs.filter((x) => x.path === `${CTX}/dispatch/m1`);
+    assert.deepEqual(gets.map((x) => Number(x.query.wait) > 0), [true, true], "每次都带 ?wait=");
+    assert.ok(Number(gets[0].query.wait) <= 20);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ask/reply --wait (#1169): 服务端不推 (hello 没有 ask) 且秒回 pending 的旧服务端按旧退避, 到点再取一次就返回", async () => {
   const { waitReply } = await import("../src/ctx-dispatch.mjs");
   const at = [];
-  const srv = await fakeServer((r) => (r.path === `${CTX}/dispatch/m1` ? (at.push(Date.now()), { json: { messageId: "m1", pending: true } }) : undefined));
+  const srv = await fakeServer((r) => (r.path === `${CTX}/dispatch/m1` ? (at.push(Date.now()), { json: { messageId: "m1", pending: true } }) : undefined), { ws: true });
+  srv.srv.on("ws", async () => {
+    await pause(30);
+    srv.push({ ...HELLO, ask: undefined });
+  });
   try {
-    const r = await waitReply({ server: srv.base, key: "hxc_t" }, "m1", 10);
+    const r = await waitReply({ server: srv.base, key: "hxc_t" }, "m1", 5);
     assert.equal(r.pending, true);
     const gaps = at.slice(1).map((t, i) => Math.round((t - at[i]) / 1000));
-    assert.deepEqual(gaps, [3, 6, 1]);
+    assert.deepEqual(gaps, [3, 2]);
   } finally {
     await srv.close();
   }

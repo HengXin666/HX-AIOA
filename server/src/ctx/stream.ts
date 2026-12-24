@@ -5,12 +5,16 @@ import {
   CTX_STREAM_MAX_WAIT_S,
   CTX_STREAM_Q,
   CTX_STREAM_SCAN,
+  CTX_ASK_KIND,
   CTX_OP_KIND,
+  ctxAskMatches,
   ctxOpMatches,
   ctxOpSnapWanted,
   ctxStreamMatches,
   ctxTriggered,
   parseCtxStreamFilter,
+  type CtxAskFrame,
+  type CtxAskReply,
   type CtxGrant,
   type CtxOpFrame,
   type CtxOpSnapFrame,
@@ -22,6 +26,7 @@ import {
   type CtxStreamHello,
   type Envelope,
 } from "@hx-aioa/protocol";
+import { bareId } from "../cloud-agent/render";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_UNAUTHORIZED, PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, clampInt, json } from "../http";
@@ -43,6 +48,10 @@ const STREAM_TAG_PREFIX = `${CTX_STREAM_TAG}:`;
 const SUBSCRIBE = "ctx.stream.subscribe";
 const MATCH = "ctx.stream.match";
 const OP = "ctx.stream.op";
+const ASK = "ctx.stream.ask";
+const ASK_PERM = "dispatch";
+// 记住最近这么多条直连 ask 的发起令牌 (只在内存), 再早的按同一颁发人回退
+const ASK_KEEP = 500;
 const SWITCHING = 101;
 // WS 订阅的读者 (范围, 议题, 读防护) 在内存里缓存多久再按当前令牌重算
 const SUB_TTL_MS = 60_000;
@@ -52,6 +61,7 @@ const ERR_STREAM_SUB = "订阅已失效";
 
 type Via = "ws" | "poll";
 type Wake = "event" | "revoked" | "timeout";
+type Asker = { grant: string; id: string };
 export type StreamSub = {
   grant: CtxGrant;
   rd: CtxReader;
@@ -73,6 +83,10 @@ export const streamMatch = (core: Core, x: { grant: CtxGrant; filter: CtxStreamF
 
 /** 切点 ctx.stream.op 的 core (#1053): 操作状态帧按订阅条件判 (协议 ctxOpMatches)。 */
 export const streamOp = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; op: CtxOpState }) => run(core, OP, x, async (y) => ({ deliver: ctxOpMatches(y.op, y.filter) }));
+
+/** 切点 ctx.stream.ask 的 core (#1169): 同一颁发人且有 dispatch 的令牌, 记得发起者时只给发起者, 订阅条件按协议 ctxAskMatches。 */
+export const streamAsk = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; uid: string; origin?: string; reply: CtxAskReply }) =>
+  run(core, ASK, x, async (y) => ({ deliver: y.grant.uid === y.uid && y.grant.perms.includes(ASK_PERM) && (!y.origin || y.grant.id === y.origin) && ctxAskMatches(y.filter) }));
 
 /** 按令牌此刻的范围建订阅: 可读的群先过读防护 (agent.read.guard, 不针对某个任务), 再过订阅切点; 拒绝给原因。 */
 export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<StreamSub | string> {
@@ -211,6 +225,10 @@ export class StreamHub {
   private readonly marks = new WeakMap<WebSocket, number>();
   private readonly chains = new WeakMap<WebSocket, Promise<void>>();
   private readonly waiters = new Map<string, Set<(why: Wake) => void>>();
+  private readonly askWaiters = new Map<string, Set<(why: Wake) => void>>();
+  private readonly askers = new Map<string, Asker>();
+  // 每条 ask 最近一次有回复的时刻: 长轮询取回复途中 (等网关) 到的回调不漏醒
+  private readonly askSeen = new Map<string, number>();
 
   constructor(
     private readonly core: () => Core,
@@ -228,6 +246,7 @@ export class StreamHub {
       head: core.store.head(),
       filter: sub.filter,
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
+      ask: true,
     } satisfies CtxStreamHello);
     void this.chain(ws, async () => {
       await this.snap(ws, sub);
@@ -259,6 +278,41 @@ export class StreamHub {
       });
   }
 
+  /** 直连 ask 发出 (#1169): 记下 messageId 是哪把令牌发的, 回复到时只推给它。 */
+  asked(messageId: string, grant: string): void {
+    const key = bareId(messageId);
+    this.askers.delete(key);
+    this.askers.set(key, { grant, id: messageId });
+    if (this.askers.size > ASK_KEEP) this.askers.delete(this.askers.keys().next().value!);
+  }
+
+  /** 直连 ask 有回复或落定 (#1169): 叫醒等这条的长轮询, 推一帧 ctx_ask 给切点放行的 WS 订阅; 桥接转发 (有操作状态帧) 且不是 ask 发的不推。 */
+  ask(uid: string, gateway: string, messageId: string, status: string, now = Date.now()): void {
+    const key = bareId(messageId);
+    this.askSeen.delete(key);
+    this.askSeen.set(key, now);
+    if (this.askSeen.size > ASK_KEEP) this.askSeen.delete(this.askSeen.keys().next().value!);
+    this.wakeAsk(key);
+    const who = this.askers.get(key);
+    const core = this.core();
+    if (!who && core.ctx.store.bridgeByMid(gateway, messageId)) return;
+    const reply: CtxAskReply = { kind: CTX_ASK_KIND, messageId: who?.id ?? messageId, gateway, status, ts: now };
+    for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? [])
+      void this.chain(ws, async () => {
+        const sub = await this.subOf(ws);
+        if (!sub) return;
+        const r = await streamAsk(core, { grant: sub.grant, filter: sub.filter, uid, ...(who ? { origin: who.grant } : {}), reply });
+        if (r.deliver) sendFrame(ws, { t: "ctx_ask", event: r.reply ?? reply } satisfies CtxAskFrame);
+      });
+  }
+
+  /** GET /ctx/dispatch/{id}?wait= 的等待 (#1169): 这条 ask 有回复或落定时醒 (since 之后已到过就马上醒), 否则到点。 */
+  waitAsk(messageId: string, ms: number, since = Date.now()): Promise<Wake> {
+    const key = bareId(messageId);
+    if ((this.askSeen.get(key) ?? 0) >= since) return Promise.resolve("event");
+    return this.park(this.askWaiters, key, ms);
+  }
+
   /** 在跑回合快照 (#1117): 收操作状态的连接一连上就知道此刻谁在跑, 重连靠它对账断线期间落定的回合; 和实时帧同一套读防护与切点。 */
   private async snap(ws: WebSocket, sub: StreamSub): Promise<void> {
     if (!ctxOpSnapWanted(sub.filter)) return;
@@ -279,26 +333,34 @@ export class StreamHub {
   }
 
   wait(id: string, ms: number): Promise<Wake> {
+    return this.park(this.waiters, id, ms);
+  }
+
+  private park(map: Map<string, Set<(why: Wake) => void>>, id: string, ms: number): Promise<Wake> {
     return new Promise((resolve) => {
-      let set = this.waiters.get(id);
-      if (!set) this.waiters.set(id, (set = new Set()));
+      let set = map.get(id);
+      if (!set) map.set(id, (set = new Set()));
       const w = (why: Wake) => {
         clearTimeout(timer);
         resolve(why);
       };
       const timer = setTimeout(() => {
-        this.waiters.get(id)?.delete(w);
+        map.get(id)?.delete(w);
         resolve("timeout");
       }, ms);
       set.add(w);
     });
   }
 
-  private wake(id: string, why: Wake): void {
-    const set = this.waiters.get(id);
+  private wake(id: string, why: Wake, map = this.waiters): void {
+    const set = map.get(id);
     if (!set) return;
-    this.waiters.delete(id);
+    map.delete(id);
     for (const w of set) w(why);
+  }
+
+  private wakeAsk(key: string): void {
+    this.wake(key, "event", this.askWaiters);
   }
 
   private chain(ws: WebSocket, job: () => Promise<void>): Promise<void> {
@@ -326,8 +388,8 @@ export class StreamHub {
     if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
     const sub = await this.subOf(ws);
     if (!sub) return;
-    // 只订操作状态的连接 (#1117 ctx sub): 消息一条也不会命中, 不读行不判定
-    if (sub.filter.kinds?.every((k) => k === CTX_OP_KIND)) return void this.marks.set(ws, ev.seq);
+    // 只订操作状态 / 回复到的连接 (#1117 ctx sub, #1169 ctx ask): 消息一条也不会命中, 不读行不判定
+    if (sub.filter.kinds?.every((k) => k === CTX_OP_KIND || k === CTX_ASK_KIND)) return void this.marks.set(ws, ev.seq);
     const e = await eventOf(this.core(), sub, ev);
     this.marks.set(ws, ev.seq);
     if (e)

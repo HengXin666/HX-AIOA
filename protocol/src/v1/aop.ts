@@ -349,6 +349,16 @@ export const AOP_POINTS = {
     core: "core:stream-op (protocol ctxOpMatches)",
     issue: "#1053",
   },
+  // 直连 ask 回复到帧送不送 (#1169): 网关回调或跟进落定时推给发起这次 ask 的令牌的流订阅, 只在内存不落库; core: 同一颁发人, 有 dispatch, 是发起的令牌 (DO 重启后记不得发起者时同一颁发人有 dispatch 的都给), 订阅条件按协议 ctxAskMatches; 切面可改帧或拦下
+  "ctx.stream.ask": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), filter: ctx("CtxStreamFilter"), uid: ctx("string"), origin: ctx("string?"), reply: scalar("CtxAskReply") },
+    output: { deliver: scalar("boolean"), reply: scalar("CtxAskReply?") },
+    core: "core:stream-ask (server/src/ctx/stream.ts, protocol ctxAskMatches)",
+    issue: "#1169",
+  },
   // 网关投 run.failed (#1055): 收下后转上游失败; core: 原因映成派活状态 reason (upstream_unreachable network, 原话带 hark_forbidden / 403 时 ip; quota_limit no_quota, auth auth, other send_fail) 与回合卡那一行 (协议 cloudRunFailOf), 切面可改说法或原因
   "cloud-agent.run.fail": {
     run: "server",

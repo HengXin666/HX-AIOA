@@ -1,4 +1,4 @@
-import { COST_LOCAL, COST_POLL, COST_PUSH, opRow, SENSITIVE, type OpDef, type OpPerm } from "./ops-def";
+import { COST_LOCAL, COST_PUSH, opRow, SENSITIVE, type OpDef, type OpPerm } from "./ops-def";
 
 // Agent 今天就能调的 op: 每行都有 cli, 覆盖 cli/src/main.mjs 的 COMMANDS 与 cli/src/ctx.mjs 的 CTX_COMMANDS (server/test/ops.test.ts 核对, 漏登记即红)
 const READ: OpPerm = "read";
@@ -13,6 +13,7 @@ const STREAM = "stream" as const;
 const WS_AWAIT = { since: "0.9.16", issue: "#1046" };
 const I1033 = "#1033";
 const I998 = "#998";
+const I1169 = "#1169";
 
 const grant = opRow("grant");
 const read = opRow("read");
@@ -71,8 +72,8 @@ export const AGENT_OPS: readonly OpDef[] = [
   gateway("release", "议题结了: 让调度进来的 Agent 回群待命或删除", DISPATCH, { cli: "hxaioa ctx release <令牌id> room|revoke", http: "POST /api/v1/ctx/grants/{id}/release" }, { issue: I998 }),
   gateway("bridges", "桥接 Agent 监控: 状态, 派活, 最后活动, 忙闲与额度", DISPATCH, { cli: "hxaioa ctx bridges [--json]", http: "GET /api/v1/ctx/bridges" }, { issue: I998 }),
   gateway("swap", "超时或异常时选接手人, --apply 收回原令牌", DISPATCH, { cli: "hxaioa ctx swap [--apply]", http: "GET /api/v1/ctx/bridges" }, { cost: { requests: 2 }, issue: I998 }),
-  gateway("ask", "探活或问额度, 不用来派活", DISPATCH, { cli: "hxaioa ctx ask <Agent> <文字|-> [--project 对话id | --new] [--wait 秒]", http: "POST /api/v1/ctx/dispatch" }, { mode: WAIT, cost: COST_POLL }),
-  gateway("reply", "按 messageId 取回复", DISPATCH, { cli: "hxaioa ctx reply <messageId> [--wait 秒]", http: "GET /api/v1/ctx/dispatch/{messageId}" }, { mode: WAIT, cost: COST_POLL }),
+  gateway("ask", "探活或问额度, 不用来派活", DISPATCH, { cli: "hxaioa ctx ask <Agent> <文字|-> [--project 对话id | --new] [--wait 秒]", http: "POST /api/v1/ctx/dispatch" }, { mode: WAIT, cost: COST_PUSH, issue: I1169 }),
+  gateway("reply", "按 messageId 取回复", DISPATCH, { cli: "hxaioa ctx reply <messageId> [--wait 秒]", http: "GET /api/v1/ctx/dispatch/{messageId}" }, { mode: WAIT, cost: COST_PUSH, issue: I1169 }),
   gateway("mcp", "把调度命令包成 stdio MCP 服务", DISPATCH, { cli: "hxaioa ctx mcp" }, { mode: STREAM }),
 
   workspace("handoff", "看交接包: 进度, 结论, 待办, 记忆", READ, { cli: "hxaioa ctx handoff", http: "GET /api/v1/ctx/handoff" }),

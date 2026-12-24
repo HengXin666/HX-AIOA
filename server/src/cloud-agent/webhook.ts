@@ -154,6 +154,8 @@ async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, g
     await syncRun(svc, core, sent, { hook }, now);
     // 页面开着等这条回复的不再轮询 (#1169), 收到就重取一次
     core.sockets.toUser(svc.uid, core.users.ownerId(), { t: CA_REPLY_FRAME, gateway, messageId: sent.message_id, status: hookStatus } satisfies CaReplyFrame);
+    // 外接令牌直连 ask 等这条的也不再轮询 (#1169, 切点 ctx.stream.ask)
+    core.ctx?.stream.ask(svc.uid, gateway, sent.message_id, hookStatus, now);
     await hub.arm(now);
   }
   // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)

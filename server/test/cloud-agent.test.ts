@@ -399,8 +399,10 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
     store: { byDedupe: () => null },
     l2a: { on: () => true, get: () => ({ ownerOf: () => OWNER, of: () => s, arm: async () => undefined }) },
     sockets: { toUser: (uid: string, _o: string, f: unknown) => void frames.push({ uid, f }) },
+    ctx: { store: { bridgeByMid: () => undefined }, stream: { ask: (uid: string, gw: string, mid: string, st: string) => void asks.push([uid, gw, mid, st]) } },
   };
   const frames: { uid: string; f: unknown }[] = [];
+  const asks: string[][] = [];
   const make = async (body: unknown, delivery: string, opts: { ts?: number; secret?: string; hookId?: string; sig?: string } = {}) => {
     const raw = JSON.stringify(body);
     const ts = opts.ts ?? Math.floor(Date.now() / 1000);
@@ -421,6 +423,7 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   assert.equal(posted[0]!.channel, "plugin-hengxin666.cloud-agent");
   assert.equal(posted[0]!.action, "push");
   assert.deepEqual(frames, [{ uid: OWNER, f: { t: "ca_reply", gateway: id, messageId: sent.messageId, status: "done" } }], "页面等回复不轮询, 回调到了推一帧 (#1169)");
+  assert.deepEqual(asks, [[s.uid, id, sent.messageId, "done"]], "外接令牌直连 ask 也经 /ctx/stream 推一帧 (#1169)");
   // 同一 delivery 重投不重复推送
   assert.equal((await handleCloudAgentHook(core as never, await make(body, "d1"), id)).status, 200);
   assert.equal(posted.length, 1);
