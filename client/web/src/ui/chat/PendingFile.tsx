@@ -3,6 +3,7 @@ import { Progress } from "@hx/ui/ui/progress";
 import { RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useChatLook } from "../../core/appearance";
+import { FILE_TEXT_PREFIX } from "../../core/constants";
 import { phaseOf, type Pending } from "../../core/outbox";
 import { pendingSide } from "../chat-view/model";
 import { FileFace, sizeText, THUMB_BOX, THUMB_IMG, FILE_CARD } from "../MessageParts";
@@ -41,6 +42,7 @@ export function PendingFile({ p, onRetry, onDiscard }: { p: Pending; onRetry: ()
         )}
         {ph.s === "uploading" && <Progress value={pct} size="sm" className="absolute inset-x-2.5 bottom-1.5 w-auto" aria-label={`已上传 ${pct}%`} />}
       </div>
+      {!p.text.startsWith(FILE_TEXT_PREFIX) && <span className="max-w-[78%] whitespace-pre-wrap break-words text-sm opacity-80">{p.text}</span>}
       {ph.s === "failed" ? (
         <span className="flex max-w-[78%] items-center gap-2 text-xs text-destructive">
           <span className="min-w-0 truncate" title={ph.error}>

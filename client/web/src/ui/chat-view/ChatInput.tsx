@@ -48,6 +48,9 @@ type Props = {
   onSelect?: () => void;
   // 输入框左侧的范围标 (议题里是 "发到议题", #832)
   scope?: ReactNode;
+  // 输入卡顶部的待发附件 (粘贴进来的图, #1312); 有附件时文字空也能发
+  attachments?: ReactNode;
+  ready?: boolean;
 };
 
 /** 切点 ui.chat.composer.mention (#661): 垫在输入框文字下面的一层, 只画 @ 实体的底色 (文字本身仍是输入框画的), 随输入框滚动。 */
@@ -74,7 +77,7 @@ const ROUND_KEY = "size-8 rounded-full bg-foreground/8 text-muted-foreground hov
  * 聊天输入区 (照安卓 ChatComposer.kt 的琉璃浮动输入卡): 圆角卡片浮在消息区底部, 聚焦时主色微光; 左边圆形 + (弹出竖排更多菜单) 与 @,
  * 中间多行输入 (Enter 发送, Shift+Enter 换行, Esc 取消引用), 右边圆形发送键; 引用条在卡内顶部。群聊与云 Agent 对话共用。
  */
-export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention, marks, onSelect, scope }: Props) {
+export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention, marks, onSelect, scope, attachments, ready }: Props) {
   const [more, setMore] = useState(false);
   const [top, setTop] = useState(0);
   const lastTop = useRef(0);
@@ -107,6 +110,7 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
               </Button>
             </div>
           )}
+          {attachments}
           <div className="flex items-end gap-1 py-1.5 pl-2 pr-2">
             {extras && extras.length > 0 && (
               <DropdownMenu open={more} onOpenChange={setMore}>
@@ -147,7 +151,7 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
               />
             </div>
             {action ?? (
-              <Button size="icon" aria-label="发送" title="发送 (Enter)" disabled={!value.trim()} onClick={onSend} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full transition-transform active:scale-[0.86] active:-rotate-12 disabled:opacity-100">
+              <Button size="icon" aria-label="发送" title="发送 (Enter)" disabled={!value.trim() && !ready} onClick={onSend} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full transition-transform active:scale-[0.86] active:-rotate-12 disabled:opacity-100">
                 <SendHorizontal />
               </Button>
             )}

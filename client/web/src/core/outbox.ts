@@ -6,6 +6,8 @@ type Msg = Exclude<Envelope, { kind: "metric" }>;
 export type Upload = { file: File; done: number };
 // 还没确认的发送: 连不上或超时没回 sent 就标失败, 用户点重试再发一次 (新 cid); 带附件的重试会重新上传
 export type Pending = { cid: string; channel: string; text: string; reply?: Msg; mentions?: string[]; topic?: number; at: number; failed: boolean; error?: string; upload?: Upload };
+// 附件消息可带的: 引用, 正文 (不给就是 "[文件] 名字"), @ 与议题
+export type FileExtra = { reply?: Msg; text?: string; mentions?: string[]; topic?: number };
 export type PendingPhase = { s: "uploading"; ratio: number } | { s: "sending" } | { s: "failed"; error?: string };
 export type OutboxDeps = {
   // 交给连接发送, 返回 cid; 连不上返回 null
@@ -52,16 +54,18 @@ export class Outbox {
     this.changed();
   }
 
-  // 发文件 (同安卓 sendFile): 先占一条本地消息显示进度, 传完再带文件 id 发, 正文是 "[文件] 名字"
-  sendFile(channel: string, file: File, extra: { reply?: Msg } = {}): void {
+  // 发文件 (同安卓 sendFile): 先占一条本地消息显示进度, 传完再带文件 id 发; 正文默认 "[文件] 名字", 输入框里带图发送时第一张带那句话 (#1312)
+  // after: 同一批里前一张发出去之后才发这张 (上传并行, 发送按顺序); 返回这张发出 (或失败) 的时刻
+  sendFile(channel: string, file: File, extra: FileExtra = {}, after?: Promise<void>): Promise<void> {
     const cid = `u${Date.now().toString(36)}${(local++).toString(36)}`;
-    const p: Pending = { cid, channel, text: FILE_TEXT_PREFIX + (file.name || "文件"), ...extra, at: Date.now(), failed: false, upload: { file, done: 0 } };
+    const { text, ...rest } = extra;
+    const p: Pending = { cid, channel, text: text || FILE_TEXT_PREFIX + (file.name || "文件"), ...rest, at: Date.now(), failed: false, upload: { file, done: 0 } };
     this.items = [...this.items, p];
     this.changed();
-    void this.transfer(p);
+    return this.transfer(p, after);
   }
 
-  private async transfer(p: Pending): Promise<void> {
+  private async transfer(p: Pending, after?: Promise<void>): Promise<void> {
     const ctl = new AbortController();
     this.uploads.set(p.cid, ctl);
     const size = p.upload!.file.size;
@@ -73,8 +77,10 @@ export class Outbox {
         this.patch(p.cid, { upload: { file: p.upload!.file, done: Math.min(done, size - 1) } });
       }, ctl.signal);
       if (ctl.signal.aborted) return;
+      await after;
+      if (ctl.signal.aborted) return;
       this.uploads.delete(p.cid);
-      const cid = this.post(p.channel, p.text, { reply: p.reply }, ref.id);
+      const cid = this.post(p.channel, p.text, { reply: p.reply, mentions: p.mentions, topic: p.topic }, ref.id);
       if (!cid) return this.patch(p.cid, { failed: true, error: "连接断开, 没发出去" });
       // 换成连接给的 cid, 回显才认得出
       this.patch(p.cid, { cid, upload: { file: p.upload!.file, done: size } });
@@ -90,7 +96,7 @@ export class Outbox {
     const p = this.items.find((x) => x.cid === cid);
     if (!p) return;
     this.drop(cid);
-    if (p.upload) return this.sendFile(p.channel, p.upload.file, { reply: p.reply });
+    if (p.upload) return void this.sendFile(p.channel, p.upload.file, { reply: p.reply, mentions: p.mentions, topic: p.topic, ...(p.text.startsWith(FILE_TEXT_PREFIX) ? {} : { text: p.text }) });
     this.send(p.channel, p.text, { reply: p.reply, mentions: p.mentions, topic: p.topic });
   }
 

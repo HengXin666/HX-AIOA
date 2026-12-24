@@ -204,6 +204,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
               onClearReply={() => setReply(null)}
               topic={id}
               extras={extras}
+              pasteImages
               scope={
                 <Badge variant="secondary" className="text-info" data-topic-scope="">
                   发到议题
