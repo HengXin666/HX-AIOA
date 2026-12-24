@@ -9,6 +9,7 @@ import { GhHub } from "./hub";
 import { GH_ASPECTS } from "./pr-comment";
 import { GH_PROVISION_ASPECTS } from "./provision";
 import { ghNet } from "./net";
+import { GH_VIEW, actGh, renderGh } from "./view";
 import type { GhService } from "./service";
 import { HookFresh } from "../github/hook-fresh";
 import { KV_GH_HOOK_SEEN } from "../constants";
@@ -63,5 +64,12 @@ export const ghPlugin = defineServerPlugin({
   },
   // PR 评论 (#769): 独立评审节点以评审令牌颁发人的授权发
   aspects: { ...GH_ASPECTS, ...GH_PROVISION_ASPECTS },
+  // 授权界面 (#1237): 服务端拼 plugin-view, 挂插槽 plugin.detail; 两端不手写 gh 界面
+  views: {
+    [GH_VIEW]: {
+      render: (hub, uid, ctx) => renderGh(hub, uid, ctx),
+      act: (hub, uid, call, args, ctx) => actGh(hub, uid, call, args, ctx),
+    },
+  },
   purge: (hub, uid) => hub.purge(uid),
 });

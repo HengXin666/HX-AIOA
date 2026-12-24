@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.36 对齐 (#1195 0.9.36 watch 与 next --wait 的等待改订全局消息流 /api/v1/ctx/stream, 不再连已废弃的 role=chat; #1228 0.9.35 ctx receipts 分母改为应回执回合, 列出漏发; #1191 0.9.34 ctx cf 加按插件读写与每插件每日写配额 (先只记不拦), 语句行带插件; #1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.38 对齐 (#1195 0.9.38 watch 与 next --wait 的等待改订全局消息流 /api/v1/ctx/stream, 不再连已废弃的 role=chat, 群密钥失效时退出 1; #1241 0.9.37 修 ctx grant set 认不出 --scope / --perms; #1241 0.9.36 加 ctx grant ls / set, 接入人改自己接进来的子接入; #1228 0.9.35 ctx receipts 分母改为应回执回合, 列出漏发; #1191 0.9.34 ctx cf 加按插件读写与每插件每日写配额 (先只记不拦), 语句行带插件; #1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -77,6 +77,7 @@
 | `hxaioa ctx topic` | 开议题, 读议题卡, 改卡, 回退 |
 | `hxaioa ctx workspaces` | 能用的工作区与登录命令 |
 | `hxaioa ctx register` | 有 register 权限时自助接入 |
+| `hxaioa ctx grant` | 有 register 时管自己接进来的子接入 |
 | `hxaioa ctx handoff` | 看 / 更新交接包 |
 | `hxaioa ctx kb` | 查工作区知识库 |
 | `hxaioa ctx done` | 吊销自己的令牌 |
@@ -117,7 +118,7 @@ hxoa 计划待修订 (0.8.2 起, #734): `next` 交出人发的新消息时, 本�
 
 开通工作区 (0.9.32 起, #1212): 令牌有 `provision` 权限 (接入人在群资料 → 管理 → 权限里勾 "开通工作区") 时, `hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]` 调 `POST /api/v1/ctx/workspaces`: 在接入人的机器上, near 那个工作区的同级建目录并登记成工作区, 直授给自己, 点名项目时并进项目映射, 给了仓库时放行 GitHub 授权插件的允许仓库; 每项打印一行 ✓ / ✗ / - (跳过) 与说明, 最后一行下一步 (clone 命令)。已开通的再跑只核验; `hxaioa workspaces check <名字>` 只核验不写。名字只许字母数字与 `. _ -`, 已有同名目录或别人的同名工作区不收编。
 
-共用连接层 (#1195): `ctx listen`, `ctx watch` (以及复用它的 `ctx await` / `ctx sub` / `ctx ask --wait` / `ctx dispatch --confirm`) 与群密钥的 `watch` (0.9.36 起同样连 `/api/v1/ctx/stream`) 只经 `cli/src/stream-link.mjs` 建 WS: 心跳 (`ping`, 默认 25 秒, `ctx watch` 按 hello 的 `heartbeatS` 并在 2 个周期没帧时断开), 收到关闭帧即拆底层连接, 断线 1 秒起翻倍 (上限 30 秒) 加 0 到 50% 抖动重连, 首次握手失败 (或连上过后连续 3 次) 退回同一接口的长轮询; 群密钥没有长轮询接口, 所以 `watch` 握手失败时改定时拉取并每 60 秒再试长连。各命令只给地址, 鉴权头与帧回调, 输出, 退出码与日志文字都不变。`ctx listen` 连的仍是 `/api/v1/ctx/listen`, 服务端那边它是 `/ctx/stream?mention=1` 的触发预设 (见 `docs/api/ctx.md`)。
+共用连接层 (#1195): `ctx listen`, `ctx watch` (以及复用它的 `ctx await` / `ctx sub` / `ctx ask --wait` / `ctx dispatch --confirm`) 与群密钥的 `watch` (0.9.38 起同样连 `/api/v1/ctx/stream`) 只经 `cli/src/stream-link.mjs` 建 WS: 心跳 (`ping`, 默认 25 秒, `ctx watch` 按 hello 的 `heartbeatS` 并在 2 个周期没帧时断开), 收到关闭帧即拆底层连接, 断线 1 秒起翻倍 (上限 30 秒) 加 0 到 50% 抖动重连, 首次握手失败 (或连上过后连续 3 次) 退回同一接口的长轮询; 群密钥没有长轮询接口, 所以 `watch` 握手失败时改定时拉取并每 60 秒再试长连。各命令只给地址, 鉴权头与帧回调, 输出, 退出码与日志文字都不变。`ctx listen` 连的仍是 `/api/v1/ctx/listen`, 服务端那边它是 `/ctx/stream?mention=1` 的触发预设 (见 `docs/api/ctx.md`)。
 
 结束即退出 (0.7.6 起): `ctx listen` 交出触发, 到点或出错后, 刷完输出就退出进程, 拆不掉的半开连接或残留定时器不会让它挂着。
 
@@ -202,7 +203,7 @@ hxaioa next --wait 300          # 再来, 直到退出码 2
 
 消息打印 (或交给 `--exec`) 之后才记为读到; `--once` 退出后才到的消息不算读到, 下次 `read --new` 还能拿到 (#114)。
 
-连接 (0.9.36 起, #1195): 用群密钥订全局消息流 `/api/v1/ctx/stream` (WS, 鉴权头带 key, 游标是上次见过的最大 seq), 流只负责叫醒: 收到一批后, 对其中要监听的群 (自己发的且没带 `--mine` 的不算) 按群用 `GET /chats/{群}/messages?since=` 拉原样消息, 再照旧判断叫不叫醒与打印, 所以输出 (含 `--json` 的 Envelope) 与退出码不变。握手失败照旧改定时拉取, 每 60 秒再试长连。`next --wait` 的等待走同一条路。旧版的 `/api/v1/stream?role=chat` 已废弃 (见 `docs/api/stream.md` 3.5 节)。
+连接 (0.9.38 起, #1195): 用群密钥订全局消息流 `/api/v1/ctx/stream` (WS, 鉴权头带 key, 游标是上次见过的最大 seq), 流只负责叫醒: 收到一批后, 对其中要监听的群 (自己发的且没带 `--mine` 的不算) 按群用 `GET /chats/{群}/messages?since=` 拉原样消息, 再照旧判断叫不叫醒与打印, 所以输出 (含 `--json` 的 Envelope) 与退出码不变。握手失败照旧改定时拉取, 每 60 秒再试长连。`next --wait` 的等待走同一条路。旧版的 `/api/v1/stream?role=chat` 已废弃 (见 `docs/api/stream.md` 3.5 节)。
 
 退出码: 0 正常 (或 `--once` 收到了), 1 出错 (含密钥失效), 2 等满了没等到, 3 专属指令更新了 (先 `guide --ack`), 4 本次 `--timeout` 到了但 `--window` 还没满, 再跑一次同样的命令接着等。
 
@@ -238,6 +239,7 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx agents [--quota] [--pick] [--group 分组路径] [--platform 平台] [--full] [--flat]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent。`--pick` (0.9.27 起, #1158) 改列服务端排好的可派列表 (`GET /ctx/agents?pick=1`, 切点 `ctx.dispatch.pick`), 每行 `n. [档] 行`, 档是 已接入 有额度 > 已接入 额度未知 > 未使用 有额度 > 未使用 额度未知, 忙与额度用完的不列, 末行 `共 N 个: 已接入, 空闲, 空闲有额度, 额度用完, 忙`。默认画分组树 (#906): 一级 AIOA使用中 / 本地使用中 / 未使用 总显示, 下级按 parentId 缩进两格, 只显示有 Agent 的, 分组后面括号是子孙里的 Agent 数; 叶子下一行一个 `名字 [平台] (网关/agentId) 空闲 \| 忙 (派的活在跑): 动态`; 服务端没给树或加 `--flat` 时一行一个 `[分组] 名字 (网关/agentId) 网关 名 ...`。`--quota` 带额度 (`额度满` 或 `额度剩 n%`, 括号里各项 已用/总量), `--group` 只列这一组连子组 (写 id, 名字, 或路径如 `AIOA使用中/待命`, 也可只写末几级), `--platform` 只列这个平台 (不分大小写), `--full` 只列额度满的 (#877) |
 | `hxaioa ctx agent rename <Agent> <新名字>` / `hxaioa ctx agent move <Agent> <分组> [--create]` | 改网关 Agent 的名字 / 分组 (#877, 要 `dispatch`), 经网关工作区元数据接口改, 侧栏同步; `--create` 没有这组时新建 |
 | `hxaioa ctx register --name <名字> [--purpose] [--project] [--account] [--room] [--save 档]` | 令牌有 `register` 权限 (#877) 时自助接入一个云 Agent, 分组按自报的项目 / 用途 / 账号; 新令牌默认换进本档, `--save` 存到别的档 |
+| `hxaioa ctx grant ls \| set <令牌 id> [--name] [--scope room:<群>[#议题]\|project:j:..\|domain:d:..\|workspace:w:..] [--perms read,send,...]` | 令牌有 `register` 权限 (#1241) 时列出并改自己接进来的子接入 (`GET` / `PATCH /api/v1/ctx/grants/{id}`, 切点 `agent.grant.delegate`): 只管 `parent` 是自己的, 不能改自己, 新权限是自己的子集, 新范围在自己范围内; 改法同账号会话 (原地改不换密钥, 记审计) |
 | `hxaioa ctx handoff [set --progress --conclusions --todos --memory]` | 看 / 更新存在服务端的交接包 (#877), 只改给了的段; 重置或换人接手时拼进新对话的接入语 |
 | `hxaioa ctx kb "<问句>" [--source topic,handoff] [--limit n] [--json]` | 查工作区知识库 (#953): 令牌能读的群里的议题卡与自己的交接包, 每条带引用 `[kb:来源:引用]`; 没命中直说没查到 |
 | `hxaioa ctx dispatch <auto|Agent> --room <群> [--topic id] --name 业务职位-小名 [--workspace] [--confirm 秒]` | 派活只走这条 (#893): Agent 写 `auto` (0.9.27 起, #1158) 时取 `--pick` 第一个 (已接入空闲有额度优先, stderr 打 `auto 选了 X [档]`), 没有可派的退出 1; `--name` 必填 (#906), 服务端先把它移到 `AIOA使用中/<平台>/调度中` (缺的分组现建) 并改成这个名字, 移组失败报错不接, 后面桥接失败把组和名改回; 打印 `已移到 <路径>, 改名 <名>`; 然后经 `POST /api/v1/ctx/dispatch-bridge` 以颁发人名义给该网关 Agent 颁桥接令牌接进群或议题, 接入说明 (含它自己的令牌, `--workspace` 时含工作区登录) 直送它本人, 调度方拿不到令牌; 打印它的令牌 id; 它报到后在群 / 议题里 @ 它派活, 回复回群 失败自动重试或换人 (#998 片2, 切点 `agent.dispatch.fail`): 无额度 (409, 0.9.25 起含网关原样带回的 402 额度用完与 429 限流, 或像额度的报错) 不重试, 直接换不忙剩额度最多的, 先同组, 同组没有再看别组 (#1158); 网络 / 502 先原样重试一次再换; 给了 `--confirm 秒` 时窗口内群 (议题) 里没它的消息算未确认, 收回令牌换人 (先读一次群 / 议题, 报到可能早于连上; 再从读到的 head 起连一条全局流 WS 等它的消息, 连不上退回长轮询, #1044); 同一条 WS 上它的操作状态 (0.9.18 起, #1053): `failed` 与 `unacked` (0.9.19 起, #1055: 网关收下 90 秒上游还没开始) 立即按未确认换人, 卡点写服务端原因, `switching` (服务端换 IP 等新出口) 把窗口顺延到 `retryAt` 后再给满秒数; stderr 打 `已换 X (网关/agentId), 原因: 无额度 (原来的)`, 最多 3 次 (`HXAIOA_DISPATCH_ATTEMPTS`), 都不成退出码 1, 写卡点与每次原因 |

@@ -30,6 +30,8 @@ export const AGENT_OPS: readonly OpDef[] = [
   grant("me", "看令牌的身份, 范围与权限", TOKEN, { cli: "hxaioa ctx me", http: "GET /api/v1/ctx/me" }),
   grant("done", "办完结束: 吊销自己这把令牌并清掉本档登录", TOKEN, { cli: "hxaioa ctx done", http: "DELETE /api/v1/ctx/me" }),
   grant("register", "有 register 权限时给自己或别的云 Agent 自助接入", "register", { cli: "hxaioa ctx register --name <名字> [--purpose 用途] [--room 群]", http: "POST /api/v1/ctx/register" }, SENSITIVE),
+  grant("children", "列出自己 (register 令牌) 接进来的子接入", "register", { cli: "hxaioa ctx grant ls", http: "GET /api/v1/ctx/grants" }, { issue: "#1241" }),
+  grant("set", "改自己接进来的子接入的名字, 范围与权限: 不能改自己, 放权不超过自己", "register", { cli: "hxaioa ctx grant set <令牌 id> [--name 名字] [--scope 范围] [--perms read,send,...]", http: "PATCH /api/v1/ctx/grants/{id}" }, { ...SENSITIVE, issue: "#1241" }),
 
   read("rooms", "列令牌能读的群", READ, { cli: "hxaioa ctx rooms", http: "GET /api/v1/ctx/rooms", web: true }),
   read("messages", "读一个群的消息", READ, { cli: "hxaioa ctx read <群> [--around seq|时间] [--limit n]", http: "GET /api/v1/ctx/messages", web: true }),

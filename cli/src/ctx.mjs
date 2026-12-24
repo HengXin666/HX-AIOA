@@ -11,6 +11,7 @@ import { RECEIPTS_SUB } from "./ctx-receipts.mjs";
 import { SWAP_SUB } from "./ctx-swap.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
+import { grant } from "./ctx-grant.mjs";
 import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
@@ -54,6 +55,8 @@ const USAGE = `用法:
   hxaioa ctx done                  办完结束: 吊销这把令牌并清掉本档登录
   hxaioa ctx register --name <名字> [--purpose 用途] [--project 项目] [--account 宿主/账号] [--room 群] [--save 档]
                                    令牌有 register 权限时给自己 (或别的云 Agent) 自助接入, 新令牌默认换进本档
+  hxaioa ctx grant ls | set <令牌 id> [--name 名字] [--scope room:<群>[#议题]|project:j:..|domain:d:..|workspace:w:..] [--perms read,send,...]
+                                   有 register 时管自己接进来的子接入: 列出, 改名, 改范围, 改权限; 不能改自己, 不超过自己
   hxaioa ctx handoff [set --progress 文字 --conclusions 文字 --todos 文字 --memory 文字]
                                    看 / 更新存在 HX-AIOA 的交接包 (只改给了的段); 换对话, 重置或换人接手时带给下一位
   hxaioa ctx kb "<问句>" [--source topic,handoff,pick] [--limit n] [--json]
@@ -384,6 +387,8 @@ const SUB = {
   workspaces: async (p, v, args) => out(await workspaces(call, ready(p), v, args)),
   ...handoffSub(ready, saveProfile),
   ...kbSub(ready),
+  // 接入人管子接入 (#1241): 列出 / 改名字, 范围, 权限
+  grant: (p, v, args) => grant(ready(p), v, args),
   // 表情反应 (#999 片3): 贴 / 取消 / 看谁贴了
   react: (p, v, args) => react(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   reactions: (p, v, args) => reactions(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),

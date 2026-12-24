@@ -23,7 +23,7 @@ import { randomId } from "./auth";
 import { AG_OPEN, AgentGuiStore } from "./agent-gui-store";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN } from "./constants";
 import { type MetricRouter, isProbe } from "./metrics";
-import type { WebPush } from "./webpush/service";
+import type { Pipeline } from "./pipeline";
 import { type Attachment, attOf, sendFrame } from "./sockets";
 
 const PAIR_PREFIX = "p";
@@ -58,6 +58,7 @@ const RESCOPE_REASON = "scope 已更新, 请重连";
 const indexSig = (items: AgIndexItem[]) => JSON.stringify(items.map(({ updated: _u, ...rest }) => rest));
 
 const AG_FRAME_PREFIX = "ag_";
+const AG_PUSH_CHANNEL = "webpush";
 export const isAgFrame = (f: { t: string }): f is AgInFrame => f.t.startsWith(AG_FRAME_PREFIX);
 export const isAgentProbe = (a: Attachment) => isProbe(a) && a.agent === true && !!a.host?.info.agent;
 const projectOf = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
@@ -300,7 +301,9 @@ export class AgentGui {
 }
 
 /** Hub 里的装配: 广播只给主人的 v1 客户端, 推送走 Web Push, 主机列表取指标模块的主机卡片。 */
-export function agentGuiOf(sql: SqlStorage, all: () => WebSocket[], toClients: (f: unknown) => void, webpush: WebPush, metrics: MetricRouter): AgentGui {
-  const push = async (p: WebPushPayload, urgent: boolean) => void (webpush.ready() && (await webpush.notify(p, urgent)));
+export function agentGuiOf(sql: SqlStorage, all: () => WebSocket[], toClients: (f: unknown) => void, pipeline: Pick<Pipeline, "push">, metrics: MetricRouter): AgentGui {
+  // 审批推送和消息兜底同一个出口, 经切点 push.deliver (#1194); 切面改的标题正文也带进 Web Push
+  const push = async (p: WebPushPayload, urgent: boolean) =>
+    void (await pipeline.push({ seq: p.seq, count: 1, title: p.title, body: p.body, urgent, channels: [AG_PUSH_CHANNEL] }, (x) => ({ title: x.title, text: x.body, urgent: x.urgent, open: p.open, web: { ...p, title: x.title, body: x.body } })));
   return new AgentGui({ all, toClients, store: new AgentGuiStore(sql), push, hostCards: () => metrics.hostsFrame().hosts });
 }

@@ -89,6 +89,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx vote create <群> <问题> <选项...> [--multi] | cast <seq> <选项号> [--off] | show <seq>   投票
   hxaioa ctx edit <seq> <文字|-> [--json]   改自己发过的消息 (同 hxaioa edit, 外接令牌身份)
   hxaioa ctx register --name <名字> ...   有 register 权限时自助接入
+  hxaioa ctx grant ls | set <令牌 id> [--name] [--scope] [--perms]   有 register 时改自己接进来的子接入 (不能改自己, 不超过自己)
   hxaioa ctx handoff [set --progress .. --conclusions .. --todos .. --memory ..]   交接包: 换对话或换人接手时带给下一位
   hxaioa ctx kb "<问句>" [--source topic,handoff,pick]   查工作区知识库
   hxaioa ctx mcp                    以上调度命令包成 stdio MCP 服务
@@ -106,7 +107,7 @@ const OPTIONS = {
   channel: { ...STR, short: "c" },
   output: { ...STR, short: "o" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry", "seq", "near"].map((k) => [k, STR])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry", "seq", "near", "scope", "perms"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "pick", "apply", "mention-only", "multi", "force", "prev", "follow"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   // send / ctx send 可多个; report 取最后一个

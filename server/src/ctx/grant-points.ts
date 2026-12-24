@@ -132,6 +132,7 @@ export type GrantPoints = {
   "agent.grant.profile": { in: { grant: CtxGrant; by: string }; out: { editable: boolean } };
   // 在线重配 (#1212): 颁发人改一把已接入令牌的范围或权限 (调用方已确认 by 是颁发人本人的登录会话, 令牌, key 到不了); core: 新范围要 by 看得到, 议题要在那个群; 插件可再收紧 (如不许放到本工作区)
   "agent.grant.reconfigure": { in: { grant: CtxGrant; by: string; scope?: CtxScope; perms?: CtxPerm[] }; out: { allow: boolean; reason?: string } };
+  "agent.grant.delegate": { in: { caller: CtxGrant; grant: CtxGrant; scope?: CtxScope; perms?: CtxPerm[] }; out: { allow: boolean; reason?: string } };
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
   // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
   "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };

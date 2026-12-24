@@ -9,3 +9,5 @@
 CF 额度 (#767): `server/src` (提示词正文除外) 与 `wrangler.toml` 的改动都算碰到 CF 计费面, PR 要有 `## CF 额度评审` (必需检查 `cf-gate`); 估算按根 `AGENTS.md` 第 3 节与 skill `.agents/skills/hx-aioa-cf-review/SKILL.md`, 单价表见 `docs/deploy/cf-budget.md`。
 
 表结构与一次性迁移 (#1194): 判表, 判列, 老表补列只用 `server/src/schema.ts` 的 `hasTable` / `columnsOf` / `ensureColumns` (全服务端只有它一处 `pragma_table_info`, 经 SchemaVer 缓存, 唤醒不读库), 不再手写 `pragma_table_info` / `PRAGMA table_info` 与 `ALTER TABLE ... ADD COLUMN`, 补列后要回填就看 `ensureColumns` 返回的列名; Hub 启动的一次性迁移只登记在 `server/src/startup-migrations.ts` 的 `MIGRATIONS` (每段挂 `ev_meta` 完成标记, 做完时自己 `markDone`, 没法做完不写, 新段加末尾, 标记上线后不改名), `runMigrations` 一条语句读全部标记, 都做完时一段不跑。尺子 `dup.pragmaTableInfo`。
+
+离线推送 (#1194): 所有离线推送 (消息兜底, Agent GUI 审批, 以后新加的) 只调 `Pipeline.push(job, note)`, 它经切点 `push.deliver`; 内置通道只在 `server/src/notify.ts` 的渠道注册表 `DELIVERY_CHANNELS` 加一项 (`ready` / `send`), 不在别处直调 `WebPush.notify` 或厂商接口, 也不在 `sendFallback` 里写 `if (channels.has(...))`。
