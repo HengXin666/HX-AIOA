@@ -53,10 +53,13 @@ test("直授与映射取并集; 取消勾选当场收回两台上的连接令牌
   const b = await t.list(t.own.token);
   assert.equal(b.body.workspaces.find((w) => w.profile === "hx-aioa")!.pick.host, "VPS", "直授的照样按机器顺序回落");
   t.f.down.delete(LOCAL);
-  assert.equal(t.f.live.size, 3, "HX-Home 一把, HX-AIOA 本机与 VPS 各一把");
+  // #1316: 经映射的 HX-Home 只列名称与状态, 接入时封存的那把 (清单解得开, 已暴露) 不在线就收回
+  assert.deepEqual([...t.f.live.values()].map((v) => `${v.host}/${v.ws}`).sort(), [`${LOCAL}/a1`, `${VPS}/b1`], "只剩直授的 HX-AIOA 本机与 VPS 各一把");
+  assert.equal(b.body.workspaces.find((w) => w.profile === "hx-home")!.login, undefined);
   await t.put([]);
-  assert.deepEqual([...t.f.live.values()].map((v) => `${v.host}/${v.ws}`), [`${LOCAL}/a2`], "HX-AIOA 两台上的都收回, 经映射的 HX-Home 留着");
-  assert.deepEqual((await t.list(t.own.token)).body.workspaces.map((w) => w.profile), ["hx-home"]);
+  assert.equal(t.f.live.size, 0, "HX-AIOA 两台上的都收回");
+  const c = (await t.list(t.own.token)).body.workspaces;
+  assert.deepEqual(c.map((w) => [w.profile, !!w.login]), [["hx-home", false]], "经映射的照样列出, 没有登录");
   await t.put([KEY_AIOA]);
   assert.equal(t.hub.grantWs.rows(t.own.grant.id).length, 1);
   assert.equal((await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${t.own.grant.id}`)).status, 200);

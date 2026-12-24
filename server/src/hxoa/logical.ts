@@ -110,7 +110,7 @@ function allowed(binds: readonly WsBind[], machines: Machine[], byKey: Map<strin
  * 一组机器主人的绑定: 映射 (它的主人) 与直授 (外接令牌的颁发人, #749 切片 2) 是同一人时并成一组, 映射在前 (接入说明的 HXOA_PROFILE 不变), 同键的直授不重复。
  * binds 为空的一组只为收回: 这个人名下还有关联的连接令牌, 但已经没有可用的绑定。
  */
-type Source = { owner: string; binds: WsBind[]; mapping?: Mapping; machines: Machine[] };
+type Source = { owner: string; binds: WsBind[]; direct: WsBind[]; mapping?: Mapping; machines: Machine[] };
 
 async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, waitConn?: string): Promise<Source[]> {
   const place = grantPlace(core, grant.scope);
@@ -124,7 +124,7 @@ async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, waitConn?: s
       const binds = [...(m?.binds ?? [])];
       // 同键或同一工作区 (同接入同 id) 的直授不重复: 不然一个目录在清单里两条 (#1212 线上: 映射里键还是旧的, 直授是新键)
       for (const d of direct) if (d.owner === owner && !binds.some((b) => keyOf(b) === d.bind.key || (b.conn === d.bind.conn && b.ws === d.bind.ws))) binds.push(d.bind);
-      return { owner, binds, machines, ...(m ? { mapping: m } : {}) };
+      return { owner, binds, direct: direct.filter((d) => d.owner === owner).map((d) => d.bind), machines, ...(m ? { mapping: m } : {}) };
     }),
   );
 }
@@ -260,19 +260,34 @@ function picksOf(s: Source) {
   return { list, picks, remote };
 }
 
+/** 这一项是主人直授给这把外接令牌的 (#1316): 远端键相同, 或同接入同工作区。只有它给登录。 */
+const directOf = (s: Source, a: Allowed) => s.direct.some((d) => d.key === a.key || a.cands.some((c) => c.conn === d.conn && c.ws === d.ws));
+
+/**
+ * 收回已暴露的 (#1316): 这把外接令牌名下封存过 (清单能解出明文) 却落在非直授项上的连接令牌; hxoad 看它不在线才收, 正连着的等它下线后再收。
+ * 没封存的那把 (派活初始化时补发) 只在派活提示里给过一次, 不算暴露, 不动。
+ */
+async function revokeExposed(hub: HxoaHub, s: Source, links: LinkRow[], shut: WsCandidate[]): Promise<void> {
+  for (const l of links) if (l.sealed && shut.some((c) => c.conn === l.conn && c.ws === (l.ws || s.binds[0]?.ws)) && tokOn(s.machines, l) && !inUse(s.machines, l)) await revokeLink(hub, l);
+}
+
 async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string; prompt?: string }, granted: boolean): Promise<{ items: AgentWsItem[]; shown: string[] }> {
   const { list, picks, remote } = picksOf(s);
   const links = hub.mappings.linksByGrant(x.grant.id).filter((l) => l.owner === s.owner);
   const profiles = hxoaBindProfiles(s.binds);
+  const shut = picks.filter((p) => !directOf(s, p.a)).flatMap((p) => p.a.cands);
+  if (granted) await revokeExposed(hub, s, links, shut);
   const items = await Promise.all(
     picks.map(async ({ a, pick, candidates }): Promise<AgentWsItem> => {
       // 和接入说明同一规则 (hxoaBindProfiles), 按这一项的第一个绑定取
       const profile = profiles[s.binds.indexOf(a.bind)]!;
-      const got = granted ? await loginAt(core, hub, s, x, links, pick) : null;
+      // 登录串只给直授的项 (#1316): 映射解析来的只列名称与状态, 只读接入拿不到可写的工作区登录
+      const direct = directOf(s, a);
+      const got = granted && direct ? await loginAt(core, hub, s, x, links, pick) : null;
       const login = typeof got === "object" ? got : null;
       const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok).catch(() => null))?.prompt : undefined;
       const r = remote.get(a.key);
-      const why = typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : null;
+      const why = typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : granted && !direct ? "undirect" : null;
       const detail = why === "offline" ? machineWhy(s.machines, new Set(candidates.map((c) => c.conn))) : "";
       const note = [a.bind.note, why && sayPart(core.prompts, NOTES, why).trim() + (detail ? ` (${detail})` : "")].filter(Boolean).join("; ");
       return {
