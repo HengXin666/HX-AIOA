@@ -458,6 +458,7 @@
     "protocol/src/v1/plugin-view-flow.ts": "写死: 插件界面 flow 节点的类型与校验, 纯数据无行为 (#1104)",
     "protocol/src/v1/plugin-view-bars.ts": "写死: 插件界面 bars 节点的类型与校验, 纯数据无行为 (#1259)",
     "protocol/src/v1/plugin-view-heat.ts": "写死: 插件界面 heat 节点的类型, 校验与档位算法, 纯数据无行为 (#1196)",
+    "protocol/src/v1/plugin-view-kanban.ts": "写死: 插件界面 kanban 节点的类型与校验, 纯数据无行为 (#1308)",
     "server/src/plugins/todo-flow.ts": "写死: 待办插件自己的 views 与动作 (完成, 连线, 删线, 添加), 写入走原有 syncTodos; 整页是插件界面, 可被别的插件 views 替换 (#1104)",
     "server/src/plugins/todo-flow-text.ts": "写死: 待办依赖流界面的时间文案与分组纯函数, 无行为 (#1104)",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TodoNext.kt": "写死: protocol todo-next.ts 的 Kotlin 移植, 同一份 fixture 守 (#1100)",
