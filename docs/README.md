@@ -31,6 +31,7 @@
 | 文档 | 内容 |
 |---|---|
 | [release-notes.md](features/release-notes.md) | 更新说明与更新页 (#787): PR 正文的 `## 更新说明` 段 (- 功能区 \| 一句话), notes-gate, 部署时生成 release-notes.json, 侧栏 更新动态, 更新页与新版本弹窗, 对照 Multica |
+| [dispatch-stats.md](features/dispatch-stats.md) | 按群调度统计 (#1159): 云 Agent 页近 3 天每群派活, 完成, 失败, 超时, 在跑; 读时算一条 SQL 走两个部分索引, 不轮询 |
 | [scope-agent.md](features/scope-agent.md) | 范围 Agent: 一次接入在工作区 / 项目 / 域内各群通用, 桥接每群一个对话, 3 个坑位与排队 (#723) |
 | [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |

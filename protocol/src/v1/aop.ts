@@ -389,6 +389,16 @@ export const AOP_POINTS = {
     core: "core:cf-issuer-read (server/src/ctx/cf.ts)",
     issue: "#1106",
   },
+  // 按群调度统计 (#1159): 近 3 天群里 @ 网关 Agent 的派活, 完成, 失败, 超时, 在跑; core: 一条只走两个部分索引的 SQL 读时算, 插件可改口径或加列 (出口再按看的人收窄群)
+  "dispatch.stats.read": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    input: { uid: ctx("string"), since: scalar("number"), now: scalar("number") },
+    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), rooms: list("DispatchStatsRoom[]") },
+    core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
+    issue: "#1159",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];
