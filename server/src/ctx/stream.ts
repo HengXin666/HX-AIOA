@@ -87,7 +87,7 @@ export const streamOp = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilt
 
 /** 切点 ctx.stream.ask 的 core (#1169): 同一颁发人且有 dispatch 的令牌, 记得发起者时只给发起者, 订阅条件按协议 ctxAskMatches。 */
 export const streamAsk = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; uid: string; origin?: string; reply: CtxAskReply }) =>
-  run(core, ASK, x, async (y) => ({ deliver: y.grant.uid === y.uid && y.grant.perms.includes(ASK_PERM) && (!y.origin || y.grant.id === y.origin) && ctxAskMatches(y.filter) }));
+  aop.run(core, ASK, x, async (y) => ({ deliver: y.grant.uid === y.uid && y.grant.perms.includes(ASK_PERM) && (!y.origin || y.grant.id === y.origin) && ctxAskMatches(y.filter) }));
 
 /** 按令牌此刻的范围建订阅: 可读的群先过读防护 (agent.read.guard, 不针对某个任务), 再过订阅切点; 拒绝给原因。 */
 export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<StreamSub | string> {

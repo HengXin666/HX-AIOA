@@ -134,6 +134,28 @@ export const AOP_POINTS_MSG = {
     core: "core:stream-op (protocol ctxOpMatches)",
     issue: "#1053",
   },
+  // 直连 ask 回复到帧送不送 (#1169): 网关回调或跟进落定时推给发起这次 ask 的令牌的流订阅, 只在内存不落库; core: 同一颁发人, 有 dispatch, 是发起的令牌, 订阅条件按协议 ctxAskMatches; 切面可改帧或拦下
+  "ctx.stream.ask": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), filter: ctx("CtxStreamFilter"), uid: ctx("string"), origin: ctx("string?"), reply: scalar("CtxAskReply") },
+    output: { deliver: scalar("boolean"), reply: scalar("CtxAskReply?") },
+    core: "core:stream-ask (server/src/ctx/stream.ts, protocol ctxAskMatches)",
+    issue: "#1169",
+  },
+  // 按群调度统计 (#1159): 近 3 天群里 @ 网关 Agent 的派活, 完成, 失败, 超时, 在跑; core: 一条只走两个部分索引的 SQL 读时算, 插件可改口径或加列
+  "dispatch.stats.read": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), since: scalar("number"), now: scalar("number") },
+    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), rooms: list("DispatchStatsRoom[]") },
+    core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
+    issue: "#1159",
+  },
   // 任务看板读 (#1062): 外接令牌读颁发人的看板, items 是各派活方的活; core: 原样给 (要 read 权限, 服务端先判), 插件可过滤或改写
   "todo.board.read": {
     run: "server",
