@@ -37,6 +37,23 @@ object LinkPolicy {
     fun notifyReplay(since: Long, resync: Boolean, evTs: Long, now: Long, notified: Int): Boolean =
         since > 0 && !resync && now - evTs <= Constants.REPLAY_NOTIFY_MAX_AGE_MS && notified < Constants.REPLAY_NOTIFY_MAX
 
+    /** 一条事件交给通知层的方式: 实时的照常; 补拉的在上限内照常并计数; 超限的仍交过去, 只用来更新或结束已有那条 (#1208)。 */
+    enum class Replay { LIVE, NOTIFY, SETTLE }
+
+    fun replay(replayed: Boolean, allowed: Boolean): Replay = when {
+        !replayed -> Replay.LIVE
+        allowed -> Replay.NOTIFY
+        else -> Replay.SETTLE
+    }
+
+    /** 会话通知这次要不要弹横幅响铃 (#1208): @ 我的总弹; 这个会话没弹过或上次弹已过窗口才弹, 否则静默更新。 */
+    fun alertAgain(lastAlert: Long?, now: Long, mentionsMe: Boolean): Boolean =
+        mentionsMe || lastAlert == null || now - lastAlert >= Constants.NOTIFY_REALERT_MS
+
+    /** 进行中的插件卡多久后由系统撤掉 (#1208): 有倒计时的到点后再留一会, 否则按兜底时长。 */
+    fun liveTimeout(until: Long?, now: Long): Long =
+        if (until != null && until > now) until - now + Constants.LIVE_AFTER_UNTIL_MS else Constants.LIVE_TIMEOUT_MS
+
     /** 指数退避: 前台上限 30 秒, App 不在前台时上限 2 分钟; 每次再加 0–50% 随机抖动 (#1166), 部署时各端不在同一秒挤回来。 */
     class Backoff(private val rand: () -> Double = { Math.random() }) {
         var current = Constants.RECONNECT_MIN_MS
