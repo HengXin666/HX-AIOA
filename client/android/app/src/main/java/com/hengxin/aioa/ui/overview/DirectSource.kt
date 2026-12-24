@@ -48,10 +48,13 @@ private fun time(s: String): Long = runCatching { java.time.OffsetDateTime.parse
 fun parseRow(o: JSONObject): BotRow {
     val today = o.optJSONObject("today") ?: JSONObject()
     val segs = today.optJSONArray("segs") ?: JSONArray()
+    // 前几天带了时段的也收进来 (#17938): 近 3h / 近 6h 跨过 0 点时照样画得出; 今日累计仍只按 today.ms
+    val past = o.optJSONArray("days")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("day") != today.optString("day") } }.orEmpty()
+        .flatMap { d -> d.optJSONArray("segs")?.let { s -> (0 until s.length()).mapNotNull { i -> s.optJSONArray(i)?.let { time(it.optString(0)) to time(it.optString(1)) } } }.orEmpty() }
     return BotRow(
         o.optString("id"), o.optString("label"), o.optString("agent"), o.optString("space"), o.optString("state", "quiet"), o.optInt("sessions", 1),
         o.optString("step"), o.optString("step_title"), o.optInt("attention"), o.optBoolean("running"), time(o.optString("last")),
-        today.optLong("ms"), (0 until segs.length()).mapNotNull { i -> segs.optJSONArray(i)?.let { time(it.optString(0)) to time(it.optString(1)) } },
+        today.optLong("ms"), (past + (0 until segs.length()).mapNotNull { i -> segs.optJSONArray(i)?.let { time(it.optString(0)) to time(it.optString(1)) } }).sortedBy { it.first },
     )
 }
 
