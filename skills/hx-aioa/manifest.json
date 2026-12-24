@@ -1,6 +1,6 @@
 {
   "name": "hx-aioa",
-  "version": "13.8",
+  "version": "13.9",
   "cli": "0.9.24",
   "files": [
     "SKILL.md",
