@@ -15,7 +15,7 @@ import {
 } from "@hx-aioa/protocol";
 import { baseOf } from "../api-chats";
 import { CODE_FORBIDDEN, DELETE, ERR_FORBIDDEN, GET, POST } from "../constants";
-import { type Handler, OWNER, type Principal, type ReqCtx, ROOM, type Route, route } from "../core";
+import { type Core, type Handler, OWNER, type Principal, type ReqCtx, ROOM, type Route, route } from "../core";
 import { fail, json, readJson, pathParam } from "../http";
 import { seenRoom } from "../room-access";
 import { mcp } from "./mcp";
@@ -24,6 +24,7 @@ import { todoSvc } from "./todo-svc";
 
 const HOUR = 3_600_000;
 const EXT_RATE = 60;
+const EXT_DEFAULT_NAME = "外部接入";
 // 不带 channel 时默认点子待办群
 export const DEFAULT_TODO_CHANNEL = pluginChannel(TODO_PLUGIN);
 
@@ -38,35 +39,41 @@ export function extChannel(c: ReqCtx): string | null {
 
 export const extWritable = (who: Principal) => who.owner || (!who.member && who.key.ext === "write");
 
-function list(c: ReqCtx): Response {
-  const channel = p(c, 0);
-  const now = Date.now();
-  const keys = c.core.registry.keys().filter((k) => k.ext && k.channels[0] === channel && !(k.expires && k.expires < now));
-  return json({ keys: keys.map(infoOf) });
+/** 这个群还有效的外部接入密钥 (过期的不列)。 */
+export function extKeysOf(core: Core, channel: string, now = Date.now()): ExtKeyInfo[] {
+  return core.registry.keys().filter((k) => k.ext && k.channels[0] === channel && !(k.expires && k.expires < now)).map(infoOf);
 }
 
-async function create(c: ReqCtx): Promise<Response> {
-  const b = (await readJson(c.req)) as { name?: unknown; access?: unknown; hours?: unknown } | undefined;
-  const channel = p(c, 0);
-  const name = typeof b?.name === "string" && b.name.trim() ? b.name.trim().slice(0, 40) : "外部接入";
-  const access: ExtAccess = (EXT_ACCESS as readonly unknown[]).includes(b?.access) ? (b!.access as ExtAccess) : "read";
-  const hours = b?.hours === undefined ? EXT_TTL_HOURS : Number(b.hours);
-  if (!Number.isInteger(hours) || hours < 0 || hours > EXT_MAX_HOURS) return fail(400, `hours 为 0 (不过期) 到 ${EXT_MAX_HOURS}`);
-  const { info, key } = await c.core.registry.createKey({ name, scopes: [], channels: [channel], ratePerMin: EXT_RATE });
+/** 发一把只碰这个群待办的密钥: hours 为 0 不过期; key 只在这里给一次。接口与插件详情界面 (#1362) 共用。 */
+export async function issueExtKey(core: Core, channel: string, inp: { name?: unknown; access?: unknown; hours?: unknown }, base: string): Promise<ExtKeyCreated | string> {
+  const name = typeof inp.name === "string" && inp.name.trim() ? inp.name.trim().slice(0, 40) : EXT_DEFAULT_NAME;
+  const access: ExtAccess = (EXT_ACCESS as readonly unknown[]).includes(inp.access) ? (inp.access as ExtAccess) : "read";
+  const hours = inp.hours === undefined ? EXT_TTL_HOURS : Number(inp.hours);
+  if (!Number.isInteger(hours) || hours < 0 || hours > EXT_MAX_HOURS) return `hours 为 0 (不过期) 到 ${EXT_MAX_HOURS}`;
+  const { info, key } = await core.registry.createKey({ name, scopes: [], channels: [channel], ratePerMin: EXT_RATE });
   info.ext = access;
   if (hours) info.expires = Date.now() + hours * HOUR;
-  c.core.registry.saveKey(info);
-  const base = baseOf(c.url);
-  const body: ExtKeyCreated = { info: infoOf(info), key, mcp: `${base}${PATH_EXT_MCP}`, md: `${base}${PATH_EXT_MD}?key=${key}` };
-  return json(body);
+  core.registry.saveKey(info);
+  return { info: infoOf(info), key, mcp: `${base}${PATH_EXT_MCP}`, md: `${base}${PATH_EXT_MD}?key=${key}` };
 }
 
-function remove(c: ReqCtx): Response {
-  const k = c.core.registry.key(p(c, 1));
-  if (!k?.ext || k.channels[0] !== p(c, 0)) return fail(404, "没有这把接入密钥", "not_found");
-  c.core.registry.deleteKey(k.id);
-  return json({ ok: true });
+/** 吊销这个群的一把接入密钥; 不是这个群的或不是接入密钥返回 false。 */
+export function revokeExtKey(core: Core, channel: string, id: string): boolean {
+  const k = core.registry.key(id);
+  if (!k?.ext || k.channels[0] !== channel) return false;
+  core.registry.deleteKey(k.id);
+  return true;
 }
+
+const list = (c: ReqCtx): Response => json({ keys: extKeysOf(c.core, p(c, 0)) });
+
+async function create(c: ReqCtx): Promise<Response> {
+  const b = ((await readJson(c.req)) ?? {}) as { name?: unknown; access?: unknown; hours?: unknown };
+  const r = await issueExtKey(c.core, p(c, 0), b, baseOf(c.url));
+  return typeof r === "string" ? fail(400, r) : json(r);
+}
+
+const remove = (c: ReqCtx): Response => (revokeExtKey(c.core, p(c, 0), p(c, 1)) ? json({ ok: true }) : fail(404, "没有这把接入密钥", "not_found"));
 
 function md(c: ReqCtx): Response {
   const channel = extChannel(c);

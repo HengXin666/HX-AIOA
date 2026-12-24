@@ -1,0 +1,115 @@
+{
+ "list": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "group",
+    "title": "爱丽丝 · 家务",
+    "icon": "users",
+    "badge": {
+     "text": "可编辑"
+    },
+    "count": "2 项未完成",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "plugin-todo:b",
+        "title": "洗碗",
+        "pin": true,
+        "actions": [
+         {
+          "call": "toggle",
+          "label": "完成",
+          "icon": "check",
+          "args": {
+           "owner": "u_alice",
+           "row": "plugin-todo:b"
+          }
+         }
+        ]
+       },
+       {
+        "id": "plugin-todo:e",
+        "title": "给猫换水",
+        "pin": true,
+        "actions": [
+         {
+          "call": "toggle",
+          "label": "完成",
+          "icon": "check",
+          "args": {
+           "owner": "u_alice",
+           "row": "plugin-todo:e"
+          }
+         }
+        ]
+       },
+       {
+        "id": "plugin-todo:a",
+        "title": "倒垃圾",
+        "dim": true,
+        "value": "已完成",
+        "pin": true,
+        "actions": [
+         {
+          "call": "toggle",
+          "label": "重新打开",
+          "args": {
+           "owner": "u_alice",
+           "row": "plugin-todo:a"
+          }
+         }
+        ]
+       }
+      ],
+      "empty": "这个分区还没有待办"
+     }
+    ]
+   },
+   {
+    "t": "group",
+    "title": "爱丽丝 · 读书",
+    "icon": "users",
+    "badge": {
+     "text": "只读"
+    },
+    "count": "1 项未完成",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "plugin-todo:c",
+        "title": "读三体"
+       }
+      ],
+      "empty": "这个分区还没有待办"
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "empty": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "empty",
+    "text": "还没有人把待办分区共享给你"
+   },
+   {
+    "t": "text",
+    "text": "别人在自己的待办看板上点 共享 并选你, 接受邀请后分区会出现在这里。",
+    "tone": "muted",
+    "size": "s"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ }
+}
