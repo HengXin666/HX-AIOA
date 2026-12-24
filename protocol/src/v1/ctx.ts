@@ -184,8 +184,7 @@ export const PATH_CTX_BUNDLE = `${PATH_CTX}/bundle/{seq}`;
 export const PATH_CTX_SEARCH = `${PATH_CTX}/search`;
 export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
 export const PATH_CTX_SEND = `${PATH_CTX}/send`;
-export const PATH_CTX_FILE_ROOT = `${PATH_CTX}/file`;
-export const PATH_CTX_FILE = `${PATH_CTX_FILE_ROOT}/{id}`;
+export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
 export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
 // 调度网关 Agent (#861, 要 dispatch 权限, 切点 ctx.dispatch.*): 列出颁发人网关里的 Agent, 发活, 按 messageId 取回复
 export const PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
