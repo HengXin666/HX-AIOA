@@ -31,6 +31,10 @@ export function fakeHosts(spaces: Record<string, FakeWs[]>) {
     if (u.pathname === "/v1/exec") {
       const who = [...live.values()].find((v) => v.host === host && `Bearer ${v.secret}` === new Headers(init?.headers).get("Authorization"));
       if (!who) return Response.json({ ok: false, error: "令牌无效" }, { status: 401 });
+      const cmd0 = String((JSON.parse(String(init?.body ?? "{}")) as { cmd?: string }).cmd);
+      const url = /set-url origin '([^']+)'/.exec(cmd0)?.[1];
+      const w0 = url && f.execCode === 0 ? (spaces[host] ?? []).find((w) => w.id === who.ws) : undefined;
+      if (w0 && url) w0.remotes = [{ name: "origin", url }];
       f.execs.push({ host, ws: who.ws, secret: who.secret, cmd: String((JSON.parse(String(init?.body ?? "{}")) as { cmd?: string }).cmd) });
       return Response.json({ ok: true, code: f.execCode, stdout: "", stderr: f.execCode ? "fatal: 建库失败" : "" });
     }

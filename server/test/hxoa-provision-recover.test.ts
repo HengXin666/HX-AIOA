@@ -107,3 +107,29 @@ test("一条命令五项全 ✓: 接入时没勾同时接入工作区也给登�
     Object.assign(timing, real);
   }
 });
+
+test("重跑换了仓库: origin 改成这次的, 清单 key 与 profile 跟新名字走, 旧绑定换掉, 登录不重复写 HXOA_PROFILE", async () => {
+  const h = await harness();
+  const first = await h.post({ name: "e2e-y", near: "HX-AIOA", repo: "HengXin666/e2e-x", project: "j:a" });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const ws = h.t.hub.mappings.get(J)!.binds.find((b) => b.name === "e2e-y")!.ws;
+  h.spaces[LOCAL]!.find((w) => w.id === ws)!.remotes = [{ name: "origin", url: "https://github.com/HengXin666/e2e-x.git" }];
+  const r = await h.post({ name: "e2e-y", near: "HX-AIOA", repo: "HengXin666/e2e-y", project: "j:a" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(h.t.f.execs.at(-1)!.cmd, /set-url origin 'https:\/\/github\.com\/HengXin666\/e2e-y\.git'/);
+  assert.match(r.body.steps[0]!.note, /origin 从 github\.com\/hengxin666\/e2e-x 改成 github\.com\/hengxin666\/e2e-y/);
+  assert.equal(r.body.key, "github.com/hengxin666/e2e-y");
+  const login = r.body.steps.find((s) => s.id === "login")!;
+  assert.equal(login.ok, true);
+  assert.equal((login.note.match(/HXOA_PROFILE=/g) ?? []).length, 1, login.note);
+  assert.match(login.note, /^HXOA_PROFILE=e2e-y /);
+  const binds = h.t.hub.mappings.get(J)!.binds.filter((b) => b.ws === ws || b.name === "e2e-y");
+  assert.equal(binds.length, 1, JSON.stringify(binds));
+  assert.equal(binds[0]!.key, "github.com/hengxin666/e2e-y");
+  assert.ok(!h.t.hub.mappings.get(J)!.binds.some((b) => b.key === "github.com/hengxin666/e2e-x"), "旧键的绑定没了");
+  assert.deepEqual(h.t.hub.grantWs.rows(h.issued.grant.id).map((x) => x.key), ["github.com/hengxin666/e2e-y"]);
+  const list = (await h.t.list(h.issued.token)).body.workspaces.filter((w) => w.name === "e2e-y");
+  assert.equal(list.length, 1);
+  assert.equal(list[0]!.key, "github.com/hengxin666/e2e-y");
+  assert.equal(list[0]!.profile, "e2e-y");
+});

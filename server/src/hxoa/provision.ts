@@ -4,6 +4,7 @@ import {
   hxoaInitRepo,
   hxoaParentDir,
   hxoaRemoteKey,
+  hxoaSetOrigin,
   hxoaWsKey,
   withBinds,
   type AgentWsItem,
@@ -12,6 +13,7 @@ import {
   type CtxProvisionStep,
   type CtxProvisioned,
   type HxoaGrantWs,
+  type HxoaRemote,
   type Mapping,
   type MappingScope,
   type WsBind,
@@ -64,10 +66,11 @@ function projectScope(core: Core, g: CtxGrant, ask: string): MappingScope {
  * 同一台上同名或同逻辑键、但工作区已经不在那台的旧绑定 (上次开到一半或清理后留下的) 换成这次的, 不留指向没了的工作区的错映射;
  * 同一工作区的绑定仓库或名字变了也照这次的改。
  */
-async function joinMapping(core: Core, hub: HxoaHub, owner: string, scope: MappingScope, bind: WsBind, base: string, live: ReadonlySet<string>): Promise<string> {
+async function joinMapping(core: Core, hub: HxoaHub, owner: string, scope: MappingScope, bind: WsBind, base: string, live: ReadonlySet<string>, oldKey?: string): Promise<string> {
   const old = hub.mappings.get(scope);
   if (old && old.owner !== owner) throw conflict("这个项目的工作区映射是别人建的, 只能由他加");
-  const stale = (b: WsBind) => b.conn === bind.conn && b.ws !== bind.ws && !live.has(b.ws) && (b.key === bind.key || lower(b.name ?? "") === lower(bind.name ?? ""));
+  // 改了 origin 的那个工作区的旧键 (oldKey) 下、已不在那台的绑定也算旧的
+  const stale = (b: WsBind) => b.conn === bind.conn && b.ws !== bind.ws && !live.has(b.ws) && (b.key === bind.key || (!!oldKey && b.key === oldKey) || lower(b.name ?? "") === lower(bind.name ?? ""));
   const same = (b: WsBind) => b.conn === bind.conn && b.ws === bind.ws;
   const prev = old?.binds ?? [];
   const hit = prev.find(same);
@@ -86,8 +89,8 @@ async function joinMapping(core: Core, hub: HxoaHub, owner: string, scope: Mappi
   return (old ? `已加进项目映射 (共 ${mapping.binds.length} 个工作区)` : "已建项目映射") + fixed;
 }
 
-type Made = { conn: string; ws: string; host: string; path: string; key: string; existed: boolean; reused?: boolean; live: Set<string>; beat?: boolean };
-type Seen = { workspaces: { id: string; name: string; path: string }[]; beat?: boolean };
+type Made = { conn: string; ws: string; host: string; path: string; key: string; existed: boolean; reused?: boolean; live: Set<string>; beat?: boolean; oldKey?: string; note?: string };
+type Seen = { workspaces: { id: string; name: string; path: string; remotes?: HxoaRemote[] }[]; beat?: boolean };
 
 // 开通自己建的目录与工作区记一笔 (按接入): 同名重跑认得出是自己上次的半成品, 接着配齐; 没记过的别人的东西照旧不收编
 const madeDir = (conn: string, path: string) => `prov:dir:${conn}:${path}`;
@@ -141,7 +144,13 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
       hub.grantWs.rows(g.id).some((r) => r.conn === conn && r.ws === same.id) ||
       usable.some((w) => w.candidates.some((c) => c.conn === conn && c.ws === same.id));
     if (!mine) throw conflict(`${host} 上已有叫 ${req.name} 的工作区, 不收编; 换个名字, 或请接入人勾给你`);
-    return { conn, ws: same.id, host, path: same.path || childPath(parent, req.name), key: key || hxoaWsKey(conn, same), existed: true, live, ...(state.beat ? { beat: true } : {}) };
+    const has = state.beat ? "" : hxoaWsKey(conn, same);
+    const base = { conn, ws: same.id, host, path: same.path || childPath(parent, req.name), existed: true, live, ...(state.beat ? { beat: true } : {}) };
+    if (!key || has === key) return { ...base, key: key || has };
+    // 开通建的工作区重跑时给了 (另一个) 仓库: origin 改成这次的, 清单的逻辑键与登录跟着走 (#1212 线上: e2e-prov-y 挂着 e2e-prov-x)
+    if (req.check || !hub.mappings.flagged(madeWs(conn, same.id))) return { ...base, key: has || key, ...(has ? { note: `它的 origin 指向 ${has}, 不是 ${key}` } : {}) };
+    await svc.runIn(conn, same.id, hxoaSetOrigin(`${repoUrl(req.repo!)}.git`), "改 origin 失败");
+    return { ...base, key, ...(has ? { oldKey: has, note: `origin 从 ${has} 改成 ${key}` } : {}) };
   }
   if (req.check) return null;
   const remote = req.repo ? `${repoUrl(req.repo)}.git` : "";
@@ -169,9 +178,9 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
 /** 直授给这把令牌 (#749 切片 2 的同一张表), 勾选人记颁发人。 */
 function grantTo(hub: HxoaHub, g: CtxGrant, m: Made, name: string): boolean {
   const rows = hub.grantWs.rows(g.id);
-  if (rows.some((r) => r.conn === m.conn && r.ws === m.ws)) return false;
-  // 同逻辑键的旧直授 (上次开通的工作区已被清掉) 换成这次的, 一把令牌一个键只授一个
-  const keep: HxoaGrantWs[] = rows.filter((r) => r.key !== m.key).map(({ key, conn, ws, name: n, host, path }) => ({ key, conn, ws, name: n, host, path }));
+  if (rows.some((r) => r.conn === m.conn && r.ws === m.ws && r.key === m.key)) return false;
+  // 同逻辑键的旧直授 (上次开通的工作区已被清掉) 与同一工作区旧键的那行换成这次的, 一把令牌一个键只授一个
+  const keep: HxoaGrantWs[] = rows.filter((r) => r.key !== m.key && !(r.conn === m.conn && r.ws === m.ws)).map(({ key, conn, ws, name: n, host, path }) => ({ key, conn, ws, name: n, host, path }));
   hub.grantWs.set(g.id, g.uid, [...keep, { key: m.key, conn: m.conn, ws: m.ws, name, host: m.host, path: m.path }]);
   return true;
 }
@@ -218,7 +227,7 @@ async function checkOnce(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: 
     steps.push(step("mapping", ok, ok ? "在项目映射里" : mine.length ? "项目映射里有指向别的工作区的同名绑定, 重跑开通会换掉" : "不在项目映射里"));
   }
   const item = list.workspaces.find((w) => w.key === made.key || w.candidates.some((c) => c.conn === made.conn && c.ws === made.ws));
-  steps.push(step("login", !!item?.login, item?.login ? `HXOA_PROFILE=${item.profile} ${item.login}` : !list.granted ? "这把令牌接入时没勾同时接入工作区, 只列不给登录; 重跑一次开通 (不带 --check) 会补上" : item ? `列表里有它但没给登录${item.note ? ` (${item.note})` : ""}` : "列表里还没有它"));
+  steps.push(step("login", !!item?.login, item?.login ? item.login : !list.granted ? "这把令牌接入时没勾同时接入工作区, 只列不给登录; 重跑一次开通 (不带 --check) 会补上" : item ? `列表里有它但没给登录${item.note ? ` (${item.note})` : ""}` : "列表里还没有它"));
   return { host: made.host, path: made.path, key: made.key, steps };
 }
 
@@ -230,7 +239,7 @@ async function provisionOnce(core: Core, hub: HxoaHub, x: { grant: CtxGrant; tok
   const near = already ?? nearOf(before.workspaces, req.near);
   const made = await makeWorkspace(hub, g, req, near, before.workspaces);
   if (!made) return { steps: [step("workspace", false, `还没开通: ${near.pick.host} 上没有 ${req.name}`)] };
-  const steps: CtxProvisionStep[] = [step("workspace", true, `${made.existed ? "已有" : made.reused ? "接着上次留下的目录建好" : "已建"} ${made.host}:${made.path}`)];
+  const steps: CtxProvisionStep[] = [step("workspace", true, `${made.existed ? "已有" : made.reused ? "接着上次留下的目录建好" : "已建"} ${made.host}:${made.path}${made.note ? `; ${made.note}` : ""}`)];
   grantTo(hub, g, made, req.name);
   // 带 provision 开通给自己用的就是要用它: 接入时没勾"同时接入工作区"也补上, 不然登录这一项永远 ✗ (#1212 线上 check 第五项)
   const cur = core.ctx.store.grant(g.id);
@@ -240,13 +249,13 @@ async function provisionOnce(core: Core, hub: HxoaHub, x: { grant: CtxGrant; tok
   if (req.project) {
     const scope = projectScope(core, g, req.project);
     const bind: WsBind = { conn: made.conn, ws: made.ws, name: req.name, path: made.path, host: made.host, key: made.key, ...(req.repo ? { remote: repoUrl(req.repo) } : {}) };
-    steps.push(step("mapping", true, await joinMapping(core, hub, g.uid, scope, bind, x.base, made.live)));
+    steps.push(step("mapping", true, await joinMapping(core, hub, g.uid, scope, bind, x.base, made.live, made.oldKey)));
   }
   // 前几项已写下, 最后读列表失败不该整体报错 (报错会让人以为没开成又重跑): 如实标登录这一项
   // 目标机这次读得到状态就等它 (新工作区要在状态里才算在线); 只靠心跳的不再等, 新工作区已记进心跳快照
   const after = await listFor(core, hub, { grant: { ...g, workspace: true }, token: x.token, ...(made.beat ? {} : { waitConn: made.conn }) }).catch((e: unknown) => ({ workspaces: [] as AgentWsItem[], granted: true, why: e instanceof Error ? e.message : String(e) }));
   const item = after.workspaces.find((w) => w.key === made.key || w.candidates.some((c) => c.conn === made.conn && c.ws === made.ws));
-  steps.push(step("login", !!item?.login, item?.login ? `HXOA_PROFILE=${item.profile} ${item.login}` : "why" in after ? `读列表失败 (${after.why}), 稍后 hxaioa workspaces 再看` : after.granted ? "列表里还没有它, 稍后 hxaioa workspaces 再看" : "这把令牌接入时没选同时接入工作区, 只列不给登录; 请接入人重接时勾上"));
+  steps.push(step("login", !!item?.login, item?.login ? item.login : "why" in after ? `读列表失败 (${after.why}), 稍后 hxaioa workspaces 再看` : after.granted ? "列表里还没有它, 稍后 hxaioa workspaces 再看" : "这把令牌接入时没选同时接入工作区, 只列不给登录; 请接入人重接时勾上"));
   return { host: made.host, path: made.path, key: made.key, steps };
 }
 

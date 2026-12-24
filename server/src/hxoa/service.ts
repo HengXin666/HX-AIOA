@@ -395,30 +395,31 @@ export class HxoaService {
     else this.sql.exec("DELETE FROM hxoa_nomap WHERE u = ? AND key = ?", this.uid, key);
   }
 
-  /**
-   * 占位同步到这台 (hxoa#87, hxoad 还没有原生接口时的做法): 同级目录 mkdir, 先按非 worker 登记 (exec 才落在工作区根),
-   * 建一把临时连接令牌经 /v1/exec 跑 blobless + sparse clone (文件内容用到才取), 再把 worker 开关照源工作区改回, 临时令牌一定删掉。
-   * clone 失败时撤掉登记, 目录留着 (可能有半截内容, 不替人删)。path 给了就是调用方已建好或认领的目录, 不再 mkdir。
-   */
+  /** 占位同步 (hxoa#87): mkdir (给了 path 就用它), 先非 worker 登记 (exec 在根), runIn 跑 clone, 再开 workers; 失败撤登记, 目录不删。 */
   async materialize(id: string, x: { parent: string; dir: string; name: string; remote: string; workers: boolean; cmd?: string; path?: string }): Promise<{ id: string; path: string }> {
     const cmd = x.cmd ?? hxoaLazyClone(x.remote);
     if (!cmd) throw new ApiFail(400, HXOA_CODE, "这个远端地址不能直接交给 git clone");
     const path = x.path ?? (await this.mkdir(id, x.parent, x.dir)).path;
     const ws = (await this.addWorkspace(id, { name: x.name, path, workers: false, exec: true })).id;
     try {
-      const t = await this.issueToken(id, ws, "hxoa-lazy-sync");
-      try {
-        const r = await this.call(t.base, t.secret, "POST", "/exec", { body: { cmd, timeout: CLONE_S }, ms: CLONE_MS, agent: true });
-        if (r.code !== 0) throw new ApiFail(502, HXOA_CODE, `clone 失败: ${String(r.stderr ?? r.stdout ?? "").trim().slice(-TAIL)}`);
-      } finally {
-        await this.deleteToken(id, t.id).catch(() => undefined);
-      }
+      await this.runIn(id, ws, cmd, "clone 失败");
       if (x.workers) await this.patchWorkspace(id, ws, { workers: true });
     } catch (e) {
       await this.deleteWorkspace(id, ws).catch(() => undefined);
       throw e;
     }
     return { id: ws, path };
+  }
+
+  /** 临时连接令牌经 /v1/exec 在工作区里跑一条命令, 令牌一定删掉; 退出码非 0 报 502 带输出末尾。 */
+  async runIn(id: string, ws: string, cmd: string, fail: string): Promise<void> {
+    const t = await this.issueToken(id, ws, "hxoa-lazy-sync");
+    try {
+      const r = await this.call(t.base, t.secret, "POST", "/exec", { body: { cmd, timeout: CLONE_S }, ms: CLONE_MS, agent: true });
+      if (r.code !== 0) throw new ApiFail(502, HXOA_CODE, `${fail}: ${String(r.stderr ?? r.stdout ?? "").trim().slice(-TAIL)}`);
+    } finally {
+      await this.deleteToken(id, t.id).catch(() => undefined);
+    }
   }
 
   async deleteWorkspace(id: string, ws: string): Promise<void> {
