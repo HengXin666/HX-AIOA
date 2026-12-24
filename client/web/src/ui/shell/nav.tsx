@@ -1,12 +1,11 @@
 import { Activity, ChartColumn, Cloud, Container, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect } from "react";
-import { GithubIcon } from "../kit/agent-icon";
 import { useAttention } from "../../app/hooks";
 import { nav, type AreaId } from "../../app/router";
 import { useProjectBadges } from "../../core/notify";
 
 /** 子页: path 是区域下的路径段 (空数组为区域首页); owner 只给主人看 */
-/** id: 账号设置 homeTabs 里的页面 id, 与安卓一致 (#daily, CHAT, AGENT, RESOURCES, ME, #servers, #drive); 安卓没有的子页用 #hosts / #cf / #github */
+/** id: 账号设置 homeTabs 里的页面 id, 与安卓一致 (#daily, CHAT, AGENT, RESOURCES, ME, #servers, #drive); 安卓没有的子页用 #hosts / #cf; 插件登记的资源页是 res:<seg> */
 export type NavSub = {
   id: string;
   label: string;
@@ -53,7 +52,7 @@ export const NAV: NavItem[] = [
     subs: [
       { id: "#hosts", label: "主机", icon: Monitor, path: ["hosts"] },
       { id: "#cf", label: "CF 额度", icon: Cloud, path: ["cf"], owner: true },
-      { id: "#github", label: "GitHub", icon: GithubIcon, path: ["gh"] },
+      // GitHub 入口由插件挂载登记 (#1354, res.detail 的 nav), 不在这里写死
       // 网盘从总览挪到资源 (#186); id 仍是 #drive, 与安卓的 homeTabs 对得上
       // 成员也显示 (#188): 主人授权了文件夹才看得到内容
       { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"] },

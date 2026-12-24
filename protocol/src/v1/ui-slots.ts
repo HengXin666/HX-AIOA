@@ -75,7 +75,10 @@ export const isSlotId = (v: unknown): v is SlotId => typeof v === "string" && Ob
 export const slotDef = (s: SlotId): SlotDef => SLOTS[s];
 
 /** 清单里的一项挂载: 在插槽 slot 放本插件 views 里的界面 view; 标题与图标给宿主外框用。 */
-export type MountDecl = { id: string; slot: SlotId; view: string; title: string; icon?: string; summary?: string; order?: number };
+export type MountDecl = { id: string; slot: SlotId; view: string; title: string; icon?: string; summary?: string; order?: number; nav?: MountNav };
+/** 资源页入口 (#1354): 只给 res.detail 挂载; 宿主在侧栏 资源 下列一项, 点开宿主那页 (#/res/<seg>), 插件停用入口就消失。 */
+export type MountNav = { seg: string; label: string; icon?: string };
+export const NAV_SLOT: SlotId = "res.detail";
 /** 批量接口的一项: 挂载 + 它的界面 (取界面失败时给 error, 不让一个插件挡住整个插槽)。 */
 export type SlotItem = MountDecl & { plugin: string; view$?: PluginView; error?: string };
 export type SlotReply = { slot: SlotId; items: SlotItem[] };
@@ -100,11 +103,23 @@ export function mountsError(id: string, mounts: unknown, views: ReadonlySet<stri
     if (m.summary !== undefined && !(typeof m.summary === "string" && m.summary.length <= MAX_SUMMARY)) return `${at}: summary 至多 ${MAX_SUMMARY} 字`;
     if (m.icon !== undefined && !(typeof m.icon === "string" && isIcon(m.icon))) return `${at}: icon 只能用图标目录 UI_ICONS 里的名字`;
     if (m.order !== undefined && !(Number.isInteger(m.order) && Math.abs(m.order as number) <= MAX_ORDER)) return `${at}: order 是 -${MAX_ORDER} 到 ${MAX_ORDER} 的整数`;
+    const navErr = m.nav === undefined ? null : navError(m.slot, m.nav, isIcon);
+    if (navErr) return `${at}: ${navErr}`;
     const n = (per.get(m.slot) ?? 0) + 1;
     per.set(m.slot, n);
     if (n > SLOTS[m.slot].limit) return `${at}: 插槽 ${m.slot} 每个插件最多挂 ${SLOTS[m.slot].limit} 个`;
   }
   return id ? null : "缺插件 id";
+}
+
+const NAV_SEG = /^[a-z][a-z0-9-]{0,15}$/;
+function navError(slot: SlotId, nav: unknown, isIcon: (s: string) => boolean): string | null {
+  if (slot !== NAV_SLOT) return `nav 只能写在 ${NAV_SLOT} 挂载上`;
+  if (!isObj(nav)) return "nav 要是对象";
+  if (typeof nav.seg !== "string" || !NAV_SEG.test(nav.seg)) return "nav.seg 是 1 到 16 位小写字母, 数字或 -";
+  if (typeof nav.label !== "string" || !nav.label.trim() || nav.label.length > MAX_TITLE) return `nav.label 是 1 到 ${MAX_TITLE} 字`;
+  if (nav.icon !== undefined && !(typeof nav.icon === "string" && isIcon(nav.icon))) return "nav.icon 只能用图标目录 UI_ICONS 里的名字";
+  return null;
 }
 
 function walk(nodes: readonly ViewNode[], fn: (n: ViewNode) => void): void {

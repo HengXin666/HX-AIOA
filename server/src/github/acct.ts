@@ -14,7 +14,7 @@ import type {
   GithubReposResult,
   GithubSyncResult,
 } from "@hx-aioa/protocol";
-import { GITHUB_SYNC_MAX_REPOS, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_GITHUB_LOGIN, KV_GITHUB_PICKS, KV_GITHUB_SYNCED, KV_GITHUB_HOOK_SEEN } from "../constants";
+import { GITHUB_SYNC_MAX_REPOS, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_GITHUB_LOGIN, KV_GITHUB_REPO_IDX, KV_GITHUB_PICKS, KV_GITHUB_SYNCED, KV_GITHUB_HOOK_SEEN } from "../constants";
 import type { Registry } from "../registry";
 import { fetchActivity, fetchAvailable, fetchLogin, fetchQuota } from "./account";
 import { ActivityStore, statsOf } from "./activity";
@@ -54,6 +54,8 @@ export const SYNC_SHARE = SUBREQUESTS - SUBREQ_RESERVED;
 // 走势 (#142): 每次同步至少 1 次 GraphQL, 补历史时用剩余额度最多再翻 3 页
 const KV_TREND = "githubTrend";
 const TREND_PAGES = 4;
+// 走势快照多久刷新一次: 补完历史之后定时同步隔 3 小时才拉一次, 手动同步与没补完时照常
+export const TREND_SNAP_MS = 3 * 3600_000;
 const MIN_MS = 60_000;
 
 /**
@@ -84,9 +86,9 @@ export class GithubAcct {
     // 令牌来源 (#780): 额度读不到账单时指引不同 (自己绑定的 / 部署兜底的)
     private readonly sourceFn: () => GithubTokenSource = () => "bound",
   ) {
-    this.store = new GithubStore(sql, sfx);
+    this.store = new GithubStore(sql, storage, sfx);
     this.activityStore = new ActivityStore(sql, sfx);
-    this.trendStore = new TrendStore(sql, sfx);
+    this.trendStore = new TrendStore(storage, sql, sfx);
   }
 
   /** 换了令牌可能换了 GitHub 账号, 清掉按 login 缓存的东西。 */
@@ -96,7 +98,7 @@ export class GithubAcct {
 
   /** 子号的 webhook 只认它自己同步到过的关注仓库; 主人照旧 (收到就记, 来源都是主人配的)。 */
   async watches(repo: string): Promise<boolean> {
-    this.synced ??= new Set(this.store.metas().map((m) => repoKey(m.repo)));
+    this.synced ??= new Set((await this.store.repoIndex()).map((m) => repoKey(m.repo)));
     if (!this.synced.has(repoKey(repo))) return false;
     return (await this.tracked()).some((r) => repoKey(r) === repoKey(repo));
   }
@@ -193,7 +195,7 @@ export class GithubAcct {
     if (!(await this.storage.get<TrendState>(KV_TREND))?.at) return;
     const labelOf = (ts: number) => new Date(ts + tz * MIN_MS).toISOString().slice(0, 10);
     const idx = new Map(list.map((d, i) => [d.day, i]));
-    const s = seriesOf(this.trendStore.since(since - 24 * 3600_000), list.map((d) => d.day), (d) => idx.get(d) ?? -1, labelOf);
+    const s = seriesOf(await this.trendStore.since(since - 24 * 3600_000), list.map((d) => d.day), (d) => idx.get(d) ?? -1, labelOf);
     s.points.forEach((p, i) => {
       const d = list[i];
       if (!d) return;
@@ -209,15 +211,15 @@ export class GithubAcct {
     const st = await this.storage.get<TrendState>(KV_TREND);
     const login = (await this.storage.get<string>(KV_GITHUB_LOGIN)) ?? "";
     const today = dateIn(now, tz);
-    const rows = this.trendStore.since(trendSince(now));
+    const rows = await this.trendStore.since(trendSince(now));
     const mine = repo ? rows.filter((r) => repoKey(String(r.body.repo ?? "")) === repoKey(repo)) : rows;
     const { days, weeks } = trendOf(mine, today, (ts) => dateIn(ts, tz));
     const body: GithubTrendResult = {
       login,
       days,
       weeks,
-      created: repo ? [] : this.trendStore.footprints("repo").map(footprintOf),
-      starred: repo ? [] : this.trendStore.footprints("star").map(footprintOf),
+      created: repo ? [] : (await this.trendStore.footprints("repo")).map(footprintOf),
+      starred: repo ? [] : (await this.trendStore.footprints("star")).map(footprintOf),
       backfill: { done: trendDone(st) },
       ...(st?.at ? { syncedAt: st.at } : {}),
     };
@@ -225,9 +227,8 @@ export class GithubAcct {
   }
 
   /** 走势同步: 一次 GraphQL 拿全, 补历史时多翻几页; 失败只记错误, 不影响仓库同步。 */
-  private async syncTrend(token: string, pages: number, now = Date.now()): Promise<string | null> {
+  private async syncTrend(token: string, pages: number, st: TrendState, now = Date.now()): Promise<string | null> {
     try {
-      const st = (await this.storage.get<TrendState>(KV_TREND)) ?? emptyTrend();
       await trendStep(this.trendStore, token, st, now, pages);
       await this.storage.put(KV_TREND, st);
       return null;
@@ -372,9 +373,9 @@ export class GithubAcct {
   /** 停用插件并清除这个账号的数据: 表与关注列表, 登录名, 同步时间一起清掉; 返回删掉的行数。 */
   async purge(): Promise<number> {
     this.synced = null;
-    const n = this.store.clear() + this.activityStore.clear() + this.trendStore.clear();
+    const n = this.store.clear() + this.activityStore.clear() + (await this.trendStore.clear());
     const heat = (await this.storage.get<HeatState>(KV_HEAT_STATE))?.years ?? [];
-    const keys = [KV_GITHUB_PICKS, KV_GITHUB_LOGIN, KV_GITHUB_SYNCED, KV_GITHUB_HOOK_SEEN, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_HEAT_STATE, KV_TREND];
+    const keys = [KV_GITHUB_PICKS, KV_GITHUB_LOGIN, KV_GITHUB_SYNCED, KV_GITHUB_HOOK_SEEN, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_HEAT_STATE, KV_TREND, KV_GITHUB_REPO_IDX];
     await this.storage.delete([...keys, ...heat.map(yearKey)]);
     return n;
   }
@@ -384,18 +385,24 @@ export class GithubAcct {
     return (await this.storage.get<number>(KV_GITHUB_ACTIVITY_SYNCED)) ?? 0;
   }
 
-  /** 同步: share 为这次能用的子请求数 (多个账号平分, 单个账号时与 #200 前一样)。没有令牌返回 null。 */
-  async sync(share = SYNC_SHARE): Promise<GithubSyncResult | null> {
+  /**
+   * 同步: share 为这次能用的子请求数 (多个账号平分, 单个账号时与 #200 前一样); force 为手动同步。没有令牌返回 null。
+   * 走势只在手动, 没补完历史, 或离上次超过 TREND_SNAP_MS 时拉, 省下的子请求留给热力图回填。
+   */
+  async sync(share = SYNC_SHARE, force = false): Promise<GithubSyncResult | null> {
     const token = await this.tokenFn();
     if (!token) return null;
+    const now = Date.now();
     const max = Math.max(1, Math.min(GITHUB_SYNC_MAX_REPOS, Math.floor((share - 1) / SYNC_CALLS_PER_REPO)));
     const room = share - SYNC_CALLS_PER_REPO * Math.min((await this.tracked()).length, max);
-    const pages = Math.max(1, Math.min(TREND_PAGES, room + 1));
-    const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice(), Date.now(), max, this.hooks()), this.syncActivity(token), this.syncTrend(token, pages)]);
+    const st = (await this.storage.get<TrendState>(KV_TREND)) ?? emptyTrend();
+    const due = force || !trendDone(st) || now - (st.at ?? 0) >= TREND_SNAP_MS;
+    const pages = due ? Math.max(1, Math.min(TREND_PAGES, room + 1)) : 0;
+    const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice(), now, max, this.hooks()), this.syncActivity(token), due ? this.syncTrend(token, pages, st, now) : null]);
     this.synced = null;
     // 只用来判断 "同步过没有", 写一次就够 (#169)
     if (r.repos > 0 && !(await this.storage.get<number>(KV_GITHUB_SYNCED))) await this.storage.put(KV_GITHUB_SYNCED, Date.now());
-    await this.heatSync(Math.max(0, Math.min(HEAT_SYNC_PAGES, room - pages + 1))).catch((e) => console.error("热力图回填失败:", e));
+    await this.heatSync(Math.max(0, Math.min(HEAT_SYNC_PAGES, due ? room - pages + 1 : room))).catch((e) => console.error("热力图回填失败:", e));
     for (const err of [actErr, trendErr]) {
       if (!err) continue;
       r.ok = false;

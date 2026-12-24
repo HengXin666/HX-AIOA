@@ -119,6 +119,9 @@ export const KV_GITHUB_ACTIVITY_ETAG = "githubActivityEtag:2";
 export const KV_GITHUB_ACTIVITY_SYNCED = "githubActivitySyncedAt";
 // 提交热力图 (#134): 每天 cron 累计的 { days: 日期 -> 提交数, updated }, 一行
 export const KV_GITHUB_HEATMAP = "githubHeatmap";
+// 走势快照的分块目录 (不再写 gh_trend 表), 关注仓库目录 (定时同步不整表读 gh_repo)
+export const KV_GITHUB_TREND_IDX = "githubTrendIdx";
+export const KV_GITHUB_REPO_IDX = "githubRepoIdx";
 export const ERR_NO_GITHUB_TOKEN = "服务端没有配置 GITHUB_TOKEN";
 export const GITHUB_ADAPTER = "github";
 

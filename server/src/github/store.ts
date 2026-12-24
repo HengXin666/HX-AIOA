@@ -8,7 +8,8 @@ import type {
   GithubRun,
   GithubTimelineItem,
 } from "@hx-aioa/protocol";
-import { GITHUB_KEEP, GITHUB_WEB } from "../constants";
+import { GITHUB_KEEP, GITHUB_WEB, KV_GITHUB_REPO_IDX } from "../constants";
+import type { Kv } from "./ns";
 
 // 仓库行只存 webhook / 同步得到的元信息, openPrs 与 ci 读取时由子表算出
 export type RepoMeta = {
@@ -31,6 +32,10 @@ const ISSUE = "gh_issue";
 
 type BodyRow = { body: string };
 type Item = { number: number };
+// 关注仓库目录 (一条 KV): 小写仓库名 → 原名与同步时间, 定时同步靠它列仓库与排先后, 不整表读 gh_repo
+export type RepoIdx = Record<string, { repo: string; at: number }>;
+// 同一仓库的同步时间变化不到这么久不落库 (内存照记): 轮转顺序容得下这点误差
+const IDX_GAP_MS = 30 * 60_000;
 
 export const repoKey = (repo: string) => repo.toLowerCase();
 
@@ -43,8 +48,15 @@ export const GH_TABLES = ["gh_repo", PR, ISSUE, "gh_run", "gh_tl"];
 // 写入少: 仓库按行覆盖, PR / Issue 按 number upsert 且内容不变时不写, runs 与 timeline 各留最近 30 条
 // 表按账号分开 (#200): 主人用原来的表名 (旧数据原地归主人, 不搬), 其余账号的表名带账号后缀 (见 ns.ts)
 export class GithubStore {
+  private idx: RepoIdx | null = null;
+  private saved: RepoIdx = {};
+  private loading: Promise<RepoIdx> | null = null;
+  // 目录还没读进来时 saveMeta 先记这里, 读进来后补上
+  private readonly pending = new Map<string, RepoIdx[string]>();
+
   constructor(
     private readonly sql: SqlStorage,
+    private readonly kv: Kv,
     private readonly sfx = "",
   ) {
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_repo")} (k TEXT PRIMARY KEY, body TEXT NOT NULL)`);
@@ -55,9 +67,52 @@ export class GithubStore {
     sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_tl_k")} ON ${this.tb("gh_tl")} (k, ts)`);
   }
 
-  /** 停用并清除数据时用: 清空全部 GitHub 表, 返回删掉的行数。 */
+  /** 停用并清除数据时用: 清空全部 GitHub 表与目录, 返回删掉的行数。 */
   clear(): number {
+    this.idx = {};
+    this.saved = {};
+    this.loading = Promise.resolve(this.idx);
+    this.pending.clear();
+    void this.kv.delete(KV_GITHUB_REPO_IDX).catch((e: unknown) => console.error("删关注仓库目录失败:", e));
     return GH_TABLES.reduce((n, t) => n + this.sql.exec(`DELETE FROM ${this.tb(t)}`).rowsWritten, 0);
+  }
+
+  /** 关注仓库目录, 按小写名排好; 第一次 (目录键还没有) 从 gh_repo 建一次。 */
+  async repoIndex(): Promise<RepoIdx[string][]> {
+    const idx = await (this.loading ??= this.loadIdx().catch((e: unknown) => {
+      this.loading = null;
+      throw e;
+    }));
+    return Object.keys(idx).sort().map((k) => idx[k]!);
+  }
+
+  private async loadIdx(): Promise<RepoIdx> {
+    let v = await this.kv.get<RepoIdx>(KV_GITHUB_REPO_IDX);
+    let fresh = false;
+    if (!v) {
+      v = {};
+      for (const m of this.metas()) v[repoKey(m.repo)] = { repo: m.repo, at: m.updatedAt };
+      fresh = Object.keys(v).length > 0;
+    }
+    this.idx = v;
+    this.saved = { ...v };
+    if (fresh) this.persist();
+    for (const [k, e] of this.pending) this.note(k, e);
+    this.pending.clear();
+    return v;
+  }
+
+  private note(k: string, e: RepoIdx[string]): void {
+    if (!this.idx) return void this.pending.set(k, e);
+    this.idx[k] = e;
+    const s = this.saved[k];
+    if (!s || s.repo !== e.repo || Math.abs(e.at - s.at) >= IDX_GAP_MS) this.persist();
+  }
+
+  private persist(): void {
+    const v = { ...this.idx };
+    this.saved = v;
+    void this.kv.put(KV_GITHUB_REPO_IDX, v).catch((e: unknown) => console.error("写关注仓库目录失败:", e));
   }
 
   private tb(name: string): string {
@@ -76,6 +131,7 @@ export class GithubStore {
   // 原地更新只算一行写入 (INSERT OR REPLACE 是先删后插, 算两行)
   saveMeta(meta: RepoMeta): void {
     this.sql.exec(`INSERT INTO ${this.tb("gh_repo")} (k, body) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET body = excluded.body`, repoKey(meta.repo), JSON.stringify(meta));
+    this.note(repoKey(meta.repo), { repo: meta.repo, at: meta.updatedAt });
   }
 
   private items<T>(table: string, repo: string): T[] {
@@ -89,20 +145,28 @@ export class GithubStore {
   private upsert(table: string, repo: string, item: Item): void {
     const body = JSON.stringify(item);
     const old = this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb(table)} WHERE k = ? AND num = ?`, repoKey(repo), item.number).toArray()[0];
-    if (old?.body === body) return;
-    this.sql.exec(`INSERT INTO ${this.tb(table)} (k, num, body) VALUES (?, ?, ?) ON CONFLICT (k, num) DO UPDATE SET body = excluded.body`, repoKey(repo), item.number, body);
+    if (old?.body !== body) this.write(table, repo, item.number, body);
+  }
+
+  private write(table: string, repo: string, num: number, body: string): void {
+    this.sql.exec(`INSERT INTO ${this.tb(table)} (k, num, body) VALUES (?, ?, ?) ON CONFLICT (k, num) DO UPDATE SET body = excluded.body`, repoKey(repo), num, body);
   }
 
   private remove(table: string, repo: string, num: number): void {
     this.sql.exec(`DELETE FROM ${this.tb(table)} WHERE k = ? AND num = ?`, repoKey(repo), num);
   }
 
-  // 同步时整体替换: 只写变化的行, 删除已不再开放的
+  // 同步时整体替换: 这个仓库的行读一次在内存里比, 只写变化的行, 删除已不再开放的
   private replace(table: string, repo: string, items: Item[]): void {
     const keep = new Set(items.map((i) => i.number));
-    const nums = this.sql.exec<{ num: number }>(`SELECT num FROM ${this.tb(table)} WHERE k = ?`, repoKey(repo)).toArray();
-    for (const r of nums) if (!keep.has(r.num)) this.remove(table, repo, r.num);
-    for (const i of items) this.upsert(table, repo, i);
+    const old = new Map(this.sql.exec<{ num: number; body: string }>(`SELECT num, body FROM ${this.tb(table)} WHERE k = ?`, repoKey(repo)).toArray().map((r) => [r.num, r.body]));
+    for (const n of old.keys()) if (!keep.has(n)) this.remove(table, repo, n);
+    for (const i of items) {
+      const body = JSON.stringify(i);
+      if (old.get(i.number) === body) continue;
+      this.write(table, repo, i.number, body);
+      old.set(i.number, body);
+    }
   }
 
   prs = (repo: string) => this.items<GithubPr>(PR, repo);
@@ -122,11 +186,26 @@ export class GithubStore {
   }
 
   putRun(repo: string, rid: string, run: GithubRun): void {
-    const body = JSON.stringify(run);
-    const old = this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_run")} WHERE k = ? AND rid = ?`, repoKey(repo), rid).toArray()[0];
-    if (old?.body === body) return;
-    this.sql.exec(`INSERT INTO ${this.tb("gh_run")} (k, rid, at, body) VALUES (?, ?, ?, ?) ON CONFLICT (k, rid) DO UPDATE SET at = excluded.at, body = excluded.body`, repoKey(repo), rid, run.at, body);
-    this.sql.exec(`DELETE FROM ${this.tb("gh_run")} WHERE k = ? AND rid NOT IN (SELECT rid FROM ${this.tb("gh_run")} WHERE k = ? ORDER BY at DESC LIMIT ?)`, repoKey(repo), repoKey(repo), GITHUB_KEEP);
+    this.replaceRuns(repo, [[rid, run]]);
+  }
+
+  /** 同步拿到的一批 CI: 一条语句读回这批 rid 已存的内容, 只写变了的; 插了新 rid 且超过 GITHUB_KEEP 才删最旧的。 */
+  replaceRuns(repo: string, runs: [string, GithubRun][]): void {
+    if (!runs.length) return;
+    const t = this.tb("gh_run");
+    const k = repoKey(repo);
+    const rids = JSON.stringify(runs.map(([rid]) => rid));
+    const old = new Map(this.sql.exec<{ rid: string; body: string }>(`SELECT rid, body FROM ${t} WHERE k = ? AND rid IN (SELECT value FROM json_each(?))`, k, rids).toArray().map((r) => [r.rid, r.body]));
+    let added = false;
+    for (const [rid, run] of runs) {
+      const body = JSON.stringify(run);
+      if (old.get(rid) === body) continue;
+      added ||= !old.has(rid);
+      this.sql.exec(`INSERT INTO ${t} (k, rid, at, body) VALUES (?, ?, ?, ?) ON CONFLICT (k, rid) DO UPDATE SET at = excluded.at, body = excluded.body`, k, rid, run.at, body);
+      old.set(rid, body);
+    }
+    if (!added || this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t} WHERE k = ?`, k).one().n <= GITHUB_KEEP) return;
+    this.sql.exec(`DELETE FROM ${t} WHERE k = ? AND rid NOT IN (SELECT rid FROM ${t} WHERE k = ? ORDER BY at DESC LIMIT ?)`, k, k, GITHUB_KEEP);
   }
 
   runs(repo: string): GithubRun[] {

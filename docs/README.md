@@ -20,6 +20,7 @@
 | [plugin-ui.md](api/plugin-ui.md) | 插件界面: AIOA Kit 组件目录, 写法示例, 插槽与图标 (由 `pnpm run gen:ui-docs` 生成, #214) |
 | [theme.md](api/theme.md) | 主题令牌与主题插件契约 1.1: 语义令牌, 旧名别名, tone 表, 用户外观 (由 `pnpm run gen:theme` 生成, #230) |
 | [github.md](api/github.md) | GitHub 页面接口 |
+| [github-direct.md](api/github-direct.md) | GitHub 直连 hxoad 契约 (#1354): 端点, 数据形状, 总览令牌鉴权, 404 与断开时读云端快照 |
 | [cloud-agent.md](api/cloud-agent.md) | 云 Agent 网关插件: 接入与令牌加密, 工作区与分组, 后台提醒 Webhook, 额度归一 |
 | [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用与依赖检查, 单选改选, 插件设置, 开发模式, 服务端插件 (L2a, `defineServerPlugin`), 扩展点契约与事件, 握手三档, 插件数据 pdata, 待办插件 |
 | [bgm.md](api/bgm.md) | 番剧记录插件 (bgm.tv): OAuth / PAT 连接, 每日放送, 搜索, 我的收藏 |

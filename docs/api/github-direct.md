@@ -1,0 +1,38 @@
+# GitHub 直连 hxoad 契约 (#1354)
+
+GitHub 插件的只读数据由 VPS 上的 hxoad 定时拉取, 存本机, 浏览器带总览只读令牌直连读, 不经 Worker / DO。云端只留低频快照 (3 小时一刷的分块快照, 见 `docs/deploy/cf-baseline.md` GitHub 趋势一行), 直连没落地或连不上时页面读它。形态照总览直连 (#1115, `docs/deploy/cf-budget.md`)。
+
+## 鉴权
+
+- 浏览器用总览同一把令牌: `GET /api/v1/overview/token` (每台设备每天 1 次, 本地缓存到过期前 10 分钟), 回应里的 `hosts[].base` 是可直连的 hxoad。
+- 请求头 `Authorization: Bearer hxov1.<声明>.<签名>`; hxoad 用推送登记时拿到的 Hub Ed25519 公钥离线验签, 核 `exp`, `hosts` 含本机 Host 头。
+- 只认 `acct` 不以 `ctx:` 开头的令牌 (外接 Agent 的令牌不读 GitHub 数据); 返回 401 (令牌坏或过期) / 403 (令牌对但不给读)。
+- GitHub 令牌: hxoad 用它所在机器自己的 gh 登录拉 GitHub; AIOA 的 `user_secret` 里的令牌不出 Hub, 不经这条路, 任何一方都不把令牌写进日志或回应。
+
+## 端点
+
+路径 = Hub 路径把 `/api/v1/github` 换成 `/v1/github` (`protocol/src/v1/github-direct.ts` `githubDirectPath`); 查询参数与回应 JSON 与 Hub 完全同形, 类型以 `protocol/` 为准。
+
+| 端点 | 查询 | 回应类型 | Hub 对应 |
+| --- | --- | --- | --- |
+| `GET /v1/github/repos` | - | `GithubReposResult` | `PATH_GITHUB_REPOS` |
+| `GET /v1/github/repos/{owner}/{name}` | - | `GithubRepoDetail` | `PATH_GITHUB_REPO` |
+| `GET /v1/github/daily` | `days`, `tz` (分钟偏移) | `GithubDailyResult` | `PATH_GITHUB_DAILY` |
+| `GET /v1/github/trend` | `tz` (IANA), `repo` (可选) | `GithubTrendResult` | `PATH_GITHUB_TREND` |
+| `GET /v1/github/activity` | `since`, `until` | `GithubActivityResult` | `PATH_GITHUB_ACTIVITY` |
+
+- 不直连 (照旧走 Hub): 同步, 关注列表的读写, 分支, 历史, 额度, 热力图, 插件界面 (views)。
+- 404 = 这台 hxoad 还没有这组接口: 浏览器 6 小时内不再试直连 (`GITHUB_DIRECT_MISS_MS`), 直接读 Hub 快照。
+- 其他非 2xx, 超时 (4 秒) 或连不上: 换下一台主机, 都不行读 Hub 快照; 不重试轰炸。
+- 回应带 `syncedAt` (毫秒, 上次拉 GitHub 的时刻) 的照旧带, 页面据此写 "同步于"。
+
+## hxoad 侧要做的 (HengXin666/hxoa 另开 issue)
+
+- 每 30 分钟拉一次: 走势 (同 `server/src/github/trend-fetch.ts` 的 GraphQL, 98 天窗口, 评论与我开的 Issue / PR 往前翻页补齐), 关注仓库的开着的 PR / Issue / 最近 CI (同 `server/src/github/sync.ts`); 结果存数据目录, 重启可续。
+- 关注仓库清单: 先读 Hub `GET /api/v1/github/tracked` 一次缓存在本机 (清单变了由 Hub 经推送通道通知, 后续单), 不每次回 Hub 查。
+- 按上表算出与 Hub 同形的 JSON; 走势与每日动态的计算口径同 `server/src/github/trend.ts` (`trendOf`, `seriesOf`, `footprintOf`)。
+
+## 验收
+
+- `client/web/src/core/gh-direct.check.ts`: 直连有数据时不请求 Hub; 404 后 6 小时不再试; 连不上读 Hub 快照; 写操作与历史不直连。
+- hxoad 接口落地后: 打开 GitHub 页 0 个 `/api/v1/github/{repos,daily,trend,activity}` 请求, 仓库页与走势与现在一致。

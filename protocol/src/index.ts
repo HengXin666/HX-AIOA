@@ -56,6 +56,7 @@ export * from "./v1/plugin-hxoa-pick";
 export * from "./v1/plugin-hxoa-activity";
 export * from "./v1/plugin-hxoa-push";
 export * from "./v1/overview-token";
+export * from "./v1/github-direct";
 export * from "./v1/mapping";
 export * from "./v1/repo";
 export * from "./v1/progress-card";

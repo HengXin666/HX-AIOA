@@ -30,7 +30,7 @@ export const GITHUB_ASPECTS: GrantAdvices<GithubService> = {
   "vcs.issue.read": async (svc, jp, next) => {
     const x = jp.input;
     const a = svc.of(x.uid);
-    const hits = a.store.metas().flatMap((m) => a.store.issues(m.repo).filter((i) => i.number === x.number).map((i) => ({ repo: m.repo, i })));
+    const hits = (await a.store.repoIndex()).flatMap((m) => a.store.issues(m.repo).filter((i) => i.number === x.number).map((i) => ({ repo: m.repo, i })));
     const hit = hits.length === 1 ? hits[0]! : null;
     return hit ? { title: hit.i.title, url: hit.i.url, repo: hit.repo } : next();
   },

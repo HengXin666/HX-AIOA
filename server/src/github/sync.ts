@@ -1,4 +1,4 @@
-import type { GithubSyncResult } from "@hx-aioa/protocol";
+import type { GithubRun, GithubSyncResult } from "@hx-aioa/protocol";
 import { s } from "../adapters/types";
 import {
   GITHUB_ADAPTER,
@@ -18,10 +18,10 @@ import { githubNet } from "./net";
 export type Picks = { picks: string[]; hidden: string[] };
 
 // 加上手动勾选的, 减去手动取消的; 数据源是主人配的, 只算进主人的 (子号传 null, #200)
-export function trackedRepos(store: GithubStore, registry: Registry | null, choice: Picks = { picks: [], hidden: [] }): string[] {
+export async function trackedRepos(store: GithubStore, registry: Registry | null, choice: Picks = { picks: [], hidden: [] }): Promise<string[]> {
   const out = new Map<string, string>();
   for (const r of choice.picks) out.set(repoKey(r), r);
-  for (const m of store.metas()) out.set(repoKey(m.repo), m.repo);
+  for (const m of await store.repoIndex()) out.set(repoKey(m.repo), m.repo);
   for (const src of registry?.sources() ?? []) {
     if (src.type !== GITHUB_ADAPTER) continue;
     const repo = repoOfSubject(src.subject);
@@ -80,10 +80,7 @@ async function syncRepo(store: GithubStore, token: string, repo: string, now: nu
   const realIssues = list(issues).filter((i) => i.pull_request === undefined).map((i) => issueOf(i, now));
   store.replacePrs(full, list(pulls).map((p) => prOf(p, now)));
   store.replaceIssues(full, realIssues);
-  for (const run of list(obj(runs).workflow_runs)) {
-    const rid = s(run.id);
-    if (rid) store.putRun(full, rid, runOf(run, now));
-  }
+  store.replaceRuns(full, list(obj(runs).workflow_runs).flatMap((run) => (s(run.id) ? [[s(run.id), runOf(run, now)] as [string, GithubRun]] : [])));
   meta.openIssues = realIssues.length;
   // 只有同步时间变了就不写 (#169): 每 30 分钟每个仓库省一行; 同步时间最多晚 META_TOUCH_MS 才更新, 轮转顺序照样对
   const same = old && JSON.stringify({ ...meta, updatedAt: 0 }) === JSON.stringify({ ...old, updatedAt: 0 });
@@ -94,9 +91,10 @@ async function syncRepo(store: GithubStore, token: string, repo: string, now: nu
 
 // 免费计划每次调用最多 50 个子请求, 每个仓库 4 个, 所以单次最多同步 GITHUB_SYNC_MAX_REPOS 个; 多个账号平分时 max 更小
 export async function syncGithub(store: GithubStore, registry: Registry | null, token: string, choice: Picks, now = Date.now(), max = GITHUB_SYNC_MAX_REPOS, fresh?: HookFresh): Promise<GithubSyncResult> {
-  // 超过单次上限时先同步最久没更新的, 几轮 cron 后全部覆盖
-  const stale = (r: string) => store.meta(r)?.updatedAt ?? 0;
-  const tracked = trackedRepos(store, registry, choice);
+  // 超过单次上限时先同步最久没更新的, 几轮 cron 后全部覆盖; 同步时间取目录里的, 不逐个读仓库行
+  const at = new Map((await store.repoIndex()).map((e) => [repoKey(e.repo), e.at]));
+  const stale = (r: string) => at.get(repoKey(r)) ?? 0;
+  const tracked = await trackedRepos(store, registry, choice);
   // webhook 健康的仓库这轮跳过 (#1190), 每 8 小时仍全量一次
   const skip = fresh ? await Promise.all(tracked.map((r) => fresh.skip(r, now))) : [];
   const repos = tracked.filter((_, i) => !skip[i]).sort((a, b) => stale(a) - stale(b)).slice(0, max);
