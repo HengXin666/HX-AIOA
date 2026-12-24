@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
         handleLink(intent)
         announce()
         val actions = SystemActions(::requestBatteryWhitelist, ::openAppSettings, ::openNotificationSettings, ::requestNotifications) { guide = guide.reopen() }
+        chat.setup = actions.pushGuide
         val uriHandler = BrowserUriHandler(this)
         setContent {
             var prefs by remember { mutableStateOf(AppearanceStore.load(this)) }

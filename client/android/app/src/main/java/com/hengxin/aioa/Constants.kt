@@ -43,6 +43,10 @@ object Constants {
     const val UI_DEAD_INTERVALS = 3
     // 界面切到后台后, 界面连接再保留多久才断开
     const val UI_LINGER_MS = 90_000L
+    // 界面绑上 :link 时, 这么久内有过流量就不用探活 (#1301)
+    const val UI_FRESH_MS = 10_000L
+    // 打开 / 回到前台后这么久内不显示离线条: 共用连接通常几十毫秒就报在线, 不闪 (#1301)
+    const val OFFLINE_GRACE_MS = 2_000L
     const val RECONNECT_MIN_MS = 500L
     const val RECONNECT_MAX_MS = 30_000L
     // App 不在前台时退避上限放宽, 网络或代理长时间不通时少空转; 网络恢复由网络回调立即重连

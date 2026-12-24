@@ -244,7 +244,7 @@ fun TrayProgress(total: Int, index: Int, modifier: Modifier = Modifier) {
 
 /** 离线条 32: "离线 · 已缓存到 .. · [重连]"; busy 时重连处转圈 (S16)。 */
 @Composable
-fun OfflineStrip(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false) {
+fun OfflineStrip(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false, onSetup: (() -> Unit)? = null) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(AioaShape.control)
     val skin = if (Aioa.tokens.dark) Modifier.aioaSurface(AioaSurface.well, shape).clip(shape) else Modifier.clip(shape).background(c.surfaceAlt)
@@ -255,6 +255,7 @@ fun OfflineStrip(text: String, onRetry: () -> Unit, modifier: Modifier = Modifie
     ) {
         Icon("wifi-off", c.textSecondary, 14.dp)
         Text(text, c.textSecondary, META_SP, Modifier.weight(1f))
+        if (onSetup != null) Text("后台设置", c.text, META_SP, Modifier.pointerTap(onSetup).padding(horizontal = 8.dp, vertical = 6.dp), weight = FontWeight.SemiBold)
         if (busy) Spinner(14.dp) else Text("重连", c.text, META_SP, Modifier.pointerTap(onRetry).padding(horizontal = 8.dp, vertical = 6.dp), weight = FontWeight.SemiBold)
     }
 }

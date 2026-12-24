@@ -22,6 +22,7 @@
 
 | presence 空推 (2026-11-25) | 服务端把 "谁在监听 / 输入" 帧推给所有客户端连接, 含 `:link`; 一个每 20 秒拉取的 Agent 约每 40 秒续期一次, 后台连接全天被唤醒, `:link` 收到后直接丢弃 | 设备 id 以 `android-link-` 开头的连接不推 presence, 连上时也不补发 (服务端改动, 旧版 App 同样生效) |
 | 界面连接 | 切到后台立即断开, 每次打开 App 重新建连并显示 "连接中" | 切走后保留 90 秒 (`UI_LINGER_MS`), 短时间切回不重连; 保留期间收到的消息只入库, 不算已读 |
+| 前后台共用一条连接 (#1301) | 界面进程自己再建一条连接, 打开 App 先显示离线, 同一台手机两条连接, 建连次数翻倍 | 界面绑定 `:link` 的 `LinkService` (Messenger), 走它那一条连接: 绑上立刻拿到在线状态与最近粘性帧, 回到前台对连接探活一次; 收到的消息由 `:link` 入库确认, 界面不再重复 ack; 界面走了 `:link` 替它停指标订阅, 终端只发 `term_detach` 保留会话, 回来 `term_attach` 接回; 绑不上才退回自连。打开 2 秒内不显示离线条, 电池未加白名单时离线条给 "后台设置" 入口 |
 | 调试模式 | 只有计数摘要与日志 | 设置 → 调试模式: 今天后台 / 界面连接的尝试与连上次数 (后台连接再分 App 是否打开), 近 24 小时整机亮屏 / 熄屏每小时掉电 (`BatteryLog`, 搭已有唤醒采样), 后台收帧与其中用不到的帧计数; 开 "详细记录" 后每帧记一行 |
 
 相关常量都在 `client/android/app/src/main/java/com/hengxin/aioa/Constants.kt` (`EDGE_IDLE_MS`, `LINK_KEEPALIVE_MS`, `WATCHDOG_INTERVAL_MS`, `WATCHDOG_WAKE_MS`, `RECONNECT_*`, `PROXY_IDLE_STOP_MS`, `PROXY_OPTIMIZE_MAX_AGE_MS`, `UPDATE_INTERVAL_MS`), 决策逻辑在 `link/LinkPolicy.kt`。

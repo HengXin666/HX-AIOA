@@ -21,6 +21,7 @@ import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.data.replaceLive
 import com.hengxin.aioa.data.replacedBy
 import com.hengxin.aioa.link.LinkSocket
+import com.hengxin.aioa.link.UiLink
 import com.hengxin.aioa.link.NotifyKit
 import com.hengxin.aioa.proto.Frames
 import com.hengxin.aioa.ui.term.TermHub
@@ -61,7 +62,8 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
 
     @Volatile
     private var lastSeq = 0L
-    private val socket = LinkSocket(app, device, { lastSeq }, this, forLink = true, ui = true)
+    // 前后台共用 :link 那一条连接 (#1301); 绑不上才用界面自己的连接
+    private val socket = UiLink(app, this, LinkSocket(app, device, { lastSeq }, this, forLink = true, ui = true))
     val metrics = MetricsState { socket.send(Frames.watch(it)) }
     val terms = TermHub(socket::send)
     val feed = FeedState(socket::send) { raw ->
@@ -85,9 +87,23 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     /** 提醒 (#259): 拼好判定输入写给 :link, 变了重算列表角标; 群资料第一次回调时才建 (要用 groups)。 */
     val notify: NotifyState by lazy { NotifyState(app, viewModelScope, projects, groups.directory) { groups.reload() } }
 
+    /** 离线条上的 [设置] (#1301): 打开推送引导 (通知与电池白名单), 由 Activity 提供。 */
+    var setup: (() -> Unit)? = null
+
+    /** 打开 / 回到前台满 [Constants.OFFLINE_GRACE_MS] 后才允许显示离线条。 */
+    var settled by mutableStateOf(false)
+        private set
+    private var settleJob: Job? = null
+
     fun resume() {
         stopJob?.cancel()
         visible = true
+        settleJob?.cancel()
+        settleJob = viewModelScope.launch {
+            settled = false
+            delay(Constants.OFFLINE_GRACE_MS)
+            settled = true
+        }
         NotifyKit.clearMessages(getApplication<Application>())
         viewModelScope.launch {
             val (history, readSeq) = withContext(Dispatchers.IO) { db.recent(Constants.HISTORY_PAGE) to db.readSeq() }
@@ -232,7 +248,8 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
 
     private fun accept(frame: ServerFrame.Msg) {
         if (visible && frame.seq > lastSeq && frame.deleted == null) maybeBanner(frame)
-        socket.send(Frames.ack(frame.seq))
+        // 共用连接时 :link 已经入库并确认过, 不再重复确认 (每次确认都唤醒一次服务端)
+        if (!socket.shared) socket.send(Frames.ack(frame.seq))
         merge(listOf(frame))
         viewModelScope.launch(Dispatchers.IO) {
             db.insert(frame)

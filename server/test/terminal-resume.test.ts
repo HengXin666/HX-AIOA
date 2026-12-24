@@ -174,3 +174,25 @@ test("fs 帧解析: 路径, 数据长度与目录项数量有上限", () => {
   assert.deepEqual(parseClientFrame(JSON.stringify({ t: "term_attach", sid: "s", resume: "r", from: 5 })), { t: "term_attach", sid: "s", resume: "r", from: 5 });
   assert.equal(parseClientFrame(JSON.stringify({ t: "term_attach", sid: "s", resume: "", from: 5 })), null);
 });
+
+test("客户端连接不断也能主动脱离 (#1301): 探针收到 term_detach 保留会话, 同一连接凭凭证接回", async () => {
+  const { add, route, open } = setup();
+  const probe = add(probeAtt());
+  const a = add(clientAtt("android-link"));
+  await open(a, "s1");
+  await route(probe, { t: "term_ready", sid: "s1", resume: "r1", from: 0 });
+  probe.take();
+  a.take();
+  await route(a, { t: "term_detach", sid: "s1" });
+  assert.deepEqual(probe.take(), [{ t: "term_detach", sid: "s1" }]);
+  assert.deepEqual(a.att.terms, []);
+  assert.deepEqual(probe.att.terms, ["s1"]);
+  await route(probe, { t: "term", sid: "s1", d: "eA==", seq: 2 });
+  assert.deepEqual(a.take(), []);
+  await route(a, { t: "term_attach", sid: "s1", subject: SUBJECT, resume: "r1", from: 2 });
+  assert.deepEqual(probe.take(), [{ t: "term_attach", sid: "s1", resume: "r1", from: 2 }]);
+  assert.deepEqual(a.att.terms, ["s1"]);
+  // 没接着的会话脱离是空操作
+  await route(a, { t: "term_detach", sid: "nope" });
+  assert.deepEqual(probe.take(), []);
+});

@@ -296,6 +296,7 @@
     "protocol/src/v1/dispatch-fail.ts": "dispatch.fail.classify",
     "server/src/ctx/dispatch-fail.ts": "dispatch.fail.classify",
     "client/web/src/ui/cloudagent/DispatchFails.tsx": "ui.overview.dispatch-fails",
+    "client/android/app/src/main/java/com/hengxin/aioa/link/LinkBridge.kt": "写死: 界面进程与 :link 共用一条长连接的进程间转发 (#1301), 只搬运文本帧与在线状态, 收什么由服务端决定, 没有用户可见或插件可改的判定",
     "protocol/src/v1/ctx-e2e.ts": "写死: #1195 自助线上测试口的路径, 上限与形状常量, 没有行为",
     "server/src/ctx/e2e-room.ts": "op.grant.e2e.run",
     "server/src/event-text.ts": "写死: 由 legacy.ts 拆出改名 (#1194 H7 第 5 块), 只有事件与纯文本互转的纯函数, 没有用户可见或插件可改的行为",

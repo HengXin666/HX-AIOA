@@ -9,6 +9,8 @@ export type ToHub =
   | { op: "write"; frame: Frame }
   | { op: "seen"; seq: number }
   | { op: "visible"; visible: boolean }
+  // 网络恢复 / 页面从冻结中恢复: 连接可能已半死, 让持有方探活
+  | { op: "recheck" }
   | { op: "bye" };
 
 export type FromHub =
