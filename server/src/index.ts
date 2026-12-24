@@ -8,12 +8,14 @@ import { driveWorker } from "./drive/worker";
 import { cleanupTempMail, MAIL_CLEANUP_CRON } from "./mail-cleanup";
 import { handleEmail } from "./mail/email";
 import { Hub } from "./hub";
+import { HxoaWatcher } from "./hxoa/watcher";
 import { meterHub } from "./sql-meter";
 
 // #169: Hub 的每个入口都按 "入口 + 语句" 记 SQLite 行读写
 meterHub(Hub);
-export { Hub };
-export { HxoaWatcher } from "./hxoa/watcher";
+// #1165: HxoaWatcher 也记, ctx cf 合并
+meterHub(HxoaWatcher, ["alarm", "sync", "meterReport"]);
+export { Hub, HxoaWatcher };
 
 // Worker 只做 CORS 预检与健康检查, 鉴权与路由都在 Hub 内, 便于多账号时按用户分派
 export default {
