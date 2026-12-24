@@ -133,3 +133,39 @@ test("重跑换了仓库: origin 改成这次的, 清单 key 与 profile 跟新�
   assert.equal(list[0]!.key, "github.com/hengxin666/e2e-y");
   assert.equal(list[0]!.profile, "e2e-y");
 });
+
+test("标记之前建的同名工作区 (#1212 线上 e2e-prov-y): 只靠心跳也去改 origin, 空仓库才改; 同一工作区重复的旧绑定收成一条, profile 跟新名字", async () => {
+  const h = await harness();
+  assert.equal((await h.post({ name: "e2e-z", near: "HX-AIOA", repo: "HengXin666/e2e-x", project: "j:a" })).status, 200);
+  const m0 = h.t.hub.mappings.get(J)!;
+  const b0 = m0.binds.find((b) => b.name === "e2e-z")!;
+  // 模拟线上: 没有开通标记, 映射里同一工作区先有一条旧名旧键的绑定
+  h.t.hub.mappings.unflag("prov:ws:", "");
+  h.t.hub.mappings.put({ ...m0, binds: [{ ...b0, name: "e2e-x", key: "github.com/hengxin666/e2e-x" }, ...m0.binds] });
+  h.t.f.stateFail.add(LOCAL);
+  h.t.f.stateFail.add(VPS);
+  h.beat();
+  const r = await h.post({ name: "e2e-z", near: "HX-AIOA", repo: "HengXin666/e2e-z", project: "j:a" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(r.body.steps[0]!.note, /origin 从 github\.com\/hengxin666\/e2e-x 改成 github\.com\/hengxin666\/e2e-z/);
+  assert.match(h.t.f.execs.at(-1)!.cmd, /rev-list --count/, "没标记的带守卫");
+  assert.equal(h.spaces[LOCAL]!.find((w) => w.id === b0.ws)!.remotes![0].url, "https://github.com/HengXin666/e2e-z.git");
+  const mine = h.t.hub.mappings.get(J)!.binds.filter((b) => b.ws === b0.ws);
+  assert.deepEqual(mine.map((b) => [b.name, b.key]), [["e2e-z", "github.com/hengxin666/e2e-z"]]);
+  h.t.f.stateFail.clear();
+  const list = (await h.t.list(h.issued.token)).body.workspaces.filter((w) => w.pick.ws === b0.ws);
+  assert.deepEqual(list.map((w) => [w.key, w.profile]), [["github.com/hengxin666/e2e-z", "e2e-z"]]);
+  assert.equal((list[0]!.login!.match(/HXOA_PROFILE=/g) ?? []).length, 1);
+});
+
+test("没标记且有多个提交的同名工作区 (真项目): 不改 origin, 如实写出, 不报错", async () => {
+  const h = await harness();
+  assert.equal((await h.post({ name: "proj", near: "HX-AIOA", repo: "HengXin666/proj", project: "j:a" })).status, 200);
+  const ws = h.t.hub.mappings.get(J)!.binds.find((b) => b.name === "proj")!.ws;
+  h.t.hub.mappings.unflag("prov:ws:", "");
+  h.t.f.commits.set(ws, 42);
+  const r = await h.post({ name: "proj", near: "HX-AIOA", repo: "HengXin666/other", project: "j:a" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(r.body.steps[0]!.note, /42 个提交, 不是开通建的空仓库, 不改 origin/);
+  assert.equal(h.spaces[LOCAL]!.find((w) => w.id === ws)!.remotes![0].url, "https://github.com/HengXin666/proj.git");
+});

@@ -412,11 +412,12 @@ export class HxoaService {
   }
 
   /** 临时连接令牌经 /v1/exec 在工作区里跑一条命令, 令牌一定删掉; 退出码非 0 报 502 带输出末尾。 */
-  async runIn(id: string, ws: string, cmd: string, fail: string): Promise<void> {
+  async runIn(id: string, ws: string, cmd: string, fail: string): Promise<string> {
     const t = await this.issueToken(id, ws, "hxoa-lazy-sync");
     try {
       const r = await this.call(t.base, t.secret, "POST", "/exec", { body: { cmd, timeout: CLONE_S }, ms: CLONE_MS, agent: true });
       if (r.code !== 0) throw new ApiFail(502, HXOA_CODE, `${fail}: ${String(r.stderr ?? r.stdout ?? "").trim().slice(-TAIL)}`);
+      return String(r.stdout ?? "");
     } finally {
       await this.deleteToken(id, t.id).catch(() => undefined);
     }
