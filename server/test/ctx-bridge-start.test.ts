@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, BRIDGE_REASON, ctxBridgeTurnOpen, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
+import { messageInput } from "../src/api-events";
+import { eventText } from "../src/event-text";
+import { BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { normalizeMessage } from "../src/cloud-agent/render";
+import { WatchStore } from "../src/cloud-agent/watch";
+import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
+import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { CtxService } from "../src/ctx/service";
+import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
+
+// #1266: @ 后没开工不再挂 31 分钟假在做: 开工确认截止问一次会话, 不在跑判失败写原因, 回执带原因
+const WS = "w:team";
+const G1 = "1001";
+const ISSUER = "u_in";
+const PEER = "u_two";
+const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as const;
+const TARGET: CtxGrantTarget = { gateway: "gw", agentId: "a1", accountId: "acc", projectId: "p1" };
+const proj: Project = { id: "j:a", workspace: WS, name: "j:a", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
+const tick = () => new Promise((r) => setTimeout(r, 20));
+
+function setup() {
+  const t = chatCore([ISSUER, PEER]);
+  const ctx = new CtxService(t.sql, null, () => t.core);
+  let n = 0;
+  const gateway = { plugin: "test", run: async (x: { projectId?: string }) => ({ accountId: "acc", projectId: x.projectId, messageId: `m${++n}` }) };
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { aspects: (p: string) => (p === "agent.session.send" ? [gateway] : []) } });
+  t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
+  t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  for (const u of [ISSUER, PEER]) t.projects.joinWorkspace(WS, u, "member");
+  t.projects.ensureProject(proj);
+  t.projects.place(G1, "j:a", 0);
+  Object.assign(t.core, { presence: { ...t.core.presence, touch: () => undefined } });
+  const grant = async () => {
+    const r = await ctx.store.issue(ISSUER, { kind: "cloud-user", name: "Hark", product: "hark", scope: { kind: "room", channel: G1 }, perms: ["read"], mention: { mode: "all" }, ttlMs: 86_400_000 });
+    ctx.store.update({ ...ctx.store.grant(r.grant.id)!, target: TARGET });
+    ctx.store.join(ctx.store.grant(r.grant.id)!);
+    return r.grant.id;
+  };
+  const say = async (id: string, text: string) => {
+    const input = messageInput({ text }) as EventInput;
+    Object.assign(input, { channel: G1, mentions: [ctxMention(id)] });
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
+    await tick();
+    return (ev as { seq: number }).seq;
+  };
+  const status = async (seq: number) => ((await call(t.core, CTX_GRANT_ROUTES, memberWho(PEER), "GET", `/api/v1/chats/${G1}/mentions/${seq}`)).body as MentionDeliveries).items;
+  const store = new WatchStore<BridgeWatch>(t.sql, "p_start");
+  const alarms: Record<string, number | undefined> = {};
+  const pctx = { core: () => t.core, timers: { set: async (k: string, at: number) => void (alarms[k] = at), clear: async (k: string) => void delete alarms[k] } } as never;
+  const msgs: CloudMessage[] = [];
+  const add = (id: string, role: "user" | "assistant", text: string, running = false) => msgs.push(normalizeMessage({ id, role, text, createdAt: msgs.length + 1, ...(running ? { toolCalls: [{ name: "web_search", status: "running" }] } : {}) }));
+  const svc = { uid: ISSUER, messages: async () => msgs };
+  const hub = { bridges: store, ctx: pctx };
+  const sent = { message_id: "m1", agent_id: "a1", account_id: "acc", project_id: "p1", text: "转发" };
+  const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
+  // 回合卡; 落定时另发的回执 (#1209) 不算
+  const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
+  const work = (now = Date.now()) => ctx.workEntries(G1).map((e) => ctxWorkOf(e, now));
+  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
+  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
+}
+
+const texts = (t: ReturnType<typeof setup>) => t.core.store.since(0, 200).filter((e) => e.reply && e.mentions?.length && e.source?.id.startsWith("ctx:") && !e.data?.card).map(eventText);
+
+test("@ 后没开工: 开工确认截止问一次会话, 上游不在跑就判失败, 原因进转发记录, 发事的人收到带原因的回执", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 帮我修个 bug");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1", runEvents: true }, t0);
+  t.add("m1", "user", "转发");
+  // 90 秒推 unacked (非终态), 下一次醒在开工确认截止
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.alarms[TIMER_BRIDGE], t0 + CTX_BRIDGE_START_MS, "unacked 之后等到开工确认截止, 不等 31 分钟");
+  assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "forwarded");
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.deepEqual([row.state, row.reason], ["failed", BRIDGE_REASON.unstarted]);
+  assert.ok(t0 + CTX_BRIDGE_START_MS < t0 + CTX_BRIDGE_TIMEOUT_MS);
+  const receipt = texts(t).find((x) => x.includes("出错"));
+  assert.ok(receipt, "发事的人收到回执");
+  assert.match(receipt!, /原因: @ 后 5 分钟没开工/);
+  assert.equal(t.wstore.list().length, 0, "盯梢行收掉, 不再醒");
+});
+
+test("开工确认时上游在跑: 按开工续等, 不判失败", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 跑个长任务");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  assert.equal(t.alarms[TIMER_BRIDGE], t0 + CTX_BRIDGE_START_MS, "旧网关没有运行事件也在开工确认截止醒");
+  t.add("m1", "user", "转发");
+  t.add("r0", "assistant", "", true);
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "forwarded");
+  assert.equal(t.wstore.list()[0]?.acked, true);
+  assert.ok(!texts(t).some((x) => x.includes("出错")));
+});
+
+test("明确拒绝接活: 回合按失败落定, 原因写拒绝接活, 回执是出错带原因", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 帮我修个 bug");
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, Date.now());
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "抱歉, 接不了外部派下来的活");
+  assert.equal(await t.hook({ status: "done", messageId: "r1" }), true);
+  await t.ctx.bridgeEnd("gw", "m1");
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.equal(row.state, "failed");
+  assert.match(row.reason, /拒绝接活/);
+  assert.match(texts(t).find((x) => x.includes("出错")) ?? "", /原因: 它回复拒绝接活/);
+});

@@ -26,6 +26,7 @@ import {
 import { messageInput } from "../api-events";
 import { senderUid } from "../bots";
 import { accountQuota } from "../cloud-agent/account-ops";
+import { markQuotaOut } from "./quota-out";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
@@ -180,6 +181,8 @@ export async function quotaSeen(core: Core, uid: string, gateway: string, accoun
 export async function quotaFailed(core: Core, b: { gid: string; seq: number; room: string }, error: string, now = Date.now()): Promise<void> {
   const g = core.ctx?.store.grant(b.gid);
   if (!g || g.expires <= now) return;
+  // 像额度用完 (#1266): 记下, 人员池与派活不再选它
+  if (g.target?.agentId && quotaErrorLike(error)) markQuotaOut(g.uid, g.target.gateway, g.target.agentId, undefined, now);
   const ev = core.store.bySeq(b.seq);
   const stuck = ev && !ev.deleted ? { seq: b.seq, by: senderUid(core, ev) ?? "", text: eventText(ev) } : undefined;
   await exhausted(core, g, b.room, { kind: "error", error }, stuck, now);

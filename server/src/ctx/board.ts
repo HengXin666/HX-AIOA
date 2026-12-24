@@ -1,4 +1,4 @@
-import { BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, TODO_PLUGIN, boardItemOf, boardTodoId, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput } from "@hx-aioa/protocol";
+import { BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, MAX_TODO_NOTE, TODO_PLUGIN, boardItemOf, boardTodoId, boardFollowNote, boardWhoIs, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
@@ -76,4 +76,25 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   if (typeof w === "string") throw new ApiFail(400, CODE_BAD_REQUEST, w);
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
   return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id) ?? []) } satisfies BoardList);
+}
+
+/** todo.board.follow 的 core:board-follow (#1266): 进行中的改挂起, 说明前面加一行原因, 原说明留着。 */
+export const followCore = async ({ state, reason, items, now }: { state: "done" | "error"; reason: string; items: TodoItem[]; now: number }): Promise<{ inputs: TodoInput[] }> => ({
+  inputs: items.map((t) => ({ id: t.id, state: "hold", note: [boardFollowNote(state, reason, now), t.note ?? ""].filter(Boolean).join("\n").slice(0, MAX_TODO_NOTE) })),
+});
+
+/** 回合落定后看板跟着变 (#1266): 颁发人看板上 who 是它且进行中的活经切点 todo.board.follow 改写; 返回改了的标题。没启用待办或没有就什么也不做。 */
+export async function boardFollow(core: Core, g: CtxGrant, state: "done" | "error", reason: string, now = Date.now()): Promise<string[]> {
+  if (!core.kernel.isEnabled(g.uid, TODO_PLUGIN)) return [];
+  const todos = todoSvc(core).todos;
+  const rows = todos.list(BOARD_GROUP, g.uid);
+  const items = rows.filter((t) => t.state === "doing" && boardWhoIs(t.who, g.name));
+  if (!items.length) return [];
+  const out = await aop.run(core, "todo.board.follow", { grant: g, state, reason, items, now }, followCore);
+  if (!out.inputs.length) return [];
+  const w = todos.upsert(BOARD_GROUP, out.inputs, now, g.uid, rows);
+  if (typeof w === "string") return (console.warn("看板跟随回合没写进去:", w), []);
+  if (w.rev) syncTodos(core, BOARD_GROUP, w.rev, g.uid);
+  const ids = new Set(out.inputs.map((i) => i.id));
+  return items.filter((t) => ids.has(t.id)).map((t) => t.title);
 }

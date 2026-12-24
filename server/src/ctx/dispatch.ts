@@ -6,8 +6,8 @@ import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
 import { placePatch } from "../cloud-agent/workspace";
 import { quotaSeen } from "./quota-watch";
-import { markRows, onQuotaFail, recycle } from "./quota-out";
-import { reuseBridge, withBridges } from "./pool";
+import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
+import { agentGate, reuseBridge, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -449,10 +449,13 @@ export const bridgeCore =
     await mineOf(svc, req.gateway);
     const pending = unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
+    const before = await svc.agent(req.gateway, req.agentId);
+    // #1266: 复用与新接都先预检额度 (用完 402) 再过选人闸门 (忙, 叫不醒, 拒绝接活 409), 调度方据此换人
+    await precheckQuota(core, grant, svc, req.gateway, before);
+    agentGate(core, grant.uid, req.gateway, req.agentId, before);
     // #1251: 已接入且空闲的直接改到新议题, 不移组改名, 不铸新令牌
     const reused = reuseBridge(core, grant.uid, req);
     if (reused) return reused;
-    const before = await svc.agent(req.gateway, req.agentId);
     const accountId = before.accountId || undefined;
     // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去, 不留半成品
     const placed = await aop.run(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {

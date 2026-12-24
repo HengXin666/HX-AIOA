@@ -46,3 +46,11 @@ export function boardItemOf(t: TodoItem, reader: string): BoardItem | null {
   const { title, state, note, repo, issue, who, link, updated, doneAt, after } = t;
   return { id, title, state, lead: t.lead, leadId: t.leadId, mine: t.leadId === reader, updated, ...(note ? { note } : {}), ...(repo ? { repo } : {}), ...(issue ? { issue } : {}), ...(who ? { who } : {}), ...(link ? { link } : {}), ...(doneAt ? { doneAt } : {}), ...(after?.length ? { after } : {}) };
 }
+
+// 看板跟着回合 (#1266): 负责人的回合落定时它名下进行中的活改挂起, 说明前面写这一行
+const FOLLOW_HEAD = { error: "执行失败", done: "回合已结束, 负责人已停, 待派活方确认收口或再派" } as const;
+const WHO_SPLIT = /[\s,，、;；/]+/;
+const hhmm = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(5, 16).replace("T", " ");
+export const boardFollowNote = (state: "done" | "error", reason: string, now: number): string => `[${hhmm(now)}] ${FOLLOW_HEAD[state]}${state === "error" && reason ? `: ${reason}` : ""}`;
+/** who 里点了这个名字 (who 可写多个, 逗号空格顿号分隔)。 */
+export const boardWhoIs = (who: string | undefined, name: string): boolean => !!who && who.split(WHO_SPLIT).some((w) => w.trim() === name);

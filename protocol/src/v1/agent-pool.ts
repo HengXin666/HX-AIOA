@@ -1,3 +1,4 @@
+import { CTX_BRIDGE_TIMEOUT_MS } from "./ctx";
 import type { CtxBridgeState } from "./ctx-bridges";
 
 // 人员池 (#1251): Agent 都是通用的, 派活先复用已接入且桥接空闲的; 一行同时看清它在哪个议题, 在干什么, 额度
@@ -18,3 +19,26 @@ export const bridgeWorking = (b: CtxAgentBridge | undefined): boolean => !!b && 
 /** 复用不铸新令牌时, 令牌至少还要剩这么久, 否则照旧接新的。 */
 export const POOL_REUSE_MIN_LEFT_MS = 3_600_000;
 export const POOL_ERR_BUSY = (name: string, topic?: number) => `${name} 正在${topic ? `议题 #${topic}` : "群里"}干活, 换空闲的 (hxaioa ctx pool)`;
+
+// 选人闸门 (#1266): 一人同时只做一件, 忙的跳过; 上一回合叫不醒, 拒绝接活, 额度失败的剔出可派, 不再选
+export const POOL_ERR_STUCK = (name: string, reason?: string) => `${name} 上一回合没成${reason ? ` (${reason})` : ""}, 已从可派名单剔掉, 换一位 (hxaioa ctx pool)`;
+// 明确拒绝接活 (接入没接对, 如 "接不了外部派下来的活"): 只看短回复, 免得长篇正文里的字眼误判
+const REFUSE_MAX = 400;
+const REFUSE_RE = /(接不了|不能接|无法接|没法接|不接受?|拒绝接|拒绝执行)(这|此|你的|外部|别人|群里|陌生人)?(个|件|条|种)?(派|安排|交)?(下来|过来|来)?的?(活|任务|需求|派单|工作)|I (?:can(?:'|no)t|won't|am not able to) (?:accept|take on|take) (?:this|that|external|outside)? ?(?:task|job|work|assignment)/i;
+const REFUSE_CLIP = 60;
+/** 回复是明确拒绝接活就给原因 (带原话前一段), 否则 undefined。 */
+export function refusalOf(reply: string): string | undefined {
+  const t = reply.trim();
+  if (!t || t.length > REFUSE_MAX) return undefined;
+  const m = REFUSE_RE.exec(t);
+  if (!m) return undefined;
+  const said = t.replace(/\s+/g, " ").slice(0, REFUSE_CLIP);
+  return `它回复拒绝接活 ("${said}${t.length > REFUSE_CLIP ? "…" : ""}"), 接入方式不对, 请接入它的人检查后再用`;
+}
+
+// 开工确认 (#1266): 转发后这么久还没 run.started / 首条回复, 问一次网关会话, 上游不在跑就判失败, 不挂 31 分钟假在做
+export const CTX_BRIDGE_START_MS = 5 * 60_000;
+export const BRIDGE_REASON = {
+  unstarted: `@ 后 ${CTX_BRIDGE_START_MS / 60_000} 分钟没开工 (网关收下了, 上游一直没开始), 换一位或请接入它的人看下网关`,
+  stalled: `开工后 ${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没动静也没回调, 换一位或再 @ 一次`,
+} as const;
