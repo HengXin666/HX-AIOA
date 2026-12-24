@@ -4,7 +4,7 @@ import { parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUI
 import { messageInput } from "../src/api-events";
 import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, nudgeBridge, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
-import { legacyText } from "../src/legacy";
+import { eventText } from "../src/event-text";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { liveOf, recordItems, repliesAfter, turnReplies, normalizeMessage } from "../src/cloud-agent/render";
@@ -249,22 +249,22 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"], "首段发回即已回复");
   k.add("r2", "assistant", "找到了, 是配置"); k.add("r3", "assistant", "已改好");
   await k.fire(k.store, t0 + BRIDGE_POLL_MS);
-  assert.deepEqual(mine().map(legacyText), ["先看日志\n\n找到了, 是配置\n\n已改好"], "后续按顺序接在首段那条上, 群里一回合一条");
+  assert.deepEqual(mine().map(eventText), ["先看日志\n\n找到了, 是配置\n\n已改好"], "后续按顺序接在首段那条上, 群里一回合一条");
   assert.equal(mine()[0]!.reply?.seq, seq, "接上后仍引用原 @");
   assert.equal(k.store.list()[0]!.poll, t0 + 2 * BRIDGE_POLL_MS, "固定 60 秒一次");
   await k.fire(k.store, t0 + 2 * BRIDGE_POLL_MS);
-  assert.equal(legacyText(mine()[0]!), "先看日志\n\n找到了, 是配置\n\n已改好", "没有新的就不发, 不重复");
+  assert.equal(eventText(mine()[0]!), "先看日志\n\n找到了, 是配置\n\n已改好", "没有新的就不发, 不重复");
   const cold = new CtxService(t.sql, null, () => t.core);
   Object.assign(t.core, { ctx: cold });
   const again = new WatchStore<BridgeWatch>(t.sql, "p_bridge");
   k.add("r4", "assistant", "补一句");
   await k.fire(again, t0 + 200_000);
-  assert.deepEqual(mine().map(legacyText), ["先看日志\n\n找到了, 是配置\n\n已改好\n\n补一句"], "重启后按游标续盯, 不重发");
+  assert.deepEqual(mine().map(eventText), ["先看日志\n\n找到了, 是配置\n\n已改好\n\n补一句"], "重启后按游标续盯, 不重发");
   await cold.refreshWork(G1);
   assert.deepEqual(workOf(t).map((x) => x[2]), ["working"], "盯梢中一直工作中");
   k.add("u2", "user", "私下又问一句"); k.add("r5", "assistant", "下一回合的");
   await k.fire(again, t0 + 400_000);
-  assert.ok(!legacyText(mine()[0]!).includes("下一回合的") && mine().length === 1, "下一条用户消息之后的不收");
+  assert.ok(!eventText(mine()[0]!).includes("下一回合的") && mine().length === 1, "下一条用户消息之后的不收");
   assert.equal(again.list().length, 0, "停了");
   assert.equal(k.alarms[TIMER_BRIDGE], undefined, "没有在盯的就清掉闹钟");
   assert.deepEqual(cold.workEntries(G1), [], "停了状态行不再有它");
@@ -320,7 +320,7 @@ test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束�
   assert.equal(t.ctx.store.bridgeByMid("gw", "m2")!.state, "replied");
   k.add("r1b", "assistant", "一的后续");
   await k.fire(k.store, t0 + BRIDGE_POLL_MS);
-  const mine = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`).map(legacyText);
+  const mine = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`).map(eventText);
   assert.deepEqual(mine, ["一的首段\n\n@Hark 二\n\n二的首段\n\n一的后续"], "#827: 一还在跑时再 @ 并进同一张卡, 后续按顺序接上, 不漏");
 });
 
@@ -375,7 +375,7 @@ test("桥接转发 @ 文本: 只 @ 它自己删掉 @名字; 还 @ 了别人原�
   assert.deepEqual([body(1), body(2)], ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文");
   const seq = await t.say(PEER, [plain], "@读报 早");
   assert.equal(t.sent.length, 3, "非桥接 (没接网关) 的不经转发");
-  assert.equal(legacyText(t.store.bySeq(seq)!), "@读报 早", "它读到的仍是原文");
+  assert.equal(eventText(t.store.bySeq(seq)!), "@读报 早", "它读到的仍是原文");
 });
 
 test("桥接回复是信息流 (#705): 代码块里的 FeedData 拆成一条 data.feed 消息, 说明文字仍是引用原 @ 的回复; 普通文字不动", async () => {
@@ -387,11 +387,11 @@ test("桥接回复是信息流 (#705): 代码块里的 FeedData 拆成一条 dat
   const after = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.seq > seq);
   assert.equal(after.length, 2, "一条说明, 一条信息流");
   const [text, card] = after.sort((a, b) => a.seq - b.seq) as { seq: number; reply?: { seq: number }; source?: { id: string }; data?: { feed?: unknown; text?: string } }[];
-  assert.equal(legacyText(text as never), "查到一条:");
+  assert.equal(eventText(text as never), "查到一条:");
   assert.equal(text!.reply?.seq, seq, "说明引用原 @");
   assert.deepEqual(card!.data?.feed, parseFeed(feed), "信息流按协议规整后落进 data.feed");
   assert.equal(card!.source?.id, `ctx:${hark}`, "以它的身份");
-  assert.match(legacyText(card as never), /新到 1 条/, "普通群看到摘要, 不是一大段 JSON");
+  assert.match(eventText(card as never), /新到 1 条/, "普通群看到摘要, 不是一大段 JSON");
   const seq2 = await t.say(PEER, [hark], "@Hark 再看看");
   assert.equal(await t.ctx.bridged("gw", "m2", md("```json\n{\"a\": 1}\n```"), true), true);
   const last = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).find((e) => e.seq > seq2)!;
@@ -492,12 +492,12 @@ test("逐条回调 (#756): 网关回调带 final 时定时只兜底 (不在跑�
   assert.equal(await nudgeBridge(k.store, k.pctx, "gw", "m1", false, t0 + 5_000), true);
   assert.equal(k.alarms[TIMER_BRIDGE], t0 + 5_000, "回调到了闹钟立即响");
   await k.fire(k.store, t0 + 5_000);
-  assert.equal(legacyText(mine()[0]!), "先看日志\n\n找到了", "回调一到就接上卡, 不等 60 秒");
+  assert.equal(eventText(mine()[0]!), "先看日志\n\n找到了", "回调一到就接上卡, 不等 60 秒");
   assert.equal(k.store.list()[0]!.poll, t0 + 5_000 + CTX_BRIDGE_IDLE_MS, "上游不在跑: 最后一条回复后 2 分钟再看");
   k.add("r3", "assistant", "已改好");
   await nudgeBridge(k.store, k.pctx, "gw", "m1", true, t0 + 9_000);
   await k.fire(k.store, t0 + 9_000);
-  assert.equal(legacyText(mine()[0]!), "先看日志\n\n找到了\n\n已改好");
+  assert.equal(eventText(mine()[0]!), "先看日志\n\n找到了\n\n已改好");
   assert.equal(k.store.list().length, 0, "final: 取完就停, 不再盯 30 分钟");
   assert.equal(k.alarms[TIMER_BRIDGE], undefined);
   assert.equal(await nudgeBridge(k.store, k.pctx, "gw", "m1", false, t0 + 10_000), false, "已停的回合不再叫醒");
@@ -522,7 +522,7 @@ test("逐条回调 (#776): 上游还在跑时隔 40 分钟才来的回复照样�
   k.msgs.push(running("r3", 4));
   assert.equal(await nudgeBridge(k.store, k.pctx, "gw", "m1", false, late), true);
   await k.fire(k.store, late);
-  assert.equal(legacyText(mine()[0]!), "收到, 开始做\n\n做完了", "迟到的回复接上卡");
+  assert.equal(eventText(mine()[0]!), "收到, 开始做\n\n做完了", "迟到的回复接上卡");
   await k.fire(k.store, t0 + CTX_BRIDGE_PUSH_QUIET_MS + 60 * 60_000);
   assert.equal(k.store.list().length, 0, "6 小时没新回复才停");
 });

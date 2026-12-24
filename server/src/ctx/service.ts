@@ -1,6 +1,6 @@
 import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
-import { legacyText } from "../legacy";
+import { eventText } from "../event-text";
 import type { Core } from "../core";
 import { mediaOf } from "../files/store";
 import { groupOf } from "../store";
@@ -91,7 +91,7 @@ export class CtxService {
     if (!flow) this.stream.onSaved(ev);
     if (flowMark(ev) && !flow) return;
     const ids = new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)));
-    const cmd = ids.size && !ev.deleted ? parseDispatch(legacyText(ev)) : null;
+    const cmd = ids.size && !ev.deleted ? parseDispatch(eventText(ev)) : null;
     for (const id of ids) {
       const g = this.store.grant(id);
       if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
@@ -116,7 +116,7 @@ export class CtxService {
     let handled = false;
     try {
       const files = attachedFiles(core, ev);
-      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: supplement ? supplementText(core, ev) : legacyText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) })).handled;
+      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: supplement ? supplementText(core, ev) : eventText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) })).handled;
     } catch (e) {
       console.error("桥接转发出错:", e);
     }
@@ -228,7 +228,7 @@ export class CtxService {
       return;
     }
     const files = attachedFiles(core, ev);
-    await forwardMention(core, { grant: g, channel: b.room, seq: b.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) });
+    await forwardMention(core, { grant: g, channel: b.room, seq: b.seq, by: senderUid(core, ev) ?? "", text: eventText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) });
   }
 
   /** 排队位次 (#723): 按群先来先到排第几, 变了才写进转发记录并改回合卡 (还没卡时开张) 与状态行。 */
@@ -431,7 +431,7 @@ export class CtxService {
     const core = this.core();
     let handled = false;
     try {
-      const x = { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", issue: cmd.issue, mode: cmd.mode, text: legacyText(ev), now: Date.now() };
+      const x = { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", issue: cmd.issue, mode: cmd.mode, text: eventText(ev), now: Date.now() };
       handled = (await dispatchMention(core, x)).handled;
     } catch (e) {
       console.error("派活出错:", e);

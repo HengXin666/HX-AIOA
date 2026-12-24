@@ -271,9 +271,9 @@
     "client/web/src/ui/todo": "model.ts tree.ts",
     "protocol/src": "index.ts",
     "protocol/src/v1": "agent-access.ts agent-connect.ts agent-gui.ts agent-kinds.ts agent-lifecycle.ts agent-plan.ts agent-skill.ts agent-tree.ts api.ts cf-usage.ts chat-ext.ts chat.ts client-caps.ts compat.ts constants.ts ctx-filter.ts ctx-msg.ts ctx-render.ts ctx.ts drive.ts event.ts feed-tags.ts feed.ts files.ts frames.ts gh.ts github.ts home-tabs.ts lane.ts live.ts mail-clean.ts mail-extract.ts mail-otp.ts mail-rules.ts mail.ts manifest-check.ts metric-fields.ts nav.ts paths.ts plugin-api.ts plugin-check.ts plugin-clients.ts plugin-cloud-agent-account.ts plugin-cloud-agent-media.ts plugin-cloud-agent.ts plugin-hxoa-activity.ts plugin-hxoa.ts plugin-kit.ts plugin-l2a.ts plugin-market.ts plugin-metro.ts plugin-page-dedupe.ts plugin-share.ts plugin-show.ts plugin-tenancy.ts plugin-todo.ts plugin-trust.ts plugin-v2.ts plugin-view-lint.ts plugin-view.ts plugin.ts presence.ts probe-update.ts projects.ts prompt-defs.ts prompts.ts room.ts rule.ts semver.ts sense.ts source.ts space-layout.ts space.ts task.ts term-docker.ts term-fs.ts term.ts theme.ts translate.ts trigger.ts ui-kit.ts ui-slots.ts webpush.ts",
-    "server/src/accounts": "api.ts constants.ts crypto.ts directory.ts legacy-avatar.ts routes-admin.ts routes-public.ts rules.ts service.ts throttle.ts trusted.ts",
+    "server/src/accounts": "api.ts constants.ts crypto.ts directory.ts routes-admin.ts routes-public.ts rules.ts service.ts throttle.ts trusted.ts",
     "server/src/adapters": "github.ts index.ts metrics.ts monitors.ts types.ts",
-    "server/src": "agent-checkin.ts agent-cursor.ts agent-gui-store.ts agent-gui.ts agent-guide-legacy.ts agent-joined.ts agent-name.ts agent-prompt.ts agent-setup-page.ts agent-source.ts agent-sync.ts agent-want.ts agents.ts api-agent-gui.ts api-agent-memory.ts api-agent-next.ts api-agent-plan.ts api-agent.ts api-bundle.ts api-cf-storage.ts api-cf-timeline.ts api-cf-zones.ts api-cf.ts api-chat-delete.ts api-chat-meta.ts api-chats.ts api-config.ts api-events.ts api-feed-tags.ts api-integrations.ts api-members.ts api-presence.ts api-probes.ts api-relay.ts api-rooms.ts api-senders.ts api-spaces.ts api.ts auth.ts bots.ts cf-budget.ts cf-cache.ts cf-owners.ts cf-timeline.ts chat-ids-migrate.ts chat-ids.ts chat-read.ts chat-send.ts chat-store.ts chat-sync.ts chat.ts cid.ts compat.ts config.ts constants.ts core.ts cron.ts env.ts feed-guard.ts group.ts hooks.ts http.ts hub.ts index.ts join-page.ts legacy.ts mail-cleanup.ts member.ts metrics.ts notify.ts online.ts pipeline.ts presence.ts probe-auto.ts probe-frames.ts profile.ts recall.ts registry.ts room-access.ts rooms.ts senders.ts sockets.ts space-data.ts spaces.ts sql-meter.ts store.ts system-notice.ts taskstore.ts term-audit.ts terminal.ts timer-jobs.ts timers.ts",
+    "server/src": "agent-checkin.ts agent-cursor.ts agent-gui-store.ts agent-gui.ts agent-joined.ts agent-name.ts agent-prompt.ts agent-setup-page.ts agent-source.ts agent-sync.ts agent-want.ts agents.ts api-agent-gui.ts api-agent-memory.ts api-agent-next.ts api-agent-plan.ts api-agent.ts api-bundle.ts api-cf-storage.ts api-cf-timeline.ts api-cf-zones.ts api-cf.ts api-chat-delete.ts api-chat-meta.ts api-chats.ts api-config.ts api-events.ts api-feed-tags.ts api-integrations.ts api-members.ts api-presence.ts api-probes.ts api-relay.ts api-rooms.ts api-senders.ts api-spaces.ts api.ts auth.ts bots.ts cf-budget.ts cf-cache.ts cf-owners.ts cf-timeline.ts chat-ids-migrate.ts chat-ids.ts chat-read.ts chat-send.ts chat-store.ts chat-sync.ts chat.ts cid.ts compat.ts config.ts constants.ts core.ts cron.ts env.ts feed-guard.ts group.ts hooks.ts http.ts hub.ts index.ts join-page.ts mail-cleanup.ts member.ts metrics.ts notify.ts online.ts pipeline.ts presence.ts probe-auto.ts probe-frames.ts profile.ts recall.ts registry.ts room-access.ts rooms.ts senders.ts sockets.ts space-data.ts spaces.ts sql-meter.ts store.ts system-notice.ts taskstore.ts term-audit.ts terminal.ts timer-jobs.ts timers.ts",
     "server/src/cloud-agent": "account-ops.ts accounts.ts api.ts media.ts notify.ts plugin.ts quota.ts render.ts service.ts watch.ts webhook.ts workspace.ts",
     "server/src/ctx": "access.ts constants.ts grants-api.ts listen.ts mention.ts read.ts route.ts search.ts send.ts service.ts store.ts view.ts wire.ts working.ts",
     "server/src/drive": "api.ts cache.ts client.ts migrate.ts ops.ts pass.ts relay.ts worker.ts",
@@ -293,6 +293,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/event-text.ts": "写死: 由 legacy.ts 拆出改名 (#1194 H7 第 5 块), 只有事件与纯文本互转的纯函数, 没有用户可见或插件可改的行为",
+    "server/src/accounts/adopt-avatar.ts": "写死: 由 legacy-avatar.ts 改名 (#1194 H7 第 5 块), 启动时把设置里的旧主人头像搬到账号上, 逻辑未改, 由 startup-migrations.ts 的 MIGRATIONS 账本调用",
     "cli/src/retry.mjs": "写死: 重连退避加抖动的纯函数 (#1166), 只有等待时长, 没有用户可见或插件可改的行为",
     "cli/src/stream-link.mjs": "写死: 收消息共用连接层 (#1195 H8), 只有建连, 心跳, 退避重连与 WS 不通时的拉取循环, 收什么由服务端切点 (ctx.stream.subscribe / ctx.stream.match / agent.trigger.fire) 决定, 无用户可见或插件可改的判定",
     "server/src/github/hook-fresh.ts": "写死: 定时同步要不要出网的内部判断 (#1190), 只记 webhook 与全量时间, 没有用户可见或插件可改的行为",
@@ -586,6 +588,9 @@
     "cli/src/ctx-receipts.mjs": "写死: #1209 只读观测命令, 取一次 /ctx/receipts/stats 排成行, 口径在服务端切点 receipt.stats.read, 不做决策不改状态",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LinkRoute.kt": "ui.link.open",
     "server/src/perm.ts": "perm.check",
+    "server/src/schema.ts": "写死: 判表, 判列, 老表补列的存储层工具 (#1194), 只有建表结构的幂等补齐, 没有用户可见或插件可改的行为",
+    "server/src/migrations.ts": "写死: 启动一次性迁移账本的执行器 (#1194), 只按完成标记决定跑不跑, 没有用户可见或插件可改的行为",
+    "server/src/startup-migrations.ts": "写死: Hub 启动一次性迁移的顺序表 (#1194), 每段是旧数据升级, 没有用户可见或插件可改的行为",
     "server/src/legacy-use.ts": "写死: #1195 旧收消息入口 (next/done/trigger, role=chat) 的调用计量, 只记不改任何行为, 主人只读; 旧入口下线时随之删除",
     "server/src/ctx/children.ts": "agent.grant.delegate",
     "cli/src/ctx-grant.mjs": "agent.grant.delegate"

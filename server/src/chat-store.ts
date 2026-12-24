@@ -4,6 +4,7 @@ import { FeedSignals } from "./feed-signals";
 import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
 import { MsgPinStore } from "./msg-pin/store";
+import { ensureColumns, hasTable } from "./schema";
 import { LegacyUseStore } from "./legacy-use";
 
 type MetaRow = { channel: string; body: string };
@@ -62,7 +63,7 @@ export class ChatStore {
     private readonly ownerId: () => string = () => OWNER_ID,
   ) {
     sql.exec("CREATE TABLE IF NOT EXISTS chat_meta (channel TEXT PRIMARY KEY, body TEXT NOT NULL)");
-    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('chat_meta')").toArray().some((c) => c.name === "rev")) sql.exec("ALTER TABLE chat_meta ADD COLUMN rev INTEGER NOT NULL DEFAULT 0");
+    ensureColumns(sql, "chat_meta", [["rev", "INTEGER NOT NULL DEFAULT 0"]]);
     this.reads = new ChatReads(sql);
     this.signals = new FeedSignals(sql);
     this.topics = new TopicStore(sql);
@@ -173,7 +174,7 @@ export class ChatStore {
   // 主账号 id 要等账号目录就绪才拿得到, 所以迁移放到第一次用收藏时; 重跑只多一次查表
   private favs(): SqlStorage {
     if (this.favMigrated) return this.sql;
-    if (this.sql.exec(`SELECT 1 FROM pragma_table_info('${LEGACY_FAV}') LIMIT 1`).toArray().length) {
+    if (hasTable(this.sql, LEGACY_FAV)) {
       this.sql.exec(`INSERT OR IGNORE INTO favorite (account, seq, saved, body) SELECT ?, seq, saved, body FROM ${LEGACY_FAV}`, this.ownerId());
       this.sql.exec(`DROP TABLE ${LEGACY_FAV}`);
     }

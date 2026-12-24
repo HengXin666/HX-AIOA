@@ -5,7 +5,7 @@ import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import type { TopicStatRow } from "../store";
-import { textToEventData } from "../legacy";
+import { textToEventData } from "../event-text";
 import { effectiveRepoUrl } from "../repo/points";
 import { collectAnchor, composeContext, conclusionCard, orderTopics, topicMessages } from "./points";
 

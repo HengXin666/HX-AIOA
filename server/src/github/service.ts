@@ -7,6 +7,7 @@ import { type Kv, acctSuffix, nsKv } from "./ns";
 import { fetchProfile } from "./profile-fetch";
 import { UserSecrets } from "./secrets";
 import { GH_TABLES } from "./store";
+import { hasTable } from "../schema";
 
 const MIN_MS = 60_000;
 // 个人信息页的 GitHub 摘要内存缓存 10 分钟, 每次 2 个 GitHub 调用
@@ -141,7 +142,7 @@ export class GithubService {
   /** 这个账号建过表没有 (主人总算有); 没建过的停用清除与删号都不碰它, 免得为空账号建表。 */
   private has(uid: string): boolean {
     if (uid === this.ownerId() || this.accts.has(uid)) return true;
-    return this.sql.exec("SELECT 1 FROM pragma_table_info(?) LIMIT 1", `gh_repo${acctSuffix(uid, this.ownerId())}`).toArray().length > 0;
+    return hasTable(this.sql, `gh_repo${acctSuffix(uid, this.ownerId())}`);
   }
 
   /** 停用插件并清除这个账号的 GitHub 数据 (令牌绑定另由个人设置管, 不在这里删)。 */

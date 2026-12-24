@@ -1,7 +1,7 @@
 import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
-import { legacyText } from "../legacy";
+import { eventText } from "../event-text";
 import { groupOf } from "../store";
 import { adapterFor, grantMode, mentionStatus } from "./grant-points";
 import { botName, mentionAllowed } from "./mention";
@@ -55,7 +55,7 @@ export function pushMention(core: Core, id: string, channel: string, seq: number
 async function sendMention(core: Core, id: string, channel: string, seq: number): Promise<void> {
   const ev = core.store.bySeq(seq);
   const tag = id.startsWith(MENTION_AGENT_PREFIX) ? id : ctxMention(id);
-  if (!ev || groupOf(ev) !== channel || !(ev.mentions ?? []).includes(tag) || parseDispatch(legacyText(ev))) return;
+  if (!ev || groupOf(ev) !== channel || !(ev.mentions ?? []).includes(tag) || parseDispatch(eventText(ev))) return;
   const uid = senderUid(core, ev);
   const owner = core.users.ownerId();
   if (!uid || !core.sockets.onlineUids(owner).has(uid)) return;

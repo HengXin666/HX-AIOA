@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { messageText } from "@hx-aioa/protocol";
-import { textToEventData } from "../src/legacy";
+import { textToEventData } from "../src/event-text";
 
 const MULTI = "@产品经理 我想重构一下整体的 UI。\n\n你可以去看一下 HX-UI 那边。";
 

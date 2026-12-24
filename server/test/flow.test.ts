@@ -5,7 +5,7 @@ import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CtxService } from "../src/ctx/service";
 import { ApiFail } from "../src/http";
-import { legacyText } from "../src/legacy";
+import { eventText } from "../src/event-text";
 import { FLOW_ROUTES } from "../src/workflow/flow-api";
 import { flowKeyword } from "../src/workflow/flow-run";
 import { FlowStore } from "../src/workflow/flow-store";
@@ -143,7 +143,7 @@ test("运行: 手动跑 A → B → 发到群, 群里依次 @A (带提示词), @
   await tick();
   const first = t.fromFlow();
   assert.equal(first.length, 1, "群里一条 @A");
-  assert.equal(legacyText(first[0]!), "@调研 调研: 加暗色主题");
+  assert.equal(eventText(first[0]!), "@调研 调研: 加暗色主题");
   assert.equal(first[0]!.source.name, "工作流 日报", "以工作流的身份");
   assert.deepEqual(first[0]!.mentions, [ctxMention(a)]);
   assert.equal(t.sent.length, 1, "转给了 A");
@@ -153,12 +153,12 @@ test("运行: 手动跑 A → B → 发到群, 群里依次 @A (带提示词), @
   await t.reply(1, "要改三处样式");
   const second = t.fromFlow();
   assert.equal(second.length, 2, "A 落定后 @B");
-  assert.equal(legacyText(second[1]!), "@开发 按调研开发:\n要改三处样式");
+  assert.equal(eventText(second[1]!), "@开发 按调研开发:\n要改三处样式");
   assert.equal(t.sent[1]!.projectId, undefined, "新开对话: 只给账号");
   assert.equal(t.sent[1]!.accountId, "acc");
   await t.reply(2, "改好了, PR #9");
   const last = t.fromFlow();
-  assert.equal(legacyText(last[last.length - 1]!), "总结: 改好了, PR #9", "最后一条总结");
+  assert.equal(eventText(last[last.length - 1]!), "总结: 改好了, PR #9", "最后一条总结");
   const run = t.runOf(id);
   assert.equal(run.state, "done");
   assert.deepEqual(run.steps.map((s) => [s.node, s.state]), [["a", "done"], ["b", "done"], ["p", "done"]]);
@@ -183,13 +183,13 @@ test("判断: 需改回线到 A, 超过上限停下并在群里说明; 通过走
   const run = t.runOf(id);
   assert.equal(run.state, "failed");
   assert.match(run.note ?? "", /回线 1 次, 到上限/);
-  assert.match(legacyText(t.fromFlow().at(-1)!), /^运行停下: .*到上限停下$/, "群里说明为什么停");
+  assert.match(eventText(t.fromFlow().at(-1)!), /^运行停下: .*到上限停下$/, "群里说明为什么停");
 
   const id2 = await t.make(graph, "二号");
   await t.req(memberWho(ISSUER), "POST", `/api/v1/flows/${id2}/run`, {});
   await tick();
   await t.reply(3, "不需改了, 通过");
-  assert.equal(legacyText(t.fromFlow().at(-1)!), "过了", "最后出现的是 通过");
+  assert.equal(eventText(t.fromFlow().at(-1)!), "过了", "最后出现的是 通过");
   assert.equal(t.runOf(id2).state, "done");
 });
 
@@ -207,7 +207,7 @@ test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不�
   assert.equal(run.state, "waiting", "停在等我确认");
   assert.equal(run.trigger.by, PEER);
   const card = t.fromFlow().at(-1)!;
-  assert.match(legacyText(card), /^等 u_in 确认: 看一眼。点这张卡上的 继续 或 停止/);
+  assert.match(eventText(card), /^等 u_in 确认: 看一眼。点这张卡上的 继续 或 停止/);
   const asked = flowConfirmOf(card.kind === "event" ? card.data.flow : null);
   assert.deepEqual(asked && [asked.run, asked.node, asked.confirm.state, asked.confirm.owner], [run.id, "c", "waiting", ISSUER], "群里是一张带按钮的确认卡, 记着运行与能点的人");
   await t.say(PEER, "开工 再来");
@@ -219,7 +219,7 @@ test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不�
   assert.equal(cards.length, 1, "卡同 id 重发, 群里只留一张");
   const done = flowConfirmOf(cards[0]!.kind === "event" ? cards[0]!.data.flow : null);
   assert.deepEqual(done && [done.confirm.state, done.confirm.by], ["continued", ISSUER], "点了继续, 卡换成已继续");
-  assert.equal(legacyText(t.fromFlow().at(-1)!), "@开发 开工: 修登录");
+  assert.equal(eventText(t.fromFlow().at(-1)!), "@开发 开工: 修登录");
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/stop`)).status, 200);
   assert.equal(t.runOf(id).state, "stopped");
   const n = t.fromFlow().length;
@@ -238,7 +238,7 @@ test("等我确认停住时点停止: 卡换成已停止; 切点可放宽谁能�
   const card = t.fromFlow().find((e) => e.kind === "event" && flowConfirmOf(e.data.flow));
   const c = flowConfirmOf(card?.kind === "event" ? card.data.flow : null);
   assert.equal(c?.confirm.state, "stopped");
-  assert.match(legacyText(card!), /^u_in 停止了这次运行/);
+  assert.match(eventText(card!), /^u_in 停止了这次运行/);
   // 插件切面: 群里谁都能放行; 正文以 "go" 开头也算触发
   const aspects: Record<string, unknown[]> = {
     "workflow.confirm.answer": [{ plugin: "x", run: async () => ({ allowed: true }) }],
@@ -251,7 +251,7 @@ test("等我确认停住时点停止: 卡换成已停止; 切点可放宽谁能�
   assert.notEqual(run2.id, run.id, "切面改了匹配, 关键词以外也触发");
   assert.equal((await t.req(memberWho(PEER), "POST", `/api/v1/flow-runs/${run2.id}/continue`)).status, 200, "切面放宽后群成员也能点继续");
   await tick();
-  assert.equal(legacyText(t.fromFlow().at(-1)!), "放行了");
+  assert.equal(eventText(t.fromFlow().at(-1)!), "放行了");
 });
 
 test("节点库种类经切点下发: core 除触发外每种一项, 插件可删减", async () => {

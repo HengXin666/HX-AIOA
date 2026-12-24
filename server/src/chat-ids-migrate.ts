@@ -1,24 +1,22 @@
 import { TODO_COLL, TODO_PLUGIN, todoRowId, type ChatMeta, type KeyInfo, type Rule, type TodoBody } from "@hx-aioa/protocol";
 import { fixedChannel, nextGroupId } from "./chat-ids";
 import type { Core } from "./core";
+import { markDone } from "./migrations";
+import { hasTable } from "./schema";
 
 // 老群迁到数字 id (#201): 以前建群拿第一次的群名当 channel, 改名后接入语, 推送都还挂着旧名。
 // 一次性: 所有不是内置也不是数字的群换成新 id, 旧名记进 aliases (按旧名推送, 调接口照样进这个群);
 // 消息, 成员, 邀请, 已读, 文件, 收藏, 待办, Agent 密钥与可读群, 来源, 规则, 域与标签全部跟着改;
 // 最后把 floor 抬到 head 之后, 各端重连时整体重拉 (本地按旧 channel 存的缓存作废)。
-const DONE_KEY = "grp_ids_v1";
+export const GRP_IDS_DONE_KEY = "grp_ids_v1";
 const SETTINGS_CHAT_KEYS = ["chatFolders", "chatTags"];
 const GROUP_COLUMNS = [["room_member", "grp"], ["room_invite", "grp"], ["chat_read", "channel"], ["file", "grp"]] as const;
 
 type Map1 = Map<string, string>;
 const swap = (m: Map1, list: string[] | undefined): string[] | undefined => list?.map((x) => m.get(x) ?? x);
 
-function has(sql: SqlStorage, table: string): boolean {
-  return sql.exec("SELECT 1 FROM pragma_table_info(?) LIMIT 1", table).toArray().length > 0;
-}
-
 function strings(sql: SqlStorage, table: string, q: string): string[] {
-  return has(sql, table) ? sql.exec<{ c: string | null }>(q).toArray().flatMap((r) => (r.c ? [r.c] : [])) : [];
+  return hasTable(sql, table) ? sql.exec<{ c: string | null }>(q).toArray().flatMap((r) => (r.c ? [r.c] : [])) : [];
 }
 
 // 要迁的群: 有资料行的 (含墓碑) 按资料行顺序, 只有消息的按第一条消息的先后, 再补上只出现在成员, 文件, 已读里的
@@ -35,8 +33,8 @@ function legacyChannels(sql: SqlStorage): string[] {
 
 function moveRows(sql: SqlStorage, from: string, to: string): void {
   sql.exec("UPDATE ev SET grp = ?, body = json_set(body, '$.channel', ?) WHERE grp = ?", to, to, from);
-  if (has(sql, "fav")) sql.exec("UPDATE fav SET body = json_set(body, '$.channel', ?) WHERE json_extract(body, '$.channel') = ?", to, from);
-  for (const [table, col] of GROUP_COLUMNS) if (has(sql, table)) sql.exec(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, to, from);
+  if (hasTable(sql, "fav")) sql.exec("UPDATE fav SET body = json_set(body, '$.channel', ?) WHERE json_extract(body, '$.channel') = ?", to, from);
+  for (const [table, col] of GROUP_COLUMNS) if (hasTable(sql, table)) sql.exec(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, to, from);
 }
 
 // 资料行换 id: 没设过群名的用旧 channel 当群名, 旧 channel 记进 aliases
@@ -89,7 +87,7 @@ function moveTodos(core: Core, m: Map1, now: number): number {
 
 /** Hub 启动时跑一次; 返回迁了几个群。 */
 export async function migrateGroupIds(core: Core, sql: SqlStorage, tx: <T>(fn: () => T) => T, now = Date.now()): Promise<number> {
-  if (sql.exec("SELECT 1 FROM ev_meta WHERE k = ?", DONE_KEY).toArray().length) return 0;
+  if (sql.exec("SELECT 1 FROM ev_meta WHERE k = ?", GRP_IDS_DONE_KEY).toArray().length) return 0;
   const m: Map1 = new Map();
   tx(() => {
     for (const from of legacyChannels(sql)) {
@@ -105,7 +103,7 @@ export async function migrateGroupIds(core: Core, sql: SqlStorage, tx: <T>(fn: (
     sql.exec("INSERT INTO ev_meta (k, v) VALUES ('floor', ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", core.store.head() + 1);
   });
   if (m.size) await core.config.mapChannels((c) => m.get(c), SETTINGS_CHAT_KEYS);
-  sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?)", DONE_KEY, now);
+  markDone(sql, GRP_IDS_DONE_KEY, now);
   if (m.size) console.log("群 id 迁移:", JSON.stringify(Object.fromEntries(m)));
   return m.size;
 }

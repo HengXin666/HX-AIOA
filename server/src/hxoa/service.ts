@@ -27,6 +27,7 @@ import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { hxoaNet } from "./net";
 import { obj, str, toReach, toState, toToken, type Obj } from "./wire";
+import { ensureColumns } from "../schema";
 
 export const HXOA_CODE = "hxoa";
 // 活动接口不存在: hxoa 低于 HXOA_ACTIVITY_SINCE
@@ -119,17 +120,15 @@ export function setupHxoa(sql: SqlStorage, owner: string): void {
   // 禁止映射 (hxoa#87): 每账号一组逻辑键, 这些工作区不在别的机器出占位
   sql.exec("CREATE TABLE IF NOT EXISTS hxoa_nomap (u TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (u, key)) WITHOUT ROWID");
   sql.exec("CREATE TABLE IF NOT EXISTS hxoa_seen (u TEXT NOT NULL, conn TEXT NOT NULL, lane TEXT NOT NULL, at INTEGER NOT NULL, ack INTEGER NOT NULL, started TEXT NOT NULL, ckpts INTEGER NOT NULL, fails INTEGER NOT NULL, writes INTEGER NOT NULL, PRIMARY KEY (u, conn, lane))");
-  const cols = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('hxoa_conn')").toArray();
-  if (!cols.some((c) => c.name === "kind")) sql.exec(`ALTER TABLE hxoa_conn ADD COLUMN kind TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`);
-  // 活动提醒默认开, 每条接入可以单独关
-  if (!cols.some((c) => c.name === "watch")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN watch INTEGER NOT NULL DEFAULT 1");
-  // 断线开始时刻与是否提醒过, 只在断开 / 提醒 / 恢复时写, 休眠醒来也接得上
-  if (!cols.some((c) => c.name === "down_at")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN down_at INTEGER NOT NULL DEFAULT 0");
-  if (!cols.some((c) => c.name === "down_sent")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN down_sent INTEGER NOT NULL DEFAULT 0");
-  if (!cols.some((c) => c.name === "u")) {
-    sql.exec("ALTER TABLE hxoa_conn ADD COLUMN u TEXT NOT NULL DEFAULT ''");
-    sql.exec("UPDATE hxoa_conn SET u = ? WHERE u = ''", owner);
-  }
+  // watch: 活动提醒默认开, 每条接入可以单独关; down_at / down_sent: 断线开始时刻与是否提醒过, 只在断开 / 提醒 / 恢复时写
+  const added = ensureColumns(sql, "hxoa_conn", [
+    ["kind", `TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`],
+    ["watch", "INTEGER NOT NULL DEFAULT 1"],
+    ["down_at", "INTEGER NOT NULL DEFAULT 0"],
+    ["down_sent", "INTEGER NOT NULL DEFAULT 0"],
+    ["u", "TEXT NOT NULL DEFAULT ''"],
+  ]);
+  if (added.has("u")) sql.exec("UPDATE hxoa_conn SET u = ? WHERE u = ''", owner);
   // 按账号取接入 (#1043): 管理页, 活动页 (每 5 秒刷新), 机器顺序都按 u 取, 原来整表扫
   sql.exec("CREATE INDEX IF NOT EXISTS hxoa_conn_u ON hxoa_conn (u, at)");
 }
