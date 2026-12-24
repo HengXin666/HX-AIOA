@@ -135,3 +135,20 @@ test("bgm 收藏: bgm 报错给错误条与带分类排序的重试; 有旧数�
   fresh.bgm.state.mode = "revoked";
   assert.match(json(await shelf(fresh.svc, { type: 2, sort: "rate" })), /授权失效/);
 });
+
+test("bgm 共享片单 (#1192): 成员的收藏页在自己那类后面列所有者的同类收藏, 只读缓存不出网; 所有者没取过的说一句", async () => {
+  const { svc, bgm } = await setup();
+  const O = "u-friend";
+  svc.friends = () => [{ owner: O, name: "衡" }];
+  let v = await shelf(svc, { type: 2, sort: "updated" });
+  assert.match(json(v), /衡 的看过.*还没打开过这一类收藏/);
+  // 所有者自己取过的那份 (用同一份数据当所有者的缓存)
+  const mine = svc.store.cached(`c:${U}:2:100:0`)!;
+  svc.store.putCache(`c:${O}:2:100:0`, O, NOW, mine.body);
+  const asked = bgm.state.asked.length;
+  v = await shelf(svc, { type: 2, sort: "updated" });
+  const g = v.nodes.find((n) => n.t === "group" && n.title === "衡 的看过");
+  assert.ok(g && g.t === "group" && g.count === `${DONE.length} 部`);
+  assert.ok(bgm.state.asked.length - asked <= 1, "成员看共享不替所有者出网 (至多是自己那类的一次)");
+  assert.ok(!bgm.state.asked.slice(asked).some((a) => a.type !== "2"));
+});

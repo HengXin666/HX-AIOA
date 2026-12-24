@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, PATH_RECEIPT_STATS, RECEIPT_STATS_WINDOW_MS, type CtxGrant, type ReceiptAgentStats, type ReceiptListener, type ReceiptStats } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, PATH_RECEIPT_STATS, RECEIPT_SINCE, RECEIPT_STATS_WINDOW_MS, type CtxGrant, type ReceiptAgentStats, type ReceiptListener, type ReceiptStats } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -6,14 +6,25 @@ import { roleIn } from "../room-access";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { guardedReader } from "./read";
-import { RECEIPT_STATES, receiptKey } from "./receipt";
+import { RECEIPT_STATES, receiptKey, receiptTo } from "./receipt";
 import type { CtxReq } from "./route";
 
 // 回执监听观测 (#1209): 读时算, 一条 SQL 只走已有的部分索引 ctx_bridge_settled (同 #1159 调度统计), 每个落定回合按去重键查回执 (每种状态一次), 在线订阅读 WS 附件; 不建表不加写入
-const ROWS_SQL = "SELECT gid, seq, room, at, done FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ? AND at > ?";
-type Row = { gid: string; seq: number; room: string; at: number; done: number };
+// 分母 (#1228): 窗口内落定的回合按回合归并 (网关把几条 @ 并成一回合时它们 turn 相同, 回执只引用回调那条), 再按 receiptTo 判该不该回执; 落定早于窗口起点的不算 (起点由调用方取 3 天前与回执上线时刻较晚的)
+const ROWS_SQL = "SELECT gid, seq, room, at, done, mid, turn FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ?";
+type Row = { gid: string; seq: number; room: string; at: number; done: number; mid: string; turn: string };
 type Acc = ReceiptAgentStats & { who: Map<string, ReceiptListener> };
 const BRIDGE_KIND = "cloud-user";
+
+// 一回合: 回调落定的那条 (mid 等于 turn) 是回执引用的, 没有就取最后一条
+function turnsOf(rows: readonly Row[]): Row[][] {
+  const by = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = `${r.gid}|${r.turn || r.mid || `#${r.seq}`}`;
+    by.set(k, [...(by.get(k) ?? []), r]);
+  }
+  return [...by.values()].map((t) => t.sort((p, q) => Number(q.mid === (q.turn || q.mid)) - Number(p.mid === (p.turn || p.mid)) || q.seq - p.seq));
+}
 
 function nameOf(core: Core, id: string): string {
   if (id.startsWith(CTX_MENTION_PREFIX)) return core.ctx.store.grant(id.slice(CTX_MENTION_PREFIX.length))?.name ?? id;
@@ -23,23 +34,29 @@ function nameOf(core: Core, id: string): string {
 
 function accOf(core: Core, by: Map<string, Acc>, g: CtxGrant, room: string): Acc {
   let a = by.get(g.id);
-  if (!a) by.set(g.id, (a = { agent: g.id, name: g.name, room, roomName: core.chats.chat(room)?.title || room, turns: 0, receipts: 0, savedMs: 0, live: 0, listeners: [], who: new Map() }));
+  if (!a) by.set(g.id, (a = { agent: g.id, name: g.name, room, roomName: core.chats.chat(room)?.title || room, turns: 0, receipts: 0, missed: [], savedMs: 0, live: 0, listeners: [], who: new Map() }));
   return a;
 }
 
 /** 切点 receipt.stats.read 的 core:receipt-window: 窗口内落定的回合与它们的回执, 加上此刻挂着订阅的连接, 按桥接 Agent 归总。 */
 export async function receiptStatsLoad(core: Core, x: { uid: string; since: number; now: number }): Promise<ReceiptStats> {
   const by = new Map<string, Acc>();
-  for (const r of core.ctx.store.sql.exec<Row>(ROWS_SQL, x.since, x.since).toArray()) {
+  for (const t of turnsOf(core.ctx.store.sql.exec<Row>(ROWS_SQL, x.since).toArray())) {
+    const r = t[0]!;
     const g = core.ctx.store.grant(r.gid);
     if (!g) continue;
+    const done = Math.max(...t.map((y) => y.done));
+    const ev = t.flatMap((y) => RECEIPT_STATES.map((st) => core.store.byDedupe(receiptKey(y.gid, y.seq, st)))).find((e) => e && !e.deleted);
+    const to = ev?.mentions?.[0];
+    if (!to && !receiptTo(core, g, core.store.bySeq(r.seq), done)) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;
-    const ev = RECEIPT_STATES.map((st) => core.store.byDedupe(receiptKey(r.gid, r.seq, st))).find((e) => e && !e.deleted);
-    const to = ev?.mentions?.[0];
-    if (!to) continue;
+    if (!to) {
+      a.missed.push(r.seq);
+      continue;
+    }
     a.receipts++;
-    a.savedMs += Math.max(0, r.done - r.at);
+    a.savedMs += Math.max(0, done - Math.min(...t.map((y) => y.at)));
     const l = a.who.get(to) ?? { id: to, name: nameOf(core, to), via: "receipt" as const, receipts: 0 };
     l.receipts++;
     a.who.set(to, l);
@@ -60,9 +77,9 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
   return { since: x.since, now: x.now, windowMs: RECEIPT_STATS_WINDOW_MS, agents };
 }
 
-/** 先过切点 (插件可改口径或加列), 再按看的人能看哪些群收窄。 */
+/** 先过切点 (插件可改口径或加列), 再按看的人能看哪些群收窄; 窗口起点不早于回执上线时刻。 */
 async function statsFor(core: Core, uid: string, sees: (room: string) => boolean, now = Date.now()): Promise<ReceiptStats> {
-  const out = await aop.run(core, "receipt.stats.read", { uid, since: now - RECEIPT_STATS_WINDOW_MS, now }, (x) => receiptStatsLoad(core, x));
+  const out = await aop.run(core, "receipt.stats.read", { uid, since: Math.max(now - RECEIPT_STATS_WINDOW_MS, RECEIPT_SINCE), now }, (x) => receiptStatsLoad(core, x));
   return { ...out, agents: out.agents.filter((a) => sees(a.room)) };
 }
 

@@ -8,8 +8,8 @@ import { KitError, KitLoading, KitOverlay, KitQuiet, KitTable } from "../kit";
 import { msgOf } from "./errors";
 
 // 回执监听 (#1209): 打开, 回到前台, 点刷新各读一次 GET /receipts/stats (服务端切点 receipt.stats.read 现算); 不设定时器
-const EMPTY = "近 3 天没有桥接回合落定, 也没有挂着的订阅。";
-const NOTE = "桥接回合落定时, 服务端已 @ 回起回合的人; 下面是谁在听这些 Agent, 收了多少回执, 省下多少挂着订阅干等的时间。";
+const EMPTY = "近 3 天没有应回执的桥接回合, 也没有挂着的订阅。";
+const NOTE = "桥接回合落定时, 服务端已 @ 回起回合的人; 下面是谁在听这些 Agent, 应回执的回合 (回执上线后落定, 回执自己引起的不算) 收了多少回执, 省下多少挂着订阅干等的时间。";
 
 function useReceiptStats(open: boolean) {
   const [data, setData] = useState<ReceiptStats | null>(null);
@@ -29,11 +29,11 @@ function useReceiptStats(open: boolean) {
   return { data, fail, load };
 }
 
-const cellOf = (a: ReceiptAgentStats, key: (typeof RECEIPT_STATS_COLUMNS)[number]["key"]): string => (key === "listeners" ? receiptListenersText(a.listeners) : key === "savedMs" ? receiptSavedText(a.savedMs) : String(a[key]));
+const cellOf = (a: ReceiptAgentStats, key: (typeof RECEIPT_STATS_COLUMNS)[number]["key"]): string => (key === "listeners" ? receiptListenersText(a.listeners) : key === "savedMs" ? receiptSavedText(a.savedMs) : key === "receipts" && a.missed.length ? `${a.receipts} (漏 ${a.missed.length})` : String(a[key]));
 
 function totalText(agents: readonly ReceiptAgentStats[]): string {
   const t = receiptTotals(agents);
-  return `合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 落定 ${t.turns} · 省下等待 ${receiptSavedText(t.savedMs)} · 在线订阅 ${t.live}`;
+  return `合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${receiptSavedText(t.savedMs)} · 在线订阅 ${t.live}`;
 }
 
 /** 云 Agent 页的回执监听弹窗: 一行一个桥接 Agent, 群名点了进群。 */

@@ -40,6 +40,18 @@ export function receiptFrom(core: Core, ev: Envelope): TurnReceiptFrom | null {
   return uid && u ? { id: uid, name: u.display || u.name, kind: "user" } : null;
 }
 
+// 只有链接的一段 (PR / issue 链接列表) 不当最后一段回复, 取它前面最后一段正文
+const LINK = String.raw`(?:\[[^\]]*\]\([^)\s]+\)|<?https?://\S+?>?)`;
+const LINK_LINE = new RegExp(String.raw`^(?:[-*+]\s+|\d+\.\s+)?${LINK}(?:[\s,，、;；]+${LINK})*[\s,，、;；.。]*$`);
+export const receiptProse = (text: string): boolean => text.split("\n").some((l) => !!l.trim() && !LINK_LINE.test(l.trim()));
+
+/** 这一回合落定时该收回执的人, 落定发回执与观测的分母同一判据: 令牌在 at 时已结束, 原消息没了或不在群里, 原消息就是回执 (回执起的回合, 两个桥接 Agent 互派不来回 @), 认不出起回合的人或就是它自己, 都给 null。 */
+export function receiptTo(core: Core, g: CtxGrant, ref: Envelope | null | undefined, at: number): TurnReceiptFrom | null {
+  if (g.expires <= at || !ref || ref.deleted || !groupOf(ref) || ref.dedupeKey?.split("|").pop()?.startsWith(RECEIPT_KEY)) return null;
+  const f = receiptFrom(core, ref);
+  return f && f.id !== `${CTX_MENTION_PREFIX}${g.id}` ? f : null;
+}
+
 const clip = (s: string) => (s.length > REPLY_MAX ? `${s.slice(0, REPLY_MAX)}…` : s);
 
 /** 切点 agent.turn.receipt 的 core:turn-receipt: 起回合的人 (人, 读写 / 桥接 / 只读 Agent) 都收一条 @, 自己不收; 人走推送, 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
@@ -64,18 +76,18 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
   return true;
 }
 
-/** 回合落定 (五条路径都走这里): 推进工作流 (#819), 再经切点 agent.turn.receipt 给起回合的人发回执; 令牌已结束, 原消息没了或原消息就是回执不发。 */
+/** 回合落定 (五条路径都走这里): 推进工作流 (#819), 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
 export async function turnSettled(core: Core, b: Bridge, state: ReceiptState, now = Date.now()): Promise<void> {
   await flowSettled(core, b, state);
   try {
     const g = core.ctx.store.grant(b.gid);
     const ref = core.store.bySeq(b.seq);
-    const room = ref ? groupOf(ref) : null;
-    // 回执本身起的回合 (桥接 Agent 收到回执后跑的那一回合) 不再回执, 两个桥接 Agent 互相派活也不会来回 @
-    if (!g || g.expires <= now || !ref || ref.deleted || !room || ref.dedupeKey?.split("|").pop()?.startsWith(RECEIPT_KEY)) return;
+    const from = g && receiptTo(core, g, ref, now);
+    const room = ref && groupOf(ref);
+    if (!g || !ref || !room || !from) return;
     const reason = state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "";
-    const reply = state === "done" ? turnOutput(core, b.gid, b.seq, TURN_KEY) : "";
-    const x = { grant: g, channel: room, seq: b.seq, state, from: receiptFrom(core, ref), reason, reply, ms: now - b.at };
+    const reply = state === "done" ? turnOutput(core, b.gid, b.seq, TURN_KEY, receiptProse) || turnOutput(core, b.gid, b.seq, TURN_KEY) : "";
+    const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at };
     const out = await aop.run(core, POINT, x, async (y) => coreReceipt(y));
     if (out.to && out.text) await postReceipt(core, g, ref, room, state, out.to, out.text);
   } catch (e) {

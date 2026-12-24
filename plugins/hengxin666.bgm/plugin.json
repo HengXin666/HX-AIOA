@@ -2,7 +2,7 @@
   "id": "hengxin666.bgm",
   "name": "番剧记录",
   "summary": "连接 bgm.tv (Bangumi): 粘贴个人 Access Token 就能连上, 在看海报墙一键看完下一集, 今日更新实时刷新; 也能搜番, 看每日放送与收藏。令牌只存在服务端, 界面永不显示。",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "icon": "tv",
   "category": [
     "媒体"
@@ -24,6 +24,15 @@
     "audience": "all",
     "data": "own"
   },
+  "shares": [
+    {
+      "type": "shelf",
+      "label": "片单",
+      "roles": [
+        "read"
+      ]
+    }
+  ],
   "engines": {
     "aioa": "^2",
     "android": ">=201",
@@ -130,6 +139,16 @@
         "call": {
           "method": "GET",
           "path": "/api/v1/bgm/search"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "hengxin666.bgm.share",
+        "title": "共享片单",
+        "icon": "users",
+        "run": {
+          "share": "shelf"
         }
       }
     ]

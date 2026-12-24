@@ -5,7 +5,7 @@ import { ROOM, route, type ReqCtx } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { dataAcctOf } from "../plugins/who";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
-import { TIMER } from "./constants";
+import { METRO_SHARE_LIVE, METRO_SHARE_TITLE, METRO_SHARE_TRIP, TIMER } from "./constants";
 import { MetroService } from "./service";
 import { MetroStore } from "./store";
 import { clock, leaveAt } from "./trips";
@@ -65,6 +65,11 @@ export const metroPlugin = defineServerPlugin({
     }),
   ],
   timer: { names: [TIMER], fire: (svc, name) => svc.onTimer(name) },
+  // 共享 (#1192): 实时行程一个资源, 只读; 成员在自己的地铁页看到, 行程变了推给成员
+  shares: {
+    list: () => [{ rid: METRO_SHARE_LIVE, title: METRO_SHARE_TITLE }],
+    title: (_svc, _owner, type, rid) => (type === METRO_SHARE_TRIP && rid === METRO_SHARE_LIVE ? METRO_SHARE_TITLE : null),
+  },
   views: {
     [METRO_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args) },
     [METRO_GLANCE_VIEW]: { render: (svc, uid) => renderGlance(svc, uid) },

@@ -67,6 +67,17 @@ function picker(type: BgmCollectionType, sort: Sort): ViewNode {
   );
 }
 
+/** 别人共享给我的片单 (#1192): 同一分类, 只读所有者已经取到的那份缓存, 不替他出网; 还没取过的说一句。 */
+function friendNodes(svc: BgmService, uid: string, type: BgmCollectionType, sort: Sort): ViewNode[] {
+  const label = BGM_COLLECTION_LABEL[type];
+  return svc.friends(uid).map(({ owner, name }) => {
+    const hit = svc.store.cached(`c:${owner}:${type}:${SHELF_MAX}:0`);
+    const data = hit ? (JSON.parse(hit.body) as { items: BgmCollection[]; total: number }) : null;
+    if (!data) return ui.group(`${name} 的${label}`, [ui.text(`${name} 还没打开过这一类收藏, 打开后这里就有`, { tone: "muted", size: "s" })]);
+    return ui.group(`${name} 的${label}`, [ui.posters(sortShelf(data.items, sort).map((c) => shelfPoster(c, sort)), `${name} 还没有标成${label}的番`)], { count: `${data.total} 部` });
+  });
+}
+
 /** 收藏内容 (已连接): 分类与排序下拉, 那一类的海报墙; 空分类与报错都有界面。主页 "收藏" 页签与收藏页共用。 */
 export async function shelfNodes(svc: BgmService, uid: string, args: ViewArgs = {}): Promise<ViewNode[]> {
   const type = typeOf(args.type);
@@ -78,7 +89,7 @@ export async function shelfNodes(svc: BgmService, uid: string, args: ViewArgs = 
     const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的收藏。${r.error ?? ""}`, { action: retry })] : [];
     const wall = ui.posters(sortShelf(r.data.items, sort).map((c) => shelfPoster(c, sort)), `还没有标成${label}的番。在搜索或放送里点开一部番就能加入。`);
     const more = r.data.total > r.data.items.length ? [ui.text(`只排了最近更新的 ${r.data.items.length} 部, 共 ${r.data.total} 部。`, { tone: "muted", size: "s" })] : [];
-    return [picker(type, sort), ...head, ui.group(label, [wall, ...more], { count: `${r.data.total} 部` })];
+    return [picker(type, sort), ...head, ui.group(label, [wall, ...more], { count: `${r.data.total} 部` }), ...friendNodes(svc, uid, type, sort)];
   } catch (e) {
     if (e instanceof BgmPending) return [picker(type, sort), ...loadingNodes(label)];
     const relink = e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN;

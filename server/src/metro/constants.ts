@@ -56,3 +56,8 @@ export const MAX_WALK_MIN = 120;
 export const WORKDAYS = "12345";
 export const SETTING_PROVIDER = "hengxin666.metro.provider";
 export const PROVIDER_TIMETABLE = "timetable";
+
+// 共享 (#1192): 实时行程只读共享给家人朋友, 资源只有一个 (live); 行程变了推给成员
+export const METRO_SHARE_TRIP = "trip";
+export const METRO_SHARE_LIVE = "live";
+export const METRO_SHARE_TITLE = "实时行程";
