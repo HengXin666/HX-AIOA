@@ -138,6 +138,10 @@ test("桥接 Agent 派的活: 回执 @ 它 (转进它的对话), 它因回执跑
   await t.ctx.bridgeEnd("gw", "m2");
   await tick();
   assert.equal(t.receipts(head).length, 1);
+  // #1228: PM 因回执跑的那一回合不该回执, 不进它的分母
+  const now = Date.now();
+  const s = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
+  assert.deepEqual(s.agents.map((a) => [a.name, a.turns, a.receipts, a.missed]), [["Hark", 1, 1, []]]);
 });
 
 test("观测: 谁在听 (收过回执的人与挂着订阅的连接), 回执数, 落定回合, 省下的等待", async () => {
@@ -158,7 +162,46 @@ test("观测: 谁在听 (收过回执的人与挂着订阅的连接), 回执数,
   const s: ReceiptStats = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
   assert.equal(s.agents.length, 1);
   const a = s.agents[0]!;
-  assert.deepEqual([a.agent, a.name, a.room, a.turns, a.receipts, a.live], [hark, "Hark", G1, 2, 2, 1]);
+  assert.deepEqual([a.agent, a.name, a.room, a.turns, a.receipts, a.missed, a.live], [hark, "Hark", G1, 2, 2, [], 1]);
   assert.ok(a.savedMs >= 0);
   assert.deepEqual(a.listeners.map((l) => [l.name, l.via, l.receipts]).sort(), [[ISSUER, "receipt", 1], ["PM", "receipt", 1], ["盯梢脚本", "sub", 0]].sort());
+});
+
+test("#1228 分母: 窗口起点前落定的不算; 并成一回合的几条 @ 算一回合; 落定没走回执的列进 missed", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  await t.say([hark], "@Hark 一");
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好" }], true);
+  await t.ctx.bridgeEnd("gw", "m1");
+  await tick();
+  const cut = Date.now();
+  await tick();
+  // 还没回调时又 @ 了两次: 网关并成一回合 (m3 那次回调把 m2 一起落定), 回执只引用回调那条
+  await t.say([hark], "@Hark 二");
+  await t.say([hark], "@Hark 三");
+  await t.ctx.bridged("gw", "m3", [{ type: "markdown", text: "二三都好了" }], true);
+  await t.ctx.bridgeEnd("gw", "m3");
+  // 绕过落定 (只改表): 应回执却没发, 统计要列出它
+  const lost = await t.say([hark], "@Hark 四");
+  await t.ctx.bridged("gw", "m4", [{ type: "markdown", text: "好" }], true);
+  t.ctx.store.bridgeEnd(t.ctx.store.bridgeByMid("gw", "m4")!);
+  await tick();
+  const now = Date.now();
+  const all = (await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now })).agents[0]!;
+  assert.deepEqual([all.turns, all.receipts, all.missed], [3, 2, [lost]]);
+  const after = (await receiptStatsLoad(t.core, { uid: OWNER_UID, since: cut, now })).agents[0]!;
+  assert.deepEqual([after.turns, after.receipts, after.missed], [2, 1, [lost]]);
+});
+
+test("#1228 回执里的最后一段回复跳过只有链接的段", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  const head = t.core.store.head();
+  await t.say([hark], "@Hark 修一下");
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "修好了, 已合入部署" }, { type: "markdown", text: "[#1219](https://github.com/o/r/pull/1219)\n- [#1209](https://github.com/o/r/issues/1209)" }], true);
+  await t.ctx.bridgeEnd("gw", "m1");
+  await tick();
+  const text = legacyText(t.receipts(head)[0]!);
+  assert.match(text, /> 修好了, 已合入部署/);
+  assert.doesNotMatch(text, /#1219/);
 });

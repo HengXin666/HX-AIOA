@@ -122,8 +122,8 @@ const STATS = [
 ];
 
 const RECEIPTS = [
-  { agent: "c1", name: "Hark-前端", room: "g1", roomName: "UI/UX产研大群", turns: 42, receipts: 40, savedMs: 6 * 3_600_000 + 25 * 60_000, live: 1, listeners: [{ id: "ctx:pm", name: "NeKo-PM", via: "receipt", receipts: 31 }, { id: "u1", name: "HX", via: "receipt", receipts: 9 }, { id: "ctx:w", name: "盯梢脚本", via: "sub", receipts: 0 }] },
-  { agent: "c2", name: "Hark-后端", room: "g2", roomName: "后端群", turns: 12, receipts: 12, savedMs: 95 * 60_000, live: 0, listeners: [{ id: "ctx:pm", name: "NeKo-PM", via: "receipt", receipts: 12 }] },
+  { agent: "c1", name: "Hark-前端", room: "g1", roomName: "UI/UX产研大群", turns: 42, receipts: 40, missed: [15600, 15611], savedMs: 6 * 3_600_000 + 25 * 60_000, live: 1, listeners: [{ id: "ctx:pm", name: "NeKo-PM", via: "receipt", receipts: 31 }, { id: "u1", name: "HX", via: "receipt", receipts: 9 }, { id: "ctx:w", name: "盯梢脚本", via: "sub", receipts: 0 }] },
+  { agent: "c2", name: "Hark-后端", room: "g2", roomName: "后端群", turns: 12, receipts: 12, missed: [], savedMs: 95 * 60_000, live: 0, listeners: [{ id: "ctx:pm", name: "NeKo-PM", via: "receipt", receipts: 12 }] },
 ];
 
 // 后台提醒开关 (#416): POST /notify 来回切

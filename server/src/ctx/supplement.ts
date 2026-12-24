@@ -156,14 +156,14 @@ export async function postInTurn(core: Core, g: CtxGrant, room: string, seq: num
   return postTurn(core, g, room, t.key, step, t.head, t.anchor);
 }
 
-/** 一回合的最后一条回复: 回合卡 (含拆出的几张) 里最后一段正文。 */
-export function turnOutput(core: Core, gid: string, seq: number, prefix: string): string {
+/** 一回合的最后一条回复: 回合卡 (含拆出的几张) 里最后一段正文; keep 给了只取它认的段。 */
+export function turnOutput(core: Core, gid: string, seq: number, prefix: string, keep: (text: string) => boolean = () => true): string {
   const key = `${ctxSourceId(gid)}|${prefix}${seq}`;
   let last = "";
   for (let i = 0; i < CARD_SLOTS; i++) {
     const ev = core.store.byDedupe(i ? `${key}#${i + 1}` : key);
     const card = ev && !ev.deleted && ev.kind === "event" ? ev.data.card : undefined;
-    for (const p of card?.parts ?? []) if (p.type === "markdown" && p.text.trim()) last = p.text;
+    for (const p of card?.parts ?? []) if (p.type === "markdown" && p.text.trim() && keep(p.text)) last = p.text;
   }
   return last;
 }
