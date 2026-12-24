@@ -18,12 +18,12 @@ export const emptyTrend = (): TrendState => ({ cmtDone: false });
 
 type Row = { k: string; kind: TrendKind; ts: number; body: string };
 
-type Mem = { kind: TrendKind; ts: number; body: string };
+// 新建仓库 / star 走部分索引 gh_trend_kept: 语句里的条件要和索引的 WHERE 一字不差, SQLite 才用它
+const KEPT_WHERE = "kind IN ('repo', 'star')";
+const COLS = "k, kind, ts, body";
 
+/** 只读写用到的行 (#1174): 不再在唤醒后整表读进内存; 比对只查这一页的 k, 过期走 ts 索引, 新建仓库 / star 走部分索引。 */
 export class TrendStore {
-  // 整表的内存副本 (#169): 唤醒后第一次用时读一次 (约千行), 之后同步只写变化的行, 读走势不再扫库
-  private mem: Map<string, Mem> | null = null;
-
   // sfx: 账号后缀 (#200, 主人为空)
   constructor(
     private readonly sql: SqlStorage,
@@ -31,63 +31,60 @@ export class TrendStore {
   ) {
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_trend")} (k TEXT PRIMARY KEY, kind TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
     sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_trend_ts")} ON ${this.tb("gh_trend")} (ts)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_trend_kept")} ON ${this.tb("gh_trend")} (kind, ts) WHERE ${KEPT_WHERE}`);
   }
 
   private tb(name: string): string {
     return name + this.sfx;
   }
 
-  private all(): Map<string, Mem> {
-    this.mem ??= new Map(this.sql.exec<Row>(`SELECT k, kind, ts, body FROM ${this.tb("gh_trend")}`).toArray().map((r) => [r.k, { kind: r.kind, ts: r.ts, body: r.body }]));
-    return this.mem;
-  }
-
   private drop(k: string): number {
-    this.all().delete(k);
     return this.sql.exec(`DELETE FROM ${this.tb("gh_trend")} WHERE k = ?`, k).rowsWritten;
   }
 
   /**
    * 按 k 去重, 内容没变不写; full 时删掉这次没出现的新建仓库 / star; 返回写入行数。
    * 超出保留期的行 (新建仓库 / star 除外) 不写: 写了也会被同一次清理删掉, 每次同步白白一插一删 (#145)。
-   * 比对在内存里做, 不再逐行查库 (#169)。
    */
   put(rows: TrendRow[], full: boolean, now: number): number {
     let n = 0;
     const cut = now - KEEP_MS;
-    const mem = this.all();
-    for (const r of rows) {
-      if (r.ts < cut && !KEPT.includes(r.kind)) continue;
+    const t = this.tb("gh_trend");
+    const live = rows.filter((r) => r.ts >= cut || KEPT.includes(r.kind));
+    const old = new Map(
+      this.sql
+        .exec<Row>(`SELECT ${COLS} FROM ${t} WHERE k IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(live.map((r) => r.k))]))
+        .toArray()
+        .map((r) => [r.k, r]),
+    );
+    for (const r of live) {
       const body = JSON.stringify(r.body);
-      const old = mem.get(r.k);
-      if (old && old.body === body && old.ts === r.ts) continue;
-      n += this.sql.exec(`INSERT INTO ${this.tb("gh_trend")} (k, kind, ts, body) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET ts = excluded.ts, body = excluded.body`, r.k, r.kind, r.ts, body).rowsWritten;
-      mem.set(r.k, { kind: old?.kind ?? r.kind, ts: r.ts, body });
+      const o = old.get(r.k);
+      if (o && o.body === body && o.ts === r.ts) continue;
+      n += this.sql.exec(`INSERT INTO ${t} (k, kind, ts, body) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET ts = excluded.ts, body = excluded.body`, r.k, r.kind, r.ts, body).rowsWritten;
+      old.set(r.k, { k: r.k, kind: o?.kind ?? r.kind, ts: r.ts, body });
     }
     if (full) {
-      for (const kind of KEPT) {
-        const keep = new Set(rows.filter((r) => r.kind === kind).map((r) => r.k));
-        for (const [k, m] of [...mem]) if (m.kind === kind && !keep.has(k)) n += this.drop(k);
-      }
+      const keep = new Set(rows.filter((r) => KEPT.includes(r.kind)).map((r) => `${r.kind}\u0001${r.k}`));
+      for (const r of this.sql.exec<Pick<Row, "k" | "kind">>(`SELECT k, kind FROM ${t} WHERE ${KEPT_WHERE}`).toArray()) if (!keep.has(`${r.kind}\u0001${r.k}`)) n += this.drop(r.k);
     }
-    for (const [k, m] of [...mem]) if (m.ts < cut && !KEPT.includes(m.kind)) n += this.drop(k);
+    n += this.sql.exec(`DELETE FROM ${t} WHERE ts < ? AND kind NOT IN ('repo', 'star')`, cut).rowsWritten;
     return n;
   }
 
-  private rows(pick: (m: Mem) => boolean): TrendRow[] {
-    return [...this.all()].filter(([, m]) => pick(m)).map(([k, m]) => ({ k, kind: m.kind, ts: m.ts, body: JSON.parse(m.body) }));
+  private parse(rows: Row[]): TrendRow[] {
+    return rows.map((r) => ({ k: r.k, kind: r.kind, ts: r.ts, body: JSON.parse(r.body) }));
   }
 
   since(ts: number): TrendRow[] {
-    return this.rows((m) => m.ts >= ts);
+    return this.parse(this.sql.exec<Row>(`SELECT ${COLS} FROM ${this.tb("gh_trend")} WHERE ts >= ?`, ts).toArray());
   }
 
   footprints(kind: "repo" | "star"): TrendRow[] {
-    return this.rows((m) => m.kind === kind).sort((a, b) => b.ts - a.ts).slice(0, FOOTPRINT_LIMIT);
+    return this.parse(this.sql.exec<Row>(`SELECT ${COLS} FROM ${this.tb("gh_trend")} WHERE ${KEPT_WHERE} AND kind = ? ORDER BY ts DESC LIMIT ?`, kind, FOOTPRINT_LIMIT).toArray());
   }
 
   clear(): number {
-    this.mem = new Map();
     return this.sql.exec(`DELETE FROM ${this.tb("gh_trend")}`).rowsWritten;
   }
 }
