@@ -486,6 +486,7 @@
     "server/src/bgm/plugin.ts": "hengxin666.bgm.read",
     "server/src/bgm/view.ts": "hengxin666.bgm.view",
     "server/src/gh/view.ts": "hengxin666.gh.view",
+    "server/src/github/view.ts": "hengxin666.github.view",
     "server/src/bgm/episodes.ts": "hengxin666.bgm.episodes",
     "server/src/bgm/browse.ts": "hengxin666.bgm.view",
     "server/src/bgm/filter.ts": "写死: 搜索筛选的解析与拼请求体的纯函数, 无行为",

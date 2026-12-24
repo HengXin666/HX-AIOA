@@ -130,15 +130,6 @@ export const GTrend = glyph(
   </>,
 );
 
-/** 未合入分支: 主干与一条叉出去还没回来的线 */
-export const GBranch = glyph(
-  <>
-    <path d="M4.5 2v12" />
-    <path d="M4.5 10c0-3 6.5-2 6.5-5.5" />
-    <circle cx="11" cy="3.3" r="1.6" {...DOT} />
-  </>,
-);
-
 /** 仓库: 一本书, 书脊一个提交点 */
 export const GRepo = glyph(
   <>

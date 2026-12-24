@@ -20,7 +20,8 @@ import { fetchActivity, fetchAvailable, fetchLogin, fetchQuota } from "./account
 import { ActivityStore, statsOf } from "./activity";
 import { applyGithubEvent } from "./apply";
 import { fetchBranches } from "./branches";
-import { cfCached } from "../cf-cache";
+import { cfCached, cfDrop } from "../cf-cache";
+import { GITHUB_BRANCH_DEFAULT_DAYS } from "@hx-aioa/protocol";
 import { dailyOf, dayStart, streakOf } from "./daily";
 import { type HeatState, HeatYears, KV_HEAT_STATE, backfillOf, backfillStep, emptyState, noteDate, yearKey, yearOf } from "./backfill";
 import { type LegacyHeat, commitsByDate, dateIn, heatDates } from "./heatmap";
@@ -324,6 +325,11 @@ export class GithubAcct {
     const token = await this.tokenFn();
     if (!token) return null;
     return cfCached(`gh-branches${this.sfx}:${days}`, fresh ? 0 : BRANCH_CACHE_MS, now, () => this.loadBranches(token, days, now));
+  }
+
+  /** webhook 说分支变了: 丢掉默认天数那份缓存, 下次取拿新的。 */
+  dropBranches(): void {
+    cfDrop(`gh-branches${this.sfx}:${GITHUB_BRANCH_DEFAULT_DAYS}`);
   }
 
   /** 本月 Actions 额度 (全局与分仓库)。没有令牌返回 null。 */

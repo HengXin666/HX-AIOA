@@ -165,3 +165,20 @@ private fun emptyText(tab: RepoTab, live: Boolean): String = when (tab) {
     RepoTab.CI -> "还没有 CI 记录"
     RepoTab.BRANCHES -> if (live) "所有分支都已合入默认分支" else "还没有收到推送; 配好 Webhook 后, 推送过的分支会按时间列在这里"
 }
+
+/** 一行一个分支: 图标色是新鲜度 (3 天内绿, 两周内黄, 更久灰; CI 失败为红), 元信息是 PR 号, 谁, 多久前; 右侧 +独有 / -落后。点开浏览器看分支或 PR。 */
+@Composable
+fun OpenBranchRow(b: GhOpenBranch) {
+    val c = Aioa.colors
+    val context = LocalContext.current
+    val tint = when {
+        b.ci == CiStatus.FAILURE -> c.danger
+        else -> when (freshnessOf(b.at)) { Freshness.FRESH -> c.success; Freshness.AGING -> c.warning; Freshness.STALE -> c.textSecondary }
+    }
+    KitRow(
+        b.name, metaOf(b.pr?.let { "#$it" }.orEmpty(), b.by, ago(b.at)),
+        value = "+${b.ahead}", status = "落后 ${b.behind}", valueColor = c.success,
+        statusColor = if (b.behind > 0) c.warning else c.textSecondary,
+        lead = { GlassGlyph("git-branch", tint) }, onClick = { Browser.open(context, b.prUrl ?: b.url) },
+    )
+}

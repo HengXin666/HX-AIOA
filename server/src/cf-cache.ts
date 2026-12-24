@@ -37,3 +37,9 @@ export async function cfCached<T>(key: string, ttlMs: number, now: number, load:
   }
   return body;
 }
+
+/** 丢掉 key 的两层缓存: 数据确定变了 (如 webhook) 时用, 下一次 cfCached 重新 load。 */
+export function cfDrop(key: string): void {
+  mem.delete(key);
+  void edge()?.delete(CACHE_HOST + encodeURIComponent(key)).catch(() => undefined);
+}

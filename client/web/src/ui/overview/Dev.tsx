@@ -1,4 +1,5 @@
 import {
+  GITHUB_PLUGIN,
   localTimeZone,
   PATH_GITHUB_ACTIVITY,
   PATH_GITHUB_BRANCHES,
@@ -18,13 +19,13 @@ import { useState } from "react";
 import { api } from "../../core/auth";
 import { useOnce } from "../resources/useOnce";
 import { Trend } from "./DevTrend";
-import { Branches } from "./gh/Branches";
 import { Footprint } from "./gh/Footprint";
 import { Heat } from "./gh/Heat";
 import { Repos } from "./gh/Repos";
 import { Tasks } from "./gh/Tasks";
 import { Today } from "./gh/Today";
 import { KitQuiet } from "../kit";
+import { PluginSlot } from "../pview/Slot";
 import { RepoBars } from "./RepoBars";
 
 const NOT_ENABLED = [403, 404];
@@ -77,10 +78,11 @@ export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
           <Heat first={heat.data} className="lg:col-span-7" />
           <RepoBars repos={repos.data?.repos ?? []} className="lg:col-span-6" />
           <Trend data={trend.data} className="lg:col-span-6" />
-          <Branches
-            data={branches.data}
-            error={branches.error}
-            className="lg:col-span-6"
+          {/* 未合入分支等 GitHub 接入插件的卡片 (#1248): 服务端界面挂 overview.card, 这里画本插件的挂载 */}
+          <PluginSlot
+            slot="overview.card"
+            plugin={GITHUB_PLUGIN}
+            className="flex min-w-0 flex-col gap-4 lg:col-span-6"
           />
           <Repos
             data={repos.data}

@@ -6,6 +6,7 @@ import { GITHUB_ROUTES } from "./api";
 import { ME_GITHUB_ROUTES } from "./me-api";
 import { githubNet } from "./net";
 import { GithubService } from "./service";
+import { BRANCHES_VIEW, branchesChanged, renderBranches } from "./view";
 import { GITHUB_ASPECTS, emitPr } from "./vcs-points";
 
 /** 启用了 GitHub 接入的账号 (写明返回类型, 免得插件定义与宿主类型互相推导)。 */
@@ -31,13 +32,16 @@ export const githubPlugin = defineServerPlugin({
       on: async (svc, body, headers, ctx) => {
         const kind = headers.get(GITHUB_EVENT_HEADER) ?? "";
         const users = usersOf(ctx);
-        await svc.apply(kind, body, users);
+        const got = await svc.apply(kind, body, users);
+        branchesChanged(ctx.core(), svc, kind, got);
         await emitPr(ctx.core(), kind, body, users);
       },
     },
   },
   // 切点 (#612 P11): PR 事件经 vcs.pr.event 发出 (不点名谁接), issue 标题经 vcs.issue.read 给出
   aspects: GITHUB_ASPECTS,
+  // 未合入分支 (#1248): 服务端拼 plugin-view, 挂插槽 overview.card; 两端不手写
+  views: { [BRANCHES_VIEW]: { render: (svc, uid) => renderBranches(svc, uid) } },
   purge: (svc, uid) => svc.purge(uid),
   forget: (svc, uid) => svc.forget(uid),
 });

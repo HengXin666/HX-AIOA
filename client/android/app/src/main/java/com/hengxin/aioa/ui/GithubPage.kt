@@ -1,6 +1,10 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.Constants
 import com.hengxin.aioa.browser.Browser
+import com.hengxin.aioa.ui.pview.PluginSlotBlocks
+import com.hengxin.aioa.ui.pview.PluginViews
+import com.hengxin.aioa.ui.pview.SLOT_OVERVIEW_CARD
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.KitMenuBox
@@ -38,7 +42,7 @@ fun GhRefreshBox(refreshing: Boolean, onRefresh: () -> Unit, content: @Composabl
 
 /** GitHub 列表页: 顶部 Actions 额度行 (#780, 点进额度子页), 汇总 + 每个仓库一张卡; 右上角同步, 下拉刷新, 返回键回上一页。 */
 @Composable
-fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Unit, onPick: () -> Unit, openQuota: (() -> Unit)? = null, onAddSource: () -> Unit) {
+fun GithubPage(state: GithubState, views: PluginViews, onBack: () -> Unit, openRepo: (String) -> Unit, onPick: () -> Unit, openQuota: (() -> Unit)? = null, onAddSource: () -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         state.refreshIfStale(withRecent = true)
@@ -59,7 +63,8 @@ fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Uni
                     metaOf("${state.repos.size} 个仓库", "开放 ${state.openPrs} $LABEL_PR", "${state.openIssues} $LABEL_ISSUE"),
                 )
             }
-            BranchBoard(state.branches) { state.openBranchesTab = true; openRepo(it) }
+            // 未合入分支等 GitHub 接入插件的卡片 (#1248): 服务端界面挂 overview.card, 这里画本插件的挂载
+            PluginSlotBlocks(SLOT_OVERVIEW_CARD, views, plugin = Constants.GITHUB_PLUGIN)
             TrendCard(state)
             TodayCard(state.mine)
             GhHead("仓库", if (state.repos.isNotEmpty()) "${state.repos.size} 个" else "") { Chip("选择仓库", false, onPick) }

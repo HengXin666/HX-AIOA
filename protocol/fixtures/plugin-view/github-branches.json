@@ -1,0 +1,158 @@
+{
+ "_": "#1248 未合入分支界面样例 (server/test/github-branches-view.test.ts 出的真界面, GH_FX=1 重新生成); Web ?pvmock&ghb 与安卓 PluginViewGhBranchesTest 截图用",
+ "data": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "stats",
+    "items": [
+     {
+      "label": "3 天内",
+      "value": "2",
+      "tone": "success"
+     },
+     {
+      "label": "两周内",
+      "value": "2",
+      "tone": "warning"
+     },
+     {
+      "label": "更早",
+      "value": "2",
+      "tone": "muted"
+     },
+     {
+      "label": "CI 失败",
+      "value": "1",
+      "tone": "danger"
+     }
+    ]
+   },
+   {
+    "t": "list",
+    "rows": [
+     {
+      "id": "HengXin666/HX-AIOA#hxoa/agent-95-817c2105-i1248",
+      "title": "hxoa/agent-95-817c2105-i1248",
+      "subtitle": "HX-AIOA · PR #1249",
+      "value": "+3 -0",
+      "tone": "success",
+      "time": {
+       "at": 1798090560000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA/tree/hxoa/agent-95-817c2105-i1248"
+       },
+       {
+        "label": "PR #1249",
+        "url": "https://github.com/HengXin666/HX-AIOA/pull/1249"
+       }
+      ]
+     },
+     {
+      "id": "HengXin666/HX-AIOA#feat/todo-kanban-sdk",
+      "title": "feat/todo-kanban-sdk",
+      "subtitle": "HX-AIOA · PR #1230 · CI 失败",
+      "value": "+7 -4",
+      "tone": "danger",
+      "time": {
+       "at": 1797926400000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA/tree/feat/todo-kanban-sdk"
+       },
+       {
+        "label": "PR #1230 (草稿)",
+        "url": "https://github.com/HengXin666/HX-AIOA/pull/1230"
+       }
+      ]
+     },
+     {
+      "id": "HengXin666/hxoa#wip/shot-themes",
+      "title": "wip/shot-themes",
+      "subtitle": "hxoa",
+      "value": "+1 -2",
+      "tone": "warning",
+      "time": {
+       "at": 1797667200000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA/tree/wip/shot-themes"
+       }
+      ]
+     },
+     {
+      "id": "HengXin666/HX-AIOA#fix/push-registry",
+      "title": "fix/push-registry",
+      "subtitle": "HX-AIOA",
+      "value": "+2 -11",
+      "tone": "warning",
+      "time": {
+       "at": 1797321600000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA/tree/fix/push-registry"
+       }
+      ]
+     },
+     {
+      "id": "HengXin666/hxoa#old/ssh-pool",
+      "title": "old/ssh-pool",
+      "subtitle": "hxoa",
+      "value": "+4 -60",
+      "tone": "muted",
+      "time": {
+       "at": 1796198400000,
+       "fmt": "ago"
+      },
+      "links": [
+       {
+        "label": "在 GitHub 打开",
+        "url": "https://github.com/HengXin666/HX-AIOA/tree/old/ssh-pool"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "none": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "empty",
+    "text": "最近 30 天的分支都合进去了"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "off": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "empty",
+    "text": "还没授权 GitHub, 在 我的 → 插件 → GitHub 授权 里授权后这里列出未合入的分支"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ }
+}

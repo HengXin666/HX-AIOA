@@ -166,7 +166,7 @@ private fun GithubStation(chat: ChatModel, arg: String, push: (BusPage) -> Unit,
     when {
         arg == GH_PICK -> com.hengxin.aioa.ui.GithubPickPage(gh, back)
         arg == GH_QUOTA -> com.hengxin.aioa.ui.res.GhQuotaPage(back)
-        arg.isEmpty() -> com.hengxin.aioa.ui.GithubPage(gh, back, { push(BusPage(BusPage.Kind.GITHUB, it)) }, { push(BusPage(BusPage.Kind.GITHUB, GH_PICK)) }, { push(BusPage(BusPage.Kind.GITHUB, GH_QUOTA)) }) {
+        arg.isEmpty() -> com.hengxin.aioa.ui.GithubPage(gh, chat.views, back, { push(BusPage(BusPage.Kind.GITHUB, it)) }, { push(BusPage(BusPage.Kind.GITHUB, GH_PICK)) }, { push(BusPage(BusPage.Kind.GITHUB, GH_QUOTA)) }) {
             chat.sources.startAdd(com.hengxin.aioa.Constants.SOURCE_GITHUB)
             push(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name))
         }
