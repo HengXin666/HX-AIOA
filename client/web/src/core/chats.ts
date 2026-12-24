@@ -7,6 +7,7 @@ import {
   QUERY_KIND,
   QUERY_LIMIT,
   QUERY_SINCE,
+  QUERY_STREAM,
   QUERY_UNREAD_AFTER,
   USER_SOURCE_PREFIX,
   messageText,
@@ -17,7 +18,7 @@ import {
 } from "@hx-aioa/protocol";
 import { api, apiRaw, currentUser, fill } from "./auth";
 import { cacheGet, cachePut } from "./cache";
-import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, OLDER_SKIP_PAGES, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
+import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
 import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
@@ -29,7 +30,7 @@ import { inTopic, streamLasts, streamPage, streamPos } from "./topic-model";
 import "./reactions";
 
 export type Message = Exclude<Envelope, { kind: "metric" }>;
-// synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读; cursor: 已取到的原始最早 seq (含议题内消息), 往前翻从它开始
+// synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读; cursor: 已取到的群流最早 seq (含本机删掉的), 往前翻从它开始
 export type Thread = { items: Message[]; loaded: boolean; more: boolean; synced: boolean; gap?: UnreadGap; cursor?: number };
 type Snapshot = { chats: ChatMeta[]; last: Record<string, Message | undefined>; version: number };
 type CachedList = { chats: ChatMeta[]; etag: string | null; last: Record<string, Message | undefined> };
@@ -134,19 +135,13 @@ class ChatStore {
     const older = Boolean(t?.synced && t.items.length);
     let before = older ? (t!.cursor ?? posOf(t!.items[0]!)) : Number.MAX_SAFE_INTEGER;
     const unreadQ = after === undefined ? "" : `&${QUERY_UNREAD_AFTER}=${after}`;
-    // 发进议题的消息 (#832) 只在议题里, 群流不收; 一页全是议题内消息就接着往前取, 免得什么都没显示就停住 (#16995)
-    let got: Message[] = [];
-    let full = false;
-    let n: number | undefined;
-    for (let i = 0; i < OLDER_SKIP_PAGES && !got.length; i++) {
-      const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}${unreadQ}`);
-      const page = streamPage(r.data?.messages ?? [], PAGE_SIZE, (m) => m.deleted?.mode !== "delete" && !this.isHidden(m));
-      got = page.shown;
-      full = page.more;
-      n = r.data?.unreadBefore;
-      if (page.cursor !== undefined) before = page.cursor;
-      if (!full) break;
-    }
+    // 发进议题的消息 (#832) 只在议题里: stream=1 由服务端按 ev_stream 跳过 (#17869), 一次请求就是一页群流, 不再连环补页
+    const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}&${QUERY_STREAM}=1${unreadQ}`);
+    const page = streamPage(r.data?.messages ?? [], PAGE_SIZE, (m) => m.deleted?.mode !== "delete" && !this.isHidden(m));
+    const got = page.shown;
+    const full = page.more;
+    const n = r.data?.unreadBefore;
+    if (page.cursor !== undefined) before = page.cursor;
     const have = this.threads.get(channel)?.items ?? [];
     let keep = have;
     if (!older && got.length) {

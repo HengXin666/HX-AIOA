@@ -76,14 +76,13 @@ same(topicEditLine({ id: 2, topic: 3, by: "u1", name: "HX", at: 0, field: "now",
 same(editValueText("status", "done"), "已结", "状态写中文");
 same(editValueText("now", null), "无", "空写无");
 
-// 群流翻页 (#16995): 议题多的群, 一页 50 条里只有几条在群流; 还有没有更早的看原始条数, 游标按原始最早一条
-const raw = Array.from({ length: 50 }, (_, i) => msg(200 + i, i % 10 ? { topic: 7 } as Partial<Msg> : {}));
-const pg = streamPage(raw, 50, () => true);
-same([pg.shown.length, pg.more, pg.cursor], [5, true, 200], "满页但只剩 5 条在群流: 还有更早的, 下一页从原始最早一条往前");
-const allTopic = streamPage(raw.filter((m) => m.topic !== undefined).concat(raw.slice(0, 5).map((m) => ({ ...m, topic: 7 }))), 50, () => true);
-same([allTopic.shown.length, allTopic.more, allTopic.cursor], [0, true, 201], "整页都是议题内消息: 没有可显示的也不算到头");
-same(streamPage(raw.slice(0, 12), 50, () => true).more, false, "不满一页才是到头");
-same(streamPage(raw, 50, (m) => m.seq !== 200).shown.map((m) => m.seq), [210, 220, 230, 240], "本机删掉的照样滤掉, 不影响到没到头");
+// 群流翻页 (#17869): 服务端 stream=1 只回群流, 一页 20 条全能显示; 到头看服务端条数, 游标按这页最早一条
+const raw = Array.from({ length: 20 }, (_, i) => msg(200 + i * 7));
+const pg = streamPage(raw, 20, () => true);
+same([pg.shown.length, pg.more, pg.cursor], [20, true, 200], "满页 20 条全显示: 还有更早的, 下一页从这页最早一条往前");
+same(streamPage(raw.slice(0, 12), 20, () => true).more, false, "不满一页才是到头");
+const dropped = streamPage(raw, 20, (m) => m.seq !== 200);
+same([dropped.shown.length, dropped.more, dropped.cursor], [19, true, 200], "本机删掉的滤掉, 不影响到没到头, 游标仍是服务端最早一条 (不漏)");
 console.log("topic-model.check: 通过");
 
 // 总览预览 (#17940): 每群最后一条只认群流里看得到的, 议题内的 (含旧缓存) 丢掉
