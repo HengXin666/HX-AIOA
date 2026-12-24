@@ -622,7 +622,8 @@
     "cli/src/ctx-pool.mjs": "写死: #1251 只读人员池命令, 取 /ctx/agents?pick=1 分段打印, 选人与复用由服务端切点 ctx.dispatch.pick / ctx.dispatch.bridge 定",
     "client/web/src/core/roster.ts": "ui.chat.mention.candidates",
     "client/web/src/core/roster-model.ts": "写死: @ 名单增量的纯函数 (按 id 增删改, 排序, 人数核对), 没有用户可见行为, 行为挂在 ui.chat.mention.candidates",
-    "server/src/ctx/e2e-people.ts": "op.grant.e2e.run"
+    "server/src/ctx/e2e-people.ts": "op.grant.e2e.run",
+    "client/web/src/ui/overview/bot-timeline.ts": "写死: #1324 Bot 看板时间轴换算的纯函数 (范围, 刻度, 合并相邻, 按时刻查值), 没有用户可见行为, 行为挂在 ui.overview.bots.timeline"
   },
   "raise": {
     "路由常量": {

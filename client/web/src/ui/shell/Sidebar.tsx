@@ -11,7 +11,6 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupAction,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
@@ -40,7 +39,7 @@ import { useMounts } from "../../core/slots";
 import { PAGE_SEG } from "../pview/Slot";
 import { NewProjectAction, ProjectTree, WorkspaceSwitcher } from "./ProjectTree";
 import { Recent } from "./Recent";
-import { AgentWorkItem, InboxItem, StatusPair } from "./SidebarFly";
+import { AgentWorkItem, BotBoardItem, InboxItem, StatusPair } from "./SidebarFly";
 import { NAV, useNavKeys, type NavItem, type NavSub } from "./nav";
 import { Bell } from "../bell/Bell";
 import { UpdatesItem } from "../updates/UpdatesItem";
@@ -54,7 +53,7 @@ const LINK_TEXT: Record<string, string> = {
   offline: "未连接, 正在重连",
 };
 
-// 电脑侧栏 (#736, 定稿原型 v6, multica 式): 工作区切换 → 需要我 / 进行中 → 工作台 (收件箱, 资源, 插件; GitHub 额度在 资源 → GitHub 里, #780) → 项目 → 最近会话 → 头像行。
+// 电脑侧栏 (#736, 定稿原型 v6, multica 式): 工作区切换 → 需要我 / 进行中 → 工作台 (收件箱, Bot 看板 #17938, 资源, 插件; GitHub 额度在 资源 → GitHub 里, #780) → 项目 → 最近会话 → 头像行。
 // HX-UI Sidebar (inset, Ctrl+B 收成图标栏); 宽度可拖 (右缘, 200 到 400, 双击复原 240, 存本机)。
 // 切点 (#578 P4 落地时按 id 包 withPoint): ui.shell.sidebar (整栏与分段顺序), ui.shell.nav (工作台各项与子项), ui.shell.account (头像行与菜单), ui.shell.resize (拖宽)
 type Save = (icon: string | null) => Promise<void>;
@@ -186,6 +185,7 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
         <Section id="work" label="工作台">
           <SidebarMenu>
             <InboxItem />
+            <BotBoardItem active={area === "overview" && loc.path[0] === "bots"} />
             <Tree n={res} subs={resSubs} active={area === "res" || (area === "overview" && loc.path[0] === SERVERS.path[0])} icons={icons} onEdit={editOf} />
             <Tree n={plug} subs={plugSubs} active={area === "plugins"} icons={icons} onEdit={editOf} />
           </SidebarMenu>
@@ -196,13 +196,6 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
         <Section
           id="recent"
           label="最近会话"
-          action={
-            <SidebarGroupAction asChild title="打开本项目的消息列表" className={`top-2 ${HIDE_IN_ICON}`}>
-              <a href={link("chat")} aria-label="打开本项目的消息列表">
-                <MessageSquare />
-              </a>
-            </SidebarGroupAction>
-          }
         >
           <Recent />
         </Section>

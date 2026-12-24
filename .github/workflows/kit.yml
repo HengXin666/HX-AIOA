@@ -30,6 +30,7 @@ jobs:
         working-directory: client/web
         run: |
           node --import tsx src/core/chats-text.check.ts
+          node --import tsx src/ui/overview/bot-timeline.check.ts
           node --import tsx src/core/feed-swipe.check.ts
           node --import tsx src/core/reconnect.check.ts
           node --import tsx src/core/link-hub.check.ts

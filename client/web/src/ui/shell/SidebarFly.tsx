@@ -3,7 +3,7 @@ import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
+import { Activity, AtSign, BellRing, Bot, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
 import { link, nav } from "../../app/router";
@@ -259,6 +259,20 @@ export function useInbox(): Mail[] {
 }
 
 /** 工作台第一行: 收件箱 (角标 = 提醒数), 点开右侧弹层, 每行可单独标为已读。 */
+/** 工作台第二项 (#17938): Bot 看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
+export function BotBoardItem({ active }: { active: boolean }) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={active} tooltip="Bot 看板">
+        <a href={link("overview", "bots")} aria-current={active ? "page" : undefined}>
+          <Bot />
+          <span>Bot 看板</span>
+        </a>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 export function InboxItem() {
   const [open, setOpen] = useState(false);
   const mails = useInbox();

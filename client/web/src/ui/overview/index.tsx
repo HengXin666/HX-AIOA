@@ -2,13 +2,14 @@ import { lazy, Suspense, useEffect } from "react";
 import { link, nav } from "../../app/router";
 import { PageHeader } from "../kit/Panes";
 import Overview from "./Overview";
+import { BOT_BOARD_TITLE, BotBoard } from "./BotBoard";
 import type { AreaProps } from "../Shell";
 
 const TodoBoard = lazy(() =>
   import("../todo/TodoBoard").then((m) => ({ default: m.TodoBoard })),
 );
 
-// 总览栏 (默认页, 侧栏树: 日常 #/overview, 服务器 #/overview/server); #/overview/todo 全屏待办看板 (ov-todoboard)
+// 总览栏 (默认页, 侧栏树: 日常 #/overview, 服务器 #/overview/server); #/overview/todo 全屏待办看板 (ov-todoboard), #/overview/bots 整页 Bot 看板
 export default function OverviewArea({ loc }: AreaProps) {
   if (loc.path[0] === "todo") {
     return (
@@ -17,6 +18,17 @@ export default function OverviewArea({ loc }: AreaProps) {
         <Suspense fallback={null}>
           <TodoBoard onJump={(ch, seq) => nav("chat", ch, String(seq))} />
         </Suspense>
+      </div>
+    );
+  }
+  if (loc.path[0] === "bots") {
+    // Bot 看板整页 (#17938): 侧栏工作台第二项直达, 不用再翻总览找
+    return (
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+        <PageHeader title={BOT_BOARD_TITLE} back={link("overview")} />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+          <BotBoard />
+        </div>
       </div>
     );
   }

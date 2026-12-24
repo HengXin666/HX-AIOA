@@ -82,12 +82,14 @@ tasks.register<JavaExec>("pagesShot") {
     maxHeapSize = "1g"
 }
 
-// Bot 工作面板截图 (#1115): ./gradlew :gallery:botShot -PdesktopOnly=true -Psnap=<hxoad /v1/overview 的 JSON> -Pout=<png>
+// Bot 工作面板截图 (#1115, 交互状态 #17938): ./gradlew :gallery:botShot -PdesktopOnly=true -Psnap=<hxoad /v1/overview 的 JSON> -Pout=<png>
 tasks.register<JavaExec>("botShot") {
     group = "verification"
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.hengxin.aioa.gallery.BotShotKt")
     args(providers.gradleProperty("snap").getOrElse("snap.json"), providers.gradleProperty("out").getOrElse("build/bot-shot.png"))
+    // 交互状态 (#17938): -Prange=H6 -Pzoom=2 -Pprobe=0.6,1 -Popen=0,0 -Prows=8
+    listOf("range", "zoom", "probe", "open", "rows").forEach { args(providers.gradleProperty(it).getOrElse("-")) }
     systemProperty("java.awt.headless", "true")
     maxHeapSize = "768m"
 }
