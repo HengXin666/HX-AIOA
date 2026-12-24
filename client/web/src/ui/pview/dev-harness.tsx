@@ -17,6 +17,7 @@ import GHB_FX from "../../../../../protocol/fixtures/plugin-view/github-branches
 import GHD_FX from "../../../../../protocol/fixtures/plugin-view/github-daily.json";
 import GHH_FX from "../../../../../protocol/fixtures/plugin-view/github-heat.json";
 import GHR_FX from "../../../../../protocol/fixtures/plugin-view/github-repo.json";
+import KIT_GALLERY from "../../../../../docs/api/plugin-ui/gallery.json";
 import { GitBranch } from "lucide-react";
 
 // 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
@@ -157,6 +158,14 @@ const ghhOf = (url: string) => GHH_FX[GHH_STATES.find((k) => url.endsWith(`/${k}
 const GHR = new URLSearchParams(location.search).has("ghr");
 const GHR_STATES = ["data", "quiet"] as const;
 const ghrOf = (url: string) => GHR_FX[GHR_STATES.find((k) => url.endsWith(`/${k}`)) ?? "data"] as View;
+// &kb: 看板件 (#1308) 整页宽, 样例取组件库画廊里 KitKanban 那一例 (服务端 kit/gallery.ts 出的真界面); 动作只弹提示
+const KB = new URLSearchParams(location.search).has("kb");
+const findKanban = (v: unknown): unknown => {
+  if (Array.isArray(v)) for (const x of v) { const r = findKanban(x); if (r) return r; }
+  else if (v && typeof v === "object") { if ((v as { t?: string }).t === "kanban") return v; for (const x of Object.values(v)) { const r = findKanban(x); if (r) return r; } }
+  return null;
+};
+const KB_VIEW = { v: 1, nodes: [findKanban(KIT_GALLERY)] } as unknown as View;
 
 // &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
 const SRC = new URLSearchParams(location.search).get("pvsrc");
@@ -168,6 +177,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
   // 同服务端: 动作回新的界面
   if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) return markSeen(init.body), Response.json({ view: AGENTS_VIEW });
+  if (url.includes("/plugin-view/") && KB) return Response.json(init?.method === "POST" ? {} : KB_VIEW);
   if (url.includes("/plugin-view/") && GHR) return Response.json(init?.method === "POST" ? {} : ghrOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHH) return Response.json(init?.method === "POST" ? {} : ghhOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHD) return Response.json(init?.method === "POST" ? {} : ghdOf(url.split("?")[0]!));
@@ -211,7 +221,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH && !GHR) return;
+    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH && !GHR && !KB) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
@@ -225,6 +235,15 @@ export default function PluginViewHarness() {
       <div className="h-dvh bg-background">
         <KitPage title="Agent 活动" sub="插件界面 1.3 的 Agent 节点 (#612): 需要你看, 自上次查看以来, 分组头, Agent 卡片, 时间线, 文件片, 行尾常显动作" icon={<LayoutGrid />}>
           <PluginView plugin="hengxin666.demo" view="agents" bare />
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
+  if (KB)
+    return (
+      <div className="min-h-dvh bg-background">
+        <KitPage title="看板" sub="插件界面 1.11 的看板节点 (#1308): 列头计数, 勾选圈 (颜色是优先级), 次行, 小标签; 点圈勾选, 点卡打开, 拖到别的列或右键 移到" icon={<LayoutGrid />}>
+          <PluginView plugin="hengxin666.demo" view="kb" bare />
         </KitPage>
         <KitToaster />
       </div>

@@ -27,6 +27,7 @@
 | `KitCellGrid` | `grid` | ![KitCellGrid Web](web/KitCellGrid.png) | ![KitCellGrid 安卓](android/KitCellGrid.png) |
 | `KitBars` | `bars` | ![KitBars Web](web/KitBars.png) | ![KitBars 安卓](android/KitBars.png) |
 | `KitHeat` | `heat` | ![KitHeat Web](web/KitHeat.png) | ![KitHeat 安卓](android/KitHeat.png) |
+| `KitKanban` | `kanban` | ![KitKanban Web](web/KitKanban.png) | ![KitKanban 安卓](android/KitKanban.png) |
 | `KitFlow` | `flow` | ![KitFlow Web](web/KitFlow.png) | ![KitFlow 安卓](android/KitFlow.png) |
 | `KitActions` | `actions` | ![KitActions Web](web/KitActions.png) | ![KitActions 安卓](android/KitActions.png) |
 | `KitForm` | `form` | ![KitForm Web](web/KitForm.png) | ![KitForm 安卓](android/KitForm.png) |

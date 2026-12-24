@@ -17,6 +17,8 @@ import com.hengxin.aioa.kit.PvPlan
 import com.hengxin.aioa.kit.PvPoster
 import com.hengxin.aioa.kit.PvGridCell
 import com.hengxin.aioa.kit.PvBarSeries
+import com.hengxin.aioa.kit.PvKanbanCard
+import com.hengxin.aioa.kit.PvKanbanColumn
 import com.hengxin.aioa.kit.PvPosterProgress
 import com.hengxin.aioa.kit.PvRailItem
 import com.hengxin.aioa.kit.PvRow
@@ -174,8 +176,19 @@ object PvJson {
             o.optString("start"), o.optJSONArray("values").let { v -> if (v == null) emptyList() else (0 until v.length()).map { v.optDouble(it).toFloat() } },
             o.str(K_TITLE), o.str(K_VALUE), o.str(K_NOTE), o.str("unit"), o.str(K_TONE), if (o.has("focus")) o.optInt("focus") else null, o.str(K_EMPTY),
         )
+        // 1.11 (#1308): 看板
+        "kanban" -> PvNode.Kanban(
+            o.optJSONArray("columns").map(::kanbanColumn), o.str(K_TITLE),
+            action(o.optJSONObject("check")), action(o.optJSONObject("open")), action(o.optJSONObject("move")), o.str(K_EMPTY),
+        )
         else -> null
     }
+
+    private fun kanbanColumn(o: JSONObject) = PvKanbanColumn(
+        o.optString("id"), o.optString(K_TITLE),
+        o.optJSONArray("cards").map { c -> PvKanbanCard(c.optString("id"), c.optString(K_TITLE), c.str("meta"), c.str(K_TONE), c.str("ring"), c.optBoolean("done"), c.optJSONObject("badge")?.let(::badge)) },
+        o.str("count"), o.str(K_TONE), o.str(K_EMPTY),
+    )
 
     private fun barSeries(o: JSONObject): PvBarSeries {
         val v = o.optJSONArray("values")

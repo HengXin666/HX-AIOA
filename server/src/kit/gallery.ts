@@ -167,6 +167,21 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
       ], { title: "合一", line: { label: "提交", values: commits, tone: "success" }, note: "提交看左轴, PR / Issue 看右轴 (#1300 双轴)" }),
     ];
   },
+  KitKanban: () => [
+    ui.kanban(
+      [
+        { id: "todo", title: "待办", tone: "muted", cards: [
+          { id: "a", title: "写看板节点协议", meta: "周三截止", ring: "danger" },
+          { id: "b", title: "两端截图", meta: "HX-AIOA", ring: "warning", badge: { text: "Web" } },
+          { id: "c", title: "更新说明", ring: "primary" },
+        ] },
+        { id: "doing", title: "进行中", tone: "primary", cards: [{ id: "d", title: "安卓看板件", meta: "今天", tone: "warning", ring: "warning", badge: { text: "在做", tone: "primary", live: true } }] },
+        { id: "done", title: "完成", tone: "success", cards: [{ id: "e", title: "柱状图叠线", meta: "#1300", done: true }] },
+        { id: "drop", title: "放弃", tone: "danger", cards: [], empty: "没有放弃的" },
+      ],
+      { title: "迭代看板", check: { call: "check", label: "完成" }, open: { call: "open", label: "打开" }, move: { call: "move", label: "移动" } },
+    ),
+  ],
   KitHeat: () => {
     // 固定样例: 2026-08-07 起 140 天, 工作日多, 周末少, 隔几天断一次
     const values = Array.from({ length: 140 }, (_, i) => (i % 11 === 5 ? 0 : i % 7 >= 5 ? i % 3 : 2 + ((i * 7) % 9)));

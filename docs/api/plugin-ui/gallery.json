@@ -2374,6 +2374,114 @@
               },
               {
                 "t": "section",
+                "title": "KitKanban",
+                "nodes": [
+                  {
+                    "t": "kanban",
+                    "columns": [
+                      {
+                        "id": "todo",
+                        "title": "待办",
+                        "tone": "muted",
+                        "cards": [
+                          {
+                            "id": "a",
+                            "title": "写看板节点协议",
+                            "meta": "周三截止",
+                            "ring": "danger"
+                          },
+                          {
+                            "id": "b",
+                            "title": "两端截图",
+                            "meta": "HX-AIOA",
+                            "ring": "warning",
+                            "badge": {
+                              "text": "Web"
+                            }
+                          },
+                          {
+                            "id": "c",
+                            "title": "更新说明",
+                            "ring": "primary"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "doing",
+                        "title": "进行中",
+                        "tone": "primary",
+                        "cards": [
+                          {
+                            "id": "d",
+                            "title": "安卓看板件",
+                            "meta": "今天",
+                            "tone": "warning",
+                            "ring": "warning",
+                            "badge": {
+                              "text": "在做",
+                              "tone": "primary",
+                              "live": true
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "done",
+                        "title": "完成",
+                        "tone": "success",
+                        "cards": [
+                          {
+                            "id": "e",
+                            "title": "柱状图叠线",
+                            "meta": "#1300",
+                            "done": true
+                          }
+                        ]
+                      },
+                      {
+                        "id": "drop",
+                        "title": "放弃",
+                        "tone": "danger",
+                        "cards": [],
+                        "empty": "没有放弃的"
+                      }
+                    ],
+                    "title": "迭代看板",
+                    "check": {
+                      "call": "check",
+                      "label": "完成"
+                    },
+                    "open": {
+                      "call": "open",
+                      "label": "打开"
+                    },
+                    "move": {
+                      "call": "move",
+                      "label": "移动"
+                    }
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "看板 (#1308): 一列一种状态 (待办, 进行中, 完成), 列头带计数, 卡片一行标题 + 次行; 可勾选完成, 点开, 移到别的列 (Web 拖拽, 两端卡片菜单 \"移到…\"); 手机横滑露出下一列的边, 电脑并排"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "用 tabs 每页一个 list 冒充看板; 用 table 的列当状态; 页面自己画拖拽",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"kanban\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitFlow",
                 "nodes": [
                   {
@@ -3032,7 +3140,7 @@
                 ]
               }
             ],
-            "badge": "50"
+            "badge": "51"
           },
           {
             "id": "slots",
