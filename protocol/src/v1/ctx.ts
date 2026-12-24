@@ -236,7 +236,8 @@ export type CtxDispatchReq = { gateway: string; agentId: string; text: string; p
 // dup (#998): 同 cid 重复, 回的是原来那次的结果, 没有再发
 export type CtxDispatched = { messageId: string; gateway: string; agentId: string; accountId?: string; projectId?: string; dup?: true };
 // 取回复: pending 为真时还在生成或还没回; status 是网关回调记下的完成情况
-export type CtxDispatchReply = { messageId: string; pending: boolean; text?: string; status?: string; error?: string };
+// waited: 带 ?wait= 时服务端真挂起过 (#1169), 旧服务端不给, 客户端据此决定还要不要自己退避
+export type CtxDispatchReply = { messageId: string; pending: boolean; text?: string; status?: string; error?: string; waited?: true };
 // 颁发账号自己管理 (账号登录态): 令牌与过滤器
 export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
 export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;

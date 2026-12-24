@@ -129,7 +129,12 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
     const link = { gateway: r.gateway, accountId: r.account_id ?? undefined, projectId: r.project_id ?? undefined };
     await notifyPluginGroup(core, svc.uid, out.text, d.route, link, { key: runKey(r.message_id), live: d.live, card: out.card });
   }
-  if (!finalBefore && !ongoing && !opt.expired) svc.finishRun(r.gateway, r.message_id, failed ? failed.status : state === "done" ? "done" : "error", error, run[run.length - 1]?.id, now);
+  if (!finalBefore && !ongoing && !opt.expired) {
+    const status = failed ? failed.status : state === "done" ? "done" : "error";
+    svc.finishRun(r.gateway, r.message_id, status, error, run[run.length - 1]?.id, now);
+    // 没回调时由跟进落定: 等这条 ask 的外接令牌照样收到推送 (#1169); 回调那条路在 webhook 里推过
+    if (!hook) core.ctx?.stream.ask(svc.uid, r.gateway, r.message_id, status, now);
+  }
   return state;
 }
 
