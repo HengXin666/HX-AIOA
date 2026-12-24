@@ -160,7 +160,7 @@ fun ChatThread(
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it }) {
         LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding) {
             if (shownTyping != null) item(key = "typing") {
-                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping, names) }
+                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping, names, avatar(shownTyping)) }
             }
             val rows = msgs.indices.reversed().toList()
             items(rows, key = { msgs[it].id }) { i ->
