@@ -9,10 +9,16 @@ import { GhHub } from "./hub";
 import { GH_ASPECTS } from "./pr-comment";
 import { ghNet } from "./net";
 import type { GhService } from "./service";
+import { HookFresh } from "../github/hook-fresh";
+import { KV_GH_HOOK_SEEN } from "../constants";
+
+// webhook 健康的仓库定时对账跳过 (#1190); 每个 DO 一份
+const freshOf = new WeakMap<object, HookFresh>();
+const fresh = (storage: DurableObjectStorage) => freshOf.get(storage) ?? (freshOf.set(storage, new HookFresh(storage, KV_GH_HOOK_SEEN)), freshOf.get(storage)!);
 
 /** service:gh.issues 的接口: 别的插件经 ctx.service 拿到的就是它。 */
 export type GhIssues = Pick<GhService, "auth" | "token" | "call" | "withToken">;
-import { SYNC_FAIL, onGithubHook, syncTodoIssues } from "./todo-sync";
+import { SYNC_FAIL, dueTodoIssues, onGithubHook, syncTodoIssues } from "./todo-sync";
 
 /** GitHub 授权: 每个账号自己的令牌加密存库 (#200), 给这个账号声明了 service:gh.issues 的插件代办 issue。 */
 export const ghPlugin = defineServerPlugin({
@@ -30,10 +36,22 @@ export const ghPlugin = defineServerPlugin({
       const users = ghUsers(core);
       if (!users.length) return;
       const expiry = users.map((u) => ghExpiryCheck(core, hub.of(u), ctx.storage).catch((e) => console.error("GitHub 授权到期检查失败:", u, e)));
-      await Promise.all([syncTodoIssues(core).catch((e) => console.error(SYNC_FAIL, e)), ...expiry]);
+      const f = fresh(ctx.storage);
+      const due = await dueTodoIssues(core, f);
+      const todo = due.keys.size ? syncTodoIssues(core, due.keys).then(() => f.synced(due.repos)) : Promise.resolve();
+      await Promise.all([todo.catch((e) => console.error(SYNC_FAIL, e)), ...expiry]);
     },
   },
-  hooks: { github: { on: (_svc, body, headers, ctx) => onGithubHook(ctx.core(), headers.get(GITHUB_EVENT_HEADER) ?? "", body) } },
+  hooks: {
+    github: {
+      on: async (_svc, body, headers, ctx) => {
+        await fresh(ctx.storage)
+          .hook(String((body as { repository?: { full_name?: unknown } })?.repository?.full_name ?? ""))
+          .catch((e: unknown) => console.error("记 webhook 时间失败:", e));
+        return onGithubHook(ctx.core(), headers.get(GITHUB_EVENT_HEADER) ?? "", body);
+      },
+    },
+  },
   // 只交出 issue 代办要用的几样, 不交整个服务实例 (令牌存储, 授权流程留在插件内)
   // 用服务的账号拿到的是它自己的授权
   provides: {
