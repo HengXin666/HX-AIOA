@@ -61,7 +61,8 @@ private fun PanelCard(space: Space, panel: SpacePanel, source: SpaceSource, hand
     val c = Aioa.colors
     if (panel.pluginOnly()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (panel.title.isNotBlank()) Text(panel.title, c.text, 15, weight = FontWeight.SemiBold)
+            val own = panel.items.size == 1 && panel.items[0].str("plugin")?.let(source::ownsHead) == true
+            if (panel.title.isNotBlank() && !own) Text(panel.title, c.text, 15, weight = FontWeight.SemiBold)
             panel.items.forEach { SpaceItemView(space, panel, it, source, handler) }
         }
         return

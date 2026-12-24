@@ -7,6 +7,8 @@ import androidx.compose.runtime.produceState
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.kit.FeedItem
+import com.hengxin.aioa.link.NavCodec
+import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.proto.Lane
 import com.hengxin.aioa.proto.OverviewItem
 import com.hengxin.aioa.proto.TaskSnapshot
@@ -92,9 +94,14 @@ fun dismissNeed(chat: ChatModel, need: Need) {
     }
 }
 
-/** 去看这件的会话; 没有会话可去返回 false。 */
+/** 去看这件: 事件有跳转目标先去目标, 否则去会话; 没有地方可去返回 false。 */
 fun openNeed(chat: ChatModel, need: Need): Boolean = when (need) {
-    is Need.Event -> { dismissNeed(chat, need); chat.groups.openAt(need.channel, need.item.ev.seq); true }
+    is Need.Event -> {
+        dismissNeed(chat, need)
+        // 事件自带跳转目标 (data.open) 时点开要去它说的那页, 与系统通知一致
+        NavCodec.parse(need.item.ev.open)?.let(NavRouter::open) ?: chat.groups.openAt(need.channel, need.item.ev.seq)
+        true
+    }
     is Need.AtMe -> { chat.groups.openGroup(need.row.key); true }
     is Need.Task -> false
 }

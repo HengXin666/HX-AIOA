@@ -150,6 +150,7 @@
 | [plugin-arch.md](design/plugin-arch.md) | 插件体系定稿 v1 (D 方案): 结论, 清单 v2, 运行时, 数据, 权限, 请求预算, 实施顺序 (#99) |
 | [plugin-storage.md](design/plugin-storage.md) | 插件数据在 CF 上的存储模型: 全在 Hub DO 的 SQLite, pdata 共用表与自建表, 隔离, 每种写法的读写行, 对照免费额度, 该用哪一种 (#199) |
 | [weekly-report/prototype.html](design/weekly-report/prototype.html) | 周报原型: 单文件无外链, 平台使用 (前台时长, 打开次数, 活跃时段), 消息, 人际, 配置计数, 本机记录 (传输, 终端, 请求, 电量, 通知), GitHub 一角; 模拟数据 (#140) |
+| [arch-patrol.md](design/arch-patrol.md) | 架构巡检尺子 `tools/arch-patrol.mjs`: 主人五项巡检原话, 每个指标的含义与测法, `--out` 存一轮 `--diff` 比下一轮, 只出数不做门禁 (#1144) |
 
 ## 新增文档
 

@@ -91,7 +91,8 @@ sealed interface PvNode {
     data class Image(val url: String, val alt: String?) : PvNode
     data class Link(val label: String, val url: String) : PvNode
     data class Actions(val items: List<PvAction>) : PvNode
-    data class Form(val id: String, val fields: List<PvField>, val actions: List<PvAction>, val auto: Boolean = false) : PvNode
+    // 1.8 (#1160): quick 是 NextTodo 的快速添加栏 (只一个文字字段, 胶囊输入框, 回车提交并清空)
+    data class Form(val id: String, val fields: List<PvField>, val actions: List<PvAction>, val auto: Boolean = false, val quick: Boolean = false) : PvNode
     data class Banner(val text: String, val tone: String, val title: String? = null, val action: PvAction? = null) : PvNode
     data class Empty(val text: String, val tone: String? = null) : PvNode
     // 1.1: 标签页, 选中哪页由客户端记
@@ -118,6 +119,8 @@ sealed interface PvNode {
         val open: PvAction? = null,
         val link: PvAction? = null,
         val unlink: PvAction? = null,
+        // 1.8 (#1160): 可做圈的颜色 (事项 id -> tone), 待办拿它表示优先级; FlowItem 在 HX-UI 里, 圈色单独带
+        val rings: Map<String, String> = emptyMap(),
     ) : PvNode
 }
 

@@ -57,7 +57,7 @@ internal data class BusLayer(val page: BusPage?, val chat: String?, override val
  * 返回一次退一层: 弹层 → 会话 → 推入的页 → 首页 (镜头, 过滤, 工作区) → 系统 (docs/client/android/navigation.md)。
  */
 @Composable
-fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onNotes: () -> Unit) {
+fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
     var nav by rememberSaveable(stateSaver = BusNav.saver) { mutableStateOf(BusNav()) }
     var sheet by rememberSaveable { mutableStateOf<Island?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -91,7 +91,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
     val openMe: (SettingsPage) -> Unit = { p -> push(if (p == SettingsPage.ROOT) BusPage.Me else BusPage(BusPage.Kind.ME, p.name)) }
     NavDispatch(chat, goTab, openMe)
     val needs = rememberNeeds(chat)
-    val system = rememberSystemItems(chat, actions) { push(BusPage.People) }
+    val system = rememberSystemItems(chat, actions) { group, keyId -> openAgentSettings(chat, group, keyId) }
     val pages = rememberSaveableStateHolder()
     // 自选的上传图标 (#142, img: / svg:) 按头像那套取: 内存 → 磁盘 → 下载一次
     CompositionLocalProvider(LocalPageStates provides pages, com.hengxin.hxui.LocalIconImage provides { ref -> rememberIconImage(ref) }) {
@@ -114,7 +114,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
                         // 推入页与首页同一张壁纸上的琉璃件 (#281)
                         CompositionLocalProvider(LocalLiuli provides true) {
                             KeepState("bus:${l.page.kind.name}:${l.page.arg}") {
-                                Page(chat, l.page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { push(BusPage.Resources) }) { sheet = Island.Bell }
+                                Page(chat, l.page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs) { push(BusPage.Resources) }) { sheet = Island.Bell }
                             }
                         }
                     }

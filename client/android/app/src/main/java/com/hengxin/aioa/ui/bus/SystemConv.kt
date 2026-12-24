@@ -25,6 +25,8 @@ import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.PageFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SystemActions
+import com.hengxin.aioa.ui.agents.agentAlerts
+import com.hengxin.aioa.ui.agents.rememberNow
 import com.hengxin.aioa.ui.chat.MentionOps
 import com.hengxin.aioa.ui.chat.lookFace
 import com.hengxin.hxui.Icons
@@ -39,20 +41,20 @@ private const val POWER_TICK_MS = 30_000L
 /** "系统" 会话里的一条 (S16): 客户端汇总的本地提示, 一条一张卡 + 一个动作。不进需要我, 不挂角标。 */
 data class SystemItem(val id: String, val title: String, val text: String, val tone: KitTone, val action: String, val run: () -> Unit)
 
-/** 当前全部系统提示: 新版本, 电池白名单, 操作没发出, Agent 掉线 (等它重新接入)。 */
+/** 当前全部系统提示: 新版本, 电池白名单, 操作没发出, 要本人动手的 Agent 接入错误 (点开直达那个群的那个 Agent)。 */
 @Composable
-fun rememberSystemItems(chat: ChatModel, actions: SystemActions, openPeople: () -> Unit): List<SystemItem> {
+fun rememberSystemItems(chat: ChatModel, actions: SystemActions, openAgent: (group: String, keyId: String) -> Unit): List<SystemItem> {
     val context = LocalContext.current
     val ready by AutoUpdate.ready.collectAsState()
     val whitelisted by produceState(ignoresBattery(context)) { while (true) { delay(POWER_TICK_MS); value = ignoresBattery(context) } }
+    val now = rememberNow()
     val out = ArrayList<SystemItem>()
     ready?.let { r -> out += SystemItem("update", "新版本 ${r.versionName} 已下载", r.lines.firstOrNull().orEmpty(), KitTone.Primary, "更新") { AutoUpdate.install(context) } }
     if (!whitelisted) out += SystemItem("battery", "电池优化没关", "后台推送可能被系统推迟, 关掉后才能做到 3 秒内到达。", KitTone.Warning, "去设置", actions.battery)
     chat.feed.notice?.let { n -> out += SystemItem("notice", "提示", n, KitTone.Warning, "知道了") { chat.feed.dismissNotice() } }
-    chat.groups.directory.metas.values.filter { it.deleted == 0L }.forEach { m ->
-        m.agents.filter { it.pending }.forEach { a ->
-            out += SystemItem("agent:${m.channel}:${a.sourceId}", "${MentionOps.agentName(a)} 等待重新接入", m.title ?: m.channel, KitTone.Danger, "看 Agent", openPeople)
-        }
+    val g = chat.groups
+    agentAlerts(g.directory.metas.values, now) { g.presence.listening(it, now) }.forEach { x ->
+        out += SystemItem("agent:${x.channel}:${x.agent.keyId}", x.title, "${MentionOps.agentName(x.agent)} · ${x.group}", KitTone.Danger, "看 Agent") { openAgent(x.channel, x.agent.keyId) }
     }
     return out
 }

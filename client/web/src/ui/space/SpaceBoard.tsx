@@ -12,7 +12,7 @@ import { spaceData, spaceIcon } from "../../core/spaces";
 import { PageHeader } from "../kit/Panes";
 import { KitBlock, KitQuiet } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
-import { ItemView, seriesKey, type Source } from "./items";
+import { ItemView, OWN_HEAD, seriesKey, type Source } from "./items";
 import { TodoSpace, wholeTodo } from "./TodoSpace";
 import { CloudAgentSpace, wholeCloudAgent } from "../cloudagent/CloudAgentSpace";
 
@@ -62,14 +62,19 @@ function Grid({ space }: { space: SpaceWithState }) {
                 key={p.id}
                 className={`min-w-0 ${SPAN_CLASS[PANEL_SPAN[panelSizeOf(space, p)]]}`}
               >
-                <KitBlock
-                  title={p.title}
-                  icon={<NavIcon icon={p.icon} fallback={LayoutGrid} />}
-                >
-                  {p.items.map((it) => (
-                    <ItemView key={it.id} space={space} item={it} src={src} />
-                  ))}
-                </KitBlock>
+                {ownHead(p) ? (
+                  // 自带页头的插件界面 (点子待办 "接下来", #1160): 不套卡片, 标题与按钮由宿主画 (同安卓 PanelCard)
+                  <ItemView space={space} item={p.items[0]!} src={src} />
+                ) : (
+                  <KitBlock
+                    title={p.title}
+                    icon={<NavIcon icon={p.icon} fallback={LayoutGrid} />}
+                  >
+                    {p.items.map((it) => (
+                      <ItemView key={it.id} space={space} item={it} src={src} />
+                    ))}
+                  </KitBlock>
+                )}
               </div>
             ))}
           </div>
@@ -78,6 +83,9 @@ function Grid({ space }: { space: SpaceWithState }) {
     </div>
   );
 }
+
+/** 面板只有一个自带页头的插件界面 (宿主给它画标题与按钮)。 */
+const ownHead = (p: SpaceWithState["panels"][number]) => p.items.length === 1 && p.items[0]!.type === "plugin_view" && OWN_HEAD.has(String(p.items[0]!.props?.plugin));
 
 function pollSec(space: SpaceWithState): number {
   const secs = space.panels.flatMap((p) =>

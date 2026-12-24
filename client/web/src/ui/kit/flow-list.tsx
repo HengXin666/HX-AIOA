@@ -35,7 +35,7 @@ function useHeight() {
   return [ref, h] as const;
 }
 
-function Row({ it, rail, width, last, flash, onCheck, checkLabel }: { it: KitFlowItem; rail: FlowRailRow; width: number; last: boolean; flash: boolean; onCheck?: () => void; checkLabel: string }) {
+function Row({ it, rail, width, last, flash, onCheck, onOpen, checkLabel }: { it: KitFlowItem; rail: FlowRailRow; width: number; last: boolean; flash: boolean; onCheck?: () => void; onOpen?: () => void; checkLabel: string }) {
   const [ref, h] = useHeight();
   const quiet = it.state === "wait" || it.state === "hold";
   const ended = it.state === "done" || it.state === "drop";
@@ -45,12 +45,19 @@ function Row({ it, rail, width, last, flash, onCheck, checkLabel }: { it: KitFlo
         {rail.segs.map((g, i) => (
           <path key={i} d={segPath(g, rail.col, h)} fill="none" stroke={g.hot ? ACCENT : RAIL} strokeOpacity={g.hot ? HOT_OPACITY : 1} strokeWidth={2} />
         ))}
-        <FlowDot state={it.state} cx={laneX(rail.col)} cy={h / 2} r={DOT_R} />
+        <FlowDot state={it.state} cx={laneX(rail.col)} cy={h / 2} r={DOT_R} ring={it.ring} />
       </svg>
       {onCheck && (
         <button type="button" aria-label={`${checkLabel}: ${it.title}`} title={checkLabel} onClick={onCheck} className="absolute size-11 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-sem-accent" style={{ left: laneX(rail.col) - 22, top: h / 2 - 22 }} />
       )}
-      <div className={`flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-2.5 pr-4 ${last ? "" : "border-b-[0.5px] border-sem-border"}`} style={{ marginLeft: width }}>
+      <div
+        role={onOpen ? "button" : undefined}
+        tabIndex={onOpen ? 0 : undefined}
+        onClick={onOpen}
+        onKeyDown={onOpen && ((e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen()))}
+        className={`flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-2.5 pr-4 ${last ? "" : "border-b-[0.5px] border-sem-border"} ${onOpen ? "cursor-pointer outline-none hover:bg-sem-muted focus-visible:bg-sem-muted" : ""}`}
+        style={{ marginLeft: width }}
+      >
         <span className={`line-clamp-2 text-base ${quiet ? "text-sem-text-muted" : "text-sem-text"} ${ended ? "text-sem-text-muted line-through" : ""}`}>{it.title}</span>
         <FlowMeta it={it} />
       </div>
@@ -59,7 +66,7 @@ function Row({ it, rail, width, last, flash, onCheck, checkLabel }: { it: KitFlo
 }
 
 /** 轨道列表: 行序照给的顺序, 列数超过上限时圆圈排成一列不画线, 顶上一行说明, 点了换关系图。 */
-export function FlowList({ items, flash, onCheck, checkLabel, onGraph }: { items: KitFlowItem[]; flash: Set<string>; onCheck?: (id: string) => void; checkLabel: string; onGraph?: () => void }) {
+export function FlowList({ items, flash, onCheck, onOpen, checkLabel, onGraph }: { items: KitFlowItem[]; flash: Set<string>; onCheck?: (id: string) => void; onOpen?: (id: string) => void; checkLabel: string; onGraph?: () => void }) {
   const shown = useMemo(() => items.filter((i) => !i.place), [items]);
   const rail = useMemo(() => flowRail(shown, flowEdges(shown, false)), [shown]);
   const flat = rail.cols > FLOW_RAIL_MAX.desk;
@@ -73,7 +80,7 @@ export function FlowList({ items, flash, onCheck, checkLabel, onGraph }: { items
         </button>
       )}
       {shown.map((it, i) => (
-        <Row key={it.id} it={it} rail={rows[i]!} width={width} last={i === shown.length - 1} flash={flash.has(it.id)} onCheck={onCheck && (() => onCheck(it.id))} checkLabel={checkLabel} />
+        <Row key={it.id} it={it} rail={rows[i]!} width={width} last={i === shown.length - 1} flash={flash.has(it.id)} onCheck={onCheck && (() => onCheck(it.id))} onOpen={onOpen && (() => onOpen(it.id))} checkLabel={checkLabel} />
       ))}
     </div>
   );

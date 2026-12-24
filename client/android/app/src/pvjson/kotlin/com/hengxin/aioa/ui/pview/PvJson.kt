@@ -113,6 +113,9 @@ object PvJson {
 
     private fun gridCell(o: JSONObject) = PvGridCell(o.optString("id"), o.optString(K_LABEL), o.optBoolean("on"), o.str(K_TONE), o.optBoolean("dim"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))
 
+    // 1.8 (#1160): 依赖流里可做圈的颜色, 事项 id -> tone
+    private fun rings(a: JSONArray?): Map<String, String> = a.map { it }.mapNotNull { o -> o.str("ring")?.let { o.optString("id") to it } }.toMap()
+
     // 1.7 (#1104): 依赖流的一项
     private fun flowItem(o: JSONObject) = FlowItem(
         o.optString("id"), o.optString(K_TITLE), o.optString("state"), strings(o.optJSONArray("after")), o.str("meta"), o.str(K_TONE), o.optInt("unlocks"), o.str("place"),
@@ -139,7 +142,7 @@ object PvJson {
         "image" -> PvNode.Image(o.optString(K_URL), o.str("alt"))
         "link" -> PvNode.Link(o.optString(K_LABEL), o.optString(K_URL))
         "actions" -> PvNode.Actions(o.optJSONArray(K_ITEMS).map(::action))
-        "form" -> PvNode.Form(o.optString("id"), o.optJSONArray("fields").map(::field), o.optJSONArray(K_ACTIONS).map(::action), o.optBoolean("auto"))
+        "form" -> PvNode.Form(o.optString("id"), o.optJSONArray("fields").map(::field), o.optJSONArray(K_ACTIONS).map(::action), o.optBoolean("auto"), o.optBoolean("quick"))
         "banner" -> PvNode.Banner(o.optString(K_TEXT), o.optString(K_TONE), o.str(K_TITLE), action(o.optJSONObject(K_ACTION)))
         "empty" -> PvNode.Empty(o.optString(K_TEXT), o.str(K_TONE))
         // 1.1: 标签页, 每页一串节点
@@ -157,6 +160,7 @@ object PvJson {
         "flow" -> PvNode.Flow(
             o.optJSONArray(K_ITEMS).map(::flowItem), o.str(K_TITLE), o.str("count"), o.optBoolean("graph"), o.str("show") ?: "list", o.str(K_EMPTY),
             action(o.optJSONObject("check")), action(o.optJSONObject("open")), action(o.optJSONObject("link")), action(o.optJSONObject("unlink")),
+            rings(o.optJSONArray(K_ITEMS)),
         )
         else -> null
     }

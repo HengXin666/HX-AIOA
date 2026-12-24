@@ -76,3 +76,22 @@ test("快速添加进接下来; 旧数据没有 after 照常列出", () => {
   assert.throws(() => actFlow(svc, OWNER, "add", { title: " " }, ctx), /先写上/);
   assert.equal(typeof chainOrder, "function");
 });
+
+test("#1160 手机页对齐 NextTodo: 优先级圈色, 每页底部一个快速添加栏, 行可点开", () => {
+  const { svc, ctx, put } = setup();
+  put("a", "急事");
+  put("b", "普通");
+  put("c", "以后");
+  svc.todos.upsert(CH, [{ id: "a", prio: 1 }, { id: "c", prio: 3 }], NOW + 9, OWNER);
+  const v = renderFlow(svc, OWNER, NOW);
+  expectView(v);
+  for (const t of tabs(v)) {
+    const forms = t.nodes.filter((n) => n.t === "form");
+    assert.equal(forms.length, 1, `${t.title} 只有一个添加栏`);
+    assert.equal(t.nodes.at(-1)!.t === "form" && t.nodes.at(-1)!.quick, true, `${t.title} 的添加栏在页底, 是快速添加`);
+  }
+  const rings = Object.fromEntries(flows(tabs(v)[0]!.nodes).flatMap((f) => f.items.map((i) => [i.title, i.ring])));
+  assert.deepEqual(rings, { 急事: "danger", 普通: "warning", 以后: undefined });
+  assert.ok(flows(tabs(v)[0]!.nodes).every((f) => f.open?.call === "open"));
+  assert.match(actFlow(svc, OWNER, "open", { id: key("a") }, ctx).toast ?? "", /急事/);
+});

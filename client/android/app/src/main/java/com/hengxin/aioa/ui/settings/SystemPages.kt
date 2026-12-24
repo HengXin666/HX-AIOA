@@ -3,8 +3,13 @@ package com.hengxin.aioa.ui.settings
 import com.hengxin.hxui.kitToast
 import android.annotation.SuppressLint
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.NotificationCompat
@@ -18,6 +23,7 @@ import com.hengxin.aioa.ui.notificationsOn
 import com.hengxin.aioa.ui.NotifyState
 import com.hengxin.aioa.ui.SettingsModel
 import com.hengxin.aioa.ui.SystemActions
+import com.hengxin.aioa.ui.updates.UPDATES_TITLE
 import com.hengxin.aioa.update.AutoDownload
 import com.hengxin.aioa.update.InstallPermission
 
@@ -96,10 +102,13 @@ fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
     }
 }
 
-/** 更新: 当前版本, 下载路由, 检查更新, 待安装版本说明, 历史更新说明。 */
+/** 更新: 当前版本, 下载路由, 检查更新, 待安装版本说明, 更新动态 (全部版本, #1150)。 */
 @Composable
-fun UpdatePage(model: SettingsModel, onNotes: () -> Unit, onBack: (() -> Unit)?) {
+fun UpdatePage(model: SettingsModel, onBack: (() -> Unit)?) {
     val c = Aioa.colors
+    var all by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = all) { all = false }
+    if (all) return UpdatesPage("安卓 ${model.version}") { all = false }
     SettingsPageFrame(SettingsPage.UPDATE.title, onBack) {
         SettingsGroup("版本") {
             InfoRow("当前版本", model.version)
@@ -138,6 +147,6 @@ fun UpdatePage(model: SettingsModel, onNotes: () -> Unit, onBack: (() -> Unit)?)
                 }
             }
         }
-        SettingsGroup { NavRow("file-text", "更新说明", "历史公告", onClick = onNotes) }
+        SettingsGroup { NavRow("megaphone", UPDATES_TITLE, "全部版本, 与 Web 同一份", onClick = { all = true }) }
     }
 }

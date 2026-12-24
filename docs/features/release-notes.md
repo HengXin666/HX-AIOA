@@ -9,7 +9,13 @@
 - 有没看过的版本时打开就弹 **更新了什么** (`KitOverlay`): 没看过的每个版本一块 (同更新页的块, 太久没开只弹最新 3 版), 底部 `查看全部更新` (进 `#/updates`) 与 `知道了`; 任何一种关法都算看过; 第一次用不弹; 之后只有用户看不到的改动 (没写更新说明或写 `无` 的 PR) 也不弹。
 - 设置 → 关于 只留版本号, 不放更新说明。
 
-安卓: `tools/release_notes.py --since` 取给安卓的条目 (去掉功能区, 只留一句话) 经 `tools/release.py` 写进 update.json, 新版首启弹出 (`update/ReleaseNotes.kt`), 本次没改。
+## 用户看到什么 (安卓, #1150)
+
+主人原话: "安卓的更新日志能不能学学 web 的, 并且更新日志让我看到全量历史的啊"; 要求 "能一路翻到最早的版本, 数据跟 Web 同一份别另维护"。
+
+- 我 → 更新 → **更新动态** 进整页 (`ui/settings/UpdatesPage.kt`, 画法 `app/src/pages/.../ui/updates/UpdatesView.kt`, 截图 `UpdatesShotTest`): 顶上当前安装的版本; **全部版本** 折叠目录 (按月一行, 列出各日, 点了滚到那月最新一版, 同 Web 左侧目录); 每版一块 (版本号, 条数, 日期), 块内按功能区分段 (图标 + 名字 + 条数), 每条 种类 + 一句话 + PR 号 (点开 GitHub); 一直往下到最早一版, 底部写明 "已经到最早的版本"。每版一块是具名切点 `ui.update.version` (#578)。
+- 数据就是 Web 那份 `/release-notes.json` (服务端静态资源, 不进 Worker): 进页面先画本机缓存, 再拉新的; 拉不到又没缓存时出错可重试。解析 `proto/ReleaseFile.kt` 同协议 `parseReleaseFile` (单测 `ReleaseFileTest`, 功能区表逐项核对 `release-areas.json`)。
+- 新版首启弹出的 这次更新了什么 照旧: `tools/release_notes.py --since` 取给安卓的条目经 `tools/release.py` 写进 update.json (`update/ReleaseNotes.kt`); 原来 更新说明 → 历史公告 只存最近 20 版的抽屉去掉, 由更新动态代替。
 
 ## 怎么写 (每个 PR)
 
@@ -32,7 +38,7 @@ PR 正文的 `## 更新说明` 段 (PR 模板里就有), 1 到 3 条:
 
 ## 数据从哪来
 
-- 部署 (`.github/workflows/deploy.yml`) 时 `python3 tools/release_notes.py --web --out client/web/public/release-notes.json`: 经 gh 读最近合入的 PR 正文 (不依赖 squash 提交正文), 取给两端与 `Web:` 的条目; 按合入日 (UTC+8) 一天一版, 版本号是日期 (`2026.12.19`, 同一天多个 PR 并成一版), 新到旧; 每条 `{ area, text, kind, pr, merged }` (功能区认不出的归 `其他`, 种类按 PR 标题的 feat / fix / perf, 合入时间带 `+08:00`), 同一版同功能区同一句只留最新。没有 gh, 没联网或读不到时写空表 `{"versions": []}` (退出码 0, 原因打到 stderr), 不挡部署。自测 `python3 tools/release_notes.py --self-test`。
+- 部署 (`.github/workflows/deploy.yml`) 时 `python3 tools/release_notes.py --web --out client/web/public/release-notes.json`: 经 gh 读全部合入的 PR 正文 (#1150 全量, 不截版数; 不依赖 squash 提交正文), 取全部条目, 只给一端的 (`安卓:` / `Web:`) 带 `side` (`android` / `web`), 两端解析时滤掉给另一端的; 按合入日 (UTC+8) 一天一版, 版本号是日期 (`2026.12.19`, 同一天多个 PR 并成一版), 新到旧; 每条 `{ area, text, kind, pr, merged }` (功能区认不出的归 `其他`, 种类按 PR 标题的 feat / fix / perf, 合入时间带 `+08:00`), 同一版同功能区同一句只留最新。没有 gh, 没联网或读不到时写空表 `{"versions": []}` (退出码 0, 原因打到 stderr), 不挡部署。自测 `python3 tools/release_notes.py --self-test`。
 - Web 打开时取一次 `/release-notes.json` (静态资源, 不进 Worker; `core/release-notes.ts`), 协议 `parseReleaseFile` 读 (坏的条目跳过, #796 的旧格式 `{ items }` 当空), `core/release-notes-model.ts` 整理 (切点 `web.update.notes`, 自测 `release-notes.check.ts`): 按合入时间认没看过的条目, 仍按版本分块。
 - 已看到的存本机 `aioa.notes.seen` (`{ at, prev }`: 看过的最晚合入时间与上一次, prev 给更新页标 `新`); #796 弹窗记的 `hx-notes-seen` (看过的最大 PR 号) 第一次读时搬过来, 老用户不再弹一遍。
 

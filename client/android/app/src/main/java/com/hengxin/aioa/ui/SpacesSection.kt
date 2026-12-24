@@ -69,7 +69,13 @@ private class AppSpaceSource(private val chat: ChatModel) : SpaceSource {
     override val todoView: @Composable (String, Int) -> Unit = { _, limit -> TodoCompact(chat.spaces, limit) { ch, seq -> chat.groups.openAt(ch, seq) } }
 
     // 插件界面 (#209): 插件服务端给的界面, 通用渲染
-    override val pluginView: @Composable (String, String) -> Unit = { plugin, view -> com.hengxin.aioa.ui.pview.PluginViewItem(chat.views, plugin, view) }
+    override fun ownsHead(plugin: String) = plugin == com.hengxin.aioa.Constants.TODO_PLUGIN
+
+    // 点子待办插件页 (#1160): 依赖流外面套待办宿主 (新建, 看板, 点行开详情)
+    override val pluginView: @Composable (String, String) -> Unit = { plugin, view ->
+        if (plugin == com.hengxin.aioa.Constants.TODO_PLUGIN) com.hengxin.aioa.ui.todo.TodoFlowHost(chat.spaces, { ch, seq -> chat.groups.openAt(ch, seq) }) { com.hengxin.aioa.ui.pview.PluginViewItem(chat.views, plugin, view) }
+        else com.hengxin.aioa.ui.pview.PluginViewItem(chat.views, plugin, view)
+    }
 }
 
 /** 资源页顶部的工作台: 与 Web 渲染同一份 schema; 危险按钮与危险选项先二次确认。 */

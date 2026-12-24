@@ -1,7 +1,7 @@
 import { CLOUD_AGENT_WATCH_STEPS_S, parseMsgCard, type CloudMessage, type MsgCard, type MsgCardState } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
-import { notifyPluginGroup, runDelivery, runKey, runShown } from "./notify";
+import { notifyPluginGroup, runDelivery, runGoing, runKey, runShown } from "./notify";
 import { collectRun, runNotice, runSettled } from "./render";
 import type { CloudAgentService } from "./service";
 
@@ -124,7 +124,7 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
   const head = failed?.status === "interrupted" ? "回复被中断" : undefined;
   const out = runNotice({ ...base, state, ...(head ? { head } : {}), ...(state === "error" && error ? { error } : {}), ...(hook?.preview ? { fallback: hook.preview } : {}) });
   const ongoing = state === "going";
-  if (!(shown && shown.text === out.text && sameCard(shown.card, stored(out.card)) && shown.live?.ongoing === ongoing)) {
+  if (!(shown && shown.text === out.text && sameCard(shown.card, stored(out.card)))) {
     const d = runDelivery(state, !finalBefore && !ongoing && !opt.expired);
     const link = { gateway: r.gateway, accountId: r.account_id ?? undefined, projectId: r.project_id ?? undefined };
     await notifyPluginGroup(core, svc.uid, out.text, d.route, link, { key: runKey(r.message_id), live: d.live, card: out.card });
@@ -139,7 +139,7 @@ export async function followAccount(svc: CloudAgentService, core: Core, rows: Ru
   let next: number | undefined;
   for (const r of rows) {
     const at = followNext(r, now);
-    const expired = at === undefined && r.status === "running" && runShown(core, svc.uid, r.message_id)?.live?.ongoing === true;
+    const expired = at === undefined && r.status === "running" && runGoing(runShown(core, svc.uid, r.message_id));
     if (at === undefined && !expired) continue;
     const key = `${r.gateway}|${r.account_id ?? ""}|${r.project_id ?? ""}|${r.agent_id}`;
     if (!lists.has(key)) lists.set(key, runMessages(svc, r));

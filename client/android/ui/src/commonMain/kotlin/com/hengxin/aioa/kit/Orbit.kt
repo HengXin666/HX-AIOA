@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -97,4 +98,33 @@ private fun DrawScope.ring(tint: Color, lit: Float, back: Boolean, angle: Float)
         drawCircle(tint.copy(alpha = .35f * dim * lit), d * .07f, p)
         drawCircle(Color.White.copy(alpha = dim * lit), d * .03f, p)
     }
+}
+
+private const val KIT_ORBIT_MS = 2600
+private const val KIT_ORBIT_ARC = 90f
+private const val KIT_ORBIT_TOP = 225f
+
+/**
+ * 转动光环 (#1147, 同 Web kit KitOrbit): running 时内容外 4dp 一道 2dp 的圆环, 上 / 右 / 下三段取 info / chart4 / chart3, 左边空着, 2.6 秒转一圈;
+ * 环画在内容外面不占位, 并排时由调用方留出间距; 减少动画时停在初始角度。
+ */
+@Composable
+fun KitOrbit(running: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val c = Aioa.colors
+    val still = LocalReduceMotion.current
+    val turn by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(KIT_ORBIT_MS, easing = LinearEasing)))
+    val angle = if (still) 0f else turn
+    val segs = listOf(c.info, c.chart4, c.chart3)
+    Box(
+        modifier.drawWithContent {
+            drawContent()
+            if (!running) return@drawWithContent
+            val stroke = 2.dp.toPx()
+            val inset = 4.dp.toPx() - stroke / 2
+            val tl = Offset(-inset, -inset)
+            val sz = Size(size.width + inset * 2, size.height + inset * 2)
+            rotate(angle) { segs.forEachIndexed { i, col -> drawArc(col, KIT_ORBIT_TOP + KIT_ORBIT_ARC * i, KIT_ORBIT_ARC, false, tl, sz, style = Stroke(stroke)) } }
+        },
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }

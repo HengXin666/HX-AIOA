@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                             Shell(chat, { settings }, actions, prefs, { next ->
                                 prefs = next
                                 AppearanceStore.save(this@MainActivity, next)
-                            }, ::showHistory)
+                            })
                         }
                         LaunchedEffect(chat.configured, chat.online) { if (chat.configured && chat.online) guide = guide.onOnline() }
                         if (guide.open && chat.configured && notes == null) PushGuideHost(actions, ::closeGuide)
@@ -207,10 +207,6 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else openNotificationSettings()
     }
 
-    private fun showHistory() {
-        notes = ReleaseNotes.history(this).take(HISTORY_SHOWN)
-    }
-
     private fun closeNotes() {
         notes = null
         val context = applicationContext
@@ -265,7 +261,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val SCHEME_PACKAGE = "package"
-        const val HISTORY_SHOWN = 5
         const val MIUI_POWER_PKG = "com.miui.powerkeeper"
         const val MIUI_POWER_ACTIVITY = "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
         const val MIUI_SECURITY_PKG = "com.miui.securitycenter"

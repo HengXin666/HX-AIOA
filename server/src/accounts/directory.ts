@@ -2,15 +2,22 @@ import type { AuditEntry, DeviceInput, DeviceSession, GroupInfo, InviteInfo, Rol
 import { randomId, sha256 } from "../auth";
 import { DEVICE_UNNAMED, GROUP_ID_PREFIX, INVITE_ID_PREFIX, PLATFORM_UNKNOWN, REFRESH_TTL_MS, SESSION_ID_PREFIX, USER_ID_PREFIX } from "./constants";
 
-type UserRow = { id: string; body: string; pass: string };
+type UserRow = { id: string; name: string; body: string; pass: string };
 type SessionRow = { id: string; user: string; name: string; platform: string; created: number; seen: number; expires: number };
 type BodyRow = { id: string; body: string };
 type AuditRow = { id: number; ts: number; actor: string; action: string; target: string; detail: string | null };
 
 const SESSION_COLS = "id, user, name, platform, created, seen, expires";
 
+const parse = (r: UserRow) => JSON.parse(r.body) as UserPublic;
+// 同 SQLite 的 lower(): 只折叠 ASCII 字母
+const lower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
 // 账号目录, 只存在于主 Hub; 子号的收件箱等数据在各自的 DO 里, 这里不碰
 export class Directory {
+  // 用户表的内存副本 (#1174): 只有几行, 只有这个类写; 唤醒后第一次读时读全表, 自己写完就作废。每次返回新解析的对象, 调用方改了也不影响副本
+  private rows: UserRow[] | null = null;
+
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS acct_user (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, body TEXT NOT NULL, pass TEXT NOT NULL)");
     sql.exec(
@@ -29,45 +36,56 @@ export class Directory {
     return this.users().find((u) => u.role === "owner") ?? null;
   }
 
+  private all(): UserRow[] {
+    this.rows ??= this.sql.exec<UserRow>("SELECT id, name, body, pass FROM acct_user ORDER BY rowid").toArray();
+    return this.rows;
+  }
+
   createUser(name: string, display: string, role: Role, status: UserStatus, pass: string): UserPublic {
     const user: UserPublic = { id: randomId(USER_ID_PREFIX, 5), name, display, role, status, created: Date.now() };
+    this.rows = null;
     this.sql.exec("INSERT INTO acct_user (id, name, body, pass) VALUES (?, ?, ?, ?)", user.id, name, JSON.stringify(user), pass);
     return user;
   }
 
   user(id: string): UserPublic | null {
-    const row = this.sql.exec<UserRow>("SELECT id, body, pass FROM acct_user WHERE id = ?", id).toArray()[0];
-    return row ? (JSON.parse(row.body) as UserPublic) : null;
+    const row = this.all().find((r) => r.id === id);
+    return row ? parse(row) : null;
   }
 
   // 用户 id 或用户名都可以
   find(ref: string): UserPublic | null {
-    const row = this.sql.exec<UserRow>("SELECT id, body, pass FROM acct_user WHERE id = ? OR lower(name) = lower(?)", ref, ref).toArray()[0];
-    return row ? (JSON.parse(row.body) as UserPublic) : null;
+    const low = lower(ref);
+    const row = this.all().find((r) => r.id === ref || lower(r.name) === low);
+    return row ? parse(row) : null;
   }
 
   withPass(name: string): { user: UserPublic; pass: string } | null {
-    const row = this.sql.exec<UserRow>("SELECT id, body, pass FROM acct_user WHERE lower(name) = lower(?)", name).toArray()[0];
-    return row ? { user: JSON.parse(row.body) as UserPublic, pass: row.pass } : null;
+    const low = lower(name);
+    const row = this.all().find((r) => lower(r.name) === low);
+    return row ? { user: parse(row), pass: row.pass } : null;
   }
 
   passOf(id: string): string | null {
-    return this.sql.exec<UserRow>("SELECT id, body, pass FROM acct_user WHERE id = ?", id).toArray()[0]?.pass ?? null;
+    return this.all().find((r) => r.id === id)?.pass ?? null;
   }
 
   users(): UserPublic[] {
-    return this.sql.exec<UserRow>("SELECT id, body, pass FROM acct_user ORDER BY rowid").toArray().map((r) => JSON.parse(r.body) as UserPublic);
+    return this.all().map(parse);
   }
 
   saveUser(user: UserPublic): void {
+    this.rows = null;
     this.sql.exec("UPDATE acct_user SET body = ? WHERE id = ?", JSON.stringify(user), user.id);
   }
 
   setPass(id: string, pass: string): void {
+    this.rows = null;
     this.sql.exec("UPDATE acct_user SET pass = ? WHERE id = ?", pass, id);
   }
 
   deleteUser(id: string): void {
+    this.rows = null;
     this.sql.exec("DELETE FROM acct_user WHERE id = ?", id);
     this.sql.exec("DELETE FROM acct_session WHERE user = ?", id);
     // #189: 账号删了, 它存的第三方令牌一起删 (表由 GitHub 插件建, 没建过就跳过)

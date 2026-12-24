@@ -115,8 +115,8 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
   const openEvent = (it: CollabItem) => {
     const hit = att.items.find((x) => x.ev.id === it.id);
     seen.mark([...(hit?.ids ?? []), it.id]);
-    // 地址在行的 href 上 (中键新标签页, #856); 这里只做左键在本页打开前的事: 记已读, 切到会话所在项目, 收起浮层
-    if (it.channel) pageAlert.open(it.channel);
+    // 地址在行的 href 上 (中键新标签页, #856); 这里只做左键在本页打开前的事: 记已读, 去会话时先切到它所在项目, 收起浮层
+    if (it.channel && it.go === "chat") pageAlert.open(it.channel);
     done();
   };
   const row = (it: CollabItem) => {
@@ -132,6 +132,11 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
           media={<ListChecks />}
           icon
           value={ago(it.ts)}
+          href={it.href}
+          onOpen={() => {
+            if (it.channel) pageAlert.open(it.channel);
+            done();
+          }}
           actions={
             sent ? (
               <span className="text-xs text-muted-foreground">已提交</span>
@@ -161,7 +166,8 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
         media={chat ? <AtSign /> : <BellRing />}
         icon
         value={ago(it.ts)}
-        href={it.channel ? link("chat", it.channel) : chat ? undefined : link("overview")}
+        href={it.href || undefined}
+        external={it.open?.to === "url"}
         onOpen={() => {
           if (!chat) return openEvent(it);
           if (it.channel) pageAlert.open(it.channel);

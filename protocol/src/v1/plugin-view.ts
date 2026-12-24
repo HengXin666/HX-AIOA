@@ -100,7 +100,8 @@ export type ViewNode =
   | { t: "link"; label: string; url: string }
   | { t: "actions"; items: ViewAction[] }
   // auto: 改一个字段就用第一个动作提交; 打字的字段 (text, textarea) 停顿 VIEW_AUTO_DEBOUNCE_MS 才提交 (#932 搜索框)
-  | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean }
+  // 1.8 (#1160): quick 是 NextTodo 的快速添加栏: 只一个文字字段, 胶囊输入框钉在所在页底部, 回车用第一个动作提交并清空, 不画标签与按钮
+  | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean; quick?: boolean }
   | { t: "banner"; text: string; tone: ViewTone; title?: string; action?: ViewAction }
   | { t: "empty"; text: string; tone?: ViewTone }
   // 1.1: 标签页 (页内导航), 每页一串节点; 选中哪页由客户端记
@@ -378,6 +379,7 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
     case "form":
       if (typeof n.id !== "string" || !NAME_RE.test(n.id) || !Array.isArray(n.fields) || n.fields.length > MAX_VIEW_ARGS || !Array.isArray(n.actions) || !n.actions.length) return fail(c, at, "form 要有 id, fields 与至少一个动作");
       n.fields.forEach((f, i) => field(c, `${at}.fields[${i}]`, f));
+      if (n.quick !== undefined && (typeof n.quick !== "boolean" || (n.quick && (n.auto || n.fields.length !== 1 || !isObj(n.fields[0]) || n.fields[0].type !== "text")))) fail(c, at, "quick 表单只能有一个 text 字段, 不能同时 auto");
       return n.actions.forEach((a, i) => action(c, `${at}.actions[${i}]`, a));
     case "banner":
       if (!text(n.text) || !has(VIEW_TONES, n.tone) || !text(n.title, true)) fail(c, at, "banner 要有 text 与 tone");
