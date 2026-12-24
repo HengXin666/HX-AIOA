@@ -127,8 +127,11 @@ export class EventStore {
     this.held.delete(ev.id);
     if (cardState(ev) === "going") this.wrote.set(ev.id, now);
     else this.wrote.delete(ev.id);
-    for (const r of this.sql.exec<{ topic: number | null }>("DELETE FROM ev WHERE id = ? RETURNING topic", ev.id).toArray()) this.staleTopic(r.topic);
-    this.staleTopic(ev.topic);
+    const old = this.sql.exec<{ topic: number | null }>("DELETE FROM ev WHERE id = ? RETURNING topic", ev.id).toArray();
+    for (const r of old) this.staleTopic(r.topic);
+    // 新消息进议题 (#1334): 记住的汇总原地加一条, 不作废重扫整个议题; 覆盖旧消息或撤回的照旧作废
+    const bump = !old.length && !ev.deleted;
+    if (!bump) this.staleTopic(ev.topic);
     const row = this.sql
       .exec<{ seq: number }>(
         "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
@@ -144,6 +147,7 @@ export class EventStore {
       )
       .one();
     const saved = { ...ev, seq: row.seq };
+    if (bump) this.bumpTopic(saved);
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
       next.push(saved);
@@ -209,6 +213,20 @@ export class EventStore {
       .exec<TopicStatRow>(`SELECT NULL AS topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, 0 AS n, 0 AS last, seq AS first, ${MENTIONED} AS mine FROM ev WHERE seq IN (SELECT value FROM json_each(?)) AND gone IS NULL`, m, JSON.stringify(collected))
       .toArray();
     return [...own, ...col];
+  }
+
+  /** 同 topicStats 那条 SQL 对一条新消息的结果 (#1334): (议题, 发送者) 行条数 +1, 最新时间取大, mine 按提及列表文本找带引号的 mention; 没这行就新加一行。 */
+  private bumpTopic(ev: Envelope): void {
+    const per = ev.topic == null ? undefined : this.stats.get(ev.topic);
+    if (!per) return;
+    const who = ev.by ?? ev.source?.id ?? null;
+    const said = ev.mentions == null ? "" : JSON.stringify(ev.mentions);
+    for (const [mk, rows] of per) {
+      const mine = mk === "" ? null : said.includes(JSON.stringify(mk)) ? 1 : 0;
+      const r = rows.find((x) => x.who === who);
+      if (!r) rows.push({ topic: ev.topic!, who: who as string, name: ev.source?.name ?? null, type: ev.source?.type ?? null, n: 1, last: ev.ts, first: ev.seq, mine });
+      else Object.assign(r, { n: r.n + 1, last: Math.max(r.last, ev.ts), ...(mine === null ? {} : { mine: Math.max(r.mine ?? 0, mine) }) });
+    }
   }
 
   private staleTopic(topic: number | null | undefined): void {
