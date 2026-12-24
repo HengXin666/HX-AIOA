@@ -13,7 +13,7 @@ import { ctxSource } from "./mention";
 import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
-import { boardFollow } from "./board";
+import { boardFollow, boardReconcile } from "./board";
 
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 去重键 rcpt:<状态>:<seq>, 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一条已完成
 export const RECEIPT_KEY = "rcpt:";
@@ -98,6 +98,8 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "");
     // 看板跟着真实执行状态 (#1266): 它名下进行中的活改挂起写原因, 不等派活方手改
     const board = g ? await boardFollow(core, g, state, failWhy, now).catch((e: unknown) => (console.warn("看板跟随回合失败:", e), [] as string[])) : [];
+    // 顺手对账颁发人看板上别人的存量假在做 (#16307); 不进这条回执
+    if (g) await boardReconcile(core, g.uid, now).catch((e: unknown) => console.warn("看板存量对账失败:", e));
     const ref = core.store.bySeq(b.seq);
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);

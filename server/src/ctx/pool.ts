@@ -8,10 +8,10 @@ const BRIDGE_KIND = "cloud-user";
 const GATEWAY_BUSY = "busy";
 const keyOf = (gateway: string, agentId: string) => `${gateway}\u0000${agentId}`;
 type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
-type Live = { g: CtxGrant; b: CtxAgentBridge };
+export type Live = { g: CtxGrant; b: CtxAgentBridge };
 
 /** 颁发人没过期的桥接令牌连同状态; 一条 bridgeLatestMany 取完最近一回合。 */
-function liveBridges(core: Core, uid: string, now: number): Live[] {
+export function liveBridges(core: Core, uid: string, now: number): Live[] {
   const mine = core.ctx.store.grants(uid).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.expires > now && g.scope.kind === "room");
   if (!mine.length) return [];
   const last = core.ctx.store.bridgeLatestMany(mine.map((g) => g.id));
