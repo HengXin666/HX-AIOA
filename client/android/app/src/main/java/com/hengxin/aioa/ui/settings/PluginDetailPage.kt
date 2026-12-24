@@ -43,8 +43,7 @@ private const val META_SP = 12
 private const val BODY_SP = 13
 private val README_MAX = 4000.dp
 private val HEAD_ICON = 56.dp
-// 服务端返回新 id (旧 id gh / todo 只作路径别名)
-private const val GH_ID = "hengxin666.gh"
+// 服务端返回新 id (旧 id todo 只作路径别名)
 private const val TODO_ID = "hengxin666.todo"
 
 /** 插件详情: 介绍 (Markdown 或沙箱 HTML), 安装 / 卸载; 刚装完只给一句话接入与复制。 */
@@ -177,8 +176,6 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
             // 界面诊断 (#214): 主账号看本插件界面最近的校验错误与写法告警, 没有就不显示
             ViewDiagFold(id)
         }
-        // GitHub 授权没有 Agent: 启用后在这里授权
-        if (id == GH_ID && d.enabled) GhSection()
         if (installed != null && id == TODO_ID && installed.channel.isNotEmpty()) TodoExtSection(installed.channel)
         ListGroup {
             Column(Modifier.padding(16.dp)) {

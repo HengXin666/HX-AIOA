@@ -2,7 +2,7 @@
   "id": "hengxin666.gh",
   "name": "GitHub 授权",
   "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "icon": "github",
   "iconImage": "assets/icon.png",
   "category": [
@@ -28,8 +28,8 @@
   },
   "engines": {
     "aioa": "^2",
-    "android": ">=110",
-    "web": ">=136"
+    "android": ">=201",
+    "web": ">=258"
   },
   "clients": [
     "android",
@@ -50,6 +50,22 @@
     "requestsPerDay": 100
   },
   "contributes": {
+    "views": [
+      {
+        "id": "hengxin666.gh.auth",
+        "title": "GitHub 授权"
+      }
+    ],
+    "mounts": [
+      {
+        "id": "hengxin666.gh.detail",
+        "slot": "plugin.detail",
+        "view": "hengxin666.gh.auth",
+        "title": "GitHub 授权",
+        "icon": "github",
+        "summary": "账号, 仓库范围, 能用它的云 Agent"
+      }
+    ],
     "actions": [
       {
         "id": "hengxin666.gh.issues",
