@@ -39,6 +39,8 @@ export const GH_PROVISION_ASPECTS: GrantAdvices<GhHub> = {
     const out = await next();
     const { grant, req } = jp.input;
     if (!req.repo) return out;
-    return { ...out, steps: [...out.steps, await allowRepo(ctx.core() as Core, hub, grant.uid, req.repo, !!req.check)] };
+    // 前面的工作区与映射已写下; GitHub 这项出错只标 ✗ 带原因, 不让整次开通报错留下半截 (#1212)
+    const gh = await allowRepo(ctx.core() as Core, hub, grant.uid, req.repo, !!req.check).catch((e: unknown) => step(false, `读 GitHub 失败: ${e instanceof Error ? e.message : String(e)}; 重跑开通会再试`));
+    return { ...out, steps: [...out.steps, gh] };
   },
 };

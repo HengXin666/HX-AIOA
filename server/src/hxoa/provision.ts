@@ -59,22 +59,35 @@ function projectScope(core: Core, g: CtxGrant, ask: string): MappingScope {
   return scope;
 }
 
-/** 把新工作区并进项目映射: 已有映射追加绑定 (同一主人才行), 没有就建; 同 PUT /mapping 的推送登记与继承仓库重算。 */
-async function joinMapping(core: Core, hub: HxoaHub, owner: string, scope: MappingScope, bind: WsBind, base: string): Promise<string> {
+/**
+ * 把新工作区并进项目映射: 已有映射追加绑定 (同一主人才行), 没有就建; 同 PUT /mapping 的推送登记与继承仓库重算。
+ * 同一台上同名或同逻辑键、但工作区已经不在那台的旧绑定 (上次开到一半或清理后留下的) 换成这次的, 不留指向没了的工作区的错映射;
+ * 同一工作区的绑定仓库或名字变了也照这次的改。
+ */
+async function joinMapping(core: Core, hub: HxoaHub, owner: string, scope: MappingScope, bind: WsBind, base: string, live: ReadonlySet<string>): Promise<string> {
   const old = hub.mappings.get(scope);
   if (old && old.owner !== owner) throw conflict("这个项目的工作区映射是别人建的, 只能由他加");
-  if (old?.binds.some((b) => b.key === bind.key || (b.conn === bind.conn && b.ws === bind.ws))) return "已在项目映射里";
-  if ((old?.binds.length ?? 0) >= MAPPING_BINDS_MAX) throw conflict(`项目映射最多 ${MAPPING_BINDS_MAX} 个工作区`);
-  const mapping: Mapping = withBinds({ id: randomId(MAPPING_ID_PREFIX), scope, owner, created: Date.now() }, [...(old?.binds ?? []), bind]);
+  const stale = (b: WsBind) => b.conn === bind.conn && b.ws !== bind.ws && !live.has(b.ws) && (b.key === bind.key || lower(b.name ?? "") === lower(bind.name ?? ""));
+  const same = (b: WsBind) => b.conn === bind.conn && b.ws === bind.ws;
+  const prev = old?.binds ?? [];
+  const hit = prev.find(same);
+  const dropped = prev.filter(stale).length;
+  if (hit && !dropped && hit.key === bind.key && hit.remote === bind.remote && hit.name === bind.name) return "已在项目映射里";
+  if (!hit && !dropped && prev.some((b) => b.key === bind.key)) throw conflict(`项目映射里已有同一仓库的另一个工作区, 不重复加; 请接入人在映射里看一下`);
+  const binds = [...prev.filter((b) => !stale(b) && !same(b)), bind];
+  if (binds.length > MAPPING_BINDS_MAX) throw conflict(`项目映射最多 ${MAPPING_BINDS_MAX} 个工作区`);
+  const mapping: Mapping = withBinds({ id: randomId(MAPPING_ID_PREFIX), scope, owner, created: Date.now() }, binds);
   if (old) hub.status.drop(old);
   hub.mappings.put(mapping);
   await ensurePush(hub, owner, bind.conn, base, mapping.created, true);
   if (old) await dropPush(hub, old);
   await refreshScope(core, scope);
-  return old ? `已加进项目映射 (共 ${mapping.binds.length} 个工作区)` : "已建项目映射";
+  const fixed = dropped ? `, 换掉 ${dropped} 个指向已不在的工作区的旧绑定` : hit ? ", 更新了它的绑定" : "";
+  return (old ? `已加进项目映射 (共 ${mapping.binds.length} 个工作区)` : "已建项目映射") + fixed;
 }
 
-type Made = { conn: string; ws: string; host: string; path: string; key: string; existed: boolean; reused?: boolean };
+type Made = { conn: string; ws: string; host: string; path: string; key: string; existed: boolean; reused?: boolean; live: Set<string> };
+type Seen = { workspaces: { id: string; name: string; path: string }[]; beat?: boolean };
 
 // 开通自己建的目录与工作区记一笔 (按接入): 同名重跑认得出是自己上次的半成品, 接着配齐; 没记过的别人的东西照旧不收编
 const madeDir = (conn: string, path: string) => `prov:dir:${conn}:${path}`;
@@ -85,12 +98,17 @@ function childPath(parent: string, dir: string): string {
   return parent.endsWith(sep) ? parent + dir : parent + sep + dir;
 }
 
-/** 读那台的真状态: 开通是主动等的操作, 等够 timing.provisionMs; 连不上或 hxoad 报错才算开不了, 原因原样带上。 */
-async function stateFor(hub: HxoaHub, uid: string, conn: string, host: string, name: string) {
+/**
+ * 读那台的真状态: 开通是主动等的操作, 等够 timing.provisionMs (check 只等 timing.stateMs)。
+ * 读不到但推送心跳新鲜 (#1212 线上: vps 心跳在, 状态读得慢) 就按心跳报的工作区接着开, 不判离线; 都没有才 409, 原因原样带上。
+ */
+async function stateFor(hub: HxoaHub, uid: string, conn: string, host: string, name: string, ms: number): Promise<Seen> {
   try {
-    return await hub.of(uid).state(conn, timing.provisionMs);
+    return await hub.of(uid).state(conn, ms);
   } catch (e) {
-    throw conflict(`「${name}」所在的 ${host} 现在连不上, 等它上线再开 (${e instanceof Error ? e.message : String(e)})`);
+    const beat = hub.live.beatList(conn, Date.now());
+    if (beat) return { workspaces: beat.map((w) => ({ ...w, path: "" })), beat: true };
+    throw conflict(`「${name}」所在的 ${host} 现在连不上, 推送心跳也没有, 等它上线再开 (${e instanceof Error ? e.message : String(e)})`);
   }
 }
 
@@ -112,7 +130,9 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
   if (!svc.conns().some((r) => r.id === conn && r.kind === HXOA_KIND_ADMIN)) throw bad(`「${near.name}」所在的机器不是接入人自己的, 只能建在他的机器上`);
   const host = near.pick.host;
   // 不看列表里的在线标记 (读状态 6 秒超时就标离线): 直接等真状态, 读到就是在线 (#1212 线上: vps 心跳在却被挡)
-  const state = await stateFor(hub, g.uid, conn, host, near.name);
+  const state = await stateFor(hub, g.uid, conn, host, near.name, req.check ? timing.stateMs : timing.provisionMs);
+  const parent = hxoaParentDir(near.pick.path);
+  const live = new Set(state.workspaces.map((w) => w.id));
   const key = req.repo ? (hxoaRemoteKey(repoUrl(req.repo)) ?? "") : "";
   const same = state.workspaces.find((w) => lower(w.name) === lower(req.name));
   if (same) {
@@ -121,10 +141,9 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
       hub.grantWs.rows(g.id).some((r) => r.conn === conn && r.ws === same.id) ||
       usable.some((w) => w.candidates.some((c) => c.conn === conn && c.ws === same.id));
     if (!mine) throw conflict(`${host} 上已有叫 ${req.name} 的工作区, 不收编; 换个名字, 或请接入人勾给你`);
-    return { conn, ws: same.id, host, path: same.path, key: key || hxoaWsKey(conn, same), existed: true };
+    return { conn, ws: same.id, host, path: same.path || childPath(parent, req.name), key: key || hxoaWsKey(conn, same), existed: true, live };
   }
   if (req.check) return null;
-  const parent = hxoaParentDir(near.pick.path);
   const remote = req.repo ? `${repoUrl(req.repo)}.git` : "";
   const cmd = hxoaInitRepo(remote || undefined);
   if (!cmd) throw bad(`仓库地址不能交给 git: ${remote}`);
@@ -135,21 +154,23 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
   } catch (e) {
     if (!(e instanceof ApiFail) || !e.message.includes(NAME_TAKEN)) throw e;
     path = childPath(parent, req.name);
-    if (!(await adoptable(hub, g.uid, conn, path, state.workspaces.some((w) => w.path === path)))) throw conflict(`${host} 的 ${parent} 下已有 ${req.name}, 是别人的 git 仓库或别的工作区, 不收编; 换个名字`);
+    if (!(await adoptable(hub, g.uid, conn, path, state.workspaces.some((w) => w.path === path || (state.beat && lower(w.name) === lower(req.name)))))) throw conflict(`${host} 的 ${parent} 下已有 ${req.name}, 是别人的 git 仓库或别的工作区, 不收编; 换个名字`);
     reused = true;
   }
   hub.mappings.flag(madeDir(conn, path));
   // workers 要求工作区是 git 仓库 (#1212 线上实测): 先按非 worker 登记, 建库 (有远端先 clone, 否则 init + 空提交, 已是仓库就跳过), 再开 workers; 失败撤掉登记, 目录留着下次接着用
   const { id } = await svc.materialize(conn, { parent, dir: req.name, name: req.name, remote, workers: true, cmd, path });
   hub.mappings.flag(madeWs(conn, id));
-  return { conn, ws: id, host, path, key: key || hxoaWsKey(conn, { id }), existed: false, ...(reused ? { reused } : {}) };
+  live.add(id);
+  return { conn, ws: id, host, path, key: key || hxoaWsKey(conn, { id }), existed: false, live, ...(reused ? { reused } : {}) };
 }
 
 /** 直授给这把令牌 (#749 切片 2 的同一张表), 勾选人记颁发人。 */
 function grantTo(hub: HxoaHub, g: CtxGrant, m: Made, name: string): boolean {
   const rows = hub.grantWs.rows(g.id);
   if (rows.some((r) => r.conn === m.conn && r.ws === m.ws)) return false;
-  const keep: HxoaGrantWs[] = rows.map(({ key, conn, ws, name: n, host, path }) => ({ key, conn, ws, name: n, host, path }));
+  // 同逻辑键的旧直授 (上次开通的工作区已被清掉) 换成这次的, 一把令牌一个键只授一个
+  const keep: HxoaGrantWs[] = rows.filter((r) => r.key !== m.key).map(({ key, conn, ws, name: n, host, path }) => ({ key, conn, ws, name: n, host, path }));
   hub.grantWs.set(g.id, g.uid, [...keep, { key: m.key, conn: m.conn, ws: m.ws, name, host: m.host, path: m.path }]);
   return true;
 }
@@ -167,7 +188,37 @@ function serial<T>(k: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export function provisionOn(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }): Promise<Omit<CtxProvisioned, "name">> {
+  // check 只读不写, 不排在正在建库 (clone 可能几分钟) 的那次后面, 也不等慢机器 (#1212 线上: check 超时)
+  if (x.req.check) return checkOnce(core, hub, x);
   return serial(`${x.grant.uid}\n${lower(x.req.name)}`, () => provisionOnce(core, hub, x));
+}
+
+/** 只核验: 读状态只等 timing.stateMs, 连不上也回各项 ✗ 和原因, 不抛 409。 */
+async function checkOnce(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }): Promise<Omit<CtxProvisioned, "name">> {
+  const { grant: g, req } = x;
+  const list = await listFor(core, hub, { grant: g, token: x.token });
+  const already = list.workspaces.find((w) => lower(w.name) === lower(req.name));
+  const near = already ?? nearOf(list.workspaces, req.near);
+  let made: Made | null;
+  try {
+    made = await makeWorkspace(hub, g, req, near, list.workspaces);
+  } catch (e) {
+    if (!(e instanceof ApiFail) || e.status !== 409) throw e;
+    return { steps: [step("workspace", false, e.message)] };
+  }
+  if (!made) return { steps: [step("workspace", false, `还没开通: ${near.pick.host} 上没有 ${req.name}`)] };
+  const steps: CtxProvisionStep[] = [step("workspace", true, `已有 ${made.host}:${made.path}`)];
+  const granted = !!already || hub.grantWs.rows(g.id).some((r) => r.conn === made.conn && r.ws === made.ws);
+  steps.push(step("grant", granted, granted ? "你能用它" : "没授给你"));
+  if (req.project) {
+    const m = hub.mappings.get(projectScope(core, g, req.project));
+    const mine = m?.binds.filter((b) => b.conn === made.conn && (b.ws === made.ws || lower(b.name ?? "") === lower(req.name))) ?? [];
+    const ok = mine.length === 1 && mine[0]!.ws === made.ws;
+    steps.push(step("mapping", ok, ok ? "在项目映射里" : mine.length ? "项目映射里有指向别的工作区的同名绑定, 重跑开通会换掉" : "不在项目映射里"));
+  }
+  const item = list.workspaces.find((w) => w.key === made.key || w.candidates.some((c) => c.conn === made.conn && c.ws === made.ws));
+  steps.push(step("login", !!item?.login, item?.login ? `HXOA_PROFILE=${item.profile} ${item.login}` : "列表里还没有它的登录"));
+  return { host: made.host, path: made.path, key: made.key, steps };
 }
 
 async function provisionOnce(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }): Promise<Omit<CtxProvisioned, "name">> {
@@ -178,21 +229,18 @@ async function provisionOnce(core: Core, hub: HxoaHub, x: { grant: CtxGrant; tok
   const made = await makeWorkspace(hub, g, req, near, before.workspaces);
   if (!made) return { steps: [step("workspace", false, `还没开通: ${near.pick.host} 上没有 ${req.name}`)] };
   const steps: CtxProvisionStep[] = [step("workspace", true, `${made.existed ? "已有" : made.reused ? "接着上次留下的目录建好" : "已建"} ${made.host}:${made.path}`)];
-  if (!req.check) grantTo(hub, g, made, req.name);
+  grantTo(hub, g, made, req.name);
   const granted = !!already || hub.grantWs.rows(g.id).some((r) => r.conn === made.conn && r.ws === made.ws);
   steps.push(step("grant", granted, granted ? "你能用它 (直授的接入人随时可在 \"这个 Agent 能用的工作区\" 取消)" : "没授给你"));
   if (req.project) {
     const scope = projectScope(core, g, req.project);
     const bind: WsBind = { conn: made.conn, ws: made.ws, name: req.name, path: made.path, host: made.host, key: made.key, ...(req.repo ? { remote: repoUrl(req.repo) } : {}) };
-    if (req.check) {
-      const m = hub.mappings.get(scope);
-      const ok = !!m?.binds.some((b) => b.conn === made.conn && b.ws === made.ws);
-      steps.push(step("mapping", ok, ok ? "在项目映射里" : "不在项目映射里"));
-    } else steps.push(step("mapping", true, await joinMapping(core, hub, g.uid, scope, bind, x.base)));
+    steps.push(step("mapping", true, await joinMapping(core, hub, g.uid, scope, bind, x.base, made.live)));
   }
-  const after = await listFor(core, hub, { grant: g, token: x.token, stateMs: timing.provisionMs });
+  // 前几项已写下, 最后读列表失败不该整体报错 (报错会让人以为没开成又重跑): 如实标登录这一项
+  const after = await listFor(core, hub, { grant: g, token: x.token, stateMs: timing.provisionMs }).catch((e: unknown) => ({ workspaces: [] as AgentWsItem[], granted: true, why: e instanceof Error ? e.message : String(e) }));
   const item = after.workspaces.find((w) => w.key === made.key || w.candidates.some((c) => c.conn === made.conn && c.ws === made.ws));
-  steps.push(step("login", !!item?.login, item?.login ? `HXOA_PROFILE=${item.profile} ${item.login}` : after.granted ? "列表里还没有它, 稍后 hxaioa workspaces 再看" : "这把令牌接入时没选同时接入工作区, 只列不给登录; 请接入人重接时勾上"));
+  steps.push(step("login", !!item?.login, item?.login ? `HXOA_PROFILE=${item.profile} ${item.login}` : "why" in after ? `读列表失败 (${after.why}), 稍后 hxaioa workspaces 再看` : after.granted ? "列表里还没有它, 稍后 hxaioa workspaces 再看" : "这把令牌接入时没选同时接入工作区, 只列不给登录; 请接入人重接时勾上"));
   return { host: made.host, path: made.path, key: made.key, steps };
 }
 

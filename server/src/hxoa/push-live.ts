@@ -68,6 +68,12 @@ export class PushLive {
     return this.conns.get(conn)!.beat.workspaces.map((w) => w.id);
   }
 
+  /** 心跳新鲜时它报的工作区 (id 与名字); 开通读不到真状态时拿它判同名 (#1212)。 */
+  beatList(conn: string, now: number): { id: string; name: string }[] | null {
+    if (this.presence(conn, now) !== "online") return null;
+    return this.conns.get(conn)!.beat.workspaces.map((w) => ({ id: w.id, name: w.name }));
+  }
+
   beatAt(conn: string): number | undefined {
     return this.conns.get(conn)?.beatAt;
   }
