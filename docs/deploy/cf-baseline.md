@@ -294,4 +294,6 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 
 剩余 (后续单): 盯梢闹钟定时 KV 每次轮询 2 行 (唤醒盯梢只能靠它, 搬走要 VPS 侧定时器); cloud-agent sent / delivery / hook_last 约 1,000-1,600; 看板对账 ≤300 (数据在核心 `pdata`, 应回 todo 插件后端); 额度越线状态 <10 (借用核心 `agent_memory`)。HxoaWatcher 轮询本身不写库 (只在清单或断线状态变时写键 `s`, <20/天)。逐点位清单见 #1350 评论。
 
+主人定 (2026-12-25 验收): (1) 只有动态开张的卡接上第一段正文照开张落库, 换新序号并推送 (实时看得到比省这次写重要): 每个这样的回合多一次 `put` (DELETE + INSERT 两条语句, 连索引约 12 行), 100 回合全是这种时约 1,200 行/天, 实际只算回调前先因动态开张的回合; (2) 人中途补充的 @ 每条 1 行原地 UPDATE (`durable`), 按每天 100 条估约 100 行/天; (3) `ctx/bridge-mem.ts` 与 `ctx/turn-rebuild.ts` 先登记写死带理由, 后续插件化再收。
+
 部署后验证: 隔一小时跑 `hxaioa ctx cf`, 小时桶里 `alarm card` 入口写行归零, `alarm cloud-agent:follow` 只剩非桥接发送, `UPDATE ctx_bridge SET live` 不再出现。

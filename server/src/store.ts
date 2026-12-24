@@ -111,6 +111,8 @@ export class EventStore {
   hold(ev: Envelope, prev: Envelope | null): Envelope | null {
     if (!prev || prev.id !== ev.id || cardState(prev) !== "going" || cardState(ev) !== "going" || prev.deleted || ev.deleted) return null;
     if (groupOf(prev) !== groupOf(ev) || prev.topic !== ev.topic) return null;
+    // 只有动态开张的卡接上第一段正文 (#1350 主人定): 照开张落库换新序号并推送, 实时看得到比省这一次写重要
+    if (!cardParts(prev) && cardParts(ev)) return null;
     const live = { ...ev, seq: prev.seq };
     this.held.set(ev.id, live);
     return live;
@@ -377,6 +379,11 @@ export function groupOf(ev: Envelope): string | null {
 
 function cardState(ev: Envelope): unknown {
   return ev.kind === "event" ? (ev.data as { card?: { state?: unknown } }).card?.state : undefined;
+}
+
+function cardParts(ev: Envelope): number {
+  const parts = ev.kind === "event" ? (ev.data as { card?: { parts?: unknown } }).card?.parts : undefined;
+  return Array.isArray(parts) ? parts.length : 0;
 }
 
 function strip(ev: Envelope): string {
