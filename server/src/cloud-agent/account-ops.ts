@@ -1,4 +1,5 @@
 import type { CloudAccount, CloudAccountList, CloudAccountQuota, CloudAgentAgentPatch, CloudAgentProject, CloudAgentStopped, CloudProxy, CloudProxyRotated } from "@hx-aioa/protocol";
+import { noteStopped } from "./bridge-runs";
 import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
 import { retryStale, withBase } from "./meta-rev";
@@ -59,6 +60,8 @@ export async function stopProject(svc: CloudAgentService, id: string, accountId:
     throw e;
   }
   for (const r of svc.runs(id, now)) if (r.status === "running" && r.accountId === accountId && r.projectId === projectId) svc.finishRun(id, r.messageId, "interrupted", STOPPED, undefined, now);
+  // 桥接转发不在发送表 (#1360): 记下停的时刻, 之前发出的不再算在跑
+  noteStopped(svc.uid, id, accountId, projectId, now);
   return { ok: true };
 }
 

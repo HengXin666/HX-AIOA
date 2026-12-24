@@ -47,6 +47,7 @@ import {
   parseCloudAgentText,
   parseCloudAgentWorkspacePatch,
 } from "@hx-aioa/protocol";
+import { withBridged } from "./bridge-runs";
 import { baseOf } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, DELETE, ERR_FORBIDDEN, GET, PATCH, POST } from "../constants";
 import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
@@ -153,7 +154,8 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     await svc.ensureNotify(baseOf(c.url));
     return json({ ...added, notify: svc.notifyState(added.id) });
   }),
-  r(GET, PATH_CLOUD_AGENT_RUNS, (c) => json({ runs: svcOf(c).runs(gw(c)) })),
+  // 桥接转发不在发送表 (#1360): 列表并上同窗口的 ctx_bridge 行
+  r(GET, PATH_CLOUD_AGENT_RUNS, (c) => json({ runs: withBridged(c.core, svcOf(c), gw(c)) })),
   r(GET, PATH_CLOUD_AGENT_ACCOUNTS, async (c) => json(await listAccounts(svcOf(c), gw(c)))),
   r(PATCH, PATH_CLOUD_AGENT_ACCOUNT, async (c) => {
     const id = gw(c);

@@ -7,6 +7,7 @@ import { ApiFail } from "../http";
 import { dropBridge, preAcked, preHeard } from "./bridge-watch";
 import type { CloudAgentHub } from "./plugin";
 import { bareId } from "./render";
+import { bridgedSent } from "./bridge-runs";
 import type { CloudAgentService } from "./service";
 import { syncRun } from "./watch";
 
@@ -71,10 +72,10 @@ export async function registerHook(call: Call, url: string, mine: { hookId: stri
   return { hookId, ...(secret ? { secret } : {}), created: false, run };
 }
 
-/** 回调的 replyTo 对上发送登记 (原样找, 找不到去掉来源前缀再找); message.completed 与运行事件同一套。 */
-export function sentFor(svc: CloudAgentService, gateway: string, replyTo: string): Sent | undefined {
+/** 回调的 replyTo 对上发送登记 (原样找, 找不到去掉来源前缀再找); 桥接转发不记发送 (#1360), 回落 ctx_bridge。message.completed 与运行事件同一套。 */
+export function sentFor(svc: CloudAgentService, gateway: string, replyTo: string, core?: Core, scope?: { accountId?: string; projectId?: string }): Sent | undefined {
   if (!replyTo) return undefined;
-  return svc.sentOf(gateway, replyTo) ?? (bareId(replyTo) !== replyTo ? svc.sentOf(gateway, bareId(replyTo)) : undefined);
+  return svc.sentOf(gateway, replyTo) ?? (bareId(replyTo) !== replyTo ? svc.sentOf(gateway, bareId(replyTo)) : undefined) ?? (core ? bridgedSent(core, svc.uid, gateway, replyTo, scope) : undefined);
 }
 
 /** run.started: 等回调中的桥接转发推 delivered (via run) 并在回合卡写 "上游已开始", 记下已推 (首条回复不再推); 撤掉 unacked 那次唤醒。 */
@@ -109,12 +110,11 @@ async function failed(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   }
   if (hub.bridges && hub.ctx) await dropBridge(hub.bridges, hub.ctx, gateway, mid);
   await syncRun(svc, core, sent, late ? { hook: { status: "done" } } : { hook: { status: "error", error: out.text }, list: [] }, now);
-  svc.markHook(gateway, late ? "done" : "error", now);
 }
 
-/** 运行事件的回调入口 (验签与去重同 message.completed): 对不上发送登记的忽略。run.started 不记最近一次回调 (省一次行写)。 */
+/** 运行事件的回调入口 (验签与去重同 message.completed): 对不上发送登记的忽略。最近一次回调不记库 (#1360, 网关自己记)。 */
 export async function runEvent(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: RunBody, now: number): Promise<void> {
-  const sent = sentFor(svc, gateway, str(body.replyTo));
+  const sent = sentFor(svc, gateway, str(body.replyTo), core);
   if (!sent) return;
   if (body.type === CLOUD_AGENT_RUN_STARTED) await started(hub, core, gateway, sent.message_id);
   else await failed(svc, hub, core, gateway, body, sent, now);

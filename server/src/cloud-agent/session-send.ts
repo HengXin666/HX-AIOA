@@ -6,6 +6,7 @@ import { ApiFail } from "../http";
 import { createProject, watchAccount } from "./account-ops";
 import { assertNotLocalLocked } from "./workspace";
 import { preWatchBridge } from "./bridge-watch";
+import { notePending } from "./bridge-runs";
 import { recordItems } from "./render";
 import type { CloudAgentHub } from "./plugin";
 
@@ -29,7 +30,9 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     // 本地锁定账号只限桌面本地使用, ctx 发出的 send / bridge / 桥接转发 / 劝导统一在此兜底拦截
     await assertNotLocalLocked(svc, x.gateway, { agentId: x.agentId, ...(x.accountId ? { accountId: x.accountId } : {}) });
     if (!x.accountId) {
-      const r = await svc.send(x.gateway, x.agentId, x.text, undefined, ...withMedia(x.media));
+      // 桥接转发不记发送 (#1360): 回调与忙碌判定回落 ctx_bridge
+      const r = await svc.send(x.gateway, x.agentId, x.text, undefined, ...withMedia(x.media), !x.bridge);
+      if (x.bridge && r.messageId) notePending(x.gateway, r.messageId, { uid: owner, agentId: x.agentId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), text: x.text, at: Date.now() });
       if (r.messageId && hub.bridges && hub.ctx) await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, runEvents: svc.runEvents(x.gateway), ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}) });
       return { ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ...(r.messageId ? { messageId: r.messageId } : {}) };
     }
@@ -38,7 +41,8 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     const projectId = x.projectId ?? (await createProject(svc, x.gateway, x.accountId, x.title, CLOUD_AGENT_NEW_TALK_TIMEOUT_MS)).id;
     if (!projectId) throw new ApiFail(502, CLOUD_AGENT_CODE, ERR_NO_PROJECT);
     const [extra, ms] = withMedia(x.media);
-    const r = await svc.sendToProject(x.gateway, x.accountId, projectId, x.text, extra, fresh ? Math.max(ms ?? 0, CLOUD_AGENT_NEW_TALK_TIMEOUT_MS) : ms);
+    const r = await svc.sendToProject(x.gateway, x.accountId, projectId, x.text, extra, fresh ? Math.max(ms ?? 0, CLOUD_AGENT_NEW_TALK_TIMEOUT_MS) : ms, !x.bridge);
+    if (x.bridge && r.messageId) notePending(x.gateway, r.messageId, { uid: owner, agentId: x.agentId, accountId: x.accountId, projectId, text: x.text, at: Date.now() });
     if (r.messageId && hub.bridges && hub.ctx) {
       // 回调前也看上游动态 (#712): 请网关盯这个对话的实时动态, 再登记看动态的盯梢 (不是桥接的到点自己丢)
       await watchAccount(svc, x.gateway, x.accountId, projectId).catch(() => undefined);

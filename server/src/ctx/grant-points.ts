@@ -37,7 +37,7 @@ export type GrantPoints = {
   "agent.session.reset": { in: { grant: CtxGrant; by: string; base: string; version: number; now: number }; out: AgentSessionReset };
   // 发到云 Agent 网关: uid 是颁发人, 网关要是他的; 有 projectId 发到那个对话, 只有 accountId 先新开对话 (标题 title), 都没有发到 Agent 当前对话
   // media 是随消息带的图片 (#691, base64), 网关不认时忽略, 读不到的已在 text 里留了占位
-  "agent.session.send": { in: { uid: string; gateway: string; agentId: string; accountId?: string; projectId?: string; title: string; text: string; media?: CloudAgentSendMedia[] }; out: { accountId?: string; projectId?: string; messageId?: string } };
+  "agent.session.send": { in: { uid: string; gateway: string; agentId: string; accountId?: string; projectId?: string; title: string; text: string; media?: CloudAgentSendMedia[]; bridge?: boolean }; out: { accountId?: string; projectId?: string; messageId?: string } };
   // 派活闭环 (#612 P11, 设计第 8 节): 群里 @ 外接令牌说 "做 #N"; handled 为假时照普通 @ 送达
   "workspace.dispatch": { in: { grant: CtxGrant; channel: string; seq: number; by: string; issue: number; mode: DispatchMode; text: string; now: number }; out: { handled: boolean } };
   // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上

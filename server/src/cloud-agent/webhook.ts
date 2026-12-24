@@ -1,4 +1,4 @@
-import { CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_STALE_MS, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
@@ -38,6 +38,25 @@ type HookBody = {
   final?: boolean;
 };
 type Obj = Record<string, unknown>;
+
+// 投递去重只在内存 (#1360, 原表 cloud_agent_delivery 每次回调 2 行写): 同一实例里处理中的再投回 409 让网关退避再投, 处理完的直接 200;
+// DO 回收后内存没了, 同一投递再来就再处理一遍, 由处理本身幂等兜住 (桥接看 ctx_bridge 状态, 非桥接看发送行状态, 归档按回复 id 记一次)
+const DELIVERY_MAX = 2048;
+const deliveries = new Map<string, { done: boolean; at: number }>();
+
+function claimDelivery(key: string, now: number): "claimed" | "done" | "busy" {
+  const was = deliveries.get(key);
+  if (was?.done) return "done";
+  if (was && now - was.at < CLOUD_AGENT_HOOK_STALE_MS) return "busy";
+  deliveries.delete(key);
+  deliveries.set(key, { done: false, at: now });
+  // 按插入顺序丢最老的 (网关重试最晚 24 小时, 内存只防同一实例里的重投)
+  while (deliveries.size > DELIVERY_MAX) deliveries.delete(deliveries.keys().next().value!);
+  return "claimed";
+}
+
+/** 单测用: 清掉内存里的投递记录, 相当于 DO 被回收。 */
+export const resetDeliveries = () => deliveries.clear();
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const obj = (v: unknown): Obj | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : null);
@@ -95,6 +114,8 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   if (!accountId || !projectId) return;
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
+  // DO 回收后同一投递再来 (#1360): 这条回复归档过就不再发; 对不上发送行的只靠内存去重
+  if (sent?.messageId && !svc.claimArchive(gateway, sent.messageId, str(body.messageId) || status)) return;
   const text = ok ? await replyText(svc, gateway, sent ?? { messageId: "", agentId: str(body.botId), accountId, projectId, text: "" }, body) : str(body.error) || status;
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
@@ -142,7 +163,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
 
 async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
-  const sent = sentFor(svc, gateway, str(body.replyTo));
+  const sent = sentFor(svc, gateway, str(body.replyTo), core, { accountId: str(body.accountId), projectId: str(body.projectId) });
   if (sent) {
     const hookStatus = status === "error" || status === "interrupted" ? status : "done";
     // 运行中插话: 同一会话更早还在跑的发送被这条取代 (Hark 可能把它们并进同一条回复), 一起落定, 不挂到超时
@@ -162,18 +183,14 @@ async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, g
     if (!bridged) await hub.arm(now);
   }
   // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)
-  if (sent && (await bridge(svc, hub, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) {
-    svc.markHook(gateway, status, now);
-    return;
-  }
+  if (sent && (await bridge(svc, hub, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) return;
+  // 最近一次回调不再记到接入上 (#1360): 网关自己记着, 设置页打开时读
   await archive(svc, core, gateway, body, sent ? { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text } : undefined).catch((e: unknown) => console.warn("云 Agent 回复归档失败:", e));
-  // 事件状态无论有没有对上发送记录都记到接入上, 列表里能看到最近一次回调
-  svc.markHook(gateway, status, now);
 }
 
 /**
  * POST /api/v1/cloud-agent/hook/{id}: 云端回调入口, 不需要 bearer, 但必须验签与防重放。
- * 按 X-Webhook-Delivery 去重; 处理失败就删掉去重记录, 让云端按退避重试。
+ * 按 X-Webhook-Delivery 在内存去重 (#1360); 处理失败就删掉去重记录, 让云端按退避重试。
  */
 export async function handleCloudAgentHook(core: Core, req: Request, gateway: string): Promise<Response> {
   if (!core.l2a.on(CLOUD_AGENT_PLUGIN)) return pluginOff(req);
@@ -194,7 +211,8 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
   if (!signature || !(await signatureOk(signature, target.secrets, `${stamp}.${raw}`))) throw new ApiFail(401, "unauthorized", "回调签名不正确");
   const delivery = req.headers.get(DELIVERY_HEADER);
   if (!delivery) throw new ApiFail(400, "bad_request", "缺少 X-Webhook-Delivery");
-  const claim = svc.claimDelivery(gateway, delivery, now);
+  const key = `${gateway}\n${delivery}`;
+  const claim = claimDelivery(key, now);
   if (claim === "done") return json({ ok: true, duplicate: true });
   // 上一次还在处理: 不报成功, 让网关按退避再投, 免得处理途中断了就再也没人接
   if (claim === "busy") throw new ApiFail(409, "conflict", "这次回调还在处理");
@@ -209,10 +227,10 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
     if (!body) throw new ApiFail(400, "bad_request", "回调请求体不是 JSON 对象");
     if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(svc, hub, core, gateway, body, now);
     else if (body.type === CLOUD_AGENT_RUN_STARTED || body.type === CLOUD_AGENT_RUN_FAILED) await runEvent(svc, hub, core, gateway, body, now);
-    svc.finishDelivery(gateway, delivery);
+    deliveries.set(key, { done: true, at: now });
     return json({ ok: true });
   } catch (e) {
-    svc.releaseDelivery(gateway, delivery);
+    deliveries.delete(key);
     throw e;
   }
 }

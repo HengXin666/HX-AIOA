@@ -7,10 +7,10 @@ import { memSql } from "./sql";
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
 subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
-const { CLOUD_AGENT_HOOK_STALE_MS, CLOUD_AGENT_PLUGIN, parseCloudAgentAgentPatch, parseCloudAgentGateway, parseCloudAgentNotify, parseCloudAgentText, parseCloudAgentWorkspacePatch, parseManifest, isRisky } = await import("@hx-aioa/protocol");
+const { CLOUD_AGENT_PLUGIN, parseCloudAgentAgentPatch, parseCloudAgentGateway, parseCloudAgentNotify, parseCloudAgentText, parseCloudAgentWorkspacePatch, parseManifest, isRisky } = await import("@hx-aioa/protocol");
 const { CloudAgentService, matchReply } = await import("../src/cloud-agent/service");
 const { cloudAgentPlugin } = await import("../src/cloud-agent/plugin");
-const { handleCloudAgentHook } = await import("../src/cloud-agent/webhook");
+const { handleCloudAgentHook, resetDeliveries } = await import("../src/cloud-agent/webhook");
 const { hmac } = await import("../src/auth");
 const { normalizeQuotaReport } = await import("../src/cloud-agent/quota");
 const { normalizeMessage } = await import("../src/cloud-agent/render");
@@ -385,7 +385,8 @@ test("后台提醒: 开启时注册 webhook 并加密保存 secret, 同 url 没 
 });
 
 test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error 文案, 未知 replyTo 忽略", async () => {
-  const { cloud, s, id } = await setup();
+  resetDeliveries();
+  const { cloud, sql, s, id } = await setup();
   await s.setNotify(id, true, AIOA, 1000);
   const hook = cloud.hooks[0]!;
   const sent = await s.send(id, "bot1", "在吗");
@@ -439,12 +440,10 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_3", status: "error", error: "模型超时" }, "d3"), id);
   assert.equal(posted.length, 2);
   assert.match(posted[1]!.text, /模型超时/);
-  const state = s.notifyState(id);
-  assert.equal(state.lastStatus, "error");
-  assert.ok(state.lastDeliveryAt);
-  const T = Date.now(), claims = [s.claimDelivery(id, "dx", T), s.claimDelivery(id, "dx", T + 1000), await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_x" }, "dx"), id).then(() => 200, (e: ApiFail) => e.status), s.claimDelivery(id, "dx", T + CLOUD_AGENT_HOOK_STALE_MS + 1)];
-  s.finishDelivery(id, "dx");
-  assert.deepEqual([...claims, s.claimDelivery(id, "dx", T + 2 * CLOUD_AGENT_HOOK_STALE_MS)], ["claimed", "busy", 409, "claimed", "done"], "处理途中被网关超时掐断的投递: 还在处理时重投回 409 让网关再投, 超时后接过来, 处理完才算重复");
+  // 最近一次回调与投递去重不再记库 (#1360), 设置页打开 (列表带探测) 时读网关自己记的
+  assert.deepEqual([sql.exec<{ t: number | null }>(`SELECT hook_last_at AS t FROM ${TABLE} WHERE id = ?`, id).one().t, sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${DELIVERY}`).one().n], [null, 0]);
+  Object.assign(cloud.hooks[0]!, { lastDeliveryAt: 1234, lastStatus: "error" });
+  assert.deepEqual(((await s.list(true))[0]!.notify as { lastStatus?: string; lastDeliveryAt?: number }), { ...s.notifyState(id), lastStatus: "error", lastDeliveryAt: 1234 });
   // 轮换期: 逗号分隔的多个签名任意一个对就能过
   const raw4 = JSON.stringify(body);
   const ts4 = Math.floor(Date.now() / 1000);

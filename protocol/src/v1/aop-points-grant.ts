@@ -157,12 +157,13 @@ export const AOP_POINTS_GRANT = {
     issue: "#612",
   },
   // 发到云 Agent 网关: uid 是颁发人; 有 projectId 发到那个对话, 只有 accountId 先新开对话 (标题 title); media 是随消息带的图片 (#691)
+  // bridge (#1360): 群里 @ 的桥接转发, 状态已在 ctx_bridge, 网关插件不再另记发送
   "agent.session.send": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "uid", reach: REACH_DEPLOY,
-    input: { uid: ctx("string"), gateway: ctx("string"), agentId: ctx("string"), accountId: scalar("string?"), projectId: scalar("string?"), title: scalar("string"), text: scalar("string"), media: list("CloudAgentSendMedia[]?") },
+    input: { uid: ctx("string"), gateway: ctx("string"), agentId: ctx("string"), accountId: scalar("string?"), projectId: scalar("string?"), title: scalar("string"), text: scalar("string"), media: list("CloudAgentSendMedia[]?"), bridge: scalar("boolean?") },
     output: { accountId: scalar("string?"), projectId: scalar("string?"), messageId: scalar("string?") },
     core: "core:no-gateway-409 (server/src/ctx/grant-points.ts sendSession)",
     issue: "#612",

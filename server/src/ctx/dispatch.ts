@@ -1,4 +1,5 @@
-import { CLOUD_AGENT_ROOT_GROUPS, dispatchFailCounts, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, dispatchFailCounts, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { bridgedRunning, bridgedSent } from "../cloud-agent/bridge-runs";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -124,8 +125,9 @@ function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
 }
 
 /** 经本服务发给它的活还在跑的 Agent (没超时的 running): 网关快照只在它的桌面界面开着时才报忙, 这里兜底。 */
-function runningOf(svc: CloudAgentService, gateway: string): Set<string> {
-  return new Set(svc.runs(gateway).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])).filter(Boolean));
+function runningOf(core: Core, svc: CloudAgentService, gateway: string): Set<string> {
+  const bridged = bridgedRunning(core, svc.uid, gateway).flatMap((r) => [r.agentId, r.accountId ?? ""]);
+  return new Set([...svc.runs(gateway).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])), ...bridged].filter(Boolean));
 }
 
 const platformOf = (ws: CloudAgentWorkspace, accountId: string): string | undefined => ws.accounts.find((x) => x.id === accountId)?.platform;
@@ -163,10 +165,10 @@ function withChildren(groups: Groups, ids: string[]): Set<string> {
 const pathList = (groups: Groups): string => groups.map((g) => groupPath(groups, g.id).join("/")).join(", ");
 
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
-async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
+async function gatewayRows(core: Core, svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
   const ws = await svc.workspace(gw.id);
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
-  const running = runningOf(svc, gw.id);
+  const running = runningOf(core, svc, gw.id);
   const want = group ? withChildren(ws.groups, matchGroups(ws.groups, group)) : null;
   const rows = ws.agents
     .filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOf(ws, a.accountId) ?? "") === norm(platform)))
@@ -191,12 +193,14 @@ export const agentsCore =
     const lists = await Promise.all(
       (await svc.list()).map(async (gw) => {
         try {
-          const r = await gatewayRows(svc, gw, group, platform);
+          const r = await gatewayRows(core, svc, gw, group, platform);
           withBridges(core, grant.uid, r.rows);
           groups.push(...r.groups);
           if (!quota && !full) return (markRows(grant.uid, r.rows, new Map()), r.rows);
           const accounts = [...new Set(r.rows.flatMap((a) => (a.accountId ? [a.accountId] : [])))];
-          const seen = (m: Map<string, CloudQuotaAccount>) => void quotaSeen(core, grant.uid, gw.id, [...m.values()]).catch(() => undefined);
+          // 已在 额度用完 分组里的 (网关上记着, #1360 越线状态不落库后回收时据此认用完)
+          const outAgents = new Set(r.rows.flatMap((a) => (a.group === CTX_QUOTA_OUT_LEAF ? [a.agentId] : [])));
+          const seen = (m: Map<string, CloudQuotaAccount>) => void quotaSeen(core, grant.uid, gw.id, [...m.values()], Date.now(), outAgents).catch(() => undefined);
           const q = await cachedQuota(svc, gw.id, accounts, seen).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), { map: new Map<string, CloudQuotaAccount>(), pending: false }));
           if (q.pending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
           for (const a of r.rows) withQuota(a, a.accountId ? (q.map.get(a.accountId) ?? (q.pending ? { accountId: a.accountId, meters: [], error: QUOTA_PENDING } : undefined)) : undefined);
@@ -263,7 +267,8 @@ export const replyCore =
   async ({ grant, messageId }: P<"ctx.dispatch.reply">["in"]) => {
     const svc = serviceOf(core, grant);
     for (const gw of await svc.list()) {
-      const row = svc.sentOf(gw.id, messageId) ?? (bareId(messageId) !== messageId ? svc.sentOf(gw.id, bareId(messageId)) : undefined);
+      // 桥接转发不记发送表 (#1360): 回落 ctx_bridge
+      const row = svc.sentOf(gw.id, messageId) ?? (bareId(messageId) !== messageId ? svc.sentOf(gw.id, bareId(messageId)) : undefined) ?? bridgedSent(core, svc.uid, gw.id, messageId);
       if (!row) continue;
       const scope = row.account_id && row.project_id ? { accountId: row.account_id, projectId: row.project_id } : {};
       const r = await svc.replyRun(gw.id, row.agent_id, row.message_id, scope);
