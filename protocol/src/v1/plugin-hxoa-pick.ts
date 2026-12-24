@@ -233,12 +233,18 @@ export function hxoaLazyClone(remote: string): string | null {
   return SAFE_REMOTE.test(remote) ? `git clone --filter=blob:none --sparse -- '${remote}' .` : null;
 }
 
+/** 把 origin 指向这个远端 (没有就加); 地址先过 SAFE_REMOTE。 */
+export function hxoaSetOrigin(remote: string): string {
+  return `{ git remote set-url origin '${remote}' 2>/dev/null || git remote add origin '${remote}'; }`;
+}
+
 /** 开通工作区 (#1212) 的建库命令: 有远端先整库 clone, 拿到提交就用它; 远端不在或是空库就 git init, 挂上 origin, 补一个空的初始提交 (workers 要有 HEAD 才能开工作树)。 */
 export function hxoaInitRepo(remote: string | undefined): string | null {
   if (remote && !SAFE_REMOTE.test(remote)) return null;
   const head = "git rev-parse -q --verify HEAD >/dev/null";
   const clone = remote ? `GIT_TERMINAL_PROMPT=0 git clone -q -- '${remote}' . 2>/dev/null && ${head} || ` : "";
-  const origin = remote ? `{ git remote get-url origin >/dev/null 2>&1 || git remote add origin '${remote}'; } && ` : "";
+  // 认领的旧目录可能挂着别的仓库 (#1212 线上: e2e-prov-y 的 origin 是 e2e-prov-x), origin 一律改成这次要的
+  const origin = remote ? `${hxoaSetOrigin(remote)} && ` : "";
   return `${clone}{ { [ -d .git ] || git init -q -b main; } && ${origin}{ ${head} || git -c user.name=hxoa -c user.email=hxoa@localhost commit -q --allow-empty -m init; }; }`;
 }
 
