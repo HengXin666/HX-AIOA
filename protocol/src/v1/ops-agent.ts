@@ -16,7 +16,7 @@ const I998 = "#998";
 const I1169 = "#1169";
 const I1348 = "#1348";
 // 等待走推, 但推的是 BotArk 事件流, 不是 CF
-const COST_DIRECT_PUSH = { requests: 0, wait: "push" } as const;
+const COST_DIRECT_PUSH = { ...COST_PUSH, requests: 0 };
 
 const grant = opRow("grant");
 const read = opRow("read");
