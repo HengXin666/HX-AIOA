@@ -1,5 +1,5 @@
 import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewFetched, ViewReply, ViewScalar } from "@hx-aioa/protocol";
-import type { Core, Route } from "../../core";
+import type { Core, ReqCtx, Route } from "../../core";
 import type { GrantAdvices, GrantPoint } from "../../ctx/grant-points";
 import type { AspectMeta } from "../../aop/types";
 import type { Env } from "../../env";
@@ -63,6 +63,8 @@ export type ShareDef<S> = {
   title: (svc: S, owner: string, type: string, rid: string) => string | null;
 };
 
+/** 通用动作的实现: uid 是调用者所属账号, req 给到调用者身份 (只读判定, 群范围), 只碰 uid 能碰的数据。 */
+export type ActionFn<S> = (svc: S, uid: string, args: Record<string, unknown>, req: ReqCtx, ctx: PluginContext) => unknown;
 export type Job<S> = (svc: S, ctx: PluginContext) => Promise<unknown> | unknown;
 // 可以是 async: 宿主统一接住同步异常与异步拒绝
 export type HookHandler<S> = (svc: S, body: unknown, headers: Headers, ctx: PluginContext) => void | Promise<void>;
@@ -131,6 +133,8 @@ export type ServerPluginDef<S = unknown> = {
   pdata?: PDataHooks;
   /** 清单 shares 声明的资源类型的实现 (#204); 没写就不能共享。 */
   shares?: ShareDef<S>;
+  /** 清单 contributes.actions 里不写 call 的动作 (#1170), 键是去掉插件前缀的短名; 返回 JSON 结果, 出错抛 ApiFail。 */
+  actions?: Record<string, ActionFn<S>>;
   /** 清单 contributes.views 里每个界面的实现 (#209)。 */
   views?: Record<string, ViewDef<S>>;
   /** 自己排的闹钟到点: names 里的名字或 "名字:" 开头的都归它。 */

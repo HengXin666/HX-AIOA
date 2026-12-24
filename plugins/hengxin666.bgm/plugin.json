@@ -2,7 +2,7 @@
   "id": "hengxin666.bgm",
   "name": "番剧记录",
   "summary": "连接 bgm.tv (Bangumi): 粘贴个人 Access Token 就能连上, 在看海报墙一键看完下一集, 今日更新实时刷新; 也能搜番, 看每日放送与收藏。令牌只存在服务端, 界面永不显示。",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "icon": "tv",
   "category": [
     "媒体"
@@ -82,6 +82,55 @@
         "view": "hengxin666.bgm.today",
         "title": "今日更新",
         "icon": "calendar-days"
+      }
+    ],
+    "actions": [
+      {
+        "id": "hengxin666.bgm.status",
+        "title": "连接状态",
+        "summary": "看 bgm.tv 连没连上, 连的是谁 (令牌永不返回)",
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/bgm/status"
+        }
+      },
+      {
+        "id": "hengxin666.bgm.calendar",
+        "title": "每日放送",
+        "summary": "bgm.tv 本周每天放送的番剧",
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/bgm/calendar"
+        }
+      },
+      {
+        "id": "hengxin666.bgm.search",
+        "title": "搜番",
+        "summary": "按关键词搜条目",
+        "input": {
+          "type": "object",
+          "properties": {
+            "q": {
+              "type": "string",
+              "description": "搜索词"
+            },
+            "limit": {
+              "type": "integer",
+              "description": "条数"
+            },
+            "offset": {
+              "type": "integer",
+              "description": "偏移"
+            }
+          },
+          "required": [
+            "q"
+          ]
+        },
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/bgm/search"
+        }
       }
     ]
   },

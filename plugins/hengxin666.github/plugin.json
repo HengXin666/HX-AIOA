@@ -2,7 +2,7 @@
   "id": "hengxin666.github",
   "name": "GitHub 接入",
   "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "icon": "github",
   "iconImage": "assets/icon.png",
   "category": [
@@ -73,6 +73,39 @@
         "clients": [
           "android"
         ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "hengxin666.github.repos",
+        "title": "关注的仓库",
+        "summary": "关注仓库的 PR, Issue, CI 概况 (key 要 events:read)",
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/github/repos"
+        }
+      },
+      {
+        "id": "hengxin666.github.daily",
+        "title": "每日动态",
+        "summary": "最近几天每天的提交与 PR 数",
+        "input": {
+          "type": "object",
+          "properties": {
+            "days": {
+              "type": "integer",
+              "description": "天数"
+            },
+            "tz": {
+              "type": "integer",
+              "description": "时区偏移分钟"
+            }
+          }
+        },
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/github/daily"
+        }
       }
     ]
   },

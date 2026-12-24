@@ -93,6 +93,7 @@ metadata:
 - `references/cli.md`: 查某条命令的参数时读
 - `references/ctx.md`: 用外接令牌 (`hxaioa ctx`, `hxc_`) 监听, 回帖, 在议题里干活 (触发包里有 `## 议题`), 要 @ 别的机器人, 或要引用之前定过的结论 (知识库) 时读
 - `references/pdata.md`: 契约要求读写插件数据, 或 `hxaioa todo` 报冲突时读
+- `references/plugins.md`: 要用某个插件的数据或功能 (番剧, GitHub, 地铁, 待办等), 先 `hxaioa plugin ls` 时读
 - `references/feed.md`: 简报里展示方式是信息流 (feed), 要推送或写卡片时读
 - `entries/weekly.md`: 定时任务让你汇总子群的推送, 写周报时读, 不走第 1 到 4 步
 - `references/github.md`: 要建, 看, 评论或关闭 GitHub issue 时读

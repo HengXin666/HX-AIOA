@@ -2,7 +2,7 @@
   "id": "hengxin666.gh",
   "name": "GitHub 授权",
   "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "icon": "github",
   "iconImage": "assets/icon.png",
   "category": [
@@ -48,5 +48,112 @@
   ],
   "budget": {
     "requestsPerDay": 100
+  },
+  "contributes": {
+    "actions": [
+      {
+        "id": "hengxin666.gh.issues",
+        "title": "列 issue",
+        "summary": "列出放行仓库的 issue (默认 open)",
+        "input": {
+          "type": "object",
+          "properties": {
+            "owner": {
+              "type": "string",
+              "description": "仓库所有者"
+            },
+            "name": {
+              "type": "string",
+              "description": "仓库名"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ],
+              "description": "状态"
+            }
+          },
+          "required": [
+            "owner",
+            "name"
+          ]
+        },
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/gh/issues/{owner}/{name}"
+        }
+      },
+      {
+        "id": "hengxin666.gh.issue",
+        "title": "看 issue",
+        "summary": "一个 issue 的标题, 状态与正文",
+        "input": {
+          "type": "object",
+          "properties": {
+            "owner": {
+              "type": "string",
+              "description": "仓库所有者"
+            },
+            "name": {
+              "type": "string",
+              "description": "仓库名"
+            },
+            "number": {
+              "type": "integer",
+              "description": "issue 号"
+            }
+          },
+          "required": [
+            "owner",
+            "name",
+            "number"
+          ]
+        },
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/gh/issues/{owner}/{name}/{number}"
+        }
+      },
+      {
+        "id": "hengxin666.gh.comment",
+        "title": "评论 issue",
+        "summary": "在 issue 下发一条评论 (经服务端代办)",
+        "write": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "owner": {
+              "type": "string",
+              "description": "仓库所有者"
+            },
+            "name": {
+              "type": "string",
+              "description": "仓库名"
+            },
+            "number": {
+              "type": "integer",
+              "description": "issue 号"
+            },
+            "body": {
+              "type": "string",
+              "description": "评论正文"
+            }
+          },
+          "required": [
+            "owner",
+            "name",
+            "number",
+            "body"
+          ]
+        },
+        "call": {
+          "method": "POST",
+          "path": "/api/v1/gh/issues/{owner}/{name}/{number}/comments"
+        }
+      }
+    ]
   }
 }

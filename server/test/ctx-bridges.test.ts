@@ -51,19 +51,23 @@ test("接口: 没 dispatch 403 且说明缺 dispatch 与怎么拿; 只列没过�
   assert.deepEqual(asked.at(-1), ["ctx_a", "ctx_b"], "#1199: 只为在看的令牌一次批量取, 过期的与本地的不查");
 });
 
-test("#1199 批量取最近回合: 与逐个查同结果, 超过 100 把分条, 一把都没有不查", () => {
+test("#1199 批量取最近回合: 与逐个查同结果, 130 把也只一条语句且不用 UNION, 一把都没有不查, 语句失败退回逐个查", () => {
   const sql = memSql();
   const store = new CtxStore(sql);
   const gids = Array.from({ length: 130 }, (_, i) => `ctx_${i}`);
   for (const [i, gid] of gids.entries()) for (let k = 0; k < (i % 3); k++) store.bridge({ gid, seq: 100 + i * 10 + k, room: "1", gateway: "gw", mid: `m${i}-${k}`, state: "replied", reason: "", at: 1000 + k, done: 2000 + k });
   const one = (gid: string) => sql.exec("SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1", gid).toArray()[0] ?? null;
   let n = 0;
-  const counted = { exec: (q: string, ...b: unknown[]) => (q.includes("UNION ALL") || /FROM ctx_bridge WHERE gid = \?/.test(q) ? n++ : 0, sql.exec(q, ...b)) } as unknown as SqlStorage;
+  const counted = { exec: (q: string, ...b: unknown[]) => { if (/FROM ctx_bridge/.test(q)) n++; assert.ok(!q.includes("UNION"), "DO 限制复合 SELECT 支数"); return sql.exec(q, ...b); } } as unknown as SqlStorage;
   const many = Object.assign(Object.create(CtxStore.prototype), { sql: counted }) as CtxStore;
   const got = many.bridgeLatestMany(gids);
-  assert.equal(n, 2, "130 把分成两条语句");
+  assert.equal(n, 1, "130 把一条语句");
   for (const g of gids) assert.deepEqual(got.has(g) ? { ...got.get(g) } : null, one(g) ? { ...one(g) } : null, g);
   n = 0;
   assert.equal(many.bridgeLatestMany([]).size, 0);
   assert.equal(n, 0);
+  const flaky = { exec: (q: string, ...b: unknown[]) => { if (q.includes("json_each")) throw new Error("no such table: json_each"); return sql.exec(q, ...b); } } as unknown as SqlStorage;
+  const back = Object.assign(Object.create(CtxStore.prototype), { sql: flaky }) as CtxStore;
+  const got2 = back.bridgeLatestMany(gids.slice(0, 5));
+  for (const g of gids.slice(0, 5)) assert.deepEqual(got2.has(g) ? { ...got2.get(g) } : null, one(g) ? { ...one(g) } : null, `退回 ${g}`);
 });

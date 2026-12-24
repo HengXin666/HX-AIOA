@@ -16,6 +16,7 @@ import { install, installedText, skillGuide } from "./skill.mjs";
 import { feedback } from "./feedback.mjs";
 import { edit, pathEdit } from "./ctx-edit.mjs";
 import { update } from "./updates.mjs";
+import { plugin } from "./plugin.mjs";
 import { todoAdd, todoLine, todoSet } from "./todo.mjs";
 import { watch } from "./watch.mjs";
 
@@ -49,6 +50,8 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa watch [-c 群] [--all] [--once] [--timeout 秒] [--window 秒] [--any] [--exec 命令] [--json] [--mine] [--interval 秒]
   hxaioa memory [--add 一句话] [--set 全文|-]   长期记忆 (存服务端, 最多 4000 字)
   hxaioa todos [-c 群] [--all] [--json]          本群待办; --all 含已完成
+  hxaioa plugin ls [--json]        所属账号启用的插件与它们的动作 (插件清单 actions 声明, [写] 是会改数据的)
+  hxaioa plugin run <插件> <动作> [--json] ['{"入参":"值"}'|-]   执行一条动作, 插件可只写名字 (todo); 入参是 JSON 对象, - 读标准输入
   hxaioa history [-c 群] [--limit 条数]          历史存本地文件 (增量), 打印路径, 用 grep / sed 节选
   hxaioa typing [-c 群]            告诉群里 "正在输入"
   hxaioa recall <seq> | delete <seq>
@@ -170,6 +173,7 @@ const COMMANDS = {
   feedback: (cfg, v) => feedback(cfg, v, out),
   // 旧名字, 和 update 一样
   upgrade: (cfg, v) => update(cfg, v, out),
+  plugin: (cfg, v, args) => plugin(cfg, v, args, out, stdin),
   async todo(cfg, v, [sub, arg]) {
     const ch = await channelOf(cfg, v);
     if (sub === "add") return todoAdd(cfg, ch, v, arg, out);

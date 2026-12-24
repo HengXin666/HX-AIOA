@@ -600,7 +600,12 @@
     "protocol/src/v1/aop-points-grant.ts": "agent.grant.scope",
     "protocol/src/v1/aop-points-mention.ts": "agent.mention.forward",
     "protocol/src/v1/aop-points-msg.ts": "message.edit",
-    "protocol/src/v1/aop-points-register.ts": "agent.register.allow"
+    "protocol/src/v1/aop-points-register.ts": "agent.register.allow",
+    "server/src/plugins/api-actions.ts": "plugin.action.run",
+    "server/src/plugins/todo-actions.ts": "plugin.action.run",
+    "protocol/src/v1/plugin-actions.ts": "plugin.action.run",
+    "cli/src/plugin.mjs": "写死: 命令行只把 GET /plugin-actions 排成文字并转发 run, 列哪些动作与怎么执行都在服务端切点 plugin.action.run",
+    "protocol/src/v1/plugin-todo-actions.ts": "plugin.action.run"
   },
   "raise": {
     "路由常量": {

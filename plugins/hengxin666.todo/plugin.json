@@ -2,7 +2,7 @@
   "id": "hengxin666.todo",
   "name": "点子待办",
   "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "api": "2",
   "server": true,
   "tenancy": {
@@ -100,6 +100,203 @@
       {
         "id": "hengxin666.todo.flow",
         "title": "接下来"
+      }
+    ],
+    "actions": [
+      {
+        "id": "hengxin666.todo.list_todos",
+        "title": "列待办",
+        "summary": "列出待办 (Markdown, 按日期和仓库分组, 子待办缩进), 默认只列未完成的",
+        "ext": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "description": "active (默认, 未完成) / all / 或单个状态: open hold doing done"
+            },
+            "repo": {
+              "type": "string",
+              "description": "只看这个仓库 owner/name"
+            },
+            "days": {
+              "type": "integer",
+              "description": "只看最近 N 天创建的"
+            },
+            "channel": {
+              "type": "string",
+              "description": "群 id; 外部接入 key 固定为它自己的群, 不传时主人默认点子待办群, 云 Agent 默认它所在的群"
+            }
+          }
+        }
+      },
+      {
+        "id": "hengxin666.todo.add_todo",
+        "title": "加待办",
+        "summary": "新增一条待办, 返回它的 id",
+        "write": true,
+        "ext": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "标题, 一句话"
+            },
+            "note": {
+              "type": "string",
+              "description": "补充说明"
+            },
+            "prio": {
+              "type": "integer",
+              "enum": [
+                1,
+                2,
+                3
+              ],
+              "description": "1 急, 2 普通, 3 以后"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "open",
+                "hold",
+                "doing",
+                "done"
+              ],
+              "description": "open 待进行, hold 挂起, doing 进行中, done 已完成"
+            },
+            "repo": {
+              "type": "string",
+              "description": "关联仓库 owner/name"
+            },
+            "issue": {
+              "type": "integer",
+              "description": "关联的 issue 号"
+            },
+            "parent": {
+              "type": "string",
+              "description": "父待办 id"
+            },
+            "area": {
+              "type": "string",
+              "description": "分区: 生活 / 开发 / 工作 等短词"
+            },
+            "due": {
+              "type": "integer",
+              "description": "截止时间, 毫秒时间戳"
+            },
+            "remind": {
+              "type": "integer",
+              "description": "截止前几分钟提醒, 0 为到点 (要先有 due)"
+            },
+            "alarm": {
+              "type": "boolean",
+              "description": "到点手机按闹钟持续响铃 (要先有 remind)"
+            },
+            "star": {
+              "type": "boolean",
+              "description": "重点, 显示在总览"
+            },
+            "every": {
+              "type": "object",
+              "description": "周期 {unit: day/week/month/year, n: 每几个单位, tz: 时区偏移分钟}, 完成后自动排下一期 (要先有 due)"
+            },
+            "channel": {
+              "type": "string",
+              "description": "群 id; 外部接入 key 固定为它自己的群, 不传时主人默认点子待办群, 云 Agent 默认它所在的群"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        }
+      },
+      {
+        "id": "hengxin666.todo.update_todo",
+        "title": "改待办",
+        "summary": "按 id 修改待办 (状态, 标题, 关联 issue 等), 只传要改的字段",
+        "write": true,
+        "ext": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "待办 id"
+            },
+            "title": {
+              "type": "string",
+              "description": "标题, 一句话"
+            },
+            "note": {
+              "type": "string",
+              "description": "补充说明"
+            },
+            "prio": {
+              "type": "integer",
+              "enum": [
+                1,
+                2,
+                3
+              ],
+              "description": "1 急, 2 普通, 3 以后"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "open",
+                "hold",
+                "doing",
+                "done"
+              ],
+              "description": "open 待进行, hold 挂起, doing 进行中, done 已完成"
+            },
+            "repo": {
+              "type": "string",
+              "description": "关联仓库 owner/name"
+            },
+            "issue": {
+              "type": "integer",
+              "description": "关联的 issue 号"
+            },
+            "parent": {
+              "type": "string",
+              "description": "父待办 id"
+            },
+            "area": {
+              "type": "string",
+              "description": "分区: 生活 / 开发 / 工作 等短词"
+            },
+            "due": {
+              "type": "integer",
+              "description": "截止时间, 毫秒时间戳"
+            },
+            "remind": {
+              "type": "integer",
+              "description": "截止前几分钟提醒, 0 为到点 (要先有 due)"
+            },
+            "alarm": {
+              "type": "boolean",
+              "description": "到点手机按闹钟持续响铃 (要先有 remind)"
+            },
+            "star": {
+              "type": "boolean",
+              "description": "重点, 显示在总览"
+            },
+            "every": {
+              "type": "object",
+              "description": "周期 {unit: day/week/month/year, n: 每几个单位, tz: 时区偏移分钟}, 完成后自动排下一期 (要先有 due)"
+            },
+            "channel": {
+              "type": "string",
+              "description": "群 id; 外部接入 key 固定为它自己的群, 不传时主人默认点子待办群, 云 Agent 默认它所在的群"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
       }
     ]
   },
