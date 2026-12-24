@@ -1,5 +1,15 @@
 package com.hengxin.aioa.ui.overview
 
+import com.hengxin.aioa.kit.BotRow
+import com.hengxin.aioa.kit.OvHost
+import com.hengxin.aioa.kit.applyDiff
+import com.hengxin.aioa.kit.bjDayStart
+import com.hengxin.aioa.kit.bjHHmm
+import com.hengxin.aioa.kit.dur
+import com.hengxin.aioa.kit.routeOrder
+import com.hengxin.aioa.kit.sortRows
+import com.hengxin.aioa.kit.sseParse
+import com.hengxin.aioa.kit.todayMs
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -33,6 +43,7 @@ class DirectSourceTest {
         assertEquals(660_000L, todayMs(r, t + 60_000))
         assertEquals(600_000L, todayMs(r.copy(running = false), t + 60_000))
         assertEquals("1 小时 5 分", dur(3_900_000))
+        assertEquals("10:00", bjHHmm(t))
     }
 
     @Test fun attentionThenWorkingFirst() {
