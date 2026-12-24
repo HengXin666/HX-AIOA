@@ -1,6 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import {
+  Component,
   lazy,
   Suspense,
   useEffect,
@@ -17,6 +18,7 @@ import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { PageAlerts } from "./shell/PageAlerts";
 import { ReleaseNotesDialog } from "./ReleaseNotesDialog";
 import { AppSidebar, TopBar, useSidebarWidth } from "./shell/Sidebar";
+import { KitError } from "./kit";
 
 export type AreaProps = { loc: Loc; layout: Layout };
 
@@ -67,15 +69,14 @@ export function Shell() {
         <ReleaseNotesDialog />
         <TopBar area={loc.area} onSearch={() => setPalette(true)} />
         <div className="flex min-h-0 flex-1">
-          <Lazy>
-            {/* 切栏淡入 (#175) */}
-            <div
-              key={loc.area}
-              className="aioa-fade flex min-h-0 min-w-0 flex-1"
-            >
-              <Page loc={loc} layout={layout} />
-            </div>
-          </Lazy>
+          <AreaBoundary key={loc.area}>
+            <Lazy>
+              {/* 切栏淡入 (#175) */}
+              <div className="aioa-fade flex min-h-0 min-w-0 flex-1">
+                <Page loc={loc} layout={layout} />
+              </div>
+            </Lazy>
+          </AreaBoundary>
         </div>
       </SidebarInset>
       <PageAlerts />
@@ -115,6 +116,22 @@ function Lazy({ children }: { children: ReactNode }) {
       {children}
     </Suspense>
   );
+}
+
+// 栏内出错只换掉这个栏, 侧栏和顶栏照常可用 (#1289); 切栏时 key 变了自动复位
+class AreaBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <KitError size="page" title="这个页面没加载出来" reason={this.state.error.message} onRetry={() => void reloadFresh()}>
+        可能是刚更新了版本, 刷新后就能打开
+      </KitError>
+    );
+  }
 }
 
 function UpdateBar() {

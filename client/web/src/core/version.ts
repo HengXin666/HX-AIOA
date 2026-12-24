@@ -1,7 +1,7 @@
 import { VERSION_URL } from "./constants";
 import { Emitter } from "./emitter";
 
-// 部署后已打开的旧页面 (#760): 启动, 懒加载块 404, 长连接断开后重连 (部署会断一次), 可见时定时, 回到前台时核对版本;
+// 部署后已打开的旧页面 (#760): 启动, 长连接断开后重连 (部署会断一次), 可见时定时, 回到前台时核对版本;
 // 发现新版后在不打扰的时刻 (切点 web.update.gate) 自己换: 草稿逐字存本机, 路由在 hash, 消息靠长连接 since 补拉, 重载不丢
 // 刷新前隔离上一次部署: 清掉 CacheStorage, 让 Service Worker 重新拉取, 再绕过 HTTP 缓存重载入口
 /** 发现新版时发出; true = 空闲时会自动换, false = 同一版本自动换过仍没生效, 只能手动刷新。 */
@@ -12,6 +12,7 @@ const GATE_TICK_MS = 5_000;
 export const IDLE_MS = 45_000;
 const BUILD_PARAM = "v";
 const TRIED_KEY = "aioa.update.tried";
+const CHUNK_KEY = "aioa.update.chunk";
 let checked = 0;
 let target = "";
 let lastInput = Date.now();
@@ -94,9 +95,11 @@ export function watchVersion(): void {
     url.searchParams.delete(BUILD_PARAM);
     history.replaceState(history.state, "", url.href);
   }
-  window.addEventListener("vite:preloadError", (e) => {
-    e.preventDefault();
-    void check();
+  // 懒加载块取不到 (部署删了旧块, 拿到 401/404) 说明本页已是旧版: 不吞错 (吞了 lazy 拿到 undefined 整页黑屏, #1289), 同一版本只自动重载一次, 再失败交给栏的错误边界
+  window.addEventListener("vite:preloadError", () => {
+    if (sessionStorage.getItem(CHUNK_KEY) === __WEB_BUILD__.sha) return;
+    sessionStorage.setItem(CHUNK_KEY, __WEB_BUILD__.sha);
+    void reloadFresh();
   });
   for (const ev of ["keydown", "pointerdown", "wheel", "touchstart"]) {
     window.addEventListener(ev, () => (lastInput = Date.now()), { capture: true, passive: true });
