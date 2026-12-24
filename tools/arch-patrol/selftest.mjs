@@ -1,0 +1,84 @@
+// arch-patrol 的规则自测: node tools/arch-patrol.mjs --self-test 调用; 每条规则一个小样本, 改规则先改这里看它失败
+import { agentMetrics, productHits } from "./agent.mjs";
+import { aopMetrics, corePoints, topKeys } from "./aop.mjs";
+import { dupMetrics, ownedBy } from "./dup.mjs";
+import { pluginMatrix, sizeMetrics } from "./plugins.mjs";
+import { pollMetrics, webPollAt } from "./poll.mjs";
+import { diff, summary } from "./report.mjs";
+import { blankComments, evalNum, Repo } from "./repo.mjs";
+import { matches, routeMetrics } from "./routes.mjs";
+import { resolveExpr } from "./routes-scan.mjs";
+
+const mem = (o) => new Repo("", new Map(Object.entries(o)));
+const AOP_SRC = 'export const AOP_POINTS = {\n  // 注释 "x.y": 不算\n  "agent.a.b": { core: "core:x { y }" },\n  "push.decide": {\n    run: "server",\n  },\n};\n';
+const GRANT_SRC = 'export type GrantPoints = {\n  "agent.a.b": { in: {}; out: {} };\n  "agent.c.d": { in: { x: { y: 1 } }; out: {} };\n};\n';
+const DESIGN = "## 4. 服务端切点\n\n| 切点 | 入参 | 同步 | 现在 | 期 |\n| --- | --- | --- | --- | --- |\n| `push.decide` | a | 是 | b | P2 |\n| `vcs.pr.comment` | a | 否 | b | 已登记 |\n| `sched.tick` | a | 否 | b | P3 |\n\n## 8. 分期\n\n| 期 | 做什么 |\n| --- | --- |\n| P4 | `ui.msg.actions` `msg.forward` |\n";
+
+const tree = mem({
+  "protocol/src/v1/mapping.ts": 'export const MANUAL_PRODUCTS = ["hark"];\nexport const sessionViaOf = (p) => (MANUAL_PRODUCTS.includes(p) ? "manual" : "gateway");\n',
+  "protocol/src/v1/aop.ts": AOP_SRC,
+  "protocol/src/v1/paths.ts": 'export const PATH_A = "/api/v1/a";\nexport const PATH_B = "/api/v1/b/{id}";\nexport const PATH_CHAT_MSG = "/api/v1/chats/{channel}/messages";\nexport const PATH_CTX_MSG = "/api/v1/ctx/messages";\nexport const TODO_PLUGIN = "hengxin666.todo";\nexport const POLL_MS = 2_000;\n',
+  "protocol/src/v1/ops-agent.ts": 'import { COST_POLL } from "./ops-def";\nrow("ask", { cost: COST_POLL });\n',
+  "server/src/ctx/grant-points.ts": GRANT_SRC,
+  "server/src/hx/session.ts": 'import { sessionViaOf } from "@p";\n// sessionViaOf(x) 注释里不算\nif (sessionViaOf(g.product) === "manual") go();\nconst s = "x";\nif (s.via === "gateway") x();\n',
+  "server/src/hx/session.test.ts": 'if (sessionViaOf(g.product) === "manual") go();\n',
+  "server/src/api.ts": 'route(GET, PATH_A, ROOM, h);\nroute(POST, PATH_B, ROOM, h);\nroute(GET, PATH_CHAT_MSG, ROOM, h);\nroute(GET, PATH_CTX_MSG, ROOM, h);\nconst x = sql("SELECT * FROM pragma_table_info(?)");\n',
+  "server/src/core.ts": "export function route(method: string, path: string, need: Need, handler: Handler): Route {\n  const re = new RegExp(`^${path}$`);\n}\n",
+  "server/src/hub.ts": 'import { TODO_PLUGIN } from "@p";\nl2a.get(TODO_PLUGIN);\n',
+  "server/src/todo/plugin.ts": 'import { TODO_PLUGIN } from "@p";\nconst v = { everySec: 30 };\nsql("INSERT OR REPLACE INTO t VALUES (1)");\n',
+  "client/web/src/ui/chat/Del.tsx": 'if (kind === "local") toast("本机删除");\n',
+  "client/web/src/ui/chat/Connect.tsx": 'import type { AgentKind } from "@p";\nif (kind === "cloud-poll") a();\nimport { PATH_A } from "@p";\napi(PATH_A);\n',
+  "client/web/src/ui/Poll.tsx": "const POLL_MS = 5 * 1_000;\nsetInterval(load, POLL_MS);\nsetInterval(() => setNow(Date.now()), POLL_MS);\nconst t = setTimeout(load, POLL_MS);\ntimer = setTimeout(pull, POLL_MS);\n",
+  "client/web/src/ui/todo/Board.tsx": 'import { TODO_PLUGIN } from "@p";\nopen(TODO_PLUGIN);\n',
+  "client/android/app/src/main/java/a/ui/Kinds.kt": "val cloud = bot.kind == AgentKind.CLOUD_USER\nprivate const val P = \"api/v1/chats\"\nprivate const val Q = \"api/v1/chats\"\n",
+  "cli/src/watch.mjs": 'const ws = new WebSocket(url);\nconst startPolling = () => {};\nexport const PATH_X = "/api/v1/a";\n',
+  "server/src/legacy.ts": "export const a = 1;\n",
+  "server/src/big.ts": "x\n".repeat(501),
+  "docs/design/aop.md": DESIGN,
+  "tools/aop-ratchet.json": JSON.stringify({ calls: { fires: { "a.ts": 2, "b.ts": 1 }, 固定路由: { "c.ts": 3 } }, registered: { "x.ts": "写死: 理由", "y.ts": "push.decide" } }),
+  "plugins/index.json": JSON.stringify({ plugins: [{ id: "hengxin666.todo", manifest: { shares: [{ type: "area" }], contributes: { views: [{ id: "v" }] } } }] }),
+});
+
+export function selfTest() {
+  const agent = agentMetrics(tree);
+  const aop = aopMetrics(tree).metrics;
+  const poll = pollMetrics(tree).metrics;
+  const routes = routeMetrics(tree).metrics;
+  const dup = dupMetrics(tree).metrics;
+  const size = sizeMetrics(tree);
+  const plug = pluginMatrix(tree).metric.rows["hengxin666.todo"];
+  const pollLines = tree.code("client/web/src/ui/Poll.tsx").split("\n");
+  const before = { meta: { generatedAt: "a" }, metrics: { routes: { dead: { value: 5 } }, aop: { contracted: { value: 3 } } }, notes: [] };
+  const after = { meta: { generatedAt: "b" }, metrics: { routes: { dead: { value: 3 } }, aop: { contracted: { value: 2 } } }, notes: [] };
+  const d = diff(before, after);
+  return [
+    ["去注释保留行号", blankComments("a // b\n/* c\nd */ e").split("\n").length === 3],
+    ["去注释不动字符串里的 //", blankComments('const u = "https://x"; // y').includes('"https://x"')],
+    ["去注释不把正则里的引号当字符串", blankComments('const r = /"[^"]*"/; // c\nx').trim().endsWith("x") && !blankComments('const r = /"[^"]*"/; // c\nx').includes("// c")],
+    ["产品分支: 调用与 via 比较都数, 注释, import, 定义行, 测试不数", productHits(tree).length === 2 && agent.productBranches.items.join() === "server/src/hx/session.ts:3,server/src/hx/session.ts:5"],
+    ["种类分支: 本机删除的 local 不算, 看得到种类的文件算, 安卓 main 算", agent.kindBranches.value === 2 && agent.kindBranches.byPart.android === 1],
+    ["没有 AgentAdapter 时为 0", agent.adapterRegistry.value === 0],
+    ["登记表只认第一层键, 嵌套与注释不算", topKeys(AOP_SRC).join() === "agent.a.b,push.decide"],
+    ["切点并集与契约数", aop.points.value === 3 && aop.contracted.value === 2 && aop.contracted.missing.join() === "agent.c.d"],
+    ["核心切点: 第 4 节 P1-P4 加第 8 节 ui.*, 已登记的不算", corePoints(DESIGN).join() === "push.decide,sched.tick,ui.msg.actions"],
+    ["核心切点在代码里出现才算已迁", aop.coreMigrated.value === 1 && aop.coreMigrated.items[0] === "push.decide"],
+    ["棘轮直调求和与写死登记数", aop.ratchetDirect.value === 6 && aop.ratchetDirect.registeredHard === 1],
+    ["数字常量表达式", evalNum("5 * 60_000") === 300000 && evalNum("MIN * 2", { MIN: 60 }) === 120 && evalNum("foo()") === null],
+    ["Web 轮询: 取数的 setInterval 与自循环 setTimeout 算, 时钟与防抖不算", poll.web.value === 2 && poll.web.items.every((i) => i.endsWith("5000ms"))],
+    ["多行 setInterval 回调调本文件 async 函数也算", webPollAt(["setInterval(() => {", "  void check();", "}, POLL_MS);"], 0, "async function check() {}") === "POLL_MS" && webPollAt(["setInterval(() => {", "  check();", "}, X);"], 0, "") === null],
+    ["自循环判定不误伤防抖", webPollAt(pollLines, 3) === null && webPollAt(pollLines, 4) === "POLL_MS"],
+    ["CLI 等待类: ops 的 COST_POLL 与回退轮询函数", poll.cliWaitOps.value === 2 && poll.cliWaitOps.opsPoll === 1 && poll.cliWaitOps.fallbacks === 1],
+    ["插件 everySec 数服务端用法", poll.pluginEverySec.value === 1],
+    ["路由模板匹配: 段变量, 粘连变量", matches("/api/v1/chats/{channel}/messages", "/api/v1/chats/{x}/messages") && matches("/api/v1/a/{id}/close", "/api/v1/a{x}/close") && !matches("/api/v1/a", "/api/v1/b")],
+    ["常量模板解析", resolveExpr("`${API}/x`", { API: "/api/v1" }) === "/api/v1/x" && resolveExpr("`${NOPE}/x`", {}, true) === null],
+    ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 18 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
+    ["写死分发的入口不算死接口", routes.dead.external.length > 0 && !routes.dead.items.some((i) => i.includes(":0"))],
+    ["路由助手按自己编正则数, 群/ctx 双份成对", routes.mechanisms.helpers === 1 && routes.twins.value === 1],
+    ["CLI WS 文件, legacy 文件, 加列, 路径常量", dup.cliWebSockets.value === 1 && dup.legacyFiles.value === 1 && dup.pragmaTableInfo.value === 1 && dup.pathConstCopies.cli === 1 && dup.pathConstCopies.android === 2 && dup.pathConstCopies.androidRepeatedValues === 1],
+    ["内核点名插件: 插件自有目录不算", dup.kernelPluginIdFiles.items.join() === "server/src/hub.ts" && ownedBy("server/src/plugins/todo-svc.ts", ["todo"])],
+    ["超 500 行", size.over500.value === 1 && size.over500.items[0] === "server/src/big.ts 501"],
+    ["插件矩阵: views, 客户端点名, everySec, OR REPLACE, 共享", plug.views === 1 && plug.clientRefFiles === 1 && plug.clientDirFiles === 1 && plug.everySec === 1 && plug.insertOrReplace === 1 && plug.shares && !plug.actions],
+    ["对比按方向标变好变差", d.includes("-2 变好") && d.includes("-1 变差")],
+    ["摘要能画出来", summary({ meta: { schema: 1, generatedAt: "x", files: 1, listing: "内存" }, metrics: { agent }, notes: ["n"] }).includes("productBranches")],
+  ];
+}
