@@ -24,6 +24,7 @@ import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import type { Timers } from "../timers";
 import { errCtxPermMissing, CTX_TEXT_MAX } from "./constants";
+import { addE2eMembers, dropE2eUsers, e2eSession, type E2ePeople } from "./e2e-people";
 import { bad } from "./read";
 import type { CtxReq } from "./route";
 import { ROUTE_SELF } from "./send";
@@ -42,6 +43,8 @@ type Row = { channel: string; grant: string; expires: number };
 /** 测试群登记表: 一行一个活着的测试群; 只在建与删时写, 读走内存。 */
 export class E2eRooms {
   private ready = false;
+  // 测试成员与测试员的账号目录, 由 Hub 接上 (#1295)
+  people?: E2ePeople;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -51,6 +54,7 @@ export class E2eRooms {
   private table(): void {
     if (this.ready) return;
     this.sql.exec("CREATE TABLE IF NOT EXISTS e2e_room (channel TEXT PRIMARY KEY, grant TEXT NOT NULL, expires INTEGER NOT NULL) WITHOUT ROWID");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS e2e_user (channel TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY (channel, uid)) WITHOUT ROWID");
     this.ready = true;
   }
 
@@ -67,6 +71,21 @@ export class E2eRooms {
   add(r: Row): void {
     this.table();
     this.sql.exec("INSERT INTO e2e_room (channel, grant, expires) VALUES (?, ?, ?)", r.channel, r.grant, r.expires);
+  }
+
+  users(channel: string): string[] {
+    this.table();
+    return this.sql.exec<{ uid: string }>("SELECT uid FROM e2e_user WHERE channel = ?", channel).toArray().map((r) => r.uid);
+  }
+
+  addUser(channel: string, uid: string): void {
+    this.table();
+    this.sql.exec("INSERT OR IGNORE INTO e2e_user (channel, uid) VALUES (?, ?)", channel, uid);
+  }
+
+  removeUser(channel: string, uid: string): void {
+    this.table();
+    this.sql.exec("DELETE FROM e2e_user WHERE channel = ? AND uid = ?", channel, uid);
   }
 
   remove(channel: string): void {
@@ -87,6 +106,7 @@ function needSend(g: CtxGrant): void {
 /** 删一个测试群: 群里的 Agent (key 作废, 正在订流的收 4401), 消息, 群资料 (只留墓碑), 旧入口计量行一起清; 返回删完后还剩多少。 */
 export async function dropE2eRoom(core: Core, channel: string): Promise<CtxE2eCleared> {
   const e2e = rooms(core);
+  const usersLeft = await dropE2eUsers(core, channel);
   const { deleted } = await deleteGroup(core, channel);
   // 测试密钥的旧入口计量不留进主人的下线证据: 按群前缀清 (含先删掉的 key 与以前漏清的)
   for (const u of core.chats.legacy.list()) if (u.channel?.startsWith(E2E_ROOM_PREFIX)) core.chats.legacy.drop(u.keyId);
@@ -98,6 +118,7 @@ export async function dropE2eRoom(core: Core, channel: string): Promise<CtxE2eCl
     keysLeft: core.registry.keys().filter((k) => k.channels.includes(channel)).length,
     agentsLeft: core.chats.chat(channel)?.agents?.length ?? 0,
     messagesLeft: core.store.inChannel(channel, 0, COUNT_CAP).length,
+    usersLeft,
   };
 }
 
@@ -201,6 +222,21 @@ export async function e2eSay(c: CtxReq): Promise<Response> {
   const source = { id: USER_SOURCE_PREFIX + c.grant.uid, name: u?.display || u?.name || c.grant.uid, type: SOURCE_TYPE_USER };
   const ev = await c.core.pipeline.fromInput(input, { source, by: c.grant.uid }, ROUTE_SELF);
   return json({ seq: ev.seq, ts: ev.ts });
+}
+
+/** POST /ctx/e2e-rooms/{群}/members: 造一次性测试成员进群 (#1295)。 */
+export async function e2eMembers(c: CtxReq): Promise<Response> {
+  needSend(c.grant);
+  const r = own(c);
+  const body = ((await readJson(c.req).catch(() => ({}))) ?? {}) as Record<string, unknown>;
+  return json(await addE2eMembers(c.core, r.channel, body.count, body.names));
+}
+
+/** POST /ctx/e2e-rooms/{群}/session: 测试员 (群管理员) 的一对令牌, 登已部署 Web 看这个测试群 (#1295)。 */
+export async function e2eLogin(c: CtxReq): Promise<Response> {
+  needSend(c.grant);
+  const r = own(c);
+  return json(await e2eSession(c.core, r.channel));
 }
 
 /** DELETE /ctx/e2e-rooms/{群}: 验完就清; 回删完后剩的 key, Agent 与消息数 (都应是 0)。 */
