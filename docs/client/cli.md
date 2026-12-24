@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.27 对齐 (#1158 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.28 对齐 (#1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
