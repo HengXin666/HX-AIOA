@@ -96,7 +96,7 @@ export class Registry {
   }
 
   saveSource(info: SourceInfo): void {
-    this.sql.exec("INSERT OR REPLACE INTO source (id, body) VALUES (?, ?)", info.id, JSON.stringify(info));
+    this.sql.exec("INSERT INTO source (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", info.id, JSON.stringify(info));
   }
 
   source(id: string): SourceInfo | null {

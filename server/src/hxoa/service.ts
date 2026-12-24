@@ -298,7 +298,7 @@ export class HxoaService {
     const prev = this.seen(conn);
     for (const a of lanes) {
       const k = ack ? at : seenBase(a, prev.get(a.id)).ack;
-      this.sql.exec("INSERT OR REPLACE INTO hxoa_seen (u, conn, lane, at, ack, started, ckpts, fails, writes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", this.uid, conn, a.id, at, k, a.started, a.ckpts, a.fails, a.writes);
+      this.sql.exec("INSERT INTO hxoa_seen (u, conn, lane, at, ack, started, ckpts, fails, writes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (u, conn, lane) DO UPDATE SET at = excluded.at, ack = excluded.ack, started = excluded.started, ckpts = excluded.ckpts, fails = excluded.fails, writes = excluded.writes", this.uid, conn, a.id, at, k, a.started, a.ckpts, a.fails, a.writes);
     }
     const keep = new Set(lanes.map((a) => a.id));
     if (prune) for (const lane of prev.keys()) if (!keep.has(lane)) this.sql.exec("DELETE FROM hxoa_seen WHERE u = ? AND conn = ? AND lane = ?", this.uid, conn, lane);

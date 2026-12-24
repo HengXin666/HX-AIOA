@@ -41,7 +41,7 @@ export class BgmRemind {
   set(u: string, on: boolean): void {
     this.init();
     if (on) this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, u);
-    else this.sql.exec(`INSERT OR REPLACE INTO ${this.table} (u, off) VALUES (?, 1)`, u);
+    else this.sql.exec(`INSERT INTO ${this.table} (u, off) VALUES (?, 1) ON CONFLICT (u) DO UPDATE SET off = excluded.off`, u);
   }
 
   purge(u: string): number {

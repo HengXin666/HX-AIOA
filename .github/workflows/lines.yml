@@ -1,0 +1,21 @@
+name: 文件行数
+
+# 规范 4.1 (#1144 H): 代码文件不超过 500 行; 已超的存量记在 tools/lines-ratchet.json, 只许变短
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node tools/check-lines.mjs --self-test
+      - run: node tools/check-lines.mjs

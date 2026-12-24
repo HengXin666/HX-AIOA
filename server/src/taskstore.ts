@@ -23,7 +23,7 @@ export class TaskStore {
   }
 
   saveTask(t: TaskSnapshot & { keyId?: string }): void {
-    this.sql.exec("INSERT OR REPLACE INTO task (id, state, updated, body) VALUES (?, ?, ?, ?)", t.id, t.state, t.updated, JSON.stringify(t));
+    this.sql.exec("INSERT INTO task (id, state, updated, body) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET state = excluded.state, updated = excluded.updated, body = excluded.body", t.id, t.state, t.updated, JSON.stringify(t));
   }
 
   tasks(state: string | null, limit: number): TaskSnapshot[] {
@@ -48,7 +48,7 @@ export class TaskStore {
   }
 
   saveAction(agent: string, a: UserAction, state: ActState): void {
-    this.sql.exec("INSERT OR REPLACE INTO act (aid, agent, state, ts, body) VALUES (?, ?, ?, ?, ?)", a.aid, agent, state, a.ts, JSON.stringify(a));
+    this.sql.exec("INSERT INTO act (aid, agent, state, ts, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (aid) DO UPDATE SET agent = excluded.agent, state = excluded.state, ts = excluded.ts, body = excluded.body", a.aid, agent, state, a.ts, JSON.stringify(a));
   }
 
   setActionState(aid: string, state: ActState): boolean {
@@ -71,7 +71,7 @@ export class TaskStore {
   }
 
   saveAgent(row: AgentRow): void {
-    this.sql.exec("INSERT OR REPLACE INTO agent (id, body) VALUES (?, ?)", row.info.id, JSON.stringify(row));
+    this.sql.exec("INSERT INTO agent (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", row.info.id, JSON.stringify(row));
   }
 
   agents(): AgentRow[] {

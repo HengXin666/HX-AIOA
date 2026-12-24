@@ -24,7 +24,7 @@ export class TranslateStore {
   }
 
   put(h: string, out: string, src: string, now: number): void {
-    this.sql.exec("INSERT OR REPLACE INTO tr_cache (h, out, src, ts) VALUES (?, ?, ?, ?)", h, out, src, now);
+    this.sql.exec("INSERT INTO tr_cache (h, out, src, ts) VALUES (?, ?, ?, ?) ON CONFLICT (h) DO UPDATE SET out = excluded.out, src = excluded.src, ts = excluded.ts", h, out, src, now);
     if (++this.writes % PRUNE_EVERY === 0) this.sql.exec("DELETE FROM tr_cache WHERE ts < ?", now - CACHE_KEEP_MS);
   }
 

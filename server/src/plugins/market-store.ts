@@ -19,7 +19,7 @@ export class MarketStore {
   }
 
   putSource(s: MarketSource): void {
-    this.sql.exec("INSERT OR REPLACE INTO plugin_source (id, body) VALUES (?, ?)", s.id, JSON.stringify({ id: s.id, name: s.name, url: s.url, link: s.link, added: s.added, ...(s.private ? { private: true } : {}) }));
+    this.sql.exec("INSERT INTO plugin_source (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", s.id, JSON.stringify({ id: s.id, name: s.name, url: s.url, link: s.link, added: s.added, ...(s.private ? { private: true } : {}) }));
   }
 
   dropSource(id: string): boolean {
@@ -41,7 +41,7 @@ export class MarketStore {
   }
 
   put(k: string, v: string, at: number): void {
-    this.sql.exec("INSERT OR REPLACE INTO market_cache (k, v, at) VALUES (?, ?, ?)", k, v, at);
+    this.sql.exec("INSERT INTO market_cache (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at", k, v, at);
     const n = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM market_cache").one().n;
     // 索引行不裁 (每源一行), 只裁文件缓存
     if (n > MAX_ROWS) this.sql.exec("DELETE FROM market_cache WHERE k IN (SELECT k FROM market_cache WHERE k NOT LIKE ? ORDER BY at LIMIT ?)", `${IDX}%`, PRUNE);

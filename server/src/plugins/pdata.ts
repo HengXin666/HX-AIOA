@@ -207,7 +207,7 @@ export class PDataStore {
     const top = this.maxRev(acct, plugin);
     this.sql.exec("INSERT INTO pdata_seq (acct, plugin, rev, n) VALUES (?, ?, ?, 0) ON CONFLICT (acct, plugin) DO UPDATE SET rev = excluded.rev, n = 0", acct, plugin, top);
     // 清除后旧的增量都作废, 客户端下次拉到 reset 就清空本地副本
-    this.sql.exec("INSERT OR REPLACE INTO pdata_gc (acct, plugin, rev) VALUES (?, ?, ?)", acct, plugin, top + 1);
+    this.sql.exec("INSERT INTO pdata_gc (acct, plugin, rev) VALUES (?, ?, ?) ON CONFLICT (acct, plugin) DO UPDATE SET rev = excluded.rev", acct, plugin, top + 1);
     if (this.ats[plugin]) this.sql.exec("DELETE FROM pdata_at WHERE acct = ? AND plugin = ?", acct, plugin);
     return this.sql.exec("DELETE FROM pdata WHERE acct = ? AND plugin = ?", acct, plugin).rowsWritten;
   }
