@@ -187,10 +187,9 @@
       "globs": [
         "client/web/src/core/direct-source.ts",
         "client/web/src/ui/overview/BotBoard.tsx",
-        "client/android/**/overview/BotBoard*.kt",
-        "client/android/**/overview/DirectSource*.kt"
+        "client/android/**/ui/overview/*.kt"
       ],
-      "re": "/api/v1/|\\bapiRaw?\\s*[<(]|\\bPATH_(?!OVERVIEW_TOKEN\\b)[A-Z_]+|\\bhub\\.(get|post|request)\\s*\\(",
+      "re": "/api/v1/|\\bapiRaw?\\s*[<(]|\\bPATH_(?!OVERVIEW_TOKEN\\b)[A-Z_]+|\\bhub\\.(get|post|request)\\s*\\(|\\bApi\\.call\\s*\\(|\"api/v1/",
       "unless": "PATH_OVERVIEW_TOKEN|OVERVIEW_TOKEN_PATH",
       "why": "总览直连 VPS (#1115): 打开和挂着必须 0 个 Hub 请求; 唯一例外是每天换一次只读令牌",
       "fix": "数据只走 hxoad 的 /v1/overview 直连; 要新数据就让 hxoad 或 Hub 顺带推给 hxoad (P3), 不要从总览里请求 Hub"
