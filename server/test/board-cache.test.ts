@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { BOARD_GROUP, CTX_BRIDGE_START_MS, TODO_PLUGIN, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
-import { boardFollow, boardReconcile } from "../src/ctx/board";
+import { boardSettled } from "../src/plugins/todo-board-follow";
+import { todoL2a } from "./todo-board-l2a";
 import { noteFail } from "../src/ctx/dispatch-fail";
 import { withBridges } from "../src/ctx/pool";
 import { PDataStore } from "../src/plugins/pdata";
@@ -41,7 +42,7 @@ function setup() {
     ctx,
     config: { settings: async () => ({}) },
     kernel: { isEnabled: (uid: string, id: string) => uid === OWNER_UID && id === TODO_PLUGIN },
-    l2a: { aspects: () => [], get: () => ({ todos }), publish: () => undefined, on: () => false },
+    l2a: todoL2a(() => t.core, todos).l2a,
   });
   const lead = ctx.store.issue(OWNER_UID, { kind: "local", name: "NeKo-PM", scope: { kind: "room", channel: G1 }, perms: ["read", "send"], ttlMs: 86_400_000 });
   const bridge = async (name: string, agentId: string) => {
@@ -87,8 +88,7 @@ test("写一行后读到新值且不重扫整组; 回合落定 follow + reconcil
   assert.ok(got.items.some((x) => x.title === "改了标题"));
   assert.equal(t.n.scan, 0, "写入就地更新快照");
   const now = Date.now() + CTX_BRIDGE_START_MS + 1000;
-  const changed = await boardFollow(t.core, g, "done", "", now);
-  await boardReconcile(t.core, OWNER_UID, now);
+  const changed = await boardSettled(t.core, { todos: t.todos } as never, g, "done", "", now);
   assert.deepEqual(changed, ["在做的"]);
   assert.equal(t.n.scan, 0, "改前 follow 与 reconcile 各扫一遍整组");
   assert.equal(t.todos.list(BOARD_GROUP).find((x) => x.title === "在做的")!.state, "hold");

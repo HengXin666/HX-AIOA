@@ -3,10 +3,13 @@ import { test } from "node:test";
 import { BOARD_GROUP, BRIDGE_REASON, CTX_BRIDGE_START_MS, TODO_PLUGIN } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
-import { boardReconcile } from "../src/ctx/board";
+import { boardReconcile as reconcile } from "../src/plugins/todo-board-follow";
+import { todoL2a } from "./todo-board-l2a";
 import { PDataStore } from "../src/plugins/pdata";
 import { TodoStore } from "../src/plugins/todos";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
+
+const boardReconcile = async (t: { core: Parameters<typeof reconcile>[0]; todos: TodoStore }, now: number) => (await reconcile(t.core, { todos: t.todos } as never, OWNER_UID, now)).map((x) => x.title);
 
 // #16307: 部署前挂着的进行中 (没有新回合落定, 看板跟随碰不到) 由存量对账清掉; 真在跑, 刚派出, 非桥接负责人的不动
 const G1 = "1001";
@@ -20,7 +23,7 @@ function setup() {
     ctx,
     config: { settings: async () => ({}) },
     kernel: { isEnabled: (uid: string, id: string) => uid === OWNER_UID && id === TODO_PLUGIN },
-    l2a: { aspects: () => [], get: () => ({ todos }), publish: () => undefined, on: () => false },
+    l2a: todoL2a(() => t.core, todos).l2a,
   });
   const lead = ctx.store.issue(OWNER_UID, { kind: "local", name: "NeKo-PM", scope: { kind: "room", channel: G1 }, perms: ["read", "send"], ttlMs: 86_400_000 });
   const bridge = async (name: string, agentId: string, ttlMs = 86_400_000) => {
@@ -56,9 +59,9 @@ test("存量对账: 负责人空闲/上一回合失败/令牌已结束的进行�
     { id: "s5", title: "本地Agent的", state: "doing", who: "调度统计-衡渚" },
     { id: "s6", title: "一半本地的", state: "doing", who: "服务端开发-衡璟, 调度统计-衡渚" },
   ]);
-  assert.deepEqual(await boardReconcile(t.core, OWNER_UID, now), [], "刚写的 5 分钟内不动 (派出去等开工)");
+  assert.deepEqual(await boardReconcile(t, now), [], "刚写的 5 分钟内不动 (派出去等开工)");
   const later = now + CTX_BRIDGE_START_MS + 1000;
-  const changed = await boardReconcile(t.core, OWNER_UID, later);
+  const changed = await boardReconcile(t, later);
   assert.deepEqual(changed.sort(), ["令牌没了的", "叫不醒的", "空闲的"].sort());
   const rows = new Map(t.todos.list(BOARD_GROUP).map((r) => [r.title, r]));
   assert.equal(rows.get("空闲的")!.state, "hold");
@@ -66,7 +69,7 @@ test("存量对账: 负责人空闲/上一回合失败/令牌已结束的进行�
   assert.match(rows.get("叫不醒的")!.note ?? "", /执行失败: @ 后 5 分钟没开工/);
   assert.match(rows.get("令牌没了的")!.note ?? "", /执行失败: 负责人的接入令牌已结束/);
   for (const k of ["真在跑的", "本地Agent的", "一半本地的"]) assert.equal(rows.get(k)!.state, "doing", k);
-  assert.deepEqual(await boardReconcile(t.core, OWNER_UID, later + 1000), [], "已挂起的不重复改");
+  assert.deepEqual(await boardReconcile(t, later + 1000), [], "已挂起的不重复改");
 });
 
 test("读看板时顺手对账: GET /ctx/board 读到的已是挂起", async () => {

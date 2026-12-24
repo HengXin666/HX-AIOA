@@ -157,4 +157,16 @@ export const AOP_POINTS_MENTION = {
     core: "core:turn-receipt (server/src/ctx/receipt.ts)",
     issue: "#1209",
   },
+  // 回合落定 (#1358): 桥接回合完成或出错后, 插件跟着自己的状态走 (如待办插件改挂起任务面板上的活); board 是回执里看板一行要列的标题
+  // core: 什么也不做, 回空; 插件在 next 之后做自己的事, 把改了的标题并进 board, 多个插件各自追加能共存
+  "agent.turn.settled": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), state: scalar("'done' | 'error'"), reason: scalar("string"), now: scalar("number") },
+    output: { board: list("string[]") },
+    core: "core:turn-settled (server/src/ctx/receipt.ts, 空)",
+    issue: "#1358",
+  },
 } as const satisfies Record<string, AopPointDef>;

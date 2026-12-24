@@ -1,4 +1,4 @@
-import { BOARD_GROUP, BOARD_STALE_REASON, BRIDGE_REASON, CTX_BRIDGE_START_MS, bridgeWorking, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, MAX_TODO_NOTE, TODO_PLUGIN, boardItemOf, boardTodoId, boardFollowNote, boardWhoIs, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
+import { BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, TODO_PLUGIN, boardItemOf, boardTodoId, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
@@ -7,7 +7,6 @@ import { todoSvc } from "../plugins/todo-svc";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { bad } from "./read";
-import { liveBridges } from "./pool";
 import type { CtxReq } from "./route";
 
 const ERR_TODO_OFF = "颁发人没有启用点子待办插件, 看板用不了";
@@ -23,11 +22,9 @@ function store(core: Core, g: CtxGrant) {
 
 const board = (core: Core, g: CtxGrant) => store(core, g).list(BOARD_GROUP, g.uid).flatMap((t) => boardItemOf(t, g.id) ?? []);
 
-/** GET /ctx/board[?mine=1] (#1062): 要 read; 读颁发人的看板, 各派活方的活都能看, mine 只看自己那组。切点 todo.board.read。 */
+/** GET /ctx/board[?mine=1] (#1062): 要 read; 读颁发人的看板, 各派活方的活都能看, mine 只看自己那组。切点 todo.board.read (待办插件在这层先对账, #1358)。 */
 export async function boardRead(c: CtxReq): Promise<Response> {
   need(c.grant, "read");
-  // 存量对账 (#16307): 读看板时顺手把负责人都已停的进行中挂起, 不加轮询
-  await boardReconcile(c.core, c.grant.uid).catch((e: unknown) => console.warn("看板存量对账失败:", e));
   const all = board(c.core, c.grant);
   const items = c.url.searchParams.has(BOARD_MINE_Q) ? all.filter((x) => x.mine) : all;
   const out = await aop.run(c.core, "todo.board.read", { grant: c.grant, items }, async (x) => ({ items: x.items }));
@@ -79,66 +76,4 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   if (typeof w === "string") throw new ApiFail(400, CODE_BAD_REQUEST, w);
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
   return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id) ?? []) } satisfies BoardList);
-}
-
-/** todo.board.follow 的 core:board-follow (#1266): 进行中的改挂起, 说明前面加一行原因, 原说明留着。 */
-export const followCore = async ({ state, reason, items, now }: { state: "done" | "error"; reason: string; items: TodoItem[]; now: number }): Promise<{ inputs: TodoInput[] }> => ({
-  inputs: items.map((t) => ({ id: t.id, state: "hold", note: [boardFollowNote(state, reason, now), t.note ?? ""].filter(Boolean).join("\n").slice(0, MAX_TODO_NOTE) })),
-});
-
-/** 回合落定后看板跟着变 (#1266): 颁发人看板上 who 是它且进行中的活经切点 todo.board.follow 改写; 返回改了的标题。没启用待办或没有就什么也不做。 */
-export async function boardFollow(core: Core, g: CtxGrant, state: "done" | "error", reason: string, now = Date.now()): Promise<string[]> {
-  if (!core.kernel.isEnabled(g.uid, TODO_PLUGIN)) return [];
-  const todos = todoSvc(core).todos;
-  const rows = todos.list(BOARD_GROUP, g.uid);
-  const items = rows.filter((t) => t.state === "doing" && boardWhoIs(t.who, g.name));
-  if (!items.length) return [];
-  const out = await aop.run(core, "todo.board.follow", { grant: g, state, reason, items, now }, followCore);
-  if (!out.inputs.length) return [];
-  const w = todos.upsert(BOARD_GROUP, out.inputs, now, g.uid, rows);
-  if (typeof w === "string") return (console.warn("看板跟随回合没写进去:", w), []);
-  if (w.rev) syncTodos(core, BOARD_GROUP, w.rev, g.uid);
-  const ids = new Set(out.inputs.map((i) => i.id));
-  return items.filter((t) => ids.has(t.id)).map((t) => t.title);
-}
-
-const BRIDGE_KIND = "cloud-user";
-const WHO_SPLIT = /[\s,，、;；/]+/;
-
-/**
- * 看板存量对账 (#16307): 进行中且 5 分钟内没人改过的活, who 里每个名字都是颁发人的桥接 Agent, 而它们都没有回合在跑或待报到,
- * 就经切点 todo.board.follow 改挂起并写原因 (上一回合失败的写失败原因, 令牌已结束的写已结束, 否则写已停)。
- * who 里有不是桥接的名字 (本地 / 外接 Agent, 看不到它跑没跑) 不动; 真在跑的不动。在读看板与任一回合落定时调, 不加轮询; 返回改了的标题。
- */
-export async function boardReconcile(core: Core, uid: string, now = Date.now()): Promise<string[]> {
-  if (!core.ctx?.store || !core.kernel.isEnabled(uid, TODO_PLUGIN)) return [];
-  const todos = todoSvc(core).todos;
-  const rows = todos.list(BOARD_GROUP, uid);
-  const doing = rows.filter((t) => t.state === "doing" && t.who && now - (t.updated ?? 0) >= CTX_BRIDGE_START_MS);
-  if (!doing.length) return [];
-  const bridges = core.ctx.store.grants(uid).filter((g) => g.kind === BRIDGE_KIND);
-  const live = liveBridges(core, uid, now);
-  // 一组: 同一把代表令牌, 同一状态与原因, 一次切点
-  const groups = new Map<string, { grant: CtxGrant; state: "done" | "error"; reason: string; items: TodoItem[] }>();
-  for (const t of doing) {
-    const names = [...new Set(t.who!.split(WHO_SPLIT).map((w) => w.trim()).filter(Boolean))];
-    const mine = names.map((n) => ({ n, gs: bridges.filter((g) => g.name === n) }));
-    if (!mine.length || mine.some((x) => !x.gs.length)) continue;
-    const ls = live.filter((x) => names.includes(x.g.name));
-    if (ls.some((x) => bridgeWorking(x.b))) continue;
-    const last = ls.sort((a, b) => b.b.lastActive - a.b.lastActive)[0];
-    const grant = last?.g ?? mine[0]!.gs.sort((a, b) => b.expires - a.expires)[0]!;
-    const v = !last ? { state: "error" as const, reason: BOARD_STALE_REASON.expired } : last.b.state === "error" ? { state: "error" as const, reason: last.b.reason || BOARD_STALE_REASON.failed } : last.b.state === "timeout" ? { state: "error" as const, reason: BRIDGE_REASON.stalled } : { state: "done" as const, reason: BOARD_STALE_REASON.idle };
-    const k = `${grant.id}\n${v.reason}`;
-    const gr = groups.get(k) ?? (groups.set(k, { grant, ...v, items: [] }), groups.get(k)!);
-    gr.items.push(t);
-  }
-  const inputs: TodoInput[] = [];
-  for (const x of groups.values()) inputs.push(...(await aop.run(core, "todo.board.follow", { grant: x.grant, state: x.state, reason: x.reason, items: x.items, now }, followCore)).inputs);
-  if (!inputs.length) return [];
-  const w = todos.upsert(BOARD_GROUP, inputs, now, uid, rows);
-  if (typeof w === "string") return (console.warn("看板存量对账没写进去:", w), []);
-  if (w.rev) syncTodos(core, BOARD_GROUP, w.rev, uid);
-  const ids = new Set(inputs.map((i) => i.id));
-  return doing.filter((t) => ids.has(t.id)).map((t) => t.title);
 }

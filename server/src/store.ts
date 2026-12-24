@@ -14,6 +14,9 @@ const STREAM_ONLY = " AND topic IS NULL";
 const only = (groupOnly: boolean) => (groupOnly ? STREAM_ONLY : "");
 // 只要群流时钉住 ev_stream (#1043): 议题消息多的群里, 巡群与触发前文不再把议题行读一遍再丢掉
 const evOf = (groupOnly: boolean) => (groupOnly ? "ev INDEXED BY ev_stream" : "ev");
+// ?kind 翻页: 消息都是 event, 按主键顺序翻就够; 只给少见的 metric/task/report 建部分索引, 每条消息少写一个索引行。查询带上同一句条件 SQLite 才认这个部分索引
+const RARE_KIND = "kind <> 'event'";
+const kindOnly = (kind: Kind) => (kind === "event" ? "" : ` AND ${RARE_KIND}`);
 // 只在一次性回填旧行时用; 新行在写入时用 groupOf 算好存进 grp 列
 const GROUP_KEY = `COALESCE(NULLIF(json_extract(body, '$.channel'), ''), CASE WHEN json_extract(body, '$.source.id') LIKE '${DEVICE_PREFIX}%' THEN '${MEMO_GROUP}' ELSE COALESCE(NULLIF(json_extract(body, '$.source.name'), ''), json_extract(body, '$.source.id')) END)`;
 
@@ -77,7 +80,8 @@ export class EventStore {
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_grp ON ev (grp, seq) WHERE grp IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
-    this.sql.exec("CREATE INDEX IF NOT EXISTS ev_kind ON ev (kind, seq)");
+    this.sql.exec("DROP INDEX IF EXISTS ev_kind");
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS ev_kind_rare ON ev (kind, seq) WHERE ${RARE_KIND}`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_stream ON ev (grp, seq) WHERE grp IS NOT NULL AND topic IS NULL");
   }
 
@@ -335,7 +339,7 @@ export class EventStore {
 
   since(seq: number, limit: number, kind?: Kind): Envelope[] {
     const rows = kind
-      ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND kind = ? ORDER BY seq LIMIT ?`, seq, kind, limit)
+      ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND kind = ?${kindOnly(kind)} ORDER BY seq LIMIT ?`, seq, kind, limit)
       : this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit);
     return this.over(rows.toArray().map(parse));
   }
@@ -352,7 +356,7 @@ export class EventStore {
   }
 
   before(seq: number, limit: number, kind: Kind): Envelope[] {
-    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq < ? AND kind = ? ORDER BY seq DESC LIMIT ?`, seq, kind, limit).toArray().map(parse));
+    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq < ? AND kind = ?${kindOnly(kind)} ORDER BY seq DESC LIMIT ?`, seq, kind, limit).toArray().map(parse));
   }
 
   // 最近 n 条 (按 seq 升序), 供聚合与根因判断

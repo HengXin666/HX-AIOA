@@ -13,7 +13,6 @@ import { ctxSource } from "./mention";
 import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
-import { boardFollow, boardReconcile } from "./board";
 import { noteFail } from "./dispatch-fail";
 
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 去重键 rcpt:<状态>:<seq>, 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一条已完成
@@ -98,7 +97,7 @@ async function noteTurnFail(core: Core, g: CtxGrant, b: Bridge, d: Decline | nul
   await noteFail(core, g, { room: b.room, seq: card?.seq ?? b.seq, ...(topic ? { topic } : {}), reason, ...(d ? { decline: d.kind } : {}), said: d?.said ?? reason }, now);
 }
 
-/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 看板跟着变, 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
+/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 经切点 agent.turn.settled 让插件跟着变 (任务面板), 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
 export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now()): Promise<void> {
   const decline = settled === "done" ? refused(core, b, now) : null;
   const refuse = decline?.why ?? "";
@@ -108,10 +107,8 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const g = core.ctx.store.grant(b.gid);
     const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "");
     if (g && state === "error") await noteTurnFail(core, g, b, decline, failWhy, now).catch((e: unknown) => console.warn("派活没接成没记上:", e));
-    // 看板跟着真实执行状态 (#1266): 它名下进行中的活改挂起写原因, 不等派活方手改
-    const board = g ? await boardFollow(core, g, state, failWhy, now).catch((e: unknown) => (console.warn("看板跟随回合失败:", e), [] as string[])) : [];
-    // 顺手对账颁发人看板上别人的存量假在做 (#16307); 不进这条回执
-    if (g) await boardReconcile(core, g.uid, now).catch((e: unknown) => console.warn("看板存量对账失败:", e));
+    // 插件跟着回合落定走 (#1358, 如待办插件改挂起任务面板上的活); 内核这层什么也不做, board 是要进回执的标题
+    const board = g ? (await aop.run(core, "agent.turn.settled", { grant: g, state, reason: failWhy, now }, async () => ({ board: [] as string[] })).catch((e: unknown) => (console.warn("回合落定切点失败:", e), { board: [] as string[] }))).board : [];
     const ref = core.store.bySeq(b.seq);
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);
