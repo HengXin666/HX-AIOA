@@ -169,6 +169,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 真人与云 Agent 点头像出资料卡 (#136), 主人在 Agent 资料卡里改名换头像; 主人点其它非真人发送者的头像直接改 (#123 #128 #121)
     var sender by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var profile by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    // 我接入的 Agent 点头像直接开管理弹层 (#1252), 同群资料行
+    var managing by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
     var bundle by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var digestFor by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
@@ -226,8 +228,12 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             val m = gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }
             when {
                 m == null -> Unit
-                // 外接令牌的 Agent 点头像进它的资料卡 (名字与头像在卡里改, #1213), 不进发送者登记表
-                com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) -> profile = m
+                // 点头像直接进设置 (#1252): 我接入的开管理弹层, 主人点定时巡群进 Agent 设置; 别人接入的仍是资料卡 (#1213), 不进发送者登记表
+                com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) -> owners[m.sid]?.takeIf { it.issuer.id == Me.uid }?.let { managing = it } ?: run { profile = m }
+                isOwner && meta?.agents?.any { it.sourceId == m.sid } == true -> meta?.agents?.firstOrNull { it.sourceId == m.sid }?.let { a ->
+                    g.settingsAgent = a.keyId
+                    g.page = ChatPage.SETTINGS
+                }
                 targetOf(meta, members, m) != null -> profile = m
                 isOwner && m.sid?.startsWith(MentionOps.USER_PREFIX) == false -> sender = m
             }
@@ -418,6 +424,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     profile?.let { m ->
         val bot = m.sid?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(it) }?.let(owners::get)
         ProfileSheet(model, open, m, members, ::mention, if (isOwner && bot == null) ({ profile = null; sender = m }) else null, { profile = null }, bot, candidates.firstOrNull { it.sid == bot?.id && bot != null }) { ctxVersion++ }
+    }
+    managing?.let { b ->
+        com.hengxin.aioa.ui.ctx.CtxBotManage(owners[b.id] ?: b, com.hengxin.aioa.ui.ctx.rememberConnectTargets(true).values.toList(), onClose = { managing = null }, onChanged = { ctxVersion++ })
     }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }
     sender?.let { m -> SenderEditSheet(m.sid.orEmpty(), Names.of(m), dir) { sender = null } }

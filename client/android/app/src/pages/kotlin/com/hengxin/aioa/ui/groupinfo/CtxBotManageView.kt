@@ -39,6 +39,7 @@ private const val ACCOUNT = "接的账号"
 private const val AVATAR_LABEL = "Agent 头像"
 private const val AVATAR_HINT = "点头像看大图并更换, 长按直接换; 全群看到同一张"
 private const val AVATAR_RESET = "头像恢复默认"
+private const val NAME_LABEL = "名称 (只在它读的群里判重名)"
 
 data class CtxBotManageData(
     val name: String,
@@ -52,6 +53,8 @@ data class CtxBotManageData(
     val feed: Boolean = true,
     // 桥接且记了网关账号 (#811): 出 重置 一行
     val canReset: Boolean = false,
+    // 名称框里的原名 (#1252, 不带重名后缀); 空时用 name
+    val label: String = "",
 )
 
 @Composable
@@ -72,6 +75,8 @@ fun CtxBotManageView(
     perms: CtxPermsData? = null,
     onPermToggle: (String) -> Unit = {},
     onPermSave: () -> Unit = {},
+    // 名称就地改 (#1252, 点头像直接进的设置也能改名): 服务端 canEdit 才传, 为 null 不出名称框
+    onRename: (suspend (String) -> Unit)? = null,
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -84,6 +89,9 @@ fun CtxBotManageView(
                 KitAvatarEdit(face, KitEntitySize.Card.face, AVATAR_LABEL, onSave = onAvatar, seed = data.name, badge = true)
             }
             if (onAvatar != null) Text(AVATAR_HINT, Aioa.colors.textSecondary, 12)
+            onRename?.let { save ->
+                com.hengxin.hxui.KitInlineEdit(data.label.ifEmpty { data.name }, save, Modifier.fillMaxWidth(), label = NAME_LABEL, validate = { com.hengxin.aioa.proto.AgentConnect.nameError(it).ifEmpty { null } })
+            }
             KitRowGroup {
                 MenuRow(
                     title = ACCOUNT,

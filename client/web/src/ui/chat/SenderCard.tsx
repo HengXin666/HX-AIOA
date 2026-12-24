@@ -20,6 +20,7 @@ import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
 import { SenderFacts } from "./SenderFacts";
 import { BotEditDialog, SenderEditDialog } from "./SenderEdit";
+import { BotManage } from "./info/BotManage";
 import { faces } from "../../core/faces";
 import { useChatBots } from "../../core/ctx";
 import { saveFace, type FaceTarget } from "../../core/face-save";
@@ -63,6 +64,7 @@ function sourceLook(m: Message) {
 
 /**
  * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 本群发言与共同群, Agent 的可读群与下次触发, @TA / 复制名字 / Agent 设置);
+ * 能管的 Agent (#1252) 点一下直接进设置: 我接入的开管理弹层 (同群资料行), 主人点定时巡群开 Agent 设置; 长按仍是 @TA。
  * 右键出头像自己的菜单, 不会被当成右键消息。
  */
 // size: 内联对话里每段用小头像 (#861)
@@ -70,6 +72,9 @@ export function SenderAvatar({ m, mine, name, size }: { m: Message; mine: boolea
   useFaces();
   const menu = useKitMenu();
   const [editing, setEditing] = useState<"" | "open" | "name">("");
+  const [card, setCard] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const user = useUser();
   const ch = groupOf(m) ?? "";
   // 接入的 Agent (#757): 资料卡同安卓 BotCard, 写种类与谁接入, 收 @ 的给 @TA; 能不能改只看服务端在读名单的 canEdit (切点 agent.grant.profile, core 只有创建者)
   const bots = useChatBots(ch);
@@ -77,7 +82,9 @@ export function SenderAvatar({ m, mine, name, size }: { m: Message; mine: boolea
   const who: Who = ctxBot ? { kind: "source", ...(ctxBot.canMention ? { mention: ctxBot.id } : {}), sub: `${kindTitle(ctxBot.kind)} · ${ctxBot.issuer.name} 接入` } : whoOf(m, mine);
   const bot = ctxBot?.canEdit ? ctxBot : undefined;
   // 主人改系统发送者与定时巡群的名字与头像 (对照安卓 ChatProfile "名字与头像")
-  const canEdit = useUser()?.role === "owner" && Boolean(faces.sender(m.source.id));
+  const canEdit = user?.role === "owner" && Boolean(faces.sender(m.source.id));
+  // 我接入的 (同群资料行 mine, 服务端只让颁发人管)
+  const myBot = ctxBot && user && ctxBot.issuer.id === user.id ? ctxBot : undefined;
   const editable = canEdit || Boolean(bot);
   const picker = useKitImagePicker();
   const faceTarget: FaceTarget = bot ? { kind: "bot", channel: ch, id: bot.id.slice(CTX_MENTION_PREFIX.length) } : { kind: "sender", sid: m.source.id };
@@ -110,20 +117,22 @@ export function SenderAvatar({ m, mine, name, size }: { m: Message; mine: boolea
       <KitAvatar face={lookFace(sourceLook(m))} name={name} size={px} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
+  // 点头像直接进设置 (#1252): 定时巡群只有主人管 (同群资料 canManageAgents)
+  const settings = myBot ? () => setManaging(true) : who.kind === "agent" && user?.role === "owner" ? agentSettings : undefined;
   // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息
   const items = (): KitMenuItem[] => [
     { label: `@${name}`, icon: AtSign, hidden: !who.mention || mine, onSelect: at },
     { label: "私聊", icon: MessageCircle, hidden: !dm, onSelect: () => dm?.() },
     { label: "复制名字", icon: Copy, onSelect: copy },
-    { label: "Agent 设置", icon: Settings2, hidden: who.kind !== "agent", onSelect: agentSettings },
+    { label: "Agent 设置", icon: Settings2, hidden: who.kind !== "agent" && !myBot, onSelect: () => (settings ?? agentSettings)() },
     "sep",
     { label: "修改名称", icon: PenLine, hidden: !editable, onSelect: () => setEditing("name") },
     { label: "更换头像", icon: ImageUp, hidden: !editable, onSelect: () => void changeFace() },
   ];
   return (
-    <Popover>
+    <Popover open={card} onOpenChange={(o) => (o && settings ? settings() : setCard(o))}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${name} 的资料`} title={who.mention && !mine ? "点击看资料, 长按 @TA" : undefined} data-point={POINT_AVATAR_LONG} onContextMenu={menu.open(items)} {...long} className="rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" aria-label={settings ? `${name} 的设置` : `${name} 的资料`} title={settings ? (who.mention && !mine ? "点击进设置, 长按 @TA" : "点击进设置") : who.mention && !mine ? "点击看资料, 长按 @TA" : undefined} data-point={POINT_AVATAR_LONG} onContextMenu={menu.open(items)} {...long} className="rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring">
           {face0}
         </button>
       </PopoverTrigger>
@@ -164,6 +173,7 @@ export function SenderAvatar({ m, mine, name, size }: { m: Message; mine: boolea
           </Button>
         </div>
       </PopoverContent>
+      {myBot && managing && <BotManage channel={ch} bot={myBot} onClose={() => setManaging(false)} />}
       {bot && <BotEditDialog channel={ch} bot={editing ? bot : null} rename={editing === "name"} onClose={() => setEditing("")} />}
       {canEdit && !bot && <SenderEditDialog sid={editing ? m.source.id : null} onClose={() => setEditing("")} />}
     </Popover>
