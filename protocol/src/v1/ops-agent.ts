@@ -73,6 +73,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   gateway("dispatch", "把网关 Agent 桥接进群或议题, 派活只走这条", DISPATCH, { cli: "hxaioa ctx dispatch <Agent|auto> --room <群> [--topic id] --name <名> [--confirm 秒]", http: "POST /api/v1/ctx/dispatch-bridge" }, { mode: WAIT, cost: { requests: 2, wait: "push" }, ...WS_AWAIT }),
   gateway("release", "议题结了: 让调度进来的 Agent 回群待命或删除", DISPATCH, { cli: "hxaioa ctx release <令牌id> room|revoke", http: "POST /api/v1/ctx/grants/{id}/release" }, { issue: I998 }),
   gateway("bridges", "桥接 Agent 监控: 状态, 派活, 最后活动, 忙闲与额度", DISPATCH, { cli: "hxaioa ctx bridges [--json]", http: "GET /api/v1/ctx/bridges" }, { issue: I998 }),
+  gateway("pool", "人员池一处看清: 谁在干活 (哪个议题), 谁可复用, 未接入可派, 额度", DISPATCH, { cli: "hxaioa ctx pool [--json]", http: "GET /api/v1/ctx/agents?pick=1" }, { issue: "#1251", since: "0.9.39" }),
   gateway("receipts", "回执监听观测: 每个桥接 Agent 谁在听, 回执数, 省下的等待, 在线订阅", READ, { cli: "hxaioa ctx receipts [--json]", http: "GET /api/v1/ctx/receipts/stats" }, { issue: "#1209", since: "0.9.33" }),
   gateway("swap", "超时或异常时选接手人, --apply 收回原令牌", DISPATCH, { cli: "hxaioa ctx swap [--apply]", http: "GET /api/v1/ctx/bridges" }, { cost: { requests: 2 }, issue: I998 }),
   gateway("ask", "探活或问额度, 不用来派活", DISPATCH, { cli: "hxaioa ctx ask <Agent> <文字|-> [--project 对话id | --new] [--wait 秒]", http: "POST /api/v1/ctx/dispatch" }, { mode: WAIT, cost: COST_PUSH, issue: I1169 }),

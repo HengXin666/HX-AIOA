@@ -83,6 +83,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]   CF 计量 (#1106): 行读写, 请求, DO 时长与 "入口 + 语句" 明细, --prev 前一天; 跑一次查一次
   hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]   取群里的图片与文件到本地 (读到 [图片 ... file:<id>] 时用), 打印保存的路径; 发用 ctx send --file
   hxaioa ctx ... --proxy 出口1,出口2 | --profiles 账号1,账号2   失败分类 (#998): 网络 (断网 / 超时 / 5xx) 换下一个出口重跑, 额度 (429 / 余额) 换下一个账号重跑; 用尽退出码 6 网络, 7 额度, --json 多一行 {ok:false,kind,action,hint}
+  hxaioa ctx pool [--json]   人员池一处看清 (#1251): 谁在干活 (哪个议题), 谁可复用, 额度; dispatch 命中同群空闲的已接入 Agent 时复用原令牌不接新人
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
   hxaioa ctx agent rename|move ... | bridges [--json] | receipts [--json] | swap [--apply] | release <令牌id> room|revoke   改网关 Agent, 桥接监控, 换人, 议题结了收回
   hxaioa ctx react <seq> [表情] [--off] | reactions <seq>   贴 / 取消表情, 看谁贴了

@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.38 对齐 (#1195 0.9.38 watch 与 next --wait 的等待改订全局消息流 /api/v1/ctx/stream, 不再连已废弃的 role=chat, 群密钥失效时退出 1; #1241 0.9.37 修 ctx grant set 认不出 --scope / --perms; #1241 0.9.36 加 ctx grant ls / set, 接入人改自己接进来的子接入; #1228 0.9.35 ctx receipts 分母改为应回执回合, 列出漏发; #1191 0.9.34 ctx cf 加按插件读写与每插件每日写配额 (先只记不拦), 语句行带插件; #1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.39 对齐 (#1251 0.9.39 加 ctx pool 人员池一处看清, dispatch 命中同群空闲的已接入 Agent 时复用原令牌改议题; #1195 0.9.38 watch 与 next --wait 的等待改订全局消息流 /api/v1/ctx/stream, 不再连已废弃的 role=chat, 群密钥失效时退出 1; #1241 0.9.37 修 ctx grant set 认不出 --scope / --perms; #1241 0.9.36 加 ctx grant ls / set, 接入人改自己接进来的子接入; #1228 0.9.35 ctx receipts 分母改为应回执回合, 列出漏发; #1191 0.9.34 ctx cf 加按插件读写与每插件每日写配额 (先只记不拦), 语句行带插件; #1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -86,6 +86,7 @@
 | `hxaioa ctx dispatch` | 把网关 Agent 桥接进群 / 议题 (`auto` 自动挑已接入空闲有额度的) |
 | `hxaioa ctx release` | 议题结了收回调度进来的 Agent |
 | `hxaioa ctx bridges` | 桥接 Agent 监控 |
+| `hxaioa ctx pool` | 人员池一处看清: 在干活 (议题, 在做什么), 可复用, 未接入可派, 额度用完或卡住, 末行下一个派活会选谁 (#1251, 0.9.39 起) |
 | `hxaioa ctx receipts` | 回执监听观测: 谁在听, 回执数, 省下的等待 |
 | `hxaioa ctx swap` | 超时或异常时换人 |
 | `hxaioa ctx ask` | 探活 / 问额度 (不用来派活) |

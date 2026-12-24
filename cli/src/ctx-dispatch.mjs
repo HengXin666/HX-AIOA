@@ -52,14 +52,15 @@ export function quotaText(a) {
 export function agentLine(a) {
   // 网关里本来就叫 "[工作区]" 这类带方括号的名字不再套一层
   const group = a.group ? `${/^\[.*\]$/.test(a.group) ? a.group : `[${a.group}]`} ` : "";
-  const busy = a.busy ? `忙${a.busySource === "run" ? " (派的活在跑)" : ""}${a.activity ? `: ${a.activity}` : ""}` : "空闲";
-  return `${group}${a.name} (${a.gateway}/${a.agentId}) 网关 ${a.gatewayName} ${busy}${quotaText(a)}`;
+  return `${group}${a.name} (${a.gateway}/${a.agentId}) 网关 ${a.gatewayName} ${busyText(a)}${quotaText(a)}`;
 }
+
+// 忙的来源: 派的活在跑, 或桥接在议题里干活 (#1251)
+const busyText = (a) => (a.busy ? `忙${a.busySource === "run" ? " (派的活在跑)" : a.busySource === "bridge" ? ` (${a.bridge?.topic ? `议题 #${a.bridge.topic}` : "群里"}干活)` : ""}${a.activity ? `: ${a.activity}` : ""}` : "空闲");
 
 // 树里 Agent 一行: 名字, 平台, 网关里的引用, 忙闲与额度 (分组由缩进表示)
 function treeLeaf(a) {
-  const busy = a.busy ? `忙${a.busySource === "run" ? " (派的活在跑)" : ""}${a.activity ? `: ${a.activity}` : ""}` : "空闲";
-  return `${a.name}${a.platform ? ` [${a.platform}]` : ""} (${a.gateway}/${a.agentId}) ${busy}${quotaText(a)}`;
+  return `${a.name}${a.platform ? ` [${a.platform}]` : ""} (${a.gateway}/${a.agentId}) ${busyText(a)}${quotaText(a)}`;
 }
 
 /**
@@ -131,7 +132,7 @@ const AUTO = "auto";
 /** --pick 的输出 (#1158): 排好的可派列表 (第一行就是 dispatch auto 会选的), 末尾一行统计。 */
 export function pickLines(r) {
   const s = r.stats;
-  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}, 忙 ${s.busy}` : "";
+  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}, 忙 ${s.busy}${s.reusable !== undefined ? `, 可复用 ${s.reusable}, 在干活 ${s.working}` : ""}` : "";
   const rows = (r.pick ?? []).map((a, i) => `${i + 1}. [${TIER_TEXT[tierOf(a)]}] ${agentLine(a)}`);
   return [...(rows.length ? rows : ["没有空闲且有额度的 Agent"]), ...(head ? [head] : [])].join("\n");
 }
@@ -305,6 +306,7 @@ export const DISPATCH_SUB = {
     const { body, res: r, attempts } = await dispatchWithFailover(p, origin, { send, confirm: confirm > 0 ? confirm : 0, log: note });
     if (v.json) return out(JSON.stringify({ ...r, attempts }, null, 2));
     const where = body.topic ? `议题 #${body.topic}` : `群 ${body.room}`;
+    if (r.reused) return out(`已复用 ${r.grant.name} (ctx:${r.grant.id}${r.reused.from ? `, 原议题 #${r.reused.from}` : ", 原在群里待命"}) 接进${where}${receipt(r, "派")}, 没接新人没改名; 在${where}里 @ 它派活`);
     if (r.placed) out(`已移到 ${r.placed.path.join("/")}, 改名 ${r.placed.name}`);
     out(`已把 ${r.grant.name} (ctx:${r.grant.id}) 接进${where}${receipt(r, "派")}, 接入说明已直送它本人; 它报到后在${where}里 @ 它派活, 议题结了用 hxaioa ctx release ${r.grant.id} room 让它回群`);
   },
