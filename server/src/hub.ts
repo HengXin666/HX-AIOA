@@ -316,7 +316,7 @@ export class Hub extends DurableObject<Env> {
 
     const head = this.core.store.head();
     const user = who.owner ? who.user : who.member?.user;
-    const listen = role === "chat" ? chatConnected(this.core, server, att, who) : undefined;
+    const listen = role === "chat" ? chatConnected(this.core, server, att, who, req) : undefined;
     const me = { ...(user ? { user, session } : {}), ...(uid ? { uid } : {}), ...(listen ? { me: listen } : {}) };
     const since = Number(url.searchParams.get(QUERY_SINCE) ?? Number.NaN);
     const floor = this.core.store.floor();

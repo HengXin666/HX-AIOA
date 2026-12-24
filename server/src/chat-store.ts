@@ -5,6 +5,7 @@ import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
 import { MsgPinStore } from "./msg-pin/store";
 import { ensureColumns, hasTable } from "./schema";
+import { LegacyUseStore } from "./legacy-use";
 
 type MetaRow = { channel: string; body: string };
 type MetaRevRow = MetaRow & { rev: number };
@@ -42,6 +43,8 @@ export class ChatStore {
   readonly topics: TopicStore;
   // 群内消息置顶 (#1033), 不是群置顶偏好 pinned
   readonly msgPins: MsgPinStore;
+  // 旧收消息入口的调用计量 (#1195)
+  readonly legacy: LegacyUseStore;
   // Agent 最近活跃 (#129): 只在内存, 合进主人视图, 最多每 30 分钟落库一次
   readonly active = new Map<string, number>();
   // keyId -> 群, 第一次按 key 找 Agent 时建, 之后随写入增量更新
@@ -65,6 +68,7 @@ export class ChatStore {
     this.signals = new FeedSignals(sql);
     this.topics = new TopicStore(sql);
     this.msgPins = new MsgPinStore(sql);
+    this.legacy = new LegacyUseStore(sql);
     sql.exec("CREATE TABLE IF NOT EXISTS favorite (account TEXT NOT NULL, seq INTEGER NOT NULL, saved INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq))");
     sql.exec("CREATE TABLE IF NOT EXISTS avatar (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS agent_memory (who TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)");

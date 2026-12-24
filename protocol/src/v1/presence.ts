@@ -25,6 +25,29 @@ export type GuideFrame = { t: "guide"; channel: string; version: string };
 // Agent 的长期记忆: 存服务端, 换机器 / 云端每次新开也不丢; 只有这把 key 自己能读写
 export const PATH_AGENT_MEMORY = `${API_V1}/chat-agent/memory`;
 export const AGENT_MEMORY_MAX = 4000;
+// 旧收消息入口的线上调用证据 (#1195): 按群密钥记 next / done / trigger 与 role=chat 长连, 只给主人读
+export const PATH_LEGACY_USE = `${API_V1}/chat-agent/legacy-use`;
+export const LEGACY_USE_DAYS = 14;
+export const LEGACY_ENTRIES = ["next", "done", "trigger", "ws"] as const;
+export type LegacyEntry = (typeof LEGACY_ENTRIES)[number];
+export type LegacyHit = { n: number; first: number; last: number };
+// days: UTC 日期 -> 各入口当天次数, 只留最近 LEGACY_USE_DAYS 天; ua / skill / pv / device 是最近一次看到的
+export type LegacyUse = {
+  keyId: string;
+  channel?: string;
+  name?: string;
+  first: number;
+  last: number;
+  hits: Partial<Record<LegacyEntry, LegacyHit>>;
+  days: Record<string, Partial<Record<LegacyEntry, number>>>;
+  ua?: string;
+  skill?: string;
+  pv?: number;
+  device?: string;
+};
+// title 为群现在的名字; gone 为这把 key 已不在任何群里 (删了或轮换了)
+export type LegacyUseRow = LegacyUse & { title?: string; gone?: true };
+export type LegacyUseList = { days: number; uses: LegacyUseRow[] };
 export type AgentMemory = { text: string; updated: number };
 
 export function parseTyping(f: Record<string, unknown>): TypingFrame | null {

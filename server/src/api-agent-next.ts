@@ -45,6 +45,7 @@ import { senderUid } from "./bots";
 import { legacyText } from "./legacy";
 import { groupOf } from "./store";
 import { viaOp } from "./aop/op";
+import { legacyMeter } from "./legacy-use";
 
 // 云 Agent 一轮的服务端接口 (docs/design/agent-skill.md 实现契约): next, done, trigger, 以及 POST /messages 的 covers
 const SEND_SCOPE: Scope = "messages:send";
@@ -185,8 +186,8 @@ export function pollStatus(core: Core, x: { id: string; channel: string; seq: nu
 }
 
 export const AGENT_NEXT_ROUTES: Route[] = [
-  route(GET, PATH_AGENT_NEXT, SEND_SCOPE, viaOp("patrol.next", next)),
-  route(POST, PATH_AGENT_DONE, SEND_SCOPE, viaOp("patrol.done", done)),
-  route(POST, PATH_AGENT_TRIGGER, SEND_SCOPE, viaOp("patrol.trigger", trigger)),
+  route(GET, PATH_AGENT_NEXT, SEND_SCOPE, legacyMeter("next", viaOp("patrol.next", next))),
+  route(POST, PATH_AGENT_DONE, SEND_SCOPE, legacyMeter("done", viaOp("patrol.done", done))),
+  route(POST, PATH_AGENT_TRIGGER, SEND_SCOPE, legacyMeter("trigger", viaOp("patrol.trigger", trigger))),
   route(POST, PATH_AGENT_PLAN, SEND_SCOPE, viaOp("patrol.plan", plan)),
 ];
