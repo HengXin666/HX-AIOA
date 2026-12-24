@@ -12,6 +12,7 @@ import { actToday, BgmRemind, REMIND_VIEW, renderToday } from "./remind";
 import { PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
+import { BGM_SHARE_SHELF, BGM_SHARE_TITLE } from "./constants";
 import { actPage, drawPage, fetchedPage } from "./view";
 
 // 显式标类型: 经登记表推断会成环
@@ -53,6 +54,11 @@ export const bgmPlugin = defineServerPlugin({
     });
     svc.eps = new BgmEpisodes(ctx.sql, ctx.table("eps"), svc, Date.now);
     svc.remind = new BgmRemind(ctx.sql, ctx.table("remind"));
+    svc.friends = (u) =>
+      ctx.shared(u, BGM_SHARE_SHELF).map((s) => {
+        const p = ctx.core().users.get(s.owner);
+        return { owner: s.owner, name: p ? p.display || p.name : s.owner };
+      });
     return svc;
   },
   routes: (): PluginRoute[] => [
@@ -89,6 +95,11 @@ export const bgmPlugin = defineServerPlugin({
       return json(await svcOf(c).collections(acct(c), t, p.limit, p.offset));
     }),
   ],
+  // 共享 (#1192): 片单一个资源, 只读; 连上 Bangumi 才列出
+  shares: {
+    list: (svc, owner) => (svc.store.link(owner) ? [{ rid: BGM_SHARE_SHELF, title: BGM_SHARE_TITLE }] : []),
+    title: (_svc, _owner, type, rid) => (type === BGM_SHARE_SHELF && rid === BGM_SHARE_SHELF ? BGM_SHARE_TITLE : null),
+  },
   views: {
     // 写成功后经 ctx.core() 推 pdata_sync, 界面实时重取 (#1069)
     [BGM_VIEW]: {

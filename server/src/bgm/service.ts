@@ -52,6 +52,8 @@ export class BgmService {
 
   /** 单集状态 (#942): 插件创建时挂上, 有自己的待写表。 */
   eps?: BgmEpisodes;
+  // 别人共享给我的片单 (#1192): 所有者与显示名; 插件创建时接上 ctx.shared, 单测不给时为空
+  friends: (u: string) => { owner: string; name: string }[] = () => [];
   /** 今日更新提醒开关 (#956)。 */
   remind?: BgmRemind;
 
