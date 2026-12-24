@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hmac } from "../src/auth";
-import { BRIDGE_SCHED, TIMER_BRIDGE, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage } from "../src/cloud-agent/render";
-import { WatchStore, rearm } from "../src/cloud-agent/watch";
 import { handleCloudAgentHook, resetDeliveries } from "../src/cloud-agent/webhook";
-import { memSql } from "./sql";
-import { meterWrites } from "./write-meter";
 
-// #1350: 桥接回合的回调不再画插件通知群卡也不排跟进; 盯梢行只改排程 (next, poll, tries) 不写库, 闹钟没变不重设
+// #1350: 桥接回合的回调不再画插件通知群卡也不排跟进 (盯梢零写见 bridge-zero-1367.test.ts)
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
 subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 const SECRET = "whsec";
@@ -69,36 +65,4 @@ test("对照: 不是桥接的发送照旧画通知群卡并排跟进", async () 
   assert.equal((await handleCloudAgentHook(t.core as never, await signed(t.body, "d1"), "gw")).status, 200);
   assert.equal(t.posted.length, 1);
   assert.equal(t.armed.length, 1);
-});
-
-test("盯梢: K 轮没有新回复的轮询, 第一轮之后盯梢表一行不写, 闹钟只在到期时刻变时重设; 休眠后旧 next 当已到期", async () => {
-  const sql = memSql();
-  const store = new WatchStore<BridgeWatch>(sql, "p_w", BRIDGE_SCHED);
-  const sets: [string, number][] = [];
-  const core = { ctx: { bridgeLive: () => true, bridgeMore: async () => true, bridgeDoing: async () => true, bridgeEnd: async () => undefined } };
-  const pctx = { core: () => core, timers: { set: async (k: string, at: number) => void sets.push([k, at]), clear: async () => undefined } } as never;
-  const msgs = [normalizeMessage({ id: "m1", role: "user", text: "转发", createdAt: 1 }), normalizeMessage({ id: "r1", role: "assistant", text: "首段", createdAt: 2 })];
-  const svc = { messages: async () => msgs };
-  const t0 = 1_800_000_000_000;
-  await watchBridge(store, pctx, { uid: OWNER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
-  const w = meterWrites(sql);
-  let at = store.list()[0]!.next;
-  await fireBridge(() => svc as never, store, pctx, at);
-  const first = w.total();
-  const K = 8;
-  for (let i = 0; i < K; i++) {
-    at = store.list()[0]!.next;
-    await fireBridge(() => svc as never, store, pctx, at);
-  }
-  assert.equal(w.total() - first, 0, `第一轮之后 ${K} 轮一行不写 (按表 ${JSON.stringify(w.by)})`);
-  assert.ok(store.list()[0]!.next > at, "内存里排到了下一轮");
-  // 最早到期没变时 rearm 不再碰定时表
-  const before = sets.length;
-  await rearm(store, pctx, TIMER_BRIDGE, t0);
-  await rearm(store, pctx, TIMER_BRIDGE, t0);
-  assert.equal(sets.length, before, "最早到期没变, 不重设闹钟");
-  // 休眠: 新实例读库, 那行的 next 是旧的, 闹钟到点就当已到期
-  const cold = new WatchStore<BridgeWatch>(sql, "p_w", BRIDGE_SCHED);
-  assert.ok(cold.list()[0]!.next <= store.list()[0]!.next);
-  assert.equal(sets.at(-1)?.[0], TIMER_BRIDGE);
 });

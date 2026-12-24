@@ -48,7 +48,7 @@ function setup() {
     return (ev as { seq: number }).seq;
   };
   const status = async (seq: number) => ((await call(t.core, CTX_GRANT_ROUTES, memberWho(PEER), "GET", `/api/v1/chats/${G1}/mentions/${seq}`)).body as MentionDeliveries).items;
-  const store = new WatchStore<BridgeWatch>(t.sql, "p_start");
+  const store = new WatchStore<BridgeWatch>();
   const alarms: Record<string, number | undefined> = {};
   const pctx = { core: () => t.core, timers: { set: async (k: string, at: number) => void (alarms[k] = at), clear: async (k: string) => void delete alarms[k] } } as never;
   const msgs: CloudMessage[] = [];

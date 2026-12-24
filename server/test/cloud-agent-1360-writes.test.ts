@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ctxMention, type CtxGrantTarget, type EventInput, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { BRIDGE_SCHED, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import type { BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { CtxService } from "../src/ctx/service";
 import { SenderStore } from "../src/senders";
@@ -75,7 +75,7 @@ async function setup() {
   const svc = new CloudAgentService(env, t.sql, TABLE, gw.fetch, SENT, DELIVERY, ISSUER);
   const id = (await svc.add({ name: "VPS", base: BASE, token: "tok" }, 1)).id;
   await svc.setNotify(id, true, AIOA, 1);
-  const wstore = new WatchStore<BridgeWatch>(t.sql, "p_hengxin666_cloud_agent_bridge", BRIDGE_SCHED);
+  const wstore = new WatchStore<BridgeWatch>();
   const pctx = { core: () => t.core, timers: { set: async () => undefined, clear: async () => undefined } };
   const hub = { ownerOf: () => ISSUER, of: () => svc, arm: async () => undefined, bridges: wstore, ctx: pctx };
   const send = { plugin: "hengxin666.cloud-agent", run: (x: never, next: () => Promise<unknown>) => SESSION_SEND_ASPECTS["agent.session.send"]!(hub as never, { point: "agent.session.send", input: x } as never, next as never, pctx as never) };
