@@ -50,7 +50,7 @@ import {
 import { type Core, OWNER, type Principal, type ReqCtx, type Route, route } from "./core";
 import { buildGroups, buildOverview } from "./group";
 import { ApiFail, badJson, clampInt, fail, json, readJson } from "./http";
-import { textToEventData } from "./legacy";
+import { textToEventData } from "./event-text";
 import { canRead } from "./api-chats";
 import { touchAgent } from "./api-presence";
 import { checkIn } from "./agent-checkin";

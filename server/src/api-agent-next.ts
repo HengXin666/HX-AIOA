@@ -42,7 +42,7 @@ import { deliverTrigger, workspacesFor } from "./ctx/grant-points";
 import { dropSelfMention } from "./ctx/service";
 import { say } from "./prompts/book";
 import { senderUid } from "./bots";
-import { legacyText } from "./legacy";
+import { eventText } from "./event-text";
 import { groupOf } from "./store";
 import { viaOp } from "./aop/op";
 
@@ -161,7 +161,7 @@ export async function relayMentions(core: Core, ev: Envelope): Promise<void> {
   const from = u ? u.display || u.name : ev.source.name;
   const others = (ev.mentions?.length ?? 0) > 1;
   for (const agent of meta.agents.filter((a) => keys.includes(a.keyId))) {
-    const text = dropSelfMention(legacyText(ev), agent.name, others);
+    const text = dropSelfMention(eventText(ev), agent.name, others);
     const title = pollTaskTitle(agent);
     const prompt = say(core.prompts, PATROL_PROMPT, { title, from, room: meta.title || channel, text, seq: String(ev.seq) });
     try {

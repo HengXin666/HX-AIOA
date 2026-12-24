@@ -12,7 +12,7 @@ import {
   type SourceRef,
 } from "@hx-aioa/protocol";
 import { pendingOf } from "../src/agent-cursor";
-import { LEGACY_GUIDE_ROUTES, refreshGuides } from "../src/agent-guide-legacy";
+import { GUIDE_ROUTES, refreshGuides } from "../src/agent-sync";
 import { agentJoined } from "../src/agent-joined";
 import { guideFor, stampGuide } from "../src/agent-sync";
 import { CHAT_ROUTES } from "../src/api-chats";
@@ -122,7 +122,7 @@ test("旧 Agent 的专属指令更新: 标 pending, 群里说一次并发 guide 
   assert.equal(t.talks("专属指令已更新"), 1);
   assert.deepEqual(socket.frames.filter((f) => f.t === "guide"), [{ t: "guide", channel: CH, version }]);
 
-  const ack = await call(t.core, LEGACY_GUIDE_ROUTES, t.who(), "POST", PATH_AGENT_GUIDE_ACK, { version });
+  const ack = await call(t.core, GUIDE_ROUTES, t.who(), "POST", PATH_AGENT_GUIDE_ACK, { version });
   assert.equal(ack.status, 200);
   assert.equal(t.me().version, version);
   assert.equal(t.me().notified, version);

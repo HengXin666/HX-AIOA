@@ -1,6 +1,6 @@
 import { BUNDLE_HEAD, CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, MENTION_ALL, BUNDLE_HEAD_TEXT, BUNDLE_TEXT_PREFIX, MAX_ID_LENGTH, type BundleInfo, type BundleRequest, type Envelope, type EventInput, type MsgRef, type SendFrame } from "@hx-aioa/protocol";
 import { messageInput } from "./api-events";
-import { legacyText } from "./legacy";
+import { eventText } from "./event-text";
 import type { EventStore } from "./store";
 
 const EXCERPT = 200;
@@ -9,14 +9,14 @@ export type CanSee = (ev: Envelope) => boolean;
 
 // 引用快照: 只存摘要, 原消息被清理后引用仍能显示
 export function refOf(ev: Envelope): MsgRef {
-  return { seq: ev.seq, id: ev.id, src: ev.source.name || ev.source.id, text: legacyText(ev).slice(0, EXCERPT) };
+  return { seq: ev.seq, id: ev.id, src: ev.source.name || ev.source.id, text: eventText(ev).slice(0, EXCERPT) };
 }
 
 /** 合并转发卡片 (#132): 撤回 / 删除 / 看不到的原消息不算; 一条都没有时返回错误文字。 */
 export function bundleOf(store: EventStore, b: BundleRequest, canSee: CanSee): BundleInfo | string {
   const evs = store.bySeqs(b.seqs).filter((ev) => !ev.deleted && canSee(ev));
   if (!evs.length) return "合并转发的消息都不存在";
-  const head = evs.slice(0, BUNDLE_HEAD).map((ev) => ({ src: ev.source.name || ev.source.id, text: legacyText(ev).slice(0, BUNDLE_HEAD_TEXT) }));
+  const head = evs.slice(0, BUNDLE_HEAD).map((ev) => ({ src: ev.source.name || ev.source.id, text: eventText(ev).slice(0, BUNDLE_HEAD_TEXT) }));
   return { from: b.from, count: evs.length, refs: evs.map((ev) => ev.seq), head };
 }
 
@@ -33,7 +33,7 @@ export function chatInput(store: EventStore, f: SendFrame, canSee: CanSee = () =
   const orig = f.fwd ? store.bySeq(f.fwd) : null;
   if (f.fwd) {
     if (!orig || !canSee(orig)) return "被转发的消息不存在";
-    text = legacyText(orig);
+    text = eventText(orig);
     fwd = { src: orig.source.name || orig.source.id, ts: orig.ts, ...(orig.channel ? { channel: orig.channel } : {}) };
   }
   const bundle = f.bundle ? bundleOf(store, f.bundle, canSee) : undefined;

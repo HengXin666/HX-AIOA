@@ -81,7 +81,7 @@ import { onlineChanged, onlineSnapshot } from "./online";
 import { buildOverview } from "./group";
 import { ChatStore } from "./chat-store";
 import { ApiFail, fail } from "./http";
-import { toMsgFrame } from "./legacy";
+import { toMsgFrame } from "./sockets";
 import { MetricRouter } from "./metrics";
 import { probeFrame } from "./probe-frames";
 import { Pipeline } from "./pipeline";

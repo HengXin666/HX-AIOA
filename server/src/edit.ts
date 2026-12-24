@@ -10,7 +10,7 @@ import type { CtxReq } from "./ctx/route";
 import { CtxReader } from "./ctx/view";
 import { topicReach } from "./ctx/topic-scope";
 import { ApiFail, json, readJson } from "./http";
-import { legacyText, textToEventData } from "./legacy";
+import { eventText, textToEventData } from "./event-text";
 import { groupOf } from "./store";
 
 // 消息编辑 (#1033 片6): 只改正文, 原地改不换 seq (引用, 议题, 表情都还认它), 不重新 @ 也不再响铃; 改不改过切点 message.edit
@@ -41,7 +41,7 @@ function withText(data: EventData, text: string): EventData {
 async function editAs(core: Core, ev: Envelope, grp: string, raw: unknown, editor: Editor, now: number): Promise<Envelope> {
   if (ev.deleted || ev.kind !== "event") throw new ApiFail(400, CODE_BAD_REQUEST, ERR_EDIT_KIND);
   const text = textIn(raw);
-  const old = legacyText(ev);
+  const old = eventText(ev);
   const out = await aop.run(core, POINT_MESSAGE_EDIT, { room: grp, seq: ev.seq, editor: editor.id, author: editor.author, old, text }, editCore);
   if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, ERR_EDIT_DENIED);
   const final = textIn({ text: out.text ?? text });
