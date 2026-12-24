@@ -12,6 +12,8 @@ metadata:
 
 来由: #701 在 `MappingStore` 构造函数里扫 `sqlite_master` 跑迁移, 每次 Hub 唤醒都算一遍, HX-AIOA 的 DO 行读取从每天约 0.8M 涨到约 2M (免费 500 万的 43%), 到 #765 才修。diff 里看得出来, 只是没人被要求看。免费额度整个 CF 账号共用 (HX-Home `wiki/shared/cf-account-quota.md`), 多花的会挤占别的 Worker。
 
+红线 (主人 2026-12-25 02:15 定版, #1344): CF 优化最高优先级; 全账号每天不超过免费额度的 10% (10-20% 是容忍带, 目标按 10% 压: 行读 ≤50 万、行写 ≤1 万、DO 请求 ≤1 万、DO 时长 ≤1,300 GB-s)。三端分工: 客户端 / CF 端 (存储与前端) / VPS 端 (本地工作区、NAS、必须存在的节点); 能在 VPS 计算好的不进 CF 库、不请求 CF, 派生状态 (回合卡、工作状态、看板对账、回执、人员池) 尤其如此。设计思维 (02:18 定版): 内容是 VPS 提供的就让 VPS 记忆; 只有抛开插件后系统原生自带的内容才必须支持 CF 存储, 插件带来的东西直接插件化、数据存插件自己的后端, 不进 CF 核心库; UI 点位分清通用插件注册点、某插件自己注册的、还是硬编码的, 硬编码的插件内容改走注册点。当前模型离红线差多少见 `docs/deploy/cf-baseline.md` 红线段。
+
 ## 门禁怎么认
 
 CI `cf-gate` (`tools/cf-gate.mjs`, `.github/workflows/cf-gate.yml`) 是 main 的必需检查, 检出 base 分支的脚本与规则跑, PR 改不松它。规则全在 `tools/cf-gate-rules.json`:
@@ -43,8 +45,9 @@ CI `cf-gate` (`tools/cf-gate.mjs`, `.github/workflows/cf-gate.yml`) 是 main 的
    - 每次 cron: 一次 Worker 请求, 多半唤醒 Hub
    - 行读写的单价与路径参考 `docs/deploy/cf-budget.md` "代码层面的指标"
 3. `### 最费路径` 写增加最多的那条: 路径, 乘数, 一次多少, 一天多少次。`### 缓解` 写怎么压下来 (先比较没变不写, `pragma_table_info` 不扫 `sqlite_master`, 迁移先查标记, 放内存, 走推送不轮询, 退避), 或为什么不用压。
-4. 合入后占比 = (现在全账号 + 增加) / 免费额度。写 `结论: 需改` 的线: 本 PR 一项的增加超过该项免费额度的 5% (`docs/deploy/cf-budget.md` 的目标线), 或合入后全账号超过 80% (额度提醒线); 主人在需求里认了这笔开销时可以通过, 引用原话。
-5. 自查再发: `node tools/cf-gate.mjs --lint 评审.md <diff 文件>`, 然后 `gh pr comment <N> --body-file 评审.md`。本机只读核对 PR: `GH_TOKEN=$(gh auth token) node tools/cf-gate.mjs --pr <N>`。
+4. 评审先答六问, 写进 `### 缓解` (或基线段): 原生还是插件? 插件的为什么不存插件后端 / VPS? UI 点位走没走注册点? 能不能放 VPS? 预算占全账号日额度多少? 超了怎么办? 答不出「为什么必须进 CF」的, 先搬 VPS / 插件后端再评。CLI 涉及的再答: 缓存了什么、失效怎么刷 (02:20 定版: CLI 有状态化直连 BotArk, CF 最多告诉直连谁且不每次告诉, 映射/名单/分组/额度本地缓存复用; 能直连/本地缓存复用的不许每次回 CF 查)。
+5. 合入后占比 = (现在全账号 + 增加) / 免费额度。写 `结论: 需改` 的线: 本 PR 一项的增加超过该项免费额度的 5% (`docs/deploy/cf-budget.md` 的目标线), 或合入后全账号任一项超过 10% 红线 (#1344, 旧的 80% 提醒线作废); 主人在需求里明确认了这笔开销时可以通过, 引用原话。当前全账号已在红线以上时, 不增加或净减少的 PR 可以通过, 但要在缓解里写清本 PR 对差额的影响。
+6. 自查再发: `node tools/cf-gate.mjs --lint 评审.md <diff 文件>`, 然后 `gh pr comment <N> --body-file 评审.md`。本机只读核对 PR: `GH_TOKEN=$(gh auth token) node tools/cf-gate.mjs --pr <N>`。
 
 ## 格式
 

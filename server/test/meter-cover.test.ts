@@ -163,3 +163,19 @@ test("计量小时桶 (#1342): 跨小时增量按入口+语句分开, 落库仍�
   assert.equal(r2.hours?.length, 2);
   assert.equal(r2.hours?.[1]?.rowsWritten, 2);
 });
+
+test("计量 prev 跨天 (#1344): 新一天第一个入口就查前一天, 先折叠再读, 不拿前天的", async () => {
+  const { storage } = fakeStorage();
+  const m = new SqlMeter();
+  const store = m.wrap(storage);
+  store.sql.exec("CREATE TABLE t (a)");
+  const t0 = Date.parse("2026-12-24T23:50:00Z");
+  m.enter("GET /a");
+  store.sql.exec("INSERT INTO t VALUES (1)");
+  await m.leave(t0);
+  // 跨天后没有别的入口, 直接查 prev: 前一天 (12-24) 的数要回来, 不是空的或更早的
+  const prev = await m.report(Date.parse("2026-12-25T00:10:00Z"), true);
+  assert.equal(prev.day, "2026-12-24");
+  assert.equal(prev.entries["GET /a"], 1);
+  assert.ok(prev.rowsWritten >= 1);
+});
