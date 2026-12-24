@@ -206,7 +206,7 @@ export function FlowGraph({ items: all, flash, onLink, onUnlink, onUndoLink }: F
             return (
               <div key={n.id} className="absolute transition-opacity duration-200" style={{ left: n.x, top: n.y, width: n.w, height: n.h, opacity: near && !near.has(n.id) ? DIM : it.place ? 0.75 : 1 }}>
                 {it.place && <span className="absolute -top-5 left-1 max-w-full truncate text-xs text-sem-text-muted">{it.place}</span>}
-                {pre === n.id && <span aria-hidden className="absolute -inset-1.5 animate-ping rounded-[18px] border-2" style={{ borderColor: ACCENT }} />}
+                {pre === n.id && <span aria-hidden className="absolute -inset-1 animate-pulse rounded-[18px] border-2" style={{ borderColor: ACCENT }} />}
                 <button
                   type="button"
                   data-kit="flow-node"
