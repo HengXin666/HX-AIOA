@@ -24,6 +24,7 @@ import {
   PATH_FAVORITES,
   QUERY_BEFORE,
   QUERY_SLIM,
+  QUERY_STREAM,
   QUERY_LIMIT,
   QUERY_SINCE,
   QUERY_UNREAD_AFTER,
@@ -109,14 +110,15 @@ function chatMessages(c: ReqCtx): Response {
   const slim = c.url.searchParams.get(QUERY_SLIM) === "1";
   const out = (list: Envelope[]) => (slim ? list.map(slimmed) : list);
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT);
-  // before: 向前翻页, 群键与客户端一致 (没写 channel 的按来源名, 本机发出的归备忘)
+  // before: 向前翻页, 群键与客户端一致 (没写 channel 的按来源名, 本机发出的归备忘); stream=1 只要群流 (#17869), 页里不再夹议题内消息
   const before = c.url.searchParams.get(QUERY_BEFORE);
   if (before !== null) {
     const bound = clampInt(before, 1, Number.MAX_SAFE_INTEGER);
-    const messages = c.core.store.groupBefore(channel, bound, limit);
+    const stream = c.url.searchParams.get(QUERY_STREAM) === "1";
+    const messages = c.core.store.groupBefore(channel, bound, limit, stream);
     const page: ChatPage = { messages: out(messages), head: c.core.store.head() };
     const after = c.url.searchParams.get(QUERY_UNREAD_AFTER);
-    if (after !== null) page.unreadBefore = c.core.store.unreadBetween(channel, clampInt(after, 0, Number.MAX_SAFE_INTEGER), messages[0]?.seq ?? bound, authorOf(c.core, c.who) ?? "", UNREAD_COUNT_MAX);
+    if (after !== null) page.unreadBefore = c.core.store.unreadBetween(channel, clampInt(after, 0, Number.MAX_SAFE_INTEGER), messages[0]?.seq ?? bound, authorOf(c.core, c.who) ?? "", UNREAD_COUNT_MAX, stream);
     return json(page);
   }
   const since = clampInt(c.url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);
