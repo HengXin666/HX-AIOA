@@ -293,6 +293,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/ctx-e2e.ts": "写死: #1195 自助线上测试口的路径, 上限与形状常量, 没有行为",
+    "server/src/ctx/e2e-room.ts": "op.grant.e2e.run",
     "server/src/event-text.ts": "写死: 由 legacy.ts 拆出改名 (#1194 H7 第 5 块), 只有事件与纯文本互转的纯函数, 没有用户可见或插件可改的行为",
     "server/src/accounts/adopt-avatar.ts": "写死: 由 legacy-avatar.ts 改名 (#1194 H7 第 5 块), 启动时把设置里的旧主人头像搬到账号上, 逻辑未改, 由 startup-migrations.ts 的 MIGRATIONS 账本调用",
     "cli/src/paths.gen.mjs": "写死: gen:paths 从协议生成的路径常量表 (#1194 H7 第 4 块), 只有常量没有行为, 改协议后 pnpm run gen:paths 重生成",

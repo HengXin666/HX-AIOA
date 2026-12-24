@@ -129,6 +129,7 @@ export * from "./v1/dispatch-stats";
 export * from "./v1/turn-receipt";
 export * from "./v1/ctx-filter";
 export * from "./v1/ctx-stream";
+export * from "./v1/ctx-e2e";
 export * from "./v1/ctx-msg";
 export * from "./v1/ctx-render";
 export * from "./v1/workflow";

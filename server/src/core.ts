@@ -14,6 +14,7 @@ import type { PDataStore } from "./plugins/pdata";
 import type { PluginSettings } from "./plugins/settings";
 import type { KeyInfo, Scope, UserPublic } from "@hx-aioa/protocol";
 import type { AgentService } from "./agents";
+import type { E2eRooms } from "./ctx/e2e-room";
 import type { AgentGui } from "./agent-gui";
 import type { ChatStore } from "./chat-store";
 import type { Config } from "./config";
@@ -63,6 +64,8 @@ export type Core = {
   projectFeed: ProjectFeed;
   // 外接令牌 (#266)
   ctx: CtxService;
+  // 自助线上测试群 (#1195); 单测里的假 Core 可以不给
+  e2e?: E2eRooms;
   // 独立评审节点的运行记录 (#769); 单测里的假 Core 可以不给
   workflow?: WfStore;
   // 用户工作流与运行 (#819); 单测里的假 Core 可以不给

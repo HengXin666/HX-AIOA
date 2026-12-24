@@ -91,6 +91,14 @@ export class LegacyUseStore {
     if (now - (this.saved.get(keyId) ?? 0) >= FLUSH_MS) this.save(u);
   }
 
+  /** 删一把 key 的记录 (#1195 测试口清理一次性密钥用)。 */
+  drop(keyId: string): void {
+    this.table();
+    this.rows.delete(keyId);
+    this.saved.delete(keyId);
+    this.sql.exec("DELETE FROM legacy_use WHERE key_id = ?", keyId);
+  }
+
   /** 30 分钟 cron: 落库内存里比库新的, 删掉 LEGACY_USE_DAYS 天没见过的; 返回写了几行。 */
   flush(now = Date.now()): number {
     this.mark(now);

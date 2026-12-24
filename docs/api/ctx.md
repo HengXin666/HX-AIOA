@@ -252,6 +252,19 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 
 派活回合的结果: `seq` 是起回合那条 @。回 `CtxTurnResult {seq, room, agents: [{id, name}], replies}` (`protocol/src/v1/ctx.ts`), `replies` 只含被派活 Agent 在那条 @ 下的回复, 字段同 `ctx thread` 的消息。群要可读 (读防护), 每个被派活 Agent 的 done 帧要过切点 `ctx.stream.op` (core: 协议 `ctxOpMatches`, 订阅条件按 `kind=op_state`); 不受议题范围限制, 收得到状态就读得到结果。不是派活回合或没有放行的 Agent 回 404。CLI `hxaioa ctx sub` 落定后读它。
 
+### 自助线上测试群 `/api/v1/ctx/e2e-rooms` (需 `send` 权限, #1195)
+
+验群密钥链路 (watch / next 走 `/ctx/stream`, 删 key 断开) 不用主账号凭证: 外接令牌自己建一次性测试群, 在里面颁限时群密钥, 验完删群。实测脚本 `tools/e2e-key-stream.mjs` (`AIOA_SERVER` + `AIOA_CTX_TOKEN`)。
+
+- `POST /ctx/e2e-rooms` `{ttl?}`: 建群, id 前缀 `e2e-ctx-`, `ttl` 30 到 1800 秒 (默认 600); 每把令牌同时 1 个 (多了 409), 全站同时 3 个 (多了 429)。回 `{channel, title, expires}`。
+- `POST /ctx/e2e-rooms/{群}/keys` `{name?}`: 颁群密钥, 读写白名单只有这个测试群, 与群同时过期; 每群最多 2 把 (多了 429)。回 `{key, keyId, name, expires}`, 密钥只这一次给出。
+- `POST /ctx/e2e-rooms/{群}/messages` `{text}`: 以令牌身份在测试群说一句 (叫醒 watch / next), 静默路由不推送。
+- `GET /ctx/e2e-rooms/{群}`: `{keys: [{keyId, name, expires, ws, next}], listening, messages}`; `ws` 是这把 key 连 role=chat 的次数, `next` 是调 `/chat-agent/next` 的次数。
+- `DELETE /ctx/e2e-rooms/{群}/keys/{keyId}`: 删 key, 正在用它订流的连接收 4401。
+- `DELETE /ctx/e2e-rooms/{群}`: 删群 (同删除群: key 作废, 消息清掉, 群资料只留墓碑), 这些 key 的旧入口计量行一起删; 回 `{deleted, keysLeft, agentsLeft, messagesLeft}`, 后三项应为 0。
+
+只认测试口建的, 而且是本令牌建的群: 真实群, 别的令牌的测试群, 已过期的一律 404。到期由 DO 闹钟删群 (不加轮询), 建新群前也顺手删掉已过期的。
+
 ### `GET /api/v1/ctx/cf[?prev=1]` (需 `read` 权限, #1106)
 
 调度方自己拿 CF 计量, 不用主人登录。回 `CtxCfReport {prev, usage?, usageError?, sql?}` (`protocol/src/v1/cf-usage.ts`): `usage` 与 `GET /api/v1/cf/usage` 同形 (全账号 Worker 请求, DO 请求, DO 时长, DO 与 D1 行读写对照每日免费额度, 当天带按 worker 拆分), 服务端缓存 10 分钟; `sql` 与 `GET /api/v1/cf/sql` 同形 (Hub 按 "入口 + 语句" 的行读写, 唤醒次数, 每个入口次数)。`prev=1` 两份都换成前一天 (UTC 日), 前一天的用量不按 worker 拆。CF 查不到时只给 `usageError`, 不影响 `sql`。过切点 `agent.cf.read` (core: 颁发人账号还在就现取, 与他登录读 `/cf/sql` 同一份; 插件回 `deny` 时 403)。只给数字与语句模板, 不带 CF 令牌, 不带参数值; 每次 1 个 Worker 请求 + 1 个 DO 请求, 不建表, 最多读 1 行 (计量存档)。命令行 `hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]`, 只在要用时跑, 不要定时跑。
