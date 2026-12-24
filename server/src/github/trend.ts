@@ -69,6 +69,7 @@ export class TrendStore {
       for (const r of this.sql.exec<Pick<Row, "k" | "kind">>(`SELECT k, kind FROM ${t} WHERE ${KEPT_WHERE}`).toArray()) if (!keep.has(`${r.kind}\u0001${r.k}`)) n += this.drop(r.k);
     }
     n += this.sql.exec(`DELETE FROM ${t} WHERE ts < ? AND kind NOT IN ('repo', 'star')`, cut).rowsWritten;
+    if (n) this.recent = null;
     return n;
   }
 
@@ -76,8 +77,12 @@ export class TrendStore {
     return rows.map((r) => ({ k: r.k, kind: r.kind, ts: r.ts, body: JSON.parse(r.body) }));
   }
 
+  // 最近一次 since 读到的行留内存 (#1281): 走势页每次打开要读近百天几千行, 同步写进新行 (put / clear 写了) 才作废; 再要更晚的起点在内存里筛
+  private recent: { ts: number; rows: Row[] } | null = null;
+
   since(ts: number): TrendRow[] {
-    return this.parse(this.sql.exec<Row>(`SELECT ${COLS} FROM ${this.tb("gh_trend")} WHERE ts >= ?`, ts).toArray());
+    if (!this.recent || ts < this.recent.ts) this.recent = { ts, rows: this.sql.exec<Row>(`SELECT ${COLS} FROM ${this.tb("gh_trend")} WHERE ts >= ?`, ts).toArray() };
+    return this.parse(this.recent.rows.filter((r) => r.ts >= ts));
   }
 
   footprints(kind: "repo" | "star"): TrendRow[] {
@@ -85,6 +90,7 @@ export class TrendStore {
   }
 
   clear(): number {
+    this.recent = null;
     return this.sql.exec(`DELETE FROM ${this.tb("gh_trend")}`).rowsWritten;
   }
 }

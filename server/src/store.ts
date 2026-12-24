@@ -25,12 +25,16 @@ const MENTIONED = "instr(COALESCE(json_extract(body, '$.mentions'), ''), ?) > 0"
 export type TopicStatRow = { topic: number | null; who: string; name: string | null; type: string | null; n: number; last: number; first: number; mine: number | null };
 
 // 收件箱: 每条事件一行; 覆盖更新 = 删旧行 + 插新行 (id 不变, seq 变新), 便于客户端按 since 补拉
+// 议题汇总缓存最多留这么多个议题, 超了整个清掉重攒
+const STATS_CAP = 2000;
+
 export class EventStore {
   // 最近事件的内存尾巴 (升序): 规则合并, 总览每次都要看最近几百条, 唤醒后只读一次库, 之后随写入更新
   private tail: Envelope[] | null = null;
   private tailCap = 0;
   // 进行中的卡 (#1043): 没落库的最新版 (seq 仍是库里那版的) 与上次落库的时刻, 按 id; 读单条 (get, bySeq, byDedupe) 先看 held
   private readonly held = new Map<string, Envelope>();
+  private readonly stats = new Map<number, Map<string, TopicStatRow[]>>();
   private readonly wrote = new Map<string, number>();
 
   constructor(
@@ -123,7 +127,8 @@ export class EventStore {
     this.held.delete(ev.id);
     if (cardState(ev) === "going") this.wrote.set(ev.id, now);
     else this.wrote.delete(ev.id);
-    this.sql.exec("DELETE FROM ev WHERE id = ?", ev.id);
+    for (const r of this.sql.exec<{ topic: number | null }>("DELETE FROM ev WHERE id = ? RETURNING topic", ev.id).toArray()) this.staleTopic(r.topic);
+    this.staleTopic(ev.topic);
     const row = this.sql
       .exec<{ seq: number }>(
         "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
@@ -150,7 +155,9 @@ export class EventStore {
 
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
   rewrite(ev: Envelope): boolean {
-    const n = this.sql.exec("UPDATE ev SET body = ? WHERE seq = ?", strip(ev), ev.seq).rowsWritten;
+    const hit = this.sql.exec<{ topic: number | null }>("UPDATE ev SET body = ? WHERE seq = ? RETURNING topic", strip(ev), ev.seq).toArray();
+    for (const r of hit) this.staleTopic(r.topic);
+    const n = hit.length;
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
     return n > 0;
@@ -183,24 +190,35 @@ export class EventStore {
   }
 
   // 议题读时现算 (#830): 一条查询, 发进议题的按 (议题, 发送者) 分组出条数, 最新时间, 首条 seq; 收进来的 (collected) 逐条出发送者; mention 给了时标出 @ 了它的
+  // 议题汇总按 (议题, mention) 留内存 (#1281): 列表每次请求把所有议题的消息整段扫一遍; 只有写进该议题的消息 (put / rewrite 报回旧新议题) 才作废那一个, 批量删全清
   topicStats(ids: number[], collected: number[], mention: string | null): TopicStatRow[] {
     if (!ids.length) return [];
     const m = mention === null ? null : JSON.stringify(mention);
-    return this.sql
-      .exec<TopicStatRow>(
-        `SELECT topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, COUNT(*) AS n, MAX(ts) AS last, MIN(seq) AS first, MAX(${MENTIONED}) AS mine FROM ev WHERE topic IN (SELECT value FROM json_each(?)) AND gone IS NULL GROUP BY topic, who
-         UNION ALL SELECT NULL, ${WHO}, ${WHO_NAME}, ${WHO_TYPE}, 0, 0, seq, ${MENTIONED} FROM ev WHERE seq IN (SELECT value FROM json_each(?)) AND gone IS NULL`,
-        m,
-        JSON.stringify(ids),
-        m,
-        JSON.stringify(collected),
-      )
+    const mk = mention ?? "";
+    const miss = ids.filter((id) => !this.stats.get(id)?.has(mk));
+    if (miss.length) {
+      if (this.stats.size > STATS_CAP) this.stats.clear();
+      const got = new Map<number, TopicStatRow[]>(miss.map((id) => [id, []]));
+      const q = `SELECT topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, COUNT(*) AS n, MAX(ts) AS last, MIN(seq) AS first, MAX(${MENTIONED}) AS mine FROM ev WHERE topic IN (SELECT value FROM json_each(?)) AND gone IS NULL GROUP BY topic, who`;
+      for (const r of this.sql.exec<TopicStatRow>(q, m, JSON.stringify(miss)).toArray()) got.get(r.topic!)?.push(r);
+      for (const [id, rows] of got) (this.stats.get(id) ?? this.stats.set(id, new Map()).get(id)!).set(mk, rows);
+    }
+    const own = ids.flatMap((id) => this.stats.get(id)?.get(mk) ?? []).map((r) => ({ ...r }));
+    if (!collected.length) return own;
+    const col = this.sql
+      .exec<TopicStatRow>(`SELECT NULL AS topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, 0 AS n, 0 AS last, seq AS first, ${MENTIONED} AS mine FROM ev WHERE seq IN (SELECT value FROM json_each(?)) AND gone IS NULL`, m, JSON.stringify(collected))
       .toArray();
+    return [...own, ...col];
+  }
+
+  private staleTopic(topic: number | null | undefined): void {
+    if (topic != null) this.stats.delete(topic);
   }
 
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
     this.tail = null;
+    this.stats.clear();
     return this.sql.exec("DELETE FROM ev WHERE grp = ? AND seq < ?", key, before).rowsWritten;
   }
 
@@ -226,6 +244,7 @@ export class EventStore {
     if (!r.m) return 0;
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
     this.tail = null;
+    this.stats.clear();
     this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);
     return n;
   }

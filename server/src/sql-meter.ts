@@ -92,6 +92,22 @@ export function pluginUse(rows: SqlMeterRow[], quota = PLUGIN_WRITE_QUOTA): CfPl
   return [...m.values()].sort((a, b) => b.r - a.r || b.w - a.w);
 }
 
+const weight = (r: Acc) => r.r + r.w;
+
+function smallest(map: Map<string, SqlMeterRow>): [string, SqlMeterRow] | null {
+  let min: [string, SqlMeterRow] | null = null;
+  for (const e of map) if (e[0] !== REST && (!min || weight(e[1]) < weight(min[1]))) min = e;
+  return min;
+}
+
+function addTo(map: Map<string, SqlMeterRow>, r: Acc): void {
+  const rest = map.get(REST) ?? { entry: OTHER, stmt: OTHER, n: 0, r: 0, w: 0 };
+  rest.n += r.n;
+  rest.r += r.r;
+  rest.w += r.w;
+  map.set(REST, rest);
+}
+
 export class SqlMeter {
   private entry = ENTRY_INIT;
   // 插件标记 (#1191): plugin 是整个入口的 (插件路由), scoped 是一次调用的 (插件 ctx.sql / ctx.storage)
@@ -337,12 +353,13 @@ export class SqlMeter {
         o.w += r.w;
       } else if (map.size < MAX_ROWS * 2) map.set(k, r);
       else {
-        // 满了并进 "其他 | 其他" (#1165): 原来直接丢掉, 当天语句满 800 条后的读写全不进合计
-        const rest = map.get(REST) ?? { entry: OTHER, stmt: OTHER, n: 0, r: 0, w: 0 };
-        rest.n += r.n;
-        rest.r += r.r;
-        rest.w += r.w;
-        map.set(REST, rest);
+        // 满了 (#1165 起并进 "其他 | 其他"): 新来的比最小的一行大就顶掉它 (#1281), 大头不会因为来得晚被并进其他
+        const min = smallest(map);
+        if (min && weight(r) > weight(min[1])) {
+          map.delete(min[0]);
+          map.set(k, r);
+          addTo(map, min[1]);
+        } else addTo(map, r);
       }
     }
     saved.rows = [...map.values()];

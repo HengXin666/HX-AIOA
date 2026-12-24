@@ -24,6 +24,13 @@ const ADDED_COLUMNS = [
   ["domain", [["icon", "TEXT"]]],
 ] as const;
 
+// 群成员与群位置的写入版本 (#1281): room_member, chat_pref, chat_place, project_member 结构变了就 +1, RoomStore 与 PlaceStore 的内存副本按它作废
+const gens = new WeakMap<SqlStorage, number>();
+export const placeGen = (sql: SqlStorage): number => gens.get(sql) ?? 0;
+export function placeChanged(sql: SqlStorage): void {
+  gens.set(sql, placeGen(sql) + 1);
+}
+
 export function projectTables(sql: SqlStorage): void {
   for (const q of TABLES) sql.exec(q);
   for (const [table, cols] of ADDED_COLUMNS) ensureColumns(sql, table, cols);

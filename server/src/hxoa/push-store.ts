@@ -7,7 +7,8 @@ export type PushRow = { conn: string; u: string; secret: string; url: string; st
 type AuditRow = { id: number; at: number; got: number; event: string; tok: string; label: string; ws: string; ws_name: string; ip: string };
 // 每条接入留最近这么多条令牌事件; 截断摊薄成平均每 AUDIT_TRIM 条一次 (随机, 不按全局 id 取模: 几条接入交替写时取模会让某条永远轮不到), 平均多留这么多条 (#1174)
 export const AUDIT_KEEP = 500;
-export const AUDIT_TRIM = 50;
+// 50 时每次截断要先数过 500 条找边界, 一天几十次 6 万行读; 500 时次数降十倍, 每次多删的是本来就要删的 (#1281)
+export const AUDIT_TRIM = 500;
 
 /** 推送登记与令牌事件审计 (#612 P10), 和 hxoa 接入同一个库; 心跳与在线不落库 (AGENTS.md 第 6 节), 在 PushLive 里。 */
 export class PushStore {

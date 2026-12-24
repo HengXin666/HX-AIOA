@@ -14,6 +14,7 @@ import {
 } from "@hx-aioa/protocol";
 import { ROLE_ADMIN, ROLE_MEMBER } from "./constants";
 import { PlaceStore } from "./places";
+import { placeChanged } from "./schema";
 
 type PlaceRole = ProjectRole;
 
@@ -97,6 +98,7 @@ export class ProjectStore extends PlaceStore {
     const chats = this.dropPlaces(id);
     this.sql.exec("DELETE FROM project_member WHERE project = ?", id);
     this.sql.exec("DELETE FROM project WHERE id = ?", id);
+    placeChanged(this.sql);
     return chats;
   }
 
@@ -124,6 +126,7 @@ export class ProjectStore extends PlaceStore {
 
   setProjectMember(project: string, uid: string, role: PlaceRole, now = Date.now()): void {
     this.sql.exec("INSERT INTO project_member (project, member, role, joined) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role", project, uid, role, now);
+    placeChanged(this.sql);
   }
 
   /** 我在各项目的身份。 */
@@ -169,10 +172,13 @@ export class ProjectStore extends PlaceStore {
       "INSERT INTO project_member (project, member, role, joined) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role WHERE excluded.role = ?",
       project, uid, role, now, ROLE_ADMIN,
     );
+    placeChanged(this.sql);
   }
 
   leaveProject(project: string, uid: string): boolean {
-    return this.sql.exec("DELETE FROM project_member WHERE project = ? AND member = ?", project, uid).rowsWritten > 0;
+    const n = this.sql.exec("DELETE FROM project_member WHERE project = ? AND member = ?", project, uid).rowsWritten;
+    if (n) placeChanged(this.sql);
+    return n > 0;
   }
 
   projectRole(project: string, uid: string): PlaceRole | undefined {
@@ -209,6 +215,7 @@ export class ProjectStore extends PlaceStore {
   // 删号时退出所有工作区与项目, 提醒设置一并删
   forget(uid: string): void {
     this.sql.exec("DELETE FROM project_member WHERE member = ?", uid);
+    placeChanged(this.sql);
     this.sql.exec("DELETE FROM workspace_member WHERE member = ?", uid);
     this.sql.exec("DELETE FROM notify_pref WHERE uid = ?", uid);
   }
