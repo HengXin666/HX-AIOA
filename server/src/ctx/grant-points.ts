@@ -20,7 +20,7 @@ export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
-  "agent.adapter.resolve": { in: { product?: AgentProduct }; out: AgentAdapter };
+  "agent.adapter.resolve": { in: { product?: AgentProduct }; out: { adapter: AgentAdapter } };
   "agent.grant.scope": { in: { uid: string; kind: CtxGrant["kind"]; product?: AgentProduct; perms: CtxPerm[]; mention?: CtxMention; workspace: boolean; target?: CtxGrant["target"] }; out: { perms: CtxPerm[]; mention?: CtxMention } };
   "agent.grant.issue": { in: { uid: string; req: GrantReq; minted: Minted; now: number; workspace: boolean }; out: { grant: CtxGrant; token: string; workspace?: { tok: string }; workspaceReport?: CtxWsItem[] } };
   // pending: 关联的代码权限没收回成 (hxoad 离线), 等它在线补删
@@ -256,7 +256,7 @@ const conflict = (t: string) => async (): Promise<never> => {
 };
 
 /** 按产品选 Agent 适配器 (#1167): core: 查协议内置登记表 (agentAdapterOf), 没登记的给 Base; 插件 around 认领自己的产品 (p === mine ? 我的 : next()) 或包住已有的实现。 */
-export const adapterFor = (core: Core, product: AgentProduct | undefined): Promise<AgentAdapter> => aop.run(core, ADAPTER, { product }, async (y) => agentAdapterOf(y.product));
+export const adapterFor = async (core: Core, product: AgentProduct | undefined): Promise<AgentAdapter> => (await aop.run(core, ADAPTER, { product }, async (y) => ({ adapter: agentAdapterOf(y.product) }))).adapter;
 
 /** 颁发前的权限: core: 按产品适配器的 grantScope 收紧 (Hark: 手动贴只留读与归档用的发, 只有我能 @; 接了网关账号 (#640) 是桥接 (#672), 只留读, 群里谁都能 @); 其余原样。 */
 export const grantScope = (core: Core, x: In<typeof SCOPE>) => aop.run(core, SCOPE, x, async (y) => (await adapterFor(core, y.product)).grantScope(y));

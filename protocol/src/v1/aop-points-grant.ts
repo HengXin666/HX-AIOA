@@ -2,6 +2,17 @@
 import { ctx, list, scalar, REACH_DEPLOY, REACH_ROOM, type AopPointDef } from "./aop-def";
 
 export const AOP_POINTS_GRANT = {
+  // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀, IP 被拦, 进度卡来源) 都在适配器里; 插件认领自己的产品或包住已有实现
+  "agent.adapter.resolve": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { product: ctx("AgentProduct?") },
+    output: { adapter: scalar("AgentAdapter") },
+    core: "core:builtin-adapters (server/src/ctx/grant-points.ts adapterFor, 协议 agent-adapters.ts agentAdapterOf: HarkAgentAdapter, 其余 BaseAgentAdapter)",
+    issue: "#1167",
+  },
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品只留读与发, 接了网关账号的只留读; 插件可放宽或再收紧
   "agent.grant.scope": {
     run: "server",
@@ -10,7 +21,7 @@ export const AOP_POINTS_GRANT = {
     subjectAt: "uid", reach: REACH_DEPLOY,
     input: { uid: ctx("string"), kind: ctx("TokenAgentKind"), product: ctx("AgentProduct?"), perms: list("CtxPerm[]"), mention: scalar("CtxMention?"), workspace: ctx("boolean"), target: ctx("CtxGrantTarget?") },
     output: { perms: list("CtxPerm[]"), mention: scalar("CtxMention?") },
-    core: "core:manual-scope (server/src/ctx/grant-points.ts grantScope, 协议 sessionViaOf / MANUAL_PERMS)",
+    core: "core:adapter-scope (server/src/ctx/grant-points.ts grantScope, 调 agent.adapter.resolve 取的适配器 grantScope)",
     issue: "#635",
   },
   // 颁发外接令牌 (#612 P7): workspace 为真时同时接入工作区 (hxoa 插件改 req 与 workspace 后交给下一层)

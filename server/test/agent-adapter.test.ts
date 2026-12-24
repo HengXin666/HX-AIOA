@@ -4,7 +4,8 @@ import { agentAdapterOf, BASE_AGENT_ADAPTER, BaseAgentAdapter, bareMessageId, Ha
 import { adapterFor, grantScope } from "../src/ctx/grant-points";
 
 // #1167 按产品多态的 Agent 适配器: 非特例产品用 Base, Hark 用 HarkAgentAdapter; 服务端经切点 agent.adapter.resolve 选, 插件可认领或包住
-type Advice = { plugin: string; run: (x: { product?: AgentProduct }, next: (y?: { product?: AgentProduct }) => Promise<AgentAdapter>) => Promise<AgentAdapter> };
+type Out = { adapter: AgentAdapter };
+type Advice = { plugin: string; run: (x: { product?: AgentProduct }, next: (y?: { product?: AgentProduct }) => Promise<Out>) => Promise<Out> };
 const coreWith = (advices: Record<string, Advice[]>) => ({ l2a: { aspects: (p: string) => advices[p] ?? [] } }) as never;
 
 class MuseAdapter extends BaseAgentAdapter {
@@ -20,7 +21,7 @@ class GrokAdapter extends BaseAgentAdapter {
   }
 }
 // 插件认领自己的产品: p === mine ? 我的 : next()
-const claim = (plugin: string, a: AgentAdapter): Advice => ({ plugin, run: async (x, next) => (x.product === a.product ? a : next()) });
+const claim = (plugin: string, a: AgentAdapter): Advice => ({ plugin, run: async (x, next) => (x.product === a.product ? { adapter: a } : next()) });
 
 test("内置: Hark 走手动贴 (没接网关账号时), 其余产品用 Base 走网关; 只有 Hark 算只在自己对话里派活", () => {
   assert.equal(agentAdapterOf("hark").sessionVia(), "manual");
@@ -57,9 +58,9 @@ test("插件包住 HarkAdapter 只改一项: 改的那项生效, 其余仍是 Ha
   const wrap: Advice = {
     plugin: "p.hark-guide",
     run: async (x, next) => {
-      const inner = await next();
-      if (x.product !== "hark") return inner;
-      return Object.assign(Object.create(inner) as AgentAdapter, { guide: () => "给 Hark 也带指南" });
+      const { adapter } = await next();
+      if (x.product !== "hark") return { adapter };
+      return { adapter: Object.assign(Object.create(adapter) as AgentAdapter, { guide: () => "给 Hark 也带指南" }) };
     },
   };
   const core = coreWith({ "agent.adapter.resolve": [wrap] });
