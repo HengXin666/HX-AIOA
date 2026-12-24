@@ -406,7 +406,6 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Repo.kt": "repo.inherit",
     "server/src/topic/service.ts": "topic.conclusion.card",
     "server/src/topic/api.ts": "topic.anchor.collect",
-    "server/src/ctx/topics.ts": "agent.read.guard",
     "client/web/src/core/topic-model.ts": "ui.chat.topic.stream",
     "client/web/src/core/topics.ts": "ui.chat.topic.rail",
     "client/web/src/ui/chat/topic/parts.tsx": "ui.chat.topic.card",

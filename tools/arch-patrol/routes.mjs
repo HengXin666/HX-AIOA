@@ -86,19 +86,23 @@ function mechanismsOf(repo) {
   return { helpers, wrappers, hand, shapes: [...shapes] };
 }
 
-function twinsOf(routes) {
+/** 群/ctx 成对路由 (方法与后缀模板相同); 同一文件挂同一个处理函数的算共用一份实现 (shared), 其余是两份 (split)。 */
+export function twinsOf(routes) {
   const chats = new Map();
   for (const r of routes) {
     const m = r.path.match(/^\/api\/v1\/chats\/\{[^}]*\}\/(.+)$/);
     if (m) chats.set(`${r.method} ${norm(m[1])}`, r);
   }
-  const out = [];
+  const split = [];
+  const shared = [];
   for (const r of routes) {
     const m = r.path.match(/^\/api\/v1\/ctx\/(.+)$/);
     const twin = m && chats.get(`${r.method} ${norm(m[1])}`);
-    if (twin) out.push(`${r.method} ${r.path} ⇄ ${twin.path} (${r.file}:${r.line} / ${twin.file}:${twin.line})`);
+    if (!twin) continue;
+    const one = !!r.run && r.run === twin.run && r.file === twin.file;
+    (one ? shared : split).push(`${r.method} ${r.path} ⇄ ${twin.path} (${r.file}:${r.line} ${r.run || "?"} / ${twin.file}:${twin.line} ${twin.run || "?"})`);
   }
-  return out;
+  return { split, shared };
 }
 
 export function routeMetrics(repo) {
@@ -140,7 +144,7 @@ export function routeMetrics(repo) {
       broken: { value: broken.length, how: "调用方有, 服务端无: 调用方路径 (不算相对拼接) 匹配不到任何路由, 也不是 {sub} 或某路由前缀", items: broken },
       mechanisms: { value: mech.helpers.length + mech.hand.length, how: "自己编路径正则的路由表助手 (签名 (method: string, path: string, ...), 附近有 new RegExp) 种数 (只包一层 route() 的记 wrappers), 加手写正则或常量比较分发 (new RegExp(`^${PATH_..}`), pathname === PATH_, new Set([PATH_..])) 处数", helpers: mech.helpers.length, wrappers: mech.wrappers.map((h) => `${h.file}:${h.line}`), handDispatch: mech.hand.length, objShapeFiles: mech.shapes.length, items: [...mech.helpers, ...mech.hand].map((h) => `${h.file}:${h.line}`) },
       agentNotRunOp: agentRouteMetric(repo, routes),
-      twins: { value: twins.length, how: "/api/v1/ctx/<后缀> 与 /api/v1/chats/{群}/<后缀> 方法相同, 后缀模板相同的成对路由", items: twins },
+      twins: { value: twins.split.length, how: "/api/v1/ctx/<后缀> 与 /api/v1/chats/{群}/<后缀> 方法相同, 后缀模板相同的成对路由里, 两边处理函数不是同一个的对数 (同一文件挂同一个处理函数, 只换鉴权适配器的算共用, 记 shared)", pairs: twins.split.length + twins.shared.length, shared: twins.shared, items: twins.split },
     },
     notes: unresolved.length ? [`routes: ${unresolved.length} 条路由路径没解析出来, 记作 ?常量名`] : [],
   };

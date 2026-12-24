@@ -6,9 +6,9 @@ import { pluginMatrix, sizeMetrics } from "./plugins.mjs";
 import { pollMetrics, webPollAt } from "./poll.mjs";
 import { diff, summary } from "./report.mjs";
 import { blankComments, evalNum, Repo } from "./repo.mjs";
-import { matches, routeMetrics } from "./routes.mjs";
+import { matches, routeMetrics, twinsOf } from "./routes.mjs";
 import { agentRouteMetric } from "./routes-op.mjs";
-import { androidCallerPaths, resolveExpr } from "./routes-scan.mjs";
+import { androidCallerPaths, handlerOf, resolveExpr } from "./routes-scan.mjs";
 
 const mem = (o) => new Repo("", new Map(Object.entries(o)));
 const AOP_SRC = 'export const AOP_POINTS = {\n  // 注释 "x.y": 不算\n  "agent.a.b": { core: "core:x { y }" },\n  "push.decide": {\n    run: "server",\n  },\n};\n';
@@ -23,7 +23,7 @@ const tree = mem({
   "server/src/ctx/grant-points.ts": GRANT_SRC,
   "server/src/hx/session.ts": 'import { sessionViaOf } from "@p";\n// sessionViaOf(x) 注释里不算\nif (sessionViaOf(g.product) === "manual") go();\nconst s = "x";\nif (s.via === "gateway") x();\n',
   "server/src/hx/session.test.ts": 'if (sessionViaOf(g.product) === "manual") go();\n',
-  "server/src/api.ts": 'route(GET, PATH_A, ROOM, h);\nroute(POST, PATH_B, ROOM, h);\nroute(GET, PATH_CHAT_MSG, ROOM, h);\nroute(GET, PATH_CTX_MSG, ROOM, h);\nconst x = sql("SELECT * FROM pragma_table_info(?)");\n',
+  "server/src/api.ts": 'route(GET, PATH_A, ROOM, h);\nroute(POST, PATH_B, ROOM, h);\nroute(GET, PATH_CHAT_MSG, ROOM, h);\nroute(GET, PATH_CTX_MSG, ROOM, ctxH);\nconst x = sql("SELECT * FROM pragma_table_info(?)");\n',
   "server/src/core.ts": "export function route(method: string, path: string, need: Need, handler: Handler): Route {\n  const re = new RegExp(`^${path}$`);\n}\n",
   "server/src/hub.ts": 'import { TODO_PLUGIN } from "@p";\nl2a.get(TODO_PLUGIN);\n',
   "server/src/todo/plugin.ts": 'import { TODO_PLUGIN } from "@p";\nconst v = { everySec: 30 };\nsql("INSERT OR REPLACE INTO t VALUES (1)");\n',
@@ -113,6 +113,18 @@ export function selfTest() {
     ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 18 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
     ["写死分发的入口不算死接口", routes.dead.external.length > 0 && !routes.dead.items.some((i) => i.includes(":0"))],
     ["路由助手按自己编正则数, 群/ctx 双份成对", routes.mechanisms.helpers === 1 && routes.twins.value === 1],
+    ["群/ctx 成对: 同一文件挂同一个处理函数 (只换适配器) 算共用, 不同函数或不同文件算两份", (() => {
+      const at = (method, path, file, line) => ({ method, path, file, line: 1, run: handlerOf(line) });
+      const t = twinsOf([
+        at("GET", "/api/v1/chats/{c}/topics", "t.ts", "route(GET, P, ROOM, viaChat(list)),"),
+        at("GET", "/api/v1/ctx/topics", "t.ts", '{ method: GET, path: Q, op: "topic.list", run: viaCtx(list) },'),
+        at("PUT", "/api/v1/chats/{c}/pins/{s}", "p.ts", "route(PUT, P, ROOM, (c) => userSet(c, true)),"),
+        at("PUT", "/api/v1/ctx/pins/{s}", "p.ts", '{ method: PUT, path: Q, op: "msg.pin", run: (c) => ctxSet(c, true) },'),
+        at("GET", "/api/v1/chats/{c}/x", "a.ts", "route(GET, P, ROOM, list),"),
+        at("GET", "/api/v1/ctx/x", "b.ts", 'r(GET, Q, "read.x", list),'),
+      ]);
+      return t.shared.length === 1 && t.split.length === 2 && t.shared[0].includes("list");
+    })()],
     ["CLI WS 文件, legacy 文件, 加列, 路径常量", dup.cliWebSockets.value === 1 && dup.legacyFiles.value === 1 && dup.pragmaTableInfo.value === 1 && dup.pathConstCopies.cli === 1 && dup.pathConstCopies.android === 2 && dup.pathConstCopies.androidRepeatedValues === 1],
     ["内核点名插件: 插件自有目录不算", dup.kernelPluginIdFiles.items.join() === "server/src/hub.ts" && ownedBy("server/src/plugins/todo-svc.ts", ["todo"])],
     ["超 500 行", size.over500.value === 1 && size.over500.items[0] === "server/src/big.ts 501"],

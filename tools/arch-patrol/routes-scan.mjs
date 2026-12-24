@@ -69,6 +69,17 @@ const ROUTE_RE = new RegExp(String.raw`(?<!${W})(route|r|gh)\(\s*(${M}|"(?:${M})
 const OBJ_RE = new RegExp(String.raw`method:\s*(${M})\s*,\s*path:\s*([A-Za-z_][A-Za-z0-9_]*|${BT}[^${BT}]*${BT})`, "g");
 const lineAt = (t, i) => t.slice(0, i).split("\n").length;
 
+/** 路由那一行的处理函数名: route() 的末参或 run:; 包装取里面的 (viaCtx(list) → list), 箭头取它调的 ((c) => set(c, true) → set)。 */
+export function handlerOf(line) {
+  const obj = line.match(/\brun:\s*(.+?)\s*\}?,?\s*$/);
+  const e = (obj ? obj[1] : (line.match(/,\s*((?:\([^)]*\)\s*=>\s*)?[^,]+?(?:\([^)]*\))?)\)\s*,?\s*;?\s*$/)?.[1] ?? "")).trim();
+  const arrow = e.match(/^(?:async\s+)?\([^)]*\)\s*=>\s*(\w+)/);
+  if (arrow) return arrow[1];
+  let x = e;
+  for (let m; (m = x.match(/^\w+\((.*)\)$/)); ) x = m[1].split(",").pop().trim();
+  return x.match(/^\w+/)?.[0] ?? "";
+}
+
 export function scanRoutes(repo, serverFiles, VAL) {
   const routes = [];
   for (const rel of serverFiles) {
@@ -82,7 +93,8 @@ export function scanRoutes(repo, serverFiles, VAL) {
         if (path === null && /^[A-Za-z_]/.test(expr)) path = `?${expr}`;
         if (path === null) continue;
         if (helper === "gh" && !rel.includes("github/api.ts")) continue;
-        routes.push({ method: meth, path, expr, file: rel, line: lineAt(t, m.index), helper });
+        const end = t.indexOf("\n", m.index);
+        routes.push({ method: meth, path, expr, file: rel, line: lineAt(t, m.index), helper, run: handlerOf(t.slice(m.index, end < 0 ? undefined : end)) });
       }
     }
   }

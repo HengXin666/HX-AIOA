@@ -1,4 +1,4 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
@@ -24,7 +24,6 @@ import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
 import { turnResult } from "./turn";
 import { send } from "./send";
-import { topicAnchor, topicClose, topicCreate, topicEdits, topicPatch, topicRead, topicRevert, topics } from "./topics";
 import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 import { provision, workspaces } from "./workspaces";
@@ -37,6 +36,7 @@ import { CTX_FILE_ROUTES } from "../files/api";
 import { CTX_POLL_ROUTES } from "../polls";
 import { CTX_EDIT_ROUTES } from "../edit";
 import { CTX_MSG_PIN_ROUTES } from "../msg-pin/api";
+import { CTX_TOPIC_ROUTES } from "../topic/api";
 import { RouteTable, compilePath } from "../route-table";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
@@ -67,14 +67,7 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_PLUGIN_ACTIONS, "patrol.plugin", ctxActions),
   r(POST, PATH_CTX_PLUGIN_ACTION, "patrol.plugin", ctxActionRun),
   r(GET, PATH_CTX_OVERVIEW_TOKEN, "read.overview-token", overviewToken),
-  r(GET, PATH_CTX_TOPICS, "topic.list", topics),
-  r(POST, PATH_CTX_TOPICS, "topic.create", topicCreate),
-  r(GET, PATH_CTX_TOPIC, "topic.read", topicRead),
-  r(PATCH, PATH_CTX_TOPIC, "topic.update", topicPatch),
-  r(POST, PATH_CTX_TOPIC_CLOSE, "topic.close", topicClose),
-  r(GET, PATH_CTX_TOPIC_EDITS, "topic.revert", topicEdits),
-  r(POST, PATH_CTX_TOPIC_REVERT, "topic.revert", topicRevert),
-  r(GET, PATH_CTX_TOPIC_ANCHOR, "topic.create", topicAnchor),
+  ...CTX_TOPIC_ROUTES.map((x) => r(x.method, x.path, x.op, x.run)),
   r(GET, PATH_CTX_AGENTS, "gateway.agents", agents),
   r(GET, PATH_CTX_BRIDGES, "gateway.bridges", bridges),
   r(GET, PATH_CTX_DISPATCH_STATS, "gateway.agents", ctxDispatchStats),
