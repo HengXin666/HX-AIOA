@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, connectPlaceOf, connectScopeHint, connectScopeOf, BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, AGENT_NAME_MAX, connectPlaceOf, connectScopeHint, connectScopeOf, BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
@@ -8,7 +8,7 @@ import { ctx, useCtxGrants } from "../../../core/ctx";
 import { useProjects } from "../../../core/projects";
 import { turnTime } from "../MsgCard";
 import { RELEASE_HINT, RELEASE_LABEL } from "../topic/CloseAgents";
-import { KIT_ENTITY_FACE, KitAvatarEdit, KitChips, KitConfirm, KitEntityHead, KitNotice, KitOverlay, KitRow, KitRowGroup, KitSection, kitToast } from "../../kit";
+import { KIT_ENTITY_FACE, KitAvatarEdit, KitChips, KitConfirm, KitEntityHead, KitInlineEdit, KitNotice, KitOverlay, KitRow, KitRowGroup, KitSection, kitToast } from "../../kit";
 import { saveFace } from "../../../core/face-save";
 import { agentKitFace } from "../AgentFace";
 import { scopeChoicesOf, scopePickOf, SCOPE_SAVED, type ScopePick, archiveOn, feedOn, permChoicesOf, permsError, permsLogRows, permsOrder, PERMS_LOG_EMPTY, PERMS_SAVED, samePermSet, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
@@ -56,7 +56,10 @@ export function useTargetNames(enabled = true): TargetNames {
   return useTargets(enabled).names;
 }
 
-/** 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚。 */
+/**
+ * 我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚。
+ * 群资料行与消息头像 (#1252, 点头像直接进设置) 打开的是同一个; 名称在页头就地改 (同 BotEditDialog, 服务端 canEdit 定能不能改)。
+ */
 export function BotManage({ channel, bot, onClose }: { channel: string; bot: CtxChatBot; onClose: () => void }) {
   const { names, options } = useTargets();
   const grant = useCtxGrants()?.find((g) => `${CTX_MENTION_PREFIX}${g.id}` === bot.id);
@@ -139,7 +142,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
             }}
           />
         }
-        name={bot.name}
+        name={bot.canEdit ? <KitInlineEdit value={bot.label} label="名称 (只在它读的群里判重名)" maxLength={AGENT_NAME_MAX} onSave={(v) => ctx.patchBot(channel, id, { name: v })} /> : bot.name}
         sub="点头像看大图并更换, 长按直接换; 全群看到同一张"
       />
       <KitRowGroup empty={false}>

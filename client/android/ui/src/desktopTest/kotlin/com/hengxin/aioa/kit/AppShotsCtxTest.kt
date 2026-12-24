@@ -283,6 +283,9 @@ class AppShotsCtxTest {
     @Test fun 定时巡群信息流开关() = shot("41-poll-feed-on", h = POLL_FEED_H) { PollFeedSection(true) }
     @Test fun 定时巡群信息流开关关() = shot("41-poll-feed-off", h = POLL_FEED_H) { PollFeedSection(false) }
     @Test fun 定时巡群信息流开关浅色() = shot("41-poll-feed-on", dark = false, h = POLL_FEED_H) { PollFeedSection(true) }
+    // #1252: 点自己接入的 Agent 头像直接进的设置, 名称框可就地改
+    @Test fun 点头像进设置() = shot("41-ctx-bot-manage-avatar") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}, onRename = {}) }
+    @Test fun 点头像进设置浅色() = shot("41-ctx-bot-manage-avatar", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}, onRename = {}) }
     @Test fun 群资料Agent管理浅色() = shot("41-ctx-bot-manage", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}) }
     @Test fun 群资料Agent管理权限() = shot("41-ctx-bot-manage-perms", h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS) }
     @Test fun 群资料Agent管理权限浅色() = shot("41-ctx-bot-manage-perms", dark = false, h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS) }

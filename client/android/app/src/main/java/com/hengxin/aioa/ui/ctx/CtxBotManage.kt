@@ -126,7 +126,12 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             archive = archive,
             feed = feed,
             canReset = bot.mode == "bridge" && target?.accountId != null,
+            label = bot.label,
         ),
+        onRename = if (bot.canEdit) { v ->
+            api.patchName(id, v.trim()).getOrThrow()
+            onChanged()
+        } else null,
         busy = busy,
         err = err,
         onClose = onClose,

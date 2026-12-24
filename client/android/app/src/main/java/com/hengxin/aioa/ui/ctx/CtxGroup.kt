@@ -34,6 +34,27 @@ import com.hengxin.aioa.ui.groupinfo.GiSection
 
 private val FACE = 40.dp
 
+/** 网关 / Agent 名字表 (#641), 键是 "网关/AgentId": 群资料行, 管理弹层与点头像进的管理弹层 (#1252) 共用; need 为假或读不到是空表。 */
+@Composable
+fun rememberConnectTargets(need: Boolean, key: Any? = null): Map<String, ConnectTarget> {
+    val context = LocalContext.current
+    val targets by produceState<Map<String, ConnectTarget>>(emptyMap(), key, need) {
+        value = emptyMap()
+        if (!need) return@produceState
+        val ca = CloudAgentApi(context.applicationContext)
+        val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
+        value = ConnectWs.targetsOf(
+            gws.map { g ->
+                ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
+                    val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
+                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel(), a.accountName, a.accountEmail)
+                })
+            },
+        ).associateBy { it.value }
+    }
+    return targets
+}
+
 /**
  * 群资料里群里的 Agent (同 Web AgentsPage, #399 #534 #591): 定时巡群的行 (群主 polls 个, 成员按服务端的只读名单 #601, 都由 pollRows 画) 在前, 外接令牌的本地 Agent 与用户触发的云 Agent 按种类写在后, 我接入的可以就地结束 (吊销);
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
@@ -54,20 +75,7 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
     val list = if (off) emptyList() else room?.bots.orEmpty()
     // 群资料行与 "接的账号" 共用同一张网关 / Agent 名字表 (#641): 有行接了账号才读, 读不到就省略
     val needTargets = managing != null || list.any { it.target != null }
-    val targets by produceState<Map<String, ConnectTarget>>(emptyMap(), group, needTargets) {
-        value = emptyMap()
-        if (!needTargets) return@produceState
-        val ca = CloudAgentApi(context.applicationContext)
-        val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
-        value = ConnectWs.targetsOf(
-            gws.map { g ->
-                ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
-                    val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
-                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel(), a.accountName, a.accountEmail)
-                })
-            },
-        ).associateBy { it.value }
-    }
+    val targets = rememberConnectTargets(needTargets, group)
     val targetNameOf = { t: CtxChatBot ->
         t.target?.let { x -> targets["${x.gateway}/${x.agentId}"]?.let { "${it.gatewayName} / ${it.label}" } ?: "${x.gateway} / ${x.agentId}" }
     }
