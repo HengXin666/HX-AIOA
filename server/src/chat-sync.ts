@@ -1,4 +1,4 @@
-import type { AgentActiveFrame, ChatMeta, ChatReadFrame, ChatSyncFrame } from "@hx-aioa/protocol";
+import type { AgentActiveFrame, ChatMeta, ChatReadFrame, ChatSyncFrame, RosterDelta } from "@hx-aioa/protocol";
 import type { Core } from "./core";
 import { ownerSeesRoom } from "./perm";
 import { memberView, ownerView } from "./room-access";
@@ -7,11 +7,11 @@ const TOPIC = "chats";
 
 /**
  * 群资料变了: 带上收帧人视图下的整份资料, 只发给群成员与主人 (#129)。
- * also: 刚被移出 / 群被删的人, 发不带资料的帧让他们重拉; ownerOnly: 只改了主人私有的字段 (Agent)。
+ * also: 刚被移出 / 群被删的人, 发不带资料的帧让他们重拉; ownerOnly: 只改了主人私有的字段 (Agent); roster: 成员增量, 端上据此改本地名单 (#1295)。
  */
-export function syncChat(core: Core, channel: string, opt: { also?: string[]; ownerOnly?: boolean } = {}): void {
+export function syncChat(core: Core, channel: string, opt: { also?: string[]; ownerOnly?: boolean; roster?: RosterDelta } = {}): void {
   const meta = core.chats.chat(channel);
-  const bare = { t: "chat_sync", topic: TOPIC, channel } satisfies ChatSyncFrame;
+  const bare = { t: "chat_sync", topic: TOPIC, channel, ...(opt.roster ? { roster: opt.roster } : {}) } satisfies ChatSyncFrame;
   const members = opt.ownerOnly ? [] : core.rooms.members(channel).map((m) => m.member);
   const gone = new Set(opt.also ?? []);
   core.sockets.toEach([...members, ...gone], (uid) => {

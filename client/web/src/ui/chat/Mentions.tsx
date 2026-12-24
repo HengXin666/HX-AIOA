@@ -1,6 +1,7 @@
-import { AGENT_FAMILY_CLOUD, AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, currentUser, fill } from "../../core/auth";
+import { AGENT_FAMILY_CLOUD, AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_ALL, POINT_MENTION_CANDIDATES, type ChatMeta, type RoomRole } from "@hx-aioa/protocol";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { currentUser } from "../../core/auth";
+import { useRoster } from "../../core/roster";
 import { chats } from "../../core/chats";
 import { useChatBots, useChatPolls } from "../../core/ctx";
 import { KitAvatar } from "../kit";
@@ -21,19 +22,15 @@ const ROLE_NOTE: Record<RoomRole, string> = { owner: "群主", admin: "管理员
 
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
-// 切点 ui.chat.mention.candidates 的 core: 候选来源 (对照安卓 ch-mention, #131 #351 #661), 分段与去重在 mention-groups.ts: 只列本群: 全体, 本群收 @ 的 Agent (与右栏同一批, 备注写种类与谁接入), 本群成员; 成员只在第一次弹出时取一页
+// 切点 ui.chat.mention.candidates 的 core: 候选来源 (对照安卓 ch-mention, #131 #351 #661), 分段与去重在 mention-groups.ts: 只列本群: 全体, 本群收 @ 的 Agent (与右栏同一批, 备注写种类与谁接入), 本群成员; 成员是本地完整名单
 export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean, topic?: number): CandidateInput {
-  const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
   const bots = useChatBots(channel);
   const polls = useChatPolls(channel);
-  useEffect(() => {
-    if (!active || users || !room) return;
-    const me = currentUser()?.id;
-    void api<RoomMembers>(`${fill(PATH_CHAT_MEMBERS, channel)}?${QUERY_LIMIT}=${MEMBERS_DEFAULT_LIMIT}`)
-      .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar, note: ROLE_NOTE[m.role] }))))
-      .catch(() => setUsers([]));
-  }, [active, users, room, channel]);
+  // 完整名单在本地 (#1295, core/roster.ts), 随 WebSocket 增删改; 过滤与滚动都在本地算
+  const members = useRoster(channel, active && room);
+  const me = currentUser()?.id;
+  const users: Candidate[] = (members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar, note: ROLE_NOTE[m.role] }));
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: pollNote(pollRelays(a)) }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类, 模式 (桥接 / 读写, #672) 与谁接入
@@ -44,7 +41,7 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   });
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
-  return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [] };
+  return { head: [...all, ...agents, ...cloud], bots: local, users };
 }
 
 /** 这条消息 @ 到的名字 (#661): 外接 Agent 按本群在读的显示名, 定时巡群按群资料; 用来整段高亮含空格的名字。 */
