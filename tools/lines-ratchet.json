@@ -7,7 +7,7 @@
     "protocol/src/v1/ctx.ts": 617,
     "protocol/src/v1/feed.ts": 557,
     "server/src/cloud-agent/service.ts": 528,
-    "server/src/ctx/store.ts": 515,
+    "server/src/ctx/store.ts": 514,
     "server/src/hub.ts": 516,
     "server/test/cloud-agent.test.ts": 508,
     "server/test/ctx-bridge.test.ts": 528

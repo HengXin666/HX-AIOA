@@ -2,7 +2,7 @@ import { CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
-import { TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
+import { BRIDGE_SCHED, TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
 import { forbiddenRetry } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
 import { rotateCore } from "./rotate";
@@ -30,7 +30,7 @@ export class CloudAgentHub {
     private readonly owner: string,
     readonly ctx?: PluginContext,
   ) {
-    this.bridges = t.bridge ? new WatchStore<BridgeWatch>(sql, t.bridge) : null;
+    this.bridges = t.bridge ? new WatchStore<BridgeWatch>(sql, t.bridge, BRIDGE_SCHED) : null;
     this.netOf = this.reach.wrap(this.net);
   }
 
@@ -64,8 +64,10 @@ export class CloudAgentHub {
     const out = new Map<string, RunRow[]>();
     // 先取开着提醒的接入, 再按 (接入, 时间) 索引只读近 31 分钟发的 (#1043): 每次唤醒 (boot 的 resume) 与每分钟的跟进都跑, 不能整表扫一周的发送
     const rows = this.sql.exec<{ gateway: string; message_id: string; u: string }>(`SELECT s.gateway, s.message_id, g.u FROM ${this.t.gateway} g JOIN ${this.t.sent} s INDEXED BY ${sentAtIndex(this.t.sent)} ON s.gateway = g.id AND s.at >= ? WHERE g.notify = 1`, now - FOLLOW_MAX_MS - 60_000).toArray();
+    const ctx = this.ctx?.core().ctx;
     for (const x of rows) {
-      const r = this.of(x.u).sentOf(x.gateway, x.message_id);
+      // 桥接回合的发送不跟 (#1350): 群里已有回合卡, 由桥接盯梢接着取
+      const r = ctx?.store.bridgeByMid(x.gateway, x.message_id) ? null : this.of(x.u).sentOf(x.gateway, x.message_id);
       if (r) out.set(x.u, [...(out.get(x.u) ?? []), r]);
     }
     return out;

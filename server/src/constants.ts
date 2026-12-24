@@ -28,7 +28,7 @@ export const KV_TIMERS = "timers";
 export const KV_AGG_PREFIX = "agg:";
 export const TIMER_FALLBACK = "fallback";
 export const TIMER_AGG_PREFIX = "agg:";
-// 进度卡补落库 (#1043, #1166 改走闹钟): card:<事件 id>
+// 旧的进度卡补落闹钟 (#1043 #1166): #1350 起不再排, 只为到点丢掉部署前排下的
 export const TIMER_CARD_PREFIX = "card:";
 export const TIMER_PROMPT_PREFIX = "prompt:";
 
@@ -43,8 +43,6 @@ export const AGENT_ONLINE_MS = 120_000;
 export const AGENT_SEEN_PERSIST_MS = 600_000;
 export const ACTION_QUEUE_MS = 24 * 3600_000;
 export const PROGRESS_PERSIST_MS = 30_000;
-// 进行中的卡 (#1043): 同一张卡的进度最多这么久落一次库, 其间只发实时帧
-export const CARD_PERSIST_MS = 60_000;
 export const TASK_LOG_LIMIT = 500;
 export const TASK_ENVELOPE_PREFIX = "t_";
 

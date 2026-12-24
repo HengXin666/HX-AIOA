@@ -150,10 +150,15 @@ export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room
   return true;
 }
 
-type Slot = { key: string; ev: Envelope; card: MsgCard };
+export type TurnSlot = { key: string; ev: Envelope; card: MsgCard };
+type Slot = TurnSlot;
+export type TurnWrite = { key: string; card: MsgCard; prev?: Envelope };
+// durable (#1350): 进行中的卡这一步也落库, 只给加内容的一步 (append, insert, media), 动态与状态从不落
+export type TurnOpt = { durable?: boolean };
+const ADDS = new Set<TurnStep["op"]>(["append", "insert", "media"]);
 
 /** 一回合的卡: key, key#2 ... 里还在的那几张 (一张装不下才有下一张)。 */
-function turnSlots(core: CtxReq["core"], sid: string, key: string): Slot[] {
+export function turnSlots(core: CtxReq["core"], sid: string, key: string): Slot[] {
   const out: Slot[] = [];
   for (let i = 1; i <= TURN_CARDS_MAX; i++) {
     const k = i === 1 ? key : `${key}#${i}`;
@@ -169,14 +174,15 @@ function turnSlots(core: CtxReq["core"], sid: string, key: string): Slot[] {
 /**
  * 回合卡走一步 (#687, 切点 agent.mention.reply 的 core 调它): 卡按协议 turnApply 改, 同一个去重键原地更新 (保留引用); append 接在最后一张, 装不下另起下一张;
  * media 改装着那个附件的那张; settle 落定每张还在进行中的。reply 给了且是第一张时引用它。没有可改的返回 false。
+ * 进行中的中间版只发实时帧 (#1350), opt.durable 且这一步加了内容时才原地落库。
  */
-export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, step: TurnStep, head: Omit<TurnHead, "at">, reply?: number, now = Date.now()): Promise<boolean> {
+export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, step: TurnStep, head: Omit<TurnHead, "at">, reply?: number, now = Date.now(), opt: TurnOpt = {}): Promise<boolean> {
   if (!new CtxReader(core, g).sees(room)) return false;
   const source = await ctxSource(core, g, room);
   const slots = turnSlots(core, source.id, key);
   const at = slots[0]?.card.face?.at ?? now;
   const h: TurnHead = { ...head, at };
-  const writes: { key: string; card: MsgCard; prev?: Envelope }[] = [];
+  const writes: TurnWrite[] = [];
   // 动态 (#712): 写在最后一张; 还没有卡时开张 (回调前就看得到它在做什么), 清空动态不开张
   if (step.op === "live" && !slots.length && !step.text) return false;
   if (step.op === "append" || step.op === "insert" || (step.op === "live" && !slots.length)) {
@@ -191,7 +197,12 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     }
   }
   if (!writes.length) return false;
-  const ref = reply === undefined ? null : core.store.bySeq(reply);
+  await writeTurn(core, g, room, key, source, writes, reply === undefined ? null : core.store.bySeq(reply), !!opt.durable && ADDS.has(step.op));
+  return true;
+}
+
+/** 回合卡的几张按去重键写进群 (postTurn 与休眠后重建 #1350 共用): 议题与引用沿用上一版, 第一张引用 ref。 */
+export async function writeTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, source: SourceRef, writes: TurnWrite[], ref: Envelope | null, durable = false): Promise<void> {
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
   for (const w of writes) {
     const input = messageInput({ text: (turnText(w.card) || TURN_EMPTY).slice(0, CTX_TEXT_MAX) });
@@ -204,8 +215,7 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     if (topic) input.topic = topic;
     if (w.prev?.reply) input.reply = w.prev.reply;
     else if (w.key === key && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
-    await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF);
+    await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF, { durable });
   }
   core.presence.sent(room, source.id);
-  return true;
 }

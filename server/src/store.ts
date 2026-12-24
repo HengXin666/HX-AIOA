@@ -1,5 +1,5 @@
 import type { Envelope, Kind } from "@hx-aioa/protocol";
-import { CARD_PERSIST_MS, CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
+import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
 
@@ -32,10 +32,13 @@ export class EventStore {
   // 最近事件的内存尾巴 (升序): 规则合并, 总览每次都要看最近几百条, 唤醒后只读一次库, 之后随写入更新
   private tail: Envelope[] | null = null;
   private tailCap = 0;
-  // 进行中的卡 (#1043): 没落库的最新版 (seq 仍是库里那版的) 与上次落库的时刻, 按 id; 读单条 (get, bySeq, byDedupe) 先看 held
+  // 进行中的卡 (#1043 #1350): 没落库的最新版 (seq 仍是库里那版的), 按 id; 单条与补拉 (since, 群页, tail) 的读都先盖上 held
   private readonly held = new Map<string, Envelope>();
   private readonly stats = new Map<number, Map<string, TopicStatRow[]>>();
-  private readonly wrote = new Map<string, number>();
+  // 本实例落过库的进行中卡 (#1350): 不在这里的是休眠前开的, 中间版可能已随内存丢了
+  private readonly mine = new Set<string>();
+  // durable 原地落库的次数 (#1350): 单测与计量分开数
+  durable = 0;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -102,31 +105,35 @@ export class EventStore {
   }
 
   /**
-   * 进行中的卡走一步 (#1043): 上一版与这一版都是 going, 群与议题没变, 且这张卡 CARD_PERSIST_MS 内落过库, 就不写库,
-   * 记下并返回带库里那版 seq 的实时帧 (客户端按 id 原地替换); 否则返回 null, 照常 put。
+   * 进行中的卡走一步 (#1043 #1350): 上一版与这一版都是 going, 群与议题没变就不写库, 记下并返回带库里那版 seq 的实时帧 (客户端按 id 原地替换);
+   * 只有开张与落定写库, 休眠丢了内存时库里是开张那版; 否则返回 null, 照常 put。
    */
-  hold(ev: Envelope, prev: Envelope | null, now: number): Envelope | null {
+  hold(ev: Envelope, prev: Envelope | null): Envelope | null {
     if (!prev || prev.id !== ev.id || cardState(prev) !== "going" || cardState(ev) !== "going" || prev.deleted || ev.deleted) return null;
-    if (groupOf(prev) !== groupOf(ev) || prev.topic !== ev.topic || now - (this.wrote.get(ev.id) ?? -Infinity) >= CARD_PERSIST_MS) return null;
+    if (groupOf(prev) !== groupOf(ev) || prev.topic !== ev.topic) return null;
     const live = { ...ev, seq: prev.seq };
     this.held.set(ev.id, live);
     return live;
   }
 
-  /** 还没落库的那版 (库里这行还在时)。 */
-  heldOf(id: string): Envelope | null {
-    const h = this.held.get(id);
-    return h && this.sql.exec("SELECT 1 FROM ev WHERE id = ?", id).toArray().length ? h : null;
+  /** 这张卡还在进行中却不是本实例开的或落过的 (#1350): 休眠前停在内存里的中间版可能丢了, 落定前要从源头重建。 */
+  lost(id: string): boolean {
+    return !this.mine.has(id);
   }
 
   private fresh(ev: Envelope | null): Envelope | null {
     return ev ? (this.held.get(ev.id) ?? ev) : null;
   }
 
+  // 列表读盖上内存里的进行中版 (#1350): seq 不变, 顺序不变
+  private over(list: Envelope[]): Envelope[] {
+    return this.held.size ? list.map((e) => this.held.get(e.id) ?? e) : list;
+  }
+
   put(ev: Envelope, now = Date.now()): Envelope {
     this.held.delete(ev.id);
-    if (cardState(ev) === "going") this.wrote.set(ev.id, now);
-    else this.wrote.delete(ev.id);
+    if (cardState(ev) === "going") this.mine.add(ev.id);
+    else this.mine.delete(ev.id);
     const old = this.sql.exec<{ topic: number | null }>("DELETE FROM ev WHERE id = ? RETURNING topic", ev.id).toArray();
     for (const r of old) this.staleTopic(r.topic);
     // 新消息进议题 (#1334): 记住的汇总原地加一条, 不作废重扫整个议题; 覆盖旧消息或撤回的照旧作废
@@ -158,11 +165,10 @@ export class EventStore {
   }
 
   /**
-   * 进行中的卡中间版原地落库 (#1342): 库里这行还是 going 且群, 议题, 去重键, cid 都没变时只改正文与 ts,
-   * 不删不插, 索引列不变, 约 12 行写降到 1 行, seq 不变 (在线帧本来就同 seq 原地替换, 补拉读到最新正文)。
-   * 落定仍走 put 换新 seq 进补拉。库里已不是 going (落定, 撤回, 换群) 回 null, 调用方照常 put。
+   * 进行中的卡中间版原地落库 (#1342): 只给显式要持久的一步 (durable, #1350 没有源头可重建的本地回帖加内容); 库里这行还是 going 且群, 议题, 去重键, cid 都没变时只改正文与 ts,
+   * 不删不插, 1 行写, seq 不变。库里已不是 going (落定, 撤回, 换群) 回 null, 调用方照常 put。
    */
-  rewriteGoing(ev: Envelope, now = Date.now()): Envelope | null {
+  rewriteGoing(ev: Envelope): Envelope | null {
     if (cardState(ev) !== "going") return null;
     const hit = this.sql
       .exec<{ seq: number; topic: number | null }>(
@@ -179,7 +185,8 @@ export class EventStore {
     if (!hit.length) return null;
     const saved = { ...ev, seq: hit[0]!.seq };
     this.held.delete(ev.id);
-    this.wrote.set(ev.id, now);
+    this.mine.add(ev.id);
+    this.durable += 1;
     this.staleTopic(hit[0]!.topic);
     if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
     return saved;
@@ -201,10 +208,10 @@ export class EventStore {
 
   // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息; groupOnly 只要群流 (不含发进议题的)
   inChannel(channel: string, since: number, limit: number, groupOnly = false): Envelope[] {
-    return this.sql
+    return this.over(this.sql
       .exec<Row>(`SELECT ${COLS} FROM ${evOf(groupOnly)} WHERE grp = ? AND seq > ?${only(groupOnly)} ORDER BY seq LIMIT ?`, channel, since, limit)
       .toArray()
-      .map(parse);
+      .map(parse));
   }
 
   // 某来源在群里最后一条的 seq (云 Agent 游标初始化用); 倒着找到第一条就停, MAX() 会把整群读一遍
@@ -218,7 +225,7 @@ export class EventStore {
 
   // 议题里 before 之前的一页 (升序), 走 ev_topic 索引
   topicBefore(topic: number, before: number, limit: number): Envelope[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse();
+    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse());
   }
 
   // 议题读时现算 (#830): 一条查询, 发进议题的按 (议题, 发送者) 分组出条数, 最新时间, 首条 seq; 收进来的 (collected) 逐条出发送者; mention 给了时标出 @ 了它的
@@ -270,11 +277,11 @@ export class EventStore {
 
   // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的; groupOnly 同 inChannel
   groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
-    return this.sql
+    return this.over(this.sql
       .exec<Row>(`SELECT ${COLS} FROM ${evOf(groupOnly)} WHERE grp = ? AND seq < ?${only(groupOnly)} ORDER BY seq DESC LIMIT ?`, key, before, limit)
       .toArray()
       .map(parse)
-      .reverse();
+      .reverse());
   }
 
   // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel
@@ -307,12 +314,12 @@ export class EventStore {
   bySeqs(seqs: number[]): Envelope[] {
     if (!seqs.length) return [];
     const marks = seqs.map(() => "?").join(", ");
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq IN (${marks}) ORDER BY seq`, ...seqs).toArray().map(parse);
+    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq IN (${marks}) ORDER BY seq`, ...seqs).toArray().map(parse));
   }
 
   /** 按 cid 找 ts 不早于 since 的消息 (走 ev_cid 索引, 通常 0 或 1 行), 发送重发去重用。 */
   byCid(cid: string, since: number): Envelope[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE cid = ? AND ts >= ?`, cid, since).toArray().map(parse);
+    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE cid = ? AND ts >= ?`, cid, since).toArray().map(parse));
   }
 
   byDedupe(key: string): Envelope | null {
@@ -321,14 +328,14 @@ export class EventStore {
 
   // 去重键以 prefix 开头的全部 (走 dedupe 索引的范围扫描)
   byDedupePrefix(prefix: string): Envelope[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe >= ? AND dedupe < ? ORDER BY seq`, prefix, `${prefix}\uffff`).toArray().map(parse);
+    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe >= ? AND dedupe < ? ORDER BY seq`, prefix, `${prefix}\uffff`).toArray().map(parse));
   }
 
   since(seq: number, limit: number, kind?: Kind): Envelope[] {
     const rows = kind
       ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND kind = ? ORDER BY seq LIMIT ?`, seq, kind, limit)
       : this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit);
-    return rows.toArray().map(parse);
+    return this.over(rows.toArray().map(parse));
   }
 
   // 几个群 seq 之后的, 按 seq 升序最多 limit 条: 逐群走 (grp, seq) 再合并 (#1043), 一条 IN 查询会按主键扫全库增量或整群排序
@@ -343,7 +350,7 @@ export class EventStore {
   }
 
   before(seq: number, limit: number, kind: Kind): Envelope[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq < ? AND kind = ? ORDER BY seq DESC LIMIT ?`, seq, kind, limit).toArray().map(parse);
+    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq < ? AND kind = ? ORDER BY seq DESC LIMIT ?`, seq, kind, limit).toArray().map(parse));
   }
 
   // 最近 n 条 (按 seq 升序), 供聚合与根因判断
@@ -352,7 +359,7 @@ export class EventStore {
       this.tail = this.sql.exec<Row>(`SELECT ${COLS} FROM ev ORDER BY seq DESC LIMIT ?`, n).toArray().map(parse).reverse();
       this.tailCap = n;
     }
-    return this.tail.slice(-n);
+    return this.over(this.tail.slice(-n));
   }
 
   head(): number {

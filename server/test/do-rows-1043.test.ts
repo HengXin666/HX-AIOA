@@ -141,7 +141,7 @@ test("盯梢行和存着的一样不写", () => {
   assert.deepEqual(store.list(), [{ id: "a", next: 2, x: "1" }]);
 });
 
-test("系统发送者最近出现一分钟内不重写, 改名立即写", () => {
+test("系统发送者最近出现只记内存从不写库 (#1350), 改名立即写; 读的时候带上内存里的最近出现", () => {
   const sql = memSql();
   let updates = 0;
   const s = new SenderStore({ exec: (q: string, ...b: unknown[]) => (/^\s*update sender/i.test(q) && updates++, sql.exec(q, ...b)) } as unknown as SqlStorage);
@@ -152,9 +152,10 @@ test("系统发送者最近出现一分钟内不重写, 改名立即写", () => 
   s.see(ev("乙"), NOW + 2000, true);
   assert.equal(updates, 1);
   assert.equal(s.get("system:x")?.name, "乙");
-  s.see(ev("乙"), NOW + 2000 + MIN, true);
-  assert.equal(updates, 2);
-  assert.equal(s.get("system:x")?.last, NOW + 2000 + MIN);
+  s.see(ev("乙"), NOW + 2000 + 60 * MIN, true);
+  assert.equal(updates, 1, "过一小时也不写");
+  assert.equal(s.get("system:x")?.last, NOW + 2000 + 60 * MIN);
+  assert.equal(s.list()[0]?.last, NOW + 2000 + 60 * MIN);
 });
 
 test("云 Agent 发送与投递记录改在每天的清理删, 发送与回调不再整表删", () => {

@@ -4,95 +4,82 @@ import type { Envelope, EventInput, RouteInfo } from "@hx-aioa/protocol";
 import { Pipeline } from "../src/pipeline";
 import { EventStore } from "../src/store";
 import { memSql } from "./sql";
+import { meterWrites } from "./write-meter";
 
 const T0 = 1_800_000_000_000;
 const ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
 const SOURCE = { id: "ctx:g1", name: "A", type: "agent" };
 
-// 写 ev 表的语句条数 (DO 按行计费: 每次 put 是 DELETE + INSERT, 连同索引与序号表约 12 行)
-function counted() {
-  const base = memSql();
-  const n = { writes: 0 };
-  const sql = {
-    exec: (q: string, ...b: unknown[]) => {
-      if (/^\s*(insert|delete|update)\b[^;]*\bev\b/i.test(q)) n.writes += 1;
-      return base.exec(q, ...b);
-    },
-  } as unknown as SqlStorage;
-  return { sql, n };
-}
-
-function setup() {
-  const { sql, n } = counted();
+// #1043 #1350: 进行中的卡中间版只发实时帧, 不写库也不排闹钟; 只有开张与落定落库 (durable 的一步原地 UPDATE 1 行)
+function setup(sql = memSql()) {
   const store = new EventStore(sql, (fn) => fn());
-  n.writes = 0;
+  const w = meterWrites(sql);
   const frames: Envelope[] = [];
+  const timers: string[] = [];
   const sockets = { deliverEv: (e: Envelope) => void frames.push(e), ownerHides: () => false };
-  const p = new Pipeline({} as never, {} as never, store, { rules: async () => [] } as never, {} as never, sockets as never, {} as never);
-  const later: (() => void)[] = [];
-  p.later = (fn) => void later.push(fn);
+  const p = new Pipeline({} as never, {} as never, store, { rules: async () => [] } as never, {} as never, sockets as never, { set: async (k: string) => void timers.push(k) } as never);
   let now = T0;
-  const clock = (t: number) => (now = t);
-  const card = async (state: "going" | "done", text: string, at = now) => {
-    clock(at);
+  const card = async (state: "going" | "done", text: string, at = now, durable = false) => {
+    now = at;
     const real = Date.now;
     Date.now = () => now;
     try {
       const input: EventInput = { kind: "event", channel: "r1", dedupeKey: "turn:1", data: { title: text, severity: "normal", card: { state, parts: [{ type: "text", text }] } } as never };
-      return await p.fromInput(input, { source: SOURCE }, ROUTE);
+      return await p.fromInput(input, { source: SOURCE }, ROUTE, { durable });
     } finally {
       Date.now = real;
     }
   };
-  return { store, frames, n, card, later };
+  return { sql, store, frames, w, card, timers };
 }
 
 const rowOf = (store: EventStore) => store.since(0, 10)[0];
+const rawRow = (sql: SqlStorage) => JSON.parse(sql.exec<{ body: string }>("SELECT body FROM ev").toArray()[0]!.body) as Envelope;
 const textOf = (ev: Envelope | undefined) => (ev?.data as { title?: string } | undefined)?.title;
 
-test("60 秒内的进度只发实时帧: 一次落库, 每步一帧 (同 seq), 落定时写最终版", async () => {
+test("进度只发实时帧: 开张一次落库, 之后多久都不写库不排闹钟, 每步一帧 (同 seq), 落定写最终版换新 seq", async () => {
   const t = setup();
   const first = await t.card("going", "step 0");
-  const afterOpen = t.n.writes;
-  for (let i = 1; i <= 10; i++) await t.card("going", `step ${i}`, T0 + i * 5000);
-  assert.equal(t.n.writes, afterOpen, "进度不写库");
-  assert.equal(t.frames.length, 11, "每步一帧");
+  const afterOpen = t.w.total();
+  assert.ok(afterOpen > 0, "开张落库");
+  for (let i = 1; i <= 30; i++) await t.card("going", `step ${i}`, T0 + i * 20_000);
+  assert.equal(t.w.total(), afterOpen, "10 分钟的进度一行不写");
+  assert.deepEqual(t.timers, [], "不排补落闹钟");
+  assert.equal(t.frames.length, 31, "每步一帧");
   assert.ok(t.frames.every((f) => f.seq === first.seq && f.id === first.id), "帧带库里那版的 seq, 客户端按 id 原地替换");
-  assert.equal(textOf(t.frames.at(-1)), "step 10");
-  assert.equal(textOf(rowOf(t.store)), "step 0", "补拉看到的是上次落库的");
-  assert.equal(textOf(t.store.byDedupe("ctx:g1|turn:1") ?? undefined), "step 10", "按去重键读到内存里的最新版, 回合卡在它上面接着改");
-  const done = await t.card("done", "final", T0 + 55_000);
-  assert.equal(t.n.writes, afterOpen + 2, "落定写一次 (DELETE + INSERT)");
-  assert.ok(done.seq > first.seq);
-  assert.equal(textOf(rowOf(t.store)), "final");
+  assert.equal(textOf(rawRow(t.sql)), "step 0", "库里还是开张那版");
+  assert.equal(textOf(rowOf(t.store)), "step 30", "补拉 (since) 盖上内存里的最新版, 同 seq");
+  assert.equal(textOf(t.store.groupBefore("r1", Number.MAX_SAFE_INTEGER, 10)[0]), "step 30", "群页同样");
+  assert.equal(textOf(t.store.inChannel("r1", 0, 10)[0]), "step 30");
+  assert.equal(textOf(t.store.recent(10).at(-1)), "step 30", "tail 同样");
+  assert.equal(textOf(t.store.byDedupe("ctx:g1|turn:1") ?? undefined), "step 30", "按去重键读到内存里的最新版");
+  const done = await t.card("done", "final", T0 + 700_000);
+  assert.ok(done.seq > first.seq, "落定换新 seq");
+  assert.equal(textOf(rawRow(t.sql)), "final");
   assert.equal(t.frames.at(-1)?.seq, done.seq);
 });
 
-test("进行中满 60 秒原地落一次库 (#1342 只写 1 条 UPDATE, 不换 seq); 停住不动时到点补落最新版", async () => {
+test("durable 的一步原地 UPDATE 1 行 (seq 不变), 其余进度照旧不写", async () => {
   const t = setup();
   const a = await t.card("going", "a");
-  const w = t.n.writes;
-  await t.card("going", "b", T0 + 30_000);
-  assert.equal(t.n.writes, w);
-  const c = await t.card("going", "c", T0 + 61_000);
-  assert.equal(t.n.writes, w + 1, "满 60 秒原地 UPDATE 一条, 不再 DELETE + INSERT");
-  assert.equal(c.seq, a.seq, "中间版不换 seq");
-  assert.equal(textOf(rowOf(t.store)), "c");
-  await t.card("going", "d", T0 + 70_000);
-  assert.equal(t.n.writes, w + 1);
-  for (const fn of t.later.splice(0)) fn();
-  await new Promise((r) => setImmediate(r));
-  assert.equal(textOf(rowOf(t.store)), "d", "到点补落内存里的最新版");
-  assert.equal(rowOf(t.store).seq, a.seq);
-  assert.equal(t.n.writes, w + 2, "补落也只写 1 条 UPDATE");
+  t.w.reset();
+  await t.card("going", "b", T0 + 1000);
+  assert.equal(t.w.total(), 0);
+  const c = await t.card("going", "c", T0 + 2000, true);
+  assert.deepEqual(t.w.by, { ev: 1 }, "只改 ev 一行");
+  assert.equal(c.seq, a.seq, "不换 seq");
+  assert.equal(textOf(rawRow(t.sql)), "c");
+  assert.equal(t.store.durable, 1, "单独计数");
+  await t.card("going", "d", T0 + 3000);
+  assert.equal(t.w.total(), 1);
 });
 
-test("一个回合的 ev 写入: 30 步进度 + 落定 3 次落库, 中间版原地更新 (62 条写语句到 5 条, #1342)", async () => {
+test("休眠 (新实例) 丢了内存里的中间版: 库里是开张那版, 新实例认得出这张卡丢过 (lost)", async () => {
   const t = setup();
-  await t.card("going", "s0");
-  for (let i = 1; i < 30; i++) await t.card("going", `s${i}`, T0 + i * 3000);
-  await t.card("done", "end", T0 + 95_000);
-  // 改动前每步 DELETE + INSERT = 62 条; 现在开张 2 条, 满 60 秒原地 UPDATE 1 条, 落定 2 条
-  assert.equal(t.n.writes, 5);
-  assert.equal(t.frames.length, 31, "在线客户端每步都收到");
+  const a = await t.card("going", "a");
+  await t.card("going", "b", T0 + 1000);
+  assert.equal(t.store.lost(a.id), false, "本实例开的");
+  const fresh = new EventStore(t.sql, (fn) => fn());
+  assert.equal(textOf(fresh.get(a.id) ?? undefined), "a");
+  assert.equal(fresh.lost(a.id), true);
 });

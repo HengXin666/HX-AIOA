@@ -93,7 +93,8 @@ test("31 分钟没回调: 截止前问一次网关会话, 还在跑就继续工�
   const card = t.mine(hark);
   assert.equal(card.length, 1, "回复接在同一回合的卡上");
   assert.match(JSON.stringify((card[0]!.data.card as MsgCard).parts), /做完了/);
-  assert.ok(card[0]!.seq > before && card[0]!.route?.action === "push", "卡更新拿到新序号并推送, 和正常回复一样记未读与提醒");
+  // 进行中的卡接上回复只发实时帧 (#1350): 不写库不换序号, 落定那一步才换新序号并推送
+  assert.ok(card[0]!.seq <= before, "进行中不换序号");
   assert.equal((card[0]!.data.card as MsgCard).state, "going", "卡不是出错");
 });
 
