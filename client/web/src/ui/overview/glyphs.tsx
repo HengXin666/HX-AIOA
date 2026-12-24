@@ -129,18 +129,6 @@ export const GRepo = glyph(
   </>,
 );
 
-/** 足迹: 一串虚点走到终点 */
-export const GFootprint = glyph(
-  <>
-    <path
-      d="M2 13c2.5 0 2.5-4 5-4s2.5-4 5-4"
-      strokeDasharray="0.1 2.6"
-      strokeWidth={1.8}
-    />
-    <circle cx="13" cy="4" r="1.6" {...DOT} />
-  </>,
-);
-
 /** 任务: 两行清单, 第一行已勾 */
 export const GTasks = glyph(
   <>

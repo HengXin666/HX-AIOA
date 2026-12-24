@@ -3265,6 +3265,34 @@
                     ]
                   },
                   {
+                    "id": "res.detail",
+                    "title": "资源页详情",
+                    "subtitle": "res.detail",
+                    "facts": [
+                      {
+                        "label": "外框",
+                        "value": "block"
+                      },
+                      {
+                        "label": "每个插件最多",
+                        "value": "2"
+                      },
+                      {
+                        "label": "最多行",
+                        "value": "40"
+                      }
+                    ],
+                    "badges": [],
+                    "detail": [
+                      {
+                        "t": "text",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, tabs, section, link",
+                        "tone": "muted",
+                        "size": "s"
+                      }
+                    ]
+                  },
+                  {
                     "id": "repo.detail",
                     "title": "仓库详情",
                     "subtitle": "repo.detail",
@@ -3295,7 +3323,7 @@
                 ]
               }
             ],
-            "badge": "6"
+            "badge": "7"
           },
           {
             "id": "icons",

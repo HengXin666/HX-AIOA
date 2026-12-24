@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import type { GithubBranchesResult, PluginView } from "@hx-aioa/protocol";
+import { FOOTPRINT_VIEW } from "../src/github/footprint-view";
 import { githubPlugin } from "../src/github/plugin";
 import { DAILY_VIEW, REPO_VIEW } from "../src/github/trend-view";
 import { BRANCHES_COLL, BRANCHES_VIEW, branchesChanged, branchesView } from "../src/github/view";
@@ -31,10 +32,10 @@ const DATA: GithubBranchesResult = {
   ],
 };
 
-test("清单: 未合入分支与每日柱状图挂 overview.card, 单仓库走势挂 repo.detail (#1291), 代码登记了同名 view", () => {
+test("清单: 未合入分支与每日柱状图挂 overview.card, 单仓库走势挂 repo.detail (#1291), 足迹挂 res.detail (#1196), 代码登记了同名 view", () => {
   const m = JSON.parse(readFileSync(new URL("../../plugins/hengxin666.github/plugin.json", import.meta.url), "utf8"));
-  assert.deepEqual(m.contributes.mounts.map((x: { slot: string; view: string }) => [x.slot, x.view]), [["overview.card", BRANCHES_VIEW], ["overview.card", DAILY_VIEW], ["repo.detail", REPO_VIEW]]);
-  assert.deepEqual(Object.keys(githubPlugin.views ?? {}), [BRANCHES_VIEW, DAILY_VIEW, REPO_VIEW]);
+  assert.deepEqual(m.contributes.mounts.map((x: { slot: string; view: string }) => [x.slot, x.view]), [["overview.card", BRANCHES_VIEW], ["overview.card", DAILY_VIEW], ["repo.detail", REPO_VIEW], ["res.detail", FOOTPRINT_VIEW]]);
+  assert.deepEqual(Object.keys(githubPlugin.views ?? {}), [BRANCHES_VIEW, DAILY_VIEW, FOOTPRINT_VIEW, REPO_VIEW]);
 });
 
 test("有分支: 三段新鲜度与 CI 失败计数, 最近 5 条按时间, CI 失败标红; 数据变了重取, 不定时拉", () => {

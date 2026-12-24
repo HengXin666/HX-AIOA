@@ -580,7 +580,7 @@
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -593,7 +593,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.8.0",
+        "version": "1.9.0",
         "icon": "github",
         "iconImage": "assets/icon.png",
         "category": [
@@ -620,7 +620,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=201",
-          "web": ">=662"
+          "web": ">=682"
         },
         "clients": [
           "android",
@@ -697,6 +697,10 @@
             {
               "id": "hengxin666.github.repo",
               "title": "单仓库走势"
+            },
+            {
+              "id": "hengxin666.github.footprint",
+              "title": "足迹"
             }
           ],
           "mounts": [
@@ -723,6 +727,14 @@
               "title": "我在这个仓库的走势",
               "icon": "activity",
               "summary": "我在这个仓库近 14 天每天的提交, PR, Issue 与评论, 近 12 周提交"
+            },
+            {
+              "id": "hengxin666.github.footprint",
+              "slot": "res.detail",
+              "view": "hengxin666.github.footprint",
+              "title": "足迹",
+              "icon": "star",
+              "summary": "我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub"
             }
           ]
         },
@@ -738,7 +750,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=201",
-        "web": ">=662"
+        "web": ">=682"
       },
       "tenancy": {
         "audience": "all",

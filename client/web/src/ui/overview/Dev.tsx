@@ -1,22 +1,18 @@
 import {
   GITHUB_PLUGIN,
-  localTimeZone,
   PATH_GITHUB_ACTIVITY,
   PATH_GITHUB_BRANCHES,
   PATH_GITHUB_DAILY,
   PATH_GITHUB_REPOS,
-  PATH_GITHUB_TREND,
   type GithubActivityResult,
   type GithubBranchesResult,
   type GithubDailyResult,
   type GithubReposResult,
-  type GithubTrendResult,
 } from "@hx-aioa/protocol";
 import { FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
 import { useOnce } from "../resources/useOnce";
-import { Footprint } from "./gh/Footprint";
 import { Repos } from "./gh/Repos";
 import { Tasks } from "./gh/Tasks";
 import { Today } from "./gh/Today";
@@ -33,15 +29,11 @@ const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
   // 选了仓库后整体重取
   const [rev, setRev] = useState(0);
-  const tz = encodeURIComponent(localTimeZone());
   const repos = useOnce(`gh-repos-${rev}`, () =>
     api<GithubReposResult>(PATH_GITHUB_REPOS),
   );
   const daily = useOnce(`gh-daily-${rev}`, () =>
     api<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=14&tz=${tzMin()}`),
-  );
-  const trend = useOnce(`gh-trend-${rev}`, () =>
-    api<GithubTrendResult>(`${PATH_GITHUB_TREND}?tz=${tz}`),
   );
   const act = useOnce("gh-act", () =>
     api<GithubActivityResult>(
@@ -81,7 +73,8 @@ export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
             onChanged={() => setRev((n) => n + 1)}
             className="lg:col-span-6"
           />
-          <Footprint data={trend.data} className="lg:col-span-6" />
+          {/* 足迹 (#1196): 服务端界面挂 res.detail, 这里只画 GitHub 插件的挂载 */}
+          <PluginSlot slot="res.detail" plugin={GITHUB_PLUGIN} className="flex min-w-0 flex-col gap-4 lg:col-span-6" />
         </>
       )}
       {tasks && <Tasks className={off ? "lg:col-span-12" : "lg:col-span-6"} />}

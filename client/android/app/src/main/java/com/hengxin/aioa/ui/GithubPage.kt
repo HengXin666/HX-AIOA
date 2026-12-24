@@ -5,6 +5,7 @@ import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.ui.pview.PluginSlotBlocks
 import com.hengxin.aioa.ui.pview.PluginViews
 import com.hengxin.aioa.ui.pview.SLOT_OVERVIEW_CARD
+import com.hengxin.aioa.ui.pview.SLOT_RES_DETAIL
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.KitMenuBox
@@ -64,7 +65,8 @@ fun GithubPage(state: GithubState, views: PluginViews, onBack: () -> Unit, openR
             }
             // 未合入分支, 每日动态 (提交热力 + 每日柱状图) 等 GitHub 接入插件的卡片 (#1248 #1259 #1196): 服务端界面挂 overview.card, 这里画本插件的挂载
             PluginSlotBlocks(SLOT_OVERVIEW_CARD, views, plugin = Constants.GITHUB_PLUGIN)
-            FootprintSection(state)
+            // 足迹 (#1196): 服务端界面挂 res.detail (GitHub 页整栏宽), 这里只画本插件的挂载
+            PluginSlotBlocks(SLOT_RES_DETAIL, views, plugin = Constants.GITHUB_PLUGIN)
             TodayCard(state.mine)
             GhHead("仓库", if (state.repos.isNotEmpty()) "${state.repos.size} 个" else "") { Chip("选择仓库", false, onPick) }
             when {

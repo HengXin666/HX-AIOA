@@ -45,6 +45,7 @@ const val SLOT_PLUGIN_DETAIL = "plugin.detail"
 const val SLOT_OVERVIEW_CARD = "overview.card"
 const val SLOT_HOST_DETAIL = "host.detail"
 const val SLOT_REPO_DETAIL = "repo.detail"
+const val SLOT_RES_DETAIL = "res.detail"
 // 插槽上下文键, 与 protocol SLOT_CTX_PATH / SLOT_CTX_HOST / SLOT_CTX_REPO 一致
 const val SLOT_CTX_PATH = "path"
 const val SLOT_CTX_HOST = "host"
