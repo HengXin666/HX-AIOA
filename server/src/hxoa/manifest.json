@@ -1,0 +1,78 @@
+{
+  "id": "hengxin666.hxoa",
+  "name": "hxoa 管理",
+  "summary": "管理一台或多台 hxoa (需 2.4.1+): 工作区与 home 库 (2.10.0+ 单独登记) 增删改, 选目录与新建文件夹, 连接令牌, 一键复制连接提示。管理令牌只存在服务端。",
+  "version": "2.4.0",
+  "icon": "terminal",
+  "iconImage": "assets/icon.png",
+  "category": [
+    "开发",
+    "工具"
+  ],
+  "tags": [
+    "hxoa",
+    "服务器",
+    "终端"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "prompt": "prompt.md",
+  "group": {
+    "title": "hxoa"
+  },
+  "api": "2",
+  "server": true,
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=201",
+    "web": ">=258"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "builtWith": {
+    "android": 201,
+    "web": 258
+  },
+  "permissions": [
+    "net:*"
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "hengxin666.hxoa.manage",
+        "title": "hxoa 管理"
+      },
+      {
+        "id": "hengxin666.hxoa.activity",
+        "title": "Agent 活动"
+      }
+    ],
+    "mounts": [
+      {
+        "id": "hengxin666.hxoa.page",
+        "slot": "app.page",
+        "view": "hengxin666.hxoa.manage",
+        "title": "hxoa",
+        "icon": "terminal",
+        "summary": "本机工作区, home 库与连接令牌"
+      },
+      {
+        "id": "hengxin666.hxoa.activity-page",
+        "slot": "app.page",
+        "view": "hengxin666.hxoa.activity",
+        "title": "Agent 活动",
+        "icon": "activity",
+        "summary": "连到 hxoa 的 Agent 在干什么, 哪些在并行"
+      }
+    ]
+  },
+  "budget": {
+    "requestsPerDay": 4200
+  }
+}

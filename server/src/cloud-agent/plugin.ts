@@ -1,5 +1,6 @@
 import { CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
 import type { Env } from "../env";
+import manifest from "./manifest.json";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
 import { BRIDGE_SCHED, TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
@@ -105,12 +106,12 @@ export class CloudAgentHub {
 
 /**
  * 云 Agent 网关: 访问令牌只存服务端, 每个账号经这里管理自己的接入, 分组, 对话与额度 (#200 起按账号独享)。
- * 清单在私有源, 不随部署打包; 网关地址由账号自己配置, 随代码声明 net:* (出网仍只走 ctx.fetch)。
+ * 随部署清单 manifest.json 是私有源上架清单的同版本副本 (#1357; 不放 plugins/, 否则公开市场会遮住私有源): 网关地址由账号自己配置, 清单声明 net:* (出网仍只走 ctx.fetch)。
  * 不挂长连接, 不长等: 发送只等受理; 回复由云端回调, 定时跟进兜住回调没覆盖的后续消息 (#685)。
  */
 export const cloudAgentPlugin = defineServerPlugin({
   id: CLOUD_AGENT_PLUGIN,
-  manifest: { permissions: ["net:*"] },
+  manifest,
   create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery"), bridge: ctx.table("bridge") }, ctx.fetch, ctx.core().users.ownerId(), ctx),
   routes: (ctx) => cloudAgentRoutes(ctx),
   // 云 Agent 会话 (#612 P12): 派活经切点 agent.session.send 发到本插件登记的网关; 第一次派活经 agent.session.target 找它在哪 (P11)

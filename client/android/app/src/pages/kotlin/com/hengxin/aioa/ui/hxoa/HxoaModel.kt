@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.hxoa
 
-// hxoa 管理 (内置插件 hengxin666.hxoa, #104) 的数据形状 (#630 从 HxoaApi.kt 挪到 pages, 原为本机工作区浮层与 :ui 截图共编); 解码与接口仍在 App 的 HxoaApi.kt
+// hxoa 管理 (内置插件 hengxin666.hxoa, #104) 的数据形状 (#630 从 HxoaApi.kt 挪到 pages, 原为本机工作区浮层与 :ui 截图共编); 解码仍在 App 的 HxoaApi.kt
 
 data class HxoaConn(val id: String, val name: String, val base: String, val server: String?, val publicUrl: String?, val error: String?, val legacy: Boolean) {
     val online get() = server != null
