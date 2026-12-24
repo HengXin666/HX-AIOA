@@ -55,7 +55,7 @@ test("没发过密钥: 只有新建表单, 默认名称 Hark, 只读, 24 小时;
   const { ctx } = setup();
   const v = renderExt(ctx, OWNER);
   expectView(v, { slot: "plugin.detail" });
-  assert.deepEqual(titles(v), ["外部接入"]);
+  assert.deepEqual(titles(v), ["新建密钥"]);
   const form = walk(v.nodes).find((n) => n.t === "form") as Extract<ViewNode, { t: "form" }>;
   assert.deepEqual(form.fields.map((f) => [f.name, f.value]), [["name", "Hark"], ["write", false], ["hours", "24"]]);
   assert.deepEqual(form.actions.map((a) => a.call), [EXT_CALL.create]);
@@ -65,7 +65,7 @@ test("新建: 回包带一次性密钥与两种复制, 列表多一把; 重画�
   const { ctx, reg } = setup();
   const r = await actExt(ctx, OWNER, EXT_CALL.create, { name: "Claude", write: true, hours: "168" }, client);
   expectView(r.view!, { slot: "plugin.detail" });
-  assert.deepEqual(titles(r.view!), ["新密钥 (只显示这一次)", "外部接入", "已发出的密钥 · 1"]);
+  assert.deepEqual(titles(r.view!), ["新密钥 (只显示这一次)", "新建密钥", "已发出的密钥 · 1"]);
   assert.match(JSON.stringify(r.view), /hx_secret1/);
   const k = reg.keys()[0] as { ext: string; channels: string[]; expires: number };
   assert.equal(k.ext, "write");
@@ -81,11 +81,11 @@ test("新建: 回包带一次性密钥与两种复制, 列表多一把; 重画�
   assert.doesNotMatch(JSON.stringify(again), /hx_secret1/, "密钥只在新建那次回包里");
   const row1 = rows(again)[0]!;
   assert.equal(row1.title, "Claude");
-  assert.deepEqual(row1.badges, [{ text: "读写", tone: "warning" }]);
+  assert.deepEqual([row1.value, row1.tone], ["读写", "warning"]);
   assert.equal(row1.actions![0]!.call, EXT_CALL.revoke);
   assert.ok(row1.actions![0]!.confirm);
   const gone = await actExt(ctx, OWNER, EXT_CALL.revoke, row1.actions![0]!.args!, client);
-  assert.deepEqual(titles(gone.view!), ["外部接入"]);
+  assert.deepEqual(titles(gone.view!), ["新建密钥"]);
   await assert.rejects(() => actExt(ctx, OWNER, EXT_CALL.revoke, row1.actions![0]!.args!, client), /已经不在了/);
 });
 

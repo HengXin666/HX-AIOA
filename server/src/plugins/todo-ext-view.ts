@@ -29,7 +29,8 @@ function keyRow(k: ExtKeyInfo): ViewRow {
   return {
     id: k.id,
     title: k.name,
-    badges: [ui.badge(write ? "读写" : "只读", write ? "warning" : "default")],
+    value: write ? "读写" : "只读",
+    tone: write ? "warning" : "default",
     facts: [k.expires ? { label: "到期", time: ui.time(k.expires, "datetime") } : ui.cell("到期", "不过期"), k.used ? { label: "用过", time: ui.time(k.used, "ago") } : ui.cell("用过", "没用过")],
     pin: true,
     actions: [ui.action(EXT_CALL.revoke, "吊销", { tone: "danger", icon: "trash-2", args: { id: k.id }, confirm: `吊销 ${k.name}? 用这把密钥的 AI 马上不能再读写待办。` })],
@@ -66,7 +67,7 @@ export function renderExt(ctx: PluginContext, uid: string, made?: ExtKeyCreated)
   );
   return ui.view([
     ...(made ? madeNodes(made) : []),
-    ui.section("外部接入", [ui.text("让 Hark, Claude, Cursor 等直接读写这个群的待办, 不用进群。", { tone: "muted", size: "s" }), form]),
+    ui.section("新建密钥", [ui.text("让 Hark, Claude, Cursor 等直接读写这个群的待办, 不用进群。", { tone: "muted", size: "s" }), form]),
     ...(keys.length ? [ui.section(`已发出的密钥 · ${keys.length}`, [ui.list(keys.map(keyRow))])] : []),
   ]);
 }

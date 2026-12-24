@@ -4,7 +4,7 @@
   "nodes": [
    {
     "t": "section",
-    "title": "外部接入",
+    "title": "新建密钥",
     "nodes": [
      {
       "t": "text",
@@ -120,7 +120,7 @@
    },
    {
     "t": "section",
-    "title": "外部接入",
+    "title": "新建密钥",
     "nodes": [
      {
       "t": "text",
@@ -192,12 +192,8 @@
        {
         "id": "k1",
         "title": "Hark",
-        "badges": [
-         {
-          "text": "读写",
-          "tone": "warning"
-         }
-        ],
+        "value": "读写",
+        "tone": "warning",
         "facts": [
          {
           "label": "到期",
@@ -236,7 +232,7 @@
   "nodes": [
    {
     "t": "section",
-    "title": "外部接入",
+    "title": "新建密钥",
     "nodes": [
      {
       "t": "text",
@@ -308,12 +304,8 @@
        {
         "id": "k1",
         "title": "Hark",
-        "badges": [
-         {
-          "text": "读写",
-          "tone": "warning"
-         }
-        ],
+        "value": "读写",
+        "tone": "warning",
         "facts": [
          {
           "label": "到期",

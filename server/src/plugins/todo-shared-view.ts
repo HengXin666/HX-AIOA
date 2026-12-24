@@ -1,4 +1,4 @@
-import { MAX_VIEW_LIST, TODO_SHARE_AREA, todoAreaOf, todoEnded, type PluginView, type TodoItem, type ViewNode, type ViewReply, type ViewRow } from "@hx-aioa/protocol";
+import { MAX_VIEW_LIST, TODO_SHARE_AREA, todoAreaOf, todoEnded, type PluginView, type TodoItem, type ViewNode, type ViewReply, type TodoState, type ViewRow } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
 import { ApiFail } from "../http";
 import { syncTodos } from "./api-todos";
@@ -10,6 +10,7 @@ import type { TodoSvc } from "./todo-svc";
 // 每个 (所有者, 分区) 一组, 可编辑的行能勾完成 / 重新打开, 只读的只能看; 读写前都按 ctx.access 判, 写走所有者那份的同一套规则
 export const SHARED_CALL = { toggle: "toggle" } as const;
 const ROLE_TEXT = { read: "只读", write: "可编辑" } as const;
+const STATE_TEXT: Record<TodoState, string> = { open: "待办", hold: "搁置", doing: "在做", done: "已完成", dropped: "已放弃" };
 
 const bad = (msg: string) => new ApiFail(400, CODE_BAD_REQUEST, msg);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -24,13 +25,13 @@ type Line = { grp: string; t: TodoItem };
 function rowOf(owner: string, l: Line, write: boolean): ViewRow {
   const done = todoEnded(l.t.state);
   const act = done ? ui.action(SHARED_CALL.toggle, "重新打开", { args: { owner, row: `${l.grp}:${l.t.id}` } }) : ui.action(SHARED_CALL.toggle, "完成", { icon: "check", args: { owner, row: `${l.grp}:${l.t.id}` } });
-  return { id: `${l.grp}:${l.t.id}`, title: l.t.title, ...(done ? { dim: true, value: "已完成" } : {}), ...(write ? { pin: true, actions: [act] } : {}) };
+  return { id: `${l.grp}:${l.t.id}`, title: l.t.title, value: STATE_TEXT[l.t.state], ...(done ? { dim: true } : {}), ...(write ? { pin: true, actions: [act] } : {}) };
 }
 
 /** 别人共享给 uid 的分区: 按所有者与分区分组, 未完成在前; 没有共享时说清为什么空。 */
 export function renderShared(svc: TodoSvc, uid: string, ctx: PluginContext): PluginView {
   const shares = ctx.shared(uid, TODO_SHARE_AREA);
-  if (!shares.length) return ui.view([ui.empty("还没有人把待办分区共享给你"), ui.text("别人在自己的待办看板上点 共享 并选你, 接受邀请后分区会出现在这里。", { tone: "muted", size: "s" })], { refresh: { data: true } });
+  if (!shares.length) return ui.view([ui.empty("还没有人把待办分区共享给你"), ui.text("别人把待办分区共享给你, 你接受邀请后会出现在这里。", { tone: "muted", size: "s" })], { refresh: { data: true } });
   const byOwner = new Map<string, Line[]>();
   const nodes: ViewNode[] = shares.map((s) => {
     if (!byOwner.has(s.owner)) byOwner.set(s.owner, svc.todos.all(s.owner).map(({ grp, item }) => ({ grp, t: item })));

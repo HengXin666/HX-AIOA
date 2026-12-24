@@ -59,7 +59,7 @@ test("按所有者与分区分组: 只列共享了的分区, 未完成在前; �
   expectView(v, { slot: "space.panel" });
   const gs = groups(v);
   assert.deepEqual(gs.map((g) => [g.title, g.badge?.text, g.count]), [["爱丽丝 · 家务", "可编辑", "1 项未完成"], ["爱丽丝 · 读书", "只读", "1 项未完成"]]);
-  assert.deepEqual(rowsOf(gs[0]!).map((r) => [r.title, r.value ?? "", r.actions?.[0]?.label]), [["洗碗", "", "完成"], ["倒垃圾", "已完成", "重新打开"]]);
+  assert.deepEqual(rowsOf(gs[0]!).map((r) => [r.title, r.value, r.actions?.[0]?.label]), [["洗碗", "待办", "完成"], ["倒垃圾", "已完成", "重新打开"]]);
   assert.equal(rowsOf(gs[1]!)[0]!.actions, undefined);
   assert.doesNotMatch(JSON.stringify(v), /写周报/, "没共享的分区不露");
 });
