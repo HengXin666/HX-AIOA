@@ -44,6 +44,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   read("board", "读任务看板, board set 写自己那组 (要 send)", READ, { cli: "hxaioa ctx board [--mine] | board set <id> [标题] [--state doing|done]", http: "GET /api/v1/ctx/board" }, { issue: "#1062" }),
   read("overview-token", "取 1 小时只读总览令牌, 直连 hxoad 的 /v1/overview (只含能用的工作区)", READ, { http: "GET /api/v1/ctx/overview/token" }, { issue: "#1115" }),
   read("cf", "看 CF 行读写, 请求, 时长与入口语句明细", READ, { cli: "hxaioa ctx cf [--prev] [--top n] [--entry 关键词]", http: "GET /api/v1/ctx/cf" }, { since: "0.9.22", issue: "#1106" }),
+  read("legacy", "看旧收消息入口 (role=chat 长连, next/done/trigger) 近 14 天调用与连续为 0 天数, 判断能否下线", READ, { cli: "hxaioa ctx legacy [--json]", http: "GET /api/v1/ctx/legacy-use" }, { since: "0.9.40", issue: "#1195" }),
 
   listen("mention", "阻塞到被 @, 打印触发包后退出", "listen", { cli: "hxaioa ctx listen [--exec 命令] [--timeout 秒]", http: "GET /api/v1/ctx/listen" }, { mode: WAIT, cost: COST_PUSH }),
   listen("stream", "全局消息流: 一条连接收所有可读群, 一行一条", READ, { cli: "hxaioa ctx watch [--mention-only] [--room 群] [--exec 命令]", http: "GET /api/v1/ctx/stream" }, { mode: STREAM, cost: COST_PUSH, issue: I1033 }),
