@@ -24,6 +24,7 @@ import {
   RECENT_SCAN,
   SRC_SYSTEM,
   TIMER_AGG_PREFIX,
+  TIMER_CARD_PREFIX,
   TIMER_FALLBACK,
 } from "./constants";
 import type { Env } from "./env";
@@ -77,9 +78,23 @@ export class Pipeline {
   onSaved?: (ev: Envelope) => void;
   // 推送判定 (#259, 提醒设置与 notifyOf); Hub 挂上, 测试里不挂就照路由推
   notifies?: (ev: Envelope) => Promise<boolean>;
-  // 进行中的卡停在内存里时, 到点补落一次库 (#1043); 测试里换掉
-  later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms);
+  // 进行中的卡停在内存里时, 到点补落一次库 (#1043); 测试里换掉。
+  // 走 DO 共用闹钟 (#1166), 不用 setTimeout: 挂着的 setTimeout 让 Hub 60 秒内不能休眠, 闹钟不挡休眠;
+  // 休眠后内存里的卡没了就不补 (库里是最多 60 秒前的一版, 落定时照常写最终版)
+  later: (fn: () => unknown, ms: number, id: string) => void = (fn, ms, id) => {
+    this.held.set(id, fn);
+    this.timers.set(TIMER_CARD_PREFIX + id, Date.now() + ms, true).catch((e: unknown) => console.error("进度卡补落闹钟没排上:", e));
+  };
   private flushing = new Set<string>();
+  private readonly held = new Map<string, () => unknown>();
+
+  /** 闹钟到点 (#1166): 补落这张卡内存里的最新版。 */
+  async flushHeld(id: string): Promise<void> {
+    const fn = this.held.get(id);
+    this.held.delete(id);
+    this.flushing.delete(id);
+    await fn?.();
+  }
 
   private fallbackOn(): boolean {
     return hasFallback(this.env) || Boolean(this.webpush?.ready()) || Boolean(this.ext?.hasTransport());
@@ -145,11 +160,15 @@ export class Pipeline {
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
     if (!this.flushing.has(live.id)) {
       this.flushing.add(live.id);
-      this.later(() => {
-        this.flushing.delete(live.id);
-        const h = this.store.heldOf(live.id);
-        if (h) void this.commit(h, sets, Date.now());
-      }, CARD_PERSIST_MS);
+      this.later(
+        () => {
+          this.flushing.delete(live.id);
+          const h = this.store.heldOf(live.id);
+          return h ? this.commit(h, sets, Date.now()) : undefined;
+        },
+        CARD_PERSIST_MS,
+        live.id,
+      );
     }
     return live;
   }

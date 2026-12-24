@@ -1,13 +1,24 @@
 name: 服务端部署
 
 on:
-  # 合入 main 就部署 (#841); 只改文档或安卓的不部署 (安卓有自己的发版)
+  # 合入 main 就部署 (#841); 只认会进 Worker 包或静态资源的目录 (#1166): 服务端, Web, 协议, 插件, 滚动版 hxaioa, 探针与构建脚本, 主题;
+  # 只改文档, 安卓, skill, 其它工作流的合入不部署 (每次部署全端重连一轮)
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "client/android/**"
-      - "**/*.md"
+    paths:
+      - "server/**"
+      - "client/web/**"
+      - "protocol/**"
+      - "plugins/**"
+      - "cli/src/**"
+      - "tools/**"
+      - "design/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/deploy.yml"
+      - ".github/scripts/**"
+      - "!**/*.md"
   # 手动重跑 (改了仓库 secret / variable 后同步到 Worker)
   workflow_dispatch:
 

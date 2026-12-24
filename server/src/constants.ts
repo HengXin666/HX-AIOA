@@ -28,6 +28,8 @@ export const KV_TIMERS = "timers";
 export const KV_AGG_PREFIX = "agg:";
 export const TIMER_FALLBACK = "fallback";
 export const TIMER_AGG_PREFIX = "agg:";
+// 进度卡补落库 (#1043, #1166 改走闹钟): card:<事件 id>
+export const TIMER_CARD_PREFIX = "card:";
 export const TIMER_PROMPT_PREFIX = "prompt:";
 
 export const DEFAULT_RATE_PER_MIN = 120;

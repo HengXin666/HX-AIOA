@@ -1,6 +1,7 @@
 // hxaioa ctx listen (#321): 默认走服务端休眠 WS, 连不上退回长轮询; --exec 期间在群里显示 "处理中"
 import { spawn } from "node:child_process";
 import { ApiError, call, headers } from "./http.mjs";
+import { backoffMs } from "./retry.mjs";
 import { tapNextWs } from "./ws-socket.mjs";
 
 export const PATH_CTX = "/api/v1/ctx";
@@ -13,8 +14,6 @@ const IDLE_GAP_MS = 1000;
 const PING_MS = 25_000;
 const WORKING_MS = 60_000;
 const QUICK_MS = 5000;
-const BACKOFF_MS = 1000;
-const BACKOFF_MAX_MS = 30_000;
 // 连上过之后再断, 连续这么多次握手失败才退回长轮询
 const WS_FAILS_TO_POLL = 3;
 const CLOSE_REVOKED = 4401;
@@ -74,8 +73,9 @@ function wsUrl(p, cursor) {
   return u;
 }
 
-/** WS 监听: 返回 { packet } 拿到触发, { fallback } 连不上, { timeout } 到点; 令牌失效时抛错。断线按退避重连。 */
-function viaWs(p, st, deadline) {
+/** WS 监听: 返回 { packet } 拿到触发, { fallback } 连不上, { timeout } 到点; 令牌失效时抛错。断线按退避重连。
+ * follow (#1166): 给了就常驻, 每条新触发依次交给它, 连接不关。 */
+function viaWs(p, st, deadline, follow) {
   return new Promise((resolve, reject) => {
     let ws = null;
     let tap = null;
@@ -84,6 +84,7 @@ function viaWs(p, st, deadline) {
     let fails = 0;
     let everOpen = false;
     let settled = false;
+    let chain = Promise.resolve();
     const end = (r, err) => {
       if (settled) return;
       settled = true;
@@ -112,7 +113,7 @@ function viaWs(p, st, deadline) {
         gone = true;
         if (code === CLOSE_REVOKED) return end(null, new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接"));
         if (!open && ++fails >= (everOpen ? WS_FAILS_TO_POLL : 1)) return end({ fallback: true });
-        const delay = Math.min(BACKOFF_MAX_MS, BACKOFF_MS * 2 ** fails);
+        const delay = backoffMs(fails);
         note(`监听连接断开, ${Math.round(delay / 1000)} 秒后重连`);
         setTimeout(() => !settled && connect(), delay);
       };
@@ -146,7 +147,10 @@ function viaWs(p, st, deadline) {
         }
         const pk = f?.t === FRAME_TRIGGER ? f.packet : null;
         // 重连后补发的旧触发不再交出
-        if (pk && Number.isInteger(pk.cursor) && pk.cursor > (st.cursor ?? -1)) end({ packet: pk });
+        if (!pk || !Number.isInteger(pk.cursor) || pk.cursor <= (st.queued ?? st.cursor ?? -1)) return;
+        if (!follow) return end({ packet: pk });
+        st.queued = pk.cursor;
+        chain = chain.then(() => !settled && follow(pk)).catch((e) => end(null, e));
       };
       ws.onclose = (e) => lost(e.code);
       // 有的 Node 版本握手失败只发 error 不发 close
@@ -210,11 +214,37 @@ async function wsTimeout(p, v, st, io) {
   return EXIT_TIMEOUT;
 }
 
+/** 常驻时交出一条: 打印或跑 --exec; 命令失败只记一行, 游标照样推进 (同 ctx sub --follow)。 */
+async function handOver(p, v, io, st, hit) {
+  const code = v.exec ? await runExec(p, v.exec, hit) : (out(hit.input), 0);
+  if (code !== 0) note(`命令退出码 ${code}, 跳过 #${hit.seq} 这条触发, 继续等下一条`);
+  io.save(hit.cursor, hit.seq);
+  st.cursor = hit.cursor;
+}
+
+/** --follow (#1166): 一条 WS 收多次触发, 不再每条触发断开重连; 连不上才退回长轮询, 照样常驻。到 --timeout 退出 2。 */
+async function follow(p, v, io, st, deadline) {
+  if (!v.poll) {
+    const r = await viaWs(p, st, deadline, async (pk) => {
+      gapSeen(st, pk.gap);
+      await handOver(p, v, io, st, await wsHit(p, v, st, pk, io));
+    });
+    if (r.timeout) return wsTimeout(p, v, st, io);
+    note("WS 监听连不上, 改用长轮询");
+  }
+  for (;;) {
+    const hit = await viaPoll(p, v, st, deadline, io);
+    if (!hit) return EXIT_TIMEOUT;
+    await handOver(p, v, io, st, hit);
+  }
+}
+
 /** 一次只交出一条触发: 打印或 --exec 成功后才记游标。退出码 0 有触发, 2 --timeout 到了, 其它为 --exec 的退出码。 */
 export async function listen(p, v, io) {
   io.ready(p);
   const deadline = v.timeout ? Date.now() + num(v.timeout) * 1000 : Infinity;
   const st = { cursor: p.cursor, gap: false };
+  if (v.follow) return follow(p, v, io, st, deadline);
   let hit = null;
   if (!v.poll) {
     const r = await viaWs(p, st, deadline);
