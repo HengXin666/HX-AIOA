@@ -188,3 +188,18 @@ test("群资料: 按频道读走整表副本, 唤醒后只读一次 (#1281)", ()
   assert.ok(reads() <= 1, "最多整表一次");
   assert.equal(chats.chat("g1")?.title, "一");
 });
+
+test("GitHub 走势: 打开走势页重复读不再扫近百天的行, 同步写进新行后立刻读到 (#1281)", () => {
+  const { sql, reads } = counted();
+  const s = new TrendStore(sql);
+  s.put([row("c1", "commit" as TrendRow["kind"], NOW - 1000), row("c2", "commit" as TrendRow["kind"], NOW - 5000)], false, NOW);
+  reads();
+  assert.equal(s.since(NOW - 10_000).length, 2);
+  assert.equal(s.since(NOW - 2000).length, 1, "起点更晚在内存里筛");
+  s.since(NOW - 10_000)[0]!.k = "改了不影响";
+  assert.deepEqual(s.since(NOW - 10_000).map((r) => r.k).sort(), ["c1", "c2"]);
+  assert.equal(reads(), 1);
+  s.put([row("c3", "commit" as TrendRow["kind"], NOW - 10)], false, NOW);
+  assert.equal(s.since(NOW - 10_000).length, 3);
+  assert.equal(s.since(NOW - 20_000).length, 3, "起点更早重读");
+});
