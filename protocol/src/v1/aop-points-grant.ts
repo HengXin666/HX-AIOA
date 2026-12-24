@@ -1,0 +1,225 @@
+// 切点契约登记表的一段 (#578 #1168): 外接令牌颁发 / 吊销 / 接入, 云 Agent 会话, 头像与工作区; 由 aop.ts 合并成 AOP_POINTS
+import { ctx, list, scalar, REACH_DEPLOY, REACH_ROOM, type AopPointDef } from "./aop-def";
+
+export const AOP_POINTS_GRANT = {
+  // 颁发前收窄权限 (#635): 只在自己对话里接活的产品只留读与发, 接了网关账号的只留读; 插件可放宽或再收紧
+  "agent.grant.scope": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), kind: ctx("TokenAgentKind"), product: ctx("AgentProduct?"), perms: list("CtxPerm[]"), mention: scalar("CtxMention?"), workspace: ctx("boolean"), target: ctx("CtxGrantTarget?") },
+    output: { perms: list("CtxPerm[]"), mention: scalar("CtxMention?") },
+    core: "core:manual-scope (server/src/ctx/grant-points.ts grantScope, 协议 sessionViaOf / MANUAL_PERMS)",
+    issue: "#635",
+  },
+  // 颁发外接令牌 (#612 P7): workspace 为真时同时接入工作区 (hxoa 插件改 req 与 workspace 后交给下一层)
+  "agent.grant.issue": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), req: scalar("GrantReq"), minted: ctx("Minted"), now: ctx("number"), workspace: scalar("boolean") },
+    output: { grant: scalar("CtxGrant"), token: scalar("string"), workspace: scalar("{ tok: string }?"), workspaceReport: list("CtxWsItem[]?") },
+    core: "core:store-add (server/src/ctx/grant-points.ts issueGrant, ctx/store.ts)",
+    issue: "#612",
+  },
+  // 吊销的唯一入口 (令牌页, Agent 自己结束, 每天清理, 群信息工作区段): pending 是关联的代码权限没收回成
+  "agent.grant.revoke": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), cause: ctx("GrantCause") },
+    output: { revoked: scalar("boolean"), pending: scalar("boolean?") },
+    core: "core:store-revoke (server/src/ctx/grant-points.ts revokeGrant)",
+    issue: "#612",
+  },
+  // 网页指引里 ctx 登录之后还要给的登录段 (如 hxoa), 按外接令牌明文现算, 不落库; vars 给代发接入说明的模板变量
+  "agent.grant.login": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), token: ctx("string") },
+    output: { logins: list("string[]"), vars: scalar("Record<string, string>?") },
+    core: "core:no-login (server/src/ctx/grant-points.ts grantLogins)",
+    issue: "#612",
+  },
+  // 接入链接 (agent-setup 页) 被读取 (#653): client 是读取方的 User-Agent; 结果是第一次读取时间
+  "agent.grant.open": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), client: ctx("string | null"), now: ctx("number") },
+    output: { opened: scalar("number?") },
+    core: "core:first-open (server/src/ctx/grant-points.ts grantOpen)",
+    issue: "#653",
+  },
+  // 接入说明页的响应 (#657): title / text 缺省表示凭据无效; accept 是请求的 Accept 头
+  "agent.setup.page": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { title: scalar("string?"), text: scalar("string?"), accept: ctx("string | null") },
+    output: { status: scalar("number"), type: scalar("string"), body: scalar("string") },
+    core: "core:markdown-page (server/src/ctx/grant-points.ts setupPage)",
+    issue: "#657",
+  },
+  // Agent 模式 (#672): 只读 / 桥接 / 读写; 两端右栏, 候选与临时对话的标签, 能不能被 @ 都按它
+  "agent.grant.mode": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant") },
+    output: { mode: scalar("CtxAgentMode") },
+    core: "core:mode-by-connect (server/src/ctx/grant-points.ts grantMode, 协议 ctxAgentMode)",
+    issue: "#672",
+  },
+  // 谁能改接入 Agent 的名字与头像: by 是操作人; 结果随在读名单的 canEdit 下发
+  "agent.grant.profile": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), by: ctx("string") },
+    output: { editable: scalar("boolean") },
+    core: "core:issuer-edits (server/src/ctx/grant-points.ts grantProfile)",
+    issue: "#711",
+  },
+  // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 两端只画它; grant / sourceId 告诉切面是哪个
+  "agent.face": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { avatar: scalar("string?"), seed: scalar("string?"), product: scalar("AgentProduct?"), family: ctx("AgentFamily"), featured: ctx("AgentFeatured"), grant: ctx("CtxGrant?"), sourceId: ctx("string?") },
+    output: { avatar: scalar("string?"), seed: scalar("string?"), product: scalar("AgentProduct?") },
+    core: "core:agent-face (server/src/ctx/grant-points.ts resolveFace, 协议 agentFace)",
+    issue: "#711",
+  },
+  // 第一次接入时生成头像: seed 存进令牌, avatar 是现成的图 id; 都不给就不生成
+  "agent.face.generate": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), now: ctx("number") },
+    output: { seed: scalar("string?"), avatar: scalar("string?") },
+    core: "core:anime-seed (server/src/ctx/grant-points.ts generateFace, 协议 animeSeedOf)",
+    issue: "#711",
+  },
+  // 云 Agent 会话派活 (#612 P12): by 是操作人, base 是 AIOA 地址, version 是初始化提示当前版本
+  "agent.session.dispatch": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), by: ctx("string"), text: scalar("string"), mode: scalar("\"continue\" | \"reset\""), target: scalar("SessionTarget?"), base: ctx("string"), version: ctx("number"), now: ctx("number") },
+    output: { step: scalar("SessionStep"), session: scalar("AgentSession"), messageId: scalar("string?"), manual: scalar("ManualPaste?") },
+    core: "core:no-session-409 (server/src/ctx/grant-points.ts dispatchSession)",
+    issue: "#612",
+  },
+  // 云 Agent 会话重置 (#612 P12)
+  "agent.session.reset": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), by: ctx("string"), base: ctx("string"), version: ctx("number"), now: ctx("number") },
+    output: { session: scalar("AgentSession"), manual: scalar("ManualPaste?") },
+    core: "core:no-session-409 (server/src/ctx/grant-points.ts resetAgentSession)",
+    issue: "#612",
+  },
+  // 发到云 Agent 网关: uid 是颁发人; 有 projectId 发到那个对话, 只有 accountId 先新开对话 (标题 title); media 是随消息带的图片 (#691)
+  "agent.session.send": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), gateway: ctx("string"), agentId: ctx("string"), accountId: scalar("string?"), projectId: scalar("string?"), title: scalar("string"), text: scalar("string"), media: list("CloudAgentSendMedia[]?") },
+    output: { accountId: scalar("string?"), projectId: scalar("string?"), messageId: scalar("string?") },
+    core: "core:no-gateway-409 (server/src/ctx/grant-points.ts sendSession)",
+    issue: "#612",
+  },
+  // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上
+  "agent.session.target": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant") },
+    output: { target: scalar("SessionTarget?") },
+    core: "core:grant-target (server/src/ctx/grant-points.ts sessionTarget)",
+    issue: "#640",
+  },
+  // 接入弹窗的任务模板 (#705): uid 是打开弹窗的人, templates 是实例设置或仓库自带的清单; 插件可按群或按人增删改
+  "agent.connect.templates": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { uid: ctx("string"), channel: ctx("string"), templates: list("AgentTemplate[]") },
+    output: { templates: list("AgentTemplate[]") },
+    core: "core:templates-pass (server/src/ctx/grant-points.ts connectTemplates)",
+    issue: "#705",
+  },
+  // 自动接入 (#645 #693): 把整段接入语 (prompt) 发给选的网关账号; grant 是外接令牌, key 是定时巡群的群密钥所在
+  "agent.connect.deliver": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), name: scalar("string"), target: ctx("CtxGrantTarget"), prompt: scalar("string"), grant: ctx("CtxGrant?"), key: ctx("{ channel: string; keyId: string }?") },
+    output: { accountId: scalar("string?"), projectId: scalar("string?") },
+    core: "core:send-to-new-session (server/src/ctx/grant-points.ts deliverConnect, 经 agent.session.send)",
+    issue: "#693",
+  },
+  // 桥接 Agent 重置 (#811): core 换令牌, 同一网关账号新开对话重发接入语, 送到才落库
+  "agent.bridge.reset": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), by: ctx("string"), base: ctx("string"), now: ctx("number") },
+    output: { grant: scalar("CtxGrant") },
+    core: "core:bridge-reset (server/src/ctx/grants-api.ts)",
+    issue: "#811",
+  },
+  // 桥接调度 (#723): busy 是占着坑位的群, queue 是排队的群, slots 是坑位数; 不放行就排队
+  "agent.bridge.admit": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), busy: ctx("string[]"), queue: ctx("string[]"), slots: ctx("number") },
+    output: { admit: scalar("boolean") },
+    core: "core:slots-fifo (server/src/ctx/grant-points.ts bridgeAdmit)",
+    issue: "#723",
+  },
+  // 注入 Agent 上下文的工作区 (#700): channel 定位群, token 是外接令牌明文, mint 时补发连接令牌
+  "workspace.context": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant?"), channel: ctx("string?"), token: ctx("string?"), mint: ctx("boolean?") },
+    output: { list: list("WsContext[]") },
+    core: "core:none (server/src/ctx/grant-points.ts workspaceContext)",
+    issue: "#700",
+  },
+  // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): prompt 是要带连接提示词的那项
+  "agent.workspaces": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), token: ctx("string"), prompt: ctx("string?") },
+    output: { workspaces: list("AgentWsItem[]"), order: list("string[]"), granted: scalar("boolean") },
+    core: "core:none (server/src/ctx/grant-points.ts agentWorkspaces)",
+    issue: "#749",
+  },
+} as const satisfies Record<string, AopPointDef>;

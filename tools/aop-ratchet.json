@@ -584,7 +584,17 @@
     "server/src/ctx/overview-token.ts": "perm.check",
     "server/src/hxoa/overview-forward.ts": "overview.event.forward",
     "server/src/ctx/mention-status.ts": "agent.mention.status",
-    "client/web/src/core/push-sync.ts": "写死: 推送代替轮询的订阅小工具 (#1169), 只把对上的帧与长连接重连接到调用方自己的读取, 本身没有用户可见或插件可改的行为"
+    "client/web/src/core/push-sync.ts": "写死: 推送代替轮询的订阅小工具 (#1169), 只把对上的帧与长连接重连接到调用方自己的读取, 本身没有用户可见或插件可改的行为",
+    "server/src/aop/run.ts": "写死: 切面运行时 aop.run 本身 (#1168, aop.md 第 3 节), 只按登记表组链, 跑链与降级, 不含业务行为; 各切点的默认实现仍是调用方给的 core:",
+    "server/src/aop/chain.ts": "写死: aop.run 组链 (#1168, aop.md 第 3.3 / 3.5 节), 只按主体, reach 与 before / after 排切面, 不含业务行为",
+    "server/src/aop/merge.ts": "写死: aop.run 按契约合并入参与结果 (#1168, aop.md 第 3.3 节), 只还原越界改动, 不含业务行为",
+    "server/src/aop/types.ts": "写死: 切面清单声明与连接点的类型 (#1168), 只有形状没有行为",
+    "protocol/src/v1/aop-def.ts": "写死: 切点契约的类型与字段构造器 (#1168), 只有形状没有行为; 登记表本身在 aop-points-*.ts",
+    "protocol/src/v1/aop-points-flow.ts": "agent.context.compose",
+    "protocol/src/v1/aop-points-grant.ts": "agent.grant.scope",
+    "protocol/src/v1/aop-points-mention.ts": "agent.mention.forward",
+    "protocol/src/v1/aop-points-msg.ts": "message.edit",
+    "protocol/src/v1/aop-points-register.ts": "agent.register.allow"
   },
   "raise": {
     "路由常量": {

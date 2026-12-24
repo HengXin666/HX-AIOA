@@ -6,7 +6,7 @@ import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { meterAll } from "./cf-cover";
 import { errCtxPermMissing } from "./constants";
-import { run } from "./grant-points";
+import { aop } from "../aop/run";
 import type { CtxReq } from "./route";
 
 const DAY_MS = 86_400_000;
@@ -42,7 +42,7 @@ async function load(core: Core, x: { grant: CtxGrant; prev: boolean; now: number
 export async function cfRead(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
   const prev = c.url.searchParams.get(CTX_CF_PREV_Q) === "1";
-  const out = await run(c.core, "agent.cf.read", { grant: c.grant, prev, now: Date.now() }, (x) => load(c.core, x));
+  const out = await aop.run(c.core, "agent.cf.read", { grant: c.grant, prev, now: Date.now() }, (x) => load(c.core, x));
   if (out.deny || !out.report) throw new ApiFail(403, CODE_FORBIDDEN, out.deny ?? "没有可读的 CF 计量");
   return json(out.report);
 }

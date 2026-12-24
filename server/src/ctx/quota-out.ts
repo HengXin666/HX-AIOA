@@ -2,7 +2,8 @@ import { CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { dispatchPoint, type GrantPoints } from "./grant-points";
+import { type GrantPoints } from "./grant-points";
+import { aop } from "../aop/run";
 
 // 额度用完的记号与移出待命池 (#1158 P3): 读数剩 0 或派活收到 402 的 Agent 标 quotaOut, 不忙且没有有效桥接的移到 未使用/<平台>/额度用完
 // 记号只放内存 (同 quota-watch.ts 的 lastLeft): 全站一个 Hub DO, 换实例丢了, 下一次带额度查列表时读数补上
@@ -106,7 +107,7 @@ export const recycleCore =
 
 /** 移出待命池 (经切点, 插件可改成只标不移); 失败不影响调用方 (列表照给, 派活的原错照抛)。 */
 export const recycle = (core: Core, grant: CtxGrant, gateway: string, agentIds: string[]) =>
-  agentIds.length ? dispatchPoint(core, "ctx.dispatch.recycle", { grant, gateway, agentIds }, recycleCore(core)).catch(() => ({ moved: [] })) : Promise.resolve({ moved: [] });
+  agentIds.length ? aop.run(core, "ctx.dispatch.recycle", { grant, gateway, agentIds }, recycleCore(core)).catch(() => ({ moved: [] })) : Promise.resolve({ moved: [] });
 
 /** 派活收到 402: 记下这个 Agent 额度用完并移出待命池, 再把原错抛给调度方 (CLI 据此立刻换人)。 */
 export const onQuotaFail = (core: Core, grant: CtxGrant, gateway: string, agentId: string) => async (e: unknown): Promise<never> => {

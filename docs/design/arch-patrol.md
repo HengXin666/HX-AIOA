@@ -31,8 +31,8 @@ JSON 顶层: `meta` (`schema: 1`, 生成时间, git HEAD, 列文件方式), `met
 | `agent.productBranches` | 按产品 (Hark) 写死的分支 | src 去注释后按行数 `sessionViaOf(` `harkClassOf(` `isManual(` `MANUAL_PRODUCTS` `origin` 与 `"hark"` `hark_forbidden` `^hark_` 与 `via` 和 manual/gateway 比较; 去掉定义行与 import |
 | `agent.kindBranches` | 按 Agent 种类写死的分支 | TS `(kind\|k) === "local\|cloud-user\|cloud-poll"` 与 `family ===` (只认看得到种类的文件, 不与上项重复); 安卓 main/java 的 `AgentKind.X` 与 `family == AgentFamily.` |
 | `agent.adapterRegistry` | 按产品多态的 adapter | `AgentAdapter` 接口 / 实现类 / `abstract class *Agent*` 个数 |
-| `aop.points` `aop.contracted` | 切点总数, 带协议契约的数与比例 | 协议 `AOP_POINTS`, 服务端 `GrantPoints`, CLI `POINT_*` 取并集; 契约 = 在 `AOP_POINTS` |
-| `aop.runCalls` | 通用切面运行时的调用 | `aop.run(` 次数 (最小版 `run()` 不算) |
+| `aop.points` `aop.contracted` | 切点总数, 带协议契约的数与比例 | 协议 `AOP_POINTS`, 服务端 `GrantPoints`, CLI `POINT_*` 取并集; 契约 = 在 `AOP_POINTS` (含按域拆出的 `protocol/src/v1/aop-points-*.ts` 块) |
+| `aop.runCalls` | 通用切面运行时的调用 | `aop.run(` 次数 (#1168 起服务端切点全部经 `aop.run`) |
 | `aop.coreMigrated` | 设计核心切点迁了几个 | `aop.md` 第 4 节 期 P1-P4 的切点 + 第 8 节 P1-P4 的 `ui.*`, 在 src 以字符串出现算已迁 |
 | `aop.ratchetDirect` | 棘轮记的直调总数 | `tools/aop-ratchet.json` 的 `calls` 求和 |
 | `poll.cliWaitOps` | Agent 等待类轮询与 CLI 回退轮询 | ops 表 `COST_POLL` 的 op + 定义文件外复用 `waitReply` + `viaPoll` / `startPolling` 回退函数 |

@@ -30,7 +30,8 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { legacyText } from "../legacy";
 import { ctxRooms } from "./access";
-import { type GrantPoints, forwardMention, quotaPoint, registerPoint } from "./grant-points";
+import { type GrantPoints, forwardMention } from "./grant-points";
+import { aop } from "../aop/run";
 import { handoffOf, saveCore } from "./register";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 
@@ -117,7 +118,7 @@ async function carry(core: Core, from: CtxHandoff | null, to: CtxGrant, now: num
   const patch: CtxHandoffPatch = {};
   for (const p of HANDOFF_PARTS) if (from[p].trim() && !mine?.[p].trim()) patch[p] = from[p];
   if (!Object.keys(patch).length) return;
-  await registerPoint(core, "agent.handoff.save", { grant: to, patch, now }, saveCore(core)).catch((e: unknown) => console.warn("交接包带给接手的失败:", e));
+  await aop.run(core, "agent.handoff.save", { grant: to, patch, now }, saveCore(core)).catch((e: unknown) => console.warn("交接包带给接手的失败:", e));
 }
 
 // 用完那一刻卡住的一条 @ (回合失败时才有)
@@ -129,11 +130,11 @@ async function exhausted(core: Core, g: CtxGrant, room: string, cause: QuotaCaus
   const task = quotaTaskLine(stuck?.text ?? handoff?.progress ?? "");
   // 不像额度用完的失败只用记下的读数, 不为它现查网关
   const candidates = await candidatesOf(core, g, room, now, cause.kind === "reading" || quotaErrorLike(cause.error));
-  const out = await quotaPoint(core, "agent.quota.switch", { grant: g, room, cause, task, candidates }, switchCore).catch((e: unknown) => (console.warn("切点 agent.quota.switch 出错:", e), { skip: true }) as P<"agent.quota.switch">["out"]);
+  const out = await aop.run(core, "agent.quota.switch", { grant: g, room, cause, task, candidates }, switchCore).catch((e: unknown) => (console.warn("切点 agent.quota.switch 出错:", e), { skip: true }) as P<"agent.quota.switch">["out"]);
   if (out.skip) return;
   setState(core, g, { low: true, out: true });
   // 交接包存服务端: 没写进度时记下卡点, 其余段不动
-  const saved = !handoff?.progress.trim() ? (await registerPoint(core, "agent.handoff.save", { grant: g, patch: { progress: `额度用完时卡在: ${task}` }, now }, saveCore(core))).handoff : handoff;
+  const saved = !handoff?.progress.trim() ? (await aop.run(core, "agent.handoff.save", { grant: g, patch: { progress: `额度用完时卡在: ${task}` }, now }, saveCore(core))).handoff : handoff;
   const to = out.to ? core.ctx.store.grant(out.to) : null;
   const ok = !!to && to.uid === g.uid && to.expires > now;
   if (out.text) await systemLine(core, room, out.text, topicOf(core, g));
@@ -158,7 +159,7 @@ async function onReading(core: Core, g: CtxGrant, r: QuotaReading, now: number):
   // 用完后又回到线上线下之间: 只清掉用完, 不再预警
   if (s.low) return s.out ? setState(core, g, { low: true }) : undefined;
   setState(core, g, { low: true });
-  const out = await quotaPoint(core, "agent.quota.low", { grant: g, room, meter: r.meter, percent: r.percent, threshold: QUOTA_LOW_PERCENT }, lowCore).catch((e: unknown) => (console.warn("切点 agent.quota.low 出错:", e), { skip: true }) as P<"agent.quota.low">["out"]);
+  const out = await aop.run(core, "agent.quota.low", { grant: g, room, meter: r.meter, percent: r.percent, threshold: QUOTA_LOW_PERCENT }, lowCore).catch((e: unknown) => (console.warn("切点 agent.quota.low 出错:", e), { skip: true }) as P<"agent.quota.low">["out"]);
   if (!out.skip && out.text) await systemLine(core, room, out.text, topicOf(core, g));
 }
 

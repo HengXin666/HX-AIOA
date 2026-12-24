@@ -2,12 +2,12 @@ import { chatRepo, sameRepo, type ChatMeta, type MappingPlace, type MappingScope
 import { syncChat } from "../chat-sync";
 import type { Core } from "../core";
 import { domainOf } from "../ctx/access";
-import { run } from "../ctx/grant-points";
+import { aop } from "../aop/run";
 
 // 群 / 项目继承的 Git 仓库 (#845): 切点 repo.inherit 算, 结果落成只读的 repoInherit, 只在映射或群的位置变了时重算, 读路径不多打 hxoad 不多读行
 
 /** 切点 repo.inherit: core: 不给 (内核不点名插件, hxoa 插件按映射给)。 */
-export const inheritRepo = (core: Core, place: MappingPlace): Promise<{ repo?: RepoRef }> => run(core, "repo.inherit", { place }, async () => ({}));
+export const inheritRepo = (core: Core, place: MappingPlace): Promise<{ repo?: RepoRef }> => aop.run(core, "repo.inherit", { place }, async () => ({}));
 
 /** 群在库里的位置 (群 > 域 > 项目)。 */
 export function chatPlace(core: Core, channel: string): MappingPlace {

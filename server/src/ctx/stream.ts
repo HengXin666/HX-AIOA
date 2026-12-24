@@ -29,7 +29,8 @@ import { type Attachment, attOf, sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, CTX_WS_DEVICE, ERR_CTX_TOKEN, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS, errCtxPermMissing } from "./constants";
-import { readGuard, run } from "./grant-points";
+import { readGuard } from "./grant-points";
+import { aop } from "../aop/run";
 import { opSnapshot } from "./op-state";
 import type { CtxReq } from "./route";
 import type { WsHost } from "./service";
@@ -60,19 +61,19 @@ export type StreamSub = {
 
 /** 切点 ctx.stream.subscribe 的 core: 指定的群都要在这把令牌此刻可读的群里, 否则拒绝 (不越 scope)。 */
 export const streamSubscribe = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; rooms: string[]; via: Via }) =>
-  run(core, SUBSCRIBE, x, async (y) => {
+  aop.run(core, SUBSCRIBE, x, async (y) => {
     const out = y.filter.rooms?.find((r) => !y.rooms.includes(r));
     return out ? { filter: y.filter, deny: `群 ${out} 不在这把令牌的可读范围` } : { filter: y.filter };
   });
 
 /** 切点 ctx.stream.match 的 core: 按订阅条件判 (协议 ctxStreamMatches)。 */
 export const streamMatch = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; event: CtxStreamEvent }) =>
-  run(core, MATCH, x, async (y) => ({
+  aop.run(core, MATCH, x, async (y) => ({
     deliver: ctxStreamMatches(y.event, y.filter),
   }));
 
 /** 切点 ctx.stream.op 的 core (#1053): 操作状态帧按订阅条件判 (协议 ctxOpMatches)。 */
-export const streamOp = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; op: CtxOpState }) => run(core, OP, x, async (y) => ({ deliver: ctxOpMatches(y.op, y.filter) }));
+export const streamOp = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; op: CtxOpState }) => aop.run(core, OP, x, async (y) => ({ deliver: ctxOpMatches(y.op, y.filter) }));
 
 /** 按令牌此刻的范围建订阅: 可读的群先过读防护 (agent.read.guard, 不针对某个任务), 再过订阅切点; 拒绝给原因。 */
 export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<StreamSub | string> {

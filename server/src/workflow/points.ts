@@ -2,7 +2,8 @@ import { WF_CHANGES, WF_DAILY_MAX, WF_SECTION_CODE, parseReview, reviewComment, 
 import { messageInput } from "../api-events";
 import { DAY_MS } from "../constants";
 import type { Core } from "../core";
-import { run, sendSession, type GrantPoints } from "../ctx/grant-points";
+import { sendSession, type GrantPoints } from "../ctx/grant-points";
+import { aop } from "../aop/run";
 import { say, sayPart } from "../prompts/book";
 import { ERR_WF_DAILY, ERR_WF_GATEWAY, ERR_WF_REVIEWER, ERR_WF_STORE, PR_COMMENT, WF_ALERT_SOURCE, WF_ISSUE_SEP, WF_NO_ISSUE, WF_PROMPT_REVIEW, WF_PROMPT_ROLLBACK, WF_ROUTE, WF_START, WF_STATE_FAILED, WF_STATE_SETTLED, WF_STATE_STARTED, WF_VERDICT } from "./constants";
 
@@ -20,7 +21,7 @@ export function reviewPrompt(core: Core, h: WfHandoff): string {
 
 /** 切点 agent.workflow.start: core 去重 (同一 repo#pr@sha 只评一次, 失败的可重来), 日上限, 按评审令牌的网关账号经 agent.session.send 新开对话, 记运行。 */
 export const startWorkflow = (core: Core, x: In<typeof WF_START>) =>
-  run(core, WF_START, x, async ({ handoff: h, now }) => {
+  aop.run(core, WF_START, x, async ({ handoff: h, now }) => {
     const store = core.workflow;
     if (!store) return { error: ERR_WF_STORE };
     const key = wfRunKey(h.pr.repo, h.pr.number, h.pr.sha);
@@ -46,11 +47,11 @@ export const startWorkflow = (core: Core, x: In<typeof WF_START>) =>
   });
 
 /** 切点 vcs.pr.comment: core 不发 (posted false); 代码托管授权插件 (hengxin666.gh) 一层以 uid 的授权发。 */
-export const prComment = (core: Core, x: In<typeof PR_COMMENT>) => run(core, PR_COMMENT, x, async () => ({ posted: false }));
+export const prComment = (core: Core, x: In<typeof PR_COMMENT>) => aop.run(core, PR_COMMENT, x, async () => ({ posted: false }));
 
 /** 切点 agent.workflow.route: core 按协议 reviewRoute; 回滚经 agent.session.send 发回作者会话 (令牌有网关目标时), 告警经 pipeline 进告警群。 */
 export const routeWorkflow = (core: Core, x: In<typeof WF_ROUTE>) =>
-  run(core, WF_ROUTE, x, async ({ run: r, verdict, review }) => {
+  aop.run(core, WF_ROUTE, x, async ({ run: r, verdict, review }) => {
     // r.rollbacks 是落定后的累计需改次数, 去向按这次之前的算
     const route = reviewRoute(r.rollbacks - (verdict === WF_CHANGES ? 1 : 0), verdict);
     const vars = { ...prVars(r), count: String(r.rollbacks) };
@@ -70,7 +71,7 @@ export const routeWorkflow = (core: Core, x: In<typeof WF_ROUTE>) =>
 
 /** 切点 agent.workflow.verdict: core 用协议 parseReview 切段, 没有代码评审段不落定 (等下一条回复); 落定后每段过 vcs.pr.comment, 再过 agent.workflow.route 并记下去向。 */
 export const verdictWorkflow = (core: Core, x: In<typeof WF_VERDICT>) =>
-  run(core, WF_VERDICT, x, async ({ run: r, text, status }) => {
+  aop.run(core, WF_VERDICT, x, async ({ run: r, text, status }) => {
     const store = core.workflow;
     if (!store) return { verdict: null, posted: 0 };
     if (status !== "done") {

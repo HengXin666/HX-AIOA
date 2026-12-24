@@ -12,7 +12,8 @@ import type { Core } from "../core";
 import { say } from "../prompts/book";
 import { ApiFail, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT } from "./constants";
-import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
+import { type GrantPoints, sendSession } from "./grant-points";
+import { aop } from "../aop/run";
 import { issueAs } from "./grants-api";
 import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
@@ -282,7 +283,7 @@ export function agents(c: CtxReq): Promise<Response> {
   const platform = q.get(CTX_AGENTS_QUERY.platform)?.trim();
   const pick = q.get(CTX_AGENTS_QUERY.pick) === "1";
   const input = { grant: c.grant, quota: pick || q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}), ...(platform ? { platform } : {}) };
-  return dispatchPoint(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await dispatchPoint(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))) } : r));
+  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))) } : r));
 }
 
 function patchArg(raw: unknown): CtxAgentPatchReq {
@@ -298,7 +299,7 @@ export async function patchAgent(c: CtxReq): Promise<Response> {
   const [gateway, agentId] = c.params.map((x) => decodeURIComponent(x ?? ""));
   if (!idOk(gateway) || !idOk(agentId)) throw bad(ERR_ID);
   const patch = patchArg(await readJson(c.req));
-  return json(await dispatchPoint(c.core, "ctx.dispatch.patch", { grant: c.grant, gateway, agentId, patch }, patchCore(c.core)));
+  return json(await aop.run(c.core, "ctx.dispatch.patch", { grant: c.grant, gateway, agentId, patch }, patchCore(c.core)));
 }
 
 /**
@@ -337,10 +338,10 @@ export function dedupeSend<T extends object>(key: string | undefined, send: () =
 export async function dispatch(c: CtxReq): Promise<Response> {
   const { cid, ...req } = parse(await readJson(c.req));
   const key = cid ? `${c.grant.id}\n${cid}` : undefined;
-  return json(await dedupeSend<CtxDispatched>(key, () => dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core))));
+  return json(await dedupeSend<CtxDispatched>(key, () => aop.run(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core))));
 }
 
-export const dispatchReply = async (c: CtxReq) => json(await dispatchPoint(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId: decodeURIComponent(c.params[0] ?? "") }, replyCore(c.core)));
+export const dispatchReply = async (c: CtxReq) => json(await aop.run(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId: decodeURIComponent(c.params[0] ?? "") }, replyCore(c.core)));
 
 // 桥接接入 (#893): 被调度的 Agent 是用户触发的云 Agent, 只读群 + 被 @ 时经网关转发, 回复以它的名字回群; 不给 dispatch, 不能再调度别人
 const BRIDGE_KIND = "cloud-user";
@@ -433,7 +434,7 @@ export const bridgeCore =
     const before = await svc.agent(req.gateway, req.agentId);
     const accountId = before.accountId || undefined;
     // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去, 不留半成品
-    const placed = await dispatchPoint(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
+    const placed = await aop.run(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
       throw new ApiFail(e instanceof ApiFail ? e.status : 502, CLOUD_AGENT_CODE, `${ERR_PLACE}: ${errText(e)}`);
     });
     const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
@@ -454,5 +455,5 @@ export async function dispatchBridge(c: CtxReq): Promise<Response> {
   if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
   // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明
   const key = cid ? `${c.grant.id}\nbridge\n${cid}` : undefined;
-  return json(await dedupeSend<CtxDispatchBridged>(key, () => dispatchPoint(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url))));
+  return json(await dedupeSend<CtxDispatchBridged>(key, () => aop.run(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url))));
 }

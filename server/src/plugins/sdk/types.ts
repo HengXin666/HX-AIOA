@@ -1,6 +1,7 @@
 import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewFetched, ViewReply, ViewScalar } from "@hx-aioa/protocol";
 import type { Core, Route } from "../../core";
-import type { GrantAdvices } from "../../ctx/grant-points";
+import type { GrantAdvices, GrantPoint } from "../../ctx/grant-points";
+import type { AspectMeta } from "../../aop/types";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
 import type { PDataAt } from "../pdata";
@@ -138,8 +139,10 @@ export type ServerPluginDef<S = unknown> = {
   changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void | Promise<void>;
   /** 某个账号停用且带 ?purge=1 时清掉这个账号的数据, 返回删掉的行数。 */
   purge?: (svc: S, uid: string, ctx: PluginContext) => number | Promise<number>;
-  /** 切面 (#612 P7): 外接令牌颁发 / 吊销 / 登录段三个切点上包在内核外面的一层, 形状同 docs/design/aop.md 第 3.2 节。 */
+  /** 切面 (#612 P7, #1168): 登记表里各切点上包在内核外面的一层, 经 aop.run 组链, 形状同 docs/design/aop.md 第 3.2 节。 */
   aspects?: GrantAdvices<S>;
+  /** 切面的清单声明 (#1168, docs/design/aop.md 第 3.2 节): 没写的按 around 且可改全部非 ctx 字段, 出错照旧往外抛。 */
+  aspectMeta?: { [P in GrantPoint]?: AspectMeta };
   /** 账号删了 (#200): 清掉这个账号的全部数据 (连它自己的表); 不写就按 purge 清。 */
   forget?: (svc: S, uid: string, ctx: PluginContext) => number | Promise<number>;
 };

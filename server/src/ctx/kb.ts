@@ -2,7 +2,7 @@ import { kbPickRef, kbPickTitle, parseKbPickRef, type Envelope, KB_CITES_MAX, KB
 import type { Core } from "../core";
 import { json } from "../http";
 import { listTopics } from "../topic/service";
-import { kbPoint } from "./grant-points";
+import { aop } from "../aop/run";
 import { bad, guardedReader } from "./read";
 import { handoffOf } from "./register";
 import type { CtxReq } from "./route";
@@ -82,14 +82,14 @@ const searchCore = (core: Core, reach: TopicReach | null, rd: CtxReader) => asyn
 export async function kbSearch(c: CtxReq): Promise<Response> {
   const p = parseKbQuery(c.url.searchParams);
   if ("error" in p) throw bad(p.error);
-  const { sources } = await kbPoint(c.core, "ws.knowledge.sources", { grant: c.grant }, sourcesCore);
+  const { sources } = await aop.run(c.core, "ws.knowledge.sources", { grant: c.grant }, sourcesCore);
   const usable = sources.filter((s) => s.ok).map((s) => s.id);
   if (p.sources?.some((s) => !sources.some((x) => x.id === s))) throw bad(ERR_KB_SOURCE);
   const want = p.sources ? usable.filter((s) => p.sources!.includes(s)) : usable;
   const rd = await guardedReader(c);
   const rooms = [...(rd.guard?.only ?? [])].filter((r) => rd.sees(r)).sort();
   const reach = await topicReach(c.core, c.grant);
-  const out = await kbPoint(c.core, "ws.knowledge.search", { grant: c.grant, q: p.q, sources: want, rooms, limit: p.limit }, searchCore(c.core, reach, rd));
+  const out = await aop.run(c.core, "ws.knowledge.search", { grant: c.grant, q: p.q, sources: want, rooms, limit: p.limit }, searchCore(c.core, reach, rd));
   return json({ q: p.q, hits: out.hits.slice(0, p.limit), sources, ...(out.repoOffline ? { repoOffline: true } : {}) } satisfies CtxKbResult);
 }
 
@@ -124,6 +124,6 @@ export async function kbRefsForSend(core: Core, grant: CtxGrant, room: string, t
   const cites = kbRefsOf(text);
   if (!cites.length) return undefined;
   const reach = await topicReach(core, grant);
-  const { refs } = await kbPoint(core, "ws.knowledge.cite", { grant, room, cites }, citeCore(core, reach));
+  const { refs } = await aop.run(core, "ws.knowledge.cite", { grant, room, cites }, citeCore(core, reach));
   return refs.length ? refs.slice(0, KB_CITES_MAX) : undefined;
 }
