@@ -24,6 +24,7 @@ import {
   PATH_FAVORITES,
   QUERY_BEFORE,
   QUERY_SLIM,
+  QUERY_STREAM,
   QUERY_LIMIT,
   QUERY_SINCE,
   QUERY_UNREAD_AFTER,
@@ -113,10 +114,12 @@ function chatMessages(c: ReqCtx): Response {
   const before = c.url.searchParams.get(QUERY_BEFORE);
   if (before !== null) {
     const bound = clampInt(before, 1, Number.MAX_SAFE_INTEGER);
-    const messages = c.core.store.groupBefore(channel, bound, limit);
+    // stream=1: 只要群流, 走 ev_stream, 一页 limit 条都是群里能看到的 (#1326); 不带照旧 (Agent 统计页, hxaioa history 要议题内消息)
+    const stream = c.url.searchParams.get(QUERY_STREAM) === "1";
+    const messages = c.core.store.groupBefore(channel, bound, limit, stream);
     const page: ChatPage = { messages: out(messages), head: c.core.store.head() };
     const after = c.url.searchParams.get(QUERY_UNREAD_AFTER);
-    if (after !== null) page.unreadBefore = c.core.store.unreadBetween(channel, clampInt(after, 0, Number.MAX_SAFE_INTEGER), messages[0]?.seq ?? bound, authorOf(c.core, c.who) ?? "", UNREAD_COUNT_MAX);
+    if (after !== null) page.unreadBefore = c.core.store.unreadBetween(channel, clampInt(after, 0, Number.MAX_SAFE_INTEGER), messages[0]?.seq ?? bound, authorOf(c.core, c.who) ?? "", UNREAD_COUNT_MAX, stream);
     return json(page);
   }
   const since = clampInt(c.url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);

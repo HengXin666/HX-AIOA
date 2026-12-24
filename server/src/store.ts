@@ -231,10 +231,10 @@ export class EventStore {
       .reverse();
   }
 
-  // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap
-  unreadBetween(key: string, after: number, before: number, me: string, cap: number): number {
+  // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel
+  unreadBetween(key: string, after: number, before: number, me: string, cap: number, groupOnly = false): number {
     return this.sql
-      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM (SELECT 1 FROM ev WHERE grp = ? AND seq > ? AND seq < ? AND gone IS NULL AND COALESCE(json_extract(body, '$.by'), '') <> ? LIMIT ?)", key, after, before, me, cap)
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${evOf(groupOnly)} WHERE grp = ? AND seq > ? AND seq < ?${only(groupOnly)} AND gone IS NULL AND COALESCE(json_extract(body, '$.by'), '') <> ? LIMIT ?)`, key, after, before, me, cap)
       .one().n;
   }
 

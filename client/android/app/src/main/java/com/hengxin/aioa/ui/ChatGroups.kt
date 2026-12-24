@@ -248,7 +248,7 @@ class ChatGroups(
         if (first && list.size < Constants.HISTORY_PAGE) loadOlder()
     }
 
-    /** 上滑到顶时向前翻一页: 先读本地库, 本地不够一页再向云端要更早的并落库。 */
+    /** 上滑到顶时向前翻一页群流 (#1326, OLDER_PAGE 条): 先读本地库, 本地不够一页再向云端只要群流并落库。 */
     fun loadOlder() {
         val key = open ?: return
         val first = messages.firstOrNull()?.seq ?: Long.MAX_VALUE
@@ -256,17 +256,17 @@ class ChatGroups(
         loadingOlder = true
         scope.launch {
             val list = withContext(Dispatchers.IO) {
-                val local = db.inGroup(key, Constants.HISTORY_PAGE, first)
-                if (local.size >= Constants.HISTORY_PAGE) return@withContext local
-                val remote = history.before(key, local.firstOrNull()?.seq ?: first, Constants.HISTORY_PAGE - local.size)
+                val local = db.inStream(key, Constants.OLDER_PAGE, first)
+                if (local.size >= Constants.OLDER_PAGE) return@withContext local
+                val remote = history.before(key, local.firstOrNull()?.seq ?: first, Constants.OLDER_PAGE - local.size)
                 remote.forEach { db.insert(it) }
                 // 云端也翻到头了才算没有更多
-                cloudEnd = remote.size < Constants.HISTORY_PAGE - local.size
+                cloudEnd = remote.size < Constants.OLDER_PAGE - local.size
                 remote.filter { it.deleted != MessageDb.DELETE_MODE && !db.isHidden(it.seq) } + local
             }
             if (open == key) {
                 messages.addAll(0, com.hengxin.aioa.ui.chat.GroupReactions.refetched(this@ChatGroups, list).filter { m -> messages.none { it.seq == m.seq } })
-                hasMore = !cloudEnd || list.size >= Constants.HISTORY_PAGE
+                hasMore = !cloudEnd || list.size >= Constants.OLDER_PAGE
             }
             loadingOlder = false
         }

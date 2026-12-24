@@ -158,6 +158,12 @@ class MessageDb private constructor(private val app: Context) :
         arrayOf(key, before.toString(), limit.toString()),
     )
 
+    /** 同 inGroup, 只要群流 (不含议题内消息, 墓碑照留): 上滑翻页用, 一页都是群里能看到的 (#1326)。 */
+    fun inStream(key: String, limit: Int, before: Long): List<ServerFrame.Msg> = query(
+        "SELECT * FROM (SELECT * FROM $T_MSG WHERE $C_GRP = ? AND $C_SEQ < ? AND $NOT_IN_TOPIC ORDER BY $C_SEQ DESC LIMIT ?) ORDER BY $C_SEQ",
+        arrayOf(key, before.toString(), limit.toString()),
+    )
+
     /** 某个来源 (Agent) 最近发的几条, 新的在前。 */
     fun bySource(sid: String, limit: Int): List<ServerFrame.Msg> =
         query("SELECT * FROM $T_MSG WHERE $C_SID = ? AND $LIVE ORDER BY $C_SEQ DESC LIMIT ?", arrayOf(sid, limit.toString()))

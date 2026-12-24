@@ -15,8 +15,8 @@ export function streamLasts<T extends Msg>(last: Readonly<Record<string, T | und
 }
 
 /**
- * 群流翻一页 (#16995): 服务端按原始 seq 分页, 原始条数满一页才可能还有更早的; 议题内消息滤掉后剩下几条不能拿来判断到头,
- * 下一页的游标也按这页原始最早一条走 (整页都是议题内消息时不会原地打转)。
+ * 群流翻一页 (#16995, #1326): 服务端带 stream=1 只回群流, 这里只再去掉删除墓碑与本机删掉的 (议题内消息照滤, 兼容没升级的服务端);
+ * 原始条数满一页才可能还有更早的, 游标按这页原始最早一条走, 去掉的几条不影响不重不漏。
  */
 export function streamPage(raw: readonly Envelope[], limit: number, keep: (m: Msg) => boolean): { shown: Msg[]; cursor: number | undefined; more: boolean } {
   const shown = raw.filter((m): m is Msg => m.kind !== "metric" && inTopic(m) === undefined && keep(m));
