@@ -6,7 +6,8 @@ import type { Core } from "../src/core";
 import { replyArchive } from "../src/ctx/grant-points";
 import { GH_ASPECTS } from "../src/gh/pr-comment";
 import { DEFAULT_BOOK } from "../src/prompts/book";
-import { handleWorkflowHook, isWorkflowHook } from "../src/workflow/hook";
+import { PUBLIC_TABLE } from "../src/api";
+import { handleWorkflowHook } from "../src/workflow/hook";
 import { WfStore } from "../src/workflow/store";
 import { memSql } from "./sql";
 
@@ -72,8 +73,8 @@ const CHANGES = "## 交互评审\n截图对得上\n结论: 通过\n## 代码评�
 const PASS = "## 代码评审\n没问题\n结论: 通过";
 
 test("入口: 只认 POST 评审路径; 没配密钥 503, 签名错与时间戳过期 401, 正文不对 400", async () => {
-  assert.ok(isWorkflowHook(new Request(`https://a${PATH_WORKFLOW_REVIEW}`, { method: "POST" }), new URL(`https://a${PATH_WORKFLOW_REVIEW}`)));
-  assert.ok(!isWorkflowHook(new Request(`https://a${PATH_WORKFLOW_REVIEW}`), new URL(`https://a${PATH_WORKFLOW_REVIEW}`)));
+  assert.equal(PUBLIC_TABLE.find("POST", PATH_WORKFLOW_REVIEW)?.route.path, PATH_WORKFLOW_REVIEW);
+  assert.equal(PUBLIC_TABLE.find("GET", PATH_WORKFLOW_REVIEW), null);
   const off = setup({ secret: "" });
   assert.equal((await off.post(off.handoff())).status, 503);
   const t = setup();

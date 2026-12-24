@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_HOOKS, PATH_HXOA_PUSH, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
 import { CF_BUDGET_ROUTES } from "./cf-budget";
@@ -77,7 +77,7 @@ import { GUIDE_ROUTES, stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
 import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { handleHxoaPush } from "./hxoa/push";
-import { handleWorkflowHook, isWorkflowHook } from "./workflow/hook";
+import { handleWorkflowHook } from "./workflow/hook";
 import { FLOW_ROUTES } from "./workflow/flow-api";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 
@@ -102,11 +102,19 @@ function table(core: Core): RouteTable<Route> {
   if (!t) tableOf.set(core, (t = new RouteTable([...ROUTES, ...core.l2a.routes()])));
   return t;
 }
-const HOOK_RE = compilePath(`${PATH_HOOKS}/{source}/{secret}`);
-// 云 Agent 回调是公开路由: 不认 bearer, 由插件自己验签 (X-Webhook-Signature)
-const CLOUD_AGENT_HOOK_RE = compilePath(PATH_CLOUD_AGENT_HOOK);
-// hxoad 推送同理: 不认 bearer, hxoa 插件按接入验签 (X-Hxoa-Signature)
-const HXOA_PUSH_RE = compilePath(PATH_HXOA_PUSH);
+// 公开入口 (#1194): 都是 POST, 不认 bearer, 各自验签, 先于鉴权分发; 与内核表同一个注册表, 按登记顺序首个命中
+type PublicRoute = { method: string; path: string; re: RegExp; run: (core: Core, req: Request, url: URL, p: string[]) => Promise<Response> };
+const pub = (path: string, run: PublicRoute["run"]): PublicRoute => ({ method: POST, path, re: compilePath(path), run });
+export const PUBLIC_ROUTES: readonly PublicRoute[] = [
+  pub(`${PATH_HOOKS}/{source}/{secret}`, (core, req, url, p) => handleHook(core, req, url, p[0] ?? "", p[1] ?? "")),
+  // 云 Agent 回调: 由插件自己验签 (X-Webhook-Signature)
+  pub(PATH_CLOUD_AGENT_HOOK, (core, req, _url, p) => handleCloudAgentHook(core, req, p[0] ?? "")),
+  // hxoad 推送: hxoa 插件按接入验签 (X-Hxoa-Signature)
+  pub(PATH_HXOA_PUSH, (core, req, _url, p) => handleHxoaPush(core, req, decodeURIComponent(p[0] ?? ""))),
+  // 评审节点 (#769): 按 WORKFLOW_HOOK_SECRET 验签
+  pub(PATH_WORKFLOW_REVIEW, (core, req) => handleWorkflowHook(core, req)),
+];
+export const PUBLIC_TABLE = new RouteTable(PUBLIC_ROUTES);
 
 export async function principalOf(core: Core, req: Request, url: URL): Promise<Principal | null> {
   const cred = credentialOf(req, url);
@@ -145,14 +153,8 @@ async function early(req: Request, res: Response): Promise<Response> {
 export async function handleHttp(core: Core, req: Request, pre?: Principal): Promise<Response> {
   const url = new URL(req.url);
   try {
-    const hook = HOOK_RE.exec(url.pathname);
-    if (hook && req.method === POST) return await handleHook(core, req, url, hook[1] ?? "", hook[2] ?? "");
-    const cloudHook = CLOUD_AGENT_HOOK_RE.exec(url.pathname);
-    if (cloudHook && req.method === POST) return await handleCloudAgentHook(core, req, cloudHook[1] ?? "");
-    const hxoaPush = HXOA_PUSH_RE.exec(url.pathname);
-    if (hxoaPush && req.method === POST) return await handleHxoaPush(core, req, decodeURIComponent(hxoaPush[1] ?? ""));
-    // 评审节点 (#769) 同理: 不认 bearer, 按 WORKFLOW_HOOK_SECRET 验签
-    if (isWorkflowHook(req, url)) return await handleWorkflowHook(core, req);
+    const open = PUBLIC_TABLE.find(req.method, url.pathname);
+    if (open) return await open.route.run(core, req, url, open.params);
     if (isCtxPath(url.pathname)) return await handleCtx(core, req, url);
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));

@@ -1,14 +1,12 @@
-import { PATH_WORKFLOW_REVIEW, WF_MAX_SKEW_MS, WF_SIG_HEADER, WF_SIG_PREFIX, WF_TS_HEADER, parseWfHandoff, wfSignText } from "@hx-aioa/protocol";
+import { WF_MAX_SKEW_MS, WF_SIG_HEADER, WF_SIG_PREFIX, WF_TS_HEADER, parseWfHandoff, wfSignText } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
-import { CODE_CONFLICT, CODE_NOT_CONFIGURED, CODE_UNAUTHORIZED, POST } from "../constants";
+import { CODE_CONFLICT, CODE_NOT_CONFIGURED, CODE_UNAUTHORIZED } from "../constants";
 import type { Core } from "../core";
 import { fail, json } from "../http";
 import { ERR_WF_BODY, ERR_WF_JSON, ERR_WF_OFF, ERR_WF_SIG, WF_BODY_MAX } from "./constants";
 import { startWorkflow } from "./points";
 
 const TS_RE = /^\d{1,12}$/;
-
-export const isWorkflowHook = (req: Request, url: URL): boolean => req.method === POST && url.pathname === PATH_WORKFLOW_REVIEW;
 
 /** 签名头 sha256=<hex>, 签的是 `${秒级时间戳}.${原始正文}`, 时间戳与现在差 5 分钟以内。 */
 async function signed(secret: string, ts: string, sig: string, raw: string, now: number): Promise<boolean> {
