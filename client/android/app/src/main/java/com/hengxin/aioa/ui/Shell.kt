@@ -44,17 +44,17 @@ private val NAV = Tab.entries.map { NavItem(it.name, it.label, it.icon) }
  * 平板返回键先退子页, 再回跳过来的那一栏 (没有就回总览), 最后退出。
  */
 @Composable
-fun Shell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onNotes: () -> Unit) {
+fun Shell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
     // 按最短边判断, 手机横屏仍是总线外壳, 转屏不换整套导航 (#139)
     if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < COMPACT_MAX.value) {
-        com.hengxin.aioa.ui.bus.BusShell(chat, settings, actions, prefs, setPrefs, onNotes)
+        com.hengxin.aioa.ui.bus.BusShell(chat, settings, actions, prefs, setPrefs)
         return
     }
-    TabletShell(chat, settings, actions, prefs, setPrefs, onNotes)
+    TabletShell(chat, settings, actions, prefs, setPrefs)
 }
 
 @Composable
-private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onNotes: () -> Unit) {
+private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
     // 当前栏与跨栏跳转的返回路径, 规则见 TabNav; 改栏只走 nav.select / go / back
     var nav by rememberSaveable(stateSaver = TabNav.saver) { mutableStateOf(TabNav()) }
     val tab = nav.tab
@@ -109,7 +109,7 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
                 Tab.AGENT -> AgentPage(chat)
                 Tab.RESOURCES -> MetricsPage(chat)
                 // "我的" 的子页自己处理返回键, 逐级回到列表
-                Tab.ME -> MeHost(MeDeps(chat, settings, actions, prefs, setPrefs, onNotes) { nav = nav.go(Tab.RESOURCES) }, meStart, if (meFromGithub) {
+                Tab.ME -> MeHost(MeDeps(chat, settings, actions, prefs, setPrefs) { nav = nav.go(Tab.RESOURCES) }, meStart, if (meFromGithub) {
                     {
                         meFromGithub = false
                         meStart = SettingsPage.ROOT
