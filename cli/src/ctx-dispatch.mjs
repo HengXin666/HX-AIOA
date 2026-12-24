@@ -209,7 +209,7 @@ export const DISPATCH_SUB = {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);
     const origin = await refOf(p, ref);
     bridgeBody(origin, v);
-    // 失败或没在 --confirm 秒内报到就按原因重试或换同组下一个 (#998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
+    // 失败或没在 --confirm 秒内报到就按原因重试或换下一个 (先同组, #1158; #998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
     const cids = new Map([[`${origin.gateway}/${origin.agentId}`, cidArg(v.cid)]]);
     const send = async (a) => {
       const key = `${a.gateway}/${a.agentId}`;

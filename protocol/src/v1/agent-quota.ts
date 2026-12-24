@@ -25,6 +25,8 @@ export function quotaReading(q: CloudAccountQuota | null | undefined): QuotaRead
 // 回合失败的原因像额度用完: 切点 agent.quota.switch 的 core 只对这类失败切换
 const QUOTA_ERROR_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
 export const quotaErrorLike = (err: string): boolean => QUOTA_ERROR_RE.test(err);
+// 上游说额度用完 (402) 或限流 (429) (#1158): 服务端原样带回状态码, 调度方认成无额度立刻换人, 不原样重试
+export const QUOTA_STATUSES: readonly number[] = [402, 429];
 
 /** 卡点: 取一行, 去空白, 截到 QUOTA_TASK_MAX。 */
 export const quotaTaskLine = (text: string): string => {
