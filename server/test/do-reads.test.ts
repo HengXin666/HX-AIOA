@@ -9,6 +9,7 @@ import { RoomStore } from "../src/rooms";
 import { EventStore } from "../src/store";
 import { TREND_KEEP_MS, TrendStore } from "../src/github/trend";
 import type { TrendRow } from "../src/github/trend-fetch";
+import { MappingStore } from "../src/hxoa/mapping";
 import { AUDIT_KEEP, AUDIT_TRIM, PushStore } from "../src/hxoa/push-store";
 import { SchemaVer } from "../src/schema-ver";
 import { memSql } from "./sql";
@@ -202,4 +203,29 @@ test("GitHub 走势: 打开走势页重复读不再扫近百天的行, 同步写
   s.put([row("c3", "commit" as TrendRow["kind"], NOW - 10)], false, NOW);
   assert.equal(s.since(NOW - 10_000).length, 3);
   assert.equal(s.since(NOW - 20_000).length, 3, "起点更早重读");
+});
+
+test("删账号不整表扫 (#1321): 审计与关联按 u 走索引, 第三方令牌直接删, 没建 user_secret 也不报错", () => {
+  const sql = memSql();
+  const s = new PushStore(sql);
+  new MappingStore(sql);
+  for (const q of ["SELECT conn, tok FROM hxoa_links WHERE u = ? UNION SELECT conn, tok FROM hxoa_unrevoked WHERE u = ?", "DELETE FROM hxoa_links WHERE u = ?", "DELETE FROM hxoa_push_audit WHERE u = ?"]) {
+    const plan = JSON.stringify(sql.exec(`EXPLAIN QUERY PLAN ${q}`, ...q.split("?").slice(1).map(() => "u1")).toArray());
+    assert.match(plan, /USING (COVERING )?INDEX hxoa_(links|push_audit)_u/, q);
+  }
+  for (let i = 0; i < 20; i++) s.audit("c1", i % 2 ? "u1" : "u2", ev(i), i);
+  assert.equal(s.purge("u1"), 10);
+  assert.equal((sql.exec("SELECT COUNT(*) AS n FROM hxoa_push_audit").toArray()[0] as { n: number }).n, 10);
+  const d = new Directory(sql);
+  const a = d.createUser("Alice", "A", "owner", "active", "p1");
+  const b = d.createUser("bob", "B", "member", "active", "p2");
+  d.deleteUser(b.id);
+  assert.equal(d.user(b.id), null, "没有 user_secret 表照样删");
+  sql.exec("CREATE TABLE user_secret (user TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (user, kind))");
+  sql.exec("INSERT INTO user_secret VALUES (?, 'gh', 'x'), (?, 'gh', 'y')", a.id, "other");
+  d.deleteUser(a.id);
+  assert.deepEqual(sql.exec("SELECT user FROM user_secret").toArray().map((r) => (r as { user: string }).user), ["other"], "建了表就删掉他的");
+  const broken = new Directory({ exec: (q: string, ...v: unknown[]) => { if (q.includes("user_secret")) throw new Error("disk I/O error"); return sql.exec(q, ...v); } } as unknown as SqlStorage);
+  const c = broken.createUser("carol", "C", "member", "active", "p3");
+  assert.throws(() => broken.deleteUser(c.id), /disk I\/O/, "别的错照常抛");
 });
