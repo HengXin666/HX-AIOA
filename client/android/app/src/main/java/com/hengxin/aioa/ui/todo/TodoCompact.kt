@@ -35,6 +35,7 @@ import com.hengxin.hxui.Card
 import com.hengxin.hxui.CardHeader
 import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.TodoRow
+import com.hengxin.aioa.kit.LocalFlowOpen
 import com.hengxin.aioa.ui.SpacesState
 import com.hengxin.hxui.Text as KitText
 
@@ -67,6 +68,41 @@ fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit)
         if (open.size > limit) KitText("还有 ${open.size - limit} 条, 打开看板看全部", c.textSecondary, 12, Modifier.padding(start = 12.dp, top = 6.dp).kitClickable { board = true })
         if (!board) UndoBar(spaces, Modifier.padding(top = 8.dp))
     } }
+    ui.Sheets()
+    if (board) TodoBoardScreen(spaces, { board = false }, onJump)
+}
+
+const val POINT_TODO_FLOW_OPEN = "ui.todo.flow.open"
+
+/**
+ * 切点 ui.todo.flow.open 的安卓 core: 实现 (#1160, 同 Web todo/TodoFlowHost.tsx): 依赖流里点一行; 入参: 行 id (群:待办 id), 本账号的待办;
+ * 认出的待办交给 [open] (打开现有详情, 改优先级, 分区, 截止都在里面) 并返回 true, 认不出返回 false 交回插件的 open 动作。插件可改成打开别的详情。
+ */
+fun todoFlowOpen(id: String, byKey: Map<String, TodoRow>, open: (TodoRow) -> Unit): Boolean {
+    val t = byKey[id] ?: return false
+    open(t)
+    return true
+}
+
+/**
+ * 点子待办插件页 (#1160, 照 NextTodo 手机 "接下来"): 一屏只留依赖流这一套列表; 宿主补上 "新建" (完整编辑) 与 "看板" (全屏看板),
+ * 点行打开现有的待办详情。已完成照旧由主人自己在看板里勾掉清除。
+ */
+@Composable
+fun TodoFlowHost(spaces: SpacesState, onJump: (String, Long) -> Unit, content: @Composable () -> Unit) {
+    val rows = spaces.allTodos().orEmpty()
+    var board by rememberSaveable { mutableStateOf(false) }
+    val ui = rememberTodoUi(spaces, rows, onJump)
+    val byKey = remember(rows) { rows.associateBy { "${it.channel}:${it.id}" } }
+    CompositionLocalProvider(LocalFlowOpen provides { id: String -> todoFlowOpen(id, byKey, ui.open) }) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.hengxin.aioa.kit.FlowPageHead("接下来") {
+                SmallChip("plus", "新建", false) { ui.create(null) }
+                SmallChip("maximize-2", "看板", false) { board = true }
+            }
+            content()
+        }
+    }
     ui.Sheets()
     if (board) TodoBoardScreen(spaces, { board = false }, onJump)
 }

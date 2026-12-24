@@ -31,6 +31,8 @@ private const val TAG = "flow"
 private const val OUT = "build/outputs/roborazzi/flow"
 private val LAYOUT = JSONObject(File("../../../protocol/fixtures/flow/layout.json").readText())
 private val VIEWS = JSONObject(File("../../../protocol/fixtures/plugin-view/flow.json").readText())
+// 点子待办插件页 (#1160): 服务端 renderFlow 对照 Heng_Xin 附图的样例数据出的整页 (优先级圈色, 底部快速添加栏)
+private val TODO_PAGE = JSONObject(File("../../../protocol/fixtures/plugin-view/todo-page.json").readText())
 
 private object FlowNoHost : PvHost {
     override fun now() = 0L
@@ -136,6 +138,37 @@ class PluginViewFlowTest {
     @Test fun listDark() = shot("list", true) { (it.nodes.first() as PvNode.Tabs).items[1].nodes }
     @Test fun graphLight() = shot("graph", false) { v -> listOf(flows((v.nodes.first() as PvNode.Tabs).items[1].nodes).first().copy(show = "graph")) }
     @Test fun graphDark() = shot("graph", true) { v -> listOf(flows((v.nodes.first() as PvNode.Tabs).items[1].nodes).first().copy(show = "graph")) }
+
+    @Test
+    fun parsesRingAndQuick() {
+        val v = PvJson.view(TODO_PAGE)
+        val first = (v.nodes.first() as PvNode.Tabs).items[0].nodes
+        assertEquals("danger", flows(first).flatMap { it.rings.entries }.firstOrNull { it.value == "danger" }?.value)
+        assertTrue(first.any { it is PvNode.Form && it.quick })
+    }
+
+    @Test fun todoPageLight() = page(false)
+    @Test fun todoPageDark() = page(true)
+
+    private fun page(dark: Boolean) = runDesktopComposeUiTest(PHONE, SHOT_H) {
+        val view = PvJson.view(TODO_PAGE)
+        setContent {
+            AioaTheme(Appearance(dark = dark)) {
+                Adaptive(Modifier) {
+                    Column(Modifier.width(PHONE.dp).testTag(TAG).background(Aioa.colors.background).padding(16.dp)) {
+                        FlowPageHead("接下来") {
+                            Chip("新建", false, "plus") {}
+                            Chip("看板", false, "maximize-2") {}
+                        }
+                        PluginViewBody(view, FlowNoHost)
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        File(OUT).mkdirs()
+        onNodeWithTag(TAG).captureRoboImage("$OUT/todo-page-${if (dark) "dark" else "light"}.png")
+    }
 
     private fun shot(name: String, dark: Boolean, pick: (PluginView) -> List<PvNode>) = runDesktopComposeUiTest(PHONE, SHOT_H) {
         val view = PluginView(null, pick(demo))

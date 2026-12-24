@@ -48,8 +48,45 @@ function Input1({ f, v, set }: { f: ViewField; v: ViewScalar; set: (x: ViewScala
   );
 }
 
+/**
+ * 快速添加栏 (1.8, #1160, 照 NextTodo): 胶囊输入框钉在所在滚动区的底部, 回车用第一个动作提交, 成功后清空接着加; 不画标签与按钮。
+ */
+function QuickForm({ n }: { n: FormNode }) {
+  const act = useContext(ActCtx);
+  const f = n.fields[0]!;
+  const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (!v.trim() || busy) return;
+    setBusy(true);
+    try {
+      if (await act(n.actions[0]!, { [f.name]: v.trim() })) setV("");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div data-kit="quick-add" className="sticky bottom-0 z-10 -mx-1 bg-gradient-to-t from-sem-background from-60% to-transparent px-1 pt-3 pb-2">
+      <Input
+        aria-label={f.label}
+        enterKeyHint="done"
+        className="h-12 rounded-full border-transparent bg-sem-card px-5 text-base shadow-sm"
+        placeholder={f.placeholder ?? f.label}
+        value={v}
+        disabled={busy}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.preventDefault(), void send())}
+      />
+    </div>
+  );
+}
+
 /** 表单: 字段横排换行, 动作按钮带上全部字段值; auto 为真时改一个字段就用第一个动作提交 (如间隔选择), 打字的字段停顿后才提交 (搜索框)。 */
 export function ViewForm({ n }: { n: FormNode }) {
+  return n.quick ? <QuickForm n={n} /> : <FullForm n={n} />;
+}
+
+function FullForm({ n }: { n: FormNode }) {
   const act = useContext(ActCtx);
   const [v, setV] = useState<FormValues>(() => formInit(n.fields));
   const cur = useRef(v);

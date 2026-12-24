@@ -60,6 +60,15 @@ internal fun flowColors(): FlowColors {
     return FlowColors(c.success, lerp(c.border, c.textSecondary, 0.45f), lerp(c.surface, c.success, 0.2f), c.textSecondary)
 }
 
+/** 可做圈的颜色 (#1160): ring 给了换色 (待办表示优先级), 默认可做绿。 */
+internal fun ringColor(ring: String?, fc: FlowColors, c: AioaColors): Color = when (ring) {
+    "danger" -> c.danger
+    "warning" -> c.warning
+    "primary" -> c.accent
+    "muted" -> fc.outline
+    else -> fc.accent
+}
+
 internal fun metaColor(tone: String?, c: AioaColors): Color = when (tone) {
     "danger" -> c.danger
     "warning" -> c.warningText
@@ -68,11 +77,11 @@ internal fun metaColor(tone: String?, c: AioaColors): Color = when (tone) {
 }
 
 /** 状态圈: 可做实线圈, 等待虚线圈, 已完成实心对勾, 已放弃灰实心叉, 暂停圈加暂停符。 */
-internal fun DrawScope.flowDot(state: String, center: Offset, r: Float, fc: FlowColors, card: Color) {
+internal fun DrawScope.flowDot(state: String, center: Offset, r: Float, fc: FlowColors, card: Color, ring: Color = fc.accent) {
     val w = 2.dp.toPx()
     val s = r * 0.45f
     when (state) {
-        "next" -> { drawCircle(card, r - w / 2, center); drawCircle(fc.accent, r - w / 2, center, style = Stroke(w)) }
+        "next" -> { drawCircle(card, r - w / 2, center); drawCircle(ring, r - w / 2, center, style = Stroke(w)) }
         "wait" -> { drawCircle(card, r - w / 2, center); drawCircle(fc.rail, r - w / 2, center, style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.2f * density, 3f * density)))) }
         "done" -> {
             drawCircle(fc.accent, r, center)
@@ -117,7 +126,7 @@ private fun DrawScope.segPath(g: FlowSeg, col: Int, h: Float, x0: Float, lane: F
 }
 
 @Composable
-private fun FlowRow(it: FlowItem, rail: FlowRailRow, cols: Int, last: Boolean, flash: Boolean, onCheck: ((String) -> Unit)?, checkLabel: String) {
+private fun FlowRow(it: FlowItem, rail: FlowRailRow, cols: Int, last: Boolean, flash: Boolean, onCheck: ((String) -> Unit)?, checkLabel: String, onOpen: ((String) -> Unit)?, ring: String?) {
     val c = Aioa.colors
     val fc = flowColors()
     val bg by animateColorAsState(if (flash) fc.soft else c.surface.copy(alpha = 0f), tween(FLASH_FADE_MS), label = "flash")
@@ -131,12 +140,12 @@ private fun FlowRow(it: FlowItem, rail: FlowRailRow, cols: Int, last: Boolean, f
                 val col = if (g.hot) fc.accent.copy(alpha = HOT_ALPHA) else fc.rail
                 drawPath(segPath(g, rail.col, size.height, x0, LANE.toPx()), col, style = Stroke(2.dp.toPx()))
             }
-            flowDot(it.state, Offset(x0 + rail.col * LANE.toPx(), size.height / 2), DOT_R.toPx(), fc, c.surface)
+            flowDot(it.state, Offset(x0 + rail.col * LANE.toPx(), size.height / 2), DOT_R.toPx(), fc, c.surface, ringColor(ring, fc, c))
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(railW).heightIn(min = ROW_MIN).then(if (onCheck != null) Modifier.pressable { onCheck(it.id) } else Modifier).semantics { contentDescription = "$checkLabel: ${it.title}" })
-        Column(Modifier.weight(1f).padding(vertical = 10.dp).padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).then(if (onOpen != null) Modifier.pressable { onOpen(it.id) } else Modifier).padding(vertical = 10.dp).padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(it.title, if (quiet || ended) c.textSecondary else c.text, TITLE_SP, maxLines = 2)
             FlowMetaLine(it)
         }
@@ -146,7 +155,7 @@ private fun FlowRow(it: FlowItem, rail: FlowRailRow, cols: Int, last: Boolean, f
 
 /** 轨道列表: 行序照给的顺序; 列数超过手机上限 3 时不画线, 顶上一行说明, 点了换关系图。 */
 @Composable
-internal fun FlowList(items: List<FlowItem>, flash: Set<String>, onCheck: ((String) -> Unit)?, checkLabel: String, onGraph: (() -> Unit)?) {
+internal fun FlowList(items: List<FlowItem>, flash: Set<String>, onCheck: ((String) -> Unit)?, checkLabel: String, onGraph: (() -> Unit)?, onOpen: ((String) -> Unit)? = null, ring: (String) -> String? = { null }) {
     val c = Aioa.colors
     val shown = remember(items) { items.filter { it.place == null } }
     val rail = remember(shown) { FlowLayout.rail(shown, FlowLayout.edges(shown, false)) }
@@ -154,7 +163,7 @@ internal fun FlowList(items: List<FlowItem>, flash: Set<String>, onCheck: ((Stri
     val rows = if (flat) rail.rows.map { it.copy(col = 0, segs = emptyList()) } else rail.rows
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) {
         if (flat) Text("依赖较多, 列表中不显示连线${if (onGraph != null) ", 点此看关系图" else ""}", c.textSecondary, META_SP, Modifier.fillMaxWidth().then(if (onGraph != null) Modifier.pressable(onGraph) else Modifier).padding(16.dp, 10.dp))
-        shown.forEachIndexed { i, it -> FlowRow(it, rows[i], if (flat) 1 else rail.cols, i == shown.lastIndex, it.id in flash, onCheck, checkLabel) }
+        shown.forEachIndexed { i, it -> FlowRow(it, rows[i], if (flat) 1 else rail.cols, i == shown.lastIndex, it.id in flash, onCheck, checkLabel, onOpen, ring(it.id)) }
     }
 }
 
@@ -179,6 +188,8 @@ fun KitFlow(
     empty: String? = null,
     checkLabel: String = "完成",
     onCheck: ((String) -> Unit)? = null,
+    onOpen: ((String) -> Unit)? = null,
+    ring: (String) -> String? = { null },
     onLink: ((String, String) -> Unit)? = null,
     onUnlink: ((DepEdge) -> Unit)? = null,
     unlinkConfirm: Triple<String, String, String>? = null,
@@ -210,7 +221,7 @@ fun KitFlow(
         when {
             items.isEmpty() -> KitQuiet(empty ?: "还没有事项")
             mode == 1 -> KitFlowGraph(items, flash, onLink, unlink)
-            else -> FlowList(items, flash, onCheck, checkLabel, if (graph) ({ mode = 1 }) else null)
+            else -> FlowList(items, flash, onCheck, checkLabel, if (graph) ({ mode = 1 }) else null, onOpen, ring)
         }
     }
     val e = ask ?: return

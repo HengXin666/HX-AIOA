@@ -19,6 +19,7 @@ export type KitFlowProps = {
   empty?: string;
   checkLabel?: string;
   onCheck?: (id: string) => void;
+  onOpen?: (id: string) => void;
   onLink?: (from: string, to: string) => void;
   onUnlink?: (e: DepEdge) => void;
   unlinkConfirm?: { title: string; description: string; action: string };
@@ -28,7 +29,7 @@ export type KitFlowProps = {
  * 依赖流 (#1104, 照 NextTodo): 标题行 (分组名 + 计数, 有关系图时右侧 列表 | 关系图 分段), 下面是轨道列表或关系图。
  * 完成, 连线, 删线都交给调用方; 刚变成可做的事项闪一下。
  */
-export function KitFlow({ items, title, count, graph, show = "list", empty, checkLabel = "完成", onCheck, onLink, onUnlink, unlinkConfirm }: KitFlowProps) {
+export function KitFlow({ items, title, count, graph, show = "list", empty, checkLabel = "完成", onCheck, onOpen, onLink, onUnlink, unlinkConfirm }: KitFlowProps) {
   const [mode, setMode] = useState<KitFlowShow>(graph ? show : "list");
   const prev = useRef<Map<string, ViewFlowState> | null>(null);
   const [flash, setFlash] = useState<Set<string>>(new Set());
@@ -68,7 +69,7 @@ export function KitFlow({ items, title, count, graph, show = "list", empty, chec
       ) : mode === "graph" ? (
         <FlowGraph items={items} flash={flash} onLink={onLink} onUnlink={unlink} />
       ) : (
-        <FlowList items={items} flash={flash} onCheck={onCheck} checkLabel={checkLabel} onGraph={graph ? () => setMode("graph") : undefined} />
+        <FlowList items={items} flash={flash} onCheck={onCheck} onOpen={onOpen} checkLabel={checkLabel} onGraph={graph ? () => setMode("graph") : undefined} />
       )}
       {ask && unlinkConfirm && (
         <KitConfirm open onOpenChange={(o) => !o && setAsk(null)} title={unlinkConfirm.title} description={unlinkConfirm.description} action={unlinkConfirm.action} danger onConfirm={() => onUnlink?.(ask)} />

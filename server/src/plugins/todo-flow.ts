@@ -1,4 +1,4 @@
-import { MAX_VIEW_LIST, MAX_VIEW_TABS, TODO_AREA_NONE, TODO_PLUGIN, flowCycle, pluginChannel, todoAreaOf, todoEnded, todoFlow, type PluginView, type TodoFlow, type TodoItem, type ViewFlowItem, type ViewFlowState, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
+import { MAX_VIEW_LIST, MAX_VIEW_TABS, TODO_AREA_NONE, TODO_PLUGIN, flowCycle, pluginChannel, todoAreaOf, todoEnded, todoFlow, type PluginView, type TodoFlow, type TodoItem, type ViewFlowItem, type ViewFlowState, type ViewNode, type ViewReply, type ViewTone } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import { syncTodos } from "./api-todos";
@@ -9,7 +9,7 @@ import type { TodoSvc } from "./todo-svc";
 
 // 点子待办的依赖流界面 (#1104), 照 NextTodo: "接下来" 只列现在能做的, 每个分区一页 列表 (左侧轨道) | 关系图;
 // 完成, 连线, 删线都回到 act, 回包带新界面, 解锁的后续当场出现。数据就是待办的 after, 不另存。
-export const CALL = { done: "done", link: "link", unlink: "unlink", add: "add" } as const;
+export const CALL = { done: "done", link: "link", unlink: "unlink", add: "add", open: "open" } as const;
 const NEXT_TAB = "next";
 const DONE_PEEK = 20;
 const ADD_FORM = "add";
@@ -32,6 +32,8 @@ const stateOf = (r: Row): ViewFlowState => (r.t.state === "dropped" ? "drop" : S
 /** 做完它马上能开始的后续: 只在等它的那几项。 */
 const unlocksOf = (r: Row, by: Map<string, Row>) => r.f.unlocks.filter((u) => by.get(`${r.grp}:${u}`)?.f.waiting.length === 1).length;
 const quote = (s: string) => `\u2018${s}\u2019`;
+// 可做的勾选圈按优先级上色 (#1160, 同 NextTodo 事项行的彩色圈): 急红, 普通橙, 以后用默认的可做绿
+const RING: Partial<Record<TodoItem["prio"], ViewTone>> = { 1: "danger", 2: "warning" };
 
 function waitText(r: Row, by: Map<string, Row>): string {
   if (r.f.waiting.length !== 1) return `等 ${r.f.waiting.length} 项`;
@@ -44,7 +46,8 @@ function itemOf(r: Row, by: Map<string, Row>, now: number, o: { path?: boolean; 
   const unlocks = state === "next" ? unlocksOf(r, by) : 0;
   const after = (r.t.after ?? []).map((a) => `${r.grp}:${a}`).filter((k) => by.has(k));
   const tone = r.t.due && !todoEnded(r.t.state) ? dueTone(r.t.due, now) : undefined;
-  return { id: r.key, title: r.t.title, state, ...(after.length ? { after } : {}), ...(meta ? { meta } : {}), ...(tone ? { tone } : {}), ...(unlocks ? { unlocks } : {}), ...(o.place ? { place: o.place } : {}) };
+  const ring = state === "next" ? RING[r.t.prio] : undefined;
+  return { id: r.key, title: r.t.title, state, ...(after.length ? { after } : {}), ...(meta ? { meta } : {}), ...(tone ? { tone } : {}), ...(unlocks ? { unlocks } : {}), ...(o.place ? { place: o.place } : {}), ...(ring ? { ring } : {}) };
 }
 
 const urgency = (r: Row) => [r.t.state === "doing" ? 0 : 1, r.t.star ? 0 : 1, r.t.due ?? Number.MAX_SAFE_INTEGER, r.t.prio, r.t.created];
@@ -75,17 +78,22 @@ export function chainOrder(rows: Row[]): Row[] {
   return out;
 }
 
-const addForm = (placeholder: string, area?: string): ViewNode =>
-  ui.form(ADD_FORM, [{ name: ADD_FIELD, label: "添加事项", type: "text", placeholder }], [ui.action(CALL.add, "添加", { icon: "plus", ...(area ? { args: { area } } : {}) })]);
-const flowActs = { check: ui.action(CALL.done, "完成"), link: ui.action(CALL.link, "连线", { icon: "link" }), unlink: ui.action(CALL.unlink, "删除依赖", { confirm: "删除这条依赖? 后续不再等它。", tone: "danger" }) };
+// NextTodo 的快速添加栏 (#1160): 页底一个胶囊输入框, 回车就加, 不画标签与按钮
+const addForm = (placeholder: string, area?: string): ViewNode => ({
+  ...ui.form(ADD_FORM, [{ name: ADD_FIELD, label: "添加事项", type: "text", placeholder }], [ui.action(CALL.add, "添加", { icon: "plus", ...(area ? { args: { area } } : {}) })]),
+  quick: true,
+});
+// 点行打开详情: 待办页的宿主接管, 打开现有的待办详情 (改优先级, 分区, 截止); 没接管的端回到 act, 只回一句提示
+const openAct = ui.action(CALL.open, "打开");
+const flowActs = { check: ui.action(CALL.done, "完成"), open: openAct, link: ui.action(CALL.link, "连线", { icon: "link" }), unlink: ui.action(CALL.unlink, "删除依赖", { confirm: "删除这条依赖? 后续不再等它。", tone: "danger" }) };
 
 function nextTab(rows: Row[], by: Map<string, Row>, now: number): ViewNode[] {
   const can = rows.filter((r) => r.f.status === "next").sort(byUrgency);
   const groups = NEXT_GROUPS.map((g) => ({ g, rs: can.filter((r) => nextGroup(r.t.due, now) === g) })).filter((x) => x.rs.length);
   const body: ViewNode[] = groups.map(({ g, rs }) =>
-    ui.flow(rs.slice(0, MAX_VIEW_LIST).map((r) => itemOf(r, by, now, { path: true })), { title: g, count: `${rs.length} 项`, check: flowActs.check }),
+    ui.flow(rs.slice(0, MAX_VIEW_LIST).map((r) => itemOf(r, by, now, { path: true })), { title: g, count: `${rs.length} 项`, check: flowActs.check, open: openAct }),
   );
-  return [ui.text(`${dayTitle(now)}, ${can.length} 项可做`, { tone: "muted" }), addForm("添加事项"), ...(body.length ? body : [ui.empty(rows.length ? "现在没有能做的, 都在等前置或已完成" : "此处显示当前可做的事项: 在下面添加第一项")])];
+  return [ui.text(`${dayTitle(now)}, ${can.length} 项可做`, { tone: "muted" }), ...(body.length ? body : [ui.empty(rows.length ? "现在没有能做的, 都在等前置或已完成" : "此处显示当前可做的事项: 在下面添加第一项")]), addForm("添加事项")];
 }
 
 function areaTab(area: string, rows: Row[], by: Map<string, Row>, now: number): ViewNode[] {
@@ -98,8 +106,8 @@ function areaTab(area: string, rows: Row[], by: Map<string, Row>, now: number): 
   const items = [...open.map((r) => itemOf(r, by, now)), ...outside.slice(0, MAX_VIEW_LIST - open.length).map((r) => itemOf(r, by, now, { place: r.area }))];
   const can = open.filter((r) => r.f.status === "next").length;
   const done = own.filter((r) => todoEnded(r.t.state)).sort((a, b) => (b.t.doneAt ?? b.t.updated) - (a.t.doneAt ?? a.t.updated));
-  const doneNode = done.length ? [ui.section(`已完成 ${done.length} 项`, [ui.flow(done.slice(0, DONE_PEEK).map((r) => itemOf(r, by, now)), { check: ui.action(CALL.done, "重新打开") })], { fold: true })] : [];
-  return [addForm(`添加到${quote(area)}`, area), ui.flow(items, { title: "事项", count: `${can} 项可做`, graph: true, ...flowActs, empty: "这个分区还没有待办" }), ...doneNode];
+  const doneNode = done.length ? [ui.section(`已完成 ${done.length} 项`, [ui.flow(done.slice(0, DONE_PEEK).map((r) => itemOf(r, by, now)), { check: ui.action(CALL.done, "重新打开"), open: openAct })], { fold: true })] : [];
+  return [ui.flow(items, { title: "事项", count: `${can} 项可做`, graph: true, ...flowActs, empty: "这个分区还没有待办" }), ...doneNode, addForm(`添加到${quote(area)}`, area)];
 }
 
 /** 整页: 接下来 + 待办最多的几个分区 (页内标签页最多 8 页)。 */
@@ -109,7 +117,7 @@ export function renderFlow(svc: TodoSvc, uid: string, now = Date.now()): PluginV
   const count = new Map<string, number>();
   for (const r of rows) if (!todoEnded(r.t.state)) count.set(r.area, (count.get(r.area) ?? 0) + 1);
   const areas = [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, MAX_VIEW_TABS - 1);
-  const tabs = [ui.tab(NEXT_TAB, "接下来", nextTab(rows, by, now)), ...areas.map(([a, n], i) => ui.tab(`area${i}`, a, areaTab(a, rows, by, now), String(n)))];
+  const tabs = [ui.tab(NEXT_TAB, "全部", nextTab(rows, by, now)), ...areas.map(([a, n], i) => ui.tab(`area${i}`, a, areaTab(a, rows, by, now), String(n)))];
   return ui.view([ui.tabs(tabs)], { refresh: { data: true } });
 }
 
@@ -161,6 +169,9 @@ export function actFlow(svc: TodoSvc, uid: string, call: string, args: ViewArgs,
     const keep = area && area !== TODO_AREA_NONE;
     write(svc, uid, ctx, pluginChannel(TODO_PLUGIN), [{ id: `m-${Date.now().toString(36)}`, title, ...(keep ? { area } : {}) }]);
     toast = `已添加${quote(title)}`;
+  } else if (call === CALL.open) {
+    const r = need("id");
+    return { toast: `${quote(r.t.title)}: 在看板里打开可以改优先级, 分区与截止` };
   } else throw bad(`不认识的动作: ${call}`);
   return { view: renderFlow(svc, uid, now), toast };
 }
