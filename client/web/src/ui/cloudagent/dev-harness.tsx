@@ -121,6 +121,11 @@ const STATS = [
   { room: "g3", name: "点子待办", sent: 9, done: 9, failed: 0, timeout: 0, running: 0, queued: 0 },
 ];
 
+const RECEIPTS = [
+  { agent: "c1", name: "Hark-前端", room: "g1", roomName: "UI/UX产研大群", turns: 42, receipts: 40, savedMs: 6 * 3_600_000 + 25 * 60_000, live: 1, listeners: [{ id: "ctx:pm", name: "NeKo-PM", via: "receipt", receipts: 31 }, { id: "u1", name: "HX", via: "receipt", receipts: 9 }, { id: "ctx:w", name: "盯梢脚本", via: "sub", receipts: 0 }] },
+  { agent: "c2", name: "Hark-后端", room: "g2", roomName: "后端群", turns: 12, receipts: 12, savedMs: 95 * 60_000, live: 0, listeners: [{ id: "ctx:pm", name: "NeKo-PM", via: "receipt", receipts: 12 }] },
+];
+
 // 后台提醒开关 (#416): POST /notify 来回切
 const NOTIFY = { on: true };
 
@@ -131,6 +136,8 @@ function route(path: string, method: string, body?: unknown): unknown {
   if (path.includes("/hxoa")) return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };
   // 调度统计 (#1159) 的假数据: 三个群, 一个有排队
   if (path.endsWith("/dispatch/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, rooms: STATS };
+  // 回执监听 (#1209) 的假数据: 两个桥接 Agent, 一个有挂着的订阅
+  if (path.endsWith("/receipts/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, agents: RECEIPTS };
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)
   if (p.includes("/accounts/acc_3/projects")) throw Object.assign(new Error("Hark API error 403"), { status: 403 });

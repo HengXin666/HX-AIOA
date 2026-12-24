@@ -136,8 +136,8 @@ async function ctxList(c: CtxReq): Promise<Response> {
   return json(await listReply(c.core, room, ctxSourceId(c.grant.id), (ev) => !!rd.msg(ev)));
 }
 
-export const CTX_MSG_PIN_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [
-  { method: GET, path: PATH_CTX_MSG_PINS, run: ctxList },
-  { method: PUT, path: PATH_CTX_MSG_PIN, run: (c) => ctxSet(c, true) },
-  { method: DELETE, path: PATH_CTX_MSG_PIN, run: (c) => ctxSet(c, false) },
+export const CTX_MSG_PIN_ROUTES: { method: string; path: string; op: string; run: (c: CtxReq) => Promise<Response> }[] = [
+  { method: GET, path: PATH_CTX_MSG_PINS, op: "msg.pins", run: ctxList },
+  { method: PUT, path: PATH_CTX_MSG_PIN, op: "msg.pin", run: (c) => ctxSet(c, true) },
+  { method: DELETE, path: PATH_CTX_MSG_PIN, op: "msg.unpin", run: (c) => ctxSet(c, false) },
 ];

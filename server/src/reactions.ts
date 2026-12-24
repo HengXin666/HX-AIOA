@@ -150,8 +150,8 @@ async function ctxGet(c: CtxReq): Promise<Response> {
   return json(reply);
 }
 
-export const CTX_REACTION_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [
-  { method: PUT, path: PATH_CTX_EVENT_REACTIONS, run: (c) => ctxSet(c, async () => emojiIn(await readJson(c.req)), true) },
-  { method: DELETE, path: PATH_CTX_EVENT_REACTIONS, run: (c) => ctxSet(c, async () => c.url.searchParams.get(QUERY_EMOJI) ?? emojiIn(await readJson(c.req)), false) },
-  { method: GET, path: PATH_CTX_EVENT_REACTIONS, run: ctxGet },
+export const CTX_REACTION_ROUTES: { method: string; path: string; op: string; run: (c: CtxReq) => Promise<Response> }[] = [
+  { method: PUT, path: PATH_CTX_EVENT_REACTIONS, op: "msg.react", run: (c) => ctxSet(c, async () => emojiIn(await readJson(c.req)), true) },
+  { method: DELETE, path: PATH_CTX_EVENT_REACTIONS, op: "msg.react", run: (c) => ctxSet(c, async () => c.url.searchParams.get(QUERY_EMOJI) ?? emojiIn(await readJson(c.req)), false) },
+  { method: GET, path: PATH_CTX_EVENT_REACTIONS, op: "msg.reactions", run: ctxGet },
 ];

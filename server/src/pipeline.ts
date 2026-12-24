@@ -1,4 +1,5 @@
 import type { FileStore } from "./files/store";
+import type { GrantPoints } from "./ctx/grant-points";
 import {
   defaultPriority,
   type DeliveryChannel,
@@ -27,7 +28,9 @@ import {
   TIMER_CARD_PREFIX,
   TIMER_FALLBACK,
 } from "./constants";
+import type { Core } from "./core";
 import type { Env } from "./env";
+import { aop } from "./aop/run";
 import { groupContext, titleOf } from "./group";
 import type { MetricRouter } from "./metrics";
 import { hasFallback, sendFallback } from "./notify";
@@ -72,6 +75,8 @@ export class Pipeline {
   // Hub 建好后挂上; 测试里不挂就没有 Web Push
   webpush?: WebPush;
   ext?: PipelineExt;
+  // 切点运行时要的 Core (#1168): 插件宿主接上时挂, 单测里不挂就只跑 core:
+  core?: () => Core;
   // 群名与旧 id 换成群 id, 不认得的名字自动建群 (#201); Hub 挂上, 测试里不挂就按原样
   channelOf?: (name: string) => string;
   // 落库后的同步钩子 (外接令牌的 @ 判定, #266)
@@ -138,8 +143,8 @@ export class Pipeline {
     const to = grp && this.channelOf?.(grp);
     if (to && to !== grp) named.channel = to;
     const seen: Envelope = this.senders?.see(named, now, sourceInfo?.type === "agent") ?? named;
-    // message.beforeSend: 插件可改写清单声明的字段, 返回 null 表示丢弃 (不入库, 不推送)
-    const ev = this.ext ? this.ext.before(seen) : seen;
+    // 切点 message.beforeSave (#1168): core 是旧扩展点 message.beforeSend 的插件 pipeline (改清单声明的字段), 结果 null 表示丢弃 (不入库, 不推送)
+    const ev = this.sync("message.beforeSave", { ev: seen, ...(seen.by ? { uid: seen.by } : {}), ...(groupOf(seen) ? { channel: groupOf(seen)! } : {}) }, (x) => ({ ev: this.ext ? this.ext.before(x.ev) : x.ev })).ev;
     if (!ev) return { ...seen, route: { action: "drop", channels: [], reason: "插件丢弃" } };
     if (ev.kind === "event" && ev.data.status === "resolved") ev.resolved = true;
     if (ev.ttl) ev.expires = ev.ts + ev.ttl * 1000;
@@ -151,8 +156,12 @@ export class Pipeline {
     else {
       const settings = await this.config.settings();
       const ctx = { now, tz: await this.config.tz(), ...gc, ...(previous ? { previous } : {}), ...(settings.quiet ? { quiet: settings.quiet } : {}) };
-      ev.route = decide(ev, sets, ctx);
-      ev.route = this.ext?.route(ev) ?? ev.route;
+      // 切点 push.decide (#1168): core 是规则引擎加旧扩展点 push.route 的插件 pipeline; 固定路由 (fixed) 改成 hint 在下一块
+      const owner = this.core?.()?.users.ownerId() ?? "";
+      ev.route = this.sync("push.decide", { ev, uid: owner, ...(groupOf(ev) ? { channel: groupOf(ev)! } : {}), kind: ev.source.type ?? ev.kind }, (x) => {
+        x.ev.route = decide(x.ev, sets, ctx);
+        return this.ext?.route(x.ev) ?? x.ev.route;
+      });
     }
     const live = this.store.hold(ev, previous, now);
     await this.files?.track(previous, live ?? ev);
@@ -234,19 +243,33 @@ export class Pipeline {
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));
     const urgent = missed.some((e) => e.route?.action === "alert");
-    // core.push.transport: 选了插件通道且送达, 就不再走厂商推送 (浏览器的 Web Push 照发)
-    const viaPlugin = await this.ext?.transport({ title: PUSH_TITLE, body: titleOf(last), count: missed.length, urgent, seq: last.seq });
-    if (viaPlugin) for (const c of VENDOR) channels.delete(c);
-    await sendFallback(this.env, {
-      preview: titleOf(last),
-      count: missed.length,
-      pushToken: await this.storage.get<string>(KEY_PUSH_TOKEN),
-      channels,
-      wxUid: (await this.config.settings()).wxpusherUid,
-      last,
-      urgent,
-      web: this.webpush,
-    });
+    const job = { uid: this.core?.()?.users.ownerId() ?? "", seq: last.seq, count: missed.length, title: PUSH_TITLE, body: titleOf(last), urgent, channels: [...channels] };
+    // 切点 push.deliver (#1168): core 是插件 core.push.transport 加内置通道
+    const deliver = async (x: typeof job): Promise<{ via: string[] }> => {
+      const left = new Set(x.channels);
+      // core.push.transport: 选了插件通道且送达, 就不再走厂商推送 (浏览器的 Web Push 照发)
+      const viaPlugin = await this.ext?.transport({ title: x.title, body: x.body, count: x.count, urgent: x.urgent, seq: x.seq });
+      if (viaPlugin) for (const c of VENDOR) left.delete(c);
+      await sendFallback(this.env, {
+        preview: x.body,
+        count: x.count,
+        pushToken: await this.storage.get<string>(KEY_PUSH_TOKEN),
+        channels: left,
+        wxUid: (await this.config.settings()).wxpusherUid,
+        last,
+        urgent: x.urgent,
+        web: this.webpush,
+      });
+      return { via: [...(viaPlugin ? ["plugin"] : []), ...left] };
+    };
+    const c = this.core?.();
+    await (c ? aop.run(c, "push.deliver", job, deliver) : deliver(job));
+  }
+
+  /** 同步切点 (入库前, 推送判定): Hub 挂上 core 后经 aop.runSync, 单测里没挂就直接跑 core:。 */
+  private sync<P extends "message.beforeSave" | "push.decide">(point: P, input: GrantPoints[P]["in"], inner: (x: GrantPoints[P]["in"]) => GrantPoints[P]["out"]): GrantPoints[P]["out"] {
+    const c = this.core?.();
+    return c ? aop.runSync(c, point, input, inner) : inner(input);
   }
 
   private aggKey(ev: Envelope): string {

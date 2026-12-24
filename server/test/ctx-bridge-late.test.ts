@@ -55,7 +55,8 @@ function setup() {
   const hub = { bridges: store, ctx: pctx };
   const sent = { message_id: "m1", agent_id: "a1", account_id: "acc", project_id: "p1", text: "转发" };
   const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
-  const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}`);
+  // 回合卡; 落定时另发的回执 (#1209) 不算
+  const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
   const work = (now = Date.now()) => ctx.workEntries(G1).map((e) => ctxWorkOf(e, now));
   return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
 }
@@ -122,6 +123,8 @@ test("已判出错 (网关 interrupted 且当时没在跑) 后同一 replyTo 又
   const cards = t.mine(hark);
   assert.match(JSON.stringify(cards.map((e) => e.data.card)), /其实做完了/, "迟到的回复不再被吞掉");
   assert.ok(cards.every((e) => (e.data.card as MsgCard).state !== "error"), "卡不再挂着出错");
+  const receipts = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}` && !(e.kind === "event" && e.data.card));
+  assert.deepEqual(receipts.map((e) => e.dedupeKey?.split(":")[1]), ["error"], "回执 (#1209): 判出错时回一条; 重开后还在盯, 落定时另补一条已完成 (去重键带状态)");
   assert.equal((await t.status(seq))[0]!.state, "replied");
 });
 

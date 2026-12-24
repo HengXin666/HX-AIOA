@@ -1,4 +1,4 @@
-// 切点契约登记表的一段 (#578 #1168): 消息与群内操作 (表情, 投票, 编辑, 置顶, 机器人), 外接令牌的文件, 消息流, 看板, 议题范围, CF 计量; 由 aop.ts 合并成 AOP_POINTS
+// 切点契约登记表的一段 (#578 #1168): 消息与群内操作 (表情, 投票, 编辑, 置顶, 机器人), 外接令牌的文件, 消息流, 回执监听观测, 看板, 议题范围, CF 计量; 由 aop.ts 合并成 AOP_POINTS
 import { ctx, list, scalar, REACH_DEPLOY, REACH_ROOM, type AopPointDef } from "./aop-def";
 
 export const AOP_POINTS_MSG = {
@@ -155,6 +155,17 @@ export const AOP_POINTS_MSG = {
     output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), rooms: list("DispatchStatsRoom[]") },
     core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
     issue: "#1159",
+  },
+  // 回执监听观测 (#1209): 近 3 天每个桥接 Agent 谁在听 (收过回执的人, 此刻挂着订阅的连接), 回执数, 省下的等待; core: 一条走 ctx_bridge_settled 的 SQL 读时算, 出口按看的人收窄群
+  "receipt.stats.read": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), since: scalar("number"), now: scalar("number") },
+    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), agents: list("ReceiptAgentStats[]") },
+    core: "core:receipt-window (server/src/ctx/receipt-stats.ts)",
+    issue: "#1209",
   },
   // 任务看板读 (#1062): 外接令牌读颁发人的看板, items 是各派活方的活; core: 原样给 (要 read 权限, 服务端先判), 插件可过滤或改写
   "todo.board.read": {

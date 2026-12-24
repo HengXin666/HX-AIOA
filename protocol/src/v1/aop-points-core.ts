@@ -1,0 +1,83 @@
+// 切点契约登记表的一段 (#578 #1168 第 2 块): 设计第 4 节的核心切点, 原来写死的行为整段搬成 core: (消息入库前, @ 解析, 触发, 推送判定与送达, Agent 种类, 撤回墓碑); 由 aop.ts 合并成 AOP_POINTS
+// sync 为真的点在每条消息都过的同步路径上, 服务端经 aop.runSync 调, 只收同步的纯内存切面 (设计第 3.8 节)
+import { ctx, list, scalar, trail, REACH_DEPLOY, REACH_ROOM, type AopPointDef } from "./aop-def";
+
+export const AOP_POINTS_CORE = {
+  // 消息入库前 (盘点 H 表外的 #176 pipeline): 补全后的信封过一遍, 结果 ev 为 null 是丢弃 (不入库不推送); 旧扩展点 message.beforeSend 的插件 pipeline 是 core 这一段, 照旧按主人的启用跑
+  "message.beforeSave": {
+    run: "server",
+    sync: true,
+    subject: "sender",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { ev: scalar("Envelope"), uid: ctx("string?"), channel: ctx("string?") },
+    output: { ev: scalar("Envelope | null") },
+    core: "core:before-send-pipe (server/src/pipeline.ts Pipeline.ingest, 插件 pipeline message.beforeSend)",
+    issue: "#1168",
+  },
+  // @ 解析 (H17): 外接令牌回帖时这条 @ 了谁与接力深度; mentions 是请求里的显式 @, ref 是引用的那条, cause 是它回应的触发
+  "agent.mention.parse": {
+    run: "server",
+    sync: true,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), sender: ctx("SourceRef"), mentions: list("string[]"), ref: ctx("Envelope | null"), cause: ctx("number?") },
+    output: { mentions: list("string[]"), hop: scalar("number") },
+    core: "core:bot-mentions (server/src/ctx/send.ts: 机器人不能 @全体, 引用人才补 @ bots.ts implicitMentionsAllowed, 深度 hopAfter)",
+    issue: "#1168",
+  },
+  // @ 触发外接令牌 (H6): 这条消息触不触发这把令牌; 触发包前文仍经 agent.context.compose
+  "agent.trigger.fire": {
+    run: "server",
+    sync: true,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), seq: ctx("number"), ev: ctx("Envelope") },
+    output: { fire: scalar("boolean") },
+    core: "core:ctx-fires (server/src/ctx/service.ts firesCore: 结构化 @, 接力深度 CTX_HOP_MAX, 谁能 @, 群可见)",
+    issue: "#1168",
+  },
+  // 推送路由判定 (H4 H21): 规则引擎 + 旧扩展点 push.route 的插件 pipeline 是 core; 调用方带固定路由 (fixed, H23) 的照旧不进这里, 改成 hint 在 P2 下一块
+  "push.decide": {
+    run: "server",
+    sync: true,
+    subject: "recipient",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { ev: ctx("Envelope"), uid: ctx("string"), channel: ctx("string?"), kind: ctx("string") },
+    output: { action: scalar("RuleAction"), channels: list("DeliveryChannel[]"), rule: scalar("string?"), merged: scalar("number?"), reason: trail("string?") },
+    core: "core:rules (server/src/pipeline.ts Pipeline.ingest: rules/engine.ts decide 加插件 pipeline push.route)",
+    issue: "#1168",
+  },
+  // 兜底推送送达 (H14): 安卓没 ack 时合并成一次推; core 先给被选为 core.push.transport 的插件, 送到了就不走厂商通道, 再发内置通道; via 是实际发了的通道 (插件为 plugin)
+  "push.deliver": {
+    run: "server",
+    sync: false,
+    subject: "recipient",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), seq: ctx("number"), count: ctx("number"), title: scalar("string"), body: scalar("string"), urgent: scalar("boolean"), channels: list("DeliveryChannel[]") },
+    output: { via: list("string[]") },
+    core: "core:push-transport (server/src/pipeline.ts runFallback: 插件 core.push.transport 加 notify.ts sendFallback 的 mipush / wxpusher / webpush)",
+    issue: "#1168",
+  },
+  // Agent 种类与接入窗口单独展示的产品 (H1 H24): 随 GET /chats/{channel}/ctx 下发的 featured 与在读名单的种类说明都按它
+  "agent.kinds": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { uid: ctx("string"), channel: ctx("string") },
+    output: { kinds: scalar("Record<AgentKind, AgentKindInfo>"), featured: scalar("AgentFeatured") },
+    core: "core:agent-kinds (协议 agent-kinds.ts AGENT_KINDS 与实例设置 connectFeatured / FEATURED_PRODUCTS, server/src/ctx/mention.ts chatBots)",
+    issue: "#1168",
+  },
+  // 撤回与删除的墓碑 (H16): 判权之后换墓碑前过一遍; title 是墓碑文案, 路由固定不响铃
+  "msg.recall": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "by", reach: REACH_ROOM,
+    input: { ev: ctx("Envelope"), by: ctx("string?"), mode: ctx("DeleteMode"), channel: ctx("string?") },
+    output: { title: scalar("string") },
+    core: "core:tombstone-text (server/src/recall.ts tombstoneOf, 消息已撤回 / 消息已删除)",
+    issue: "#1168",
+  },
+} as const satisfies Record<string, AopPointDef>;

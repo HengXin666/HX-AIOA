@@ -18,7 +18,7 @@ const GROUPS = {
   agent: [["productBranches", "kindBranches", "adapterRegistry"], (r) => ({ metrics: agentMetrics(r), notes: [] })],
   aop: [["points", "contracted", "runCalls", "coreMigrated", "ratchetDirect"], aopMetrics],
   poll: [["cliWaitOps", "web", "android", "pluginEverySec", "serverAlarmUpstream"], pollMetrics],
-  routes: [["total", "dead", "e2eOnly", "broken", "mechanisms", "twins"], routeMetrics],
+  routes: [["total", "dead", "e2eOnly", "broken", "mechanisms", "twins", "agentNotRunOp"], routeMetrics],
   dup: [["cliWebSockets", "legacyFiles", "pathConstCopies", "pragmaTableInfo", "kernelPluginIdFiles"], dupMetrics],
   size: [["over500", "near500"], (r) => ({ metrics: sizeMetrics(r), notes: [] })],
   plugins: [["matrix"], (r) => {

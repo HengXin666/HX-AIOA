@@ -73,10 +73,11 @@ async function setup(upstream: Upstream) {
   const t0 = Date.now();
   await watchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
   const fire = (at = t0 + BRIDGE_POLL_MS) => fireBridge(() => ({ ...svc, messages: async () => msgs }) as never, store, pctx, at);
-  const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
+  // 回合卡; 落定时另发的回执 (#1209) 是普通消息, 不算
+  const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}` && e.kind === "event" && !!e.data.card);
   const card = (): MsgCard => {
     const all = mine();
-    assert.equal(all.length, 1, "一回合只有一条消息");
+    assert.equal(all.length, 1, "一回合只有一张卡");
     return (all[0] as Extract<Envelope, { kind: "event" }>).data.card!;
   };
   const face = () => {

@@ -1,5 +1,6 @@
 // 内置切点登记表 (#578, 设计 docs/design/aop.md 第 3.1 节): 每个切点写明运行端, 主体账号 (subject 与取 uid 的 subjectAt), reach, 入参与结果契约, 默认 core: 切面
 // 按域分在 aop-points-*.ts, 这里合并成唯一真源; 服务端由 server/src/aop/run.ts 的 aop.run 按它组链与合并, 插件在 aspects 里按同名切点挂切面
+import { AOP_POINTS_CORE } from "./aop-points-core";
 import { AOP_POINTS_FLOW } from "./aop-points-flow";
 import { AOP_POINTS_GRANT } from "./aop-points-grant";
 import { AOP_POINTS_MENTION } from "./aop-points-mention";
@@ -7,9 +8,11 @@ import { AOP_POINTS_MSG } from "./aop-points-msg";
 import { AOP_POINTS_REGISTER } from "./aop-points-register";
 import type { AopPointDef } from "./aop-def";
 
+export { AOP_OP_POINTS, aopOpDef, type AopOpPoint, type AopOpStage } from "./aop-points-op";
 export type { AopField, AopFieldDef, AopMode, AopPointDef, AopReach, AopSubject, AopWrite } from "./aop-def";
 
 export const AOP_POINTS = {
+  ...AOP_POINTS_CORE,
   ...AOP_POINTS_FLOW,
   ...AOP_POINTS_GRANT,
   ...AOP_POINTS_MENTION,
@@ -18,3 +21,5 @@ export const AOP_POINTS = {
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];
+// 同步切点 (sync 为真): 服务端经 aop.runSync 调, 切面与 next 都同步返回
+export type AopSyncPointId = { [K in AopPointId]: (typeof AOP_POINTS)[K]["sync"] extends true ? K : never }[AopPointId];

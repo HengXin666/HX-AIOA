@@ -279,6 +279,16 @@ export class StreamHub {
       });
   }
 
+  /** 此刻挂着收派活状态的连接 (#1209 观测, ctx sub 与带 --kind op_state 的 ctx watch): 令牌, 它读得到的群, 订了哪些 Agent (没写为全部)。 */
+  async listening(): Promise<{ grant: CtxGrant; rd: CtxReader; agents?: string[] }[]> {
+    const out: { grant: CtxGrant; rd: CtxReader; agents?: string[] }[] = [];
+    for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) {
+      const sub = await this.subOf(ws);
+      if (sub?.filter.kinds?.includes(CTX_OP_KIND)) out.push({ grant: sub.grant, rd: sub.rd, ...(sub.filter.agents ? { agents: sub.filter.agents } : {}) });
+    }
+    return out;
+  }
+
   /** 直连 ask 发出 (#1169): 记下 messageId 是哪把令牌发的, 回复到时只推给它。 */
   asked(messageId: string, grant: string): void {
     const key = bareId(messageId);

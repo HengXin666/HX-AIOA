@@ -99,8 +99,10 @@ async function show(c: CtxReq): Promise<Response> {
   return json({ seq, poll } satisfies PollReply);
 }
 
-export const CTX_POLL_ROUTES: { method: string; path: string; run: (c: CtxReq) => Promise<Response> }[] = [
-  { method: POST, path: PATH_CTX_POLLS, run: create },
-  { method: PUT, path: PATH_CTX_EVENT_POLL, run: cast },
-  { method: GET, path: PATH_CTX_EVENT_POLL, run: show },
+// 发起, 投票改票, 看结果都是 Agent 能力 msg.vote
+const OP_VOTE = "msg.vote";
+export const CTX_POLL_ROUTES: { method: string; path: string; op: string; run: (c: CtxReq) => Promise<Response> }[] = [
+  { method: POST, path: PATH_CTX_POLLS, op: OP_VOTE, run: create },
+  { method: PUT, path: PATH_CTX_EVENT_POLL, op: OP_VOTE, run: cast },
+  { method: GET, path: PATH_CTX_EVENT_POLL, op: OP_VOTE, run: show },
 ];
