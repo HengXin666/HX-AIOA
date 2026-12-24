@@ -93,6 +93,8 @@ try {
 
   const login = await cli("login", server, key);
   check("CLI login", login.code === 0 && login.out.includes(NAME), login.out + login.err);
+  const ack = await cli("guide", "--ack");
+  check("CLI guide --ack (新接入先报到)", ack.code === 0, ack.err.slice(0, 200));
   const ver = await cli("--version");
   console.log(`  CLI ${ver.out.trim() || ver.err.trim()}`);
 

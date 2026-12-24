@@ -11,6 +11,9 @@ import {
   type CtxE2eKeyCreated,
   type CtxE2eRoomView,
   type CtxGrant,
+  MENTION_AGENT_PREFIX,
+  SOURCE_TYPE_USER,
+  USER_SOURCE_PREFIX,
 } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { createAgent, dropAgent } from "../api-chats";
@@ -21,7 +24,6 @@ import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import type { Timers } from "../timers";
 import { errCtxPermMissing, CTX_TEXT_MAX } from "./constants";
-import { ctxSource } from "./mention";
 import { bad } from "./read";
 import type { CtxReq } from "./route";
 import { ROUTE_SELF } from "./send";
@@ -181,7 +183,7 @@ export function e2eDropKey(c: CtxReq): Response {
   return json({ ok: true, keysLeft: c.core.registry.keys().filter((k) => k.channels.includes(r.channel)).length });
 }
 
-/** POST /ctx/e2e-rooms/{群}/messages: 以令牌身份在测试群里说一句 (叫醒 watch / next 用), 静默路由不推送。 */
+/** POST /ctx/e2e-rooms/{群}/messages: 以颁发人身份在测试群里说一句 (叫醒 watch / next 用), 静默路由不推送。 */
 export async function e2eSay(c: CtxReq): Promise<Response> {
   needSend(c.grant);
   const r = own(c);
@@ -190,7 +192,14 @@ export async function e2eSay(c: CtxReq): Promise<Response> {
   const input = messageInput({ text: body.text });
   if (typeof input === "string") throw bad(input);
   input.channel = r.channel;
-  const ev = await c.core.pipeline.fromInput(input, { source: await ctxSource(c.core, c.grant, r.channel) }, ROUTE_SELF);
+  // 正文里 @名字 的测试密钥记进 mentions (同群里人 @ Agent), 叫醒只等 @ 的 next --wait
+  const text = body.text;
+  const at = (c.core.chats.chat(r.channel)?.agents ?? []).filter((a) => text.includes(`@${a.name}`)).map((a) => MENTION_AGENT_PREFIX + a.keyId);
+  if (at.length) input.mentions = at;
+  // 以颁发人 (账号) 身份说: watch / next 默认只被人叫醒; 只能进本令牌建的测试群, 静默不推送
+  const u = c.core.users.get(c.grant.uid);
+  const source = { id: USER_SOURCE_PREFIX + c.grant.uid, name: u?.display || u?.name || c.grant.uid, type: SOURCE_TYPE_USER };
+  const ev = await c.core.pipeline.fromInput(input, { source, by: c.grant.uid }, ROUTE_SELF);
   return json({ seq: ev.seq, ts: ev.ts });
 }
 

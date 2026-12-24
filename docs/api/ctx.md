@@ -258,7 +258,7 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 
 - `POST /ctx/e2e-rooms` `{ttl?}`: 建群, id 前缀 `e2e-ctx-`, `ttl` 30 到 1800 秒 (默认 600); 每把令牌同时 1 个 (多了 409), 全站同时 3 个 (多了 429)。回 `{channel, title, expires}`。
 - `POST /ctx/e2e-rooms/{群}/keys` `{name?}`: 颁群密钥, 读写白名单只有这个测试群, 与群同时过期; 每群最多 2 把 (多了 429)。回 `{key, keyId, name, expires}`, 密钥只这一次给出。
-- `POST /ctx/e2e-rooms/{群}/messages` `{text}`: 以令牌身份在测试群说一句 (叫醒 watch / next), 静默路由不推送。
+- `POST /ctx/e2e-rooms/{群}/messages` `{text}`: 以颁发人身份在测试群说一句 (watch / next 默认只被人叫醒; 正文里 `@密钥名` 记进 mentions), 静默路由不推送。
 - `GET /ctx/e2e-rooms/{群}`: `{keys: [{keyId, name, expires, ws, next}], listening, messages}`; `ws` 是这把 key 连 role=chat 的次数, `next` 是调 `/chat-agent/next` 的次数。
 - `DELETE /ctx/e2e-rooms/{群}/keys/{keyId}`: 删 key, 正在用它订流的连接收 4401。
 - `DELETE /ctx/e2e-rooms/{群}`: 删群 (同删除群: key 作废, 消息清掉, 群资料只留墓碑), 这些 key 的旧入口计量行一起删; 回 `{deleted, keysLeft, agentsLeft, messagesLeft}`, 后三项应为 0。

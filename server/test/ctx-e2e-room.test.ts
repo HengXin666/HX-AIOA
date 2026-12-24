@@ -62,8 +62,10 @@ test("建测试群, 颁的密钥只进这个群且与群同时过期, 每群最�
   assert.equal(info.expires, made.body.expires);
   assert.equal((await t.call("POST", `${ROOMS}/${ch}/keys`, {})).status, 200);
   assert.equal((await t.call("POST", `${ROOMS}/${ch}/keys`, {})).status, 429, "第 3 把拒收");
-  const said = await t.call("POST", `${ROOMS}/${ch}/messages`, { text: "叫醒" });
+  const said = await t.call("POST", `${ROOMS}/${ch}/messages`, { text: `@${k1.body.name} 叫醒` });
   assert.equal(said.status, 200);
+  assert.deepEqual(t.store.bySeq(said.body.seq)?.mentions, [`agent:${k1.body.keyId}`]);
+  assert.equal(t.store.bySeq(said.body.seq)?.source.id, `user:${OWNER_UID}`, "以颁发人身份说, watch / next 当人叫醒");
   const view = await t.call("GET", `${ROOMS}/${ch}`);
   assert.equal(view.body.keys.length, 2);
   assert.equal(view.body.messages, 1);
