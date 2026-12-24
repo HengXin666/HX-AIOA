@@ -315,8 +315,9 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   assert.ok(!sent.includes("/agent-setup/"), "不附链接");
   assert.ok(sent.startsWith('你以 "Hark" 的身份帮我做事'), sent.slice(0, 40));
   assert.ok(sent.includes(`hxaioa ctx login https://`) && sent.includes(b.token), "登录命令带令牌");
+  // #1327: 只读令牌经映射解析到的工作区没有直授, 接入说明列工作区但不给连接令牌
   assert.match(sent, /- 工作区, 按任务自己挑:/);
-  assert.match(sent, /hxoa --base \S+ --login hx_/, "工作区登录");
+  assert.doesNotMatch(sent, /--login hx_/, "没直授不给工作区登录");
   assert.match(sent, /`hxaioa ctx read c_\w+`|`hxaioa ctx read \S+`/, "群 ID 看上下文");
   assert.match(sent, /HXAIOA_HOME.+长期记忆|长期记忆.+HXAIOA_HOME/s, "登录状态与重新接上的办法持久化");
   assert.match(sent, /你每轮的回复会归档到这个群。/, "开着归档就照实说");

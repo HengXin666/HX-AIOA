@@ -101,6 +101,12 @@ try {
     if (w) undo.push({ name: `删除临时工作区 ${cn.name ?? cn.id}:${w.path}`, run: () => api("DELETE", `${V1}/hxoa/${cn.id}/workspaces/${w.id}`) });
   }
   for (const s of out.data?.steps ?? []) check(`  开通步骤 ${s.id}`, s.ok, s.note);
+  // #1327: 先用开通自己的 drop 清 (目录, 直授, 映射绑定, 连接令牌, 开通放行的仓库), 上面的逐项还原兜底
+  undo.push({ name: `drop 清掉开通留下的 ${WS}`, run: async () => {
+    const d = await call(tok, "POST", `${V1}/ctx/workspaces`, { name: WS, drop: true, ...(repo ? { repo } : {}) });
+    check("drop 清理", d.status === 200 && (d.data?.steps ?? []).every((s) => s.ok), d.data?.steps ?? d.data);
+    return d;
+  } });
 
   // 8. 核验: 再查一遍只读结果, 以及接入人视角三处
   const ver = await call(tok, "POST", `${V1}/ctx/workspaces`, { ...body, check: true });

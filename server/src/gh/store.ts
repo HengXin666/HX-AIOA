@@ -8,6 +8,7 @@ const K_AUTH = "auth";
 const K_RULES = "rules";
 const K_GRANTS = "grants";
 const K_OPS = "ops";
+const K_PROV = "prov";
 // #200 前只有主人一份的旧表, 第一次用到时整表归到主人名下后删掉
 const LEGACY = "gh";
 const TABLE = "gh_u";
@@ -61,6 +62,16 @@ export class GhStore {
 
   setRules(r: GhRules): void {
     this.put(K_RULES, r);
+  }
+
+  /** 开通 (#1212) 替接入人放行的仓库 (#1327): drop 清理时只收这些, 接入人自己加的不动。 */
+  provisioned(): string[] {
+    return this.get<string[]>(K_PROV) ?? [];
+  }
+
+  markProvisioned(repo: string, on: boolean): void {
+    const rest = this.provisioned().filter((r) => r.toLowerCase() !== repo.toLowerCase());
+    this.put(K_PROV, on ? [...rest, repo] : rest);
   }
 
   // 账号对自己每把 key 的明确开关; 没设过的按 "插件声明了依赖就默认开"

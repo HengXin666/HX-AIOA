@@ -75,8 +75,9 @@ async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, toke
     const links = hub.mappings.linksByGrant(grant.id);
     if (!wsGranted(core, grant, links)) return out;
     const svc = hub.of(m.owner);
+    // 只补直授的 (#1327): 映射解析来的不给登录, 补了也给不出去
     for (const b of m.binds) {
-      if (linkFor(links, b, m.binds[0]!)) continue;
+      if (linkFor(links, b, m.binds[0]!) || !hub.grantWs.has(grant.id, b)) continue;
       const t = await svc.issueToken(b.conn, b.ws, labelOf(grant)).catch(() => null);
       if (!t) continue;
       hub.mappings.link({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" }, m.owner);
@@ -136,10 +137,11 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const out = await next();
     const core = ctx.core();
     const list = (await workspaceContext(core, { grant: jp.input.grant, token: jp.input.token, mint: true })).list;
+    // 没直授的项也列名称 (#1327): 工作区一段照给, 只是不带登录, 别的说明 (归档, 派 issue) 不跟着丢
+    if (!list.length || !wsGranted(core, jp.input.grant, hub.mappings.linksByGrant(jp.input.grant.id))) return out;
     const first = list.find((w) => w.token);
-    if (!first) return out;
     const workspaces = workspacesText(core.prompts, list);
-    const vars = { workspaces, hxoaBase: first.base ?? "", hxoaToken: first.token ?? "" };
+    const vars = { workspaces, hxoaBase: first?.base ?? "", hxoaToken: first?.token ?? "" };
     return { logins: [...out.logins, say(core.prompts, LOGIN_PROMPT, { name: jp.input.grant.name, ...vars })], vars: { ...out.vars, ...vars } };
   },
   // 群 (或授权范围) 映射的全部绑定, 不替 Agent 选; 看的是经映射接入的 Agent 时带它那把的地址, 有外接令牌明文时解出连接令牌
@@ -159,7 +161,9 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const list = await Promise.all(
       m.binds.map(async (b, i): Promise<WsContext> => {
         const l = linkFor(links, b, m.binds[0]!);
-        const token = fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null);
+        // 网页指引, 接入说明与派活初始化都经这里, 和清单同一条规则 (#1327): 只有直授的绑定带登录
+        const direct = !!x.grant && hub.grantWs.has(x.grant.id, b);
+        const token = !direct ? null : (fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null));
         const p = profiles[i]!;
         return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), profile: p, ...(token ? { token } : {}) };
       }),

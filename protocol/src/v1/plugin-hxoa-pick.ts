@@ -37,8 +37,9 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // 开通工作区 (#1212, POST /ctx/workspaces, 要 provision 权限): name 是新目录与工作区名; near 是它已能用的一个工作区 (名字, HXOA_PROFILE 或逻辑键), 新目录建在它的同级, 同一台机器;
-// 只能用一个时可省; repo 是 GitHub 的 owner/name, 给了就按它记逻辑键并放行; project 是项目 id (j:...) 或名字, 给了就并进那个项目的工作区映射; check 只核验不写
-export type CtxProvisionReq = { name: string; near?: string; repo?: string; project?: string; check?: boolean };
+// 只能用一个时可省; repo 是 GitHub 的 owner/name, 给了就按它记逻辑键并放行; project 是项目 id (j:...) 或名字, 给了就并进那个项目的工作区映射; check 只核验不写;
+// drop 清掉开通留下的 (#1327): 只收开通自己建的工作区, 目录, 直授, 映射绑定, 连接令牌与预先放行, 别人的不动
+export type CtxProvisionReq = { name: string; near?: string; repo?: string; project?: string; check?: boolean; drop?: boolean };
 export type CtxProvisionStepId = "workspace" | "grant" | "mapping" | "github" | "login";
 export const CTX_PROVISION_STEPS: readonly CtxProvisionStepId[] = ["workspace", "grant", "mapping", "github", "login"];
 export const CTX_PROVISION_STEP_LABEL: Record<CtxProvisionStepId, string> = { workspace: "工作区", grant: "直授给你", mapping: "项目映射", github: "GitHub 放行", login: "登录" };
@@ -54,7 +55,7 @@ export const ERR_PROVISION_REPO = "repo 写 GitHub 的 owner/name";
 
 /** 解析开通请求 (边界校验; 服务端与命令行共用)。 */
 export function parseCtxProvision(raw: unknown): CtxProvisionReq | string {
-  if (!isObj(raw)) return "需要 { name, near?, repo?, project?, check? }";
+  if (!isObj(raw)) return "需要 { name, near?, repo?, project?, check?, drop? }";
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   if (!PROVISION_NAME_RE.test(name)) return ERR_PROVISION_NAME;
   const out: CtxProvisionReq = { name };
@@ -72,6 +73,11 @@ export function parseCtxProvision(raw: unknown): CtxProvisionReq | string {
     if (typeof raw.check !== "boolean") return "check 是布尔值";
     if (raw.check) out.check = true;
   }
+  if (raw.drop !== undefined) {
+    if (typeof raw.drop !== "boolean") return "drop 是布尔值";
+    if (raw.drop) out.drop = true;
+  }
+  if (out.check && out.drop) return "check 与 drop 只能选一个";
   return out;
 }
 const ID_RE = /^[0-9a-f]{1,32}$/;

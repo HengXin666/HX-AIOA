@@ -264,11 +264,25 @@ function picksOf(s: Source) {
 const directOf = (s: Source, a: Allowed) => s.direct.some((d) => d.key === a.key || a.cands.some((c) => c.conn === d.conn && c.ws === d.ws));
 
 /**
- * 收回已暴露的 (#1316): 这把外接令牌名下封存过 (清单能解出明文) 却落在非直授项上的连接令牌; hxoad 看它不在线才收, 正连着的等它下线后再收。
+ * 收回已暴露的 (#1316 #1327): 这把外接令牌名下封存过 (清单, 网页指引能解出明文) 却落在非直授项上的连接令牌; 正连着的也收, 旧的不能再用。
  * 没封存的那把 (派活初始化时补发) 只在派活提示里给过一次, 不算暴露, 不动。
  */
 async function revokeExposed(hub: HxoaHub, s: Source, links: LinkRow[], shut: WsCandidate[]): Promise<void> {
-  for (const l of links) if (l.sealed && shut.some((c) => c.conn === l.conn && c.ws === (l.ws || s.binds[0]?.ws)) && tokOn(s.machines, l) && !inUse(s.machines, l)) await revokeLink(hub, l);
+  for (const l of links) if (l.sealed && shut.some((c) => c.conn === l.conn && c.ws === (l.ws || s.binds[0]?.ws)) && tokOn(s.machines, l)) await revokeLink(hub, l);
+}
+
+const EXPOSED_DONE = "exposed:swept:1327";
+
+/**
+ * 唤醒时扫已暴露的 (#1327): 没有任何直授的外接令牌名下封存过的连接令牌都收回, 不等它再查清单; 每次最多 TEMP_BATCH 把, 收完记标记, 之后唤醒只读一行。
+ * 有直授的那些要按远端键判哪项是直授的, 留给清单当场收; 收不成的 (hxoad 离线) 记进待删, 由已有的补删接着做。
+ */
+export async function sweepExposed(hub: HxoaHub): Promise<void> {
+  if (hub.mappings.flagged(EXPOSED_DONE)) return;
+  const direct = hub.grantWs.grants();
+  const todo = hub.mappings.sealedLinks().filter((l) => !direct.has(l.grant));
+  for (const l of todo.slice(0, TEMP_BATCH)) await revokeLink(hub, l);
+  if (todo.length <= TEMP_BATCH) hub.mappings.flag(EXPOSED_DONE);
 }
 
 async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string; prompt?: string }, granted: boolean): Promise<{ items: AgentWsItem[]; shown: string[] }> {

@@ -28,9 +28,24 @@ export class GrantWsStore {
     return this.rows(grant).map((r) => ({ owner: r.u, bind: { conn: r.conn, ws: r.ws, key: r.key, name: r.name, host: r.host, path: r.path } }));
   }
 
+  /** 这个绑定直授给了这把外接令牌 (#1316 #1327): 远端键相同, 或同接入同工作区; 只有它能拿到登录。 */
+  has(grant: string, b: { conn: string; ws: string; key?: string }): boolean {
+    return this.rows(grant).some((r) => (!!b.key && r.key === b.key) || (r.conn === b.conn && r.ws === b.ws));
+  }
+
+  /** 有直授的外接令牌 (唤醒扫已暴露令牌时跳过它们, 交给清单按键判)。 */
+  grants(): Set<string> {
+    return new Set(this.sql.exec<{ grant: string }>("SELECT DISTINCT grant FROM hxoa_grant_ws").toArray().map((r) => r.grant));
+  }
+
   set(grant: string, uid: string, items: HxoaGrantWs[]): void {
     this.sql.exec("DELETE FROM hxoa_grant_ws WHERE grant = ?", grant);
     items.forEach((w, i) => this.sql.exec("INSERT INTO hxoa_grant_ws (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", grant, w.key, w.conn, w.ws, w.name, w.host, w.path, uid, i));
+  }
+
+  /** 指向某个工作区的直授全部去掉 (#1327 drop 清理), 回去掉几行。 */
+  dropWs(conn: string, ws: string): number {
+    return this.sql.exec("DELETE FROM hxoa_grant_ws WHERE conn = ? AND ws = ?", conn, ws).rowsWritten;
   }
 
   drop(grant: string): void {
