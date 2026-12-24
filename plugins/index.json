@@ -4,7 +4,7 @@
       "id": "hengxin666.todo",
       "name": "点子待办",
       "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "icon": "list-checks",
       "tags": [
         "待办",
@@ -16,7 +16,7 @@
         "id": "hengxin666.todo",
         "name": "点子待办",
         "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-        "version": "3.1.0",
+        "version": "3.2.0",
         "api": "2",
         "server": true,
         "tenancy": {
@@ -115,6 +115,203 @@
               "id": "hengxin666.todo.flow",
               "title": "接下来"
             }
+          ],
+          "actions": [
+            {
+              "id": "hengxin666.todo.list_todos",
+              "title": "列待办",
+              "summary": "列出待办 (Markdown, 按日期和仓库分组, 子待办缩进), 默认只列未完成的",
+              "ext": true,
+              "input": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "description": "active (默认, 未完成) / all / 或单个状态: open hold doing done"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "description": "只看这个仓库 owner/name"
+                  },
+                  "days": {
+                    "type": "integer",
+                    "description": "只看最近 N 天创建的"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "description": "群 id; 外部接入 key 固定为它自己的群, 不传时主人默认点子待办群, 云 Agent 默认它所在的群"
+                  }
+                }
+              }
+            },
+            {
+              "id": "hengxin666.todo.add_todo",
+              "title": "加待办",
+              "summary": "新增一条待办, 返回它的 id",
+              "write": true,
+              "ext": true,
+              "input": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "标题, 一句话"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "补充说明"
+                  },
+                  "prio": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2,
+                      3
+                    ],
+                    "description": "1 急, 2 普通, 3 以后"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "hold",
+                      "doing",
+                      "done"
+                    ],
+                    "description": "open 待进行, hold 挂起, doing 进行中, done 已完成"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "description": "关联仓库 owner/name"
+                  },
+                  "issue": {
+                    "type": "integer",
+                    "description": "关联的 issue 号"
+                  },
+                  "parent": {
+                    "type": "string",
+                    "description": "父待办 id"
+                  },
+                  "area": {
+                    "type": "string",
+                    "description": "分区: 生活 / 开发 / 工作 等短词"
+                  },
+                  "due": {
+                    "type": "integer",
+                    "description": "截止时间, 毫秒时间戳"
+                  },
+                  "remind": {
+                    "type": "integer",
+                    "description": "截止前几分钟提醒, 0 为到点 (要先有 due)"
+                  },
+                  "alarm": {
+                    "type": "boolean",
+                    "description": "到点手机按闹钟持续响铃 (要先有 remind)"
+                  },
+                  "star": {
+                    "type": "boolean",
+                    "description": "重点, 显示在总览"
+                  },
+                  "every": {
+                    "type": "object",
+                    "description": "周期 {unit: day/week/month/year, n: 每几个单位, tz: 时区偏移分钟}, 完成后自动排下一期 (要先有 due)"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "description": "群 id; 外部接入 key 固定为它自己的群, 不传时主人默认点子待办群, 云 Agent 默认它所在的群"
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            },
+            {
+              "id": "hengxin666.todo.update_todo",
+              "title": "改待办",
+              "summary": "按 id 修改待办 (状态, 标题, 关联 issue 等), 只传要改的字段",
+              "write": true,
+              "ext": true,
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "待办 id"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "标题, 一句话"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "补充说明"
+                  },
+                  "prio": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2,
+                      3
+                    ],
+                    "description": "1 急, 2 普通, 3 以后"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "hold",
+                      "doing",
+                      "done"
+                    ],
+                    "description": "open 待进行, hold 挂起, doing 进行中, done 已完成"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "description": "关联仓库 owner/name"
+                  },
+                  "issue": {
+                    "type": "integer",
+                    "description": "关联的 issue 号"
+                  },
+                  "parent": {
+                    "type": "string",
+                    "description": "父待办 id"
+                  },
+                  "area": {
+                    "type": "string",
+                    "description": "分区: 生活 / 开发 / 工作 等短词"
+                  },
+                  "due": {
+                    "type": "integer",
+                    "description": "截止时间, 毫秒时间戳"
+                  },
+                  "remind": {
+                    "type": "integer",
+                    "description": "截止前几分钟提醒, 0 为到点 (要先有 due)"
+                  },
+                  "alarm": {
+                    "type": "boolean",
+                    "description": "到点手机按闹钟持续响铃 (要先有 remind)"
+                  },
+                  "star": {
+                    "type": "boolean",
+                    "description": "重点, 显示在总览"
+                  },
+                  "every": {
+                    "type": "object",
+                    "description": "周期 {unit: day/week/month/year, n: 每几个单位, tz: 时区偏移分钟}, 完成后自动排下一期 (要先有 due)"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "description": "群 id; 外部接入 key 固定为它自己的群, 不传时主人默认点子待办群, 云 Agent 默认它所在的群"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
           ]
         },
         "budget": {
@@ -175,7 +372,7 @@
       "id": "hengxin666.gh",
       "name": "GitHub 授权",
       "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-      "version": "2.4.1",
+      "version": "2.5.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -187,7 +384,7 @@
         "id": "hengxin666.gh",
         "name": "GitHub 授权",
         "summary": "授权一次 GitHub, 令牌只存在服务端; 别的插件和你允许的 Agent 通过服务端操作 issue。",
-        "version": "2.4.1",
+        "version": "2.5.0",
         "icon": "github",
         "iconImage": "assets/icon.png",
         "category": [
@@ -233,6 +430,113 @@
         ],
         "budget": {
           "requestsPerDay": 100
+        },
+        "contributes": {
+          "actions": [
+            {
+              "id": "hengxin666.gh.issues",
+              "title": "列 issue",
+              "summary": "列出放行仓库的 issue (默认 open)",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "owner": {
+                    "type": "string",
+                    "description": "仓库所有者"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "仓库名"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "closed",
+                      "all"
+                    ],
+                    "description": "状态"
+                  }
+                },
+                "required": [
+                  "owner",
+                  "name"
+                ]
+              },
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/gh/issues/{owner}/{name}"
+              }
+            },
+            {
+              "id": "hengxin666.gh.issue",
+              "title": "看 issue",
+              "summary": "一个 issue 的标题, 状态与正文",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "owner": {
+                    "type": "string",
+                    "description": "仓库所有者"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "仓库名"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "description": "issue 号"
+                  }
+                },
+                "required": [
+                  "owner",
+                  "name",
+                  "number"
+                ]
+              },
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/gh/issues/{owner}/{name}/{number}"
+              }
+            },
+            {
+              "id": "hengxin666.gh.comment",
+              "title": "评论 issue",
+              "summary": "在 issue 下发一条评论 (经服务端代办)",
+              "write": true,
+              "input": {
+                "type": "object",
+                "properties": {
+                  "owner": {
+                    "type": "string",
+                    "description": "仓库所有者"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "仓库名"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "description": "issue 号"
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "评论正文"
+                  }
+                },
+                "required": [
+                  "owner",
+                  "name",
+                  "number",
+                  "body"
+                ]
+              },
+              "call": {
+                "method": "POST",
+                "path": "/api/v1/gh/issues/{owner}/{name}/{number}/comments"
+              }
+            }
+          ]
         }
       },
       "clients": [
@@ -260,7 +564,7 @@
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.3.1",
+      "version": "1.4.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -273,7 +577,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.3.1",
+        "version": "1.4.0",
         "icon": "github",
         "iconImage": "assets/icon.png",
         "category": [
@@ -344,6 +648,39 @@
               "clients": [
                 "android"
               ]
+            }
+          ],
+          "actions": [
+            {
+              "id": "hengxin666.github.repos",
+              "title": "关注的仓库",
+              "summary": "关注仓库的 PR, Issue, CI 概况 (key 要 events:read)",
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/github/repos"
+              }
+            },
+            {
+              "id": "hengxin666.github.daily",
+              "title": "每日动态",
+              "summary": "最近几天每天的提交与 PR 数",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "days": {
+                    "type": "integer",
+                    "description": "天数"
+                  },
+                  "tz": {
+                    "type": "integer",
+                    "description": "时区偏移分钟"
+                  }
+                }
+              },
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/github/daily"
+              }
             }
           ]
         },
@@ -463,7 +800,7 @@
       "id": "hengxin666.metro",
       "name": "地铁通勤",
       "summary": "预设常用地铁路线 (深圳), 定时或手动开始一趟行程, 按位置判断进站, 上车, 到站, 一条通知持续更新到站预估; 到站数据源可换成实时接口。",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "icon": "activity",
       "tags": [
         "地铁",
@@ -492,7 +829,7 @@
         "id": "hengxin666.metro",
         "name": "地铁通勤",
         "summary": "预设常用地铁路线 (深圳), 定时, 手动或桌面快捷方式开始一趟行程, 手机进出车站时上报位置判断进站, 上车, 到站, 一条常驻通知持续更新到站预估; 到站数据源可换成实时接口。",
-        "version": "1.3.0",
+        "version": "1.4.0",
         "icon": "activity",
         "category": [
           "工具",
@@ -606,6 +943,57 @@
               "title": "通勤行程",
               "icon": "activity"
             }
+          ],
+          "actions": [
+            {
+              "id": "hengxin666.metro.trip",
+              "title": "当前行程",
+              "summary": "正在进行的地铁行程与到站预估, 没有为 null",
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/metro/trip"
+              }
+            },
+            {
+              "id": "hengxin666.metro.plan",
+              "title": "查路线",
+              "summary": "两站之间的路线与预计到达",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "description": "起点站"
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "终点站"
+                  },
+                  "at": {
+                    "type": "integer",
+                    "description": "出发时刻, 毫秒时间戳"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ]
+              },
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/metro/plan"
+              }
+            },
+            {
+              "id": "hengxin666.metro.stop",
+              "title": "结束行程",
+              "summary": "结束当前行程, 撤掉常驻通知",
+              "write": true,
+              "call": {
+                "method": "DELETE",
+                "path": "/api/v1/metro/trip"
+              }
+            }
           ]
         }
       }
@@ -614,7 +1002,7 @@
       "id": "hengxin666.bgm",
       "name": "番剧记录",
       "summary": "连接 bgm.tv (Bangumi): 粘贴个人 Access Token 就能连上, 在看海报墙一键看完下一集, 今日更新实时刷新; 也能搜番, 看每日放送与收藏。令牌只存在服务端, 界面永不显示。",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "icon": "tv",
       "tags": [
         "番剧",
@@ -642,7 +1030,7 @@
         "id": "hengxin666.bgm",
         "name": "番剧记录",
         "summary": "连接 bgm.tv (Bangumi): 粘贴个人 Access Token 就能连上, 在看海报墙一键看完下一集, 今日更新实时刷新; 也能搜番, 看每日放送与收藏。令牌只存在服务端, 界面永不显示。",
-        "version": "0.4.0",
+        "version": "0.5.0",
         "icon": "tv",
         "category": [
           "媒体"
@@ -722,6 +1110,55 @@
               "view": "hengxin666.bgm.today",
               "title": "今日更新",
               "icon": "calendar-days"
+            }
+          ],
+          "actions": [
+            {
+              "id": "hengxin666.bgm.status",
+              "title": "连接状态",
+              "summary": "看 bgm.tv 连没连上, 连的是谁 (令牌永不返回)",
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/bgm/status"
+              }
+            },
+            {
+              "id": "hengxin666.bgm.calendar",
+              "title": "每日放送",
+              "summary": "bgm.tv 本周每天放送的番剧",
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/bgm/calendar"
+              }
+            },
+            {
+              "id": "hengxin666.bgm.search",
+              "title": "搜番",
+              "summary": "按关键词搜条目",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "description": "搜索词"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "条数"
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "description": "偏移"
+                  }
+                },
+                "required": [
+                  "q"
+                ]
+              },
+              "call": {
+                "method": "GET",
+                "path": "/api/v1/bgm/search"
+              }
             }
           ]
         },

@@ -8,6 +8,7 @@ import { messageInput } from "./api-events";
 import { GET } from "./constants";
 import type { Core, Principal } from "./core";
 import { sayPart } from "./prompts/book";
+import { agentActions } from "./plugins/api-actions";
 
 // 指令更新通知: 服务端以 "指令更新" 身份发到 Agent 所在的群, 不响铃
 const NOTICE_SOURCE = { id: "system:guide", name: "指令更新", icon: "compass" };
@@ -21,7 +22,8 @@ export function guideFor(core: Core, base: string, channel: string, agent: ChatA
   const meta = core.chats.chat(channel);
   const title = meta?.title || channel;
   const plugin = agent.plugin ? core.plugins.promptFor(agent.plugin, base, channel, title, core.l2a.grants(core.users.ownerId(), agent.plugin, GH_SERVICE), core.prompts) : undefined;
-  return agentGuide(base, channel, title, agent, plugin, meta?.view, feedTagsOf(meta).tags, core.prompts);
+  const plugins = agentActions(core, agent.keyId).map((p) => `- \`${p.id}\` ${p.name}: ${p.actions.join(", ")}`).join("\n");
+  return agentGuide(base, channel, title, agent, plugin, meta?.view, feedTagsOf(meta).tags, core.prompts, plugins);
 }
 
 /** 改名 / 改设置后指令内容变了就标待更新, 等它下次拉取时重新确认 (#585 只此一处)。 */

@@ -3,6 +3,7 @@ import { MAX_TODO_NOTE, TODO_BOARD_KEYS, afterShapeError, boardError, PLUGIN_CHA
 import type { PDataItem } from "./plugin-api";
 import { PERM_DATA_OWN, PLUGIN_API, type FieldType, type PluginExtras } from "./plugin-v2";
 import { MAX_BOARD_ID } from "./todo-board";
+import { TODO_ACTIONS } from "./plugin-todo-actions";
 
 // 待办插件 (#101): 旧 id todo 改成 hengxin666.todo, 数据从专用 todo 表搬进 pdata 的 items 集合
 export const TODO_PLUGIN = "hengxin666.todo";
@@ -44,7 +45,7 @@ export const TODO_V2: PluginExtras = {
   clients: ["android", "web"],
   optional: { [GH_SERVICE]: "^1" },
   permissions: [PERM_DATA_OWN],
-  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }], views: [{ id: TODO_FLOW_VIEW, title: "接下来" }] },
+  contributes: { collections: [{ id: TODO_COLL, fields: TODO_FIELDS }], views: [{ id: TODO_FLOW_VIEW, title: "接下来" }], actions: TODO_ACTIONS },
   budget: { agentPoll: 0 },
 };
 

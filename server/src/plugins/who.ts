@@ -28,6 +28,9 @@ export function dataAcctOf(core: Core, who: Principal): string {
   return acctOf(core, who) ?? (who.owner ? core.users.ownerId() : keyAcct(core, who.key.userId));
 }
 
+/** 群 Agent 用的是哪个账号的插件数据: 同 dataAcctOf 对 key 的算法, 只按 key id 查 (专属指令与简报里没有请求身份)。 */
+export const keyDataAcct = (core: Core, keyId: string): string => keyAcct(core, core.registry?.key(keyId)?.userId);
+
 /** 这把 key 是哪个插件的 Agent。 */
 export const pluginOfKey = (core: Core, who: Principal): string | null => keyPlugin(core, who);
 

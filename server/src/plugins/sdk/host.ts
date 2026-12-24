@@ -174,6 +174,16 @@ export class PluginHost<D extends Defs> {
     return this.defs[plugin]!.views![view]!.render(this.get(plugin), uid, this.ctx(plugin), at, client);
   }
 
+  /** 这次部署的代码实现了这个通用动作 (#1170, 清单 actions 里不写 call 的)。 */
+  hasAction(plugin: string, name: string): boolean {
+    return !!this.defs[plugin]?.actions?.[name];
+  }
+
+  /** 执行通用动作; 调用方已判过启用, 清单声明与只读。 */
+  async action(plugin: string, name: string, uid: string, args: Record<string, unknown>, req: ReqCtx): Promise<unknown> {
+    return this.defs[plugin]!.actions![name]!(this.get(plugin), uid, args, req, this.ctx(plugin));
+  }
+
   /** 界面上的动作: 插件没写 act 或没回新界面, 就重画当前界面。 */
   async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt, client?: ViewClient): Promise<ViewReply> {
     const def = this.defs[plugin]!.views![view]!;

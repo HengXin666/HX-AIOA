@@ -92,6 +92,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   patrol("memory", "服务端长期记忆, 最多 4000 字", KEY, { cli: "hxaioa memory [--add 一句话] [--set 全文|-]", http: "PUT /api/v1/chat-agent/memory" }, { cost: { requests: 2 } }),
   patrol("history", "历史增量存本地文件, 打印路径", KEY, { cli: "hxaioa history [-c 群] [--limit 条数]", http: "GET /api/v1/chats/{channel}/messages" }),
   patrol("todo", "待办: 加, 改, 完成", KEY, { cli: "hxaioa todo add <标题> | set <id> ... | done <id>", http: "PUT /api/v1/pdata/{plugin}/{coll}/{id}", web: true }),
+  patrol("plugin", "列与执行插件通用动作 (清单 actions 声明)", KEY, { cli: "hxaioa plugin ls | run <插件> <动作> ['{...}']", http: "POST /api/v1/plugin-actions/{id}/{action}" }, { issue: "#1170", since: "0.9.30" }),
   patrol("todos", "列本群待办", KEY, { cli: "hxaioa todos [-c 群] [--all]", http: "GET /api/v1/chats/{channel}/todos", web: true }),
   patrol("typing", '告诉群里 "正在输入"', KEY, { cli: "hxaioa typing [-c 群]", http: "POST /api/v1/chats/{channel}/typing" }),
   patrol("recall", "撤回一条消息", KEY, { cli: "hxaioa recall <seq>", http: "DELETE /api/v1/events/seq/{seq}?mode=recall", web: true }),

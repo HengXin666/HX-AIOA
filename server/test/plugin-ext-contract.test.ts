@@ -17,7 +17,7 @@ const field = (point: string, i = -1) => pipeFields(point as Point).at(i)!;
 function defaults(point: string): Record<string, unknown> {
   if (cardOf(point as Point) === "pipeline") return { writes: [field(point)] };
   if (point === "commands") return { title: "t", run: { send: "x" } };
-  if (point === "settings") return { title: "t" };
+  if (point === "settings" || point === "actions") return { title: "t" };
   // 挂载 (#214) 要指向本插件声明的界面, 见 manifest 里补的 views
   if (point === "mounts") return { slot: "app.page", title: "t" };
   return {};
@@ -52,7 +52,7 @@ function setup(point: Point, defaults?: string[]) {
 const ids = (k: InstanceType<typeof PluginKernel>, u: string, p: Point) => k.contributions(u, p).map((e) => e.plugin).sort();
 
 // 写死的清单: 协议里新加扩展点而这里没补, 下面这条就失败
-const POINTS: Point[] = ["commands", "widgets", "settings", "collections", "push.route", "message.beforeSend", "core.theme.base", "core.chat.renderer", "core.push.transport", "views", "mounts"];
+const POINTS: Point[] = ["commands", "widgets", "settings", "collections", "push.route", "message.beforeSend", "core.theme.base", "core.chat.renderer", "core.push.transport", "views", "mounts", "actions"];
 
 test("契约表覆盖全部扩展点: 新加扩展点必须在这里补测试", () => {
   assert.deepEqual(Object.keys(EXT_POINTS).sort(), [...POINTS].sort());

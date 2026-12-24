@@ -10,6 +10,7 @@ import { TIMER_TODO, TODO_AT } from "./todo-remind";
 import { TodoStore, normTodo, todoGuard, todosIn } from "./todos";
 import { todoShareWrite } from "./todo-share";
 import { actFlow, renderFlow } from "./todo-flow";
+import { TODO_ACTIONS } from "./todo-actions";
 import type { TodoSvc } from "./todo-svc";
 
 /**
@@ -61,6 +62,8 @@ export const todoPlugin = defineServerPlugin({
   },
   // 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图
   views: { [TODO_FLOW_VIEW]: { render: (svc, uid) => renderFlow(svc, uid), act: (svc, uid, call, args, ctx) => actFlow(svc, uid, call, args, ctx) } },
+  // 通用动作 (#1170): 列, 加, 改待办; Agent 经 hxaioa plugin, 外部接入经 MCP
+  actions: TODO_ACTIONS,
   changed: (svc) => svc.remind.kick(),
   routes: () => [...TODO_ROUTES.map((r) => ({ ...r, gate: "none" as const })), ...EXT_ROUTES],
 });
