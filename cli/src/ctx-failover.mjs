@@ -109,7 +109,7 @@ export async function dispatchWithFailover(p, origin, { send, confirm = 0, log =
       if (!cause) throw e;
       trail.push(`${nameOf(agent)}: ${CAUSES[cause]} (${e.message})`);
     }
-    const c = r && confirm > 0 ? await confirmed(p, r.body, r.res.grant, confirm, since) : { ok: true };
+    const c = r && confirm > 0 && !r.res.reused ? await confirmed(p, r.body, r.res.grant, confirm, since) : { ok: true };
     if (!c.ok) {
       cause = "unconfirmed";
       trail.push(`${nameOf(agent)}: ${CAUSES.unconfirmed} (${c.op ? `服务端: ${c.op.text || c.op.reason}` : `${confirm} 秒内没报到`})`);

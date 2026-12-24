@@ -7,6 +7,7 @@ import { bareId } from "../cloud-agent/render";
 import { placePatch } from "../cloud-agent/workspace";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, recycle } from "./quota-out";
+import { reuseBridge, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -189,6 +190,7 @@ export const agentsCore =
       (await svc.list()).map(async (gw) => {
         try {
           const r = await gatewayRows(svc, gw, group, platform);
+          withBridges(core, grant.uid, r.rows);
           groups.push(...r.groups);
           if (!quota && !full) return (markRows(grant.uid, r.rows, new Map()), r.rows);
           const accounts = [...new Set(r.rows.flatMap((a) => (a.accountId ? [a.accountId] : [])))];
@@ -447,6 +449,9 @@ export const bridgeCore =
     await mineOf(svc, req.gateway);
     const pending = unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
+    // #1251: 已接入且空闲的直接改到新议题, 不移组改名, 不铸新令牌
+    const reused = reuseBridge(core, grant.uid, req);
+    if (reused) return reused;
     const before = await svc.agent(req.gateway, req.agentId);
     const accountId = before.accountId || undefined;
     // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去, 不留半成品
