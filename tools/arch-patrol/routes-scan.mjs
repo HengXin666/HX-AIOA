@@ -13,9 +13,21 @@ export function filesUnder(repo, dir, exts) {
 
 const CONST_RE = /(?:export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[^=]+)?=\s*(`[^`]*`|"[^"\n]*"|'[^'\n]*'|[A-Z_][A-Z0-9_]*\s*\+\s*"[^"\n]*")\s*(?:as const)?\s*;?/g;
 
-export function collectConsts(repo, paths) {
+// 从生成的路径常量 (cli/src/paths.gen.mjs, gen:paths) 引入时的别名: import { A as B, C } from "./paths.gen.mjs"
+const GEN_IMPORT_RE = /import\s*\{([^}]*)\}\s*from\s*["'][^"']*paths\.gen\.mjs["']/g;
+
+export function collectConsts(repo, paths, genAliases = true) {
   const raw = {};
-  for (const p of paths) for (const m of repo.read(p).matchAll(CONST_RE)) if (!(m[1] in raw)) raw[m[1]] = m[2];
+  for (const p of paths) {
+    const t = repo.read(p);
+    for (const m of t.matchAll(CONST_RE)) if (!(m[1] in raw)) raw[m[1]] = m[2];
+    if (genAliases) for (const m of t.matchAll(GEN_IMPORT_RE)) {
+      for (const part of m[1].split(",")) {
+        const [from, as] = part.trim().split(/\s+as\s+/);
+        if (as && !(as in raw)) raw[as] = from;
+      }
+    }
+  }
   return raw;
 }
 
@@ -158,13 +170,18 @@ export function docCallerPaths(repo, docs) {
 }
 
 const KT_CONST = /(?:const\s+)?val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*=\s*"([^"$]*)"/g;
-const ktConsts = (t) => Object.fromEntries([...t.matchAll(KT_CONST)].map((m) => [m[1], m[2]]));
+// 引生成常量 (gen:paths 的 proto/ApiPaths.kt): const val X = ApiPaths.Y
+const KT_GEN_ALIAS = /const\s+val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*=\s*ApiPaths\.([A-Z][A-Z0-9_]*)/g;
+let API_PATHS_KT = {};
+const ktConsts = (t) => ({ ...Object.fromEntries([...t.matchAll(KT_CONST)].map((m) => [m[1], m[2]])), ...Object.fromEntries([...t.matchAll(KT_GEN_ALIAS)].filter((m) => Object.hasOwn(API_PATHS_KT, m[2])).map((m) => [m[1], API_PATHS_KT[m[2]]])) });
 
 /** 安卓调用方: const 表 + listOf(A, b, "c") 这类段拼接 + "…api/v1…" 字面量 + 常量名引用。 */
 export function androidCallerPaths(repo) {
   const kt = filesUnder(repo, "client/android", [".kt"]).filter((f) => !f.includes("/test/") && !f.includes("desktopTest") && !f.includes("androidTest"));
+  const gen = kt.find((f) => f.endsWith("/proto/ApiPaths.kt"));
+  API_PATHS_KT = gen ? Object.fromEntries([...repo.read(gen).matchAll(KT_CONST)].map((m) => [m[1], m[2]])) : {};
   const ktv = {};
-  for (const p of kt) for (const m of repo.read(p).matchAll(KT_CONST)) if (!Object.hasOwn(ktv, m[1])) ktv[m[1]] = m[2];
+  for (const p of kt) for (const [k, v] of Object.entries(ktConsts(repo.read(p)))) if (!Object.hasOwn(ktv, k)) ktv[k] = v;
   const CONSTS_KT = ktConsts(repo.read("client/android/app/src/main/java/com/hengxin/aioa/Constants.kt"));
   const out = new Map();
   let FILE_KT = {};
@@ -177,7 +194,8 @@ export function androidCallerPaths(repo) {
     if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(n) && Object.hasOwn(local, n)) return local[n];
     return "{x}";
   };
-  for (const rel of kt) {
+  // 生成的 ApiPaths.kt 只是常量表, 不是调用方
+  for (const rel of kt.filter((f) => f !== gen)) {
     const t = repo.read(rel);
     FILE_KT = ktConsts(t);
     local = { ...ktv, ...FILE_KT };
@@ -220,7 +238,7 @@ export function collect(repo) {
   const docs = [...filesUnder(repo, "skills", [".md"]), ...filesUnder(repo, "plugins", [".md", ".json"]), "docs/agent-guide.md", ...filesUnder(repo, "server/src/prompts", [".md"])];
   const CALL = {
     web: tsCallerPaths(repo, web, VAL),
-    cli: tsCallerPaths(repo, cli, cliConsts),
+    cli: tsCallerPaths(repo, cli.filter((f) => !/\.gen\.mjs$/.test(f)), cliConsts),
     tools: tsCallerPaths(repo, tools, toolConsts),
     "agent-doc": docCallerPaths(repo, docs),
     android: androidCallerPaths(repo),

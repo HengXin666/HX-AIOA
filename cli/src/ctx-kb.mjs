@@ -1,9 +1,10 @@
 // hxaioa ctx kb (#953): 工作区知识库检索 (服务端切点 ws.knowledge.search), 用外接令牌; 回复里按 [kb:来源:引用] 写出处
 import { ApiError, call } from "./http.mjs";
 import { PATH_CTX } from "./ctx-listen.mjs";
+import { PATH_CTX_KB as PATH_KB } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/kb.ts PATH_CTX_KB / KB_Q / kbCite
-export const PATH_KB = `${PATH_CTX}/kb`;
+export { PATH_KB };
 const HINT = '用法: hxaioa ctx kb "<问句>" [--source topic,handoff,pick] [--limit n] [--json]';
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 export const kbCite = (h) => `[kb:${h.source}:${h.ref}]`;

@@ -2,12 +2,13 @@ package com.hengxin.aioa.data
 
 import android.content.Context
 import com.hengxin.aioa.net.ApiCache
+import com.hengxin.aioa.proto.ApiPaths
 import java.io.File
 
 /** 头像的磁盘缓存 (按内容哈希命名, 永不变): 界面进程与 :link 进程共用一个目录, 本地没有才下载一次。 */
 object AvatarFiles {
     private const val DIR = "avatars"
-    const val PATH = "api/v1/avatars"
+    const val PATH = ApiPaths.PATH_AVATARS
 
     fun dir(context: Context): File = File(context.filesDir, DIR)
 

@@ -4,6 +4,7 @@ import android.content.Context
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
+import com.hengxin.aioa.proto.ApiPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -100,8 +101,8 @@ class RoomApi(private val context: Context) {
         private const val DELETE = "DELETE"
         private const val MEMBERS = "members"
         private const val INVITES = "invites"
-        private const val JOIN = "api/v1/rooms/join"
-        private const val USERS = "api/v1/users"
+        private const val JOIN = ApiPaths.PATH_ROOM_JOIN
+        private const val USERS = ApiPaths.PATH_USERS
         private const val ROOMS = "rooms"
         private const val ROOMS_KEY = "channels"
         private const val FAILED = "操作失败"

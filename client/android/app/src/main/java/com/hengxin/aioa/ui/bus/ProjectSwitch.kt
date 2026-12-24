@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.KitSegment
 import com.hengxin.hxui.KitTab
@@ -46,7 +47,7 @@ import org.json.JSONObject
 
 private val TAB_PAD = 20.dp
 private const val PLUGIN_ICON = "puzzle"
-private const val NOTIFY_PATH = "api/v1/me/notify"
+private const val NOTIFY_PATH = ApiPaths.PATH_ME_NOTIFY
 private const val PUT = "PUT"
 const val PROJECT_SETTINGS_TITLE = "项目设置"
 

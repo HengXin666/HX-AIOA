@@ -34,7 +34,7 @@ class FaceAsk(private val max: Int = MAX) {
 
     companion object {
         const val MAX = 100
-        const val PATH = "api/v1/users/faces"
+        const val PATH = ApiPaths.PATH_USER_FACES
         const val QUERY = "ids"
         const val USER = "user:"
 

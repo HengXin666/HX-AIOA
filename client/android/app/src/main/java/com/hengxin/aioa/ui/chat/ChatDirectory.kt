@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KIT_SAVE_FAILED
 import com.hengxin.hxui.kitToast
 import android.content.Context
@@ -324,8 +325,8 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         JSONObject().put("reads", JSONArray(reads)).apply { name?.trim()?.takeIf { it.isNotEmpty() }?.let { put("name", it) } }
 
     private companion object {
-        const val CHATS = "api/v1/chats"
-        const val FAVORITES = "api/v1/favorites"
+        const val CHATS = ApiPaths.PATH_CHATS
+        const val FAVORITES = ApiPaths.PATH_FAVORITES
         const val AGENTS = "agents"
         const val MESSAGES = "messages"
         const val CACHE_CHATS = "chats"

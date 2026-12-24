@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitMenuItem
 import com.hengxin.hxui.KitMenuBox
 import android.content.Context
@@ -38,9 +39,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal const val PATH_SOURCES = "api/v1/plugin-sources"
-internal const val PATH_IMPORTS = "api/v1/plugin-imports"
-private const val PATH_REFRESH = "api/v1/plugin-sources-refresh"
+internal const val PATH_SOURCES = ApiPaths.PATH_PLUGIN_SOURCES
+internal const val PATH_IMPORTS = ApiPaths.PATH_PLUGIN_IMPORTS
+private const val PATH_REFRESH = ApiPaths.PATH_PLUGIN_SOURCES_REFRESH
 private const val BODY_SP = 13
 private const val REMOVE = "移除"
 

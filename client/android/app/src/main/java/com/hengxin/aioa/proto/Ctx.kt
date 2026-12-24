@@ -19,8 +19,8 @@ object Ctx {
     const val SETTING_ISSUER_PREFIX = CtxKeys.SETTING_ISSUER_PREFIX
     const val QUOTE_CHARS = 20
 
-    const val PATH_GRANTS = "api/v1/ctx-grants"
-    const val PATH_FILTERS = "api/v1/ctx-filters"
+    const val PATH_GRANTS = ApiPaths.PATH_CTX_GRANTS
+    const val PATH_FILTERS = ApiPaths.PATH_CTX_FILTERS
     const val SEG_GRANTS = "ctx-grants"
     const val SEG_FILTERS = "ctx-filters"
     // 群成员看本群在读的外接机器人: api/v1/chats/{channel}/ctx

@@ -1,10 +1,11 @@
 // hxaioa ctx register | handoff (#877): 带 register 权限的令牌给云 Agent 自助接入 (服务端切点 agent.register.*), 交接包读写 (agent.handoff.*)
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { ApiError, call } from "./http.mjs";
+import { PATH_CTX_REGISTER as PATH_REGISTER, PATH_CTX_HANDOFF as PATH_HANDOFF } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/agent-handoff.ts PATH_CTX_REGISTER / PATH_CTX_HANDOFF / HANDOFF_PARTS / HANDOFF_PART_LABEL
-export const PATH_REGISTER = `${PATH_CTX}/register`;
-export const PATH_HANDOFF = `${PATH_CTX}/handoff`;
+export { PATH_REGISTER };
+export { PATH_HANDOFF };
 const PARTS = [
   ["progress", "当前进度"],
   ["conclusions", "关键结论"],

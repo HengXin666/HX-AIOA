@@ -10,7 +10,7 @@ data class RoomDispatchStats(val since: Long, val now: Long, val windowMs: Long,
 
 object DispatchStats {
     // 同协议 PATH_DISPATCH_STATS (相对服务端根)
-    const val PATH = "api/v1/dispatch/stats"
+    const val PATH = ApiPaths.PATH_DISPATCH_STATS
     const val TITLE = "调度统计"
     const val EMPTY = "近 3 天群里没有 @ 网关 Agent 派的活。"
     const val ROOM = "群"

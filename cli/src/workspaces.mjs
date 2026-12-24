@@ -1,7 +1,7 @@
 import { ApiError } from "./http.mjs";
+import { PATH_CTX_WORKSPACES as PATH_WS } from "./paths.gen.mjs";
 
 // hxaioa workspaces (#749): 外接令牌能用的工作区, 同一仓库在几台机器上的合成一项, 服务端按主人设的机器顺序与在线挑好该连哪台
-const PATH_WS = "/api/v1/ctx/workspaces";
 const NO_PROMPT = "这一项没有连接提示词: 名字不对, 这把令牌接入时没开工作区, 或那台机器现在连不上";
 
 // 老服务端原样回 hxoad 的远端地址, https://user:token@ 里的凭据不往外打

@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import android.content.Context
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -34,7 +35,7 @@ class TodoExtApi(private val context: Context) {
     private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching { block() } }
 
     companion object {
-        private const val CHATS = "api/v1/chats"
+        private const val CHATS = ApiPaths.PATH_CHATS
         private const val EXT = "todos-ext"
         private const val GET = "GET"
         private const val POST = "POST"
