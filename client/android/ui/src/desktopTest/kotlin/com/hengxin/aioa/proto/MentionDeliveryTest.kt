@@ -22,12 +22,11 @@ class MentionDeliveryTest {
         assertEquals("Hark 2", items[0].name)
     }
 
-    @Test fun 等它来取才再问_问满就停() {
-        val w = listOf(MentionDelivery("ctx:a", "a", MentionState.WAITING))
-        assertTrue(MentionDeliveries.again(w, 1))
-        assertEquals(false, MentionDeliveries.again(w, MentionDeliveries.POLL_MAX))
-        assertEquals(false, MentionDeliveries.again(listOf(MentionDelivery("ctx:a", "a", MentionState.DELIVERED)), 0))
-        assertTrue(MentionDeliveries.again(listOf(MentionDelivery("ctx:a", "a", MentionState.FORWARDED)), 0), "已转发等回复也再问 (#672)")
+    @Test fun 还会变的只有等它来取与已转发() {
+        assertTrue(MentionDeliveries.pending(MentionDelivery("ctx:a", "a", MentionState.WAITING)))
+        assertTrue(MentionDeliveries.pending(MentionDelivery("ctx:a", "a", MentionState.FORWARDED)), "已转发等回复也会变 (#672)")
+        assertEquals(false, MentionDeliveries.pending(MentionDelivery("ctx:a", "a", MentionState.DELIVERED)))
+        assertTrue("d.state === \"waiting\" || d.state === \"forwarded\"" in proto, "同协议 mentionPending")
     }
 
     @Test fun 成员栏状态_没接入优先() {

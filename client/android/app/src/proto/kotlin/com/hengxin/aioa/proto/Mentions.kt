@@ -38,9 +38,6 @@ enum class RailState(val label: String) { NOT_JOINED("未接入"), BUSY(CtxWork.
 
 object MentionDeliveries {
     const val SEG = "mentions"
-    // 等它来取时隔多久再问一次, 最多问几次 (同 Web MentionDelivery.tsx)
-    const val POLL_MS = 4000L
-    const val POLL_MAX = 8
     const val CTX_PREFIX = "ctx:"
     const val OPEN_FULL = "打开完整对话"
     // 临时对话没嵌对话时的一句说明, 同协议 AGENT_CHAT_NOTE / agentChatNote: 送达失败时不写 (空串), 先照失败原因处理
@@ -71,19 +68,37 @@ object MentionDeliveries {
 
     fun parse(o: JSONObject): List<MentionDelivery> {
         val a = o.optJSONArray("items") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { i ->
-            val x = a.optJSONObject(i) ?: return@mapNotNull null
-            val state = MentionState.entries.firstOrNull { it.wire == x.optString("state") } ?: return@mapNotNull null
-            val id = x.optString("id").ifEmpty { return@mapNotNull null }
-            MentionDelivery(id, x.optString("name").ifEmpty { id }, state, x.optString("reason").ifEmpty { null })
-        }
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::item) }
+    }
+
+    /** 一项投递状态; mention_status 帧 (#1169) 的 item 同形。 */
+    fun item(x: JSONObject): MentionDelivery? {
+        val state = MentionState.entries.firstOrNull { it.wire == x.optString("state") } ?: return null
+        val id = x.optString("id").ifEmpty { return null }
+        return MentionDelivery(id, x.optString("name").ifEmpty { id }, state, x.optString("reason").ifEmpty { null })
     }
 
     /** 消息上 @ 到的外接 Agent (ctx:<id>) 与定时巡群 (agent:<keyId>, #752); 自己发的有这些才查投递状态。 */
     fun tracked(mentions: List<String>): List<String> = mentions.filter { it.startsWith(CTX_PREFIX) || it.startsWith(Mentions.AGENT_PREFIX) }
 
-    /** 还有会变的 (等它来取 / 已转发, 同协议 mentionPending), 且没问满次数时再问。 */
-    fun again(items: List<MentionDelivery>, asked: Int): Boolean = asked < POLL_MAX && items.any { it.state == MentionState.WAITING || it.state == MentionState.FORWARDED }
+    /** 还会变的 (等它来取 / 已转发, 同协议 mentionPending): 变了服务端推 mention_status (#1169), 端上不再定时问。 */
+    fun pending(d: MentionDelivery): Boolean = d.state == MentionState.WAITING || d.state == MentionState.FORWARDED
+
+    /** items 为 null 是还没读到; refetch 为要不要再取一次。 */
+    data class Push(val items: List<MentionDelivery>?, val refetch: Boolean)
+
+    /** 收到 mention_status (同 Web useMentionDeliveries): 本条的直接替换; 同一 Agent 更晚那条变了 (送达游标前移, 一回合一起落定) 而本条还在等, 重取一次。 */
+    fun onPush(items: List<MentionDelivery>?, seq: Long, at: Long, item: MentionDelivery): Push {
+        val had = items?.firstOrNull { it.id == item.id }
+        val next = if (at == seq) items?.map { if (it.id == item.id) item else it } else items
+        return Push(next, at > seq && had != null && pending(had))
+    }
+
+    /** 长连接重连后 (断线期间的帧收不到): 没读到过或还有在等的才补取一次。 */
+    fun onReconnect(items: List<MentionDelivery>?): Boolean = items == null || items.any(::pending)
+
+    /** 取的途中推来的更新盖在读到的上面 (读到的可能早于推送)。 */
+    fun merge(read: List<MentionDelivery>, pushed: Map<String, MentionDelivery>): List<MentionDelivery> = read.map { pushed[it.id] ?: it }
 
     /** 成员栏的状态 (#861): 判定是 GatewayOnline (同协议 ctxOnlineOf), 这里只换成枚举。 */
     fun rail(joined: Boolean, o: CtxOnline): RailState = when {

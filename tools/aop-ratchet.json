@@ -551,6 +551,7 @@
     "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/DispatchStatsSheet.kt": "写死: 打开与回前台读一次 GET /dispatch/stats, 在跑按已有 presence 推送本地刷新, 不发请求; 口径在服务端切点 dispatch.stats.read",
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/cloudagent/DispatchStatsView.kt": "写死: 只把结果画成表, 无状态",
     "server/src/ctx/mention-status.ts": "agent.mention.status",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/PushFrames.kt": "写死: 安卓推送代替轮询的帧名与重取判定 (#1197), 同 Web push-sync, 只决定何时重读, 本身没有用户可见或插件可改的行为",
     "client/web/src/core/push-sync.ts": "写死: 推送代替轮询的订阅小工具 (#1169), 只把对上的帧与长连接重连接到调用方自己的读取, 本身没有用户可见或插件可改的行为",
     "server/src/aop/run.ts": "写死: 切面运行时 aop.run 本身 (#1168, aop.md 第 3 节), 只按登记表组链, 跑链与降级, 不含业务行为; 各切点的默认实现仍是调用方给的 core:",
     "server/src/aop/chain.ts": "写死: aop.run 组链 (#1168, aop.md 第 3.3 / 3.5 节), 只按主体, reach 与 before / after 排切面, 不含业务行为",

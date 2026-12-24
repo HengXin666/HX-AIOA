@@ -128,6 +128,14 @@ sealed interface ServerFrame {
     data class ProbeUpdate(val status: ProbeStatus) : ServerFrame
     /** 某条提示词被改或恢复默认 (#313), 只有主账号的提示词页用。 */
     data class Prompts(val item: PromptItem) : ServerFrame
+    /** 自己发的 @ 投递状态变了 (#1169), item 与 GET chats/{ch}/mentions/{seq} 的一项同形。 */
+    data class MentionStatus(val channel: String, val seq: Long, val item: MentionDelivery) : ServerFrame
+    /** 外接令牌的接入链接第一次被读取 (#1169), 推给颁发人。 */
+    data class CtxGrantOpened(val id: String) : ServerFrame
+    /** 某个 hxoad 连接的工作区心跳变了或重新上线 (#1169), conn 是不透明的连接 id, 端上按本群映射判断要不要重取。 */
+    data class WorkspaceUpdate(val conn: String) : ServerFrame
+    /** 云 Agent 网关回调到达 (#1169), 推给该接入的主人。 */
+    data class CaReply(val gateway: String, val messageId: String, val status: String) : ServerFrame
 }
 
 data class MetricPoint(val ts: Long, val values: Map<String, Double>)
@@ -223,6 +231,10 @@ object Frames {
             "probe_update_status" -> ProbeStatusDecode.decode(o)?.let { ServerFrame.ProbeUpdate(it) }
             Reactions.FRAME -> Reactions.frame(o)?.let { ServerFrame.Reacted(it) }
             "prompts" -> o.optJSONObject("item")?.let(PromptsDecode::item)?.let { ServerFrame.Prompts(it) }
+            PushFrames.MENTION_STATUS -> o.optJSONObject("item")?.let(MentionDeliveries::item)?.let { ServerFrame.MentionStatus(o.optString(KEY_CHANNEL), o.optLong(KEY_SEQ), it) }
+            PushFrames.CTX_GRANT -> ServerFrame.CtxGrantOpened(o.optString("id"))
+            PushFrames.WORKSPACE_UPDATE -> ServerFrame.WorkspaceUpdate(o.optString("conn"))
+            PushFrames.CA_REPLY -> ServerFrame.CaReply(o.optString("gateway"), o.optString("messageId"), o.optString("status"))
             // 终端文件侧栏 (#206): fs_res / fs_data / fs_ack / fs_done / fs_cancel 原样交给 TermFs; dk_* 交给 TermDocker
             else -> when {
                 !o.has(KEY_SID) -> null
