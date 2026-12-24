@@ -1,4 +1,4 @@
-import type { ViewRow } from "@hx-aioa/protocol";
+import { isInAppHref, type ViewRow } from "@hx-aioa/protocol";
 import { Sparkline } from "@hx/ui/data";
 import { Switch } from "@hx/ui/ui/switch";
 import { useContext, useEffect, useState } from "react";
@@ -48,7 +48,7 @@ function Open({ r }: { r: ViewRow }) {
       {!!r.links?.length && (
         <KitRowGroup empty={false}>
           {r.links.map((l, i) => (
-            <KitRow key={`${l.url}-${i}`} size="sm" title={l.label} href={l.url} external />
+            <KitRow key={`${l.url}-${i}`} size="sm" title={l.label} href={l.url} external={!isInAppHref(l.url)} />
           ))}
         </KitRowGroup>
       )}
