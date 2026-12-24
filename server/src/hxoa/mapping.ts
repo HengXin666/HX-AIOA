@@ -17,6 +17,8 @@ export class MappingStore {
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_mapping (skey TEXT PRIMARY KEY, u TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_links (grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, ws TEXT NOT NULL, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, conn, tok)) WITHOUT ROWID");
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_links_tok ON hxoa_links (conn, tok)");
+    // 删账号时 owned / purge 按 u 查删 (#1321): 不再每次整表扫; 关联一天只新写十几条
+    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_links_u ON hxoa_links (u)");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_unrevoked (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_session (grant TEXT NOT NULL, gen INTEGER NOT NULL, body TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, gen)) WITHOUT ROWID");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_flag (k TEXT PRIMARY KEY) WITHOUT ROWID");

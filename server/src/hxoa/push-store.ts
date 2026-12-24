@@ -19,6 +19,8 @@ export class PushStore {
     );
     // 截断与分页都按 (conn, id) 走, 不再把这条接入的事件全读出来排序 (#1174)
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_push_audit_conn ON hxoa_push_audit (conn, id)");
+    // 删账号按 u 删 (#1321): 没索引时每删一个账号整表扫一遍 (线上千把行); 每条事件多写 1 行索引, 一天约两百条
+    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_push_audit_u ON hxoa_push_audit (u)");
     ensureColumns(sql, "hxoa_push", [["ov", "INTEGER NOT NULL DEFAULT 0"]]);
   }
 
