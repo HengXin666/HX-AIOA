@@ -501,6 +501,7 @@
     "server/src/gh/view.ts": "hengxin666.gh.view",
     "server/src/github/view.ts": "hengxin666.github.view",
     "server/src/github/trend-view.ts": "hengxin666.github.view",
+    "server/src/github/footprint-view.ts": "hengxin666.github.view",
     "server/src/github/heat-view.ts": "hengxin666.github.view",
     "server/src/bgm/episodes.ts": "hengxin666.bgm.episodes",
     "server/src/bgm/browse.ts": "hengxin666.bgm.view",
