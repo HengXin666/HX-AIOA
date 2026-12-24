@@ -1,4 +1,4 @@
-import { cloudQuotaOf, type CloudAccount, type CloudAccountQuota, type CloudAgentGroup } from "@hx-aioa/protocol";
+import { cloudQuotaOf, type CloudAccount, type CloudAccountQuota, type CloudAgentGroup, type DispatchFailKind } from "@hx-aioa/protocol";
 import { Copy, Dices, FolderInput, FolderPlus, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
 import { copyText, type KitMenuItem } from "../kit/KitMenu";
 import { AVATARS, AccountAvatar, type AvatarMood, setAvatarIndex } from "./Avatar";
@@ -10,6 +10,8 @@ import { TXT_CA_MOVE, TXT_CA_NEW_GROUP, TXT_CA_RENAME } from "./constants";
 import { groupPathName, leafGroups } from "../../core/cloud-agent";
 
 export type AccountActions = {
+  // 拒接过的账号 (#1294, 账号 id → 类别): 行上标出来
+  refused?: ReadonlyMap<string, DispatchFailKind>;
   open: (a: CloudAccount) => void;
   rename: (a: CloudAccount) => void;
   move: (a: CloudAccount, groupId: string) => void;

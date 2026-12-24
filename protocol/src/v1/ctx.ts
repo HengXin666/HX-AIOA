@@ -204,13 +204,13 @@ export type CtxQuotaMeter = { label: string; used: number; limit: number; unit: 
  * 颁发人网关里一个可调度的云 Agent; group / groupId 是网关侧栏的分组; busy: 网关快照报忙 (只在网关桌面界面开着时有), 或经本服务发给它的活还在跑 (busySource 说是哪个);
  * quotaLeft 是账号最紧一项剩余 %, quotaFull 是每项都没用, quotaMeters 是各项已用 / 总量 (要 ?quota=1, 网关一次 GET /quota 全取)。
  */
-export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run" | "bridge"; activity?: string; bridge?: CtxAgentBridge; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string; attached?: boolean; quotaOut?: boolean; quotaResetAt?: number };
+export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run" | "bridge"; activity?: string; bridge?: CtxAgentBridge; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string; attached?: boolean; quotaOut?: boolean; quotaResetAt?: number; refused?: import("./dispatch-fail").CtxAgentRefused };
 // group: 分组名或 id; create 为真时没有这个名字的分组就新建
 export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean };
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
-// attached (#1158): 在 AIOA使用中 下 (已接入); pick / stats: ?pick=1 时给, 见 agent-pick.ts
+// attached (#1158): 在 AIOA使用中 下 (已接入); pick / stats: ?pick=1 时给, 见 agent-pick.ts; refused / fails (#1294): 拒接标记 (不进可派) 与四类累计次数, 见 dispatch-fail.ts
 // quotaOut / quotaResetAt (#1158 P3): 读数剩 0 或派活收到过 402 就是额度用完, 恢复时刻毫秒 (402 没带时先按 CTX_QUOTA_OUT_HOLD_MS 算); 见 server/src/ctx/quota-out.ts
-export type CtxAgents = { agents: CtxGatewayAgent[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
+export type CtxAgents = { agents: CtxGatewayAgent[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 // name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽 (复用已有令牌时不改, #1251); cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup
 export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; cid?: string };

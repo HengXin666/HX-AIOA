@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_UNGROUPED, type CloudAccount, type CloudAccountList, type CloudAccountQuota, type CloudAgentGroup, type CloudRun } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_UNGROUPED, DISPATCH_FAIL_LABEL, DISPATCH_REFUSED_MARK, DISPATCH_REFUSED_TAG, type CloudAccount, type CloudAccountList, type CloudAccountQuota, type CloudAgentGroup, type CloudRun } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-card";
 import { ChevronDown, ChevronRight, FolderInput, FolderPlus, MoreHorizontal, Pencil, Pin, Search, Trash2 } from "lucide-react";
@@ -51,6 +51,7 @@ function Row({
   const session = live?.sessionTitle || a.sessionTitle;
   const mood = quota?.error ? "error" : a.status === "offline" ? "offline" : working ? "working" : "idle";
   const groupName = groupPathName(groups, a.groupId);
+  const refused = act.refused?.get(a.id);
   // 悬停详情与菜单不同时出现: 任一菜单打开就收起详情
   const [peek, setPeek] = useState(false);
   const menu = useKitMenu("w-56");
@@ -74,6 +75,11 @@ function Row({
                     {a.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
                     <KitInlineEdit open="none" label="账号名" value={a.name || a.email} editing={act.renaming === `a:${a.id}`} onEditingChange={(on) => (on ? act.rename(a) : act.endRename())} onSave={(v) => act.saveName(a, v)} className="truncate" />
                     {a.platform && <span className="shrink-0 rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">{a.platform}</span>}
+                    {refused && (
+                      <span data-refused={refused} title={DISPATCH_FAIL_LABEL[refused]} className="shrink-0 rounded bg-destructive/10 px-1 text-[10px] font-medium text-destructive">
+                        {DISPATCH_REFUSED_TAG}
+                      </span>
+                    )}
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
                     {q && q.remaining < LOW_PCT && (
@@ -85,7 +91,9 @@ function Row({
                     {!working && a.lastActivityAt ? <span>{when(a.lastActivityAt)}</span> : null}
                   </span>
                 </span>
-                {working ? (
+                {refused && !working ? (
+                  <span className="truncate text-xs text-destructive">{`${DISPATCH_REFUSED_MARK} · ${DISPATCH_FAIL_LABEL[refused]}`}</span>
+                ) : working ? (
                   <span className="truncate text-xs font-medium text-info animate-pulse">{activity}</span>
                 ) : (
                   <span className="truncate text-xs text-muted-foreground">

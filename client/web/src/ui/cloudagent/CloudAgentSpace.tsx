@@ -1,7 +1,7 @@
-import { CLOUD_AGENT_PLUGIN, DISPATCH_STATS_TITLE, RECEIPT_STATS_TITLE, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, DISPATCH_FAILS_TITLE, DISPATCH_STATS_TITLE, RECEIPT_STATS_TITLE, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { BellRing, ChartColumn, Plus, RefreshCw, Settings2 } from "lucide-react";
+import { BellRing, ChartColumn, Plus, RefreshCw, Settings2, UserX } from "lucide-react";
 import { AgentIcon } from "../kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { caEvents } from "./liveSync";
@@ -18,6 +18,7 @@ import { KitNameDialog, KitOverlay } from "../kit";
 import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_NEW_GROUP, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { DispatchStatsDialog } from "./DispatchStats";
+import { DispatchFailsDialog, refusedAccounts, useDispatchFails } from "./DispatchFails";
 import { ReceiptStatsDialog } from "./ReceiptStats";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
@@ -57,6 +58,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
   const [stats, setStats] = useState(false);
+  const [failsOpen, setFailsOpen] = useState(false);
+  const fails = useDispatchFails();
   const [receipts, setReceipts] = useState(false);
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -218,6 +221,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     }
   };
   const act: AccountActions = {
+    refused: refusedAccounts(fails.data),
     open: (a) => pick(a.id),
     refreshQuota: (a) => (loadQuota(a.id), kitToast.success(`正在刷新 ${a.name || a.email} 的额度`)),
     rotateIp: (a) => void rotateIp(a),
@@ -257,6 +261,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       <Button size="sm" variant="ghost" onClick={() => setStats(true)}>
         <ChartColumn />
         {DISPATCH_STATS_TITLE}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => setFailsOpen(true)}>
+        <UserX />
+        {DISPATCH_FAILS_TITLE}
       </Button>
       <Button size="sm" variant="ghost" onClick={() => setReceipts(true)}>
         <BellRing />
@@ -382,6 +390,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         </CaBoundary>
       )}
       <DispatchStatsDialog open={stats} onClose={() => setStats(false)} />
+      <DispatchFailsDialog open={failsOpen} onClose={() => setFailsOpen(false)} s={fails} />
       <ReceiptStatsDialog open={receipts} onClose={() => setReceipts(false)} />
       {!wide && (
         <KitOverlay open={info && Boolean(account)} onClose={() => setInfo(false)} kind="drawer" size="sm" title="账号信息" bodyClass="-mx-4">

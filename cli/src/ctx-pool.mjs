@@ -7,6 +7,10 @@ const LABEL = { pending: "待报到", working: "进行中", idle: "空闲", time
 const WORKING = ["working", "pending"];
 const STUCK = ["timeout", "error"];
 const FRESH_MAX = 5;
+// 来源 protocol/src/v1/dispatch-fail.ts (#1294): 派活没接成四类, 拒接类标出来不再派
+const FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
+const REFUSED_MARK = "已拒接 · 不再派";
+const SAID_CLIP = 40;
 const out = (s) => process.stdout.write(`${s}\n`);
 const idOf = (a) => `${a.gateway}/${a.agentId}`;
 const where = (b) => (b.topic ? `议题 #${b.topic}` : `群 ${b.room} 待命`);
@@ -14,11 +18,12 @@ const where = (b) => (b.topic ? `议题 #${b.topic}` : `群 ${b.room} 待命`);
 /** 一行: 名字 | 议题 | 状态与在做什么 | 额度。 */
 export function poolLine(a) {
   const b = a.bridge;
+  if (a.refused) return `${b?.name ?? a.name} (${idOf(a)}) | ${FAIL_LABEL[a.refused.kind] ?? a.refused.kind} | ${REFUSED_MARK}: "${a.refused.said.slice(0, SAID_CLIP)}" |${quotaText(a) || " 额度未知"}`;
   const doing = b ? `${LABEL[b.state] ?? b.state}${b.reason ? `: ${b.reason}` : a.activity ? `: ${a.activity}` : ""}` : a.busy ? `忙${a.activity ? `: ${a.activity}` : ""}` : "空闲";
   return `${b?.name ?? a.name} (${idOf(a)}) | ${b ? where(b) : "未接入"} | ${doing} |${quotaText(a) || " 额度未知"}`;
 }
 
-/** 分四段: 在干活, 可复用 (已接入空闲, 派活直接改议题), 未接入有额度 (前 5 个), 额度用完与卡住的; 首行总数。 */
+/** 分段: 在干活, 可复用 (已接入空闲, 派活直接改议题), 未接入有额度 (前 5 个), 额度用完与卡住的, 拒接过的 (#1294); 首行总数, 次行派活没接成四类次数。 */
 export function poolLines(r) {
   const s = r.stats ?? {};
   const pickable = new Set((r.pick ?? []).map(idOf));
@@ -26,11 +31,13 @@ export function poolLines(r) {
   const working = rows.filter((a) => WORKING.includes(a.bridge?.state) || (a.busy && !a.bridge));
   const reusable = (r.pick ?? []).filter((a) => a.bridge?.state === "idle" || (a.attached && !a.bridge));
   const fresh = (r.pick ?? []).filter((a) => !a.attached && !a.bridge);
-  const blocked = rows.filter((a) => !pickable.has(idOf(a)) && !working.includes(a) && (a.quotaOut || a.quotaLeft === 0 || STUCK.includes(a.bridge?.state)));
+  const refused = rows.filter((a) => a.refused && !working.includes(a));
+  const blocked = rows.filter((a) => !pickable.has(idOf(a)) && !working.includes(a) && !a.refused && (a.quotaOut || a.quotaLeft === 0 || STUCK.includes(a.bridge?.state)));
   const sec = (title, list, max = list.length) => [`${title} ${list.length}:`, ...list.slice(0, max).map((a) => `  ${poolLine(a)}`), ...(list.length > max ? [`  ... 另 ${list.length - max} 个 (hxaioa ctx agents --pick)`] : [])];
   const head = `共 ${s.total ?? rows.length} 个: 在干活 ${working.length}, 可复用 ${reusable.length}, 未接入有额度 ${fresh.filter((a) => (a.quotaLeft ?? 0) > 0).length}, 额度用完 ${s.quotaOut ?? 0}`;
   const next = reusable[0] ? `下一个派活会复用 ${reusable[0].bridge?.name ?? reusable[0].name} (hxaioa ctx dispatch auto)` : fresh[0] ? `没有可复用的, 下一个派活接新的 ${fresh[0].name}` : "没有可派的人";
-  return [head, ...sec("在干活", working), ...sec("可复用", reusable), ...sec("未接入可派", fresh, FRESH_MAX), ...(blocked.length ? sec("额度用完或卡住", blocked) : []), next].join("\n");
+  const fails = r.fails ? [`派活没接成: ${Object.entries(FAIL_LABEL).map(([k, v]) => `${v} ${r.fails[k] ?? 0}`).join(", ")}`] : [];
+  return [head, ...fails, ...sec("在干活", working), ...sec("可复用", reusable), ...sec("未接入可派", fresh, FRESH_MAX), ...(blocked.length ? sec("额度用完或卡住", blocked) : []), ...(refused.length ? sec("拒接过 (不再派)", refused) : []), next].join("\n");
 }
 
 export const POOL_SUB = {
