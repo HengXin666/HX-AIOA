@@ -56,7 +56,7 @@ const freeze = <T>(v: T): T => {
 export class CtxStore {
   private mem: Grants | null = null;
 
-  constructor(private readonly sql: SqlStorage) {
+  constructor(readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");

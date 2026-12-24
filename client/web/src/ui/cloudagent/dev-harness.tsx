@@ -115,6 +115,12 @@ const RUNS = [
   { messageId: "m7", accountId: "acc_2", projectId: "p_2", text: "写本周周报", at: NOW - 40 * MIN, status: "done", doneAt: NOW - 38 * MIN },
 ];
 
+const STATS = [
+  { room: "g1", name: "UI/UX产研大群", sent: 128, done: 109, failed: 6, timeout: 4, running: 3, queued: 1 },
+  { room: "g2", name: "后端群", sent: 57, done: 52, failed: 1, timeout: 2, running: 1, queued: 0 },
+  { room: "g3", name: "点子待办", sent: 9, done: 9, failed: 0, timeout: 0, running: 0, queued: 0 },
+];
+
 // 后台提醒开关 (#416): POST /notify 来回切
 const NOTIFY = { on: true };
 
@@ -123,6 +129,8 @@ function route(path: string, method: string, body?: unknown): unknown {
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
   // 有一台在线的 hxoa 接入, 浮窗才出 "工作区" 按钮
   if (path.includes("/hxoa")) return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };
+  // 调度统计 (#1159) 的假数据: 三个群, 一个有排队
+  if (path.endsWith("/dispatch/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, rooms: STATS };
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)
   if (p.includes("/accounts/acc_3/projects")) throw Object.assign(new Error("Hark API error 403"), { status: 403 });

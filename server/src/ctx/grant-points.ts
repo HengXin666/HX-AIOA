@@ -184,6 +184,8 @@ export type GrantPoints = {
   "todo.board.write": { in: { grant: CtxGrant; inputs: TodoInput[] }; out: { inputs: TodoInput[]; deny?: string } };
   // 外接令牌读 CF 计量 (#1106, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/cf.ts)
   "agent.cf.read": { in: { grant: CtxGrant; prev: boolean; now: number }; out: { report?: CtxCfReport; deny?: string } };
+  // 按群调度统计 (#1159, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/dispatch-stats.ts)
+  "dispatch.stats.read": { in: { uid: string; since: number; now: number }; out: DispatchStats };
 };
 export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;
