@@ -148,8 +148,8 @@ test("通知带 open: data.open 与 data.url = navHref; plugin 目标只能指�
   const p = payloadOf(env, 1);
   assert.deepEqual(p.open, data.open);
   assert.equal(p.url, data.url);
-  assert.deepEqual(JSON.parse(miPayload(env, "回复了")), { text: "回复了", open: data.open, url: data.url });
-  assert.equal(miPayload({ ...(env as object), data: { title: "x", severity: "info" } } as never, "纯文本"), "纯文本");
+  assert.deepEqual(JSON.parse(miPayload(data.open, "回复了")), { text: "回复了", open: data.open, url: data.url });
+  assert.equal(miPayload(undefined, "纯文本"), "纯文本");
   const ag = pushOf({ agent: "Codex", host: "h 1", sid: "s1", rid: "r", cwd: "/a/b", tool: { title: "跑命令", kind: "exec" } } as never);
   assert.deepEqual(ag.open, { to: "agent-gui", host: "h 1", session: "s1" });
   assert.equal(ag.url, "/#/agent/gui/h%201/s1");

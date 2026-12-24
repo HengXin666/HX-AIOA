@@ -33,7 +33,7 @@ import type { Env } from "./env";
 import { aop } from "./aop/run";
 import { groupContext, titleOf } from "./group";
 import type { MetricRouter } from "./metrics";
-import { hasFallback, sendFallback } from "./notify";
+import { hasFallback, messageNote, sendFallback, type PushNote } from "./notify";
 import { PUSH_CHANNELS, aggregateWindowSec, decide, type RuleSets } from "./rules/engine";
 import { inWindow } from "./rules/window";
 import type { SenderStore } from "./senders";
@@ -56,6 +56,7 @@ type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string;
 
 const FALLBACK: DeliveryChannel[] = ["mipush", "wxpusher", "webpush"];
 const VENDOR: DeliveryChannel[] = ["mipush", "wxpusher"];
+type PushJob = GrantPoints["push.deliver"]["in"];
 const ringing = (r: RouteInfo | undefined) => r !== undefined && (r.action === "alert" || r.action === "push");
 
 // 事件处理层: 补全信封 -> 去重覆盖 -> 根因与同类 -> 规则 -> 入库 -> 分发
@@ -243,28 +244,27 @@ export class Pipeline {
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));
     const urgent = missed.some((e) => e.route?.action === "alert");
-    const job = { uid: this.core?.()?.users.ownerId() ?? "", seq: last.seq, count: missed.length, title: PUSH_TITLE, body: titleOf(last), urgent, channels: [...channels] };
-    // 切点 push.deliver (#1168): core 是插件 core.push.transport 加内置通道
-    const deliver = async (x: typeof job): Promise<{ via: string[] }> => {
+    await this.push({ seq: last.seq, count: missed.length, title: PUSH_TITLE, body: titleOf(last), urgent, channels: [...channels] }, (x) => messageNote(last, x));
+  }
+
+  /**
+   * 所有离线推送的唯一出口 (#1194): 消息兜底与 Agent GUI 审批都经切点 push.deliver; core 先给被选为 core.push.transport 的插件,
+   * 送到了就不再走厂商通道 (浏览器的 Web Push 照发), 再按 notify.ts 的渠道注册表发内置通道。
+   */
+  async push(job: Omit<PushJob, "uid">, note: (x: PushJob) => PushNote): Promise<{ via: string[] }> {
+    const deliver = async (x: PushJob): Promise<{ via: string[] }> => {
       const left = new Set(x.channels);
-      // core.push.transport: 选了插件通道且送达, 就不再走厂商推送 (浏览器的 Web Push 照发)
       const viaPlugin = await this.ext?.transport({ title: x.title, body: x.body, count: x.count, urgent: x.urgent, seq: x.seq });
       if (viaPlugin) for (const c of VENDOR) left.delete(c);
-      await sendFallback(this.env, {
-        title: x.title,
-        preview: x.body,
-        count: x.count,
-        pushToken: await this.storage.get<string>(KEY_PUSH_TOKEN),
-        channels: left,
-        wxUid: (await this.config.settings()).wxpusherUid,
-        last,
-        urgent: x.urgent,
-        web: this.webpush,
-      });
+      // 只有要发厂商通道时才读设备 token 与设置 (Agent GUI 审批只发 Web Push)
+      const vendor = VENDOR.some((v) => left.has(v));
+      const ctx = { env: this.env, web: this.webpush, ...(vendor ? { pushToken: await this.storage.get<string>(KEY_PUSH_TOKEN), wxUid: (await this.config.settings()).wxpusherUid } : {}) };
+      await sendFallback(ctx, left, note(x));
       return { via: [...(viaPlugin ? ["plugin"] : []), ...left] };
     };
     const c = this.core?.();
-    await (c ? aop.run(c, "push.deliver", job, deliver) : deliver(job));
+    const full: PushJob = { uid: c?.users.ownerId() ?? "", ...job };
+    return c ? aop.run(c, "push.deliver", full, deliver) : deliver(full);
   }
 
   /** 同步切点 (入库前, 推送判定): Hub 挂上 core 后经 aop.runSync, 单测里没挂就直接跑 core:。 */

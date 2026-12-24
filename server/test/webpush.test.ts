@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { isWebDevice, parseWebPushSub, type Envelope } from "@hx-aioa/protocol";
+import { isWebDevice, parseWebPushSub, type DeliveryChannel, type Envelope } from "@hx-aioa/protocol";
 import type { Core, Principal } from "../src/core";
 import type { Env } from "../src/env";
-import { sendFallback } from "../src/notify";
+import { messageNote, sendFallback } from "../src/notify";
 import { WEBPUSH_ROUTES } from "../src/webpush/api";
 import { b64url, concat, encryptPayload, unb64url, VAPID_TTL_SEC, VapidSigner } from "../src/webpush/crypto";
 import { payloadOf, WebPush } from "../src/webpush/service";
@@ -221,20 +221,21 @@ test("明文: 正文截断, 没有群时 tag 用默认值", () => {
 test("兜底: 未配置 VAPID 或没有订阅时不发 Web Push", async () => {
   const sent = mockFetch(() => 201);
   const { sub } = await uaKeys();
-  const job = (web: WebPush) => ({ title: "x", preview: "x", count: 1, pushToken: undefined, channels: new Set(["webpush" as const]), wxUid: undefined, last: ev() as Envelope, urgent: false, web });
+  const note = messageNote(ev() as Envelope, { title: "x", body: "x", count: 1, urgent: false });
+  const send = (env: Env, web: WebPush, channels: DeliveryChannel[] = ["webpush"]) => sendFallback({ env, web }, channels, note);
   const off = setup({} as Env);
   off.store.put(OWNER_UID, WEB, sub);
   assert.equal(off.web.ready(), false);
-  await sendFallback({} as Env, job(off.web));
+  await send({} as Env, off.web);
   const env = await vapidEnv();
   const empty = setup(env);
   assert.equal(empty.web.ready(), false);
-  await sendFallback(env, job(empty.web));
+  await send(env, empty.web);
   assert.equal(sent.length, 0);
   empty.store.put(OWNER_UID, WEB, sub);
   assert.equal(empty.web.ready(), true);
-  await sendFallback(env, { ...job(empty.web), channels: new Set(["mipush" as const]) });
+  await send(env, empty.web, ["mipush"]);
   assert.equal(sent.length, 0);
-  await sendFallback(env, job(empty.web));
+  await send(env, empty.web);
   assert.equal(sent.length, 1);
 });

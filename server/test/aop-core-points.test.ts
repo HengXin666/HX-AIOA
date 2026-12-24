@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FEATURED_PRODUCTS, MENTION_ALL, ctxMention, ctxSourceId, type CtxScope, type Envelope } from "@hx-aioa/protocol";
+import { FEATURED_PRODUCTS, MENTION_ALL, ctxMention, ctxSourceId, type CtxScope, type Envelope, type WebPushPayload } from "@hx-aioa/protocol";
 import { aop, type ChainAspect } from "../src/aop/run";
 import { KEY_ACKED_SEQ, KEY_PENDING_SEQ } from "../src/constants";
 import type { Core } from "../src/core";
@@ -9,6 +9,7 @@ import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
 import { handleCtx } from "../src/ctx/route";
 import { triggerFires } from "../src/ctx/trigger-fire";
 import { CtxReader } from "../src/ctx/view";
+import { agentGuiOf, pushOf } from "../src/agent-gui";
 import { Pipeline, type PipelineExt } from "../src/pipeline";
 import { removeMessage } from "../src/recall";
 import { EventStore } from "../src/store";
@@ -169,4 +170,27 @@ test("aop.runSync: 空链同步返回 core: 的结果 (不是 Promise); 返回 P
     throw new Error("旧插件拒绝");
   } };
   assert.throws(() => aop.runSync(hostOf({ users: { get: () => null } } as unknown as Core, { "agent.trigger.fire": [boom] }), "agent.trigger.fire", input as never, () => ({ fire: true })), /旧插件拒绝/);
+});
+
+test("Agent GUI 审批推送也经 push.deliver (#1194): 切面能改正文与静默, 插件通道一样拿得到", async () => {
+  const sent: { title: string; body: string; channels: string[] }[] = [];
+  const run = async (a: Aspects) => {
+    const jobs: string[] = [];
+    const t = pipe(a, true, { transport: async (job) => (jobs.push(job.body), null), hasTransport: () => true });
+    const web = { ready: () => true, notify: async (p: { title: string; body: string }) => (sent.push({ title: p.title, body: p.body, channels: ["webpush"] }), { sent: 1, dropped: 0, skipped: 0, failed: 0 }) };
+    t.p.webpush = web as never;
+    const gui = agentGuiOf(memSql(), () => [], () => undefined, t.p, { hostsFrame: () => ({ hosts: [] }) } as never);
+    const card = { host: "h1", rid: "r1", sid: "s1", agent: "Claude", cwd: "/x/proj", tool: { title: "rm -rf build", kind: "execute" } };
+    await (gui as unknown as { d: { push: (p: WebPushPayload, u: boolean) => Promise<void> } }).d.push(pushOf(card as never), true);
+    return jobs;
+  };
+  assert.deepEqual(await run({}), ["rm -rf build · proj"]);
+  assert.deepEqual(sent.at(-1), { title: "Claude 等你批准", body: "rm -rf build · proj", channels: ["webpush"] });
+  const tag: ChainAspect = { plugin: "x.text", mode: "around", writes: [{ field: "in.body", set: true }], run: (x: { body: string }, next) => (next as (y: unknown) => Promise<unknown>)({ ...x, body: `[审批] ${x.body}` }) };
+  await run({ "push.deliver": [tag] });
+  assert.equal(sent.at(-1)?.body, "[审批] rm -rf build · proj");
+  const n = sent.length;
+  const mute: ChainAspect = { plugin: "x.mute", mode: "around", run: async () => ({ via: [] }) };
+  assert.deepEqual(await run({ "push.deliver": [mute] }), []);
+  assert.equal(sent.length, n, "短路后一条都不发");
 });

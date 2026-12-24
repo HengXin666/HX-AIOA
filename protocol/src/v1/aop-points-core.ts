@@ -47,7 +47,7 @@ export const AOP_POINTS_CORE = {
     core: "core:rules (server/src/pipeline.ts Pipeline.ingest: rules/engine.ts decide 加插件 pipeline push.route)",
     issue: "#1168",
   },
-  // 兜底推送送达 (H14): 安卓没 ack 时合并成一次推; core 先给被选为 core.push.transport 的插件, 送到了就不走厂商通道, 再发内置通道; via 是实际发了的通道 (插件为 plugin)
+  // 离线推送送达 (H13 H14): 安卓没 ack 时合并成一次的消息兜底, 和 Agent GUI 审批推送 (seq 0, 只给 webpush), 都只经这里; core 先给被选为 core.push.transport 的插件, 送到了就不走厂商通道, 再按渠道注册表发内置通道; via 是实际发了的通道 (插件为 plugin)
   "push.deliver": {
     run: "server",
     sync: false,
@@ -55,7 +55,7 @@ export const AOP_POINTS_CORE = {
     subjectAt: "uid", reach: REACH_DEPLOY,
     input: { uid: ctx("string"), seq: ctx("number"), count: ctx("number"), title: scalar("string"), body: scalar("string"), urgent: scalar("boolean"), channels: list("DeliveryChannel[]") },
     output: { via: list("string[]") },
-    core: "core:push-transport (server/src/pipeline.ts runFallback: 插件 core.push.transport 加 notify.ts sendFallback 的 mipush / wxpusher / webpush)",
+    core: "core:push-transport (server/src/pipeline.ts Pipeline.push: 插件 core.push.transport 加 notify.ts 渠道注册表 DELIVERY_CHANNELS 的 mipush / wxpusher / webpush)",
     issue: "#1168",
   },
   // Agent 种类与接入窗口单独展示的产品 (H1 H24): 随 GET /chats/{channel}/ctx 下发的 featured 与在读名单的种类说明都按它
