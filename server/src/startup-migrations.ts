@@ -1,4 +1,4 @@
-import { adoptSettingsAvatar, type Acct } from "./accounts/legacy-avatar";
+import { adoptSettingsAvatar, type Acct } from "./accounts/adopt-avatar";
 import { GRP_IDS_DONE_KEY, migrateGroupIds } from "./chat-ids-migrate";
 import type { Core } from "./core";
 import { READ_DONE_KEY } from "./feed-signals";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { UserPublic } from "@hx-aioa/protocol";
-import { adoptSettingsAvatar } from "../src/accounts/legacy-avatar";
+import { adoptSettingsAvatar } from "../src/accounts/adopt-avatar";
 
 const OWNER: UserPublic = { id: "u_owner", name: "Heng_Xin", display: "恒心", role: "owner", status: "active", created: 1 };
 const OLD = "0123abcd4567";
