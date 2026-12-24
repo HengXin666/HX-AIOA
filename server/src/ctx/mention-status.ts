@@ -1,9 +1,9 @@
-import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { grantMode, mentionStatus } from "./grant-points";
+import { adapterFor, grantMode, mentionStatus } from "./grant-points";
 import { botName, mentionAllowed } from "./mention";
 import { BRIDGE_KEEP_MS, type CtxStore } from "./store";
 import { topicReach } from "./topic-scope";
@@ -17,7 +17,7 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
   const ev = core.store.bySeq(x.seq);
   if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
   if (!g.joined) return out("failed", MENTION_REASON.pending);
-  if ((await grantMode(core, g)).mode === "readonly") return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
+  if ((await grantMode(core, g)).mode === "readonly") return out("failed", (await adapterFor(core, g.product)).manual ? MENTION_REASON.owner : MENTION_REASON.readonly);
   if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
   // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));

@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, MANUAL_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, manualProducts, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
@@ -101,7 +101,7 @@ export class CtxStore {
     this.sql.exec(
       `UPDATE ctx_grant SET body = json_set(body, '$.mention', json('{"mode":"all"}'), '$.bridged', 1) WHERE json_extract(body, '$.target.gateway') IS NOT NULL AND json_extract(body, '$.bridged') IS NULL AND json_extract(body, '$.created') < ? AND ${PRODUCT} IN (SELECT value FROM json_each(?))`,
       BRIDGE_SINCE,
-      JSON.stringify(MANUAL_PRODUCTS),
+      JSON.stringify(manualProducts()),
     );
     this.mark(MARK_BRIDGED, "1");
     return true;

@@ -1,4 +1,4 @@
-import { HXOA_PLUGIN, PATH_HXOA_AGENT_WS, parseHxoaAgentWsPut, type CtxGrant, type HxoaAgentWsItem, type HxoaAgentWsRead, type HxoaGrantWs, type WsBind } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, HXOA_PLUGIN, PATH_HXOA_AGENT_WS, parseHxoaAgentWsPut, type CtxGrant, type HxoaAgentWsItem, type HxoaAgentWsRead, type HxoaGrantWs, type WsBind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PUT } from "../constants";
 import { type Core, type Handler, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
@@ -48,7 +48,7 @@ const arg = (c: ReqCtx, i: number) => decodeURIComponent(c.params[i] ?? "");
 /** 这个网关账号上自己颁发, 还没过期的用户触发云 Agent 外接令牌 (浮窗里的 "这个 Agent")。 */
 function grantsOf(core: Core, uid: string, gateway: string, account: string): CtxGrant[] {
   const now = Date.now();
-  return core.ctx.store.grants(uid).filter((g) => g.kind === "cloud-user" && g.expires > now && g.target?.gateway === gateway && g.target.accountId === account);
+  return core.ctx.store.grants(uid).filter((g) => AGENT_KIND_CAPS[g.kind].bridged && g.expires > now && g.target?.gateway === gateway && g.target.accountId === account);
 }
 
 async function read(core: Core, hub: HxoaHub, uid: string, grants: CtxGrant[]): Promise<HxoaAgentWsRead> {

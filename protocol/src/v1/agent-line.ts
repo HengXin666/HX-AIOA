@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, CLOUD_MODE_TAB, type AgentKind } from "./agent-kinds";
+import { AGENT_FAMILY_LABEL, AGENT_KIND_CAPS, CLOUD_MODE_TAB, type AgentKind } from "./agent-kinds";
 import { pollAtNote, type CtxAgentMode, type CtxChatBot } from "./ctx";
 
 // 两端列 Agent 的行的次行 (#877 盲审, 切点 ui.chat.agents.line): 统一 "接入人 · 类型 · 触发方式" (再接分组里组头没写的段), 状态只在行尾一个胶囊, 额度在下面一行
@@ -14,7 +14,7 @@ export const AGENT_QUOTA_LINES = 1;
 const UNKNOWN_KIND = "Agent";
 
 export type AgentLineIn = { who: string; kind?: AgentKind; trigger: string; more?: string };
-const typeOf = (k?: AgentKind): string => (!k ? UNKNOWN_KIND : k === "local" ? AGENT_FAMILY_LABEL.local : AGENT_FAMILY_LABEL.cloud);
+const typeOf = (k?: AgentKind): string => (k ? AGENT_FAMILY_LABEL[AGENT_KIND_CAPS[k].family] : UNKNOWN_KIND);
 
 /** 切点 ui.chat.agents.line 的 core: "小红 接入 · 云 Agent · 桥接 · 主账号"。 */
 export const agentLine = (x: AgentLineIn): string => [`${x.who} 接入`, typeOf(x.kind), x.trigger, x.more].filter(Boolean).join(AGENT_LINE_SEP);

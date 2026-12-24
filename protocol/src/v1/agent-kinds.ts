@@ -33,6 +33,19 @@ export const AGENT_KIND_IDS: readonly AgentKind[] = ["local", "cloud-user", "clo
 export const TOKEN_AGENT_KINDS: readonly TokenAgentKind[] = ["local", "cloud-user"];
 export const CLOUD_MODES: readonly CloudMode[] = ["user", "poll"];
 export const cloudKind = (m: CloudMode): AgentKind => (m === "user" ? "cloud-user" : "cloud-poll");
+// 种类能力登记表 (#1167): 两端, 协议与服务端读这些字段, 不再按种类名写分支。family 哪一边; key 拿群密钥 (定时巡群, 接入走 /chat/agents, 有推送 / 全量两种接法);
+// scoped 接入时选范围 (群 / 议题 / 项目...); bridged 接网关账号, 群里交给它的事转到那个账号的对话 (接的账号, 归档, 信息流); workspace 能经映射接工作区; prompt 令牌接入语用这一份 (没有就按产品选)
+export type AgentKindCaps = { family: AgentFamily; key: boolean; scoped: boolean; bridged: boolean; workspace: boolean; prompt?: PromptId };
+export const AGENT_KIND_CAPS: Record<AgentKind, AgentKindCaps> = {
+  local: { family: "local", key: false, scoped: true, bridged: false, workspace: false },
+  "cloud-user": { family: "cloud", key: false, scoped: true, bridged: true, workspace: true, prompt: "cloud-user" },
+  "cloud-poll": { family: "cloud", key: true, scoped: false, bridged: false, workspace: false },
+};
+export const AGENT_FAMILY_CLOUD: Record<AgentFamily, boolean> = { local: false, cloud: true };
+const FAMILY_KIND: Record<AgentFamily, (m: CloudMode) => AgentKind> = { local: () => "local", cloud: cloudKind };
+export const kindOfFamily = (f: AgentFamily, m: CloudMode): AgentKind => FAMILY_KIND[f](m);
+/** 用群密钥 (hxk_) 的种类 (定时巡群): 接入走 /chat/agents, 有推送 / 全量两种接法。 */
+export const keyKind = (k: AgentKind): k is Exclude<AgentKind, TokenAgentKind> => AGENT_KIND_CAPS[k].key;
 export const kindTitle = (k: AgentKind): string => {
   const i = AGENT_KINDS[k];
   return i.mode ? `${i.label} · ${CLOUD_MODE_TAB[i.mode]}` : i.label;
@@ -44,7 +57,7 @@ export const isTokenKind = (v: unknown): v is TokenAgentKind => (TOKEN_AGENT_KIN
 
 // 令牌接入语: 本地 Agent 按产品选 (各产品的命令行写法不同), 用户触发的云 Agent 只有一份, 由服务端提示词定义
 export const CLOUD_USER_PROMPT: PromptId = "cloud-user";
-export const tokenPrompt = (k: TokenAgentKind, product: AgentProduct): PromptId => (k === "cloud-user" ? CLOUD_USER_PROMPT : (CTX_PRODUCT_PROMPT[product as CtxProduct] ?? CTX_PRODUCT_PROMPT.other));
+export const tokenPrompt = (k: TokenAgentKind, product: AgentProduct): PromptId => AGENT_KIND_CAPS[k].prompt ?? CTX_PRODUCT_PROMPT[product as CtxProduct] ?? CTX_PRODUCT_PROMPT.other;
 
 // 接入窗口里 "你用的是哪个" (#571): 本地 Agent 按命令行, 云 Agent 按云端助理, 两份清单同形, other 都在最后兜底
 export const FAMILY_PRODUCTS = { local: CTX_PRODUCTS, cloud: CLOUD_PRODUCTS } as const satisfies Record<AgentFamily, readonly AgentProduct[]>;
@@ -101,7 +114,7 @@ const familyOfProduct = (p: unknown): AgentFamily | undefined => {
 export function tokenKindOf(kind: unknown, product: unknown): TokenAgentKind | undefined {
   const f = familyOfProduct(product);
   if (f === "local") return "local";
-  if (f === "cloud") return isTokenKind(kind) && AGENT_KINDS[kind].family === "cloud" ? kind : "cloud-user";
+  if (f === "cloud") return isTokenKind(kind) && AGENT_FAMILY_CLOUD[AGENT_KIND_CAPS[kind].family] ? kind : "cloud-user";
   return isTokenKind(kind) ? kind : undefined;
 }
 /** 消息来源是哪种 Agent: 服务端发外接令牌的消息时把种类盖在 source.kind 上; 人和其它来源返回 undefined。 */

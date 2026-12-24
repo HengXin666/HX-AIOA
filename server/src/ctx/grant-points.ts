@@ -1,4 +1,4 @@
-import { type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport, type DispatchStats, type CtxAskReply, type RoomDispatchStats } from "@hx-aioa/protocol";
+import { agentAdapterOf, type AgentAdapter, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport, type DispatchStats, type CtxAskReply, type RoomDispatchStats } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -19,6 +19,8 @@ export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
+  // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
+  "agent.adapter.resolve": { in: { product?: AgentProduct }; out: AgentAdapter };
   "agent.grant.scope": { in: { uid: string; kind: CtxGrant["kind"]; product?: AgentProduct; perms: CtxPerm[]; mention?: CtxMention; workspace: boolean; target?: CtxGrant["target"] }; out: { perms: CtxPerm[]; mention?: CtxMention } };
   "agent.grant.issue": { in: { uid: string; req: GrantReq; minted: Minted; now: number; workspace: boolean }; out: { grant: CtxGrant; token: string; workspace?: { tok: string }; workspaceReport?: CtxWsItem[] } };
   // pending: 关联的代码权限没收回成 (hxoad 离线), 等它在线补删
@@ -206,8 +208,7 @@ export type GrantAdvices<S> = { [P in GrantPoint]?: Advice<S, P> };
 export type BoundAdvice<P extends GrantPoint> = AspectMeta & { plugin: string; uid?: string; via?: readonly AopReach[]; seg?: number; run: (input: In<P>, next: Next<P>, jp?: AopJp) => Promise<Out<P>> };
 
 const SCOPE = "agent.grant.scope";
-// 选了网关账号的 Hark (#640): 回复由网关回调转进群 (#641), 令牌只读
-const READ_ONLY: readonly CtxPerm[] = ["read"];
+const ADAPTER = "agent.adapter.resolve";
 const ISSUE = "agent.grant.issue";
 const REVOKE = "agent.grant.revoke";
 const LOGIN = "agent.grant.login";
@@ -254,13 +255,11 @@ const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
 
-/** 颁发前的权限: core: Hark 这类 (sessionViaOf = manual) 只留 MANUAL_PERMS (读, 发), 谁能 @ 记只有我; 接了网关账号的是桥接 (#672), 只留读, 谁能 @ 默认群里所有人; 其余原样。 */
-export const grantScope = (core: Core, x: In<typeof SCOPE>) =>
-  aop.run(core, SCOPE, x, async (y) => {
-    if (sessionViaOf(y.product) !== "manual") return { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) };
-    const manual = sessionViaOf(y.product, y.target) === "manual";
-    return { perms: y.perms.filter((p) => (manual ? MANUAL_PERMS : READ_ONLY).includes(p)), mention: { mode: manual ? "self" : "all" } };
-  });
+/** 按产品选 Agent 适配器 (#1167): core: 查协议内置登记表 (agentAdapterOf), 没登记的给 Base; 插件 around 认领自己的产品 (p === mine ? 我的 : next()) 或包住已有的实现。 */
+export const adapterFor = (core: Core, product: AgentProduct | undefined): Promise<AgentAdapter> => aop.run(core, ADAPTER, { product }, async (y) => agentAdapterOf(y.product));
+
+/** 颁发前的权限: core: 按产品适配器的 grantScope 收紧 (Hark: 手动贴只留读与归档用的发, 只有我能 @; 接了网关账号 (#640) 是桥接 (#672), 只留读, 群里谁都能 @); 其余原样。 */
+export const grantScope = (core: Core, x: In<typeof SCOPE>) => aop.run(core, SCOPE, x, async (y) => (await adapterFor(core, y.product)).grantScope(y));
 
 /** 颁发: core: 只落外接令牌。 */
 export const issueGrant = (core: Core, input: In<typeof ISSUE>) => aop.run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));

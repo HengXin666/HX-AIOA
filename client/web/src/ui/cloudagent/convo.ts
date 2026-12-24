@@ -1,3 +1,4 @@
+import { bareMessageId } from "@hx-aioa/protocol";
 import type { CloudAgentStreamEvent, CloudLiveTool, CloudMedia, CloudMessage, CloudMessageBlock } from "@hx-aioa/protocol";
 import { TXT_CA_WORKING } from "./constants";
 
@@ -22,7 +23,7 @@ export function mergeLocal(server: CloudMessage[], local: CloudMessage[]): Cloud
 
 /** 逐字收尾后重取的列表里有没有这条回复: 只看最后一条自己发的之后的回复, id 相同 (上游逐字 id 带 hark_ 前缀, 列表里可能不带) 或正文相同 */
 export function landed(list: CloudMessage[], live: Streaming): boolean {
-  const bare = live.messageId.replace(/^hark_/, "");
+  const bare = bareMessageId(live.messageId);
   const text = live.text.trim();
   const turn = list.slice(list.map((m) => m.role).lastIndexOf("user") + 1);
   return turn.some((m) => m.role === "assistant" && (m.id === live.messageId || m.id === bare || (text !== "" && m.text.trim() === text)));

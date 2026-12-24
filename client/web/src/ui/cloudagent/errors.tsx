@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
-import { CLOUD_AGENT_FORBIDDEN_ROTATED, cloudAgentAutoRotated } from "@hx-aioa/protocol";
+import { ipRefusedText, CLOUD_AGENT_FORBIDDEN_ROTATED, cloudAgentAutoRotated } from "@hx-aioa/protocol";
 import { RefreshCw, ShieldAlert, Shuffle } from "lucide-react";
 import { Component, type ReactNode } from "react";
 import { KitError } from "../kit";
@@ -8,8 +8,9 @@ import { KitError } from "../kit";
 export const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // Hark 上游回 403: 绝大多数是这个账号的出口 IP 被拦 (节点被封或与登录时对不上), 换一个可用 IP 通常就好
-const FORBIDDEN = /hark_forbidden|Hark API error 403|Hark 拒绝了请求|出口 IP 被拦/i;
-export const isForbidden = (m: string) => FORBIDDEN.test(m);
+// 出口 IP 被拦 (#1167: 各产品的说法在适配器 ipRefused 里), 加上本页自己的提示原话
+const ROTATE_SAID = /出口 IP 被拦/;
+export const isForbidden = (m: string) => ROTATE_SAID.test(m) || ipRefusedText(m);
 export const FORBIDDEN_TEXT = "Hark 拒绝了请求 (403), 多半是这个账号的出口 IP 被拦了";
 
 // 云端还是旧版, 没有这个接口
