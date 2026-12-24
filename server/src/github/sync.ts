@@ -11,6 +11,7 @@ import {
 import type { Registry } from "../registry";
 import { type ForkInfo, type Obj, forkOf, issueOf, num, obj, prOf, repoOfSubject, runOf } from "./map";
 import { type GithubStore, type RepoMeta, emptyMeta, repoKey } from "./store";
+import type { HookFresh } from "./hook-fresh";
 import { githubNet } from "./net";
 
 // 仓库来源 = 所有 type=github 数据源的 subject + 收到过 webhook 的仓库, 按小写去重
@@ -92,10 +93,13 @@ async function syncRepo(store: GithubStore, token: string, repo: string, now: nu
 }
 
 // 免费计划每次调用最多 50 个子请求, 每个仓库 4 个, 所以单次最多同步 GITHUB_SYNC_MAX_REPOS 个; 多个账号平分时 max 更小
-export async function syncGithub(store: GithubStore, registry: Registry | null, token: string, choice: Picks, now = Date.now(), max = GITHUB_SYNC_MAX_REPOS): Promise<GithubSyncResult> {
+export async function syncGithub(store: GithubStore, registry: Registry | null, token: string, choice: Picks, now = Date.now(), max = GITHUB_SYNC_MAX_REPOS, fresh?: HookFresh): Promise<GithubSyncResult> {
   // 超过单次上限时先同步最久没更新的, 几轮 cron 后全部覆盖
   const stale = (r: string) => store.meta(r)?.updatedAt ?? 0;
-  const repos = trackedRepos(store, registry, choice).sort((a, b) => stale(a) - stale(b)).slice(0, max);
+  const tracked = trackedRepos(store, registry, choice);
+  // webhook 健康的仓库这轮跳过 (#1190), 每 8 小时仍全量一次
+  const skip = fresh ? await Promise.all(tracked.map((r) => fresh.skip(r, now))) : [];
+  const repos = tracked.filter((_, i) => !skip[i]).sort((a, b) => stale(a) - stale(b)).slice(0, max);
   const errors: string[] = [];
   let done = 0;
   for (const repo of repos) {
@@ -106,6 +110,7 @@ export async function syncGithub(store: GithubStore, registry: Registry | null, 
       errors.push(`${repo}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+  await fresh?.synced(repos.filter((r) => !errors.some((e) => e.startsWith(`${r}:`))), now);
   const out: GithubSyncResult = { ok: errors.length === 0, repos: done };
   if (errors.length) out.error = errors.join("; ");
   return out;
