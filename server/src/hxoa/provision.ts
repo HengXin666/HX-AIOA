@@ -4,7 +4,7 @@ import {
   hxoaInitRepo,
   hxoaParentDir,
   hxoaRemoteKey,
-  hxoaSetOrigin,
+  hxoaRepointOrigin,
   hxoaWsKey,
   withBinds,
   type AgentWsItem,
@@ -75,7 +75,8 @@ async function joinMapping(core: Core, hub: HxoaHub, owner: string, scope: Mappi
   const prev = old?.binds ?? [];
   const hit = prev.find(same);
   const dropped = prev.filter(stale).length;
-  if (hit && !dropped && hit.key === bind.key && hit.remote === bind.remote && hit.name === bind.name) return "已在项目映射里";
+  // 同一工作区重复绑了几条 (之前的开通留下的) 也重写成一条
+  if (hit && !dropped && prev.filter(same).length === 1 && hit.key === bind.key && hit.remote === bind.remote && hit.name === bind.name) return "已在项目映射里";
   if (!hit && !dropped && prev.some((b) => b.key === bind.key)) throw conflict(`项目映射里已有同一仓库的另一个工作区, 不重复加; 请接入人在映射里看一下`);
   const binds = [...prev.filter((b) => !stale(b) && !same(b)), bind];
   if (binds.length > MAPPING_BINDS_MAX) throw conflict(`项目映射最多 ${MAPPING_BINDS_MAX} 个工作区`);
@@ -144,13 +145,20 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
       hub.grantWs.rows(g.id).some((r) => r.conn === conn && r.ws === same.id) ||
       usable.some((w) => w.candidates.some((c) => c.conn === conn && c.ws === same.id));
     if (!mine) throw conflict(`${host} 上已有叫 ${req.name} 的工作区, 不收编; 换个名字, 或请接入人勾给你`);
+    // 只靠心跳时不知道它的 origin, 当作可能不对, 照样去对一遍 (命令幂等)
     const has = state.beat ? "" : hxoaWsKey(conn, same);
     const base = { conn, ws: same.id, host, path: same.path || childPath(parent, req.name), existed: true, live, ...(state.beat ? { beat: true } : {}) };
     if (!key || has === key) return { ...base, key: key || has };
-    // 开通建的工作区重跑时给了 (另一个) 仓库: origin 改成这次的, 清单的逻辑键与登录跟着走 (#1212 线上: e2e-prov-y 挂着 e2e-prov-x)
-    if (req.check || !hub.mappings.flagged(madeWs(conn, same.id))) return { ...base, key: has || key, ...(has ? { note: `它的 origin 指向 ${has}, 不是 ${key}` } : {}) };
-    await svc.runIn(conn, same.id, hxoaSetOrigin(`${repoUrl(req.repo!)}.git`), "改 origin 失败");
-    return { ...base, key, ...(has ? { oldKey: has, note: `origin 从 ${has} 改成 ${key}` } : {}) };
+    if (req.check) return { ...base, key: has || key, ...(has ? { note: `它的 origin 指向 ${has}, 不是 ${key}` } : {}) };
+    // 重跑给了仓库而它的 origin 不是 (#1212 线上: e2e-prov-y 挂着 e2e-prov-x): origin 改成这次的, 清单的键与 profile 跟着走;
+    // 开通记下的直接改, 没记下的 (标记之前建的) 只改提交不超过 1 个的空仓库, 真项目不动
+    const cmd = hxoaRepointOrigin(`${repoUrl(req.repo!)}.git`, !hub.mappings.flagged(madeWs(conn, same.id)));
+    if (!cmd) throw bad(`仓库地址不能交给 git: ${req.repo}`);
+    const out = await svc.runIn(conn, same.id, cmd, "没改 origin").catch((e: unknown) => (e instanceof ApiFail && e.status === 502 ? e : Promise.reject(e)));
+    if (out instanceof ApiFail) return { ...base, key: has || key, note: out.message };
+    const was = hxoaRemoteKey(out.trim().split("\n").pop() ?? "") ?? (has || undefined);
+    hub.mappings.flag(madeWs(conn, same.id));
+    return { ...base, key, ...(was && was !== key ? { oldKey: was, note: `origin 从 ${was} 改成 ${key}` } : { note: `origin 已是 ${key}` }) };
   }
   if (req.check) return null;
   const remote = req.repo ? `${repoUrl(req.repo)}.git` : "";

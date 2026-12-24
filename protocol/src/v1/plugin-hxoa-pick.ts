@@ -238,6 +238,16 @@ export function hxoaSetOrigin(remote: string): string {
   return `{ git remote set-url origin '${remote}' 2>/dev/null || git remote add origin '${remote}'; }`;
 }
 
+/**
+ * 重跑开通换了仓库 (#1212): 把已有工作区的 origin 指向新仓库, 先打出原来的 origin (调用方据此换掉旧键的绑定)。
+ * guard: 不是开通记下的工作区时只改提交不超过 1 个的 (开通 init 的空仓库), 真项目不动, 退出码 3。地址不安全时 null。
+ */
+export function hxoaRepointOrigin(remote: string, guard: boolean): string | null {
+  if (!SAFE_REMOTE.test(remote)) return null;
+  const check = guard ? `n=$(git rev-list --count HEAD 2>/dev/null || echo 0); [ "$n" -le 1 ] || { echo "它有 $n 个提交, 不是开通建的空仓库, 不改 origin" >&2; exit 3; }; ` : "";
+  return `old=$(git remote get-url origin 2>/dev/null); ${check}${hxoaSetOrigin(remote)} && echo "$old"`;
+}
+
 /** 开通工作区 (#1212) 的建库命令: 有远端先整库 clone, 拿到提交就用它; 远端不在或是空库就 git init, 挂上 origin, 补一个空的初始提交 (workers 要有 HEAD 才能开工作树)。 */
 export function hxoaInitRepo(remote: string | undefined): string | null {
   if (remote && !SAFE_REMOTE.test(remote)) return null;
