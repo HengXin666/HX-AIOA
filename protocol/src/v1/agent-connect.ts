@@ -49,7 +49,7 @@ export function defaultAgentName(base: string, taken: Iterable<string>): string 
   }
 }
 
-export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息", dispatch: "调度网关 Agent", register: "可自助接入群" };
+export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息", dispatch: "调度网关 Agent", register: "可自助接入群", provision: "开通工作区" };
 export const CTX_MENTION_LABEL: Record<CtxMentionMode, string> = { self: "只有我", all: "群里所有人", list: "指定成员" };
 export const AGENT_MODE_LABEL: Record<AgentMode, string> = { full: "完整接入", push: "仅推送" };
 // 有效期: default 是跟随实例设置 ctxTtlDays

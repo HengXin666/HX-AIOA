@@ -23,7 +23,27 @@ export function wsText(r) {
   return [head, ...rows, "", "拿某个工作区那台 hxoad 的连接提示词: hxaioa workspaces --prompt <名字>"].join("\n");
 }
 
-export async function workspaces(call, p, v) {
+const MARK = { true: "✓", false: "✗" };
+const STEP_LABEL = { workspace: "工作区", grant: "直授给你", mapping: "项目映射", github: "GitHub 放行", login: "登录" };
+
+/** 开通结果的文字版 (#1212): 每项一行 ✓/✗ 名称: 说明, 跳过的标 "-"; 最后一行下一步。 */
+export function provisionText(r) {
+  const rows = (r.steps ?? []).map((s) => `${s.skipped ? "-" : MARK[!!s.ok]} ${STEP_LABEL[s.id] ?? s.id}: ${s.note}`);
+  const bad = (r.steps ?? []).filter((s) => !s.ok).length;
+  const head = `${r.name}${r.host ? ` · ${r.host}:${r.path}` : ""} ${bad ? `还差 ${bad} 项` : "全部配好"}`;
+  return [head, ...rows, ...(r.next ? ["", `下一步: ${r.next}`] : [])].join("\n");
+}
+
+async function provision(call, p, v, sub, name) {
+  if (!name) throw new ApiError(0, `用法: hxaioa workspaces ${sub} <名字> [--near 工作区] [--repo owner/name] [--project 项目]`);
+  const body = { name, ...(v.near ? { near: v.near } : {}), ...(v.repo ? { repo: v.repo } : {}), ...(v.project ? { project: v.project } : {}), ...(sub === "check" ? { check: true } : {}) };
+  const r = await call(p, "POST", PATH_WS, body);
+  return v.json ? JSON.stringify(r, null, 2) : provisionText(r);
+}
+
+export async function workspaces(call, p, v, args = []) {
+  const [sub, name] = args;
+  if (sub === "new" || sub === "check") return provision(call, p, v, sub, name);
   const r = await call(p, "GET", `${PATH_WS}${v.prompt ? `?prompt=${encodeURIComponent(v.prompt)}` : ""}`);
   if (v.prompt) {
     const hit = (r.workspaces ?? []).find((w) => w.profile === v.prompt);

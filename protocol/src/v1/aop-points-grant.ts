@@ -90,6 +90,17 @@ export const AOP_POINTS_GRANT = {
     core: "core:issuer-edits (server/src/ctx/grant-points.ts grantProfile)",
     issue: "#711",
   },
+  // 在线重配 (#1212): 颁发人改已接入令牌的范围或权限; 调用方已确认 by 是颁发人本人的登录会话
+  "agent.grant.reconfigure": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), by: ctx("string"), scope: ctx("CtxScope?"), perms: ctx("CtxPerm[]?") },
+    output: { allow: scalar("boolean"), reason: scalar("string?") },
+    core: "core:issuer-sees-scope (server/src/ctx/grant-points.ts grantReconfigure)",
+    issue: "#1212",
+  },
   // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 两端只画它; grant / sourceId 告诉切面是哪个
   "agent.face": {
     run: "server",
@@ -221,5 +232,16 @@ export const AOP_POINTS_GRANT = {
     output: { workspaces: list("AgentWsItem[]"), order: list("string[]"), granted: scalar("boolean") },
     core: "core:none (server/src/ctx/grant-points.ts agentWorkspaces)",
     issue: "#749",
+  },
+  // 开通工作区 (#1212, POST /ctx/workspaces, 要 provision 权限): 每个切面先 next 再补自己那几项核验 (hxoa: 工作区, 直授, 项目映射, 登录; gh: GitHub 放行); base 是 AIOA 地址
+  "agent.workspace.provision": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), token: ctx("string"), req: ctx("CtxProvisionReq"), base: ctx("string") },
+    output: { name: scalar("string"), host: scalar("string?"), path: scalar("string?"), key: scalar("string?"), steps: list("CtxProvisionStep[]"), next: scalar("string?") },
+    core: "core:empty-steps (server/src/ctx/grant-points.ts provisionWorkspace; 缺的项由 server/src/ctx/workspaces.ts 补成未配)",
+    issue: "#1212",
   },
 } as const satisfies Record<string, AopPointDef>;
