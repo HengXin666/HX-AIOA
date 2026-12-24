@@ -70,7 +70,8 @@ function setup(runEvents = true) {
   const hub = { bridges: store, ctx: pctx };
   const ev = (body: Record<string, unknown>) => runEvent(svc as never, hub as never, t.core as never, "gw", { replyTo: "m1", ...body }, Date.now());
   const reply = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sentRow("m1"));
-  const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}`);
+  // 回合卡; 落定时另发的回执 (#1209) 不算
+  const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
   return { ...t, ctx, issue, watch, say, wstore: store, alarms, ev, reply, mine, finished, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
 }
 

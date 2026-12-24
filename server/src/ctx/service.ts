@@ -18,7 +18,7 @@ import { CtxReader } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
-import { flowSettled } from "../workflow/flow-run";
+import { turnSettled } from "./receipt";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream";
 import { ctxStatus, pushMention } from "./mention-status";
@@ -178,7 +178,7 @@ export class CtxService {
       this.told(row);
       this.stream.op(opOf(g, row, "failed", opFail(e)));
       void this.pump(g.id);
-      await flowSettled(this.core(), row, "error");
+      await turnSettled(this.core(), row, "error");
       return { handled: true };
     } finally {
       off();
@@ -226,7 +226,7 @@ export class CtxService {
       this.told(b);
       this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
-      await flowSettled(this.core(), b, "error");
+      await turnSettled(this.core(), b, "error");
       return;
     }
     const files = attachedFiles(core, ev);
@@ -269,7 +269,7 @@ export class CtxService {
       this.told(b);
       this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
-      await flowSettled(this.core(), b, "error");
+      await turnSettled(this.core(), b, "error");
       return true;
     }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", err));
@@ -282,7 +282,7 @@ export class CtxService {
       // 出错: 回调前因动态开张的回合卡 (#712) 落定成出错, 没有卡什么也不发
       if (!ok) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } });
       // 首段没发出或出错, 这一回合就此落定 (工作流 #819 跟着推进)
-      if (lost || !ok) await flowSettled(this.core(), b, "error");
+      if (lost || !ok) await turnSettled(this.core(), b, "error");
     } finally {
       await this.rework(b.room);
       void this.pump(g.id);
@@ -357,7 +357,7 @@ export class CtxService {
     this.told(b);
     await this.rework(b.room);
     void this.pump(b.gid);
-    await flowSettled(this.core(), b, state);
+    await turnSettled(this.core(), b, state);
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */

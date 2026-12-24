@@ -19,8 +19,8 @@ import { CtxReader } from "./view";
 import { topicForSend } from "../topic/service";
 import { homeTopic, topicReach, topicReachStrict } from "./topic-scope";
 
-const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
-const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
+export const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
+export const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
 const ERR_MENTIONS = "mentions 需为账号 id 或 ctx:<id> 的列表";
 const ERR_TOPIC = "topic 须是议题 id";
 const ERR_TOPIC_OUT = "它只能发进接入它的议题";

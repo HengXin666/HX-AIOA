@@ -1,0 +1,79 @@
+import { CTX_MENTION_PREFIX, PATH_RECEIPT_STATS, RECEIPT_STATS_WINDOW_MS, type CtxGrant, type ReceiptAgentStats, type ReceiptListener, type ReceiptStats } from "@hx-aioa/protocol";
+import { CODE_FORBIDDEN, GET } from "../constants";
+import { type Core, ROOM, type Route, route } from "../core";
+import { ApiFail, json } from "../http";
+import { roleIn } from "../room-access";
+import { errCtxPermMissing } from "./constants";
+import { aop } from "../aop/run";
+import { guardedReader } from "./read";
+import { RECEIPT_STATES, receiptKey } from "./receipt";
+import type { CtxReq } from "./route";
+
+// 回执监听观测 (#1209): 读时算, 一条 SQL 只走已有的部分索引 ctx_bridge_settled (同 #1159 调度统计), 每个落定回合按去重键查回执 (每种状态一次), 在线订阅读 WS 附件; 不建表不加写入
+const ROWS_SQL = "SELECT gid, seq, room, at, done FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ? AND at > ?";
+type Row = { gid: string; seq: number; room: string; at: number; done: number };
+type Acc = ReceiptAgentStats & { who: Map<string, ReceiptListener> };
+const BRIDGE_KIND = "cloud-user";
+
+function nameOf(core: Core, id: string): string {
+  if (id.startsWith(CTX_MENTION_PREFIX)) return core.ctx.store.grant(id.slice(CTX_MENTION_PREFIX.length))?.name ?? id;
+  const u = core.users.get(id);
+  return u ? u.display || u.name : id;
+}
+
+function accOf(core: Core, by: Map<string, Acc>, g: CtxGrant, room: string): Acc {
+  let a = by.get(g.id);
+  if (!a) by.set(g.id, (a = { agent: g.id, name: g.name, room, roomName: core.chats.chat(room)?.title || room, turns: 0, receipts: 0, savedMs: 0, live: 0, listeners: [], who: new Map() }));
+  return a;
+}
+
+/** 切点 receipt.stats.read 的 core:receipt-window: 窗口内落定的回合与它们的回执, 加上此刻挂着订阅的连接, 按桥接 Agent 归总。 */
+export async function receiptStatsLoad(core: Core, x: { uid: string; since: number; now: number }): Promise<ReceiptStats> {
+  const by = new Map<string, Acc>();
+  for (const r of core.ctx.store.sql.exec<Row>(ROWS_SQL, x.since, x.since).toArray()) {
+    const g = core.ctx.store.grant(r.gid);
+    if (!g) continue;
+    const a = accOf(core, by, g, r.room);
+    a.turns++;
+    const ev = RECEIPT_STATES.map((st) => core.store.byDedupe(receiptKey(r.gid, r.seq, st))).find((e) => e && !e.deleted);
+    const to = ev?.mentions?.[0];
+    if (!to) continue;
+    a.receipts++;
+    a.savedMs += Math.max(0, r.done - r.at);
+    const l = a.who.get(to) ?? { id: to, name: nameOf(core, to), via: "receipt" as const, receipts: 0 };
+    l.receipts++;
+    a.who.set(to, l);
+  }
+  const bridges = core.ctx.store.live(x.now).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.scope.kind === "room");
+  for (const s of await core.ctx.stream.listening()) {
+    for (const g of bridges) {
+      const room = g.scope.kind === "room" ? g.scope.channel : "";
+      if ((s.agents && !s.agents.includes(g.id)) || !s.rd.sees(room)) continue;
+      const a = accOf(core, by, g, room);
+      a.live++;
+      const id = `${CTX_MENTION_PREFIX}${s.grant.id}`;
+      if (!a.who.has(id)) a.who.set(id, { id, name: s.grant.name, via: "sub", receipts: 0 });
+    }
+  }
+  const agents = [...by.values()].map(({ who, ...a }) => ({ ...a, listeners: [...who.values()].sort((p, q) => q.receipts - p.receipts) }));
+  agents.sort((p, q) => q.receipts - p.receipts || q.live - p.live || q.turns - p.turns || p.name.localeCompare(q.name));
+  return { since: x.since, now: x.now, windowMs: RECEIPT_STATS_WINDOW_MS, agents };
+}
+
+/** 先过切点 (插件可改口径或加列), 再按看的人能看哪些群收窄。 */
+async function statsFor(core: Core, uid: string, sees: (room: string) => boolean, now = Date.now()): Promise<ReceiptStats> {
+  const out = await aop.run(core, "receipt.stats.read", { uid, since: now - RECEIPT_STATS_WINDOW_MS, now }, (x) => receiptStatsLoad(core, x));
+  return { ...out, agents: out.agents.filter((a) => sees(a.room)) };
+}
+
+/** GET /api/v1/receipts/stats: 主人看得到的群全给, 普通成员只给自己在的群。 */
+export const RECEIPT_STATS_ROUTES: Route[] = [
+  route(GET, PATH_RECEIPT_STATS, ROOM, async ({ core, who }) => json(await statsFor(core, who.owner ? core.users.ownerId() : (who.member?.user.id ?? ""), (room) => roleIn(core, who, room) !== null))),
+];
+
+/** GET /api/v1/ctx/receipts/stats: 外接令牌 (要 read) 只给它读得到的群。 */
+export async function ctxReceiptStats(c: CtxReq): Promise<Response> {
+  if (!c.grant.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
+  const rd = await guardedReader(c);
+  return json(await statsFor(c.core, c.grant.uid, (room) => rd.sees(room)));
+}

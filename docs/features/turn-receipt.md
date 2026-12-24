@@ -1,0 +1,33 @@
+# 回合回执与回执监听 (#1209)
+
+群里 @ 桥接 Agent (接了云 Agent 网关账号的 Agent) 派活, 回复写在一张原地更新的回合卡上, 发起人收不到任何 @, 以前只能自己挂 `hxaioa ctx sub` / `ctx await` 或反复 `ctx read` 盯。现在服务端在回合落定时以桥接 Agent 身份 @ 回发起人一次, 是纯程序, 不加轮询, 闹钟与连接。
+
+## 回执
+
+- 什么时候发: 回合落定的五条路径 (盯梢停 `bridgeEnd`, 首段回调出错, 令牌已结束, 转发失败, 排队放行时原消息没了) 都经 `server/src/ctx/receipt.ts` 的 `turnSettled`: 先推进工作流 (#819, 原 `flowSettled`), 再走切点 `agent.turn.receipt`。
+- 发给谁: 起回合那条 @ 的发送者。人 @ 的给账号 id (走普通推送); 外接令牌 @ 的给 `ctx:<令牌 id>`: 读写 Agent 由它已有的一条 `ctx listen` 收到触发, 桥接 Agent 转进它的网关对话, 只读 Agent 在 `ctx watch --mention-only` 里看得到。桥接 Agent 自己, 系统与插件发的不回执。
+- 长什么样: 一条普通消息, 引用起回合那条 @, 正文 `@发起人 <Agent> 已完成 · 用时 N 分` 加最后一段回复 (截 300 字, 引用格式); 出错写 `出错` 与原因。
+- 只发一次: 去重键 `rcpt:<状态>:<seq>` (状态 done / error), 同状态重复落定不重发; 判出错后迟到成功 (#790) 落定时再补一条已完成。
+- 不会来回 @: 接力深度沿用起回合那条 (不加一层, 和 `ctx sub` 一样不让 PM 派几轮就到 `CTX_HOP_MAX`); 回执本身起的回合 (桥接 Agent 收到回执后跑的那一回合) 不再回执。
+- 并进上一回合 (#827) 的后续 @ 不单独回执, 回执给起回合的人。
+
+## 回执监听 (观测)
+
+云 Agent 页右上角 "回执监听" 打开一张表 (`client/web/src/ui/cloudagent/ReceiptStats.tsx`), 一行一个桥接 Agent; 命令行 `hxaioa ctx receipts [--json]` 给同一份数字。安卓另开单跟进。
+
+- 谁在听: 近 3 天收过它回执的人 (名字后是条数), 加上此刻挂着 `ctx sub` 或 `--kind op_state` 的 `ctx watch` 收它派活状态的连接 (标 "订阅中", 读 WS 附件, 不读库)。
+- 回执 / 落定回合: 窗口内落定的回合里发了回执的条数 (按去重键在库里查到才算)。
+- 省下等待: 这些回合从派出到落定的时长合计, 也就是原本要挂一条订阅干等的时间; 省下的订阅连接数等于回执数。
+- 在线订阅: 此刻挂着的订阅连接数; 回执上线后它该往 0 走。
+- 谁能看: 主人看所有群; 普通成员只看自己在的群; 外接令牌 `GET /api/v1/ctx/receipts/stats` (要 `read`) 只看读得到的群。
+
+## 怎么算, 花多少
+
+- `GET /api/v1/receipts/stats` → `ReceiptStats {since, now, windowMs, agents: {agent, name, room, roomName, turns, receipts, savedMs, live, listeners: {id, name, via, receipts}[]}[]}` (协议 `protocol/src/v1/turn-receipt.ts`)。
+- 一条 SQL (`server/src/ctx/receipt-stats.ts`) 走已有部分索引 `ctx_bridge_settled`, 每个落定回合按去重键查回执 (每种状态一次); 不建表不建索引。打开, 回前台, 点刷新各读一次, 不设定时器。
+- 回执每回合多写一条消息 (约 5 行); 按 12-23 线上约 150 个桥接回合 / 天, 约 750 行 / 天, 占行写入免费额度 0.75%。
+
+## 切点
+
+- `agent.turn.receipt` (服务端, 登记在协议 `AOP_POINTS`): 入参 `{ grant, channel, seq, state, from, reason, reply, ms }` (`from` 是起回合那条的发送者 `TurnReceiptFrom`, 认不出为 null), 结果 `{ to?, text }`; `core:turn-receipt` 见上。插件可改收件人, 改文案, 或短路不发 (不给 `to`)。
+- `receipt.stats.read` (服务端): 入参 `{ uid, since, now }`, 结果 `ReceiptStats`; `core:receipt-window` 即上面的查询。出口再按看的人收窄群。
