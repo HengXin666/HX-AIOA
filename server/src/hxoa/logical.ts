@@ -9,23 +9,45 @@ import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
 import { labelOf, topping, wsGranted } from "./grant-link";
 
-// 读一台 hxoad 的状态最多等这么久, 读不到就算它离线, 不拖慢整张列表
-const STATE_MS = 6000;
+// 读一台 hxoad 的状态最多等这么久, 不拖慢整张列表; 读不到时记下原因 (#1260), 心跳新鲜的那台仍认它活着
+export const timing = { stateMs: 6000 };
 const NOT_FOUND = 404;
 const NOTES = "agent-workspace-notes";
 
-export type Machine = { id: string; name: string; state: HxoaState | null };
+/** state: 这次读到的状态; beat: 状态没读到但推送心跳新鲜时它报的工作区 id; why: 没读到状态的原因。 */
+export type Machine = { id: string; name: string; state: HxoaState | null; beat?: string[]; why?: string };
 
-async function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+type Read<T> = { ok: T } | { why: string };
+
+async function within<T>(p: Promise<T>, ms: number): Promise<Read<T>> {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const late = new Promise<null>((ok) => (timer = setTimeout(() => ok(null), ms)));
-  return Promise.race([p.catch(() => null), late]).finally(() => clearTimeout(timer));
+  const late = new Promise<Read<T>>((ok) => (timer = setTimeout(() => ok({ why: `读状态超过 ${ms / 1000} 秒没回` }), ms)));
+  const got = p.then(
+    (v): Read<T> => ({ ok: v }),
+    (e: unknown): Read<T> => ({ why: e instanceof Error ? e.message : String(e) }),
+  );
+  return Promise.race([got, late]).finally(() => clearTimeout(timer));
 }
 
 /** 账号全部接入按全局机器顺序, 各读一次状态 (并行)。 */
 async function machinesOf(hub: HxoaHub, uid: string): Promise<Machine[]> {
   const svc = hub.of(uid);
-  return Promise.all(hub.order.rank(uid).map(async (m) => ({ ...m, state: await within(svc.state(m.id), STATE_MS) })));
+  return Promise.all(
+    hub.order.rank(uid).map(async (m): Promise<Machine> => {
+      const r = await within(svc.state(m.id), timing.stateMs);
+      if ("ok" in r) return { ...m, state: r.ok };
+      const beat = hub.live.beatWs(m.id, Date.now());
+      return { ...m, state: null, why: r.why, ...(beat ? { beat } : {}) };
+    }),
+  );
+}
+
+/** 没读到状态的机器各一句原因, 给离线提示用; 心跳还在的注明。 */
+export function machineWhy(machines: readonly Machine[], conns: ReadonlySet<string>): string {
+  return machines
+    .filter((m) => !m.state && m.why && conns.has(m.id))
+    .map((m) => `${m.name}: ${m.why}${m.beat ? " (推送心跳在, 按在线算)" : ""}`)
+    .join("; ");
 }
 
 /** 全部在线机器的工作区按逻辑键分组 (在线的才进候选)。 */
@@ -71,7 +93,9 @@ function allowed(binds: readonly WsBind[], machines: Machine[], byKey: Map<strin
     const key = keyOf(b);
     const cands = byKey.get(key) ?? [];
     const host = machines.find((x) => x.id === b.conn)?.name ?? b.host ?? b.conn;
-    const own = cands.some((c) => c.conn === b.conn && c.ws === b.ws) ? [] : [{ conn: b.conn, host, ws: b.ws, name: b.name ?? b.ws, path: b.path ?? "", online: false }];
+    // 状态没读到但心跳新鲜且报了这个工作区: 按快照补的候选算在线 (#1260)
+    const alive = !!machines.find((x) => x.id === b.conn)?.beat?.includes(b.ws);
+    const own = cands.some((c) => c.conn === b.conn && c.ws === b.ws) ? [] : [{ conn: b.conn, host, ws: b.ws, name: b.name ?? b.ws, path: b.path ?? "", online: alive }];
     const hit = out.find((a) => a.key === key);
     if (hit) hit.cands.push(...own.filter((c) => !hit.cands.some((x) => x.conn === c.conn && x.ws === c.ws)));
     else out.push({ key, bind: b, cands: [...cands, ...own] });
@@ -245,7 +269,8 @@ async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
       const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok).catch(() => null))?.prompt : undefined;
       const r = remote.get(a.key);
       const why = typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : null;
-      const note = [a.bind.note, why && sayPart(core.prompts, NOTES, why).trim()].filter(Boolean).join("; ");
+      const detail = why === "offline" ? machineWhy(s.machines, new Set(candidates.map((c) => c.conn))) : "";
+      const note = [a.bind.note, why && sayPart(core.prompts, NOTES, why).trim() + (detail ? ` (${detail})` : "")].filter(Boolean).join("; ");
       return {
         key: a.key,
         name: pick.name,
