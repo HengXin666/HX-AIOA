@@ -70,11 +70,7 @@ export class CtxStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_bridge (gid TEXT NOT NULL, seq INTEGER NOT NULL, room TEXT NOT NULL, gateway TEXT NOT NULL, mid TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gid, seq)) WITHOUT ROWID");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_mid ON ctx_bridge (gateway, mid)");
-    ensureColumns(sql, "ctx_bridge", [
-      ["done", "INTEGER NOT NULL DEFAULT 0"],
-      ["turn", "TEXT NOT NULL DEFAULT ''"],
-      ["live", "TEXT NOT NULL DEFAULT ''"],
-    ]);
+    ensureColumns(sql, "ctx_bridge", [["done", "INTEGER NOT NULL DEFAULT 0"], ["turn", "TEXT NOT NULL DEFAULT ''"], ["live", "TEXT NOT NULL DEFAULT ''"]]);
     // 回合卡的执行记录按 (群, 消息 seq) 找这次转发 (#1043): 原来 (room, at) 索引要读这个群一周的转发, 换成 (room, seq) 读一行, 写入代价不变
     sql.exec("DROP INDEX IF EXISTS ctx_bridge_room");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_rseq ON ctx_bridge (room, seq)");
