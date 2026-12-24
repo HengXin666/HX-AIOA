@@ -7,6 +7,7 @@ import {
   type Envelope,
 } from "@hx-aioa/protocol";
 import { canReadEv } from "./api-chats";
+import { aop } from "./aop/run";
 import { originOf } from "./api-events";
 import { syncFavorites } from "./chat-sync";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE } from "./constants";
@@ -18,8 +19,11 @@ import { ApiFail, fail, json } from "./http";
 const TEXT_RECALLED = "消息已撤回";
 const TEXT_DELETED = "消息已删除";
 
-/** 墓碑: 沿用原 id, 内容清空, 只留群和来源以便各端定位; 安静路由, 不会再响铃。 */
-export function tombstoneOf(ev: Envelope, mode: DeleteMode, now: number): Envelope {
+/** 切点 msg.recall 的 core: 墓碑文案按撤回或删除。 */
+const tombstoneText = (mode: DeleteMode): string => (mode === "recall" ? TEXT_RECALLED : TEXT_DELETED);
+
+/** 墓碑: 沿用原 id, 内容清空, 只留群和来源以便各端定位; 安静路由, 不会再响铃; title 是切点 msg.recall 给的文案。 */
+export function tombstoneOf(ev: Envelope, mode: DeleteMode, now: number, title = tombstoneText(mode)): Envelope {
   const t = {
     id: ev.id,
     seq: 0,
@@ -27,8 +31,8 @@ export function tombstoneOf(ev: Envelope, mode: DeleteMode, now: number): Envelo
     kind: "event",
     source: ev.source,
     priority: ev.priority,
-    data: { title: mode === "recall" ? TEXT_RECALLED : TEXT_DELETED, severity: "normal" },
-    route: { action: "silent", channels: ["ws"], reason: mode === "recall" ? TEXT_RECALLED : TEXT_DELETED },
+    data: { title, severity: "normal" },
+    route: { action: "silent", channels: ["ws"], reason: title },
     deleted: { mode, at: now, seq: ev.deleted?.seq ?? ev.seq },
   } as Envelope;
   if (ev.channel) t.channel = ev.channel;
@@ -80,7 +84,13 @@ export async function removeMessage(core: Core, who: Principal, seq: number, mod
   if (ev.kind === "metric" || ev.kind === "task") throw new ApiFail(400, CODE_BAD_REQUEST, "指标和任务不能撤回或删除");
   if (mode === "recall" && !ev.deleted && !mayRecall(core, who, ev, now)) throw new ApiFail(403, CODE_FORBIDDEN, "只能撤回自己 2 分钟内发的消息, 管理员不限");
   if (mode === "delete" && !mayDelete(core, who, ev)) throw new ApiFail(403, CODE_FORBIDDEN, "只有群主, 管理员和本群的 Agent 能删除消息");
-  const saved = core.store.put(tombstoneOf(ev, mode, now));
+  // 切点 msg.recall (#1168, H16): 判权之后换墓碑前过一遍, 插件可换墓碑文案; 路由固定不响铃
+  const by = who.owner ? who.user?.id : who.member?.user.id;
+  const { title } = await aop.run(core, "msg.recall", { ev, mode, ...(by ? { by } : {}), ...(ev.channel ? { channel: ev.channel } : {}) }, async (x) => ({ title: tombstoneText(x.mode) }));
+  // 等切面的这一拍里别的请求可能已换过墓碑: 换过就回那条, 不再换一次
+  const cur = core.store.get(ev.id);
+  if (cur && (cur.deleted?.mode === mode || cur.deleted?.mode === "delete")) return cur;
+  const saved = core.store.put(tombstoneOf(ev, mode, now, title));
   await core.files.track(ev, saved);
   core.store.pruneTombstones(now - TOMBSTONE_KEEP_MS);
   syncFavorites(core, core.chats.dropFavorite(saved.deleted?.seq ?? seq));

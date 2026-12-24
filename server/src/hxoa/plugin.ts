@@ -2,7 +2,7 @@ import { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN }
 import type { Core } from "../core";
 import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
-import { renderActivity } from "./activity-view";
+import { ACTIVITY_POLL, renderActivity } from "./activity-view";
 import { HXOA_ROUTES } from "./api";
 import { CardStore } from "./card-store";
 import { CARD_ASPECTS, noteStepTitles } from "./cards";
@@ -18,6 +18,7 @@ import { HxoaOrderStore, ORDER_ROUTES, actOrder } from "./order";
 import { StatusCache } from "./mapping-status";
 import { PUSH_ROUTES } from "./push-api";
 import { OverviewKeys, OVERVIEW_TOKEN_ROUTES } from "./overview-token";
+import { PROVISION_ASPECTS } from "./provision";
 import { REPO_ASPECTS, backfillRepos } from "./repo";
 import { PushLive } from "./push-live";
 import { PushStore } from "./push-store";
@@ -141,11 +142,12 @@ export class HxoaHub {
 export const hxoaPlugin = defineServerPlugin({
   id: HXOA_PLUGIN,
   // 清单在私有源, 不随部署打包; 代码要连账号自己配置的任意 hxoa 地址, 随代码一起声明出网权限
-  manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
+  // budget.viewPoll (#1189): 活动页只在 hxoad 没开推送时定时重取, 开了推送跟心跳走
+  manifest: { permissions: ["net:*"], budget: { viewPoll: { ...ACTIVITY_POLL, why: "老版本 hxoad 没有推送接口, 活动页只能定时重取; 开了推送的不拉" } }, contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
   routes: () => [...ORDER_ROUTES, ...GRANT_WS_ROUTES, ...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES, ...OVERVIEW_TOKEN_ROUTES],
   // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡; 知识库 (#970): repo / pr 问授权工作区所在的 hxoad
-  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...OVERVIEW_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS, ...REPO_ASPECTS, ...KB_ASPECTS },
+  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...OVERVIEW_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS, ...REPO_ASPECTS, ...KB_ASPECTS, ...PROVISION_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   // 群的 Git 仓库 (#845): 上线前建的映射补算一次继承仓库
   boot: (hub, ctx) => {
@@ -167,7 +169,7 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
     [HXOA_ACTIVITY_VIEW]: {
-      render: (hub, uid) => renderActivity(hub.of(uid), Date.now(), (conn, act) => noteStepTitles(hub, conn, act)),
+      render: (hub, uid) => renderActivity(hub.of(uid), Date.now(), (conn, act) => noteStepTitles(hub, conn, act), (conn) => hub.push.get(conn)?.state === "on"),
       act: async (hub, uid, call, args) => {
         const r = await actHxoa(hub.of(uid), call, args);
         await hub.arm();

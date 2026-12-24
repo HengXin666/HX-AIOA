@@ -101,4 +101,28 @@ class LinkPolicyTest {
             assertTrue(w >= Constants.RECONNECT_MIN_MS && w <= Constants.RECONNECT_MAX_MS * 3 / 2)
         }
     }
+
+    // #1208: 补拉超限的结束态也要交给通知层, 只是不响, 否则常驻的插件卡永远挂着
+    @Test fun replayOverLimitStillSettles() {
+        assertEquals(LinkPolicy.Replay.LIVE, LinkPolicy.replay(replayed = false, allowed = false))
+        assertEquals(LinkPolicy.Replay.NOTIFY, LinkPolicy.replay(replayed = true, allowed = true))
+        val over = LinkPolicy.notifyReplay(1, false, 0, Constants.REPLAY_NOTIFY_MAX_AGE_MS + 1, 0)
+        assertEquals(LinkPolicy.Replay.SETTLE, LinkPolicy.replay(replayed = true, allowed = over))
+    }
+
+    // #1208: 同群连发窗口内只弹一次, @ 我的照弹, 过了窗口再弹
+    @Test fun messageAlertsOncePerWindow() {
+        val w = Constants.NOTIFY_REALERT_MS
+        assertTrue(LinkPolicy.alertAgain(null, 1_000, mentionsMe = false))
+        assertFalse(LinkPolicy.alertAgain(1_000, 1_000 + w - 1, mentionsMe = false))
+        assertTrue(LinkPolicy.alertAgain(1_000, 1_000 + w - 1, mentionsMe = true))
+        assertTrue(LinkPolicy.alertAgain(1_000, 1_000 + w, mentionsMe = false))
+    }
+
+    // #1208: 进行中的插件卡有兜底超时, 倒计时的到点后再留一会
+    @Test fun liveCardsTimeOut() {
+        assertEquals(Constants.LIVE_TIMEOUT_MS, LinkPolicy.liveTimeout(null, 0))
+        assertEquals(Constants.LIVE_TIMEOUT_MS, LinkPolicy.liveTimeout(500, 1_000))
+        assertEquals(60_000 + Constants.LIVE_AFTER_UNTIL_MS, LinkPolicy.liveTimeout(61_000, 1_000))
+    }
 }

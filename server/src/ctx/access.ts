@@ -1,8 +1,8 @@
-import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, CTX_TOPIC_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KINDS, CTX_SCOPE_KIND_LABEL, CTX_TOPIC_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_SCOPE_READ_OFF, ERR_TARGET_KIND, ERR_TARGET_SHAPE, scopeLeak } from "./constants";
+import { ERR_CTX_SCOPE, ERR_SCOPE_READ_OFF, ERR_TARGET_KIND, ERR_TARGET_SHAPE, scopeLeak } from "./constants";
 import { ownerSees } from "../room-access";
 
 /** 颁发账号看不看得到这个群: 主人同 ownerSees; 子号是成员, 或按 #259 看得到群所在项目。 */
@@ -147,4 +147,23 @@ export function readGuardCore(core: Core, x: { grant: CtxGrant; tasks: string[];
     else rooms.push(room);
   }
   return { rooms, denied };
+}
+
+const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
+const SCOPE_ID_MAX = 64;
+const badScope = () => new ApiFail(400, "bad_request", ERR_CTX_SCOPE);
+
+/** 请求里的范围 (颁发与在线改范围共用, #1212): 只认形状, 看不看得到由 issuerSeesScope 判。 */
+export function scopeArg(v: unknown): CtxScope {
+  const s = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const kind = s.kind as CtxScope["kind"];
+  if (!CTX_SCOPE_KINDS.includes(kind)) throw badScope();
+  if (kind === "room") {
+    if (typeof s.channel !== "string" || !s.channel || s.channel.length > SCOPE_ID_MAX) throw badScope();
+    if (s.topic === undefined) return { kind, channel: s.channel };
+    if (typeof s.topic !== "number" || !Number.isSafeInteger(s.topic) || s.topic <= 0) throw badScope();
+    return { kind, channel: s.channel, topic: s.topic };
+  }
+  if (typeof s.id !== "string" || !s.id.startsWith(SCOPE_PREFIX[kind]) || s.id.length > SCOPE_ID_MAX) throw badScope();
+  return { kind, id: s.id } as CtxScope;
 }

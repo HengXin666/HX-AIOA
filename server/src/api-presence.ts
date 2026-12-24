@@ -6,6 +6,7 @@ import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from 
 import { fail, json } from "./http";
 import { ownerSees } from "./room-access";
 import { type Attachment, sendFrame } from "./sockets";
+import { viaOp } from "./aop/op";
 
 const READ_SCOPE = "events:read";
 
@@ -105,4 +106,4 @@ function getMe(c: ReqCtx): Response {
   return json({ me: agentMe(c.core, c.who.key) });
 }
 
-export const PRESENCE_ROUTES: Route[] = [route(POST, PATH_CHAT_TYPING, ROOM, postTyping), route(GET, PATH_AGENT_ME, ROOM, getMe)];
+export const PRESENCE_ROUTES: Route[] = [route(POST, PATH_CHAT_TYPING, ROOM, postTyping), route(GET, PATH_AGENT_ME, ROOM, viaOp("patrol.me", getMe))];

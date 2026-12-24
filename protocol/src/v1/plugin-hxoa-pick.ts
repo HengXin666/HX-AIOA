@@ -35,6 +35,45 @@ export type AgentWsList = { workspaces: AgentWsItem[]; order: string[]; granted:
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+
+// 开通工作区 (#1212, POST /ctx/workspaces, 要 provision 权限): name 是新目录与工作区名; near 是它已能用的一个工作区 (名字, HXOA_PROFILE 或逻辑键), 新目录建在它的同级, 同一台机器;
+// 只能用一个时可省; repo 是 GitHub 的 owner/name, 给了就按它记逻辑键并放行; project 是项目 id (j:...) 或名字, 给了就并进那个项目的工作区映射; check 只核验不写
+export type CtxProvisionReq = { name: string; near?: string; repo?: string; project?: string; check?: boolean };
+export type CtxProvisionStepId = "workspace" | "grant" | "mapping" | "github" | "login";
+export const CTX_PROVISION_STEPS: readonly CtxProvisionStepId[] = ["workspace", "grant", "mapping", "github", "login"];
+export const CTX_PROVISION_STEP_LABEL: Record<CtxProvisionStepId, string> = { workspace: "工作区", grant: "直授给你", mapping: "项目映射", github: "GitHub 放行", login: "登录" };
+// 每项核验: ok 为真是真配好了 (或这项不用配, skipped), 否则 note 是缺什么, 怎么补
+export type CtxProvisionStep = { id: CtxProvisionStepId; ok: boolean; skipped?: boolean; note: string };
+// next: 给 Agent 的下一步 (有 repo 时是 clone 命令)
+export type CtxProvisioned = { name: string; host?: string; path?: string; key?: string; steps: CtxProvisionStep[]; next?: string };
+export const PROVISION_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export const PROVISION_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+const PROVISION_ARG_MAX = 128;
+export const ERR_PROVISION_NAME = "name 只许字母数字与 . _ -, 字母或数字开头, 最多 64 字";
+export const ERR_PROVISION_REPO = "repo 写 GitHub 的 owner/name";
+
+/** 解析开通请求 (边界校验; 服务端与命令行共用)。 */
+export function parseCtxProvision(raw: unknown): CtxProvisionReq | string {
+  if (!isObj(raw)) return "需要 { name, near?, repo?, project?, check? }";
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!PROVISION_NAME_RE.test(name)) return ERR_PROVISION_NAME;
+  const out: CtxProvisionReq = { name };
+  for (const k of ["near", "project"] as const) {
+    if (raw[k] === undefined || raw[k] === "") continue;
+    if (typeof raw[k] !== "string" || (raw[k] as string).length > PROVISION_ARG_MAX) return `${k} 是字符串, 最多 ${PROVISION_ARG_MAX} 字`;
+    out[k] = (raw[k] as string).trim();
+  }
+  if (raw.repo !== undefined && raw.repo !== "") {
+    const repo = typeof raw.repo === "string" ? raw.repo.trim().replace(/^https:\/\/github\.com\//i, "").replace(/\.git$/i, "") : "";
+    if (!PROVISION_REPO_RE.test(repo)) return ERR_PROVISION_REPO;
+    out.repo = repo;
+  }
+  if (raw.check !== undefined) {
+    if (typeof raw.check !== "boolean") return "check 是布尔值";
+    if (raw.check) out.check = true;
+  }
+  return out;
+}
 const ID_RE = /^[0-9a-f]{1,32}$/;
 const REMOTES_MAX = 16;
 const URL_MAX = 512;

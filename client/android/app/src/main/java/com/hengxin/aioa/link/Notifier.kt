@@ -11,10 +11,12 @@ import androidx.core.app.Person
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
 import com.hengxin.aioa.data.GroupTitles
+import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.proto.Envelope
 import com.hengxin.aioa.proto.FaceFill
+import com.hengxin.aioa.proto.Mentions
 import com.hengxin.aioa.proto.NotifyText
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.TaskSnapshot
@@ -32,12 +34,14 @@ class Notifier(private val context: Context, private val db: MessageDb) {
     // 缺图的发送者在这里补图 (#468), 补上后回主线程重发, 与收帧同一个线程
     private val faceWork = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    // 各会话上次弹横幅的时刻 (#1208): 窗口内再来不 @ 我的消息只静默更新
+    private val alerted = HashMap<String, Long>()
 
     fun linkNotification(): Notification =
         NotifyKit.builder(context, Constants.CHANNEL_LINK, R.drawable.ic_stat_app)
             .setContentTitle(context.getString(R.string.link_running))
             .setContentIntent(NotifyKit.openApp(context))
-            .setOngoing(true)
+            // 不锁 ongoing (#1208): 前台服务通知自安卓 13 起可由用户滑掉, 服务照常跑
             .setSilent(true)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -98,12 +102,17 @@ class Notifier(private val context: Context, private val db: MessageDb) {
 
     /**
      * 普通消息: 同一个群合并为一条会话样式通知 (群名与群头像, 每条带发送者与头像), 挂会话快捷方式进 "对话" 区;
-     * 每条新消息都重新提醒一次。锁屏跟随系统 "显示敏感内容": 隐藏时只显示 "N 条新消息"。
+     * 同群连发只在第一条弹横幅, 窗口内再来的静默更新, @ 我的照弹 (#1208)。锁屏跟随系统 "显示敏感内容": 隐藏时只显示 "N 条新消息"。
      */
     fun message(msg: ServerFrame.Msg, quiet: Boolean = false, mail: String? = null, note: String? = null) {
         if (!NotifyKit.granted(context)) return
         if (mail != null) msg.id?.let { mailTexts.put(it, mail) }
         val key = msg.groupKey()
+        val tag = MESSAGE_TAG + key
+        // 这次弹不弹横幅: 栏里没有这个会话 (首条, 或已滑掉 / 已读), @ 我, 或离上次弹已过窗口才弹
+        val now = System.currentTimeMillis()
+        val alert = !quiet && (!NotifyKit.active(context, tag, Constants.NOTIFY_ID_MESSAGE) || LinkPolicy.alertAgain(alerted[key], now, Mentions.hits(msg.mentions, Me.uid)))
+        if (alert) alerted[key] = now
         val title = GroupTitles.of(context, key)
         val history = db.unread(HISTORY_SCAN).filter { it.groupKey() == key }
             .takeLast(Constants.NOTIFY_MAX_LINES).ifEmpty { listOf(msg) }
@@ -145,13 +154,12 @@ class Notifier(private val context: Context, private val db: MessageDb) {
             .setPublicVersion(publicVersion(history.size))
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_LIGHTS)
             .setVibrate(Constants.VIBRATE_PATTERN)
-            .setSilent(quiet)
+            .setSilent(!alert)
             .addAction(MessageActions.reply(context, key, history.maxOf { it.seq }))
             .addAction(MessageActions.read(context, key, history.maxOf { it.seq }))
         if (shortcut) builder.setShortcutId(Conversations.id(key)).setLocusId(Conversations.locus(key))
-        // 先撤掉旧的再发, 系统把它当作新通知, 每条都会重新弹横幅
-        val tag = MESSAGE_TAG + key
-        if (!quiet) NotificationManagerCompat.from(context).cancel(tag, Constants.NOTIFY_ID_MESSAGE)
+        // 要弹时先撤掉旧的再发, 系统把它当作新通知重新弹横幅; 不弹时原地更新
+        if (alert) NotificationManagerCompat.from(context).cancel(tag, Constants.NOTIFY_ID_MESSAGE)
         NotifyKit.post(context, tag, Constants.NOTIFY_ID_MESSAGE, builder.build())
         NotifyKit.summary(
             context,

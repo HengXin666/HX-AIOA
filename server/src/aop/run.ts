@@ -1,9 +1,10 @@
-import { AOP_POINTS, type AopPointDef, type AopPointId } from "@hx-aioa/protocol";
+import { AOP_POINTS, aopOpDef, type AopOpPoint, type AopPointDef, type AopPointId } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { GrantPoint, GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { arrange, chainAccounts, type Ranked } from "./chain";
 import { aopWarn, claimOf, mergeSide } from "./merge";
+import { runSync } from "./sync";
 import type { AopJp } from "./types";
 
 // 通用切面运行时 (#578 P1, #1168, 设计 docs/design/aop.md 第 3 节): 业务代码只经 aop.run 调切点, 默认实现是最里层的 core: (inner)
@@ -18,7 +19,10 @@ const DEFS: Readonly<Record<string, AopPointDef>> = AOP_POINTS;
 // 登记表与服务端切点类型是同一套键 (CLI 的 agent.dispatch.fail 只在登记表); 漏登记或多登记编不过
 type CliPoint = "agent.dispatch.fail";
 type Same<T extends [never, never]> = T;
-export type AopKeysMatch = Same<[Exclude<GrantPoint, AopPointId>, Exclude<AopPointId, GrantPoint | CliPoint>]>;
+// op.<id>.<段> 是模板切点, 契约按段登记在 AOP_OP_POINTS (op.*.<段>)
+export type AopKeysMatch = Same<[Exclude<GrantPoint, AopPointId | AopOpPoint>, Exclude<AopPointId, GrantPoint | CliPoint>]>;
+/** 切点的契约: 内置切点查登记表, op 切点按段查模板。 */
+export const defOf = (point: string): AopPointDef | undefined => DEFS[point] ?? aopOpDef(point);
 const NO_NEXT: AnyNext = () => Promise.reject(new Error("replace 切面没有 next"));
 const BUDGET = "超时";
 class AopTimeout extends Error {}
@@ -58,7 +62,7 @@ function clock(ms: number | undefined, ctl: AbortController) {
   return { pause, resume: start, stop: () => (pause(), (left = 0)), race: <T>(p: Promise<T>) => (ms ? Promise.race([p, timeout]) : p) };
 }
 
-function fail(spec: RunSpec, plugin: string, e: unknown): void {
+export function fail(spec: RunSpec, plugin: string, e: unknown): void {
   console.error(`切面 ${plugin} 在 ${spec.point} 上出错, 按第 3.8 节降级:`, e instanceof Error ? e.message : e);
 }
 
@@ -107,12 +111,12 @@ async function layer(spec: RunSpec, a: ChainAspect, x: unknown, below: (y: unkno
 }
 
 /** 短路只在 claim (入参) 正好只有它自己时合法; 归属取不到时不限 (第 3.4 节, 兼容现有插件)。 */
-function shortOk(spec: RunSpec, a: ChainAspect, x: unknown): boolean {
+export function shortOk(spec: RunSpec, a: ChainAspect, x: unknown): boolean {
   const owners = spec.claim ? [...spec.claim(x)] : claimOf(spec.def, x);
   return !owners.length || (owners.length === 1 && owners[0] === a.plugin);
 }
 
-function snapshot<T>(v: T): T {
+export function snapshot<T>(v: T): T {
   try {
     const c = structuredClone(v);
     const freeze = (o: unknown): void => {
@@ -157,12 +161,13 @@ export function runChain<I, O>(spec: RunSpec, chain: readonly ChainAspect[], inp
 /** 切点运行时: 链 = 主体账号启用的切面 + 按切点 reach 能进的账号启用的切面 (主体取不到时退回任一账号启用), 按来源段与 before / after 排, 最里层是 inner (core:)。 */
 export const aop = {
   points: DEFS,
+  runSync,
   run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
     // 没有插件宿主的 Core (单测, 工具) 只跑 core:
     if (!core.l2a) return inner(input);
-    const def = DEFS[point];
+    const def = defOf(point);
     const { subject, accts } = chainAccounts(core, def, input);
-    const raw = (core.l2a.aspects(point, accts) ?? []) as ChainAspect[];
+    const raw = (core.l2a.aspects?.(point, accts) ?? []) as ChainAspect[];
     if (!raw.length) return inner(input);
     const spec: RunSpec = { point, ...(def ? { def } : {}), ...(subject ? { subject } : {}) };
     return runChain(spec, arrange(raw, point, def, input), input, inner);

@@ -1,6 +1,6 @@
 import { BaseAgentAdapter, type AdapterFact, type AdapterNote, type AdapterScopeIn, type AdapterScopeOut } from "./agent-adapter";
 import type { ConnectOptionId } from "./agent-connect";
-import type { AgentProduct, CtxPerm } from "./ctx";
+import { CTX_PERMS_ANY_MODE, type AgentProduct, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, manualDispatchLine } from "./mapping";
 
 // Hark (#612 "Hark 的边界", #1167): 只在主人自己的 Hark 对话里派活; 没接网关账号时会话靠主人手动贴, 接了 (#640) 走网关桥接只读。
@@ -25,7 +25,7 @@ export class HarkAgentAdapter extends BaseAgentAdapter {
   override grantScope(x: AdapterScopeIn): AdapterScopeOut {
     const own = !x.target;
     const keep = own ? MANUAL_PERMS : READ_ONLY;
-    return { perms: x.perms.filter((p) => keep.includes(p)), mention: { mode: own ? "self" : "all" } };
+    return { perms: x.perms.filter((p) => keep.includes(p) || CTX_PERMS_ANY_MODE.includes(p)), mention: { mode: own ? "self" : "all" } };
   }
   override guide(): string {
     return "";

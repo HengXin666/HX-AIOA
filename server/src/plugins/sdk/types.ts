@@ -1,4 +1,4 @@
-import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewFetched, ViewReply, ViewScalar } from "@hx-aioa/protocol";
+import type { SenseSpec, HookAdapter, PluginBudget, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewFetched, ViewReply, ViewScalar } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { GrantAdvices, GrantPoint } from "../../ctx/grant-points";
 import type { AspectMeta } from "../../aop/types";
@@ -111,8 +111,8 @@ export type ViewDef<S> = {
 
 export type ServerPluginDef<S = unknown> = {
   id: string;
-  /** 随部署打包的清单 (plugin.json): 出网权限取它与白名单快照的并集, 单测用它核对声明。 */
-  manifest?: { permissions?: string[]; provides?: Record<string, string>; listens?: string[]; contributes?: Record<string, { id: string }[]> };
+  /** 随部署打包的清单 (plugin.json): 出网权限取它与白名单快照的并集, 单测用它核对声明; budget.viewPoll 白名单清单没写时用它 (#1189)。 */
+  manifest?: { permissions?: string[]; provides?: Record<string, string>; listens?: string[]; contributes?: Record<string, { id: string }[]>; budget?: PluginBudget };
   /** 第一次用到才建 (建表, 读配置); 没启用的插件唤醒时零开销。 */
   create: (ctx: PluginContext) => S;
   routes?: (ctx: PluginContext) => PluginRoute[];

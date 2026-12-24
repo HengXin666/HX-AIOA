@@ -50,7 +50,9 @@ class AgentActionReceiver : BroadcastReceiver() {
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
         if (ongoing) b.setProgress(0, 0, true)
-        if (timeout > 0) b.setTimeoutAfter(timeout)
+        // 提交中也有兜底: 进程被杀或请求挂住时自己消失 (#1208)
+        val ttl = if (ongoing) Constants.NOTIFY_SENDING_TIMEOUT_MS else timeout
+        if (ttl > 0) b.setTimeoutAfter(ttl)
         NotifyKit.post(context, tag, Constants.NOTIFY_ID_AGENT, b.build())
     }
 

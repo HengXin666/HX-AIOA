@@ -14,7 +14,6 @@ import {
   CTX_PERMS,
   CTX_PRODUCT_DEFAULT,
   CTX_RULE_ACTIONS,
-  CTX_SCOPE_KINDS,
   CTX_SETTING_TTL,
   CTX_TOKEN_PREFIX,
   CTX_TRIGGERS,
@@ -63,7 +62,7 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
 import { sayConnect, tidy } from "../prompts/connect";
-import { checkTarget, issuerSeesScope, scopeText } from "./access";
+import { checkTarget, issuerSeesScope, scopeArg, scopeText } from "./access";
 import { adapterFor, grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, deliverFail, resetBridge } from "./grant-points";
 import type { GrantReq } from "./store";
 import { handoffForPrompt } from "./register";
@@ -71,7 +70,6 @@ import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention
 import { CTX_RELEASE_ROUTES } from "./topic-release";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
 
-const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
 const DELIVER_PROMPT: PromptId = "agent-connect-deliver";
 const KB_GUIDE_PROMPT: PromptId = "agent-kb-guide";
@@ -81,19 +79,6 @@ const notFound = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
 const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 const subset = <T extends string>(v: unknown, all: readonly T[]): v is T[] => isStrList(v) && v.length > 0 && v.every((x) => (all as readonly string[]).includes(x));
 
-function scopeArg(v: unknown): CtxScope {
-  const s = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
-  const kind = s.kind as CtxScope["kind"];
-  if (!CTX_SCOPE_KINDS.includes(kind)) throw bad(ERR_CTX_SCOPE);
-  if (kind === "room") {
-    if (typeof s.channel !== "string" || !s.channel || s.channel.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
-    if (s.topic === undefined) return { kind, channel: s.channel };
-    if (typeof s.topic !== "number" || !Number.isSafeInteger(s.topic) || s.topic <= 0) throw bad(ERR_CTX_SCOPE);
-    return { kind, channel: s.channel, topic: s.topic };
-  }
-  if (typeof s.id !== "string" || !s.id.startsWith(SCOPE_PREFIX[kind]) || s.id.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
-  return { kind, id: s.id } as CtxScope;
-}
 
 // workspace: 经工作区映射接入时切点 agent.grant.login 给的登录段 (#612), 拼在 ctx 登录之后; vars: 按令牌现算的其余说明变量 (有效期, 谁能 @ 等, #657); task: 主人在面板写的任务原话 (#693)
 export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct; workspace?: string; vars?: Record<string, string>; task?: string };

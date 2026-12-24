@@ -3,6 +3,7 @@ import { agentMe } from "./api-presence";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PUT } from "./constants";
 import { ROOM, type ReqCtx, type Route, route } from "./core";
 import { fail, json, readJson } from "./http";
+import { viaOp } from "./aop/op";
 
 // Agent 记忆按来源存: 轮换密钥后还是同一个 Agent
 function whoOf(c: ReqCtx): string | null {
@@ -28,4 +29,6 @@ async function putMemory(c: ReqCtx): Promise<Response> {
   return json(c.core.chats.setMemory(who, text));
 }
 
-export const MEMORY_ROUTES: Route[] = [route(GET, PATH_AGENT_MEMORY, ROOM, getMemory), route(PUT, PATH_AGENT_MEMORY, ROOM, putMemory)];
+// 读与改长期记忆都是 Agent 能力 patrol.memory
+const OP_MEMORY = "patrol.memory";
+export const MEMORY_ROUTES: Route[] = [route(GET, PATH_AGENT_MEMORY, ROOM, viaOp(OP_MEMORY, getMemory)), route(PUT, PATH_AGENT_MEMORY, ROOM, viaOp(OP_MEMORY, putMemory))];
