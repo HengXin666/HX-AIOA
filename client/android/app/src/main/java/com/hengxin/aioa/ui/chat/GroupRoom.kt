@@ -83,7 +83,10 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
 }
 
 /** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
-internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color)
+internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color) {
+    /** 来源是不是 Agent (消息与正在输入同一个判定, #1213): 外接令牌 ctx:<id>, 群里的 Agent, 登记过的 Agent。 */
+    fun isAgent(sid: String?): Boolean = com.hengxin.aioa.proto.Ctx.isCtxSource(sid) || sid in agents || Names.isAgent(sid)
+}
 
 // toggle: 块头能点开合 (只 @ 了几个且各一条时块头只写 "N 个 Agent 回复", 不能点)
 internal data class ThreadRowData(val key: String, val label: String, val open: Boolean, val toggle: Boolean = true)
@@ -220,7 +223,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         val sid = m.sid ?: m.src
         // 外接令牌的 Agent (#266 #399 #534): 来源 ctx:<id>, 名字用服务端给的 (带颁发者), 身份标按种类 "本地 Agent · 谁 接入" / "云 Agent · 谁 接入"; 种类先看消息上盖的 (#586), 再查在读列表, 认不出写 Agent
         val ext = com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid)
-        val agent = ext || sid in look.agents || Names.isAgent(m.sid)
+        val agent = look.isAgent(sid)
         val who = if (m.mine) me else Who(
             sid, name, if (agent) WhoKind.Agent else WhoKind.Person, look.tint(sid),
             role = when {
