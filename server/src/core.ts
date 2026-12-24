@@ -106,7 +106,8 @@ export type ReqCtx = { req: Request; url: URL; params: string[]; who: Principal;
 // ROOM: 主人, 子号, key 都放行, 由处理函数按群身份再判
 export type Need = "owner" | "room" | Scope;
 export type Handler = (c: ReqCtx) => Promise<Response> | Response;
-export type Route = { method: string; path: string; re: RegExp; need: Need; handler: Handler };
+// plugin (#1191): 插件注册的路由带上插件 id, 计量按插件分
+export type Route = { method: string; path: string; re: RegExp; need: Need; handler: Handler; plugin?: string };
 export const OWNER: Need = "owner";
 export const ROOM: Need = "room";
 

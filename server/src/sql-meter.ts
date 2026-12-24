@@ -1,4 +1,4 @@
-import type { CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
@@ -9,7 +9,8 @@ const DAY_MS = 86_400_000;
 const MAX_ROWS = 400;
 const STMT_MAX = 160;
 const OTHER = "其他";
-const REST = `${OTHER}\u0001${OTHER}`;
+const SEP = "\u0001";
+const REST = `${OTHER}${SEP}${OTHER}`;
 // 单次事件读超过这么多行打一条日志, Workers Logs 里能按入口查
 const LOUD_READ = 5_000;
 
@@ -44,8 +45,36 @@ export function pathKey(method: string, path: string): string {
 
 type Cursor = SqlStorageCursor<Record<string, SqlStorageValue>>;
 
+// 行的键: 入口, 语句, 插件 (有才带)
+const rowKey = (entry: string, stmt: string, plugin = "") => (plugin ? `${entry}${SEP}${stmt}${SEP}${plugin}` : `${entry}${SEP}${stmt}`);
+const meters = new WeakMap<object, SqlMeter>();
+
+/** 计量过的存储是哪个计量包的 (#1191): 插件宿主拿它给每个插件包一层带插件名的存储。 */
+export function meterOf(storage: object): SqlMeter | undefined {
+  return meters.get(storage);
+}
+
+/** 按插件合计 (#1191): 带 plugin 的行加起来, 写行超每日配额的标 over (先只记不拦)。 */
+export function pluginUse(rows: SqlMeterRow[], quota = PLUGIN_WRITE_QUOTA): CfPluginUse[] {
+  const m = new Map<string, CfPluginUse>();
+  for (const r of rows) {
+    if (!r.plugin) continue;
+    const u = m.get(r.plugin) ?? { id: r.plugin, n: 0, r: 0, w: 0, quota, over: false };
+    u.n += r.n;
+    u.r += r.r;
+    u.w += r.w;
+    u.over = u.w > quota;
+    m.set(r.plugin, u);
+  }
+  return [...m.values()].sort((a, b) => b.r - a.r || b.w - a.w);
+}
+
 export class SqlMeter {
   private entry = ENTRY_INIT;
+  // 插件标记 (#1191): plugin 是整个入口的 (插件路由), scoped 是一次调用的 (插件 ctx.sql / ctx.storage)
+  private plugin = "";
+  private scoped = "";
+  private readonly tagged_ = new Map<string, DurableObjectStorage>();
   private readonly acc = new Map<string, Acc>();
   private readonly hits = new Map<string, number>();
   private readonly ms = new Map<string, number>();
@@ -83,12 +112,23 @@ export class SqlMeter {
   /** 进入一个入口 (请求路由, 长连接帧, 闹钟, RPC); 之后的读写记到它名下。 */
   enter(entry: string): void {
     this.entry = entry;
+    this.plugin = "";
     this.eventRead = 0;
     this.hits.set(entry, (this.hits.get(entry) ?? 0) + 1);
   }
 
+  /** 这个入口归哪个插件 (插件路由匹配后调)。 */
+  tag(plugin: string): void {
+    this.plugin = plugin;
+  }
+
+  /** 当前语句的键: 入口 + 语句 + 插件。 */
+  private key(stmt: string): string {
+    return rowKey(this.entry, stmt, this.scoped || this.plugin);
+  }
+
   private add(key: string, n: number, r: number, w: number): void {
-    const k = this.acc.has(key) || this.acc.size < MAX_ROWS ? key : `${this.entry}\u0001${OTHER}`;
+    const k = this.acc.has(key) || this.acc.size < MAX_ROWS ? key : `${this.entry}${SEP}${OTHER}`;
     const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0 };
     a.n += n;
     a.r += r;
@@ -142,7 +182,7 @@ export class SqlMeter {
         if (p === "exec") {
           return (query: string, ...binds: unknown[]) => {
             const cur = (v as (q: string, ...b: unknown[]) => Cursor).call(t, query, ...binds);
-            return meter.wrapCursor(cur, `${meter.entry}\u0001${stmtKey(query)}`);
+            return meter.wrapCursor(cur, meter.key(stmtKey(query)));
           };
         }
         return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
@@ -165,20 +205,52 @@ export class SqlMeter {
         const v = Reflect.get(t, p, t) as unknown;
         if (typeof v !== "function") return v;
         const fn = (v as (...a: unknown[]) => unknown).bind(t);
-        if (p === "get") return (k: unknown, ...rest: unknown[]) => (meter.add(`${meter.entry}\u0001kv.get ${keyName(k)}`, 1, count(k), 0), fn(k, ...rest));
-        if (p === "put") return (k: unknown, ...rest: unknown[]) => (meter.add(`${meter.entry}\u0001kv.put ${keyName(k)}`, 1, 0, count(k)), fn(k, ...rest));
-        if (p === "delete") return (k: unknown, ...rest: unknown[]) => (meter.add(`${meter.entry}\u0001kv.delete ${keyName(k)}`, 1, 0, count(k)), fn(k, ...rest));
+        if (p === "get") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.get ${keyName(k)}`), 1, count(k), 0), fn(k, ...rest));
+        if (p === "put") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.put ${keyName(k)}`), 1, 0, count(k)), fn(k, ...rest));
+        if (p === "delete") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.delete ${keyName(k)}`), 1, 0, count(k)), fn(k, ...rest));
         if (p === "list") {
           return async (...args: unknown[]) => {
             const m = (await fn(...args)) as Map<string, unknown>;
-            meter.add(`${meter.entry}\u0001kv.list`, 1, m.size, 0);
+            meter.add(meter.key("kv.list"), 1, m.size, 0);
             return m;
           };
         }
         return fn;
       },
     });
+    meters.set(this.store, this);
     return this.store;
+  }
+
+  /**
+   * 给一个插件的存储 (#1191): sql 与 KV 都照常走计量, 每次调用记在这个插件名下。
+   * exec 是同步的, 键在调用当时就定了, 所以在调用前后切 scoped 不受别的请求交错影响。
+   */
+  tagged(plugin: string): DurableObjectStorage {
+    const hit = this.tagged_.get(plugin);
+    if (hit) return hit;
+    const meter = this;
+    const inside = <T>(fn: () => T): T => {
+      const prev = meter.scoped;
+      meter.scoped = plugin;
+      try {
+        return fn();
+      } finally {
+        meter.scoped = prev;
+      }
+    };
+    const proxied = (target: object) =>
+      new Proxy(target, {
+        get(t, p) {
+          const v = Reflect.get(t, p, t) as unknown;
+          if (p === "sql") return proxied(v as object);
+          if (typeof v !== "function") return v;
+          return (...args: unknown[]) => inside(() => (v as (...a: unknown[]) => unknown).apply(t, args));
+        },
+      });
+    const out = proxied(this.store) as DurableObjectStorage;
+    this.tagged_.set(plugin, out);
+    return out;
   }
 
   /** 一个入口跑完: 读得太多打日志; 累计并进当天那份, 写边缘缓存 (不占 DO 写入额度)。 */
@@ -197,8 +269,8 @@ export class SqlMeter {
 
   private snapshot(): SqlMeterRow[] {
     return [...this.acc].map(([k, a]) => {
-      const [entry = "", stmt = ""] = k.split("\u0001");
-      return { entry, stmt, n: a.n, r: a.r, w: a.w };
+      const [entry = "", stmt = "", plugin = ""] = k.split(SEP);
+      return { entry, stmt, n: a.n, r: a.r, w: a.w, ...(plugin ? { plugin } : {}) };
     });
   }
 
@@ -218,9 +290,9 @@ export class SqlMeter {
     this.entry = ENTRY_METER;
     const saved = await this.state(now);
     this.entry = prev;
-    const map = new Map(saved.rows.map((r) => [`${r.entry}\u0001${r.stmt}`, r]));
+    const map = new Map(saved.rows.map((r) => [rowKey(r.entry, r.stmt, r.plugin), r]));
     for (const r of this.snapshot()) {
-      const k = `${r.entry}\u0001${r.stmt}`;
+      const k = rowKey(r.entry, r.stmt, r.plugin);
       const o = map.get(k);
       if (o) {
         o.n += r.n;
@@ -281,6 +353,7 @@ export class SqlMeter {
       rowsWritten: sum("w"),
       rows,
       ms: saved?.ms ?? {},
+      plugins: pluginUse(rows),
     };
   }
 }

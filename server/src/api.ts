@@ -81,6 +81,16 @@ import { handleHxoaPush } from "./hxoa/push";
 import { handleWorkflowHook, isWorkflowHook } from "./workflow/hook";
 import { FLOW_ROUTES } from "./workflow/flow-api";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
+
+// 只认这些段后面的 {plugin} / {id} 是插件 id (plugin-allow, plugin-sources 等的 id 是别的东西)
+const PLUGIN_PARAM = /\/(?:pdata|plugin-view|plugin-view-diag|plugin-actions|plugin-command|plugin-settings|plugin-asset|plugin-dev)\/\{(?:plugin|id)\}/;
+/** 路由模板里插件 id 那一段的值: /pdata/{plugin}/..., /plugin-view/{id}/... 等; 没有返回空串。 */
+export function pluginParam(path: string, m: RegExpExecArray): string {
+  const hit = PLUGIN_PARAM.exec(path);
+  if (!hit) return "";
+  const at = (path.slice(0, hit.index + hit[0].length).match(/\{/g) ?? []).length;
+  return decodeURIComponent(m[at] ?? "");
+}
 import { toMsgFrame } from "./legacy";
 
 const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...LEGACY_GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...EDIT_ROUTES, ...MSG_PIN_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES, ...DISPATCH_STATS_ROUTES, ...RECEIPT_STATS_ROUTES];
@@ -152,6 +162,9 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
       const m = r.re.exec(url.pathname);
       if (!m) continue;
       core.meter?.relabel(`${r.method} ${r.path}`);
+      // 插件路由 (#1191): {plugin} 或 plugin-view/{id} 的那一段就是插件 id, 整个入口记在它名下
+      const pid = r.plugin ?? pluginParam(r.path, m);
+      if (pid) core.meter?.tag(pid);
       if (!allowed(who, r.need)) return await early(req, fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN));
       const params = chatParams(core.chats, r.path, m.slice(1), who.owner && r.method === PATCH && r.path === PATH_CHAT);
       return await stampGuide(core, req, url, who, await r.handler({ req, url, params, who, core }));

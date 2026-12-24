@@ -10,6 +10,7 @@ import { notifyPlugin, unnotifyPlugin } from "./notify";
 import { SenseStore } from "../sense-store";
 import type { BoundAdvice, GrantPoint } from "../../ctx/grant-points";
 import type { AopAcct } from "../../aop/types";
+import { meterOf } from "../../sql-meter";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt, ViewClient } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
@@ -91,7 +92,9 @@ export class PluginHost<D extends Defs> {
       const core = this.core();
       core.sockets.toUser(uid, core.users.ownerId(), { t: "sense_sync" } satisfies SenseSyncFrame);
     };
-    c = { id, env: this.env, sql: this.sql, storage: this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service, timers: this.timers, access, shared, members, dropResource, notify, unnotify, sense };
+    // 计量按插件分 (#1191): 插件拿到的存储每次调用都记在它名下; 没有计量 (单测) 时就是原存储
+    const metered = meterOf(this.storage)?.tagged(id);
+    c = { id, env: this.env, sql: metered?.sql ?? this.sql, storage: metered ?? this.storage, core: this.core, fetch: guardedFetch(id, perms), table: (n) => prefix + n, settings, service, timers: this.timers, access, shared, members, dropResource, notify, unnotify, sense };
     this.ctxs.set(id, c);
     return c;
   }
@@ -145,7 +148,7 @@ export class PluginHost<D extends Defs> {
     let out = this.routed.get(id);
     if (!out) {
       // 按账号独享 (#200): 只看调用者所属账号的启用, 没有主人专属或子号只读
-      out = (def.routes?.(this.ctx(id)) ?? []).map((r) => ({ ...r, handler: gateWith((c) => this.reqOn(id, r.gate ?? "account", c), r.handler) }));
+      out = (def.routes?.(this.ctx(id)) ?? []).map((r) => ({ ...r, plugin: id, handler: gateWith((c) => this.reqOn(id, r.gate ?? "account", c), r.handler) }));
       this.routed.set(id, out);
     }
     return out;

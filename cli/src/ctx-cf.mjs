@@ -48,8 +48,11 @@ function sqlLines(sql, top, entry) {
   const lines = [`SQL 计量 (${sql.parts?.length > 1 ? "DO 合计" : "Hub DO"}, ${sql.day} UTC 日, ${utc(sql.since)} 起): 唤醒 ${fmt(sql.wakes)} 次, 读 ${fmt(sql.rowsRead)} 行, 写 ${fmt(sql.rowsWritten)} 行${parts}`];
   const took = (k, n) => (ms[k] === undefined ? "" : `  耗时 共 ${secs(ms[k])} 均 ${secs(ms[k] / n)}`);
   if (entries.length) lines.push(`入口次数前 ${Math.min(top, entries.length)}:`, ...entries.slice(0, top).map(([k, n]) => `  ${fmt(n)}  ${k}${took(k, n)}`));
+  // 按插件 (#1191): 每插件读写与每日写配额 (先只记不拦)
+  const plugins = sql.plugins ?? [];
+  if (plugins.length) lines.push(`按插件 (每日写配额 ${fmt(plugins[0].quota)} 行, 先只记不拦):`, ...plugins.map((p) => `  读 ${fmt(p.r)}  写 ${fmt(p.w)}  ×${fmt(p.n)}  ${p.id}${p.over ? "  超配额" : ""}`));
   lines.push(`语句按读行数前 ${Math.min(top, rows.length)} (共 ${rows.length} 条${entry ? `, 入口含 "${entry}"` : ""}):`);
-  lines.push(...rows.slice(0, top).map((x) => `  读 ${fmt(x.r)}  写 ${fmt(x.w)}  ×${fmt(x.n)}  ${x.entry} | ${x.stmt}`));
+  lines.push(...rows.slice(0, top).map((x) => `  读 ${fmt(x.r)}  写 ${fmt(x.w)}  ×${fmt(x.n)}  ${x.entry} | ${x.stmt}${x.plugin ? `  [${x.plugin}]` : ""}`));
   return lines;
 }
 

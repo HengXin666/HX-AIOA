@@ -58,11 +58,15 @@ export type CfUsage = {
 export const isCfBucket = (v: unknown): v is CfBucket => typeof v === "string" && (CF_BUCKETS as readonly string[]).includes(v);
 
 // SQL 计量 (#169): GET /api/v1/cf/sql 的返回, 按 "入口 + 语句" 累计 Hub DO SQLite 的行读写; n 是执行次数
-export type CfSqlRow = { entry: string; stmt: string; n: number; r: number; w: number };
+// plugin (#1191): 这条语句是哪个插件发的 (经插件自己的 ctx.sql / ctx.storage, 或插件路由 {plugin} / plugin-view/{id}); 内核自己的不带
+export type CfSqlRow = { entry: string; stmt: string; n: number; r: number; w: number; plugin?: string };
+// 按插件合计 (#1191): quota 为每插件每日写行配额, 先只记不拦 (over 标出超了的)
+export type CfPluginUse = { id: string; n: number; r: number; w: number; quota: number; over: boolean };
+export const PLUGIN_WRITE_QUOTA = 5_000;
 // wakes: 当天 Hub DO 被唤醒的次数; entries: 每个入口跑了几次
 // ms (#1165): 每个入口累计墙钟毫秒 (含等 I/O); parts: 合并了哪些 DO 实例 (主 Hub, HxoaWatcher, 子号 Hub), 非主 Hub 的入口名前带 [实例]
 export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWritten: number };
-export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[] };
+export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[]; plugins?: CfPluginUse[] };
 // 计量对账 (#1165): 账单按 DO 对象拆 (只算本 Worker 的命名空间), metered 是同一实例的计量; read / write 是 计量合计 / 账单合计
 export type CfObjectUse = { name: string; rowsRead: number; rowsWritten: number; duration: number; meteredRead?: number; meteredWritten?: number };
 export type CfCover = { read: number; write: number; billedRead: number; billedWritten: number; objects: CfObjectUse[] };
