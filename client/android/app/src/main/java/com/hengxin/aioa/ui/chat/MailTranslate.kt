@@ -6,13 +6,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-private const val TR_PATH = "api/v1/translate"
+private const val TR_PATH = ApiPaths.PATH_TRANSLATE
 private const val TR_TO = "zh-Hans"
 private const val FMT_HTML = "html"
 private const val FMT_TEXT = "text"

@@ -9,6 +9,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.ui.chat.Avatars
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +21,7 @@ import org.json.JSONObject
  */
 object CaFaces {
     const val SETTING = "caFaces"
-    private const val PATH = "api/v1/settings"
+    private const val PATH = ApiPaths.PATH_SETTINGS
     val map = mutableStateMapOf<String, String>()
     private var loaded = false
 

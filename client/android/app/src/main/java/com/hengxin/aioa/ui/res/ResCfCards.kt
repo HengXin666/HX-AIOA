@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.ui.settings.rememberCached
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.ChartTick
@@ -19,7 +20,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 // 与 CF 额度页的 "按时段" 同一个接口与缓存名, 两边共用一份
-private const val PATH = "api/v1/cf/usage"
+private const val PATH = ApiPaths.PATH_CF_USAGE
 private const val CACHE = "cf-tl-1h"
 private const val BUCKET = "1h"
 private const val WARN = 80f

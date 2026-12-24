@@ -6,9 +6,10 @@
 // 谁能置顶 (群主 / 管理员, send 权限) 由服务端切点 msg.pin.allow 定, 这里只照回包打印, 403 原样报出
 import { ago } from "./format.mjs";
 import { ApiError } from "./http.mjs";
+import { PATH_CTX_MSG_PINS as PATH_PINS } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/msg-pin.ts PATH_CTX_MSG_PINS / PATH_CTX_MSG_PIN
-export const PATH_PINS = "/api/v1/ctx/msg-pins";
+export { PATH_PINS };
 export const pathPin = (seq) => `${PATH_PINS}/${seq}`;
 const HINT = "用法: hxaioa ctx pin <seq> | ctx unpin <seq> | ctx pins <群> [--json]";
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);

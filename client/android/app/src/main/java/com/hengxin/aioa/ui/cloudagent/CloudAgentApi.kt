@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.cloudagent
 
 import android.content.Context
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.ConnectQuota
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,7 +12,7 @@ import org.json.JSONObject
 // 云 Agent 网关 (插件 hengxin666.cloud-agent, #187, 对照 Web client/web/src/core/cloud-agent.ts) 的数据与接口。
 // 按账号组织: 接口见 protocol/src/v1/plugin-cloud-agent-account.ts 与 docs/api/cloud-agent.md
 
-internal const val CA_PATH = "api/v1/cloud-agent"
+internal const val CA_PATH = ApiPaths.PATH_CLOUD_AGENT
 // 插件 id: 跳转目标 {"to":"plugin","plugin":..,"path":[接入, 账号, 会话]} 按它认
 internal const val CA_PLUGIN = "hengxin666.cloud-agent"
 // 本机偏好文件 (选中的接入, 后台提醒, 分组折叠)

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.KitConfirm
 import com.hengxin.hxui.GlassGlyph
@@ -56,7 +57,7 @@ data class Integration(
 )
 
 private val FACE = 40.dp
-private const val PATH = "api/v1/integrations"
+private const val PATH = ApiPaths.PATH_INTEGRATIONS
 private const val CACHE = "integrations"
 private const val KIND_PUSH = "push"
 private const val KIND_INTERACTIVE = "interactive"

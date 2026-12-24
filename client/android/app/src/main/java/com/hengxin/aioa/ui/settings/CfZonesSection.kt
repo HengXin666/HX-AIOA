@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,7 +41,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 // CF 总览 (布局 v2 数据卡): 按根域名看流量, 展开看域名下的服务; Worker 单独一组。数据服务端缓存 5 分钟。
-private const val PATH = "api/v1/cf/zones"
+private const val PATH = ApiPaths.PATH_CF_ZONES
 private const val RANGE_DAY = "1d"
 private const val RANGE_WEEK = "7d"
 private const val HOSTS_SHOWN = 12

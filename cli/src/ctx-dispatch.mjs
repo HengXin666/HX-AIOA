@@ -6,12 +6,13 @@ import { dispatchWithFailover } from "./ctx-failover.mjs";
 import { viaWs } from "./ctx-watch.mjs";
 import { pollLoop } from "./stream-link.mjs";
 import { ApiError, call, enc, longPollTimeout, quotaOpts } from "./http.mjs";
+import { PATH_CTX_AGENTS as PATH_AGENTS, PATH_CTX_DISPATCH as PATH_DISPATCH, PATH_CTX_DISPATCH_BRIDGE as PATH_DISPATCH_BRIDGE } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
-export const PATH_AGENTS = `${PATH_CTX}/agents`;
-export const PATH_DISPATCH = `${PATH_CTX}/dispatch`;
+export { PATH_AGENTS };
+export { PATH_DISPATCH };
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_DISPATCH_BRIDGE / PATH_CTX_GRANT_RELEASE_BY_CTX (#893)
-export const PATH_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
+export { PATH_DISPATCH_BRIDGE };
 const pathRelease = (id) => `${PATH_CTX}/grants/${enc(id)}/release`;
 const RELEASE_ACTIONS = ["room", "revoke"];
 const ASK_NOT_DISPATCH = "提醒: ask 只用于探活 / 问额度, 派活用 hxaioa ctx dispatch <Agent> --room <群> [--topic id], 接好后在群里 @ 它 (#893)";

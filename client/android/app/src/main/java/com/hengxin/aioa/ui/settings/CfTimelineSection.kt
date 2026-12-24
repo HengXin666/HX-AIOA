@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitLoading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,7 @@ import java.util.Date
 import java.util.Locale
 
 // CF 额度按时段 (#215, 布局 v2 数据卡): 每个产品一行摘要, 点开每项一张数据卡 (累计到现在 + 预计虚线 + 额度空心环); 与 Web CfTimelinePanel 同名同义。
-private const val PATH = "api/v1/cf/usage"
+private const val PATH = ApiPaths.PATH_CF_USAGE
 private const val BUCKET_HOUR = "1h"
 private const val BUCKET_HALF = "30m"
 private const val PCT = 100.0

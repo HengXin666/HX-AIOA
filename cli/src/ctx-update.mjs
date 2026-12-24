@@ -4,8 +4,9 @@
 import { ApiError, VERSION, call } from "./http.mjs";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { newer, selfInstall, selfPath } from "./update.mjs";
+import { PATH_CTX_ME as CTX_ME } from "./paths.gen.mjs";
 
-export const CTX_ME = `${PATH_CTX}/me`;
+export { CTX_ME };
 export const ERR_CTX_401 = "外接令牌无效或已吊销 (401), 找颁发人重新接入后再 hxaioa update";
 export const ERR_CTX_403 = "外接令牌没有读自己信息的权限 (403), 找颁发人改权限后再 hxaioa update";
 export const ERR_CTX_NO_CLI = "服务端没给出应有的命令行版本 (服务端太旧), 照接入语重新下载钉死的 cli-v<版本>";

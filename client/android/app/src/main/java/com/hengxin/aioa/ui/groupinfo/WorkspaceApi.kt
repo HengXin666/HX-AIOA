@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.ChatWorkspace
 import com.hengxin.aioa.proto.MappedAgent
 import com.hengxin.aioa.proto.MappingRead
@@ -22,7 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // 工作区映射的接口 (#612 P6, docs/api/hxoa.md "工作区映射"): 群的工作区状态, 吊销, 重置会话, 范围的映射; 失败抛 IllegalStateException, message 是给人看的原因
-private const val API = "api/v1"
+private const val API = ApiPaths.API_V1
 private const val SEG_CHATS = "chats"
 private const val SEG_WORKSPACE = "workspace"
 private const val SEG_AGENTS = "agents"

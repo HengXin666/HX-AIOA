@@ -1,8 +1,10 @@
 package com.hengxin.aioa
 
+import com.hengxin.aioa.proto.ApiPaths
+
 object Constants {
     const val WS_PATH = "ws"
-    const val STREAM_PATH = "api/v1/stream"
+    const val STREAM_PATH = ApiPaths.STREAM_PATH
     const val QUERY_ROLE = "role"
     const val ROLE_CLIENT = "client"
     const val QUERY_TOKEN = "token"
@@ -154,21 +156,21 @@ object Constants {
     const val ACT_REJECT = "reject"
     const val ACT_REPLY = "reply"
     const val ACT_ASK = "ask"
-    const val SPACES_PATH = "api/v1/spaces"
-    const val TASKS_PATH = "api/v1/tasks"
-    const val FEED_SIGNALS_PATH = "api/v1/feed/signals"
-    const val FEED_REFILL_PATH = "api/v1/feed/refill"
-    const val SOURCES_PATH = "api/v1/sources"
+    const val SPACES_PATH = ApiPaths.PATH_SPACES
+    const val TASKS_PATH = ApiPaths.PATH_TASKS
+    const val FEED_SIGNALS_PATH = ApiPaths.PATH_FEED_SIGNALS
+    const val FEED_REFILL_PATH = ApiPaths.PATH_FEED_REFILL
+    const val SOURCES_PATH = ApiPaths.PATH_SOURCES
     const val PROJECTS_PATH = "api/v1/projects"
-    const val CLIENT_PROMPTS_PATH = "api/v1/client-prompts"
-    const val PROMPTS_PATH = "api/v1/prompts"
+    const val CLIENT_PROMPTS_PATH = ApiPaths.PATH_CLIENT_PROMPTS
+    const val PROMPTS_PATH = ApiPaths.PATH_PROMPTS
     const val WORKSPACES_PATH = "api/v1/workspaces"
     const val STARS_PATH = "api/v1/stars"
-    const val ME_NOTIFY_PATH = "api/v1/me/notify"
-    const val SOURCE_TYPES_PATH = "api/v1/source-types"
-    const val EVENTS_PATH = "api/v1/events"
-    const val KEYS_PATH = "api/v1/keys"
-    const val CHATS_API = "api/v1/chats"
+    const val ME_NOTIFY_PATH = ApiPaths.PATH_ME_NOTIFY
+    const val SOURCE_TYPES_PATH = ApiPaths.PATH_SOURCE_TYPES
+    const val EVENTS_PATH = ApiPaths.CLOUD_AGENT_EVENTS
+    const val KEYS_PATH = ApiPaths.PATH_KEYS
+    const val CHATS_API = ApiPaths.PATH_CHATS
     // 插件数据 pdata 与待办插件 (#101): 待办存在 hengxin666.todo 的 items 集合, 与 protocol/src/v1/plugin-todo.ts 一致
     const val PDATA_API = "api/v1/pdata"
     // 插件界面 (#209): GET 取界面, POST { call, args, form } 执行动作
@@ -180,7 +182,7 @@ object Constants {
     // 插件界面诊断 (#214, 只给主账号): GET plugin-view-diag/{插件} 回最近的校验错误与写法告警
     const val PLUGIN_VIEW_DIAG_API = "api/v1/plugin-view-diag"
     // 共享与邀请 (#204); 待办按分区共享
-    const val SHARES_PATH = "api/v1/shares"
+    const val SHARES_PATH = ApiPaths.PATH_SHARES
     const val TODO_SHARE_AREA = "area"
     const val QUERY_OWNER = "owner"
     const val TODO_PLUGIN = "hengxin666.todo"
@@ -203,7 +205,7 @@ object Constants {
     // bgm 授权回调 (#931): Web 回调页把 code 与 state 经 hxaioa://bgm/callback 交给 App, App 用自己的登录态完成连接
     const val BGM_HOST = "bgm"
     const val BGM_PLUGIN = "hengxin666.bgm"
-    const val BGM_OAUTH_CALLBACK_PATH = "api/v1/bgm/oauth/callback"
+    const val BGM_OAUTH_CALLBACK_PATH = ApiPaths.PATH_BGM_OAUTH_CALLBACK
     const val QUERY_CODE = "code"
     const val QUERY_SERVER = "server"
     const val QUERY_KEY = "key"
@@ -211,32 +213,32 @@ object Constants {
     const val SOURCE_AGENT = "agent"
     // GitHub 接入是插件: 主人停用后 github 接口 404, 入口隐藏
     const val GITHUB_PLUGIN = "hengxin666.github"
-    const val GITHUB_REPOS_PATH = "api/v1/github/repos"
-    const val GITHUB_SYNC_PATH = "api/v1/github/sync"
-    const val GITHUB_AVAILABLE_PATH = "api/v1/github/available"
-    const val GITHUB_TRACKED_PATH = "api/v1/github/tracked"
-    const val GITHUB_ACTIVITY_PATH = "api/v1/github/activity"
-    const val GITHUB_DAILY_PATH = "api/v1/github/daily"
-    const val GITHUB_HEATMAP_PATH = "api/v1/github/heatmap"
-    const val GITHUB_TREND_PATH = "api/v1/github/trend"
-    const val GITHUB_BRANCHES_PATH = "api/v1/github/branches"
-    const val AUTH_LOGIN_PATH = "api/v1/auth/login"
-    const val AUTH_REFRESH_PATH = "api/v1/auth/refresh"
-    const val AUTH_LOGOUT_PATH = "api/v1/auth/logout"
-    const val ME_PATH = "api/v1/me"
+    const val GITHUB_REPOS_PATH = ApiPaths.PATH_GITHUB_REPOS
+    const val GITHUB_SYNC_PATH = ApiPaths.PATH_GITHUB_SYNC
+    const val GITHUB_AVAILABLE_PATH = ApiPaths.PATH_GITHUB_AVAILABLE
+    const val GITHUB_TRACKED_PATH = ApiPaths.PATH_GITHUB_TRACKED
+    const val GITHUB_ACTIVITY_PATH = ApiPaths.PATH_GITHUB_ACTIVITY
+    const val GITHUB_DAILY_PATH = ApiPaths.PATH_GITHUB_DAILY
+    const val GITHUB_HEATMAP_PATH = ApiPaths.PATH_GITHUB_HEATMAP
+    const val GITHUB_TREND_PATH = ApiPaths.PATH_GITHUB_TREND
+    const val GITHUB_BRANCHES_PATH = ApiPaths.PATH_GITHUB_BRANCHES
+    const val AUTH_LOGIN_PATH = ApiPaths.PATH_AUTH_LOGIN
+    const val AUTH_REFRESH_PATH = ApiPaths.PATH_AUTH_REFRESH
+    const val AUTH_LOGOUT_PATH = ApiPaths.PATH_AUTH_LOGOUT
+    const val ME_PATH = ApiPaths.PATH_ME
     const val ME_DEVICES_PATH = "api/v1/me/devices"
-    const val ME_PASSWORD_PATH = "api/v1/me/password"
-    const val JOIN_PATH = "api/v1/join"
-    const val USERS_PATH = "api/v1/users"
-    const val INVITES_PATH = "api/v1/invites"
-    const val SETTINGS_PATH = "api/v1/settings"
+    const val ME_PASSWORD_PATH = ApiPaths.PATH_ME_PASSWORD
+    const val JOIN_PATH = ApiPaths.PATH_JOIN
+    const val USERS_PATH = ApiPaths.PATH_USERS
+    const val INVITES_PATH = ApiPaths.PATH_INVITES
+    const val SETTINGS_PATH = ApiPaths.PATH_SETTINGS
     // 标签 (#135): { 标签: [channel] }, 存账号设置, 多端同步
     const val SETTING_CHAT_TAGS = "chatTags"
     // 首页一级页面的顺序与内置页面置顶 (#139): { order: [id], pins: { id: bool } }, 同样存账号设置
     const val SETTING_HOME_TABS = "homeTabs"
     // 单聊 (#133) 与合并转发详情批量取 (#132)
-    const val DMS_PATH = "api/v1/dms"
-    const val EVENTS_SEQ_PATH = "api/v1/events/seq"
+    const val DMS_PATH = ApiPaths.PATH_DMS
+    const val EVENTS_SEQ_PATH = ApiPaths.PATH_EVENTS_BY_SEQS
     const val BUNDLE_MAX = 100
     // 自己的消息 2 分钟内可撤回, 管理员随时 (对齐 QQ)
     const val RECALL_WINDOW_MS = 2 * 60_000L
@@ -267,6 +269,6 @@ object Constants {
     const val ACTION_SENSE_FENCE = "com.hengxin.aioa.SENSE_FENCE"
     const val ACTION_SENSE_DENY = "com.hengxin.aioa.SENSE_DENY"
     const val ACTION_SENSE_SYNC = "com.hengxin.aioa.SENSE_SYNC"
-    const val SENSE_API = "api/v1/sense"
+    const val SENSE_API = ApiPaths.PATH_SENSE
     const val EXTRA_SENSE_ALLOW = "senseAllow"
 }

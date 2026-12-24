@@ -8,6 +8,7 @@ import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.net.Net
+import com.hengxin.aioa.proto.ApiPaths
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,7 +31,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-internal const val DRIVE_API = "api/v1/drive"
+internal const val DRIVE_API = ApiPaths.PATH_DRIVE
 private const val HEADER_PASS = "X-Aioa-Drive"
 private const val JSON_TYPE = "application/json"
 private const val HTTP_UNAUTHORIZED = 401

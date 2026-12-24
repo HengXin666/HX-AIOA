@@ -24,13 +24,16 @@ export function dupMetrics(repo) {
   const legacy = repo.all.filter((f) => SRC_DIRS.some((d) => f.startsWith(d)) && LEGACY.test(f) && !/\/test\/|\.test\./.test(f));
 
   const protoVals = new Set(Object.values(resolveAll(collectConsts(repo, filesUnder(repo, "protocol/src", [".ts"])))));
-  const cliFiles = filesUnder(repo, "cli/src", [".mjs", ".js"]);
-  const cliRaw = collectConsts(repo, cliFiles);
-  const cliVal = resolveAll({ ...collectConsts(repo, filesUnder(repo, "protocol/src", [".ts"])), ...cliRaw });
+  // gen:paths 从协议生成的文件不是手抄 (#1194 H7 第 4 块)
+  const generated = (f) => /\.gen\.mjs$/.test(f) || f.endsWith("/proto/ApiPaths.kt");
+  const cliFiles = filesUnder(repo, "cli/src", [".mjs", ".js"]).filter((f) => !generated(f));
+  // 只数 const 定义; 从生成文件 import 的别名不算手抄, 但解析值时要用
+  const cliRaw = collectConsts(repo, cliFiles, false);
+  const cliVal = resolveAll({ ...collectConsts(repo, filesUnder(repo, "protocol/src", [".ts"])), ...collectConsts(repo, cliFiles) });
   const cliPaths = Object.keys(cliRaw).filter((k) => typeof cliVal[k] === "string" && cliVal[k].startsWith("/api"));
   const cliSame = cliPaths.filter((k) => protoVals.has(cliVal[k]));
   const kt = [];
-  for (const f of repo.files("client/android/", /\.kt$/)) {
+  for (const f of repo.files("client/android/", /\.kt$/).filter((f) => !generated(f))) {
     const lines = repo.read(f).split("\n");
     lines.forEach((ln, i) => {
       for (const m of ln.matchAll(KT_PATH)) kt.push({ file: f, line: i + 1, name: m[1], value: `/${m[2].replace(/^\//, "")}` });

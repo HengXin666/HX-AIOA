@@ -7,8 +7,8 @@ import { spawn } from "node:child_process";
 import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
 import { backoffMs } from "./retry.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
+import { PATH_CTX_STREAM as PATH_STREAM } from "./paths.gen.mjs";
 
-const PATH_STREAM = "/api/v1/ctx/stream";
 const FRAME_HELLO = "ctx_stream_hello";
 const FRAME_BATCH = "ctx_stream";
 const FRAME_OP = "ctx_op";
