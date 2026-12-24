@@ -19,8 +19,8 @@ export type FakeWs = WebSocket & { frames: Record<string, unknown>[] };
 
 export const user = (id: string, display = id): UserPublic => ({ id, name: id, display, role: id === OWNER_UID ? "owner" : "member", status: "active", created: 1 });
 
-export function chatCore(ids: string[] = []) {
-  const sql = memSql();
+// sql 给了就接着用 (同一个库换一个实例, 模拟 DO 休眠后重新唤醒)
+export function chatCore(ids: string[] = [], sql: SqlStorage = memSql()) {
   const store = new EventStore(sql, (fn) => fn());
   const chats = new ChatStore(sql);
   const rooms = new RoomStore(sql, () => OWNER_UID);

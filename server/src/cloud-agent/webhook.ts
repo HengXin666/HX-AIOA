@@ -151,12 +151,15 @@ async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, g
         if (r.status === "running" && r.at < sent.at && r.accountId === sent.account_id && r.projectId === sent.project_id) svc.finishRun(gateway, r.messageId, hookStatus, str(body.error) || undefined, undefined, now);
     // 完成推送 (#685): 重取整轮重画通知群里那张卡片 (第一次落定响一次), 再交给定时跟进接住后面补来的消息
     const hook = { status: hookStatus, ...(str(body.error) ? { error: str(body.error) } : {}), ...(str(body.messageId) ? { messageId: str(body.messageId) } : {}), ...(str(body.preview) ? { preview: str(body.preview).slice(0, PREVIEW_MAX) } : {}) } as const;
-    await syncRun(svc, core, sent, { hook }, now);
+    // 桥接回合 (#1350): 群里已有回合卡, 不再画插件通知群那张, 也不排跟进; 只把发送记成落定
+    const bridged = !!core.ctx?.store.bridgeByMid(gateway, sent.message_id);
+    if (!bridged) await syncRun(svc, core, sent, { hook }, now);
+    else if (sent.status === "running") svc.finishRun(gateway, sent.message_id, hookStatus, hook.status === "done" ? undefined : hook.error || undefined, undefined, now);
     // 页面开着等这条回复的不再轮询 (#1169), 收到就重取一次
     core.sockets.toUser(svc.uid, core.users.ownerId(), { t: CA_REPLY_FRAME, gateway, messageId: sent.message_id, status: hookStatus } satisfies CaReplyFrame);
     // 外接令牌直连 ask 等这条的也不再轮询 (#1169, 切点 ctx.stream.ask)
     core.ctx?.stream.ask(svc.uid, gateway, sent.message_id, hookStatus, now);
-    await hub.arm(now);
+    if (!bridged) await hub.arm(now);
   }
   // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)
   if (sent && (await bridge(svc, hub, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) {

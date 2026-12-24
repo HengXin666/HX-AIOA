@@ -7,7 +7,8 @@ import { TIMER_E2E_PREFIX, expireE2eRoom } from "./ctx/e2e-room";
 export async function runTimer(core: Core, name: string): Promise<void> {
   if (name === TIMER_FALLBACK) await core.pipeline.runFallback();
   else if (name.startsWith(TIMER_AGG_PREFIX)) await core.pipeline.flushBucket(name.slice(TIMER_AGG_PREFIX.length));
-  else if (name.startsWith(TIMER_CARD_PREFIX)) await core.pipeline.flushHeld(name.slice(TIMER_CARD_PREFIX.length));
+  // 旧进度卡补落闹钟 (#1166, #1350 起不再排): 部署前排下的到点直接丢
+  else if (name.startsWith(TIMER_CARD_PREFIX)) return;
   else if (name.startsWith(TIMER_PROMPT_PREFIX)) await core.agents.expire(name.slice(TIMER_PROMPT_PREFIX.length));
   else if (name.startsWith(TIMER_E2E_PREFIX)) await expireE2eRoom(core, name.slice(TIMER_E2E_PREFIX.length));
   else if (name === TIMER_MIGRATE) await core.migrator.tick();

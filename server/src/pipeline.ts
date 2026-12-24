@@ -14,7 +14,6 @@ import { typeInfo } from "./adapters";
 import { randomId } from "./auth";
 import type { Config } from "./config";
 import {
-  CARD_PERSIST_MS,
   FALLBACK_DELAY_MS,
   HISTORY_MAX_LIMIT,
   KEY_ACKED_SEQ,
@@ -25,7 +24,6 @@ import {
   RECENT_SCAN,
   SRC_SYSTEM,
   TIMER_AGG_PREFIX,
-  TIMER_CARD_PREFIX,
   TIMER_FALLBACK,
 } from "./constants";
 import type { Core } from "./core";
@@ -53,6 +51,8 @@ export type PipelineExt = {
 
 type Bucket = { count: number; title: string; rule?: string; subject?: string; channels: DeliveryChannel[] };
 type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string; by?: string };
+// durable (#1350): 进行中的卡这一步也要落库 (原地 UPDATE 1 行); 只给没有源头可重建又加了内容的一步, 默认只发实时帧
+export type IngestOpt = { durable?: boolean };
 
 const FALLBACK: DeliveryChannel[] = ["mipush", "wxpusher", "webpush"];
 const VENDOR: DeliveryChannel[] = ["mipush", "wxpusher"];
@@ -84,37 +84,12 @@ export class Pipeline {
   onSaved?: (ev: Envelope) => void;
   // 推送判定 (#259, 提醒设置与 notifyOf); Hub 挂上, 测试里不挂就照路由推
   notifies?: (ev: Envelope) => Promise<boolean>;
-  // 进行中的卡停在内存里时, 到点补落一次库 (#1043); 测试里换掉。
-  // 走 DO 共用闹钟 (#1166), 不用 setTimeout: 挂着的 setTimeout 让 Hub 60 秒内不能休眠, 闹钟不挡休眠;
-  // 休眠后内存里的卡没了就不补 (库里是最多 60 秒前的一版, 落定时照常写最终版)
-  later: (fn: () => unknown, ms: number, id: string) => void = (fn, ms, id) => {
-    this.held.set(id, fn);
-    // 全卡共用一个补落闹钟 (#1342): 每卡一个时定时表每卡每分钟写 2 行, 共用后一批只写 2 行; 已有更早的不推迟, 到点把攒着的一起补落
-    this.timers?.set?.(TIMER_CARD_PREFIX + "all", Date.now() + ms, true)?.catch((e: unknown) => console.error("进度卡补落闹钟没排上:", e));
-  };
-  private flushing = new Set<string>();
-  private readonly held = new Map<string, () => unknown>();
-
-  /** 闹钟到点 (#1166): 补落内存里的最新版; all 是全卡共用闹钟 (#1342), 一起补落; 单 id 是部署前排下的旧闹钟。 */
-  async flushHeld(id: string): Promise<void> {
-    if (id !== "all") {
-      const fn = this.held.get(id);
-      this.held.delete(id);
-      this.flushing.delete(id);
-      await fn?.();
-      return;
-    }
-    const fns = [...this.held.values()];
-    this.held.clear();
-    for (const fn of fns) await fn();
-  }
-
   private fallbackOn(): boolean {
     return hasFallback(this.env) || Boolean(this.webpush?.ready()) || Boolean(this.ext?.hasTransport());
   }
 
   // 外部写入: EventInput + 来源 -> 信封
-  async fromInput(input: EventInput, origin: Origin, fixed?: RouteInfo): Promise<Envelope> {
+  async fromInput(input: EventInput, origin: Origin, fixed?: RouteInfo, opt: IngestOpt = {}): Promise<Envelope> {
     const info = origin.sourceInfo;
     const draft = {
       id: "",
@@ -133,10 +108,10 @@ export class Pipeline {
     if (input.resolved) draft.resolved = true;
     if (origin.cid) draft.cid = origin.cid;
     if (origin.by) draft.by = origin.by;
-    return this.ingest(draft, info ?? null, fixed);
+    return this.ingest(draft, info ?? null, fixed, opt);
   }
 
-  async ingest(draft: Envelope, sourceInfo: SourceInfo | null, fixed?: RouteInfo): Promise<Envelope> {
+  async ingest(draft: Envelope, sourceInfo: SourceInfo | null, fixed?: RouteInfo, opt: IngestOpt = {}): Promise<Envelope> {
     const now = Date.now();
     if (draft.kind === "metric") {
       if (draft.subject) this.metrics.ingest(draft.subject, draft.data, draft.ts);
@@ -170,29 +145,17 @@ export class Pipeline {
         return this.ext?.route(x.ev) ?? x.ev.route;
       });
     }
-    const live = this.store.hold(ev, previous, now);
+    const live = this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
-    if (!live) return this.commit(ev, sets, now, !!previous);
-    // 进度只发实时帧 (#1043): 不写库, 不进插件与外接令牌的落库钩子, 不排兜底推送; 停住不动时 CARD_PERSIST_MS 后补落最新版
+    if (!live || opt.durable) return this.commit(ev, sets, now, !!live);
+    // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
-    if (!this.flushing.has(live.id)) {
-      this.flushing.add(live.id);
-      this.later(
-        () => {
-          this.flushing.delete(live.id);
-          const h = this.store.heldOf(live.id);
-          return h ? this.commit(h, sets, Date.now(), true) : undefined;
-        },
-        CARD_PERSIST_MS,
-        live.id,
-      );
-    }
     return live;
   }
 
-  private async commit(ev: Envelope, sets: RuleSets, now: number, hadPrev = false): Promise<Envelope> {
-    // 进行中的卡中间版原地改正文 (#1342), 不删不插; 其余 (新消息, 落定) 照常 put 换新 seq
-    const saved = (hadPrev ? this.store.rewriteGoing(ev, now) : null) ?? this.store.put(ev, now);
+  private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false): Promise<Envelope> {
+    // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; 其余 (新消息, 落定) 照常 put 换新 seq
+    const saved = (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now);
     this.ext?.saved(saved);
     this.onSaved?.(saved);
     await this.deliver(saved, sets);

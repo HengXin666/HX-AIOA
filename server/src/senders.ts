@@ -7,8 +7,6 @@ const SYSTEM_PREFIX = `${SRC_SYSTEM}:`;
 const TERMINAL = "终端";
 const ALIAS_MAX = 32;
 const BACKFILL_KEY = "sender_backfill";
-// 最近出现最多 10 分钟写一次 (#1342): 列表只显示多久前, 每分钟写是 10 路 Agent 时 10 行/分钟的持续写
-const SEEN_GAP_MS = 600_000;
 
 type Row = { sid: string; name: string; icon: string | null; alias: string | null; avatar: string | null; first: number; last: number; updated: number };
 
@@ -22,6 +20,9 @@ export type AgentSource = { id: string; name: string; created?: number };
  * 旧表 sender_meta (#123, 只有头像) 并进来; 历史消息里的系统来源第一次启动时补登。
  */
 export class SenderStore {
+  // 最近出现只在内存 (#1342 改成 10 分钟一写, #1350 不再写库): 列表只显示多久前, 读时与库里的取晚的; 休眠丢了退回登记或改名时写的
+  private readonly seen = new Map<string, number>();
+
   constructor(private readonly sql: SqlStorage) {
     sql.exec(`CREATE TABLE IF NOT EXISTS sender (
       sid TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT, alias TEXT, avatar TEXT,
@@ -58,12 +59,16 @@ export class SenderStore {
   }
 
   list(): SenderMeta[] {
-    return this.sql.exec<Row>("SELECT * FROM sender ORDER BY last DESC").toArray().map(toMeta);
+    return this.sql.exec<Row>("SELECT * FROM sender").toArray().map((r) => this.withSeen(r)).sort((a, b) => b.last - a.last);
   }
 
   get(sid: string): SenderMeta | null {
     const r = this.sql.exec<Row>("SELECT * FROM sender WHERE sid = ?", sid).toArray()[0];
-    return r ? toMeta(r) : null;
+    return r ? this.withSeen(r) : null;
+  }
+
+  private withSeen(r: Row): SenderMeta {
+    return toMeta({ ...r, last: Math.max(r.last, this.seen.get(r.sid) ?? 0) });
   }
 
   /**
@@ -85,14 +90,15 @@ export class SenderStore {
     const src = ev.source;
     if (!src?.id || !(agent || isSystemSender(src.id))) return ev;
     const cur = this.get(src.id);
+    this.seen.set(src.id, Math.max(now, this.seen.get(src.id) ?? 0));
     if (!cur) {
       this.sql.exec("INSERT INTO sender (sid, name, icon, first, last, updated) VALUES (?, ?, ?, ?, ?, ?)", src.id, src.name || src.id, src.icon ?? null, now, now, now);
       return ev;
     }
     // 默认名 / 图标跟着代码走 (改过名的不动别名)
     const name = cur.alias ? cur.name : src.name || cur.name;
-    // 名字图标没变时最近出现最多 10 分钟写一次 (#1043 #1342, 列表只显示 "多久前")
-    if (name !== cur.name || (src.icon && src.icon !== cur.icon) || now - cur.last >= SEEN_GAP_MS) this.sql.exec("UPDATE sender SET name = ?, icon = COALESCE(?, icon), last = MAX(last, ?) WHERE sid = ?", name, src.icon ?? null, now, src.id);
+    // 名字图标变了才写 (#1350): 最近出现只记内存, 顺带把它写进这一行
+    if (name !== cur.name || (src.icon && src.icon !== cur.icon)) this.sql.exec("UPDATE sender SET name = ?, icon = COALESCE(?, icon), last = MAX(last, ?) WHERE sid = ?", name, src.icon ?? null, now, src.id);
     return cur.alias ? { ...ev, source: { ...src, name: cur.alias } } : ev;
   }
 

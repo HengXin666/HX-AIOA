@@ -1,13 +1,16 @@
-import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { opUnacked } from "../ctx/op-state";
+import { bridgeLost, bridgeRebuild } from "../ctx/turn-rebuild";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
-import { listId, liveOf, mediaKey, repliesAfter, turnParts } from "./render";
+import { listId, liveOf, mediaKey, repliesAfter, stillRunning, turnParts, turnReplies } from "./render";
 import type { CloudAgentService } from "./service";
-import { WatchStore, rearm, stepOf } from "./watch";
+import { WatchStore, rearm, rearmed, stepOf } from "./watch";
 
 export const TIMER_BRIDGE = "cloud-agent:bridge";
+// 盯梢行只记内存的字段 (#1350): 排程 (next, poll, 退避) 与动态 (doing, 转发记录的动态也只在内存), 只改它们不写库; 游标, 附件, 落定变了才写
+export const BRIDGE_SCHED = ["next", "poll", "tries", "errors", "mediaAt", "mediaTries", "doing"] as const;
 // 旧网关只在首条回复落定时回调一次, 后续回复只能取: 固定 60 秒一次, 30 分钟没新回复约查 30 次
 export const BRIDGE_POLL_MS = 60_000;
 const STEPS_S = [BRIDGE_POLL_MS / 1000] as const;
@@ -102,15 +105,17 @@ export async function dropBridge(store: WatchStore<BridgeWatch>, ctx: PluginCont
  */
 export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<BridgeWatch>, ctx: PluginContext, now = Date.now()): Promise<void> {
   const core = ctx.core() as Core;
+  rearmed(store);
   for (const w of store.list().filter((x) => x.next <= now)) {
+    const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
+    const svc = svcOf(w.uid);
     const end = async (state: "done" | "error" = "done", why?: { reason: "timeout" | "unstarted"; text: string }) => {
       store.remove(w.id);
+      if (state === "done") await rebuildLost(svc, core, w, scope).catch((e: unknown) => console.warn("回合卡重建失败:", e));
       await core.ctx.bridgeEnd(w.gateway, w.mid, state, why && { reason: why.reason }, why?.text);
     };
     let cur = w;
     let pending: PendingMedia[] = w.media ?? [];
-    const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
-    const svc = svcOf(w.uid);
     try {
       if (w.pre) {
         // 回调已到 (盯梢接手前的空隙) 或失败: 只丢 pre 行; 转发记录还开着却过了时限: 回合卡写出错
@@ -213,4 +218,20 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
     }
   }
   await rearm(store, ctx, TIMER_BRIDGE);
+}
+
+/** 落定前 (#1350): 回合卡的中间版只在内存, 休眠丢了时按网关会话把这一回合的回复全部重新接上 (附件用卡上存好的, 没存的再存), 落定那一步写进库。 */
+async function rebuildLost(svc: Svc, core: Core, w: BridgeWatch, scope: { accountId?: string; projectId?: string }): Promise<void> {
+  const lost = await bridgeLost(core, w.gateway, w.mid);
+  if (!lost) return;
+  const list = await svc.messages(w.gateway, w.agentId, scope);
+  const replies = turnReplies(list, listId(list, lost.from) || lost.from, listId(list, w.mid) || w.mid).filter((m) => !stillRunning(m));
+  const parts: MsgCardPart[][] = [];
+  for (const m of replies) {
+    const media = m.media ?? [];
+    const known = media.flatMap((x) => (lost.files[mediaKey(x)] ? [{ id: mediaKey(x), file: lost.files[mediaKey(x)]! }] : []));
+    const kept = await keepTurnMedia(svc, core, w.gateway, w.mid, media.filter((x) => !lost.files[mediaKey(x)]));
+    parts.push(fillMedia(turnParts([m]), [...known, ...kept]));
+  }
+  await bridgeRebuild(core, w.gateway, w.mid, parts);
 }

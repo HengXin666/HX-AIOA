@@ -20,7 +20,7 @@ test("系统发送者: 第一次发言登记, 别名替换名字, 普通来源�
   assert.deepEqual(s.list().map((m) => m.sid), ["system:gh"]);
   assert.equal(s.patch("system:gh", { alias: "  小助手 " }, 6) && s.get("system:gh")?.alias, "小助手");
   s.see(ev("system:gh", "GitHub 同步", 9), 9);
-  assert.equal(s.get("system:gh")?.last, 5, "一分钟内名字没变不重写最近出现 (#1043)");
+  assert.equal(s.get("system:gh")?.last, 9, "最近出现读内存 (#1350)");
   const out = s.see(ev("system:gh", "GitHub 同步", 60_005), 60_005);
   assert.equal(out.source.name, "小助手");
   assert.equal(s.get("system:gh")?.last, 60_005);
