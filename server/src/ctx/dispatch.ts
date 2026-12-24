@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_ROOT_GROUPS, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -169,7 +169,8 @@ async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: strin
     .map((a): CtxGatewayAgent => {
       const live = a.status === BUSY || !!a.activity;
       const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
-      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}) };
+      const attached = groupPath(ws.groups, a.groupId)[0] === CLOUD_AGENT_ROOT_GROUPS[0].name;
+      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(attached ? { attached } : {}) };
     });
   const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...(g.parentId ? { parentId: g.parentId } : {}), count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows, groups };
@@ -276,8 +277,9 @@ export function agents(c: CtxReq): Promise<Response> {
   const q = c.url.searchParams;
   const group = q.get(CTX_AGENTS_QUERY.group)?.trim();
   const platform = q.get(CTX_AGENTS_QUERY.platform)?.trim();
-  const input = { grant: c.grant, quota: q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}), ...(platform ? { platform } : {}) };
-  return dispatchPoint(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(json);
+  const pick = q.get(CTX_AGENTS_QUERY.pick) === "1";
+  const input = { grant: c.grant, quota: pick || q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}), ...(platform ? { platform } : {}) };
+  return dispatchPoint(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await dispatchPoint(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))) } : r));
 }
 
 function patchArg(raw: unknown): CtxAgentPatchReq {

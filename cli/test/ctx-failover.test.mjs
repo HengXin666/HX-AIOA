@@ -287,3 +287,16 @@ test("同组没人可换时换别组空闲有额度的; 剩 0, 忙的不选", as
   assert.deepEqual(sent, ["bot1", "bot6"]);
   assert.equal(r.agent.name, "己");
 });
+
+test("#1158 换人先给已接入 (AIOA使用中 下) 的, 哪怕别组剩得少", async () => {
+  const list = [A("bot1", "甲", 50), A("bot2", "乙", 90), A("bot8", "辛", 20, { groupId: "g9", attached: true })];
+  const sent = [];
+  const send = async (a) => {
+    sent.push(a.agentId);
+    if (sent.length === 1) throw fail(402, "额度用完");
+    return OK(a);
+  };
+  const r = await dispatchWithFailover({}, list[0], { send, list: async () => list });
+  assert.deepEqual(sent, ["bot1", "bot8"]);
+  assert.equal(r.agent.name, "辛");
+});

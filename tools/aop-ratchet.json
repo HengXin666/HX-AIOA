@@ -337,6 +337,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/agent-pick.ts": "ctx.dispatch.pick",
     "server/src/ctx/cf-cover.ts": "写死: 计量对账 (#1165) 是 agent.cf.read 的 core: 实现里的取数细节, 切点仍是 agent.cf.read, 没有新的用户可见行为",
     "server/src/schema-ver.ts": "写死: 存储层的判列缓存 (#1174), 只省 pragma_table_info 的读行, 结果与直接查库一致, 没有用户可见或插件可改的行为",
     "protocol/src/v1/ops.ts": "写死: Agent 能力登记表 (#1042 P1) 只是数据, 文档页与单测读它; 运行时管线与切点 op.<id>.<段> 在 P2 落地",

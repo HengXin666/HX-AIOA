@@ -64,10 +64,10 @@ export const AGENT_OPS: readonly OpDef[] = [
   topic("close", "结议题并写结论", SEND, { cli: "hxaioa ctx topic <id> --close <结论>", http: "POST /api/v1/ctx/topics/{id}/close", web: true }),
   topic("revert", "看改卡记录, 回退其中一项", SEND, { cli: "hxaioa ctx topic <id> --edits | --revert <记录 id>", http: "POST /api/v1/ctx/topics/{id}/edits/{edit}/revert", web: true }),
 
-  gateway("agents", "按分组列可调度的网关 Agent, --quota 带额度", DISPATCH, { cli: "hxaioa ctx agents [--quota] [--group 分组路径]", http: "GET /api/v1/ctx/agents", web: true }),
+  gateway("agents", "按分组列可调度的网关 Agent, --quota 带额度, --pick 排好可派的 (已接入空闲有额度优先) 并给统计", DISPATCH, { cli: "hxaioa ctx agents [--quota] [--pick] [--group 分组路径]", http: "GET /api/v1/ctx/agents", web: true }),
   gateway("agent-rename", "改网关 Agent 的名字", DISPATCH, { cli: "hxaioa ctx agent rename <Agent> <新名字>", http: "PATCH /api/v1/ctx/agents/{gateway}/{agentId}", web: true }),
   gateway("agent-move", "把网关 Agent 移到别的分组", DISPATCH, { cli: "hxaioa ctx agent move <Agent> <分组> [--create]", http: "PATCH /api/v1/ctx/agents/{gateway}/{agentId}", web: true }),
-  gateway("dispatch", "把网关 Agent 桥接进群或议题, 派活只走这条", DISPATCH, { cli: "hxaioa ctx dispatch <Agent> --room <群> [--topic id] --name <名> [--confirm 秒]", http: "POST /api/v1/ctx/dispatch-bridge" }, { mode: WAIT, cost: { requests: 2, wait: "push" }, ...WS_AWAIT }),
+  gateway("dispatch", "把网关 Agent 桥接进群或议题, 派活只走这条", DISPATCH, { cli: "hxaioa ctx dispatch <Agent|auto> --room <群> [--topic id] --name <名> [--confirm 秒]", http: "POST /api/v1/ctx/dispatch-bridge" }, { mode: WAIT, cost: { requests: 2, wait: "push" }, ...WS_AWAIT }),
   gateway("release", "议题结了: 让调度进来的 Agent 回群待命或删除", DISPATCH, { cli: "hxaioa ctx release <令牌id> room|revoke", http: "POST /api/v1/ctx/grants/{id}/release" }, { issue: I998 }),
   gateway("bridges", "桥接 Agent 监控: 状态, 派活, 最后活动, 忙闲与额度", DISPATCH, { cli: "hxaioa ctx bridges [--json]", http: "GET /api/v1/ctx/bridges" }, { issue: I998 }),
   gateway("swap", "超时或异常时选接手人, --apply 收回原令牌", DISPATCH, { cli: "hxaioa ctx swap [--apply]", http: "GET /api/v1/ctx/bridges" }, { cost: { requests: 2 }, issue: I998 }),
