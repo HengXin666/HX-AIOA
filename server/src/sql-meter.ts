@@ -1,4 +1,5 @@
-import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlHour, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+import { REST, SEP, addTo, intoHour, rowKey, smallest, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
@@ -12,8 +13,6 @@ const DAY_MS = 86_400_000;
 const MAX_ROWS = 400;
 const STMT_MAX = 160;
 const OTHER = "其他";
-const SEP = "\u0001";
-const REST = `${OTHER}${SEP}${OTHER}`;
 // 单次事件读超过这么多行打一条日志, Workers Logs 里能按入口查
 const LOUD_READ = 5_000;
 
@@ -23,9 +22,10 @@ const ENTRY_METER = "meter";
 type Acc = { n: number; r: number; w: number };
 // n: 执行次数 (KV 为调用次数), r / w: 读写行数
 export type SqlMeterRow = CfSqlRow;
+export type SqlMeterHour = CfSqlHour;
 export type SqlMeterReport = CfSqlReport;
 // putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
-type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number };
+type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour> };
 // 主 Hub 每 20 分钟最多落一次 (加 cron 一天不超过 72 行写, 基线 48 的 1.5 倍)
 export const PERSIST_MS = 20 * 60_000;
 
@@ -48,8 +48,6 @@ export function pathKey(method: string, path: string): string {
 
 type Cursor = SqlStorageCursor<Record<string, SqlStorageValue>>;
 
-// 行的键: 入口, 语句, 插件 (有才带)
-const rowKey = (entry: string, stmt: string, plugin = "") => (plugin ? `${entry}${SEP}${stmt}${SEP}${plugin}` : `${entry}${SEP}${stmt}`);
 const meters = new WeakMap<object, SqlMeter>();
 
 /** 计量过的存储是哪个计量包的 (#1191): 插件宿主拿它给每个插件包一层带插件名的存储。 */
@@ -90,22 +88,6 @@ export function pluginUse(rows: SqlMeterRow[], quota = PLUGIN_WRITE_QUOTA): CfPl
     m.set(r.plugin, u);
   }
   return [...m.values()].sort((a, b) => b.r - a.r || b.w - a.w);
-}
-
-const weight = (r: Acc) => r.r + r.w;
-
-function smallest(map: Map<string, SqlMeterRow>): [string, SqlMeterRow] | null {
-  let min: [string, SqlMeterRow] | null = null;
-  for (const e of map) if (e[0] !== REST && (!min || weight(e[1]) < weight(min[1]))) min = e;
-  return min;
-}
-
-function addTo(map: Map<string, SqlMeterRow>, r: Acc): void {
-  const rest = map.get(REST) ?? { entry: OTHER, stmt: OTHER, n: 0, r: 0, w: 0 };
-  rest.n += r.n;
-  rest.r += r.r;
-  rest.w += r.w;
-  map.set(REST, rest);
 }
 
 export class SqlMeter {
@@ -297,8 +279,9 @@ export class SqlMeter {
     if (this.eventRead >= LOUD_READ) console.log("SQL 计量: 单次读行偏多", this.entry, this.eventRead);
     if (!this.acc.size && !this.hits.size && !this.ms.size) return;
     const saved = await this.merged(now);
-    await this.save(saved);
+    // 先落库再写边缘缓存 (#1342): putAt 跟着缓存走, 旧顺序缓存里是上次的 putAt, DO 被回收后误判超期再落一次
     if (now - (saved.putAt ?? 0) >= this.persistMs) await this.put(saved, now);
+    await this.save(saved);
   }
 
   private async put(saved: Saved, now: number): Promise<void> {
@@ -324,6 +307,8 @@ export class SqlMeter {
       await this.fold(cached).catch((e: unknown) => console.error("入口跨天记录失败:", e));
       await this.storage?.put(KEY_PREV, cached);
     }
+    // 小时桶跨天留着 (#1342): 0 点检查点要看前几小时的增量, 换天不清
+    if (cached && cached.day !== day && cached.hours) fresh.hours = cached.hours;
     this.day = cached?.day === day ? cached : fresh;
     return this.day;
   }
@@ -344,7 +329,8 @@ export class SqlMeter {
     const saved = await this.state(now);
     this.entry = prev;
     const map = new Map(saved.rows.map((r) => [rowKey(r.entry, r.stmt, r.plugin), r]));
-    for (const r of this.snapshot()) {
+    const snapRows = this.snapshot();
+    for (const r of snapRows) {
       const k = rowKey(r.entry, r.stmt, r.plugin);
       const o = map.get(k);
       if (o) {
@@ -363,6 +349,7 @@ export class SqlMeter {
       }
     }
     saved.rows = [...map.values()];
+    saved.hours = intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now);
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;
     if (this.ms.size) {
@@ -383,8 +370,8 @@ export class SqlMeter {
   /** cron 每 30 分钟调一次: 离上次落库超过 persistMs 才落 (入口结束时已落过就不重复写)。 */
   async persist(now = Date.now()): Promise<void> {
     const saved = await this.merged(now);
-    await this.save(saved);
     if (now - (saved.putAt ?? 0) >= this.persistMs) await this.put(saved, now);
+    await this.save(saved);
   }
 
   /** 还没有跨天记录时从前一天那份起头 (上线当天就有两天的数)。 */
@@ -422,6 +409,7 @@ export class SqlMeter {
       rows,
       ms: saved?.ms ?? {},
       plugins: pluginUse(rows),
+      hours: Object.values(saved?.hours ?? {}).sort((a, b) => a.at - b.at),
       ...(prev ? {} : { seen: await this.seenNow(saved) }),
     };
   }

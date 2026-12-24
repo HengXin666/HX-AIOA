@@ -1,4 +1,4 @@
-import type { CfCover, CfObjectUse, CfSqlReport } from "@hx-aioa/protocol";
+import type { CfCover, CfObjectUse, CfSqlHour, CfSqlReport } from "@hx-aioa/protocol";
 import { USER_HUB_PREFIX } from "../accounts/constants";
 import { gql } from "../api-cf";
 import { rest } from "../api-cf-storage";
@@ -59,11 +59,12 @@ type Named = { name: string; rep: CfSqlReport };
 /** 几个实例的计量并成一份: 非主 Hub 的入口名前带 [实例], parts 列每个实例的合计。 */
 export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
   const tag = (name: string, k: string) => `[${name}] ${k}`;
-  const out: CfSqlReport = { ...main, rows: [...main.rows], entries: { ...main.entries }, ms: { ...(main.ms ?? {}) }, parts: [{ name: MAIN, wakes: main.wakes, rowsRead: main.rowsRead, rowsWritten: main.rowsWritten }] };
+  const out: CfSqlReport = { ...main, rows: [...main.rows], entries: { ...main.entries }, ms: { ...(main.ms ?? {}) }, hours: mergeHours(main.hours ?? [], []), parts: [{ name: MAIN, wakes: main.wakes, rowsRead: main.rowsRead, rowsWritten: main.rowsWritten }] };
   for (const { name, rep } of others) {
     out.rows.push(...rep.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })));
     for (const [k, n] of Object.entries(rep.entries)) out.entries[tag(name, k)] = n;
     for (const [k, n] of Object.entries(rep.ms ?? {})) out.ms![tag(name, k)] = n;
+    out.hours = mergeHours(out.hours ?? [], (rep.hours ?? []).map((h) => ({ ...h, entries: Object.fromEntries(Object.entries(h.entries).map(([k, n]) => [tag(name, k), n])), rows: h.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })) })));
     out.wakes += rep.wakes;
     out.rowsRead += rep.rowsRead;
     out.rowsWritten += rep.rowsWritten;
@@ -74,6 +75,31 @@ export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
   const seen = mergeSeen([{ name: "", seen: main.seen }, ...others.map((o) => ({ name: o.name, seen: o.rep.seen }))], tag);
   if (seen) out.seen = seen;
   return out;
+}
+
+/** 小时桶合并 (#1342): 同一小时相加, 入口与语句行并列 (非主 Hub 的已带 [实例] 前缀)。 */
+export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
+  const m = new Map<number, CfSqlHour>();
+  for (const h of [...a, ...b]) {
+    const o = m.get(h.at) ?? { at: h.at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] };
+    o.wakes += h.wakes;
+    o.rowsRead += h.rowsRead;
+    o.rowsWritten += h.rowsWritten;
+    for (const [k, n] of Object.entries(h.entries)) o.entries[k] = (o.entries[k] ?? 0) + n;
+    const rows = new Map(o.rows.map((r) => [`${r.entry}\u0001${r.stmt}\u0001${r.plugin ?? ""}`, r]));
+    for (const r of h.rows) {
+      const k = `${r.entry}\u0001${r.stmt}\u0001${r.plugin ?? ""}`;
+      const x = rows.get(k);
+      if (x) {
+        x.n += r.n;
+        x.r += r.r;
+        x.w += r.w;
+      } else rows.set(k, { ...r });
+    }
+    o.rows = [...rows.values()].sort((x, y) => y.r - x.r || y.w - x.w);
+    m.set(h.at, o);
+  }
+  return [...m.values()].sort((x, y) => x.at - y.at);
 }
 
 /** 账单对象配上名字与它的计量; read / write = 计量合计 / 账单合计。 */

@@ -68,29 +68,31 @@ test("60 秒内的进度只发实时帧: 一次落库, 每步一帧 (同 seq), �
   assert.equal(t.frames.at(-1)?.seq, done.seq);
 });
 
-test("进行中满 60 秒落一次库; 停住不动时到点补落最新版", async () => {
+test("进行中满 60 秒原地落一次库 (#1342 只写 1 条 UPDATE, 不换 seq); 停住不动时到点补落最新版", async () => {
   const t = setup();
-  await t.card("going", "a");
+  const a = await t.card("going", "a");
   const w = t.n.writes;
   await t.card("going", "b", T0 + 30_000);
   assert.equal(t.n.writes, w);
   const c = await t.card("going", "c", T0 + 61_000);
-  assert.equal(t.n.writes, w + 2, "满 60 秒照常落库, 换新 seq");
+  assert.equal(t.n.writes, w + 1, "满 60 秒原地 UPDATE 一条, 不再 DELETE + INSERT");
+  assert.equal(c.seq, a.seq, "中间版不换 seq");
   assert.equal(textOf(rowOf(t.store)), "c");
   await t.card("going", "d", T0 + 70_000);
-  assert.equal(t.n.writes, w + 2);
+  assert.equal(t.n.writes, w + 1);
   for (const fn of t.later.splice(0)) fn();
   await new Promise((r) => setImmediate(r));
   assert.equal(textOf(rowOf(t.store)), "d", "到点补落内存里的最新版");
-  assert.ok(rowOf(t.store).seq > c.seq);
+  assert.equal(rowOf(t.store).seq, a.seq);
+  assert.equal(t.n.writes, w + 2, "补落也只写 1 条 UPDATE");
 });
 
-test("一个回合的 ev 写入: 30 步进度 + 落定从 31 次落库降到 3 次 (62 条写语句到 6 条)", async () => {
+test("一个回合的 ev 写入: 30 步进度 + 落定 3 次落库, 中间版原地更新 (62 条写语句到 5 条, #1342)", async () => {
   const t = setup();
   await t.card("going", "s0");
   for (let i = 1; i < 30; i++) await t.card("going", `s${i}`, T0 + i * 3000);
   await t.card("done", "end", T0 + 95_000);
-  // 改动前每步 DELETE + INSERT = 62 条; 现在开张, 满 60 秒那次, 落定各一次
-  assert.equal(t.n.writes, 6);
+  // 改动前每步 DELETE + INSERT = 62 条; 现在开张 2 条, 满 60 秒原地 UPDATE 1 条, 落定 2 条
+  assert.equal(t.n.writes, 5);
   assert.equal(t.frames.length, 31, "在线客户端每步都收到");
 });
