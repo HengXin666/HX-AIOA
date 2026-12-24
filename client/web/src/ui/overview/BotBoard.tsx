@@ -3,7 +3,7 @@ import { DirectSource, useDirect, useTick } from "../../core/direct-source";
 import { LOCALE } from "../../core/constants";
 import { KitBlock, TONE } from "../kit";
 
-// Bot 工作面板 (#1115 P5, 呈现参考 Orca「Bot 工作面板」): 一 Agent 一行, 状态点, 第 n/m 步 · 步骤名, 今日累计, 北京时间 24 小时时间条。
+// Bot 看板 (#1115 P5, 入口 #1146; 呈现参考 Orca「Bot 工作面板」): 一 Agent 一行, 状态点, 第 n/m 步 · 步骤名, 今日累计, 北京时间 24 小时时间条。
 // 数据直连 VPS 上的 hxoad (P4 直连数据源), 打开和挂着都不请求 Hub; 时钟与时长每秒本地走。
 // VPS 连不上时写 "VPS 离线 · 显示 hh:mm 的快照", 行置灰, 时长停在快照时刻; 绝不自动经 Hub 取。
 
@@ -52,17 +52,31 @@ export function dur(ms: number): string {
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hour12: false });
 
+/** 主人叫它 "Bot 看板" (#1146), 两端同名。 */
+export const BOT_BOARD_TITLE = "Bot 看板";
+/** 看板这一块的切点 (#1146): 总览与铃铛数据道都挂它, 插件的皮按 id 包住或换掉。 */
+export const POINT_BOT_BOARD = "ui.overview.bots";
+
+/** 不在线时的一行; 没主机 / 没公钥也写出来, 不整块消失 (#1146: 消失等于找不到入口)。同安卓 kit botBoardNote。 */
+function note(state: string, rows: number, at: number | undefined, error: string | undefined): string {
+  if (state === "nohost" && !rows) return error || "还没有能直连的主机 · 接上 hxoad 后这里列出每个 Bot";
+  if (state === "nokey" && !rows) return "hxoad 还没登记总览公钥, 暂时读不到";
+  if (at) return `VPS 离线 · 显示 ${hhmm(at)} 的快照${error ? ` · ${error}` : ""}`;
+  if (state === "connecting") return "正在连 VPS…";
+  return `VPS 离线 · 还没有快照${error ? ` · ${error}` : ""}`;
+}
+
 export function BotBoard() {
   const s = useDirect(botSource);
   const tick = useTick();
   const live = s.state === "live";
   const now = live ? tick : (s.at ?? tick);
-  if (!s.rows.length && (s.state === "nohost" || s.state === "nokey")) return null;
   const doing = s.rows.filter((r) => r.state === "working").length;
   const day0 = bjDayStart(now);
   return (
+    <div className="contents" data-point={POINT_BOT_BOARD}>
     <KitBlock
-      title="Bot 工作面板"
+      title={BOT_BOARD_TITLE}
       icon={<Bot />}
       count={s.rows.length}
       hint={live ? (doing ? `≥${doing} 进行中` : "都歇着") : undefined}
@@ -70,8 +84,7 @@ export function BotBoard() {
       {!live && (
         <p role="status" className="flex items-center gap-1.5 px-2 text-xs text-sem-text-muted">
           <WifiOff className="size-3.5" />
-          {s.at ? `VPS 离线 · 显示 ${hhmm(s.at)} 的快照` : s.state === "connecting" ? "正在连 VPS…" : "VPS 离线 · 还没有快照"}
-          {s.error ? ` · ${s.error}` : ""}
+          {note(s.state, s.rows.length, s.at, s.error)}
         </p>
       )}
       <ul className={`flex flex-col gap-1 ${live ? "" : "opacity-60"}`}>
@@ -97,6 +110,7 @@ export function BotBoard() {
         ))}
       </ul>
     </KitBlock>
+    </div>
   );
 }
 
