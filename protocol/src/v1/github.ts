@@ -1,3 +1,5 @@
+import { PATH_GITHUB_TRACKED } from "./paths";
+
 // GitHub 接入是 L2a 插件: 代码随部署发布, 管理员放行后每个账号自己启用 (#200), 启用了的账号才有接口, webhook 入库, 定时回填
 export const GITHUB_PLUGIN = "hengxin666.github";
 
@@ -52,6 +54,10 @@ export type GithubAvailableRepo = { repo: string; private: boolean; description?
 export type GithubAvailableResult = { login: string; repos: GithubAvailableRepo[] };
 // PUT 整体替换关注列表
 export type GithubTrackedRequest = { repos: string[] };
+// hxoad 签名读关注清单 (#1376, GET PATH_GITHUB_TRACKED): 只有清单, 不带令牌与密钥
+export type GithubTrackedResult = { repos: string[] };
+/** 签名正文: 方法, 路径, 时间戳 (X-Hxoa-Timestamp 原样) 用换行连起来, 与 hxoad v2.31.0 签的同一串字节。 */
+export const githubTrackedSignText = (ts: string): string => `GET\n${PATH_GITHUB_TRACKED}\n${ts}`;
 
 // 个人动态: 来自 GitHub 用户事件流, ETag 增量拉取, 保留 30 天
 export const GITHUB_ACTIVITY_KINDS = ["push", "pr", "review", "issue", "comment", "create", "delete", "release", "star", "fork", "other"] as const;

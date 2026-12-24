@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as protocol from "@hx-aioa/protocol";
-import { PATH_CLOUD_AGENT_HOOK, PATH_CTX_LISTEN, PATH_CTX_STREAM, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW } from "@hx-aioa/protocol";
+import { PATH_CLOUD_AGENT_HOOK, PATH_CTX_LISTEN, PATH_GITHUB_TRACKED, PATH_CTX_STREAM, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW } from "@hx-aioa/protocol";
 import { PUBLIC_TABLE } from "../src/api";
 import { isCtxWs } from "../src/ctx/route";
 import { compilePath } from "../src/route-table";
@@ -35,6 +35,8 @@ function before(method: string, path: string): string | null {
   const hxoa = HXOA_RE.exec(path);
   if (hxoa && method === "POST") return `hxoa ${decodeURIComponent(hxoa[1] ?? "")}`;
   if (method === "POST" && path === PATH_WORKFLOW_REVIEW) return "workflow";
+  // #1376 新增: 只有 GET 是公开签名读, PUT 照旧进内核表
+  if (method === "GET" && path === PATH_GITHUB_TRACKED) return "tracked";
   return null;
 }
 const NAME = new Map<string, (p: string[]) => string>([
@@ -42,13 +44,14 @@ const NAME = new Map<string, (p: string[]) => string>([
   [PATH_CLOUD_AGENT_HOOK, (p) => `cloud ${p[0] ?? ""}`],
   [PATH_HXOA_PUSH, (p) => `hxoa ${decodeURIComponent(p[0] ?? "")}`],
   [PATH_WORKFLOW_REVIEW, () => "workflow"],
+  [PATH_GITHUB_TRACKED, () => "tracked"],
 ]);
 function after(method: string, path: string): string | null {
   const hit = PUBLIC_TABLE.find(method, path);
   return hit ? NAME.get(hit.route.path)!(hit.params) : null;
 }
 
-test("公开入口: 注册表命中的入口与参数, 与改前四段手写分发逐条一致", () => {
+test("公开入口: 注册表命中的入口与参数, 与改前四段手写分发 (加 #1376 的签名读关注清单) 逐条一致", () => {
   const paths = corpus();
   const seen = new Set<string>();
   for (const path of paths)
@@ -58,7 +61,7 @@ test("公开入口: 注册表命中的入口与参数, 与改前四段手写分�
       if (want) seen.add(want.split(" ")[0]!);
     }
   assert.ok(paths.length > 1000, `语料 ${paths.length} 条`);
-  assert.deepEqual([...seen].sort(), ["cloud", "hook", "hxoa", "workflow"], "四个入口都要覆盖到");
+  assert.deepEqual([...seen].sort(), ["cloud", "hook", "hxoa", "tracked", "workflow"], "五个入口都要覆盖到");
 });
 
 test("ctx WS 判定: 从 ctx 路由表的 ws 标记读, 与改前 pathname === listen / stream 逐条一致", () => {

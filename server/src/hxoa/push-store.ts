@@ -40,8 +40,16 @@ export class PushStore {
     return this.ovRows;
   }
 
+  private allRows: Pick<PushRow, "conn" | "u" | "secret">[] | null = null;
+  /** 全部推送登记 (#1376 签名读关注清单逐条验签用), 记在内存, 登记变了才重读。 */
+  all(): Pick<PushRow, "conn" | "u" | "secret">[] {
+    this.allRows ??= this.sql.exec<Pick<PushRow, "conn" | "u" | "secret">>("SELECT conn, u, secret FROM hxoa_push").toArray();
+    return this.allRows;
+  }
+
   save(r: PushRow): void {
     this.ovRows = null;
+    this.allRows = null;
     this.sql.exec(
       "INSERT INTO hxoa_push (conn, u, secret, url, state, tried, error) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conn) DO UPDATE SET u = excluded.u, secret = excluded.secret, url = excluded.url, state = excluded.state, tried = excluded.tried, error = excluded.error",
       r.conn, r.u, r.secret, r.url, r.state, r.tried, r.error,
@@ -54,6 +62,7 @@ export class PushStore {
 
   drop(conn: string): void {
     this.ovRows = null;
+    this.allRows = null;
     this.sql.exec("DELETE FROM hxoa_push WHERE conn = ?", conn);
   }
 
@@ -69,6 +78,8 @@ export class PushStore {
   }
 
   purge(uid: string): number {
+    this.ovRows = null;
+    this.allRows = null;
     let n = 0;
     for (const t of ["hxoa_push", "hxoa_push_audit"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     return n;

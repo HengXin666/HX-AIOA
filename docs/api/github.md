@@ -29,6 +29,9 @@ GitHub 接入是内置插件 `hengxin666.github` (清单 `plugins/hengxin666.git
   - 没配 token 返回 400 `服务端没有配置 GITHUB_TOKEN` (code `not_configured`)。
   - 单次最多同步 10 个仓库 (免费计划每次调用 50 个子请求, 每个仓库 4 个)。部分失败时 `ok=false`, `error` 列出失败仓库。
 
+- `PUT /api/v1/github/tracked` (owner, 账号本人) `{ repos: ["owner/name", ...] }` -> `GithubReposResult`: 整体替换关注列表, 最多 100 个。
+- `GET /api/v1/github/tracked` (hxoad 调, 不认 bearer, 推送密钥签名) -> `{ repos: ["owner/name", ...] }`: 签名账号的关注清单, 签名口径与状态码见 `docs/api/github-direct.md` "签名读关注清单" (#1376)。
+
 ## 仓库来源与更新
 
 - 仓库 = 所有 `type=github` 数据源的 subject (`github:owner/repo` 或 `owner/repo`) + 收到过 webhook 的仓库。只有数据源没有 webhook 的仓库, 摘要全为 0。

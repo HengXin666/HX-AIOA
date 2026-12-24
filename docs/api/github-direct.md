@@ -21,7 +21,7 @@ GitHub 插件的只读数据由 VPS 上的 hxoad 定时拉取, 存本机, 浏览
 | `GET /v1/github/trend` | `tz` (IANA), `repo` (可选) | `GithubTrendResult` | `PATH_GITHUB_TREND` |
 | `GET /v1/github/activity` | `since`, `until` | `GithubActivityResult` | `PATH_GITHUB_ACTIVITY` |
 
-- 不直连 (照旧走 Hub): 同步, 关注列表的读写, 分支, 历史, 额度, 热力图, 插件界面 (views)。
+- 不直连 (照旧走 Hub): 同步, 关注列表的读写 (hxoad 读清单走下面的签名读), 分支, 历史, 额度, 热力图, 插件界面 (views)。
 - 404 = 这台 hxoad 还没有这组接口: 浏览器 6 小时内不再试直连 (`GITHUB_DIRECT_MISS_MS`), 直接读 Hub 快照。
 - 其他非 2xx, 超时 (4 秒) 或连不上: 换下一台主机, 都不行读 Hub 快照; 不重试轰炸。
 - 回应带 `syncedAt` (毫秒, 上次拉 GitHub 的时刻) 的照旧带, 页面据此写 "同步于"。
@@ -29,8 +29,22 @@ GitHub 插件的只读数据由 VPS 上的 hxoad 定时拉取, 存本机, 浏览
 ## hxoad 侧要做的 (HengXin666/hxoa 另开 issue)
 
 - 每 30 分钟拉一次: 走势 (同 `server/src/github/trend-fetch.ts` 的 GraphQL, 98 天窗口, 评论与我开的 Issue / PR 往前翻页补齐), 关注仓库的开着的 PR / Issue / 最近 CI (同 `server/src/github/sync.ts`); 结果存数据目录, 重启可续。
-- 关注仓库清单: 先读 Hub `GET /api/v1/github/tracked` 一次缓存在本机 (清单变了由 Hub 经推送通道通知, 后续单), 不每次回 Hub 查。
+- 关注仓库清单: 先读 Hub `GET /api/v1/github/tracked` (推送密钥签名, 见下节 "签名读关注清单") 一次缓存在本机 (清单变了由 Hub 经推送通道通知, 后续单), 不每次回 Hub 查。
 - 按上表算出与 Hub 同形的 JSON; 走势与每日动态的计算口径同 `server/src/github/trend.ts` (`trendOf`, `seriesOf`, `footprintOf`)。
+
+## 签名读关注清单 (#1376)
+
+hxoad 读 Hub 的关注仓库清单, 口径照 hxoad v2.31.0 已发版的实现, hxoad 不改。服务端 `server/src/hxoa/tracked.ts`, 协议 `githubTrackedSignText` / `GithubTrackedResult` (`protocol/src/v1/github.ts`), `HXOA_TS_HEADER` (`protocol/src/v1/plugin-hxoa-push.ts`)。
+
+- `GET /api/v1/github/tracked`, 公开入口 (`PUBLIC_ROUTES`), 先于 bearer 鉴权分发, 不认 bearer, 不带接入 id。同路径的 `PUT` (主人改关注清单) 照旧走 bearer 与插件路由, 不受影响。
+- 请求头:
+  - `X-Hxoa-Timestamp: <unix 秒, 十进制>`
+  - `X-Hxoa-Signature: sha256=<小写 hex>` = HMAC-SHA256(推送密钥按 UTF-8 文本, `"GET\n/api/v1/github/tracked\n" + ts`), 即 `GET`, 换行, 路径, 换行, 时间戳原样这串字节。
+- 时间戳与服务端时间相差超过 ±5 分钟不认。
+- 认账号: 推送密钥是建映射时登记给这台 hxoad 的那把 (`hxoa_push.secret`, 见 `docs/api/hxoa.md`), 每个账号每台 hxoad 一把。Hub 按推送登记逐条解开密钥算签名, 常量时间比对, 命中哪条就认那条的账号。
+- 401 `unauthorized`: 缺头, 时间戳不是数字或超出 ±5 分钟, 签名对不上任何登记。不开无鉴权读。
+- 404 (插件门控同款): hxoa 插件没启用, 或命中的那条登记的账号没启用 hxoa 插件, 接入已不在这个账号的接入里, 或这个账号没启用 GitHub 插件。
+- 200: `{"repos": ["owner/name", ...]}` (`GithubTrackedResult`), 这个账号的关注清单, 与 GitHub 页的关注列表同一套算法 (数据源, webhook, 手动勾选减去隐藏); 带 `Cache-Control: no-store`。回应只有 `repos`, 不含 GitHub 令牌, 推送密钥, `user_secret`; 日志里也不打密钥, 签名与令牌, 出错最多记接入 id。
 
 ## 验收
 
