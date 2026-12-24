@@ -1,4 +1,5 @@
 import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type AgentLink, type AgentSession, type Mapping, type MappingHit, type MappingPlace, type MappingScope } from "@hx-aioa/protocol";
+import { hasTable } from "../schema";
 
 type Body = { body: string };
 // 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解; 一条授权每个绑定一行, ws 空是 #700 前迁来的 (映射的第一个绑定)
@@ -42,10 +43,10 @@ export class MappingStore {
 
   /**
    * 一个范围一个工作区时的旧数据 (#700 前): 映射补上单元素 binds; 一条授权一行的 hxoa_link + hxoa_login 并进 hxoa_links (ws 空 = 映射的第一个绑定)。
-   * 每次唤醒都会构造, 所以先用 pragma_table_info 看旧表在不在 (只读几行, 不扫 sqlite_master, 不扫映射表, #764); 迁完旧表就删了。
+   * 每次唤醒都会构造, 所以先看旧表在不在 (hasTable, 不扫映射表, #764); 迁完旧表就删了。
    */
   private migrate(): void {
-    const has = (t: string) => this.sql.exec(`SELECT 1 FROM pragma_table_info('${t}') LIMIT 1`).toArray().length > 0;
+    const has = (t: string) => hasTable(this.sql, t);
     if (!has("hxoa_link")) return;
     this.sql.exec("UPDATE hxoa_mapping SET body = json_set(body, '$.binds', json_array(json_object('conn', json_extract(body, '$.conn'), 'ws', json_extract(body, '$.ws')))) WHERE json_extract(body, '$.binds') IS NULL");
     const login = has("hxoa_login");

@@ -1,6 +1,7 @@
 import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import type { Drive } from "./drive";
+import { ensureColumns } from "../schema";
 
 export type FileRow = {
   id: string;
@@ -84,11 +85,12 @@ export class FileStore {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS file (id TEXT PRIMARY KEY, grp TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, by TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, refs INTEGER NOT NULL DEFAULT 0)",
     );
-    const cols = sql.exec<{ name: string }>("PRAGMA table_info(file)").toArray().map((c) => c.name);
-    if (!cols.includes("store")) sql.exec("ALTER TABLE file ADD COLUMN store TEXT NOT NULL DEFAULT 'r2'");
-    if (!cols.includes("ext")) sql.exec("ALTER TABLE file ADD COLUMN ext TEXT");
-    if (!cols.includes("up")) sql.exec("ALTER TABLE file ADD COLUMN up TEXT");
-    if (!cols.includes("last_dl")) sql.exec("ALTER TABLE file ADD COLUMN last_dl INTEGER");
+    ensureColumns(sql, "file", [
+      ["store", "TEXT NOT NULL DEFAULT 'r2'"],
+      ["ext", "TEXT"],
+      ["up", "TEXT"],
+      ["last_dl", "INTEGER"],
+    ]);
     sql.exec("CREATE INDEX IF NOT EXISTS file_grp ON file (grp)");
     sql.exec("CREATE INDEX IF NOT EXISTS file_orphan ON file (refs, created)");
   }

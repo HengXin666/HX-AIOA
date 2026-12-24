@@ -1,11 +1,14 @@
 import type { Envelope, Kind } from "@hx-aioa/protocol";
 import { CARD_PERSIST_MS, CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
+import { ensureColumns, hasTable } from "./schema";
 
 type Row = { seq: number; body: string };
 
 const COLS = "seq, body";
 const META_FLOOR = "floor";
+// 后加的列; grp 与 gone 一起补 (回填见 addColumns)
+const EV_COLUMNS = [["grp", "TEXT"], ["gone", "INTEGER"], ["cid", "TEXT"], ["topic", "INTEGER"]] as const;
 // 群流 (#830): 发进议题的消息 (topic 列非空) 不算; 议题卡与结论是群消息, 只在 data.topic 里带议题, topic 列为空
 const STREAM_ONLY = " AND topic IS NULL";
 const only = (groupOnly: boolean) => (groupOnly ? STREAM_ONLY : "");
@@ -45,28 +48,23 @@ export class EventStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ev_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ev_dedupe ON ev (dedupe) WHERE dedupe IS NOT NULL");
     tx(() => this.addColumns());
-    // 查 sqlite_master 每次唤醒都要扫全部表与索引 (#169), 表是否存在改用 pragma_table_info (不存在时 0 行)
-    if (sql.exec("SELECT 1 FROM pragma_table_info('msg') LIMIT 1").toArray().length) {
+    if (hasTable(sql, "msg")) {
       tx(() => this.migrateLegacy());
     }
   }
 
   // grp: 所属群, 指标为空; gone: 墓碑时间。都有索引, 按群翻页和清墓碑不再全表扫描
   private addColumns(): void {
-    const cols = this.sql.exec<{ name: string }>("PRAGMA table_info(ev)").toArray().map((c) => c.name);
-    if (!cols.includes("grp")) {
-      this.sql.exec("ALTER TABLE ev ADD COLUMN grp TEXT");
-      this.sql.exec("ALTER TABLE ev ADD COLUMN gone INTEGER");
+    const added = ensureColumns(this.sql, "ev", EV_COLUMNS);
+    if (added.has("grp")) {
       this.sql.exec(`UPDATE ev SET grp = CASE WHEN kind = 'metric' THEN NULL ELSE ${GROUP_KEY} END, gone = json_extract(body, '$.deleted.at')`);
     }
     // cid: 发送超时重发的去重键 (#330), 只有人发的聊天消息有; 旧库补列时回填最近 CID_BACKFILL 条, 窗口外的不再会被重发
-    if (!cols.includes("cid")) {
-      this.sql.exec("ALTER TABLE ev ADD COLUMN cid TEXT");
+    if (added.has("cid")) {
       this.sql.exec("UPDATE ev SET cid = json_extract(body, '$.cid') WHERE seq > (SELECT COALESCE(MAX(seq), 0) FROM ev) - ? AND json_extract(body, '$.cid') IS NOT NULL", CID_BACKFILL);
     }
     // topic: 议题里的消息 (#830); 旧行都不在议题里, 不用回填, 索引只在补列时建一次
-    if (!cols.includes("topic")) {
-      this.sql.exec("ALTER TABLE ev ADD COLUMN topic INTEGER");
+    if (added.has("topic")) {
       this.sql.exec("CREATE INDEX IF NOT EXISTS ev_topic ON ev (topic, seq) WHERE topic IS NOT NULL");
     }
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");

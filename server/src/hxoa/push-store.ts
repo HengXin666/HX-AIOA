@@ -1,4 +1,5 @@
 import type { HxoaAuditEvent, HxoaPushState, HxoaTokenEvent, HxoaTokenEventKind } from "@hx-aioa/protocol";
+import { ensureColumns } from "../schema";
 
 // 推送登记: 每个账号每台 hxoad (= 一条接入) 一行; secret 是 AES-GCM 密文, 只在验签时解开, 任何读接口都不返回
 // ov: 1 = 这次登记已把总览公钥交给 hxoad (#1115 P2)
@@ -17,7 +18,7 @@ export class PushStore {
     );
     // 截断与分页都按 (conn, id) 走, 不再把这条接入的事件全读出来排序 (#1174)
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_push_audit_conn ON hxoa_push_audit (conn, id)");
-    if (!sql.exec("SELECT 1 FROM pragma_table_info('hxoa_push') WHERE name = 'ov'").toArray().length) sql.exec("ALTER TABLE hxoa_push ADD COLUMN ov INTEGER NOT NULL DEFAULT 0");
+    ensureColumns(sql, "hxoa_push", [["ov", "INTEGER NOT NULL DEFAULT 0"]]);
   }
 
   get(conn: string): PushRow | null {

@@ -1,5 +1,6 @@
 import type { MetroFix } from "@hx-aioa/protocol";
 import type { Trip } from "./trips";
+import { ensureColumns } from "../schema";
 
 /**
  * 常用路线: A 到 B, 可选每天几点 (当地 "07:50") 在哪几天 ("12345" 周一到周五) 开始提醒;
@@ -11,6 +12,8 @@ export type LastEnd = { station: string; at: number };
 
 type RouteRow = { id: string; name: string; a: string; b: string; at: string; days: string; on_: number; walk_a: number; walk_b: number };
 const COLS = "id, name, a, b, at, days, on_, walk_a, walk_b";
+// 1.3.0 加的步行分钟
+const WALK_COLUMNS = [["walk_a", "INTEGER NOT NULL DEFAULT 0"], ["walk_b", "INTEGER NOT NULL DEFAULT 0"]] as const;
 const ofRow = (r: RouteRow): CommuteRoute => ({ id: r.id, name: r.name, a: r.a, b: r.b, at: r.at, days: r.days, on: r.on_ === 1, wa: r.walk_a ?? 0, wb: r.walk_b ?? 0 });
 
 /**
@@ -31,9 +34,7 @@ export class MetroStore {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.trip} (u TEXT PRIMARY KEY, body TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.fix} (u TEXT PRIMARY KEY, body TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.end} (u TEXT PRIMARY KEY, body TEXT NOT NULL)`);
-    // 1.3.0 加的步行分钟: 老表补列 (已有就跳过)
-    const cols = new Set(this.sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${this.t.routes}')`).toArray().map((c) => c.name));
-    for (const c of ["walk_a", "walk_b"]) if (!cols.has(c)) this.sql.exec(`ALTER TABLE ${this.t.routes} ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+    ensureColumns(this.sql, this.t.routes, WALK_COLUMNS);
   }
 
   routes(u: string): CommuteRoute[] {

@@ -1,9 +1,11 @@
 import { applyFeedSignal, FEED_READ_SCOPE, type FeedSignal, type FeedSignalFacts, type FeedSignalLabel, type FeedSignalPatch, type FeedSignalRel, type FeedSignalState } from "@hx-aioa/protocol";
 import type { Core } from "./core";
+import { markDone } from "./migrations";
+import { ensureColumns } from "./schema";
 
 type Row = { grp: string; item: string; account: string; state: string | null; label: string | null; note: string | null; rel: string | null; opened: number | null; at: number; rev: number };
 const COLS = "grp, item, account, state, label, note, rel, opened, at, rev";
-const READ_DONE_KEY = "feed_read_v1";
+export const READ_DONE_KEY = "feed_read_v1";
 
 const signalOf = (r: Row): FeedSignal => ({
   group: r.grp,
@@ -28,7 +30,7 @@ export class FeedSignals {
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS feed_signal (grp TEXT NOT NULL, item TEXT NOT NULL, account TEXT NOT NULL, state TEXT, label TEXT, note TEXT, rel TEXT, opened INTEGER, at INTEGER NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (grp, item, account)) WITHOUT ROWID");
     // 关联错了 (#732, feed.signal.rel): 老库补一列
-    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('feed_signal')").toArray().some((c) => c.name === "rel")) sql.exec("ALTER TABLE feed_signal ADD COLUMN rel TEXT");
+    ensureColumns(sql, "feed_signal", [["rel", "TEXT"]]);
   }
 
   private row(account: string, grp: string, item: string): Row | undefined {
@@ -93,7 +95,7 @@ export class FeedSignals {
         core.registry.saveKey({ ...key, scopes: [...key.scopes, FEED_READ_SCOPE] });
         n++;
       }
-    this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT DO NOTHING", READ_DONE_KEY, now);
+    markDone(this.sql, READ_DONE_KEY, now);
     return n;
   }
 }

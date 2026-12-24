@@ -14,7 +14,7 @@ function acct(owner: UserPublic | null) {
 
 test("主人头像只在旧设置里: 搬到账号上, 成员列表等跟着失效 (#462)", async () => {
   const t = acct(OWNER);
-  await adoptSettingsAvatar(t.a, async () => ({ avatar: OLD }));
+  assert.equal(await adoptSettingsAvatar(t.a, async () => ({ avatar: OLD })), true);
   assert.deepEqual(t.saved, [{ ...OWNER, avatar: OLD }]);
   assert.deepEqual(t.changed, [OWNER.id]);
   await adoptSettingsAvatar(t.a, async () => ({ avatar: OLD }));
@@ -29,7 +29,7 @@ test("账号上已有头像, 旧设置没有或不是头像 id: 不写", async (
     [null, { avatar: OLD }],
   ] as const) {
     const t = acct(owner);
-    await adoptSettingsAvatar(t.a, async () => settings);
+    assert.equal(await adoptSettingsAvatar(t.a, async () => settings), owner !== null, "没有母号返回 false, 账本下次唤醒再跑 (#1194)");
     assert.deepEqual(t.saved, []);
     assert.deepEqual(t.changed, []);
   }

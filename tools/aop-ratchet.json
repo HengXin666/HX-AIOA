@@ -587,6 +587,9 @@
     "cli/src/ctx-receipts.mjs": "写死: #1209 只读观测命令, 取一次 /ctx/receipts/stats 排成行, 口径在服务端切点 receipt.stats.read, 不做决策不改状态",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LinkRoute.kt": "ui.link.open",
     "server/src/perm.ts": "perm.check",
+    "server/src/schema.ts": "写死: 判表, 判列, 老表补列的存储层工具 (#1194), 只有建表结构的幂等补齐, 没有用户可见或插件可改的行为",
+    "server/src/migrations.ts": "写死: 启动一次性迁移账本的执行器 (#1194), 只按完成标记决定跑不跑, 没有用户可见或插件可改的行为",
+    "server/src/startup-migrations.ts": "写死: Hub 启动一次性迁移的顺序表 (#1194), 每段是旧数据升级, 没有用户可见或插件可改的行为",
     "server/src/legacy-use.ts": "写死: #1195 旧收消息入口 (next/done/trigger, role=chat) 的调用计量, 只记不改任何行为, 主人只读; 旧入口下线时随之删除"
   },
   "raise": {
