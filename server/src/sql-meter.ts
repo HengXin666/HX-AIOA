@@ -1,10 +1,13 @@
-import { type CfPluginUse, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
 // 每天 (UTC) 换一份, 前一天留一份。边缘缓存键带实例名, 主 Hub, 子号 Hub, HxoaWatcher 各记各的。
 const KEY_DAY = "sql_meter";
 const KEY_PREV = "sql_meter_prev";
+// 跨天入口记录 (#1193): 换天时把前一天的入口次数并进来, 一天一次写; upto 防同一天并两遍
+const KEY_SEEN = "sql_meter_seen";
+type SeenSaved = CfSeen & { upto: string };
 const DAY_MS = 86_400_000;
 const MAX_ROWS = 400;
 const STMT_MAX = 160;
@@ -52,6 +55,26 @@ const meters = new WeakMap<object, SqlMeter>();
 /** 计量过的存储是哪个计量包的 (#1191): 插件宿主拿它给每个插件包一层带插件名的存储。 */
 export function meterOf(storage: object): SqlMeter | undefined {
   return meters.get(storage);
+}
+
+/** 入口记录并上一天的次数: 次数加, 最后一天取新的 (#1193)。不改入参。 */
+export function seenWith(base: Record<string, CfSeenEntry>, day: string, entries: Record<string, number>): Record<string, CfSeenEntry> {
+  const out: Record<string, CfSeenEntry> = { ...base };
+  for (const [k, n] of Object.entries(entries)) {
+    if (!n) continue;
+    const o = out[k];
+    out[k] = { last: o && o.last > day ? o.last : day, n: (o?.n ?? 0) + n };
+  }
+  return out;
+}
+
+/** 几个实例的入口记录并成一份: 实例名前缀同 mergeReports, since 取最早。 */
+export function mergeSeen(parts: { name: string; seen?: CfSeen }[], tag: (name: string, k: string) => string): CfSeen | undefined {
+  const have = parts.filter((p) => p.seen);
+  if (!have.length) return undefined;
+  const entries: Record<string, CfSeenEntry> = {};
+  for (const p of have) for (const [k, v] of Object.entries(p.seen!.entries)) entries[p.name ? tag(p.name, k) : k] = v;
+  return { since: have.map((p) => p.seen!.since).sort()[0]!, entries };
 }
 
 /** 按插件合计 (#1191): 带 plugin 的行加起来, 写行超每日配额的标 over (先只记不拦)。 */
@@ -280,9 +303,23 @@ export class SqlMeter {
     if (this.day?.day === day) return this.day;
     const fresh: Saved = { day, since: now, wakes: 0, entries: {}, rows: [] };
     const cached = this.day ?? (await edgeGet(this.edgeUrl)) ?? (await this.storage?.get<Saved>(KEY_DAY)) ?? null;
-    if (cached && cached.day !== day) await this.storage?.put(KEY_PREV, cached);
+    if (cached && cached.day !== day) {
+      // 先并 (第一次并时还读得到更早那天的 KEY_PREV), 再换前一天
+      await this.fold(cached).catch((e: unknown) => console.error("入口跨天记录失败:", e));
+      await this.storage?.put(KEY_PREV, cached);
+    }
     this.day = cached?.day === day ? cached : fresh;
     return this.day;
+  }
+
+  /** 换天: 前一天的入口并进跨天记录 (#1193), 一天一次写。 */
+  private async fold(day: Saved): Promise<void> {
+    const seen = (await this.storage?.get<SeenSaved>(KEY_SEEN)) ?? (await this.seed());
+    if (seen.upto >= day.day) return;
+    seen.since ||= day.day;
+    seen.entries = seenWith(seen.entries, day.day, day.entries);
+    seen.upto = day.day;
+    await this.storage?.put(KEY_SEEN, seen);
   }
 
   private async merged(now: number): Promise<Saved> {
@@ -333,6 +370,20 @@ export class SqlMeter {
     if (now - (saved.putAt ?? 0) >= this.persistMs) await this.put(saved, now);
   }
 
+  /** 还没有跨天记录时从前一天那份起头 (上线当天就有两天的数)。 */
+  private async seed(): Promise<SeenSaved> {
+    const prev = (await this.storage?.get<Saved>(KEY_PREV)) ?? null;
+    return prev ? { since: prev.day, upto: prev.day, entries: seenWith({}, prev.day, prev.entries) } : { since: "", upto: "", entries: {} };
+  }
+
+  /** 跨天入口记录加上当天还没并进去的 (#1193)。 */
+  private async seenNow(today: Saved | null): Promise<CfSeen> {
+    const s = (await this.storage?.get<SeenSaved>(KEY_SEEN)) ?? (await this.seed());
+    const base = s?.entries ?? {};
+    const day = today?.day ?? "";
+    return { since: s?.since || day, entries: today && day > (s?.upto ?? "") ? seenWith(base, day, today.entries) : { ...base } };
+  }
+
   /** 报表: 当天累计, 按读行数从大到小; prev 取前一天。 */
   async report(now = Date.now(), prev = false): Promise<SqlMeterReport> {
     let saved: Saved | null;
@@ -354,6 +405,7 @@ export class SqlMeter {
       rows,
       ms: saved?.ms ?? {},
       plugins: pluginUse(rows),
+      ...(prev ? {} : { seen: await this.seenNow(saved) }),
     };
   }
 }
