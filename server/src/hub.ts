@@ -500,14 +500,14 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    for (const name of await this.timers.takeDue(Date.now())) {
+    await this.timers.drain(Date.now(), async (name) => {
       this.meter.relabel(`alarm ${name.split(":")[0]}`);
       try {
         await runTimer(this.core, name);
       } catch (e) {
         console.error("定时任务失败:", name, e);
       }
-    }
+    });
   }
 
   private err(ws: WebSocket, code: string, text: string, aid?: string): void {

@@ -65,7 +65,7 @@ async function setup(upstream: Upstream) {
   };
   const msgs: CloudMessage[] = [];
   const add = (id: string, role: "user" | "assistant", raw: Record<string, unknown>) => msgs.push(normalizeMessage({ id, role, createdAt: msgs.length + 1, ...raw }, { gateway: "gw", base: BASE, accountId: "acc" }));
-  const store = new WatchStore<BridgeWatch>(t.sql, "p_bridge");
+  const store = new WatchStore<BridgeWatch>();
   const pctx = { core: () => t.core, timers: { set: async () => undefined, clear: async () => undefined } } as never;
   add("m1", "user", { text: "转发" });
   add("r1", "assistant", { text: "先画一下" });

@@ -138,7 +138,8 @@ export type ServerPluginDef<S = unknown> = {
   /** 清单 contributes.views 里每个界面的实现 (#209)。 */
   views?: Record<string, ViewDef<S>>;
   /** 自己排的闹钟到点: names 里的名字或 "名字:" 开头的都归它。 */
-  timer?: { names: string[]; fire: (svc: S, name: string, ctx: PluginContext) => Promise<void> | void };
+  /** soft (#1367): 只记内存的名字, 不写定时表; 实例回收后闹钟到点会探一次, 插件按自己的源头推导到期任务。 */
+  timer?: { names: string[]; soft?: string[]; fire: (svc: S, name: string, ctx: PluginContext) => Promise<void> | void };
   /** 自己的白名单或启用状态变了 (放行, 换版本, 撤销, 启用, 停用) 后调用; 生命周期钩子, 不经事件总线。 */
   changed?: (svc: S, uid: string, change: PluginChange, ctx: PluginContext) => void | Promise<void>;
   /** 某个账号停用且带 ?purge=1 时清掉这个账号的数据, 返回删掉的行数。 */

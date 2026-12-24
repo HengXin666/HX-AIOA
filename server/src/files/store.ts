@@ -135,9 +135,9 @@ export class FileStore {
     return this.sql.exec<{ b: number | null }>("SELECT SUM(size) AS b FROM file WHERE store = 'r2'").one().b ?? 0;
   }
 
-  create(grp: string, name: string, size: number, mime: string, by: string, store: FileStoreKind = "r2", now = Date.now()): FileRef {
-    const id = randomId(FILE_ID_PREFIX);
-    this.sql.exec("INSERT INTO file (id, grp, name, size, mime, by, created, store) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, grp, name, size, mime, by, now, store);
+  // id 给了就用它 (#1367 按来源定死的 id); 同 id 上次没存完的那行原地重用
+  create(grp: string, name: string, size: number, mime: string, by: string, store: FileStoreKind = "r2", now = Date.now(), id = randomId(FILE_ID_PREFIX)): FileRef {
+    this.sql.exec("INSERT INTO file (id, grp, name, size, mime, by, created, store) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET grp = excluded.grp, name = excluded.name, size = excluded.size, mime = excluded.mime, by = excluded.by, created = excluded.created, store = excluded.store, done = 0", id, grp, name, size, mime, by, now, store);
     return { id, name, size, mime };
   }
 
@@ -151,11 +151,11 @@ export class FileStore {
   }
 
   /** 服务端自己产生的内容 (如邮件原文, 云 Agent 回复里的图片), 按路由选后端直接写, 不走上传票据。选不出后端返回 null。 */
-  async save(grp: string, name: string, body: string | Uint8Array, mime: string, by: string, storage: StorageSettings): Promise<FileRef | null> {
+  async save(grp: string, name: string, body: string | Uint8Array, mime: string, by: string, storage: StorageSettings, id?: string): Promise<FileRef | null> {
     const size = typeof body === "string" ? new TextEncoder().encode(body).length : body.byteLength;
     const k = this.pick(size, storage);
     if (Array.isArray(k)) return null;
-    const ref = this.create(grp, name, size, mime, by, k);
+    const ref = this.create(grp, name, size, mime, by, k, Date.now(), id);
     if (k === "cfd") {
       const n = await (this.drive as Drive).upload(await (this.drive as Drive).dir(), driveName(ref.id, name), size, mime, typeof body === "string" ? body : new Response(body).body!);
       this.done(ref.id, n.size, n.id);

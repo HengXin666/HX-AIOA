@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_MAX_BYTES, CLOUD_AGENT_MEDIA_TIMEOUT_MS, CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES, CLOUD_AGENT_UPSTREAM_ARTIFACTS, PATH_CLOUD_AGENT_MEDIA, QUERY_CLOUD_AGENT_MEDIA_ACCOUNT, QUERY_CLOUD_AGENT_MEDIA_REF, cloudMediaTypeOk, ctxSourceId, isCloudMediaRef, underCloudBase, type CloudMedia, type FileRef, type MsgCardPart } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_MAX_BYTES, CLOUD_AGENT_MEDIA_TIMEOUT_MS, CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES, CLOUD_AGENT_UPSTREAM_ARTIFACTS, PATH_CLOUD_AGENT_MEDIA, QUERY_CLOUD_AGENT_MEDIA_ACCOUNT, QUERY_CLOUD_AGENT_MEDIA_REF, cloudMediaTypeOk, ctxSourceId, FILE_ID_PREFIX, isCloudMediaRef, underCloudBase, type CloudMedia, type FileRef, type MsgCardPart } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { storageOf } from "../files/storage";
 import { ApiFail } from "../http";
@@ -78,9 +78,13 @@ export async function proxyMedia(svc: CloudAgentService, id: string, accountId: 
 }
 
 const HTTPS = /^https:\/\//i;
-// 同一附件地址在本群存过就复用那个文件 (回调重发, 盯梢重启), 只记最近这么多个
-const KEPT_MAX = 256;
-const kept = new Map<string, string>();
+// 定死的文件 id 取摘要前 8 字节, 与随机 id 同长
+const KEPT_ID_BYTES = 8;
+// 同一附件地址在本群只存一个文件 (#1367): 文件 id 按 (群, 地址) 定死, 回调重发, 盯梢重启, 实例回收后重建都按 id 找回, 不靠内存记
+async function keptId(room: string, url: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${room}\n${url}`)));
+  return FILE_ID_PREFIX + [...h.slice(0, KEPT_ID_BYTES)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 type MediaSvc = Pick<CloudAgentService, "direct" | "fetch">;
 
 // 取不到但值得再取 (上游还在生成时附件接口回 404, 连不上, 超时, 5xx); 类型不对与超限是定局, 返回 null
@@ -124,19 +128,15 @@ async function mediaOnce(svc: MediaSvc, gateway: string, m: CloudMedia): Promise
 
 /** 一条附件存进本群的 AIOA 文件; 同一地址存过且还在就复用; 存不了返回 null, 暂时取不到或存不进返回 MEDIA_RETRY。 */
 async function keepOne(svc: MediaSvc, core: Core, gateway: string, room: string, by: string, m: CloudMedia): Promise<FileRef | null | typeof MEDIA_RETRY> {
-  const key = `${room}\n${m.url ?? ""}`;
-  const old = kept.get(key);
-  const hit = old ? core.files.ref(old) : null;
+  const id = await keptId(room, m.url ?? "");
+  const hit = core.files.ref(id);
   if (hit) return hit;
   const got = await mediaBytes(svc, gateway, m);
   if (got === MEDIA_RETRY) return got;
   if (!got || !core.files.enabled) return null;
   const name = (m.name || (m.kind === "image" ? "图片" : "文件")).replace(/\//g, "_");
-  const ref = await core.files.save(room, name, got.bytes, got.mime, by, storageOf(await core.config.settings())).catch((e: unknown) => (console.warn("云 Agent 回复附件存不了:", e instanceof Error ? e.message : e), null));
-  if (!ref) return MEDIA_RETRY;
-  kept.set(key, ref.id);
-  if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
-  return ref;
+  const ref = await core.files.save(room, name, got.bytes, got.mime, by, storageOf(await core.config.settings()), id).catch((e: unknown) => (console.warn("云 Agent 回复附件存不了:", e instanceof Error ? e.message : e), null));
+  return ref ?? MEDIA_RETRY;
 }
 
 export type KeptMedia = { id: string; file?: FileRef; retry?: true };
