@@ -1,4 +1,5 @@
 import { MAX_PDATA_BODY, MAX_PDATA_PAGE, MAX_PDATA_ROWS, type Contribution, type PDataItem, type PDataList } from "@hx-aioa/protocol";
+import { ensureColumns } from "../schema";
 
 type Row = { id: string; ver: number; rev: number; updated: number; deleted: number; body: string | null };
 export type PutResult = { ok: PDataItem } | { conflict: PDataItem | null } | { error: string };
@@ -51,8 +52,7 @@ export class PDataStore {
     sql.exec("CREATE INDEX IF NOT EXISTS pdata_tomb ON pdata (acct, plugin, rev) WHERE deleted = 1");
     // rev 是清除时记下的下限 (之后重新写入也不落到旧 rev 下面); n 是行数 (含墓碑), 只在新建, 回收, 清除时写
     sql.exec("CREATE TABLE IF NOT EXISTS pdata_seq (acct TEXT NOT NULL, plugin TEXT NOT NULL, rev INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (acct, plugin))");
-    if (!sql.exec("SELECT 1 FROM pragma_table_info('pdata_seq') WHERE name = 'n'").toArray().length) {
-      sql.exec("ALTER TABLE pdata_seq ADD COLUMN n INTEGER NOT NULL DEFAULT 0");
+    if (ensureColumns(sql, "pdata_seq", [["n", "INTEGER NOT NULL DEFAULT 0"]]).size) {
       sql.exec("INSERT INTO pdata_seq (acct, plugin, rev, n) SELECT acct, plugin, 0, COUNT(*) FROM pdata WHERE true GROUP BY acct, plugin ON CONFLICT (acct, plugin) DO UPDATE SET n = excluded.n");
     }
     // 回收墓碑时记下被回收的最大 rev: since 比它小的增量会漏掉删除, 要整份重拉

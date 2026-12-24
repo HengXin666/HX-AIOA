@@ -1,6 +1,7 @@
 import { ROOM_INVITE_PREFIX, type ChatPatch, type RoomRole } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "./auth";
 import { projectTables } from "./projects/schema";
+import { ensureColumns } from "./schema";
 
 type MemberRow = { grp: string; member: string; role: string; joined: number; prefs: string | null };
 type InviteRow = { hash: string; grp: string; expires: number; uses: number; max: number; workspaces: string | null };
@@ -34,7 +35,7 @@ export class RoomStore {
     );
     sql.exec("CREATE INDEX IF NOT EXISTS room_member_by_user ON room_member (member)");
     sql.exec("CREATE TABLE IF NOT EXISTS room_invite (hash TEXT PRIMARY KEY, grp TEXT NOT NULL, expires INTEGER NOT NULL, uses INTEGER NOT NULL, max INTEGER NOT NULL)");
-    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('room_invite')").toArray().some((c) => c.name === "workspaces")) sql.exec("ALTER TABLE room_invite ADD COLUMN workspaces TEXT");
+    ensureColumns(sql, "room_invite", [["workspaces", "TEXT"]]);
   }
 
   members(grp: string): Membership[] {

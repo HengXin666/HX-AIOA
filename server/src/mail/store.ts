@@ -1,4 +1,5 @@
 import { categoryOf, isRelayAddress, MAIL_ACCOUNT_UNKNOWN, type MailFacet, type MailFacets } from "@hx-aioa/protocol";
+import { ensureColumns } from "../schema";
 
 type IdRow = { ev: string };
 type FacetRow = { k: string; n: number; m: number; f: string };
@@ -29,10 +30,7 @@ export class MailStore {
       frm TEXT NOT NULL
     )`);
     // 后加的列: 主题 (小写, 只用于关键词搜索), 分类 (加列时按发件人补上旧信)
-    const cols = sql.exec<{ name: string }>("PRAGMA table_info(mail)").toArray().map((c) => c.name);
-    if (!cols.includes("subj")) sql.exec("ALTER TABLE mail ADD COLUMN subj TEXT");
-    if (!cols.includes("cat")) {
-      sql.exec("ALTER TABLE mail ADD COLUMN cat TEXT");
+    if (ensureColumns(sql, "mail", [["subj", "TEXT"], ["cat", "TEXT"]]).has("cat")) {
       for (const r of sql.exec<{ ev: string; frm: string }>("SELECT ev, frm FROM mail").toArray()) sql.exec("UPDATE mail SET cat = ? WHERE ev = ?", categoryOf(r.frm), r.ev);
     }
     // 显示偏好与转发规则: 键值 JSON, 读多写少, 内存缓存

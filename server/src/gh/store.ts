@@ -1,4 +1,5 @@
 import { GH_MAX_OPS, type GhAuth, type GhOp, type GhRules } from "@hx-aioa/protocol";
+import { hasTable } from "../schema";
 
 // 存库的授权: token / refresh 都是密文
 export type GhSecret = GhAuth & { token: string; refresh?: string; refreshExpires?: number };
@@ -14,8 +15,7 @@ const TABLE = "gh_u";
 /** 建表, 并把旧的单份数据 (只有主人在用) 一次性搬到主人名下; 只在插件服务第一次建时跑一次。 */
 export function setupGhStore(sql: SqlStorage, owner: string): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS ${TABLE} (u TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (u, k)) WITHOUT ROWID`);
-  // pragma_table_info 查表在不在只读几行, 不扫 sqlite_master (#169)
-  if (!sql.exec(`SELECT 1 FROM pragma_table_info('${LEGACY}') LIMIT 1`).toArray().length) return;
+  if (!hasTable(sql, LEGACY)) return;
   sql.exec(`INSERT OR IGNORE INTO ${TABLE} (u, k, v) SELECT ?, k, v FROM ${LEGACY}`, owner);
   sql.exec(`DROP TABLE ${LEGACY}`);
 }

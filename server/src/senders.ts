@@ -1,5 +1,6 @@
 import type { Envelope, SenderMeta, SenderPatch } from "@hx-aioa/protocol";
 import { SRC_SYSTEM } from "./constants";
+import { hasTable } from "./schema";
 
 // 服务端自己发言用的来源: system (聚合), system:* (各类通知), 终端审计
 const SYSTEM_PREFIX = `${SRC_SYSTEM}:`;
@@ -26,7 +27,7 @@ export class SenderStore {
       first INTEGER NOT NULL, last INTEGER NOT NULL, updated INTEGER NOT NULL
     )`);
     sql.exec("CREATE TABLE IF NOT EXISTS sender_flag (k TEXT PRIMARY KEY)");
-    if (sql.exec("SELECT 1 FROM pragma_table_info('sender_meta') LIMIT 1").toArray().length) {
+    if (hasTable(sql, "sender_meta")) {
       sql.exec("INSERT OR IGNORE INTO sender (sid, name, avatar, first, last, updated) SELECT sid, sid, avatar, updated, updated, updated FROM sender_meta");
       sql.exec("DROP TABLE sender_meta");
     }

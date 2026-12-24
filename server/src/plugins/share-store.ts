@@ -1,4 +1,5 @@
 import { MAX_SHARE_LOG, type Share, type ShareAccess, type ShareAction, type ShareLog, type ShareRole, SHARE_OWNER } from "@hx-aioa/protocol";
+import { hasTable } from "../schema";
 
 type Row = { plugin: string; type: string; rid: string; owner: string; member: string; role: string; state: string; inviter: string; at: number; expires: number | null };
 export type ShareKey = { plugin: string; type: string; rid: string; owner: string; member: string };
@@ -22,7 +23,7 @@ export class ShareStore {
   // create: 写入时才建表; 只读时表还没有就当作空 (没用过共享的部署不建表)
   private all(create = false): Share[] {
     if (this.rows) return this.rows;
-    if (!create && (this.absent || !this.sql.exec("SELECT 1 FROM pragma_table_info('share') LIMIT 1").toArray().length)) {
+    if (!create && (this.absent || !hasTable(this.sql, "share"))) {
       this.absent = true;
       return [];
     }

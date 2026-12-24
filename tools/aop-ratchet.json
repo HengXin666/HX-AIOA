@@ -585,7 +585,10 @@
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/cloudagent/ReceiptStatsView.kt": "写死: 只把结果画成表, 无状态",
     "cli/src/ctx-receipts.mjs": "写死: #1209 只读观测命令, 取一次 /ctx/receipts/stats 排成行, 口径在服务端切点 receipt.stats.read, 不做决策不改状态",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LinkRoute.kt": "ui.link.open",
-    "server/src/perm.ts": "perm.check"
+    "server/src/perm.ts": "perm.check",
+    "server/src/schema.ts": "写死: 判表, 判列, 老表补列的存储层工具 (#1194), 只有建表结构的幂等补齐, 没有用户可见或插件可改的行为",
+    "server/src/migrations.ts": "写死: 启动一次性迁移账本的执行器 (#1194), 只按完成标记决定跑不跑, 没有用户可见或插件可改的行为",
+    "server/src/startup-migrations.ts": "写死: Hub 启动一次性迁移的顺序表 (#1194), 每段是旧数据升级, 没有用户可见或插件可改的行为"
   },
   "raise": {
     "路由常量": {
