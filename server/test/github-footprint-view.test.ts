@@ -50,12 +50,11 @@ test("足迹: 没新建过停在 Star 页, 都没有写一句; 样例 JSON 与�
   assert.deepEqual(saved.none, fx.none);
 });
 
-test("插槽 res.detail 登记了两端构建号; 清单把足迹挂在这里, 旧安卓靠手写版不缺能力, Web 清单最低构建号跟着升", () => {
+test("插槽 res.detail 登记了两端构建号; 清单把足迹挂在这里, 两端清单最低构建号跟着升", () => {
   assert.equal(SLOTS["res.detail"].frame, "block");
   assert.ok(2 * FOOT_MAX <= SLOTS["res.detail"].maxRows);
-  const m = manifest.contributes.mounts.find((x) => x.slot === "res.detail");
-  assert.equal(m?.view, FOOTPRINT_VIEW);
+  assert.ok(manifest.contributes.mounts.some((x) => x.slot === "res.detail" && x.view === FOOTPRINT_VIEW));
   const pm = manifest as unknown as PluginManifest;
-  assert.deepEqual(missingCaps(pm, "android", 201), []);
-  assert.equal(manifest.engines.web, `>=${Math.max(...manifest.contributes.mounts.map((x) => CLIENT_CAPS.web.slots[x.slot as keyof typeof CLIENT_CAPS.web.slots] ?? 0))}`, "Web 最低构建号 = 清单用到的插槽里最晚登记的");
+  assert.deepEqual(missingCaps(pm, "android", Number(manifest.engines.android.slice(2))), []);
+  assert.equal(manifest.engines.web, `>=${Math.max(...manifest.contributes.mounts.filter((x) => !("host" in x)).map((x) => CLIENT_CAPS.web.slots[x.slot as keyof typeof CLIENT_CAPS.web.slots] ?? 0))}`, "Web 最低构建号 = 清单用到的插槽里最晚登记的 (挂 host 的原生页不算, 同 missingCaps)");
 });

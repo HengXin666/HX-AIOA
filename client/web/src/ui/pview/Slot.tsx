@@ -1,5 +1,6 @@
 import { SLOTS, type SlotId, type SlotItem } from "@hx-aioa/protocol";
-import { Puzzle } from "lucide-react";
+import { Button } from "@hx/ui/ui/button";
+import { ChevronRight, Puzzle } from "lucide-react";
 import { nav } from "../../app/router";
 import { slotReady, useMounts, useSlot } from "../../core/slots";
 import { KitBlock, KitFold, KitLoading, KitNotice, KitPage, KitQuiet } from "../kit";
@@ -10,7 +11,10 @@ import { PluginView } from "./PluginView";
 // 带下划线, 不会与插件空间 id 撞车
 export const PAGE_SEG = "_page";
 
-function Frame({ slot, it, ctx }: { slot: SlotId; it: SlotItem; ctx?: Record<string, string> }) {
+/** 外框右上的入口 (如铃铛里的 GitHub 今天卡去 GitHub 页, #1361): 宿主给, 插件界面里不放导航按钮。 */
+export type SlotMore = { label: string; href: string };
+
+function Frame({ slot, it, ctx, more }: { slot: SlotId; it: SlotItem; ctx?: Record<string, string>; more?: SlotMore }) {
   const body = it.error ? (
     <KitNotice tone="danger" title={it.title}>
       {it.error}
@@ -25,21 +29,35 @@ function Frame({ slot, it, ctx }: { slot: SlotId; it: SlotItem; ctx?: Record<str
       </KitFold>
     );
   return (
-    <KitBlock title={it.title} hint={it.summary} icon={<NavIcon icon={it.icon} fallback={Puzzle} />}>
+    <KitBlock
+      title={it.title}
+      hint={it.summary}
+      icon={<NavIcon icon={it.icon} fallback={Puzzle} />}
+      action={
+        more && (
+          <Button asChild size="xs" variant="ghost">
+            <a href={more.href}>
+              {more.label}
+              <ChevronRight />
+            </a>
+          </Button>
+        )
+      }
+    >
       {body}
     </KitBlock>
   );
 }
 
 /** 一个插槽里的挂载; only 给了只取这几项 (总览只画用户添加的卡片), plugin 给了只取这个插件的, 都由服务端过滤。 */
-export function PluginSlot({ slot, ctx, only, plugin, className }: { slot: SlotId; ctx?: Record<string, string>; only?: readonly string[]; plugin?: string; className?: string }) {
+export function PluginSlot({ slot, ctx, only, plugin, className, more }: { slot: SlotId; ctx?: Record<string, string>; only?: readonly string[]; plugin?: string; className?: string; more?: SlotMore }) {
   const ready = slotReady(slot);
   const { items: shown } = useSlot(slot, ready ? ctx : undefined, { plugin, only });
   if (!ready || !shown.length) return null;
   return (
     <div className={className ?? "flex min-w-0 flex-col gap-3"}>
       {shown.map((it) => (
-        <Frame key={it.id} slot={slot} it={it} ctx={ctx} />
+        <Frame key={it.id} slot={slot} it={it} ctx={ctx} more={more} />
       ))}
     </div>
   );

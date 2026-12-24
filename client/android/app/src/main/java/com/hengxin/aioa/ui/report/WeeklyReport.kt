@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -302,6 +303,8 @@ private fun emptyUsage(state: UsageState): String = when (state) {
 
 @Composable
 private fun Github(chat: ChatModel, r: WeekReport, modifier: Modifier) {
+    // 每天的成绩原由 GitHub 页顺带拉 (#1361 起 GitHub 页是插件界面), 周报自己拉
+    LaunchedEffect(chat.github.enabled) { if (chat.github.enabled) chat.github.mine.refreshIfStale() }
     val days = chat.github.mine.daily?.days ?: return
     if (!chat.github.enabled) return
     val keys = (0 until r.days).map { r.first.plusDays(it.toLong()).toString() }.toSet()

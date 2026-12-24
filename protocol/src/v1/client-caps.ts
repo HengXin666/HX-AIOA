@@ -50,15 +50,15 @@ export type ClientCaps = {
 };
 
 // 手写插件界面冻结 (#214): 只允许这几项存量, 新插件的界面一律走 views + 插槽; tools/check-kit.ts 查
-// hxoa 管理已迁到 views + app.page (#216), 两端的手写分组退役, 冻结表只减不增
-export const NATIVE_FROZEN: Record<ClientKind, readonly string[]> = { android: ["hengxin666.github"], web: [] };
+// hxoa 管理已迁到 views + app.page (#216), GitHub 接入的手写页已迁到 views + 插槽 (#1361), 两端的手写分组退役, 冻结表只减不增
+export const NATIVE_FROZEN: Record<ClientKind, readonly string[]> = { android: [], web: [] };
 
 const SPACE_SINCE = 17;
 const WEB_EXT_SINCE = 185;
 const ANDROID_EXT_SINCE = 167;
 export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 安卓: 工作台全部组件 android-17 (#16), todo 组件 android-85, 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
-  // GitHub 接入的卡片与同步命令是手写页面, 跟插件启用走从 android-121 起; ui.webview 插槽还没做
+  // GitHub 接入原来的手写卡片与页面 (android-121 起) 已退役, 改走 views + 插槽 (#1361); ui.webview 插槽还没做
   android: {
     known: 1150,
     space: SPACE_SINCE,
@@ -84,8 +84,8 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
     points: { "core.theme.base": 125, commands: ANDROID_EXT_SINCE, settings: ANDROID_EXT_SINCE, "core.chat.renderer": ANDROID_EXT_SINCE },
     // 实时通知 (#223, data.live 原地更新常驻通知, 通知按钮) 自 android-213 起, 通知撤回 / 本机提醒 / 通知里输入 / 桌面快捷方式自 android-216 起; 都由服务端填写, 不是清单权限, 不进 perms
     perms: {},
-    // hxoa 管理的手写页 (android-145 起, #142) 已退役, 改走 views + app.page (#216)
-    native: { "hengxin666.github": 121 },
+    // hxoa 管理的手写页 (android-145 起, #142) 已退役, 改走 views + app.page (#216); GitHub 接入的手写页 (android-121 起) 已退役, 改走 views + 插槽 (#1361)
+    native: {},
     // 插槽发布后在这里登记构建号, 没发布前不写
     // #214: 插件页面, 总览卡片, 插件详情状态段自 android-201 起 (主机详情页还没有, 不登记); 仓库详情 repo.detail 自 android-1116 起 (#1291), 资源页详情 res.detail 自 android-1138 起 (#1196 足迹);
     // 资源子项 res.nav, 插件空间整页 space.page, 页头动作 space.action 自 android-1150 起 (#1359, 本 PR 合入后的构建)

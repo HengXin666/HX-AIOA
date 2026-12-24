@@ -3,6 +3,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import type { GithubBranchesResult, PluginView } from "@hx-aioa/protocol";
 import { FOOTPRINT_VIEW } from "../src/github/footprint-view";
+import { PICK_VIEW } from "../src/github/pick-view";
+import { QUOTA_VIEW } from "../src/github/quota-view";
+import { REPOS_VIEW } from "../src/github/repos-view";
+import { TODAY_VIEW } from "../src/github/today-view";
 import { githubPlugin } from "../src/github/plugin";
 import { DAILY_VIEW, REPO_VIEW } from "../src/github/trend-view";
 import { BRANCHES_COLL, BRANCHES_VIEW, branchesChanged, branchesView } from "../src/github/view";
@@ -32,10 +36,11 @@ const DATA: GithubBranchesResult = {
   ],
 };
 
-test("清单: 未合入分支与每日柱状图挂 overview.card, 单仓库走势挂 repo.detail (#1291), 足迹挂 res.detail (#1196), 代码登记了同名 view", () => {
+test("清单: 今天 (#1361), 未合入分支与每日柱状图挂 overview.card, 单仓库走势挂 repo.detail (#1291), 额度, 仓库 (#1361) 与足迹 (#1196) 挂 res.detail, 选择仓库挂 app.page, 代码登记了同名 view", () => {
   const m = JSON.parse(readFileSync(new URL("../../plugins/hengxin666.github/plugin.json", import.meta.url), "utf8"));
-  assert.deepEqual(m.contributes.mounts.map((x: { slot: string; view: string }) => [x.slot, x.view]), [["overview.card", BRANCHES_VIEW], ["overview.card", DAILY_VIEW], ["repo.detail", REPO_VIEW], ["res.detail", FOOTPRINT_VIEW]]);
-  assert.deepEqual(Object.keys(githubPlugin.views ?? {}), [BRANCHES_VIEW, DAILY_VIEW, FOOTPRINT_VIEW, REPO_VIEW]);
+  const mounts = (m.contributes.mounts as { slot: string; view?: string }[]).filter((x) => x.view);
+  assert.deepEqual(mounts.map((x) => [x.slot, x.view]), [["overview.card", TODAY_VIEW], ["overview.card", BRANCHES_VIEW], ["overview.card", DAILY_VIEW], ["repo.detail", REPO_VIEW], ["res.detail", QUOTA_VIEW], ["res.detail", REPOS_VIEW], ["res.detail", FOOTPRINT_VIEW], ["app.page", PICK_VIEW]]);
+  assert.deepEqual(Object.keys(githubPlugin.views ?? {}).sort(), mounts.map((x) => x.view!).sort());
 });
 
 test("有分支: 三段新鲜度与 CI 失败计数, 最近 5 条按时间, CI 失败标红; 数据变了重取, 不定时拉", () => {

@@ -56,7 +56,7 @@
 | 工作区 / 项目成员 | `ui/project/*` | `settings/WorkspaceSettings.kt`, `bus/ProjectSettings.kt` |
 | 项目 / 工作区 (侧栏) | `shell/ProjectTree.tsx` | `bus/ProjectDomains.kt` (域) |
 | 主机 | `resources/hostMenu.ts` + `hostActions.tsx` | `MetricsPage.kt` `hostMenu` |
-| 仓库 / PR / issue | `kit/linkMenu.ts`, `overview/gh/Repos.tsx` | `GithubPage.kt` |
+| 仓库 / PR / issue | `kit/linkMenu.ts`, `resources/Github.tsx` (仓库详情) | `GithubRepoPage.kt` |
 | 网盘文件 | `drive/DriveContext.tsx` | `drive/*` |
 | 终端文件 | `term/FileMenu.tsx` (经 `TreeMenu`) | `term/TermFiles.kt` |
 | Agent GUI 会话树 | `agent/gui/SidebarTree.tsx` (经 `TreeMenu`) | 只有 Web |

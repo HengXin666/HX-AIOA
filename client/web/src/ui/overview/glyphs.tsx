@@ -109,32 +109,3 @@ export const GResources = glyph(
     <circle cx="11.5" cy="11.25" r="0.9" />
   </>,
 );
-
-/** 提交全景: 斜看的三根柱子 */
-export const GPanorama = glyph(
-  <>
-    <path d="M1.5 13.5h13" />
-    <path d="M3 13.5V9l1.5-1L6 9v4.5M4.5 8v5.5" />
-    <path d="M7 13.5V5l1.5-1L10 5v8.5" />
-    <path d="M11 13.5V7.5l1.5-1 1.5 1v6" />
-    <path d="M8.5 4v9.5" opacity={0.45} />
-  </>,
-);
-
-/** 仓库: 一本书, 书脊一个提交点 */
-export const GRepo = glyph(
-  <>
-    <path d="M3 13V3.5A1.5 1.5 0 0 1 4.5 2H13v9.5H4.5A1.5 1.5 0 0 0 3 13a1.5 1.5 0 0 0 1.5 1.5H13" />
-    <circle cx="8" cy="6.5" r="1.4" {...DOT} />
-  </>,
-);
-
-/** 任务: 两行清单, 第一行已勾 */
-export const GTasks = glyph(
-  <>
-    <path d="m2 4.5 1.5 1.5L6 3.5" />
-    <path d="M8.5 4.75H14" />
-    <rect x="2" y="9.5" width="4" height="4" rx="1" />
-    <path d="M8.5 11.5H14" opacity={0.45} />
-  </>,
-);

@@ -10,10 +10,23 @@ import { heatChanged } from "./heat-view";
 import { FOOTPRINT_VIEW, renderFootprint } from "./footprint-view";
 import { DAILY_VIEW, REPO_VIEW, renderDaily, renderRepoTrend, trendChanged } from "./trend-view";
 import { BRANCHES_VIEW, branchesChanged, renderBranches } from "./view";
+import { CALL_SYNC, REPOS_VIEW, renderRepos, syncNow } from "./repos-view";
+import { CALL_QUOTA_FRESH, QUOTA_VIEW, renderQuota } from "./quota-view";
+import { CALL_TRACK, PICK_VIEW, renderPick, track } from "./pick-view";
+import { TODAY_VIEW, renderToday } from "./today-view";
 import { GITHUB_ASPECTS, emitPr } from "./vcs-points";
 
 /** 启用了 GitHub 接入的账号 (写明返回类型, 免得插件定义与宿主类型互相推导)。 */
 const usersOf = (ctx: PluginContext): string[] => ctx.core().l2a.users(GITHUB_PLUGIN);
+const changed = (ctx: PluginContext, uid: string) => (trendChanged(ctx.core(), uid), heatChanged(ctx.core(), uid));
+const UNKNOWN_CALL = "没有这个动作";
+
+/** 立即同步 (仓库列表与选择仓库共用): 同步完叫开着的界面重取。 */
+async function sync(svc: GithubService, uid: string, ctx: PluginContext): Promise<{ toast: string }> {
+  const toast = await syncNow(svc, uid);
+  changed(ctx, uid);
+  return { toast };
+}
 
 /** GitHub 接入: 关注仓库, 动态, 热力图, 每个账号自己的 (#200); webhook 归它独占, 没有账号启用时整个 adapter 404。 */
 export const githubPlugin = defineServerPlugin({
@@ -27,7 +40,7 @@ export const githubPlugin = defineServerPlugin({
   cron: {
     // 只跑启用了且有令牌的账号; 一个都没有时返回 null, 不读写数据
     // 同步完一个账号就推 pdata_sync, 开着的每日动态重取 (#1259 走势, #1196 热力: 最近两天的推送直接进热力)
-    halfHourly: (svc, ctx) => svc.sync(usersOf(ctx), (uid) => (trendChanged(ctx.core(), uid), heatChanged(ctx.core(), uid))),
+    halfHourly: (svc, ctx) => svc.sync(usersOf(ctx), (uid) => changed(ctx, uid)),
     daily: async (svc, ctx) => svc.refreshHeatmap(await ctx.core().config.tz(), usersOf(ctx), (uid) => heatChanged(ctx.core(), uid)),
   },
   hooks: {
@@ -46,8 +59,22 @@ export const githubPlugin = defineServerPlugin({
   },
   // 切点 (#612 P11): PR 事件经 vcs.pr.event 发出 (不点名谁接), issue 标题经 vcs.issue.read 给出
   aspects: GITHUB_ASPECTS,
-  // 未合入分支 (#1248), 每日动态 (#1259 每日柱状图 + #1196 提交热力): 服务端拼 plugin-view, 挂插槽 overview.card; 单仓库走势 (#1291) 挂 repo.detail; 两端不手写
+  // 未合入分支 (#1248), 每日动态 (#1259 每日柱状图 + #1196 提交热力), 今天 (#1361): 服务端拼 plugin-view, 挂插槽 overview.card; 单仓库走势 (#1291) 挂 repo.detail;
+  // 仓库列表与 CI, Actions 额度 (#1361) 与足迹挂 res.detail, 选择仓库 (#1361) 挂 app.page; 两端不手写
   views: {
+    [REPOS_VIEW]: { render: (svc, uid) => renderRepos(svc, uid), act: async (svc, uid, call, _args, ctx) => (call === CALL_SYNC ? sync(svc, uid, ctx) : { toast: UNKNOWN_CALL }) },
+    [QUOTA_VIEW]: { render: (svc, uid) => renderQuota(svc, uid), act: async (svc, uid, call) => (call === CALL_QUOTA_FRESH ? { view: await renderQuota(svc, uid, true), toast: "额度已刷新" } : { toast: UNKNOWN_CALL }) },
+    [PICK_VIEW]: {
+      render: (svc, uid) => renderPick(svc, uid),
+      act: async (svc, uid, call, args, ctx) => {
+        if (call === CALL_SYNC) return sync(svc, uid, ctx);
+        if (call !== CALL_TRACK) return { toast: UNKNOWN_CALL };
+        const toast = await track(svc, uid, args);
+        changed(ctx, uid);
+        return { toast };
+      },
+    },
+    [TODAY_VIEW]: { render: async (svc, uid, ctx) => renderToday(svc, uid, await ctx.core().config.tz()) },
     [BRANCHES_VIEW]: { render: (svc, uid) => renderBranches(svc, uid) },
     [DAILY_VIEW]: { render: async (svc, uid, ctx) => renderDaily(svc, uid, await ctx.core().config.tz()) },
     [FOOTPRINT_VIEW]: { render: async (svc, uid, ctx) => renderFootprint(svc, uid, await ctx.core().config.tz()) },

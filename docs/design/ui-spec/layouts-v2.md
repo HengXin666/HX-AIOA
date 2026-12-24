@@ -284,7 +284,7 @@
 | Docker `docker/*` | | S12 主机详情 → Docker | L3 |
 | 终端 `term/TerminalDialog.kt` `TermPane.kt` | | S12 → 终端 (整屏), 可钉到资源长按菜单 | L6 |
 | hxoa `hxoa/*` | | S12 代码分区 → hxoa, 可钉 | L2 / L6 |
-| GitHub `GithubPage.kt` `GithubMinePage.kt` `GithubRepoPage.kt` | | S12 代码分区 → GitHub (推入) | L2 / L3 |
+| GitHub `GithubPage.kt` (插件界面, #1361) `GithubRepoPage.kt` | | S12 代码分区 → GitHub (推入) | L2 / L3 |
 | 网盘 `drive/*` | | S12 存储分区 → 网盘 | L6 |
 | 周报 `report/WeeklyReport.kt` | | 日报 / 周报会话的摘要卡 → S11 | L3 |
 | CF 用量 `settings/CfUsagePage.kt` | | S12 存储分区砖 (主人) | L3 |

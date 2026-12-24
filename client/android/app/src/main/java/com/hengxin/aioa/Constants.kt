@@ -219,11 +219,13 @@ object Constants {
     const val SOURCE_AGENT = "agent"
     // GitHub 接入是插件: 主人停用后 github 接口 404, 入口隐藏
     const val GITHUB_PLUGIN = "hengxin666.github"
+    // 插件界面 (#1361): 铃铛只画 "今天" 这张 overview.card; 插件链接里的仓库详情与选择仓库由 GitHub 页接走 (同协议 GITHUB_TODAY_MOUNT 与服务端 repos-view.ts)
+    const val GITHUB_TODAY_MOUNT = "$GITHUB_PLUGIN.today"
+    const val GITHUB_PICK_MOUNT = "$GITHUB_PLUGIN.pick"
+    const val GITHUB_REPO_HREF = "#/res/gh/"
+    const val GITHUB_PICK_HREF = "#/plugins/$GITHUB_PLUGIN/$GITHUB_PICK_MOUNT"
     const val GITHUB_REPOS_PATH = ApiPaths.PATH_GITHUB_REPOS
     const val GITHUB_SYNC_PATH = ApiPaths.PATH_GITHUB_SYNC
-    const val GITHUB_AVAILABLE_PATH = ApiPaths.PATH_GITHUB_AVAILABLE
-    const val GITHUB_TRACKED_PATH = ApiPaths.PATH_GITHUB_TRACKED
-    const val GITHUB_ACTIVITY_PATH = ApiPaths.PATH_GITHUB_ACTIVITY
     const val GITHUB_DAILY_PATH = ApiPaths.PATH_GITHUB_DAILY
     const val GITHUB_BRANCHES_PATH = ApiPaths.PATH_GITHUB_BRANCHES
     const val AUTH_LOGIN_PATH = ApiPaths.PATH_AUTH_LOGIN

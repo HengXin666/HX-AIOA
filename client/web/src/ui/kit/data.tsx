@@ -2,7 +2,8 @@ import { Alert, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { Progress } from "@hx/ui/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@hx/ui/ui/table";
-import { ExternalLink, ImageIcon, Maximize2 } from "lucide-react";
+import { isInAppHref } from "@hx-aioa/protocol";
+import { ChevronRight, ExternalLink, ImageIcon, Maximize2 } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { KitImageViewer } from "./image-viewer";
 import { KIT_ALERT, KIT_BADGE, KIT_BAR, KIT_DOT, KIT_TEXT, type KitTone } from "./tone";
@@ -142,11 +143,13 @@ export function KitMedia({ url, alt, height, onOpen }: { url: string; alt?: stri
 }
 
 /** 外部链接; onOpen 返回 true 表示宿主已处理 (不再走默认的新标签页)。 */
+/** 链接: http(s) 新标签打开带外链图标; "#/" 开头的站内地址 (#1361) 在本页跳转, 带箭头。 */
 export function KitLink({ label, url, onOpen }: { label: ReactNode; url: string; onOpen?: () => boolean }) {
+  const inApp = isInAppHref(url);
   return (
-    <a href={url} {...EXTERNAL} onClick={(e) => onOpen?.() && e.preventDefault()} className="inline-flex items-center gap-1 text-sm text-sem-info hover:underline">
+    <a href={url} {...(inApp ? {} : EXTERNAL)} onClick={(e) => onOpen?.() && e.preventDefault()} className="inline-flex items-center gap-1 text-sm text-sem-info hover:underline">
       {label}
-      <ExternalLink className="size-3.5" />
+      {inApp ? <ChevronRight className="size-3.5" /> : <ExternalLink className="size-3.5" />}
     </a>
   );
 }

@@ -71,16 +71,16 @@ test("没带 repo 不取数, 这个仓库没动静写原因; 样例 JSON 与单�
   assert.deepEqual(saved.quiet, fx.quiet);
 });
 
-test("插槽 repo.detail: 只收 ctx repo, 两端登记了构建号; 清单把单仓库走势挂在这里, 旧安卓靠手写版不缺能力", () => {
+test("插槽 repo.detail: 只收 ctx repo, 两端登记了构建号; 清单把单仓库走势挂在这里, 两端最低构建号都不缺能力", () => {
   assert.deepEqual(slotCtx("repo.detail", { [SLOT_CTX_REPO]: REPO, host: "x" }), { repo: REPO });
   assert.equal(SLOTS["repo.detail"].frame, "block");
   assert.ok(CLIENT_CAPS.web.slots["repo.detail"]! > 0 && CLIENT_CAPS.android.slots["repo.detail"]! > 0);
   const m = manifest.contributes.mounts.find((x) => x.slot === "repo.detail");
   assert.equal(m?.view, REPO_VIEW);
   assert.ok(manifest.contributes.views.some((x) => x.id === REPO_VIEW));
-  // 旧安卓还有手写的仓库页走势 (能力表 native), 不算缺能力, 安卓清单最低构建号不用升; Web 与服务端同一次部署, 清单 engines.web 跟着插槽升
+  // 手写页退役后 (#1361) 安卓也按插槽算, 清单 engines.android 跟着插槽升; Web 与服务端同一次部署, 清单 engines.web 跟着插槽升
   const pm = manifest as unknown as PluginManifest;
-  assert.deepEqual(missingCaps(pm, "android", 201), []);
+  assert.deepEqual(missingCaps(pm, "android", Number(manifest.engines.android.slice(2))), []);
   assert.deepEqual(missingCaps(pm, "web", Number(manifest.engines.web.slice(2))), []);
   assert.ok(Number(manifest.engines.web.slice(2)) >= CLIENT_CAPS.web.slots["repo.detail"]!);
 });

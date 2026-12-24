@@ -634,7 +634,7 @@
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.11.0",
+      "version": "1.12.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -647,7 +647,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.11.0",
+        "version": "1.12.0",
         "icon": "github",
         "iconImage": "assets/icon.png",
         "category": [
@@ -673,7 +673,7 @@
         },
         "engines": {
           "aioa": "^2",
-          "android": ">=201",
+          "android": ">=1138",
           "web": ">=682"
         },
         "clients": [
@@ -688,22 +688,14 @@
           "net:api.github.com"
         ],
         "contributes": {
-          "widgets": [
-            {
-              "id": "hengxin666.github.card",
-              "title": "GitHub 卡",
-              "clients": [
-                "android"
-              ]
-            }
-          ],
           "commands": [
             {
               "id": "hengxin666.github.sync",
               "title": "立即同步",
-              "clients": [
-                "android"
-              ]
+              "icon": "refresh-cw",
+              "run": {
+                "api": "/api/v1/github/sync"
+              }
             }
           ],
           "actions": [
@@ -755,9 +747,33 @@
             {
               "id": "hengxin666.github.footprint",
               "title": "足迹"
+            },
+            {
+              "id": "hengxin666.github.repos",
+              "title": "仓库与 CI"
+            },
+            {
+              "id": "hengxin666.github.quota",
+              "title": "Actions 额度"
+            },
+            {
+              "id": "hengxin666.github.pick",
+              "title": "选择仓库"
+            },
+            {
+              "id": "hengxin666.github.today",
+              "title": "今天"
             }
           ],
           "mounts": [
+            {
+              "id": "hengxin666.github.today",
+              "slot": "overview.card",
+              "view": "hengxin666.github.today",
+              "title": "GitHub 今天",
+              "icon": "github",
+              "summary": "今天的提交, 推送, 开放 PR, 最新 CI 与今天的几条动态"
+            },
             {
               "id": "hengxin666.github.branches",
               "slot": "overview.card",
@@ -783,12 +799,39 @@
               "summary": "我在这个仓库近 14 天每天的提交, PR, Issue 与评论, 近 12 周提交"
             },
             {
+              "id": "hengxin666.github.quota",
+              "slot": "res.detail",
+              "view": "hengxin666.github.quota",
+              "title": "Actions 额度",
+              "icon": "gauge",
+              "summary": "本月 Actions 分钟, 按天走势与分仓库排行",
+              "order": 10
+            },
+            {
+              "id": "hengxin666.github.repos",
+              "slot": "res.detail",
+              "view": "hengxin666.github.repos",
+              "title": "仓库",
+              "icon": "github",
+              "summary": "关注的仓库按最近推送排, 每个仓库的最新 CI",
+              "order": 20
+            },
+            {
               "id": "hengxin666.github.footprint",
               "slot": "res.detail",
               "view": "hengxin666.github.footprint",
               "title": "足迹",
               "icon": "star",
-              "summary": "我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub"
+              "summary": "我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub",
+              "order": 30
+            },
+            {
+              "id": "hengxin666.github.pick",
+              "slot": "app.page",
+              "view": "hengxin666.github.pick",
+              "title": "选择仓库",
+              "icon": "list-checks",
+              "summary": "勾选要在 GitHub 页显示的仓库"
             },
             {
               "id": "hengxin666.github.nav",
@@ -810,7 +853,7 @@
       ],
       "engines": {
         "aioa": "^2",
-        "android": ">=201",
+        "android": ">=1138",
         "web": ">=682"
       },
       "tenancy": {

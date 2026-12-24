@@ -3198,7 +3198,7 @@
                       },
                       {
                         "label": "每个插件最多",
-                        "value": "2"
+                        "value": "3"
                       },
                       {
                         "label": "最多行",
@@ -3275,7 +3275,7 @@
                       },
                       {
                         "label": "每个插件最多",
-                        "value": "2"
+                        "value": "3"
                       },
                       {
                         "label": "最多行",
@@ -3286,7 +3286,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, tabs, section, link",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, tabs, section, link, actions",
                         "tone": "muted",
                         "size": "s"
                       }

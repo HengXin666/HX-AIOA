@@ -18,7 +18,7 @@ const MODEL = bellModel(QUIET ? { ...BASE, items: [] } : BASE);
 const LANE = dataLane(MODEL.events, params.has("project") ? "j:product" : DM_PROJECT_ID, () => DM_PROJECT_ID);
 if (params.has("cards")) pinMockCard();
 
-mockApi(MOCK_USERS[0]!, (path) => (path === PATH_SETTINGS ? { settings: {} } : overviewRoute(path)));
+mockApi(MOCK_USERS[0]!, (path, _init, url) => (path === PATH_SETTINGS ? { settings: {} } : overviewRoute(path, url.searchParams.get("only"))));
 
 async function boot(): Promise<void> {
   await mockSignIn();

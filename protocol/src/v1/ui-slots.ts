@@ -49,7 +49,8 @@ const OVERVIEW_MIN_POLL_S = 60;
 const PAGE_LIMIT = 3;
 const RES_NAV_LIMIT = 4;
 const ACTION_LIMIT = 4;
-const CARD_LIMIT = 2;
+// GitHub 接入在总览挂未合入分支, 每日动态, 今天三张, 在 GitHub 页挂额度, 仓库, 足迹三块 (#1361)
+const CARD_LIMIT = 3;
 const CARD_ROWS = 5;
 const RES_ROWS = 40;
 export const SLOT_CTX_PATH = "path";
@@ -68,8 +69,8 @@ export const SLOTS = {
   // 主机详情里一段, ctx 给主机 id; Web 已登记, 安卓还没登记
   "host.detail": { title: "主机详情", frame: "block", shown: true, limit: 1, nodes: CARD_NODES, maxRows: CARD_ROWS, ctx: [SLOT_CTX_HOST] },
   // 仓库详情里一段 (#1291), ctx 给仓库全名 owner/name; Web 与安卓的 GitHub 仓库页都画; 整栏宽, 另收标签页与折叠段 (#1300)
-  // 资源页里一段 (#1196): 资源站的一页 (如 GitHub 页) 整栏宽, 宿主只画这个资源对应插件的挂载 (按插件过滤), 不带 ctx; 收标签页与折叠段, 列表可以长些
-  "res.detail": { title: "资源页详情", frame: "block", shown: true, limit: CARD_LIMIT, nodes: [...CARD_NODES, "tabs", "section", "link"], maxRows: RES_ROWS },
+  // 资源页里一段 (#1196): 资源站的一页 (如 GitHub 页) 整栏宽, 宿主只画这个资源对应插件的挂载 (按插件过滤), 不带 ctx; 收标签页, 折叠段, 链接与按钮 (#1361 同步, 刷新额度), 列表可以长些
+  "res.detail": { title: "资源页详情", frame: "block", shown: true, limit: CARD_LIMIT, nodes: [...CARD_NODES, "tabs", "section", "link", "actions"], maxRows: RES_ROWS },
   // 资源下一项 (#1359): Web 侧栏 资源 的子项与资源页分栏, 安卓资源站的段; 宿主原生页写 host (HOST_PAGES), 路由与只给主人由宿主定
   "res.nav": { title: "资源子项", frame: "page", shown: true, limit: RES_NAV_LIMIT },
   // 插件空间整页 (#1359): 插件自己的空间 (widgets:<插件>) 不套面板网格, 整页换成这个挂载
