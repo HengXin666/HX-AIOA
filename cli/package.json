@@ -1,6 +1,6 @@
 {
   "name": "hxaioa",
-  "version": "0.9.25",
+  "version": "0.9.26",
   "description": "HX-AIOA Agent 命令行: 一轮 next, 收发消息, 长连监听, skill 安装",
   "type": "module",
   "private": true,
