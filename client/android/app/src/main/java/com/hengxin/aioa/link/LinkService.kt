@@ -172,11 +172,11 @@ class LinkService : Service(), LinkSocket.Listener {
         }
         if (!store(msg)) return
         // 补拉到的定时提醒 (#223) 不受补拉提醒上限管, 照样排本机闹钟
-        if (ev.seq <= replayHead && ev.remind == null) {
-            if (!LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified)) return
-            replayNotified++
-        }
-        notifier.event(ev, msg, loud = ev.shouldNotify() && !quiet(msg, ev) && !AioaApp.uiForeground(application))
+        // 超限的也交给通知层, 只更新或结束已有那条, 不然断线期间错过的结束态让常驻卡永远挂着 (#1208)
+        val replayed = ev.seq <= replayHead && ev.remind == null
+        val mode = LinkPolicy.replay(replayed, replayed && LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified))
+        if (mode == LinkPolicy.Replay.NOTIFY) replayNotified++
+        notifier.event(ev, msg, loud = mode != LinkPolicy.Replay.SETTLE && ev.shouldNotify() && !quiet(msg, ev) && !AioaApp.uiForeground(application))
     }
 
     // 按提醒设置不响 (#259): 群 > 域 > 全局, 人与 Agent 说的话按 @, 推送源按优先级与定时提醒 (#573)
