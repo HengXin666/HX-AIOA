@@ -23,7 +23,7 @@ import com.hengxin.hxui.Panel
 import com.hengxin.hxui.SectionTitle
 import com.hengxin.hxui.Text
 
-// Bot 工作面板 (#1115 P6) 的数据与画法, 放组件库好让 App 与桌面画廊 (同一份数据截图对照 Web) 共用:
+// Bot 看板 (#1115 P6, 入口 #1146) 的数据与画法, 放组件库好让 App 与桌面画廊 (同一份数据截图对照 Web) 共用:
 // 一 Agent 一行, 状态点, 第 n/m 步 · 步骤名, 要看的处数, 今日累计, 北京时间 0 到 24 点时间条; 离线写快照时刻并置灰。
 // 联网 (只读令牌, SSE 直连 hxoad, 退避, 缓存) 在 App 的 ui/overview/DirectSource.kt。
 
@@ -97,24 +97,33 @@ fun bjHHmm(t: Long): String {
     return "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"
 }
 
+/** 标题: 主人叫它 "Bot 看板" (#1146), 两端同名。 */
+const val BOT_BOARD_TITLE = "Bot 看板"
+
+/** 看板这一块的切点 (#1146, 同 Web POINT_BOT_BOARD): 总览与铃铛数据道都挂它, 插件与内部的皮按 id 包住或换掉。 */
+const val POINT_BOT_BOARD = "ui.overview.bots"
+
+/** 不在线时的一行说明; 没主机 / 没公钥也写出来, 不整块消失 (#1146: 消失等于找不到入口)。 */
+fun botBoardNote(s: DirectStatus): String = when {
+    s.state == DirectState.NOHOST && s.rows.isEmpty() -> "还没有能直连的主机 · 接上 hxoad 后这里列出每个 Bot"
+    s.state == DirectState.NOKEY && s.rows.isEmpty() -> "hxoad 还没登记总览公钥, 暂时读不到"
+    s.at > 0 -> "VPS 离线 · 显示 ${bjHHmm(s.at)} 的快照" + if (s.error.isNotEmpty()) " · ${s.error}" else ""
+    s.state == DirectState.CONNECTING -> "正在连 VPS…"
+    else -> "VPS 离线 · 还没有快照" + if (s.error.isNotEmpty()) " · ${s.error}" else ""
+}
+
 /** 面板本体: s 是数据源状态, now 在线时是每秒走的本地时钟, 离线时给快照时刻。 */
 @Composable
 fun BotBoardView(s: DirectStatus, now: Long, modifier: Modifier = Modifier) {
-    if (s.rows.isEmpty() && (s.state == DirectState.NOHOST || s.state == DirectState.NOKEY)) return
     val c = Aioa.colors
     val live = s.state == DirectState.LIVE
     val doing = s.rows.count { it.state == "working" }
     val day0 = bjDayStart(now)
     Column(modifier) {
-        SectionTitle("Bot 工作面板", s.rows.size)
-        Panel {
+        SectionTitle(BOT_BOARD_TITLE, s.rows.size)
+        Panel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (live) Text(if (doing > 0) "≥$doing 进行中" else "都歇着", c.textSecondary, 12)
-                else Text(
-                    (if (s.at > 0) "VPS 离线 · 显示 ${bjHHmm(s.at)} 的快照" else if (s.state == DirectState.CONNECTING) "正在连 VPS…" else "VPS 离线 · 还没有快照") +
-                        if (s.error.isNotEmpty()) " · ${s.error}" else "",
-                    c.textSecondary, 12,
-                )
+                Text(if (live) (if (doing > 0) "≥$doing 进行中" else "都歇着") else botBoardNote(s), c.textSecondary, 12)
                 s.rows.forEach { r -> BotLine(r, now, day0, if (live) 1f else DIM) }
             }
         }

@@ -17,7 +17,7 @@ import com.hengxin.aioa.kit.PillButton
 import com.hengxin.aioa.kit.ReleaseNotesView
 import com.hengxin.aioa.update.ReleaseNote
 
-/** 更新公告底部抽屉: 新版本首次启动弹一次, 我的 → 版本与更新公告 里看历史。 */
+/** 更新公告底部抽屉: 新版本首次启动弹一次; 全部版本在 我 → 更新 → 更新动态 (#1150)。 */
 @Composable
 fun NotesSheet(notes: List<ReleaseNote>, onClose: () -> Unit) {
     Sheet(onClose) {

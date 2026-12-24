@@ -65,6 +65,10 @@ function Daily() {
       <StaggerItem className="xl:col-span-7 3xl:col-span-5">
         <Pulse />
       </StaggerItem>
+      {/* Bot 看板 (#1146): 排在需要我与脉搏之后, 第一屏就看得到 */}
+      <StaggerItem className="xl:col-span-12 3xl:col-span-8">
+        <BotBoard />
+      </StaggerItem>
       <StaggerItem className="xl:col-span-4 3xl:col-span-3">
         <Sources />
       </StaggerItem>
@@ -77,13 +81,10 @@ function Daily() {
       <StaggerItem className="xl:col-span-7 3xl:col-span-5">
         <Rhythm />
       </StaggerItem>
-      <StaggerItem className="xl:col-span-5 3xl:col-span-6 empty:hidden">
+      <StaggerItem className="xl:col-span-5 3xl:col-span-4 empty:hidden">
         <Agents />
       </StaggerItem>
-      <StaggerItem className="xl:col-span-7 3xl:col-span-6 empty:hidden">
-        <BotBoard />
-      </StaggerItem>
-      <StaggerItem className="xl:col-span-12 3xl:col-span-6">
+      <StaggerItem className="xl:col-span-12 3xl:col-span-12">
         <Hosts />
       </StaggerItem>
     </Stagger>

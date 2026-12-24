@@ -31,6 +31,9 @@ const file = parseReleaseFile(raw);
 ok(file.versions.length === 3 && file.versions[0]!.items.length === 3, "空句与缺字段的跳过");
 ok(file.versions[0]!.items[1]!.area === RELEASE_AREA_OTHER && file.versions[0]!.items[1]!.kind === "other", "认不出的功能区与种类");
 ok(parseReleaseFile({ items: [{ id: 1, date: "2026-12-18", lines: ["x"] }] }).versions.length === 0 && parseReleaseFile(null).versions.length === 0, "旧格式与坏文件当空");
+const sided = { versions: [{ version: "2026.12.20", day: "2026-12-20", items: ["web", "android", undefined].map((side, i) => ({ area: "群聊", text: `第 ${i} 条`, kind: "feat", pr: 900 + i, merged: "2026-12-20T10:00:00+08:00", side })) }] };
+ok(parseReleaseFile(sided).versions[0]!.items.map((x) => x.pr).join() === "900,902", "Web 读不到只给安卓的条目");
+ok(parseReleaseFile(sided, "android").versions[0]!.items.map((x) => x.pr).join() === "901,902", "安卓读不到只给 Web 的条目");
 ok(RELEASE_AREAS[RELEASE_AREAS.length - 1] === RELEASE_AREA_OTHER, "其他 在功能区表最后");
 ok(releaseByArea([{ area: "其他" }, { area: "安卓" }, { area: "群聊" }, { area: "群聊" }]).map((g) => `${g.area}${g.items.length}`).join() === "群聊2,安卓1,其他1", "按功能区表的顺序分组, 其他 最后");
 

@@ -20,7 +20,9 @@ import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.KitRowGroup
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.MetaChevron
+import com.hengxin.hxui.Point
 import com.hengxin.hxui.color
+import com.hengxin.aioa.kit.POINT_BOT_BOARD
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.proto.DataEntry
 import com.hengxin.aioa.proto.Lane
@@ -73,12 +75,17 @@ private fun openEvent(chat: ChatModel, d: BellData) {
     d.channel?.let { chat.groups.openAt(it, item.ev.seq) }
 }
 
-/** 数据道: overview 为真 (不属于任何项目) 时是全局总览, 否则只列本项目的告警。 */
+
+/**
+ * 数据道: overview 为真 (不属于任何项目) 时是全局总览, 否则只列本项目的告警。
+ * Bot 看板 (#1146) 在项目内外都排最上面: 手机外壳的日常总览就是会话首页, 这里是它在手机上唯一顺手的位置。
+ */
 @Composable
 fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (BusPage) -> Unit) {
     val alerts = dataGroups(data.filter { it.severity in TONE }).flatMap { it.items }
-    if (!overview && alerts.isEmpty()) { KitQuiet("本项目没有未处理的告警", Modifier.padding(16.dp), icon = "circle-check"); return }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Point(POINT_BOT_BOARD) { com.hengxin.aioa.ui.overview.BotBoard() }
+        if (!overview && alerts.isEmpty()) { KitQuiet("本项目没有未处理的告警", Modifier.padding(16.dp), icon = "circle-check"); return@Column }
         if (alerts.isNotEmpty()) {
             SheetLabel("未处理告警")
             AlertRows(chat, alerts)
