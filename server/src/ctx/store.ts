@@ -22,9 +22,8 @@ export type BridgeSession = { accountId: string; projectId: string };
 // done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
 // turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
 // live: 盯梢最近取到的上游动态 (#712), 进工作状态
-// DO 一条语句最多绑 100 个参数
-const BIND_MAX = 100;
 export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
+const LATEST_MANY_SQL = `SELECT (SELECT json_object('gid', gid, 'seq', seq, 'room', room, 'gateway', gateway, 'mid', mid, 'state', state, 'reason', reason, 'at', at, 'done', done, 'turn', turn, 'live', live) FROM ctx_bridge WHERE gid = j.value ORDER BY seq DESC LIMIT 1) AS b FROM json_each(?) AS j`;
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 const KIND = "json_extract(body, '$.kind')";
 const PRODUCT = "json_extract(body, '$.product')";
@@ -167,15 +166,16 @@ export class CtxStore {
     return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND room = ? AND seq < ? ORDER BY seq DESC LIMIT 1", gid, room, seq).toArray()[0] ?? null;
   }
 
-  /** 这些令牌各自最近一回合的转发 (#998 片5 监控, #1199 批量): 每把一支主键倒序 LIMIT 1, UNION ALL 拼成一条, 每 BIND_MAX 把一条; 读行同逐个查, 语句从 N 条变 ceil(N / BIND_MAX) 条。 */
+  /** 这些令牌各自最近一回合 (#998 片5, #1199): 一条 json_each 语句, 不用 UNION (DO 限复合 SELECT 支数); 读行同逐个查, 失败退回逐个查。 */
   bridgeLatestMany(gids: readonly string[]): Map<string, Bridge> {
-    const out = new Map<string, Bridge>();
-    for (let i = 0; i < gids.length; i += BIND_MAX) {
-      const part = gids.slice(i, i + BIND_MAX);
-      const q = part.map(() => "SELECT * FROM (SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1)").join(" UNION ALL ");
-      for (const b of this.sql.exec<Bridge>(q, ...part).toArray()) out.set(b.gid, b);
+    const one = (gid: string) => this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1", gid).toArray()[0];
+    try {
+      const rows = gids.length ? this.sql.exec<{ b: string | null }>(LATEST_MANY_SQL, JSON.stringify(gids)).toArray() : [];
+      return new Map(rows.flatMap((r) => (r.b ? [JSON.parse(r.b) as Bridge] : [])).map((b) => [b.gid, b]));
+    } catch (e) {
+      console.warn(`ctx bridgeLatestMany 退回逐个查: ${e instanceof Error ? e.message : String(e)}`);
+      return new Map(gids.flatMap((g) => { const b = one(g); return b ? [[g, b] as const] : []; }));
     }
-    return out;
   }
 
   bridgeOf(gid: string, seq: number): Bridge | null {
