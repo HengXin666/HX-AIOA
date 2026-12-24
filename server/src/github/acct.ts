@@ -14,7 +14,7 @@ import type {
   GithubReposResult,
   GithubSyncResult,
 } from "@hx-aioa/protocol";
-import { GITHUB_SYNC_MAX_REPOS, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_GITHUB_LOGIN, KV_GITHUB_PICKS, KV_GITHUB_SYNCED } from "../constants";
+import { GITHUB_SYNC_MAX_REPOS, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_GITHUB_LOGIN, KV_GITHUB_PICKS, KV_GITHUB_SYNCED, KV_GITHUB_HOOK_SEEN } from "../constants";
 import type { Registry } from "../registry";
 import { fetchActivity, fetchAvailable, fetchLogin, fetchQuota } from "./account";
 import { ActivityStore, statsOf } from "./activity";
@@ -29,6 +29,7 @@ import { calendarStep } from "./calendar";
 import { type TrendState, TrendStore, emptyTrend, footprintOf, seriesOf, trendDone, trendOf, trendSince, trendStep } from "./trend";
 import { GithubStore, emptyMeta, repoKey } from "./store";
 import type { Kv } from "./ns";
+import { HookFresh } from "./hook-fresh";
 import { type Picks, syncGithub, trackedRepos } from "./sync";
 
 const NO_PICKS: Picks = { picks: [], hidden: [] };
@@ -65,6 +66,11 @@ export class GithubAcct {
   private heatLock: Promise<unknown> = Promise.resolve();
   // 收到过同步结果的仓库 (小写): 子号只收这些仓库的 webhook, 免得关注了自己看不到的仓库就能收到它的事件
   private synced: Set<string> | null = null;
+  // webhook 健康的仓库定时同步跳过 (#1190); 账号各记各的 (表与令牌都按账号分)
+  private fresh: HookFresh | null = null;
+  private hooks(): HookFresh {
+    return (this.fresh ??= new HookFresh(this.storage, KV_GITHUB_HOOK_SEEN));
+  }
 
   constructor(
     sql: SqlStorage,
@@ -98,6 +104,8 @@ export class GithubAcct {
     try {
       applyGithubEvent(this.store, kind, body);
       this.synced = null;
+      const repo = String(((body as { repository?: { full_name?: unknown } })?.repository?.full_name as string | undefined) ?? "");
+      void this.hooks().hook(repo).catch((e: unknown) => console.error("记 webhook 时间失败:", e));
     } catch (e) {
       console.error("GitHub 状态更新失败:", kind, e);
     }
@@ -360,7 +368,7 @@ export class GithubAcct {
     this.synced = null;
     const n = this.store.clear() + this.activityStore.clear() + this.trendStore.clear();
     const heat = (await this.storage.get<HeatState>(KV_HEAT_STATE))?.years ?? [];
-    const keys = [KV_GITHUB_PICKS, KV_GITHUB_LOGIN, KV_GITHUB_SYNCED, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_HEAT_STATE, KV_TREND];
+    const keys = [KV_GITHUB_PICKS, KV_GITHUB_LOGIN, KV_GITHUB_SYNCED, KV_GITHUB_HOOK_SEEN, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_HEAT_STATE, KV_TREND];
     await this.storage.delete([...keys, ...heat.map(yearKey)]);
     return n;
   }
@@ -377,7 +385,7 @@ export class GithubAcct {
     const max = Math.max(1, Math.min(GITHUB_SYNC_MAX_REPOS, Math.floor((share - 1) / SYNC_CALLS_PER_REPO)));
     const room = share - SYNC_CALLS_PER_REPO * Math.min((await this.tracked()).length, max);
     const pages = Math.max(1, Math.min(TREND_PAGES, room + 1));
-    const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice(), Date.now(), max), this.syncActivity(token), this.syncTrend(token, pages)]);
+    const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice(), Date.now(), max, this.hooks()), this.syncActivity(token), this.syncTrend(token, pages)]);
     this.synced = null;
     // 只用来判断 "同步过没有", 写一次就够 (#169)
     if (r.repos > 0 && !(await this.storage.get<number>(KV_GITHUB_SYNCED))) await this.storage.put(KV_GITHUB_SYNCED, Date.now());
