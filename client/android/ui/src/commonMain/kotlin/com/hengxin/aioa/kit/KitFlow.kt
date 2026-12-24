@@ -220,11 +220,15 @@ fun KitFlow(
         }
         when {
             items.isEmpty() -> KitQuiet(empty ?: "还没有事项")
-            mode == 1 -> KitFlowGraph(items, flash, onLink, unlink)
+            mode == 1 -> KitFlowGraph(items, flash, onLink, unlink, onUnlink)
             else -> FlowList(items, flash, onCheck, checkLabel, if (graph) ({ mode = 1 }) else null, onOpen, ring)
         }
     }
     val e = ask ?: return
     val (t, d, a) = unlinkConfirm ?: return
-    KitConfirm(true, t, onConfirm = { onUnlink?.invoke(e) }, onDismiss = { ask = null }, action = a, description = d, danger = true)
+    // 删线确认写明哪两项 (NextTodo: 删除后, 后续无需再等待前置完成)
+    val from = items.firstOrNull { it.id == e.from }?.title
+    val to = items.firstOrNull { it.id == e.to }?.title
+    val desc = if (from != null && to != null) "删除后, “$to”无需再等待“$from”完成。" else d
+    KitConfirm(true, t, onConfirm = { onUnlink?.invoke(e) }, onDismiss = { ask = null }, action = a, description = desc, danger = true)
 }

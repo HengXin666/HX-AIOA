@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 import org.json.JSONArray
 import org.json.JSONObject
 
-// 依赖流 (#1104): 排法对照协议样例 protocol/fixtures/flow/layout.json (服务端 flow-layout.test.ts 读同一份);
+// 依赖流 (#1104, 关系图排法 #1254 FlowGraphLayout): 排法对照协议样例 protocol/fixtures/flow/layout.json (服务端 flow-layout.test.ts 读同一份);
 // 插件界面样例 protocol/fixtures/plugin-view/flow.json 是待办插件服务端出的真界面, 解析, 三项一串依次解锁, 亮暗截图
 private const val PHONE = 412
 private const val SHOT_H = 1400
@@ -78,11 +78,15 @@ class PluginViewFlowTest {
             assertEquals(edgesOf(c.getJSONArray("edges")), edges, name)
             assertEquals(edgesOf(c.getJSONArray("ended")), FlowLayout.edges(items, true), name)
             assertEquals(railOf(c.getJSONObject("rail")), FlowLayout.rail(items, edges), name)
-            assertEquals(graphOf(c.getJSONObject("desk")), FlowLayout.graph(items, edges, FlowLayout.DESK), name)
-            assertEquals(graphOf(c.getJSONObject("phone")), FlowLayout.graph(items, edges, FlowLayout.PHONE), name)
+            assertEquals(graphOf(c.getJSONObject("desk")), FlowGraphLayout.graph(items, edges, FlowGraphLayout.DESK), name)
+            assertEquals(graphOf(c.getJSONObject("phone")), FlowGraphLayout.graph(items, edges, FlowGraphLayout.PHONE), name)
+            assertEquals(c.getInt("widest"), FlowGraphLayout.widest(items, edges), name)
             val chain = c.getJSONObject("chain")
             for (t in items) assertEquals(chain.getJSONArray(t.id).strs(), FlowLayout.chain(edges, t.id).sorted(), "$name ${t.id}")
+            val lit = c.getJSONObject("lit")
+            for (t in items) assertEquals(lit.getJSONArray(t.id).strs(), FlowGraphLayout.lit(edges, t.id).sorted(), "$name lit ${t.id}")
         }
+        for (p in LAYOUT.getJSONArray("phoneWidth").objs()) assertEquals(p.getDouble("w"), FlowGraphLayout.phoneWidth(p.getDouble("screen"), p.getInt("n")))
         val all = LAYOUT.getJSONArray("cases").objs().flatMap { c -> c.getJSONArray("items").objs().map(::item) }
         for (c in LAYOUT.getJSONArray("cycles").objs()) {
             val want = if (c.isNull("cycle")) null else c.getJSONArray("cycle").strs()

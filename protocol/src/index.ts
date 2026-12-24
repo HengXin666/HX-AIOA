@@ -70,6 +70,7 @@ export * from "./v1/plugin-actions";
 export * from "./v1/plugin-view-fetch";
 export * from "./v1/plugin-view-flow";
 export * from "./v1/flow-layout";
+export * from "./v1/flow-graph";
 export * from "./v1/plugin-view-lint";
 export * from "./v1/ui-kit";
 export * from "./v1/sender-look";

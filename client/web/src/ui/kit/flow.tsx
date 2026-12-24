@@ -25,6 +25,13 @@ export type KitFlowProps = {
   unlinkConfirm?: { title: string; description: string; action: string };
 };
 
+/** 删线确认写明哪两项 (NextTodo: 删除后, 后续无需再等待前置完成)。 */
+function unlinkText(items: KitFlowItem[], e: DepEdge): string | null {
+  const a = items.find((i) => i.id === e.from)?.title;
+  const b = items.find((i) => i.id === e.to)?.title;
+  return a && b ? `删除后, “${b}”无需再等待“${a}”完成。` : null;
+}
+
 /**
  * 依赖流 (#1104, 照 NextTodo): 标题行 (分组名 + 计数, 有关系图时右侧 列表 | 关系图 分段), 下面是轨道列表或关系图。
  * 完成, 连线, 删线都交给调用方; 刚变成可做的事项闪一下。
@@ -67,12 +74,12 @@ export function KitFlow({ items, title, count, graph, show = "list", empty, chec
       {!items.length ? (
         <KitQuiet>{empty ?? "还没有事项"}</KitQuiet>
       ) : mode === "graph" ? (
-        <FlowGraph items={items} flash={flash} onLink={onLink} onUnlink={unlink} />
+        <FlowGraph items={items} flash={flash} onLink={onLink} onUnlink={unlink} onUndoLink={onUnlink} />
       ) : (
         <FlowList items={items} flash={flash} onCheck={onCheck} onOpen={onOpen} checkLabel={checkLabel} onGraph={graph ? () => setMode("graph") : undefined} />
       )}
       {ask && unlinkConfirm && (
-        <KitConfirm open onOpenChange={(o) => !o && setAsk(null)} title={unlinkConfirm.title} description={unlinkConfirm.description} action={unlinkConfirm.action} danger onConfirm={() => onUnlink?.(ask)} />
+        <KitConfirm open onOpenChange={(o) => !o && setAsk(null)} title={unlinkConfirm.title} description={unlinkText(items, ask) ?? unlinkConfirm.description} action={unlinkConfirm.action} danger onConfirm={() => onUnlink?.(ask)} />
       )}
     </section>
   );
