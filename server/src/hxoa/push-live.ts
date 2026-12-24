@@ -74,6 +74,13 @@ export class PushLive {
     return this.conns.get(conn)!.beat.workspaces.map((w) => ({ id: w.id, name: w.name }));
   }
 
+  /** 开通刚建好的工作区记进心跳快照 (下一次心跳会带上): 状态读得慢时列表照样认它在线, 当场给登录 (#1212)。 */
+  noteWs(conn: string, w: { id: string; name: string }): void {
+    const cur = this.conns.get(conn);
+    if (!cur || cur.beat.workspaces.some((x) => x.id === w.id)) return;
+    cur.beat = { ...cur.beat, workspaces: [...cur.beat.workspaces, { ...w, tokens: 0, online: [] }] };
+  }
+
   beatAt(conn: string): number | undefined {
     return this.conns.get(conn)?.beatAt;
   }
