@@ -608,7 +608,10 @@
     "protocol/src/v1/aop-points-op.ts": "写死: op 切点 op.<id>.<段> 的契约按段登记一次 (#1168 第 2 块), 只有形状没有行为",
     "server/src/aop/sync.ts": "写死: 同步切点运行时 aop.runSync (#1168 第 2 块, aop.md 第 3.8 / 3.12 节), 与 aop.run 同一套组链与合并, 不含业务行为",
     "server/src/aop/op.ts": "写死: op 模板管线 runOp / viaOp (#1042 #1168), 只把路由原处理函数包进切点 op.<id>.run, 不含业务行为",
-    "server/src/ctx/trigger-fire.ts": "agent.trigger.fire"
+    "server/src/ctx/trigger-fire.ts": "agent.trigger.fire",
+    "server/src/ctx/plugin-actions.ts": "plugin.action.run",
+    "server/src/hxoa/provision.ts": "agent.workspace.provision",
+    "server/src/gh/provision.ts": "agent.workspace.provision"
   },
   "raise": {
     "路由常量": {

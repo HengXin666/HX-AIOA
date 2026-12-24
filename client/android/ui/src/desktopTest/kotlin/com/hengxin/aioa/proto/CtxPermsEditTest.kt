@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 /** 管理弹层的权限编辑 (#882): 允许集同协议 permsAllowed, 非空才能存, 记录说明按增删写。 */
 class CtxPermsEditTest {
     @Test fun 允许集按种类() {
-        assertEquals(listOf("read", "listen", "send", "dispatch", "register"), CtxPermsEdit.allowed(AgentKind.CLOUD_USER, listOf("read")))
+        assertEquals(listOf("read", "listen", "send", "dispatch", "register", "provision"), CtxPermsEdit.allowed(AgentKind.CLOUD_USER, listOf("read")))
         assertEquals(listOf("read", "send"), CtxPermsEdit.allowed(AgentKind.CLOUD_POLL, listOf("read")))
         // 认不出种类只给现有的
         assertEquals(listOf("read", "send"), CtxPermsEdit.allowed(null, listOf("send", "read")))

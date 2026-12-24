@@ -45,7 +45,7 @@ import { homeTopic, topicReachStrict } from "./topic-scope";
 
 // 云 Agent 自助接入与交接包 (#877): 子令牌一律是用户触发的云 Agent, 颁发人记父令牌的颁发人, 权限不沿链扩散
 const KIND = "cloud-user";
-const NOT_INHERITED: readonly CtxPerm[] = ["register", "dispatch"];
+const NOT_INHERITED: readonly CtxPerm[] = ["register", "dispatch", "provision"];
 const HANDOFF_KEY = "handoff:";
 const HANDOFF_PROMPT: PromptId = "agent-handoff";
 const ROOM_MAX = 64;

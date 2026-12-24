@@ -1,4 +1,4 @@
-import { CONNECT_OPTIONS, CTX_PERM_LABEL, CTX_PERMS, type CtxPerm, type CtxPermsChange, type TokenAgentKind, AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
+import { CONNECT_OPTIONS, CONNECT_SCOPE_CHOICE, CTX_PERM_LABEL, CTX_PERMS, type ConnectPlace, type ConnectScopeKind, type CtxScope, type CtxPerm, type CtxPermsChange, type TokenAgentKind, AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -427,3 +427,10 @@ export const permsLogRows = (log: readonly CtxPermsChange[], names: Readonly<Rec
   log
     .map((c, i) => ({ key: `${c.at}-${i}`, who: names[c.by] ?? c.by, at: c.at, from: permsText(c.from), to: permsText(c.to) }))
     .reverse();
+
+// 在线改范围 (#1212): 只列这个群所在的层级 (同接入窗口 connectPlaceOf), 本工作区画警告; 令牌不换
+export type ScopePick = Exclude<ConnectScopeKind, "topic">;
+const SCOPE_PICKS: readonly ScopePick[] = ["room", "domain", "project", "workspace"];
+export const SCOPE_SAVED = "范围已更新, 令牌不换, 它下一次请求起按新范围";
+export const scopeChoicesOf = (place: ConnectPlace): { value: ScopePick; label: string }[] => SCOPE_PICKS.filter((k) => k === "room" || !!place[k]).map((k) => ({ value: k, label: CONNECT_SCOPE_CHOICE[k] }));
+export const scopePickOf = (s: CtxScope): ScopePick => s.kind;

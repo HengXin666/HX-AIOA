@@ -226,6 +226,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             val m = gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }
             when {
                 m == null -> Unit
+                // 外接令牌的 Agent 点头像进它的资料卡 (名字与头像在卡里改, #1213), 不进发送者登记表
+                com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) -> profile = m
                 targetOf(meta, members, m) != null -> profile = m
                 isOwner && m.sid?.startsWith(MentionOps.USER_PREFIX) == false -> sender = m
             }
@@ -302,7 +304,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             else -> "发消息, 输入 @ 叫人或 Agent"
         }
         room.names = !dm
-        room.typing = typingWho?.let { t -> Who(t.id, t.name, if (t.id in agentSids) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
+        room.typing = typingWho?.let { t -> Who(t.id, t.name, if (look.isAgent(t.id)) WhoKind.Agent else WhoKind.Person, colorOf(t.id)) }
         // 驻留区: 正在监听本群的 Agent, 头像带光环
         room.docked = meta?.agents.orEmpty().filter { it.keyId in listening }.map { a ->
             val sid = a.sourceId ?: a.keyId
