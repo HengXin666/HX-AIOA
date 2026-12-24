@@ -40,11 +40,20 @@ function segMatch(a, cp) {
 }
 
 // 仓外或服务端自己签发的入口: 调用方本来就不在仓里 (网关回调, hxoad 推送, 签发的直传地址, 发出去的链接, 插件资源地址)
-const EXTERNAL = [[/^\/api\/v1\/plugin-asset\//, "插件资源地址由 plugins/show.ts 经 assetUrl 下发"]];
+const EXTERNAL = [
+  [/^\/api\/v1\/plugin-asset\//, "插件资源地址由 plugins/show.ts 经 assetUrl 下发"],
+  // #1194 死接口核对 (2026-12-24): 下面几条仓里没有调用方是设计如此, 调用方在仓外
+  [/^\/api\/v1\/ext\/(?:mcp|todos\.md)$/, "待办外部接入: 建接入密钥时下发 mcp / md 地址 (ExtKeyCreated) 给别的 AI, 调用方在仓外"],
+  [/^\/api\/v1\/mail\/hx-email$/, "HX-Email 服务的投递钩子 (docs/features/mail.md), 调用方在仓外"],
+  [/^\/api\/v1\/cf\/sql$/, "线上入口计量有调用 (routes-unused 2026-12-24 计 1 次), 调用方在仓外, 留"],
+  [/^\/api\/v1\/chat-agent\/legacy-use$/, "旧入口退场的证据接口 (#1239 加), 线上计量有调用, 留到旧入口收完"],
+];
 // 原脚本漏判, 人工核过有调用方的 (巡检 findings-2 第 1.3 节)
 const KNOWN = [
   ["GET", "/api/v1/ctx/topics/{x}/edits", "cli/src/ctx.mjs 相对路径拼"],
   ["POST", "/api/v1/plugin-view/{x}/{x}/fetched", "Web core/pview.ts 经 pluginViewFetchedPath"],
+  ["POST", "/api/v1/plugin-actions/{x}/{x}", "cli/src/plugin.mjs hxaioa plugin run 经 `${base}/${id}/${action}` 拼 (群密钥)"],
+  ["POST", "/api/v1/ctx/plugin-actions/{x}/{x}", "cli/src/plugin.mjs hxaioa plugin run 经 `${base}/${id}/${action}` 拼 (外接令牌)"],
 ];
 
 function brokenOf(CALL, routes) {
@@ -114,7 +123,9 @@ export function routeMetrics(repo) {
   const known = raw.filter((r) => !external.includes(r) && KNOWN.some(([m, p]) => m === r.method && norm(r.path) === p));
   const dead = raw.filter((r) => !external.includes(r) && !known.includes(r));
   const toolsOnly = routes.filter((r) => Object.keys(r.callers).join() === "tools");
-  const e2eOnly = toolsOnly.filter((r) => r.callers.tools.every((l) => /^tools\/e2e-/.test(l)));
+  // 仓外入口与人工核过有调用方的, 有 e2e 覆盖也不算 "只有 e2e"
+  const vouched = (r) => EXTERNAL.some(([re]) => re.test(r.path)) || KNOWN.some(([m, p]) => m === r.method && norm(r.path) === p);
+  const e2eOnly = toolsOnly.filter((r) => !vouched(r) && r.callers.tools.every((l) => /^tools\/e2e-/.test(l)));
   const broken = brokenOf(CALL, routes);
   const mech = mechanismsOf(repo);
   const twins = twinsOf(routes);
