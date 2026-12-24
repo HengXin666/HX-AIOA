@@ -11,6 +11,7 @@ import { LOCAL, VPS, AIOA, setup, SPACES, BINDS } from "./hxoa-logical-setup";
 test("同一远端两台都在线选本机; 本机离线回落 VPS 并在那台建令牌; 本机回来切回, 不重复建", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   const minted = t.f.n;
   const a = await t.list(g.token);
   assert.equal(a.status, 200);
@@ -51,14 +52,17 @@ test("全局机器顺序: 改成 VPS 优先后两台都在线也选 VPS; 不是�
 test("撤绑定: 再查就没有, 两台上的连接令牌都收回; 加回来又出现; 吊销外接令牌全部收回", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   await t.req("u_pa", ORDER_ROUTES, "PUT", "/hxoa/order", { conns: [t.conn[VPS]] });
   await t.list(g.token);
   assert.equal(t.f.live.size, 3, "本机两把 + VPS 一把");
   await t.bind([{ host: LOCAL, ws: "a2" }]);
+  t.directAll(g.grant.id);
   const a = await t.list(g.token);
   assert.deepEqual(a.body.workspaces.map((w) => w.profile), ["hx-home"]);
   assert.deepEqual([...t.f.live.values()].map((v) => v.host), [LOCAL], "只剩 HX-Home 那把");
   await t.bind(BINDS);
+  t.directAll(g.grant.id);
   assert.deepEqual((await t.list(g.token)).body.workspaces.map((w) => w.profile), ["hx-aioa", "hx-home"]);
   assert.equal((await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${g.grant.id}`)).status, 200);
   assert.equal(t.f.live.size, 0);
@@ -76,6 +80,7 @@ test("老 hxoad 不给 remotes: 每个工作区自成一组, 不跨机器合并"
 test("--prompt: 只给点名那项 hxoad 的提示词, 前面带 HXOA_PROFILE; 没接工作区的令牌只列不给登录; 没 read 403", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   const a = await t.list(g.token, "?prompt=hx-home");
   assert.equal(a.body.workspaces[0]!.prompt, undefined);
   assert.match(a.body.workspaces[1]!.prompt!, /^这个工作区用 `HXOA_PROFILE=hx-home`[^]*在容器副本里干活\nhxoa --base https:\/\/l\.example --login hx_conn_/);
@@ -91,6 +96,7 @@ test("--prompt: 只给点名那项 hxoad 的提示词, 前面带 HXOA_PROFILE; �
 test("关联里有一把没封存的连接令牌 (转发时补发, 明文只给了那一次), 它不在线: 换一把能给登录的, 旧的收回", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   const old = t.hub.mappings.linksByGrant(g.grant.id).find((l) => l.ws === "a2")!;
   t.hub.mappings.link({ grant: g.grant.id, conn: old.conn, tok: old.tok, ws: old.ws, base: old.base, sealed: "" }, old.owner);
   const a = await t.list(g.token);
@@ -104,6 +110,7 @@ const vpsTok = (t: { f: { live: Map<string, { host: string }> } }) => [...t.f.li
 test("冷启动 (没查过列表) 时本机离线: 按存下的远端键回落 VPS 并给登录, 再查不收回 VPS 那把", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   t.f.down.add(LOCAL);
   const a = await t.list(g.token);
   assert.equal(a.body.workspaces[0]!.pick.host, "VPS");
@@ -117,6 +124,7 @@ test("冷启动 (没查过列表) 时本机离线: 按存下的远端键回落 V
 test("VPS 读状态失败 (超时或报错): 它上面的关联保留, Agent 正在用的令牌不收回", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   t.f.down.add(LOCAL);
   await t.list(g.token);
   const tok = vpsTok(t);
@@ -143,6 +151,7 @@ test("远端地址带凭据: 接口里只有去掉 userinfo 的地址", async ()
 test("建令牌时外接令牌正好被吊销: 新建的那把收回, 不留孤儿关联", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   t.f.down.add(LOCAL);
   t.f.onMint = async () => {
     t.f.onMint = null;
@@ -156,6 +165,7 @@ test("建令牌时外接令牌正好被吊销: 新建的那把收回, 不留孤�
 test("封存的密钥解不开: 不悄悄换一把, 旧令牌留着, 这一项说明原因", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   const minted = t.f.n;
   const old = t.hub.mappings.linksByGrant(g.grant.id).find((l) => l.ws === "a2")!;
   t.hub.mappings.link({ ...old, sealed: "broken" }, old.owner);
@@ -177,9 +187,11 @@ const VPS_ONLY = { [LOCAL]: [SPACES[LOCAL][1]!], [VPS]: [SPACES[VPS][1]!] };
 test("映射换绑到另一台的另一仓库, 那台离线或建令牌失败: 旧令牌不收光, 仍有工作区权限; 那台上线后给登录, 再收旧的", async () => {
   const t = await setup(VPS_ONLY, [{ host: VPS, ws: "b9" }]);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   const old = vpsTok(t);
   assert.equal(old.length, 1);
   await t.bind([{ host: LOCAL, ws: "a2" }]);
+  t.directAll(g.grant.id);
   t.f.down.add(LOCAL);
   const a = await t.list(g.token);
   assert.equal(a.body.granted, true);
@@ -202,6 +214,7 @@ test("映射换绑到另一台的另一仓库, 那台离线或建令牌失败: �
 test("工作区权限看授权上的标记: 关联被删空后照样给登录; 老授权没标记但有关联的补上标记", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   assert.equal(t.core.ctx.store.grant(g.grant.id)?.workspace, true);
   for (const l of t.hub.mappings.linksByGrant(g.grant.id)) t.hub.mappings.dropLink(l.grant, l.conn, l.tok);
   const a = await t.list(g.token);
@@ -257,6 +270,7 @@ test("HXOA_PROFILE 接入说明与列表同一规则: 单个工作区也给, 名
 test("颁发的连接令牌标临时; 老令牌补标; hxoad 回收了令牌: 关联作废, 再查重新颁发能用的登录", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  t.directAll(g.grant.id);
   const a = await t.list(g.token);
   const first = a.body.workspaces[0]!.login!;
   const id = /hx_conn_(t\d+)_/.exec(first)![1]!;

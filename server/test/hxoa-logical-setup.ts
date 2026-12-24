@@ -137,7 +137,12 @@ export async function setup(spaces: Record<string, FakeWs[]>, binds: { host: str
     const res = await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${token}` } }), url);
     return { status: res.status, body: (await res.json()) as AgentWsList };
   };
-  return { ...t, hub, f, conn, req, bind, issue, list };
+  /** #1316: 登录只给直授的项; 测映射之外的机制时把映射现有的绑定原样直授给这把外接令牌 (同接入同工作区, 和映射去重成一项)。 */
+  const directAll = (grant: string) => {
+    const m = hub.mappings.all()[0] ?? null;
+    hub.grantWs.set(grant, "u_pa", (m?.binds ?? []).map((b) => ({ key: b.key ?? `local:${b.conn}/${b.ws}`, conn: b.conn, ws: b.ws, name: b.name ?? b.ws, host: b.host ?? b.conn, path: b.path ?? "" })));
+  };
+  return { ...t, hub, f, conn, req, bind, issue, list, directAll };
 }
 
 export const SPACES = {

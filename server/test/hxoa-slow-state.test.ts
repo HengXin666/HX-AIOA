@@ -54,6 +54,7 @@ test("state 慢但推送心跳新鲜: 按在线, 给登录, 开通照常", async
   h.t.f.slow.add(LOCAL);
   h.t.f.down.add(VPS);
   h.beat();
+  h.t.directAll(h.issued.grant.id); // #1316: 登录只给直授的项
   const list = await h.t.list(h.issued.token);
   const aioa = list.body.workspaces.find((w) => w.profile === "hx-aioa")!;
   assert.equal(aioa.pick.online, true, JSON.stringify(aioa));
