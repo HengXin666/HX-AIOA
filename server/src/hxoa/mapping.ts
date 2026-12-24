@@ -39,6 +39,10 @@ export class MappingStore {
     this.sql.exec("DELETE FROM hxoa_flag WHERE k >= ? AND k < ? AND k != ?", prefix, prefix + "\uffff", keep);
   }
 
+  unflagOne(k: string): void {
+    this.sql.exec("DELETE FROM hxoa_flag WHERE k = ?", k);
+  }
+
   flag(k: string): void {
     this.sql.exec("INSERT INTO hxoa_flag (k) VALUES (?) ON CONFLICT DO NOTHING", k);
   }
@@ -167,6 +171,16 @@ export class MappingStore {
   }
 
   /** 全部经映射颁发的连接令牌 (hxoa#87 前颁发的补标临时用)。 */
+  /** 落在某个工作区上的全部关联 (#1327 drop 清理用; ws 空的旧关联不算, 它跟映射第一个绑定走)。 */
+  linksOnWs(conn: string, ws: string): LinkRow[] {
+    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM hxoa_links WHERE conn = ? AND ws = ?`, conn, ws).toArray().map((r) => ({ ...r }));
+  }
+
+  /** 封存过的关联 (清单或网页指引能解出明文的那些, #1327 唤醒扫已暴露令牌用)。 */
+  sealedLinks(): LinkRow[] {
+    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM hxoa_links WHERE sealed <> ''`).toArray().map((r) => ({ ...r }));
+  }
+
   allLinks(): { conn: string; tok: string; u: string }[] {
     return this.sql.exec<{ conn: string; tok: string; u: string }>("SELECT DISTINCT conn, tok, u FROM hxoa_links").toArray();
   }

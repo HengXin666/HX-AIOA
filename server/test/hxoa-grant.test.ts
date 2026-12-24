@@ -87,7 +87,12 @@ async function setup(opts: { mapped?: boolean; hxoaOn?: boolean } = {}) {
   const hxoaHello = async (secret: string) => (await net(`${HXOA}/v1/hello`, { headers: { Authorization: `Bearer ${secret}` } })).status;
   const dump = () => JSON.stringify(["ctx_grant", "hxoa_links", "hxoa_conn"].map((tb) => t.sql.exec(`SELECT * FROM ${tb}`).toArray()));
   const meBody = async (token: string) => (await handleCtx(t.core, new Request(new URL(HUB + PATH_CTX_ME), { headers: { Authorization: `Bearer ${token}` } }), new URL(HUB + PATH_CTX_ME))).json() as Promise<CtxMe>;
-  return { ...t, ctx, hub, f, conn, req, issue, ctxMe, meBody, hxoaHello, dump };
+  // 主人在工作区浮窗里把映射的全部绑定直授给这把令牌 (#1327: 只有直授的给登录)
+  const direct = (grant: string) => {
+    const m = hub.mappings.get({ kind: "project", id: "j:a" });
+    hub.grantWs.set(grant, "u_pa", (m?.binds ?? []).map((b) => ({ key: b.key ?? `local:${b.conn}/${b.ws}`, conn: b.conn, ws: b.ws, name: b.name ?? b.ws, host: b.host ?? "", path: b.path ?? "" })));
+  };
+  return { ...t, ctx, hub, f, conn, req, issue, ctxMe, meBody, hxoaHello, dump, direct };
 }
 
 const issued = (r: { body: Record<string, unknown> }) => r.body as unknown as CtxGrantIssued;
@@ -107,6 +112,9 @@ test("接入: 一次颁发外接令牌与 hxoa 连接令牌, 都不过期; 网�
   const list = await t.req("u_in", CTX_GRANT_ROUTES, "GET", "/ctx-grants");
   assert.equal(JSON.stringify(list.body).includes(secret), false, "令牌列表不带");
   assert.equal(t.dump().includes(secret), false, "库里没有连接令牌明文");
+  const before = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.doesNotMatch(before!.text, /--login hx_/, "没直授时网页指引不给连接令牌 (#1327)");
+  t.direct(b.grant.id);
   const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
   assert.ok(g);
   assert.ok(g.text.includes(`hxaioa ctx login https://aioa.test ${b.token}`), "ctx 登录");
@@ -234,6 +242,7 @@ test("Hark 经映射接入: 读与发, 不在群里领单; 网页指引写明发
   const t = await setup();
   const b = issued(await t.issue({ product: "hark" }));
   assert.deepEqual((b.grant as CtxGrant).perms, ["read", "send"]);
+  t.direct(b.grant.id);
   const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
   assert.doesNotMatch(g!.text, /派活/);
   assert.match(g!.text, /用来把每轮回复归档到群/);
@@ -303,6 +312,7 @@ test("多个工作区: 每个绑定一把连接令牌; 网页指引与 ctx me �
   assert.deepEqual(links.map((l) => `${l.conn}/${l.ws}`).sort(), [`${t.conn}/${WS_ID}`, `${vps}/${WS2}`].sort());
   const secretOf = (ws: string) => t.f.live.get(links.find((l) => l.ws === ws)!.tok)!;
   const [s1, s2] = [secretOf(WS_ID), secretOf(WS2)];
+  t.direct(b.grant.id);
   const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
   assert.ok(g);
   assert.ok(g.text.includes("- 工作区, 按任务自己挑:"), g.text);
@@ -371,6 +381,7 @@ test("后加的绑定 (#700): 已接入的 Agent 下一轮派活初始化时补�
   assert.equal(put.status, 200);
   assert.equal(await workspacesFor(t.core, { grant: b.grant }), "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h: 跨仓规则, `HXOA_PROFILE=hx-home`\n" + WS_GUIDE, "只看不补");
   assert.equal(t.hub.mappings.linksByGrant(b.grant.id).length, 1);
+  t.direct(b.grant.id);
   const made = t.f.n;
   const [first, again] = await Promise.all([workspacesToAgent(t.core, { grant: b.grant, channel: G1 }), workspacesToAgent(t.core, { grant: b.grant, channel: G1 })]);
   assert.equal(t.f.n, made + 1, "同时到的两次只建一把");
@@ -395,6 +406,7 @@ test("后加的绑定: 没经映射接入的 (没有关联) 不补; 网页指引
   const vps = (await t.hub.of("u_pa").add({ name: "VPS", base: HXOA, token: ADMIN })).id;
   const b = issued(await t.issue({ name: "Muse 2" }));
   await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID }, { conn: vps, ws: WS2 }] });
+  t.direct(b.grant.id);
   const made = t.f.n;
   assert.equal((await workspacesToAgent(t.core, { grant: plain.grant })).includes("--login"), false);
   assert.equal(t.f.n, made, "没关联的不建");

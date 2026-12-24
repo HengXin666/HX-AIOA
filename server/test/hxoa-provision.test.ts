@@ -122,3 +122,35 @@ test("开通者换了一把令牌重跑: 上次开通建的同名工作区接着
   assert.match(body.steps[0]!.note, /^已有/);
   assert.equal(body.steps.find((s) => s.id === "grant")!.ok, true);
 });
+
+test("drop (#1327): 收开通建的工作区与目录, 直授, 映射绑定, 连接令牌; 别人的不动; 重跑幂等", async () => {
+  const h = await harness();
+  const made = await h.post({ name: "HX-CTF", near: "HX-AIOA", repo: "HengXin666/HX-CTF", project: "j:a" });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  await h.t.list(h.issued.token);
+  const ws = h.spaces[LOCAL]!.find((w) => w.name === "HX-CTF")!.id;
+  const toks = h.t.hub.mappings.linksOnWs(h.t.conn[LOCAL]!, ws).map((l) => l.tok);
+  assert.ok(toks.length > 0, "开通后有连接令牌");
+  const others = h.spaces[LOCAL]!.filter((w) => w.name !== "HX-CTF").map((w) => w.id);
+  const r = await h.post({ name: "HX-CTF", drop: true, repo: "HengXin666/HX-CTF" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.steps.every((s) => s.ok), JSON.stringify(r.body.steps));
+  assert.ok(!h.spaces[LOCAL]!.some((w) => w.name === "HX-CTF"), "hxoad 上撤掉登记");
+  assert.deepEqual(h.spaces[LOCAL]!.map((w) => w.id), others, "别的工作区不动");
+  assert.match(h.t.f.execs.at(-1)!.cmd, /rm -rf -- "\$n"/, "删了开通建的目录");
+  assert.equal(h.t.hub.grantWs.rows(h.issued.grant.id).length, 0, "直授去掉");
+  assert.ok(!h.t.hub.mappings.get({ kind: "project", id: "j:a" })!.binds.some((b) => b.ws === ws), "映射绑定去掉");
+  for (const tk of toks) assert.equal(h.t.f.live.has(tk), false, "连接令牌收回");
+  const again = await h.post({ name: "HX-CTF", drop: true });
+  assert.equal(again.status, 200);
+  assert.match(again.body.steps[0]!.note, /不用清/);
+});
+
+test("drop 不收不是开通建的同名工作区; check 与 drop 不能一起", async () => {
+  const h = await harness();
+  const r = await h.post({ name: "HX-AIOA", drop: true });
+  assert.equal(r.status, 200);
+  assert.match(r.body.steps[0]!.note, /没有开通建的/);
+  assert.ok(h.spaces[LOCAL]!.some((w) => w.name === "HX-AIOA"), "别人的不动");
+  assert.equal((await h.post({ name: "x", drop: true, check: true })).status, 400);
+});

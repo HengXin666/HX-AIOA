@@ -23,10 +23,12 @@ const MISSING: Record<CtxProvisionStepId, string> = {
 };
 
 /** 补齐五项并按固定顺序排: 不需要的项记成跳过, 该有却没有的记成未配。 */
-export function provisionSteps(out: CtxProvisioned, need: { repo: boolean; project: boolean }): CtxProvisionStep[] {
+export function provisionSteps(out: CtxProvisioned, need: { repo: boolean; project: boolean; drop?: boolean }): CtxProvisionStep[] {
   return CTX_PROVISION_STEPS.map((id) => {
     const got = out.steps.find((s) => s.id === id);
     if (got) return got;
+    // 清理 (#1327) 时没切面回的项就是没有要清的
+    if (need.drop) return { id, ok: true, skipped: true, note: "没有要清的" };
     if ((id === "github" && !need.repo) || (id === "mapping" && !need.project)) return { id, ok: true, skipped: true, note: id === "github" ? "没给仓库, 不用放行" : "没点名项目, 不并映射" };
     return { id, ok: false, note: MISSING[id] };
   });
@@ -38,5 +40,5 @@ export async function provision(c: CtxReq): Promise<Response> {
   const req = parseCtxProvision(await readJson(c.req));
   if (typeof req === "string") throw new ApiFail(400, CODE_BAD_REQUEST, req);
   const out = await provisionWorkspace(c.core, { grant: c.grant, token: bearerOf(c.req), req, base: c.url.origin });
-  return json({ ...out, steps: provisionSteps(out, { repo: !!req.repo, project: !!req.project }) } satisfies CtxProvisioned);
+  return json({ ...out, steps: provisionSteps(out, { repo: !!req.repo, project: !!req.project, ...(req.drop ? { drop: true } : {}) }) } satisfies CtxProvisioned);
 }

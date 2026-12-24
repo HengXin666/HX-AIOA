@@ -222,7 +222,75 @@ function serial<T>(k: string, fn: () => Promise<T>): Promise<T> {
 export function provisionOn(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }): Promise<Omit<CtxProvisioned, "name">> {
   // check 只读不写, 不排在正在建库 (clone 可能几分钟) 的那次后面, 也不等慢机器 (#1212 线上: check 超时)
   if (x.req.check) return checkOnce(core, hub, x);
-  return serial(`${x.grant.uid}\n${lower(x.req.name)}`, () => provisionOnce(core, hub, x));
+  const k = `${x.grant.uid}\n${lower(x.req.name)}`;
+  return serial(k, () => (x.req.drop ? dropOnce(core, hub, x.grant, x.req.name) : provisionOnce(core, hub, x)));
+}
+
+// 只在工作区根目录里删它自己 (名字已按 PROVISION_NAME_RE 校验过, 不含引号与路径分隔)
+const rmSelf = (name: string) => `n='${name}'; [ "$(basename "$PWD")" = "$n" ] && cd .. && rm -rf -- "$n" && echo removed`;
+
+/** 接入人的机器上, 开通建的 (记过账的) 同名工作区; 读不到状态的那台跳过并记下。 */
+async function madeNamed(hub: HxoaHub, uid: string, name: string): Promise<{ hit?: { conn: string; host: string; ws: string; path: string }; missed: string[] }> {
+  const svc = hub.of(uid);
+  const missed: string[] = [];
+  for (const c of svc.conns().filter((r) => r.kind === HXOA_KIND_ADMIN)) {
+    const st = await svc.state(c.id, timing.stateMs).catch(() => null);
+    if (!st) {
+      missed.push(c.name);
+      continue;
+    }
+    const w = st.workspaces.find((x) => lower(x.name) === lower(name) && hub.mappings.flagged(madeWs(c.id, x.id)));
+    if (w) return { hit: { conn: c.id, host: c.name, ws: w.id, path: w.path }, missed };
+  }
+  return { missed };
+}
+
+/** 项目映射里指向这个工作区的绑定去掉, 一个不剩的映射整条删; 回改了几条映射。 */
+async function unbind(core: Core, hub: HxoaHub, conn: string, ws: string): Promise<number> {
+  let n = 0;
+  for (const m of hub.mappings.all()) {
+    const binds = m.binds.filter((b) => !(b.conn === conn && b.ws === ws));
+    if (binds.length === m.binds.length) continue;
+    hub.status.drop(m);
+    if (binds.length) hub.mappings.put(withBinds({ ...m, created: Date.now() }, binds));
+    else hub.mappings.clear(m.scope);
+    await dropPush(hub, m);
+    await refreshScope(core, m.scope);
+    n++;
+  }
+  return n;
+}
+
+/**
+ * drop (#1327): 清掉开通留下的, 只收开通自己建的 (记过账的) 那个工作区: 它上面的连接令牌, 指向它的直授与映射绑定, hxoad 上的登记, 开通建的目录;
+ * 别人的同名工作区或目录不动。找不到 (已清过) 就各项照实回, 重跑幂等。
+ */
+async function dropOnce(core: Core, hub: HxoaHub, g: CtxGrant, name: string): Promise<Omit<CtxProvisioned, "name">> {
+  const { hit, missed } = await madeNamed(hub, g.uid, name);
+  const away = missed.length ? `; ${missed.join(", ")} 这次连不上, 没看` : "";
+  if (!hit) return { steps: [step("workspace", true, `没有开通建的 ${name}, 不用清${away}`)] };
+  const svc = hub.of(g.uid);
+  const links = hub.mappings.linksOnWs(hit.conn, hit.ws);
+  for (const l of links) {
+    await svc.deleteToken(l.conn, l.tok).catch(() => hub.mappings.markUnrevoked(l.conn, l.tok, l.owner));
+    hub.mappings.dropLink(l.grant, l.conn, l.tok);
+  }
+  const grants = hub.grantWs.dropWs(hit.conn, hit.ws);
+  const maps = await unbind(core, hub, hit.conn, hit.ws);
+  const dir = hub.mappings.flagged(madeDir(hit.conn, hit.path)) ? await svc.runIn(hit.conn, hit.ws, rmSelf(name), "没删目录").then(() => "目录已删", (e: unknown) => `目录没删: ${e instanceof Error ? e.message : String(e)}`) : "目录不是开通建的, 留着";
+  await svc.deleteWorkspace(hit.conn, hit.ws);
+  hub.mappings.unflagOne(madeWs(hit.conn, hit.ws));
+  hub.mappings.unflagOne(madeDir(hit.conn, hit.path));
+  return {
+    host: hit.host,
+    path: hit.path,
+    steps: [
+      step("workspace", true, `已从 ${hit.host} 撤掉登记; ${dir}`),
+      step("grant", true, grants ? `去掉 ${grants} 条直授` : "没有直授"),
+      step("mapping", true, maps ? `改了 ${maps} 条项目映射` : "不在项目映射里"),
+      step("login", true, links.length ? `收回 ${links.length} 把连接令牌` : "上面没有连接令牌"),
+    ],
+  };
 }
 
 /** 只核验: 读状态只等 timing.stateMs, 连不上也回各项 ✗ 和原因, 不抛 409。 */
