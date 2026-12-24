@@ -47,6 +47,12 @@ import com.hengxin.hxui.Text
 import com.hengxin.hxui.enter
 import com.hengxin.aioa.proto.HostCard
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.HOST_RES_DOCKER
+import com.hengxin.aioa.ui.HOST_RES_DRIVE
+import com.hengxin.aioa.ui.HOST_RES_GH
+import com.hengxin.aioa.ui.HOST_RES_HOSTS
+import com.hengxin.aioa.ui.HOST_RES_TERM
+import com.hengxin.aioa.ui.rememberResHosts
 import com.hengxin.aioa.ui.GithubPage
 import com.hengxin.aioa.ui.GithubPickPage
 import com.hengxin.aioa.ui.GithubRepoPage
@@ -131,7 +137,9 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
     val scope = rememberCoroutineScope()
     val at = remember { mutableStateMapOf<Part, Int>() }
     val hosts = chat.metrics.hosts
-    val tools = pinnedTools(pins, hosts)
+    // 各段跟着插件 res.nav 挂载走 (#1359): 主机 / 终端 / Docker 归主机插件, 网盘归网盘插件, GitHub 归 GitHub 插件; CF 额度宿主自己画
+    val res = rememberResHosts()
+    val tools = pinnedTools(pins, hosts).filter { (if (it.key == PIN_DOCKER) HOST_RES_DOCKER else HOST_RES_TERM) in res }
     val spaces = pluginSpaces(chat.spaces.spaces)
     val gh = chat.github
     var managing by rememberSaveable { mutableStateOf(false) }
@@ -148,7 +156,7 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
                 SectionTitle(Part.PINNED.label, top = SECTION_FIRST)
                 PinnedRow(tools, onOpen = { t -> if (t.key == PIN_DOCKER) act.openDocker() else act.openTerm(t.key.removePrefix(PIN_TERM)) }, onUnpin = { pins.toggle(it.key, hosts) })
             }
-            Column(mark(Part.HOSTS).enter(1)) {
+            if (HOST_RES_HOSTS in res) Column(mark(Part.HOSTS).enter(1)) {
                 SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost, top = if (tools.isEmpty()) SECTION_FIRST else SECTION_TOP)
                 act.probeUpdate?.let { ProbeUpdateBar(chat.metrics, it, Modifier.padding(bottom = 8.dp)) }
                 if (hosts.isEmpty()) KitRowGroup { KitRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { GlassGlyph("server") }, end = { Go() }, onClick = act.addHost) }
@@ -157,10 +165,10 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
             }
             Column(mark(Part.STORAGE).enter(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(Part.STORAGE.label)
-                if (DriveGate.on == true) KitRowGroup { KitRow(TXT_DRIVE, driveSub(), lead = { GlassGlyph("hard-drive") }, end = { Go() }, onClick = { go(R_DRIVE) }) }
+                if (DriveGate.on == true && HOST_RES_DRIVE in res) KitRowGroup { KitRow(TXT_DRIVE, driveSub(), lead = { GlassGlyph("hard-drive") }, end = { Go() }, onClick = { go(R_DRIVE) }) }
                 CfCards { go(R_CF) }
             }
-            if (gh.enabled) Column(mark(Part.CODE).enter(3)) {
+            if (HOST_RES_GH in res) Column(mark(Part.CODE).enter(3)) {
                 SectionTitle(Part.CODE.label)
                 KitRowGroup {
                     val sub = if (gh.repos.isEmpty()) "还没关注仓库" else "${gh.repos.size} 个仓库 · ${gh.openPrs} PR 待看 · ${gh.openIssues} issue"

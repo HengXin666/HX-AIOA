@@ -1,7 +1,7 @@
-import { CLOUD_AGENT_PLUGIN, DISPATCH_FAILS_TITLE, DISPATCH_STATS_TITLE, RECEIPT_STATS_TITLE, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { BellRing, ChartColumn, Plus, RefreshCw, Settings2, UserX } from "lucide-react";
+import { Plus, RefreshCw, Settings2 } from "lucide-react";
 import { AgentIcon } from "../kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { caEvents } from "./liveSync";
@@ -17,9 +17,8 @@ import { type AccountActions, AccountList, type Live, newGroupParent, RunList, s
 import { KitNameDialog, KitOverlay } from "../kit";
 import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_NEW_GROUP, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
-import { DispatchStatsDialog } from "./DispatchStats";
-import { DispatchFailsDialog, refusedAccounts, useDispatchFails } from "./DispatchFails";
-import { ReceiptStatsDialog } from "./ReceiptStats";
+import { refusedAccounts, useDispatchFails } from "./DispatchFails";
+import { DispatchFailsShared, SpaceActions } from "../space/SpaceActions";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
 import { useQuotaQueue } from "./quotaQueue";
@@ -57,10 +56,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const events = useMemo(caEvents, []);
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
-  const [stats, setStats] = useState(false);
-  const [failsOpen, setFailsOpen] = useState(false);
   const fails = useDispatchFails();
-  const [receipts, setReceipts] = useState(false);
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -258,18 +254,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(), loadList(), loadRuns(), account && loadQuota(account.id))}>
         <RefreshCw />
       </Button>
-      <Button size="sm" variant="ghost" onClick={() => setStats(true)}>
-        <ChartColumn />
-        {DISPATCH_STATS_TITLE}
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => setFailsOpen(true)}>
-        <UserX />
-        {DISPATCH_FAILS_TITLE}
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => setReceipts(true)}>
-        <BellRing />
-        {RECEIPT_STATS_TITLE}
-      </Button>
+      {/* 调度统计, 派活没接成, 回执监听: 插件在 space.action 挂的页头动作 (#1359) */}
+      <SpaceActions space={space} />
       <Button size="sm" variant="ghost" onClick={() => setManage("list")}>
         <Settings2 />
         {TXT_CA_MANAGE}
@@ -381,6 +367,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     );
 
   return (
+    <DispatchFailsShared.Provider value={fails}>
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
       {!(layout === "narrow" && account) && <PageHeader back={back} title={title} sub={current?.base} actions={actions} />}
       <div className="flex min-h-0 flex-1">{body}</div>
@@ -389,9 +376,6 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />
         </CaBoundary>
       )}
-      <DispatchStatsDialog open={stats} onClose={() => setStats(false)} />
-      <DispatchFailsDialog open={failsOpen} onClose={() => setFailsOpen(false)} s={fails} />
-      <ReceiptStatsDialog open={receipts} onClose={() => setReceipts(false)} />
       {!wide && (
         <KitOverlay open={info && Boolean(account)} onClose={() => setInfo(false)} kind="drawer" size="sm" title="账号信息" bodyClass="-mx-4">
           {infoPane}
@@ -410,6 +394,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         />
       )}
     </div>
+    </DispatchFailsShared.Provider>
   );
 }
 
@@ -417,4 +402,3 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
 const groupAskNote = (ask: { account?: CloudAccount; parent?: CloudAgentGroup }, groups: readonly CloudAgentGroup[]): string | undefined =>
   [ask.parent ? `建在 ${ca.groupPathName(groups, ask.parent.id)} 下` : "", ask.account ? `建好后把 ${ask.account.name || ask.account.email} 移进去` : ""].filter(Boolean).join(", ") || undefined;
 
-export const wholeCloudAgent = (s: SpaceWithState) => s.panels.flatMap((p) => p.items).some((it) => it.type === "cloud_agent");

@@ -49,7 +49,7 @@ function slotOn(c: ReqCtx, slot: SlotId): boolean {
   return since !== undefined && (ref.build === undefined || since <= ref.build);
 }
 
-async function one(c: ReqCtx, uid: string, slot: SlotId, m: SlotItem, ctx: Record<string, string>): Promise<SlotItem> {
+async function one(c: ReqCtx, uid: string, slot: SlotId, m: SlotItem & { view: string }, ctx: Record<string, string>): Promise<SlotItem> {
   try {
     if (!c.core.l2a.hasView(m.plugin, m.view)) return { ...m, error: "这次部署里没有这个界面" };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,7 +81,8 @@ async function getSlot(c: ReqCtx): Promise<Response> {
   const plugin = c.url.searchParams.get(QUERY_SLOT_PLUGIN);
   const only = c.url.searchParams.get(QUERY_SLOT_ONLY)?.split(",").filter(Boolean).slice(0, MAX_ONLY);
   const mounts = effective(c, uid, MOUNTS_POINT)
-    .filter((m) => m.slot === slot && m.client.level === "ok" && (!plugin || m.plugin === plugin) && (!only || only.includes(m.id)))
+    // 宿主原生页 (host) 没有界面可取, 由端上自己画
+    .filter((m) => m.slot === slot && m.view && m.client.level === "ok" && (!plugin || m.plugin === plugin) && (!only || only.includes(m.id)))
     .map((m) => ({ id: m.id, slot, view: m.view!, title: m.title ?? m.id, plugin: m.plugin, ...(m.icon ? { icon: m.icon } : {}), ...(m.summary ? { summary: m.summary } : {}), ...(m.order !== undefined ? { order: m.order } : {}) }))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id));
   // 同一个界面在一个插槽只给一项 (#218), 清单没过校验 (开发安装) 也不会列两次

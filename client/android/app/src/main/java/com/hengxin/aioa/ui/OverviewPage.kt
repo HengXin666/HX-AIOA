@@ -73,7 +73,7 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
         else EventSheet(ev, { detail = null }) { detail = null; chat.groups.openAt(ev.toMsg().groupKey(), ev.seq) }
     }
     // 网盘 (#154) 整页是文件列表, 自己管滚动
-    if (board == BOARD_DRIVE && com.hengxin.aioa.ui.drive.DriveGate.on == true) return com.hengxin.aioa.ui.drive.DrivePage(chat)
+    if (board == BOARD_DRIVE && rememberDriveOn()) return com.hengxin.aioa.ui.drive.DrivePage(chat)
     // 待办空间整页是看板 (#152): 看板自己管滚动, 不放进可滚动的卡片列
     if (picked != null && isTodoSpace(picked)) return Column(Modifier.fillMaxSize()) {
         if (!LocalShellBar.current) BoardChips(chat, spaces, board, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -99,7 +99,7 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
 
 @Composable
 private fun BoardChips(chat: ChatModel, spaces: List<com.hengxin.aioa.kit.Space>, board: String, modifier: Modifier = Modifier) {
-    val drive = if (com.hengxin.aioa.ui.drive.DriveGate.on == true) listOf(BOARD_DRIVE to "网盘") else emptyList()
+    val drive = if (rememberDriveOn()) listOf(BOARD_DRIVE to "网盘") else emptyList()
     val items = BOARDS + drive + spaces.map { it.id to it.title }
     KitChips(items, { board == it.first }, { it.second }, { chat.spaces.board = it.first }, modifier)
 }

@@ -9,7 +9,7 @@ import { searchMessages } from "../core/msg-search";
 import { useNavIcons } from "../core/home-tabs";
 import { runCommand, useContrib, type ContribItem } from "../core/plugin-ext";
 import { spaceIcon, useSpaces } from "../core/spaces";
-import { NAV } from "./shell/nav";
+import { NAV, useResNav } from "./shell/nav";
 import { NavIcon } from "./shell/NavIcon";
 import { KitAvatar } from "./kit";
 
@@ -23,6 +23,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
     [open, q, version],
   );
   const owner = useUser()?.role === "owner";
+  const resNav = useResNav();
   const icons = useNavIcons();
   const { list: spaces } = useSpaces();
   // 插件命令 (commands 扩展点): 没写 run 的是安卓手写页面的命令, Web 不列
@@ -40,7 +41,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   };
   const pages = NAV.flatMap((n) => [
     { key: n.area, label: n.label, to: link(n.area), id: n.id, icon: n.icon },
-    ...(n.subs ?? [])
+    ...(n.area === "res" ? resNav : (n.subs ?? []))
       .filter((s) => !s.owner || owner)
       .filter((s) => s.path.length > 0)
       .map((s) => ({ key: `${n.area}/${s.path.join("/")}`, label: `${n.label} · ${s.label}`, to: link(n.area, ...s.path), id: s.id, icon: s.icon })),

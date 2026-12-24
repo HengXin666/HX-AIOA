@@ -57,5 +57,5 @@ test("插槽 res.detail 登记了两端构建号; 清单把足迹挂在这里, �
   assert.equal(m?.view, FOOTPRINT_VIEW);
   const pm = manifest as unknown as PluginManifest;
   assert.deepEqual(missingCaps(pm, "android", 201), []);
-  assert.equal(manifest.engines.web, `>=${CLIENT_CAPS.web.slots["res.detail"]}`);
+  assert.equal(manifest.engines.web, `>=${Math.max(...manifest.contributes.mounts.map((x) => CLIENT_CAPS.web.slots[x.slot as keyof typeof CLIENT_CAPS.web.slots] ?? 0))}`, "Web 最低构建号 = 清单用到的插槽里最晚登记的");
 });

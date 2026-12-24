@@ -2,10 +2,11 @@ import {
   orderPanels,
   PANEL_SPAN,
   panelSizeOf,
+  type HostPageIn,
   type SpaceWithState,
 } from "@hx-aioa/protocol";
-import { LayoutGrid } from "lucide-react";
-import { useEffect, useState } from "react";
+import { LayoutGrid, Puzzle } from "lucide-react";
+import { useEffect, useState, type ComponentType } from "react";
 import { useVisible } from "../../app/hooks";
 import { link as hub } from "../../core/link";
 import { spaceData, spaceIcon } from "../../core/spaces";
@@ -14,7 +15,17 @@ import { KitBlock, KitQuiet } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
 import { ItemView, OWN_HEAD, seriesKey, type Source } from "./items";
 import { TodoSpace, wholeTodo } from "./TodoSpace";
-import { CloudAgentSpace, wholeCloudAgent } from "../cloudagent/CloudAgentSpace";
+import { CloudAgentSpace } from "../cloudagent/CloudAgentSpace";
+import { useSlotMounts, type MountItem } from "../../core/slots";
+import { spacePageOf } from "../../core/space-mounts";
+import { KitLoading, KitPage } from "../kit";
+import { PluginView } from "../pview/PluginView";
+import { SpaceActions } from "./SpaceActions";
+
+// 插件空间整页挂的宿主原生页 (#1359, 插槽 space.page): 漏登记 tsc 报错
+const SPACE_PAGE_VIEWS = {
+  "cloud-agent.space": CloudAgentSpace,
+} satisfies Record<HostPageIn<"space.page">, ComponentType<{ space: SpaceWithState }>>;
 
 const MIN_POLL_SEC = 60;
 const MS = 1000;
@@ -31,9 +42,25 @@ const SPAN_CLASS: Record<number, string> = {
 export function SpaceBoard({ space }: { space: SpaceWithState }) {
   // 整个空间只有一个待办组件 (点子待办插件, #170): 直接整页看板, 不套面板网格
   if (wholeTodo(space)) return <TodoSpace space={space} />;
-  // 云 Agent 网关插件 (#187): 手写整页, 不套面板网格
-  if (wholeCloudAgent(space)) return <CloudAgentSpace space={space} />;
-  return <Grid space={space} />;
+  return <PluginSpace space={space} />;
+}
+
+// 插件在 space.page 挂了整页 (云 Agent 网关 #187 是宿主原生页) 就整页画它, 否则面板网格; 挂载没取到前不先画网格
+function PluginSpace({ space }: { space: SpaceWithState }) {
+  const { items, ready } = useSlotMounts("space.page");
+  const m = spacePageOf(space.id, items);
+  if (!m) return ready ? <Grid space={space} /> : <KitLoading />;
+  return <WholePage space={space} m={m} />;
+}
+
+function WholePage({ space, m }: { space: SpaceWithState; m: MountItem }) {
+  const Host = m.host ? SPACE_PAGE_VIEWS[m.host as HostPageIn<"space.page">] : undefined;
+  if (Host) return <Host space={space} />;
+  return (
+    <KitPage title={m.title} sub={m.summary} icon={<NavIcon icon={m.icon ?? spaceIcon(space)} fallback={Puzzle} />}>
+      <PluginView plugin={m.plugin} view={m.view} bare opts={{ slot: "space.page" }} />
+    </KitPage>
+  );
 }
 
 function Grid({ space }: { space: SpaceWithState }) {
@@ -51,6 +78,7 @@ function Grid({ space }: { space: SpaceWithState }) {
           </span>
         }
         sub={space.origin ? `来自 ${space.origin}` : undefined}
+        actions={<SpaceActions space={space} />}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {panels.length === 0 ? (

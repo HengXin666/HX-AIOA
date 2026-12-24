@@ -42,11 +42,20 @@ function hasTodos(sql: SqlStorage): boolean {
   return tables.has("pdata") && sql.exec("SELECT 1 FROM pdata WHERE plugin = ? LIMIT 1", TODO_PLUGIN).toArray().length > 0;
 }
 
+// 内置插件迁移时的现有账号 (#1359); 子号 DO 没有账号目录, 取不到当没有
+function safeList(members?: () => string[]): string[] {
+  try {
+    return members?.() ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /** Hub 装配插件相关的三件: 安装记录, 内核 (带升级迁移种子), 插件数据。 */
-export function pluginParts(sql: SqlStorage, ownerId: () => string): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
+export function pluginParts(sql: SqlStorage, ownerId: () => string, members?: () => string[]): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
-  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => seedBuiltins(allow, ownerId(), Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql) }) || refreshBuiltins(allow, rows));
+  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => seedBuiltins(allow, ownerId(), Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) }) || refreshBuiltins(allow, rows));
   return { plugins, kernel, pdata: new PDataStore(sql, pdataAts()), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
 }
 

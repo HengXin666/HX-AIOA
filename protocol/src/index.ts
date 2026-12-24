@@ -79,6 +79,7 @@ export * from "./v1/plugin-view-lint";
 export * from "./v1/ui-kit";
 export * from "./v1/sender-look";
 export * from "./v1/ui-slots";
+export * from "./v1/host-pages";
 export * from "./v1/plugin-cloud-agent";
 export * from "./v1/plugin-cloud-agent-account";
 export * from "./v1/plugin-cloud-agent-media";

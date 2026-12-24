@@ -46,6 +46,10 @@ const val SLOT_OVERVIEW_CARD = "overview.card"
 const val SLOT_HOST_DETAIL = "host.detail"
 const val SLOT_REPO_DETAIL = "repo.detail"
 const val SLOT_RES_DETAIL = "res.detail"
+// 宿主原生页的插槽 (#1359, protocol HOST_PAGES): 资源子项, 插件空间整页, 插件空间页头动作
+const val SLOT_RES_NAV = "res.nav"
+const val SLOT_SPACE_PAGE = "space.page"
+const val SLOT_SPACE_ACTION = "space.action"
 // 插槽上下文键, 与 protocol SLOT_CTX_PATH / SLOT_CTX_HOST / SLOT_CTX_REPO 一致
 const val SLOT_CTX_PATH = "path"
 const val SLOT_CTX_HOST = "host"
@@ -72,6 +76,8 @@ data class SlotMount(
     val order: Int = 0,
     val seed: PluginView? = null,
     val error: String? = null,
+    // 宿主原生页 id (与 view 二选一, protocol HOST_PAGES)
+    val host: String? = null,
 )
 
 object SlotJson {
@@ -80,7 +86,7 @@ object SlotJson {
     private fun mount(m: JSONObject): SlotMount = SlotMount(
         m.optString("id"), m.optString("slot"), m.optString("plugin"), m.optString("view"), m.optString(K_TITLE).ifEmpty { m.optString("id") },
         m.str("icon"), m.str("summary"), m.optInt("order"),
-        m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"),
+        m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"), m.str("host"),
     )
 
     /** 批量接口 SlotReply 的 items (带界面); 服务端已排好序, 这里再按 order 稳定排一次。 */

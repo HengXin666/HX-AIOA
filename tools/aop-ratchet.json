@@ -293,6 +293,9 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/host-pages.ts": "ui.shell.nav",
+    "client/web/src/core/res-nav.ts": "ui.shell.nav",
+    "client/web/src/core/space-mounts.ts": "ui.space.page",
     "server/src/cloud-agent/bridge-runs.ts": "写死: #1360 桥接转发不记发送表后从 ctx_bridge 读出发送行同形状 (回调对发送, 忙碌, 回复, 回收, 发送列表), 只是读法搬家, 没有新判定或推送路由",
     "protocol/src/v1/dispatch-fail.ts": "dispatch.fail.classify",
     "server/src/ctx/dispatch-fail.ts": "dispatch.fail.classify",

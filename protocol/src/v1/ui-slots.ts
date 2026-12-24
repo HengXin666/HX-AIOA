@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import { HOST_PAGES, isHostPageId, type HostPageId } from "./host-pages";
 import { VIEW_NODE_TYPES, type PluginView, type ViewNode, type ViewNodeType, type ViewTreeNode } from "./plugin-view";
 
 // 插件界面插槽 (#214): 宿主登记位置与外框, 插件在清单 contributes.mounts 里声明 "在插槽 X 挂我的界面 Y";
@@ -21,8 +22,8 @@ export const pluginViewDiagPath = (plugin: string) => `${API_V1}/plugin-view-dia
 export type ViewDiagEntry = { view: string; at: number; errors: string[]; lint: string[] };
 export type ViewDiag = { plugin: string; items: ViewDiagEntry[] };
 
-// 外框: page = 页头 (标题, 说明, 动作, 特色背景) + 内容; block = 区块卡片; fold = 折叠段 (一行标题 + 摘要)
-export const SLOT_FRAMES = ["page", "block", "fold"] as const;
+// 外框: page = 页头 (标题, 说明, 动作, 特色背景) + 内容; block = 区块卡片; fold = 折叠段 (一行标题 + 摘要); dialog = 页头按钮 + 弹窗
+export const SLOT_FRAMES = ["page", "block", "fold", "dialog"] as const;
 export type SlotFrame = (typeof SLOT_FRAMES)[number];
 
 export type SlotDef = {
@@ -46,6 +47,8 @@ export type SlotDef = {
 const CARD_NODES: readonly ViewNodeType[] = ["stats", "list", "banner", "empty", "kv", "progress", "bars", "heat"];
 const OVERVIEW_MIN_POLL_S = 60;
 const PAGE_LIMIT = 3;
+const RES_NAV_LIMIT = 4;
+const ACTION_LIMIT = 4;
 const CARD_LIMIT = 2;
 const CARD_ROWS = 5;
 const RES_ROWS = 40;
@@ -67,6 +70,12 @@ export const SLOTS = {
   // 仓库详情里一段 (#1291), ctx 给仓库全名 owner/name; Web 与安卓的 GitHub 仓库页都画; 整栏宽, 另收标签页与折叠段 (#1300)
   // 资源页里一段 (#1196): 资源站的一页 (如 GitHub 页) 整栏宽, 宿主只画这个资源对应插件的挂载 (按插件过滤), 不带 ctx; 收标签页与折叠段, 列表可以长些
   "res.detail": { title: "资源页详情", frame: "block", shown: true, limit: CARD_LIMIT, nodes: [...CARD_NODES, "tabs", "section", "link"], maxRows: RES_ROWS },
+  // 资源下一项 (#1359): Web 侧栏 资源 的子项与资源页分栏, 安卓资源站的段; 宿主原生页写 host (HOST_PAGES), 路由与只给主人由宿主定
+  "res.nav": { title: "资源子项", frame: "page", shown: true, limit: RES_NAV_LIMIT },
+  // 插件空间整页 (#1359): 插件自己的空间 (widgets:<插件>) 不套面板网格, 整页换成这个挂载
+  "space.page": { title: "插件空间整页", frame: "page", shown: true, limit: 1 },
+  // 插件空间页头动作 (#1359): 页头一个按钮, 点了开弹窗
+  "space.action": { title: "插件空间页头动作", frame: "dialog", shown: true, limit: ACTION_LIMIT },
   "repo.detail": { title: "仓库详情", frame: "block", shown: true, limit: 1, nodes: [...CARD_NODES, "tabs", "section"], maxRows: CARD_ROWS, ctx: [SLOT_CTX_REPO] },
 } as const satisfies Record<string, SlotDef>;
 export type SlotId = keyof typeof SLOTS;
@@ -74,11 +83,8 @@ export const SLOT_IDS = Object.keys(SLOTS) as SlotId[];
 export const isSlotId = (v: unknown): v is SlotId => typeof v === "string" && Object.hasOwn(SLOTS, v);
 export const slotDef = (s: SlotId): SlotDef => SLOTS[s];
 
-/** 清单里的一项挂载: 在插槽 slot 放本插件 views 里的界面 view; 标题与图标给宿主外框用。 */
-export type MountDecl = { id: string; slot: SlotId; view: string; title: string; icon?: string; summary?: string; order?: number; nav?: MountNav };
-/** 资源页入口 (#1354): 只给 res.detail 挂载; 宿主在侧栏 资源 下列一项, 点开宿主那页 (#/res/<seg>), 插件停用入口就消失。 */
-export type MountNav = { seg: string; label: string; icon?: string };
-export const NAV_SLOT: SlotId = "res.detail";
+/** 清单里的一项挂载: 在插槽 slot 放本插件 views 里的界面 view, 或宿主原生页 host (二选一); 标题与图标给宿主外框用。 */
+export type MountDecl = { id: string; slot: SlotId; view?: string; host?: HostPageId; title: string; icon?: string; summary?: string; order?: number };
 /** 批量接口的一项: 挂载 + 它的界面 (取界面失败时给 error, 不让一个插件挡住整个插槽)。 */
 export type SlotItem = MountDecl & { plugin: string; view$?: PluginView; error?: string };
 export type SlotReply = { slot: SlotId; items: SlotItem[] };
@@ -98,13 +104,13 @@ export function mountsError(id: string, mounts: unknown, views: ReadonlySet<stri
     if (!isObj(m) || typeof m.id !== "string") return "mounts 的每项都要有 id";
     const at = `mounts/${m.id}`;
     if (!isSlotId(m.slot)) return `${at}: 没有插槽 ${String(m.slot)}, 可用: ${SLOT_IDS.join(", ")}`;
-    if (typeof m.view !== "string" || !views.has(m.view)) return `${at}: view 要写本插件 contributes.views 里的 id`;
+    const e = targetError(m);
+    if (e) return `${at}: ${e}`;
+    if (m.view !== undefined && !views.has(m.view as string)) return `${at}: view 要写本插件 contributes.views 里的 id`;
     if (typeof m.title !== "string" || !m.title.trim() || m.title.length > MAX_TITLE) return `${at}: title 是 1 到 ${MAX_TITLE} 字`;
     if (m.summary !== undefined && !(typeof m.summary === "string" && m.summary.length <= MAX_SUMMARY)) return `${at}: summary 至多 ${MAX_SUMMARY} 字`;
     if (m.icon !== undefined && !(typeof m.icon === "string" && isIcon(m.icon))) return `${at}: icon 只能用图标目录 UI_ICONS 里的名字`;
     if (m.order !== undefined && !(Number.isInteger(m.order) && Math.abs(m.order as number) <= MAX_ORDER)) return `${at}: order 是 -${MAX_ORDER} 到 ${MAX_ORDER} 的整数`;
-    const navErr = m.nav === undefined ? null : navError(m.slot, m.nav, isIcon);
-    if (navErr) return `${at}: ${navErr}`;
     const n = (per.get(m.slot) ?? 0) + 1;
     per.set(m.slot, n);
     if (n > SLOTS[m.slot].limit) return `${at}: 插槽 ${m.slot} 每个插件最多挂 ${SLOTS[m.slot].limit} 个`;
@@ -112,14 +118,14 @@ export function mountsError(id: string, mounts: unknown, views: ReadonlySet<stri
   return id ? null : "缺插件 id";
 }
 
-const NAV_SEG = /^[a-z][a-z0-9-]{0,15}$/;
-function navError(slot: SlotId, nav: unknown, isIcon: (s: string) => boolean): string | null {
-  if (slot !== NAV_SLOT) return `nav 只能写在 ${NAV_SLOT} 挂载上`;
-  if (!isObj(nav)) return "nav 要是对象";
-  if (typeof nav.seg !== "string" || !NAV_SEG.test(nav.seg)) return "nav.seg 是 1 到 16 位小写字母, 数字或 -";
-  if (typeof nav.label !== "string" || !nav.label.trim() || nav.label.length > MAX_TITLE) return `nav.label 是 1 到 ${MAX_TITLE} 字`;
-  if (nav.icon !== undefined && !(typeof nav.icon === "string" && isIcon(nav.icon))) return "nav.icon 只能用图标目录 UI_ICONS 里的名字";
-  return null;
+// view 与 host 恰好一个; host 要在登记表里, 插槽对得上, 不是宿主自己的 core 条目
+function targetError(m: Record<string, unknown>): string | null {
+  if ((m.view === undefined) === (m.host === undefined)) return "view 与 host 要写且只写一个";
+  if (m.view !== undefined) return typeof m.view === "string" ? null : "view 要写本插件 contributes.views 里的 id";
+  if (!isHostPageId(m.host)) return `没有宿主原生页 ${String(m.host)}, 可用: ${Object.keys(HOST_PAGES).join(", ")}`;
+  const def = HOST_PAGES[m.host];
+  if (def.slot !== m.slot) return `宿主原生页 ${m.host} 只能挂在插槽 ${def.slot}`;
+  return "core" in def ? `${m.host} 是宿主自己的条目, 插件不能声明` : null;
 }
 
 function walk(nodes: readonly ViewNode[], fn: (n: ViewNode) => void): void {
