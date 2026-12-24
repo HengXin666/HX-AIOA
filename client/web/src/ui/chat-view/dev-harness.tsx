@@ -219,26 +219,16 @@ if (CONV !== null) {
 // &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (#861: Grok 网关连通是待命, Hark 网关被拦是离线并写原因) (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
 const MENTION = Q.has("mention");
-// &at (#1295): 打开后在输入框里打一个 "@", 截不输前缀时的完整 @ 名单
-if (Q.has("at")) {
-  setTimeout(() => {
-    const el = document.querySelector<HTMLTextAreaElement>("textarea");
-    if (!el) return;
-    el.focus();
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(el, "@");
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  }, 1200);
-}
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
   { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", face: { product: "grok" }, product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET, reach: { ok: true, at: NOW } },
   { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" }, reach: { ok: false, at: NOW, reason: "出口被上游拦了 (403)" } },
   { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
   { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
-  // #1295: 第 7 个收 @ 的 Agent, 以前每段只出 6 个时要输前缀才露出来
-  { id: "ctx:ctx_neko", name: "NeKo-PM", label: "NeKo-PM", kind: "local", face: {}, issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite" },
   { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
 ];
+// #1295: 排在第 7 个的收 @ Agent, 以前每段只出 6 个时要输前缀才露出来
+const NEKO: CtxChatBot = { id: "ctx:ctx_neko", name: "NeKo-PM", label: "NeKo-PM", kind: "local", face: {}, issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite" };
 // &work (#779): 两个外接 Agent 带服务端给的进度卡: 小明的助手在做 (在线状态里也在干活, 有 PR), 小红的 Codex 卡住等你看 (不在在线状态里, 靠卡进胶囊)
 const WORK_CARDS: Record<string, CtxChatBot["card"]> = {
   [MOCK_BOTS[0]!.id]: { issue: 779, title: "胶囊与右栏显示 Agent 在做的活", url: "https://github.com/HengXin666/HX-AIOA/issues/779", agent: MOCK_BOTS[0]!.name, state: "working", origin: "group", step: { done: 3, total: 5, title: "两端渲染" }, ckpt: { phase: "impl", text: "胶囊弹层接上进度条", at: NOW - 2 * MIN }, pr: { number: 780, url: "https://github.com/HengXin666/HX-AIOA/pull/780" }, at: NOW - 2 * MIN },
@@ -253,7 +243,7 @@ const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
 const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
 // &global (#1064): 左边画侧栏左下角的全局 "N 个 Agent 工作中" 入口, 在线状态里的 Agent 带工作状态, 对照输入框左上胶囊
 const GLOBAL = Q.has("global");
-const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
+const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!, NEKO] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
