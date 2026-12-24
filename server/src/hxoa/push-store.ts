@@ -4,8 +4,9 @@ import type { HxoaAuditEvent, HxoaPushState, HxoaTokenEvent, HxoaTokenEventKind 
 // ov: 1 = 这次登记已把总览公钥交给 hxoad (#1115 P2)
 export type PushRow = { conn: string; u: string; secret: string; url: string; state: HxoaPushState; tried: number; error: string; ov?: number };
 type AuditRow = { id: number; at: number; got: number; event: string; tok: string; label: string; ws: string; ws_name: string; ip: string };
-// 每条接入留最近这么多条令牌事件
+// 每条接入留最近这么多条令牌事件; 截断摊薄成平均每 AUDIT_TRIM 条一次 (随机, 不按全局 id 取模: 几条接入交替写时取模会让某条永远轮不到), 平均多留这么多条 (#1174)
 export const AUDIT_KEEP = 500;
+export const AUDIT_TRIM = 50;
 
 /** 推送登记与令牌事件审计 (#612 P10), 和 hxoa 接入同一个库; 心跳与在线不落库 (AGENTS.md 第 6 节), 在 PushLive 里。 */
 export class PushStore {
@@ -14,6 +15,8 @@ export class PushStore {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS hxoa_push_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, conn TEXT NOT NULL, u TEXT NOT NULL, at INTEGER NOT NULL, got INTEGER NOT NULL, event TEXT NOT NULL, tok TEXT NOT NULL, label TEXT NOT NULL, ws TEXT NOT NULL, ws_name TEXT NOT NULL, ip TEXT NOT NULL, UNIQUE (conn, at, event, tok))",
     );
+    // 截断与分页都按 (conn, id) 走, 不再把这条接入的事件全读出来排序 (#1174)
+    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_push_audit_conn ON hxoa_push_audit (conn, id)");
     if (!sql.exec("SELECT 1 FROM pragma_table_info('hxoa_push') WHERE name = 'ov'").toArray().length) sql.exec("ALTER TABLE hxoa_push ADD COLUMN ov INTEGER NOT NULL DEFAULT 0");
   }
 
@@ -54,12 +57,12 @@ export class PushStore {
   /** 记一条令牌事件; 同一条 (重放或 hxoad 重发) 返回 false 不再记。 */
   audit(conn: string, u: string, e: HxoaTokenEvent, got: number): boolean {
     const t = e.token;
-    const n = this.sql.exec(
-      "INSERT INTO hxoa_push_audit (conn, u, at, got, event, tok, label, ws, ws_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+    const row = this.sql.exec<{ id: number }>(
+      "INSERT INTO hxoa_push_audit (conn, u, at, got, event, tok, label, ws, ws_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id",
       conn, u, e.at, got, e.event, t.id, t.label, e.workspace?.id ?? t.workspace, e.workspace?.name ?? "", t.lastIp ?? "",
-    ).rowsWritten;
-    if (!n) return false;
-    this.sql.exec("DELETE FROM hxoa_push_audit WHERE conn = ? AND id <= (SELECT id FROM hxoa_push_audit WHERE conn = ? ORDER BY id DESC LIMIT 1 OFFSET ?)", conn, conn, AUDIT_KEEP);
+    ).toArray()[0];
+    if (!row) return false;
+    if (Math.random() * AUDIT_TRIM < 1) this.sql.exec("DELETE FROM hxoa_push_audit WHERE conn = ? AND id <= (SELECT id FROM hxoa_push_audit WHERE conn = ? ORDER BY id DESC LIMIT 1 OFFSET ?)", conn, conn, AUDIT_KEEP);
     return true;
   }
 
