@@ -159,3 +159,11 @@ test("市场: 索引的端字段带到列表 (脏数据丢掉), 拉清单跑同�
   assert.equal(clientLevel(b, "web", 1).level, "unsupported", "没写端字段按安卓");
   await assert.rejects(market.manifest("hengxin666.c"), /有界面贡献/);
 });
+
+test("只挂宿主原生页的 mounts 不算插槽需求, 旧端照常 (#1359)", () => {
+  const m = { id: "hengxin666.hosts", contributes: { mounts: [{ id: "hengxin666.hosts.hosts", slot: "res.nav", host: "res.hosts", title: "主机" }] } } as never;
+  assert.deepEqual(P.uiNeeds(m, "web").filter((n: { kind: string }) => n.kind === "slot"), []);
+  assert.deepEqual(missingCaps(m, "web", 1).filter((n) => n.kind === "slot"), [], "插槽登记前的构建号也不缺");
+  const v = { id: "x.p", contributes: { mounts: [{ id: "x.p.page", slot: "app.page", view: "x.p.v", title: "页" }] } } as never;
+  assert.ok(missingCaps(v, "web", 1).some((n) => n.kind === "slot" && n.name === "app.page"), "挂 view 的照样算");
+});

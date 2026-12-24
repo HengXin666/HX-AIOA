@@ -29,7 +29,7 @@
   "engines": {
     "aioa": "^2",
     "android": ">=201",
-    "web": ">=700"
+    "web": ">=682"
   },
   "clients": [
     "android",

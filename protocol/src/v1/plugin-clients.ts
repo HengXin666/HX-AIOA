@@ -90,8 +90,8 @@ export function uiNeeds(m: Pick<PluginManifest, "space" | "contributes" | "permi
       if (!out.some((n) => n.kind === "space")) out.push({ kind: "space", name: "space" });
       for (const t of new Set(panels.flatMap((x) => x.items.map((it) => it.type)))) if (!out.some((n) => n.kind === "item" && n.name === t)) out.push({ kind: "item", name: t });
     }
-    // 插槽挂载 (#214): 每个用到的插槽各算一项, 按能力表的 slots 判断
-    if (p === "mounts") for (const s of new Set(shown.map((c) => String(c.slot)))) out.push({ kind: "slot", name: s });
+    // 插槽挂载 (#214): 每个用到的插槽各算一项, 按能力表的 slots 判断; 挂 host 的跳过: 宿主原生页旧端本来写死着, 不算界面需求 (#1359)
+    if (p === "mounts") for (const s of new Set(shown.filter((c) => c.host === undefined).map((c) => String(c.slot)))) out.push({ kind: "slot", name: s });
     if (isExtPoint(p) && CLIENT_POINTS.includes(p) && shown.some((c) => !(p === "widgets" && c.panel))) out.push({ kind: "point", name: p });
   }
   for (const p of m.permissions ?? []) if (CLIENT_PERMS.includes(p)) out.push({ kind: "perm", name: p });

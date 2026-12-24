@@ -25,7 +25,7 @@
   },
   "engines": {
     "aioa": "^2",
-    "android": ">=1150",
+    "android": ">=1146",
     "web": ">=700"
   },
   "clients": [
@@ -34,7 +34,7 @@
   ],
   "builtWith": {
     "android": 1146,
-    "web": 694
+    "web": 700
   },
   "contributes": {
     "mounts": [
