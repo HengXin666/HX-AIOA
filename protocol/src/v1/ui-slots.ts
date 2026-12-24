@@ -41,7 +41,7 @@ export type SlotDef = {
   minPoll?: number;
 };
 
-const CARD_NODES: readonly ViewNodeType[] = ["stats", "list", "banner", "empty", "kv", "progress"];
+const CARD_NODES: readonly ViewNodeType[] = ["stats", "list", "banner", "empty", "kv", "progress", "bars"];
 const OVERVIEW_MIN_POLL_S = 60;
 const PAGE_LIMIT = 3;
 const CARD_LIMIT = 2;

@@ -16,6 +16,7 @@ import com.hengxin.aioa.kit.PvOption
 import com.hengxin.aioa.kit.PvPlan
 import com.hengxin.aioa.kit.PvPoster
 import com.hengxin.aioa.kit.PvGridCell
+import com.hengxin.aioa.kit.PvBarSeries
 import com.hengxin.aioa.kit.PvPosterProgress
 import com.hengxin.aioa.kit.PvRailItem
 import com.hengxin.aioa.kit.PvRow
@@ -162,7 +163,17 @@ object PvJson {
             action(o.optJSONObject("check")), action(o.optJSONObject("open")), action(o.optJSONObject("link")), action(o.optJSONObject("unlink")),
             rings(o.optJSONArray(K_ITEMS)),
         )
+        // 1.9 (#1259): 柱状图
+        "bars" -> PvNode.Bars(
+            strings(o.optJSONArray("labels")), o.optJSONArray("series").map(::barSeries), o.str(K_TITLE), o.str(K_VALUE), o.str(K_NOTE),
+            if (o.has("avg")) o.optDouble("avg").toFloat() else null, if (o.has("focus")) o.optInt("focus") else null, o.str(K_EMPTY),
+        )
         else -> null
+    }
+
+    private fun barSeries(o: JSONObject): PvBarSeries {
+        val v = o.optJSONArray("values")
+        return PvBarSeries(o.optString(K_LABEL), if (v == null) emptyList() else (0 until v.length()).map { v.optDouble(it).toFloat() }, o.str(K_TONE))
     }
 
     /** 动作请求体: { call, args, form }。 */

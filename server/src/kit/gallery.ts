@@ -151,6 +151,18 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
       { title: "正片 13 集", note: "看过 9 · 1 集待写回" },
     ),
   ],
+  KitBars: () => {
+    const days = Array.from({ length: 14 }, (_, i) => `12-${String(11 + i).padStart(2, "0")}`);
+    const commits = [3, 5, 0, 8, 12, 6, 4, 0, 14, 7, 11, 5, 13, 6];
+    return [
+      ui.bars(days, [{ label: "提交", values: commits }], { title: "提交", value: "94 次", avg: 6.7, note: "最多 12-19 · 14 次" }),
+      ui.bars(days, [
+        { label: "合入", values: [1, 0, 0, 2, 1, 0, 1, 0, 3, 1, 2, 0, 2, 1], tone: "success" },
+        { label: "新开", values: [1, 1, 0, 1, 2, 1, 0, 0, 2, 1, 1, 1, 2, 0], tone: "primary" },
+        { label: "关闭", values: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0], tone: "danger" },
+      ], { title: "PR", value: "14 合入" }),
+    ];
+  },
   KitFlow: () => [
     ui.flow(
       [

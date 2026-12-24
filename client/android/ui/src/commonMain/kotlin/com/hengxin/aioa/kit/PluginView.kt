@@ -64,6 +64,8 @@ data class PvRailItem(val id: String, val time: PvTime, val text: String, val la
 data class PvAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: String? = null, val time: PvTime? = null, val action: PvAction? = null, val target: String? = null)
 // 1.4 (#909): 一张海报; progress.n 为 null 是不知道总数
 /** 1.5 (#942) 格子的一格: label 短标签, on 高亮, tone 色点, dim 变淡, note 读屏说明。 */
+/** 1.9 (#1259) 柱状图的一个系列: values 与横轴标签一一对应。 */
+data class PvBarSeries(val label: String, val values: List<Float>, val tone: String? = null)
 data class PvGridCell(val id: String, val label: String, val on: Boolean = false, val tone: String? = null, val dim: Boolean = false, val note: String? = null, val action: PvAction? = null)
 data class PvPosterProgress(val i: Int, val n: Int? = null, val label: String? = null)
 data class PvPoster(val id: String, val title: String, val cover: String? = null, val sub: String? = null, val badge: PvBadge? = null, val progress: PvPosterProgress? = null, val dim: Boolean = false, val action: PvAction? = null, val quick: PvAction? = null)
@@ -107,6 +109,8 @@ sealed interface PvNode {
     // 1.4 (#909): 海报墙
     data class Posters(val items: List<PvPoster>, val empty: String? = null) : PvNode
     data class Grid(val items: List<PvGridCell>, val title: String? = null, val note: String? = null, val empty: String? = null) : PvNode
+    // 1.9 (#1259): 柱状图, focus 为 null 时高亮最后一格
+    data class Bars(val labels: List<String>, val series: List<PvBarSeries>, val title: String? = null, val value: String? = null, val note: String? = null, val avg: Float? = null, val focus: Int? = null, val empty: String? = null) : PvNode
     // 1.7 (#1104): 依赖流, 事项形状同 KitFlow 的 FlowItem (协议 ViewFlowItem)
     data class Flow(
         val items: List<FlowItem>,

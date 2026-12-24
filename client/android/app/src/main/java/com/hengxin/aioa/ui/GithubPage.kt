@@ -63,9 +63,9 @@ fun GithubPage(state: GithubState, views: PluginViews, onBack: () -> Unit, openR
                     metaOf("${state.repos.size} 个仓库", "开放 ${state.openPrs} $LABEL_PR", "${state.openIssues} $LABEL_ISSUE"),
                 )
             }
-            // 未合入分支等 GitHub 接入插件的卡片 (#1248): 服务端界面挂 overview.card, 这里画本插件的挂载
+            // 未合入分支, 每日柱状图等 GitHub 接入插件的卡片 (#1248 #1259): 服务端界面挂 overview.card, 这里画本插件的挂载
             PluginSlotBlocks(SLOT_OVERVIEW_CARD, views, plugin = Constants.GITHUB_PLUGIN)
-            TrendCard(state)
+            FootprintSection(state)
             TodayCard(state.mine)
             GhHead("仓库", if (state.repos.isNotEmpty()) "${state.repos.size} 个" else "") { Chip("选择仓库", false, onPick) }
             when {

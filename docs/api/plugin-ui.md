@@ -47,6 +47,7 @@
 | `KitDigest` | `digest` | 自上次查看以来 (#612): 一条横排, 几个计数 (有数才着色), 来自谁, 右侧 "全部标为已看"; 没有变化时一句话 | 拿 stats 一排大数字表达增量; 每张卡各放一个已看按钮 |
 | `KitPoster` | `posters` | 媒体海报墙 (#909): 番剧, 书籍, 游戏, 搜索结果通用; 一张是 2:3 封面 (取不到画占位, 不塌版), 左上角标 (今日更新, 已完结), 标题两行截断, 次行 (评分, 放送日), 底部 "看到 i/n" + 细进度条, 点整张执行动作; quick 给了在卡片最下面常显一个全宽快捷按钮 (如看完下一集, #1069); 多张排成网格, 列数随宽度自适应, 窄屏至少 3 列 | 用 image + list 拼海报; 封面里叠文字代替标题; 每张卡放一排按钮 (只许一个 quick); 写死某种媒体的字段 |
 | `KitCellGrid` | `grid` | 格子 (#942): 集数, 章节, 签到日; 一格一个短标签 (最多 4 字), 看过高亮 (主色填满), 待写回右上角色点, 未放送变淡, 点一格执行动作; 格子等宽按宽度排满, 手机一排约 6 到 7 格 | 用 actions 一排按钮代替; 用 chips 只显示不能点; 格子里放长文字或图标 |
+| `KitBars` | `bars` | 柱状图 (#1259): 每天 / 每周的次数; 一个系列时高亮一格 (默认最后一格, 如今天) 别的变淡, 可带均值虚线; 多个系列 (至多 4 个) 堆叠带图例; 图上一行标题与合计, 图下一行说明; 横轴只标头, 中, 尾 | 用 stats 一排数字或 table 冒充走势; 页面自己拼 svg / recharts / Canvas 画柱; 用柱状图画比例 (用 progress) |
 | `KitFlow` | `flow` | 依赖流 (#1104, 照 NextTodo): 事项加前置; 列表看法左侧轨道画依赖 (可做主色实线圈, 等待中轨道色虚线圈, 已完成主色实心对勾, 从可做出发的线主色), 列数超上限不画线; 关系图看法分层画布 (可做主色容器填充, 等待中白底描边, 已完成灰底划掉), 网点背景随平移缩放, 选中亮前后链其余变淡, 点 连线 依次点前置与后续加依赖, 连出环当场拒绝并列出环, 点连线确认后删除; 顶部 列表 | 关系图 分段 | 用 list 加文字 "等 2 项" 冒充依赖; 页面自己拼 svg 画关系; 颜色做装饰 (颜色只表示可做, 逾期, 今天到期) |
 | `KitActions` | `actions` | 一排按钮, 主次与危险由 tone 定, 危险操作带确认 | 每行都放一排按钮 |
 | `KitConfirm` | 宿主外框 | 二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 "动词 对象?", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红 | window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 "确定"; 可撤销的操作弹确认 |
@@ -146,9 +147,9 @@ export default defineServerPlugin({
 | --- | --- | --- | --- | --- | --- | --- |
 | `space.panel` | 插件空间面板 | block | 是 | 64 | 全部 | - |
 | `app.page` | 独立页面 | page | 是 | 3 | 全部 | ctx: path |
-| `overview.card` | 总览卡片 | block | 用户添加后 | 2 | stats list banner empty kv progress | 至多 5 行, 刷新不快于 60 秒 |
+| `overview.card` | 总览卡片 | block | 用户添加后 | 2 | stats list banner empty kv progress bars | 至多 5 行, 刷新不快于 60 秒 |
 | `plugin.detail` | 插件详情状态段 | fold | 是 | 1 | 全部 | - |
-| `host.detail` | 主机详情 | block | 是 | 1 | stats list banner empty kv progress | 至多 5 行, ctx: host |
+| `host.detail` | 主机详情 | block | 是 | 1 | stats list banner empty kv progress bars | 至多 5 行, ctx: host |
 
 清单写法如下。
 
