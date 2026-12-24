@@ -1,5 +1,5 @@
 import { topicCardKey, topicEndKey, type Envelope, type Topic } from "@hx-aioa/protocol";
-import { anchorAt, anchorStep, editValueText, linkKindOf, linkLabel, mentionsAgent, pickFrom, picked, streamPos, takenSeqs, titleFrom, topicEditLine, topicFace, topicFilter, topicKind, topicStream, withRepo } from "./topic-model";
+import { anchorAt, anchorStep, streamPage, editValueText, linkKindOf, linkLabel, mentionsAgent, pickFrom, picked, streamPos, takenSeqs, titleFrom, topicEditLine, topicFace, topicFilter, topicKind, topicStream, withRepo } from "./topic-model";
 
 // 议题 (#832): 群流排法, 卡上文案, 开成议题的起点与勾选
 const same = (a: unknown, b: unknown, what: string) => {
@@ -75,4 +75,13 @@ same(topicEditLine({ id: 1, topic: 3, by: "ctx:k1", name: "小明的助手", at:
 same(topicEditLine({ id: 2, topic: 3, by: "u1", name: "HX", at: 0, field: "now", before: "已定位", after: null, reverted: 1 }), "HX 回退了议题卡: 现在", "回退一行");
 same(editValueText("status", "done"), "已结", "状态写中文");
 same(editValueText("now", null), "无", "空写无");
+
+// 群流翻页 (#16995): 议题多的群, 一页 50 条里只有几条在群流; 还有没有更早的看原始条数, 游标按原始最早一条
+const raw = Array.from({ length: 50 }, (_, i) => msg(200 + i, i % 10 ? { topic: 7 } as Partial<Msg> : {}));
+const pg = streamPage(raw, 50, () => true);
+same([pg.shown.length, pg.more, pg.cursor], [5, true, 200], "满页但只剩 5 条在群流: 还有更早的, 下一页从原始最早一条往前");
+const allTopic = streamPage(raw.filter((m) => m.topic !== undefined).concat(raw.slice(0, 5).map((m) => ({ ...m, topic: 7 }))), 50, () => true);
+same([allTopic.shown.length, allTopic.more, allTopic.cursor], [0, true, 201], "整页都是议题内消息: 没有可显示的也不算到头");
+same(streamPage(raw.slice(0, 12), 50, () => true).more, false, "不满一页才是到头");
+same(streamPage(raw, 50, (m) => m.seq !== 200).shown.map((m) => m.seq), [210, 220, 230, 240], "本机删掉的照样滤掉, 不影响到没到头");
 console.log("topic-model.check: 通过");

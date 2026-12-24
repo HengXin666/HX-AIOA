@@ -20,6 +20,8 @@ export const RECONNECT_MAX_MS = 30_000;
 // 访问令牌提前这么久换新, 避免请求途中过期
 export const REFRESH_EARLY_MS = 60_000;
 export const PAGE_SIZE = 50;
+// 往前翻时整页都是议题内消息就接着取, 一次最多取这么多页 (#16995)
+export const OLDER_SKIP_PAGES = 20;
 export const RECENT_SIZE = 300;
 
 export const MEMO_GROUP = "备忘";
