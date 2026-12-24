@@ -1,0 +1,78 @@
+import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
+import { senderUid } from "../bots";
+import type { Core } from "../core";
+import { legacyText } from "../legacy";
+import { groupOf } from "../store";
+import { grantMode, mentionStatus } from "./grant-points";
+import { botName, mentionAllowed } from "./mention";
+import { BRIDGE_KEEP_MS, type CtxStore } from "./store";
+import { topicReach } from "./topic-scope";
+import { CtxReader } from "./view";
+
+/** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
+export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
+  const g = store.grant(x.id);
+  const name = g ? await botName(core, g, x.channel) : endedName(core, x.id, x.channel, x.seq);
+  const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: ctxMention(x.id), name, state, ...(reason ? { reason } : {}) });
+  const ev = core.store.bySeq(x.seq);
+  if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
+  if (!g.joined) return out("failed", MENTION_REASON.pending);
+  if ((await grantMode(core, g)).mode === "readonly") return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
+  if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
+  // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
+  const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
+  if (!ev.deleted && rd.topicsOnly && !rd.msg(ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", MENTION_REASON.topic);
+  if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
+  if (g.target) {
+    const b = store.bridgeOf(g.id, x.seq);
+    // 转发记录一周后清掉 (#1043): 更早的 @ 回合早已结束, 不再当转发中
+    if (!b && ev.ts < Date.now() - BRIDGE_KEEP_MS) return out("delivered");
+    if (b?.state === "forwarded" && !ctxBridgeTurnOpen(b, Date.now())) return out("failed", MENTION_REASON.timeout);
+    if (b?.state === "queued") return out("forwarded", b.live ? `${b.live}, ${MENTION_REASON.queued}` : MENTION_REASON.queued);
+    // 盯梢中首段已发回, 就是已回复
+    const st = b?.state === "watching" ? "replied" : b?.state;
+    return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, st === "forwarded" && b!.done ? MENTION_REASON.still : MENTION_REASON[st]);
+  }
+  const cause = store.causeOf(g.id, x.channel);
+  return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);
+}
+
+// 同一条 @ 同一个 Agent 的推送排队算, 免得后算完的旧状态盖住新的
+const chains = new Map<string, Promise<void>>();
+
+/**
+ * @ 投递状态变了 (#1169, 切点 agent.mention.status): 按切点算出这一条, 只推给发消息的人 (mention_status 帧), 两端不再定时问;
+ * id 同 GET 读接口 (外接令牌 id 或 agent:<keyId>); 发消息的人没有前台连接就不算; "做 #N" 派活看进度卡, 不推。
+ */
+export function pushMention(core: Core, id: string, channel: string, seq: number): Promise<void> {
+  const key = `${id}\n${channel}\n${seq}`;
+  const run = (chains.get(key) ?? Promise.resolve()).then(() => sendMention(core, id, channel, seq)).catch((e: unknown) => console.warn("推 @ 投递状态失败:", e));
+  chains.set(key, run);
+  void run.then(() => chains.get(key) === run && chains.delete(key));
+  return run;
+}
+
+async function sendMention(core: Core, id: string, channel: string, seq: number): Promise<void> {
+  const ev = core.store.bySeq(seq);
+  const tag = id.startsWith(MENTION_AGENT_PREFIX) ? id : ctxMention(id);
+  if (!ev || groupOf(ev) !== channel || !(ev.mentions ?? []).includes(tag) || parseDispatch(legacyText(ev))) return;
+  const uid = senderUid(core, ev);
+  const owner = core.users.ownerId();
+  if (!uid || !core.sockets.onlineUids(owner).has(uid)) return;
+  const item = await mentionStatus(core, { id, channel, seq, by: uid });
+  core.sockets.toUser(uid, owner, { t: MENTION_STATUS_FRAME, channel, seq, item } satisfies MentionStatusFrame);
+}
+
+// 令牌结束后 @ 投递状态行的名字 (#671): 令牌记录已删, 从本群这个 Agent 留下的发言 (报到 "已接入", 回帖) 的来源名取; 先看最新一段, 再看这条 @ 之前一段; 取不到给空, 两端显示 "已结束的 Agent" (协议 mentionName)
+const ENDED_NAME_SCAN = 300;
+function endedName(core: Core, id: string, channel: string, seq: number): string {
+  const src = ctxSourceId(id);
+  for (const before of [Number.MAX_SAFE_INTEGER, seq]) {
+    const evs = core.store.groupBefore(channel, before, ENDED_NAME_SCAN);
+    for (let i = evs.length - 1; i >= 0; i--) {
+      const s = evs[i]!.source;
+      if (s?.id === src && s.name && s.name !== id) return s.name;
+    }
+  }
+  return "";
+}

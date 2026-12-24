@@ -4,9 +4,9 @@ import type { HostConn } from "./conn";
 import { childrenOf, ORCH_ACTIVE, type OrchChild } from "./orch";
 import type { SessionInfo } from "./types";
 
-// 编排 (#192) 的数据: 会话表 (info.parent, 实时状态) + hx orch/list (结果, 已停止 / 出错, 可派的 Agent);
-// 有子 Agent 还在跑时每 3 秒再取一次 orch/list, 全部结束后只在会话表变化时取
-const ORCH_POLL_MS = 3000;
+// 编排 (#192) 的数据: 会话表 (info.parent, 实时状态, 探针推) + hx orch/list (结果, 已停止 / 出错, 可派的 Agent); 会话表里子会话变了就重取 orch/list (#1169)
+// 子任务结果 (orchKid) 不随会话表推: 有子 Agent 还在跑且页面可见时才兜底慢取
+const ORCH_FALLBACK_MS = 30_000;
 
 export type OrchState = {
   // 当前会话是被派出的子会话时: 父会话 id, 父会话 Agent 名, 父会话本身 (还在会话表里时)
@@ -28,18 +28,20 @@ export function useOrchState(c: HostConn, sessions: readonly SessionInfo[], sid:
   useEffect(() => {
     if (!want) return;
     let dead = false;
-    let timer = 0;
     const pull = () =>
       c
         .hx<AgOrchList>("orch/list", { sid })
-        .then((r) => {
-          if (dead) return;
-          setList({ sid, list: r });
-          if (active) timer = window.setTimeout(pull, ORCH_POLL_MS);
-        })
+        .then((r) => !dead && setList({ sid, list: r }))
         // 旧探针没有 orch/list: 只用会话表
         .catch(() => undefined);
     void pull();
+    let timer = 0;
+    const poll = () => {
+      if (document.visibilityState === "visible") void pull();
+      arm();
+    };
+    const arm = () => void (timer = window.setTimeout(poll, ORCH_FALLBACK_MS));
+    if (active) arm();
     return () => {
       dead = true;
       window.clearTimeout(timer);

@@ -17,6 +17,7 @@ import type { UserPublic } from "./api";
 import type { ChatAgentMe } from "./presence";
 import type { Compat } from "./compat";
 import type { PromptsFrame } from "./prompts";
+import type { MentionDelivery } from "./ctx";
 
 // v1 流 (/api/v1/stream) 在旧帧之外新增的帧
 export type ActFrame = { t: "act" } & UserActionInput;
@@ -42,6 +43,17 @@ export type ProbeConfig = {
   alerts?: Record<string, number>;
 };
 export type ProbeConfigFrame = { t: "probe_config"; subject: string; config: ProbeConfig };
+
+// 推送代替轮询 (#1169): 只新增帧类型, 老端不认就忽略, 旧的 HTTP 读接口都留着
+// @ 投递状态变了: 服务端按切点 agent.mention.status 算好这一条, 只推给发这条消息的人
+export const MENTION_STATUS_FRAME = "mention_status";
+export type MentionStatusFrame = { t: typeof MENTION_STATUS_FRAME; channel: string; seq: number; item: MentionDelivery };
+// 外接令牌的接入进度变了 (接入链接第一次被读取): 只推给颁发人, 接入窗口据此重读授权
+export const CTX_GRANT_FRAME = "ctx_grant";
+export type CtxGrantFrame = { t: typeof CTX_GRANT_FRAME; id: string };
+// hxoad 推来的在线与进度有变化 (心跳内容变了, 令牌事件): 开着映射到这条接入的群信息 "工作区" 段重取一次
+export const WORKSPACE_UPDATE_FRAME = "workspace_update";
+export type WorkspaceUpdateFrame = { t: typeof WORKSPACE_UPDATE_FRAME; conn: string };
 
 export type OverviewItem = { ev: Envelope; count: number; ids: string[] };
 export type Overview = { layers: Record<Priority, OverviewItem[]>; tasks: TaskSnapshot[]; generatedAt: number };
@@ -78,6 +90,9 @@ export type StreamServerFrame =
   | AgentsFrame
   | TaskLogFrame
   | PromptsFrame
+  | MentionStatusFrame
+  | CtxGrantFrame
+  | WorkspaceUpdateFrame
   | StreamWelcome;
 
 export function parseStreamFrame(data: Record<string, unknown>): StreamClientFrame | string | null {

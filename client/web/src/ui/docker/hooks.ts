@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { DkList } from "../../term/docker";
 import type { DkView } from "./source";
 
-// 页面在看且连着时定时刷新列表 (状态, 运行时长会变)
-const POLL_MS = 10_000;
+// 页面在看且连着时定时刷新列表 (状态, 运行时长会变); 列表由探针现跑 docker ps, 探针不推容器变化, 每次经 Hub 转一来一回, 所以慢取 (#1169); 启停重启后各自当场重取
+const POLL_MS = 30_000;
 
 export function useDkList(view: DkView | null) {
   const [data, setData] = useState<DkList | null>(null);

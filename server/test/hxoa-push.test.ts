@@ -350,3 +350,22 @@ test("总览转发 (#1115 P3): 推给交过公钥的 hxoad, 带推送密钥签�
     globalThis.fetch = real;
   }
 });
+
+// #1169: 群信息 "工作区" 段不再每 8 秒问, hxoad 推来的在线与进度有变化时 Hub 推 workspace_update 帧
+test("心跳内容变了, 令牌事件, 离线后又来心跳才推 workspace_update; 同样的心跳不推", async () => {
+  const t = await setup();
+  const ws = t.connect({ uid: "u_in", member: true }) as unknown as { frames: { t: string; conn?: string }[] };
+  const n = () => ws.frames.filter((f) => f.t === "workspace_update").length;
+  await t.send(beat(T0, [], ["c3d4", "e5f6"]));
+  assert.equal(n(), 1);
+  assert.deepEqual(ws.frames.at(-1), { t: "workspace_update", conn: t.conn });
+  await t.send(beat(T0 + 60_000, [], ["c3d4", "e5f6"]), T0 + 60_000);
+  assert.equal(n(), 1, "只有 at 变了不推");
+  await t.send(beat(T0 + 120_000, [], ["c3d4"]), T0 + 120_000);
+  assert.equal(n(), 2, "在线的令牌变了");
+  await t.send(tokenEv(T0 + 130_000, "connected", "e5f6"), T0 + 130_000);
+  assert.equal(n(), 3, "令牌事件");
+  const late = T0 + 120_000 + HXOA_PUSH_OFFLINE_MS + 1000;
+  await t.send(beat(late, [], ["c3d4"]), late);
+  assert.equal(n(), 4, "隔了够判离线的时间又来心跳");
+});

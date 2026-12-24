@@ -1,4 +1,4 @@
-import { ckptHuman, domainTarget, productName, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
+import { WORKSPACE_UPDATE_FRAME, ckptHuman, type WorkspaceUpdateFrame, domainTarget, productName, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { FolderGit2, Pencil, RotateCcw, Unplug, X } from "lucide-react";
@@ -7,6 +7,7 @@ import { useUser } from "../../../app/hooks";
 import { ApiError, authChanged } from "../../../core/auth";
 import { useCtxGrants } from "../../../core/ctx";
 import { chatWorkspace, workspaceReset, workspaceRevoke } from "../../../core/hxoa";
+import { onPush } from "../../../core/push-sync";
 import { findProject, useProjects } from "../../../core/projects";
 import { KIT_BADGE, KitAgentCard, KitBlock, KitConfirm, KitCopy, KitError, KitFacts, KitGroup, KitLoading, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast, type KitCell } from "../../kit";
 import { MappingEditor, MAPPING_TITLE } from "../../project/MappingRow";
@@ -33,7 +34,7 @@ import {
   sessionText,
   settlePending,
   stateLabel,
-  WORKSPACE_POLL_MS,
+  WORKSPACE_FALLBACK_MS,
   workspaceActs,
   workspaceView,
   type InfoWho,
@@ -64,7 +65,7 @@ export function lastKnown(channel: string, ws: ChatWorkspace | undefined): Mappi
   return ws?.mapping && k?.map === ws.mapping.id ? k.status : undefined;
 }
 
-/** 群的工作区 (映射, 继承层, 状态); poll 时页面可见才每约 8 秒重取, 切回可见立刻取一次。 */
+/** 群的工作区 (映射, 继承层, 状态); poll 时跟 workspace_update 帧与长连接重连重取, 兜底页面可见时慢取, 切回可见立刻取一次。 */
 export function useChatWorkspace(channel: string, poll = false, off = false) {
   const [ws, setWs] = useState<ChatWorkspace | undefined>(() => seen.get(channel));
   const [err, setErr] = useState("");
@@ -85,11 +86,13 @@ export function useChatWorkspace(channel: string, poll = false, off = false) {
     void load();
     if (!poll) return;
     const tick = () => document.visibilityState === "visible" && void load();
-    const id = setInterval(tick, WORKSPACE_POLL_MS);
+    const id = setInterval(tick, WORKSPACE_FALLBACK_MS);
     document.addEventListener("visibilitychange", tick);
+    const unsub = onPush((f) => f.t === WORKSPACE_UPDATE_FRAME && !!seen.get(channel)?.mapping?.binds.some((b) => b.conn === (f as WorkspaceUpdateFrame).conn), tick);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
+      unsub();
     };
   }, [channel, poll, off, load]);
   return { ws, err, reload: load, last: lastKnown(channel, ws) };

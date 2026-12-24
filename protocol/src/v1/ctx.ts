@@ -279,7 +279,7 @@ export type MentionDeliveries = { items: MentionDelivery[] };
 export const MENTION_ENDED_NAME = "已结束的 Agent";
 export const mentionName = (d: Pick<MentionDelivery, "id" | "name">): string => (!d.name || `${CTX_MENTION_PREFIX}${d.name}` === d.id ? MENTION_ENDED_NAME : d.name);
 export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败" };
-/** 还会变的状态: 两端隔一会儿再问。 */
+/** 还会变的状态: 变了服务端推 mention_status 帧 (#1169), 端上不再定时问。 */
 export const mentionPending = (d: Pick<MentionDelivery, "state">): boolean => d.state === "waiting" || d.state === "forwarded";
 // 失败原因写成用户能照着做的: 为什么没送到, 下一步找谁做什么
 export const MENTION_REASON = {

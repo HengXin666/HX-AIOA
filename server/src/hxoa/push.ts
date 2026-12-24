@@ -1,4 +1,4 @@
-import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
+import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_OFFLINE_MS, WORKSPACE_UPDATE_FRAME, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
@@ -57,6 +57,7 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
+  if (beatChanged(conn, msg, now)) core.sockets.toAllClients({ t: WORKSPACE_UPDATE_FRAME, conn } satisfies WorkspaceUpdateFrame);
   // 还没把总览公钥交给这台 hxoad (#1115): 收心跳时顺手补登记一次, 不等有人打开映射的群, 不加轮询; 失败 10 分钟后的心跳再试
   if (msg.type === "heartbeat" && row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
     await ensurePush(hub, row.u, conn, new URL(row.url).origin, now).catch((e: unknown) => console.error("补登记总览公钥失败:", e));
@@ -67,6 +68,18 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
     await observeAgents(core, hub, conn, obs, now).catch((e: unknown) => console.error("进度卡更新失败:", e));
   }
   return json({ ok: true });
+}
+
+// 每条接入上一次心跳的内容 (去掉 at) 与收到时刻, 只在内存; 重启后第一次心跳算变了
+const beats = new Map<string, { sig: string; at: number }>();
+
+/** 群信息 "工作区" 段要不要重取 (#1169): 令牌事件总要; 心跳内容变了, 或隔了够判离线的时间又来了 (离线变在线) 才要。 */
+export function beatChanged(conn: string, msg: HxoaPushMsg, now: number): boolean {
+  if (msg.type !== "heartbeat") return true;
+  const sig = JSON.stringify({ ...msg, at: 0 });
+  const was = beats.get(conn);
+  beats.set(conn, { sig, at: now });
+  return !was || was.sig !== sig || now - was.at > HXOA_PUSH_OFFLINE_MS;
 }
 
 const withGrant = (hub: HxoaHub, conn: string, tok: string) => {

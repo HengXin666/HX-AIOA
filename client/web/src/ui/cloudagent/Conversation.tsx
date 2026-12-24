@@ -277,7 +277,7 @@ export function Conversation({
     if (w && l && settled(l, w.messageId)) void finish();
   }));
 
-  // 直连不可用时的兜底: 每 3 秒按 messageId 取一次回复
+  // 直连不可用时的兜底: 网关回调经 Hub 推 ca_reply 帧时按 messageId 取一次回复 (#1169)
   useReplyPoll(wait && visible && stream !== "live" ? { gateway, agentId: CA_NO_AGENT, accountId: account.id, projectId: session } : null, wait?.messageId, () => void finish());
 
   // 发送 (群聊同款): 先显示成 "发送中" 的本地消息, 失败留在原处给重试 / 放弃; 运行中照样能发 (插话)
