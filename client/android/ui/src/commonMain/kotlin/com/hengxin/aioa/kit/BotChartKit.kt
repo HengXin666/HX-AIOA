@@ -173,14 +173,21 @@ fun BotChart(rows: List<BotRow>, now: Long, alpha: Float, preset: BotChartPreset
                     ) {
                         val tickList = ticks(period, width, d.density)
                         val badge = 40 * density
-                        tickList.forEachIndexed { i, t ->
+                        val left = scroll.value.toFloat()
+                        val right = left + visible
+                        var drawnTo = Float.NEGATIVE_INFINITY
+                        tickList.forEach { t ->
                             val x = t.f * width
                             drawRect(c.border.copy(alpha = 0.5f), Offset(x, rulerPx), Size(1f, size.height - rulerPx))
+                            if (x < left || x > right) return@forEach
                             val lay = tm.measure(t.label, small)
-                            val lx = when (i) { 0 -> x; tickList.lastIndex -> x - lay.size.width; else -> x - lay.size.width / 2 }
+                            val lx = (x - lay.size.width / 2f).coerceIn(left, maxOf(left, right - lay.size.width))
                             val nowX = fracOf(period, now) * width
                             val clearOf = { x0: Float, half: Float -> lx + lay.size.width < x0 - half || lx > x0 + half }
-                            if ((probe == null || clearOf(probe!!.x, badge / 2)) && (nowX !in 0f..width || clearOf(nowX, badge / 2))) drawText(lay, topLeft = Offset(lx, 2f))
+                            if (lx > drawnTo + 4f && (probe == null || clearOf(probe!!.x, badge / 2)) && (nowX !in 0f..width || clearOf(nowX, badge / 2))) {
+                                drawText(lay, topLeft = Offset(lx, 2f))
+                                drawnTo = lx + lay.size.width
+                            }
                         }
                         drawRect(c.border, Offset(0f, rulerPx - 1f), Size(width, 1f))
                         val bar = BAR_H.toPx()
