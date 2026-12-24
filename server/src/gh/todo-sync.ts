@@ -6,6 +6,7 @@ import { graphql } from "./client";
 import { ghOf as ghHub, ghUsers } from "./gate";
 import { ownerSees } from "../room-access";
 import { todoSvc } from "../plugins/todo-svc";
+import type { HookFresh } from "../github/hook-fresh";
 
 // GitHub issue -> 待办状态: 关闭 = 已完成; 有评论 = 进行中; 重新打开 = 回到待进行。挂起由人定, 同步不动它
 const CHUNK = 40;
@@ -81,6 +82,21 @@ const keyOf = (h: Hit) => `${h.item.repo!.toLowerCase()}#${h.item.issue}`;
 
 // 账号看得到这个群的待办: 主人看自己看得到的群, 子号看自己在的群
 const sees = (core: Core, uid: string, grp: string) => (uid === core.users.ownerId() ? ownerSees(core, grp) : !!core.rooms.member(grp, uid));
+
+/** 定时同步这一轮要对账的关联 issue (#1190): webhook 健康的仓库跳过, 每 8 小时仍全量一次; 返回要同步的键与仓库。 */
+export async function dueTodoIssues(core: Core, fresh: HookFresh, now = Date.now()): Promise<{ keys: Set<string>; repos: string[] }> {
+  const keys = new Set<string>();
+  const repos = new Set<string>();
+  const skip = new Map<string, boolean>();
+  for (const h of todoSvc(core).todos.linked()) {
+    const repo = h.item.repo!.toLowerCase();
+    if (!skip.has(repo)) skip.set(repo, await fresh.skip(repo, now));
+    if (skip.get(repo)) continue;
+    keys.add(keyOf(h));
+    repos.add(repo);
+  }
+  return { keys, repos: [...repos] };
+}
 
 /**
  * 同步关联的 issue; only 给定时只同步这些 (repo#number, 小写)。返回有变化的条目数。

@@ -9,6 +9,8 @@ object NotifyText {
     const val OTP = "验证码"
     const val MAX_BODY = 300
     const val MAX_LINE = 120
+    // 通知展开后的正文 (#1208): 手机上约三四行, 全文点开看
+    const val MAX_EXPANDED = 90
     private const val ELLIPSIS = "…"
     private const val JOIN = " · "
     private val IC = RegexOption.IGNORE_CASE
@@ -64,6 +66,9 @@ object NotifyText {
         val more = (brief?.takeIf { it.isNotBlank() } ?: summary)?.let { clean(it) }?.takeIf { it.isNotEmpty() && it != title }
         return cut(listOfNotNull(title.ifEmpty { null }, more).joinToString("\n"), MAX_BODY)
     }
+
+    /** 展开后的正文: 截到 MAX_EXPANDED 字。 */
+    fun expanded(s: String): String = cut(s.trim(), MAX_EXPANDED)
 
     fun cut(s: String, max: Int): String {
         if (s.length <= max) return s

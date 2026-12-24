@@ -1,5 +1,6 @@
 package com.hengxin.aioa.link
 
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -19,6 +20,10 @@ class NoticeActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val tag = intent.getStringExtra(EXTRA_TAG) ?: return
+        if (intent.action == Constants.ACTION_NOTICE_DISMISS) {
+            dismissed.add(tag)
+            return
+        }
         val plugin = intent.getStringExtra(EXTRA_PLUGIN) ?: return
         val view = intent.getStringExtra(EXTRA_VIEW) ?: return
         val call = intent.getStringExtra(EXTRA_CALL) ?: return
@@ -62,7 +67,9 @@ class NoticeActionReceiver : BroadcastReceiver() {
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
         if (ongoing) b.setProgress(0, 0, true)
-        if (timeout > 0) b.setTimeoutAfter(timeout)
+        // 提交中也有兜底: 进程被杀或请求挂住时自己消失 (#1208)
+        val ttl = if (ongoing) Constants.NOTIFY_SENDING_TIMEOUT_MS else timeout
+        if (ttl > 0) b.setTimeoutAfter(ttl)
         NotifyKit.post(context, tag, Constants.NOTIFY_ID_LIVE, b.build())
     }
 
@@ -84,8 +91,24 @@ class NoticeActionReceiver : BroadcastReceiver() {
         // 已点下, 还在等结果的通知; 同一 :link 进程里 LiveNotifier 收到新通知时清掉
         private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+        // 用户滑掉的插件卡 (#1208): 之后安静的进度更新不再把它拉回来, 响的那次 (落定) 照常出
+        private val dismissed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
         fun settled(tag: String) {
             inFlight.remove(tag)
         }
+
+        fun dismissed(tag: String): Boolean = tag in dismissed
+
+        fun restore(tag: String) {
+            dismissed.remove(tag)
+        }
+
+        fun dismissIntent(context: Context, tag: String): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            tag.hashCode(),
+            Intent(Constants.ACTION_NOTICE_DISMISS).setClass(context, NoticeActionReceiver::class.java).putExtra(EXTRA_TAG, tag),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 }

@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { bumpedSince, checkAssets, checkBumps, checkClosures, checkCycles, checkIndex, depTable, type IndexEntry } from "./plugin-index";
 import { releasedLookup } from "./client-builds";
 import { checkSkillBumps, checkSkills } from "./skill-check";
-import { CLIENT_KINDS, PERM_WEBVIEW, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
+import { CLIENT_KINDS, OFFICIAL_MIN_VIEW_POLL_S, PERM_WEBVIEW, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
 
 const args = process.argv.slice(2);
 const all = args.includes("--all");
@@ -47,6 +47,9 @@ for (const dir of dirs) {
   if ((m.server === true) !== isL2a(m.id)) errors.push(`${m.id}: "server": true 与服务端 L2A_PLUGINS 不一致`);
   // #214: 插件界面只走 views + 插槽; 新增或升版本的插件不能再申请任意网页
   if (strict.has(dir.name) && (m.permissions ?? []).includes(PERM_WEBVIEW)) errors.push(`${m.id}: ${PERM_WEBVIEW} 不再放行, 界面用 contributes.views 与 mounts (docs/api/plugin-ui.md)`);
+  // #1189: 界面变化一律推送 (refresh.data); 市场插件确要定时重取也不快于 60 秒, 估算计入每天请求
+  const vp = m.budget?.viewPoll;
+  if (vp && vp.everySec < OFFICIAL_MIN_VIEW_POLL_S) errors.push(`${m.id}: budget.viewPoll.everySec 不能小于 ${OFFICIAL_MIN_VIEW_POLL_S} 秒, 数据变化改用 refresh.data 推送`);
   raws.set(m.id, json);
   ms.push(m);
 }
@@ -69,9 +72,9 @@ for (const c of r.conflicts) {
 const lines = [
   "## 插件兼容报告",
   "",
-  "| 插件 | 版本 | 每天估算请求 | 谁能用 · 数据归谁 |",
-  "| --- | --- | --- | --- |",
-  ...ms.map((m) => `| ${m.id} | ${m.version} | ${dailyRequests(m)} | ${tenancyLabel(m.tenancy)} |`),
+  "| 插件 | 版本 | 每天估算请求 | 界面定时重取 | 谁能用 · 数据归谁 |",
+  "| --- | --- | --- | --- | --- |",
+  ...ms.map((m) => `| ${m.id} | ${m.version} | ${dailyRequests(m)} | ${m.budget?.viewPoll ? `${m.budget.viewPoll.everySec} 秒` : "无"} | ${tenancyLabel(m.tenancy)} |`),
   "",
   `合计每天约 ${r.total} 次, 上限 ${PLUGIN_DAILY_BUDGET}。`,
   "",

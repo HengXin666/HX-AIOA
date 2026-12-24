@@ -261,7 +261,8 @@ test("服务与活动页: 代理活动, 老 hxoa 给升级提示, 断线红色�
   assert.equal(a.agents.length, 2);
   const v = await renderActivity(s);
   expectView(v, { slot: "app.page" });
-  assert.equal(v.refresh?.everySec, 5);
+  assert.deepEqual(v.refresh, { data: true, everySec: 5 }, "没开推送的 hxoad 退回定时重取");
+  assert.deepEqual((await renderActivity(s, Date.now(), undefined, () => true)).refresh, { data: true, everySec: 5 }, "开了推送但有 Agent 在干活仍每 5 秒 (#1189)");
   const json = JSON.stringify(v);
   assert.ok(json.includes("npm test") && json.includes("原始操作流"));
   assert.ok(!json.includes(TOKEN));

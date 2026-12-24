@@ -53,4 +53,13 @@ class NotifyTextTest {
         assertEquals("账单已出\n本月应付 ¥100", NotifyText.mail("账单已出", null, "本月应付 **¥100**", "长摘要"))
         assertEquals("周报\n本周进展", NotifyText.mail("周报", "", "", "<p>本周进展</p>"))
     }
+
+    // #1208: 通知展开后的正文截到三四行, 短的原样
+    @Test fun expandedIsCapped() {
+        assertEquals("短句", NotifyText.expanded(" 短句 "))
+        val long = "很".repeat(300)
+        val got = NotifyText.expanded(long)
+        assertEquals(NotifyText.MAX_EXPANDED, got.length)
+        assertTrue(got.endsWith("…"))
+    }
 }

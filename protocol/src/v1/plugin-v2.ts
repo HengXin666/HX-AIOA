@@ -4,7 +4,7 @@ import { TENANCY_FIELD, tenancyError, type PluginTenancy } from "./plugin-tenanc
 import { validateSpace, type Panel } from "./space";
 import { SHARES_FIELD, sharesError, type ShareDecl, type ShareRun } from "./plugin-share";
 import { ITEM_TYPES } from "./constants";
-import { ITEM_PLUGIN_VIEW, VIEWS_POINT } from "./plugin-view";
+import { ITEM_PLUGIN_VIEW, MIN_VIEW_POLL_S, VIEWS_POINT } from "./plugin-view";
 import { MOUNTS_POINT, mountsError, type SlotId } from "./ui-slots";
 import { isUiIcon } from "./ui-kit";
 import { PERM_LOCATION } from "./sense";
@@ -23,6 +23,10 @@ export const SERVICE_PREFIX = "service:";
 // 白名单全部插件估算的每天请求上限: 免费额度 10 万的一半
 export const PLUGIN_DAILY_BUDGET = 50_000;
 export const DAY_S = 86_400;
+// 官方插件声明界面定时重取 (budget.viewPoll) 不得快于这么多秒; 估算按每天界面可见 VIEW_POLL_VISIBLE_S 秒算 (#1189)
+export const OFFICIAL_MIN_VIEW_POLL_S = 60;
+export const VIEW_POLL_VISIBLE_S = 3_600;
+const MAX_POLL_WHY = 200;
 const MAX_LIST = 64;
 
 // 旧 id: 小写字母数字和 -; 新 id: <GitHub 登录名>.<名字>
@@ -162,7 +166,9 @@ export const isRisky = (p: string) => p === PERM_WEBVIEW || p === PERM_LOCATION 
 /** 只给带服务端代码 (L2a) 的插件的权限 (手机感知经 ctx.sense, 也要服务端代码)。 */
 export const isServerPerm = (p: string) => p.startsWith(PERM_NET_PREFIX) || p === PERM_LOCATION;
 
-export type PluginBudget = { cron?: string; agentPoll?: number; requestsPerDay?: number };
+/** viewPoll (#1189): 界面要定时重取才声明, 不声明时宿主丢掉界面的 refresh.everySec; why 写为什么推送做不到。 */
+export type PluginViewPoll = { everySec: number; why: string };
+export type PluginBudget = { cron?: string; agentPoll?: number; requestsPerDay?: number; viewPoll?: PluginViewPoll };
 
 export type PluginExtras = {
   api?: (typeof PLUGIN_APIS)[number];
@@ -266,6 +272,8 @@ function budget(b: unknown): string | null {
   if (b.cron !== undefined && !isCron(b.cron)) return "budget.cron 必须是 5 段 cron";
   if (b.agentPoll !== undefined && !(b.agentPoll === 0 || (Number.isInteger(b.agentPoll) && (b.agentPoll as number) >= MIN_AGENT_POLL_S))) return `budget.agentPoll 只能是 0 (长连) 或不小于 ${MIN_AGENT_POLL_S} 秒`;
   if (b.requestsPerDay !== undefined && !(Number.isInteger(b.requestsPerDay) && (b.requestsPerDay as number) >= 0)) return "budget.requestsPerDay 必须是非负整数";
+  const vp = b.viewPoll;
+  if (vp !== undefined && !(isObj(vp) && Number.isInteger(vp.everySec) && (vp.everySec as number) >= MIN_VIEW_POLL_S && typeof vp.why === "string" && vp.why.trim() && vp.why.length <= MAX_POLL_WHY)) return `budget.viewPoll 要写 {everySec: 不小于 ${MIN_VIEW_POLL_S} 的整数, why: 不超过 ${MAX_POLL_WHY} 字的理由}`;
   return null;
 }
 

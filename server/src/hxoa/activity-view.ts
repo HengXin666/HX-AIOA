@@ -1,10 +1,14 @@
-import { HXOA_KIND_ADMIN, MAX_VIEW_BYTES, MAX_VIEW_LIST, VIEW_CARD_STATE, VIEW_PEEK, checkPluginView, ckptHuman, hxoaAgentName, viewSeriesOf, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
+import { HXOA_KIND_ADMIN, MAX_VIEW_BYTES, MAX_VIEW_LIST, VIEW_CARD_STATE, VIEW_PEEK, checkPluginView, ckptHuman, hxoaAgentName, viewSeriesOf, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewRefresh, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { HxoaDown, HXOA_OLD_CODE, seenBase, type HxoaConnRow, type HxoaSeen, type HxoaService } from "./service";
 import { downFor, STUCK_MS } from "./watch";
 
 // 活动页 (#438, #628): 对齐 hxoa 本机面板 (web/ui/src/components/activity): 需要你看, 自上次查看以来, 按工作区分组的 Agent 卡片
 const POLL_S = 5;
+// 没开推送的 hxoad (老版本或登记失败) 才定时重取, 秒数也是清单 budget.viewPoll 的声明 (#1189)
+export const ACTIVITY_POLL = { everySec: POLL_S };
+// hxoad 心跳或令牌事件有变化时推 pdata_sync 用的集合名 (不落 pdata 表), 活动页经 refresh.data 重取
+export const ACTIVITY_COLL = "activity";
 const TEXT_MAX = 120;
 export const ACTIVITY_EMPTY = "还没有接入 hxoa。先在 hxoa 页接入一台, 这里就能看到连上来的 Agent 在干什么。";
 const NO_AGENTS = "这台 hxoa 最近 24 小时没有 Agent 活动";
@@ -291,7 +295,7 @@ async function load(svc: HxoaService, c: HxoaConnRow, local: number, onAct?: (co
 }
 
 /** 拼一次整页; 需要你看最多列 ATTN_SHOWN 条, 多出的写进标题。 */
-function compose(all: ConnAct[], local: number, b: Budget): PluginView {
+function compose(all: ConnAct[], local: number, b: Budget, refresh: ViewRefresh): PluginView {
   const multi = all.length > 1;
   const agents = all.flatMap((x) => x.act?.agents ?? []);
   const rows = attention(all, local, multi, b);
@@ -299,7 +303,7 @@ function compose(all: ConnAct[], local: number, b: Budget): PluginView {
   const attn = rows.length ? [ui.attention(rows.slice(0, ATTN_SHOWN), more > 0 ? `需要你看 · 只列最早的 ${ATTN_SHOWN} 条, 还有 ${more} 条` : "需要你看")] : [];
   const doing = agents.filter((a) => cardState(a) === "doing").length;
   return ui.view([...attn, ...(agents.length ? [digest(all)] : []), ...all.flatMap((x) => connBlock(x, local, multi, b))], {
-    refresh: { everySec: POLL_S },
+    refresh,
     kpi: [{ ...ui.cell(VIEW_CARD_STATE.doing.label, String(doing), doing ? "success" : "muted"), spark: sparkSum(agents.map((a) => a.spark)) }],
   });
 }
@@ -317,17 +321,17 @@ function ranked(all: ConnAct[]): string[] {
 }
 
 /** 按预算梯子拼: 先裁操作流, 再裁文件片, 最后二分找最多能留几张卡; 结果永远不超上限。 */
-function fitActivity(all: ConnAct[], local: number): PluginView {
+function fitActivity(all: ConnAct[], local: number, refresh: ViewRefresh): PluginView {
   for (const rail of RAIL_STEPS) {
-    const v = compose(all, local, { ...FULL, rail });
+    const v = compose(all, local, { ...FULL, rail }, refresh);
     if (fits(v)) return v;
   }
   for (const files of FILE_STEPS.slice(1)) {
-    const v = compose(all, local, { rail: 0, files, keep: null });
+    const v = compose(all, local, { rail: 0, files, keep: null }, refresh);
     if (fits(v)) return v;
   }
   const order = ranked(all);
-  const at = (n: number) => compose(all, local, { rail: 0, files: 0, keep: new Set(order.slice(0, n)) });
+  const at = (n: number) => compose(all, local, { rail: 0, files: 0, keep: new Set(order.slice(0, n)) }, refresh);
   let lo = 0;
   let hi = order.length;
   while (lo < hi) {
@@ -338,9 +342,13 @@ function fitActivity(all: ConnAct[], local: number): PluginView {
   return at(lo);
 }
 
-/** 整页: 需要你看, 自上次查看以来, 每台 hxoa 的工作区分组; 每 5 秒重取 (只在页面可见时)。 */
-export async function renderActivity(svc: HxoaService, local = Date.now(), onAct?: (conn: string, act: HxoaActivity) => void): Promise<PluginView> {
+/** 整页: 需要你看, 自上次查看以来, 每台 hxoa 的工作区分组; 有 Agent 在干活或有一台没开推送时每 5 秒重取 (只在页面可见时), 否则只跟心跳变化重取。 */
+export async function renderActivity(svc: HxoaService, local = Date.now(), onAct?: (conn: string, act: HxoaActivity) => void, pushOn?: (conn: string) => boolean): Promise<PluginView> {
   const conns = svc.conns().filter((c) => c.kind === HXOA_KIND_ADMIN);
   if (!conns.length) return ui.view([ui.empty(ACTIVITY_EMPTY)]);
-  return fitActivity(await Promise.all(conns.map((c) => load(svc, c, local, onAct))), local);
+  const all = await Promise.all(conns.map((c) => load(svc, c, local, onAct)));
+  // 心跳 60 秒一次, 有 Agent 在干活时仍每 5 秒重取保住实时感; 全空闲且每台都开了推送才只跟推送
+  const busy = all.some((x) => (x.act?.agents ?? []).some((a) => cardState(a) === "doing"));
+  const refresh: ViewRefresh = !busy && conns.every((c) => pushOn?.(c.id)) ? { data: true } : { data: true, ...ACTIVITY_POLL };
+  return fitActivity(all, local, refresh);
 }

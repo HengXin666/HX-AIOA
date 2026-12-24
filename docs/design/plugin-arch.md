@@ -43,7 +43,7 @@
     "push.route": [{ "id": "hengxin666.todo.due", "writes": ["route"] }]
   },
   "permissions": ["data:own", "push:send"],     // 见第 6 节
-  "budget": { "cron": "0 * * * *", "agentPoll": 0 } // 见第 7 节, 市场 CI 累加
+  "budget": { "cron": "0 * * * *", "agentPoll": 0 } // 见第 7 节, 市场 CI 累加; 界面确要定时重取再加 "viewPoll": { "everySec": 60, "why": "..." }
 }
 ```
 
@@ -130,6 +130,7 @@
 - 插件 Agent 默认用长连 (`hxaioa watch`), `agent.interval` 只作退路; 退路间隔不小于 60 秒 (20 秒一次一天就是 4,320 次)。
 - 插件 Agent 的名字取 `agent.name`, 守同群不重名 (#586, #598): 安装时与群里已有的 Agent (含覆盖本群的外接令牌) 重名就加序号 (早报 2), 超过 32 字 (`AGENT_NAME_MAX`) 就截短, 规则同 `defaultAgentName`; 不回 409, 因为用户装插件时改不了名。清单校验不限长度, 只拒收空白名; 安装取名时去首尾空白。
 - `budget` 声明 cron 与预计拉取; 市场 CI 按白名单累加估算每天请求, 超过 5 万 (额度一半) 不让进白名单。
+- 插件界面 (#1189, 主人原话 "非轮询的(节约 cf 额度)"): 数据变了由服务端推 `pdata_sync`, 界面写 `refresh: { data: true }` 重取; 按时刻推进的 (如地铁到站) 用 `Timers` 在下一个变化时刻推一次, 不开固定周期。界面的 `refresh.everySec` 只有清单声明 `budget.viewPoll: { everySec, why }` 才生效, 宿主取声明与界面值较慢的; 没声明就丢掉并在服务端日志记一行告警。`why` 写推送为什么做不到 (如上游没有推送接口)。市场插件 `everySec` 不小于 60 秒 (`OFFICIAL_MIN_VIEW_POLL_S`, `tools/check-plugins.ts` 拦), 每天估算按界面可见一小时计 `ceil(3600 / everySec)`。随部署的内核视图在代码清单里同样声明 (如 hxoa 活动页只在 hxoad 没开推送时每 5 秒重取)。
 
 ## 8. 实施顺序
 

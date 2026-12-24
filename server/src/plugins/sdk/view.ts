@@ -31,7 +31,7 @@ type Node<K extends ViewNode["t"]> = Extract<ViewNode, { t: K }>;
  * 整页先看 recipes (列表页, 分组看板, 状态段), 单测用 "@hx-aioa/server/testing" 的 expectView。
  */
 export const ui = {
-  /** 整个界面; refresh.data: 本插件 pdata 变了就重取, everySec: 定时重取 (不小于 5, 总览卡片不小于 60); kpi: 铃铛数据道小看板的重点数字, 至多 4 格。 */
+  /** 整个界面; refresh.data: 本插件数据变了 (pdata_sync) 就重取, 首选; everySec: 定时重取, 只在清单声明 budget.viewPoll 时生效 (取两者较慢的, 没声明宿主丢掉, #1189); kpi: 铃铛数据道小看板的重点数字, 至多 4 格。 */
   view: (nodes: ViewNode[], opt: { title?: string; refresh?: ViewRefresh; kpi?: ViewKpi[] } = {}): PluginView => ({ v: VIEW_VERSION, nodes, ...opt }),
   /** 一块区域 (KitBlock); fold: 次要信息默认收起 (KitFold), 只露标题与 summary 一行 (账号, 额度, 进度都该 fold)。 */
   section: (title: string | undefined, nodes: ViewNode[], opt: Opt<Pick<Node<"section">, "summary" | "fold">> = {}): Node<"section"> => ({ t: "section", ...(title ? { title } : {}), ...opt, nodes }),

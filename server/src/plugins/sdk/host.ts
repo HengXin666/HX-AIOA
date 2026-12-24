@@ -1,4 +1,4 @@
-import { PERM_LOCATION, SERVICE_PREFIX, checkSense, satisfies, type SenseSpec, type SenseSyncFrame, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange, type PluginView, type ShareResource, type ViewFetched, type ViewReply } from "@hx-aioa/protocol";
+import { PERM_LOCATION, SERVICE_PREFIX, checkSense, gateViewPoll, satisfies, type SenseSpec, type SenseSyncFrame, type CoreEvent, type ExtPoint, type HookAdapter, type PluginChange, type PluginView, type ShareResource, type ViewFetched, type ViewReply } from "@hx-aioa/protocol";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
@@ -27,6 +27,8 @@ function guard(label: string, fn: () => unknown): void {
 }
 type Pipe = "push.route" | "message.beforeSend";
 const TABLE_RE = /[^a-z0-9_]/g;
+// 同一插件同一界面的 everySec 告警每个实例只记一次, 免得每次渲染刷日志
+const pollWarned = new Set<string>();
 
 /**
  * 服务端插件宿主: 按登记表装配路由, 定时, webhook, 服务, 事件, pipeline 与推送通道。
@@ -183,7 +185,19 @@ export class PluginHost<D extends Defs> {
 
   /** 画一个界面 (#209); 调用方已判过启用与清单声明。 */
   async view(plugin: string, view: string, uid: string, at?: ViewAt, client?: ViewClient): Promise<PluginView> {
-    return this.defs[plugin]!.views![view]!.render(this.get(plugin), uid, this.ctx(plugin), at, client);
+    return this.polled(plugin, view, await this.defs[plugin]!.views![view]!.render(this.get(plugin), uid, this.ctx(plugin), at, client));
+  }
+
+  /** 定时重取只认清单 budget.viewPoll (#1189): 白名单清单优先, 没写用随部署的清单; 都没声明就丢掉 everySec。 */
+  private polled(plugin: string, view: string, v: PluginView): PluginView {
+    const listed = this.core().kernel.get(plugin)?.manifest.budget;
+    const r = gateViewPoll(listed?.viewPoll ? listed : this.defs[plugin]?.manifest?.budget, v);
+    const key = `${plugin}|${view}`;
+    if (r.warn && !pollWarned.has(key)) {
+      pollWarned.add(key);
+      console.warn(`插件 ${plugin} 界面 ${view}: ${r.warn}`);
+    }
+    return r.view;
   }
 
   /** 这次部署的代码实现了这个通用动作 (#1170, 清单 actions 里不写 call 的)。 */
@@ -200,14 +214,14 @@ export class PluginHost<D extends Defs> {
   async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt, client?: ViewClient): Promise<ViewReply> {
     const def = this.defs[plugin]!.views![view]!;
     const r = (await def.act?.(this.get(plugin), uid, call, args, this.ctx(plugin), at, client)) ?? {};
-    return r.view ? r : { ...r, view: await this.view(plugin, view, uid, at, client) };
+    return r.view ? { ...r, view: this.polled(plugin, view, r.view) } : { ...r, view: await this.view(plugin, view, uid, at, client) };
   }
 
   /** 客户端按界面 fetch 取回的回包 (#1097): 插件没写 fetched 就丢掉, 照常重画。 */
   async fetched(plugin: string, view: string, uid: string, got: ViewFetched, client?: ViewClient): Promise<ViewReply> {
     const def = this.defs[plugin]!.views![view]!;
     const r = (await def.fetched?.(this.get(plugin), uid, got, this.ctx(plugin), client)) ?? {};
-    return r.view ? r : { ...r, view: await this.view(plugin, view, uid, undefined, client) };
+    return r.view ? { ...r, view: this.polled(plugin, view, r.view) } : { ...r, view: await this.view(plugin, view, uid, undefined, client) };
   }
 
   /** 插件自己 pdata 集合的附加规则 (没有就是 undefined)。 */
