@@ -1,3 +1,4 @@
+import { bareMessageId } from "@hx-aioa/protocol";
 import type { CloudMessage, CloudMessagePage } from "@hx-aioa/protocol";
 import { useRef, useState } from "react";
 
@@ -64,7 +65,7 @@ export function useOlder(key: string) {
   };
 }
 
-const bare = (id: string) => id.replace(/^hark_/, "");
+const bare = bareMessageId;
 /** 重取的最新一页可能落后于已显示的 (上游还没落库): 比这一页最新一条还新, 这一页里又没有的 (按 id 或同一条回复的正文) 留着, 不让已显示的消息缩回去 */
 export function keepShown(prev: CloudMessage[] | null, page: CloudMessage[]): CloudMessage[] {
   if (!prev?.length || !page.length) return page.length ? page : (prev ?? []);

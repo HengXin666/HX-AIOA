@@ -1,32 +1,65 @@
-import { CTX_DEFAULT_WAIT_S, CTX_HEADER_CURSOR, CTX_MAX_WAIT_S, CTX_Q, renderCtxPacket, type CtxListenIdle, type Envelope } from "@hx-aioa/protocol";
+import { CTX_DEFAULT_WAIT_S, CTX_HEADER_CURSOR, CTX_LISTEN_PRESET, CTX_MAX_WAIT_S, CTX_Q, renderCtxPacket, type CtxGrant, type CtxListenIdle, type CtxStreamFilter, type CtxTriggerFrame, type Envelope } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, PROTO_V1 } from "../constants";
+import type { Core } from "../core";
 import { ApiFail, clampInt, json } from "../http";
 import { type Attachment, sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, errCtxPermMissing, HEADER_UPGRADE, SECOND_MS, TEXT_PLAIN, UPGRADE_WS } from "./constants";
 import type { CtxReq } from "./route";
 import { packetOf } from "./service";
+import { eventOf, streamSubscribe, type StreamSub } from "./stream";
 import { triggerFires } from "./trigger-fire";
 import { CtxReader, outOf } from "./view";
 import { topicReach } from "./topic-scope";
 import { ctxRooms } from "./access";
 
+// /ctx/listen = /ctx/stream 的 "触发" 预设 (#1195): 订阅条件 CTX_LISTEN_PRESET 过同一组切点 (ctx.stream.subscribe / ctx.stream.match),
+// 再过 agent.trigger.fire; 投递 (WS 串行链, 游标去重, 长轮询, 吊销) 是 StreamHub 同一个核心, 这里只剩预设与旧形状 (触发包, 204) 的适配
 export const HEADER_CTX_GAP = "X-Ctx-Gap";
 export const HEADER_CTX_ROOM = "X-Ctx-Room";
+export const listenTag = (id: string) => CTX_WS_TAG_PREFIX + id;
 const SWITCHING = 101;
 const NO_CONTENT = 204;
 
 type Found = { ev?: Envelope; gap: boolean; head: number };
+type Via = "ws" | "poll";
+
+/** 预设订阅: 读者不加读防护 (直接 @ 它的照旧送到, 同旧 listen), 订阅条件过 ctx.stream.subscribe; 被拒给原因。 */
+export async function listenSub(core: Core, grant: CtxGrant, via: Via, rd?: CtxReader): Promise<StreamSub | string> {
+  const out = await streamSubscribe(core, { grant, filter: CTX_LISTEN_PRESET, rooms: ctxRooms(core, grant), via });
+  if (out.deny) return out.deny;
+  return { grant, rd: rd ?? new CtxReader(core, grant, undefined, await topicReach(core, grant)), filter: out.filter };
+}
+
+/** 这条消息是这个预设订阅的触发吗: agent.trigger.fire 放行, 且按订阅条件 (ctx.stream.match) 送。 */
+export async function presetFires(core: Core, sub: StreamSub, ev: Envelope): Promise<boolean> {
+  return triggerFires(sub.rd, ev) && (await eventOf(core, sub, ev)) !== null;
+}
 
 /** cursor 之后最早的一条触发; 积压超过 CTX_LISTEN_SCAN 条只看最近的并标 gap。不写库。 */
-export function findTrigger(rd: CtxReader, cursor: number): Found {
-  const store = rd.core.store;
+export async function findTrigger(core: Core, sub: StreamSub, cursor: number): Promise<Found> {
+  const store = core.store;
   const head = store.head();
   const gap = head - cursor > CTX_LISTEN_SCAN;
   const start = gap ? head - CTX_LISTEN_SCAN : cursor;
   // 只扫令牌看得到的群 (#1043): 触发只会来自这些群, 别的群消息再多也不读
-  for (const ev of store.sinceIn(ctxRooms(rd.core, rd.grant), start, CTX_LISTEN_SCAN)) if (triggerFires(rd, ev)) return { ev, gap, head };
+  for (const ev of store.sinceIn(ctxRooms(core, sub.grant), start, CTX_LISTEN_SCAN)) if (await presetFires(core, sub, ev)) return { ev, gap, head };
   return { gap, head };
+}
+
+/** WS 上的触发帧 (补发与实时共用)。 */
+const triggerFrame = <T = CtxTriggerFrame>(rd: CtxReader, ev: Envelope, gap: boolean, pick: (f: CtxTriggerFrame) => T = (f) => f as T): Promise<T> =>
+  packetOf(rd, ev, gap).then((packet) => pick({ t: "ctx_trigger", packet }));
+
+/** 没被桥接接走的触发 (CtxService.route 之后): 交给 StreamHub 投递, 有监听者返回 true; 订阅条件 (ctx.stream.match) 与触发包一起算, 不多等一轮。 */
+export function listenDeliver(core: Core, rd: CtxReader, ev: Envelope): boolean {
+  const frame = (filter: CtxStreamFilter) => {
+    // 判定通常先于触发包算完: 那时直接用结果, 触发包一到就发, 不多等一轮
+    let hit: unknown;
+    const judged = eventOf(core, { grant: rd.grant, rd, filter }, ev).then((e) => (hit = e));
+    return triggerFrame(rd, ev, false, (f) => (hit !== undefined ? (hit ? f : null) : judged.then((e) => (e ? f : null))));
+  };
+  return core.ctx.stream.preset(listenTag(rd.grant.id), rd.grant.id, ev, frame);
 }
 
 async function packetRes(c: CtxReq, rd: CtxReader, ev: Envelope, gap: boolean): Promise<Response> {
@@ -49,36 +82,47 @@ function cursorOf(c: CtxReq): number {
   return raw === null ? c.core.store.head() : clampInt(raw, 0, Number.MAX_SAFE_INTEGER);
 }
 
-/** WS 监听: 休眠 API, 连上先补发积压, 之后由 CtxService.onSaved 推。 */
-async function listenWs(c: CtxReq, rd: CtxReader): Promise<Response> {
+/** 预设连接接上 StreamHub: 先补发 start 之后积压的触发 (最多 CTX_WS_BACKLOG 条, 每条记送达), 之后实时交来的经同一条链推。 */
+export function attachListen(core: Core, ws: WebSocket, sub: StreamSub, start: number): void {
+  core.ctx.stream.attachPreset(ws, start, async (mark) => {
+    let cur = start;
+    for (let i = 0; i < CTX_WS_BACKLOG; i++) {
+      const f = await findTrigger(core, sub, cur);
+      if (!f.ev) break;
+      sendFrame(ws, await triggerFrame(sub.rd, f.ev, f.gap));
+      core.ctx.delivered(sub.grant, f.ev);
+      mark((cur = f.ev.seq));
+    }
+  });
+}
+
+/** WS 监听: 休眠 API, 附件带订阅条件 (休眠醒来照它判)。 */
+function listenWs(c: CtxReq, sub: StreamSub): Response {
   const host = c.core.ctx.host;
   if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, "不支持 WS");
   const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
-  host.acceptWebSocket(server, [CTX_WS_TAG_PREFIX + c.grant.id]);
+  host.acceptWebSocket(server, [listenTag(c.grant.id)]);
   // 当成没有群的子号 chat 连接: 收不到任何主人帧, 发来的帧都被忽略
-  server.serializeAttachment({ device: CTX_WS_DEVICE, proto: PROTO_V1, role: "chat", member: true, reads: [], ctx: c.grant.id } satisfies Attachment);
-  let cur = cursorOf(c);
-  for (let i = 0; i < CTX_WS_BACKLOG; i++) {
-    const f = findTrigger(rd, cur);
-    if (!f.ev) break;
-    sendFrame(server, { t: "ctx_trigger", packet: await packetOf(rd, f.ev, f.gap) });
-    c.core.ctx.delivered(c.grant, f.ev);
-    cur = f.ev.seq;
-  }
+  server.serializeAttachment({ device: CTX_WS_DEVICE, proto: PROTO_V1, role: "chat", member: true, reads: [], ctx: c.grant.id, stream: sub.filter } satisfies Attachment);
+  attachListen(c.core, server, sub, cursorOf(c));
   return new Response(null, { status: SWITCHING, webSocket: client });
 }
 
 export async function listen(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("listen")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("listen"));
+  const ws = c.req.headers.get(HEADER_UPGRADE) === UPGRADE_WS;
   const reach = await topicReach(c.core, c.grant);
-  const rd = new CtxReader(c.core, c.grant, undefined, reach);
-  if (c.req.headers.get(HEADER_UPGRADE) === UPGRADE_WS) return listenWs(c, rd);
-  const found = findTrigger(rd, cursorOf(c));
+  const sub = await listenSub(c.core, c.grant, ws ? "ws" : "poll", new CtxReader(c.core, c.grant, undefined, reach));
+  if (typeof sub === "string") throw new ApiFail(403, CODE_FORBIDDEN, sub);
+  if (ws) return listenWs(c, sub);
+  const found = await findTrigger(c.core, sub, cursorOf(c));
   if (found.ev) {
     c.core.ctx.delivered(c.grant, found.ev);
-    return packetRes(c, rd, found.ev, found.gap);
+    return packetRes(c, sub.rd, found.ev, found.gap);
   }
   const wait = clampInt(c.url.searchParams.get(CTX_Q.wait), CTX_DEFAULT_WAIT_S, CTX_MAX_WAIT_S);
-  const ev = wait ? await c.core.ctx.wait(c.grant.id, wait * SECOND_MS) : null;
+  const got = wait ? await c.core.ctx.stream.waitPreset(c.grant.id, wait * SECOND_MS) : null;
+  // 交来时只过了触发判定, 订阅条件按这次订阅判
+  const ev = got && (await eventOf(c.core, sub, got)) ? got : null;
   return ev ? packetRes(c, new CtxReader(c.core, c.grant, undefined, reach), ev, found.gap) : idleRes(c, c.core.store.head(), found.gap);
 }

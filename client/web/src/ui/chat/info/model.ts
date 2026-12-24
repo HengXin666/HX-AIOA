@@ -1,4 +1,4 @@
-import { CONNECT_OPTIONS, CONNECT_SCOPE_CHOICE, CTX_PERM_LABEL, CTX_PERMS, type ConnectPlace, type ConnectScopeKind, type CtxScope, type CtxPerm, type CtxPermsChange, type TokenAgentKind, AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
+import { CONNECT_OPTIONS, CONNECT_SCOPE_CHOICE, CTX_PERM_LABEL, CTX_PERMS, type ConnectPlace, type ConnectScopeKind, type CtxScope, type CtxPerm, type CtxPermsChange, type TokenAgentKind, AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, agentAdapterOf, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -301,7 +301,7 @@ export function planText(a: Pick<MappedAgent, "planStep" | "planTotal">): string
 
 /** Hark 这类只在自己对话里派活的产品的标注 (主人规则: Hark 处处带这句); 其余 null。 */
 export function dispatchLine(a: Pick<MappedAgent, "product" | "name">): string | null {
-  if (!a.product || !MANUAL_PRODUCTS.includes(a.product)) return null;
+  if (!agentAdapterOf(a.product).manual) return null;
   return manualDispatchLine(productName("cloud-user", a.product) || a.name);
 }
 

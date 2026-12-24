@@ -6,6 +6,7 @@ import {
   CTX_STREAM_Q,
   CTX_STREAM_SCAN,
   CTX_ASK_KIND,
+  CTX_LISTEN_PRESET,
   CTX_OP_KIND,
   ctxAskMatches,
   ctxOpMatches,
@@ -62,6 +63,7 @@ const ERR_STREAM_SUB = "订阅已失效";
 
 type Via = "ws" | "poll";
 type Wake = "event" | "revoked" | "timeout";
+type Waiters<T> = Map<string, Set<(v: T) => void>>;
 type Asker = { grant: string; id: string };
 export type StreamSub = {
   grant: CtxGrant;
@@ -225,8 +227,10 @@ export class StreamHub {
   private readonly subs = new WeakMap<WebSocket, { sub: StreamSub; at: number }>();
   private readonly marks = new WeakMap<WebSocket, number>();
   private readonly chains = new WeakMap<WebSocket, Promise<void>>();
-  private readonly waiters = new Map<string, Set<(why: Wake) => void>>();
-  private readonly askWaiters = new Map<string, Set<(why: Wake) => void>>();
+  private readonly waiters: Waiters<Wake> = new Map();
+  private readonly askWaiters: Waiters<Wake> = new Map();
+  // 预设连接的长轮询 (#1195, /ctx/listen): 醒来时直接带上那条消息
+  private readonly presetWaiters: Waiters<Envelope | Wake> = new Map();
   private readonly askers = new Map<string, Asker>();
   // 每条 ask 最近一次有回复的时刻: 长轮询取回复途中 (等网关) 到的回调不漏醒
   private readonly askSeen = new Map<string, number>();
@@ -264,7 +268,7 @@ export class StreamHub {
 
   /** 落库后: 叫醒所有长轮询, 每个 WS 连接排一条判定。 */
   onSaved(ev: Envelope): void {
-    for (const [id] of this.waiters) this.wake(id, "event");
+    for (const [id] of this.waiters) this.wake(id, "event", this.waiters);
     for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) void this.chain(ws, () => this.push(ws, ev));
   }
 
@@ -321,7 +325,46 @@ export class StreamHub {
   waitAsk(messageId: string, ms: number, since = Date.now()): Promise<Wake> {
     const key = bareId(messageId);
     if ((this.askSeen.get(key) ?? 0) >= since) return Promise.resolve("event");
-    return this.park(this.askWaiters, key, ms);
+    return this.park(this.askWaiters, key, ms, "timeout");
+  }
+
+  /** 预设连接 (#1195): 不挂 CTX_STREAM_TAG, 不收全量推送, 只收 preset() 交来的; 和全量订阅同一条串行链与游标去重, 先补发 (replay) 再实时。 */
+  attachPreset(ws: WebSocket, cursor: number, replay: (mark: (seq: number) => void) => Promise<void>): void {
+    this.marks.set(ws, cursor);
+    void this.chain(ws, () => replay((seq) => this.marks.set(ws, Math.max(this.marks.get(ws) ?? 0, seq))));
+  }
+
+  /** 交给一把令牌的预设订阅: 叫醒它的长轮询 (带上这条), 给打了 tag 的 WS 各排一帧 (frame 按连接的订阅条件算, 同条件只算一次, 给 null 不发); 有人收返回 true。 */
+  preset(tag: string, id: string, ev: Envelope, frame: (filter: CtxStreamFilter) => Promise<object | null>): boolean {
+    const woke = this.wake(id, ev, this.presetWaiters);
+    const socks = this.host?.getWebSockets(tag) ?? [];
+    // 触发包马上开算 (不等链轮到), 同条件的连接共用一份
+    const memo = new Map<string, Promise<object | null>>();
+    for (const ws of socks) {
+      const filter = presetFilter(ws);
+      const key = JSON.stringify(filter);
+      if (!memo.has(key)) memo.set(key, frame(filter));
+      const once = memo.get(key)!;
+      void this.chain(ws, () =>
+        once.then((f) => {
+          if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
+          if (f) sendFrame(ws, f);
+          this.marks.set(ws, ev.seq);
+        }),
+      );
+    }
+    return woke || socks.length > 0;
+  }
+
+  /** 预设订阅的长轮询: 交来一条给那条消息, 超时或吊销给 null。 */
+  async waitPreset(id: string, ms: number): Promise<Envelope | null> {
+    const v = await this.park(this.presetWaiters, id, ms, "timeout");
+    return typeof v === "string" ? null : v;
+  }
+
+  /** 正挂着的预设长轮询个数。 */
+  presetWaiting(id: string): number {
+    return this.presetWaiters.get(id)?.size ?? 0;
   }
 
   /** 在跑回合快照 (#1117): 收操作状态的连接一连上就知道此刻谁在跑, 重连靠它对账断线期间落定的回合; 和实时帧同一套读防护与切点。 */
@@ -337,46 +380,52 @@ export class StreamHub {
     sendFrame(ws, { t: "ctx_op_snap", ops, ts: Date.now() } satisfies CtxOpSnapFrame);
   }
 
-  /** 吊销: 长轮询给 401, WS 关掉。 */
-  revoked(id: string): void {
-    this.wake(id, "revoked");
+  /** 吊销: 长轮询给 401 (预设的给空闲), WS 关掉 (含打了 presetTag 的预设连接)。 */
+  revoked(id: string, presetTag?: string): void {
+    this.wake(id, "revoked", this.waiters);
+    this.wake(id, "revoked", this.presetWaiters);
     for (const ws of this.host?.getWebSockets(STREAM_TAG_PREFIX + id) ?? []) close(ws);
+    for (const ws of presetTag ? (this.host?.getWebSockets(presetTag) ?? []) : []) close(ws);
   }
 
   wait(id: string, ms: number): Promise<Wake> {
-    return this.park(this.waiters, id, ms);
+    return this.park(this.waiters, id, ms, "timeout");
   }
 
-  private park(map: Map<string, Set<(why: Wake) => void>>, id: string, ms: number): Promise<Wake> {
+  private park<T>(map: Waiters<T>, id: string, ms: number, timeout: T): Promise<T> {
     return new Promise((resolve) => {
       let set = map.get(id);
       if (!set) map.set(id, (set = new Set()));
-      const w = (why: Wake) => {
+      const w = (v: T) => {
         clearTimeout(timer);
-        resolve(why);
+        resolve(v);
       };
       const timer = setTimeout(() => {
         map.get(id)?.delete(w);
-        resolve("timeout");
+        resolve(timeout);
       }, ms);
       set.add(w);
     });
   }
 
-  private wake(id: string, why: Wake, map = this.waiters): void {
+  private wake<T>(id: string, v: T, map: Waiters<T>): boolean {
     const set = map.get(id);
-    if (!set) return;
+    if (!set) return false;
     map.delete(id);
-    for (const w of set) w(why);
+    for (const w of set) w(v);
+    return set.size > 0;
   }
 
   private wakeAsk(key: string): void {
     this.wake(key, "event", this.askWaiters);
   }
 
+  // 链空着时马上起跑 (不多等一轮), 跑完把自己摘掉
   private chain(ws: WebSocket, job: () => Promise<void>): Promise<void> {
-    const next = (this.chains.get(ws) ?? Promise.resolve()).then(job).catch((e) => console.error("全局消息流推送出错:", e));
+    const prev = this.chains.get(ws);
+    const next = (prev ? prev.then(job) : job()).catch((e) => console.error("全局消息流推送出错:", e));
     this.chains.set(ws, next);
+    void next.then(() => this.chains.get(ws) === next && this.chains.delete(ws));
     return next;
   }
 
@@ -410,6 +459,15 @@ export class StreamHub {
         cursor: ev.seq,
         head: ev.seq,
       } satisfies CtxStreamFrame);
+  }
+}
+
+// 预设连接的订阅条件存在附件里 (休眠醒来也在); 读不到附件时用 listen 预设
+function presetFilter(ws: WebSocket): CtxStreamFilter {
+  try {
+    return attOf(ws).stream ?? CTX_LISTEN_PRESET;
+  } catch {
+    return CTX_LISTEN_PRESET;
   }
 }
 

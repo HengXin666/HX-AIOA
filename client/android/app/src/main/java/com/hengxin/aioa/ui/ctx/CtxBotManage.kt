@@ -9,7 +9,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.hxui.KitConfirm
-import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.Ctx
@@ -121,7 +120,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             name = bot.name,
             kindTitle = bot.kind?.title ?: AgentKinds.UNKNOWN,
             issuer = bot.issuer.name,
-            cloud = bot.kind == AgentKind.CLOUD_USER,
+            cloud = bot.kind?.bridged == true,
             targets = targets,
             target = target,
             archive = archive,

@@ -117,6 +117,8 @@ hxoa 计划待修订 (0.8.2 起, #734): `next` 交出人发的新消息时, 本�
 
 开通工作区 (0.9.32 起, #1212): 令牌有 `provision` 权限 (接入人在群资料 → 管理 → 权限里勾 "开通工作区") 时, `hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]` 调 `POST /api/v1/ctx/workspaces`: 在接入人的机器上, near 那个工作区的同级建目录并登记成工作区, 直授给自己, 点名项目时并进项目映射, 给了仓库时放行 GitHub 授权插件的允许仓库; 每项打印一行 ✓ / ✗ / - (跳过) 与说明, 最后一行下一步 (clone 命令)。已开通的再跑只核验; `hxaioa workspaces check <名字>` 只核验不写。名字只许字母数字与 `. _ -`, 已有同名目录或别人的同名工作区不收编。
 
+共用连接层 (#1195): `ctx listen`, `ctx watch` (以及复用它的 `ctx await` / `ctx sub` / `ctx ask --wait` / `ctx dispatch --confirm`) 与群密钥的 `watch` 只经 `cli/src/stream-link.mjs` 建 WS: 心跳 (`ping`, 默认 25 秒, `ctx watch` 按 hello 的 `heartbeatS` 并在 2 个周期没帧时断开), 收到关闭帧即拆底层连接, 断线 1 秒起翻倍 (上限 30 秒) 加 0 到 50% 抖动重连, 首次握手失败 (或连上过后连续 3 次) 退回同一接口的长轮询; 群密钥没有长轮询接口, 所以 `watch` 握手失败时改定时拉取并每 60 秒再试长连。各命令只给地址, 鉴权头与帧回调, 输出, 退出码与日志文字都不变。`ctx listen` 连的仍是 `/api/v1/ctx/listen`, 服务端那边它是 `/ctx/stream?mention=1` 的触发预设 (见 `docs/api/ctx.md`)。
+
 结束即退出 (0.7.6 起): `ctx listen` 交出触发, 到点或出错后, 刷完输出就退出进程, 拆不掉的半开连接或残留定时器不会让它挂着。
 
 ## 配置

@@ -190,7 +190,7 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         // 派活进度卡 (#636): 卡片顶替那一行文字
         val progress = m.progress?.let { runCatching { ProgressCards.parse(JSONObject(it)) }.getOrNull() }
         // 聚合卡片 (#685): 正文只留标题那一行 (摘要里的正文与附件说法给通知与列表), 下面按顺序画卡片, 同 Web MessageItem;
-        // 回合卡 (#687, 带 face) 自己是一张卡, 不写标题行, 不套气泡 (GroupRoom 的 bare), 字色按卡面
+        // 回合卡 (#687, 带 face): #15364 起照普通发言套气泡, 不写标题行
         // 回调前因动态开张的回合卡 (#712) 还没有部件, 有 face 照画
         val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() || it.face != null }
         var record by remember(m.seq) { mutableStateOf<Long?>(null) }
@@ -203,13 +203,12 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
             }
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {
+                // 桥接回合 (#15364): 回的话和别的发言一样在气泡里, 字色跟气泡; 不写标题行
                 val turn = card.face != null
-                val cardFg = if (turn) c.text else fg
-                val cardMd = if (turn) MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = CODE_BG), atNames) else md
                 if (!turn) MarkdownText(m.text.substringBefore('\n'), md)
                 MsgCardView(
-                    card, cardFg, { MarkdownText(it, cardMd) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
-                    file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), cardFg) },
+                    card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
+                    file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), fg) },
                     bitmap = { x -> x.file?.let { f -> cardBitmap(FileRef(f.id, f.name, f.size, f.mime)) } },
                     onRecord = card.face?.src?.let { src -> { record = src } },
                     // 分段卡片 (#861): 我那段是账号头像, Agent 段按名字认品牌

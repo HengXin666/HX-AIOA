@@ -1,8 +1,8 @@
-import { harkClassOf, MANUAL_PASTE_LINE, resetSession, sessionStep, sessionViaOf, type AgentDispatched, type AgentSession, type AgentSessionReset, type CtxGrant, type PromptId, type SessionStep } from "@hx-aioa/protocol";
+import { MANUAL_PASTE_LINE, resetSession, sessionStep, type AgentDispatched, type AgentSession, type AgentSessionReset, type CtxGrant, type PromptId, type SessionStep } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
-import { sendSession, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
+import { adapterFor, sendSession, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
 import { postAsGrant } from "../ctx/send";
@@ -45,23 +45,24 @@ function live(s: AgentSession | null): AgentSession | null {
   return s;
 }
 
-// 与 Hark 交流的指南 (#899): 只给非 Hark 类, 正文是提示词 agent-hark-guide (提示词页与 prompt.render 可改写)
-const harkGuide = (o: Op): string => (harkClassOf(o.grant.product) ? "" : say(o.core.prompts, HARK_GUIDE));
+const adapterOf = (o: Op) => adapterFor(o.core, o.grant.product);
+// 与 Hark 交流的指南 (#899): 给不给由产品适配器定 (Hark 类不给, #1167), 正文是提示词 agent-hark-guide (提示词页与 prompt.render 可改写)
+const harkGuide = async (o: Op): Promise<string> => (await adapterOf(o)).guide(() => say(o.core.prompts, HARK_GUIDE));
 // 知识库与引用规矩 (#972): 能读群 (有 read, 才查得了 hxaioa ctx kb) 的都给, 正文是提示词 agent-kb-guide
 const kbGuide = (o: Op): string => (o.grant.perms.includes(READ_PERM) ? say(o.core.prompts, KB_GUIDE) : "");
 
 /** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
 async function initText(o: Op): Promise<string> {
   // Hark 这类: 发只用来归档每轮回复, 不写回帖
-  const manual = sessionViaOf(o.grant.product, o.grant.target) === "manual";
+  const manual = (await adapterOf(o)).manualSession(o.grant.target);
   const workspaces = await workspacesToAgent(o.core, { grant: o.grant });
-  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), workspaces, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "", kbGuide: kbGuide(o), harkGuide: harkGuide(o) });
+  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), workspaces, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "", kbGuide: kbGuide(o), harkGuide: await harkGuide(o) });
 }
 
 // 工作区一段只随初始化提示给 (#854): 同一轮对话里再派活不补, 后加的绑定与登录 Agent 自己 hxaioa workspaces 查
 async function lead(o: Op, s: AgentSession, step: SessionStep): Promise<string[]> {
   if (step === "init") return [await initText(o)];
-  return step === "delta" ? [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version), kbGuide: kbGuide(o), harkGuide: harkGuide(o) })] : [];
+  return step === "delta" ? [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version), kbGuide: kbGuide(o), harkGuide: await harkGuide(o) })] : [];
 }
 
 const pasteLine = (s: AgentSession, step: SessionStep): string => (step !== "init" ? MANUAL_PASTE_LINE.reuse : s.gen > 1 ? MANUAL_PASTE_LINE.reset : MANUAL_PASTE_LINE.init);
@@ -69,16 +70,16 @@ const pasteLine = (s: AgentSession, step: SessionStep): string => (step !== "ini
 /** 发出这一条并算出发完的会话: 网关经切点 agent.session.send 发; Hark 不发, 交给主人贴。补了初始化或增量才记新版本, 发失败什么都不记。 */
 async function deliver(o: Op, s: AgentSession, step: SessionStep, text: string): Promise<Omit<AgentDispatched, "step">> {
   const inited = step === "reuse" ? {} : { initAt: o.now, initVersion: o.version };
-  if (s.via === "manual") return { session: { ...s, ...inited }, manual: { line: pasteLine(s, step), text } };
+  if (!s.gateway) return { session: { ...s, ...inited }, manual: { line: pasteLine(s, step), text } };
   const title = `${o.grant.name} · 第 ${s.gen} 轮`;
   const out = await sendSession(o.core, { uid: o.grant.uid, gateway: s.gateway, agentId: s.agentId, ...(s.accountId ? { accountId: s.accountId } : {}), ...(s.projectId ? { projectId: s.projectId } : {}), title, text });
   const bound = { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   return { session: { ...s, ...bound, ...inited }, ...(out.messageId ? { messageId: out.messageId } : {}) };
 }
 
-function firstRound(o: Op, target: GrantPoints["agent.session.dispatch"]["in"]["target"]): AgentSession {
+async function firstRound(o: Op, target: GrantPoints["agent.session.dispatch"]["in"]["target"]): Promise<AgentSession> {
   const base = { grant: o.grant.id, gen: 1, initVersion: 0 };
-  if (sessionViaOf(o.grant.product, o.grant.target) === "manual") return { ...base, via: "manual" };
+  if ((await adapterOf(o)).manualSession(o.grant.target)) return { ...base, via: "manual" };
   // 接入时选了网关账号 (#640) 就用它
   const picked = target ?? o.grant.target ?? undefined;
   if (!picked) throw conflict(ERR_NO_TARGET);
@@ -89,7 +90,7 @@ function firstRound(o: Op, target: GrantPoints["agent.session.dispatch"]["in"]["
 /** 管理里改了网关账号 (#640): 新目标另开一轮, 旧对话保留, 下一句活发到新账号的新对话。 */
 function retarget(s: AgentSession, target: GrantPoints["agent.session.dispatch"]["in"]["target"] | null | undefined, now: number): AgentSession {
   if (target === undefined) return s;
-  const cur = s.via === "gateway" ? { gateway: s.gateway, agentId: s.agentId, accountId: s.accountId } : undefined;
+  const cur = s.gateway ? { gateway: s.gateway, agentId: s.agentId, accountId: s.accountId } : undefined;
   const same = target ? cur && s.gateway === target.gateway && s.agentId === target.agentId && (s.accountId ?? "") === (target.accountId ?? "") : !cur;
   if (same) return s;
   if (!target) {
@@ -105,7 +106,7 @@ async function dispatch(o: Op, owner: string, x: GrantPoints["agent.session.disp
   allow(o, owner);
   const cur = live(o.hub.mappings.session(o.grant.id));
   const target = x.target !== undefined ? x.target : o.grant.target;
-  const s = !cur ? firstRound(o, target ?? undefined) : retarget(x.mode === "reset" ? resetSession(cur, o.now) : cur, target, o.now);
+  const s = !cur ? await firstRound(o, target ?? undefined) : retarget(x.mode === "reset" ? resetSession(cur, o.now) : cur, target, o.now);
   if (s !== cur) o.hub.mappings.putSession(s, o.grant.uid);
   const step = sessionStep(s, o.version);
   const out = await deliver(o, s, step, [...(await lead(o, s, step)), x.text].join(GAP));

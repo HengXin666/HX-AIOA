@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, type AgentProduct, sessionState, sessionViaOf, type AgentSession, type AgentSessionRead, type CtxGrant, type HxoaActivity, type HxoaAgentActivity, type HxoaState, type HxoaToken, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus, type WsBindStatus, withBinds } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, type AgentProduct, agentAdapterOf, sessionState, type AgentSession, type AgentSessionRead, type CtxGrant, type HxoaActivity, type HxoaAgentActivity, type HxoaState, type HxoaToken, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus, type WsBindStatus, withBinds } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import type { MappingStore } from "./mapping";
 import type { HxoaHub } from "./plugin";
@@ -26,7 +26,7 @@ const PENDING = { initVersion: 0 };
 export function sessionRead(store: MappingStore, grant: CtxGrant, version: number): AgentSessionRead {
   const history = store.sessions(grant.id);
   const cur = history[0] ?? null;
-  return { via: cur?.via ?? sessionViaOf(grant.product, grant.target), state: sessionState(cur ?? PENDING, version), gen: cur?.gen ?? 0, initVersion: cur?.initVersion ?? 0, version, ended: !!cur?.endedAt, current: cur, history };
+  return { via: cur?.via ?? agentAdapterOf(grant.product).sessionVia(grant.target), state: sessionState(cur ?? PENDING, version), gen: cur?.gen ?? 0, initVersion: cur?.initVersion ?? 0, version, ended: !!cur?.endedAt, current: cur, history };
 }
 
 const sessionCols = (s: AgentSession | null): Pick<MappedAgent, "session" | "gen"> => (s ? { session: sessionState(s, AGENT_INIT_VERSION), gen: s.gen } : { session: sessionState(PENDING, AGENT_INIT_VERSION) });

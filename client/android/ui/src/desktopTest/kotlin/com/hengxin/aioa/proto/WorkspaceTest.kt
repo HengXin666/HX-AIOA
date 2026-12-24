@@ -123,7 +123,9 @@ class WorkspaceTest {
         assertEquals(recordOf(src, "MAPPING_LEVEL_LABEL"), MappingLevel.entries.associate { it.wire to it.label }, "层级")
         assertTrue(src.contains("const ROOM_KEY_PREFIX = \"r:\""))
         assertTrue(src.contains("manualDispatchLine = (productName: string): string => `在 ${'$'}{productName} 对话里发需求, 它在那里回复`"), "Hark 标注同协议")
-        assertTrue(lineOf(src, "MANUAL_PRODUCTS").contains(Workspace.MANUAL_PRODUCTS.joinToString { "\"$it\"" }), "手动产品同协议")
+        // #1167: 手动产品由协议的产品适配器声明 (agent-adapter-hark.ts)
+        val hark = File(root(), "protocol/src/v1/agent-adapter-hark.ts").readText()
+        Workspace.MANUAL_PRODUCTS.forEach { p -> assertTrue(hark.contains("override readonly product: AgentProduct = \"$p\"") && hark.contains("override readonly manual = true"), "手动产品 $p 同协议") }
     }
 
     @Test

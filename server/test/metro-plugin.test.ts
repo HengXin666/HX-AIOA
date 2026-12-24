@@ -280,3 +280,26 @@ test("地铁: 路线与行程变了推 pdata_sync; 车上按闹钟逐站推进, 
   assert.equal(svc.trip(U), null);
   assert.ok(syncs.length > n + 1, "结束也推");
 });
+
+test("地铁共享 (#1192): 实时行程共享给成员, 成员的地铁页有 \"<名字> 的行程\"; 行程变了也推给成员; 共享面板只有一个资源", async () => {
+  const { svc, syncs } = fakeCtx();
+  const M = "u-member";
+  const ctx = (svc as unknown as { ctx: Record<string, unknown> }).ctx;
+  const core = (ctx.core as () => Record<string, unknown>)();
+  core.users = { ownerId: () => U, get: (id: string) => (id === U ? { name: "heng", display: "衡" } : null) };
+  ctx.shared = (uid: string, type: string) => (uid === M && type === "trip" ? [{ owner: U, rid: "live", role: "read" }] : []);
+  ctx.members = (owner: string, type: string) => (owner === U && type === "trip" ? [{ uid: M, role: "read", state: "active" }, { uid: "u-pending", role: "read", state: "pending" }] : []);
+  assert.match(JSON.stringify(renderPage(svc, M, WED_8).nodes), /衡 的行程.*现在没有进行中的行程/);
+  const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站" }, WED_8);
+  const before = syncs.length;
+  await svc.start(U, { route: r.id }, WED_8);
+  assert.ok(syncs.length - before >= 2, "所有者与已加入的成员各推一次, 待接受的不推");
+  const page = JSON.stringify(renderPage(svc, M, WED_8).nodes);
+  assert.match(page, /衡 的行程/);
+  assert.match(page, /车公庙 → 深圳北站|深圳北站 → 车公庙/);
+  assert.doesNotMatch(JSON.stringify(renderPage(svc, U, WED_8).nodes), /的行程/, "所有者自己的页不出共享段");
+  const def = metroPlugin.shares!;
+  assert.deepEqual(def.list(svc, U, "trip"), [{ rid: "live", title: "实时行程" }]);
+  assert.equal(def.title(svc, U, "trip", "live"), "实时行程");
+  assert.equal(def.title(svc, U, "trip", "x"), null);
+});

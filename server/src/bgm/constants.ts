@@ -26,3 +26,7 @@ export const PAGE_CALL = { oauth: "oauth", back: "back", pat: "pat", repat: "rep
 // 写成功后推的 pdata 集合名: 界面 refresh.data 收到就重取, 不轮询
 export const BGM_COLL = "bgm";
 export const LIVE = { data: true } as const;
+
+// 共享 (#1192): 片单 (我的收藏) 只读共享, 资源只有一个; 成员只看所有者已取到的缓存, 不替他出网
+export const BGM_SHARE_SHELF = "shelf";
+export const BGM_SHARE_TITLE = "片单";

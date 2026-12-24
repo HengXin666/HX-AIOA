@@ -47,6 +47,9 @@ export type CtxStreamFilter = {
   agents?: string[];
 };
 
+// /ctx/listen 是本流的 "触发" 预设 (#1195): 订阅条件固定只要 @ 我, 再过 agent.trigger.fire 且没被桥接接走才送, 帧与回应保持触发包旧形状
+export const CTX_LISTEN_PRESET: CtxStreamFilter = { mentionOnly: true };
+
 // 事件契约 (#1033, 片 1/2 共用; 改动先回写 issue): topicId 只在议题里的消息有
 export type CtxStreamEvent = {
   cursor: number;

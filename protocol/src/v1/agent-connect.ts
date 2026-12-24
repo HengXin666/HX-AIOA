@@ -1,4 +1,5 @@
-import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
+import { agentAdapterOf, BASE_AGENT_ADAPTER } from "./agent-adapters";
+import { AGENT_KIND_CAPS, AGENT_KINDS, keyKind, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
 import TEMPLATES_FILE from "./agent-templates.json";
 import { CONNECT_SPECS, connectGateway, connectRoute, type ConnectRoute } from "./connect-prompt";
 import { MAX_AGENT_TASK, type AgentMode } from "./chat";
@@ -6,7 +7,7 @@ import { parseFeed, type FeedData } from "./feed";
 import { DEFAULT_FEED_TAGS, parseFeedTag, type FeedTag } from "./feed-tags";
 import { domainTarget, type ProjectView, type WorkspaceView } from "./projects";
 import { CTX_BRIDGE_SLOTS, CTX_PERMS, CTX_PERMS_OPT_IN, CTX_TTL_MAX_DAYS, type CtxScope, type CtxScopeKind, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm, type CtxWsItem } from "./ctx";
-import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
+import type { ChatWorkspace } from "./mapping";
 import { CLOUD_QUOTA_WARN, type CloudQuotaChip } from "./plugin-cloud-agent-account";
 
 // 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
@@ -128,7 +129,7 @@ export function connectScopeOf(pick: string | undefined, channel: string, place:
   if (pick === "topic" && place.topic) return { kind: "room", channel, topic: place.topic.id };
   return { kind: "room", channel };
 }
-const tokenOptions = (k: AgentKind): readonly ConnectOption[] => (k === "cloud-poll" ? CONNECT_OPTIONS[k] : [SCOPE_OPTION, ...CONNECT_OPTIONS[k]]);
+const tokenOptions = (k: AgentKind): readonly ConnectOption[] => (AGENT_KIND_CAPS[k].scoped ? [SCOPE_OPTION, ...CONNECT_OPTIONS[k]] : CONNECT_OPTIONS[k]);
 
 export const CONNECT_OPTIONS: Record<AgentKind, readonly ConnectOption[]> = {
   local: [permsOption("local"), MENTION_OPTION, TTL_OPTION],
@@ -158,17 +159,15 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
   const tgt = connectGateway(connectRoute(k)) ? target : undefined;
-  // 选了网关账号的 Hark 走网关 (#640): 令牌只读, 群里 @ 它由服务端经网关转过去, 回复发回群 (#672), 谁能 @ 默认群里所有人
-  const manual = k === "cloud-user" && isManual(product);
-  // Hark 读群, 发只用来归档每轮回复, 不收群消息, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
-  const perms = manual ? (tgt ? ["read" as CtxPerm] : [...MANUAL_PERMS]) : CTX_PERMS.filter((p) => all.perms.includes(p));
+  // 权限与谁能 @ 按产品的适配器收紧 (#1167; Hark: 手动贴只有读与归档用的发, 只有我能 @; 选了网关账号只读, 群里所有人能 @, #612 #635 #640 #672)
+  const scope = adapterOfKind(k, product).grantScope({ perms: CTX_PERMS.filter((p) => all.perms.includes(p)), mention: { mode: all.mention[0] as CtxMentionMode }, target: tgt });
   const ttl = ws ? 0 : Number(all.ttl[0]);
   return {
     kind: k,
     name: name.trim(),
     scope: connectScopeOf(all.scope?.[0], channel, place),
-    perms,
-    mention: { mode: manual ? (tgt ? "all" : "self") : (all.mention[0] as CtxMentionMode) },
+    perms: scope.perms,
+    mention: scope.mention ?? { mode: all.mention[0] as CtxMentionMode },
     ...(ttl > 0 ? { ttlDays: ttl } : {}),
     ...(product ? { product } : {}),
     ...(ws ? { workspace: true } : {}),
@@ -195,15 +194,16 @@ export const CONNECT_TOPIC_NOTE = "接入后在议题里 @ 它下指令";
 export type ConnectWorkspace = "none" | "online" | "offline";
 export const connectWorkspaceOf = (w: ChatWorkspace | null | undefined): ConnectWorkspace => (!w?.mapping ? "none" : w.status.online ? "online" : "offline");
 /** 只有用户触发的云 Agent 经映射接工作区 (本地 Agent 本来就在本机目录, 定时巡群不走外接令牌)。 */
-export const offersWorkspace = (k: AgentKind, ws: ConnectWorkspace): boolean => k === "cloud-user" && ws !== "none";
-const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCTS.includes(p);
+export const offersWorkspace = (k: AgentKind, ws: ConnectWorkspace): boolean => AGENT_KIND_CAPS[k].workspace && ws !== "none";
+/** 产品的适配器只管接网关账号的种类 (用户触发的云 Agent); 本地与定时巡群用 Base (#1167)。 */
+const adapterOfKind = (k: AgentKind, product?: AgentProduct) => (AGENT_KIND_CAPS[k].bridged ? agentAdapterOf(product) : BASE_AGENT_ADAPTER);
 /** 只在自己对话里派活的产品 (Hark): 选中后名称上方用提示条写明, 不是灰字脚注 (#630 交互评审)。 */
-export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
+export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => adapterOfKind(k, product).manual;
 
 /** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 也去掉权限与谁能 @ (同服务端)。 */
 export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false, place: ConnectPlace = {}): readonly ConnectOption[] {
   // 接工作区: 去掉有效期; Hark 权限固定 (读与归档用的发, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
-  const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
+  const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...agentAdapterOf(product).connectDrop()];
   const base = drop.length ? CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id)) : CONNECT_OPTIONS[k];
   // 范围 (#723): 只列这个群所在的层级, 只有本群时不出
   const choices = SCOPE_OPTION.choices.flatMap((c): ConnectChoice[] => {
@@ -214,14 +214,15 @@ export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace
     const note = scopeNote(lv, place);
     return [note ? { ...c, note } : c];
   });
-  return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices, wrap: true, ...(place.topic ? { initial: ["topic"] } : {}) }, ...base];
+  return !AGENT_KIND_CAPS[k].scoped || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices, wrap: true, ...(place.topic ? { initial: ["topic"] } : {}) }, ...base];
 }
 
 /** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发与本地 Agent 写在群里 @ 它 (没有任务框, #779); 定时巡群选了账号时说接入语直送。 */
 // topic: 范围选了本议题 (#844), 写在议题里 @ 它
 export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false, topic = false): string => {
   const at = topic ? CONNECT_TOPIC_NOTE : CONNECT_USER_NOTE;
-  return k === "cloud-poll" ? (picked ? CONNECT_TARGET_POLL_NOTE : "") : k === "local" ? at : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : at;
+  if (keyKind(k)) return picked ? CONNECT_TARGET_POLL_NOTE : "";
+  return adapterOfKind(k, product).connectNote({ at, picked, targetNote: CONNECT_TARGET_NOTE, name: productName(k, product) });
 };
 
 // 接哪个账号 (#640): 主人已接入的网关里的云 Agent, 按网关分组; value 是 网关/Agent, 同名的默认选中
@@ -457,7 +458,7 @@ export const templatesFor = (list: readonly AgentTemplate[], kind: AgentKind): A
 /** 选中模板后这种 Agent 用的接法: 模板列的第一个属于这一种的; 定时巡群据此切干活方式 (cloud-push 是仅推送)。 */
 export const templateRoute = (t: AgentTemplate, kind: AgentKind): ConnectRoute => t.routes.find((r) => kindOfRoute(r) === kind) ?? connectRoute(kind);
 /** 选中模板后高级设置里的干活方式: 只有定时巡群有, 其余原样。 */
-export const templateValues = (t: AgentTemplate, kind: AgentKind, v: ConnectValues = {}): ConnectValues => (kind === "cloud-poll" ? { ...v, mode: [templateRoute(t, kind) === "cloud-push" ? "push" : "full"] } : v);
+export const templateValues = (t: AgentTemplate, kind: AgentKind, v: ConnectValues = {}): ConnectValues => (keyKind(kind) ? { ...v, mode: [templateRoute(t, kind) === "cloud-push" ? "push" : "full"] } : v);
 /** 填进任务框的原话: 被 @ 干活的是 once, 定时的是 "节奏: <cadence>。" + task; {群名} 换成当前群名 (没有时写 本群)。 */
 export const templateTask = (t: AgentTemplate, kind: AgentKind, room = ""): string => {
   const text = templateOnce(templateRoute(t, kind)) ? (t.once ?? "") : `${TEMPLATE_CADENCE_LEAD}${t.cadence ?? ""}。${t.task ?? ""}`;

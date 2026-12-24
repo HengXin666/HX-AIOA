@@ -118,6 +118,10 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 
 先过滤再匹配: 被 `mask` 的正文只匹配占位文本, 被 `redact` 的部分搜不到, 被 `drop` 的消息不存在。json: `CtxSearch` = `{q?, messages, cursor?, omitted?}`。
 
+### `/api/v1/ctx/listen` = `/ctx/stream` 的触发预设 (#1195)
+
+`listen` 不再是一套单独的投递: 它是全局流的预设订阅, 订阅条件固定为协议 `CTX_LISTEN_PRESET` (`{mentionOnly: true}`, 即 `stream?mention=1`), 同样过切点 `ctx.stream.subscribe` (连上或发起长轮询时) 与 `ctx.stream.match` (每条触发), 在此之上再过 `agent.trigger.fire` (接力深度, `mention` 允许谁 @, 令牌收不收 @) 且没被桥接 (`agent.mention.forward`) 接走才送, 所以 listen 收到的是 `stream?mention=1` 的子集。WS 的串行链与游标去重, 长轮询的挂起与唤醒, 吊销断开都由全局流的同一个投递核心 (`StreamHub`) 做, 与 `/ctx/stream` 共用; `server/src/ctx/listen.ts` 只剩预设与下面旧形状 (触发包, 204 空闲) 的适配。路径, 参数, 回应与帧都没变, 旧客户端照用。读者与旧 listen 一样不加读防护 (`agent.read.guard`): 直接 @ 它的, 在关了 "范围 Agent 读本群" 的群里也送到。插件在 `ctx.stream.match` 上拒了的 @, listen 也收不到 (长轮询空闲, WS 不推)。
+
 ### `GET /api/v1/ctx/listen?cursor=&wait=25` (长轮询, 需 `listen` 权限)
 
 - `cursor`: 上次拿到的游标 (全局消息 seq), 首次用 `me.head`; 不给时等于当前 head (只等新的)。
@@ -131,7 +135,7 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 
 ### WS `GET /api/v1/ctx/listen?cursor=` (需 `listen` 权限)
 
-CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失败或 `--poll` 时用。CLI 的做法:
+CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失败或 `--poll` 时用。CLI 的做法 (连接, 心跳, 退避与长轮询回退在共用连接层 `cli/src/stream-link.mjs`, 与 `ctx watch` 和 `watch` 同一份, #1195):
 
 - 令牌放 `Authorization` 头, 游标放 `cursor`; 每 25 秒发一次 `ping`。
 - 断线按 1 秒起翻倍 (上限 30 秒) 重连, 带本地游标; 补发的触发按 `packet.cursor` 去重 (不大于本地游标的丢掉)。首次握手失败, 或连上过后连续 3 次握手失败, 退回长轮询。
@@ -140,7 +144,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 同一路径带 `Upgrade: websocket`。服务端用休眠 API, 空闲不计时长。
 
-- 连上先补发 `cursor` 之后的触发 (最多 20 条, 超了最后一条带 `gap`), 之后实时推。
+- 连上先补发 `cursor` 之后的触发 (最多 20 条, 超了最后一条带 `gap`), 之后实时推; 补发与实时在同一条串行链上, 补发过的 seq 不再实时重推 (#1195)。
 - 触发: `CtxTriggerFrame` = `{"t":"ctx_trigger","packet":{...}}`, 总是 JSON 形状; 客户端处理完把 `packet.cursor` 记为新游标。服务端不处理客户端发来的帧 (`ping` 除外): `ctx_ack` 等帧直接忽略, 不回错误帧, 游标只在客户端存。
 - 心跳: 发文本 `ping` 回 `pong`, 不唤醒服务端。
 - 令牌吊销: 服务端关闭连接 (code 4401)。

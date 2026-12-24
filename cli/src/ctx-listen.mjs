@@ -1,8 +1,7 @@
 // hxaioa ctx listen (#321): 默认走服务端休眠 WS, 连不上退回长轮询; --exec 期间在群里显示 "处理中"
 import { spawn } from "node:child_process";
 import { ApiError, call, headers } from "./http.mjs";
-import { backoffMs } from "./retry.mjs";
-import { tapNextWs } from "./ws-socket.mjs";
+import { link, pollLoop } from "./stream-link.mjs";
 
 export const PATH_CTX = "/api/v1/ctx";
 export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
@@ -11,15 +10,9 @@ const DEFAULT_WAIT_S = 25;
 const EXIT_TIMEOUT = 2;
 // 服务端没挂起就回了空 (如 wait=0) 时歇一下, 防止空转刷满限流
 const IDLE_GAP_MS = 1000;
-const PING_MS = 25_000;
 const WORKING_MS = 60_000;
 const QUICK_MS = 5000;
-// 连上过之后再断, 连续这么多次握手失败才退回长轮询
-const WS_FAILS_TO_POLL = 3;
 const CLOSE_REVOKED = 4401;
-// 服务端发了关闭帧 (readyState 变 CLOSING) 多久查一次; 拆掉底层连接后再等这么久没有 close 就当断线
-const CLOSING_CHECK_MS = 200;
-const CLOSE_GRACE_MS = 1000;
 const FRAME_TRIGGER = "ctx_trigger";
 export const GAP_NOTICE = "注意: 离线期间消息太多, 只补了最近一段里的触发, 更早的可能漏了; 需要时用 hxaioa ctx read / search 补看。";
 
@@ -29,7 +22,6 @@ const HEAD_TOPIC = /^cursor=\d+\b[^\n]*?\btopic=(\d+)/;
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v), 10));
 const out = (s) => process.stdout.write(s);
 const note = (s) => process.stderr.write(`${s}\n`);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function gapSeen(st, gap) {
   if (gap && !st.gap) note(GAP_NOTICE);
@@ -46,25 +38,25 @@ function packetTopic(pk) {
 const textOf = (st, body) => `${st.gap ? `${GAP_NOTICE}\n\n` : ""}${body}\n`;
 
 /** 长轮询: 返回触发 { input, seq, room, cursor }, 到点返回 null。 */
-async function viaPoll(p, v, st, deadline, io) {
+function pollTrigger(p, v, st, deadline, io) {
   const wait = num(v.wait) ?? DEFAULT_WAIT_S;
-  for (;;) {
-    const left = Math.ceil((deadline - Date.now()) / 1000);
-    if (left <= 0) return null;
-    const t0 = Date.now();
-    const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: Math.min(wait, left), max_chars: v["max-chars"] });
-    gapSeen(st, r.gap);
-    if (r.idle || r.body?.idle || !r.body) {
-      st.cursor = r.cursor ?? st.cursor;
-      io.save(st.cursor);
-      const spent = Date.now() - t0;
-      if (spent < IDLE_GAP_MS) await sleep(IDLE_GAP_MS - spent);
-      continue;
-    }
-    const topic = packetTopic(r.body);
-    if (v.json) return { input: `${JSON.stringify(r.body)}\n`, seq: r.body.trigger?.seq ?? r.cursor, room: r.body.trigger?.room, topic, cursor: r.cursor ?? st.cursor };
-    return { input: textOf(st, r.body), seq: r.cursor, room: r.room, topic, cursor: r.cursor ?? st.cursor };
-  }
+  return pollLoop({
+    step: async () => {
+      const left = Math.ceil((deadline - Date.now()) / 1000);
+      if (left <= 0) return { done: null };
+      const t0 = Date.now();
+      const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: Math.min(wait, left), max_chars: v["max-chars"] });
+      gapSeen(st, r.gap);
+      if (r.idle || r.body?.idle || !r.body) {
+        st.cursor = r.cursor ?? st.cursor;
+        io.save(st.cursor);
+        return { wait: IDLE_GAP_MS - (Date.now() - t0) };
+      }
+      const topic = packetTopic(r.body);
+      if (v.json) return { done: { input: `${JSON.stringify(r.body)}\n`, seq: r.body.trigger?.seq ?? r.cursor, room: r.body.trigger?.room, topic, cursor: r.cursor ?? st.cursor } };
+      return { done: { input: textOf(st, r.body), seq: r.cursor, room: r.room, topic, cursor: r.cursor ?? st.cursor } };
+    },
+  });
 }
 
 function wsUrl(p, cursor) {
@@ -73,91 +65,35 @@ function wsUrl(p, cursor) {
   return u;
 }
 
-/** WS 监听: 返回 { packet } 拿到触发, { fallback } 连不上, { timeout } 到点; 令牌失效时抛错。断线按退避重连。
+/** WS 监听: 返回 { packet } 拿到触发, { fallback } 连不上, { timeout } 到点; 令牌失效时抛错。断线按退避重连 (共用连接层)。
  * follow (#1166): 给了就常驻, 每条新触发依次交给它, 连接不关。 */
-function viaWs(p, st, deadline, follow) {
-  return new Promise((resolve, reject) => {
-    let ws = null;
-    let tap = null;
-    let ping = null;
-    let watch = null;
-    let fails = 0;
-    let everOpen = false;
-    let settled = false;
-    let chain = Promise.resolve();
-    const end = (r, err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      clearInterval(ping);
-      clearInterval(watch);
-      try {
-        ws?.close();
-      } catch {}
-      // 对端回了关闭帧却不关 TCP 时, 半开的连接会挡住进程退出
-      const sock = tap?.socket;
-      if (sock) setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
-      if (err) reject(err);
-      else resolve(r);
-    };
-    const timer = Number.isFinite(deadline) ? setTimeout(() => end({ timeout: true }), Math.max(0, deadline - Date.now())) : null;
-    const connect = () => {
-      let open = false;
-      let gone = false;
-      let grace = null;
-      const lost = (code) => {
-        clearInterval(ping);
-        clearInterval(watch);
-        clearTimeout(grace);
-        if (gone || settled) return;
-        gone = true;
-        if (code === CLOSE_REVOKED) return end(null, new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接"));
-        if (!open && ++fails >= (everOpen ? WS_FAILS_TO_POLL : 1)) return end({ fallback: true });
-        const delay = backoffMs(fails);
-        note(`监听连接断开, ${Math.round(delay / 1000)} 秒后重连`);
-        setTimeout(() => !settled && connect(), delay);
-      };
-      try {
-        tap = tapNextWs();
-        ws = new WebSocket(wsUrl(p, st.cursor), { headers: headers(p.key) });
-      } catch {
-        return end({ fallback: true });
-      }
-      const conn = { ws, tap };
-      // 收到关闭帧时 Node 只把 readyState 置为 CLOSING, 要等对端关 TCP 才发 close: 拆掉底层连接, close 立刻带上服务端的关闭码
-      const closing = () => {
-        if (conn.ws.readyState !== WebSocket.CLOSING || gone || settled) return;
-        clearInterval(watch);
-        conn.tap.socket?.destroy();
-        grace = setTimeout(() => lost(), CLOSE_GRACE_MS);
-      };
-      ws.onopen = () => {
-        open = everOpen = true;
-        fails = 0;
-        ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), PING_MS);
-        watch = setInterval(closing, CLOSING_CHECK_MS);
-      };
-      ws.onmessage = (m) => {
-        if (typeof m.data !== "string" || m.data === "pong") return;
-        let f;
-        try {
-          f = JSON.parse(m.data);
-        } catch {
-          return;
-        }
-        const pk = f?.t === FRAME_TRIGGER ? f.packet : null;
-        // 重连后补发的旧触发不再交出
-        if (!pk || !Number.isInteger(pk.cursor) || pk.cursor <= (st.queued ?? st.cursor ?? -1)) return;
-        if (!follow) return end({ packet: pk });
-        st.queued = pk.cursor;
-        chain = chain.then(() => !settled && follow(pk)).catch((e) => end(null, e));
-      };
-      ws.onclose = (e) => lost(e.code);
-      // 有的 Node 版本握手失败只发 error 不发 close
-      ws.onerror = () => !open && lost();
-    };
-    connect();
-  });
+async function viaWs(p, st, deadline, follow) {
+  const ctl = new AbortController();
+  let got = null;
+  const timer = Number.isFinite(deadline) ? setTimeout(() => ctl.abort(), Math.max(0, deadline - Date.now())) : null;
+  const onFrame = async (f) => {
+    const pk = f?.t === FRAME_TRIGGER ? f.packet : null;
+    // 重连后补发的旧触发不再交出
+    if (got || !pk || !Number.isInteger(pk.cursor) || pk.cursor <= (st.queued ?? st.cursor ?? -1)) return;
+    if (!follow) return ((got = pk), ctl.abort());
+    st.queued = pk.cursor;
+    await follow(pk);
+  };
+  try {
+    const r = await link({
+      url: () => wsUrl(p, st.cursor),
+      headers: headers(p.key),
+      onFrame,
+      revoked: [CLOSE_REVOKED],
+      onRetry: ({ delay }) => note(`监听连接断开, ${Math.round(delay / 1000)} 秒后重连`),
+      signal: ctl.signal,
+    });
+    if (got) return { packet: got };
+    if (r.how === "revoked") throw new ApiError(401, "外接令牌无效或已过期, 服务端关闭了监听连接");
+    return r.how === "fallback" ? { fallback: true } : { timeout: true };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** WS 帧总是 JSON; 文本模式用 wait=0 的 HTTP 请求取同一条触发的服务端渲染。 */
@@ -233,7 +169,7 @@ async function follow(p, v, io, st, deadline) {
     note("WS 监听连不上, 改用长轮询");
   }
   for (;;) {
-    const hit = await viaPoll(p, v, st, deadline, io);
+    const hit = await pollTrigger(p, v, st, deadline, io);
     if (!hit) return EXIT_TIMEOUT;
     await handOver(p, v, io, st, hit);
   }
@@ -254,7 +190,7 @@ export async function listen(p, v, io) {
       hit = await wsHit(p, v, st, r.packet, io);
     } else note("WS 监听连不上, 改用长轮询");
   }
-  hit ??= await viaPoll(p, v, st, deadline, io);
+  hit ??= await pollTrigger(p, v, st, deadline, io);
   if (!hit) return EXIT_TIMEOUT;
   if (!v.exec) {
     out(hit.input);

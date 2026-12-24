@@ -96,7 +96,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   // 聚合卡片 (#685): 气泡里首行是标题 (谁回复了什么), 下面按顺序画整轮内容, 正文不再重复一遍
   const parsed = d?.card ? parseMsgCard(d.card) : null;
   const card = parsed && typeof parsed === "object" ? parsed : null;
-  // 回合卡 (#687): 卡自己是一张 Agent 卡, 同进度卡不画气泡, 也不再写标题行
+  // 桥接回合 (#687, #15364): 回的话照普通发言画进气泡, 不再写标题行
   const turn = !!card?.face;
   // 议题卡与结论卡 (#832): 画成卡, 不画气泡; 头部写 "开了议题" / "结了议题"; 已结的卡 (#1086 群流只留它) 写 "开的议题已结", 名字仍是开议题的人
   const tk = topicKind(m);
@@ -129,7 +129,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
   const quick = [reactA, reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
-  // 引用块: 普通消息在气泡里; 回合卡放进卡顶, 卡头已写这回合回的那句, 引用只留发起人
+  // 引用块: 都在气泡里; 桥接回合只留发起人 (回的那句就在上面一条)
   const quote = m.reply && (
     <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
       {turn || flat ? (
@@ -167,9 +167,9 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
-      quote={turn ? undefined : quote}
+      quote={quote}
       hit={hit}
-      bare={fileOnly || !!progress || !!asked || turn || !!topic}
+      bare={fileOnly || !!progress || !!asked || !!topic}
       dim={dim}
       after={
         <>
@@ -198,7 +198,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         </span>
       )}
       {topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : asked ? <FlowConfirmCardView run={asked.run} confirm={asked.confirm} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
-      {card && <MsgCardView card={card} channel={m.channel} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
+      {card && <MsgCardView card={card} channel={m.channel} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

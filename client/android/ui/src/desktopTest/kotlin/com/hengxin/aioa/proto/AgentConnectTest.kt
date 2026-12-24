@@ -139,7 +139,9 @@ class AgentConnectTest {
         assertTrue("CONNECT_USER_NOTE = \"${ConnectWs.USER_NOTE}\"" in ts)
         assertTrue("502: \"${ConnectWs.issueError(502)}\"" in ts && "409: \"${ConnectWs.issueError(409)}\"" in ts)
         val map = protocol("mapping.ts")
-        assertTrue("MANUAL_PRODUCTS: readonly AgentProduct[] = [${ConnectWs.MANUAL_PRODUCTS.joinToString(", ") { "\"$it\"" }}]" in map)
+        // 只在自己对话里派活的产品 (#1167): 协议里由产品适配器声明 (agent-adapter-hark.ts), 不再是 MANUAL_PRODUCTS 常量
+        val hark = protocol("agent-adapter-hark.ts")
+        ConnectWs.MANUAL_PRODUCTS.forEach { p -> assertTrue("override readonly product: AgentProduct = \"$p\"" in hark && "override readonly manual = true" in hark, "只在自己对话里派活的产品 $p 同协议适配器") }
         assertTrue("MANUAL_PERMS: readonly CtxPerm[] = [${ConnectWs.MANUAL_PERMS.joinToString(", ") { "\"$it\"" }}]" in map)
         assertTrue("manualDispatchLine = (productName: string): string => `在 \${productName} 对话里发需求, 它在那里回复`" in map && ConnectWs.manualLine("Hark") == "在 Hark 对话里发需求, 它在那里回复")
     }
@@ -336,7 +338,7 @@ class ConnectProgressTest {
         assertTrue("connectTaskOf = (r: ConnectRoute): ConnectTaskField | null => (CONNECT_SPECS[r].taskRequired ? POLL_TASK : null)" in ts)
         assertEquals(listOf(null, null, ConnectRoutes.POLL_TASK, ConnectRoutes.POLL_TASK), ConnectRoutes.Route.entries.map { ConnectRoutes.task(it) })
         // 范围选了本议题时写在议题里 @ 它 (#844)
-        assertTrue("const at = topic ? CONNECT_TOPIC_NOTE : CONNECT_USER_NOTE;" in protocol("agent-connect.ts") && "k === \"local\" ? at" in protocol("agent-connect.ts"), "协议 connectNoteOf 本地写在群里 @ 它")
+        assertTrue("const at = topic ? CONNECT_TOPIC_NOTE : CONNECT_USER_NOTE;" in protocol("agent-connect.ts") && "return x.at;" in protocol("agent-adapter.ts") && "local: { family: \"local\", key: false, scoped: true, bridged: false" in protocol("agent-kinds.ts"), "协议 connectNoteOf 本地写在群里 @ 它")
         ConnectRoutes.POLL_TASK.let { t -> assertTrue("{ label: \"${t.label}\", hint: \"${t.hint}\", required: ${t.required} }" in ts, "任务框 ${t.label} 与协议不一致") }
         assertTrue("CONNECT_VIA_LABEL = \"${ConnectRoutes.VIA_LABEL}\"" in ts)
         assertTrue("CONNECT_VIA_TEXT: Readonly<Record<ConnectVia, string>> = { send: \"${ConnectRoutes.VIA_TEXT.getValue("send")}\", copy: \"${ConnectRoutes.VIA_TEXT.getValue("copy")}\" }" in ts)

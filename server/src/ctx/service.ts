@@ -1,11 +1,10 @@
-import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
 import { mediaOf } from "../files/store";
-import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
-import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
+import { CTX_HOP_MAX, CTX_RATE_PER_MIN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
@@ -21,12 +20,12 @@ export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { turnSettled } from "./receipt";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream";
+import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
 import type { RotateSwitch } from "../cloud-agent/rotate";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
-type Waiter = (ev: Envelope | null) => void;
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
@@ -58,7 +57,6 @@ export class CtxService {
   readonly store: CtxStore;
   // 全局消息流 (#1033 片1): 每条落库的消息都过它, 不只 @ 到的
   readonly stream: StreamHub;
-  private readonly waiters = new Map<string, Set<Waiter>>();
   private readonly rate = new Map<string, { minute: number; count: number }>();
   // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
   private readonly works = new Map<string, PresenceEntry[]>();
@@ -423,10 +421,9 @@ export class CtxService {
     return { posted };
   }
 
+  // 没被桥接接走: 照 /ctx/listen 预设经 StreamHub 投递 (#1195), 有监听者收下才记送达
   private deliver(rd: CtxReader, ev: Envelope): void {
-    const g = rd.grant;
-    const woke = this.wake(g.id, ev);
-    if (this.push(g, rd, ev) || woke) this.delivered(g, ev);
+    if (listenDeliver(this.core(), rd, ev)) this.delivered(rd.grant, ev);
   }
 
   /** 派活 (切点 workspace.dispatch): 接了 (派出去或回了拒绝) 就不再当普通 @ 送给 Agent。 */
@@ -467,40 +464,9 @@ export class CtxService {
     void overviewForward(core, { events: [{ id: `${OVERVIEW_EXT_PREFIX}ctx:${g.id}`, label: name, space: new CtxReader(core, g).roomName(room), state: on ? "working" : "idle", at: new Date().toISOString() }] }).catch(() => undefined);
   }
 
-  private wake(id: string, ev: Envelope | null): boolean {
-    const set = this.waiters.get(id);
-    if (!set) return false;
-    this.waiters.delete(id);
-    for (const w of set) w(ev);
-    return set.size > 0;
-  }
-
-  private push(g: CtxGrant, rd: CtxReader, ev: Envelope): boolean {
-    const socks = this.host?.getWebSockets(CTX_WS_TAG_PREFIX + g.id) ?? [];
-    if (!socks.length) return false;
-    void packetOf(rd, ev, false).then((packet) => socks.forEach((ws) => sendFrame(ws, { t: "ctx_trigger", packet } satisfies CtxTriggerFrame)));
-    return true;
-  }
-
-  /** 长轮询挂起: 有触发给那条消息, 超时或吊销给 null。 */
-  wait(id: string, ms: number): Promise<Envelope | null> {
-    return new Promise((resolve) => {
-      let set = this.waiters.get(id);
-      if (!set) this.waiters.set(id, (set = new Set()));
-      const w: Waiter = (ev) => {
-        clearTimeout(timer);
-        resolve(ev);
-      };
-      const timer = setTimeout(() => {
-        this.waiters.get(id)?.delete(w);
-        resolve(null);
-      }, ms);
-      set.add(w);
-    });
-  }
-
+  /** /ctx/listen 正挂着的长轮询个数 (等待者在 StreamHub)。 */
   waiting(id: string): number {
-    return this.waiters.get(id)?.size ?? 0;
+    return this.stream.presetWaiting(id);
   }
 
   /** 每天清理过期令牌: 逐把走吊销切点, 关联的一起收回。 */
@@ -508,17 +474,9 @@ export class CtxService {
     return pruneGrants(this.core(), now);
   }
 
-  /** 吊销: 放掉长轮询, 关掉 WS; 它在哪些群有工作状态就重算, 状态行里不再有它。 */
+  /** 吊销: 放掉长轮询, 关掉 WS (全量与 listen 预设的都在 StreamHub); 它在哪些群有工作状态就重算, 状态行里不再有它。 */
   revoked(id: string): void {
-    this.wake(id, null);
-    this.stream.revoked(id);
+    this.stream.revoked(id, listenTag(id));
     for (const [room, list] of this.works) if (list.some((e) => e.id === ctxSourceId(id))) void this.rework(room);
-    for (const ws of this.host?.getWebSockets(CTX_WS_TAG_PREFIX + id) ?? []) {
-      try {
-        ws.close(CTX_REVOKED_CODE, ERR_CTX_TOKEN);
-      } catch {
-        // 已关闭
-      }
-    }
   }
 }

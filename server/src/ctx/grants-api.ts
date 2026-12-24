@@ -1,11 +1,12 @@
 import {
   CLI_VERSION,
+  agentAdapterOf,
+  type AgentAdapter,
   CONNECT_PARTS_PROMPT,
   MAX_AGENT_TASK,
   connectRoute,
   CTX_MENTION_DEFAULT,
   MAPPING_TOKEN_EXPIRES,
-  sessionViaOf,
   ctxAgentMode,
   ctxHearsMention,
   type CtxMentionMode,
@@ -62,7 +63,7 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
 import { sayConnect, tidy } from "../prompts/connect";
 import { checkTarget, issuerSeesScope, scopeArg, scopeText } from "./access";
-import { grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, deliverFail, resetBridge } from "./grant-points";
+import { adapterFor, grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, deliverFail, resetBridge } from "./grant-points";
 import type { GrantReq } from "./store";
 import { handoffForPrompt } from "./register";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
@@ -102,14 +103,15 @@ const MENTION_WHO: Record<CtxMentionMode, string> = { self: "只有我", all: "�
 const expiresText = (at: number): string => (at >= MAPPING_TOKEN_EXPIRES ? "" : `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`);
 
 // 按令牌算的说明变量 (#657): 有效期, 谁能 @, 主人交代事情走网关还是手动对话, 回复会不会被转进群
-export function grantVars(g: CtxGrant, workspace: boolean): Record<string, string> {
-  const via = workspace ? sessionViaOf(g.product, g.target) : undefined;
-  const gateway = via === "gateway" && !!g.target;
+// adapter: 这把令牌产品的适配器 (#1167, 切点 agent.adapter.resolve); 不给用协议内置的
+export function grantVars(g: CtxGrant, workspace: boolean, adapter: AgentAdapter = agentAdapterOf(g.product)): Record<string, string> {
+  const manual = workspace && adapter.manualSession(g.target);
+  const gateway = workspace && !manual && !!g.target;
   return {
     expires: expiresText(g.expires),
     mention: MENTION_WHO[(g.mention ?? CTX_MENTION_DEFAULT).mode],
     gateway: gateway ? ON : "",
-    manual: via === "manual" ? ON : "",
+    manual: manual ? ON : "",
     archive: gateway && g.archive !== false ? ON : "",
     bridge: ctxAgentMode(g) === "bridge" ? ON : "",
   };
@@ -210,7 +212,7 @@ async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCa
   const workspace = logins.length > 0;
   const roomId = g.scope.kind === "room" ? g.scope.channel : "";
   // 照令牌实际行为写 (#661): 收 @ 才写怎么收, 别人的 @ 也送到时不写 "别人不会派活", 经网关派 issue 才写会转来, 归档照令牌现算
-  const gv = grantVars(g, workspace);
+  const gv = grantVars(g, workspace, await adapterFor(c.core, g.product));
   const listen = g.perms.includes("listen") && g.triggers.includes("mention");
   const others = ctxHearsMention(g) && (g.mention ?? CTX_MENTION_DEFAULT).mode !== "self";
   const taskPart = g.task ? sayPart(c.core.prompts, CONNECT_PARTS_PROMPT, "task", { task: g.task }) : "";
