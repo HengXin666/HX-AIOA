@@ -92,13 +92,18 @@ export class GithubService {
     return p;
   }
 
-  /** webhook: 发给启用了的账号里关注这个仓库的 (主人照旧收到就记; 子号只收自己同步到过的关注仓库)。 */
-  async apply(kind: string, body: unknown, users: string[]): Promise<void> {
+  /** webhook: 发给启用了的账号里关注这个仓库的 (主人照旧收到就记; 子号只收自己同步到过的关注仓库); 返回收到的账号。 */
+  async apply(kind: string, body: unknown, users: string[]): Promise<string[]> {
     const repo = String(obj(obj(body).repository).full_name ?? "");
+    const got: string[] = [];
     for (const uid of users) {
       const a = this.of(uid);
-      if (uid === this.ownerId() || (repo && (await a.watches(repo)))) a.apply(kind, body);
+      if (uid === this.ownerId() || (repo && (await a.watches(repo)))) {
+        a.apply(kind, body);
+        got.push(uid);
+      }
     }
+    return got;
   }
 
   /** 有令牌的账号, 最久没同步的在前。 */

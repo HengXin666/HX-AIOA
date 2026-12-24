@@ -92,7 +92,7 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
                 } else if (gh == GH_QUOTA) {
                     com.hengxin.aioa.ui.res.GhQuotaPage { github = "" }
                 } else if (gh.isEmpty()) {
-                    GithubPage(chat.github, { github = null }, { github = it }, { github = GH_PICK }, { github = GH_QUOTA }) {
+                    GithubPage(chat.github, chat.views, { github = null }, { github = it }, { github = GH_PICK }, { github = GH_QUOTA }) {
                         github = null
                         chat.sources.startAdd(Constants.SOURCE_GITHUB)
                         meFromGithub = true

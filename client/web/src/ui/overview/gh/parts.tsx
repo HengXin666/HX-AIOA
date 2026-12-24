@@ -57,7 +57,6 @@ export const CI_TEXT: Record<GithubCiStatus, string> = {
   unknown: "未知",
 };
 export const nameOf = (repo: string) => repo.split("/")[1] ?? repo;
-export const DAY_MS = 86_400_000;
 
 /** 一个统计格: 大数字 + 说明, 数字可着色 (对照安卓 SummaryCell) */
 export function Cell({

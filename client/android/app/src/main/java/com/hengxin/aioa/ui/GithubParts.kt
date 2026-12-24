@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Aioa
@@ -127,4 +129,15 @@ fun repoOrigin(fork: Boolean, parent: String?): String = when {
     !fork -> "自建"
     parent.isNullOrEmpty() -> "fork"
     else -> "fork 自 $parent"
+}
+
+/** 小标题行: 左边粗体标题, 右边可放芯片或一句说明; GitHub 页各段共用。 */
+@Composable
+fun GhHead(title: String, note: String = "", trailing: @Composable () -> Unit = {}) {
+    val c = Aioa.colors
+    Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, c.text, GH_ROW_SP, Modifier.weight(1f), FontWeight.SemiBold)
+        if (note.isNotEmpty()) Text(note, c.textSecondary, GH_META_SP)
+        trailing()
+    }
 }
