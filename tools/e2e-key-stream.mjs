@@ -110,6 +110,9 @@ try {
   check("watch 只连 /api/v1/ctx/stream", ws1.length > 0 && ws1.every((l) => l.startsWith(`[ws] ${V1}/ctx/stream`)), ws1);
   check("watch 没连 role=chat", !w1.got.err.includes("role=chat"), ws1);
   console.log(`  WS 地址: ${ws1.join(" | ")}`);
+  // 那条标处理掉, 下面 next --wait 才是真等新消息 (否则开头就拿到这条待处理)
+  const seen = (() => { try { return JSON.parse(w1.got.out.trim().split("\n").pop()).seq; } catch { return 0; } })();
+  if (seen) await cli("done", String(seen));
 
   // 2) next --wait 也走流
   const w2 = spawnCli("next", "--wait", "30");
@@ -118,7 +121,7 @@ try {
   const c2 = await within(w2.exited, 35_000);
   const ws2 = wsLines(w2.got.err);
   check("next --wait 被叫醒", c2 === 0, { code: c2, out: w2.got.out.slice(0, 200), err: w2.got.err.slice(0, 300) });
-  check("next --wait 等待只连 /ctx/stream, 不连 role=chat", ws2.every((l) => l.startsWith(`[ws] ${V1}/ctx/stream`)) && !w2.got.err.includes("role=chat"), ws2);
+  check("next --wait 等待只连 /ctx/stream, 不连 role=chat", ws2.length > 0 && ws2.every((l) => l.startsWith(`[ws] ${V1}/ctx/stream`)) && !w2.got.err.includes("role=chat"), ws2);
 
   // 3) 服务端口径: 这把 key 的 role=chat 次数为 0 (next 是一轮协议本来就记, 只看 ws)
   const u = await legacyOf(keyId);

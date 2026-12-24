@@ -87,9 +87,9 @@ function needSend(g: CtxGrant): void {
 /** 删一个测试群: 群里的 Agent (key 作废, 正在订流的收 4401), 消息, 群资料 (只留墓碑), 旧入口计量行一起清; 返回删完后还剩多少。 */
 export async function dropE2eRoom(core: Core, channel: string): Promise<CtxE2eCleared> {
   const e2e = rooms(core);
-  const keyIds = (core.chats.chat(channel)?.agents ?? []).map((a) => a.keyId);
   const { deleted } = await deleteGroup(core, channel);
-  for (const k of keyIds) core.chats.legacy.drop(k);
+  // 测试密钥的旧入口计量不留进主人的下线证据: 按群前缀清 (含先删掉的 key 与以前漏清的)
+  for (const u of core.chats.legacy.list()) if (u.channel?.startsWith(E2E_ROOM_PREFIX)) core.chats.legacy.drop(u.keyId);
   e2e.remove(channel);
   await e2e.timers?.clear(TIMER_E2E_PREFIX + channel);
   return {
