@@ -137,7 +137,7 @@
 
 | 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
 |---|---|---|---|---|
-| 卡片更新 `put` | 1 (按 id 删) | 删 + 插各约 6 (行, id 唯一, kind, grp, 有 cid/dedupe/topic/gone 时各 +1); 群流卡片另 +1 (`ev_stream`), 发进议题的不变 | 每次卡片状态变化 | 估 |
+| 卡片更新 `put` | 1 (按 id 删) | 删 + 插各约 5 (行, id 唯一, grp, 有 cid/dedupe/topic/gone 时各 +1; kind 索引只收非 event 行, #1356); 群流卡片另 +1 (`ev_stream`), 发进议题的不变 | 每次卡片状态变化 | 估 |
 | 进行中回合卡步骤 `hold` (#1050) | 0 | 60 秒内 0, 之后同 `put` | 每步 | 计划 card-hold-1043 |
 | `ev_stream` 首次建索引 | 全表 1 次 | 存量群流行数 1 次 | 上线后第一次唤醒 | 估 |
 
@@ -303,3 +303,17 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 主人定 (2026-12-25 验收): (1) 只有动态开张的卡接上第一段正文照开张落库, 换新序号并推送 (实时看得到比省这次写重要): 每个这样的回合多一次 `put` (DELETE + INSERT 两条语句, 连索引约 12 行), 100 回合全是这种时约 1,200 行/天, 实际只算回调前先因动态开张的回合; (2) 人中途补充的 @ 每条 1 行原地 UPDATE (`durable`), 按每天 100 条估约 100 行/天; (3) `ctx/bridge-mem.ts` 与 `ctx/turn-rebuild.ts` 先登记写死带理由, 后续插件化再收。
 
 部署后验证: 隔一小时跑 `hxaioa ctx cf`, 小时桶里 `alarm card` 入口写行归零, `alarm cloud-agent:follow` 只剩非桥接发送, `UPDATE ctx_bridge SET live` 不再出现。
+
+## 27 ev 索引瘦身 (片 D, #1356)
+
+做法: 整表 `ev_kind (kind, seq)` 换成部分索引 `ev_kind_rare (kind, seq) WHERE kind <> 'event'`, 消息 (kind = event) 不再写 kind 索引。`?kind=event` 补拉改走主键区间 (消息就是表里绝大多数行, 客户端从 `head - N` 起翻), `metric` / `task` / `report` 的补拉与报告列表查询带上同一句条件走新索引。旧库在 `EventStore.addColumns` (每次唤醒的建索引处) `DROP INDEX IF EXISTS ev_kind` 后建新索引, 只迁一次。`ev_grp` / `ev_stream` 都留: 删 `ev_grp` 后不带群流过滤的群内翻页变成主键扫全库, `lastBy` 变 `SCAN ev`; 删 `ev_stream` 退回 #1043。
+
+| 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
+|---|---|---|---|---|
+| 写一条消息 `put` (新 id) | 0 | 改前 5.5, 改后 4.5 (行 + id 唯一 + grp + 群流或议题 + 人发的 cid; 样本一半人发, 十分之一进议题) | 约 1,000 | 计划 ev-index-slim (按库里真实索引定义计写行) |
+| 覆盖 `put` (删 + 插, 回合卡落定, 回执, 议题卡) | 1 | 每次少 2 | 约 100 到 200 | 估 |
+| `?kind=event` 补拉 `since` | 改前该 kind 的行; 改后 窗口里的全部行 (多出夹着的指标, 任务, 报告) | 0 | 主人端首次连上, 打开总览 | 计划 ev-index-slim |
+| `?kind=` 取 metric / task / report 的补拉, 报告列表 `before` | 该 kind 的行 (不变, 走 `ev_kind_rare`) | 0 | 打开报告与相关页 | 计划 ev-index-slim |
+| 旧库首次唤醒迁移 | 全表 1 次 | 非 event 行数 1 次 (建部分索引) | 上线后 1 次 | 估 |
+
+省: 消息约 1,000 行/天 (1,000 条/天 × 1), 覆盖 `put` 约 200 到 400 行/天, 合计约 1,000 到 1,400 行/天, 占红线 (1 万) 的 10% 到 14%。第 25 节模型里消息一项由约 5,500 降到约 4,500。部署后核对: `hxaioa ctx cf` 小时桶里 `INSERT INTO ev` 的写行 / 条数比下降约 1/5.5。
