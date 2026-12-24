@@ -11,6 +11,9 @@ const POINT = "dispatch.fail.classify";
 const TABLE = "CREATE TABLE IF NOT EXISTS ctx_fail (uid TEXT NOT NULL, gateway TEXT NOT NULL, agent TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, gateway, agent, kind)) WITHOUT ROWID";
 const UPSERT = "INSERT INTO ctx_fail (uid, gateway, agent, kind, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (uid, gateway, agent, kind) DO UPDATE SET body = json_set(excluded.body, '$.count', coalesce(json_extract(ctx_fail.body, '$.count'), 0) + 1)";
 const ready = new WeakSet<SqlStorage>();
+// 颁发人名下的记录只在 noteFail 与存量复核时变: 按存储缓存解析好的行, 人员池每个网关, 选人闸门, agents 计数不再各读一遍 ctx_fail
+const cache = new WeakMap<SqlStorage, Map<string, readonly DispatchFailRow[]>>();
+const cacheOf = (sql: SqlStorage) => cache.get(sql) ?? (cache.set(sql, new Map()), cache.get(sql)!);
 const keyOf = (gateway: string, agentId: string) => `${gateway}\u0000${agentId}`;
 
 function sqlOf(core: Core): SqlStorage {
@@ -32,12 +35,19 @@ function recheck(core: Core, sql: SqlStorage): void {
     if (m && declineMislabeled(m[1] === "工作区没开" ? "no_workspace" : "policy_refused", m[2]!)) core.ctx.store.bridge({ ...b, state: "replied", reason: "" });
   }
   sql.exec("INSERT OR REPLACE INTO ctx_mark (k, v) VALUES (?, '1')", RECHECK_MARK);
+  cache.delete(sql);
 }
 
 /** 颁发人名下的全部记录, 最近的在前。 */
 export function failRows(core: Core, uid: string): DispatchFailRow[] {
-  const rows = sqlOf(core).exec<{ body: string }>("SELECT body FROM ctx_fail WHERE uid = ?", uid).toArray();
-  return rows.map((r) => JSON.parse(r.body) as DispatchFailRow).sort((a, b) => b.at - a.at);
+  const sql = sqlOf(core);
+  const by = cacheOf(sql);
+  let rows = by.get(uid);
+  if (!rows) {
+    rows = sql.exec<{ body: string }>("SELECT body FROM ctx_fail WHERE uid = ?", uid).toArray().map((r) => JSON.parse(r.body) as DispatchFailRow).sort((a, b) => b.at - a.at);
+    by.set(uid, rows);
+  }
+  return rows.map((r) => ({ ...r }));
 }
 
 /** 拒接过的人 (网关 + Agent → 最近一次拒接); 人员池标记与选人闸门用。 */
@@ -61,7 +71,9 @@ export async function noteFail(core: Core, g: CtxGrant, x: FailNote, now = Date.
   if (!out.kind) return undefined;
   const t = g.target;
   const row: DispatchFailRow = { gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), name: g.name, kind: out.kind, count: 1, at: now, said: out.said.slice(0, DISPATCH_SAID_MAX), room: x.room, seq: x.seq, ...(x.topic ? { topic: x.topic } : {}) };
-  sqlOf(core).exec(UPSERT, g.uid, t.gateway, t.agentId, out.kind, JSON.stringify(row));
+  const sql = sqlOf(core);
+  sql.exec(UPSERT, g.uid, t.gateway, t.agentId, out.kind, JSON.stringify(row));
+  cacheOf(sql).delete(g.uid);
   return out.kind;
 }
 
