@@ -402,7 +402,7 @@ export class HxoaService {
     const path = x.path ?? (await this.mkdir(id, x.parent, x.dir)).path;
     const ws = (await this.addWorkspace(id, { name: x.name, path, workers: false, exec: true })).id;
     try {
-      await this.runIn(id, ws, cmd, "clone 失败");
+      await this.runIn(id, ws, cmd, "clone 失败", true);
       if (x.workers) await this.patchWorkspace(id, ws, { workers: true });
     } catch (e) {
       await this.deleteWorkspace(id, ws).catch(() => undefined);
@@ -412,11 +412,12 @@ export class HxoaService {
   }
 
   /** 临时连接令牌经 /v1/exec 在工作区里跑一条命令, 令牌一定删掉; 退出码非 0 报 502 带输出末尾。 */
-  async runIn(id: string, ws: string, cmd: string, fail: string): Promise<string> {
+  async runIn(id: string, ws: string, cmd: string, fail: string, hello = false): Promise<string> {
     const t = await this.issueToken(id, ws, "hxoa-lazy-sync");
     try {
       const r = await this.call(t.base, t.secret, "POST", "/exec", { body: { cmd, timeout: CLONE_S }, ms: CLONE_MS, agent: true });
       if (r.code !== 0) throw new ApiFail(502, HXOA_CODE, `${fail}: ${String(r.stderr ?? r.stdout ?? "").trim().slice(-TAIL)}`);
+      if (hello) await this.call(t.base, t.secret, "GET", "/hello", { agent: true }).catch(() => undefined); // hello 让 hxoad 重读远端 (它缓存 git remote)
       return String(r.stdout ?? "");
     } finally {
       await this.deleteToken(id, t.id).catch(() => undefined);

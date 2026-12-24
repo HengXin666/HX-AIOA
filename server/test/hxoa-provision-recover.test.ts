@@ -169,3 +169,30 @@ test("没标记且有多个提交的同名工作区 (真项目): 不改 origin, 
   assert.match(r.body.steps[0]!.note, /42 个提交, 不是开通建的空仓库, 不改 origin/);
   assert.equal(h.spaces[LOCAL]!.find((w) => w.id === ws)!.remotes![0].url, "https://github.com/HengXin666/proj.git");
 });
+
+test("hxoad 缓存旧远端 (#1212 线上: origin 已改, 状态里还是旧的, 清单同目录两条): 重跑叫 hello 重读, 清单只剩一条新键; 重读不到也不出两条", async () => {
+  const h = await harness();
+  assert.equal((await h.post({ name: "e2e-w", near: "HX-AIOA", repo: "HengXin666/e2e-old", project: "j:a" })).status, 200);
+  const ws = h.t.hub.mappings.get(J)!.binds.find((b) => b.name === "e2e-w")!.ws;
+  const row = h.spaces[LOCAL]!.find((w) => w.id === ws)!;
+  assert.equal(row.remotes![0].url, "https://github.com/HengXin666/e2e-old.git", "新建时 hello 让 hxoad 读到了远端");
+  // 线上现状: 盘上 origin 已是新仓库, hxoad 状态缓存旧的; 映射绑定的键被状态学回旧的, 直授是新键
+  h.t.f.disk.set(ws, "https://github.com/HengXin666/e2e-w.git");
+  const g = h.issued.grant.id;
+  const rows = h.t.hub.grantWs.rows(g).map((r) => ({ key: r.key === "github.com/hengxin666/e2e-old" ? "github.com/hengxin666/e2e-w" : r.key, conn: r.conn, ws: r.ws, name: r.name, host: r.host, path: r.path }));
+  h.t.hub.grantWs.set(g, "u_pa", rows);
+  const two = (await h.t.list(h.issued.token)).body.workspaces.filter((w) => w.pick.ws === ws);
+  assert.equal(two.length, 1, "同一工作区的映射绑定与直授只出一条: " + JSON.stringify(two.map((w) => w.key)));
+  h.t.f.helloStale = true;
+  const lag = await h.post({ name: "e2e-w", near: "HX-AIOA", repo: "HengXin666/e2e-w", project: "j:a" });
+  assert.equal(lag.status, 200, JSON.stringify(lag.body));
+  assert.match(lag.body.steps[0]!.note, /hxoad 还没重读远端/);
+  h.t.f.helloStale = false;
+  const r = await h.post({ name: "e2e-w", near: "HX-AIOA", repo: "HengXin666/e2e-w", project: "j:a" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(r.body.steps[0]!.note, /origin 已是 github\.com\/hengxin666\/e2e-w$/);
+  assert.equal(row.remotes![0].url, "https://github.com/HengXin666/e2e-w.git", "hello 后 hxoad 状态是新的");
+  const list = (await h.t.list(h.issued.token)).body.workspaces.filter((w) => w.pick.ws === ws);
+  assert.deepEqual(list.map((w) => [w.key, w.profile]), [["github.com/hengxin666/e2e-w", "e2e-w"]]);
+  assert.equal((list[0]!.login!.match(/HXOA_PROFILE=/g) ?? []).length, 1);
+});

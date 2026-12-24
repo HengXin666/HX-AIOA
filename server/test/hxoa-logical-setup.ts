@@ -22,23 +22,30 @@ export type FakeWs = { id: string; name: string; path: string; remotes?: unknown
 /** 两台假 hxoad (按地址分): down 的连不上; 建连接令牌回一次密钥; withRemotes 为假时模拟老版本不返回 remotes; online 里的令牌在 state 里标在线。 */
 export function fakeHosts(spaces: Record<string, FakeWs[]>) {
   const live = new Map<string, { host: string; secret: string; ws: string; temp?: boolean }>();
-  const f = { down: new Set<string>(), stateFail: new Set<string>(), slow: new Set<string>(), slowMs: 80, online: new Set<string>(), dirs: new Set<string>(), gitDirs: new Set<string>(), execs: [] as { host: string; ws: string; cmd: string; secret: string }[], execCode: 0, commits: new Map<string, number>(), patched: [] as { ws: string; workers?: boolean }[], n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
+  const f = { down: new Set<string>(), stateFail: new Set<string>(), slow: new Set<string>(), slowMs: 80, online: new Set<string>(), dirs: new Set<string>(), gitDirs: new Set<string>(), execs: [] as { host: string; ws: string; cmd: string; secret: string }[], execCode: 0, commits: new Map<string, number>(), disk: new Map<string, string>(), helloStale: false, patched: [] as { ws: string; workers?: boolean }[], n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
     const host = u.origin;
     if (f.down.has(host)) throw new TypeError("fetch failed");
     // #1212 开通建库: 临时连接令牌经 /v1/exec 在工作区根跑命令
+    // hxoad 缓存 git remote, 只在 Agent hello 时重读 (hxoa internal/server/remotes.go): exec 改的是 disk, hello 才进状态
+    if (u.pathname === "/v1/hello") {
+      const who = [...live.values()].find((v) => v.host === host && `Bearer ${v.secret}` === new Headers(init?.headers).get("Authorization"));
+      const w = who && (spaces[host] ?? []).find((x) => x.id === who.ws);
+      if (w && f.disk.has(w.id) && !f.helloStale) w.remotes = [{ name: "origin", url: f.disk.get(w.id)! }];
+      return Response.json({ ok: true });
+    }
     if (u.pathname === "/v1/exec") {
       const who = [...live.values()].find((v) => v.host === host && `Bearer ${v.secret}` === new Headers(init?.headers).get("Authorization"));
       if (!who) return Response.json({ ok: false, error: "令牌无效" }, { status: 401 });
       const cmd0 = String((JSON.parse(String(init?.body ?? "{}")) as { cmd?: string }).cmd);
       f.execs.push({ host, ws: who.ws, secret: who.secret, cmd: cmd0 });
       const w0 = (spaces[host] ?? []).find((w) => w.id === who.ws);
-      const before = (w0?.remotes as { url: string }[] | undefined)?.[0]?.url ?? "";
+      const before = (w0 && f.disk.get(w0.id)) || ((w0?.remotes as { url: string }[] | undefined)?.[0]?.url ?? "");
       // 改 origin 的守卫: 不是开通记下的只改提交不超过 1 个的 (commits 里记的是那个工作区的提交数)
       if (cmd0.includes("rev-list --count") && (f.commits.get(who.ws) ?? 1) > 1) return Response.json({ ok: true, code: 3, stdout: "", stderr: `它有 ${f.commits.get(who.ws)} 个提交, 不是开通建的空仓库, 不改 origin` });
       const url = /set-url origin '([^']+)'/.exec(cmd0)?.[1];
-      if (w0 && url && f.execCode === 0) w0.remotes = [{ name: "origin", url }];
+      if (w0 && url && f.execCode === 0) f.disk.set(w0.id, url);
       return Response.json({ ok: true, code: f.execCode, stdout: cmd0.startsWith("old=") ? `${before}\n` : "", stderr: f.execCode ? "fatal: 建库失败" : "" });
     }
     if (new Headers(init?.headers).get("Authorization") !== `Bearer ${ADMIN}`) return Response.json({ ok: false, error: "管理令牌无效" }, { status: 401 });

@@ -127,6 +127,18 @@ async function adoptable(hub: HxoaHub, uid: string, conn: string, path: string, 
   return !!b && !b.git;
 }
 
+/** 改完 origin 等 hxoad 重读远端 (hello 触发, 后台读): 最多看 REMOTE_TRIES 次, 状态里的键对上才算; 清单按状态算键, 没对上会和旧键并成一条。 */
+const REMOTE_TRIES = 6;
+const REMOTE_GAP_MS = 500;
+async function remoteSeen(hub: HxoaHub, uid: string, conn: string, ws: string, key: string): Promise<boolean> {
+  for (let i = 0; i < REMOTE_TRIES; i++) {
+    const w = (await hub.of(uid).state(conn, timing.stateMs).catch(() => null))?.workspaces.find((x) => x.id === ws);
+    if (w && hxoaWsKey(conn, w) === key) return true;
+    await new Promise((ok) => setTimeout(ok, REMOTE_GAP_MS));
+  }
+  return false;
+}
+
 /** 建目录并登记工作区; 同名工作区是自己的 (直授, 映射里, 或开通建的) 就接着配, 同名目录是上次的半成品就认领再建库; 别人的同名目录或工作区不收编。 */
 async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, near: AgentWsItem, usable: AgentWsItem[]): Promise<Made | null> {
   const svc = hub.of(g.uid);
@@ -154,11 +166,13 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
     // 开通记下的直接改, 没记下的 (标记之前建的) 只改提交不超过 1 个的空仓库, 真项目不动
     const cmd = hxoaRepointOrigin(`${repoUrl(req.repo!)}.git`, !hub.mappings.flagged(madeWs(conn, same.id)));
     if (!cmd) throw bad(`仓库地址不能交给 git: ${req.repo}`);
-    const out = await svc.runIn(conn, same.id, cmd, "没改 origin").catch((e: unknown) => (e instanceof ApiFail && e.status === 502 ? e : Promise.reject(e)));
+    const out = await svc.runIn(conn, same.id, cmd, "没改 origin", true).catch((e: unknown) => (e instanceof ApiFail && e.status === 502 ? e : Promise.reject(e)));
     if (out instanceof ApiFail) return { ...base, key: has || key, note: out.message };
     const was = hxoaRemoteKey(out.trim().split("\n").pop() ?? "") ?? (has || undefined);
     hub.mappings.flag(madeWs(conn, same.id));
-    return { ...base, key, ...(was && was !== key ? { oldKey: was, note: `origin 从 ${was} 改成 ${key}` } : { note: `origin 已是 ${key}` }) };
+    const seen = state.beat ? true : await remoteSeen(hub, g.uid, conn, same.id, key);
+    const lag = seen ? "" : "; hxoad 还没重读远端, 半分钟后 hxaioa workspaces 再看";
+    return { ...base, key, ...(was && was !== key ? { oldKey: was, note: `origin 从 ${was} 改成 ${key}${lag}` } : { note: `origin 已是 ${key}${lag}` }) };
   }
   if (req.check) return null;
   const remote = req.repo ? `${repoUrl(req.repo)}.git` : "";
