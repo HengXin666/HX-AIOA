@@ -189,6 +189,17 @@ export const AOP_POINTS_MSG = {
     core: "core:board-own-group (server/src/ctx/board.ts)",
     issue: "#1062",
   },
+  // 看板跟着回合 (#1266): 桥接回合落定时, 颁发人看板上 who 是它且进行中的活; core: 改挂起, 说明前面写原因 (失败原因或回合已结束), 插件可改写或给空不动
+  "todo.board.follow": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), state: scalar("'done' | 'error'"), reason: scalar("string"), items: list("TodoItem[]"), now: scalar("number") },
+    output: { inputs: list("TodoInput[]") },
+    core: "core:board-follow (server/src/ctx/board.ts)",
+    issue: "#1266",
+  },
   // 外接令牌读 CF 计量 (#1106): 当天 (prev 为前一天) 的全账号用量与 Hub 的 SQL 计量; core: 颁发人账号还在 (能登录读 /cf/sql 的人) 就现取 (用量 10 分钟缓存), 插件可 deny 拦下或删减明细
   "agent.cf.read": {
     run: "server",

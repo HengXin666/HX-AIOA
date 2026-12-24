@@ -1,10 +1,11 @@
-import { bridgeWorking, ctxBridgeState, POOL_ERR_BUSY, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { bridgeBlocked, bridgeWorking, ctxBridgeState, quotaErrorLike, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
 const BRIDGE_KIND = "cloud-user";
+const GATEWAY_BUSY = "busy";
 const keyOf = (gateway: string, agentId: string) => `${gateway}\u0000${agentId}`;
 type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
 type Live = { g: CtxGrant; b: CtxAgentBridge };
@@ -44,6 +45,8 @@ export function withBridges(core: Core, uid: string, rows: CtxGatewayAgent[], no
     if (!x) continue;
     a.bridge = x.b;
     if (bridgeWorking(x.b) && !a.busy) Object.assign(a, { busy: true, busySource: "bridge" as const });
+    // 上一回合因额度失败 (#1266, 转发记录存库, 换实例不丢): 当额度用完, 不进可派
+    if (x.b.state === "error" && quotaErrorLike(x.b.reason ?? "")) a.quotaOut = true;
   }
 }
 
@@ -65,4 +68,17 @@ export function reuseBridge(core: Core, uid: string, req: CtxDispatchBridgeReq, 
   core.ctx.store.update(next);
   core.ctx.store.dropSessions(g.id);
   return { grant: next, delivered: true, reused: from ? { from } : {} };
+}
+
+/**
+ * 选人闸门 (#1266): 不管调度方点名还是自动选, 接人前都过一遍。一人同时只做一件: 它任何群里有回合在跑或待报到, 或网关报忙, 就 409 跳过;
+ * 上一回合叫不醒, 拒绝接活, 额度失败 (桥接记录 timeout / error) 的也 409, 不再选它, 原因照记录写。
+ */
+export function agentGate(core: Core, uid: string, gateway: string, agentId: string, a: { name: string; status?: string; activity?: unknown }, now = Date.now()): void {
+  const mine = liveBridges(core, uid, now).filter((x) => x.g.target!.gateway === gateway && x.g.target!.agentId === agentId);
+  const busy = mine.find((x) => bridgeWorking(x.b));
+  if (busy) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_BUSY(busy.b.name, busy.b.topic));
+  if (a.status === GATEWAY_BUSY || a.activity) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_BUSY(a.name));
+  const last = byAgent(mine).get(keyOf(gateway, agentId));
+  if (last && bridgeBlocked(last.b)) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_STUCK(last.b.name, last.b.reason));
 }

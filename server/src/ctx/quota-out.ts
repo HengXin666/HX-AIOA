@@ -1,5 +1,7 @@
-import { CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, cloudQuotaLeft, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, cloudQuotaLeft, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { accountQuota } from "../cloud-agent/account-ops";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import type { CloudAgentService } from "../cloud-agent/service";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { type GrantPoints } from "./grant-points";
@@ -117,3 +119,22 @@ export const onQuotaFail = (core: Core, grant: CtxGrant, gateway: string, agentI
   }
   throw e;
 };
+
+// 派前预检 (#1266): 只查选中的这一个账号, 等这么久; 查不到算额度未知照常派 (列表里已写未知), 不为它多等
+const PRECHECK_MS = 6_000;
+export const quotaOutText = (name: string) => `${name} 额度用完 (派前预检), 已移出可派名单, 换一位`;
+
+/** 派活接人前预检: 记过额度用完, 或单查这个账号剩 0, 就按 402 走 onQuotaFail (记下, 移出待命池, 抛给调度方换人); 查不到不拦。 */
+export async function precheckQuota(core: Core, grant: CtxGrant, svc: CloudAgentService, gateway: string, a: { id: string; name: string; accountId?: string }, now = Date.now()): Promise<void> {
+  let out = quotaOutUntil(grant.uid, gateway, a.id, now) !== undefined;
+  if (!out && a.accountId) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), PRECHECK_MS)));
+    const q = await Promise.race([accountQuota(svc, gateway, a.accountId), late]).catch(() => undefined);
+    if (timer) clearTimeout(timer);
+    const until = readingOut(q);
+    if (until !== undefined) markQuotaOut(grant.uid, gateway, a.id, until ?? undefined, now);
+    out = until !== undefined;
+  }
+  if (out) await onQuotaFail(core, grant, gateway, a.id)(new ApiFail(QUOTA_OUT, CLOUD_AGENT_CODE, quotaOutText(a.name)));
+}

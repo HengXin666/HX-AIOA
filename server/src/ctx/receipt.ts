@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, type CtxGrant, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, refusalOf, type CtxGrant, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopOf, isBotSource, senderUid } from "../bots";
 import { refOf } from "../chat";
@@ -13,6 +13,7 @@ import { ctxSource } from "./mention";
 import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
+import { boardFollow } from "./board";
 
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 去重键 rcpt:<状态>:<seq>, 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一条已完成
 export const RECEIPT_KEY = "rcpt:";
@@ -20,6 +21,7 @@ const POINT = "agent.turn.receipt";
 const REPLY_MAX = 300;
 const MINUTE_MS = 60_000;
 const STATE_TEXT = { done: "已完成", error: "出错" } as const;
+const BOARD_LINE = "看板已由进行中改挂起";
 
 export const RECEIPT_STATES = ["done", "error"] as const;
 export type ReceiptState = (typeof RECEIPT_STATES)[number];
@@ -55,12 +57,13 @@ export function receiptTo(core: Core, g: CtxGrant, ref: Envelope | null | undefi
 const clip = (s: string) => (s.length > REPLY_MAX ? `${s.slice(0, REPLY_MAX)}…` : s);
 
 /** 切点 agent.turn.receipt 的 core:turn-receipt: 起回合的人 (人, 读写 / 桥接 / 只读 Agent) 都收一条 @, 自己不收; 人走推送, 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
-function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number }): { to?: string; text: string } {
+function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[] }): { to?: string; text: string } {
   const f = x.from;
   if (!f || f.id === `${CTX_MENTION_PREFIX}${x.grant.id}`) return { text: "" };
   const head = `@${f.name} ${x.grant.name} ${STATE_TEXT[x.state]} · 用时 ${Math.max(1, Math.round(x.ms / MINUTE_MS))} 分`;
   const tail = x.state === "error" ? (x.reason ? `\n原因: ${x.reason}` : "") : x.reply ? `\n> ${clip(x.reply).replace(/\n/g, "\n> ")}` : "";
-  return { to: f.id, text: `${head}${tail}` };
+  const board = x.board.length ? `\n${BOARD_LINE}: ${x.board.map((t) => `「${t}」`).join("")}` : "";
+  return { to: f.id, text: `${head}${tail}${board}` };
 }
 
 /** 发一条回执: 引用起回合那条, @ to, 接力深度沿用那条 (不加一层, 同 ctx sub), 同一回合同一状态只发一次。 */
@@ -76,18 +79,32 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
   return true;
 }
 
-/** 回合落定 (五条路径都走这里): 推进工作流 (#819), 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
-export async function turnSettled(core: Core, b: Bridge, state: ReceiptState, now = Date.now()): Promise<void> {
+/** 明确拒绝接活的完成回合 (#1266) 改记成失败: 转发记录写 failed + 原因, 人员池与选人闸门据此不再选它; 返回原因。 */
+function refused(core: Core, b: Bridge, now: number): string {
+  const why = refusalOf(turnOutput(core, b.gid, b.seq, TURN_KEY));
+  const row = why ? core.ctx.store.bridgeOf(b.gid, b.seq) : null;
+  if (!why || !row) return "";
+  core.ctx.store.bridge({ ...row, state: "failed", reason: why, done: now });
+  return why;
+}
+
+/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 推进工作流 (#819), 看板跟着变, 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
+export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now()): Promise<void> {
+  const refuse = settled === "done" ? refused(core, b, now) : "";
+  const state: ReceiptState = refuse ? "error" : settled;
   await flowSettled(core, b, state);
   try {
     const g = core.ctx.store.grant(b.gid);
+    const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "");
+    // 看板跟着真实执行状态 (#1266): 它名下进行中的活改挂起写原因, 不等派活方手改
+    const board = g ? await boardFollow(core, g, state, failWhy, now).catch((e: unknown) => (console.warn("看板跟随回合失败:", e), [] as string[])) : [];
     const ref = core.store.bySeq(b.seq);
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);
     if (!g || !ref || !room || !from) return;
-    const reason = state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "";
+    const reason = failWhy;
     const reply = state === "done" ? turnOutput(core, b.gid, b.seq, TURN_KEY, receiptProse) || turnOutput(core, b.gid, b.seq, TURN_KEY) : "";
-    const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at };
+    const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board };
     const out = await aop.run(core, POINT, x, async (y) => coreReceipt(y));
     if (out.to && out.text) await postReceipt(core, g, ref, room, state, out.to, out.text);
   } catch (e) {

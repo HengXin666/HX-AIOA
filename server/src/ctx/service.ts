@@ -18,6 +18,7 @@ import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { turnSettled } from "./receipt";
+import { markQuotaOut } from "./quota-out";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream-hub";
 import { listenDeliver, listenTag } from "./listen";
@@ -174,7 +175,10 @@ export class CtxService {
       console.warn("桥接转发失败:", e);
       this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
       this.told(row);
-      this.stream.op(opOf(g, row, "failed", opFail(e)));
+      const fail = opFail(e);
+      // 上游说额度用完 (402, usage limit, #1266): 记下, 人员池与派活不再选它
+      if (fail.reason === "no_quota") markQuotaOut(g.uid, t.gateway, t.agentId);
+      this.stream.op(opOf(g, row, "failed", fail));
       void this.pump(g.id);
       await turnSettled(this.core(), row, "error");
       return { handled: true };
@@ -344,9 +348,11 @@ export class CtxService {
   }
 
   /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合卡定稿 (state), 回合落定, 状态行里它消失。 */
-  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done", fail?: OpExtra): Promise<void> {
+  /** why (#1266): 出错的原因, 等回调中的那行写成 failed 带它, 人员池据此标异常不再复用, 回执带上它。 */
+  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done", fail?: OpExtra, why = ""): Promise<void> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b) return;
+    if (state === "error" && b.state === "forwarded") this.store.bridgeDone(b, "failed", why || MENTION_REASON.timeout);
     // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
     if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e));
     // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调

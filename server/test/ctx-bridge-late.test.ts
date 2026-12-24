@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_TIMEOUT_MS, ctxBridgeTurnOpen, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, ctxBridgeTurnOpen, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage } from "../src/cloud-agent/render";
@@ -76,10 +76,12 @@ test("31 分钟没回调: 截止前问一次网关会话, 还在跑就继续工�
   const seq = await t.say(hark, "@Hark 跑个长任务");
   const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
   await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
-  const wake = t.alarms[TIMER_BRIDGE]!;
-  assert.ok(wake < t0 + CTX_BRIDGE_TIMEOUT_MS, "在客户端自己翻超时之前就问网关");
   t.add("m1", "user", "转发");
   t.add("r0", "assistant", "", true);
+  // 开工确认 (#1266) 先问一次: 在跑就按开工续等
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  const wake = t.alarms[TIMER_BRIDGE]!;
+  assert.ok(wake < t0 + CTX_BRIDGE_START_MS + CTX_BRIDGE_TIMEOUT_MS, "在客户端自己翻超时之前就问网关");
   await t.fire(wake);
   const late = t0 + CTX_BRIDGE_TIMEOUT_MS + 5 * 60_000;
   assert.deepEqual(t.work(late).map((w) => w.state), ["working"], "网关说还在跑: 过了 31 分钟仍是工作中, 右栏不会掉成离线");

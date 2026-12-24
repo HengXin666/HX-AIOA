@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AOP_POINTS, CTX_OP_KIND, CTX_OP_UNACKED_MS, cloudRunFailOf, cloudRunQuotaOf, ctxMention, type CtxGrantTarget, type CtxOpState, type EventInput, type MsgCard, type Project } from "@hx-aioa/protocol";
+import { AOP_POINTS, CTX_BRIDGE_START_MS, CTX_OP_KIND, CTX_OP_UNACKED_MS, cloudRunFailOf, cloudRunQuotaOf, ctxMention, type CtxGrantTarget, type CtxOpState, type EventInput, type MsgCard, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { TIMER_BRIDGE, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { runEvent } from "../src/cloud-agent/hook-events";
@@ -152,7 +152,7 @@ test("unacked: 订了运行事件的网关 90 秒没回音推一次 (非终态),
   assert.deepEqual(ops().map((o) => o.state), ["forwarded", "unacked"]);
   assert.equal(ops()[1]!.text, `[派活] Hark #${seq} 网关收下 90 秒还没开始`);
   assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "forwarded", "非终态, 转发记录不动");
-  assert.ok(t.alarms[TIMER_BRIDGE]! > at + 20 * 60_000, "只多醒这一次");
+  assert.ok(t.alarms[TIMER_BRIDGE]! > at && t.alarms[TIMER_BRIDGE]! < at + CTX_BRIDGE_START_MS, "只多醒这一次, 下一次在开工确认截止 (#1266)");
   await t.ev({ type: "run.started" });
   await tick();
   assert.deepEqual(ops().map((o) => o.state), ["forwarded", "unacked", "delivered"], "之后开始了照样送达");
@@ -163,7 +163,7 @@ test("unacked: 订了运行事件的网关 90 秒没回音推一次 (非终态),
   const o2 = old.watch(m2);
   await old.say(h2, "@Hark 修一下");
   const wake = old.alarms[TIMER_BRIDGE]!;
-  assert.ok(wake > Date.now() + 20 * 60_000, "旧网关: 只在等回调的时限前醒");
+  assert.ok(wake > Date.now() + CTX_BRIDGE_START_MS - 60_000 && wake <= Date.now() + CTX_BRIDGE_START_MS, "旧网关: 不推 unacked, 只在开工确认截止醒 (#1266)");
   assert.equal(await old.reply({ status: "done", messageId: "r1", preview: "好" }), true);
   await tick();
   assert.deepEqual(o2().map((o) => [o.state, o.via]), [["forwarded", undefined], ["delivered", "reply"]]);
