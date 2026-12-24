@@ -1,14 +1,14 @@
-import { type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport, type DispatchStats, type CtxAskReply, type RoomDispatchStats } from "@hx-aioa/protocol";
+import { CTX_PERMS_ANY_MODE, type CtxProvisionReq, type CtxProvisioned, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type CtxCfReport, type DispatchStats, type CtxAskReply, type RoomDispatchStats } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./constants";
+import { ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, ERR_CTX_SCOPE, ERR_RECONFIGURE_ISSUER, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
 import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
-import { readGuardCore } from "./access";
+import { issuerSeesScope, readGuardCore } from "./access";
 import { reviewArchive } from "../workflow/points";
 import { aop } from "../aop/run";
 import type { AopJp, AspectMeta } from "../aop/types";
@@ -115,9 +115,13 @@ export type GrantPoints = {
   "agent.face.generate": { in: { grant: CtxGrant; now: number }; out: { seed?: string; avatar?: string } };
   // 谁能改接入 Agent 的名字与头像: by 是操作人; 结果随在读名单的 canEdit 下发, PATCH 只改名字与头像时也按它放行
   "agent.grant.profile": { in: { grant: CtxGrant; by: string }; out: { editable: boolean } };
+  // 在线重配 (#1212): 颁发人改一把已接入令牌的范围或权限 (调用方已确认 by 是颁发人本人的登录会话, 令牌, key 到不了); core: 新范围要 by 看得到, 议题要在那个群; 插件可再收紧 (如不许放到本工作区)
+  "agent.grant.reconfigure": { in: { grant: CtxGrant; by: string; scope?: CtxScope; perms?: CtxPerm[] }; out: { allow: boolean; reason?: string } };
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
   // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
   "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
+  // 开通工作区 (#1212): 每个切面先 next 再补自己的核验项; core: 空
+  "agent.workspace.provision": { in: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }; out: CtxProvisioned };
   // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core: 空, hxoa 插件推给交过总览公钥的 hxoad
   "overview.event.forward": { in: { events: OverviewEvent[] }; out: void };
   // 议题 (#830, 入参与结果契约登记在协议 aop.ts 的 AOP_POINTS, core: 在 server/src/topic/points.ts)
@@ -246,10 +250,12 @@ const RETRY = "cloud-agent.forbidden.retry";
 const RUN_FAIL = "cloud-agent.run.fail";
 const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
+const PROVISION = "agent.workspace.provision";
 const OV_FWD = "overview.event.forward";
 const FACE = "agent.face";
 const FACE_GEN = "agent.face.generate";
 const PROFILE = "agent.grant.profile";
+const RECONFIGURE = "agent.grant.reconfigure";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
@@ -259,7 +265,7 @@ export const grantScope = (core: Core, x: In<typeof SCOPE>) =>
   aop.run(core, SCOPE, x, async (y) => {
     if (sessionViaOf(y.product) !== "manual") return { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) };
     const manual = sessionViaOf(y.product, y.target) === "manual";
-    return { perms: y.perms.filter((p) => (manual ? MANUAL_PERMS : READ_ONLY).includes(p)), mention: { mode: manual ? "self" : "all" } };
+    return { perms: y.perms.filter((p) => (manual ? MANUAL_PERMS : READ_ONLY).includes(p) || CTX_PERMS_ANY_MODE.includes(p)), mention: { mode: manual ? "self" : "all" } };
   });
 
 /** 颁发: core: 只落外接令牌。 */
@@ -348,6 +354,17 @@ export const generateFace = (core: Core, x: In<typeof FACE_GEN>) => aop.run(core
 /** 切点 agent.grant.profile: core 只有颁发令牌的人 (创建者) 能改名字与头像; 插件可放宽 (如群主) 或收紧。 */
 export const grantProfile = (core: Core, x: In<typeof PROFILE>) => aop.run(core, PROFILE, x, async (y) => ({ editable: y.by === y.grant.uid }));
 
+/** 切点 agent.grant.reconfigure (#1212): core 只认颁发人本人, 新范围他要看得到 (同颁发), 议题范围的议题要在那个群。 */
+export const grantReconfigure = (core: Core, x: In<typeof RECONFIGURE>) =>
+  aop.run(core, RECONFIGURE, x, async (y) => {
+    if (y.by !== y.grant.uid) return { allow: false, reason: ERR_RECONFIGURE_ISSUER };
+    const s = y.scope;
+    if (!s) return { allow: true };
+    if (!issuerSeesScope(core, y.by, s)) return { allow: false, reason: ERR_CTX_SCOPE };
+    if (s.kind === "room" && s.topic && core.chats.topics.get(s.topic)?.room !== s.channel) return { allow: false, reason: ERR_CTX_SCOPE };
+    return { allow: true };
+  });
+
 /** 桥接重置 (#811): core 由调用方给 (要渲染接入语, 在 grants-api)。 */
 export const resetBridge = (core: Core, x: In<typeof BRIDGE_RESET>, inner: (y: In<typeof BRIDGE_RESET>) => Promise<Out<typeof BRIDGE_RESET>>) => aop.run(core, BRIDGE_RESET, x, inner);
 
@@ -402,6 +419,9 @@ export const workspaceContext = (core: Core, x: In<typeof WS_CTX>) => aop.run(co
 /** 外接令牌的工作区列表 (#749): core: 没有; hxoa 插件按逻辑工作区与全局机器顺序填。 */
 export const overviewForward = (core: Core, x: In<typeof OV_FWD>) => aop.run(core, OV_FWD, x, async () => undefined);
 export const agentWorkspaces = (core: Core, x: In<typeof AGENT_WS>) => aop.run(core, AGENT_WS, x, async () => ({ workspaces: [], order: [], granted: false }));
+
+/** 切点 agent.workspace.provision (#1212): core 不开通任何东西, 只回请求的名字; 缺的项由调用方补成未配。 */
+export const provisionWorkspace = (core: Core, x: In<typeof PROVISION>) => aop.run(core, PROVISION, x, async (y) => ({ name: y.req.name, steps: [] }));
 
 /** 工作区列表渲染成一段 (提示词 agent-workspaces, 每行 agent-workspace-line), 不替 Agent 选; 没有工作区回空串。 */
 export function workspacesText(book: PromptBook, list: readonly WsContext[]): string {

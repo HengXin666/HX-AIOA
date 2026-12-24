@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.31 对齐 (#1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.32 对齐 (#1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -41,7 +41,7 @@
 | `hxaioa plan` | 按群事件时段与额度给定时建议 |
 | `hxaioa update` | 更新 skill 与命令行 (只装官方 release); `hxaioa upgrade` 是旧名 |
 | `hxaioa api` | 直接调服务端接口 |
-| `hxaioa workspaces` | 外接令牌能用的工作区 (同 `ctx workspaces`) |
+| `hxaioa workspaces` | 外接令牌能用的工作区 (同 `ctx workspaces`); `workspaces new <名字>` 开通工作区, `workspaces check <名字>` 只核验 (要 provision, 0.9.31 起, #1212) |
 | `hxaioa ctx` | 外接令牌子命令, 见下一节 |
 | `hxaioa version` | 纯版本号, 同 `--version` / `-v` |
 | `hxaioa help` | 帮助, 同 `-h` |
@@ -113,6 +113,8 @@ mkdir -p ~/.local/bin && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa
 hxoa 计划待修订 (0.8.2 起, #734): `next` 交出人发的新消息时, 本机有已登录的 `hxoa` 就跑一次 `hxoa plan input "aioa #<seq>: <前 80 字>"`, 让这个 Agent 的 hxoa 会话记一条计划待修订 (pstack 强制时修订计划前写不了文件); 同一条只通知一次 (记在 state.json 的 `hxoa`), 没装, 没登录或失败都静默, 不改输出与退出码。环境变量 `HXAIOA_HXOA` 换 hxoa 路径, 设为空则关掉。
 
 能用的工作区 (0.8.3 起, #749): `hxaioa workspaces` (同 `hxaioa ctx workspaces`) 用外接令牌读 `GET /api/v1/ctx/workspaces`, 每项一行 `HXOA_PROFILE 名  工作区 · 现在该连的机器 · 路径  备用: 其他机器 (离线)`, 下一行登录命令 `HXOA_PROFILE=<名> hxoa --base <地址> --login <令牌>`; 同一仓库在几台 hxoad 上的合成一项, 由服务端按主人设的全局机器顺序与在线挑好; 接入时没开工作区的令牌只列不给登录。`--prompt <名>` 只打印那一项那台 hxoad 生成的连接提示词, `--json` 原样输出。
+
+开通工作区 (0.9.32 起, #1212): 令牌有 `provision` 权限 (接入人在群资料 → 管理 → 权限里勾 "开通工作区") 时, `hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]` 调 `POST /api/v1/ctx/workspaces`: 在接入人的机器上, near 那个工作区的同级建目录并登记成工作区, 直授给自己, 点名项目时并进项目映射, 给了仓库时放行 GitHub 授权插件的允许仓库; 每项打印一行 ✓ / ✗ / - (跳过) 与说明, 最后一行下一步 (clone 命令)。已开通的再跑只核验; `hxaioa workspaces check <名字>` 只核验不写。名字只许字母数字与 `. _ -`, 已有同名目录或别人的同名工作区不收编。
 
 结束即退出 (0.7.6 起): `ctx listen` 交出触发, 到点或出错后, 刷完输出就退出进程, 拆不掉的半开连接或残留定时器不会让它挂着。
 

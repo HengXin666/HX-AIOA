@@ -1,16 +1,17 @@
-import { BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
+import { connectPlaceOf, connectScopeHint, connectScopeOf, BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
 import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx, useCtxGrants } from "../../../core/ctx";
+import { useProjects } from "../../../core/projects";
 import { turnTime } from "../MsgCard";
 import { RELEASE_HINT, RELEASE_LABEL } from "../topic/CloseAgents";
 import { KIT_ENTITY_FACE, KitAvatarEdit, KitChips, KitConfirm, KitEntityHead, KitNotice, KitOverlay, KitRow, KitRowGroup, KitSection, kitToast } from "../../kit";
 import { saveFace } from "../../../core/face-save";
 import { agentKitFace } from "../AgentFace";
-import { archiveOn, feedOn, permChoicesOf, permsError, permsLogRows, permsOrder, PERMS_LOG_EMPTY, PERMS_SAVED, samePermSet, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
+import { scopeChoicesOf, scopePickOf, SCOPE_SAVED, type ScopePick, archiveOn, feedOn, permChoicesOf, permsError, permsLogRows, permsOrder, PERMS_LOG_EMPTY, PERMS_SAVED, samePermSet, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
 type Targets = { names: TargetNames; options: ConnectTarget[] };
@@ -204,6 +205,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
           />
         )}
       </KitRowGroup>
+      {grant && <BotScope grant={grant} channel={channel} />}
       {grant && <BotPerms grant={grant} issuer={bot.issuer} />}
     </KitOverlay>
     <KitConfirm
@@ -233,6 +235,52 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       }}
     />
     </>
+  );
+}
+
+/** 范围编辑 (#1212): 只有颁发人看得到; 只列这个群所在的层级, 选本工作区时出警告条; 令牌不换, 服务端拒收的原因原样写在下面。 */
+function BotScope({ grant, channel }: { grant: CtxGrant; channel: string }) {
+  const { view } = useProjects();
+  const place = connectPlaceOf(view, channel);
+  const [draft, setDraft] = useState<ScopePick>(scopePickOf(grant.scope));
+  const [fail, setFail] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setDraft(scopePickOf(grant.scope));
+    setFail(null);
+  }, [grant.scope]);
+  const choices = scopeChoicesOf(place);
+  if (choices.length < 2) return null;
+  const dirty = draft !== scopePickOf(grant.scope);
+  const hint = dirty ? connectScopeHint(draft, place) : null;
+  const save = async () => {
+    setSaving(true);
+    setFail(null);
+    try {
+      await ctx.patchGrant(grant.id, { scope: connectScopeOf(draft, channel, place) });
+      kitToast.success(SCOPE_SAVED);
+    } catch (e) {
+      setFail(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <KitSection title="范围" summary="它能在哪些群被 @ 与读消息; 只能选你看得到的层级, 令牌不换">
+      <KitChips label="范围" options={choices} value={draft} onChange={(v) => v && (setDraft(v), setFail(null))} />
+      {hint && <KitNotice tone={hint.warn ? "warning" : "muted"}>{hint.text}</KitNotice>}
+      {fail && <KitNotice tone="danger">{fail}</KitNotice>}
+      <span className="flex gap-1.5">
+        <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void save()} data-scope-save="">
+          {saving ? "保存中" : "保存范围"}
+        </Button>
+        {dirty && (
+          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => (setDraft(scopePickOf(grant.scope)), setFail(null))}>
+            还原
+          </Button>
+        )}
+      </span>
+    </KitSection>
   );
 }
 

@@ -52,10 +52,10 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { connectTemplates, gatewayOnline, grantMode, grantProfile, grantScope, mentionStatus, turnRecord, resolveFace, workCard } from "./grant-points";
+import { connectTemplates, gatewayOnline, grantMode, grantProfile, grantReconfigure, grantScope, mentionStatus, turnRecord, resolveFace, workCard } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
-import { checkTarget, ctxRooms, ctxSees } from "./access";
+import { checkTarget, ctxRooms, ctxSees, scopeArg } from "./access";
 import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARROWED } from "./constants";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
@@ -227,6 +227,19 @@ async function permsArg(core: Core, g: CtxGrant, v: unknown): Promise<CtxPerm[]>
 }
 
 const samePerms = (a: readonly CtxPerm[], b: readonly CtxPerm[]) => a.length === b.length && a.every((p) => b.includes(p));
+const sameScope = (a: CtxScope, b: CtxScope) => JSON.stringify(a) === JSON.stringify(b);
+
+/** 在线改范围 (#1212): 形状同颁发, 放不放行在切点 agent.grant.reconfigure; 新范围多出来的群里有同名 Agent 就 409, 同改名。 */
+async function scopeChange(core: Core, g: CtxGrant, by: string, v: unknown): Promise<CtxScope | null> {
+  const scope = scopeArg(v);
+  if (sameScope(scope, g.scope)) return null;
+  const ok = await grantReconfigure(core, { grant: g, by, scope });
+  if (!ok.allow) throw new ApiFail(403, CODE_FORBIDDEN, ok.reason ?? ERR_FORBIDDEN);
+  const old = new Set(ctxRooms(core, g));
+  const added = ctxRooms(core, { uid: g.uid, scope }).filter((ch) => !old.has(ch));
+  if (agentNameError(g.name, added.flatMap((ch) => roomNames(core, ch))) === AGENT_NAME_TAKEN) throw new ApiFail(409, CODE_CONFLICT, AGENT_NAME_TAKEN);
+  return scope;
+}
 
 async function patchGrant(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
@@ -241,11 +254,16 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   // #882: 原地改, 不换密钥; 令牌每次请求从库里读, 下一次请求就按新权限; 有变化才记审计
   if ("perms" in p) {
     const perms = await permsArg(c.core, g, p.perms);
+    const ok = await grantReconfigure(c.core, { grant: g, by: uid, perms });
+    if (!ok.allow) throw new ApiFail(403, CODE_FORBIDDEN, ok.reason ?? ERR_FORBIDDEN);
     if (!samePerms(perms, g.perms)) {
       next.perms = perms;
       next.permsLog = [...(g.permsLog ?? []), { by: uid, at: Date.now(), from: g.perms, to: perms }].slice(-CTX_PERMS_LOG_MAX);
     }
   }
+  // #1212: 原地改范围, 不换密钥; 新旧范围的群都重读在读名单 (见下)
+  const scope = "scope" in p ? await scopeChange(c.core, g, uid, p.scope) : null;
+  if (scope) next.scope = scope;
   // #641: 只收布尔; 缺省按开, 不想存 true
   if ("archive" in p) {
     if (typeof p.archive !== "boolean") throw bad("archive 要是布尔值");
@@ -273,7 +291,7 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   }
   c.core.ctx.store.update(next);
   // 头像或名字变了让看得到它的群重读在读名单, 两端各处跟着换
-  if (next.avatar !== g.avatar || next.name !== g.name) for (const ch of ctxRooms(c.core, next)) syncChat(c.core, ch);
+  if (next.avatar !== g.avatar || next.name !== g.name || scope) for (const ch of new Set([...ctxRooms(c.core, g), ...ctxRooms(c.core, next)])) syncChat(c.core, ch);
   return json({ grant: next });
 }
 

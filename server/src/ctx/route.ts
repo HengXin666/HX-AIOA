@@ -23,7 +23,7 @@ import { send } from "./send";
 import { topicAnchor, topicClose, topicCreate, topicEdits, topicPatch, topicRead, topicRevert, topics } from "./topics";
 import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
-import { workspaces } from "./workspaces";
+import { provision, workspaces } from "./workspaces";
 import { boardRead, boardWrite } from "./board";
 import { cfRead } from "./cf";
 import { ctxActionRun, ctxActions } from "./plugin-actions";
@@ -53,6 +53,7 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_SEND, send),
   r(POST, PATH_CTX_WORKING, working),
   r(GET, PATH_CTX_WORKSPACES, workspaces),
+  r(POST, PATH_CTX_WORKSPACES, provision),
   r(GET, PATH_CTX_BOARD, boardRead),
   r(POST, PATH_CTX_BOARD, boardWrite),
   r(GET, PATH_CTX_CF, cfRead),
