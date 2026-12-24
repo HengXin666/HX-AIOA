@@ -122,7 +122,8 @@ async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, waitConn?: s
       const machines = await machinesOf(hub, owner, waitConn);
       const m = hit && hit.owner === owner ? learnKeys(hub, await withSnapshot(hub, hit), machines) : undefined;
       const binds = [...(m?.binds ?? [])];
-      for (const d of direct) if (d.owner === owner && !binds.some((b) => keyOf(b) === d.bind.key)) binds.push(d.bind);
+      // 同键或同一工作区 (同接入同 id) 的直授不重复: 不然一个目录在清单里两条 (#1212 线上: 映射里键还是旧的, 直授是新键)
+      for (const d of direct) if (d.owner === owner && !binds.some((b) => keyOf(b) === d.bind.key || (b.conn === d.bind.conn && b.ws === d.bind.ws))) binds.push(d.bind);
       return { owner, binds, machines, ...(m ? { mapping: m } : {}) };
     }),
   );
