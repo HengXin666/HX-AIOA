@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { reconnectDelay } from "../src/watch.mjs";
 import { ev, fakeServer, home, readJsonFile, run } from "./helpers.mjs";
 
 const CFG = { me: { name: "イデア", channel: "g1", sourceId: "agent:1" } };
@@ -67,6 +68,36 @@ test("--once 等满没消息: 不推进 head", async () => {
     assert.equal(w.code, 2);
     const p = join(dir, "state.json");
     assert.ok(!existsSync(p) || readJsonFile(p).heads?.g1 === undefined);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("重连退避: 1 秒起翻倍封顶 30 秒, 抖动加 0-50%", () => {
+  const seq = (r) => [1, 2, 3, 4, 5, 6, 7, 10].map((n) => reconnectDelay(n, () => r));
+  assert.deepEqual(seq(0), [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  assert.deepEqual(seq(1), [1500, 3000, 6000, 12000, 24000, 45000, 45000, 45000]);
+  for (let i = 0; i < 50; i++) {
+    const d = reconnectDelay(3);
+    assert.ok(d >= 4000 && d <= 6000, String(d));
+  }
+});
+
+test("长连断了按退避重连, 不退回定时拉取, 重连后照样收到", async () => {
+  let n = 0;
+  const srv = await fakeServer(({ path }) => (path === "/api/v1/chat-agent/me" ? { json: ME } : undefined), { ws: true });
+  srv.srv.on("ws", (socket) => {
+    if (++n === 1) return setTimeout(() => socket.destroy(), 100);
+    setTimeout(() => srv.push({ t: "ev", ev: ev(851, "重连后") }), 100);
+  });
+  const dir = home(CFG);
+  try {
+    const w = await run(dir, srv.base, ["watch", "--once", "--timeout", "8"]);
+    assert.equal(w.code, 0, w.stderr);
+    assert.match(w.stdout, /#851 .*重连后/);
+    assert.match(w.stderr, /秒后重连/);
+    assert.equal(srv.reqs.filter((r) => r.method === "WS").length, 2);
+    assert.equal(srv.reqs.filter((r) => r.path === "/api/v1/chats/g1/messages").length, 0);
   } finally {
     await srv.close();
   }

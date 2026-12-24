@@ -1,4 +1,4 @@
-import { CTX_TOKEN_PREFIX, KEY_PREFIX, PATH_AGENT_SETUP, kindTitle, productName, type AgentKind } from "@hx-aioa/protocol";
+import { CTX_GRANT_FRAME, CTX_TOKEN_PREFIX, type CtxGrantFrame, KEY_PREFIX, PATH_AGENT_SETUP, kindTitle, productName, type AgentKind } from "@hx-aioa/protocol";
 import { baseOf, saveAgents, setupText } from "./api-chats";
 import { GET } from "./constants";
 import type { Core } from "./core";
@@ -16,8 +16,10 @@ export async function setupGuide(core: Core, base: string, secret: string, ua: s
   if (secret.startsWith(CTX_TOKEN_PREFIX)) {
     const g = await core.ctx.store.bySecret(secret, ua);
     if (!g) return null;
-    // 接入进度第 4 步的依据 (#653): 第一次读取记进授权, 走切点 agent.grant.open
+    // 接入进度第 4 步的依据 (#653): 第一次读取记进授权, 走切点 agent.grant.open; 第一次时推给颁发人, 接入窗口不再轮询 (#1169)
+    const first = !g.opened;
     await grantOpen(core, { grant: g, client: ua, now: Date.now() });
+    if (first) core.sockets.toUser(g.uid, core.users.ownerId(), { t: CTX_GRANT_FRAME, id: g.id } satisfies CtxGrantFrame);
     // 产品由主人在接入窗口里选 (#571), 不让 Agent 自己挑; 没存产品的旧令牌走通用写法; 经映射接入的再加工作区登录段 (#612), 密钥按这把外接令牌现解
     const { logins } = await grantLogins(core, g, secret);
     const workspace = logins.join("\n");

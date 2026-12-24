@@ -28,6 +28,7 @@ import {
 } from "@hx-aioa/protocol";
 import { LEFT_MAX, advance, cursorOf, isHuman, parseEvery, pendingOf, sameCursor, type Cursor } from "./agent-cursor";
 import { agentOfKey } from "./agent-sync";
+import { pushMention } from "./ctx/mention-status";
 import { briefOf, expiredOf, putAgent } from "./agent-want";
 import { agentByKey } from "./api-chats";
 import { notePoll, touchAgent } from "./api-presence";
@@ -110,6 +111,8 @@ export function markDone(core: Core, channel: string, keyId: string, seqs: numbe
   const from = cursorOf(core, channel, agent);
   const to = advance(core, channel, from, seqs.filter((s) => s <= head));
   if (agent.handled === undefined || !sameCursor(from, to)) putAgent(core, channel, keyId, (a) => withCursor(a, to));
+  // 被 @ 的那几条变成已送达 (#1169): 推给发 @ 的人, 两端不再定时问
+  if (!sameCursor(from, to)) for (const s of seqs) void pushMention(core, MENTION_AGENT_PREFIX + keyId, channel, s);
   return { cursor: to.handled, left: pendingOf(core, channel, to, LEFT_MAX).length };
 }
 

@@ -1,21 +1,19 @@
-import { MENTION_AGENT_PREFIX, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUS, connectTargetPath, navHref, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUS, connectTargetPath, navHref, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
 import { useChatBots, useChatPolls } from "../../core/ctx";
 import { NavLink } from "../../app/nav-link";
 import { link } from "../../app/router";
 import { chats } from "../../core/chats";
+import { onPush } from "../../core/push-sync";
 import { goToMsg } from "./BridgeConv";
 import { KitNotice, KitOverlay, KitQuiet } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
 import { pollNote } from "./Mentions";
 
-// 等它来取时隔多久再问一次, 最多问几次 (#661); 只在消息还在屏上时问
-const POLL_MS = 4000;
-const POLL_MAX = 8;
 const ICON: Record<MentionDelivery["state"], ReactNode> = {
   delivered: <CircleCheck className="size-3 text-sem-success" />,
   waiting: <Clock className="size-3 text-muted-foreground" />,
@@ -24,27 +22,38 @@ const ICON: Record<MentionDelivery["state"], ReactNode> = {
   failed: <CircleAlert className="size-3 text-sem-danger" />,
 };
 
-/** 这条消息里 @ 到的外接 Agent 各自的投递状态 (切点 agent.mention.status); 有等它来取的就隔一会儿再问。 */
+/** 这条消息里 @ 到的外接 Agent 各自的投递状态 (切点 agent.mention.status): 打开时取一次, 之后跟服务端推的 mention_status 帧 (#1169), 不再定时问。 */
 export function useMentionDeliveries(channel: string, seq: number, on: boolean): MentionDelivery[] | null {
   const [items, setItems] = useState<MentionDelivery[] | null>(null);
+  const cur = useRef(items);
+  cur.current = items;
   useEffect(() => {
     if (!on) return;
     let live = true;
-    let n = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // 取的途中推来的更新, 回来时盖在读到的上面 (读到的可能早于推送)
+    const pushed = new Map<string, MentionDelivery>();
     const ask = () =>
       void api<MentionDeliveries>(fill(PATH_CHAT_MENTION_STATUS, channel, String(seq))).then(
-        (r) => {
-          if (!live) return;
-          setItems(r.items);
-          if (r.items.some(mentionPending) && ++n < POLL_MAX) timer = setTimeout(ask, POLL_MS);
-        },
-        () => live && setItems([]),
+        (r) => live && setItems(r.items.map((d) => pushed.get(d.id) ?? d)),
+        () => live && setItems((s) => s ?? []),
       );
     ask();
+    const off = onPush((f) => {
+      if (f.t !== MENTION_STATUS_FRAME || (f as MentionStatusFrame).channel !== channel) return false;
+      const { seq: at, item } = f as MentionStatusFrame;
+      const had = cur.current?.find((d) => d.id === item.id);
+      if (at === seq) {
+        pushed.set(item.id, item);
+        setItems((s) => s && s.map((d) => (d.id === item.id ? item : d)));
+      }
+      // 同一个 Agent 后面的 @ 变了 (送达游标前移, 并成一回合一起落定): 这条还在等时重取一次
+      return at > seq && !!had && mentionPending(had);
+    }, () => {
+      if (!cur.current || cur.current.some(mentionPending)) ask();
+    });
     return () => {
       live = false;
-      clearTimeout(timer);
+      off();
     };
   }, [channel, seq, on]);
   return items;

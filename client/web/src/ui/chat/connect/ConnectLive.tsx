@@ -1,10 +1,12 @@
-import { CLOUD_AGENT_PLUGIN, CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, navHref, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CTX_GRANT_FRAME, CTX_ID_PREFIX, type AgentJoinedFrame, type CtxGrantFrame, CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, navHref, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Circle, CircleAlert, CircleCheck, ExternalLink, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink } from "../../../app/nav-link";
 import { caAccounts, caMessages, caRotateProxy, caRuns, caWorkspace } from "../../../core/cloud-agent";
+import { chats } from "../../../core/chats";
+import { onPush } from "../../../core/push-sync";
 import { KitError, KitLoading, KitRow, KitRowGroup, type KitBadge } from "../../kit";
 import { AccountAvatar } from "../../cloudagent/Avatar";
 import { Conversation } from "../../cloudagent/Conversation";
@@ -14,8 +16,8 @@ import { invalidateQuota } from "../../cloudagent/quotaBus";
 import { useCloudStream } from "../../cloudagent/stream";
 import type { LiveGrant } from "./connect-model";
 
-// 等待接入时每隔多久重读授权, 账号忙闲与接入对话 (#647 #653): 只给进度用, 对话本身由插件的对话组件自己读与收实时事件
-const POLL_MS = 2500;
+// 接入进度 (#647 #653) 跟推送走 (#1169): 授权等 agent_joined / ctx_grant 帧, 账号忙闲与 Agent 回复等直连事件流; 事件流断着时没有推送源, 才这么久重读一次
+const FALLBACK_MS = 30_000;
 const TICK_MS = 1000;
 const BUSY = new Set(["working", "busy"]);
 
@@ -99,7 +101,7 @@ export function ConnectProgress({ steps, since, action, col = false }: { steps: 
 }
 
 /**
- * 切点 ui.connect.live (#647 #653, 同安卓 ConnectLive): 自动接入后窗口加大; 上面接入进度 (轮询授权读接口的 opened / joined, 账号忙闲与接入对话里 Agent 的消息),
+ * 切点 ui.connect.live (#647 #653, 同安卓 ConnectLive): 自动接入后窗口加大; 上面接入进度 (授权的 opened / joined 跟推送帧, 账号忙闲与接入对话里 Agent 的消息跟直连事件流, #1169),
  * 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息), 不再跳去云 Agent 页; 只留一个次要小按钮去插件里看。
  */
 export function ConnectLive({ grant, reload, pick, joinedAt }: { grant: LiveGrant; reload: () => Promise<LiveGrant | undefined>; pick?: ConnectTarget; joinedAt?: number }) {
@@ -113,31 +115,53 @@ export function ConnectLive({ grant, reload, pick, joinedAt }: { grant: LiveGran
   const key = quotaKeyOf(target);
   const quotas = useAccountQuotas(key ? [key] : [], key);
   const events = useMemo(caEvents, []);
+  const replied = (at: number) => setReplies((r) => (r.includes(at) ? r : [...r, at]));
   const stream = useCloudStream(target.gateway, (e) => {
-    if (e.type === "activity") return;
+    // 账号忙闲与 Agent 回复直接从事件流认, 不再重读 (#1169)
+    if (e.type === "busy" && e.accountId === target.accountId) setStatus((s) => (e.busy ? "working" : s === "unread" ? s : "idle"));
+    if (e.type === "activity") {
+      const a = e.items.find((x) => x.agentId === target.agentId && (!target.accountId || !x.accountId || x.accountId === target.accountId));
+      if (a) setStatus((s) => (a.busy ? "working" : s === "unread" ? s : "idle"));
+      return;
+    }
     events.emit(e);
-    if (e.type === "message") void caRuns(target.gateway).then(setRuns, () => undefined);
+    if (e.type !== "message") return;
+    void caRuns(target.gateway).then(setRuns, () => undefined);
+    if (e.role === "assistant" && e.agentId === target.agentId && (!target.accountId || !e.accountId || e.accountId === target.accountId)) replied(e.createdAt ?? Date.now());
   });
   const loadAccount = () => {
     setAccount(undefined);
     void caAccounts(target.gateway).then((l) => setAccount(l.accounts.find((a) => a.id === target.accountId) ?? null), () => setAccount(null));
   };
   useEffect(loadAccount, [target.gateway, target.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const poll = !grant.id.startsWith(CTX_ID_PREFIX);
+  // 授权: 进窗口读一次; 外接令牌等服务端推的 agent_joined / ctx_grant 帧 (长连接重连后补读), 定时巡群读群资料 (群资料变了本机跟着变)
+  useEffect(() => {
+    let on = true;
+    const read = () => void reload().then((y) => on && y && setG(y), () => undefined);
+    read();
+    const off = poll ? chats.changed.on(read) : onPush((f) => (f.t === "agent_joined" && (f as AgentJoinedFrame).ref === grant.id) || (f.t === CTX_GRANT_FRAME && (f as CtxGrantFrame).id === grant.id), read);
+    return () => {
+      on = false;
+      off();
+    };
+  }, [grant.id, poll]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 账号忙闲与接入对话: 进窗口与事件流 (重新) 连上时读一次; 事件流断着时页面可见才慢读兜底
+  const live = stream === "live";
   useEffect(() => {
     let on = true;
     const read = () => {
-      void reload().then((y) => on && y && setG(y), () => undefined);
       void caWorkspace(target.gateway).then((w) => on && setStatus(w.agents.find((a) => a.id === target.agentId)?.status), () => undefined);
       void caMessages({ gateway: target.gateway, agentId: target.agentId, ...(target.accountId ? { accountId: target.accountId } : {}), ...(target.projectId ? { projectId: target.projectId } : {}) }, 30).then((m) => on && setReplies(m.filter((x) => x.role === "assistant").map((x) => x.createdAt)), () => undefined);
     };
     read();
     void caRuns(target.gateway).then((r) => on && setRuns(r), () => undefined);
-    const id = setInterval(read, POLL_MS);
+    const id = live ? undefined : setInterval(() => document.visibilityState === "visible" && read(), FALLBACK_MS);
     return () => {
       on = false;
       clearInterval(id);
     };
-  }, [grant.id, target.gateway, target.agentId, target.accountId, target.projectId]);
+  }, [grant.id, target.gateway, target.agentId, target.accountId, target.projectId, live]);
   const steps = connectProgress({ grant: g, replies, ...(status ? { status } : {}), ...(joinedAt ? { joinedAt } : {}) });
   const quota = connectQuota(key, quotas);
   const label = account?.name || pick?.label || target.agentId;

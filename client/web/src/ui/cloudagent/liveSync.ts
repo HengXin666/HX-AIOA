@@ -1,9 +1,10 @@
 // 对话页跟上云端 (#230 回归): 事件流的每一条都要送到, 不能当成一个状态值传 (同一刻到的 "落定" 和随后的忙闲会互相覆盖, 重取就丢了);
 // 再加兜底定时重取: 事件流断了或上游漏发时, 开着的对话也会自己跟上
 import { useEffect, useRef } from "react";
-import { CLOUD_AGENT_POLL_MS, type CloudAgentStreamEvent } from "@hx-aioa/protocol";
+import { CA_REPLY_FRAME, type CaReplyFrame, type CloudAgentStreamEvent } from "@hx-aioa/protocol";
 import * as ca from "../../core/cloud-agent";
 import { Emitter } from "../../core/emitter";
+import { onPush } from "../../core/push-sync";
 import type { StreamState } from "./stream";
 
 /** 事件流 -> 对话页: 逐条派发, 不合并 */
@@ -13,6 +14,8 @@ export const caEvents = (): CaEvents => new Emitter<CloudAgentStreamEvent>();
 // 事件流通着时的兜底间隔 (上游漏发也能跟上), 断着时更勤; 每次都打 Hub 再打上游
 const SAFETY_LIVE_MS = 120_000;
 const SAFETY_OFF_MS = 30_000;
+// 直连断着等回复: 平时靠 ca_reply 帧, 这个只兜没配回调的接入 (#1169)
+const REPLY_FALLBACK_MS = 30_000;
 
 /** 订阅事件; handler 每次渲染换新也不重订 */
 export function useCaEvents(events: CaEvents, handler: (e: CloudAgentStreamEvent) => void): void {
@@ -54,7 +57,7 @@ export function useSettleReload(busy: boolean, activityAt: number | undefined, k
   }, [key, busy, activityAt]);
 }
 
-/** 直连不可用时的兜底: target 非空就每 3 秒按 messageId 取一次回复, 回完了调 done; 单次失败不打断 */
+/** 直连不可用时: 网关回调到 Hub 推 ca_reply 帧 (#1169) 或长连接重连后, 按 messageId 问一次, 回完了调 done; 单次失败不打断 */
 export function useReplyPoll(target: ca.CloudTarget | null, messageId: string | undefined, done: () => void): void {
   const ref = useRef(done);
   ref.current = done;
@@ -62,14 +65,13 @@ export function useReplyPoll(target: ca.CloudTarget | null, messageId: string | 
   useEffect(() => {
     if (!target || !messageId) return;
     let alive = true;
-    const t = setInterval(() => {
-      ca.caReply(target, messageId).then(
-        (r) => alive && !r.pending && ref.current(),
-        () => undefined,
-      );
-    }, CLOUD_AGENT_POLL_MS);
+    const ask = () => void ca.caReply(target, messageId).then((r) => alive && !r.pending && ref.current(), () => undefined);
+    const off = onPush((f) => f.t === CA_REPLY_FRAME && (f as CaReplyFrame).gateway === target.gateway && (f as CaReplyFrame).messageId === messageId, ask);
+    // 没配回调的接入收不到 ca_reply, 只剩慢取兜底; 调用方只在页面可见且直连断着时传 target
+    const t = setInterval(ask, REPLY_FALLBACK_MS);
     return () => {
       alive = false;
+      off();
       clearInterval(t);
     };
   }, [key]);
