@@ -121,15 +121,22 @@ export function scanRoutes(repo, serverFiles, VAL) {
 }
 
 const LIT_RE = /`[^`]*`|"[^"\n]*"|'[^'\n]*'/g;
+// 文件里的零参箭头 const room = () => `${ROOMS}/${id}`: 模板里写 ${room()} 时代入它的值 (e2e 脚本常这样拼)
+const ARROW_RE = /const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\(\)\s*=>\s*(`[^`\n]*`)/g;
 const IDENT_RE = new RegExp(String.raw`(?<!${W})([A-Z][A-Z0-9_]{2,})(?!${W})`, "gu");
 const COMMENTISH = /^\s*(\/\/|\*|import(?![\p{L}\p{N}_]))/u;
 const add = (out, k, v) => (out.get(k) ?? out.set(k, []).get(k)).push(v);
 
 /** 一端 TS/JS 的调用方路径 {路径: [文件:行]}: 引用路径常量, 含 /api 的字面量, 相对基地址常量拼的 "/x" (记 ~rel)。 */
-export function tsCallerPaths(repo, paths, consts) {
+export function tsCallerPaths(repo, paths, base) {
   const out = new Map();
   for (const rel of paths) {
     const t = repo.read(rel);
+    let consts = base;
+    for (const m of t.matchAll(ARROW_RE)) {
+      const v = resolveExpr(m[2], consts);
+      if (v) consts = { ...consts, [`${m[1]}()`]: v };
+    }
     const bases = new Set();
     for (const m of t.matchAll(IDENT_RE)) {
       const c = consts[m[1]] ?? "";
