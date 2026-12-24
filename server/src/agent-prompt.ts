@@ -53,13 +53,13 @@ export function feedFormat(tags: FeedTag[], book: PromptBook = DEFAULT_BOOK): st
 }
 
 // 专属指令: 服务端按 key 现算, 读权限或覆盖的正文一改版本就变, Agent 自己重新拉取
-export function agentGuide(base: string, channel: string, title: string, agent: ChatAgent, plugin?: string, view?: ChatView, tags: FeedTag[] = [], book: PromptBook = DEFAULT_BOOK): { text: string; version: string } {
+export function agentGuide(base: string, channel: string, title: string, agent: ChatAgent, plugin?: string, view?: ChatView, tags: FeedTag[] = [], book: PromptBook = DEFAULT_BOOK, plugins = ""): { text: string; version: string } {
   const reads = agent.reads
     .filter((r) => r !== channel)
     .map((r) => `\`${r}\``)
     .join(", ");
   const feed = view === "feed" ? feedFormat(tags, book) : "";
-  const body = say(book, "guide", { title, channel, install: CLI_INSTALL, base, reads, feed, plugin: plugin ?? "" });
+  const body = say(book, "guide", { title, channel, install: CLI_INSTALL, base, reads, feed, plugin: plugin ?? "", plugins });
   // 名字不算进版本: 改名当场生效 (来源名即时改), 不用等 Agent 重新报到; 第二遍只代入变量, 插件正文里的条件写法不解析
   const version = fnv(body);
   return { text: fillVars(body, { version, name: agent.name }), version };

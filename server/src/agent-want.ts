@@ -21,6 +21,7 @@ import {
   type SkillSource,
 } from "@hx-aioa/protocol";
 import { fnv } from "./agent-prompt";
+import { agentActions } from "./plugins/api-actions";
 import { notice } from "./agent-sync";
 import { saveAgents } from "./api-chats";
 import { DAY_MS } from "./constants";
@@ -101,6 +102,7 @@ export function expiredOf(core: Core, agent: ChatAgent, have: SkillReport | null
 export function briefOf(core: Core, meta: ChatMeta, agent: ChatAgent, have: SkillReport | null | undefined, now = Date.now()): AgentBrief {
   const p = agent.plugin ? pluginSkill(core, agent.plugin) : null;
   const rec = agent.plugin ? core.plugins.get(agent.plugin) : null;
+  const plugins = agentActions(core, agent.keyId);
   const skills: SkillSource[] = [{ id: CORE_SKILL, version: CORE_SKILL_VERSION, url: CORE_URL }, ...(p ? [{ id: p.id, version: p.version, url: p.url }] : [])];
   const body: Omit<AgentBrief, "version"> = {
     name: agent.name,
@@ -110,6 +112,7 @@ export function briefOf(core: Core, meta: ChatMeta, agent: ChatAgent, have: Skil
     ...(meta.view ? { view: meta.view } : {}),
     ...(meta.view === "feed" ? { feedTags: feedTagsOf(meta).tags } : {}),
     ...(rec ? { plugin: { id: rec.id, version: rec.version } } : {}),
+    ...(plugins.length ? { plugins } : {}),
     skills,
     want: wantOf(core, agent),
     missing: missingOf(core, agent, have, now).map(({ key: _k, source: _s, ...m }) => m),

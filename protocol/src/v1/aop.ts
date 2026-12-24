@@ -409,6 +409,17 @@ export const AOP_POINTS = {
     core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
     issue: "#1159",
   },
+  // 插件通用动作 (#1170): 调用方 (主人, 子号, 云 Agent 或外部接入 key) 执行已启用插件清单 actions 里的一条; uid 是调用者所属账号, args 是入参
+  // core: 映射到插件自己的路由 (call) 就按方法与路径代调 (只放行插件自己登记的路由, 权限照路由的 need), 否则调服务端插件代码 actions; 插件可改入参, 改结果或短路
+  "plugin.action.run": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { uid: ctx("string"), plugin: ctx("string"), action: ctx("string"), write: ctx("boolean"), args: scalar("Record<string, unknown>") },
+    output: { status: scalar("number"), body: scalar("unknown") },
+    core: "core:plugin-action-route (server/src/plugins/api-actions.ts)",
+    issue: "#1170",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

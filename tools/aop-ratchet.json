@@ -590,7 +590,12 @@
     "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/DispatchStatsSheet.kt": "写死: 打开与回前台读一次 GET /dispatch/stats, 在跑按已有 presence 推送本地刷新, 不发请求; 口径在服务端切点 dispatch.stats.read",
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/cloudagent/DispatchStatsView.kt": "写死: 只把结果画成表, 无状态",
     "server/src/ctx/mention-status.ts": "agent.mention.status",
-    "client/web/src/core/push-sync.ts": "写死: 推送代替轮询的订阅小工具 (#1169), 只把对上的帧与长连接重连接到调用方自己的读取, 本身没有用户可见或插件可改的行为"
+    "client/web/src/core/push-sync.ts": "写死: 推送代替轮询的订阅小工具 (#1169), 只把对上的帧与长连接重连接到调用方自己的读取, 本身没有用户可见或插件可改的行为",
+    "server/src/plugins/api-actions.ts": "plugin.action.run",
+    "server/src/plugins/todo-actions.ts": "plugin.action.run",
+    "protocol/src/v1/plugin-actions.ts": "plugin.action.run",
+    "cli/src/plugin.mjs": "写死: 命令行只把 GET /plugin-actions 排成文字并转发 run, 列哪些动作与怎么执行都在服务端切点 plugin.action.run",
+    "protocol/src/v1/plugin-todo-actions.ts": "plugin.action.run"
   },
   "raise": {
     "路由常量": {

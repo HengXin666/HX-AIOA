@@ -1,7 +1,7 @@
 {
   "name": "hx-aioa",
-  "version": "13.15",
-  "cli": "0.9.29",
+  "version": "13.16",
+  "cli": "0.9.30",
   "files": [
     "SKILL.md",
     "entries/weekly.md",
@@ -11,6 +11,7 @@
     "references/github.md",
     "references/hark.md",
     "references/pdata.md",
+    "references/plugins.md",
     "references/schedule.md",
     "steps/1-next/index.md",
     "steps/2-handle/impl/default.md",

@@ -10,9 +10,9 @@ import type { ChatView } from "./mail";
 
 export const CORE_SKILL = "hx-aioa";
 // 必须和 skills/hx-aioa/manifest.json 的 version 一致 (check:plugins 校验)
-export const CORE_SKILL_VERSION = "13.15";
+export const CORE_SKILL_VERSION = "13.16";
 // 接入语钉死的命令行版本: 必须与 cli/package.json, 核心 skill manifest.json 的 cli 一致 (check:plugins 校验)
-export const CLI_VERSION = "0.9.29";
+export const CLI_VERSION = "0.9.30";
 // 官方 release (#166): 命令行 cli-v<版本>/hxaioa.mjs, skill skill-<id>-v<版本>/<id>.skill.json, 各带一份 SHA256SUMS
 export const GITHUB_BASE = "https://github.com";
 export const CLI_FILE = "hxaioa.mjs";
@@ -60,6 +60,8 @@ export type AgentBrief = {
   view?: ChatView;
   feedTags?: FeedTag[];
   plugin?: { id: string; version: string };
+  // 主人账号启用的插件与动作短名 (#1170, hxaioa plugin), 只陈述事实; 没有时不带
+  plugins?: { id: string; name: string; actions: string[] }[];
   skills: SkillSource[];
   want: SkillReport;
   missing: MajorChange[];

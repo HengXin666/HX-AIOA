@@ -66,6 +66,7 @@ export * from "./v1/plugin-metro";
 export * from "./v1/plugin-bgm";
 export * from "./v1/plugin-page-dedupe";
 export * from "./v1/plugin-view";
+export * from "./v1/plugin-actions";
 export * from "./v1/plugin-view-fetch";
 export * from "./v1/plugin-view-flow";
 export * from "./v1/flow-layout";

@@ -9,6 +9,7 @@ import { MOUNTS_POINT, mountsError, type SlotId } from "./ui-slots";
 import { isUiIcon } from "./ui-kit";
 import { PERM_LOCATION } from "./sense";
 import { THEME_LOCKED, THEME_TOKENS, isThemePalette } from "./theme";
+import { ACTIONS_POINT, actionError, type ActionCall, type ActionInput } from "./plugin-actions";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -49,6 +50,8 @@ export const EXT_POINTS = {
   views: { card: "multiple", run: "server" },
   // 插槽挂载 (#214): 把 views 里的界面挂到宿主登记的插槽 (ui-slots.ts), 外框由宿主画
   mounts: { card: "multiple", run: "server" },
+  // 通用动作 (#1170): Agent 经内核一个口调, 映射到插件自己的路由或服务端插件代码 (plugin-actions.ts)
+  actions: { card: "multiple", run: "server" },
 } as const satisfies Record<string, { card: Cardinality; run: "client" | "server" | "data"; scoped?: boolean; fields?: readonly string[] }>;
 export type ExtPoint = keyof typeof EXT_POINTS;
 export const isExtPoint = (v: string): v is ExtPoint => Object.hasOwn(EXT_POINTS, v);
@@ -109,6 +112,12 @@ export type Contribution = {
   bubble?: ChatBubble;
   avatar?: boolean;
   time?: ChatTime;
+  // actions: 一句话说明用 summary; 入参, 是否写, 映射的路由 (不写由服务端插件代码实现)
+  input?: ActionInput;
+  write?: boolean;
+  call?: ActionCall;
+  // actions: 外部接入 key (只绑一个群的扩展密钥, MCP 用) 也能用; 不写的只给主人, 子号与云 Agent
+  ext?: boolean;
 };
 
 // api: 经服务端代理 POST /plugin-command/{插件}/{命令} 执行, 只能落在这个插件自己的接口上 (服务端插件的路由, 或它自己的 pdata);
@@ -240,6 +249,10 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
     if (errs.length) return `${where}: panel 不合法: ${errs[0]}`;
   }
   if (point === MOUNTS_POINT) return null;
+  if (point === ACTIONS_POINT) {
+    const e = actionError(c);
+    return e ? `${where}: ${e}` : null;
+  }
   if (point === VIEWS_POINT && c.legacy !== undefined && !(typeof c.legacy === "string" && SHORT_RE.test(c.legacy) && !(ITEM_TYPES as readonly string[]).includes(c.legacy))) return `${where}: legacy 是已删掉的旧组件类型名`;
   if (point === "core.chat.renderer" && !(oneOf(c.density, CHAT_DENSITY) && oneOf(c.bubble, CHAT_BUBBLE) && oneOf(c.time, CHAT_TIME) && (c.avatar === undefined || typeof c.avatar === "boolean"))) {
     return `${where}: density 只能是 ${CHAT_DENSITY.join("/")}, bubble 只能是 ${CHAT_BUBBLE.join("/")}, time 只能是 ${CHAT_TIME.join("/")}, avatar 是布尔`;
