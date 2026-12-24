@@ -1,11 +1,12 @@
-// 监听: 优先 WebSocket 长连 (服务端推送不计费, 心跳自动应答不计费), 连不上退回定时拉取, 并定期再试长连
+// 监听: 优先 WebSocket 长连 (服务端推送不计费, 心跳自动应答不计费), 连不上退回定时拉取, 并定期再试长连; 连接与退避走共用连接层 (#1195)
 import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import { saveHead, saveUntil, loadState } from "./config.mjs";
 import { isMine, print } from "./format.mjs";
 import { PROTOCOL, call, enc, guideChanged, headers } from "./http.mjs";
+import { backoffMs } from "./retry.mjs";
+import { link, pollLoop } from "./stream-link.mjs";
 
-const PING_MS = 25_000;
 const RETRY_WS_MS = 60_000;
 const DEFAULT_POLL_S = 20;
 const POLL_LIMIT = 100;
@@ -13,15 +14,11 @@ const EXIT_TIMEOUT = 2;
 const EXIT_GUIDE = 3;
 const EXIT_AGAIN = 4;
 const SLACK_MS = 1000;
-const RECONNECT_MS = 1000;
-const RECONNECT_MAX_MS = 30_000;
-const JITTER = 0.5;
+// 群密钥被收回或失效时主 Hub 的关闭码
+const CLOSE_KEY_GONE = [4001, 4003];
 
-/** 第 n 次重连前等多久: 1 秒起翻倍封顶 30 秒, 再加 0-50% 抖动, 免得服务端重启后所有 Agent 同一刻挤回来。 */
-export function reconnectDelay(n, rand = Math.random) {
-  const base = Math.min(RECONNECT_MAX_MS, RECONNECT_MS * 2 ** Math.max(0, n - 1));
-  return Math.round(base * (1 + JITTER * rand()));
-}
+/** 第 n 次重连前等多久: 同共用连接层的退避 (1 秒起翻倍封顶 30 秒, 加 0-50% 抖动), 留着给旧调用方。 */
+export const reconnectDelay = (n, rand = Math.random) => backoffMs(n, rand);
 
 /** --window: 第一次调用开一个窗口, 之后的调用接着等到窗口结束; 返回本次最多等多久 (ms) 和截止时间。 */
 function budget(opts, now = Date.now()) {
@@ -52,11 +49,8 @@ function wake(ev, me, opts) {
 export function watch(cfg, me, opts) {
   return new Promise((resolve) => {
     let done = false;
-    let ws = null;
-    let pollTimer = null;
-    let pingTimer = null;
-    let retryTimer = null;
-    let fails = 0;
+    let pulling = null;
+    const ctl = new AbortController();
     const peek = !!opts.peek;
     const once = opts.once || peek;
     const { ms, until } = budget(opts);
@@ -66,12 +60,8 @@ export function watch(cfg, me, opts) {
       // 等到消息或窗口用完就关掉窗口, 下一轮重新计 5 分钟
       if (until && (code === 0 || code === EXIT_TIMEOUT)) saveUntil(0);
       clearTimeout(timer);
-      clearInterval(pollTimer);
-      clearInterval(pingTimer);
-      clearTimeout(retryTimer);
-      try {
-        ws?.close();
-      } catch {}
+      stopPolling();
+      ctl.abort();
       resolve(code);
     };
     const expire = () => finish(until && Date.now() < until - SLACK_MS ? EXIT_AGAIN : EXIT_TIMEOUT);
@@ -120,7 +110,7 @@ export function watch(cfg, me, opts) {
       if (opts.once) finish(EXIT_GUIDE);
     };
 
-    const poll = async () => {
+    const pullOnce = async () => {
       const heads = peek ? local : loadState().heads;
       for (const ch of opts.channels ?? [me.channel].filter(Boolean)) {
         try {
@@ -135,78 +125,59 @@ export function watch(cfg, me, opts) {
         }
       }
       guide(guideChanged());
+      return { wait: (opts.interval || DEFAULT_POLL_S) * 1000 };
     };
-    // 定时拉取时由拉取的定时器撑住进程, 再试长连的定时器不挡退出; 断线重连时它是唯一撑住进程的
-    const retry = (ms) => {
-      clearTimeout(retryTimer);
-      retryTimer = setTimeout(() => !done && connect(), ms);
-      if (pollTimer) retryTimer.unref?.();
-    };
-    // 群密钥没有长轮询接口 (GET /chats/{群}/messages 不带 wait), 只能定时拉; 每次再试长连失败都接着排下一次, 不只试一回
-    const startPolling = () => {
-      if (done) return;
-      if (!pollTimer) {
+    // 群密钥没有长轮询接口 (GET /chats/{群}/messages 不带 wait), 只能定时拉; 拉取期间连接层每 RETRY_WS_MS 再试长连, 连上就停拉
+    const pullFallback = () => {
+      if (done) return 0;
+      if (!pulling) {
         process.stderr.write("长连接不可用, 改为定时拉取\n");
-        pollTimer = setInterval(poll, (opts.interval || DEFAULT_POLL_S) * 1000);
-        poll();
+        pulling = new AbortController();
+        void pollLoop({ step: pullOnce, signal: pulling.signal });
       }
-      retry(RETRY_WS_MS);
+      return RETRY_WS_MS;
     };
-    const connect = () => {
+    const stopPolling = () => {
+      pulling?.abort();
+      pulling = null;
+    };
+    const url = () => {
       const since = peek ? Math.max(opts.since ?? 0, ...Object.values(local)) : loadState().last;
-      const url = new URL("/api/v1/stream", cfg.server.replace(/^http/, "ws"));
-      url.searchParams.set("token", cfg.key);
-      url.searchParams.set("role", "chat");
-      url.searchParams.set("device", `cli-${hostname()}`.slice(0, 64));
-      if (since) url.searchParams.set("since", String(since));
-      url.searchParams.set("pv", String(PROTOCOL));
-      let open = false;
-      let lost = false;
-      // 握手失败时 error 与 close 可能都来, 只算一次
-      const refused = () => !lost && ((lost = true), startPolling());
-      try {
-        ws = new WebSocket(url, { headers: headers(cfg.key) });
-      } catch {
-        return refused();
-      }
-      ws.onopen = () => {
-        open = true;
-        fails = 0;
-        clearInterval(pollTimer);
-        pollTimer = null;
-        pingTimer = setInterval(() => ws.readyState === 1 && ws.send("ping"), PING_MS);
-        process.stderr.write("已连上, 正在监听\n");
-        guide(guideChanged());
-      };
-      ws.onmessage = (m) => {
-        if (typeof m.data !== "string" || m.data === "pong") return;
-        let f;
-        try {
-          f = JSON.parse(m.data);
-        } catch {
-          return;
-        }
-        if (f.t === "welcome" && f.compat && f.compat.level !== "ok") process.stderr.write(`服务端提示: ${f.compat.msg ?? f.compat.level}, 请更新 hxaioa\n`);
-        else if (f.t === "ev" && f.ev) handle(f.ev);
-        else if (f.t === "guide") guide(f.version);
-        else if (f.t === "plugin_update" && f.guide) pluginChanged(f);
-      };
-      ws.onclose = (e) => {
-        clearInterval(pingTimer);
-        if (done) return;
-        if (e.code === 4001 || e.code === 4003) {
-          process.stderr.write("密钥已失效, 请让主人重新接入\n");
-          return finish(1);
-        }
-        if (!open) return refused();
-        const ms = reconnectDelay(++fails);
-        process.stderr.write(`长连接断开, ${Math.round(ms / 1000)} 秒后重连\n`);
-        retry(ms);
-      };
-      // 有的 Node 版本握手失败只发 error 不发 close
-      ws.onerror = () => !open && refused();
+      const u = new URL("/api/v1/stream", cfg.server.replace(/^http/, "ws"));
+      u.searchParams.set("token", cfg.key);
+      u.searchParams.set("role", "chat");
+      u.searchParams.set("device", `cli-${hostname()}`.slice(0, 64));
+      if (since) u.searchParams.set("since", String(since));
+      u.searchParams.set("pv", String(PROTOCOL));
+      return u;
     };
-    connect();
+    const onFrame = (f) => {
+      if (done) return;
+      if (f.t === "welcome" && f.compat && f.compat.level !== "ok") process.stderr.write(`服务端提示: ${f.compat.msg ?? f.compat.level}, 请更新 hxaioa\n`);
+      else if (f.t === "ev" && f.ev) handle(f.ev);
+      else if (f.t === "guide") guide(f.version);
+      else if (f.t === "plugin_update" && f.guide) pluginChanged(f);
+    };
+    const onOpen = () => {
+      stopPolling();
+      process.stderr.write("已连上, 正在监听\n");
+      guide(guideChanged());
+    };
+    link({
+      url,
+      headers: headers(cfg.key),
+      onFrame,
+      onOpen,
+      revoked: CLOSE_KEY_GONE,
+      failsToPoll: 1,
+      onFallback: pullFallback,
+      onRetry: ({ delay }) => process.stderr.write(`长连接断开, ${Math.round(delay / 1000)} 秒后重连\n`),
+      signal: ctl.signal,
+    }).then((r) => {
+      if (r.how !== "revoked" || done) return;
+      process.stderr.write("密钥已失效, 请让主人重新接入\n");
+      finish(1);
+    }, () => finish(1));
   });
 }
 

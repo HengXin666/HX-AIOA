@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { dispatchWithFailover } from "./ctx-failover.mjs";
 import { viaWs } from "./ctx-watch.mjs";
+import { pollLoop } from "./stream-link.mjs";
 import { ApiError, call, enc, longPollTimeout, quotaOpts } from "./http.mjs";
 
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
@@ -32,7 +33,6 @@ const ASK_HINT = "hxaioa ctx agents 看可用的 Agent";
 
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 const note = (s) => process.stderr.write(`${s}\n`);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const meterText = (m) => (m.unit === "percent" ? `${m.label} 用了 ${m.used}%` : `${m.label} ${m.used}/${m.limit}`);
@@ -200,18 +200,23 @@ export const receipt = (r, what) => (r.dup ? ` (同 cid ${r.cid} 已${what}过, 
 const getReply = (p, id, io, wait = 0) => io.call(p, "GET", `${PATH_DISPATCH}/${enc(id)}${wait > 0 ? `?wait=${wait}` : ""}`, undefined, wait > 0 ? { timeoutMs: longPollTimeout(wait) } : undefined);
 
 /** WS 不通 (或服务端不推 ctx_ask) 时: 同一接口带 ?wait= 挂起, 服务端这条有回复才回; 回应没有 waited 的旧服务端才按旧退避等。 */
-async function viaPoll(p, messageId, until, io) {
-  for (let gap = POLL_MS; ; gap = Math.min(POLL_MAX_MS, gap * 2)) {
-    const r = await getReply(p, messageId, io, Math.min(ASK_WAIT_MAX_S, Math.ceil((until - Date.now()) / 1000)));
-    const left = until - Date.now();
-    if (!r.pending || left <= 0) return r;
-    if (!r.waited) await sleep(Math.min(gap, left));
-  }
+function pollReply(p, messageId, until, io) {
+  let gap = POLL_MS;
+  return pollLoop({
+    step: async () => {
+      const r = await getReply(p, messageId, io, Math.min(ASK_WAIT_MAX_S, Math.ceil((until - Date.now()) / 1000)));
+      const left = until - Date.now();
+      if (!r.pending || left <= 0) return { done: r };
+      const wait = r.waited ? 0 : Math.min(gap, left);
+      gap = Math.min(POLL_MAX_MS, gap * 2);
+      return { wait };
+    },
+  });
 }
 
 /**
  * 等回复 (#1169): 订 /ctx/stream 的 ctx_ask 帧 (kind=ask_reply), 每次连上 (含重连) 先取一次对账, 收到这条的帧再取一次, 不按秒轮询;
- * 连不上或服务端不推 (hello 没有 ask) 退回 viaPoll; 到点还没回复再取一次照旧返回 pending。ask, reply 与 MCP gateway_ask 共用。
+ * 连不上或服务端不推 (hello 没有 ask) 退回 pollReply; 到点还没回复再取一次照旧返回 pending。ask, reply 与 MCP gateway_ask 共用。
  */
 export async function waitReply(p, messageId, seconds, io = { call, ws: viaWs }) {
   const until = Date.now() + seconds * 1000;
@@ -243,7 +248,7 @@ export async function waitReply(p, messageId, seconds, io = { call, ws: viaWs })
   await chain;
   if (err) throw err;
   if (last && !last.pending) return last;
-  if (how === "fallback" || legacy) return viaPoll(p, messageId, until, io);
+  if (how === "fallback" || legacy) return pollReply(p, messageId, until, io);
   return getReply(p, messageId, io);
 }
 
