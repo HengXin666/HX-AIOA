@@ -1,7 +1,14 @@
-import { type ClientKind, type CtxStreamFilter, type Envelope, type HostCard, type StreamRole, globMatch } from "@hx-aioa/protocol";
+import { type ClientKind, type CtxStreamFilter, type Envelope, type HostCard, type MsgFrame, type StreamRole, globMatch } from "@hx-aioa/protocol";
 import { groupOf } from "./store";
 import { PROTO_LEGACY, PROTO_V1 } from "./constants";
-import { toMsgFrame } from "./legacy";
+import { eventText } from "./event-text";
+
+// 旧客户端只认 msg 帧: 任何事件压成一行文本, seq 与新模型连续
+export function toMsgFrame(ev: Envelope): MsgFrame {
+  const frame: MsgFrame = { t: "msg", seq: ev.seq, ts: ev.ts, src: ev.source.id, body: { kind: "text", text: eventText(ev) } };
+  if (ev.cid) frame.cid = ev.cid;
+  return frame;
+}
 
 export type Attachment = {
   device: string;

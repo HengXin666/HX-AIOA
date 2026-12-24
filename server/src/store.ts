@@ -1,6 +1,6 @@
 import type { Envelope, Kind } from "@hx-aioa/protocol";
 import { CARD_PERSIST_MS, CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
-import { legacyBodyText, textToEventData } from "./legacy";
+import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
 
 type Row = { seq: number; body: string };
@@ -85,7 +85,7 @@ export class EventStore {
         kind: "event",
         source: { id: r.src, name: r.src },
         priority: "happening",
-        data: textToEventData(legacyBodyText(r.body)),
+        data: textToEventData(msgBodyText(r.body)),
       };
       if (r.cid) ev.cid = r.cid;
       this.sql.exec("INSERT INTO ev (seq, id, ts, kind, dedupe, body, grp) VALUES (?, ?, ?, ?, NULL, ?, ?)", r.seq, ev.id, ev.ts, ev.kind, strip(ev), groupOf(ev));
@@ -319,4 +319,14 @@ function parse(row: Row): Envelope {
 function first(rows: Row[]): Envelope | null {
   const r = rows[0];
   return r ? parse(r) : null;
+}
+
+// 旧 msg 表的 body 是 {kind:"text",text} JSON, 别的原样当文本
+function msgBodyText(raw: string): string {
+  try {
+    const b = JSON.parse(raw) as { kind?: string; text?: unknown };
+    return b.kind === "text" && typeof b.text === "string" ? b.text : raw;
+  } catch {
+    return raw;
+  }
 }

@@ -5,7 +5,7 @@ import { grantMode, type GrantPoints } from "../ctx/grant-points";
 import { aop } from "../aop/run";
 import { botName } from "../ctx/mention";
 import { TURN_KEY, turnOutput } from "../ctx/supplement";
-import { legacyText } from "../legacy";
+import { eventText } from "../event-text";
 import { CtxReader } from "../ctx/view";
 import { groupOf } from "../store";
 import { ERR_FLOW_AGENT_GONE, ERR_FLOW_BUSY, ERR_FLOW_EMPTY, ERR_FLOW_NO_AGENT, ERR_FLOW_STORE, FLOW_NOTE_STEPS, FLOW_NOTE_TURN, FLOW_RUN_START, FLOW_STEP_DISPATCH, FLOW_STEP_DONE, flowFailText, flowNoteLoops, flowNoteOther } from "./constants";
@@ -200,7 +200,7 @@ export async function flowKeyword(core: Core, ev: Envelope): Promise<void> {
   if (!core.flows || !channel || ev.deleted || ev.kind !== "event" || isBotSource(ev.source) || ev.source.type === FLOW_SOURCE_TYPE) return;
   const flows = core.flows.keywordFlows(channel);
   if (!flows.length) return;
-  const said = legacyText(ev);
+  const said = eventText(ev);
   for (const flow of flows) {
     const by = senderUid(core, ev) ?? "";
     if (!(await matchTrigger(core, { flow, channel, seq: ev.seq, by, text: said })).hit) continue;
