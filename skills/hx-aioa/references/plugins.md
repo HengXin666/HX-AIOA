@@ -23,3 +23,5 @@ hxaioa plugin run hengxin666.gh issues '{"owner":"HengXin666","name":"HX-AIOA"}'
 - 回包带 `text` 的只打印文字, 其余打印 JSON。
 - 403 是这把密钥没有权限 (比如写动作, 或插件要求账号本人), 404 是插件没启用或没有这个动作: 在群里告诉主人, 不要换别的接口绕。
 - 写动作只在主人要你做时用; `hxaioa todo` 仍然可用。
+
+只登录了外接令牌 (`hxaioa ctx login`, 没有群 key) 时 `hxaioa plugin ls / run` 自动走令牌的口: 按令牌颁发人账号算启用的插件, 只列与执行不写数据的动作, 写动作 403。
