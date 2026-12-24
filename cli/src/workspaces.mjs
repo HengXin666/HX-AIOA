@@ -2,6 +2,8 @@ import { ApiError } from "./http.mjs";
 import { PATH_CTX_WORKSPACES as PATH_WS } from "./paths.gen.mjs";
 
 // hxaioa workspaces (#749): 外接令牌能用的工作区, 同一仓库在几台机器上的合成一项, 服务端按主人设的机器顺序与在线挑好该连哪台
+// 开通要在那台机器上建目录, 建库 (clone), 等慢机器读完状态, 常常超过普通请求的 15 秒; 不是幂等的, 超时也不重发 (#1212 线上: 重发撞上前一次, 报 409 却留下半截)
+export const PROVISION_TIMEOUT_MS = 300_000;
 const NO_PROMPT = "这一项没有连接提示词: 名字不对, 这把令牌接入时没开工作区, 或那台机器现在连不上";
 
 // 老服务端原样回 hxoad 的远端地址, https://user:token@ 里的凭据不往外打
@@ -37,7 +39,7 @@ export function provisionText(r) {
 async function provision(call, p, v, sub, name) {
   if (!name) throw new ApiError(0, `用法: hxaioa workspaces ${sub} <名字> [--near 工作区] [--repo owner/name] [--project 项目]`);
   const body = { name, ...(v.near ? { near: v.near } : {}), ...(v.repo ? { repo: v.repo } : {}), ...(v.project ? { project: v.project } : {}), ...(sub === "check" ? { check: true } : {}) };
-  const r = await call(p, "POST", PATH_WS, body);
+  const r = await call(p, "POST", PATH_WS, body, { timeoutMs: PROVISION_TIMEOUT_MS, retries: 0 });
   return v.json ? JSON.stringify(r, null, 2) : provisionText(r);
 }
 

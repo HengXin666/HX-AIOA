@@ -27,7 +27,7 @@ async function harness() {
   return { t, spaces, issued, post, beat };
 }
 
-test("state 慢且没心跳: 列表判离线, 提示里写出是读状态超时; 开通 409 也带这句", async () => {
+test("state 慢且没心跳: 列表判离线并写出读状态超时; 开通是主动等的, 等到真状态照常开 (#1212)", async () => {
   const h = await harness();
   h.t.f.slow.add(LOCAL);
   h.t.f.down.add(VPS);
@@ -35,9 +35,18 @@ test("state 慢且没心跳: 列表判离线, 提示里写出是读状态超时;
   const aioa = list.body.workspaces.find((w) => w.profile === "hx-aioa")!;
   assert.equal(aioa.pick.online, false, JSON.stringify(list.body));
   assert.match(aioa.note ?? "", /本机: 读状态超过 0\.02 秒没回/);
+  const r = await h.post({ name: "HX-CTF", near: "HX-AIOA", project: "j:a" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.steps.every((s) => s.ok), JSON.stringify(r.body.steps));
+});
+
+test("机器真连不上: 开通 409, 带连不上的原话", async () => {
+  const h = await harness();
+  h.t.f.down.add(LOCAL);
+  h.t.f.down.add(VPS);
   const r = await h.post({ name: "HX-CTF", near: "HX-AIOA" });
   assert.equal(r.status, 409);
-  assert.match(r.body.error ?? "", /读状态超过 0\.02 秒没回/);
+  assert.match(r.body.error ?? "", /连不上/);
 });
 
 test("state 慢但推送心跳新鲜: 按在线, 给登录, 开通照常", async () => {

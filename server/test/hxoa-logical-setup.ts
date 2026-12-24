@@ -22,7 +22,7 @@ export type FakeWs = { id: string; name: string; path: string; remotes?: unknown
 /** 两台假 hxoad (按地址分): down 的连不上; 建连接令牌回一次密钥; withRemotes 为假时模拟老版本不返回 remotes; online 里的令牌在 state 里标在线。 */
 export function fakeHosts(spaces: Record<string, FakeWs[]>) {
   const live = new Map<string, { host: string; secret: string; ws: string; temp?: boolean }>();
-  const f = { down: new Set<string>(), stateFail: new Set<string>(), slow: new Set<string>(), online: new Set<string>(), dirs: new Set<string>(), execs: [] as { host: string; ws: string; cmd: string; secret: string }[], execCode: 0, patched: [] as { ws: string; workers?: boolean }[], n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
+  const f = { down: new Set<string>(), stateFail: new Set<string>(), slow: new Set<string>(), online: new Set<string>(), dirs: new Set<string>(), gitDirs: new Set<string>(), execs: [] as { host: string; ws: string; cmd: string; secret: string }[], execCode: 0, patched: [] as { ws: string; workers?: boolean }[], n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
     const host = u.origin;
@@ -63,6 +63,11 @@ export function fakeHosts(spaces: Record<string, FakeWs[]>) {
     }
     const del = /^DELETE \/tokens\/(\w+)$/.exec(k);
     if (del) return live.delete(del[1]!) ? Response.json({ ok: true }) : Response.json({ ok: false, error: "没有这个令牌" }, { status: 404 });
+    // #1212 同名重跑: 看同级已有的目录是不是 git 仓库 (gitDirs 里的是)
+    if (k === "GET /browse") {
+      const path = u.searchParams.get("path") ?? "";
+      return Response.json({ ok: true, path, parent: path.replace(/\/[^/]*$/, ""), dirs: [], git: f.gitDirs.has(path) });
+    }
     // #1212 开通工作区: 建目录 (dirs 里已有的回 "已经有叫") 与登记工作区
     if (k === "POST /mkdir") {
       const b = JSON.parse(String(init?.body ?? "{}")) as { parent: string; name: string };

@@ -57,10 +57,12 @@ test("重跑与 check: 已开通的只核验不重复建; check 不写", async (
   assert.ok(!h.spaces[LOCAL]!.some((w) => w.name === "Blog"), "check 不建");
 });
 
-test("不收编: 同级已有同名目录 409; near 不是能用的 400", async () => {
+test("不收编: 同级同名的是别人的 git 仓库 409; near 不是能用的 400", async () => {
   const h = await harness();
   h.t.f.dirs.add("/home/hx/taken");
+  h.t.f.gitDirs.add("/home/hx/taken");
   assert.equal((await h.post({ name: "taken", near: "HX-AIOA" })).status, 409);
+  assert.ok(!h.spaces[LOCAL]!.some((w) => w.name === "taken"), "没登记");
   assert.equal((await h.post({ name: "x1", near: "别的仓" })).status, 400);
   assert.equal((await h.post({ name: "x2" })).status, 400, "能用的不止一个时要 near");
 });
@@ -78,4 +80,45 @@ test("没给仓库也建成 git 仓库 (#1212 线上: workers 需要工作区是
   assert.equal(bad.status, 502);
   assert.match(bad.body.error ?? "", /建库失败/);
   assert.equal(h.spaces[LOCAL]!.length, n, "失败的登记撤掉了");
+});
+
+test("同名重跑接着半成品 (#1212 线上: 上次失败留下的目录挡住重跑): 留下的空目录与上次建好的仓库都认领, 配齐五项", async () => {
+  const h = await harness();
+  h.t.f.dirs.add("/home/hx/e2e-prov-x");
+  const r = await h.post({ name: "e2e-prov-x", near: "HX-AIOA", project: "j:a" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(r.body.steps[0]!.note, /接着上次留下的目录/);
+  assert.deepEqual(ok(r.body), { workspace: true, grant: true, mapping: true, github: "skip", login: true });
+  h.t.f.execCode = 1;
+  assert.equal((await h.post({ name: "e2e-prov-z", near: "HX-AIOA" })).status, 502, "建库失败");
+  h.t.f.gitDirs.add("/home/hx/e2e-prov-z");
+  h.t.f.execCode = 0;
+  const again = await h.post({ name: "e2e-prov-z", near: "HX-AIOA" });
+  assert.equal(again.status, 200, "开通自己上次建的目录 (已是 git 仓库) 也认领: " + JSON.stringify(again.body));
+  assert.equal(h.spaces[LOCAL]!.filter((w) => w.name === "e2e-prov-z").length, 1);
+});
+
+test("同名并发 (客户端超时重发): 排队跑, 后一次按重跑核验, 只建一个工作区, 不留错映射", async () => {
+  const h = await harness();
+  const [a, b] = await Promise.all([h.post({ name: "e2e-prov-y", near: "HX-AIOA", project: "j:a" }), h.post({ name: "e2e-prov-y", near: "HX-AIOA", project: "j:a" })]);
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  assert.match(b.body.steps[0]!.note, /^已有/);
+  assert.equal(h.spaces[LOCAL]!.filter((w) => w.name === "e2e-prov-y").length, 1);
+  const binds = h.t.hub.mappings.get({ kind: "project", id: "j:a" })!.binds.filter((x) => x.name === "e2e-prov-y");
+  assert.equal(binds.length, 1);
+  assert.equal(h.t.hub.grantWs.rows(h.issued.grant.id).length, 1);
+});
+
+test("开通者换了一把令牌重跑: 上次开通建的同名工作区接着配给新令牌", async () => {
+  const h = await harness();
+  assert.equal((await h.post({ name: "Solo", near: "HX-AIOA" })).status, 200);
+  const resp = await h.t.req("u_pa", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", name: "PM2", scope: { kind: "project", id: "j:a" }, perms: ["read", "provision"], workspace: true });
+  const tok = (resp.body as unknown as CtxGrantIssued).token;
+  const url = new URL(HUB + PATH_CTX_WORKSPACES);
+  const res = await handleCtx(h.t.core, new Request(url, { method: "POST", headers: { Authorization: `Bearer ${tok}` }, body: JSON.stringify({ name: "Solo", near: "HX-AIOA" }) }), url);
+  const body = (await res.json()) as CtxProvisioned;
+  assert.equal(res.status, 200, JSON.stringify(body));
+  assert.match(body.steps[0]!.note, /^已有/);
+  assert.equal(body.steps.find((s) => s.id === "grant")!.ok, true);
 });

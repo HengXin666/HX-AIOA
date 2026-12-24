@@ -334,8 +334,8 @@ export class HxoaService {
     return this.sql.exec("DELETE FROM hxoa_conn WHERE u = ?", this.uid).rowsWritten;
   }
 
-  async state(id: string): Promise<HxoaState> {
-    return toState(await this.go(id, "GET", "/state"));
+  async state(id: string, ms?: number): Promise<HxoaState> {
+    return toState(await this.go(id, "GET", "/state", ms ? { ms } : undefined));
   }
 
   async browse(id: string, path: string): Promise<HxoaBrowse> {
@@ -398,12 +398,12 @@ export class HxoaService {
   /**
    * 占位同步到这台 (hxoa#87, hxoad 还没有原生接口时的做法): 同级目录 mkdir, 先按非 worker 登记 (exec 才落在工作区根),
    * 建一把临时连接令牌经 /v1/exec 跑 blobless + sparse clone (文件内容用到才取), 再把 worker 开关照源工作区改回, 临时令牌一定删掉。
-   * clone 失败时撤掉登记, 目录留着 (可能有半截内容, 不替人删)。
+   * clone 失败时撤掉登记, 目录留着 (可能有半截内容, 不替人删)。path 给了就是调用方已建好或认领的目录, 不再 mkdir。
    */
-  async materialize(id: string, x: { parent: string; dir: string; name: string; remote: string; workers: boolean; cmd?: string }): Promise<{ id: string; path: string }> {
+  async materialize(id: string, x: { parent: string; dir: string; name: string; remote: string; workers: boolean; cmd?: string; path?: string }): Promise<{ id: string; path: string }> {
     const cmd = x.cmd ?? hxoaLazyClone(x.remote);
     if (!cmd) throw new ApiFail(400, HXOA_CODE, "这个远端地址不能直接交给 git clone");
-    const path = (await this.mkdir(id, x.parent, x.dir)).path;
+    const path = x.path ?? (await this.mkdir(id, x.parent, x.dir)).path;
     const ws = (await this.addWorkspace(id, { name: x.name, path, workers: false, exec: true })).id;
     try {
       const t = await this.issueToken(id, ws, "hxoa-lazy-sync");

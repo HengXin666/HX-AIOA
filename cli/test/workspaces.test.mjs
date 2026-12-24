@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeServer, home, run } from "./helpers.mjs";
+import { PROVISION_TIMEOUT_MS, workspaces } from "../src/workspaces.mjs";
 
 const CTX = "/api/v1/ctx";
 const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", channel: "g1" }, perms: ["read"], triggers: [], expires: 1_800_000_000_000, head: 1 };
@@ -65,4 +66,14 @@ test("workspaces --json: 老服务端回的远端地址带凭据时去掉 userin
   } finally {
     await srv.close();
   }
+});
+
+test("开通与核验: 等得久且不重发 (#1212 线上: 15 秒超时重发撞上前一次, 报 409 却留下半截)", async () => {
+  const seen = [];
+  const call = async (p, method, path, body, opts) => (seen.push({ method, body, opts }), { name: body.name, steps: [] });
+  await workspaces(call, {}, {}, ["new", "e2e-prov-y"]);
+  await workspaces(call, {}, {}, ["check", "e2e-prov-y"]);
+  for (const s of seen) assert.deepEqual(s.opts, { timeoutMs: PROVISION_TIMEOUT_MS, retries: 0 });
+  assert.ok(PROVISION_TIMEOUT_MS >= 120_000);
+  assert.equal(seen[1].body.check, true);
 });
