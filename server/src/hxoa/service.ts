@@ -400,8 +400,8 @@ export class HxoaService {
    * 建一把临时连接令牌经 /v1/exec 跑 blobless + sparse clone (文件内容用到才取), 再把 worker 开关照源工作区改回, 临时令牌一定删掉。
    * clone 失败时撤掉登记, 目录留着 (可能有半截内容, 不替人删)。
    */
-  async materialize(id: string, x: { parent: string; dir: string; name: string; remote: string; workers: boolean }): Promise<{ id: string; path: string }> {
-    const cmd = hxoaLazyClone(x.remote);
+  async materialize(id: string, x: { parent: string; dir: string; name: string; remote: string; workers: boolean; cmd?: string }): Promise<{ id: string; path: string }> {
+    const cmd = x.cmd ?? hxoaLazyClone(x.remote);
     if (!cmd) throw new ApiFail(400, HXOA_CODE, "这个远端地址不能直接交给 git clone");
     const path = (await this.mkdir(id, x.parent, x.dir)).path;
     const ws = (await this.addWorkspace(id, { name: x.name, path, workers: false, exec: true })).id;

@@ -25,6 +25,7 @@
 | `KitDigest` | `digest` | ![KitDigest Web](web/KitDigest.png) | ![KitDigest 安卓](android/KitDigest.png) |
 | `KitPoster` | `posters` | ![KitPoster Web](web/KitPoster.png) | ![KitPoster 安卓](android/KitPoster.png) |
 | `KitCellGrid` | `grid` | ![KitCellGrid Web](web/KitCellGrid.png) | ![KitCellGrid 安卓](android/KitCellGrid.png) |
+| `KitBars` | `bars` | ![KitBars Web](web/KitBars.png) | ![KitBars 安卓](android/KitBars.png) |
 | `KitFlow` | `flow` | ![KitFlow Web](web/KitFlow.png) | ![KitFlow 安卓](android/KitFlow.png) |
 | `KitActions` | `actions` | ![KitActions Web](web/KitActions.png) | ![KitActions 安卓](android/KitActions.png) |
 | `KitForm` | `form` | ![KitForm Web](web/KitForm.png) | ![KitForm 安卓](android/KitForm.png) |

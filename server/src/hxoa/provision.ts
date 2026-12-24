@@ -1,6 +1,7 @@
 import {
   HXOA_KIND_ADMIN,
   MAPPING_BINDS_MAX,
+  hxoaInitRepo,
   hxoaParentDir,
   hxoaRemoteKey,
   hxoaWsKey,
@@ -92,15 +93,17 @@ async function makeWorkspace(hub: HxoaHub, g: CtxGrant, req: CtxProvisionReq, ne
   }
   if (req.check) return null;
   const parent = hxoaParentDir(near.pick.path);
-  let path: string;
+  const remote = req.repo ? `${repoUrl(req.repo)}.git` : "";
+  const cmd = hxoaInitRepo(remote || undefined);
+  if (!cmd) throw bad(`仓库地址不能交给 git: ${remote}`);
+  // workers 要求工作区是 git 仓库 (#1212 线上实测): 先按非 worker 登记, 建库 (有远端先 clone, 否则 init + 空提交), 再开 workers; 失败撤掉登记
   try {
-    path = (await svc.mkdir(conn, parent, req.name)).path;
+    const { id, path } = await svc.materialize(conn, { parent, dir: req.name, name: req.name, remote, workers: true, cmd });
+    return { conn, ws: id, host, path, key: key || hxoaWsKey(conn, { id }), existed: false };
   } catch (e) {
     if (e instanceof ApiFail && e.message.includes(NAME_TAKEN)) throw conflict(`${host} 的 ${parent} 下已有 ${req.name} 目录, 不收编; 换个名字`);
     throw e;
   }
-  const { id } = await svc.addWorkspace(conn, { name: req.name, path, workers: true, exec: true });
-  return { conn, ws: id, host, path, key: key || hxoaWsKey(conn, { id }), existed: false };
 }
 
 /** 直授给这把令牌 (#749 切片 2 的同一张表), 勾选人记颁发人。 */
@@ -135,7 +138,7 @@ export async function provisionOn(core: Core, hub: HxoaHub, x: { grant: CtxGrant
   const after = await listFor(core, hub, { grant: g, token: x.token });
   const item = after.workspaces.find((w) => w.key === made.key || w.candidates.some((c) => c.conn === made.conn && c.ws === made.ws));
   steps.push(step("login", !!item?.login, item?.login ? `HXOA_PROFILE=${item.profile} ${item.login}` : after.granted ? "列表里还没有它, 稍后 hxaioa workspaces 再看" : "这把令牌接入时没选同时接入工作区, 只列不给登录; 请接入人重接时勾上"));
-  return { host: made.host, path: made.path, key: made.key, steps, ...(req.repo && !made.existed ? { next: `在新工作区里 git clone ${repoUrl(req.repo)}.git .` } : {}) };
+  return { host: made.host, path: made.path, key: made.key, steps };
 }
 
 export const PROVISION_ASPECTS: GrantAdvices<HxoaHub> = {

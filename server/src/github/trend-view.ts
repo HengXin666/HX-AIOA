@@ -1,0 +1,76 @@
+import { GITHUB_PLUGIN, type GithubTrendPoint, type GithubTrendResult, type PluginView, type ViewNode } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { pushPData } from "../plugins/notify";
+import { ui } from "../plugins/sdk/view";
+import type { GithubService } from "./service";
+
+// 每日柱状图 (#1259, H9 第三块): 原来两端各手写 "走势" (安卓 TrendCard + TrendCards, Web DevTrend), 现在由这里拼, 挂插槽 overview.card
+export const DAILY_VIEW = `${GITHUB_PLUGIN}.daily`;
+// pdata_sync 的集合名: 走势不存 pdata, 只借这一帧叫开着的界面重取
+export const TREND_COLL = "trend";
+// "2026-12-11" → "12-11"
+const MONTH_AT = 5;
+const TENTH = 10;
+
+const sum = (ps: GithubTrendPoint[], f: (p: GithubTrendPoint) => number) => ps.reduce((n, p) => n + f(p), 0);
+const short = (label: string) => label.slice(MONTH_AT) || label;
+const mean = (n: number, k: number) => (k ? Math.round((n * TENTH) / k) / TENTH : 0);
+
+/** 走势结果 → 界面: 一排合计, 近 14 天提交 (今天高亮, 日均虚线), PR / Issue 堆叠, 评论, 近 12 周提交; 都是 0 时一句空态。 */
+export function dailyView(t: GithubTrendResult): PluginView {
+  const opt = { refresh: { data: true } };
+  const ps = t.days.points;
+  const ws = t.weeks.points;
+  const labels = ps.map((p) => short(p.label));
+  const commits = sum(ps, (p) => p.commits);
+  const merged = sum(ps, (p) => p.prMerged);
+  const closed = sum(ps, (p) => p.issueClosed);
+  const prAll = merged + sum(ps, (p) => p.prOpened + p.prClosed);
+  const issueAll = closed + sum(ps, (p) => p.issueOpened + p.issueDropped);
+  const comments = sum(ps, (p) => p.prComments + p.issueComments);
+  const weekly = sum(ws, (p) => p.commits);
+  if (!ps.length || commits + prAll + issueAll + comments + weekly === 0)
+    return ui.view([ui.empty(t.login ? "最近 12 周还没有提交, PR, Issue 与评论" : "还没同步到 GitHub 动态, 授权并选好仓库后半小时内出现")], opt);
+  const avg = mean(commits, ps.length);
+  const best = ps.reduce((a, b) => (b.commits > a.commits ? b : a), ps[0]!);
+  const nodes: ViewNode[] = [
+    ui.stats([ui.cell("14 天提交", String(commits), "primary"), ui.cell("日均", String(avg)), ui.cell("PR 合入", String(merged), merged ? "success" : "muted"), ui.cell("Issue 关闭", String(closed), closed ? "success" : "muted")]),
+    ui.bars(labels, [{ label: "提交", values: ps.map((p) => p.commits) }], {
+      title: "提交",
+      value: `${commits} 次`,
+      ...(avg > 0 ? { avg } : {}),
+      note: [best.commits ? `最多 ${short(best.label)} · ${best.commits} 次` : "这 14 天还没有提交", t.backfill.done ? "" : "正在补更早的记录, 早些的格子可能偏少"].filter(Boolean).join("; "),
+    }),
+  ];
+  if (prAll)
+    nodes.push(
+      ui.bars(labels, [
+        { label: "合入", values: ps.map((p) => p.prMerged), tone: "success" },
+        { label: "新开", values: ps.map((p) => p.prOpened), tone: "primary" },
+        { label: "没合入就关", values: ps.map((p) => p.prClosed), tone: "danger" },
+      ], { title: "PR", value: `${merged} 合入` }),
+    );
+  if (issueAll)
+    nodes.push(
+      ui.bars(labels, [
+        { label: "完成", values: ps.map((p) => p.issueClosed), tone: "success" },
+        { label: "新开", values: ps.map((p) => p.issueOpened), tone: "warning" },
+        { label: "未完成就关", values: ps.map((p) => p.issueDropped), tone: "muted" },
+      ], { title: "Issue", value: `${closed} 关闭` }),
+    );
+  if (comments) {
+    const note = t.days.received > 0 ? `新开的 Issue / PR 收到 ${t.days.received} 条评论` : "PR 与 Issue 里我发的评论";
+    nodes.push(ui.bars(labels, [{ label: "评论", values: ps.map((p) => p.prComments + p.issueComments), tone: "warning" }], { title: "评论", value: `${comments} 条`, note }));
+  }
+  if (ws.length) nodes.push(ui.bars(ws.map((p) => short(p.label)), [{ label: "提交", values: ws.map((p) => p.commits) }], { title: "近 12 周提交", value: `${weekly} 次`, note: "每格是一周, 标的是那周周一" }));
+  return ui.view(nodes, opt);
+}
+
+export async function renderDaily(svc: GithubService, uid: string, tz: string, now = Date.now()): Promise<PluginView> {
+  return dailyView((await svc.of(uid).trend(tz, now)).body);
+}
+
+/** 半小时同步跑完一个账号: 走势可能变了, 推 pdata_sync 叫开着的界面重取 (不轮询)。 */
+export function trendChanged(core: Core, uid: string): void {
+  pushPData(core, uid, GITHUB_PLUGIN, TREND_COLL, Date.now());
+}

@@ -18,7 +18,6 @@ import { FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
 import { useOnce } from "../resources/useOnce";
-import { Trend } from "./DevTrend";
 import { Footprint } from "./gh/Footprint";
 import { Heat } from "./gh/Heat";
 import { Repos } from "./gh/Repos";
@@ -32,7 +31,7 @@ const NOT_ENABLED = [403, 404];
 const tzMin = () => -new Date().getTimezoneOffset();
 const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
-// "开发" 看板 (#155 #167): 功能对齐安卓 DevBoard + GitHub 页 (今天, 提交热力, 走势, 足迹, 未合入分支, 仓库, agent harness 任务),
+// "开发" 看板 (#155 #167): 功能对齐安卓 DevBoard + GitHub 页 (今天, 提交热力, 插件卡片 (未合入分支, 每日柱状图), 足迹, 仓库, agent harness 任务),
 // 布局按电脑宽度排: 两两并排, 3D 全景与走势同一行
 export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
   // 选了仓库后整体重取
@@ -77,8 +76,7 @@ export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
           />
           <Heat first={heat.data} className="lg:col-span-7" />
           <RepoBars repos={repos.data?.repos ?? []} className="lg:col-span-6" />
-          <Trend data={trend.data} className="lg:col-span-6" />
-          {/* 未合入分支等 GitHub 接入插件的卡片 (#1248): 服务端界面挂 overview.card, 这里画本插件的挂载 */}
+          {/* 未合入分支, 每日柱状图等 GitHub 接入插件的卡片 (#1248 #1259): 服务端界面挂 overview.card, 这里画本插件的挂载 */}
           <PluginSlot
             slot="overview.card"
             plugin={GITHUB_PLUGIN}

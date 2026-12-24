@@ -29,7 +29,13 @@ test("开通: 建在 near 同级目录, 直授, 并进项目映射, 列表里带
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.path, "/home/hx/HX-CTF");
   assert.deepEqual(ok(r.body), { workspace: true, grant: true, mapping: true, github: false, login: true }, "没启用 GitHub 授权插件时这一项如实标未配");
-  assert.match(r.body.next ?? "", /git clone https:\/\/github.com\/HengXin666\/HX-CTF\.git/);
+  assert.equal(r.body.next, undefined, "建库已在开通里做完, 不再让人手动 clone");
+  const exec = h.t.f.execs.at(-1)!;
+  assert.match(exec.cmd, /git clone -q -- 'https:\/\/github\.com\/HengXin666\/HX-CTF\.git' \./, "有仓库先整库 clone");
+  assert.match(exec.cmd, /git init -q -b main/, "clone 不到就 init");
+  assert.match(exec.cmd, /commit -q --allow-empty/, "补初始提交, workers 才能开工作树");
+  assert.deepEqual(h.t.f.patched.at(-1), { ws: exec.ws, workers: true }, "先非 worker 登记建库, 再开 workers");
+  assert.ok(![...h.t.f.live.values()].some((v) => v.secret === exec.secret), "建库用的临时连接令牌删掉了");
   assert.ok(h.spaces[LOCAL]!.some((w) => w.name === "HX-CTF"), "那台 hxoad 上登记了工作区");
   assert.equal(h.t.hub.grantWs.rows(h.issued.grant.id).length, 1, "直授给这把令牌");
   assert.ok(h.t.hub.mappings.get({ kind: "project", id: "j:a" })!.binds.some((b) => b.name === "HX-CTF" && b.remote === "https://github.com/HengXin666/HX-CTF"), "项目映射加了它, 远端按仓库记");
@@ -57,4 +63,19 @@ test("不收编: 同级已有同名目录 409; near 不是能用的 400", async 
   assert.equal((await h.post({ name: "taken", near: "HX-AIOA" })).status, 409);
   assert.equal((await h.post({ name: "x1", near: "别的仓" })).status, 400);
   assert.equal((await h.post({ name: "x2" })).status, 400, "能用的不止一个时要 near");
+});
+
+test("没给仓库也建成 git 仓库 (#1212 线上: workers 需要工作区是 git 仓库); 建库失败撤掉登记", async () => {
+  const h = await harness();
+  const r = await h.post({ name: "Blog", near: "HX-AIOA" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const cmd = h.t.f.execs.at(-1)!.cmd;
+  assert.doesNotMatch(cmd, /git clone|remote add/, "没仓库不 clone 不挂 origin");
+  assert.match(cmd, /git init -q -b main/);
+  h.t.f.execCode = 1;
+  const n = h.spaces[LOCAL]!.length;
+  const bad = await h.post({ name: "Broken", near: "HX-AIOA" });
+  assert.equal(bad.status, 502);
+  assert.match(bad.body.error ?? "", /建库失败/);
+  assert.equal(h.spaces[LOCAL]!.length, n, "失败的登记撤掉了");
 });

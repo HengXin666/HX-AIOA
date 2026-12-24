@@ -580,7 +580,7 @@
       "id": "hengxin666.github",
       "name": "GitHub 接入",
       "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "icon": "github",
       "tags": [
         "GitHub",
@@ -593,7 +593,7 @@
         "id": "hengxin666.github",
         "name": "GitHub 接入",
         "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-        "version": "1.5.0",
+        "version": "1.6.0",
         "icon": "github",
         "iconImage": "assets/icon.png",
         "category": [
@@ -638,13 +638,6 @@
             {
               "id": "hengxin666.github.card",
               "title": "GitHub 卡",
-              "clients": [
-                "android"
-              ]
-            },
-            {
-              "id": "hengxin666.github.daily",
-              "title": "每日柱状图",
               "clients": [
                 "android"
               ]
@@ -696,6 +689,10 @@
             {
               "id": "hengxin666.github.branches",
               "title": "未合入分支"
+            },
+            {
+              "id": "hengxin666.github.daily",
+              "title": "每日柱状图"
             }
           ],
           "mounts": [
@@ -706,6 +703,14 @@
               "title": "未合入分支",
               "icon": "git-branch",
               "summary": "关注仓库里最近有提交, 还没合入默认分支的分支"
+            },
+            {
+              "id": "hengxin666.github.daily",
+              "slot": "overview.card",
+              "view": "hengxin666.github.daily",
+              "title": "每日柱状图",
+              "icon": "activity",
+              "summary": "近 14 天每天的提交, PR, Issue 与评论, 近 12 周提交"
             }
           ]
         },

@@ -20,6 +20,8 @@ import {
   type ViewTreeNode,
   type ViewFlowItem,
   type ViewFlowNode,
+  type ViewBarSeries,
+  type ViewBarsNode,
 } from "@hx-aioa/protocol";
 
 type Opt<T> = Partial<T>;
@@ -80,6 +82,8 @@ export const ui = {
   grid: (items: ViewGridCell[], opt: Opt<Pick<Node<"grid">, "title" | "note" | "empty">> = {}): Node<"grid"> => ({ t: "grid", items, ...opt }),
   /** 1.7 (#1104): 依赖流 (KitFlow), 列表轨道与关系图; items 的 after 是组内前置的 id, 动作见 ViewFlowNode (check / open 收 id, link / unlink 收 from, to)。 */
   flow: (items: ViewFlowItem[], opt: Opt<Omit<ViewFlowNode, "t" | "items">> = {}): ViewFlowNode => ({ t: "flow", items, ...opt }),
+  /** 柱状图 (KitBars, 1.9): 每格一个横轴标签; 一个系列时高亮 focus 那格 (默认最后一格), 多个系列堆叠带图例; avg 画均值虚线。 */
+  bars: (labels: string[], series: ViewBarSeries[], opt: Opt<Omit<ViewBarsNode, "t" | "labels" | "series">> = {}): ViewBarsNode => ({ t: "bars", labels, series, ...opt }),
   /** 动作: call 回到本插件 views 的 act; icon 只用 UI_ICONS 里的名字。 */
   action: (call: string, label: string, opt: Opt<ViewAction> = {}): ViewAction => ({ call, label, ...opt }),
   /** 标签; live: 圆点跳动 (正在进行)。 */

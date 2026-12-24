@@ -35,23 +35,15 @@ private suspend fun loadTrend(context: Context, onTrend: (GhTrend) -> Unit) = wi
     }
 }
 
-/**
- * GitHub 走势 (#142 #145, 布局 v2): 14 天 / 12 周切换; 提交, PR, Issue, 评论各一张数据卡 (TrendCards),
- * "详细" 里是原来的双轴合一图 (TrendPanel), 点或拖选中一格看明细。
- */
+/** GitHub 页的足迹 (#142): 走势卡已由服务端 "每日柱状图" (overview.card, #1259) 画, 这里只取走势结果里的足迹。 */
 @Composable
-fun TrendCard(gh: GithubState) {
+fun FootprintSection(gh: GithubState) {
     if (!gh.enabled) return
     val context = LocalContext.current
     var trend by remember { mutableStateOf<GhTrend?>(null) }
     // 下拉刷新结束时再问一次, 没变是 304
     LaunchedEffect(gh.refreshing) { if (!gh.refreshing) loadTrend(context) { trend = it } }
-    val t = trend ?: return
-    var weekly by rememberSaveable { mutableStateOf(false) }
-    val s = if (weekly) t.weeks else t.days
-    if (s.points.isEmpty()) return
-    TrendSection(s, weekly, { weekly = it; }, FOLD_TREND, if (t.done) "" else "正在补更早的 Issue / PR 与评论, 早些的格子可能偏少。")
-    FootprintCard(t)
+    FootprintCard(trend ?: return)
 }
 
 /** 走势一段: 小标题 + 范围切换, 数据卡, 可展开的详细图; GitHub 页与单仓库页共用。 */

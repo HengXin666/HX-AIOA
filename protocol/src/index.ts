@@ -69,6 +69,7 @@ export * from "./v1/plugin-view";
 export * from "./v1/plugin-actions";
 export * from "./v1/plugin-view-fetch";
 export * from "./v1/plugin-view-flow";
+export * from "./v1/plugin-view-bars";
 export * from "./v1/flow-layout";
 export * from "./v1/flow-graph";
 export * from "./v1/plugin-view-lint";
