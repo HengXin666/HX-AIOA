@@ -1,0 +1,342 @@
+{
+ "none": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "新建密钥",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "让 Hark, Claude, Cursor 等直接读写这个群的待办, 不用进群。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "form",
+      "id": "ext",
+      "fields": [
+       {
+        "name": "name",
+        "label": "名称",
+        "type": "text",
+        "value": "Hark",
+        "placeholder": "比如 Hark"
+       },
+       {
+        "name": "write",
+        "label": "允许修改",
+        "type": "switch",
+        "value": false,
+        "hint": "关掉只能读; 打开可加待办, 改状态。"
+       },
+       {
+        "name": "hours",
+        "label": "有效期",
+        "type": "select",
+        "value": "24",
+        "options": [
+         {
+          "value": "1",
+          "label": "1 小时"
+         },
+         {
+          "value": "24",
+          "label": "24 小时"
+         },
+         {
+          "value": "168",
+          "label": "7 天"
+         },
+         {
+          "value": "0",
+          "label": "不过期"
+         }
+        ]
+       }
+      ],
+      "actions": [
+       {
+        "call": "create",
+        "label": "新建接入密钥",
+        "tone": "primary",
+        "icon": "key-round"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "made": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "新密钥 (只显示这一次)",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "支持 MCP 的客户端填地址和请求头; 不支持的给它 Markdown 链接。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "kv",
+      "items": [
+       {
+        "label": "MCP 地址",
+        "value": "https://aioa.test/api/v1/ext/mcp"
+       },
+       {
+        "label": "请求头",
+        "value": "Authorization: Bearer hx_secret1"
+       }
+      ]
+     },
+     {
+      "t": "actions",
+      "items": [
+       {
+        "call": "copy",
+        "label": "复制 MCP 配置",
+        "tone": "primary",
+        "icon": "key-round",
+        "args": {
+         "text": "MCP 地址: https://aioa.test/api/v1/ext/mcp\n请求头: Authorization: Bearer hx_secret1"
+        }
+       },
+       {
+        "call": "copy",
+        "label": "复制 Markdown 链接",
+        "icon": "link",
+        "args": {
+         "text": "https://aioa.test/api/v1/ext/todos.md?key=hx_secret1"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "新建密钥",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "让 Hark, Claude, Cursor 等直接读写这个群的待办, 不用进群。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "form",
+      "id": "ext",
+      "fields": [
+       {
+        "name": "name",
+        "label": "名称",
+        "type": "text",
+        "value": "Hark",
+        "placeholder": "比如 Hark"
+       },
+       {
+        "name": "write",
+        "label": "允许修改",
+        "type": "switch",
+        "value": false,
+        "hint": "关掉只能读; 打开可加待办, 改状态。"
+       },
+       {
+        "name": "hours",
+        "label": "有效期",
+        "type": "select",
+        "value": "24",
+        "options": [
+         {
+          "value": "1",
+          "label": "1 小时"
+         },
+         {
+          "value": "24",
+          "label": "24 小时"
+         },
+         {
+          "value": "168",
+          "label": "7 天"
+         },
+         {
+          "value": "0",
+          "label": "不过期"
+         }
+        ]
+       }
+      ],
+      "actions": [
+       {
+        "call": "create",
+        "label": "新建接入密钥",
+        "tone": "primary",
+        "icon": "key-round"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "已发出的密钥 · 1",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "k1",
+        "title": "Hark",
+        "value": "读写",
+        "tone": "warning",
+        "facts": [
+         {
+          "label": "到期",
+          "time": {
+           "at": 1798192800000,
+           "fmt": "datetime"
+          }
+         },
+         {
+          "label": "用过",
+          "value": "没用过"
+         }
+        ],
+        "pin": true,
+        "actions": [
+         {
+          "call": "revoke",
+          "label": "吊销",
+          "tone": "danger",
+          "icon": "trash-2",
+          "args": {
+           "id": "k1"
+          },
+          "confirm": "吊销 Hark? 用这把密钥的 AI 马上不能再读写待办。"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "keys": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "新建密钥",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "让 Hark, Claude, Cursor 等直接读写这个群的待办, 不用进群。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "form",
+      "id": "ext",
+      "fields": [
+       {
+        "name": "name",
+        "label": "名称",
+        "type": "text",
+        "value": "Hark",
+        "placeholder": "比如 Hark"
+       },
+       {
+        "name": "write",
+        "label": "允许修改",
+        "type": "switch",
+        "value": false,
+        "hint": "关掉只能读; 打开可加待办, 改状态。"
+       },
+       {
+        "name": "hours",
+        "label": "有效期",
+        "type": "select",
+        "value": "24",
+        "options": [
+         {
+          "value": "1",
+          "label": "1 小时"
+         },
+         {
+          "value": "24",
+          "label": "24 小时"
+         },
+         {
+          "value": "168",
+          "label": "7 天"
+         },
+         {
+          "value": "0",
+          "label": "不过期"
+         }
+        ]
+       }
+      ],
+      "actions": [
+       {
+        "call": "create",
+        "label": "新建接入密钥",
+        "tone": "primary",
+        "icon": "key-round"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "已发出的密钥 · 1",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "k1",
+        "title": "Hark",
+        "value": "读写",
+        "tone": "warning",
+        "facts": [
+         {
+          "label": "到期",
+          "time": {
+           "at": 1798192800000,
+           "fmt": "datetime"
+          }
+         },
+         {
+          "label": "用过",
+          "value": "没用过"
+         }
+        ],
+        "pin": true,
+        "actions": [
+         {
+          "call": "revoke",
+          "label": "吊销",
+          "tone": "danger",
+          "icon": "trash-2",
+          "args": {
+           "id": "k1"
+          },
+          "confirm": "吊销 Hark? 用这把密钥的 AI 马上不能再读写待办。"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

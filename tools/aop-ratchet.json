@@ -640,7 +640,9 @@
     "server/src/plugins/todo-board-follow.ts": "todo.board.follow",
     "client/web/src/core/gh-direct.ts": "写死: GitHub 只读数据先直连 hxoad 后读快照, 与总览 direct-source 同一条直连路线, 契约 docs/api/github-direct.md 定路线, 切点运行时 P1 落地时与总览一起迁 (#1354)",
     "protocol/src/v1/github-direct.ts": "写死: GitHub 只读数据先直连 hxoad 后读快照, 与总览 direct-source 同一条直连路线, 契约 docs/api/github-direct.md 定路线, 切点运行时 P1 落地时与总览一起迁 (#1354)",
-    "server/src/github/trend-store.ts": "写死: 走势云端存储换成 KV 分块快照, 只改存哪里, 回应形状不变, 无用户可改变的行为 (#1354)"
+    "server/src/github/trend-store.ts": "写死: 走势云端存储换成 KV 分块快照, 只改存哪里, 回应形状不变, 无用户可改变的行为 (#1354)",
+    "server/src/plugins/todo-ext-view.ts": "写死: 待办插件自己的 views (外部接入: 新建, 复制, 吊销接入密钥), 发密钥走 ext.ts 与接口同一份; 挂 plugin.detail 插槽, 可被别的插件 views 替换 (#1362)",
+    "server/src/plugins/todo-shared-view.ts": "写死: 待办插件自己的 views (共享给我的分区, 勾完成), 读写前按 ctx.access 判, 写入走原有 syncTodos; 挂 space.panel, 可被别的插件 views 替换 (#1362)"
   },
   "raise": {
     "路由常量": {

@@ -135,8 +135,6 @@ fun TodoBoard(spaces: SpacesState, channel: String?, onJump: (String, Long) -> U
             AxisSwitch(axis) { axis = it }
             FilterBar(filter, axis != TodoAxis.NEXT, { sheet = true }, { filter = filter.copy(onlyStar = !filter.onlyStar) }) { filter = filter.copy(showDone = !filter.showDone) }
             rows?.takeIf { it.isNotEmpty() }?.let { Progress(it) }
-            // 共享 (#204): 只在整页看板 (全部群) 出现
-            if (channel == null) SharedStrip()
             PullToRefreshBox(refreshing, { refreshing = true; spaces.syncTodos(channel ?: rows?.firstOrNull()?.channel ?: DEFAULT_TODO_GROUP) { refreshing = false } }, Modifier.fillMaxSize()) {
                 if (rows == null) return@PullToRefreshBox Empty("", loading = true)
                 val pick = { r: TodoRow -> picked = r.channel to r.id }

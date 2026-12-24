@@ -191,9 +191,8 @@ class SpacesState(
             is ServerFrame.ChatSync -> if (frame.topic != TOPIC_TODOS) return false
             is ServerFrame.PDataSync -> {
                 if (frame.plugin != Constants.TODO_PLUGIN || frame.coll != Constants.TODO_COLL) return false
-                // 别人共享给我的分区 (#204) 有自己的 rev, 交给共享待办
-                if (frame.owner != null) com.hengxin.aioa.ui.todo.SharedTodos.onSync(context, frame.owner)
-                else if (frame.rev > todoRev && todoAsked.isNotEmpty()) pullTodos()
+                // 别人共享给我的分区 (#204) 有自己的 rev, 由插件界面 hengxin666.todo.shared 按 pdata_sync 重取 (#1362), 这里只管自己那份
+                if (frame.owner == null && frame.rev > todoRev && todoAsked.isNotEmpty()) pullTodos()
             }
             is ServerFrame.TaskLog -> {
                 if (frame.taskId in logs) logs[frame.taskId] = logs[frame.taskId].orEmpty() + line(frame.role, frame.text ?: frame.kind)
