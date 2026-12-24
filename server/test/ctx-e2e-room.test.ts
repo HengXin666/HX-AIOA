@@ -90,7 +90,10 @@ test("删 key 走 registry 断流; 删群后 key, Agent, 消息, 计量行与闹
   const ch = (await t.call("POST", ROOMS, {})).body.channel as string;
   const k1 = (await t.call("POST", `${ROOMS}/${ch}/keys`, {})).body;
   const k2 = (await t.call("POST", `${ROOMS}/${ch}/keys`, {})).body;
-  t.legacy.hit(k2.keyId, "next", {});
+  t.legacy.hit(k2.keyId, "next", { channel: ch });
+  t.legacy.hit(k1.keyId, "next", { channel: ch });
+  t.legacy.hit("k_old", "next", { channel: `${E2E_ROOM_PREFIX}gone` });
+  t.legacy.hit("k_real", "next", { channel: REAL });
   await t.call("POST", `${ROOMS}/${ch}/messages`, { text: "一" });
   const del = await t.call("DELETE", `${ROOMS}/${ch}/keys/${k1.keyId}`);
   assert.equal(del.body.keysLeft, 1);
@@ -99,7 +102,7 @@ test("删 key 走 registry 断流; 删群后 key, Agent, 消息, 计量行与闹
   assert.equal(out.status, 200);
   assert.deepEqual([out.body.keysLeft, out.body.agentsLeft, out.body.messagesLeft], [0, 0, 0]);
   assert.ok(out.body.deleted >= 1);
-  assert.equal(t.legacy.list().length, 0);
+  assert.deepEqual(t.legacy.list().map((u) => u.keyId), ["k_real"], "测试密钥 (含先删的与以前的) 的计量清掉, 真实 key 的不动");
   assert.equal(t.e2e.list().length, 0);
   assert.equal(t.timers.size, 0);
   assert.equal((await t.call("GET", `${ROOMS}/${ch}`)).status, 404);
