@@ -1,6 +1,6 @@
 # 云 Agent 网关接口
 
-内置插件 `hengxin666.cloud-agent` (L2a, 按 #176 的 `defineServerPlugin` 接入): 代码在本仓库 `server/src/cloud-agent/` (入口 `plugin.ts`), 协议在 `protocol/src/v1/plugin-cloud-agent.ts`, 清单在主人的私有源。#200 起按账号独享: 每个账号 (主人与子号) 自己启用, 自己的接入只有自己看得到, 调用者账号没启用时整组 404 (宿主门控); 只有账号本人能调 (Agent 的 key 返回 403)。接入表带账号列 `u` (#200 前的接入归主人); 回调按接入 id 找到所属账号, 那个账号没启用时 404。
+内置插件 `hengxin666.cloud-agent` (L2a, 按 #176 的 `defineServerPlugin` 接入): 代码在本仓库 `server/src/cloud-agent/` (入口 `plugin.ts`), 协议在 `protocol/src/v1/plugin-cloud-agent.ts`, 上架清单在主人的私有源, 随部署清单是它的同版本副本 `server/src/cloud-agent/manifest.json` (#1357, `plugin.ts` import 它, 单测 `server/test/shipped-manifest.test.ts` 核对清单与代码, 并证明宿主按它落成组件空间; 两份要一起改)。不放 `plugins/`: 进了公开 `index.json` 官方源会遮住私有源的同 id 条目。#200 起按账号独享: 每个账号 (主人与子号) 自己启用, 自己的接入只有自己看得到, 调用者账号没启用时整组 404 (宿主门控); 只有账号本人能调 (Agent 的 key 返回 403)。接入表带账号列 `u` (#200 前的接入归主人); 回调按接入 id 找到所属账号, 那个账号没启用时 404。
 
 每条接入存远端云 Agent 服务的访问令牌, 在服务端用 `TOKEN_SECRET` (没有时用 `AUTH_TOKEN`) 派生的密钥 AES-GCM 加密落库 (表 `p_hengxin666_cloud_agent_gateway`, 由 `ctx.table("gateway")` 命名), 任何接口都不返回它。服务端带它转发到远端的 `<base>/api/v1/*`, 出网只走宿主给的 `ctx.fetch`; 网关地址由主人配置, 所以代码随部署声明 `net:*`。地址必须是 https, 本机调试可用 `http://localhost` / `http://127.0.0.1`; 可以带路径前缀, 不能带账号, 参数或锚点。后台提醒另有 `cloud_agent_sent` 与 `cloud_agent_delivery` 两张表 (同样由 `ctx.table` 命名)。
 
@@ -136,7 +136,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 - 入口: 私有源清单用 `contributes.widgets` 声明一个带 `panel` 的组件, 有账号启用后服务端落成插件空间 `widgets:hengxin666.cloud-agent` (`tab: "none"`), 只列给启用了的账号 (#200, 子号也是), 只进插件空间不进总览:
 
 ```json
-{ "contributes": { "widgets": [{ "id": "main", "title": "云 Agent", "panel": { "id": "main", "title": "云 Agent", "icon": "bot", "size": "full", "refresh": { "mode": "push" }, "items": [{ "id": "ca", "type": "cloud_agent" }] } }] } }
+{ "contributes": { "widgets": [{ "id": "hengxin666.cloud-agent.main", "title": "云 Agent", "panel": { "id": "main", "title": "云 Agent", "icon": "bot", "size": "full", "refresh": { "mode": "push" }, "items": [{ "id": "ca", "type": "cloud_agent" }] } }] } }
 ```
 
   清单的 `engines` 与 `builtWith` 按能力表 `client-caps.ts` 里 `cloud_agent` 登记的构建号写。

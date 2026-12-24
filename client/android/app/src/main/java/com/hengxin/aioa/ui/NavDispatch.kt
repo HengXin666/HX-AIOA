@@ -15,6 +15,7 @@ import com.hengxin.aioa.ui.pview.PluginMounts
 import com.hengxin.aioa.ui.pview.PluginPageNav
 import com.hengxin.aioa.ui.pview.SLOT_APP_PAGE
 import com.hengxin.aioa.ui.pview.mountsIn
+import com.hengxin.aioa.ui.pview.pickPluginPage
 import com.hengxin.aioa.ui.settings.SettingsPage
 import kotlinx.coroutines.delay
 
@@ -49,10 +50,10 @@ internal fun NavDispatch(chat: ChatModel, go: (Tab) -> Unit, openMe: (SettingsPa
             is NavTarget.Url -> Browser.open(context, t.url)
             is NavTarget.AgentGui -> ConfigStore.load(context)?.server?.trimEnd('/')?.let { Browser.open(context, it + NavCodec.toHref(t)) }
             is NavTarget.Plugin -> {
-                val page = mountsIn(mounts, SLOT_APP_PAGE).firstOrNull { it.plugin == t.plugin }
+                val page = pickPluginPage(mountsIn(mounts, SLOT_APP_PAGE).filter { it.plugin == t.plugin }, { it.id }, t.path)
                 val space = pluginSpace(spaces, t.plugin)
                 when {
-                    page != null -> { PluginPageNav.open(page.id, t.path.joinToString("/"), t.plugin); openMe(SettingsPage.PLUGINS) }
+                    page != null -> { PluginPageNav.open(page.first.id, page.second.joinToString("/"), t.plugin); openMe(SettingsPage.PLUGINS) }
                     space != null -> { chat.spaces.board = space.id; go(Tab.OVERVIEW); NavRouter.deliver(t.plugin, t.path) }
                     else -> { go(Tab.OVERVIEW); NavRouter.deliver(t.plugin, t.path) }
                 }

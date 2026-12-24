@@ -39,8 +39,9 @@ import org.json.JSONObject
 // 与 hxoa 联动 (#749 切片 2, 对照 Web HxoaLink.tsx): 对话页 + 号托盘的 "工作区" 打开底部浮层, 给这个账号接入的 Agent 勾选授权哪些逻辑工作区 (与映射取并集, 取消即收回),
 // 再把 "用 hxaioa workspaces 取连接" 的引导放进输入框; 画法在 app/src/pages 的 ui/hxoa/HxoaSheetView.kt (截图测试共编, #630), 这里只管状态与网络
 private const val AGENT_WS = "agent-ws"
-// hxoa 插件 (机器顺序在它的插件页调整)
+// hxoa 插件 (机器顺序在它的管理页调整): 跳转带上管理页的挂载 id (#1357), 同 Web HxoaLink 的 HXOA_PAGE_MOUNT; 不带会落到插件的第一页
 private const val HXOA_PLUGIN = "hengxin666.hxoa"
+private const val HXOA_PAGE_MOUNT = "hengxin666.hxoa.page"
 
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).map { f(getJSONObject(it)) }
 private fun cand(o: JSONObject) = HxoaCand(o.optString("conn"), o.optString("host"), o.optString("ws"), o.optString("name"), o.optString("path"), o.optBoolean("online"))
@@ -96,7 +97,7 @@ internal fun HxoaSheet(gateway: String, accountId: String, agent: String, onClos
                 view,
                 onRetry = { scope.launch { view = view.copy(loadErr = null); load() } },
                 onToggle = ::toggle,
-                onOrder = { onClose(); NavRouter.open(NavTarget.Plugin(HXOA_PLUGIN)) },
+                onOrder = { onClose(); NavRouter.open(NavTarget.Plugin(HXOA_PLUGIN, listOf(HXOA_PAGE_MOUNT))) },
                 onPrompt = onPrompt,
                 write = { copyText(context, it) },
             )

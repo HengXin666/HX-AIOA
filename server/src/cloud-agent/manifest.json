@@ -1,0 +1,70 @@
+{
+  "id": "hengxin666.cloud-agent",
+  "name": "云 Agent 网关",
+  "summary": "把多台云 Agent 服务接入 AIOA: 统一管理分组与 Agent, 发消息并按消息 id 取回复, 消息渲染和额度查询。",
+  "version": "2.3.0",
+  "icon": "cloud",
+  "iconImage": "assets/icon.png",
+  "category": [
+    "开发"
+  ],
+  "tags": [
+    "云 Agent",
+    "网关",
+    "Agent"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "prompt": "prompt.md",
+  "group": {
+    "title": "云 Agent 网关"
+  },
+  "api": "2",
+  "server": true,
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=172",
+    "web": ">=204"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "builtWith": {
+    "android": 172,
+    "web": 204
+  },
+  "permissions": [
+    "net:*"
+  ],
+  "contributes": {
+    "widgets": [
+      {
+        "id": "hengxin666.cloud-agent.main",
+        "title": "云 Agent",
+        "panel": {
+          "id": "main",
+          "title": "云 Agent",
+          "icon": "bot",
+          "size": "full",
+          "refresh": {
+            "mode": "push"
+          },
+          "items": [
+            {
+              "id": "ca",
+              "type": "cloud_agent"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "budget": {
+    "requestsPerDay": 3000
+  }
+}
