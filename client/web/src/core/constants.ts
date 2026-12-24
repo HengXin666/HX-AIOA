@@ -24,9 +24,8 @@ export const RECONNECT_HIDDEN_MAX_MS = 300_000;
 export const PROBE_MS = 3_000;
 // 访问令牌提前这么久换新, 避免请求途中过期
 export const REFRESH_EARLY_MS = 60_000;
-export const PAGE_SIZE = 50;
-// 往前翻时整页都是议题内消息就接着取, 一次最多取这么多页 (#16995)
-export const OLDER_SKIP_PAGES = 20;
+// 群历史一页 (#1326): 服务端只回群流 (stream=1), 一页 20 条都是能显示的, 一次上滑一个请求
+export const PAGE_SIZE = 20;
 export const RECENT_SIZE = 300;
 
 export const MEMO_GROUP = "备忘";

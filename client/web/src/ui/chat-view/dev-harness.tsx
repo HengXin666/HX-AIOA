@@ -1,4 +1,4 @@
-import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, quotaLowText, quotaStuckText, quotaSwitchText, quotaTaskLine, registerNoticeText, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_STREAM, QUERY_UNREAD_AFTER, quotaLowText, quotaStuckText, quotaSwitchText, quotaTaskLine, registerNoticeText, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
@@ -374,13 +374,13 @@ function route(url: URL, init?: RequestInit): unknown {
   if (/\/events\/seq\/\d+\/reactions$/.test(path)) return {};
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {
-    const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
-    const older = MESSAGES.filter((m) => m.seq < before);
+    const [before, stream] = [Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER, url.searchParams.get(QUERY_STREAM) === "1"]; // stream 同服务端 (#1326): 只回群流
+    const older = MESSAGES.filter((m) => m.seq < before && !(stream && (m as { topic?: number }).topic !== undefined));
     const page = older.slice(-(Number(url.searchParams.get(QUERY_LIMIT)) || older.length));
     const after = url.searchParams.get(QUERY_UNREAD_AFTER);
     if (after === null) return { messages: page, head: seq };
     const bound = page[0]?.seq ?? before;
-    const unreadBefore = MESSAGES.filter((m: { seq: number; by?: string; deleted?: unknown }) => m.seq > Number(after) && m.seq < bound && m.by !== ME.id && !m.deleted).length;
+    const unreadBefore = MESSAGES.filter((m: { seq: number; by?: string; deleted?: unknown; topic?: number }) => !(stream && m.topic !== undefined) && m.seq > Number(after) && m.seq < bound && m.by !== ME.id && !m.deleted).length;
     return { messages: page, head: seq, unreadBefore };
   }
   const ws = /\/workspaces\/([^/]+)\/members$/.exec(path);

@@ -13,18 +13,18 @@ import com.hengxin.aioa.proto.toMsg
 /** 云端消息: 本地翻到头后按 seq 向前要一页; 撤回 / 删除留墓碑。只能在后台线程调用。 */
 class ChatHistory(private val context: Context) {
 
-    /** 群 key 里 before 之前最近 limit 条 (升序); 失败时返回空, 当作云端也没有更多。 */
+    /** 群 key 里 before 之前最近 limit 条群流 (升序, 不含议题内消息 #1326); 失败时返回空, 当作云端也没有更多。 */
     fun before(key: String, before: Long, limit: Int): List<ServerFrame.Msg> {
-        val q = mapOf(QUERY_BEFORE to before.toString(), QUERY_LIMIT to limit.toString())
+        val q = mapOf(QUERY_BEFORE to before.toString(), QUERY_LIMIT to limit.toString(), QUERY_STREAM to ON)
         val arr = Api.call(context, GET, listOf(Constants.CHATS_API, key, MESSAGES), query = q).body?.optJSONArray(MESSAGES) ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             runCatching { V1Decode.envelope(arr.getJSONObject(i)) }.getOrNull()?.takeIf { it.kind != Constants.KIND_METRIC }?.toMsg()
         }
     }
 
-    /** read 之后, before 之前别人发的未撤回条数, 由服务端按它的已读位置数 (同 Web #445, 封顶 COUNT_MAX); 失败时 null。 */
+    /** read 之后, before 之前别人发的未撤回群流条数, 由服务端按它的已读位置数 (同 Web #445, 封顶 COUNT_MAX; 只数群流 #1326); 失败时 null。 */
     fun unreadBefore(key: String, before: Long, read: Long): Int? {
-        val q = mapOf(QUERY_BEFORE to before.toString(), QUERY_LIMIT to "1", QUERY_UNREAD_AFTER to read.toString())
+        val q = mapOf(QUERY_BEFORE to before.toString(), QUERY_LIMIT to "1", QUERY_UNREAD_AFTER to read.toString(), QUERY_STREAM to ON)
         val body = Api.call(context, GET, listOf(Constants.CHATS_API, key, MESSAGES), query = q).body ?: return null
         if (!body.has(UNREAD_BEFORE)) return null
         // 服务端数到这一页第一条之前为止, 这一条自己补上
@@ -48,6 +48,9 @@ class ChatHistory(private val context: Context) {
         const val QUERY_LIMIT = "limit"
         const val QUERY_MODE = "mode"
         const val QUERY_UNREAD_AFTER = "unreadAfter"
+        // stream=1: 只要群流 (protocol QUERY_STREAM)
+        const val QUERY_STREAM = "stream"
+        const val ON = "1"
         const val UNREAD_BEFORE = "unreadBefore"
     }
 }

@@ -7,6 +7,7 @@ import {
   QUERY_KIND,
   QUERY_LIMIT,
   QUERY_SINCE,
+  QUERY_STREAM,
   QUERY_UNREAD_AFTER,
   USER_SOURCE_PREFIX,
   messageText,
@@ -17,7 +18,7 @@ import {
 } from "@hx-aioa/protocol";
 import { api, apiRaw, currentUser, fill } from "./auth";
 import { cacheGet, cachePut } from "./cache";
-import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, OLDER_SKIP_PAGES, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
+import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
 import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
@@ -134,19 +135,13 @@ class ChatStore {
     const older = Boolean(t?.synced && t.items.length);
     let before = older ? (t!.cursor ?? posOf(t!.items[0]!)) : Number.MAX_SAFE_INTEGER;
     const unreadQ = after === undefined ? "" : `&${QUERY_UNREAD_AFTER}=${after}`;
-    // 发进议题的消息 (#832) 只在议题里, 群流不收; 一页全是议题内消息就接着往前取, 免得什么都没显示就停住 (#16995)
-    let got: Message[] = [];
-    let full = false;
-    let n: number | undefined;
-    for (let i = 0; i < OLDER_SKIP_PAGES && !got.length; i++) {
-      const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}${unreadQ}`);
-      const page = streamPage(r.data?.messages ?? [], PAGE_SIZE, (m) => m.deleted?.mode !== "delete" && !this.isHidden(m));
-      got = page.shown;
-      full = page.more;
-      n = r.data?.unreadBefore;
-      if (page.cursor !== undefined) before = page.cursor;
-      if (!full) break;
-    }
+    // 只要群流 (#1326): 议题内消息服务端不读回来, 一个请求就是一页; 游标与到没到头按服务端回的原始条数, 本机去掉的几条不影响
+    const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}&${QUERY_STREAM}=1${unreadQ}`);
+    const page = streamPage(r.data?.messages ?? [], PAGE_SIZE, (m) => m.deleted?.mode !== "delete" && !this.isHidden(m));
+    const got: Message[] = page.shown;
+    const full = page.more;
+    const n = r.data?.unreadBefore;
+    if (page.cursor !== undefined) before = page.cursor;
     const have = this.threads.get(channel)?.items ?? [];
     let keep = have;
     if (!older && got.length) {
