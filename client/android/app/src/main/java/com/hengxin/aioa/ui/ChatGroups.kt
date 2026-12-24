@@ -261,8 +261,7 @@ class ChatGroups(
                 val want = Constants.OLDER_PAGE - local.size
                 val remote = history.before(key, local.firstOrNull()?.seq ?: first, want)
                 remote.forEach { db.insert(it) }
-                // 云端也翻到头了才算没有更多: 按服务端回的条数, 不按滤掉删除墓碑后的
-                cloudEnd = remote.size < want
+                cloudEnd = remote.size < want // 云端也翻到头了才算没有更多: 按服务端回的条数, 不按滤掉删除墓碑后的
                 remote.filter { it.deleted != MessageDb.DELETE_MODE && !db.isHidden(it.seq) } + local
             }
             if (open == key) {
