@@ -13,3 +13,5 @@ CF 额度 (#767): `server/src` (提示词正文除外) 与 `wrangler.toml` 的�
 离线推送 (#1194): 所有离线推送 (消息兜底, Agent GUI 审批, 以后新加的) 只调 `Pipeline.push(job, note)`, 它经切点 `push.deliver`; 内置通道只在 `server/src/notify.ts` 的渠道注册表 `DELIVERY_CHANNELS` 加一项 (`ready` / `send`), 不在别处直调 `WebPush.notify` 或厂商接口, 也不在 `sendFallback` 里写 `if (channels.has(...))`。
 
 路由分发 (#1194): 路径模板只经 `server/src/route-table.ts` 的 `compilePath` 编成正则, 路由表分发只用 `RouteTable.find` (按方法与分桶段查, 命中与整表顺序扫一致); 不再自己写 `new RegExp(\`^${PATH_...}\`)` 或 `for (const r of ROUTES) r.re.exec(...)`。
+
+群/ctx 成对接口 (#1194): 同一资源的人用地址 (`/chats/{群}/...`) 与外接令牌地址 (`/ctx/...`) 写一份处理, 两边各一个只管鉴权与出参的门 (样板 `server/src/topic/api.ts` 的 `chatDoor` / `ctxDoor`), 两张路由表挂同一个处理函数; 不再各写一份。尺子 `routes.twins` 数两边处理函数不是同一个的对, `server/test/topic-twins.test.ts` 钉住两扇门的状态码。

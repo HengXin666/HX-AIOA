@@ -1,6 +1,6 @@
 # 议题接口 (#830)
 
-议题是群下面的一级线程: 群管 "谁", 议题管 "哪件事"。设计 [topic.md](../design/product/topic.md), 类型与校验的唯一真源 `protocol/src/v1/topic.ts`, 服务端 `server/src/topic/` 与 `server/src/ctx/topics.ts`。
+议题是群下面的一级线程: 群管 "谁", 议题管 "哪件事"。设计 [topic.md](../design/product/topic.md), 类型与校验的唯一真源 `protocol/src/v1/topic.ts`, 服务端 `server/src/topic/`: 人用 (`/chats/{群}/...`) 与外接令牌 (`/ctx/...`) 两套地址挂同一份处理, 只换鉴权的门, 在 `topic/api.ts`。
 
 ## 1. 数据形状
 
