@@ -17,6 +17,7 @@ import GHB_FX from "../../../../../protocol/fixtures/plugin-view/github-branches
 import GHD_FX from "../../../../../protocol/fixtures/plugin-view/github-daily.json";
 import GHH_FX from "../../../../../protocol/fixtures/plugin-view/github-heat.json";
 import GHR_FX from "../../../../../protocol/fixtures/plugin-view/github-repo.json";
+import GHF_FX from "../../../../../protocol/fixtures/plugin-view/github-footprint.json";
 import KIT_GALLERY from "../../../../../docs/api/plugin-ui/gallery.json";
 import { GitBranch } from "lucide-react";
 
@@ -158,6 +159,11 @@ const ghhOf = (url: string) => GHH_FX[GHH_STATES.find((k) => url.endsWith(`/${k}
 const GHR = new URLSearchParams(location.search).has("ghr");
 const GHR_STATES = ["data", "quiet"] as const;
 const ghrOf = (url: string) => GHR_FX[GHR_STATES.find((k) => url.endsWith(`/${k}`)) ?? "data"] as View;
+// &ghf: GitHub 页的 res.detail "足迹" (#1196), 样例是服务端单测出的真界面; 半栏宽同开发看板
+const GHF = new URLSearchParams(location.search).has("ghf");
+const GHF_STATES = ["data", "none"] as const;
+const ghfOf = (url: string) => GHF_FX[GHF_STATES.find((k) => url.endsWith(`/${k}`)) ?? "data"] as View;
+
 // &kb: 看板件 (#1308) 整页宽, 样例取组件库画廊里 KitKanban 那一例 (服务端 kit/gallery.ts 出的真界面); 动作只弹提示
 const KB = new URLSearchParams(location.search).has("kb");
 const findKanban = (v: unknown): unknown => {
@@ -177,6 +183,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
   // 同服务端: 动作回新的界面
   if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) return markSeen(init.body), Response.json({ view: AGENTS_VIEW });
+  if (url.includes("/plugin-view/") && GHF) return Response.json(init?.method === "POST" ? {} : ghfOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && KB) return Response.json(init?.method === "POST" ? {} : KB_VIEW);
   if (url.includes("/plugin-view/") && GHR) return Response.json(init?.method === "POST" ? {} : ghrOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHH) return Response.json(init?.method === "POST" ? {} : ghhOf(url.split("?")[0]!));
@@ -221,7 +228,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH && !GHR && !KB) return;
+    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH && !GHR && !KB && !GHF) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
@@ -235,6 +242,21 @@ export default function PluginViewHarness() {
       <div className="h-dvh bg-background">
         <KitPage title="Agent 活动" sub="插件界面 1.3 的 Agent 节点 (#612): 需要你看, 自上次查看以来, 分组头, Agent 卡片, 时间线, 文件片, 行尾常显动作" icon={<LayoutGrid />}>
           <PluginView plugin="hengxin666.demo" view="agents" bare />
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
+  if (GHF)
+    return (
+      <div className="min-h-dvh bg-background">
+        <KitPage title="足迹" sub="GitHub 页的 res.detail 插槽 (#1196): 开发看板半栏宽, 有足迹 (新建仓库 / Star 两页, 先露 8 行) / 都没有 两态都是服务端出的插件界面" icon={<LayoutGrid />}>
+          <div className="grid max-w-[1200px] grid-cols-2 gap-4">
+            {GHF_STATES.map((k) => (
+              <KitBlock key={k} title="足迹" hint="我新建的仓库 (区分 fork) 与我 star 的仓库, 带时间, 点开 GitHub" icon={<LayoutGrid />}>
+                <PluginView plugin="hengxin666.demo" view={k} bare />
+              </KitBlock>
+            ))}
+          </div>
         </KitPage>
         <KitToaster />
       </div>

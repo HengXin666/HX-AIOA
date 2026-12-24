@@ -1,0 +1,445 @@
+{
+ "_": "#1196 足迹界面样例 (server/test/github-footprint-view.test.ts 出的真界面, GH_FX=1 重新生成); Web ?pvmock&ghf 与安卓 PluginViewGhFootTest 截图用",
+ "data": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "tabs",
+    "items": [
+     {
+      "id": "new",
+      "title": "新建仓库",
+      "nodes": [
+       {
+        "t": "list",
+        "rows": [
+         {
+          "id": "c:HengXin666/repo-0",
+          "title": "HengXin666/repo-0",
+          "subtitle": "自建 · HX-AIOA 的界面组件库",
+          "value": "★ 12 · 12-20",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-0"
+           }
+          ]
+         },
+         {
+          "id": "c:HengXin666/repo-1",
+          "title": "HengXin666/repo-1",
+          "subtitle": "fork 自 pingdotgg/t3code",
+          "value": "12-19",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-1"
+           }
+          ]
+         },
+         {
+          "id": "c:HengXin666/repo-2",
+          "title": "HengXin666/repo-2",
+          "subtitle": "自建 · 私有",
+          "value": "12-18",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-2"
+           }
+          ]
+         },
+         {
+          "id": "c:HengXin666/repo-3",
+          "title": "HengXin666/repo-3",
+          "subtitle": "自建",
+          "value": "12-17",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-3"
+           }
+          ]
+         },
+         {
+          "id": "c:HengXin666/repo-4",
+          "title": "HengXin666/repo-4",
+          "subtitle": "自建",
+          "value": "12-16",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-4"
+           }
+          ]
+         },
+         {
+          "id": "c:HengXin666/repo-5",
+          "title": "HengXin666/repo-5",
+          "subtitle": "自建",
+          "value": "12-15",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-5"
+           }
+          ]
+         },
+         {
+          "id": "c:HengXin666/repo-6",
+          "title": "HengXin666/repo-6",
+          "subtitle": "自建",
+          "value": "12-14",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-6"
+           }
+          ]
+         },
+         {
+          "id": "c:HengXin666/repo-7",
+          "title": "HengXin666/repo-7",
+          "subtitle": "自建",
+          "value": "12-13",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/HengXin666/repo-7"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "t": "section",
+        "title": "再显示 4 个",
+        "fold": true,
+        "nodes": [
+         {
+          "t": "list",
+          "rows": [
+           {
+            "id": "c:HengXin666/repo-8",
+            "title": "HengXin666/repo-8",
+            "subtitle": "自建",
+            "value": "12-12",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/HengXin666/repo-8"
+             }
+            ]
+           },
+           {
+            "id": "c:HengXin666/repo-9",
+            "title": "HengXin666/repo-9",
+            "subtitle": "自建",
+            "value": "12-11",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/HengXin666/repo-9"
+             }
+            ]
+           },
+           {
+            "id": "c:HengXin666/repo-10",
+            "title": "HengXin666/repo-10",
+            "subtitle": "自建",
+            "value": "12-10",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/HengXin666/repo-10"
+             }
+            ]
+           },
+           {
+            "id": "c:HengXin666/repo-11",
+            "title": "HengXin666/repo-11",
+            "subtitle": "自建",
+            "value": "12-09",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/HengXin666/repo-11"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "badge": "12"
+     },
+     {
+      "id": "star",
+      "title": "Star",
+      "nodes": [
+       {
+        "t": "list",
+        "rows": [
+         {
+          "id": "s:octo/lib-0",
+          "title": "octo/lib-0",
+          "value": "★ 1000 · 12-20",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-0"
+           }
+          ]
+         },
+         {
+          "id": "s:octo/lib-1",
+          "title": "octo/lib-1",
+          "value": "★ 990 · 12-19",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-1"
+           }
+          ]
+         },
+         {
+          "id": "s:octo/lib-2",
+          "title": "octo/lib-2",
+          "value": "★ 980 · 12-18",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-2"
+           }
+          ]
+         },
+         {
+          "id": "s:octo/lib-3",
+          "title": "octo/lib-3",
+          "value": "★ 970 · 12-17",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-3"
+           }
+          ]
+         },
+         {
+          "id": "s:octo/lib-4",
+          "title": "octo/lib-4",
+          "value": "★ 960 · 12-16",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-4"
+           }
+          ]
+         },
+         {
+          "id": "s:octo/lib-5",
+          "title": "octo/lib-5",
+          "value": "★ 950 · 12-15",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-5"
+           }
+          ]
+         },
+         {
+          "id": "s:octo/lib-6",
+          "title": "octo/lib-6",
+          "value": "★ 940 · 12-14",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-6"
+           }
+          ]
+         },
+         {
+          "id": "s:octo/lib-7",
+          "title": "octo/lib-7",
+          "value": "★ 930 · 12-13",
+          "links": [
+           {
+            "label": "在 GitHub 打开",
+            "url": "https://github.com/octo/lib-7"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "t": "section",
+        "title": "再显示 12 个",
+        "fold": true,
+        "nodes": [
+         {
+          "t": "list",
+          "rows": [
+           {
+            "id": "s:octo/lib-8",
+            "title": "octo/lib-8",
+            "value": "★ 920 · 12-12",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-8"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-9",
+            "title": "octo/lib-9",
+            "value": "★ 910 · 12-11",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-9"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-10",
+            "title": "octo/lib-10",
+            "value": "★ 900 · 12-10",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-10"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-11",
+            "title": "octo/lib-11",
+            "value": "★ 890 · 12-09",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-11"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-12",
+            "title": "octo/lib-12",
+            "value": "★ 880 · 12-08",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-12"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-13",
+            "title": "octo/lib-13",
+            "value": "★ 870 · 12-07",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-13"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-14",
+            "title": "octo/lib-14",
+            "value": "★ 860 · 12-06",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-14"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-15",
+            "title": "octo/lib-15",
+            "value": "★ 850 · 12-05",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-15"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-16",
+            "title": "octo/lib-16",
+            "value": "★ 840 · 12-04",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-16"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-17",
+            "title": "octo/lib-17",
+            "value": "★ 830 · 12-03",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-17"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-18",
+            "title": "octo/lib-18",
+            "value": "★ 820 · 12-02",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-18"
+             }
+            ]
+           },
+           {
+            "id": "s:octo/lib-19",
+            "title": "octo/lib-19",
+            "value": "★ 810 · 12-01",
+            "links": [
+             {
+              "label": "在 GitHub 打开",
+              "url": "https://github.com/octo/lib-19"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "t": "link",
+        "label": "其余 4 个在 GitHub 上看",
+        "url": "https://github.com/HengXin666?tab=stars"
+       }
+      ],
+      "badge": "24"
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "none": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "empty",
+    "text": "还没有新建或 star 过仓库"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ }
+}

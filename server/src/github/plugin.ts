@@ -7,6 +7,7 @@ import { ME_GITHUB_ROUTES } from "./me-api";
 import { githubNet } from "./net";
 import { GithubService } from "./service";
 import { heatChanged } from "./heat-view";
+import { FOOTPRINT_VIEW, renderFootprint } from "./footprint-view";
 import { DAILY_VIEW, REPO_VIEW, renderDaily, renderRepoTrend, trendChanged } from "./trend-view";
 import { BRANCHES_VIEW, branchesChanged, renderBranches } from "./view";
 import { GITHUB_ASPECTS, emitPr } from "./vcs-points";
@@ -49,6 +50,7 @@ export const githubPlugin = defineServerPlugin({
   views: {
     [BRANCHES_VIEW]: { render: (svc, uid) => renderBranches(svc, uid) },
     [DAILY_VIEW]: { render: async (svc, uid, ctx) => renderDaily(svc, uid, await ctx.core().config.tz()) },
+    [FOOTPRINT_VIEW]: { render: async (svc, uid, ctx) => renderFootprint(svc, uid, await ctx.core().config.tz()) },
     [REPO_VIEW]: { render: async (svc, uid, ctx, at) => renderRepoTrend(svc, uid, await ctx.core().config.tz(), at?.ctx[SLOT_CTX_REPO] ?? "") },
   },
   purge: (svc, uid) => svc.purge(uid),

@@ -132,7 +132,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 - 额度: 新增批量接口 `GET /api/v1/plugin-slot/{slot}` 一次给这个插槽本账号全部挂载的界面 (带 ETag, 没变回 304); `overview.card` 最小刷新 60 秒; 页面不可见时两端停轮询。
 - 图标目录: 插件可用的图标名登记在目录 `UI_ICONS` (Lucide 名), 清单 `icon` 与界面里的 `icon` 只能用它; `check-kit` 核对安卓 `LucideIcons.kt` 都有。
 - 提前校验: 插件 `views` 的单测必须用 `expectView` (插槽子集 + lint 告警转错误), `check:plugins` 对带 `views` 的服务端插件检查测试里调用了它; 服务端运行时仍兜底校验。
-- 对象级插槽: 挂载可带上下文, 插槽登记 `ctx` 键 (如 `host.detail` 给 `host`), 宿主取界面时把这几个值作为 `ctx` 交给插件的 `render`, 插件只能读到登记过的键。本期登记 `host.detail` (主机详情, ctx `host`) 与 `repo.detail` (GitHub 仓库页, ctx `repo` = owner/name, #1291)。
+- 对象级插槽: 挂载可带上下文, 插槽登记 `ctx` 键 (如 `host.detail` 给 `host`), 宿主取界面时把这几个值作为 `ctx` 交给插件的 `render`, 插件只能读到登记过的键。本期登记 `host.detail` (主机详情, ctx `host`) 与 `repo.detail` (GitHub 仓库页, ctx `repo` = owner/name, #1291)。另有不带 ctx 的 `res.detail` (资源页整栏宽一段, 如 GitHub 页; 宿主按插件过滤只画这个资源的插件, 收标签页与折叠段, 列表至多 40 行, #1196 足迹)。
 - 页内导航: plugin-view 1.1 加 `tabs` 节点 (标签页, 每页一串节点), `app.page` 可带子路径 `ctx.path`, 不让作者用文字按钮拼导航。
 - Backdrop 只在 `app.page` 页头, Block 卡片不用。
 - SDK 加 `ui.recipes`: 列表页, 分组看板, 状态段三种整页模板, Agent 照着填数据即可。

@@ -81,6 +81,6 @@ test("插槽 repo.detail: 只收 ctx repo, 两端登记了构建号; 清单把�
   // 旧安卓还有手写的仓库页走势 (能力表 native), 不算缺能力, 安卓清单最低构建号不用升; Web 与服务端同一次部署, 清单 engines.web 跟着插槽升
   const pm = manifest as unknown as PluginManifest;
   assert.deepEqual(missingCaps(pm, "android", 201), []);
-  assert.deepEqual(missingCaps(pm, "web", CLIENT_CAPS.web.slots["repo.detail"]!), []);
-  assert.equal(manifest.engines.web, `>=${CLIENT_CAPS.web.slots["repo.detail"]}`);
+  assert.deepEqual(missingCaps(pm, "web", Number(manifest.engines.web.slice(2))), []);
+  assert.ok(Number(manifest.engines.web.slice(2)) >= CLIENT_CAPS.web.slots["repo.detail"]!);
 });
