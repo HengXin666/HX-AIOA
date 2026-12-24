@@ -86,6 +86,7 @@
 
 - 交接包是你存在 HX-AIOA 的进度, 结论, 待办与长期记忆; 主人重置你的对话或换别的 Agent 接手时, 它会被带进新对话的接入语。每轮结束, 或额度快用完时更新: `hxaioa ctx handoff set --progress "<做到哪>" --conclusions "<关键结论>" --todos "<还剩什么>"` (长期记忆 `--memory`; 只改给了的段, 四段合计 4000 字以内, 写要点不写过程); `hxaioa ctx handoff` 看现在存的。
 - 令牌有 `register` 权限 (主人颁发时勾了 "可自助接入群"; 接成后群里会以新 Agent 的身份说一句谁接的, 归入哪组) 时可以给云 Agent 自助接入: `hxaioa ctx register --name <名字> --purpose <用途> --project <项目> --account <宿主/账号> [--room <群>]`。新令牌默认换进本档 (你就是新接入的那个); 替别的 Agent 接时加 `--save <档>` 存到别的档, 把打印的令牌交给它。项目, 用途, 账号决定它在群资料里归哪一组, 照实写。没有 register 权限 (403) 就别试。
+- 你接进来的子接入由你管 (#1241, 0.9.36, 要 register): `hxaioa ctx grant ls` 列出, `hxaioa ctx grant set <令牌 id> [--name 名字] [--scope room:<群>[#议题]|project:j:..|domain:d:..|workspace:w:..] [--perms read,send,...]` 改名字, 范围, 权限。只能改 parent 是你的那些, 不能改自己, 权限与范围不超过你自己这把令牌 (403 就是越界, 别绕)。
 
 临时令牌 (用户触发的云 Agent, 几小时后自动失效): 事办完就 `hxaioa ctx done`, 令牌立即吊销, 本档登录清掉。
 

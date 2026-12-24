@@ -244,6 +244,17 @@ export const AOP_POINTS_GRANT = {
     core: "core:none (server/src/ctx/grant-points.ts agentWorkspaces)",
     issue: "#749",
   },
+  // 接入人用令牌改子接入 (#1241, PATCH /ctx/grants/{id}, 要 register): caller 是调用的令牌, grant 是被改的; core 只放行 caller 接进来的子接入, 不改自己, 权限是 caller 的子集, 范围在 caller 范围内
+  "agent.grant.delegate": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { caller: ctx("CtxGrant"), grant: ctx("CtxGrant"), scope: ctx("CtxScope?"), perms: ctx("CtxPerm[]?") },
+    output: { allow: scalar("boolean"), reason: scalar("string?") },
+    core: "core:parent-subset (server/src/ctx/children.ts delegateCore)",
+    issue: "#1241",
+  },
   // 开通工作区 (#1212, POST /ctx/workspaces, 要 provision 权限): 每个切面先 next 再补自己那几项核验 (hxoa: 工作区, 直授, 项目映射, 登录; gh: GitHub 放行); base 是 AIOA 地址
   "agent.workspace.provision": {
     run: "server",

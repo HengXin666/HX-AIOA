@@ -20,6 +20,14 @@ export const groupField = (v: unknown): string | undefined => (typeof v === "str
 // room: 接进哪个群 (要在父令牌范围内); 不给时沿用父令牌的范围
 export type CtxRegisterReq = { name: string; purpose?: string; project?: string; account?: string; product?: AgentProduct; room?: string };
 export type CtxRegistered = { grant: CtxGrant; token: string; group: CtxAgentGroup };
+// 接入人管子接入 (#1241, 切点 agent.grant.delegate): 带 register 的令牌列出并改自己接进来的子接入 (名字, 范围, 权限); 不能改自己, 放权不超过自己
+export const PATH_CTX_CHILDREN = `${API_V1}/ctx/grants`;
+export const PATH_CTX_CHILD = `${API_V1}/ctx/grants/{id}`;
+export type CtxChildren = { grants: CtxGrant[] };
+export const ERR_DELEGATE_SELF = "不能改自己这把令牌; 范围与权限只能由接你进来的人改";
+export const ERR_DELEGATE_PERMS = "给子接入的权限不能超过你自己这把令牌的";
+export const ERR_DELEGATE_SCOPE = "子接入的新范围要在你自己这把令牌的范围之内";
+export const ERR_DELEGATE_KEYS = "只能改名字 (name), 范围 (scope) 与权限 (perms)";
 // register 权限在两端的说法, 用户语言; 切点 ui.ctx.grant.perms: 令牌页每张令牌卡的权限行与接入窗口高级设置的权限勾选项 (core: 照 CTX_PERM_LABEL 列, register 默认不勾)
 export const POINT_CTX_GRANT_PERMS = "ui.ctx.grant.perms";
 export const REGISTER_PERM_LABEL = "可自助接入群";

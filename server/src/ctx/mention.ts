@@ -255,13 +255,18 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   const profileOnly = Object.keys(p).every((k) => PROFILE_KEYS.has(k));
   const allowed = g && (g.uid === uid || (profileOnly && (await grantProfile(c.core, { grant: g, by: uid })).editable));
   if (!g || !allowed) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
+  return json({ grant: await applyGrantPatch(c.core, g, uid, p) });
+}
+
+/** 改一把接入并落库 (账号会话与接入人令牌 #1241 共用): 原地改不换密钥, 名字或范围变了让相关群重读在读名单。 */
+export async function applyGrantPatch(core: Core, g: CtxGrant, uid: string, p: Record<string, unknown>): Promise<CtxGrant> {
   const next: CtxGrant = { ...g };
-  if ("name" in p) next.name = renamed(c.core, g, p.name);
-  if ("mention" in p) next.mention = mentionArg(c.core, p.mention);
+  if ("name" in p) next.name = renamed(core, g, p.name);
+  if ("mention" in p) next.mention = mentionArg(core, p.mention);
   // #882: 原地改, 不换密钥; 令牌每次请求从库里读, 下一次请求就按新权限; 有变化才记审计
   if ("perms" in p) {
-    const perms = await permsArg(c.core, g, p.perms);
-    const ok = await grantReconfigure(c.core, { grant: g, by: uid, perms });
+    const perms = await permsArg(core, g, p.perms);
+    const ok = await grantReconfigure(core, { grant: g, by: uid, perms });
     if (!ok.allow) throw new ApiFail(403, CODE_FORBIDDEN, ok.reason ?? ERR_FORBIDDEN);
     if (!samePerms(perms, g.perms)) {
       next.perms = perms;
@@ -269,7 +274,7 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
     }
   }
   // #1212: 原地改范围, 不换密钥; 新旧范围的群都重读在读名单 (见下)
-  const scope = "scope" in p ? await scopeChange(c.core, g, uid, p.scope) : null;
+  const scope = "scope" in p ? await scopeChange(core, g, uid, p.scope) : null;
   if (scope) next.scope = scope;
   // #641: 只收布尔; 缺省按开, 不想存 true
   if ("archive" in p) {
@@ -285,7 +290,7 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   }
   // #640: null 清掉, 回到同名匹配
   if ("target" in p) {
-    const target = await checkTarget(c.core, uid, g.kind, p.target);
+    const target = await checkTarget(core, uid, g.kind, p.target);
     if (target) next.target = target;
     else if (p.target === null) next.target = null;
     else delete next.target;
@@ -293,13 +298,13 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   // #711: 接入人换头像, 先上传拿 id; null 去掉回到产品品牌
   if ("avatar" in p) {
     if (p.avatar === null) delete next.avatar;
-    else if (typeof p.avatar === "string" && c.core.chats.avatar(p.avatar)) next.avatar = p.avatar;
+    else if (typeof p.avatar === "string" && core.chats.avatar(p.avatar)) next.avatar = p.avatar;
     else throw bad(ERR_AVATAR_MISSING);
   }
-  c.core.ctx.store.update(next);
+  core.ctx.store.update(next);
   // 头像或名字变了让看得到它的群重读在读名单, 两端各处跟着换
-  if (next.avatar !== g.avatar || next.name !== g.name || scope) for (const ch of new Set([...ctxRooms(c.core, g), ...ctxRooms(c.core, next)])) syncChat(c.core, ch);
-  return json({ grant: next });
+  if (next.avatar !== g.avatar || next.name !== g.name || scope) for (const ch of new Set([...ctxRooms(core, g), ...ctxRooms(core, next)])) syncChat(core, ch);
+  return next;
 }
 
 export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
