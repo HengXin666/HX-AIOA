@@ -175,9 +175,9 @@ internal fun FlatQuote(q: ChatMsg, onClick: () -> Unit, onLongPress: () -> Unit)
 
 /** Multica 排法的正在输入: 头像 28 + 名字一行, 下面三点 (不套气泡)。 */
 @Composable
-internal fun FlatTyping(who: Who, dots: @Composable () -> Unit) {
+internal fun FlatTyping(who: Who, dots: @Composable () -> Unit, face: (@Composable (Dp) -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = HEAD_GAP).padding(horizontal = ROW_PAD_H, vertical = ROW_PAD_V).liuliMsgEnter(0, false), verticalAlignment = Alignment.Top) {
-        ChatAvatar(who, CHAT_AVATAR_FLAT)
+        TypingFace(who, face, CHAT_AVATAR_FLAT)
         Spacer(Modifier.width(FLAT_GAP))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlatHead(who, "")

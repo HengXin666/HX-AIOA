@@ -416,7 +416,7 @@ private fun StreamTail(p: String, style: TextStyle, fg: Color) {
 
 /** 对方正在输入: 头像贴顶 + 名字在它右边, 下面一条单条形状的玻璃气泡 (同 [ChatMessage]), 三点错相呼吸; Multica 排法不套气泡 ([FlatTyping])。 */
 @Composable
-fun TypingBubble(who: Who, names: Boolean = true) {
+fun TypingBubble(who: Who, names: Boolean = true, face: (@Composable (Dp) -> Unit)? = null) {
     val lc = liuliChatColors()
     val mat = liuliBubbleMaterial(false)
     val t = rememberInfiniteTransition()
@@ -430,16 +430,22 @@ fun TypingBubble(who: Who, names: Boolean = true) {
             }
         }
     }
-    if (LocalChatLook.current == ChatLook.Multica) { FlatTyping(who, dots); return }
+    if (LocalChatLook.current == ChatLook.Multica) { FlatTyping(who, dots, face); return }
     val shape = remember { LiuliBubbleShape(ChatGroup.Single, false) }
     Row(Modifier.fillMaxWidth().padding(top = LiuliBubble.groupGap).liuliMsgEnter(0, false), verticalAlignment = Alignment.Top) {
-        ChatAvatar(who)
+        TypingFace(who, face, CHAT_AVATAR)
         Spacer(Modifier.width(AVATAR_GAP))
         Column {
             if (names) NameLine(who, lc, BUBBLE_MAX)
             Column(Modifier.dropShadow(shape, LiuliBubble.shadow).background(mat.bg, shape).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) { dots() }
         }
     }
+}
+
+/** 正在输入的头像 (#1213): 与这人消息气泡同一个画法 (App 的 ChatRoomHandler.avatar), 没给时退回 [ChatAvatar]。 */
+@Composable
+internal fun TypingFace(who: Who, face: (@Composable (Dp) -> Unit)?, size: Dp) {
+    if (face != null) Box(Modifier.size(size).clip(CircleShape)) { face(size) } else ChatAvatar(who, size)
 }
 
 /** 时间分隔: 居中 surface-high 胶囊 + on-glass-2 字 (liuli.css 342-347 .babble), 间隔超过 5 分钟才出现。 */
