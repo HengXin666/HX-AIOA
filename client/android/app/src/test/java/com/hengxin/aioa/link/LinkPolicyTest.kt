@@ -70,7 +70,7 @@ class LinkPolicyTest {
     }
 
     @Test fun backoffDoublesUpToForegroundCap() {
-        val b = LinkPolicy.Backoff()
+        val b = LinkPolicy.Backoff { 0.0 }
         val waits = (1..10).map { b.next(background = false) }
         assertEquals(Constants.RECONNECT_MIN_MS, waits.first())
         assertEquals(Constants.RECONNECT_MIN_MS * 2, waits[1])
@@ -79,7 +79,7 @@ class LinkPolicyTest {
     }
 
     @Test fun backoffBackgroundCapIsLonger() {
-        val b = LinkPolicy.Backoff()
+        val b = LinkPolicy.Backoff { 0.0 }
         repeat(20) { b.next(background = true) }
         assertEquals(Constants.RECONNECT_BG_MAX_MS, b.next(true))
         // 回到前台立即收回到前台上限
@@ -87,9 +87,18 @@ class LinkPolicyTest {
     }
 
     @Test fun backoffResets() {
-        val b = LinkPolicy.Backoff()
+        val b = LinkPolicy.Backoff { 0.0 }
         repeat(5) { b.next(false) }
         b.reset()
         assertEquals(Constants.RECONNECT_MIN_MS, b.next(false))
+    }
+
+    @Test fun backoffAddsUpToHalfJitter() {
+        assertEquals(Constants.RECONNECT_MIN_MS * 3 / 2, LinkPolicy.Backoff { 1.0 }.next(false))
+        val b = LinkPolicy.Backoff()
+        repeat(50) {
+            val w = b.next(false)
+            assertTrue(w >= Constants.RECONNECT_MIN_MS && w <= Constants.RECONNECT_MAX_MS * 3 / 2)
+        }
     }
 }

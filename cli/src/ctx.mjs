@@ -59,7 +59,8 @@ const USAGE = `用法:
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
-  hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
+  hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
+                                   --follow (0.9.29 起, #1166): 常驻, 一条连接依次交出每条触发 (打印或 --exec, 命令非 0 只记一行接着等), 不用 while 循环反复建连
   hxaioa ctx watch [--mention-only] [--room 群[,群]] [--topic id[,id]] [--from 名字[,名字]] [--kind text[,file,op_state]] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]
                                    全局消息流 (#1033): 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
                                    ({cursor,room,roomTitle,topicId,seq,from,fromName,text,mentionsMe,kind,ts,bot}, 图片与文件多带 "fetch":"hxaioa ctx file <seq>", 积压没补全时带 "gap":{from,to});

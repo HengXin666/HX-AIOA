@@ -337,6 +337,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "cli/src/retry.mjs": "写死: 重连退避加抖动的纯函数 (#1166), 只有等待时长, 没有用户可见或插件可改的行为",
+    "client/web/src/core/reconnect.ts": "写死: 重连抖动与半死判定的纯函数 (#1166), 只有等待时长与判定, 没有用户可见或插件可改的行为",
     "protocol/src/v1/agent-pick.ts": "ctx.dispatch.pick",
     "server/src/ctx/quota-out.ts": "ctx.dispatch.recycle",
     "server/src/ctx/cf-cover.ts": "写死: 计量对账 (#1165) 是 agent.cf.read 的 core: 实现里的取数细节, 切点仍是 agent.cf.read, 没有新的用户可见行为",

@@ -5,6 +5,7 @@
 // 操作状态 (#1053) 是另一种帧 ctx_op { event }: 桥接派活的 forwarded / switching / delivered / done / failed, 没有游标, 只走 WS, text 是服务端写好的一行
 import { spawn } from "node:child_process";
 import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
+import { backoffMs } from "./retry.mjs";
 import { tapNextWs } from "./ws-socket.mjs";
 
 const PATH_STREAM = "/api/v1/ctx/stream";
@@ -19,8 +20,6 @@ const MAX_WAIT_S = 55;
 // 心跳周期以 hello 的 heartbeatS 为准, 没给时用契约默认 30 秒; 2 个周期一帧都没收到 (含 pong) 就当断线
 const HEARTBEAT_S = 30;
 const DEAD_BEATS = 2;
-const BACKOFF_MS = 1000;
-const BACKOFF_MAX_MS = 30_000;
 // 握手连续失败这么多次退回长轮询; 从没连上过时第一次失败就退
 const WS_FAILS_TO_POLL = 3;
 const CLOSE_REVOKED = 4401;
@@ -42,7 +41,7 @@ const sleep = (ms, signal) =>
     const t = setTimeout(r, ms);
     signal.addEventListener("abort", () => (clearTimeout(t), r()), { once: true });
   });
-const backoff = (n) => Math.min(BACKOFF_MAX_MS, BACKOFF_MS * 2 ** Math.max(0, n - 1));
+const backoff = (n) => backoffMs(n);
 
 export class Stop extends Error {
   constructor(code) {

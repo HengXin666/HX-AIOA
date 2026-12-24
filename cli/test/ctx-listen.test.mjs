@@ -61,7 +61,7 @@ test("ctx listen --exec: 断线退避重连, 旧触发不重复交出, 子进程
     const l = await run(dir, srv.base, ["ctx", "listen", "--json", "--exec", cmd]);
     assert.equal(l.code, 0, l.stderr);
     assert.equal(l.stdout, "4512 g1 @Codex 你来看看");
-    assert.match(l.stderr, /监听连接断开, 1 秒后重连/);
+    assert.match(l.stderr, /监听连接断开, [12] 秒后重连/);
     assert.deepEqual(wsReqs(srv).map((r) => r.query.cursor), ["4500", "4500"]);
     const work = srv.reqs.filter((r) => r.path === `${CTX}/working`);
     assert.deepEqual(work.map((r) => r.body), [{ room: "g1", on: true }, { room: "g1", on: false }]);
@@ -191,6 +191,31 @@ test("ctx listen: 交出触发后服务端不回关闭帧也不关 TCP, 底层 s
     assert.equal(JSON.parse(r.stdout).cursor, 4512);
     assert.equal(cursorOf(dir), 4512);
     assert.ok(spent < QUICK_EXIT_MS, `用了 ${spent} ms`);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx listen --follow (#1166): 一条连接依次交出多条触发, 命令失败只记一行接着等, 到 --timeout 退出 2", async () => {
+  const P2 = { ...PACKET, cursor: 4513, trigger: msg(4513, "@Codex 第二件") };
+  const P3 = { ...PACKET, cursor: 4514, trigger: msg(4514, "@Codex 第三件") };
+  const { srv, dir } = await setup(
+    ({ path }) => (path === `${CTX}/working` ? { json: { ok: true, ttl: 90 } } : path === `${CTX}/listen` ? { json: { idle: true, cursor: 4514 } } : undefined),
+    (_socket, _n, s) => {
+      s.push(trigger(PACKET));
+      s.push(trigger(P2));
+      s.push(trigger(PACKET));
+      s.push(trigger(P3));
+    },
+  );
+  try {
+    const cmd = `node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const t=JSON.parse(s).trigger;process.stdout.write(t.seq+';');process.exit(t.seq===4513?7:0)})"`;
+    const l = await run(dir, srv.base, ["ctx", "listen", "--follow", "--json", "--exec", cmd, "--timeout", "3"]);
+    assert.equal(l.code, 2, l.stderr);
+    assert.equal(l.stdout, "4512;4513;4514;");
+    assert.match(l.stderr, /命令退出码 7, 跳过 #4513/);
+    assert.equal(wsReqs(srv).length, 1, "只建一次连接");
+    assert.equal(cursorOf(dir), 4514);
   } finally {
     await srv.close();
   }

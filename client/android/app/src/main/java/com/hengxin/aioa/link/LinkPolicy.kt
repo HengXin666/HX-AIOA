@@ -7,6 +7,7 @@ import com.hengxin.aioa.Constants
  * 前提: CF 边缘约 100 秒双向无数据就回收连接, 所以 "空闲多久" 直接决定连接是否还活着。
  */
 object LinkPolicy {
+    const val JITTER = 0.5
     enum class Wake { SKIP, PROBE, RECONNECT, WAIT }
 
     /** 看门狗或亮屏唤醒时怎么处理当前连接。skipIdleMs 内有过流量就不必探测。 */
@@ -36,8 +37,8 @@ object LinkPolicy {
     fun notifyReplay(since: Long, resync: Boolean, evTs: Long, now: Long, notified: Int): Boolean =
         since > 0 && !resync && now - evTs <= Constants.REPLAY_NOTIFY_MAX_AGE_MS && notified < Constants.REPLAY_NOTIFY_MAX
 
-    /** 指数退避: 前台上限 30 秒, App 不在前台时上限 2 分钟。 */
-    class Backoff {
+    /** 指数退避: 前台上限 30 秒, App 不在前台时上限 2 分钟; 每次再加 0–50% 随机抖动 (#1166), 部署时各端不在同一秒挤回来。 */
+    class Backoff(private val rand: () -> Double = { Math.random() }) {
         var current = Constants.RECONNECT_MIN_MS
             private set
 
@@ -50,7 +51,7 @@ object LinkPolicy {
             val cap = if (background) Constants.RECONNECT_BG_MAX_MS else Constants.RECONNECT_MAX_MS
             val wait = current.coerceAtMost(cap)
             current = (wait * 2).coerceAtMost(cap)
-            return wait
+            return wait + (wait * JITTER * rand()).toLong()
         }
     }
 }

@@ -1,5 +1,6 @@
 import { CLOSE_KICKED, CLOSE_REVOKED, PING_TEXT, PONG_TEXT, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_DEVICE, QUERY_SINCE, QUERY_TOKEN, STREAM_PATH } from "@hx-aioa/protocol";
 import { HALF_DEAD_CLOSE, HEARTBEAT_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, REFRESH_EARLY_MS, TOKEN_WAIT_MS } from "./constants";
+import { pongLate, withJitter } from "./reconnect";
 import type { Frame, FromHub, LinkState, Token, ToHub } from "./link-proto";
 
 type Client = { id: string; post: (m: FromHub) => void; visible: boolean; watch: string[] };
@@ -16,6 +17,8 @@ export class LinkHub {
   private state: LinkState = "idle";
   private retry = RECONNECT_MIN_MS;
   private heardAt = 0;
+  // 上次发 ping 的时间; 判半死看 "发了 ping 多久没任何回音", 不看墙钟 (#1166: 隐藏标签定时器被节流时墙钟会误判)
+  private pingAt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private beat: ReturnType<typeof setInterval> | undefined;
   private since = 0;
@@ -178,10 +181,11 @@ export class LinkHub {
       this.syncWatch();
       clearInterval(this.beat);
       this.heardAt = Date.now();
-      // 心跳: 两个周期没收到任何东西 (含 pong) 就当半死的连接, 主动关掉走重连 (#126 终端断线)
+      this.pingAt = 0;
+      // 心跳: 发了 ping 之后一个周期还没收到任何东西 (含 pong) 就当半死的连接, 主动关掉走重连 (#126 终端断线)
       this.beat = setInterval(() => {
         if (ws.readyState !== WebSocket.OPEN) return;
-        if (Date.now() - this.heardAt > HEARTBEAT_MS * 2) {
+        if (pongLate(this.pingAt, this.heardAt, Date.now())) {
           // 半死的连接 close 可能很久才回 onclose: 先摘掉回调, 立刻按断开处理
           const onclose = ws.onclose;
           ws.onclose = null;
@@ -189,6 +193,7 @@ export class LinkHub {
           return onclose?.call(ws, new CloseEvent("close", { code: HALF_DEAD_CLOSE }));
         }
         ws.send(PING_TEXT);
+        if (this.pingAt <= this.heardAt) this.pingAt = Date.now();
       }, HEARTBEAT_MS);
     };
     ws.onmessage = (e) => {
@@ -235,7 +240,7 @@ export class LinkHub {
   private schedule(): void {
     if (this.stopped || !this.anyVisible() || this.clients.size === 0) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.connect(), this.retry);
+    this.timer = setTimeout(() => void this.connect(), withJitter(this.retry));
     this.retry = Math.min(this.retry * 2, RECONNECT_MAX_MS);
   }
 
