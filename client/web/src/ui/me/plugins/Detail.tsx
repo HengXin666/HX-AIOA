@@ -8,7 +8,6 @@ import { link } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { Markdown } from "@hx/ui/agent";
 import { errText } from "../parts";
-import { GhAuth } from "./GhAuth";
 import { ViewDiagFold } from "../../pview/Diag";
 import { PluginSlot } from "../../pview/Slot";
 import { PluginSettings } from "./Settings";
@@ -17,8 +16,6 @@ import { DefaultOn } from "./DefaultOn";
 import { Act, Note } from "./detail-parts";
 import { Facets, Gallery, ShowHead } from "./Showcase";
 import { KitActions, KitBlock, KitConfirm, KitError, KitLoading, KitNotice, KitQuiet, KitRow, KitRowGroup } from "../../kit";
-
-const GH_ID = "hengxin666.gh";
 
 // 插件详情 (对照安卓 PluginDetailPage): 管理员放行, 启用开关或安装, 装好后的一句话接入 (只显示一次), 已安装管理, 介绍;
 // 排法对齐 hxoa 面板 (#925 第二片): 页头 h1 + 元信息行, 每组一张 KitBlock 里放 KitRow, 卸载 / 撤销 / 撤掉单独放进危险操作块
@@ -216,7 +213,6 @@ export function Detail({ id, onBack, onChanged }: { id: string; onBack: () => vo
               </KitActions>
             </KitBlock>
           )}
-          {id === GH_ID && d.enabled && <GhAuth />}
           {(installed || allowed) && !d.foreign && <PluginSettings id={id} />}
           {d.enabled && <PluginSlot slot="plugin.detail" plugin={id} />}
           {d.enabled && <ViewDiagFold plugin={id} />}

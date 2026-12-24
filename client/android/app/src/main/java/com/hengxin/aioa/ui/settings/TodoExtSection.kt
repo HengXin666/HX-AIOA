@@ -32,7 +32,7 @@ private fun time(ts: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format
 @Composable
 fun TodoExtSection(channel: String) {
     val c = Aioa.colors
-    val api = GhApi(LocalContext.current)
+    val api = TodoExtApi(LocalContext.current)
     val scope = rememberCoroutineScope()
     val copy = rememberKitCopy()
     var keys by remember { mutableStateOf<List<ExtKey>>(emptyList()) }

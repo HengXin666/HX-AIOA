@@ -1,0 +1,474 @@
+{
+ "_": "#1237 GitHub 授权界面样例 (server/test/gh-view.test.ts 出的真界面, GH_FX=1 重新生成); Web ?pvmock&gh 与安卓 PluginViewGhTest 截图用",
+ "authed": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "GitHub 账号",
+    "nodes": [
+     {
+      "t": "kv",
+      "items": [
+       {
+        "label": "账号",
+        "value": "HengXin666"
+       },
+       {
+        "label": "方式",
+        "value": "令牌"
+       }
+      ]
+     },
+     {
+      "t": "text",
+      "text": "令牌加密存在你的服务端, 不下发给浏览器和任何 Agent。",
+      "tone": "muted",
+      "size": "s"
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "仓库范围",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "GitHub 上授权的仓库是上限, 这里再收窄。手动开关的仓库优先于规则。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "form",
+      "id": "rules",
+      "fields": [
+       {
+        "name": "pushedDays",
+        "label": "按最近推送收窄",
+        "type": "select",
+        "value": "90",
+        "options": [
+         {
+          "value": "0",
+          "label": "不按时间"
+         },
+         {
+          "value": "365",
+          "label": "近一年"
+         },
+         {
+          "value": "90",
+          "label": "近 90 天"
+         },
+         {
+          "value": "30",
+          "label": "近 30 天"
+         }
+        ]
+       },
+       {
+        "name": "public",
+        "label": "全部公开仓库",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "private",
+        "label": "全部私有仓库",
+        "type": "switch",
+        "value": false
+       }
+      ],
+      "actions": [
+       {
+        "call": "rules",
+        "label": "保存"
+       }
+      ],
+      "auto": true
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "仓库 · 放行 2 / 3",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "HengXin666/HX-AIOA",
+        "title": "HengXin666/HX-AIOA",
+        "subtitle": "公开",
+        "value": "放行",
+        "tone": "success",
+        "pin": true,
+        "actions": [
+         {
+          "call": "repo",
+          "label": "关闭",
+          "args": {
+           "repo": "HengXin666/HX-AIOA",
+           "on": false
+          }
+         }
+        ],
+        "facts": [
+         {
+          "label": "最近提交",
+          "time": {
+           "at": 1798012800000,
+           "fmt": "date"
+          }
+         }
+        ]
+       },
+       {
+        "id": "HengXin666/hxoa",
+        "title": "HengXin666/hxoa",
+        "subtitle": "公开, 手动排除",
+        "value": "未放行",
+        "tone": "muted",
+        "pin": true,
+        "actions": [
+         {
+          "call": "repo",
+          "label": "打开",
+          "args": {
+           "repo": "HengXin666/hxoa",
+           "on": true
+          }
+         }
+        ],
+        "facts": [
+         {
+          "label": "最近提交",
+          "time": {
+           "at": 1797840000000,
+           "fmt": "date"
+          }
+         }
+        ]
+       },
+       {
+        "id": "HengXin666/aioa-private-plugins",
+        "title": "HengXin666/aioa-private-plugins",
+        "subtitle": "私有, 手动放行",
+        "value": "放行",
+        "tone": "success",
+        "pin": true,
+        "actions": [
+         {
+          "call": "repo",
+          "label": "关闭",
+          "args": {
+           "repo": "HengXin666/aioa-private-plugins",
+           "on": false
+          }
+         }
+        ],
+        "facts": [
+         {
+          "label": "最近提交",
+          "time": {
+           "at": 1794643200000,
+           "fmt": "date"
+          }
+         }
+        ]
+       }
+      ],
+      "empty": "令牌看不到任何仓库"
+     },
+     {
+      "t": "actions",
+      "items": [
+       {
+        "call": "fresh",
+        "label": "刷新列表",
+        "icon": "refresh-cw"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "能用它的云 Agent",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "声明了依赖的插件 Agent 默认打开, 其他默认关。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "k1",
+        "title": "待办助手",
+        "subtitle": "待办, 插件声明了依赖",
+        "value": "可用",
+        "tone": "success",
+        "pin": true,
+        "actions": [
+         {
+          "call": "agent",
+          "label": "关闭",
+          "args": {
+           "keyId": "k1",
+           "on": false
+          }
+         }
+        ]
+       },
+       {
+        "id": "k2",
+        "title": "周报整理",
+        "subtitle": "待办",
+        "value": "不可用",
+        "tone": "muted",
+        "pin": true,
+        "actions": [
+         {
+          "call": "agent",
+          "label": "打开",
+          "args": {
+           "keyId": "k2",
+           "on": true
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "最近操作",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "0",
+        "title": "待办助手 开 issue hxoa",
+        "value": "失败",
+        "tone": "danger",
+        "note": "403",
+        "facts": [
+         {
+          "label": "时间",
+          "time": {
+           "at": 1798092000000,
+           "fmt": "datetime"
+          }
+         }
+        ]
+       },
+       {
+        "id": "1",
+        "title": "待办助手 评论 HX-AIOA#925",
+        "value": "成功",
+        "facts": [
+         {
+          "label": "时间",
+          "time": {
+           "at": 1798095600000,
+           "fmt": "datetime"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "危险操作",
+    "nodes": [
+     {
+      "t": "actions",
+      "items": [
+       {
+        "call": "revoke",
+        "label": "撤销授权",
+        "tone": "danger",
+        "icon": "trash-2",
+        "confirm": "撤销 GitHub 授权? 服务端删掉令牌, 依赖它的插件 Agent 不能再操作 GitHub。"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "none": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "设备码授权",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "在任何登录了 GitHub 的设备上打开地址, 输入授权码。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "actions",
+      "items": [
+       {
+        "call": "device",
+        "label": "获取授权码",
+        "icon": "monitor"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "粘贴令牌",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "fine-grained token, 仓库按需选, 权限给 Issues 读写。不能自动续期。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "form",
+      "id": "pat",
+      "fields": [
+       {
+        "name": "token",
+        "label": "令牌",
+        "type": "text",
+        "placeholder": "github_pat_..."
+       }
+      ],
+      "actions": [
+       {
+        "call": "token",
+        "label": "保存令牌",
+        "tone": "primary"
+       }
+      ]
+     },
+     {
+      "t": "link",
+      "label": "去 GitHub 新建令牌",
+      "url": "https://github.com/settings/personal-access-tokens/new"
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "device": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "设备码授权",
+    "nodes": [
+     {
+      "t": "kv",
+      "items": [
+       {
+        "label": "授权码",
+        "value": "ABCD-1234"
+       },
+       {
+        "label": "有效到",
+        "time": {
+         "at": 1798104461911,
+         "fmt": "datetime"
+        }
+       }
+      ]
+     },
+     {
+      "t": "link",
+      "label": "打开 GitHub 输入授权码",
+      "url": "https://github.com/login/device"
+     },
+     {
+      "t": "text",
+      "text": "在 GitHub 上点 Authorize 之后回来点下面的按钮。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "actions",
+      "items": [
+       {
+        "call": "poll",
+        "label": "我已授权",
+        "tone": "primary",
+        "icon": "check",
+        "args": {
+         "id": "ghd_188ba2f1b91096ca"
+        }
+       },
+       {
+        "call": "device",
+        "label": "重新获取",
+        "icon": "refresh-cw"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "粘贴令牌",
+    "nodes": [
+     {
+      "t": "text",
+      "text": "fine-grained token, 仓库按需选, 权限给 Issues 读写。不能自动续期。",
+      "tone": "muted",
+      "size": "s"
+     },
+     {
+      "t": "form",
+      "id": "pat",
+      "fields": [
+       {
+        "name": "token",
+        "label": "令牌",
+        "type": "text",
+        "placeholder": "github_pat_..."
+       }
+      ],
+      "actions": [
+       {
+        "call": "token",
+        "label": "保存令牌",
+        "tone": "primary"
+       }
+      ]
+     },
+     {
+      "t": "link",
+      "label": "去 GitHub 新建令牌",
+      "url": "https://github.com/settings/personal-access-tokens/new"
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ }
+}
