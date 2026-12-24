@@ -19,18 +19,19 @@ import com.hengxin.aioa.proto.ChatWorkspace
 import com.hengxin.aioa.proto.MappedAgent
 import com.hengxin.aioa.proto.MappingLevel
 import com.hengxin.aioa.proto.ProjectsView
+import com.hengxin.aioa.proto.PushFrames
+import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.PushBus
 import com.hengxin.aioa.ui.ctx.CtxGrants
 import com.hengxin.hxui.KitConfirm
 import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-// 页面可见时多久重读一次 (#612 P6 验收: 建映射 10 秒内显示); 服务端同一映射 5 秒内只读一次 hxoa
-private const val REFRESH_MS = 10_000L
-
-/** 页面在前台 (至少 STARTED) 才轮询, 退到后台就停。 */
+/** 页面在前台 (至少 STARTED) 才兜底慢读, 退到后台就停。 */
 @Composable
 internal fun rememberStarted(): Boolean {
     val owner = LocalLifecycleOwner.current
@@ -54,7 +55,8 @@ internal fun placeName(view: ProjectsView, group: String, level: MappingLevel): 
 }
 
 /**
- * 群信息 "工作区" 段 (#612 P6): 读 GET /chats/{群}/workspace, 页面可见时每 10 秒重读; 没有映射时不画 (建映射在群管理的 "工作区映射" 行)。
+ * 群信息 "工作区" 段 (#612 P6): 读 GET /chats/{群}/workspace, 跟 workspace_update 帧 (连接命中本群映射的绑定) 与长连接重连重读 (#1169, 同 Web useChatWorkspace),
+ * 兜底只在前台每 60 秒读一次, 切回前台立刻读; 没有映射时不画 (建映射在群管理的 "工作区映射" 行)。
  * 映射主人读自己的 hxoa 拿接入与工作区的真名, 别人看服务端给的 wsName 或短 id; 映射主人与颁发人能吊销与重置会话, 都先 KitConfirm。
  */
 @Composable
@@ -70,7 +72,8 @@ internal fun WorkspaceSection(model: ChatModel, group: String, onMapping: (() ->
     var resetting by remember { mutableStateOf<MappedAgent?>(null) }
     var manual by remember(group) { mutableStateOf<WsManual?>(null) }
     LaunchedEffect(group, visible, tick, WorkspaceVersion.n) {
-        while (visible) {
+        if (!visible) return@LaunchedEffect
+        val load: suspend () -> Unit = {
             try {
                 val w = api.chat(group)
                 ws = w
@@ -81,7 +84,11 @@ internal fun WorkspaceSection(model: ChatModel, group: String, onMapping: (() ->
             } catch (e: Exception) {
                 error = e.message ?: Workspace.READ_FAIL
             }
-            delay(REFRESH_MS)
+        }
+        launch { PushBus.on({ it is ServerFrame.WorkspaceUpdate && PushFrames.workspaceHit(ws?.mapping, it.conn) }, load) }
+        while (true) {
+            load()
+            delay(PushFrames.WORKSPACE_FALLBACK_MS)
         }
     }
     LaunchedEffect(Unit) { CtxGrants.ensure(context) }

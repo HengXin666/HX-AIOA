@@ -162,6 +162,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
 
     override fun onStatus(online: Boolean) {
         this.online = online
+        PushBus.status(online)
         if (online) metrics.onOnline()
         if (online) terms.onOnline() else terms.onOffline()
         if (online) github.probeIfOff()
@@ -171,6 +172,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     }
 
     override fun onFrame(frame: ServerFrame) {
+        PushBus.emit(frame)
         views.onFrame(frame)
         if (metrics.onFrame(frame) || spaces.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)

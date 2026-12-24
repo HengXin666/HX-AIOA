@@ -24,6 +24,8 @@ import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.ui.PushBus
 import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
 import com.hengxin.aioa.ui.cloudagent.CaAccount
 import com.hengxin.aioa.ui.cloudagent.CaEvent
@@ -38,7 +40,6 @@ import com.hengxin.hxui.KitError
 import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.KitOverlay
 import com.hengxin.hxui.KitOverlayKind
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
@@ -46,21 +47,27 @@ import kotlinx.coroutines.launch
 private val SHEET_H = 620.dp
 private const val EVENT_BUFFER = 64
 
-/** 自己发的 @ 的投递状态 (#661, 切点 agent.mention.status): 消息在屏上时问; 有等它来取的隔一会儿再问, 问满就停。 */
+/** 自己发的 @ 的投递状态 (#661, 切点 agent.mention.status): 消息在屏上时取一次, 之后跟服务端推的 mention_status 帧 (#1169, 同 Web useMentionDeliveries), 不再定时问。 */
 @Composable
 internal fun rememberDeliveries(channel: String, seq: Long): List<MentionDelivery> {
     val ctx = LocalContext.current.applicationContext
-    val items by produceState(emptyList<MentionDelivery>(), channel, seq) {
+    val items by produceState<List<MentionDelivery>?>(null, channel, seq) {
         val api = CtxApi(ctx)
-        var asked = 0
-        while (true) {
-            val r = api.mentionStatus(channel, seq).getOrNull() ?: break
-            value = r
-            if (!MentionDeliveries.again(r, ++asked)) break
-            delay(MentionDeliveries.POLL_MS)
+        val pushed = HashMap<String, MentionDelivery>()
+        suspend fun ask() {
+            api.mentionStatus(channel, seq).onSuccess { value = MentionDeliveries.merge(it, pushed) }.onFailure { if (value == null) value = emptyList() }
+        }
+        launch { ask() }
+        launch { PushBus.onReconnect { if (MentionDeliveries.onReconnect(value)) ask() } }
+        PushBus.frames.collect { f ->
+            if (f !is ServerFrame.MentionStatus || f.channel != channel) return@collect
+            if (f.seq == seq) pushed[f.item.id] = f.item
+            val r = MentionDeliveries.onPush(value, seq, f.seq, f.item)
+            value = r.items
+            if (r.refetch) launch { ask() }
         }
     }
-    return items
+    return items.orEmpty()
 }
 
 /** 气泡下面的投递状态行; 点一颗开临时对话。 */
