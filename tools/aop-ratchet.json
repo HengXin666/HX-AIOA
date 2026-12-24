@@ -614,7 +614,12 @@
     "server/src/ctx/trigger-fire.ts": "agent.trigger.fire",
     "server/src/ctx/plugin-actions.ts": "plugin.action.run",
     "server/src/hxoa/provision.ts": "agent.workspace.provision",
-    "server/src/gh/provision.ts": "agent.workspace.provision"
+    "server/src/gh/provision.ts": "agent.workspace.provision",
+    "protocol/src/v1/turn-receipt.ts": "receipt.stats.read",
+    "server/src/ctx/receipt.ts": "agent.turn.receipt",
+    "server/src/ctx/receipt-stats.ts": "receipt.stats.read",
+    "client/web/src/ui/cloudagent/ReceiptStats.tsx": "写死: 只把 GET /receipts/stats 的结果排成表, 口径与能看哪些群都在服务端切点 receipt.stats.read; 打开与回前台读一次, 不设定时器",
+    "cli/src/ctx-receipts.mjs": "写死: #1209 只读观测命令, 取一次 /ctx/receipts/stats 排成行, 口径在服务端切点 receipt.stats.read, 不做决策不改状态"
   },
   "raise": {
     "路由常量": {
