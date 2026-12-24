@@ -16,6 +16,15 @@ export function feedIsRelease(it: Pick<FeedItem, "title" | "url" | "form" | "bod
   return VERSION.test(it.title) && RELEASE_WORD.test(it.title);
 }
 
+// 指令更新 (#18843 主人: "早先就说了不要展示指令更新的东西"): 服务端以 "指令更新" 身份 (server/src/agent-sync.ts NOTICE_SOURCE) 发进群的
+// 专属指令已更新 / 已更新到专属指令 / 大版本提醒; 版本是哈希, 不长得像版本号, feedIsRelease 认不出, 按来源 id 认
+export const FEED_NOTICE_SOURCES: readonly string[] = ["system:guide"];
+
+/** 切点 feed.item.admit 的 core: 系统通知来源 (指令更新) 的消息不是推送, 不进信息流; 群聊里照常显示。 */
+export function feedIsNotice(sourceId: string | undefined): boolean {
+  return !!sourceId && FEED_NOTICE_SOURCES.includes(sourceId);
+}
+
 const DAY_MS = 86_400_000;
 /** 价格讲解至少看近半年 (主人: "至少给我近半年的趋势")。 */
 export const FEED_TREND_DAYS = 180;

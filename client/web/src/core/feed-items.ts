@@ -1,4 +1,4 @@
-import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, feedIsArticle, feedIsRelease, feedMergeSeries, feedReadingMinutes, type FeedAttention, type FeedCover, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, feedIsArticle, feedIsNotice, feedIsRelease, feedMergeSeries, feedReadingMinutes, type FeedAttention, type FeedCover, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -125,11 +125,11 @@ export const isFeedTalk = (m: Message): boolean => !(m.kind === "event" && m.dat
 /** 换了 id 再推的同一条 (#853 "还会出现重复"): 同站同标题算一条。 */
 const sameKey = (e: Pick<FeedEntry, "title" | "site" | "source">): string => `${e.site || e.source}\n${e.title.replace(/\s+/g, "").toLowerCase()}`;
 
-// 群里所有条目, 新的在前; 同 key (或同站同标题) 只留最新一次推送; 版本更新不进流 (feedIsRelease);
+// 群里所有条目, 新的在前; 同 key (或同站同标题) 只留最新一次推送; 版本更新 (feedIsRelease) 与指令更新 (feedIsNotice, #18843) 不进流;
 // 走势把同一条目历次推送的点接起来 (feedMergeSeries, #853 "至少给我近半年的趋势"), 推送方每次只给两个点也能看到长走势
 export function feedEntries(messages: Message[]): FeedEntry[] {
   const all = [...messages]
-    .filter((m) => !m.deleted && !isFeedTalk(m))
+    .filter((m) => !m.deleted && !isFeedTalk(m) && !feedIsNotice(m.source.id))
     .sort((a, b) => b.seq - a.seq)
     .flatMap(entriesOf);
   const history = new Map<string, FeedSeries[]>();

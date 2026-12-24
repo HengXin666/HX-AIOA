@@ -1,6 +1,6 @@
 package com.hengxin.aioa.proto
 
-// 信息流成流前的整理 (#853): 版本更新不进流, 同一条的历次走势按时刻并成一条长走势, 同题只留最新一次
+// 信息流成流前的整理 (#853): 版本更新与指令更新 (#18843) 不进流, 同一条的历次走势按时刻并成一条长走势, 同题只留最新一次
 object FeedStream {
     private const val MAX_POINTS = 240
     private const val DAY_MS = 86_400_000L
@@ -11,6 +11,12 @@ object FeedStream {
     private val RELEASE_WORDS = Regex("(?i)发布|发版|更新|升级|新版|版本|上线|release|changelog|update")
     private val SELF_UPDATE = Regex("^\\s*(已更新到|已升级到|更新到|升级到|版本更新)")
     private val TITLE_NOISE = Regex("[\\s\\p{P}\\p{S}]+")
+
+    // 指令更新 (#18843): 服务端以 "指令更新" 身份发的系统通知, 来源 id 固定, 同 protocol feed-flow.ts FEED_NOTICE_SOURCES
+    private val NOTICE_SOURCES = setOf("system:guide")
+
+    /** 系统通知来源 (指令更新) 的消息不进信息流 (同 Web feedIsNotice); 群聊里照常显示。 */
+    fun isNotice(sourceId: String?): Boolean = sourceId != null && sourceId in NOTICE_SOURCES
 
     /** 版本更新: "已更新到 x", 或标题里既有版本号又说发布 / 更新。 */
     fun isRelease(title: String): Boolean =

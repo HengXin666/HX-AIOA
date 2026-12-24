@@ -19,6 +19,13 @@ class FeedStreamTest {
         assertFalse(FeedStream.isRelease("Claude 4.5 降价"))
     }
 
+    @Test fun 指令更新按来源不进流() {
+        assertTrue(FeedStream.isNotice("system:guide"))
+        assertFalse(FeedStream.isNotice(null))
+        assertFalse(FeedStream.isNotice("system:gh"))
+        assertFalse(FeedStream.isNotice("agent:k1"))
+    }
+
     @Test fun 两次推送的走势并成长走势() {
         val old = FeedSeries(listOf(1000.0, 990.0), from = 0L, to = 90 * day, currency = "CNY")
         val now = FeedSeries(listOf(980.0, 960.0), from = 150 * day, to = 180 * day, currency = "CNY", label = "到手价")

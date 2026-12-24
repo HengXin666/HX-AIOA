@@ -32,10 +32,10 @@ fun feedOf(m: ServerFrame.Msg, tags: List<FeedTag> = DEFAULT_TAGS): List<FeedIte
 }
 
 /**
- * 群里所有条目, 新的在前 (#853): 版本更新 (短讯) 不进流; 同 key 或同标题只留最新一次; 同 key 历次推送的走势按时刻并成一条长走势。
+ * 群里所有条目, 新的在前 (#853): 版本更新 (短讯) 与指令更新 (系统通知, #18843) 不进流; 同 key 或同标题只留最新一次; 同 key 历次推送的走势按时刻并成一条长走势。
  */
 fun feedItems(messages: List<ServerFrame.Msg>, tags: List<FeedTag> = DEFAULT_TAGS): List<FeedItem> {
-    val all = messages.sortedByDescending { it.seq }.flatMap { feedOf(it, tags) }.filterNot { !it.isArticle && FeedStream.isRelease(it.title) }
+    val all = messages.filterNot { FeedStream.isNotice(it.sid) }.sortedByDescending { it.seq }.flatMap { feedOf(it, tags) }.filterNot { !it.isArticle && FeedStream.isRelease(it.title) }
     val history = all.groupBy { it.key }
     val keys = HashSet<String>()
     val titles = HashSet<String>()
