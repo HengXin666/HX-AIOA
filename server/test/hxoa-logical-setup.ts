@@ -22,7 +22,7 @@ export type FakeWs = { id: string; name: string; path: string; remotes?: unknown
 /** 两台假 hxoad (按地址分): down 的连不上; 建连接令牌回一次密钥; withRemotes 为假时模拟老版本不返回 remotes; online 里的令牌在 state 里标在线。 */
 export function fakeHosts(spaces: Record<string, FakeWs[]>) {
   const live = new Map<string, { host: string; secret: string; ws: string; temp?: boolean }>();
-  const f = { down: new Set<string>(), stateFail: new Set<string>(), online: new Set<string>(), dirs: new Set<string>(), n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
+  const f = { down: new Set<string>(), stateFail: new Set<string>(), slow: new Set<string>(), online: new Set<string>(), dirs: new Set<string>(), n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
     const host = u.origin;
@@ -31,6 +31,8 @@ export function fakeHosts(spaces: Record<string, FakeWs[]>) {
     const k = `${init?.method ?? "GET"} ${u.pathname.replace("/v1/admin", "")}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.28.0", admin: "aioa", public_url: host });
     const ws = (spaces[host] ?? []).map((w) => ({ ...w, ...(f.withRemotes ? {} : { remotes: undefined }), workers: true, exec: true, git: true, online: 0, tokens: [...live].filter(([, v]) => v.host === host && v.ws === w.id).map(([id, v]) => ({ id, label: "x", online: f.online.has(id), ops: 0, ...(v.temp ? { temp: true } : {}) })) }));
+    // #1260: 大仓 worker 多时 hxoad 的 state 要十几秒; 这里慢 80 ms, 单测把等待改成 20 ms
+    if (k === "GET /state" && f.slow.has(host)) await new Promise((ok) => setTimeout(ok, 80));
     if (k === "GET /state" && f.stateFail.has(host)) return Response.json({ ok: false, error: "忙" }, { status: 500 });
     if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.28.0", public_url: host, workspaces: ws });
     const mint = /^POST \/workspaces\/(\w+)\/tokens$/.exec(k);
