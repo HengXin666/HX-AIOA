@@ -2,6 +2,7 @@ import { API_V1 } from "./constants";
 import { THEME_SERIES } from "./theme.gen";
 import { checkViewFetch, type ViewFetch } from "./plugin-view-fetch";
 import { checkFlowNode, type ViewFlowNode } from "./plugin-view-flow";
+import { checkBarsNode, type ViewBarsNode } from "./plugin-view-bars";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -118,14 +119,16 @@ export type ViewNode =
   // 1.5 (#942): 格子 (集数, 章节, 签到日), 一格一个短标签; 形状见下面 1.5 一节
   | { t: "grid"; items: ViewGridCell[]; title?: string; note?: string; empty?: string }
   // 1.7 (#1104): 依赖流, 列表轨道与关系图; 形状见 plugin-view-flow.ts
-  | ViewFlowNode;
+  | ViewFlowNode
+  // 1.9 (#1259): 柱状图, 单系列高亮一格, 多系列堆叠; 形状见 plugin-view-bars.ts
+  | ViewBarsNode;
 /** 自动提交的表单里打字的字段停顿多久才提交; 两端同值 (安卓 PluginViewForm.kt 的 AUTO_DEBOUNCE_MS)。 */
 export const VIEW_AUTO_DEBOUNCE_MS = 400;
 /** 打字的字段: 自动提交时防抖, 别的字段 (选择, 开关, 数字) 改了立刻提交。 */
 export const VIEW_TYPED_FIELDS: readonly string[] = ["text", "textarea"];
 export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow", "bars"];
 
 // ---- 1.3 (#612): 一个干活的 Agent (或任何一条工作线) 一眼看全; 通用节点, 不点名哪个插件 ----
 // 状态词两端同一张表: 在做 (在跑或刚有操作) / 等待 (一阵没动) / 空闲 (很久没动) / 已结束 (计划做完)
@@ -430,6 +433,8 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       return list(c, `${at}.items`, n.items, (x, here) => gridCell(c, here, x));
     case "flow":
       return checkFlowNode({ text, tone, fail: (a, m) => fail(c, a, m), action: (a, v) => action(c, a, v), count: (k) => void (c.n += k) }, at, n, MAX_VIEW_LIST);
+    case "bars":
+      return checkBarsNode({ text, tone, fail: (a, m) => fail(c, a, m), count: (k) => void (c.n += k) }, at, n);
   }
 }
 

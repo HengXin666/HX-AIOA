@@ -1966,6 +1966,157 @@
               },
               {
                 "t": "section",
+                "title": "KitBars",
+                "nodes": [
+                  {
+                    "t": "bars",
+                    "labels": [
+                      "12-11",
+                      "12-12",
+                      "12-13",
+                      "12-14",
+                      "12-15",
+                      "12-16",
+                      "12-17",
+                      "12-18",
+                      "12-19",
+                      "12-20",
+                      "12-21",
+                      "12-22",
+                      "12-23",
+                      "12-24"
+                    ],
+                    "series": [
+                      {
+                        "label": "提交",
+                        "values": [
+                          3,
+                          5,
+                          0,
+                          8,
+                          12,
+                          6,
+                          4,
+                          0,
+                          14,
+                          7,
+                          11,
+                          5,
+                          13,
+                          6
+                        ]
+                      }
+                    ],
+                    "title": "提交",
+                    "value": "94 次",
+                    "avg": 6.7,
+                    "note": "最多 12-19 · 14 次"
+                  },
+                  {
+                    "t": "bars",
+                    "labels": [
+                      "12-11",
+                      "12-12",
+                      "12-13",
+                      "12-14",
+                      "12-15",
+                      "12-16",
+                      "12-17",
+                      "12-18",
+                      "12-19",
+                      "12-20",
+                      "12-21",
+                      "12-22",
+                      "12-23",
+                      "12-24"
+                    ],
+                    "series": [
+                      {
+                        "label": "合入",
+                        "values": [
+                          1,
+                          0,
+                          0,
+                          2,
+                          1,
+                          0,
+                          1,
+                          0,
+                          3,
+                          1,
+                          2,
+                          0,
+                          2,
+                          1
+                        ],
+                        "tone": "success"
+                      },
+                      {
+                        "label": "新开",
+                        "values": [
+                          1,
+                          1,
+                          0,
+                          1,
+                          2,
+                          1,
+                          0,
+                          0,
+                          2,
+                          1,
+                          1,
+                          1,
+                          2,
+                          0
+                        ],
+                        "tone": "primary"
+                      },
+                      {
+                        "label": "关闭",
+                        "values": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0
+                        ],
+                        "tone": "danger"
+                      }
+                    ],
+                    "title": "PR",
+                    "value": "14 合入"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "柱状图 (#1259): 每天 / 每周的次数; 一个系列时高亮一格 (默认最后一格, 如今天) 别的变淡, 可带均值虚线; 多个系列 (至多 4 个) 堆叠带图例; 图上一行标题与合计, 图下一行说明; 横轴只标头, 中, 尾"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "用 stats 一排数字或 table 冒充走势; 页面自己拼 svg / recharts / Canvas 画柱; 用柱状图画比例 (用 progress)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"bars\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitFlow",
                 "nodes": [
                   {
@@ -2624,7 +2775,7 @@
                 ]
               }
             ],
-            "badge": "48"
+            "badge": "49"
           },
           {
             "id": "slots",
@@ -2698,7 +2849,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars",
                         "tone": "muted",
                         "size": "s"
                       }
@@ -2742,7 +2893,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars",
                         "tone": "muted",
                         "size": "s"
                       }

@@ -118,7 +118,7 @@ export class GithubService {
    * 定时同步 (#200): 只同步启用了且有令牌的账号, 一次最多 MAX_ACCOUNTS_PER_RUN 个, 子请求额度平分;
    * 只有一个账号时与 #200 前完全一样。没有可同步的账号返回 null (不读写任何账号的数据)。
    */
-  async sync(users: string[]): Promise<GithubSyncResult | null> {
+  async sync(users: string[], onSynced?: (uid: string) => void): Promise<GithubSyncResult | null> {
     const list = (await this.withToken(users)).slice(0, MAX_ACCOUNTS_PER_RUN);
     if (!list.length) return null;
     const share = Math.floor(SYNC_SHARE / list.length);
@@ -128,6 +128,7 @@ export class GithubService {
     for (const a of list) {
       const r = await a.sync(share).catch((e: unknown) => ({ ok: false, repos: 0, error: e instanceof Error ? e.message : String(e) }) as GithubSyncResult);
       if (!r) continue;
+      onSynced?.(a.uid);
       out.repos += r.repos;
       if (!r.ok) out.ok = false;
       if (r.error) errors.push(list.length > 1 ? `${a.uid}: ${r.error}` : r.error);
