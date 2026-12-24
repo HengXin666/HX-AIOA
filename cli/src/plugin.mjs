@@ -1,6 +1,7 @@
 // 插件通用动作 (#1170): ls 列出所属账号启用的插件动作, run 执行一条; 动作由插件清单 actions 声明, 命令行不点名任何插件
 import { ApiError, call, enc } from "./http.mjs";
-import { PATH_PLUGIN_ACTIONS } from "./proto.mjs";
+import { ctxProfile } from "./ctx.mjs";
+import { PATH_CTX_PLUGIN_ACTIONS, PATH_PLUGIN_ACTIONS } from "./proto.mjs";
 
 const USAGE = "用法: hxaioa plugin ls [--json] | hxaioa plugin run <插件> <动作> [--json '{...}'|-]";
 
@@ -45,13 +46,21 @@ function argsOf(raw, stdin) {
 }
 
 // --json 在全局是开关: run 的入参是 --json 后面那个位置参数 (不写 --json 直接跟在动作后面也行)
-export async function plugin(cfg, v, [sub, name, action, raw], out, stdin) {
+// 没有群 key 只登录了外接令牌 (hxaioa ctx login) 时走令牌的同一套口: 按颁发人账号算启用, 只列与执行只读动作
+export function target(cfg, v) {
+  if (cfg.key) return { cfg, base: PATH_PLUGIN_ACTIONS };
+  const p = ctxProfile(v);
+  return p.server && p.key ? { cfg: { server: p.server, key: p.key }, base: PATH_CTX_PLUGIN_ACTIONS } : { cfg, base: PATH_PLUGIN_ACTIONS };
+}
+
+export async function plugin(cfg0, v, [sub, name, action, raw], out, stdin) {
+  const { cfg, base } = target(cfg0, v);
   if (sub === "ls") {
-    const r = await call(cfg, "GET", PATH_PLUGIN_ACTIONS);
+    const r = await call(cfg, "GET", base);
     return out(v.json ? r : actionsText(r.actions ?? []));
   }
   if (sub !== "run" || !name || !action) throw new ApiError(0, USAGE);
-  const id = name.includes(".") ? name : resolvePlugin((await call(cfg, "GET", PATH_PLUGIN_ACTIONS)).actions ?? [], name);
-  const r = await call(cfg, "POST", `${PATH_PLUGIN_ACTIONS}/${enc(id)}/${enc(action)}`, argsOf(raw, stdin));
+  const id = name.includes(".") ? name : resolvePlugin((await call(cfg, "GET", base)).actions ?? [], name);
+  const r = await call(cfg, "POST", `${base}/${enc(id)}/${enc(action)}`, argsOf(raw, stdin));
   out(r && typeof r === "object" && typeof r.text === "string" ? r.text : r);
 }

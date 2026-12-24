@@ -43,7 +43,7 @@ export class PluginKernel {
   constructor(
     private readonly store: AllowStore,
     private readonly seed?: () => { rows: AllowRow[]; uid: string },
-    private readonly builtins?: () => boolean,
+    private readonly builtins?: (rows: AllowRow[]) => boolean,
   ) {}
 
   private load(): void {
@@ -61,7 +61,7 @@ export class PluginKernel {
       }
       this.store.markSeeded();
     }
-    if (this.builtins?.()) rows = this.store.allows();
+    if (this.builtins?.(rows)) rows = this.store.allows();
     for (const row of rows) this.register(row);
     for (const e of this.store.enables()) if (this.allow.has(e.id)) this.setOf(e.uid).add(e.id);
     for (const c of this.store.choices()) this.choicesOf(c.uid).set(c.point, c.plugin);

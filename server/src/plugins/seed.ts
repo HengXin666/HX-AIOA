@@ -2,7 +2,7 @@ import { TODO_PLUGIN, type PluginManifest } from "@hx-aioa/protocol";
 import { TrustStore } from "./trust-store";
 import { ShareStore } from "./share-store";
 import { AllowStore, type AllowRow } from "./allow-store";
-import { SEED_BY, seedBuiltins } from "./builtins";
+import { SEED_BY, refreshBuiltins, seedBuiltins } from "./builtins";
 import { PluginKernel } from "./kernel";
 import { PDataStore, type PDataAt } from "./pdata";
 import { PluginSettings } from "./settings";
@@ -46,7 +46,7 @@ function hasTodos(sql: SqlStorage): boolean {
 export function pluginParts(sql: SqlStorage, ownerId: () => string): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
-  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), () => seedBuiltins(allow, ownerId(), Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql) }));
+  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => seedBuiltins(allow, ownerId(), Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql) }) || refreshBuiltins(allow, rows));
   return { plugins, kernel, pdata: new PDataStore(sql, pdataAts()), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
 }
 
