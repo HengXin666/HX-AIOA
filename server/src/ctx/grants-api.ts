@@ -63,12 +63,12 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
 import { sayConnect, tidy } from "../prompts/connect";
 import { checkTarget, issuerSeesScope, scopeText } from "./access";
-import { grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, resetBridge } from "./grant-points";
+import { grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, deliverFail, resetBridge } from "./grant-points";
 import type { GrantReq } from "./store";
 import { handoffForPrompt } from "./register";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
 import { CTX_RELEASE_ROUTES } from "./topic-release";
-import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -245,7 +245,7 @@ async function deliver(c: Site, g: CtxGrant, prompt: string): Promise<CtxGrant> 
     return next;
   } catch (e) {
     await revokeGrant(c.core, g, "revoke").catch(() => undefined);
-    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+    throw deliverFail(e);
   }
 }
 
@@ -268,7 +268,7 @@ async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: 
   try {
     at = await deliverConnect(c.core, { uid: g.uid, name: g.name, target, prompt: await deliverText(c, g, minted.secret, "reset"), grant: g });
   } catch (e) {
-    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+    throw deliverFail(e);
   }
   const next: CtxGrant = { ...g, target: { ...target, ...at }, delivered: now };
   c.core.ctx.store.rekey(next, minted.hash);

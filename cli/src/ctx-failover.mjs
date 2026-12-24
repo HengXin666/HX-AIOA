@@ -17,15 +17,17 @@ const PATH_AGENTS_QUOTA = `${PATH_CTX}/agents?quota=1`;
 // 来源 protocol/src/v1/agent-quota.ts QUOTA_ERROR_RE
 const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
 const STATUS_CONFLICT = 409;
+// 来源 protocol/src/v1/agent-quota.ts QUOTA_STATUSES (#1158): 402 额度用完, 429 限流, 服务端原样带回
+const STATUS_QUOTA = [402, 429];
 const STATUS_BAD_GATEWAY = 502;
 
 const idOf = (a) => `${a.gateway}/${a.agentId}`;
 const nameOf = (a) => a.name ?? idOf(a);
 
-/** 失败原因: 409 或像额度用完是 quota, 502, 连不上 / 超时是 network; 其余 (参数错, 没权限) 不归类, 原样报。 */
+/** 失败原因: 409 / 402 / 429 或像额度用完是 quota (不原样重试, 直接换), 502, 连不上 / 超时是 network; 其余 (参数错, 没权限) 不归类, 原样报。 */
 export function failCause(e) {
   if (!(e instanceof ApiError)) return undefined;
-  if (e.status === STATUS_CONFLICT || (e.status >= 400 && QUOTA_RE.test(e.message))) return "quota";
+  if (e.status === STATUS_CONFLICT || STATUS_QUOTA.includes(e.status) || (e.status >= 400 && QUOTA_RE.test(e.message))) return "quota";
   if (e.status === STATUS_BAD_GATEWAY) return "502";
   if (e.status === 0 && e.data?.network) return "network";
   return undefined;
@@ -34,7 +36,7 @@ export function failCause(e) {
 // 来源 protocol/src/v1/agent-quota.ts quotaPick: 剩得最多的 (>0), 一样多取靠前的
 export const quotaPick = (list) => list.filter((c) => c.left > 0).reduce((best, c) => (!best || c.left > best.left ? c : best), undefined);
 
-/** agent.dispatch.fail 的 core: 网络 / 502 先原样重试一次; 其余或重试过了换同组剩得最多的; 没有就放弃。 */
+/** agent.dispatch.fail 的 core: 网络 / 502 先原样重试一次; 无额度与其余或重试过了换候选里剩得最多的; 没有就放弃。 */
 export const failCore = async ({ cause, attempt, candidates }) => {
   if ((cause === "network" || cause === "502") && attempt <= SAME_RETRIES) return { retry: true };
   const to = quotaPick(candidates);
@@ -49,13 +51,13 @@ export function runFailPoint(input, core = failCore) {
   return chain(input);
 }
 
-/** 候选: 与第一次选的 Agent 同组, 不忙, 没试过, 读得出剩余额度的。 */
+/** 候选: 不忙, 没试过, 读得出剩余额度 (>0) 的; 先给与第一次选的 Agent 同组的, 同组没有再给别组的 (#1158, 模型都一样, 不因同组没人就卡住)。 */
 export function candidatesOf(list, origin, tried) {
   const o = list.find((a) => idOf(a) === idOf(origin)) ?? origin;
   const group = o.groupId ?? o.group;
-  return list
-    .filter((a) => (a.groupId ?? a.group) === group && group !== undefined && !a.busy && !tried.has(idOf(a)) && typeof a.quotaLeft === "number")
-    .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft }));
+  const free = list.filter((a) => !a.busy && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft > 0);
+  const same = free.filter((a) => group !== undefined && (a.groupId ?? a.group) === group);
+  return (same.length ? same : free).map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft }));
 }
 
 /**
@@ -118,7 +120,7 @@ export async function dispatchWithFailover(p, origin, { send, confirm = 0, log =
       log(`${nameOf(agent)} ${CAUSES[cause]}, 原样重试第 ${attempt} 次`);
       continue;
     }
-    if (out.skip || !out.to) throw new ApiError(0, `派活卡住: ${nameOf(agent)} ${CAUSES[cause]}, 同组没有空闲且有额度的可换\n${trail.join("\n")}`);
+    if (out.skip || !out.to) throw new ApiError(0, `派活卡住: ${nameOf(agent)} ${CAUSES[cause]}, 没有空闲且有额度的可换\n${trail.join("\n")}`);
     const next = all.find((a) => idOf(a) === out.to);
     if (!next) throw new ApiError(0, `派活卡住: 切点给的 ${out.to} 不在可调度列表里\n${trail.join("\n")}`);
     tried.add(out.to);

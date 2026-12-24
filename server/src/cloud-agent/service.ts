@@ -31,6 +31,7 @@ import {
   CLOUD_AGENT_RUN_LIMIT,
   CLOUD_AGENT_RUN_TIMEOUT_MS,
   CLOUD_AGENT_RUN_WINDOW_MS,
+  QUOTA_STATUSES,
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -72,7 +73,8 @@ export type MessageScope = { accountId?: string; projectId?: string };
 const ID_BYTES = 4;
 const GROUP_BYTES = 3;
 const PREFIX = "/api/v1";
-const PASS = [400, 401, 403, 404, 409, 429];
+// 402 额度用完原样带回 (#1158), 不再记成 502 让调度方白重试一次
+const PASS = [400, 401, 403, 404, 409, ...QUOTA_STATUSES];
 const ERR_MAX = 200;
 const NO_GATEWAY = "没有这条云 Agent 接入";
 const HOOK_ROTATE_MS = 24 * 60 * 60_000;

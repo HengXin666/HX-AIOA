@@ -1,7 +1,7 @@
 // 全局消息流 (#1033 片1): 外接令牌一条连接收它可读范围内所有群的新消息, 不再逐群起进程或轮询
 // 游标 = 全局消息 seq (单调), 只在客户端存; 批的 cursor 是这次扫到的最后一条 (过滤掉的也算扫过), 下次从它之后续传, 不重不漏
 // 积压超过 CTX_STREAM_SCAN 条只补最近的, gap 写明跳过的游标段; 过滤在服务端执行 (切点 ctx.stream.subscribe / ctx.stream.match)
-import { quotaErrorLike } from "./agent-quota";
+import { QUOTA_STATUSES, quotaErrorLike } from "./agent-quota";
 import { API_V1 } from "./constants";
 import type { CtxMsgKind } from "./ctx";
 
@@ -179,10 +179,10 @@ export function ctxOpText(o: Omit<CtxOpState, "text">): string {
 
 const STATUS_AUTH = [401];
 const STATUS_GONE = [404, 410];
-const STATUS_QUOTA = [409, 429];
+const STATUS_QUOTA = [409, ...QUOTA_STATUSES];
 const STATUS_FORBIDDEN = 403;
 const STATUS_SERVER = 500;
-/** 失败原因分类 (服务端发 op_state failed 时写 reason): 换过 IP 仍 403 是 ip, 409 / 429 或像额度的报错是 no_quota, 401 auth, 404 / 410 gone, 5xx (含连不上, 超时) network, 其余 send_fail。 */
+/** 失败原因分类 (服务端发 op_state failed 时写 reason): 换过 IP 仍 403 是 ip, 409 / 402 / 429 或像额度的报错是 no_quota, 401 auth, 404 / 410 gone, 5xx (含连不上, 超时) network, 其余 send_fail。 */
 export function ctxOpReasonOf(x: { status?: number; message: string; rotated?: number }): CtxOpReason {
   const s = x.status ?? 0;
   if (s === STATUS_FORBIDDEN && x.rotated) return "ip";
