@@ -18,7 +18,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-private const val GET = "GET"
 // 一分钟内再进 GitHub 页不重复请求
 private const val STALE_MS = 60_000L
 private const val CACHE_REPOS = "gh-repos"
@@ -38,8 +37,6 @@ private const val EVENT_DEBOUNCE_MS = 1500L
 // 服务端定时同步每 30 分钟一次, CI 显示运行中超过这么久就主动让它同步一次
 private const val CI_STALE_MS = 3 * 60_000L
 // 总览卡的动态取自最近活跃的几个仓库
-private const val RECENT_REPOS = 3
-const val GITHUB_RECENT_SHOWN = 3
 private const val PREFS = "github"
 private const val KEY_OFF = "plugin_off"
 private const val HTTP_NOT_FOUND = 404
@@ -101,8 +98,6 @@ class GithubState(private val context: Context, private val scope: CoroutineScop
     /** 服务端是否已经从 GitHub 回填过。 */
     var synced by mutableStateOf(true)
         private set
-    var recent by mutableStateOf<List<GhActivity>>(emptyList())
-        private set
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     /** 本账号启用了 GitHub 插件 (#200 起按账号独享, 数据是自己的); 没启用时服务端接口 404, 各处入口隐藏。记在本地, 下次打开先按上次的显示。 */
     var enabled by mutableStateOf(!prefs.getBoolean(KEY_OFF, false))
@@ -122,40 +117,34 @@ class GithubState(private val context: Context, private val scope: CoroutineScop
 
     val openPrs: Int get() = repos.sumOf { it.openPrs }
     val openIssues: Int get() = repos.sumOf { it.openIssues }
-    val ciFailures: Int get() = repos.count { it.ci?.status == CiStatus.FAILURE }
-    val latestCi: GhCi? get() = repos.mapNotNull { it.ci }.maxByOrNull { it.at }
 
     private var lastRefresh = 0L
 
     /** 进页面时用: 刚刷过就不再请求, 返回上一页不会重新加载。 */
-    fun refreshIfStale(withRecent: Boolean = false) {
+    fun refreshIfStale() {
         if (System.currentTimeMillis() - lastRefresh < STALE_MS) return
-        refresh(withRecent)
+        refresh()
     }
 
-    fun refresh(withRecent: Boolean = false) {
+    fun refresh() {
         lastRefresh = System.currentTimeMillis()
         refreshing = true
         io {
             // 先显示上次的列表, 服务端有变化再替换
-            var latest: List<GhRepo>? = null
             val err = ApiCache.get(context, CACHE_REPOS, listOf(Constants.GITHUB_REPOS_PATH), onCode = { code ->
                 if (code != 0) scope.launch(Dispatchers.Main) { applyEnabled(code != HTTP_NOT_FOUND) }
             }) { body, _ ->
                 val list = body.optJSONArray("repos")?.let { objects(it).map(::repo) }?.sortedByDescending { it.active } ?: return@get
-                latest = list
                 withContext(Dispatchers.Main) {
                     repos = list
                     synced = body.optBoolean("synced", true)
                     loaded = true
                 }
             }
-            val recentList = latest?.takeIf { withRecent }?.let { loadRecent(it) }
             withContext(Dispatchers.Main) {
                 refreshing = false
                 loaded = true
                 error = err
-                recentList?.let { recent = it }
                 syncIfCiStale()
             }
         }
@@ -184,7 +173,7 @@ class GithubState(private val context: Context, private val scope: CoroutineScop
             withContext(Dispatchers.Main) {
                 syncing = false
                 if (fail != null) onError(fail) else {
-                    refresh(withRecent = true)
+                    refresh()
                     openRepo?.let { loadDetail(it) }
                 }
             }
@@ -211,7 +200,7 @@ class GithubState(private val context: Context, private val scope: CoroutineScop
     /** 收到 hengxin666.github 的 plugin_update: 停用或撤销就隐藏, 否则重新拉一次 (成功即显示)。只在主线程调用。 */
     fun onPlugin(change: String) {
         if (change in PLUGIN_OFF) return applyEnabled(false)
-        refresh(withRecent = true)
+        refresh()
     }
 
     /** 上次是停用状态时, 连上服务端问一次: 别的设备可能已经重新启用。 */
@@ -236,7 +225,7 @@ class GithubState(private val context: Context, private val scope: CoroutineScop
         eventJob?.cancel()
         eventJob = scope.launch {
             delay(EVENT_DEBOUNCE_MS)
-            refresh(withRecent = true)
+            refresh()
             openRepo?.let { loadDetail(it) }
         }
     }
@@ -244,14 +233,6 @@ class GithubState(private val context: Context, private val scope: CoroutineScop
     private fun isGithub(s: SourceRef): Boolean =
         s.type == Constants.SOURCE_GITHUB || s.id == Constants.SOURCE_GITHUB || s.icon == Constants.SOURCE_GITHUB
 
-    private fun loadRecent(list: List<GhRepo>): List<GhActivity> {
-        val found = list.take(RECENT_REPOS).mapNotNull { r ->
-            val (owner, name) = r.repo.split('/', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-            Api.call(context, GET, listOf(Constants.GITHUB_REPOS_PATH, owner, name)).body?.let { detail(it, r.repo) }
-        }
-        scope.launch(Dispatchers.Main) { found.forEach { details[it.repo.repo] = it } }
-        return found.flatMap { it.timeline }.sortedByDescending { it.ts }.take(GITHUB_RECENT_SHOWN)
-    }
 
     private fun detail(o: JSONObject, name: String): GhDetail {
         val summary = o.optJSONObject("repo")?.let(::repo) ?: repos.firstOrNull { it.repo == name } ?: GhRepo(name, "", null, 0, 0, 0, null, null, 0)

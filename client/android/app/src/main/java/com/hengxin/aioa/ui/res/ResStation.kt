@@ -80,18 +80,16 @@ class ResActions(
     val updateHost: (String) -> Unit,
     val deleteHost: (String) -> Unit,
     val setAuto: (String, Boolean) -> Unit,
-    val addSource: () -> Unit = {},
     // 一键更新全部探针 (#488), 只给主账号
     val probeUpdate: ProbeUpdateActions? = null,
 )
 
 /**
- * 资源站推到外壳的入口 (手机总线外壳给, 平板有总览一级页, 不给就不显示): 云 Agent 整页, 总览看板 (日常 / 服务器), GitHub 里的加来源。
+ * 资源站推到外壳的入口 (手机总线外壳给, 平板有总览一级页, 不给就不显示): 云 Agent 整页, 总览看板 (日常 / 服务器)。
  */
-class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null, val addSource: () -> Unit = {})
+class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null)
 
 // GitHub 里的 Actions 额度子页 (#780, 返回回 GitHub 页)
-private const val R_GH_QUOTA = "gh#quota"
 
 private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("看板"), SPACES("空间") }
 
@@ -111,22 +109,21 @@ fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
             if (h == null) LaunchedEffect(Unit) { route = "" } else ResHostPage(chat, h, act, pins, back)
         }
         route == R_CF -> CfUsagePage(back)
-        route == R_GH_QUOTA -> GhQuotaPage(back)
         route == R_DRIVE -> Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
             PageBar(TXT_DRIVE, back)
             DrivePage(chat, Modifier.weight(1f))
         }
-        route == R_GH_PICK -> GithubPickPage(chat.github, back)
+        route == R_GH_PICK -> GithubPickPage(chat.views, back)
         route.startsWith(R_GH_REPO) -> GithubRepoPage(chat.github, chat.views, route.removePrefix(R_GH_REPO), back)
-        route == R_GH -> GithubPage(chat.github, chat.views, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }, { route = R_GH_QUOTA }) { route = ""; act.addSource() }
+        route == R_GH -> GithubPage(chat.views, back, { route = R_GH_REPO + it }) { route = R_GH_PICK }
         route.startsWith(R_SPACE) -> SpacePage(chat, route.removePrefix(R_SPACE), back)
         else -> StationRoot(chat, act, pins, nav) { route = it }
     }
 }
 
-/** 子页返回到哪: GitHub 仓库, 选仓库与额度回 GitHub 列表, 其余回站根。 */
+/** 子页返回到哪: GitHub 仓库与选仓库回 GitHub 列表, 其余回站根。 */
 internal fun parentOf(route: String): String = when {
-    route.startsWith(R_GH_REPO) || route == R_GH_PICK || route == R_GH_QUOTA -> R_GH
+    route.startsWith(R_GH_REPO) || route == R_GH_PICK -> R_GH
     else -> ""
 }
 

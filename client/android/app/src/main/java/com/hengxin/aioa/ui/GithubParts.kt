@@ -6,14 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Aioa
-import com.hengxin.hxui.Dot
-import com.hengxin.hxui.Icon
 import com.hengxin.hxui.Paragraph
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.GlassGlyph
@@ -76,27 +71,6 @@ fun WatchGithub(state: GithubState, repo: String? = null) {
     }
 }
 
-/** CI 一行: 状态点 + workflow + 相对时间。 */
-@Composable
-fun CiLine(ci: GhCi?) {
-    val c = Aioa.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Dot(ciColor(ci?.status))
-        val text = if (ci == null) "CI 未知" else metaOf(ci.workflow.ifEmpty { LABEL_CI }, ciLabel(ci.status), ago(ci.at))
-        Text(text, c.textSecondary, GH_META_SP)
-    }
-}
-
-/** 图标 + 数字的小计数。 */
-@Composable
-fun IconCount(icon: String, count: Int, label: String) {
-    val c = Aioa.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(icon, c.textSecondary, 14.dp)
-        Text("$count $label", c.textSecondary, GH_META_SP)
-    }
-}
-
 /** 列表里的一行 (布局 v2 KitRow): 玻璃图标块, 标题, 灰元信息; 右侧可给数值 / 状态 (语义色只点这两处)。放在 KitRowGroup 里, 行间不画线。 */
 @Composable
 fun GhRow(
@@ -129,15 +103,4 @@ fun repoOrigin(fork: Boolean, parent: String?): String = when {
     !fork -> "自建"
     parent.isNullOrEmpty() -> "fork"
     else -> "fork 自 $parent"
-}
-
-/** 小标题行: 左边粗体标题, 右边可放芯片或一句说明; GitHub 页各段共用。 */
-@Composable
-fun GhHead(title: String, note: String = "", trailing: @Composable () -> Unit = {}) {
-    val c = Aioa.colors
-    Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, c.text, GH_ROW_SP, Modifier.weight(1f), FontWeight.SemiBold)
-        if (note.isNotEmpty()) Text(note, c.textSecondary, GH_META_SP)
-        trailing()
-    }
 }

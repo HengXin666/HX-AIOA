@@ -30,10 +30,8 @@ enum class Tab(val label: String, val icon: String) {
     ME("我的", "user"),
 }
 
-// GitHub 叠层里的 "选择仓库" 页, 不会与 owner/repo 冲突
+// GitHub 叠层里的 "选择仓库" 页 (插件 app.page, #1361), 不会与 owner/repo 冲突
 private const val GH_PICK = "#pick"
-// GitHub 里的 Actions 额度子页 (#780)
-private const val GH_QUOTA = "#quota"
 // 手机宽度上限, 与组件库 Adaptive 的 Compact 一致
 private val COMPACT_MAX = 600.dp
 
@@ -63,7 +61,6 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
     // 从 GitHub 空状态跳来时直接进数据源页
     var meStart by rememberSaveable { mutableStateOf(SettingsPage.ROOT) }
     // 从 GitHub 页跳进 "我的" 子页时为 true; 子页返回时回到来源栏并重新叠上 GitHub 页, 而不是 "我的" 列表
-    var meFromGithub by rememberSaveable { mutableStateOf(false) }
     // GitHub 页叠在当前栏之上: null 不显示, 空串是列表, owner/repo 是详情; 返回逐级回到打开它的那一栏
     var github by rememberSaveable { mutableStateOf<String?>(null) }
     val openGithub = { github = "" }
@@ -73,7 +70,7 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
     androidx.compose.runtime.LaunchedEffect(chat.groups.focusTick) { if (chat.groups.focusTick > 0) { github = null; nav = nav.go(Tab.CHAT) } }
     BackHandler(enabled = nav.canBack) { nav = nav.back() }
     // 提醒直达 (通知, 气泡 "打开", 深链) 的跳转目标
-    NavDispatch(chat, { t -> github = null; nav = nav.go(t) }) { p -> github = null; meFromGithub = false; meStart = p; nav = nav.go(Tab.ME) }
+    NavDispatch(chat, { t -> github = null; nav = nav.go(t) }) { p -> github = null; meStart = p; nav = nav.go(Tab.ME) }
     // 当前看板进程重建后还在 (#139): 看板状态在 ViewModel 里, 进程被回收会丢, 这里存一份
     var savedBoard by rememberSaveable { mutableStateOf(chat.spaces.board) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -83,22 +80,14 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
     val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     androidx.compose.runtime.CompositionLocalProvider(LocalPageStates provides pages) {
     Box {
-        val select: (Tab) -> Unit = { t -> github = null; meStart = SettingsPage.ROOT; meFromGithub = false; nav = nav.select(t) }
+        val select: (Tab) -> Unit = { t -> github = null; meStart = SettingsPage.ROOT; nav = nav.select(t) }
         val page: @Composable () -> Unit = {
             val gh = github
             if (gh != null) KeepState("gh:$gh") {
                 if (gh == GH_PICK) {
-                    GithubPickPage(chat.github) { github = "" }
-                } else if (gh == GH_QUOTA) {
-                    com.hengxin.aioa.ui.res.GhQuotaPage { github = "" }
+                    GithubPickPage(chat.views) { github = "" }
                 } else if (gh.isEmpty()) {
-                    GithubPage(chat.github, chat.views, { github = null }, { github = it }, { github = GH_PICK }, { github = GH_QUOTA }) {
-                        github = null
-                        chat.sources.startAdd(Constants.SOURCE_GITHUB)
-                        meFromGithub = true
-                        meStart = SettingsPage.SOURCES
-                        nav = nav.go(Tab.ME)
-                    }
+                    GithubPage(chat.views, { github = null }, { github = it }) { github = GH_PICK }
                 } else GithubRepoPage(chat.github, chat.views, gh) { github = "" }
             }
             if (gh == null) {
@@ -109,14 +98,7 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
                 Tab.AGENT -> AgentPage(chat)
                 Tab.RESOURCES -> MetricsPage(chat)
                 // "我的" 的子页自己处理返回键, 逐级回到列表
-                Tab.ME -> MeHost(MeDeps(chat, settings, actions, prefs, setPrefs) { nav = nav.go(Tab.RESOURCES) }, meStart, if (meFromGithub) {
-                    {
-                        meFromGithub = false
-                        meStart = SettingsPage.ROOT
-                        nav = nav.back()
-                        github = ""
-                    }
-                } else null)
+                Tab.ME -> MeHost(MeDeps(chat, settings, actions, prefs, setPrefs) { nav = nav.go(Tab.RESOURCES) }, meStart, null)
             }
             }
             }

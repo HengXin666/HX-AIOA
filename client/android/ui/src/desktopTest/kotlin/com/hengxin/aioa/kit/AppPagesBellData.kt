@@ -15,9 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.*
+import com.hengxin.aioa.ui.pview.PvJson
 
-// 铃铛数据道 (#574) 的复刻, 同 App DataLane: 最上面 Bot 看板 (#1146, 画的是 App 同一个 BotBoardView), 未处理告警紧凑行 (有才出, 多于 2 条折叠) + 总览: 设备卡 + GitHub 热力与概况 + CF 额度环
-private const val META_SP = 12
+// 铃铛数据道 (#574) 的复刻, 同 App DataLane: 最上面 Bot 看板 (#1146, 画的是 App 同一个 BotBoardView), 未处理告警紧凑行 (有才出, 多于 2 条折叠) + 总览: 设备卡 + GitHub 今天 (插件卡) + CF 额度环
 private const val ALERTS_SHOWN = 2
 
 private class AlertShot(val title: String, val sub: String, val caption: String, val tone: KitTone)
@@ -67,15 +67,6 @@ internal fun BellDataProjectEmpty() = Column(verticalArrangement = Arrangement.s
 internal fun bellDataBadge(quiet: Boolean): String? = if (quiet) null else "1"
 
 @Composable
-private fun IconCountShot(icon: String, text: String) {
-    val c = Aioa.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(icon, c.textSecondary, 14.dp)
-        Text(text, c.textSecondary, META_SP)
-    }
-}
-
-@Composable
 internal fun BellDataLane(quiet: Boolean) {
     val c = Aioa.colors
     val p = chartPalette()
@@ -93,34 +84,8 @@ internal fun BellDataLane(quiet: Boolean) {
                 DeviceTileShot("vps-1", "41°C", if (quiet) listOf(8f, 41f, 58f) else listOf(8f, 41f, 93f), Modifier.weight(1f))
             }
         }
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon("flame", p.green, 15.dp)
-                Text("提交热力", c.text, 15, Modifier.weight(1f))
-                Text("近 140 天 · 次", c.textSecondary, META_SP)
-            }
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigNumber("23", "次 本周")
-                SoftTag("连续 6 天", c.success)
-            }
-            Text("最高 11-18 · 31 次 · 近 140 天 亮了 87 天, 共 642 次", c.textSecondary, META_SP)
-            HeatCells(GH_HEAT, 7, p.green, Modifier.padding(top = 8.dp), highlight = 136)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("历史提交已覆盖到 2021-03-02", c.textSecondary, 11, Modifier.weight(1f))
-                HeatScale(p.green)
-            }
-        }
-        Card(onClick = {}) {
-            CardHeader("github", "GitHub")
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconCountShot("github", "6 个仓库")
-                IconCountShot("git-pull-request", "4 开放 PR")
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Dot(if (quiet) c.success else c.danger)
-                Text(if (quiet) "最新 CI 成功 · android.yml · 18 分钟前" else "最新 CI 失败 · android.yml · 18 分钟前", c.textSecondary, META_SP)
-            }
-        }
+        // GitHub 今天 (#1361): github 插件挂 overview.card 的那一张 (样例真界面), 外框右上 "GitHub" 进 GitHub 页
+        KitBlock("GitHub 今天", icon = "github", action = "GitHub", onAction = {}) { PluginViewBody(PvJson.view(GH_PAGE_FX.getJSONObject("today")), GhPageNoHost) }
         DataCard("gauge", "CF 额度", "41", unit = "%", meta = "今天 · 最高一项", caption = "DO 请求 · 主要来自 hx-aioa", accent = c.warning, tone = DataTone.Ok, onClick = {}) { accent ->
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 RingMeter(listOf(TickPart(0.28f, accent), TickPart(0.13f, p.teal))) { Text("41k", c.text, 12) }

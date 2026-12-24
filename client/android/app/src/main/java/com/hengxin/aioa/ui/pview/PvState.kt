@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -22,6 +23,8 @@ import com.hengxin.aioa.kit.PluginViewBody
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvHost
 import com.hengxin.hxui.StateBody
+import com.hengxin.aioa.link.NavCodec
+import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ServerFrame
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +40,8 @@ import java.util.Locale
 // 数据变化后等一下再重取: 采集一轮会连着写好几个集合
 private const val DATA_DEBOUNCE_MS = 600L
 private const val SEC_MS = 1000L
+// 站内地址前缀, 与协议 VIEW_IN_APP 一致
+const val VIEW_IN_APP = "#/"
 private val LOCAL_FMT = mapOf("clock" to "HH:mm:ss", "date" to "M-d", "datetime" to "M-d HH:mm")
 
 data class PvSlot(val view: PluginView? = null, val error: String? = null, val note: String? = null)
@@ -135,6 +140,12 @@ fun rememberPageVisible(): Boolean {
 }
 
 /**
+ * 插件界面里的站内地址 (#1361, 协议 VIEW_IN_APP "#/"): 所在页面给处理器, 认得的 (如 GitHub 页的仓库详情, 选择仓库) 就地切子页, 返回真;
+ * 认不得的交给 [NavRouter] (插件页, 会话这类全局去向), 都不认就丢掉, 不开浏览器。
+ */
+val LocalViewLinks = staticCompositionLocalOf<(String) -> Boolean> { { false } }
+
+/**
  * 插件界面: 取界面, 交给共享组件库通用渲染 (Kit 件); 链接交给系统 (装了商城 App 的直接打开)。
  * query 是插槽打开时的 ?slot=&ctx= (动作同样带上), seed 是插槽批量接口带回的界面, minPoll 是插槽的最小刷新间隔 (秒);
  * poll 为假时不按 refresh.everySec 自己轮询 (插槽区块由批量接口那一层统一重取)。
@@ -147,12 +158,16 @@ fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<
     val every = if (poll) slot?.view?.everySec?.coerceAtLeast(minPoll) else null
     val visible = rememberPageVisible()
     if (every != null && visible) LaunchedEffect(plugin, view, query, every) { while (true) { delay(every * SEC_MS); views.load(plugin, view, query) } }
-    val host = remember(plugin, view, query) {
+    val links = LocalViewLinks.current
+    val host = remember(plugin, view, query, links) {
         object : PvHost {
             override fun now() = System.currentTimeMillis()
             override fun local(ts: Long, fmt: String): String = SimpleDateFormat(LOCAL_FMT[fmt] ?: LOCAL_FMT.getValue("datetime"), Locale.ROOT).format(Date(ts))
             override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = views.act(plugin, view, action, form, query, done)
-            override fun open(url: String) { Browser.open(context, url) }
+            override fun open(url: String) {
+                if (!url.startsWith(VIEW_IN_APP)) Browser.open(context, url)
+                else if (!links(url)) NavCodec.parseHref(url)?.let { NavRouter.open(it) }
+            }
         }
     }
     val v = slot?.view ?: return StateBody(slot?.error?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view, query) }) {}

@@ -23,7 +23,7 @@ private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 
 /**
- * 资源类内部页截图 (#230 内部页换新 kit): GitHub, GitHub 额度 (#766), 主机子页, Docker, Cloudflare, 网盘, 服务器看板, 插件, 空间看板。
+ * 资源类内部页截图 (#230 内部页换新 kit): GitHub (插件界面, #1361), 主机子页, Docker, Cloudflare, 网盘, 服务器看板, 插件, 空间看板。
  * 与 AppShotsTest 分开放, 免得与其它子任务改同一个文件; 复刻在 AppPagesGithub.kt 等, 页面结构改了同步那里。
  */
 class AppShotsResTest {
@@ -43,8 +43,8 @@ class AppShotsResTest {
         }
     }
 
-    @Test fun GitHub_列表上半() = shot("res-01-github-top") { GithubListTopPage() }
-    @Test fun GitHub_列表下半() = shot("res-02-github-bottom") { GithubListBottomPage() }
+    @Test fun GitHub_插件页() = shot("res-01-github-plugin") { GithubPluginPage() }
+    @Test fun GitHub_选择仓库() = shot("res-02-github-pick") { GithubPluginPickPage() }
     @Test fun GitHub_仓库详情() = shot("res-03-github-repo") { GithubRepoPageShot() }
     @Test fun Docker_容器列表() = shot("res-04-docker") { DockerListShot() }
     @Test fun CF_额度与流量() = shot("res-05-cloudflare") { CfPageShot() }
@@ -55,6 +55,4 @@ class AppShotsResTest {
     @Test fun 探针长按菜单() = shot("res-10-probe-menu") { ProbeMenuShot() }
     @Test fun 探针单台更新() = shot("res-11-probe-single") { ProbeSingleShot() }
     @Test fun 探针非主账号() = shot("res-12-probe-guest") { ProbeGuestShot() }
-    @Test fun GitHub_额度() = shot("res-13-gh-quota") { GhQuotaPageShot() }
-    @Test fun GitHub_额度缺权限() = shot("res-14-gh-quota-scope") { GhQuotaPageShot(scope = true) }
 }

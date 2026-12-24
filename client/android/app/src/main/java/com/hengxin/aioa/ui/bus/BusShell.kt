@@ -159,24 +159,18 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
     }
 }
 
-/** GitHub (资源里推入): 空是列表, "#pick" 是选仓库, "#quota" 是 Actions 额度 (#780), 其余是 owner/repo 详情; 每层是一页, 返回逐级退。 */
+/** GitHub (资源里推入): 空是列表 (插件界面, #1361), "#pick" 是选仓库 (插件 app.page), 其余是 owner/repo 详情; 每层是一页, 返回逐级退。 */
 @Composable
 private fun GithubStation(chat: ChatModel, arg: String, push: (BusPage) -> Unit, back: () -> Unit) {
-    val gh = chat.github
     when {
-        arg == GH_PICK -> com.hengxin.aioa.ui.GithubPickPage(gh, back)
-        arg == GH_QUOTA -> com.hengxin.aioa.ui.res.GhQuotaPage(back)
-        arg.isEmpty() -> com.hengxin.aioa.ui.GithubPage(gh, chat.views, back, { push(BusPage(BusPage.Kind.GITHUB, it)) }, { push(BusPage(BusPage.Kind.GITHUB, GH_PICK)) }, { push(BusPage(BusPage.Kind.GITHUB, GH_QUOTA)) }) {
-            chat.sources.startAdd(com.hengxin.aioa.Constants.SOURCE_GITHUB)
-            push(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name))
-        }
-        else -> com.hengxin.aioa.ui.GithubRepoPage(gh, chat.views, arg, back)
+        arg == GH_PICK -> com.hengxin.aioa.ui.GithubPickPage(chat.views, back)
+        arg.isEmpty() -> com.hengxin.aioa.ui.GithubPage(chat.views, back, { push(BusPage(BusPage.Kind.GITHUB, it)) }) { push(BusPage(BusPage.Kind.GITHUB, GH_PICK)) }
+        else -> com.hengxin.aioa.ui.GithubRepoPage(chat.github, chat.views, arg, back)
     }
 }
 
 // GitHub 里的 "选择仓库" 页, 不会与 owner/repo 冲突
 private const val GH_PICK = "#pick"
-private const val GH_QUOTA = "#quota"
 
 /** 上传图标的图片; 不是上传的或还没加载好返回 null。 */
 @Composable

@@ -261,14 +261,14 @@ fun PluginDetailSlot(plugin: String, views: PluginViews) {
 
 /**
  * 区块外框的插槽 (overview.card, host.detail): 每个挂载一张 KitBlock。only 非空时只取这几项挂载 (总览勾选的卡片), plugin 给了只取这个插件的;
- * 只有批量接口这一层轮询 (overview.card 不低于 60 秒, 不在前台不轮询), 卡片自己不再轮询。
+ * 只有批量接口这一层轮询 (overview.card 不低于 60 秒, 不在前台不轮询), 卡片自己不再轮询; more 是外框右上的入口 (如铃铛里的 GitHub 今天去 GitHub 页, #1361), 宿主给。
  */
 @Composable
-fun PluginSlotBlocks(slot: String, views: PluginViews, ctx: Map<String, String> = emptyMap(), only: List<String>? = null, plugin: String? = null, modifier: Modifier = Modifier) {
+fun PluginSlotBlocks(slot: String, views: PluginViews, ctx: Map<String, String> = emptyMap(), only: List<String>? = null, plugin: String? = null, modifier: Modifier = Modifier, more: Pair<String, () -> Unit>? = null) {
     val minPoll = if (slot == SLOT_OVERVIEW_CARD) OVERVIEW_MIN_POLL_S else 1
     val list = rememberSlot(slot, ctx, plugin = plugin, only = only, minPoll = minPoll).filter { plugin == null || it.plugin == plugin }
     if (list.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
-        list.forEach { m -> KitBlock(m.title, icon = m.icon) { MountBody(views, m, ctx, poll = false) } }
+        list.forEach { m -> KitBlock(m.title, icon = m.icon, action = more?.first.orEmpty(), onAction = more?.second ?: {}) { MountBody(views, m, ctx, poll = false) } }
     }
 }

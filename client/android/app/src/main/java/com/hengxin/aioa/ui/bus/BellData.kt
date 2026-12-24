@@ -34,9 +34,10 @@ import com.hengxin.aioa.proto.laneOf
 import com.hengxin.aioa.proto.toMsg
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.DeviceGrid
-import com.hengxin.aioa.ui.GithubOverviewCard
 import com.hengxin.aioa.ui.ago
 import com.hengxin.aioa.ui.pview.OverviewPluginCards
+import com.hengxin.aioa.ui.pview.PluginSlotBlocks
+import com.hengxin.aioa.ui.pview.SLOT_OVERVIEW_CARD
 import com.hengxin.aioa.ui.settings.CfUsageCard
 
 // 铃铛数据道 (#270, #574): 总览; 未确认的严重 / 警告事件是最上面的紧凑行 (点开算确认, 多了折叠), 下面是设备, GitHub, CF 与插件卡片, 没数据的段自己不出
@@ -46,6 +47,8 @@ private val TONE = mapOf(SEVERITY_CRITICAL to KitTone.Danger, SEVERITY_WARNING t
 // 告警行最多先列几条, 其余收进 "还有 N 条"; 右侧说明超过这么多字截断, 免得挤掉标题
 private const val ALERTS_SHOWN = 2
 private const val CAPTION_MAX = 14
+private val GITHUB_ONLY = listOf(Constants.GITHUB_TODAY_MOUNT)
+private const val GITHUB_MORE = "GitHub"
 
 /** 数据道的一条推送事件或报告 (可确认)。 */
 data class BellData(
@@ -96,8 +99,9 @@ fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (Bu
             CardHeader("server", "设备", "${hosts.count { it.online }}/${hosts.size} 在线")
             DeviceGrid(chat.metrics, hosts)
         }
+        // GitHub 今天 (#1361): github 插件挂在 overview.card 的那一张, 外框右上 "GitHub" 进 GitHub 页
         if (chat.github.enabled) {
-            GithubOverviewCard(chat.github) { open(BusPage(BusPage.Kind.GITHUB)) }
+            PluginSlotBlocks(SLOT_OVERVIEW_CARD, chat.views, only = GITHUB_ONLY, plugin = Constants.GITHUB_PLUGIN, more = GITHUB_MORE to { open(BusPage(BusPage.Kind.GITHUB)) })
         }
         CfUsageCard()
         OverviewPluginCards(chat.views)

@@ -133,7 +133,6 @@ fun MetricsPage(chat: ChatModel, nav: ResNav = ResNav()) {
             updateHost = update,
             deleteHost = { dropping = it },
             setAuto = auto,
-            addSource = nav.addSource,
             probeUpdate = probeUpdate,
         ),
         nav,
