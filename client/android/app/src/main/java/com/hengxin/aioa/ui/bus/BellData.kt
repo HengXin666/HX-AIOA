@@ -34,7 +34,6 @@ import com.hengxin.aioa.proto.laneOf
 import com.hengxin.aioa.proto.toMsg
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.DeviceGrid
-import com.hengxin.aioa.ui.GithubHeatCard
 import com.hengxin.aioa.ui.GithubOverviewCard
 import com.hengxin.aioa.ui.ago
 import com.hengxin.aioa.ui.pview.OverviewPluginCards
@@ -98,7 +97,6 @@ fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (Bu
             DeviceGrid(chat.metrics, hosts)
         }
         if (chat.github.enabled) {
-            GithubHeatCard(chat.github)
             GithubOverviewCard(chat.github) { open(BusPage(BusPage.Kind.GITHUB)) }
         }
         CfUsageCard()

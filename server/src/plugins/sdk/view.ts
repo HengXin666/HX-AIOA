@@ -22,6 +22,7 @@ import {
   type ViewFlowNode,
   type ViewBarSeries,
   type ViewBarsNode,
+  type ViewHeatNode,
 } from "@hx-aioa/protocol";
 
 type Opt<T> = Partial<T>;
@@ -84,6 +85,8 @@ export const ui = {
   flow: (items: ViewFlowItem[], opt: Opt<Omit<ViewFlowNode, "t" | "items">> = {}): ViewFlowNode => ({ t: "flow", items, ...opt }),
   /** 柱状图 (KitBars, 1.9): 每格一个横轴标签; 一个系列时高亮 focus 那格 (默认最后一格), 多个系列堆叠带图例; avg 画均值虚线。 */
   bars: (labels: string[], series: ViewBarSeries[], opt: Opt<Omit<ViewBarsNode, "t" | "labels" | "series">> = {}): ViewBarsNode => ({ t: "bars", labels, series, ...opt }),
+  /** 热力格 (KitHeat, 1.10): start 是第一格日期 YYYY-MM-DD, values 从早到晚每天的次数; 一周一列周一在上, focus 高亮一格 (默认最后一格)。 */
+  heat: (start: string, values: number[], opt: Opt<Omit<ViewHeatNode, "t" | "start" | "values">> = {}): ViewHeatNode => ({ t: "heat", start, values, ...opt }),
   /** 动作: call 回到本插件 views 的 act; icon 只用 UI_ICONS 里的名字。 */
   action: (call: string, label: string, opt: Opt<ViewAction> = {}): ViewAction => ({ call, label, ...opt }),
   /** 标签; live: 圆点跳动 (正在进行)。 */

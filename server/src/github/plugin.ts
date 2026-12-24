@@ -6,6 +6,7 @@ import { GITHUB_ROUTES } from "./api";
 import { ME_GITHUB_ROUTES } from "./me-api";
 import { githubNet } from "./net";
 import { GithubService } from "./service";
+import { heatChanged } from "./heat-view";
 import { DAILY_VIEW, renderDaily, trendChanged } from "./trend-view";
 import { BRANCHES_VIEW, branchesChanged, renderBranches } from "./view";
 import { GITHUB_ASPECTS, emitPr } from "./vcs-points";
@@ -24,9 +25,9 @@ export const githubPlugin = defineServerPlugin({
   routes: () => [...GITHUB_ROUTES, ...ME_GITHUB_ROUTES],
   cron: {
     // 只跑启用了且有令牌的账号; 一个都没有时返回 null, 不读写数据
-    // 同步完一个账号就推 pdata_sync, 开着的每日柱状图重取 (#1259)
-    halfHourly: (svc, ctx) => svc.sync(usersOf(ctx), (uid) => trendChanged(ctx.core(), uid)),
-    daily: async (svc, ctx) => svc.refreshHeatmap(await ctx.core().config.tz(), usersOf(ctx)),
+    // 同步完一个账号就推 pdata_sync, 开着的每日动态重取 (#1259 走势, #1196 热力: 最近两天的推送直接进热力)
+    halfHourly: (svc, ctx) => svc.sync(usersOf(ctx), (uid) => (trendChanged(ctx.core(), uid), heatChanged(ctx.core(), uid))),
+    daily: async (svc, ctx) => svc.refreshHeatmap(await ctx.core().config.tz(), usersOf(ctx), (uid) => heatChanged(ctx.core(), uid)),
   },
   hooks: {
     github: {
@@ -36,13 +37,15 @@ export const githubPlugin = defineServerPlugin({
         const users = usersOf(ctx);
         const got = await svc.apply(kind, body, users);
         branchesChanged(ctx.core(), svc, kind, got);
+        // 推送事件直接算进最近两天的热力 (#1196): 开着的每日动态重取
+        if (kind === "push") for (const uid of got) heatChanged(ctx.core(), uid);
         await emitPr(ctx.core(), kind, body, users);
       },
     },
   },
   // 切点 (#612 P11): PR 事件经 vcs.pr.event 发出 (不点名谁接), issue 标题经 vcs.issue.read 给出
   aspects: GITHUB_ASPECTS,
-  // 未合入分支 (#1248), 每日柱状图 (#1259): 服务端拼 plugin-view, 挂插槽 overview.card; 两端不手写
+  // 未合入分支 (#1248), 每日动态 (#1259 每日柱状图 + #1196 提交热力): 服务端拼 plugin-view, 挂插槽 overview.card; 两端不手写
   views: {
     [BRANCHES_VIEW]: { render: (svc, uid) => renderBranches(svc, uid) },
     [DAILY_VIEW]: { render: async (svc, uid, ctx) => renderDaily(svc, uid, await ctx.core().config.tz()) },

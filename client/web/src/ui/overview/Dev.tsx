@@ -4,13 +4,11 @@ import {
   PATH_GITHUB_ACTIVITY,
   PATH_GITHUB_BRANCHES,
   PATH_GITHUB_DAILY,
-  PATH_GITHUB_HEATMAP,
   PATH_GITHUB_REPOS,
   PATH_GITHUB_TREND,
   type GithubActivityResult,
   type GithubBranchesResult,
   type GithubDailyResult,
-  type GithubHeatmap,
   type GithubReposResult,
   type GithubTrendResult,
 } from "@hx-aioa/protocol";
@@ -19,7 +17,6 @@ import { useState } from "react";
 import { api } from "../../core/auth";
 import { useOnce } from "../resources/useOnce";
 import { Footprint } from "./gh/Footprint";
-import { Heat } from "./gh/Heat";
 import { Repos } from "./gh/Repos";
 import { Tasks } from "./gh/Tasks";
 import { Today } from "./gh/Today";
@@ -31,7 +28,7 @@ const NOT_ENABLED = [403, 404];
 const tzMin = () => -new Date().getTimezoneOffset();
 const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
-// "开发" 看板 (#155 #167): 功能对齐安卓 DevBoard + GitHub 页 (今天, 提交热力, 插件卡片 (未合入分支, 每日柱状图), 足迹, 仓库, agent harness 任务),
+// "开发" 看板 (#155 #167): 功能对齐安卓 DevBoard + GitHub 页 (今天, 插件卡片 (未合入分支, 每日动态: 提交热力 + 柱状图), 足迹, 仓库, agent harness 任务),
 // 布局按电脑宽度排: 两两并排, 3D 全景与走势同一行
 export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
   // 选了仓库后整体重取
@@ -42,9 +39,6 @@ export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
   );
   const daily = useOnce(`gh-daily-${rev}`, () =>
     api<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=14&tz=${tzMin()}`),
-  );
-  const heat = useOnce(`gh-heat-${rev}`, () =>
-    api<GithubHeatmap>(`${PATH_GITHUB_HEATMAP}?tz=${tz}`),
   );
   const trend = useOnce(`gh-trend-${rev}`, () =>
     api<GithubTrendResult>(`${PATH_GITHUB_TREND}?tz=${tz}`),
@@ -74,9 +68,8 @@ export function DevBoard({ tasks = true }: { tasks?: boolean } = {}) {
             act={act.data}
             className="lg:col-span-5"
           />
-          <Heat first={heat.data} className="lg:col-span-7" />
           <RepoBars repos={repos.data?.repos ?? []} className="lg:col-span-6" />
-          {/* 未合入分支, 每日柱状图等 GitHub 接入插件的卡片 (#1248 #1259): 服务端界面挂 overview.card, 这里画本插件的挂载 */}
+          {/* 未合入分支, 每日动态 (提交热力 + 每日柱状图) 等 GitHub 接入插件的卡片 (#1248 #1259 #1196): 服务端界面挂 overview.card, 这里画本插件的挂载 */}
           <PluginSlot
             slot="overview.card"
             plugin={GITHUB_PLUGIN}

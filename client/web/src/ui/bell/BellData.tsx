@@ -2,11 +2,9 @@ import {
   localTimeZone,
   PATH_GITHUB_ACTIVITY,
   PATH_GITHUB_DAILY,
-  PATH_GITHUB_HEATMAP,
   PATH_GITHUB_REPOS,
   type GithubActivityResult,
   type GithubDailyResult,
-  type GithubHeatmap,
   type GithubReposResult,
   type Severity,
 } from "@hx-aioa/protocol";
@@ -21,7 +19,6 @@ import { useMounts } from "../../core/slots";
 import { ago } from "../chat/agent-status";
 import { KIT_TEXT, KitBlock, KitChevron, KitQuiet, KitRow, KitRowGroup, KitSection, type KitTone } from "../kit";
 import { BotBoard } from "../overview/BotBoard";
-import { Heat } from "../overview/gh/Heat";
 import { Today } from "../overview/gh/Today";
 import { CARD_SLOT, PluginCards } from "../overview/PluginCards";
 import { CfToday, Devices } from "../overview/Server";
@@ -107,7 +104,6 @@ function Overview() {
   const { hosts } = useResources();
   const tz = encodeURIComponent(localTimeZone());
   const repos = useOnce("bell-gh-repos", () => api<GithubReposResult>(PATH_GITHUB_REPOS));
-  const heat = useOnce("bell-gh-heat", () => api<GithubHeatmap>(`${PATH_GITHUB_HEATMAP}?tz=${tz}`));
   const daily = useOnce("bell-gh-daily", () => api<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=${GITHUB_DAYS}&tz=${tzMin()}`));
   const act = useOnce("bell-gh-act", () => api<GithubActivityResult>(`${PATH_GITHUB_ACTIVITY}?since=${startOfToday()}`));
   const cards = useMounts(CARD_SLOT).length > 0;
@@ -121,8 +117,7 @@ function Overview() {
   return (
     <div className="flex flex-col gap-3">
       {hosts.length > 0 && <Devices hint={false} />}
-      {gh && <Heat first={heat.data} />}
-      {gh && <Today repos={repos.data} daily={daily.data} act={act.data} streak={false} />}
+      {gh && <Today repos={repos.data} daily={daily.data} act={act.data} />}
       {owner && <CfToday />}
       <PluginCards />
     </div>

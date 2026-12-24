@@ -138,10 +138,10 @@ export class GithubService {
   }
 
   /** 每天 cron 的热力图 (#134): 只跑启用了且有令牌的账号, 回填页数平分。 */
-  async refreshHeatmap(tz: string, users: string[]): Promise<number> {
+  async refreshHeatmap(tz: string, users: string[], onDone?: (uid: string) => void): Promise<number> {
     const list = await this.withToken(users);
     const budget = Math.max(1, Math.floor(HEAT_CRON_PAGES / Math.max(1, list.length)));
-    for (const a of list) await a.refreshHeatmap(tz, Date.now(), budget).catch((e) => console.error("热力图刷新失败:", a.uid, e));
+    for (const a of list) await a.refreshHeatmap(tz, Date.now(), budget).then(() => onDone?.(a.uid), (e) => console.error("热力图刷新失败:", a.uid, e));
     return list.length;
   }
 

@@ -15,6 +15,7 @@ import POSTERS_FX from "../../../../../protocol/fixtures/plugin-view/posters.jso
 import GH_FX from "../../../../../protocol/fixtures/plugin-view/gh-auth.json";
 import GHB_FX from "../../../../../protocol/fixtures/plugin-view/github-branches.json";
 import GHD_FX from "../../../../../protocol/fixtures/plugin-view/github-daily.json";
+import GHH_FX from "../../../../../protocol/fixtures/plugin-view/github-heat.json";
 import { GitBranch } from "lucide-react";
 
 // 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
@@ -146,6 +147,11 @@ const GHD = new URLSearchParams(location.search).has("ghd");
 const GHD_STATES = ["data", "only", "off"] as const;
 const ghdOf = (url: string) => GHD_FX[GHD_STATES.find((k) => url.endsWith(`/${k}`)) ?? "data"] as View;
 
+// &ghh: GitHub 接入的 "每日动态" overview.card 并进提交热力后 (#1196), 样例是服务端单测出的真界面; 宽同开发看板半栏
+const GHH = new URLSearchParams(location.search).has("ghh");
+const GHH_STATES = ["data", "filling", "off"] as const;
+const ghhOf = (url: string) => GHH_FX[GHH_STATES.find((k) => url.endsWith(`/${k}`)) ?? "data"] as View;
+
 // &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
 const SRC = new URLSearchParams(location.search).get("pvsrc");
 const real = window.fetch.bind(window);
@@ -156,6 +162,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
   // 同服务端: 动作回新的界面
   if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) return markSeen(init.body), Response.json({ view: AGENTS_VIEW });
+  if (url.includes("/plugin-view/") && GHH) return Response.json(init?.method === "POST" ? {} : ghhOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHD) return Response.json(init?.method === "POST" ? {} : ghdOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GHB) return Response.json(init?.method === "POST" ? {} : ghbOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GH) return Response.json(init?.method === "POST" ? {} : ghOf(url.split("?")[0]!));
@@ -197,7 +204,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD) return;
+    if (!AGENTS && !POSTERS && !GH && !GHB && !GHD && !GHH) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
@@ -211,6 +218,21 @@ export default function PluginViewHarness() {
       <div className="h-dvh bg-background">
         <KitPage title="Agent 活动" sub="插件界面 1.3 的 Agent 节点 (#612): 需要你看, 自上次查看以来, 分组头, Agent 卡片, 时间线, 文件片, 行尾常显动作" icon={<LayoutGrid />}>
           <PluginView plugin="hengxin666.demo" view="agents" bare />
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
+  if (GHH)
+    return (
+      <div className="min-h-dvh bg-background">
+        <KitPage title="每日动态" sub="GitHub 接入的 overview.card (#1196): 开发看板半栏宽, 有提交 / 走势全空只剩热力且在补历史 / 没授权 三态都是服务端出的插件界面 (热力格件 KitHeat + 柱状图件 KitBars)" icon={<LayoutGrid />}>
+          <div className="grid grid-cols-2 items-start gap-4">
+            {GHH_STATES.map((k) => (
+              <KitBlock key={k} title="每日动态" hint="近 140 天提交热力, 近 14 天每天的提交, PR, Issue 与评论, 近 12 周提交" icon={<LayoutGrid />}>
+                <PluginView plugin="hengxin666.demo" view={k} bare />
+              </KitBlock>
+            ))}
+          </div>
         </KitPage>
         <KitToaster />
       </div>
