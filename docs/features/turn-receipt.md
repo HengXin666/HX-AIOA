@@ -13,7 +13,7 @@
 
 ## 回执监听 (观测)
 
-云 Agent 页右上角 "回执监听" 打开一张表 (`client/web/src/ui/cloudagent/ReceiptStats.tsx`), 一行一个桥接 Agent; 命令行 `hxaioa ctx receipts [--json]` 给同一份数字。安卓另开单跟进。
+云 Agent 页右上角 "回执监听" 打开一张表 (`client/web/src/ui/cloudagent/ReceiptStats.tsx`), 一行一个桥接 Agent; 命令行 `hxaioa ctx receipts [--json]` 给同一份数字。安卓 (#1222) 在云 Agent 页右上角铃形按钮打开同一张表 (`client/android/.../cloudagent/ReceiptStatsView.kt`, 文字照协议排在 proto `ReceiptStats.kt`), 打开与回到前台各读一次, 不设定时器, 数字与 Web 一致。
 
 - 谁在听: 近 3 天收过它回执的人 (名字后是条数), 加上此刻挂着 `ctx sub` 或 `--kind op_state` 的 `ctx watch` 收它派活状态的连接 (标 "订阅中", 读 WS 附件, 不读库)。
 - 应回执 (`turns`, #1228): 窗口内落定且该发回执的回合数。窗口起点取 3 天前与回执上线时刻 (协议 `RECEIPT_SINCE`, PR #1219 部署完 2026-12-24 06:24:41 UTC) 较晚的那个, 之前落定的回合没有回执可发, 不进分母; 网关把几条 @ 并成一回合 (同 `turn`) 的算一回合; 该不该发与落定时同一判据 `receiptTo` (`server/src/ctx/receipt.ts`): 令牌落定时已结束, 原消息没了, 原消息就是回执 (回执引起的回合), 起回合的是系统, 插件或它自己, 都不算。
