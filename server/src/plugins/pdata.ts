@@ -6,6 +6,10 @@ export type PutResult = { ok: PDataItem } | { conflict: PDataItem | null } | { e
 /** 插件给自己集合的行算的到点时刻 (没有返回 null), 内核记进 pdata_at, 按时刻取下一条不扫整表; of 的规则改了就加 v, 下次唤醒重算。 */
 export type PDataAt = { v: number; of: (coll: string, item: PDataItem) => number | null };
 export type PDataDue = { acct: string; id: string; at: number };
+// 按前缀读的快照: 记下当时 (账号, 插件) 的最大 rev, 再读只查 rev, 没变不重扫整组
+type Snap = { acct: string; plugin: string; coll: string; prefix: string; rev: number; rows: Row[] };
+const MAX_SNAPS = 64;
+const snapKey = (acct: string, plugin: string, coll: string, prefix: string) => `${acct}\u0000${plugin}\u0000${coll}\u0000${prefix}`;
 
 const toItem = (r: Row): PDataItem => ({
   id: r.id,
@@ -40,6 +44,8 @@ const MAX_REV_SQL =
  * rev 是 (账号, 插件) 内递增的变更序号, 客户端按 since 增量同步。每次写只按主键与索引读几行, 不随行数变多 (#379)。
  */
 export class PDataStore {
+  private readonly snaps = new Map<string, Snap>();
+
   constructor(
     private readonly sql: SqlStorage,
     private readonly ats: Record<string, PDataAt> = {},
@@ -152,6 +158,7 @@ export class PDataStore {
     }
     const item = toItem(next);
     this.keyAt(acct, plugin, coll, item);
+    this.patchSnaps(acct, plugin, coll, next);
     return { ok: item };
   }
 
@@ -164,15 +171,45 @@ export class PDataStore {
     this.sql.exec("UPDATE pdata SET ver = ?, rev = ?, updated = ?, deleted = 1, body = NULL WHERE acct = ? AND plugin = ? AND coll = ? AND id = ?", next.ver, next.rev, now, acct, plugin, coll, id);
     const item = toItem(next);
     this.keyAt(acct, plugin, coll, item);
+    this.patchSnaps(acct, plugin, coll, next);
     return { ok: item };
   }
 
   /** id 以 prefix 开头且没删的行 (待办按群读); 走主键范围, 不扫别的群; 群名里的 _ % 不会被当通配符。 */
   withPrefix(acct: string, plugin: string, coll: string, prefix: string): PDataItem[] {
-    return this.sql
+    const k = snapKey(acct, plugin, coll, prefix);
+    const rev = this.maxRev(acct, plugin);
+    const hit = this.snaps.get(k);
+    if (hit && hit.rev === rev) return hit.rows.map(toItem);
+    const rows = this.sql
       .exec<Row>("SELECT id, ver, rev, updated, deleted, body FROM pdata WHERE acct = ? AND plugin = ? AND coll = ? AND id >= ? AND id < ? AND deleted = 0", acct, plugin, coll, prefix, `${prefix}\uffff`)
-      .toArray()
-      .map(toItem);
+      .toArray();
+    this.snaps.delete(k);
+    if (this.snaps.size >= MAX_SNAPS) this.snaps.delete(this.snaps.keys().next().value!);
+    this.snaps.set(k, { acct, plugin, coll, prefix, rev, rows });
+    return rows.map(toItem);
+  }
+
+  // 写成功后就地改快照里那一行并跟上 rev (这次写之前快照是最新的才跟, 否则丢掉), 对账写了几行不逼下一次读重扫整组
+  private patchSnaps(acct: string, plugin: string, coll: string, row: Row): void {
+    for (const [k, s] of this.snaps) {
+      if (s.acct !== acct || s.plugin !== plugin) continue;
+      if (s.rev !== row.rev - 1) {
+        this.snaps.delete(k);
+        continue;
+      }
+      s.rev = row.rev;
+      if (s.coll !== coll || !row.id.startsWith(s.prefix)) continue;
+      const at = s.rows.findIndex((r) => r.id === row.id);
+      if (row.deleted) {
+        if (at >= 0) s.rows.splice(at, 1);
+      } else if (at >= 0) s.rows[at] = { ...row };
+      else s.rows.push({ ...row });
+    }
+  }
+
+  private dropSnaps(acct?: string): void {
+    for (const [k, s] of this.snaps) if (acct === undefined || s.acct === acct) this.snaps.delete(k);
   }
 
   /** 到点时刻在 (after, until] 里的行 (插件声明了 at 的集合), 所有账号, 按时刻排; 走 pdata_at_at, 读行等于返回行数。 */
@@ -199,11 +236,13 @@ export class PDataStore {
     this.sql.exec("INSERT INTO pdata (acct, plugin, coll, id, ver, rev, updated, deleted, body) VALUES (?, ?, ?, ?, 1, ?, ?, 0, ?)", acct, plugin, coll, id, next.rev, updated, next.body);
     this.setCount(acct, plugin, seq.n + 1);
     this.keyAt(acct, plugin, coll, toItem(next));
+    this.dropSnaps(acct);
     return true;
   }
 
   /** 卸载时选择彻底清除; rev 计数保留, 客户端看到数据消失靠 plugin_update (disabled) 全量重拉。 */
   purge(acct: string, plugin: string): number {
+    this.dropSnaps(acct);
     const top = this.maxRev(acct, plugin);
     this.sql.exec("INSERT INTO pdata_seq (acct, plugin, rev, n) VALUES (?, ?, ?, 0) ON CONFLICT (acct, plugin) DO UPDATE SET rev = excluded.rev, n = 0", acct, plugin, top);
     // 清除后旧的增量都作废, 客户端下次拉到 reset 就清空本地副本
@@ -214,6 +253,7 @@ export class PDataStore {
 
   /** 账号删了 (#200): 这个账号在所有插件下的数据与计数都删 (不会再有客户端来拉)。 */
   dropAccount(acct: string): number {
+    this.dropSnaps(acct);
     const n = this.sql.exec("DELETE FROM pdata WHERE acct = ?", acct).rowsWritten;
     this.sql.exec("DELETE FROM pdata_seq WHERE acct = ?", acct);
     this.sql.exec("DELETE FROM pdata_gc WHERE acct = ?", acct);
