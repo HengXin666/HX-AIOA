@@ -20,7 +20,7 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
-import { TOPIC_AGENT, topicScenario } from "./topic-mock";
+import { TOPIC_AGENT, topicFlood, topicScenario } from "./topic-mock";
 import { topics } from "../../core/topics";
 import { topicOpenKey } from "../../core/topic-model";
 import { setRailTab } from "../chat/topic/parts";
@@ -45,7 +45,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 聚合卡片 (#685): &card 云 Agent 通知群里三张完成推送卡片 (正在回复, 回完, 分段的一段对话 #861), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
 // 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
 // 议题 (#832, 样图 docs/design/mockups/topic.html): &topic=1 群流里的议题卡 (收进的两条折在卡底) 与结论卡, &topic=2 加右栏 议题 页签,
-//   &topic=3 议题内页 (钉着的议题卡, 改卡记录, 发到议题), &topic=4 输入框里 @小明的助手 且记住了开成议题 (起点线与勾选, 去掉一条闲聊); 假接口在 topic-mock.ts
+//   &flood=<页数> 再来几页大多发进议题的消息 (#16995 往上翻); &topic=3 议题内页 (钉着的议题卡, 改卡记录, 发到议题), &topic=4 输入框里 @小明的助手 且记住了开成议题 (起点线与勾选, 去掉一条闲聊); 假接口在 topic-mock.ts
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -298,7 +298,7 @@ const INCOMING = Number(Q.get("incoming")) || 0;
 const LINES = ["缓存键改完了, 构建回到两分钟", "云 Agent 页的引用条也对齐了吗", "对齐了, 截图在 PR 里", "安卓那边下周跟", "侧栏树的更多展开再看一眼", "今晚合吧", "我先跑一遍 e2e", "e2e 过了", "好"];
 const chatter = (n: number, at: number) => Array.from({ length: n }, (_, i) => ev([lin, xm, me][i % 3]!, LINES[i % LINES.length]!, at - (i * at) / Math.max(n, 1)));
 const EXTRA = UNREAD || INCOMING ? chatter(Math.max(UNREAD, 0) + 12, 5) : [];
-MESSAGES.push(...EXTRA);
+MESSAGES.push(...EXTRA, ...(topicFlood(Number(Q.get("flood")) || 0, ev, [lin, xm, me]) as typeof MESSAGES));
 // 打开前读到倒数第 UNREAD 条之前
 const READ = UNREAD ? MESSAGES[MESSAGES.length - 1 - UNREAD]!.seq : 999;
 const UPLOAD = Q.has("upload");

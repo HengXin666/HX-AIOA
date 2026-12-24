@@ -68,6 +68,14 @@ export function useChatScroll(count: number, older?: () => Promise<unknown> | un
     setAway(false);
     pin(el);
   }, []);
+  // 内容不满一屏时没有滚动条, 也就没有 scroll 事件, 滚到顶取更早的那条路走不到 (#16995): 每次画完看一眼, 不满就接着取, 直到满屏或到头;
+  // 同一个条数只取一次, 取回来没多出能显示的就停, 不会空转
+  const filled = useRef(-1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || filled.current === count || el.scrollHeight > el.clientHeight) return;
+    if (older?.()) filled.current = count;
+  });
   const onScroll = () => {
     const el = box.current;
     if (!el) return;

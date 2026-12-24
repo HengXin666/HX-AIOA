@@ -90,3 +90,9 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
   }
   return { messages: fresh ? [doneCard, r1, r2, chit, after, end] : [doneCard, r1, r2, chit, card, ...inside, after, end], route, open: open.id, issue };
 }
+
+// 议题很多的群 (#16995): &flood=<页数> 最后再来这么多页消息, 每 10 条只有 1 条在群流 (其余发进议题), 看往上翻能一路翻到更早的
+export function topicFlood(pages: number, ev: Ev, who: Who[]) {
+  const n = pages * 50;
+  return Array.from({ length: n }, (_, i) => (i % 10 ? ev(who[i % who.length]!, "议题里的讨论", 0.3 * (1 - i / n), { topic: 1 }) : ev(who[(i / 10) % who.length]!, `往前第 ${n / 10 - i / 10} 条群消息`, 0.3 * (1 - i / n))));
+}

@@ -10,6 +10,15 @@ export const topicKind = (m: Msg): "card" | "end" | null => topicMsgKind(m);
 /** 发进议题的消息: 群流不显示, 只在议题里。 */
 export const inTopic = (m: Msg): number | undefined => m.topic;
 
+/**
+ * 群流翻一页 (#16995): 服务端按原始 seq 分页, 原始条数满一页才可能还有更早的; 议题内消息滤掉后剩下几条不能拿来判断到头,
+ * 下一页的游标也按这页原始最早一条走 (整页都是议题内消息时不会原地打转)。
+ */
+export function streamPage(raw: readonly Envelope[], limit: number, keep: (m: Msg) => boolean): { shown: Msg[]; cursor: number | undefined; more: boolean } {
+  const shown = raw.filter((m): m is Msg => m.kind !== "metric" && inTopic(m) === undefined && keep(m));
+  return { shown, cursor: raw[0]?.seq, more: raw.length >= limit };
+}
+
 /** 群流里的位置 (#904 主流严格按时间): 每条按自己的 seq, 议题卡也是 (每次改动换新 seq, 就在最新那次的位置); 撤回的按原 seq。 */
 export function streamPos(m: Msg): number {
   return m.deleted?.seq || m.seq;

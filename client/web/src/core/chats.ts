@@ -17,19 +17,19 @@ import {
 } from "@hx-aioa/protocol";
 import { api, apiRaw, currentUser, fill } from "./auth";
 import { cacheGet, cachePut } from "./cache";
-import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
+import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, OLDER_SKIP_PAGES, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
 import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
 import { Outbox } from "./outbox";
 import { seenOf, unreadState, type UnreadGap } from "./unread";
-import { inTopic, streamPos } from "./topic-model";
+import { inTopic, streamPage, streamPos } from "./topic-model";
 // 表情反应 (#999 片2) 跟着聊天一起订推送, 群聊页还没打开时别人贴的也收得到
 import "./reactions";
 
 export type Message = Exclude<Envelope, { kind: "metric" }>;
-// synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读
-export type Thread = { items: Message[]; loaded: boolean; more: boolean; synced: boolean; gap?: UnreadGap };
+// synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读; cursor: 已取到的原始最早 seq (含议题内消息), 往前翻从它开始
+export type Thread = { items: Message[]; loaded: boolean; more: boolean; synced: boolean; gap?: UnreadGap; cursor?: number };
 type Snapshot = { chats: ChatMeta[]; last: Record<string, Message | undefined>; version: number };
 type CachedList = { chats: ChatMeta[]; etag: string | null; last: Record<string, Message | undefined> };
 
@@ -64,6 +64,8 @@ class ChatStore {
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   // 只在本机删掉的消息位置 (安卓 hideLocal): 翻页, 补拉, 推送都不再显示
   private hidden = new Set<number>();
+  // 同一个群同时只翻一页: 滚到顶与内容不满一屏会连着要
+  private paging = new Map<string, Promise<void>>();
 
   snapshot = (): Snapshot => this.snap;
   thread = (channel: string): Thread | undefined => this.threads.get(channel);
@@ -109,7 +111,13 @@ class ChatStore {
     this.publish(r.data.chats.filter((c) => !c.deleted));
   }
 
-  async loadThread(channel: string): Promise<void> {
+  loadThread(channel: string): Promise<void> {
+    const run = this.paging.get(channel) ?? this.pageThread(channel).finally(() => this.paging.delete(channel));
+    this.paging.set(channel, run);
+    return run;
+  }
+
+  private async pageThread(channel: string): Promise<void> {
     // 页前未读按打开那一刻的已读位置数: 打开会话随即把已读推到最新, 所以在等缓存之前取; 往前翻页沿用第一页的
     const early = this.threads.get(channel)?.gap?.after ?? this.readOf(channel);
     await this.ready;
@@ -117,12 +125,21 @@ class ChatStore {
     const t = this.threads.get(channel);
     if (t?.synced && !t.more) return;
     const older = Boolean(t?.synced && t.items.length);
-    const before = older ? posOf(t!.items[0]!) : Number.MAX_SAFE_INTEGER;
+    let before = older ? (t!.cursor ?? posOf(t!.items[0]!)) : Number.MAX_SAFE_INTEGER;
     const unreadQ = after === undefined ? "" : `&${QUERY_UNREAD_AFTER}=${after}`;
-    const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}${unreadQ}`);
-    // 发进议题的消息 (#832) 只在议题里, 群流不收
-    const got = (r.data?.messages ?? []).filter((m): m is Message => m.kind !== "metric" && m.deleted?.mode !== "delete" && !this.isHidden(m) && inTopic(m) === undefined);
-    const full = got.length >= PAGE_SIZE;
+    // 发进议题的消息 (#832) 只在议题里, 群流不收; 一页全是议题内消息就接着往前取, 免得什么都没显示就停住 (#16995)
+    let got: Message[] = [];
+    let full = false;
+    let n: number | undefined;
+    for (let i = 0; i < OLDER_SKIP_PAGES && !got.length; i++) {
+      const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}${unreadQ}`);
+      const page = streamPage(r.data?.messages ?? [], PAGE_SIZE, (m) => m.deleted?.mode !== "delete" && !this.isHidden(m));
+      got = page.shown;
+      full = page.more;
+      n = r.data?.unreadBefore;
+      if (page.cursor !== undefined) before = page.cursor;
+      if (!full) break;
+    }
     const have = this.threads.get(channel)?.items ?? [];
     let keep = have;
     if (!older && got.length) {
@@ -131,9 +148,10 @@ class ChatStore {
       const lastSeq = got[got.length - 1]!.seq;
       keep = full ? have.filter((m) => m.seq >= first) : have.filter((m) => m.seq > lastSeq);
     }
-    const n = r.data?.unreadBefore;
-    this.threads.set(channel, { items: mergeSeq(got, keep), loaded: true, more: full, synced: true, ...(after !== undefined && n !== undefined ? { gap: { after, n } } : {}) });
+    this.threads.set(channel, { items: mergeSeq(got, keep), loaded: true, more: full, synced: true, cursor: before, ...(after !== undefined && n !== undefined ? { gap: { after, n } } : {}) });
     this.saveThread(channel);
+    // 先放开再通知: 画完发现还不满一屏会马上要下一页, 不能拿到这次已经结束的
+    this.paging.delete(channel);
     this.bump();
   }
 
