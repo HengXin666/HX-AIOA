@@ -2,7 +2,7 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.hengxin.hxui.kitClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
@@ -83,7 +83,7 @@ fun BotChart(rows: List<BotRow>, now: Long, alpha: Float, preset: BotChartPreset
                 Text(
                     r.label, if (range == r) c.onAccent else c.textSecondary, 11,
                     Modifier.background(if (range == r) c.accent else c.surfaceAlt, RoundedCornerShape(6.dp))
-                        .clickable { range = r; zoom = 1f; open = null; probe = null; scope.launch { scroll.scrollTo(0) } }
+                        .kitClickable { range = r; zoom = 1f; open = null; probe = null; scope.launch { scroll.scrollTo(0) } }
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                     if (range == r) FontWeight.Medium else FontWeight.Normal,
                 )
@@ -91,7 +91,7 @@ fun BotChart(rows: List<BotRow>, now: Long, alpha: Float, preset: BotChartPreset
             Spacer(Modifier.weight(1f))
             Text(
                 (if (zoom % 1f == 0f) zoom.toInt().toString() else ((zoom * 10).toInt() / 10f).toString()) + "×", c.text, 11,
-                Modifier.background(c.surfaceAlt, RoundedCornerShape(6.dp)).clickable { zoom = zoomStep(zoom); open = null }.padding(horizontal = 8.dp, vertical = 3.dp),
+                Modifier.background(c.surfaceAlt, RoundedCornerShape(6.dp)).kitClickable { zoom = zoomStep(zoom); open = null }.padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -252,12 +252,12 @@ private fun ClusterDetail(r: BotRow, cl: TlCluster, onClose: () -> Unit) {
             Dot(stateColor(r.state))
             Spacer(Modifier.width(6.dp))
             Text(r.label, c.text, 13, Modifier.weight(1f), FontWeight.Medium, maxLines = 1)
-            Text("关闭", c.textSecondary, 11, Modifier.clickable(onClick = onClose).padding(4.dp))
+            Text("关闭", c.textSecondary, 11, Modifier.kitClickable(onClick = onClose).padding(4.dp))
         }
         if (r.step.isNotEmpty()) Text("第 ${r.step} 步" + if (r.stepTitle.isNotEmpty()) " · ${r.stepTitle}" else "", c.textSecondary, 11, maxLines = 1)
         Text("${bjHHmm(cl.a)} → ${bjHHmm(cl.b)} · 有效 ${span(effective(cl.parts))}" + if (cl.parts.size > 1) " · 合并 ${cl.parts.size} 段" else "", c.text, 12)
         (if (all) cl.parts else cl.parts.take(6)).forEach { p -> Text("${bjHHmm(p.a)} → ${bjHHmm(p.b)} · ${span(p.b - p.a)}", c.textSecondary, 11) }
-        if (cl.parts.size > 6) Text(if (all) "收起" else "查看全部 ${cl.parts.size} 段", c.info, 11, Modifier.clickable { all = !all })
+        if (cl.parts.size > 6) Text(if (all) "收起" else "查看全部 ${cl.parts.size} 段", c.info, 11, Modifier.kitClickable { all = !all })
     }
 }
 
