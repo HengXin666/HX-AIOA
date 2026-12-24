@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import com.hengxin.hxui.slab
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ private const val SWIPE_PART = 0.3f
 private const val RESIST = 0.3f
 private const val OFF_LEFT = -1f
 private val COVER_MAX_H = 280.dp
+private val PAGE_SHAPE = RoundedCornerShape(14.dp)
 
 /** 底部提示 (同 Web 阅读页): 有下一篇写 "左滑下一条: 标题", 最后一篇写怎么回去。 */
 fun feedNextHint(next: FeedItem?): String = next?.let { n -> "左滑下一条: ${n.title}" } ?: "已经是最后一条 · 右滑回列表"
@@ -100,14 +103,17 @@ fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: 
 private fun ReaderPage(it: FeedItem, next: FeedItem?, marks: FeedMarkStore, actions: FeedPeekActions, longOf: (FeedItem) -> FeedItem?, onLong: (FeedItem) -> Unit, toTalk: Boolean, modifier: Modifier) {
     val c = Aioa.colors
     Column(modifier.fillMaxSize().background(c.page).padding(top = 8.dp)) {
-        if (it.isArticle) FeedArticleBody(it, marks, actions, Modifier.weight(1f), toTalk = toTalk)
-        else {
-            it.cover?.let { cv ->
-                Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = COVER_MAX_H).background(c.surfaceAlt)) {
-                    KitCoverImage(cv.url, cv.alt) {}
+        // 正文铺在一块实底上 (#1151, 同列表行): 琉璃主题页面底透明, 标题, 正文与走势直接压在壁纸上看不清
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp).fillMaxWidth().slab(PAGE_SHAPE).padding(top = 8.dp)) {
+            if (it.isArticle) FeedArticleBody(it, marks, actions, Modifier.weight(1f), toTalk = toTalk)
+            else {
+                it.cover?.let { cv ->
+                    Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = COVER_MAX_H).background(c.surfaceAlt)) {
+                        KitCoverImage(cv.url, cv.alt) {}
+                    }
                 }
+                FeedPeekBody(it, marks, null, actions, Modifier.weight(1f).padding(top = 8.dp), long = longOf(it), onLong = onLong)
             }
-            FeedPeekBody(it, marks, null, actions, Modifier.weight(1f).padding(top = 8.dp), long = longOf(it), onLong = onLong)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (next != null) "chevron-left" else "chevron-right", c.textSecondary, 14.dp)

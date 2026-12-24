@@ -22,6 +22,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -82,6 +84,13 @@ private val NO_ACTIONS = FeedPeekActions(browse = {}, copy = {}, close = {})
 private const val DDR5 = "price:ddr5-32g-6000"
 private const val FLU = "care:flu-week50"
 private const val CF = "care:cf-free-limit"
+// 阅读页走势大图那一段 (412 宽, 价格条目): 竖向位置与横拖起止 (dp)
+private const val CHART_Y_DP = 650f
+private const val DRAG_FROM_DP = 120f
+private const val DRAG_TO_DP = 300f
+private const val DRAG_STEPS = 12
+// 没被拖走时判词左缘在 60 dp 左右; 被阅读页的横滑拖走会到 200 dp 以外
+private const val STILL_LEFT_DP = 120f
 
 /** 信息流群的一屏: 页头分段, 墙, 最新一句, 输入框 (同 App GroupRoomPage 信息流看法)。 */
 @Composable
@@ -254,4 +263,28 @@ class FeedHomeShotTest {
         assertEquals(ITEMS.count { it.kind == "oss" }, feedWallShown(ITEMS, m, "oss", null).size)
         assertEquals(true, feedWallMeta(ITEMS.first()).size in 2..3, "来源 · 时间 · 至多一个数字")
     }
+
+    // #1151: 下限之前收进库的 2 点走势: 墙上那一行不画走势条 (不出现价与折线), 只剩标题与摘要
+    private fun twoPoint(): List<FeedItem> {
+        val base = ITEMS.first { it.key == DDR5 }
+        val two = base.copy(key = "price:two-point", title = "金百达 DDR5 6000 16G×2 两次报价", summary = "上周 899, 今天 1069, 只抓到两次价格。", verdict = null, why = null, seq = 99, ts = FX.getLong("base") + 60_000L, series = base.series!!.copy(values = listOf(899.0, 1069.0), at = null, low = null, high = null))
+        return listOf(two) + ITEMS
+    }
+
+    @Test fun 两点走势不画图_暗色() = shot("feed-two-point-dark", test = {
+        onNodeWithText("两次报价", substring = true).assertExists()
+        onNodeWithText("¥1,069").assertDoesNotExist()
+    }) { WallScene(marks(), items = twoPoint()) }
+
+    // #1151: 阅读页走势横拖读数: 手指按在图上往右拖, 气泡跟手写 "日期 价格", 页面不跟着滑走 (阅读页的左右滑不抢图上的横拖)
+    @Test fun 详情走势横拖读数_暗色() = shot("feed-detail-drag-read-dark", test = {
+        val y = CHART_Y_DP * SCALE
+        onRoot().performTouchInput {
+            down(Offset(DRAG_FROM_DP * SCALE, y))
+            repeat(DRAG_STEPS) { i -> moveTo(Offset((DRAG_FROM_DP + (DRAG_TO_DP - DRAG_FROM_DP) * (i + 1) / DRAG_STEPS) * SCALE, y)) }
+        }
+        mainClock.advanceTimeBy(OPEN_SETTLE_MS)
+        val left = onNodeWithText("建议: 等").fetchSemanticsNode().boundsInRoot.left
+        assertEquals(true, left < STILL_LEFT_DP * SCALE, "横拖读数时阅读页不跟着滑走 (判词左缘 $left px)")
+    }) { WallScene(marks(), initOpen = DDR5) }
 }

@@ -1,4 +1,4 @@
-import { feedSeriesStats, feedValueText, type FeedSeries } from "@hx-aioa/protocol";
+import { feedSeriesDrawable, feedSeriesStats, feedValueText, type FeedSeries } from "@hx-aioa/protocol";
 import { CoverCard } from "@hx/ui/ui/cover-card";
 import { TextCover, TrendCover } from "@hx/ui/data";
 import { useState } from "react";
@@ -11,7 +11,8 @@ export type FeedCoverKind = "image" | "trend" | "text";
 /** 墙上每张卡同一个封面比例 (#853 对齐): 图裁切铺满, 走势与大字封面同高。 */
 export const FEED_COVER_ASPECT = 16 / 10;
 
-export const feedCoverKind = (e: Pick<FeedEntry, "cover" | "series">, broken = false): FeedCoverKind => (e.cover && !broken ? "image" : e.series ? "trend" : "text");
+// 走势点不够 (#1151, 少于 FEED_SERIES_MIN, 接口现在拒收, 只剩库里的旧数据) 不画走势封面, 当大字封面, 不画假图
+export const feedCoverKind = (e: Pick<FeedEntry, "cover" | "series">, broken = false): FeedCoverKind => (e.cover && !broken ? "image" : feedSeriesDrawable(e.series) ? "trend" : "text");
 
 /** 走势行数据: 与详情的 AreaTrend 吃同一份。 */
 export const seriesRows = (s: FeedSeries) => s.values.map((v, i) => ({ i, v }));
@@ -41,7 +42,8 @@ export function FeedCover({ e, kind }: { e: FeedEntry; kind: FeedCoverKind }) {
     const s = e.series;
     return <TrendCover value={feedValueText(s, feedSeriesStats(s).last)} caption={[s.label, e.site].filter(Boolean).join(" · ") || undefined} data={seriesRows(s)} x="i" y="v" />;
   }
-  return <TextCover title={feedPoint(e)} caption={e.site || e.source} aspect={FEED_COVER_ASPECT} />;
+  // 文章卡左下已有 "文章 · N 分钟" 角标 (#1151 两者叠在一起看不清), 来源只写在卡片元信息行
+  return <TextCover title={feedPoint(e)} caption={e.article ? undefined : e.site || e.source} aspect={FEED_COVER_ASPECT} />;
 }
 
 export function FeedCard({ e, onOpen, href, dim }: { e: FeedEntry; onOpen?: () => void; href?: string; dim?: boolean }) {

@@ -144,6 +144,18 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 
 `err.code` 与 HTTP 错误码一致 (`bad_request`, `forbidden`, `need_confirm`, `expired`, `not_found`), 与动作相关时带 `aid`。
 
+**mention_status** 自己发的 @ 投递状态变了 (#1169, 只推给发这条 @ 的人, `item` 与 `GET /api/v1/chats/{channel}/mentions/{seq}` 同形, 经切点 `agent.mention.status`):
+
+```json
+{ "t": "mention_status", "channel": "c_x", "seq": 42, "item": { "...": "MentionDelivery" } }
+```
+
+**ctx_grant** 外接令牌的接入链接第一次被读取 (#1169, 推给颁发人): `{ "t": "ctx_grant", "id": "ctx_..." }`
+
+**workspace_update** 某个 hxoad 连接的工作区心跳内容变了或重新上线 (#1169, 帧里只有不透明的连接 id, 客户端按本群映射判断要不要重取): `{ "t": "workspace_update", "conn": "..." }`
+
+**ca_reply** 云 Agent 网关回调到达 (#1169, 推给该接入的主人, 收到后按 messageId 取一次回复): `{ "t": "ca_reply", "gateway": "...", "messageId": "...", "status": "..." }`
+
 ### 2.2 客户端 → 服务端
 
 | 帧 | 例子 | 说明 |

@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -9,9 +9,9 @@ import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
-import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesFor } from "./grant-points";
+import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, pruneGrants, replyMention, sendSession, workMention, workspacesFor } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
-import { BRIDGE_KEEP_MS, CtxStore, type Bridge } from "./store";
+import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { forwardTopic } from "../topic/service";
 import { CtxReader } from "./view";
@@ -21,6 +21,7 @@ import { flowSettled } from "../workflow/flow-run";
 import { packetContext } from "../topic/service";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream";
+import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
 import type { RotateSwitch } from "../cloud-agent/rotate";
 
@@ -139,6 +140,7 @@ export class CtxService {
       this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) });
       return ok;
     });
+    this.told(row);
     if (!admit) {
       await this.requeue(g);
       return { handled: true };
@@ -173,6 +175,7 @@ export class CtxService {
     } catch (e) {
       console.warn("桥接转发失败:", e);
       this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
+      this.told(row);
       this.stream.op(opOf(g, row, "failed", opFail(e)));
       void this.pump(g.id);
       await flowSettled(this.core(), row, "error");
@@ -220,6 +223,7 @@ export class CtxService {
     const ev = core.store.bySeq(b.seq);
     if (g.expires <= Date.now() || !ev || ev.deleted) {
       this.store.bridge({ ...b, state: "failed", reason: MENTION_REASON.gone, done: Date.now() });
+      this.told(b);
       this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
       await flowSettled(this.core(), b, "error");
@@ -237,9 +241,15 @@ export class CtxService {
       const live = ctxQueueText(rooms.indexOf(b.room) + 1);
       if (b.live === live) continue;
       this.store.bridgeDoing(b, live);
+      this.told(b);
       await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "live", text: live } }).catch((e: unknown) => console.warn("排队回合卡失败:", e));
       await this.rework(b.room);
     }
+  }
+
+  // @ 投递状态变了 (#1169): 推给发这条 @ 的人, 不等
+  private told(b: Pick<Bridge, "gid" | "room" | "seq">): void {
+    void pushMention(this.core(), b.gid, b.room, b.seq);
   }
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -256,12 +266,14 @@ export class CtxService {
     // 令牌已结束: 不再以它的身份发, 回合直接落定
     if (g.expires <= Date.now()) {
       this.store.bridgeDone(b, "replied", "");
+      this.told(b);
       this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
       await flowSettled(this.core(), b, "error");
       return true;
     }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", err));
+    this.told(b);
     if (!ok || !opt.acked) this.stream.op(opOf(g, b, ok ? "delivered" : "failed", ok ? { via: "reply" } : (opt.fail ?? opFail(err))));
     try {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
@@ -322,6 +334,7 @@ export class CtxService {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || g.expires <= now || (b.state !== "forwarded" && b.state !== "failed")) return false;
     this.store.bridgeAlive(b, now);
+    this.told(b);
     if (!live || (b.live ?? "") === live || !(await this.bridgeDoing(gateway, mid, live))) await this.rework(b.room);
     return true;
   }
@@ -341,6 +354,7 @@ export class CtxService {
     // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
     if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : (fail ?? { reason: b.state === "forwarded" ? "timeout" : "network" })));
     this.store.bridgeEnd(b);
+    this.told(b);
     await this.rework(b.room);
     void this.pump(b.gid);
     await flowSettled(this.core(), b, state);
@@ -428,33 +442,9 @@ export class CtxService {
     if (!handled && hit) await this.route(rd, ev);
   }
 
-  /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
-  async status(x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
-    const core = this.core();
-    const g = this.store.grant(x.id);
-    const name = g ? await botName(core, g, x.channel) : endedName(core, x.id, x.channel, x.seq);
-    const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: ctxMention(x.id), name, state, ...(reason ? { reason } : {}) });
-    const ev = core.store.bySeq(x.seq);
-    if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
-    if (!g.joined) return out("failed", MENTION_REASON.pending);
-    if ((await grantMode(core, g)).mode === "readonly") return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
-    if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
-    // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
-    const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
-    if (!ev.deleted && rd.topicsOnly && !rd.msg(ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", MENTION_REASON.topic);
-    if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
-    if (g.target) {
-      const b = this.store.bridgeOf(g.id, x.seq);
-      // 转发记录一周后清掉 (#1043): 更早的 @ 回合早已结束, 不再当转发中让两端一直问
-      if (!b && ev.ts < Date.now() - BRIDGE_KEEP_MS) return out("delivered");
-      if (b?.state === "forwarded" && !ctxBridgeTurnOpen(b, Date.now())) return out("failed", MENTION_REASON.timeout);
-      if (b?.state === "queued") return out("forwarded", b.live ? `${b.live}, ${MENTION_REASON.queued}` : MENTION_REASON.queued);
-      // 盯梢中首段已发回, 就是已回复
-      const st = b?.state === "watching" ? "replied" : b?.state;
-      return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, st === "forwarded" && b!.done ? MENTION_REASON.still : MENTION_REASON[st]);
-    }
-    const cause = this.store.causeOf(g.id, x.channel);
-    return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);
+  /** 切点 agent.mention.status 的 core (#661), 算法在 mention-status.ts。 */
+  status(x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
+    return ctxStatus(this.core(), this.store, x);
   }
 
   /** 触发包送到了监听者: 记下因果 (回帖接着它的深度), 该群显示机器人处理中。 */
@@ -462,6 +452,7 @@ export class CtxService {
     const room = groupOf(ev);
     if (!room) return;
     this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
+    this.told({ gid: g.id, room, seq: ev.seq });
     void this.working(g, room, true);
   }
 
@@ -530,18 +521,4 @@ export class CtxService {
       }
     }
   }
-}
-
-// 令牌结束后 @ 投递状态行的名字 (#671): 令牌记录已删, 从本群这个 Agent 留下的发言 (报到 "已接入", 回帖) 的来源名取; 先看最新一段, 再看这条 @ 之前一段; 取不到给空, 两端显示 "已结束的 Agent" (协议 mentionName)
-const ENDED_NAME_SCAN = 300;
-function endedName(core: Core, id: string, channel: string, seq: number): string {
-  const src = ctxSourceId(id);
-  for (const before of [Number.MAX_SAFE_INTEGER, seq]) {
-    const evs = core.store.groupBefore(channel, before, ENDED_NAME_SCAN);
-    for (let i = evs.length - 1; i >= 0; i--) {
-      const s = evs[i]!.source;
-      if (s?.id === src && s.name && s.name !== id) return s.name;
-    }
-  }
-  return "";
 }

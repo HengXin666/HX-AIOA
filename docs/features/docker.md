@@ -40,7 +40,7 @@ docker compose 起的容器带这些标签, 探针在 `dk_list` 里读出来:
 
 ## 页面
 
-- Web `client/web/src/ui/docker/`, 路由 `#/res/docker/<主机>/<容器 id>` (侧栏 资源 → Docker, 只给主人)。电脑宽度左列表右详情 (`kit/Panes` 的 `TwoPane`), 窄屏列表点进去推入详情 (返回回列表); 窄屏也开放 (与终端页同为 `App.tsx` 的例外, 手机下载页有入口)。主机用 `Select` 切换, 记在本机 (`aioa.docker.host`); 连着时每 10 秒刷新列表。
+- Web `client/web/src/ui/docker/`, 路由 `#/res/docker/<主机>/<容器 id>` (侧栏 资源 → Docker, 只给主人)。电脑宽度左列表右详情 (`kit/Panes` 的 `TwoPane`), 窄屏列表点进去推入详情 (返回回列表); 窄屏也开放 (与终端页同为 `App.tsx` 的例外, 手机下载页有入口)。主机用 `Select` 切换, 记在本机 (`aioa.docker.host`); 连着且页面可见时每 30 秒刷新列表 (探针不推容器变化, 每次经 Hub 转一来一回, #1169), 启停重启后当场重取。
 - 列表 (`DockerList`): 每个项目一组, 组头是项目名, "运行数 / 总数 运行中", 工作目录; 行是 `Item` (服务名, 镜像, 对外端口, 状态 `Badge`); 独立容器一组在最后。
 - 详情 (`DockerDetail`): 名字, 状态, "进入终端" 与 启动 / 重启 / 停止 (都先 `KitConfirm`, 失败留在框里); `KitTabs` 分页: 概览 (状态, 镜像, 命令, 启动时刻, 重启策略, 健康, 网络, compose 项目与服务), 端口 (`KitTable`), 挂载, 环境变量 (值默认遮住, 开关才显示), 日志 (大的跟随视图, 最近 500 行后跟随, 离开这一页就 `dk_cancel`), Compose (只在 compose 容器上)。
 - `ComposeView`: 工作目录 + 每个文件的路径和只读代码块 (Web 用 HX-UI `CodeBlock`, yaml 高亮, 可复制下载; 安卓用组件库 `CodeBlock`, 对齐 HX-UI CodeBlock); 读不到的文件是 `KitNotice` 写原因。

@@ -227,8 +227,8 @@ export function placeVisible(w: InfoWho, at: Place): boolean {
   return true;
 }
 
-// 群信息 "工作区" 段 (#612 P5, 设计第 10 节): 页面可见时约 8 秒重取, 服务端同一映射 5 秒缓存
-export const WORKSPACE_POLL_MS = 8000;
+// 群信息 "工作区" 段 (#612 P5, 设计第 10 节): 跟 workspace_update 帧重取 (#1169); hxoad 停推 (离线, 老版本没推送) 时没有帧, 页面可见时才这么久慢取一次, 同 hxoad 心跳间隔
+export const WORKSPACE_FALLBACK_MS = 60_000;
 export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后的需求只发到新对话";
 export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。不能撤回。";
 // 吊销时 hxoad 离线: 卡片换成一行 (同安卓的待收回行), 只有名字与这两句, 可关掉

@@ -583,7 +583,12 @@
     "server/src/hxoa/overview-forward.ts": "overview.event.forward",
     "protocol/src/v1/dispatch-stats.ts": "dispatch.stats.read",
     "server/src/ctx/dispatch-stats.ts": "dispatch.stats.read",
-    "client/web/src/ui/cloudagent/DispatchStats.tsx": "写死: 只把 GET /dispatch/stats 的结果排成表, 口径与能看哪些群都在服务端切点 dispatch.stats.read; 在跑按已有推送本地刷新, 不发请求"
+    "client/web/src/ui/cloudagent/DispatchStats.tsx": "写死: 只把 GET /dispatch/stats 的结果排成表, 口径与能看哪些群都在服务端切点 dispatch.stats.read; 在跑按已有推送本地刷新, 不发请求",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/DispatchStats.kt": "写死: 只解码 GET /dispatch/stats 并照协议排表格文字, 口径与能看哪些群都在服务端切点 dispatch.stats.read",
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/DispatchStatsSheet.kt": "写死: 打开与回前台读一次 GET /dispatch/stats, 在跑按已有 presence 推送本地刷新, 不发请求; 口径在服务端切点 dispatch.stats.read",
+    "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/cloudagent/DispatchStatsView.kt": "写死: 只把结果画成表, 无状态",
+    "server/src/ctx/mention-status.ts": "agent.mention.status",
+    "client/web/src/core/push-sync.ts": "写死: 推送代替轮询的订阅小工具 (#1169), 只把对上的帧与长连接重连接到调用方自己的读取, 本身没有用户可见或插件可改的行为"
   },
   "raise": {
     "路由常量": {

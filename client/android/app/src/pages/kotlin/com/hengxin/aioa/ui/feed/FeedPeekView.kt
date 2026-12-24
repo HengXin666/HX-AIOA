@@ -117,9 +117,11 @@ fun FeedPeekBody(it: FeedItem, marks: FeedMarkStore, focus: Pair<String, String>
 @Composable
 private fun FeedDeepSection(it: FeedItem, go: (String) -> Unit, now: () -> Long) {
     val detail = remember(it.detail) { feedDetailView(it.detail) }
-    if (it.series == null && it.verdict?.note == null && detail == null) return
+    // 点不够的走势 (#1151) 不出图
+    val series = it.series?.takeIf(com.hengxin.aioa.proto.FeedDeep::drawable)
+    if (series == null && it.verdict?.note == null && detail == null) return
     val host = remember(go) { ReadOnlyHost(go, now) }
-    FeedDetailView(it.series, it.verdict, detail, host, Modifier.padding(top = 14.dp))
+    FeedDetailView(series, it.verdict, detail, host, Modifier.padding(top = 14.dp))
 }
 
 private val LOCAL_FMT = mapOf("clock" to "HH:mm:ss", "date" to "M-d", "datetime" to "M-d HH:mm")

@@ -59,7 +59,9 @@ test("第一次用上令牌: 群里说一次 \"已接入\", 给颁发人推 agen
   const r = await t.issue({ kind: "cloud-user" });
   assert.equal(t.frames.length, 0, "颁发不算接入");
   assert.ok(await setupGuide(t.core, BASE, r.token, null), "打开网页指引不算接入");
-  assert.equal(t.frames.length, 0);
+  assert.ok(await setupGuide(t.core, BASE, r.token, null));
+  // 第一次打开只给颁发人推一帧接入进度 (#1169, 接入窗口据此重读授权), 再打开不推
+  assert.deepEqual(t.frames.splice(0), [{ uid: ISSUER, frame: { t: "ctx_grant", id: r.grant.id } }]);
   assert.equal((await t.ctxReq(r.token, "GET", "/me")).status, 200);
   assert.equal(t.frames.length, 1);
   assert.deepEqual(t.frames[0], { uid: ISSUER, frame: { t: "agent_joined", channel: G1, ref: r.grant.id, name: t.frames[0]!.frame.name } });

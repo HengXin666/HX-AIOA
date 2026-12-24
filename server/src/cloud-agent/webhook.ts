@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
@@ -152,6 +152,8 @@ async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, g
     // 完成推送 (#685): 重取整轮重画通知群里那张卡片 (第一次落定响一次), 再交给定时跟进接住后面补来的消息
     const hook = { status: hookStatus, ...(str(body.error) ? { error: str(body.error) } : {}), ...(str(body.messageId) ? { messageId: str(body.messageId) } : {}), ...(str(body.preview) ? { preview: str(body.preview).slice(0, PREVIEW_MAX) } : {}) } as const;
     await syncRun(svc, core, sent, { hook }, now);
+    // 页面开着等这条回复的不再轮询 (#1169), 收到就重取一次
+    core.sockets.toUser(svc.uid, core.users.ownerId(), { t: CA_REPLY_FRAME, gateway, messageId: sent.message_id, status: hookStatus } satisfies CaReplyFrame);
     await hub.arm(now);
   }
   // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)

@@ -18,6 +18,9 @@ export const CLOUD_AGENT_MAX_MESSAGE_LIMIT = 200;
 export const CLOUD_AGENT_MAX_TEXT = 32_000;
 // 调用方轮询回复的建议间隔: 回复不在 Hub 里等, 由调用方按 messageId 来取
 export const CLOUD_AGENT_POLL_MS = 3_000;
+// 经 Hub 发出的消息有了回调 (#1169): 网关回调一到推给这个接入的主人, 页面不再每 3 秒按 messageId 取; 只新增帧, 老端不认就忽略
+export const CA_REPLY_FRAME = "ca_reply";
+export type CaReplyFrame = { t: typeof CA_REPLY_FRAME; gateway: string; messageId: string; status: string };
 const NAME_MAX = 40;
 const LABEL_MAX = 80;
 const LIST_MAX = 256;

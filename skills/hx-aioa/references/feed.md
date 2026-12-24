@@ -19,7 +19,7 @@ hxaioa api POST /api/v1/messages '{"feed":{"source":"LinuxDO","items":[{"id":"pr
 - `at` 原帖发布时间 (ISO 或毫秒), 不写用推送时间; 动态定时按它学来源的活跃时段, 能拿到就一定写
 - `links` 最多 4 个 `{label,url}`; `url` 是原帖; `site` 不写时取 `url` 的域名
 - `id` 写稳定值: 之后的轮次再推同一 id 时只保留最新, 已失效的可以带 `status: dead` 再推一次; 同一轮里不为改措辞重推
-- 依据 (都可选): `series` 一条走势 (2 到 240 个数, `from`/`to` 或逐点 `at`, `label`, `currency` 或 `unit`, 参考线 `low`/`high`), `verdict` 判词 `{text, tone, note}` (text 12 字内), `detail` 点开后的只读插件界面节点 (每条 32KB 内)
+- 依据 (都可选): `series` 一条走势 (7 到 240 个数, 少于 7 个整批 400 拒收, 点不够就不写 series, `from`/`to` 或逐点 `at`, `label`, `currency` 或 `unit`, 参考线 `low`/`high`), `verdict` 判词 `{text, tone, note}` (text 12 字内), `detail` 点开后的只读插件界面节点 (每条 32KB 内)
 - `rel` 挂在主人哪件事上与依据 (#732): `{goal, kind: "project" | "idea", area?, because, basis: [{kind: "repo" | "issue" | "signal" | "src", label, text?, url?}]}`, `basis` 1 到 4 条; 有 `rel` 时界面画关联胶囊, 不再画 `why`
 - feed 顶层 `heads: [{goal, text}]` (可选): 给某件事一句结论 (120 字内), 首屏组头用它, 不写时组头是规则句 (新条数 + 最高判词 + 最新标题)
 - `why` 一句为什么和主人有关 (200 字内, 没有 `rel` 时用); `quote` 金句 `{text, where}` (原话加楼层或出处, where 20 字内); `attention` 注意力分层 `interrupt` 打断 / `glance` 一眼 / `deep` 深读, 不写按内容推断
