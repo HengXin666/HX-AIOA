@@ -29,7 +29,7 @@ import com.hengxin.aioa.ui.chat.RailAgent
 import com.hengxin.aioa.ui.chat.RailAgentsView
 import com.hengxin.aioa.ui.chat.WorkPillRow
 import com.hengxin.aioa.ui.chat.WorkPillView
-import com.hengxin.aioa.ui.chat.workPillText
+import com.hengxin.aioa.ui.chat.WorkPill
 import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -89,7 +89,6 @@ private val ROOM_MSGS = listOf(
     ChatMsg("w3", XIAOYU, "群文件分组那个 Claude 卡住了, 等你定压缩包算不算文档", "22:05"),
     ChatMsg("w4", ME, "压缩包算文档, 我去回它", "22:06"),
 )
-private val PILL_RAIL = ChatRail(PILL.map { Who(it.id, it.name, WhoKind.Agent, AGENT_TINT) }, workPillText(PILL), PILL.first { it.running }.id)
 
 @Composable
 private fun WorkChatPage() {
@@ -101,7 +100,7 @@ private fun WorkChatPage() {
             override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, fallbackFace(who)) }
         }
     }
-    ChatRoom(room, handler, ROOM, count = ROOM_COUNT, composerTop = { ChatWorkRail(PILL_RAIL, {}) })
+    ChatRoom(room, handler, ROOM, count = ROOM_COUNT, composerTop = { WorkPill(PILL, {}) })
 }
 
 class AgentWorkShotTest {

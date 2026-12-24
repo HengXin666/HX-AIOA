@@ -78,6 +78,13 @@ fun productBrand(p: AgentProduct): AgentBrand? = BRAND_OF[p] ?: AgentBrand.entri
 fun faceBrand(face: com.hengxin.aioa.proto.AgentFace?): AgentBrand? =
     face?.product?.let { w -> (CtxProduct.entries + CloudProduct.entries).firstOrNull { it.wire == w } }?.let(::productBrand)
 
+/** 接入 Agent 头像的画法 (#1147, 同 Web agentKitFace): 有生成的种子 seed 就不画品牌; photo 是调用方按 face.avatar 取好的图。消息, 胶囊, 弹层, 成员行同一个。 */
+fun agentKitFace(face: com.hengxin.aioa.proto.AgentFace?, photo: androidx.compose.ui.graphics.ImageBitmap?): com.hengxin.aioa.kit.Face.Agent =
+    com.hengxin.aioa.kit.Face.Agent(if (face?.seed != null) null else faceBrand(face), photo)
+
+/** 选二次元头像的种子 (#757 #1147, 同 Web agentKitFace 的 seed): 服务端生成的 seed, 没有用来源 id。 */
+fun agentSeed(face: com.hengxin.aioa.proto.AgentFace?, key: String): String = face?.seed ?: key
+
 /** 页面此刻的样子: product 是当前 tab 点的产品, name 与 values 是名称与高级设置, taken 是群里已有的 Agent 名 (重名就地提示), line 是生成好的那句话, busy 是正在生成, joined 非空时是 "<名字> 已接入"。 */
 data class ConnectView(
     val family: AgentFamily = AgentFamily.CLOUD,

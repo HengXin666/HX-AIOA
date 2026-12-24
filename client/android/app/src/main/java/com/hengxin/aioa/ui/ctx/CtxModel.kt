@@ -147,13 +147,14 @@ fun threadCards(msgs: List<ServerFrame.Msg>): List<Pair<String, ProgressCard>> =
  * 工作中胶囊的行 (#789, 同 Web Conversation agentRail): 在线状态里在干活的 Agent, 加上卡在做 / 需要你看的已接入 Agent (这会儿没在线动态也列);
  * 每行带它在本群做的活, live 动态去掉名字后交给 agentWorkOf。
  */
-fun workPill(working: List<WorkRailItem>, bots: List<CtxChatBot>, cards: List<Pair<String, ProgressCard>>): List<WorkPillRow> {
+// faceOf: 不在在读名单的 (定时巡群) 头像另查, 与消息里同一份 (#1147)
+fun workPill(working: List<WorkRailItem>, bots: List<CtxChatBot>, cards: List<Pair<String, ProgressCard>>, faceOf: (String) -> com.hengxin.aioa.proto.AgentFace? = { null }): List<WorkPillRow> {
     val idle = bots.filter { b -> b.joined && working.none { it.id == b.id } }.map { WorkRailItem(it.id, it.name, "", false) }
     return (working.map { it to true } + idle.map { it to false }).mapNotNull { (r, running) ->
         val bot = bots.firstOrNull { it.id == r.id }
         val live = if (r.live) r.text.removePrefix(r.name).trimStart(':', '：', ' ') else null
         val work = AgentWorks.of(r.id, bot?.card, bot?.progress, cards, live)
         if (!running && (work == null || !AgentWorks.busy(work))) null
-        else WorkPillRow(r.id, r.name, r.text, work, running || work?.key == WORKING, bot?.face ?: com.hengxin.aioa.proto.AgentFace())
+        else WorkPillRow(r.id, r.name, r.text, work, running || work?.key == WORKING, bot?.face ?: faceOf(r.id) ?: com.hengxin.aioa.proto.AgentFace())
     }
 }
