@@ -186,7 +186,7 @@
       {"id": "me-sys", "t": "block", "label": "系统", "kids": [
         {"id": "me-perm", "t": "page", "label": "系统权限", "sub": "通知 · 后台保活 · 安装", "rt": "static"},
         {"id": "me-update", "t": "page", "label": "更新", "rt": "near", "kids": [
-          {"id": "me-notes", "t": "sheet", "label": "更新说明", "rt": "static"}
+          {"id": "me-notes", "t": "page", "label": "更新动态", "sub": "全部版本 · 按月目录 · 块内按功能区 · 与 Web 同一份 (#1150)", "rt": "static"}
         ]},
         {"id": "me-about", "t": "page", "label": "关于", "rt": "static"}
       ]}
