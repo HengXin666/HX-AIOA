@@ -25,7 +25,7 @@ for m in re.finditer(r"<node [^>]*>", xml):
         b=re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", n)
         if b:
             x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break
-' "$1"
+' "$@"
 }
 swipe_away() {
   shade
@@ -47,7 +47,7 @@ for name in before after; do
   adb shell input keyevent KEYCODE_HOME; sleep 1
   adb logcat -b events -c
   adb shell am broadcast -a com.hengxin.aioa.debug.NOTIFY_SHOT -n $PKG/.link.NotifyShotReceiver --es scene all
-  sleep 12
+  sleep 25
   ours > "$OUT/$name-posted.txt"
   adb logcat -b events -d | grep notification_alert | grep "$PKG" > "$OUT/$name-alerts.txt"
   burst=$(grep -c 'msg:demo-group' "$OUT/$name-alerts.txt")
@@ -56,7 +56,9 @@ for name in before after; do
   adb exec-out screencap -p > "$OUT/$name-shade.png"
   adb shell input swipe $((W / 2)) $((H * 8 / 10)) $((W / 2)) $((H * 3 / 10)) 400; sleep 1
   adb exec-out screencap -p > "$OUT/$name-shade-more.png"
-  xy=$(ui | center "Clear all"); [ -z "$xy" ] && xy=$(ui | center "全部清除")
+  # 滑到底, 点通知栏底部的 "Clear all" (不是静默区那个 X)
+  adb shell input swipe $((W / 2)) $((H * 8 / 10)) $((W / 2)) $((H * 2 / 10)) 300; sleep 1
+  xy=$(ui | center "Clear all" exact); [ -z "$xy" ] && xy=$(ui | center "全部清除" exact)
   if [ -n "$xy" ]; then adb shell input tap $xy; else echo "没找到全部清除"; fi
   sleep 3
   ours > "$OUT/$name-after-clear.txt"
