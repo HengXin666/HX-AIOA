@@ -51,7 +51,8 @@ function optionRows(t: Trip, now: number): ViewRow[] {
       id: `o${i}`,
       title: `${clock(board)} 上车 · ${clock(o.arrive + t.shift)} 到`,
       subtitle: way,
-      value: leave !== null ? `${clock(leave)} 出门` : `${Math.max(0, Math.round((board - now) / 60_000))} 分钟后`,
+      // 等车的倒计时交给客户端每秒走 (time in), 服务端不必定时重画
+      ...(leave !== null ? { value: `${clock(leave)} 出门` } : { time: ui.time(board, "in") }),
       ...(i === 0 ? { tone: "primary" as const } : { dim: leave !== null && leave < now }),
     };
   });
@@ -84,21 +85,21 @@ const ADD_FIELDS = [
   { name: "name", label: "名字 (可空)", type: "text" as const, placeholder: "上班" },
 ];
 
-/** 插件页: 进行中的行程在最上, 常用路线列表, 添加表单折叠在最后。 */
+/** 插件页: 进行中的行程在最上, 常用路线列表, 添加表单折叠在最后; 行程与路线变了经 pdata_sync 重取 (#1189)。 */
 export function renderPage(svc: MetroService, u: string, now = Date.now()): PluginView {
   const t = svc.trip(u);
   const routes = svc.store.routes(u);
   const head = t ? tripNodes(svc, t, now) : [];
   const add = routes.length < MAX_ROUTES ? [ui.section("添加常用路线", [ui.form("add", ADD_FIELDS, [ui.action("add", "添加", { tone: "primary", icon: "plus" })])], { fold: true, summary: "起点, 终点, 可选定时与步行时间" })] : [];
   const tip = "一条路线来回用: 去程从起点出发, 回程从终点出发; 快捷方式按你在哪头自动选方向。";
-  return ui.view([...head, ui.list(routes.map(routeRow), "还没有常用路线, 在下面添加"), ...add, ui.text(tip, { tone: "muted", size: "s" }), ui.text(`数据: ${svc.net.source}; 到站时间按时刻表估算`, { tone: "muted", size: "s" })], { refresh: { everySec: 30 } });
+  return ui.view([...head, ui.list(routes.map(routeRow), "还没有常用路线, 在下面添加"), ...add, ui.text(tip, { tone: "muted", size: "s" }), ui.text(`数据: ${svc.net.source}; 到站时间按时刻表估算`, { tone: "muted", size: "s" })], { refresh: { data: true } });
 }
 
-/** 总览卡片: 有行程时显示进度, 没有时一句空态。 */
+/** 总览卡片: 有行程时显示进度, 没有时一句空态; 都不定时拉, 行程开始, 推进, 结束时经 pdata_sync 重取。 */
 export function renderGlance(svc: MetroService, u: string, now = Date.now()): PluginView {
   const t = svc.trip(u);
-  if (!t) return recipes.glance({ empty: "没有进行中的行程", everySec: 60 });
-  return recipes.glance({ stats: [ui.cell("阶段", PHASE_TEXT[t.loc.phase]), ui.cell("到达", clock(eta(t)))], rows: [{ id: t.id, title: `${t.plan.from} → ${t.plan.to}`, subtitle: svc.net.stations[t.path[idxNow(t, now)]!]!.name }], empty: "", everySec: 60 });
+  if (!t) return recipes.glance({ empty: "没有进行中的行程", data: true });
+  return recipes.glance({ stats: [ui.cell("阶段", PHASE_TEXT[t.loc.phase]), ui.cell("到达", clock(eta(t)))], rows: [{ id: t.id, title: `${t.plan.from} → ${t.plan.to}`, subtitle: svc.net.stations[t.path[idxNow(t, now)]!]!.name }], empty: "", data: true });
 }
 
 // 手机感知上报的 args (protocol SenseArgs, GPS 原始坐标) 换成一次位置上报 (GCJ-02); 气压字段叫 hpa

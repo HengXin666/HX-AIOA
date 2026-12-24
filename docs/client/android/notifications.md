@@ -1,6 +1,6 @@
 # 安卓通知
 
-代码在 `client/android/app/src/main/java/com/hengxin/aioa/link/` (`Channels.kt`, `Notifier.kt`, `EventNotifier.kt`, `NotifyKit.kt`, `AgentActionReceiver.kt`), 小图标是 `res/drawable/ic_stat_*` 单色矢量。
+代码在 `client/android/app/src/main/java/com/hengxin/aioa/link/` (`Channels.kt`, `Notifier.kt`, `EventNotifier.kt`, `LiveNotifier.kt`, `NotifyKit.kt`, `AgentActionReceiver.kt`, `NoticeActionReceiver.kt`; 判定 `LinkPolicy.kt`), 小图标是 `res/drawable/ic_stat_*` 单色矢量。
 
 ## 渠道
 
@@ -22,6 +22,16 @@
 
 - 同一类通知共用一个通知 id, 用 tag 区分来源: 消息按会话, 告警和 GitHub 按 `dedupeKey` (没有就按事件 id)。同一个 tag 再来一条就原地更新, 不堆新通知。
 - 带 `dedupeKey` 的告警恢复时, 把同一条通知改成 "已恢复", 不另发一条。
+- 每类一组带摘要: 会话, 告警, 事件 (GitHub 与报告), Agent, 插件卡 (`LiveNotifier`, `GROUP_PLUGIN`, #1208)。
+
+## 小而克制 (#1208)
+
+- 同一会话弹过横幅后 60 秒内 (`NOTIFY_REALERT_MS`) 再来不 @ 我的消息只原地静默更新; 栏里没有这个会话 (滑掉或已读), @ 我或 @所有人, 过了窗口才再弹。会话通知展开最多 3 条 (`NOTIFY_MAX_LINES`)。
+- 展开后的正文截到约 90 字 (`NotifyText.expanded`): 插件卡, 告警, GitHub, 报告; 全文点开看。Agent 待确认的问题不截。
+- 不锁 ongoing: 插件卡进行中 (`live.ongoing`) 也能滑掉, 全部清除能清; 进行中的卡安静, 只提醒一次, 有兜底超时 (`LinkPolicy.liveTimeout`: 带倒计时的到点后 10 分钟, 否则 2 小时); 用户滑掉后安静的进度更新不再拉回来, 响的那次 (落定) 照常出。常驻连接通知也不锁 (安卓 13 起前台服务通知可单条滑掉, "全部清除" 清不掉是系统规定)。按钮 "正在提交" 60 秒超时。
+- 断线重连补拉的事件超过上限 (20 条或 6 小时) 时仍交给通知层, 只更新或结束已有那条, 不新弹 (`LinkPolicy.replay`), 免得错过结束态的卡永远挂着。
+- 唯一常驻的是响铃中的待办闹钟 (要叫醒人, 点停止才消失)。
+- 实测: debug 包的 `NotifyShotReceiver` 发一组固定演示通知, workflow `notify-shot.yml` 在模拟器上对比 base 与分支 (截图, 弹的次数, 全部清除后剩几条, 逐条滑), 脚本 `tools/notify-shot.sh`。
 
 ## 消息通知的回复与标为已读 (#322)
 

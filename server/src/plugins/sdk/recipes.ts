@@ -18,7 +18,9 @@ export const recipes = {
   /** 状态段 (plugin.detail 插槽): 账号, 额度, 授权; 有问题先给提示条。 */
   status: (o: { banners?: ViewNode[]; facts: ViewCell[]; actions?: ViewAction[] }): PluginView =>
     ui.view([...(o.banners ?? []), ui.kv(o.facts), ...(o.actions?.length ? [ui.actions(o.actions)] : [])]),
-  /** 总览卡片 (overview.card 插槽): 一排数字加至多 5 行, 刷新不快于 60 秒。 */
-  glance: (o: { stats?: ViewCell[]; rows?: ViewRow[]; empty: string; everySec?: number }): PluginView =>
-    ui.view([...(o.stats?.length ? [ui.stats(o.stats)] : []), ...(o.rows ? [ui.list(o.rows.slice(0, 5), o.empty)] : [ui.empty(o.empty)])], o.everySec ? { refresh: { everySec: Math.max(60, o.everySec) } } : {}),
+  /** 总览卡片 (overview.card 插槽): 一排数字加至多 5 行; data: 数据变了推送重取 (首选), everySec 要清单声明 budget.viewPoll 才生效, 不快于 60 秒。 */
+  glance: (o: { stats?: ViewCell[]; rows?: ViewRow[]; empty: string; data?: boolean; everySec?: number }): PluginView => {
+    const refresh: ViewRefresh = { ...(o.data ? { data: true } : {}), ...(o.everySec ? { everySec: Math.max(60, o.everySec) } : {}) };
+    return ui.view([...(o.stats?.length ? [ui.stats(o.stats)] : []), ...(o.rows ? [ui.list(o.rows.slice(0, 5), o.empty)] : [ui.empty(o.empty)])], Object.keys(refresh).length ? { refresh } : {});
+  },
 };

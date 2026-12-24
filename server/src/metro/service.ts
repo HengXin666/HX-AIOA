@@ -1,9 +1,10 @@
 import { METRO_SENSE_CALL, METRO_VIEW, type MetroFix, type MetroPhase, type SenseFence } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
+import { pushPData } from "../plugins/notify";
 import type { PluginContext } from "../plugins/sdk/types";
 import { localClock, providerOf, type ArrivalProvider } from "./arrivals";
-import { AUTO_WINDOW_MS, BACK_AFTER_MIN, DAY_MS, END_FRESH_MS, FIX_FRESH_MS, MAX_WALK_MIN, OPTIONS, PENDING_MAX_MS, SENSE_R_M, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS } from "./constants";
+import { AUTO_WINDOW_MS, BACK_AFTER_MIN, DAY_MS, END_FRESH_MS, FIX_FRESH_MS, MAX_WALK_MIN, METRO_COLL, OPTIONS, PENDING_MAX_MS, SENSE_R_M, SEC, MAX_ROUTES, MIN_MS, NOTICE_GAP_MS, NOTICE_KEY, PROVIDER_TIMETABLE, SETTING_PROVIDER, TIMER_SCHED, TIMER_TICK, TRIP_MAX_MS, WORKDAYS } from "./constants";
 import { gcjToWgs } from "./coord";
 import { initial, step, whichSide } from "./locate";
 import { shenzhen, type Network, type Station } from "./network";
@@ -50,6 +51,12 @@ export class MetroService {
     readonly store: MetroStore,
   ) {}
 
+  /** 行程或路线变了: 推 pdata_sync, 开着的插件页与总览卡片 (refresh.data) 重取, 不定时拉; 单测没给 core 时跳过。 */
+  private changed(u: string): void {
+    const core = this.ctx.core?.();
+    if (core) pushPData(core, u, this.ctx.id, METRO_COLL, Date.now());
+  }
+
   provider(u: string): ArrivalProvider {
     return providerOf(String(this.ctx.settings(u)[SETTING_PROVIDER] ?? PROVIDER_TIMETABLE), this.net);
   }
@@ -85,6 +92,7 @@ export class MetroService {
     if (!/^[1-7]{1,7}$/.test(days)) throw bad("哪几天写数字, 1 是周一, 如 12345");
     const r: CommuteRoute = { id: `r${now.toString(36)}`, name: text("name") || `${a} → ${b}`, a, b, at, days, on: Boolean(at), wa: walkMin(raw.wa), wb: walkMin(raw.wb) };
     this.store.putRoute(u, r);
+    this.changed(u);
     await this.reschedule(u, r, now);
     await this.syncSense(u);
     return r;
@@ -96,6 +104,7 @@ export class MetroService {
     if (!r) throw bad("路线不存在");
     const next = { ...r, wa: walkMin(raw.wa ?? r.wa), wb: walkMin(raw.wb ?? r.wb) };
     this.store.putRoute(u, next);
+    this.changed(u);
     return next;
   }
 
@@ -105,12 +114,14 @@ export class MetroService {
     if (!r.at) throw bad("这条路线没设出发时间");
     const next = { ...r, on: !r.on };
     this.store.putRoute(u, next);
+    this.changed(u);
     await this.reschedule(u, next, now);
     await this.syncSense(u);
   }
 
   async removeRoute(u: string, id: string): Promise<void> {
     this.store.dropRoute(u, id);
+    this.changed(u);
     await this.ctx.timers.clear(`${TIMER_SCHED}${u}${SEP}${id}`);
     await this.syncSense(u);
   }
@@ -225,6 +236,7 @@ export class MetroService {
   async stop(u: string, notice = true, now = Date.now()): Promise<void> {
     const t = this.store.trip(u);
     this.store.putTrip(u, null);
+    if (t) this.changed(u);
     await this.ctx.timers.clear(`${TIMER_TICK}${u}`);
     // 上了车才算去了那头: 下一趟据此判断从哪头出发
     if (t && !WAITING.includes(t.loc.phase)) this.store.putLastEnd(u, { station: t.plan.to, at: now });
@@ -266,7 +278,8 @@ export class MetroService {
     if (changed) t.loc = { ...t.loc, phase, since: now };
     if (!WAITING.includes(t.loc.phase)) delete t.alts;
     // 在站里等: 这班已开走还没上车的迹象, 时刻表推进会当作上车; 这里不另外滚动
-    await this.push(u, t, now, changed, changed);
+    // 闹钟只在阶段, 换乘, 到站时刻响: 每次都落库并排下一次, 界面经 pdata_sync 跟上 (#1189)
+    await this.push(u, t, now, changed, true);
   }
 
   /**
@@ -312,6 +325,7 @@ export class MetroService {
     if (t.loc.phase === "arrived") return this.stop(u, false, now);
     if (!due && !dirty) return;
     this.store.putTrip(u, t);
+    this.changed(u);
     const at = nextTick(t, now);
     if (at === null) await this.ctx.timers.clear(`${TIMER_TICK}${u}`);
     else await this.ctx.timers.set(`${TIMER_TICK}${u}`, at);

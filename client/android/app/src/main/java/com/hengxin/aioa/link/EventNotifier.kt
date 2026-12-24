@@ -8,6 +8,7 @@ import androidx.core.app.NotificationCompat
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
 import com.hengxin.aioa.proto.Envelope
+import com.hengxin.aioa.proto.NotifyText
 import com.hengxin.aioa.proto.TaskSnapshot
 import com.hengxin.aioa.proto.plainLine
 import com.hengxin.aioa.proto.plainText
@@ -51,7 +52,7 @@ class EventNotifier(private val context: Context) {
         val n = NotifyKit.builder(context, Constants.CHANNEL_ALERT, if (github) R.drawable.ic_stat_github else R.drawable.ic_stat_alert)
             .setContentTitle(repo ?: ev.source.name)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body(text, ev.summary)))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(NotifyText.expanded(body(text, ev.summary))))
             .setColor(NotifyKit.color(context, if (critical) R.color.notify_critical else R.color.notify_warning))
             .setContentIntent(NotifyKit.openEvent(context, ev.open, ev.url))
             .setGroup(Constants.GROUP_ALERT)
@@ -73,7 +74,7 @@ class EventNotifier(private val context: Context) {
         val n = NotifyKit.builder(context, Constants.CHANNEL_GITHUB, R.drawable.ic_stat_github)
             .setContentTitle(repo ?: ev.source.name)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body(text, ev.summary)))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(NotifyText.expanded(body(text, ev.summary))))
             .setContentIntent(NotifyKit.openEvent(context, ev.open, ev.url))
             .setGroup(Constants.GROUP_EVENT)
             .setWhen(ev.ts)
@@ -93,7 +94,7 @@ class EventNotifier(private val context: Context) {
             .setContentTitle(title)
             .setContentText(summary?.let(::plainLine) ?: ev.source.name)
             .setSubText(ev.source.name)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(summary ?: title).setBigContentTitle(title))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(NotifyText.expanded(summary ?: title)).setBigContentTitle(title))
             .setContentIntent(NotifyKit.openEvent(context, ev.open, ev.url))
             .setGroup(Constants.GROUP_EVENT)
             .setWhen(ev.ts)

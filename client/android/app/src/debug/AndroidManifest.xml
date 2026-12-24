@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只在 debug 包里: 通知演示入口 (#1208), 给模拟器上的改前改后实测用, release 包没有 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".link.NotifyShotReceiver"
+            android:exported="true"
+            android:process=":link">
+            <intent-filter>
+                <action android:name="com.hengxin.aioa.debug.NOTIFY_SHOT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
