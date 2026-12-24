@@ -14,6 +14,9 @@ const WS_AWAIT = { since: "0.9.16", issue: "#1046" };
 const I1033 = "#1033";
 const I998 = "#998";
 const I1169 = "#1169";
+const I1348 = "#1348";
+// 等待走推, 但推的是 BotArk 事件流, 不是 CF
+const COST_DIRECT_PUSH = { ...COST_PUSH, requests: 0 };
 
 const grant = opRow("grant");
 const read = opRow("read");
@@ -110,6 +113,13 @@ export const AGENT_OPS: readonly OpDef[] = [
   patrol("feedback", "读主人对信息流条目的反馈", KEY, { cli: "hxaioa feedback --new [--json]", http: "GET /api/v1/feed/signals" }),
   patrol("api", "直接调服务端接口, 能做什么取决于群密钥", KEY, { cli: "hxaioa api <METHOD> <路径> [JSON|-]" }, SENSITIVE),
 
+  // 直连 BotArk (#1348): 走网关 REST v1, 对 CF 0 个请求; 工作区 10 分钟与额度 5 分钟缓存在本机
+  local("direct-login", "存 BotArk 网关地址与管理密钥 (密钥从标准输入或环境变量读, 文件 600) 并试取一次工作区", NONE, { cli: "hxaioa direct login <网关地址>" }, { cost: COST_LOCAL, issue: I1348 }),
+  local("direct-pool", "直连人员池: 忙, 空闲可派, 本地锁定 (不选), 离线; 按组限量查额度, 命中缓存不发请求", NONE, { cli: "hxaioa direct pool [--group 名] [--quota] [--limit n] [--refresh]" }, { cost: COST_LOCAL, issue: I1348 }),
+  local("direct-quota", "直连查单个账号额度 (harkTokens 日额与池额), 5 分钟缓存", NONE, { cli: "hxaioa direct quota <账号|handle|Agent 名>" }, { cost: COST_LOCAL, issue: I1348 }),
+  local("direct-send", "直连给 Agent 发任务, 本地锁定账号本地拒发; --wait 先连事件流再发, 等回复落定 (按 messageId 去重)", NONE, { cli: "hxaioa direct send <账号|Agent 名> <文字|-> [--project id] [--wait 秒]" }, { mode: WAIT, cost: COST_DIRECT_PUSH, issue: I1348 }),
+  local("direct-listen", "直连听终局事件: 回复落定一行一条 NDJSON, 去重, 断线退避重连", NONE, { cli: "hxaioa direct listen [--account id] [--timeout 秒]" }, { mode: STREAM, cost: COST_DIRECT_PUSH, issue: I1348 }),
+  local("direct-cache", "看或清直连的本地缓存: 位置, 每项年龄, 是否新鲜", NONE, { cli: "hxaioa direct cache [--clear]" }, { cost: COST_LOCAL, issue: I1348 }),
   local("update", "更新 skill 与命令行, 只装官方 release 并校验 sha256", NONE, { cli: "hxaioa update [--check] [--major]", alias: "hxaioa upgrade" }, { cost: COST_LOCAL }),
   local("skill", "从 GitHub release 装核心 skill 并校验 sha256", NONE, { cli: "hxaioa skill install [--setup N] [--dir 目录]" }, { cost: COST_LOCAL }),
   local("version", "只打印一行纯版本号", NONE, { cli: "hxaioa version" }, { cost: COST_LOCAL }),

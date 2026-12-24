@@ -10,7 +10,7 @@ const BRIEF = join(DIR, "brief.json");
 const CTX = join(DIR, "ctx.json");
 const PRIVATE = 0o600;
 
-function readJson(path) {
+export function readJson(path) {
   if (!existsSync(path)) return {};
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -19,7 +19,7 @@ function readJson(path) {
   }
 }
 
-function writeJson(path, value) {
+export function writeJson(path, value) {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   writeFileSync(path, JSON.stringify(value, null, 2), { mode: PRIVATE });
   chmodSync(path, PRIVATE);

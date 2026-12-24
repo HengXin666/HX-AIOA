@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { ctx } from "./ctx.mjs";
+import { DIRECT_USAGE, direct } from "./direct.mjs";
 import { configPath, loadConfig, loadState, saveConfig, saveHead } from "./config.mjs";
 import { print } from "./format.mjs";
 import { ApiError, VERSION, call, enc } from "./http.mjs";
@@ -97,6 +98,10 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx mcp                    以上调度命令包成 stdio MCP 服务
   hxaioa ctx                        不带子命令: 打印全部 ctx 子命令与完整参数
 
+直连 BotArk (不经 CF, 凭本地 BotArk 管理密钥; 看人, 查额度, 发任务等回复, 听终局事件)
+${DIRECT_USAGE.split("\n").slice(1).join("\n")}
+  hxaioa direct                    不带子命令: 打印直连用法
+
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
   watch 默认只等人发的消息, --any 时别的 Agent 和系统消息也算; 消息打印 (或 --exec) 之后才记为读到。
   watch --once 退出码: 0 来了一条; 2 等满了没人说话; 3 专属指令更新了 (先 guide --ack);
@@ -110,7 +115,7 @@ const OPTIONS = {
   output: { ...STR, short: "o" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "dedupe"].map((k) => [k, STR])),
   ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry", "seq", "near", "scope", "perms"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "pick", "apply", "mention-only", "multi", "force", "prev", "follow"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "flat", "pick", "apply", "mention-only", "multi", "force", "prev", "follow", "refresh", "clear"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   // send / ctx send 可多个; report 取最后一个
   file: { ...STR, multiple: true },
@@ -261,6 +266,7 @@ const COMMANDS = {
   },
   ctx: (cfg, v, rest) => ctx(v, rest),
   workspaces: (cfg, v, rest) => ctx(v, ["workspaces", ...rest]),
+  direct: (cfg, v, rest) => direct(v, rest),
 };
 
 // ctx listen 结束即退出: 拆不掉的半开连接或残留定时器不能挂住进程
@@ -279,7 +285,7 @@ async function main() {
   if (values.version || cmd === "version") return out(VERSION);
   if (!cmd || cmd === "help" || values.help) return out(HELP);
   if (!COMMANDS[cmd]) throw new ApiError(0, `未知命令: ${cmd}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试; hxaioa help 看全部命令。`);
-  hardExit = cmd === "ctx" && ["listen", "watch", "await"].includes(rest[0]);
+  hardExit = (cmd === "ctx" && ["listen", "watch", "await"].includes(rest[0])) || (cmd === "direct" && ["send", "listen"].includes(rest[0]));
   const cfg = loadConfig();
   const code = await COMMANDS[cmd](cfg, values, rest);
   if (typeof code === "number") process.exitCode = code;

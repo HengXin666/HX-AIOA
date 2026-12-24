@@ -625,7 +625,12 @@
     "client/web/src/core/roster.ts": "ui.chat.mention.candidates",
     "client/web/src/core/roster-model.ts": "写死: @ 名单增量的纯函数 (按 id 增删改, 排序, 人数核对), 没有用户可见行为, 行为挂在 ui.chat.mention.candidates",
     "server/src/ctx/e2e-people.ts": "op.grant.e2e.run",
-    "client/web/src/ui/overview/bot-timeline.ts": "写死: #1324 Bot 看板时间轴换算的纯函数 (范围, 刻度, 合并相邻, 按时刻查值), 没有用户可见行为, 行为挂在 ui.overview.bots.timeline"
+    "client/web/src/ui/overview/bot-timeline.ts": "写死: #1324 Bot 看板时间轴换算的纯函数 (范围, 刻度, 合并相邻, 按时刻查值), 没有用户可见行为, 行为挂在 ui.overview.bots.timeline",
+    "cli/src/direct.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 命令与用法只照网关 REST v1 取数与发送, 本地锁定照网关 403 account_locked_local_only 的口径提前拒发, 无服务端可切的判定",
+    "cli/src/direct-cache.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只有工作区与额度两张缓存的 TTL 与读写, 无用户可见或插件可改的行为",
+    "cli/src/direct-config.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只有密钥来源 (环境变量与 600 文件), 打码与配置指引, 无可切的判定",
+    "cli/src/direct-http.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只有对网关的请求封装, SSE 切分, 去重与退避重连",
+    "cli/src/direct-ws.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只解析网关的工作区与额度, 锁定判定与服务端 isLocalLockedAgent 同口径, 人员池分段只是打印"
   },
   "raise": {
     "路由常量": {

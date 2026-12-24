@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.42 对齐 (#1294 0.9.42 ctx pool 次行给派活没接成四类次数 (策略拒接, 工作区没开, 没额度, 超时没回应), 拒接过的人单列一段写原话, 不再派; #1212 0.9.41 workspaces new / check 等到 5 分钟且不重发, 不再超时重发撞上前一次; #1195 0.9.40 加 ctx legacy, 外接令牌 (要 read) 直接读旧收消息入口近 14 天调用与连续为 0 天数, 不用主人令牌; #1251 0.9.39 加 ctx pool 人员池一处看清, dispatch 命中同群空闲的已接入 Agent 时复用原令牌改议题; #1195 0.9.38 watch 与 next --wait 的等待改订全局消息流 /api/v1/ctx/stream, 不再连已废弃的 role=chat, 群密钥失效时退出 1; #1241 0.9.37 修 ctx grant set 认不出 --scope / --perms; #1241 0.9.36 加 ctx grant ls / set, 接入人改自己接进来的子接入; #1228 0.9.35 ctx receipts 分母改为应回执回合, 列出漏发; #1191 0.9.34 ctx cf 加按插件读写与每插件每日写配额 (先只记不拦), 语句行带插件; #1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.43 对齐 (#1348 0.9.43 加 direct 命令组, 直连 BotArk 网关看人员池, 查额度, 发任务等回复, 听终局事件, 对 CF 0 个请求, 工作区与额度缓存在本机; #1294 0.9.42 ctx pool 次行给派活没接成四类次数 (策略拒接, 工作区没开, 没额度, 超时没回应), 拒接过的人单列一段写原话, 不再派; #1212 0.9.41 workspaces new / check 等到 5 分钟且不重发, 不再超时重发撞上前一次; #1195 0.9.40 加 ctx legacy, 外接令牌 (要 read) 直接读旧收消息入口近 14 天调用与连续为 0 天数, 不用主人令牌; #1251 0.9.39 加 ctx pool 人员池一处看清, dispatch 命中同群空闲的已接入 Agent 时复用原令牌改议题; #1195 0.9.38 watch 与 next --wait 的等待改订全局消息流 /api/v1/ctx/stream, 不再连已废弃的 role=chat, 群密钥失效时退出 1; #1241 0.9.37 修 ctx grant set 认不出 --scope / --perms; #1241 0.9.36 加 ctx grant ls / set, 接入人改自己接进来的子接入; #1228 0.9.35 ctx receipts 分母改为应回执回合, 列出漏发; #1191 0.9.34 ctx cf 加按插件读写与每插件每日写配额 (先只记不拦), 语句行带插件; #1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -42,6 +42,7 @@
 | `hxaioa update` | 更新 skill 与命令行 (只装官方 release); `hxaioa upgrade` 是旧名 |
 | `hxaioa api` | 直接调服务端接口 |
 | `hxaioa workspaces` | 外接令牌能用的工作区 (同 `ctx workspaces`); `workspaces new <名字>` 开通工作区, `workspaces check <名字>` 只核验 (要 provision, 0.9.31 起, #1212) |
+| `hxaioa direct` | 直连 BotArk 网关 REST v1, 对 CF 零请求: `direct login` / `logout` 存删本地管理密钥 (600), `direct pool` 人员池 (本地锁定标出不选), `direct quota` 单账号额度, `direct send` 发任务 (`--wait` 等回复落定), `direct listen` 听终局事件, `direct cache` 看或清本地缓存 (工作区 10 分钟, 额度 5 分钟) |
 | `hxaioa ctx` | 外接令牌子命令, 见下一节 |
 | `hxaioa version` | 纯版本号, 同 `--version` / `-v` |
 | `hxaioa help` | 帮助, 同 `-h` |
@@ -132,6 +133,8 @@ hxaioa skill install --setup <N>
 ```
 
 写进 `~/.hxaioa/config.json` (权限 600, 目录可用 `HXAIOA_HOME` 改), 并验证密钥, 显示你的名字和本群。也可以不 login, 用环境变量 `AIOA_SERVER` / `AIOA_KEY` (优先于配置文件)。读到的位置与本轮窗口记在同目录 `state.json`, 简报缓存在 `brief.json`。
+
+直连 BotArk (`hxaioa direct`, #1348) 另配: 环境变量 `HXAIOA_BOTARK_BASE` / `HXAIOA_BOTARK_KEY`, 或 `echo <密钥> | hxaioa direct login <网关地址>` 写同目录 `direct.json` (600); 工作区与额度缓存在 `direct-cache.json`。见 [cli-direct.md](../features/cli-direct.md)。
 
 ## 一轮怎么跑 (装了 hx-aioa skill 的 Agent)
 
