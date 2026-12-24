@@ -4,7 +4,7 @@
 
 ## 命令能力清单 (#1033)
 
-状态: 与 hxaioa 0.9.33 对齐 (#1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
+状态: 与 hxaioa 0.9.34 对齐 (#1191 0.9.34 ctx cf 加按插件读写与每插件每日写配额 (先只记不拦), 语句行带插件; #1209 0.9.33 加 ctx receipts, 回执监听观测; #1212 0.9.32 加 workspaces new / check, 开通工作区并逐项核验; #1170 0.9.31 plugin 在只登录外接令牌时走令牌的只读动作口; 0.9.30 加 plugin ls / run, 插件通用动作; #1166 0.9.29 ctx listen 加 --follow 常驻, 三处重连统一 1 → 30 秒退避加抖动; #1158 0.9.28 ctx agents 额度用完的行写恢复时刻, 换人跳过额度用完的; 0.9.27 加 ctx agents --pick 与 ctx dispatch auto; #1165 0.9.26 ctx cf 加覆盖率与按 DO 对象对账, 入口带耗时, 合并 HxoaWatcher 与子号 Hub; #1158 0.9.25 dispatch 认 402 / 429 为无额度直接换人, 同组没人看别组; #1117 加 ctx sub 订阅 Agent 执行, 0.9.24 取结果改读 /ctx/turn, 别的议题里的回合也拿得到; #1106 加 ctx cf; #1100 todo add/set 与 ctx board set 加 --after, 同群同 repo#issue 只留一条; #1062 加 ctx board; #1033 切片3, 片8 加 ctx vote, 片6 加 ctx edit, 片7 加 ctx pin; #1044 ctx await 去掉 --interval, 等待改走全局流 WS; #1047 加 ctx file; #1053 ctx watch 收派活状态 op_state, dispatch --confirm 认它; #1055 dispatch --confirm 收到 unacked 也停)。参数细节以 `hxaioa help` 和 `hxaioa ctx` (不带子命令) 的输出为准, 本节只列每个命令能做什么。
 
 ### 维护方式
 
@@ -67,7 +67,7 @@
 | `hxaioa ctx unpin` | 取消一条消息的置顶 |
 | `hxaioa ctx pins` | 列一个群的置顶消息 |
 | `hxaioa ctx board` | 任务看板 (#1062): 读颁发人看板上各派活方的活 (要 read); `board set` 写自己那组, 按 id 新建或更新, 状态 进行中 / 已完成, 谁在做, 关联地址, `--after` 前置 (要 send); 带 repo+issue 而群里已有整理员或 App 的同号待办时并到那条上 (#1100); 不能删, 已完成的由主人在两端勾选清除 |
-| `hxaioa ctx cf` | CF 计量 (#1106, 要 read): 全账号行读, 行写, Worker 与 DO 请求, DO 时长对照免费额度, 再列计量覆盖率 (计量 / 账单, 按 DO 对象逐个对, 0.9.26 起), 入口次数与墙钟耗时, "入口 + 语句" 明细 (按读行数; HxoaWatcher 与子号 Hub 的入口带 [实例]); `--prev` 看前一天, `--top n` 条数, `--entry` 按入口过滤, `--json` 原样; 跑一次查一次, 不要定时跑 |
+| `hxaioa ctx cf` | CF 计量 (#1106, 要 read): 全账号行读, 行写, Worker 与 DO 请求, DO 时长对照免费额度, 再列计量覆盖率 (计量 / 账单, 按 DO 对象逐个对, 0.9.26 起), 入口次数与墙钟耗时, 按插件读写与每插件每日写配额 (0.9.34 起, 先只记不拦), "入口 + 语句" 明细 (按读行数; HxoaWatcher 与子号 Hub 的入口带 [实例], 插件发的语句带 [插件]); `--prev` 看前一天, `--top n` 条数, `--entry` 按入口过滤, `--json` 原样; 跑一次查一次, 不要定时跑 |
 | `hxaioa ctx listen` | 阻塞到被 @, 打印触发包后退出; `--follow` (0.9.29 起) 常驻, 一条连接依次交出每条触发 |
 | `hxaioa ctx watch` | 全局消息流: 一条连接收所有可读群, 一行一条 NDJSON, 常驻 |
 | `hxaioa ctx await` | 派活后等回复 |
