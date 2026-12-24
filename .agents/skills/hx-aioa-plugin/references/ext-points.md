@@ -16,7 +16,7 @@
 | `core.chat.renderer` | single | client | `core.replace` | 安卓 167, Web 185 |
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
 | `views` | multiple | server | `"server": true`; 代码 `views[<贡献 id>]` | 按组件 `plugin_view` 算 (能力表 `items`) |
-| `mounts` | multiple | server | `"server": true`; `slot` 登记过, `view` 是本插件的界面 | 按插槽算 (能力表 `slots`) |
+| `mounts` | multiple | server | 挂 `view` 的要 `"server": true`, 只挂 `host` 的不要; `slot` 登记过, `view` 是本插件的界面或 `host` 是 `HOST_PAGES` 里这个插槽的原生页 | 按插槽算 (能力表 `slots`) |
 
 能力表随客户端发布变化, 以 `protocol/src/v1/client-caps.ts` 为准; 维护规则见 `references/clients.md`。
 
@@ -101,6 +101,7 @@
 - `render(svc, uid, ctx, at)` 的 `at = { slot, ctx }`: 经插槽打开时给, `ctx` 只含插槽登记的键 (`app.page` 的 `path`, `host.detail` 的 `host`)。
 - 批量接口 `GET /api/v1/plugin-slot/{slot}`: 一次给这个插槽本账号全部挂载的界面, 带 ETag; 单个界面出错只坏它那一项。界面诊断 `GET /api/v1/plugin-view-diag/{插件}` 在插件详情页给作者看。
 - 总览卡片默认不显示, 用户在总览 "添加卡片" 勾选后才出现。
+- 宿主原生页 (#1359): 挂载写 `host` 代替 `view` (二选一), 值是 `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES` 里登记在这个插槽的 id; 路由段, 只给主人由登记表定, 插件只给 `title` `order` `icon`。`res.nav` (资源子项: `res.hosts` `res.gh` `res.drive` `res.term` `res.docker`; `res.cf` 是宿主自己的, 插件不能写), `space.page` (插件自己空间 `widgets:<插件 id>` 的整页, 如 `cloud-agent.space`), `space.action` (空间页头按钮 + 弹窗, 外框 dialog, 如 `dispatch.stats` `dispatch.fails` `receipt.stats`)。只挂 `host` 的插件不跑代码, 不用 `"server": true`; 插件停用, 入口与弹窗就没有。
 
 ## 新增扩展点
 

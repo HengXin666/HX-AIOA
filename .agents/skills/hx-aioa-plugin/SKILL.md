@@ -30,6 +30,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 | 插件自己的空间里放一块面板 | `contributes.widgets` 带 `panel`, 落成空间 `widgets:<插件 id>` | L1 |
 | 插件要自己的整套界面 (看板, 登录, 表单, 分组树) | `contributes.views` + 代码 `views` (服务端拼组件树), 面板里放 `plugin_view`; 不在两端手写插件专属界面 (#209) | L2a |
 | 插件要一个独立页面, 总览卡片, 插件详情里的状态段 | `contributes.mounts` 把界面挂到插槽 (`app.page` `overview.card` `plugin.detail`), 外框由宿主画 (#214) | L2a |
+| 内置插件认领宿主已有的原生页 (资源子项, 空间整页, 页头统计弹窗) | `contributes.mounts` 写 `host` (`HOST_PAGES` 里的 id) 挂到 `res.nav` / `space.page` / `space.action`, 不用服务端代码 (#1359) | L1 |
 | 让用户调插件选项 | `contributes.settings`; 服务端插件用 `ctx.settings(uid)` 读 | L0 |
 | 存插件数据 | `contributes.collections` + 权限 `data:own`, pdata 接口 | L0 |
 | 换颜色 / 改消息列表样式 | `core.theme.base` / `core.chat.renderer` + `core.replace` | L1 single |
