@@ -13,6 +13,9 @@ export const NowCtx = createContext<number>(0);
 // 宿主接管条目里的链接与图片 (信息流详情经切点 ui.feed.open, #666): 返回 true 表示已处理; 不给时链接照常开新标签页, 图片由 KitMedia 看大图
 export type PvOpen = (t: { kind: "link" | "image"; url: string; label?: string }) => boolean;
 export const OpenCtx = createContext<PvOpen | null>(null);
+// 依赖流点行 (#1160): 宿主接管时返回 true (待办页打开自己的详情, 切点 ui.todo.flow.open); 不接管才回到插件的 open 动作
+export type FlowOpen = (id: string) => boolean;
+export const FlowOpenCtx = createContext<FlowOpen | null>(null);
 
 export function useNowTicker(): number {
   const [now, setNow] = useState(Date.now);

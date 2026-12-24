@@ -123,6 +123,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     LaunchedEffect(faces) { if (faces.isNotEmpty()) withContext(Dispatchers.IO) { AvatarIndex.addMembers(context, faces) } }
     val agentSids = meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty()
     val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
+    // 接入 Agent 的头像: 外接令牌在在读名单, 定时巡群在 polls (#711); 消息与工作中胶囊同一份 (#1147)
+    val agentFaceOf: (String) -> com.hengxin.aioa.proto.AgentFace? = { id -> owners[id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == id }?.face }
     val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
     val now = rememberNow()
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数
@@ -251,7 +253,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         // 长按菜单顶上的快捷表情 (#999, 切点 ui.chat.message.react.pick); 撤回的, 系统提示行与本机待发的不给
         reactTop = { m, close -> if (m.deleted != null || m.seq <= 0 || m.systemLine) null else ({ ReactPickRow(com.hengxin.aioa.proto.Reactions.parse(m.reactions), Me.uid) { e -> GroupReactions.toggle(scope, context, g, m.seq, e); close() } }) },
         // 接入 Agent 的头像只画服务端解析的 face (#711, 同 @ 候选, 成员栏与 Web)
-        agentFace = { who -> owners[who.id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == who.id }?.face },
+        agentFace = { who -> agentFaceOf(who.id) },
         mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
         unreadAbove = { reachUnread(scope, g, gr) },
         extras = listOf(
@@ -323,10 +325,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 输入框上方的工作轨 (#712, 同 Web ChatAgentRail): 工作中的桥接 Agent 与它此刻在做什么; 画在这里的不再进上面的工作轨
     val working = if (model.online) g.presence.workRail(open, now) else emptyList()
     // 卡在做 / 需要你看的 Agent 这会儿没在线动态也进胶囊 (#789, 切点 ui.chat.agent.work)
-    val pill = if (model.online) com.hengxin.aioa.ui.ctx.workPill(working, ctxBots, com.hengxin.aioa.ui.ctx.threadCards(g.messages)) else emptyList()
+    val pill = if (model.online) com.hengxin.aioa.ui.ctx.workPill(working, ctxBots, com.hengxin.aioa.ui.ctx.threadCards(g.messages), agentFaceOf) else emptyList()
     // 胶囊没了就收起弹层, 否则下次有进度时弹层会自己弹出
     LaunchedEffect(pill.isEmpty()) { if (pill.isEmpty()) pillOpen = false }
-    val workRail = pill.takeIf { it.isNotEmpty() }?.let { p -> ChatRail(p.map { Who(it.id, it.name, WhoKind.Agent, colorOf(it.id)) }, workPillText(p), p.firstOrNull { it.running }?.id) }
     val rail = railOf(agentsHere, listening, typingWho?.takeIf { t -> working.none { it.id == t.id } }, tasks.firstOrNull { it.state == com.hengxin.aioa.Constants.TASK_RUNNING })
     bench?.let { id -> TaskBench(model, id) { bench = null }; return }
     val todoGroup = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true
@@ -364,7 +365,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             composerTop = {
                 val q = atQuery
-                if (q == null && picked == null && other == null) workRail?.let { ChatWorkRail(it, { pillOpen = true }, face = { w -> rememberAgentFace(owners[w.id]?.face) }) }
+                if (q == null && picked == null && other == null) pill.takeIf { it.isNotEmpty() }?.let { WorkPill(it, { pillOpen = true }, photo = { a -> rememberAvatarBitmap(a) }) }
                 // 等你批准的任务 (归到本会话的): 卡在坞上方, 一次一张
                 if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

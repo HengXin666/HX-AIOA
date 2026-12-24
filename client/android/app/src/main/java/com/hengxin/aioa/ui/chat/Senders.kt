@@ -165,11 +165,11 @@ fun rememberAvatarBitmap(id: String?): androidx.compose.ui.graphics.ImageBitmap?
 
 /** 接入 Agent 的头像 (#711, 同 Web AgentFace.tsx): 只画服务端解析好的 face (设的图 > 它生成的头像 seed > 产品品牌 > 按 key 组合的兜底, #757); @ 候选, 消息, 成员栏, 群资料同一个。 */
 @Composable
-fun rememberAgentFace(face: com.hengxin.aioa.proto.AgentFace?): Face.Agent = Face.Agent(if (face?.seed != null) null else com.hengxin.aioa.ui.groupinfo.faceBrand(face), rememberAvatarBitmap(face?.avatar))
+fun rememberAgentFace(face: com.hengxin.aioa.proto.AgentFace?): Face.Agent = com.hengxin.aioa.ui.groupinfo.agentKitFace(face, rememberAvatarBitmap(face?.avatar))
 
 /** key 是来源 id (ctx:<令牌 id> / 定时巡群的 sourceId); 兜底的种子先用它生成的 seed。 */
 @Composable
-fun AgentFaceAvatar(key: String, face: com.hengxin.aioa.proto.AgentFace?, size: Dp, modifier: Modifier = Modifier) = KitAvatar(face?.seed ?: key, size, rememberAgentFace(face), modifier)
+fun AgentFaceAvatar(key: String, face: com.hengxin.aioa.proto.AgentFace?, size: Dp, modifier: Modifier = Modifier) = KitAvatar(com.hengxin.aioa.ui.groupinfo.agentSeed(face, key), size, rememberAgentFace(face), modifier)
 
 /** 改系统发送者与 Agent 的名字和头像 (消息里点头像, Agent 资料卡的 "名字与头像", 或系统发送者页点一行)。 */
 @Composable

@@ -103,6 +103,7 @@ import { Timers } from "./timers";
 import { WebPush } from "./webpush/service";
 import { WebPushStore } from "./webpush/store";
 import { SqlMeter } from "./sql-meter";
+import { schemaVer } from "./schema-ver";
 import { ensureChannel } from "./chat-ids";
 import { migrateGroupIds } from "./chat-ids-migrate";
 import { migrateProjects } from "./projects/migrate";
@@ -119,7 +120,8 @@ export class Hub extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const storage = this.meter.wrap(ctx.storage);
+    // #1174: 判表判列的结果存进 schema_ver, 唤醒不再逐表读 pragma_table_info
+    const storage = this.meter.wrap(schemaVer(ctx.storage));
     const sql = storage.sql;
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
