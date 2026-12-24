@@ -37,14 +37,11 @@ export const ctxScopeTopic = (s: CtxScope): number | undefined => (s.kind === "r
 export type CtxTopicReach = { topics: number[]; stream: boolean };
 export const ctxTopicReachCore = (topic: number): CtxTopicReach => ({ topics: [topic], stream: false });
 // dispatch (#861): 经令牌看见并调度颁发人网关里的云 Agent, 相当于给颁发人加一个队友; 颁发时显式勾选才给
-// register (#877): 经令牌给别的云 Agent 自助接入 (POST /ctx/register, 切点 agent.register.allow), 子令牌拿不到 register 与 dispatch
-// provision (#1212): 经令牌在颁发人的机器上开通工作区 (POST /ctx/workspaces, 切点 agent.workspace.provision), 顺带直授给自己, 并进项目映射, 放行 GitHub 仓库; 子令牌拿不到
+// register (#877): 经令牌给别的云 Agent 自助接入 (POST /ctx/register, 切点 agent.register.allow), 子令牌拿不到 register 与 dispatch; provision (#1212): 经令牌在颁发人的机器上开通工作区并配齐直授, 项目映射与 GitHub (POST /ctx/workspaces, 切点 agent.workspace.provision), 子令牌拿不到
 export type CtxPerm = "read" | "listen" | "send" | "dispatch" | "register" | "provision";
 export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch", "register", "provision"];
-// 默认不勾的权限: 接入窗口的初始值去掉它们
-export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch", "register", "provision"];
-// 和在群里怎么干活无关的权限 (#1212): 切点 agent.grant.scope 的 core 按产品收窄 (Hark 只留读与发, 桥接只留读) 时保留它们
-export const CTX_PERMS_ANY_MODE: readonly CtxPerm[] = ["provision"];
+export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch", "register", "provision"]; // 默认不勾的权限: 接入窗口的初始值去掉它们
+export const CTX_PERMS_ANY_MODE: readonly CtxPerm[] = ["provision"]; // 和在群里怎么干活无关 (#1212): agent.grant.scope 的 core 按产品收窄时保留
 export type CtxTrigger = "mention";
 export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
 
@@ -597,8 +594,7 @@ export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_
 export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 回复按信息流展示 (#710), 接的账号, 头像 (#711, null 去掉), 名字; 名字与头像由切点 agent.grant.profile 判谁能改, 其余只有颁发人
 // perms (#882): 只有颁发人; 校验同颁发 (kind 允许集, 切点 agent.grant.scope 收窄), 不换密钥, 下一次请求按新权限; 有变化才记 permsLog
-// scope (#1212): 在线改范围, 只有颁发人, 新范围要他看得到; 令牌不换
-export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null; name?: string; perms?: CtxPerm[]; scope?: CtxScope };
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null; name?: string; perms?: CtxPerm[]; scope?: CtxScope }; // scope (#1212): 在线改范围, 只有颁发人, 新范围要他看得到, 令牌不换
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 // delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
 // 接入工作区的逐项结果 (#926): 接不上的项跳过并带原因, 不整单失败; name 是绑定或范围的显示名
