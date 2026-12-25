@@ -3,6 +3,7 @@ import { link, nav } from "../../app/router";
 import { PageHeader } from "../kit/Panes";
 import Overview from "./Overview";
 import { BOT_BOARD_TITLE, BotBoard } from "./BotBoard";
+import { AgentBoardBlock } from "../shell/AgentBoard";
 import type { AreaProps } from "../Shell";
 
 const TodoBoardHost = lazy(() => import("../todo/TodoBoardHost").then((m) => ({ default: m.TodoBoardHost })));
@@ -24,7 +25,8 @@ export default function OverviewArea({ loc }: AreaProps) {
     return (
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
         <PageHeader title={BOT_BOARD_TITLE} back={link("overview")} />
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6">
+          <AgentBoardBlock />
           <BotBoard />
         </div>
       </div>

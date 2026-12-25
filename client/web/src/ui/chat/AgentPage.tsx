@@ -1,4 +1,4 @@
-import { agentAccess, PATH_CHAT_AGENT } from "@hx-aioa/protocol";
+import { agentAccess, ctxWorkOf, PATH_CHAT_AGENT } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
@@ -43,7 +43,8 @@ export function AgentPage({ channel, sourceId, tab: initial = "access", onClose 
   if (!a) return null;
 
   const listening = pres.listening.some((l) => l.id === a.keyId);
-  const st = agentStatus(a, listening, now);
+  const busy = pres.typing.find((e) => e.id === a.keyId || e.id === a.sourceId);
+  const st = agentStatus(a, listening, now, busy ? ctxWorkOf(busy, now) : undefined);
   const acc = agentAccess(a, now, listening, channel);
   const flagged = acc.issues.filter((i) => i.level !== "info").length;
 

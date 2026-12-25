@@ -1,4 +1,4 @@
-import { ctxWorkOf, type PresenceEntry } from "@hx-aioa/protocol";
+import { agentTyping, ctxWorkOf, type AgentBoardEntry, type AgentBoardRoom, type PresenceEntry } from "@hx-aioa/protocol";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 
@@ -11,6 +11,8 @@ class PresenceStore {
   private map = new Map<string, Presence>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private version = 0;
+  // 每条状态第一次收到的时间 (#1490): 条目没带 work.at 时当最后活动; 键含状态与动态, 变了重记
+  private seen = new Map<string, number>();
 
   attach(): () => void {
     const off = link.frames.on((f) => {
@@ -22,12 +24,14 @@ class PresenceStore {
       }
       if (f.t !== "presence" || typeof f.channel !== "string") return;
       this.map.set(f.channel, { listening: list(f.listening), typing: list(f.typing) });
+      this.stampSeen(f.channel);
       this.bump();
     });
     return () => {
       off();
       clearTimeout(this.timer);
       this.map.clear();
+      this.seen.clear();
     };
   }
 
@@ -47,15 +51,34 @@ class PresenceStore {
     this.bump();
   };
 
-  // 跨群此刻在工作的 Agent (#773, 侧栏左下角的全局进度): 只读推送帧里 typing 的工作状态; 快照按版本缓存, 给 useSyncExternalStore
+  // 跨群此刻在工作的 Agent (#773, 侧栏 进行中): 只读推送帧里 typing 的工作状态, 判定同协议 ctxWorkOf (读写 Agent 自报的处理中没有 work 也算); 快照按版本缓存, 给 useSyncExternalStore
   private workCache: { v: number; list: { channel: string; entry: PresenceEntry }[] } = { v: -1, list: [] };
   working = (): { channel: string; entry: PresenceEntry }[] => {
     if (this.workCache.v === this.version) return this.workCache.list;
     const now = Date.now();
-    const list = [...this.map].flatMap(([channel, p]) => p.typing.filter((e) => e.work && ctxWorkOf(e, now).state === "working").map((entry) => ({ channel, entry })));
+    const list = [...this.map].flatMap(([channel, p]) => p.typing.filter((e) => agentTyping(e) && ctxWorkOf(e, now).state === "working").map((entry) => ({ channel, entry })));
     this.workCache = { v: this.version, list };
     return list;
   };
+
+  // 全局 Agent 状态 (#1490, 切点 ui.shell.agent.board 的入参): 各群的在听与 typing, 每条带第一次收到的时间
+  private roomsCache: { v: number; list: AgentBoardRoom[] } = { v: -1, list: [] };
+  rooms = (): AgentBoardRoom[] => {
+    if (this.roomsCache.v === this.version) return this.roomsCache.list;
+    const at = (channel: string) => (e: PresenceEntry): AgentBoardEntry => ({ ...e, seen: this.seen.get(seenKey(channel, e)) ?? Date.now() });
+    const list = [...this.map].map(([channel, p]) => ({ channel, listening: p.listening.map(at(channel)), typing: p.typing.map(at(channel)) }));
+    this.roomsCache = { v: this.version, list };
+    return list;
+  };
+
+  private stampSeen(channel: string): void {
+    const p = this.map.get(channel);
+    const now = Date.now();
+    const keep = new Set<string>();
+    for (const e of [...(p?.listening ?? []), ...(p?.typing ?? [])]) keep.add(seenKey(channel, e));
+    for (const k of this.seen.keys()) if (k.startsWith(`${channel}\n`) && !keep.has(k)) this.seen.delete(k);
+    for (const k of keep) if (!this.seen.has(k)) this.seen.set(k, now);
+  }
 
   private bump(): void {
     const now = Date.now();
@@ -74,6 +97,8 @@ class PresenceStore {
     if (next < Infinity) this.timer = setTimeout(() => this.bump(), Math.max(50, next - now));
   }
 }
+
+const seenKey = (channel: string, e: PresenceEntry): string => [channel, e.id, e.work?.state ?? "", e.work?.live ?? ""].join("\n");
 
 function list(v: unknown): PresenceEntry[] {
   return Array.isArray(v) ? v.filter((e): e is PresenceEntry => typeof e?.id === "string" && typeof e?.name === "string") : [];

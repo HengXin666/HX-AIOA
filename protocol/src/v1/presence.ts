@@ -3,8 +3,8 @@ import type { CtxWork } from "./ctx";
 
 // 群里的实时状态: 谁 (Agent) 在监听, 谁在输入。只在服务端内存里, 不落库, 也不进消息
 // until: 到这个时间 (ms) 还没续上就当已离开, 客户端自己按它过期; 没有 until 表示长连接在线
-// work: 桥接 Agent 的工作状态 (#681), 服务端替它算; 只出现在 typing 里
-export type PresenceEntry = { id: string; name: string; until?: number; work?: CtxWork };
+// work: 桥接 Agent 的工作状态 (#681), 服务端替它算; 只出现在 typing 里; topic (#1490): 这一回合在哪个议题
+export type PresenceEntry = { id: string; name: string; until?: number; work?: CtxWork; topic?: number };
 export type PresenceFrame = { t: "presence"; channel: string; listening: PresenceEntry[]; typing: PresenceEntry[] };
 // 真人在线 (#139): 只发给同群的人。full 为连上时的全量 (客户端整表替换), 否则是增量:
 // online 里的人现在在线, seen 里的人已离线, 值为最近在线时间 (ms)

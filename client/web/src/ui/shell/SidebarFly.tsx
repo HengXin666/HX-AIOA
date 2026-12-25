@@ -1,4 +1,4 @@
-import { DM_PROJECT_NAME, POINT_WORK_GLOBAL, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
+import { DM_PROJECT_NAME, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
@@ -17,8 +17,7 @@ import { useAnswer } from "../agent/useAnswer";
 import { choicesOf } from "../agent/task-opts";
 import { ago } from "../chat/agent-status";
 import { shortTime } from "../ChatList";
-import { KitAvatar, KitOrbit, KitQuiet, KitRow, KitRowGroup } from "../kit";
-import { AgentFace } from "../chat/AgentFace";
+import { KitAvatar, KitQuiet, KitRow, KitRowGroup } from "../kit";
 import { railRows, useAgentTalk } from "../chat/agent-rail";
 import { cardsOf } from "../chat/AgentWork";
 import { AgentRailList } from "../chat-view";
@@ -349,7 +348,7 @@ export function UnreadBadge({ n }: { n: number }) {
 type Working = { channel: string; entry: PresenceEntry };
 type WithTalk = ReturnType<typeof useAgentTalk>[0];
 
-// 各群此刻在工作的 Agent 一行一个 (#773): 侧栏左下角与 进行中 弹层共用, 与输入框左上胶囊同一份行 (#1064);
+// 各群此刻在工作的 Agent 一行一个 (#773): 进行中 弹层用, 与输入框左上胶囊同一份行 (#1064);
 // 在读名单按群懒加载, 弹层打开时才读; 名单里还没它的行进那个群
 function WorkRows({ items, withTalk, done }: { items: Working[]; withTalk: WithTalk; done: () => void }) {
   useChats();
@@ -359,39 +358,4 @@ function WorkRows({ items, withTalk, done }: { items: Working[]; withTalk: WithT
     return railRows(channel, [entry], ctx.chatBots(channel), cardsOf(chats.thread(channel)?.items), false).map((r) => ({ ...r, ...(meta ? { where: titleOf(meta) } : {}) }));
   });
   return <AgentRailList items={withTalk(rows, (r) => () => nav("chat", r.channel))} onPicked={done} />;
-}
-
-// 侧栏左下角头像行上方的全局进度 (#773, 切点 ui.shell.work.global 的 core): 各群此刻在工作的 Agent, 头像都转光环;
-// 点开与输入框左上胶囊同一个弹层 (#1064): 行带进度卡与此刻进度, 点一行开和它的窗口, 在读名单里还没它时进那个群; 没有不画
-const WORK_FACES = 2;
-export function AgentWorkItem() {
-  const all = useWorkingAgents();
-  const [open, setOpen] = useState(false);
-  const [withTalk, talkDialog] = useAgentTalk();
-  if (!all.length) return talkDialog;
-  const label = `${all.length} 个 Agent 工作中`;
-  return (
-    <SidebarMenu data-point={POINT_WORK_GLOBAL}>
-      <SidebarMenuItem>
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <SidebarMenuButton tooltip={label} aria-label={label} className="h-10 gap-2.5 pl-2.5" data-agent-work="">
-              <span className="flex shrink-0 items-center gap-2.5">
-                {all.slice(0, WORK_FACES).map(({ channel, entry }) => (
-                  <KitOrbit key={`${channel}:${entry.id}`} running>
-                    <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
-                  </KitOrbit>
-                ))}
-              </span>
-              <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>
-            </SidebarMenuButton>
-          </PopoverTrigger>
-          <PopoverContent side="right" align="end" sideOffset={12} className="w-96 p-1" data-agent-work-pop="">
-            {open && <WorkRows items={all} withTalk={withTalk} done={() => setOpen(false)} />}
-          </PopoverContent>
-        </Popover>
-      </SidebarMenuItem>
-      {talkDialog}
-    </SidebarMenu>
-  );
 }
