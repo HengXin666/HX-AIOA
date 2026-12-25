@@ -78,7 +78,7 @@ function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): Genera
         st.budget = true;
         return;
       }
-      l.buf = c.core.store.groupBefore(l.room, l.before, want, true);
+      l.buf = c.core.store.scanBefore(l.room, l.before, want); // 扫过的段不重读 (#1606)
       read += l.buf.length;
       st.read = read;
       l.read += l.buf.length;
