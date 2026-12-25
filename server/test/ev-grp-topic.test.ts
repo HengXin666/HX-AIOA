@@ -235,7 +235,8 @@ test("旧库升级 (真 workerd): 首唤醒建新删旧, 第二次唤醒零读�
   const EV = 2_000;
   assert.deepEqual(await lab.seed(10, EV, 0), {});
   await lab.wake();
-  await lab.raw(["DROP INDEX ev_grp_topic", OLD_GRP]);
+  // 旧库: 索引是旧版的, 缓存那一行也是 #1462 之前写的, 没有 ev_grp_topic 这条 (#1473 换部署不再整批重跑)
+  await lab.raw(["DROP INDEX ev_grp_topic", OLD_GRP, "DELETE FROM schema_ver"]);
   lab.deploy("v-1462");
   const up = await lab.wake();
   const create = up.rows.find((r) => /CREATE INDEX IF NOT EXISTS ev_grp_topic/.test(r.stmt));
