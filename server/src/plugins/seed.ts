@@ -4,7 +4,7 @@ import { ShareStore } from "./share-store";
 import { AllowStore, type AllowRow } from "./allow-store";
 import { SEED_BY, refreshBuiltins, seedBuiltins } from "./builtins";
 import { PluginKernel } from "./kernel";
-import { PDataStore, type PDataAt } from "./pdata";
+import { PDataStore, type PDataAt, type PDataD1Opts } from "./pdata";
 import { PluginSettings } from "./settings";
 import { SERVER_PLUGINS } from "./registry";
 import { PluginStore } from "./store";
@@ -32,8 +32,11 @@ export function legacySeed(store: PluginStore, uid: string): { rows: AllowRow[];
   return { rows, uid };
 }
 
+type PDataDecl = Record<string, { pdata?: { at?: PDataAt; store?: "d1" } }>;
 // 服务端插件声明的 pdata 到点时刻 (#379)
-const pdataAts = (): Record<string, PDataAt> => Object.fromEntries(Object.entries(SERVER_PLUGINS as Record<string, { pdata?: { at?: PDataAt } }>).flatMap(([id, d]) => (d.pdata?.at ? [[id, d.pdata.at]] : [])));
+const pdataAts = (): Record<string, PDataAt> => Object.fromEntries(Object.entries(SERVER_PLUGINS as PDataDecl).flatMap(([id, d]) => (d.pdata?.at ? [[id, d.pdata.at]] : [])));
+// 声明数据存 D1 的服务端插件 (#1438)
+export const pdataD1Plugins = (): string[] => Object.entries(SERVER_PLUGINS as PDataDecl).flatMap(([id, d]) => (d.pdata?.store === "d1" ? [id] : []));
 
 // 迁移前的旧表或迁移后的 pdata 里有待办; 只在一次性迁移时读
 function hasTodos(sql: SqlStorage): boolean {
@@ -51,12 +54,12 @@ function safeList(members?: () => string[]): string[] {
   }
 }
 
-/** Hub 装配插件相关的三件: 安装记录, 内核 (带升级迁移种子), 插件数据。 */
-export function pluginParts(sql: SqlStorage, ownerId: () => string, members?: () => string[]): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
+/** Hub 装配插件相关的三件: 安装记录, 内核 (带升级迁移种子), 插件数据 (d1 给了: 声明存 D1 的插件存那里, #1438)。 */
+export function pluginParts(sql: SqlStorage, ownerId: () => string, members?: () => string[], d1?: Omit<PDataD1Opts, "plugins">): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
   const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => seedBuiltins(allow, ownerId, Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) }) || refreshBuiltins(allow, rows));
-  return { plugins, kernel, pdata: new PDataStore(sql, pdataAts()), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
+  return { plugins, kernel, pdata: new PDataStore(sql, pdataAts(), d1 && { ...d1, plugins: pdataD1Plugins() }), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
 }
 
 // Hub 建待办到点提醒用 (#105)

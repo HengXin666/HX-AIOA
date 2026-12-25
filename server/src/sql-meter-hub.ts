@@ -7,7 +7,7 @@ type Hosted = { meter: SqlMeter };
 // 关闭码分桶 (#1165): 1000 正常, 1001 走开 (部署, 关页), 1006 异常断开, 4xxx 本服务自定的
 const closeKey = (code: unknown) => `ws close ${typeof code === "number" ? code : "?"}`;
 // kick / wipe 也是 RPC 入口 (#1344): 不套计量时它们唤醒的 init 读写会记到上一个入口名下, wipe 的 deleteAll 行数仍不计 (删号极少, 见 cf-baseline 计量覆盖段)
-const HUB_METHODS = ["fetch", "webSocketMessage", "webSocketClose", "webSocketError", "alarm", "halfHourly", "hxoaWatch", "fileDone", "fileSweep", "mailIn", "mailPrune", "meterReport", "kick", "wipe"];
+export const HUB_METHODS = ["fetch", "webSocketMessage", "webSocketClose", "webSocketError", "alarm", "halfHourly", "hxoaWatch", "fileDone", "fileSweep", "mailIn", "mailPrune", "meterReport", "kick", "wipe"];
 
 /** 给 DO 的入口方法套计量: 每次调用先标入口, 跑完记区间 (墙钟耗时, 小时活跃并集, 冷唤醒, #1406) 并按需落库; 落库失败不影响业务。 */
 export function meterHub(cls: { prototype: object }, methods: string[] = HUB_METHODS): void {

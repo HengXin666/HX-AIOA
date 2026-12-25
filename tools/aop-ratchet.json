@@ -673,6 +673,11 @@
     "server/src/mail/migrate.ts": "写死: Hub 旧邮件表搬进 D1 的一次性迁移, 搬完删表 (#1408)",
     "server/src/workflow/d1.ts": "写死: 工作流插件 D1 存储 (#1440), 用户工作流与评审运行记录的读写, 只经 workflow.* 与 agent.workflow.* 切点调用",
     "server/src/workflow/migrate.ts": "写死: 工作流插件 D1 存储 (#1440), Hub 旧 flow / flow_run / wf_run 表搬进 D1 的一次性迁移, 搬完删表",
+    "server/src/plugins/pdata-types.ts": "写死: 插件数据层的行类型与引擎接口, 无行为分支, 调用经插件声明 pdata.store 分流 (#1438)",
+    "server/src/plugins/pdata-sql.ts": "写死: 插件数据的 Hub SQLite 引擎, 原 PDataStore 逻辑原样搬出, 语义不变 (#1438)",
+    "server/src/plugins/pdata-mem.ts": "写死: 声明 pdata.store = \"d1\" 的插件的内存引擎, 语义与 SQLite 引擎逐条一致, 内核不点名插件 (#1438)",
+    "server/src/plugins/pdata-d1.ts": "写死: 插件数据在 D1 上的表, 排队落库, 装入, 边缘快照与存量一次迁移 (#1438)",
+    "server/src/hub-settle.ts": "写死: Hub 入口开头补装插件数据, 出口等内存引擎落 D1, 不改入口行为 (#1438)",
     "server/src/ctx/relay.ts": "ctx.relay.hosts",
     "protocol/src/v1/ctx-relay.ts": "ctx.relay.hosts",
     "cli/src/relay.mjs": "ctx.relay.hosts"
