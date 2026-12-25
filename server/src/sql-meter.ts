@@ -1,5 +1,5 @@
 import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
-import { EDGE_URL, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
+import { EDGE_URL, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
 export { stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
 export { pruneBatch } from "./sql-meter-prune";
@@ -137,12 +137,12 @@ export class SqlMeter {
 
   /** 当前语句的键: 入口 + 语句 + 插件。 */
   private key(stmt: string): string {
-    return rowKey(this.entry, stmt, this.owners.of(stmt) || this.scoped || this.plugin);
+    return rowKey(this.entry === ENTRY_METER ? ENTRY_METER : (meterCall()?.entry ?? this.entry), stmt, this.owners.of(stmt) || this.scoped || this.plugin);
   }
 
   private add(key: string, n: number, r: number, w: number, ret = 0, who = this.who.cur): void {
     this.who.add(who, key.slice(0, key.indexOf(SEP)), r, w);
-    const k = this.acc.has(key) || this.acc.size < MAX_ROWS ? key : `${this.entry}${SEP}${OTHER}`;
+    const k = this.acc.has(key) || this.acc.size < MAX_ROWS ? key : `${key.slice(0, key.indexOf(SEP))}${SEP}${OTHER}`;
     const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0, ret: 0 };
     a.n += n;
     a.r += r;

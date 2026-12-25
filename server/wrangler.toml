@@ -1,6 +1,8 @@
 name = "hx-aioa"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
+# SQL 计量按发起它的入口记账 (#1540): 只开 AsyncLocalStorage
+compatibility_flags = ["nodejs_als"]
 
 # install.sh 与探针脚本走静态资源 (不进 Worker, 不计请求额度); probe*.mjs 由部署时从 tools/ 复制
 [assets]

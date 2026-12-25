@@ -1,5 +1,5 @@
 import type { SqlMeter } from "./sql-meter";
-import { fetchKey, frameKey } from "./sql-meter-day";
+import { fetchKey, frameKey, inCall } from "./sql-meter-day";
 
 type Fn = (...args: never[]) => unknown;
 type Hosted = { meter: SqlMeter };
@@ -28,7 +28,7 @@ export function meterHub(cls: { prototype: object }, methods: string[] = HUB_MET
       const call = this.meter.enter(entry(args));
       if (name === "halfHourly") this.meter.hold = true;
       try {
-        const out = await (orig as (...a: unknown[]) => unknown).apply(this, args);
+        const out = await inCall(call, () => (orig as (...a: unknown[]) => unknown).apply(this, args));
         if (name === "halfHourly") await this.meter.persist().catch((e: unknown) => console.error("SQL 计量落库失败:", e));
         return out;
       } finally {
