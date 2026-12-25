@@ -1,5 +1,5 @@
 import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, cloudQuotaLeft, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
-import { accountQuota } from "../cloud-agent/account-ops";
+import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { bridgedRunning } from "../cloud-agent/bridge-runs";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
@@ -132,7 +132,7 @@ export async function precheckQuota(core: Core, grant: CtxGrant, svc: CloudAgent
   if (!out && a.accountId) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), PRECHECK_MS)));
-    const q = await Promise.race([accountQuota(svc, gateway, a.accountId), late]).catch(() => undefined);
+    const q = await Promise.race([cachedAccountQuota(svc, gateway, a.accountId).then((r) => r.q), late]).catch(() => undefined);
     if (timer) clearTimeout(timer);
     const until = readingOut(q);
     if (until !== undefined) markQuotaOut(grant.uid, gateway, a.id, until ?? undefined, now);

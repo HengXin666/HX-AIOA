@@ -6,6 +6,7 @@ import { dispatchWithFailover } from "./ctx-failover.mjs";
 import { viaWs } from "./ctx-watch.mjs";
 import { pollLoop } from "./stream-link.mjs";
 import { ApiError, call, enc, longPollTimeout, quotaOpts } from "./http.mjs";
+import { PICK_LEFT_MIN, PICK_USED_MAX } from "./proto.mjs";
 import { PATH_CTX_AGENTS as PATH_AGENTS, PATH_CTX_DISPATCH as PATH_DISPATCH, PATH_CTX_DISPATCH_BRIDGE as PATH_DISPATCH_BRIDGE } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
@@ -44,9 +45,10 @@ const resetText = (ms) => new Date(ms + 8 * 3_600_000).toISOString().slice(5, 16
 
 export function quotaText(a) {
   if (a.quotaOut) return ` 额度用完${a.quotaResetAt ? `, ${resetText(a.quotaResetAt)} 恢复` : ""}`;
-  if (a.quotaLeft === undefined) return a.quotaError ? ` 额度取不到: ${a.quotaError}` : "";
+  if (a.quotaLeft === undefined) return a.quotaError ? ` 额度未知 (不自动派): ${a.quotaError}` : "";
   const detail = a.quotaMeters?.length ? ` (${a.quotaMeters.map(meterText).join(", ")})` : "";
-  return a.quotaFull ? ` 额度满${detail}` : ` 额度剩 ${a.quotaLeft}%${detail}`;
+  if (a.quotaFull) return ` 额度满${detail}`;
+  return ` 已用 ${100 - a.quotaLeft}%${a.quotaLeft < PICK_LEFT_MIN ? ` (超过 ${PICK_USED_MAX}%, 不自动派)` : ""}${detail}`;
 }
 
 export function agentLine(a) {
@@ -125,23 +127,23 @@ export function agentsQuery(v) {
 const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`, undefined, v.quota || v.full || v.pick ? quotaOpts : undefined);
 
 // 来源 protocol/src/v1/agent-pick.ts PICK_TIER_TEXT: 服务端已按档排好, 这里只给每行标是哪一档
-const TIER_TEXT = ["已接入 有额度", "已接入 额度未知", "未使用 有额度", "未使用 额度未知"];
-const tierOf = (a) => (a.attached ? 0 : 2) + (typeof a.quotaLeft === "number" ? 0 : 1);
+const TIER_TEXT = ["已接入 有额度", "未使用 有额度"];
+const tierOf = (a) => (a.attached ? 0 : 1);
 const AUTO = "auto";
 
 /** --pick 的输出 (#1158): 排好的可派列表 (第一行就是 dispatch auto 会选的), 末尾一行统计。 */
 export function pickLines(r) {
   const s = r.stats;
-  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}, 忙 ${s.busy}${s.reusable !== undefined ? `, 可复用 ${s.reusable}, 在干活 ${s.working}` : ""}` : "";
+  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}${s.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${s.quotaLow}, 额度未知 ${s.quotaUnknown}` : ""}, 忙 ${s.busy}${s.reusable !== undefined ? `, 可复用 ${s.reusable}, 在干活 ${s.working}` : ""}` : "";
   const rows = (r.pick ?? []).map((a, i) => `${i + 1}. [${TIER_TEXT[tierOf(a)]}] ${agentLine(a)}`);
-  return [...(rows.length ? rows : ["没有空闲且有额度的 Agent"]), ...(head ? [head] : [])].join("\n");
+  return [...(rows.length ? rows : [`没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent`]), ...(head ? [head] : [])].join("\n");
 }
 
 /** dispatch auto (#1158): 取服务端排序 (切点 ctx.dispatch.pick) 的第一个; 已接入空闲有额度的优先, 名字对不上不是新接的理由。 */
 export async function autoAgent(p) {
   const r = await listAgents(p, { pick: true });
   const a = r.pick?.[0];
-  if (!a) throw new ApiError(0, `没有空闲且有额度的 Agent 可派${r.stats ? ` (共 ${r.stats.total} 个, 忙 ${r.stats.busy}, 额度用完 ${r.stats.quotaOut})` : ""}; hxaioa ctx agents --pick 看现场`);
+  if (!a) throw new ApiError(0, `没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent 可派 (额度未知的不自动派)${r.stats ? ` (共 ${r.stats.total} 个, 忙 ${r.stats.busy}, 额度用完 ${r.stats.quotaOut}${r.stats.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${r.stats.quotaLow}, 额度未知 ${r.stats.quotaUnknown}` : ""})` : ""}; hxaioa ctx agents --pick 看现场`);
   return a;
 }
 

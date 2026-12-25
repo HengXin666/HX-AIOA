@@ -96,7 +96,7 @@ test("#1033 片5 ctx agents --quota: 额度接口慢到超时, 先出不带额�
     const r = await run(dir, srv.base, ["ctx", "agents", "--quota", "--flat"], SLOW);
     assert.equal(r.code, 0, r.stderr);
     assert.ok(Date.now() - t0 < 2500, `${Date.now() - t0}ms`);
-    assert.match(r.stdout, /白泽 \(gw1\/bot1\) .*额度取不到: 未知 \(额度接口超时\)/);
+    assert.match(r.stdout, /白泽 \(gw1\/bot1\) .*额度未知 \(不自动派\): 未知 \(额度接口超时\)/);
     assert.match(r.stderr, /额度未知/);
     assert.equal(srv.reqs.filter((q) => q.path === `${CTX}/agents` && q.query.quota).length, 1);
   } finally {

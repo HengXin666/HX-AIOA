@@ -5,6 +5,7 @@ import { PATH_AGENTS } from "./ctx-dispatch.mjs";
 import { PATH_BRIDGES, merge } from "./ctx-bridges.mjs";
 import { CAUSES, runFailPoint } from "./ctx-failover.mjs";
 import { call, enc, quotaOpts } from "./http.mjs";
+import { PICK_LEFT_MIN } from "./proto.mjs";
 
 // 来源 protocol/src/v1/agent-quota.ts QUOTA_ERROR_RE
 const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
@@ -20,11 +21,11 @@ export function swapCause(b) {
   return b.quotaLeft === 0 || QUOTA_RE.test(b.reason ?? "") ? "quota" : "502";
 }
 
-/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且没用完 (quotaLeft > 0, 满额未用的 quotaFull 也算); 同平台的排前。 */
+/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且已用不超过 85% (#1495, 满额未用的 quotaFull 也算); 同平台的排前。 */
 export function swapCandidates(agents, origin, bridged) {
   const o = agents.find((a) => idOf(a) === idOf(origin));
   return agents
-    .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft > 0)
+    .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN)
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (o?.platform && a.platform === o.platform ? 1000 : 0) }));
 }
 

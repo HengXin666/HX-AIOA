@@ -1,5 +1,5 @@
 // 右栏 Agent 在线与额度失效自测 (#861): node --import tsx client/web/src/ui/chat/rail.check.ts (不进应用包)
-import { CLOUD_QUOTA_SETTLE_MS, CLOUD_QUOTA_STALE_MS, CLOUD_QUOTA_WATCH_MS, cloudQuotaDue, ctxOnlineOf, type CtxChatBot, type CtxOnline, type CtxReach, type CtxWork } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_SETTLE_MS, CLOUD_QUOTA_STALE_MS, CLOUD_QUOTA_WATCH_MS, cloudQuotaDue, cloudQuotaSettleDelay, cloudQuotaStopped, ctxOnlineOf, type CtxChatBot, type CtxOnline, type CtxReach, type CtxWork } from "@hx-aioa/protocol";
 import CASES from "../../../../../protocol/fixtures/gateway-online/cases.json";
 import { invalidateQuota, onQuotaStale, readCache, saveEntry } from "../cloudagent/quotaBus";
 import { botOnline, onlineBadge, onlineNote, touchRailQuota, workingIds } from "./rail-model";
@@ -29,19 +29,21 @@ ok(onlineBadge(botOnline(down, none, now)).text === "离线" && onlineNote(botOn
 ok(onlineNote(botOnline(hark, none, now)) === "", "在线不写原因");
 
 ok(cloudQuotaDue(undefined, now, false), "没取过的要取");
-ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS + 1, now, true) && cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, true), "在看的每 2 分钟");
-ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, false) && cloudQuotaDue(now - CLOUD_QUOTA_STALE_MS, now, false), "不在看的 10 分钟");
-ok(cloudQuotaDue(0, now, true), "失效后 (at = 0) 马上过期");
+ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS + 1, now, true) && cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, true), "在看的每 10 分钟");
+ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, false) && cloudQuotaDue(now - CLOUD_QUOTA_STALE_MS, now, false), "不在看的 30 分钟");
+ok(CLOUD_QUOTA_WATCH_MS === 600_000 && CLOUD_QUOTA_STALE_MS === 1_800_000, "#1495 降频: 10 分钟 / 30 分钟");
+ok(cloudQuotaSettleDelay(undefined, now) === CLOUD_QUOTA_SETTLE_MS && cloudQuotaSettleDelay(now - CLOUD_QUOTA_WATCH_MS - 1, now) === CLOUD_QUOTA_SETTLE_MS, "很久没读过: 落定后 3 秒");
+ok(cloudQuotaSettleDelay(now - 60_000, now) === CLOUD_QUOTA_WATCH_MS - 60_000, "1 分钟前刚读过: 顺延到满 10 分钟");
+ok(JSON.stringify(cloudQuotaStopped(["a", "b"], ["b", "c"])) === '["a"]', "只有停下的算, 刚开始的不算");
 
 ok(JSON.stringify(workingIds(busy.typing, now)) === '["ctx:h"]', "在干活的 id");
 const dropped: string[] = [];
 const drop = (gw: string, id: string) => void dropped.push(`${gw}/${id}`);
 const other = bot("ctx:o", { issuer: { id: "u2", name: "别人" } });
 touchRailQuota([hark, other], "me", [], ["ctx:h", "ctx:o"], drop);
-ok(JSON.stringify(dropped) === '["gw/acc-ctx:h"]', "回合开始 (刚 @ 它): 我接入的那个额度失效, 别人接入的不查");
-dropped.length = 0;
-touchRailQuota([hark], "me", ["ctx:h"], [], drop);
-ok(JSON.stringify(dropped) === '["gw/acc-ctx:h"]', "回合落定: 额度失效");
+ok(dropped.length === 0, "回合开始 (刚 @ 它) 还没花额度, 不失效 (#1495)");
+touchRailQuota([hark, other], "me", ["ctx:h", "ctx:o"], [], drop);
+ok(JSON.stringify(dropped) === '["gw/acc-ctx:h"]', "回合落定: 我接入的那个额度失效, 别人接入的不查");
 dropped.length = 0;
 touchRailQuota([hark], "me", ["ctx:h"], ["ctx:h"], drop);
 ok(dropped.length === 0, "一直在干活不重复失效");
@@ -51,7 +53,7 @@ const heard: string[] = [];
 const off = onQuotaStale((k) => heard.push(k));
 invalidateQuota("gw", "acc-ctx:h", 10);
 invalidateQuota("gw", "acc-ctx:h", 10);
-ok(readCache("gw")["acc-ctx:h"]?.at === 0, "失效时旧值留着但记成过期");
+ok((readCache("gw")["acc-ctx:h"]?.at ?? 0) > 0, "失效不改读数时刻 (#1495, 下限照旧算)");
 await new Promise((r) => setTimeout(r, 30));
 ok(JSON.stringify(heard) === '["gw/acc-ctx:h"]', "失效通知在看的界面重取, 连发两次合成一次");
 off();

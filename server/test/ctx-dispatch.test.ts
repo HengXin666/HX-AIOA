@@ -325,7 +325,7 @@ test("#1158 ?pick=1: 已接入 (AIOA使用中 下) 空闲有额度的排前, 忙
   await t.gw.seed([{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g_run", name: "调度中", parentId: "g_root_aioa" }, { id: "g2", name: "待命", parentId: "g_root_aioa" }, { id: "g_root_idle", name: "未使用" }]);
   const g = t.grant(["read", "dispatch"]);
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
-  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, busy: 1, working: 0, reusable: 0 });
+  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 1, working: 0, reusable: 0 });
   assert.deepEqual(r.pick?.map((a) => [a.agentId, a.attached]), [["bot2", true]], "bot1 忙不进; bot2 在 AIOA使用中/待命 下算已接入");
   assert.equal(r.agents.length, 2, "原列表照给");
   const plain = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));

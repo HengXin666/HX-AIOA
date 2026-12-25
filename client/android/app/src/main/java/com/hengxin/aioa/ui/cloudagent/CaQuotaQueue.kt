@@ -71,26 +71,25 @@ internal class CaQuotaQueue(
         }
 
         private val bus = kotlinx.coroutines.flow.MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16)
-        /** 失效通知 (网关, 账号): 在看的界面收到后等 QuotaRefresh.SETTLE_MS 再重取。 */
+        /** 失效通知 (网关, 账号): 在看的界面收到后按 QuotaRefresh.settleDelay 等够再重取。 */
         val stale: kotlinx.coroutines.flow.SharedFlow<Pair<String, String>> = bus
 
-        /** 额度失效 (#861, 同 Web quotaBus.invalidateQuota): 发出消息, 回合开始或落定时调; 旧值留着显示但记成过期。 */
+        /** 额度失效 (#861 #1495, 同 Web quotaBus.invalidateQuota): 发出消息或回合落定时调; 不改读数时刻, 重取的下限照旧算。 */
         fun invalidate(gateway: String, id: String) {
             if (gateway.isEmpty() || id.isEmpty()) return
-            cache[gateway]?.get(id)?.let { cache[gateway] = cache[gateway].orEmpty() + (id to it.copy(at = 0L)) }
             bus.tryEmit(gateway to id)
         }
     }
 }
 
-/** 在看的界面跟着失效重取 (#861): pick 给出这个 (网关, 账号) 归哪个队列, 不归自己的给 null; 等 SETTLE_MS 再取, 期间同一账号再失效只取一次。 */
+/** 在看的界面跟着失效重取 (#861 #1495): pick 给出这个 (网关, 账号) 归哪个队列, 不归自己的给 null; 至少等 SETTLE_MS 且离上次读数满 WATCH_MS 再取, 期间同一账号再失效只取一次。 */
 internal suspend fun followQuotaStale(pick: (String, String) -> CaQuotaQueue?): Unit = coroutineScope {
     val jobs = HashMap<Pair<String, String>, kotlinx.coroutines.Job>()
     CaQuotaQueue.stale.collect { k ->
         val q = pick(k.first, k.second) ?: return@collect
         jobs[k]?.cancel()
         jobs[k] = launch {
-            kotlinx.coroutines.delay(com.hengxin.aioa.proto.QuotaRefresh.SETTLE_MS)
+            kotlinx.coroutines.delay(com.hengxin.aioa.proto.QuotaRefresh.settleDelay(q.entries[k.second]?.at, System.currentTimeMillis()))
             q.fetchOne(k.second)
         }
     }

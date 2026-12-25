@@ -1,3 +1,4 @@
+import { resetAccountQuotaCache } from "../src/cloud-agent/account-ops";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BOARD_GROUP, BRIDGE_REASON, MENTION_REASON, TODO_PLUGIN, bridgeFailReason, declineOf, dispatchFailOf, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
@@ -85,6 +86,8 @@ test("派前预检: 单查剩 0 记额度用完并回 402; 查不到不拦; 记�
   await assert.rejects(precheckQuota(t.core, g, out as never, "gw", { id: "x1", name: "写手-甲", accountId: "acc" }), (e: unknown) => e instanceof ApiFail && e.status === 402 && /写手-甲 额度用完/.test(e.message));
   assert.ok(quotaOutUntil(OWNER_UID, "gw", "x1"), "记下了");
   await assert.rejects(precheckQuota(t.core, g, { call: async () => ({}) } as never, "gw", { id: "x1", name: "写手-甲", accountId: "acc" }), (e: unknown) => e instanceof ApiFail && e.status === 402);
+  // 额度读数在 Hub 内存缓存 60 秒 (#1495), 换一份网关读数先清掉
+  resetAccountQuotaCache();
   const down = { call: async () => Promise.reject(new Error("网关 /quota 超时")) };
   await precheckQuota(t.core, g, down as never, "gw", { id: "x2", name: "写手-乙", accountId: "acc" });
   const left = { call: async () => ({ accountId: "acc", quota: { daily: { used: 20, limit: 100 } } }) };

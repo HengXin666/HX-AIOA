@@ -16,6 +16,9 @@ export const SKILL_GIT_BASE = "https://raw.githubusercontent.com";
 export const CLI_VERSION = "0.9.47";
 // 外接令牌读接口 max_chars=0 是全文, 与协议 CTX_FULL_CHARS 一致 (#872)
 export const CTX_FULL_CHARS = 0;
+// 来源 protocol/src/v1/agent-pick.ts PICK_USED_MAX (#1495): 已用超过 85% 不自动派, 额度读不出的也不当有额度
+export const PICK_USED_MAX = 85;
+export const PICK_LEFT_MIN = 100 - PICK_USED_MAX;
 export const SKILL_REPO = "HengXin666/HX-AIOA";
 export const GITHUB_BASE = "https://github.com";
 export const GITHUB_API = "https://api.github.com";

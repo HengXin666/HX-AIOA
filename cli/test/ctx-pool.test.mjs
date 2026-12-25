@@ -14,9 +14,9 @@ test("分段与总数: 在干活写议题与动态, 可复用的排在未接入�
   const text = poolLines({ agents: [run, reuse, fresh, out], pick: [reuse, fresh], stats: { total: 4, quotaOut: 1 } });
   const lines = text.split("\n");
   assert.equal(lines[0], "共 4 个: 在干活 1, 可复用 1, 未接入有额度 1, 额度用完 1");
-  assert.match(text, /在干活 1:\n {2}服务端-衡鉴 \(gw\/run\) \| 议题 #16307 \| 进行中: 跑单测 \| 额度剩 60%/);
-  assert.match(text, /可复用 1:\n {2}服务端-衡曜 \(gw\/reuse\) \| 议题 #1194 \| 空闲 \| 额度剩 40%/);
-  assert.match(text, /未接入可派 1:\n {2}原名-fresh \(gw\/fresh\) \| 未接入 \| 空闲 \| 额度剩 90%/);
+  assert.match(text, /在干活 1:\n {2}服务端-衡鉴 \(gw\/run\) \| 议题 #16307 \| 进行中: 跑单测 \| 已用 40%/);
+  assert.match(text, /可复用 1:\n {2}服务端-衡曜 \(gw\/reuse\) \| 议题 #1194 \| 空闲 \| 已用 60%/);
+  assert.match(text, /未接入可派 1:\n {2}原名-fresh \(gw\/fresh\) \| 未接入 \| 空闲 \| 已用 10%/);
   assert.match(text, /额度用完或卡住 1:/);
   assert.equal(lines.at(-1), "下一个派活会复用 服务端-衡曜 (hxaioa ctx dispatch auto)");
 });

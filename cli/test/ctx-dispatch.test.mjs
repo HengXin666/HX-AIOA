@@ -173,7 +173,7 @@ test("#877 ctx agents: [分组] 前缀, 额度满与 已用/总量, 派的活在
   try {
     const { agentLine } = await import("../src/ctx-dispatch.mjs");
     assert.equal(agentLine(RICH), "[工作区] 研究员 (gw1/bot3) 网关 VPS 忙 (派的活在跑) 额度满 (今日 0/100)");
-    assert.equal(agentLine({ ...RICH, busy: false, quotaFull: false, quotaLeft: 40, quotaMeters: [{ label: "今日", used: 60, limit: 100, unit: "count" }] }), "[工作区] 研究员 (gw1/bot3) 网关 VPS 空闲 额度剩 40% (今日 60/100)");
+    assert.equal(agentLine({ ...RICH, busy: false, quotaFull: false, quotaLeft: 40, quotaMeters: [{ label: "今日", used: 60, limit: 100, unit: "count" }] }), "[工作区] 研究员 (gw1/bot3) 网关 VPS 空闲 已用 60% (今日 60/100)");
     const list = await run(dir, srv.base, ["ctx", "agents", "--group", "[工作区]", "--full"]);
     assert.equal(list.code, 0, list.stderr);
     assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/agents`).query, { quota: "1", full: "1", group: "[工作区]" });
@@ -340,7 +340,7 @@ test("dispatch auto: 没有可派的退出 1 并给统计", async () => {
   try {
     const d = await run(dir, srv.base, ["ctx", "dispatch", "auto", "--room", "1", "--name", "后端-乙"]);
     assert.equal(d.code, 1);
-    assert.match(d.stderr, /没有空闲且有额度的 Agent 可派 \(共 3 个, 忙 2, 额度用完 1\)/);
+    assert.match(d.stderr, /没有空闲且已用不超过 85% 的 Agent 可派 \(额度未知的不自动派\) \(共 3 个, 忙 2, 额度用完 1\)/);
     assert.equal(srv.reqs.filter((r) => r.path === `${CTX}/dispatch-bridge`).length, 0);
   } finally {
     await srv.close();

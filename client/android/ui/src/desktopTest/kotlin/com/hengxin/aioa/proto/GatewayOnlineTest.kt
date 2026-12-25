@@ -31,9 +31,12 @@ class GatewayOnlineTest {
         val now = 10_000_000L
         assertTrue(QuotaRefresh.due(null, now, false), "没取过要取")
         assertFalse(QuotaRefresh.due(now - QuotaRefresh.WATCH_MS + 1, now, true))
-        assertTrue(QuotaRefresh.due(now - QuotaRefresh.WATCH_MS, now, true), "在看的每 2 分钟")
+        assertTrue(QuotaRefresh.due(now - QuotaRefresh.WATCH_MS, now, true), "在看的每 10 分钟")
         assertFalse(QuotaRefresh.due(now - QuotaRefresh.WATCH_MS, now, false))
-        assertTrue(QuotaRefresh.due(0L, now, true), "失效记成 0 马上过期")
-        assertEquals(setOf("a", "c"), QuotaRefresh.touched(setOf("b", "c"), setOf("a", "b")), "开始与停止工作的都算")
+        assertEquals(600_000L, QuotaRefresh.WATCH_MS, "#1495 在看 10 分钟, 同协议")
+        assertEquals(1_800_000L, QuotaRefresh.STALE_MS, "#1495 不在看 30 分钟, 同协议")
+        assertEquals(QuotaRefresh.SETTLE_MS, QuotaRefresh.settleDelay(null, now), "很久没读: 落定后 3 秒")
+        assertEquals(QuotaRefresh.WATCH_MS - 60_000L, QuotaRefresh.settleDelay(now - 60_000L, now), "1 分钟前刚读: 顺延到满 10 分钟")
+        assertEquals(setOf("c"), QuotaRefresh.stopped(setOf("b", "c"), setOf("a", "b")), "只有停下的算, 刚开始的不算")
     }
 }
