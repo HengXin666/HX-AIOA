@@ -39,3 +39,7 @@ client/web/public/release-notes.json
 
 # 自托管数据 (#1480): compose 用具名卷, 这里防手动绑定 ./data 时误提交
 /data/
+
+# Agent 工作树里的截图与临时结果, 不进库
+.hxoa-tmp/
+.hxoa-wt/
