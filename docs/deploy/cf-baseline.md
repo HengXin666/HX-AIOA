@@ -402,6 +402,8 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 
 单测 `server/test/push-audit-cf.test.ts` (真实推送路径, 600 条签名令牌事件): 碰 `hxoa_push_audit` 的语句 0 条 (共 1,202 条, 都是 `hxoa_push` 一行读与状态), 带 `OFFSET` 的 DELETE 0 条, 表行数始终 0; 主人总览令牌声明 `audit = [接入 id]`, Agent 令牌不带。#1281 后一列按 12-23 的 272 条/天与代码推算, 未经线上计量核对; 改后列是单测断言值, 部署后以 `hxaioa ctx cf` 里 `hxoa_push_audit` 不再出现为准 (不为此打线上接口)。
 
+心跳只推变化 (#1426): 登记推送时下发 `keepalive = 600`, hxoad 心跳只在内容 (去掉 `at` 与各条 `last`) 变化时推, 无变化 600 秒保活一次 (离线判定 = 保活 + 3 分钟宽限, 旧 hxoad 不带照旧 3 分钟); Hub 同样内容的心跳不再跑进度卡与广播; 在线先看读副本 WS (`/ctx/stream?relay=1&hxoa=<接入>`), 断开当场离线, 全在内存, 0 行读写。Hub 被心跳唤醒从每台每天约 1,440 次降到约 144 次加变化次数。
+
 ## 29 回调去重, 最近回调, 桥接发送与额度越线状态不写 CF (#1360)
 
 主人定 (2026-12-25): BotArk 本来就存了发送、运行和回调状态, CF 不存副本; 插件数据不借核心表。改法: 回调投递去重 (`cloud_agent_delivery`) 改内存 (同实例处理中再投仍回 409) 加处理幂等 (桥接按 `ctx_bridge` 状态, 非桥接按发送行状态, 首次落定才响, 归档按回复 id 在发送行记一次); `markHook` 删掉, 最近回调在接入列表带探测时读 BotArk `GET /webhooks`; `agent.session.send` 入参加 `bridge`, 桥接转发不记 `cloud_agent_sent`, 回调对发送, 忙碌, `ctx.dispatch.reply`, 回收判定与插件面板发送列表回落 `ctx_bridge` (forwarded 且不超 30 分钟 = 在跑); 额度越线 low/out 只在内存, 回收后读群里 24 小时内最近一条额度系统行 (`data.quota` 记令牌与 low/out) 与网关 额度用完 分组恢复。人手在插件面板发的与直连派活仍记发送表 (没有 `ctx_bridge` 行, 回复与忙碌只能靠它)。

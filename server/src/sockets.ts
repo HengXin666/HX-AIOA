@@ -39,6 +39,8 @@ export type Attachment = {
   stream?: CtxStreamFilter;
   // hxoad 读副本的流连接 (#1409): 也收触发与 dirty 帧
   relay?: true;
+  // 读副本连接对应的 hxoa 推送接入 id (#1426): 断开时 Hub 当场判那台 hxoad 离线
+  hxoa?: string;
   // 握手时带的端与构建号 (#156), 插件界面按它过滤; 老客户端不带
   client?: ClientKind;
   cb?: number;
@@ -97,10 +99,13 @@ export class Sockets {
     if (!gone) return;
     this.gone.add(gone);
     const a = attOf(gone);
+    for (const f of this.onGone) f(gone, a);
     if (a.role === "client" && !a.bg) this.left.set(a.member ? (a.uid ?? "") : OWNER_KEY, Date.now());
   }
 
   private readonly gone = new WeakSet<WebSocket>();
+  // 连接断开时要知道的 (如 hxoa 读副本判离线, #1426); 只在内存, 附件此时还没清
+  readonly onGone: ((ws: WebSocket, att: Attachment) => void)[] = [];
   // 人的前台连接最近断开的时间 (#130), 只在内存; 主人记在 OWNER_KEY 下
   private readonly left = new Map<string, number>();
 

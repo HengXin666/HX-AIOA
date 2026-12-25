@@ -1,7 +1,7 @@
 import { API_V1 } from "./constants";
 import { PROGRESS_STEP_ITEM_MAX } from "./progress-card";
 
-// hxoad 外推 (#612 P10, hxoa 侧 HengXin666/hxoa#28): 心跳每分钟一次, 令牌有变化时推事件; 请求体用登记时给的密钥签 HMAC-SHA256
+// hxoad 外推 (#612 P10, hxoa 侧 HengXin666/hxoa#28): 心跳有变化时推, 无变化按保活间隔 (#1426, 旧 hxoad 每分钟), 令牌有变化时推事件; 请求体用登记时给的密钥签 HMAC-SHA256
 export const PATH_HXOA_PUSH = `${API_V1}/hxoa/{id}/push`;
 // 令牌事件审计 (接入主人读), 界面后做; #1355 起 Hub 不再记, 这里只回冻结表里之前的历史
 export const PATH_HXOA_AUDIT = `${API_V1}/hxoa/{id}/audit`;
@@ -16,6 +16,9 @@ export const HXOA_TS_SKEW_MS = 300_000;
 export const HXOA_PUSH_EVERY_S = 60;
 // 与 hxoa 自己判令牌离线同一个数: 3 分钟没心跳算 hxoad 离线
 export const HXOA_PUSH_OFFLINE_MS = 180_000;
+// 心跳无变化时最长多久保活一次, 登记推送时下发给 hxoad, 两边同一个数 (#1426)
+export const HXOA_PUSH_KEEPALIVE_S = 600;
+const KEEPALIVE_MAX_S = 3600;
 export const HXOA_TOKEN_EVENTS = ["created", "deleted", "connected", "bye", "offline"] as const;
 export type HxoaTokenEventKind = (typeof HXOA_TOKEN_EVENTS)[number];
 export const HXOA_TOKEN_EVENT_LABEL: Record<HxoaTokenEventKind, string> = { created: "新建", deleted: "删除", connected: "连上", bye: "结束", offline: "掉线" };
@@ -23,7 +26,8 @@ export const HXOA_TOKEN_EVENT_LABEL: Record<HxoaTokenEventKind, string> = { crea
 export type HxoaPushWs = { id: string; name: string; homeLib?: boolean; tokens: number; online: string[] };
 // stepTitle: 正在做的那步叫什么 (#879, hxoad 心跳 step_title, 旧 hxoad 不带)
 export type HxoaPushLane = { tok: string; label: string; agent?: string; ws: string; state: string; last?: number; step?: { done: number; total: number }; stepTitle?: string; ckpt?: { phase: string; decision: string } };
-export type HxoaHeartbeat = { type: "heartbeat"; at: number; server: string; publicUrl: string; workspaces: HxoaPushWs[]; lanes: HxoaPushLane[] };
+// keepaliveS: 这台 hxoad 无变化时多久保活一次 (#1426), 旧 hxoad 不带即每分钟一次
+export type HxoaHeartbeat = { type: "heartbeat"; at: number; server: string; publicUrl: string; workspaces: HxoaPushWs[]; lanes: HxoaPushLane[]; keepaliveS?: number };
 export type HxoaPushToken = { id: string; workspace: string; label: string; lastIp?: string; ops?: number };
 export type HxoaTokenEvent = { type: "token"; at: number; server: string; event: HxoaTokenEventKind; token: HxoaPushToken; workspace?: { id: string; name: string } };
 export type HxoaPushMsg = HxoaHeartbeat | HxoaTokenEvent;
@@ -34,10 +38,13 @@ export type HxoaPushState = (typeof HXOA_PUSH_STATES)[number];
 // 按心跳判的 hxoad 在线: unknown = 这次服务启动后没收到过心跳, 由轮询定
 export type HxoaPresence = "online" | "offline" | "unknown";
 
-/** 切点 workspace.presence 的 core: 实现: 没收到过心跳是 unknown, 3 分钟内有心跳在线, 否则离线。 */
-export function presenceOf(beatAt: number | undefined, now: number): HxoaPresence {
+/** 心跳隔多久算 hxoad 离线: 带保活的是保活间隔加 3 分钟宽限, 旧 hxoad 照旧 3 分钟。 */
+export const staleMsOf = (keepaliveS?: number): number => (keepaliveS ? keepaliveS * 1000 + HXOA_PUSH_OFFLINE_MS : HXOA_PUSH_OFFLINE_MS);
+
+/** 切点 workspace.presence 的 core: 实现: 没收到过心跳是 unknown, staleMs 内有心跳在线, 否则离线。 */
+export function presenceOf(beatAt: number | undefined, now: number, staleMs = HXOA_PUSH_OFFLINE_MS): HxoaPresence {
   if (beatAt === undefined) return "unknown";
-  return now - beatAt <= HXOA_PUSH_OFFLINE_MS ? "online" : "offline";
+  return now - beatAt <= staleMs ? "online" : "offline";
 }
 
 export type HxoaAuditEvent = { id: number; at: number; got: number; event: HxoaTokenEventKind; tok: string; label: string; ws?: string; wsName?: string; ip?: string };
@@ -64,6 +71,8 @@ const id = (o: Obj, k: string, at: string): string => {
 };
 const text = (o: Obj, k: string): string => (typeof o[k] === "string" ? (o[k] as string).slice(0, TEXT_MAX) : "");
 // Go 的时间是 RFC 3339 (带纳秒), 零值 0001-01-01 当作没有
+// 保活秒数: 正整数, 夹到 [HXOA_PUSH_EVERY_S, KEEPALIVE_MAX_S], 别的当没带
+const keepalive = (v: unknown): { keepaliveS?: number } => (typeof v === "number" && Number.isInteger(v) && v > 0 ? { keepaliveS: Math.min(Math.max(v, HXOA_PUSH_EVERY_S), KEEPALIVE_MAX_S) } : {});
 const time = (v: unknown): number | undefined => {
   const t = typeof v === "string" && !v.startsWith("0001") ? Date.parse(v) : NaN;
   return Number.isFinite(t) ? t : undefined;
@@ -114,7 +123,7 @@ export function parseHxoaPush(raw: unknown): HxoaPushMsg | string {
     if (o.type === "heartbeat") {
       const ws = Array.isArray(o.workspaces) ? o.workspaces : [];
       const act = isObj(o.activity) && Array.isArray(o.activity.lanes) ? o.activity.lanes : [];
-      return { type: "heartbeat", ...base, publicUrl: text(o, "public_url"), workspaces: ws.map((w, i) => wsOf(w, `workspaces[${i}]`)), lanes: act.map((l, i) => laneOf(l, `activity.lanes[${i}]`)) };
+      return { type: "heartbeat", ...base, publicUrl: text(o, "public_url"), workspaces: ws.map((w, i) => wsOf(w, `workspaces[${i}]`)), lanes: act.map((l, i) => laneOf(l, `activity.lanes[${i}]`)), ...keepalive(o.keepalive) };
     }
     need(o.type === "token", "type", "只能是 heartbeat / token");
     need((HXOA_TOKEN_EVENTS as readonly unknown[]).includes(o.event), "event", `只能是 ${HXOA_TOKEN_EVENTS.join(" / ")}`);

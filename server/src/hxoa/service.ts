@@ -467,7 +467,7 @@ export class HxoaService {
   }
 
   /** 登记或关掉 hxoad 推送 (url 为空即关, hxoa P9); 没有推送接口的老版本回 404。 */
-  async setPush(id: string, body: { url: string; secret?: string; every?: number; overview_key?: string; overview_origins?: string[] }): Promise<{ push?: { has_overview_key?: boolean } }> {
+  async setPush(id: string, body: { url: string; secret?: string; every?: number; keepalive?: number; overview_key?: string; overview_origins?: string[] }): Promise<{ push?: { has_overview_key?: boolean } }> {
     return (await this.go(id, "PUT", "/push", { body })) as { push?: { has_overview_key?: boolean } };
   }
 

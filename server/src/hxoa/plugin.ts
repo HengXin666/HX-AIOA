@@ -19,7 +19,7 @@ import { MAPPING_ROUTES } from "./mapping-api";
 import { HxoaOrderStore, ORDER_ROUTES, actOrder } from "./order";
 import { StatusCache } from "./mapping-status";
 import { PUSH_ROUTES } from "./push-api";
-import { WATCH_ASPECTS } from "./push";
+import { WATCH_ASPECTS, hxoaWsClosed } from "./push";
 import { OverviewKeys, OVERVIEW_TOKEN_ROUTES } from "./overview-token";
 import { PROVISION_ASPECTS } from "./provision";
 import { REPO_ASPECTS, backfillRepos } from "./repo";
@@ -36,6 +36,9 @@ import { WATCHER_NAME, type WatchItem, type WatchOp } from "./watch-core";
 /** 每个账号一份 HxoaService (#200), 第一次用到才建; 建表与迁移只跑一次。 */
 // 上次同步给 HxoaWatcher 的清单指纹记在 hxoa_flag (只留最新一个)
 const WATCH_SYNCED = "watch_synced:";
+
+// 已挂过断开回调的连接表 (插件重建不重复挂)
+const hooked = new WeakSet<object>();
 
 export class HxoaHub {
   private readonly accts = new Map<string, HxoaService>();
@@ -73,6 +76,10 @@ export class HxoaHub {
     this.cards = new CardStore(sql);
     this.order = new HxoaOrderStore(sql);
     this.grantWs = new GrantWsStore(sql);
+    // 在线先看读副本 WS (#1426); 测试里没有宿主就一律 false
+    this.live.wsUp = (conn) => PushLive.wsProbe(ctx?.core().ctx?.host)(conn);
+    const socks = ctx?.core().sockets;
+    if (socks && !hooked.has(socks)) (hooked.add(socks), socks.onGone.push((ws, att) => hxoaWsClosed(ctx!.core(), ws, att)));
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => watchedConns(sql),

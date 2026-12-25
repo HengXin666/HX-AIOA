@@ -1,4 +1,4 @@
-import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_OFFLINE_MS, WORKSPACE_UPDATE_FRAME, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
+import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_KEEPALIVE_S, WORKSPACE_UPDATE_FRAME, staleMsOf, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
@@ -8,7 +8,8 @@ import { pluginOff } from "../plugins/sdk/gate";
 import { ACTIVITY_COLL } from "./activity-view";
 import { observeAgents } from "./cards";
 import type { HxoaHub } from "./plugin";
-import { beatAgents } from "./push-live";
+import { beatAgents, HXOA_WS_TAG_PREFIX, WS_OPEN } from "./push-live";
+import type { Attachment } from "../sockets";
 
 const MAX_BODY = 256_000;
 const SECRET_BYTES = 32;
@@ -60,33 +61,48 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
-  if (beatChanged(conn, msg, now)) {
-    core.sockets.toAllClients({ t: WORKSPACE_UPDATE_FRAME, conn } satisfies WorkspaceUpdateFrame);
-    // 活动页 (refresh.data) 跟着重取, 代替每 5 秒轮询 (#1189)
-    pushPData(core, row.u, HXOA_PLUGIN, ACTIVITY_COLL, now);
-  }
+  const changed = beatChanged(conn, msg, now);
+  if (changed) announceConn(core, hub, conn, now);
   // 还没把总览公钥交给这台 hxoad (#1115): 收心跳时顺手补登记一次, 不等有人打开映射的群, 不加轮询; 失败 10 分钟后的心跳再试
   if (msg.type === "heartbeat" && row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
     await ensurePush(hub, row.u, conn, new URL(row.url).origin, now).catch((e: unknown) => console.error("补登记总览公钥失败:", e));
   }
-  // 进度卡跟着心跳走 (#612 P11); 出错不影响收推送
-  if (msg.type === "heartbeat") {
+  // 进度卡跟着心跳走 (#612 P11), 只在内容变了时 (#1426); 出错不影响收推送
+  if (msg.type === "heartbeat" && changed) {
     const obs = beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) }));
     await observeAgents(core, hub, conn, obs, now).catch((e: unknown) => console.error("进度卡更新失败:", e));
   }
   return json({ ok: true });
 }
 
-// 每条接入上一次心跳的内容 (去掉 at) 与收到时刻, 只在内存; 重启后第一次心跳算变了
+/** 接入的在线或内容变了: 群信息 "工作区" 段与活动页 (refresh.data, 代替每 5 秒轮询, #1189) 跟着重取; 只发帧, 不落库。 */
+export function announceConn(core: Core, hub: HxoaHub, conn: string, now: number): void {
+  core.sockets.toAllClients({ t: WORKSPACE_UPDATE_FRAME, conn } satisfies WorkspaceUpdateFrame);
+  const row = hub.push.get(conn);
+  if (row) pushPData(core, row.u, HXOA_PLUGIN, ACTIVITY_COLL, now);
+}
+
+/** 读副本 WS 断开 (#1426, Hub release 调): 这条接入没有别的开着的读副本连接时当场判离线并广播; 只在内存。 */
+export function hxoaWsClosed(core: Core, ws: WebSocket, att: Attachment, now = Date.now()): void {
+  const conn = att.hxoa;
+  if (!conn || !core.l2a?.on(HXOA_PLUGIN)) return;
+  const hub = core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+  if (core.ctx?.host?.getWebSockets(HXOA_WS_TAG_PREFIX + conn).some((w) => w !== ws && w.readyState === WS_OPEN)) return;
+  hub.live.wsDown(conn, now);
+  hub.status.dropConn(conn);
+  announceConn(core, hub, conn, now);
+}
+
+// 每条接入上一次心跳的内容 (去掉 at 与各条的 last) 与收到时刻, 只在内存; 重启后第一次心跳算变了
 const beats = new Map<string, { sig: string; at: number }>();
 
-/** 群信息 "工作区" 段要不要重取 (#1169): 令牌事件总要; 心跳内容变了, 或隔了够判离线的时间又来了 (离线变在线) 才要。 */
+/** 群信息 "工作区" 段与进度卡要不要更新 (#1169 #1426): 令牌事件总要; 心跳内容变了, 或隔了够判离线的时间又来了 (离线变在线) 才要。 */
 export function beatChanged(conn: string, msg: HxoaPushMsg, now: number): boolean {
   if (msg.type !== "heartbeat") return true;
-  const sig = JSON.stringify({ ...msg, at: 0 });
+  const sig = JSON.stringify({ ...msg, at: 0, lanes: msg.lanes.map(({ last: _, ...l }) => l) });
   const was = beats.get(conn);
   beats.set(conn, { sig, at: now });
-  return !was || was.sig !== sig || now - was.at > HXOA_PUSH_OFFLINE_MS;
+  return !was || was.sig !== sig || now - was.at > staleMsOf(msg.keepaliveS);
 }
 
 const withGrant = (hub: HxoaHub, conn: string, tok: string) => {
@@ -110,7 +126,7 @@ export async function ensurePush(hub: HxoaHub, uid: string, conn: string, origin
   const sealed = row && row.u === uid ? row.secret : await svc.sealText(hex(crypto.getRandomValues(new Uint8Array(SECRET_BYTES))));
   hub.push.save({ conn, u: uid, secret: sealed, url, state: "pending", tried: now, error: "" });
   try {
-    const got = await svc.setPush(conn, { url, secret: await svc.openText(sealed), every: HXOA_PUSH_EVERY_S, overview_key: await hub.ovKeys.pub(), overview_origins: [new URL(origin).origin] });
+    const got = await svc.setPush(conn, { url, secret: await svc.openText(sealed), every: HXOA_PUSH_EVERY_S, keepalive: HXOA_PUSH_KEEPALIVE_S, overview_key: await hub.ovKeys.pub(), overview_origins: [new URL(origin).origin] });
     hub.push.mark(conn, "on");
     // 老 hxoad 不认总览字段 (回应里没有 has_overview_key): 记 0, 10 分钟后再试, 升级后自动补上
     hub.push.markOv(conn, got.push?.has_overview_key === true);

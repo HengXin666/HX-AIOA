@@ -1,4 +1,4 @@
-import { presenceOf, type HxoaHeartbeat, type HxoaPresence, type HxoaPushLane, type HxoaState, type HxoaTokenEvent, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus } from "@hx-aioa/protocol";
+import { HXOA_PUSH_OFFLINE_MS, presenceOf, staleMsOf, type HxoaHeartbeat, type HxoaPresence, type HxoaPushLane, type HxoaState, type HxoaTokenEvent, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus } from "@hx-aioa/protocol";
 
 // 心跳的 at 与服务端时间差超过这么多当重放, 不生效
 export const PUSH_SKEW_MS = 300_000;
@@ -6,10 +6,13 @@ export const PUSH_SKEW_MS = 300_000;
 export const PUSH_FORGET_MS = 600_000;
 // 令牌事件去重 (#1355, 代替落库的 UNIQUE (conn, at, event, tok)): 每条接入记最近这么多把键, 满了丢最早的
 export const TOKEN_SEEN_KEEP = 256;
+// 读副本 WS 按 hxoa 接入打的标签前缀 (#1426), 与 ctx: s: ctxs: ctxr 不撞
+export const HXOA_WS_TAG_PREFIX = "hxoa:";
+export const WS_OPEN = 1;
 
 type Tok = { label: string; ws: string; branch?: string };
 // beatAt 是收到心跳的服务端时刻 (判在线用它, 不信 hxoad 的钟), at 是心跳自带的时刻 (只用来挡重放)
-type Live = { beatAt: number; at: number; beat: HxoaHeartbeat; roster?: Map<string, Tok> };
+type Live = { beatAt: number; at: number; beat: HxoaHeartbeat; staleMs: number; roster?: Map<string, Tok> };
 export type PushApplied = "ok" | "replay";
 
 /** 状态词与 mapping-status 的 agentState 同一套: 在跑 → 在做; 计划做完 → 已结束; idle → 等待; 其余空闲。 */
@@ -23,7 +26,7 @@ export function laneState(l: HxoaPushLane | undefined): MappedAgentState {
 const latest = (lanes: HxoaPushLane[]) => lanes.reduce<HxoaPushLane | undefined>((a, b) => (!a || (b.last ?? 0) > (a.last ?? 0) ? b : a), undefined);
 
 /**
- * hxoad 推来的在线与进度, 只在内存 (在线状态不落库); 服务重启后为空, 读状态回到轮询, 下一次心跳 (至多一分钟) 补上。
+ * hxoad 推来的在线与进度, 只在内存 (在线状态不落库); 服务重启后为空, 读状态回到轮询, 下一次心跳 (至多一个保活间隔) 补上。
  * 心跳不带令牌名与分支, 名单 (roster) 取最近一次轮询, 令牌事件 created / deleted 增删。
  */
 export class PushLive {
@@ -32,12 +35,26 @@ export class PushLive {
   private readonly titles = new Map<string, { done: number; title: string; items?: string[] }>();
   // 收过的令牌事件 at|event|tok, 按接入; Set 按插入序, 丢最早的
   private readonly seen = new Map<string, Set<string>>();
+  // 读副本 WS 断开的时刻 (#1426): 之后没新心跳就当场离线; 只在内存
+  private readonly downAt = new Map<string, number>();
+  // 这条接入此刻有没有开着的读副本 WS (#1426), 建 Hub 时接上宿主
+  wsUp: (conn: string) => boolean = () => false;
 
   heartbeat(conn: string, b: HxoaHeartbeat, now: number): PushApplied {
     const cur = this.conns.get(conn);
     if (Math.abs(now - b.at) > PUSH_SKEW_MS || (cur && b.at <= cur.at)) return "replay";
-    this.conns.set(conn, { beatAt: now, at: b.at, beat: b, ...(cur?.roster ? { roster: cur.roster } : {}) });
+    this.conns.set(conn, { beatAt: now, at: b.at, beat: b, staleMs: staleMsOf(b.keepaliveS), ...(cur?.roster ? { roster: cur.roster } : {}) });
     return "ok";
+  }
+
+  /** 读副本 WS 最后一条断了 (#1426): 记下时刻, 之后来心跳才算回来。 */
+  wsDown(conn: string, now: number): void {
+    this.downAt.set(conn, now);
+  }
+
+  /** 按开着的 WS 判在线的探针: 宿主里打了这条接入标签且附件也认它的开着的连接 (设备名是客户端给的, 只看标签会被冒用)。 */
+  static wsProbe(host: { getWebSockets(tag?: string): WebSocket[] } | null | undefined): (conn: string) => boolean {
+    return (conn) => !!host?.getWebSockets(HXOA_WS_TAG_PREFIX + conn).some((ws) => ws.readyState === WS_OPEN && (ws.deserializeAttachment() as { hxoa?: string } | null)?.hxoa === conn);
   }
 
   /** 令牌事件重放: 离服务端时间超过 PUSH_SKEW_MS, 或这条接入收过同一条 (at, 事件, 令牌); 只在内存, 重启后窗口内的重发会再生效一次 (幂等, 只改名单与在线)。 */
@@ -73,9 +90,13 @@ export class PushLive {
   }
 
   presence(conn: string, now: number): HxoaPresence {
-    const cur = this.conns.get(conn);
-    if (cur && now - cur.beatAt > PUSH_FORGET_MS) this.conns.delete(conn);
-    return presenceOf(this.conns.get(conn)?.beatAt, now);
+    let cur = this.conns.get(conn);
+    if (cur && now - cur.beatAt > Math.max(PUSH_FORGET_MS, cur.staleMs + HXOA_PUSH_OFFLINE_MS)) (this.conns.delete(conn), (cur = undefined));
+    const down = this.downAt.get(conn);
+    if (!cur) return down !== undefined ? "offline" : "unknown";
+    if (this.wsUp(conn)) return "online";
+    if (down !== undefined && cur.beatAt <= down) return "offline";
+    return presenceOf(cur.beatAt, now, cur.staleMs);
   }
 
   /** 心跳新鲜时它报的工作区 id (读状态超时也能认出那台还活着, #1260); 没心跳或已过期返回 null。 */
@@ -103,6 +124,7 @@ export class PushLive {
 
   drop(conn: string): void {
     this.conns.delete(conn);
+    this.downAt.delete(conn);
     this.seen.delete(conn);
     for (const k of this.titles.keys()) if (k.startsWith(`${conn}\n`)) this.titles.delete(k);
   }
