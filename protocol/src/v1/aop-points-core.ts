@@ -80,6 +80,17 @@ export const AOP_POINTS_CORE = {
     core: "core:tombstone-text (server/src/recall.ts tombstoneOf, 消息已撤回 / 消息已删除)",
     issue: "#1168",
   },
+  // 收信 (#1408): 一封解析好的信写进邮件群 (精简正文, 验证码, 冒充, 级别, R2 原文都在 core:); dedupe 是按 Message-ID 算的去重键, fresh 为假是已有的信重投, same 为真是原样重投一行没写
+  "ingest.mail": {
+    run: "server",
+    sync: false,
+    subject: "recipient",
+    subjectAt: "by", reach: REACH_DEPLOY,
+    input: { input: ctx("MailInput"), via: ctx("MailVia"), dedupe: ctx("string | null"), by: ctx("string?") },
+    output: { id: scalar("string"), delivered: scalar("number"), channel: scalar("string?"), fresh: scalar("boolean"), same: scalar("boolean?") },
+    core: "core:mail-ingest (server/src/mail/ingest.ts mailIn, 写邮件群 ev 与 R2 原文)",
+    issue: "#1408",
+  },
   // 权限判定 (H10, #1168 第 3 块): uid 想对资源做 action (room.see 看得到群, ctx.see 外接令牌读得到群, agent.perms 颁发的权限在种类上限里); 非 core 切面只能收紧, 结果与 core 取与 (deny-wins)
   "perm.check": {
     run: "server",

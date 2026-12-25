@@ -3,7 +3,6 @@ import { Migrator } from "./files/migrate";
 import { storageOf } from "./files/storage";
 import { FileStore } from "./files/store";
 import { mailIn } from "./mail/ingest";
-import { MailStore } from "./mail/store";
 import { Market, marketToken } from "./plugins/market";
 import { attachPlugins } from "./plugins/sdk/attach";
 import { attClient, clientOfAtt } from "./plugins/client";
@@ -162,7 +161,7 @@ export class Hub extends DurableObject<Env> {
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), pipeline, metrics);
-    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct()), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct()), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
     void ctx.blockConcurrencyWhile(() => runMigrations(sql, MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct())).then(() => this.core.prompts.load()));
@@ -202,12 +201,12 @@ export class Hub extends DurableObject<Env> {
     return (await mailIn(this.core, input, "cf")).id;
   }
 
-  // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 没位置的群收进我的项目 (从每次唤醒挪来, #1000), 删掉消息已不在的邮件索引
+  // RPC (每天的清理 cron): 提交热力图累计与各插件的 daily (邮件索引对账在邮件插件里), 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 没位置的群收进我的项目 (从每次唤醒挪来, #1000)
   async mailPrune(): Promise<number> {
     await this.core.ctx.prune().catch((e) => console.error("清理过期外接令牌失败:", e));
     this.acct().pruneTrusted();
     await heatmapDaily(this.core, this.storage).catch((e) => console.error("提交热力图累计失败:", e));
-    return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => (homeOrphans(this.core), this.core.mail.prune()));
+    return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => (homeOrphans(this.core), 0));
   }
 
   // 主 Hub 才有账号目录; 子号 DO 只收主 Hub 转发来的请求

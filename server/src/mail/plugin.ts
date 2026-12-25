@@ -1,0 +1,59 @@
+import { MAIL_CHANNEL, MAIL_PLUGIN } from "@hx-aioa/protocol";
+import manifest from "../../../plugins/hengxin666.mail/plugin.json";
+import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
+import { MAIL_ROUTES } from "./api";
+import { mailNet } from "./icon";
+import { applyRules, MAIL_RULE_ROUTES } from "./rules";
+import { MailService } from "./service";
+
+const channelOf = (p: unknown) => (p && typeof p === "object" ? (p as { channel?: unknown }).channel : undefined);
+const SKIP = { id: "", delivered: 0, fresh: false };
+
+/**
+ * 邮件 (#1408): 包在内核收信 (切点 ingest.mail) 外面一层, 把邮件群的信记进 D1 索引, 按规则转发;
+ * 删信 (msg.recall), 删群 (core.chat.deleted), 清空 (core.chat.cleared) 时同步索引, 每天对账一次。收信解析, 验证码, 冒充, 推送都在内核, 不经这里。
+ */
+export const mailPlugin = defineServerPlugin({
+  id: MAIL_PLUGIN,
+  manifest,
+  create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql)),
+  routes: (): PluginRoute[] => [...MAIL_ROUTES, ...MAIL_RULE_ROUTES],
+  aspects: {
+    "ingest.mail": async (svc, jp, next, ctx) => {
+      const { dedupe } = jp.input;
+      // 规则转发过的信重投直接忽略 (转完删掉的也不复活)
+      if (dedupe && (await svc.forwarded(dedupe))) return SKIP;
+      const out = await next();
+      // 原样重投 (#1400) 内核一行没写, 索引也不动
+      if (out.same || !out.id) return out;
+      const core = ctx.core();
+      const saved = core.store.get(out.id);
+      if (!saved) return out;
+      await svc.index(saved);
+      if (out.fresh && (await applyRules(core, svc, saved)) && dedupe) await svc.markForwarded(dedupe);
+      return out;
+    },
+    // 删信: 墓碑换好之后把邮件群的那封从索引里去掉
+    "msg.recall": async (svc, jp, next) => {
+      const out = await next();
+      const ev = jp.input.ev;
+      if (ev.channel === MAIL_CHANNEL && ev.kind === "event" && ev.data.mail) await svc.unindex(ev.id);
+      return out;
+    },
+  },
+  aspectMeta: {
+    "ingest.mail": { mode: "around", reach: ["deploy-owner"] },
+    "msg.recall": { mode: "around", reach: ["room-owner", "deploy-owner"] },
+  },
+  listens: {
+    "core.chat.deleted": async (svc, _uid, p) => {
+      if (channelOf(p) === MAIL_CHANNEL) await svc.wipe();
+    },
+    "core.chat.cleared": async (svc, _uid, p) => {
+      if (channelOf(p) === MAIL_CHANNEL) await svc.reconcile();
+    },
+  },
+  cron: { daily: (svc) => svc.reconcile() },
+  // 邮件群归部署主人: 只有主人停用并清除时清空索引, 计数, 设置与转发记录
+  purge: (svc, uid, ctx) => (uid === ctx.core().users.ownerId() ? svc.purge() : 0),
+});

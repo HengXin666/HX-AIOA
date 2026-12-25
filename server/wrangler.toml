@@ -35,7 +35,7 @@ new_sqlite_classes = ["HxoaWatcher"]
 [triggers]
 crons = ["*/30 * * * *", "0 19 * * *"]
 
-# 临时邮箱 (cloudflare_temp_email) 的库, 只用于定期清理超期邮件
+# 临时邮箱 (cloudflare_temp_email) 的库: 定期清理超期邮件; 邮件插件的索引, 计数, 设置与转发记录也在这里 (aioa_mail* 表, #1408)
 [[d1_databases]]
 binding = "TEMP_MAIL_DB"
 database_name = "temp-email-db"

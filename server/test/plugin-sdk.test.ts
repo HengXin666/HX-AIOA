@@ -235,7 +235,7 @@ test("出网口: 插件目录里不直接调全局 fetch, 一律经 ctx.fetch �
   const { SERVER_PLUGINS } = await import("../src/plugins/registry");
   const root = new URL("../src/", import.meta.url).pathname;
   // 有自己目录的服务端插件 (todo 的代码在 plugins/ 里, 不出网)
-  const dirs = ["gh", "github", "hxoa"].filter((d) => statSync(join(root, d), { throwIfNoEntry: false })?.isDirectory());
+  const dirs = ["gh", "github", "hxoa", "mail"].filter((d) => statSync(join(root, d), { throwIfNoEntry: false })?.isDirectory());
   assert.ok(Object.keys(SERVER_PLUGINS).length >= dirs.length);
   for (const d of dirs) {
     for (const f of readdirSync(join(root, d)).filter((x) => x.endsWith(".ts"))) {

@@ -7,6 +7,7 @@ import { WakeLab, readers, type Wake } from "./wake-harness";
 
 const K = 40;
 const EV = 3_000;
+// 邮件索引已在 D1 (#1408): ev 里照样有邮件群的信, Hub 没有 mail 表
 const MAIL = 400;
 // 账号表 K 行 + 网关 K 行 (+1 是联表多读的一行) + schema_ver 1 + KV 2
 const CAP = 3 + K + (K + 1);
@@ -37,28 +38,17 @@ test(`已迁移库 (每表 ${K} 行, ev ${EV} 条): 第二次起每次唤醒 ini
   }
 });
 
-test("旧库升级 (换部署, 缺 ev_kind_rare 与 facet 版本): 第一次唤醒建索引并回填, 下一次起回到上限内", async () => {
-  await lab.raw(["DROP INDEX ev_kind_rare", "DELETE FROM mail_conf WHERE k = 'facet_v'", "DELETE FROM mail_facet"]);
+test("旧库升级 (换部署, 缺 ev_kind_rare): 第一次唤醒建索引, 下一次起回到上限内; 唤醒不碰邮件表", async () => {
+  await lab.raw(["DROP INDEX ev_kind_rare"]);
   lab.deploy("v2");
   const up = await lab.wake();
   assert.ok(up.rows.some((r) => /CREATE INDEX IF NOT EXISTS ev_kind_rare/.test(r.stmt) && r.r >= EV), "建索引读了 ev 全表");
-  assert.ok(up.rows.some((r) => /INSERT INTO mail_facet/.test(r.stmt) && r.r > 0), "facet 回填");
-  const [idx, facet] = (await lab.raw(["SELECT name FROM sqlite_master WHERE name = 'ev_kind_rare'", "SELECT COUNT(*) AS n FROM mail_facet"])) as [unknown[], { n: number }[]];
+  const [idx] = (await lab.raw(["SELECT name FROM sqlite_master WHERE name = 'ev_kind_rare'"])) as [unknown[]];
   assert.equal(idx.length, 1);
-  assert.ok(facet[0]!.n > 0);
   await lab.wake();
   const w = await lab.wake();
   assert.ok(w.read <= CAP, readers(w).join("\n"));
-  assert.ok(!w.rows.some((r) => /ev_kind_rare|INSERT INTO mail_facet/.test(r.stmt) && r.r > 0), "不再重复建或回填");
-});
-
-test("一次性标记被删 (换部署后): 那一段照常重做一次", async () => {
-  await lab.raw(["DELETE FROM mail_conf WHERE k = 'relay_fixed'"]);
-  lab.deploy("v3");
-  const w = await lab.wake();
-  assert.ok(w.rows.some((r) => /SELECT DISTINCT account FROM mail/.test(r.stmt) && r.r > 0), "中转地址修复又扫了一次");
-  const [conf] = (await lab.raw(["SELECT v FROM mail_conf WHERE k = 'relay_fixed'"])) as [unknown[]];
-  assert.equal(conf.length, 1);
+  assert.ok(!w.rows.some((r) => /ev_kind_rare|\bmail(_facet|_conf|_fwd)?\b/.test(r.stmt) && r.r > 0), "不再重复建, 不读邮件表");
 });
 
 test("子号 Hub: 各有各的库与缓存, 首唤醒做完迁移, 之后同样只剩真用到的读", async () => {

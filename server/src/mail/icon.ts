@@ -1,6 +1,7 @@
 import { siteOf } from "@hx-aioa/protocol";
 import { fail } from "../http";
 import { CODE_NOT_FOUND } from "../constants";
+import { fetcher } from "../plugins/sdk/fetcher";
 
 // 发件方网站图标: 按主域名向 Google 图标服务取, 结果放 Cache API (有图 7 天, 没图 1 天)
 const SOURCE = (d: string) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128`;
@@ -12,6 +13,9 @@ const MAX_DOMAIN = 100;
 const MAX_BYTES = 64 * 1024;
 const MISS_HEADER = "x-icon-miss";
 const ERR_NONE = "没有图标";
+
+// 出网口: 插件服务建好时换成按清单 net: 约束的 fetch
+export const mailNet = fetcher();
 
 const cache = () => (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
 
@@ -32,7 +36,7 @@ export async function mailIcon(raw: string): Promise<Response> {
 // Google 找不到时回 404 加默认地球图标, 当作没有
 async function load(d: string): Promise<Response> {
   const miss = new Response(null, { headers: { [MISS_HEADER]: "1", "cache-control": `max-age=${MISS_TTL_S}` } });
-  const r = await fetch(SOURCE(d)).catch(() => null);
+  const r = await mailNet.fetch(SOURCE(d)).catch(() => null);
   if (!r?.ok) return miss;
   const buf = await r.arrayBuffer();
   if (!buf.byteLength || buf.byteLength > MAX_BYTES) return miss;

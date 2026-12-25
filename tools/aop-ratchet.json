@@ -282,7 +282,7 @@
     "server/src/github": "account.ts acct.ts activity.ts api.ts apply.ts backfill.ts branches.ts calendar.ts daily.ts gate.ts heatmap.ts history.ts map.ts me-api.ts net.ts ns.ts plugin.ts profile-fetch.ts rest.ts secrets.ts service.ts store.ts sync.ts trend-fetch.ts trend.ts",
     "server/src/hxoa": "activity-view.ts api.ts net.ts plugin.ts service.ts view-act.ts view.ts watch.ts",
     "server/src/kit": "gallery.ts plugin.ts",
-    "server/src/mail": "api.ts email.ts icon.ts ingest.ts rules.ts store.ts",
+    "server/src/mail": "api.ts email.ts icon.ts ingest.ts rules.ts",
     "server/src/metro": "arrivals.ts constants.ts coord.ts locate.ts network.ts plugin.ts router.ts service.ts store.ts trips.ts view.ts",
     "server/src/plugins": "allow-apply.ts allow-common.ts allow-store.ts api-allow.ts api-asset.ts api-command.ts api-dev.ts api-pdata.ts api-settings.ts api-shares.ts api-slot.ts api-sources.ts api-todos.ts api-trust.ts api-view.ts api.ts builtins.ts client.ts default-on.ts ext.ts forget.ts import-store.ts kernel.ts l2a.ts market-import.ts market-store.ts market.ts mcp.ts notify.ts pdata.ts private.ts registry.ts relocate.ts seed.ts sense-store.ts sense.ts settings.ts share-notice.ts share-store.ts share-svc.ts show.ts store.ts todo-guide.ts todo-md.ts todo-migrate.ts todo-notice.ts todo-plan.ts todo-plugin.ts todo-remind.ts todo-share.ts todo-svc.ts todos.ts trust-store.ts trust.ts update.ts view-diag.ts who.ts widgets.ts",
     "server/src/plugins/sdk": "attach.ts exports.ts fetcher.ts gate.ts host.ts net.ts notify.ts pipeline-ext.ts recipes.ts types.ts view.ts",
@@ -656,7 +656,12 @@
     "server/src/plugins/todo-board-view.ts": "写死: 待办插件自己的 views (看板: 切看法, 筛选, 勾选, 移列, 清除), 视图状态存插件 DO, 写入走原有 syncTodos; 挂 app.page / space.panel, 可被别的插件 views 替换 (#1309)",
     "protocol/src/v1/todo-item-model.ts": "写死: 待办详情的位置, 截止写法与表单转写入的纯函数, 原来两端各写一份, 改语义走协议 (#1310)",
     "protocol/src/v1/todo-item-view.ts": "写死: 待办详情与编辑拼成插件界面的纯函数, 只出通用节点; 借看板的 app.page 挂载, 可被别的插件 views 替换 (#1310)",
-    "server/src/plugins/todo-item-view.ts": "写死: 待办插件自己的 views 动作 (改状态, 重点, 编辑保存, 加子项, 删除, 撤销上次完成), 共享按分区判权限, 写入走原有 syncTodos; 可被别的插件 views 替换 (#1310)"
+    "server/src/plugins/todo-item-view.ts": "写死: 待办插件自己的 views 动作 (改状态, 重点, 编辑保存, 加子项, 删除, 撤销上次完成), 共享按分区判权限, 写入走原有 syncTodos; 可被别的插件 views 替换 (#1310)",
+    "protocol/src/v1/plugin-mail.ts": "写死: 邮件插件 id 常量, 行为在切点 ingest.mail 的切面里 (#1408)",
+    "server/src/mail/plugin.ts": "ingest.mail",
+    "server/src/mail/service.ts": "ingest.mail",
+    "server/src/mail/d1.ts": "写死: 邮件插件自己在 D1 上的索引, 计数, 设置与转发记录读写, 只经 ingest.mail 切面与插件路由调用 (#1408)",
+    "server/src/mail/migrate.ts": "写死: Hub 旧邮件表搬进 D1 的一次性迁移, 搬完删表 (#1408)"
   },
   "raise": {
     "路由常量": {

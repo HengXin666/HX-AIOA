@@ -19,7 +19,7 @@
 | Hub DO 的 KV (`ctx.storage.get/put`) | 服务端插件能 (`PluginContext.storage`, `server/src/plugins/sdk/types.ts`) | 少量单值: GitHub 接入的状态键 (`server/src/github/ns.ts`), 待办提醒的 "上次提醒到哪" (`server/src/plugins/todo-remind.ts` 的 `KEY_LAST`) |
 | R2 桶 `FILES` | SDK 没有 R2 通道; `ctx.env` 里虽有绑定, 没有插件用它 | 只给文件功能 (`server/src/files/data.ts`), 桶不存在时文件接口返回 503 |
 | Workers KV | 没有 | `server/wrangler.toml` 没有 KV 命名空间绑定 |
-| D1 `TEMP_MAIL_DB` | 不用 | 只用于清理临时邮箱的超期邮件 (`server/wrangler.toml` 注释) |
+| D1 `TEMP_MAIL_DB` | 只有邮件插件 `hengxin666.mail` 用 (`server/src/mail/d1.ts`, #1408) | 清理临时邮箱的超期邮件 (`server/src/mail-cleanup.ts`); 邮件群的索引 `aioa_mail`, 筛选计数 `aioa_mail_facet`, 设置 `aioa_mail_conf`, 规则转发记录 `aioa_mail_fwd`, 是另一份额度, 不占 Hub 的行读写; Hub 只留邮件群的 `ev` 与 R2 原文。没绑时邮件列表与筛选为空 |
 | 边缘缓存 (`caches.default`) | 内核代用 | 插件图标与截图代理, 不写 DO (`server/src/plugins/api-asset.ts`) |
 
 DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / `list` 按行读写计费, 每个键一行 ([DO 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/))。它和 SQL 表共用同一份额度, 不是另一份免费额度。
@@ -45,6 +45,7 @@ DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / 
 
 - `ctx.table(name)` 返回 `p_<插件 id>_<name>`, 插件 id 里不是小写字母, 数字, 下划线的字符换成 `_` (`server/src/plugins/sdk/host.ts` 第 66 行与第 90 行)。
 - 服务实例第一次用到才建 (`create`, `server/src/plugins/sdk/types.ts` 的 `ServerPluginDef.create`); 实际做法是在存储类里第一次调用时 `CREATE TABLE IF NOT EXISTS`, 例如地铁插件的 `MetroStore.init` (`server/src/metro/store.ts`)。没启用的插件不建表, 不读写。
+- 邮件插件不用 Hub 的表: 索引放 D1 (见第 2 节), 第一次用到时把旧版 Hub 里的 `mail` `mail_conf` `mail_fwd` `mail_facet` 搬过去再删掉 (`server/src/mail/migrate.ts`)。
 - 已有的例子: 地铁 `routes` / `trip` / `fix` / `end` 四张表, 每行带账号列 `u` (`server/src/metro/plugin.ts`, `server/src/metro/store.ts`); 云 Agent 的 `gateway` / `sent` / `delivery` (`server/src/cloud-agent/plugin.ts`)。
 - GitHub 接入是 #200 之前的存量: 表名用 `gh_*`, 不走 `ctx.table`, 非主人账号在表名与 KV 键后加账号后缀 (`server/src/github/ns.ts`, `server/src/github/store.ts`)。新插件不照这个写。
 

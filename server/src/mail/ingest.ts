@@ -19,10 +19,10 @@ import {
   type SourceRef,
 } from "@hx-aioa/protocol";
 import { htmlToText, writeEvent } from "../api-events";
+import { aop } from "../aop/run";
 import type { Core, Principal } from "../core";
 import { storageOf } from "../files/storage";
 import { EventStore } from "../store";
-import { applyRules } from "./rules";
 import { syncChat } from "../chat-sync";
 
 // 列表摘要与 HTML 卡片的上限, 与普通消息一致
@@ -37,8 +37,23 @@ const TEXT_FILE = { name: "正文.txt", mime: "text/plain; charset=utf-8" };
 
 const clean = (addr: string) => addr.trim().toLowerCase();
 
-/** 一封信 -> 邮件群里的一条事件 + 一行索引。同一个 Message-ID 再来只覆盖不重复。 */
+/** 一封信 -> 邮件群里的一条事件; 同一个 Message-ID 再来只覆盖不重复。经切点 ingest.mail, 索引与规则转发在切面里。 */
 export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Principal = OWNER): Promise<IngestResult> {
+  const key = input.messageId?.trim();
+  const source = sourceOf(vendorOf(clean(input.from)));
+  const dedupe = key ? EventStore.dedupeOf({ source, dedupeKey: key }) : null;
+  // 邮件群归部署主人: 切点主体总是主人, 子号或 key 推来的信也进主人的索引
+  const by = core.users.ownerId();
+  // 入库提示 (feed 守卫) 不在切点契约里, 另外带出来
+  const seen: { warnings?: IngestResult["warnings"] } = {};
+  const r = await aop.run(core, "ingest.mail", { input, via, dedupe, by }, (x) => writeMail(core, x.input, x.via, x.dedupe, who, seen));
+  return { id: r.id, delivered: r.delivered, ...(r.channel ? { channel: r.channel } : {}), ...(r.id && seen.warnings ? { warnings: seen.warnings } : {}) };
+}
+
+const sourceOf = (vendor: string): SourceRef => ({ id: MAIL_SOURCE_PREFIX + vendor, name: vendor, type: "email", icon: MAIL_ICON });
+
+// 切点 ingest.mail 的 core:
+async function writeMail(core: Core, input: MailInput, via: MailVia, dedupe: string | null, who: Principal, seen: { warnings?: IngestResult["warnings"] }): Promise<{ id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean }> {
   const from = clean(input.from);
   const to = clean(input.to);
   const vendor = vendorOf(from);
@@ -63,11 +78,9 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
   const data: EventData = { title: subject, severity: input.spoof ? "warning" : code ? "normal" : "info", mail };
   const summary = (d.body || text).slice(0, MAX_SUMMARY);
   if (summary) data.summary = summary;
-  const source: SourceRef = { id: MAIL_SOURCE_PREFIX + vendor, name: vendor, type: "email", icon: MAIL_ICON };
+  const source = sourceOf(vendor);
   const key = input.messageId?.trim();
-  const dedupe = key ? EventStore.dedupeOf({ source, dedupeKey: key }) : null;
-  // 规则转发过的信重投直接忽略 (转完删掉的也不复活); 已有的信重投只覆盖, 不再触发规则
-  if (dedupe && core.mail.forwarded(dedupe)) return { id: "", delivered: 0 };
+  // 已有的信重投只覆盖, 不再触发规则
   const prev = dedupe ? core.store.byDedupe(dedupe) : null;
   const fresh = !prev;
   await keepBody(core, data, input.html, text, prev);
@@ -75,7 +88,7 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
   const priority = code && !input.spoof ? "need_me" : "worth_reading";
   // 同一封信原样重投 (#1400): 主人收的, 不带验证码, 不是冒充, 内容, 级别与时间都没变就一行不写
   if (prev?.kind === "event" && !prev.deleted && who.owner && !d.otp && !input.spoof && input.ts !== undefined && prev.ts === input.ts && prev.priority === priority && JSON.stringify(prev.data) === JSON.stringify(data)) {
-    return { id: prev.id, delivered: prev.route?.action === "drop" ? 0 : 1, ...(prev.channel ? { channel: prev.channel } : {}) };
+    return { id: prev.id, delivered: prev.route?.action === "drop" ? 0 : 1, ...(prev.channel ? { channel: prev.channel } : {}), fresh, same: true };
   }
   const ev: EventInput = { kind: "event", channel: MAIL_CHANNEL, priority, data };
   if (input.ts) ev.ts = input.ts;
@@ -83,11 +96,9 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
   // 来源按厂商分: 群里头像 / 名字显示厂商, 同一家的信能被规则一起处理
   const origin: { source: SourceRef; sourceInfo: SourceInfo | null } = { source, sourceInfo: null };
   const r = await writeEvent(core, who, ev, origin);
-  const saved = core.store.get(r.id);
-  if (saved) core.mail.add({ ev: saved.id, ts: saved.ts, account: to, vendor, frm: from, subj: subject, cat: category });
+  if (r.warnings) seen.warnings = r.warnings;
   ensureMailChat(core);
-  if (saved && fresh && (await applyRules(core, saved)) && dedupe) core.mail.markForwarded(dedupe);
-  return r;
+  return { id: r.id, delivered: r.delivered, ...(r.channel ? { channel: r.channel } : {}), fresh };
 }
 
 /**
