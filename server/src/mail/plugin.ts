@@ -53,7 +53,7 @@ export const mailPlugin = defineServerPlugin({
       if (channelOf(p) === MAIL_CHANNEL) await svc.reconcile();
     },
   },
-  cron: { daily: (svc) => svc.reconcile() },
+  cron: { daily: (svc) => svc.reconcileDaily() },
   // 邮件群归部署主人: 只有主人停用并清除时清空索引, 计数, 设置与转发记录
   purge: (svc, uid, ctx) => (uid === ctx.core().users.ownerId() ? svc.purge() : 0),
 });

@@ -25,7 +25,7 @@ const TOO_MANY = 429;
 export type HeatYear = { c?: Record<string, number>; e?: Record<string, number>; g?: Record<string, number> };
 // page 为下一页页码, 0 表示当前窗口 [since, until] 已拉完; at 为窗口开始或拉完的时间
 export type RepoCursor = { since?: string; until: string; page: number; at: number; error?: string };
-export type HeatState = { repos: Record<string, RepoCursor>; years: number[]; oldest?: string; updated: number; tz?: string; cal?: { created?: string; done: number[]; at?: number } };
+export type HeatState = { repos: Record<string, RepoCursor>; years: number[]; oldest?: string; updated: number; tz?: string; rid?: number; cal?: { created?: string; done: number[]; at?: number } };
 
 export const yearKey = (y: number) => YEAR_PREFIX + y;
 export const yearOf = (date: string) => Number(date.slice(0, 4));

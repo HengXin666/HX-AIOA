@@ -115,11 +115,23 @@ export class ActivityStore {
     for (const i of keep) {
       const body = JSON.stringify(i);
       if (old.get(i.id) === body) continue;
-      this.sql.exec(`INSERT INTO ${t} (id, ts, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ts = excluded.ts, body = excluded.body`, i.id, i.ts, body);
+      // 改过的旧动态挪到最大 rowid 之后 (#1544): 热力图按 rowid 水位只重扫有新动态的那几天; 新的照旧插 (rowid 本来就是最大加一)
+      if (old.has(i.id)) this.sql.exec(`UPDATE ${t} SET ts = ?, body = ?, rowid = (SELECT MAX(rowid) FROM ${t}) + 1 WHERE id = ?`, i.ts, body, i.id);
+      else this.sql.exec(`INSERT INTO ${t} (id, ts, body) VALUES (?, ?, ?)`, i.id, i.ts, body);
       old.set(i.id, body);
       n += 1;
     }
     return n;
+  }
+
+  /** 全表最大 rowid (1 行读); 表空为 0。 */
+  top(): number {
+    return this.sql.exec<{ top: number | null }>(`SELECT MAX(rowid) AS top FROM ${this.tb("gh_activity")}`).one().top ?? 0;
+  }
+
+  /** rowid 水位之后新写或改过的行里最早的 ts, 没有为 null; 只读这些行 (#1544)。 */
+  since(rid: number): number | null {
+    return this.sql.exec<{ ts: number | null }>(`SELECT MIN(ts) AS ts FROM ${this.tb("gh_activity")} WHERE rowid > ?`, rid).one().ts;
   }
 
   /** 每天的 cron: 删掉超过保留期的动态, 返回删了几条。 */

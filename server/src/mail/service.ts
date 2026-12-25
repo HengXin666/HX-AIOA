@@ -16,6 +16,9 @@ export function rowOf(ev: Envelope) {
  * 邮件插件的服务: 索引, 计数, 设置, 转发记录都在 D1 (MailD1); 第一次用到时建表, 搬一次 Hub 里的旧表, 读一次设置。
  * 没绑 D1 时索引与计数为空, 设置只在内存 (重启丢), 收信与验证码照常。
  */
+// 每天增量对账的 seq 水位 (#1544), 存邮件设置表
+const KEY_RECONCILE_SEQ = "reconcile_seq";
+
 export class MailService {
   readonly d1: MailD1;
   private conf = new Map<string, unknown>();
@@ -104,5 +107,20 @@ export class MailService {
     await this.init();
     const alive = new Set(this.sql.exec<{ id: string }>("SELECT id FROM ev WHERE grp = ?1 AND topic IS NULL AND gone IS NULL UNION ALL SELECT id FROM ev WHERE grp = ?1 AND topic IS NOT NULL AND gone IS NULL", MAIL_CHANNEL).toArray().map((r) => r.id));
     return this.d1.reconcile(alive, now - FWD_KEEP_MS);
+  }
+
+  /**
+   * 每天的对账 (#1544): 撤回会以新 seq 重写这一行, 所以只读邮件群 seq 水位之后的行, 已撤回的删索引, 不再整读邮件群全部 id。
+   * 水位存设置表 (每天 1 行 D1 写); 没有水位 (第一次) 整对一次。清空群仍走 reconcile 整对, 删群仍清空。
+   */
+  async reconcileDaily(now = Date.now()): Promise<number> {
+    if (!this.d1.db) return 0;
+    await this.init();
+    const mark = this.getConf<number | null>(KEY_RECONCILE_SEQ, null);
+    const head = this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev").one().m ?? 0;
+    const gone = (q: string) => this.sql.exec<{ id: string }>(q, MAIL_CHANNEL, mark ?? 0).toArray().map((r) => r.id);
+    const n = mark === null ? await this.reconcile(now) : await this.d1.dropGone([...gone("SELECT id FROM ev INDEXED BY ev_stream WHERE grp = ?1 AND topic IS NULL AND seq > ?2 AND gone IS NOT NULL"), ...gone("SELECT id FROM ev INDEXED BY ev_grp_topic WHERE grp = ?1 AND topic IS NOT NULL AND seq > ?2 AND gone IS NOT NULL")], now - FWD_KEEP_MS);
+    if (head !== mark) await this.setConf(KEY_RECONCILE_SEQ, head);
+    return n;
   }
 }

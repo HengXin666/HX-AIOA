@@ -171,7 +171,18 @@ export class MailD1 {
   /** 每天一次: 删过期的转发记录, 删消息已不在 (alive 之外) 的索引行, 有删就重算计数。返回删掉的索引行数。 */
   async reconcile(alive: ReadonlySet<string>, fwdBefore: number): Promise<number> {
     if (!this.db) return 0;
-    const dead = (await this.all<{ ev: string }>(`SELECT ev FROM ${MAIL_T}`)).map((r) => r.ev).filter((ev) => !alive.has(ev));
+    return this.drop((await this.all<{ ev: string }>(`SELECT ev FROM ${MAIL_T}`)).map((r) => r.ev).filter((ev) => !alive.has(ev)), fwdBefore);
+  }
+
+  /** 增量对账 (#1544): 这些消息已撤回, 索引里有的删掉; 其余同 reconcile (删过期转发记录, 有删就重算计数)。返回删掉的索引行数。 */
+  async dropGone(ids: string[], fwdBefore: number): Promise<number> {
+    if (!this.db) return 0;
+    const dead: string[] = [];
+    for (let i = 0; i < ids.length; i += DROP_CHUNK) dead.push(...(await this.all<{ ev: string }>(`SELECT ev FROM ${MAIL_T} WHERE ev IN (${ids.slice(i, i + DROP_CHUNK).map(lit).join(", ")})`)).map((r) => r.ev));
+    return this.drop(dead, fwdBefore);
+  }
+
+  private async drop(dead: string[], fwdBefore: number): Promise<number> {
     const drops: Stmt[] = [];
     for (let i = 0; i < dead.length; i += DROP_CHUNK) drops.push({ sql: `DELETE FROM ${MAIL_T} WHERE ev IN (${dead.slice(i, i + DROP_CHUNK).map(lit).join(", ")})`, args: [] });
     await this.run([{ sql: `DELETE FROM ${FWD_T} WHERE ts < ?`, args: [fwdBefore] }, ...drops, ...(dead.length ? rebuildFacetStmts() : [])]);
