@@ -54,3 +54,28 @@ test("群资料 (#1000 片3): 唤醒后先要版本 (GET /chats 的 ETag) 再拉
   assert.ok(t.store.rev() > r1);
   assert.equal(t.scans(), 1);
 });
+
+test("群资料 (#1449): 整表副本没装时 chat() 按群单查, 每群一次; 单查过 3 个群或要全表时整表读一次, 结果与整表读一致", () => {
+  const before = counted();
+  for (const c of ["1001", "1002", "1003", "1004"]) before.store.replaceChat({ channel: c, title: c, updated: 1 });
+  let one = 0;
+  const wrapped = { exec: (q: string, ...b: unknown[]) => (/FROM chat_meta WHERE channel = \?$/.test(q.trim()) && /^SELECT body /.test(q.trim()) && one++, before.sql.exec(q, ...b)) } as unknown as SqlStorage;
+  const t = counted(wrapped);
+  assert.equal(t.store.chat("1001")?.title, "1001");
+  assert.equal(t.store.chat("1001")?.title, "1001");
+  assert.equal(t.store.chat("9999"), null);
+  assert.equal(t.store.chat("9999"), null);
+  assert.deepEqual([one, t.scans()], [2, 0]);
+  assert.equal(t.store.chat("1002")?.title, "1002");
+  assert.equal(t.store.chat("1003")?.title, "1003");
+  assert.deepEqual([one, t.scans()], [3, 1]);
+  assert.deepEqual(t.store.chats(), new ChatStore(before.sql).chats());
+  assert.equal(t.scans(), 1);
+
+  const w = counted(before.sql);
+  assert.equal(w.store.chat("1001")?.title, "1001");
+  w.store.patchChat("1001", { title: "改" }, 2);
+  assert.equal(w.store.chat("1001")?.title, "改");
+  assert.equal(new ChatStore(before.sql).chat("1001")?.title, "改");
+  assert.equal(w.scans(), 1);
+});

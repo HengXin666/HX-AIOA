@@ -4,9 +4,10 @@
 // 不用人工改版本号: 新代码多出的判列语句第一次照常查库再补进来。
 // 稳定结果 (#1401): 一次性标记与只由本 DO 写的小表, 读法写成 stable(), 结果同样记在这一行; 表 t 被本 DO 增删改就作废 t 的这类记录。
 // 触发器写的表不能这样读 (触发器里的写这里看不见)。
+// 存在性 (#1448): CREATE ... IF NOT EXISTS 与 DROP ... IF EXISTS 执行过一次就记下, 同一条语句以后不进库; 真删改该表或索引, 换部署时作废。
 
-// d: 稳定结果 (增删改就作废); 没有 d 的是判列结果 (只有 DDL 作废)
-type Hit = { t: string; rows: Record<string, unknown>[]; d?: 1 };
+// d: 稳定结果 (增删改就作废); x: 建删语句的存在性 (i 是索引名, g 是已删); 都没有的是判列结果 (只有 DDL 作废)
+type Hit = { t: string; rows: Record<string, unknown>[]; d?: 1; x?: 1; i?: string; g?: 1 };
 type Snap = Record<string, Hit>;
 
 const KEY = "pragma";
@@ -15,6 +16,10 @@ const DDL = /^\s*(CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE|DROP\s+TABLE|ALTER\s+TABL
 const RENAME = /RENAME\s+TO\s+["`[]?(\w+)/i;
 // 增删改的目标表; 语句里每一处都算 (WITH ... INSERT, 多条语句), 宁可多作废
 const DML = /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`[]?(\w+)/gi;
+// 只认单条语句; 索引的表名取 ON 后面的
+const ENSURE = /^\s*(CREATE)\s+(?:UNIQUE\s+)?(TABLE|INDEX)\s+IF\s+NOT\s+EXISTS\s+["`[]?(\w+)["`\]]?(?:\s+ON\s+["`[]?(\w+))?|^\s*(DROP)\s+(TABLE|INDEX)\s+IF\s+EXISTS\s+["`[]?(\w+)/i;
+const DROP_INDEX = /^\s*DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?["`[]?(\w+)/i;
+const single = (q: string) => !q.trim().replace(/;\s*$/, "").includes(";");
 const READ_ONLY = /^\s*(?:SELECT|PRAGMA|EXPLAIN)\b/i;
 const STABLE = Symbol("stable");
 // 这一份记录是哪次部署写的: 换了部署 (含回滚再上线) 就丢掉稳定结果重查一次, 旧版本期间对这些表的改动不会被缓存盖住
@@ -54,8 +59,7 @@ export class SchemaVer {
 
   private load(): Snap {
     if (this.snap) return this.snap;
-    this.sql.exec("CREATE TABLE IF NOT EXISTS schema_ver (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
-    const v = this.sql.exec<{ v: string }>("SELECT v FROM schema_ver WHERE k = ?", KEY).toArray()[0]?.v;
+    const v = this.row();
     let snap: Snap = {};
     try {
       if (v) snap = JSON.parse(v) as Snap;
@@ -63,13 +67,25 @@ export class SchemaVer {
       // 坏了就当没有, 重新查
     }
     if (snap[EPOCH]?.rows[0]?.v !== this.epoch) {
-      for (const [q, h] of Object.entries(snap)) if (h.d) delete snap[q];
+      for (const [q, h] of Object.entries(snap)) if (h.d || h.x) delete snap[q];
       snap[EPOCH] = { t: "", rows: [{ v: this.epoch }] };
       this.snap = snap;
       this.fill();
     }
     this.snap = snap;
     return snap;
+  }
+
+  // 表在时只读这一行; 新库第一次才建表 (#1448: 唤醒不再每次跑一条建表)
+  private row(): string | undefined {
+    const read = () => this.sql.exec<{ v: string }>("SELECT v FROM schema_ver WHERE k = ?", KEY).toArray()[0]?.v;
+    try {
+      return read();
+    } catch (e) {
+      if (!/no such table/i.test(String(e))) throw e;
+      this.sql.exec("CREATE TABLE IF NOT EXISTS schema_ver (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
+      return read();
+    }
   }
 
   private fill(): void {
@@ -98,6 +114,51 @@ export class SchemaVer {
       }
     }
     if (hit) this.save();
+  }
+
+  /** 索引 i 的存在性记录作废。 */
+  private forgetIndex(i: string): void {
+    const snap = this.load();
+    let hit = false;
+    for (const [q, h] of Object.entries(snap)) {
+      if (h.i?.toLowerCase() === i.toLowerCase()) {
+        delete snap[q];
+        hit = true;
+      }
+    }
+    if (hit) this.save();
+  }
+
+  /** 第一次跑的建语句: 同名的 "已删" 记录作废 (建出来以后再删要真去删)。 */
+  private forgetGone(index: boolean, name: string): void {
+    const snap = this.load();
+    const n = name.toLowerCase();
+    let hit = false;
+    for (const [q, h] of Object.entries(snap)) {
+      if (h.g && (index ? h.i?.toLowerCase() === n : !h.i && h.t.toLowerCase() === n)) {
+        delete snap[q];
+        hit = true;
+      }
+    }
+    if (hit) this.save();
+  }
+
+  /** 建删语句 (#1448): 记过的直接返回空游标; 没记过的照常执行, 先按它真改了什么作废, 再记下。 */
+  private ensure(raw: SqlStorage["exec"], query: string, binds: unknown[], m: RegExpExecArray): SqlStorageCursor<Record<string, SqlStorageValue>> {
+    const key = `${query}\u0001${JSON.stringify(binds)}`;
+    const snap = this.load();
+    if (snap[key]?.x) return cursorOf([]);
+    const drop = !!m[5];
+    const index = (m[2] ?? m[6])!.toUpperCase() === "INDEX";
+    const name = (m[3] ?? m[7])!;
+    const t = index ? (m[4] ?? "") : name;
+    if (drop) (index ? this.forgetIndex(name) : this.forget(name));
+    else this.forgetGone(index, name);
+    const cur = raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
+    if (!drop && cur.rowsWritten > 0) (index ? this.forgetIndex(name) : this.forget(name));
+    this.load()[key] = { t, rows: [], x: 1, ...(index ? { i: name } : {}), ...(drop ? { g: 1 as const } : {}) };
+    this.fill();
+    return cur;
   }
 
   /** 全部作废 (deleteAll 之后)。 */
@@ -139,6 +200,13 @@ export class SchemaVer {
         return cursorOf(rows);
       }
     }
+    const e = single(query) ? ENSURE.exec(query) : null;
+    if (e) return this.ensure(raw, query, binds, e);
+    const di = DROP_INDEX.exec(query);
+    if (di) {
+      this.forgetIndex(di[1]!);
+      return raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
+    }
     const d = DDL.exec(query);
     if (!d) {
       if (!READ_ONLY.test(query)) for (const m of query.matchAll(DML)) this.forget(m[1]!, true);
@@ -148,7 +216,7 @@ export class SchemaVer {
     // CREATE TABLE IF NOT EXISTS 在表已存在时读写都是 0, 只有真建出表 (写了行) 才作废; 删表, 改表先作废再执行
     if (d[1]!.toUpperCase().startsWith("CREATE")) {
       const cur = raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
-      if (cur.rowsWritten > 0) this.forget(t);
+      if (cur.rowsWritten > 0 || !/\bIF\s+NOT\s+EXISTS\b/i.test(query)) this.forget(t);
       return cur;
     }
     this.forget(t);
