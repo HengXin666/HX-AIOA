@@ -1,4 +1,5 @@
 import { cloudQuotaLeft, type CloudAccountQuota } from "./plugin-cloud-agent-account";
+import { PICK_LEFT_MIN } from "./agent-pick";
 import type { CloudQuotaMeter } from "./plugin-cloud-agent";
 
 // 云 Agent 额度预警与同组切换 (#894, #877 第 2 期): 切点 agent.quota.low / agent.quota.switch 的 core 文案与默认值, 服务端 ctx/quota-watch.ts 调
@@ -46,4 +47,4 @@ export type QuotaCause = { kind: "reading"; percent: number } | { kind: "error";
 export type QuotaCandidate = { id: string; name: string; left: number };
 /** agent.quota.switch 的 core 选人: 剩得最多的 (>0), 一样多取靠前的。 */
 export const quotaPick = (list: readonly QuotaCandidate[]): QuotaCandidate | undefined =>
-  list.filter((c) => c.left > 0).reduce<QuotaCandidate | undefined>((best, c) => (!best || c.left > best.left ? c : best), undefined);
+  list.filter((c) => c.left >= PICK_LEFT_MIN).reduce<QuotaCandidate | undefined>((best, c) => (!best || c.left > best.left ? c : best), undefined);

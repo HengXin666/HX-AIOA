@@ -1,4 +1,4 @@
-import { CLOUD_QUOTA_SETTLE_MS, cloudQuotaOf, type CloudAccountQuota } from "@hx-aioa/protocol";
+import { cloudQuotaOf, cloudQuotaSettleDelay, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { Emitter } from "../../core/emitter";
 
 // 额度的共用缓存与失效 (#187 #861): 插件侧栏, 接入窗口, 群右栏都读写这一份 (sessionStorage, 回到页面先显示旧值)
@@ -51,13 +51,11 @@ const stale = new Emitter<string>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /**
- * 额度失效 (#861): 发出消息, 回合开始或落定时调; 存着的旧值留着显示但记成过期 (at = 0), CLOUD_QUOTA_SETTLE_MS 后通知在看的界面重取,
- * 这期间同一账号再失效只算一次。不在看的界面下次轮到时按过期补。
+ * 额度失效 (#861, #1495): 发出消息或回合落定时调; 按协议 cloudQuotaSettleDelay 等 (至少 3 秒, 离上次读数满 10 分钟) 再通知在看的界面重取,
+ * 这期间同一账号再失效只算一次, 不改存着的读数时刻, 满载时每账号每界面每小时最多取 6 次。
  */
-export function invalidateQuota(gw: string, id: string, delay = CLOUD_QUOTA_SETTLE_MS): void {
+export function invalidateQuota(gw: string, id: string, delay = cloudQuotaSettleDelay(readCache(gw)[id]?.at, Date.now())): void {
   if (!gw || !id) return;
-  const old = readCache(gw)[id];
-  if (old) write(gw, { ...readCache(gw), [id]: { ...old, at: 0 } });
   const key = quotaKey(gw, id);
   clearTimeout(timers.get(key));
   timers.set(

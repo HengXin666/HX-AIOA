@@ -21,9 +21,9 @@ private fun CtxChatBot.quotaKey(me: String?): Pair<String, String>? {
     return t.accountId?.takeIf { joined && issuer.id == me && it.isNotEmpty() }?.let { t.gateway to it }
 }
 
-/** 开始或停止工作的 Agent 里我接入且接了网关账号的 (网关, 账号), 它们的额度要失效 (#861, 同 Web touchRailQuota)。 */
+/** 停止工作 (回合落定) 的 Agent 里我接入且接了网关账号的 (网关, 账号), 它们的额度要失效 (#861 #1495, 同 Web touchRailQuota)。 */
 internal fun railTouched(bots: List<CtxChatBot>, me: String?, before: Set<String>, after: Set<String>): List<Pair<String, String>> {
-    val hit = com.hengxin.aioa.proto.QuotaRefresh.touched(before, after)
+    val hit = com.hengxin.aioa.proto.QuotaRefresh.stopped(before, after)
     return bots.filter { it.id in hit }.mapNotNull { it.quotaKey(me) }
 }
 

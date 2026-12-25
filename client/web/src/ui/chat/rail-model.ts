@@ -1,8 +1,8 @@
-import { cloudQuotaTouched, ctxOnlineOf, ctxWorkOf, type CtxChatBot, type CtxOnline, type PresenceEntry } from "@hx-aioa/protocol";
+import { cloudQuotaStopped, ctxOnlineOf, ctxWorkOf, type CtxChatBot, type CtxOnline, type PresenceEntry } from "@hx-aioa/protocol";
 import type { KitBadge } from "../kit/rows";
 import { invalidateQuota } from "../cloudagent/quotaBus";
 
-// 群右栏 Agent 行的纯逻辑 (#861): 在线判定换成徽标, 额度跟着回合开始与落定失效; 自测 rail.check.ts
+// 群右栏 Agent 行的纯逻辑 (#861): 在线判定换成徽标, 额度跟着回合落定失效 (#1495 回合开始不算); 自测 rail.check.ts
 type Pres = { listening: readonly PresenceEntry[]; typing: readonly PresenceEntry[] };
 export type QuotaKey = { gw: string; id: string };
 
@@ -22,9 +22,9 @@ export const railQuotaKeys = (bots: readonly CtxChatBot[], me: string | undefine
 /** 在线状态里在干活的 Agent id (回合开始 / 落定看它的变化)。 */
 export const workingIds = (typing: readonly PresenceEntry[], now: number): string[] => typing.filter((p) => ctxWorkOf(p, now).state === "working").map((p) => p.id).sort();
 
-/** 回合开始 (刚 @ 它) 或落定时, 我接入的那几个的额度失效重取; 返回失效了哪些账号。 */
+/** 回合落定时, 我接入的那几个的额度失效重取 (#1495 回合开始还没花额度, 不算); 返回失效了哪些账号。 */
 export function touchRailQuota(bots: readonly CtxChatBot[], me: string | undefined, before: readonly string[], after: readonly string[], drop = invalidateQuota): QuotaKey[] {
-  const hit = new Set(cloudQuotaTouched(before, after));
+  const hit = new Set(cloudQuotaStopped(before, after));
   const keys = railQuotaKeys(bots.filter((b) => hit.has(b.id)), me);
   for (const k of keys) drop(k.gw, k.id);
   return keys;

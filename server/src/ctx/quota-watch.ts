@@ -25,7 +25,7 @@ import {
 } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { senderUid } from "../bots";
-import { accountQuota } from "../cloud-agent/account-ops";
+import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { markQuotaOut } from "./quota-out";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
@@ -51,24 +51,22 @@ const lastLeft = new Map<string, { left: number; at: number }>();
 const acctKey = (uid: string, gateway: string, accountId: string) => `${uid}\n${gateway}\n${accountId}`;
 const roomOf = (g: CtxGrant): string | undefined => (g.scope.kind === "room" ? g.scope.channel : undefined);
 
-// 越线状态只在内存 (#1360, 原来借核心 agent_memory 每次变化写一行): 回收后第一次要用时恢复, 用完看网关分组 (已在 额度用完 下), 预警与用完看群里 24 小时内最近一条额度系统行
+// 越线状态只在内存 (#1360, 原来借核心 agent_memory 每次变化写一行): 回收后第一次要用时恢复, 用完看网关分组 (已在 额度用完 下), 预警与用完看 24 小时内这把令牌最近一条额度系统行
 const states = new Map<string, State>();
-const RECOVER_SCAN = 100;
 const RECOVER_MS = 24 * 60 * 60_000;
+// 额度系统行的去重键前缀 (#1495): 恢复走 ev_dedupe 索引只取这把令牌的几行, 不再扫群里最近 100 条
+const lineKey = (gid: string) => `q:${gid}:`;
 
-/** 回收后恢复一把令牌的越线状态: 群里最近的额度系统行 (行上记着令牌与 low/out), 网关上已在 额度用完 分组的算用完; 都没有就是没越过线。 */
+/** 回收后恢复一把令牌的越线状态: 它最近的额度系统行 (记着 low/out), 网关上已在 额度用完 分组的算用完; 都没有就是没越过线。 */
 function recover(core: Core, g: CtxGrant, now: number, outGroup: boolean): State {
-  const room = roomOf(g);
-  let s: State = {};
-  if (room)
-    for (const ev of core.store.groupBefore(room, Number.MAX_SAFE_INTEGER, RECOVER_SCAN).reverse()) {
-      if (ev.source?.id !== SOURCE.id || ev.kind !== "event" || ev.data.quota?.gid !== g.id || now - ev.ts > RECOVER_MS) continue;
-      s = ev.data.quota.kind === "out" ? { low: true, out: true } : { low: true };
-      break;
-    }
-  if (outGroup) s = { low: true, out: true };
-  return s;
+  const last = core.store.byDedupePrefix(`${SOURCE.id}|${lineKey(g.id)}`).at(-1);
+  const kind = last?.kind === "event" && now - last.ts <= RECOVER_MS ? last.data.quota?.kind : undefined;
+  if (outGroup || kind === "out") return { low: true, out: true };
+  return kind ? { low: true } : {};
 }
+
+// 读数落在哪一档 (线下, 预警, 用完): 档没变且这把令牌的状态还在内存就不用再判 (#1495)
+const band = (percent: number) => (percent >= QUOTA_OUT_PERCENT ? 2 : percent >= QUOTA_LOW_PERCENT ? 1 : 0);
 
 function stateOf(core: Core, g: CtxGrant, now: number, outGroup = false): State {
   const s = states.get(g.id) ?? recover(core, g, now, outGroup);
@@ -85,7 +83,10 @@ export async function systemLine(core: Core, room: string, text: string, topic?:
   const input = messageInput({ text });
   if (typeof input === "string" || input.kind !== "event") return;
   (input.data as EventData).systemLine = true;
-  if (quota) (input.data as EventData).quota = quota;
+  if (quota) {
+    (input.data as EventData).quota = quota;
+    input.dedupeKey = `${lineKey(quota.gid)}${Date.now()}`;
+  }
   input.channel = room;
   if (topic) input.topic = topic;
   await core.pipeline.fromInput(input, { source: SOURCE, sourceInfo: null });
@@ -112,7 +113,7 @@ async function leftOf(core: Core, g: CtxGrant, now: number, fresh: boolean): Pro
   if ((hit && now - hit.at < STALE_MS) || !fresh) return hit?.left;
   if (!core.l2a?.on?.(CLOUD_AGENT_PLUGIN, g.uid)) return hit?.left;
   const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
-  const q = await accountQuota(svc, t.gateway, t.accountId).catch(() => undefined);
+  const q = await cachedAccountQuota(svc, t.gateway, t.accountId).then((r) => r.q, () => undefined);
   const r = quotaReading(q);
   if (!r) return hit?.left;
   lastLeft.set(key, { left: FULL - r.percent, at: now });
@@ -186,8 +187,11 @@ export async function quotaSeen(core: Core, uid: string, gateway: string, accoun
   for (const q of accounts) {
     const r = quotaReading(q);
     if (!r || !q.accountId) continue;
-    lastLeft.set(acctKey(uid, gateway, q.accountId), { left: FULL - r.percent, at: now });
-    const mine = onGateway.filter((g) => g.target!.accountId === q.accountId);
+    const key = acctKey(uid, gateway, q.accountId);
+    const prev = lastLeft.get(key);
+    lastLeft.set(key, { left: FULL - r.percent, at: now });
+    const same = prev !== undefined && band(FULL - prev.left) === band(r.percent);
+    const mine = onGateway.filter((g) => g.target!.accountId === q.accountId && !(same && states.has(g.id)));
     for (const g of mine) await onReading(core, g, r, now, !!g.target!.agentId && outAgents.has(g.target!.agentId)).catch((e: unknown) => console.warn("额度预警失败:", e));
   }
 }

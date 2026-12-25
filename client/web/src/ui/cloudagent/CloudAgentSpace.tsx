@@ -152,12 +152,12 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     }
   }, [live, gw, visible]);
 
-  // 某个账号的回复落定 (回调写回) 就刷新它的额度, 侧栏里的剩余跟着变
+  // 某个账号的回复落定 (回调写回) 就让它的额度失效, 按协议节奏重取 (#1495 离上次读数不足 10 分钟就顺延)
   useEffect(() => {
     const before = new Map(prevRuns.current.map((r) => [r.messageId, r.status]));
     prevRuns.current = runs;
     const done = new Set(runs.filter((r) => r.accountId && before.get(r.messageId) === "running" && r.status !== "running").map((r) => r.accountId!));
-    for (const id of done) loadQuota(id);
+    for (const id of done) invalidateQuota(gw, id);
   }, [runs]);
 
   useEffect(loadGws, []);
@@ -355,7 +355,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
                 back={layout === "narrow" ? () => pick("") : undefined}
                 onInfo={wide ? undefined : () => setInfo(true)}
                 onSent={() => (loadRuns(), invalidateQuota(gw, account.id))}
-                onSettled={() => (loadRuns(), loadQuota(account.id), invalidateQuota(gw, account.id))}
+                onSettled={() => (loadRuns(), invalidateQuota(gw, account.id))}
                 onRotate={() => rotateIp(account)}
               />
             </CaBoundary>

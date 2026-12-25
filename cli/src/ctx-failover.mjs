@@ -3,6 +3,7 @@ import { PATH_CTX } from "./ctx-listen.mjs";
 import { PATH_CTX_AGENTS } from "./paths.gen.mjs";
 import { streamWait } from "./ctx-watch.mjs";
 import { ApiError, call, enc, quotaOpts } from "./http.mjs";
+import { PICK_LEFT_MIN } from "./proto.mjs";
 
 export const POINT_DISPATCH_FAIL = "agent.dispatch.fail";
 // 失败原因, 与 protocol/src/v1/aop.ts agent.dispatch.fail 的 DispatchFailCause 一致
@@ -55,12 +56,12 @@ export function runFailPoint(input, core = failCore) {
 const ATTACHED_BONUS = 2000;
 const SAME_GROUP_BONUS = 1000;
 
-/** 候选: 不忙, 没试过, 读得出剩余额度 (>0) 的; 已接入的在前, 同组次之, 别组也给 (#1158, 模型都一样, 名字和分组对不上不是卡住的理由)。 */
+/** 候选: 不忙, 没试过, 读得出剩余额度且已用不超过 85% 的 (#1495); 已接入的在前, 同组次之, 别组也给 (#1158, 模型都一样, 名字和分组对不上不是卡住的理由)。 */
 export function candidatesOf(list, origin, tried) {
   const o = list.find((a) => idOf(a) === idOf(origin)) ?? origin;
   const group = o.groupId ?? o.group;
   return list
-    .filter((a) => !a.busy && !a.quotaOut && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft > 0)
+    .filter((a) => !a.busy && !a.quotaOut && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN)
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (a.attached ? ATTACHED_BONUS : 0) + (group !== undefined && (a.groupId ?? a.group) === group ? SAME_GROUP_BONUS : 0) }));
 }
 

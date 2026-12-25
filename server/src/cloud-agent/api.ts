@@ -55,7 +55,7 @@ import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { quotaSeen } from "../ctx/quota-watch";
-import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
+import { accountProxy, cachedAccountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 import { proxyMedia } from "./media";
 import { notifyRunning } from "./notify";
@@ -165,9 +165,9 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, async (c) => {
     const id = gw(c);
     const svc = svcOf(c);
-    const q = await accountQuota(svc, id, ref(c, 1, "accountId"));
-    // 读数顺带判额度预警与同组切换 (#894), 不等它
-    void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined);
+    const { q, fresh } = await cachedAccountQuota(svc, id, ref(c, 1, "accountId"));
+    // 新读数才顺带判额度预警与同组切换 (#894), 不等它; 缓存命中没有新信息 (#1495)
+    if (fresh) void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined);
     return json(q);
   }),
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_PROXY, async (c) => {

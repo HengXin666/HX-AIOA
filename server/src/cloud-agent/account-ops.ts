@@ -1,4 +1,4 @@
-import type { CloudAccount, CloudAccountList, CloudAccountQuota, CloudAgentAgentPatch, CloudAgentProject, CloudAgentStopped, CloudProxy, CloudProxyRotated } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_SERVE_MS, type CloudAccount, type CloudAccountList, type CloudAccountQuota, type CloudAgentAgentPatch, type CloudAgentProject, type CloudAgentStopped, type CloudProxy, type CloudProxyRotated } from "@hx-aioa/protocol";
 import { noteStopped } from "./bridge-runs";
 import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
@@ -36,6 +36,28 @@ export async function accountQuota(svc: CloudAgentService, id: string, accountId
   const q = normalizeQuotaAccount(await svc.call(id, "GET", `${accountPath(accountId)}/quota`));
   return { ...q, accountId: q.accountId || accountId };
 }
+
+// 账号额度的 Hub 内存缓存 (#1495): 同一 (颁发人, 网关, 账号) CLOUD_QUOTA_SERVE_MS 内的读共用一次网关请求, 同时只有一个在飞; 不落库, 回收就丢
+type QuotaHit = { q: CloudAccountQuota; at: number };
+const quotaHits = new Map<string, QuotaHit>();
+const quotaFlights = new Map<string, Promise<CloudAccountQuota>>();
+
+/** 读一个账号的额度, fresh 为真是这次刚从网关读到 (只有它值得判越线)。 */
+export async function cachedAccountQuota(svc: CloudAgentService, id: string, accountId: string, now = Date.now()): Promise<{ q: CloudAccountQuota; fresh: boolean }> {
+  const key = `${svc.uid}\n${id}\n${accountId}`;
+  const hit = quotaHits.get(key);
+  if (hit && now - hit.at < CLOUD_QUOTA_SERVE_MS) return { q: hit.q, fresh: false };
+  const going = quotaFlights.get(key);
+  if (going) return { q: await going, fresh: false };
+  const flight = accountQuota(svc, id, accountId).finally(() => quotaFlights.delete(key));
+  quotaFlights.set(key, flight);
+  const q = await flight;
+  if (!q.error) quotaHits.set(key, { q, at: Date.now() });
+  return { q, fresh: true };
+}
+
+/** 单测用: 清掉额度缓存, 相当于 DO 被回收。 */
+export const resetAccountQuotaCache = () => (quotaHits.clear(), quotaFlights.clear());
 
 export async function accountProxy(svc: CloudAgentService, id: string, accountId: string): Promise<CloudProxy> {
   return normalizeProxy((await svc.call(id, "GET", `${accountPath(accountId)}/proxy`)).proxy);

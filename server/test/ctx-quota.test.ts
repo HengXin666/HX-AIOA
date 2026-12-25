@@ -161,3 +161,31 @@ test("端到端: 真管线里 @甲 转给网关, 回调说额度用完, 同组�
   assert.equal(line?.channel, ROOM);
   assert.ok(ctx.store.bridgeOf(b, ev.seq), "乙这边记了一回合转发");
 });
+
+// #1495: 越线判定不再扫最近事件; 额度系统行带去重键, 回收后按键点查恢复; 档位没变且状态在内存就不判
+test("回收后恢复越线状态走去重键, 不扫群里最近消息; 档位没变不再读库", async () => {
+  resetQuotaReadings();
+  const t = chatCore([ISSUER]);
+  const ctx = new CtxService(t.sql, null, () => t.core);
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { aspects: () => [] } });
+  Object.assign(t.core.pipeline, { config: { rules: async () => [], settings: async () => ({}), tz: async () => "UTC" } });
+  t.rooms.add(ROOM, ISSUER, "member");
+  const r = await ctx.store.issue(ISSUER, { kind: "cloud-user", name: "甲", product: "hark", scope: { kind: "room", channel: ROOM }, perms: ["read"], mention: { mode: "all" }, ttlMs: 86_400_000 });
+  ctx.store.update({ ...ctx.store.grant(r.grant.id)!, target: { gateway: GW, agentId: "a_acc_a", accountId: "acc_a", projectId: "p" } });
+  const said = () => t.store.since(0, 50).filter((e) => e.kind === "event" && e.data.systemLine).length;
+  await quotaSeen(t.core, ISSUER, GW, [reading("acc_a", 92)]);
+  assert.equal(said(), 1, "越线说一次");
+  let scans = 0;
+  let keyed = 0;
+  const store = t.core.store;
+  const groupBefore = store.groupBefore.bind(store);
+  const byPrefix = store.byDedupePrefix.bind(store);
+  Object.assign(store, { groupBefore: (...a: Parameters<typeof groupBefore>) => (scans++, groupBefore(...a)), byDedupePrefix: (p: string) => (keyed++, byPrefix(p)) });
+  resetQuotaReadings();
+  await quotaSeen(t.core, ISSUER, GW, [reading("acc_a", 94)]);
+  assert.equal(said(), 1, "回收后同一次越线不重复说");
+  assert.equal(scans, 0, "不扫群里最近消息");
+  assert.equal(keyed, 1, "按去重键点查一次");
+  await quotaSeen(t.core, ISSUER, GW, [reading("acc_a", 96)]);
+  assert.equal(keyed, 1, "档位没变不再读库");
+});
