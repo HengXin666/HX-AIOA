@@ -75,9 +75,9 @@ async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, toke
     const links = hub.mappings.linksByGrant(grant.id);
     if (!wsGranted(core, grant, links)) return out;
     const svc = hub.of(m.owner);
-    // 只补直授的 (#1327): 映射解析来的不给登录, 补了也给不出去
+    // 只补颁发人本人直授的 (#1327 #1383): 映射解析来的与记在别人名下的不给登录, 补了也给不出去
     for (const b of m.binds) {
-      if (linkFor(links, b, m.binds[0]!) || !hub.grantWs.has(grant.id, b)) continue;
+      if (linkFor(links, b, m.binds[0]!) || m.owner !== grant.uid || !hub.grantWs.has(grant.id, grant.uid, b)) continue;
       const t = await svc.issueToken(b.conn, b.ws, labelOf(grant)).catch(() => null);
       if (!t) continue;
       hub.mappings.link({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" }, m.owner);
@@ -161,8 +161,8 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const list = await Promise.all(
       m.binds.map(async (b, i): Promise<WsContext> => {
         const l = linkFor(links, b, m.binds[0]!);
-        // 网页指引, 接入说明与派活初始化都经这里, 和清单同一条规则 (#1327): 只有直授的绑定带登录
-        const direct = !!x.grant && hub.grantWs.has(x.grant.id, b);
+        // 网页指引, 接入说明与派活初始化都经这里, 和清单同一条规则 (#1327 #1383): 只有颁发人本人直授的绑定带登录
+        const direct = !!x.grant && m.owner === x.grant.uid && hub.grantWs.has(x.grant.id, x.grant.uid, b);
         const token = !direct ? null : (fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null));
         const p = profiles[i]!;
         return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), profile: p, ...(token ? { token } : {}) };

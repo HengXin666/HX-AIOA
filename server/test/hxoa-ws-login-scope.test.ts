@@ -60,3 +60,37 @@ test("直授的照常给登录; 同一把令牌经映射的另一项不给", asy
   assert.match(a.find((w) => w.profile === "hx-home")!.login!, new RegExp(`^HXOA_PROFILE=hx-home hxoa --base ${LOCAL} --login hx_conn_t\\d+_`));
   assert.equal(a.find((w) => w.profile === "hx-aioa")!.login, undefined);
 });
+
+// #1383: 登录串按映射主人再收紧, 只有直授人本人能看到自己的; 记在别人名下的不给当前这个人
+test("别人颁发的外接令牌: 机器主人直授给它也不给登录串, 已封存的当场收回", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue({}, "u_in");
+  t.directAll(g.grant.id);
+  const a = (await t.list(g.token, "?prompt=hx-aioa")).body;
+  assert.equal(a.workspaces.length, 2);
+  for (const w of a.workspaces) {
+    assert.equal(w.login, undefined);
+    assert.equal(w.prompt, undefined);
+  }
+  assert.doesNotMatch(JSON.stringify(a), /hx_conn_/, "整个回应里没有连接令牌");
+  assert.deepEqual([...t.f.live.keys()], [], "接入时封存的连接令牌收回");
+});
+
+test("直授行记在颁发人自己名下但机器是别人的: 不给登录串", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue({}, "u_in");
+  const m = t.hub.mappings.all()[0]!;
+  t.hub.grantWs.set(g.grant.id, "u_in", m.binds.map((b) => ({ key: b.key ?? `local:${b.conn}/${b.ws}`, conn: b.conn, ws: b.ws, name: b.name ?? b.ws, host: b.host ?? b.conn, path: b.path ?? "" })));
+  const a = (await t.list(g.token)).body;
+  assert.ok(a.workspaces.every((w) => w.login === undefined));
+  assert.doesNotMatch(JSON.stringify(a), /hx_conn_/);
+});
+
+test("直授人本人照常看到自己的登录串", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue();
+  t.directAll(g.grant.id);
+  const a = (await t.list(g.token)).body.workspaces;
+  assert.equal(a.length, 2);
+  for (const w of a) assert.match(w.login!, new RegExp(`^HXOA_PROFILE=${w.profile} hxoa --base ${LOCAL} --login hx_conn_t\\d+_`));
+});

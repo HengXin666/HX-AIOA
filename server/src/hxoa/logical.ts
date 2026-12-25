@@ -260,8 +260,8 @@ function picksOf(s: Source) {
   return { list, picks, remote };
 }
 
-/** 这一项是主人直授给这把外接令牌的 (#1316): 远端键相同, 或同接入同工作区。只有它给登录。 */
-const directOf = (s: Source, a: Allowed) => s.direct.some((d) => d.key === a.key || a.cands.some((c) => c.conn === d.conn && c.ws === d.ws));
+/** 这一项是颁发人本人直授给这把外接令牌的 (#1316 #1383): 记在别人名下 (机器主人不是颁发人) 的不算; 远端键相同, 或同接入同工作区。只有它给登录。 */
+const directOf = (s: Source, a: Allowed, uid: string) => s.owner === uid && s.direct.some((d) => d.key === a.key || a.cands.some((c) => c.conn === d.conn && c.ws === d.ws));
 
 /**
  * 收回已暴露的 (#1316 #1327): 这把外接令牌名下封存过 (清单, 网页指引能解出明文) 却落在非直授项上的连接令牌; 正连着的也收, 旧的不能再用。
@@ -289,14 +289,14 @@ async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
   const { list, picks, remote } = picksOf(s);
   const links = hub.mappings.linksByGrant(x.grant.id).filter((l) => l.owner === s.owner);
   const profiles = hxoaBindProfiles(s.binds);
-  const shut = picks.filter((p) => !directOf(s, p.a)).flatMap((p) => p.a.cands);
+  const shut = picks.filter((p) => !directOf(s, p.a, x.grant.uid)).flatMap((p) => p.a.cands);
   if (granted) await revokeExposed(hub, s, links, shut);
   const items = await Promise.all(
     picks.map(async ({ a, pick, candidates }): Promise<AgentWsItem> => {
       // 和接入说明同一规则 (hxoaBindProfiles), 按这一项的第一个绑定取
       const profile = profiles[s.binds.indexOf(a.bind)]!;
       // 登录串只给直授的项 (#1316): 映射解析来的只列名称与状态, 只读接入拿不到可写的工作区登录
-      const direct = directOf(s, a);
+      const direct = directOf(s, a, x.grant.uid);
       const got = granted && direct ? await loginAt(core, hub, s, x, links, pick) : null;
       const login = typeof got === "object" ? got : null;
       const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok).catch(() => null))?.prompt : undefined;

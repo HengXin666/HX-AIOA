@@ -81,7 +81,7 @@ async function setup(opts: { mapped?: boolean; hxoaOn?: boolean } = {}) {
       throw e;
     });
   if (opts.mapped ?? true) assert.equal((await req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { conn, ws: WS_ID })).status, 200);
-  const issue = (body: Record<string, unknown> = {}) => req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], workspace: true, ...body });
+  const issue = (body: Record<string, unknown> = {}, uid = "u_pa") => req(uid, CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], workspace: true, ...body });
   // 外接令牌能不能读 (ctx me), 连接令牌能不能调 hxoa (hello)
   const ctxMe = async (token: string, method = "GET") => (await handleCtx(t.core, new Request(new URL(HUB + PATH_CTX_ME), { method, headers: { Authorization: `Bearer ${token}` } }), new URL(HUB + PATH_CTX_ME))).status;
   const hxoaHello = async (secret: string) => (await net(`${HXOA}/v1/hello`, { headers: { Authorization: `Bearer ${secret}` } })).status;
@@ -109,7 +109,7 @@ test("接入: 一次颁发外接令牌与 hxoa 连接令牌, 都不过期; 网�
   assert.equal(t.hub.mappings.linkByGrant(b.grant.id)?.tok, tok);
   assert.equal(b.prompt, `帮我按照 ${HUB}/agent-setup/${b.token} 严格操作`, "还是一句话");
   assert.equal(JSON.stringify(r.body).includes(secret), false, "颁发回应不带连接令牌密钥");
-  const list = await t.req("u_in", CTX_GRANT_ROUTES, "GET", "/ctx-grants");
+  const list = await t.req("u_pa", CTX_GRANT_ROUTES, "GET", "/ctx-grants");
   assert.equal(JSON.stringify(list.body).includes(secret), false, "令牌列表不带");
   assert.equal(t.dump().includes(secret), false, "库里没有连接令牌明文");
   const before = await setupGuide(t.core, "https://aioa.test", b.token, null);
@@ -131,7 +131,7 @@ test("吊销 (令牌页): 一次吊销两把都 401, 关联与登录段清掉", 
   const t = await setup();
   const b = issued(await t.issue());
   const secret = t.f.live.get(b.workspace!.tok)!;
-  const r = await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
+  const r = await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
   assert.deepEqual(r.body, { ok: true });
   assert.equal(await t.ctxMe(b.token), 401);
   assert.equal(await t.hxoaHello(secret), 401);
@@ -154,7 +154,7 @@ test("吊销 (每天清理): 过期的有期限令牌若有关联, 连接令牌�
   const t = await setup();
   const keep = issued(await t.issue());
   const now = Date.now();
-  const old = await t.ctx.store.issue("u_in", { kind: "cloud-user", name: "旧的", scope: { kind: "room", channel: G1 }, perms: ["read"], ttlMs: DAY }, now - 2 * DAY);
+  const old = await t.ctx.store.issue("u_pa", { kind: "cloud-user", name: "旧的", scope: { kind: "room", channel: G1 }, perms: ["read"], ttlMs: DAY }, now - 2 * DAY);
   const tok = (await t.hub.of("u_pa").issueToken(t.conn, WS_ID, "old")).id;
   t.hub.mappings.link({ grant: old.grant.id, conn: t.conn, tok }, "u_pa");
   assert.equal(await t.ctx.prune(now), 1);
@@ -169,11 +169,11 @@ test("hxoad 离线时吊销: 外接令牌照删, 连接令牌记待删 (pending)
   const b = issued(await t.issue());
   const tok = b.workspace!.tok;
   t.f.down = true;
-  assert.deepEqual((await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`)).body, { ok: true, pending: true });
+  assert.deepEqual((await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`)).body, { ok: true, pending: true });
   assert.equal(await t.ctxMe(b.token), 401);
   assert.deepEqual(t.hub.mappings.unrevoked(t.conn), [tok]);
   t.f.down = false;
-  await t.req("u_in", MAPPING_ROUTES, "GET", `/chats/${G1}/workspace`);
+  await t.req("u_pa", MAPPING_ROUTES, "GET", `/chats/${G1}/workspace`);
   assert.equal(t.f.live.has(tok), false, "在线后补删");
   assert.deepEqual(t.hub.mappings.unrevoked(t.conn), []);
 });
@@ -188,7 +188,7 @@ test("接不上工作区不整单失败: hxoad 连不上 / 工作区层 / 没映
   assert.equal(d.workspace, undefined);
   assert.deepEqual(d.workspaceReport?.map((i) => [i.name, i.state]), [["HX-AIOA", "skipped"]]);
   assert.match(d.workspaceReport?.[0]?.reason ?? "", /建不了连接令牌/);
-  const kept = t.ctx.store.grants("u_in").find((g) => g.id === d.grant.id);
+  const kept = t.ctx.store.grants("u_pa").find((g) => g.id === d.grant.id);
   assert.ok(kept && !kept.revokedAt && !kept.workspace, "外接令牌留着, 去掉工作区标记");
   assert.equal(t.hub.mappings.linksByGrant(d.grant.id).length, 0);
   t.f.down = false;
@@ -201,7 +201,7 @@ test("接不上工作区不整单失败: hxoad 连不上 / 工作区层 / 没映
   const nb = issued(await bare.issue());
   assert.equal(nb.workspace, undefined);
   assert.match(nb.workspaceReport?.[0]?.reason ?? "", /没有工作区映射/);
-  assert.equal(bare.ctx.store.grants("u_in").filter((g) => !g.revokedAt).length, 1, "照发");
+  assert.equal(bare.ctx.store.grants("u_pa").filter((g) => !g.revokedAt).length, 1, "照发");
   assert.equal(t.f.live.size, 0);
 });
 
@@ -210,7 +210,7 @@ test("没有切面接上 workspace (没有账号启用 hxoa): 照发, 逐项写�
   const r = await t.issue();
   assert.equal(r.status, 200);
   assert.deepEqual(issued(r).workspaceReport, [{ name: "工作区", state: "skipped", reason: ERR_CTX_NO_WORKSPACE }]);
-  assert.equal(t.ctx.store.grants("u_in").filter((g) => !g.revokedAt).length, 1);
+  assert.equal(t.ctx.store.grants("u_pa").filter((g) => !g.revokedAt).length, 1);
 });
 
 test("多个绑定里一个建不了: 其余照接不回滚, 逐项结果写清哪项跳过为什么", async () => {
@@ -223,7 +223,7 @@ test("多个绑定里一个建不了: 其余照接不回滚, 逐项结果写清�
   assert.deepEqual(b.workspaceReport?.map((i) => [i.name, i.state]), [["主仓", "linked"], ["HX-Home", "skipped"]]);
   assert.match(b.workspaceReport?.[1]?.reason ?? "", /工作区不在了/);
   assert.deepEqual(t.hub.mappings.linksByGrant(b.grant.id).map((l) => l.ws), [WS_ID]);
-  assert.ok(t.ctx.store.grants("u_in").find((g) => g.id === b.grant.id)?.workspace, "部分接上仍是经映射接入");
+  assert.ok(t.ctx.store.grants("u_pa").find((g) => g.id === b.grant.id)?.workspace, "部分接上仍是经映射接入");
 });
 
 test("不要工作区时照旧: 有期限, 不建 hxoa 令牌, 网页指引没有 hxoa 段, 办完 ctx done", async () => {
@@ -284,7 +284,7 @@ test("接入说明页 (#657): 默认 text/markdown, Accept 带 text/html 时 tex
   const html = await agentSetupPage(t.core, new Request(url, { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } }), url);
   assert.equal(html!.headers.get("Content-Type"), "text/plain; charset=utf-8");
   assert.equal(await html!.text(), md, "浏览器拿到同一份正文");
-  await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
+  await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
   const gone = await agentSetupPage(t.core, new Request(url), url);
   assert.equal(gone!.status, 404);
   assert.equal(gone!.headers.get("Content-Type"), "text/markdown; charset=utf-8");
@@ -326,7 +326,7 @@ test("多个工作区: 每个绑定一把连接令牌; 网页指引与 ctx me �
   assert.equal(JSON.stringify(me).includes(s1!), false, "me 不带连接令牌");
   const ctxText = await workspacesFor(t.core, { channel: G1 });
   assert.equal(ctxText, "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x: 主仓, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h, `HXOA_PROFILE=hx-home`\n" + WS_GUIDE, "群里 @ 转发与定时巡群 next 带的一段: 不带令牌");
-  await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
+  await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
   assert.equal(await t.hxoaHello(s1!), 401);
   assert.equal(await t.hxoaHello(s2!), 401);
 });
@@ -396,7 +396,7 @@ test("后加的绑定 (#700): 已接入的 Agent 下一轮派活初始化时补�
   const later = await workspacesToAgent(t.core, { grant: b.grant });
   assert.equal(later.includes("--login"), false, "补过的不再给明文");
   assert.equal(t.f.n, made + 1);
-  await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
+  await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
   assert.equal(await t.hxoaHello(secret), 401, "吊销连补发的一起收");
 });
 
