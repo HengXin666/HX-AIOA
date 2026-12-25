@@ -1,7 +1,8 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
 import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, settleRow, type RevPage, tailAt, tailBefore, tailSince } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
-import { textToEventData } from "./event-text";
+import { migrateLegacy } from "./store-legacy";
+import { ScanRuns } from "./store-runs";
 import { ensureColumns, hasTable } from "./schema";
 import type { StatOld, TopicStore } from "./topic/store";
 
@@ -50,6 +51,7 @@ export class EventStore {
   // 本实例落过库的进行中卡 (#1350): 不在这里的是休眠前开的, 中间版可能已随内存丢了
   private readonly mine = new Set<string>();
   private readonly revs = new RevLog(); // 实例起点后的原地落定 (#1552), 增量读不再扫 ev_rev
+  private readonly runs = new ScanRuns(); // 搜索扫过的群流段 (#1606), 再搜只读段外新来的几行
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: TopicStore | null = null; // 议题汇总表 (#1435), Hub 接上
 
@@ -70,7 +72,7 @@ export class EventStore {
     sql.exec("CREATE INDEX IF NOT EXISTS ev_dedupe ON ev (dedupe) WHERE dedupe IS NOT NULL");
     tx(() => this.addColumns());
     if (hasTable(sql, "msg")) {
-      tx(() => this.migrateLegacy());
+      tx(() => migrateLegacy(sql, strip, groupOf));
     }
   }
 
@@ -100,25 +102,6 @@ export class EventStore {
     // 旧库: 同一事务先建议题行索引再删整群 ev_grp (#1462), 只迁一次
     this.sql.exec(GRP_TOPIC_INDEX);
     this.sql.exec("DROP INDEX IF EXISTS ev_grp");
-  }
-
-  // 一次性把旧 msg 表并入 ev, 保留原 seq, 旧客户端补拉不断档
-  private migrateLegacy(): void {
-    const rows = this.sql.exec<{ seq: number; ts: number; src: string; cid: string | null; body: string }>("SELECT seq, ts, src, cid, body FROM msg ORDER BY seq").toArray();
-    for (const r of rows) {
-      const ev: Envelope = {
-        id: `m_${r.seq}`,
-        seq: r.seq,
-        ts: r.ts,
-        kind: "event",
-        source: { id: r.src, name: r.src },
-        priority: "happening",
-        data: textToEventData(msgBodyText(r.body)),
-      };
-      if (r.cid) ev.cid = r.cid;
-      this.sql.exec("INSERT INTO ev (seq, id, ts, kind, dedupe, body, grp) VALUES (?, ?, ?, ?, NULL, ?, ?)", r.seq, ev.id, ev.ts, ev.kind, strip(ev), groupOf(ev));
-    }
-    this.sql.exec("DROP TABLE msg");
   }
 
   static dedupeOf(ev: Pick<Envelope, "source" | "dedupeKey">): string | null {
@@ -175,6 +158,7 @@ export class EventStore {
       )
       .one();
     const saved = { ...ev, seq: row.seq };
+    if (old[0]) this.runs.gone(old[0].seq);
     this.topicStat?.statMove(old[0], saved);
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
@@ -291,6 +275,11 @@ export class EventStore {
     return this.over(this.sql.exec<Row>(q, key, before, limit).toArray().map(parse).reverse());
   }
 
+  /** 搜索用的 groupBefore(key, before, limit, true) (#1606): 尾巴不够时先问扫过的段, 只读段外缺的那截; 结果与读库相同。 */
+  scanBefore(key: string, before: number, limit: number): Envelope[] {
+    return this.over(tailBefore(this.tail, key, before, limit, true, groupOf) ?? this.runs.read(key, before, limit, (g, from, to, n) => this.sql.exec<Row>(`SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq >= ? AND seq < ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ?`, g, from, to, n).toArray().map(parse).reverse()));
+  }
+
   // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel
   unreadBetween(key: string, after: number, before: number, me: string, cap: number, groupOnly = false): number {
     return this.sql
@@ -403,6 +392,7 @@ export class EventStore {
 
   // 原地改了某行 (seq 不变, 增量补不到): tail 在内存就写回快照; 冷实例只把快照里那一行换成新版 (#1534), 不再删快照逼下次整读; 不在窗口里的不用管
   private inPlace(ev: Envelope): void {
+    this.runs.patch(ev);
     const edge = this.edge;
     if (this.tail || !edge) return this.saveEdge();
     this.edgeQ = this.edgeQ.then(async () => {
@@ -424,6 +414,7 @@ export class EventStore {
   }
 
   private dropEdge(): void {
+    this.runs.drop(); // 清群, 清墓碑, 快照对不上: 段一并作废
     if (this.edge) this.edgeQ = this.edgeQ.then(() => this.edge!.drop().catch(() => undefined));
   }
 
@@ -473,16 +464,6 @@ function parse(row: Row): Envelope {
 function first(rows: Row[]): Envelope | null {
   const r = rows[0];
   return r ? parse(r) : null;
-}
-
-// 旧 msg 表的 body 是 {kind:"text",text} JSON, 别的原样当文本
-function msgBodyText(raw: string): string {
-  try {
-    const b = JSON.parse(raw) as { kind?: string; text?: unknown };
-    return b.kind === "text" && typeof b.text === "string" ? b.text : raw;
-  } catch {
-    return raw;
-  }
 }
 
 // 边缘缓存实现 (#1389): 同 cf-cache.ts, Cache API 跨实例回收还在, 不占 DO 行写; 按 Hub 实例分键, 子号各一份; node 单测里没有 caches
