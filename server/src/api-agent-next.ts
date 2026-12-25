@@ -79,6 +79,7 @@ async function next(c: ReqCtx): Promise<Response> {
       ...(start ? { lastRun: now, ...(a.plan ? { plan: { ...a.plan, runs: a.plan.runs + 1 } } : {}) } : {}),
     }));
   }
+  await c.core.chats.feed.load(c.core);
   const meta = c.core.chats.chat(channel);
   const fresh = meta?.agents?.find((a) => a.keyId === agent.keyId) ?? agent;
   const brief = meta ? briefOf(c.core, meta, fresh, have, now) : null;

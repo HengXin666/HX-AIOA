@@ -354,8 +354,9 @@ export function setupPlugin(core: Core, id?: string): SetupPlugin | undefined {
 }
 
 // skill 版 Agent (有接入版本或上报过 skill) 给更新用接入语, 老 Agent 仍给专属指令
-function agentPromptOf(c: ReqCtx): Response {
+async function agentPromptOf(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
+  await c.core.chats.feed.load(c.core);
   const agent = agentOf(c.core.chats.chat(channel), param(c, 1));
   const prompt = agent.setup || agent.skills ? setupText(c.core, baseOf(c.url), channel, agent) : guideFor(c.core, baseOf(c.url), channel, agent).text;
   return json({ agent, prompt });

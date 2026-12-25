@@ -1,6 +1,7 @@
 import type { AgentMemory, ChatAgent, ChatMeta, ChatPatch, Envelope, Favorite } from "@hx-aioa/protocol";
 import { ChatReads } from "./chat-read";
 import { FeedSignals } from "./feed-signals";
+import { FeedVps } from "./feed-store";
 import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
 import { MsgPinStore } from "./msg-pin/store";
@@ -39,6 +40,8 @@ export class ChatStore {
   readonly reads: ChatReads;
   // 信息流反馈信号 (#678), 与已读一样按账号存
   readonly signals: FeedSignals;
+  // 信号与标签交 VPS 存 (#1441): 存量迁移状态与标签缓存
+  readonly feed: FeedVps;
   // 群下的议题 (#830)
   readonly topics: TopicStore;
   // 群内消息置顶 (#1033), 不是群置顶偏好 pinned
@@ -66,6 +69,7 @@ export class ChatStore {
     ensureColumns(sql, "chat_meta", [["rev", "INTEGER NOT NULL DEFAULT 0"]]);
     this.reads = new ChatReads(sql);
     this.signals = new FeedSignals(sql);
+    this.feed = new FeedVps(sql);
     this.topics = new TopicStore(sql);
     this.msgPins = new MsgPinStore(sql);
     this.legacy = new LegacyUseStore(sql);
@@ -88,13 +92,13 @@ export class ChatStore {
 
   // 每次重新解析: 调用方改了返回的对象也不会污染缓存
   chats(): ChatMeta[] {
-    return [...this.load().values()].map((b) => JSON.parse(b) as ChatMeta);
+    return [...this.load().values()].map((b) => this.feed.overlay(JSON.parse(b) as ChatMeta));
   }
 
   chat(channel: string): ChatMeta | null {
     // 走整表副本 (#1281): 表只有几十行, 唤醒后读一次; 原来副本没加载时每次按频道查, 一个闹钟查二十几遍
     const body = this.load().get(channel);
-    return body ? (JSON.parse(body) as ChatMeta) : null;
+    return body ? this.feed.overlay(JSON.parse(body) as ChatMeta) : null;
   }
 
   /** 群资料版本: 任何一行写入都 +1, 存在行里, 休眠唤醒后照样对。 */
@@ -131,7 +135,7 @@ export class ChatStore {
 
   private write(meta: ChatMeta): void {
     const rev = this.rev() + 1;
-    const body = JSON.stringify(meta);
+    const body = JSON.stringify(this.feed.strip(meta));
     this.sql.exec("INSERT INTO chat_meta (channel, body, rev) VALUES (?, ?, ?) ON CONFLICT (channel) DO UPDATE SET body = excluded.body, rev = excluded.rev", meta.channel, body, rev);
     this.revCache = rev;
     // 原地更新 (#H1) 不换 rowid, 行留在原位; Map.set 同样留在原位, 全表读的顺序与库里一致

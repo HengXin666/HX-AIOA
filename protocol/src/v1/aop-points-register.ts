@@ -128,6 +128,17 @@ export const AOP_POINTS_REGISTER = {
     core: "core:run-fail (protocol cloudRunFailOf)",
     issue: "#1055",
   },
+  // 插件数据交主人 VPS 存 (#1441): ns 是命名空间 (永久, 不过期不丢条), req 是 get / put / list / delete 一次; core 回 503 "没有可用的 VPS 存储", hxoa 插件转主人一台 hxoad 的 pstore
+  "store.vps": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), ns: ctx("string"), req: scalar("VpsStoreReq") },
+    output: { records: list("VpsStoreRow[]?"), revs: list("number[]?"), more: scalar("boolean?"), n: scalar("number?") },
+    core: "core:unavailable-503 (server/src/feed-store.ts vpsStore)",
+    issue: "#1441",
+  },
   // 桥接回合交给账号在线的 VPS hxoad 盯 (#1407): url / token 是 BotArk 会话消息, 指纹变了按 hook 签名回调 (body 作底, 到 until 停); by 是接手的连接; core 不接, CF 照旧轮询
   "cloud-agent.bridge.watch": {
     run: "server",

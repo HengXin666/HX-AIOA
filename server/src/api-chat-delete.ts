@@ -24,7 +24,8 @@ export async function deleteGroup(core: Core, channel: string, now = Date.now())
   // 群在项目里时, 看得到该项目的在线的人收到项目增量 (#259)
   core.projectFeed.change({ projects: [core.projects.placeOf(channel)?.project] }, () => core.rooms.dropRoom(channel));
   core.chats.reads.dropChannel(channel);
-  core.chats.signals.dropChannel(channel);
+  // 信号在 VPS (#1441): 连不上不挡删群
+  await core.chats.signals.dropChannel(core, channel).catch((e: unknown) => console.warn("删群时清信息流信号失败:", e));
   const head = core.store.head();
   const deleted = core.store.clearGroup(channel, head + 1);
   core.chats.topics.dropRoom(channel);

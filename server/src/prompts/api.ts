@@ -61,8 +61,9 @@ async function reset(c: ReqCtx): Promise<Response> {
   return (await c.core.prompts.reset(id)) ? json({ ok: true }) : fail(404, `没有提示词 ${id}`, CODE_NOT_FOUND);
 }
 
-function assembled(c: ReqCtx): Response {
+async function assembled(c: ReqCtx): Promise<Response> {
   const q = c.url.searchParams;
+  await c.core.chats.feed.load(c.core);
   const out = assemble(c.core, baseOf(c.url), { channel: q.get("channel") ?? undefined, key: q.get("key") ?? undefined, plugin: q.get("plugin") ?? undefined });
   return typeof out === "string" ? fail(404, out, CODE_NOT_FOUND) : json(out);
 }
