@@ -21,6 +21,8 @@ export const CTX_STREAM_Q = {
   agent: "agent",
   // #1409: hxoad 读副本的连接, 多收 listen 预设的触发帧 (带全文 text) 与 ctx_relay_dirty; 要 listen 权限
   relay: "relay",
+  // #1426: 读副本连接对应的 hxoa 推送接入 id, Hub 按这条 WS 开着判 hxoad 在线
+  hxoa: "hxoa",
 } as const;
 
 // 补发最多回看多少条; 超过的标 gap

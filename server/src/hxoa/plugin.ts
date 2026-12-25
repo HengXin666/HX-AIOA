@@ -1,4 +1,4 @@
-import { HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN, HXOA_PUSH_OFFLINE_MS } from "@hx-aioa/protocol";
+import { HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN, HXOA_PUSH_KEEPALIVE_S, staleMsOf } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { Env } from "../env";
 import manifest from "./manifest.json";
@@ -19,7 +19,7 @@ import { MAPPING_ROUTES } from "./mapping-api";
 import { HxoaOrderStore, ORDER_ROUTES, actOrder } from "./order";
 import { StatusCache } from "./mapping-status";
 import { PUSH_ROUTES } from "./push-api";
-import { WATCH_ASPECTS } from "./push";
+import { WATCH_ASPECTS, hxoaWsClosed } from "./push";
 import { OverviewKeys, OVERVIEW_TOKEN_ROUTES } from "./overview-token";
 import { PROVISION_ASPECTS } from "./provision";
 import { REPO_ASPECTS, backfillRepos } from "./repo";
@@ -39,6 +39,9 @@ const WATCH_SYNCED = "watch_synced:";
 // 推送在线而不轮询的接入 (#1428), 每条一个标记: Hub 重启后内存里没有心跳, 3 分钟内凭它照旧不轮询
 const WATCH_PARK = "watch_park:";
 type WatchRow = { u: string; id: string; name: string; base: string; down_at: number; down_sent: number };
+
+// 已挂过断开回调的连接表 (插件重建不重复挂)
+const hooked = new WeakSet<object>();
 
 export class HxoaHub {
   private readonly accts = new Map<string, HxoaService>();
@@ -80,6 +83,10 @@ export class HxoaHub {
     this.cards = new CardStore(sql);
     this.order = new HxoaOrderStore(sql);
     this.grantWs = new GrantWsStore(sql);
+    // 在线先看读副本 WS (#1426); 测试里没有宿主就一律 false
+    this.live.wsUp = (conn) => PushLive.wsProbe(ctx?.core().ctx?.host)(conn);
+    const socks = ctx?.core().sockets;
+    if (socks && !hooked.has(socks)) (hooked.add(socks), socks.onGone.push((ws, att) => hxoaWsClosed(ctx!.core(), ws, att)));
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => this.polled(this.clock()),
@@ -149,7 +156,7 @@ export class HxoaHub {
   }
 
   /**
-   * 推送在线的接入 (#1428): 登记是同一账号且 on, 3 分钟内有心跳; Hub 重启后还没心跳的, 有标记且重启不到 3 分钟也算。
+   * 推送在线的接入 (#1428): 登记是同一账号且 on, 按推送判在线 (#1426); Hub 重启后还没心跳的, 有标记且重启不到一个保活加 3 分钟也算。
    * 这些不轮询, 关键节点提醒跟着心跳走 (push.ts); 心跳断了, 下一次 arm (任一推送, 半小时 cron, 界面操作) 放回轮询, 最坏约 30 分钟。
    */
   parked(now: number): Set<string> {
@@ -159,8 +166,9 @@ export class HxoaHub {
     const on = new Map(stable<{ conn: string; u: string }>(this.sql, "hxoa_push", "SELECT conn, u FROM hxoa_push WHERE state = 'on'").map((r) => [r.conn, r.u]));
     for (const r of rows) {
       if (on.get(r.id) !== r.u) continue;
-      const at = this.live.beatAt(r.id);
-      if (at !== undefined ? now - at <= HXOA_PUSH_OFFLINE_MS : this.mappings.flagged(WATCH_PARK + r.id) && now - this.bootAt <= HXOA_PUSH_OFFLINE_MS) out.add(r.id);
+      // 在线口径同 workspace.presence (#1426): 读副本 WS 或保活 + 3 分钟内有心跳
+      const p = this.live.presence(r.id, now);
+      if (p === "online" || (p === "unknown" && this.mappings.flagged(WATCH_PARK + r.id) && now - this.bootAt <= staleMsOf(HXOA_PUSH_KEEPALIVE_S))) out.add(r.id);
     }
     return out;
   }
