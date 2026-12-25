@@ -12,7 +12,7 @@
 
 | Tab | 名字 | 页面 | 内容 |
 | --- | --- | --- | --- |
-| `OVERVIEW` | 总览 | `aioa/ui/OverviewPage.kt` | 按 `chat.spaces.board` 切看板: `#daily` 日常 (`OverviewV2.kt`: 概况, 今日脉搏, 需要我, Agent, 重点待办, 正在发生, 资源, 值得一看, 插件卡片), `#servers` 服务器, `#drive` 网盘 (`ui/drive/DrivePage.kt`), 插件空间 (`SpacesSection.kt`; 待办空间整页 `ui/todo/TodoBoard.kt`; 云 Agent 空间整页 `ui/cloudagent/CloudAgentBoard.kt`) |
+| `OVERVIEW` | 总览 | `aioa/ui/OverviewPage.kt` | 按 `chat.spaces.board` 切看板: `#daily` 日常 (`OverviewV2.kt`: 概况, 今日脉搏, 需要我, Agent, 重点待办, 正在发生, 资源, 值得一看, 插件卡片), `#servers` 服务器, `#drive` 网盘 (`ui/drive/DrivePage.kt`), 插件空间 (`SpacesSection.kt`; 待办空间整页 `ui/todo/TodoBoardSlot.kt` (待办插件的插件界面, #1309); 云 Agent 空间整页 `ui/cloudagent/CloudAgentBoard.kt`) |
 | `CHAT` | 消息 | `aioa/ui/ChatScreen.kt` | 会话列表 `ChatGroupList.kt` (置顶折叠, 域一行 `ChatDomain.kt`, 标签筛选), 收藏 `FavoritesPage.kt`, 会话 `ChatThread.kt`, 群设置 `GroupSettingsPage.kt`; 邮件群与推送群用专属展示 (`ui/chat/Mail*.kt`, `ui/feed/`) |
 | `AGENT` | Agent | `aioa/ui/AgentPage.kt` | agent harness: 接入电脑上的交互式 CLI (Codex, Claude Code 这类) 的任务卡, 等待确认 / 运行中 / 已结束, 卡上批准 / 拒绝; 顶部一排接入的 Agent (在线 / 离线) |
 | `RESOURCES` | 资源 | `aioa/ui/MetricsPage.kt` | CF 额度卡, 主机行与详情, 终端标签 (`ui/term/`), Docker 页 (`ui/docker/`), hxoa 工作区 (`ui/hxoa/`); GitHub 与网盘从侧栏 "资源" 子项进 |
@@ -233,7 +233,7 @@
 | 总览 服务器 `#servers` | 一级看板 | 移动 | 资源 → 主机 |
 | 总览 网盘 `#drive` | 看板 | 移动 | 资源 → 存储 → 网盘 |
 | 插件空间 (`SpacesSection.kt`, `web/ui/space`) | 看板 / Web 一级 | 合并 | 资源 → 插件页面 (每个空间一组面板) |
-| 待办空间 (`ui/todo/TodoBoard.kt`, `web/ui/todo`) | 看板 | 移动 | 资源 → 插件页面 (待办插件的独立页面); 待办提醒走消息 |
+| 待办空间 (`ui/todo/TodoBoardSlot.kt`, `web/ui/todo/TodoBoardHost.tsx`, 待办插件的插件界面 #1309) | 看板 | 移动 | 资源 → 插件页面 (待办插件的独立页面); 待办提醒走消息 |
 | 云 Agent 空间 (`ui/cloudagent/`, `web/ui/cloudagent`) | 看板 | 合并 | 云 Agent 会话进收件箱 (G11); 账号, 额度, 工作区管理进联系人 → Agent 详情 |
 | 消息 会话列表 (`ChatGroupList.kt`, `web/ui/ChatList.tsx`) | 一级 | 保留 | 成为收件箱主体, 顶部加分诊区与筛选条 |
 | 收藏 (`FavoritesPage.kt`) | 侧栏 / 消息子页 | 移动 | 收件箱顶栏菜单 |

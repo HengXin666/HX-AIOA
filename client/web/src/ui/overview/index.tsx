@@ -5,18 +5,16 @@ import Overview from "./Overview";
 import { BOT_BOARD_TITLE, BotBoard } from "./BotBoard";
 import type { AreaProps } from "../Shell";
 
-const TodoBoard = lazy(() =>
-  import("../todo/TodoBoard").then((m) => ({ default: m.TodoBoard })),
-);
+const TodoBoardHost = lazy(() => import("../todo/TodoBoardHost").then((m) => ({ default: m.TodoBoardHost })));
 
-// 总览栏 (默认页, 侧栏树: 日常 #/overview, 服务器 #/overview/server); #/overview/todo 全屏待办看板 (ov-todoboard), #/overview/bots 整页 Bot 看板
+// 总览栏 (默认页, 侧栏树: 日常 #/overview, 服务器 #/overview/server); #/overview/todo 全屏待办看板 (待办插件的插件界面, #1309), #/overview/bots 整页 Bot 看板
 export default function OverviewArea({ loc }: AreaProps) {
   if (loc.path[0] === "todo") {
     return (
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
         <PageHeader title="点子待办" back={link("overview")} />
         <Suspense fallback={null}>
-          <TodoBoard onJump={(ch, seq) => nav("chat", ch, String(seq))} />
+          <TodoBoardHost />
         </Suspense>
       </div>
     );

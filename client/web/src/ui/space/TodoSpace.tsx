@@ -1,14 +1,13 @@
 import type { SpaceWithState } from "@hx-aioa/protocol";
 import { LayoutGrid } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { nav } from "../../app/router";
 import { spaceIcon } from "../../core/spaces";
 import { PageHeader } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 
-const TodoBoard = lazy(() => import("../todo/TodoBoard").then((m) => ({ default: m.TodoBoard })));
+const TodoBoardHost = lazy(() => import("../todo/TodoBoardHost").then((m) => ({ default: m.TodoBoardHost })));
 
-// 空间里待办组件的整页看板 (#170): #/plugins/<空间>/board, 或整个空间只有一个待办组件时直接显示
+// 空间里待办组件的整页看板 (#170, 待办插件的插件界面挂 space.panel, #1309): #/plugins/<空间>/board, 或整个空间只有一个待办组件时直接显示
 export const TODO_BOARD = "board";
 export const wholeTodo = (s: SpaceWithState) => {
   const items = s.panels.flatMap((p) => p.items);
@@ -28,7 +27,7 @@ export function TodoSpace({ space, back }: { space: SpaceWithState; back?: () =>
         }
       />
       <Suspense fallback={null}>
-        <TodoBoard onJump={(ch, seq) => nav("chat", ch, String(seq))} />
+        <TodoBoardHost slot="space.panel" />
       </Suspense>
     </div>
   );

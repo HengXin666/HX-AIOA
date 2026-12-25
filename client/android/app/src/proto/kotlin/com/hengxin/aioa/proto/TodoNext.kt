@@ -67,27 +67,3 @@ fun afterError(items: List<TodoRow>, id: String, after: List<String>): String? {
     }
     return if (dfs(id)) "前置成环: ${(path + id).joinToString(" -> ")}" else null
 }
-
-/**
- * 「接下来」视图的数据 (跨群): 每个群各算一遍流转, 键是 "<群>:<待办 id>"。
- * next 按 [nextOrder]; blocked / hold 按创建先后; done 只计数 (已完成不画)。
- */
-class TodoNextBoard(val next: List<TodoRow>, val blocked: List<TodoRow>, val hold: List<TodoRow>, val done: Int, private val flow: Map<String, TodoFlow>, private val byKey: Map<String, TodoRow>) {
-    fun flowOf(r: TodoRow): TodoFlow? = flow[keyOf(r)]
-
-    /** 卡住它的前置的标题 (同群)。 */
-    fun waitingTitles(r: TodoRow): List<String> = flowOf(r)?.waiting.orEmpty().mapNotNull { byKey["${r.channel}:$it"]?.title }
-
-    companion object {
-        fun keyOf(r: TodoRow) = "${r.channel}:${r.id}"
-
-        /** 流转按全部 rows 算 (前置被筛掉也照样卡人), 列出来的只留 keep 通过的。 */
-        fun of(rows: List<TodoRow>, keep: (TodoRow) -> Boolean = { true }): TodoNextBoard {
-            val flow = HashMap<String, TodoFlow>()
-            rows.groupBy { it.channel }.forEach { (ch, rs) -> todoFlow(rs).forEach { (id, f) -> flow["$ch:$id"] = f } }
-            val shown = rows.filter(keep)
-            fun pick(s: TodoFlowStatus) = shown.filter { flow[keyOf(it)]?.status == s }.sortedBy { it.created }
-            return TodoNextBoard(nextOrder(shown, flow, ::keyOf), pick(TodoFlowStatus.BLOCKED), pick(TodoFlowStatus.HOLD), rows.count { it.finished }, flow, rows.associateBy(::keyOf))
-        }
-    }
-}

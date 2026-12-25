@@ -26,7 +26,7 @@ import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.notifyLabel
 
-// 复刻 app/.../ui 的非资源类内部页 (AgentPage, cloudagent/CaAccountList + CaAccountInfo, todo/TodoBoard, groupinfo/*) 的排法, 假数据
+// 复刻 app/.../ui 的非资源类内部页 (AgentPage, cloudagent/CaAccountList + CaAccountInfo, groupinfo/*; 待办看板是插件界面, 见 TodoBoardShot.kt) 的排法, 假数据
 private val ROW_INSET = 68.dp
 
 /** 成员头像: 同 App 的 ChatAvatar, 没图时 kit 的中性人形。 */
@@ -188,39 +188,6 @@ private fun Quota(label: String, left: String, note: String, used: Float, tone: 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BigReadout(label, left, unit = "% 剩余", note = note, sizeSp = 28)
         TickMeter(listOf(TickPart(used, tone)), ticks = 40, height = 14.dp)
-    }
-}
-
-/** 待办看板: 维度分段 + 筛选芯片 (带图标) + 进度刻度条 + 分区卡。 */
-@Composable
-fun TodoBoardShot() {
-    val c = Aioa.colors
-    Column(Modifier.fillMaxSize()) {
-        // 同 App AxisSwitch (#1100): 分段 接下来 / 派活方 / 看板 / 列表, 列表下一排标签选 分区 / 截止 / 日期 / 仓库
-        KitSegment(listOf("接下来", "派活方", "看板", "列表"), "列表", { it }, {}, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fill = true)
-        KitChips(listOf("分区" to "layers", "截止" to "alarm-clock", "日期" to "calendar-days", "仓库" to "folder"), { it.first == "分区" }, { it.first }, {}, Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), icon = { it.second })
-        Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("全部分区", false, "layers") {}
-            Chip("重点", true, "star") {}
-            Chip("已完成 隐藏", false, "eye-off") {}
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TickMeter(listOf(TickPart(0.45f, c.success), TickPart(0.2f, c.accent), TickPart(0.05f, c.warning)), Modifier.weight(1f), ticks = 40, height = 10.dp)
-            Text("完成 9 / 20", c.textSecondary, 12)
-        }
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("开发", c.text, 15, weight = FontWeight.SemiBold)
-            KitRowGroup {
-                KitRow("安卓内部页换新 kit", "HX-AIOA · 今天截止", status = "进行中", statusColor = c.accent, lead = { GlassGlyph("github") })
-                KitRow("CF 额度图换 TrendChart", "HX-AIOA", status = "待办", lead = { GlassGlyph("github") })
-                KitRow("截图测试", "HX-AIOA · 明天", status = "搁置", statusColor = c.warning, lead = { GlassGlyph("github") })
-            }
-            Text("生活", c.text, 15, weight = FontWeight.SemiBold)
-            KitRowGroup {
-                KitRow("交水电费", "12-05 截止", status = "待办", lead = { GlassGlyph("list-checks") })
-                KitRow("给猫约体检", "周六", status = "待办", lead = { GlassGlyph("list-checks") })
-            }
-        }
     }
 }
 

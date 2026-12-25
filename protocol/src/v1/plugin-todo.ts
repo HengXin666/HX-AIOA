@@ -16,6 +16,12 @@ export const TODO_FLOW_VIEW = "hengxin666.todo.flow";
 export const TODO_EXT_VIEW = "hengxin666.todo.ext";
 // 共享给我的待办 (#1362): 插件空间面板 space.panel, 按所有者与分区列行, 可编辑的能勾完成; 原来安卓手写
 export const TODO_SHARED_VIEW = "hengxin666.todo.shared";
+// 待办看板 (#1309): 接下来 / 派活方 / 看板 / 分区 / 截止 / 日期 / 仓库, 筛选与共享来源都由插件出; 原来两端各写一份
+export const TODO_BOARD_VIEW = "hengxin666.todo.board";
+// 整页看板挂 app.page (总览, 群里的待办页, ctx.path 写 chat/<群>), 空间整页挂 space.panel
+export const TODO_BOARD_PAGE = "hengxin666.todo.board";
+export const TODO_BOARD_PANEL = "hengxin666.todo.board.panel";
+export const todoBoardPath = (channel?: string): string => (channel ? `chat/${channel}` : "");
 export const MAX_TODO_TITLE = 200;
 export const MAX_TODO_LEAD = 40;
 
@@ -49,10 +55,13 @@ export const TODO_VIEWS = [
   { id: TODO_FLOW_VIEW, title: "接下来" },
   { id: TODO_EXT_VIEW, title: "外部接入" },
   { id: TODO_SHARED_VIEW, title: "共享给我的" },
+  { id: TODO_BOARD_VIEW, title: "待办看板" },
 ];
 export const TODO_MOUNTS: MountDecl[] = [
   { id: "hengxin666.todo.ext", slot: "plugin.detail", view: TODO_EXT_VIEW, title: "外部接入", icon: "key-round", summary: "让 Hark, Claude, Cursor 等直接读写待办的密钥" },
   { id: "hengxin666.todo.shared", slot: "space.panel", view: TODO_SHARED_VIEW, title: "共享给我的", icon: "users", summary: "别人共享给你的待办分区" },
+  { id: TODO_BOARD_PAGE, slot: "app.page", view: TODO_BOARD_VIEW, title: "待办看板", icon: "list-checks", summary: "按看法, 筛选与来源看全部待办" },
+  { id: TODO_BOARD_PANEL, slot: "space.panel", view: TODO_BOARD_VIEW, title: "待办看板", icon: "list-checks", summary: "待办空间的整页看板" },
 ];
 // 清单 v2 的数据声明; 迁移旧快照时补上, 与 plugins/hengxin666.todo/plugin.json 一致 (单测校验)
 export const TODO_V2: PluginExtras = {

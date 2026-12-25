@@ -1,0 +1,1946 @@
+{
+ "next": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "form",
+    "id": "board",
+    "fields": [
+     {
+      "name": "axis",
+      "label": "看法",
+      "type": "select",
+      "value": "next",
+      "options": [
+       {
+        "value": "next",
+        "label": "接下来"
+       },
+       {
+        "value": "lead",
+        "label": "派活方"
+       },
+       {
+        "value": "state",
+        "label": "看板"
+       },
+       {
+        "value": "area",
+        "label": "分区"
+       },
+       {
+        "value": "due",
+        "label": "截止"
+       },
+       {
+        "value": "date",
+        "label": "日期"
+       },
+       {
+        "value": "repo",
+        "label": "仓库"
+       }
+      ]
+     }
+    ],
+    "actions": [
+     {
+      "call": "pick",
+      "label": "切换"
+     }
+    ],
+    "auto": true
+   },
+   {
+    "t": "section",
+    "title": "筛选",
+    "summary": "不限",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "form",
+      "id": "flt",
+      "fields": [
+       {
+        "name": "done",
+        "label": "显示已完成",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "star",
+        "label": "只看重点",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "issue",
+        "label": "只看关联了 issue 的",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "p1",
+        "label": "急",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p2",
+        "label": "普通",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p3",
+        "label": "以后",
+        "type": "switch",
+        "value": true
+       }
+      ],
+      "actions": [
+       {
+        "call": "filter",
+        "label": "筛选",
+        "args": {
+         "part": "flt"
+        }
+       }
+      ],
+      "auto": true
+     },
+     {
+      "t": "section",
+      "title": "分区 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "area",
+        "fields": [
+         {
+          "name": "a0",
+          "label": "生活",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a1",
+          "label": "开发",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a2",
+          "label": "工作",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a3",
+          "label": "学习",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "area",
+           "a_0": "生活",
+           "a_1": "开发",
+           "a_2": "工作",
+           "a_3": "学习"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     },
+     {
+      "t": "section",
+      "title": "仓库 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "repo",
+        "fields": [
+         {
+          "name": "r0",
+          "label": "HX-AIOA",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r1",
+          "label": "HX-Gate",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r2",
+          "label": "未关联仓库",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "repo",
+           "r_0": "HengXin666/HX-AIOA",
+           "r_1": "HengXin666/HX-Gate",
+           "r_2": "未关联仓库"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "progress",
+    "i": 2,
+    "n": 10,
+    "label": "完成 2 / 10",
+    "tone": "success"
+   },
+   {
+    "t": "flow",
+    "items": [
+     {
+      "id": "plugin-todo:a",
+      "title": "待办插件「接下来」视图",
+      "state": "next",
+      "meta": "进行中 · 重点 · 看板开发-小澪 · Codex · HX-AIOA#1100 · 0/2 · 开发",
+      "ring": "warning"
+     },
+     {
+      "id": "plugin-todo:f",
+      "title": "交电费",
+      "state": "next",
+      "meta": "逾期 2 小时 · 生活",
+      "tone": "danger",
+      "ring": "danger"
+     },
+     {
+      "id": "plugin-todo:b",
+      "title": "看板改走插件界面",
+      "state": "next",
+      "meta": "还有 5 小时 · 看板开发-小澪 · HX-AIOA#1309 · 开发",
+      "tone": "warning",
+      "ring": "danger",
+      "unlocks": 1
+     },
+     {
+      "id": "plugin-todo:g",
+      "title": "给猫约体检",
+      "state": "next",
+      "meta": "还有 2 天 · 生活",
+      "ring": "warning"
+     },
+     {
+      "id": "g-dev:j",
+      "title": "截图基线重拍",
+      "state": "next",
+      "meta": "HX-AIOA · 开发",
+      "ring": "warning"
+     },
+     {
+      "id": "plugin-todo:h",
+      "title": "周报整理",
+      "state": "next",
+      "meta": "工作"
+     }
+    ],
+    "title": "接下来",
+    "count": "6 条",
+    "check": {
+     "call": "check",
+     "label": "完成"
+    },
+    "open": {
+     "call": "open",
+     "label": "打开"
+    }
+   },
+   {
+    "t": "section",
+    "title": "在等前置 1 条",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:c",
+        "title": "两端删手写看板",
+        "state": "wait",
+        "meta": "等 看板改走插件界面 · 看板开发-小澪 · HX-AIOA · 开发"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "挂起 1 条",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:e",
+        "title": "换出口 IP 后再重发",
+        "state": "hold",
+        "meta": "网关开发-白泽 · HX-Gate · 开发"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "已完成 2 条",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:i",
+        "title": "看完 Rust 异步那一章",
+        "state": "done",
+        "meta": "学习"
+       },
+       {
+        "id": "plugin-todo:d",
+        "title": "网关额度预警同组切换",
+        "state": "done",
+        "meta": "网关开发-白泽 · Hark 2 · HX-Gate · 开发"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "state": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "form",
+    "id": "board",
+    "fields": [
+     {
+      "name": "axis",
+      "label": "看法",
+      "type": "select",
+      "value": "state",
+      "options": [
+       {
+        "value": "next",
+        "label": "接下来"
+       },
+       {
+        "value": "lead",
+        "label": "派活方"
+       },
+       {
+        "value": "state",
+        "label": "看板"
+       },
+       {
+        "value": "area",
+        "label": "分区"
+       },
+       {
+        "value": "due",
+        "label": "截止"
+       },
+       {
+        "value": "date",
+        "label": "日期"
+       },
+       {
+        "value": "repo",
+        "label": "仓库"
+       }
+      ]
+     }
+    ],
+    "actions": [
+     {
+      "call": "pick",
+      "label": "切换"
+     }
+    ],
+    "auto": true
+   },
+   {
+    "t": "section",
+    "title": "筛选",
+    "summary": "不限",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "form",
+      "id": "flt",
+      "fields": [
+       {
+        "name": "done",
+        "label": "显示已完成",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "star",
+        "label": "只看重点",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "issue",
+        "label": "只看关联了 issue 的",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "p1",
+        "label": "急",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p2",
+        "label": "普通",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p3",
+        "label": "以后",
+        "type": "switch",
+        "value": true
+       }
+      ],
+      "actions": [
+       {
+        "call": "filter",
+        "label": "筛选",
+        "args": {
+         "part": "flt"
+        }
+       }
+      ],
+      "auto": true
+     },
+     {
+      "t": "section",
+      "title": "分区 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "area",
+        "fields": [
+         {
+          "name": "a0",
+          "label": "生活",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a1",
+          "label": "开发",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a2",
+          "label": "工作",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a3",
+          "label": "学习",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "area",
+           "a_0": "生活",
+           "a_1": "开发",
+           "a_2": "工作",
+           "a_3": "学习"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     },
+     {
+      "t": "section",
+      "title": "仓库 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "repo",
+        "fields": [
+         {
+          "name": "r0",
+          "label": "HX-AIOA",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r1",
+          "label": "HX-Gate",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r2",
+          "label": "未关联仓库",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "repo",
+           "r_0": "HengXin666/HX-AIOA",
+           "r_1": "HengXin666/HX-Gate",
+           "r_2": "未关联仓库"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "progress",
+    "i": 2,
+    "n": 10,
+    "label": "完成 2 / 10",
+    "tone": "success"
+   },
+   {
+    "t": "kanban",
+    "columns": [
+     {
+      "id": "open",
+      "title": "待进行",
+      "count": "6 条",
+      "tone": "muted",
+      "cards": [
+       {
+        "id": "plugin-todo:f",
+        "title": "交电费",
+        "meta": "逾期 2 小时 · 生活",
+        "tone": "danger",
+        "ring": "danger"
+       },
+       {
+        "id": "plugin-todo:b",
+        "title": "看板改走插件界面",
+        "meta": "↳ 待办插件「接下来」视图 · 还有 5 小时 · 看板开发-小澪 · HX-AIOA#1309 · 开发",
+        "tone": "warning",
+        "ring": "danger"
+       },
+       {
+        "id": "plugin-todo:g",
+        "title": "给猫约体检",
+        "meta": "还有 2 天 · 生活",
+        "ring": "warning"
+       },
+       {
+        "id": "g-dev:j",
+        "title": "截图基线重拍",
+        "meta": "HX-AIOA · 开发",
+        "ring": "warning"
+       },
+       {
+        "id": "plugin-todo:c",
+        "title": "两端删手写看板",
+        "meta": "↳ 待办插件「接下来」视图 · 等 看板改走插件界面 · 看板开发-小澪 · HX-AIOA · 开发",
+        "ring": "warning"
+       },
+       {
+        "id": "plugin-todo:h",
+        "title": "周报整理",
+        "meta": "工作"
+       }
+      ],
+      "empty": "没有"
+     },
+     {
+      "id": "doing",
+      "title": "进行中",
+      "count": "1 条",
+      "tone": "primary",
+      "cards": [
+       {
+        "id": "plugin-todo:a",
+        "title": "待办插件「接下来」视图",
+        "meta": "重点 · 看板开发-小澪 · Codex · HX-AIOA#1100 · 0/2 · 开发",
+        "ring": "warning"
+       }
+      ],
+      "empty": "没有"
+     },
+     {
+      "id": "hold",
+      "title": "挂起",
+      "count": "1 条",
+      "tone": "warning",
+      "cards": [
+       {
+        "id": "plugin-todo:e",
+        "title": "换出口 IP 后再重发",
+        "meta": "网关开发-白泽 · HX-Gate · 开发",
+        "ring": "warning"
+       }
+      ],
+      "empty": "没有"
+     }
+    ],
+    "check": {
+     "call": "check",
+     "label": "完成"
+    },
+    "move": {
+     "call": "move",
+     "label": "移到"
+    },
+    "open": {
+     "call": "open",
+     "label": "打开"
+    }
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "area": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "form",
+    "id": "board",
+    "fields": [
+     {
+      "name": "axis",
+      "label": "看法",
+      "type": "select",
+      "value": "area",
+      "options": [
+       {
+        "value": "next",
+        "label": "接下来"
+       },
+       {
+        "value": "lead",
+        "label": "派活方"
+       },
+       {
+        "value": "state",
+        "label": "看板"
+       },
+       {
+        "value": "area",
+        "label": "分区"
+       },
+       {
+        "value": "due",
+        "label": "截止"
+       },
+       {
+        "value": "date",
+        "label": "日期"
+       },
+       {
+        "value": "repo",
+        "label": "仓库"
+       }
+      ]
+     }
+    ],
+    "actions": [
+     {
+      "call": "pick",
+      "label": "切换"
+     }
+    ],
+    "auto": true
+   },
+   {
+    "t": "section",
+    "title": "筛选",
+    "summary": "不限",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "form",
+      "id": "flt",
+      "fields": [
+       {
+        "name": "done",
+        "label": "显示已完成",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "star",
+        "label": "只看重点",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "issue",
+        "label": "只看关联了 issue 的",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "p1",
+        "label": "急",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p2",
+        "label": "普通",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p3",
+        "label": "以后",
+        "type": "switch",
+        "value": true
+       }
+      ],
+      "actions": [
+       {
+        "call": "filter",
+        "label": "筛选",
+        "args": {
+         "part": "flt"
+        }
+       }
+      ],
+      "auto": true
+     },
+     {
+      "t": "section",
+      "title": "分区 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "area",
+        "fields": [
+         {
+          "name": "a0",
+          "label": "生活",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a1",
+          "label": "开发",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a2",
+          "label": "工作",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a3",
+          "label": "学习",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "area",
+           "a_0": "生活",
+           "a_1": "开发",
+           "a_2": "工作",
+           "a_3": "学习"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     },
+     {
+      "t": "section",
+      "title": "仓库 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "repo",
+        "fields": [
+         {
+          "name": "r0",
+          "label": "HX-AIOA",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r1",
+          "label": "HX-Gate",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r2",
+          "label": "未关联仓库",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "repo",
+           "r_0": "HengXin666/HX-AIOA",
+           "r_1": "HengXin666/HX-Gate",
+           "r_2": "未关联仓库"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "progress",
+    "i": 2,
+    "n": 10,
+    "label": "完成 2 / 10",
+    "tone": "success"
+   },
+   {
+    "t": "section",
+    "title": "生活",
+    "summary": "2 条",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:f",
+        "title": "交电费",
+        "state": "next",
+        "meta": "逾期 2 小时",
+        "tone": "danger",
+        "ring": "danger"
+       },
+       {
+        "id": "plugin-todo:g",
+        "title": "给猫约体检",
+        "state": "next",
+        "meta": "还有 2 天",
+        "ring": "warning"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "开发",
+    "summary": "5 条",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:a",
+        "title": "待办插件「接下来」视图",
+        "state": "next",
+        "meta": "进行中 · 重点 · 看板开发-小澪 · Codex · HX-AIOA#1100 · 0/2",
+        "ring": "warning"
+       },
+       {
+        "id": "plugin-todo:b",
+        "title": "看板改走插件界面",
+        "state": "next",
+        "meta": "↳ 待办插件「接下来」视图 · 还有 5 小时 · 看板开发-小澪 · HX-AIOA#1309",
+        "tone": "warning",
+        "ring": "danger",
+        "unlocks": 1
+       },
+       {
+        "id": "plugin-todo:c",
+        "title": "两端删手写看板",
+        "state": "wait",
+        "meta": "↳ 待办插件「接下来」视图 · 等 看板改走插件界面 · 看板开发-小澪 · HX-AIOA"
+       },
+       {
+        "id": "g-dev:j",
+        "title": "截图基线重拍",
+        "state": "next",
+        "meta": "HX-AIOA",
+        "ring": "warning"
+       }
+      ],
+      "title": "HX-AIOA",
+      "count": "2 条",
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     },
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:e",
+        "title": "换出口 IP 后再重发",
+        "state": "hold",
+        "meta": "网关开发-白泽 · HX-Gate"
+       }
+      ],
+      "title": "HX-Gate",
+      "count": "1 条",
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "工作",
+    "summary": "1 条",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:h",
+        "title": "周报整理",
+        "state": "next"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "lead": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "form",
+    "id": "board",
+    "fields": [
+     {
+      "name": "axis",
+      "label": "看法",
+      "type": "select",
+      "value": "lead",
+      "options": [
+       {
+        "value": "next",
+        "label": "接下来"
+       },
+       {
+        "value": "lead",
+        "label": "派活方"
+       },
+       {
+        "value": "state",
+        "label": "看板"
+       },
+       {
+        "value": "area",
+        "label": "分区"
+       },
+       {
+        "value": "due",
+        "label": "截止"
+       },
+       {
+        "value": "date",
+        "label": "日期"
+       },
+       {
+        "value": "repo",
+        "label": "仓库"
+       }
+      ]
+     }
+    ],
+    "actions": [
+     {
+      "call": "pick",
+      "label": "切换"
+     }
+    ],
+    "auto": true
+   },
+   {
+    "t": "section",
+    "title": "筛选",
+    "summary": "不限",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "form",
+      "id": "flt",
+      "fields": [
+       {
+        "name": "done",
+        "label": "显示已完成",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "star",
+        "label": "只看重点",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "issue",
+        "label": "只看关联了 issue 的",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "p1",
+        "label": "急",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p2",
+        "label": "普通",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p3",
+        "label": "以后",
+        "type": "switch",
+        "value": true
+       }
+      ],
+      "actions": [
+       {
+        "call": "filter",
+        "label": "筛选",
+        "args": {
+         "part": "flt"
+        }
+       }
+      ],
+      "auto": true
+     },
+     {
+      "t": "section",
+      "title": "分区 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "area",
+        "fields": [
+         {
+          "name": "a0",
+          "label": "生活",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a1",
+          "label": "开发",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a2",
+          "label": "工作",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a3",
+          "label": "学习",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "area",
+           "a_0": "生活",
+           "a_1": "开发",
+           "a_2": "工作",
+           "a_3": "学习"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     },
+     {
+      "t": "section",
+      "title": "仓库 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "repo",
+        "fields": [
+         {
+          "name": "r0",
+          "label": "HX-AIOA",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r1",
+          "label": "HX-Gate",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r2",
+          "label": "未关联仓库",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "repo",
+           "r_0": "HengXin666/HX-AIOA",
+           "r_1": "HengXin666/HX-Gate",
+           "r_2": "未关联仓库"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "progress",
+    "i": 2,
+    "n": 10,
+    "label": "完成 2 / 10",
+    "tone": "success"
+   },
+   {
+    "t": "section",
+    "title": "看板开发-小澪",
+    "summary": "1 在做 · 0 完成",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:a",
+        "title": "待办插件「接下来」视图",
+        "state": "next",
+        "meta": "进行中 · 重点 · Codex · HX-AIOA#1100 · 0/2",
+        "ring": "warning"
+       },
+       {
+        "id": "plugin-todo:b",
+        "title": "看板改走插件界面",
+        "state": "next",
+        "meta": "↳ 待办插件「接下来」视图 · 还有 5 小时 · HX-AIOA#1309",
+        "tone": "warning",
+        "ring": "danger",
+        "unlocks": 1
+       },
+       {
+        "id": "plugin-todo:c",
+        "title": "两端删手写看板",
+        "state": "wait",
+        "meta": "↳ 待办插件「接下来」视图 · 等 看板改走插件界面 · HX-AIOA"
+       }
+      ],
+      "title": "在做",
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "网关开发-白泽",
+    "summary": "1 在做 · 1 完成",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:e",
+        "title": "换出口 IP 后再重发",
+        "state": "hold",
+        "meta": "HX-Gate"
+       }
+      ],
+      "title": "在做",
+      "count": "1 条",
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     },
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:d",
+        "title": "网关额度预警同组切换",
+        "state": "done",
+        "meta": "Hark 2 · HX-Gate"
+       }
+      ],
+      "title": "已完成 · 勾选清除",
+      "count": "1 条",
+      "check": {
+       "call": "wipe",
+       "label": "清除"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "我自己",
+    "summary": "4 在做 · 1 完成",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "g-dev:j",
+        "title": "截图基线重拍",
+        "state": "next",
+        "meta": "HX-AIOA",
+        "ring": "warning"
+       },
+       {
+        "id": "plugin-todo:h",
+        "title": "周报整理",
+        "state": "next"
+       },
+       {
+        "id": "plugin-todo:g",
+        "title": "给猫约体检",
+        "state": "next",
+        "meta": "还有 2 天",
+        "ring": "warning"
+       },
+       {
+        "id": "plugin-todo:f",
+        "title": "交电费",
+        "state": "next",
+        "meta": "逾期 2 小时",
+        "tone": "danger",
+        "ring": "danger"
+       }
+      ],
+      "title": "在做",
+      "count": "4 条",
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     },
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:i",
+        "title": "看完 Rust 异步那一章",
+        "state": "done"
+       }
+      ],
+      "title": "已完成 · 勾选清除",
+      "count": "1 条",
+      "check": {
+       "call": "wipe",
+       "label": "清除"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "chat": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "form",
+    "id": "board",
+    "fields": [
+     {
+      "name": "axis",
+      "label": "看法",
+      "type": "select",
+      "value": "next",
+      "options": [
+       {
+        "value": "next",
+        "label": "接下来"
+       },
+       {
+        "value": "lead",
+        "label": "派活方"
+       },
+       {
+        "value": "state",
+        "label": "看板"
+       },
+       {
+        "value": "area",
+        "label": "分区"
+       },
+       {
+        "value": "due",
+        "label": "截止"
+       },
+       {
+        "value": "date",
+        "label": "日期"
+       },
+       {
+        "value": "repo",
+        "label": "仓库"
+       }
+      ]
+     },
+     {
+      "name": "scope",
+      "label": "范围",
+      "type": "select",
+      "value": "all",
+      "options": [
+       {
+        "value": "chat",
+        "label": "本群"
+       },
+       {
+        "value": "all",
+        "label": "全部"
+       }
+      ]
+     }
+    ],
+    "actions": [
+     {
+      "call": "pick",
+      "label": "切换"
+     }
+    ],
+    "auto": true
+   },
+   {
+    "t": "section",
+    "title": "筛选",
+    "summary": "不限",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "form",
+      "id": "flt",
+      "fields": [
+       {
+        "name": "done",
+        "label": "显示已完成",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "star",
+        "label": "只看重点",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "issue",
+        "label": "只看关联了 issue 的",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "p1",
+        "label": "急",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p2",
+        "label": "普通",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p3",
+        "label": "以后",
+        "type": "switch",
+        "value": true
+       }
+      ],
+      "actions": [
+       {
+        "call": "filter",
+        "label": "筛选",
+        "args": {
+         "part": "flt"
+        }
+       }
+      ],
+      "auto": true
+     },
+     {
+      "t": "section",
+      "title": "分区 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "area",
+        "fields": [
+         {
+          "name": "a0",
+          "label": "生活",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a1",
+          "label": "开发",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a2",
+          "label": "工作",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a3",
+          "label": "学习",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "area",
+           "a_0": "生活",
+           "a_1": "开发",
+           "a_2": "工作",
+           "a_3": "学习"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     },
+     {
+      "t": "section",
+      "title": "仓库 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "repo",
+        "fields": [
+         {
+          "name": "r0",
+          "label": "HX-AIOA",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r1",
+          "label": "HX-Gate",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "r2",
+          "label": "未关联仓库",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "repo",
+           "r_0": "HengXin666/HX-AIOA",
+           "r_1": "HengXin666/HX-Gate",
+           "r_2": "未关联仓库"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "progress",
+    "i": 2,
+    "n": 10,
+    "label": "完成 2 / 10",
+    "tone": "success"
+   },
+   {
+    "t": "flow",
+    "items": [
+     {
+      "id": "plugin-todo:a",
+      "title": "待办插件「接下来」视图",
+      "state": "next",
+      "meta": "进行中 · 重点 · 看板开发-小澪 · Codex · HX-AIOA#1100 · 0/2 · 开发",
+      "ring": "warning"
+     },
+     {
+      "id": "plugin-todo:f",
+      "title": "交电费",
+      "state": "next",
+      "meta": "逾期 2 小时 · 生活",
+      "tone": "danger",
+      "ring": "danger"
+     },
+     {
+      "id": "plugin-todo:b",
+      "title": "看板改走插件界面",
+      "state": "next",
+      "meta": "还有 5 小时 · 看板开发-小澪 · HX-AIOA#1309 · 开发",
+      "tone": "warning",
+      "ring": "danger",
+      "unlocks": 1
+     },
+     {
+      "id": "plugin-todo:g",
+      "title": "给猫约体检",
+      "state": "next",
+      "meta": "还有 2 天 · 生活",
+      "ring": "warning"
+     },
+     {
+      "id": "g-dev:j",
+      "title": "截图基线重拍",
+      "state": "next",
+      "meta": "HX-AIOA · 开发",
+      "ring": "warning"
+     },
+     {
+      "id": "plugin-todo:h",
+      "title": "周报整理",
+      "state": "next",
+      "meta": "工作"
+     }
+    ],
+    "title": "接下来",
+    "count": "6 条",
+    "check": {
+     "call": "check",
+     "label": "完成"
+    },
+    "open": {
+     "call": "open",
+     "label": "打开"
+    }
+   },
+   {
+    "t": "section",
+    "title": "在等前置 1 条",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:c",
+        "title": "两端删手写看板",
+        "state": "wait",
+        "meta": "等 看板改走插件界面 · 看板开发-小澪 · HX-AIOA · 开发"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "挂起 1 条",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:e",
+        "title": "换出口 IP 后再重发",
+        "state": "hold",
+        "meta": "网关开发-白泽 · HX-Gate · 开发"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "已完成 2 条",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:i",
+        "title": "看完 Rust 异步那一章",
+        "state": "done",
+        "meta": "学习"
+       },
+       {
+        "id": "plugin-todo:d",
+        "title": "网关额度预警同组切换",
+        "state": "done",
+        "meta": "网关开发-白泽 · Hark 2 · HX-Gate · 开发"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "empty": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "form",
+    "id": "board",
+    "fields": [
+     {
+      "name": "axis",
+      "label": "看法",
+      "type": "select",
+      "value": "next",
+      "options": [
+       {
+        "value": "next",
+        "label": "接下来"
+       },
+       {
+        "value": "lead",
+        "label": "派活方"
+       },
+       {
+        "value": "state",
+        "label": "看板"
+       },
+       {
+        "value": "area",
+        "label": "分区"
+       },
+       {
+        "value": "due",
+        "label": "截止"
+       },
+       {
+        "value": "date",
+        "label": "日期"
+       },
+       {
+        "value": "repo",
+        "label": "仓库"
+       }
+      ]
+     }
+    ],
+    "actions": [
+     {
+      "call": "pick",
+      "label": "切换"
+     }
+    ],
+    "auto": true
+   },
+   {
+    "t": "section",
+    "title": "筛选",
+    "summary": "不限",
+    "fold": true,
+    "nodes": [
+     {
+      "t": "form",
+      "id": "flt",
+      "fields": [
+       {
+        "name": "done",
+        "label": "显示已完成",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "star",
+        "label": "只看重点",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "issue",
+        "label": "只看关联了 issue 的",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "p1",
+        "label": "急",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p2",
+        "label": "普通",
+        "type": "switch",
+        "value": true
+       },
+       {
+        "name": "p3",
+        "label": "以后",
+        "type": "switch",
+        "value": true
+       }
+      ],
+      "actions": [
+       {
+        "call": "filter",
+        "label": "筛选",
+        "args": {
+         "part": "flt"
+        }
+       }
+      ],
+      "auto": true
+     },
+     {
+      "t": "section",
+      "title": "分区 (不选为全部)",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "area",
+        "fields": [
+         {
+          "name": "a0",
+          "label": "生活",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a1",
+          "label": "开发",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a2",
+          "label": "工作",
+          "type": "switch",
+          "value": false
+         },
+         {
+          "name": "a3",
+          "label": "学习",
+          "type": "switch",
+          "value": false
+         }
+        ],
+        "actions": [
+         {
+          "call": "filter",
+          "label": "筛选",
+          "args": {
+           "part": "area",
+           "a_0": "生活",
+           "a_1": "开发",
+           "a_2": "工作",
+           "a_3": "学习"
+          }
+         }
+        ],
+        "auto": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "empty",
+    "text": "还没有待办。点新建, 或在群里丢个想法。"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ }
+}

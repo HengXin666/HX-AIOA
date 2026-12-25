@@ -37,6 +37,7 @@ import com.hengxin.hxui.Icon
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.kit.LocalFlowOpen
 import com.hengxin.aioa.ui.SpacesState
+import com.hengxin.aioa.ui.pview.PluginViews
 import com.hengxin.hxui.Text as KitText
 
 private const val FOCUS_LIMIT = 5
@@ -47,7 +48,7 @@ private const val ALL = "全部"
  * "打开看板" 进全屏看板 (分区 / 截止 / 日期 / 仓库, 可新建)。
  */
 @Composable
-fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit) {
+fun TodoCompact(spaces: SpacesState, views: PluginViews, limit: Int, onJump: (String, Long) -> Unit) {
     val c = Aioa.colors
     val rows = spaces.allTodos() ?: return KitLoading(rows = 2)
     var area by rememberSaveable { mutableStateOf(ALL) }
@@ -69,7 +70,7 @@ fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit)
         if (!board) UndoBar(spaces, Modifier.padding(top = 8.dp))
     } }
     ui.Sheets()
-    if (board) TodoBoardScreen(spaces, { board = false }, onJump)
+    if (board) TodoBoardScreen(spaces, views, { board = false }, onJump)
 }
 
 const val POINT_TODO_FLOW_OPEN = "ui.todo.flow.open"
@@ -89,7 +90,7 @@ fun todoFlowOpen(id: String, byKey: Map<String, TodoRow>, open: (TodoRow) -> Uni
  * 点行打开现有的待办详情。已完成照旧由主人自己在看板里勾掉清除。
  */
 @Composable
-fun TodoFlowHost(spaces: SpacesState, onJump: (String, Long) -> Unit, content: @Composable () -> Unit) {
+fun TodoFlowHost(spaces: SpacesState, views: PluginViews, onJump: (String, Long) -> Unit, content: @Composable () -> Unit) {
     val rows = spaces.allTodos().orEmpty()
     var board by rememberSaveable { mutableStateOf(false) }
     val ui = rememberTodoUi(spaces, rows, onJump)
@@ -104,12 +105,12 @@ fun TodoFlowHost(spaces: SpacesState, onJump: (String, Long) -> Unit, content: @
         }
     }
     ui.Sheets()
-    if (board) TodoBoardScreen(spaces, { board = false }, onJump)
+    if (board) TodoBoardScreen(spaces, views, { board = false }, onJump)
 }
 
 /** 总览 "日常" 页的重点待办: 星标, P1, 24 小时内到期与已逾期; 没有就不占位置。 */
 @Composable
-fun TodoFocus(spaces: SpacesState, onJump: (String, Long) -> Unit) {
+fun TodoFocus(spaces: SpacesState, views: PluginViews, onJump: (String, Long) -> Unit) {
     val rows = spaces.allTodos() ?: return
     val now = rememberNow()
     val focus = remember(rows, now) { focusNodes(rows, now) }
@@ -122,18 +123,18 @@ fun TodoFocus(spaces: SpacesState, onJump: (String, Long) -> Unit) {
         if (!board) UndoBar(spaces, Modifier.padding(top = 8.dp))
     } }
     ui.Sheets()
-    if (board) TodoBoardScreen(spaces, { board = false }, onJump)
+    if (board) TodoBoardScreen(spaces, views, { board = false }, onJump)
 }
 
-/** 全屏看板: 本账号全部群的待办, 返回键关闭。 */
+/** 全屏看板: 本账号全部群的待办 (待办插件的看板, #1309), 返回键关闭。 */
 @Composable
-fun TodoBoardScreen(spaces: SpacesState, close: () -> Unit, onJump: (String, Long) -> Unit) {
+fun TodoBoardScreen(spaces: SpacesState, views: PluginViews, close: () -> Unit, onJump: (String, Long) -> Unit) {
     val c = Aioa.colors
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(c.page).statusBarsPadding()) {
             // 页头与其它子页同一套 (PageBar: 48 返回, 17 半粗标题左对齐)
             com.hengxin.hxui.PageBar("全部待办", close)
-            TodoBoard(spaces, null, { ch, seq -> close(); onJump(ch, seq) }, Modifier.fillMaxSize())
+            TodoBoardSlot(spaces, views, null, { ch, seq -> close(); onJump(ch, seq) }, Modifier.fillMaxSize())
         }
     }
 }
@@ -151,8 +152,8 @@ class TodoUi(
     val open: (TodoRow) -> Unit = { picked = it }
     val tick: (TodoRow) -> Unit = { spaces.setTodo(it.channel, it, !it.finished) }
 
-    fun create(area: String?) {
-        editing = TodoRow(newTodoId(), "", null, TodoRow.STATE_OPEN, 2, null, 0, channel = homeGroup(rows), area = area)
+    fun create(area: String?, channel: String? = null) {
+        editing = TodoRow(newTodoId(), "", null, TodoRow.STATE_OPEN, 2, null, 0, channel = channel ?: homeGroup(rows), area = area)
     }
 
     @Composable
@@ -173,7 +174,7 @@ class TodoUi(
 
 // 打开的详情与编辑放在组合里, 行变了 (同步回来) 用最新的那份找, 详情跟着刷新
 @Composable
-private fun rememberTodoUi(spaces: SpacesState, rows: List<TodoRow>, onJump: (String, Long) -> Unit): TodoUi {
+internal fun rememberTodoUi(spaces: SpacesState, rows: List<TodoRow>, onJump: (String, Long) -> Unit): TodoUi {
     val picked = remember { mutableStateOf<TodoRow?>(null) }
     val editing = remember { mutableStateOf<TodoRow?>(null) }
     return TodoUi(spaces, rows, onJump, picked, editing)

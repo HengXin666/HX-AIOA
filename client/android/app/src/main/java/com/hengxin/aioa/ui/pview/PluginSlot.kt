@@ -46,6 +46,8 @@ const val SLOT_OVERVIEW_CARD = "overview.card"
 const val SLOT_HOST_DETAIL = "host.detail"
 const val SLOT_REPO_DETAIL = "repo.detail"
 const val SLOT_RES_DETAIL = "res.detail"
+// 插件空间面板 (待办空间的整页看板经它取, #1309)
+const val SLOT_SPACE_PANEL = "space.panel"
 // 宿主原生页的插槽 (#1359, protocol HOST_PAGES): 资源子项, 插件空间整页, 插件空间页头动作
 const val SLOT_RES_NAV = "res.nav"
 const val SLOT_SPACE_PAGE = "space.page"

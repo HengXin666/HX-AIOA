@@ -346,7 +346,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         todoGroup && todo -> ({
             KeepState("chat:todo:$open") {
                 // 看 "全部待办" 时来源消息可能在别的群: 本群就地定位, 别的群进去再定位
-                com.hengxin.aioa.ui.todo.TodoBoard(model.spaces, open, { ch, seq -> todo = false; if (ch == open) g.jumpTo(seq) else g.openAt(ch, seq) }, Modifier.fillMaxSize())
+                com.hengxin.aioa.ui.todo.TodoBoardSlot(model.spaces, model.views, open, { ch, seq -> todo = false; if (ch == open) g.jumpTo(seq) else g.openAt(ch, seq) }, Modifier.fillMaxSize())
             }
         })
         else -> null

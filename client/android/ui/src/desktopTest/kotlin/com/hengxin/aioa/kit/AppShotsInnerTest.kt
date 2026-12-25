@@ -49,9 +49,10 @@ class AppShotsInnerTest {
     @Test fun agent页() = shot("21-agent-tasks") { AgentTasksShot() }
     @Test fun 云agent列表() = shot("22-cloud-board", CLOUD_BOARD_H) { CloudBoardShot() }
     @Test fun 云agent额度() = shot("23-cloud-quota") { CloudQuotaShot() }
-    @Test fun 待办看板() = shot("24-todo-board") { TodoBoardShot() }
-    // 派活看板 (#1062): 按派活方分组, 白泽那条已完成刚被勾选 (划掉, 1.2 秒后清除)
-    @Test fun 待办看板_派活方() = shot("24-todo-board-lead") { TodoLeadBoardShot() }
+    // 待办看板 (#1309): 待办插件出的插件界面, 画服务端单测出的样例 (protocol/fixtures/plugin-view/todo-board.json); 分区, 派活方, 按状态 (kanban)
+    @Test fun 待办看板() = shot("24-todo-board") { TodoBoardShot("area") }
+    @Test fun 待办看板_派活方() = shot("24-todo-board-lead") { TodoBoardShot("lead") }
+    @Test fun 待办看板_按状态() = shot("24-todo-board-state") { TodoBoardShot("state") }
     @Test fun 邮件列表() = shot("25-mail-list") { MailListShot() }
     @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
     // 群信息整页 (#506): 群主与普通成员各一张, 拉长到看得见页底

@@ -46,14 +46,4 @@ class TodoNextTest {
             assertEquals(want, afterError(ITEMS, c.getString("id"), c.getJSONArray("after").strings()), c.toString())
         }
     }
-
-    @Test
-    fun 跨群各算各的() {
-        // 两个群里同 id 的待办互不影响: 群 g 的 c 等 a, 群 y 里没有 a 所以 c 能做
-        val board = TodoNextBoard.of(ITEMS + ITEMS.filter { it.id == "c" }.map { it.copy(channel = "y") })
-        assertEquals(listOf("y"), board.next.filter { it.id == "c" }.map { it.channel })
-        assertEquals(listOf("g"), board.blocked.filter { it.id == "c" }.map { it.channel })
-        assertEquals(listOf("待办 a"), board.waitingTitles(ITEMS.first { it.id == "c" }))
-        assertEquals(ITEMS.count { it.finished }, board.done)
-    }
 }

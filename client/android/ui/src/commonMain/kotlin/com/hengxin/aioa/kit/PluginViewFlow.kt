@@ -23,7 +23,7 @@ fun FlowPageHead(title: String, actions: @Composable androidx.compose.foundation
     }
 }
 
-/** 依赖流点行 (#1160): 宿主接管时返回 true (待办页打开自己的详情, 切点 ui.todo.flow.open); 不接管才回到插件的 open 动作。 */
+/** 依赖流点行与看板点卡 (#1160, #1309): 宿主接管时返回 true (待办页打开自己的详情, 切点 ui.todo.flow.open); 不接管才回到插件的 open 动作。 */
 val LocalFlowOpen = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Boolean)?> { null }
 
 @Composable

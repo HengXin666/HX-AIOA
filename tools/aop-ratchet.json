@@ -650,7 +650,10 @@
     "protocol/src/v1/github-direct.ts": "写死: GitHub 只读数据先直连 hxoad 后读快照, 与总览 direct-source 同一条直连路线, 契约 docs/api/github-direct.md 定路线, 切点运行时 P1 落地时与总览一起迁 (#1354)",
     "server/src/github/trend-store.ts": "写死: 走势云端存储换成 KV 分块快照, 只改存哪里, 回应形状不变, 无用户可改变的行为 (#1354)",
     "server/src/plugins/todo-ext-view.ts": "写死: 待办插件自己的 views (外部接入: 新建, 复制, 吊销接入密钥), 发密钥走 ext.ts 与接口同一份; 挂 plugin.detail 插槽, 可被别的插件 views 替换 (#1362)",
-    "server/src/plugins/todo-shared-view.ts": "写死: 待办插件自己的 views (共享给我的分区, 勾完成), 读写前按 ctx.access 判, 写入走原有 syncTodos; 挂 space.panel, 可被别的插件 views 替换 (#1362)"
+    "server/src/plugins/todo-shared-view.ts": "写死: 待办插件自己的 views (共享给我的分区, 勾完成), 读写前按 ctx.access 判, 写入走原有 syncTodos; 挂 space.panel, 可被别的插件 views 替换 (#1362)",
+    "protocol/src/v1/todo-board-model.ts": "写死: 待办看板的看法, 筛选与父子树的纯函数, 原来两端各写一份, 改语义走协议 (#1309)",
+    "protocol/src/v1/todo-board-view.ts": "写死: 待办看板拼成插件界面的纯函数 (服务端与 Web 截图 mock 同一份), 只出通用节点; 整页可被别的插件 views 替换 (#1309)",
+    "server/src/plugins/todo-board-view.ts": "写死: 待办插件自己的 views (看板: 切看法, 筛选, 勾选, 移列, 清除), 视图状态存插件 DO, 写入走原有 syncTodos; 挂 app.page / space.panel, 可被别的插件 views 替换 (#1309)"
   },
   "raise": {
     "路由常量": {

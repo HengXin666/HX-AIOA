@@ -35,7 +35,7 @@
 | 总览 日常 | `OverviewPage.kt` `OverviewV2.kt` `OverviewPulse.kt` | `PageColumn` VS | 外壳 | 16 / 12; 卡内 2~14 杂 | `Panel` 20, 横滑 Agent 卡宽 158 | 无 | L1 |
 | 总览 服务器 | `Boards.kt` | `PageColumn` VS | 外壳 | 16 / 12, 卡内 10 | `Card` 16 + 字面量 10 | 无 | L1 |
 | 插件空间 | `SpacesSection.kt` + kit `SpaceBoard.kt` | `PageColumn` VS + `AdaptiveGrid` | 外壳 | 16 / 12, 芯片 6 | `Card` | 无 | L1 |
-| 待办空间 | `todo/TodoBoard.kt` | Column + LC | 外壳 | 14 / 8, 组头 12x10 | 卡 14, 切换 10/8, 胶囊 50% | FAB 52 圆角 16, 列表底留 88 | L2 |
+| 待办空间 | `todo/TodoBoardSlot.kt` (插件界面, #1309) | Column + LC | 外壳 | 14 / 8, 组头 12x10 | 卡 14, 切换 10/8, 胶囊 50% | FAB 52 圆角 16, 列表底留 88 | L2 |
 | 云 Agent 空间 | `cloudagent/CloudAgentBoard.kt` `CaAccountList.kt` | VS | 外壳 | 左右 16 上下 8 / 10 | 8 / 10 / 14 | 无 | L2 |
 | 网盘 | `drive/DrivePage.kt` `DriveParts.kt` | Column + LC / LG | 私有面包屑栏 (12 / 4) | 12 / 6~10 | 6 / 10 / 14 / 16; M3 `OutlinedTextField` | 无 | L6 |
 | 网盘 回收站 / 分享 / 传输 | `drive/DriveSubPages.kt` `DriveTransferPage.kt` | LC 内边距 12 | 私有 | 12 / 2~8 | - | 无 | L2 |

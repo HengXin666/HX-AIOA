@@ -70,23 +70,6 @@ class TodoTreeTest {
     }
 
     @Test
-    fun 状态列_子项在自己的列里当根_标出上级() {
-        val cols = stateColumns(all.filter { !it.finished }, all)
-        assertEquals(listOf(TodoRow.STATE_OPEN, TodoRow.STATE_DOING, TodoRow.STATE_HOLD), cols.map { it.state })
-        val open = cols[0]
-        val p = open.nodes.first { it.row.id == "p" }
-        assertEquals(listOf("d"), p.kids.map { it.row.id })
-        assertEquals(2 to 5, p.done to p.total)
-        val b = cols[1].nodes.single()
-        assertEquals("b" to "p", b.row.id to b.above?.id)
-        assertTrue(cols[2].nodes.isEmpty())
-        // 放出已完成时才有已完成列, 已放弃也算在里面
-        val withDone = stateColumns(all + row("z", state = TodoRow.STATE_DROPPED), all)
-        assertEquals(TodoRow.STATE_DONE, withDone.last().state)
-        assertEquals(setOf("a", "c", "z"), withDone.last().nodes.map { it.row.id }.toSet())
-    }
-
-    @Test
     fun 重点待办_平铺但带进度和上级() {
         val rows = all.map { if (it.id == "b") it.copy(star = true) else if (it.id == "p") it.copy(prio = 1) else it }
         val focus = focusNodes(rows)
