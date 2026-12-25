@@ -5,6 +5,8 @@ import { type Obj, num, obj } from "./map";
 
 const KEEP_MS = 30 * 24 * 3600_000;
 type Row = { body: string };
+// 部分索引的条件, 查询要原样同一条件才能用上它
+const PUSH_ONLY = "json_extract(body, '$.kind') = 'push'";
 
 const tsOf = (raw: unknown) => Date.parse(s(raw)) || 0;
 
@@ -99,6 +101,8 @@ export class ActivityStore {
   ) {
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_activity")} (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
     sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_activity_ts")} ON ${this.tb("gh_activity")} (ts)`);
+    // 只含推送的部分索引 (#1574): 热力图只要推送, 按 ts 扫会把窗口内全部动态读一遍
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_activity_push")} ON ${this.tb("gh_activity")} (ts) WHERE ${PUSH_ONLY}`);
   }
 
   /**
@@ -149,7 +153,7 @@ export class ActivityStore {
 
   /** since 之后的推送 (热力图用), 不截条数。 */
   pushes(since: number): GithubActivityItem[] {
-    return this.sql.exec<Row>(`SELECT body FROM ${this.tb("gh_activity")} WHERE ts >= ? AND json_extract(body, '$.kind') = 'push'`, since).toArray().map((r) => JSON.parse(r.body) as GithubActivityItem);
+    return this.sql.exec<Row>(`SELECT body FROM ${this.tb("gh_activity")} INDEXED BY ${this.tb("gh_activity_push")} WHERE ts >= ? AND ${PUSH_ONLY}`, since).toArray().map((r) => JSON.parse(r.body) as GithubActivityItem);
   }
 
   range(since: number, until: number): GithubActivityItem[] {
