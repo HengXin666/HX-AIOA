@@ -40,6 +40,7 @@ class LinkService : Service(), LinkSocket.Listener {
     private lateinit var host: LinkHost
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
+    private val acks = AckBatch(ACK_WINDOW_MS, { ms, f -> handler.postDelayed(f, ms) }) { socket.send(Frames.ack(it)) }
 
     // 补拉 (seq <= welcome.head) 的事件: 断线期间错过的照常提醒, 首次同步 / resync / 太旧的只入库 (#149)
     private var replayHead = 0L
@@ -156,7 +157,7 @@ class LinkService : Service(), LinkSocket.Listener {
             }
             is ServerFrame.SenseSync -> Thread { Sense.sync(this) }.start()
             is ServerFrame.Sent -> replySent(frame.cid)
-            is ServerFrame.Msg -> if (store(frame) && !AioaApp.uiForeground(application) && !quiet(frame)) notifier.message(frame)
+            is ServerFrame.Msg -> if (store(frame, ring = true) && !AioaApp.uiForeground(application) && !quiet(frame)) notifier.message(frame)
             is ServerFrame.Ev -> if (frame.ev.kind != Constants.KIND_METRIC) onEvent(frame.ev)
             is ServerFrame.Task -> notifier.task(frame.task)
             // 表情反应 (#999): 只改库里那条, 不响铃
@@ -173,10 +174,10 @@ class LinkService : Service(), LinkSocket.Listener {
         // 撤回 / 删除: 本地删掉原消息, 撤掉还挂着的通知
         if (ev.deleted != null) {
             db.insert(msg)
-            socket.send(Frames.ack(msg.seq))
+            acks.ack(msg.seq)
             return notifier.retract(ev, msg)
         }
-        if (!store(msg)) return
+        if (!store(msg, ringing(ev))) return
         // 补拉到的定时提醒 (#223) 不受补拉提醒上限管, 照样排本机闹钟
         // 超限的也交给通知层, 只更新或结束已有那条, 不然断线期间错过的结束态让常驻卡永远挂着 (#1208)
         // 原地落定的回合卡 (#1463) 按 max(seq, rev) 比, 落定那一下不算补拉
@@ -192,10 +193,13 @@ class LinkService : Service(), LinkSocket.Listener {
         return !NotifyRulesStore.get(this).notifies(msg.group, ev?.by, msg.sid, msg.mentions, chat, ev?.priority, ev?.remind != null)
     }
 
+    // 服务端只对会响的 (路由 push / alert) 等 ack 再决定走不走厂商推送, 其余不用确认 (#1592)
+    private fun ringing(ev: Envelope): Boolean = ev.route != null && ev.route !in Constants.QUIET_ROUTES
+
     // 入库并确认; 返回是否是别处发来的新消息
-    private fun store(msg: ServerFrame.Msg): Boolean {
+    private fun store(msg: ServerFrame.Msg, ring: Boolean): Boolean {
         val fresh = db.insert(msg)
-        socket.send(Frames.ack(msg.seq))
+        if (ring) acks.ack(msg.seq)
         return fresh && !msg.mine
     }
 
