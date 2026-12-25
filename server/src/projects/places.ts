@@ -27,7 +27,7 @@ export class PlaceStore {
     return this.rows.all;
   }
 
-  private wrote(n: number): boolean {
+  protected wrote(n: number): boolean {
     if (n) placeChanged(this.sql);
     return n > 0;
   }
