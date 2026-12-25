@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, settleRow, type RevPage, tailAt, tailBefore } from "./store-rev";
+import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, settleRow, type RevPage, tailAt, tailBefore, tailSince } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
@@ -339,12 +339,13 @@ export class EventStore {
     return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe >= ? AND dedupe < ? ORDER BY seq`, prefix, `${prefix}\uffff`).toArray().map(parse));
   }
 
+  // 全部群 seq 之后的 (全局流 scan, ?since 补拉, 重连补发): 尾巴盖住游标之后的全部行就从尾巴答, 原地落定从内存挑 (#1587), 都不读库
   since(seq: number, limit: number, kind?: Kind): Envelope[] {
-    const rows = kind
-      ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND kind = ?${kindOnly(kind)} ORDER BY seq LIMIT ?`, seq, kind, limit)
-      : this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit);
-    const b = kind ? this.revSince(seq, limit, " AND kind = ?", kind) : this.revSince(seq, limit);
-    return this.over(mergeCursor(rows.toArray().map(parse), b, limit));
+    const rows =
+      tailSince(this.tail, seq, limit, kind) ??
+      (kind ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND kind = ?${kindOnly(kind)} ORDER BY seq LIMIT ?`, seq, kind, limit) : this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit)).toArray().map(parse);
+    const b = this.revs.rows(this.sql, seq, limit, null, false, (s) => this.bySeq(s), kind) ?? (kind ? this.revSince(seq, limit, " AND kind = ?", kind) : this.revSince(seq, limit));
+    return this.over(mergeCursor(rows, b, limit));
   }
 
   // 几个群 seq 之后的, 按 seq 升序最多 limit 条: 逐群走 (grp, seq) 再合并 (#1043), 一条 IN 查询会按主键扫全库增量或整群排序
