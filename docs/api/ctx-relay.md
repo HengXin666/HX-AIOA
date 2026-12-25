@@ -39,6 +39,8 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 - 有 Notes 的搜索命中时, 副本经 relay WS 上行 `{"t":"ctx_relay_read","what":"search","q","rooms"}`, CF 按此刻的任务群给每个任务群记一行跨群读 (同直接搜索的执行记录; 只认令牌读得到的群, 最多 50 个); 上行不了当 miss (`miss_down`) 去 CF。
 - 命中原样给回 Hub 回应的 `X-Ctx-Cursor` `X-Ctx-Gap` `X-Ctx-Room` 与上面三个头。
 
+单个议题, 议题列表与群尾巴有任务群时 (#1557): 回应加 `X-Ctx-Read-Until` (最早一个任务群到期的毫秒) 与 `X-Ctx-Read-Notes` (读的群不是任务群时给它, encodeURIComponent); 单个议题照给 `X-Ctx-Room`。副本照存, 到期作废; 命中带 Notes 的缓存经 relay WS 上行 `{"t":"ctx_relay_read","what":"topic"|"messages","q":"","rooms":[群]}`, CF 照记 "读议题" / "读消息", 上行不了当 miss。CF 只在这把令牌的任务群真变了 (和上次推的比) 时推 `ctx_relay_dirty tasks`, 副本作废议题页, 议题列表, 群尾巴与搜索。
+
 回落原因 (#21337): CLI 读副本答不了改走 CF 时带 `X-Aioa-Relay-Fallback: <原因>` (副本回的 code, 如 relay_stale relay_cut relay_filter relay_down; 或 timeout unreachable backoff relay_not_found); 副本自己去 Hub 取数带 `miss_new | miss_dirty | miss_expired | miss_scoped | miss_down`, User-Agent `hxoad-relay/<版本>`。CF 把它记进入口计量, `hxaioa ctx cf --entry <关键词>` 里是 `· 回落 <原因>` 与 `· 副本`。`ctx await` (不要操作状态帧的 `streamWait`) 有副本时先长轮询副本, 副本答不了改开 CF 的 WS, 不变成 CF 长轮询。
 
 副本答不了时回落: 404 (这台没有副本接口, CLI 6 小时不再试), 409 (游标早于副本起点, 或 listen 带了 `max_chars`, 或流带过滤而 `matchCore` 不为真 `relay_cut`, 过滤参数副本判不了 `relay_filter`), 503 (上游 4 秒内连不上或断了), 401 (上游说令牌失效, 原样)。CLI 遇到 404/409/503/超时/连不上当次改走 CF 现有接口, 行为不变; 写操作一律走 CF。
