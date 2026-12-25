@@ -64,6 +64,13 @@ export class BridgeOpen {
     return this.open?.get(k) ?? this.settled.get(k);
   }
 
+  /** 这把令牌在内存里的行 (开着的与落定的, bridge-last 冷唤醒拿边缘那份当底时并上, #1603); 内存没盖住 since 之后的落定返回 null。 */
+  ofGid(gid: string, since: number, now = Date.now()): Bridge[] | null {
+    const open = this.load(now);
+    if (since < this.from) return null;
+    return [...open.values(), ...this.settled.values()].filter((r) => r.gid === gid);
+  }
+
   /** 开着的行 (排队, 等回调, 盯梢中), 按 at, seq 排。 */
   opens(now = Date.now()): Bridge[] {
     return [...this.load(now).values()].sort(byAtSeq);

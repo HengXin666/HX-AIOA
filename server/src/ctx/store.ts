@@ -1,6 +1,6 @@
 import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, TOKEN_AGENT_KINDS, tokenKindOf, CTX_TOKEN_PREFIX, withRootPerms, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
-import { BridgeLast } from "./bridge-last";
+import { BridgeLast, bridgeLastEdge } from "./bridge-last";
 import { BridgeMem } from "./bridge-mem";
 import { BridgeOpen, writeBridge } from "./bridge-open";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
@@ -54,9 +54,10 @@ const freeze = <T>(v: T): T => {
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
   private mem: Grants | null = null;
-  private lb?: BridgeLast;
   private readonly bm = new BridgeMem(); // 转发行的 live 与盯梢 done 只在内存 (#1350)
   private readonly bo: BridgeOpen; // 开着的与刚落定的转发行常驻内存 (#21337), 写完交进来
+  private lb_?: BridgeLast; // 各令牌最近一回合 (#1303), 冷唤醒从边缘那份接上 (#1603)
+  get lb(): BridgeLast { return (this.lb_ ??= new BridgeLast(this.sql, (gid, since, now) => this.bo.ofGid(gid, since, now))); }
 
   constructor(readonly sql: SqlStorage) {
     this.bo = new BridgeOpen(sql);
@@ -79,7 +80,7 @@ export class CtxStore {
   // 写过转发行, 落库后的整行交给内存表 (开着的 #21337, 各令牌最近一回合 #1535); opens 读内存里开着的, 按 at, seq 排, 盖上瞬时字段
   private wrote(cur: SqlStorageCursor<Bridge>): void {
     const rows = cur.toArray();
-    this.bo.put(rows), this.lb?.put(rows);
+    this.bo.put(rows), this.lb.put(rows);
     if (this.onTasks) for (const gid of new Set(rows.map((r) => r.gid))) this.onTasks(gid);
   }
   private opens(gid?: string): Bridge[] { return this.bm.all(this.bo.opens().filter((r) => gid === undefined || r.gid === gid)); }
@@ -150,7 +151,8 @@ export class CtxStore {
   }
 
   /** 这些令牌各自最近一回合 (#998 片5, #1199): 记住过的不再读表 (#1303, 见 bridge-last.ts)。 */
-  bridgeLatestMany(gids: readonly string[]): Map<string, Bridge> { return new Map([...(this.lb ??= new BridgeLast(this.sql)).many(gids)].map(([g, b]) => [g, this.bm.over(b)])); }
+  warmLast = (instance: string): Promise<void> => this.lb.warm(bridgeLastEdge(instance)); // 冷唤醒装回各令牌最近一回合的底 (#1603), Hub 构造里等它
+  bridgeLatestMany(gids: readonly string[]): Map<string, Bridge> { return new Map([...this.lb.many(gids)].map(([g, b]) => [g, this.bm.over(b)])); }
 
   bridgeOf(gid: string, seq: number): Bridge | null {
     return this.bm.over(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", gid, seq).toArray()[0] ?? null);
@@ -378,7 +380,7 @@ export class CtxStore {
 
   /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
-    this.lb?.stale(), this.bo.reset();
+    this.lb.stale(), this.bo.reset();
     const expired = this.expired(now).map((g) => g.id);
     // 过期的从内存里的令牌表 (快照) 挑出来按主键删, 不整表扫 json 过期时间
     let n = 0;
