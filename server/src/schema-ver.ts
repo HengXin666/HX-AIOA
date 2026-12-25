@@ -4,9 +4,11 @@
 // 不用人工改版本号: 新代码多出的判列语句第一次照常查库再补进来。
 // 稳定结果 (#1401): 一次性标记与只由本 DO 写的小表, 读法写成 stable(), 结果同样记在这一行; 表 t 被本 DO 增删改就作废 t 的这类记录。
 // 触发器写的表不能这样读 (触发器里的写这里看不见)。
-// 存在性 (#1448): CREATE ... IF NOT EXISTS 与 DROP ... IF EXISTS 执行过一次就记下, 同一条语句以后不进库; 真删改该表或索引, 换部署时作废。
+// 存在性 (#1448): CREATE ... IF NOT EXISTS 与 DROP ... IF EXISTS 执行过一次就记下, 同一条语句以后不进库; 本 DO 真删改该表或索引时作废。
+// 换部署不作废存在性 (#1473): 记录按语句原文, 新代码新增或改了的语句自然没记过, 照常进库; 每次部署整批重跑一遍 (每个 DO 一百多条) 正是线上
+// 每小时十几次的来源。不经缓存删掉的索引 (手工改库) 缓存不知道: DELETE FROM schema_ver 后下次唤醒整批重跑一次。
 
-// d: 稳定结果 (增删改就作废); x: 建删语句的存在性 (i 是索引名, g 是已删); 都没有的是判列结果 (只有 DDL 作废)
+// d: 稳定结果 (增删改, 换部署就作废); x: 建删语句的存在性 (i 是索引名, g 是已删; 只有本 DO 的 DDL 作废); 都没有的是判列结果 (只有 DDL 作废)
 type Hit = { t: string; rows: Record<string, unknown>[]; d?: 1; x?: 1; i?: string; g?: 1 };
 type Snap = Record<string, Hit>;
 
@@ -67,7 +69,7 @@ export class SchemaVer {
       // 坏了就当没有, 重新查
     }
     if (snap[EPOCH]?.rows[0]?.v !== this.epoch) {
-      for (const [q, h] of Object.entries(snap)) if (h.d || h.x) delete snap[q];
+      for (const [q, h] of Object.entries(snap)) if (h.d) delete snap[q];
       snap[EPOCH] = { t: "", rows: [{ v: this.epoch }] };
       this.snap = snap;
       this.fill();

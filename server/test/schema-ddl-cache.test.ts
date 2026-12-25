@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { schemaVer } from "../src/schema-ver";
+import { schemaVer, stable } from "../src/schema-ver";
 import { memSql } from "./sql";
 
 // #1448 SchemaVer 的建删存在性记录: 什么时候跳过, 什么时候作废重跑
@@ -72,19 +72,42 @@ test("已删的表又被建出来: 再跑 DROP IF EXISTS 要真删", async () =>
   assert.ok(!l.names("table").includes("old"));
 });
 
-test("换部署整批重跑一次; 事务回滚丢掉没落库的记录", async () => {
+test("换部署不重跑记过的建删语句 (#1473); 新部署新增的语句照常进库一次", async () => {
   const l = lab();
-  l.wake().exec(T);
+  const w1 = l.wake();
+  for (const q of [T, I, GONE]) w1.exec(q);
   await tick();
   l.deploy("v2");
   l.ran.length = 0;
   const s = l.wake();
-  s.exec(T);
-  assert.deepEqual(l.ran, [T]);
+  for (const q of [T, I, GONE]) s.exec(q);
+  assert.deepEqual(l.ran, [], "换部署后第一次唤醒 0 条");
+  const NEW = "CREATE UNIQUE INDEX IF NOT EXISTS t_a2 ON t (a)";
+  s.exec(NEW);
+  assert.deepEqual(l.ran, [NEW]);
   await tick();
   l.ran.length = 0;
-  l.wake().exec(T);
+  l.wake().exec(NEW);
   assert.deepEqual(l.ran, []);
+  assert.deepEqual(l.names("index"), ["t_a", "t_a2"]);
+});
+
+test("换部署照样作废稳定结果, 存在性留着", async () => {
+  const l = lab();
+  const w = l.wake();
+  w.exec(T);
+  stable(w, "t", "SELECT a FROM t");
+  await tick();
+  const kinds = () => Object.values(JSON.parse(l.sql.exec<{ v: string }>("SELECT v FROM schema_ver WHERE k = 'pragma'").toArray()[0]!.v) as Record<string, { x?: 1; d?: 1 }>);
+  assert.ok(kinds().some((h) => h.d) && kinds().some((h) => h.x));
+  l.deploy("v2");
+  l.ran.length = 0;
+  const s = l.wake();
+  s.exec(T);
+  stable(s, "t", "SELECT a FROM t");
+  await tick();
+  assert.deepEqual(l.ran, [], "建表不再进库");
+  assert.ok(kinds().some((h) => h.x), "存在性还在");
 });
 
 test("多条语句的字符串照常执行, 不记", async () => {
