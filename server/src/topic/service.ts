@@ -108,6 +108,7 @@ export async function createTopic(core: Core, room: string, req: TopicCreate, wh
   if (!root.seq) throw new ApiFail(409, CODE_CONFLICT, ERR_DROPPED);
   const t: Topic = { ...draft, id: root.seq };
   core.chats.topics.put(t);
+  core.ctx?.stream?.dirty("topics", { room });
   await postCard(core, t, root.id);
   return { topic: fresh(core, t) };
 }
@@ -127,6 +128,7 @@ export function topicPage(core: Core, t: Topic, before: number, limit: number, m
 async function save(core: Core, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }): Promise<TopicSaved> {
   if (!r.edits.length) return { topic: fresh(core, r.topic), edits: [] };
   core.chats.topics.put(r.topic);
+  core.ctx?.stream?.dirty("topics", { room: r.topic.room });
   const edits = core.chats.topics.addEdits(r.edits);
   await postCard(core, r.topic);
   return { topic: fresh(core, r.topic), edits };

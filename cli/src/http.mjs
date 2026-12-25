@@ -1,5 +1,6 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
+import { relayable } from "./relay.mjs";
 
 export const VERSION = "0.9.46";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
@@ -65,6 +66,11 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
   if (!cfg.server || !cfg.key) throw new ApiError(0, "还没登录: 先运行 hxaioa login <服务地址> <密钥>");
   const extra = { ...skillHeader(cfg), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   const init = { method, headers: headers(cfg.key, extra) };
+  // 监听与巡检读先读 VPS 副本 (#1409), 答不了 (null) 当次照旧走 CF
+  if (cfg.relay && relayable(method, path)) {
+    const res = await cfg.relay.get(path, init.headers, timeoutMs);
+    if (res) return raw && res.ok ? res : parsed(res);
+  }
   if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
   for (let i = 0; ; i++) {
     let res;
@@ -82,16 +88,20 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
     checkGuide(cfg, res, path);
     want = res.headers.get(HEADER_SKILL_WANT) || want;
     if (raw && res.ok) return res;
-    const text = await res.text();
-    let data;
-    try {
-      data = text ? JSON.parse(text) : {};
-    } catch {
-      data = { error: text.slice(0, 300) };
-    }
-    if (!res.ok) throw new ApiError(res.status, `${res.status} ${data.error ?? res.statusText}`, data);
-    return data;
+    return parsed(res);
   }
+}
+
+async function parsed(res) {
+  const text = await res.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { error: text.slice(0, 300) };
+  }
+  if (!res.ok) throw new ApiError(res.status, `${res.status} ${data.error ?? res.statusText}`, data);
+  return data;
 }
 
 /** 拉 GitHub 上的文件 (raw, Releases, 接口): 不带密钥, 失败重试一次; 返回原始字节。 */

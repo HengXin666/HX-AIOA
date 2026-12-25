@@ -164,6 +164,8 @@ export class Hub extends DurableObject<Env> {
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), pipeline, metrics);
     this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct()), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
+    // hxoad 读副本 (#1409): 已有消息变了 (改, 表情, 投票, 钉) 也让副本丢掉那个群的尾巴
+    sockets.onTouched = (room) => this.core.ctx.stream.dirty("room", { room });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
     void ctx.blockConcurrencyWhile(() => runMigrations(sql, MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct())).then(() => this.core.prompts.load()));
   }

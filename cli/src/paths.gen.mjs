@@ -150,6 +150,7 @@ export const PATH_CTX_PLUGIN_ACTIONS = "/api/v1/ctx/plugin-actions";
 export const PATH_CTX_POLLS = "/api/v1/ctx/polls";
 export const PATH_CTX_RECEIPT_STATS = "/api/v1/ctx/receipts/stats";
 export const PATH_CTX_REGISTER = "/api/v1/ctx/register";
+export const PATH_CTX_RELAY = "/api/v1/ctx/relay";
 export const PATH_CTX_ROOMS = "/api/v1/ctx/rooms";
 export const PATH_CTX_SEARCH = "/api/v1/ctx/search";
 export const PATH_CTX_SEND = "/api/v1/ctx/send";

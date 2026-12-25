@@ -659,7 +659,10 @@
     "server/src/plugins/todo-board-view.ts": "写死: 待办插件自己的 views (看板: 切看法, 筛选, 勾选, 移列, 清除), 视图状态存插件 DO, 写入走原有 syncTodos; 挂 app.page / space.panel, 可被别的插件 views 替换 (#1309)",
     "protocol/src/v1/todo-item-model.ts": "写死: 待办详情的位置, 截止写法与表单转写入的纯函数, 原来两端各写一份, 改语义走协议 (#1310)",
     "protocol/src/v1/todo-item-view.ts": "写死: 待办详情与编辑拼成插件界面的纯函数, 只出通用节点; 借看板的 app.page 挂载, 可被别的插件 views 替换 (#1310)",
-    "server/src/plugins/todo-item-view.ts": "写死: 待办插件自己的 views 动作 (改状态, 重点, 编辑保存, 加子项, 删除, 撤销上次完成), 共享按分区判权限, 写入走原有 syncTodos; 可被别的插件 views 替换 (#1310)"
+    "server/src/plugins/todo-item-view.ts": "写死: 待办插件自己的 views 动作 (改状态, 重点, 编辑保存, 加子项, 删除, 撤销上次完成), 共享按分区判权限, 写入走原有 syncTodos; 可被别的插件 views 替换 (#1310)",
+    "server/src/ctx/relay.ts": "ctx.relay.hosts",
+    "protocol/src/v1/ctx-relay.ts": "ctx.relay.hosts",
+    "cli/src/relay.mjs": "ctx.relay.hosts"
   },
   "raise": {
     "路由常量": {
@@ -702,6 +705,12 @@
       "server/src/rules/engine.ts": {
         "to": 4,
         "理由": "路由档位 hintRoute (quiet / room / loud, #1168 第 3 块) 收口 12 处调用方的固定路由字面量, 档位怎么落成路由只在 push.decide 的 core:rules 这一处 (盘点 H23)"
+      }
+    },
+    "renderCtxPacket": {
+      "server/src/ctx/listen.ts": {
+        "to": 2,
+        "理由": "relay 连接 (#1409) 的触发帧带服务端渲染好的全文, 同 /ctx/listen 文本回应同一个渲染, 副本按它答文本模式; 送不送仍过 agent.trigger.fire 与 ctx.stream.match"
       }
     }
   }

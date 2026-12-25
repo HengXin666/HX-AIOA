@@ -161,7 +161,7 @@ async function handOver(p, v, io, st, hit) {
 
 /** --follow (#1166): 一条 WS 收多次触发, 不再每条触发断开重连; 连不上才退回长轮询, 照样常驻。到 --timeout 退出 2。 */
 async function follow(p, v, io, st, deadline) {
-  if (!v.poll) {
+  if (!v.poll && !(await p.relay?.usable())) {
     const r = await viaWs(p, st, deadline, async (pk) => {
       gapSeen(st, pk.gap);
       await handOver(p, v, io, st, await wsHit(p, v, st, pk, io));
@@ -183,7 +183,8 @@ export async function listen(p, v, io) {
   const st = { cursor: p.cursor, gap: false };
   if (v.follow) return follow(p, v, io, st, deadline);
   let hit = null;
-  if (!v.poll) {
+  // 有 VPS 副本 (#1409) 就走同形长轮询读副本, 副本答不了的那次 call 自己回落 CF 长轮询
+  if (!v.poll && !(await p.relay?.usable())) {
     const r = await viaWs(p, st, deadline);
     if (r.timeout) return wsTimeout(p, v, st, io);
     if (r.packet) {
