@@ -73,7 +73,7 @@ test("#1199 批量取最近回合: 与逐个查同结果, 130 把也只一条语
   for (const g of gids.slice(0, 5)) assert.deepEqual(got2.has(g) ? { ...got2.get(g) } : null, one(g) ? { ...one(g) } : null, `退回 ${g}`);
 });
 
-test("#1303 最近回合记住: 再看不读表, 转发 / 落定 / 盯梢 / 动态 / 清理后按令牌重读, 别的令牌仍不读", () => {
+test("#1303 / #21649 最近回合记住: 再看不读表, 转发 / 落定 / 盯梢 / 动态按落库行就地更新也不读表, 结果与重读一致; 清理整表作废", () => {
   const sql = memSql();
   const gids = Array.from({ length: 130 }, (_, i) => `ctx_${i}`);
   let rows = 0;
@@ -89,26 +89,40 @@ test("#1303 最近回合记住: 再看不读表, 转发 / 落定 / 盯梢 / 动�
   rows = 0;
   assert.deepEqual(new Map([...store.bridgeLatestMany(gids)].map(([g, x]) => [g, { ...x }])), new Map([...first].map(([g, x]) => [g, { ...x }])), "再看结果不变");
   assert.equal(rows, 0, "再看不读表");
-  // 新转发: 这把重读, 拿到新的一回合; 别的令牌不读
+  // 新转发: 落库行就地换上 (#21649), 不读表; 更早的 seq 写进来不顶掉最近的
   const nb = b("ctx_2", 20, "forwarded", 2000);
   store.bridge(nb);
+  store.bridge(b("ctx_3", 5, "replied", 900));
   rows = 0;
   let got = store.bridgeLatestMany(gids);
   assert.equal(got.get("ctx_2")?.seq, 20);
-  assert.equal(rows, 1, "只重读这一把");
+  assert.equal(got.get("ctx_3")?.seq, 10, "旧回合重写不顶掉最近一回合");
+  assert.equal(rows, 0, "写过的令牌也不重读");
+  // 每步都与一份新 store (从库里读, 盖同一份内存瞬时字段) 给的一致
+  const fresh = () => {
+    const f = Object.assign(new CtxStore(sql), { bm: (store as unknown as { bm: BridgeMem }).bm });
+    return new Map([...f.bridgeLatestMany(gids)].map(([g, x]) => [g, { ...x }]));
+  };
+  const same = (why: string) => assert.deepEqual(new Map([...store.bridgeLatestMany(gids)].map(([g, x]) => [g, { ...x }])), fresh(), why);
+  same("转发后");
   // 动态, 落定, 网关说还在跑, 盯梢, 盯梢停: 每步都看到新状态
   store.bridgeDoing(nb, "正在读代码");
   assert.equal(store.bridgeLatestMany(["ctx_2"]).get("ctx_2")?.live, "正在读代码");
   store.bridgeDone(nb, "failed", "超时", 3000);
+  same("落定后");
   assert.equal(store.bridgeLatestMany(["ctx_2"]).get("ctx_2")?.state, "failed");
   store.bridgeAlive({ ...nb, turn: nb.mid }, 3500);
+  same("还在跑后");
   assert.equal(store.bridgeLatestMany(["ctx_2"]).get("ctx_2")?.state, "forwarded");
   store.bridgeDone(nb, "watching", "", 4000);
+  same("盯梢后");
   assert.equal(store.bridgeLatestMany(["ctx_2"]).get("ctx_2")?.state, "watching");
   store.bridgeSeen({ ...nb, turn: nb.mid }, 4500);
   assert.equal(store.bridgeLatestMany(["ctx_2"]).get("ctx_2")?.done, 4500);
   store.bridgeEnd({ ...nb, turn: nb.mid }, 5000);
+  same("盯梢停后");
   assert.equal(store.bridgeLatestMany(["ctx_2"]).get("ctx_2")?.state, "replied");
+  assert.equal(rows, 0, "动态 / 落定 / 盯梢全程不读表");
   // 清理 (一周前的删掉): 整表作废, 删掉的不再出现
   store.prune(1000 + 8 * 86_400_000);
   got = store.bridgeLatestMany(gids);
