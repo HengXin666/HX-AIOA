@@ -90,7 +90,35 @@ export function pluginUse(rows: SqlMeterRow[], quota = PLUGIN_WRITE_QUOTA): CfPl
 export function restored(s: Saved, from: "edge" | "store"): Saved {
   const r = s.restores ?? { edge: 0, store: 0, fresh: 0 };
   s.restores = { ...r, [from]: r[from] + 1 };
+  // 从库接时记下边缘缓存为什么没接上 (#1528): 两格都没有, 还是有但读不出
+  if (from === "store" && edgeMiss) s.restores[edgeMiss] = (s.restores[edgeMiss] ?? 0) + 1;
   return s;
+}
+
+let edgeMiss: "edgeNone" | "edgeBad" | "" = "";
+
+/**
+ * 边缘缓存两格轮流写 (#1528 续): 原来每次入口结束覆盖写同一个键, 那一次没落成 (回收中断) 或被逐出, 冷唤醒就整段退回库 (最多 20 分钟)。
+ * 现在每次写较旧那格, 读两格取新的: 一格丢了或坏了, 另一格还有上一份。两格都读不到时记下原因 (edgeNone / edgeBad), 由 restored 计进 restores。
+ */
+export function edgePair(e: MeterEdge): MeterEdge {
+  let next = 0;
+  const slot = (url: string, i: number) => (i ? `${url}~b` : url);
+  const one = (url: string) => e.get(url).then((s) => ({ s, bad: false }), () => ({ s: null, bad: true }));
+  return {
+    async get(url) {
+      const [a, b] = await Promise.all([one(slot(url, 0)), one(slot(url, 1))]);
+      const pick = newer([a.s, b.s].filter((x): x is Saved => !!x));
+      edgeMiss = pick ? "" : a.bad || b.bad ? "edgeBad" : "edgeNone";
+      next = pick && pick === a.s ? 1 : 0;
+      return pick;
+    },
+    put(url, s) {
+      const i = next;
+      next ^= 1;
+      return e.put(slot(url, i), s);
+    },
+  };
 }
 
 /** 丢段并进去: 跟上一段重叠就接上, 只留最近 GAPS_KEEP 段。 */
