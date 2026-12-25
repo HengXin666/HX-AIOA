@@ -87,6 +87,26 @@ export class WakeLab {
     });
   }
 
+  /** 同一次唤醒里以主人身份依次调几个真接口, 返回各自的状态码与回包。 */
+  async api(reqs: { method?: string; path: string; body?: unknown }[], hub = ""): Promise<{ status: number; body: unknown }[]> {
+    return this.with(async (mf) => {
+      const out: { status: number; body: unknown }[] = [];
+      for (const r of reqs) {
+        const sep = r.path.includes("?") ? "&" : "?";
+        const res = await mf.dispatchFetch(`http://lab${r.path}${sep}hub=${hub}`, { method: r.method ?? "GET", ...(r.body === undefined ? {} : { body: JSON.stringify(r.body) }) });
+        const text = await res.text();
+        let body: unknown = text;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          // 不是 JSON 就原样
+        }
+        out.push({ status: res.status, body });
+      }
+      return out;
+    });
+  }
+
   async seed(k: number, ev: number, mail: number, hub = ""): Promise<Record<string, string>> {
     return (await this.with((mf) => this.call(mf, "/seed", { k: `${k}`, ev: `${ev}`, mail: `${mail}`, grp: MAIL_CHANNEL, hub }))) as Record<string, string>;
   }

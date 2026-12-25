@@ -114,6 +114,8 @@ export default {
     const p = (k: string) => u.searchParams.get(k) ?? "";
     if (u.pathname === "/raw") return Response.json(await hub.raw(p("q")));
     if (u.pathname === "/mail") return Response.json(await hub.mailProbe(JSON.parse(p("input")) as MailInput));
+    // 主人身份过真接口 (#1460): /api/... 原样转给 Hub, 带母号凭证
+    if (u.pathname.startsWith("/api/")) return hub.fetch(new Request(`https://lab${u.pathname}${u.search}`, { method: req.method, headers: { Authorization: "Bearer wake-lab", "Content-Type": "application/json" }, body: req.method === "GET" ? undefined : await req.text() }));
     if (u.pathname === "/seed") return Response.json(await hub.seed(+p("k"), +p("ev"), +p("mail"), p("grp")));
     return Response.json(await hub.probe());
   },
