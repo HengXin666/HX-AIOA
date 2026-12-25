@@ -2,7 +2,7 @@ import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, TOK
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast } from "./bridge-last";
 import { BridgeMem } from "./bridge-mem";
-import { BridgeOpen } from "./bridge-open";
+import { BridgeOpen, writeBridge } from "./bridge-open";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, markCtx } from "./store-schema";
@@ -28,8 +28,6 @@ export type BridgeSession = { accountId: string; projectId: string };
 // turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
 // live: 盯梢最近取到的上游动态 (#712), 进工作状态
 export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
-// 整行 upsert 写的列 (主键之外), bridge() 按它比出变了的
-const BRIDGE_COLS = ["room", "gateway", "mid", "state", "reason", "at", "done"] as const;
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;
@@ -70,21 +68,12 @@ export class CtxStore {
     markCtx(this.sql, k, v);
   }
 
-  // 写转发行 (#1591): 内存里有这一行 (bridge-open, 与库一致) 时只 SET 变了的列, SQLite 只重写碰到的索引 (记 mid 4 → 2 行); 没有照旧整行 upsert, 落库结果相同
+  // 写转发行 (#1591): 内存里有这一行时只 SET 变了的列, 没有照旧整行 upsert (bridge-open.ts writeBridge); 一列没变不写库
   bridge(b: Bridge): void {
     this.bm.reset(b);
-    const cur = this.bo.row(b.gid, b.seq);
-    if (!cur) {
-      this.wrote(this.sql.exec<Bridge>(
-        "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = '' RETURNING *",
-        b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done,
-      ));
-      return;
-    }
-    const set: [string, string | number][] = BRIDGE_COLS.filter((k) => cur[k] !== b[k]).map((k) => [k, b[k]]);
-    for (const k of ["turn", "live"] as const) if (cur[k]) set.push([k, ""]);
-    if (!set.length) return this.onTasks?.(b.gid);
-    this.wrote(this.sql.exec<Bridge>(`UPDATE ctx_bridge SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE gid = ? AND seq = ? RETURNING *`, ...set.map(([, v]) => v), b.gid, b.seq));
+    const cur = writeBridge(this.sql, this.bo.row(b.gid, b.seq), b);
+    if (cur) this.wrote(cur);
+    else this.onTasks?.(b.gid);
   }
 
   // 写过转发行, 落库后的整行交给内存表 (开着的 #21337, 各令牌最近一回合 #1535); opens 读内存里开着的, 按 at, seq 排, 盖上瞬时字段
