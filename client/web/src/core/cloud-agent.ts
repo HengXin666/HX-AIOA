@@ -6,6 +6,10 @@ import {
   PATH_CLOUD_AGENT_ACCOUNT_PROJECT,
   PATH_CLOUD_AGENT_ACCOUNT_WATCH,
   PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
+  PATH_CLOUD_AGENT_ACCOUNT_QUOTAS,
+  QUERY_CLOUD_AGENT_ACCOUNT_IDS,
+  CLOUD_QUOTA_BATCH_CONCURRENCY,
+  type CloudAccountQuotas,
   PATH_CLOUD_AGENT_ACCOUNTS,
   PATH_CLOUD_AGENT_GROUP,
   PATH_CLOUD_AGENT_GROUPS,
@@ -191,6 +195,23 @@ export async function caAccountQuota(id: string, accountId: string): Promise<Clo
   const q = cloudQuotaOf(raw);
   if (!q) throw new Error(TXT_CA_QUOTA_BAD);
   return { ...q, accountId: q.accountId || accountId };
+}
+/**
+ * 一批账号的额度 (#1571): 一个请求, 服务端照单个接口逐个取; 时限按单个的时限乘以服务端要排几轮。
+ * 每个账号给读数或取不到的原因 (同单个接口会回的错); 整批超时或请求失败, 每个账号都记这个原因。
+ */
+export async function caAccountQuotas(id: string, accountIds: readonly string[]): Promise<Map<string, CloudAccountQuota | Error>> {
+  const ms = CA_QUOTA_TIMEOUT_MS * Math.ceil(accountIds.length / CLOUD_QUOTA_BATCH_CONCURRENCY);
+  const raw = await withTimeout((signal) => api<CloudAccountQuotas>(fill(PATH_CLOUD_AGENT_ACCOUNT_QUOTAS, id) + query({ [QUERY_CLOUD_AGENT_ACCOUNT_IDS]: accountIds.join(",") }), { signal }), ms, TXT_CA_QUOTA_TIMEOUT);
+  const out = new Map<string, CloudAccountQuota | Error>();
+  const items = Array.isArray(raw?.quotas) ? raw.quotas : [];
+  accountIds.forEach((accountId, i) => {
+    const it = items[i];
+    if (it && typeof it.failed === "string") return void out.set(accountId, new Error(it.failed));
+    const q = cloudQuotaOf(it);
+    out.set(accountId, q ? { ...q, accountId: q.accountId || accountId } : new Error(TXT_CA_QUOTA_BAD));
+  });
+  return out;
 }
 export const caProxy = async (id: string, accountId: string): Promise<CloudProxy> => proxyOf(await api<unknown>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY, id, accountId)));
 export const caRotateProxy = (id: string, accountId: string) => api<CloudProxyRotated>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, id, accountId), json("POST", {}));
