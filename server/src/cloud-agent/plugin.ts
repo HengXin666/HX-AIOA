@@ -1,4 +1,5 @@
 import { CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_LIMIT } from "@hx-aioa/protocol";
+import { PRUNE_BATCH } from "../constants";
 import type { Env } from "../env";
 import manifest from "./manifest.json";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
@@ -120,11 +121,17 @@ export class CloudAgentHub {
     for (const [u, ids] of by) await this.of(u).store.hydrate(ids, now - FOLLOW_MAX_MS - 60_000, CLOUD_AGENT_RUN_LIMIT).catch((e: unknown) => console.warn("读回近期发送失败:", e instanceof Error ? e.message : String(e)));
   }
 
-  /** 每天的清理: 删掉 Hub 表里一周前的发送记录 (全部账号一起; hxoad 按 ttl 自己过期), 返回删了几行。 */
+  /** 半小时一次的清理: 删掉 Hub 表里一周前的发送记录 (全部账号一起; hxoad 按 ttl 自己过期), 每轮最多 PRUNE_BATCH 行, 剩下的下一轮接着删 (#1470); 返回删了几行。 */
   prune(now = Date.now()): number {
     const cut = now - KEEP_MS;
     for (const s of this.accts.values()) s.store.trim(cut);
-    return this.of(this.owner).hub.prune(cut);
+    return this.of(this.owner).hub.prune(cut, PRUNE_BATCH);
+  }
+
+  /** 每 30 分钟: 先补迁 (每个账号最多一批), 再分批清理; 删了才回行数 (进日志)。 */
+  async halfHourly(now = Date.now()): Promise<number | undefined> {
+    await this.settle(now);
+    return this.prune(now) || undefined;
   }
 
   /** 半小时一次补迁回合派生态 (#1439): 每个账号取第一个接入探 hxoad, 在线就把 Hub 表存量搬过去, 不发送。 */
@@ -176,7 +183,7 @@ export const cloudAgentPlugin = defineServerPlugin({
   aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS, ...GATEWAY_ONLINE_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
   boot: (hub) => void hub.resume(),
-  cron: { daily: (hub) => hub.prune(), halfHourly: (hub) => hub.settle() },
+  cron: { halfHourly: (hub) => hub.halfHourly() },
   // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名
   // 盯梢闹钟是软定时 (#1367): 不写定时表, 回收后闹钟到点探一次, 按开着的回合推出到期任务
   timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], soft: [TIMER_BRIDGE], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },

@@ -1,4 +1,5 @@
 import { ensureColumns } from "../schema";
+import { pruneBatch } from "../sql-meter";
 
 /** 一次发送的回合派生态 (#1439): 发出的那条, 完成情况, 回复与归档; Hub 表与 hxoad 存的都是这一形状。 */
 export type RunRow = {
@@ -110,20 +111,21 @@ export class HubRuns {
     this.sql.exec(`UPDATE ${this.table} SET at = ? WHERE gateway = ? AND message_id = ? AND at != ?`, r.at, r.gateway, r.messageId, r.at);
   }
 
-  /** 这些接入 cut 以来的行 (存量迁移, #1439)。 */
-  since(gateways: string[], cut: number): RunRow[] {
+  /** 这些接入 cut 以来最早的至多 limit 行 (存量迁移, #1439; 分批 #1470)。 */
+  since(gateways: string[], cut: number, limit: number): RunRow[] {
     if (!gateways.length) return [];
-    return this.sql.exec<SqlRow>(`SELECT ${COLS} FROM ${this.table} INDEXED BY ${sentAtIndex(this.table)} WHERE gateway IN (${marks(gateways.length)}) AND at >= ?`, ...gateways, cut).toArray().map(toRow);
+    return this.sql.exec<SqlRow>(`SELECT ${COLS} FROM ${this.table} INDEXED BY ${sentAtIndex(this.table)} WHERE gateway IN (${marks(gateways.length)}) AND at >= ? ORDER BY at LIMIT ?`, ...gateways, cut, limit).toArray().map(toRow);
   }
 
-  /** 迁走后删掉同一批 (与 since 同条件; 迁移在落后端的同一条串行链里, 中间没有别的写)。 */
-  remove(gateways: string[], cut: number): number {
-    if (!gateways.length) return 0;
-    return this.sql.exec(`DELETE FROM ${this.table} WHERE gateway IN (${marks(gateways.length)}) AND at >= ?`, ...gateways, cut).rowsWritten;
+  /** 迁走后按主键删掉这一批 (#1470: 只删搬成了的那几行, 不再按条件整批删)。 */
+  removeRows(rows: RunRow[]): number {
+    let n = 0;
+    for (const r of rows) n += this.sql.exec(`DELETE FROM ${this.table} WHERE gateway = ? AND message_id = ?`, r.gateway, r.messageId).rowsWritten;
+    return n;
   }
 
-  /** 每天的清理: 删 cut 之前的 (全部账号一起)。 */
-  prune(cut: number): number {
-    return this.sql.exec(`DELETE FROM ${this.table} WHERE at < ?`, cut).rowsWritten;
+  /** 定时清理: 删 cut 之前的, 一次最多 limit 行 (全部账号一起, #1470)。 */
+  prune(cut: number, limit: number): number {
+    return pruneBatch(this.sql, this.table, "at < ?", [cut], limit);
   }
 }
