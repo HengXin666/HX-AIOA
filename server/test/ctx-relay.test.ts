@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_TTL_S, CTX_SEARCH_SCAN_HEADER, CTX_TOPIC_ROOM_HEADER, ctxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
+import { CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_TTL_S, CTX_SEARCH_LANES_HEADER, CTX_SEARCH_NOTES_HEADER, CTX_SEARCH_SCAN_HEADER, CTX_TOPIC_ROOM_HEADER, ctxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
 import { attachListen, listenSub, listenTag } from "../src/ctx/listen";
@@ -152,9 +152,9 @@ test("#21337 搜索回应带扫描记录 (凑满 limit / 扫到底, 读了几行
   const b = await t.say("u_b", "再部署一次");
   const all = await g.get("/search?q=部署");
   assert.equal(all.status, 200);
-  assert.match(all.headers.get(CTX_SEARCH_SCAN_HEADER) ?? "", new RegExp(`^end=floor; read=3; oldest=${a.ts}; scoped=0$`));
+  assert.match(all.headers.get(CTX_SEARCH_SCAN_HEADER) ?? "", new RegExp(`^end=floor; read=3; oldest=${a.ts}; scoped=0; until=0$`));
   const one = await g.get("/search?q=部署&limit=1");
-  assert.match(one.headers.get(CTX_SEARCH_SCAN_HEADER) ?? "", new RegExp(`^end=limit; read=\\d+; oldest=${b.ts}; scoped=0$`));
+  assert.match(one.headers.get(CTX_SEARCH_SCAN_HEADER) ?? "", new RegExp(`^end=limit; read=\\d+; oldest=${b.ts}; scoped=0; until=0$`));
   const card = await t.say("u_in", "议题卡");
   const id = card.seq;
   t.core.chats.topics.put({ id, room: G1, status: "open", title: "读副本", card: { goal: "", refs: [] }, links: [], by: "user:u_in", at: 1, last: 1, count: 0, collected: [] });
@@ -164,4 +164,34 @@ test("#21337 搜索回应带扫描记录 (凑满 limit / 扫到底, 读了几行
   const req = (why: string) => new Request(`${BASE}/api/v1/ctx/search`, { headers: { "User-Agent": "hxoad-relay/2.32.0", [CTX_RELAY_FALLBACK_HEADER]: why } });
   assert.equal(routeKey("GET /api/v1/ctx/search", req("miss_dirty")), "GET /api/v1/ctx/search · 副本 · 回落 miss_dirty");
   assert.equal(routeKey("GET /api/v1/ctx/search", req("Bad-Value 1")), "GET /api/v1/ctx/search · 副本");
+});
+
+test("#1529 有任务群的搜索也给副本: 每群明细, 任务群到期时刻, 要记跨群读的群; 任务群变了推 tasks; 副本上行 ctx_relay_read 照记跨群读", async () => {
+  const t = setup();
+  t.projects.place(G2, "j:a", 1);
+  const g = await t.grant();
+  const ws = await t.relayWs(g, t.core.store.head());
+  const a = await t.say("u_in", "部署 一");
+  await t.say("u_b", "部署 二", {}, G2);
+  await flush();
+  ws.frames.length = 0;
+  t.ctx.store.noteCause(g.grant.id, G1, { seq: a.seq, hop: 0 });
+  await flush();
+  assert.deepEqual(ws.frames.filter((f) => f.t === "ctx_relay_dirty").map((f) => f.what), ["tasks"]);
+  const r = await g.get("/search?q=部署");
+  assert.equal(r.status, 200);
+  const scan = r.headers.get(CTX_SEARCH_SCAN_HEADER) ?? "";
+  assert.match(scan, /scoped=0; until=\d+$/);
+  assert.ok(Number(/until=(\d+)/.exec(scan)![1]) > Date.now());
+  const lanes = (r.headers.get(CTX_SEARCH_LANES_HEADER) ?? "").split(",").sort();
+  assert.deepEqual(lanes, [`${G1}:1:1:x`, `${G2}:1:1:x`].sort());
+  assert.equal(r.headers.get(CTX_SEARCH_NOTES_HEADER), G2);
+  const before = t.ctx.store.reads(g.grant.id, G1, 0, Date.now() + 1).length;
+  await t.ctx.stream.relayIn(ws, JSON.stringify({ t: "ctx_relay_read", what: "search", q: "部署", rooms: [G2, G1, "9999"] }));
+  const rows = t.ctx.store.reads(g.grant.id, G1, 0, Date.now() + 1);
+  assert.equal(rows.length, before + 1);
+  assert.deepEqual([rows.at(-1)!.room, rows.at(-1)!.what], [G2, '搜索 "部署"']);
+  // 不是副本连接, 或帧不对: 不记
+  await t.ctx.stream.relayIn(ws, "{bad");
+  assert.equal(t.ctx.store.reads(g.grant.id, G1, 0, Date.now() + 1).length, before + 1);
 });

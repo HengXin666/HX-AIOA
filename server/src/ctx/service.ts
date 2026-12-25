@@ -73,6 +73,8 @@ export class CtxService {
   constructor(sql: SqlStorage, readonly host: WsHost | null, private readonly core: () => Core) {
     this.store = new CtxStore(sql);
     this.stream = new StreamHub(core, host);
+    // 读副本 (#1529): 任务群变了, 让这把令牌的副本作废有任务群的搜索
+    this.store.onTasks = (gid) => this.stream.dirty("tasks", { grant: gid });
   }
 
   /** 按分钟计数; key 是令牌 id, 单独定额的接口加前缀 (如 search)。 */
