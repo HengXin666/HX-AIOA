@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 只在 debug 包里, 给模拟器上的改前改后实测用, release 包没有: 通知演示入口 (#1208), 链接演示页 (#1211) -->
+<!-- 只在 debug 包里, 给模拟器上的实测用, release 包没有: 通知演示入口 (#1208), 链接演示页 (#1211), 连接实测登录入口 (#1381) -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <receiver
@@ -8,6 +8,13 @@
             android:process=":link">
             <intent-filter>
                 <action android:name="com.hengxin.aioa.debug.NOTIFY_SHOT" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".debug.WsShotReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.hengxin.aioa.debug.WS_SHOT_LOGIN" />
             </intent-filter>
         </receiver>
         <activity
