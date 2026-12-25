@@ -459,6 +459,7 @@
     "cli/src/ctx-dispatch.mjs": "ctx.dispatch.send",
     "cli/src/ctx-bridges.mjs": "写死: #998 片5 只读监控命令, 取 /ctx/bridges 与 /ctx/agents 合并成表, 不做决策不改状态",
     "protocol/src/v1/ctx-bridges.ts": "写死: #998 片5 监控状态判定纯函数, 进行中沿用 ctxBridgeTurnOpen (agent.mention.work 同一判定), 只读不改行为",
+    "server/src/ctx/board-parent.ts": "todo.board.write",
     "server/src/ctx/board.ts": "todo.board.write",
     "protocol/src/v1/todo-next.ts": "写死: 接下来的纯函数 (依赖状态与排序), 两端读同一份 fixture, 改语义走协议 (#1100)",
     "protocol/src/v1/flow-layout.ts": "写死: 依赖流排法纯函数 (去冗余边, 轨道, 拦环), 两端读同一份 fixture, 改语义走协议 (#1104)",

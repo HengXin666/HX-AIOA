@@ -271,6 +271,13 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 
 调度方自己拿 CF 计量, 不用主人登录。回 `CtxCfReport {prev, usage?, usageError?, sql?}` (`protocol/src/v1/cf-usage.ts`): `usage` 与 `GET /api/v1/cf/usage` 同形 (全账号 Worker 请求, DO 请求, DO 时长, DO 与 D1 行读写对照每日免费额度, 当天带按 worker 拆分), 服务端缓存 10 分钟; `sql` 与 `GET /api/v1/cf/sql` 同形 (Hub 按 "入口 + 语句" 的行读写, 唤醒次数, 每个入口次数)。`prev=1` 两份都换成前一天 (UTC 日), 前一天的用量不按 worker 拆。CF 查不到时只给 `usageError`, 不影响 `sql`。过切点 `agent.cf.read` (core: 颁发人账号还在就现取, 与他登录读 `/cf/sql` 同一份; 插件回 `deny` 时 403)。只给数字与语句模板, 不带 CF 令牌, 不带参数值; 每次 1 个 Worker 请求 + 1 个 DO 请求, 不建表, 最多读 1 行 (计量存档)。命令行 `hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]`, 只在要用时跑, 不要定时跑。
 
+### 任务看板 `/api/v1/ctx/board` (#1062)
+
+- `GET /api/v1/ctx/board[?mine=1][&all=1]` (需 `read` 权限): 读颁发人看板上各派活方的活, `mine=1` 只看自己那组。默认只列顶层: 父项也在列表里的子项不列; `all=1` 全列, 每条带 `parent` 与 `after` (都写成活 id, 与写入时一样)。
+- `POST /api/v1/ctx/board {items}` (需 `send` 权限): 一次 1 到 20 条, 只写自己那组, 按 id 新建或更新, 没给的字段不动, 没有删除。字段: `id` `title` `state` `note` `repo` `issue` `who` `link` `after` `parent`。
+- `parent`: 父项的活 id, 只能挂到自己那组已有的活 (或同一批写的活) 上, `null` 挂回顶层; 只给 `{id, parent}` 不动标题, 状态, 前置与说明。拒绝 (400): `父项 <id> 不在你这组的看板上` (不存在或属于别组), `不能挂到自己下面`, `父项成环: a -> b -> a`。
+- 存储: `parent` 与 `after` 落库为全行 id (`b.<令牌 id>.<活 id>`, 并进别条的用那条的行 id), 点子待办的树形与关系图按它连线; 旧数据里存成活 id 的 `after` 在这一条下次写入时顺手换成全行 id, 同一行一起写。每条仍只写 1 行, 不另扫整组。
+
 ## 5. 触发规则
 
 1. 消息落库后判断: `mentions` 含 `ctx:<id>` (结构化 @, 不靠正文匹配, 一条消息对一个机器人最多触发一次), 发送者不是这个令牌自己 (只排除自己; 同一颁发账号的机器人之间可以显式 @ 交接, 用户 2026-12-05, #321)。

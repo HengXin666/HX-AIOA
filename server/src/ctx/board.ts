@@ -1,4 +1,4 @@
-import { BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, TODO_PLUGIN, boardItemOf, boardTodoId, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput } from "@hx-aioa/protocol";
+import { BOARD_ALL_Q, BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, TODO_PLUGIN, boardItemOf, boardTodoId, boardTopLevel, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
@@ -7,6 +7,7 @@ import { todoSvc } from "../plugins/todo-svc";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { bad } from "./read";
+import { boardLinks } from "./board-parent";
 import type { CtxReq } from "./route";
 
 const ERR_TODO_OFF = "颁发人没有启用点子待办插件, 看板用不了";
@@ -20,13 +21,19 @@ function store(core: Core, g: CtxGrant) {
   return todoSvc(core).todos;
 }
 
-const board = (core: Core, g: CtxGrant) => store(core, g).list(BOARD_GROUP, g.uid).flatMap((t) => boardItemOf(t, g.id) ?? []);
+function board(core: Core, g: CtxGrant) {
+  const rows = store(core, g).list(BOARD_GROUP, g.uid);
+  const byId = new Map(rows.map((t) => [t.id, t]));
+  return rows.flatMap((t) => boardItemOf(t, g.id, byId) ?? []);
+}
 
-/** GET /ctx/board[?mine=1] (#1062): 要 read; 读颁发人的看板, 各派活方的活都能看, mine 只看自己那组。切点 todo.board.read (待办插件在这层先对账, #1358)。 */
+/** GET /ctx/board[?mine=1][&all=1] (#1062): 要 read; 读颁发人的看板, 各派活方的活都能看, mine 只看自己那组; 默认只列顶层, all 连子项一起列。切点 todo.board.read (待办插件在这层先对账, #1358)。 */
 export async function boardRead(c: CtxReq): Promise<Response> {
   need(c.grant, "read");
-  const all = board(c.core, c.grant);
-  const items = c.url.searchParams.has(BOARD_MINE_Q) ? all.filter((x) => x.mine) : all;
+  const q = c.url.searchParams;
+  const full = board(c.core, c.grant);
+  const shown = q.has(BOARD_ALL_Q) ? full : boardTopLevel(full);
+  const items = q.has(BOARD_MINE_Q) ? shown.filter((x) => x.mine) : shown;
   const out = await aop.run(c.core, "todo.board.read", { grant: c.grant, items }, async (x) => ({ items: x.items }));
   return json({ items: out.items } satisfies BoardList);
 }
@@ -36,7 +43,7 @@ export const stamp = (g: CtxGrant, i: TodoInput): TodoInput => ({ ...i, id: boar
 
 type Todos = ReturnType<typeof store>;
 // 并到别的行时只带派活方管的几项, 标题与说明归那条原来的写入方 (#1100)
-const MERGE_KEYS = ["state", "who", "link", "lead", "leadId", "after"] as const;
+const MERGE_KEYS = ["state", "who", "link", "lead", "leadId", "after", "parent"] as const;
 
 /**
  * 同一件事只留一条 (#1100): 已并过的按 bid 写回那条; 新活带 repo+issue 而群里已有整理员 / App 的同号行, 并到那条上记 bid;
@@ -72,8 +79,12 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   if (out.inputs.some((x) => !x.id.startsWith(own))) throw new ApiFail(403, CODE_FORBIDDEN, "只能写自己那组");
   // 一次请求只扫一遍本群 (每群至多 500 行), 并条与写入共用
   const rows = todos.list(BOARD_GROUP, c.grant.uid);
-  const w = todos.upsert(BOARD_GROUP, out.inputs.map((i) => merged(rows, c.grant, i)), Date.now(), c.grant.uid, rows);
+  const linked = boardLinks(rows, c.grant, out.inputs.map((i) => merged(rows, c.grant, i)));
+  if (typeof linked === "string") throw new ApiFail(400, CODE_BAD_REQUEST, linked);
+  const w = todos.upsert(BOARD_GROUP, linked, Date.now(), c.grant.uid, rows);
   if (typeof w === "string") throw new ApiFail(400, CODE_BAD_REQUEST, w);
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
-  return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id) ?? []) } satisfies BoardList);
+  const byId = new Map(rows.map((t) => [t.id, t]));
+  for (const t of w.todos) byId.set(t.id, t);
+  return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id, byId) ?? []) } satisfies BoardList);
 }

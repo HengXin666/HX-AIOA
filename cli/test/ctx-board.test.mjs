@@ -49,3 +49,32 @@ test("ctx board 读 GET, --mine 带 mine=1; set POST {items}", async () => {
     await srv.close();
   }
 });
+
+test("boardItem --parent: 给 id 挂上, 空串清回顶层 (null), 只带 parent 不带别的", () => {
+  assert.deepEqual(boardItem({ parent: "cf-optimization-plan" }, ["cf-plan-1"]), { id: "cf-plan-1", parent: "cf-optimization-plan" });
+  assert.deepEqual(boardItem({ parent: "" }, ["cf-plan-1"]), { id: "cf-plan-1", parent: null });
+});
+
+test("boardText: 子项缩进在父项下面, 带 after 后缀", () => {
+  const kids = [
+    { id: "p", title: "父", state: "doing", lead: "衡直", mine: true },
+    { id: "c2", title: "二", state: "open", lead: "衡直", mine: true, parent: "p", after: ["c1"] },
+    { id: "c1", title: "一", state: "open", lead: "衡直", mine: true, parent: "p" },
+  ];
+  assert.equal(boardText(kids), "衡直 (我): 3 在做, 0 完成\n  [ ] p 父 · 进行中\n    [ ] c2 二 · 待进行 · after: c1\n    [ ] c1 一 · 待进行");
+});
+
+test("ctx board --all 带 all=1, 与 --mine 一起带两项; set --parent 发 parent", async () => {
+  const { srv, dir } = await logged((r) => (r.path.startsWith(PATH_BOARD) ? { json: { items: r.method === "POST" ? [ITEMS[0]] : ITEMS } } : undefined));
+  try {
+    assert.equal((await run(dir, srv.base, ["ctx", "board", "--all"])).code, 0);
+    assert.deepEqual(srv.reqs.at(-1).query, { all: "1" });
+    assert.equal((await run(dir, srv.base, ["ctx", "board", "--mine", "--all"])).code, 0);
+    assert.deepEqual(srv.reqs.at(-1).query, { mine: "1", all: "1" });
+    const s = await run(dir, srv.base, ["ctx", "board", "set", "i1062", "--parent", ""]);
+    assert.equal(s.code, 0, s.stderr);
+    assert.deepEqual(srv.reqs.at(-1).body, { items: [{ id: "i1062", parent: null }] });
+  } finally {
+    await srv.close();
+  }
+});

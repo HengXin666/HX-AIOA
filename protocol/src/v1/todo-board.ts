@@ -11,6 +11,8 @@ export const MAX_BOARD_BATCH = 20;
 // Agent 能写的状态: 待进行, 进行中, 挂起, 已完成; 清除只归主人
 export const BOARD_STATES: readonly TodoState[] = TODO_STATES.filter((s) => s !== "dropped");
 export const BOARD_MINE_Q = "mine";
+// 默认只列顶层, all 连挂在父项下的一起列 (各带 parent / after)
+export const BOARD_ALL_Q = "all";
 
 export const boardTodoId = (leadId: string, id: string): string => `${BOARD_ROW_PREFIX}${leadId}.${id}`;
 /** 看板行的活 id (去掉派活方前缀; 并进整理员 / App 那条的认 bid); 不是看板行返回 null。 */
@@ -21,11 +23,11 @@ export function boardLocalId(t: Pick<TodoItem, "id" | "leadId" | "bid">): string
 }
 
 // 读到的一条: mine 是这条归读的这把令牌
-export type BoardItem = Pick<TodoItem, "title" | "state" | "note" | "repo" | "issue" | "who" | "link" | "updated" | "doneAt" | "after"> & { id: string; lead: string; leadId: string; mine: boolean };
+export type BoardItem = Pick<TodoItem, "title" | "state" | "note" | "repo" | "issue" | "who" | "link" | "updated" | "doneAt" | "after"> & { id: string; lead: string; leadId: string; mine: boolean; parent?: string };
 export type BoardList = { items: BoardItem[] };
 export type BoardWrite = { items: unknown[] };
 
-const BOARD_KEYS = ["id", "title", "state", "note", "repo", "issue", "who", "link", "after"] as const;
+const BOARD_KEYS = ["id", "title", "state", "note", "repo", "issue", "who", "link", "after", "parent"] as const;
 const ID_RE = new RegExp(`^[\\w-]{1,${MAX_BOARD_ID}}$`);
 
 /** Agent 写的一条: 只收看板认的字段, 状态不能是放弃; id 是派活方自己的活 id, 落库前由服务端加前缀。 */
@@ -36,15 +38,35 @@ export function parseBoardInput(raw: unknown): TodoInput | string {
   if (extra) return `不认识的字段 ${extra}, 只能写 ${BOARD_KEYS.join(", ")}`;
   if (typeof r.id !== "string" || !ID_RE.test(r.id)) return `id 只能是字母数字 _ -, 1 到 ${MAX_BOARD_ID} 字`;
   if (r.state !== undefined && !BOARD_STATES.includes(r.state as TodoState)) return `state 只能是 ${BOARD_STATES.join("/")}`;
+  if (r.parent !== undefined && r.parent !== null && !(typeof r.parent === "string" && ID_RE.test(r.parent))) return "parent 是你这组的活 id, 清掉写 null";
+  if (r.parent === r.id) return "不能挂到自己下面";
   return parseTodoInput(r);
 }
 
-/** 待办行转成看板读到的样子; 不是看板行返回 null。 */
-export function boardItemOf(t: TodoItem, reader: string): BoardItem | null {
+/** 存的全行 id 换回读到的活 id: 同一派活方的看板行 (含并进别条的) 换成活 id, 别的原样 (旧数据里的活 id 也原样)。 */
+export function boardRefOf(ref: string, leadId: string, rows?: ReadonlyMap<string, TodoItem>): string {
+  const t = rows?.get(ref);
+  const local = t && t.leadId === leadId ? boardLocalId(t) : null;
+  if (local !== null) return local;
+  const p = boardTodoId(leadId, "");
+  return ref.startsWith(p) ? ref.slice(p.length) : ref;
+}
+
+/** 待办行转成看板读到的样子; 不是看板行返回 null。rows 是同群全行 (按行 id), 给了才把 parent / after 换回活 id。 */
+export function boardItemOf(t: TodoItem, reader: string, rows?: ReadonlyMap<string, TodoItem>): BoardItem | null {
   const id = boardLocalId(t);
   if (id === null || !t.lead || !t.leadId) return null;
-  const { title, state, note, repo, issue, who, link, updated, doneAt, after } = t;
-  return { id, title, state, lead: t.lead, leadId: t.leadId, mine: t.leadId === reader, updated, ...(note ? { note } : {}), ...(repo ? { repo } : {}), ...(issue ? { issue } : {}), ...(who ? { who } : {}), ...(link ? { link } : {}), ...(doneAt ? { doneAt } : {}), ...(after?.length ? { after } : {}) };
+  const { title, state, note, repo, issue, who, link, updated, doneAt } = t;
+  const lead = t.leadId;
+  const after = t.after?.map((x) => boardRefOf(x, lead, rows));
+  const parent = t.parent ? boardRefOf(t.parent, lead, rows) : undefined;
+  return { id, title, state, lead: t.lead, leadId: lead, mine: lead === reader, updated, ...(note ? { note } : {}), ...(repo ? { repo } : {}), ...(issue ? { issue } : {}), ...(who ? { who } : {}), ...(link ? { link } : {}), ...(doneAt ? { doneAt } : {}), ...(after?.length ? { after } : {}), ...(parent ? { parent } : {}) };
+}
+
+/** 默认只列顶层: 父项也在这份列表里 (同一派活方) 的不列。 */
+export function boardTopLevel(items: BoardItem[]): BoardItem[] {
+  const have = new Set(items.map((x) => `${x.leadId}:${x.id}`));
+  return items.filter((x) => !x.parent || !have.has(`${x.leadId}:${x.parent}`));
 }
 
 // 看板跟着回合 (#1266): 负责人的回合落定时它名下进行中的活改挂起, 说明前面写这一行
