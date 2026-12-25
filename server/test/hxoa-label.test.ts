@@ -52,14 +52,14 @@ test("建令牌重名: 自动取下一个空闲名, 回包与提示用实际名"
   const t = await svc(["agent", "agent-2"]);
   const r = await t.s.addToken(t.id, WS, "agent");
   assert.equal(r.token.label, "agent-3");
-  assert.deepEqual(t.posts, ["agent-3"], "先读已有令牌, 不撞一次再试");
+  assert.deepEqual(t.posts, ["agent", "agent-3"], "#1600 先用本名直接建, 撞名才读一次已有令牌, 挑出的名字与先读再建相同");
   assert.equal((await t.s.addToken(t.id, WS, "claude")).token.label, "claude", "不重名原样用");
 });
 
 test("并发冲突: hxoad 仍回已经有叫时换下一个重试, 超过次数报原错", async () => {
   const t = await svc(["agent"], ["agent-2", "agent-3"]);
   assert.equal((await t.s.addToken(t.id, WS, "agent")).token.label, "agent-4");
-  assert.deepEqual(t.posts, ["agent-2", "agent-3", "agent-4"]);
+  assert.deepEqual(t.posts, ["agent", "agent-2", "agent-3", "agent-4"]);
   const busy = Array.from({ length: 20 }, (_, i) => `x-${i + 2}`);
   const u = await svc(["x"], busy);
   await assert.rejects(u.s.addToken(u.id, WS, "x"), (e: unknown) => e instanceof ApiFail && e.status === 400 && /已经有叫/.test(e.message));
@@ -70,5 +70,5 @@ test("云 Agent 自动接入建令牌也去重", async () => {
   const t = await svc(["agent"]);
   const r = await t.s.issueToken(t.id, WS, "agent");
   assert.equal(r.secret, "hx_s");
-  assert.deepEqual(t.posts, ["agent-2"]);
+  assert.deepEqual(t.posts, ["agent", "agent-2"]);
 });

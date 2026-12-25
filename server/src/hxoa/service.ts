@@ -422,19 +422,22 @@ export class HxoaService {
     return { id: str(t, "id"), secret: str(t, "secret"), base: this.row(id).base };
   }
 
-  /** 建连接令牌: 一个工作区能有无限多连接, 重名不挡人, 先避开已有身份名, 并发撞上再换下一个。 */
+  /**
+   * 建连接令牌: 一个工作区能有无限多连接, 重名不挡人, 避开已有身份名, 并发撞上再换下一个。
+   * 先不读整份状态 (#1600): 名字没人用时挑中的就是它本身, 直接建; hxoad 回撞名才读一次 /state 拿已有身份名, 再按同一规则挑, 挑出的名字与先读再建逐字相同。
+   */
   private async mint(id: string, ws: string, base: string, secret: boolean): Promise<Obj> {
     const r = this.row(id);
     const tok = await unseal(this.secret, r.token);
-    const st = await this.call(r.base, tok, "GET", STATE).then(toState, () => null);
-    const taken = new Set(st?.workspaces.find((w) => w.id === ws)?.tokens.map((t) => t.label));
+    let taken: Set<string> | null = null;
     for (let i = 1; ; i++) {
-      const label = hxoaFreeLabel(base, taken);
+      const label = hxoaFreeLabel(base, taken ?? []);
       try {
         // 映射颁发的 (要密钥的) 是 Agent 的临时连接: hxoad 列表折叠, 闲置过交接期回收 (hxoa#87, #1063); 主人在插件里加的不带, 永不回收
         return await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label, ...(secret ? { temp: true } : {}) }, secret });
       } catch (e) {
         if (i >= LABEL_TRIES || !(e instanceof ApiFail) || !e.message.includes(NAME_TAKEN)) throw e;
+        if (!taken) taken = new Set((await this.call(r.base, tok, "GET", STATE).then(toState, () => null))?.workspaces.find((w) => w.id === ws)?.tokens.map((t) => t.label));
         taken.add(label);
       }
     }
