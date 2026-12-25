@@ -502,8 +502,7 @@ export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxM
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
-// WS listen 帧: 服务端推触发包; 客户端发来的 ack 服务端忽略, 游标只在客户端存
-// text: relay 连接 (#1409) 上带服务端渲染好的全文触发包, 副本按它答文本模式的 listen
+// WS listen 帧: 服务端推触发包 (relay 连接另带渲染好的全文 text, 副本按它答文本模式, #1409); 客户端发来的 ack 服务端忽略, 游标只在客户端存
 export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket; text?: string };
 export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 
