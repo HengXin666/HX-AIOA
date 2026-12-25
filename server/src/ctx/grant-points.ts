@@ -156,6 +156,8 @@ export type GrantPoints = {
   "cloud-agent.forbidden.retry": { in: { uid: string; gateway: string; accountId: string; attempt: number; error: string }; out: { retry: boolean; error?: string; waitMs?: number } };
   // 网关投 run.failed (#1055): reason 是网关的原因, error 是原话; core: 协议 cloudRunFailOf 映成派活状态的 reason 与回合卡那一行
   "cloud-agent.run.fail": { in: { uid: string; gateway: string; replyTo: string; reason: CloudRunFailReason; error: string; quota?: CtxOpQuota }; out: { reason: CtxOpReason; text: string } };
+  // 桥接回合交给账号在线的机器盯 (#1407): url / token 是 BotArk 会话, 指纹变了经 hook 回调 (body 作底); by 是接手的连接, core 不接 (留在 CF 轮询)
+  "cloud-agent.bridge.watch": { in: { uid: string; id: string; url: string; token: string; until: number; hook: { url: string; id: string; secret: string }; body: Record<string, unknown> }; out: { by?: string } };
   // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
   // group: 只列这个分组 (名或 id); full: 只列额度满的 (#877)
   "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean; platform?: string }; out: CtxAgents };
@@ -277,6 +279,7 @@ const ISSUE_READ = "vcs.issue.read";
 const MIRROR_FRESH = "vcs.mirror.fresh";
 const RETRY = "cloud-agent.forbidden.retry";
 const RUN_FAIL = "cloud-agent.run.fail";
+const BRIDGE_WATCH = "cloud-agent.bridge.watch";
 const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
 const PROVISION = "agent.workspace.provision";
@@ -470,3 +473,4 @@ export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?:
 export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => aop.run(core, RETRY, x, inner);
 /** 网关 run.failed 怎么算 (#1055): core 见协议 cloudRunFailOf。 */
 export const runFail = (core: Core, x: In<typeof RUN_FAIL>) => aop.run(core, RUN_FAIL, x, async (y) => cloudRunFailOf(y));
+export const bridgeWatch = (core: Core, x: In<typeof BRIDGE_WATCH>) => aop.run(core, BRIDGE_WATCH, x, async () => ({}));
