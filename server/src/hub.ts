@@ -224,10 +224,9 @@ export class Hub extends DurableObject<Env> {
     return this.accounts;
   }
 
-  // 子号现在也连主 Hub; 旧的子号 DO 里可能还挂着老连接, 一并踢
-  private async kickUser(user: UserPublic, ids: string[]): Promise<void> {
+  // 子号早已连主 Hub (#204); 旧的子号 DO 上的长连接每次部署都已断开, 不再为踢人去唤醒它 (#1472: 冷唤醒要跑整套启动与一次性迁移)
+  private async kickUser(_user: UserPublic, ids: string[]): Promise<void> {
     await this.kick(ids);
-    if (user.role !== "owner") await this.acct().userHub(user).kick(ids);
   }
 
   // RPC: 断开这些会话的长连接
