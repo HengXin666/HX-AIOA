@@ -4,6 +4,8 @@ import {
   CTX_ASK_KIND,
   CTX_LISTEN_PRESET,
   CTX_OP_KIND,
+  CTX_RELAY_READ_Q_MAX,
+  CTX_RELAY_READ_ROOMS_MAX,
   ctxOpSnapWanted,
   ctxStreamKeyId,
   type CtxAskFrame,
@@ -14,6 +16,7 @@ import {
   type CtxOpState,
   type CtxRelayDirty,
   type CtxRelayDirtyWhat,
+  type CtxRelayRead,
   type CtxStreamFilter,
   type CtxStreamFrame,
   type CtxStreamHello,
@@ -22,9 +25,12 @@ import {
 import { bareId } from "../cloud-agent/render";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
+import { groupOf } from "../store";
+import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
+import { searchWhat } from "./search";
 import type { WsHost } from "./service";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
 
@@ -186,10 +192,12 @@ export class StreamHub {
   }
 
   /** 读副本作废通知 (#1409): pdata 只给同一颁发人的 relay 连接, 带 room 的只给读得到那个群的; 不读行 (订阅读者已缓存)。 */
-  dirty(what: CtxRelayDirtyWhat, x: { uid?: string; room?: string }): void {
+  dirty(what: CtxRelayDirtyWhat, x: { uid?: string; room?: string; grant?: string }): void {
     const frame: CtxRelayDirty = { t: "ctx_relay_dirty", what, ...(x.room ? { room: x.room } : {}), ts: Date.now() };
     for (const ws of this.host?.getWebSockets(CTX_RELAY_TAG) ?? [])
       void this.chain(ws, async () => {
+        // 只给这把令牌的 (#1529 tasks): 先比附件, 不为别的令牌重算订阅
+        if (x.grant && attOf(ws).ctx !== x.grant) return;
         const sub = await this.grantSubOf(ws);
         if (!sub || (x.uid && sub.grant.uid !== x.uid) || (x.room && !(await subSees(sub, x.room)))) return;
         sendFrame(ws, frame);
@@ -289,6 +297,8 @@ export class StreamHub {
       const sub = keyId ? await this.keySub(keyId, att.stream ?? {}) : await subFor(core, g!, att.stream ?? {}, "ws");
       if (sub === null) return (close(ws), null);
       if (typeof sub === "string") return (close(ws, ERR_STREAM_SUB), null);
+      // 读副本 (#1529): 令牌读得到的群变了 (改范围, 进出群, 群主关读), 副本的缓存全部作废
+      if (cached && att.relay && seen(cached.sub) !== seen(sub)) sendFrame(ws, { t: "ctx_relay_dirty", what: "scope", ts: Date.now() } satisfies CtxRelayDirty);
       this.subs.set(ws, (cached = { sub, at: Date.now() }));
     }
     return cached.sub;
@@ -322,6 +332,35 @@ export class StreamHub {
         cursor: at,
         head: at,
       } satisfies CtxStreamFrame);
+    // 读副本 (#1529): 读得到的群里一条不进流的群消息也占搜索的读行, 告诉副本哪个群多了一行 (出站帧, 不读行)
+    else if (ev.topic === undefined && isRelay(ws)) {
+      const room = groupOf(ev);
+      if (room && sub.rd.sees(room)) sendFrame(ws, { t: "ctx_relay_dirty", what: "row", room, ts: Date.now() } satisfies CtxRelayDirty);
+    }
+  }
+
+  /**
+   * 读副本的上行帧 (#1529): 副本命中有任务群的搜索时发 ctx_relay_read, 照 CF 搜索的写法给每个任务群记跨群读。
+   * 任务群按此刻算 (同直接搜索); 只认这把令牌读得到的群, 条数与长度有上限; 不认的帧丢掉。
+   */
+  async relayIn(ws: WebSocket, data: string): Promise<void> {
+    if (!isRelay(ws)) return;
+    let f: Partial<CtxRelayRead>;
+    try {
+      f = JSON.parse(data) as Partial<CtxRelayRead>;
+    } catch {
+      return;
+    }
+    if (f.t !== "ctx_relay_read" || f.what !== "search" || typeof f.q !== "string" || f.q.length > CTX_RELAY_READ_Q_MAX || !Array.isArray(f.rooms)) return;
+    const sub = await this.grantSubOf(ws);
+    if (!sub) return;
+    const core = this.core();
+    const tasks = core.ctx.store.activeRooms(sub.grant.id, Date.now(), (seq) => core.store.bySeq(seq)?.ts ?? 0);
+    const rooms = new Set(ctxRooms(core, sub.grant));
+    for (const room of f.rooms.slice(0, CTX_RELAY_READ_ROOMS_MAX)) {
+      if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;
+      for (const t of tasks) core.ctx.store.noteRead(sub.grant.id, t, room, searchWhat(f.q), "");
+    }
   }
 }
 
@@ -334,6 +373,9 @@ function presetFilter(ws: WebSocket): CtxStreamFilter {
     return CTX_LISTEN_PRESET;
   }
 }
+
+// 订阅读得到的群 (#1529): 重算前后不同就让副本全部作废
+const seen = (s: StreamSub): string => (isGrantSub(s) ? [...(s.rd.guard?.only ?? [])].sort().join(",") : "");
 
 function isRelay(ws: WebSocket): boolean {
   try {

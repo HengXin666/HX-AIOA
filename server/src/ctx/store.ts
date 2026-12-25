@@ -122,7 +122,11 @@ export class CtxStore {
   }
 
   // 写过转发行, 落库后的整行交给内存表; opens 读内存里开着的 (#21337), 按 at, seq 排, 盖上瞬时字段
-  private wrote(cur: SqlStorageCursor<Bridge>): void { this.bo.put(cur.toArray()); }
+  private wrote(cur: SqlStorageCursor<Bridge>): void {
+    const rows = cur.toArray();
+    this.bo.put(rows);
+    if (this.onTasks) for (const gid of new Set(rows.map((r) => r.gid))) this.onTasks(gid);
+  }
   private opens(gid?: string): Bridge[] { return this.bm.all(this.bo.opens().filter((r) => gid === undefined || r.gid === gid)); }
 
   session(gid: string, room: string): BridgeSession | null {
@@ -153,6 +157,19 @@ export class CtxStore {
     const caused = this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().filter((c) => recent(c.seq) > since).map((c) => c.room);
     return [...new Set([...bridged, ...caused])];
   }
+
+  /** activeRooms 里最早一个到期的时刻 (#1529 读副本按它让有任务群的搜索过期); 没有任务群给 0。 */
+  activeUntil(gid: string, now: number, recent: (seq: number) => number): number {
+    const since = now - CTX_BRIDGE_TIMEOUT_MS;
+    const ends = [
+      ...this.bo.opens(now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done)),
+      ...this.sql.exec<{ seq: number }>("SELECT seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((c) => recent(c.seq)).filter((t) => t > since),
+    ];
+    return ends.length ? Math.min(...ends) + CTX_BRIDGE_TIMEOUT_MS : 0;
+  }
+
+  /** 任务群可能变了 (转发行写入, 触发落库): CtxService 接到读副本作废 (#1529)。 */
+  onTasks?: (gid: string) => void;
 
   noteRead(gid: string, task: string, room: string, what: string, denied: string, now = Date.now()): void {
     this.sql.exec("INSERT INTO ctx_read (gid, task, room, what, denied, at) VALUES (?, ?, ?, ?, ?, ?)", gid, task, room, what, denied, now);
@@ -245,6 +262,7 @@ export class CtxStore {
       c.seq,
       c.hop,
     );
+    this.onTasks?.(gid);
   }
 
   /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行; 清单没变不再扫 (新颁发的令牌自带种类)。 */

@@ -1,4 +1,19 @@
-import { CTX_DEFAULT_LIMIT, CTX_MAX_LIMIT, CTX_Q, CTX_SEARCH_SCAN_HEADER, ctxSearchScanText, type CtxMsg, type CtxMsgKind, type CtxSearchScan, type Envelope } from "@hx-aioa/protocol";
+import {
+  CTX_DEFAULT_LIMIT,
+  CTX_MAX_LIMIT,
+  CTX_Q,
+  CTX_SEARCH_LANES_HEADER,
+  CTX_SEARCH_LANES_MAX,
+  CTX_SEARCH_NOTES_HEADER,
+  CTX_SEARCH_SCAN_HEADER,
+  ctxSearchLanesText,
+  ctxSearchScanText,
+  type CtxMsg,
+  type CtxMsgKind,
+  type CtxSearchLane,
+  type CtxSearchScan,
+  type Envelope,
+} from "@hx-aioa/protocol";
 import { CODE_RATE_LIMITED, ERR_RATE } from "../constants";
 import { ApiFail, clampInt } from "../http";
 import { ctxRooms } from "./access";
@@ -11,6 +26,8 @@ const RATE_KEY = "search:";
 const ERR_TIME = "after / before 需为毫秒或 ISO 8601 时间";
 const WS_RE = /\s+/;
 const WHAT_SEARCH = "搜索";
+/** 执行记录里搜索那一行的写法 (副本命中时 CF 照记, #1529)。 */
+export const searchWhat = (q: string): string => `${WHAT_SEARCH} "${q}"`;
 
 type Narrow = { pos: string[]; neg: string[] };
 
@@ -43,13 +60,14 @@ function timeArg(raw: string | null): number | undefined {
   return t;
 }
 
-type Lane = { room: string; buf: Envelope[]; before: number; page: number; done: boolean };
+type Lane = { room: string; buf: Envelope[]; before: number; page: number; done: boolean; popped: number; read: number; exhausted: boolean; floor: boolean };
 // 扫了多少行, 是不是因为读满预算停的 (#21337 读副本据此判新消息会不会改结果)
-type Scanned = { read: number; budget: boolean };
+type Scanned = { read: number; budget: boolean; lanes: Lane[]; last?: Lane };
 
 /** 各群按 seq 从新往旧归并, 每群按 (grp, seq) 索引分页读, 页从小翻倍; 读满 CTX_SEARCH_SCAN 行或早于 floor 就停。 */
 function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): Generator<Envelope> {
-  const lanes: Lane[] = rooms.map((room) => ({ room, buf: [], before: Number.MAX_SAFE_INTEGER, page: CTX_SEARCH_PAGE_MIN, done: false }));
+  const lanes: Lane[] = rooms.map((room) => ({ room, buf: [], before: Number.MAX_SAFE_INTEGER, page: CTX_SEARCH_PAGE_MIN, done: false, popped: 0, read: 0, exhausted: false, floor: false }));
+  st.lanes = lanes;
   let read = 0;
   for (;;) {
     for (const l of lanes) {
@@ -63,7 +81,8 @@ function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): Genera
       l.buf = c.core.store.groupBefore(l.room, l.before, want, true);
       read += l.buf.length;
       st.read = read;
-      l.done = l.buf.length < want;
+      l.read += l.buf.length;
+      l.done = l.exhausted = l.buf.length < want;
       l.before = l.buf[0]?.seq ?? 0;
       l.page = Math.min(l.page * 2, CTX_SEARCH_PAGE_MAX);
     }
@@ -71,11 +90,13 @@ function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): Genera
     for (const l of lanes) if (l.buf.length && (!top || l.buf.at(-1)!.seq > top.buf.at(-1)!.seq)) top = l;
     if (!top) return;
     const ev = top.buf.pop()!;
+    top.popped++;
     if (ev.ts < floor) {
       top.buf = [];
-      top.done = true;
+      top.done = top.floor = true;
       continue;
     }
+    st.last = top;
     yield ev;
   }
 }
@@ -97,7 +118,7 @@ export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
   const hits: CtxMsg[] = [];
   // 议题范围只搜它的议题 (#844): 议题里的消息不在群流
   const only = rd.topicsOnly;
-  const st: Scanned = { read: 0, budget: false };
+  const st: Scanned = { read: 0, budget: false, lanes: [] };
   const scan = only ? (rooms.length ? topicsBefore(rd, only, Number.MAX_SAFE_INTEGER, CTX_SEARCH_SCAN).filter((e) => e.ts >= floor).reverse() : []) : newest(c, rooms, floor, st);
   for (const ev of scan) {
     if (before !== undefined && ev.ts >= before) continue;
@@ -108,14 +129,25 @@ export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
     if (ok && hits.push(m) >= limit) break;
   }
   const text = sp.get(CTX_Q.q);
-  for (const r of new Set(hits.map((m) => m.room))) noteRead(rd, r, `${WHAT_SEARCH} "${text ?? ""}"`);
+  const hitRooms = [...new Set(hits.map((m) => m.room))];
+  for (const r of hitRooms) noteRead(rd, r, searchWhat(text ?? ""));
   const res = rd.page(hits.reverse(), outOf(c.url), text ? { q: text } : {});
+  // 读副本 (#21337, #1529): 扫描记录与每群明细; 有任务群时给到期时刻与要记跨群读的群, 只读议题或指定 task 的不存
+  const end = hits.length >= limit ? "limit" : st.budget ? "budget" : "floor";
+  const tasks = rd.guard?.tasks ?? [];
   const meta: CtxSearchScan = {
-    end: hits.length >= limit ? "limit" : st.budget ? "budget" : "floor",
+    end,
     read: st.read,
     oldest: hits.length ? Math.min(...hits.map((m) => m.ts)) : 0,
-    scoped: !!only || !!rd.guard?.tasks.length,
+    scoped: !!only || !!sp.get(CTX_Q.task),
+    until: tasks.length ? c.core.ctx.store.activeUntil(c.grant.id, now, (seq) => c.core.store.bySeq(seq)?.ts ?? 0) : 0,
   };
   res.headers.set(CTX_SEARCH_SCAN_HEADER, ctxSearchScanText(meta));
+  if (!only && st.lanes.length <= CTX_SEARCH_LANES_MAX) {
+    const lanes: CtxSearchLane[] = st.lanes.map((l) => ({ room: l.room, popped: l.popped, read: l.read, exhausted: l.exhausted, floor: l.floor, last: end === "limit" && l === st.last }));
+    res.headers.set(CTX_SEARCH_LANES_HEADER, ctxSearchLanesText(lanes));
+  }
+  const notes = tasks.length ? hitRooms.filter((r) => !tasks.includes(r)) : [];
+  if (notes.length) res.headers.set(CTX_SEARCH_NOTES_HEADER, notes.map(encodeURIComponent).join(","));
   return res;
 }
