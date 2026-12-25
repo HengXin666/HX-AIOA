@@ -88,6 +88,10 @@ export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWri
 export type CfActEntry = { ms: number; c: number; e: number };
 // 溢出按入口 (#1493): 语句行封顶后挤出去的, 按入口合计 (键为入口, 超 24 个入口并进 "其他"); stmt/plugin 是并进来的最重 (r + 50w) 一条, sr/sw 它自己的读写
 export type CfSqlRest = { n: number; r: number; w: number; stmt: string; plugin?: string; sr: number; sw: number };
+// #1511: rest 满 24 个入口时淘汰最轻 (r + 50w) 的入口进 "其他", 所以 "其他" 只剩被淘汰的轻入口;
+// #1496 前的老格式 "其他 | 其他" 行读出时入口名换成 CF_SQL_LEGACY (存的不动), 与新的溢出分开
+export const CF_SQL_OTHER = "其他";
+export const CF_SQL_LEGACY = "#1496 前遗留";
 export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest> };
 export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[]; plugins?: CfPluginUse[]; seen?: CfSeen; hours?: CfSqlHour[];
   // #1387: byEntry 按入口的准确合计 (不受语句行数封顶); otherByEntry 其他 | 其他 那行按入口拆 (byEntry 减去该入口语句行, 前 20)
@@ -113,7 +117,8 @@ export type CfRW = { r: number; w: number };
 export type CfCoverPart = { name: string; billed: CfRW; metered: CfRW };
 // 每小时 (UTC) 已计量对象的账单与计量, wakes 为该小时唤醒次数; settled (#1394) 该小时整个落在账单结算点之前
 // #1399: comparable 该小时在修后可比段 (>= comparableFrom); parts 按实例拆, 只列有量的, 相加等于该小时合计
-export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean; comparable: boolean; parts: CfCoverPart[] };
+// #1511: lost 该小时可比已结算段里落在回收丢段的账单 (不进任何入口), 没有就不带
+export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean; comparable: boolean; parts: CfCoverPart[]; lost?: CfRW };
 // #1394: window 有可比已结算小时; day 账单没有 15 分钟桶, 不报覆盖率 (read/write 为 0, 只给 ledger.day);
 // pending 还没有可比已结算小时 (还没结算到整点, 或已结算的都是修前小时), read/write 为 0
 export type CfCoverMode = "window" | "day" | "pending";
@@ -165,7 +170,12 @@ export type CfCover = {
 export const PATH_CTX_CF = `${PATH_CTX}/cf`;
 export const CTX_CF_PREV_Q = "prev";
 // usage 查不到 (没配 CF 令牌, CF 接口出错) 时给 usageError, 不影响 sql
-export type CtxCfReport = { prev: boolean; usage?: CfUsage; usageError?: string; sql?: CfSqlReport; cover?: CfCover; coverError?: string };
+// 满载推算 (#1511): 全账号按小时账单, 已结算小时里的峰值 × 24 对红线 (免费额度 × 10%); gap = full − red, 正数是超出;
+// lost 行读写两项峰值小时里落在回收丢段的账单 (只算已计量对象); unavailable 这一项查不到的原因, 此时数字为 0
+export type CfFullItem = { key: string; label: string; unit: string; limit: number; red: number; peak: number; peakAt?: number; full: number; gap: number; lost?: number; unavailable?: string };
+// settledTo 已结算到 (不含) 的整点, hours 已结算小时数; lost / outside 当天回收丢段与计量起点前的账单, 已在账单里, 不进任何入口
+export type CfFullLoad = { at: number; settledTo: number; hours: number; items: CfFullItem[]; lost?: CfRW; outside?: CfRW };
+export type CtxCfReport = { prev: boolean; usage?: CfUsage; usageError?: string; sql?: CfSqlReport; cover?: CfCover; coverError?: string; full?: CfFullLoad; fullError?: string };
 
 // 按接口 (#1504): GET PATH_CF_ENDPOINTS?days=1|7 (主人, 路径在 paths.ts), 今天 Hub 内存计量 + VPS 归档的入口级小时桶; 排行, 未计量与满载估算在浏览器算
 export const CF_EP_DAYS_Q = "days";

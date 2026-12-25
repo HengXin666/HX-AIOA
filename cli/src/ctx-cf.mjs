@@ -125,13 +125,39 @@ function coverLines(r) {
   return lines;
 }
 
+// 来源 protocol/src/v1/cf-usage.ts CF_SQL_OTHER / CF_SQL_LEGACY (#1511): 其他只剩 rest 满了被淘汰的轻入口; 老格式行服务端读出时改名为遗留
+const OTHER = "其他";
+const LEGACY = "#1496 前遗留";
+const restName = (e) => (e === OTHER ? "其他 (淘汰的轻入口)" : e);
+
 // 溢出 rest (#1493) 按写排前 OTHER_TOP: 入口合计与其中最重一条语句
 const restText = (rest) =>
   Object.entries(rest)
     .sort((a, b) => b[1].w - a[1].w || b[1].r - a[1].r)
     .slice(0, OTHER_TOP)
-    .map(([e, x]) => `${e} 读 ${fmt(x.r)} 写 ${fmt(x.w)} (最重 ${x.stmt}${x.plugin ? ` [${x.plugin}]` : ""} 写 ${fmt(x.sw)})`)
+    .map(([e, x]) => `${restName(e)} 读 ${fmt(x.r)} 写 ${fmt(x.w)} (最重 ${x.stmt}${x.plugin ? ` [${x.plugin}]` : ""} 写 ${fmt(x.sw)})`)
     .join(", ");
+
+// 满载推算 (#1511): 全账号按小时账单, 已结算峰值小时 × 24 对红线 (免费额度 10%), 差额正数是超; lost / outside 单列, 不进任何入口
+const amountOf = (n, unit) => (unit === "GB-s" ? `${(n ?? 0).toFixed(1)} ${unit}` : `${fmt(n)} ${unit}`);
+const signed = (n, unit) => `${n > 0 ? "超" : "余"} ${amountOf(Math.abs(n), unit)}`;
+export function fullLines(r) {
+  if (r.fullError) return [`满载推算: 查不到 (${r.fullError})`];
+  const f = r.full;
+  if (!f) return [];
+  if (!f.hours) return [`满载推算: 还没有已结算的整点 (账单取于 ${utc(f.at)} UTC, 滞后 20 分钟), 不编数`];
+  const lines = [`满载推算 (全账号, 已结算峰值小时 × 24, 红线 = 免费额度 10%; 已结算 ${f.hours} 小时, 到 ${endHhmm(f.settledTo)} UTC):`];
+  for (const x of f.items ?? []) {
+    if (x.unavailable) {
+      lines.push(`  ${x.label}: 查不到 (${x.unavailable})`);
+      continue;
+    }
+    const lost = x.lost ? `; 峰值小时里回收丢段 ${fmt(x.lost)} 行不进任何入口` : "";
+    lines.push(`  ${x.label}: 峰值 ${x.peakAt === undefined ? "-" : hhmm(x.peakAt)} ${amountOf(x.peak, x.unit)}/h → 满载 ${amountOf(x.full, x.unit)}${pct(x.full, x.limit)}, 红线 ${amountOf(x.red, x.unit)}, ${signed(x.gap, x.unit)}${lost}`);
+  }
+  if (f.lost || f.outside) lines.push(`  不进任何入口 (已在账单里, 按入口相加会漏): 回收丢段 lost ${rwText(f.lost)}, 计量起点前 outside ${rwText(f.outside)}`);
+  return lines;
+}
 
 // 小时桶 (#1342): 最近几小时的行读/行写, 最新一小时比上一小时哪个入口写涨了, 按最近完整小时速率推算全天行写占比
 const WRITE_LIMIT = 100_000;
@@ -140,7 +166,14 @@ function hourLines(sql) {
   if (!hours.length) return [];
   const lines = ["按小时 (UTC, 计量口径):"];
   const act = (h) => (h.actMs === undefined ? "" : ` 活跃 ${sec(h.actMs / 1000)} 冷唤醒 ${fmt(h.cold ?? 0)} setAlarm 写 ${fmt(h.alarmW ?? 0)}`);
-  for (const h of hours.slice(-4)) lines.push(`  ${utc(h.at)} 读 ${fmt(h.rowsRead)} 写 ${fmt(h.rowsWritten)} 唤醒 ${fmt(h.wakes)}${act(h)}`);
+  // #1511: 「其他」(淘汰的轻入口) 写与占比, 老格式遗留写单列; 验收看其他写占比
+  const otherOf = (h) => {
+    const o = h.rest?.[OTHER];
+    const l = (h.rows ?? []).filter((x) => x.entry === LEGACY).reduce((n, x) => n + x.w, 0);
+    const share = h.rowsWritten ? ` (${((o?.w ?? 0) / h.rowsWritten * 100).toFixed(1)}%)` : "";
+    return `${o ? ` 其他 写 ${fmt(o.w)}${share}` : ""}${l ? ` ${LEGACY} 写 ${fmt(l)}` : ""}`;
+  };
+  for (const h of hours.slice(-4)) lines.push(`  ${utc(h.at)} 读 ${fmt(h.rowsRead)} 写 ${fmt(h.rowsWritten)} 唤醒 ${fmt(h.wakes)}${act(h)}${otherOf(h)}`);
   // 计量自己的 KV 读写 (meter 入口, #1493): 占计量写多少
   const recent = hours.slice(-4);
   const self = recent.flatMap((h) => (h.rows ?? []).filter((r) => r.entry === "meter"));
@@ -165,8 +198,10 @@ function hourLines(sql) {
     const b = byEntry(prev);
     const up = [...a].map(([k, w]) => [k, w - (b.get(k) ?? 0)]).filter(([, d]) => d > 0).sort((x, y) => y[1] - x[1]).slice(0, 3);
     if (up.length) lines.push(`  最新一小时比上一小时写涨得多的入口: ${up.map(([k, d]) => `${k} +${fmt(d)}`).join(", ")}`);
-    const perDay = prev.rowsWritten * 24;
-    lines.push(`  按上一完整小时速率推算全天行写约 ${fmt(perDay)} (免费额度 ${((perDay / WRITE_LIMIT) * 100).toFixed(1)}%)`);
+    // #1511: 满载口径, 取完整小时 (最后一小时还在走) 里写最多的一小时 × 24, 不拿闲时摊平
+    const peak = hours.slice(0, -1).reduce((a, h) => (h.rowsWritten > a.rowsWritten ? h : a));
+    const perDay = peak.rowsWritten * 24;
+    lines.push(`  计量峰值小时 (${hhmm(peak.at)}) 写 ${fmt(peak.rowsWritten)} × 24 = 全天行写约 ${fmt(perDay)} (免费额度 ${((perDay / WRITE_LIMIT) * 100).toFixed(1)}%)`);
   }
   return lines;
 }
@@ -225,7 +260,7 @@ export function doScriptLines(r) {
 
 /** 给人读: 先 CF 账单口径的四项, 再 Hub 的入口与语句明细。 */
 export function cfText(r, { top = TOP_DEFAULT, entry } = {}) {
-  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...doScriptLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry), ...hourLines(r.sql)].join("\n");
+  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...fullLines(r), ...doScriptLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry), ...hourLines(r.sql)].join("\n");
 }
 
 function topOf(v) {
@@ -243,5 +278,5 @@ export async function cf(call, cfg, v, args) {
 }
 
 export const CF_USAGE = `  hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]
-                                       CF 计量 (要 read): 全账号行读, 行写, 请求, DO 时长对照免费额度, 每小时 DO 时长对账与前 5 个时长入口, 再列 Hub 的入口次数与语句明细 (按读行数);
+                                       CF 计量 (要 read): 全账号行读, 行写, 请求, DO 时长对照免费额度, 五项满载推算 (已结算峰值小时 × 24) 对 10% 红线的差额与不进入口的 lost, 每小时 DO 时长对账与前 5 个时长入口, 再列 Hub 的入口次数与语句明细 (按读行数);
                                        --prev 看前一天 (UTC 日); 只在跑时查一次, 服务端用量缓存 10 分钟, 不要定时跑`;

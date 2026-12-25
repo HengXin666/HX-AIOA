@@ -5,6 +5,7 @@ import { CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { meterAll } from "./cf-cover";
+import { fullLoad } from "./cf-full";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { capOn } from "../deploy-caps";
@@ -37,7 +38,11 @@ async function load(core: Core, x: { grant: CtxGrant; prev: boolean; now: number
   );
   const own = core.meter ? await core.meter.report(x.now, x.prev) : undefined;
   const all = own ? await meterAll(core, own, x.prev, x.now) : undefined;
-  return { report: { prev: x.prev, ...usage, ...(all ?? {}) } };
+  // 满载推算 (#1511): 只在用量开着且配了 CF 令牌时算, 查不到只缺 full
+  const full = on && core.env.CF_API_TOKEN && core.env.CF_ACCOUNT_ID
+    ? await fullLoad(core.env, x.prev, x.now, all?.cover).then((f) => ({ full: f }), (e) => ({ fullError: errOf(e) }))
+    : {};
+  return { report: { prev: x.prev, ...usage, ...(all ?? {}), ...full } };
 }
 
 /** GET /ctx/cf[?prev=1] (#1106): 要 read; CF 行读写, 请求, 时长与 SQL 计量 (入口 + 语句), 切点 agent.cf.read。 */

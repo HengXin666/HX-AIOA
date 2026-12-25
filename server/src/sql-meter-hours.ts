@@ -1,11 +1,11 @@
-import type { CfActEntry, CfSqlHour, CfSqlRest, CfSqlRow } from "@hx-aioa/protocol";
+import { type CfActEntry, CF_SQL_LEGACY, CF_SQL_OTHER, type CfSqlHour, type CfSqlRest, type CfSqlRow } from "@hx-aioa/protocol";
 
 // SQL 计量小时桶 (#1342): 最近 26 小时按入口+语句的增量, 跟当天累计一起落同一行 KV, 不新增落库次数。
 // 每 3 小时检查点拿它算间隔增量与按速率推算全天, 不用靠两次快照相减。
 const HOUR_MS = 3_600_000;
 const HOURS_KEEP_MS = 26 * HOUR_MS;
 const MAX_HOUR_ROWS = 80;
-const OTHER = "其他";
+const OTHER = CF_SQL_OTHER;
 export const SEP = "\u0001";
 export const REST = `${OTHER}${SEP}${OTHER}`;
 
@@ -13,7 +13,7 @@ export const REST = `${OTHER}${SEP}${OTHER}`;
 export const ALARM_SET = "alarm.set";
 // 淘汰按写加权 (#1493): 行写红线 1 万 / 行读红线 50 万
 export const WRITE_W = 50;
-// 溢出按入口留 (#1493): 每桶最多这么多个入口, 再多并进其他; 每入口留最重一条语句, 语句截到 REST_STMT 字
+// 溢出按入口留 (#1493): 每桶最多这么多个具名入口, 满了淘汰最轻的进其他 (#1511); 每入口留最重一条语句, 语句截到 REST_STMT 字
 export const MAX_REST = 24;
 const REST_STMT = 100;
 
@@ -42,23 +42,49 @@ export function sumInto(o: Acc, r: Acc): void {
   o.w += r.w;
 }
 
+const isLegacy = (r: { entry: string; stmt: string; plugin?: string }) => rowKey(r.entry, r.stmt, r.plugin) === REST;
+
+/** #1496 前的老格式 其他|其他 行读出时改名为遗留 (#1511), 与新的溢出 "其他" 分开; 不改入参, 存的不动。 */
+export const legacyRows = <T extends CfSqlRow>(rows: T[]): T[] => rows.map((r) => (isLegacy(r) ? { ...r, entry: CF_SQL_LEGACY } : r));
+
+/** 小时桶读出: 语句行里的老格式行改名, rest 原样。 */
+export const legacyHour = (h: CfSqlHour): CfSqlHour => (h.rows.some(isLegacy) ? { ...h, rows: legacyRows(h.rows) } : h);
+
+/** 一份溢出并进另一份: 合计相加, 最重语句取两边重的。 */
+function absorb(o: CfSqlRest, x: { n: number; r: number; w: number; stmt: string; plugin?: string; sr: number; sw: number }): void {
+  o.n += x.n;
+  o.r += x.r;
+  o.w += x.w;
+  if (weight({ r: x.sr, w: x.sw }) > weight({ r: o.sr, w: o.sw })) {
+    o.stmt = x.stmt.slice(0, REST_STMT);
+    if (x.plugin) o.plugin = x.plugin;
+    else delete o.plugin;
+    o.sr = x.sr;
+    o.sw = x.sw;
+  }
+}
+
+const emptyRest = (): CfSqlRest => ({ n: 0, r: 0, w: 0, stmt: "", sr: 0, sw: 0 });
+
+/** 这一行记在 rest 的哪个键下 (#1511): 老格式行进遗留; 新入口在 MAX_REST 个具名入口满了时比最轻的, 更重就把最轻的整份并进其他、自己占位, 否则进其他。 */
+function restKey(rest: Record<string, CfSqlRest>, r: CfSqlRow): string {
+  if (isLegacy(r)) return CF_SQL_LEGACY;
+  if (rest[r.entry] || r.entry === OTHER) return r.entry;
+  const named = Object.keys(rest).filter((k) => k !== OTHER && k !== CF_SQL_LEGACY);
+  if (named.length < MAX_REST) return r.entry;
+  const light = named.reduce((a, b) => (weight(rest[b]!) < weight(rest[a]!) ? b : a));
+  if (weight(r) <= weight(rest[light]!)) return OTHER;
+  absorb((rest[OTHER] ??= emptyRest()), rest[light]!);
+  delete rest[light];
+  return r.entry;
+}
+
 /**
  * 溢出的一行按入口并进 rest (#1493): 合计累加, 留最重 (按写加权) 的那条语句与它自己的读写。
- * 入口已在或还没满 MAX_REST 就记在自己名下, 否则并进其他; 老的 REST 行, 内存里的 "入口|其他" 行一样按入口并。
+ * 具名入口满 MAX_REST 个时淘汰最轻的入口进其他 (#1511), 其他里只剩被淘汰的轻入口; 内存里的 "入口|其他" 行一样按入口并, 老格式行记遗留。
  */
 export function foldRest(rest: Record<string, CfSqlRest>, r: CfSqlRow): void {
-  const e = rest[r.entry] || Object.keys(rest).length < MAX_REST ? r.entry : OTHER;
-  const o = (rest[e] ??= { n: 0, r: 0, w: 0, stmt: "", sr: 0, sw: 0 });
-  o.n += r.n;
-  o.r += r.r;
-  o.w += r.w;
-  if (weight(r) > weight({ r: o.sr, w: o.sw })) {
-    o.stmt = r.stmt.slice(0, REST_STMT);
-    if (r.plugin) o.plugin = r.plugin;
-    else delete o.plugin;
-    o.sr = r.r;
-    o.sw = r.w;
-  }
+  absorb((rest[restKey(rest, r)] ??= emptyRest()), { ...r, sr: r.r, sw: r.w });
 }
 
 /** 两份 rest 并起来 (#1493, 跨实例合并报表用, 不封顶): key 改入口名 (加 [实例] 前缀), 最重语句取两边重的。 */

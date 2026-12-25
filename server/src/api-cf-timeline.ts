@@ -76,8 +76,9 @@ export function buildTimeline(bucket: CfBucket, now: number, got: Partial<Record
   return timelineOf(bucket, f, series);
 }
 
+/** now 落在哪个 UTC 日就取那天 (前一天传那天日末前 1 毫秒, #1511), 缓存键带日子。 */
 export async function cfTimeline(env: Env, bucket: CfBucket, now = Date.now()): Promise<CfTimeline> {
-  return cfCached(`timeline-${bucket}`, CACHE_MS, now, async () => {
+  return cfCached(`timeline-${bucket}-${new Date(now).toISOString().slice(0, 10)}`, CACHE_MS, now, async () => {
     const f = frameOf(bucket, now);
     const vars = { a: env.CF_ACCOUNT_ID!, s: new Date(f.start).toISOString(), e: new Date(now).toISOString() };
     const sets = Object.keys(SPECS) as DataSet[];

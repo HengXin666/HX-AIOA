@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CfSqlHour, CfSqlRest, CfSqlRow } from "@hx-aioa/protocol";
+import { CF_SQL_LEGACY, type CfSqlHour, type CfSqlRest, type CfSqlRow } from "@hx-aioa/protocol";
 import { topOf } from "../src/ctx/cf-cover";
 import { SqlMeter } from "../src/sql-meter";
 import { MAX_REST, REST, WRITE_W, foldRest, intoHour, weight } from "../src/sql-meter-hours";
@@ -54,7 +54,7 @@ test("老数据的 其他|其他 行照读, 不被挤掉 (#1493)", () => {
   assert.equal(h.rest?.["GET /a"]?.n, 21);
 });
 
-test("rest 封顶 24 个入口, 再多并进其他; 内存溢出行与老 其他 行按入口并 (#1493)", () => {
+test("rest 封顶 24 个入口, 一样轻的并进其他; 内存溢出行按入口并, 老格式行记遗留 (#1493, #1511)", () => {
   const rest: Record<string, CfSqlRest> = {};
   for (let i = 0; i < 30; i++) foldRest(rest, row(`e${i}`, "s", 1, 1));
   assert.equal(MAX_REST, 24);
@@ -63,8 +63,10 @@ test("rest 封顶 24 个入口, 再多并进其他; 内存溢出行与老 其他
   assert.equal(rest["其他"]?.w, 6);
   foldRest(rest, row("e3", "其他", 2, 3));
   assert.deepEqual([rest.e3?.r, rest.e3?.w, rest.e3?.stmt], [3, 4, "其他"]);
+  // #1511: 老格式 其他|其他 行记遗留, 不并进其他
   foldRest(rest, row("其他", "其他", 4));
-  assert.equal(rest["其他"]?.r, 10);
+  assert.equal(rest["其他"]?.r, 6);
+  assert.equal(rest[CF_SQL_LEGACY]?.r, 4);
 });
 
 test("每小时大头: rest 记到真实入口, 先按写排 (#1493)", () => {
