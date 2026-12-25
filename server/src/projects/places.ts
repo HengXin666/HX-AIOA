@@ -43,8 +43,22 @@ export class PlaceStore {
     return projectOfChat(channel, this.placeOf(channel) ?? undefined);
   }
 
+  // 单群查 (#21443): 整表副本没装时按群单查并记住, 冷唤醒判一个群的范围读 1 行, 不整表读; 结构写入 (placeGen) 后作废
+  private one: { gen: number; by: Map<string, ChatPlace | null> } | null = null;
+
   placeOf(channel: string): ChatPlace | null {
-    const p = this.all().find((x) => x.channel === channel);
+    const gen = placeGen(this.sql);
+    let p: ChatPlace | null | undefined;
+    if (this.rows?.gen === gen) p = this.rows.all.find((x) => x.channel === channel) ?? null;
+    else {
+      if (this.one?.gen !== gen) this.one = { gen, by: new Map() };
+      p = this.one.by.get(channel);
+      if (p === undefined) {
+        const r = this.sql.exec<PlaceRow>("SELECT * FROM chat_place WHERE channel = ?", channel).toArray()[0];
+        p = r ? toPlace(r) : null;
+        this.one.by.set(channel, p);
+      }
+    }
     return p ? { ...p } : null;
   }
 

@@ -27,6 +27,7 @@ import { ApiFail, clampInt, json } from "../http";
 import type { Attachment } from "../sockets";
 import { groupOf } from "../store";
 import { ctxRooms } from "./access";
+import { ctxCanSee } from "../perm";
 import { CTX_WS_DEVICE, ERR_CTX_TOKEN, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS, errCtxPermMissing } from "./constants";
 import { readGuard } from "./grant-points";
 import { aop } from "../aop/run";
@@ -50,7 +51,8 @@ const ERR_STREAM_WS = "不支持 WS";
 export type Via = "ws" | "poll";
 // 流只用读者的这三样: 看不看得到群, 群名, 一条消息归一 (看不到的给 null)
 export type StreamReader = { sees(channel: string | undefined): boolean; roomName(ch: string): string; msg(ev: Envelope): CtxMsg | null };
-export type GrantSub = { grant: CtxGrant; rd: CtxReader; filter: CtxStreamFilter };
+// widen: 推送用的订阅 (#21443) 不先算整个可读范围, 判到哪个群才把那个群补进读防护; 全量建的订阅没有它
+export type GrantSub = { grant: CtxGrant; rd: CtxReader; filter: CtxStreamFilter; widen?: (room: string) => Promise<void> };
 // 群密钥的订阅 (#1195): 身份与范围就是这把 key (读群白名单), uid 是颁发人
 export type KeySub = { key: ChatAgentMe; uid: string; rd: StreamReader; filter: CtxStreamFilter };
 export type StreamSub = GrantSub | KeySub;
@@ -106,6 +108,35 @@ export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilte
   };
 }
 
+/**
+ * 推送用的订阅 (#21443): Hub 冷唤醒后每条长连的第一条推送都要重建订阅, 原来先算整个可读范围 (scope 里每个群过 ctxCanSee 与读防护),
+ * 群资料与群位置整表读一遍, 只为判这一条所在的群。这里开流时只判订阅指定的群 (filter.rooms, 订阅切点的拒绝照旧), 之后判到哪个群补哪个;
+ * 读防护 core 按群逐个判, 单群判与整批判结果相同。
+ */
+export async function pushSubFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<GrantSub | string> {
+  const want = (filter.rooms ?? []).filter((ch) => ctxCanSee(core, grant, ch));
+  const g = await readGuard(core, { grant, tasks: [], rooms: want });
+  const out = await streamSubscribe(core, { uid: grant.uid, grant, filter, rooms: g.rooms, via });
+  if (out.deny) return out.deny;
+  const guard = { only: new Set(g.rooms), denied: new Map(g.denied.map((d) => [d.room, d.reason])), tasks: [] };
+  const known = new Set(want);
+  const widen = async (room: string) => {
+    if (known.has(room)) return;
+    known.add(room);
+    if (!ctxCanSee(core, grant, room)) return;
+    const r = await readGuard(core, { grant, tasks: [], rooms: [room] });
+    for (const x of r.rooms) guard.only.add(x);
+    for (const d of r.denied) guard.denied.set(d.room, d.reason);
+  };
+  return { grant, rd: new CtxReader(core, grant, guard, await topicReach(core, grant)), filter: out.filter, widen };
+}
+
+/** 订阅看不看得到这个群 (推送用的订阅先把这个群补进读防护)。 */
+export async function subSees(sub: StreamSub, room: string): Promise<boolean> {
+  if (isGrantSub(sub) && sub.widen) await sub.widen(room);
+  return sub.rd.sees(room);
+}
+
 // 群密钥被 @: 结构化 @ 了这把 key (@全体 不算, 同外接令牌), 且不是它自己发的
 const keyMentioned = (ev: Envelope, key: ChatAgentMe) => !!ev.mentions?.includes(MENTION_AGENT_PREFIX + key.keyId) && ev.source.id !== key.sourceId;
 
@@ -113,7 +144,10 @@ const keyMentioned = (ev: Envelope, key: ChatAgentMe) => !!ev.mentions?.includes
 export async function eventOf(core: Core, sub: StreamSub, ev: Envelope): Promise<CtxStreamEvent | null> {
   if (ev.deleted) return null;
   const room = groupOf(ev);
-  if (!room || !sub.rd.sees(room)) return null;
+  if (!room) return null;
+  // 推送用的订阅才要先补这个群; 别的订阅不多等一轮 (listen 的触发包按同一轮判定结果发)
+  if (isGrantSub(sub) && sub.widen) await sub.widen(room);
+  if (!sub.rd.sees(room)) return null;
   const m = sub.rd.msg(ev);
   if (!m) return null;
   const event: CtxStreamEvent = {

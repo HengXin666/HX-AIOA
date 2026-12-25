@@ -26,8 +26,7 @@ import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
 import type { WsHost } from "./service";
-import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan, streamAsk, streamOp, subFor, type GrantSub, type StreamSub } from "./stream";
-import type { CtxReader } from "./view";
+import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, pushSubFor, scan, streamAsk, streamOp, subSees, type GrantSub, type StreamSub } from "./stream";
 
 // 全局消息流的投递核心 (#1033 片1): 外接令牌与群密钥 (#1195) 的订阅, listen 预设都经它推与等
 // 记住最近这么多条直连 ask 的发起令牌 (只在内存), 再早的按同一颁发人回退
@@ -102,18 +101,18 @@ export class StreamHub {
     for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? [])
       void this.chain(ws, async () => {
         const sub = await this.grantSubOf(ws);
-        if (!sub || !sub.rd.sees(o.room)) return;
+        if (!sub || !(await subSees(sub, o.room))) return;
         const r = await streamOp(this.core(), { grant: sub.grant, filter: sub.filter, op: o });
         if (r.deliver) sendFrame(ws, { t: "ctx_op", event: r.op ?? o } satisfies CtxOpFrame);
       });
   }
 
   /** 此刻挂着收派活状态的连接 (#1209 观测, ctx sub 与带 --kind op_state 的 ctx watch): 令牌, 它读得到的群, 订了哪些 Agent (没写为全部)。 */
-  async listening(): Promise<{ grant: CtxGrant; rd: CtxReader; agents?: string[] }[]> {
-    const out: { grant: CtxGrant; rd: CtxReader; agents?: string[] }[] = [];
+  async listening(): Promise<{ grant: CtxGrant; sees: (room: string) => Promise<boolean>; agents?: string[] }[]> {
+    const out: { grant: CtxGrant; sees: (room: string) => Promise<boolean>; agents?: string[] }[] = [];
     for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) {
       const sub = await this.grantSubOf(ws);
-      if (sub?.filter.kinds?.includes(CTX_OP_KIND)) out.push({ grant: sub.grant, rd: sub.rd, ...(sub.filter.agents ? { agents: sub.filter.agents } : {}) });
+      if (sub?.filter.kinds?.includes(CTX_OP_KIND)) out.push({ grant: sub.grant, sees: (room) => subSees(sub, room), ...(sub.filter.agents ? { agents: sub.filter.agents } : {}) });
     }
     return out;
   }
@@ -192,7 +191,7 @@ export class StreamHub {
     for (const ws of this.host?.getWebSockets(CTX_RELAY_TAG) ?? [])
       void this.chain(ws, async () => {
         const sub = await this.grantSubOf(ws);
-        if (!sub || (x.uid && sub.grant.uid !== x.uid) || (x.room && !sub.rd.sees(x.room))) return;
+        if (!sub || (x.uid && sub.grant.uid !== x.uid) || (x.room && !(await subSees(sub, x.room)))) return;
         sendFrame(ws, frame);
       });
   }
@@ -214,7 +213,7 @@ export class StreamHub {
     const core = this.core();
     const ops: CtxOpState[] = [];
     for (const o of opSnapshot(core.ctx)) {
-      if (!sub.rd.sees(o.room)) continue;
+      if (!(await subSees(sub, o.room))) continue;
       const r = await streamOp(core, { grant: sub.grant, filter: sub.filter, op: o });
       if (r.deliver) ops.push(r.op ?? o);
     }
@@ -287,7 +286,7 @@ export class StreamHub {
     if (!keyId && (!g || g.expires <= Date.now() || !core.users.get(g.uid) || !g.perms.includes("read"))) return (close(ws), null);
     let cached = this.subs.get(ws);
     if (!cached || Date.now() - cached.at > SUB_TTL_MS) {
-      const sub = keyId ? await this.keySub(keyId, att.stream ?? {}) : await subFor(core, g!, att.stream ?? {}, "ws");
+      const sub = keyId ? await this.keySub(keyId, att.stream ?? {}) : await pushSubFor(core, g!, att.stream ?? {}, "ws");
       if (sub === null) return (close(ws), null);
       if (typeof sub === "string") return (close(ws, ERR_STREAM_SUB), null);
       this.subs.set(ws, (cached = { sub, at: Date.now() }));
@@ -297,7 +296,7 @@ export class StreamHub {
 
   private async keySub(keyId: string, filter: CtxStreamFilter): Promise<StreamSub | string | null> {
     const k = keyMe(this.core(), keyId);
-    return k ? subForKey(this.core(), k.me, k.uid, filter, "ws") : null;
+    return k ? subForKey(this.core(), k.me, k.uid, filter, "ws", true) : null;
   }
 
   /** 外接令牌的订阅 (操作状态, ask 回复, 观测只给它们); 群密钥的连接给 null。 */
