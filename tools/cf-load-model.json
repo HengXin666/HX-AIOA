@@ -1,0 +1,36 @@
+{
+  "_说明": "ev 写入满载模型 (#22110 A): 每个入口挂一个驱动, 乘数 = 标定小时该入口 INSERT INTO ev 写的行 / 该小时驱动量; 满载行/天 = 乘数 × 满载驱动量 × 24。见 docs/design/cf-load.md",
+  "metric": "INSERT INTO ev 写的行 (与 #1567 同口径); UPDATE / DELETE ev 另列",
+  "insertStmt": "^INSERT INTO ev ",
+  "redLine": 10000,
+  "tolerance": 0.05,
+  "calib": { "snap": "tools/cf-load-fixtures/2026-12-25.json", "hour": 19 },
+  "refs": {
+    "_来源": "#1567 现状表与结论 (峰值小时 2026-12-25 19:00 UTC × 24)",
+    "beforeHour": 1699,
+    "beforeDay": 40776,
+    "afterDay": 39936
+  },
+  "drivers": {
+    "turns": { "label": "回合/小时 = 并行数 P × 每人每小时回合数 R", "from": { "entry": "cloud-agent/hook", "stmt": "^DELETE FROM ev WHERE id", "field": "w" }, "why": "每个桥接回合在首段正文时删掉开张卡重插一次 (#1350), 删掉的行数就是到首段的回合数" },
+    "messages": { "label": "每小时消息数 M", "from": { "entry": "ctx/send|hxoa/:id/push|ctx/board|ctx/dispatch-bridge", "stmt": "^INSERT INTO ev ", "field": "n" }, "why": "Agent 与工作区推进群里的真消息, 每条插 1 次" },
+    "clients": { "label": "在线端数 C", "from": { "entries": "^ws host$" }, "why": "当小时建立的端长连接数" },
+    "topics": { "label": "每小时开议题数", "from": { "entries": "^POST /api/v1/ctx/topics( · .*)?$" }, "why": "开议题请求数, 改卡与结议题跟着议题走" },
+    "mails": { "label": "每小时邮件数", "from": { "entry": "rpc mailIn", "stmt": "^INSERT INTO ev ", "field": "n" }, "why": "每封邮件插 1 条" }
+  },
+  "entries": [
+    { "id": "hook", "label": "云 Agent 回调 hook", "match": "cloud-agent/hook", "driver": "turns", "code": "server/src/cloud-agent/webhook.ts" },
+    { "id": "alarm", "label": "云 Agent 闹钟回执", "match": "^alarm cloud-agent", "driver": "turns", "code": "server/src/cloud-agent/bridge-watch.ts" },
+    { "id": "me", "label": "GET /ctx/me 已接入", "match": "ctx/me( · .*)?$", "driver": "turns", "code": "server/src/ctx (令牌第一次用, 每次派活一把新令牌)" },
+    { "id": "send", "label": "POST /ctx/send 等真消息", "match": "ctx/send|hxoa/:id/push|ctx/board|ctx/dispatch-bridge", "driver": "messages", "code": "server/src/pipeline.ts ingest" },
+    { "id": "topicClose", "label": "结议题", "match": "ctx/topics/:n/close", "driver": "topics", "code": "server/src/topic/service.ts" },
+    { "id": "topicPatch", "label": "改议题卡", "match": "^PATCH /api/v1/ctx/topics/:n", "driver": "topics", "code": "server/src/topic/service.ts (#904 换新 seq)" },
+    { "id": "topicCreate", "label": "开议题", "match": "^POST /api/v1/ctx/topics( · .*)?$", "driver": "topics", "code": "server/src/topic/service.ts createTopic" },
+    { "id": "mail", "label": "邮件 mailIn", "match": "^rpc mailIn", "driver": "mails", "code": "server/src/mail" },
+    { "id": "wsClose", "label": "端断线", "match": "^ws close", "driver": "clients", "code": "server/src/hub.ts" },
+    { "id": "other", "label": "其他", "match": ".*", "driver": "turns", "code": "标定小时里零散的入口, 跟回合同涨" }
+  ],
+  "changes": [
+    { "ref": "#1568", "entry": "topicCreate", "insertsPerUnit": 1, "why": "开议题第二步原地补卡, 每次只插 1 次 (test/topic-create-rows.test.ts)" }
+  ]
+}
