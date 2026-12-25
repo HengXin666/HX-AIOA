@@ -1,4 +1,4 @@
-import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlHour, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRestores, type CfSqlReport, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
 import { REST, SEP, addTo, intoHour, rowKey, smallest, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
@@ -13,6 +13,12 @@ const DAY_MS = 86_400_000;
 const MAX_ROWS = 400;
 const STMT_MAX = 160;
 const OTHER = "其他";
+// #1387: byEntry 最多这么多个入口, 再多并进其他; gaps 留最近 48 段; otherByEntry 前 20
+const ENTRY_MAX = 1000;
+const GAPS_KEEP = 48;
+const OTHER_TOP = 20;
+// 两份同一天的谁新: 先看并入时间, 老数据只有 putAt
+const stamp = (s: Saved) => s.at ?? s.putAt ?? 0;
 // 单次事件读超过这么多行打一条日志, Workers Logs 里能按入口查
 const LOUD_READ = 5_000;
 
@@ -25,7 +31,10 @@ export type SqlMeterRow = CfSqlRow;
 export type SqlMeterHour = CfSqlHour;
 export type SqlMeterReport = CfSqlReport;
 // putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
-type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour> };
+// #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段
+export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[] };
+/** 边缘缓存 (测试可换)。 */
+export type MeterEdge = { get(url: string): Promise<Saved | null>; put(url: string, s: Saved): Promise<void> };
 // 主 Hub 每 20 分钟最多落一次 (加 cron 一天不超过 72 行写, 基线 48 的 1.5 倍)
 export const PERSIST_MS = 20 * 60_000;
 
@@ -109,7 +118,10 @@ export class SqlMeter {
   store!: DurableObjectStorage;
 
   /** persistMs: 离上次落库多久后入口结束时再落一次。 */
-  constructor(private readonly persistMs = PERSIST_MS) {}
+  constructor(
+    private readonly persistMs = PERSIST_MS,
+    private readonly edge: MeterEdge = { get: edgeGet, put: edgePut },
+  ) {}
 
   /** 当前入口名 (relabel 之后的)。 */
   current(): string {
@@ -156,6 +168,17 @@ export class SqlMeter {
     a.w += w;
     this.acc.set(k, a);
     this.eventRead += r;
+  }
+
+  /** 计量自己的存储读写 (#1387): 记在 meter 入口下, 下次并入时进合计 (CF 一样计费)。 */
+  private selfIO(stmt: string, r: number, w: number): void {
+    if (!this.storage) return;
+    const k = rowKey(ENTRY_METER, stmt);
+    const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0 };
+    a.n += 1;
+    a.r += r;
+    a.w += w;
+    this.acc.set(k, a);
   }
 
   private tally(cur: object): void {
@@ -229,6 +252,11 @@ export class SqlMeter {
         if (p === "get") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.get ${keyName(k)}`), 1, count(k), 0), fn(k, ...rest));
         if (p === "put") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.put ${keyName(k)}`), 1, 0, count(k)), fn(k, ...rest));
         if (p === "delete") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.delete ${keyName(k)}`), 1, 0, count(k)), fn(k, ...rest));
+        // #1387: 闹钟与清库也计: CF 每次 setAlarm 计 1 行写; deleteAll 按删的行数计写, 但行数不知道 (删号极少), 只记次数
+        if (p === "setAlarm") return (...args: unknown[]) => (meter.add(meter.key("alarm.set"), 1, 0, 1), fn(...args));
+        if (p === "deleteAlarm") return (...args: unknown[]) => (meter.add(meter.key("alarm.delete"), 1, 0, 0), fn(...args));
+        if (p === "getAlarm") return (...args: unknown[]) => (meter.add(meter.key("alarm.get"), 1, 0, 0), fn(...args));
+        if (p === "deleteAll") return (...args: unknown[]) => (meter.add(meter.key("kv.deleteAll"), 1, 0, 0), fn(...args));
         if (p === "list") {
           return async (...args: unknown[]) => {
             const m = (await fn(...args)) as Map<string, unknown>;
@@ -286,6 +314,7 @@ export class SqlMeter {
 
   private async put(saved: Saved, now: number): Promise<void> {
     saved.putAt = now;
+    this.selfIO(`kv.put ${KEY_DAY}`, 0, 1);
     await this.storage?.put(KEY_DAY, saved);
   }
 
@@ -296,30 +325,57 @@ export class SqlMeter {
     });
   }
 
-  // 当天那份: 内存 > 边缘缓存 (DO 被回收后接着记) > 库里 (cron 每 30 分钟落的); 换天时旧的留作前一天
+  // 当天那份: 内存 > 边缘缓存 (DO 被回收后接着记) > 库里 (每 20 分钟最多落一次); 换天时旧的留作前一天
   private async state(now: number): Promise<Saved> {
     const day = dayOf(now);
     if (this.day?.day === day) return this.day;
-    const fresh: Saved = { day, since: now, wakes: 0, entries: {}, rows: [] };
-    const cached = this.day ?? (await edgeGet(this.edgeUrl)) ?? (await this.storage?.get<Saved>(KEY_DAY)) ?? null;
-    if (cached && cached.day !== day) {
-      // 先并 (第一次并时还读得到更早那天的 KEY_PREV), 再换前一天
-      await this.fold(cached).catch((e: unknown) => console.error("入口跨天记录失败:", e));
-      await this.storage?.put(KEY_PREV, cached);
+    const fresh: Saved = { day, since: now, wakes: 0, entries: {}, rows: [], restores: { edge: 0, store: 0, fresh: 1 } };
+    let cur: Saved | null = null;
+    // 内存里是昨天的: 直接换天, 不多读
+    let old: Saved | null = this.day;
+    if (!this.day) {
+      const edge = await this.edge.get(this.edgeUrl).catch(() => null);
+      if (edge?.day === day) cur = restored(edge, "edge");
+      else {
+        const store = (await this.storage?.get<Saved>(KEY_DAY)) ?? null;
+        this.selfIO(`kv.get ${KEY_DAY}`, 1, 0);
+        if (store?.day === day) {
+          // #1387: 边缘缓存没接上 (过期或旧的), 从库里接: 上次并入到现在这段丢了
+          cur = restored(store, "store");
+          cur.gaps = gapsWith(cur.gaps ?? [], { from: stamp(store) || store.since, to: now });
+        } else old = newer([edge, store].filter((x): x is Saved => !!x && x.day < day));
+      }
     }
-    // 小时桶跨天留着 (#1342): 0 点检查点要看前几小时的增量, 换天不清
-    if (cached && cached.day !== day && cached.hours) fresh.hours = cached.hours;
-    this.day = cached?.day === day ? cached : fresh;
+    if (!cur && old) {
+      // 先并 (第一次并时还读得到更早那天的 KEY_PREV), 再换前一天
+      await this.fold(old).catch((e: unknown) => console.error("入口跨天记录失败:", e));
+      await this.putPrev(old);
+      // 小时桶跨天留着 (#1342): 0 点检查点要看前几小时的增量, 换天不清
+      if (old.hours) fresh.hours = old.hours;
+    }
+    this.day = cur ?? fresh;
     return this.day;
+  }
+
+  /** 写前一天 (#1387): 库里已有同一天且不旧的就不写, 免得旧的边缘缓存顶掉。 */
+  private async putPrev(old: Saved): Promise<void> {
+    const have = (await this.storage?.get<Saved>(KEY_PREV)) ?? null;
+    this.selfIO(`kv.get ${KEY_PREV}`, 1, 0);
+    if (have && have.day === old.day && stamp(have) >= stamp(old)) return;
+    this.selfIO(`kv.put ${KEY_PREV}`, 0, 1);
+    await this.storage?.put(KEY_PREV, old);
   }
 
   /** 换天: 前一天的入口并进跨天记录 (#1193), 一天一次写。 */
   private async fold(day: Saved): Promise<void> {
-    const seen = (await this.storage?.get<SeenSaved>(KEY_SEEN)) ?? (await this.seed());
+    const got = (await this.storage?.get<SeenSaved>(KEY_SEEN)) ?? null;
+    this.selfIO(`kv.get ${KEY_SEEN}`, 1, 0);
+    const seen = got ?? (await this.seed());
     if (seen.upto >= day.day) return;
     seen.since ||= day.day;
     seen.entries = seenWith(seen.entries, day.day, day.entries);
     seen.upto = day.day;
+    this.selfIO(`kv.put ${KEY_SEEN}`, 0, 1);
     await this.storage?.put(KEY_SEEN, seen);
   }
 
@@ -349,6 +405,16 @@ export class SqlMeter {
       }
     }
     saved.rows = [...map.values()];
+    // #1387: 按入口准确合计, 不受语句行封顶
+    saved.byEntry ??= {};
+    for (const r of snapRows) {
+      const e = saved.byEntry[r.entry] || Object.keys(saved.byEntry).length < ENTRY_MAX ? r.entry : OTHER;
+      const b = (saved.byEntry[e] ??= { n: 0, r: 0, w: 0 });
+      b.n += r.n;
+      b.r += r.r;
+      b.w += r.w;
+    }
+    saved.at = now;
     saved.hours = intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now);
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;
@@ -364,7 +430,7 @@ export class SqlMeter {
   }
 
   private async save(saved: Saved): Promise<void> {
-    await edgePut(this.edgeUrl, saved).catch(() => undefined);
+    await this.edge.put(this.edgeUrl, saved).catch(() => undefined);
   }
 
   /** cron 每 30 分钟调一次: 离上次落库超过 persistMs 才落 (入口结束时已落过就不重复写)。 */
@@ -377,12 +443,15 @@ export class SqlMeter {
   /** 还没有跨天记录时从前一天那份起头 (上线当天就有两天的数)。 */
   private async seed(): Promise<SeenSaved> {
     const prev = (await this.storage?.get<Saved>(KEY_PREV)) ?? null;
+    this.selfIO(`kv.get ${KEY_PREV}`, 1, 0);
     return prev ? { since: prev.day, upto: prev.day, entries: seenWith({}, prev.day, prev.entries) } : { since: "", upto: "", entries: {} };
   }
 
   /** 跨天入口记录加上当天还没并进去的 (#1193)。 */
   private async seenNow(today: Saved | null): Promise<CfSeen> {
-    const s = (await this.storage?.get<SeenSaved>(KEY_SEEN)) ?? (await this.seed());
+    const got = (await this.storage?.get<SeenSaved>(KEY_SEEN)) ?? null;
+    this.selfIO(`kv.get ${KEY_SEEN}`, 1, 0);
+    const s = got ?? (await this.seed());
     const base = s?.entries ?? {};
     const day = today?.day ?? "";
     return { since: s?.since || day, entries: today && day > (s?.upto ?? "") ? seenWith(base, day, today.entries) : { ...base } };
@@ -393,10 +462,12 @@ export class SqlMeter {
     let saved: Saved | null;
     if (prev) {
       saved = (await this.storage?.get<Saved>(KEY_PREV)) ?? null;
+      this.selfIO(`kv.get ${KEY_PREV}`, 1, 0);
       // 跨天后第一个入口就是查 prev 时, 前一天还没折叠进 KEY_PREV (#1344): 先走一次 state 折叠再读, 免得拿到前天的
       if (saved?.day !== dayOf(now - DAY_MS)) {
         await this.state(now);
         saved = (await this.storage?.get<Saved>(KEY_PREV)) ?? saved;
+        this.selfIO(`kv.get ${KEY_PREV}`, 1, 0);
       }
     }
     else {
@@ -417,9 +488,50 @@ export class SqlMeter {
       ms: saved?.ms ?? {},
       plugins: pluginUse(rows),
       hours: Object.values(saved?.hours ?? {}).sort((a, b) => a.at - b.at),
+      ...(saved?.byEntry ? { byEntry: saved.byEntry, otherByEntry: otherByEntry(saved.byEntry, rows) } : {}),
+      ...(saved?.restores ? { restores: saved.restores } : {}),
+      ...(saved?.gaps ? { gaps: saved.gaps } : {}),
       ...(prev ? {} : { seen: await this.seenNow(saved) }),
     };
   }
+}
+
+/** 接上的那份记一次来源 (#1387)。 */
+function restored(s: Saved, from: "edge" | "store"): Saved {
+  const r = s.restores ?? { edge: 0, store: 0, fresh: 0 };
+  s.restores = { ...r, [from]: r[from] + 1 };
+  return s;
+}
+
+/** 丢段并进去: 跟上一段重叠就接上, 只留最近 GAPS_KEEP 段。 */
+export function gapsWith(gaps: CfSqlGap[], g: CfSqlGap): CfSqlGap[] {
+  const out = [...gaps];
+  const last = out.at(-1);
+  if (last && g.from <= last.to) last.to = Math.max(last.to, g.to);
+  else out.push(g);
+  return out.slice(-GAPS_KEEP);
+}
+
+/** 前一天候选里最新的: 先比日子, 再比并入时间。 */
+function newer(xs: Saved[]): Saved | null {
+  return xs.sort((a, b) => (a.day === b.day ? stamp(b) - stamp(a) : a.day < b.day ? 1 : -1))[0] ?? null;
+}
+
+/** 其他 | 其他 按入口拆 (#1387): byEntry 减去该入口已列出的语句行, 只留正的, 前 OTHER_TOP。 */
+export function otherByEntry(byEntry: Record<string, Acc>, rows: SqlMeterRow[]): { entry: string; r: number; w: number }[] {
+  const listed = new Map<string, Acc>();
+  for (const x of rows) {
+    const a = listed.get(x.entry) ?? { n: 0, r: 0, w: 0 };
+    a.r += x.r;
+    a.w += x.w;
+    listed.set(x.entry, a);
+  }
+  return Object.entries(byEntry)
+    .filter(([e]) => e !== OTHER)
+    .map(([entry, b]) => ({ entry, r: Math.max(0, b.r - (listed.get(entry)?.r ?? 0)), w: Math.max(0, b.w - (listed.get(entry)?.w ?? 0)) }))
+    .filter((x) => x.r > 0 || x.w > 0)
+    .sort((a, b) => b.r + b.w - (a.r + a.w))
+    .slice(0, OTHER_TOP);
 }
 
 const EDGE_URL = "https://sql-meter.aioa.internal/day";

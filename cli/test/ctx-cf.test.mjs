@@ -46,3 +46,27 @@ test("ctx cf 读 GET, --prev 带 prev=1, --json 原样", async () => {
     await srv.close();
   }
 });
+
+test("cfText (#1387): 同窗口覆盖率与盲区逐项, 对象带状态, 其他按入口拆, 恢复来源", () => {
+  const since = Date.parse("2026-12-24T00:30:00Z");
+  const cover = {
+    read: 0.75, write: 0.8, billedRead: 12_000, billedWritten: 1_000, readAll: 0.18, writeAll: 0.7, billedReadAll: 49_000, billedWrittenAll: 1_100,
+    window: { since, at: since + 3_600_000 }, outside: { r: 40_000, w: 0 }, unmetered: { r: 3_000, w: 300 }, lost: { r: 300, w: 30 }, hourly: [], perWake: { r: 120, w: 4 },
+    objects: [
+      { name: "主 Hub", status: "metered", rowsRead: 49_000, rowsWritten: 800, duration: 1, windowRead: 9_000, windowWritten: 800, meteredRead: 9_000, meteredWritten: 800 },
+      { name: "子号 Hub x", status: "capped", rowsRead: 1_000, rowsWritten: 100, duration: 1, windowRead: 1_000, windowWritten: 100 },
+    ],
+  };
+  const sql = { ...SQL, otherByEntry: [{ entry: "GET /a", r: 70, w: 1 }], restores: { edge: 3, store: 1, fresh: 1 }, gaps: [{ from: 1, to: 2 }] };
+  const t = cfText({ prev: false, usage: USAGE, sql, cover });
+  assert.match(t, /覆盖率 \(同窗口 2026-12-24 00:30 UTC 起\): 读 75\.0% 写 80\.0%  \(全天口径 读 18\.0% 写 70\.0%\)/);
+  assert.match(t, /窗口外 \(计量起点前\) 读 40,000 写 0/);
+  assert.match(t, /未计量对象 读 3,000 写 300/);
+  assert.match(t, /回收丢段 读 300 写 30/);
+  assert.match(t, /唤醒底噪 每次唤醒约 读 120 写 4/);
+  assert.match(t, /子号 Hub x \[超上限未取\]: .*窗口内 读 1,000 写 100/);
+  assert.match(t, /「其他」按入口: GET \/a 读 70 写 1/);
+  assert.match(t, /恢复来源: 边缘 3 库 1 新起 1, 丢段 1 段/);
+  // 老服务端: 没有 window 时照旧
+  assert.match(cfText({ prev: false, usage: USAGE, sql: SQL, cover: { read: 0.5, write: 0.5, billedRead: 3000, billedWritten: 40, objects: [] } }), /覆盖率 \(计量 \/ 账单/);
+});
