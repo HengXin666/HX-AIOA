@@ -122,6 +122,8 @@ export class HxoaWatch {
   private readonly old = new Map<string, number>();
   // 这一轮看到有事在做 (下一轮按 30 秒); 否则按空闲间隔
   private hot = false;
+  // 推送在线的接入 (#1428): 下一次要拉活动的本地时刻 (在跑的命令将跨过 10 分钟时)
+  private readonly due = new Map<string, number>();
 
   constructor(private readonly deps: WatchDeps) {}
 
@@ -152,6 +154,37 @@ export class HxoaWatch {
       return;
     }
     await this.cameUp(c, k, nowLocal);
+    await this.scan(c, k, act);
+  }
+
+  /**
+   * 推送在线的接入收到心跳 (#1428): 不轮询, 心跳内容变了或到了命令卡住的时刻才拉一次活动, 提醒与轮询同一套。
+   * 拉不到不记断线 (心跳说明它在); down: 接入表记着断线, 走一次恢复。
+   */
+  async pushed(c: WatchConn, nowLocal: number, changed: boolean, down = false): Promise<void> {
+    const k = `${c.u}:${c.id}`;
+    if (down) await this.cameUp(c, k, nowLocal);
+    if ((this.old.get(k) ?? 0) > nowLocal) return;
+    if (!changed && (this.due.get(k) ?? Infinity) > nowLocal) return;
+    let act: HxoaActivity;
+    try {
+      act = await this.deps.activity(c.u, c.id);
+    } catch (e) {
+      if (e instanceof Error && "code" in e && (e as { code: string }).code === "hxoa_old") this.old.set(k, nowLocal + 60 * MIN_MS);
+      return;
+    }
+    const now = ms(act.now);
+    let next = Infinity;
+    for (const a of act.agents) {
+      const t = a.current ? ms(a.current.since) + STUCK_MS : -1;
+      if (t >= now) next = Math.min(next, t);
+    }
+    if (next === Infinity) this.due.delete(k);
+    else this.due.set(k, nowLocal + next - now + 1);
+    await this.scan(c, k, act);
+  }
+
+  private async scan(c: WatchConn, k: string, act: HxoaActivity): Promise<void> {
     const now = ms(act.now);
     const prev = this.last.get(k);
     const lo = prev !== undefined && now - prev <= STALE_MS && prev < now ? prev : now - WATCH_IDLE_MS;
