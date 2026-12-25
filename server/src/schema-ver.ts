@@ -9,7 +9,8 @@
 // 每小时十几次的来源。不经缓存删掉的索引 (手工改库) 缓存不知道: DELETE FROM schema_ver 后下次唤醒整批重跑一次。
 
 // d: 稳定结果 (增删改, 换部署就作废); x: 建删语句的存在性 (i 是索引名, g 是已删; 只有本 DO 的 DDL 作废); 都没有的是判列结果 (只有 DDL 作废)
-type Hit = { t: string; rows: Record<string, unknown>[]; d?: 1; x?: 1; i?: string; g?: 1 };
+// m: 只留内存不落库 (init 跑完后带参数的稳定结果查无此行, 如请求里查的还没打的标记: 打上时不用为作废它写一行, 新唤醒重查一行)
+type Hit = { t: string; rows: Record<string, unknown>[]; d?: 1; x?: 1; i?: string; g?: 1; m?: 1 };
 type Snap = Record<string, Hit>;
 
 const KEY = "pragma";
@@ -23,7 +24,9 @@ const ENSURE = /^\s*(CREATE)\s+(?:UNIQUE\s+)?(TABLE|INDEX)\s+IF\s+NOT\s+EXISTS\s
 const DROP_INDEX = /^\s*DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?["`[]?(\w+)/i;
 const single = (q: string) => !q.trim().replace(/;\s*$/, "").includes(";");
 const READ_ONLY = /^\s*(?:SELECT|PRAGMA|EXPLAIN)\b/i;
+const RETURNING = /\bRETURNING\b/i;
 const STABLE = Symbol("stable");
+const SETTLE = Symbol("settle");
 // 这一份记录是哪次部署写的: 换了部署 (含回滚再上线) 就丢掉稳定结果重查一次, 旧版本期间对这些表的改动不会被缓存盖住
 const EPOCH = "\u0000epoch";
 
@@ -51,6 +54,8 @@ function cursorOf(rows: Record<string, unknown>[]): SqlStorageCursor<Record<stri
 
 export class SchemaVer {
   private snap: Snap | null = null;
+  // 库里那一行现在有的键: 作废的记录不在里面 (只在内存的, 还没落库的) 就不用写库
+  private stored = new Set<string>();
   // 新查到的结果攒到这一轮同步代码跑完再写一次 (#1416): 换部署后首唤醒原来一条缓存一次写; 作废仍当场写, 不会让旧结果留到下次唤醒
   private pending = false;
 
@@ -65,6 +70,7 @@ export class SchemaVer {
     let snap: Snap = {};
     try {
       if (v) snap = JSON.parse(v) as Snap;
+      this.stored = new Set(Object.keys(snap));
     } catch {
       // 坏了就当没有, 重新查
     }
@@ -72,7 +78,7 @@ export class SchemaVer {
       for (const [q, h] of Object.entries(snap)) if (h.d) delete snap[q];
       snap[EPOCH] = { t: "", rows: [{ v: this.epoch }] };
       this.snap = snap;
-      this.fill();
+      this.learned();
     }
     this.snap = snap;
     return snap;
@@ -90,6 +96,25 @@ export class SchemaVer {
     }
   }
 
+  // 新查到的结果何时落库: eager 本轮末写 (默认); hold 是 Hub 唤醒的 init 期间, 攒到 settle 一次写 (换部署首唤醒原来按轮写好几次);
+  // settled 是 init 跑完以后, 只留内存, 随下一次本来就要的写 (作废) 一起落库, 实例回收丢了只是下次重查
+  private mode: "eager" | "hold" | "settled" = "eager";
+  private owed = false;
+
+  hold(): void {
+    if (this.mode === "eager") this.mode = "hold";
+  }
+
+  settle(): void {
+    if (this.mode === "hold" && this.owed && this.snap) this.save();
+    this.mode = "settled";
+  }
+
+  private learned(): void {
+    if (this.mode === "eager") this.fill();
+    else this.owed = true;
+  }
+
   private fill(): void {
     if (this.pending) return;
     this.pending = true;
@@ -102,20 +127,23 @@ export class SchemaVer {
 
   private save(): void {
     this.pending = false;
-    this.sql.exec("INSERT INTO schema_ver (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", KEY, JSON.stringify(this.snap ?? {}));
+    this.owed = false;
+    const keep = Object.entries(this.snap ?? {}).filter(([, h]) => !h.m);
+    this.stored = new Set(keep.map(([q]) => q));
+    this.sql.exec("INSERT INTO schema_ver (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", KEY, JSON.stringify(Object.fromEntries(keep)));
   }
 
-  /** 表 t 的记录作废 (dataOnly 时只作废稳定结果); 有记录被删才写库。 */
-  private forget(t: string, dataOnly = false): void {
+  /** 表 t 的记录作废 (dataOnly 时只作废稳定结果); 有记录被删才写库。later: 并进这一轮的那次写 (同一轮里重查补回的结果一起写, 一次而不是两次)。 */
+  private forget(t: string, dataOnly = false, later = false): void {
     const snap = this.load();
     let hit = false;
     for (const [q, h] of Object.entries(snap)) {
       if (h.t.toLowerCase() === t.toLowerCase() && (!dataOnly || h.d)) {
         delete snap[q];
-        hit = true;
+        hit ||= this.stored.has(q);
       }
     }
-    if (hit) this.save();
+    if (hit) later ? this.fill() : this.save();
   }
 
   /** 索引 i 的存在性记录作废。 */
@@ -159,13 +187,14 @@ export class SchemaVer {
     const cur = raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
     if (!drop && cur.rowsWritten > 0) (index ? this.forgetIndex(name) : this.forget(name));
     this.load()[key] = { t, rows: [], x: 1, ...(index ? { i: name } : {}), ...(drop ? { g: 1 as const } : {}) };
-    this.fill();
+    this.learned();
     return cur;
   }
 
   /** 全部作废 (deleteAll 之后)。 */
   reset(): void {
     this.snap = {};
+    this.stored = new Set();
     this.pending = false;
   }
 
@@ -182,8 +211,11 @@ export class SchemaVer {
     const hit = snap[key];
     if (hit?.d) return hit.rows.map((r) => ({ ...r }));
     const rows = raw.call(this.sql, query, ...(binds as SqlStorageValue[])).toArray() as Record<string, unknown>[];
-    snap[key] = { t, rows, d: 1 };
-    this.fill();
+    if (!rows.length && binds.length && this.mode === "settled") snap[key] = { t, rows, d: 1, m: 1 };
+    else {
+      snap[key] = { t, rows, d: 1 };
+      this.learned();
+    }
     return rows.map((r) => ({ ...r }));
   }
 
@@ -198,7 +230,7 @@ export class SchemaVer {
         if (hit) return cursorOf(hit.rows);
         const rows = raw.call(this.sql, query, ...(binds as SqlStorageValue[])).toArray() as Record<string, unknown>[];
         snap[key] = { t, rows };
-        this.fill();
+        this.learned();
         return cursorOf(rows);
       }
     }
@@ -211,7 +243,15 @@ export class SchemaVer {
     }
     const d = DDL.exec(query);
     if (!d) {
-      if (!READ_ONLY.test(query)) for (const m of query.matchAll(DML)) this.forget(m[1]!, true);
+      if (READ_ONLY.test(query)) return raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
+      const targets = [...query.matchAll(DML)].map((m) => m[1]!);
+      // 单条且不带 RETURNING 的增删改执行完就知道写没写到行: 没写到 (ON CONFLICT DO NOTHING 已有, 删不存在的) 不作废; 写到了按表作废, 与这一轮重查补回的结果合成一次写
+      if (targets.length && single(query) && !RETURNING.test(query)) {
+        const cur = raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
+        if (cur.rowsWritten > 0) for (const t of targets) this.forget(t, true, true);
+        return cur;
+      }
+      for (const t of targets) this.forget(t, true);
       return raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
     }
     const t = d[2]!;
@@ -229,12 +269,14 @@ export class SchemaVer {
 }
 
 /** 包一层存储: sql.exec 经 SchemaVer, deleteAll 后作废缓存; 其余原样。 */
-export function schemaVer(storage: DurableObjectStorage, epoch = ""): DurableObjectStorage {
+export function schemaVer(storage: DurableObjectStorage, epoch = "", hold = false): DurableObjectStorage {
   const raw = storage.sql;
   const ver = new SchemaVer(raw, epoch);
+  if (hold) ver.hold();
   const sql = new Proxy(raw, {
     get(t, p) {
       if (p === STABLE) return (table: string, query: string, binds: unknown[]) => ver.stable(t.exec, table, query, binds);
+      if (p === SETTLE) return () => ver.settle();
       const v = Reflect.get(t, p, t) as unknown;
       if (p === "exec") return (query: string, ...binds: unknown[]) => ver.exec(v as SqlStorage["exec"], query, binds);
       return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
@@ -270,4 +312,11 @@ type Stable = (table: string, query: string, binds: unknown[]) => Record<string,
 export function stable<T = Record<string, SqlStorageValue>>(sql: SqlStorage, table: string, query: string, ...binds: SqlStorageValue[]): T[] {
   const fn = (sql as unknown as Record<symbol, Stable | undefined>)[STABLE];
   return (fn ? fn(table, query, binds) : sql.exec(query, ...binds).toArray()) as T[];
+}
+
+const call = (storage: DurableObjectStorage, k: symbol) => (storage.sql as unknown as Record<symbol, (() => void) | undefined>)[k]?.();
+
+/** init 跑完 (Hub 的 blockConcurrencyWhile 之后) 调: 攒的一次写掉; 之后新查到的不单独落库, 随下一次作废的写带上。 */
+export function settleSchema(storage: DurableObjectStorage): void {
+  call(storage, SETTLE);
 }

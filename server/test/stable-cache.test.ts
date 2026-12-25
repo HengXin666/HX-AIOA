@@ -66,6 +66,7 @@ test("换部署重查一次; 别的表的写不作废; 没包过的存储照常�
   const l = lab();
   l.sql.exec("CREATE TABLE flag (k TEXT PRIMARY KEY)");
   l.sql.exec("CREATE TABLE other (k TEXT)");
+  l.sql.exec("INSERT INTO flag (k) VALUES ('x')");
   const a = l.wake().sql;
   stable(a, "flag", Q, "x");
   a.exec("INSERT INTO other (k) VALUES ('y')");
@@ -73,10 +74,10 @@ test("换部署重查一次; 别的表的写不作废; 没包过的存储照常�
   assert.equal(l.reads(), 1);
   await tick();
   // 旧版本 (不认识缓存) 期间直接改了表, 再上新部署
-  l.sql.exec("INSERT INTO flag (k) VALUES ('x')");
-  assert.equal(stable(l.wake("d1").sql, "flag", Q, "x").length, 0, "同一部署信缓存");
-  assert.equal(stable(l.wake("d2").sql, "flag", Q, "x").length, 1, "换部署重查");
-  assert.equal(stable(l.sql, "flag", Q, "x").length, 1);
+  l.sql.exec("DELETE FROM flag WHERE k = 'x'");
+  assert.equal(stable(l.wake("d1").sql, "flag", Q, "x").length, 1, "同一部署信缓存");
+  assert.equal(stable(l.wake("d2").sql, "flag", Q, "x").length, 0, "换部署重查");
+  assert.equal(stable(l.sql, "flag", Q, "x").length, 0);
 });
 
 test("事务回滚后不信内存里的结果", () => {
@@ -133,6 +134,8 @@ test("hxoa 盯梢清单: 指纹没变不再同步 HxoaWatcher, 接入表被改�
   assert.equal(synced.length, 1, "清单没变不再同步");
   hub.of("u1");
   l.wake().sql.exec("INSERT INTO p_hengxin666_hxoa_conn (id, name, base, token, at, kind, u) VALUES ('c1', 'n', 'https://h', 't', 1, ?, 'u1')", HXOA_KIND_ADMIN);
+  // 作废与重查合成一次写, 在这一轮同步代码跑完时落库 (同 #1416); 下一次唤醒是新的事件
+  await tick();
   await boot();
   assert.equal(synced.length, 2, "多了接入就同步");
   assert.equal((synced[1] as { id: string }[])[0]?.id, "c1");
