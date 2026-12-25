@@ -48,7 +48,7 @@ export class WakeLab {
       durableObjectsPersist: this.dir,
       cachePersist: false,
       bindings: { TOKEN_SECRET: "wake-lab", AUTH_TOKEN: "wake-lab", CF_VERSION_METADATA: { id: this.version } },
-      ...(this.bind ? { r2Buckets: ["FILES"], d1Databases: ["TEMP_MAIL_DB"], r2Persist: join(this.dir, "r2"), d1Persist: join(this.dir, "d1") } : {}),
+      ...(this.bind ? { r2Buckets: ["FILES"], d1Databases: ["TEMP_MAIL_DB", "WORKFLOW_DB"], r2Persist: join(this.dir, "r2"), d1Persist: join(this.dir, "d1") } : {}),
     });
     try {
       return await fn(mf);

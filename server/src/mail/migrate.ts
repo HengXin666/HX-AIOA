@@ -6,7 +6,8 @@ import { CONF_T, FWD_T, MAIL_T, lit, rebuildFacetStmts, type MailD1 } from "./d1
 export type MigrateReport = { hubRead: number; mails: number; conf: number; fwd: number; d1Statements: number };
 
 const OLD_TRIGGERS = ["mail_facet_mi", "mail_facet_md", "mail_facet_mu_dec", "mail_facet_mu_inc", "mail_facet_ei", "mail_facet_ed", "mail_facet_eu_dec", "mail_facet_eu_inc"];
-const OLD_TABLES = ["mail_facet", "mail", "mail_conf", "mail_fwd"];
+// mail_conf / mail_fwd 搬完设置就先删了, 这里不再删第二次 (空跑的 DROP 也要读一遍表结构, #1449)
+const OLD_TABLES = ["mail_facet", "mail"];
 // 旧版自己的标记, 新库不要
 const OLD_FLAGS = new Set(["relay_fixed", "facet_v"]);
 // D1 单条语句上限 100 KB, 留余量; 值写成字面量, 不占绑定参数 (每条最多 100 个)
