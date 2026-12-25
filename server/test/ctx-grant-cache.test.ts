@@ -127,7 +127,10 @@ test("令牌快照: 吊销后新唤醒拿旧明文认证失败", async () => {
 test("令牌快照: 认证记 used 不每次唤醒重写, 快照里的 used 旧了先按主键对一次库", async () => {
   const base = memSql();
   const now = 1_000_000;
-  const a = await new CtxStore(base).issue("u1", req("A"), now);
+  const s0 = new CtxStore(base);
+  const a = await s0.issue("u1", req("A"), now);
+  // 已接入的令牌 (#1545 起没接入的第一次用由 joinedSave 一并写 used)
+  s0.join(s0.grant(a.grant.id)!, now);
   const writes = () => base.exec<{ n: number }>("SELECT COUNT(*) AS n FROM ctx_grant WHERE json_extract(body, '$.used') IS NOT NULL").one().n;
   const w1 = new CtxStore(base);
   await w1.bySecret(a.token, "cli", now + 20 * 60_000);

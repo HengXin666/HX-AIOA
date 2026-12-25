@@ -41,6 +41,8 @@ export type Attachment = {
   relay?: true;
   // 读副本连接对应的 hxoa 推送接入 id (#1426): 断开时 Hub 当场判那台 hxoad 离线
   hxoa?: string;
+  // 这条读副本连接对应接入上一次心跳的指纹与收到时刻 (#1547): DO 换实例后接上, 内容没变的第一条心跳不再当变了
+  hxoaBeat?: { sig: string; at: number };
   // 握手时带的端与构建号 (#156), 插件界面按它过滤; 老客户端不带
   client?: ClientKind;
   cb?: number;
