@@ -1,0 +1,91 @@
+import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS } from "@hx-aioa/protocol";
+import type { Bridge } from "./store";
+
+// 开着的与刚落定的转发行常驻内存 (#21337 P6): 回调与盯梢每次改回合卡都要重算本群工作状态 (bridgeRoom), 原来每次按 ctx_bridge_open 读本群全部开着的行 (线上约 31 行/次);
+// 写 ctx_bridge 的都在 CtxStore 里, 每处写完把落库后的行 (RETURNING) 交给这里, 读的地方 (工作状态, 排队, 坑位, 回调按 mid 找) 不再读表;
+// 换实例 (休眠, 部署) 内存清空, 头一次读开着的 (ctx_bridge_gopen) 与近 KEEP 内落定的 (ctx_bridge_settled) 两句装满; 清理删行时整个作废。
+const OPEN_STATES = new Set(["forwarded", "watching", "queued"]);
+// 落定的留多久: 工作状态最多看 timeout + show 之前 (refreshWork 与 warm 的窗口), 多留一个 show 防时钟边界
+export const SETTLED_KEEP_MS = CTX_BRIDGE_TIMEOUT_MS + 2 * CTX_WORK_SHOW_MS;
+const OPEN_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE state IN ('forwarded', 'watching', 'queued')";
+const SETTLED_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ?";
+
+export const isOpen = (b: Pick<Bridge, "state">): boolean => OPEN_STATES.has(b.state);
+const keyOf = (b: Pick<Bridge, "gid" | "seq">) => `${b.gid}|${b.seq}`;
+const byAtSeq = (a: Bridge, b: Bridge) => a.at - b.at || a.seq - b.seq;
+
+export class BridgeOpen {
+  private open: Map<string, Bridge> | null = null;
+  private settled = new Map<string, Bridge>();
+  // 内存里落定的行覆盖到哪个时刻之后 (更早落定的不在内存, 问到就回库里读)
+  private from = Infinity;
+
+  constructor(private readonly sql: SqlStorage) {}
+
+  private load(now: number): Map<string, Bridge> {
+    if (this.open) return this.open;
+    const open = new Map<string, Bridge>();
+    for (const r of this.sql.exec<Bridge>(OPEN_SQL).toArray()) open.set(keyOf(r), { ...r });
+    this.from = now - SETTLED_KEEP_MS;
+    this.settled = new Map(this.sql.exec<Bridge>(SETTLED_SQL, this.from).toArray().map((r) => [keyOf(r), { ...r }]));
+    this.open = open;
+    return open;
+  }
+
+  /** 内存装着时, 落库后的行 (整行) 交进来; 没装着就不用管, 下次读时从库里装。 */
+  put(rows: readonly Bridge[]): void {
+    if (!this.open) return;
+    for (const r of rows) {
+      const k = keyOf(r);
+      if (isOpen(r)) {
+        this.open.set(k, { ...r });
+        this.settled.delete(k);
+      } else {
+        this.open.delete(k);
+        this.settled.set(k, { ...r });
+      }
+    }
+  }
+
+  /** 删过行 (清理): 整个作废, 下次读重装。 */
+  reset(): void {
+    this.open = null;
+    this.settled.clear();
+    this.from = Infinity;
+  }
+
+  /** 开着的行 (排队, 等回调, 盯梢中), 按 at, seq 排。 */
+  opens(now = Date.now()): Bridge[] {
+    return [...this.load(now).values()].sort(byAtSeq);
+  }
+
+  /** 落定时间晚于 since 的行; 内存没覆盖到 since 返回 null (调用方回库里读)。 */
+  settledSince(since: number, now = Date.now()): Bridge[] | null {
+    this.load(now);
+    if (since < this.from) return null;
+    this.trim(now);
+    return [...this.settled.values()].filter((r) => r.done > since);
+  }
+
+  /** 工作状态的窗口 (bridgeRoom / bridgeRooms 同一套, 原 SQL 的条件): 开着的按 at 与盯梢动静筛, 加 min(at, done) 之后落定的, 按 at 排; 内存没覆盖到这么早的落定才回库里读。 */
+  recent(at: number, done: number, now = Date.now()): Bridge[] {
+    const opens = this.opens(now).filter((r) => r.at > at || r.done > done || ((r.state === "watching" || r.state === "forwarded") && r.done > at) || r.state === "queued");
+    const settled = this.settledSince(Math.min(at, done), now) ?? this.sql.exec<Bridge>(SETTLED_SQL, Math.min(at, done)).toArray();
+    return [...opens, ...settled.filter((r) => r.at > at || r.done > done)].sort((a, b) => a.at - b.at);
+  }
+
+  /** 回调按网关消息 id 找: 开着的与刚落定的里找, 找不到返回 undefined (调用方回库里读)。 */
+  byMid(gateway: string, mid: string, now = Date.now()): Bridge | undefined {
+    for (const r of this.load(now).values()) if (r.gateway === gateway && r.mid === mid) return r;
+    for (const r of this.settled.values()) if (r.gateway === gateway && r.mid === mid) return r;
+    return undefined;
+  }
+
+  // 落定太久的移出内存, 覆盖起点跟着往后挪
+  private trim(now: number): void {
+    const cut = now - SETTLED_KEEP_MS;
+    if (cut <= this.from) return;
+    for (const [k, r] of this.settled) if (r.done <= cut) this.settled.delete(k);
+    this.from = cut;
+  }
+}

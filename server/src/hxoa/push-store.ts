@@ -26,14 +26,19 @@ export class PushStore {
     ensureColumns(sql, `${HT.push}`, [["ov", "INTEGER NOT NULL DEFAULT 0"]]);
   }
 
+  // 按接入记住的登记行 (#21337): 回调与每条消息的推送每次都按 conn 读一行 (线上每小时 500+ 次), 写这张表的都在本类里, 写时作废
+  private rows = new Map<string, PushRow | null>();
   get(conn: string): PushRow | null {
-    return this.sql.exec<PushRow>(`SELECT conn, u, secret, url, state, tried, error, ov FROM ${HT.push} WHERE conn = ?`, conn).toArray()[0] ?? null;
+    if (!this.rows.has(conn)) this.rows.set(conn, this.sql.exec<PushRow>(`SELECT conn, u, secret, url, state, tried, error, ov FROM ${HT.push} WHERE conn = ?`, conn).toArray()[0] ?? null);
+    const r = this.rows.get(conn);
+    return r ? { ...r } : null;
   }
 
   /** 登记成功时记下总览公钥是否一起交了过去。 */
   markOv(conn: string, ov: boolean): void {
     this.sql.exec(`UPDATE ${HT.push} SET ov = ? WHERE conn = ? AND ov != ?`, ov ? 1 : 0, conn, ov ? 1 : 0);
     this.ovRows = null;
+    this.rows.delete(conn);
   }
 
   private ovRows: Pick<PushRow, "conn" | "u" | "secret">[] | null = null;
@@ -52,6 +57,7 @@ export class PushStore {
 
   save(r: PushRow): void {
     this.ovRows = null;
+    this.rows.delete(r.conn);
     this.allRows = null;
     this.sql.exec(
       `INSERT INTO ${HT.push} (conn, u, secret, url, state, tried, error) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conn) DO UPDATE SET u = excluded.u, secret = excluded.secret, url = excluded.url, state = excluded.state, tried = excluded.tried, error = excluded.error`,
@@ -60,11 +66,13 @@ export class PushStore {
   }
 
   mark(conn: string, state: HxoaPushState, error = ""): void {
+    this.rows.delete(conn);
     this.sql.exec(`UPDATE ${HT.push} SET state = ?, error = ? WHERE conn = ?`, state, error, conn);
   }
 
   drop(conn: string): void {
     this.ovRows = null;
+    this.rows.delete(conn);
     this.allRows = null;
     this.sql.exec(`DELETE FROM ${HT.push} WHERE conn = ?`, conn);
   }
@@ -82,6 +90,7 @@ export class PushStore {
 
   purge(uid: string): number {
     this.ovRows = null;
+    this.rows.clear();
     this.allRows = null;
     let n = 0;
     for (const t of [`${HT.push}`, `${HT.pushAudit}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;

@@ -322,6 +322,7 @@
     "protocol/src/v1/agent-adapter-hark.ts": "agent.adapter.resolve",
     "protocol/src/v1/agent-adapters.ts": "agent.adapter.resolve",
     "server/src/ctx/quota-out.ts": "ctx.dispatch.recycle",
+    "server/src/ctx/bridge-open.ts": "写死: 开着与刚落定的 ctx_bridge 行的内存表 (#1513) 是 CtxStore 读转发行的取数细节, 结果与改前 SQL 逐条相同, 没有新的用户可见行为",
     "server/src/ctx/bridge-last.ts": "写死: ctx_bridge 最近回合的内存表 (#1303) 是 CtxStore.bridgeLatestMany 的取数细节, 结果与改前逐把查相同, 没有新的用户可见行为",
     "server/src/ctx/cf-cover.ts": "写死: 计量对账 (#1165) 是 agent.cf.read 的 core: 实现里的取数细节, 切点仍是 agent.cf.read, 没有新的用户可见行为",
     "server/src/ctx/cf-duration.ts": "写死: DO 时长对账 (#1406) 是 cf-cover 对账的纯计算, 属 agent.cf.read 的 core: 实现, 切点仍是 agent.cf.read, 没有新的用户可见行为",
