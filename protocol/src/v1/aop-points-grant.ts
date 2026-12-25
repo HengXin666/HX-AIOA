@@ -245,6 +245,17 @@ export const AOP_POINTS_GRANT = {
     core: "core:none (server/src/ctx/grant-points.ts agentWorkspaces)",
     issue: "#749",
   },
+  // 列工作区前要读的各台状态 (#1590): Worker 先问这张清单替 Hub 等, Hub 再按地址重放, DO 不按墙钟等 hxoad
+  "agent.workspaces.prefetch": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant") },
+    output: { fetch: list("GwFetch[]") },
+    core: "core:none (server/src/ctx/grant-points.ts agentWorkspacesPrefetch)",
+    issue: "#1590",
+  },
   // 接入人用令牌改子接入 (#1241, PATCH /ctx/grants/{id}, 要 register): caller 是调用的令牌, grant 是被改的; core 只放行 caller 接进来的子接入, 不改自己, 权限是 caller 的子集, 范围在 caller 范围内
   "agent.grant.delegate": {
     run: "server",

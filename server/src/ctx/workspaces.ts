@@ -1,16 +1,62 @@
-import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, parseCtxProvision, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
+import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
 import { bearerOf } from "../auth";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
 import { ERR_PROVISION_PERM, errCtxPermMissing } from "./constants";
-import { agentWorkspaces, provisionWorkspace } from "./grant-points";
+import { gwFetchAll, parseGwHits, withGwHits, type GwFetch } from "../cloud-agent/gw-prefetch";
+import { agentWorkspaces, agentWorkspacesPrefetch, provisionWorkspace } from "./grant-points";
+import { HEADER_GW_FILL, HEADER_GW_PLAN, type HubStub } from "./agents-route";
+import { HEADER_UPGRADE } from "./constants";
 import type { CtxReq } from "./route";
+
+// 读各台状态的等待移出 DO (#1590): Worker 交回代取结果走这条内部路径, 外部带来的 fill 头在 Worker 剥掉, 没有就 404
+export const PATH_CTX_WORKSPACES_FILL = `${PATH_CTX_WORKSPACES}/fill`;
+const ON = "1";
+
+const needRead = (c: CtxReq) => {
+  if (!c.grant.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
+};
 
 /** GET /ctx/workspaces (#749): 要 read; 列表与选机都在切点 agent.workspaces, 外接令牌明文交给切面解出或封存各台的连接令牌。 */
 export async function workspaces(c: CtxReq): Promise<Response> {
-  if (!c.grant.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
+  needRead(c);
   const prompt = c.url.searchParams.get(CTX_WS_PROMPT_Q)?.trim();
   return json(await agentWorkspaces(c.core, { grant: c.grant, token: bearerOf(c.req), ...(prompt ? { prompt } : {}) }));
+}
+
+/** GET 路由: Worker 带 plan 头时回要代取的 /state 清单 (切点 agent.workspaces.prefetch); 清单空或没带头照原路。 */
+export async function workspacesRoute(c: CtxReq): Promise<Response> {
+  if (c.req.headers.get(HEADER_GW_PLAN) !== ON) return workspaces(c);
+  needRead(c);
+  const { fetch: list } = await agentWorkspacesPrefetch(c.core, { grant: c.grant });
+  if (!list.length) return workspaces(c);
+  const res = json({ fetch: list });
+  res.headers.set(HEADER_GW_PLAN, ON);
+  return res;
+}
+
+/** POST 内部路径: 只认 Worker 带 fill 头交回的代取结果, 在它们的作用域里照原路列工作区。 */
+export async function workspacesFill(c: CtxReq): Promise<Response> {
+  if (c.req.headers.get(HEADER_GW_FILL) !== ON) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NOT_FOUND);
+  const hits = parseGwHits(await readJson(c.req));
+  return withGwHits(hits, () => workspaces(c));
+}
+
+/** Worker 侧: 先问清单, 自己等各台 /state, 再把原文交回内部路径; 不是这个接口或清单空时原样回 Hub 的答复。 */
+export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch): Promise<Response | null> {
+  if (req.method !== GET || url.pathname !== PATH_CTX_WORKSPACES || req.headers.has(HEADER_UPGRADE)) return null;
+  const ask = new Headers(headers);
+  ask.set(HEADER_GW_PLAN, ON);
+  const first = await hub.fetch(new Request(req, { headers: ask }));
+  if (first.headers.get(HEADER_GW_PLAN) !== ON) return first;
+  const plan = (await first.json()) as { fetch: GwFetch[] };
+  const { hits } = await gwFetchAll(plan.fetch, net);
+  const h = new Headers(headers);
+  h.set(HEADER_GW_FILL, ON);
+  h.set("Content-Type", "application/json");
+  const to = new URL(url);
+  to.pathname = PATH_CTX_WORKSPACES_FILL;
+  return hub.fetch(new Request(to, { method: POST, headers: h, body: JSON.stringify({ hits }) }));
 }
 
 // 没有切面给的项: 工作区与登录是没启用 hxoa, GitHub 只在给了仓库时要, 项目映射只在点名项目时要

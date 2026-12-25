@@ -28,7 +28,7 @@ import { turnResult } from "./turn";
 import { send } from "./send";
 import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
-import { provision, workspaces } from "./workspaces";
+import { PATH_CTX_WORKSPACES_FILL, provision, workspacesFill, workspacesRoute } from "./workspaces";
 import { boardRead, boardWrite } from "./board";
 import { cfRead } from "./cf";
 import { ctxActionRun, ctxActions } from "./plugin-actions";
@@ -65,7 +65,8 @@ const ROUTES: CtxRoute[] = [
   { ...r(GET, PATH_CTX_STREAM, "listen.stream", streamRoute), ws: true },
   r(POST, PATH_CTX_SEND, "msg.send", send),
   r(POST, PATH_CTX_WORKING, "msg.working", working),
-  r(GET, PATH_CTX_WORKSPACES, "read.workspaces", workspaces),
+  r(GET, PATH_CTX_WORKSPACES, "read.workspaces", workspacesRoute),
+  r(POST, PATH_CTX_WORKSPACES_FILL, "read.workspaces", workspacesFill),
   r(POST, PATH_CTX_WORKSPACES, "workspace.provision", provision),
   r(GET, PATH_CTX_BOARD, "read.board", boardRead),
   r(POST, PATH_CTX_BOARD, "read.board", boardWrite),
