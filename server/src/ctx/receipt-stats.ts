@@ -65,7 +65,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
   for (const s of await core.ctx.stream.listening()) {
     for (const g of bridges) {
       const room = g.scope.kind === "room" ? g.scope.channel : "";
-      if ((s.agents && !s.agents.includes(g.id)) || !s.rd.sees(room)) continue;
+      if ((s.agents && !s.agents.includes(g.id)) || !(await s.sees(room))) continue;
       const a = accOf(core, by, g, room);
       a.live++;
       const id = `${CTX_MENTION_PREFIX}${s.grant.id}`;

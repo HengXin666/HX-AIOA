@@ -101,7 +101,7 @@ export const AOP_POINTS_MSG = {
     core: "core:push-bot-send (server/src/push-bot/points.ts)",
     issue: "#718",
   },
-  // 全局消息流订阅 (#1033 片1): 外接令牌或群密钥 (#1195, key 是它的身份与读群白名单, 二者有且只有一个) 开流时过一遍, 可收窄过滤或拒绝; uid 是颁发人; core: 指定的群都要在可读范围内, 否则拒绝 (不越 scope); 可见性仍由服务端先判, 切面放不宽
+  // 全局消息流订阅 (#1033 片1): 外接令牌或群密钥 (#1195, key 是它的身份与读群白名单, 二者有且只有一个) 开流时过一遍, 可收窄过滤或拒绝; uid 是颁发人; core: 指定的群都要在可读范围内, 否则拒绝 (不越 scope); 可见性仍由服务端先判, 切面放不宽。rooms: 开流 (HTTP 连上, 长轮询) 时是此刻全部可读的群; Hub 唤醒后长连重建订阅时 (#21443) 只含 filter.rooms 里可读的, 不为判一条消息整表算范围
   "ctx.stream.subscribe": {
     run: "server",
     sync: false,
