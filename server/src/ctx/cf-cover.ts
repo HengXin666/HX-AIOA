@@ -1,4 +1,4 @@
-import type { CfCover, CfCoverHour, CfExplain, CfExplainHour, CfObjectStatus, CfObjectUse, CfRW, CfSqlHour, CfSqlPart, CfSqlReport } from "@hx-aioa/protocol";
+import type { CfCover, CfCoverHour, CfCoverPart, CfExplain, CfExplainHour, CfObjectStatus, CfObjectUse, CfRW, CfSqlHour, CfSqlPart, CfSqlReport } from "@hx-aioa/protocol";
 import { USER_HUB_PREFIX } from "../accounts/constants";
 import { gql } from "../api-cf";
 import { rest } from "../api-cf-storage";
@@ -156,54 +156,85 @@ const TOP_N = 3;
 const LOO_MIN = 2;
 const utcMin = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
+// #1399: 已计量对象的一个账单桶落在哪: 计量起点前 / 修前不可比 / 修后可比已结算 / 结算点之后 (含 at 与日末之后的, 好让账本相加等于全天)
+type Slot = "outside" | "incomparable" | "comparable" | "unsettled";
+const sumRW = (xs: CfRW[]): CfRW => xs.reduce((n, x) => ({ r: n.r + x.r, w: n.w + x.w }), rw());
+const meterOf = (h: CfSqlHour | undefined): CfRW => ({ r: h?.rowsRead ?? 0, w: h?.rowsWritten ?? 0 });
+
+/** 修前小时 (#1399): 小时桶里有一行不带 ret。#1397 起每行都带 ret, 修前写过的行合并后永久不带 (sumInto), 不加状态也认得出。 */
+const preFix = (h: CfSqlHour) => h.rows.some((x) => x.ret === undefined);
+
+/** 该小时计量按实例拆 (#1399): 带 [实例] 前缀的行归该实例, 其余 (含没拆成行的) 归主 Hub, 相加等于该小时合计。 */
+function meterParts(h: CfSqlHour | undefined, names: string[], mainName: string): Map<string, CfRW> {
+  const m = new Map<string, CfRW>();
+  for (const x of h?.rows ?? []) {
+    const n = names.find((k) => k !== mainName && x.entry.startsWith(`[${k}] `));
+    if (n) add(m.get(n) ?? m.set(n, rw()).get(n)!, x.r, x.w);
+  }
+  const others = sumRW([...m.values()]);
+  m.set(mainName, { r: (h?.rowsRead ?? 0) - others.r, w: (h?.rowsWritten ?? 0) - others.w });
+  return m;
+}
+
+/** 各实例并列, 只留有量的, 按 names 顺序。 */
+function partsOf(names: string[], billed: Map<string, CfRW> | undefined, metered: Map<string, CfRW>): CfCoverPart[] {
+  return names
+    .map((name) => ({ name, billed: { ...(billed?.get(name) ?? rw()) }, metered: { ...(metered.get(name) ?? rw()) } }))
+    .filter((p) => p.billed.r || p.billed.w || p.metered.r || p.metered.w);
+}
+
 /**
- * 对账 (#1387, #1394): 同窗口覆盖率 = 已结算整点内的计量 / 同一段的账单。账单和计量切在同一个结算点 settledAt:
+ * 对账 (#1387, #1394, #1399): 覆盖率 = 修后可比已结算小时的计量 / 同一批小时的账单。账单和计量切在同一个结算点 settledAt:
  * 当天取 (账单取数时刻 - 滞后余量) 往前的整点, 前一天取日末; 已计量对象窗口起点为 since 取整 15 分钟, 其余用主 Hub 窗口。
- * 起点前的账单记 outside, 未计量对象窗口内的记 unmetered, 丢段里的记 lost, 结算点之后的计量与账单记 unsettled。
- * 账单没有 15 分钟桶时只报全天口径 (mode day), 没有已结算整点时 mode pending, 都不编同窗口数。
+ * 修前小时 (#1397 前计量有回退丢数) 不可比: 可比段从窗口内最后一个修前小时的下一个整点起, 修前已结算的单列 incomparable。
+ * 全天账单逐项进 ledger (相加等于全天); 账单没有 15 分钟桶时只给 ledger.day (mode day), 没有可比已结算小时时 mode pending, 都不编覆盖率。
  */
 export function coverOf({ billed, parts, hours, at, billAt, granular, prev = false, dayEnd = Number.POSITIVE_INFINITY, mainName = MAIN }: CoverIn): CfCover {
   const metered = new Map(parts.map((p) => [p.name, p]));
+  const names = [mainName, ...parts.map((p) => p.name).filter((n) => n !== mainName)];
   const mainSince = q15(metered.get(mainName)?.since ?? 0);
   const startHour = hourOf(mainSince);
-  const mr = parts.reduce((n, p) => n + p.rowsRead, 0);
-  const mw = parts.reduce((n, p) => n + p.rowsWritten, 0);
-  const billedReadAll = billed.reduce((n, x) => n + x.o.rowsRead, 0);
-  const billedWrittenAll = billed.reduce((n, x) => n + x.o.rowsWritten, 0);
-  const readAll = ratio(mr, billedReadAll);
-  const writeAll = ratio(mw, billedWrittenAll);
+  const day = sumRW(billed.map((x) => ({ r: x.o.rowsRead, w: x.o.rowsWritten })));
   // 账单说有桶也得每个对象真有, 否则按没有算
   const fine = granular && billed.every((x) => Array.isArray(x.o.buckets));
   const settledAt = prev ? dayEnd : Math.min(hourOf(q15(billAt - LAG_MS)), hourOf(at));
-  const outside = rw();
+  // 计量小时桶按整点对齐: 只取 [主 Hub 起点所在整点, 日末), 更早的是前一天带过来的
+  const meterHours = new Map(hours.filter((h) => h.at >= startHour && h.at < dayEnd).map((h) => [h.at, h]));
+  const comparableFrom = Math.max(startHour, ...[...meterHours.values()].filter(preFix).map((h) => h.at + HOUR_MS));
+  const slotOf = (t: number, from: number): Slot => {
+    if (t > at || t >= dayEnd) return "unsettled";
+    if (t < from || hourOf(t) < startHour) return "outside";
+    if (t >= settledAt) return "unsettled";
+    return hourOf(t) < comparableFrom ? "incomparable" : "comparable";
+  };
+  const ledger = { outside: rw(), incomparable: rw(), comparable: rw(), unsettled: rw(), unmetered: rw() };
   const unmetered = rw();
   const lost = rw();
-  const late = rw();
-  const byHour = new Map<number, CfRW>();
+  // 每小时按实例的账单 (只已计量对象, 计量起点后到 at 为止)
+  const byHour = new Map<number, Map<string, CfRW>>();
   const objs = billed.map(({ name, o, status }) => {
     const p = status === "metered" ? metered.get(name) : undefined;
     const from = p ? q15(p.since ?? 0) : mainSince;
     const win = rw();
     const gone = rw();
     for (const b of fine ? o.buckets! : []) {
-      if (b.at > at || b.at >= dayEnd) continue;
-      if (b.at < from) {
-        if (p) add(outside, b.r, b.w);
-        continue;
-      }
+      const slot = slotOf(b.at, from);
       if (p) {
-        const h = hourOf(b.at);
-        add(byHour.get(h) ?? byHour.set(h, rw()).get(h)!, b.r, b.w);
+        add(ledger[slot], b.r, b.w);
+        if (slot !== "outside" && b.at <= at && b.at < dayEnd) {
+          const h = byHour.get(hourOf(b.at)) ?? byHour.set(hourOf(b.at), new Map()).get(hourOf(b.at))!;
+          add(h.get(name) ?? h.set(name, rw()).get(name)!, b.r, b.w);
+        }
       }
-      if (b.at >= settledAt) {
-        add(late, b.r, b.w);
-        continue;
-      }
+      if (slot !== "comparable") continue;
       add(win, b.r, b.w);
       if (p && (p.gaps ?? []).some((g) => b.at < g.to && b.at + Q_MS > g.from)) add(gone, b.r, b.w);
     }
     if (p) add(lost, gone.r, gone.w);
-    else add(unmetered, win.r, win.w);
+    else {
+      add(unmetered, win.r, win.w);
+      add(ledger.unmetered, o.rowsRead, o.rowsWritten);
+    }
     const use: CfObjectUse = {
       name,
       rowsRead: o.rowsRead,
@@ -211,8 +242,8 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
       duration: Math.round(o.duration),
       ...(p ? { meteredRead: p.rowsRead, meteredWritten: p.rowsWritten } : {}),
       status,
-      windowRead: fine ? win.r : o.rowsRead,
-      windowWritten: fine ? win.w : o.rowsWritten,
+      windowRead: win.r,
+      windowWritten: win.w,
       ...(p && (gone.r || gone.w) ? { lostRead: gone.r, lostWritten: gone.w } : {}),
     };
     return use;
@@ -221,46 +252,56 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   const objects = [...objs]
     .sort((a, b) => b.rowsRead - a.rowsRead)
     .filter((x, i) => i < SHOW || (x.status !== "metered" && (x.rowsRead > 0 || x.rowsWritten > 0)));
-  const base = { readAll, writeAll, billedReadAll, billedWrittenAll, window: { since: mainSince, at }, billAt, objects };
+  const base = { window: { since: mainSince, at }, billAt, comparableFrom, objects, outside: ledger.outside, unmetered, lost };
+  const none = { read: 0, write: 0, billedRead: 0, billedWritten: 0 };
   if (!fine) {
-    const reason = "账单没有 15 分钟桶 (旧缓存或接口不给), 只有全天口径";
-    return { ...base, mode: "day", reason, read: readAll, write: writeAll, billedRead: billedReadAll, billedWritten: billedWrittenAll, settledAt: billAt, outside: rw(), unmetered: rw(), lost: rw(), unsettled: { meterRead: 0, meterWritten: 0, billRead: 0, billWritten: 0 }, hourly: [] };
+    const reason = "账单没有 15 分钟桶 (旧缓存或接口不给), 拆不出时段, 不报覆盖率";
+    return { ...base, ...none, mode: "day", reason, settledAt: billAt, ledger: { day }, outside: rw(), unmetered: rw(), lost: rw(), unsettled: { meterRead: 0, meterWritten: 0, billRead: 0, billWritten: 0 }, hourly: [] };
   }
-  // 计量小时桶按整点对齐: 只取 [主 Hub 起点所在整点, 结算点), 更早的是前一天带过来的
-  const meterHours = new Map(hours.filter((h) => h.at >= startHour && h.at < dayEnd).map((h) => [h.at, h]));
-  const num = rw();
-  if (prev) add(num, mr, mw);
-  else for (const h of meterHours.values()) if (h.at < settledAt) add(num, h.rowsRead, h.rowsWritten);
+  const meterIn = (lo: number, hi: number) => sumRW([...meterHours.values()].filter((h) => h.at >= lo && h.at < hi).map(meterOf));
+  const num = meterIn(comparableFrom, settledAt);
+  const incTo = Math.min(comparableFrom, settledAt);
+  const incomparable = incTo > startHour ? { billed: { ...ledger.incomparable }, metered: meterIn(startHour, incTo), from: startHour, to: incTo } : undefined;
   const hourly: CfCoverHour[] = [];
   const last = Math.max(-1, ...byHour.keys(), ...meterHours.keys());
   for (let h = startHour; h <= last; h += HOUR_MS) {
     const b = byHour.get(h);
     const m = meterHours.get(h);
     if (!b && !m) continue;
-    hourly.push({ at: h, billedRead: b?.r ?? 0, billedWritten: b?.w ?? 0, meteredRead: m?.rowsRead ?? 0, meteredWritten: m?.rowsWritten ?? 0, wakes: m?.wakes ?? 0, settled: prev || h + HOUR_MS <= settledAt });
+    const bill = sumRW([...(b?.values() ?? [])]);
+    hourly.push({
+      at: h,
+      billedRead: bill.r,
+      billedWritten: bill.w,
+      meteredRead: m?.rowsRead ?? 0,
+      meteredWritten: m?.rowsWritten ?? 0,
+      wakes: m?.wakes ?? 0,
+      settled: h + HOUR_MS <= settledAt,
+      comparable: h >= comparableFrom,
+      parts: partsOf(names, b, meterParts(m, names, mainName)),
+    });
   }
-  // 唤醒底噪只拿已结算的小时反推, 至少两个有唤醒的小时才给
-  const done = hourly.filter((h) => h.settled);
+  // 唤醒底噪与解释只拿可比已结算的小时, 至少两个有唤醒的小时才给底噪
+  const done = hourly.filter((h) => h.settled && h.comparable);
   const wakes = done.reduce((n, h) => n + h.wakes, 0);
   const perWake = done.filter((h) => h.wakes > 0).length >= 2
     ? { r: done.reduce((n, h) => n + h.billedRead - h.meteredRead, 0) / wakes, w: done.reduce((n, h) => n + h.billedWritten - h.meteredWritten, 0) / wakes }
     : undefined;
   const billedRead = objs.reduce((n, x) => n + x.windowRead, 0);
   const billedWritten = objs.reduce((n, x) => n + x.windowWritten, 0);
-  const unsettled = { meterRead: mr - num.r, meterWritten: mw - num.w, billRead: late.r, billWritten: late.w };
-  const pending = !prev && settledAt <= startHour;
+  const late = meterIn(settledAt, Number.POSITIVE_INFINITY);
+  const unsettled = { meterRead: late.r, meterWritten: late.w, billRead: ledger.unsettled.r, billWritten: ledger.unsettled.w };
+  const pending = comparableFrom >= settledAt;
+  const reason = !prev && settledAt <= startHour
+    ? `还没有已结算的整点 (计量 ${utcMin(mainSince)} UTC 起, 账单截至 ${utcMin(billAt)} UTC)`
+    : `已结算的整点都是修前小时 (${utcMin(startHour)}–${utcMin(incTo)} UTC, 计量有回退丢数, 不可比), 还没有修后可比的已结算整点 (修后从 ${utcMin(comparableFrom)} UTC 起, 账单结算到 ${utcMin(settledAt)} UTC)`;
   return {
     ...base,
     mode: pending ? "pending" : "window",
-    ...(pending ? { reason: `还没有已结算的整点 (计量 ${utcMin(mainSince)} UTC 起, 账单截至 ${utcMin(billAt)} UTC)` } : {}),
-    read: pending ? 0 : ratio(num.r, billedRead),
-    write: pending ? 0 : ratio(num.w, billedWritten),
-    billedRead,
-    billedWritten,
+    ...(pending ? { reason, ...none } : { read: ratio(num.r, billedRead), write: ratio(num.w, billedWritten), billedRead, billedWritten }),
     settledAt,
-    outside,
-    unmetered,
-    lost,
+    ledger: { day, ...ledger },
+    ...(incomparable ? { incomparable } : {}),
     unsettled,
     hourly,
     ...(perWake ? { perWake } : {}),
@@ -276,7 +317,7 @@ function topOf(h: CfSqlHour | undefined): { entry: string; r: number; w: number 
 }
 
 /**
- * 解释口径 (#1396): 唤醒底噪按留一法估, 本小时用其他已结算小时的每唤醒残差率, 不拿自己反推自己; 封顶到本小时残差。
+ * 解释口径 (#1396): 唤醒底噪按留一法估, 本小时用其他可比已结算小时的每唤醒残差率, 不拿自己反推自己; 封顶到本小时残差。
  * 估算单列, 不进 read/write; 剩下的是剩余盲区 (带符号, 计量落到后一小时时可为负), 总盲区含未计量对象。
  */
 export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour>, billed: CfRW, metered: CfRW, unmetered: CfRW): CfExplain {
@@ -297,8 +338,15 @@ export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour
     }
     add(estimate, est.r, est.w);
     const m = { r: h.meteredRead, w: h.meteredWritten };
-    return { at: h.at, billed: { r: h.billedRead, w: h.billedWritten }, metered: m, estimate: est, blind: { r: g.r - est.r, w: g.w - est.w }, top: topOf(meterHours.get(h.at)) };
+    return { at: h.at, billed: { r: h.billedRead, w: h.billedWritten }, metered: m, estimate: est, blind: { r: g.r - est.r, w: g.w - est.w }, top: topOf(meterHours.get(h.at)), parts: h.parts };
   });
+  // 各实例在这些小时的合计 (#1399), 看得出哪个实例的残差大
+  const byName = new Map<string, CfCoverPart>();
+  for (const p of done.flatMap((h) => h.parts)) {
+    const o = byName.get(p.name) ?? byName.set(p.name, { name: p.name, billed: rw(), metered: rw() }).get(p.name)!;
+    add(o.billed, p.billed.r, p.billed.w);
+    add(o.metered, p.metered.r, p.metered.w);
+  }
   // 扫描多读 (#1396): 只算带 ret 的行, 老数据不补
   const scan = { read: 0, returned: 0 };
   for (const h of done) for (const x of meterHours.get(h.at)?.rows ?? []) if (x.ret !== undefined) ((scan.read += x.r), (scan.returned += x.ret));
@@ -316,6 +364,7 @@ export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour
     ...(scan.read ? { scan } : {}),
     basis,
     hours,
+    parts: [...byName.values()],
   };
 }
 

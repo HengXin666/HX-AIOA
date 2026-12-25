@@ -72,7 +72,7 @@ test("计量入口: 记墙钟耗时, ws close 按关闭码分桶, 关闭码不�
 
 const rep = (r: number, w: number, entry: string): CfSqlReport => ({ day: "2026-12-24", since: 0, at: 0, wakes: 2, entries: { [entry]: 3 }, rowsRead: r, rowsWritten: w, rows: [{ entry, stmt: "SELECT 1", n: 3, r, w }], ms: { [entry]: 30 } });
 
-test("多实例合并与对账: 非主 Hub 入口带 [实例], 覆盖率 = 计量合计 / 账单合计, 没计量的对象标出来 (#1165)", () => {
+test("多实例合并与对账: 非主 Hub 入口带 [实例], 账单没有 15 分钟桶时不报覆盖率只给全天账单, 没计量的对象标出来 (#1165, #1399)", () => {
   const sql = mergeReports(rep(700, 70, "GET /a"), [{ name: "HxoaWatcher", rep: rep(200, 20, "alarm") }]);
   assert.equal(sql.rowsRead, 900);
   assert.deepEqual(sql.entries, { "GET /a": 3, "[HxoaWatcher] alarm": 3 });
@@ -80,9 +80,9 @@ test("多实例合并与对账: 非主 Hub 入口带 [实例], 覆盖率 = 计�
   assert.deepEqual(sql.parts?.map((p) => p.name), ["主 Hub", "HxoaWatcher"]);
   const o = (id: string, r: number, w: number) => ({ ns: "n", cls: "Hub", id, rowsRead: r, rowsWritten: w, duration: 1 });
   const c = coverOf({ billed: [{ name: "主 Hub", o: o("a", 800, 80), status: "metered" }, { name: "HxoaWatcher", o: o("b", 200, 20), status: "metered" }, { name: "Hub c0ffee", o: o("c", 0, 100), status: "no-user" }], parts: sql.parts ?? [], hours: [], at: 1, billAt: 1, granular: false });
-  assert.equal(c.billedRead, 1000);
-  assert.equal(c.read, 0.9);
-  assert.equal(c.write, 90 / 200);
+  assert.equal(c.mode, "day");
+  assert.deepEqual([c.read, c.write], [0, 0]);
+  assert.deepEqual(c.ledger, { day: { r: 1000, w: 200 } });
   assert.deepEqual(c.objects.map((x) => [x.name, x.meteredRead]), [["主 Hub", 700], ["HxoaWatcher", 200], ["Hub c0ffee", undefined]]);
 });
 
