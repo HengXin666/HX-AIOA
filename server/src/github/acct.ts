@@ -56,6 +56,8 @@ const KV_TREND = "githubTrend";
 const TREND_PAGES = 4;
 // 走势快照多久刷新一次: 补完历史之后定时同步隔 3 小时才拉一次, 手动同步与没补完时照常
 export const TREND_SNAP_MS = 3 * 3600_000;
+// 动态同步时刻 (#1388): 记在内存, 拉到新内容或离上次落库超过这么久才落一次 KV; 实例被回收后页面看到的 "同步于" 最多早这么多
+export const ACT_SYNCED_PERSIST_MS = 3 * 3600_000;
 const MIN_MS = 60_000;
 
 /**
@@ -67,6 +69,9 @@ export class GithubAcct {
   private readonly activityStore: ActivityStore;
   private readonly trendStore: TrendStore;
   private heatLock: Promise<unknown> = Promise.resolve();
+  // 动态同步时刻: 内存里的最新值与上次落库的值 (#1388)
+  private actSynced = 0;
+  private actSaved: number | null = null;
   // 收到过同步结果的仓库 (小写): 子号只收这些仓库的 webhook, 免得关注了自己看不到的仓库就能收到它的事件
   private synced: Set<string> | null = null;
   // webhook 健康的仓库定时同步跳过 (#1190); 账号各记各的 (表与令牌都按账号分)
@@ -170,7 +175,7 @@ export class GithubAcct {
   async activity(since: number, until: number): Promise<GithubActivityResult> {
     const items = this.activityStore.range(since, until);
     const login = (await this.storage.get<string>(KV_GITHUB_LOGIN)) ?? "";
-    const syncedAt = await this.storage.get<number>(KV_GITHUB_ACTIVITY_SYNCED);
+    const syncedAt = await this.lastSync();
     return { login, since, until, items, stats: statsOf(items), ...(syncedAt ? { syncedAt } : {}) };
   }
 
@@ -181,7 +186,7 @@ export class GithubAcct {
     await this.dailyFromTrend(list, tz, since);
     const { repos } = await this.repos();
     const login = (await this.storage.get<string>(KV_GITHUB_LOGIN)) ?? "";
-    const syncedAt = await this.storage.get<number>(KV_GITHUB_ACTIVITY_SYNCED);
+    const syncedAt = await this.lastSync();
     return {
       login,
       days: list,
@@ -265,6 +270,8 @@ export class GithubAcct {
       await this.backfill(state, years, budget, now);
       state.updated = now;
       await this.storage.put({ ...years.changes(), [KV_HEAT_STATE]: state });
+      // 过期动态每天删一次 (#1388, 原来每 30 分钟的同步里删)
+      this.activityStore.prune(now);
       if (legacy) await this.storage.delete(KV_GITHUB_HEATMAP);
       return state;
     });
@@ -359,16 +366,21 @@ export class GithubAcct {
     return { at: now, days, repos };
   }
 
-  private async syncActivity(token: string): Promise<string | null> {
+  private async syncActivity(token: string, force: boolean, now = Date.now()): Promise<string | null> {
     try {
       const login = await this.login(token);
       const etag = await this.storage.get<string>(KV_GITHUB_ACTIVITY_ETAG);
       const r = await fetchActivity(token, login, etag);
-      if (r) {
-        this.activityStore.add(r.items);
-        if (r.etag && r.etag !== etag) await this.storage.put(KV_GITHUB_ACTIVITY_ETAG, r.etag);
+      const wrote = r ? this.activityStore.add(r.items, now) : 0;
+      if (r?.etag && r.etag !== etag) await this.storage.put(KV_GITHUB_ACTIVITY_ETAG, r.etag);
+      await this.lastSync();
+      const saved = this.actSaved ?? 0;
+      this.actSynced = now;
+      // 没拉到新内容时同步时刻只记内存 (#1388), 隔 ACT_SYNCED_PERSIST_MS 才落一次
+      if (force || wrote > 0 || now - saved >= ACT_SYNCED_PERSIST_MS) {
+        await this.storage.put(KV_GITHUB_ACTIVITY_SYNCED, now);
+        this.actSaved = now;
       }
-      await this.storage.put(KV_GITHUB_ACTIVITY_SYNCED, Date.now());
       return null;
     } catch (e) {
       return `动态: ${e instanceof Error ? e.message : String(e)}`;
@@ -378,6 +390,8 @@ export class GithubAcct {
   /** 停用插件并清除这个账号的数据: 表与关注列表, 登录名, 同步时间一起清掉; 返回删掉的行数。 */
   async purge(): Promise<number> {
     this.synced = null;
+    this.actSynced = 0;
+    this.actSaved = 0;
     const n = this.store.clear() + this.activityStore.clear() + (await this.trendStore.clear());
     const heat = (await this.storage.get<HeatState>(KV_HEAT_STATE))?.years ?? [];
     const keys = [KV_GITHUB_PICKS, KV_GITHUB_LOGIN, KV_GITHUB_SYNCED, KV_GITHUB_HOOK_SEEN, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_HEAT_STATE, KV_TREND, KV_GITHUB_REPO_IDX];
@@ -387,7 +401,8 @@ export class GithubAcct {
 
   /** 上次同步动态的时间 (多个账号时先同步最久没同步的)。 */
   async lastSync(): Promise<number> {
-    return (await this.storage.get<number>(KV_GITHUB_ACTIVITY_SYNCED)) ?? 0;
+    if (this.actSaved === null) this.actSaved = (await this.storage.get<number>(KV_GITHUB_ACTIVITY_SYNCED)) ?? 0;
+    return Math.max(this.actSynced, this.actSaved);
   }
 
   /**
@@ -403,7 +418,7 @@ export class GithubAcct {
     const st = (await this.storage.get<TrendState>(KV_TREND)) ?? emptyTrend();
     const due = force || !trendDone(st) || now - (st.at ?? 0) >= TREND_SNAP_MS;
     const pages = due ? Math.max(1, Math.min(TREND_PAGES, room + 1)) : 0;
-    const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice(), now, max, this.hooks()), this.syncActivity(token), due ? this.syncTrend(token, pages, st, now) : null]);
+    const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice(), now, max, this.hooks()), this.syncActivity(token, force, now), due ? this.syncTrend(token, pages, st, now) : null]);
     this.synced = null;
     // 只用来判断 "同步过没有", 写一次就够 (#169)
     if (r.repos > 0 && !(await this.storage.get<number>(KV_GITHUB_SYNCED))) await this.storage.put(KV_GITHUB_SYNCED, Date.now());

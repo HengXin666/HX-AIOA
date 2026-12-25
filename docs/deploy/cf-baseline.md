@@ -401,7 +401,28 @@ DO 回收: 去重内存丢了, 同一投递再来靠状态幂等 (只响一次, 
 已知差别 (回收时): 订了运行事件的网关 90 秒 unacked 提醒回收后不补发; 回收落在开工确认截止前且已听到 run.started 时, 截止仍问一次会话 (上游不在跑会判没开工); 盯梢中回收后 push (逐条回调) 按 "订了运行事件" 推断。
 
 
-## 31 ev 尾巴快照放边缘缓存 (#1389)
+## 31 cron halfHourly 单次写 (#1388)
+
+主人定 (2026-12-25): CF 额度最高优先级, 没变的行不重写, 能算出来的状态放内存或 VPS。GitHub 动态本来就由 hxoad 在 VPS 拉 (`docs/api/github-direct.md`), CF 这份只给直连不通时兜底, 所以只写新事件。
+
+实测 (主人 2026-12-25 08:30 UTC+8 起约 28 分钟, `hxaioa ctx cf` 逐句, 1 次 `cron halfHourly`): 读 1,696, 写 407。
+
+| 点位 | 改前 一次读 / 写 | 改后 一次读 / 写 | 依据 |
+|---|---|---|---|
+| `gh_activity` 逐条 upsert (n=100) | - / 300 | 1 条 `json_each` 读 ≤100 / 新事件 × 3 (表+主键+ts 索引), 没新事件 0 | 量 2026-12-25; 单测 `halfhourly-writes-1388` |
+| `DELETE FROM gh_activity WHERE ts < ?` (删的是刚插回来的超期事件) | 55 / 54 | 0 / 0 (超期的不插; 过期删除挪到每天 cron, 一天 1 次) | 同上 |
+| KV `githubActivitySyncedAt` | - / 1 | 0 (内存; 拉到新事件或隔 3 小时落 1 次) | 同上 |
+| KV `github_hook_seen` / `gh_hook_seen` 全量时间 | - / 1 | 0 (2 小时落 1 次; 落旧只会多同步一次, 不漏) | 估 |
+| KV `githubRepoIdx` (每个改了的仓库一次) | - / 3 | - / ≤1 (一轮同步合成一次) | 估 |
+| `market_cache` 索引重拉 upsert + `COUNT(*)` | 112 / 4 | 0 / 0 (内容没变不写; 写索引行不数表) | 量 2026-12-25 |
+| `gh_run` 超 30 条就截 (`COUNT` 72 + `NOT IN` 子查询 237) | 309 / 11 | `COUNT` 照旧, 截断攒满 10 条一批 (约每 10 轮 1 次, 均摊读约 24); 删的总行数不变 | 量 2026-12-25 |
+| 真数据: `gh_run` 新 CI 22, `ev` 系统通知 5, `gh_repo` 3, ETag 1, `plugin_trust(_log)` 2 | - / 33 | 不变 (`ev` 与 `plugin_trust` 只在有自动放行的那轮) | 量 2026-12-25 |
+
+单次写: 407 → 约 45 (407 − 动态 300 − 删除 54 − 同步时刻 1 − hook 时间 1 − 目录 2 − 市场缓存 4; 剩下的是真数据, 含 gh_run 截断均摊 11), 有新动态时每条 +3; 全天 (48 次): 约 19,500 → 约 2,200, 加新动态 (按每天 100 条算约 +300) 约 2,500, 约 −17,000 行写/天。单次读: 1,696 → 约 1,360 (去掉 market_cache COUNT 112, gh_activity 删除 55, gh_run 截断均摊省约 213, 动态比对多读约 46), 全天约 −16,000 行读。读里剩下的大头是冷唤醒后发系统通知时的 `ev` 尾部 300 行 (只在那轮有通知时), 待办 `pdata` 全量 365, 私有源插件 `mmb_*` 241 (不在本仓库), 群资料冷加载 93。
+
+线上核对: 部署后下一个 `cron halfHourly` 用 `hxaioa ctx cf` 看该入口, `INSERT INTO gh_activity` 的 n 应只剩新事件数, `DELETE FROM gh_activity` 不再出现在 30 分钟的入口里, `market_cache` 写与 `COUNT(*)` 归零。
+
+## 32 ev 尾巴快照放边缘缓存 (#1389)
 
 做法: `EventStore` 的内存尾巴 (最近 n 条) 每次从库整段读后, 连同 `head` (最大 seq) 与容量存进 Cache API (`server/src/tail-edge.ts`, 按 Hub 实例分键, 不占 DO 行写)。冷唤醒的入库 (`pipeline.ingest` 的同类合并, `RECENT_SCAN` 300), 总览 (ws `overview`, `GET overview` / `groups`, `OVERVIEW_SCAN` 1000) 与 resync 先 `warm(n)`: 取快照, 读 `MAX(seq)` 1 行, 再读 `seq > head` 的新行 (最多容量条, 取最新的), 按 id 合并。原地改 (`rewrite` 表情反应, `rewriteGoing` 回合卡) 写回快照, 内存没有尾巴时删快照; `clearGroup` / `pruneTombstones` 删快照; 快照缺失, 版本 (`TAIL_V`) 不对, 容量不够或库里 head 比快照小就照旧整段读, 读完再写快照。不选 `ev(ts)` 索引: 精确按时间窗读, 但每条消息多写 1 行 (覆盖多 2 行), 约 +1,000 到 +1,400 行写/天, 抵掉第 27 节。
 

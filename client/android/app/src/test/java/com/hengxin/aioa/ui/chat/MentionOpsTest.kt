@@ -23,6 +23,20 @@ class MentionOpsTest {
         assertEquals("云 Agent · 定时巡群 · 定时收 @ · 群主接入", list[1].sub)
     }
 
+    // #1382: 成员没有 meta.agents (keyId 不下发), 定时巡群照样进候选, 记号写 agentsrc:<sourceId> 由服务端换
+    @Test
+    fun 成员候选用只读名单列出定时巡群() {
+        val member = ChatMeta("c", "群", null, false, 0, null, emptyList(), 0, role = ROLE_MEMBER, members = 2)
+        val polls = listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:src", taskTitle = "盯显卡价格"))
+        val list = MentionOps.candidates(member, members, "u2", polls)
+        assertEquals(listOf(Mentions.ALL, "agentsrc:agent:src", "me"), list.map { it.token })
+        assertEquals(MentionKind.Cloud, list[1].kind)
+        assertEquals("构建机器人", list[1].label)
+        assertEquals("云 Agent · 定时巡群 · 即时收 @ · 群主接入", list[1].sub)
+        // 群主有 meta.agents 时仍用 keyId, 不看名单
+        assertEquals("agent:k1", MentionOps.candidates(meta(), members, "me", polls)[1].token)
+    }
+
     // #752: 接了网关账号 (有账号与对话) 的定时巡群 @ 马上转给它, 同协议 pollAtNote; 投递状态也查 agent:
     @Test
     fun 定时巡群接了网关账号写马上转() {

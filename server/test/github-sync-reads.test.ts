@@ -78,7 +78,10 @@ test("CI: 插新 run 超过上限才截断, 内容变了只改不截; webhook �
   store.replaceRuns("o/r0", [["0", run(1)]]);
   assert.equal(m.statements(/^DELETE/).length, 0, "已有的 rid 改内容不截断");
   store.putRun("o/r0", "new", run(Date.parse("2027-01-01")));
-  assert.equal(m.statements(/^DELETE/).length, 1);
-  assert.equal(store.runs("o/r0").length, GITHUB_KEEP);
+  assert.equal(m.statements(/^DELETE/).length, 0, "超上限不到 10 条先不截 (#1388)");
+  assert.equal(store.runs("o/r0").length, GITHUB_KEEP, "页面仍只给最近 30 条");
   assert.equal(store.runs("o/r0")[0]?.at, Date.parse("2027-01-01"));
+  for (let i = 1; i <= 10; i++) store.putRun("o/r0", `new${i}`, run(Date.parse("2027-01-01") + i));
+  assert.equal(m.statements(/^DELETE/).length, 1, "攒满一批截一次");
+  assert.equal(m.base.exec("SELECT COUNT(*) AS n FROM gh_run WHERE k = ?", "o/r0").one().n, GITHUB_KEEP);
 });
