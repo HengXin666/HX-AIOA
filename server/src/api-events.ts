@@ -90,6 +90,8 @@ export async function writeEvent(core: Core, who: Principal, input: EventInput, 
   const target = input.channel ?? origin.sourceInfo?.channel;
   let warnings: IngestWarning[] = [];
   if (target && input.kind === "event") {
+    // 信息流标签在 VPS (#1441), 查标签前先取
+    if (core.chats.feed.missing(core.chats.chat(target))) await core.chats.feed.load(core);
     const meta = core.chats.chat(target);
     const bad = feedGuard(meta, input.data as Record<string, unknown> | undefined, who.owner, core.prompts);
     if (bad) throw new ApiFail(bad.status, bad.code, bad.text);

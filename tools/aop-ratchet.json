@@ -680,7 +680,8 @@
     "server/src/hub-settle.ts": "写死: Hub 入口开头补装插件数据, 出口等内存引擎落 D1, 不改入口行为 (#1438)",
     "server/src/ctx/relay.ts": "ctx.relay.hosts",
     "protocol/src/v1/ctx-relay.ts": "ctx.relay.hosts",
-    "cli/src/relay.mjs": "ctx.relay.hosts"
+    "cli/src/relay.mjs": "ctx.relay.hosts",
+    "server/src/feed-store.ts": "store.vps.call"
   },
   "raise": {
     "路由常量": {

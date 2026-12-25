@@ -3,9 +3,8 @@ import { test } from "node:test";
 import { applyFeedSignal, FEED_READ_SCOPE, MAX_FEED_SIGNAL_NOTE, parseFeedSignalWrite, type FeedSignal, type KeyInfo } from "@hx-aioa/protocol";
 import { FEED_SIGNAL_ROUTES } from "../src/api-feed-signals";
 import type { Principal } from "../src/core";
-import { FeedSignals } from "../src/feed-signals";
 import { call, chatCore, memberWho, ownerWho } from "./chat-core";
-import { memSql } from "./sql";
+import { fakeVps } from "./vps-fake";
 
 const CH = "信息流";
 const OTHER = "别的群";
@@ -14,8 +13,9 @@ const T0 = 1_700_000_000_000;
 const agentWho = (id: string, scopes: string[]): Principal => ({ owner: false, key: { id, scopes, channels: [CH] } as unknown as KeyInfo });
 const sigs = (r: { body: Record<string, unknown> }) => r.body.signals as FeedSignal[];
 
-function room() {
+function room(now?: () => number) {
   const t = chatCore(["u_a", "u_b"]);
+  fakeVps(now).attach(t.core);
   t.rooms.add(CH, "u_a", "member");
   t.chats.replaceChat({ channel: CH, updated: 1, view: "feed", agents: [{ name: "代逛", sourceId: "agent:1", keyId: "k1", reads: [], created: 1 }] } as never);
   t.chats.replaceChat({ channel: OTHER, updated: 1, agents: [{ name: "别的", sourceId: "agent:2", keyId: "k2", reads: [], created: 1 }] } as never);
@@ -48,32 +48,25 @@ test("请求体校验: 字段取值, 理由长度上限, 空白折叠", () => {
   assert.deepEqual(ok, { patches: [{ group: CH, item: "a", label: "noise", note: "重复 推过" }] });
 });
 
-test("存储: 只写真正变了的行, 游标只增", () => {
-  const sql = memSql();
-  const s = new FeedSignals(sql);
-  const a = s.apply("u_a", { group: CH, item: "x", state: "fav" }, T0);
-  assert.equal(a.changed, true);
-  assert.equal(s.apply("u_a", { group: CH, item: "x", state: "fav" }, T0 + 1).changed, false);
-  const b = s.apply("u_a", { group: CH, item: "x", opened: true }, T0);
-  assert.equal(b.changed, true);
-  assert.ok(b.signal!.cursor > a.signal!.cursor);
-  assert.deepEqual(s.mine("u_a", CH).map((x) => [x.item, x.state, x.openedAt]), [["x", "fav", T0]]);
-  assert.deepEqual(s.mine("u_b", CH), []);
-  assert.deepEqual(s.since(CH, a.signal!.cursor, 10).map((x) => x.account), ["u_a"]);
-  // 关联错了 (#732) 存一列, 读回原样, 撤回清掉
-  assert.equal(s.apply("u_a", { group: CH, item: "x", rel: "wrong" }, T0 + 2).signal!.rel, "wrong");
-  assert.deepEqual(s.mine("u_a", CH).map((x) => [x.state, x.rel]), [["fav", "wrong"]]);
-  assert.equal(s.apply("u_a", { group: CH, item: "x", rel: null }, T0 + 3).signal!.rel, undefined);
-  s.dropChannel(CH);
-  assert.deepEqual(s.mine("u_a", CH), []);
-});
-
-test("存储: 没有 rel 列的老表打开时补上", () => {
-  const sql = memSql();
-  sql.exec("CREATE TABLE feed_signal (grp TEXT NOT NULL, item TEXT NOT NULL, account TEXT NOT NULL, state TEXT, label TEXT, note TEXT, opened INTEGER, at INTEGER NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (grp, item, account)) WITHOUT ROWID");
-  sql.exec("INSERT INTO feed_signal (grp, item, account, state, at, rev) VALUES (?, ?, ?, ?, ?, ?)", CH, "x", "u_a", "fav", T0, T0);
-  const s = new FeedSignals(sql);
-  assert.deepEqual(s.apply("u_a", { group: CH, item: "x", rel: "wrong" }, T0 + 1).signal, { group: CH, item: "x", state: "fav", rel: "wrong", at: T0 + 1, cursor: T0 + 1 });
+test("存储: 只写真正变了的行, 游标只增", async () => {
+  const t = room(() => T0);
+  const s = t.chats.signals;
+  const ap = async (p: Record<string, unknown>, now: number) => (await s.apply(t.core, "u_a", [{ group: CH, item: "x", ...p } as never], now));
+  const a = await ap({ state: "fav" }, T0);
+  assert.equal(a.changed, 1);
+  assert.equal((await ap({ state: "fav" }, T0 + 1)).changed, 0);
+  const b = await ap({ opened: true }, T0);
+  assert.equal(b.changed, 1);
+  assert.ok(b.signals[0]!.cursor > a.signals[0]!.cursor);
+  assert.deepEqual((await s.mine(t.core, "u_a", CH)).map((x) => [x.item, x.state, x.openedAt]), [["x", "fav", T0]]);
+  assert.deepEqual(await s.mine(t.core, "u_b", CH), []);
+  assert.deepEqual((await s.since(t.core, CH, a.signals[0]!.cursor, 10)).map((x) => x.account), ["u_a"]);
+  // 关联错了 (#732) 存一项, 读回原样, 撤回清掉
+  assert.equal((await ap({ rel: "wrong" }, T0 + 2)).signals[0]!.rel, "wrong");
+  assert.deepEqual((await s.mine(t.core, "u_a", CH)).map((x) => [x.state, x.rel]), [["fav", "wrong"]]);
+  assert.equal((await ap({ rel: null }, T0 + 3)).signals[0]!.rel, undefined);
+  await s.dropChannel(t.core, CH);
+  assert.deepEqual(await s.mine(t.core, "u_a", CH), []);
 });
 
 test("接口: 成员写自己的信号, 换设备读回同一份; 读不到的群不能写", async () => {

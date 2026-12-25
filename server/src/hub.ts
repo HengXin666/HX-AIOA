@@ -215,7 +215,7 @@ export class Hub extends DurableObject<Env> {
     if (!this.accounts) {
       this.accounts = new Accounts(this.storage.sql, this.env, (u, ids) => this.kickUser(u, ids));
       wireProjects(this.accounts, this.core, this.storage.sql, (fn) => this.storage.transactionSync(fn));
-      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.chats.signals.forget(uid), this.core.chats.forgetFavorites(uid), this.core.webpush.store.forget(uid));
+      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), void this.core.chats.signals.forget(this.core, uid).catch(() => undefined), this.core.chats.forgetFavorites(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
       this.accounts.onForget = (uid) => forgetAccount(this.core, uid);
