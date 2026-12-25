@@ -19,8 +19,6 @@ export const PROBE_AUTO_RETRY_MS = 6 * 3600_000;
 // 安卓后台常驻连接的设备 id 前缀: 只收消息与通知, 不收 "谁在监听 / 输入" 这类界面帧, 免得空推唤醒手机
 export const BG_DEVICE_PREFIX = "android-link-";
 
-export const KEY_PENDING_SEQ = "pendingSeq";
-export const KEY_ACKED_SEQ = "ackedSeq";
 export const KEY_PUSH_TOKEN = "pushToken";
 export const KV_RULES = "rules";
 export const KV_SETTINGS = "settings";

@@ -16,15 +16,12 @@ import type { Config } from "./config";
 import {
   FALLBACK_DELAY_MS,
   HISTORY_MAX_LIMIT,
-  KEY_ACKED_SEQ,
-  KEY_PENDING_SEQ,
   KEY_PUSH_TOKEN,
   KV_AGG_PREFIX,
   PUSH_TITLE,
   RECENT_SCAN,
   SRC_SYSTEM,
   TIMER_AGG_PREFIX,
-  TIMER_FALLBACK,
 } from "./constants";
 import type { Core } from "./core";
 import type { Env } from "./env";
@@ -184,32 +181,42 @@ export class Pipeline {
     return this.notifies ? this.notifies(ev) : true;
   }
 
-  // 安卓的 ack 只记在内存; 只有等着兜底推送时才落盘, 平时每条消息不必多写一次
+  // 兜底推送全在内存 (省 KV 写与 DO 闹钟): ack, 待推的最高 seq, 已了结 (ack 过或推过) 的最高 seq; 冷实例 doneMem 为空, 首次排时从这条前一条算起, 不扫旧历史
   private ackedMem = 0;
-  private waiting = false;
+  private pendingMem = 0;
+  private doneMem: number | undefined;
+  private fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastPushAt = 0;
 
   async onAck(seq: number): Promise<void> {
     this.ackedMem = Math.max(this.ackedMem, seq);
-    if (this.waiting) await this.storage.put(KEY_ACKED_SEQ, this.ackedMem);
+    this.doneMem = Math.max(this.doneMem ?? 0, seq);
   }
 
   private async armFallback(seq: number): Promise<void> {
     if (!this.fallbackOn()) return;
-    this.waiting = true;
-    if (this.ackedMem) await this.storage.put(KEY_ACKED_SEQ, this.ackedMem);
-    await this.storage.put(KEY_PENDING_SEQ, seq);
-    await this.timers.set(TIMER_FALLBACK, Date.now() + FALLBACK_DELAY_MS, true);
+    if (this.doneMem === undefined) this.doneMem = seq - 1;
+    this.pendingMem = Math.max(this.pendingMem, seq);
+    if (this.fallbackTimer) return;
+    // 安卓连着: 等 1.5 秒 ack; 没连着: 不等, 但离上次推不到 1.5 秒的合并到窗口末尾一次推
+    const now = Date.now();
+    const wait = (this.sockets.androidOnline() ? now : this.lastPushAt) + FALLBACK_DELAY_MS - now;
+    if (wait <= 0) return this.runFallback();
+    this.fallbackTimer = setTimeout(() => void this.runFallback().catch((e) => console.error("兜底推送失败:", e)), wait);
   }
 
-  // 安卓 1.5 秒内没有 ack 才走厂商推送, 多条合并成一次
+  // 安卓 1.5 秒内没有 ack (或没连着) 才走厂商推送, 多条合并成一次
   async runFallback(): Promise<void> {
-    const pending = (await this.storage.get<number>(KEY_PENDING_SEQ)) ?? 0;
-    const acked = Math.max(this.ackedMem, (await this.storage.get<number>(KEY_ACKED_SEQ)) ?? 0);
-    this.waiting = false;
-    await this.storage.delete(KEY_PENDING_SEQ);
-    if (pending <= acked) return;
+    if (this.fallbackTimer) clearTimeout(this.fallbackTimer);
+    this.fallbackTimer = undefined;
+    const from = this.doneMem ?? 0;
+    const to = this.pendingMem;
+    if (to <= from) return;
+    // 先记了结再 await, 并发进来的不会重推同一段
+    this.doneMem = to;
+    this.lastPushAt = Date.now();
     const missed: Envelope[] = [];
-    for (const e of this.store.since(acked, HISTORY_MAX_LIMIT)) if (ringing(e.route) && !this.sockets.ownerHides(groupOf(e)) && (await this.notified(e))) missed.push(e);
+    for (const e of this.store.since(from, HISTORY_MAX_LIMIT)) if (e.seq <= to && ringing(e.route) && !this.sockets.ownerHides(groupOf(e)) && (await this.notified(e))) missed.push(e);
     const last = missed[missed.length - 1];
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));

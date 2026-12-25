@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FEATURED_PRODUCTS, MENTION_ALL, ctxMention, ctxSourceId, type CtxScope, type Envelope, type WebPushPayload } from "@hx-aioa/protocol";
 import { aop, type ChainAspect } from "../src/aop/run";
-import { KEY_ACKED_SEQ, KEY_PENDING_SEQ } from "../src/constants";
 import type { Core } from "../src/core";
 import { CtxService } from "../src/ctx/service";
 import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
@@ -30,7 +29,7 @@ const kv = () => {
 function pipe(a: Aspects, withCore = true, ext?: Partial<PipelineExt>) {
   const store = new EventStore(memSql(), (fn) => fn());
   const storage = kv();
-  const sockets = { deliverEv() {}, ownerHides: () => false };
+  const sockets = { deliverEv() {}, ownerHides: () => false, androidOnline: () => true };
   const config = { rules: async () => [], settings: async () => ({}), tz: async () => "Asia/Shanghai" };
   const timers = { set: async () => undefined };
   const p = new Pipeline({} as never, storage, store, config as never, {} as never, sockets as never, timers as never);
@@ -73,8 +72,8 @@ test("push.deliver: 空链同改前 (插件通道送到就不走厂商); 插件�
     const jobs: { body: string }[] = [];
     const t = pipe(a, true, { transport: async (job) => (jobs.push(job), true), hasTransport: () => true });
     const ev = t.store.put({ id: "e1", seq: 0, ts: 1, kind: "event", source: HUMAN, priority: "happening", route: { action: "push", channels: ["mipush", "ws"] }, data: { title: "部署挂了", severity: "normal" } } as Envelope);
-    await t.storage.put(KEY_PENDING_SEQ, ev.seq);
-    await t.storage.put(KEY_ACKED_SEQ, 0);
+    // 兜底状态在内存: 先排上这条 (安卓连着, 等 ack), 再直接到点
+    await (t.p as unknown as { armFallback(seq: number): Promise<void> }).armFallback(ev.seq);
     await t.p.runFallback();
     return jobs.map((j) => j.body);
   };

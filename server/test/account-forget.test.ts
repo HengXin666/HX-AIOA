@@ -138,10 +138,12 @@ test("子号的通知群: 只有它自己看得到, 主人的群列表与推送�
 
 test("兜底推送只为主人看得到的群排: 子号的通知群不排 (厂商推送与 Web Push 只到主人的设备)", async () => {
   const t = chatCore([BOB]);
-  const armed: string[] = [];
-  const timers = { set: async (n: string) => void armed.push(n) } as never;
+  // 兜底改在内存 (安卓没连着就立刻推): 数插件通道收到的推送
+  const armed: number[] = [];
+  const timers = { set: async () => {} } as never;
   const storage = { put: async () => {}, get: async () => undefined, delete: async () => true } as never;
   const p = new Pipeline({ MIPUSH_APP_SECRET: "s" } as never, storage, t.store, { rules: async () => [] } as never, {} as never, t.core.sockets, timers);
+  p.ext = { before: (ev) => ev, route: () => undefined, saved() {}, transport: async (job) => (armed.push(job.seq), true), hasTransport: () => true };
   const route = { action: "push" as const, channels: ["ws" as const, "mipush" as const], reason: "t" };
   const input = messageInput({ text: "hi" });
   if (typeof input === "string") throw new Error(input);
