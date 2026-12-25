@@ -143,14 +143,23 @@ export class CloudAgentService {
     return this.env.TOKEN_SECRET || this.env.AUTH_TOKEN;
   }
 
+  // 接入行放内存 (#1572): 群右栏 (GET /chats/{channel}/ctx) 每次按在读令牌各取一遍接入行, 线上最忙一小时 5,055 次; 表只由本实例按 u 写, 写就作废
+  private memo: { all?: Row[]; one: Map<string, Row | null> } = { one: new Map() };
+
+  private write(q: string, ...b: SqlStorageValue[]): SqlStorageCursor<Record<string, SqlStorageValue>> {
+    this.memo = { one: new Map() };
+    return this.sql.exec(q, ...b);
+  }
+
   private rows(): Row[] {
-    return this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status, hook_run FROM ${this.table} WHERE u = ? ORDER BY at`, this.uid).toArray();
+    return (this.memo.all ??= this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status, hook_run FROM ${this.table} WHERE u = ? ORDER BY at`, this.uid).toArray()).map((r) => ({ ...r }));
   }
 
   private row(id: string): Row {
-    const row = this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status, hook_run FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
+    let row = this.memo.all ? (this.memo.all.find((r) => r.id === id) ?? null) : this.memo.one.get(id);
+    if (row === undefined) this.memo.one.set(id, (row = this.sql.exec<Row>(`SELECT id, name, base, token, at, hook_id, hook_secret, hook_secret_prev, hook_prev_until, hook_url, notify, hook_at, hook_last_at, hook_last_status, hook_run FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0] ?? null));
     if (!row) throw notFound(NO_GATEWAY);
-    return row;
+    return { ...row };
   }
 
   /** 带令牌调远端; 远端的 4xx 原样带回, 其余记成 502。 */
@@ -256,7 +265,7 @@ export class CloudAgentService {
           if (!(e instanceof ApiFail && e.status === 404)) throw e;
         }
       }
-      this.sql.exec(`UPDATE ${this.table} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_secret_prev = NULL, hook_prev_until = NULL, hook_url = NULL, hook_run = NULL, hook_at = ? WHERE id = ? AND u = ?`, now, id, this.uid);
+      this.write(`UPDATE ${this.table} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_secret_prev = NULL, hook_prev_until = NULL, hook_url = NULL, hook_run = NULL, hook_at = ? WHERE id = ? AND u = ?`, now, id, this.uid);
       return this.toNotify(this.row(id));
     }
     // 已开着: 还没订上运行事件的补订一次 (#1055), 再存一次开关也会再问
@@ -277,7 +286,7 @@ export class CloudAgentService {
       // 复用别的记录或本地丢了当前 secret 时, 旧值只留着验证 24 小时内的老签名
       if (!reg.created && row.hook_secret) [prevSealed, prevUntil] = [row.hook_secret, now + HOOK_ROTATE_MS];
     } else if (row.hook_secret_prev && row.hook_prev_until && row.hook_prev_until > now) [prevSealed, prevUntil] = [row.hook_secret_prev, row.hook_prev_until];
-    this.sql.exec(`UPDATE ${this.table} SET notify = 1, hook_id = ?, hook_secret = ?, hook_secret_prev = ?, hook_prev_until = ?, hook_url = ?, hook_at = ?, hook_run = ? WHERE id = ? AND u = ?`, hookId, sealed, prevSealed, prevUntil, url, now, reg.run === null ? null : Number(reg.run), id, this.uid);
+    this.write(`UPDATE ${this.table} SET notify = 1, hook_id = ?, hook_secret = ?, hook_secret_prev = ?, hook_prev_until = ?, hook_url = ?, hook_at = ?, hook_run = ? WHERE id = ? AND u = ?`, hookId, sealed, prevSealed, prevUntil, url, now, reg.run === null ? null : Number(reg.run), id, this.uid);
     return this.toNotify(this.row(id));
   }
 
@@ -285,7 +294,7 @@ export class CloudAgentService {
   private async upgradeRun(row: Row, now: number): Promise<void> {
     const token = await unseal(this.secret, row.token);
     const run = await upgradeHook((m, p, b) => this.callWith(row.base, token, m, p, b), row.hook_id!);
-    this.sql.exec(`UPDATE ${this.table} SET hook_run = ?, hook_at = ? WHERE id = ? AND u = ?`, run === null ? row.hook_run : Number(run), now, row.id, this.uid);
+    this.write(`UPDATE ${this.table} SET hook_run = ?, hook_at = ? WHERE id = ? AND u = ?`, run === null ? row.hook_run : Number(run), now, row.id, this.uid);
   }
 
   /** 这条接入的回调订上了 run.started / run.failed (#1055): 桥接转发后据此等 90 秒推 unacked。 */
@@ -355,7 +364,7 @@ export class CloudAgentService {
       try {
         await this.setNotify(row.id, true, base, now);
       } catch (e) {
-        this.sql.exec(`UPDATE ${this.table} SET hook_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, `注册失败: ${(e instanceof Error ? e.message : String(e)).slice(0, ERR_MAX)}`, row.id, this.uid);
+        this.write(`UPDATE ${this.table} SET hook_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, `注册失败: ${(e instanceof Error ? e.message : String(e)).slice(0, ERR_MAX)}`, row.id, this.uid);
       }
     }
   }
@@ -371,17 +380,17 @@ export class CloudAgentService {
     // 验证期间可能有并发的新增, 写入前再查一次上限
     if (full()) throw limit();
     const id = hex(ID_BYTES);
-    this.sql.exec(`INSERT INTO ${this.table} (id, name, base, token, at, u) VALUES (?, ?, ?, ?, ?, ?)`, id, input.name, input.base, token, now, this.uid);
+    this.write(`INSERT INTO ${this.table} (id, name, base, token, at, u) VALUES (?, ?, ?, ?, ?, ?)`, id, input.name, input.base, token, now, this.uid);
     this.changed?.();
     return { id, name: input.name, base: input.base, at: now, health: pick(health, "version") };
   }
 
   rename(id: string, name: string): void {
-    if (this.sql.exec(`UPDATE ${this.table} SET name = ? WHERE id = ? AND u = ?`, name, id, this.uid).rowsWritten === 0) throw notFound(NO_GATEWAY);
+    if (this.write(`UPDATE ${this.table} SET name = ? WHERE id = ? AND u = ?`, name, id, this.uid).rowsWritten === 0) throw notFound(NO_GATEWAY);
   }
 
   remove(id: string): boolean {
-    const gone = this.sql.exec(`DELETE FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
+    const gone = this.write(`DELETE FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
     if (gone) this.changed?.();
     return gone;
   }
@@ -389,7 +398,7 @@ export class CloudAgentService {
   /** 停用并清除这个账号的接入与它们的发送记录 (经切点 drop, hxoad 上的一并删)。 */
   async purge(): Promise<number> {
     const sent = await this.store.drop(this.rows().map((r) => r.id));
-    const n = this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten;
+    const n = this.write(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten;
     if (n) this.changed?.();
     return sent.length + n;
   }

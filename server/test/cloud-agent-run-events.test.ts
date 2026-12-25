@@ -228,7 +228,7 @@ test("注册: #1055 前已注册的回调在下一次检查时 PATCH 补订; 旧
   const g = await gw(false);
   await g.s.setNotify(g.id, true, "https://aioa.example.com", 1000);
   g.hooks[0]!.events = ["message.completed"];
-  g.sql.exec(`UPDATE t_gateway SET hook_run = NULL, hook_at = 0`);
+  g.sql.exec(`UPDATE t_gateway SET hook_run = NULL, hook_at = 0`), (g.s = new CloudAgentService(env, g.sql, "t_gateway", g.fetch, "t_sent", "t_delivery", "u1")); // 直接写表后换实例 (#1572)
   assert.equal(g.s.notifyState(g.id).runEvents, undefined, "没问过不写");
   g.calls.length = 0;
   await g.s.ensureNotify("https://aioa.example.com", 10_000_000);
@@ -237,7 +237,7 @@ test("注册: #1055 前已注册的回调在下一次检查时 PATCH 补订; 旧
 
   const old = await gw(true);
   await old.s.setNotify(old.id, true, "https://aioa.example.com", 1000);
-  old.sql.exec(`UPDATE t_gateway SET hook_run = NULL, hook_at = 0`);
+  old.sql.exec(`UPDATE t_gateway SET hook_run = NULL, hook_at = 0`), (old.s = new CloudAgentService(env, old.sql, "t_gateway", old.fetch, "t_sent", "t_delivery", "u1")); // 直接写表后换实例 (#1572)
   await old.s.ensureNotify("https://aioa.example.com", 10_000_000);
   assert.equal(old.s.notifyState(old.id).runEvents, false);
   // 再存一次开关会再问 (网关可能升级了)
