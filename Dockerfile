@@ -12,12 +12,14 @@ RUN node tools/probe-files.mjs copy server/public/ \
 RUN echo '{"versions":[]}' > client/web/public/release-notes.json \
   && pnpm -C client/web build \
   && cp -r client/web/dist/. server/public/
-RUN pnpm -C server exec wrangler deploy --dry-run --outdir /out
+RUN pnpm -C server exec wrangler deploy --dry-run --outdir /out && mkdir -p /data
 
 # 运行阶段: 官方 workerd 镜像 (无 shell, 非 root, 入口是 workerd serve /app --socket-addr=http=*:8787)
 FROM cloudflare/workerd:latest
 COPY --from=build /out/index.js /app/worker/index.js
 COPY --from=build /src/server/public /app/public
 COPY server/wrangler.docker.json /app/wrangler.json
+# 运行镜像没有 shell, 从构建阶段拷一个属主 65532 的空目录; 具名卷首次挂载继承它, 不用手动 chown
+COPY --from=build --chown=65532:65532 /data /data
 EXPOSE 8787
 CMD ["--data-dir=/data", "--experimental"]

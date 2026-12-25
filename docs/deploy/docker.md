@@ -3,7 +3,7 @@
 同一份 `server/` 有两个部署目标: `cf` (默认, `wrangler deploy` 到 Cloudflare, 见 [cloudflare.md](cloudflare.md)) 与 `docker` (本文)。`docker` 用 Cloudflare 开源的 Workers 运行时 [workerd](https://github.com/cloudflare/workerd) 跑同一份代码, 适合放在自己的 VPS, NAS 或内网机器上, 不需要 CF 账号。
 
 - 镜像: 根目录 `Dockerfile` 两阶段。Node 阶段照 `.github/workflows/deploy.yml` 构建 Web 与 `server/public` (含 `hxaioa.mjs`), 再用 `wrangler deploy --dry-run` 打出单文件 Worker; 运行阶段是官方 `cloudflare/workerd` 镜像。
-- 编排: 根目录 `docker-compose.yaml`, 一个服务 `aioa`, 端口 8787, 数据卷 `./data:/data`, 密钥从 `.env` 读。
+- 编排: 根目录 `docker-compose.yaml`, 一个服务 `aioa`, 端口 8787, 具名数据卷 `aioa-data` 挂到 `/data`, 密钥从 `.env` 读。
 - 配置: `server/wrangler.toml` 仍是唯一真源, `tools/gen-docker-config.mjs` 转出 `server/wrangler.docker.json` (去掉 workerd 不认的 `services` `version_metadata` `routes`, D1 按绑定名建库, 密钥声明成从环境变量读, `vars` 加 `DEPLOY_TARGET=docker`)。
 - Durable Object, D1, R2 在 workerd 里都是本地模拟, 全部落在 `/data`。
 
@@ -13,13 +13,12 @@
 
 ```bash
 cp .env.example .env            # 填 AUTH_TOKEN, TOKEN_SECRET, SETUP_CODE (openssl rand -hex 32 生成)
-mkdir -p data && sudo chown 65532:65532 data   # 容器以非 root (UID 65532) 运行, 数据目录要它能写
 docker compose up -d --build
 curl -s http://127.0.0.1:8787/health          # {"ok":true,...}
 ```
 
 - `.env` 每一行都要留着, 可以留空: workerd 启动时逐项读 `.env.example` 里列的变量, 缺一行就不启动; 留空等于没配, 对应功能关掉。各项的含义见 [env.md](env.md)。
-- 起不来先看日志: `docker compose logs -f aioa`。`./data` 权限不对时会报写不进数据目录。
+- 起不来先看日志: `docker compose logs -f aioa`。容器以非 root (UID 65532) 运行; 镜像里的 `/data` 已归它所有, 具名卷首次创建时继承, 不用手动 chown。若改成绑定宿主目录, 要先 `sudo chown 65532:65532 <目录>`, 否则报 Permission denied。
 - 浏览器打开 `http://127.0.0.1:8787` 就是 Web 端, 与 CF 上一样随服务端发布。
 
 ## 首次初始化
@@ -75,8 +74,8 @@ server {
 
 ## 升级, 备份
 
-- 升级: `git pull && docker compose up -d --build`。数据在 `./data`, 重建容器不丢; Hub 的表结构由代码在启动时迁移, 与 CF 上一样。
-- 备份: 先 `docker compose stop`, 再拷整个 `./data` 目录 (如 `tar czf aioa-$(date +%F).tgz data`), 然后 `docker compose start`。恢复就是停服务, 换回这个目录。
+- 升级: `git pull && docker compose up -d --build`。数据在卷 `aioa-data`, 重建容器不丢 (`docker compose down -v` 才会删卷); Hub 的表结构由代码在启动时迁移, 与 CF 上一样。
+- 备份: 先 `docker compose stop`, 再把卷打包: `docker run --rm -v <项目名>_aioa-data:/data -v "$PWD":/bak busybox tar czf /bak/aioa-$(date +%F).tgz -C /data .` (卷名看 `docker volume ls`), 然后 `docker compose start`。恢复就是停服务, 把包解回同一个卷。
 - 改了 `server/wrangler.toml` (加绑定, 加变量, 改 cron) 或 `server/src/env.ts` 里的变量后, 运行 `node tools/gen-docker-config.mjs` 重新生成 `server/wrangler.docker.json`, 新增的密钥同时加进 `.env.example`; CI 用 `node tools/gen-docker-config.mjs --check` 核对两者没落下。
 
 ## 两种目标的能力差异
