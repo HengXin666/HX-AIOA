@@ -186,3 +186,5 @@ export type CfEpVps = { on: true; archivedAt?: number } | { on: false; reason: s
 // today: 今天 (UTC 日) 按入口合计; hours: 窗口内的小时桶 (升序, 今天及 26 小时内取内存, 更早取 VPS); red: 每个维度的每日红线 (免费额度 × 红线比例)
 export type CfEndpoints = { day: string; at: number; since: number; days: CfEpDays; today: Record<string, CfEpCell>; stmts: Record<string, CfEpStmt[]>; hours: CfEpHour[]; red: Partial<Record<CfEpDim, number>>; vps: CfEpVps };
 export const isCfEpDays = (v: unknown): v is CfEpDays => (CF_EP_DAYS as readonly unknown[]).includes(v);
+// Web 按接口区块的界面切点 (#1504): 入参 CfEndpoints + 维度 + 账单, 结果排行 (core 是 Web cf-endpoints-model 的 rank)
+export const POINT_CF_EP_RANK = "ui.cf.endpoints.rank";

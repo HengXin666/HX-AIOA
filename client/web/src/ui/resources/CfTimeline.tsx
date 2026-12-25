@@ -30,7 +30,7 @@ const num = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 1 }
 const amount = (v: number, unit: string) => (unit === BYTES ? sizeText(v) : `${num(v)} ${unit}`);
 const pct = (v: number, limit?: number) => (limit ? `${((v / limit) * PCT).toFixed(1)}%` : "");
 
-/** 一句话的推算: 已超额 / 预计几点超额 / 预计全天占比; 存量类给当前占比。 */
+/** 一句话的推算 (满载口径: 今天最忙一桶的速度, #1504): 已超额 / 预计几点超额 / 预计全天占比; 存量类给当前占比。 */
 export function projectionText(s: CfSeries): { text: string; danger: boolean } {
   if (s.unavailable) return { text: s.unavailable, danger: false };
   const total = s.total ?? 0;
@@ -39,9 +39,9 @@ export function projectionText(s: CfSeries): { text: string; danger: boolean } {
   const p = s.projection;
   if (!p) return { text: amount(total, s.unit), danger: false };
   if (p.over && p.overAt) return { text: `已在 ${hm(p.overAt)} 超额`, danger: true };
-  if (p.overAt) return { text: `按当前速度, 预计 ${hm(p.overAt)} 超额`, danger: true };
-  if (p.ratio !== undefined) return { text: `按当前速度, 预计全天 ${Math.round(p.ratio * PCT)}%`, danger: p.ratio >= WARN_AT };
-  return { text: `按当前速度, 预计全天 ${amount(p.endOfDay, s.unit)}`, danger: false };
+  if (p.overAt) return { text: `按满载, 预计 ${hm(p.overAt)} 超额`, danger: true };
+  if (p.ratio !== undefined) return { text: `按满载, 预计全天 ${Math.round(p.ratio * PCT)}%`, danger: p.ratio >= WARN_AT };
+  return { text: `按满载, 预计全天 ${amount(p.endOfDay, s.unit)}`, danger: false };
 }
 
 type Row = Record<string, string | number | null>;

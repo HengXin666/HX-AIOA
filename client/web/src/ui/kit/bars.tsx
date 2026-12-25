@@ -34,7 +34,8 @@ function BarsWithLine({ labels, series, line }: { labels: string[]; series: KitB
   );
 }
 
-export function KitBars({ labels, series, line, title, value, note, avg, focus, empty }: { labels: string[]; series: KitBarSeries[]; line?: KitBarSeries; title?: string; value?: string; note?: string; avg?: number; focus?: number; empty?: string }) {
+// avgLabel: 虚线的名字, 默认 "均"; 别的参考值 (如 CF 按接口的满载, #1504) 换掉它
+export function KitBars({ labels, series, line, title, value, note, avg, avgLabel = "均", focus, empty }: { labels: string[]; series: KitBarSeries[]; line?: KitBarSeries; title?: string; value?: string; note?: string; avg?: number; avgLabel?: string; focus?: number; empty?: string }) {
   const totals = labels.map((_, i) => series.reduce((n, s) => n + (s.values[i] ?? 0), 0));
   if (!labels.length || !series.length) return <KitQuiet>{empty ?? "这段时间没有数据"}</KitQuiet>;
   if (line)
@@ -74,7 +75,7 @@ export function KitBars({ labels, series, line, title, value, note, avg, focus, 
         ))}
         {avg !== undefined && avg > 0 && (
           <span aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-sem-text-muted" style={{ bottom: `${(avg / max) * 100}%` }}>
-            <span className="absolute -top-4 right-0 text-[11px] text-sem-text-muted tabular-nums">均 {fmt(avg)}</span>
+            <span className="absolute -top-4 right-0 text-[11px] text-sem-text-muted tabular-nums">{avgLabel} {fmt(avg)}</span>
           </span>
         )}
       </div>

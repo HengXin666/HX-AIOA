@@ -691,7 +691,8 @@
     "protocol/src/v1/deploy.ts": "deploy.caps",
     "server/src/deploy-caps.ts": "deploy.caps",
     "server/src/cf-meter-archive.ts": "cf.meter.archive",
-    "server/src/cf-endpoints.ts": "cf.endpoints.read"
+    "server/src/cf-endpoints.ts": "cf.endpoints.read",
+    "client/web/src/ui/resources/cf-endpoints-model.ts": "ui.cf.endpoints.rank"
   },
   "raise": {
     "路由常量": {

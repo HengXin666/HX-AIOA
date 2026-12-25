@@ -38,9 +38,19 @@ D1 两项 (#762): HX-AIOA 自己的 D1 只有邮件索引与插件数据 (`TEMP_
 | workerRequests | `workersInvocationsAdaptive.sum.requests` | 增量 | 100,000 / 天 |
 
 - 增量类: `points` 是每桶增量, `cumulative` 是到该桶末的累计, `total` 是今天到现在。存量类: `points` 是每桶的最大值 (按库取最大, 空桶沿用上一桶, 再相加), 不按天重置, 没有推算。
-- 推算 (`projection`): 取最近 3 小时 (不足 3 小时从 0 点起) 的平均速度 `perHour`, `endOfDay` = 现在的累计 + 速度 × 到 UTC 日末的时长, `ratio` = endOfDay / 额度; 会超额时 `overAt` 是预计越线的时刻, 已经超额时 `over: true`, `overAt` 是累计越线的那一刻 (桶内按比例插值)。`projected` 与 X 轴等长, 当前桶之前为 null, 是图上的预计虚线。
+- 推算 (`projection`, 满载口径 #1504): 取今天最忙一桶的速度 `perHour` (收完的桶与当前桶已有的量取最大, 只有当前桶时按它已走的时长算; 没任务的空闲桶不拉低预计, 红线是给忙的日子定的), `endOfDay` = 现在的累计 + 速度 × 到 UTC 日末的时长, `ratio` = endOfDay / 额度; 会超额时 `overAt` 是预计越线的时刻, 已经超额时 `over: true`, `overAt` 是累计越线的那一刻 (桶内按比例插值)。`projected` 与 X 轴等长, 当前桶之前为 null, 是图上的预计虚线。
 - 字段名已用 GraphQL 内省核对 (`AccountDurableObjectsPeriodicGroupsSum` 等), DO 的 `storageReadUnits` / `storageWriteUnits` / `storageDeletes` 只对旧的 KV 存储 DO 计数, SQLite 存储的 DO 看 `rowsRead` / `rowsWritten`, 所以不单列。本账号的 `durableObjectsStorageGroups` 没有数据, DO 存储一项显示 "CF 今天没有存储统计"。
-- 界面: Web 额度页 "按时段" 区块 (`client/web/src/ui/resources/CfTimeline.tsx`, 图表件 `ui/kit/chart.tsx` 的 `KitCombo`), 安卓额度页 "按时段" (`ui/settings/CfTimelineSection.kt`, 组件库 `ComboChart` 的 `limit` / `tipValue`); 1 小时 / 30 分钟切换, 每个产品一段可折叠, 每项一张 柱 (这一段) + 线 (累计, 预计虚线) + 额度虚线, 悬停 / 按住看本地时间段, 增量, 累计与占额度比例; 文字如 "按当前速度, 预计 18:40 超额" 或 "按当前速度, 预计全天 62%"。安卓手机一列, 平板两列。Web 截图自检开 `/?cfmock`。
+- 界面: Web 额度页 "按时段" 区块 (`client/web/src/ui/resources/CfTimeline.tsx`, 图表件 `ui/kit/chart.tsx` 的 `KitCombo`), 安卓额度页 "按时段" (`ui/settings/CfTimelineSection.kt`, 组件库 `ComboChart` 的 `limit` / `tipValue`); 1 小时 / 30 分钟切换, 每个产品一段可折叠, 每项一张 柱 (这一段) + 线 (累计, 预计虚线) + 额度虚线, 悬停 / 按住看本地时间段, 增量, 累计与占额度比例; 文字如 "按满载, 预计 18:40 超额" 或 "按满载, 预计全天 62%" (Web; 安卓文案本期未改, 数字随服务端变成满载口径)。安卓手机一列, 平板两列。Web 截图自检开 `/?cfmock`。
+
+## 按接口 (#1504)
+
+Web 额度页 "按时段" 之后的 "按接口" 区块 (`client/web/src/ui/resources/CfEndpoints.tsx`, 纯函数 `cf-endpoints-model.ts`, 自测 `cf-endpoints.check.ts`): 一眼看出哪个入口 (路由模板, 长连接帧, 定时 / 闹钟 / RPC, 唤醒 init) 吃得多。只画已有的 Hub SQL 计量, 不新增计量, 轮询或落库。
+
+- 读: `GET /api/v1/cf/endpoints?days=1|7` (主人, 切点 `cf.endpoints.read`, 回 `CfEndpoints`, 协议 `cf-usage.ts`)。今天现读 Hub 内存计量 (按入口的次数, 行读写, 活跃毫秒, 冷唤醒, 每个入口最费的 5 条语句), 不读跨天入口记录, 不碰 SQLite; 历史经 `store.vps.call` 按天列 hxoad pstore 命名空间 `aioa.cf_meter` (近 7 天 7 次出站, 今天 1 次), 26 小时内同一小时以内存为准。VPS 不在线时只回今天, `vps.on` 为假并写原因。每次 1 个 Worker 请求 + 1 个 DO 请求, 0 行。
+- 存: `cron halfHourly` 里 (切点 `cf.meter.archive`, core 在 `server/src/cf-meter-archive.ts`) 把收完的小时桶按入口合计 (次数, 行读写, 活跃毫秒, 冷唤醒; 不带语句) 写进 `aioa.cf_meter`, 键 `h␟UTC 日␟小时起点`, 重复交只覆盖。平时交结束在最近 3 小时内的, 每天 UTC 0 点后第一轮交满 26 小时并按天删 30 天前的 (留 30 天)。没有 VPS 时记一行日志跳过, 不影响 cron。出站子请求不算 Worker / DO 请求, 0 行读写。
+- 算 (浏览器, 0 CF 开销): 维度 行写 | 行读 | DO 请求 | DO 时长 | Worker 请求, 范围 今天 | 近 7 天。DO 时长 = 活跃秒 × 0.125 GB (`CF_DO_GB`); Worker 请求只数 HTTP 入口; DO 请求数全部入口。满载每天 = 该入口在窗口内最忙的一小时 × 24; 全天合计按 "每小时全部入口合计" 取最忙的一小时 × 24; 空闲小时不拉低估算。红线 = 免费额度 × `CF_BUDGET` 红线比例, 由接口带下 (`red`)。
+- 未计量 = CF 账单今天该项 (`/cf/usage`, 有按 worker 拆分时取本部署脚本 `hx-aioa`, 否则总量) − 计量合计, 不小于 0: 静态资源请求, 别的 DO 实例 (HxoaWatcher, 子号 Hub), 空转时长都在这里。
+- 界面: 顶部一句 (最费的入口占今天该项的比例, 满载估算全天占红线); 排行每个入口一行横条 (按种类分色), 列 今天 / 满载每天 / 占红线, 前 12 行之后 "其他 N 个入口" 可展开, 最后是灰色斜纹的 "未计量"; 点开一行看每小时 (近 7 天时每天) 的柱 + 满载虚线与今天最费的语句; 底部写历史来自 VPS 与最后归档时间。打开页面读一次, 有刷新按钮, 不自动刷新。截图自检 `/?cfmock`。
 
 ## 配置
 
