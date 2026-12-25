@@ -25,7 +25,7 @@ test("开议题: 默认起点在 5 分钟分隔之后, 勾掉的闲聊不收; �
   assert.ok(t.store.bySeq(a.seq), "原消息不删");
   const cards = t.cards(tp.id);
   assert.equal(cards.length, 1, "群流里只占一张卡");
-  assert.ok(cards[0]!.seq > tp.id, "卡带上议题后原地更新, 根 seq 是 id");
+  assert.equal(cards[0]!.seq, tp.id, "卡带上议题后原地更新 (#1567), seq 不换, 就是议题 id");
   const page = await t.api(ownerWho, "GET", `/api/v1/chats/${G}/topics/${tp.id}`);
   assert.deepEqual((page.body.messages as Envelope[]).map((e) => e.seq), [a.seq, b.seq]);
 });

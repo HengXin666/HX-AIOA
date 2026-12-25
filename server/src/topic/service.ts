@@ -93,12 +93,12 @@ export async function anchorOf(core: Core, room: string, by: string, pick: Pick<
 }
 
 /** 群流里的议题卡: 同一个去重键原地更新 (改卡与状态变化不新增消息); 第一次没有去重键, 落库拿到根 seq。 */
-async function postCard(core: Core, t: Topic, id = ""): Promise<Envelope> {
+async function postCard(core: Core, t: Topic, id = "", fill = false): Promise<Envelope> {
   const { title, summary } = topicCardText(t);
   // 卡里的快照带上读时现算的参与者 (#864), 端上不用再按消息推 (推时会把卡这条系统消息算成一个人)
   const data: EventData = { ...textToEventData(`${title}\n${summary}`), ...(t.id ? { topic: fresh(core, t) } : {}) };
   const draft = { id, seq: 0, ts: Date.now(), kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, ...(t.id ? { dedupeKey: topicCardKey(t.id) } : {}) } as Envelope;
-  return core.pipeline.ingest(draft, null);
+  return core.pipeline.ingest(draft, null, undefined, { fill });
 }
 
 /** 开议题: 先落议题卡拿根 seq 当 id, 再按锚点收群流消息 (原消息不动, 群流里折进卡), 卡带上议题原地更新一次。 */
@@ -111,7 +111,7 @@ export async function createTopic(core: Core, room: string, req: TopicCreate, wh
   core.chats.topics.put(t);
   if (collected.length) core.chats.topics.collect(t.id);
   core.ctx?.stream?.dirty("topics", { room });
-  await postCard(core, t, root.id);
+  await postCard(core, t, root.id, true);
   return { topic: fresh(core, t) };
 }
 
