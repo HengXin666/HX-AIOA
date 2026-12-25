@@ -118,10 +118,8 @@ export type CtxGrant = {
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string;
-  // root (#1488): 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
-  root?: boolean;
-  // 颁发人在线改权限的审计 (#882): 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条
-  permsLog?: CtxPermsChange[];
+  root?: boolean; // #1488: 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
+  permsLog?: CtxPermsChange[]; // 颁发人在线改权限的审计 (#882): 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条
 };
 // by: 改的人 uid; from / to: 改前改后的 perms
 export type CtxPermsChange = { by: string; at: number; from: CtxPerm[]; to: CtxPerm[] };
