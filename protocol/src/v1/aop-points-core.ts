@@ -102,4 +102,15 @@ export const AOP_POINTS_CORE = {
     core: "core:perm (server/src/perm.ts permCore: room.see 主人按 ownerSees, 子号按成员; ctx.see 按 ctxSees; agent.perms 按 permsAllowed)",
     issue: "#1168",
   },
+  // 部署能力表 (#1480): 同一份 server 在 CF 与自托管 (docker) 上各能做什么; has 只是绑定有没有, 不带值; 部署页与 CF 专属功能 (额度面板, 每日额度检查) 都按结果开关
+  "deploy.caps": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { target: ctx("DeployTarget"), has: ctx("DeployHas") },
+    output: { target: scalar("DeployTarget"), caps: list("DeployCap[]") },
+    core: "core:deploy-caps (协议 deploy.ts deployCapsCore, server/src/deploy-caps.ts deployCaps)",
+    issue: "#1480",
+  },
 } as const satisfies Record<string, AopPointDef>;

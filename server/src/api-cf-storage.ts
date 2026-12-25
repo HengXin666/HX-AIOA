@@ -1,4 +1,5 @@
-import { PATH_CF_STORAGE } from "@hx-aioa/protocol";
+import { CAP_CF_QUOTA, PATH_CF_STORAGE } from "@hx-aioa/protocol";
+import { capOn } from "./deploy-caps";
 import { GET } from "./constants";
 import { cfCached } from "./cf-cache";
 import type { Env } from "./env";
@@ -177,7 +178,7 @@ async function loadStorage(env: Env, now: number): Promise<CfStorage> {
 export const CF_STORAGE_ROUTES: Route[] = [
   route(GET, PATH_CF_STORAGE, OWNER, async (c) => {
     try {
-      return json(await cfStorage(c.core.env));
+      return json((await capOn(c.core, CAP_CF_QUOTA)) ? await cfStorage(c.core.env) : { configured: false });
     } catch (e) {
       return fail(502, `查询 CF 存储失败: ${errText(e)}`);
     }

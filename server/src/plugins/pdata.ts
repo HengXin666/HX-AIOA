@@ -3,6 +3,8 @@ import { MIGRATE_RETRY_MS, PDataD1, failedAt, hubGroups, migrateToD1 } from "./p
 import { MemEngine } from "./pdata-mem";
 import { SqlEngine } from "./pdata-sql";
 import type { PDataAt, PDataDue, PDataEngine, PutResult } from "./pdata-types";
+import { doneKeys, markDone } from "../migrations";
+import { hasTable } from "../schema";
 
 export type { PDataAt, PDataDue, PutResult } from "./pdata-types";
 /** 声明了 pdata.store = "d1" 的插件存 D1 (#1438); db 为空 (本地开发, 没建库) 时照旧存 Hub SQLite。cache 不给用边缘缓存, null 不用快照。 */
@@ -11,6 +13,8 @@ export type PDataD1Opts = { db: D1Database | null | undefined; hub: string; plug
 type Mode = "pending" | "mem" | "sql" | "down";
 // 装入失败 (D1 暂时不通) 多久后再试
 const LOAD_RETRY_MS = 60_000;
+// Hub 记下 D1 表已建过 (#1480): 之后冷唤醒不再发建表语句, 也不会对还没建的表先读
+const SCHEMA_KEY = "pdata_d1_schema";
 
 const typeOf = (v: unknown) => (Array.isArray(v) ? "array" : v === null ? "null" : typeof v);
 
@@ -82,6 +86,8 @@ export class PDataStore {
 
   private async doLoad(now: number): Promise<void> {
     const d1 = this.d1!;
+    const meta = hasTable(this.db, "ev_meta");
+    d1.schemaKnown = meta && doneKeys(this.db, [SCHEMA_KEY]).size > 0;
     const plugins = [...this.d1Plugins];
     const groups = hubGroups(this.db, plugins);
     if (groups.length) {
@@ -101,6 +107,7 @@ export class PDataStore {
     }
     try {
       const snap = await d1.fill();
+      if (meta && !d1.schemaKnown) markDone(this.db, SCHEMA_KEY, now);
       this.mem!.load(snap.rows, snap.seq);
       this.mode = "mem";
     } catch (e) {

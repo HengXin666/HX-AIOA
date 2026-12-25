@@ -36,3 +36,6 @@ protocol/src/v1/plugin-l2a-private.ts
 
 # 更新说明 (#787): 部署时生成
 client/web/public/release-notes.json
+
+# 自托管数据 (#1480): compose 用具名卷, 这里防手动绑定 ./data 时误提交
+/data/

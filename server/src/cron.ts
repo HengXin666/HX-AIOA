@@ -1,5 +1,6 @@
-import type { CfUsageItem } from "@hx-aioa/protocol";
+import { CAP_CF_QUOTA, type CfUsageItem } from "@hx-aioa/protocol";
 import { cfUsage } from "./api-cf";
+import { capOn } from "./deploy-caps";
 import { budgetCheck, recordDay } from "./cf-budget";
 import { flushActive } from "./api-presence";
 import { messageInput } from "./api-events";
@@ -43,7 +44,6 @@ export async function heatmapDaily(core: Core, storage?: DurableObjectStorage): 
  * 不多一次 DO 请求; 返回各插件的结果, 只用于日志。
  */
 export async function halfHourly(core: Core, storage: DurableObjectStorage): Promise<Record<string, unknown>> {
-  const env = core.env;
   flushActive(core);
   try {
     core.chats.legacy.flush();
@@ -55,7 +55,7 @@ export async function halfHourly(core: Core, storage: DurableObjectStorage): Pro
   } catch (e) {
     console.error("Agent GUI 审批清理失败:", e);
   }
-  const cf = env.CF_API_TOKEN && env.CF_ACCOUNT_ID ? cfCheck(core, storage).catch((e) => console.error("CF 额度检查失败:", e)) : null;
+  const cf = (await capOn(core, CAP_CF_QUOTA)) ? cfCheck(core, storage).catch((e) => console.error("CF 额度检查失败:", e)) : null;
   // 始终信任的插件有新版就自动放行 (#202); 没有信任项时不拉市场
   const trust = trustSweep(core).catch((e) => console.error("自动放行失败:", e));
   // 过期的共享邀请 (#204); 没用过共享的部署不建表

@@ -167,6 +167,7 @@ object ApiPaths {
     const val PATH_CTX_TURN = "api/v1/ctx/turn/{seq}"
     const val PATH_CTX_WORKING = "api/v1/ctx/working"
     const val PATH_CTX_WORKSPACES = "api/v1/ctx/workspaces"
+    const val PATH_DEPLOY_CAPS = "api/v1/deploy/caps"
     const val PATH_DEVICE_WEBPUSH = "api/v1/devices/{device}/webpush"
     const val PATH_DISPATCH_FAILS = "api/v1/dispatch/fails"
     const val PATH_DISPATCH_STATS = "api/v1/dispatch/stats"

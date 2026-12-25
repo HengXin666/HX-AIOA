@@ -78,6 +78,7 @@
 | [cf-budget.md](deploy/cf-budget.md) | CF 免费额度的每项目标与红线, 怎么回看 (#169) |
 | [env.md](deploy/env.md) | 环境变量与密钥总表 (必填, 可选, 插件携带), 改变量必须同步 |
 | [cloudflare.md](deploy/cloudflare.md) | 服务端部署 (Workers, 密钥, CI) |
+| [docker.md](deploy/docker.md) | 自托管: docker compose 起 workerd 跑同一份服务端, 数据卷, 反代, 升级备份, 与 CF 的能力差异 (#1480) |
 | [cf-usage.md](deploy/cf-usage.md) | CF 额度页与免费额度 |
 | [android/signing.md](deploy/android/signing.md) | 安卓签名与自动发布 |
 | [web/push.md](deploy/web/push.md) | Web Push: 生成 VAPID 密钥, 配置, 何时发, 限制 (浏览器没运行收不到, Chrome 走 FCM, iOS 要添加到主屏幕) |

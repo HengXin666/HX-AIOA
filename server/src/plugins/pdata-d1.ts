@@ -67,6 +67,7 @@ export function opStmts(hub: string, op: MemOp): Queued[] {
  */
 export class PDataD1 {
   v = 0;
+  schemaKnown = false;
   private queue: Queued[] = [];
   private chain: Promise<void> = Promise.resolve();
   private schema: Promise<void> | null = null;
@@ -106,7 +107,8 @@ export class PDataD1 {
     this.queue = [];
   }
 
-  private ensure(): Promise<void> {
+  /** 建表 (每个实例只发一次); 首次读也先走它, 不对还没建的表发查询 (#1480)。 */
+  ensure(): Promise<void> {
     this.schema ??= this.db
       .batch(SCHEMA.map((q) => this.db.prepare(q)))
       .then(() => undefined)
@@ -149,14 +151,10 @@ export class PDataD1 {
     await this.snapPut(this.v, snap());
   }
 
-  /** 读本实例的版本号; 表还没建当 0。 */
+  /** 读本实例的版本号; 没有行当 0。schemaKnown 为假 (Hub 还没记下建过表) 时先建表。 */
   async readVer(): Promise<number> {
-    try {
-      this.v = (await this.db.prepare(`SELECT v FROM ${VER_T} WHERE hub = ?`).bind(this.hub).first<number>("v")) ?? 0;
-    } catch (e) {
-      if (!/no such table/i.test(String(e))) throw e;
-      this.v = 0;
-    }
+    if (!this.schemaKnown) await this.ensure();
+    this.v = (await this.db.prepare(`SELECT v FROM ${VER_T} WHERE hub = ?`).bind(this.hub).first<number>("v")) ?? 0;
     return this.v;
   }
 

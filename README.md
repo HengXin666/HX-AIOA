@@ -72,6 +72,8 @@ Web / 平板 ──WebSocket──┐
 探针 ──WebSocket (有人看时才推指标)──┘
 ```
 
+服务端两个部署目标, 同一份 `server/`: Cloudflare (`wrangler deploy`), 或自托管 (`docker compose up -d`, 用 workerd 跑, 见 [`docs/deploy/docker.md`](docs/deploy/docker.md))。
+
 | 目录 | 内容 | 技术栈 |
 | --- | --- | --- |
 | [`protocol/`](protocol) | 客户端与服务端共用的消息协议, 唯一真源 | TypeScript |
