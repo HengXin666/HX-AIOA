@@ -4,6 +4,7 @@ import type { CtxAgents, CtxGrant } from "@hx-aioa/protocol";
 import { gwReplay, withGwHits } from "../src/cloud-agent/gw-prefetch";
 import { CloudAgentService } from "../src/cloud-agent/service";
 import { agents, agentsFill, agentsRoute, agentsViaWorker, HEADER_GW_FILL, HEADER_GW_PLAN } from "../src/ctx/agents-route";
+import { QUOTA_PENDING, QUOTA_WAIT_MS } from "../src/ctx/dispatch";
 import { ApiFail } from "../src/http";
 import { memSql } from "./sql";
 
@@ -21,11 +22,11 @@ const WS = {
 // 网关: 每个请求慢 LAG 毫秒; timeout 打开时 /workspace 超时
 function gateway() {
   const calls: string[] = [];
-  const mode = { timeout: false };
+  const mode = { timeout: false, quotaLag: 0 };
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname.replace("/api/v1", "");
     calls.push(`${init?.method ?? "GET"} ${path}`);
-    await sleep(LAG);
+    await sleep(path === "/quota" && mode.quotaLag ? mode.quotaLag : LAG);
     if (path === "/workspace" && mode.timeout) throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
     if (path === "/health") return Response.json({ ok: true });
     if (path === "/workspace") return Response.json({ ok: true, workspace: WS });
@@ -57,9 +58,10 @@ async function setup() {
       }
     },
   };
+  const bg: Array<Promise<unknown>> = [];
   const viaWorker = async (q: string) => {
     const req = new Request(`https://aioa.example.com/api/v1/ctx/agents${q}`, { headers: { Authorization: "Bearer x" } });
-    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), workerNet.fetch))!;
+    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void bg.push(p), workerNet.fetch))!;
   };
   const direct = async (q: string) => {
     const t0 = performance.now();
@@ -68,7 +70,7 @@ async function setup() {
   };
   // 接入 id 每次随机, 比回包时换成同一个
   const norm = (x: CtxAgents) => JSON.parse(JSON.stringify(x).replaceAll(gw, "GW")) as CtxAgents;
-  return { hubNet, workerNet, svc, hubMs, viaWorker, direct, norm };
+  return { hubNet, workerNet, svc, hubMs, viaWorker, direct, norm, bg };
 }
 
 const body = async (r: Response) => (await r.json()) as CtxAgents;
@@ -136,4 +138,19 @@ test("#1569 作用域里有写请求后代取作废: 改完再读走网关现取
     await net(url);
   });
   assert.deepEqual(g.calls, ["POST /workspace/metadata", "GET /workspace"]);
+});
+
+test("#1569 网关 /quota 慢过 8 秒: 列表照旧先标 额度还在取, Hub 不等也不再取; Worker 后台取完送回, 下次直接带额度", { timeout: 30_000 }, async () => {
+  const a = await setup();
+  a.workerNet.mode.quotaLag = QUOTA_WAIT_MS + 300;
+  const first = await body(await a.viaWorker("?quota=1"));
+  assert.ok(first.errors?.some((e) => e.error === QUOTA_PENDING), "先回列表, 标额度还在取");
+  assert.deepEqual(a.hubNet.calls, [], "Hub 不自己取额度");
+  const hubFirst = a.hubMs.total;
+  assert.ok(hubFirst < 200, `Hub 两拍 ${hubFirst.toFixed(1)} ms, 不含 8 秒等待`);
+  await Promise.all(a.bg);
+  const second = await body(await a.viaWorker("?quota=1"));
+  assert.equal(second.errors, undefined);
+  assert.equal(second.agents.find((x) => x.agentId === "bot1")?.quotaLeft, 60);
+  assert.deepEqual([a.workerNet.calls.filter((c) => c === "GET /quota").length, a.hubNet.calls], [1, []], "额度只取一次, 都在 Worker");
 });
