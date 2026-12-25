@@ -162,7 +162,7 @@ test("接入: 验证令牌, 加密落进 ctx.table 的表; 列表默认不打远
   assert.equal(probed[0]?.health?.version, "1.0.0");
   assert.ok(!JSON.stringify(probed).includes(TOKEN));
   for (let i = 1; i < 20; i++) sql.exec(`INSERT INTO ${TABLE} (id, name, base, token, at) VALUES (?, 'x', ?, 't', 1)`, `fill${i}aaaa`, BASE);
-  await assert.rejects(s.add({ name: "多", base: BASE, token: TOKEN }), status(400));
+  await assert.rejects(new CloudAgentService(env, sql, TABLE, cloud.fetch).add({ name: "多", base: BASE, token: TOKEN }), status(400)); // 直接写表后换实例读到 (#1572)
   assert.equal(await s.purge(), 20);
 });
 
@@ -352,7 +352,7 @@ test("发送登记: notify 开启时 Agent 与项目消息都记进 sent", async
 });
 
 test("后台提醒: 开启时注册 webhook 并加密保存 secret, 同 url 没 secret 时轮换复用, 关闭时注销", async () => {
-  const { cloud, sql, s, id } = await setup();
+  const { cloud, sql, s, id } = await setup(); let s2 = s;
   const target = `${AIOA}/api/v1/cloud-agent/hook/${id}`;
   const on = await s.setNotify(id, true, AIOA, 1000);
   assert.deepEqual(on, { enabled: true, id: "wh_1", runEvents: true });
@@ -367,15 +367,15 @@ test("后台提醒: 开启时注册 webhook 并加密保存 secret, 同 url 没 
   assert.equal(list[0]?.notify?.id, "wh_1");
   assert.ok(!JSON.stringify(list).includes("hook_secret"));
   // 本地没有 secret 时, 同 url 的回调复用并让云端轮换
-  sql.exec(`UPDATE ${TABLE} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_url = NULL WHERE id = ?`, id);
+  sql.exec(`UPDATE ${TABLE} SET notify = 0, hook_id = NULL, hook_secret = NULL, hook_url = NULL WHERE id = ?`, id), (s2 = new CloudAgentService(env, sql, TABLE, cloud.fetch, SENT, DELIVERY, OWNER)); // 直接写表后换实例 (#1572)
   cloud.calls.length = 0;
-  const again = await s.setNotify(id, true, AIOA, 2000);
+  const again = await s2.setNotify(id, true, AIOA, 2000);
   assert.equal(again.id, "wh_1");
   assert.deepEqual(cloud.calls.find((c) => c.method === "PATCH" && c.path === "/webhooks/wh_1")?.body, { rotateSecret: true });
   assert.equal(cloud.hooks.length, 1, "复用同 url, 不新建");
   // 关闭: 先注销再清本地
   cloud.calls.length = 0;
-  const off = await s.setNotify(id, false, undefined, 3000);
+  const off = await s2.setNotify(id, false, undefined, 3000);
   assert.equal(off.enabled, false);
   assert.equal(cloud.calls.find((c) => c.method === "DELETE")?.path, "/webhooks/wh_1");
   const cleared = sql.exec<{ hook_id: string | null; notify: number }>(`SELECT hook_id, notify FROM ${TABLE} WHERE id = ?`, id).one();
