@@ -284,7 +284,8 @@ export class CtxStore {
     if (!g.used || now - g.used > CTX_USED_GAP_MS) {
       Object.assign(g, { used: now }, client ? { client } : {}), this.put(g), (mem.usedDirty = true);
       const ru = mem.rowUsed.get(g.id);
-      if ((!ru || now - ru > CTX_USED_PERSIST_MS) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
+      // 还没接入的这次请求接着就由 joinedSave 一并写行 (#1545), 不先单写一次 used
+      if (g.joined && (!ru || now - ru > CTX_USED_PERSIST_MS) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
       if (now - mem.snapAt > SNAP_USED_MS) this.snap(now);
     }
     return withRootPerms(g);
@@ -429,6 +430,22 @@ export class CtxStore {
       this.put(g), this.saved(g);
       this.snap();
     }
+  }
+
+  /** 第一次用上 (#1545 接口用): 先在内存记下 joined, 并发进来的同一把不会再接入一次; 已接入过返回 false。写库交给 joinedSave。 */
+  claim(g: CtxGrant, now = Date.now()): boolean {
+    if (g.joined || this.grant(g.id)?.joined) return false;
+    g.joined = now;
+    this.put(g);
+    return true;
+  }
+
+  /** claim 之后一次写令牌行 (joined, 头像, used)。快照只在上次重写晚于这次 used 时才重写: 否则快照里这把还没有 used, 唤醒后第一次用会按主键对一次库拿到行里的 joined (bySecret)。 */
+  joinedSave(g: CtxGrant): void {
+    if (this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten === 0) return;
+    const mem = this.cache();
+    this.put(g), this.saved(g), (mem.usedDirty = true);
+    if (mem.snapAt >= (g.used ?? 0)) this.snap();
   }
 
   /** 第一次用上: 记下时间, 只有第一次返回 true (重复调用不再写)。 */

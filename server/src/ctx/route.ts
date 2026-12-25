@@ -112,8 +112,10 @@ async function end(c: CtxReq): Promise<Response> {
 
 /** 第一次用上令牌: 先给自己生成头像, 范围是单群时在群里说 "已接入", 并告诉颁发人 (接入弹窗等的就是它)。 */
 async function firstUse(core: Core, g: CtxGrant): Promise<void> {
-  if (!core.ctx.store.join(g)) return;
-  await selfFace(core, g);
+  const now = Date.now();
+  if (!core.ctx.store.claim(g, now)) return;
+  await selfFace(core, g, now);
+  core.ctx.store.joinedSave(g); // joined 与头像一次写行 (#1545), 原来 join, 头像各写一次行与快照
   const channel = g.scope.kind === "room" ? g.scope.channel : "";
   const source = await ctxSource(core, g, channel);
   // 议题范围 (#844) 的 "已接入" 说在它的议题里
@@ -121,14 +123,12 @@ async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
 }
 
-/** 切点 agent.face.generate: 用户设过图或已生成过的不再生成; 切面出错不挡接入。 */
-async function selfFace(core: Core, g: CtxGrant): Promise<void> {
+/** 切点 agent.face.generate: 用户设过图或已生成过的不再生成; 切面出错不挡接入。只改 g, 由 firstUse 一并写库。 */
+async function selfFace(core: Core, g: CtxGrant, now: number): Promise<void> {
   if (g.avatar || g.faceSeed) return;
-  const out = await generateFace(core, { grant: g, now: g.joined ?? Date.now() }).catch(() => ({}) as { seed?: string; avatar?: string });
+  const out = await generateFace(core, { grant: g, now }).catch(() => ({}) as { seed?: string; avatar?: string });
   if (out.avatar) g.avatar = out.avatar;
   else if (out.seed) g.faceSeed = out.seed;
-  else return;
-  core.ctx.store.update(g);
 }
 
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;
