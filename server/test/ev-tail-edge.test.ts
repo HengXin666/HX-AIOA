@@ -144,3 +144,39 @@ test("没有边缘缓存 (node, 或 Cache API 不可用) 时行为与改前一�
   await s.latest(RECENT_SCAN);
   assert.deepEqual(s.recent(RECENT_SCAN), truth(sql, RECENT_SCAN));
 });
+
+test("冷实例原地改 (落定, 进行中中间版, 表情) 只换快照里那一行, 下一个冷实例仍走 1 + 新行, 看到的是最新版 (#1534)", async () => {
+  const now = Date.now();
+  const { sql, edge, a } = seed(400, now);
+  a.recent(RECENT_SCAN);
+  await a.edgeIdle();
+  // 回合卡: 进行中入库, 换实例前快照里带着它
+  const going = { ...mailEv(400, now), id: "turn_1", channel: "1001", dedupeKey: "turn:1535", data: { title: "回合", severity: "info", card: { state: "going" } } } as unknown as Envelope;
+  a.put(going);
+  a.recent(RECENT_SCAN);
+  await a.edgeIdle();
+  const m = meter(sql);
+  // 冷实例 b: 内存没有尾巴, 先原地改再取最近 300 条 (alarm cloud-agent 的顺序)
+  const b = cold(sql, edge);
+  const row = b.get("turn_1")!;
+  assert.ok(b.rewriteGoing({ ...row, ts: now + 1, data: { ...row.data, text: "中间版" } } as Envelope));
+  const old = b.get("e_395")!;
+  assert.ok(b.rewrite({ ...old, data: { ...old.data, title: "表情原地改" } } as Envelope));
+  assert.ok(b.settleInPlace({ ...b.get("turn_1")!, data: { ...row.data, card: { state: "done" } } } as Envelope));
+  await b.edgeIdle();
+  assert.ok(edge.has(), "冷实例原地改不删快照");
+  m.take();
+  const c = cold(sql, edge);
+  await c.latest(RECENT_SCAN);
+  const got = c.recent(RECENT_SCAN);
+  assert.ok(m.take() <= 2, "下一个冷实例只读 MAX(seq) 与新行");
+  assert.deepEqual(got.map((x) => [x.id, x.seq, (x.data as { title: string }).title, (x.data as { card?: { state: string } }).card?.state ?? null]), truth(sql, RECENT_SCAN).map((x) => [x.id, x.seq, (x.data as { title: string }).title, (x.data as { card?: { state: string } }).card?.state ?? null]));
+  assert.equal((got.find((x) => x.id === "turn_1")!.data as { card: { state: string } }).card.state, "done");
+  assert.equal((got.find((x) => x.id === "e_395")!.data as { title: string }).title, "表情原地改");
+  // 改的是快照窗口外的旧行: 快照不动
+  const far = c.get("e_10")!;
+  const d = cold(sql, edge);
+  assert.ok(d.rewrite({ ...far, data: { ...far.data, title: "很旧的行" } } as Envelope));
+  await d.edgeIdle();
+  assert.ok(edge.has());
+});
