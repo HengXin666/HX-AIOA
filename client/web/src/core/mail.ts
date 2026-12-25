@@ -5,6 +5,7 @@ import {
   PATH_MAIL_FACETS,
   PATH_EVENT_BY_SEQ,
   PATH_MAIL_FORWARD,
+  PATH_MAIL_ITEM,
   QUERY_MODE,
   QUERY_ACCOUNT,
   QUERY_BEFORE,
@@ -81,7 +82,8 @@ export function markAllMailSeen(): void {
   saveSeen();
 }
 
-/** 删除一封 (和删消息同一个接口)。 */
-export async function mailRemove(seq: number): Promise<void> {
-  await api(`${fill(PATH_EVENT_BY_SEQ, String(seq))}?${QUERY_MODE}=delete`, { method: "DELETE" });
+/** 删除一封: 存在邮件插件后端的信 (#1594, 没有 seq) 走邮件接口, 改前的旧信和删消息同一个接口。 */
+export async function mailRemove(m: { id: string; seq: number }): Promise<void> {
+  if (!m.seq) return void (await api(fill(PATH_MAIL_ITEM, m.id), { method: "DELETE" }));
+  await api(`${fill(PATH_EVENT_BY_SEQ, String(m.seq))}?${QUERY_MODE}=delete`, { method: "DELETE" });
 }

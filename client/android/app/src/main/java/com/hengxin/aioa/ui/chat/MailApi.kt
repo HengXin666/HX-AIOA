@@ -120,8 +120,12 @@ class MailApi(private val context: Context) {
         known.values.filter { it.deleted == 0L && !it.isMail }.sortedByDescending { it.updated }
     }
 
-    /** 删掉一封信 (群里的消息一起删)。 */
-    suspend fun remove(seq: Long): Result<Unit> = io { ChatHistory(context).remove(seq, DELETE_MODE).getOrThrow(); Unit }
+    /** 删掉一封信: 存在邮件插件后端的 (#1594, 没有 seq) 走邮件接口, 改前的旧信连群里的消息一起删。 */
+    suspend fun remove(m: MailItem): Result<Unit> = io {
+        if (m.seq == 0L) Api.call(context, DELETE, listOf(PATH, m.id)).let { r -> r.body ?: error(r.error ?: FAILED) }
+        else ChatHistory(context).remove(m.seq, DELETE_MODE).getOrThrow()
+        Unit
+    }
 
     private fun facets(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { i ->
         a?.optJSONObject(i)?.let { MailFacet(it.optString("key"), it.optInt("count"), it.optLong("last"), it.optString("from").ifEmpty { null }) }
@@ -167,6 +171,7 @@ class MailApi(private val context: Context) {
         private const val GET = "GET"
         private const val PUT = "PUT"
         private const val POST = "POST"
+        private const val DELETE = "DELETE"
         private const val FAILED = "加载失败"
         private const val DELETE_MODE = "delete"
         // 与 ChatDirectory 同一份群列表缓存

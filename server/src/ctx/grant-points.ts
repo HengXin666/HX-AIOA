@@ -77,7 +77,7 @@ export type GrantPoints = {
   "agent.kinds": { in: { uid: string; channel: string }; out: { kinds: Record<AgentKind, AgentKindInfo>; featured: AgentFeatured } };
   "msg.recall": { in: { ev: Envelope; by?: string; mode: DeleteMode; channel?: string }; out: { title: string } };
   // 收信 (#1408, 契约在协议 aop-points-core.ts): core: 写邮件群 ev 与 R2 原文; 索引, 去重转发与规则由切面做
-  "ingest.mail": { in: { input: MailInput; via: MailVia; dedupe: string | null; by?: string }; out: { id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean } };
+  "ingest.mail": { in: { input: MailInput; via: MailVia; dedupe: string | null; by?: string; owner?: boolean }; out: { id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean } };
   // 权限判定 (H10, #1168 第 3 块, 同步): 非 core 切面只能收紧, 调用方经 server/src/perm.ts 的 permCheck 把结果与 core 取与
   "perm.check": { in: { uid: string; owner?: boolean; action: PermAction; channel?: string; scope?: CtxScope; kind?: AgentKind; perms?: readonly CtxPerm[] }; out: { allowed: boolean; reason?: string } };
   // 部署能力表 (#1480): 部署页与 CF 专属功能按它开关

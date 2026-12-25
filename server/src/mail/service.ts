@@ -1,5 +1,9 @@
-import { MAIL_CHANNEL, categoryOf, type Envelope } from "@hx-aioa/protocol";
+import { MAIL_CHANNEL, categoryOf, type Envelope, type IngestResult, type MailInput, type MailVia } from "@hx-aioa/protocol";
+import type { Core, Principal } from "../core";
+import { bumpCard } from "./card";
 import { MailD1, type MailQuery } from "./d1";
+import { MailDocs, docIdOf, isDoc } from "./docs";
+import { draftMail, ensureMailChat, sameMail } from "./ingest";
 import { migrateHubMail, type MigrateReport } from "./migrate";
 
 // 规则转发过的信 (按去重键) 保留 30 天: 重投时不再转, 转完删掉的也不会复活
@@ -18,9 +22,16 @@ export function rowOf(ev: Envelope) {
  */
 // 每天增量对账的 seq 水位 (#1544), 存邮件设置表
 const KEY_RECONCILE_SEQ = "reconcile_seq";
+// 推送 "短时间同类合并" 要看近期同类: 信不在 ev 里, 本实例记最近几封 (#1594)
+const RECENT_DOCS = 50;
+
+export type DocIn = { input: MailInput; via: MailVia; dedupe: string | null; who: Principal };
+export type DocOut = { id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean };
 
 export class MailService {
   readonly d1: MailD1;
+  readonly docs: MailDocs;
+  private readonly recent: Envelope[] = [];
   private conf = new Map<string, unknown>();
   private ready: Promise<void> | null = null;
   migrated: MigrateReport | null = null;
@@ -28,8 +39,57 @@ export class MailService {
   constructor(
     db: D1Database | null | undefined,
     private readonly sql: SqlStorage,
+    core: () => Core,
   ) {
     this.d1 = new MailD1(db ?? null);
+    this.docs = new MailDocs(core);
+  }
+
+  /**
+   * 收一封信存插件后端 (#1594): 解析同内核, 整封信存 VPS, 记索引, 群里聚合卡加一; ev 至多插 1 条 (新起一张卡时)。
+   * VPS 不在时返回 null, 调用方退回内核照旧写 ev (降级写 CF, 读路径兜底 ev)。
+   */
+  async ingest(core: Core, x: DocIn): Promise<DocOut | null> {
+    const id = await docIdOf(x.dedupe);
+    let prev: Envelope | null;
+    try {
+      prev = await this.docs.one(id);
+    } catch {
+      return null;
+    }
+    const d = await draftMail(core, x.input, x.via, prev);
+    if (sameMail(prev, d, x.input, x.who)) return { id, delivered: 1, channel: MAIL_CHANNEL, fresh: false, same: true };
+    const doc = { id, seq: 0, ts: d.ts ?? Date.now(), kind: "event", source: d.source, priority: d.priority, channel: MAIL_CHANNEL, data: d.data } as Envelope & { kind: "event" };
+    if (d.key) doc.dedupeKey = d.key;
+    try {
+      await this.docs.put(doc);
+    } catch {
+      return null;
+    }
+    await core.files.track(prev, doc);
+    await this.index(doc);
+    ensureMailChat(core);
+    const route = await core.pipeline.routeOf(doc, null, this.recent);
+    this.recent.push(doc);
+    if (this.recent.length > RECENT_DOCS) this.recent.shift();
+    await bumpCard(core, doc, route);
+    return { id, delivered: route.action === "drop" ? 0 : 1, channel: MAIL_CHANNEL, fresh: !prev };
+  }
+
+  /** 列表与详情: 存在后端的信从 VPS 取, 改前进 ev 的旧信回 Hub 取; VPS 不在时新信当取不到。 */
+  async fetch(core: Core, ids: string[]): Promise<Envelope[]> {
+    const got = await this.docs.get(ids).catch(() => new Map<string, Envelope>());
+    return ids.flatMap((id) => (isDoc(id) ? (got.get(id) ?? []) : (core.store.get(id) ?? []))).filter((ev) => !ev.deleted);
+  }
+
+  /** 删一封存在后端的信: 正文引用减一, 去掉索引与 VPS 里的整封信。 */
+  async drop(core: Core, doc: Envelope): Promise<void> {
+    if (doc.kind === "event" && doc.data.file) {
+      const { file: _f, ...data } = doc.data;
+      await core.files.track(doc, { ...doc, data });
+    }
+    await this.unindex(doc.id);
+    await this.docs.remove(doc.id);
   }
 
   /** 每个实例一次: 建表, 迁移旧数据, 读设置; 失败下次再试。 */
@@ -73,6 +133,7 @@ export class MailService {
   async wipe(): Promise<void> {
     await this.init();
     await this.d1.wipe();
+    await this.docs.wipe().catch((e: unknown) => console.warn("清 VPS 邮件失败:", String(e)));
   }
 
   async purge(): Promise<number> {
@@ -105,8 +166,9 @@ export class MailService {
   async reconcile(now = Date.now()): Promise<number> {
     if (!this.d1.db) return 0;
     await this.init();
+    // 存在插件后端的信不在 ev 里, 不按 ev 判 (#1594)
     const alive = new Set(this.sql.exec<{ id: string }>("SELECT id FROM ev WHERE grp = ?1 AND topic IS NULL AND gone IS NULL UNION ALL SELECT id FROM ev WHERE grp = ?1 AND topic IS NOT NULL AND gone IS NULL", MAIL_CHANNEL).toArray().map((r) => r.id));
-    return this.d1.reconcile(alive, now - FWD_KEEP_MS);
+    return this.d1.reconcile(alive, now - FWD_KEEP_MS, isDoc);
   }
 
   /**

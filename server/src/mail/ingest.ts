@@ -46,14 +46,16 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
   const by = core.users.ownerId();
   // 入库提示 (feed 守卫) 不在切点契约里, 另外带出来
   const seen: { warnings?: IngestResult["warnings"] } = {};
-  const r = await aop.run(core, "ingest.mail", { input, via, dedupe, by }, (x) => writeMail(core, x.input, x.via, x.dedupe, who, seen));
+  const r = await aop.run(core, "ingest.mail", { input, via, dedupe, by, owner: !!who.owner }, (x) => writeMail(core, x.input, x.via, x.dedupe, who, seen));
   return { id: r.id, delivered: r.delivered, ...(r.channel ? { channel: r.channel } : {}), ...(r.id && seen.warnings ? { warnings: seen.warnings } : {}) };
 }
 
-const sourceOf = (vendor: string): SourceRef => ({ id: MAIL_SOURCE_PREFIX + vendor, name: vendor, type: "email", icon: MAIL_ICON });
+export const sourceOf = (vendor: string): SourceRef => ({ id: MAIL_SOURCE_PREFIX + vendor, name: vendor, type: "email", icon: MAIL_ICON });
 
-// 切点 ingest.mail 的 core:
-async function writeMail(core: Core, input: MailInput, via: MailVia, dedupe: string | null, who: Principal, seen: { warnings?: IngestResult["warnings"] }): Promise<{ id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean }> {
+/** 一封信解析成的邮件记录内容 (#1594): 内核写 ev 与邮件插件存后端共用, 正文已按需存 R2。 */
+export type MailDraft = { source: SourceRef; data: EventData; priority: Envelope["priority"]; otp: boolean; ts?: number; key?: string };
+
+export async function draftMail(core: Core, input: MailInput, via: MailVia, prev: Envelope | null): Promise<MailDraft> {
   const from = clean(input.from);
   const to = clean(input.to);
   const vendor = vendorOf(from);
@@ -78,23 +80,32 @@ async function writeMail(core: Core, input: MailInput, via: MailVia, dedupe: str
   const data: EventData = { title: subject, severity: input.spoof ? "warning" : code ? "normal" : "info", mail };
   const summary = (d.body || text).slice(0, MAX_SUMMARY);
   if (summary) data.summary = summary;
-  const source = sourceOf(vendor);
-  const key = input.messageId?.trim();
-  // 已有的信重投只覆盖, 不再触发规则
-  const prev = dedupe ? core.store.byDedupe(dedupe) : null;
-  const fresh = !prev;
   await keepBody(core, data, input.html, text, prev);
   // 冒充的信不响铃, 即使带验证码
   const priority = code && !input.spoof ? "need_me" : "worth_reading";
-  // 同一封信原样重投 (#1400): 主人收的, 不带验证码, 不是冒充, 内容, 级别与时间都没变就一行不写
-  if (prev?.kind === "event" && !prev.deleted && who.owner && !d.otp && !input.spoof && input.ts !== undefined && prev.ts === input.ts && prev.priority === priority && JSON.stringify(prev.data) === JSON.stringify(data)) {
-    return { id: prev.id, delivered: prev.route?.action === "drop" ? 0 : 1, ...(prev.channel ? { channel: prev.channel } : {}), fresh, same: true };
-  }
-  const ev: EventInput = { kind: "event", channel: MAIL_CHANNEL, priority, data };
-  if (input.ts) ev.ts = input.ts;
-  if (key) ev.dedupeKey = key;
+  const out: MailDraft = { source: sourceOf(vendor), data, priority, otp: !!d.otp };
+  if (input.ts !== undefined) out.ts = input.ts;
+  const key = input.messageId?.trim();
+  if (key) out.key = key;
+  return out;
+}
+
+/** 同一封信原样重投 (#1400): 主人收的, 不带验证码, 不是冒充, 内容, 级别与时间都没变。 */
+export const sameMail = (prev: Envelope | null, d: MailDraft, input: MailInput, who: Principal): prev is Envelope =>
+  prev?.kind === "event" && !prev.deleted && !!who.owner && !d.otp && !input.spoof && input.ts !== undefined && prev.ts === input.ts && prev.priority === d.priority && JSON.stringify(prev.data) === JSON.stringify(d.data);
+
+// 切点 ingest.mail 的 core:
+async function writeMail(core: Core, input: MailInput, via: MailVia, dedupe: string | null, who: Principal, seen: { warnings?: IngestResult["warnings"] }): Promise<{ id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean }> {
+  // 已有的信重投只覆盖, 不再触发规则
+  const prev = dedupe ? core.store.byDedupe(dedupe) : null;
+  const fresh = !prev;
+  const d = await draftMail(core, input, via, prev);
+  if (sameMail(prev, d, input, who)) return { id: prev.id, delivered: prev.route?.action === "drop" ? 0 : 1, ...(prev.channel ? { channel: prev.channel } : {}), fresh, same: true };
+  const ev: EventInput = { kind: "event", channel: MAIL_CHANNEL, priority: d.priority, data: d.data };
+  if (d.ts !== undefined) ev.ts = d.ts;
+  if (d.key) ev.dedupeKey = d.key;
   // 来源按厂商分: 群里头像 / 名字显示厂商, 同一家的信能被规则一起处理
-  const origin: { source: SourceRef; sourceInfo: SourceInfo | null } = { source, sourceInfo: null };
+  const origin: { source: SourceRef; sourceInfo: SourceInfo | null } = { source: d.source, sourceInfo: null };
   const r = await writeEvent(core, who, ev, origin);
   if (r.warnings) seen.warnings = r.warnings;
   ensureMailChat(core);
@@ -117,8 +128,8 @@ async function keepBody(core: Core, data: EventData, html: string | undefined, t
   data.mail.body = kind;
 }
 
-// 第一封信到达时建好邮件群: 标题 "邮件", 用邮件视图
-function ensureMailChat(core: Core): void {
+// 第一封信到达时建好邮件群 (邮件插件存后端时也调): 标题 "邮件", 用邮件视图
+export function ensureMailChat(core: Core): void {
   const cur = core.chats.chat(MAIL_CHANNEL);
   if (cur?.view === "mail") return;
   const now = Date.now();

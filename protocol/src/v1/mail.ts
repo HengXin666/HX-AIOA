@@ -41,6 +41,12 @@ export type MailBody = { html: string };
 export type MailInput = { from: string; name?: string; to: string; rcpt?: string; list?: string; subject?: string; text?: string; html?: string; code?: string; messageId?: string; ts?: number; spoof?: boolean };
 
 export type MailList = { messages: Envelope[]; more: boolean };
+/**
+ * 邮件群里的聚合卡 (#1594): 信存邮件插件后端, 群里只有这一张卡原地更新; n 是主人上次读过之后到的封数, latest 是最新一封的 id,
+ * otp 是最新一封带的验证码。邮件页收到它的帧时刷新第一页。
+ */
+export type MailCardInfo = { n: number; latest: string; from: string; vendor: string; otp?: MailOtp };
+export const MAIL_CARD_SOURCE = `${MAIL_SOURCE_PREFIX}inbox`;
 /** from: 该组最新一封的发件地址, 客户端据此取头像。 */
 export type MailFacet = { key: string; count: number; last: number; from?: string };
 export type MailFacets = { vendors: MailFacet[]; accounts: MailFacet[]; categories: MailFacet[] };
@@ -49,6 +55,8 @@ export const PATH_MAIL = `${API_V1}/mail`;
 export const PATH_MAIL_FACETS = `${API_V1}/mail/facets`;
 export const PATH_MAIL_HX_EMAIL = `${API_V1}/mail/hx-email`;
 export const PATH_MAIL_BODY = `${API_V1}/mail/{id}/body`;
+/** DELETE: 删一封存在邮件插件后端的信 (#1594, 没有 seq); 改前进 ev 的旧信仍按 seq 删。 */
+export const PATH_MAIL_ITEM = `${API_V1}/mail/{id}`;
 /** 发件方网站图标 (按主域名代理并缓存), 404 表示没有, 客户端用首字母。 */
 export const PATH_MAIL_ICON_ROOT = `${PATH_MAIL}/icon`;
 export const PATH_MAIL_ICON = `${PATH_MAIL_ICON_ROOT}/{domain}`;

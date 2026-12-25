@@ -682,6 +682,8 @@
     "protocol/src/v1/plugin-mail.ts": "写死: 邮件插件 id 常量, 行为在切点 ingest.mail 的切面里 (#1408)",
     "server/src/mail/plugin.ts": "ingest.mail",
     "server/src/mail/service.ts": "ingest.mail",
+    "server/src/mail/card.ts": "ingest.mail",
+    "server/src/mail/docs.ts": "store.vps.call",
     "server/src/mail/d1.ts": "写死: 邮件插件自己在 D1 上的索引, 计数, 设置与转发记录读写, 只经 ingest.mail 切面与插件路由调用 (#1408)",
     "server/src/mail/migrate.ts": "写死: Hub 旧邮件表搬进 D1 的一次性迁移, 搬完删表 (#1408)",
     "server/src/workflow/d1.ts": "写死: 工作流插件 D1 存储 (#1440), 用户工作流与评审运行记录的读写, 只经 workflow.* 与 agent.workflow.* 切点调用",

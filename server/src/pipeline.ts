@@ -136,17 +136,7 @@ export class Pipeline {
     if (gc.groupRoot) ev.root = gc.groupRoot.id;
     else if (ev.groupKey) ev.root = previous?.root ?? ev.id;
     const sets = await this.ruleSets(ev, sourceInfo);
-    if (fixed) ev.route = fixed;
-    else {
-      const settings = await this.config.settings();
-      const ctx = { now, tz: await this.config.tz(), ...gc, ...(previous ? { previous } : {}), ...(settings.quiet ? { quiet: settings.quiet } : {}) };
-      // 切点 push.decide (#1168): core 是规则引擎加旧扩展点 push.route 的插件 pipeline; 固定路由 (fixed) 改成 hint 在下一块
-      const owner = this.core?.()?.users.ownerId() ?? "";
-      ev.route = this.sync("push.decide", { ev, uid: owner, ...(groupOf(ev) ? { channel: groupOf(ev)! } : {}), kind: ev.source.type ?? ev.kind }, (x) => {
-        x.ev.route = decide(x.ev, sets, ctx);
-        return this.ext?.route(x.ev) ?? x.ev.route;
-      });
-    }
+    ev.route = fixed ?? (await this.decideRoute(ev, sets, gc, previous, now));
     const live = this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
     if (!live && opt.settle) return this.settle(ev, sets);
@@ -154,6 +144,24 @@ export class Pipeline {
     // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
     return live;
+  }
+
+  // 切点 push.decide (#1168): core 是规则引擎加旧扩展点 push.route 的插件 pipeline; 固定路由 (fixed) 不走这里
+  private async decideRoute(ev: Envelope, sets: RuleSets, gc: ReturnType<typeof groupContext>, previous: Envelope | null, now: number): Promise<RouteInfo> {
+    const settings = await this.config.settings();
+    const ctx = { now, tz: await this.config.tz(), ...gc, ...(previous ? { previous } : {}), ...(settings.quiet ? { quiet: settings.quiet } : {}) };
+    const owner = this.core?.()?.users.ownerId() ?? "";
+    return this.sync("push.decide", { ev, uid: owner, ...(groupOf(ev) ? { channel: groupOf(ev)! } : {}), kind: ev.source.type ?? ev.kind }, (x) => {
+      x.ev.route = decide(x.ev, sets, ctx);
+      return this.ext?.route(x.ev) ?? x.ev.route;
+    });
+  }
+
+  /** 只算一条不落库的事件该怎么推 (#1594 邮件存插件后端, 推送挂在聚合卡上): 同 ingest 的规则与切点 push.decide; extra 是调用方记着的近期同类 (不在 ev 里)。 */
+  async routeOf(ev: Envelope, sourceInfo: SourceInfo | null, extra: Envelope[] = []): Promise<RouteInfo> {
+    const now = Date.now();
+    const gc = groupContext(ev, [...(await this.store.latest(RECENT_SCAN)), ...extra], now);
+    return this.decideRoute(ev, await this.ruleSets(ev, sourceInfo), gc, null, now);
   }
 
   private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false, fill: Envelope | null = null): Promise<Envelope> {

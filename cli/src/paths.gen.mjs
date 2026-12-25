@@ -258,6 +258,7 @@ export const PATH_MAIL_FORWARD = "/api/v1/mail/{id}/forward";
 export const PATH_MAIL_HX_EMAIL = "/api/v1/mail/hx-email";
 export const PATH_MAIL_ICON = "/api/v1/mail/icon/{domain}";
 export const PATH_MAIL_ICON_ROOT = "/api/v1/mail/icon";
+export const PATH_MAIL_ITEM = "/api/v1/mail/{id}";
 export const PATH_MAIL_PREFS = "/api/v1/mail/prefs";
 export const PATH_MAIL_RULES = "/api/v1/mail/rules";
 export const PATH_MAPPING = "/api/v1/mappings/{scope}";

@@ -3,7 +3,7 @@ import type { BundleInfo, MsgCard } from "./chat-ext";
 import type { FileRef } from "./files";
 import type { ActTarget, LiveInfo, RemindInfo } from "./live";
 import type { FlowConfirm } from "./workflow";
-import type { MailInfo } from "./mail";
+import type { MailCardInfo, MailInfo } from "./mail";
 import type { NavTarget } from "./nav";
 import type { KbRef } from "./kb";
 import type { Reaction } from "./reaction";
@@ -57,6 +57,8 @@ export type EventData = {
   feed?: FeedData;
   // 邮件群里的信: 发件人, 收件账号, 厂商, 验证码; 只由服务端填写
   mail?: MailInfo;
+  // 邮件群的聚合卡 (#1594, mail.ts): 只由服务端填写, 同 id 原地改
+  mailCard?: MailCardInfo;
   // 合并转发卡片 (#132): 只由服务端填写
   bundle?: BundleInfo;
   // 聚合卡片 (#685, chat-ext.ts): 只由服务端填写

@@ -70,7 +70,7 @@ class MailState(val api: MailApi, val seen: MailSeen) {
     var sheet by mutableStateOf(false)
     // 左滑展开删除按钮的那一行; 同一时间只展开一行
     var swiped by mutableStateOf<String?>(null)
-    private val removing = mutableSetOf<Long>()
+    private val removing = mutableSetOf<String>()
     // 显示偏好与转发规则 (服务端存), 打开邮件视图时拉一次
     var prefs by mutableStateOf(MailPrefs())
     var rules by mutableStateOf<List<MailRule>>(emptyList())
@@ -111,18 +111,18 @@ class MailState(val api: MailApi, val seen: MailSeen) {
     suspend fun older() {
         if (loading || !more) return
         loading = true
-        api.list(filter, query, items.lastOrNull()?.ts).onSuccess { p -> items.addAll(p.items.filter { n -> items.none { it.seq == n.seq } }); more = p.more }.onFailure { error = it.message }
+        api.list(filter, query, items.lastOrNull()?.ts).onSuccess { p -> items.addAll(p.items.filter { n -> items.none { it.id == n.id } }); more = p.more }.onFailure { error = it.message }
         loading = false
     }
 
     suspend fun remove(t: MailThread) {
         // 已在删除中的不重复发; 已经不在服务端的 (别处删过) 也当作删掉了
         for (m in t.items) {
-            if (!removing.add(m.seq)) continue
-            val r = api.remove(m.seq)
+            if (!removing.add(m.id)) continue
+            val r = api.remove(m)
             val err = r.exceptionOrNull()?.message
-            if (r.isSuccess || err == GONE) items.removeAll { it.seq == m.seq } else error = err
-            removing.remove(m.seq)
+            if (r.isSuccess || err == GONE) items.removeAll { it.id == m.id } else error = err
+            removing.remove(m.id)
         }
         if (open == t.key) open = null
     }
