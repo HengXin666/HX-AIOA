@@ -83,7 +83,8 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
 export async function subscribed(core: Core, from: TurnReceiptFrom | null, agent: string, room: string): Promise<boolean> {
   if (!from?.id.startsWith(CTX_MENTION_PREFIX)) return false;
   const gid = from.id.slice(CTX_MENTION_PREFIX.length);
-  return (await core.ctx.stream.listening()).some((s) => s.grant.id === gid && (!s.agents || s.agents.includes(agent)) && s.rd.sees(room));
+  for (const s of await core.ctx.stream.listening()) if (s.grant.id === gid && (!s.agents || s.agents.includes(agent)) && (await s.sees(room))) return true;
+  return false;
 }
 
 type Decline = { kind: DispatchFailKind; why: string; said: string };
