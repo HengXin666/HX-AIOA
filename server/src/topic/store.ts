@@ -1,10 +1,18 @@
 import { CTX_MENTION_PREFIX, type Envelope, type Topic, type TopicEdit, type TopicStatus } from "@hx-aioa/protocol";
-import { hasTable } from "../schema";
+import { ensureColumns, hasTable } from "../schema";
 import type { TopicStatRow } from "../store";
 
 // 议题与改卡记录 (#830), 与群资料同一个 DO SQLite; 表在第一次用到议题时才建, 唤醒不多读
 type TopicRow = { body: string };
 type EditRow = { id: number; body: string };
+// 改卡记录并进议题行 (#1583): edits 列存 { n 下一个 id, p 下一个归档段号, e 本段记录 }, 一次改卡只写议题这一行;
+// 本段超过 EDIT_PART_BYTES 时整段移进 topic_log 一行, 防议题行越长越大; 老库的 topic_edit 行只读不写, id 在议题内接着往后编
+type EditLog = { n: number; p: number; e: TopicEdit[] };
+type LogRow = { edits: string | null };
+const EDIT_PART_BYTES = 256 * 1024;
+const LOG_DDL = "CREATE TABLE IF NOT EXISTS topic_log (topic INTEGER NOT NULL, part INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (topic, part)) WITHOUT ROWID";
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+const bodyOf = (t: Topic) => JSON.stringify({ ...t, count: 0, people: undefined, peopleMore: undefined, mine: undefined });
 type StatRow = Omit<TopicStatRow, "topic" | "mine"> & { topic: number; src: number };
 type TipRow = { topic: number; ts: number; who: string | null; name: string | null; type: string | null };
 /** EventStore.put 覆盖时删掉的旧行 (#1435), ments 是旧行的提及列表 (#1450)。 */
@@ -74,6 +82,9 @@ export function migrateStatV2(sql: SqlStorage): void {
 export class TopicStore {
   private ready = false;
   private statReady = false;
+  // 老库才有的逐条改卡记录表与归档段表, db() 里判一次
+  private legacy = false;
+  private parts = false;
   // 读缓存 (#1524): Web 打开会话就列一次议题, 大多数议题没动也整段重读; 群级议题表与按议题的汇总分开作废
   private readonly lists = new Map<string, { room: string; v: Topic[] | number }>();
   private readonly per = new Map<number, Cached>();
@@ -83,11 +94,11 @@ export class TopicStore {
   private db(): SqlStorage {
     if (this.ready) return this.sql;
     if (!hasTable(this.sql, "topic")) {
-      this.sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL)");
+      this.sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT)");
       this.sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
-      this.sql.exec("CREATE TABLE IF NOT EXISTS topic_edit (id INTEGER PRIMARY KEY AUTOINCREMENT, topic INTEGER NOT NULL, body TEXT NOT NULL)");
-      this.sql.exec("CREATE INDEX IF NOT EXISTS topic_edit_topic ON topic_edit (topic, id)");
-    }
+    } else ensureColumns(this.sql, "topic", [["edits", "TEXT"]]);
+    this.legacy = hasTable(this.sql, "topic_edit");
+    this.parts = hasTable(this.sql, "topic_log");
     this.ready = true;
     return this.sql;
   }
@@ -249,7 +260,7 @@ export class TopicStore {
   /** 存议题; count, last, 参与者与 mine 是读时现算的, 存的 last 只记改卡时间。 */
   put(t: Topic): void {
     this.forgetRoom(t.room);
-    this.db().exec("INSERT INTO topic (id, room, status, body) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, body = excluded.body", t.id, t.room, t.status, JSON.stringify({ ...t, count: 0, people: undefined, peopleMore: undefined, mine: undefined }));
+    this.db().exec("INSERT INTO topic (id, room, status, body) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, body = excluded.body", t.id, t.room, t.status, bodyOf(t));
   }
 
   /** 删群或清空 (#830): 本群在 before 之前开的议题 (id 是议题卡的根 seq) 与它们的改卡记录; 返回删掉的议题数。 */
@@ -257,25 +268,52 @@ export class TopicStore {
     const db = this.db();
     this.forgetRoom(room);
     this.forget(null);
-    db.exec("DELETE FROM topic_edit WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
+    const of = "topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)";
+    if (this.legacy) db.exec(`DELETE FROM topic_edit WHERE ${of}`, room, before);
+    if (this.parts) db.exec(`DELETE FROM topic_log WHERE ${of}`, room, before);
     // 发进来的 (src 0) 原来靠 ev 删除触发器减, #1435 去了触发器, 连议题一起删
-    if (this.statOn()) db.exec("DELETE FROM topic_stat WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
+    if (this.statOn()) db.exec(`DELETE FROM topic_stat WHERE ${of}`, room, before);
     return db.exec("DELETE FROM topic WHERE room = ? AND id < ?", room, before).rowsWritten;
   }
 
-  addEdits(edits: Omit<TopicEdit, "id">[]): TopicEdit[] {
-    return edits.map((e) => {
-      const id = this.db().exec<{ id: number }>("INSERT INTO topic_edit (topic, body) VALUES (?, ?) RETURNING id", e.topic, JSON.stringify(e)).one().id;
-      return { ...e, id };
-    });
+  private logOf(topic: number): EditLog | null {
+    const raw = this.db().exec<LogRow>("SELECT edits FROM topic WHERE id = ?", topic).toArray()[0]?.edits;
+    return raw ? (JSON.parse(raw) as EditLog) : null;
   }
 
+  /** 改卡落库 (#1583): 议题与新记录同一条 UPDATE; status 只在真变了时进 SET, 不动 topic_room 索引。返回带 id 的记录。 */
+  commit(t: Topic, was: TopicStatus, edits: Omit<TopicEdit, "id">[]): TopicEdit[] {
+    this.forgetRoom(t.room);
+    const db = this.db();
+    const cur = this.logOf(t.id) ?? { n: this.legacyMax(t.id) + 1, p: 0, e: [] };
+    const added = edits.map((e, i) => ({ ...e, id: cur.n + i }));
+    let log: EditLog = { n: cur.n + added.length, p: cur.p, e: [...cur.e, ...added] };
+    if (cur.e.length && bytes(JSON.stringify(log)) > EDIT_PART_BYTES) {
+      if (!this.parts) db.exec(LOG_DDL);
+      this.parts = true;
+      db.exec("INSERT INTO topic_log (topic, part, body) VALUES (?, ?, ?)", t.id, cur.p, JSON.stringify(cur.e));
+      log = { n: log.n, p: cur.p + 1, e: added };
+    }
+    const s = JSON.stringify(log);
+    if (t.status === was) db.exec("UPDATE topic SET body = ?, edits = ? WHERE id = ?", bodyOf(t), s, t.id);
+    else db.exec("UPDATE topic SET status = ?, body = ?, edits = ? WHERE id = ?", t.status, bodyOf(t), s, t.id);
+    return added;
+  }
+
+  private legacyMax(topic: number): number {
+    if (!this.legacy) return 0;
+    return this.db().exec<{ m: number | null }>("SELECT MAX(id) AS m FROM topic_edit WHERE topic = ?", topic).one().m ?? 0;
+  }
+
+  /** 改卡记录按 id 排: 老库逐条的行, 归档段, 议题行里的本段。 */
   edits(topic: number): TopicEdit[] {
-    return this.db().exec<EditRow>("SELECT id, body FROM topic_edit WHERE topic = ? ORDER BY id", topic).toArray().map((r) => ({ ...(JSON.parse(r.body) as Omit<TopicEdit, "id">), id: r.id }));
+    const db = this.db();
+    const old = this.legacy ? db.exec<EditRow>("SELECT id, body FROM topic_edit WHERE topic = ? ORDER BY id", topic).toArray().map((r) => ({ ...(JSON.parse(r.body) as Omit<TopicEdit, "id">), id: r.id })) : [];
+    const parts = this.parts ? db.exec<{ body: string }>("SELECT body FROM topic_log WHERE topic = ? ORDER BY part", topic).toArray().flatMap((r) => JSON.parse(r.body) as TopicEdit[]) : [];
+    return [...old, ...parts, ...(this.logOf(topic)?.e ?? [])];
   }
 
   edit(topic: number, id: number): TopicEdit | null {
-    const r = this.db().exec<EditRow>("SELECT id, body FROM topic_edit WHERE id = ? AND topic = ?", id, topic).toArray()[0];
-    return r ? { ...(JSON.parse(r.body) as Omit<TopicEdit, "id">), id: r.id } : null;
+    return this.edits(topic).find((e) => e.id === id) ?? null;
   }
 }
