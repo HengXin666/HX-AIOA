@@ -76,7 +76,6 @@ function instance(env: Env, vps: Vps) {
   const svc = {
     uid: ISSUER,
     messages: async () => (env.fetched++, env.msgs),
-    carried: (id: string, raw: unknown[], scope: { accountId?: string }) => raw.map((m) => normalizeMessage(m, { gateway: id, base: BASE, ...(scope.accountId ? { accountId: scope.accountId } : {}) })),
     direct: async () => ({ base: BASE, token: "tk" }),
     hookSecrets: async () => ({ hookId: "hk", secrets: ["sec"], url: HOOK_URL }),
     sentOf: () => undefined,

@@ -7,7 +7,7 @@ import { quotaFailed } from "../ctx/quota-watch";
 import { pluginOff } from "../plugins/sdk/gate";
 import { bridgeWatching, nudgeBridge, preAcked, sessionLive, watchBridge } from "./bridge-watch";
 import { runEvent, sentFor } from "./hook-events";
-import { listId, turnParts, turnReplies, watchCursor } from "./render";
+import { listId, normalizerOf, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
@@ -125,11 +125,12 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
 
-/** hxoad 回调带来的会话 (#1427): 只认 via=hxoad 且条数不超过取会话上限的数组, 否则不带 (照旧出网取); 网关自己的回调从不带。 */
-function carriedOf(svc: CloudAgentService, gateway: string, body: HookBody, sent: { account_id: string | null; project_id: string | null }): { list?: CloudMessage[] } {
+/** hxoad 回调带来的会话 (#1427): 只认 via=hxoad, 非 lost, 条数不超过取会话上限的数组, 按 messages 同一套归一化 (不出网); 否则不带, 照旧出网取。网关自己的回调从不带。 */
+async function carriedOf(svc: CloudAgentService, gateway: string, body: HookBody, sent: { account_id: string | null; project_id: string | null }): Promise<{ list?: CloudMessage[] }> {
   if (body.via !== "hxoad" || body.watch === "lost" || !Array.isArray(body.messages) || body.messages.length > CLOUD_AGENT_MAX_MESSAGE_LIMIT) return {};
-  const scope = str(body.accountId) && str(body.projectId) ? { accountId: str(body.accountId), projectId: str(body.projectId) } : { accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined };
-  return { list: svc.carried(gateway, body.messages, scope) };
+  // 同 messages: 按会话取的带 accountId, 按 bot 取的不带
+  const accountId = str(body.accountId) && str(body.projectId) ? str(body.accountId) : sent.account_id && sent.project_id ? sent.account_id : undefined;
+  return { list: body.messages.map(normalizerOf(gateway, (await svc.direct(gateway)).base, accountId)) };
 }
 
 /** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段开张回合卡 (#687) 后登记盯梢, 后续回复由闹钟取回陆续接上卡; 登记不了就当场定稿。 */
@@ -142,7 +143,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   const reopened = row.state === "failed" && ok && (await core.ctx.bridgeAlive(gateway, sent.message_id, ""));
   // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #756): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
   if (row.state !== "forwarded" && !reopened) {
-    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost", ...carriedOf(svc, gateway, body, sent) });
+    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost", ...(await carriedOf(svc, gateway, body, sent)) });
     return true;
   }
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };

@@ -500,11 +500,6 @@ export class CloudAgentService {
     return arr(body.messages).map(normalizerOf(id, this.row(id).base));
   }
 
-  /** hxoad 回调带来的那页会话原文 (#1427): 与 messages 同一套归一化 (同一会话取法), 不出网。 */
-  carried(id: string, raw: unknown[], scope: MessageScope = {}): CloudMessage[] {
-    return raw.map(normalizerOf(id, this.row(id).base, scope.accountId && scope.projectId ? scope.accountId : undefined));
-  }
-
   /** 只等远端受理就返回; 回复由调用方拿 messageId 轮询 reply。extra 是随消息的其它字段 (如 media, #691), 带图时 ms 放宽。 */
   async send(id: string, agentId: string, text: string, projectId?: string, extra: Obj = {}, ms?: number, record = true): Promise<CloudAgentSent> {
     const body = await withRotate(this, id, async () => (await this.agent(id, agentId)).accountId, () => this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { ...extra, text, ...(projectId ? { projectId } : {}) }, ms));
