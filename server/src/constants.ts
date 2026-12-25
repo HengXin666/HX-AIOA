@@ -140,6 +140,8 @@ export const WORKER_DAY_LIMIT = 100_000;
 // 免费计划每日 SQLite 行写入 / 行读取额度, DO 与 D1 各一份
 export const ROWS_WRITE_DAY_LIMIT = 100_000;
 export const ROWS_READ_DAY_LIMIT = 5_000_000;
+// 定时清理每轮每张表最多删这么多行 (#1470), 剩下的下一轮接着删, 单轮写量不再随积压变大
+export const PRUNE_BATCH = 100;
 // 仓库详情里最多留几个活跃分支
 export const GITHUB_BRANCHES = 8;
 

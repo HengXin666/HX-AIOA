@@ -1,4 +1,6 @@
 import { AG_DONE_TTL_MS, AG_OPEN_TTL_MS, type AgCard } from "@hx-aioa/protocol";
+import { PRUNE_BATCH } from "./constants";
+import { pruneBatch } from "./sql-meter";
 
 export const AG_OPEN = "open";
 export const AG_DONE = "done";
@@ -53,10 +55,9 @@ export class AgentGuiStore {
     return this.sql.exec<AgReqRow>("SELECT * FROM agent_gui_req WHERE host = ? AND state = ?", host, AG_OPEN).toArray();
   }
 
-  /** 答复 / 撤回 24 小时后删, 没人答的 7 天后删; 返回删掉的行数。 */
+  /** 答复 / 撤回 24 小时后删, 没人答的 7 天后删; 每轮两类合计最多 PRUNE_BATCH 行, 剩下的下一轮接着删 (#1470); 返回删掉的行数。 */
   sweep(now = Date.now()): number {
-    const a = this.sql.exec("DELETE FROM agent_gui_req WHERE state = ? AND done_at < ?", AG_DONE, now - AG_DONE_TTL_MS).rowsWritten;
-    const b = this.sql.exec("DELETE FROM agent_gui_req WHERE state = ? AND at < ?", AG_OPEN, now - AG_OPEN_TTL_MS).rowsWritten;
-    return a + b;
+    const a = pruneBatch(this.sql, "agent_gui_req", "state = ? AND done_at < ?", [AG_DONE, now - AG_DONE_TTL_MS], PRUNE_BATCH);
+    return a + pruneBatch(this.sql, "agent_gui_req", "state = ? AND at < ?", [AG_OPEN, now - AG_OPEN_TTL_MS], PRUNE_BATCH - a);
   }
 }
