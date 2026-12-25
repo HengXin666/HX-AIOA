@@ -31,6 +31,8 @@ export class MappingStore {
     sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.linksTok} ON ${HT.links} (conn, tok)`);
     // 删账号时 owned / purge 按 u 查删 (#1321): 不再每次整表扫; 关联一天只新写十几条
     sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.linksU} ON ${HT.links} (u)`);
+    // 每条接入 "令牌 → grant 最小的一条" 的整份结果 (#1555): 冷唤醒读 1 行, 不再整读这条接入的全部关联; 关联一变就删, 下次读时重算写回
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.connTok} (conn TEXT PRIMARY KEY, map TEXT NOT NULL) WITHOUT ROWID`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.unrevoked} (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.session} (grant TEXT NOT NULL, gen INTEGER NOT NULL, body TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, gen)) WITHOUT ROWID`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.flag} (k TEXT PRIMARY KEY) WITHOUT ROWID`);
@@ -108,6 +110,7 @@ export class MappingStore {
   link(l: AgentLink & Partial<HxoaLogin>, owner: string): void {
     this.byGrant.delete(l.grant);
     this.byConn.delete(l.conn);
+    this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn = ?`, l.conn);
     this.sql.exec(
       `INSERT INTO ${HT.links} (grant, conn, tok, ws, base, sealed, u) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grant, conn, tok) DO UPDATE SET ws = excluded.ws, base = excluded.base, sealed = excluded.sealed, u = excluded.u`,
       l.grant, l.conn, l.tok, l.ws ?? "", l.base ?? "", l.sealed ?? "", owner,
@@ -118,12 +121,21 @@ export class MappingStore {
   linkOf(conn: string, tok: string): AgentLink | null {
     let m = this.byConn.get(conn);
     if (!m) {
-      m = new Map();
-      for (const r of this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ? ORDER BY tok, grant`, conn).toArray()) if (!m.has(r.tok)) m.set(r.tok, { ...r });
+      const saved = this.sql.exec<{ map: string }>(`SELECT map FROM ${HT.connTok} WHERE conn = ?`, conn).toArray()[0];
+      m = new Map((saved ? (JSON.parse(saved.map) as [string, string][]) : this.tokGrants(conn)).map(([tok, grant]) => [tok, { grant, conn, tok }]));
       this.byConn.set(conn, m);
     }
     const r = m.get(tok);
     return r ? { ...r } : null;
+  }
+
+  /** 从关联表重算这条接入每个令牌 grant 最小的一条, 写回 conn_tok (#1555)。 */
+  private tokGrants(conn: string): [string, string][] {
+    const m = new Map<string, string>();
+    for (const r of this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ? ORDER BY tok, grant`, conn).toArray()) if (!m.has(r.tok)) m.set(r.tok, r.grant);
+    const pairs = [...m];
+    this.sql.exec(`INSERT OR REPLACE INTO ${HT.connTok} (conn, map) VALUES (?, ?)`, conn, JSON.stringify(pairs));
+    return pairs;
   }
 
   links(conn: string): AgentLink[] {
@@ -148,6 +160,7 @@ export class MappingStore {
   unlink(grant: string): void {
     this.byGrant.delete(grant);
     this.byConn.clear();
+    this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn IN (SELECT conn FROM ${HT.links} WHERE grant = ?)`, grant);
     this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ?`, grant);
   }
 
@@ -155,6 +168,7 @@ export class MappingStore {
   dropLink(grant: string, conn: string, tok: string): void {
     this.byGrant.delete(grant);
     this.byConn.delete(conn);
+    this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn = ?`, conn);
     this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ? AND conn = ? AND tok = ?`, grant, conn, tok);
   }
 
@@ -223,6 +237,7 @@ export class MappingStore {
   purge(uid: string): number {
     this.byGrant.clear();
     this.byConn.clear();
+    this.sql.exec(`DELETE FROM ${HT.connTok}`);
     let n = 0;
     for (const t of [`${HT.mapping}`, `${HT.links}`, `${HT.unrevoked}`, `${HT.session}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     return n;

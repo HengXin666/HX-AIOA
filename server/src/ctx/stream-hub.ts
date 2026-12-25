@@ -30,8 +30,10 @@ import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
+import { WHAT_READ } from "./read";
 import { receiptSaved } from "./receipt-stats";
 import { searchWhat } from "./search";
+import { WHAT_TOPIC } from "../topic/api";
 import type { WsHost } from "./service";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
 
@@ -194,6 +196,19 @@ export class StreamHub {
   }
 
   /** 读副本作废通知 (#1409): pdata 只给同一颁发人的 relay 连接, 带 room 的只给读得到那个群的; 不读行 (订阅读者已缓存)。 */
+  // 每把令牌最近一次推过 tasks 时的任务群 (#1557): 只有真变了才推, 免得每次触发都让副本作废
+  private readonly taskSets = new Map<string, string>();
+
+  /** 任务群可能变了 (转发行写入, 触发落库): 和上次比, 变了才给这把令牌的副本推 tasks。到期由回应里的 until 兜住。 */
+  tasksMaybe(gid: string, now = Date.now()): void {
+    if (!this.host?.getWebSockets(CTX_RELAY_TAG).length) return; // 没有副本连着, 不算
+    const core = this.core();
+    const key = core.ctx.store.activeRooms(gid, now, (seq) => core.store.bySeq(seq)?.ts ?? 0).sort().join(",");
+    if (this.taskSets.get(gid) === key) return;
+    this.taskSets.set(gid, key);
+    this.dirty("tasks", { grant: gid });
+  }
+
   dirty(what: CtxRelayDirtyWhat, x: { uid?: string; room?: string; grant?: string }): void {
     const frame: CtxRelayDirty = { t: "ctx_relay_dirty", what, ...(x.room ? { room: x.room } : {}), ts: Date.now() };
     for (const ws of this.host?.getWebSockets(CTX_RELAY_TAG) ?? [])
@@ -353,7 +368,8 @@ export class StreamHub {
     } catch {
       return;
     }
-    if (f.t !== "ctx_relay_read" || f.what !== "search" || typeof f.q !== "string" || f.q.length > CTX_RELAY_READ_Q_MAX || !Array.isArray(f.rooms)) return;
+    const what = f.what === "search" && typeof f.q === "string" ? searchWhat(f.q) : f.what === "topic" ? WHAT_TOPIC : f.what === "messages" ? WHAT_READ : null;
+    if (f.t !== "ctx_relay_read" || !what || (f.q?.length ?? 0) > CTX_RELAY_READ_Q_MAX || !Array.isArray(f.rooms)) return;
     const sub = await this.grantSubOf(ws);
     if (!sub) return;
     const core = this.core();
@@ -361,7 +377,7 @@ export class StreamHub {
     const rooms = new Set(ctxRooms(core, sub.grant));
     for (const room of f.rooms.slice(0, CTX_RELAY_READ_ROOMS_MAX)) {
       if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;
-      for (const t of tasks) core.ctx.store.noteRead(sub.grant.id, t, room, searchWhat(f.q), "");
+      for (const t of tasks) core.ctx.store.noteRead(sub.grant.id, t, room, what, "");
     }
   }
 }

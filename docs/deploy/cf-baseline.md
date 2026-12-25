@@ -746,7 +746,19 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 
 满载约 3.2 万行/天 → 只剩换实例后的第一次, 部署后按小时桶实测。新增写 0, 新增轮询 0, 不加索引。
 
-## 50 冷实例问一个群的成员不再整表合并 (#1563, 出处议题 #21443)
+## 50 每天开冷迁移数候选走部分索引 (#1562, 议题 #21337)
+
+`rpc fileSweep` (每天清理 cron) → `migrator.start("cfd", 冷)` → `FileStore.candidates` 先 `COUNT(*)` 数候选, 条件 `store != ?` 与 `COALESCE(last_dl, created) < ?` 都没索引可用, 整表扫 file。2026-12-25 19:00 UTC 一次读 4,427 行, 满载 106,248 行读/天 (读红线 21%), 随上传线性长。
+
+改成部分索引 `file_cold ON file (COALESCE(last_dl, created)) WHERE done = 1 AND store = 'r2'`; 冷迁移只搬到 Drive, "不在 Drive" 即 "在 R2", 候选条件写成与索引同一段并 `INDEXED BY file_cold`, 只读真正变冷的行; limit 0 不再跑取 0 行的 SELECT。
+
+| 点位 | 改前 | 改后 |
+|---|---|---|
+| 每天数冷迁移候选 | 整表 4,427 行 | 冷候选行数 (通常 0 到几十) |
+| 满载读 / 天 | 106,248 | ≤ 候选数 × 24 |
+| R2 文件传完 / last_dl 一天一记 | 写 1 行 | 多 1 行索引 (峰值约 21 次/小时, 估 +504 行写/天) |
+
+## 51 冷实例问一个群的成员不再整表合并 (#1563, 出处议题 #21443)
 
 主人定 (2026-12-26): 按最新满载计量挑没人动的热点。群成员整表合并 (`room_member` ∪ `chat_place` JOIN `project_member`, GROUP BY grp, member) 每次 89 行, 全天约 1.95 万行, 最忙 05 时 2,848 行 (满载约 6.8 万行/天): `RoomStore` (#1281) 换实例或结构写入后头一次问任何群或人都整表重读。做法: `members` / `member` / `shared` / `count` 按群, `roomsOf` 按人用同一个 `merged()` 按键合并, 同一结构版本内记住; 整表只在 `sharedGroups` 时读; prefs 写入改内存里每一份。
 
