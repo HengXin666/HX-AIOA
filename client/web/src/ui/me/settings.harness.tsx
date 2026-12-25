@@ -1,4 +1,4 @@
-import { PATH_AVATAR, PATH_SETTINGS, type TaskSnapshot } from "@hx-aioa/protocol";
+import { deployCapsCore, deployTargetOf, PATH_AVATAR, PATH_DEPLOY_CAPS, PATH_SETTINGS, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { MOCK_ITEMS, MOCK_WAITING } from "../../core/bell-mock";
 import { chats } from "../../core/chats";
@@ -20,7 +20,8 @@ import { flowsRoute } from "../workflow/flows-mock";
 
 // ?mock=settings: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 #/me/prompts (#393 验收截图)。
 // &update=auto|manual 顶部新版本条 (#760), &feed 灌一份总览快照 (需要我 / 进行中有数, #736), &side=icon 侧栏收起;
-// &notes=popup|entry|page 更新说明弹窗, 侧栏入口的版本号与更新页 (#787, page 配 &hash=%23/updates); &hash=<地址> 看别的页 (如 %23/chat/_ws/w:hxoa; %23/res/gh 与 %23/overview 带 GitHub, 设备, CF 假数据), &open=switch 打开项目切换, &menu=<工作区 id> 再开该工作区头的菜单, &cards 勾上示例插件卡片
+// &notes=popup|entry|page 更新说明弹窗, 侧栏入口的版本号与更新页 (#787, page 配 &hash=%23/updates); &hash=<地址> 看别的页 (如 %23/chat/_ws/w:hxoa; %23/res/gh 与 %23/overview 带 GitHub, 设备, CF 假数据), &open=switch 打开项目切换, &menu=<工作区 id> 再开该工作区头的菜单, &cards 勾上示例插件卡片;
+// &hash=%23/me/deploy 看部署页 (#1480), &target=cf|docker 换部署目标 (默认 docker; 绑定照 compose: FILES, WORKFLOW_DB, TEMP_MAIL_DB)
 const params = new URLSearchParams(location.search);
 const ENTER = "j:product";
 const OPEN_DELAY_MS = 700;
@@ -30,6 +31,7 @@ const RUNNING = { id: "t2", title: "整理本周 issue", agent: "Claude Code", s
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
+  if (path === PATH_DEPLOY_CAPS) return deployCapsCore(deployTargetOf(params.get("target") ?? "docker"), { FILES: true, WORKFLOW_DB: true, TEMP_MAIL_DB: true });
   const r = promptsRoute(path, init, url) ?? flowsRoute(path) ?? sendersRoute(path, init) ?? adminRoute(path, init, url) ?? overviewRoute(path);
   if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
   return r;

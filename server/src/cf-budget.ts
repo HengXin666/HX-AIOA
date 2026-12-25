@@ -1,4 +1,5 @@
-import { PATH_CF_HISTORY } from "@hx-aioa/protocol";
+import { CAP_CF_QUOTA, PATH_CF_HISTORY } from "@hx-aioa/protocol";
+import { capOn } from "./deploy-caps";
 import { CF_LIMITS, cfUsageBetween } from "./api-cf";
 import { GET, POST } from "./constants";
 import { type Core, OWNER, type Route, route } from "./core";
@@ -74,7 +75,7 @@ async function topEntries(core: Core, now: number): Promise<CfDay["top"]> {
 /** 每天的 cron: 记下前一天 (UTC) 的用量与预算对照 (一行写入), 超红线时在系统通知群提醒; 第一次跑时补前 BACKFILL_DAYS 天。 */
 export async function recordDay(core: Core, storage: DurableObjectStorage, now = Date.now()): Promise<CfDay | null> {
   const env = core.env;
-  if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID) return null;
+  if (!(await capOn(core, CAP_CF_QUOTA))) return null;
   const end = Math.floor(now / DAY_MS) * DAY_MS;
   const day = dayOf(end - DAY_MS);
   if (!(await history(storage, 1)).length) {

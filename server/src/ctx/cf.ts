@@ -1,4 +1,4 @@
-import { CTX_CF_PREV_Q, type CfUsage, type CtxCfReport, type CtxGrant } from "@hx-aioa/protocol";
+import { CAP_CF_QUOTA, CTX_CF_PREV_Q, type CfUsage, type CtxCfReport, type CtxGrant } from "@hx-aioa/protocol";
 import { CF_LIMITS, cfUsage, cfUsageBetween } from "../api-cf";
 import { cfCached } from "../cf-cache";
 import { CODE_FORBIDDEN } from "../constants";
@@ -7,6 +7,7 @@ import { ApiFail, json } from "../http";
 import { meterAll } from "./cf-cover";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
+import { capOn } from "../deploy-caps";
 import type { CtxReq } from "./route";
 
 const DAY_MS = 86_400_000;
@@ -29,7 +30,8 @@ async function prevUsage(core: Core, now: number): Promise<CfUsage> {
 
 /** core:cf-issuer-read: 颁发人账号能登录读 /cf/sql, 令牌就能读同一份; 用量查不到只缺 usage。 */
 async function load(core: Core, x: { grant: CtxGrant; prev: boolean; now: number }): Promise<{ report?: CtxCfReport; deny?: string }> {
-  const usage = await (x.prev ? prevUsage(core, x.now) : cfUsage(core.env, x.now, core.dbSize())).then(
+  const on = await capOn(core, CAP_CF_QUOTA);
+  const usage = await (!on ? Promise.resolve({ configured: false as const }) : x.prev ? prevUsage(core, x.now) : cfUsage(core.env, x.now, core.dbSize())).then(
     (u) => ({ usage: u }),
     (e) => ({ usageError: errOf(e) }),
   );
