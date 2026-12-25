@@ -154,10 +154,10 @@ export class Hub extends DurableObject<Env> {
       seen: (id: string) => this.acct().dir.lastSeen(id), list: () => this.acct().dir.users(),
     };
     const chats = new ChatStore(sql, () => users.ownerId());
+    store.topicStat = chats.topics; // 议题汇总随入库写 (#1435)
     const presence = new Presence(sockets, chats, rooms, () => this.core?.ctx);
     const parts = pluginParts(sql, () => users.ownerId(), () => users.list().map((u) => u.id));
-    // Web Push 只发给没有前台长连接的浏览器设备
-    const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId());
+    const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId()); // Web Push 只发给没有前台长连接的浏览器设备
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), pipeline, metrics);

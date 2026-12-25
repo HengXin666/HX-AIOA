@@ -4,7 +4,7 @@ import type { Envelope } from "@hx-aioa/protocol";
 import { ownerWho } from "./chat-core";
 import { G, MIN, T0, setup, topicOf } from "./topic-core";
 
-// #1418: 议题汇总写时累计 (topic_stat + ev 触发器), 与原来读时现算整段扫 ev 的结果逐字段一致
+// #1418: 议题汇总写时累计 (topic_stat, #1435 起由入库写), 与原来读时现算整段扫 ev 的结果逐字段一致
 
 const BOB = { id: "user:bob", name: "Bob", type: "user", by: "bob" };
 const BOT = { id: "bot:ci", name: "CI", type: "bot" };
@@ -36,9 +36,7 @@ test("回填: 汇总表建之前已有的议题消息与收进来的, 第一次�
   const b = await t.post("像缓存", { ts: T0 + MIN, from: BOB });
   const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏", anchor: a.seq, seqs: [a.seq, b.seq] })).id;
   await t.post("我来看", { topic: id, ts: T0 + 2 * MIN, from: BOB });
-  t.sql.exec("DROP TRIGGER topic_stat_add");
-  t.sql.exec("DROP TRIGGER topic_stat_drop");
-  t.sql.exec("DROP TRIGGER topic_stat_edit");
+  (t.chats.topics as unknown as { statReady: boolean }).statReady = false;
   t.sql.exec("DROP TABLE topic_stat");
   await t.post("发进来的第二条", { topic: id, ts: T0 + 3 * MIN });
   (t.chats.topics as unknown as { statReady: boolean }).statReady = false;
