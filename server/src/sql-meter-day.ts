@@ -1,4 +1,5 @@
 import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, type CfSqlWho, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE } from "@hx-aioa/protocol";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 // SQL 计量的当天那份与纯函数 (#1387 从 sql-meter.ts 拆出): 存的形状, 跨天入口记录, 插件合计, 恢复来源, 丢段, 其他按入口拆, 边缘缓存
 const DAY_MS = 86_400_000;
@@ -153,3 +154,8 @@ export function stmtKey(query: string): string {
   const s = query.replace(/\s+/g, " ").replace(/\(\s*\?(\s*,\s*\?)+\s*\)/g, "(?…)").trim();
   return s.length > STMT_MAX ? `${s.slice(0, STMT_MAX)}…` : s;
 }
+
+// 每次入口调用带着自己的调用对象走完它的整条异步链 (#1540, nodejs_als): 并发 await 时读写记到发起它的入口, 不记到最后进来的那个
+const calls = new AsyncLocalStorage<{ entry: string }>();
+export const meterCall = (): { entry: string } | undefined => calls.getStore();
+export const inCall = <T>(call: { entry: string }, fn: () => T): T => calls.run(call, fn);
