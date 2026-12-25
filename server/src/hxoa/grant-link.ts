@@ -94,13 +94,15 @@ const bindKey = (b: Pick<WsBind, "conn" | "ws">) => `${b.conn}\n${b.ws}`;
 /** 干活的接入 (#20336): 有派活权限, 或主人手动派活的会话 (适配器 manualSession)。 */
 export const worksIn = async (core: Core, g: CtxGrant): Promise<boolean> => g.perms.includes(DISPATCH) || (await adapterFor(core, g.product)).manualSession(g.target);
 
-/** 接入时建成连接令牌的那几项记成颁发人本人的直授 (#20336), 已有的直授保留, 同键或同接入同工作区不重复。 */
+/** 接入时建成连接令牌的那几项记成颁发人本人的直授 (#20336), 已有的直授保留, 同键或同接入同工作区不重复 (新加的之间也比, 同仓库两台机器共用一个逻辑键, #1486)。 */
 export function directAtIssue(hub: HxoaHub, grant: CtxGrant, binds: readonly WsBind[]): void {
   const keep = hub.grantWs.rows(grant.id).map(({ key, conn, ws, name, host, path }) => ({ key, conn, ws, name, host, path }));
-  const add = binds
-    .filter((b) => !keep.some((r) => (!!b.key && r.key === b.key) || (r.conn === b.conn && r.ws === b.ws)))
-    .map((b) => ({ key: b.key || `${b.conn}/${b.ws}`, conn: b.conn, ws: b.ws, name: bindName(b), host: b.host ?? "", path: b.path ?? "" }));
-  if (add.length) hub.grantWs.set(grant.id, grant.uid, [...keep, ...add]);
+  const all = [...keep];
+  for (const b of binds) {
+    const key = b.key || `${b.conn}/${b.ws}`;
+    if (!all.some((r) => r.key === key || (r.conn === b.conn && r.ws === b.ws))) all.push({ key, conn: b.conn, ws: b.ws, name: bindName(b), host: b.host ?? "", path: b.path ?? "" });
+  }
+  if (all.length > keep.length) hub.grantWs.set(grant.id, grant.uid, all);
 }
 
 /**

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CtxDispatchBridged, CtxGrant } from "@hx-aioa/protocol";
 import { aop } from "../src/aop/run";
-import { BINDS, G1, SPACES, setup } from "./hxoa-logical-setup";
+import { BINDS, G1, LOCAL, SPACES, VPS, setup } from "./hxoa-logical-setup";
 
 // #1484: 主人用调度令牌带工作区接入 (dispatch-bridge, workspace: true), 新接与复用旧令牌都当场给 dispatch 并记直授, 清单给登录
 const ISSUER: CtxGrant["perms"] = ["read", "listen", "send", "dispatch", "register", "provision"];
@@ -65,4 +65,20 @@ test("#1484 新接带工作区 (令牌颁成 read,send): 切点结果里的新�
   await run(true, fresh.grant);
   assert.ok(t.core.ctx.store.grant(fresh.grant.id)!.perms.includes("dispatch"));
   assert.match((await login(fresh.token))?.login ?? "", /--login hx_conn_t\d+_/);
+});
+
+test("同一仓库在两台机器上的绑定共用一个逻辑键: 补开不撞直授表主键, 一行直授两台都认", async () => {
+  const t = await setup(SPACES, [
+    { host: LOCAL, ws: "a1" },
+    { host: VPS, ws: "b1" },
+  ]);
+  const parent = (await t.issue({ perms: ISSUER, workspace: false, name: "调度" })).grant;
+  const old = await t.issue({ perms: ["read", "send"], workspace: false, name: "旧令牌" });
+  await t.list(old.token);
+  const keys = t.hub.mappings.all()[0]!.binds.map((b) => b.key);
+  assert.ok(keys[0] && keys[0] === keys[1], "两台绑定学到同一个逻辑键");
+  await aop.run(t.core, "ctx.dispatch.bridge", { grant: parent, req: { gateway: "gw", agentId: "bot1", room: G1, name: old.grant.name, workspace: true } }, async (): Promise<CtxDispatchBridged> => ({ grant: old.grant, delivered: true, reused: {} }));
+  assert.equal(t.hub.grantWs.rows(old.grant.id).length, 1);
+  const ws = (await t.list(old.token)).body.workspaces;
+  assert.ok(ws.length && ws.every((w) => !!w.login), "直授后清单给登录");
 });
