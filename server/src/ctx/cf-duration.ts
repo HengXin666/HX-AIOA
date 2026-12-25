@@ -1,9 +1,10 @@
-import type { CfCoverHour, CfDurEntry, CfDurHour, CfDuration, CfSqlHour } from "@hx-aioa/protocol";
+import { CF_DO_GB, type CfCoverHour, type CfDurEntry, type CfDurHour, type CfDuration, type CfSqlHour } from "@hx-aioa/protocol";
 import type { BilledObject } from "./cf-cover";
 
 // DO 时长对账 (#1406): 账单 15 分钟桶的 duration (GB-s) 按小时合计, 对计量小时桶里入口活跃并集 × 0.125 GB。
 // 差额是入口跑完到休眠的空转 (和冷唤醒前的构造之外的时间), 按冷唤醒摊成每次空转秒数。纯计算, 不加 CF 请求。
-export const DO_GB = 0.125;
+// 与按接口页 (#1504) 同一个常量, 在协议
+export const DO_GB = CF_DO_GB;
 const HOUR_MS = 3_600_000;
 const TOP_HOUR = 3;
 const TOP_DAY = 5;

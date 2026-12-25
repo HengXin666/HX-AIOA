@@ -690,7 +690,10 @@
     "server/src/feed-store.ts": "store.vps.call",
     "server/src/store-rev.ts": "写死: 存储层原地落定的 SQL 与游标合页 (#1463), 拆自 store.ts 控行数, 无行为分支; 落定前的卡内容与投递仍走 message.beforeSave / push.decide",
     "protocol/src/v1/deploy.ts": "deploy.caps",
-    "server/src/deploy-caps.ts": "deploy.caps"
+    "server/src/deploy-caps.ts": "deploy.caps",
+    "server/src/cf-meter-archive.ts": "cf.meter.archive",
+    "server/src/cf-endpoints.ts": "cf.endpoints.read",
+    "client/web/src/ui/resources/cf-endpoints-model.ts": "ui.cf.endpoints.rank"
   },
   "raise": {
     "路由常量": {

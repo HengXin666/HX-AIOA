@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildTimeline } from "../src/api-cf-timeline";
-import { cumulate, frameOf, levelBuckets, project, sumBuckets } from "../src/cf-timeline";
+import { busiestRate, cumulate, frameOf, levelBuckets, project, sumBuckets } from "../src/cf-timeline";
 
 const DAY = Date.UTC(2026, 11, 1);
 const H = 3_600_000;
@@ -41,7 +41,7 @@ test("存量: 每个库取桶内最大值, 空桶沿用上一桶, 各库相加",
   assert.deepEqual(levelBuckets(rows, f), [17, 17, 25]);
 });
 
-test("推算: 按最近 3 小时的速度推到日末, 预计在哪一刻超额", () => {
+test("推算: 按今天最忙一小时的速度推到日末 (满载), 预计在哪一刻超额", () => {
   // 早上 0-5 点没量, 之后每小时 10000, 现在 10:00 整 (第 10 桶刚开始)
   const f = frameOf("1h", DAY + 10 * H);
   const points = Array.from({ length: f.elapsed }, (_, i) => (i >= 5 && i < 10 ? 10_000 : 0));
@@ -57,6 +57,18 @@ test("推算: 按最近 3 小时的速度推到日末, 预计在哪一刻超额"
   assert.equal(projected[9], null);
   assert.equal(projected[10], 50_000);
   assert.equal(projected[23], 50_000 + 14 * 10_000);
+});
+
+test("推算: 满载口径, 忙过之后的空闲小时不拉低预计 (#1504)", () => {
+  // 2 点那一小时 9000, 之后 3-9 点全空, 现在 10:30
+  const f = frameOf("1h", DAY + 10 * H + H / 2);
+  const points = Array.from({ length: f.elapsed }, (_, i) => (i === 2 ? 9_000 : 0));
+  const { projection } = project(points, cumulate(points), f, 100_000);
+  assert.equal(projection.perHour, 9_000);
+  assert.equal(projection.endOfDay, 9_000 + 13.5 * 9_000);
+  // 当前桶已有的量比收完的都多时取它; 只有当前桶时按已走的时长
+  assert.equal(busiestRate([10, 50], frameOf("1h", DAY + H + 60_000)) * H, 50);
+  assert.equal(busiestRate([30], frameOf("1h", DAY + H / 2)) * H, 60);
 });
 
 test("推算: 已超额时 overAt 是越线那一刻 (桶内插值), 不会超额时没有 overAt", () => {

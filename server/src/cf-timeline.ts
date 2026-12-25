@@ -1,11 +1,9 @@
 import type { CfBucket, CfProduct, CfProjection, CfSeries, CfTimeline } from "@hx-aioa/protocol";
 import { CF_BUCKET_MS } from "@hx-aioa/protocol";
 
-// CF 额度按时段 (#215) 的纯计算: 分桶, 累计, 按当前速度推算; 取数在 api-cf-timeline.ts。
+// CF 额度按时段 (#215) 的纯计算: 分桶, 累计, 按满载推算 (#1504); 取数在 api-cf-timeline.ts。
 export const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-// 推算速度只看最近 3 小时, 早上的低谷不拖慢 "当前速度"
-export const RECENT_MS = 3 * HOUR_MS;
 const DIGITS = 100;
 const RATIO_DIGITS = 10_000;
 
@@ -64,15 +62,19 @@ export function cumulate(points: number[]): number[] {
   return points.map((p) => (n = round(n + p)));
 }
 
-/** 按最近 RECENT_MS 的速度推到日末; 已超额时 overAt 是累计越过额度的那一刻 (桶内按比例插值)。 */
+/** 今天最忙一桶的速度 (每毫秒): 收完的桶与当前桶已有的量取最大, 只有当前桶时按它已走的时长算; 空闲的桶不拉低 (#1504 满载口径)。 */
+export function busiestRate(points: number[], f: Frame): number {
+  const cur = f.elapsed - 1;
+  if (cur > 0) return Math.max(0, ...points.slice(0, cur + 1)) / f.bucketMs;
+  const span = f.now - (f.start + cur * f.bucketMs);
+  return span > 0 ? (points[cur] ?? 0) / span : 0;
+}
+
+/** 按今天最忙一桶的速度 (满载) 推到日末; 已超额时 overAt 是累计越过额度的那一刻 (桶内按比例插值)。 */
 export function project(points: number[], cum: number[], f: Frame, limit?: number): { projection: CfProjection; projected: (number | null)[] } {
   const total = cum.at(-1) ?? 0;
   const cur = f.elapsed - 1;
-  const k = Math.max(0, cur - Math.ceil(RECENT_MS / f.bucketMs));
-  const from = f.start + k * f.bucketMs;
-  const recent = total - (k > 0 ? cum[k - 1]! : 0);
-  const span = f.now - from;
-  const rate = span > 0 ? recent / span : 0;
+  const rate = busiestRate(points, f);
   const endOfDay = round(total + rate * (f.resetAt - f.now));
   const projection: CfProjection = { perHour: round(rate * HOUR_MS), endOfDay };
   if (limit) {

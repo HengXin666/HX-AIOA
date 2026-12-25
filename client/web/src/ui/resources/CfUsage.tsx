@@ -8,6 +8,7 @@ import { shortTime } from "../ChatList";
 import { sizeText } from "../MessageParts";
 import { KitBlock, KitQuiet, tint, TONE, KitLoading } from "../kit";
 import { CfStores, CfZonesPanel } from "./CfMore";
+import { CfEndpointsPanel } from "./CfEndpoints";
 import { CfTimelinePanel } from "./CfTimeline";
 import { useOnce } from "./useOnce";
 
@@ -79,6 +80,7 @@ export function CfUsagePage() {
               })}
             </div>
             <CfTimelinePanel />
+            <CfEndpointsPanel usage={u} />
             <div className="grid gap-4 xl:grid-cols-2">
               {items.map((it) => (
                 <Split key={it.key} it={it} />
