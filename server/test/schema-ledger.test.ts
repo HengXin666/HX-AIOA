@@ -17,7 +17,8 @@ test("ensureColumns: 只补缺的列, 返回补上的列名, 再跑一次什么�
   assert.equal(hasTable(sql, "nope"), false);
 });
 
-test("经 SchemaVer: 新唤醒判列不再读库, 补列后作废重查 (#1174 #1194)", () => {
+const tick = () => new Promise<void>((r) => queueMicrotask(r));
+test("经 SchemaVer: 新唤醒判列不再读库, 补列后作废重查 (#1174 #1194)", async () => {
   const sql = memSql();
   let hits = 0;
   const counted = new Proxy(sql, {
@@ -31,6 +32,7 @@ test("经 SchemaVer: 新唤醒判列不再读库, 补列后作废重查 (#1174 #
   ensureColumns(wake(), "t", [["b", "TEXT"]]);
   // 补列那次作废了缓存, 下一次唤醒查一次库再记下
   ensureColumns(wake(), "t", [["b", "TEXT"]]);
+  await tick();
   const before = hits;
   const s2 = wake();
   assert.equal(ensureColumns(s2, "t", [["b", "TEXT"]]).size, 0);

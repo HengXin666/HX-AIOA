@@ -1,8 +1,9 @@
 import type { AuditEntry, DeviceInput, DeviceSession, GroupInfo, InviteInfo, Role, UserPublic, UserStatus } from "@hx-aioa/protocol";
 import { randomId, sha256 } from "../auth";
+import { stable } from "../schema-ver";
 import { DEVICE_UNNAMED, GROUP_ID_PREFIX, INVITE_ID_PREFIX, PLATFORM_UNKNOWN, REFRESH_TTL_MS, SESSION_ID_PREFIX, USER_ID_PREFIX } from "./constants";
 
-type UserRow = { id: string; name: string; body: string; pass: string };
+type UserRow = { id: string; name: string; body: string };
 type SessionRow = { id: string; user: string; name: string; platform: string; created: number; seen: number; expires: number };
 type BodyRow = { id: string; body: string };
 type AuditRow = { id: number; ts: number; actor: string; action: string; target: string; detail: string | null };
@@ -15,7 +16,7 @@ const lower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 // 账号目录, 只存在于主 Hub; 子号的收件箱等数据在各自的 DO 里, 这里不碰
 export class Directory {
-  // 用户表的内存副本 (#1174): 只有几行, 只有这个类写; 唤醒后第一次读时读全表, 自己写完就作废。每次返回新解析的对象, 调用方改了也不影响副本
+  // 用户表的内存副本 (#1174): 只有几行, 只有这个类写; 整表读走稳定结果 (#1416), 唤醒不读库, 表被写才重读; 不含密码哈希, 要时按 id 取一行。每次返回新解析的对象
   private rows: UserRow[] | null = null;
 
   constructor(private readonly sql: SqlStorage) {
@@ -37,7 +38,7 @@ export class Directory {
   }
 
   private all(): UserRow[] {
-    this.rows ??= this.sql.exec<UserRow>("SELECT id, name, body, pass FROM acct_user ORDER BY rowid").toArray();
+    this.rows ??= stable<UserRow>(this.sql, "acct_user", "SELECT id, name, body FROM acct_user ORDER BY rowid");
     return this.rows;
   }
 
@@ -63,11 +64,11 @@ export class Directory {
   withPass(name: string): { user: UserPublic; pass: string } | null {
     const low = lower(name);
     const row = this.all().find((r) => lower(r.name) === low);
-    return row ? { user: parse(row), pass: row.pass } : null;
+    return row ? { user: parse(row), pass: this.passOf(row.id) ?? "" } : null;
   }
 
   passOf(id: string): string | null {
-    return this.all().find((r) => r.id === id)?.pass ?? null;
+    return this.sql.exec<{ pass: string }>("SELECT pass FROM acct_user WHERE id = ?", id).toArray()[0]?.pass ?? null;
   }
 
   users(): UserPublic[] {

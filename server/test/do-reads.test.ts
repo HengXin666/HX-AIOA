@@ -55,9 +55,9 @@ test("账号目录: 用户读走内存, 改名, 改密码, 删号后立刻读到
   d.deleteUser(b.id);
   assert.equal(d.user(b.id), null);
   assert.deepEqual(d.users().map((u) => u.id), [a.id]);
-  // 内存副本只在第一次读或写后重读: 绕过 Directory 直接改库读不到 (只有 Directory 写这张表)
+  // 用户行的副本不含密码哈希 (#1416): 密码按 id 现查一行, 绕过 Directory 改的也读得到
   sql.exec("UPDATE acct_user SET pass = 'x'");
-  assert.equal(d.passOf(a.id), "p1");
+  assert.equal(d.passOf(a.id), "x");
 });
 
 const NOW = Date.parse("2026-12-24T00:00:00Z");
@@ -81,7 +81,8 @@ test("走势快照增量: 没变不写, 整周过期删, 整份重拿时没出�
   assert.deepEqual((await new TrendStore(kv.storage, memSql()).since(0)).map((r) => r.k).sort(), ["r1", "s2"], "新实例读到的与内存一致");
 });
 
-test("schema_ver: 判列结果存一行, 新实例不再查库; ALTER / DROP / 真建表后重新查 (#1174)", () => {
+const tick = () => new Promise<void>((r) => queueMicrotask(r));
+test("schema_ver: 判列结果存一行, 新实例不再查库; ALTER / DROP / 真建表后重新查 (#1174)", async () => {
   const sql = memSql();
   let hits = 0;
   const raw: SqlStorage["exec"] = ((q: string, ...b: SqlStorageValue[]) => {
@@ -95,6 +96,7 @@ test("schema_ver: 判列结果存一行, 新实例不再查库; ALTER / DROP / �
   assert.deepEqual(cols(v1, "a"), ["x"]);
   assert.equal(v1.exec(raw, "SELECT 1 FROM pragma_table_info(?) LIMIT 1", ["nope"]).toArray().length, 0);
   assert.equal(hits, 2);
+  await tick();
   // 新唤醒: 读 schema_ver 那一行就够
   const v2 = new SchemaVer(sql);
   assert.deepEqual(cols(v2, "a"), ["x"]);
@@ -106,6 +108,7 @@ test("schema_ver: 判列结果存一行, 新实例不再查库; ALTER / DROP / �
   v2.exec(raw, "ALTER TABLE a ADD COLUMN y TEXT", []);
   assert.deepEqual(cols(v2, "a"), ["x", "y"]);
   assert.equal(hits, 3);
+  await tick();
   assert.deepEqual(cols(new SchemaVer(sql), "a"), ["x", "y"]);
   v2.exec(raw, "DROP TABLE a", []);
   assert.deepEqual(cols(v2, "a"), []);

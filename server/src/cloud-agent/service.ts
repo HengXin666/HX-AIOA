@@ -144,12 +144,12 @@ export class CloudAgentService {
     this.deliveryTable = deliveryTable ?? table.replace(/_gateway$/, "") + "_delivery";
     sql.exec(`CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)`);
     if (ensureColumns(sql, table, [...HOOK_COLUMNS, ["u", "TEXT NOT NULL DEFAULT ''"]]).has("u")) sql.exec(`UPDATE ${table} SET u = ? WHERE u = ''`, owner);
-    // 按账号取接入 (#1043): 每次列表, 回调找接入都按 u 取, 原来整表扫
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${table}_u ON ${table} (u, at)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${table}_u ON ${table} (u, at)`); // 按账号取接入 (#1043): 每次列表, 回调找接入都按 u 取
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
     ensureColumns(sql, this.sentTable, SENT_COLUMNS);
-    // 按接入按时间取 (#1043): 唤醒与每次跟进只读近 31 分钟发的, 最近 24 小时列表只读 24 小时内的, 不按接入整段扫一周的发送
+    // 按接入按时间取 (#1043): 最近 24 小时列表只读 24 小时内的; 只按时间 (#1416): 唤醒与每次跟进先取近 31 分钟发的, 空闲时一行不读
     sql.exec(`CREATE INDEX IF NOT EXISTS ${sentAtIndex(this.sentTable)} ON ${this.sentTable} (gateway, at)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.sentTable}_at ON ${this.sentTable} (at)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.deliveryTable} (gateway TEXT NOT NULL, delivery TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, delivery))`);
   }
 

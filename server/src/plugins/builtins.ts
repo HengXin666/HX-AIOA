@@ -12,6 +12,8 @@ import type { AllowRow, AllowStore } from "./allow-store";
 
 export const SEED_BY = "升级迁移";
 const FLAG_PREFIX = "builtin:";
+// seedBuiltins 依次迁移的内置插件; 加一个就加在这里
+const BUILTIN_IDS = [GITHUB_PLUGIN, GH_PLUGIN_ID, TODO_PLUGIN, BGM_PLUGIN, MAIL_PLUGIN, HOSTS_PLUGIN, DRIVE_PLUGIN];
 
 /** 旧安装记录: 只用来判断升级前装没装过 GitHub 授权 (base 插件 gh), 迁移后删掉。 */
 export type LegacyInstalls = { has(id: string): boolean; remove(id: string): void; hasTodos?(): boolean; members?(): string[] };
@@ -27,14 +29,14 @@ export function builtinRow(raw: unknown, now: number): AllowRow {
 // 每个内置插件只迁移一次; 之后管理员撤销或主人停用都不会被改回来
 // want 迁移时才算: 判断要扫库 (如有没有待办), 已迁移过就不该每次唤醒都扫 (#169)
 // members 给了: 同时打开 "成员默认启用" 并为现有成员启用 (以前写死时成员也看得见的入口)
-function once(store: AllowStore, id: string, want: () => boolean, raw: unknown, uid: string, now: number, members?: () => string[]): boolean {
+function once(store: AllowStore, id: string, want: () => boolean, raw: unknown, uid: () => string, now: number, members?: () => string[]): boolean {
   const flag = FLAG_PREFIX + id;
   if (store.flag(flag)) return false;
   store.setFlag(flag);
   if (!want() || store.allows().some((r) => r.meta.id === id)) return false;
   const row = builtinRow(raw, now);
   store.putAllow(members ? { ...row, meta: { ...row.meta, defaultOn: true } } : row);
-  for (const u of new Set([uid, ...(members?.() ?? [])])) store.setEnabled(u, id, true, now);
+  for (const u of new Set([uid(), ...(members?.() ?? [])])) store.setEnabled(u, id, true, now);
   return true;
 }
 
@@ -47,17 +49,22 @@ function once(store: AllowStore, id: string, want: () => boolean, raw: unknown, 
  * - 邮件 (hengxin666.mail, #1408): 邮件列表, 筛选与规则以前写死在内核, 放行并为主人启用一次, 邮件页照旧能用。
  * - 主机 (hengxin666.hosts) 与网盘 (hengxin666.drive, #1359): 资源下的入口以前写死, 放行, 为主人和现有成员启用并打开成员默认启用一次。
  */
-export function seedBuiltins(store: AllowStore, uid: string, now = Date.now(), old?: LegacyInstalls): boolean {
-  const github = once(store, GITHUB_PLUGIN, () => true, githubManifest, uid, now);
-  const hadGh = !!old?.has(GH_LEGACY_ID);
-  const gh = once(store, GH_PLUGIN_ID, () => hadGh, ghManifest, uid, now);
+// 主人 id 与旧安装记录只在还有没迁移的内置插件时才取 (#1416): 都迁移过的库唤醒不读账号表与旧安装表
+export function seedBuiltins(store: AllowStore, uid: string | (() => string), now = Date.now(), old?: LegacyInstalls): boolean {
+  if (BUILTIN_IDS.every((id) => store.flag(FLAG_PREFIX + id))) return false;
+  let owner: string | undefined;
+  const who = () => (owner ??= typeof uid === "string" ? uid : uid());
+  const github = once(store, GITHUB_PLUGIN, () => true, githubManifest, who, now);
+  const ghDone = store.flag(FLAG_PREFIX + GH_PLUGIN_ID);
+  const hadGh = !ghDone && !!old?.has(GH_LEGACY_ID);
+  const gh = once(store, GH_PLUGIN_ID, () => hadGh, ghManifest, who, now);
   if (hadGh) old?.remove(GH_LEGACY_ID);
-  const todo = once(store, TODO_PLUGIN, () => !!old?.hasTodos?.(), todoManifest, uid, now);
-  const bgm = once(store, BGM_PLUGIN, () => true, bgmManifest, uid, now);
-  const mail = once(store, MAIL_PLUGIN, () => true, mailManifest, uid, now);
+  const todo = once(store, TODO_PLUGIN, () => !!old?.hasTodos?.(), todoManifest, who, now);
+  const bgm = once(store, BGM_PLUGIN, () => true, bgmManifest, who, now);
+  const mail = once(store, MAIL_PLUGIN, () => true, mailManifest, who, now);
   const members = () => old?.members?.() ?? [];
-  const hosts = once(store, HOSTS_PLUGIN, () => true, hostsManifest, uid, now, members);
-  const drive = once(store, DRIVE_PLUGIN, () => true, driveManifest, uid, now, members);
+  const hosts = once(store, HOSTS_PLUGIN, () => true, hostsManifest, who, now, members);
+  const drive = once(store, DRIVE_PLUGIN, () => true, driveManifest, who, now, members);
   return github || gh || todo || bgm || mail || hosts || drive;
 }
 
