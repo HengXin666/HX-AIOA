@@ -173,9 +173,37 @@ function sqlLines(sql, top, entry) {
   return lines;
 }
 
+// #1423 Q0: DO 请求按脚本 (账单) 与 Hub 入口次数 (计量) 对照; warden 只单列, 不进本部署小计
+const ENTRY_TOP = 10;
+const WATCH_TAG = "[HxoaWatcher] ";
+const SUB_TAG = "[子号 Hub ";
+const isHub = (k) => !k.startsWith("[") || k.startsWith(SUB_TAG);
+const sumOf = (xs) => xs.reduce((n, [, v]) => n + v, 0);
+const gap = (bill, n) => `${fmt(bill)} − ${fmt(n)} = ${fmt(bill - n)}`;
+export function doScriptLines(r) {
+  const d = r.usage?.doScripts;
+  if (!r.usage?.configured || r.usageError) return [];
+  if (!d) return [`DO 请求按脚本: ${r.prev ? "前一天的用量没有按脚本拆分" : r.usage.split ? `拆分查不到 (${r.usage.split})` : "服务端太旧, 没有按脚本拆分"}`];
+  const self = d.script ?? "本部署";
+  const others = d.others.length ? ` (${d.others.slice(0, OTHER_TOP).map((x) => `${x.name} ${fmt(x.used)}`).join(", ")})` : "";
+  const lines = [
+    `DO 请求按脚本 (账单, 全账号 ${fmt(d.total)}):`,
+    d.script ? `  ${self} 小计 ${fmt(d.self)} = Hub ${fmt(d.hub)} + HxoaWatcher ${fmt(d.watcher)}${d.selfOther ? ` + 其他类 ${fmt(d.selfOther)}` : ""}` : "  本部署: 命名空间列表查不到, 拆不出 Hub 与 HxoaWatcher, 全部算在其他",
+    `  warden-worker ${fmt(d.warden)} (单列, 不计入 ${self} 小计)`,
+    `  其他 ${fmt(d.other)}${others}`,
+  ];
+  const entries = Object.entries(r.sql?.entries ?? {});
+  if (!entries.length || !d.script) return lines;
+  const hub = entries.filter(([k]) => isHub(k)).sort((a, b) => b[1] - a[1]);
+  const watch = entries.filter(([k]) => k.startsWith(WATCH_TAG));
+  lines.push(`  Hub 入口次数前 ${Math.min(ENTRY_TOP, hub.length)} (计量, ${utc(r.sql.since)} UTC 起): ${hub.slice(0, ENTRY_TOP).map(([k, n]) => `${k} ${fmt(n)}`).join(", ")}`);
+  lines.push(`  账单 − 计量入口次数: Hub ${gap(d.hub, sumOf(hub))}, HxoaWatcher ${gap(d.watcher, sumOf(watch))} (账单滞后几分钟, 计量起点不在 0 点时差额偏大)`);
+  return lines;
+}
+
 /** 给人读: 先 CF 账单口径的四项, 再 Hub 的入口与语句明细。 */
 export function cfText(r, { top = TOP_DEFAULT, entry } = {}) {
-  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry), ...hourLines(r.sql)].join("\n");
+  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...doScriptLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry), ...hourLines(r.sql)].join("\n");
 }
 
 function topOf(v) {

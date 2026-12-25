@@ -146,3 +146,17 @@ test("alarmVerdict (#1406): 残差是不是闹钟", () => {
   assert.match(alarmVerdict({ w: 100, fires: 5, blindW: 95 }), /约等于 setAlarm 次数/);
   assert.match(alarmVerdict({ w: 10, fires: 20, blindW: 300 }), /最多解释残差的 10\.0%, 剩下 270 行不是闹钟/);
 });
+
+test("cfText (#1423 Q0): DO 请求按脚本, warden 单列不进小计, Hub 入口前十与账单减计量的差", () => {
+  const doScripts = { total: 5_232, self: 3_900, script: "hx-aioa", hub: 3_000, watcher: 900, selfOther: 0, warden: 1_200, other: 132, others: [{ name: "temp-email", used: 132 }] };
+  const usage = { ...USAGE, doScripts };
+  const sql = { ...SQL, entries: { "POST /api/v1/hxoa/x/push": 1_400, alarm: 300, "[子号 Hub 澈] alarm": 100, "[HxoaWatcher] alarm": 700 } };
+  const t = cfText({ prev: false, usage, sql });
+  assert.match(t, /DO 请求按脚本 \(账单, 全账号 5,232\):/);
+  assert.match(t, /hx-aioa 小计 3,900 = Hub 3,000 \+ HxoaWatcher 900\n/);
+  assert.match(t, /warden-worker 1,200 \(单列, 不计入 hx-aioa 小计\)/);
+  assert.match(t, /其他 132 \(temp-email 132\)/);
+  assert.match(t, /Hub 入口次数前 3 \(计量, [^)]+\): POST \/api\/v1\/hxoa\/x\/push 1,400, alarm 300, \[子号 Hub 澈\] alarm 100/);
+  assert.match(t, /账单 − 计量入口次数: Hub 3,000 − 1,800 = 1,200, HxoaWatcher 900 − 700 = 200/);
+  assert.match(cfText({ prev: true, usage: USAGE, sql: SQL }), /前一天的用量没有按脚本拆分/);
+});
