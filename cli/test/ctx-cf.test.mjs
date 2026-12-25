@@ -1,7 +1,7 @@
 // hxaioa ctx cf (#1106): 假服务端测 GET /ctx/cf, --prev 带 prev=1, 文字先列用量再列语句明细
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PATH_CF, cfText } from "../src/ctx-cf.mjs";
+import { PATH_CF, alarmVerdict, cfText } from "../src/ctx-cf.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
 const ME = { id: "ctx_ab12", name: "澈明", scope: { kind: "room", channel: "g1" }, perms: ["read", "send"], triggers: [], expires: 1_800_000_000_000, head: 1 };
@@ -123,4 +123,26 @@ test("cfText (#1396, #1399): window 打解释率, 估算依据, 按实例合计,
   assert.match(t, /  01:00 UTC 账单 读 4,000 写 200, 计量 读 3,000 写 150, 估算 读 800 写 30, 盲区 读 200 写 20; 大头 alarm 读 2,000 写 100, init 读 500 写 0; 子号 Hub x 账单 读 500 写 20 计量 读 0 写 0$/m);
   assert.doesNotMatch(t, /主 Hub 账单/);
   assert.doesNotMatch(cfText({ prev: false, sql: SQL, cover }), /解释率/);
+});
+
+test("cfText (#1406): 每小时 DO 时长对账与前 5 个时长入口, 行写残差对闹钟", () => {
+  const top = (entry, sec, cold) => ({ entry, sec, cold, gbs: sec * 0.125 });
+  const hour = (at, settled) => ({ at, settled, billedGbs: 85, meteredGbs: 25, activeSec: 200, idleSec: 480, cold: 80, wakes: 80, idlePerCold: 6, alarmW: 20, alarmFires: 20, blindW: 20, top: [top("GET /api/v1/ping", 100, 60)] });
+  const duration = { gb: 0.125, from: T0, to: T0 + 2 * H, billedGbs: 170, meteredGbs: 50, ratio: 50 / 170, idleSec: 960, cold: 160, idlePerCold: 6, unmeteredGbs: 3, hours: [hour(T0, true), hour(T0 + H, true), hour(T0 + 2 * H, false)],
+    top: [top("GET /api/v1/ping", 300, 180), top("alarm cloud-agent", 240, 60), top("ws msg", 90, 0), top("rpc mailIn", 30, 0), top("cron halfHourly", 15, 0)], alarm: { w: 40, fires: 40, blindW: 40 } };
+  const cover = { mode: "pending", reason: "x", ledger: LEDGER, comparableFrom: T0, settledAt: T0 + 2 * H, billAt: T0, window: { since: T0, at: T0 }, outside: rw(0, 0), unmetered: rw(0, 0), lost: rw(0, 0), unsettled: {}, hourly: [], objects: [], duration };
+  const t = cfText({ prev: false, sql: SQL, cover });
+  assert.match(t, /DO 时长对账 \(已结算 00:00–02:00 UTC, 按 0\.125 GB\): 账单 170\.0 GB-s, 计量活跃 50\.0 GB-s \(29\.4%\), 空转 960\.0 s, 冷唤醒 160 次, 每次唤醒空转约 6\.0 s; 未计量对象 3\.0 GB-s/);
+  assert.match(t, /  00:00 UTC 账单 85\.0 GB-s 计量 25\.0 GB-s \(活跃 200\.0 s\) 冷唤醒 80 唤醒 80, 每次空转 6\.0 s; setAlarm 写 20 闹钟触发 20 行写残差 20; 大头 GET \/api\/v1\/ping 100\.0 s \(冷唤醒 60\)/);
+  assert.match(t, /02:00 UTC \(未结算或不全\)/);
+  assert.match(t, /时长入口前 5: GET \/api\/v1\/ping 300\.0 s 37\.5 GB-s 冷唤醒 180, alarm cloud-agent 240\.0 s 30\.0 GB-s 冷唤醒 60, ws msg 90\.0 s/);
+  assert.match(t, /闹钟与行写残差 \(已结算可比小时\): setAlarm 写 40 行, 闹钟触发 40 次, 残差 40 行; 残差约等于闹钟触发次数/);
+  assert.doesNotMatch(cfText({ prev: false, sql: SQL, cover: { ...cover, duration: undefined } }), /DO 时长对账/);
+});
+
+test("alarmVerdict (#1406): 残差是不是闹钟", () => {
+  assert.match(alarmVerdict({ w: 10, fires: 10, blindW: 0 }), /没有残差/);
+  assert.match(alarmVerdict({ w: 5, fires: 100, blindW: 95 }), /约等于闹钟触发次数/);
+  assert.match(alarmVerdict({ w: 100, fires: 5, blindW: 95 }), /约等于 setAlarm 次数/);
+  assert.match(alarmVerdict({ w: 10, fires: 20, blindW: 300 }), /最多解释残差的 10\.0%, 剩下 270 行不是闹钟/);
 });

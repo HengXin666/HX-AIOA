@@ -101,3 +101,37 @@ test("经 meterHub: 并发入口活跃并集, 冷唤醒记触发者 (闹钟名),
   assert.equal(puts, 1);
   assert.ok(kv.has("sql_meter"));
 });
+
+test("coverOf 时长对账: 账单 GB-s 对 活跃并集 × 0.125 GB, 空转按冷唤醒摊, 前 5 时长入口, 行写残差对闹钟 (#1406)", async () => {
+  const { coverOf } = await import("../src/ctx/cf-cover");
+  const D = Date.parse("2026-12-25T00:00:00Z");
+  const Q = 15 * 60_000;
+  // #1405 的量级: 每小时约 85 GB-s (80 次唤醒 × 8.5 秒 × 0.125 GB), 4 个 15 分钟桶
+  const buckets = [0, 1, 2].flatMap((h) => [0, 1, 2, 3].map((q) => ({ at: D + h * H + q * Q, r: 100, w: q === 0 ? 30 : 0, d: 85 / 4 })));
+  const act = (ms: number, c: number) => ({ ms, c, e: 0 });
+  // 前一天带过来的那小时已有时长字段 (上线在它之前), 当天三小时都整
+  const hours = [
+    { at: D - H, wakes: 1, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [], actMs: 0 },
+    ...[0, 1, 2].map((h) => ({ at: D + h * H, wakes: 80, rowsRead: 400, rowsWritten: 10, entries: { "alarm cloud-agent": 20, "GET /api/v1/ping": 60 }, rows: [{ entry: "x", stmt: "s", n: 1, r: 400, w: 10, ret: 1 }],
+      act: { "alarm cloud-agent": act(80_000, 20), "GET /api/v1/ping": act(100_000, 60), "ws msg": act(30_000, 0), "rpc mailIn": act(10_000, 0), "cron halfHourly": act(5_000, 0), "rpc kick": act(1_000, 0) }, actMs: 200_000, cold: 80, alarmW: 20 })),
+  ];
+  const run = (hs: typeof hours) => coverOf({ billed: [{ name: "主 Hub", status: "metered", o: { ns: "n", cls: "Hub", id: "m", rowsRead: 1200, rowsWritten: 90, duration: 255, buckets } }], parts: [{ name: "主 Hub", wakes: 240, rowsRead: 1200, rowsWritten: 30, since: D }], hours: hs, at: D + 3 * H + 40 * 60_000, billAt: D + 3 * H + 40 * 60_000, granular: true }).duration!;
+  const d = run(hours);
+  assert.equal(d.hours.length, 3);
+  assert.equal(d.from, D);
+  // 前一小时没有时长字段: 00:00 是上线那小时 (不全), 不进合计
+  const fresh = run([{ ...hours[0]!, actMs: undefined }, ...hours.slice(1)] as typeof hours);
+  assert.equal(fresh.from, D + H);
+  assert.equal(fresh.billedGbs, 170);
+  assert.equal(d.billedGbs, 255);
+  // 计量 200 秒/小时 × 3 × 0.125 = 75 GB-s, 账单的 29.4%
+  assert.equal(d.meteredGbs, 75);
+  assert.equal(Math.round(d.ratio * 1000), 294);
+  // 空转 = 账单折算 680 秒 - 活跃 200 秒 = 480 秒/小时, 每次冷唤醒 6 秒
+  assert.equal(d.idleSec, 1440);
+  assert.equal(d.idlePerCold, 6);
+  assert.deepEqual(d.top.map((x) => x.entry), ["GET /api/v1/ping", "alarm cloud-agent", "ws msg", "rpc mailIn", "cron halfHourly"]);
+  assert.deepEqual(d.top[0], { entry: "GET /api/v1/ping", sec: 300, cold: 180, gbs: 37.5 });
+  // 行写残差每小时 30 - 10 = 20, 闹钟触发 20 次, setAlarm 写 20 行
+  assert.deepEqual(d.alarm, { w: 60, fires: 60, blindW: 60 });
+});
