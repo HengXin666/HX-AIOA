@@ -1,4 +1,4 @@
-import type { Topic, TopicEdit, TopicStatus } from "@hx-aioa/protocol";
+import type { Envelope, Topic, TopicEdit, TopicStatus } from "@hx-aioa/protocol";
 import { hasTable } from "../schema";
 import type { TopicStatRow } from "../store";
 
@@ -6,6 +6,8 @@ import type { TopicStatRow } from "../store";
 type TopicRow = { body: string };
 type EditRow = { id: number; body: string };
 type StatRow = Omit<TopicStatRow, "topic" | "mine"> & { topic: number; src: number };
+/** EventStore.put 覆盖时删掉的旧行 (#1435)。 */
+export type StatOld = { seq: number; ts: number; topic: number | null; gone: number | null; who: string | null };
 
 // 议题汇总写时累计 (#1418): 列表原来每次把议题里全部消息与收进来的消息整段读一遍; 改成按 (议题, 发送者) 累计,
 // 只认 topic 列非空的行, 群流与邮件入库不算。src 0 发进议题的, 1 开议题时收进来的 (收进来的集合开议题后不变, 开时算一次)
@@ -71,15 +73,26 @@ export class TopicStore {
     return this.statReady;
   }
 
-  /** 一条新消息 (含撤回后恢复, 换进来的) 进议题: 这个发送者条数 +1。 */
-  statAdd(topic: number, who: string, name: string | null, type: string | null, ts: number, seq: number): void {
+  /** 入库一条 (#1435): o 是删掉的旧行, n 是新行; 都是活的且议题与发送者没变 (覆盖) 不写库, 否则旧的减一条, 新的加一条。 */
+  statMove(o: StatOld | undefined, n: Envelope): void {
+    if (!this.statOn()) return;
+    const was = o && o.topic != null && o.gone == null && o.who != null ? { ...o, topic: o.topic, who: o.who } : null;
+    const who = n.by ?? n.source?.id ?? null;
+    const live = n.topic != null && (n.deleted?.at ?? null) === null && who != null;
+    if (was && live && was.topic === n.topic && was.who === who) return this.statTouch(was.topic, was.who);
+    if (was) this.statDrop(was.topic, was.who, was.seq, was.ts);
+    if (live) this.statAdd(n.topic!, who, n.source?.name ?? null, n.source?.type ?? null, n.ts, n.seq);
+  }
+
+  // 一条新消息 (含撤回后恢复, 换进来的) 进议题: 这个发送者条数 +1
+  private statAdd(topic: number, who: string, name: string | null, type: string | null, ts: number, seq: number): void {
     this.sql.exec(STAT_ADD, topic, who, name, type, ts, seq);
     const m = this.seen.get(`${topic}\n${who}`);
     if (m) Object.assign(m, { last: Math.max(m.last, ts), name, type });
   }
 
-  /** 议题里这个发送者的一条没了 (撤回, 换走): 条数 -1, 删到首条或末条沿 ev_topic 补上相邻的。 */
-  statDrop(topic: number, who: string, seq: number, ts: number): void {
+  // 议题里这个发送者的一条没了 (撤回, 换走): 条数 -1, 删到首条或末条沿 ev_topic 补上相邻的
+  private statDrop(topic: number, who: string, seq: number, ts: number): void {
     const db = this.sql;
     db.exec(`UPDATE topic_stat SET n = n - 1 WHERE ${OWN}`, topic, who);
     db.exec(`DELETE FROM topic_stat WHERE ${OWN} AND n <= 0`, topic, who);
