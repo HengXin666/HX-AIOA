@@ -51,11 +51,14 @@ type Bucket = { count: number; title: string; rule?: string; subject?: string; c
 type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string; by?: string };
 // durable (#1350): 进行中的卡这一步也要落库 (原地 UPDATE 1 行); 只给没有源头可重建又加了内容的一步, 默认只发实时帧
 // settle (#1463): 回合卡落定这一步原地写 (seq 不变, 记 rev), 库里已不是进行中 (撤回, 清群, 已落定) 就丢弃, 不退回 put
-export type IngestOpt = { durable?: boolean; settle?: boolean };
+// fill (#1567 议题卡开张): 刚落库的这条补上字段与去重键, 原地写不换 seq (省一删一插); 群, 议题, cid 变了照常 put
+export type IngestOpt = { durable?: boolean; settle?: boolean; fill?: boolean };
 
 const FALLBACK: DeliveryChannel[] = ["mipush", "wxpusher", "webpush"];
 const VENDOR: DeliveryChannel[] = ["mipush", "wxpusher"];
 type PushJob = GrantPoints["push.deliver"]["in"];
+// 原地写只换正文与去重键: 索引列 (群, 议题, cid, 墓碑) 都没变才行
+const sameRow = (a: Envelope, b: Envelope) => a.id === b.id && groupOf(a) === groupOf(b) && a.topic === b.topic && a.cid === b.cid && !a.deleted && !b.deleted;
 const ringing = (r: RouteInfo | undefined) => r !== undefined && (r.action === "alert" || r.action === "push");
 
 // 事件处理层: 补全信封 -> 去重覆盖 -> 根因与同类 -> 规则 -> 入库 -> 分发
@@ -147,15 +150,16 @@ export class Pipeline {
     const live = this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
     if (!live && opt.settle) return this.settle(ev, sets);
-    if (!live || opt.durable) return this.commit(ev, sets, now, !!live);
+    if (!live || opt.durable) return this.commit(ev, sets, now, !!live, opt.fill && previous && sameRow(previous, ev) ? previous : null);
     // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
     return live;
   }
 
-  private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false): Promise<Envelope> {
-    // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; 其余 (新消息, 落定) 照常 put 换新 seq
-    const saved = (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now);
+  private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false, fill: Envelope | null = null): Promise<Envelope> {
+    // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; fill 原地补字段; 其余 (新消息, 落定) 照常 put 换新 seq
+    const at = fill ? ({ ...ev, seq: fill.seq, ts: fill.ts } as Envelope) : null;
+    const saved = (at && this.store.rewrite(at, true) ? at : null) ?? (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now);
     this.ext?.saved(saved);
     this.onSaved?.(saved);
     await this.deliver(saved, sets);

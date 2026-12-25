@@ -224,9 +224,9 @@ export class EventStore {
     return out;
   }
 
-  /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
-  rewrite(ev: Envelope): boolean {
-    const n = this.sql.exec("UPDATE ev SET body = ? WHERE seq = ? RETURNING seq", strip(ev), ev.seq).toArray().length;
+  /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); dedupe 为真时连去重键一起写 (议题卡开张补键, #1567); 没这行回 false。 */
+  rewrite(ev: Envelope, dedupe = false): boolean {
+    const n = (dedupe ? this.sql.exec("UPDATE ev SET body = ?, dedupe = ? WHERE seq = ? RETURNING seq", strip(ev), EventStore.dedupeOf(ev), ev.seq) : this.sql.exec("UPDATE ev SET body = ? WHERE seq = ? RETURNING seq", strip(ev), ev.seq)).toArray().length;
     if (n) this.topicStat?.forget(ev.topic);
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
