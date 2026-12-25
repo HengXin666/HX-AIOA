@@ -1,5 +1,5 @@
 import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
-import { EDGE_URL, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
+import { EDGE_URL, edgePair, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
 export { stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
 export { pruneBatch } from "./sql-meter-prune";
@@ -84,7 +84,7 @@ export class SqlMeter {
   /** persistMs: 离上次落库多久后入口结束时再落一次。 */
   constructor(
     private readonly persistMs = PERSIST_MS,
-    private readonly edge: MeterEdge = { get: edgeGet, put: edgePut },
+    private readonly edge: MeterEdge = edgePair({ get: edgeGet, put: edgePut }),
   ) {}
 
   /** 当前入口名 (relabel 之后的)。 */
