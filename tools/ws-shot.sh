@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 安卓连接实测 (#1381): 用法 ws-shot.sh <apk> <输出目录> <服务端 http://127.0.0.1:端口> <账号> <密码> <主人令牌> <群 channel>
-# 装包后经 debug 广播 (WsShotReceiver) 登录, 再测两幕: 冷启动首页, 按 HOME 放后台 30 秒再切回来;
-# 每幕前 5 秒反复读界面, 记有没有出过离线条, 再由主人从服务端发一条消息, 看几毫秒后出现在首页 (证明是实时连接, 不是缓存);
+# 装包后经 debug 广播 (WsShotReceiver) 登录, 再测两幕: 冷启动直接进群 (/#/c/<群>), 按 HOME 放后台 30 秒再切回来;
+# 每幕前 5 秒反复读界面, 记群页头有没有出过 未连接 (或首页离线条), 再由主人从服务端发一条消息, 看几毫秒后出现在群里 (证明是实时连接, 不是缓存);
 # 截图 first-open.png resume.png, 结果写 result.md, 有一幕不通过就退出码 1
 set -u
 APK=$1; OUT=$2; SERVER=$3; NAME=$4; PASS=$5; TOKEN=$6; CH=$7
@@ -10,7 +10,19 @@ PKG=com.hengxin.aioa; MAIN=$PKG/.ui.MainActivity
 WATCH_MS=5000; LIVE_MS=5000; GIVE_UP_MS=15000; AWAY_S=30
 mkdir -p "$OUT"; R="$OUT/result.md"
 
-ui() { for _ in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml && return; sleep 1; done; }
+dump() { for _ in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml && return; sleep 1; done; }
+# 模拟器刚开机常弹 "System UI isn't responding" 盖住页面: 点 Wait 关掉再读
+ui() {
+  local x xy; x=$(dump)
+  if grep -q "isn't responding" <<< "$x"; then
+    xy=$(python3 -c 'import re,sys
+for n in re.findall(r"<node [^>]*>",sys.stdin.read()):
+    if re.search(r"text=\"(Wait|等待)\"",n):
+        b=list(map(int,re.findall(r"\d+",re.search(r"bounds=\"([^\"]*)\"",n).group(1))));print((b[0]+b[2])//2,(b[1]+b[3])//2);break' <<< "$x")
+    [ -n "$xy" ] && adb shell input tap $xy && echo "  关掉系统无响应弹窗" >&2 && sleep 1 && x=$(dump)
+  fi
+  printf '%s' "$x"
+}
 now() { date +%s%3N; }
 # 打开后 WATCH_MS 内反复读界面, 出现过离线条就打印次数与第一次距打开的毫秒
 watch_offline() {
@@ -22,7 +34,7 @@ watch_offline() {
   done
   [ -n "$seen" ] && set -- $seen && echo "出现过 $# 次, 第一次在 $1"
 }
-# 主人发一条消息, 打印它出现在首页用的毫秒数, 超过 GIVE_UP_MS 打印空
+# 主人发一条消息, 打印它出现在群里用的毫秒数, 超过 GIVE_UP_MS 打印空
 live() {
   local text="$1" t0
   t0=$(now)
@@ -36,8 +48,9 @@ live() {
 declare -A OFF MS OK
 scene() {
   local id=$1 label=$2 t0 off ms
+  shift 2
   t0=$(now)
-  adb shell am start -W -n $MAIN >/dev/null 2>&1
+  adb shell am start -W -n $MAIN "$@" >/dev/null 2>&1
   echo "$label: 打开用了 $(($(now) - t0))ms"
   off=$(watch_offline "$t0")
   ms=$(live "实时消息 $label $(date +%H:%M:%S)")
@@ -48,6 +61,8 @@ scene() {
   echo "$label: 离线条 ${OFF[$id]}, 实时消息 ${MS[$id]}, ${OK[$id]}"
 }
 
+# 等系统界面稳下来再装包, 少碰开机后的无响应弹窗
+sleep 20
 adb uninstall $PKG >/dev/null 2>&1
 adb install -r -g "$APK" || { echo "装包失败"; exit 1; }
 adb shell dumpsys deviceidle whitelist +$PKG >/dev/null
@@ -62,7 +77,8 @@ case "$login" in *"login ok"*) ;; *) echo "登录失败"; exit 1;; esac
 # 登录后从冷启动开始, 和用户第一次打开一样
 adb shell am force-stop $PKG; sleep 1
 
-scene first-open 首次打开
+# 首次打开带跳转直接进群 (同通知点开), 群页头离线时写 未连接; 切回前台不带参数, 回到同一个群
+scene first-open 首次打开 --es nav "/#/c/$CH"
 adb shell input keyevent KEYCODE_HOME
 sleep $AWAY_S
 scene resume 切回前台
@@ -71,7 +87,7 @@ adb logcat -d > "$OUT/logcat.txt"
 {
   echo "## 安卓连接实测 (#1381)"
   echo
-  echo "模拟器 API 33, 本地 wrangler 服务端; 打开后 ${WATCH_MS}ms 内反复读界面找离线条 (\`离线 · \` 或 \`未连接\`), 再由主人发一条消息, ${LIVE_MS}ms 内出现在首页算实时连接; 用时含一次读界面的耗时 (约 1 秒)"
+  echo "模拟器 API 33, 本地 wrangler 服务端; 打开后 ${WATCH_MS}ms 内反复读界面找 \`未连接\` (群页头) 或 \`离线 · \` (首页离线条), 再由主人发一条消息, ${LIVE_MS}ms 内出现在群里算实时连接; 首次打开带跳转冷启动进群, 切回前台不带参数; 用时含一次读界面的耗时 (约 1 秒)"
   echo
   echo "| 场景 | 离线条出现过? | 实时消息出现用时 | 结论 |"
   echo "| --- | --- | --- | --- |"
