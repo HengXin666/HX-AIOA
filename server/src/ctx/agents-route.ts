@@ -91,7 +91,7 @@ async function agentsLater(c: CtxReq): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
-type HubStub = { fetch(req: Request): Promise<Response> };
+export type HubStub = { fetch(req: Request): Promise<Response> };
 
 /** Worker 侧: GET /ctx/agents 分两拍问 Hub, 中间并行代取网关; Hub 没给清单 (出错, 没接入) 就把它的回包原样给调用方; 慢额度后台送回。 */
 export async function agentsViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void, net: typeof fetch = fetch): Promise<Response | null> {
