@@ -101,11 +101,30 @@ export class ActivityStore {
     sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_activity_ts")} ON ${this.tb("gh_activity")} (ts)`);
   }
 
+  /**
+   * 一次拉到的动态: 一条语句读回这批 id 已存的内容, 只写新增和变了的 (#1388); 早于保留期的不插 (插了也会被删)。
+   * 过期删除不在这里做, 归每天的 cron (prune)。返回写了几条。
+   */
   add(items: GithubActivityItem[], now = Date.now()): number {
+    const keep = items.filter((i) => i.ts >= now - KEEP_MS);
+    if (!keep.length) return 0;
+    const t = this.tb("gh_activity");
+    const ids = JSON.stringify(keep.map((i) => i.id));
+    const old = new Map(this.sql.exec<{ id: string; body: string }>(`SELECT id, body FROM ${t} WHERE id IN (SELECT value FROM json_each(?))`, ids).toArray().map((r) => [r.id, r.body]));
     let n = 0;
-    for (const i of items) n += this.sql.exec(`INSERT INTO ${this.tb("gh_activity")} (id, ts, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body WHERE body != excluded.body`, i.id, i.ts, JSON.stringify(i)).rowsWritten;
-    this.sql.exec(`DELETE FROM ${this.tb("gh_activity")} WHERE ts < ?`, now - KEEP_MS);
+    for (const i of keep) {
+      const body = JSON.stringify(i);
+      if (old.get(i.id) === body) continue;
+      this.sql.exec(`INSERT INTO ${t} (id, ts, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ts = excluded.ts, body = excluded.body`, i.id, i.ts, body);
+      old.set(i.id, body);
+      n += 1;
+    }
     return n;
+  }
+
+  /** 每天的 cron: 删掉超过保留期的动态, 返回删了几条。 */
+  prune(now = Date.now()): number {
+    return this.sql.exec(`DELETE FROM ${this.tb("gh_activity")} WHERE ts < ?`, now - KEEP_MS).rowsWritten;
   }
 
   private tb(name: string): string {

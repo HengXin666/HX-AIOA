@@ -43,6 +43,8 @@ export function emptyMeta(repo: string, now: number): RepoMeta {
   return { repo, url: `${GITHUB_WEB}/${repo}`, stars: 0, openIssues: 0, updatedAt: now };
 }
 
+const RUN_TRIM_SLACK = 10;
+
 export const GH_TABLES = ["gh_repo", PR, ISSUE, "gh_run", "gh_tl"];
 
 // 写入少: 仓库按行覆盖, PR / Issue 按 number upsert 且内容不变时不写, runs 与 timeline 各留最近 30 条
@@ -53,6 +55,9 @@ export class GithubStore {
   private loading: Promise<RepoIdx> | null = null;
   // 目录还没读进来时 saveMeta 先记这里, 读进来后补上
   private readonly pending = new Map<string, RepoIdx[string]>();
+  // batch 期间: 嵌套层数与有没有要落的目录 (#1388)
+  private held = 0;
+  private dirty = false;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -106,7 +111,24 @@ export class GithubStore {
     if (!this.idx) return void this.pending.set(k, e);
     this.idx[k] = e;
     const s = this.saved[k];
-    if (!s || s.repo !== e.repo || Math.abs(e.at - s.at) >= IDX_GAP_MS) this.persist();
+    if (!s || s.repo !== e.repo || Math.abs(e.at - s.at) >= IDX_GAP_MS) {
+      if (this.held > 0) this.dirty = true;
+      else this.persist();
+    }
+  }
+
+  /** 一轮同步里改了几个仓库也只写一次目录 (#1388): fn 期间要落的目录攒着, 结束时写一次。 */
+  async batch<T>(fn: () => Promise<T>): Promise<T> {
+    this.held += 1;
+    try {
+      return await fn();
+    } finally {
+      this.held -= 1;
+      if (!this.held && this.dirty) {
+        this.dirty = false;
+        this.persist();
+      }
+    }
   }
 
   private persist(): void {
@@ -204,7 +226,8 @@ export class GithubStore {
       this.sql.exec(`INSERT INTO ${t} (k, rid, at, body) VALUES (?, ?, ?, ?) ON CONFLICT (k, rid) DO UPDATE SET at = excluded.at, body = excluded.body`, k, rid, run.at, body);
       old.set(rid, body);
     }
-    if (!added || this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t} WHERE k = ?`, k).one().n <= GITHUB_KEEP) return;
+    // 超过上限再多 RUN_TRIM_SLACK 条才截回上限 (#1388): 截断要读整仓库的 run, 攒一批再截, 删的总行数不变
+    if (!added || this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t} WHERE k = ?`, k).one().n <= GITHUB_KEEP + RUN_TRIM_SLACK) return;
     this.sql.exec(`DELETE FROM ${t} WHERE k = ? AND rid NOT IN (SELECT rid FROM ${t} WHERE k = ? ORDER BY at DESC LIMIT ?)`, k, k, GITHUB_KEEP);
   }
 

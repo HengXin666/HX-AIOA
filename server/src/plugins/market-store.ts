@@ -42,6 +42,8 @@ export class MarketStore {
 
   put(k: string, v: string, at: number): void {
     this.sql.exec("INSERT INTO market_cache (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at", k, v, at);
+    // 索引行每源一行, 不裁也不会涨, 写它时不数表 (#1388: 原来 cron 每重拉一个源就 COUNT 全表一次)
+    if (k.startsWith(IDX)) return;
     const n = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM market_cache").one().n;
     // 索引行不裁 (每源一行), 只裁文件缓存
     if (n > MAX_ROWS) this.sql.exec("DELETE FROM market_cache WHERE k IN (SELECT k FROM market_cache WHERE k NOT LIKE ? ORDER BY at LIMIT ?)", `${IDX}%`, PRUNE);
