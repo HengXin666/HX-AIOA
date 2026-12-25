@@ -143,7 +143,7 @@ export async function setup(spaces: Record<string, FakeWs[]>, binds: { host: str
     const m = hub.mappings.all()[0] ?? null;
     hub.grantWs.set(grant, "u_pa", (m?.binds ?? []).map((b) => ({ key: b.key ?? `local:${b.conn}/${b.ws}`, conn: b.conn, ws: b.ws, name: b.name ?? b.ws, host: b.host ?? b.conn, path: b.path ?? "" })));
   };
-  return { ...t, hub, f, conn, req, bind, issue, list, directAll };
+  return { ...t, hub, f, net, conn, req, bind, issue, list, directAll };
 }
 
 export const SPACES = {

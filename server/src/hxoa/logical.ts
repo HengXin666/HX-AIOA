@@ -1,4 +1,5 @@
 import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaState, type HxoaToken, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
+import type { GwFetch } from "../cloud-agent/gw-prefetch";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -112,11 +113,29 @@ function allowed(binds: readonly WsBind[], machines: Machine[], byKey: Map<strin
  */
 type Source = { owner: string; binds: WsBind[]; direct: WsBind[]; mapping?: Mapping; machines: Machine[] };
 
-async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, waitConn?: string): Promise<Source[]> {
+// 一把外接令牌牵涉的机器主人: 范围解析到的映射主人, 直授人, 还挂着连接令牌的人
+function ownersOf(core: Core, hub: HxoaHub, grant: CtxGrant) {
   const place = grantPlace(core, grant.scope);
   const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
   const direct = hub.grantWs.binds(grant.id);
   const owners = [...new Set([...(hit ? [hit.owner] : []), ...direct.map((d) => d.owner), ...hub.mappings.linksByGrant(grant.id).map((l) => l.owner)])];
+  return { hit, direct, owners };
+}
+
+/** 列工作区要读的各台 /state (#1590): 和 machinesOf 同一批机器, 同一个超时; 读不出接入行的 (旧版令牌) 不列, Hub 自己当场报错。 */
+export async function statePlan(core: Core, hub: HxoaHub, grant: CtxGrant): Promise<GwFetch[]> {
+  const out: GwFetch[] = [];
+  for (const owner of ownersOf(core, hub, grant).owners) {
+    for (const m of hub.order.rank(owner)) {
+      const f = await hub.of(owner).stateFetch(m.id).catch(() => null);
+      if (f) out.push({ ...f, ms: timing.stateMs });
+    }
+  }
+  return out;
+}
+
+async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, waitConn?: string): Promise<Source[]> {
+  const { hit, direct, owners } = ownersOf(core, hub, grant);
   return Promise.all(
     owners.map(async (owner): Promise<Source> => {
       const machines = await machinesOf(hub, owner, waitConn);
@@ -375,6 +394,10 @@ export function mappedKeys(core: Core, hub: HxoaHub, grant: CtxGrant): string[] 
 }
 
 export const LOGICAL_ASPECTS: GrantAdvices<HxoaHub> = {
+  "agent.workspaces.prefetch": async (hub, jp, next, ctx) => {
+    const out = await next();
+    return { fetch: [...out.fetch, ...(await statePlan(ctx.core(), hub, jp.input.grant))] };
+  },
   "agent.workspaces": async (hub, jp, next, ctx) => {
     const out = await next();
     const mine = await listFor(ctx.core(), hub, jp.input);

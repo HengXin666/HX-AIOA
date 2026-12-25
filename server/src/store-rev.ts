@@ -1,4 +1,4 @@
-import { evCursor, type Envelope } from "@hx-aioa/protocol";
+import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
 
 // 回合卡落定原地写与游标增量 (#1463, 拆自 store.ts): 落定时 seq 不变 (位置与引用不动), 从 ev 的自增序列取下一个号记进 rev;
 // 增量读并上 rev > 游标的旧行, 游标按 evCursor = max(seq, rev)。查询带上同一句条件 SQLite 才认 ev_rev 这个部分索引
@@ -92,16 +92,16 @@ export class RevLog {
     if (this.list.length > REV_LOG_MAX) this.from = this.list.shift()!.rev;
   }
 
-  /** 同 revRows (群 grp, groupOnly 只要群流): 游标早于起点返回 null, 调用方读库。 */
-  rows(sql: SqlStorage, since: number, limit: number, grp: string, groupOnly: boolean, bySeq: (seq: number) => Envelope | null): RevPage | null {
+  /** 同 revRows (群 grp, null 为全部群; groupOnly 只要群流; kind 只要这类): 游标早于起点返回 null, 调用方读库。 */
+  rows(sql: SqlStorage, since: number, limit: number, grp: string | null, groupOnly: boolean, bySeq: (seq: number) => Envelope | null, kind?: Kind): RevPage | null {
     this.from ??= maxRev(sql);
     if (since < this.from) return null;
     const rows: Envelope[] = [];
     for (const m of this.list) {
       if (rows.length >= limit) break;
-      if (m.rev <= since || m.seq > since || m.grp !== grp || (groupOnly && m.topic)) continue;
+      if (m.rev <= since || m.seq > since || (grp !== null && m.grp !== grp) || (groupOnly && m.topic)) continue;
       const ev = bySeq(m.seq);
-      if (ev) rows.push(ev);
+      if (ev && (!kind || ev.kind === kind)) rows.push(ev);
     }
     return { rows, full: rows.length >= limit };
   }
@@ -119,4 +119,18 @@ export function tailBefore(t: readonly Envelope[] | null, grp: string, before: n
     if (e.seq < before && groupOf(e) === grp && (!streamOnly || e.topic == null)) out.push(e);
   }
   return out.length < limit ? null : out.reverse().map((e) => structuredClone(e));
+}
+
+/**
+ * 全部群 seq 之后最早的 limit 条 (升序, 同 since 的主查询; kind 只要这类), 尾巴盖住游标之后的全部行才答 (#1587): 尾巴是 ev 按 seq 的连续后缀,
+ * seq 不早于尾巴第一条的前一号时库里 seq 之后的行都在尾巴里; 否则 (没尾巴, 空尾巴, 游标早于尾巴) 返回 null, 调用方照旧读库。给拷贝。
+ */
+export function tailSince(t: readonly Envelope[] | null, seq: number, limit: number, kind?: Kind): Envelope[] | null {
+  if (!t?.length || seq < t[0]!.seq - 1) return null;
+  const out: Envelope[] = [];
+  for (const e of t) {
+    if (out.length >= limit) break;
+    if (e.seq > seq && (!kind || e.kind === kind)) out.push(structuredClone(e));
+  }
+  return out;
 }

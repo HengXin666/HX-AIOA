@@ -40,6 +40,7 @@ const ID_BYTES = 6;
 export const PROBE_MS = 8000;
 const PROBE_UA = "hxoa/2";
 const ADMIN = "/v1/admin";
+const STATE = "/state";
 // 连接令牌走的 Agent 接口 (hxoa 客户端同一套): 只有占位懒同步用它跑一次 clone
 const AGENT = "/v1";
 const LEGACY = "这是旧版存的工作区令牌, 管不了工作区。请删掉, 在 hxoa 面板 远程管理 里建管理令牌后重新接入 (需要 hxoa 2.4.1+)";
@@ -302,8 +303,14 @@ export class HxoaService {
     return this.sql.exec(`DELETE FROM ${HT.conn} WHERE u = ?`, this.uid).rowsWritten;
   }
 
+  /** 读状态那一下的地址与令牌 (#1590): 和 state 走的 call 同一个地址, Worker 代取后按地址重放。 */
+  async stateFetch(id: string): Promise<{ url: string; token: string }> {
+    const r = this.row(id);
+    return { url: r.base + ADMIN + STATE, token: await unseal(this.secret, r.token) };
+  }
+
   async state(id: string, ms?: number): Promise<HxoaState> {
-    return toState(await this.go(id, "GET", "/state", ms ? { ms } : undefined));
+    return toState(await this.go(id, "GET", STATE, ms ? { ms } : undefined));
   }
 
   async browse(id: string, path: string): Promise<HxoaBrowse> {
@@ -331,7 +338,7 @@ export class HxoaService {
    * 关联失败时把刚加的工作区删掉, 不留半截; 目录本身不删。
    */
   async newHome(id: string, ws: string, name: string): Promise<HxoaNewHome> {
-    const cur = toState(await this.go(id, "GET", "/state")).workspaces.find((w) => w.id === ws);
+    const cur = toState(await this.go(id, "GET", STATE)).workspaces.find((w) => w.id === ws);
     if (!cur) throw new ApiFail(404, "not_found", "没有这个工作区");
     const parent = hxoaParentDir(cur.path);
     const sep = cur.path.includes("\\") && !cur.path.includes("/") ? "\\" : "/";
@@ -419,7 +426,7 @@ export class HxoaService {
   private async mint(id: string, ws: string, base: string, secret: boolean): Promise<Obj> {
     const r = this.row(id);
     const tok = await unseal(this.secret, r.token);
-    const st = await this.call(r.base, tok, "GET", "/state").then(toState, () => null);
+    const st = await this.call(r.base, tok, "GET", STATE).then(toState, () => null);
     const taken = new Set(st?.workspaces.find((w) => w.id === ws)?.tokens.map((t) => t.label));
     for (let i = 1; ; i++) {
       const label = hxoaFreeLabel(base, taken);
