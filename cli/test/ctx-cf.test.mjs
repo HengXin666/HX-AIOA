@@ -70,3 +70,23 @@ test("cfText (#1387): 同窗口覆盖率与盲区逐项, 对象带状态, 其他
   // 老服务端: 没有 window 时照旧
   assert.match(cfText({ prev: false, usage: USAGE, sql: SQL, cover: { read: 0.5, write: 0.5, billedRead: 3000, billedWritten: 40, objects: [] } }), /覆盖率 \(计量 \/ 账单/);
 });
+
+test("cfText (#1394): window 带结算点与未结算, day 只给全天口径, pending 不报覆盖率", () => {
+  const since = Date.parse("2026-12-25T00:30:00Z");
+  const settledAt = Date.parse("2026-12-25T01:00:00Z");
+  const base = { billedRead: 5_500, billedWritten: 350, readAll: 0.196, writeAll: 0.281, billedReadAll: 134_500, billedWrittenAll: 4_650, window: { since, at: since + 4_000_000 }, billAt: settledAt + 1_860_000, settledAt,
+    outside: { r: 108_000, w: 3_400 }, unmetered: { r: 0, w: 0 }, lost: { r: 0, w: 0 }, unsettled: { meterRead: 21_259, meterWritten: 1_056, billRead: 21_000, billWritten: 900 }, hourly: [], objects: [] };
+  const sql = { ...SQL, rowsRead: 26_621, rowsWritten: 1_356 };
+  const w = cfText({ prev: false, sql, cover: { ...base, mode: "window", read: 0.9749, write: 0.857 } });
+  assert.match(w, /覆盖率 \(同窗口 2026-12-25 00:30 UTC 起, 账单结算到 2026-12-25 01:00 UTC\): 读 97\.5% 写 85\.7%  \(全天口径 读 19\.6% 写 28\.1%\)/);
+  assert.match(w, /已结算计量 读 5,362 写 300 \/ 窗口内账单 读 5,500 写 350/);
+  assert.match(w, /窗口外 \(计量起点前\) 读 108,000 写 3,400/);
+  assert.match(w, /未结算 \(账单滞后, 2026-12-25 01:00 UTC 之后\): 计量 读 21,259 写 1,056, 账单 读 21,000 写 900/);
+  const d = cfText({ prev: false, sql, cover: { ...base, mode: "day", reason: "账单没有 15 分钟桶 (旧缓存或接口不给), 只有全天口径", read: 0.196, write: 0.281 } });
+  assert.match(d, /覆盖率: 只有全天口径 读 19\.6% 写 28\.1% \(账单没有 15 分钟桶/);
+  assert.doesNotMatch(d, /同窗口 2026/);
+  const p = cfText({ prev: false, sql, cover: { ...base, mode: "pending", reason: "还没有已结算的整点 (计量 2026-12-25 01:00 UTC 起, 账单截至 2026-12-25 01:31 UTC)", read: 0, write: 0 } });
+  assert.match(p, /覆盖率: 还没有已结算的整点/);
+  assert.match(p, /未结算 \(账单滞后/);
+  assert.doesNotMatch(p, /读 0\.0%/);
+});
