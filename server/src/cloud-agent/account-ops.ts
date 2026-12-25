@@ -1,4 +1,4 @@
-import { CLOUD_QUOTA_SERVE_MS, type CloudAccount, type CloudAccountList, type CloudAccountQuota, type CloudAgentAgentPatch, type CloudAgentProject, type CloudAgentStopped, type CloudProxy, type CloudProxyRotated } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_BATCH_CONCURRENCY, CLOUD_QUOTA_SERVE_MS, type CloudAccount, type CloudAccountQuotaItem, type CloudAccountList, type CloudAccountQuota, type CloudAgentAgentPatch, type CloudAgentProject, type CloudAgentStopped, type CloudProxy, type CloudProxyRotated } from "@hx-aioa/protocol";
 import { noteStopped } from "./bridge-runs";
 import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
@@ -54,6 +54,28 @@ export async function cachedAccountQuota(svc: CloudAgentService, id: string, acc
   const q = await flight;
   if (!q.error) quotaHits.set(key, { q, at: Date.now() });
   return { q, fresh: true };
+}
+
+/**
+ * 一批账号 (#1571): 照单个接口逐个取 (同一份缓存), 同时最多 CLOUD_QUOTA_BATCH_CONCURRENCY 个打网关; 按 ids 的顺序给。
+ * 新读数交给 seen (同单个接口判越线); 单个失败把单个接口会回的错误文字记在它自己那一项。
+ */
+export async function batchAccountQuota(svc: CloudAgentService, id: string, ids: readonly string[], seen: (q: CloudAccountQuota) => void): Promise<CloudAccountQuotaItem[]> {
+  const out: CloudAccountQuotaItem[] = new Array(ids.length);
+  let next = 0;
+  const worker = async () => {
+    for (let k = next++; k < ids.length; k = next++) {
+      try {
+        const { q, fresh } = await cachedAccountQuota(svc, id, ids[k]!);
+        if (fresh) seen(q);
+        out[k] = q;
+      } catch (e) {
+        out[k] = { accountId: ids[k]!, meters: [], failed: e instanceof ApiFail ? e.message : String(e) };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CLOUD_QUOTA_BATCH_CONCURRENCY, ids.length) }, worker));
+  return out;
 }
 
 /** 单测用: 清掉额度缓存, 相当于 DO 被回收。 */

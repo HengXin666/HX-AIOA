@@ -37,6 +37,7 @@ export const PEOPLE_OPS: readonly OpDef[] = [
   gateway("quota", "看网关额度", MEMBER, WEB("GET /api/v1/cloud-agent/gateways/{id}/quota")),
   gateway("accounts", "列网关里的账号与忙闲", MEMBER, WEB("GET /api/v1/cloud-agent/gateways/{id}/accounts")),
   gateway("account-quota", "看一个账号的额度", MEMBER, WEB("GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/quota")),
+  gateway("account-quotas", "一批账号的额度 (侧栏补齐过期额度)", MEMBER, WEB("GET /api/v1/cloud-agent/gateways/{id}/account-quotas"), { issue: "#1571" }),
   gateway("account-edit", "改账号的名字与头像", MEMBER, WEB("PATCH /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}")),
   gateway("proxy", "看账号当前的出口 IP", MEMBER, WEB("GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy"), { issue: I861 }),
   gateway("proxy-rotate", "换出口 IP, 被拒时也会自动换", MEMBER, WEB("POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy/rotate"), { sensitive: true, issue: I861 }),

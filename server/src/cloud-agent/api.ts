@@ -7,6 +7,10 @@ import {
   PATH_CLOUD_AGENT_ACCOUNT_PROJECT,
   PATH_CLOUD_AGENT_ACCOUNT_WATCH,
   PATH_CLOUD_AGENT_ACCOUNT_QUOTA,
+  PATH_CLOUD_AGENT_ACCOUNT_QUOTAS,
+  QUERY_CLOUD_AGENT_ACCOUNT_IDS,
+  CLOUD_QUOTA_BATCH_MAX,
+  type CloudAccountQuotas,
   PATH_CLOUD_AGENT_ACCOUNTS,
   PATH_CLOUD_AGENT_RUNS,
   PATH_CLOUD_AGENT_STOP,
@@ -55,7 +59,7 @@ import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { quotaSeen } from "../ctx/quota-watch";
-import { accountProxy, cachedAccountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
+import { accountProxy, batchAccountQuota, cachedAccountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 import { proxyMedia } from "./media";
 import { notifyRunning } from "./notify";
@@ -169,6 +173,15 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     // 新读数才顺带判额度预警与同组切换 (#894), 不等它; 缓存命中没有新信息 (#1495)
     if (fresh) void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined);
     return json(q);
+  }),
+  // 一批账号 (#1571): 照单个接口逐个取, 同时最多 CLOUD_QUOTA_BATCH_CONCURRENCY 个打网关; 单个失败记在它自己那一项, 不拖垮整批
+  r(GET, PATH_CLOUD_AGENT_ACCOUNT_QUOTAS, async (c) => {
+    const id = gw(c);
+    const ids = [...new Set((c.url.searchParams.get(QUERY_CLOUD_AGENT_ACCOUNT_IDS) ?? "").split(",").filter(Boolean))];
+    if (!ids.length || ids.length > CLOUD_QUOTA_BATCH_MAX || !ids.every(isCloudAgentRef)) throw bad(`ids 要 1 到 ${CLOUD_QUOTA_BATCH_MAX} 个账号 id, 逗号分隔`);
+    const svc = svcOf(c);
+    const quotas = await batchAccountQuota(svc, id, ids, (q) => void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined));
+    return json({ quotas } satisfies CloudAccountQuotas);
   }),
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_PROXY, async (c) => {
     const id = gw(c);

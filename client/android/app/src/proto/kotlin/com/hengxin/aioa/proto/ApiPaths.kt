@@ -82,6 +82,7 @@ object ApiPaths {
     const val PATH_CLOUD_AGENT_ACCOUNT_PROXY = "api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy"
     const val PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE = "api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy/rotate"
     const val PATH_CLOUD_AGENT_ACCOUNT_QUOTA = "api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/quota"
+    const val PATH_CLOUD_AGENT_ACCOUNT_QUOTAS = "api/v1/cloud-agent/gateways/{id}/account-quotas"
     const val PATH_CLOUD_AGENT_ACCOUNT_WATCH = "api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/watch"
     const val PATH_CLOUD_AGENT_AGENT = "api/v1/cloud-agent/gateways/{id}/agents/{agentId}"
     const val PATH_CLOUD_AGENT_AGENTS = "api/v1/cloud-agent/gateways/{id}/agents"

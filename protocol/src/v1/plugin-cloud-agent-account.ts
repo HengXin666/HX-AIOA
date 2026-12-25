@@ -6,6 +6,14 @@ import { PATH_CLOUD_AGENT_GATEWAY, PATH_CLOUD_AGENT_PROJECTS } from "./plugin-cl
 export const PATH_CLOUD_AGENT_ACCOUNTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts`;
 export const PATH_CLOUD_AGENT_ACCOUNT = `${PATH_CLOUD_AGENT_ACCOUNTS}/{accountId}`;
 export const PATH_CLOUD_AGENT_ACCOUNT_QUOTA = `${PATH_CLOUD_AGENT_ACCOUNT}/quota`;
+// 一批账号的额度 (#1571): ?ids=a,b 最多 CLOUD_QUOTA_BATCH_MAX 个; 服务端照单个接口逐个取 (同一份 Hub 缓存, 同时最多 CLOUD_QUOTA_BATCH_CONCURRENCY 个打网关),
+// 每个账号给读数或 failed (单个接口会回的错误文字); 侧栏补齐过期额度时一批一个请求, 不再一个账号一个 DO 请求
+export const PATH_CLOUD_AGENT_ACCOUNT_QUOTAS = `${PATH_CLOUD_AGENT_GATEWAY}/account-quotas`;
+export const QUERY_CLOUD_AGENT_ACCOUNT_IDS = "ids";
+export const CLOUD_QUOTA_BATCH_MAX = 8;
+export const CLOUD_QUOTA_BATCH_CONCURRENCY = 2;
+export type CloudAccountQuotaItem = CloudAccountQuota & { failed?: string };
+export type CloudAccountQuotas = { quotas: CloudAccountQuotaItem[] };
 export const PATH_CLOUD_AGENT_ACCOUNT_PROXY = `${PATH_CLOUD_AGENT_ACCOUNT}/proxy`;
 export const PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE = `${PATH_CLOUD_AGENT_ACCOUNT_PROXY}/rotate`;
 // 新建项目对话: POST 到账号的项目列表

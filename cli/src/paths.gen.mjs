@@ -80,6 +80,7 @@ export const PATH_CLOUD_AGENT_ACCOUNT_PROJECTS = "/api/v1/cloud-agent/gateways/{
 export const PATH_CLOUD_AGENT_ACCOUNT_PROXY = "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy";
 export const PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE = "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy/rotate";
 export const PATH_CLOUD_AGENT_ACCOUNT_QUOTA = "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/quota";
+export const PATH_CLOUD_AGENT_ACCOUNT_QUOTAS = "/api/v1/cloud-agent/gateways/{id}/account-quotas";
 export const PATH_CLOUD_AGENT_ACCOUNT_WATCH = "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/watch";
 export const PATH_CLOUD_AGENT_AGENT = "/api/v1/cloud-agent/gateways/{id}/agents/{agentId}";
 export const PATH_CLOUD_AGENT_AGENTS = "/api/v1/cloud-agent/gateways/{id}/agents";

@@ -107,6 +107,8 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_home")) return WORKSPACE;
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_office")) return WORKSPACE_OFFICE;
   if (path === PATH_CLOUD_AGENT_ACCOUNTS.replace("{id}", "gw_home")) return ACCOUNT_LIST;
+  const bm = /\/account-quotas\?ids=([^&]+)/.exec(path);
+  if (bm) return QUOTA === "slow" ? new Promise<never>(() => undefined) : { quotas: decodeURIComponent(bm[1]!).split(",").map(quotaOf) };
   const qm = /\/accounts\/([^/]+)\/quota$/.exec(path);
   if (qm && path.startsWith(PATH_CLOUD_AGENT_ACCOUNT_QUOTA.slice(0, PATH_CLOUD_AGENT_ACCOUNT_QUOTA.indexOf("{")))) return QUOTA === "slow" ? new Promise<never>(() => undefined) : quotaOf(qm[1]!);
   if (path === PATH_CLOUD_AGENT_PROJECT_MESSAGES.replace("{id}", "gw_home").replace("{accountId}", "acc_hark").replace("{projectId}", "p_demo")) return { messages: LIVE_MSGS, hasMore: false };
