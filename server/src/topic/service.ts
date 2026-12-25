@@ -58,14 +58,9 @@ function peopleOf(core: Core, t: Topic, rows: TopicStatRow[], joined: readonly C
   return { people: all.slice(0, TOPIC_PEOPLE_MAX), ...(all.length > TOPIC_PEOPLE_MAX ? { peopleMore: all.length - TOPIC_PEOPLE_MAX } : {}) };
 }
 
-// 不带 mention (人读) 取写时累计的汇总 (#1418); 外接令牌要逐条算 mine, 照旧读时现算
+// 人读与外接令牌读都取写时累计的汇总 (#1418 #1450); mention 给了再按汇总标 mine
 function statsOf(core: Core, list: Topic[], mention?: string): { id: number; row: TopicStatRow }[] {
-  if (mention === undefined) return core.chats.topics.stats(list.map((t) => t.id));
-  const owner = new Map(list.flatMap((t) => t.collected.map((s) => [s, t.id] as const)));
-  return core.store.topicStats(list.map((t) => t.id), [...owner.keys()], mention).flatMap((row) => {
-    const id = row.topic ?? owner.get(row.first);
-    return id === undefined ? [] : [{ id, row }];
-  });
+  return core.chats.topics.stats(list.map((t) => t.id), mention);
 }
 
 /** 补上读时现算的 count (发进来的 + 收进来的), last (最近一条消息或改卡) 与参与者; mention 给了 (外接令牌读) 再标 mine。 */

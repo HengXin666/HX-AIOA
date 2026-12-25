@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HxoaTokenEvent } from "@hx-aioa/protocol";
-import type { Envelope } from "@hx-aioa/protocol";
 import { Directory } from "../src/accounts/directory";
 import { ChatStore } from "../src/chat-store";
 import { ProjectStore } from "../src/projects/store";
 import { RoomStore } from "../src/rooms";
-import { EventStore } from "../src/store";
 import { TREND_KEEP_MS, TrendStore } from "../src/github/trend";
 import type { TrendRow } from "../src/github/trend-fetch";
 import { MappingStore } from "../src/hxoa/mapping";
@@ -159,52 +157,7 @@ test("群成员与群位置: 读走内存, 结构写入 (加人, 进项目, 挪�
   assert.deepEqual(rooms.page("g1", null, 5), []);
 });
 
-const msg = (id: string, topic: number, by: string, ts: number): Envelope => ({ id, ts, kind: "message", source: { id: by, name: by, type: "user" }, channel: "g1", topic, data: { text: id } }) as unknown as Envelope;
-
-test("议题汇总: 同一批议题第二次读不扫消息, 新消息只作废它所在的议题, 挪议题两边都作废 (#1281)", () => {
-  const { sql, reads } = counted();
-  const store = new EventStore(sql, (fn) => fn());
-  store.put(msg("a", 1, "x", 1));
-  store.put(msg("b", 1, "y", 2));
-  store.put(msg("c", 2, "x", 3));
-  reads();
-  const sum = () => store.topicStats([1, 2], [], null).map((r) => `${r.topic}:${r.who}:${r.n}`).sort();
-  assert.deepEqual(sum(), ["1:x:1", "1:y:1", "2:x:1"]);
-  assert.equal(reads(), 1);
-  sum();
-  assert.equal(reads(), 0, "命中缓存");
-  store.put(msg("d", 2, "x", 4));
-  assert.deepEqual(sum(), ["1:x:1", "1:y:1", "2:x:2"]);
-  assert.equal(reads(), 0, "新消息原地加进记住的汇总, 不重扫 (#1334)");
-  store.put(msg("b", 2, "y", 2));
-  assert.deepEqual(sum(), ["1:x:1", "2:x:2", "2:y:1"], "从议题 1 挪到 2");
-  store.put({ ...msg("a", 1, "x", 1), deleted: { at: 5 } } as unknown as Envelope);
-  assert.deepEqual(sum(), ["2:x:2", "2:y:1"], "撤回的不算");
-});
-
-test("议题汇总原地加 (#1334): 随机发消息, 改旧消息, 撤回, 带 by 与提及, 记住的结果和不带缓存重扫逐行相同, 新消息不读库", () => {
-  const { sql, reads } = counted();
-  const store = new EventStore(sql, (fn) => fn());
-  const keys = [null, "ctx:a", "u1", "ctx:b"];
-  const norm = (rows: ReturnType<EventStore["topicStats"]>) => rows.map((r) => JSON.stringify([r.topic, r.who, r.n, r.last, r.first, r.mine])).sort();
-  let seed = 7;
-  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
-  for (let i = 0; i < 400; i++) {
-    const id = rnd(5) === 0 && i > 5 ? `m${rnd(i)}` : `m${i}`;
-    const by = ["x", "y", "z"][rnd(3)]!;
-    const ev = { ...msg(id, 1 + rnd(3), by, 1000 + i), ...(rnd(3) === 0 ? { by: `u${rnd(2)}` } : {}), ...(rnd(4) === 0 ? { mentions: [["ctx:a", "u1", "ctx:b", "ctx:ab"][rnd(4)]!] } : {}), ...(rnd(15) === 0 ? { deleted: { at: 1 } } : {}) } as unknown as Envelope;
-    const fresh = !store.get(id) && !(ev as { deleted?: unknown }).deleted;
-    for (const k of keys) store.topicStats([1, 2, 3], [], k);
-    reads();
-    store.put(ev);
-    const before = reads();
-    if (fresh) assert.equal(before, 0, "新消息不重扫议题");
-    if (i % 25 === 0 || i > 390) {
-      const other = new EventStore(sql, (fn) => fn());
-      for (const k of keys) assert.deepEqual(norm(store.topicStats([1, 2, 3], [], k)), norm(other.topicStats([1, 2, 3], [], k)), `第 ${i} 条, mention ${k}`);
-    }
-  }
-});
+// 议题汇总的内存缓存 (#1281 #1334) 已随 #1450 去掉, 写时累计的汇总表对拍见 topic-rows-1450.test.ts
 
 test("群资料: 按频道读走整表副本, 唤醒后只读一次 (#1281)", () => {
   const { sql, reads } = counted();

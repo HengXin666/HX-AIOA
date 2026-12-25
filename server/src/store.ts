@@ -21,16 +21,11 @@ const kindOnly = (kind: Kind) => (kind === "event" ? "" : ` AND ${RARE_KIND}`);
 // 只在一次性回填旧行时用; 新行在写入时用 groupOf 算好存进 grp 列
 const GROUP_KEY = `COALESCE(NULLIF(json_extract(body, '$.channel'), ''), CASE WHEN json_extract(body, '$.source.id') LIKE '${DEVICE_PREFIX}%' THEN '${MEMO_GROUP}' ELSE COALESCE(NULLIF(json_extract(body, '$.source.name'), ''), json_extract(body, '$.source.id')) END)`;
 
-// 议题参与者 (#830): 人按账号, 机器人与别的来源按来源 id; mine 是这一组里有没有 @ 了给定的人 (提及列表里带引号精确找)
+// 议题参与者 (#830): 人按账号, 机器人与别的来源按来源 id
 const WHO = "COALESCE(json_extract(body, '$.by'), json_extract(body, '$.source.id'))";
-const WHO_NAME = "json_extract(body, '$.source.name')";
-const WHO_TYPE = "json_extract(body, '$.source.type')";
-const MENTIONED = "instr(COALESCE(json_extract(body, '$.mentions'), ''), ?) > 0";
 export type TopicStatRow = { topic: number | null; who: string; name: string | null; type: string | null; n: number; last: number; first: number; mine: number | null };
 
 // 收件箱: 每条事件一行; 覆盖更新 = 删旧行 + 插新行 (id 不变, seq 变新), 便于客户端按 since 补拉
-// 议题汇总缓存最多留这么多个议题, 超了整个清掉重攒
-const STATS_CAP = 2000;
 // ev 尾巴快照 (#1389): 内存 tail 随实例回收就没了, 冷唤醒的入库合并 (300 行) 与总览 (1000 行) 都要整段重读;
 // 快照放边缘缓存 (Cache API, 不占 DO 行写), 冷唤醒只读 MAX(seq) 与快照之后的增量。启动迁移改了 ev 旧行时把版本加一
 const TAIL_V = 1;
@@ -46,7 +41,6 @@ export class EventStore {
   private saving = false;
   // 进行中的卡 (#1043 #1350): 没落库的最新版 (seq 仍是库里那版的), 按 id; 单条与补拉 (since, 群页, tail) 的读都先盖上 held
   private readonly held = new Map<string, Envelope>();
-  private readonly stats = new Map<number, Map<string, TopicStatRow[]>>();
   // 本实例落过库的进行中卡 (#1350): 不在这里的是休眠前开的, 中间版可能已随内存丢了
   private readonly mine = new Set<string>();
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
@@ -150,11 +144,7 @@ export class EventStore {
     this.held.delete(ev.id);
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
-    const old = this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who`, ev.id).toArray();
-    for (const r of old) this.staleTopic(r.topic);
-    // 新消息进议题 (#1334): 记住的汇总原地加一条, 不作废重扫整个议题; 覆盖旧消息或撤回的照旧作废
-    const bump = !old.length && !ev.deleted;
-    if (!bump) this.staleTopic(ev.topic);
+    const old = this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
     const row = this.sql
       .exec<{ seq: number }>(
         "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
@@ -170,7 +160,6 @@ export class EventStore {
       )
       .one();
     const saved = { ...ev, seq: row.seq };
-    if (bump) this.bumpTopic(saved);
     this.topicStat?.statMove(old[0], saved);
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
@@ -186,8 +175,8 @@ export class EventStore {
   rewriteGoing(ev: Envelope): Envelope | null {
     if (cardState(ev) !== "going") return null;
     const hit = this.sql
-      .exec<{ seq: number; topic: number | null; who: string | null }>(
-        `UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic, ${WHO} AS who`,
+      .exec<{ seq: number; topic: number | null }>(
+        `UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic`,
         strip(ev),
         ev.ts,
         ev.id,
@@ -202,7 +191,7 @@ export class EventStore {
     this.held.delete(ev.id);
     this.mine.add(ev.id);
     this.durable += 1;
-    this.staleTopic(hit[0]!.topic, hit[0]!.who);
+    if (hit[0]!.topic != null) this.topicStat?.mentionAdd(hit[0]!.topic, ev, saved.seq);
     if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
     this.inPlace();
     return saved;
@@ -210,9 +199,7 @@ export class EventStore {
 
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
   rewrite(ev: Envelope): boolean {
-    const hit = this.sql.exec<{ topic: number | null; who: string | null }>(`UPDATE ev SET body = ? WHERE seq = ? RETURNING topic, ${WHO} AS who`, strip(ev), ev.seq).toArray();
-    for (const r of hit) this.staleTopic(r.topic, r.who);
-    const n = hit.length;
+    const n = this.sql.exec("UPDATE ev SET body = ? WHERE seq = ? RETURNING seq", strip(ev), ev.seq).toArray().length;
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
     if (n) this.inPlace();
@@ -245,52 +232,10 @@ export class EventStore {
     return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse());
   }
 
-  // 议题读时现算 (#830): 一条查询, 发进议题的按 (议题, 发送者) 分组出条数, 最新时间, 首条 seq; 收进来的 (collected) 逐条出发送者; mention 给了时标出 @ 了它的
-  // 议题汇总按 (议题, mention) 留内存 (#1281): 列表每次请求把所有议题的消息整段扫一遍; 只有写进该议题的消息 (put / rewrite 报回旧新议题) 才作废那一个, 批量删全清
-  topicStats(ids: number[], collected: number[], mention: string | null): TopicStatRow[] {
-    if (!ids.length) return [];
-    const m = mention === null ? null : JSON.stringify(mention);
-    const mk = mention ?? "";
-    const miss = ids.filter((id) => !this.stats.get(id)?.has(mk));
-    if (miss.length) {
-      if (this.stats.size > STATS_CAP) this.stats.clear();
-      const got = new Map<number, TopicStatRow[]>(miss.map((id) => [id, []]));
-      const q = `SELECT topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, COUNT(*) AS n, MAX(ts) AS last, MIN(seq) AS first, MAX(${MENTIONED}) AS mine FROM ev WHERE topic IN (SELECT value FROM json_each(?)) AND gone IS NULL GROUP BY topic, who`;
-      for (const r of this.sql.exec<TopicStatRow>(q, m, JSON.stringify(miss)).toArray()) got.get(r.topic!)?.push(r);
-      for (const [id, rows] of got) (this.stats.get(id) ?? this.stats.set(id, new Map()).get(id)!).set(mk, rows);
-    }
-    const own = ids.flatMap((id) => this.stats.get(id)?.get(mk) ?? []).map((r) => ({ ...r }));
-    if (!collected.length) return own;
-    const col = this.sql
-      .exec<TopicStatRow>(`SELECT NULL AS topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, 0 AS n, 0 AS last, seq AS first, ${MENTIONED} AS mine FROM ev WHERE seq IN (SELECT value FROM json_each(?)) AND gone IS NULL`, m, JSON.stringify(collected))
-      .toArray();
-    return [...own, ...col];
-  }
-
-  /** 同 topicStats 那条 SQL 对一条新消息的结果 (#1334): (议题, 发送者) 行条数 +1, 最新时间取大, mine 按提及列表文本找带引号的 mention; 没这行就新加一行。 */
-  private bumpTopic(ev: Envelope): void {
-    const per = ev.topic == null ? undefined : this.stats.get(ev.topic);
-    if (!per) return;
-    const who = ev.by ?? ev.source?.id ?? null;
-    const said = ev.mentions == null ? "" : JSON.stringify(ev.mentions);
-    for (const [mk, rows] of per) {
-      const mine = mk === "" ? null : said.includes(JSON.stringify(mk)) ? 1 : 0;
-      const r = rows.find((x) => x.who === who);
-      if (!r) rows.push({ topic: ev.topic!, who: who as string, name: ev.source?.name ?? null, type: ev.source?.type ?? null, n: 1, last: ev.ts, first: ev.seq, mine });
-      else Object.assign(r, { n: r.n + 1, last: Math.max(r.last, ev.ts), ...(mine === null ? {} : { mine: Math.max(r.mine ?? 0, mine) }) });
-    }
-  }
-
-  private staleTopic(topic: number | null | undefined, who?: string | null): void {
-    if (topic != null) this.stats.delete(topic);
-    if (topic != null && who != null) this.topicStat?.statTouch(topic, who); // 原地改正文 (#1435): 汇总表不写, 只作废核过的那项
-  }
-
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
     this.tail = null;
     this.dropEdge();
-    this.stats.clear();
     return this.sql.exec("DELETE FROM ev WHERE grp = ? AND seq < ?", key, before).rowsWritten;
   }
 
@@ -317,7 +262,6 @@ export class EventStore {
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
     this.tail = null;
     this.dropEdge();
-    this.stats.clear();
     this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);
     return n;
   }
