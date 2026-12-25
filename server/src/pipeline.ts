@@ -165,7 +165,8 @@ export class Pipeline {
   // 落定原地写 (#1463): 只有写库方式变, 之后的插件 saved, 落库钩子, 投递 (ws 帧与兜底推送判定) 同 commit
   private async settle(ev: Envelope, sets: RuleSets): Promise<Envelope> {
     const saved = this.store.settleInPlace(ev);
-    if (!saved) return { ...ev, route: { action: "drop", channels: [], reason: "落定的卡已不在" } };
+    // 没落库 (seq 仍是 0), 不投递不进钩子
+    if (!saved) return ev;
     this.ext?.saved(saved);
     this.onSaved?.(saved);
     await this.deliver(saved, sets);

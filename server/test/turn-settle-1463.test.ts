@@ -82,7 +82,7 @@ test("撤回后落定: 0 行写, 不复活", async () => {
   const n = t.store.since(0, 10).length;
   t.w.reset();
   const r = await t.card("done", "final", { settle: true });
-  assert.equal(r.route?.action, "drop");
+  assert.equal(r.seq, 0, "没落库");
   assert.equal(t.w.total(), 0, "一行不写");
   assert.equal(t.store.since(0, 10).length, n);
   assert.ok(t.store.since(0, 10).every((e) => e.deleted), "只有墓碑");
@@ -95,7 +95,7 @@ test("清群后落定: 0 行写, 不以新 seq 插回", async () => {
   t.store.clearGroup(ROOM, t.store.head() + 1);
   t.w.reset();
   const r = await t.card("done", "final", { settle: true });
-  assert.equal(r.route?.action, "drop");
+  assert.equal(r.seq, 0, "没落库");
   assert.equal(t.w.total(), 0, "一行不写");
   assert.equal(t.store.inChannel(ROOM, 0, 10).length, 0);
 });
