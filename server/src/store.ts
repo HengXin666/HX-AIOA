@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { maxRev, mergeCursor, REV_INDEX, revRows, settleRow, type RevPage, tailAt } from "./store-rev";
+import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, settleRow, type RevPage, tailAt } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
@@ -49,6 +49,7 @@ export class EventStore {
   private readonly held = new Map<string, Envelope>();
   // 本实例落过库的进行中卡 (#1350): 不在这里的是休眠前开的, 中间版可能已随内存丢了
   private readonly mine = new Set<string>();
+  private readonly revs = new RevLog(); // 实例起点后的原地落定 (#1552), 增量读不再扫 ev_rev
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: TopicStore | null = null; // 议题汇总表 (#1435), Hub 接上
 
@@ -217,7 +218,7 @@ export class EventStore {
     this.held.delete(ev.id);
     this.mine.delete(ev.id);
     if (!out) return null;
-    this.topicStat?.forget(out.topic); // 议题列表的最新一条缓存 (#1524)
+    this.topicStat?.forget(out.topic), this.revs.add(out, groupOf(out)); // 议题列表的最新一条缓存 (#1524); 原地落定记进内存 (#1552)
     if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));
     this.inPlace(out);
     return out;
@@ -248,11 +249,10 @@ export class EventStore {
 
   // 按游标增量读一个群 (#1463): seq 之后的新行并上原地落定过 (rev 在游标之后) 的旧行, 按 evCursor 排; inChannel 仍是纯 seq 区间 (取窗口, 取前后文用)
   inChannelSince(channel: string, cursor: number, limit: number, groupOnly = false): Envelope[] {
-    const b = this.revSince(cursor, limit, ` AND grp = ?${groupOnly ? STREAM_ONLY : ""}`, channel);
+    const b = this.revs.rows(this.sql, cursor, limit, channel, groupOnly, (s) => this.bySeq(s)) ?? this.revSince(cursor, limit, ` AND grp = ?${groupOnly ? STREAM_ONLY : ""}`, channel);
     return this.over(mergeCursor(this.inChannel(channel, cursor, limit, groupOnly), b, limit));
   }
 
-  // rev 在游标之后且 seq 不在之后的 (seq 之后的已在主查询里), 走 ev_rev
   private revSince(since: number, limit: number, more = "", ...binds: unknown[]): RevPage {
     return revRows(this.sql, since, limit, more, binds, parse);
   }
