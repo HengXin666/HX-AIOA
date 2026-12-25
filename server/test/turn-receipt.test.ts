@@ -205,3 +205,31 @@ test("#1228 回执里的最后一段回复跳过只有链接的段", async () =>
   assert.match(text, /> 修好了, 已合入部署/);
   assert.doesNotMatch(text, /#1219/);
 });
+
+test("收件的 Agent 挂着收这个 Agent 派活状态的订阅: 落定帧推到, 不再落回执消息, 观测不记漏发; 订阅不含它照发", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  const frames: string[] = [];
+  const sub = (agents?: string[]) => ({ send: (f: string) => frames.push(f), close() {}, deserializeAttachment: () => ({ ctx: pm, stream: { kinds: ["op_state"], ...(agents ? { agents } : {}) } }) }) as unknown as WebSocket;
+  t.host.acceptWebSocket(sub(["别人"]), [CTX_STREAM_TAG]);
+  let head = t.core.store.head();
+  await t.say([hark], "@Hark 一", pm);
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "一完成" }], true);
+  await t.ctx.bridgeEnd("gw", "m1");
+  await tick();
+  assert.equal(t.receipts(head).length, 1, "订阅不含 Hark: 照发回执");
+  t.host.acceptWebSocket(sub(), [CTX_STREAM_TAG]);
+  head = t.core.store.head();
+  frames.length = 0;
+  await t.say([hark], "@Hark 二", pm);
+  await t.ctx.bridged("gw", "m2", [{ type: "markdown", text: "二完成" }], true);
+  await t.ctx.bridgeEnd("gw", "m2");
+  await tick();
+  assert.equal(t.receipts(head).length, 0, "挂着订阅: 不落回执");
+  assert.ok(frames.some((f) => f.includes("op_state") && f.includes('"done"')), "落定帧推给了 PM 的订阅");
+  const now = Date.now();
+  const s: ReceiptStats = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
+  const a = s.agents.find((x) => x.agent === hark)!;
+  assert.deepEqual([a.turns, a.receipts, a.missed], [1, 1, []]);
+});
