@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { evCursor, type Envelope, type EventInput, type RouteInfo } from "@hx-aioa/protocol";
 import { Pipeline } from "../src/pipeline";
-import { EventStore, mergeCursor } from "../src/store";
+import { EventStore } from "../src/store";
+import { mergeCursor } from "../src/store-rev";
 import { memSql } from "./sql";
 import { meterWrites } from "./write-meter";
 
