@@ -32,7 +32,7 @@ function confirmOf(core: Core, flow: Flow, r: FlowRun, step: Pick<FlowStep, "nod
 
 /** 写下这次推进停在哪; 停在 Agent 步骤时再把那条 @ 交给桥接转发 (先记等待再转, 回合落定一定认领得到)。 */
 async function persist(core: Core, h: Halt): Promise<void> {
-  core.flows?.put(h.run, h.wait);
+  await core.flows?.put(h.run, h.wait);
   const ev = h.wait ? core.store.bySeq(h.wait) : null;
   if (ev) core.ctx.onSaved(ev, true);
 }
@@ -123,11 +123,11 @@ export const startFlow = (core: Core, x: In<typeof FLOW_RUN_START>) =>
   aop.run(core, FLOW_RUN_START, x, async ({ flow, trigger, now }) => {
     const store = core.flows;
     if (!store) return { error: ERR_FLOW_STORE };
-    if (store.openRun(flow.id)) return { error: ERR_FLOW_BUSY };
+    if (await store.openRun(flow.id)) return { error: ERR_FLOW_BUSY };
     const t = flowTriggerNode(flow.graph);
     if (!t) return { error: ERR_FLOW_EMPTY };
     const r: FlowRun = { id: runId(), flow: flow.id, name: flow.name, channel: flow.channel, trigger, state: "running", steps: [], loops: {}, at: now };
-    if (!store.insert(r)) return { error: ERR_FLOW_BUSY };
+    if (!(await store.insert(r))) return { error: ERR_FLOW_BUSY };
     const h = await advance(core, flow, r, t.id, FLOW_THEN, trigger.text).catch((e: unknown) => finish(core, flow, r, "failed", e instanceof Error ? e.message : String(e)));
     await persist(core, h);
     return { run: h.run };
@@ -153,7 +153,7 @@ export async function flowSettled(core: Core, b: { gid: string; seq: number }, s
 
 async function settleTurn(core: Core, x: { seq: number; state: "done" | "error"; text: () => string }): Promise<void> {
   const store = core.flows;
-  const r = store?.waiting(x.seq);
+  const r = await store?.waiting(x.seq);
   if (!store || !r || r.state !== "running") return;
   const i = r.steps.findIndex((s) => s.seq === x.seq && s.state === "running");
   const step = r.steps[i];
@@ -162,8 +162,8 @@ async function settleTurn(core: Core, x: { seq: number; state: "done" | "error";
   const steps = r.steps.slice();
   steps[i] = { ...step, state: out.ok ? "done" : "failed", end: Date.now(), exit: FLOW_THEN, output: out.output, ...(out.ok ? {} : { note: FLOW_NOTE_TURN }) };
   const next: FlowRun = { ...r, steps };
-  if (!store.put(next, 0, { state: "running", wait: x.seq })) return;
-  const flow = store.flow(r.flow);
+  if (!(await store.put(next, 0, { state: "running", wait: x.seq }))) return;
+  const flow = await store.flow(r.flow);
   const h = !flow ? { run: { ...next, state: "failed" as const, end: Date.now(), note: FLOW_NOTE_TURN }, wait: 0 } : out.ok ? await advance(core, flow, next, step.node, FLOW_THEN, out.output).catch((e: unknown) => finish(core, flow, next, "failed", e instanceof Error ? e.message : String(e))) : await finish(core, flow, next, "failed", `「${step.title}」: ${FLOW_NOTE_TURN}`);
   await persist(core, h);
 }
@@ -176,7 +176,7 @@ export async function continueFlow(core: Core, r: FlowRun, flow: Flow, by: strin
   const steps = r.steps.slice();
   steps[i] = { ...step, state: "done", end: Date.now(), exit: FLOW_THEN };
   const next: FlowRun = { ...r, state: "running", steps };
-  if (!store.put(next, 0, { state: "waiting", wait: 0 })) return store.run(r.id) ?? r;
+  if (!(await store.put(next, 0, { state: "waiting", wait: 0 }))) return (await store.run(r.id)) ?? r;
   await confirmCard(core, { run: next, flow, node: step.node, confirm: confirmOf(core, flow, r, step, "continued", by) }).catch((e: unknown) => console.warn("确认卡没换成已继续:", e));
   const h = await advance(core, flow, next, step.node, FLOW_THEN, step.output ?? "").catch((e: unknown) => finish(core, flow, next, "failed", e instanceof Error ? e.message : String(e)));
   await persist(core, h);
@@ -188,7 +188,7 @@ export async function stopFlow(core: Core, r: FlowRun, flow: Flow, by: string, n
   if (!flowRunOpen(r)) return null;
   const done: FlowRun = { ...r, state: "stopped", end: Date.now(), note, steps: r.steps.map((s) => (s.state === "running" || s.state === "waiting" ? { ...s, state: "failed", end: Date.now() } : s)) };
   const wait = r.steps.find((s) => s.state === "running")?.seq ?? 0;
-  if (!core.flows?.put(done, 0, { state: r.state, wait })) return null;
+  if (!(await core.flows?.put(done, 0, { state: r.state, wait }))) return null;
   const asking = r.state === "waiting" ? r.steps.find((s) => s.state === "waiting" && s.kind === "confirm") : undefined;
   if (asking) await confirmCard(core, { run: done, flow, node: asking.node, confirm: confirmOf(core, flow, r, asking, "stopped", by) }).catch((e: unknown) => console.warn("确认卡没换成已停止:", e));
   return done;
@@ -198,7 +198,7 @@ export async function stopFlow(core: Core, r: FlowRun, flow: Flow, by: string, n
 export async function flowKeyword(core: Core, ev: Envelope): Promise<void> {
   const channel = groupOf(ev);
   if (!core.flows || !channel || ev.deleted || ev.kind !== "event" || isBotSource(ev.source) || ev.source.type === FLOW_SOURCE_TYPE) return;
-  const flows = core.flows.keywordFlows(channel);
+  const flows = await core.flows.keywordFlows(channel);
   if (!flows.length) return;
   const said = eventText(ev);
   for (const flow of flows) {

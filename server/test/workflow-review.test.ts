@@ -8,8 +8,9 @@ import { GH_ASPECTS } from "../src/gh/pr-comment";
 import { DEFAULT_BOOK } from "../src/prompts/book";
 import { PUBLIC_TABLE } from "../src/api";
 import { handleWorkflowHook } from "../src/workflow/hook";
+import { WorkflowD1 } from "../src/workflow/d1";
 import { WfStore } from "../src/workflow/store";
-import { memSql } from "./sql";
+import { fakeD1 } from "./d1-fake";
 
 // Workers 才有 timingSafeEqual, 测试里补一个
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
@@ -39,7 +40,7 @@ function setup(opts: { secret?: string; failSend?: boolean } = {}) {
   const comment = { plugin: GH_PLUGIN_ID, run: async (x: Comment) => (comments.push(x), { posted: true }) };
   const core = {
     env: opts.secret === undefined ? { WORKFLOW_HOOK_SECRET: SECRET } : opts.secret ? { WORKFLOW_HOOK_SECRET: opts.secret } : {},
-    workflow: new WfStore(memSql()),
+    workflow: new WfStore(new WorkflowD1(fakeD1().d1)),
     prompts: DEFAULT_BOOK,
     pipeline: { fromInput: async (x: EventInput) => void alerts.push(x) },
     ctx: { store: { grant: (id: string) => grants[id] ?? null } },
@@ -103,8 +104,8 @@ test("网关没送到: 运行记成 failed 并报错, 重跑同一 sha 可以重
   const t = setup({ failSend: true });
   await assert.rejects(t.post(t.handoff()), /网关挂了/);
   const key = "HengXin666/HX-AIOA#770@" + sha(1);
-  assert.equal(t.store.get(key)?.state, "failed");
-  assert.ok(t.store.claim({ ...t.store.get(key)!, state: "started" }), "失败的键能重新占位");
+  assert.equal((await t.store.get(key))?.state, "failed");
+  assert.ok(await t.store.claim({ ...(await t.store.get(key))!, state: "started" }), "失败的键能重新占位");
 });
 
 test("评审回复: 没有代码评审段不落定; 需改切段发评论, 回滚作者会话, 累计需改 +1; 重复回调不再发", async () => {
@@ -112,14 +113,14 @@ test("评审回复: 没有代码评审段不落定; 需改切段发评论, 回�
   const run = (await t.post(t.handoff())).body.run!;
   await t.reply(run, "我先看看");
   assert.equal(t.comments.length, 0);
-  assert.equal(t.store.get(run.key)?.state, "started", "中间回复不落定");
+  assert.equal((await t.store.get(run.key))?.state, "started", "中间回复不落定");
   await t.reply(run, CHANGES, "u_别人");
   assert.equal(t.comments.length, 0, "别人的网关不认");
   await t.reply(run, CHANGES);
   assert.equal(t.comments.length, 2, "交互评审与代码评审各一条");
   assert.ok(t.comments.every((c) => c.uid === "u_rev" && c.repo === "HengXin666/HX-AIOA" && c.number === 770));
   assert.match(t.comments[1]!.body, /^## 代码评审\n独立评审节点 · 评审员 · 1111111\n\n\[主要\] 少了单测\n结论: 需改$/);
-  const done = t.store.get(run.key)!;
+  const done = (await t.store.get(run.key))!;
   assert.deepEqual([done.state, done.verdict, done.rollbacks, done.route], ["settled", "需改", 1, "rollback"]);
   const back = t.sent[1]!;
   assert.deepEqual([back.uid, back.gateway, back.projectId], ["u_dev", "gw2", "p_dev"], "发回作者会话的对话");
@@ -131,7 +132,7 @@ test("评审回复: 没有代码评审段不落定; 需改切段发评论, 回�
 test("同一 PR 之前已 2 次需改: 第 3 次不回滚, 告警群发一条", async () => {
   const t = setup();
   for (const n of [1, 2, 3]) await t.reply((await t.post(t.handoff(n))).body.run!, CHANGES);
-  const third = t.store.get(`HengXin666/HX-AIOA#770@${sha(3)}`)!;
+  const third = (await t.store.get(`HengXin666/HX-AIOA#770@${sha(3)}`))!;
   assert.deepEqual([third.rollbacks, third.route, third.attempt], [3, "alert", 3]);
   assert.equal(t.sent.filter((s) => s.uid === "u_dev").length, 2, "只回滚了前两次");
   assert.equal(t.alerts.length, 1);
@@ -143,11 +144,11 @@ test("通过: 结束, 只有代码评审一条评论, 不回滚不告警; 认不
   const t = setup();
   const run = (await t.post(t.handoff())).body.run!;
   await t.reply(run, PASS);
-  const done = t.store.get(run.key)!;
+  const done = (await t.store.get(run.key))!;
   assert.deepEqual([done.verdict, done.rollbacks, done.route, t.comments.length, t.sent.length, t.alerts.length], ["通过", 0, "done", 1, 1, 0]);
   const odd = (await t.post(t.handoff(2))).body.run!;
   await t.reply(odd, "## 代码评审\n看不出");
-  assert.equal(t.store.get(odd.key)!.route, "alert");
+  assert.equal((await t.store.get(odd.key))!.route, "alert");
   assert.equal(t.alerts.length, 1);
 });
 
