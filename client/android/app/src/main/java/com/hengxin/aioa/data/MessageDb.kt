@@ -87,10 +87,12 @@ class MessageDb private constructor(private val app: Context) :
             // 回合卡原地落定 (#1463): 同 id 同 seq 从进行中变成落定, 当新消息提醒一次 (同改前落定换新 seq 时一样); 再收到同一版不算
             var settled = false
             if (!fresh && msg.deleted == null) {
-                val wasGoing = msg.id != null && cardState(msg.seq, msg.id) == CARD_GOING
+                // 只有带着已落定卡片的才多读一次旧行 (补拉里的普通消息不多读)
+                val maybe = msg.id != null && msg.card != null && cardStateOf(msg.card) != CARD_GOING
+                val wasGoing = maybe && cardState(msg.seq, msg.id!!) == CARD_GOING
                 val same = msg.id != null && db.update(T_MSG, valuesOf(msg), "$C_SEQ = ? AND $C_ID = ?", arrayOf(msg.seq.toString(), msg.id)) > 0
                 if (!same) setReactions(msg.seq, msg.reactions)
-                settled = same && wasGoing && msg.card != null && cardStateOf(msg.card) != CARD_GOING
+                settled = same && wasGoing
             }
             db.setTransactionSuccessful()
             return fresh || settled
