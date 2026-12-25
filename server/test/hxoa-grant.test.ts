@@ -42,10 +42,12 @@ function fakeHxoad() {
     if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: f.labels.map((label, i) => ({ id: `l${i}`, label })) }, { id: WS2, name: "HX-Home", path: "/h", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
     if (f.failWs && k === `POST /workspaces/${f.failWs}/tokens`) return Response.json({ ok: false, error: "工作区不在了" }, { status: 404 });
     if (k === `POST /workspaces/${WS_ID}/tokens` || k === `POST /workspaces/${WS2}/tokens`) {
+      const label = (JSON.parse(String(init?.body)) as { label: string }).label;
+      // 同 hxoad (state.go AddToken): 同工作区身份名唯一, 撞名回 "已经有叫"
+      if (k === `POST /workspaces/${WS_ID}/tokens` && f.labels.includes(label)) return Response.json({ ok: false, error: `这个工作区已经有叫 ${label} 的连接` }, { status: 400 });
       const id = `t${++f.n}`;
       const secret = `hx_conn_${id}_0123456789`;
       live.set(id, secret);
-      const label = (JSON.parse(String(init?.body)) as { label: string }).label;
       // 同 hxoad: 身份名只收字母数字 . _ -, 最长 32
       if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/.test(label)) return Response.json({ ok: false, error: "label 不合法" }, { status: 400 });
       f.labels.push(label);
