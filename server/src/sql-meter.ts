@@ -2,7 +2,7 @@ import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol
 import { EDGE_URL, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
 export { type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
-import { REST, SEP, addTo, intoHour, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
+import { REST, SEP, type Span, addTo, intoActive, intoHour, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
@@ -23,6 +23,9 @@ const LOUD_READ = 5_000;
 
 export const ENTRY_INIT = "init";
 const ENTRY_METER = "meter";
+
+/** 一次入口调用 (#1406): enter 时发, relabel 改它的名字, 跑完交回 span 记区间。 */
+export type EntryCall = { entry: string; t0: number; cold: boolean };
 
 type Acc = { n: number; r: number; w: number; ret: number };
 // n: 执行次数 (KV 为调用次数), r / w: 读写行数, ret: 返回给调用方的行数 (#1396)
@@ -62,6 +65,11 @@ export class SqlMeter {
   private edgeUrl = EDGE_URL;
   private readonly seen = new WeakMap<object, { r: number; w: number; key: string }>();
   private wakes = 1;
+  // #1406: 实例构造时刻 (冷唤醒的区间从这里算, 含建表与迁移检查), 还没进过入口, 当前调用, 这一批入口区间
+  private readonly born = Date.now();
+  private cold = true;
+  private call: EntryCall | null = null;
+  private readonly spans: Span[] = [];
   private eventRead = 0;
   private storage: DurableObjectStorage | null = null;
   private day: Saved | null = null;
@@ -82,9 +90,14 @@ export class SqlMeter {
     return this.entry;
   }
 
-  /** 入口用掉的墙钟毫秒 (含等 I/O), 记到当前入口名下。 */
-  took(ms: number): void {
-    if (ms > 0) this.ms.set(this.entry, (this.ms.get(this.entry) ?? 0) + ms);
+  /**
+   * 一次入口跑完 (#1406): 墙钟毫秒记到这次调用的名字下 (不是 this.entry, 并发时那已经是别的入口了),
+   * 区间 [t0, t1] 留到下次并入算小时活跃并集; 冷唤醒的区间从实例构造算起。
+   */
+  span(call: EntryCall, t1 = Date.now()): void {
+    const ms = t1 - call.t0;
+    if (ms > 0) this.ms.set(call.entry, (this.ms.get(call.entry) ?? 0) + ms);
+    this.spans.push({ entry: call.entry, t0: call.cold ? Math.min(this.born, call.t0) : call.t0, t1, cold: call.cold });
   }
 
   /** 入口中途改名 (路由匹配后换成路由模板, 闹钟逐个任务), 次数随之挪过去。 */
@@ -93,15 +106,19 @@ export class SqlMeter {
     if (n > 1) this.hits.set(this.entry, n - 1);
     else this.hits.delete(this.entry);
     this.entry = entry;
+    if (this.call) this.call.entry = entry;
     this.hits.set(entry, (this.hits.get(entry) ?? 0) + 1);
   }
 
   /** 进入一个入口 (请求路由, 长连接帧, 闹钟, RPC); 之后的读写记到它名下。 */
-  enter(entry: string): void {
+  enter(entry: string, t0 = Date.now()): EntryCall {
     this.entry = entry;
     this.plugin = "";
     this.eventRead = 0;
     this.hits.set(entry, (this.hits.get(entry) ?? 0) + 1);
+    this.call = { entry, t0, cold: this.cold };
+    this.cold = false;
+    return this.call;
   }
 
   /** 这个入口归哪个插件 (插件路由匹配后调)。 */
@@ -264,7 +281,7 @@ export class SqlMeter {
   /** 一个入口跑完: 读得太多打日志; 累计并进当天那份, 写边缘缓存 (不占 DO 写入额度)。 */
   async leave(now = Date.now()): Promise<void> {
     if (this.eventRead >= LOUD_READ) console.log("SQL 计量: 单次读行偏多", this.entry, this.eventRead);
-    if (!this.acc.size && !this.hits.size && !this.ms.size) return;
+    if (!this.acc.size && !this.hits.size && !this.ms.size && !this.spans.length) return;
     const saved = await this.merged(now);
     // 先落库再写边缘缓存 (#1342): putAt 跟着缓存走, 旧顺序缓存里是上次的 putAt, DO 被回收后误判超期再落一次
     if (now - (saved.putAt ?? 0) >= this.persistMs) await this.put(saved, now);
@@ -383,7 +400,7 @@ export class SqlMeter {
       sumInto((saved.byEntry[e] ??= { n: 0, r: 0, w: 0 }), r);
     }
     saved.at = now;
-    saved.hours = intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now);
+    saved.hours = intoActive(intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now), this.spans.splice(0));
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;
     if (this.ms.size) {

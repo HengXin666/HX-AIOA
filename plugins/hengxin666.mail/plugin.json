@@ -1,0 +1,42 @@
+{
+  "id": "hengxin666.mail",
+  "name": "邮件",
+  "summary": "邮件群的列表索引, 按厂商 / 账号 / 分类筛选计数, 显示偏好与自动转发规则; 索引放临时邮箱的 D1, 不占 Hub 的写额度。收信, 验证码提取, 冒充判断与推送在内核, 停用后照常收信, 只是邮件页没有列表与筛选。",
+  "version": "1.0.0",
+  "icon": "mail",
+  "category": [
+    "工具",
+    "通知"
+  ],
+  "tags": [
+    "邮件",
+    "验证码",
+    "转发"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "prompt": "prompt.md",
+  "group": {
+    "title": "邮件"
+  },
+  "api": "2",
+  "server": true,
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2"
+  },
+  "clients": [
+    "*"
+  ],
+  "permissions": [
+    "net:www.google.com",
+    "net:*.gstatic.com"
+  ],
+  "listens": [
+    "core.chat.deleted",
+    "core.chat.cleared"
+  ]
+}

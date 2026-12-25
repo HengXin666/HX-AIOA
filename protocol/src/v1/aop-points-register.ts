@@ -128,6 +128,17 @@ export const AOP_POINTS_REGISTER = {
     core: "core:run-fail (protocol cloudRunFailOf)",
     issue: "#1055",
   },
+  // 桥接回合交给账号在线的 VPS hxoad 盯 (#1407): url / token 是 BotArk 会话消息, 指纹变了按 hook 签名回调 (body 作底, 到 until 停); by 是接手的连接; core 不接, CF 照旧轮询
+  "cloud-agent.bridge.watch": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), id: ctx("string"), url: ctx("string"), token: ctx("string"), until: ctx("number"), hook: scalar("{ url: string; id: string; secret: string }"), body: scalar("Record<string, unknown>") },
+    output: { by: scalar("string?") },
+    core: "core:none (server/src/ctx/grant-points.ts bridgeWatch)",
+    issue: "#1407",
+  },
   // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, waitMs 是换完等多久 (#1053)
   "cloud-agent.forbidden.retry": {
     run: "server",

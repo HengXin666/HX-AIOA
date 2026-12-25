@@ -3,6 +3,8 @@ import { HUB_NAME } from "../src/constants";
 import { Hub } from "../src/hub";
 import { HxoaWatcher } from "../src/hxoa/watcher";
 import { meterHub, type SqlMeterRow } from "../src/sql-meter";
+import type { Env } from "../src/env";
+import type { MailInput } from "@hx-aioa/protocol";
 
 meterHub(Hub);
 // 标记表, 账本与 ev / mail 不批量播种: 播了会改变迁移判断, ev 与 mail 单独按条数播
@@ -11,8 +13,57 @@ const JSON_COL = /^(body|v|data|json|value|spec|conf|state)$/;
 
 type Snap = { snapshot(): SqlMeterRow[] };
 type Raw = { ctx: DurableObjectState };
+export type D1Stat = { sql: string; read: number; written: number };
+
+/** D1 绑定套一层: 记下每条语句的 meta.rows_read / rows_written (CF 计费口径)。 */
+function meteredD1(db: D1Database, log: D1Stat[]): D1Database {
+  const note = (sql: string, r: D1Result) => (log.push({ sql, read: r.meta?.rows_read ?? 0, written: r.meta?.rows_written ?? 0 }), r);
+  const wrap = (st: D1PreparedStatement, sql: string): D1PreparedStatement =>
+    ({
+      raw: st,
+      bind: (...a: unknown[]) => wrap(st.bind(...a), sql),
+      all: async () => note(sql, await st.all()),
+      run: async () => note(sql, await st.run()),
+      first: (c?: string) => st.first(c as never),
+    }) as unknown as D1PreparedStatement;
+  return {
+    prepare: (sql: string) => wrap(db.prepare(sql), sql),
+    batch: async (list: D1PreparedStatement[]) => {
+      const out = await db.batch(list.map((s) => (s as unknown as { raw: D1PreparedStatement }).raw));
+      out.forEach((r, i) => note(`batch[${i}]`, r));
+      return out;
+    },
+  } as unknown as D1Database;
+}
 
 export class ProbeHub extends Hub {
+  private d1Log: D1Stat[] = [];
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    const log: D1Stat[] = [];
+    super(ctx, env.TEMP_MAIL_DB ? { ...env, TEMP_MAIL_DB: meteredD1(env.TEMP_MAIL_DB, log) } : env);
+    this.d1Log = log;
+  }
+
+  /** 收一封信, 返回这一封在 Hub (mailIn 入口) 与 D1 上各读写多少行。 */
+  async mailProbe(input: MailInput): Promise<{ id: string; hub: SqlMeterRow[]; d1: D1Stat[] }> {
+    // 入口跑完 (leave) 计数就并进当天那份并清空: 在 leave 前取一次, 与进来前相减
+    const meter = this.meter as unknown as Snap & { leave: (now?: number) => Promise<void> };
+    const snap = () => meter.snapshot().filter((r) => r.entry === "rpc mailIn");
+    const before = new Map(snap().map((r) => [r.stmt, r]));
+    let rows: SqlMeterRow[] = [];
+    const leave = meter.leave.bind(meter);
+    meter.leave = (now?: number) => ((rows = snap()), (meter.leave = leave), leave(now));
+    this.d1Log.length = 0;
+    const id = await this.mailIn(input);
+    // 切面里的 D1 写在 mailIn 返回前都已等完
+    const hub = rows.map((r) => {
+      const b = before.get(r.stmt);
+      return { ...r, n: r.n - (b?.n ?? 0), r: r.r - (b?.r ?? 0), w: r.w - (b?.w ?? 0) };
+    }).filter((r) => r.n > 0);
+    return { id, hub, d1: [...this.d1Log] };
+  }
+
   /** 本实例到现在记在 init 入口下的语句 (还没有别的入口进来过)。 */
   probe(): SqlMeterRow[] {
     return (this.meter as unknown as Snap).snapshot().filter((r) => r.entry === "init");
@@ -40,11 +91,13 @@ export class ProbeHub extends Hub {
         }
       }
     }
+    // 邮件索引已搬到 D1 (#1408): 只有旧库 (手工建了 mail 表) 才播
+    const hasMail = s.exec("SELECT 1 FROM pragma_table_info('mail')").toArray().length > 0;
     for (let i = 0; i < evN; i++) {
       const grp = i < mailN ? mailGrp : `g${i % 7}`;
       const body = JSON.stringify({ id: `e${i}`, ts: i, kind: "event", channel: grp, source: { id: "s", name: "s" }, data: { text: "x" } });
       s.exec("INSERT INTO ev (id, ts, kind, body, grp) VALUES (?, ?, ?, ?, ?)", `e${i}`, i, i % 50 ? "event" : "metric", body, grp);
-      if (i < mailN) s.exec("INSERT INTO mail (ev, ts, account, vendor, frm, subj, cat) VALUES (?, ?, ?, ?, ?, ?, ?)", `e${i}`, i, `a${i % 3}`, `v${i % 9}`, `f${i % 20}`, "s", `c${i % 5}`);
+      if (i < mailN && hasMail) s.exec("INSERT INTO mail (ev, ts, account, vendor, frm, subj, cat) VALUES (?, ?, ?, ?, ?, ?, ?)", `e${i}`, i, `a${i % 3}`, `v${i % 9}`, `f${i % 20}`, "s", `c${i % 5}`);
     }
     return bad;
   }
@@ -58,6 +111,7 @@ export default {
     const hub = env.HUB.get(env.HUB.idFromName(u.searchParams.get("hub") || HUB_NAME));
     const p = (k: string) => u.searchParams.get(k) ?? "";
     if (u.pathname === "/raw") return Response.json(await hub.raw(p("q")));
+    if (u.pathname === "/mail") return Response.json(await hub.mailProbe(JSON.parse(p("input")) as MailInput));
     if (u.pathname === "/seed") return Response.json(await hub.seed(+p("k"), +p("ev"), +p("mail"), p("grp")));
     return Response.json(await hub.probe());
   },

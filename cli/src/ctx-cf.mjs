@@ -81,12 +81,40 @@ function explainLines(x) {
     ...(x.hours ?? []).map((h) => `  ${hhmm(h.at)} UTC 账单 ${rwText(h.billed)}, 计量 ${rwText(h.metered)}, 估算 ${rwText(h.estimate)}, 盲区 ${rwText(h.blind)}${top(h)}${parts(h)}`),
   ];
 }
+// #1406: DO 时长对账: 账单 GB-s 对 计量活跃并集 × 0.125 GB, 差额按冷唤醒摊成每次空转; 前 5 个时长入口; 行写残差对闹钟
+const gbs = (n) => `${(n ?? 0).toFixed(1)} GB-s`;
+const sec = (n) => `${(n ?? 0).toFixed(1)} s`;
+const durTop = (xs) => xs.map((x) => `${x.entry} ${sec(x.sec)}${x.cold ? ` (冷唤醒 ${fmt(x.cold)})` : ""}`).join(", ");
+/** 行写残差是不是闹钟: 比残差与 setAlarm 写行, 闹钟触发次数 (每次触发若另计 1 行写, 计量里没有)。 */
+export function alarmVerdict(a) {
+  if (!a || a.blindW <= 0) return "行写没有残差, 不用找闹钟";
+  const near = (x) => x > 0 && Math.abs(a.blindW - x) <= a.blindW * 0.2;
+  if (near(a.fires)) return `残差约等于闹钟触发次数 (${fmt(a.fires)}), 像是每次触发另计 1 行写, 是闹钟`;
+  if (near(a.w)) return `残差约等于 setAlarm 次数 (${fmt(a.w)}), 像是每次 setAlarm 实计 2 行, 是闹钟`;
+  const most = Math.min(a.blindW, a.fires + a.w);
+  return `闹钟就算触发和 setAlarm 各再计 1 行, 最多解释残差的 ${share(most / a.blindW)}, 剩下 ${fmt(a.blindW - most)} 行不是闹钟`;
+}
+function durationLines(d) {
+  if (!d) return [];
+  const head = d.hours.some((h) => h.settled)
+    ? `DO 时长对账 (已结算 ${hhmm(d.from)}–${endHhmm(d.to)} UTC, 按 ${d.gb} GB): 账单 ${gbs(d.billedGbs)}, 计量活跃 ${gbs(d.meteredGbs)} (${share(d.ratio)}), 空转 ${sec(d.idleSec)}, 冷唤醒 ${fmt(d.cold)} 次${d.idlePerCold !== undefined ? `, 每次唤醒空转约 ${sec(d.idlePerCold)}` : ""}; 未计量对象 ${gbs(d.unmeteredGbs)}`
+    : `DO 时长对账: 还没有已结算且整小时有时长计量的小时 (上线那小时不全), 下面只列各小时`;
+  const lines = [head];
+  for (const h of d.hours) {
+    const idle = h.idlePerCold !== undefined ? `, 每次空转 ${sec(h.idlePerCold)}` : "";
+    lines.push(`  ${hhmm(h.at)} UTC${h.settled ? "" : " (未结算或不全)"} 账单 ${gbs(h.billedGbs)} 计量 ${gbs(h.meteredGbs)} (活跃 ${sec(h.activeSec)}) 冷唤醒 ${fmt(h.cold)} 唤醒 ${fmt(h.wakes)}${idle}; setAlarm 写 ${fmt(h.alarmW)} 闹钟触发 ${fmt(h.alarmFires)} 行写残差 ${fmt(h.blindW)}${h.top.length ? `; 大头 ${durTop(h.top)}` : ""}`);
+  }
+  if (d.top.length) lines.push(`时长入口前 ${d.top.length}: ${d.top.map((x) => `${x.entry} ${sec(x.sec)} ${gbs(x.gbs)}${x.cold ? ` 冷唤醒 ${fmt(x.cold)}` : ""}`).join(", ")}`);
+  lines.push(`闹钟与行写残差 (已结算可比小时): setAlarm 写 ${fmt(d.alarm.w)} 行, 闹钟触发 ${fmt(d.alarm.fires)} 次, 残差 ${fmt(d.alarm.blindW)} 行; ${alarmVerdict(d.alarm)}`);
+  return lines;
+}
+
 function coverLines(r) {
   if (r.coverError) return [`覆盖率: 账单按对象查不到 (${r.coverError})`];
   const c = r.cover;
   if (!c) return [];
   // 老服务端 (#1394 前) 没有结算口径, 它给的是全天口径, 不打
-  const lines = c.mode ? modeLines(r, c) : ["覆盖率: 服务端太旧, 没有可比口径, 不报"];
+  const lines = [...(c.mode ? modeLines(r, c) : ["覆盖率: 服务端太旧, 没有可比口径, 不报"]), ...durationLines(c.duration)];
   for (const o of c.objects ?? []) {
     const m = o.meteredRead === undefined ? "没有计量" : `计量读 ${fmt(o.meteredRead)} 写 ${fmt(o.meteredWritten)}`;
     const st = o.status ? ` [${STATUS[o.status] ?? o.status}]` : "";
@@ -103,7 +131,8 @@ function hourLines(sql) {
   const hours = sql?.hours ?? [];
   if (!hours.length) return [];
   const lines = ["按小时 (UTC, 计量口径):"];
-  for (const h of hours.slice(-4)) lines.push(`  ${utc(h.at)} 读 ${fmt(h.rowsRead)} 写 ${fmt(h.rowsWritten)} 唤醒 ${fmt(h.wakes)}`);
+  const act = (h) => (h.actMs === undefined ? "" : ` 活跃 ${sec(h.actMs / 1000)} 冷唤醒 ${fmt(h.cold ?? 0)} setAlarm 写 ${fmt(h.alarmW ?? 0)}`);
+  for (const h of hours.slice(-4)) lines.push(`  ${utc(h.at)} 读 ${fmt(h.rowsRead)} 写 ${fmt(h.rowsWritten)} 唤醒 ${fmt(h.wakes)}${act(h)}`);
   const byEntry = (h) => {
     const m = new Map();
     for (const r of h?.rows ?? []) m.set(r.entry, (m.get(r.entry) ?? 0) + r.w);
@@ -164,5 +193,5 @@ export async function cf(call, cfg, v, args) {
 }
 
 export const CF_USAGE = `  hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]
-                                       CF 计量 (要 read): 全账号行读, 行写, 请求, DO 时长对照免费额度, 再列 Hub 的入口次数与语句明细 (按读行数);
+                                       CF 计量 (要 read): 全账号行读, 行写, 请求, DO 时长对照免费额度, 每小时 DO 时长对账与前 5 个时长入口, 再列 Hub 的入口次数与语句明细 (按读行数);
                                        --prev 看前一天 (UTC 日); 只在跑时查一次, 服务端用量缓存 10 分钟, 不要定时跑`;

@@ -72,7 +72,7 @@ export type MessageScope = { accountId?: string; projectId?: string };
 
 const ID_BYTES = 4;
 const GROUP_BYTES = 3;
-const PREFIX = "/api/v1";
+export const PREFIX = "/api/v1";
 // 402 额度用完原样带回 (#1158), 不再记成 502 让调度方白重试一次
 const PASS = [400, 401, 403, 404, 409, ...QUOTA_STATUSES];
 const ERR_MAX = 200;
@@ -308,14 +308,14 @@ export class CloudAgentService {
     return row.notify === 1 && !!row.hook_id && row.hook_run === 1;
   }
 
-  /** 回调验签要用的 id 与 secret (轮换期内新旧两把都在); 没开提醒时返回 null。 */
-  async hookSecrets(id: string, now = Date.now()): Promise<{ hookId: string; secrets: string[] } | null> {
+  /** 回调验签要用的 id 与 secret (轮换期内新旧两把都在), url 是登记的回调地址; 没开提醒时返回 null。 */
+  async hookSecrets(id: string, now = Date.now()): Promise<{ hookId: string; secrets: string[]; url: string } | null> {
     const row = this.row(id);
     if (row.notify !== 1 || !row.hook_id) return null;
     const secrets: string[] = [];
     if (row.hook_secret) secrets.push(await unseal(this.secret, row.hook_secret));
     if (row.hook_secret_prev && row.hook_prev_until && row.hook_prev_until > now) secrets.push(await unseal(this.secret, row.hook_secret_prev));
-    return secrets.length ? { hookId: row.hook_id, secrets } : null;
+    return secrets.length ? { hookId: row.hook_id, secrets, url: row.hook_url ?? "" } : null;
   }
 
   /** 非桥接发送的回复归档只做一次 (#1360): 回调去重只在内存, DO 回收后同一投递再来靠发送行上记的回复 id 挡住; 已记过返回 false。 */

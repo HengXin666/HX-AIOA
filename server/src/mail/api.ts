@@ -19,12 +19,15 @@ import {
   type MailBody,
   type MailInput,
   type MailList,
+  MAIL_PLUGIN,
 } from "@hx-aioa/protocol";
 import { CODE_NOT_FOUND, GET, POST } from "../constants";
-import { OWNER, type ReqCtx, type Route, route } from "../core";
+import { OWNER, type ReqCtx, route } from "../core";
 import { badJson, clampInt, fail, json, readJson } from "../http";
 import { mailIn } from "./ingest";
 import { mailIcon } from "./icon";
+import type { PluginRoute } from "../plugins/sdk/types";
+import type { MailService } from "./service";
 
 const WRITE = "events:write";
 const HX_EMAIL_EVENT = "new_mail";
@@ -40,10 +43,14 @@ function slim(ev: Envelope): Envelope {
   return { ...ev, data };
 }
 
-function list(c: ReqCtx): Response {
+// 显式标类型: 经登记表推断会成环
+export const mailSvc = (c: { core: ReqCtx["core"] }): MailService => (c.core.l2a as { get: (id: string) => unknown }).get(MAIL_PLUGIN) as MailService;
+
+async function list(c: ReqCtx): Promise<Response> {
   const q = c.url.searchParams;
   const limit = clampInt(q.get(QUERY_LIMIT), MAIL_PAGE_DEFAULT, MAIL_PAGE_MAX);
-  const ids = c.core.mail.list({
+  // 索引在 D1, 消息还在不在按 Hub 的 ev 判: 已删的 id 取不到, 直接丢
+  const ids = await mailSvc(c).list({
     limit,
     vendor: q.get(QUERY_VENDOR) || undefined,
     // 空串 = 未知收件人, 也是一个可筛的账号
@@ -52,7 +59,7 @@ function list(c: ReqCtx): Response {
     before: clampInt(q.get(QUERY_BEFORE), 0, Number.MAX_SAFE_INTEGER) || undefined,
     q: q.get(QUERY_MAIL_SEARCH)?.trim().slice(0, MAIL_SEARCH_MAX) || undefined,
   });
-  const messages = ids.slice(0, limit).flatMap((id) => c.core.store.get(id) ?? []).map(slim);
+  const messages = ids.slice(0, limit).flatMap((id) => c.core.store.get(id) ?? []).filter((ev) => !ev.deleted).map(slim);
   return json({ messages, more: ids.length > limit } satisfies MailList);
 }
 
@@ -95,11 +102,12 @@ async function hxEmail(c: ReqCtx): Promise<Response> {
   return json(await mailIn(c.core, p.value, "hx-email", c.who));
 }
 
-export const MAIL_ROUTES: Route[] = [
+// 收信入口与图标不看插件启用 (gate none): 停用了插件推来的信也照收, 只是不进索引
+export const MAIL_ROUTES: PluginRoute[] = [
   route(GET, PATH_MAIL, OWNER, list),
-  route(GET, PATH_MAIL_FACETS, OWNER, (c) => json(c.core.mail.facets())),
+  route(GET, PATH_MAIL_FACETS, OWNER, async (c) => json(await mailSvc(c).facets())),
   route(GET, PATH_MAIL_BODY, OWNER, body),
-  route(GET, PATH_MAIL_ICON, OWNER, (c) => mailIcon(decodeURIComponent(c.params[0] ?? ""))),
-  route(POST, PATH_MAIL, WRITE, push),
-  route(POST, PATH_MAIL_HX_EMAIL, WRITE, hxEmail),
+  { ...route(GET, PATH_MAIL_ICON, OWNER, (c) => (mailSvc(c), mailIcon(decodeURIComponent(c.params[0] ?? "")))), gate: "none" },
+  { ...route(POST, PATH_MAIL, WRITE, push), gate: "none" },
+  { ...route(POST, PATH_MAIL_HX_EMAIL, WRITE, hxEmail), gate: "none" },
 ];

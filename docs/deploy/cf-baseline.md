@@ -293,6 +293,16 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 - KV 按键数估行数 (一个键一行), sql 按游标的 rowsRead/rowsWritten 实数; 语句行封顶 (当天 800 行、小时桶 80 行) 后并进「其他」, 合计不少、明细变粗。小时桶按入口结束时间归桶, 跨小时的长入口整段记进结束那一小时。
 - 计量落库与读回 (`sql_meter` 的原始 get/put) #1387 起记在入口 `meter` 下进合计。
 
+#### DO 时长按入口按小时计量 (#1406)
+
+改前: 时长只有入口墙钟合计 `ms` (全天, 不分小时), 并发入口各算各的 (两个重叠请求算两遍), 记在跑完时的 `this.entry` 名下 (并发时可能是别的入口); 冷唤醒只有全天 `wakes`, 看不出是谁触发的; #1405 的 341 GB-s / 4 小时 (26.2%) 拆不开。
+
+改后 (`server/src/sql-meter.ts`, `sql-meter-hours.ts`, `sql-meter-hub.ts`): `meterHub` 每次入口拿一个调用记录 (relabel 改的是它, 闹钟逐任务改名也跟着), 跑完交回区间 `[t0, t1]`; 实例构造后的第一个入口记为冷唤醒, 区间从构造时刻算起 (含建表与迁移检查)。区间在并入时按整点切开进小时桶: `act[入口] = {ms, c, e}` 该入口自己的区间并集与触发的冷唤醒, `actMs` 全部入口的并集, `cold` 冷唤醒次数, `alarmW` 这一小时 `alarm.set` 计的行写; `e` / `actEnd` 是已并入的最晚结束点, 分两批并入的并发入口也不重复算。每小时入口封顶 24 个, 再多并进其他。全在原来那行 `sql_meter` KV 里, 跟着已有的 20 分钟落库与边缘缓存走: 不新增行写, 不加 CF 请求, 不改落库频率。
+
+对账 (`server/src/ctx/cf-duration.ts`, `coverOf` 的 `duration`): 已计量对象 15 分钟桶的 `duration` (GB-s) 按小时合计, 对 `actMs` 秒 × 0.125 GB; 空转 = 账单折算秒 - 活跃秒 (入口跑完到休眠), 按冷唤醒摊成每次空转秒; 上线那小时不全, 不进合计。行写残差 (可比已结算小时的账单 - 计量) 对 `alarm.set` 写行与闹钟触发次数, 回答残差是不是闹钟。`hxaioa ctx cf` 打每小时时长账单, 前 5 个时长入口 (活跃秒, GB-s, 冷唤醒), 闹钟结论。
+
+单测 (`server/test/meter-active-1406.test.ts`): 两个并发入口 A [0, 6 s] 与 B [4, 10 s] 记 10 秒不是 12 秒, 加一个 [4, 9 s] 的别的入口, 各段相加 17 秒按并集记 10 秒 (少记重复 7 秒); 经 `meterHub` 三次冷唤醒 (闹钟, 两个并发 HTTP, 闹钟): 冷唤醒 3 = 恢复计数 3 = 唤醒 3, 闹钟名记在 `alarm cloud-agent` 下 2 次, 落库仍只 1 行写。`coverOf` 按 #1405 量级 (每小时 85 GB-s, 活跃 200 秒, 80 次冷唤醒) 得计量 29.4%, 每次唤醒空转 6 秒。
+
 #### 覆盖率只比修后可比小时与全天账本 (#1399)
 
 线上 `readAll` 17.2% = 计量 32,812 / 全天账单 190,766: 分母里窗口外 76,977, #1397 部署前的修前小时 89,825 (计量有回退丢数, 不可比), 还有未结算的, 这个全天口径把口径差当成了盲区。改后 (`server/src/ctx/cf-cover.ts` `coverOf`): 删掉 `readAll`/`writeAll`/`billedReadAll`/`billedWrittenAll`; 计量小时桶里有一行不带 `ret` 就是修前小时 (#1397 起每行带 `ret`, 修前写过的行合并后永久不带, 不加状态与读写), 可比段从窗口内最后一个修前小时的下一个整点 (`comparableFrom`) 起; `read`/`write`, `perWake`, `explain` 只用可比且已结算的小时; 已结算的修前小时单列 `incomparable` (账单, 计量, 起止), 不进覆盖率; 没有可比已结算小时时 `mode: pending` 并写原因。`ledger` 给全天账单去向, 窗口外 + 修前不可比 + 可比已结算 + 未结算 (只算已计量对象) + 未计量对象 (当天全部) 严格等于全天账单; 账单没有 15 分钟桶时只给 `ledger.day`, 不报覆盖率。`hourly` 与 `explain` 带 `parts` 按实例拆账单与计量 (计量按入口的 `[实例]` 前缀), 看得出子号 Hub 与 HxoaWatcher 各自的残差。计量写路径与落库频率不变, 不加 CF 请求。
@@ -502,3 +512,46 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 一次性的照旧只做一次: 新实例建表补列约 6,000 行 (ALTER ADD COLUMN 每条读整份 schema); 缺索引时 `CREATE INDEX ev_kind_rare` 读 ev 全表; facet 回填是同一次 `setupFacets` 里三条 GROUP BY; 计量 n 记执行次数含 0 行的空转。缓存在表被本 DO 增删改, 换部署 (`CF_VERSION_METADATA`), 事务回滚时作废, 稳态写 0。
 
 全天估算 (估, 不是实测): 设 W = 每天 Hub 唤醒次数 (12-22 实测 100, 12-23 实测 106, 主 Hub 与子号 Hub 合计), 每唤醒省 S = 16 + `ctx_mark` 行数 + P + C (线上这几张表个位数, S 取 20 到 30), 每天约省 W × S = 2,000 到 3,200 行读与 W 次 HxoaWatcher DO 请求; 改后 init 每天约 W × (3 + U + G)。线上 U, G, P, C 的真实行数以部署后计量 `init` 各语句为准。
+
+## 32 halfHourly 停 GitHub 副本, 待办读 rev 快照 (#1410, 出处 #1405 P3)
+
+做法: 切点 `vcs.mirror.fresh` (core: 不新鲜) 上 hxoa 插件一层用总览令牌问这个账号的 hxoad `GET /v1/github/daily?days=1` 的 `syncedAt`, 70 分钟内拉过算新鲜, GitHub 插件 `halfHourly` 跳过该账号的 `svc.sync`; 直连连不上, 过期或没装 hxoa 插件时照旧同步。待办对账 `LinkedSnap` 把关联了 issue 的待办与当时的待办 rev 存一条 KV (`gh_todo_linked`), 定时先查 rev, 没变不整组读 `pdata`。
+
+单测 (`server/test/halfhourly-gh-mirror-1405.test.ts`, 语句返回行数口径): 直连新鲜时一次 halfHourly gh_* 表 0 条语句, GitHub 0 次调用, KV 0 读写; 直连不可用三种情况的语句数, 读写行与 GitHub 调用数与改前逐项相等; 待办 180 条 (30 条关联) 冷唤醒 rev 没变时 `pdata` 读 1 行 + 1 条 KV 读 (改前整组 181 行), 对账本身 0 行。
+
+估算 (以第 31 节实测为基准, 估): 单次读约 1,360 → 约 150 (− GitHub 同步 852, − 待办 365 + 6; 探 hxoad 冷唤醒多读 hxoa 接入, 推送登记, 总览密钥约 4 行); 第 31 节分项相加超过总数, 按分项算剩余是私有源 `mmb_*` 241 + 群资料 93 ≈ 340, 所以写 150~340。全天 48 次约 −5.8 万行读。写: GitHub 同步的真数据写 (gh_run 新 CI, gh_repo 等) 约 6~9 行/次 → 0, 全天约 −300~430; 新增 `gh_todo_linked` 只在待办 rev 变了的那轮写 1 行 (≤48/天)。出站: 每账号每轮 1 个到 hxoad 的子请求 (4 秒超时), 不算 Worker 请求与 DO 请求, 时长约 +0.6 GB-s/天 (估)。私有源 `mmb_*` 不在本仓库, 登记在 #1410。
+
+线上核对: 部署后下一个 `cron halfHourly` 用 `hxaioa ctx cf` 看该入口, 不应再有 `gh_repo` `gh_pr` `gh_run` 语句, `pdata` 只剩查 rev 的那一句。
+
+## 35 桥接盯梢交给 VPS hxoad (#1407)
+
+做法: 回合首条回调后经切点 `cloud-agent.bridge.watch` 把 (会话消息地址, BotArk 令牌, 回调地址与签名密钥, 回调体) 交给这个账号推送开着且在线的 hxoad (`PUT /v1/admin/watch`), 它每 10 秒取会话, 指纹变了才按网关回调同一签名打 `/api/v1/cloud-agent/hook/{gw}` (带 `via: "hxoad"`); CF 收到当场取一轮接上卡, 兜底时刻不动, 不重设闹钟; 每回合只留一个 31 分钟兜底闹钟, 到点还没盯完再续 31 分钟。hxoad 离线, 老版本 (404), 交接出错, 回调 `watch: "lost"`, DO 回收后推出的盯梢行都回到第 30 节的轮询。回合停了回调回应 `watching: false`, hxoad 删掉这条。CF 库零新增写 (交接只在内存记 `vps`)。
+
+单测 (`server/test/bridge-vps-1407.test.ts`, 同第 30 节路径: 预盯梢 → 签名回调 → 8 段新回复 → 下一条用户消息落定; 改前由同文件 VPS 离线一例量得):
+
+| 项 | 改前 (轮询) | 改后 (hxoad 盯) |
+|---|---|---|
+| 一回合 setAlarm | 22 | 2 (预盯梢 1, 交接后兜底 1) |
+| 一回合闹钟触发 (DO 请求) | 21 | 0 |
+| 一回合 BotArk 取会话 (CF 出网) | 21 | 9 (每次回调 1) |
+| 回调入口请求 | 1 | 10 (网关 1 + hxoad 9, 每个有变化的回复 1) |
+
+全天估算 (模型, 第 25 节 100 回合/天, 老网关): setAlarm 约 2,200 → 200, 闹钟请求约 2,100 → 0 到 100 (兜底), Worker 回调请求约 +900 (只在有新回复时); 逐条回调网关本来回调即叫醒, 省的是 5 分钟兜底与 2 分钟安静那两次闹钟。
+
+## 36 邮件索引搬进临时邮箱 D1 (#1408, 出处 #1405 P4)
+
+邮件是插件带来的内容: 索引 `mail`, 计数 `mail_facet`, 设置 `mail_conf`, 转发记录 `mail_fwd` 搬出 Hub DO SQLite, 进临时邮箱 Worker 已有的 D1 `temp-email-db` (绑定 `TEMP_MAIL_DB`, 表 `aioa_mail` `aioa_mail_facet` `aioa_mail_conf` `aioa_mail_fwd`, `WITHOUT ROWID`); 路由由服务端插件 `hengxin666.mail` 注册, 包在内核切点 `ingest.mail` 外面。验证码, 推送, 冒充判定与邮件群 `ev`, R2 原文不动。依据 `server/test/mail-writes-1408.test.ts` (真 workerd DO 与 D1, `rowsWritten` / `meta.rows_written`, CF 口径含索引) 与 `server/test/mail-facets.test.ts` (6,750 封的假 D1 计量)。
+
+| 点位 | 改前 | 改后 | 说明 |
+|---|---|---|---|
+| 新 HTML 信 Hub 写 | 22 (ev 6, file 登记 4, file done 1, refs 2, mail 行 + 自动索引 + 4 个索引 + facet 触发器 3 = 9) | 13 | 少的就是 mail 那 9 行; 第 33 段写的 23 是 refs 按 3 估, 本机真 DO 量到 2 |
+| 新信 D1 写 / 读 | 0 | 8 / 12 | 行 + 4 个索引 + 3 格计数; 一次 batch 13 条语句 |
+| 原样重投 (#1400) | Hub 0 | Hub 0, D1 0 | 内核标 `same`, 切面不碰 D1 |
+| 删一封信 | Hub facet 触发器 3 格 + mail 行删 | Hub 0 (只有墓碑本身), D1 8 | 切面挂 `msg.recall`; 删群 `core.chat.deleted` 清空, 清空群 `core.chat.cleared` 对账 |
+| 打开邮件页 facets | Hub 读计数行约 76 | Hub 0, D1 读约 76 (计数格数) | |
+| 列表一页 50 | Hub 读 51 (mail) + 50 (ev) | Hub 50 (ev), D1 51 | 死信由 `store.get` 滤掉 |
+| 每日 | `mail.prune` 联 ev 扫索引 | 有死行才删并重算计数; fwd 清 30 天前 | 插件 `cron.daily` |
+
+存量一次迁移 (插件第一次用到时, 有旧表才跑): Hub 读约 1 + 2N + conf + fwd 行, D1 写约 5N + 计数格 + conf + fwd, D1 读约 3N (重算计数); 迁完删 Hub 8 个触发器与 4 张表, 重跑只读 1 行 pragma, 0 写。N 是还在的信, 线上未数, 按改前 facets 一次约 4 万行读倒推约 6,700 封: D1 写约 3.4 万一次 (D1 日额度 10 万的 34%), Hub 读约 1.3 万一次。D1 没绑或中途出错不删旧表, 下次整份重搬 (都可重跑)。
+
+全天估算 (估, 未经计量核对): 设每天 M 封新信 (#1405 P4 按省 400~600 行写倒推 M 约 45~65, 第 33 段 3.5 小时 5 封推约 35), 每天打开邮件页 F 次 (按 30 估), 删信 D 封 (按 10 估)。Hub 行写 −9M ≈ −315~−585; Hub 行读 −(76 + 51)F ≈ −3,800; D1 行写 +8M + 8D ≈ +360~600 (D1 红线 1 万的 4~6%); D1 行读 +12M + 127F ≈ +4,200~4,600 (D1 红线 50 万的约 1%)。D1 与临时邮箱共用账号 D1 额度: 批量注册日 (12-18 D1 写 93,385, 其中 temp-email-db 85,127, 见 `cf-usage.md`) 本段增量与迁移都会被挤, 迁移避开批量注册日部署。

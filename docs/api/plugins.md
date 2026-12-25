@@ -471,6 +471,7 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 | `core.plugin.enabled` / `core.plugin.disabled` | 某插件在某账号启用 / 停用 (撤销放行也算停用) | `{ plugin }` |
 | `core.pdata.changed` | 某插件的 pdata 写入后 (发给数据所属账号) | `{ plugin, coll, rev }` |
 | `core.chat.deleted` | 主人删群后 | `{ channel }`, 插件清自己在这个群的数据 (如待办) |
+| `core.chat.cleared` | 清空群聊记录后 | `{ channel, before }`, seq 小于 before 的消息已删; 插件按群存的派生数据自己对账 (如邮件索引) |
 | `core.share.changed` | 共享访问权变了 (只发给该插件, 所有者与成员各一次) | `{ plugin, type, rid, owner, member, role }`, `role` 为 `null` 是授权没了; 见上文 "共享" |
 
 ## 验证

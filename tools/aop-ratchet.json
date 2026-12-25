@@ -282,7 +282,7 @@
     "server/src/github": "account.ts acct.ts activity.ts api.ts apply.ts backfill.ts branches.ts calendar.ts daily.ts gate.ts heatmap.ts history.ts map.ts me-api.ts net.ts ns.ts plugin.ts profile-fetch.ts rest.ts secrets.ts service.ts store.ts sync.ts trend-fetch.ts trend.ts",
     "server/src/hxoa": "activity-view.ts api.ts net.ts plugin.ts service.ts view-act.ts view.ts watch.ts",
     "server/src/kit": "gallery.ts plugin.ts",
-    "server/src/mail": "api.ts email.ts icon.ts ingest.ts rules.ts store.ts",
+    "server/src/mail": "api.ts email.ts icon.ts ingest.ts rules.ts",
     "server/src/metro": "arrivals.ts constants.ts coord.ts locate.ts network.ts plugin.ts router.ts service.ts store.ts trips.ts view.ts",
     "server/src/plugins": "allow-apply.ts allow-common.ts allow-store.ts api-allow.ts api-asset.ts api-command.ts api-dev.ts api-pdata.ts api-settings.ts api-shares.ts api-slot.ts api-sources.ts api-todos.ts api-trust.ts api-view.ts api.ts builtins.ts client.ts default-on.ts ext.ts forget.ts import-store.ts kernel.ts l2a.ts market-import.ts market-store.ts market.ts mcp.ts notify.ts pdata.ts private.ts registry.ts relocate.ts seed.ts sense-store.ts sense.ts settings.ts share-notice.ts share-store.ts share-svc.ts show.ts store.ts todo-guide.ts todo-md.ts todo-migrate.ts todo-notice.ts todo-plan.ts todo-plugin.ts todo-remind.ts todo-share.ts todo-svc.ts todos.ts trust-store.ts trust.ts update.ts view-diag.ts who.ts widgets.ts",
     "server/src/plugins/sdk": "attach.ts exports.ts fetcher.ts gate.ts host.ts net.ts notify.ts pipeline-ext.ts recipes.ts types.ts view.ts",
@@ -293,6 +293,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/hxoa/gh-mirror.ts": "vcs.mirror.fresh",
+    "server/src/gh/linked-snap.ts": "写死: 待办对账的读缓存 (rev 快照), 不改行为, 只省读; 定时本身待 sched.tick 落地后迁",
     "protocol/src/v1/host-pages.ts": "ui.shell.nav",
     "client/web/src/core/res-nav.ts": "ui.shell.nav",
     "client/web/src/core/space-mounts.ts": "ui.space.page",
@@ -320,6 +322,7 @@
     "server/src/ctx/quota-out.ts": "ctx.dispatch.recycle",
     "server/src/ctx/bridge-last.ts": "写死: ctx_bridge 最近回合的内存表 (#1303) 是 CtxStore.bridgeLatestMany 的取数细节, 结果与改前逐把查相同, 没有新的用户可见行为",
     "server/src/ctx/cf-cover.ts": "写死: 计量对账 (#1165) 是 agent.cf.read 的 core: 实现里的取数细节, 切点仍是 agent.cf.read, 没有新的用户可见行为",
+    "server/src/ctx/cf-duration.ts": "写死: DO 时长对账 (#1406) 是 cf-cover 对账的纯计算, 属 agent.cf.read 的 core: 实现, 切点仍是 agent.cf.read, 没有新的用户可见行为",
     "server/src/schema-ver.ts": "写死: 存储层的判列缓存 (#1174), 只省 pragma_table_info 的读行, 结果与直接查库一致, 没有用户可见或插件可改的行为",
     "server/src/sql-meter-hours.ts": "写死: SQL 计量小时桶的累计细节 (#1342), 是 sql-meter 的累计实现, 对外只有既有 agent.cf.read 切点, 没有新的用户可见行为",
     "server/src/sql-meter-day.ts": "写死: SQL 计量当天那份的形状与纯函数 (#1387 从 sql-meter.ts 拆出, 行数门禁), 对外只有既有 agent.cf.read 切点, 没有新的用户可见行为",
@@ -659,7 +662,12 @@
     "protocol/src/v1/todo-item-view.ts": "写死: 待办详情与编辑拼成插件界面的纯函数, 只出通用节点; 借看板的 app.page 挂载, 可被别的插件 views 替换 (#1310)",
     "server/src/plugins/todo-item-view.ts": "写死: 待办插件自己的 views 动作 (改状态, 重点, 编辑保存, 加子项, 删除, 撤销上次完成), 共享按分区判权限, 写入走原有 syncTodos; 可被别的插件 views 替换 (#1310)",
     "protocol/src/v1/todo-list-view.ts": "写死: 待办精简列表, 重点卡与消息下挂的待办拼成插件界面的纯函数, 原来两端各写一份, 只出通用节点; 挂 space.panel / overview.card / chat.message, 可被别的插件 views 替换 (#1311)",
-    "server/src/plugins/todo-list-view.ts": "写死: 待办插件自己的 views 动作 (勾选完成 / 重新打开, 点行回详情地址), 写入走原有 syncTodos; 可被别的插件 views 替换 (#1311)"
+    "server/src/plugins/todo-list-view.ts": "写死: 待办插件自己的 views 动作 (勾选完成 / 重新打开, 点行回详情地址), 写入走原有 syncTodos; 可被别的插件 views 替换 (#1311)",
+    "protocol/src/v1/plugin-mail.ts": "写死: 邮件插件 id 常量, 行为在切点 ingest.mail 的切面里 (#1408)",
+    "server/src/mail/plugin.ts": "ingest.mail",
+    "server/src/mail/service.ts": "ingest.mail",
+    "server/src/mail/d1.ts": "写死: 邮件插件自己在 D1 上的索引, 计数, 设置与转发记录读写, 只经 ingest.mail 切面与插件路由调用 (#1408)",
+    "server/src/mail/migrate.ts": "写死: Hub 旧邮件表搬进 D1 的一次性迁移, 搬完删表 (#1408)"
   },
   "raise": {
     "路由常量": {

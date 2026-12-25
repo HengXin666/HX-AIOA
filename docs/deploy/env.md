@@ -32,7 +32,7 @@
 | `CF_VERSION_METADATA` | wrangler.toml 绑定 (version_metadata) | 可选 | 本次部署的版本 id (#1401): Hub 的 schema_ver 稳定结果缓存换部署就作废重查一次 (回滚再上线也算); 没有就不分部署 |
 | `HXOA_WATCH` | wrangler.toml 绑定 | 可选 | Durable Object `HxoaWatcher`, hxoa 关键节点与断线提醒的 30 秒轮询外包到这里 (#1080), 存储只有一行; 没有就照旧由 Hub 的闹钟轮询 |
 | `FILES` | wrangler.toml 绑定 (R2) | 可选 | 文件桶。部署建不了桶时自动去掉, 文件接口返回 503 |
-| `TEMP_MAIL_DB` | wrangler.toml 绑定 (D1) | 可选 | 临时邮箱库, 每天清理超期邮件。没有就不清理 |
+| `TEMP_MAIL_DB` | wrangler.toml 绑定 (D1) | 可选 | 临时邮箱库, 每天清理超期邮件; 邮件插件 (`hengxin666.mail`) 的列表索引, 筛选计数, 设置与转发记录也存这里 (表名 `aioa_mail*`)。没有就不清理, 邮件页没有列表与筛选 (收信照常) |
 | `PLUGIN_MARKET` | 本地 `--var` | 可选 | 插件市场根地址, 只给本地测试用。不配就读仓库 main 的 `plugins/` |
 
 ## 功能 (可选)

@@ -142,6 +142,8 @@ async function clearChat(c: ReqCtx): Promise<Response> {
   const cleared = Math.max(meta.cleared ?? 0, before - 1);
   c.core.chats.replaceChat({ ...meta, cleared });
   syncChat(c.core, channel);
+  // 插件里按群存的派生数据 (如邮件索引) 由插件订阅 core.chat.cleared 自己对账
+  c.core.l2a.publish?.(c.core.users.ownerId(), "core.chat.cleared", { channel, before });
   return json({ deleted, cleared } satisfies ChatCleared);
 }
 

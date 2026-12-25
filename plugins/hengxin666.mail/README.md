@@ -1,0 +1,12 @@
+# 邮件
+
+邮件群 (`mail`) 的列表与筛选, 显示偏好与自动转发规则。
+
+- 收信: CF 邮件路由, `POST /api/v1/mail` 与 HX-Email Webhook 都进内核切点 `ingest.mail`; 解析, 精简正文, 验证码, 冒充判断, 级别与推送都在内核, 本插件只包在外面一层
+- 索引: 每封信一行, 存在临时邮箱的 D1 (`TEMP_MAIL_DB`, 表 `aioa_mail` `aioa_mail_facet` `aioa_mail_conf` `aioa_mail_fwd`), 筛选计数随写入增量维护
+- 同步: 删信 (`msg.recall`), 删群 (`core.chat.deleted`), 清空 (`core.chat.cleared`) 时改索引, 每天按 Hub 里还在的信对账一次
+- 规则: `GET / PUT /api/v1/mail/rules`, 新信到达时转进群, 冒充的信不转; 转过的信 30 天内重投直接忽略
+- 没绑 D1 时列表与筛选为空, 设置只在内存; 收信与验证码照常
+- 停用: 收信入口照常 (不看启用), 邮件页的列表, 正文, 筛选与设置接口 404
+
+旧版 Hub 里的 `mail` `mail_conf` `mail_fwd` `mail_facet` 表在第一次用到时搬进 D1 后删掉。

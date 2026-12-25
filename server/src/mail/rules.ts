@@ -21,11 +21,14 @@ import {
 } from "@hx-aioa/protocol";
 import { htmlToText, messageInput } from "../api-events";
 import { CODE_NOT_FOUND, GET, OWNER_NAME, POST, PUT } from "../constants";
-import { type Core, OWNER, type ReqCtx, type Route, route } from "../core";
+import { type Core, OWNER, type ReqCtx, route } from "../core";
 import { ApiFail, badJson, fail, json, readJson } from "../http";
 import { removeMessage } from "../recall";
 import { ownerSeesRoom } from "../perm";
 import { hintRoute } from "../rules/engine";
+import type { PluginRoute } from "../plugins/sdk/types";
+import { mailSvc } from "./api";
+import type { MailService } from "./service";
 
 const KEY_PREFS = "prefs";
 const KEY_RULES = "rules";
@@ -36,8 +39,9 @@ const ROUTE_FWD: RouteInfo = hintRoute("quiet", "邮件转发");
 const ERR_NO_MAIL = "邮件不存在";
 const ERR_NO_CHAT = "目标群不存在";
 
-export const mailPrefs = (core: Core): MailPrefs => core.mail.getConf<MailPrefs>(KEY_PREFS, MAIL_PREFS_DEFAULT);
-const mailRules = (core: Core): MailRule[] => core.mail.getConf<MailRule[]>(KEY_RULES, []);
+// 设置在插件服务里 (D1 加内存缓存), 读前先 init
+export const mailPrefs = (svc: MailService): MailPrefs => svc.getConf<MailPrefs>(KEY_PREFS, MAIL_PREFS_DEFAULT);
+const mailRules = (svc: MailService): MailRule[] => svc.getConf<MailRule[]>(KEY_RULES, []);
 const timeOf = (ts: number) => new Date(ts + TZ_MS).toISOString().slice(0, 16).replace("T", " ");
 
 async function plainOf(core: Core, ev: Envelope): Promise<string> {
@@ -72,9 +76,10 @@ export async function forwardMail(core: Core, ev: Envelope, channel: string, by?
 }
 
 /** 新信到达后按规则自动转; 冒充的信不转。同一个群只转一次, 有一条要求不保留就删掉。返回是否命中。 */
-export async function applyRules(core: Core, ev: Envelope): Promise<boolean> {
+export async function applyRules(core: Core, svc: MailService, ev: Envelope): Promise<boolean> {
   if (ev.kind !== "event" || !ev.data.mail || ev.data.mail.spoof) return false;
-  const hits = mailRules(core).filter((r) => ruleMatches(r, ev.data.mail!, ev.data.title));
+  await svc.init();
+  const hits = mailRules(svc).filter((r) => ruleMatches(r, ev.data.mail!, ev.data.title));
   const done = new Set<string>();
   for (const r of hits) {
     if (done.has(r.channel)) continue;
@@ -100,21 +105,27 @@ async function forward(c: ReqCtx): Promise<Response> {
 async function putPrefs(c: ReqCtx): Promise<Response> {
   const p = parseMailPrefs(await readJson(c.req));
   if (typeof p === "string") return fail(400, p);
-  c.core.mail.setConf(KEY_PREFS, p);
+  await mailSvc(c).setConf(KEY_PREFS, p);
   return json(p);
 }
 
 async function putRules(c: ReqCtx): Promise<Response> {
   const r = parseMailRules(await readJson(c.req));
   if (typeof r === "string") return fail(400, r);
-  c.core.mail.setConf(KEY_RULES, r);
+  await mailSvc(c).setConf(KEY_RULES, r);
   return json({ rules: r } satisfies MailRules);
 }
 
-export const MAIL_RULE_ROUTES: Route[] = [
-  route(GET, PATH_MAIL_PREFS, OWNER, (c) => json({ ...mailPrefs(c.core), known: knownSenderDomains() } satisfies MailPrefsView)),
+const ready = async (c: ReqCtx) => {
+  const svc = mailSvc(c);
+  await svc.init();
+  return svc;
+};
+
+export const MAIL_RULE_ROUTES: PluginRoute[] = [
+  route(GET, PATH_MAIL_PREFS, OWNER, async (c) => json({ ...mailPrefs(await ready(c)), known: knownSenderDomains() } satisfies MailPrefsView)),
   route(PUT, PATH_MAIL_PREFS, OWNER, putPrefs),
-  route(GET, PATH_MAIL_RULES, OWNER, (c) => json({ rules: mailRules(c.core) } satisfies MailRules)),
+  route(GET, PATH_MAIL_RULES, OWNER, async (c) => json({ rules: mailRules(await ready(c)) } satisfies MailRules)),
   route(PUT, PATH_MAIL_RULES, OWNER, putRules),
   route(POST, PATH_MAIL_FORWARD, OWNER, forward),
 ];
