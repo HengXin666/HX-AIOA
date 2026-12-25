@@ -219,7 +219,7 @@ private fun SpacePage(chat: ChatModel, id: String, back: () -> Unit) {
         return
     }
     if (isTodoSpace(s)) return PageFrame(s.title, back, scroll = false) {
-        com.hengxin.aioa.ui.todo.TodoBoard(chat.spaces, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f))
+        com.hengxin.aioa.ui.todo.TodoBoardSlot(chat.spaces, chat.views, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f), com.hengxin.aioa.ui.pview.SLOT_SPACE_PANEL)
     }
     // 云 Agent 网关空间 (平板, 或没有外壳入口时): 整页就是云 Agent, 它自己管列表 / 对话的滚动和返回
     if (isCloudAgentSpace(s)) return PageFrame(s.title, back, scroll = false) { CloudAgentBoard(Modifier.weight(1f), presence = chat.groups.presence) }

@@ -1,26 +1,19 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.hxui.kitClickable
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.KitSegment
 import com.hengxin.hxui.Sheet
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,15 +23,12 @@ import androidx.compose.runtime.setValue
 import java.util.Calendar
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.hxui.Aioa
-import com.hengxin.hxui.AioaShape
-import com.hengxin.hxui.FlatSwitch
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonVariant
@@ -140,63 +130,4 @@ private class Fact(val key: String, val value: String, val icon: String? = null,
 private fun FactRow(f: Fact) {
     val c = Aioa.colors
     KitRow(f.key, value = f.value, valueColor = f.valueColor ?: c.text, end = if (f.icon != null) ({ Icon(f.icon, c.textSecondary, 16.dp) }) else null, onClick = f.onClick)
-}
-
-/** 筛选: 仓库多选, 显示已完成, 只看有 issue, 优先级。改了立即生效并记住。 */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-fun FilterSheet(f: TodoFilter, repos: List<String>, areas: List<String>, set: (TodoFilter) -> Unit, close: () -> Unit) {
-    val c = Aioa.colors
-    Sheet(close) {
-        Column(Modifier.padding(horizontal = SHEET_PAD).padding(bottom = SHEET_PAD), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            KText("筛选", c.text, TITLE_SP, weight = FontWeight.SemiBold)
-            Label("分区 (不选为全部)")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (areas + TodoRow.AREA_NONE).forEach { a ->
-                    val on = a in f.areas
-                    SheetChip(a, on, c.accent) { set(f.copy(areas = if (on) f.areas - a else f.areas + a)) }
-                }
-            }
-            Label("仓库 (不选为全部)")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                repos.forEach { repo ->
-                    val on = repo in f.repos
-                    SheetChip(if (repo == NO_REPO) repo else repoName(repo), on, repoColor(repo)) { set(f.copy(repos = if (on) f.repos - repo else f.repos + repo)) }
-                }
-            }
-            Label("显示")
-            KitRowGroup {
-                Toggle("显示已完成", "打开后划掉显示", false, f.showDone) { set(f.copy(showDone = it)) }
-                Toggle("只看重点", "星标的待办", true, f.onlyStar) { set(f.copy(onlyStar = it)) }
-                Toggle("只看关联了 issue 的", null, true, f.onlyIssue) { set(f.copy(onlyIssue = it)) }
-            }
-            Label("优先级")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PRIOS.forEach { (p, label) ->
-                    val on = p in f.prios
-                    SheetChip(label, on, c.accent) { if (!on || f.prios.size > 1) set(f.copy(prios = if (on) f.prios - p else f.prios + p)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Label(text: String) = KText(text, Aioa.colors.textSecondary, HINT_SP, Modifier.padding(start = SHEET_PAD, top = 8.dp), weight = FontWeight.Medium)
-
-/** 筛选胶囊: 前面一个色点 (仓库色), 选中是强调色淡底加勾。 */
-@Composable
-private fun SheetChip(label: String, on: Boolean, dot: Color, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Row(Modifier.clip(CircleShape).background(if (on) c.secondaryContainer else c.surfaceAlt).kitClickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(end = 6.dp).size(8.dp).clip(RoundedCornerShape(AioaShape.tag / 3)).background(dot))
-        KText(label, if (on) c.accent else c.text, 13, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-        if (on) Icon("check", c.accent, 14.dp, Modifier.padding(start = 4.dp))
-    }
-}
-
-/** 开关行: kit HomeRow + FlatSwitch, 整行可点。 */
-@Composable
-private fun Toggle(title: String, hint: String?, divider: Boolean, on: Boolean, set: (Boolean) -> Unit) {
-    KitRow(title, hint.orEmpty(), end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) })
 }

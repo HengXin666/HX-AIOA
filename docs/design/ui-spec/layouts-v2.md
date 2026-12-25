@@ -258,7 +258,7 @@
 | 总览 日常 `OverviewV2.kt` / `OverviewPulse.kt` | `ui/OverviewPage.kt` | 需要我 → 托盘; 正在发生 / 值得一看 → 各会话; 今日脉搏 → 日报会话的摘要卡; 资源格子 → S12 | - |
 | 总览 服务器 `Boards.kt` | | S12 主机分区 | L1 |
 | 插件空间 `SpacesSection.kt`, kit `SpaceBoard.kt` | | S12 "空间" 分区, 每空间一砖 (S18 讲切换) | L1 |
-| 待办空间 `todo/TodoBoard.kt` | | S11 插件界面 | L2 |
+| 待办空间 `todo/TodoBoardSlot.kt` (插件界面, #1309) | | S11 插件界面 | L2 |
 | 云 Agent 空间 `cloudagent/CloudAgentBoard.kt` 等 | | 会话进总线 (S04, G11); 账号 / 额度 / 工作区 → S13 Agent 详情 | L4 / L5 |
 | 消息列表 `ChatGroupList.kt` `ChatListRows.kt` | | S01 主体 | L2 |
 | 域 `ChatDomain.kt` | | S01 里的一行, 点开推入子列表 | L2 |

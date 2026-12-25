@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { TODO_EXT_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_V2, pluginChannel, type PluginView, type ViewNode } from "@hx-aioa/protocol";
+import { TODO_BOARD_VIEW, TODO_EXT_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_V2, pluginChannel, type PluginView, type ViewNode } from "@hx-aioa/protocol";
 import { expectView } from "./expect-view";
 import { OWNER, BOB, hub, row } from "./sdk-fixture";
 
@@ -42,9 +42,9 @@ const titles = (v: PluginView) => walk(v.nodes).flatMap((n) => (n.t === "section
 const rows = (v: PluginView) => walk(v.nodes).flatMap((n) => (n.t === "list" ? n.rows : []));
 const client = { net: false, base: BASE };
 
-test("清单: 三个界面, 外部接入挂 plugin.detail, 共享给我的挂 space.panel 且空间里有这块面板; 代码登记了同名 view, 协议快照一致", () => {
-  assert.deepEqual(MANIFEST.contributes.views.map((v: { id: string }) => v.id), ["hengxin666.todo.flow", TODO_EXT_VIEW, TODO_SHARED_VIEW]);
-  assert.deepEqual(MANIFEST.contributes.mounts.map((m: { slot: string; view: string }) => [m.slot, m.view]), [["plugin.detail", TODO_EXT_VIEW], ["space.panel", TODO_SHARED_VIEW]]);
+test("清单: 四个界面, 外部接入挂 plugin.detail, 共享给我的挂 space.panel 且空间里有这块面板, 看板挂 app.page 与 space.panel (#1309); 代码登记了同名 view, 协议快照一致", () => {
+  assert.deepEqual(MANIFEST.contributes.views.map((v: { id: string }) => v.id), ["hengxin666.todo.flow", TODO_EXT_VIEW, TODO_SHARED_VIEW, TODO_BOARD_VIEW]);
+  assert.deepEqual(MANIFEST.contributes.mounts.map((m: { slot: string; view: string }) => [m.slot, m.view]), [["plugin.detail", TODO_EXT_VIEW], ["space.panel", TODO_SHARED_VIEW], ["app.page", TODO_BOARD_VIEW], ["space.panel", TODO_BOARD_VIEW]]);
   assert.ok(MANIFEST.space.panels.some((p: { items: { props: { view?: string } }[] }) => p.items.some((i) => i.props.view === TODO_SHARED_VIEW)));
   assert.deepEqual(Object.keys(todoPlugin.views ?? {}).sort(), MANIFEST.contributes.views.map((v: { id: string }) => v.id).sort());
   assert.deepEqual(TODO_V2.contributes!.mounts, MANIFEST.contributes.mounts);

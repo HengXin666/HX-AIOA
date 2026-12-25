@@ -83,27 +83,6 @@ fun forest(rows: List<TodoRow>, all: List<TodoRow> = rows): List<TodoNode> {
     return out
 }
 
-/** 看板的一列: 一种状态下的森林。 */
-class TodoColumn(val state: String, val nodes: List<TodoNode>) {
-    val count: Int get() = nodes.sumOf { it.size }
-}
-
-/** 一条待办落在哪一列: 已放弃算已完成, 不认识的状态算待进行。 */
-fun columnOf(r: TodoRow): String = when {
-    r.finished -> TodoRow.STATE_DONE
-    r.state in STATES -> r.state
-    else -> TodoRow.STATE_OPEN
-}
-
-/**
- * 按状态分列 (#152): 每列各自建树, 子项和父项状态不同时在自己那列当根, 标出上级; 进度按全部待办算。
- * 待进行 / 进行中 / 挂起三列总在, 已完成列只在筛选放出已完成时出现。
- */
-fun stateColumns(shown: List<TodoRow>, all: List<TodoRow>): List<TodoColumn> {
-    val by = shown.groupBy(::columnOf)
-    return STATES.filter { it != TodoRow.STATE_DONE || by[it] != null }.map { s -> TodoColumn(s, forest(by[s].orEmpty(), all)) }
-}
-
 /** 总览的重点待办 (见 [focusRows]) 平铺成节点: 不带子项, 但带全部子孙的进度和上级标题, 与看板同一种行 (#152)。 */
 fun focusNodes(rows: List<TodoRow>, now: Long = System.currentTimeMillis()): List<TodoNode> {
     val index = TodoIndex(rows)
