@@ -3,13 +3,25 @@ import { TODO_BOARD_VIEW, TODO_PLUGIN, TODO_SHARE_AREA, todoBoardPath, type Slot
 import { Plus, Share2 } from "lucide-react";
 import { useMemo } from "react";
 import { shares } from "../../core/shares";
-import { todos } from "../../core/todos";
+import { todos, type Todo } from "../../core/todos";
 import { FlowOpenCtx } from "../pview/ctx";
 import { PluginView } from "../pview/PluginView";
 import { useTodoDetail, useTodos } from "./actions";
 import { homeGroup } from "./model";
-import { todoFlowOpen } from "./TodoFlowHost";
 import { uid } from "./tree";
+
+export const POINT_TODO_FLOW_OPEN = "ui.todo.flow.open";
+
+/**
+ * 切点 ui.todo.flow.open 的 core: 实现 (#1160): 看板与详情里点一行; 入参: 行 id (群:待办 id), 本账号的待办;
+ * 结果: 认出的待办交给 open (打开现有详情) 并返回 true, 认不出返回 false 交回插件的 open 动作。插件可改成打开别的详情。
+ */
+export function todoFlowOpen(id: string, byUid: Map<string, Todo>, open: (t: Todo) => void): boolean {
+  const t = byUid.get(id);
+  if (!t) return false;
+  open(t);
+  return true;
+}
 
 /**
  * 待办看板的宿主 (#1309): 看板本身是待办插件出的插件界面 (看法, 筛选, 来源都在里面), 总览与群里经 app.page (群里 ctx.path = chat/<群>), 待办空间经 space.panel;

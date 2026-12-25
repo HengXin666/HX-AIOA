@@ -42,6 +42,8 @@ export type SlotDef = {
   ctx?: readonly string[];
   // 最小自动刷新间隔 (秒), 比 plugin-view 的通用下限更严
   minPoll?: number;
+  // 附加位置 (#1311): 旧端不画只是少一块 (如消息下面的附注), 不算插件的界面需求, 按端兼容不因它降级
+  extra?: boolean;
 };
 
 const CARD_NODES: readonly ViewNodeType[] = ["stats", "list", "banner", "empty", "kv", "progress", "bars", "heat"];
@@ -56,6 +58,15 @@ const RES_ROWS = 40;
 export const SLOT_CTX_PATH = "path";
 export const SLOT_CTX_HOST = "host";
 export const SLOT_CTX_REPO = "repo";
+// chat.message 的 ctx.path 写 chat/<群>
+export const SLOT_CHAT_PREFIX = "chat/";
+export const slotChatPath = (channel: string): string => `${SLOT_CHAT_PREFIX}${channel}`;
+/** chat.message 插槽的界面按锚点拆开: 消息 seq -> 这条消息下面的节点; 没写 anchor 的顶层节点不画。 */
+export function anchoredNodes(v: PluginView | undefined): Map<string, ViewNode[]> {
+  const out = new Map<string, ViewNode[]>();
+  for (const n of v?.nodes ?? []) if (n.t === "section" && n.anchor) out.set(n.anchor, [...(out.get(n.anchor) ?? []), ...n.nodes]);
+  return out;
+}
 
 export const SLOTS = {
   // 插件空间里的面板: 即 widgets 面板里的 plugin_view 组件 (#209), 这里登记是为了统一外框与子集规则
@@ -77,6 +88,8 @@ export const SLOTS = {
   "space.page": { title: "插件空间整页", frame: "page", shown: true, limit: 1 },
   // 插件空间页头动作 (#1359): 页头一个按钮, 点了开弹窗
   "space.action": { title: "插件空间页头动作", frame: "dialog", shown: true, limit: ACTION_LIMIT },
+  // 群消息下方 (#1311): 每个群取一次, ctx.path = chat/<群>; 顶层段写 anchor = 消息 seq, 宿主把它画在那条消息下面 (如那条消息生出来的待办)
+  "chat.message": { title: "消息下方", frame: "block", shown: true, extra: true, limit: 1, nodes: ["section", "flow", "list", "chips", "empty"], ctx: [SLOT_CTX_PATH] },
   "repo.detail": { title: "仓库详情", frame: "block", shown: true, limit: 1, nodes: [...CARD_NODES, "tabs", "section"], maxRows: CARD_ROWS, ctx: [SLOT_CTX_REPO] },
 } as const satisfies Record<string, SlotDef>;
 export type SlotId = keyof typeof SLOTS;
@@ -85,7 +98,8 @@ export const isSlotId = (v: unknown): v is SlotId => typeof v === "string" && Ob
 export const slotDef = (s: SlotId): SlotDef => SLOTS[s];
 
 /** 清单里的一项挂载: 在插槽 slot 放本插件 views 里的界面 view, 或宿主原生页 host (二选一); 标题与图标给宿主外框用。 */
-export type MountDecl = { id: string; slot: SlotId; view?: string; host?: HostPageId; title: string; icon?: string; summary?: string; order?: number };
+// pin (#1311): overview.card 的卡片默认勾上 (用户没取消过就显示), 用于原来端上一直显示的卡片 (安卓总览的重点待办); Web 总览照旧由用户勾选
+export type MountDecl = { id: string; slot: SlotId; view?: string; host?: HostPageId; title: string; icon?: string; summary?: string; order?: number; pin?: boolean };
 /** 批量接口的一项: 挂载 + 它的界面 (取界面失败时给 error, 不让一个插件挡住整个插槽)。 */
 export type SlotItem = MountDecl & { plugin: string; view$?: PluginView; error?: string };
 export type SlotReply = { slot: SlotId; items: SlotItem[] };
@@ -112,6 +126,7 @@ export function mountsError(id: string, mounts: unknown, views: ReadonlySet<stri
     if (m.summary !== undefined && !(typeof m.summary === "string" && m.summary.length <= MAX_SUMMARY)) return `${at}: summary 至多 ${MAX_SUMMARY} 字`;
     if (m.icon !== undefined && !(typeof m.icon === "string" && isIcon(m.icon))) return `${at}: icon 只能用图标目录 UI_ICONS 里的名字`;
     if (m.order !== undefined && !(Number.isInteger(m.order) && Math.abs(m.order as number) <= MAX_ORDER)) return `${at}: order 是 -${MAX_ORDER} 到 ${MAX_ORDER} 的整数`;
+    if (m.pin !== undefined && !(typeof m.pin === "boolean" && m.slot === "overview.card")) return `${at}: pin 是布尔, 只用于 overview.card`;
     const n = (per.get(m.slot) ?? 0) + 1;
     per.set(m.slot, n);
     if (n > SLOTS[m.slot].limit) return `${at}: 插槽 ${m.slot} 每个插件最多挂 ${SLOTS[m.slot].limit} 个`;

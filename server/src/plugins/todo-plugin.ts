@@ -1,4 +1,4 @@
-import { TODO_BOARD_VIEW, TODO_EXT_VIEW, TODO_FLOW_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
+import { TODO_BOARD_VIEW, TODO_CHIPS_VIEW, TODO_EXT_VIEW, TODO_FLOW_VIEW, TODO_FOCUS_VIEW, TODO_LIST_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import manifest from "../../../plugins/hengxin666.todo/plugin.json";
@@ -14,6 +14,7 @@ import { actExt, renderExt } from "./todo-ext-view";
 import { actShared, renderShared } from "./todo-shared-view";
 import { actBoard, renderBoard } from "./todo-board-view";
 import { actItem, itemAt, renderItem } from "./todo-item-view";
+import { actList, groupOf, renderChips, renderFocus, renderList } from "./todo-list-view";
 import { TODO_ACTIONS } from "./todo-actions";
 import { TODO_BOARD_ASPECTS } from "./todo-board-follow";
 import type { TodoSvc } from "./todo-svc";
@@ -76,6 +77,10 @@ export const todoPlugin = defineServerPlugin({
       render: (svc, uid, ctx, at) => (itemAt(at) ? renderItem(svc, uid, ctx, itemAt(at)!) : renderBoard(svc, uid, ctx, at)),
       act: (svc, uid, call, args, ctx, at) => (itemAt(at) ? actItem(svc, uid, call, args, ctx, itemAt(at)!) : actBoard(svc, uid, call, args, ctx, at)),
     },
+    // 精简列表 (space.panel, 存量的 todo 组件), 重点待办 (overview.card), 消息下挂的待办 (chat.message, ctx.path = chat/<群>), #1311: 两端不再手写
+    [TODO_LIST_VIEW]: { render: (svc, uid, ctx) => renderList(svc, uid, undefined, groupOf(ctx)), act: (svc, uid, call, args, ctx) => actList(svc, uid, call, args, ctx, () => renderList(svc, uid, undefined, groupOf(ctx))) },
+    [TODO_FOCUS_VIEW]: { render: (svc, uid) => renderFocus(svc, uid), act: (svc, uid, call, args, ctx) => actList(svc, uid, call, args, ctx, () => renderFocus(svc, uid)) },
+    [TODO_CHIPS_VIEW]: { render: (svc, uid, _ctx, at) => renderChips(svc, uid, at), act: (svc, uid, call, args, ctx, at) => actList(svc, uid, call, args, ctx, () => renderChips(svc, uid, at)) },
   },
   // 通用动作 (#1170): 列, 加, 改待办; Agent 经 hxaioa plugin, 外部接入经 MCP
   actions: TODO_ACTIONS,

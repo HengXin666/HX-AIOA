@@ -287,7 +287,7 @@
 
 ### 能力表 `protocol/src/v1/client-caps.ts`
 
-每个端从哪个构建号起支持: 插件工作台, 每种组件类型, 客户端渲染的扩展点 (`commands`, `widgets`, `settings`, `core.theme.base`, `core.chat.renderer`), 客户端权限 (`ui.webview`; Web 上是沙箱 iframe), 以及客户端手写了界面的插件 (`native`, 如安卓的 GitHub 接入页)。`collections`, `push.route`, `message.beforeSend`, `core.push.transport` 与其它权限在服务端执行, 与端无关。现状: 安卓工作台全部组件自 17 起, `todo` 自 85, 主题插件自 125, GitHub 接入手写页自 121, `ui.webview` 插槽未做; Web (React 版) 插件工作台自 163, `todo` 自 164, `commands` `settings` `core.theme.base` `core.chat.renderer` 自 185 (#176), 安卓的 `commands` `settings` `core.chat.renderer` 自 167 (#176); 带 `panel` 的 `widgets` 落成插件空间, 按工作台与组件类型算, 不带 panel 的手写卡片按扩展点算。以 `client-caps.ts` 为准。客户端新增或接上一种能力时同一 PR 改能力表 (安卓附画廊截图, Web 附截图测试), `known` 跟着最新发布的构建号。
+每个端从哪个构建号起支持: 插件工作台, 每种组件类型, 客户端渲染的扩展点 (`commands`, `widgets`, `settings`, `core.theme.base`, `core.chat.renderer`), 客户端权限 (`ui.webview`; Web 上是沙箱 iframe), 以及客户端手写了界面的插件 (`native`, 如安卓的 GitHub 接入页)。`collections`, `push.route`, `message.beforeSend`, `core.push.transport` 与其它权限在服务端执行, 与端无关。现状: 安卓工作台全部组件自 17 起 (`todo` 组件已退役, 存量由待办插件的精简列表界面经 `legacy` 接管, #1311), 主题插件自 125, GitHub 接入手写页自 121, `ui.webview` 插槽未做; Web (React 版) 插件工作台自 163, `commands` `settings` `core.theme.base` `core.chat.renderer` 自 185 (#176), 安卓的 `commands` `settings` `core.chat.renderer` 自 167 (#176); 带 `panel` 的 `widgets` 落成插件空间, 按工作台与组件类型算, 不带 panel 的手写卡片按扩展点算。以 `client-caps.ts` 为准。客户端新增或接上一种能力时同一 PR 改能力表 (安卓附画廊截图, Web 附截图测试), `known` 跟着最新发布的构建号。
 
 ### 握手与接口
 

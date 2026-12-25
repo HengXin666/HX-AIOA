@@ -4,6 +4,7 @@ import { isExtPoint } from "./plugin-v2";
 import type { PluginManifest } from "./plugin";
 import { satisfies } from "./semver";
 import type { Space } from "./space";
+import { isSlotId, slotDef } from "./ui-slots";
 
 // 插件按端兼容 (#156): 清单字段校验, 端级别, 界面需求与能力表比对, 按端裁剪工作台
 export const CLIENT_LEVELS = ["ok", "update", "unsupported"] as const;
@@ -91,7 +92,8 @@ export function uiNeeds(m: Pick<PluginManifest, "space" | "contributes" | "permi
       for (const t of new Set(panels.flatMap((x) => x.items.map((it) => it.type)))) if (!out.some((n) => n.kind === "item" && n.name === t)) out.push({ kind: "item", name: t });
     }
     // 插槽挂载 (#214): 每个用到的插槽各算一项, 按能力表的 slots 判断; 挂 host 的跳过: 宿主原生页旧端本来写死着, 不算界面需求 (#1359)
-    if (p === "mounts") for (const s of new Set(shown.filter((c) => c.host === undefined).map((c) => String(c.slot)))) out.push({ kind: "slot", name: s });
+    // 附加位置 (SlotDef.extra, #1311) 也跳过: 旧端不画只少一块附注, 插件照常可用
+    if (p === "mounts") for (const s of new Set(shown.filter((c) => c.host === undefined && !(isSlotId(c.slot) && slotDef(c.slot).extra)).map((c) => String(c.slot)))) out.push({ kind: "slot", name: s });
     if (isExtPoint(p) && CLIENT_POINTS.includes(p) && shown.some((c) => !(p === "widgets" && c.panel))) out.push({ kind: "point", name: p });
   }
   for (const p of m.permissions ?? []) if (CLIENT_PERMS.includes(p)) out.push({ kind: "perm", name: p });

@@ -23,7 +23,7 @@ function setup() {
   return { svc, ctx, put };
 }
 
-const tabs = (v: PluginView) => (v.nodes[0] as Extract<ViewNode, { t: "tabs" }>).items;
+const tabs = (v: PluginView) => v.nodes.find((n): n is Extract<ViewNode, { t: "tabs" }> => n.t === "tabs")!.items;
 const flows = (nodes: ViewNode[]): ViewFlowNode[] => nodes.flatMap((n) => (n.t === "flow" ? [n] : n.t === "section" ? flows(n.nodes) : []));
 const nextTitles = (v: PluginView) => flows(tabs(v)[0]!.nodes).flatMap((f) => f.items.map((i) => i.title));
 const key = (id: string) => `${CH}:${id}`;
@@ -93,5 +93,5 @@ test("#1160 手机页对齐 NextTodo: 优先级圈色, 每页底部一个快速�
   const rings = Object.fromEntries(flows(tabs(v)[0]!.nodes).flatMap((f) => f.items.map((i) => [i.title, i.ring])));
   assert.deepEqual(rings, { 急事: "danger", 普通: "warning", 以后: undefined });
   assert.ok(flows(tabs(v)[0]!.nodes).every((f) => f.open?.call === "open"));
-  assert.match(actFlow(svc, OWNER, "open", { id: key("a") }, ctx).toast ?? "", /急事/);
+  assert.ok(actFlow(svc, OWNER, "open", { id: key("a") }, ctx).go?.endsWith(`/todo/${encodeURIComponent(CH)}/a`), "点行回待办详情的站内地址 (#1311)");
 });

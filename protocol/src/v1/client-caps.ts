@@ -57,7 +57,7 @@ const SPACE_SINCE = 17;
 const WEB_EXT_SINCE = 185;
 const ANDROID_EXT_SINCE = 167;
 export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
-  // 安卓: 工作台全部组件 android-17 (#16), todo 组件 android-85, 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
+  // 安卓: 工作台全部组件 android-17 (#16), todo 组件已退役由待办插件的精简列表接管 (#1311), 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
   // GitHub 接入原来的手写卡片与页面 (android-121 起) 已退役, 改走 views + 插槽 (#1361); ui.webview 插槽还没做
   android: {
     known: 1150,
@@ -74,7 +74,6 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
       button: SPACE_SINCE,
       chat: SPACE_SINCE,
       approval: SPACE_SINCE,
-      todo: 85,
       // 云 Agent 网关整页 (#187), 手写界面
       cloud_agent: 171,
       // 插件界面 (#209): 服务端给的声明式界面, 通用渲染
@@ -88,12 +87,12 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
     native: {},
     // 插槽发布后在这里登记构建号, 没发布前不写
     // #214: 插件页面, 总览卡片, 插件详情状态段自 android-201 起 (主机详情页还没有, 不登记); 仓库详情 repo.detail 自 android-1116 起 (#1291), 资源页详情 res.detail 自 android-1138 起 (#1196 足迹);
-    // 资源子项 res.nav, 插件空间整页 space.page, 页头动作 space.action 自 android-1150 起 (#1359, 本 PR 合入后的构建)
-    slots: { "space.panel": 186, "app.page": 201, "overview.card": 201, "plugin.detail": 201, "repo.detail": 1116, "res.detail": 1138, "res.nav": 1150, "space.page": 1150, "space.action": 1150 },
+    // 资源子项 res.nav, 插件空间整页 space.page, 页头动作 space.action 自 android-1150 起 (#1359, 本 PR 合入后的构建); 群消息下方 chat.message 自 android-1170 起 (#1311, 写本 PR 时已发布到 android-1169, 取下一个运行号; 之间别的运行没有它也无妨: 旧端不取这个插槽)
+    slots: { "space.panel": 186, "app.page": 201, "overview.card": 201, "plugin.detail": 201, "repo.detail": 1116, "res.detail": 1138, "res.nav": 1150, "space.page": 1150, "space.action": 1150, "chat.message": 1170 },
   },
-  // Web (React 版): 插件工作台页 web-163 (#167), todo 组件 (整页看板 / 精简列表) web-164 (#170);
+  // Web (React 版): 插件工作台页 web-163 (#167), todo 组件已退役由待办插件的精简列表接管 (#1311);
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
-  // 插槽 (#214) 自 web-258 起, 主机详情 host.detail 自 web-336 起 (#416), 资源页详情 res.detail 自 web-682 起 (#1196 足迹, 同下), 仓库详情 repo.detail 自 web-662 起 (#1291, 本 PR 合入后的部署构建; github 清单 engines.web 跟着升到 662, Web 与服务端同一次部署, 旧标签页刷新即新版); 资源子项 res.nav, 插件空间整页 space.page, 页头动作 space.action 自 web-700 起 (#1359, 本 PR 合入后的部署构建); 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理的手写分组 (web-115 起, #155) 已退役, 改走 views + app.page (#216)
-  web: { known: 700, space: 163, items: { todo: 164, cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258, "host.detail": 336, "repo.detail": 662, "res.detail": 682, "res.nav": 700, "space.page": 700, "space.action": 700 } },
+  // 插槽 (#214) 自 web-258 起, 主机详情 host.detail 自 web-336 起 (#416), 资源页详情 res.detail 自 web-682 起 (#1196 足迹, 同下), 仓库详情 repo.detail 自 web-662 起 (#1291, 本 PR 合入后的部署构建; github 清单 engines.web 跟着升到 662, Web 与服务端同一次部署, 旧标签页刷新即新版); 资源子项 res.nav, 插件空间整页 space.page, 页头动作 space.action 自 web-700 起 (#1359, 本 PR 合入后的部署构建); 群消息下方 chat.message 自 web-722 起 (#1311, 写本 PR 时 main 部署到 web-721, 取下一个运行号); 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理的手写分组 (web-115 起, #155) 已退役, 改走 views + app.page (#216)
+  web: { known: 700, space: 163, items: { cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258, "host.detail": 336, "repo.detail": 662, "res.detail": 682, "res.nav": 700, "space.page": 700, "space.action": 700, "chat.message": 722 } },
 };

@@ -72,7 +72,10 @@ export function boardCountdown(due: number, now: number): [string, ViewTone | un
 }
 
 type Ctx = { idx: BoardIndex; flow: Map<string, TodoFlow>; now: number; left: number; cut: number };
-type LineOpt = { area?: boolean; repo?: boolean; lead?: boolean; doing?: boolean; depth?: number; above?: BoardRow };
+// group: 群名 (精简列表跨群时写在次行末尾, 同原来两端的 showGroup)
+type LineOpt = { area?: boolean; repo?: boolean; lead?: boolean; doing?: boolean; depth?: number; above?: BoardRow; group?: GroupName };
+/** 群 -> 群名; 认不出返回 undefined (不写)。 */
+export type GroupName = (grp: string) => string | undefined;
 
 /** 先后依赖按群各算一遍, 键换成 群:id。 */
 function flowOf(rows: readonly BoardRow[]): Map<string, TodoFlow> {
@@ -106,6 +109,8 @@ function metaOf(c: Ctx, r: BoardRow, o: LineOpt): [string, ViewTone | undefined]
   const [d, n] = c.idx.progress(r);
   if (n > 0) parts.push(`${d}/${n}`);
   if (o.area) parts.push(boardArea(t));
+  const g = o.group?.(r.grp);
+  if (g) parts.push(g);
   return [parts.join(" · "), tone];
 }
 
@@ -122,6 +127,12 @@ function itemOf(c: Ctx, r: BoardRow, o: LineOpt): ViewFlowItem {
 export function boardFlowItems(rows: readonly BoardRow[], pick: readonly BoardRow[], now: number): ViewFlowItem[] {
   const c: Ctx = { idx: new BoardIndex(rows), flow: flowOf(rows), now, left: MAX_FLOW, cut: 0 };
   return take(c, [...pick]).map((r) => itemOf(c, r, { area: true, lead: true }));
+}
+
+/** 平铺的父子树行 (#1311 精简列表, 消息下挂的待办): pick 里父子相连的挂在一起, 上级不在 pick 里时次行写上级; rows 是全部待办; group 给了次行写群名。 */
+export function boardTreeItems(rows: readonly BoardRow[], pick: readonly BoardRow[], now: number, group?: GroupName): ViewFlowItem[] {
+  const c: Ctx = { idx: new BoardIndex(rows), flow: flowOf(rows), now, left: MAX_FLOW, cut: 0 };
+  return itemsOf(c, boardForest(pick, c.idx), { area: true, lead: true, ...(group ? { group } : {}) });
 }
 
 /** 拿走至多 n 条的额度, 超出的记进 cut。 */

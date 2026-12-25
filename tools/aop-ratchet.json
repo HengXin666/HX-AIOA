@@ -656,7 +656,9 @@
     "server/src/plugins/todo-board-view.ts": "写死: 待办插件自己的 views (看板: 切看法, 筛选, 勾选, 移列, 清除), 视图状态存插件 DO, 写入走原有 syncTodos; 挂 app.page / space.panel, 可被别的插件 views 替换 (#1309)",
     "protocol/src/v1/todo-item-model.ts": "写死: 待办详情的位置, 截止写法与表单转写入的纯函数, 原来两端各写一份, 改语义走协议 (#1310)",
     "protocol/src/v1/todo-item-view.ts": "写死: 待办详情与编辑拼成插件界面的纯函数, 只出通用节点; 借看板的 app.page 挂载, 可被别的插件 views 替换 (#1310)",
-    "server/src/plugins/todo-item-view.ts": "写死: 待办插件自己的 views 动作 (改状态, 重点, 编辑保存, 加子项, 删除, 撤销上次完成), 共享按分区判权限, 写入走原有 syncTodos; 可被别的插件 views 替换 (#1310)"
+    "server/src/plugins/todo-item-view.ts": "写死: 待办插件自己的 views 动作 (改状态, 重点, 编辑保存, 加子项, 删除, 撤销上次完成), 共享按分区判权限, 写入走原有 syncTodos; 可被别的插件 views 替换 (#1310)",
+    "protocol/src/v1/todo-list-view.ts": "写死: 待办精简列表, 重点卡与消息下挂的待办拼成插件界面的纯函数, 原来两端各写一份, 只出通用节点; 挂 space.panel / overview.card / chat.message, 可被别的插件 views 替换 (#1311)",
+    "server/src/plugins/todo-list-view.ts": "写死: 待办插件自己的 views 动作 (勾选完成 / 重新打开, 点行回详情地址), 写入走原有 syncTodos; 可被别的插件 views 替换 (#1311)"
   },
   "raise": {
     "路由常量": {

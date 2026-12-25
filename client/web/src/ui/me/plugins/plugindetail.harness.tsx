@@ -9,7 +9,7 @@ import { Detail } from "./Detail";
 const q = new URLSearchParams(location.search);
 const state = q.get("state") ?? "installed";
 const DAY = 86_400_000;
-const ID = "hengxin666.todo";
+const ID = "alice.todo";
 const README = `## 待办
 
 群里的 Agent 帮你记待办, 到点提醒, 在 App 里勾选完成。

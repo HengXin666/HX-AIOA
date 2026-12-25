@@ -26,7 +26,6 @@ export const CATEGORY_OF: Record<ItemType, ItemCategory> = {
   approval: "interaction",
   button: "action",
   report: "reading",
-  todo: "list",
   cloud_agent: "interaction",
   plugin_view: "interaction",
 };

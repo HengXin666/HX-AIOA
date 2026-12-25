@@ -1,4 +1,4 @@
-import { MAX_VIEW_LIST, MAX_VIEW_TABS, TODO_AREA_NONE, TODO_PLUGIN, flowCycle, pluginChannel, todoAreaOf, todoEnded, todoFlow, type PluginView, type TodoFlow, type TodoItem, type ViewFlowItem, type ViewFlowState, type ViewNode, type ViewReply, type ViewTone } from "@hx-aioa/protocol";
+import { MAX_VIEW_LIST, MAX_VIEW_TABS, TODO_AREA_NONE, TODO_PLUGIN, flowCycle, newItemId, todoHomeGroup, todoItemHref, todoPageHref, pluginChannel, todoAreaOf, todoEnded, todoFlow, type PluginView, type TodoFlow, type TodoItem, type ViewFlowItem, type ViewFlowState, type ViewNode, type ViewReply, type ViewTone } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import { syncTodos } from "./api-todos";
@@ -9,7 +9,7 @@ import type { TodoSvc } from "./todo-svc";
 
 // 点子待办的依赖流界面 (#1104), 照 NextTodo: "接下来" 只列现在能做的, 每个分区一页 列表 (左侧轨道) | 关系图;
 // 完成, 连线, 删线都回到 act, 回包带新界面, 解锁的后续当场出现。数据就是待办的 after, 不另存。
-export const CALL = { done: "done", link: "link", unlink: "unlink", add: "add", open: "open" } as const;
+export const CALL = { done: "done", link: "link", unlink: "unlink", add: "add", open: "open", fresh: "new" } as const;
 const NEXT_TAB = "next";
 const DONE_PEEK = 20;
 const ADD_FORM = "add";
@@ -118,7 +118,9 @@ export function renderFlow(svc: TodoSvc, uid: string, now = Date.now()): PluginV
   for (const r of rows) if (!todoEnded(r.t.state)) count.set(r.area, (count.get(r.area) ?? 0) + 1);
   const areas = [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, MAX_VIEW_TABS - 1);
   const tabs = [ui.tab(NEXT_TAB, "全部", nextTab(rows, by, now)), ...areas.map(([a, n], i) => ui.tab(`area${i}`, a, areaTab(a, rows, by, now), String(n)))];
-  return ui.view([ui.tabs(tabs)], { refresh: { data: true } });
+  // 顶上 新建 (完整编辑) 与 看板 (#1311, 原来两端宿主手写这一行): 新建回一个详情页地址, 看板是站内链接
+  const head: ViewNode[] = [ui.actions([ui.action(CALL.fresh, "新建", { icon: "plus" })]), { t: "link", label: "打开看板", url: todoPageHref() }];
+  return ui.view([...head, ui.tabs(tabs)], { refresh: { data: true } });
 }
 
 const bad = (msg: string) => new ApiFail(400, CODE_BAD_REQUEST, msg);
@@ -171,7 +173,9 @@ export function actFlow(svc: TodoSvc, uid: string, call: string, args: ViewArgs,
     toast = `已添加${quote(title)}`;
   } else if (call === CALL.open) {
     const r = need("id");
-    return { toast: `${quote(r.t.title)}: 在看板里打开可以改优先级, 分区与截止` };
+    return { go: todoItemHref({ channel: r.grp, id: r.t.id }) };
+  } else if (call === CALL.fresh) {
+    return { go: todoItemHref({ channel: todoHomeGroup(rows), id: newItemId(now), fresh: true }) };
   } else throw bad(`不认识的动作: ${call}`);
   return { view: renderFlow(svc, uid, now), toast };
 }

@@ -34,8 +34,8 @@ import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { BridgeReplies, goToMsg, RootReplies, useBridge } from "./chat/BridgeConv";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
-import { useTodoDetail, useTodosIf } from "./todo/actions";
-import { TodoChips, todosBySrc } from "./todo/TodoChips";
+import { useTodosIf } from "./todo/actions";
+import { MessageSlot, MessageSlots } from "./pview/MessageSlot";
 import { ChatAgentRail, ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
 import { dropSpot, holdSpot, leaveStream, peekSpot } from "./chat-view/ChatScroll";
 import { readersLine, typingLine, workRail } from "./chat/bot-presence";
@@ -185,14 +185,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
   const owner = me?.role === "owner";
   const role = meta?.role;
-  // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
+  // 待办 (点子待办插件): 顶栏进本群看板; 消息下挂的待办由插件经插槽 chat.message 给 (#1311); 按账号独享 (#200), 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
-  const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
   // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复收成框, 框锚在首条的位置; 非桥接 (CLI 直发) 不进框 (#1059)
   const bridge = useBridge(thread?.items, me?.id, bots);
   const bySeq = useMemo(() => new Map((thread?.items ?? []).map((m) => [m.seq, m])), [thread?.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
-  const [openTodo, , todoDetail] = useTodoDetail();
   // 本群的 Agent 任务 (#416 P0-5, 对照安卓 ChatWorkRail / TaskApproval): 页头工作轨, 输入框上方等你确认的卡
   const snap = useFeed();
   const [answer, answerDialog] = useAnswer();
@@ -390,6 +388,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         }
       >
           {thread && (
+            <MessageSlots channel={channel}>
             <div className="contents" data-point={TOPIC_POINT.stream}>
               {rows.map(({ m, folded }, i) => {
                 // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
@@ -397,7 +396,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 const prev = rows[i - 1]?.m;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
-                const made = bySrc.get(m.seq);
                 const box = bridge.threads.get(m.seq);
                 const replied = bridge.roots.get(m.seq);
                 return (
@@ -405,12 +403,13 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                     {m.seq === jump.line && <UnreadLine />}
                     {pick && m.seq === pick.anchor && <AnchorLine cands={cands} anchor={pick.anchor} onMove={(a) => setTray((t) => (t?.pick ? { ...t, pick: { ...t.pick, anchor: a } } : t))} />}
                     {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
-                    {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mineOf(m)} open={openTodo} />}
+                    {!m.deleted && <MessageSlot seq={m.seq} mine={mineOf(m)} />}
                     {replied && <RootReplies list={replied} nameOf={(id) => bots?.find((b) => b.id === id)?.name ?? id} />}
                   </Fragment>
                 );
               })}
             </div>
+            </MessageSlots>
           )}
           {pending.map((p) => (
             <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
@@ -440,7 +439,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         />
       )}
       {talkDialog}
-      {todoDetail}
       {answerDialog}
       {connect && who && <AgentConnect channel={channel} onClose={() => setConnect(false)} canPoll={who.accountOwner} />}
       {putting && <PutInto channel={channel} m={putting} onClose={() => setPutting(null)} />}

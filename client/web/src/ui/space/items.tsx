@@ -11,10 +11,6 @@ import { lazy, Suspense, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import { link } from "../../app/router";
 import { pressButton } from "../../core/spaces";
-import { TODO_PLUGIN } from "@hx-aioa/protocol";
-import { TodoCompact } from "../todo/TodoCompact";
-import { TodoFlowHost } from "../todo/TodoFlowHost";
-import { TODO_BOARD } from "./TodoSpace";
 import { ChatItem, TaskItems } from "./tasks";
 import { KitLoading, TONE, KitConfirm } from "../kit";
 
@@ -22,8 +18,6 @@ const PluginView = lazy(() => import("../pview/PluginView").then((m) => ({ defau
 
 // 工作台组件 (#167): 与安卓 SpaceItems.kt 同一张表; 交互类 (任务卡, 确认, 对话) 见 tasks.tsx, 直接在空间里操作
 export const ANY = "*";
-// 自带页头的插件界面: 宿主替它画标题与按钮, 面板不再套卡片 (#1160 点子待办)
-export const OWN_HEAD: ReadonlySet<string> = new Set([TODO_PLUGIN]);
 const LIST_LIMIT = 6;
 const PERCENT_MAX = 100;
 const KEY_WARN = "warn";
@@ -115,27 +109,18 @@ function Body({
       return <Report item={item} src={src} />;
     case "button":
       return <Press space={space} item={item} />;
-    case "todo":
-      return (
-        <TodoCompact
-          limit={Number(item.props?.limit) || undefined}
-          board={link("plugins", space.id, TODO_BOARD)}
-        />
-      );
     case "task_card":
       return <TaskItems item={item} waitingOnly={false} />;
     case "approval":
       return <TaskItems item={item} waitingOnly />;
     case "chat":
       return <ChatItem item={item} />;
-    case "plugin_view": {
-      const pv = (
+    case "plugin_view":
+      return (
         <Suspense fallback={<KitLoading rows={1} />}>
           <PluginView plugin={str(item, "plugin")} view={str(item, "view")} />
         </Suspense>
       );
-      return str(item, "plugin") === TODO_PLUGIN ? <TodoFlowHost board={link("plugins", space.id, TODO_BOARD)}>{pv}</TodoFlowHost> : pv;
-    }
     case "cloud_agent":
       return <Goto to={link("plugins", space.id)} label="打开云 Agent" />;
     default:

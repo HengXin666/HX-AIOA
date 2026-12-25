@@ -96,7 +96,8 @@ export type ViewRow = {
 export type ViewTreeNode = { id: string; title: string; summary?: ViewCell[]; badges?: ViewBadge[]; open?: boolean; children?: ViewTreeNode[]; rows?: ViewRow[] };
 export type ViewNode =
   // fold: 默认收起, 只露标题与 summary 一行 (次要信息, 如账号详情), 点标题展开; 不认识它的老客户端照常全部展开
-  | { t: "section"; title?: string; summary?: string; fold?: boolean; nodes: ViewNode[] }
+  // anchor (1.12, #1311): 锚点, 宿主按它把这一段放到对应位置 (chat.message 插槽: 消息 seq); 别的位置不看它
+  | { t: "section"; title?: string; summary?: string; fold?: boolean; anchor?: string; nodes: ViewNode[] }
   | { t: "text"; text: string; tone?: ViewTone; size?: ViewTextSize }
   | { t: "stats"; items: ViewCell[] }
   | { t: "kv"; items: ViewCell[] }
@@ -209,7 +210,9 @@ export type ViewKpi = ViewCell & { delta?: ViewBadge; spark?: number[] };
 export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[]; fetch?: ViewFetch[] };
 /** 动作的回包: 新界面 (不给就由宿主重取当前界面) 与一句提示。 */
 // copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
-export type ViewReply = { view?: PluginView; toast?: string; copy?: string };
+// go (#1311): 动作做完要去的地方 (站内地址 #/ 或 https), 两端照点链接那样跳 (如依赖流点行打开待办详情)
+export type ViewReply = { view?: PluginView; toast?: string; copy?: string; go?: string };
+export const MAX_VIEW_ANCHOR = 64;
 export type ViewActBody = { call: string; args?: Record<string, ViewScalar>; form?: Record<string, ViewScalar> };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -360,6 +363,7 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
     case "section":
       if (!text(n.title, true) || !text(n.summary, true) || !(n.fold === undefined || typeof n.fold === "boolean")) fail(c, at, "title / summary 太长, fold 只能是布尔");
       if (n.fold && !n.title) fail(c, at, "fold 的 section 要有 title (收起时点它展开)");
+      if (!(n.anchor === undefined || (typeof n.anchor === "string" && n.anchor.length > 0 && n.anchor.length <= MAX_VIEW_ANCHOR))) fail(c, at, `anchor 是 1 到 ${MAX_VIEW_ANCHOR} 字`);
       return nodes(c, `${at}.nodes`, n.nodes, depth + 1);
     case "text":
       if (!text(n.text) || !tone(n.tone) || !(n.size === undefined || has(VIEW_TEXT_SIZES, n.size))) fail(c, at, "text 要有 text, tone / size 要对");

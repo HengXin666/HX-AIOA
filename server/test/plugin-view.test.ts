@@ -74,7 +74,7 @@ test("清单: views 只给服务端插件, 面板里的 plugin_view 只能指向
   assert.match(String(parseManifest({ ...base, contributes: { views: [{ id: VIEW }] } })), /服务端/);
   assert.equal(typeof parseManifest({ ...base, server: true, contributes: { views: [{ id: VIEW }], widgets: [{ id: `${ID}.w`, panel: panel(VIEW) }] } }), "object");
   assert.match(String(parseManifest({ ...base, server: true, contributes: { views: [{ id: VIEW }], widgets: [{ id: `${ID}.w`, panel: panel("x.y") }] } })), /props.view/);
-  assert.match(String(parseManifest({ ...base, server: true, contributes: { views: [{ id: VIEW, legacy: "todo" }] } })), /legacy/);
+  assert.match(String(parseManifest({ ...base, server: true, contributes: { views: [{ id: VIEW, legacy: "list" }] } })), /legacy/);
 });
 
 test("取界面: 启用了的账号拿到插件按自己账号画的界面; 没启用或没声明的 404", async () => {

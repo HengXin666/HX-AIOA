@@ -54,7 +54,7 @@ export const ITEM_TYPES = [
   "button",
   "chat",
   "approval",
-  "todo",
+  // todo 已退役 (#1311): 存量工作台里的 todo 组件由待办插件的精简列表界面接管 (views.legacy), 两端不再手写
   // 云 Agent 网关的整页界面 (#176 后续): 客户端手写, 额度, 分组, Agent, 会话, 发消息
   "cloud_agent",
   // 插件界面 (#209): props.view 指向插件 contributes.views 的一项, 界面由插件服务端代码给, 两端通用渲染

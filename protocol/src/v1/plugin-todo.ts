@@ -21,6 +21,11 @@ export const TODO_BOARD_VIEW = "hengxin666.todo.board";
 // 整页看板挂 app.page (总览, 群里的待办页, ctx.path 写 chat/<群>), 空间整页挂 space.panel
 export const TODO_BOARD_PAGE = "hengxin666.todo.board";
 export const TODO_BOARD_PANEL = "hengxin666.todo.board.panel";
+// 精简列表 (#1311): 插件空间面板 space.panel, 存量工作台里的旧 todo 组件也按它显示 (legacy); 重点待办挂总览卡片; 消息下挂的待办挂 chat.message
+export const TODO_LIST_VIEW = "hengxin666.todo.list";
+export const TODO_FOCUS_VIEW = "hengxin666.todo.focus";
+export const TODO_CHIPS_VIEW = "hengxin666.todo.chips";
+export const TODO_ITEM_LEGACY = "todo";
 export const todoBoardPath = (channel?: string): string => (channel ? `chat/${channel}` : "");
 export const MAX_TODO_TITLE = 200;
 export const MAX_TODO_LEAD = 40;
@@ -56,12 +61,18 @@ export const TODO_VIEWS = [
   { id: TODO_EXT_VIEW, title: "外部接入" },
   { id: TODO_SHARED_VIEW, title: "共享给我的" },
   { id: TODO_BOARD_VIEW, title: "待办看板" },
+  { id: TODO_LIST_VIEW, title: "待办", legacy: TODO_ITEM_LEGACY },
+  { id: TODO_FOCUS_VIEW, title: "重点待办" },
+  { id: TODO_CHIPS_VIEW, title: "消息生出的待办" },
 ];
 export const TODO_MOUNTS: MountDecl[] = [
   { id: "hengxin666.todo.ext", slot: "plugin.detail", view: TODO_EXT_VIEW, title: "外部接入", icon: "key-round", summary: "让 Hark, Claude, Cursor 等直接读写待办的密钥" },
   { id: "hengxin666.todo.shared", slot: "space.panel", view: TODO_SHARED_VIEW, title: "共享给我的", icon: "users", summary: "别人共享给你的待办分区" },
   { id: TODO_BOARD_PAGE, slot: "app.page", view: TODO_BOARD_VIEW, title: "待办看板", icon: "list-checks", summary: "按看法, 筛选与来源看全部待办" },
   { id: TODO_BOARD_PANEL, slot: "space.panel", view: TODO_BOARD_VIEW, title: "待办看板", icon: "list-checks", summary: "待办空间的整页看板" },
+  { id: TODO_LIST_VIEW, slot: "space.panel", view: TODO_LIST_VIEW, title: "待办", icon: "list-checks", summary: "没完成的待办, 截止近的在前" },
+  { id: TODO_FOCUS_VIEW, slot: "overview.card", view: TODO_FOCUS_VIEW, title: "重点待办", icon: "star", summary: "星标, 急, 24 小时内到期与已逾期", pin: true },
+  { id: TODO_CHIPS_VIEW, slot: "chat.message", view: TODO_CHIPS_VIEW, title: "消息生出的待办", icon: "list-checks", summary: "挂在生出它的那条消息下面" },
 ];
 // 清单 v2 的数据声明; 迁移旧快照时补上, 与 plugins/hengxin666.todo/plugin.json 一致 (单测校验)
 export const TODO_V2: PluginExtras = {
