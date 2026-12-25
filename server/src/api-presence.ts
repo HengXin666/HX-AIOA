@@ -1,8 +1,8 @@
-import { LEGACY_CHAT_MSG, PROTOCOL_VERSION, compatOf, deprecatedCompat, type Compat, AGENT_ACTIVE_FLUSH_MS, AGENT_ACTIVE_STEP_MS, PATH_AGENT_ME, PATH_LEGACY_USE, PATH_CHAT_TYPING, USER_SOURCE_PREFIX, globMatch, type ChatAgentMe, type KeyInfo } from "@hx-aioa/protocol";
+import { LEGACY_CHAT_MSG, PROTOCOL_VERSION, compatOf, deprecatedCompat, type Compat, AGENT_ACTIVE_STEP_MS, PATH_AGENT_ME, PATH_LEGACY_USE, PATH_CHAT_TYPING, USER_SOURCE_PREFIX, globMatch, type ChatAgentMe, type KeyInfo } from "@hx-aioa/protocol";
 import { canRead } from "./api-chats";
 import { compatFor } from "./compat";
 import { pushActive } from "./chat-sync";
-import { CODE_FORBIDDEN, ERR_FORBIDDEN, GET, HISTORY_MAX_LIMIT, OWNER_NAME, POST } from "./constants";
+import { AGENT_ACTIVE_PERSIST_MS, CODE_FORBIDDEN, ERR_FORBIDDEN, GET, HISTORY_MAX_LIMIT, OWNER_NAME, POST } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { fail, json } from "./http";
 import { ownerSeesRoom } from "./perm";
@@ -27,7 +27,7 @@ function saveActive(core: Core, keyId: string, at: number): void {
 
 /**
  * Agent 有动作 (拉消息, 发消息, 拉指令, 长连): 活跃时间记在内存, 每 2 分钟最多推一帧 agent_active 给主人;
- * 库里的值比现在早 30 分钟以上才落一次库 (#129), 不再整份重写群资料也不让各端重拉。
+ * 库里的值比现在早 6 小时以上才落一次库 (#129 #1400), 不再整份重写群资料也不让各端重拉; 视图合进内存值。
  */
 export function touchAgent(core: Core, keyId: string, now = Date.now()): void {
   const hit = core.chats.byKey(keyId);
@@ -37,14 +37,17 @@ export function touchAgent(core: Core, keyId: string, now = Date.now()): void {
   if (now - Math.max(saved, core.chats.active.get(keyId) ?? 0) < AGENT_ACTIVE_STEP_MS) return;
   core.chats.active.set(keyId, now);
   pushActive(core, hit.meta.channel, keyId, now);
-  if (now - saved >= AGENT_ACTIVE_FLUSH_MS) saveActive(core, keyId, now);
+  if (now - saved >= AGENT_ACTIVE_PERSIST_MS) saveActive(core, keyId, now);
 }
 
-/** 每 30 分钟的 cron: 把内存里较新的活跃时间落库, 返回写了几个。 */
+/** 每 30 分钟的 cron: 库里的活跃时间旧于 6 小时 (或新密钥还没落过) 才把内存值落库 (#1400), 返回写了几个。 */
 export function flushActive(core: Core): number {
   let n = 0;
   for (const [keyId, at] of core.chats.active) {
-    if (at <= (core.chats.byKey(keyId)?.agent.active ?? at)) continue;
+    const a = core.chats.byKey(keyId)?.agent;
+    if (!a || at <= (a.active ?? 0)) continue;
+    const saved = (a.active ?? 0) > (a.rotated ?? 0) ? a.active! : 0;
+    if (at - saved < AGENT_ACTIVE_PERSIST_MS) continue;
     saveActive(core, keyId, at);
     n += 1;
   }
