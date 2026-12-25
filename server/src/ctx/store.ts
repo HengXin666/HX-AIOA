@@ -69,17 +69,17 @@ export class CtxStore {
   }
 
   bridge(b: Bridge): void {
-    this.lb?.stale(b.gid), this.bm.reset(b);
+    this.bm.reset(b);
     this.wrote(this.sql.exec<Bridge>(
       "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = '' RETURNING *",
       b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done,
     ));
   }
 
-  // 写过转发行, 落库后的整行交给内存表; opens 读内存里开着的 (#21337), 按 at, seq 排, 盖上瞬时字段
+  // 写过转发行, 落库后的整行交给内存表 (开着的 #21337, 各令牌最近一回合 #1535); opens 读内存里开着的, 按 at, seq 排, 盖上瞬时字段
   private wrote(cur: SqlStorageCursor<Bridge>): void {
     const rows = cur.toArray();
-    this.bo.put(rows);
+    this.bo.put(rows), this.lb?.put(rows);
     if (this.onTasks) for (const gid of new Set(rows.map((r) => r.gid))) this.onTasks(gid);
   }
   private opens(gid?: string): Bridge[] { return this.bm.all(this.bo.opens().filter((r) => gid === undefined || r.gid === gid)); }
@@ -162,7 +162,7 @@ export class CtxStore {
   }
 
   /** 记下这一次转发的上游动态 (#712): 只在内存 (#1350), 读转发行时盖上。 */
-  bridgeDoing(b: Bridge, live: string): void { this.lb?.stale(b.gid), this.bm.doing(b, live); }
+  bridgeDoing(b: Bridge, live: string): void { this.bm.doing(b, live); }
 
   bridgeByMid(gateway: string, mid: string): Bridge | null {
     return mid ? this.bm.over(this.bo.byMid(gateway, mid) ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ?", gateway, mid).toArray()[0] ?? null) : null;
@@ -175,26 +175,23 @@ export class CtxStore {
 
   /** 回复落定: 这一次与同一令牌在同一群在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
   bridgeDone(b: Bridge, state: BridgeState, reason: string, now = Date.now()): void {
-    this.lb?.stale(b.gid);
     this.wrote(this.sql.exec<Bridge>(`UPDATE ${GOPEN} SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ? RETURNING *`, state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at));
     if (state === "watching") this.bm.watched(b.gid, b.gateway, b.mid, now);
   }
 
   /** 网关说会话还在跑 (#790): 这一回合 (等回调的这行, 或已判出错的几行) 回到等回调, 截止从 now 再算 (协议 ctxBridgeTurnOpen 看 done)。 */
   bridgeAlive(b: Bridge, now = Date.now()): void {
-    this.lb?.stale(b.gid);
     this.wrote(this.sql.exec<Bridge>("UPDATE ctx_bridge SET state = 'forwarded', reason = '', done = ? WHERE gid = ? AND gateway = ? AND ((state = 'forwarded' AND mid = ?) OR (state = 'failed' AND turn = ?)) RETURNING *", now, b.gid, b.gateway, b.mid, b.turn || b.mid));
   }
 
   /** 盯梢 (#681) 发回一段新回复: 这一回合 (b 那次回调落定的几行) 的最近动静记到 done (内存, 最多 10 分钟落一次库, #1350); 更早还在盯的别的回合不动。 */
   bridgeSeen(b: Bridge, now = Date.now()): void {
-    this.lb?.stale(b.gid);
     if (this.bm.saw(b.gid, b.gateway, b.turn || b.mid, now)) this.wrote(this.sql.exec<Bridge>(`UPDATE ${GOPEN} SET done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ? RETURNING *`, now, b.gid, b.gateway, b.turn || b.mid));
   }
 
   /** 盯梢停了: 这一回合落定为 replied。 */
   bridgeEnd(b: Bridge, now = Date.now()): void {
-    this.lb?.stale(b.gid), this.bm.ended(b.gid, b.gateway, b.turn || b.mid);
+    this.bm.ended(b.gid, b.gateway, b.turn || b.mid);
     this.wrote(this.sql.exec<Bridge>(`UPDATE ${GOPEN} SET state = 'replied', done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ? RETURNING *`, now, b.gid, b.gateway, b.turn || b.mid));
   }
 
