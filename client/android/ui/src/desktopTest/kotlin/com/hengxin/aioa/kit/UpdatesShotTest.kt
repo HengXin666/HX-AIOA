@@ -37,16 +37,24 @@ private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
 private const val BUILD = "安卓 0.1.60"
 
-private fun item(area: String, text: String, kind: String, pr: Int, day: String, side: String? = null) =
-    JSONObject().put("area", area).put("text", text).put("kind", kind).put("pr", pr).put("merged", "${day}T20:00:00+08:00").apply { side?.let { put("side", it) } }
+private const val SHOT_IMG = "https://raw.githubusercontent.com/HengXin666/hxoa-assets/4b8e8bd5daaa61c3a5dae828457a78441a48a4ee/HengXin666/HX-AIOA/2026-12/505a4388-14-reactions-light.png"
+
+private fun item(area: String, text: String, kind: String, pr: Int, day: String, side: String? = null, topic: String? = null, img: String? = null) =
+    JSONObject().put("area", area).put("text", text).put("kind", kind).put("pr", pr).put("merged", "${day}T20:00:00+08:00").apply {
+        side?.let { put("side", it) }
+        topic?.let { put("topic", it) }
+        img?.let { put("img", it) }
+    }
 
 private fun sample(): String = JSONObject().put(
     "versions", listOf(
         "2026-12-24" to listOf(
             item("安卓", "更新动态能一路翻到最早的版本, 和 Web 同一份记录", "feat", 1151, "2026-12-24"),
-            item("群聊", "议题结束时议题里的 Agent 一起回到群里", "feat", 1149, "2026-12-24"),
+            item("群聊", "议题结束时议题里的 Agent 一起回到群里", "feat", 1149, "2026-12-24", topic = "议题"),
+            item("群聊", "长按消息贴表情, 气泡下显示表情和人数", "feat", 1019, "2026-12-24", topic = "表情", img = SHOT_IMG),
+            item("群聊", "表情取消后人数立即更新", "fix", 1027, "2026-12-24", topic = "表情"),
             item("外观", "只给 Web 的一条, 安卓不显示", "fix", 1148, "2026-12-24", "web"),
-            item("群聊", "回合卡不再重复", "fix", 1147, "2026-12-24", "android"),
+            item("群聊", "回合卡不再重复", "fix", 1147, "2026-12-24", "android", topic = "工作中与进度"),
         ),
         "2026-12-23" to listOf(item("总览", "Bot 工作面板直连 VPS 读总览", "feat", 1141, "2026-12-23"), item("插件", "插件页的机器顺序可以上下调", "perf", 1130, "2026-12-23")),
         "2026-12-20" to listOf(item("云 Agent", "网关自动换 IP", "feat", 867, "2026-12-20")),

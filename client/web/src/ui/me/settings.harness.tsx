@@ -59,10 +59,11 @@ async function boot(): Promise<void> {
   mockReleaseNotes(params.get("notes"));
 }
 
-// &notes=popup 打开时弹更新说明 (上次看到的是第 3 版, 弹新的两版, 侧栏 更新动态 标版本号), &notes=entry 只标侧栏, &notes=page 配 &hash=%23/updates 看更新页 (上次弹过的两版标 新) (#787)
+// &notes=popup 打开时弹更新说明 (上次看到的是第 3 版, 弹新的两版, 侧栏 更新动态 标版本号), &notes=entry 只标侧栏, &notes=page 配 &hash=%23/updates 看更新页 (上次弹过的两版标 新) (#787), &notes=file 读 public 下真的 release-notes.json (#1498)
 const NOTES_SEEN = "aioa.notes.seen";
+// &notes=file 不换假数据, 读 public/release-notes.json (放一份部署生成的, 看真数据的更新页, #1498)
 function mockReleaseNotes(mode: string | null): void {
-  if (!mode) return;
+  if (!mode || mode === "file") return;
   const data = mockNotes();
   primeNotes(data);
   const older = data.notes[2]?.at ?? 0;

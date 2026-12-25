@@ -9,6 +9,16 @@
 - 有没看过的版本时打开就弹 **更新了什么** (`KitOverlay`): 没看过的每个版本一块 (同更新页的块, 太久没开只弹最新 3 版), 底部 `查看全部更新` (进 `#/updates`) 与 `知道了`; 任何一种关法都算看过; 第一次用不弹; 之后只有用户看不到的改动 (没写更新说明或写 `无` 的 PR) 也不弹。
 - 设置 → 关于 只留版本号, 不放更新说明。
 
+## 分类细分, 排序, 亮点 (#1498)
+
+主人原话 (群议题 #20998): "新增, 优化这种都堆在一起... 分类先细分清楚, 按功能域再拆一层也行... 同一类里面按 #数字从小到大, 从上到下排; 部分比较惊艳的内容支持一键跳转, 或者直接放图, 图走 GitHub 图床, 悬浮可见...; 手机上点按也要能看到"; "图片别塞进服务端存储, 走图床, 懒加载, 满载情况下也别增加服务端消耗"。
+
+- 层次 (两端同一规则, 协议 `releaseGrouped` / 安卓 `releaseGrouped`): 版本 → 功能区 (`release-areas.json` 顺序) → 子类 (`release-topics.json` 顺序, 没子类的归 `综合` 在最后; 表里没列子类的功能区不画子类标题) → 种类 (新功能, 优化, 修复, 改进; 左边一列每种只写一次) → PR 号从小到大。同一版同 PR 同功能区同一句去重。
+- 子类: 部署脚本 `topic_of` 按 `protocol/src/v1/release-topics.json` 关键词 (同功能区内按顺序取第一个命中的, 大小写不敏感) 算好写进条目的 `topic`; 加子类或调关键词改这张表, 安卓 `RELEASE_TOPICS` 由 `ReleaseFileTest` 逐项核对。
+- 筛选: 更新页顶部 种类 / 只看亮点 / 功能区 三排 `KitChips` (各带条数, 条数按另外两项筛过之后算, 再点回到全部), Web 吸顶; 筛空时写 "这样筛没有更新"。
+- 亮点: `protocol/src/v1/release-highlights.json` (PR 号 → `img` GitHub 图床链接 / `href` 站内 `#/` 或 https 演示页, 可带 `match` 只给正文含它的那条) 由部署脚本写进条目。图只认 `raw.githubusercontent.com/HengXin666/hxoa-assets/` 与 `github.com/user-attachments/assets/` (协议 `releaseImgOk`, 脚本与安卓同规则)。Web: 淡底 + ✦, `图` 悬停约 300 毫秒出 `HoverCard` 预览 (打开时才挂 `img loading=lazy`), 点了 `KitImageViewer` 大图, `去看` 跳转; 安卓: 淡底 + ✦, 行下 `看图` (点了才由 App 直连取图, 全屏 `KitImageViewer`) 与 `打开` (只给 https 的跳转)。图从不经服务端, 也不多一次 Worker 请求。
+- 截图: Web `?mock=settings&notes=file&hash=%23/updates` 读 `client/web/public/release-notes.json` (放一份部署生成的), `&notes=page` 是假数据 (含一条亮点)。
+
 ## 用户看到什么 (安卓, #1150)
 
 主人原话: "安卓的更新日志能不能学学 web 的, 并且更新日志让我看到全量历史的啊"; 要求 "能一路翻到最早的版本, 数据跟 Web 同一份别另维护"。

@@ -1,0 +1,61 @@
+{
+  "说明": "更新动态的亮点 (#1498): 部署时 tools/release_notes.py 给这些 PR 的条目带上 img (GitHub 图床链接, 只放 raw.githubusercontent.com/HengXin666/hxoa-assets 或 github.com/user-attachments) 与 href (站内 #/ 地址或 https 演示页); 有 match 时只给正文含它的那一条, 没有给这个 PR 的第一条。图不进服务端, 两端悬停 / 点按时才直连 GitHub 取",
+  "highlights": [
+    {
+      "pr": 1210,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/e0f517c98467a3fdd7512bbe045acc99eebf69f8/HengXin666/HX-AIOA/2026-12/b9ffc9c9-after-shade.png"
+    },
+    {
+      "pr": 1019,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/4b8e8bd5daaa61c3a5dae828457a78441a48a4ee/HengXin666/HX-AIOA/2026-12/505a4388-14-reactions-light.png"
+    },
+    {
+      "pr": 1004,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/7bf66e29e6bd1cfb4aa60eb558f565df13ce3c79/HengXin666/HX-AIOA/2026-12/9e7239ee-react-shot-light.png"
+    },
+    {
+      "pr": 911,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/bc7b9e45b1e1142ba76882d1569ed30b0e1c9320/HengXin666/HX-AIOA/2026-12/a2cf30cf-posters-light.png"
+    },
+    {
+      "pr": 1113,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/832d1e1fdcdc028fb512f21bceb4217c03de4dc5/HengXin666/HX-AIOA/2026-12/f7f07caf-sbs-graph.png",
+      "match": "关系图"
+    },
+    {
+      "pr": 979,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/82f4c4b8173669519f6c685e1cd8c03898155fac/HengXin666/HX-AIOA/2026-12/72de4787-graph-web-light.png"
+    },
+    {
+      "pr": 1287,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/bf827d8fe5fa9939a8d983a5c925071e8e71e422/HengXin666/HX-AIOA/2026-12/4cd2cc2e-left-crop.png",
+      "match": "左侧栏"
+    },
+    {
+      "pr": 1236,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/6ec5dcb2d0a6e8003eaa85e0b587e4c79723441b/HengXin666/HX-AIOA/2026-12/2d69e06b-50-ca-receipt-stats-light.png"
+    },
+    {
+      "pr": 1185,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/73d182f880cdd41a55de3bc97d4a062437e543b2/HengXin666/HX-AIOA/2026-12/f9110b07-49-ca-dispatch-stats-dark.png"
+    },
+    {
+      "pr": 1093,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/bd7d3eaa07c9f3e3f77a209abb06b03c22f5e8e5/HengXin666/HX-AIOA/2026-12/d5e7ef7c-viewer-open-light.png"
+    },
+    {
+      "pr": 1305,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/31605a0563548d2e7aa5a6572a5f1d0d2c7417f3/HengXin666/HX-AIOA/2026-12/856fb6b1-web-ghr2-light.png",
+      "href": "#/res/gh"
+    },
+    {
+      "pr": 1276,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/ffc8095589fde31915703e8113747a26dca1e6a7/HengXin666/HX-AIOA/2026-12/46a955fb-android-ghh-light.png"
+    },
+    {
+      "pr": 1298,
+      "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/52d7cb79a5e57e64bbded3545a48d5f716b52ae0/HengXin666/HX-AIOA/2026-12/637c42ef-at-top-crop.png",
+      "match": "不输字"
+    }
+  ]
+}

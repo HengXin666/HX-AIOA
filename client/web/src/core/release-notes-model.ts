@@ -3,8 +3,8 @@ import type { ReleaseFile, ReleaseKind } from "@hx-aioa/protocol";
 // 更新说明 (#787, 切点 web.update.notes): 数据是部署时 tools/release_notes.py 读合入 PR 正文的 "## 更新说明" 段生成的 /release-notes.json
 // (协议 ReleaseFile: 合入日 (UTC+8) 一天一版, 版本号是日期, 每条带功能区, 种类, PR 号与合入时间)。本文件只放纯逻辑: 转成页面用的形状, 什么时候弹, 哪些标 新
 
-// area: 功能区 (协议 RELEASE_AREAS); text: 一句 "哪个功能 改了什么"; at: 合入时间 (ms)
-export type ReleaseItem = { area: string; text: string; kind: ReleaseKind; pr: number; at: number };
+// area: 功能区 (协议 RELEASE_AREAS); topic: 子类 (#1498); text: 一句 "哪个功能 改了什么"; at: 合入时间 (ms); img / href: 亮点的图 (GitHub 图床) 与跳转
+export type ReleaseItem = { area: string; topic?: string; text: string; kind: ReleaseKind; pr: number; at: number; img?: string; href?: string };
 // version: 日期版本号 (2026.12.19); day: YYYY-MM-DD (UTC+8); at: 这一版最晚合入的时间 (ms)
 export type ReleaseNote = { version: string; day: string; at: number; items: ReleaseItem[] };
 export type ReleaseNotes = { notes: ReleaseNote[] };
@@ -21,11 +21,48 @@ export function releaseNotes(file: ReleaseFile): ReleaseNotes {
   const notes = file.versions.flatMap((v): ReleaseNote[] => {
     const items = v.items.flatMap((x) => {
       const at = Date.parse(x.merged);
-      return Number.isFinite(at) ? [{ area: x.area, text: x.text, kind: x.kind, pr: x.pr, at }] : [];
+      if (!Number.isFinite(at)) return [];
+      const it: ReleaseItem = { area: x.area, text: x.text, kind: x.kind, pr: x.pr, at };
+      if (x.topic) it.topic = x.topic;
+      if (x.img) it.img = x.img;
+      if (x.href) it.href = x.href;
+      return [it];
     });
     return items.length ? [{ version: v.version, day: v.day, at: Math.max(...items.map((x) => x.at)), items }] : [];
   });
   return { notes: notes.sort((a, b) => b.at - a.at) };
+}
+
+/** 是不是亮点 (#1498): 有图或有跳转。 */
+export const isHighlight = (x: ReleaseItem): boolean => !!(x.img || x.href);
+
+// 更新页筛选 (#1498): 种类, 功能区 (null 为全部), 只看亮点
+export type ReleaseFilter = { kind: ReleaseKind | null; area: string | null; star: boolean };
+export const NO_FILTER: ReleaseFilter = { kind: null, area: null, star: false };
+
+const pass = (f: ReleaseFilter, x: ReleaseItem): boolean => (!f.kind || x.kind === f.kind) && (!f.area || x.area === f.area) && (!f.star || isHighlight(x));
+
+/** 筛过的版本 (只留命中的条目, 空版本去掉)。 */
+export function filterNotes(notes: readonly ReleaseNote[], f: ReleaseFilter): ReleaseNote[] {
+  return notes.flatMap((n) => {
+    const items = n.items.filter((x) => pass(f, x));
+    return items.length ? [{ ...n, items }] : [];
+  });
+}
+
+/** 筛选标签上的条数: 每个种类与功能区在 "另外两项筛选" 下各有几条 (选了种类时功能区按它算, 反之亦然)。 */
+export function filterCounts(notes: readonly ReleaseNote[], f: ReleaseFilter): { kind: Map<ReleaseKind, number>; area: Map<string, number>; star: number; all: number } {
+  const kind = new Map<ReleaseKind, number>();
+  const area = new Map<string, number>();
+  let star = 0;
+  let all = 0;
+  for (const x of notes.flatMap((n) => n.items)) {
+    if (pass({ ...f, kind: null }, x)) kind.set(x.kind, (kind.get(x.kind) ?? 0) + 1);
+    if (pass({ ...f, area: null }, x)) area.set(x.area, (area.get(x.area) ?? 0) + 1);
+    if (pass({ ...f, star: false }, x) && isHighlight(x)) star++;
+    if (pass({ ...f, kind: null }, x)) all++;
+  }
+  return { kind, area, star, all };
 }
 
 /** 最晚合入的时间 (没有数据为 0)。 */
