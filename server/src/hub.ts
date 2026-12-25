@@ -255,7 +255,7 @@ export class Hub extends DurableObject<Env> {
       }
     }
     await this.storage.deleteAlarm();
-    await Promise.all([this.storage.deleteAll(), this.core.pdata.wipe()]);
+    await Promise.all([this.storage.deleteAll().then(() => this.core.files.forget()), this.core.pdata.wipe()]);
   }
 
   private async preAuth(req: Request, url: URL): Promise<Response | Principal | undefined> {
