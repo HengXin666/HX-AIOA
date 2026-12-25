@@ -6,7 +6,8 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
 import { assertNotLocalLocked, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch } from "../cloud-agent/workspace";
-import { gwWait } from "../cloud-agent/gw-prefetch";
+import { gwLate } from "../cloud-agent/gw-prefetch";
+import { laterQuota, laterStale } from "./quota-later";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, reuseBridge, withBridges } from "./pool";
@@ -51,7 +52,7 @@ async function mineOf(svc: CloudAgentService, gateway: string): Promise<void> {
 
 type P<K extends keyof GrantPoints> = GrantPoints[K];
 
-const QUOTA_MS = 60_000;
+export const QUOTA_MS = 60_000;
 // 网关没有整份 GET /quota 时才逐个账号查, 超过这么多个不查 (Worker 子请求有上限, #877 主人 619 个 Agent 时额度全空就是逐个查超限)
 const QUOTA_FANOUT_MAX = 20;
 // 逐个查时同时在飞的上限 (#1033 片5)
@@ -77,7 +78,7 @@ async function eachLimit<T>(items: T[], limit: number, fn: (x: T) => Promise<voi
 }
 
 /** 一个网关的额度: 一次 GET /quota 取全部账号; 网关不给整份时账号少才逐个查。 */
-async function quotaMap(svc: CloudAgentService, gateway: string, accounts: string[]): Promise<Map<string, CloudQuotaAccount>> {
+export async function quotaMap(svc: CloudAgentService, gateway: string, accounts: string[]): Promise<Map<string, CloudQuotaAccount>> {
   const report = normalizeQuotaReport(await svc.call(gateway, "GET", "/quota", undefined, QUOTA_MS));
   const map = new Map(report.accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]));
   if (map.size || accounts.length > QUOTA_FANOUT_MAX) return map;
@@ -85,7 +86,8 @@ async function quotaMap(svc: CloudAgentService, gateway: string, accounts: strin
   return map;
 }
 
-type QuotaSlot = { at: number; map?: Map<string, CloudQuotaAccount>; flight?: Promise<Map<string, CloudQuotaAccount>> };
+// later: 在飞的是 Worker 后台送回的那份 (#1569), 等它不占 DO 墙钟
+type QuotaSlot = { at: number; map?: Map<string, CloudQuotaAccount>; flight?: Promise<Map<string, CloudQuotaAccount>>; later?: boolean };
 // 每个颁发人的网关服务一份: 网关 id → 最近一次额度与在飞的请求 (服务实例随 DO 常驻, 换实例自然清空)
 export const quotaSlots = new WeakMap<CloudAgentService, Map<string, QuotaSlot>>();
 
@@ -94,14 +96,23 @@ type QuotaRead = { map: Map<string, CloudQuotaAccount>; pending: boolean };
  * 带缓存与等待上限的额度 (#1033 片5): 30 秒内的直接用; 同一网关同时只有一个请求在飞, 并发与重试都等它;
  * 最多等 QUOTA_WAIT_MS, 没回就先给上一份 (没有就空) 并标 pending, 请求照常跑完进缓存; 失败不进缓存, 原样抛给调用方。
  */
-export async function cachedQuota(svc: CloudAgentService, gateway: string, accounts: string[], seen: (m: Map<string, CloudQuotaAccount>) => void, now = Date.now(), waitMs = gwWait(QUOTA_WAIT_MS)): Promise<QuotaRead> {
+export async function cachedQuota(svc: CloudAgentService, gateway: string, accounts: string[], seen: (m: Map<string, CloudQuotaAccount>) => void, now = Date.now(), waitMs = QUOTA_WAIT_MS): Promise<QuotaRead> {
   const slots = quotaSlots.get(svc) ?? (quotaSlots.set(svc, new Map()), quotaSlots.get(svc)!);
   const slot = slots.get(gateway) ?? (slots.set(gateway, { at: 0 }), slots.get(gateway)!);
+  if (slot.flight && laterStale(svc.uid, gateway, QUOTA_MS, now)) Object.assign(slot, { flight: undefined, later: false });
   if (slot.map && now - slot.at < QUOTA_TTL_MS) return { map: slot.map, pending: false };
-  const flight = (slot.flight ??= quotaMap(svc, gateway, accounts).then(
-    (map) => (Object.assign(slot, { at: Date.now(), map, flight: undefined }), seen(map), map),
-    (e: unknown) => ((slot.flight = undefined), Promise.reject(e)),
-  ));
+  // Worker 没等到的额度 (#1569) 由它后台送回, 不在 DO 里再取一遍
+  if (!slot.flight) {
+    const later = laterQuota(svc.uid, gateway, accounts, QUOTA_MS, now);
+    // 作废过的旧请求晚到时不清掉新的在飞
+    const f: Promise<Map<string, CloudQuotaAccount>> = (later ?? quotaMap(svc, gateway, accounts)).then(
+      (map) => (Object.assign(slot, { at: Date.now(), map }, slot.flight === f ? { flight: undefined, later: false } : {}), seen(map), map),
+      (e: unknown) => (slot.flight === f && Object.assign(slot, { flight: undefined, later: false }), Promise.reject(e)),
+    );
+    Object.assign(slot, { flight: f, later: !!later });
+  }
+  const flight = slot.flight!;
+  if (slot.later || gwLate(gateway)) waitMs = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), waitMs)));
   // 等不到的请求在后台跑完, 它的失败不算未处理
