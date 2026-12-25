@@ -13,7 +13,7 @@ test("分段与总数: 在干活写议题与动态, 可复用的排在未接入�
   const out = A("out", { quotaOut: true });
   const text = poolLines({ agents: [run, reuse, fresh, out], pick: [reuse, fresh], stats: { total: 4, quotaOut: 1 } });
   const lines = text.split("\n");
-  assert.equal(lines[0], "共 4 个: 在干活 1, 可复用 1, 未接入有额度 1, 额度用完 1");
+  assert.equal(lines[0], "共 4 个: 在干活 1, 可复用 1, 未接入有额度 1, 额度用完 1, 可派里额度充足 0");
   assert.match(text, /在干活 1:\n {2}服务端-衡鉴 \(gw\/run\) \| 议题 #16307 \| 进行中: 跑单测 \| 已用 40%/);
   assert.match(text, /可复用 1:\n {2}服务端-衡曜 \(gw\/reuse\) \| 议题 #1194 \| 空闲 \| 已用 60%/);
   assert.match(text, /未接入可派 1:\n {2}原名-fresh \(gw\/fresh\) \| 未接入 \| 空闲 \| 已用 10%/);
@@ -25,6 +25,18 @@ test("没有可复用时末行写接新的; 群里待命的写 群 x 待命", ()
   assert.match(poolLines({ agents: [A("f", { quotaLeft: 5 })], pick: [A("f", { quotaLeft: 5 })] }), /没有可复用的, 下一个派活接新的 原名-f$/);
   assert.match(poolLine(A("r", { attached: true, bridge: B("idle") })), /\| 群 100008 待命 \| 空闲 \| 额度未知$/);
   assert.match(poolLines({ agents: [], pick: [] }), /没有可派的人$/);
+});
+
+// #1589: 可复用的是 75k 小额度, 未接入的 8M 排在它前面; 末行写接新的并标出; 首行数可派里额度充足的
+test("额度总量: 小额度的可复用排在充足的新人后面, 末行与行尾标小额度", () => {
+  const M = (daily, used = 0) => [{ label: "今日额度", used, limit: daily, unit: "token" }, { label: "周期额度", used, limit: daily * 5, unit: "token" }];
+  const small = A("small", { attached: true, quotaLeft: 100, quotaFull: true, quotaMeters: M(75_000), bridge: B("idle", 1194, "服务端-小") });
+  const big = A("big", { quotaLeft: 99, quotaMeters: M(8_000_000, 80_000) });
+  const text = poolLines({ agents: [small, big], pick: [big, small] });
+  assert.match(text.split("\n")[0], /可派里额度充足 1$/);
+  assert.match(text, /服务端-小 \(gw\/small\) \| 议题 #1194 \| 空闲 \| 额度满 \(今日额度 0\/75k, 周期额度 0\/375k\) \[小额度 剩 75k\]/);
+  assert.equal(text.split("\n").at(-1), "可复用的额度小, 排在后面, 下一个派活接新的 原名-big");
+  assert.equal(poolLines({ agents: [small], pick: [small] }).split("\n").at(-1), "下一个派活会复用 服务端-小 [小额度 剩 75k] (hxaioa ctx dispatch auto)");
 });
 
 test("派活没接成 (#1294): 次行四类次数, 拒接过的单列一段写原话, 不混进额度用完或卡住", () => {

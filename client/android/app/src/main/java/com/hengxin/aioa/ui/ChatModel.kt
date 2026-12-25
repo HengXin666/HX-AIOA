@@ -20,6 +20,8 @@ import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.data.replaceLive
 import com.hengxin.aioa.data.replacedBy
+import com.hengxin.aioa.link.ACK_WINDOW_MS
+import com.hengxin.aioa.link.AckBatch
 import com.hengxin.aioa.link.LinkSocket
 import com.hengxin.aioa.link.UiLink
 import com.hengxin.aioa.link.NotifyKit
@@ -64,6 +66,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private var lastSeq = 0L
     // 前后台共用 :link 那一条连接 (#1301); 绑不上才用界面自己的连接
     private val socket = UiLink(app, this, LinkSocket(app, device, { lastSeq }, this, forLink = true, ui = true))
+    private val acks = AckBatch(ACK_WINDOW_MS, { ms, f -> viewModelScope.launch { kotlinx.coroutines.delay(ms); f() } }) { socket.send(Frames.ack(it)) }
     val metrics = MetricsState { socket.send(Frames.watch(it)) }
     val terms = TermHub(socket::send)
     val feed = FeedState(socket::send) { raw ->
@@ -249,7 +252,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private fun accept(frame: ServerFrame.Msg) {
         if (visible && frame.seq > lastSeq && frame.deleted == null) maybeBanner(frame)
         // 共用连接时 :link 已经入库并确认过, 不再重复确认 (每次确认都唤醒一次服务端)
-        if (!socket.shared) socket.send(Frames.ack(frame.seq))
+        if (!socket.shared) acks.ack(frame.seq)
         merge(listOf(frame))
         viewModelScope.launch(Dispatchers.IO) {
             db.insert(frame)

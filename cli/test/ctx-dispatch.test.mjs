@@ -172,8 +172,8 @@ test("#877 ctx agents: [分组] 前缀, 额度满与 已用/总量, 派的活在
   srv.reqs.length = 0;
   try {
     const { agentLine } = await import("../src/ctx-dispatch.mjs");
-    assert.equal(agentLine(RICH), "[工作区] 研究员 (gw1/bot3) 网关 VPS 忙 (派的活在跑) 额度满 (今日 0/100)");
-    assert.equal(agentLine({ ...RICH, busy: false, quotaFull: false, quotaLeft: 40, quotaMeters: [{ label: "今日", used: 60, limit: 100, unit: "count" }] }), "[工作区] 研究员 (gw1/bot3) 网关 VPS 空闲 已用 60% (今日 60/100)");
+    assert.equal(agentLine(RICH), "[工作区] 研究员 (gw1/bot3) 网关 VPS 忙 (派的活在跑) 额度满 (今日 0/100) [总量未知]");
+    assert.equal(agentLine({ ...RICH, busy: false, quotaFull: false, quotaLeft: 40, quotaMeters: [{ label: "今日", used: 60, limit: 100, unit: "count" }] }), "[工作区] 研究员 (gw1/bot3) 网关 VPS 空闲 已用 60% (今日 60/100) [总量未知]");
     const list = await run(dir, srv.base, ["ctx", "agents", "--group", "[工作区]", "--full"]);
     assert.equal(list.code, 0, list.stderr);
     assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/agents`).query, { quota: "1", full: "1", group: "[工作区]" });
@@ -310,8 +310,8 @@ test("#998 ctx dispatch --cid 幂等回执; ask 回执带 cid 与重复提示", 
 const PICKED = {
   agents: [],
   pick: [
-    { gateway: "gw1", gatewayName: "VPS", agentId: "bot7", name: "前端-甲", attached: true, busy: false, quotaLeft: 40 },
-    { gateway: "gw1", gatewayName: "VPS", agentId: "bot9", name: "旧名", busy: false, quotaLeft: 95 },
+    { gateway: "gw1", gatewayName: "VPS", agentId: "bot7", name: "前端-甲", attached: true, busy: false, quotaLeft: 40, quotaMeters: [{ label: "今日额度", used: 4_800_000, limit: 8_000_000, unit: "token" }] },
+    { gateway: "gw1", gatewayName: "VPS", agentId: "bot9", name: "旧名", busy: false, quotaLeft: 95, quotaMeters: [{ label: "今日额度", used: 3_750, limit: 75_000, unit: "token" }] },
   ],
   stats: { total: 5, attached: 2, idle: 3, idleWithQuota: 2, quotaOut: 1, busy: 2 },
 };
@@ -322,12 +322,14 @@ test("ctx agents --pick 带 pick=1, 列出档与统计; dispatch auto 选第一�
     const l = await run(dir, srv.base, ["ctx", "agents", "--pick"]);
     assert.equal(l.code, 0, l.stderr);
     assert.equal(srv.reqs.find((r) => r.path === `${CTX}/agents`).query.pick, "1");
-    assert.match(l.stdout, /^1\. \[已接入 有额度\] 前端-甲 \(gw1\/bot7\)/);
-    assert.match(l.stdout, /2\. \[未使用 有额度\] 旧名/);
+    assert.match(l.stdout, /^1\. \[已接入 额度充足\] 前端-甲 \(gw1\/bot7\)/);
+    assert.match(l.stdout, /2\. \[未使用 小额度\] 旧名 .* 已用 5% \(今日额度 3\.8k\/75k\) \[小额度 剩 71\.3k\]/);
+    assert.match(l.stdout, /可派 2: 额度充足 1, 小额度或总量未知 1\n/);
     assert.match(l.stdout, /共 5 个: 已接入 2, 空闲 3, 空闲有额度 2, 额度用完 1, 忙 2/);
     const d = await run(dir, srv.base, ["ctx", "dispatch", "auto", "--room", "1", "--name", "后端-乙"]);
     assert.equal(d.code, 0, d.stderr);
-    assert.match(d.stderr, /auto 选了 前端-甲 \(gw1\/bot7\) \[已接入 有额度\]/);
+    assert.match(d.stderr, /auto 选了 前端-甲 \(gw1\/bot7\) \[已接入 额度充足\]/);
+    assert.doesNotMatch(d.stderr, /只剩小额度/);
     const { cid: _c, ...body } = srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body;
     assert.deepEqual(body, { gateway: "gw1", agentId: "bot7", room: "1", name: "后端-乙" });
   } finally {
