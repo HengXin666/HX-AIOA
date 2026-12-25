@@ -11,15 +11,15 @@ WATCH_MS=5000; LIVE_MS=5000; GIVE_UP_MS=15000; AWAY_S=30
 mkdir -p "$OUT"; R="$OUT/result.md"
 
 dump() { for _ in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml && return; sleep 1; done; }
-# 模拟器刚开机常弹 "System UI isn't responding" 盖住页面: 点 Wait 关掉再读
+# 盖住页面的弹层点掉再读: 模拟器刚开机的 "System UI isn't responding" 点 Wait; CI 包版本低于最新发布, 自动更新弹 "新版本已就绪" 点 稍后
 ui() {
   local x xy; x=$(dump)
-  if grep -q "isn't responding" <<< "$x"; then
+  if grep -qE "isn't responding|新版本已就绪" <<< "$x"; then
     xy=$(python3 -c 'import re,sys
 for n in re.findall(r"<node [^>]*>",sys.stdin.read()):
-    if re.search(r"text=\"(Wait|等待)\"",n):
+    if re.search(r"text=\"(Wait|等待|稍后)\"",n):
         b=list(map(int,re.findall(r"\d+",re.search(r"bounds=\"([^\"]*)\"",n).group(1))));print((b[0]+b[2])//2,(b[1]+b[3])//2);break' <<< "$x")
-    [ -n "$xy" ] && adb shell input tap $xy && echo "  关掉系统无响应弹窗" >&2 && sleep 1 && x=$(dump)
+    [ -n "$xy" ] && adb shell input tap $xy && echo "  点掉弹层" >&2 && sleep 1 && x=$(dump)
   fi
   printf '%s' "$x"
 }
