@@ -293,6 +293,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/hxoa/gh-mirror.ts": "vcs.mirror.fresh",
+    "server/src/gh/linked-snap.ts": "写死: 待办对账的读缓存 (rev 快照), 不改行为, 只省读; 定时本身待 sched.tick 落地后迁",
     "protocol/src/v1/host-pages.ts": "ui.shell.nav",
     "client/web/src/core/res-nav.ts": "ui.shell.nav",
     "client/web/src/core/space-mounts.ts": "ui.space.page",

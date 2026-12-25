@@ -15,6 +15,7 @@ import { CALL_QUOTA_FRESH, QUOTA_VIEW, renderQuota } from "./quota-view";
 import { CALL_TRACK, PICK_VIEW, renderPick, track } from "./pick-view";
 import { TODAY_VIEW, renderToday } from "./today-view";
 import { GITHUB_ASPECTS, emitPr } from "./vcs-points";
+import { cronUsers } from "./gate";
 
 /** 启用了 GitHub 接入的账号 (写明返回类型, 免得插件定义与宿主类型互相推导)。 */
 const usersOf = (ctx: PluginContext): string[] => ctx.core().l2a.users(GITHUB_PLUGIN);
@@ -40,7 +41,8 @@ export const githubPlugin = defineServerPlugin({
   cron: {
     // 只跑启用了且有令牌的账号; 一个都没有时返回 null, 不读写数据
     // 同步完一个账号就推 pdata_sync, 开着的每日动态重取 (#1259 走势, #1196 热力: 最近两天的推送直接进热力)
-    halfHourly: (svc, ctx) => svc.sync(usersOf(ctx), (uid) => changed(ctx, uid)),
+    // hxoad 直连新鲜的账号跳过 (#1405 P3): 不读写 gh_* 表; 直连失败的账号照旧同步兜底
+    halfHourly: async (svc, ctx) => svc.sync(await cronUsers(ctx.core(), usersOf(ctx)), (uid) => changed(ctx, uid)),
     daily: async (svc, ctx) => svc.refreshHeatmap(await ctx.core().config.tz(), usersOf(ctx), (uid) => heatChanged(ctx.core(), uid)),
   },
   hooks: {

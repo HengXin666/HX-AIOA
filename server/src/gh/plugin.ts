@@ -12,11 +12,16 @@ import { ghNet } from "./net";
 import { GH_VIEW, actGh, renderGh } from "./view";
 import type { GhService } from "./service";
 import { HookFresh } from "../github/hook-fresh";
-import { KV_GH_HOOK_SEEN } from "../constants";
+import { KV_GH_HOOK_SEEN, KV_GH_TODO_LINKED } from "../constants";
+import { LinkedSnap } from "./linked-snap";
+import { todoSvc } from "../plugins/todo-svc";
 
 // webhook 健康的仓库定时对账跳过 (#1190); 每个 DO 一份
 const freshOf = new WeakMap<object, HookFresh>();
 const fresh = (storage: DurableObjectStorage) => freshOf.get(storage) ?? (freshOf.set(storage, new HookFresh(storage, KV_GH_HOOK_SEEN)), freshOf.get(storage)!);
+// 关联了 issue 的待办快照 (#1405 P3): 待办 rev 没变不整组读 pdata; 每个 DO 一份
+const snapOf = new WeakMap<object, LinkedSnap>();
+const linkedSnap = (storage: DurableObjectStorage) => snapOf.get(storage) ?? (snapOf.set(storage, new LinkedSnap(storage, KV_GH_TODO_LINKED)), snapOf.get(storage)!);
 
 /** service:gh.issues 的接口: 别的插件经 ctx.service 拿到的就是它。 */
 export type GhIssues = Pick<GhService, "auth" | "token" | "call" | "withToken">;
@@ -39,8 +44,12 @@ export const ghPlugin = defineServerPlugin({
       if (!users.length) return;
       const expiry = users.map((u) => ghExpiryCheck(core, hub.of(u), ctx.storage).catch((e) => console.error("GitHub 授权到期检查失败:", u, e)));
       const f = fresh(ctx.storage);
-      const due = await dueTodoIssues(core, f);
-      const todo = due.keys.size ? syncTodoIssues(core, due.keys).then(() => f.synced(due.repos)) : Promise.resolve();
+      const snap = linkedSnap(ctx.storage);
+      const todos = todoSvc(core).todos;
+      const linked = await snap.get(todos);
+      const due = await dueTodoIssues(core, f, Date.now(), linked);
+      // 同步写了的话 rev 变了: 趁 pdata 快照还热 (写时就地改过) 把新 rev 落下, 下一轮冷唤醒不用整组读
+      const todo = due.keys.size ? syncTodoIssues(core, due.keys, undefined, linked).then(() => Promise.all([f.synced(due.repos), snap.get(todos)])) : Promise.resolve();
       await Promise.all([todo.catch((e) => console.error(SYNC_FAIL, e)), ...expiry]);
     },
   },

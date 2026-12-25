@@ -502,3 +502,13 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 一次性的照旧只做一次: 新实例建表补列约 6,000 行 (ALTER ADD COLUMN 每条读整份 schema); 缺索引时 `CREATE INDEX ev_kind_rare` 读 ev 全表; facet 回填是同一次 `setupFacets` 里三条 GROUP BY; 计量 n 记执行次数含 0 行的空转。缓存在表被本 DO 增删改, 换部署 (`CF_VERSION_METADATA`), 事务回滚时作废, 稳态写 0。
 
 全天估算 (估, 不是实测): 设 W = 每天 Hub 唤醒次数 (12-22 实测 100, 12-23 实测 106, 主 Hub 与子号 Hub 合计), 每唤醒省 S = 16 + `ctx_mark` 行数 + P + C (线上这几张表个位数, S 取 20 到 30), 每天约省 W × S = 2,000 到 3,200 行读与 W 次 HxoaWatcher DO 请求; 改后 init 每天约 W × (3 + U + G)。线上 U, G, P, C 的真实行数以部署后计量 `init` 各语句为准。
+
+## 32 halfHourly 停 GitHub 副本, 待办读 rev 快照 (#1410, 出处 #1405 P3)
+
+做法: 切点 `vcs.mirror.fresh` (core: 不新鲜) 上 hxoa 插件一层用总览令牌问这个账号的 hxoad `GET /v1/github/daily?days=1` 的 `syncedAt`, 70 分钟内拉过算新鲜, GitHub 插件 `halfHourly` 跳过该账号的 `svc.sync`; 直连连不上, 过期或没装 hxoa 插件时照旧同步。待办对账 `LinkedSnap` 把关联了 issue 的待办与当时的待办 rev 存一条 KV (`gh_todo_linked`), 定时先查 rev, 没变不整组读 `pdata`。
+
+单测 (`server/test/halfhourly-gh-mirror-1405.test.ts`, 语句返回行数口径): 直连新鲜时一次 halfHourly gh_* 表 0 条语句, GitHub 0 次调用, KV 0 读写; 直连不可用三种情况的语句数, 读写行与 GitHub 调用数与改前逐项相等; 待办 180 条 (30 条关联) 冷唤醒 rev 没变时 `pdata` 读 1 行 + 1 条 KV 读 (改前整组 181 行), 对账本身 0 行。
+
+估算 (以第 31 节实测为基准, 估): 单次读约 1,360 → 约 150 (− GitHub 同步 852, − 待办 365 + 6; 探 hxoad 冷唤醒多读 hxoa 接入, 推送登记, 总览密钥约 4 行); 第 31 节分项相加超过总数, 按分项算剩余是私有源 `mmb_*` 241 + 群资料 93 ≈ 340, 所以写 150~340。全天 48 次约 −5.8 万行读。写: GitHub 同步的真数据写 (gh_run 新 CI, gh_repo 等) 约 6~9 行/次 → 0, 全天约 −300~430; 新增 `gh_todo_linked` 只在待办 rev 变了的那轮写 1 行 (≤48/天)。出站: 每账号每轮 1 个到 hxoad 的子请求 (4 秒超时), 不算 Worker 请求与 DO 请求, 时长约 +0.6 GB-s/天 (估)。私有源 `mmb_*` 不在本仓库, 登记在 #1410。
+
+线上核对: 部署后下一个 `cron halfHourly` 用 `hxaioa ctx cf` 看该入口, 不应再有 `gh_repo` `gh_pr` `gh_run` 语句, `pdata` 只剩查 rev 的那一句。
