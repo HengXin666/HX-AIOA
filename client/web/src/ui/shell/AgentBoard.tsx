@@ -1,18 +1,21 @@
-import { AGENT_BOARD_EMPTY, AGENT_BOARD_GROUPS, AGENT_BOARD_GROUP_LABEL, AGENT_BOARD_TITLE, POINT_AGENT_BOARD, POINT_WORK_GLOBAL, agentBoard, agentBoardSummary, type AgentBoard, type AgentBoardRow, type AgentBoardState } from "@hx-aioa/protocol";
+import { AGENT_BOARD_EMPTY, AGENT_BOARD_GROUPS, AGENT_BOARD_GROUP_LABEL, AGENT_BOARD_TITLE, POINT_AGENT_BOARD, POINT_RAIL_AGENT_MENU, POINT_WORK_GLOBAL, agentBoard, agentBoardSummary, type AgentBoard, type AgentBoardRow, type AgentBoardState } from "@hx-aioa/protocol";
+import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Bot } from "lucide-react";
+import { Bot, Ellipsis } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useChats } from "../../app/hooks";
-import { link } from "../../app/router";
+import { useChats, useUser } from "../../app/hooks";
+import { agentBus } from "../../core/agent-bus";
+import { link, nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { ctx, useCtxSnap } from "../../core/ctx";
 import { presence } from "../../core/presence";
 import { topics, useTopics } from "../../core/topics";
 import { AgentFace, AgentFaceView } from "../chat/AgentFace";
+import { useAgentMenu } from "../chat/AgentList";
 import { ago } from "../chat/agent-status";
 import { topicHref } from "../chat/topic/parts";
-import { KitBlock, KitOrbit, KitQuiet, KitRow, KitRowGroup, type KitTone } from "../kit";
+import { KitBlock, KitOrbit, KitQuiet, KitRow, KitRowGroup, useKitMenu, type KitMenuItem, type KitTone } from "../kit";
 
 // 侧栏左下角的 Agent 状态 (#1490, 切点 ui.shell.work.global 的 core, 数据走 ui.shell.agent.board 的 core agentBoard):
 // 常驻一行, 头像 + "2 工作中 · 1 异常"; 点开按 工作中 / 异常 / 待命 / 空闲 分段, 每行带群, 议题, 此刻在做什么或原因, 最后活动; 点一行进群或议题
@@ -20,6 +23,9 @@ import { KitBlock, KitOrbit, KitQuiet, KitRow, KitRowGroup, type KitTone } from 
 const TONE: Record<AgentBoardState, KitTone> = { working: "success", failed: "danger", timeout: "warning", standby: "primary", idle: "muted" };
 const FACES = 2;
 const AGENT_BOARD_BLOCK = "群里的 Agent";
+const OPEN_TOPIC = "打开议题";
+const OPEN_CHAT = "打开群";
+const OPEN_TOKENS = "打开外接令牌";
 
 export function useAgentBoard(): AgentBoard {
   const rooms = useSyncExternalStore((fn) => presence.changed.on(fn), presence.rooms);
@@ -38,8 +44,48 @@ function Face({ r }: { r: AgentBoardRow }) {
   return r.channel ? <AgentFace channel={r.channel} sourceId={r.id} name={r.name} size="sm" /> : <AgentFaceView face={undefined} name={r.name} size="sm" seed={r.id} />;
 }
 
-function BoardRow({ r, done }: { r: AgentBoardRow; done: () => void }) {
-  const href = r.channel ? (r.topic !== undefined ? topicHref(r.channel, r.topic) : link("chat", r.channel)) : undefined;
+const hrefOf = (r: AgentBoardRow): string | undefined => (r.channel ? (r.topic !== undefined ? topicHref(r.channel, r.topic) : link("chat", r.channel)) : undefined);
+
+// 行菜单 (#1507): 右键与行尾 ⋯ 同一份, 条目是群资料 Agent 行那一份 (切点 ui.chat.rail.agent.menu) 加 打开群 / 议题; 弹窗挂在弹层外, 选了一项先收起弹层
+export function useBoardMenu(done: () => void) {
+  const kit = useKitMenu("w-44");
+  const am = useAgentMenu();
+  const owner = useUser()?.role === "owner";
+  const items = (r: AgentBoardRow): KitMenuItem[] => {
+    const href = hrefOf(r);
+    const ch = r.channel;
+    const open = href ? { label: r.topic !== undefined ? OPEN_TOPIC : OPEN_CHAT, go: () => void (location.hash = href) } : { label: OPEN_TOKENS, go: () => nav("me", "ctx") };
+    const bot = ch ? ctx.chatBots(ch)?.find((b) => b.id === r.id) : undefined;
+    const poll = ch ? ctx.chatPolls(ch)?.find((p) => p.sourceId === r.id) : undefined;
+    const a = ch && poll && owner ? chats.meta(ch)?.agents?.find((x) => x.sourceId === poll.sourceId) : undefined;
+    const manage = ch && a ? () => agentBus.emit({ channel: ch, keyId: a.keyId, sourceId: a.sourceId }) : undefined;
+    const list = am.items({ channel: ch ?? "", name: r.name, sid: r.id, open, ...(bot ? { bot } : {}), ...(poll ? { poll } : {}), ...(manage ? { manage } : {}) });
+    return list.map((it) => (typeof it === "object" && "onSelect" in it ? { ...it, onSelect: () => (done(), it.onSelect()) } : it));
+  };
+  return {
+    kit,
+    items,
+    node: (
+      <>
+        {kit.node}
+        {am.node}
+      </>
+    ),
+  };
+}
+type BoardMenu = ReturnType<typeof useBoardMenu>;
+
+/** 弹层打开时把行里出现的群的 Agent 名单各读一次 (有缓存), 菜单一打开就有 和它对话 / 管理 / 移出; 不轮询 */
+function useRoomsWarm(board: AgentBoard): void {
+  const key = [...new Set(board.rows.flatMap((r) => (r.channel ? [r.channel] : [])))].join(",");
+  useEffect(() => {
+    for (const ch of key ? key.split(",") : []) ctx.chatBots(ch);
+  }, [key]);
+}
+
+function BoardRow({ r, done, menu }: { r: AgentBoardRow; done: () => void; menu: BoardMenu }) {
+  const href = hrefOf(r);
+  const list = () => menu.items(r);
   return (
     <KitRow
       size="sm"
@@ -53,16 +99,24 @@ function BoardRow({ r, done }: { r: AgentBoardRow; done: () => void }) {
           <Face r={r} />
         </KitOrbit>
       }
-      attrs={{ "data-agent-state": r.state }}
+      attrs={{ "data-agent-state": r.state, "data-point": POINT_RAIL_AGENT_MENU }}
+      onMenu={menu.kit.open(list)}
+      actions={
+        <Button size="icon-xs" variant="ghost" aria-label="更多" className="text-muted-foreground" onClick={menu.kit.openFrom(list)} data-agent-board-more="">
+          <Ellipsis />
+        </Button>
+      }
+      reveal="swap"
       {...(href ? { href, onOpen: done } : {})}
     />
   );
 }
 
 /** 按 工作中 / 异常 / 待命 / 空闲 分段列出; 侧栏弹层与 Bot 看板整页共用。 */
-export function AgentBoardList({ board, done }: { board: AgentBoard; done?: () => void }) {
+export function AgentBoardList({ board, done, menu }: { board: AgentBoard; done?: () => void; menu: BoardMenu }) {
   useChats();
   useTopics();
+  useRoomsWarm(board);
   if (!board.rows.length)
     return (
       <KitQuiet icon={<Bot />} hint="群里 @ 的 Agent 开工, 出错或在线待命时会出现在这里; 你接入的 Agent 没在干活时列为空闲">
@@ -78,7 +132,7 @@ export function AgentBoardList({ board, done }: { board: AgentBoard; done?: () =
         {board.rows
           .filter((r) => r.group === g)
           .map((r) => (
-            <BoardRow key={`${r.channel ?? ""}:${r.id}`} r={r} done={done ?? (() => undefined)} />
+            <BoardRow key={`${r.channel ?? ""}:${r.id}`} r={r} done={done ?? (() => undefined)} menu={menu} />
           ))}
       </KitRowGroup>
     </section>
@@ -96,12 +150,14 @@ function useGrantsWhen(on: boolean): void {
 /** Bot 看板整页上的 "群里的 Agent" (#1490): 经网关桥接与读写模式的 Agent 也在这里, 不再空白。 */
 export function AgentBoardBlock() {
   const board = useAgentBoard();
+  const menu = useBoardMenu(() => undefined);
   useGrantsWhen(true);
   return (
     <div className="contents" data-point={POINT_AGENT_BOARD}>
       <KitBlock title={AGENT_BOARD_BLOCK} icon={<Bot />} count={board.rows.length} hint={agentBoardSummary(board.count)}>
-        <AgentBoardList board={board} />
+        <AgentBoardList board={board} menu={menu} />
       </KitBlock>
+      {menu.node}
     </div>
   );
 }
@@ -109,6 +165,7 @@ export function AgentBoardBlock() {
 export function AgentBoardItem() {
   const board = useAgentBoard();
   const [open, setOpen] = useState(false);
+  const menu = useBoardMenu(() => setOpen(false));
   useGrantsWhen(open);
   const label = board.rows.length ? agentBoardSummary(board.count) : AGENT_BOARD_TITLE;
   const faces = board.rows.filter((r) => r.state === "working").slice(0, FACES);
@@ -132,10 +189,11 @@ export function AgentBoardItem() {
               <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>
             </SidebarMenuButton>
           </PopoverTrigger>
-          <PopoverContent side="right" align="end" sideOffset={12} className="max-h-[70vh] w-96 overflow-y-auto p-2" data-agent-work-pop="" data-point-board={POINT_AGENT_BOARD}>
-            <AgentBoardList board={board} done={() => setOpen(false)} />
+          <PopoverContent side="right" align="end" sideOffset={12} className="max-h-[70vh] w-96 overflow-y-auto p-2" data-agent-work-pop="" data-point-board={POINT_AGENT_BOARD} onInteractOutside={(e) => menu.kit.shown && e.preventDefault()}>
+            <AgentBoardList board={board} done={() => setOpen(false)} menu={menu} />
           </PopoverContent>
         </Popover>
+        {menu.node}
       </SidebarMenuItem>
     </SidebarMenu>
   );

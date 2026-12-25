@@ -62,6 +62,7 @@
 | Agent GUI 会话树 | `agent/gui/SidebarTree.tsx` (经 `TreeMenu`) | 只有 Web |
 | 云 Agent 账号 | `cloudagent/AccountMenu.tsx` `accountMenu`; 编辑项 (重命名账号 / 移动到分组 / 新建分组) 是其中的 `accountEditItems`, 接入窗口 "接哪个账号" 的行右键只放这三项 (#741) | `cloudagent/CaBoardSheets.kt` |
 | 插件 | `me/plugins/PluginMenu.tsx` | 插件页 |
+| 群里的 Agent (群资料 Agent 行, 侧栏 Agent 状态行 #1507) | `chat/AgentList.tsx` `useAgentMenu` (Agent 状态行在 `shell/AgentBoard.tsx` 多一项 打开群 / 议题) | 群资料 Agent 行; 安卓没有 Agent 状态列表 |
 | 信息流条目 | `chat/feed/feed-actions.tsx` | `feed/FeedMenu.kt` `feedMenu` |
 
 两端同一种对象的条目应当一样 (只看服务端有没有接口), 差的写进下面迁移状态。

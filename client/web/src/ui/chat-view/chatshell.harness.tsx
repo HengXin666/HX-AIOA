@@ -11,7 +11,7 @@ import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 
 // ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
-// &board=busy: 侧栏 Agent 状态 (#1490) 有桥接工作中 (在议题里), 读写 Agent 自报处理中, 出错, 超时, 在线待命与空闲; &board=idle: 没人在跑, 只有空闲与一个出错; 加 &hash=%23/overview/bots 看 Bot 看板整页
+// &board=busy: 侧栏 Agent 状态 (#1490) 有桥接工作中 (在议题里), 读写 Agent 自报处理中, 出错, 超时, 在线待命与空闲; &board=idle: 没人在跑, 只有空闲与一个出错; 加 &hash=%23/overview/bots 看 Bot 看板整页; 两种都给各群在读里我接入的那几个, 行右键 / ⋯ 菜单 (#1507) 是全的
 const params = new URLSearchParams(location.search);
 const CH = "1001";
 const MIN = 60_000;
@@ -64,6 +64,9 @@ const GRANTS = [grantOf("ctx_h1", "前端开发-衡汐", CH, Date.now() - 3 * MI
 
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (BOARD && path === PATH_CTX_GRANTS) return { grants: GRANTS };
+  // 行菜单 (#1507): 各群在读里有我接入的这几个, 菜单才有 和它对话 / 管理 / 移出群
+  const room = BOARD ? /\/chats\/([^/]+)\/ctx$/.exec(path)?.[1] : undefined;
+  if (room) return { bots: GRANTS.filter((g) => g.scope.kind === "room" && g.scope.channel === room).map((g) => ({ id: `ctx:${g.id}`, name: g.name, label: g.name, kind: "cloud-user", product: "hark", issuer: { id: MOCK_ME, name: "恒心" }, canMention: true, joined: true, mode: "bridge" })), polls: [], featured: [], templates: [] };
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path.startsWith("/api/v1/flow-runs/")) return { run: { id: path.split("/")[4], state: "running" } };
