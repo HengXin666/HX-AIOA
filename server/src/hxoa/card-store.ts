@@ -26,10 +26,15 @@ function rowOf(r: Row): CardRow | null {
   return card ? { id: r.id, channel: r.channel, issue: r.issue, grant: r.grant, conn: r.conn, tok: r.tok, u: r.u, created: r.created, wrote: r.wrote, dirty: !!r.dirty, done: !!r.done, card } : null;
 }
 
+// 新的在前, 与库里 ORDER BY created DESC, id DESC 一致
+const newest = (a: CardRow, b: CardRow): number => b.created - a.created || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
 /** 进度卡的存储, 和映射同一个库; 每张卡一行, 只有开卡, 状态变, PR 事件, 收卡才就地改 (#1424), 别的新内容只在内存。 */
 export class CardStore {
   // 只在内存的新内容 (#1424): 同状态的进度与节流期的 dirty 不写库, 读时盖上; 状态变, PR 事件, 收卡 put 时清掉。休眠丢了就是库里上一次状态变化那版
   private readonly mem = new Map<string, CardRow>();
+  // 每把外接令牌开着的卡 (#1489): 群里的 Agent 列表每把令牌都问, 按令牌读一次库留下 (没有也留), put 就地增改, 收卡移除, purge 清空
+  private readonly openByGrant = new Map<string, CardRow[]>();
 
   constructor(private readonly sql: SqlStorage) {
     adoptLegacy(sql, "card");
@@ -46,6 +51,12 @@ export class CardStore {
 
   put(c: CardRow): void {
     this.mem.delete(c.id);
+    const open = this.openByGrant.get(c.grant);
+    if (open) {
+      const rest = open.filter((x) => x.id !== c.id);
+      if (!c.done) rest.push(c);
+      this.openByGrant.set(c.grant, rest.sort(newest));
+    }
     this.sql.exec(
       `INSERT INTO ${HT.card} (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET wrote = excluded.wrote, dirty = excluded.dirty, done = excluded.done, body = excluded.body`,
       c.id, c.channel, c.issue, c.grant, c.conn, c.tok, c.u, c.created, c.wrote, c.dirty ? 1 : 0, c.done ? 1 : 0, JSON.stringify(c.card),
@@ -67,7 +78,12 @@ export class CardStore {
 
   /** 这把外接令牌在这个群还开着的卡, 新的在前 (#779 右栏与胶囊只用第一张)。 */
   openIn(channel: string, grant: string): CardRow[] {
-    return this.rows("grant = ? AND done = 0 AND channel = ?", grant, channel);
+    let open = this.openByGrant.get(grant);
+    if (!open) {
+      open = this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.card} WHERE grant = ? AND done = 0`, grant).toArray().map(rowOf).filter((c): c is CardRow => !!c).sort(newest);
+      this.openByGrant.set(grant, open);
+    }
+    return open.filter((c) => c.channel === channel).map((c) => this.mem.get(c.id) ?? c);
   }
 
   /** 跟这个 issue 还开着的卡 (PR 事件按 Closes #N 找)。 */
@@ -82,6 +98,7 @@ export class CardStore {
 
   purge(uid: string): number {
     for (const [id, c] of this.mem) if (c.u === uid) this.mem.delete(id);
+    this.openByGrant.clear();
     return this.sql.exec(`DELETE FROM ${HT.card} WHERE u = ?`, uid).rowsWritten;
   }
 }

@@ -1,5 +1,6 @@
-import { AGENT_BOARD_EMPTY, AGENT_BOARD_GROUPS, AGENT_BOARD_GROUP_LABEL, AGENT_BOARD_TITLE, POINT_AGENT_BOARD, POINT_RAIL_AGENT_MENU, POINT_WORK_GLOBAL, agentBoard, agentBoardSummary, type AgentBoard, type AgentBoardRow, type AgentBoardState } from "@hx-aioa/protocol";
+import { AGENT_BOARD_EMPTY, AGENT_BOARD_GROUPS, AGENT_BOARD_GROUP_LABEL, AGENT_BOARD_TITLE, POINT_AGENT_BOARD, POINT_RAIL_AGENT_MENU, POINT_WORK_GLOBAL, agentBoard, agentBoardSummary, type AgentBoard, type AgentBoardGroup, type AgentBoardRow, type AgentBoardState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
 import { Bot, Ellipsis } from "lucide-react";
@@ -15,7 +16,8 @@ import { AgentFace, AgentFaceView } from "../chat/AgentFace";
 import { useAgentMenu } from "../chat/AgentList";
 import { ago } from "../chat/agent-status";
 import { topicHref } from "../chat/topic/parts";
-import { KitBlock, KitOrbit, KitQuiet, KitRow, KitRowGroup, useKitMenu, type KitMenuItem, type KitTone } from "../kit";
+import { KitBlock, KitChevron, KitOrbit, KitQuiet, KitRow, KitRowGroup, useKitMenu, type KitMenuItem, type KitTone } from "../kit";
+import { FOLDABLE, agentBoardFold } from "./agent-board-fold";
 
 // 侧栏左下角的 Agent 状态 (#1490, 切点 ui.shell.work.global 的 core, 数据走 ui.shell.agent.board 的 core agentBoard):
 // 常驻一行, 头像 + "2 工作中 · 1 异常"; 点开按 工作中 / 异常 / 待命 / 空闲 分段, 每行带群, 议题, 此刻在做什么或原因, 最后活动; 点一行进群或议题
@@ -112,6 +114,41 @@ function BoardRow({ r, done, menu }: { r: AgentBoardRow; done: () => void; menu:
   );
 }
 
+const GROUP_HEAD = "px-2 pt-2 pb-1 text-xs text-muted-foreground";
+
+function GroupRows({ board, g, done, menu }: { board: AgentBoard; g: AgentBoardGroup; done: () => void; menu: BoardMenu }) {
+  return (
+    <KitRowGroup empty={false}>
+      {board.rows
+        .filter((r) => r.group === g)
+        .map((r) => (
+          <BoardRow key={`${r.channel ?? ""}:${r.id}`} r={r} done={done} menu={menu} />
+        ))}
+    </KitRowGroup>
+  );
+}
+
+/** 能收起的分段 (#1503, 目前只有空闲): 组头带箭头, 收起时只剩 "空闲 · N"; 状态存本机, 刷新后照旧。 */
+function FoldGroup({ board, g, done, menu }: { board: AgentBoard; g: AgentBoardGroup; done: () => void; menu: BoardMenu }) {
+  const folded = useSyncExternalStore(agentBoardFold.on, agentBoardFold.get);
+  const open = !folded.has(g);
+  return (
+    <Collapsible open={open} onOpenChange={() => agentBoardFold.toggle(g)} asChild>
+      <section data-agent-group={g} data-agent-group-open={open ? "" : undefined}>
+        <CollapsibleTrigger className={`flex w-full items-center gap-1 rounded-md text-left hover:text-foreground ${GROUP_HEAD}`} aria-label={`${open ? "收起" : "展开"}${AGENT_BOARD_GROUP_LABEL[g]}, ${board.count[g]} 个`}>
+          <span className="tabular-nums">
+            {AGENT_BOARD_GROUP_LABEL[g]} · {board.count[g]}
+          </span>
+          <KitChevron open={open} />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <GroupRows board={board} g={g} done={done} menu={menu} />
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
+  );
+}
+
 /** 按 工作中 / 异常 / 待命 / 空闲 分段列出; 侧栏弹层与 Bot 看板整页共用。 */
 export function AgentBoardList({ board, done, menu }: { board: AgentBoard; done?: () => void; menu: BoardMenu }) {
   useChats();
@@ -123,20 +160,19 @@ export function AgentBoardList({ board, done, menu }: { board: AgentBoard; done?
         {AGENT_BOARD_EMPTY}
       </KitQuiet>
     );
-  return AGENT_BOARD_GROUPS.filter((g) => board.count[g] > 0).map((g) => (
-    <section key={g} data-agent-group={g}>
-      <p className="px-2 pt-2 pb-1 text-xs text-muted-foreground">
-        {AGENT_BOARD_GROUP_LABEL[g]} · {board.count[g]}
-      </p>
-      <KitRowGroup empty={false}>
-        {board.rows
-          .filter((r) => r.group === g)
-          .map((r) => (
-            <BoardRow key={`${r.channel ?? ""}:${r.id}`} r={r} done={done ?? (() => undefined)} menu={menu} />
-          ))}
-      </KitRowGroup>
-    </section>
-  ));
+  const close = done ?? (() => undefined);
+  return AGENT_BOARD_GROUPS.filter((g) => board.count[g] > 0).map((g) =>
+    FOLDABLE.has(g) ? (
+      <FoldGroup key={g} board={board} g={g} done={close} menu={menu} />
+    ) : (
+      <section key={g} data-agent-group={g}>
+        <p className={GROUP_HEAD}>
+          {AGENT_BOARD_GROUP_LABEL[g]} · {board.count[g]}
+        </p>
+        <GroupRows board={board} g={g} done={close} menu={menu} />
+      </section>
+    ),
+  );
 }
 
 /** 我接入的令牌 (空闲那段的来源): 打开时读一次, 之后用缓存。 */
