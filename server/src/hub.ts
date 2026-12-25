@@ -103,6 +103,7 @@ import { Timers } from "./timers";
 import { WebPush } from "./webpush/service";
 import { WebPushStore } from "./webpush/store";
 import { SqlMeter, type SqlMeterReport } from "./sql-meter";
+import { tailEdge } from "./tail-edge";
 import { schemaVer } from "./schema-ver";
 import { ensureChannel } from "./chat-ids";
 import { runMigrations } from "./migrations";
@@ -127,7 +128,7 @@ export class Hub extends DurableObject<Env> {
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
     const all = () => every().filter((ws) => !attOf(ws).member);
-    const store = new EventStore(sql, (fn) => storage.transactionSync(fn));
+    const store = new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString()));
     const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
     const rooms = new RoomStore(sql, () => this.core.users.ownerId());
@@ -354,6 +355,7 @@ export class Hub extends DurableObject<Env> {
     // 插件工作台按端给 (#156), 组件空间只给启用了的账号 (#200); 子号的在上面
     if (v1) for (const space of await spacesOf(this.core, uid ?? this.core.users.ownerId(), true, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
     if (Number.isFinite(since)) {
+      if (resync) await this.core.store.warm(HISTORY_MAX_LIMIT);
       const evs = ownerFeed(this.core, resync ? this.core.store.recent(HISTORY_MAX_LIMIT) : this.core.store.since(since, HISTORY_MAX_LIMIT));
       for (const ev of evs) sendFrame(server, v1 ? { t: "ev", ev } : toMsgFrame(ev));
     }
@@ -418,6 +420,7 @@ export class Hub extends DurableObject<Env> {
         return;
       }
       case "overview": {
+        await this.core.store.warm(OVERVIEW_SCAN);
         const overview = buildOverview(ownerFeed(this.core, this.core.store.recent(OVERVIEW_SCAN)), agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now());
         sendFrame(ws, { t: "overview", overview });
         return;
