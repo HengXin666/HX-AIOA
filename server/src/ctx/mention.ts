@@ -86,7 +86,8 @@ function numbered(base: string, taken: readonly string[]): string {
 /** 本群已接入令牌的显示名 (#599 #661): 就是主人起的名称 (系统管理员显式打开才带颁发者前缀); 按接入先后排, 与本群定时巡群 Agent 或更早接入的令牌撞名 (agentNameKey) 时加序号。 */
 async function roomBotNames(core: Core, channel: string, grants: readonly CtxGrant[]): Promise<Map<string, string>> {
   const prefix = ctxPrefixOn((await core.config.settings())[CTX_SETTING_ISSUER_PREFIX]);
-  const taken = (core.chats.chat(channel)?.agents ?? []).map((a) => a.name);
+  // 范围令牌 (channel 为空) 不查群资料: 空查一次也占掉一次单查额度 (#1531)
+  const taken = ((channel ? core.chats.chat(channel) : null)?.agents ?? []).map((a) => a.name);
   const names = new Map<string, string>();
   const at = (g: CtxGrant) => g.joined ?? g.created;
   for (const g of [...grants].sort((a, b) => at(a) - at(b) || a.created - b.created || a.id.localeCompare(b.id))) {

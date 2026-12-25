@@ -26,7 +26,6 @@ import type { Core } from "../core";
 import { ApiFail, clampInt, json } from "../http";
 import type { Attachment } from "../sockets";
 import { groupOf } from "../store";
-import { ctxRooms } from "./access";
 import { ctxCanSee } from "../perm";
 import { CTX_WS_DEVICE, ERR_CTX_TOKEN, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS, errCtxPermMissing } from "./constants";
 import { readGuard } from "./grant-points";
@@ -84,36 +83,12 @@ export const streamOp = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilt
 export const streamAsk = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; uid: string; origin?: string; reply: CtxAskReply }) =>
   aop.run(core, ASK, x, async (y) => ({ deliver: y.grant.uid === y.uid && y.grant.perms.includes(ASK_PERM) && (!y.origin || y.grant.id === y.origin) && ctxAskMatches(y.filter) }));
 
-/** 按令牌此刻的范围建订阅: 可读的群先过读防护 (agent.read.guard, 不针对某个任务), 再过订阅切点; 拒绝给原因。 */
-export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<GrantSub | string> {
-  const rooms = ctxRooms(core, grant);
-  const g = await readGuard(core, { grant, tasks: [], rooms });
-  const out = await streamSubscribe(core, {
-    uid: grant.uid,
-    grant,
-    filter,
-    rooms: g.rooms,
-    via,
-  });
-  if (out.deny) return out.deny;
-  const guard = {
-    only: new Set(g.rooms),
-    denied: new Map(g.denied.map((d) => [d.room, d.reason])),
-    tasks: [],
-  };
-  return {
-    grant,
-    rd: new CtxReader(core, grant, guard, await topicReach(core, grant)),
-    filter: out.filter,
-  };
-}
-
 /**
- * 推送用的订阅 (#21443): Hub 冷唤醒后每条长连的第一条推送都要重建订阅, 原来先算整个可读范围 (scope 里每个群过 ctxCanSee 与读防护),
- * 群资料与群位置整表读一遍, 只为判这一条所在的群。这里开流时只判订阅指定的群 (filter.rooms, 订阅切点的拒绝照旧), 之后判到哪个群补哪个;
- * 读防护 core 按群逐个判, 单群判与整批判结果相同。
+ * 按令牌此刻的范围建订阅 (开流, 长轮询, Hub 唤醒后长连重建都走这里): 不先算整个可读范围 (#1521 #21443, 原来每次群位置与群资料整表读一遍)。
+ * 只判订阅指定的群 (filter.rooms): 可读的过读防护 (agent.read.guard, 不针对某个任务) 再过订阅切点, 拒绝给原因, 结果同原来按整份范围判;
+ * 之后判到哪个群, widen 才把那个群过 ctxCanSee 与读防护补进来 (读防护 core 不带任务群时按群逐个判, 单群判与整批判结果相同)。
  */
-export async function pushSubFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<GrantSub | string> {
+export async function subFor(core: Core, grant: CtxGrant, filter: CtxStreamFilter, via: Via): Promise<GrantSub | string> {
   const want = (filter.rooms ?? []).filter((ch) => ctxCanSee(core, grant, ch));
   const g = await readGuard(core, { grant, tasks: [], rooms: want });
   const out = await streamSubscribe(core, { uid: grant.uid, grant, filter, rooms: g.rooms, via });
@@ -177,6 +152,8 @@ export async function scan(core: Core, sub: StreamSub, cursor: number, limit = C
   const head = core.store.head();
   const from = head - cursor > CTX_STREAM_SCAN ? head - CTX_STREAM_SCAN : cursor;
   const evs = core.store.since(from, limit);
+  // 这批涉及的群的群资料一次取齐 (#1531): 判群, 群名都只读这几行
+  core.chats.preload(evs.map((ev) => groupOf(ev) ?? ""));
   const events: CtxStreamEvent[] = [];
   for (const ev of evs) {
     const e = await eventOf(core, sub, ev);

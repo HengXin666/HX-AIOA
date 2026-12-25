@@ -32,7 +32,7 @@ import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
 import { searchWhat } from "./search";
 import type { WsHost } from "./service";
-import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, pushSubFor, scan, streamAsk, streamOp, subSees, type GrantSub, type StreamSub } from "./stream";
+import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
 
 // 全局消息流的投递核心 (#1033 片1): 外接令牌与群密钥 (#1195) 的订阅, listen 预设都经它推与等
 // 记住最近这么多条直连 ask 的发起令牌 (只在内存), 再早的按同一颁发人回退
@@ -294,7 +294,7 @@ export class StreamHub {
     if (!keyId && (!g || g.expires <= Date.now() || !core.users.get(g.uid) || !g.perms.includes("read"))) return (close(ws), null);
     let cached = this.subs.get(ws);
     if (!cached || Date.now() - cached.at > SUB_TTL_MS) {
-      const sub = keyId ? await this.keySub(keyId, att.stream ?? {}) : await pushSubFor(core, g!, att.stream ?? {}, "ws");
+      const sub = keyId ? await this.keySub(keyId, att.stream ?? {}) : await subFor(core, g!, att.stream ?? {}, "ws");
       if (sub === null) return (close(ws), null);
       if (typeof sub === "string") return (close(ws, ERR_STREAM_SUB), null);
       // 读副本 (#1529): 令牌读得到的群变了 (改范围, 进出群, 群主关读), 副本的缓存全部作废
@@ -306,7 +306,7 @@ export class StreamHub {
 
   private async keySub(keyId: string, filter: CtxStreamFilter): Promise<StreamSub | string | null> {
     const k = keyMe(this.core(), keyId);
-    return k ? subForKey(this.core(), k.me, k.uid, filter, "ws", true) : null;
+    return k ? subForKey(this.core(), k.me, k.uid, filter, "ws") : null;
   }
 
   /** 外接令牌的订阅 (操作状态, ask 回复, 观测只给它们); 群密钥的连接给 null。 */
