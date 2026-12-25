@@ -43,8 +43,15 @@ export type CfTimeline = { bucket: CfBucket; bucketMs: number; start: number; re
 
 export type CfUsagePart = { name: string; used: number };
 export type CfUsageItem = { key: string; label: string; used: number; limit: number; unit: string; by?: CfUsagePart[] };
+// DO 请求按脚本 (#1423 Q0): 账号级账单按 scriptName + 命名空间类拆, self = 本部署 (Hub 所在脚本) 小计 = hub + watcher + selfOther;
+// warden 单列不进 self; others 列其他脚本名。只读已有的拆分查询, 不另发请求
+export const CF_DO_HUB_CLASS = "Hub";
+export const CF_DO_WATCHER_CLASS = "HxoaWatcher";
+export const CF_WARDEN_PREFIX = "warden";
+export type CfDoScripts = { total: number; self: number; script?: string; hub: number; watcher: number; selfOther: number; warden: number; other: number; others: CfUsagePart[] };
 export type CfUsage = {
   configured: boolean;
+  doScripts?: CfDoScripts;
   at?: number;
   day?: string;
   items?: CfUsageItem[];

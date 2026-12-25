@@ -1,4 +1,4 @@
-import { CF_BUCKET_QUERY, type CfUsage, isCfBucket, PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
+import { CF_BUCKET_QUERY, CF_DO_HUB_CLASS, CF_DO_WATCHER_CLASS, CF_WARDEN_PREFIX, type CfDoScripts, type CfUsage, isCfBucket, PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { GET, ROWS_READ_DAY_LIMIT, ROWS_WRITE_DAY_LIMIT, WORKER_DAY_LIMIT } from "./constants";
 import { cfCached } from "./cf-cache";
 import { rest } from "./api-cf-storage";
@@ -43,7 +43,7 @@ const QUERY = `query($a: String!, $s: Time!, $e: Time!) { viewer { accounts(filt
 // 按 worker 拆: 请求按 scriptName 分组; DO 时长 / 行读写只能按命名空间分组, 再用命名空间列表对回 worker
 const SPLIT_QUERY = `query($a: String!, $s: Time!, $e: Time!) { viewer { accounts(filter: {accountTag: $a}) {
   workersInvocationsAdaptive(limit: ${ROWS}, filter: {datetime_geq: $s, datetime_leq: $e}) { sum { requests } dimensions { scriptName } }
-  durableObjectsInvocationsAdaptiveGroups(limit: ${ROWS}, filter: {datetime_geq: $s, datetime_leq: $e}) { sum { requests } dimensions { scriptName } }
+  durableObjectsInvocationsAdaptiveGroups(limit: ${ROWS}, filter: {datetime_geq: $s, datetime_leq: $e}) { sum { requests } dimensions { scriptName namespaceId } }
   durableObjectsPeriodicGroups(limit: ${ROWS}, filter: {datetime_geq: $s, datetime_leq: $e}) { sum { duration rowsRead rowsWritten } dimensions { namespaceId } }
 } } }`;
 const NS_SHORT = 6;
@@ -70,7 +70,7 @@ function byDim(g: DimGroups, k: string, dim: string, nameOf: (v: string) => stri
     .sort((a, b) => b.used - a.used);
 }
 
-type Namespace = { id: string; script?: string; name?: string };
+type Namespace = { id: string; script?: string; name?: string; class?: string };
 type D1Db = { uuid: string; name?: string };
 
 async function d1Groups(env: Env, vars: Record<string, string>): Promise<DimGroups> {
@@ -85,7 +85,34 @@ async function d1Split(env: Env, g: DimGroups): Promise<Record<string, { name: s
   return { d1RowsWritten: byDim(g, "rowsWritten", "databaseId", name), d1RowsRead: byDim(g, "rowsRead", "databaseId", name) };
 }
 
-async function splitUsage(env: Env, vars: Record<string, string>): Promise<Record<string, { name: string; used: number }[]>> {
+/** DO 请求按脚本 (#1423 Q0, 纯计算): 本部署 = Hub 类所在脚本, 再按类拆 Hub / HxoaWatcher; warden 单列, 不计入本部署小计。 */
+export function doByScript(g: DimGroups, ns: Namespace[]): CfDoScripts {
+  const self = ns.find((n) => n.class === CF_DO_HUB_CLASS)?.script;
+  const out: CfDoScripts = { total: 0, self: 0, ...(self ? { script: self } : {}), hub: 0, watcher: 0, selfOther: 0, warden: 0, other: 0, others: [] };
+  const others = new Map<string, number>();
+  for (const r of g ?? []) {
+    const n = r.sum.requests ?? 0;
+    const script = r.dimensions?.scriptName ?? "";
+    const cls = ns.find((x) => x.id === r.dimensions?.namespaceId)?.class;
+    out.total += n;
+    if (self && script === self) {
+      out.self += n;
+      if (cls === CF_DO_HUB_CLASS) out.hub += n;
+      else if (cls === CF_DO_WATCHER_CLASS) out.watcher += n;
+      else out.selfOther += n;
+    } else if (script.startsWith(CF_WARDEN_PREFIX)) out.warden += n;
+    else {
+      out.other += n;
+      others.set(script || "其他", (others.get(script || "其他") ?? 0) + n);
+    }
+  }
+  out.others = [...others].map(([name, used]) => ({ name, used })).filter((x) => x.used > 0).sort((a, b) => b.used - a.used);
+  return out;
+}
+
+type Split = { by: Record<string, { name: string; used: number }[]>; doScripts: CfDoScripts };
+
+async function splitUsage(env: Env, vars: Record<string, string>): Promise<Split> {
   const [data, ns] = await Promise.all([
     gql<{ viewer?: { accounts?: Record<string, DimGroups>[] } }>(env, SPLIT_QUERY, vars),
     rest<Namespace[]>(env, `/accounts/${env.CF_ACCOUNT_ID}/workers/durable_objects/namespaces?per_page=100`).catch(() => [] as Namespace[]),
@@ -94,13 +121,14 @@ async function splitUsage(env: Env, vars: Record<string, string>): Promise<Recor
   const script = (v: string) => v || "其他";
   const nsName = (v: string) => ns.find((n) => n.id === v)?.script ?? (v ? `命名空间 ${v.slice(0, NS_SHORT)}` : "其他");
   const periodic = acc.durableObjectsPeriodicGroups;
-  return {
+  const by = {
     workerRequests: byDim(acc.workersInvocationsAdaptive, "requests", "scriptName", script),
     doRequests: byDim(acc.durableObjectsInvocationsAdaptiveGroups, "requests", "scriptName", script),
     doDuration: byDim(periodic, "duration", "namespaceId", nsName),
     rowsWritten: byDim(periodic, "rowsWritten", "namespaceId", nsName),
     rowsRead: byDim(periodic, "rowsRead", "namespaceId", nsName),
   };
+  return { by, doScripts: doByScript(acc.durableObjectsInvocationsAdaptiveGroups, ns) };
 }
 type Groups = { sum: Sum }[] | undefined;
 const total = (g: Groups, k: string) => (g ?? []).reduce((n, r) => n + (r.sum[k] ?? 0), 0);
@@ -173,10 +201,11 @@ async function loadUsage(env: Env, now: number): Promise<CfUsage> {
   const used = usedOf({ ...data.viewer?.accounts?.[0], ...(d1 ? { [D1_SET]: d1 } : {}) });
   const d1Parts = d1 ? await d1Split(env, d1) : {};
   const items = CF_LIMITS.filter((l) => l.key in used).map((l) => {
-    const by = parts?.[l.key] ?? d1Parts[l.key];
+    const by = parts?.by[l.key] ?? d1Parts[l.key];
     return { ...l, used: used[l.key] ?? 0, ...(by?.length ? { by } : {}) };
   });
   const out: CfUsage = { configured: true, at: now, day: start.toISOString().slice(0, 10), items, storage: { limit: CF_STORAGE_LIMIT, ...stored } };
+  if (parts?.doScripts) out.doScripts = parts.doScripts;
   if (split) out.split = split;
   return out;
 }
