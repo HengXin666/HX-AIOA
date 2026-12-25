@@ -60,7 +60,8 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
-  if (beatChanged(conn, msg, now)) {
+  const changed = beatChanged(conn, msg, now);
+  if (changed) {
     core.sockets.toAllClients({ t: WORKSPACE_UPDATE_FRAME, conn } satisfies WorkspaceUpdateFrame);
     // 活动页 (refresh.data) 跟着重取, 代替每 5 秒轮询 (#1189)
     pushPData(core, row.u, HXOA_PLUGIN, ACTIVITY_COLL, now);
@@ -73,6 +74,10 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   if (msg.type === "heartbeat") {
     const obs = beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) }));
     await observeAgents(core, hub, conn, obs, now).catch((e: unknown) => console.error("进度卡更新失败:", e));
+    // 推送在线的接入不轮询 (#1428): 在线集合变了才重同步盯梢清单 (指纹没变不发 RPC), 关键节点提醒跟着心跳走
+    await hub.arm(true, now).catch((e: unknown) => console.error("同步盯梢清单失败:", e));
+    const c = hub.parkedConn(conn, now);
+    if (c) await hub.watch.pushed(c, now, changed, c.down).catch((e: unknown) => console.error("心跳提醒失败:", e));
   }
   return json({ ok: true });
 }
