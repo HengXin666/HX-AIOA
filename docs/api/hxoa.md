@@ -76,3 +76,8 @@ hxoa 侧见 HengXin666/hxoa#28 (`PUT /v1/admin/push`, 心跳与令牌事件)。�
 ## 插件派生态存 hxoad (#1439)
 
 切点 `cloud-agent.runs.store` 上 hxoa 插件的一层 (`server/src/hxoa/run-store.ts`): 云 Agent 发送登记交给这个账号推送开着且在线的 hxoad (挑法同 `cloud-agent.bridge.watch`), 调 hxoad `PUT/GET/DELETE /v1/admin/pstore/cloud-agent.runs` (HengXin666/hxoa#120), 键 `<账号>/<接入>/<消息 id>`, 值是整行, `ttl_s` 7 天; 连不上或老版本 (404) 换下一台, 都不行交给 core (Hub 表)。`list` 与 Hub 表里还没迁走的行合并 (hxoad 为准), `drop` 两边都删。账号第一次存成功时把 Hub 表近 7 天的行一次搬过去, 全搬成才删 Hub 行。
+
+## 总览只读令牌 (#1115)
+
+- `GET /api/v1/overview/token` (账号本人登录态, Agent 的 key 403) → `OverviewTokenReply {token, exp, hosts}`: 浏览器直连 hxoad 读总览用的只读令牌 (`hxov1.` 开头, 24 小时), 只含自己的接入, 主机只列推送已登记总览公钥的接入; 带 `audit` 声明 (直连读令牌事件审计, #1355)。实现 `server/src/hxoa/overview-token.ts`, 直连见 [github-direct.md](github-direct.md)。
+- 外接令牌版 `GET /api/v1/ctx/overview/token` (op `read.overview-token`): 只给它本来就能用的工作区, 1 小时有效。

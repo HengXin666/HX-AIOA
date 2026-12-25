@@ -31,20 +31,20 @@ DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / 
 
 | 表 | 主键 | 一行是什么 | 代码 |
 |---|---|---|---|
-| `pdata` | `(acct, plugin, coll, id)`; 另有索引 `pdata_coll_rev (acct, plugin, coll, rev)` 与只收墓碑的部分索引 `pdata_tomb (acct, plugin, rev) WHERE deleted = 1` | 集合里的一条数据, `body` 是 JSON 文本; 删除留墓碑 (`deleted = 1`, `body = NULL`) | `server/src/plugins/pdata.ts` 第 46-51 行 |
-| `pdata_seq` | `(acct, plugin)` | `rev` 是清除时记下的 rev 下限; `n` 是行数 (含墓碑), 只在新建, 回收墓碑, 清除时写 | 同上第 53-57 行, `put` / `importRow` / `purge`; 旧库升级时按现有行补 `n` |
-| `pdata_gc` | `(acct, plugin)` | 被回收墓碑的最大 rev, `since` 比它小的增量要整份重拉 | 同上第 59 行, `recycle` / `purge` |
-| `pdata_at` | `(acct, plugin, coll, id)`, `WITHOUT ROWID`; 索引 `pdata_at_at (plugin, coll, at)` | 声明了 `pdata.at` 的服务端插件 (现在只有待办) 一行的到点时刻, 写入时同步 | 同上第 60-61 行, `keyAt` / `due` |
-| `pdata_at_v` | `plugin` | 到点规则的版本, 变了 (含第一次) 就整份重算这个插件的 `pdata_at` | 同上第 62 行, `rebuildAt` |
+| `pdata` | `(acct, plugin, coll, id)`; 另有索引 `pdata_coll_rev (acct, plugin, coll, rev)` 与只收墓碑的部分索引 `pdata_tomb (acct, plugin, rev) WHERE deleted = 1` | 集合里的一条数据, `body` 是 JSON 文本; 删除留墓碑 (`deleted = 1`, `body = NULL`) | `server/src/plugins/pdata-sql.ts` 第 33-37 行 (`pdata.ts` 的 `PDataStore` 按插件分到 SQLite / 内存 + D1 引擎) |
+| `pdata_seq` | `(acct, plugin)` | `rev` 是清除时记下的 rev 下限; `n` 是行数 (含墓碑), 只在新建, 回收墓碑, 清除时写 | 同上第 39-42 行, `put` / `importRow` / `purge`; 旧库升级时按现有行补 `n` |
+| `pdata_gc` | `(acct, plugin)` | 被回收墓碑的最大 rev, `since` 比它小的增量要整份重拉 | 同上第 44 行, `recycle` / `purge` |
+| `pdata_at` | `(acct, plugin, coll, id)`, `WITHOUT ROWID`; 索引 `pdata_at_at (plugin, coll, at)` | 声明了 `pdata.at` 的服务端插件 (现在只有待办) 一行的到点时刻, 写入时同步 | 同上第 45-46 行, `keyAt` / `due` |
+| `pdata_at_v` | `plugin` | 到点规则的版本, 变了 (含第一次) 就整份重算这个插件的 `pdata_at` | 同上第 47 行, `rebuildAt` |
 | `plugin_setting` | `(acct, plugin, k)` | settings 扩展点上一个设置值, 只在改设置时写 | `server/src/plugins/settings.ts` |
 | `plugin_sense` | `(acct, plugin)` | 手机感知要求 | `server/src/plugins/sense-store.ts` |
 | `plugin_enable` 等 | 见代码 | 启用, 改选, 白名单, 信任, 共享 | `server/src/plugins/allow-store.ts`, `trust-store.ts`, `share-store.ts` |
 
-`pdata` 的上限在 `protocol/src/v1/plugin-api.ts`: `body` 序列化后不超过 `MAX_PDATA_BODY = 16000` 字, 每个 (账号, 插件) 最多 `MAX_PDATA_ROWS = 2000` 行 (含墓碑), 一页最多 `MAX_PDATA_PAGE = 200` 行, 批量写一次最多 `MAX_PDATA_BATCH = 50` 行。满了先回收最早的一条墓碑, 没有墓碑可收才拒绝 (`pdata.ts` 的 `recycle` 与 `put`)。
+`pdata` 的上限在 `protocol/src/v1/plugin-api.ts`: `body` 序列化后不超过 `MAX_PDATA_BODY = 16000` 字, 每个 (账号, 插件) 最多 `MAX_PDATA_ROWS = 2000` 行 (含墓碑), 一页最多 `MAX_PDATA_PAGE = 200` 行, 批量写一次最多 `MAX_PDATA_BATCH = 50` 行。满了先回收最早的一条墓碑, 没有墓碑可收才拒绝 (`pdata-sql.ts` 的 `recycle` 与 `put`; D1 插件在内存引擎 `pdata-mem.ts`, 同名)。
 
 ### 3.2 服务端插件自建的表
 
-- `ctx.table(name)` 返回 `p_<插件 id>_<name>`, 插件 id 里不是小写字母, 数字, 下划线的字符换成 `_` (`server/src/plugins/sdk/host.ts` 第 66 行与第 90 行)。
+- `ctx.table(name)` 返回 `p_<插件 id>_<name>`, 插件 id 里不是小写字母, 数字, 下划线的字符换成 `_` (前缀 `server/src/plugins/sdk/table.ts` 的 `pluginTablePrefix`, 在 `server/src/plugins/sdk/host.ts` 第 74 行与第 100 行接上)。
 - 服务实例第一次用到才建 (`create`, `server/src/plugins/sdk/types.ts` 的 `ServerPluginDef.create`); 实际做法是在存储类里第一次调用时 `CREATE TABLE IF NOT EXISTS`, 例如地铁插件的 `MetroStore.init` (`server/src/metro/store.ts`)。没启用的插件不建表, 不读写。
 - 邮件插件不用 Hub 的表: 索引放 D1 (见第 2 节), 第一次用到时把旧版 Hub 里的 `mail` `mail_conf` `mail_fwd` `mail_facet` 搬过去再删掉 (`server/src/mail/migrate.ts`)。
 - 不经 `ctx.table` 建表的内置插件也用同一个前缀 (`server/src/plugins/sdk/table.ts` 的 `pluginTable`), 例如 hxoa 的 `p_hengxin666_hxoa_*` (`server/src/hxoa/tables.ts`, #1442)。SQL 计量先按语句里的表前缀把行读写归到插件 (`server/src/sql-meter-owner.ts`, 最长前缀匹配), 认不出再看入口与 `ctx.sql` 的标记 (#1191); 没有前缀的表算内核。
@@ -66,7 +66,7 @@ DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / 
 
 ## 4. 每种写法花多少行
 
-按 `pdata.ts` 的语句与 SQLite 查询计划估算, `N` 是这个账号在这个插件下的 `pdata` 行数 (含墓碑, 不超过 2000), `c` 是这个插件在这个账号下用到的集合数 (一般 1 到 3)。`server/test/pdata-cost.test.ts` 记下每种写法执行的语句, 用 `EXPLAIN QUERY PLAN` 断言没有一步随 N 变多 (扫表, 或只按 `(acct, plugin)` 前缀走索引却既没有 `LIMIT` 也不是取索引下一列的 `MIN` / `MAX`), 并断言 N 从 10 到上限每种写法的语句数一样。
+按 `pdata-sql.ts` 的语句与 SQLite 查询计划估算, `N` 是这个账号在这个插件下的 `pdata` 行数 (含墓碑, 不超过 2000), `c` 是这个插件在这个账号下用到的集合数 (一般 1 到 3)。`server/test/pdata-cost.test.ts` 记下每种写法执行的语句, 用 `EXPLAIN QUERY PLAN` 断言没有一步随 N 变多 (扫表, 或只按 `(acct, plugin)` 前缀走索引却既没有 `LIMIT` 也不是取索引下一列的 `MIN` / `MAX`), 并断言 N 从 10 到上限每种写法的语句数一样。
 
 | 操作 | 读行 | 写行 | 为什么 |
 |---|---|---|---|

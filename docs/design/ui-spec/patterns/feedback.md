@@ -36,7 +36,7 @@
 
 ## 守卫
 
-`pnpm run check:kit` 跑 `tools/check-feedback.ts` (`--self-test` 先自测规则): 上面 "不许" 的写法报错; 还没迁的旧位置进文件里的 `LEGACY` 表 (注释 `迁移中 #535`), 只准减不准增。实现本身 (Web `ui/kit/feedback.tsx`, 安卓 `kit/KitFeedback.kt` 与 `ui/Clip.kt`) 不算。
+`pnpm run check:kit` 跑 `tools/check-feedback.ts` (`--self-test` 先自测规则): 上面 "不许" 的写法报错; 旧位置表 `LEGACY` 已清空, 只准减不准增。实现本身 (Web `ui/kit/feedback.tsx`, 安卓 `kit/KitFeedback.kt` 与 `ui/Clip.kt`) 不算。
 
 ## 主流 IM 怎么做
 

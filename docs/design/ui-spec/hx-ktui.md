@@ -27,7 +27,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 状态: 有 = kit 里有同义件; 部分 = kit 里有近似件 / 缺变体, 或只在 App 页面私有实现 (需提升进 kit); 缺 = 没有; 不适用 = 移动端不需要或违背视觉规范。优先级: P0 现在就挡着迁移 M3 存量或页面常用; P1 下一批页面要用; P2 有明确场景但不急; P3 展示性 / 桌面向。
 
-路径约定: 无前缀的文件在 kit 包 `ui/src/commonMain/kotlin/com/hengxin/aioa/kit/`; `app:` 开头的在 `app/src/main/java/com/hengxin/aioa/ui/`。Web 用量是 `client/web/src` 里 `import` 该件的文件数 (2026-12-02 统计), 用来排优先级。
+路径约定: 无前缀的文件在 kit 包 `ui/src/commonMain/kotlin/com/hengxin/aioa/kit/` (现状: #1107 起通用件已搬到 HX-UI-KT 仓 `hx-ui-kt/src/commonMain/kotlin/com/hengxin/hxui/`, 业务件仍在本仓 kit 包); `app:` 开头的在 `app/src/main/java/com/hengxin/aioa/ui/`。Web 用量是 `client/web/src` 里 `import` 该件的文件数 (2026-12-02 统计), 用来排优先级。
 
 ### 2.1 components (基础件, 54)
 
@@ -60,9 +60,9 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | ImageCropper | components | `kit:KitImageCrop.kt` (`KitImagePicker` 的裁剪页, #535) | 有 | - | 头像 1:1 圆 / 壁纸按屏幕 / 消息图换比例, 旋转, 双击复位 |
 | Input | components | `Field` (单行) | 部分 | P0 | `HxInputSize` (sm/default/lg) 未实现, `Field` 固定 48 高; App 19 个文件 33 处 `OutlinedTextField` 待迁 (#230)。Web 43 |
 | Item | components | `HomeRow` + `ListGroup` (Blocks.kt), `KitRow` / `KitRowGroup` | 有 | - | 名字不同; 加 `HxItem` 别名即可 |
-| Kbd | components | 无 (终端快捷键行是 App 私有 `app:ChatComposer.kt` `Key` 一类) | 不适用 | P3 | 手机无键盘提示; 终端快捷键行另算 |
+| Kbd | components | 无 (终端快捷键行是 App 私有 `app:term/TerminalDialog.kt` `Key` 一类) | 不适用 | P3 | 手机无键盘提示; 终端快捷键行另算 |
 | Label | components | `Field` 内置标签, `Label` 透明度层级 (Type.kt) | 有 | - | |
-| MentionInput | components | `app:chat/Mention.kt`, `app:chat/MentionList.kt`, `app:ChatComposer.kt` | 部分 | P1 | 群聊 @ 在 App 私有; 见 3.5 |
+| MentionInput | components | `app:chat/Mention.kt`, `app:chat/MentionList.kt`, `ChatComposer.kt` | 部分 | P1 | 群聊 @ 在 App 私有; 见 3.5 |
 | Pagination | components | 无 | 不适用 | P3 | 手机用滚动加载 |
 | Popover | components | 无 | 缺 | P1 | 锚定浮层 (说明, 小表单); Web 9 |
 | Progress | components | `ProgressLine` (Blocks.kt), `ProgressBar` (Progress.kt), `KitSteps` | 有 | - | 两个件同义, 合并为 `HxProgress` |
@@ -73,7 +73,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Separator | components | `HomeRow` 内置分隔线 | 部分 | P0 | 缺独立的分隔件, 页面里手画 `Box` 线; 加 `HxSeparator` (S) |
 | Sheet | components | `Sheet` (Sheet.kt), `app:chat/ActionSheet.kt` `ActionSheet` | 部分 | P1 | 悬浮玻璃底部弹层, 弹簧进出, 下拉关闭; App 19 个文件已从 M3 `ModalBottomSheet` 换成它 (M3 存量 0)。缺: 标题 / 说明 / 动作行槽位与高度档位 (`layouts.md` L7), `ActionSheet` (6 个文件 14 处) 改成 `Sheet` 的一种用法; 只做底边, 其它边不适用。Web 7 |
 | Sidebar | components | `HomeSidebar`, `HomeShell`, `SpaceSwitcher` (HomeSidebar.kt) | 有 | - | `HxSidebarMenuButtonVariant` 未接, 侧栏行按变体对一下即可 |
-| Skeleton | components | `Skeleton` (Card.kt) | 有 | - | |
+| Skeleton | components | `KitLoading` (`Skeleton` 已删, `patterns/states.md`) | 有 | - | |
 | Slider | components | 无 | 缺 | P1 | `HxTrackSize` 已生成; 音量 / 阈值 / 模型 effort 要用 |
 | Sonner (Toaster) | components | `kitToast` + `KitToastHost` (KitFeedback.kt, #549) | 已有 | - | 底部琉璃胶囊, 新的顶替旧的 (不排队); 成功 / 失败语义色, 动作键 "重试" / "撤销"; 规则 `patterns/feedback.md`。Web 7 |
 | Spin | components | `Spinner`, `DelayedSpinner` (Spinner.kt) | 有 | - | |
@@ -106,7 +106,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | ConversionFunnel | data | 无 | 缺 | P2 | |
 | ShareTreemap | data | 无 | 缺 | P2 | squarify 布局 |
 | SankeyFlow | data | 无 | 缺 | P2 | 见 3.3 |
-| HeatCalendar | data | `Heatmap` (MiniCharts.kt), `app:GithubHeat.kt` `GithubHeatCard` | 部分 | P1 | 格子有, 缺日期轴 / 月份标 / 点按提示 |
+| HeatCalendar | data | `Heatmap` (MiniCharts.kt), `KitHeat` (KitHeat.kt; 原 `app:GithubHeat.kt` 已删) | 部分 | P1 | 格子有, 缺日期轴 / 月份标 / 点按提示 |
 | Candlestick | data | 无 | 缺 | P2 | 含指标 `sma/ema/macd/boll/kdj/rsi` (纯函数, 照搬) |
 | Intraday | data | 无 | 缺 | P3 | 分时 |
 | DepthChart | data | 无 | 缺 | P3 | |
@@ -147,9 +147,9 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | PathLink | agent | 无 | 缺 | P3 | |
 | AgentParts / ActivityGroup / Notice | agent | `CaBody` | 部分 | P2 | 分组折叠 "活动" 缺 |
 | Disclosure / StatusPill | agent | `KitFold`, `SoftTag`, `LiveDot` | 部分 | P2 | |
-| Conversation (`useStickToBottom`) | agent | `app:ChatThread.kt` | 部分 | P2 | 贴底逻辑在聊天页私有, 提升为 `rememberStickToBottom` |
-| MessageList / UserMessage / AssistantMessage | agent | `app:ChatBubble.kt`, `app:ChatThread.kt` | 部分 | P2 | 聊天气泡是 IM 风格, Agent 消息无专用件 |
-| PromptInput | agent | `HomeComposer` (HomeSidebar.kt), `app:ChatComposer.kt` | 部分 | P2 | Web 2 |
+| Conversation (`useStickToBottom`) | agent | `ChatThread.kt` | 部分 | P2 | 贴底逻辑在聊天线程里, 提升为 `rememberStickToBottom` |
+| MessageList / UserMessage / AssistantMessage | agent | `ChatBubble.kt`, `ChatThread.kt` | 部分 | P2 | 聊天气泡是 IM 风格, Agent 消息无专用件 |
+| PromptInput | agent | `HomeComposer` (HomeSidebar.kt), `ChatComposer.kt` | 部分 | P2 | Web 2 |
 | ComposerModelMenu / Select / Activity / Sheet | agent | 无 | 缺 | P2 | 依赖 HxMenu / `Sheet` |
 | AgentModelPicker / EffortControl / EffortSlider / EffortBars | agent | 无 | 缺 | P2 | 依赖 HxSlider |
 | AgentContextView / ContextBar | agent | 无 | 缺 | P3 | |
@@ -254,6 +254,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 ### 3.6 图片裁剪 `HxImageCropper`
 
+- 现状: 已做成 kit `KitImageCrop.kt` (#535), `AvatarCropper.kt` 已删。
 - 方案 (P1, S 到 M, 低风险): 把 `app:chat/AvatarCropper.kt` 提进 kit, 参数化宽高比 (1:1 圆 / 自由 / 16:9), 加旋转与复位; `transformable` 手势 + Canvas 遮罩, 导出走 expect/actual (安卓 Bitmap, 桌面 BufferedImage)。不引 CanHub (View 体系); krop (`com.attafitamim.krop`, Apache-2.0, Compose Multiplatform, 最新 0.3.0-alpha01) 可作参考或备选。
 
 ### 3.7 日期 / 时间选择 `HxCalendar` `HxDatePicker` `HxTimePicker`
@@ -310,7 +311,7 @@ client/android/
   gallery/                    每个模块一个画廊页
 ```
 
-`HxVariants.kt` 继续由 `tools/gen-theme.mjs` 生成在 `kit/`; 建议生成器再输出一份 `HxComponents.kt` (HX-UI 组件名清单), 测试里断言每个名字在本文对照表或 `ktui-map.json` 里有一行, HX-UI 新增组件而这里没登记时 CI 失败。
+`HxVariants.kt` 继续由 `tools/gen-theme.mjs` 生成在 `kit/` (现状: 在 HX-UI-KT 仓, 本仓 gen-theme 只核对, #1107); 建议生成器再输出一份 `HxComponents.kt` (HX-UI 组件名清单), 测试里断言每个名字在本文对照表或 `ktui-map.json` 里有一行, HX-UI 新增组件而这里没登记时 CI 失败。
 
 ### 4.2 每个件的完成标准 (所有阶段通用)
 

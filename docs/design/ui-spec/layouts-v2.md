@@ -249,7 +249,7 @@
 
 ## 6. 现有页面 → v2 布局
 
-路径同 ia.md (安卓 `aioa/...`)。"v1 模板" 是 `layouts.md` 的 L1-L7, v2 仍用它们做骨架, 改的是落点与外壳。
+路径同 ia.md (安卓 `aioa/...`)。 现状: 表里 `HomeFrame.kt`, `ChatListRows.kt`, `ChatRoomBar.kt`, `ChatMessageMenu.kt` 已删 (群会话改走 kit `ChatRoom`, 见 `chat.md` 8.3), 外壳 / `Nav.kt` 等通用件在 HX-UI-KT 仓 (#1107)。"v1 模板" 是 `layouts.md` 的 L1-L7, v2 仍用它们做骨架, 改的是落点与外壳。
 
 | 现有页面 | 文件 | v2 R1 落点 | 骨架 |
 |---|---|---|---|

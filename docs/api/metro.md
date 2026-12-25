@@ -8,8 +8,10 @@
 | --- | --- | --- |
 | `GET` | `/api/v1/metro/plan?from=&to=&at=` | 算路与时刻, 回 `{ plan, path, times }`; `at` 是毫秒时间戳, 不给用现在 |
 | `GET` | `/api/v1/metro/trip` | 进行中的行程, 回 `{ trip }` (没有为 `null`) |
-| `POST` | `/api/v1/metro/trip` | 开始行程, 体 `{ "route": "<路线 id>" }` 或 `{ "from": "车公庙", "to": "深圳北站" }`; 已有行程就换成新的 |
+| `POST` | `/api/v1/metro/trip` | 开始行程, 体 `{ "route": "<路线 id>", "dir"?: "ab" \| "ba" }` (`dir` 不给按在哪头判断) 或 `{ "from": "车公庙", "to": "深圳北站" }`; 已有行程就换成新的 |
 | `DELETE` | `/api/v1/metro/trip` | 结束行程 |
+| `POST` | `/api/v1/metro/trip/auto` | 按当前时刻挑一条常用路线开始, 回 `{ trip, message }`; 给命令与桌面快捷方式用 (#223) |
+| `POST` | `/api/v1/metro/trip/stop` | 结束行程, 回 `{ ok, message }`; 命令代理只走 POST |
 | `POST` | `/api/v1/metro/position` | 位置上报 `MetroFix`, 回 `{ phase, eta }`; 没有行程时只记下最近位置 (开始常用路线时判断在哪头) |
 
 站名写错时回 400, 报错里给出相近的站名。常用路线的增删改在插件页 (`views`) 里做, 不另开接口。

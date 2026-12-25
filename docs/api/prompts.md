@@ -18,6 +18,8 @@
 | --- | --- | --- |
 | `setup-new` / `setup-again` | 接入语: 新接入 / 重新设置 | 定时巡群 |
 | `push-setup-new` / `push-setup-again` | 仅推送接入语: 新接入 / 重新设置 | 定时巡群 |
+| `agent-patrol-mention` | 定时巡群: 群里 @ 它时转进任务对话的一条 | 定时巡群 |
+| `agent-feed-refill` | 定时巡群: 信息流刷到底时叫它补一批 | 定时巡群 |
 | `connect-parts` | 接入语片段 (#693): 分节 group / bot / task / setup / listen / schedule / push / feed / keep, 上面四份与 `ctx-grant` 的默认正文只是五段骨架 `{{identity}}` `{{taskPart}}` `{{setupPart}}` `{{modePart}}` `{{keepPart}}`, 旧变量照旧给, 改过的旧正文照样生效 | 全部 |
 | `guide` | 专属指令 (老接法) | 定时巡群 |
 | `feed-format` | 信息流推送格式 | 定时巡群 |
@@ -30,8 +32,15 @@
 | `agent-setup-hxoa` | 云 Agent 用户触发: 工作区登录段 (#612), 拼进 `cloud-user` 的 workspace; 变量 name, workspaces (全部绑定的一段, 带各自登录, #700), hxoaBase / hxoaToken (第一个) | 本地 Agent 与用户触发 |
 | `agent-workspaces` | 工作区列表 (#700): 范围映射了工作区时接入说明, 网页指引, 初始化提示, 群里 @ 转发 (只在新开上游对话的那一条, 之后列表变了也不追加, #854), 定时巡群 `next` 都带这一段, 一句 "按任务自己挑", 不替 Agent 选; 变量 lines, count | 本地 Agent 与用户触发 |
 | `agent-workspace-line` | 工作区列表的一行 (#700): 名字 · 主机 · 路径: 用途, 有令牌明文时 (接入说明与网页指引) 带登录命令, 总带 `HXOA_PROFILE` (和 `hxaioa workspaces` 同一规则); 变量 name, host, path, note, base, token, profile | 本地 Agent 与用户触发 |
+| `agent-workspace-login` / `agent-workspace-prompt` / `agent-workspace-notes` | 工作区列表命令: 登录 / 连接提示词 / 说明 | 本地 Agent 与用户触发 |
+| `agent-workspaces-guide` | 工作区授权引导 | 本地 Agent 与用户触发 |
+| `agent-connect-nudge` | 云 Agent 桥接调度: 接入劝导 | 本地 Agent 与用户触发 |
+| `agent-handoff` | 云 Agent: 接入语里的交接包 | 本地 Agent 与用户触发 |
+| `agent-mention-forward` | 云 Agent 桥接: 群里 @ 转给它的一条 | 本地 Agent 与用户触发 |
 | `agent-init` | 云 Agent 会话: 初始化提示 (#612 P12), 第一次派活与重置会话时发 (接了什么, 有哪些工具, 怎么回报), 不含令牌; 变量 name, base, scope, workspaces (全部绑定的一段, 不带令牌, #700), send | 本地 Agent 与用户触发 |
 | `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段; 变量 name, from, to | 本地 Agent 与用户触发 |
+| `agent-kb-guide` / `agent-hark-guide` / `agent-dispatch` | 云 Agent 会话: 知识库与引用规矩 / 与 Hark 交流的指南 / 派活 | 本地 Agent 与用户触发 |
+| `workflow-review` / `workflow-rollback` | 独立评审节点: 交接物 / 需改发回作者与告警 | 本地 Agent 与用户触发 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
 | `task-templates` | 接入向导: 默认任务 (分节: answer, todo, digest, watch; 节标题是按钮名) | 客户端 |

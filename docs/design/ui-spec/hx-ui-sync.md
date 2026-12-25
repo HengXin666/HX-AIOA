@@ -5,6 +5,7 @@
 - HX-UI 2.3.0 (HengXin666/HX-UI#51): 构建时导出 `dist/tokens.json` 与 `dist/components.json`, 新增 `ink` 皮肤 (ChatGPT 式深色)。
 - 本仓库: `design/hx-ui.lock.json` 锁版本与皮肤, 两端同一个版本 (#498): Web 的 `@hx/ui` 依赖必须是这个版本; `tools/gen-theme.mjs` 读装上的 `node_modules/@hx/ui/dist/tokens.json` 与 `components.json`, 生成 `kit/HxUiTokens.kt` (HxPalette + 圆角 / 动效) 与 `kit/HxVariants.kt` (每个组件的变体枚举), 和语义令牌是同一个生成器。
 - `kit/Tokens.kt` 的默认主题由 `HxUi.light / dark` 映射, 不再手写色值; `kit/HxButton.kt` 与 HX-UI Button 同名同变体, `when` 穷尽, HX-UI 加变体会编译失败。
+- 现状 (#1107): `HxUiTokens.kt` `HxVariants.kt` `Tokens.kt` `HxButton.kt` 都在独立仓 HX-UI-KT (包 `com.hengxin.hxui`); 本仓 `tools/gen-theme.mjs` (HX-UI 部分在 `tools/theme/hx-ui-kt.mjs`) 只读钉住版本的库源码 (`tools/hx-ui-kt-src.mjs`) 核对, 不往库里写; AIOA 自己的主题生成到 `client/android/ui/.../kit/AioaThemeTokens.kt`。
 - 安卓 CI 与 PR CI 跑 `pnpm run check:theme`: 锁版本与 Web 依赖或装上的 HX-UI 不一致, 或生成物过期即失败。
 - 升级: 改 `client/web/package.json` 的 `@hx/ui` 与锁文件的 `version` → `pnpm install` → `pnpm run gen:theme` → 编译 → PR 的安卓截图任务看差异 → 提交。
 

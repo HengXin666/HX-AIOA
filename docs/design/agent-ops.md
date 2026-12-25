@@ -16,7 +16,7 @@
 - **一套接口一套实现**: `defineOp(def, impl)`。只给 `run` 是偏策略, 其余段走模板默认; 给全部段是全策略。等待与送达这类共性做成可换的策略 (WaitStrategy, DeliverStrategy), 策略按名登记, 选哪个也是切点。
 - **异步 op 都有回执**: 调用返回 `run` id, 状态 accepted → delivered → joined → running → done / failed{原因} 以 `op_state` 事件推进全局流 (`/api/v1/ctx/stream`), 派活方一条 WS 收全, 不轮询。
 
-和现在的差别: 现在 `cli/src/main.mjs` 的 `COMMANDS`, `cli/src/ctx.mjs` 的 `SUB`, `server/src/ctx/route.ts` 的路由, `docs/client/cli.md` 的表, 接入语, skill 各写一份, 靠 `help.test.mjs` 对三处; 权限是固定 5 个 (`CtxPerm`), 插件的能力 Agent 用不到; 等待类命令各自轮询, 派活状态只能拉。
+和现在的差别: 现在 `cli/src/main.mjs` 的 `COMMANDS`, `cli/src/ctx.mjs` 的 `SUB`, `server/src/ctx/route.ts` 的路由, `docs/client/cli.md` 的表, 接入语, skill 各写一份, 靠 `help.test.mjs` 对三处; 权限是固定几个 (`CtxPerm`, 现为 6 个), 插件的能力 Agent 用不到; 等待类命令各自轮询, 派活状态只能拉。
 
 ## 2. 登记表
 
@@ -37,7 +37,7 @@ type OpDef<I, O> = {
 };
 ```
 
-P1 落地的形状 (`protocol/src/v1/ops-def.ts`, 先不带 `input` / `output` / `events`, P2 起补): `perm` 是 `OpPerm` (外接令牌的 5 个 `read` `listen` `send` `dispatch` `register`, 加 `key` 群密钥, `token` 任一外接令牌, `member` 登录的成员, `admin` 管理员, `owner` 主人, `none` 本机), 每个权限 "意味着什么" 一句在 `OP_PERMS`; `surfaces: { cli?, alias?, http?, web? }` 写今天有哪些面, 有 `cli` 才算 Agent 可用, 没有的文档页标 "Agent 暂不可用"; `sensitive: true` 标管理级 (建删改工作区 / 项目 / 域 / 群, 颁发与吊销, 装插件, 实例设置); `cost.requests` 是一次调用的 CF 请求数 (本机命令为 0), `wait` 的含义与多久到在 `OP_WAITS`。表分两份: `ops-agent.ts` (有 CLI 的, 覆盖 `COMMANDS` 与 `CTX_COMMANDS`, `server/test/ops.test.ts` 核对) 与 `ops-people.ts` (服务端路由与 Web 操作里人能做的, 来源 `server/src/**/api*.ts`, `cloud-agent/api.ts`, `accounts/api.ts`)。
+P1 落地的形状 (`protocol/src/v1/ops-def.ts`, 先不带 `input` / `output` / `events`, P2 起补): `perm` 是 `OpPerm` (外接令牌的 6 个 `read` `listen` `send` `dispatch` `register` `provision`, 加 `key` 群密钥, `token` 任一外接令牌, `member` 登录的成员, `admin` 管理员, `owner` 主人, `none` 本机), 每个权限 "意味着什么" 一句在 `OP_PERMS`; `surfaces: { cli?, alias?, http?, web? }` 写今天有哪些面, 有 `cli` 才算 Agent 可用, 没有的文档页标 "Agent 暂不可用"; `sensitive: true` 标管理级 (建删改工作区 / 项目 / 域 / 群, 颁发与吊销, 装插件, 实例设置); `cost.requests` 是一次调用的 CF 请求数 (本机命令为 0), `wait` 的含义与多久到在 `OP_WAITS`。表分两份: `ops-agent.ts` (有 CLI 的, 覆盖 `COMMANDS` 与 `CTX_COMMANDS`, `server/test/ops.test.ts` 核对) 与 `ops-people.ts` (服务端路由与 Web 操作里人能做的, 来源 `server/src/**/api*.ts`, `cloud-agent/api.ts`, `accounts/api.ts`)。
 
 - 内核的表在 `protocol/src/v1/ops.ts`; 插件写在清单 `provides.ops`, 启用时并进同一张表 (与 `provides.points` 同一机制)。
 - 门禁 `check-ops`: `server/` 里对外的路由没有对应 op, op 缺 `title` / `cost` / `perm`, 生成物与登记表不一致, 一律 CI 红。

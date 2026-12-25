@@ -37,6 +37,8 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 { "t": "probes", "subjects": ["nas-01", "vps-1"] }
 ```
 
+**hosts** 主机卡片 (在线与离线快照, `HostCard`: `subject`, `online`, `seen`, `info`, `last?`, `avail?`, `beats?`, `auto?`), 连上时一次 (含离线主机), 之后探针上下线或主机增删时只发给 `watch` 了主体的连接, 整份替换 (`server/src/metrics.ts` 的 `hostsFrame`)。
+
 **ev** 一条进入收件箱的事件 (补拉与实时相同)。同 `id` 已存在时整体替换:
 
 ```json
@@ -212,5 +214,8 @@ Agent 处理后回 `act_ack`; 没有 ack 的动作在下次连上时会重发 (2
 | 探针 → 服务端 | `{ "t": "offer", "subjects": ["nas-01"] }` | 能提供的主体 |
 | 服务端 → 探针 | `{ "t": "demand", "subjects": ["nas-01"], "intervalMs": 5000 }` | 有人在看, 开始推; `[]` 表示停 |
 | 探针 → 服务端 | `{ "t": "metric", "subject": "nas-01", "points": [ { "ts": ..., "values": { "cpu": 12.5 } } ], "history": true }` | 指标点 |
+| 探针 → 服务端 | `{ "t": "host", "subject": "nas-01", "info": HostInfo, "last"?, "avail"?, "beats"? }` | 主机信息, 拼进 `hosts` 帧的卡片 |
+| 服务端 → 探针 | `{ "t": "probe_update" }` | 远程更新 (`POST /api/v1/probes/{subject}/update` 或自动更新) |
+| 探针 → 服务端 | `{ "t": "probe_update_status", "subject": "nas-01", "stage": "download" \| "restart" \| "error", "done"?, "total"?, "err"? }` | 更新进度 (#206), Hub 转给在看这台主机的客户端 |
 
 告警在探针本地判断, 通过 `POST /api/v1/events` 发送 (`dedupeKey: "alert:<subject>:<指标>"`, 恢复时 `status: "resolved"` 覆盖同一条)。

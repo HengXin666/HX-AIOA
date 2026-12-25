@@ -81,7 +81,7 @@
 
 ## 7. 守卫
 
-`pnpm run check:kit` 跑 `tools/check-menus.ts`: Web 只有 `kit/KitMenu.tsx` 能引 `@hx/ui/ui/context-menu`, 不许指针锚点上的 `DropdownMenu`, 不许同一文件里右键打开受控 `DropdownMenu`; 安卓页面 (`app/src`) 不许直接 `GlassMenu(` / `DropMenu(`。存量在 `LEGACY` 里只减不增, 标 `迁移中 #535`。
+`pnpm run check:kit` 跑 `tools/check-menus.ts`: Web 只有 `kit/KitMenu.tsx` 能引 `@hx/ui/ui/context-menu`, 不许指针锚点上的 `DropdownMenu`, 不许同一文件里右键打开受控 `DropdownMenu`; 安卓页面 (`app/src`) 不许直接 `GlassMenu(` / `DropMenu(`。存量表 `LEGACY` 已清空, 不许再加行。
 
 ## 8. 迁移状态
 

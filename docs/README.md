@@ -76,6 +76,7 @@
 | 文档 | 内容 |
 |---|---|
 | [cf-budget.md](deploy/cf-budget.md) | CF 免费额度的每项目标与红线, 怎么回看 (#169) |
+| [cf-baseline.md](deploy/cf-baseline.md) | CF 点位基准: 每个读写 DO SQLite 的点位每次读写几行, 每天几次, PR 的 `## CF 额度评审` 按它比 (#1043 #1080) |
 | [env.md](deploy/env.md) | 环境变量与密钥总表 (必填, 可选, 插件携带), 改变量必须同步 |
 | [cloudflare.md](deploy/cloudflare.md) | 服务端部署 (Workers, 密钥, CI) |
 | [docker.md](deploy/docker.md) | 自托管: docker compose 起 workerd 跑同一份服务端, 数据卷, 反代, 升级备份, 与 CF 的能力差异 (#1480) |
@@ -158,6 +159,14 @@
 | [plugin-storage.md](design/plugin-storage.md) | 插件数据在 CF 上的存储模型: 全在 Hub DO 的 SQLite, pdata 共用表与自建表, 隔离, 每种写法的读写行, 对照免费额度, 该用哪一种 (#199) |
 | [weekly-report/prototype.html](design/weekly-report/prototype.html) | 周报原型: 单文件无外链, 平台使用 (前台时长, 打开次数, 活跃时段), 消息, 人际, 配置计数, 本机记录 (传输, 终端, 请求, 电量, 通知), GitHub 一角; 模拟数据 (#140) |
 | [arch-patrol.md](design/arch-patrol.md) | 架构巡检尺子 `tools/arch-patrol.mjs`: 主人五项巡检原话, 每个指标的含义与测法, `--out` 存一轮 `--diff` 比下一轮, 只出数不做门禁 (#1144) |
+| [agent-ops.md](design/agent-ops.md) | Agent 能力 (op): 一张登记表, 一条模板管线, 处处可切 (#1042) |
+| [product/topic.md](design/product/topic.md) | 议题: Agent 的上下文按 "哪件事" 给, 不按群给 (#829) |
+| [product/topic-impl.md](design/product/topic-impl.md) | 议题实现进度, 断点续做用 (#829) |
+| [workspace-knowledge.md](design/workspace-knowledge.md) | 工作区知识库: 来源, 索引, 检索切点, 权限隔离, Agent 引用 (#953) |
+| [ui-spec/visual-principles.md](design/ui-spec/visual-principles.md) | 视觉准则: 层级, 层次感, 数据卡, 图表; 与 `android-components.md` 配套 |
+| [ui-spec/android-components.md](design/ui-spec/android-components.md) | 安卓组件规范: 每类控件一种写法, 令牌与动效出处 (#230) |
+| [ui-spec/hx-ui-kt.md](design/ui-spec/hx-ui-kt.md) | HX-UI-KT: 安卓的 HX-UI 设计规范, 只定视觉与动效 (#1107) |
+| [ui-spec/motion-audit.md](design/ui-spec/motion-audit.md) | 安卓动效与一致性盘点: 现状哪里不对, 改了什么, 还剩什么 (#1107) |
 
 ## 新增文档
 

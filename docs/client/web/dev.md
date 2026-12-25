@@ -38,7 +38,7 @@ pnpm run dev
 
 ## 路由
 
-`#/` 消息, `#/c/<群>` 会话, `#/overview` 总览, `#/res` (`/h/<主体>`, `/cf`, `/gh/<owner/name>`) 资源, `#/settings` 设置。总览, 资源, 设置, 命令面板, 群资料都用 `React.lazy` 分包。
+格式 `#/<栏>/<段>...` (`src/app/router.ts`), 栏有 `overview` `chat` `agent` `res` `plugins` `me` `updates` `docs`: `#/` 与 `#/overview` 总览, `#/chat` 消息, `#/chat/<群>` 会话, `#/res/<分页>/<id>` 资源 (分页 `hosts` `cf` `gh` `drive` `term` `docker`), `#/me` 设置; 旧地址 `#/c/<群>` 与 `#/settings` 仍认。总览, 资源, 设置, 命令面板, 群资料都用 `React.lazy` 分包。
 
 ## 规则
 
@@ -53,4 +53,4 @@ pnpm run dev
 
 ## 部署
 
-不用单独部署: `deploy.yml` 在 `wrangler deploy` 前构建 `client/web` 并把 `dist/` 拷进 `server/public/`, 和服务端同源同版本。页面地址就是服务端域名, 路由形如 `/#/c/<群>`。
+不用单独部署: `deploy.yml` 在 `wrangler deploy` 前构建 `client/web` 并把 `dist/` 拷进 `server/public/`, 和服务端同源同版本。页面地址就是服务端域名, 路由形如 `/#/chat/<群>`。

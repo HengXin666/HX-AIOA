@@ -251,7 +251,7 @@ val IRIDESCENT = listOf(
 )
 ```
 
-已落地为 `client/android/ui/.../kit/Material.kt` (画廊 "质感" 页, `:gallery:materialShot` 出 2x 截图); 与草案的差异: `Rim` 多一个 `topTint` (T3 顶白侧底强调色), `SurfaceTier` 多 `specularHard` 与 `fillAlpha` (T4 洗色), 新增 `AioaSurface.lit` / `litSoft` / `overlay`, `MatColor` (强调与语义色), `MatInk` (字的透明度档, 含未达刻度 22%), 修饰符名 `Modifier.aioaSurface(tier, shape, glowColor)` (避开 foundation 的 `surface`), 浮层 `Modifier.aioaOverlay(shape, backdrop, radius)`, 焦点 `Modifier.focusRing(shape)`, 状态标签 `StatusTag(text, tone, glow)`。数值以 Material.kt 为准, 上面草案是落地前的版本。
+已落地为 `Material.kt` (现在 HX-UI-KT 仓 `hx-ui-kt/src/commonMain/kotlin/com/hengxin/hxui/`, #1107) (画廊 "质感" 页, `:gallery:materialShot` 出 2x 截图); 与草案的差异: `Rim` 多一个 `topTint` (T3 顶白侧底强调色), `SurfaceTier` 多 `specularHard` 与 `fillAlpha` (T4 洗色), 新增 `AioaSurface.lit` / `litSoft` / `overlay`, `MatColor` (强调与语义色), `MatInk` (字的透明度档, 含未达刻度 22%), 修饰符名 `Modifier.aioaSurface(tier, shape, glowColor)` (避开 foundation 的 `surface`), 浮层 `Modifier.aioaOverlay(shape, backdrop, radius)`, 焦点 `Modifier.focusRing(shape)`, 状态标签 `StatusTag(text, tone, glow)`。数值以 Material.kt 为准, 上面草案是落地前的版本。
 
 `Shadow` 指 `androidx.compose.ui.graphics.shadow.Shadow` (构造参数顺序 radius, color, spread, offset), 不是给文字用的 `androidx.compose.ui.graphics.Shadow`, 两者同名, 导入时写全。已核对 CMP 1.12.2 的 `ui-graphics-desktop` 与 androidx `ui-graphics-android` 1.12.1 都有这个类。数值全部是第 3.2 节的表, 改值只改这里。
 

@@ -20,7 +20,9 @@
 | `transports[贡献 id]` | 否 | `(svc, job) => Promise<boolean>`; 对应清单 `core.push.transport` 的贡献 |
 | `changed(svc, uid, change, ctx)` | 否 | 自己的白名单, 启用或设置变了 (allowed / updated / revoked / enabled / disabled; 改设置也发 updated) 后调用; 生命周期钩子, 不经事件总线, 可以借它失效缓存 |
 | `boot(svc, ctx)` | 否 | Hub 每次唤醒后跑一次 (会建服务), 只给启动时要排程的插件 (如待办重排到点提醒) |
-| `timer` | 否 | `{ names, fire(svc, 名字, ctx) }`; 用 `ctx.timers` 排的 Hub 闹钟, 名字在 `names` 里或以 `名字:` 开头的到点交给它 |
+| `timer` | 否 | `{ names, soft?, fire(svc, 名字, ctx) }`; 用 `ctx.timers` 排的 Hub 闹钟, 名字在 `names` 里或以 `名字:` 开头的到点交给它; `soft` 里的名字只记内存不写定时表, 实例回收后闹钟到点探一次, 插件按源头推导到期任务 (#1367) |
+| `aspects` / `aspectMeta` | 否 | 切面 (#1168): 按协议 `AOP_POINTS` 的切点挂, 经 `aop.run` 组链; `aspectMeta` 声明 `mode` / `writes` / `before` / `after` / `reach`, 不写按 `around` 且可改全部非 `ctx` 字段 (见 `SKILL.md` 硬规则) |
+| `actions[短名]` | 否 | `(svc, uid, args, req, ctx) => JSON 结果`; 清单 `contributes.actions` 里不写 `call` 的动作 (#1170), 出错抛 `ApiFail` |
 | `pdata` | 否 | 自己 pdata 集合在通用 `/pdata` 接口上的附加规则: `channelOf` (按群限制: 群 Agent 的 key 只碰白名单里的群, 子号只碰看得到的群), `check` (取值校验), `fix` (写入前规范化服务端维护的字段), `touched` (主人的数据改了之后, 如通知旧客户端), `at` (`{ v, of(coll, item) }`, 行的到点时刻, 内核写入时记进 `pdata_at`, 用 `core.pdata.due` 按时刻取, 不扫整表; 规则改了加 `v`); 见 `server/src/plugins/todo-plugin.ts` |
 | `shares` | 否 | 清单 `shares` 声明的资源的实现 (#204): `list(svc, owner, type)` 列所有者的资源 `[{ rid, title }]`, `title(svc, owner, type, rid)` 取标题, 资源没了返回 `null`; 不写就不能共享。成员经 pdata 读写所有者那份还要在 `pdata` 里给 `shareOf(body)` (行属于哪个资源) 与可选的 `shareWrite` (附加写规则), 见 `server/src/plugins/todo-plugin.ts` |
 | `purge(svc, uid, ctx)` | 否 | 某个账号停用带 `?purge=1` 时清这个账号的数据, 返回删掉的行数 |
@@ -73,7 +75,7 @@
 ## 新增一个服务端插件
 
 1. 在自己的目录 (如 `server/src/notes/`) 写服务类与 `plugin.ts`, 用 `defineServerPlugin`。
-2. 协议: 在 `protocol/src/v1/` 定义插件 id 常量, 加进 `plugin-l2a.ts` 的 `L2A_PLUGINS`。
+2. 协议: 在 `protocol/src/v1/` 定义插件 id 常量, 加进 `plugin-l2a.ts` 的 `BUILTIN_L2A` (并进 `L2A_PLUGINS`)。
 3. 登记表: `server/src/plugins/registry.ts` 的 `SERVER_PLUGINS` 加一行 `[ID]: notesPlugin`。它 `satisfies Record<L2aPlugin, ...>`, 漏加或多加 tsc 都报错。
 4. 清单: `plugins/<id>/plugin.json` 写 `"api": "2"`, `"server": true`, 代码里用到的服务, 事件, pipeline, 通道, `net:` 全部声明; 只用服务端不要界面的写 `"clients": ["*"]`。
 5. 测试: 用 `server/test/sdk-fixture.ts` 的 `hub()` 与 `row()` 搭最小 Hub, 测门控, 懒创建, 自己的接口; `server/test/plugin-sdk.test.ts` 的登记表测试会核对代码实现与清单声明。

@@ -8,10 +8,13 @@
 | --- | --- | --- |
 | 纯逻辑单测 | `client/android/app/src/test/` | 返回路径 (`TabNavTest`), 解析与模型 |
 | 布局静态检查 | `ui/LayoutLintTest.kt` | 扫源码里反复出过的错误写法, 如 Row 里 `weight(fill = false)` 和 `Spacer(weight)` 并列导致右侧不贴边 (#109 邮件时间) |
+| 截图对比 | `client/android/ui/src/desktopTest/` (`KitScreenshotTest`, `AppShotsTest`) | Roborazzi 桌面截图: CI 的截图任务在 main 上 `:ui:recordRoborazziDesktop` 录基线并缓存, PR 上 `:ui:compareRoborazziDesktop` 对比, 截图作为构建产物上传 |
 
 布局静态检查不跑界面, 几毫秒扫完全部源码, 不需要新依赖。修一个布局回归时, 能用一条文本规则描述的就加进去。
 
 ## 下一步: 截图测试
+
+现状: 已按下面的思路接在桌面端 (组件库 `client/android/ui` 的 desktopTest, 任务名是 `recordRoborazziDesktop` / `compareRoborazziDesktop` / `verifyRoborazziDesktop`, 见上表与 `.github/workflows/android.yml`), 下面是当初的计划。
 
 静态检查只能抓写法, 抓不到 "看起来不对"。计划用 Roborazzi (JVM 上跑 Compose, 不要模拟器):
 

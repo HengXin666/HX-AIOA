@@ -6,8 +6,8 @@
 
 | 种类 (`AgentKind`) | 是什么 | 怎么干活 | 凭据 | 权限上限 |
 | --- | --- | --- | --- | --- |
-| `local` 本地 Agent | 本机命令行: Claude Code, Codex, 反重力, PI, OMP, DSH, Z code 等 | 被 @ 时收触发包 (`hxaioa ctx listen`) | 外接令牌 `hxc_` | read, listen, send |
-| `cloud-user` 云 Agent · 用户触发 | 云端容器里的个人助理 (Hark, Muse, Grok bot 等), 只能发消息指挥 | 临时帮你干一件事: 像本地 Agent 一样在对话里轮询等 @ (`hxaioa ctx listen --poll`), 干完 `hxaioa ctx done` 自己结束 | 外接令牌 `hxc_`, 有效期同本地 Agent (设置 ctxTtlDays, 默认 90 天) | read, listen, send |
+| `local` 本地 Agent | 本机命令行: Claude Code, Codex, 反重力, PI, OMP, DSH, Z code 等 | 被 @ 时收触发包 (`hxaioa ctx listen`) | 外接令牌 `hxc_` | read, listen, send, dispatch, register, provision |
+| `cloud-user` 云 Agent · 用户触发 | 云端容器里的个人助理 (Hark, Muse, Grok bot 等), 只能发消息指挥 | 临时帮你干一件事: 像本地 Agent 一样在对话里轮询等 @ (`hxaioa ctx listen --poll`), 干完 `hxaioa ctx done` 自己结束 | 外接令牌 `hxc_`, 有效期同本地 Agent (设置 ctxTtlDays, 默认 90 天) | read, listen, send, dispatch, register, provision |
 | `cloud-poll` 云 Agent · 定时巡群 | 同上 | 放养: 它自己的定时任务轮询群消息并处理, 沿用原 "群 Agent" 的全部逻辑 (报到, skill, 自适应定时, 仅推送); 接入时选了网关账号的, 群里 @ 它马上经切点 `agent.trigger.deliver` 转进它建定时任务的对话 ("关于<任务首行>的任务: ...", 提示词 `agent-patrol-mention`, #752), 记为已处理不再进下一轮 `next`, 没选的照旧等下一轮 | 群密钥 `hxk_`, 长期有效 | 本群写, 可读群列表读 |
 
 - 主人 2026-12-09: 用户触发 "属于现用现取消, 也就是使用临时的 token 去授权。它的核心本质跟本地 Agent 是一样的, 就是主线程去轮询等待消息"; 定时巡群 "这类账号的定位就是'我再也不登录这个账号'", 所以群密钥长期有效, 逻辑不动。
@@ -22,7 +22,7 @@
 - 外接令牌: 按令牌的种类出正文, 用户触发的云 Agent 用提示词 `cloud-user` (服务端提示词体系, 提示词页可改; 分 令牌权限 / 接入步骤 / 接入后, 没有自我介绍与限制条款, 把接入写成给它的持久工具 (#659), 权限, 到期时间, 谁能 @, 回复是否被转进群都按令牌现算, #657); 本地 Agent 按主人在窗口里点的产品出写法 (`ctx-connect-*` / `ctx-grant`, #571)。本地 Agent 开头写主人点的产品名 ("帮我在 <产品> 里接入 ..."), 点 其他 的不写, 云 Agent 的产品名只在页标题; 不写职责, 要它做什么由群里的人 @ 它说。没存产品的旧令牌走通用写法。
 - 群密钥: 出原来的新接入说明 (`setup-new` / `push-setup-new`), 每轮任务是主人在窗口里写的那句。
 - 页面是 Markdown (`text/markdown; charset=utf-8`, 浏览器的 Accept 带 `text/html` 时同一份正文用 `text/plain`), 不出 HTML, 响应经切点 `agent.setup.page` (#657)。第一行标题写种类与产品名: "接入 HX-AIOA · 云 Agent · 定时巡群 · Hark" (产品存在外接令牌的 `product` 与群 Agent 资料的 `product`)。
-- 正文每次打开现算, 不缓存; 吊销或过期的凭据给 404 页。凭据在地址里, 和原来接入语里带密钥同一个风险, 页面带 `no-referrer` 与 `noindex`。
+- 正文每次打开现算, 不缓存; 吊销或过期的凭据给 404 页。凭据在地址里, 和原来接入语里带密钥同一个风险, 页面带 `Referrer-Policy: no-referrer` 与 `Cache-Control: no-store`。
 - 凭据第一次被用上 (外接令牌第一次调 `/ctx/*`; 定时巡群完整接入是第一个带 `X-Aioa-Skill` 且成功的请求, 仅推送是第一次推消息, 还在用专属指令的旧 Agent 是 `guide --ack`) 时, 由该 Agent 以自己的身份 (它平时发消息用的同一个来源, 名字与头像不变) 在群里发一句 "<名字> 已接入", 并给颁发人推 `agent_joined` 帧。服务端不另造一个 "接入" 身份。这句只在 Agent 第一次报到时说; 重新接入换了密钥要再报到一次, 但不重说。
 
 插件安装 (#538) 走同一套: 装好后服务端给插件 Agent 的群密钥那一句, 网页指引里的 `setup-new` 带上插件名与任务, 细则随插件 skill 装上。两端安装后只显示那一句与复制, 不显示密钥, 任务提示词, 建议定时 (主人 2026-12-09: "对用户无关的细节最好的解决方案就是把它隐藏")。
@@ -31,7 +31,7 @@
 
 ## 3. 权限
 
-项目级权限 = 范围 x 权限: 范围是协议的 `CtxScope` (工作区 / 项目 / 域 / 单群, 服务端实时展开, 新群自动可见), 权限是 `CtxPerm` (read 可读, send 可写, listen 被 @ 时收触发包)。颁发时服务端用 `permsAllowed` 按种类拒收超出上限的权限, 读写时由外接令牌原有的校验执行, 群主关了 "允许本地 Agent 读取" 的群照旧读不到。定时巡群仍是群密钥的 本群 + 可读群白名单。
+项目级权限 = 范围 x 权限: 范围是协议的 `CtxScope` (工作区 / 项目 / 域 / 单群, 服务端实时展开, 新群自动可见), 权限是 `CtxPerm` (read 可读, send 可写, listen 被 @ 时收触发包; 另有默认不勾的 dispatch / register / provision, `CTX_PERMS_OPT_IN`)。颁发时服务端用 `permsAllowed` 按种类拒收超出上限的权限, 读写时由外接令牌原有的校验执行, 群主关了 "允许本地 Agent 读取" 的群照旧读不到。定时巡群仍是群密钥的 本群 + 可读群白名单。
 
 ## 4. 入口与接入窗口
 

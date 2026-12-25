@@ -18,7 +18,7 @@
 | — | `CLOUDFLARE_ACCOUNT_ID` (secret) | 必填 | CF 账号 id。缺了部署直接失败 |
 | — | `PRIVATE_PLUGINS_KEY` (secret) | 可选 | 主人私有插件源的只读 deploy key (SSH 私钥), 部署时拉私有源, 把其中带服务端代码的插件编进 Worker (#207, 见 [private-plugins.md](../design/private-plugins.md))。缺了只部署公开部分, 私有源的服务端插件放行时返回 `plugin_needs_deploy` |
 | — | `PRIVATE_PLUGINS_REPO` (variable) | 可选 | 私有插件源仓库 `owner/name`, 不配默认 `HengXin666/aioa-private-plugins` |
-| — | `ANDROID_KEYSTORE_BASE64` (secret) | 可选 | 安卓正式签名的 keystore, 见 [android/signing.md](android/signing.md)。缺了出 debug 签名包 |
+| — | `ANDROID_KEYSTORE_BASE64` (secret) | 可选 | 安卓正式签名的 keystore, 见 [android/signing.md](android/signing.md)。缺了安卓构建在还原签名一步失败 (本地构建没有时才退回 debug 签名) |
 | — | `ANDROID_KEYSTORE_PASSWORD` (secret) | 可选 | 上面 keystore 的密码 |
 
 ## 核心

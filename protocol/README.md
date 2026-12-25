@@ -36,12 +36,15 @@ wss://<域名>/ws?token=<令牌>&device=<设备 id>&since=<已收到的最大 se
 
 | t | 字段 | 说明 |
 | --- | --- | --- |
-| `send` | `cid`, `body` | 发送消息, `cid` 由客户端生成用于去重与回执 |
+| `send` | `cid`, `body`, `reply?`, `fwd?`, `channel?`, `file?`, `mentions?`, `bundle?`, `topic?` | 发送消息, `cid` 由客户端生成用于去重与回执; 可选: 引用 / 转发的 seq, 目标群 (不写为备忘), 附件文件 id, @ 的人, 合并转发, 议题根 seq |
 | `ack` | `seq` | 确认已收到并展示到 `seq` |
 | `reg` | `pushToken` | 上报厂商推送 token (例如 MiPush regId) |
 | `watch` | `subjects` | 当前在看的指标主体, 整体替换, 空表示不看 |
 | `offer` | `subjects` | 仅探针: 能提供的主体 |
 | `metric` | `subject`, `points`, `history?` | 仅探针: 指标点 |
+| `host` | `subject`, `info`, `last?`, `avail?`, `beats?`, `beatsAt?` | 仅探针: 主机卡片 |
+| `typing` | `channel` | 正在这个群输入 (`src/v1/presence.ts`) |
+| `probe_update_status` | `subject`, `stage`, `done?`, `total?`, `err?` | 仅探针: 自更新进度 (`src/v1/probe-update.ts`) |
 
 服务端 → 客户端:
 
@@ -50,10 +53,14 @@ wss://<域名>/ws?token=<令牌>&device=<设备 id>&since=<已收到的最大 se
 | `welcome` | `head` | 连接成功, 当前最大 seq |
 | `msg` | `seq`, `ts`, `src`, `body`, `cid?` | 一条消息 |
 | `sent` | `cid`, `seq`, `ts` | 发送回执 |
-| `err` | `code`, `text` | 错误 |
+| `err` | `code`, `text`, `aid?` | 错误 |
 | `probes` | `subjects` | 在线探针的主体, 连上时发一次, 变化时再发 |
 | `metric` | `subject`, `points`, `history?` | 转发自探针, 只发给在看的连接 |
 | `demand` | `subjects`, `intervalMs` | 仅探针: 需要实时推送的主体 |
+| `hosts` | `hosts` | 主机卡片列表 |
+| `probe_update` | (无) | 仅探针: 让探针自更新 |
+
+另有终端 (`term_*`, `src/v1/term.ts`), 文件 (`fs_*`, `src/v1/term-fs.ts`), Docker (`dk_*`, `src/v1/term-docker.ts`) 与 Agent GUI (`ag_*`, `src/v1/agent-gui.ts`) 帧族, 两个方向都有, 字段见各文件; 全集是 `src/index.ts` 的 `ClientFrame` / `ServerFrame`。
 
 指标细节见 `docs/features/metrics.md`。
 

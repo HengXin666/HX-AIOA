@@ -10,7 +10,7 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 | 线程 | 倒序懒列表, 底部最新; 间隔超过 5 分钟插一行时间; 头像 38dp, 气泡圆角 18 (组首一角 6), 对方比底亮一档加极细亮边, 我方蓝渐变白字 | `ChatThread`, `ChatMessage` |
 | 驻留 Agent | 输入栏左上方一摞叠放的 30dp 头像 (互压 9dp, 在跑的在前), 旁边一粒胶囊写 "谁在做什么 +N"; 点某个头像换成它 | `AgentDock`, `OrbitAvatar` |
 | 输入区 | 回复条; + 号托盘; 一整条悬浮玻璃胶囊 (+, 输入, 麦克风 / 蓝色发送钮 / 运行中的停止钮) | `ChatComposer` |
-| 浮层 | 长按菜单 (悬浮在该消息上方), 回到底部, "已复制" 小胶囊 | `ChatThread` 内的菜单, `JumpToBottom`, `ChatToast` |
+| 浮层 | 长按菜单 (悬浮在该消息上方), 回到底部, "已复制" 小胶囊 | `ChatThread` 内的菜单, `JumpToBottom`, `kitToast` (原 `ChatToast` 已删, 并进 `KitToastHost`) |
 
 ## 2. 状态机
 

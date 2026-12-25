@@ -10,7 +10,7 @@
 | 2 | 推入页返回方向错: 从第二层退回第一层时也按 "推入" 方向滑 (方向只看 "是不是首页"); 用 `tween(240)` 不用 `page` 弹簧 | `BusShell` 的 `AnimatedContent` | 返回像又进了一页 |
 | 3 | 群设置, 议题列表, 议题内页, 收藏都是硬切 | `ChatScreen` 里按状态 `return` | 群里换页没有层级感 |
 | 4 | 三种按压: `pressable` 0.96 + 120ms tween, `liuliPress` 0.9 + 80/180ms tween, 78 处裸 `clickable` (32 个文件) 出 Material 水波 | 全局 | 同样是点, 手感三种 |
-| 5 | 分段 `Tabs` 选中块瞬移, 字色硬切; `KitTabs` 内容硬切 | `Tabs.kt`, `AioaKit.kt` | 切页没有过程 |
+| 5 | 分段 `Tabs` 选中块瞬移, 字色硬切; `KitTabs` 内容硬切 | `Tabs.kt`, `Kit.kt` (原 `AioaKit.kt`, 现在 HX-UI-KT) | 切页没有过程 |
 | 6 | `Chip` 选中底色与字色硬切; `KitRow` 选中底硬切 | `Controls.kt`, `KitRow.kt` | 选择没有反馈 |
 | 7 | `Field` 聚焦与出错描边硬切, 错误文字直接顶出来, 提交被拒不抖 | `Field.kt` | 出错不醒目又突兀 |
 | 8 | 数值卡 加载 / 空 / 出错 / 有值硬切; 数字滚动永远向上, 用裸 `tween` | `Card.kt` `StatCard` | 刷新时一闪 |

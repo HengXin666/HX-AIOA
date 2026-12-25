@@ -1,12 +1,12 @@
 # 扩展点契约
 
-真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这十一个点, 插件不能自定义扩展点; 处处可切面 (#578, `docs/design/aop.md`) 的插件自定义切点在 P5 开放, 届时本句随之改。
+真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这十二个点, 插件不能自定义扩展点; 处处可切面 (#578, `docs/design/aop.md`) 的插件自定义切点在 P5 开放, 届时本句随之改。
 
 ## 总表
 
 | 扩展点 | 基数 | run (谁执行) | 必填 | 各端支持 (能力表) |
 |---|---|---|---|---|
-| `commands` | multiple | client | `title`; `run` 可选 (不写是客户端手写命令) | 安卓 167, Web 185; 另有安卓手写页 `native` (GitHub 接入 121) |
+| `commands` | multiple | client | `title`; `run` 可选 (不写是客户端手写命令) | 安卓 167, Web 185 (能力表 `native` 现为空, GitHub 接入的手写页已退役, #1361) |
 | `widgets` | multiple | client | 带 `panel` 时 panel 要过工作台校验 | 带 panel: 按工作台与组件类型算; 不带 panel: 按扩展点算, 现在只有 `native` |
 | `settings` | layered | data | `title`; `type` 缺省 string | 安卓 167, Web 185 |
 | `collections` | multiple (插件内唯一) | data | 短名 id | 服务端执行, 与端无关 |
@@ -17,6 +17,7 @@
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
 | `views` | multiple | server | `"server": true`; 代码 `views[<贡献 id>]` | 按组件 `plugin_view` 算 (能力表 `items`) |
 | `mounts` | multiple | server | 挂 `view` 的要 `"server": true`, 只挂 `host` 的不要; `slot` 登记过, `view` 是本插件的界面或 `host` 是 `HOST_PAGES` 里这个插槽的原生页 | 按插槽算 (能力表 `slots`) |
+| `actions` | multiple | server | `title`; `input` 可选 (一层 object 的 JSON Schema 子集); 写 `call` 映射到本插件路由, 不写由服务端插件代码 `actions` 实现 (#1170, `protocol/src/v1/plugin-actions.ts`) | 与端无关 (Agent 经 `hxaioa plugin` 与 MCP 用) |
 
 能力表随客户端发布变化, 以 `protocol/src/v1/client-caps.ts` 为准; 维护规则见 `references/clients.md`。
 
@@ -96,7 +97,7 @@
 
 ## mounts (#214)
 
-- 插槽式挂载: 宿主在 `protocol/src/v1/ui-slots.ts` 登记位置与外框 (`space.panel` `app.page` `overview.card` `plugin.detail` `host.detail`), 插件在清单写 `contributes.mounts: [{ "id": "<插件 id>.page", "slot": "app.page", "view": "<界面 id>", "title": "...", "icon"?: "<UI_ICONS 里的名字>" }]`, 不改主仓。
+- 插槽式挂载: 宿主在 `protocol/src/v1/ui-slots.ts` 登记位置与外框 (`space.panel` `app.page` `overview.card` `plugin.detail` `host.detail` `repo.detail` `res.detail` `chat.message`, 以及原生页用的 `res.nav` `space.page` `space.action`), 插件在清单写 `contributes.mounts: [{ "id": "<插件 id>.page", "slot": "app.page", "view": "<界面 id>", "title": "...", "icon"?: "<UI_ICONS 里的名字>" }]`, 不改主仓。
 - 标题, 图标, 特色背景, 品牌徽章由宿主外框画; 插件只给内容树。小位置 (总览卡片, 主机详情) 只收部分节点, 有行数与刷新下限, 校验在 `checkSlotView`。
 - `render(svc, uid, ctx, at)` 的 `at = { slot, ctx }`: 经插槽打开时给, `ctx` 只含插槽登记的键 (`app.page` 的 `path`, `host.detail` 的 `host`)。
 - 批量接口 `GET /api/v1/plugin-slot/{slot}`: 一次给这个插槽本账号全部挂载的界面, 带 ETag; 单个界面出错只坏它那一项。界面诊断 `GET /api/v1/plugin-view-diag/{插件}` 在插件详情页给作者看。
