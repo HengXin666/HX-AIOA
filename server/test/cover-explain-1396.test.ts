@@ -7,7 +7,8 @@ import { type BilledObject, coverOf } from "../src/ctx/cf-cover";
 
 const H = 3_600_000;
 const T0 = Date.parse("Fri 2026-12-25 12:00 AM UTC (UTC+00:00)");
-const row = (entry: string, stmt: string, r: number, w: number): CfSqlRow => ({ entry, stmt, n: 1, r, w });
+// #1399: 修后的行都带 ret, 这里的小时全是可比的
+const row = (entry: string, stmt: string, r: number, w: number): CfSqlRow => ({ entry, stmt, n: 1, r, w, ret: r });
 const hour = (i: number, r: number, w: number, wakes: number, rows: CfSqlRow[] = []): CfSqlHour => ({ at: T0 + i * H, wakes, rowsRead: r, rowsWritten: w, entries: {}, rows });
 const obj = (id: string, bs: [number, number, number][]): BilledObject => ({
   ns: "nsHub", cls: "Hub", id, duration: 1,

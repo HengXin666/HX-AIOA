@@ -32,8 +32,7 @@ test("同窗口覆盖率: 计量起点前的账单算窗口外, 不进分母 (#1
   assert.equal(c.read, 1);
   assert.equal(c.write, 1);
   assert.equal(c.billedRead, 9_000);
-  assert.equal(c.billedReadAll, 49_000);
-  assert.ok(Math.abs(c.readAll - 9_000 / 49_000) < 1e-9);
+  assert.deepEqual(c.ledger, { day: { r: 49_000, w: 800 }, outside: { r: 40_000, w: 0 }, incomparable: { r: 0, w: 0 }, comparable: { r: 9_000, w: 800 }, unsettled: { r: 0, w: 0 }, unmetered: { r: 0, w: 0 } });
   assert.deepEqual(c.outside, { r: 40_000, w: 0 });
   assert.deepEqual(c.window, { since: T0 + 30 * M, at: T0 + 80 * M });
 });

@@ -76,10 +76,10 @@ test("账单滞后: 分子分母都切在 (取数时刻 - 滞后) 往前的整�
   assert.deepEqual(c.unsettled, { meterRead: 21_259, meterWritten: 1_056, billRead: 21_000, billWritten: 900 });
   assert.deepEqual(c.hourly.map((h) => [new Date(h.at).toISOString().slice(11, 16), h.settled, h.billedRead, h.meteredRead]), [["00:00", true, 5_500, 5_362], ["01:00", false, 21_000, 21_259]]);
   assert.equal(c.perWake, undefined, "只有一个已结算小时, 不反推底噪");
-  assert.equal(c.billedReadAll, 134_500);
+  assert.deepEqual(c.ledger, { day: { r: 134_500, w: 4_650 }, outside: { r: 108_000, w: 3_400 }, incomparable: { r: 0, w: 0 }, comparable: { r: 5_500, w: 350 }, unsettled: { r: 21_000, w: 900 }, unmetered: { r: 0, w: 0 } });
 });
 
-test("线上旧缓存形状 (对象没有 buckets): 老算法把全天账单当窗口, 新代码只报全天口径 (#1394)", () => {
+test("线上旧缓存形状 (对象没有 buckets): 老算法把全天账单当窗口, 新代码不报覆盖率, 只给全天账单 (#1394, #1399)", () => {
   const stale: BilledObject[] = [
     { ns: "nsHub", cls: "Hub", id: MAIN_ID, rowsRead: 120_000, rowsWritten: 4_000, duration: 30 },
     { ns: "nsWatch", cls: "HxoaWatcher", id: WATCH_ID, rowsRead: 15_958, rowsWritten: 829, duration: 3 },
@@ -97,8 +97,8 @@ test("线上旧缓存形状 (对象没有 buckets): 老算法把全天账单当�
     const c = coverOf({ billed: named(stale), parts: PARTS, hours: HOURS, at: at("2026-12-25T01:38:42Z"), billAt: at("2026-12-25T01:31:00Z"), granular, dayEnd: DAY + 86_400_000 });
     assert.equal(c.mode, "day", `granular=${granular}`);
     assert.match(c.reason ?? "", /15 分钟桶/);
-    assert.equal((c.read * 100).toFixed(1), "19.6");
-    assert.equal(c.read, c.readAll);
+    assert.deepEqual([c.read, c.write], [0, 0]);
+    assert.deepEqual(c.ledger, { day: { r: billR, w: billW } });
     assert.deepEqual([c.outside, c.unmetered, c.lost, c.hourly], [{ r: 0, w: 0 }, { r: 0, w: 0 }, { r: 0, w: 0 }, []]);
   }
   // 缓存校验: 老数组, 没版本, 说有桶却没 buckets 的都不要
@@ -109,7 +109,7 @@ test("线上旧缓存形状 (对象没有 buckets): 老算法把全天账单当�
   assert.equal(validBilled(null), false);
 });
 
-test("某组时间解析不出或没给 15 分钟维度: granular=false, 不拿日起点顶替, 只报全天口径 (#1394)", () => {
+test("某组时间解析不出或没给 15 分钟维度: granular=false, 不拿日起点顶替, 不报覆盖率 (#1394)", () => {
   for (const t of ["not-a-time", undefined]) {
     const bad = [...groups, g("nsHub", MAIN_ID, t, 1_000, 10)];
     const { objects, granular } = objectsOf(bad, MAIN_ID, NSS, DAY);
@@ -134,13 +134,13 @@ test("计量起点还没过一个已结算整点: mode pending, 不报覆盖率,
   assert.ok(c.hourly.every((h) => !h.settled));
 });
 
-test("前一天: 整天已结算, 分子为各实例合计, 起点前的账单列窗口外 (#1394)", () => {
+test("前一天: 整天已结算, 分子为当天可比小时的计量, 起点前的账单列窗口外 (#1394)", () => {
   const D = at("2026-12-24T00:00:00Z");
   const end = D + 86_400_000;
   const buckets = Array.from({ length: 96 }, (_, i) => ({ at: D + i * 15 * 60_000, r: 100, w: 10, d: 0 }));
   const o: BilledObject = { ns: "nsHub", cls: "Hub", id: MAIN_ID, rowsRead: 9_600, rowsWritten: 960, duration: 1, buckets };
   const parts = [part("主 Hub", "2026-12-24T00:30:33Z", 9_000, 900, 10)];
-  const hours = [hour("2026-12-24T00:00:00Z", 200, 20, 3), hour("2026-12-24T12:00:00Z", 400, 40, 3)];
+  const hours = [hour("2026-12-24T00:00:00Z", 4_500, 450, 3), hour("2026-12-24T12:00:00Z", 4_500, 450, 3)];
   const c = coverOf({ billed: [{ name: "主 Hub", o, status: "metered" }], parts, hours, at: end, billAt: at("2026-12-25T01:31:00Z"), granular: true, prev: true, dayEnd: end });
   assert.equal(c.mode, "window");
   assert.equal(c.settledAt, end);

@@ -84,39 +84,53 @@ export type CfSqlReport = { day: string; since: number; at: number; wakes: numbe
   restores?: CfSqlRestores;
   gaps?: CfSqlGap[];
 };
-// 解释率 = (计量 + 估算) / 同窗口账单, 估算单列不进 read/write (#1396); blind 剩余盲区 = 账单 - 计量 - 估算 (可为负), top 该小时计量大头
-// scan: 已结算小时里带 ret 的计量行, read 游标读行 (含扫描), returned 返回给调用方的行; 索引写行游标拆不出, 不报
-export type CfExplainHour = { at: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; top: { entry: string; r: number; w: number }[] };
-export type CfExplain = { read: number; write: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; unmetered: CfRW; scan?: { read: number; returned: number }; basis: string; hours: CfExplainHour[] };
-// 计量对账 (#1165): 账单按 DO 对象拆 (只算本 Worker 的命名空间), metered 是同一实例的计量; read / write 是 计量合计 / 账单合计
-// #1387: status 已计量 / 子号超上限没取 / 账单对象对不上账号 / 取计量失败; windowRead/Written 该对象计量窗口内的账单, lost* 落在回收丢段里的账单 (15 分钟桶)
+// 解释率 = (计量 + 估算) / 可比已结算账单, 估算单列不进 read/write (#1396); blind 剩余盲区 = 账单 - 计量 - 估算 (可为负), top 该小时计量大头
+// scan: 可比已结算小时里带 ret 的计量行, read 游标读行 (含扫描), returned 返回给调用方的行; 索引写行游标拆不出, 不报
+// #1399: parts 按实例拆的账单与计量 (只算已计量对象), 看得出子号 Hub / HxoaWatcher 各自的残差
+export type CfExplainHour = { at: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; top: { entry: string; r: number; w: number }[]; parts: CfCoverPart[] };
+export type CfExplain = { read: number; write: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; unmetered: CfRW; scan?: { read: number; returned: number }; basis: string; hours: CfExplainHour[]; parts: CfCoverPart[] };
+// 计量对账 (#1165): 账单按 DO 对象拆 (只算本 Worker 的命名空间), metered 是同一实例的计量
+// #1387: status 已计量 / 子号超上限没取 / 账单对象对不上账号 / 取计量失败; lost* 落在回收丢段里的账单 (15 分钟桶)
+// #1399: windowRead/Written 该对象在可比已结算小时里的账单 (进覆盖率分母的那部分)
 export type CfObjectStatus = "metered" | "capped" | "no-user" | "failed";
 export type CfObjectUse = { name: string; rowsRead: number; rowsWritten: number; duration: number; meteredRead?: number; meteredWritten?: number; status: CfObjectStatus; windowRead: number; windowWritten: number; lostRead?: number; lostWritten?: number };
 export type CfRW = { r: number; w: number };
+// 一个实例 (主 Hub, HxoaWatcher, 子号 Hub x) 的账单与计量 (#1399): 账单按 DO 对象名, 计量按小时行入口的 [实例] 前缀 (没有前缀的归主 Hub)
+export type CfCoverPart = { name: string; billed: CfRW; metered: CfRW };
 // 每小时 (UTC) 已计量对象的账单与计量, wakes 为该小时唤醒次数; settled (#1394) 该小时整个落在账单结算点之前
-export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean };
-// #1394: window 同窗口 (账单与计量切在同一结算点); day 账单没有 15 分钟桶, read/write 即全天口径; pending 还没有已结算的整点, read/write 为 0
+// #1399: comparable 该小时在修后可比段 (>= comparableFrom); parts 按实例拆, 只列有量的, 相加等于该小时合计
+export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean; comparable: boolean; parts: CfCoverPart[] };
+// #1394: window 有可比已结算小时; day 账单没有 15 分钟桶, 不报覆盖率 (read/write 为 0, 只给 ledger.day);
+// pending 还没有可比已结算小时 (还没结算到整点, 或已结算的都是修前小时), read/write 为 0
 export type CfCoverMode = "window" | "day" | "pending";
-// 结算点之后 (账单还没到) 的计量与账单, 不进覆盖率
+// 结算点之后 (账单还没到) 的计量与已计量对象的账单, 不进覆盖率
 export type CfUnsettled = { meterRead: number; meterWritten: number; billRead: number; billWritten: number };
-// #1387: read / write 为同窗口覆盖率 = 计量合计 / 各对象计量窗口内账单 (已计量对象用自己的 [since 取整 15 分钟, at], 其余用主 Hub 窗口);
-// readAll / writeAll 为全天口径 (计量 / 全天账单); outside 计量起点前的账单 (不进分母), unmetered 未计量对象窗口内账单, lost 回收丢段账单;
-// perWake 唤醒底噪反推: Σ(账单 - 计量) / Σ唤醒 (只用已结算小时)
-// #1394: billAt 账单取数时刻; settledAt 结算点 (当天为 billAt 减滞后余量往前的整点, 前一天为日末), 分子分母都切在这里; reason 为 day / pending 的原因
+// 全天账本 (#1399): 当天全部账单的去向, 五项相加严格等于 day。outside / incomparable / comparable / unsettled 只算已计量对象的桶:
+// outside 计量起点前, incomparable 修前不可比的已结算小时, comparable 修后可比已结算小时, unsettled 结算点之后;
+// unmetered 未计量对象当天全部账单 (不论时间)。账单没有 15 分钟桶 (mode day) 时只有 day
+export type CfLedgerSplit = { outside: CfRW; incomparable: CfRW; comparable: CfRW; unsettled: CfRW; unmetered: CfRW };
+export type CfLedger = { day: CfRW } | ({ day: CfRW } & CfLedgerSplit);
+// 修前不可比段 (#1399): [from, to) 已结算但计量还在修前 (#1397 前计量有回退丢数), 已计量对象的账单与计量合计, 不进覆盖率
+export type CfIncomparable = { billed: CfRW; metered: CfRW; from: number; to: number };
+// 覆盖率口径 (#1387, #1394, #1399): read / write = 修后可比已结算小时 [comparableFrom, settledAt) 的计量 / 同一批小时的账单
+// (已计量对象自计量起点 since 取整 15 分钟起的桶 + 未计量对象在这些小时的桶); billedRead/Written 即这个分母。
+// 修前小时: 计量小时桶里有一行不带 ret (#1397 起每行都带 ret, 修前写过的行合并后永久不带), comparableFrom = 窗口内最后一个修前小时 + 1 小时, 没有修前小时则为主 Hub 计量起点所在整点。
+// outside 计量起点前的已计量对象账单, unmetered 未计量对象在可比已结算小时的账单, lost 可比已结算小时里回收丢段的账单;
+// perWake 唤醒底噪反推: Σ(账单 - 计量) / Σ唤醒 (只用可比已结算小时)
+// billAt 账单取数时刻; settledAt 结算点 (当天为 billAt 减滞后余量往前的整点, 前一天为日末), 分子分母都切在这里; reason 为 day / pending 的原因
 export type CfCover = {
   mode: CfCoverMode;
   reason?: string;
   billAt: number;
   settledAt: number;
+  comparableFrom: number;
   unsettled: CfUnsettled;
   read: number;
   write: number;
   billedRead: number;
   billedWritten: number;
-  readAll: number;
-  writeAll: number;
-  billedReadAll: number;
-  billedWrittenAll: number;
+  ledger: CfLedger;
+  incomparable?: CfIncomparable;
   window: { since: number; at: number };
   outside: CfRW;
   unmetered: CfRW;
