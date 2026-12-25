@@ -25,24 +25,24 @@ function nameArg(v: unknown): string {
   return name;
 }
 
-function itemOf(store: FlowStore, f: Flow, uid: string): FlowItem {
+async function itemOf(store: FlowStore, f: Flow, uid: string): Promise<FlowItem> {
   const t = flowTriggerNode(f.graph);
   const s = t ? flowSpec(t) : null;
-  const last = store.runs(f.id, 1)[0];
+  const last = (await store.runs(f.id, 1))[0];
   return { ...f, trigger: s?.kind === "trigger" ? s.mode : "manual", ...(s?.kind === "trigger" && s.mode === "keyword" ? { keyword: s.keyword } : {}), canEdit: f.owner === uid, ...(last ? { last: { id: last.id, state: last.state, at: last.at, ...(last.end ? { end: last.end } : {}) } } : {}) };
 }
 
 /** 看得到: 创建者, 或读得到它所在群的人; 看不到按不存在答。 */
-function seen(c: ReqCtx): { store: FlowStore; flow: Flow; uid: string } {
+async function seen(c: ReqCtx): Promise<{ store: FlowStore; flow: Flow; uid: string }> {
   const store = storeOf(c);
   const uid = uidOf(c);
-  const flow = store.flow(idParam(c));
+  const flow = await store.flow(idParam(c));
   if (!flow || (flow.owner !== uid && !canRead(c.core, c.who, flow.channel))) throw gone();
   return { store, flow, uid };
 }
 
-function owned(c: ReqCtx): { store: FlowStore; flow: Flow; uid: string } {
-  const x = seen(c);
+async function owned(c: ReqCtx): Promise<{ store: FlowStore; flow: Flow; uid: string }> {
+  const x = await seen(c);
   if (x.flow.owner !== x.uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FLOW_OWNER);
   return x;
 }
@@ -52,8 +52,8 @@ async function list(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const channel = c.url.searchParams.get(FLOW_QUERY_CHANNEL);
   if (channel && !canRead(c.core, c.who, channel)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FLOW_GONE);
-  const flows = channel ? store.inChannel(channel) : store.ownedBy(uid);
-  return json({ flows: flows.map((f) => itemOf(store, f, uid)) } satisfies FlowsResp);
+  const flows = await (channel ? store.inChannel(channel) : store.ownedBy(uid));
+  return json({ flows: await Promise.all(flows.map((f) => itemOf(store, f, uid))) } satisfies FlowsResp);
 }
 
 async function create(c: ReqCtx): Promise<Response> {
@@ -65,18 +65,19 @@ async function create(c: ReqCtx): Promise<Response> {
   if (!channel || !canRead(c.core, c.who, channel)) throw bad("选一个你在的群");
   const now = Date.now();
   const flow: Flow = { id: flowId(), name, channel, owner: uid, enabled: true, graph: defaultFlowGraph(), created: now, updated: now };
-  store.save(flow);
-  return json({ flow: itemOf(store, flow, uid), runs: [] } satisfies FlowResp);
+  await store.save(flow);
+  return json({ flow: await itemOf(store, flow, uid), runs: [] } satisfies FlowResp);
 }
 
 async function read(c: ReqCtx): Promise<Response> {
-  const { store, flow, uid } = seen(c);
+  const { store, flow, uid } = await seen(c);
   const { kinds } = await nodeKinds(c.core, { uid, channel: flow.channel });
-  return json({ flow: itemOf(store, flow, uid), runs: store.runs(flow.id, FLOW_RUNS_SHOWN), kinds } satisfies FlowResp);
+  const [item, runs] = await Promise.all([itemOf(store, flow, uid), store.runs(flow.id, FLOW_RUNS_SHOWN)]);
+  return json({ flow: item, runs, kinds } satisfies FlowResp);
 }
 
 async function save(c: ReqCtx): Promise<Response> {
-  const { store, flow, uid } = owned(c);
+  const { store, flow, uid } = await owned(c);
   const b = await body(c);
   const next: Flow = { ...flow, updated: Date.now() };
   if ("name" in b) next.name = nameArg(b.name);
@@ -89,18 +90,19 @@ async function save(c: ReqCtx): Promise<Response> {
     if (typeof g === "string") throw bad(g);
     next.graph = g;
   }
-  store.save(next);
-  return json({ flow: itemOf(store, next, uid), runs: store.runs(next.id, FLOW_RUNS_SHOWN) } satisfies FlowResp);
+  await store.save(next);
+  const [item, runs] = await Promise.all([itemOf(store, next, uid), store.runs(next.id, FLOW_RUNS_SHOWN)]);
+  return json({ flow: item, runs } satisfies FlowResp);
 }
 
-function remove(c: ReqCtx): Response {
-  const { store, flow } = owned(c);
-  store.remove(flow.id);
+async function remove(c: ReqCtx): Promise<Response> {
+  const { store, flow } = await owned(c);
+  await store.remove(flow.id);
   return json({ ok: true });
 }
 
 async function start(c: ReqCtx): Promise<Response> {
-  const { flow, uid } = owned(c);
+  const { flow, uid } = await owned(c);
   if (!flow.enabled) throw conflict(ERR_FLOW_OFF);
   const problem = await flowProblem(c.core, flow);
   if (problem) throw conflict(problem);
@@ -114,9 +116,9 @@ async function start(c: ReqCtx): Promise<Response> {
 async function act(c: ReqCtx): Promise<Response> {
   const store = storeOf(c);
   const uid = uidOf(c);
-  const r = store.run(idParam(c));
+  const r = await store.run(idParam(c));
   const what = c.params[1];
-  const flow = r && store.flow(r.flow);
+  const flow = r && (await store.flow(r.flow));
   if (!r || !flow || (flow.owner !== uid && !canRead(c.core, c.who, flow.channel))) throw gone(ERR_FLOW_RUN_GONE);
   if (!isIn(FLOW_RUN_ACTS, what)) throw gone(ERR_FLOW_RUN_GONE);
   const ok = await answerConfirm(c.core, { run: r, flow, by: uid, act: what });

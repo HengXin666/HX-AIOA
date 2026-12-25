@@ -668,6 +668,8 @@
     "server/src/mail/service.ts": "ingest.mail",
     "server/src/mail/d1.ts": "写死: 邮件插件自己在 D1 上的索引, 计数, 设置与转发记录读写, 只经 ingest.mail 切面与插件路由调用 (#1408)",
     "server/src/mail/migrate.ts": "写死: Hub 旧邮件表搬进 D1 的一次性迁移, 搬完删表 (#1408)",
+    "server/src/workflow/d1.ts": "写死: 工作流插件 D1 存储 (#1440), 用户工作流与评审运行记录的读写, 只经 workflow.* 与 agent.workflow.* 切点调用",
+    "server/src/workflow/migrate.ts": "写死: 工作流插件 D1 存储 (#1440), Hub 旧 flow / flow_run / wf_run 表搬进 D1 的一次性迁移, 搬完删表",
     "server/src/ctx/relay.ts": "ctx.relay.hosts",
     "protocol/src/v1/ctx-relay.ts": "ctx.relay.hosts",
     "cli/src/relay.mjs": "ctx.relay.hosts",

@@ -264,7 +264,7 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 |---|---|---|---|---|---|---|
 | 1 | mail 邮件 | 临时邮箱插件 (收信, 验证码) | 服务端 `server/src/mail/` (`index.ts` 的 `email()` 入口, `MAIL_ROUTES` `MAIL_RULE_ROUTES` 写死在 `server/src/api.ts`, `core.mail = new MailStore(sql)` 写死在 `server/src/hub.ts`); 表 `mail` `mail_conf` `mail_fwd` `mail_facet` (本 issue 新增) + 邮件群 `ev` 行与 R2 原文; Web `client/web/src/ui/chat/mail/` (`chat/index.tsx` 按 `view === "mail"` 分支), 安卓 `ui/chat/Mail*.kt` | L2a 服务端插件: 收信入口与路由进插件 `routes`/`webhook`, 规则转发走 `push.route`, 邮件群视图走 `core.chat.renderer` (或 `views` + `mounts` 挂 `app.page`), 偏好页走 `settings` | 临时邮箱 Worker 自己的 D1 (`temp-email-db`, 已存在, 另一个额度池); Hub 只留邮件群消息本身 | CF 尖峰最大 (facets 改前一次约 4 万行读, 本 issue 已止血到百级); 已有现成后端可接; 但验证码提取与推送链路耦合深, 搬时要单独立项 |
 | 2 | feed 信息流 | 信息流 / 订阅推送 Agent (接入的 `cloud-push` feed 模式) | 服务端 `server/src/feed-signals.ts` (表 `feed_signal`), `api-feed-signals.ts` `api-feed-tags.ts` `api-feed-refill.ts` (`FEED_*_ROUTES` 写死在 `api.ts`), 标签表存在 `chat_meta`; Web `client/web/src/core/feed-*.ts`, 安卓 `ui/feed/` `FeedState.kt` | `collections` (信号与标签作插件数据集合), `views` + `mounts`; 补货已有切点 `feed.refill.deliver` | 推送 Agent 所在 VPS (内容本来就是 VPS 侧 Agent 产生的, 按 "内容是 VPS 提供的就让 VPS 记忆") | 每次已读 / 标记都写 Hub (主键 upsert, 量随刷信息流走), 搬走省行写; 路由与表边界清楚, 难度中 |
-| 3 | workflow 工作流 | 工作流 / 独立评审节点插件 (#769) | 服务端 `server/src/workflow/` (表 `flow` `flow_run` `wf_run`; `FLOW_ROUTES` 与公开钩子 `PATH_WORKFLOW_REVIEW` 写死在 `api.ts`; `core.workflow` `core.flows` 写死在 `core.ts`); Web `client/web/src/ui/workflow/`, 安卓用 Kit 的 `KitFlowGraph` | L2a: `actions` (派工作流), `views` + `mounts` (`app.page`), webhook 收评审回调 | 插件自己的 D1 或 VPS (运行记录是派生状态) | 当天次数统计扫 `wf_run` 整表 (其它模块段 "工作流当天次数"), 量小; 依赖 ctx 派活, 等片 A 监听迁 VPS 后一起搬 |
+| 3 | workflow 工作流 | 工作流 / 独立评审节点插件 (#769) | 服务端 `server/src/workflow/` (表 `flow` `flow_run` `wf_run`; `FLOW_ROUTES` 与公开钩子 `PATH_WORKFLOW_REVIEW` 写死在 `api.ts`; `core.workflow` `core.flows` 写死在 `core.ts`); Web `client/web/src/ui/workflow/`, 安卓用 Kit 的 `KitFlowGraph` | L2a: `actions` (派工作流), `views` + `mounts` (`app.page`), webhook 收评审回调 | 已搬: 插件自己的 D1 `hx-aioa-workflow` (#1440, 第 37 段) | 数据已出 Hub; 路由与注册点仍写死, 等 #1423 Q8e / Q8f |
 | 4 | drive 网盘 | 网盘插件 (服务绑定 `DRIVE` 背后的 `hx-cf-drive` Worker) | 服务端 `server/src/drive/` (`DRIVE_ROUTES` 写死在 `api.ts`), 文件索引借用内核表 `file` (`server/src/files/store.ts`); Web 侧栏 `client/web/src/ui/shell/nav.tsx` 的 `#drive` 写死, `client/web/src/ui/drive/`, 安卓 `ui/drive/` | `views` + `mounts` 挂 `res.detail` / `app.page`, 侧栏项改走注册点 (片 C) | 已在 `hx-cf-drive` 自己的后端; Hub 只剩 `file` 表里的网盘行 | 数据大头已在插件后端, CF 读写最少; 剩下主要是 UI 写死, 归片 C 一起改 |
 
 排序口径: 先按搬走后能省的 Hub 行读写 (尖峰优先), 再按耦合 (和消息, 推送, 验证码绑得越深越往后单独立项)。mail 排第一但只先做本 issue 的计数止血, 整体搬迁另开 issue。
@@ -557,3 +557,22 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 存量一次迁移 (插件第一次用到时, 有旧表才跑): Hub 读约 1 + 2N + conf + fwd 行, D1 写约 5N + 计数格 + conf + fwd, D1 读约 3N (重算计数); 迁完删 Hub 8 个触发器与 4 张表, 重跑只读 1 行 pragma, 0 写。N 是还在的信, 线上未数, 按改前 facets 一次约 4 万行读倒推约 6,700 封: D1 写约 3.4 万一次 (D1 日额度 10 万的 34%), Hub 读约 1.3 万一次。D1 没绑或中途出错不删旧表, 下次整份重搬 (都可重跑)。
 
 全天估算 (估, 未经计量核对): 设每天 M 封新信 (#1405 P4 按省 400~600 行写倒推 M 约 45~65, 第 33 段 3.5 小时 5 封推约 35), 每天打开邮件页 F 次 (按 30 估), 删信 D 封 (按 10 估)。Hub 行写 −9M ≈ −315~−585; Hub 行读 −(76 + 51)F ≈ −3,800; D1 行写 +8M + 8D ≈ +360~600 (D1 红线 1 万的 4~6%); D1 行读 +12M + 127F ≈ +4,200~4,600 (D1 红线 50 万的约 1%)。D1 与临时邮箱共用账号 D1 额度: 批量注册日 (12-18 D1 写 93,385, 其中 temp-email-db 85,127, 见 `cf-usage.md`) 本段增量与迁移都会被挤, 迁移避开批量注册日部署。
+
+## 37 工作流数据搬进插件自己的 D1 (#1440, 出处 #1423 Q7e)
+
+用户工作流 (#819) 的 `flow` `flow_run` 与独立评审节点 (#769) 的 `wf_run` 搬出 Hub DO SQLite, 进工作流自己的 D1 `hx-aioa-workflow` (绑定 `WORKFLOW_DB`, 表 `aioa_flow` `aioa_flow_run` `aioa_wf_run`); 列, 主键, `WITHOUT ROWID`, 索引与条件更新原样, 所以同一操作在 D1 的行读写等于改前在 Hub 的行读写。工作流与评审发进群的消息 (`ev`) 是原生内容, 留在 Hub。部署流程没有库就建, 建不了退回绑 `temp-email-db`。依据 `server/test/workflow-d1.test.ts` (Hub `SqlStorage` 记下每条语句, 假 D1 按 "改了的行 × (1 + 索引数)" 记写) 与 `server/test/workflow-migrate.test.ts`。
+
+| 点位 | 改前 Hub 写 / 读 | 改后 Hub | 改后 D1 写 / 读 | 说明 |
+|---|---|---|---|---|
+| 存一个工作流 | 3 / 1 | 0 | 3 / 1 | |
+| 一次运行 (关键词触发, 2 个 Agent 步骤, 发到群) | 18 / 4 | 0 (群消息 ev 照旧) | 18 / 4 | 插入 3, 每次停下与回合落定各一次条件更新 |
+| 群消息问关键词 | 每群每次唤醒 1 读 | 0 | 每群每次唤醒 1 读 | 按群缓存在内存, 改工作流时丢 |
+| 开一次评审 | 6 / 约 N + 3 | 0 | 6 / 约 2N + 3 | N 是 `wf_run` 行数; 日上限多在占位语句里判一次 (并发安全, 改前同步执行不需要), 多扫一遍 |
+| 评审落定 (需改或通过) | 6 / 2 | 0 | 6 / 2 | |
+| 每条网关回复 / 每个桥接回合落定 | 1 读 | 0 | 1 读 | 问是不是评审对话 / 工作流在等 |
+| 评审全链路 (单测) | 12 | **0** | 12 | 单测断言 Hub 行写 0, Hub 上没有三张表的语句 |
+
+存量一次迁移 (第一次用到工作流存储时, Hub 有旧表才跑): Hub 读 N 行, D1 写约 3N (行 + 2 个索引), 每行一条绑定参数语句, 每批 20 条且不超过 512 KB; 全部成功才 DROP 三张旧表, 失败留表并记 `ev_meta` 标记, 6 小时后重跑; 已迁完时只剩 3 次 `hasTable` (SchemaVer 缓存, 唤醒不读库)。N 线上未数: `wf_run` 受日上限 50 约束, 12-19 上线至 12-25 最多约 350 行 (Actions `review-node` 这期间跑 649 次, 去重与上限后落库更少); `flow` / `flow_run` 估几十行。取 N = 500: D1 写约 1,500 一次 (D1 日免费额度 10 万的 1.5%), Hub 读约 500 一次。
+
+全天估算 (估, 未经计量核对): 评审每天 R 次 (日上限 50, 按 20~50), 工作流运行每天 F 次 (按 2~20), 存工作流按 10 次。Hub 行写 −(12R + 18F + 30) ≈ −300~−1,000 (Hub 红线 1 万的 3~10%); Hub 行读 −(R·N + 网关回复与回合落定各约 500) ≈ −8,000~−19,000 (红线 50 万的 2~4%)。D1 行写 +300~1,000 (D1 日免费额度 10 万的 0.3~1%, 10% 线 1 万的 3~10%); D1 行读 +(2R·N + 1,000) ≈ +15,000~36,000 (日免费 500 万的 0.3~0.7%)。D1 与临时邮箱共用账号额度: 批量注册日 (12-18 D1 写 93,385) 本段增量会被挤, 迁移避开批量注册日部署。评审读随 `wf_run` 变长线性涨 (N 一年约 1.8 万时每次评审读约 3.6 万), 到时给 `at` 加索引或删旧行, 本段不改口径。
+

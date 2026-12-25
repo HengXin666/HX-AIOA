@@ -41,6 +41,12 @@ binding = "TEMP_MAIL_DB"
 database_name = "temp-email-db"
 database_id = "eeda9a60-a925-400e-8020-ad76c731aab1"
 
+# 工作流插件自己的库 (aioa_flow, aioa_flow_run, aioa_wf_run 表, #1440); database_id 由部署流程建库后填上
+[[d1_databases]]
+binding = "WORKFLOW_DB"
+database_name = "hx-aioa-workflow"
+database_id = "WORKFLOW_DB_ID"
+
 # 文件桶: 部署流程会先确保桶存在, 建不了就去掉这段, 文件接口返回 503
 [[r2_buckets]]
 binding = "FILES"

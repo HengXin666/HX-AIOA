@@ -23,6 +23,10 @@ export const ERR_WF_GATEWAY = "评审 Agent 没有接网关账号, 开不了新�
 export const ERR_WF_STORE = "这个实例没有评审运行记录";
 export const WF_NO_ISSUE = "(PR 正文没有 Closes / Refs 的 issue)";
 export const WF_ISSUE_SEP = "\n\n---\n\n";
+// 工作流插件的数据放插件自己的 D1 (WORKFLOW_DB, #1440), 不进 Hub; 表名带 aioa_ 前缀
+export const FLOW_T = "aioa_flow";
+export const FLOW_RUN_T = "aioa_flow_run";
+export const WF_RUN_T = "aioa_wf_run";
 // 用户工作流 (#819)
 export const FLOW_RUN_START = "workflow.run.start";
 export const FLOW_STEP_DISPATCH = "workflow.step.dispatch";

@@ -20,6 +20,7 @@
 | R2 桶 `FILES` | SDK 没有 R2 通道; `ctx.env` 里虽有绑定, 没有插件用它 | 只给文件功能 (`server/src/files/data.ts`), 桶不存在时文件接口返回 503 |
 | Workers KV | 没有 | `server/wrangler.toml` 没有 KV 命名空间绑定 |
 | D1 `TEMP_MAIL_DB` | 只有邮件插件 `hengxin666.mail` 用 (`server/src/mail/d1.ts`, #1408) | 清理临时邮箱的超期邮件 (`server/src/mail-cleanup.ts`); 邮件群的索引 `aioa_mail`, 筛选计数 `aioa_mail_facet`, 设置 `aioa_mail_conf`, 规则转发记录 `aioa_mail_fwd`, 是另一份额度, 不占 Hub 的行读写; Hub 只留邮件群的 `ev` 与 R2 原文。没绑时邮件列表与筛选为空 |
+| D1 `WORKFLOW_DB` (`hx-aioa-workflow`) | 只有工作流用 (`server/src/workflow/d1.ts`, #1440) | 用户工作流 `aioa_flow` `aioa_flow_run`, 评审节点运行记录 `aioa_wf_run`; 与 Hub 旧表同结构同语句, 第一次用到时把 Hub 旧表搬过去再删 (`server/src/workflow/migrate.ts`)。没绑时工作流页与评审节点报存储不可用 |
 | 边缘缓存 (`caches.default`) | 内核代用 | 插件图标与截图代理, 不写 DO (`server/src/plugins/api-asset.ts`) |
 
 DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / `list` 按行读写计费, 每个键一行 ([DO 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/))。它和 SQL 表共用同一份额度, 不是另一份免费额度。

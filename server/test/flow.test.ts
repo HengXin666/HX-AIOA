@@ -8,7 +8,9 @@ import { ApiFail } from "../src/http";
 import { eventText } from "../src/event-text";
 import { FLOW_ROUTES } from "../src/workflow/flow-api";
 import { flowKeyword } from "../src/workflow/flow-run";
+import { WorkflowD1 } from "../src/workflow/d1";
 import { FlowStore } from "../src/workflow/flow-store";
+import { fakeD1 } from "./d1-fake";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
 // 用户工作流 (#819) 的验收: 只有创建者改, 群成员可看, 群外看不到; A → B → 发到群 依次 @ 并把 A 的回复带给 B; 判断分支与回线上限; 关键词触发; 停止与等我确认
@@ -25,7 +27,7 @@ const md = (text: string): MsgCardPart[] => [{ type: "markdown", text }];
 function setup() {
   const t = chatCore([ISSUER, PEER, OUT]);
   const ctx = new CtxService(t.sql, null, () => t.core);
-  const flows = new FlowStore(t.sql);
+  const flows = new FlowStore(new WorkflowD1(fakeD1().d1));
   const sent: { projectId?: string; accountId?: string; text: string }[] = [];
   let n = 0;
   const gateway = { plugin: "test", run: async (x: { projectId?: string; accountId?: string; text: string }) => (sent.push(x), { accountId: "acc", projectId: x.projectId ?? "p_new", messageId: `m${++n}` }) };
@@ -77,7 +79,7 @@ function setup() {
     assert.equal((await req(memberWho(ISSUER), "PUT", `/api/v1/flows/${id}`, { graph })).status, 200);
     return id;
   };
-  const runOf = (flow: string) => flows.runs(flow, 1)[0]!;
+  const runOf = async (flow: string) => (await flows.runs(flow, 1))[0]!;
   return { ...t, ctx, flows, sent, grant, req, say, group, fromFlow, reply, make, runOf };
 }
 
@@ -149,7 +151,7 @@ test("运行: 手动跑 A → B → 发到群, 群里依次 @A (带提示词), @
   assert.equal(t.sent.length, 1, "转给了 A");
   assert.match(t.sent[0]!.text, /调研: 加暗色主题/);
   assert.equal(t.sent[0]!.projectId, "pa", "接着它在本群的对话");
-  assert.equal(t.runOf(id).state, "running");
+  assert.equal((await t.runOf(id)).state, "running");
   await t.reply(1, "要改三处样式");
   const second = t.fromFlow();
   assert.equal(second.length, 2, "A 落定后 @B");
@@ -159,7 +161,7 @@ test("运行: 手动跑 A → B → 发到群, 群里依次 @A (带提示词), @
   await t.reply(2, "改好了, PR #9");
   const last = t.fromFlow();
   assert.equal(eventText(last[last.length - 1]!), "总结: 改好了, PR #9", "最后一条总结");
-  const run = t.runOf(id);
+  const run = await t.runOf(id);
   assert.equal(run.state, "done");
   assert.deepEqual(run.steps.map((s) => [s.node, s.state]), [["a", "done"], ["b", "done"], ["p", "done"]]);
   assert.equal(run.steps[0]!.output, "要改三处样式");
@@ -180,7 +182,7 @@ test("判断: 需改回线到 A, 超过上限停下并在群里说明; 通过走
   await t.reply(1, "结论: 需改");
   assert.equal(t.fromFlow().length, 2, "需改回到 A 再 @ 一次");
   await t.reply(2, "还是需改");
-  const run = t.runOf(id);
+  const run = await t.runOf(id);
   assert.equal(run.state, "failed");
   assert.match(run.note ?? "", /回线 1 次, 到上限/);
   assert.match(eventText(t.fromFlow().at(-1)!), /^运行停下: .*到上限停下$/, "群里说明为什么停");
@@ -190,7 +192,7 @@ test("判断: 需改回线到 A, 超过上限停下并在群里说明; 通过走
   await tick();
   await t.reply(3, "不需改了, 通过");
   assert.equal(eventText(t.fromFlow().at(-1)!), "过了", "最后出现的是 通过");
-  assert.equal(t.runOf(id2).state, "done");
+  assert.equal((await t.runOf(id2)).state, "done");
 });
 
 test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不再推进", async () => {
@@ -201,9 +203,9 @@ test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不�
     edges: [edge("trigger", "then", "c"), edge("c", "then", "a")],
   });
   await t.say(PEER, "今天天气不错");
-  assert.equal(t.flows.runs(id, 5).length, 0, "没说关键词不触发");
+  assert.equal((await t.flows.runs(id, 5)).length, 0, "没说关键词不触发");
   await t.say(PEER, "开工: 修登录");
-  const run = t.runOf(id);
+  const run = await t.runOf(id);
   assert.equal(run.state, "waiting", "停在等我确认");
   assert.equal(run.trigger.by, PEER);
   const card = t.fromFlow().at(-1)!;
@@ -211,7 +213,7 @@ test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不�
   const asked = flowConfirmOf(card.kind === "event" ? card.data.flow : null);
   assert.deepEqual(asked && [asked.run, asked.node, asked.confirm.state, asked.confirm.owner], [run.id, "c", "waiting", ISSUER], "群里是一张带按钮的确认卡, 记着运行与能点的人");
   await t.say(PEER, "开工 再来");
-  assert.equal(t.flows.runs(id, 5).length, 1, "同一工作流同时只跑一次");
+  assert.equal((await t.flows.runs(id, 5)).length, 1, "同一工作流同时只跑一次");
   assert.equal((await t.req(memberWho(PEER), "POST", `/api/v1/flow-runs/${run.id}/continue`)).status, 403, "只有创建者点继续");
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/continue`)).status, 200);
   await tick();
@@ -221,7 +223,7 @@ test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不�
   assert.deepEqual(done && [done.confirm.state, done.confirm.by], ["continued", ISSUER], "点了继续, 卡换成已继续");
   assert.equal(eventText(t.fromFlow().at(-1)!), "@开发 开工: 修登录");
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/stop`)).status, 200);
-  assert.equal(t.runOf(id).state, "stopped");
+  assert.equal((await t.runOf(id)).state, "stopped");
   const n = t.fromFlow().length;
   await t.reply(1, "做完了");
   assert.equal(t.fromFlow().length, n, "停止后迟到的回合不推进");
@@ -233,7 +235,7 @@ test("等我确认停住时点停止: 卡换成已停止; 切点可放宽谁能�
   const graph = { nodes: [node("trigger", "wf.trigger", { mode: "keyword", keyword: "开工" }), node("c", "wf.confirm"), node("p", "wf.post", { text: "放行了" })], edges: [edge("trigger", "then", "c"), edge("c", "then", "p")] };
   const id = await t.make(graph);
   await t.say(PEER, "开工");
-  const run = t.runOf(id);
+  const run = await t.runOf(id);
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/stop`)).status, 200);
   const card = t.fromFlow().find((e) => e.kind === "event" && flowConfirmOf(e.data.flow));
   const c = flowConfirmOf(card?.kind === "event" ? card.data.flow : null);
@@ -247,7 +249,7 @@ test("等我确认停住时点停止: 卡换成已停止; 切点可放宽谁能�
   const base = (t.core as unknown as { l2a: { aspects: (p: string) => unknown[] } }).l2a.aspects;
   Object.assign(t.core, { l2a: { aspects: (p: string) => aspects[p] ?? base(p) } });
   await t.say(PEER, "go 修登录");
-  const run2 = t.runOf(id);
+  const run2 = await t.runOf(id);
   assert.notEqual(run2.id, run.id, "切面改了匹配, 关键词以外也触发");
   assert.equal((await t.req(memberWho(PEER), "POST", `/api/v1/flow-runs/${run2.id}/continue`)).status, 200, "切面放宽后群成员也能点继续");
   await tick();
@@ -272,5 +274,5 @@ test("起跑前检查: 没连节点, Agent 没选或不在本群都 409", async 
   assert.match(String((await t.req(memberWho(ISSUER), "POST", `/api/v1/flows/${id2}/run`, {})).body.error), /没选 Agent/);
   const id3 = await t.make({ nodes: [node("trigger", "wf.trigger"), node("a", "wf.agent", { agent: "ctx_nope" })], edges: [edge("trigger", "then", "a")] }, "三号");
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flows/${id3}/run`, {})).status, 409);
-  assert.equal(t.flows.runs(id3, 5).length, 0, "检查不过不记运行");
+  assert.equal((await t.flows.runs(id3, 5)).length, 0, "检查不过不记运行");
 });

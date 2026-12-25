@@ -33,6 +33,7 @@
 | `HXOA_WATCH` | wrangler.toml 绑定 | 可选 | Durable Object `HxoaWatcher`, hxoa 关键节点与断线提醒的 30 秒轮询外包到这里 (#1080), 存储只有一行; 没有就照旧由 Hub 的闹钟轮询 |
 | `FILES` | wrangler.toml 绑定 (R2) | 可选 | 文件桶。部署建不了桶时自动去掉, 文件接口返回 503 |
 | `TEMP_MAIL_DB` | wrangler.toml 绑定 (D1) | 可选 | 临时邮箱库, 每天清理超期邮件; 邮件插件 (`hengxin666.mail`) 的列表索引, 筛选计数, 设置与转发记录也存这里 (表名 `aioa_mail*`)。没有就不清理, 邮件页没有列表与筛选 (收信照常) |
+| `WORKFLOW_DB` | wrangler.toml 绑定 (D1) | 必填 (部署自动建) | 工作流插件自己的库 `hx-aioa-workflow` (#1440): 用户工作流 `aioa_flow` `aioa_flow_run` 与独立评审节点 `aioa_wf_run`。部署流程没有就建并写入 id, 建不了时退回绑 `temp-email-db`; 本地没绑时工作流页与评审节点报存储不可用 |
 | `PLUGIN_MARKET` | 本地 `--var` | 可选 | 插件市场根地址, 只给本地测试用。不配就读仓库 main 的 `plugins/` |
 
 ## 功能 (可选)
