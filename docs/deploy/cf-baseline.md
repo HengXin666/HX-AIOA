@@ -266,6 +266,7 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 | 2 | feed 信息流 | 信息流 / 订阅推送 Agent (接入的 `cloud-push` feed 模式) | 服务端 `server/src/feed-signals.ts` (表 `feed_signal`), `api-feed-signals.ts` `api-feed-tags.ts` `api-feed-refill.ts` (`FEED_*_ROUTES` 写死在 `api.ts`), 标签表存在 `chat_meta`; Web `client/web/src/core/feed-*.ts`, 安卓 `ui/feed/` `FeedState.kt` | `collections` (信号与标签作插件数据集合), `views` + `mounts`; 补货已有切点 `feed.refill.deliver` | 推送 Agent 所在 VPS (内容本来就是 VPS 侧 Agent 产生的, 按 "内容是 VPS 提供的就让 VPS 记忆") | 每次已读 / 标记都写 Hub (主键 upsert, 量随刷信息流走), 搬走省行写; 路由与表边界清楚, 难度中 |
 | 3 | workflow 工作流 | 工作流 / 独立评审节点插件 (#769) | 服务端 `server/src/workflow/` (表 `flow` `flow_run` `wf_run`; `FLOW_ROUTES` 与公开钩子 `PATH_WORKFLOW_REVIEW` 写死在 `api.ts`; `core.workflow` `core.flows` 写死在 `core.ts`); Web `client/web/src/ui/workflow/`, 安卓用 Kit 的 `KitFlowGraph` | L2a: `actions` (派工作流), `views` + `mounts` (`app.page`), webhook 收评审回调 | 已搬: 插件自己的 D1 `hx-aioa-workflow` (#1440, 第 37 段) | 数据已出 Hub; 路由与注册点仍写死, 等 #1423 Q8e / Q8f |
 | 4 | drive 网盘 | 网盘插件 (服务绑定 `DRIVE` 背后的 `hx-cf-drive` Worker) | 服务端 `server/src/drive/` (`DRIVE_ROUTES` 写死在 `api.ts`), 文件索引借用内核表 `file` (`server/src/files/store.ts`); Web 侧栏 `client/web/src/ui/shell/nav.tsx` 的 `#drive` 写死, `client/web/src/ui/drive/`, 安卓 `ui/drive/` | `views` + `mounts` 挂 `res.detail` / `app.page`, 侧栏项改走注册点 (片 C) | 已在 `hx-cf-drive` 自己的后端; Hub 只剩 `file` 表里的网盘行 | 数据大头已在插件后端, CF 读写最少; 剩下主要是 UI 写死, 归片 C 一起改 |
+| 5 | cloud-agent 回合派生态 | 云 Agent 插件 (`hengxin666.cloud-agent`) | 发送登记 `p_hengxin666_cloud_agent_sent` (投递表 `_delivery` 已删) | 切点 `cloud-agent.runs.store` (core: Hub 表; hxoa 切面: hxoad pstore) | 已搬 (#1439): 在线 hxoad 的 `pstore/cloud-agent.runs`, 没有 hxoad 的账号留 Hub 表 | 见第 38 节 |
 
 排序口径: 先按搬走后能省的 Hub 行读写 (尖峰优先), 再按耦合 (和消息, 推送, 验证码绑得越深越往后单独立项)。mail 排第一但只先做本 issue 的计数止血, 整体搬迁另开 issue。
 
@@ -368,7 +369,7 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 | 桥接回合重复卡与跟进闹钟 | 约 2,800-4,000 (估, 待实测) | 0 |
 | 合计可省 | | 约 5,000-7,500 |
 
-剩余 (后续单): 盯梢闹钟定时 KV 每次轮询 2 行 (#1367 已收: DO 闹钟本体 + 内存排程, 不用 VPS 侧定时器, 见第 30 节); cloud-agent sent / delivery / hook_last 约 1,000-1,600 (#1360 已收, 见第 29 节); 看板对账 ≤300 (数据在核心 `pdata`, 应回 todo 插件后端); 额度越线状态 <10 (借用核心 `agent_memory`)。HxoaWatcher 轮询本身不写库 (只在清单或断线状态变时写键 `s`, <20/天)。逐点位清单见 #1350 评论。
+剩余 (后续单): 盯梢闹钟定时 KV 每次轮询 2 行 (#1367 已收: DO 闹钟本体 + 内存排程, 不用 VPS 侧定时器, 见第 30 节); cloud-agent sent / delivery / hook_last 约 1,000-1,600 (#1360 已收, 见第 29 节; 剩下的非桥接发送行 #1439 交 hxoad, 见第 38 节); 看板对账 ≤300 (数据在核心 `pdata`, 应回 todo 插件后端); 额度越线状态 <10 (借用核心 `agent_memory`)。HxoaWatcher 轮询本身不写库 (只在清单或断线状态变时写键 `s`, <20/天)。逐点位清单见 #1350 评论。
 
 主人定 (2026-12-25 验收): (1) 只有动态开张的卡接上第一段正文照开张落库, 换新序号并推送 (实时看得到比省这次写重要): 每个这样的回合多一次 `put` (DELETE + INSERT 两条语句, 连索引约 12 行), 100 回合全是这种时约 1,200 行/天, 实际只算回调前先因动态开张的回合; (2) 人中途补充的 @ 每条 1 行原地 UPDATE (`durable`), 按每天 100 条估约 100 行/天; (3) `ctx/bridge-mem.ts` 与 `ctx/turn-rebuild.ts` 先登记写死带理由, 后续插件化再收。
 
@@ -576,3 +577,18 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 
 全天估算 (估, 未经计量核对): 评审每天 R 次 (日上限 50, 按 20~50), 工作流运行每天 F 次 (按 2~20), 存工作流按 10 次。Hub 行写 −(12R + 18F + 30) ≈ −300~−1,000 (Hub 红线 1 万的 3~10%); Hub 行读 −(R·N + 网关回复与回合落定各约 500) ≈ −8,000~−19,000 (红线 50 万的 2~4%)。D1 行写 +300~1,000 (D1 日免费额度 10 万的 0.3~1%, 10% 线 1 万的 3~10%); D1 行读 +(2R·N + 1,000) ≈ +15,000~36,000 (日免费 500 万的 0.3~0.7%)。D1 与临时邮箱共用账号额度: 批量注册日 (12-18 D1 写 93,385) 本段增量会被挤, 迁移避开批量注册日部署。评审读随 `wf_run` 变长线性涨 (N 一年约 1.8 万时每次评审读约 3.6 万), 到时给 `at` 加索引或删旧行, 本段不改口径。
 
+
+## 38 cloud-agent 回合派生态交 VPS hxoad (#1439, 出处 #1423 Q7d)
+
+回合派生态 = 云 Agent 插件每次非桥接发送 (插件面板手发, 直连派活; 桥接转发自 #1360 起不记) 登记的发送行 (状态, 回复 id, 归档标记), 是插件算出来的, 不是消息本体。改法: 切点 `cloud-agent.runs.store` (core: 原 Hub 表 `p_hengxin666_cloud_agent_sent`, 同表同口径; hxoa 切面: 账号推送开着且在线的 hxoad, `PUT/GET/DELETE /v1/admin/pstore/cloud-agent.runs`, HengXin666/hxoa#120); `RunStore` 内存读写, 串行落后端; `p_hengxin666_cloud_agent_delivery` (#1360 起已不写) 启动时 DROP。没接 hxoad 的账号与 hxoad 当时都离线时照旧写 Hub 表。依据 `server/test/cloud-agent-runs-1439.test.ts` (发送 → 签名回调落定并归档 → 同一投递重投 → 列表 → 每日清理, 计 sent / delivery 两表语句行)。
+
+| 点位 | 改前 Hub 写 (语句行 / 含索引) | 改后 Hub (hxoad 在线) | 改后 VPS |
+|---|---|---|---|
+| 一次非桥接发送全程 (单测) | 3 / 5 (插入 1+2 索引, 落定 1, 归档 1) | **0** | hxoad 3 次 PUT (发送, 落定, 归档), 一条记录约 0.5 KB |
+| 7 天后清理 | 1 / 3 | 0 | hxoad 按 ttl 7 天自己过期, 不发请求 |
+| 回调对发送 / 列表 | Hub 读 1 / 最多 50 | DO 活着读内存 0; 回收后第一次各 1 次 hxoad GET | hxoad 读 |
+| 没有 hxoad (自建用户, 离线) | 3 / 5 | 3 / 5 (同改前) | 0 |
+
+存量一次迁移: 账号第一次经 hxoad 存成功时, 读 Hub 表这个账号近 7 天的 M 行, 每批 500 条 PUT 给 hxoad, 全部成功才删这些 Hub 行 (写约 3M, 含索引); 失败不删, 下次再搬。M 线上未数, 按下面的 S 取 S×7 ≈ 350~1,400 行: 一次 Hub 读约 M, 写约 1,000~4,200 (红线 1 万的 10~42%, 一次性, 落在部署那一天)。
+
+全天估算 (估, 未经计量核对, 计量没重跑): #1423 的 1,000~1,600 行/天是按 #1360 之前的代码估的 (那时桥接转发也记发送表); #1360 后只剩非桥接发送 S 次/天, 每次约 8 行 (含索引, 7 天后删除的 3 行算在当天), 按 S = 50~200 估约 400~1,600 行/天。改后 Hub 行写 −400~−1,600 (红线 1 万的 4~16%), 行读 −(列表与回调对发送) 约几百; DO 请求不变 (出网 PUT 是子请求, 不是 DO 请求), DO 时长每次 PUT 约 +0.1 秒 × 3, 全天 < 10 GB-s。VPS: hxoad 请求 +3S ≈ +150~600 次/天, 存储 S×7 条 ≈ 0.2~0.7 MB (`<数据目录>/pstore/cloud-agent.runs.json`, 上限 2 万条 / 32 MiB)。
