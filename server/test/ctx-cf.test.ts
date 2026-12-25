@@ -13,7 +13,7 @@ function setup(aspects: Record<string, unknown[]> = {}) {
   const t = chatCore();
   const ctx = new CtxService(t.sql, null, () => t.core);
   const asked: boolean[] = [];
-  const meter = { report: async (_now: number, prev = false) => (asked.push(prev), report(prev ? "2026-12-22" : "2026-12-23")) };
+  const meter = { as: () => undefined, report: async (_now: number, prev = false) => (asked.push(prev), report(prev ? "2026-12-22" : "2026-12-23")) };
   Object.assign(t.core, { ctx, meter, env: {}, dbSize: () => 0, config: { settings: async () => ({}) }, l2a: { aspects: (p: string) => aspects[p] ?? [] } });
   const grant = (perms: CtxPerm[] = ["read", "send"]) => ctx.store.issue(OWNER_UID, { kind: "local", name: "澈明", scope: { kind: "room", channel: G1 }, perms, ttlMs: 86_400_000 });
   const req = async (token: string, q = "") => {

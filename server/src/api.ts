@@ -1,5 +1,6 @@
 import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
 import { routeKey } from "./sql-meter-day";
+import { whoOfPrincipal } from "./sql-meter-who";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
 import { DEPLOY_ROUTES } from "./deploy-caps";
@@ -163,6 +164,7 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     if (isCtxPath(url.pathname)) return await handleCtx(core, req, url);
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));
+    core.meter?.as(...whoOfPrincipal(who));
     if (!who.owner && !core.registry.allow(who.key)) return await early(req, rateLimited(fail(429, ERR_RATE, CODE_RATE_LIMITED)));
     if (!url.pathname.startsWith(API_V1) && !url.pathname.startsWith(PATH_AGENT_GUI)) return (await legacy(core, req, url, who)) ?? fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
     const hit = table(core).find(req.method, url.pathname);

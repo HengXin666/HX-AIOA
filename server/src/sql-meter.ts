@@ -1,8 +1,11 @@
 import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
-import { EDGE_URL, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
-export { type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
+import { EDGE_URL, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
+export { stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
+export { pruneBatch } from "./sql-meter-prune";
+export { whoOfAttachment } from "./sql-meter-who";
 import { TableOwners } from "./sql-meter-owner";
+import { WhoTally } from "./sql-meter-who";
 import { SEP, type Span, foldRest, intoActive, intoHour, legacyHour, legacyRows, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
@@ -15,7 +18,6 @@ const KEY_SEEN = "sql_meter_seen";
 type SeenSaved = CfSeen & { upto: string };
 const DAY_MS = 86_400_000;
 const MAX_ROWS = 400;
-const STMT_MAX = 160;
 const OTHER = "其他";
 // #1387: byEntry 最多这么多个入口, 再多并进其他
 const ENTRY_MAX = 1000;
@@ -26,7 +28,7 @@ export const ENTRY_INIT = "init";
 const ENTRY_METER = "meter";
 
 /** 一次入口调用 (#1406): enter 时发, relabel 改它的名字, 跑完交回 span 记区间。 */
-export type EntryCall = { entry: string; t0: number; cold: boolean };
+export type EntryCall = { entry: string; t0: number; cold: boolean; who?: string };
 
 type Acc = { n: number; r: number; w: number; ret: number };
 // n: 执行次数 (KV 为调用次数), r / w: 读写行数, ret: 返回给调用方的行数 (#1396)
@@ -38,12 +40,6 @@ export type SqlMeterReport = CfSqlReport;
 export const PERSIST_MS = 20 * 60_000;
 
 const dayOf = (ms: number) => new Date(Math.floor(ms / DAY_MS) * DAY_MS).toISOString().slice(0, 10);
-
-/** 语句归一: 合并空白, IN 列表折成一个占位, 截断。 */
-export function stmtKey(query: string): string {
-  const s = query.replace(/\s+/g, " ").replace(/\(\s*\?(\s*,\s*\?)+\s*\)/g, "(?…)").trim();
-  return s.length > STMT_MAX ? `${s.slice(0, STMT_MAX)}…` : s;
-}
 
 type Cursor = SqlStorageCursor<Record<string, SqlStorageValue>>;
 
@@ -61,12 +57,14 @@ export class SqlMeter {
   private scoped = "";
   // 按表归插件 (#1442): 表前缀认得出主人时先认表
   readonly owners = new TableOwners();
+  // 按 "谁" 分账 (#1519)
+  readonly who = new WhoTally();
   private readonly tagged_ = new Map<string, DurableObjectStorage>();
   private readonly acc = new Map<string, Acc>();
   private readonly hits = new Map<string, number>();
   private readonly ms = new Map<string, number>();
   private edgeUrl = EDGE_URL;
-  private readonly seen = new WeakMap<object, { r: number; w: number; key: string }>();
+  private readonly seen = new WeakMap<object, { r: number; w: number; key: string; who: string }>();
   private wakes = 1;
   // #1406: 实例构造时刻 (冷唤醒的区间从这里算, 含建表与迁移检查), 还没进过入口, 当前调用, 这一批入口区间
   private readonly born = Date.now();
@@ -100,6 +98,7 @@ export class SqlMeter {
   span(call: EntryCall, t1 = Date.now()): void {
     const ms = t1 - call.t0;
     if (ms > 0) this.ms.set(call.entry, (this.ms.get(call.entry) ?? 0) + ms);
+    this.who.ms(call, ms);
     this.spans.push({ entry: call.entry, t0: call.cold ? Math.min(this.born, call.t0) : call.t0, t1, cold: call.cold });
   }
 
@@ -119,9 +118,15 @@ export class SqlMeter {
     this.plugin = "";
     this.eventRead = 0;
     this.hits.set(entry, (this.hits.get(entry) ?? 0) + 1);
+    this.who.enter();
     this.call = { entry, t0, cold: this.cold };
     this.cold = false;
     return this.call;
+  }
+
+  /** 这个入口是谁调的 (鉴权后调, #1519): 外接令牌 ctx:id, Agent key:id, 子号 user:id, 主人 owner。 */
+  as(who: string, name?: string): void {
+    this.who.as(who, name, this.call);
   }
 
   /** 这个入口归哪个插件 (插件路由匹配后调)。 */
@@ -134,7 +139,8 @@ export class SqlMeter {
     return rowKey(this.entry, stmt, this.owners.of(stmt) || this.scoped || this.plugin);
   }
 
-  private add(key: string, n: number, r: number, w: number, ret = 0): void {
+  private add(key: string, n: number, r: number, w: number, ret = 0, who = this.who.cur): void {
+    this.who.add(who, key.slice(0, key.indexOf(SEP)), r, w);
     const k = this.acc.has(key) || this.acc.size < MAX_ROWS ? key : `${this.entry}${SEP}${OTHER}`;
     const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0, ret: 0 };
     a.n += n;
@@ -149,6 +155,7 @@ export class SqlMeter {
   private selfIO(stmt: string, r: number, w: number): void {
     if (!this.storage) return;
     const k = rowKey(ENTRY_METER, stmt);
+    this.who.add("", ENTRY_METER, r, w);
     const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0, ret: 0 };
     a.n += 1;
     a.r += r;
@@ -163,13 +170,13 @@ export class SqlMeter {
     const c = cur as unknown as { rowsRead: number; rowsWritten: number };
     const r = c.rowsRead - s.r;
     const w = c.rowsWritten - s.w;
-    if (r || w) this.add(s.key, 0, r, w);
+    if (r || w) this.add(s.key, 0, r, w, 0, s.who);
     s.r = c.rowsRead;
     s.w = c.rowsWritten;
   }
 
   private wrapCursor(cur: Cursor, key: string): Cursor {
-    this.seen.set(cur, { r: 0, w: 0, key });
+    this.seen.set(cur, { r: 0, w: 0, key, who: this.who.cur });
     this.add(key, 1, 0, 0);
     this.tally(cur);
     const meter = this;
@@ -404,6 +411,7 @@ export class SqlMeter {
     }
     saved.at = now;
     saved.hours = intoActive(intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now), this.spans.splice(0));
+    saved.byWho = this.who.into(saved.byWho ?? {}, saved.hours, now);
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;
     if (this.ms.size) {
@@ -483,15 +491,10 @@ export class SqlMeter {
       hours: Object.values(saved?.hours ?? {}).map(legacyHour).sort((a, b) => a.at - b.at),
       ...(saved?.byEntry ? { byEntry: saved.byEntry, otherByEntry: otherByEntry(saved.byEntry, rows) } : {}),
       ...(saved?.rest ? { rest: saved.rest } : {}),
+      ...(saved?.byWho ? { byWho: saved.byWho } : {}),
       ...(saved?.restores ? { restores: saved.restores } : {}),
       ...(saved?.gaps ? { gaps: saved.gaps } : {}),
       ...(seen ? { seen: await this.seenNow(saved) } : {}),
     };
   }
-}
-
-/** 分批清理 (#1470): 一次最多删 limit 行, 返回删掉的行数; 删不完的留给下一轮。 */
-export function pruneBatch(sql: SqlStorage, table: string, where: string, args: unknown[], limit: number): number {
-  if (limit <= 0) return 0;
-  return sql.exec(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ?)`, ...args, limit).rowsWritten;
 }

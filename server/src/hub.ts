@@ -101,7 +101,7 @@ import { agentGuiOf, isAgFrame } from "./agent-gui";
 import { Timers } from "./timers";
 import { WebPush } from "./webpush/service";
 import { WebPushStore } from "./webpush/store";
-import { SqlMeter, type SqlMeterReport } from "./sql-meter";
+import { SqlMeter, type SqlMeterReport, whoOfAttachment } from "./sql-meter";
 import { schemaVer } from "./schema-ver";
 import { ensureChannel } from "./chat-ids";
 import { runMigrations } from "./migrations";
@@ -382,6 +382,7 @@ export class Hub extends DurableObject<Env> {
     if (isCtxSocket(ws)) return;
     if (typeof data !== "string") return void this.err(ws, CODE_BAD_REQUEST, ERR_BAD_FRAME);
     const att = attOf(ws);
+    this.meter.as(...whoOfAttachment(att));
     try {
       if (att.proto === PROTO_V1) {
         let obj: unknown;
