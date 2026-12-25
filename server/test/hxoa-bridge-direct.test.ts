@@ -38,10 +38,12 @@ test("#1484 不带工作区的桥接照旧: 只有 read,send, 不记直授, 不�
   assert.equal(t.hub.grantWs.rows(old.grant.id).length, 0);
 });
 
-test("#1484 调度令牌自己没有 dispatch 时不补 dispatch (权限不超过接入人)", async () => {
-  const { t, old, run } = await bridged(["read", "send"]);
+test("#1484 调度令牌自己没有 dispatch 时不补开 (权限不超过接入人), 也不记直授", async () => {
+  const { t, old, run, login } = await bridged(["read", "send"]);
   await run(true);
   assert.equal(t.core.ctx.store.grant(old.grant.id)!.perms.includes("dispatch"), false);
+  assert.equal(t.hub.grantWs.rows(old.grant.id).length, 0);
+  assert.equal((await login(old.token))?.login, undefined);
 });
 
 test("#1484 已有直授保留: 就地补开只加没有的项, 原来那项不被冲掉", async () => {
@@ -54,4 +56,13 @@ test("#1484 已有直授保留: 就地补开只加没有的项, 原来那项不�
   assert.equal(rows.length, 1 + BINDS.length);
   await run(true);
   assert.equal(t.hub.grantWs.rows(old.grant.id).length, 1 + BINDS.length, "重复调度不重复记");
+});
+
+test("#1484 新接带工作区 (令牌颁成 read,send): 切点结果里的新令牌同样补 dispatch 与直授, 清单给登录", async () => {
+  const { t, run, login } = await bridged();
+  const fresh = await t.issue({ perms: ["read", "send"], name: "新接的" });
+  assert.equal((await login(fresh.token))?.login, undefined, "修前: 新接只列名称");
+  await run(true, fresh.grant);
+  assert.ok(t.core.ctx.store.grant(fresh.grant.id)!.perms.includes("dispatch"));
+  assert.match((await login(fresh.token))?.login ?? "", /--login hx_conn_t\d+_/);
 });

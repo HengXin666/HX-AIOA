@@ -2,6 +2,7 @@ import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, ty
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
+import { kindPermsOk } from "../perm";
 import { adapterFor, workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
@@ -18,6 +19,7 @@ const NOT_FOUND = 404;
 const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
 const MAPPED_KIND: TokenAgentKind = "cloud-user";
+const DISPATCH = "dispatch";
 // Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收: 换成它认的写法, 一个字不剩用产品名, 都没有才叫 agent; 重名由 issueToken 加后缀
 export const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
 
@@ -90,7 +92,7 @@ async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, toke
 const bindKey = (b: Pick<WsBind, "conn" | "ws">) => `${b.conn}\n${b.ws}`;
 
 /** 干活的接入 (#20336): 有派活权限, 或主人手动派活的会话 (适配器 manualSession)。 */
-export const worksIn = async (core: Core, g: CtxGrant): Promise<boolean> => g.perms.includes("dispatch") || (await adapterFor(core, g.product)).manualSession(g.target);
+export const worksIn = async (core: Core, g: CtxGrant): Promise<boolean> => g.perms.includes(DISPATCH) || (await adapterFor(core, g.product)).manualSession(g.target);
 
 /** 接入时建成连接令牌的那几项记成颁发人本人的直授 (#20336), 已有的直授保留, 同键或同接入同工作区不重复。 */
 export function directAtIssue(hub: HxoaHub, grant: CtxGrant, binds: readonly WsBind[]): void {
@@ -99,6 +101,23 @@ export function directAtIssue(hub: HxoaHub, grant: CtxGrant, binds: readonly WsB
     .filter((b) => !keep.some((r) => (!!b.key && r.key === b.key) || (r.conn === b.conn && r.ws === b.ws)))
     .map((b) => ({ key: b.key || `${b.conn}/${b.ws}`, conn: b.conn, ws: b.ws, name: bindName(b), host: b.host ?? "", path: b.path ?? "" }));
   if (add.length) hub.grantWs.set(grant.id, grant.uid, [...keep, ...add]);
+}
+
+/**
+ * 带工作区的调度接入 (#1484): 新接, 复用, 待报到的令牌都就地补开, 不收回重颁 (复用的令牌可能在进行中的议题里)。
+ * 调度令牌自己有 dispatch 才补开 (权限不超过接入人): 补 dispatch, 补工作区标记, 范围映射的绑定记颁发人本人的直授 (旧直授保留);
+ * 不调 hxoad, 缺的连接令牌由 topUp 在它下一次读清单时补建。
+ */
+function bridgeWorks(core: Core, hub: HxoaHub, by: CtxGrant, id: string): CtxGrant | null {
+  const g = core.ctx.store.grant(id);
+  const place = g?.kind === MAPPED_KIND ? grantPlace(core, g.scope) : null;
+  const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
+  if (!g || !m || m.owner !== g.uid || !by.perms.includes(DISPATCH)) return null;
+  const more = !g.perms.includes(DISPATCH) && kindPermsOk(core, g.uid, g.kind, [...g.perms, DISPATCH]);
+  const next: CtxGrant = { ...g, perms: more ? [...g.perms, DISPATCH] : g.perms, workspace: true };
+  if (more || !g.workspace) core.ctx.store.update(next);
+  directAtIssue(hub, next, m.binds);
+  return next;
 }
 
 /** 一条授权 = 外接令牌 + 映射每个绑定一把 hxoa 连接令牌 (#612 P7, #700): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
@@ -136,6 +155,12 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     if (m.owner === out.grant.uid && (await worksIn(core, out.grant))) directAtIssue(hub, out.grant, issued.map((t) => t.b));
     hub.status.drop(m);
     return { ...out, workspace: { tok: issued[0]!.id }, workspaceReport: report };
+  },
+  "ctx.dispatch.bridge": async (hub, jp, next, ctx) => {
+    const out = await next();
+    if (!jp.input.req.workspace) return out;
+    const grant = bridgeWorks(ctx.core(), hub, jp.input.grant, out.grant.id);
+    return grant ? { ...out, grant } : out;
   },
   "agent.grant.revoke": async (hub, jp, next) => {
     const out = await next();
