@@ -19,6 +19,8 @@ export class BridgeOpen {
   private settled = new Map<string, Bridge>();
   // 内存里落定的行覆盖到哪个时刻之后 (更早落定的不在内存, 问到就回库里读)
   private from = Infinity;
+  // 回执观测的长窗口 (#1541, 3 天内落定的): 头一次读一遍, 之后靠 put 跟上写入, 不再每次整窗读; 清理删行时一起作废
+  private long: { from: number; rows: Map<string, Bridge> } | null = null;
 
   constructor(private readonly sql: SqlStorage) {}
 
@@ -34,6 +36,7 @@ export class BridgeOpen {
 
   /** 内存装着时, 落库后的行 (整行) 交进来; 没装着就不用管, 下次读时从库里装。 */
   put(rows: readonly Bridge[]): void {
+    if (this.long) for (const r of rows) if (isOpen(r) || r.done <= this.long.from) this.long.rows.delete(keyOf(r)); else this.long.rows.set(keyOf(r), { ...r });
     if (!this.open) return;
     for (const r of rows) {
       const k = keyOf(r);
@@ -50,6 +53,7 @@ export class BridgeOpen {
   /** 删过行 (清理): 整个作废, 下次读重装。 */
   reset(): void {
     this.open = null;
+    this.long = null;
     this.settled.clear();
     this.from = Infinity;
   }
@@ -65,6 +69,17 @@ export class BridgeOpen {
     if (since < this.from) return null;
     this.trim(now);
     return [...this.settled.values()].filter((r) => r.done > since);
+  }
+
+  /** 落定时间晚于 since 的行 (回执观测, 窗口 3 天): 内存没覆盖到 since 时读一遍库, 之后靠写入跟上; 窗口外的顺手移出内存。 */
+  settledLong(since: number): Bridge[] {
+    if (!this.long || since < this.long.from) this.long = { from: since, rows: new Map(this.sql.exec<Bridge>(SETTLED_SQL, since).toArray().map((r) => [keyOf(r), { ...r }])) };
+    const long = this.long;
+    if (since > long.from) {
+      for (const [k, r] of long.rows) if (r.done <= since) long.rows.delete(k);
+      long.from = since;
+    }
+    return [...long.rows.values()];
   }
 
   /** 工作状态的窗口 (bridgeRoom / bridgeRooms 同一套, 原 SQL 的条件): 开着的按 at 与盯梢动静筛, 加 min(at, done) 之后落定的, 按 at 排; 内存没覆盖到这么早的落定才回库里读。 */
