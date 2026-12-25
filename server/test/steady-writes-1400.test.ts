@@ -7,19 +7,20 @@ import { CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "../src/ctx/constants";
 import { CtxStore, type GrantReq } from "../src/ctx/store";
 import { FileStore } from "../src/files/store";
 import { mailIn } from "../src/mail/ingest";
-import { MailStore } from "../src/mail/store";
 import { MetricRouter } from "../src/metrics";
 import { Pipeline } from "../src/pipeline";
 import { ownerView } from "../src/room-access";
 import { SenderStore } from "../src/senders";
-import { chatCore } from "./chat-core";
+import { OWNER_UID, chatCore } from "./chat-core";
+import { fakeD1 } from "./d1-fake";
+import { attachMail } from "./mail-host";
 import { meteredSql } from "./metered";
 import { memSql } from "./sql";
 
 // #1400 稳态写: 没变就不重写, 派生的最近活跃 / 最近使用时间只留内存, 低频落库。
-// 一封新 HTML 信在 Hub 同款管线 (Pipeline 带 FileStore 与 SenderStore, files.track 会跑) 里写 6 条语句 (邮件群首封建群再加 chat_meta 1 条):
-//   file INSERT 1 (R2 原文登记) + file done UPDATE 1 + file refs+1 1 + ev DELETE 1 (按 id, 新信删 0 行) + ev INSERT 1 + mail 索引 upsert 1。
-// 同一 Message-ID 原样重投: 改前 3 条 (ev 删 + 插换新 seq, mail 索引 upsert; CF 按表加 ev_dedupe / ev_grp / ev_stream 与 mail 的 4 个索引计约 10 行), 改后 0 条。
+// 一封新 HTML 信在 Hub 同款管线 (Pipeline 带 FileStore 与 SenderStore, files.track 会跑) 里写 5 条语句 (邮件群首封建群再加 chat_meta 1 条):
+//   file INSERT 1 (R2 原文登记) + file done UPDATE 1 + file refs+1 1 + ev DELETE 1 (按 id, 新信删 0 行) + ev INSERT 1; 邮件索引在 D1 (#1408), Hub 不写。
+// 同一 Message-ID 原样重投: 改前 3 条 (ev 删 + 插换新 seq, mail 索引 upsert), 改后 Hub 0 条, D1 0 条。
 const H = 3_600_000;
 const STEP = 2 * 60_000;
 const WRITE = /^\s*(INSERT|UPDATE|DELETE|REPLACE)/i;
@@ -117,8 +118,10 @@ function mailHarness() {
   const config = { settings: async () => ({}), rules: async () => [], tz: async () => "UTC" };
   const files = new FileStore(m.sql, bucket, undefined);
   const pipeline = new Pipeline({} as never, {} as never, t.store, config as never, {} as never, t.core.sockets, {} as never, files, new SenderStore(m.sql));
-  Object.assign(t.core, { mail: new MailStore(m.sql), files, config, pipeline });
-  return { m, t, r2 };
+  Object.assign(t.core, { files, config, pipeline });
+  const f = fakeD1();
+  const mail = attachMail(t.core, m.sql, OWNER_UID, f.d1);
+  return { m, t, r2, f, mail };
 }
 
 const TS = 1_800_000_000_000;
@@ -126,16 +129,21 @@ const html = (i: number, extra = {}): MailInput => ({ from: "noreply@github.com"
 const otp = (): MailInput => ({ from: "a@b.com", to: "me@x.io", subject: "Your verification code", text: "Code: 482913", messageId: "<o1@x>", ts: TS });
 
 test("邮件原样重投: 0 条写语句; 带验证码的重投与改了内容的重投照旧写 (#1400)", async () => {
-  const { m, t, r2 } = mailHarness();
+  const { m, t, r2, f } = mailHarness();
   await mailIn(t.core, html(0), "cf");
   m.reset();
+  f.reset();
   const a = await mailIn(t.core, html(1), "cf");
   const perNew = m.statements(WRITE).length;
-  assert.equal(perNew, 6, "邮件群已在时一封新 HTML 信 6 条写");
+  assert.equal(perNew, 5, "邮件群已在时一封新 HTML 信 5 条写");
+  assert.equal(m.statements(/\bmail(_facet|_conf|_fwd)?\b/).length, 0, "Hub 不再碰邮件表");
+  assert.equal(f.written(), 8, "D1: 索引 1 行 + 4 个索引 + 3 格计数");
   assert.equal(r2.size, 2);
   m.reset();
+  f.reset();
   const b = await mailIn(t.core, html(1), "cf");
   assert.deepEqual(m.statements(WRITE).map((x) => x.q), [], "原样重投 0 写");
+  assert.equal(f.written(), 0, "D1 也 0 写");
   assert.equal(r2.size, 2, "原文不再存");
   assert.deepEqual(b, { id: a.id, delivered: 1, channel: a.channel ?? MAIL_CHANNEL });
   // 验证码信: 重投照旧写 (需我处理, 规则与提醒照旧)

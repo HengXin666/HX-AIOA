@@ -37,6 +37,7 @@
 | `core.plugin.disabled` | 某插件在该账号停用, 或被撤销放行 | 停用者 | `{ plugin }` |
 | `core.pdata.changed` | 某插件的 pdata 写入后 | 数据所属账号 | `{ plugin, coll, rev }` |
 | `core.chat.deleted` | 主人删群后 | 主人 | `{ channel }`; 插件清自己在这个群的数据 |
+| `core.chat.cleared` | 清空群聊记录后 | 主人 | `{ channel, before }`; seq 小于 before 的已删, 插件对账自己按群存的派生数据 (如邮件索引) |
 | `core.share.changed` | 共享访问权变了 (接受, 改已接受的角色, 撤销, 退出, 资源删除, 删号) | 所有者与成员各一次, 只发给该插件 | `{ plugin, type, rid, owner, member, role }`, `role` 为 `null` 是授权没了 |
 
 - 接收: 清单 `listens` 声明加代码 `listens` 实现。分发时按当前白名单快照的 `listens` 判, 换版本去掉声明或撤销放行后自然收不到; 只送给该账号启用了的监听插件。处理函数抛错只记日志。

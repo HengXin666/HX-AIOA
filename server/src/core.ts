@@ -2,7 +2,6 @@ import type { SqlMeter } from "./sql-meter";
 import type { Migrator } from "./files/migrate";
 import type { TranslateStore } from "./translate/store";
 import type { FileStore } from "./files/store";
-import type { MailStore } from "./mail/store";
 import type { Market } from "./plugins/market";
 import type { PluginStore } from "./plugins/store";
 import type { PluginKernel } from "./plugins/kernel";
@@ -84,7 +83,6 @@ export type Core = {
   trust: TrustStore;
   // 共享与邀请 (#204): 按资源的授权与审计
   shares: ShareStore;
-  mail: MailStore;
   // 译文缓存与每月计费字符
   tr: TranslateStore;
   // 服务端插件 (L2a) 宿主 (#176): 路由, 定时, webhook, 服务, 事件都经它装配, 内核不点名具体插件

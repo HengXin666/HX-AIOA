@@ -23,6 +23,7 @@ function bundle(): Promise<string> {
 }
 
 export type Wake = { read: number; written: number; rows: SqlMeterRow[] };
+export type MailProbe = { id: string; hub: SqlMeterRow[]; d1: { sql: string; read: number; written: number }[] };
 
 /** 一份持久的 DO 库; hub 为空是主 Hub, 否则按名字是另一个实例 (如子号 Hub)。 */
 export class WakeLab {
@@ -34,6 +35,9 @@ export class WakeLab {
     this.version = version;
   }
 
+  // 绑上 R2 (FILES) 与 D1 (TEMP_MAIL_DB): 量邮件写入用 (#1408); 默认不绑, 与线上没配的部署一样
+  bind = false;
+
   private async with<T>(fn: (mf: Miniflare) => Promise<T>): Promise<T> {
     const mf = new Miniflare({
       // 只给内容不给路径: 包在临时目录, 给路径时 workerd 会拒绝跳出模块根目录
@@ -44,6 +48,7 @@ export class WakeLab {
       durableObjectsPersist: this.dir,
       cachePersist: false,
       bindings: { TOKEN_SECRET: "wake-lab", AUTH_TOKEN: "wake-lab", CF_VERSION_METADATA: { id: this.version } },
+      ...(this.bind ? { r2Buckets: ["FILES"], d1Databases: ["TEMP_MAIL_DB"], r2Persist: join(this.dir, "r2"), d1Persist: join(this.dir, "d1") } : {}),
     });
     try {
       return await fn(mf);
@@ -69,6 +74,15 @@ export class WakeLab {
     return this.with(async (mf) => {
       const out: unknown[] = [];
       for (const q of qs) out.push(await this.call(mf, "/raw", { q, hub }));
+      return out;
+    });
+  }
+
+  /** 同一次唤醒里依次收几封信, 每封返回 Hub 与 D1 的读写。 */
+  async mails(inputs: unknown[], hub = ""): Promise<MailProbe[]> {
+    return this.with(async (mf) => {
+      const out: MailProbe[] = [];
+      for (const input of inputs) out.push((await this.call(mf, "/mail", { input: JSON.stringify(input), hub })) as MailProbe);
       return out;
     });
   }
