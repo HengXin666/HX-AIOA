@@ -151,7 +151,7 @@ test("计量小时桶 (#1342): 跨小时增量按入口+语句分开, 落库仍�
   assert.equal(r.hours?.length, 2);
   assert.equal(r.hours?.[0]?.at, Date.parse("2026-12-24T01:00:00Z"));
   assert.equal(r.hours?.[0]?.rows.find((x) => x.entry === "GET /a")?.w, 1);
-  assert.equal(r.hours?.[1]?.rows.find((x) => x.entry === "GET /b")?.w, 2);
+  assert.equal(r.hours?.[1]?.rows.filter((x) => x.entry === "GET /b").reduce((n, x) => n + x.w, 0), 2);
   assert.equal(r.hours?.[1]?.entries["GET /b"], 1);
   // 两次入口相隔 1 小时: 各落一次, 没有多余落库
   assert.equal(puts.length, 2);
@@ -161,7 +161,8 @@ test("计量小时桶 (#1342): 跨小时增量按入口+语句分开, 落库仍�
   m2.wrap(storage);
   const r2 = await m2.report(t0 + 3_700_000);
   assert.equal(r2.hours?.length, 2);
-  assert.equal(r2.hours?.[1]?.rowsWritten, 2);
+  // #1387 起计量自己的落库也进小时桶, 这里只核业务行
+  assert.equal(r2.hours?.[1]?.rows.filter((x) => x.entry !== "meter").reduce((n, x) => n + x.w, 0), 2);
 });
 
 test("计量 prev 跨天 (#1344): 新一天第一个入口就查前一天, 先折叠再读, 不拿前天的", async () => {

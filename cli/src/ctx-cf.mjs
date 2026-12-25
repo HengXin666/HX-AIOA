@@ -49,6 +49,18 @@ function modeLines(r, c) {
     `  未计量对象 ${rwText(c.unmetered)}`,
     `  回收丢段 ${rwText(c.lost)}`,
     ...(c.perWake ? [`  唤醒底噪 每次唤醒约 ${rwText(c.perWake)}`] : []),
+    ...explainLines(c.explain),
+  ];
+}
+// #1396: 解释率 = (计量 + 估算) / 同窗口账单, 估算单列; 逐小时给残差的归属入口, 老服务端没有 explain 不打
+function explainLines(x) {
+  if (!x) return [];
+  const top = (h) => (h.top?.length ? `; 大头 ${h.top.map((t) => `${t.entry} ${rwText(t)}`).join(", ")}` : "");
+  return [
+    `  解释率 (计量 + 估算) 读 ${share(x.read)} 写 ${share(x.write)}: 估算 唤醒底噪 ${rwText(x.estimate)}; 剩余盲区 ${rwText(x.blind)} (其中未计量对象 ${rwText(x.unmetered)})`,
+    `  估算依据: ${x.basis}`,
+    ...(x.scan ? [`  计量里的扫描: 游标读 ${fmt(x.scan.read)} 行, 返回 ${fmt(x.scan.returned)} 行, 扫描多读 ${fmt(x.scan.read - x.scan.returned)} 行 (已在计量内, 不是残差)`] : []),
+    ...(x.hours ?? []).map((h) => `  ${utc(h.at).slice(11)} UTC 账单 ${rwText(h.billed)}, 计量 ${rwText(h.metered)}, 估算 ${rwText(h.estimate)}, 盲区 ${rwText(h.blind)}${top(h)}`),
   ];
 }
 function coverLines(r) {

@@ -1,8 +1,8 @@
 import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
-import { EDGE_URL, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, restored, seenWith, stamp } from "./sql-meter-day";
+import { EDGE_URL, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
 export { type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
-import { REST, SEP, addTo, intoHour, rowKey, smallest, weight } from "./sql-meter-hours";
+import { REST, SEP, addTo, intoHour, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
@@ -24,8 +24,8 @@ const LOUD_READ = 5_000;
 export const ENTRY_INIT = "init";
 const ENTRY_METER = "meter";
 
-type Acc = { n: number; r: number; w: number };
-// n: 执行次数 (KV 为调用次数), r / w: 读写行数
+type Acc = { n: number; r: number; w: number; ret: number };
+// n: 执行次数 (KV 为调用次数), r / w: 读写行数, ret: 返回给调用方的行数 (#1396)
 export type SqlMeterRow = CfSqlRow;
 export type SqlMeterHour = CfSqlHour;
 export type SqlMeterReport = CfSqlReport;
@@ -65,6 +65,9 @@ export class SqlMeter {
   private eventRead = 0;
   private storage: DurableObjectStorage | null = null;
   private day: Saved | null = null;
+  // 冷加载单飞, 边缘写排队 (#1396)
+  private loading: Promise<Saved> | null = null;
+  private writing: Promise<void> = Promise.resolve();
   // 包过的存储, wrap 之后可用
   store!: DurableObjectStorage;
 
@@ -111,12 +114,13 @@ export class SqlMeter {
     return rowKey(this.entry, stmt, this.scoped || this.plugin);
   }
 
-  private add(key: string, n: number, r: number, w: number): void {
+  private add(key: string, n: number, r: number, w: number, ret = 0): void {
     const k = this.acc.has(key) || this.acc.size < MAX_ROWS ? key : `${this.entry}${SEP}${OTHER}`;
-    const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0 };
+    const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0, ret: 0 };
     a.n += n;
     a.r += r;
     a.w += w;
+    a.ret += ret;
     this.acc.set(k, a);
     this.eventRead += r;
   }
@@ -125,10 +129,11 @@ export class SqlMeter {
   private selfIO(stmt: string, r: number, w: number): void {
     if (!this.storage) return;
     const k = rowKey(ENTRY_METER, stmt);
-    const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0 };
+    const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0, ret: 0 };
     a.n += 1;
     a.r += r;
     a.w += w;
+    a.ret += r;
     this.acc.set(k, a);
   }
 
@@ -156,10 +161,13 @@ export class SqlMeter {
           const out = (v as (...a: unknown[]) => unknown).apply(t, args);
           // [Symbol.iterator] 返回游标自己: 换成代理, for...of 逐行取时也记
           if (out === t) return proxy;
+          // 返回给调用方的行数 (#1396): 和游标读行数比, 看扫描多读了多少
+          const got = p === "toArray" && Array.isArray(out) ? out.length : p === "one" ? 1 : p === "next" && !(out as IteratorResult<unknown>)?.done ? 1 : 0;
+          if (got) meter.add(key, 0, 0, 0, got);
           // raw() 返回另一个迭代器, 同样逐行记
           if (out && typeof out === "object" && "next" in out) {
             const it = out as Iterator<unknown>;
-            return { next: () => ((r) => (meter.tally(t), r))(it.next()), [Symbol.iterator]() { return this; } };
+            return { next: () => ((r) => (meter.tally(t), r.done || meter.add(key, 0, 0, 0, 1), r))(it.next()), [Symbol.iterator]() { return this; } };
           }
           meter.tally(t);
           return out;
@@ -200,7 +208,7 @@ export class SqlMeter {
         const v = Reflect.get(t, p, t) as unknown;
         if (typeof v !== "function") return v;
         const fn = (v as (...a: unknown[]) => unknown).bind(t);
-        if (p === "get") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.get ${keyName(k)}`), 1, count(k), 0), fn(k, ...rest));
+        if (p === "get") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.get ${keyName(k)}`), 1, count(k), 0, count(k)), fn(k, ...rest));
         if (p === "put") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.put ${keyName(k)}`), 1, 0, count(k)), fn(k, ...rest));
         if (p === "delete") return (k: unknown, ...rest: unknown[]) => (meter.add(meter.key(`kv.delete ${keyName(k)}`), 1, 0, count(k)), fn(k, ...rest));
         // #1387: 闹钟与清库也计: CF 每次 setAlarm 计 1 行写; deleteAll 按删的行数计写, 但行数不知道 (删号极少), 只记次数
@@ -211,7 +219,7 @@ export class SqlMeter {
         if (p === "list") {
           return async (...args: unknown[]) => {
             const m = (await fn(...args)) as Map<string, unknown>;
-            meter.add(meter.key("kv.list"), 1, m.size, 0);
+            meter.add(meter.key("kv.list"), 1, m.size, 0, m.size);
             return m;
           };
         }
@@ -272,7 +280,7 @@ export class SqlMeter {
   private snapshot(): SqlMeterRow[] {
     return [...this.acc].map(([k, a]) => {
       const [entry = "", stmt = "", plugin = ""] = k.split(SEP);
-      return { entry, stmt, n: a.n, r: a.r, w: a.w, ...(plugin ? { plugin } : {}) };
+      return { entry, stmt, n: a.n, r: a.r, w: a.w, ret: a.ret, ...(plugin ? { plugin } : {}) };
     });
   }
 
@@ -280,22 +288,37 @@ export class SqlMeter {
   private async state(now: number): Promise<Saved> {
     const day = dayOf(now);
     if (this.day?.day === day) return this.day;
+    // 冷唤醒并发入口共用一次加载, 各自恢复一份会让后到的顶掉先并入的 (#1396)
+    if (this.loading) {
+      await this.loading.catch(() => undefined);
+      return this.state(now);
+    }
+    const p: Promise<Saved> = this.load(now, day).finally(() => {
+      if (this.loading === p) this.loading = null;
+    });
+    this.loading = p;
+    return p;
+  }
+
+  private async load(now: number, day: string): Promise<Saved> {
     const fresh: Saved = { day, since: now, wakes: 0, entries: {}, rows: [], restores: { edge: 0, store: 0, fresh: 1 } };
     let cur: Saved | null = null;
     // 内存里是昨天的: 直接换天, 不多读
     let old: Saved | null = this.day;
     if (!this.day) {
       const edge = await this.edge.get(this.edgeUrl).catch(() => null);
-      if (edge?.day === day) cur = restored(edge, "edge");
-      else {
-        const store = (await this.storage?.get<Saved>(KEY_DAY)) ?? null;
-        this.selfIO(`kv.get ${KEY_DAY}`, 1, 0);
-        if (store?.day === day) {
-          // #1387: 边缘缓存没接上 (过期或旧的), 从库里接: 上次并入到现在这段丢了
-          cur = restored(store, "store");
-          cur.gaps = gapsWith(cur.gaps ?? [], { from: stamp(store) || store.since, to: now });
-        } else old = newer([edge, store].filter((x): x is Saved => !!x && x.day < day));
-      }
+      // 边缘缓存不一致, 可能给出别的或更旧的一支 (#1396): 总读库, 库的进度或时间更新就从库接
+      const store = (await this.storage?.get<Saved>(KEY_DAY)) ?? null;
+      this.selfIO(`kv.get ${KEY_DAY}`, 1, 0);
+      const live = edge?.day === day ? edge : null;
+      const stale = !!live && store?.day === day && (progress(store) > progress(live) || stamp(store) > stamp(live));
+      if (live && !stale) cur = restored(live, "edge");
+      else if (store?.day === day) {
+        // #1387: 边缘缓存没接上 (过期或旧的), 从库里接: 上次并入到现在这段丢了
+        cur = restored(store, "store");
+        if (stale) cur.restores = { ...cur.restores!, stale: (cur.restores?.stale ?? 0) + 1 };
+        cur.gaps = gapsWith(cur.gaps ?? [], { from: stamp(store) || store.since, to: now });
+      } else old = newer([edge, store].filter((x): x is Saved => !!x && x.day < day));
     }
     if (!cur && old) {
       // 先并 (第一次并时还读得到更早那天的 KEY_PREV), 再换前一天
@@ -340,11 +363,8 @@ export class SqlMeter {
     for (const r of snapRows) {
       const k = rowKey(r.entry, r.stmt, r.plugin);
       const o = map.get(k);
-      if (o) {
-        o.n += r.n;
-        o.r += r.r;
-        o.w += r.w;
-      } else if (map.size < MAX_ROWS * 2) map.set(k, r);
+      if (o) sumInto(o, r);
+      else if (map.size < MAX_ROWS * 2) map.set(k, r);
       else {
         // 满了 (#1165 起并进 "其他 | 其他"): 新来的比最小的一行大就顶掉它 (#1281), 大头不会因为来得晚被并进其他
         const min = smallest(map);
@@ -360,10 +380,7 @@ export class SqlMeter {
     saved.byEntry ??= {};
     for (const r of snapRows) {
       const e = saved.byEntry[r.entry] || Object.keys(saved.byEntry).length < ENTRY_MAX ? r.entry : OTHER;
-      const b = (saved.byEntry[e] ??= { n: 0, r: 0, w: 0 });
-      b.n += r.n;
-      b.r += r.r;
-      b.w += r.w;
+      sumInto((saved.byEntry[e] ??= { n: 0, r: 0, w: 0 }), r);
     }
     saved.at = now;
     saved.hours = intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now);
@@ -380,8 +397,10 @@ export class SqlMeter {
     return saved;
   }
 
-  private async save(saved: Saved): Promise<void> {
-    await this.edge.put(this.edgeUrl, saved).catch(() => undefined);
+  // 边缘写排队, 轮到时写内存里最新那份, 旧快照不会晚于新的落地 (#1396)
+  private save(saved: Saved): Promise<void> {
+    this.writing = this.writing.then(() => this.edge.put(this.edgeUrl, this.day ?? saved).catch(() => undefined));
+    return this.writing;
   }
 
   /** cron 每 30 分钟调一次: 离上次落库超过 persistMs 才落 (入口结束时已落过就不重复写)。 */

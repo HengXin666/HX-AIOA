@@ -117,7 +117,7 @@ test("byEntry 超 800 条语句后仍准确, otherByEntry 拆得开 其他 那�
     await m.leave(NOW + i);
   }
   const r = await m.report(NOW + 2_000);
-  for (let e = 0; e < 10; e++) assert.deepEqual(r.byEntry?.[`GET /e${e}`], { n: 100, r: 100, w: 0 });
+  for (let e = 0; e < 10; e++) assert.deepEqual(r.byEntry?.[`GET /e${e}`], { n: 100, r: 100, w: 0, ret: 100 });
   const other = r.rows.find((x) => x.entry === "其他" && x.stmt === "其他");
   assert.ok((other?.r ?? 0) > 0, "有行并进其他");
   assert.equal(r.otherByEntry?.reduce((n, x) => n + x.r, 0), other?.r);

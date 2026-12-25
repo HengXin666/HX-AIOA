@@ -9,7 +9,7 @@ const OTHER = "其他";
 export const SEP = "\u0001";
 export const REST = `${OTHER}${SEP}${OTHER}`;
 
-type Acc = { n: number; r: number; w: number };
+type Acc = { n: number; r: number; w: number; ret?: number };
 
 // 行的键: 入口, 语句, 插件 (有才带)
 export const rowKey = (entry: string, stmt: string, plugin = "") => (plugin ? `${entry}${SEP}${stmt}${SEP}${plugin}` : `${entry}${SEP}${stmt}`);
@@ -21,11 +21,19 @@ export function smallest(map: Map<string, CfSqlRow>): [string, CfSqlRow] | null 
   return min;
 }
 
+/** r 累加进 o; ret (#1396) 两边都有 (或 o 还是空的) 才累加, 老数据缺 ret 就保持缺, 不补。 */
+export function sumInto(o: Acc, r: Acc): void {
+  const empty = !o.n && !o.r && !o.w && o.ret === undefined;
+  if (r.ret !== undefined && (empty || o.ret !== undefined)) o.ret = (o.ret ?? 0) + r.ret;
+  else delete o.ret;
+  o.n += r.n;
+  o.r += r.r;
+  o.w += r.w;
+}
+
 export function addTo(map: Map<string, CfSqlRow>, r: Acc): void {
   const rest = map.get(REST) ?? { entry: OTHER, stmt: OTHER, n: 0, r: 0, w: 0 };
-  rest.n += r.n;
-  rest.r += r.r;
-  rest.w += r.w;
+  sumInto(rest, r);
   map.set(REST, rest);
 }
 
@@ -43,11 +51,8 @@ export function intoHour(hours: Record<string, CfSqlHour>, rows: CfSqlRow[], hit
     hour.rowsWritten += r.w;
     const k = rowKey(r.entry, r.stmt, r.plugin);
     const o = map.get(k);
-    if (o) {
-      o.n += r.n;
-      o.r += r.r;
-      o.w += r.w;
-    } else if (map.size < MAX_HOUR_ROWS) map.set(k, { ...r });
+    if (o) sumInto(o, r);
+    else if (map.size < MAX_HOUR_ROWS) map.set(k, { ...r });
     else {
       const min = smallest(map);
       if (min && weight(r) > weight(min[1])) {
