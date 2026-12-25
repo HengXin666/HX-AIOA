@@ -28,6 +28,7 @@ import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
 import { CTX_FULL_CHARS, PATH_CTX_FILES, PATH_CTX_FILE_COMMIT, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
 import { workspaces } from "./workspaces.mjs";
+import { PATH_CTX_RELAY, profileRelay } from "./relay.mjs";
 
 const FORMAT_TEXT = "text";
 const FORMAT_JSON = "json";
@@ -116,6 +117,7 @@ ${LEGACY_USAGE}
   hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
   hxaioa ctx mcp                    以上包成 stdio MCP 服务 (工具 gateway_agents / gateway_agent_rename / gateway_agent_move / gateway_ask / gateway_reply)
   通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)
+  读副本 (#1409): listen / board / topics / bridges / read 默认先读 VPS 上 hxoad 的副本 (直连谁问一次存在本档), 不通当次回落 CF; --no-relay 或 HXAIOA_RELAY=0 全走 CF
   范围 Agent 读别的群: 加 --task <群> 说明为哪个群的任务, 只给读那个群的人都看得到的群 (--exec 里默认触发的群)`;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
@@ -167,7 +169,10 @@ export function ctxProfile(v) {
   const name = v.profile || process.env.HXAIOA_CTX_PROFILE || "default";
   const p = loadCtx().profiles?.[name] ?? {};
   const server = (process.env.AIOA_CTX_SERVER || p.server || "").replace(/\/+$/, "");
-  return { name, server, key: process.env.AIOA_CTX_TOKEN || p.token || "", cursor: p.cursor, trigger: p.trigger };
+  const cfg = { name, server, key: process.env.AIOA_CTX_TOKEN || p.token || "", cursor: p.cursor, trigger: p.trigger };
+  // VPS 读副本 (#1409): --no-relay 或 HXAIOA_RELAY=0 全走 CF; 直连谁第一次用到时才问
+  if (v["no-relay"] || process.env.HXAIOA_RELAY === "0" || !cfg.server || !cfg.key) return cfg;
+  return { ...cfg, relay: profileRelay(name, { loadCtx, saveCtx }, () => call(cfg, "GET", PATH_CTX_RELAY)) };
 }
 
 function saveProfile(name, patch) {

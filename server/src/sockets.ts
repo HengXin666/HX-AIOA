@@ -37,6 +37,8 @@ export type Attachment = {
   ctx?: string;
   // 外接令牌的全局消息流 (#1033): 订阅条件 (过了切点 ctx.stream.subscribe 的)
   stream?: CtxStreamFilter;
+  // hxoad 读副本的流连接 (#1409): 也收触发与 dirty 帧
+  relay?: true;
   // 握手时带的端与构建号 (#156), 插件界面按它过滤; 老客户端不带
   client?: ClientKind;
   cb?: number;
@@ -78,6 +80,8 @@ export function foregroundOn(list: WebSocket[], device: string): boolean {
 
 export class Sockets {
   private index: Index | null = null;
+  // 已有消息变了 (改, 表情, 投票, 钉) 的群 (#1409): hxoad 读副本据此作废群尾巴; 新消息走全局流, 不经这里
+  onTouched?: (room: string) => void;
 
   constructor(
     private readonly all: () => WebSocket[],
@@ -200,6 +204,7 @@ export class Sockets {
     const grp = groupOf(ev);
     for (const { ws, a } of this.evConns(ev)) if (a.proto === PROTO_V1) trySend(ws, text);
     if (grp) for (const ws of this.evListeners(grp)) trySend(ws, text);
+    if (grp) this.onTouched?.(grp);
   }
 
   // 一条消息的收件连接: 主人 (群对主人不隐藏时) 加群成员的; 子号只查本群成员

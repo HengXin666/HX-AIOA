@@ -1,0 +1,101 @@
+// VPS 读副本 (#1409): 巡检一轮 (listen 一次 + 看板 + 议题列表) 副本在线时对 Hub 读路径 0 请求; 副本断开回落 CF 照样收到触发; 404 记下 6 小时不再试
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fakeServer, home, readJsonFile, run } from "./helpers.mjs";
+
+const CTX = "/api/v1/ctx";
+const RELAY = "/v1/aioa/ctx";
+const TOKEN = "hxc_test";
+const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", id: "g1" }, perms: ["read", "listen", "send"], triggers: ["mention"], expires: 1_800_000_000_000, head: 4500 };
+const msg = (seq, text) => ({ seq, ts: 1, room: "g1", from: "u:1", name: "恒心", kind: "text", text });
+const PACKET = { trigger: msg(4512, "@Codex 你来看看"), chain: [], context: [], cursor: 4512 };
+const BOARD = { items: [{ id: "b1", title: "迁监听", state: "doing", lead: "Codex", leadId: "ctx_ab12", mine: true }] };
+const TOPICS = { topics: [{ id: 7, room: "g1", title: "读副本", status: "open", count: 3, last: 1 }], hidden: 0 };
+// 巡检读的路径: 这些打到 Hub 就算没省下
+const READ_PATHS = ["listen", "stream", "board", "topics", "bridges", "messages"].map((x) => `${CTX}/${x}`);
+const hubReads = (hub) => hub.reqs.filter((r) => (r.method === "GET" || r.method === "WS") && READ_PATHS.includes(r.path));
+const HIT = { "X-Aioa-Relay": "hit" };
+
+function relayServer() {
+  return fakeServer((r) => {
+    if (r.headers.authorization !== `Bearer ${TOKEN}`) return { status: 401, json: { error: "缺令牌" }, headers: HIT };
+    if (r.path === `${RELAY}/listen`) return { json: PACKET, headers: HIT };
+    if (r.path === `${RELAY}/board`) return { json: BOARD, headers: HIT };
+    if (r.path === `${RELAY}/topics` && r.query.room === "g1") return { json: TOPICS, headers: HIT };
+    return undefined;
+  });
+}
+
+async function hubWith(relayBase, extra = () => undefined) {
+  const hub = await fakeServer((r) => {
+    if (r.path === `${CTX}/me`) return { json: ME };
+    if (r.path === `${CTX}/relay`) return { json: { hosts: relayBase ? [{ name: "vps", base: relayBase }] : [], ttlS: 86_400 } };
+    return extra(r);
+  }, { ws: true });
+  const dir = home();
+  const l = await run(dir, hub.base, ["ctx", "login", hub.base, TOKEN]);
+  assert.equal(l.code, 0, l.stderr);
+  return { hub, dir };
+}
+
+async function patrol(dir, base) {
+  const l = await run(dir, base, ["ctx", "listen", "--json", "--timeout", "10"]);
+  assert.equal(l.code, 0, l.stderr);
+  assert.equal(JSON.parse(l.stdout).trigger.seq, 4512);
+  const b = await run(dir, base, ["ctx", "board", "--json"]);
+  assert.equal(b.code, 0, b.stderr);
+  assert.deepEqual(JSON.parse(b.stdout).items.map((x) => x.id), ["b1"]);
+  const t = await run(dir, base, ["ctx", "topics", "g1", "--json"]);
+  assert.equal(t.code, 0, t.stderr);
+  assert.deepEqual(JSON.parse(t.stdout).topics.map((x) => x.id), [7]);
+}
+
+test("副本在线: 巡检一轮 (listen + 看板 + 议题) 对 Hub 读路径 0 请求, 直连谁只问一次; 两轮都是", async () => {
+  const relay = await relayServer();
+  const { hub, dir } = await hubWith(relay.base);
+  try {
+    await patrol(dir, hub.base);
+    await patrol(dir, hub.base);
+    // 省下的量: 改前每轮 listen WS 1 + 文本渲染/推游标 GET + 看板 1 + 议题 1, 改后 0
+    assert.equal(hubReads(hub).length, 0);
+    assert.equal(hub.reqs.filter((r) => r.path === `${CTX}/relay`).length, 1);
+    assert.deepEqual(relay.reqs.map((r) => r.path), [`${RELAY}/listen`, `${RELAY}/board`, `${RELAY}/topics`, `${RELAY}/listen`, `${RELAY}/board`, `${RELAY}/topics`]);
+    assert.equal(readJsonFile(join(dir, "ctx.json")).profiles.default.cursor, 4512);
+  } finally {
+    await relay.close();
+    await hub.close();
+  }
+});
+
+test("副本断开: 当次回落 CF 现有接口并收到触发, 看板议题照旧读 Hub", async () => {
+  const relay = await relayServer();
+  const dead = relay.base;
+  await relay.close();
+  const { hub, dir } = await hubWith(dead, (r) => {
+    if (r.path === `${CTX}/listen`) return { json: PACKET };
+    if (r.path === `${CTX}/board`) return { json: BOARD };
+    if (r.path === `${CTX}/topics`) return { json: TOPICS };
+    return undefined;
+  });
+  try {
+    await patrol(dir, hub.base);
+    assert.deepEqual([...new Set(hubReads(hub).map((r) => r.path))], [`${CTX}/listen`, `${CTX}/board`, `${CTX}/topics`]);
+  } finally {
+    await hub.close();
+  }
+});
+
+test("没有副本接口 (404 且不带副本头): 记下这台, 6 小时内直接读 Hub; 没有主机全走 Hub", async () => {
+  const bare = await fakeServer(() => undefined);
+  const { hub, dir } = await hubWith(bare.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
+  try {
+    for (let i = 0; i < 2; i++) assert.equal((await run(dir, hub.base, ["ctx", "board", "--json"])).code, 0);
+    assert.equal(bare.reqs.length, 1);
+    assert.equal(hubReads(hub).length, 2);
+    assert.ok(readJsonFile(join(dir, "ctx.json")).profiles.default.relay.miss[bare.base] > 0);
+  } finally {
+    await bare.close();
+    await hub.close();
+  }
+});

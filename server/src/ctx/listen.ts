@@ -8,6 +8,7 @@ import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, errC
 import type { CtxReq } from "./route";
 import { packetOf } from "./service";
 import { eventOf, streamSubscribe, type GrantSub } from "./stream";
+import type { PresetTo } from "./stream-hub";
 import { triggerFires } from "./trigger-fire";
 import { CtxReader, outOf } from "./view";
 import { topicReach } from "./topic-scope";
@@ -47,17 +48,17 @@ export async function findTrigger(core: Core, sub: GrantSub, cursor: number): Pr
   return { gap, head };
 }
 
-/** WS 上的触发帧 (补发与实时共用)。 */
-const triggerFrame = <T = CtxTriggerFrame>(rd: CtxReader, ev: Envelope, gap: boolean, pick: (f: CtxTriggerFrame) => T = (f) => f as T): Promise<T> =>
-  packetOf(rd, ev, gap).then((packet) => pick({ t: "ctx_trigger", packet }));
+/** WS 上的触发帧 (补发与实时共用); relay 连接 (#1409) 多带服务端渲染好的全文, 副本按它答文本模式。 */
+const triggerFrame = <T = CtxTriggerFrame>(rd: CtxReader, ev: Envelope, gap: boolean, pick: (f: CtxTriggerFrame) => T = (f) => f as T, relay = false): Promise<T> =>
+  packetOf(rd, ev, gap).then((packet) => pick({ t: "ctx_trigger", packet, ...(relay ? { text: renderCtxPacket(packet, { names: rd.names }) } : {}) }));
 
-/** 没被桥接接走的触发 (CtxService.route 之后): 交给 StreamHub 投递, 有监听者返回 true; 订阅条件 (ctx.stream.match) 与触发包一起算, 不多等一轮。 */
-export function listenDeliver(core: Core, rd: CtxReader, ev: Envelope): boolean {
-  const frame = (filter: CtxStreamFilter) => {
+/** 没被桥接接走的触发 (CtxService.route 之后): 交给 StreamHub 投递, 返回交给了谁; 订阅条件 (ctx.stream.match) 与触发包一起算, 不多等一轮。 */
+export function listenDeliver(core: Core, rd: CtxReader, ev: Envelope): PresetTo {
+  const frame = (filter: CtxStreamFilter, relay: boolean) => {
     // 判定通常先于触发包算完: 那时直接用结果, 触发包一到就发, 不多等一轮
     let hit: unknown;
     const judged = eventOf(core, { grant: rd.grant, rd, filter }, ev).then((e) => (hit = e));
-    return triggerFrame(rd, ev, false, (f) => (hit !== undefined ? (hit ? f : null) : judged.then((e) => (e ? f : null))));
+    return triggerFrame(rd, ev, false, (f) => (hit !== undefined ? (hit ? f : null) : judged.then((e) => (e ? f : null))), relay);
   };
   return core.ctx.stream.preset(listenTag(rd.grant.id), rd.grant.id, ev, frame);
 }
@@ -82,15 +83,16 @@ function cursorOf(c: CtxReq): number {
   return raw === null ? c.core.store.head() : clampInt(raw, 0, Number.MAX_SAFE_INTEGER);
 }
 
-/** 预设连接接上 StreamHub: 先补发 start 之后积压的触发 (最多 CTX_WS_BACKLOG 条, 每条记送达), 之后实时交来的经同一条链推。 */
-export function attachListen(core: Core, ws: WebSocket, sub: GrantSub, start: number): void {
+/** 预设连接接上 StreamHub: 先补发 start 之后积压的触发 (最多 CTX_WS_BACKLOG 条, 每条记送达; relay 连接只记因果不亮处理中), 之后实时交来的经同一条链推。 */
+export function attachListen(core: Core, ws: WebSocket, sub: GrantSub, start: number, relay = false): void {
   core.ctx.stream.attachPreset(ws, start, async (mark) => {
     let cur = start;
     for (let i = 0; i < CTX_WS_BACKLOG; i++) {
       const f = await findTrigger(core, sub, cur);
       if (!f.ev) break;
-      sendFrame(ws, await triggerFrame(sub.rd, f.ev, f.gap));
-      core.ctx.delivered(sub.grant, f.ev);
+      sendFrame(ws, await triggerFrame(sub.rd, f.ev, f.gap, undefined, relay));
+      if (relay) core.ctx.relayed(sub.grant, f.ev);
+      else core.ctx.delivered(sub.grant, f.ev);
       mark((cur = f.ev.seq));
     }
   });

@@ -1,0 +1,97 @@
+// VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, bridges, messages) 先读 hxoad 的副本, 答不了当次回落 CF
+// 契约 docs/api/ctx-relay.md; 直连谁 GET /ctx/relay 问一次存在本档 ctx.json 的 relay, 过期或全部主机都不通才再问
+import { PATH_CTX, PATH_CTX_RELAY } from "./paths.gen.mjs";
+
+// 来源 protocol/src/v1/ctx-relay.ts
+const PREFIX_HUB = "/api/v1";
+const PREFIX_RELAY = "/v1/aioa";
+const RELAY_HEADER = "X-Aioa-Relay";
+const DEFAULT_TTL_S = 86_400;
+const MISS_MS = 6 * 3_600_000;
+const READS = new RegExp(`^${PATH_CTX}/(listen|stream|board|topics|bridges|messages)(\\?|$)`);
+// 副本当场去 Hub 取 (miss) 最多 10 秒, 再加余量
+const READ_TIMEOUT_MS = 15_000;
+// 本进程里全部主机都不通后, 隔多久再试 (常驻的 listen --follow 不每轮都撞)
+const DOWN_MS = 60_000;
+const FALLBACK = new Set([401, 409, 503]);
+
+export const relayable = (method, path) => method === "GET" && READS.test(path);
+export const relayPath = (path) => PREFIX_RELAY + path.slice(PREFIX_HUB.length);
+
+/**
+ * 一个配置档的副本状态: store 读写本档 ctx.json 的 relay ({ hosts, at, ttlS, miss: { base: 时刻 } }); ask 去 CF 问直连谁。
+ * get 返回 Response (2xx 或副本转来的 Hub 错误) 或 null (当次回落 CF)。
+ */
+export function relayState(store, ask, now = () => Date.now()) {
+  let down = 0;
+  let pending = null;
+  const fresh = (r) => r && Array.isArray(r.hosts) && now() - (r.at ?? 0) < (r.ttlS ?? DEFAULT_TTL_S) * 1000;
+  async function hosts() {
+    let r = store.load();
+    if (!fresh(r)) {
+      pending ??= ask()
+        .then((x) => ({ hosts: Array.isArray(x?.hosts) ? x.hosts : [], ttlS: x?.ttlS ?? DEFAULT_TTL_S }))
+        .catch((e) => ({ hosts: [], ttlS: e?.status === 404 ? MISS_MS / 1000 : 600 }))
+        .then((x) => (store.save({ ...x, at: now(), miss: r?.miss ?? {} }), store.load()));
+      r = await pending;
+      pending = null;
+    }
+    const miss = r.miss ?? {};
+    return r.hosts.filter((h) => h?.base && !(now() - (miss[h.base] ?? 0) < MISS_MS));
+  }
+  const markMiss = (base) => {
+    const r = store.load() ?? {};
+    store.save({ ...r, miss: { ...(r.miss ?? {}), [base]: now() } });
+  };
+  // 全部主机都不通: 下次启动重问直连谁 (失效才刷新)
+  const expire = () => {
+    const r = store.load();
+    if (r) store.save({ ...r, at: 0 });
+  };
+  return {
+    async usable() {
+      return now() >= down && (await hosts()).length > 0;
+    },
+    async get(path, headers, timeoutMs, fetchImpl = fetch) {
+      if (now() < down) return null;
+      const list = await hosts();
+      if (!list.length) return null;
+      for (const h of list) {
+        let res;
+        try {
+          res = await fetchImpl(h.base + relayPath(path), { headers, signal: AbortSignal.timeout(Math.max(timeoutMs ?? 0, READ_TIMEOUT_MS)) });
+        } catch {
+          continue;
+        }
+        if (res.status === 404 && !res.headers.get(RELAY_HEADER)) {
+          markMiss(h.base);
+          continue;
+        }
+        if (FALLBACK.has(res.status) || res.status >= 500) {
+          if (res.status === 409) return null;
+          continue;
+        }
+        return res;
+      }
+      down = now() + DOWN_MS;
+      expire();
+      return null;
+    },
+  };
+}
+
+/** 本档的副本: ctx.json profiles[name].relay; 问直连谁走 CF 一次 (旧服务端 404 就 6 小时不再问)。 */
+export function profileRelay(name, { loadCtx, saveCtx }, ask) {
+  const store = {
+    load: () => loadCtx().profiles?.[name]?.relay,
+    save: (relay) => {
+      const c = loadCtx();
+      const profiles = { ...(c.profiles ?? {}) };
+      profiles[name] = { ...(profiles[name] ?? {}), relay };
+      saveCtx({ ...c, profiles });
+    },
+  };
+  return relayState(store, ask);
+}
+
+export { PATH_CTX_RELAY };
