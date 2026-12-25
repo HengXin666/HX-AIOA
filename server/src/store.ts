@@ -1,8 +1,7 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, settleRow, type RevPage, tailAt, tailBefore, tailSince } from "./store-rev";
+import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
-import { migrateLegacy } from "./store-legacy";
-import { ScanRuns } from "./store-runs";
+import { migrateLegacy } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
 import type { StatOld, TopicStore } from "./topic/store";
 
