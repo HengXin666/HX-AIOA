@@ -105,7 +105,7 @@ async function instance(opt: { sql?: SqlStorage; hx?: ReturnType<typeof fakeHxoa
   const sql = opt.sql ?? memSql();
   const hx = opt.hx ?? fakeHxoad();
   const gw = opt.gw ?? fakeGateway();
-  const state = { online: opt.online };
+  const state = { online: opt.online, presence: undefined as string | undefined };
   const posted: unknown[] = [];
   const archived: string[] = [];
   const core: Record<string, unknown> = {
@@ -120,7 +120,7 @@ async function instance(opt: { sql?: SqlStorage; hx?: ReturnType<typeof fakeHxoa
   const hxHub = new HxoaHub(env, sql, UID, hx.net, pctx as never);
   if (!hxHub.of(UID).bases().length) await hxHub.of(UID).add({ name: "VPS", base: HXOA, token: ADMIN });
   Object.assign(hxHub.push, { get: (id: string) => ({ conn: id, u: UID, state: state.online ? "on" : "off" }) });
-  Object.assign(hxHub.live, { presence: () => (state.online ? "online" : "offline") });
+  Object.assign(hxHub.live, { presence: () => state.presence ?? (state.online ? "online" : "offline") });
   const cloud = new CloudAgentHub(env, sql, T, gw.fetch, UID, pctx as never);
   const host = aspectHost(() => core as never, [{ id: HXOA_PLUGIN, svc: hxHub, aspects: RUNS_ASPECTS }]);
   const archiveAspect = { plugin: "hxoa", run: async (x: { text: string }) => (archived.push(x.text), { sent: 1 }) };
@@ -269,4 +269,13 @@ test("半小时定时补迁: 只有 Hub 表 (hxoad 没开) 时不搬不删", asy
   assert.deepEqual(x.hub(), ["old", "r_a", "r_b"]);
   assert.equal(x.hx.f.puts, 0);
   assert.equal(x.hx.f.store.size, 0);
+});
+
+test("半小时定时补迁: cron 唤醒的新实例还没收到心跳 (presence unknown) 也探 hxoad 并搬 (#1456)", async () => {
+  const x = await seeded();
+  x.state.online = true;
+  x.state.presence = "unknown";
+  await x.cloud.settle(NOW);
+  assert.deepEqual(x.hub(), ["old"], "近一周的搬走");
+  assert.ok(x.hx.f.puts > 0);
 });

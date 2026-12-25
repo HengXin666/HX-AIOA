@@ -151,15 +151,12 @@ export async function dropPush(hub: HxoaHub, m: Pick<Mapping, "owner" | "binds">
   }
 }
 
-/** 这个账号推送开着且此刻在线的 hxoad (#1407 #1439): 交接盯梢与存回合派生态都按它挑。 */
-export const onlineConns = (hub: HxoaHub, uid: string, now = Date.now()): string[] =>
-  hub
-    .of(uid)
-    .bases()
-    .flatMap(({ id }) => {
-      const row = hub.push.get(id);
-      return row?.u === uid && row.state === "on" && hub.live.presence(id, now) === "online" ? [id] : [];
-    });
+/** 这个账号推送开着的 hxoad (#1407 #1439 #1456): 在线的在前; 刚唤醒的实例还没收到心跳 (unknown) 也试, 排在后面; 明确离线的不试。 */
+export const onlineConns = (hub: HxoaHub, uid: string, now = Date.now()): string[] => {
+  const on = hub.of(uid).bases().filter(({ id }) => hub.push.get(id)?.u === uid && hub.push.get(id)?.state === "on");
+  const by = (p: string) => on.filter(({ id }) => hub.live.presence(id, now) === p).map(({ id }) => id);
+  return [...by("online"), ...by("unknown")];
+};
 
 /** 切点 cloud-agent.bridge.watch 上 hxoa 插件的一层 (#1407): 交给这个账号推送开着且此刻在线的一台 hxoad 盯会话, 老版本 (404) 或连不上换下一台, 都不行交给下一层。 */
 export const WATCH_ASPECTS: GrantAdvices<HxoaHub> = {
