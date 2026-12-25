@@ -106,7 +106,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val members = rememberRoomMembers(open, meta)
     // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉, 资料卡里改了名字或头像 (#757) 也重拉
     var ctxVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, meta?.updated, meta?.ctx, ctxVersion) {
+    val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, com.hengxin.aioa.ui.ctx.CtxRoomKey.of(meta), meta?.ctx, ctxVersion) {
         value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull() ?: value
     }
     val ctxBots = ctxRoom?.bots.orEmpty()

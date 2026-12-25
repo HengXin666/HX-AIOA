@@ -27,6 +27,25 @@ export function pathKey(method: string, path: string): string {
   return `${method} ${p}`;
 }
 
+// 请求入口按 User-Agent 标客户端 (#1471): 浏览器不标, 其余带后缀, 小时计量里直接看出是安卓, 命令行还是脚本在打
+const CLIENT_TAGS: readonly [RegExp, string][] = [[/hxaioa-cli\//, "cli"], [/okhttp/i, "安卓"], [/Mozilla\//, ""]];
+const API_TAG = "接口";
+
+/** User-Agent 归到客户端标记; 浏览器为空串。 */
+export function clientTag(ua: string | null): string {
+  for (const [re, tag] of CLIENT_TAGS) if (re.test(ua ?? "")) return tag;
+  return API_TAG;
+}
+
+/** HTTP 入口名: 归一后的路径, 非浏览器加 " · 客户端"。 */
+export const fetchKey = (req: Request): string => routeKey(pathKey(req.method, new URL(req.url).pathname), req);
+
+/** 入口名带上客户端标记 (路由匹配后改名时也带, 免得标记丢掉)。 */
+export function routeKey(key: string, req: Request): string {
+  const tag = clientTag(req.headers.get("User-Agent"));
+  return tag ? `${key} · ${tag}` : key;
+}
+
 /** 入口记录并上一天的次数: 次数加, 最后一天取新的 (#1193)。不改入参。 */
 export function seenWith(base: Record<string, CfSeenEntry>, day: string, entries: Record<string, number>): Record<string, CfSeenEntry> {
   const out: Record<string, CfSeenEntry> = { ...base };
