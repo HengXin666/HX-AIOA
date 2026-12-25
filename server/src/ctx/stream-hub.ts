@@ -30,6 +30,7 @@ import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
+import { receiptSaved } from "./receipt-stats";
 import { searchWhat } from "./search";
 import type { WsHost } from "./service";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
@@ -98,6 +99,7 @@ export class StreamHub {
 
   /** 落库后: 叫醒所有长轮询, 每个 WS 连接排一条判定。 */
   onSaved(ev: Envelope): void {
+    receiptSaved(this.core(), ev); // 回执观测记着的回执被改或撤回 (#1541)
     for (const [id] of this.waiters) this.wake(id, "event", this.waiters);
     for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) void this.chain(ws, () => this.push(ws, ev));
   }
