@@ -30,6 +30,7 @@ import {
   pollAgentView,
   roomAgentNames,
   AGENT_KINDS,
+  agentRootPerms,
   CTX_PERMS,
   CTX_PERMS_LOG_MAX,
   type CtxPerm,
@@ -263,14 +264,27 @@ export async function applyGrantPatch(core: Core, g: CtxGrant, uid: string, p: R
   const next: CtxGrant = { ...g };
   if ("name" in p) next.name = renamed(core, g, p.name);
   if ("mention" in p) next.mention = mentionArg(core, p.mention);
-  // #882: 原地改, 不换密钥; 令牌每次请求从库里读, 下一次请求就按新权限; 有变化才记审计
+  // #1488: root 全给 (以后新增的自动包含), 先按授权人能给的全部过一遍权限检查; 关掉时保留当前权限, 不冲掉
+  if ("root" in p) {
+    if (typeof p.root !== "boolean") throw bad("root 要是布尔值");
+    if (p.root && !g.root) {
+      const perms = await permsArg(core, g, agentRootPerms(g));
+      const ok = await grantReconfigure(core, { grant: g, by: uid, perms });
+      if (!ok.allow) throw new ApiFail(403, CODE_FORBIDDEN, ok.reason ?? ERR_FORBIDDEN);
+      next.root = true;
+      if (!samePerms(perms, g.perms)) next.permsLog = [...(g.permsLog ?? []), { by: uid, at: Date.now(), from: g.perms, to: perms }].slice(-CTX_PERMS_LOG_MAX);
+      next.perms = perms;
+    } else if (!p.root) delete next.root;
+  }
+  // #882: 原地改, 不换密钥; 令牌每次请求从库里读, 下一次请求就按新权限; 有变化才记审计; root 开着时权限由 root 决定, 不收 perms
+  if ("perms" in p && next.root) throw bad("root 开着时权限由 root 决定, 要微调先关掉 root");
   if ("perms" in p) {
     const perms = await permsArg(core, g, p.perms);
     const ok = await grantReconfigure(core, { grant: g, by: uid, perms });
     if (!ok.allow) throw new ApiFail(403, CODE_FORBIDDEN, ok.reason ?? ERR_FORBIDDEN);
     if (!samePerms(perms, g.perms)) {
       next.perms = perms;
-      next.permsLog = [...(g.permsLog ?? []), { by: uid, at: Date.now(), from: g.perms, to: perms }].slice(-CTX_PERMS_LOG_MAX);
+      next.permsLog = [...(next.permsLog ?? []), { by: uid, at: Date.now(), from: g.perms, to: perms }].slice(-CTX_PERMS_LOG_MAX);
     }
   }
   // #1212: 原地改范围, 不换密钥; 新旧范围的群都重读在读名单 (见下)
