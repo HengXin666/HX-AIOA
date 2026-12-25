@@ -21,16 +21,21 @@ const obj = (id: string, buckets: BilledBucket[]) => ({
 const bk = (min: number, r: number, w = 0): BilledBucket => ({ at: T0 + min * M, r, w, d: 0 });
 const part = (name: string, since: number, r: number, w: number, extra: Partial<CfSqlPart> = {}): CfSqlPart => ({ name, wakes: 1, rowsRead: r, rowsWritten: w, since, ...extra });
 const mainBuckets = [bk(0, 20_000), bk(15, 20_000), bk(30, 5_000, 400), bk(45, 4_000, 400)];
+const hour = (at: number, r: number, w: number, wakes = 1): CfSqlHour => ({ at, wakes, rowsRead: r, rowsWritten: w, entries: {}, rows: [] });
+// #1394: 账单取数时刻 (减 20 分钟滞后再往前取整点 = 结算点), 有 15 分钟桶
+const settle = (min: number) => ({ at: T0 + min * M, billAt: T0 + min * M, granular: true });
 
 test("同窗口覆盖率: 计量起点前的账单算窗口外, 不进分母 (#1387)", () => {
-  const c = coverOf({ billed: [{ name: "主 Hub", o: obj("a", mainBuckets), status: "metered" }], parts: [part("主 Hub", T0 + 30 * M + 33_000, 9_000, 800)], hours: [], at: T0 + 60 * M });
+  const c = coverOf({ billed: [{ name: "主 Hub", o: obj("a", mainBuckets), status: "metered" }], parts: [part("主 Hub", T0 + 30 * M + 33_000, 9_000, 800)], hours: [hour(T0, 9_000, 800)], ...settle(80) });
+  assert.equal(c.mode, "window");
+  assert.equal(c.settledAt, T0 + 60 * M);
   assert.equal(c.read, 1);
   assert.equal(c.write, 1);
   assert.equal(c.billedRead, 9_000);
   assert.equal(c.billedReadAll, 49_000);
   assert.ok(Math.abs(c.readAll - 9_000 / 49_000) < 1e-9);
   assert.deepEqual(c.outside, { r: 40_000, w: 0 });
-  assert.deepEqual(c.window, { since: T0 + 30 * M, at: T0 + 60 * M });
+  assert.deepEqual(c.window, { since: T0 + 30 * M, at: T0 + 80 * M });
 });
 
 test("未计量对象: 超上限 / 无账号 / 取失败都列出来, 窗口内账单进分母与 unmetered (#1387)", () => {
@@ -43,8 +48,8 @@ test("未计量对象: 超上限 / 无账号 / 取失败都列出来, 窗口内�
       { name: "子号 Hub y", o: blind("d"), status: "failed" },
     ],
     parts: [part("主 Hub", T0 + 30 * M + 33_000, 9_000, 800)],
-    hours: [],
-    at: T0 + 60 * M,
+    hours: [hour(T0, 9_000, 800)],
+    ...settle(80),
   });
   assert.deepEqual(c.unmetered, { r: 3_000, w: 300 });
   assert.equal(c.billedRead, 12_000);
@@ -57,16 +62,15 @@ test("未计量对象: 超上限 / 无账号 / 取失败都列出来, 窗口内�
 test("回收丢段: 跟丢段重叠的 15 分钟桶记 lost (#1387)", () => {
   const o = obj("a", [bk(60, 100, 10), bk(75, 200, 20), bk(90, 400, 40)]);
   const gaps = [{ from: T0 + 65 * M, to: T0 + 80 * M }];
-  const c = coverOf({ billed: [{ name: "主 Hub", o, status: "metered" }], parts: [part("主 Hub", T0, 400, 40, { gaps })], hours: [], at: T0 + 120 * M });
+  const c = coverOf({ billed: [{ name: "主 Hub", o, status: "metered" }], parts: [part("主 Hub", T0, 400, 40, { gaps })], hours: [], ...settle(140) });
   assert.deepEqual(c.lost, { r: 300, w: 30 });
   assert.equal(c.objects[0]?.lostRead, 300);
 });
 
 test("唤醒底噪: 每小时账单减计量, 除以唤醒次数 (#1387)", () => {
   const o = obj("a", [bk(0, 500, 50), bk(30, 500, 50), bk(60, 600, 60)]);
-  const hour = (at: number, r: number, w: number, wakes: number): CfSqlHour => ({ at, wakes, rowsRead: r, rowsWritten: w, entries: {}, rows: [] });
-  const c = coverOf({ billed: [{ name: "主 Hub", o, status: "metered" }], parts: [part("主 Hub", T0, 1_200, 120)], hours: [hour(T0, 800, 80, 2), hour(T0 + 60 * M, 400, 40, 2)], at: T0 + 90 * M });
-  assert.deepEqual(c.hourly.map((h) => [h.billedRead, h.meteredRead, h.wakes]), [[1_000, 800, 2], [600, 400, 2]]);
+  const c = coverOf({ billed: [{ name: "主 Hub", o, status: "metered" }], parts: [part("主 Hub", T0, 1_200, 120)], hours: [hour(T0, 800, 80, 2), hour(T0 + 60 * M, 400, 40, 2)], ...settle(140) });
+  assert.deepEqual(c.hourly.map((h) => [h.billedRead, h.meteredRead, h.wakes, h.settled]), [[1_000, 800, 2, true], [600, 400, 2, true]]);
   assert.deepEqual(c.perWake, { r: 100, w: 10 });
 });
 

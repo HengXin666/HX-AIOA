@@ -79,7 +79,7 @@ test("多实例合并与对账: 非主 Hub 入口带 [实例], 覆盖率 = 计�
   assert.deepEqual(Object.keys(sql.ms ?? {}), ["GET /a", "[HxoaWatcher] alarm"]);
   assert.deepEqual(sql.parts?.map((p) => p.name), ["主 Hub", "HxoaWatcher"]);
   const o = (id: string, r: number, w: number) => ({ ns: "n", cls: "Hub", id, rowsRead: r, rowsWritten: w, duration: 1 });
-  const c = coverOf({ billed: [{ name: "主 Hub", o: o("a", 800, 80), status: "metered" }, { name: "HxoaWatcher", o: o("b", 200, 20), status: "metered" }, { name: "Hub c0ffee", o: o("c", 0, 100), status: "no-user" }], parts: sql.parts ?? [], hours: [], at: 1 });
+  const c = coverOf({ billed: [{ name: "主 Hub", o: o("a", 800, 80), status: "metered" }, { name: "HxoaWatcher", o: o("b", 200, 20), status: "metered" }, { name: "Hub c0ffee", o: o("c", 0, 100), status: "no-user" }], parts: sql.parts ?? [], hours: [], at: 1, billAt: 1, granular: false });
   assert.equal(c.billedRead, 1000);
   assert.equal(c.read, 0.9);
   assert.equal(c.write, 90 / 200);

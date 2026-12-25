@@ -87,12 +87,22 @@ export type CfSqlReport = { day: string; since: number; at: number; wakes: numbe
 export type CfObjectStatus = "metered" | "capped" | "no-user" | "failed";
 export type CfObjectUse = { name: string; rowsRead: number; rowsWritten: number; duration: number; meteredRead?: number; meteredWritten?: number; status: CfObjectStatus; windowRead: number; windowWritten: number; lostRead?: number; lostWritten?: number };
 export type CfRW = { r: number; w: number };
-// 每小时 (UTC) 已计量对象的账单与计量, wakes 为该小时唤醒次数
-export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number };
+// 每小时 (UTC) 已计量对象的账单与计量, wakes 为该小时唤醒次数; settled (#1394) 该小时整个落在账单结算点之前
+export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean };
+// #1394: window 同窗口 (账单与计量切在同一结算点); day 账单没有 15 分钟桶, read/write 即全天口径; pending 还没有已结算的整点, read/write 为 0
+export type CfCoverMode = "window" | "day" | "pending";
+// 结算点之后 (账单还没到) 的计量与账单, 不进覆盖率
+export type CfUnsettled = { meterRead: number; meterWritten: number; billRead: number; billWritten: number };
 // #1387: read / write 为同窗口覆盖率 = 计量合计 / 各对象计量窗口内账单 (已计量对象用自己的 [since 取整 15 分钟, at], 其余用主 Hub 窗口);
 // readAll / writeAll 为全天口径 (计量 / 全天账单); outside 计量起点前的账单 (不进分母), unmetered 未计量对象窗口内账单, lost 回收丢段账单;
-// perWake 唤醒底噪反推: Σ(账单 - 计量) / Σ唤醒
+// perWake 唤醒底噪反推: Σ(账单 - 计量) / Σ唤醒 (只用已结算小时)
+// #1394: billAt 账单取数时刻; settledAt 结算点 (当天为 billAt 减滞后余量往前的整点, 前一天为日末), 分子分母都切在这里; reason 为 day / pending 的原因
 export type CfCover = {
+  mode: CfCoverMode;
+  reason?: string;
+  billAt: number;
+  settledAt: number;
+  unsettled: CfUnsettled;
   read: number;
   write: number;
   billedRead: number;

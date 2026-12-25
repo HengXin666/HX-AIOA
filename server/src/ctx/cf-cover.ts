@@ -26,39 +26,58 @@ const OBJ_QUERY = `query($a: String!, $s: Time!, $e: Time!) { viewer { accounts(
   durableObjectsPeriodicGroups(limit: ${OBJ_LIMIT}, filter: {datetime_geq: $s, datetime_leq: $e}) { sum { duration rowsRead rowsWritten } dimensions { namespaceId objectId datetimeFifteenMinutes } }
 } } }`;
 
-type Group = { sum: { duration?: number; rowsRead?: number; rowsWritten?: number }; dimensions: { namespaceId: string; objectId: string; datetimeFifteenMinutes?: string } };
-type Namespace = { id: string; script?: string; class?: string };
+export type Group = { sum: { duration?: number; rowsRead?: number; rowsWritten?: number }; dimensions: { namespaceId: string; objectId: string; datetimeFifteenMinutes?: string } };
+export type Namespace = { id: string; script?: string; class?: string };
+type GqlData = { viewer?: { accounts?: { durableObjectsPeriodicGroups?: Group[] }[] } };
 // buckets: 15 分钟桶 (at 桶起点毫秒, d 时长)
 export type BilledBucket = { at: number; r: number; w: number; d: number };
 export type BilledObject = { ns: string; cls: string; id: string; rowsRead: number; rowsWritten: number; duration: number; buckets?: BilledBucket[] };
+// #1394: 缓存里存的账单, 带版本与取数时刻; granular 为 false 时没有 15 分钟桶, 只能报全天口径
+export type Billed = { v: 2; fetchedAt: number; granular: boolean; objects: BilledObject[] };
 
-/** [start, end) 本 Worker 各 DO 对象的账单 (主 Hub 所在命名空间的同一脚本)。 */
-async function billedObjects(core: Core, start: number, end: number): Promise<BilledObject[]> {
-  const env = core.env;
-  const vars = { a: env.CF_ACCOUNT_ID!, s: new Date(start).toISOString(), e: new Date(end - 1).toISOString() };
-  const [data, nss] = await Promise.all([
-    gql<{ viewer?: { accounts?: { durableObjectsPeriodicGroups?: Group[] }[] } }>(env, OBJ_QUERY, vars),
-    rest<Namespace[]>(env, `/accounts/${env.CF_ACCOUNT_ID}/workers/durable_objects/namespaces?per_page=100`).catch(() => [] as Namespace[]),
-  ]);
-  const groups = data.viewer?.accounts?.[0]?.durableObjectsPeriodicGroups ?? [];
-  const main = env.HUB.idFromName(HUB_NAME).toString();
-  const hubNs = groups.find((g) => g.dimensions.objectId === main)?.dimensions.namespaceId;
+/** 缓存里的账单能不能用 (#1394): 老形状 (数组, 没版本, 说有桶却没 buckets) 都不要, 直接重取。 */
+export function validBilled(x: unknown): x is Billed {
+  const b = x as Billed | null;
+  if (!b || typeof b !== "object" || Array.isArray(b) || b.v !== 2 || !Array.isArray(b.objects) || typeof b.fetchedAt !== "number") return false;
+  return !b.granular || b.objects.every((o) => Array.isArray(o.buckets));
+}
+
+/** 账单分组 → 本 Worker 的各 DO 对象 (纯计算, #1394)。缺 15 分钟时间, 解析不出, 或早于 start 的就整份 granular=false, 不拿 start 顶替。 */
+export function objectsOf(groups: Group[], mainId: string, nss: Namespace[], start: number): { objects: BilledObject[]; granular: boolean } {
+  const hubNs = groups.find((g) => g.dimensions.objectId === mainId)?.dimensions.namespaceId;
   const script = nss.find((n) => n.id === hubNs)?.script;
   const ours = new Set(nss.filter((n) => script && n.script === script).map((n) => n.id));
   if (hubNs) ours.add(hubNs);
   const m = new Map<string, BilledObject>();
+  let granular = true;
   for (const g of groups) {
     const { namespaceId: ns, objectId: id } = g.dimensions;
     if (!ours.has(ns)) continue;
     const o = m.get(id) ?? { ns, cls: nss.find((n) => n.id === ns)?.class ?? "", id, rowsRead: 0, rowsWritten: 0, duration: 0, buckets: [] };
-    const b = { at: Date.parse(g.dimensions.datetimeFifteenMinutes ?? "") || start, r: g.sum.rowsRead ?? 0, w: g.sum.rowsWritten ?? 0, d: g.sum.duration ?? 0 };
+    const at = Date.parse(g.dimensions.datetimeFifteenMinutes ?? "");
+    if (!Number.isFinite(at) || at < start) granular = false;
+    const b = { at, r: g.sum.rowsRead ?? 0, w: g.sum.rowsWritten ?? 0, d: g.sum.duration ?? 0 };
     o.rowsRead += b.r;
     o.rowsWritten += b.w;
     o.duration += b.d;
     o.buckets!.push(b);
     m.set(id, o);
   }
-  return [...m.values()];
+  const objects = [...m.values()].map((o) => (granular ? { ...o, buckets: o.buckets!.sort((a, b) => a.at - b.at) } : { ns: o.ns, cls: o.cls, id: o.id, rowsRead: o.rowsRead, rowsWritten: o.rowsWritten, duration: o.duration }));
+  return { objects, granular };
+}
+
+/** [start, end) 本 Worker 各 DO 对象的账单 (主 Hub 所在命名空间的同一脚本)。按 15 分钟拆的查询出错就退回不拆的, 记 granular=false。 */
+async function billedObjects(core: Core, start: number, end: number): Promise<Billed> {
+  const env = core.env;
+  const vars = { a: env.CF_ACCOUNT_ID!, s: new Date(start).toISOString(), e: new Date(end - 1).toISOString() };
+  const [data, nss] = await Promise.all([
+    gql<GqlData>(env, OBJ_QUERY, vars).catch(() => gql<GqlData>(env, OBJ_QUERY.replace(" datetimeFifteenMinutes", ""), vars)),
+    rest<Namespace[]>(env, `/accounts/${env.CF_ACCOUNT_ID}/workers/durable_objects/namespaces?per_page=100`).catch(() => [] as Namespace[]),
+  ]);
+  const fetchedAt = Date.now();
+  const { objects, granular } = objectsOf(data.viewer?.accounts?.[0]?.durableObjectsPeriodicGroups ?? [], env.HUB.idFromName(HUB_NAME).toString(), nss, start);
+  return { v: 2, fetchedAt, granular, objects };
 }
 
 type Named = { name: string; rep: CfSqlReport };
@@ -114,48 +133,76 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
   return [...m.values()].sort((x, y) => x.at - y.at);
 }
 
-export type CoverIn = { billed: { name: string; o: BilledObject; status: CfObjectStatus }[]; parts: CfSqlPart[]; hours: CfSqlHour[]; at: number; mainName?: string };
+// #1394: billAt 账单取数时刻, granular 账单有没有 15 分钟桶, prev 前一天 (整天已结算), dayEnd 该 UTC 日末
+export type CoverIn = {
+  billed: { name: string; o: BilledObject; status: CfObjectStatus }[];
+  parts: CfSqlPart[];
+  hours: CfSqlHour[];
+  at: number;
+  billAt: number;
+  granular: boolean;
+  prev?: boolean;
+  dayEnd?: number;
+  mainName?: string;
+};
 
+// GraphQL 分析数据滞后余量
+export const LAG_MS = 20 * 60_000;
 const q15 = (ms: number) => Math.floor(ms / Q_MS) * Q_MS;
+const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
 const rw = (): CfRW => ({ r: 0, w: 0 });
+const add = (x: CfRW, r: number, w: number) => ((x.r += r), (x.w += w));
 const ratio = (a: number, b: number) => (b ? a / b : 0);
+const utcMin = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
 /**
- * 对账 (#1387): 同窗口覆盖率 = 计量合计 / 各对象计量窗口内的账单。已计量对象窗口为 [since 取整 15 分钟, at], 其余用主 Hub 窗口;
- * 起点前的账单记 outside, 未计量对象窗口内的记 unmetered, 落在丢段里的记 lost; 按小时对上计量, 反推每次唤醒的底噪。
+ * 对账 (#1387, #1394): 同窗口覆盖率 = 已结算整点内的计量 / 同一段的账单。账单和计量切在同一个结算点 settledAt:
+ * 当天取 (账单取数时刻 - 滞后余量) 往前的整点, 前一天取日末; 已计量对象窗口起点为 since 取整 15 分钟, 其余用主 Hub 窗口。
+ * 起点前的账单记 outside, 未计量对象窗口内的记 unmetered, 丢段里的记 lost, 结算点之后的计量与账单记 unsettled。
+ * 账单没有 15 分钟桶时只报全天口径 (mode day), 没有已结算整点时 mode pending, 都不编同窗口数。
  */
-export function coverOf({ billed, parts, hours, at, mainName = MAIN }: CoverIn): CfCover {
+export function coverOf({ billed, parts, hours, at, billAt, granular, prev = false, dayEnd = Number.POSITIVE_INFINITY, mainName = MAIN }: CoverIn): CfCover {
   const metered = new Map(parts.map((p) => [p.name, p]));
   const mainSince = q15(metered.get(mainName)?.since ?? 0);
+  const startHour = hourOf(mainSince);
+  const mr = parts.reduce((n, p) => n + p.rowsRead, 0);
+  const mw = parts.reduce((n, p) => n + p.rowsWritten, 0);
+  const billedReadAll = billed.reduce((n, x) => n + x.o.rowsRead, 0);
+  const billedWrittenAll = billed.reduce((n, x) => n + x.o.rowsWritten, 0);
+  const readAll = ratio(mr, billedReadAll);
+  const writeAll = ratio(mw, billedWrittenAll);
+  // 账单说有桶也得每个对象真有, 否则按没有算
+  const fine = granular && billed.every((x) => Array.isArray(x.o.buckets));
+  const settledAt = prev ? dayEnd : Math.min(hourOf(q15(billAt - LAG_MS)), hourOf(at));
   const outside = rw();
   const unmetered = rw();
   const lost = rw();
+  const late = rw();
   const byHour = new Map<number, CfRW>();
   const objs = billed.map(({ name, o, status }) => {
     const p = status === "metered" ? metered.get(name) : undefined;
     const from = p ? q15(p.since ?? 0) : mainSince;
-    // 老数据没有桶: 整天当窗口内
-    const buckets = o.buckets?.length ? o.buckets : [{ at: from, r: o.rowsRead, w: o.rowsWritten, d: o.duration }];
     const win = rw();
     const gone = rw();
-    for (const b of buckets) {
-      if (b.at > at) continue;
+    for (const b of fine ? o.buckets! : []) {
+      if (b.at > at || b.at >= dayEnd) continue;
       if (b.at < from) {
-        if (p) (outside.r += b.r), (outside.w += b.w);
+        if (p) add(outside, b.r, b.w);
         continue;
       }
-      win.r += b.r;
-      win.w += b.w;
-      if (!p) continue;
-      const h = Math.floor(b.at / HOUR_MS) * HOUR_MS;
-      const x = byHour.get(h) ?? rw();
-      x.r += b.r;
-      x.w += b.w;
-      byHour.set(h, x);
-      if ((p.gaps ?? []).some((g) => b.at < g.to && b.at + Q_MS > g.from)) (gone.r += b.r), (gone.w += b.w);
+      if (p) {
+        const h = hourOf(b.at);
+        add(byHour.get(h) ?? byHour.set(h, rw()).get(h)!, b.r, b.w);
+      }
+      if (b.at >= settledAt) {
+        add(late, b.r, b.w);
+        continue;
+      }
+      add(win, b.r, b.w);
+      if (p && (p.gaps ?? []).some((g) => b.at < g.to && b.at + Q_MS > g.from)) add(gone, b.r, b.w);
     }
-    if (p) (lost.r += gone.r), (lost.w += gone.w);
-    else (unmetered.r += win.r), (unmetered.w += win.w);
+    if (p) add(lost, gone.r, gone.w);
+    else add(unmetered, win.r, win.w);
     const use: CfObjectUse = {
       name,
       rowsRead: o.rowsRead,
@@ -163,51 +210,59 @@ export function coverOf({ billed, parts, hours, at, mainName = MAIN }: CoverIn):
       duration: Math.round(o.duration),
       ...(p ? { meteredRead: p.rowsRead, meteredWritten: p.rowsWritten } : {}),
       status,
-      windowRead: win.r,
-      windowWritten: win.w,
+      windowRead: fine ? win.r : o.rowsRead,
+      windowWritten: fine ? win.w : o.rowsWritten,
       ...(p && (gone.r || gone.w) ? { lostRead: gone.r, lostWritten: gone.w } : {}),
     };
     return use;
   });
-  const sum = (k: "windowRead" | "windowWritten" | "rowsRead" | "rowsWritten") => objs.reduce((n, x) => n + x[k], 0);
-  const mr = parts.reduce((n, p) => n + p.rowsRead, 0);
-  const mw = parts.reduce((n, p) => n + p.rowsWritten, 0);
+  // 前几个大头 + 所有没计量的 (有账单的), 盲区不藏
+  const objects = [...objs]
+    .sort((a, b) => b.rowsRead - a.rowsRead)
+    .filter((x, i) => i < SHOW || (x.status !== "metered" && (x.rowsRead > 0 || x.rowsWritten > 0)));
+  const base = { readAll, writeAll, billedReadAll, billedWrittenAll, window: { since: mainSince, at }, billAt, objects };
+  if (!fine) {
+    const reason = "账单没有 15 分钟桶 (旧缓存或接口不给), 只有全天口径";
+    return { ...base, mode: "day", reason, read: readAll, write: writeAll, billedRead: billedReadAll, billedWritten: billedWrittenAll, settledAt: billAt, outside: rw(), unmetered: rw(), lost: rw(), unsettled: { meterRead: 0, meterWritten: 0, billRead: 0, billWritten: 0 }, hourly: [] };
+  }
+  // 计量小时桶按整点对齐: 只取 [主 Hub 起点所在整点, 结算点), 更早的是前一天带过来的
+  const meterHours = new Map(hours.filter((h) => h.at >= startHour && h.at < dayEnd).map((h) => [h.at, h]));
+  const num = rw();
+  if (prev) add(num, mr, mw);
+  else for (const h of meterHours.values()) if (h.at < settledAt) add(num, h.rowsRead, h.rowsWritten);
   const hourly: CfCoverHour[] = [];
-  const meterHours = new Map(hours.map((h) => [h.at, h]));
-  for (let h = Math.floor(mainSince / HOUR_MS) * HOUR_MS; h <= at; h += HOUR_MS) {
+  const last = Math.max(-1, ...byHour.keys(), ...meterHours.keys());
+  for (let h = startHour; h <= last; h += HOUR_MS) {
     const b = byHour.get(h);
     const m = meterHours.get(h);
     if (!b && !m) continue;
-    hourly.push({ at: h, billedRead: b?.r ?? 0, billedWritten: b?.w ?? 0, meteredRead: m?.rowsRead ?? 0, meteredWritten: m?.rowsWritten ?? 0, wakes: m?.wakes ?? 0 });
+    hourly.push({ at: h, billedRead: b?.r ?? 0, billedWritten: b?.w ?? 0, meteredRead: m?.rowsRead ?? 0, meteredWritten: m?.rowsWritten ?? 0, wakes: m?.wakes ?? 0, settled: prev || h + HOUR_MS <= settledAt });
   }
-  const wakes = hourly.reduce((n, h) => n + h.wakes, 0);
-  const perWake = wakes
-    ? { r: hourly.reduce((n, h) => n + h.billedRead - h.meteredRead, 0) / wakes, w: hourly.reduce((n, h) => n + h.billedWritten - h.meteredWritten, 0) / wakes }
+  // 唤醒底噪只拿已结算的小时反推, 至少两个有唤醒的小时才给
+  const done = hourly.filter((h) => h.settled);
+  const wakes = done.reduce((n, h) => n + h.wakes, 0);
+  const perWake = done.filter((h) => h.wakes > 0).length >= 2
+    ? { r: done.reduce((n, h) => n + h.billedRead - h.meteredRead, 0) / wakes, w: done.reduce((n, h) => n + h.billedWritten - h.meteredWritten, 0) / wakes }
     : undefined;
-  // 前几个大头 + 所有没计量的 (有账单的), 盲区不藏
-  const objects = objs
-    .sort((a, b) => b.rowsRead - a.rowsRead)
-    .filter((x, i) => i < SHOW || (x.status !== "metered" && (x.rowsRead > 0 || x.rowsWritten > 0)));
-  const billedRead = sum("windowRead");
-  const billedWritten = sum("windowWritten");
-  const billedReadAll = sum("rowsRead");
-  const billedWrittenAll = sum("rowsWritten");
+  const billedRead = objs.reduce((n, x) => n + x.windowRead, 0);
+  const billedWritten = objs.reduce((n, x) => n + x.windowWritten, 0);
+  const unsettled = { meterRead: mr - num.r, meterWritten: mw - num.w, billRead: late.r, billWritten: late.w };
+  const pending = !prev && settledAt <= startHour;
   return {
-    read: ratio(mr, billedRead),
-    write: ratio(mw, billedWritten),
+    ...base,
+    mode: pending ? "pending" : "window",
+    ...(pending ? { reason: `还没有已结算的整点 (计量 ${utcMin(mainSince)} UTC 起, 账单截至 ${utcMin(billAt)} UTC)` } : {}),
+    read: pending ? 0 : ratio(num.r, billedRead),
+    write: pending ? 0 : ratio(num.w, billedWritten),
     billedRead,
     billedWritten,
-    readAll: ratio(mr, billedReadAll),
-    writeAll: ratio(mw, billedWrittenAll),
-    billedReadAll,
-    billedWrittenAll,
-    window: { since: mainSince, at },
+    settledAt,
     outside,
     unmetered,
     lost,
+    unsettled,
     hourly,
     ...(perWake ? { perWake } : {}),
-    objects,
   };
 }
 
@@ -225,15 +280,19 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID) return { sql: mergeReports(own, others) };
   const end = prev ? Math.floor(now / DAY_MS) * DAY_MS : now;
   const start = prev ? end - DAY_MS : Math.floor(now / DAY_MS) * DAY_MS;
-  let billed: BilledObject[];
+  let bill: Billed;
   try {
-    billed = await cfCached(`do-objects:${prev ? "prev" : "now"}:${new Date(start).toISOString().slice(0, 10)}`, CACHE_MS, now, () => billedObjects(core, start, end));
+    // #1394: 新键 + 取回后验形状, 部署前留下的老形状 (没有桶) 不用, 直接重取
+    const load = () => billedObjects(core, start, end);
+    const hit = await cfCached<unknown>(`do-objects-v2:${prev ? "prev" : "now"}:${new Date(start).toISOString().slice(0, 10)}`, CACHE_MS, now, load);
+    bill = validBilled(hit) ? hit : await load();
   } catch (e) {
     return { sql: mergeReports(own, others), coverError: e instanceof Error ? e.message : String(e) };
   }
   const main = env.HUB.idFromName(HUB_NAME).toString();
   const watcher = watch?.idFromName(WATCHER_NAME).toString();
   const subs = new Map((core.users.list?.() ?? []).filter((u) => u.role !== "owner").map((u) => [env.HUB.idFromName(USER_HUB_PREFIX + u.id).toString(), u]));
+  const billed = bill.objects;
   const named = billed.map((o) => {
     const u = subs.get(o.id);
     const name = o.id === main ? MAIN : o.id === watcher ? WATCHER : u ? `子号 Hub ${u.name}` : `${o.cls || "DO"} ${o.id.slice(0, ID_SHORT)}`;
@@ -258,5 +317,5 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   };
   const sql = mergeReports(own, others);
   const billedIn = named.map((x) => ({ name: x.name, o: x.o, status: statusOf(x) }));
-  return { sql, cover: coverOf({ billed: billedIn, parts: sql.parts ?? [], hours: sql.hours ?? [], at: prev ? end : now }) };
+  return { sql, cover: coverOf({ billed: billedIn, parts: sql.parts ?? [], hours: sql.hours ?? [], at: prev ? end : now, billAt: bill.fetchedAt, granular: bill.granular, prev, dayEnd: prev ? end : start + DAY_MS }) };
 }

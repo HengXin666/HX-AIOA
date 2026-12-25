@@ -32,11 +32,30 @@ const secs = (ms) => (ms >= 10_000 ? `${fmt(ms / 1000)} s` : `${fmt(ms)} ms`);
 // #1387: 同窗口口径 (计量起点起的账单), 盲区逐项给量; 老服务端没有这些字段时退回全天口径
 const STATUS = { metered: "已计量", capped: "超上限未取", "no-user": "无账号", failed: "取失败" };
 const rwText = (x) => `读 ${fmt(x?.r)} 写 ${fmt(x?.w)}`;
+// #1394: 账单与计量切在同一结算点; 账单没有 15 分钟桶 (day) 或还没结算到整点 (pending) 时不报同窗口数
+const unsettledLine = (c) => {
+  const u = c.unsettled ?? {};
+  return `  未结算 (账单滞后, ${utc(c.settledAt)} UTC 之后): 计量 读 ${fmt(u.meterRead)} 写 ${fmt(u.meterWritten)}, 账单 读 ${fmt(u.billRead)} 写 ${fmt(u.billWritten)}`;
+};
+function modeLines(r, c) {
+  if (c.mode === "day") return [`覆盖率: 只有全天口径 读 ${share(c.readAll ?? c.read)} 写 ${share(c.writeAll ?? c.write)} (${c.reason ?? "账单没有 15 分钟桶"}), 不报同窗口`];
+  if (c.mode === "pending") return [`覆盖率: ${c.reason ?? "还没有已结算的整点"}`, `  窗口外 (计量起点前) ${rwText(c.outside)}`, unsettledLine(c)];
+  const u = c.unsettled ?? {};
+  return [
+    `覆盖率 (同窗口 ${utc(c.window.since)} UTC 起, 账单结算到 ${utc(c.settledAt)} UTC): 读 ${share(c.read)} 写 ${share(c.write)}  (全天口径 读 ${share(c.readAll ?? 0)} 写 ${share(c.writeAll ?? 0)})`,
+    `  已结算计量 读 ${fmt((r.sql?.rowsRead ?? 0) - (u.meterRead ?? 0))} 写 ${fmt((r.sql?.rowsWritten ?? 0) - (u.meterWritten ?? 0))} / 窗口内账单 读 ${fmt(c.billedRead)} 写 ${fmt(c.billedWritten)} (全天 读 ${fmt(c.billedReadAll)} 写 ${fmt(c.billedWrittenAll)})`,
+    `  窗口外 (计量起点前) ${rwText(c.outside)}`,
+    ...(r.prev ? [] : [unsettledLine(c)]),
+    `  未计量对象 ${rwText(c.unmetered)}`,
+    `  回收丢段 ${rwText(c.lost)}`,
+    ...(c.perWake ? [`  唤醒底噪 每次唤醒约 ${rwText(c.perWake)}`] : []),
+  ];
+}
 function coverLines(r) {
   if (r.coverError) return [`覆盖率: 账单按对象查不到 (${r.coverError})`];
   const c = r.cover;
   if (!c) return [];
-  const lines = c.window
+  const lines = c.mode ? modeLines(r, c) : c.window
     ? [
         `覆盖率 (同窗口 ${utc(c.window.since)} UTC 起): 读 ${share(c.read)} 写 ${share(c.write)}  (全天口径 读 ${share(c.readAll ?? 0)} 写 ${share(c.writeAll ?? 0)})`,
         `  计量 读 ${fmt(r.sql?.rowsRead)} 写 ${fmt(r.sql?.rowsWritten)} / 窗口内账单 读 ${fmt(c.billedRead)} 写 ${fmt(c.billedWritten)} (全天 读 ${fmt(c.billedReadAll)} 写 ${fmt(c.billedWrittenAll)})`,
