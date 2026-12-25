@@ -1,4 +1,4 @@
-import { HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN } from "@hx-aioa/protocol";
+import { HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN, HXOA_PUSH_KEEPALIVE_S, staleMsOf } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { Env } from "../env";
 import manifest from "./manifest.json";
@@ -36,6 +36,9 @@ import { WATCHER_NAME, type WatchItem, type WatchOp } from "./watch-core";
 /** 每个账号一份 HxoaService (#200), 第一次用到才建; 建表与迁移只跑一次。 */
 // 上次同步给 HxoaWatcher 的清单指纹记在 hxoa_flag (只留最新一个)
 const WATCH_SYNCED = "watch_synced:";
+// 推送在线而不轮询的接入 (#1428), 每条一个标记: Hub 重启后内存里没有心跳, 3 分钟内凭它照旧不轮询
+const WATCH_PARK = "watch_park:";
+type WatchRow = { u: string; id: string; name: string; base: string; down_at: number; down_sent: number };
 
 // 已挂过断开回调的连接表 (插件重建不重复挂)
 const hooked = new WeakSet<object>();
@@ -61,6 +64,8 @@ export class HxoaHub {
   // 按 Agent 单独授权的逻辑工作区 (#749 切片 2), 与映射取并集
   readonly grantWs: GrantWsStore;
   origin = "";
+  // 本次 Hub 进程建起的时刻; 没心跳时凭标记算推送在线只认这之后 3 分钟
+  readonly bootAt: number;
 
   constructor(
     private readonly env: Env,
@@ -68,7 +73,9 @@ export class HxoaHub {
     owner: string,
     private readonly net?: typeof fetch,
     private readonly ctx?: PluginContext,
+    private readonly clock: () => number = Date.now,
   ) {
+    this.bootAt = clock();
     setupHxoa(sql, owner);
     this.mappings = new MappingStore(sql);
     this.push = new PushStore(sql);
@@ -82,7 +89,7 @@ export class HxoaHub {
     if (socks && !hooked.has(socks)) (hooked.add(socks), socks.onGone.push((ws, att) => hxoaWsClosed(ctx!.core(), ws, att)));
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
-      conns: () => watchedConns(sql),
+      conns: () => this.polled(this.clock()),
       enabled: (uid) => ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true,
       activity: (uid, conn) => this.of(uid).activity(conn),
       notify: (uid, n) => ctx?.notify(uid, n) ?? Promise.resolve(),
@@ -108,37 +115,82 @@ export class HxoaHub {
    * 绑了 HXOA_WATCH (#1080) 时轮询外包给 HxoaWatcher: 这里只把要盯的接入整份同步过去, Hub 不再每 30 秒被闹钟唤醒;
    * 之前排下的 Hub 闹钟清掉。没绑 (本地, 测试) 时照旧在 Hub 里轮询; ifMissing: 唤醒时只补排没排的, 不把空闲的 5 分钟拉回 30 秒, 也不写定时表 (#1043)。
    */
-  async arm(ifMissing = false): Promise<void> {
+  async arm(ifMissing = false, now = this.clock()): Promise<void> {
     if (!this.ctx) return;
     const ns = this.env.HXOA_WATCH;
     if (ns) {
       // 清单指纹没变 (#1401): HxoaWatcher 存着同一份, 唤醒不再整份同步; 指纹只读缓存的接入行, 接入表被改就重算
-      const sig = this.watchSig();
+      // 推送在线的接入不进清单 (#1428), 在线集合进指纹: 心跳来了或断了才重同步一次
+      const park = this.parked(now);
+      const sig = this.watchSig(park);
       if (ifMissing && this.mappings.flagged(sig)) return;
-      await ns.get(ns.idFromName(WATCHER_NAME)).sync(this.watchList());
+      await ns.get(ns.idFromName(WATCHER_NAME)).sync(this.watchList(park));
       await this.ctx.timers.clear(WATCH_TIMER);
       if (!this.mappings.flagged(sig)) (this.mappings.unflag(WATCH_SYNCED, sig), this.mappings.flag(sig));
+      this.notePark(park);
       return;
     }
-    if (!watchedConns(this.sql).length) return;
+    if (!this.polled(now).length) return;
     if (ifMissing && (await this.ctx.timers.get(WATCH_TIMER)) !== undefined) return;
     await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
   }
 
-  /** 交给 HxoaWatcher 的清单: 开着提醒的管理令牌接入, 账号关了 hxoa 插件的不盯; 令牌是密文, 断线状态带过去接上。 */
-  watchList(): WatchItem[] {
+  /** 交给 HxoaWatcher 的清单: 开着提醒的管理令牌接入, 账号关了 hxoa 插件的不盯, 推送在线的不盯 (#1428); 令牌是密文, 断线状态带过去接上。 */
+  watchList(park = this.parked(this.clock())): WatchItem[] {
     const rows = this.sql.exec<WatchConn & { base: string; token: string; down_at: number; down_sent: number }>("SELECT u, id, name, base, token, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1", HXOA_KIND_ADMIN).toArray();
     const on = (uid: string) => this.ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true;
-    return rows.filter((r) => on(r.u)).map((r) => ({ u: r.u, id: r.id, name: r.name, base: r.base, token: r.token, ...(r.down_at ? { down: { since: r.down_at, sent: r.down_sent !== 0 } } : {}) }));
+    return rows.filter((r) => on(r.u) && !park.has(r.id)).map((r) => ({ u: r.u, id: r.id, name: r.name, base: r.base, token: r.token, ...(r.down_at ? { down: { since: r.down_at, sent: r.down_sent !== 0 } } : {}) }));
   }
 
-  /** 交给 HxoaWatcher 的清单的指纹 (不含令牌): 接入, 断线状态, 账号开没开 hxoa 插件。 */
-  private watchSig(): string {
-    const rows = stable<{ u: string; id: string; name: string; base: string; down_at: number; down_sent: number }>(this.sql, "hxoa_conn", "SELECT u, id, name, base, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1 ORDER BY id", HXOA_KIND_ADMIN);
+  /** 交给 HxoaWatcher 的清单的指纹 (不含令牌): 接入, 断线状态, 账号开没开 hxoa 插件, 推送在线的接入 (没有时同旧指纹)。 */
+  private watchSig(park: Set<string>): string {
     const on = (uid: string) => this.ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true;
+    const rows = this.watchRows().filter((r) => on(r.u));
     let h = 0x811c9dc5;
-    for (const ch of JSON.stringify(rows.filter((r) => on(r.u)))) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+    for (const ch of JSON.stringify(park.size ? [rows, [...park].sort()] : rows)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
     return `${WATCH_SYNCED}${(h >>> 0).toString(36)}`;
+  }
+
+  private watchRows(): WatchRow[] {
+    return stable<WatchRow>(this.sql, "hxoa_conn", "SELECT u, id, name, base, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1 ORDER BY id", HXOA_KIND_ADMIN);
+  }
+
+  /**
+   * 推送在线的接入 (#1428): 登记是同一账号且 on, 按推送判在线 (#1426); Hub 重启后还没心跳的, 有标记且重启不到一个保活加 3 分钟也算。
+   * 这些不轮询, 关键节点提醒跟着心跳走 (push.ts); 心跳断了, 下一次 arm (任一推送, 半小时 cron, 界面操作) 放回轮询, 最坏约 30 分钟。
+   */
+  parked(now: number): Set<string> {
+    const out = new Set<string>();
+    const rows = this.watchRows();
+    if (!rows.length) return out;
+    const on = new Map(stable<{ conn: string; u: string }>(this.sql, "hxoa_push", "SELECT conn, u FROM hxoa_push WHERE state = 'on'").map((r) => [r.conn, r.u]));
+    for (const r of rows) {
+      if (on.get(r.id) !== r.u) continue;
+      // 在线口径同 workspace.presence (#1426): 读副本 WS 或保活 + 3 分钟内有心跳
+      const p = this.live.presence(r.id, now);
+      if (p === "online" || (p === "unknown" && this.mappings.flagged(WATCH_PARK + r.id) && now - this.bootAt <= staleMsOf(HXOA_PUSH_KEEPALIVE_S))) out.add(r.id);
+    }
+    return out;
+  }
+
+  /** 推送在线且要盯的这条接入 (心跳里发提醒用); down: 接入表记着断线, 要走一次恢复。 */
+  parkedConn(id: string, now: number): (WatchConn & { down: boolean }) | null {
+    if (!this.parked(now).has(id)) return null;
+    const r = this.watchRows().find((x) => x.id === id);
+    return r ? { u: r.u, id: r.id, name: r.name, down: r.down_at !== 0 } : null;
+  }
+
+  /** 在 Hub 里轮询时要拉的接入: 开着提醒且推送不在线。 */
+  private polled(now: number): WatchConn[] {
+    const park = this.parked(now);
+    return watchedConns(this.sql).filter((c) => !park.has(c.id));
+  }
+
+  /** 同步后记下推送在线的接入, 只在变了时写。 */
+  private notePark(park: Set<string>): void {
+    const had = stable<{ k: string }>(this.sql, "hxoa_flag", "SELECT k FROM hxoa_flag WHERE k >= ? AND k < ?", WATCH_PARK, WATCH_PARK + "\uffff").map((r) => r.k.slice(WATCH_PARK.length));
+    for (const id of park) if (!had.includes(id)) this.mappings.flag(WATCH_PARK + id);
+    for (const id of had) if (!park.has(id)) this.mappings.unflagOne(WATCH_PARK + id);
   }
 
   /** HxoaWatcher 一轮攒下的事 (#1080): 断线状态落接入表 (界面要看), 提醒照旧发给账号本人。 */
@@ -186,6 +238,8 @@ export const hxoaPlugin = defineServerPlugin({
     void sweepExposed(hub).catch((e) => console.warn("收回已暴露的连接令牌失败:", e));
   },
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
+  // 推送断了的接入放回轮询 (#1428): 没有别的推送与界面操作时靠它, 最坏半小时
+  cron: { halfHourly: (hub) => hub.arm(true) },
   // 管理界面 (#216) 与活动页 (#438): 服务端拼 plugin-view, 挂 app.page; 两端不手写 hxoa 界面
   views: {
     [HXOA_VIEW]: {

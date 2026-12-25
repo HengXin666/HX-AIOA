@@ -68,9 +68,12 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
     await ensurePush(hub, row.u, conn, new URL(row.url).origin, now).catch((e: unknown) => console.error("补登记总览公钥失败:", e));
   }
   // 进度卡跟着心跳走 (#612 P11), 只在内容变了时 (#1426); 出错不影响收推送
-  if (msg.type === "heartbeat" && changed) {
-    const obs = beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) }));
-    await observeAgents(core, hub, conn, obs, now).catch((e: unknown) => console.error("进度卡更新失败:", e));
+  if (msg.type === "heartbeat") {
+    if (changed) await observeAgents(core, hub, conn, beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) })), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
+    // 推送在线的接入不轮询 (#1428): 在线集合变了才重同步盯梢清单 (指纹没变不发 RPC), 关键节点提醒跟着心跳走
+    await hub.arm(true, now).catch((e: unknown) => console.error("同步盯梢清单失败:", e));
+    const c = hub.parkedConn(conn, now);
+    if (c) await hub.watch.pushed(c, now, changed, c.down).catch((e: unknown) => console.error("心跳提醒失败:", e));
   }
   return json({ ok: true });
 }
