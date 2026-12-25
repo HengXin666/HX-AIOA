@@ -125,6 +125,14 @@ function coverLines(r) {
   return lines;
 }
 
+// 溢出 rest (#1493) 按写排前 OTHER_TOP: 入口合计与其中最重一条语句
+const restText = (rest) =>
+  Object.entries(rest)
+    .sort((a, b) => b[1].w - a[1].w || b[1].r - a[1].r)
+    .slice(0, OTHER_TOP)
+    .map(([e, x]) => `${e} 读 ${fmt(x.r)} 写 ${fmt(x.w)} (最重 ${x.stmt}${x.plugin ? ` [${x.plugin}]` : ""} 写 ${fmt(x.sw)})`)
+    .join(", ");
+
 // 小时桶 (#1342): 最近几小时的行读/行写, 最新一小时比上一小时哪个入口写涨了, 按最近完整小时速率推算全天行写占比
 const WRITE_LIMIT = 100_000;
 function hourLines(sql) {
@@ -133,11 +141,23 @@ function hourLines(sql) {
   const lines = ["按小时 (UTC, 计量口径):"];
   const act = (h) => (h.actMs === undefined ? "" : ` 活跃 ${sec(h.actMs / 1000)} 冷唤醒 ${fmt(h.cold ?? 0)} setAlarm 写 ${fmt(h.alarmW ?? 0)}`);
   for (const h of hours.slice(-4)) lines.push(`  ${utc(h.at)} 读 ${fmt(h.rowsRead)} 写 ${fmt(h.rowsWritten)} 唤醒 ${fmt(h.wakes)}${act(h)}`);
+  // 计量自己的 KV 读写 (meter 入口, #1493): 占计量写多少
+  const recent = hours.slice(-4);
+  const self = recent.flatMap((h) => (h.rows ?? []).filter((r) => r.entry === "meter"));
+  if (self.length) {
+    const w = self.reduce((n, r) => n + r.w, 0);
+    const all = recent.reduce((n, h) => n + (h.rowsWritten ?? 0), 0);
+    lines.push(`  计量自耗 (最近 ${recent.length} 小时): 读 ${fmt(self.reduce((n, r) => n + r.r, 0))} 写 ${fmt(w)}, 占计量写 ${all ? ((w / all) * 100).toFixed(1) : "0.0"}%`);
+  }
+  // 溢出按入口 (#1493): 语句行封顶挤出去的, 记在真实入口下
   const byEntry = (h) => {
     const m = new Map();
     for (const r of h?.rows ?? []) m.set(r.entry, (m.get(r.entry) ?? 0) + r.w);
+    for (const [e, x] of Object.entries(h?.rest ?? {})) m.set(e, (m.get(e) ?? 0) + x.w);
     return m;
   };
+  const withRest = hours.findLast((h) => h.rest && Object.keys(h.rest).length);
+  if (withRest) lines.push(`  「其他」拆 (最新一小时 ${hhmm(withRest.at)}): ${restText(withRest.rest)}`);
   const last = hours.at(-1);
   const prev = hours.at(-2);
   if (prev) {
@@ -168,6 +188,8 @@ function sqlLines(sql, top, entry) {
   // #1387: 其他那行按入口拆, 当天那份从哪接上的, 丢了几段
   const other = sql.otherByEntry ?? [];
   if (other.length) lines.push(`「其他」按入口: ${other.slice(0, OTHER_TOP).map((x) => `${x.entry} 读 ${fmt(x.r)} 写 ${fmt(x.w)}`).join(", ")}`);
+  const rest = Object.fromEntries(Object.entries(sql.rest ?? {}).filter(([k]) => !entry || k.includes(entry)));
+  if (Object.keys(rest).length) lines.push(`「其他」按入口与语句: ${restText(rest)}`);
   const rs = sql.restores;
   if (rs) lines.push(`恢复来源: 边缘 ${fmt(rs.edge ?? 0)} 库 ${fmt(rs.store ?? 0)} 新起 ${fmt(rs.fresh ?? 0)}${sql.gaps?.length ? `, 丢段 ${sql.gaps.length} 段` : ""}`);
   return lines;

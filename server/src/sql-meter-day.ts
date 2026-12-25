@@ -1,4 +1,4 @@
-import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRestores, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
 
 // SQL 计量的当天那份与纯函数 (#1387 从 sql-meter.ts 拆出): 存的形状, 跨天入口记录, 插件合计, 恢复来源, 丢段, 其他按入口拆, 边缘缓存
 const DAY_MS = 86_400_000;
@@ -9,14 +9,14 @@ const OTHER_TOP = 20;
 type Acc = { n: number; r: number; w: number; ret?: number };
 type SqlMeterRow = CfSqlRow;
 // putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
-// #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段
-export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[] };
+// #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段; rest 语句行溢出按入口 (#1493)
+export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest> };
 /** 边缘缓存 (测试可换)。 */
 export type MeterEdge = { get(url: string): Promise<Saved | null>; put(url: string, s: Saved): Promise<void> };
 
 export const stamp = (s: Saved) => s.at ?? s.putAt ?? 0;
-/** 累计进度 (#1396): 唤醒 + 行读 + 行写, 只增不减; 边缘缓存不一致时比它挑不回退的那份。 */
-export const progress = (s: Saved) => s.wakes + s.rows.reduce((n, x) => n + x.r + x.w, 0);
+/** 累计进度 (#1396): 唤醒 + 行读 + 行写 (含溢出 rest, #1493), 只增不减; 边缘缓存不一致时比它挑不回退的那份。 */
+export const progress = (s: Saved) => s.wakes + [...s.rows, ...Object.values(s.rest ?? {})].reduce((n, x) => n + x.r + x.w, 0);
 
 /** 请求路径归一: 长 id, 数字, 编码过的段换成占位, 免得一条路径一行。 */
 export function pathKey(method: string, path: string): string {

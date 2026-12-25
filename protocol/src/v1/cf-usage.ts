@@ -86,11 +86,15 @@ export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWri
 // 时长 (#1406): act 每个入口这一小时的活跃 (ms 毫秒, 同一入口并发按区间并集; c 由它触发的冷唤醒, 冷唤醒的区间从实例构造算起; e 已并入的最晚结束时刻, 跨批去重);
 // actMs 全部入口区间并集 (该实例这一小时 DO 在跑入口的毫秒), actEnd 同 e; cold 冷唤醒次数 (= 各入口 c 之和); alarmW 这一小时 setAlarm 计的行写 (alarm.set 语句)
 export type CfActEntry = { ms: number; c: number; e: number };
-export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number };
+// 溢出按入口 (#1493): 语句行封顶后挤出去的, 按入口合计 (键为入口, 超 24 个入口并进 "其他"); stmt/plugin 是并进来的最重 (r + 50w) 一条, sr/sw 它自己的读写
+export type CfSqlRest = { n: number; r: number; w: number; stmt: string; plugin?: string; sr: number; sw: number };
+export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest> };
 export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[]; plugins?: CfPluginUse[]; seen?: CfSeen; hours?: CfSqlHour[];
   // #1387: byEntry 按入口的准确合计 (不受语句行数封顶); otherByEntry 其他 | 其他 那行按入口拆 (byEntry 减去该入口语句行, 前 20)
   byEntry?: Record<string, { n: number; r: number; w: number; ret?: number }>;
   otherByEntry?: { entry: string; r: number; w: number }[];
+  // #1493: 当天语句行封顶后溢出的, 按入口与最重语句 (rowsRead/rowsWritten 含它)
+  rest?: Record<string, CfSqlRest>;
   restores?: CfSqlRestores;
   gaps?: CfSqlGap[];
 };
