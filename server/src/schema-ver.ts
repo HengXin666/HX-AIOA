@@ -2,14 +2,23 @@
 // 这里按语句把结果记在内存, 并整份存进 schema_ver 的一行, 新唤醒读这一行就够; 表结构只会被本 DO 的语句改,
 // 看到 ALTER TABLE t, DROP TABLE t, 或真建出表 t 的 CREATE TABLE (写了行), 就作废 t 的记录, 下次照常查库。
 // 不用人工改版本号: 新代码多出的判列语句第一次照常查库再补进来。
+// 稳定结果 (#1401): 一次性标记与只由本 DO 写的小表, 读法写成 stable(), 结果同样记在这一行; 表 t 被本 DO 增删改就作废 t 的这类记录。
+// 触发器写的表不能这样读 (触发器里的写这里看不见)。
 
-type Hit = { t: string; rows: Record<string, unknown>[] };
+// d: 稳定结果 (增删改就作废); 没有 d 的是判列结果 (只有 DDL 作废)
+type Hit = { t: string; rows: Record<string, unknown>[]; d?: 1 };
 type Snap = Record<string, Hit>;
 
 const KEY = "pragma";
 const PRAGMA = /pragma_table_info\(\s*(?:'([^']+)'|\?)\s*\)/i;
 const DDL = /^\s*(CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE|DROP\s+TABLE|ALTER\s+TABLE)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?["`[]?(\w+)/i;
 const RENAME = /RENAME\s+TO\s+["`[]?(\w+)/i;
+// 增删改的目标表; 语句里每一处都算 (WITH ... INSERT, 多条语句), 宁可多作废
+const DML = /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`[]?(\w+)/gi;
+const READ_ONLY = /^\s*(?:SELECT|PRAGMA|EXPLAIN)\b/i;
+const STABLE = Symbol("stable");
+// 这一份记录是哪次部署写的: 换了部署 (含回滚再上线) 就丢掉稳定结果重查一次, 旧版本期间对这些表的改动不会被缓存盖住
+const EPOCH = "\u0000epoch";
 
 /** 查库结果当成游标给调用方: 服务端只用 toArray / one / 逐行取。 */
 function cursorOf(rows: Record<string, unknown>[]): SqlStorageCursor<Record<string, SqlStorageValue>> {
@@ -36,7 +45,10 @@ function cursorOf(rows: Record<string, unknown>[]): SqlStorageCursor<Record<stri
 export class SchemaVer {
   private snap: Snap | null = null;
 
-  constructor(private readonly sql: SqlStorage) {}
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly epoch = "",
+  ) {}
 
   private load(): Snap {
     if (this.snap) return this.snap;
@@ -48,6 +60,12 @@ export class SchemaVer {
     } catch {
       // 坏了就当没有, 重新查
     }
+    if (snap[EPOCH]?.rows[0]?.v !== this.epoch) {
+      for (const [q, h] of Object.entries(snap)) if (h.d) delete snap[q];
+      snap[EPOCH] = { t: "", rows: [{ v: this.epoch }] };
+      this.snap = snap;
+      this.save();
+    }
     this.snap = snap;
     return snap;
   }
@@ -56,12 +74,12 @@ export class SchemaVer {
     this.sql.exec("INSERT INTO schema_ver (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", KEY, JSON.stringify(this.snap ?? {}));
   }
 
-  /** 表 t 的记录作废; 有记录被删才写库。 */
-  private forget(t: string): void {
+  /** 表 t 的记录作废 (dataOnly 时只作废稳定结果); 有记录被删才写库。 */
+  private forget(t: string, dataOnly = false): void {
     const snap = this.load();
     let hit = false;
     for (const [q, h] of Object.entries(snap)) {
-      if (h.t.toLowerCase() === t.toLowerCase()) {
+      if (h.t.toLowerCase() === t.toLowerCase() && (!dataOnly || h.d)) {
         delete snap[q];
         hit = true;
       }
@@ -72,6 +90,23 @@ export class SchemaVer {
   /** 全部作废 (deleteAll 之后)。 */
   reset(): void {
     this.snap = {};
+  }
+
+  /** 事务回滚后内存里的记录可能比库新: 丢掉, 下次从库里那行重新读。 */
+  reload(): void {
+    this.snap = null;
+  }
+
+  /** 稳定结果: 查过且表 t 之后没被本 DO 增删改过就不再读库。 */
+  stable(raw: SqlStorage["exec"], t: string, query: string, binds: unknown[]): Record<string, unknown>[] {
+    const key = `${query}\u0001${JSON.stringify(binds)}`;
+    const snap = this.load();
+    const hit = snap[key];
+    if (hit?.d) return hit.rows.map((r) => ({ ...r }));
+    const rows = raw.call(this.sql, query, ...(binds as SqlStorageValue[])).toArray() as Record<string, unknown>[];
+    snap[key] = { t, rows, d: 1 };
+    this.save();
+    return rows.map((r) => ({ ...r }));
   }
 
   exec(raw: SqlStorage["exec"], query: string, binds: unknown[]): SqlStorageCursor<Record<string, SqlStorageValue>> {
@@ -90,7 +125,10 @@ export class SchemaVer {
       }
     }
     const d = DDL.exec(query);
-    if (!d) return raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
+    if (!d) {
+      if (!READ_ONLY.test(query)) for (const m of query.matchAll(DML)) this.forget(m[1]!, true);
+      return raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
+    }
     const t = d[2]!;
     // CREATE TABLE IF NOT EXISTS 在表已存在时读写都是 0, 只有真建出表 (写了行) 才作废; 删表, 改表先作废再执行
     if (d[1]!.toUpperCase().startsWith("CREATE")) {
@@ -106,11 +144,12 @@ export class SchemaVer {
 }
 
 /** 包一层存储: sql.exec 经 SchemaVer, deleteAll 后作废缓存; 其余原样。 */
-export function schemaVer(storage: DurableObjectStorage): DurableObjectStorage {
+export function schemaVer(storage: DurableObjectStorage, epoch = ""): DurableObjectStorage {
   const raw = storage.sql;
-  const ver = new SchemaVer(raw);
+  const ver = new SchemaVer(raw, epoch);
   const sql = new Proxy(raw, {
     get(t, p) {
+      if (p === STABLE) return (table: string, query: string, binds: unknown[]) => ver.stable(t.exec, table, query, binds);
       const v = Reflect.get(t, p, t) as unknown;
       if (p === "exec") return (query: string, ...binds: unknown[]) => ver.exec(v as SqlStorage["exec"], query, binds);
       return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
@@ -123,7 +162,27 @@ export function schemaVer(storage: DurableObjectStorage): DurableObjectStorage {
       if (typeof v !== "function") return v;
       const fn = (v as (...a: unknown[]) => unknown).bind(t);
       if (p === "deleteAll") return async (...a: unknown[]) => (ver.reset(), await fn(...a), ver.reset());
+      if (p === "transactionSync")
+        return (body: () => unknown) => {
+          try {
+            return fn(body);
+          } catch (e) {
+            ver.reload();
+            throw e;
+          }
+        };
       return fn;
     },
   });
+}
+
+type Stable = (table: string, query: string, binds: unknown[]) => Record<string, unknown>[];
+
+/**
+ * 读只由本 DO 写的小表或一次性标记 (#1401): 经 schemaVer 包过的存储时结果记进 schema_ver 那一行, 表 table 被本 DO 增删改前再读都是 0 行;
+ * 没包过的 (单测的 memSql) 照常查库。table 必须是 query 读的那张表, 且不被触发器写。
+ */
+export function stable<T = Record<string, SqlStorageValue>>(sql: SqlStorage, table: string, query: string, ...binds: SqlStorageValue[]): T[] {
+  const fn = (sql as unknown as Record<symbol, Stable | undefined>)[STABLE];
+  return (fn ? fn(table, query, binds) : sql.exec(query, ...binds).toArray()) as T[];
 }

@@ -3,7 +3,7 @@ import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast } from "./bridge-last";
 import { BridgeMem } from "./bridge-mem";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
-import { ensureColumns } from "../schema";
+import { ensureColumns, stable } from "../schema";
 
 type BodyRow = { body: string };
 // 令牌常驻内存 (#1043): 按 id 存冻结的授权, hash 换 id; sorted 是按 id 排好的列表, 写时作废
@@ -66,7 +66,7 @@ export class CtxStore {
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_snap (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
-    const marks = new Map(sql.exec<{ k: string; v: string }>("SELECT k, v FROM ctx_mark").toArray().map((r) => [r.k, r.v]));
+    const marks = new Map(stable<{ k: string; v: string }>(sql, "ctx_mark", "SELECT k, v FROM ctx_mark").map((r) => [r.k, r.v]));
     if (this.fixKinds(marks)) this.unsnap();
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_filter (uid TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, id))");
     // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
@@ -429,7 +429,7 @@ export class CtxStore {
     }
     this.sql.exec("DELETE FROM ctx_gone");
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
-    if (!this.sql.exec("SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).toArray().length) {
+    if (!stable(this.sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).length) {
       for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid NOT IN (SELECT id FROM ctx_grant)`);
       this.mark(MARK_ORPHANS, "1");
     }

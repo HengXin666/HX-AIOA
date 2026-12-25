@@ -1,5 +1,6 @@
 import { MAX_PDATA_BODY, MAX_PDATA_PAGE, MAX_PDATA_ROWS, type Contribution, type PDataItem, type PDataList } from "@hx-aioa/protocol";
 import { ensureColumns } from "../schema";
+import { stable } from "../schema-ver";
 
 type Row = { id: string; ver: number; rev: number; updated: number; deleted: number; body: string | null };
 export type PutResult = { ok: PDataItem } | { conflict: PDataItem | null } | { error: string };
@@ -71,7 +72,7 @@ export class PDataStore {
 
   // 规则版本变了 (含第一次) 才整份重算这个插件的到点时刻, 平时唤醒只读一行版本
   private rebuildAt(plugin: string, spec: PDataAt): void {
-    if (this.sql.exec<{ v: number }>("SELECT v FROM pdata_at_v WHERE plugin = ?", plugin).toArray()[0]?.v === spec.v) return;
+    if (stable<{ v: number }>(this.sql, "pdata_at_v", "SELECT v FROM pdata_at_v WHERE plugin = ?", plugin)[0]?.v === spec.v) return;
     this.sql.exec("DELETE FROM pdata_at WHERE plugin = ?", plugin);
     const rows = this.sql.exec<Row & { acct: string; coll: string }>("SELECT acct, coll, id, ver, rev, updated, deleted, body FROM pdata WHERE plugin = ? AND deleted = 0", plugin).toArray();
     for (const r of rows) this.keyAt(r.acct, plugin, r.coll, toItem(r));

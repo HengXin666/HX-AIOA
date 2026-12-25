@@ -5,6 +5,7 @@ import { json } from "../http";
 import { roleIn } from "../room-access";
 import { aop } from "../aop/run";
 import type { Bridge } from "./store";
+import { stable } from "../schema-ver";
 
 // 派活没接成 (#1294): 回合落定出错时经切点分四类, 一人一类一行记次数与最后一次原话; 一次失败写 1 行, 读按颁发人走主键前缀
 const POINT = "dispatch.fail.classify";
@@ -26,7 +27,7 @@ function sqlOf(core: Core): SqlStorage {
 const RECHECK_MARK = "fail_recheck_1328";
 const BRIDGE_DECLINE_RE = /^它回复(工作区没开|拒绝接活) \("([\s\S]*?)…?"\)/;
 function recheck(core: Core, sql: SqlStorage): void {
-  if (sql.exec("SELECT 1 FROM ctx_mark WHERE k = ?", RECHECK_MARK).toArray().length) return;
+  if (stable(sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", RECHECK_MARK).length) return;
   const marks = DISPATCH_REFUSED_KINDS.map(() => "?").join(", ");
   for (const r of sql.exec<{ uid: string; gateway: string; agent: string; kind: string; body: string }>(`SELECT uid, gateway, agent, kind, body FROM ctx_fail WHERE kind IN (${marks})`, ...DISPATCH_REFUSED_KINDS).toArray())
     if (declineMislabeled(r.kind as DispatchFailKind, (JSON.parse(r.body) as DispatchFailRow).said ?? "")) sql.exec("DELETE FROM ctx_fail WHERE uid = ? AND gateway = ? AND agent = ? AND kind = ?", r.uid, r.gateway, r.agent, r.kind);

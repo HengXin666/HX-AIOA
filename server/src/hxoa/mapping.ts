@@ -1,5 +1,6 @@
 import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type AgentLink, type AgentSession, type Mapping, type MappingHit, type MappingPlace, type MappingScope } from "@hx-aioa/protocol";
 import { hasTable } from "../schema";
+import { stable } from "../schema-ver";
 
 type Body = { body: string };
 // 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解; 一条授权每个绑定一行, ws 空是 #700 前迁来的 (映射的第一个绑定)
@@ -31,7 +32,7 @@ export class MappingStore {
   }
 
   flagged(k: string): boolean {
-    return this.sql.exec("SELECT 1 FROM hxoa_flag WHERE k = ?", k).toArray().length > 0;
+    return stable(this.sql, "hxoa_flag", "SELECT 1 FROM hxoa_flag WHERE k = ?", k).length > 0;
   }
 
   /** 删掉 prefix 开头, 除 keep 以外的标记 (按主键范围, 不扫别的)。 */
