@@ -1,8 +1,8 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
-import { relayable } from "./relay.mjs";
+import { FALLBACK_HEADER, relayable } from "./relay.mjs";
 
-export const VERSION = "0.9.48";
+export const VERSION = "0.9.49";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
@@ -66,10 +66,20 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
   if (!cfg.server || !cfg.key) throw new ApiError(0, "还没登录: 先运行 hxaioa login <服务地址> <密钥>");
   const extra = { ...skillHeader(cfg), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   const init = { method, headers: headers(cfg.key, extra) };
-  // 监听与巡检读先读 VPS 副本 (#1409), 答不了 (null) 当次照旧走 CF
+  // 监听与巡检读先读 VPS 副本 (#1409), 答不了当次照旧走 CF 并带上原因 (#21337); 副本回的 429 (搜索限速) 同 CF 一样退避再试
   if (cfg.relay && relayable(method, path)) {
-    const res = await cfg.relay.get(path, init.headers, timeoutMs);
-    if (res) return raw && res.ok ? res : parsed(res);
+    for (let i = 0; ; i++) {
+      const r = await cfg.relay.get(path, init.headers, timeoutMs);
+      if (!r.res) {
+        if (r.why) init.headers = { ...init.headers, [FALLBACK_HEADER]: r.why };
+        break;
+      }
+      if (r.res.status === 429 && i < retries) {
+        await sleep(BASE_DELAY_MS * 2 ** i);
+        continue;
+      }
+      return raw && r.res.ok ? r.res : parsed(r.res);
+    }
   }
   if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
   for (let i = 0; ; i++) {

@@ -96,6 +96,8 @@ export type CtxStreamHello = {
   ask?: boolean;
   // relay 模式生效 (#1409): 这条连接也收触发帧与 dirty 帧
   relay?: boolean;
+  // relay 连接 (#21337): ctx.stream.match 此刻只有 core (协议 ctxStreamMatches), 副本可以照它答带过滤的流; 没有或 false 时带过滤的回落 CF
+  matchCore?: boolean;
 };
 export type CtxStreamFrame = { t: "ctx_stream" } & CtxStreamBatch;
 

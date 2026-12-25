@@ -1,4 +1,4 @@
-import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE } from "@hx-aioa/protocol";
 
 // SQL 计量的当天那份与纯函数 (#1387 从 sql-meter.ts 拆出): 存的形状, 跨天入口记录, 插件合计, 恢复来源, 丢段, 其他按入口拆, 边缘缓存
 const DAY_MS = 86_400_000;
@@ -28,7 +28,8 @@ export function pathKey(method: string, path: string): string {
 }
 
 // 请求入口按 User-Agent 标客户端 (#1471): 浏览器不标, 其余带后缀, 小时计量里直接看出是安卓, 命令行还是脚本在打
-const CLIENT_TAGS: readonly [RegExp, string][] = [[/hxaioa-cli\//, "cli"], [/okhttp/i, "安卓"], [/Mozilla\//, ""]];
+// hxoad 读副本自己去 Hub 取数 (#21337) 标 "副本"
+const CLIENT_TAGS: readonly [RegExp, string][] = [[/hxaioa-cli\//, "cli"], [/hxoad-relay\//, "副本"], [/okhttp/i, "安卓"], [/Mozilla\//, ""]];
 const API_TAG = "接口";
 
 /** User-Agent 归到客户端标记; 浏览器为空串。 */
@@ -43,7 +44,10 @@ export const fetchKey = (req: Request): string => routeKey(pathKey(req.method, n
 /** 入口名带上客户端标记 (路由匹配后改名时也带, 免得标记丢掉)。 */
 export function routeKey(key: string, req: Request): string {
   const tag = clientTag(req.headers.get("User-Agent"));
-  return tag ? `${key} · ${tag}` : key;
+  // 读副本答不了改走 CF 的 (#21337) 再带上原因, 按原因看回落了多少
+  const why = req.headers.get(CTX_RELAY_FALLBACK_HEADER) ?? "";
+  const out = tag ? `${key} · ${tag}` : key;
+  return CTX_RELAY_FALLBACK_RE.test(why) ? `${out} · 回落 ${why}` : out;
 }
 
 /** 入口记录并上一天的次数: 次数加, 最后一天取新的 (#1193)。不改入参。 */

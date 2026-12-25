@@ -26,7 +26,7 @@ import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
 import type { WsHost } from "./service";
-import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, scan, streamAsk, streamOp, subFor, type GrantSub, type StreamSub } from "./stream";
+import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan, streamAsk, streamOp, subFor, type GrantSub, type StreamSub } from "./stream";
 import type { CtxReader } from "./view";
 
 // 全局消息流的投递核心 (#1033 片1): 外接令牌与群密钥 (#1195) 的订阅, listen 预设都经它推与等
@@ -76,7 +76,7 @@ export class StreamHub {
       filter: sub.filter,
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
       ask: true,
-      ...(relay ? { relay } : {}),
+      ...(relay ? { relay, matchCore: matchBare(core, sub) } : {}),
     } satisfies CtxStreamHello);
     void this.chain(ws, async () => {
       await this.snap(ws, sub);
