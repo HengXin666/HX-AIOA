@@ -60,7 +60,7 @@ async function at<T>(now: number, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-type Env = { sql: SqlStorage; storage: ReturnType<typeof doStorage>; msgs: CloudMessage[]; handed: WatchIn[]; fires: number };
+type Env = { sql: SqlStorage; storage: ReturnType<typeof doStorage>; msgs: CloudMessage[]; raw: Record<string, unknown>[]; fetched: number; handed: WatchIn[]; fires: number };
 
 // vps: 切点 cloud-agent.bridge.watch 上的一层 (null = 交给下一层, 即 VPS 离线)
 function instance(env: Env, vps: Vps) {
@@ -75,7 +75,7 @@ function instance(env: Env, vps: Vps) {
   const pctx = { core: () => t.core, timers } as never;
   const svc = {
     uid: ISSUER,
-    messages: async () => env.msgs,
+    messages: async () => (env.fetched++, env.msgs),
     direct: async () => ({ base: BASE, token: "tk" }),
     hookSecrets: async () => ({ hookId: "hk", secrets: ["sec"], url: HOOK_URL }),
     sentOf: () => undefined,
@@ -125,8 +125,12 @@ async function begin(env: Env, vps: Vps) {
   return { a, hark: r.grant.id };
 }
 
-const fresh = (): Env => ({ sql: memSql(), storage: doStorage(), msgs: [], handed: [], fires: 0 });
-const add = (env: Env, id: string, role: "user" | "assistant", raw: Record<string, unknown>) => env.msgs.push(normalizeMessage({ id, role, createdAt: env.msgs.length + 1, ...raw }, { gateway: "gw", base: BASE, accountId: "acc" }));
+const fresh = (): Env => ({ sql: memSql(), storage: doStorage(), msgs: [], raw: [], fetched: 0, handed: [], fires: 0 });
+const add = (env: Env, id: string, role: "user" | "assistant", raw: Record<string, unknown>) => {
+  const m = { id, role, createdAt: env.msgs.length + 1, ...raw };
+  env.raw.push(m);
+  env.msgs.push(normalizeMessage(m, { gateway: "gw", base: BASE, accountId: "acc" }));
+};
 const cards = (x: ReturnType<typeof instance>, hark: string) => x.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e: Envelope) => e.source?.id === `ctx:${hark}` && e.kind === "event" && !!e.data.card);
 const cardOf = (ev: Envelope | undefined): MsgCard => (ev?.kind === "event" ? ev.data.card! : ({ state: "going", parts: [] } as MsgCard));
 const texts = (c: MsgCard) => c.parts.flatMap((p) => (p.type === "markdown" ? [p.text] : []));
@@ -204,6 +208,52 @@ test("老网关 + VPS 在线: 交接 → 首条回调 → 8 次 hxoad 回调接�
   assert.deepEqual(texts(cardOf(done[0])), TEXTS, "卡与 1367 轮询的一致");
   const before = measured.offline.setAlarm || BEFORE.setAlarm;
   console.log(`# 量化 #1407: 一回合 8 段回复 setAlarm 改前 ${before} 次 (闹钟响 ${measured.offline.fires || BEFORE.fires} 次) → 改后 ${env.storage.n.setAlarm} 次 (闹钟响 ${env.fires} 次, deleteAlarm ${env.storage.n.deleteAlarm}); hxoad 回调 9 次 定时 KV ${env.storage.n.kv}`);
+});
+
+test("#1427 hxoad 回调带会话正文: 8 次回调接上 8 段, 取 BotArk 会话 0 次; 不带正文 (旧 hxoad) 每次照旧取 1 次", async () => {
+  for (const carry of [true, false]) {
+    const env = fresh();
+    const { a, hark } = await begin(env, onC1);
+    const T0 = Date.now();
+    await pre(a, T0 + 100);
+    add(env, "m1", "user", { text: "转发" });
+    add(env, "r1", "assistant", { text: "段0" });
+    const T1 = T0 + 30_000;
+    await a.hook(T1);
+    const before = env.fetched;
+    for (let i = 1; i <= 8; i++) {
+      add(env, `r${i + 1}`, "assistant", { text: `段${2 * i - 1}` });
+      assert.deepEqual(await a.post(T1 + i * 120_000, carry ? { messages: structuredClone(env.raw) } : {}), { ok: true });
+      assert.equal(texts(cardOf(cards(a, hark)[0])).length, i + 1, "当场接上");
+    }
+    add(env, "u2", "user", { text: "下一句" });
+    assert.deepEqual(await a.post(T1 + 9 * 120_000, carry ? { messages: structuredClone(env.raw) } : {}), { ok: true, watching: false });
+    assert.equal(cardOf(cards(a, hark)[0]).state, "done");
+    assert.deepEqual(texts(cardOf(cards(a, hark)[0])), TEXTS, "卡与出网取的一致");
+    const n = env.fetched - before;
+    if (carry) assert.equal(n, 0, "带正文: hxoad 回调取会话 0 次");
+    else assert.ok(n >= 9, `不带正文: 每次回调照旧取 (${n} 次)`);
+    console.log(`# 量化 #1427: 一回合 9 次 hxoad 回调, ${carry ? "带正文" : "不带正文 (改前)"} 取 BotArk 会话 ${n} 次`);
+  }
+});
+
+test("#1427 hxoad 报 lost 时不认带来的正文, 超上限的数组也不认, 照旧取", async () => {
+  const env = fresh();
+  const { a } = await begin(env, onC1);
+  const T0 = Date.now();
+  await pre(a, T0 + 100);
+  add(env, "m1", "user", { text: "转发" });
+  add(env, "r1", "assistant", { text: "段0" });
+  await a.hook(T0 + 30_000);
+  add(env, "r2", "assistant", { text: "段1" });
+  const big = Array.from({ length: 201 }, (_, i) => ({ id: `x${i}`, role: "assistant", text: "x" }));
+  let before = env.fetched;
+  await a.post(T0 + 60_000, { messages: big });
+  assert.equal(env.fetched - before, 1, "超 200 条不认, 出网取");
+  add(env, "r3", "assistant", { text: "段2" });
+  before = env.fetched;
+  await a.post(T0 + 90_000, { watch: "lost", messages: structuredClone(env.raw) });
+  assert.equal(a.store.list()[0]?.vps, undefined, "lost 后回到轮询");
 });
 
 test("hxoad 报 lost: 回到 60 秒轮询马上取, 之后由闹钟接完落定", async () => {

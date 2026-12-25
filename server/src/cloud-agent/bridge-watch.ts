@@ -45,6 +45,8 @@ export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "erro
 export type BridgeOrigin = Pick<BridgeWatch, "uid" | "agentId" | "accountId" | "projectId" | "push">;
 export type BridgePreInput = Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId"> & { runEvents?: boolean };
 type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecrets">;
+// 这次已拿到的会话 (#1427 hxoad 回调带来的): 本回合这一步取会话都用它, 不出网; 其余照原样
+const withList = (svc: Svc, list: CloudMessage[]): Svc => ({ messages: async () => list, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now) });
 
 const idOf = (gateway: string, mid: string) => `${gateway}:${mid}`;
 
@@ -90,14 +92,15 @@ export const bridgeWatching = (store: WatchStore<BridgeWatch>, gateway: string, 
 /**
  * 首条之后的回调 (#756): 叫醒这一回合的盯梢马上取会话接上卡, final 时取完就停; 没在盯 (pre 或已停) 返回 false。
  * hxoad 盯着的 (#1407) 当场取一轮, 兜底时刻不动, 不重设闹钟; via 是 hxoad 的不算网关逐条回调; lost 是 hxoad 不盯了, 回到轮询马上取。
+ * list 是回调带来的会话 (#1427): 当场这一轮就用它, 不再出网取。
  */
-export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, final: boolean, now = Date.now(), opt: { svc?: Svc; via?: string; lost?: boolean } = {}): Promise<boolean> {
+export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, final: boolean, now = Date.now(), opt: { svc?: Svc; via?: string; lost?: boolean; list?: CloudMessage[] } = {}): Promise<boolean> {
   const was = store.list().find((x) => x.id === idOf(gateway, mid));
   if (!was || was.pre) return false;
   const { vps: _v, vpsUntil: _u, ...polled } = was;
   const w = opt.lost ? polled : was;
   const row: BridgeWatch = { ...w, ...(opt.via === "hxoad" ? {} : { push: true }), ...(final ? { final: true } : {}), tries: 0, ...(w.done ? {} : { poll: now }) };
-  if (row.vps && opt.svc) await stepBridge(opt.svc, store, ctx.core() as Core, row, now);
+  if (row.vps && opt.svc) await stepBridge(opt.list ? withList(opt.svc, opt.list) : opt.svc, store, ctx.core() as Core, row, now);
   else store.put({ ...row, next: w.done ? w.next : now });
   await rearm(store, ctx, TIMER_BRIDGE);
   return true;
