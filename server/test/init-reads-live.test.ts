@@ -24,7 +24,7 @@ after(() => lab.close());
 
 function liveData(): string[] {
   const now = Date.now();
-  const out = ["DELETE FROM plugin_allow", "DELETE FROM plugin_enable", "DELETE FROM plugin_choice", "DELETE FROM plugin_pick", "DELETE FROM hxoa_conn"];
+  const out = ["DELETE FROM plugin_allow", "DELETE FROM plugin_enable", "DELETE FROM plugin_choice", "DELETE FROM plugin_pick", "DELETE FROM p_hengxin666_hxoa_conn"];
   out.push(`INSERT INTO acct_user (id, name, body, pass) VALUES (${q(OWNER)}, 'owner', ${q(JSON.stringify({ id: OWNER, name: "owner", display: "主人", role: "owner", status: "active", created: now }))}, 'h')`);
   for (const [id, raw] of BUILTINS) {
     out.push(`INSERT INTO plugin_allow (id, body) VALUES (${q(id)}, ${q(JSON.stringify(builtinRow(raw, now)))})`);
@@ -39,7 +39,7 @@ function liveData(): string[] {
     out.push(`INSERT INTO p_hengxin666_cloud_agent_gateway (id, name, base, token, at, u, notify) VALUES ('g${i}', 'g', 'https://g', 't', ${now}, ${q(OWNER)}, 1)`);
     out.push(`INSERT INTO p_hengxin666_cloud_agent_sent (gateway, message_id, text, at) VALUES ('g${i}', 'm${i}', 't', ${now - 86_400_000})`);
   }
-  out.push(`INSERT INTO hxoa_conn (id, name, base, token, at, kind, u, watch) VALUES ('c1', 'w', 'https://h', 't', ${now}, ${q(HXOA_KIND_ADMIN)}, ${q(OWNER)}, 1)`);
+  out.push(`INSERT INTO p_hengxin666_hxoa_conn (id, name, base, token, at, kind, u, watch) VALUES ('c1', 'w', 'https://h', 't', ${now}, ${q(HXOA_KIND_ADMIN)}, ${q(OWNER)}, 1)`);
   return out;
 }
 

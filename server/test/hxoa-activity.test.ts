@@ -216,12 +216,26 @@ test("提醒节奏: 有命令在跑或刚定计划 30 秒一轮, 空闲 5 分钟
 });
 
 /** 假 hxoa: hello 与活动 (src.agents / src.now 随时可改); mode 切换老版本 (404) 与断线 (隧道 530)。 */
-function fake(mode: { v: "ok" | "old" | "down" }, src: { agents?: unknown[]; now?: number } = {}) {
+type Src = { agents?: unknown[]; now?: number; pstore?: Map<string, unknown> };
+
+/** 假 hxoad 的 pstore (hxoa #121, #1442 上次查看存这里): 按 key 覆盖写, prefix 列, key / prefix 删。 */
+function fakePstore(src: Src, url: URL, init?: RequestInit): Response {
+  const m = (src.pstore ??= new Map());
+  const q = url.searchParams;
+  const method = init?.method ?? "GET";
+  if (method === "PUT") for (const r of (JSON.parse(String(init?.body)) as { records: { key: string; value: unknown }[] }).records) m.set(r.key, r.value);
+  if (method === "DELETE") for (const k of [...m.keys()]) if (k === q.get("key") || (q.get("prefix") && k.startsWith(q.get("prefix")!))) m.delete(k);
+  return Response.json(method === "GET" ? { records: [...m].filter(([k]) => k.startsWith(q.get("prefix") ?? "")).map(([key, value]) => ({ key, at: 1, value })) } : { ok: true });
+}
+
+function fake(mode: { v: "ok" | "old" | "down" }, src: Src = {}) {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const path = new URL(String(input)).pathname.replace("/v1/admin", "");
+    const url = new URL(String(input));
+    const path = url.pathname.replace("/v1/admin", "");
     if (new Headers(init?.headers).get("Authorization") !== `Bearer ${TOKEN}`) return Response.json({ ok: false, error: "x" }, { status: 401 });
     if (path === "/hello") return Response.json({ ok: true, server: "hxoad/2.14.0", admin: "aioa", public_url: "https://h.example" });
     if (mode.v === "down") return new Response("error code: 1033", { status: 530 });
+    if (path.startsWith("/pstore/")) return fakePstore(src, url, init);
     if (path === "/activity" && mode.v === "ok") return Response.json(activity(src.agents ?? [agent(), agent({ id: "c3d4:", agent: "", state: "quiet", current: undefined })], src.now ?? Date.now()));
     return Response.json({ ok: false, error: "not found" }, { status: 404 });
   };
@@ -243,7 +257,7 @@ const cards = (v: View) => find(v, "cards").flatMap((n) => n.items);
 const card = (v: View, id: string) => cards(v).find((c) => c.id.endsWith(`:${id}`))!;
 
 async function rigPage(agents: unknown[], now = T0) {
-  const src: { agents?: unknown[]; now?: number } = { agents, now };
+  const src: Src = { agents, now };
   const sql = memSql();
   const s = new HxoaHub(env, sql, OWNER, fake({ v: "ok" }, src) as typeof fetch).of(OWNER);
   const c = await s.add({ name: "家里", base: "https://h.example", token: TOKEN });
@@ -347,13 +361,13 @@ test("需要你看: 最早的在前, 第一次打开不算看过; 标为已看�
 });
 
 test("自上次查看以来: 第一次打开记基线不算新; 之后按计数给 (存在服务端, 轮询不写), 全部标为已看后归零", async () => {
-  const { s, src, sql } = await rigPage([agent({ ckpts: 1, fails: 0, writes: 7 })], T0 - 10 * MIN);
+  const { s, src } = await rigPage([agent({ ckpts: 1, fails: 0, writes: 7 })], T0 - 10 * MIN);
   const v0 = await renderActivity(s, T0);
   expectView(v0, { slot: "app.page" });
   assert.deepEqual(find(v0, "digest")[0], { t: "digest", title: "自上次查看以来", items: [], quiet: "没有新变化" });
   assert.equal(card(v0, "c3d4:impl").fresh, undefined);
-  const rows = () => sql.exec<{ n: number }>("SELECT count(*) AS n FROM hxoa_seen").toArray()[0]!.n;
-  assert.equal(rows(), 1, "第一次打开写一行基线");
+  const rows = () => src.pstore?.size ?? 0;
+  assert.equal(rows(), 1, "第一次打开在 hxoad 记一条基线 (#1442, 不写 Hub)");
   src.now = T0;
   src.agents = [agent({ ckpts: 3, fails: 1, writes: 10, recent: [{ id: 9, at: iso(T0 - 1000), op: "write", target: "a.ts" }, { id: 8, at: iso(T0 - 20 * MIN), op: "read", target: "b.ts" }] }), agent({ id: "e5f6:", tok: "e5f6", label: "claude", agent: "", started: iso(T0 - MIN), ckpts: 1, writes: 2 })];
   const v1 = await renderActivity(s, T0);

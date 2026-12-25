@@ -276,14 +276,14 @@ export function sparkSum(xs: number[][]): number[] {
 
 async function load(svc: HxoaService, c: HxoaConnRow, local: number, onAct?: (conn: string, act: HxoaActivity) => void): Promise<ConnAct> {
   try {
-    const act = await svc.activity(c.id);
+    // 上次查看存在那台 hxoad (#1442), 和活动并行取; 第一次打开记基线 (不算新, 失败仍开着), 之后只有 "标为已看" 才写, 轮询不写
+    const [act, first] = await Promise.all([svc.activity(c.id), svc.seen(c.id)]);
     onAct?.(c.id, act);
     svc.markUp(c.id, true);
-    // 上次查看: 这台 hxoa 第一次打开时记基线 (不算新, 失败仍开着); 之后只有 "标为已看" 才写, 轮询不写
-    let seen = svc.seen(c.id);
+    let seen = first;
     if (!seen.size && act.agents.length) {
-      svc.markSeen(c.id, act.agents, Date.parse(act.now), false);
-      seen = svc.seen(c.id);
+      await svc.markSeen(c.id, act.agents, Date.parse(act.now), false);
+      seen = await svc.seen(c.id);
     }
     return { c, act, seen };
   } catch (e) {

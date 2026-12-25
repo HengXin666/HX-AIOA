@@ -36,7 +36,7 @@ async function copyChecked(svc: HxoaService, conn: string, tok: string, r: { pro
 /** 标为已看: 取这台 hxoa 现在的活动, 记下这些 Agent 的计数, 失败一并算看过。 */
 async function markSeen(svc: HxoaService, conn: string, lane?: string): Promise<void> {
   const act = await svc.activity(conn);
-  svc.markSeen(conn, lane ? act.agents.filter((x) => x.id === lane) : act.agents, Date.parse(act.now), true, !lane);
+  await svc.markSeen(conn, lane ? act.agents.filter((x) => x.id === lane) : act.agents, Date.parse(act.now), true, !lane);
 }
 
 async function browse(svc: HxoaService, conn: string, path: string): Promise<ViewReply> {

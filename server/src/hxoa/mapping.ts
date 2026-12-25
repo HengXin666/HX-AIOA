@@ -1,6 +1,7 @@
 import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type AgentLink, type AgentSession, type Mapping, type MappingHit, type MappingPlace, type MappingScope } from "@hx-aioa/protocol";
 import { hasTable } from "../schema";
 import { stable } from "../schema-ver";
+import { adoptLegacy, HT } from "./tables";
 
 type Body = { body: string };
 // 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解; 一条授权每个绑定一行, ws 空是 #700 前迁来的 (映射的第一个绑定)
@@ -15,37 +16,42 @@ const LINK_COLS = "grant, conn, tok, ws, base, sealed, u AS owner";
  */
 export class MappingStore {
   constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_mapping (skey TEXT PRIMARY KEY, u TEXT NOT NULL, body TEXT NOT NULL)");
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_links (grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, ws TEXT NOT NULL, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, conn, tok)) WITHOUT ROWID");
-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_links_tok ON hxoa_links (conn, tok)");
+    adoptLegacy(sql, "mapping");
+    adoptLegacy(sql, "links");
+    adoptLegacy(sql, "unrevoked");
+    adoptLegacy(sql, "session");
+    adoptLegacy(sql, "flag");
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.mapping} (skey TEXT PRIMARY KEY, u TEXT NOT NULL, body TEXT NOT NULL)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.links} (grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, ws TEXT NOT NULL, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, conn, tok)) WITHOUT ROWID`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.linksTok} ON ${HT.links} (conn, tok)`);
     // 删账号时 owned / purge 按 u 查删 (#1321): 不再每次整表扫; 关联一天只新写十几条
-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_links_u ON hxoa_links (u)");
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_unrevoked (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID");
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_session (grant TEXT NOT NULL, gen INTEGER NOT NULL, body TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, gen)) WITHOUT ROWID");
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_flag (k TEXT PRIMARY KEY) WITHOUT ROWID");
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.linksU} ON ${HT.links} (u)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.unrevoked} (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.session} (grant TEXT NOT NULL, gen INTEGER NOT NULL, body TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, gen)) WITHOUT ROWID`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.flag} (k TEXT PRIMARY KEY) WITHOUT ROWID`);
     this.migrate();
   }
 
   /** 全部映射 (一次性补算用)。 */
   all(): Mapping[] {
-    return this.parse(this.sql.exec<Body>("SELECT body FROM hxoa_mapping").toArray());
+    return this.parse(this.sql.exec<Body>(`SELECT body FROM ${HT.mapping}`).toArray());
   }
 
   flagged(k: string): boolean {
-    return stable(this.sql, "hxoa_flag", "SELECT 1 FROM hxoa_flag WHERE k = ?", k).length > 0;
+    return stable(this.sql, `${HT.flag}`, `SELECT 1 FROM ${HT.flag} WHERE k = ?`, k).length > 0;
   }
 
   /** 删掉 prefix 开头, 除 keep 以外的标记 (按主键范围, 不扫别的)。 */
   unflag(prefix: string, keep: string): void {
-    this.sql.exec("DELETE FROM hxoa_flag WHERE k >= ? AND k < ? AND k != ?", prefix, prefix + "\uffff", keep);
+    this.sql.exec(`DELETE FROM ${HT.flag} WHERE k >= ? AND k < ? AND k != ?`, prefix, prefix + "\uffff", keep);
   }
 
   unflagOne(k: string): void {
-    this.sql.exec("DELETE FROM hxoa_flag WHERE k = ?", k);
+    this.sql.exec(`DELETE FROM ${HT.flag} WHERE k = ?`, k);
   }
 
   flag(k: string): void {
-    this.sql.exec("INSERT INTO hxoa_flag (k) VALUES (?) ON CONFLICT DO NOTHING", k);
+    this.sql.exec(`INSERT INTO ${HT.flag} (k) VALUES (?) ON CONFLICT DO NOTHING`, k);
   }
 
   /**
@@ -55,9 +61,9 @@ export class MappingStore {
   private migrate(): void {
     const has = (t: string) => hasTable(this.sql, t);
     if (!has("hxoa_link")) return;
-    this.sql.exec("UPDATE hxoa_mapping SET body = json_set(body, '$.binds', json_array(json_object('conn', json_extract(body, '$.conn'), 'ws', json_extract(body, '$.ws')))) WHERE json_extract(body, '$.binds') IS NULL");
+    this.sql.exec(`UPDATE ${HT.mapping} SET body = json_set(body, '$.binds', json_array(json_object('conn', json_extract(body, '$.conn'), 'ws', json_extract(body, '$.ws')))) WHERE json_extract(body, '$.binds') IS NULL`);
     const login = has("hxoa_login");
-    this.sql.exec(`INSERT OR IGNORE INTO hxoa_links (grant, conn, tok, ws, base, sealed, u) SELECT l.grant, l.conn, l.tok, '', ${login ? "COALESCE(g.base, ''), COALESCE(g.sealed, '')" : "'', ''"}, l.u FROM hxoa_link l ${login ? "LEFT JOIN hxoa_login g ON g.grant = l.grant" : ""}`);
+    this.sql.exec(`INSERT OR IGNORE INTO ${HT.links} (grant, conn, tok, ws, base, sealed, u) SELECT l.grant, l.conn, l.tok, '', ${login ? "COALESCE(g.base, ''), COALESCE(g.sealed, '')" : "'', ''"}, l.u FROM hxoa_link l ${login ? "LEFT JOIN hxoa_login g ON g.grant = l.grant" : ""}`);
     this.sql.exec("DROP TABLE hxoa_link");
     if (login) this.sql.exec("DROP TABLE hxoa_login");
   }
@@ -81,39 +87,39 @@ export class MappingStore {
   }
 
   put(m: Mapping): void {
-    this.sql.exec("INSERT INTO hxoa_mapping (skey, u, body) VALUES (?, ?, ?) ON CONFLICT (skey) DO UPDATE SET u = excluded.u, body = excluded.body", mappingScopeKey(m.scope), m.owner, JSON.stringify(m));
+    this.sql.exec(`INSERT INTO ${HT.mapping} (skey, u, body) VALUES (?, ?, ?) ON CONFLICT (skey) DO UPDATE SET u = excluded.u, body = excluded.body`, mappingScopeKey(m.scope), m.owner, JSON.stringify(m));
   }
 
   clear(scope: MappingScope): boolean {
-    return this.sql.exec("DELETE FROM hxoa_mapping WHERE skey = ?", mappingScopeKey(scope)).rowsWritten > 0;
+    return this.sql.exec(`DELETE FROM ${HT.mapping} WHERE skey = ?`, mappingScopeKey(scope)).rowsWritten > 0;
   }
 
   /** 还有映射用这条接入吗 (最后一条删掉时关推送)。 */
   usesConn(conn: string): boolean {
-    return this.sql.exec("SELECT 1 FROM hxoa_mapping m WHERE EXISTS (SELECT 1 FROM json_each(m.body, '$.binds') WHERE json_extract(value, '$.conn') = ?) LIMIT 1", conn).toArray().length > 0;
+    return this.sql.exec(`SELECT 1 FROM ${HT.mapping} m WHERE EXISTS (SELECT 1 FROM json_each(m.body, '$.binds') WHERE json_extract(value, '$.conn') = ?) LIMIT 1`, conn).toArray().length > 0;
   }
 
   /** 记一把连接令牌 (颁发时每个绑定一把, 连同用外接令牌明文封好的密钥)。 */
   link(l: AgentLink & Partial<HxoaLogin>, owner: string): void {
     this.sql.exec(
-      "INSERT INTO hxoa_links (grant, conn, tok, ws, base, sealed, u) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grant, conn, tok) DO UPDATE SET ws = excluded.ws, base = excluded.base, sealed = excluded.sealed, u = excluded.u",
+      `INSERT INTO ${HT.links} (grant, conn, tok, ws, base, sealed, u) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grant, conn, tok) DO UPDATE SET ws = excluded.ws, base = excluded.base, sealed = excluded.sealed, u = excluded.u`,
       l.grant, l.conn, l.tok, l.ws ?? "", l.base ?? "", l.sealed ?? "", owner,
     );
   }
 
   /** 这条 hxoa 接入上某个连接令牌对应的授权; 不是经映射接入的返回 null。 */
   linkOf(conn: string, tok: string): AgentLink | null {
-    const r = this.sql.exec<AgentLink>("SELECT grant, conn, tok FROM hxoa_links WHERE conn = ? AND tok = ?", conn, tok).toArray()[0];
+    const r = this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ? AND tok = ?`, conn, tok).toArray()[0];
     return r ? { ...r } : null;
   }
 
   links(conn: string): AgentLink[] {
-    return this.sql.exec<AgentLink>("SELECT grant, conn, tok FROM hxoa_links WHERE conn = ?", conn).toArray().map((r) => ({ ...r }));
+    return this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ?`, conn).toArray().map((r) => ({ ...r }));
   }
 
   /** 这条授权的全部连接令牌 (每个绑定一把) 与它们所在接入的主人 (删令牌要用他的管理令牌)。 */
   linksByGrant(grant: string): LinkRow[] {
-    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM hxoa_links WHERE grant = ?`, grant).toArray().map((r) => ({ ...r }));
+    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE grant = ?`, grant).toArray().map((r) => ({ ...r }));
   }
 
   /** 经映射接入的授权才有; 派活与会话只看有没有, 取第一把。 */
@@ -122,24 +128,24 @@ export class MappingStore {
   }
 
   unlink(grant: string): void {
-    this.sql.exec("DELETE FROM hxoa_links WHERE grant = ?", grant);
+    this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ?`, grant);
   }
 
   /** 只删一把关联 (#749 撤权限时收回的那台)。 */
   dropLink(grant: string, conn: string, tok: string): void {
-    this.sql.exec("DELETE FROM hxoa_links WHERE grant = ? AND conn = ? AND tok = ?", grant, conn, tok);
+    this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ? AND conn = ? AND tok = ?`, grant, conn, tok);
   }
 
   markUnrevoked(conn: string, tok: string, owner: string): void {
-    this.sql.exec("INSERT INTO hxoa_unrevoked (conn, tok, u) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", conn, tok, owner);
+    this.sql.exec(`INSERT INTO ${HT.unrevoked} (conn, tok, u) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, conn, tok, owner);
   }
 
   unrevoked(conn: string): string[] {
-    return this.sql.exec<{ tok: string }>("SELECT tok FROM hxoa_unrevoked WHERE conn = ?", conn).toArray().map((r) => r.tok);
+    return this.sql.exec<{ tok: string }>(`SELECT tok FROM ${HT.unrevoked} WHERE conn = ?`, conn).toArray().map((r) => r.tok);
   }
 
   revokedNow(conn: string, tok: string): void {
-    this.sql.exec("DELETE FROM hxoa_unrevoked WHERE conn = ? AND tok = ?", conn, tok);
+    this.sql.exec(`DELETE FROM ${HT.unrevoked} WHERE conn = ? AND tok = ?`, conn, tok);
   }
 
   /** 这把令牌最新一轮会话 (派活只认它); 没派过活返回 null。 */
@@ -150,56 +156,56 @@ export class MappingStore {
   /** 正绑着网关上这个对话的授权 (#641): 每个授权只看最新一轮。 */
   grantsAt(gateway: string, accountId: string, projectId: string): string[] {
     return this.sql
-      .exec<{ grant: string }>("SELECT grant FROM hxoa_session s WHERE gen = (SELECT MAX(gen) FROM hxoa_session WHERE grant = s.grant) AND json_extract(body, '$.gateway') = ? AND json_extract(body, '$.accountId') = ? AND json_extract(body, '$.projectId') = ? AND json_extract(body, '$.endedAt') IS NULL", gateway, accountId, projectId)
+      .exec<{ grant: string }>(`SELECT grant FROM ${HT.session} s WHERE gen = (SELECT MAX(gen) FROM ${HT.session} WHERE grant = s.grant) AND json_extract(body, '$.gateway') = ? AND json_extract(body, '$.accountId') = ? AND json_extract(body, '$.projectId') = ? AND json_extract(body, '$.endedAt') IS NULL`, gateway, accountId, projectId)
       .toArray()
       .map((r) => r.grant);
   }
 
   /** 全部轮次, 新的在前。 */
   sessions(grant: string, limit = -1): AgentSession[] {
-    return this.sql.exec<Body>("SELECT body FROM hxoa_session WHERE grant = ? ORDER BY gen DESC LIMIT ?", grant, limit).toArray().map((r) => JSON.parse(r.body) as AgentSession);
+    return this.sql.exec<Body>(`SELECT body FROM ${HT.session} WHERE grant = ? ORDER BY gen DESC LIMIT ?`, grant, limit).toArray().map((r) => JSON.parse(r.body) as AgentSession);
   }
 
   /** 写一轮 (新开或更新同一轮), 别的轮次不动。 */
   putSession(s: AgentSession, issuer: string): void {
-    this.sql.exec("INSERT INTO hxoa_session (grant, gen, body, u) VALUES (?, ?, ?, ?) ON CONFLICT (grant, gen) DO UPDATE SET body = excluded.body", s.grant, s.gen, JSON.stringify(s), issuer);
+    this.sql.exec(`INSERT INTO ${HT.session} (grant, gen, body, u) VALUES (?, ?, ?, ?) ON CONFLICT (grant, gen) DO UPDATE SET body = excluded.body`, s.grant, s.gen, JSON.stringify(s), issuer);
   }
 
   /** 外接令牌吊销了: 最新一轮标结束, 记录都留着。 */
   endSession(grant: string, now: number): void {
     const s = this.session(grant);
-    if (s && !s.endedAt) this.sql.exec("UPDATE hxoa_session SET body = ? WHERE grant = ? AND gen = ?", JSON.stringify({ ...s, endedAt: now }), grant, s.gen);
+    if (s && !s.endedAt) this.sql.exec(`UPDATE ${HT.session} SET body = ? WHERE grant = ? AND gen = ?`, JSON.stringify({ ...s, endedAt: now }), grant, s.gen);
   }
 
   /** 全部经映射颁发的连接令牌 (hxoa#87 前颁发的补标临时用)。 */
   /** 落在某个工作区上的全部关联 (#1327 drop 清理用; ws 空的旧关联不算, 它跟映射第一个绑定走)。 */
   linksOnWs(conn: string, ws: string): LinkRow[] {
-    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM hxoa_links WHERE conn = ? AND ws = ?`, conn, ws).toArray().map((r) => ({ ...r }));
+    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE conn = ? AND ws = ?`, conn, ws).toArray().map((r) => ({ ...r }));
   }
 
   /** 封存过的关联 (清单或网页指引能解出明文的那些, #1327 唤醒扫已暴露令牌用)。 */
   sealedLinks(): LinkRow[] {
-    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM hxoa_links WHERE sealed <> ''`).toArray().map((r) => ({ ...r }));
+    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE sealed <> ''`).toArray().map((r) => ({ ...r }));
   }
 
   allLinks(): { conn: string; tok: string; u: string }[] {
-    return this.sql.exec<{ conn: string; tok: string; u: string }>("SELECT DISTINCT conn, tok, u FROM hxoa_links").toArray();
+    return this.sql.exec<{ conn: string; tok: string; u: string }>(`SELECT DISTINCT conn, tok, u FROM ${HT.links}`).toArray();
   }
 
   /** 这个账号的管理令牌发出去还没收回的连接令牌: 经映射颁发的与离线时没删成的。 */
   owned(uid: string): { conn: string; tok: string }[] {
-    return this.sql.exec<{ conn: string; tok: string }>("SELECT conn, tok FROM hxoa_links WHERE u = ? UNION SELECT conn, tok FROM hxoa_unrevoked WHERE u = ?", uid, uid).toArray();
+    return this.sql.exec<{ conn: string; tok: string }>(`SELECT conn, tok FROM ${HT.links} WHERE u = ? UNION SELECT conn, tok FROM ${HT.unrevoked} WHERE u = ?`, uid, uid).toArray();
   }
 
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
     let n = 0;
-    for (const t of ["hxoa_mapping", "hxoa_links", "hxoa_unrevoked", "hxoa_session"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    for (const t of [`${HT.mapping}`, `${HT.links}`, `${HT.unrevoked}`, `${HT.session}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     return n;
   }
 
   private byKeys(keys: string[]): Mapping[] {
-    return this.parse(this.sql.exec<Body>(`SELECT body FROM hxoa_mapping WHERE skey IN (${keys.map(() => "?").join(", ")})`, ...keys).toArray());
+    return this.parse(this.sql.exec<Body>(`SELECT body FROM ${HT.mapping} WHERE skey IN (${keys.map(() => "?").join(", ")})`, ...keys).toArray());
   }
 
   private parse(rows: Body[]): Mapping[] {

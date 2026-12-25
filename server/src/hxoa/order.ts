@@ -5,6 +5,7 @@ import { ApiFail, fail, json, readJson } from "../http";
 import { ui } from "../plugins/sdk/view";
 import { personOf } from "../plugins/who";
 import type { HxoaHub } from "./plugin";
+import { adoptLegacy, HT } from "./tables";
 
 type Machine = { id: string; name: string };
 const NOT_MINE = "conns 里有不是你的 hxoa 接入";
@@ -12,16 +13,17 @@ const NOT_MINE = "conns 里有不是你的 hxoa 接入";
 /** 全局机器顺序 (#749): 每个账号一行, 存接入 id 列表; 不设时按接入添加先后 (主人最早接的是本机), 不提供按工作区覆盖。 */
 export class HxoaOrderStore {
   constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_order (u TEXT PRIMARY KEY, conns TEXT NOT NULL)");
+    adoptLegacy(sql, "order");
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.order} (u TEXT PRIMARY KEY, conns TEXT NOT NULL)`);
   }
 
   /** 账号能管工作区的接入 (管理令牌), 按添加先后。 */
   machines(uid: string): Machine[] {
-    return this.sql.exec<Machine>("SELECT id, name FROM hxoa_conn WHERE u = ? AND kind = ? ORDER BY at", uid, HXOA_KIND_ADMIN).toArray();
+    return this.sql.exec<Machine>(`SELECT id, name FROM ${HT.conn} WHERE u = ? AND kind = ? ORDER BY at`, uid, HXOA_KIND_ADMIN).toArray();
   }
 
   private saved(uid: string): string[] {
-    const row = this.sql.exec<{ conns: string }>("SELECT conns FROM hxoa_order WHERE u = ?", uid).toArray()[0];
+    const row = this.sql.exec<{ conns: string }>(`SELECT conns FROM ${HT.order} WHERE u = ?`, uid).toArray()[0];
     const v: unknown = row ? JSON.parse(row.conns) : [];
     return Array.isArray(v) ? v.filter((c): c is string => typeof c === "string") : [];
   }
@@ -40,12 +42,12 @@ export class HxoaOrderStore {
   set(uid: string, conns: string[]): HxoaOrderRead {
     const mine = new Set(this.machines(uid).map((m) => m.id));
     if (!conns.every((c) => mine.has(c))) throw new ApiFail(400, CODE_BAD_REQUEST, NOT_MINE);
-    this.sql.exec("INSERT INTO hxoa_order (u, conns) VALUES (?, ?) ON CONFLICT (u) DO UPDATE SET conns = excluded.conns", uid, JSON.stringify(conns));
+    this.sql.exec(`INSERT INTO ${HT.order} (u, conns) VALUES (?, ?) ON CONFLICT (u) DO UPDATE SET conns = excluded.conns`, uid, JSON.stringify(conns));
     return this.read(uid);
   }
 
   purge(uid: string): number {
-    return this.sql.exec("DELETE FROM hxoa_order WHERE u = ?", uid).rowsWritten;
+    return this.sql.exec(`DELETE FROM ${HT.order} WHERE u = ?`, uid).rowsWritten;
   }
 }
 

@@ -63,7 +63,7 @@ test("删号: 子号在每个插件下的数据, 启用, 改选与它自己的�
   host.get(GH_PLUGIN);
   for (const uid of [OWNER_UID, BOB]) sql.exec("INSERT INTO gh_u (u, k, v) VALUES (?, 'auth', '{}')", uid);
   (host.get(HXOA_PLUGIN) as never as { of(uid: string): unknown }).of(BOB);
-  for (const uid of [OWNER_UID, BOB]) sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, u) VALUES (?, 'n', 'https://x', 't', 1, ?)", `h_${uid}`, uid);
+  for (const uid of [OWNER_UID, BOB]) sql.exec("INSERT INTO p_hengxin666_hxoa_conn (id, name, base, token, at, u) VALUES (?, 'n', 'https://x', 't', 1, ?)", `h_${uid}`, uid);
   (host.get(CLOUD_AGENT_PLUGIN) as never as { of(uid: string): unknown }).of(BOB);
   const [gw] = tables(sql, "p_%cloud_agent_gateway");
   for (const uid of [OWNER_UID, BOB]) sql.exec(`INSERT INTO ${gw} (id, name, base, token, at, u) VALUES (?, 'n', 'https://x', 't', 1, ?)`, `g_${uid}`, uid);
@@ -81,7 +81,7 @@ test("删号: 子号在每个插件下的数据, 启用, 改选与它自己的�
   assert.deepEqual(tables(sql, `%_${BOB}`), [], "子号带后缀的 GitHub 表全删");
   assert.ok(![...w.kv.map.keys()].some((k) => k.endsWith(`_${BOB}`)), "子号的 GitHub KV 键全删");
   assert.ok(w.kv.map.has("githubPicks") && tables(sql, "gh_repo").length === 1, "主人的 GitHub 表与键不动");
-  for (const [q, label] of [["gh_u WHERE u = ?", "gh_u"], ["hxoa_conn WHERE u = ?", "hxoa"], [`${gw} WHERE u = ?`, "云 Agent"], ["pdata WHERE acct = ?", "pdata"], ["plugin_setting WHERE acct = ?", "设置"], ["plugin_enable WHERE uid = ?", "启用"]] as const) {
+  for (const [q, label] of [["gh_u WHERE u = ?", "gh_u"], ["p_hengxin666_hxoa_conn WHERE u = ?", "hxoa"], [`${gw} WHERE u = ?`, "云 Agent"], ["pdata WHERE acct = ?", "pdata"], ["plugin_setting WHERE acct = ?", "设置"], ["plugin_enable WHERE uid = ?", "启用"]] as const) {
     assert.equal(count(sql, q, BOB), 0, `${label}: 子号的删了`);
     assert.equal(count(sql, q, OWNER_UID), label === "启用" ? L2A.length + 1 : 1, `${label}: 主人的还在`);
   }

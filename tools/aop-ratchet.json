@@ -681,6 +681,10 @@
     "server/src/ctx/relay.ts": "ctx.relay.hosts",
     "protocol/src/v1/ctx-relay.ts": "ctx.relay.hosts",
     "cli/src/relay.mjs": "ctx.relay.hosts",
+    "server/src/hxoa/seen-store.ts": "写死: hxoa 上次查看是派生态, 改存接入那台 hxoad 的 pstore, 只换存储位置, 读写仍在 hxoa 插件内 (#1442)",
+    "server/src/hxoa/tables.ts": "写死: hxoa 表名常量与旧表改名的一次性迁移, 不是行为 (#1442)",
+    "server/src/plugins/sdk/table.ts": "写死: 插件表前缀规则, ctx.table 与计量共用一处 (#1442)",
+    "server/src/sql-meter-owner.ts": "写死: SQL 计量按表前缀归插件, 只是记账口径, 没有用户可见行为 (#1442)",
     "server/src/feed-store.ts": "store.vps.call"
   },
   "raise": {
