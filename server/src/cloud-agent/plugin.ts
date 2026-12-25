@@ -130,6 +130,8 @@ export class CloudAgentHub {
   /** 半小时一次补迁回合派生态 (#1439): 每个账号取第一个接入探 hxoad, 在线就把 Hub 表存量搬过去, 不发送。 */
   async settle(now = Date.now()): Promise<void> {
     this.of(this.owner);
+    // Hub 表里近一周没有行 (都已搬走或从没落过 Hub) 就没东西可迁 (#1472): 探一行, 不再每半小时读整张接入表并逐个账号问后端
+    if (!this.sql.exec(`SELECT 1 FROM ${this.t.sent} INDEXED BY ${this.t.sent}_at WHERE at >= ? LIMIT 1`, now - KEEP_MS).toArray().length) return;
     const first = new Map<string, string>();
     for (const g of this.sql.exec<{ u: string; id: string }>(`SELECT u, id FROM ${this.t.gateway}`).toArray()) if (!first.has(g.u)) first.set(g.u, g.id);
     for (const [u, id] of first) await this.of(u).store.settle(id, now).catch((e: unknown) => console.warn("补迁回合派生态失败:", e instanceof Error ? e.message : String(e)));
