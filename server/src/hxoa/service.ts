@@ -1,27 +1,4 @@
-import {
-  HXOA_ACTIVITY_OLD,
-  HXOA_KIND_ADMIN,
-  HXOA_KIND_AGENT,
-  HXOA_MAX_CONNS,
-  hxoaFreeLabel,
-  hxoadKbPath,
-  kbRepoHits,
-  hxoaParentDir,
-  hxoaLazyClone,
-  parseHxoaActivity,
-  type HxoaActivity,
-  type HxoaAgentActivity,
-  type HxoaBrowse,
-  type HxoaConn,
-  type HxoaConnInput,
-  type HxoaHello,
-  type HxoaNewHome,
-  type HxoaNewToken,
-  type HxoaState,
-  type HxoaWsInput,
-  type HxoaWsPatch,
-  type KbHit,
-} from "@hx-aioa/protocol";
+import { HXOA_ACTIVITY_OLD, HXOA_KIND_ADMIN, HXOA_KIND_AGENT, HXOA_MAX_CONNS, hxoaFreeLabel, hxoadKbPath, kbRepoHits, hxoaParentDir, hxoaLazyClone, parseHxoaActivity, type HxoaActivity, type HxoaAgentActivity, type HxoaBrowse, type HxoaConn, type HxoaConnInput, type HxoaHello, type HxoaNewHome, type HxoaNewToken, type HxoaState, type HxoaWsInput, type HxoaWsPatch, type KbHit } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
@@ -492,6 +469,11 @@ export class HxoaService {
   /** 登记或关掉 hxoad 推送 (url 为空即关, hxoa P9); 没有推送接口的老版本回 404。 */
   async setPush(id: string, body: { url: string; secret?: string; every?: number; overview_key?: string; overview_origins?: string[] }): Promise<{ push?: { has_overview_key?: boolean } }> {
     return (await this.go(id, "PUT", "/push", { body })) as { push?: { has_overview_key?: boolean } };
+  }
+
+  /** 把桥接回合交给这台 hxoad 盯 BotArk 会话 (#1407, PUT /watch); 老版本没有这个接口回 404; 在网关回调里调, 只等 5 秒。 */
+  async watchTurn(id: string, body: { id: string; url: string; token: string; until: number; hook: { url: string; id: string; secret: string }; body: Record<string, unknown> }): Promise<void> {
+    await this.go(id, "PUT", "/watch", { body, ms: HELLO_MS });
   }
 
   async merge(id: string, tok: string): Promise<{ output: string }> {
