@@ -5,12 +5,15 @@ import { PATH_AGENTS } from "./ctx-dispatch.mjs";
 import { PATH_BRIDGES, merge } from "./ctx-bridges.mjs";
 import { CAUSES, runFailPoint } from "./ctx-failover.mjs";
 import { call, enc, quotaOpts } from "./http.mjs";
-import { PICK_LEFT_MIN } from "./proto.mjs";
+import { PICK_LEFT_MIN, quotaAmple } from "./proto.mjs";
 
 // 来源 protocol/src/v1/agent-quota.ts QUOTA_ERROR_RE
 const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
 // 走到换人这步不再原样重试 (failCore 网络 / 502 只在第 1 次重试)
 const SWAP_ATTEMPT = 2;
+// 候选加分 (折进 left): 额度充足的 (#1589) 压过同平台, 同平台再压过剩余百分比
+const AMPLE_BONUS = 2000;
+const SAME_PLATFORM_BONUS = 1000;
 const idOf = (a) => `${a.gateway}/${a.agentId}`;
 const out = (s) => process.stdout.write(`${s}\n`);
 
@@ -21,12 +24,12 @@ export function swapCause(b) {
   return b.quotaLeft === 0 || QUOTA_RE.test(b.reason ?? "") ? "quota" : "502";
 }
 
-/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且已用不超过 85% (#1495, 满额未用的 quotaFull 也算); 同平台的排前。 */
+/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且已用不超过 85% (#1495, 满额未用的 quotaFull 也算); 额度充足的排前 (#1589), 同平台次之。 */
 export function swapCandidates(agents, origin, bridged) {
   const o = agents.find((a) => idOf(a) === idOf(origin));
   return agents
     .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN)
-    .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (o?.platform && a.platform === o.platform ? 1000 : 0) }));
+    .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
 }
 
 const redispatch = (b, to) => `hxaioa ctx dispatch ${to} --room ${b.room}${b.topic ? ` --topic ${b.topic}` : ""} --name ${b.name}`;
