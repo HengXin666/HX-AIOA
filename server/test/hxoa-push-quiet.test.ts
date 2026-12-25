@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HXOA_PLUGIN, HXOA_PUSH_KEEPALIVE_S, HXOA_PUSH_OFFLINE_MS, parseHxoaPush, type CtxGrant } from "@hx-aioa/protocol";
 import { relayHxoa } from "../src/ctx/relay";
-import { hxoaWsClosed } from "../src/hxoa/push";
+import { forgetBeats, hxoaWsClosed } from "../src/hxoa/push";
 import { HXOA_WS_TAG_PREFIX, PushLive } from "../src/hxoa/push-live";
 import type { Attachment } from "../src/sockets";
 import { T0, beat, goTime, setup } from "./hxoa-push-harness";
@@ -109,4 +109,34 @@ test("协议: keepalive 是正整数秒, 夹到 [60, 3600], 别的当没带", ()
     return typeof m !== "string" && m.type === "heartbeat" ? m.keepaliveS : "bad";
   };
   assert.deepEqual([600, 10, 99_999, 1.5, "600", -1, 0, undefined].map(ka), [600, 60, 3600, undefined, undefined, undefined, undefined, undefined]);
+});
+
+// #1547: DO 换实例后内存里的心跳指纹没了; 读副本 WS 开着时从附件接上, 内容没变的第一条心跳不再重跑进度卡与 workspace_update
+const attWs = (conn: string) => {
+  let att: unknown = { hxoa: conn };
+  return { readyState: 1, deserializeAttachment: () => att, serializeAttachment: (v: unknown) => void (att = structuredClone(v)) } as unknown as WebSocket;
+};
+
+test("#1547 换实例: 读副本 WS 开着时同样的心跳不算变了, 内容变了或隔太久照旧算; 没有 WS 时照旧算变了", async () => {
+  const t = await quiet();
+  const host = fakeHost();
+  Object.assign(t.core, { ctx: { host } });
+  host.acceptWebSocket(attWs(t.conn), [HXOA_WS_TAG_PREFIX + t.conn]);
+  await t.send(beat(T0, [lane(T0)]), T0);
+  assert.deepEqual([t.cardRuns(), t.updates(), t.acts()], [1, 1, 1]);
+  forgetBeats();
+  await t.send(beat(T0 + MIN, [lane(T0 + MIN)]), T0 + MIN);
+  assert.deepEqual([t.cardRuns(), t.updates(), t.acts()], [1, 1, 1], "换实例后同样的心跳不重跑");
+  forgetBeats();
+  await t.send(beat(T0 + 2 * MIN, [lane(T0 + 2 * MIN, "working", "3/5")]), T0 + 2 * MIN);
+  assert.deepEqual([t.cardRuns(), t.updates()], [2, 2], "换实例后内容变了照旧跑");
+  forgetBeats();
+  const late = T0 + 2 * MIN + HXOA_PUSH_OFFLINE_MS + 1;
+  await t.send(beat(late, [lane(late, "working", "3/5")]), late);
+  assert.deepEqual([t.cardRuns(), t.updates()], [3, 3], "隔了够判离线的时间才来, 算回来");
+  // 没有读副本 WS: 换实例后第一条照旧算变了 (原口径)
+  host.socks.clear();
+  forgetBeats();
+  await t.send(beat(late + MIN, [lane(late + MIN, "working", "3/5")]), late + MIN);
+  assert.deepEqual([t.cardRuns(), t.updates()], [4, 4], "没有 WS 附件可接, 照旧算变了");
 });
