@@ -123,6 +123,17 @@ export const AOP_POINTS_MSG = {
     core: "core:stream-match (protocol ctxStreamMatches)",
     issue: "#1033",
   },
+  // 直连谁 (#1409): 外接令牌问一次哪些 hxoad 有它的读副本, CLI 缓存到过期; core: 颁发人推送已登记总览公钥的 hxoad 接入, 切面可换顺序, 加减主机或给空 (全走 CF)
+  "ctx.relay.hosts": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), hosts: scalar("CtxRelayHost[]") },
+    output: { hosts: scalar("CtxRelayHost[]") },
+    core: "core:relay-hosts (server/src/ctx/relay.ts)",
+    issue: "#1409",
+  },
   // 操作状态帧送不送 (#1053): 桥接派活状态迁移 (forwarded / switching / delivered / done / failed) 推给能读那个群的流订阅, 只在内存不落库; core: 按订阅条件判 (协议 ctxOpMatches), 切面可改帧 (换说法, 补额度) 或拦下
   "ctx.stream.op": {
     run: "server",

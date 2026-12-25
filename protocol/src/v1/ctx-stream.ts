@@ -19,6 +19,8 @@ export const CTX_STREAM_Q = {
   mention: "mention",
   // #1117: 只要这些 Agent (令牌 id 或名字) 的操作状态; 只收窄操作状态, 不挡消息
   agent: "agent",
+  // #1409: hxoad 读副本的连接, 多收 listen 预设的触发帧 (带全文 text) 与 ctx_relay_dirty; 要 listen 权限
+  relay: "relay",
 } as const;
 
 // 补发最多回看多少条; 超过的标 gap
@@ -90,6 +92,8 @@ export type CtxStreamHello = {
   heartbeatS: number;
   // 会推直连 ask 的回复到帧 ctx_ask (#1169); 旧服务端没有, 客户端据此退回取回复的老办法
   ask?: boolean;
+  // relay 模式生效 (#1409): 这条连接也收触发帧与 dirty 帧
+  relay?: boolean;
 };
 export type CtxStreamFrame = { t: "ctx_stream" } & CtxStreamBatch;
 

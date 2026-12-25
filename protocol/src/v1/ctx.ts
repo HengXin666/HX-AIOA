@@ -503,7 +503,8 @@ export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
 // WS listen 帧: 服务端推触发包; 客户端发来的 ack 服务端忽略, 游标只在客户端存
-export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket };
+// text: relay 连接 (#1409) 上带服务端渲染好的全文触发包, 副本按它答文本模式的 listen
+export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket; text?: string };
 export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 
 // mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)

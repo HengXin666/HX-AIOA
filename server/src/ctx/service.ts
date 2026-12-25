@@ -427,9 +427,11 @@ export class CtxService {
     return { posted };
   }
 
-  // 没被桥接接走: 照 /ctx/listen 预设经 StreamHub 投递 (#1195), 有监听者收下才记送达
+  // 没被桥接接走: 照 /ctx/listen 预设经 StreamHub 投递 (#1195), 有监听者收下才记送达; 只有读副本收下 (#1409) 只记因果, Agent 取走前不亮处理中
   private deliver(rd: CtxReader, ev: Envelope): void {
-    if (listenDeliver(this.core(), rd, ev)) this.delivered(rd.grant, ev);
+    const to = listenDeliver(this.core(), rd, ev);
+    if (to.direct) this.delivered(rd.grant, ev);
+    else if (to.relay) this.relayed(rd.grant, ev);
   }
 
   /** 派活 (切点 workspace.dispatch): 接了 (派出去或回了拒绝) 就不再当普通 @ 送给 Agent。 */
@@ -457,6 +459,14 @@ export class CtxService {
     this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
     this.told({ gid: g.id, room, seq: ev.seq });
     void this.working(g, room, true);
+  }
+
+  /** 触发交给了 hxoad 读副本 (#1409): 记因果与已送达, 不亮处理中 (Agent 还没取走; 取走后 --exec 自己报处理中)。 */
+  relayed(g: CtxGrant, ev: Envelope): void {
+    const room = groupOf(ev);
+    if (!room) return;
+    this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
+    this.told({ gid: g.id, room, seq: ev.seq });
   }
 
   /** 处理中标记: 走在线状态的 "输入中", ttl 更长, 只在内存。 */

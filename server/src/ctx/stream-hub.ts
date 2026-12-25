@@ -11,6 +11,8 @@ import {
   type CtxOpFrame,
   type CtxOpSnapFrame,
   type CtxOpState,
+  type CtxRelayDirty,
+  type CtxRelayDirtyWhat,
   type CtxStreamFilter,
   type CtxStreamFrame,
   type CtxStreamHello,
@@ -36,11 +38,17 @@ const ERR_STREAM_SUB = "订阅已失效";
 type Wake = "event" | "revoked" | "timeout";
 type Waiters<T> = Map<string, Set<(v: T) => void>>;
 type Asker = { grant: string; id: string };
+// 一条触发交给了谁 (#1409): direct 是 CLI 自己的监听 (长轮询或 listen WS), relay 只有 hxoad 读副本的连接
+export type PresetTo = { direct: boolean; relay: boolean };
+// hxoad 读副本的连接 (#1409) 都打这个标签, 也打 listen 预设标签收触发
+export const CTX_RELAY_TAG = "ctxr";
 
 /** WS 推送与长轮询等待者 (都只在内存): 每个连接一条串行链, 保证先补发再实时, 按 seq 升序, 推过的不再推。 */
 export class StreamHub {
   private readonly subs = new WeakMap<WebSocket, { sub: StreamSub; at: number }>();
   private readonly marks = new WeakMap<WebSocket, number>();
+  // 预设 (触发) 的游标单独记: relay 连接同时收流与触发, 两路各自去重
+  private readonly pmarks = new WeakMap<WebSocket, number>();
   private readonly chains = new WeakMap<WebSocket, Promise<void>>();
   private readonly waiters: Waiters<Wake> = new Map();
   private readonly askWaiters: Waiters<Wake> = new Map();
@@ -56,7 +64,7 @@ export class StreamHub {
   ) {}
 
   /** 新连接: 先 hello, 再从 cursor 补发到 head (一批一帧)。 */
-  attach(ws: WebSocket, sub: StreamSub, cursor: number): void {
+  attach(ws: WebSocket, sub: StreamSub, cursor: number, relay = false): void {
     this.subs.set(ws, { sub, at: Date.now() });
     this.marks.set(ws, cursor);
     const core = this.core();
@@ -67,6 +75,7 @@ export class StreamHub {
       filter: sub.filter,
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
       ask: true,
+      ...(relay ? { relay } : {}),
     } satisfies CtxStreamHello);
     void this.chain(ws, async () => {
       await this.snap(ws, sub);
@@ -145,30 +154,46 @@ export class StreamHub {
 
   /** 预设连接 (#1195): 不挂 CTX_STREAM_TAG, 不收全量推送, 只收 preset() 交来的; 和全量订阅同一条串行链与游标去重, 先补发 (replay) 再实时。 */
   attachPreset(ws: WebSocket, cursor: number, replay: (mark: (seq: number) => void) => Promise<void>): void {
-    this.marks.set(ws, cursor);
-    void this.chain(ws, () => replay((seq) => this.marks.set(ws, Math.max(this.marks.get(ws) ?? 0, seq))));
+    this.pmarks.set(ws, cursor);
+    void this.chain(ws, () => replay((seq) => this.pmarks.set(ws, Math.max(this.pmarks.get(ws) ?? 0, seq))));
   }
 
-  /** 交给一把令牌的预设订阅: 叫醒它的长轮询 (带上这条), 给打了 tag 的 WS 各排一帧 (frame 按连接的订阅条件算, 同条件只算一次, 给 null 不发); 有人收返回 true。 */
-  preset(tag: string, id: string, ev: Envelope, frame: (filter: CtxStreamFilter) => Promise<object | null>): boolean {
+  /** 交给一把令牌的预设订阅: 叫醒它的长轮询 (带上这条), 给打了 tag 的 WS 各排一帧 (frame 按连接的订阅条件算, 同条件只算一次, 给 null 不发; relay 连接的帧带全文); 返回交给了谁。 */
+  preset(tag: string, id: string, ev: Envelope, frame: (filter: CtxStreamFilter, relay: boolean) => Promise<object | null>): PresetTo {
     const woke = this.wake(id, ev, this.presetWaiters);
     const socks = this.host?.getWebSockets(tag) ?? [];
     // 触发包马上开算 (不等链轮到), 同条件的连接共用一份
     const memo = new Map<string, Promise<object | null>>();
+    let direct = woke;
+    let relay = false;
     for (const ws of socks) {
+      const r = isRelay(ws);
+      if (r) relay = true;
+      else direct = true;
       const filter = presetFilter(ws);
-      const key = JSON.stringify(filter);
-      if (!memo.has(key)) memo.set(key, frame(filter));
+      const key = JSON.stringify([filter, r]);
+      if (!memo.has(key)) memo.set(key, frame(filter, r));
       const once = memo.get(key)!;
       void this.chain(ws, () =>
         once.then((f) => {
-          if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
+          if ((this.pmarks.get(ws) ?? 0) >= ev.seq) return;
           if (f) sendFrame(ws, f);
-          this.marks.set(ws, ev.seq);
+          this.pmarks.set(ws, ev.seq);
         }),
       );
     }
-    return woke || socks.length > 0;
+    return { direct, relay };
+  }
+
+  /** 读副本作废通知 (#1409): pdata 只给同一颁发人的 relay 连接, 带 room 的只给读得到那个群的; 不读行 (订阅读者已缓存)。 */
+  dirty(what: CtxRelayDirtyWhat, x: { uid?: string; room?: string }): void {
+    const frame: CtxRelayDirty = { t: "ctx_relay_dirty", what, ...(x.room ? { room: x.room } : {}), ts: Date.now() };
+    for (const ws of this.host?.getWebSockets(CTX_RELAY_TAG) ?? [])
+      void this.chain(ws, async () => {
+        const sub = await this.grantSubOf(ws);
+        if (!sub || (x.uid && sub.grant.uid !== x.uid) || (x.room && !sub.rd.sees(x.room))) return;
+        sendFrame(ws, frame);
+      });
   }
 
   /** 预设订阅的长轮询: 交来一条给那条消息, 超时或吊销给 null。 */
@@ -298,12 +323,21 @@ export class StreamHub {
   }
 }
 
-// 预设连接的订阅条件存在附件里 (休眠醒来也在); 读不到附件时用 listen 预设
+// 预设连接的订阅条件存在附件里 (休眠醒来也在); 读不到附件时用 listen 预设; relay 连接的附件是流的条件, 触发一律按 listen 预设
 function presetFilter(ws: WebSocket): CtxStreamFilter {
   try {
-    return attOf(ws).stream ?? CTX_LISTEN_PRESET;
+    const a = attOf(ws);
+    return (a.relay ? undefined : a.stream) ?? CTX_LISTEN_PRESET;
   } catch {
     return CTX_LISTEN_PRESET;
+  }
+}
+
+function isRelay(ws: WebSocket): boolean {
+  try {
+    return attOf(ws).relay === true;
+  } catch {
+    return false;
   }
 }
 

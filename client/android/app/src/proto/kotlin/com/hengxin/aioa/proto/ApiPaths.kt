@@ -152,6 +152,7 @@ object ApiPaths {
     const val PATH_CTX_POLLS = "api/v1/ctx/polls"
     const val PATH_CTX_RECEIPT_STATS = "api/v1/ctx/receipts/stats"
     const val PATH_CTX_REGISTER = "api/v1/ctx/register"
+    const val PATH_CTX_RELAY = "api/v1/ctx/relay"
     const val PATH_CTX_ROOMS = "api/v1/ctx/rooms"
     const val PATH_CTX_SEARCH = "api/v1/ctx/search"
     const val PATH_CTX_SEND = "api/v1/ctx/send"
