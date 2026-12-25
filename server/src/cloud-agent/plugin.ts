@@ -24,6 +24,8 @@ export class CloudAgentHub {
   // 网关连通 (#861): 出网都经它记下拿没拿到回应
   readonly reach = new GatewayReach();
   private readonly netOf: typeof fetch;
+  // 接入归属与地址 (#1489): 群里的 Agent 列表每把令牌都问, 按接入 id 留一份 (没有也留), 增删清时作废; 改名不影响这两项
+  private readonly gws = new Map<string, { u: string; base: string } | null>();
 
   constructor(
     private readonly env: Env,
@@ -77,13 +79,23 @@ export class CloudAgentHub {
     };
     // 换完 IP 等新出口时 (#1053): 这个账号上正在转发的桥接推 op_state switching
     s.switching = (x) => this.ctx?.core().ctx.switching(uid, x);
+    s.changed = () => this.gws.clear();
     return s;
   }
 
   /** 这条接入归哪个账号 (回调不带账号, 按接入 id 找); 没有返回 null。 */
   ownerOf(gateway: string): string | null {
+    return this.gateway(gateway)?.u ?? null;
+  }
+
+  /** 接入的归属账号与地址; 同一次唤醒里同一 id 只读一次库。 */
+  gateway(id: string): { u: string; base: string } | null {
+    if (this.gws.has(id)) return this.gws.get(id)!;
     this.of(this.owner);
-    return this.sql.exec<{ u: string }>(`SELECT u FROM ${this.t.gateway} WHERE id = ?`, gateway).toArray()[0]?.u ?? null;
+    const r = this.sql.exec<{ u: string; base: string }>(`SELECT u, base FROM ${this.t.gateway} WHERE id = ?`, id).toArray()[0];
+    const v = r ? { u: r.u, base: r.base } : null;
+    this.gws.set(id, v);
+    return v;
   }
 
   /** 在跟的发送 (#685): 30 分钟内发出, 接入开着后台提醒, 按账号分组; 内存里的 (含存在 hxoad 的, #1439) 加 Hub 表里的。 */

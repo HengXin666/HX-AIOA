@@ -1,7 +1,7 @@
 import { agentAccess, agentLine, AGENT_ME_WHO, AGENT_NOT_JOINED, AGENT_OWNER_WHO, AGENT_QUOTA_LINES, botTrigger, CTX_MENTION_PREFIX, ctxBotMentionable, ctxSourceId, ctxWorkOf, ctxOnlineOf, pollListening, pollTrigger, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
-import { Copy, Ellipsis, MessageCircle, Pencil, Settings2, UserMinus } from "lucide-react";
+import { Copy, Ellipsis, ExternalLink, MessageCircle, Pencil, Settings2, UserMinus } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { agentBus } from "../../core/agent-bus";
@@ -41,6 +41,56 @@ export function useAgentEntries(channel: string): AgentEntry[] {
 }
 
 type Open = { bot?: CtxChatBot; poll?: CtxPollAgent; name: string };
+type InRoom<T> = T & { channel: string };
+// open: 行自己去的地方 (侧栏 Agent 状态行的 打开群 / 打开议题); manage: 调用方另给的管理入口 (群主管定时巡群), 没给时我接入的外接开管理弹层
+export type AgentMenuIn = { channel: string; name: string; sid: string; bot?: CtxChatBot; poll?: CtxPollAgent; manage?: () => void; open?: { label: string; go: () => void } };
+
+/** Agent 行菜单 (切点 ui.chat.rail.agent.menu 的 core): 群资料的 Agent 行与侧栏 Agent 状态行同一份条目, 同一套弹窗; node 挂在不会随菜单关掉的地方 */
+export function useAgentMenu() {
+  const user = useUser();
+  const owner = user?.role === "owner";
+  const [talking, setTalking] = useState<InRoom<Open> | null>(null);
+  const [ending, setEnding] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
+  const [managing, setManaging] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
+  const [facing, setFacing] = useState<string | null>(null);
+  const talk = (channel: string, o: Open) => setTalking({ ...o, channel });
+  const end = (x: InRoom<{ bot: CtxChatBot }>) => ctx.dropBot(x.channel, x.bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
+  const items = (x: AgentMenuIn): KitMenuItem[] => {
+    const mine = x.bot && x.bot.issuer.id === user?.id ? x.bot : undefined;
+    const manage = x.manage ?? (mine ? () => setManaging({ channel: x.channel, bot: mine }) : undefined);
+    const who: Open = { name: x.name, ...(x.bot ? { bot: x.bot } : {}), ...(x.poll ? { poll: x.poll } : {}) };
+    return [
+      { label: x.open?.label ?? "", icon: ExternalLink, hidden: !x.open, onSelect: () => x.open?.go() },
+      { label: RAIL_TALK, icon: MessageCircle, hidden: !x.bot && !x.poll, onSelect: () => talk(x.channel, who) },
+      { label: RAIL_MANAGE, icon: Settings2, hidden: !manage, onSelect: () => manage?.() },
+      SEP,
+      { label: "复制名字", icon: Copy, onSelect: () => void copyText(x.name, "名字") },
+      SEP,
+      { label: RAIL_FACE, icon: Pencil, hidden: !owner, onSelect: () => setFacing(x.sid) },
+      SEP,
+      { label: RAIL_END, icon: UserMinus, danger: true, hidden: !mine, onSelect: () => mine && setEnding({ channel: x.channel, bot: mine }) },
+    ];
+  };
+  const node = (
+    <>
+      {ending && (
+        <KitConfirm
+          open
+          onOpenChange={(v) => !v && setEnding(null)}
+          title={`${RAIL_END_VERB} ${ending.bot.name}?`}
+          description="会吊销它的令牌: 它马上读不到这个群, 也发不了消息; 要用得重新接入"
+          action={RAIL_END_VERB}
+          danger
+          onConfirm={() => end(ending)}
+        />
+      )}
+      {talking && <AgentChat channel={talking.channel} bot={talking.bot} poll={talking.poll} name={talking.name} onClose={() => setTalking(null)} />}
+      {managing && <BotManage channel={managing.channel} bot={managing.bot} onClose={() => setManaging(null)} />}
+      <SenderEditDialog sid={facing} onClose={() => setFacing(null)} />
+    </>
+  );
+  return { items, talk, node };
+}
 
 /**
  * 群里的 Agent 列表 (切点 ui.chat.agents.list, 行是 ui.chat.rail.agents, 菜单是 ui.chat.rail.agent.menu): 右栏 Agent 段与 群里的 Agent 子页是同一个件, 同一种行, 点了处处一样 (list-row 原则 1);
@@ -53,10 +103,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
   const user = useUser();
   const me = user?.id;
   const menu = useKitMenu("w-44");
-  const [open, setOpen] = useState<Open | null>(null);
-  const [ending, setEnding] = useState<CtxChatBot | null>(null);
-  const [managing, setManaging] = useState<CtxChatBot | null>(null);
-  const [facing, setFacing] = useState<string | null>(null);
+  const am = useAgentMenu();
   const [pages, setPages] = useState(1);
   // 折叠了的分组 (#877, 切点 ui.chat.agents.group): 默认都展开, 组头点一下收起
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
@@ -86,29 +133,17 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
   const busy = new Set(pres.typing.filter((p) => ctxWorkOf(p, now).state === "working").map((p) => p.id));
   // 在线判定 (#861): 协议 ctxOnlineOf, 桥接 Agent 另看网关连通 reach; 离线的原因接在次行
   const online = (b: CtxChatBot) => botOnline(b, pres, now);
-  const end = (b: CtxChatBot) => ctx.dropBot(channel, b.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
-  const owner = user?.role === "owner";
   const manager = canManageAgents(who);
-  const items = (name: string, sid: string, talk: () => void, manage?: () => void, mine?: CtxChatBot): KitMenuItem[] => [
-    { label: RAIL_TALK, icon: MessageCircle, onSelect: talk },
-    { label: RAIL_MANAGE, icon: Settings2, hidden: !manage, onSelect: () => manage?.() },
-    SEP,
-    { label: "复制名字", icon: Copy, onSelect: () => void copyText(name, "名字") },
-    SEP,
-    { label: RAIL_FACE, icon: Pencil, hidden: !owner, onSelect: () => setFacing(sid) },
-    SEP,
-    { label: RAIL_END, icon: UserMinus, danger: true, hidden: !mine, onSelect: () => mine && setEnding(mine) },
-  ];
   const more = (list: KitMenuItem[]) => (
     <Button size="icon-xs" variant="ghost" aria-label="更多" className="text-muted-foreground" onClick={menu.openFrom(list)} data-rail-agent-more="">
       <Ellipsis />
     </Button>
   );
   const pollRow = (p: CtxPollAgent, a: ChatAgent | undefined, extra?: string): ReactNode => {
-    const talk = () => setOpen({ poll: p, name: p.name });
+    const talk = () => am.talk(channel, { poll: p, name: p.name });
     const listening = pollListening(p, pres.listening);
     const manage = a && manager ? () => agentBus.emit({ channel, keyId: a.keyId, sourceId: a.sourceId }) : undefined;
-    const list = items(p.name, p.sourceId, talk, manage);
+    const list = am.items({ channel, name: p.name, sid: p.sourceId, poll: p, ...(manage ? { manage } : {}) });
     // 群主看得到要处理的问题 (未按时运行, 令牌将过期), 放次行第二行 (同旧子页)
     const issue = manage && a ? agentAccess(a, now, listening, channel).issues.find((x) => x.level !== "info") : undefined;
     // 次行 (切点 ui.chat.agents.line): 接入人 · 类型 · 触发方式, 再接组头没写的分组段
@@ -131,9 +166,9 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
     );
   };
   const botRow = (b: CtxChatBot, extra?: string): ReactNode => {
-    const talk = () => setOpen({ bot: b, name: b.name });
-    const mine = b.issuer.id === me ? b : undefined;
-    const list = items(b.name, ctxSourceId(b.id), talk, mine ? () => setManaging(b) : undefined, mine);
+    const talk = () => am.talk(channel, { bot: b, name: b.name });
+    const mine = b.issuer.id === me;
+    const list = am.items({ channel, name: b.name, sid: ctxSourceId(b.id), bot: b });
     const q = quota(b);
     // 在做的活 (#779, 切点 ui.chat.agent.work): 次行换成 #N · 第 n/m 步, 下面细进度条, 行尾一个标签说状态
     const w = b.joined ? workOf(b, b.id, cards) : null;
@@ -188,20 +223,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
       </KitRowGroup>
       {variant === "page" && off && <p className="text-xs text-muted-foreground">{CTX_OFF_NOTE}</p>}
       {menu.node}
-      {ending && (
-        <KitConfirm
-          open
-          onOpenChange={(v) => !v && setEnding(null)}
-          title={`${RAIL_END_VERB} ${ending.name}?`}
-          description="会吊销它的令牌: 它马上读不到这个群, 也发不了消息; 要用得重新接入"
-          action={RAIL_END_VERB}
-          danger
-          onConfirm={() => end(ending)}
-        />
-      )}
-      {open && <AgentChat channel={channel} bot={open.bot} poll={open.poll} name={open.name} onClose={() => setOpen(null)} />}
-      {managing && <BotManage channel={channel} bot={managing} onClose={() => setManaging(null)} />}
-      <SenderEditDialog sid={facing} onClose={() => setFacing(null)} />
+      {am.node}
     </div>
   );
 }
