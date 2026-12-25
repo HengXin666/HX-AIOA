@@ -229,7 +229,7 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                 m.acts?.let { NoticeActs(it) }
             }
         }
-        if (todo) TodoChips(model.spaces, group, m.seq, m.mine) { seq -> model.groups.jumpTo(seq) }
+        if (todo) TodoChips(model.spaces, model.views, group, m.seq, m.mine) { seq -> model.groups.jumpTo(seq) }
     }
 }
 

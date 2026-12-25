@@ -195,6 +195,8 @@ object Constants {
     // 待办看板 (#1309): 待办插件出的插件界面, 与 protocol TODO_BOARD_VIEW 一致; 群里的看板经 app.page 的 ctx.path = chat/<群>
     const val TODO_BOARD_VIEW = "hengxin666.todo.board"
     const val TODO_BOARD_CHAT = "chat/"
+    // 待办详情与编辑 (#1310): 同一项挂载的 ctx.path = todo/<群>/<id>, 与 protocol TODO_ITEM_PREFIX 一致
+    const val TODO_ITEM_PATH = "todo/"
     // 两种 Agent (#399 主人定名): 群主用群密钥接入的叫 "云 Agent"; 成员颁发外接令牌的 Codex, Claude Code 叫 "本地 Agent" (ui/ctx/CtxModel.kt 的 CTX_TAG)
     const val CLOUD_AGENT = com.hengxin.aioa.proto.AgentKinds.CLOUD
     /** 会话输入卡 + 菜单与群成员 + 里的同一项 (#534 #565)。 */

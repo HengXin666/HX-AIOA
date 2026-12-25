@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +55,7 @@ fun TodoCompact(spaces: SpacesState, views: PluginViews, limit: Int, onJump: (St
     var area by rememberSaveable { mutableStateOf(ALL) }
     var closed by rememberSaveable { mutableStateOf(setOf<String>()) }
     var board by rememberSaveable { mutableStateOf(false) }
-    val ui = rememberTodoUi(spaces, rows, onJump)
+    val ui = rememberTodoUi(spaces, views, rows, onJump)
     val areas = remember(rows) { rows.filter { !it.finished }.map { it.areaKey }.distinct() }
     val open = remember(rows, area) { forest(rows.filter { !it.finished && (area == ALL || it.areaKey == area) }, rows) }
     val toggle = { k: String -> closed = if (k in closed) closed - k else closed + k }
@@ -93,7 +94,7 @@ fun todoFlowOpen(id: String, byKey: Map<String, TodoRow>, open: (TodoRow) -> Uni
 fun TodoFlowHost(spaces: SpacesState, views: PluginViews, onJump: (String, Long) -> Unit, content: @Composable () -> Unit) {
     val rows = spaces.allTodos().orEmpty()
     var board by rememberSaveable { mutableStateOf(false) }
-    val ui = rememberTodoUi(spaces, rows, onJump)
+    val ui = rememberTodoUi(spaces, views, rows, onJump)
     val byKey = remember(rows) { rows.associateBy { "${it.channel}:${it.id}" } }
     CompositionLocalProvider(LocalFlowOpen provides { id: String -> todoFlowOpen(id, byKey, ui.open) }) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,7 +116,7 @@ fun TodoFocus(spaces: SpacesState, views: PluginViews, onJump: (String, Long) ->
     val now = rememberNow()
     val focus = remember(rows, now) { focusNodes(rows, now) }
     var board by rememberSaveable { mutableStateOf(false) }
-    val ui = rememberTodoUi(spaces, rows, onJump)
+    val ui = rememberTodoUi(spaces, views, rows, onJump)
     if (focus.isNotEmpty()) CompositionLocalProvider(LocalNow provides now) { Card(onClick = { board = true }) {
         CardHeader("list-checks", "重点待办", "${focus.size} 条")
         focus.take(FOCUS_LIMIT).forEach { NodeRows(it, 0, emptySet(), {}, ui.open, showRepo = true, showArea = true, tick = ui.tick) }
@@ -139,45 +140,41 @@ fun TodoBoardScreen(spaces: SpacesState, views: PluginViews, close: () -> Unit, 
     }
 }
 
-/** 精简视图与重点卡片共用: 点一条出详情, 详情里可编辑, 删除, 跳原消息。 */
+/** 精简视图, 重点卡片, 看板与消息下的待办共用: 点一条出详情 (待办插件的插件界面, #1310), 编辑, 删除, 跳原消息都在里面。 */
 class TodoUi(
     private val spaces: SpacesState,
+    private val views: PluginViews,
     private val rows: List<TodoRow>,
     private val onJump: (String, Long) -> Unit,
-    pickedState: MutableState<TodoRow?>,
-    editingState: MutableState<TodoRow?>,
+    atState: MutableState<TodoAt?>,
 ) {
-    private var picked by pickedState
-    private var editing by editingState
-    val open: (TodoRow) -> Unit = { picked = it }
+    private var at by atState
+    val open: (TodoRow) -> Unit = { at = TodoAt(it.channel, it.id) }
     val tick: (TodoRow) -> Unit = { spaces.setTodo(it.channel, it, !it.finished) }
 
     fun create(area: String?, channel: String? = null) {
-        editing = TodoRow(newTodoId(), "", null, TodoRow.STATE_OPEN, 2, null, 0, channel = channel ?: homeGroup(rows), area = area)
+        at = TodoAt(channel ?: homeGroup(rows), newTodoId(), fresh = true, area = area)
     }
 
     @Composable
     fun Sheets() {
-        picked?.let { p -> rows.find { it.channel == p.channel && it.id == p.id } }?.let { r ->
-            TodoSheet(
-                r, rows, { picked = null },
-                setState = { s -> spaces.setState(r.channel, r, s) },
-                setPrio = { p -> spaces.setPrio(r.channel, r, p) },
-                edit = { picked = null; editing = r },
-                remove = { picked = null; spaces.deleteTodo(r) },
-                undoRoll = { spaces.undoRoll(r) },
-            ) { seq -> picked = null; onJump(r.channel, seq) }
+        val a = at ?: return
+        val row = rows.find { it.channel == a.channel && it.id == a.id }
+        // 这条在本地没了 (删了) 就关掉; 新建的还没同步回来时照常开着
+        if (row == null && !a.fresh) {
+            LaunchedEffect(a) { at = null }
+            return
         }
-        editing?.let { r -> TodoEdit(r, areasOf(rows), pool = rows, fresh = rows.none { it.channel == r.channel && it.id == r.id }, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
+        val byKey = remember(rows) { rows.associateBy { "${it.channel}:${it.id}" } }
+        TodoItemSheet(views, a, row, byKey, open, { at = null }, onJump)
     }
 }
 
-// 打开的详情与编辑放在组合里, 行变了 (同步回来) 用最新的那份找, 详情跟着刷新
+// 打开的详情放在组合里, 行变了 (同步回来) 用最新的那份找
 @Composable
-internal fun rememberTodoUi(spaces: SpacesState, rows: List<TodoRow>, onJump: (String, Long) -> Unit): TodoUi {
-    val picked = remember { mutableStateOf<TodoRow?>(null) }
-    val editing = remember { mutableStateOf<TodoRow?>(null) }
-    return TodoUi(spaces, rows, onJump, picked, editing)
+internal fun rememberTodoUi(spaces: SpacesState, views: PluginViews, rows: List<TodoRow>, onJump: (String, Long) -> Unit): TodoUi {
+    val at = remember { mutableStateOf<TodoAt?>(null) }
+    return TodoUi(spaces, views, rows, onJump, at)
 }
 
 @Composable

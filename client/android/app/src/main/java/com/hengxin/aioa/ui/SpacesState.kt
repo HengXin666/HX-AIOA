@@ -92,23 +92,6 @@ internal fun todoRow(o: JSONObject): Pair<String, TodoRow>? {
     )
 }
 
-/** 编辑面板能改的字段写进行 body; null 的删掉 (服务端按缺省处理)。状态不在这里写, 免得盖掉编辑期间 Agent 或 GitHub 同步改的。 */
-internal fun planInto(body: JSONObject, r: TodoRow) {
-    fun opt(k: String, v: Any?) { if (v == null) body.remove(k) else body.put(k, v) }
-    body.put("title", r.title).put("prio", r.prio)
-    opt("note", r.note)
-    opt("area", r.area)
-    opt("due", r.due)
-    opt("remind", r.remind?.takeIf { r.due != null })
-    opt("alarm", r.alarm.takeIf { it && r.due != null })
-    opt("star", r.star.takeIf { it })
-    opt(KEY_AFTER, r.after.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
-    val tz = java.util.TimeZone.getDefault().getOffset(r.due ?: System.currentTimeMillis()) / TodoRow.MINUTE_MS.toInt()
-    // 按月 / 年的锚定日取截止那天 (31 号在短月落月底, 下个月回到 31 号)
-    val day = r.due?.let { java.util.Calendar.getInstance().apply { timeInMillis = it }.get(java.util.Calendar.DAY_OF_MONTH) }
-    opt("every", r.everyUnit?.takeIf { r.due != null }?.let { u -> JSONObject().put("unit", u).put("n", r.everyN).put("tz", tz).also { if (u == "month" || u == "year") it.put("day", day) } })
-}
-
 /** 工作台的界面状态: 布局来自 space_update 帧, 用户的排序与尺寸 PUT 到服务端, 打开时取一次服务端解析好的当前值。 */
 class SpacesState(
     private val context: Context,
@@ -259,34 +242,6 @@ class SpacesState(
     /** 本账号所有群的待办 (总览的看板, 重点待办)。 */
     fun allTodos(): List<TodoRow>? = todos(ALL_TODOS)
 
-    /** 新建或整条编辑: 新建 ver 为 0, 编辑在读到的整行上改计划字段 (保留 src, gh, created 等)。 */
-    fun saveTodo(row: TodoRow, fresh: Boolean) {
-        val id = "${row.channel}:${row.id}"
-        val now = System.currentTimeMillis()
-        if (fresh) todos[ALL_TODOS]?.let { todos[ALL_TODOS] = it + row.copy(created = now, updated = now) }
-        if (fresh && row.channel in todos) todos[row.channel] = todos[row.channel].orEmpty() + row.copy(created = now, updated = now)
-        if (!fresh) return patchTodo(row.channel, row) { planInto(it, row) }
-        io {
-            val body = JSONObject().put("channel", row.channel).put("created", now).put(KEY_STATE, row.state).also { planInto(it, row) }
-            val err = callErr(url(Constants.PDATA_API, Constants.TODO_PLUGIN, Constants.TODO_COLL, id), "PUT", JSONObject().put("ver", 0).put(KEY_BODY, body))
-            if (err != null) toast("待办没保存: ${err.second}")
-            pullTodos()
-        }
-    }
-
-    /** 删除写墓碑, 带读到的版本。 */
-    fun deleteTodo(row: TodoRow) {
-        for (k in todos.keys.toList()) todos[k] = todos[k].orEmpty().filter { !(it.id == row.id && it.channel == row.channel) }
-        val id = "${row.channel}:${row.id}"
-        io {
-            val ver = todoLock.withLock { todoRows[id] }?.optInt("ver") ?: return@io pullTodos()
-            val target = url(Constants.PDATA_API, Constants.TODO_PLUGIN, Constants.TODO_COLL, id)?.newBuilder()?.addQueryParameter("ver", ver.toString())?.build()
-            val err = callErr(target, "DELETE", null)
-            if (err != null && err.first != HTTP_CONFLICT) toast("没删掉: ${err.second}")
-            pullTodos()
-        }
-    }
-
     private suspend fun toast(text: String) = withContext(Dispatchers.Main) { kitToast(text) }
 
     /** 刚勾完成的那条 (勾之前的样子): 看板底部出 "撤销" 条, 几秒后自动消失。 */
@@ -320,8 +275,6 @@ class SpacesState(
     }
 
     fun setState(channel: String, row: TodoRow, state: String) = patchTodo(channel, row.copy(state = state)) { it.put(KEY_STATE, state) }
-
-    fun setPrio(channel: String, row: TodoRow, prio: Int) = patchTodo(channel, row.copy(prio = prio)) { it.put("prio", prio) }
 
     /** 改一条: 本地先换成 next, 再在读到的整行上改要改的字段, 带 ver 写回 (doneAt 与 gh 由服务端补)。 */
     private fun patchTodo(group: String, next: TodoRow, edit: (JSONObject) -> Unit) {

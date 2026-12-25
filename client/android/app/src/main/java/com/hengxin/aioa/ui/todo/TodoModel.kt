@@ -1,28 +1,13 @@
 package com.hengxin.aioa.ui.todo
-// 待办的文案与小工具: 详情, 编辑, 精选与提醒用; 看板的看法与筛选在协议 todo-board-model.ts (#1309)
+// 待办的文案与小工具: 精选与提醒用; 看板在协议 todo-board-model.ts (#1309), 详情与编辑在 todo-item-view.ts (#1310)
 
 import com.hengxin.aioa.kit.TodoRow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val DAY_FMT = "yyyy-MM-dd"
 private const val TIME_FMT = "HH:mm"
 internal const val DAY_MS = 86_400_000L
-/** 新建时可选的分区; 用过的自定义分区也会出现在选项里。 */
-val PRESET_AREAS = listOf("生活", "开发", "工作", "学习")
-
-/** 界面显示的四态, dropped 是旧数据按已完成算。 */
-val STATES = listOf(TodoRow.STATE_OPEN, TodoRow.STATE_DOING, TodoRow.STATE_HOLD, TodoRow.STATE_DONE)
-fun stateLabel(s: String) = when (s) {
-    TodoRow.STATE_DOING -> "进行中"
-    TodoRow.STATE_HOLD -> "挂起"
-    TodoRow.STATE_DONE -> "已完成"
-    TodoRow.STATE_DROPPED -> "已放弃"
-    else -> "待进行"
-}
-
-fun dayOf(ts: Long): String = SimpleDateFormat(DAY_FMT, Locale.ROOT).format(Date(ts))
 fun clock(ts: Long): String = SimpleDateFormat(TIME_FMT, Locale.ROOT).format(Date(ts))
 
 /** 倒计时, 见组件库 todoCountdown; 第二项为 true 表示逾期或 24 小时内 (标红)。 */
@@ -64,9 +49,6 @@ fun focusRows(rows: List<TodoRow>, now: Long = System.currentTimeMillis()): List
 const val MINUTE_MS = 60_000L
 // 没有任何待办时, 新建的放进待办插件自己的群
 const val DEFAULT_TODO_GROUP = "plugin-todo"
-
-/** 分区选项: 预设 + 已用过的, 未分区不算。 */
-fun areasOf(rows: List<TodoRow>): List<String> = (PRESET_AREAS + rows.mapNotNull { it.area }).distinct()
 
 /** 在 "全部" 里新建时放哪个群: 待办插件的群优先, 否则待办最多的群。 */
 fun homeGroup(rows: List<TodoRow>): String =

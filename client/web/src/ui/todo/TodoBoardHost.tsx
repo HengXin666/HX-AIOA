@@ -2,7 +2,6 @@ import { Button } from "@hx/ui/ui/button";
 import { TODO_BOARD_VIEW, TODO_PLUGIN, TODO_SHARE_AREA, todoBoardPath, type SlotId } from "@hx-aioa/protocol";
 import { Plus, Share2 } from "lucide-react";
 import { useMemo } from "react";
-import { nav } from "../../app/router";
 import { shares } from "../../core/shares";
 import { todos } from "../../core/todos";
 import { FlowOpenCtx } from "../pview/ctx";
@@ -18,7 +17,7 @@ import { uid } from "./tree";
  */
 export function TodoBoardHost({ channel, slot = "app.page" }: { channel?: string; slot?: Extract<SlotId, "app.page" | "space.panel"> }) {
   const all = useTodos();
-  const [open, add, detail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
+  const [open, add, detail] = useTodoDetail();
   const byUid = useMemo(() => new Map(all.map((t) => [uid(t), t])), [all]);
   const ctx: Record<string, string> = slot === "app.page" && channel ? { path: todoBoardPath(channel) } : {};
   return (

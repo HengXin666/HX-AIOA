@@ -1,10 +1,10 @@
-import { useState, useSyncExternalStore } from "react";
+import type { TodoItemRef } from "@hx-aioa/protocol";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { kitToast } from "../kit/feedback";
-import { newTodoId, storeOf, todos, type Todo, type TodoDraft, type TodoStore } from "../../core/todos";
-import { areasOf, dueText } from "./model";
-import { TodoEdit } from "./TodoEdit";
-import { TodoSheet } from "./TodoSheet";
-import { finished } from "./tree";
+import { newTodoId, storeOf, todos, type Todo, type TodoStore } from "../../core/todos";
+import { dueText } from "./model";
+import { TodoItemSheet } from "./TodoItemSheet";
+import { finished, uid } from "./tree";
 
 // 撤销条停留多久
 const UNDO_MS = 6000;
@@ -37,33 +37,20 @@ export async function tick(t: Todo, done: boolean): Promise<void> {
   });
 }
 
-type Detail = { kind: "sheet"; channel: string; id: string } | { kind: "edit"; d: TodoDraft; fresh: boolean } | null;
-
-/** 待办详情与编辑的弹层: 返回 [打开详情, 新建, 要渲染的元素]; 详情里的数据跟着同步刷新。 */
-export function useTodoDetail(onJump?: (channel: string, seq: number) => void, store: TodoStore = todos): [(t: Todo) => void, (channel: string, parent?: string, area?: string) => void, React.ReactNode] {
-  const all = useTodos(store);
-  const [st, setSt] = useState<Detail>(null);
-  const close = () => setSt(null);
-  const open = (t: Todo) => setSt({ kind: "sheet", channel: t.channel, id: t.id });
-  const owner = store.owner ? { owner: store.owner } : {};
-  const add = (channel: string, parent?: string, area?: string) => setSt({ kind: "edit", fresh: true, d: { id: newTodoId(), channel, title: "", state: "open", prio: 2, ...owner, ...(parent ? { parent } : {}), ...(area ? { area } : {}) } });
-  let node: React.ReactNode = null;
-  if (st?.kind === "sheet") {
-    const t = all.find((x) => x.channel === st.channel && x.id === st.id);
-    if (t)
-      node = (
-        <TodoSheet
-          t={t}
-          all={all}
-          onClose={close}
-          onEdit={() => setSt({ kind: "edit", fresh: false, d: store.draftOf(t) })}
-          onAddSub={() => add(t.channel, t.id, t.owner ? t.area : undefined)}
-          onOpen={open}
-          onJump={onJump}
-        />
-      );
-  } else if (st?.kind === "edit") {
-    node = <TodoEdit draft={st.d} fresh={st.fresh} areas={areasOf(all)} onClose={close} />;
-  }
+/**
+ * 待办详情与编辑的弹层 (#1310, 内容是待办插件的插件界面): 返回 [打开详情, 新建, 要渲染的元素];
+ * 详情的数据由插件随 pdata_sync 重取, 这条在本地没了 (删了) 就关掉。
+ */
+export function useTodoDetail(): [(t: Todo) => void, (channel: string, parent?: string, area?: string) => void, React.ReactNode] {
+  const all = useTodos();
+  const [at, setAt] = useState<TodoItemRef | null>(null);
+  const byUid = useMemo(() => new Map(all.map((t) => [uid(t), t])), [all]);
+  const open = (t: Todo) => setAt({ channel: t.channel, id: t.id, ...(t.owner ? { owner: t.owner } : {}) });
+  const add = (channel: string, parent?: string, area?: string) => setAt({ channel, id: newTodoId(), fresh: true, ...(parent ? { parent } : {}), ...(area ? { area } : {}) });
+  const gone = !!at && !at.fresh && !at.owner && todos.loaded && !byUid.has(uid(at));
+  useEffect(() => {
+    if (gone) setAt(null);
+  }, [gone]);
+  const node = at && !gone ? <TodoItemSheet at={at} byUid={byUid} onOpen={open} onClose={() => setAt(null)} /> : null;
   return [open, add, node];
 }

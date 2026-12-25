@@ -24,6 +24,8 @@ private const val OUT = "build/outputs/roborazzi/app"
 private const val GROUP_INFO_H = 1720
 // 云 Agent 看板列表是三级分组树 (#906), 比一屏高
 private const val CLOUD_BOARD_H = 1180
+// 待办新建表单 (#1310) 有十几个字段, 比一屏高
+private const val TODO_EDIT_H = 1400
 
 /**
  * 非资源类内部页截图 (#230 布局 v2): Agent, 云 Agent, 待办, 邮件, 群设置, CF 额度与调试图表, 搜索, 系统事件。
@@ -53,6 +55,9 @@ class AppShotsInnerTest {
     @Test fun 待办看板() = shot("24-todo-board") { TodoBoardShot("area") }
     @Test fun 待办看板_派活方() = shot("24-todo-board-lead") { TodoBoardShot("lead") }
     @Test fun 待办看板_按状态() = shot("24-todo-board-state") { TodoBoardShot("state") }
+    // 待办详情与新建 (#1310): 待办插件出的插件界面, 画 protocol/fixtures/plugin-view/todo-item.json
+    @Test fun 待办详情() = shot("24-todo-detail") { TodoItemShot("detail") }
+    @Test fun 待办新建() = shot("24-todo-edit", TODO_EDIT_H) { TodoItemShot("fresh") }
     @Test fun 邮件列表() = shot("25-mail-list") { MailListShot() }
     @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
     // 群信息整页 (#506): 群主与普通成员各一张, 拉长到看得见页底

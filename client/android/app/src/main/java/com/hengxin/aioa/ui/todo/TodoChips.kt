@@ -21,20 +21,20 @@ import com.hengxin.aioa.kit.TodoLine
 import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.hxui.TreePath
 import com.hengxin.aioa.ui.SpacesState
+import com.hengxin.aioa.ui.pview.PluginViews
 
 private const val CARD_MAX_W = 300
 
 /**
- * 主人那条消息下面挂它生出来的待办 (待办的 src 指向这条消息): 与看板同一种行, 点开是待办详情。
+ * 主人那条消息下面挂它生出来的待办 (待办的 src 指向这条消息): 与看板同一种行, 点开是待办详情 (插件界面, #1310)。
  * 整理员的回复里不写 id (#122), 想看哪条直接点这里。
  */
 @Composable
-fun TodoChips(spaces: SpacesState, channel: String, seq: Long, mine: Boolean, onJump: (Long) -> Unit) {
+fun TodoChips(spaces: SpacesState, views: PluginViews, channel: String, seq: Long, mine: Boolean, onJump: (Long) -> Unit) {
     val rows = spaces.todos(channel) ?: return
     val mineRows = remember(rows, seq) { rows.filter { it.src == seq } }
     if (mineRows.isEmpty()) return
-    var picked by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<TodoRow?>(null) }
+    val ui = rememberTodoUi(spaces, views, rows) { _, s -> onJump(s) }
     val c = Aioa.colors
     val now = rememberNow()
     var closed by remember { mutableStateOf(setOf<String>()) }
@@ -43,21 +43,11 @@ fun TodoChips(spaces: SpacesState, channel: String, seq: Long, mine: Boolean, on
     Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         ListGroup(Modifier.widthIn(max = CARD_MAX_W.dp)) {
             val fold = { id: String -> closed = if (id in closed) closed - id else closed + id }
-            shown.forEach { n -> Lines(n, emptyList(), now, closed, fold, { picked = it.id }) { r -> spaces.setTodo(channel, r, !r.finished) } }
+            shown.forEach { n -> Lines(n, emptyList(), now, closed, fold, ui.open) { r -> spaces.setTodo(channel, r, !r.finished) } }
             Spacer(Modifier.height(2.dp))
         }
     }
-    picked?.let { id -> rows.find { it.id == id } }?.let { r ->
-        TodoSheet(
-            r, rows, { picked = null },
-            setState = { s -> spaces.setState(channel, r, s) },
-            setPrio = { p -> spaces.setPrio(channel, r, p) },
-            edit = { picked = null; editing = r },
-            remove = { picked = null; spaces.deleteTodo(r) },
-            undoRoll = { spaces.undoRoll(r) },
-        ) { s -> picked = null; onJump(s) }
-    }
-    editing?.let { r -> TodoEdit(r, areasOf(rows), pool = rows, fresh = false, close = { editing = null }) { spaces.saveTodo(it.first, it.second) } }
+    ui.Sheets()
 }
 
 // 这条消息生出来的待办: 父项也来自这条消息时只画父项 (子项在它下面)

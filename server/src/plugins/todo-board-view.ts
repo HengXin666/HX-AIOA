@@ -32,7 +32,7 @@ const nameOf = (ctx: PluginContext, uid: string) => {
   const u = ctx.core().users.get(uid);
   return u ? u.display || u.name : uid;
 };
-const rowsOf = (svc: TodoSvc, acct: string): BoardRow[] => svc.todos.all(acct).map(({ grp, item }) => ({ key: `${grp}:${item.id}`, grp, t: item }));
+export const rowsOf = (svc: TodoSvc, acct: string): BoardRow[] => svc.todos.all(acct).map(({ grp, item }) => ({ key: `${grp}:${item.id}`, grp, t: item }));
 
 /** 看哪份: 自己的, 或共享给我的某个所有者 (只读共享分区里的行); 群里只看自己的。 */
 function sourceOf(svc: TodoSvc, uid: string, ctx: PluginContext, st: TodoBoardState, channel?: string): Source {
