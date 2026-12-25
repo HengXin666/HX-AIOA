@@ -1,0 +1,122 @@
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRestores, type CfSqlRow, PLUGIN_WRITE_QUOTA } from "@hx-aioa/protocol";
+
+// SQL 计量的当天那份与纯函数 (#1387 从 sql-meter.ts 拆出): 存的形状, 跨天入口记录, 插件合计, 恢复来源, 丢段, 其他按入口拆, 边缘缓存
+const DAY_MS = 86_400_000;
+const OTHER = "其他";
+const GAPS_KEEP = 48;
+const OTHER_TOP = 20;
+
+type Acc = { n: number; r: number; w: number };
+type SqlMeterRow = CfSqlRow;
+// putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
+// #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段
+export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[] };
+/** 边缘缓存 (测试可换)。 */
+export type MeterEdge = { get(url: string): Promise<Saved | null>; put(url: string, s: Saved): Promise<void> };
+
+export const stamp = (s: Saved) => s.at ?? s.putAt ?? 0;
+
+/** 请求路径归一: 长 id, 数字, 编码过的段换成占位, 免得一条路径一行。 */
+export function pathKey(method: string, path: string): string {
+  const p = path
+    .split("/")
+    .map((seg) => (/^\d+$/.test(seg) ? ":n" : seg.includes("%") || seg.length > 24 || /[0-9a-f]{12,}/i.test(seg) ? ":id" : seg))
+    .join("/");
+  return `${method} ${p}`;
+}
+
+/** 入口记录并上一天的次数: 次数加, 最后一天取新的 (#1193)。不改入参。 */
+export function seenWith(base: Record<string, CfSeenEntry>, day: string, entries: Record<string, number>): Record<string, CfSeenEntry> {
+  const out: Record<string, CfSeenEntry> = { ...base };
+  for (const [k, n] of Object.entries(entries)) {
+    if (!n) continue;
+    const o = out[k];
+    out[k] = { last: o && o.last > day ? o.last : day, n: (o?.n ?? 0) + n };
+  }
+  return out;
+}
+
+/** 几个实例的入口记录并成一份: 实例名前缀同 mergeReports, since 取最早。 */
+export function mergeSeen(parts: { name: string; seen?: CfSeen }[], tag: (name: string, k: string) => string): CfSeen | undefined {
+  const have = parts.filter((p) => p.seen);
+  if (!have.length) return undefined;
+  const entries: Record<string, CfSeenEntry> = {};
+  for (const p of have) for (const [k, v] of Object.entries(p.seen!.entries)) entries[p.name ? tag(p.name, k) : k] = v;
+  return { since: have.map((p) => p.seen!.since).sort()[0]!, entries };
+}
+
+/** 按插件合计 (#1191): 带 plugin 的行加起来, 写行超每日配额的标 over (先只记不拦)。 */
+export function pluginUse(rows: SqlMeterRow[], quota = PLUGIN_WRITE_QUOTA): CfPluginUse[] {
+  const m = new Map<string, CfPluginUse>();
+  for (const r of rows) {
+    if (!r.plugin) continue;
+    const u = m.get(r.plugin) ?? { id: r.plugin, n: 0, r: 0, w: 0, quota, over: false };
+    u.n += r.n;
+    u.r += r.r;
+    u.w += r.w;
+    u.over = u.w > quota;
+    m.set(r.plugin, u);
+  }
+  return [...m.values()].sort((a, b) => b.r - a.r || b.w - a.w);
+}
+
+/** 接上的那份记一次来源 (#1387)。 */
+export function restored(s: Saved, from: "edge" | "store"): Saved {
+  const r = s.restores ?? { edge: 0, store: 0, fresh: 0 };
+  s.restores = { ...r, [from]: r[from] + 1 };
+  return s;
+}
+
+/** 丢段并进去: 跟上一段重叠就接上, 只留最近 GAPS_KEEP 段。 */
+export function gapsWith(gaps: CfSqlGap[], g: CfSqlGap): CfSqlGap[] {
+  const out = [...gaps];
+  const last = out.at(-1);
+  if (last && g.from <= last.to) last.to = Math.max(last.to, g.to);
+  else out.push(g);
+  return out.slice(-GAPS_KEEP);
+}
+
+/** 前一天候选里最新的: 先比日子, 再比并入时间。 */
+export function newer(xs: Saved[]): Saved | null {
+  return xs.sort((a, b) => (a.day === b.day ? stamp(b) - stamp(a) : a.day < b.day ? 1 : -1))[0] ?? null;
+}
+
+/** 其他 | 其他 按入口拆 (#1387): byEntry 减去该入口已列出的语句行, 只留正的, 前 OTHER_TOP。 */
+export function otherByEntry(byEntry: Record<string, Acc>, rows: SqlMeterRow[]): { entry: string; r: number; w: number }[] {
+  const listed = new Map<string, Acc>();
+  for (const x of rows) {
+    const a = listed.get(x.entry) ?? { n: 0, r: 0, w: 0 };
+    a.r += x.r;
+    a.w += x.w;
+    listed.set(x.entry, a);
+  }
+  return Object.entries(byEntry)
+    .filter(([e]) => e !== OTHER)
+    .map(([entry, b]) => ({ entry, r: Math.max(0, b.r - (listed.get(entry)?.r ?? 0)), w: Math.max(0, b.w - (listed.get(entry)?.w ?? 0)) }))
+    .filter((x) => x.r > 0 || x.w > 0)
+    .sort((a, b) => b.r + b.w - (a.r + a.w))
+    .slice(0, OTHER_TOP);
+}
+
+export const EDGE_URL = "https://sql-meter.aioa.internal/day";
+
+function edge(): Cache | null {
+  // 单元测试 (node) 里没有 caches
+  return typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default;
+}
+
+export async function edgeGet(url: string): Promise<Saved | null> {
+  const res = await edge()?.match(url).catch(() => undefined);
+  return res ? ((await res.json()) as Saved) : null;
+}
+
+export async function edgePut(url: string, saved: Saved): Promise<void> {
+  const res = new Response(JSON.stringify(saved), { headers: { "content-type": "application/json", "cache-control": `max-age=${DAY_MS / 1000}` } });
+  await edge()?.put(url, res);
+}
+
+/** 长连接帧的入口名: 取帧里的 t, 不整帧解析。 */
+export function frameKey(data: string | ArrayBuffer): string {
+  if (typeof data !== "string") return "ws binary";
+  return `ws ${/"t"\s*:\s*"([\w.-]{1,32})"/.exec(data)?.[1] ?? "?"}`;
+}

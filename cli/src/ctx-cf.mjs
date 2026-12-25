@@ -9,6 +9,7 @@ import { PATH_CTX_CF as PATH_CF } from "./paths.gen.mjs";
 export { PATH_CF };
 const TOP_DEFAULT = 20;
 const BY_TOP = 2;
+const OTHER_TOP = 5;
 const HINT = "用法: hxaioa ctx cf [--prev] [--top n] [--entry 入口关键词] [--json]";
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 const fmt = (n) => Math.round(n ?? 0).toLocaleString("en-US");
@@ -28,14 +29,29 @@ const share = (x) => `${(x * 100).toFixed(1)}%`;
 const secs = (ms) => (ms >= 10_000 ? `${fmt(ms / 1000)} s` : `${fmt(ms)} ms`);
 
 // #1165: 计量 / 账单 的覆盖率, 再按 DO 对象逐个对
+// #1387: 同窗口口径 (计量起点起的账单), 盲区逐项给量; 老服务端没有这些字段时退回全天口径
+const STATUS = { metered: "已计量", capped: "超上限未取", "no-user": "无账号", failed: "取失败" };
+const rwText = (x) => `读 ${fmt(x?.r)} 写 ${fmt(x?.w)}`;
 function coverLines(r) {
   if (r.coverError) return [`覆盖率: 账单按对象查不到 (${r.coverError})`];
   const c = r.cover;
   if (!c) return [];
-  const lines = [`覆盖率 (计量 / 账单, 本 Worker 的 DO): 读 ${share(c.read)} (${fmt(r.sql?.rowsRead)} / ${fmt(c.billedRead)}), 写 ${share(c.write)} (${fmt(r.sql?.rowsWritten)} / ${fmt(c.billedWritten)})`];
+  const lines = c.window
+    ? [
+        `覆盖率 (同窗口 ${utc(c.window.since)} UTC 起): 读 ${share(c.read)} 写 ${share(c.write)}  (全天口径 读 ${share(c.readAll ?? 0)} 写 ${share(c.writeAll ?? 0)})`,
+        `  计量 读 ${fmt(r.sql?.rowsRead)} 写 ${fmt(r.sql?.rowsWritten)} / 窗口内账单 读 ${fmt(c.billedRead)} 写 ${fmt(c.billedWritten)} (全天 读 ${fmt(c.billedReadAll)} 写 ${fmt(c.billedWrittenAll)})`,
+        `  窗口外 (计量起点前) ${rwText(c.outside)}`,
+        `  未计量对象 ${rwText(c.unmetered)}`,
+        `  回收丢段 ${rwText(c.lost)}`,
+        ...(c.perWake ? [`  唤醒底噪 每次唤醒约 ${rwText(c.perWake)}`] : []),
+      ]
+    : [`覆盖率 (计量 / 账单, 本 Worker 的 DO): 读 ${share(c.read)} (${fmt(r.sql?.rowsRead)} / ${fmt(c.billedRead)}), 写 ${share(c.write)} (${fmt(r.sql?.rowsWritten)} / ${fmt(c.billedWritten)})`];
   for (const o of c.objects ?? []) {
     const m = o.meteredRead === undefined ? "没有计量" : `计量读 ${fmt(o.meteredRead)} 写 ${fmt(o.meteredWritten)}`;
-    lines.push(`  ${o.name}: 账单读 ${fmt(o.rowsRead)} 写 ${fmt(o.rowsWritten)} 时长 ${fmt(o.duration)} GB-s, ${m}`);
+    const st = o.status ? ` [${STATUS[o.status] ?? o.status}]` : "";
+    const win = o.windowRead === undefined ? "" : `, 窗口内 读 ${fmt(o.windowRead)} 写 ${fmt(o.windowWritten)}`;
+    const lost = o.lostRead || o.lostWritten ? `, 丢段 读 ${fmt(o.lostRead)} 写 ${fmt(o.lostWritten)}` : "";
+    lines.push(`  ${o.name}${st}: 账单读 ${fmt(o.rowsRead)} 写 ${fmt(o.rowsWritten)} 时长 ${fmt(o.duration)} GB-s${win}, ${m}${lost}`);
   }
   return lines;
 }
@@ -79,6 +95,11 @@ function sqlLines(sql, top, entry) {
   if (plugins.length) lines.push(`按插件 (每日写配额 ${fmt(plugins[0].quota)} 行, 先只记不拦):`, ...plugins.map((p) => `  读 ${fmt(p.r)}  写 ${fmt(p.w)}  ×${fmt(p.n)}  ${p.id}${p.over ? "  超配额" : ""}`));
   lines.push(`语句按读行数前 ${Math.min(top, rows.length)} (共 ${rows.length} 条${entry ? `, 入口含 "${entry}"` : ""}):`);
   lines.push(...rows.slice(0, top).map((x) => `  读 ${fmt(x.r)}  写 ${fmt(x.w)}  ×${fmt(x.n)}  ${x.entry} | ${x.stmt}${x.plugin ? `  [${x.plugin}]` : ""}`));
+  // #1387: 其他那行按入口拆, 当天那份从哪接上的, 丢了几段
+  const other = sql.otherByEntry ?? [];
+  if (other.length) lines.push(`「其他」按入口: ${other.slice(0, OTHER_TOP).map((x) => `${x.entry} 读 ${fmt(x.r)} 写 ${fmt(x.w)}`).join(", ")}`);
+  const rs = sql.restores;
+  if (rs) lines.push(`恢复来源: 边缘 ${fmt(rs.edge ?? 0)} 库 ${fmt(rs.store ?? 0)} 新起 ${fmt(rs.fresh ?? 0)}${sql.gaps?.length ? `, 丢段 ${sql.gaps.length} 段` : ""}`);
   return lines;
 }
 
