@@ -3,6 +3,9 @@ import { randomId } from "../auth";
 import type { Drive } from "./drive";
 import { ensureColumns } from "../schema";
 
+// 一行文件算进 R2 总量的部分
+type Sized = { size: number; store: FileStoreKind };
+
 export type FileRow = {
   id: string;
   grp: string;
@@ -76,6 +79,8 @@ export const driveName = (id: string, name: string) => `${id}_${name}`;
  */
 export class FileStore {
   private readonly links = new Map<string, { url: string; at: number }>();
+  // R2 上的总字节 (#1454): 每个实例第一次要时 SUM 一次, 之后文件增删改按已知大小当场加减; null 为没算或已作废
+  private r2Total: number | null = null;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -132,12 +137,34 @@ export class FileStore {
   }
 
   private r2Bytes(): number {
-    return this.sql.exec<{ b: number | null }>("SELECT SUM(size) AS b FROM file WHERE store = 'r2'").one().b ?? 0;
+    this.r2Total ??= this.sql.exec<{ b: number | null }>("SELECT SUM(size) AS b FROM file WHERE store = 'r2'").one().b ?? 0;
+    return this.r2Total;
+  }
+
+  // 一行从 old 变成 next (null 为没有这行) 时调总量; 缓存没算时不用管
+  private shift(old: Sized | null, next: Sized | null): void {
+    if (this.r2Total === null) return;
+    this.r2Total += (next?.store === "r2" ? next.size : 0) - (old?.store === "r2" ? old.size : 0);
+  }
+
+  // 改行前的大小与后端: 缓存没算时不读
+  private sized(id: string): Sized | null {
+    if (this.r2Total === null) return null;
+    return this.sql.exec<Sized>("SELECT size, store FROM file WHERE id = ?", id).toArray()[0] ?? null;
+  }
+
+  /** 库被整份清空 (Hub wipe) 后作废总量, 下次重新 SUM。 */
+  forget(): void {
+    this.r2Total = null;
   }
 
   // id 给了就用它 (#1367 按来源定死的 id); 同 id 上次没存完的那行原地重用
-  create(grp: string, name: string, size: number, mime: string, by: string, store: FileStoreKind = "r2", now = Date.now(), id = randomId(FILE_ID_PREFIX)): FileRef {
+  create(grp: string, name: string, size: number, mime: string, by: string, store: FileStoreKind = "r2", now = Date.now(), given?: string): FileRef {
+    // 随机 id 不会撞上旧行; 给定 id 可能覆盖旧行, 先拿旧行的大小
+    const id = given ?? randomId(FILE_ID_PREFIX);
+    const old = given ? this.sized(id) : null;
     this.sql.exec("INSERT INTO file (id, grp, name, size, mime, by, created, store) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET grp = excluded.grp, name = excluded.name, size = excluded.size, mime = excluded.mime, by = excluded.by, created = excluded.created, store = excluded.store, done = 0", id, grp, name, size, mime, by, now, store);
+    this.shift(old, { size, store });
     return { id, name, size, mime };
   }
 
@@ -158,11 +185,11 @@ export class FileStore {
     const ref = this.create(grp, name, size, mime, by, k, Date.now(), id);
     if (k === "cfd") {
       const n = await (this.drive as Drive).upload(await (this.drive as Drive).dir(), driveName(ref.id, name), size, mime, typeof body === "string" ? body : new Response(body).body!);
-      this.done(ref.id, n.size, n.id);
+      this.done(ref.id, n.size, n.id, { size, store: k });
       return { ...ref, size: n.size };
     }
     const obj = await (this.bucket as R2Bucket).put(ref.id, body, { httpMetadata: { contentType: mime } });
-    this.done(ref.id, obj.size);
+    this.done(ref.id, obj.size, undefined, { size, store: k });
     return { ...ref, size: obj.size };
   }
 
@@ -265,6 +292,8 @@ export class FileStore {
         await this.drive.remove(node.id);
         return;
       }
+      // 后台搬迁, 少见: 作废重算, 不靠手上那行的大小
+      this.forget();
       await this.bucket.delete(r.id);
     } else {
       if (!this.drive || !this.bucket || !r.ext) throw new Error("R2 或 Drive 没接入");
@@ -280,6 +309,7 @@ export class FileStore {
         await this.bucket.delete(r.id);
         return;
       }
+      this.forget();
       // 删旧的失败时文件已经在 R2 了, 错误照常抛出计入失败数; 留下的 Drive 节点在 Drive 后台 /aioa 下能看到
       await this.drive.remove(r.ext);
     }
@@ -293,8 +323,12 @@ export class FileStore {
   }
 
   /** 字节写完后回报: 以后端实际大小为准; cfd 同时记下 Drive 节点 id。行已被删返回 false。 */
-  done(id: string, size: number, ext?: string): boolean {
-    return this.sql.exec("UPDATE file SET done = 1, size = ?, ext = COALESCE(?, ext) WHERE id = ?", size, ext ?? null, id).rowsWritten > 0;
+  /** prev: 调用方刚写下的大小与后端 (save 里), 给了就不再读行。 */
+  done(id: string, size: number, ext?: string, prev?: Sized): boolean {
+    const old = this.r2Total === null ? null : (prev ?? this.sized(id));
+    const ok = this.sql.exec("UPDATE file SET done = 1, size = ?, ext = COALESCE(?, ext) WHERE id = ?", size, ext ?? null, id).rowsWritten > 0;
+    if (ok && old) this.shift(old, { size, store: old.store });
+    return ok;
   }
 
   /** 消息入库 / 撤回 / 原地更新后调整引用: 新版本多出的 +1, 旧版本有而新版本没有的 -1。 */
@@ -350,7 +384,8 @@ export class FileStore {
         this.sql.exec("UPDATE file SET done = 0, refs = 0, created = MIN(created, ?) WHERE id = ?", Date.now() - ORPHAN_MS - 1, r.id);
       }
     }
-    for (const id of gone) this.sql.exec("DELETE FROM file WHERE id = ?", id);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const id of gone) if (this.sql.exec("DELETE FROM file WHERE id = ?", id).rowsWritten > 0) this.shift(byId.get(id) ?? null, null);
     return gone.length;
   }
 }
