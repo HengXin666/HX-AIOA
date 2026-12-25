@@ -1,4 +1,4 @@
-import type { CfActEntry, CfSqlHour, CfSqlRow } from "@hx-aioa/protocol";
+import type { CfActEntry, CfSqlHour, CfSqlRest, CfSqlRow } from "@hx-aioa/protocol";
 
 // SQL 计量小时桶 (#1342): 最近 26 小时按入口+语句的增量, 跟当天累计一起落同一行 KV, 不新增落库次数。
 // 每 3 小时检查点拿它算间隔增量与按速率推算全天, 不用靠两次快照相减。
@@ -11,6 +11,12 @@ export const REST = `${OTHER}${SEP}${OTHER}`;
 
 // setAlarm 的语句名 (sql-meter 的存储代理记的), CF 每次计 1 行写 (#1406 单列)
 export const ALARM_SET = "alarm.set";
+// 淘汰按写加权 (#1493): 行写红线 1 万 / 行读红线 50 万
+export const WRITE_W = 50;
+// 溢出按入口留 (#1493): 每桶最多这么多个入口, 再多并进其他; 每入口留最重一条语句, 语句截到 REST_STMT 字
+export const MAX_REST = 24;
+const REST_STMT = 100;
+
 // 每小时活跃入口封顶, 再多并进其他 (这一行 KV 每小时多约 1 KB)
 const MAX_ACT = 24;
 
@@ -18,7 +24,7 @@ type Acc = { n: number; r: number; w: number; ret?: number };
 
 // 行的键: 入口, 语句, 插件 (有才带)
 export const rowKey = (entry: string, stmt: string, plugin = "") => (plugin ? `${entry}${SEP}${stmt}${SEP}${plugin}` : `${entry}${SEP}${stmt}`);
-export const weight = (r: Acc) => r.r + r.w;
+export const weight = (r: { r: number; w: number }) => r.r + WRITE_W * r.w;
 
 export function smallest(map: Map<string, CfSqlRow>): [string, CfSqlRow] | null {
   let min: [string, CfSqlRow] | null = null;
@@ -36,13 +42,40 @@ export function sumInto(o: Acc, r: Acc): void {
   o.w += r.w;
 }
 
-export function addTo(map: Map<string, CfSqlRow>, r: Acc): void {
-  const rest = map.get(REST) ?? { entry: OTHER, stmt: OTHER, n: 0, r: 0, w: 0 };
-  sumInto(rest, r);
-  map.set(REST, rest);
+/**
+ * 溢出的一行按入口并进 rest (#1493): 合计累加, 留最重 (按写加权) 的那条语句与它自己的读写。
+ * 入口已在或还没满 MAX_REST 就记在自己名下, 否则并进其他; 老的 REST 行, 内存里的 "入口|其他" 行一样按入口并。
+ */
+export function foldRest(rest: Record<string, CfSqlRest>, r: CfSqlRow): void {
+  const e = rest[r.entry] || Object.keys(rest).length < MAX_REST ? r.entry : OTHER;
+  const o = (rest[e] ??= { n: 0, r: 0, w: 0, stmt: "", sr: 0, sw: 0 });
+  o.n += r.n;
+  o.r += r.r;
+  o.w += r.w;
+  if (weight(r) > weight({ r: o.sr, w: o.sw })) {
+    o.stmt = r.stmt.slice(0, REST_STMT);
+    if (r.plugin) o.plugin = r.plugin;
+    else delete o.plugin;
+    o.sr = r.r;
+    o.sw = r.w;
+  }
 }
 
-/** 这一段累计并进当前小时桶: 入口次数, 唤醒, 入口+语句行读写; 老桶按 26 小时清掉, 每桶语句封顶并进其他。 */
+/** 两份 rest 并起来 (#1493, 跨实例合并报表用, 不封顶): key 改入口名 (加 [实例] 前缀), 最重语句取两边重的。 */
+export function mergeRest(into: Record<string, CfSqlRest>, from: Record<string, CfSqlRest>, key = (e: string) => e): Record<string, CfSqlRest> {
+  for (const [e, x] of Object.entries(from)) {
+    const k = key(e);
+    const o = into[k];
+    if (!o) into[k] = { ...x };
+    else {
+      const heavier = weight({ r: x.sr, w: x.sw }) > weight({ r: o.sr, w: o.sw }) ? x : o;
+      into[k] = { ...heavier, n: o.n + x.n, r: o.r + x.r, w: o.w + x.w };
+    }
+  }
+  return into;
+}
+
+/** 这一段累计并进当前小时桶: 入口次数, 唤醒, 入口+语句行读写; 老桶按 26 小时清掉, 每桶语句封顶, 溢出按入口并进 rest (#1493)。 */
 export function intoHour(hours: Record<string, CfSqlHour>, rows: CfSqlRow[], hits: Map<string, number>, wakes: number, now: number): Record<string, CfSqlHour> {
   for (const k of Object.keys(hours)) if (Number(k) < now - HOURS_KEEP_MS) delete hours[k];
   if (!rows.length && !hits.size && !wakes) return hours;
@@ -64,8 +97,8 @@ export function intoHour(hours: Record<string, CfSqlHour>, rows: CfSqlRow[], hit
       if (min && weight(r) > weight(min[1])) {
         map.delete(min[0]);
         map.set(k, { ...r });
-        addTo(map, min[1]);
-      } else addTo(map, r);
+        foldRest((hour.rest ??= {}), min[1]);
+      } else foldRest((hour.rest ??= {}), r);
     }
   }
   hour.rows = [...map.values()].sort((a, b) => b.r - a.r || b.w - a.w);

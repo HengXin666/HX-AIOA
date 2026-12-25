@@ -160,3 +160,20 @@ test("cfText (#1423 Q0): DO 请求按脚本, warden 单列不进小计, Hub 入�
   assert.match(t, /账单 − 计量入口次数: Hub 3,000 − 1,800 = 1,200, HxoaWatcher 900 − 700 = 200/);
   assert.match(cfText({ prev: true, usage: USAGE, sql: SQL }), /前一天的用量没有按脚本拆分/);
 });
+
+test("cfText (#1493): 溢出按入口与最重语句 (当天与最新一小时), 计量自耗, 写涨的入口含溢出", () => {
+  const at = Date.UTC(2026, 11, 24, 2);
+  const hour = (a, rows, rest, w) => ({ at: a, wakes: 1, rowsRead: 1_000, rowsWritten: w, entries: {}, rows, ...(rest ? { rest } : {}) });
+  const hours = [
+    hour(at, [{ entry: "meter", stmt: "kv.put sql_meter", n: 1, r: 0, w: 1 }], { "ws save": { n: 1, r: 0, w: 5, stmt: "UPDATE a", sr: 0, sw: 5 } }, 50),
+    hour(at + 3_600_000, [{ entry: "meter", stmt: "kv.get sql_meter", n: 1, r: 1, w: 0 }, { entry: "init", stmt: "s", n: 1, r: 9, w: 9 }], { "ws save": { n: 4, r: 3, w: 40, stmt: "INSERT INTO t VALUES (?)", plugin: "p1", sr: 1, sw: 30 }, "GET /c": { n: 2, r: 50, w: 1, stmt: "SELECT c", sr: 50, sw: 1 } }, 50),
+  ];
+  const sql = { ...SQL, hours, rest: { "ws save": { n: 9, r: 3, w: 300, stmt: "INSERT INTO t VALUES (?)", sr: 1, sw: 200 }, "GET /c": { n: 2, r: 50, w: 1, stmt: "SELECT c", sr: 50, sw: 1 } } };
+  const t = cfText({ prev: false, sql });
+  assert.match(t, /「其他」按入口与语句: ws save 读 3 写 300 \(最重 INSERT INTO t VALUES \(\?\) 写 200\), GET \/c 读 50 写 1 \(最重 SELECT c 写 1\)/);
+  assert.match(t, /「其他」拆 \(最新一小时 03:00\): ws save 读 3 写 40 \(最重 INSERT INTO t VALUES \(\?\) \[p1\] 写 30\), GET \/c/);
+  assert.match(t, /计量自耗 \(最近 2 小时\): 读 1 写 1, 占计量写 1\.0%/);
+  assert.match(t, /写涨得多的入口: ws save \+35, init \+9/);
+  // 没有 rest 的老服务端不打
+  assert.doesNotMatch(cfText({ prev: false, sql: SQL }), /「其他」按入口与语句|「其他」拆/);
+});

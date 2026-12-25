@@ -7,7 +7,7 @@ import { HUB_NAME } from "../constants";
 import type { Core } from "../core";
 import { WATCHER_NAME } from "../hxoa/watch-core";
 import { mergeSeen, pluginUse } from "../sql-meter";
-import { sumInto } from "../sql-meter-hours";
+import { mergeRest, sumInto } from "../sql-meter-hours";
 import { durationOf } from "./cf-duration";
 
 // 计量对账 (#1165): 账单按 DO 对象拆, 和各实例的 SQL 计量逐个对; 只在跑 ctx cf 时查一次, 缓存 10 分钟, 不轮询
@@ -87,12 +87,14 @@ type Named = { name: string; rep: CfSqlReport };
 /** 几个实例的计量并成一份: 非主 Hub 的入口名前带 [实例], parts 列每个实例的合计。 */
 export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
   const tag = (name: string, k: string) => `[${name}] ${k}`;
-  const out: CfSqlReport = { ...main, rows: [...main.rows], entries: { ...main.entries }, ms: { ...(main.ms ?? {}) }, hours: mergeHours(main.hours ?? [], []), parts: [partOf(MAIN, main)] };
+  const out: CfSqlReport = { ...main, rows: [...main.rows], entries: { ...main.entries }, ms: { ...(main.ms ?? {}) }, hours: mergeHours(main.hours ?? [], []), parts: [partOf(MAIN, main)], ...(main.rest ? { rest: mergeRest({}, main.rest) } : {}) };
   for (const { name, rep } of others) {
     out.rows.push(...rep.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })));
+    // #1493: 溢出按入口也带 [实例] 前缀
+    if (rep.rest) out.rest = mergeRest(out.rest ?? {}, rep.rest, (k) => tag(name, k));
     for (const [k, n] of Object.entries(rep.entries)) out.entries[tag(name, k)] = n;
     for (const [k, n] of Object.entries(rep.ms ?? {})) out.ms![tag(name, k)] = n;
-    out.hours = mergeHours(out.hours ?? [], (rep.hours ?? []).map((h) => ({ ...h, entries: Object.fromEntries(Object.entries(h.entries).map(([k, n]) => [tag(name, k), n])), rows: h.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })), ...(h.act ? { act: Object.fromEntries(Object.entries(h.act).map(([k, x]) => [tag(name, k), x])) } : {}) })));
+    out.hours = mergeHours(out.hours ?? [], (rep.hours ?? []).map((h) => ({ ...h, entries: Object.fromEntries(Object.entries(h.entries).map(([k, n]) => [tag(name, k), n])), rows: h.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })), ...(h.rest ? { rest: mergeRest({}, h.rest, (k) => tag(name, k)) } : {}), ...(h.act ? { act: Object.fromEntries(Object.entries(h.act).map(([k, x]) => [tag(name, k), x])) } : {}) })));
     out.wakes += rep.wakes;
     out.rowsRead += rep.rowsRead;
     out.rowsWritten += rep.rowsWritten;
@@ -137,6 +139,7 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
       else rows.set(k, { ...r });
     }
     o.rows = [...rows.values()].sort((x, y) => y.r - x.r || y.w - x.w);
+    if (h.rest) o.rest = mergeRest(o.rest ?? {}, h.rest);
     m.set(h.at, o);
   }
   return [...m.values()].sort((x, y) => x.at - y.at);
@@ -175,10 +178,13 @@ const meterOf = (h: CfSqlHour | undefined): CfRW => ({ r: h?.rowsRead ?? 0, w: h
 /** 修前小时 (#1399): 小时桶里有一行不带 ret。#1397 起每行都带 ret, 修前写过的行合并后永久不带 (sumInto), 不加状态也认得出。 */
 const preFix = (h: CfSqlHour) => h.rows.some((x) => x.ret === undefined);
 
-/** 该小时计量按实例拆 (#1399): 带 [实例] 前缀的行归该实例, 其余 (含没拆成行的) 归主 Hub, 相加等于该小时合计。 */
+/** 该小时的语句行加上溢出 rest (#1493, 键为入口), 按入口合计时用。 */
+const withRest = (h: CfSqlHour | undefined): { entry: string; r: number; w: number }[] => [...(h?.rows ?? []), ...Object.entries(h?.rest ?? {}).map(([entry, x]) => ({ entry, r: x.r, w: x.w }))];
+
+/** 该小时计量按实例拆 (#1399): 带 [实例] 前缀的行 (含溢出 rest, #1493) 归该实例, 其余 (含没拆成行的) 归主 Hub, 相加等于该小时合计。 */
 function meterParts(h: CfSqlHour | undefined, names: string[], mainName: string): Map<string, CfRW> {
   const m = new Map<string, CfRW>();
-  for (const x of h?.rows ?? []) {
+  for (const x of withRest(h)) {
     const n = names.find((k) => k !== mainName && x.entry.startsWith(`[${k}] `));
     if (n) add(m.get(n) ?? m.set(n, rw()).get(n)!, x.r, x.w);
   }
@@ -322,11 +328,11 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   };
 }
 
-/** 该小时计量行按入口合计, 取前 TOP_N。 */
-function topOf(h: CfSqlHour | undefined): { entry: string; r: number; w: number }[] {
+/** 该小时计量行 (含溢出 rest, #1493) 按入口合计, 先按写 (找写的大头) 再按读, 取前 TOP_N。 */
+export function topOf(h: CfSqlHour | undefined): { entry: string; r: number; w: number }[] {
   const m = new Map<string, CfRW>();
-  for (const x of h?.rows ?? []) add(m.get(x.entry) ?? m.set(x.entry, rw()).get(x.entry)!, x.r, x.w);
-  return [...m].map(([entry, v]) => ({ entry, ...v })).sort((a, b) => b.r - a.r || b.w - a.w).slice(0, TOP_N);
+  for (const x of withRest(h)) add(m.get(x.entry) ?? m.set(x.entry, rw()).get(x.entry)!, x.r, x.w);
+  return [...m].map(([entry, v]) => ({ entry, ...v })).sort((a, b) => b.w - a.w || b.r - a.r).slice(0, TOP_N);
 }
 
 /**

@@ -3,7 +3,7 @@ import { EDGE_URL, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer
 export { type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
 import { TableOwners } from "./sql-meter-owner";
-import { REST, SEP, type Span, addTo, intoActive, intoHour, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
+import { SEP, type Span, foldRest, intoActive, intoHour, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
@@ -386,13 +386,13 @@ export class SqlMeter {
       if (o) sumInto(o, r);
       else if (map.size < MAX_ROWS * 2) map.set(k, r);
       else {
-        // 满了 (#1165 起并进 "其他 | 其他"): 新来的比最小的一行大就顶掉它 (#1281), 大头不会因为来得晚被并进其他
+        // 满了: 新来的比最小的一行重 (写加权, #1493) 就顶掉它 (#1281), 挤出去的按入口并进 rest (#1493, 原来并进 "其他 | 其他")
         const min = smallest(map);
         if (min && weight(r) > weight(min[1])) {
           map.delete(min[0]);
           map.set(k, r);
-          addTo(map, min[1]);
-        } else addTo(map, r);
+          foldRest((saved.rest ??= {}), min[1]);
+        } else foldRest((saved.rest ??= {}), r);
       }
     }
     saved.rows = [...map.values()];
@@ -465,7 +465,9 @@ export class SqlMeter {
       await this.save(saved);
     }
     const rows = [...(saved?.rows ?? [])].sort((a, b) => b.r - a.r || b.w - a.w);
-    const sum = (k: "r" | "w") => rows.reduce((n, r) => n + r[k], 0);
+    // 合计含溢出 rest (#1493)
+    const rest = Object.values(saved?.rest ?? {});
+    const sum = (k: "r" | "w") => rows.reduce((n, r) => n + r[k], 0) + rest.reduce((n, r) => n + r[k], 0);
     return {
       day: saved?.day ?? dayOf(now),
       since: saved?.since ?? now,
@@ -479,6 +481,7 @@ export class SqlMeter {
       plugins: pluginUse(rows),
       hours: Object.values(saved?.hours ?? {}).sort((a, b) => a.at - b.at),
       ...(saved?.byEntry ? { byEntry: saved.byEntry, otherByEntry: otherByEntry(saved.byEntry, rows) } : {}),
+      ...(saved?.rest ? { rest: saved.rest } : {}),
       ...(saved?.restores ? { restores: saved.restores } : {}),
       ...(saved?.gaps ? { gaps: saved.gaps } : {}),
       ...(prev ? {} : { seen: await this.seenNow(saved) }),

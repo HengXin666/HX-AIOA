@@ -117,9 +117,11 @@ test("byEntry 超 800 条语句后仍准确, otherByEntry 拆得开 其他 那�
   }
   const r = await m.report(NOW + 2_000);
   for (let e = 0; e < 10; e++) assert.deepEqual(r.byEntry?.[`GET /e${e}`], { n: 100, r: 100, w: 0, ret: 100 });
-  const other = r.rows.find((x) => x.entry === "其他" && x.stmt === "其他");
-  assert.ok((other?.r ?? 0) > 0, "有行并进其他");
-  assert.equal(r.otherByEntry?.reduce((n, x) => n + x.r, 0), other?.r);
+  // #1493: 溢出不再并进 "其他 | 其他", 按入口进 rest; otherByEntry 拆出来的就是它
+  assert.ok(!r.rows.some((x) => x.entry === "其他" && x.stmt === "其他"));
+  const rest = Object.values(r.rest ?? {}).reduce((n, x) => n + x.r, 0);
+  assert.ok(rest > 0, "有行溢出进 rest");
+  assert.equal(r.otherByEntry?.reduce((n, x) => n + x.r, 0), rest);
 });
 
 const yday = (at: number, mark: string): Saved => ({ day: "2026-12-23", since: at - 3_600_000, wakes: 1, entries: { [mark]: 1 }, rows: [], at, putAt: at });

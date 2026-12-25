@@ -63,7 +63,8 @@ async function topEntries(core: Core, now: number): Promise<CfDay["top"]> {
   const rep = await core.meter?.report(now, true);
   if (!rep) return undefined;
   const m = new Map<string, { r: number; w: number; n: number }>();
-  for (const r of rep.rows) {
+  // #1493: 溢出 rest 按入口也算进去
+  for (const r of [...rep.rows, ...Object.entries(rep.rest ?? {}).map(([entry, x]) => ({ ...x, entry }))]) {
     const e = m.get(r.entry) ?? { r: 0, w: 0, n: rep.entries[r.entry] ?? 0 };
     e.r += r.r;
     e.w += r.w;

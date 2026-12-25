@@ -86,7 +86,7 @@ test("多实例合并与对账: 非主 Hub 入口带 [实例], 账单没有 15 �
   assert.deepEqual(c.objects.map((x) => [x.name, x.meteredRead]), [["主 Hub", 700], ["HxoaWatcher", 200], ["Hub c0ffee", undefined]]);
 });
 
-test("计量满 800 条语句后不丢数: 新语句并进 其他 | 其他, 合计不少 (#1165)", async () => {
+test("计量满 800 条语句后不丢数: 新语句按入口并进 rest (#1493, 原 其他 | 其他), 合计不少 (#1165)", async () => {
   const { storage } = fakeStorage();
   const m = new SqlMeter();
   const store = m.wrap(storage);
@@ -100,8 +100,10 @@ test("计量满 800 条语句后不丢数: 新语句并进 其他 | 其他, 合�
   }
   const r = await m.report(t0 + 2000);
   // 1000 条查询 + 建表 + 插入, 一条不少
-  assert.equal(r.rows.filter((x) => x.entry !== "meter").reduce((n, x) => n + x.n, 0), 1002);
-  assert.ok((r.rows.find((x) => x.entry === "其他" && x.stmt === "其他")?.n ?? 0) >= 200);
+  const rest = Object.entries(r.rest ?? {}).filter(([e]) => e !== "meter").map(([, x]) => x);
+  assert.equal([...r.rows.filter((x) => x.entry !== "meter"), ...rest].reduce((n, x) => n + x.n, 0), 1002);
+  assert.ok(rest.reduce((n, x) => n + x.n, 0) >= 200);
+  assert.ok(!r.rows.some((x) => x.entry === "其他" && x.stmt === "其他"));
 });
 
 test("计量满 800 条后来的大头顶掉最小的一行, 不并进其他 (#1281)", async () => {
@@ -131,7 +133,9 @@ test("计量满 800 条后来的大头顶掉最小的一行, 不并进其他 (#1
   await m.leave(t0 + 1000);
   const r = await m.report(t0 + 2000);
   assert.equal(r.rows.find((x) => x.entry === "GET /late")?.r, 50, "晚来的整表扫描单独成行");
-  assert.equal(r.rows.filter((x) => x.entry !== "meter").reduce((n, x) => n + x.r, 0), 900 + 50, "合计不少");
+  // #1493: 挤出去的进 rest
+  const rest = Object.entries(r.rest ?? {}).filter(([e]) => e !== "meter").map(([, x]) => x);
+  assert.equal([...r.rows.filter((x) => x.entry !== "meter"), ...rest].reduce((n, x) => n + x.r, 0), 900 + 50, "合计不少");
 });
 
 test("计量小时桶 (#1342): 跨小时增量按入口+语句分开, 落库仍每 20 分钟一行, putAt 随缓存更新", async () => {
