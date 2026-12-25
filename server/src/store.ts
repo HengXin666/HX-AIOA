@@ -30,11 +30,19 @@ export type TopicStatRow = { topic: number | null; who: string; name: string | n
 // 收件箱: 每条事件一行; 覆盖更新 = 删旧行 + 插新行 (id 不变, seq 变新), 便于客户端按 since 补拉
 // 议题汇总缓存最多留这么多个议题, 超了整个清掉重攒
 const STATS_CAP = 2000;
+// ev 尾巴快照 (#1389): 内存 tail 随实例回收就没了, 冷唤醒的入库合并 (300 行) 与总览 (1000 行) 都要整段重读;
+// 快照放边缘缓存 (Cache API, 不占 DO 行写), 冷唤醒只读 MAX(seq) 与快照之后的增量。启动迁移改了 ev 旧行时把版本加一
+const TAIL_V = 1;
+export type TailSnap = { v: number; head: number; cap: number; rows: Envelope[] };
+export type TailEdge = { get(): Promise<TailSnap | null>; put(snap: TailSnap): Promise<void>; drop(): Promise<void> };
 
 export class EventStore {
   // 最近事件的内存尾巴 (升序): 规则合并, 总览每次都要看最近几百条, 唤醒后只读一次库, 之后随写入更新
   private tail: Envelope[] | null = null;
   private tailCap = 0;
+  // 快照的写回与删除排成一队, 先后不乱; saving: 队里已有一次写回, 它执行时取当时的 tail
+  private edgeQ: Promise<void> = Promise.resolve();
+  private saving = false;
   // 进行中的卡 (#1043 #1350): 没落库的最新版 (seq 仍是库里那版的), 按 id; 单条与补拉 (since, 群页, tail) 的读都先盖上 held
   private readonly held = new Map<string, Envelope>();
   private readonly stats = new Map<number, Map<string, TopicStatRow[]>>();
@@ -46,6 +54,7 @@ export class EventStore {
   constructor(
     private readonly sql: SqlStorage,
     tx: (fn: () => void) => void,
+    private readonly edge: TailEdge | null = null,
   ) {
     sql.exec(`CREATE TABLE IF NOT EXISTS ev (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -195,6 +204,7 @@ export class EventStore {
     this.durable += 1;
     this.staleTopic(hit[0]!.topic);
     if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
+    this.inPlace();
     return saved;
   }
 
@@ -205,6 +215,7 @@ export class EventStore {
     const n = hit.length;
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
+    if (n) this.inPlace();
     return n > 0;
   }
 
@@ -277,6 +288,7 @@ export class EventStore {
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
     this.tail = null;
+    this.dropEdge();
     this.stats.clear();
     return this.sql.exec("DELETE FROM ev WHERE grp = ? AND seq < ?", key, before).rowsWritten;
   }
@@ -303,6 +315,7 @@ export class EventStore {
     if (!r.m) return 0;
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
     this.tail = null;
+    this.dropEdge();
     this.stats.clear();
     this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);
     return n;
@@ -364,8 +377,60 @@ export class EventStore {
     if (!this.tail || n > this.tailCap) {
       this.tail = this.sql.exec<Row>(`SELECT ${COLS} FROM ev ORDER BY seq DESC LIMIT ?`, n).toArray().map(parse).reverse();
       this.tailCap = n;
+      this.saveEdge();
     }
     return this.over(this.tail.slice(-n));
+  }
+
+  /**
+   * 同 recent(n), 冷实例先从边缘快照接上 tail (#1389), 不再整段读库: 读 MAX(seq) 1 行, 再读快照之后的新行 (最多 cap 条, 取最新的),
+   * 按 id 合并 (覆盖 put 是同 id 删旧插新)。没有快照, 版本不对, 容量不够或库里 head 比快照还小就什么也不做, recent 照旧整段读。
+   */
+  async latest(n: number): Promise<Envelope[]> {
+    await this.warm(n);
+    return this.recent(n);
+  }
+
+  private async warm(n: number): Promise<void> {
+    if (!this.edge || (this.tail && n <= this.tailCap)) return;
+    const snap = await this.edge.get().catch(() => null);
+    if (this.tail && n <= this.tailCap) return;
+    if (!snap || snap.v !== TAIL_V || snap.cap < n) return;
+    const head = this.head();
+    if (head < snap.head) return this.dropEdge();
+    const add = head > snap.head ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq DESC LIMIT ?`, snap.head, snap.cap).toArray().map(parse).reverse() : [];
+    const ids = new Set(add.map((x) => x.id));
+    this.tail = [...snap.rows.filter((x) => !ids.has(x.id)), ...add].slice(-snap.cap);
+    this.tailCap = snap.cap;
+    if (add.length) this.saveEdge();
+  }
+
+  /** 快照的写回与删除都做完 (单测与收尾用)。 */
+  edgeIdle(): Promise<void> {
+    return this.edgeQ;
+  }
+
+  // 原地改了某行 (seq 不变, 增量补不到): tail 在内存就写回快照, 不在就删快照
+  private inPlace(): void {
+    if (this.tail) this.saveEdge();
+    else this.dropEdge();
+  }
+
+  private saveEdge(): void {
+    const edge = this.edge;
+    if (!edge || this.saving) return;
+    this.saving = true;
+    this.edgeQ = this.edgeQ.then(async () => {
+      this.saving = false;
+      const rows = this.tail;
+      if (!rows) return;
+      await edge.put({ v: TAIL_V, head: rows[rows.length - 1]?.seq ?? 0, cap: this.tailCap, rows }).catch(() => undefined);
+    });
+  }
+
+  private dropEdge(): void {
+    const edge = this.edge;
+    if (edge) this.edgeQ = this.edgeQ.then(() => edge.drop().catch(() => undefined));
   }
 
   head(): number {
@@ -412,4 +477,17 @@ function msgBodyText(raw: string): string {
   } catch {
     return raw;
   }
+}
+
+// 边缘缓存实现 (#1389): 同 cf-cache.ts, Cache API 跨实例回收还在, 不占 DO 行写; 按 Hub 实例分键, 子号各一份; node 单测里没有 caches
+const TAIL_HOST = "https://ev-tail.aioa.internal/";
+export function tailEdge(instance: string): TailEdge | null {
+  if (typeof caches === "undefined") return null;
+  const c = (caches as unknown as { default: Cache }).default;
+  const url = TAIL_HOST + encodeURIComponent(instance);
+  return {
+    get: async () => ((await c.match(url))?.json() ?? null) as Promise<TailSnap | null>,
+    put: async (snap) => void (await c.put(url, new Response(JSON.stringify(snap), { headers: { "content-type": "application/json", "cache-control": "max-age=86400" } }))),
+    drop: async () => void (await c.delete(url)),
+  };
 }

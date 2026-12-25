@@ -113,7 +113,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 定时巡群的候选也带服务端解析的 face (#711), 与消息头像同一个
     val candidates = remember(meta, members, ctxRoom) {
         val polls = ctxRoom?.polls.orEmpty()
-        MentionOps.candidates(meta, members, Me.uid).map { t -> polls.firstOrNull { it.sourceId == t.sid }?.let { t.copy(face = it.face) } ?: t } +
+        MentionOps.candidates(meta, members, Me.uid, polls).map { t -> polls.firstOrNull { it.sourceId == t.sid }?.let { t.copy(face = it.face) } ?: t } +
             if (meta?.isDm == true) emptyList() else com.hengxin.aioa.ui.ctx.botTargets(ctxBots)
     }
     val atNames = remember(candidates) { MentionOps.names(candidates) }

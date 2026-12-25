@@ -291,7 +291,18 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 - Worker 层不进 SQL 计量: D1 临时邮箱清理、R2 文件字节、静态资源。D1/R2 是各自的额度池。
 - 闹钟操作 (`getAlarm`/`setAlarm`/`deleteAlarm`) 与 `deleteAll` (删号 wipe) 不计数: 计量代理只拦 sql 与 KV 的 get/put/delete/list。闹钟每次定时表变化都可能设一次, CF 是否按行计费未核实, 08:00 后用对账覆盖率反推; wipe 极少, 忽略。
 - KV 按键数估行数 (一个键一行), sql 按游标的 rowsRead/rowsWritten 实数; 语句行封顶 (当天 800 行、小时桶 80 行) 后并进「其他」, 合计不少、明细变粗。小时桶按入口结束时间归桶, 跨小时的长入口整段记进结束那一小时。
-- 计量落库与读回 (`sql_meter` 的原始 get/put) 不进计量合计, 量级见上段。
+- 计量落库与读回 (`sql_meter` 的原始 get/put) #1387 起记在入口 `meter` 下进合计。
+
+#### 同窗口对账与盲区逐项 (#1387)
+
+改前 `coverOf` 用 "计量合计 / UTC 0 点起全天账单": 计量 since 晚于 0 点 (冷唤醒重置) 时分母多出整段, 2026-12-25 09:00 (UTC+8) 查得 8.8% / 24.6% 全是这个口径问题。改后 (`server/src/ctx/cf-cover.ts` `coverOf`):
+
+- 账单按 DO 对象 × `datetimeFifteenMinutes` 查一次 (只在跑 `ctx cf` 时, 缓存 10 分钟), 每个计量实例的分母只取 [since 向下取整到 15 分钟, at] 内的桶; `read`/`write` 是同窗口 cover, 旧口径留在 `readAll`/`writeAll`。
+- 盲区逐项: `outside` 计量起点前的账单 (不进分母); `unmetered` 窗口内没计量的对象 (`status`: `capped` 超 10 个子号上限, `no-user` 对不上账号, `failed` 取计量失败); `lost` 丢段区间 (`gaps`) 覆盖到的桶; `hourly` 每小时账单与计量并排, `perWake` = 每小时 (账单 − 计量) 合计 / 唤醒次数, 用来反推 cursor 看不到的唤醒底噪。
+- 计量侧 (`server/src/sql-meter.ts`): `setAlarm` 按 CF 文档记 1 行写, `getAlarm`/`deleteAlarm`/`deleteAll` 记次数 (deleteAll 行数未知, 只在删号 wipe, 上限是该实例全部行); 按入口精确合计 `byEntry` (1000 个入口封顶), 报告给 `otherByEntry` 把「其他」按入口展开; 冷唤醒恢复来源计数 `restores` (edge / store / fresh)。
+- 窗口续接: 冷唤醒时边缘副本不是当天就回库里取当天那份, 不再把过期副本当前一天折叠并从此刻重起; 写 `sql_meter_prev` 前先读已有的, 已有同一天且不旧就不覆写。边缘副本是当天但比库里旧时仍信边缘 (不为它每次唤醒多读一行), 这段差额进 `lost` 之外的残差。
+
+计量自身成本: 新字段都在同一行 `sql_meter` 里, 落库次数不变 (每实例离上次 ≥20 分钟一行); 多出的行读只在冷唤醒边缘未命中时 1 行, 与换天时读 `sql_meter_prev` 1 行/天; `ctx cf` 多取最多 5 个子号计量 = 每次最多 +5 DO 请求, 检查点一天 8 次约 +40。
 
 #### 看板与没接成记录不重读 (#1346)
 
@@ -400,3 +411,36 @@ DO 回收: 去重内存丢了, 同一投递再来靠状态幂等 (只响一次, 
 
 已知差别 (回收时): 订了运行事件的网关 90 秒 unacked 提醒回收后不补发; 回收落在开工确认截止前且已听到 run.started 时, 截止仍问一次会话 (上游不在跑会判没开工); 盯梢中回收后 push (逐条回调) 按 "订了运行事件" 推断。
 
+
+## 31 cron halfHourly 单次写 (#1388)
+
+主人定 (2026-12-25): CF 额度最高优先级, 没变的行不重写, 能算出来的状态放内存或 VPS。GitHub 动态本来就由 hxoad 在 VPS 拉 (`docs/api/github-direct.md`), CF 这份只给直连不通时兜底, 所以只写新事件。
+
+实测 (主人 2026-12-25 08:30 UTC+8 起约 28 分钟, `hxaioa ctx cf` 逐句, 1 次 `cron halfHourly`): 读 1,696, 写 407。
+
+| 点位 | 改前 一次读 / 写 | 改后 一次读 / 写 | 依据 |
+|---|---|---|---|
+| `gh_activity` 逐条 upsert (n=100) | - / 300 | 1 条 `json_each` 读 ≤100 / 新事件 × 3 (表+主键+ts 索引), 没新事件 0 | 量 2026-12-25; 单测 `halfhourly-writes-1388` |
+| `DELETE FROM gh_activity WHERE ts < ?` (删的是刚插回来的超期事件) | 55 / 54 | 0 / 0 (超期的不插; 过期删除挪到每天 cron, 一天 1 次) | 同上 |
+| KV `githubActivitySyncedAt` | - / 1 | 0 (内存; 拉到新事件或隔 3 小时落 1 次) | 同上 |
+| KV `github_hook_seen` / `gh_hook_seen` 全量时间 | - / 1 | 0 (2 小时落 1 次; 落旧只会多同步一次, 不漏) | 估 |
+| KV `githubRepoIdx` (每个改了的仓库一次) | - / 3 | - / ≤1 (一轮同步合成一次) | 估 |
+| `market_cache` 索引重拉 upsert + `COUNT(*)` | 112 / 4 | 0 / 0 (内容没变不写; 写索引行不数表) | 量 2026-12-25 |
+| `gh_run` 超 30 条就截 (`COUNT` 72 + `NOT IN` 子查询 237) | 309 / 11 | `COUNT` 照旧, 截断攒满 10 条一批 (约每 10 轮 1 次, 均摊读约 24); 删的总行数不变 | 量 2026-12-25 |
+| 真数据: `gh_run` 新 CI 22, `ev` 系统通知 5, `gh_repo` 3, ETag 1, `plugin_trust(_log)` 2 | - / 33 | 不变 (`ev` 与 `plugin_trust` 只在有自动放行的那轮) | 量 2026-12-25 |
+
+单次写: 407 → 约 45 (407 − 动态 300 − 删除 54 − 同步时刻 1 − hook 时间 1 − 目录 2 − 市场缓存 4; 剩下的是真数据, 含 gh_run 截断均摊 11), 有新动态时每条 +3; 全天 (48 次): 约 19,500 → 约 2,200, 加新动态 (按每天 100 条算约 +300) 约 2,500, 约 −17,000 行写/天。单次读: 1,696 → 约 1,360 (去掉 market_cache COUNT 112, gh_activity 删除 55, gh_run 截断均摊省约 213, 动态比对多读约 46), 全天约 −16,000 行读。读里剩下的大头是冷唤醒后发系统通知时的 `ev` 尾部 300 行 (只在那轮有通知时), 待办 `pdata` 全量 365, 私有源插件 `mmb_*` 241 (不在本仓库), 群资料冷加载 93。
+
+线上核对: 部署后下一个 `cron halfHourly` 用 `hxaioa ctx cf` 看该入口, `INSERT INTO gh_activity` 的 n 应只剩新事件数, `DELETE FROM gh_activity` 不再出现在 30 分钟的入口里, `market_cache` 写与 `COUNT(*)` 归零。
+
+## 32 ev 尾巴快照放边缘缓存 (#1389)
+
+做法: `EventStore` 的内存尾巴 (最近 n 条) 每次从库整段读后, 连同 `head` (最大 seq) 与容量存进 Cache API (`server/src/tail-edge.ts`, 按 Hub 实例分键, 不占 DO 行写)。冷唤醒的入库 (`pipeline.ingest` 的同类合并, `RECENT_SCAN` 300), 总览 (ws `overview`, `GET overview` / `groups`, `OVERVIEW_SCAN` 1000) 与 resync 先 `warm(n)`: 取快照, 读 `MAX(seq)` 1 行, 再读 `seq > head` 的新行 (最多容量条, 取最新的), 按 id 合并。原地改 (`rewrite` 表情反应, `rewriteGoing` 回合卡) 写回快照, 内存没有尾巴时删快照; `clearGroup` / `pruneTombstones` 删快照; 快照缺失, 版本 (`TAIL_V`) 不对, 容量不够或库里 head 比快照小就照旧整段读, 读完再写快照。不选 `ev(ts)` 索引: 精确按时间窗读, 但每条消息多写 1 行 (覆盖多 2 行), 约 +1,000 到 +1,400 行写/天, 抵掉第 27 节。
+
+| 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
+|---|---|---|---|---|
+| mailIn 入库 `groupContext` 冷读 | 改前 300; 改后 1 + k (k = 快照后的新行) | 0 | 冷唤醒后第一封 (12-25 样本 28 分钟 8 次) | 计划 ev-tail-edge (单测 300 → 4, k = 3) |
+| 总览 ws `overview` / `GET overview` 冷读 | 改前 1,000; 改后 1 + k | 0 | 冷唤醒后客户端重连 (样本 28 分钟 1 次) | 计划 ev-tail-edge (单测 1,000 → 2, k = 1) |
+| 快照缺失时 (清群, 清墓碑, 版本变, 边缘缓存被清) | 同改前 | 0 | 偶发 | 估 |
+
+每天 (估, 按 12-25 早高峰 28 分钟样本外推): 改前约 (2,400 + 1,000) × 51 ≈ 17 万行读; 改后约 9 次 × 约 3 行 × 51 ≈ 1,400 行读加偶发整段读; 省约 16 万行读/天。新增 DO 行写 0。部署后核对: `hxaioa ctx cf` 小时桶里 `rpc mailIn` 与 `ws overview` 入口的 `SELECT seq, body FROM ev ORDER BY seq DESC LIMIT ?` 次数接近 0, 多出 `SELECT MAX(seq)` 与 `WHERE seq > ? ORDER BY seq DESC LIMIT ?` 的个位行读。启动迁移若改 ev 旧行, 同提交把 `TAIL_V` 加一。

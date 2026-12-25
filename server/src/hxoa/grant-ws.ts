@@ -28,9 +28,9 @@ export class GrantWsStore {
     return this.rows(grant).map((r) => ({ owner: r.u, bind: { conn: r.conn, ws: r.ws, key: r.key, name: r.name, host: r.host, path: r.path } }));
   }
 
-  /** 这个绑定直授给了这把外接令牌 (#1316 #1327): 远端键相同, 或同接入同工作区; 只有它能拿到登录。 */
-  has(grant: string, b: { conn: string; ws: string; key?: string }): boolean {
-    return this.rows(grant).some((r) => (!!b.key && r.key === b.key) || (r.conn === b.conn && r.ws === b.ws));
+  /** 这个绑定由 uid 本人直授给了这把外接令牌 (#1316 #1327 #1383): 记在别人名下的不算; 远端键相同, 或同接入同工作区; 只有它能拿到登录。 */
+  has(grant: string, uid: string, b: { conn: string; ws: string; key?: string }): boolean {
+    return this.rows(grant).some((r) => r.u === uid && ((!!b.key && r.key === b.key) || (r.conn === b.conn && r.ws === b.ws)));
   }
 
   /** 有直授的外接令牌 (唤醒扫已暴露令牌时跳过它们, 交给清单按键判)。 */

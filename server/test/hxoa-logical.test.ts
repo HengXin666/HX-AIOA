@@ -64,7 +64,7 @@ test("撤绑定: 再查就没有, 两台上的连接令牌都收回; 加回来�
   await t.bind(BINDS);
   t.directAll(g.grant.id);
   assert.deepEqual((await t.list(g.token)).body.workspaces.map((w) => w.profile), ["hx-aioa", "hx-home"]);
-  assert.equal((await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${g.grant.id}`)).status, 200);
+  assert.equal((await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${g.grant.id}`)).status, 200);
   assert.equal(t.f.live.size, 0);
 });
 
@@ -155,7 +155,7 @@ test("建令牌时外接令牌正好被吊销: 新建的那把收回, 不留孤�
   t.f.down.add(LOCAL);
   t.f.onMint = async () => {
     t.f.onMint = null;
-    assert.equal((await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${g.grant.id}`)).status, 200);
+    assert.equal((await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${g.grant.id}`)).status, 200);
   };
   await t.list(g.token).catch(() => null);
   assert.deepEqual(vpsTok(t), []);

@@ -131,7 +131,8 @@ export async function setup(spaces: Record<string, FakeWs[]>, binds: { host: str
     });
   const bind = async (list: { host: string; ws: string }[]) => assert.equal((await req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: list.map((b) => ({ conn: conn[b.host], ws: b.ws })) })).status, 200);
   await bind(binds);
-  const issue = async (body: Record<string, unknown> = {}) => (await req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], workspace: true, ...body })).body as unknown as CtxGrantIssued;
+  // #1383: 默认由机器主人本人颁发 (直授记在本人名下才给登录); 测别人颁发时传 uid
+  const issue = async (body: Record<string, unknown> = {}, uid = "u_pa") => (await req(uid, CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], workspace: true, ...body })).body as unknown as CtxGrantIssued;
   const list = async (token: string, q = "") => {
     const url = new URL(HUB + PATH_CTX_WORKSPACES + q);
     const res = await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${token}` } }), url);

@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_CLOUD, AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_ALL, POINT_MENTION_CANDIDATES, type ChatMeta, type RoomRole } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_CLOUD, AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_AGENT_SOURCE_PREFIX, MENTION_ALL, POINT_MENTION_CANDIDATES, type ChatMeta, type RoomRole } from "@hx-aioa/protocol";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { currentUser } from "../../core/auth";
 import { useRoster } from "../../core/roster";
@@ -31,7 +31,11 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   const members = useRoster(channel, active && room);
   const me = currentUser()?.id;
   const users: Candidate[] = (members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar, note: ROLE_NOTE[m.role] }));
-  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: pollNote(pollRelays(a)) }));
+  // 群主有 meta.agents (带 keyId); 成员只有只读名单 polls (#601, 不给 keyId), 用 sourceId 记号, 服务端发送时换成 keyId (#1382)
+  const owned = meta?.agents;
+  const agents: Candidate[] = owned
+    ? owned.map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: pollNote(pollRelays(a)) }))
+    : (polls ?? []).map((p) => ({ id: MENTION_AGENT_SOURCE_PREFIX + p.sourceId, name: p.name, kind: "agent", face: p.face, note: pollNote(!!p.taskTitle) }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类, 模式 (桥接 / 读写, #672) 与谁接入
   // 议题范围的 (#844) 只进它那个议题的候选
@@ -47,9 +51,16 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
 /** 这条消息 @ 到的名字 (#661): 外接 Agent 按本群在读的显示名, 定时巡群按群资料; 用来整段高亮含空格的名字。 */
 export function useMentionNames(channel: string, mentions: readonly string[] | undefined): string[] | undefined {
   const bots = useChatBots(channel);
+  const polls = useChatPolls(channel);
   if (!mentions?.length || !channel) return undefined;
-  const agents = chats.meta(channel)?.agents ?? [];
-  const names = mentions.map((id) => bots?.find((b) => b.id === id)?.name ?? agents.find((a) => MENTION_AGENT_PREFIX + a.keyId === id)?.name).filter((n): n is string => !!n);
+  const agents = chats.meta(channel)?.agents;
+  // 成员没有 keyId 对不上 "agent:<keyId>" 时, 退回本群定时巡群的名字; 高亮只认正文里真有的 "@名字"
+  const agentName = (id: string): string[] => {
+    if (!id.startsWith(MENTION_AGENT_PREFIX)) return [];
+    if (agents) return [agents.find((a) => MENTION_AGENT_PREFIX + a.keyId === id)?.name ?? ""];
+    return (polls ?? []).map((p) => p.name);
+  };
+  const names = [...new Set(mentions.flatMap((id) => { const b = bots?.find((x) => x.id === id)?.name; return b ? [b] : agentName(id); }))].filter((n): n is string => !!n);
   return names.length ? names : undefined;
 }
 
