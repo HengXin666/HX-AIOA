@@ -110,6 +110,8 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
         }
         // 内核共享面板 (#204): 任何地方请求打开都弹在这里
         com.hengxin.aioa.ui.share.ShareSheetHost()
+        // 插件界面动作回的待办详情地址 (精简列表, 重点卡, 消息下的待办, 接下来, #1311) 就地开详情抽屉
+        com.hengxin.aioa.ui.todo.TodoSheetHost(chat.spaces, chat.views) { ch, seq -> chat.groups.openAt(ch, seq) }
         MessageBanner(chat) {
             github = null
             nav = nav.go(Tab.CHAT)

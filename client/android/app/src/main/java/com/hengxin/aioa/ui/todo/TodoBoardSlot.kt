@@ -39,16 +39,15 @@ private const val TAB_TODO = "todo"
 private val CHAT_TODO = listOf(TabItem(TAB_CHAT, "聊天", "message-circle"), TabItem(TAB_TODO, "待办", "list-checks"))
 
 /**
- * 待办看板 (#1309, 同 Web todo/TodoBoardHost.tsx): 看板本身是待办插件出的插件界面 (看法, 筛选, 范围, 来源都在里面), 总览与群里经 app.page
- * (群里 ctx.path = chat/<群>), 待办空间经 space.panel; 宿主只补右下角新建 (完整编辑) 与撤销条, 点行或卡片打开现有的待办详情 (切点 ui.todo.flow.open)。
+ * 待办看板 (#1309, 同 Web todo/TodoBoardHost.tsx): 看板本身是待办插件出的插件界面 (看法, 筛选, 范围, 来源都在里面), 经 app.page
+ * (群里 ctx.path = chat/<群>); 宿主只补右下角新建 (完整编辑) 与撤销条, 点行或卡片打开现有的待办详情 (切点 ui.todo.flow.open)。
  */
 @Composable
-fun TodoBoardSlot(spaces: SpacesState, views: PluginViews, channel: String?, onJump: (String, Long) -> Unit, modifier: Modifier = Modifier, slot: String = SLOT_APP_PAGE) {
+fun TodoBoardSlot(spaces: SpacesState, views: PluginViews, channel: String?, onJump: (String, Long) -> Unit, modifier: Modifier = Modifier) {
     val rows = spaces.allTodos().orEmpty()
     val ui = rememberTodoUi(spaces, views, rows, onJump)
     val byKey = remember(rows) { rows.associateBy { "${it.channel}:${it.id}" } }
-    val ctx = if (slot == SLOT_APP_PAGE && channel != null) mapOf(SLOT_CTX_PATH to Constants.TODO_BOARD_CHAT + channel) else emptyMap()
-    val query = remember(slot, channel) { slotQuery(slot, ctx) }
+    val query = remember(channel) { slotQuery(SLOT_APP_PAGE, if (channel != null) mapOf(SLOT_CTX_PATH to Constants.TODO_BOARD_CHAT + channel) else emptyMap()) }
     Box(modifier.background(Aioa.colors.page)) {
         CompositionLocalProvider(LocalFlowOpen provides { id: String -> todoFlowOpen(id, byKey, ui.open) }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = PAD.dp, vertical = 8.dp)) {

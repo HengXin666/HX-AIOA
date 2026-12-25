@@ -73,7 +73,6 @@ fun SpaceItemView(space: Space, panel: SpacePanel, item: SpaceItem, source: Spac
             ItemType.CHAT -> ChatView(item, source, handler)
             ItemType.REPORT -> ReportItem(item, source)
             ItemType.BUTTON -> ButtonItem(space, item, handler)
-            ItemType.TODO -> TodoView(item, source, handler)
             ItemType.CLOUD_AGENT -> Text("在云 Agent 空间里打开", c.textSecondary, 12)
             ItemType.PLUGIN_VIEW -> {
                 val plugin = item.str("plugin")

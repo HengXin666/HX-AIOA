@@ -43,7 +43,6 @@ fun main(args: Array<String>) {
         "27-person" to { PersonSheetDemo() },
         "28-agent" to { AgentSheetDemo() },
         "29-agent-set" to { AgentSettingsDemo() },
-        "30-tree" to { TodoTreeDemo() },
         "31-thread-agent" to { AgentThreadDemo() },
         "32-bench" to { AgentBenchDemo() },
         "33-approval" to { ApprovalStatesDemo() },

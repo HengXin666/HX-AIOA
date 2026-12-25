@@ -84,7 +84,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | ToggleGroup | components | `Tabs` (分段), `Chip` | 部分 | P0 | 缺分段控件 (`HxToggleVariant` / `HxToggleSize` 未接)。Web 15 |
 | Toggle | components | `Chip` | 部分 | P2 | 单个按下态按钮 |
 | Tooltip | components | 无 | 缺 | P2 | 移动端是长按说明, 与 Popover 共用浮层 |
-| Tree | components | `KitTree` (Kit.kt), `Modifier.treeGuides` (TreeGuides.kt), `TodoView` / `todoForest` (SpaceTodo.kt), `app:todo/TodoTree.kt` | 部分 | P1 | 有连线与分组树, 缺通用展开 / 选择 / 懒加载模型, 见 3.9 |
+| Tree | components | `KitTree` (Kit.kt), `Modifier.treeGuides` (TreeGuides.kt) | 部分 | P1 | 有连线与分组树, 缺通用展开 / 选择 / 懒加载模型, 见 3.9 |
 | UploadList | components | `app:chat/FileCard.kt`, `app:drive/DriveTransfers.kt` | 部分 | P2 | 传输进度在网盘页私有 |
 | VirtualList | components | 平台 `LazyColumn` / `LazyVerticalGrid` | 有 | - | 原生即虚拟列表; 只缺 "贴底跟随" 工具 (见 agent Conversation) |
 
@@ -142,7 +142,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | DiffView / DiffStat | agent | 无 | 缺 | P1 | 见 3.10 |
 | TerminalOutput | agent | 无 (`app:docker/DockerLogs.kt` 用 WebView) | 缺 | P1 | ANSI 只读输出, 见 3.1 |
 | 工具视图 (terminal/read/write/edit/search/webFetch/webSearch/image/todo/question/subagent/generic) | agent | 无 | 缺 | P2 | 依赖 ToolCall + DiffView + TerminalOutput |
-| TodoList / TodoCallCard | agent | `TodoLine` (TodoLine.kt), `TodoView` (SpaceTodo.kt) | 部分 | P2 | 待办件是 AIOA 自己的模型, 对一下状态名 |
+| TodoList / TodoCallCard | agent | 无 (AIOA 的待办列表由待办插件经插件界面出, 走 `PluginViewBody`, #1311) | 缺 | P2 | 工具视图里的 todo 另做, 对一下状态名 |
 | ApprovalBar | agent | `TaskCard` 选项按钮 (Progress.kt) | 部分 | P2 | |
 | PathLink | agent | 无 | 缺 | P3 | |
 | AgentParts / ActivityGroup / Notice | agent | `CaBody` | 部分 | P2 | 分组折叠 "活动" 缺 |

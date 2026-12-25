@@ -1,4 +1,4 @@
-import { pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_NET, VIEW_NET_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
+import { isInAppHref, pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_NET, VIEW_NET_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { kitCopy, kitToast } from "../ui/kit/feedback";
 import { api } from "./auth";
@@ -24,6 +24,21 @@ export type ViewOpts = { slot?: SlotId; ctx?: Record<string, string>; initial?: 
 function pathOf(plugin: string, view: string, o: ViewOpts): string {
   const q = new URLSearchParams({ [QUERY_VIEW_NET]: VIEW_NET_ON, ...(o.slot ? { [QUERY_SLOT]: o.slot } : {}), ...(o.slot && o.ctx && Object.keys(o.ctx).length ? { [QUERY_SLOT_CTX]: JSON.stringify(o.ctx) } : {}) });
   return `${pluginViewPath(plugin, view)}?${q}`;
+}
+
+// 认得某些去向的宿主 (如待办详情就地开抽屉): 返回 true 表示已处理, 不再改 hash
+const goHooks = new Set<(href: string) => boolean>();
+/** 登记一个去向处理器, 返回注销函数。 */
+export function onGo(f: (href: string) => boolean): () => void {
+  goHooks.add(f);
+  return () => void goHooks.delete(f);
+}
+
+/** 动作回包的 go (#1311): 先给登记的处理器, 都不认时站内地址改 hash (同点站内链接), 外链开新标签页。 */
+export function goTo(href: string): void {
+  for (const f of goHooks) if (f(href)) return;
+  if (isInAppHref(href)) location.hash = href.slice(1);
+  else window.open(href, "_blank", "noopener");
 }
 
 // 页面不可见时不定时重取 (#214 额度)
@@ -98,6 +113,7 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
         if (r.view) set({ view: r.view, error: null, loading: false });
         if (r.copy) await kitCopy(r.copy);
         if (r.toast) kitToast.success(r.toast);
+        if (r.go) goTo(r.go);
         return true;
       } catch (e) {
         kitToast.error(errOf(e));

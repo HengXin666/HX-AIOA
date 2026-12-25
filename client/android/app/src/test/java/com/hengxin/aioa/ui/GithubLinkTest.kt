@@ -19,7 +19,7 @@ class GithubLinkTest {
     @Test
     fun 别的地址不认() {
         assertNull(ghLinkOf("#/res/gh/"))
-        assertNull(ghLinkOf("#/plugins/hengxin666.todo/x"))
+        assertNull(ghLinkOf("#/plugins/acme.notes/x"))
         assertNull(ghLinkOf("https://github.com/HengXin666/HX-AIOA"))
     }
 }

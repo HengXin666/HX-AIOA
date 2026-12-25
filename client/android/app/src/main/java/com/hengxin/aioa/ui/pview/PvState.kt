@@ -89,7 +89,8 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
         }
     }
 
-    fun act(plugin: String, view: String, a: PvAction, form: Map<String, Any>?, q: Map<String, String> = emptyMap(), done: (Boolean) -> Unit) {
+    /** go: 回包带了去向 (#1311, 协议 ViewReply.go) 时交给它, 宿主照点链接那样打开。 */
+    fun act(plugin: String, view: String, a: PvAction, form: Map<String, Any>?, q: Map<String, String> = emptyMap(), go: (String) -> Unit = {}, done: (Boolean) -> Unit) {
         val k = key(plugin, view, q)
         scope.launch(Dispatchers.IO) {
             val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q)
@@ -102,6 +103,7 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
                 val cur = slots[k] ?: PvSlot()
                 slots[k] = cur.copy(view = v ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })
                 done(r.error == null)
+                r.body?.optString("go")?.ifEmpty { null }?.let(go)
             }
         }
     }
@@ -146,6 +148,38 @@ fun rememberPageVisible(): Boolean {
  */
 val LocalViewLinks = staticCompositionLocalOf<(String) -> Boolean> { { false } }
 
+/** 动作回包的去向 (#1311, 同 Web core/pview.ts onGo): 认得的宿主 (如待办详情就地开抽屉) 先拿, 返回真就不再按链接打开。 */
+object ViewGo {
+    private val hooks = LinkedHashSet<(String) -> Boolean>()
+
+    /** 登记一个处理器, 返回注销函数。只在界面线程调用。 */
+    fun on(f: (String) -> Boolean): () -> Unit {
+        hooks.add(f)
+        return { hooks.remove(f) }
+    }
+
+    fun take(url: String): Boolean = hooks.toList().any { it(url) }
+}
+
+/** 一个插件界面的宿主回调: 动作回到这个界面 (带插槽查询), 链接与动作回的去向照点链接打开。 */
+@Composable
+fun rememberPvHost(views: PluginViews, plugin: String, view: String, query: Map<String, String>): PvHost {
+    val context = LocalContext.current
+    val links = LocalViewLinks.current
+    return remember(plugin, view, query, links) {
+        object : PvHost {
+            override fun now() = System.currentTimeMillis()
+            override fun local(ts: Long, fmt: String): String = SimpleDateFormat(LOCAL_FMT[fmt] ?: LOCAL_FMT.getValue("datetime"), Locale.ROOT).format(Date(ts))
+            override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) =
+                views.act(plugin, view, action, form, query, { url -> if (!ViewGo.take(url)) open(url) }, done)
+            override fun open(url: String) {
+                if (!url.startsWith(VIEW_IN_APP)) Browser.open(context, url)
+                else if (!links(url)) NavCodec.parseHref(url)?.let { NavRouter.open(it) }
+            }
+        }
+    }
+}
+
 /**
  * 插件界面: 取界面, 交给共享组件库通用渲染 (Kit 件); 链接交给系统 (装了商城 App 的直接打开)。
  * query 是插槽打开时的 ?slot=&ctx= (动作同样带上), seed 是插槽批量接口带回的界面, minPoll 是插槽的最小刷新间隔 (秒);
@@ -153,24 +187,12 @@ val LocalViewLinks = staticCompositionLocalOf<(String) -> Boolean> { { false } }
  */
 @Composable
 fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<String, String> = emptyMap(), seed: PluginView? = null, minPoll: Int = 0, poll: Boolean = true) {
-    val context = LocalContext.current
     LaunchedEffect(plugin, view, query, seed) { views.ensure(plugin, view, query, seed) }
     val slot = views.slots[views.key(plugin, view, query)]
     val every = if (poll) slot?.view?.everySec?.coerceAtLeast(minPoll) else null
     val visible = rememberPageVisible()
     if (every != null && visible) LaunchedEffect(plugin, view, query, every) { while (true) { delay(every * SEC_MS); views.load(plugin, view, query) } }
-    val links = LocalViewLinks.current
-    val host = remember(plugin, view, query, links) {
-        object : PvHost {
-            override fun now() = System.currentTimeMillis()
-            override fun local(ts: Long, fmt: String): String = SimpleDateFormat(LOCAL_FMT[fmt] ?: LOCAL_FMT.getValue("datetime"), Locale.ROOT).format(Date(ts))
-            override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = views.act(plugin, view, action, form, query, done)
-            override fun open(url: String) {
-                if (!url.startsWith(VIEW_IN_APP)) Browser.open(context, url)
-                else if (!links(url)) NavCodec.parseHref(url)?.let { NavRouter.open(it) }
-            }
-        }
-    }
+    val host = rememberPvHost(views, plugin, view, query)
     val v = slot?.view ?: return StateBody(slot?.error?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view, query) }) {}
     slot.note?.let { com.hengxin.aioa.ui.ErrorNote(it, onDismiss = { views.dismiss(plugin, view, query) }) }
     PluginViewBody(v, host)

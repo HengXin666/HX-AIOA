@@ -84,7 +84,8 @@ data class PvTreeNode(
 
 sealed interface PvNode {
     // fold: 默认收起, 只露标题与 summary, 点标题展开
-    data class Section(val title: String?, val nodes: List<PvNode>, val summary: String? = null, val fold: Boolean = false) : PvNode
+    // anchor (#1311): 宿主按它把这一段放到对应位置 (chat.message: 消息 seq), 别的位置不看它
+    data class Section(val title: String?, val nodes: List<PvNode>, val summary: String? = null, val fold: Boolean = false, val anchor: String? = null) : PvNode
     data class Text(val text: String, val tone: String? = null, val size: String? = null) : PvNode
     data class Stats(val items: List<PvCell>) : PvNode
     data class Kv(val items: List<PvCell>) : PvNode

@@ -6,19 +6,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 待办的倒计时, 提醒键, 重点 (#105); 看板的分组在协议 todo-board-model.ts, 由 server/test/todo-board-view.test.ts 核对 (#1309)。 */
+/** 待办的提醒键与文案 (#105); 看板, 精简列表与重点卡在协议 (todo-board-model.ts, todo-list-view.ts), 由服务端单测核对 (#1309 #1311)。 */
 class TodoModelTest {
     private val hour = 3_600_000L
     private val day = 24 * hour
     private fun row(id: String, area: String? = null, repo: String? = null, due: Long? = null, remind: Int? = null, star: Boolean = false, state: String = TodoRow.STATE_OPEN, lead: String? = null) =
         TodoRow(id, id, null, state, 2, null, 0, created = 1, repo = repo, channel = "plugin-todo", area = area, due = due, remind = remind, star = star, lead = lead, leadId = lead?.let { "tok-$it" })
-
-    @Test
-    fun 倒计时与逾期() {
-        assertEquals("还剩 2 天 3 小时" to false, countdown(1_000_000 + 2 * day + 3 * hour, 1_000_000))
-        assertEquals("还剩 40 分钟" to true, countdown(1_000_000 + 40 * 60_000, 1_000_000))
-        assertEquals("逾期 1 天" to true, countdown(1_000_000, 1_000_000 + day))
-    }
 
     @Test
     fun 提醒键与服务端去重键一致_完成的不提醒() {
@@ -30,10 +23,7 @@ class TodoModelTest {
     }
 
     @Test
-    fun 重点_星标与快到期() {
-        val now = System.currentTimeMillis()
-        val f = focusRows(listOf(row("s", star = true), row("soon", due = now + hour), row("later", due = now + 3 * day), row("x")), now)
-        assertEquals(listOf("soon", "s"), f.map { it.id })
+    fun 周期文案与新建_id() {
         assertEquals("每月", everyText("month", 1))
         assertEquals("每 2 周", everyText("week", 2))
         assertTrue(newTodoId().startsWith("m-"))

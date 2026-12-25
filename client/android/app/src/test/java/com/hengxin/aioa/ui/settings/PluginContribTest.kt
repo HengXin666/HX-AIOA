@@ -30,8 +30,9 @@ class PluginContribTest {
 
     @Test
     fun pluginChannelUsesSlot() {
-        assertEquals("plugin-todo", pluginChannel("hengxin666.todo"))
-        assertEquals("plugin-hengxin666.x", pluginChannel("hengxin666.x"))
+        // 改过 id 的插件沿用旧 id 的群: 待办插件的群是 plugin-<旧 id> (id 从协议生成, ProtoIds)
+        assertEquals("plugin-" + com.hengxin.aioa.proto.ProtoIds.TODO_LEGACY_ID, pluginChannel(com.hengxin.aioa.Constants.TODO_PLUGIN))
+        assertEquals("plugin-acme.x", pluginChannel("acme.x"))
     }
 
     @Test

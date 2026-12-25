@@ -4,7 +4,7 @@
       "id": "hengxin666.todo",
       "name": "点子待办",
       "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-      "version": "3.5.0",
+      "version": "3.6.0",
       "icon": "list-checks",
       "tags": [
         "待办",
@@ -16,7 +16,7 @@
         "id": "hengxin666.todo",
         "name": "点子待办",
         "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-        "version": "3.5.0",
+        "version": "3.6.0",
         "api": "2",
         "server": true,
         "tenancy": {
@@ -136,6 +136,19 @@
             {
               "id": "hengxin666.todo.board",
               "title": "待办看板"
+            },
+            {
+              "id": "hengxin666.todo.list",
+              "title": "待办",
+              "legacy": "todo"
+            },
+            {
+              "id": "hengxin666.todo.focus",
+              "title": "重点待办"
+            },
+            {
+              "id": "hengxin666.todo.chips",
+              "title": "消息生出的待办"
             }
           ],
           "mounts": [
@@ -170,6 +183,31 @@
               "title": "待办看板",
               "icon": "list-checks",
               "summary": "待办空间的整页看板"
+            },
+            {
+              "id": "hengxin666.todo.list",
+              "slot": "space.panel",
+              "view": "hengxin666.todo.list",
+              "title": "待办",
+              "icon": "list-checks",
+              "summary": "没完成的待办, 截止近的在前"
+            },
+            {
+              "id": "hengxin666.todo.focus",
+              "slot": "overview.card",
+              "view": "hengxin666.todo.focus",
+              "title": "重点待办",
+              "icon": "star",
+              "summary": "星标, 急, 24 小时内到期与已逾期",
+              "pin": true
+            },
+            {
+              "id": "hengxin666.todo.chips",
+              "slot": "chat.message",
+              "view": "hengxin666.todo.chips",
+              "title": "消息生出的待办",
+              "icon": "list-checks",
+              "summary": "挂在生出它的那条消息下面"
             }
           ],
           "actions": [

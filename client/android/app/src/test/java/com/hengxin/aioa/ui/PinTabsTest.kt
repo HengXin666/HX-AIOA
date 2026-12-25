@@ -33,7 +33,7 @@ class PinTabsTest {
 
     @Test
     fun 默认_真实空间列表_与电脑端左栏一致_总览消息Agent资源点子待办() {
-        val spaces = listOf(Space("todo", "点子待办", origin = "hengxin666.todo", tab = TAB_PRIMARY), Space("hxoa", "HX OA"))
+        val spaces = listOf(Space("todo", "点子待办", origin = "acme.notes", tab = TAB_PRIMARY), Space("hxoa", "HX OA"))
         val tabs = homeTabs(spaces, 0)
         assertEquals(listOf(ov, chat, agent, res, "todo"), tabs.filter { it.pinned }.map { it.id })
         assertEquals(listOf("hxoa"), tabs.filter { !it.pinned }.map { it.id })
@@ -105,7 +105,7 @@ class PinTabsTest {
 
     @Test
     fun 插件空间的置顶来自state_pinned() {
-        val spaces = listOf(Space("todo", "点子待办", origin = "hengxin666.todo", tab = TAB_PRIMARY, layout = SpaceLayout(pinned = false)))
+        val spaces = listOf(Space("todo", "点子待办", origin = "acme.notes", tab = TAB_PRIMARY, layout = SpaceLayout(pinned = false)))
         val tabs = homeTabs(spaces, 0, pins = mapOf("todo" to false))
         assertEquals(listOf(ov, chat, agent, res), tabs.filter { it.pinned }.map { it.id })
     }

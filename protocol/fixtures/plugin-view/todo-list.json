@@ -1,0 +1,758 @@
+{
+ "list": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "tabs",
+    "items": [
+     {
+      "id": "all",
+      "title": "全部",
+      "nodes": [
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:a",
+          "title": "待办插件迁 views",
+          "state": "next",
+          "meta": "进行中 · 重点 · HX-AIOA#1311 · 0/2 · 开发 · 点子待办",
+          "ring": "warning"
+         },
+         {
+          "id": "plugin-todo:b",
+          "title": "精简列表改挂插槽",
+          "state": "next",
+          "meta": "↳ 待办插件迁 views · 还有 5 小时 · 开发 · 点子待办",
+          "tone": "warning",
+          "ring": "danger",
+          "unlocks": 1
+         },
+         {
+          "id": "plugin-todo:c",
+          "title": "两端删手写",
+          "state": "wait",
+          "meta": "↳ 待办插件迁 views · 等 精简列表改挂插槽 · 开发 · 点子待办"
+         },
+         {
+          "id": "plugin-todo:d",
+          "title": "交电费",
+          "state": "next",
+          "meta": "逾期 2 小时 · 每月 · 生活 · 点子待办",
+          "tone": "danger",
+          "ring": "warning"
+         },
+         {
+          "id": "g-dev:g",
+          "title": "别的群的待办",
+          "state": "next",
+          "meta": "工作 · 开发群",
+          "ring": "warning"
+         },
+         {
+          "id": "plugin-todo:e",
+          "title": "买猫粮",
+          "state": "next",
+          "meta": "生活 · 点子待办"
+         }
+        ],
+        "check": {
+         "call": "check",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        },
+        "empty": "没有未完成的待办"
+       }
+      ]
+     },
+     {
+      "id": "a0",
+      "title": "生活",
+      "badge": "2",
+      "nodes": [
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:d",
+          "title": "交电费",
+          "state": "next",
+          "meta": "逾期 2 小时 · 每月 · 生活 · 点子待办",
+          "tone": "danger",
+          "ring": "warning"
+         },
+         {
+          "id": "plugin-todo:e",
+          "title": "买猫粮",
+          "state": "next",
+          "meta": "生活 · 点子待办"
+         }
+        ],
+        "check": {
+         "call": "check",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        },
+        "empty": "没有未完成的待办"
+       }
+      ]
+     },
+     {
+      "id": "a1",
+      "title": "开发",
+      "badge": "3",
+      "nodes": [
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:a",
+          "title": "待办插件迁 views",
+          "state": "next",
+          "meta": "进行中 · 重点 · HX-AIOA#1311 · 0/2 · 开发 · 点子待办",
+          "ring": "warning"
+         },
+         {
+          "id": "plugin-todo:b",
+          "title": "精简列表改挂插槽",
+          "state": "next",
+          "meta": "↳ 待办插件迁 views · 还有 5 小时 · 开发 · 点子待办",
+          "tone": "warning",
+          "ring": "danger",
+          "unlocks": 1
+         },
+         {
+          "id": "plugin-todo:c",
+          "title": "两端删手写",
+          "state": "wait",
+          "meta": "↳ 待办插件迁 views · 等 精简列表改挂插槽 · 开发 · 点子待办"
+         }
+        ],
+        "check": {
+         "call": "check",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        },
+        "empty": "没有未完成的待办"
+       }
+      ]
+     },
+     {
+      "id": "a2",
+      "title": "工作",
+      "badge": "1",
+      "nodes": [
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "g-dev:g",
+          "title": "别的群的待办",
+          "state": "next",
+          "meta": "工作 · 开发群",
+          "ring": "warning"
+         }
+        ],
+        "check": {
+         "call": "check",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        },
+        "empty": "没有未完成的待办"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "link",
+    "label": "打开看板 (6)",
+    "url": "#/plugins/hengxin666.todo/hengxin666.todo.board"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "focus": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "list",
+    "rows": [
+     {
+      "id": "plugin-todo:d",
+      "title": "交电费",
+      "facts": [
+       {
+        "label": "分区",
+        "value": "生活"
+       }
+      ],
+      "value": "逾期 2 小时",
+      "tone": "danger",
+      "pin": true,
+      "actions": [
+       {
+        "call": "check",
+        "label": "完成",
+        "icon": "check",
+        "args": {
+         "id": "plugin-todo:d"
+        }
+       }
+      ]
+     },
+     {
+      "id": "plugin-todo:b",
+      "title": "精简列表改挂插槽",
+      "facts": [
+       {
+        "label": "上级",
+        "value": "待办插件迁 views"
+       },
+       {
+        "label": "分区",
+        "value": "开发"
+       }
+      ],
+      "value": "还有 5 小时",
+      "tone": "warning",
+      "badges": [
+       {
+        "text": "急",
+        "tone": "danger"
+       }
+      ],
+      "pin": true,
+      "actions": [
+       {
+        "call": "check",
+        "label": "完成",
+        "icon": "check",
+        "args": {
+         "id": "plugin-todo:b"
+        }
+       }
+      ]
+     },
+     {
+      "id": "plugin-todo:a",
+      "title": "待办插件迁 views",
+      "facts": [
+       {
+        "label": "仓库",
+        "value": "HX-AIOA#1311"
+       },
+       {
+        "label": "子项",
+        "value": "0/2"
+       },
+       {
+        "label": "分区",
+        "value": "开发"
+       }
+      ],
+      "badges": [
+       {
+        "text": "进行中",
+        "tone": "primary",
+        "live": true
+       },
+       {
+        "text": "重点",
+        "tone": "warning"
+       }
+      ],
+      "pin": true,
+      "actions": [
+       {
+        "call": "check",
+        "label": "完成",
+        "icon": "check",
+        "args": {
+         "id": "plugin-todo:a"
+        }
+       }
+      ]
+     }
+    ],
+    "empty": "没有重点待办"
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "chips": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "anchor": "42",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:a",
+        "title": "待办插件迁 views",
+        "state": "next",
+        "meta": "进行中 · 重点 · HX-AIOA#1311 · 0/2 · 开发",
+        "ring": "warning"
+       },
+       {
+        "id": "plugin-todo:b",
+        "title": "精简列表改挂插槽",
+        "state": "next",
+        "meta": "↳ 待办插件迁 views · 还有 5 小时 · 开发",
+        "tone": "warning",
+        "ring": "danger",
+        "unlocks": 1
+       },
+       {
+        "id": "plugin-todo:c",
+        "title": "两端删手写",
+        "state": "wait",
+        "meta": "↳ 待办插件迁 views · 等 精简列表改挂插槽 · 开发"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "anchor": "57",
+    "nodes": [
+     {
+      "t": "flow",
+      "items": [
+       {
+        "id": "plugin-todo:d",
+        "title": "交电费",
+        "state": "next",
+        "meta": "逾期 2 小时 · 每月 · 生活",
+        "tone": "danger",
+        "ring": "warning"
+       }
+      ],
+      "check": {
+       "call": "check",
+       "label": "完成"
+      },
+      "open": {
+       "call": "open",
+       "label": "打开"
+      }
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "flow": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "actions",
+    "items": [
+     {
+      "call": "new",
+      "label": "新建",
+      "icon": "plus"
+     }
+    ]
+   },
+   {
+    "t": "link",
+    "label": "打开看板",
+    "url": "#/plugins/hengxin666.todo/hengxin666.todo.board"
+   },
+   {
+    "t": "tabs",
+    "items": [
+     {
+      "id": "next",
+      "title": "全部",
+      "nodes": [
+       {
+        "t": "text",
+        "text": "12月25日 星期五, 5 项可做",
+        "tone": "muted"
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:d",
+          "title": "交电费",
+          "state": "next",
+          "meta": "生活 · 今天 08:00",
+          "tone": "danger",
+          "ring": "warning"
+         }
+        ],
+        "title": "已逾期",
+        "count": "1 项",
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        }
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:b",
+          "title": "精简列表改挂插槽",
+          "state": "next",
+          "meta": "开发 · 今天 15:00",
+          "tone": "warning",
+          "unlocks": 1,
+          "ring": "danger"
+         }
+        ],
+        "title": "今天",
+        "count": "1 项",
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        }
+       },
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:a",
+          "title": "待办插件迁 views",
+          "state": "next",
+          "meta": "开发",
+          "ring": "warning"
+         },
+         {
+          "id": "g-dev:g",
+          "title": "别的群的待办",
+          "state": "next",
+          "meta": "工作",
+          "ring": "warning"
+         },
+         {
+          "id": "plugin-todo:e",
+          "title": "买猫粮",
+          "state": "next",
+          "meta": "生活"
+         }
+        ],
+        "title": "无截止",
+        "count": "3 项",
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        }
+       },
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加事项"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus"
+         }
+        ],
+        "quick": true
+       }
+      ]
+     },
+     {
+      "id": "area0",
+      "title": "开发",
+      "nodes": [
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:a",
+          "title": "待办插件迁 views",
+          "state": "next",
+          "ring": "warning"
+         },
+         {
+          "id": "plugin-todo:b",
+          "title": "精简列表改挂插槽",
+          "state": "next",
+          "meta": "今天 15:00",
+          "tone": "warning",
+          "unlocks": 1,
+          "ring": "danger"
+         },
+         {
+          "id": "plugin-todo:c",
+          "title": "两端删手写",
+          "state": "wait",
+          "after": [
+           "plugin-todo:b"
+          ],
+          "meta": "等‘精简列表改挂插槽’"
+         }
+        ],
+        "title": "事项",
+        "count": "2 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       },
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘开发’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "开发"
+          }
+         }
+        ],
+        "quick": true
+       }
+      ],
+      "badge": "3"
+     },
+     {
+      "id": "area1",
+      "title": "生活",
+      "nodes": [
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "plugin-todo:d",
+          "title": "交电费",
+          "state": "next",
+          "meta": "今天 08:00",
+          "tone": "danger",
+          "ring": "warning"
+         },
+         {
+          "id": "plugin-todo:e",
+          "title": "买猫粮",
+          "state": "next"
+         }
+        ],
+        "title": "事项",
+        "count": "2 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       },
+       {
+        "t": "section",
+        "title": "已完成 1 项",
+        "fold": true,
+        "nodes": [
+         {
+          "t": "flow",
+          "items": [
+           {
+            "id": "plugin-todo:f",
+            "title": "已经做完的",
+            "state": "done"
+           }
+          ],
+          "check": {
+           "call": "done",
+           "label": "重新打开"
+          },
+          "open": {
+           "call": "open",
+           "label": "打开"
+          }
+         }
+        ]
+       },
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘生活’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "生活"
+          }
+         }
+        ],
+        "quick": true
+       }
+      ],
+      "badge": "2"
+     },
+     {
+      "id": "area2",
+      "title": "工作",
+      "nodes": [
+       {
+        "t": "flow",
+        "items": [
+         {
+          "id": "g-dev:g",
+          "title": "别的群的待办",
+          "state": "next",
+          "ring": "warning"
+         }
+        ],
+        "title": "事项",
+        "count": "1 项可做",
+        "graph": true,
+        "check": {
+         "call": "done",
+         "label": "完成"
+        },
+        "open": {
+         "call": "open",
+         "label": "打开"
+        },
+        "link": {
+         "call": "link",
+         "label": "连线",
+         "icon": "link"
+        },
+        "unlink": {
+         "call": "unlink",
+         "label": "删除依赖",
+         "confirm": "删除这条依赖? 后续不再等它。",
+         "tone": "danger"
+        },
+        "empty": "这个分区还没有待办"
+       },
+       {
+        "t": "form",
+        "id": "add",
+        "fields": [
+         {
+          "name": "title",
+          "label": "添加事项",
+          "type": "text",
+          "placeholder": "添加到‘工作’"
+         }
+        ],
+        "actions": [
+         {
+          "call": "add",
+          "label": "添加",
+          "icon": "plus",
+          "args": {
+           "area": "工作"
+          }
+         }
+        ],
+        "quick": true
+       }
+      ],
+      "badge": "1"
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ }
+}

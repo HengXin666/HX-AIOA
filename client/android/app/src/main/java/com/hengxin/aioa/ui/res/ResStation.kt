@@ -66,7 +66,6 @@ import com.hengxin.aioa.ui.BOARD_SERVERS
 import com.hengxin.aioa.ui.SpaceManageSheet
 import com.hengxin.aioa.ui.cloudagent.CloudAgentBoard
 import com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace
-import com.hengxin.aioa.ui.isTodoSpace
 import com.hengxin.aioa.ui.pluginSpaces
 import com.hengxin.aioa.ui.settings.CfUsagePage
 import kotlinx.coroutines.launch
@@ -210,16 +209,13 @@ private fun Boards(open: (String) -> Unit) {
 @Composable
 internal fun Go() = Icon("chevron-right", Aioa.colors.textSecondary, 16.dp)
 
-/** 空间子页: 待办空间整页是看板, 其余是面板列。 */
+/** 空间子页: 云 Agent 空间整页, 其余是面板列 (待办空间同样是面板列, 精简列表由待办插件出, #1311)。 */
 @Composable
 private fun SpacePage(chat: ChatModel, id: String, back: () -> Unit) {
     val s = chat.spaces.spaces.firstOrNull { it.id == id }
     if (s == null) {
         LaunchedEffect(Unit) { back() }
         return
-    }
-    if (isTodoSpace(s)) return PageFrame(s.title, back, scroll = false) {
-        com.hengxin.aioa.ui.todo.TodoBoardSlot(chat.spaces, chat.views, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f), com.hengxin.aioa.ui.pview.SLOT_SPACE_PANEL)
     }
     // 云 Agent 网关空间 (平板, 或没有外壳入口时): 整页就是云 Agent, 它自己管列表 / 对话的滚动和返回
     if (isCloudAgentSpace(s)) return PageFrame(s.title, back, scroll = false) { CloudAgentBoard(Modifier.weight(1f), presence = chat.groups.presence) }

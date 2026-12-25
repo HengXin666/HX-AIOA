@@ -20,9 +20,9 @@ function assembled(plugin: boolean): AssembledPrompt {
   const feed = renderPrompt(eff("feed-format"), vars("feed-format"));
   const guide = renderPrompt(eff("guide"), { ...vars("guide"), title: plugin ? "点子待办" : "福利羊毛", feed: plugin ? "" : feed, plugin: plugin ? task : "" });
   const setup = renderPrompt(eff("setup-again"), { ...vars("setup-again"), ...(plugin ? { plugin: "点子待办", task: "" } : {}) });
-  const parts: AssembledPrompt["parts"] = [{ kind: "prompt", id: "guide", title: "专属指令" }, ...(plugin ? [{ kind: "prompt" as const, id: "plugin-task" as const, title: "插件任务" }, { kind: "plugin" as const, id: "hengxin666.todo", name: "点子待办", source: "插件 点子待办 (hengxin666.todo) 自带的 prompt.md, 装插件时从插件源取的, 归插件维护", text: PLUGIN_PROMPT }] : [{ kind: "prompt" as const, id: "feed-format" as const, title: "信息流推送格式" }]), { kind: "prompt", id: "setup-again", title: "接入语: 重新设置" }];
+  const parts: AssembledPrompt["parts"] = [{ kind: "prompt", id: "guide", title: "专属指令" }, ...(plugin ? [{ kind: "prompt" as const, id: "plugin-task" as const, title: "插件任务" }, { kind: "plugin" as const, id: "alice.todo", name: "点子待办", source: "插件 点子待办 (alice.todo) 自带的 prompt.md, 装插件时从插件源取的, 归插件维护", text: PLUGIN_PROMPT }] : [{ kind: "prompt" as const, id: "feed-format" as const, title: "信息流推送格式" }]), { kind: "prompt", id: "setup-again", title: "接入语: 重新设置" }];
   const targets = [{ channel: "c_demo", title: "福利羊毛", key: "k1", name: "羊毛助手", skill: true }];
-  return { label: plugin ? "示例群 + 插件 点子待办" : "示例群 福利羊毛 (信息流)", sample: true, guide, setup, parts, targets, plugins: [{ id: "hengxin666.todo", name: "点子待办" }] };
+  return { label: plugin ? "示例群 + 插件 点子待办" : "示例群 福利羊毛 (信息流)", sample: true, guide, setup, parts, targets, plugins: [{ id: "alice.todo", name: "点子待办" }] };
 }
 
 function itemOf(def: PromptDef): PromptItem {

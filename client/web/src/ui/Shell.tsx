@@ -34,6 +34,8 @@ const PAGES: Record<AreaId, ComponentType<AreaProps>> = {
   docs: lazy(() => import("./docs")),
 };
 const CommandPalette = lazy(() => import("./CommandPalette"));
+// 插件界面回的待办详情地址就地开抽屉 (#1311)
+const TodoSheetHost = lazy(() => import("./todo/TodoSheetHost").then((m) => ({ default: m.TodoSheetHost })));
 
 // 电脑: HX-UI 侧栏 + 顶栏 + 栏内容; 手机宽度在 App 层就换成了下载页 (AppGate)
 export function Shell() {
@@ -80,6 +82,9 @@ export function Shell() {
         </div>
       </SidebarInset>
       <PageAlerts />
+      <Suspense fallback={null}>
+        <TodoSheetHost />
+      </Suspense>
       <Suspense fallback={null}>
         {palette && <CommandPalette open={palette} onOpenChange={setPalette} />}
       </Suspense>

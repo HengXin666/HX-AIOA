@@ -1,5 +1,5 @@
 package com.hengxin.aioa.ui.todo
-// 待办的文案与小工具: 精选与提醒用; 看板在协议 todo-board-model.ts (#1309), 详情与编辑在 todo-item-view.ts (#1310)
+// 待办的文案与小工具: 提醒与新建用; 看板在协议 todo-board-model.ts (#1309), 详情与编辑在 todo-item-view.ts (#1310), 精简列表与重点卡在 todo-list-view.ts (#1311)
 
 import com.hengxin.aioa.kit.TodoRow
 import java.text.SimpleDateFormat
@@ -9,9 +9,6 @@ import java.util.Locale
 private const val TIME_FMT = "HH:mm"
 internal const val DAY_MS = 86_400_000L
 fun clock(ts: Long): String = SimpleDateFormat(TIME_FMT, Locale.ROOT).format(Date(ts))
-
-/** 倒计时, 见组件库 todoCountdown; 第二项为 true 表示逾期或 24 小时内 (标红)。 */
-fun countdown(due: Long, now: Long = System.currentTimeMillis()): Pair<String, Boolean> = com.hengxin.aioa.kit.todoCountdown(due, now)
 
 /** 截止时间: 今年的省略年份。 */
 fun dueText(due: Long): String {
@@ -40,11 +37,6 @@ fun alarmPlan(r: TodoRow): com.hengxin.aioa.link.TodoAlarmPlan? {
     val lead = if (r.remind == 0) "现在到点 (${dueText(due)})" else "还有 ${remindText(r.remind ?: 0).removePrefix("提前 ")} 截止 (${dueText(due)})"
     return com.hengxin.aioa.link.TodoAlarmPlan(com.hengxin.aioa.link.TodoAlarms.key(r.channel, r.id, at), at, r.channel, "⏰ ${r.title}", lead, r.alarm)
 }
-
-/** 总览的重点待办: 星标或 P1 的未完成, 加上 24 小时内到期和已逾期的; 逾期和快到期的排前面。 */
-fun focusRows(rows: List<TodoRow>, now: Long = System.currentTimeMillis()): List<TodoRow> =
-    rows.filter { !it.finished && (it.star || it.prio == 1 || (it.due?.let { d -> d - now < DAY_MS } == true)) }
-        .sortedWith(compareBy<TodoRow> { it.due ?: Long.MAX_VALUE }.thenBy { !it.star }.thenBy { it.prio })
 
 const val MINUTE_MS = 60_000L
 // 没有任何待办时, 新建的放进待办插件自己的群

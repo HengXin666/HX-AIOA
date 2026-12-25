@@ -113,6 +113,8 @@ export type Contribution = {
   host?: string;
   summary?: string;
   order?: number;
+  // mounts: overview.card 默认勾上 (ui-slots.ts MountDecl.pin)
+  pin?: boolean;
   // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
   density?: ChatDensity;
   bubble?: ChatBubble;

@@ -10,7 +10,7 @@ const MIN = 60_000;
 const SOURCES: MarketSource[] = [
   { id: "official", name: "官方", url: "", link: "https://raw.githubusercontent.com/HengXin666/HX-AIOA/main/plugins", official: true, added: 0, at: MOCK_NOW - 12 * MIN, count: 18 },
   { id: "hengxin666-aioa-private-plugins", name: "HengXin666/aioa-private-plugins", url: "", link: "https://github.com/HengXin666/aioa-private-plugins", private: true, added: 1, at: MOCK_NOW - 12 * MIN, count: 4, trust: { by: "u_me", at: MOCK_NOW - 3 * 86_400_000 } },
-  { id: "loli-aioa-market", name: "loli/aioa-market", url: "", link: "https://github.com/loli/aioa-market", added: 2, at: MOCK_NOW - 40 * MIN, count: 6, skipped: ["hengxin666.todo: 官方命名空间"] },
+  { id: "loli-aioa-market", name: "loli/aioa-market", url: "", link: "https://github.com/loli/aioa-market", added: 2, at: MOCK_NOW - 40 * MIN, count: 6, skipped: ["hengxin666.notes: 官方命名空间"] },
   {
     id: "local",
     name: "本地导入",

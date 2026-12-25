@@ -45,7 +45,7 @@ export default defineServerPlugin({
     "<作者>.<名字>.page": {
       // at = { slot, ctx } 经插槽打开时才有; ctx 来自客户端, 只当本账号数据里的键用
       render: (svc, uid, ctx, at) => recipes.listPage({ rows: svc.rows(uid), empty: "还没有内容" }),
-      // args 是 ViewArgs (字符串, 数字或布尔); 不回 view 时宿主重画 render
+      // args 是 ViewArgs (字符串, 数字或布尔); 不回 view 时宿主重画 render; 回 go (站内 #/ 或 https) 时两端照点链接那样跳过去 (#1311)
       act: async (svc, uid, call, args: ViewArgs, ctx, at) => ({ toast: "好了" }),
     },
   },
@@ -147,7 +147,7 @@ export function render(): string {
     "- `render(svc, uid, ctx, at)` 的 `at` 是 `{ slot, ctx }`: 经插槽打开时给, `ctx` 只有插槽登记过的键 (如 `app.page` 的 `path`); 它来自客户端, 只当本账号数据里的键用, 不当授权依据。",
     "- 批量接口 `GET /api/v1/plugin-slot/{slot}` (可带 `plugin=` `only=`) 每项限时, 慢或出错只坏那一项; 界面诊断在插件详情页 (主账号可见)。",
     "- 插槽要客户端支持: 能力表 `CLIENT_CAPS.<端>.slots` 登记了的构建号起才显示, 清单 `engines.<端>` 写不低于它。",
-    "- 插件的数据与界面不进底栏, 侧栏固定项; 总览卡片只在用户添加后出现。",
+    "- 插件的数据与界面不进底栏, 侧栏固定项; 总览卡片只在用户添加后出现; 挂载写 `pin: true` 的 overview.card 在安卓总览默认勾上 (用户可取消, 给原来端上一直显示的卡片用), Web 总览照旧由用户添加。",
     "",
     "## 跳转目标 open",
     "",

@@ -81,10 +81,10 @@ test("组件: 主人启用后落成插件自己的空间 widgets:<id>, 停用即
 
 test("按端兼容: 带 panel 的组件要的是工作台与组件类型, 不带 panel 的是手写卡片按扩展点算", async () => {
   const { missingCaps } = await import("@hx-aioa/protocol");
-  const panel = { id: "p", title: "卡", refresh: { mode: "push" }, items: [{ id: "i", type: "todo" }] };
+  const panel = { id: "p", title: "卡", refresh: { mode: "push" }, items: [{ id: "i", type: "cloud_agent" }] };
   const withPanel = { id: "a.x", contributes: { widgets: [{ id: "a.x.c", panel }] } } as never;
-  assert.deepEqual(missingCaps(withPanel, "web", 164), [], "web 164 能画工作台与 todo");
-  assert.deepEqual(missingCaps(withPanel, "web", 163).map((n) => n.name), ["todo"]);
+  assert.deepEqual(missingCaps(withPanel, "web", 198), [], "web 198 能画工作台与云 Agent 整页");
+  assert.deepEqual(missingCaps(withPanel, "web", 197).map((n) => n.name), ["cloud_agent"]);
   const native = { id: "a.x", contributes: { widgets: [{ id: "a.x.c" }] } } as never;
   assert.deepEqual(missingCaps(native, "web", 999).map((n) => n.name), ["widgets"]);
 });

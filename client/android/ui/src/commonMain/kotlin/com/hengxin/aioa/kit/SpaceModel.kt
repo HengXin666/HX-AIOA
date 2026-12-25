@@ -17,7 +17,6 @@ object ItemType {
     const val APPROVAL = "approval"
     const val BUTTON = "button"
     const val REPORT = "report"
-    const val TODO = "todo"
     // 云 Agent 网关整页 (#187): 客户端手写, 空间里有它就整页显示 (app 的 ui/cloudagent)
     const val CLOUD_AGENT = "cloud_agent"
     // 插件界面 (#209): props.plugin / props.view 指向插件服务端给的界面, 通用渲染 (kit/PluginView*.kt)
@@ -45,7 +44,6 @@ val CATEGORY_OF: Map<String, ItemCategory> = mapOf(
     ItemType.APPROVAL to ItemCategory.Interaction,
     ItemType.BUTTON to ItemCategory.Action,
     ItemType.REPORT to ItemCategory.Reading,
-    ItemType.TODO to ItemCategory.List,
     ItemType.CLOUD_AGENT to ItemCategory.Interaction,
     ItemType.PLUGIN_VIEW to ItemCategory.Interaction,
 )

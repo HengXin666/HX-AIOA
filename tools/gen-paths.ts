@@ -1,11 +1,15 @@
 // 路径常量单一来源 (#1194 H7 第 4 块): 协议里值以 /api 开头的字符串常量, 生成 CLI 与安卓的同名常量; --check 只核对是否最新
+// 安卓宿主要用的插件 id 与界面 id (#1311) 同样从协议生成 (ProtoIds.kt), 客户端源码不手写插件 id
 //   node --import tsx tools/gen-paths.ts [--check]   (pnpm run gen:paths)
 import { readFileSync, writeFileSync } from "node:fs";
 import * as protocol from "@hx-aioa/protocol";
 
 export const CLI_OUT = "cli/src/paths.gen.mjs";
 export const KT_OUT = "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ApiPaths.kt";
+export const KT_IDS_OUT = "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ProtoIds.kt";
 export const GEN_MARK = "由 tools/gen-paths.ts 从协议生成";
+// 安卓宿主还在用的协议 id: 待办的本机缓存, 闹钟, 看板与详情宿主 (待办插件的 pdata 与 app.page 挂载)
+export const KT_IDS = ["TODO_PLUGIN", "TODO_LEGACY_ID", "TODO_BOARD_VIEW", "TODO_BOARD_PAGE"] as const;
 
 /** 协议导出的路径常量, 按名字排序: [名字, 值]。 */
 export function protocolPaths(mod: Record<string, unknown> = protocol): [string, string][] {
@@ -25,6 +29,20 @@ export function renderKt(paths: [string, string][]): string {
   return ["package com.hengxin.aioa.proto", "", `// ${GEN_MARK} (pnpm run gen:paths), 不要手改; 值相对服务端根, 与协议同名常量去掉前导 /`, "object ApiPaths {", ...rows, "}", ""].join("\n");
 }
 
+/** 协议里这些字符串常量的值; 缺一个就是协议改了名, 直接报错。 */
+export function protocolIds(names: readonly string[] = KT_IDS, mod: Record<string, unknown> = protocol): [string, string][] {
+  return names.map((k) => {
+    const v = mod[k];
+    if (typeof v !== "string") throw new Error(`协议没有字符串常量 ${k}`);
+    return [k, v];
+  });
+}
+
+export function renderKtIds(ids: [string, string][]): string {
+  const rows = ids.map(([k, v]) => `    const val ${k} = ${JSON.stringify(v).replace(/\$/g, "\\$")}`);
+  return ["package com.hengxin.aioa.proto", "", `// ${GEN_MARK} (pnpm run gen:paths), 不要手改; 值与协议同名常量一致`, "object ProtoIds {", ...rows, "}", ""].join("\n");
+}
+
 const read = (f: string) => {
   try {
     return readFileSync(f, "utf8");
@@ -38,6 +56,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const outs: [string, string][] = [
     [CLI_OUT, renderCli(paths)],
     [KT_OUT, renderKt(paths)],
+    [KT_IDS_OUT, renderKtIds(protocolIds())],
   ];
   if (process.argv.includes("--check")) {
     const stale = outs.filter(([f, text]) => read(f) !== text).map(([f]) => f);

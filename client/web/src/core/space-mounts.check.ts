@@ -14,7 +14,7 @@ const only = (slot: string) => MOUNTS.filter((m) => m.slot === slot);
 
 ok(spacePageOf(SPACE, MOUNTS)?.host === "cloud-agent.space", "云 Agent 空间有 space.page 挂载: 整页画云 Agent");
 ok(spacePageOf(SPACE, only("space.action")) === undefined, "没有 space.page 挂载: 照常画面板网格");
-ok(spacePageOf("widgets:hengxin666.todo", MOUNTS) === undefined, "别的插件的空间不吃云 Agent 的整页");
+ok(spacePageOf("widgets:alice.notes", MOUNTS) === undefined, "别的插件的空间不吃云 Agent 的整页");
 const acts = spaceActionsOf(SPACE, MOUNTS);
 ok(acts.map((m) => m.host).join() === "dispatch.stats,dispatch.fails,receipt.stats", "有 space.action 挂载: 调度统计, 派活没接成, 回执监听三个按钮, 顺序同改前");
 ok(acts.map((m) => m.title).join() === "调度统计,派活没接成,回执监听", "按钮文字同改前");

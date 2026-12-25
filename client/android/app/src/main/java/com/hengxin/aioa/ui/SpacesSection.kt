@@ -27,10 +27,8 @@ import com.hengxin.aioa.kit.SpaceItem
 import com.hengxin.aioa.kit.SpaceSource
 import com.hengxin.aioa.kit.TaskCardData
 import com.hengxin.aioa.kit.TaskOption
-import com.hengxin.aioa.kit.TodoRow
 import com.hengxin.aioa.proto.Envelope
 import com.hengxin.aioa.proto.OverviewItem
-import com.hengxin.aioa.ui.todo.TodoCompact
 
 /** 组件取数: 指标来自 watch 推送 + /data 首屏值, 事件与任务来自 v1 流, 对话按需拉历史。 */
 private class AppSpaceSource(private val chat: ChatModel) : SpaceSource {
@@ -62,20 +60,8 @@ private class AppSpaceSource(private val chat: ChatModel) : SpaceSource {
 
     override fun clock(ts: Long): String = com.hengxin.aioa.ui.clock(ts)
 
-    override fun todos(subject: String): List<TodoRow>? = chat.spaces.todos(subject)
-
-    // 与群里的待办看板同款; 详情里 "去原消息" 进群定位
-    // 看本账号全部群的待办 (与看板一致), subject 只用来认出这是待办组件
-    override val todoView: @Composable (String, Int) -> Unit = { _, limit -> TodoCompact(chat.spaces, chat.views, limit) { ch, seq -> chat.groups.openAt(ch, seq) } }
-
-    // 插件界面 (#209): 插件服务端给的界面, 通用渲染
-    override fun ownsHead(plugin: String) = plugin == com.hengxin.aioa.Constants.TODO_PLUGIN
-
-    // 点子待办插件页 (#1160): 依赖流外面套待办宿主 (新建, 看板, 点行开详情)
-    override val pluginView: @Composable (String, String) -> Unit = { plugin, view ->
-        if (plugin == com.hengxin.aioa.Constants.TODO_PLUGIN) com.hengxin.aioa.ui.todo.TodoFlowHost(chat.spaces, chat.views, { ch, seq -> chat.groups.openAt(ch, seq) }) { com.hengxin.aioa.ui.pview.PluginViewItem(chat.views, plugin, view) }
-        else com.hengxin.aioa.ui.pview.PluginViewItem(chat.views, plugin, view)
-    }
+    // 插件界面 (#209): 插件服务端给的界面, 通用渲染; 待办插件的精简列表与接下来同样走这里 (#1311), 点行回的详情地址由外壳的 TodoSheetHost 接
+    override val pluginView: @Composable (String, String) -> Unit = { plugin, view -> com.hengxin.aioa.ui.pview.PluginViewItem(chat.views, plugin, view) }
 }
 
 /** 资源页顶部的工作台: 与 Web 渲染同一份 schema; 危险按钮与危险选项先二次确认。 */
@@ -108,12 +94,6 @@ fun SpacesSection(chat: ChatModel, only: String? = null) {
             }
 
             override fun layout(space: Space, change: LayoutChange) = chat.spaces.change(space, change)
-
-            override fun todo(subject: String, row: TodoRow, done: Boolean) = chat.spaces.setTodo(subject, row, done)
-
-            override fun openTodo(subject: String, row: TodoRow) {
-                row.src?.let { chat.groups.openAt(subject, it) }
-            }
         }
     }
     // 总览把每个工作台当一个看板: only 指定时只显示这一个

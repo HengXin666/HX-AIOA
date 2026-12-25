@@ -11,7 +11,6 @@ import type { AreaProps } from "../Shell";
 import { NavIcon } from "../shell/NavIcon";
 import { PAGE_SEG, PluginPage } from "../pview/Slot";
 import { SpaceBoard } from "./SpaceBoard";
-import { TODO_BOARD, TodoSpace } from "./TodoSpace";
 import { isPluginId } from "../../core/nav";
 import { PluginRoute } from "./PluginRoute";
 import { KitLoading, KitQuiet } from "../kit";
@@ -27,8 +26,6 @@ export default function PluginsArea({ loc }: AreaProps) {
   if (id === PAGE_SEG) return <PluginPage path={loc.path.slice(1)} />;
   if (id) {
     const space = list.find((s) => s.id === id);
-    // #/plugins/<空间>/board: 空间里待办组件的整页看板 (#170)
-    if (space && loc.path[1] === TODO_BOARD) return <TodoSpace space={space} back={() => nav("plugins", space.id)} />;
     if (space) return <SpaceBoard space={space} />;
     // #/plugins/<插件 id>/...: 跳转目标 (core/nav.ts) 按插件找页面或空间
     if (isPluginId(id)) return <PluginRoute plugin={id} rest={loc.path.slice(1)} list={list} ready={ready} />;

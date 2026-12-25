@@ -54,6 +54,7 @@ export * from "./v1/todo-board-model";
 export * from "./v1/todo-board-view";
 export * from "./v1/todo-item-model";
 export * from "./v1/todo-item-view";
+export * from "./v1/todo-list-view";
 export * from "./v1/todo-next";
 export * from "./v1/plugin-hxoa";
 export * from "./v1/plugin-hxoa-pick";

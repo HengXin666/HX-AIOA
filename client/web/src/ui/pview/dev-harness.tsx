@@ -350,7 +350,7 @@ export default function PluginViewHarness() {
             {TODO_EXT_STATES.map((k) => (
               <div key={k} className="w-[340px] shrink-0">
                 <KitFold title="外部接入" defaultOpen>
-                  <PluginView plugin="hengxin666.todo" view={k} bare />
+                  <PluginView plugin="hengxin666.demo" view={k} bare />
                 </KitFold>
               </div>
             ))}
@@ -359,7 +359,7 @@ export default function PluginViewHarness() {
             {TODO_SHARED_STATES.map((k) => (
               <div key={k} className="w-[420px] shrink-0">
                 <KitBlock title="共享给我的">
-                  <PluginView plugin="hengxin666.todo" view={k} bare />
+                  <PluginView plugin="hengxin666.demo" view={k} bare />
                 </KitBlock>
               </div>
             ))}
