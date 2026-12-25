@@ -12,6 +12,8 @@ import { GRANT_ASPECTS } from "./grant-link";
 import { KB_ASPECTS } from "./kb";
 import { GRANT_WS_ROUTES, GrantWsStore } from "./grant-ws";
 import { LOGICAL_ASPECTS, backfillTemp, sweepExposed } from "./logical";
+import { hxoaNet } from "./net";
+import { gwReplay } from "../cloud-agent/gw-prefetch";
 import { ForwardGate, OVERVIEW_ASPECTS } from "./overview-forward";
 import { MIRROR_ASPECTS } from "./gh-mirror";
 import { MappingStore } from "./mapping";
@@ -108,7 +110,8 @@ export class HxoaHub {
 
   of(uid: string): HxoaService {
     let s = this.accts.get(uid);
-    if (!s) this.accts.set(uid, (s = new HxoaService(this.env, this.sql, uid, this.net)));
+    // 出网经 gwReplay (#1590): Worker 代取过的 GET 在那次请求的作用域里按地址重放, 作用域外照常出网
+    if (!s) this.accts.set(uid, (s = new HxoaService(this.env, this.sql, uid, gwReplay(this.net ?? hxoaNet.fetch))));
     return s;
   }
 

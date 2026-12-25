@@ -14,6 +14,7 @@ import { aop } from "../aop/run";
 import type { AopJp, AspectMeta } from "../aop/types";
 import type { RunsIn, RunsOut } from "../cloud-agent/run-hub";
 import type { VpsStoreReq, VpsStoreRes } from "../feed-store";
+import type { GwFetch } from "../cloud-agent/gw-prefetch";
 
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
@@ -144,6 +145,8 @@ export type GrantPoints = {
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
   // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
   "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
+  // 列工作区前要读的各台状态 (#1590): Worker 代取后交回 Hub 重放; core: 空, hxoa 插件按来源列各台 /state
+  "agent.workspaces.prefetch": { in: { grant: CtxGrant }; out: { fetch: GwFetch[] } };
   // 开通工作区 (#1212): 每个切面先 next 再补自己的核验项; core: 空
   "agent.workspace.provision": { in: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }; out: CtxProvisioned };
   // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core: 空, hxoa 插件推给交过总览公钥的 hxoad
@@ -298,6 +301,7 @@ const BRIDGE_WATCH = "cloud-agent.bridge.watch";
 const RUNS_STORE = "cloud-agent.runs.store";
 const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
+const AGENT_WS_PREFETCH = "agent.workspaces.prefetch";
 const PROVISION = "agent.workspace.provision";
 const OV_FWD = "overview.event.forward";
 const FACE = "agent.face";
@@ -468,6 +472,8 @@ export const workspaceContext = (core: Core, x: In<typeof WS_CTX>) => aop.run(co
 /** 外接令牌的工作区列表 (#749): core: 没有; hxoa 插件按逻辑工作区与全局机器顺序填。 */
 export const overviewForward = (core: Core, x: In<typeof OV_FWD>) => aop.run(core, OV_FWD, x, async () => undefined);
 export const agentWorkspaces = (core: Core, x: In<typeof AGENT_WS>) => aop.run(core, AGENT_WS, x, async () => ({ workspaces: [], order: [], granted: false }));
+/** 切点 agent.workspaces.prefetch (#1590): core 不读任何一台, 清单空时照原路 Hub 自取。 */
+export const agentWorkspacesPrefetch = (core: Core, x: In<typeof AGENT_WS_PREFETCH>) => aop.run(core, AGENT_WS_PREFETCH, x, async () => ({ fetch: [] as GwFetch[] }));
 
 /** 切点 agent.workspace.provision (#1212): core 不开通任何东西, 只回请求的名字; 缺的项由调用方补成未配。 */
 export const provisionWorkspace = (core: Core, x: In<typeof PROVISION>) => aop.run(core, PROVISION, x, async (y) => ({ name: y.req.name, steps: [] }));
