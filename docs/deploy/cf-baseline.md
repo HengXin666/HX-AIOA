@@ -537,3 +537,21 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 | 回调入口请求 | 1 | 10 (网关 1 + hxoad 9, 每个有变化的回复 1) |
 
 全天估算 (模型, 第 25 节 100 回合/天, 老网关): setAlarm 约 2,200 → 200, 闹钟请求约 2,100 → 0 到 100 (兜底), Worker 回调请求约 +900 (只在有新回复时); 逐条回调网关本来回调即叫醒, 省的是 5 分钟兜底与 2 分钟安静那两次闹钟。
+
+## 36 邮件索引搬进临时邮箱 D1 (#1408, 出处 #1405 P4)
+
+邮件是插件带来的内容: 索引 `mail`, 计数 `mail_facet`, 设置 `mail_conf`, 转发记录 `mail_fwd` 搬出 Hub DO SQLite, 进临时邮箱 Worker 已有的 D1 `temp-email-db` (绑定 `TEMP_MAIL_DB`, 表 `aioa_mail` `aioa_mail_facet` `aioa_mail_conf` `aioa_mail_fwd`, `WITHOUT ROWID`); 路由由服务端插件 `hengxin666.mail` 注册, 包在内核切点 `ingest.mail` 外面。验证码, 推送, 冒充判定与邮件群 `ev`, R2 原文不动。依据 `server/test/mail-writes-1408.test.ts` (真 workerd DO 与 D1, `rowsWritten` / `meta.rows_written`, CF 口径含索引) 与 `server/test/mail-facets.test.ts` (6,750 封的假 D1 计量)。
+
+| 点位 | 改前 | 改后 | 说明 |
+|---|---|---|---|
+| 新 HTML 信 Hub 写 | 22 (ev 6, file 登记 4, file done 1, refs 2, mail 行 + 自动索引 + 4 个索引 + facet 触发器 3 = 9) | 13 | 少的就是 mail 那 9 行; 第 33 段写的 23 是 refs 按 3 估, 本机真 DO 量到 2 |
+| 新信 D1 写 / 读 | 0 | 8 / 12 | 行 + 4 个索引 + 3 格计数; 一次 batch 13 条语句 |
+| 原样重投 (#1400) | Hub 0 | Hub 0, D1 0 | 内核标 `same`, 切面不碰 D1 |
+| 删一封信 | Hub facet 触发器 3 格 + mail 行删 | Hub 0 (只有墓碑本身), D1 8 | 切面挂 `msg.recall`; 删群 `core.chat.deleted` 清空, 清空群 `core.chat.cleared` 对账 |
+| 打开邮件页 facets | Hub 读计数行约 76 | Hub 0, D1 读约 76 (计数格数) | |
+| 列表一页 50 | Hub 读 51 (mail) + 50 (ev) | Hub 50 (ev), D1 51 | 死信由 `store.get` 滤掉 |
+| 每日 | `mail.prune` 联 ev 扫索引 | 有死行才删并重算计数; fwd 清 30 天前 | 插件 `cron.daily` |
+
+存量一次迁移 (插件第一次用到时, 有旧表才跑): Hub 读约 1 + 2N + conf + fwd 行, D1 写约 5N + 计数格 + conf + fwd, D1 读约 3N (重算计数); 迁完删 Hub 8 个触发器与 4 张表, 重跑只读 1 行 pragma, 0 写。N 是还在的信, 线上未数, 按改前 facets 一次约 4 万行读倒推约 6,700 封: D1 写约 3.4 万一次 (D1 日额度 10 万的 34%), Hub 读约 1.3 万一次。D1 没绑或中途出错不删旧表, 下次整份重搬 (都可重跑)。
+
+全天估算 (估, 未经计量核对): 设每天 M 封新信 (#1405 P4 按省 400~600 行写倒推 M 约 45~65, 第 33 段 3.5 小时 5 封推约 35), 每天打开邮件页 F 次 (按 30 估), 删信 D 封 (按 10 估)。Hub 行写 −9M ≈ −315~−585; Hub 行读 −(76 + 51)F ≈ −3,800; D1 行写 +8M + 8D ≈ +360~600 (D1 红线 1 万的 4~6%); D1 行读 +12M + 127F ≈ +4,200~4,600 (D1 红线 50 万的约 1%)。D1 与临时邮箱共用账号 D1 额度: 批量注册日 (12-18 D1 写 93,385, 其中 temp-email-db 85,127, 见 `cf-usage.md`) 本段增量与迁移都会被挤, 迁移避开批量注册日部署。
