@@ -745,3 +745,15 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 | 起点 MAX(rev) | 0 | 1 | 每实例一次 | 覆盖索引 |
 
 满载约 3.2 万行/天 → 只剩换实例后的第一次, 部署后按小时桶实测。新增写 0, 新增轮询 0, 不加索引。
+
+## 50 每天开冷迁移数候选走部分索引 (#1562, 议题 #21337)
+
+`rpc fileSweep` (每天清理 cron) → `migrator.start("cfd", 冷)` → `FileStore.candidates` 先 `COUNT(*)` 数候选, 条件 `store != ?` 与 `COALESCE(last_dl, created) < ?` 都没索引可用, 整表扫 file。2026-12-25 19:00 UTC 一次读 4,427 行, 满载 106,248 行读/天 (读红线 21%), 随上传线性长。
+
+改成部分索引 `file_cold ON file (COALESCE(last_dl, created)) WHERE done = 1 AND store = 'r2'`; 冷迁移只搬到 Drive, "不在 Drive" 即 "在 R2", 候选条件写成与索引同一段并 `INDEXED BY file_cold`, 只读真正变冷的行; limit 0 不再跑取 0 行的 SELECT。
+
+| 点位 | 改前 | 改后 |
+|---|---|---|
+| 每天数冷迁移候选 | 整表 4,427 行 | 冷候选行数 (通常 0 到几十) |
+| 满载读 / 天 | 106,248 | ≤ 候选数 × 24 |
+| R2 文件传完 / last_dl 一天一记 | 写 1 行 | 多 1 行索引 (峰值约 21 次/小时, 估 +504 行写/天) |

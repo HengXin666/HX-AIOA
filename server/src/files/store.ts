@@ -77,6 +77,10 @@ export const driveName = (id: string, name: string) => `${id}_${name}`;
  * 文件元数据: 一行一个文件, refs 是引用它的消息数, 降到 0 就删字节。
  * 每行记自己的后端 (store) 与外部 id (ext, cfd 为 Drive 节点 id); 改存储路由只影响新文件, 老文件按自己的后端读删。
  */
+
+// 冷迁移候选的部分索引 (#1562): 查询与建索引写同一段, SQLite 才认得
+const IN_R2 = "done = 1 AND store = 'r2'";
+const COLD_AT = "COALESCE(last_dl, created)";
 export class FileStore {
   private readonly links = new Map<string, { url: string; at: number }>();
   // R2 上的总字节 (#1454): 每个实例第一次要时 SUM 一次, 之后文件增删改按已知大小当场加减; null 为没算或已作废
@@ -98,6 +102,8 @@ export class FileStore {
     ]);
     sql.exec("CREATE INDEX IF NOT EXISTS file_grp ON file (grp)");
     sql.exec("CREATE INDEX IF NOT EXISTS file_orphan ON file (refs, created)");
+    // 冷迁移候选 (#1562): 只收 R2 上传完的, 按最后下载时间排; 每天清理 cron 数候选原来整表扫
+    sql.exec(`CREATE INDEX IF NOT EXISTS file_cold ON file (${COLD_AT}) WHERE ${IN_R2}`);
   }
 
   /** 有任何一个后端可用就算开了文件功能。 */
@@ -256,19 +262,22 @@ export class FileStore {
    * 返回候选的前 limit 个与总数。
    */
   candidates(to: FileStoreKind, coldDays: number, skip: string[], limit: number, now = Date.now()): { rows: FileRow[]; total: number } {
-    const where = ["done = 1", "store != ?", "id NOT IN (SELECT value FROM json_each(?))"];
-    const args: unknown[] = [to, JSON.stringify(skip)];
+    // 冷迁移只搬到 Drive: 不在 Drive 就是在 R2 (FILE_STORES 只有这两个), 写成部分索引的条件好走 file_cold
+    const cold = to === "cfd" && coldDays > 0;
+    const where = cold ? [IN_R2, "id NOT IN (SELECT value FROM json_each(?))"] : ["done = 1", "store != ?", "id NOT IN (SELECT value FROM json_each(?))"];
+    const args: unknown[] = cold ? [JSON.stringify(skip)] : [to, JSON.stringify(skip)];
     if (to === "r2") {
       where.push("size <= ?");
       args.push(FILE_MAX_BYTES);
     }
     if (coldDays > 0) {
-      where.push("COALESCE(last_dl, created) < ?");
+      where.push(`${COLD_AT} < ?`);
       args.push(now - coldDays * DAY_MS);
     }
     const w = where.join(" AND ");
-    const total = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM file WHERE ${w}`, ...args).one().n;
-    const rows = this.sql.exec<FileRow>(`SELECT * FROM file WHERE ${w} ORDER BY created LIMIT ?`, ...args, limit).toArray();
+    const from = cold ? "file INDEXED BY file_cold" : "file";
+    const total = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${from} WHERE ${w}`, ...args).one().n;
+    const rows = limit > 0 ? this.sql.exec<FileRow>(`SELECT * FROM ${from} WHERE ${w} ORDER BY created LIMIT ?`, ...args, limit).toArray() : [];
     return { rows, total };
   }
 
