@@ -1,8 +1,9 @@
-import { CF_BUCKET_QUERY, CF_DO_HUB_CLASS, CF_DO_WATCHER_CLASS, CF_WARDEN_PREFIX, type CfDoScripts, type CfUsage, isCfBucket, PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
+import { CAP_CF_QUOTA, CF_BUCKET_QUERY, CF_DO_HUB_CLASS, CF_DO_WATCHER_CLASS, CF_WARDEN_PREFIX, type CfDoScripts, type CfUsage, isCfBucket, PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { GET, ROWS_READ_DAY_LIMIT, ROWS_WRITE_DAY_LIMIT, WORKER_DAY_LIMIT } from "./constants";
 import { cfCached } from "./cf-cache";
 import { rest } from "./api-cf-storage";
 import { cfTimeline } from "./api-cf-timeline";
+import { capOn } from "./deploy-caps";
 import type { Env } from "./env";
 import { OWNER, type Route, route } from "./core";
 import { fail, json } from "./http";
@@ -221,6 +222,7 @@ export const CF_ROUTES: Route[] = [
     if (bucket !== null && !isCfBucket(bucket)) return fail(400, `bucket 只能是 1h 或 30m`);
     try {
       const now = Date.now();
+      if (!(await capOn(c.core, CAP_CF_QUOTA))) return json({ configured: false });
       const u = await cfUsage(c.core.env, now, c.core.dbSize());
       if (!bucket || !u.configured) return json(u);
       // 时段序列失败不影响全天用量

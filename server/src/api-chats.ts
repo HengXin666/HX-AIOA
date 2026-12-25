@@ -1,5 +1,6 @@
 import { dropTopicGrants } from "./ctx/topic-release";
 import {
+  evCursor,
   AGENT_NAME_EMPTY,
   AGENT_NAME_TAKEN,
   FEED_READ_SCOPE,
@@ -41,7 +42,7 @@ import {
   type AgentMode,
   MAX_AGENT_TASK,
   type ChatAgent,
-  pollAgentView,
+  ctxRoomKey,
   type ChatCleared,
   type ChatMeta,
   type ChatPage,
@@ -124,8 +125,10 @@ function chatMessages(c: ReqCtx): Response {
   }
   const since = clampInt(c.url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);
   notePoll(c.core, c.who, channel);
-  const messages = c.core.store.inChannel(channel, since, limit);
-  return json({ messages: out(messages), head: messages.at(-1)?.seq ?? since });
+  // 游标增量 (#1463): 带上原地落定过的, head 按 evCursor
+  const messages = c.core.store.inChannelSince(channel, since, limit);
+  const last = messages.at(-1);
+  return json({ messages: out(messages), head: last ? evCursor(last) : since });
 }
 
 // 清空聊天记录: 删服务端存档 (连同清空点之前开的议题), 并把位置记进群资料, 各端据此删本地
@@ -191,14 +194,13 @@ function agentOf(meta: ChatMeta | null, keyId: string): ChatAgent {
   return a;
 }
 
-const rosterOf = (agents?: ChatAgent[]) => JSON.stringify((agents ?? []).map((a) => pollAgentView(a, {})));
-
 export function saveAgents(core: Core, channel: string, agents: ChatAgent[]): ChatMeta {
   const meta = core.chats.patchChat(channel, {});
   const next = { ...meta, agents };
   core.chats.replaceChat(next);
   // Agent 资料只在主人视图里; 成员看到的只读名单 (#601, 名字 / 来源 / 产品 / 插件) 变了才让成员重拉, 报到与活跃时间不打扰成员
-  syncChat(core, channel, { ownerOnly: rosterOf(meta.agents) === rosterOf(agents) });
+  const same = ctxRoomKey(meta) === ctxRoomKey(next);
+  syncChat(core, channel, same ? { ownerOnly: true } : { bots: true });
   return next;
 }
 

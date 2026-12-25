@@ -45,6 +45,7 @@ internal object V1Decode {
         return Envelope(
             id = o.getString(KEY_ID),
             seq = o.optLong("seq"),
+            rev = o.optLong("rev"),
             ts = o.optLong("ts"),
             kind = kind,
             source = SourceRef(src.optString(KEY_ID), src.optString(KEY_NAME).ifEmpty { src.optString(KEY_ID) }, opt(src, "icon"), opt(src, "type"), opt(src, KEY_KIND), opt(src, KEY_MODE)),

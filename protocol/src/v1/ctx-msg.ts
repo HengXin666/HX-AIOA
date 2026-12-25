@@ -1,6 +1,7 @@
 import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX } from "../index";
 import { messageText, type Envelope } from "./event";
-import { ctxMention, type CtxAttach, type CtxMsg, type CtxMsgKind } from "./ctx";
+import type { ChatMeta } from "./chat";
+import { ctxMention, pollAgentView, type CtxAttach, type CtxMsg, type CtxMsgKind } from "./ctx";
 
 const KB = 1024;
 const IMAGE_MIME = "image/";
@@ -71,3 +72,7 @@ export function ctxTriggered(msg: Mentionable, grantId: string): boolean {
   const sender = msg.source?.id ?? msg.from;
   return sender !== me && sender !== grantId;
 }
+
+// 本群 GET ctx 只随这几项变: 外接开关, 范围读开关, 定时巡群名单; 键没变的 chat_sync 不重读 (#1471)
+export const ctxRoomKey = (meta?: Pick<ChatMeta, "ctx" | "scopeRead" | "agents"> | null): string =>
+  JSON.stringify([meta?.ctx !== false, meta?.scopeRead !== false, (meta?.agents ?? []).map((a) => pollAgentView(a, {}))]);

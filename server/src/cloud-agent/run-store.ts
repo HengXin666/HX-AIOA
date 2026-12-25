@@ -1,18 +1,17 @@
+import { PRUNE_BATCH } from "../constants";
 import { KEEP_MS, type HubRuns, type RunRow, type RunsVia } from "./run-hub";
 
 export type { RunRow } from "./run-hub";
 
 // 内存最多留这么多行, 超了丢最早放进来的 (一周内一个账号远到不了)
 const MEM_MAX = 4096;
-// 存量迁移每批条数 (hxoad pstore 一次 PUT 的上限)
-const BATCH = 500;
 const keyOf = (gateway: string, mid: string) => `${gateway}\n${mid}`;
 const rowKey = (r: RunRow) => keyOf(r.gateway, r.messageId);
 
 /**
  * 一个账号的回合派生态 (#1439): DO 活着时内存 Map 是读写处, 写同步改内存, 经切点 cloud-agent.runs.store 异步落后端 (hxoad, 不行退回 Hub 表);
  * 落后端排在一条串行链上, 发送 → 落定 → 归档不会乱序; 读先内存, 没命中再按切点问后端。
- * 第一次经 hxoad 存成功时把这个账号还在 Hub 表里近一周的行一次搬过去, 全搬成才删 Hub 行, 不成下次再搬。
+ * 第一次经 hxoad 存成功时开始把这个账号还在 Hub 表里近一周的行搬过去: 每次最多 PRUNE_BATCH 行 (#1470), 这批搬成才删这批的 Hub 行, 不成下次再搬, 剩下的下一次接着搬。
  */
 export class RunStore {
   private readonly mem = new Map<string, RunRow>();
@@ -55,15 +54,14 @@ export class RunStore {
   }
 
   private async migrate(now = Date.now()): Promise<void> {
-    const gws = this.gateways();
-    const cut = now - KEEP_MS;
-    const old = this.hub.since(gws, cut);
-    for (let i = 0; i < old.length; i += BATCH) {
-      const rows = old.slice(i, i + BATCH).map((r) => this.mem.get(rowKey(r)) ?? r);
+    // 一批不超过 hxoad pstore 一次 PUT 的上限 (500)
+    const old = this.hub.since(this.gateways(), now - KEEP_MS, PRUNE_BATCH);
+    if (old.length) {
+      const rows = old.map((r) => this.mem.get(rowKey(r)) ?? r);
       if (!(await this.via()({ op: "put", uid: this.uid, rows })).by) return;
+      this.hub.removeRows(old);
     }
-    if (old.length) this.hub.remove(gws, cut);
-    this.moved = true;
+    if (old.length < PRUNE_BATCH) this.moved = true;
   }
 
   /** 整行覆盖写: 内存当场改, 后端排队写。 */

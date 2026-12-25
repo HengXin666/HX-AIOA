@@ -84,16 +84,30 @@ class MessageDb private constructor(private val app: Context) :
             val fresh = msg.deleted != DELETE_MODE && db.insertWithOnConflict(T_MSG, null, valuesOf(msg), SQLiteDatabase.CONFLICT_IGNORE) != -1L
             // 重拉历史或补拉到已有的这条 (#999): reactions 以云端为准, 没带就清掉, 离线漏的帧由此补上
             // 同 id 同 seq 再来一次 (#1043 回合卡直播帧沿用 seq): 整行换成这一版, 仍算不是新消息
+            // 回合卡原地落定 (#1463): 同 id 同 seq 从进行中变成落定, 当新消息提醒一次 (同改前落定换新 seq 时一样); 再收到同一版不算
+            var settled = false
             if (!fresh && msg.deleted == null) {
+                // 只有带着已落定卡片的才多读一次旧行 (补拉里的普通消息不多读)
+                val maybe = msg.id != null && msg.card != null && cardStateOf(msg.card) != CARD_GOING
+                val wasGoing = maybe && cardState(msg.seq, msg.id!!) == CARD_GOING
                 val same = msg.id != null && db.update(T_MSG, valuesOf(msg), "$C_SEQ = ? AND $C_ID = ?", arrayOf(msg.seq.toString(), msg.id)) > 0
                 if (!same) setReactions(msg.seq, msg.reactions)
+                settled = same && wasGoing
             }
             db.setTransactionSuccessful()
-            return fresh
+            return fresh || settled
         } finally {
             db.endTransaction()
         }
     }
+
+    // 库里这一行回合卡的状态 (#1463), 没有卡为 null
+    private fun cardState(seq: Long, id: String): String? =
+        readableDatabase.rawQuery("SELECT $C_EXTRA FROM $T_MSG WHERE $C_SEQ = ? AND $C_ID = ?", arrayOf(seq.toString(), id)).use { c ->
+            if (!c.moveToFirst() || c.isNull(0)) null else runCatching { JSONObject(c.getString(0)).optJSONObject(X_CARD)?.optString("state") }.getOrNull()
+        }
+
+    private fun cardStateOf(card: String): String? = runCatching { JSONObject(card).optString("state") }.getOrNull()
 
     /** 未读区间里有没有 @我 或 @所有人 (#139, 被 @ 之后又来消息也还提示), 几条按提醒设置会提醒 (#259)。 */
     private fun alertsSince(key: String, uid: String?, rules: NotifyRules): Pair<Boolean, Int> =
@@ -389,6 +403,7 @@ class MessageDb private constructor(private val app: Context) :
         private const val X_MODE = "mode"
         private const val X_PROGRESS = "progress"
         private const val X_CARD = "card"
+        private const val CARD_GOING = "going"
         private const val X_TOPIC_IN = "topicIn"
         private const val X_TOPIC = "topic"
         private const val X_TOPIC_END = "topicEnd"

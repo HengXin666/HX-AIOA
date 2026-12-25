@@ -194,6 +194,11 @@ test("EXPLAIN: 混合读两路都 SEARCH 部分索引并按 seq 归并, 没有 S
   s.recentIn(["g0", "g1"], 50);
   assert.ok(out.length >= 9);
   for (const p of out) {
+    // 游标增量另查原地落定过的行 (#1463), 走 ev_rev
+    if (/USING INDEX ev_rev/.test(p)) {
+      assert.match(p, /SEARCH ev USING INDEX ev_rev \(rev>\?\)/, p);
+      continue;
+    }
     assert.match(p, /MERGE \(UNION ALL\)/, p);
     assert.match(p, /SEARCH ev USING INDEX ev_stream \(grp=\?/, p);
     assert.match(p, /SEARCH ev USING INDEX ev_grp_topic \(grp=\?/, p);
@@ -235,7 +240,8 @@ test("旧库升级 (真 workerd): 首唤醒建新删旧, 第二次唤醒零读�
   const EV = 2_000;
   assert.deepEqual(await lab.seed(10, EV, 0), {});
   await lab.wake();
-  await lab.raw(["DROP INDEX ev_grp_topic", OLD_GRP]);
+  // 旧库: 索引是旧版的, 缓存那一行也是 #1462 之前写的, 没有 ev_grp_topic 这条 (#1473 换部署不再整批重跑)
+  await lab.raw(["DROP INDEX ev_grp_topic", OLD_GRP, "DELETE FROM schema_ver"]);
   lab.deploy("v-1462");
   const up = await lab.wake();
   const create = up.rows.find((r) => /CREATE INDEX IF NOT EXISTS ev_grp_topic/.test(r.stmt));

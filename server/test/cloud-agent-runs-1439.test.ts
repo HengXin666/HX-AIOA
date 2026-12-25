@@ -279,3 +279,14 @@ test("半小时定时补迁: cron 唤醒的新实例还没收到心跳 (presence
   assert.deepEqual(x.hub(), ["old"], "近一周的搬走");
   assert.ok(x.hx.f.puts > 0);
 });
+
+test("半小时定时补迁: 新实例 (内存里不知道搬过) 而 Hub 表近一周已空, 探一行就走, 不问后端 (#1472)", async () => {
+  const x = await seeded();
+  x.state.online = true;
+  x.sql.exec(`DELETE FROM ${T.sent} WHERE message_id != 'old'`);
+  const via = countVia(x);
+  await x.cloud.settle(NOW);
+  assert.equal(via.n, 0, "Hub 表没有近一周的行: 一次后端都不调");
+  assert.equal(x.hx.f.puts, 0);
+  assert.deepEqual(x.hub(), ["old"]);
+});

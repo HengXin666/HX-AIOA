@@ -1,0 +1,15 @@
+**/node_modules
+.git
+.env
+data
+client/android
+**/dist
+**/.wrangler
+server/public/probe*.mjs
+server/public/hxaioa.mjs
+server/public/index.html
+server/public/version.json
+server/public/_headers
+server/public/assets
+private
+server/src/private

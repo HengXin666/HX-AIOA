@@ -197,12 +197,13 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     }
   }
   if (!writes.length) return false;
-  await writeTurn(core, g, room, key, source, writes, reply === undefined ? null : core.store.bySeq(reply), !!opt.durable && ADDS.has(step.op));
+  await writeTurn(core, g, room, key, source, writes, reply === undefined ? null : core.store.bySeq(reply), !!opt.durable && ADDS.has(step.op), step.op === "settle");
   return true;
 }
 
 /** 回合卡的几张按去重键写进群 (postTurn 与休眠后重建 #1350 共用): 议题与引用沿用上一版, 第一张引用 ref。 */
-export async function writeTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, source: SourceRef, writes: TurnWrite[], ref: Envelope | null, durable = false): Promise<void> {
+/** settle (#1463): 落定这一步原地写, seq 不变 (见 EventStore.settleInPlace)。 */
+export async function writeTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, source: SourceRef, writes: TurnWrite[], ref: Envelope | null, durable = false, settle = false): Promise<void> {
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
   for (const w of writes) {
     const input = messageInput({ text: (turnText(w.card) || TURN_EMPTY).slice(0, CTX_TEXT_MAX) });
@@ -215,7 +216,7 @@ export async function writeTurn(core: CtxReq["core"], g: CtxReq["grant"], room: 
     if (topic) input.topic = topic;
     if (w.prev?.reply) input.reply = w.prev.reply;
     else if (w.key === key && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
-    await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF, { durable });
+    await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF, { durable, settle });
   }
   core.presence.sent(room, source.id);
 }

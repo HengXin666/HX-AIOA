@@ -19,7 +19,7 @@ import {
   type ShareSyncFrame,
   type ShareView,
 } from "@hx-aioa/protocol";
-import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, PRUNE_BATCH } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { toAccount } from "./notify";
@@ -171,7 +171,8 @@ export const dropShareResource = (core: Core, plugin: string, owner: string, typ
 
 /** cron: 删掉过期的 pending, 各记一行审计, 通知所有者的界面。 */
 export function sweepShares(core: Core, now = Date.now()): number {
-  const gone = core.shares.removeWhere((s) => s.state === "pending" && (s.expires ?? 0) <= now);
+  // 每轮最多 PRUNE_BATCH 条, 剩下的下一轮接着过期 (#1470)
+  const gone = core.shares.removeWhere((s) => s.state === "pending" && (s.expires ?? 0) <= now, PRUNE_BATCH);
   for (const s of gone) {
     record(core, "expire", s, s.owner, now);
     toAccount(core, s.owner, SYNC);

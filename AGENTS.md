@@ -100,6 +100,7 @@ pnpm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定�
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
 pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main 的棘轮 (--base 可换), 默认实现的直调与固定路由不超过 base, 新行为文件要在 tools/aop-ratchet.json 登记; 改小后 node tools/check-aop.mjs --write (只降不升); 放行依据是 ixd-gate
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
+node tools/gen-docker-config.mjs --check  # 自托管配置 (#1480): server/wrangler.docker.json 与 wrangler.toml / env.ts 一致, .env.example 列全密钥; 改了它们后不带 --check 重新生成
 node tools/cf-gate.mjs --self-test  # CF 额度评审门禁 (#767) 的规则自测, 改 tools/cf-gate-rules.json 后跑; 评审草稿 node tools/cf-review.mjs --pr <N>
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
@@ -116,8 +117,8 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 - 心跳用 `setWebSocketAutoResponse` 或 WebSocket 协议 ping, 不唤醒 Durable Object。
 - 免费额度瓶颈是 SQLite 每天 10 万行写入: 只持久化真正的消息, 在线状态与输入中等瞬时状态不落库。
 - 安卓长连接运行在独立的 `:link` 进程, 该进程不得加载任何 UI 或 Compose 类。
-- 消息带递增序号 `seq`, 断线重连按序号补拉; 推送只负责唤醒, 消息以服务端为准。
-- 进行中的回合卡 (#1350) 中间版只发实时帧不落库, 只有开张与落定写库, 不为它排闹钟; hxoa 进度卡 (#1424) 同理, 状态不变的进度只发实时帧与记内存, 状态变, PR 事件, 收卡才写 `ev` 与 `p_hengxin666_hxoa_card`; 桥接转发行的动态, 发送者最近出现只在内存。
+- 消息带递增序号 `seq`, 断线重连按游标补拉; 游标是协议 `evCursor` = max(`seq`, `rev`): 回合卡落定原地写 (#1463), seq 不变 (位置与引用不动), 另从同一序列取号记 `rev`, 增量读 (`since` / `inChannelSince` / `sinceIn`) 并上 `rev > 游标`; 记 "见过的最大游标" 一律用 evCursor, 排序仍按 seq。推送只负责唤醒, 消息以服务端为准。
+- 进行中的回合卡 (#1350) 中间版只发实时帧不落库, 只有开张与落定写库 (落定原地 UPDATE 加 rev, 不删不插, #1463; 库里已撤回或清掉就丢弃, 不退回 put), 不为它排闹钟; hxoa 进度卡 (#1424) 同理, 状态不变的进度只发实时帧与记内存, 状态变, PR 事件, 收卡才写 `ev` 与 `p_hengxin666_hxoa_card`; 桥接转发行的动态, 发送者最近出现只在内存。
 - 指标不逐点落库 (每个主体的最新值最多每 30 分钟写一次, #1400); 派生的最近活跃 / 最近使用时间只留内存, 库里的旧于 6 小时才落一次, 没变的不重写, 任务进度最多每 30 秒发一次 (同状态的不落库); 根因与同类合并从最近 `RECENT_SCAN` 条收件箱推算, 不另写表。
 - 每个 Durable Object 只有一个闹钟, 兜底推送, 聚合窗口, 确认超时都经 `Timers` 复用它。能从持久源头推出来的定时 (如桥接盯梢) 在插件 `timer.soft` 声明成软定时, 只记内存不写定时表 KV, 回收后闹钟到点探一次由插件推导到期任务 (#1367)。
 

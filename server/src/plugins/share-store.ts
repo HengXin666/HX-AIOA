@@ -80,11 +80,11 @@ export class ShareStore {
     return was;
   }
 
-  /** 按条件删一批 (删号, 停用并清除, 资源没了, 过期), 返回删掉的行。 */
-  removeWhere(pick: (s: Share) => boolean): Share[] {
-    const gone = this.all().filter(pick);
+  /** 按条件删一批 (删号, 停用并清除, 资源没了, 过期), 最多 limit 条 (定时清理分批, #1470), 返回删掉的行。 */
+  removeWhere(pick: (s: Share) => boolean, limit = Infinity): Share[] {
+    const gone = this.all().filter(pick).slice(0, limit);
     for (const s of gone) this.sql.exec(`DELETE FROM share WHERE ${KEY_WHERE}`, ...keyArgs(s));
-    if (gone.length) this.rows = this.all().filter((s) => !pick(s));
+    if (gone.length) this.rows = this.all().filter((s) => !gone.some((g) => same(g, s)));
     return gone;
   }
 

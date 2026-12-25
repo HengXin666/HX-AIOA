@@ -133,7 +133,8 @@ export type ChatCleared = { deleted: number; cleared: number };
 export const CHAT_SYNC_FACES = "faces";
 // roster: 群成员增量 (@ 名单本地缓存, #1295): put 新增或改了的成员, del 移出的账号 id; 端上按它增删改本地完整名单, 不带时照旧
 export type RosterDelta = { put?: RoomMember[]; del?: string[] };
-export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders" | typeof CHAT_SYNC_FACES; channel?: string; chat?: ChatMeta; faces?: Record<string, string>; roster?: RosterDelta };
+// bots: 在读名单变了但群资料没变 (如外接 Agent 改名换头像), 端上重读 GET ctx
+export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders" | typeof CHAT_SYNC_FACES; channel?: string; chat?: ChatMeta; faces?: Record<string, string>; roster?: RosterDelta; bots?: true };
 /**
  * 系统发送者登记 (#123 #128): 服务端自己发消息用的来源 (system, system:*, 终端) 第一次发言时自动登记。
  * name 是发送时的默认名, alias 是主人改的名 (新消息按它发, 客户端旧消息也按它显示), avatar 是主人设的头像 id。

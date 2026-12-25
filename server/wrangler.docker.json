@@ -1,0 +1,87 @@
+{
+  "name": "hx-aioa",
+  "main": "worker/index.js",
+  "compatibility_date": "2024-11-01",
+  "assets": {
+    "directory": "./public"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "HUB",
+        "class_name": "Hub"
+      },
+      {
+        "name": "HXOA_WATCH",
+        "class_name": "HxoaWatcher"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Hub"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "HxoaWatcher"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/30 * * * *",
+      "0 19 * * *"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "TEMP_MAIL_DB",
+      "database_name": "TEMP_MAIL_DB",
+      "database_id": "TEMP_MAIL_DB"
+    },
+    {
+      "binding": "WORKFLOW_DB",
+      "database_name": "WORKFLOW_DB",
+      "database_id": "WORKFLOW_DB"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "hx-aioa-files"
+    }
+  ],
+  "vars": {
+    "DEPLOY_TARGET": "docker"
+  },
+  "no_bundle": true,
+  "secrets": {
+    "required": [
+      "AUTH_TOKEN",
+      "TOKEN_SECRET",
+      "SETUP_CODE",
+      "MIPUSH_APP_SECRET",
+      "MIPUSH_PACKAGE",
+      "WXPUSHER_APP_TOKEN",
+      "WXPUSHER_UID",
+      "VAPID_PUBLIC_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_SUBJECT",
+      "GITHUB_TOKEN",
+      "GH_CLIENT_ID",
+      "GH_CLIENT_SECRET",
+      "BGM_CLIENT_ID",
+      "BGM_CLIENT_SECRET",
+      "BGM_REDIRECT_URI",
+      "AZURE_TRANSLATOR_KEY",
+      "AZURE_TRANSLATOR_REGION",
+      "TRANSLATE_MONTH_LIMIT",
+      "TRANSLATE_PROVIDER",
+      "WORKFLOW_HOOK_SECRET"
+    ]
+  }
+}

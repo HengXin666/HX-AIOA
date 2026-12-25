@@ -1,6 +1,8 @@
 import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { routeKey } from "./sql-meter-day";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
+import { DEPLOY_ROUTES } from "./deploy-caps";
 import { CF_BUDGET_ROUTES } from "./cf-budget";
 import { CF_ZONE_ROUTES } from "./api-cf-zones";
 import { CF_STORAGE_ROUTES } from "./api-cf-storage";
@@ -94,7 +96,7 @@ import { toMsgFrame } from "./sockets";
 import { RouteTable, compilePath } from "./route-table";
 
 /** 内核路由表 (不含插件路由), 单测核对注册表分桶与整表顺序扫命中一致。 */
-export const ROUTES: readonly Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...EDIT_ROUTES, ...MSG_PIN_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES, ...DISPATCH_STATS_ROUTES, ...DISPATCH_FAIL_ROUTES, ...RECEIPT_STATS_ROUTES];
+export const ROUTES: readonly Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...EDIT_ROUTES, ...MSG_PIN_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...DEPLOY_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES, ...DISPATCH_STATS_ROUTES, ...DISPATCH_FAIL_ROUTES, ...RECEIPT_STATS_ROUTES];
 // 内核路由 + 服务端插件的路由 (门控已由插件宿主包好); 每个 Hub 算一次
 const tableOf = new WeakMap<Core, RouteTable<Route>>();
 function table(core: Core): RouteTable<Route> {
@@ -165,7 +167,7 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     const hit = table(core).find(req.method, url.pathname);
     if (hit) {
       const { route: r, m } = hit;
-      core.meter?.relabel(`${r.method} ${r.path}`);
+      core.meter?.relabel(routeKey(`${r.method} ${r.path}`, req));
       // 插件路由 (#1191): {plugin} 或 plugin-view/{id} 的那一段就是插件 id, 整个入口记在它名下
       const pid = r.plugin ?? pluginParam(r.path, m);
       if (pid) core.meter?.tag(pid);

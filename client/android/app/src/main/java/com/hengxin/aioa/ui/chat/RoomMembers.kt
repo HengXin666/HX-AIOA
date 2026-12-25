@@ -97,7 +97,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     // 群里的外接 Agent 排在成员最前面 (#661, 同 Web 右栏): 状态按在听 / 处理中, 没接入的只有接入人看得到; 点开临时对话
     // 有桥接 Agent 时页面开着每分钟重读一次, 网关连通 (#861) 跟着变; 重读失败留着旧的
     var reachTick by remember(group) { mutableStateOf(0) }
-    val ctxRoom by androidx.compose.runtime.produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, group, meta?.updated, meta?.ctx, reachTick) {
+    val ctxRoom by androidx.compose.runtime.produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, group, com.hengxin.aioa.ui.ctx.CtxRoomKey.of(meta), meta?.ctx, reachTick) {
         value = if (dm || meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull() ?: value.takeIf { reachTick > 0 }
     }
     val bridged = ctxRoom?.bots?.any { it.joined && it.target != null } == true

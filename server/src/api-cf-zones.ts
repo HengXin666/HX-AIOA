@@ -1,4 +1,5 @@
-import { PATH_CF_ZONES } from "@hx-aioa/protocol";
+import { CAP_CF_QUOTA, PATH_CF_ZONES } from "@hx-aioa/protocol";
+import { capOn } from "./deploy-caps";
 import { GET, WORKER_DAY_LIMIT } from "./constants";
 import { cfCached } from "./cf-cache";
 import type { Env } from "./env";
@@ -199,7 +200,7 @@ export const CF_ZONE_ROUTES: Route[] = [
     const r = c.url.searchParams.get("range");
     const range: CfRange = r === "7d" ? "7d" : "1d";
     try {
-      return json(await cfZones(c.core.env, range));
+      return json((await capOn(c.core, CAP_CF_QUOTA)) ? await cfZones(c.core.env, range) : { configured: false });
     } catch (e) {
       return fail(502, `查询 CF 总览失败: ${errText(e)}`);
     }
