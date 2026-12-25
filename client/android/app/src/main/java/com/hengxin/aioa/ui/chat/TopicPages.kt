@@ -117,10 +117,11 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             if (t != topic) { topic = t; tps.edits(group, id).onSuccess { edits = it } }
         }
     }
-    val ctxBots by produceState(emptyList<com.hengxin.aioa.proto.CtxChatBot>(), group) { value = com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull()?.bots.orEmpty() }
+    val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, group) { value = com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull() }
+    val ctxBots = ctxRoom?.bots.orEmpty()
     // @ 候选同群聊: 群成员与在读的 Agent
     val members = rememberRoomMembers(group, meta)
-    val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + com.hengxin.aioa.ui.ctx.botTargets(ctxBots, id) }
+    val candidates = remember(meta, members, ctxRoom) { MentionOps.candidates(meta, members, Me.uid, ctxRoom?.polls.orEmpty()) + com.hengxin.aioa.ui.ctx.botTargets(ctxBots, id) }
     val atNames = remember(candidates) { MentionOps.names(candidates) }
     val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
     val look = GroupLook(emptyMap(), meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty(), owners) { colorOf(it) }
