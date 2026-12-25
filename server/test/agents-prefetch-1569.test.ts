@@ -22,12 +22,13 @@ const WS = {
 // 网关: 每个请求慢 LAG 毫秒; timeout 打开时 /workspace 超时
 function gateway() {
   const calls: string[] = [];
-  const mode = { timeout: false, quotaLag: 0 };
+  const mode = { timeout: false, quotaLag: 0, quotaDown: false };
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname.replace("/api/v1", "");
     calls.push(`${init?.method ?? "GET"} ${path}`);
     await sleep(path === "/quota" && mode.quotaLag ? mode.quotaLag : LAG);
     if (path === "/workspace" && mode.timeout) throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    if (path === "/quota" && mode.quotaDown) throw new Error("连不上");
     if (path === "/health") return Response.json({ ok: true });
     if (path === "/workspace") return Response.json({ ok: true, workspace: WS });
     if (path === "/quota") return Response.json({ ok: true, quotas: [{ accountId: "a1", quota: { dailyUsed: 40, dailyLimit: 100 } }, { accountId: "a2", quota: { dailyUsed: 0, dailyLimit: 100 } }] });
@@ -153,4 +154,17 @@ test("#1569 网关 /quota 慢过 8 秒: 列表照旧先标 额度还在取, Hub 
   assert.equal(second.errors, undefined);
   assert.equal(second.agents.find((x) => x.agentId === "bot1")?.quotaLeft, 60);
   assert.deepEqual([a.workerNet.calls.filter((c) => c === "GET /quota").length, a.hubNet.calls], [1, []], "额度只取一次, 都在 Worker");
+});
+
+test("#1569 Worker 后台取额度失败: 不重放它的错, Hub 照原路现取; 近期清单不再带 /quota", { timeout: 30_000 }, async () => {
+  const a = await setup();
+  Object.assign(a.workerNet.mode, { quotaLag: QUOTA_WAIT_MS + 300, quotaDown: true });
+  const first = await body(await a.viaWorker("?quota=1"));
+  assert.ok(first.errors?.some((e) => e.error === QUOTA_PENDING));
+  await Promise.all(a.bg);
+  await sleep(LAG * 2);
+  assert.deepEqual(a.hubNet.calls, ["GET /quota"], "Worker 失败后 Hub 自己取");
+  const second = await body(await a.viaWorker("?quota=1"));
+  assert.equal(second.errors, undefined, "额度照常, 没有把 Worker 的错带出来");
+  assert.equal(second.agents.find((x) => x.agentId === "bot1")?.quotaLeft, 60);
 });

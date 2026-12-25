@@ -8,7 +8,7 @@ import { ApiFail, json, readJson } from "../http";
 import { HEADER_UPGRADE } from "./constants";
 import { failRows } from "./dispatch-fail";
 import { agentsCore, QUOTA_MS, QUOTA_TTL_MS, QUOTA_WAIT_MS, quotaMap, quotaSlots, serviceOf } from "./dispatch";
-import { laterStale, settleLater } from "./quota-later";
+import { laterStale, settleLater, workerLost } from "./quota-later";
 import type { GrantPoints } from "./grant-points";
 import type { CtxReq } from "./route";
 
@@ -56,7 +56,7 @@ export async function agentsPlan(core: Core, input: AgentsIn): Promise<GwFetch[]
     const flying = !!slot?.flight && !laterStale(svc.uid, gw.id, QUOTA_MS, now);
     const fresh = flying || (!!slot?.map && now - slot.at < QUOTA_TTL_MS);
     // 只等列表的等待上限, 慢的在 Worker 后台按原超时取完送回
-    if ((input.quota || input.full) && !fresh) out.push({ url: d.base + PREFIX + QUOTA, token: d.token, ms: QUOTA_MS, wait: QUOTA_WAIT_MS, gw: gw.id });
+    if ((input.quota || input.full) && !fresh && !workerLost(svc.uid, gw.id, now)) out.push({ url: d.base + PREFIX + QUOTA, token: d.token, ms: QUOTA_MS, wait: QUOTA_WAIT_MS, gw: gw.id });
   }
   return out;
 }
@@ -84,7 +84,9 @@ async function agentsLater(c: CtxReq): Promise<Response> {
   const svc = serviceOf(c.core, c.grant);
   for (const hit of parseGwHits(await readJson(c.req))) {
     const gw = hit.gw;
-    if (gw) settleLater(svc.uid, gw, (accounts) => withGwHits([hit], () => quotaMap(svc, gw, accounts)));
+    // Worker 那边出错就不重放它的错, 在 Hub 照原路现取
+    const ok = hit.error === undefined;
+    if (gw) settleLater(svc.uid, gw, (accounts) => withGwHits(ok ? [hit] : [], () => quotaMap(svc, gw, accounts)), ok);
   }
   return new Response(null, { status: 204 });
 }
