@@ -77,7 +77,7 @@ test("经 meterHub: 并发入口活跃并集, 冷唤醒记触发者 (闹钟名),
   const a = new Fake(counted, edge);
   await a.alarm();
   const b = new Fake(counted, edge);
-  await Promise.all([b.fetch(new Request("https://x/api/v1/ping")), b.fetch(new Request("https://x/api/v1/ping"))]);
+  await Promise.all([b.fetch(new Request("https://x/api/v1/ping", { headers: { "User-Agent": "Mozilla/5.0" } })), b.fetch(new Request("https://x/api/v1/ping", { headers: { "User-Agent": "Mozilla/5.0" } }))]);
   const c = new Fake(counted, edge);
   await c.alarm();
   const r = await c.meter.report();

@@ -303,7 +303,7 @@ export async function applyGrantPatch(core: Core, g: CtxGrant, uid: string, p: R
   }
   core.ctx.store.update(next);
   // 头像或名字变了让看得到它的群重读在读名单, 两端各处跟着换
-  if (next.avatar !== g.avatar || next.name !== g.name || scope) for (const ch of new Set([...ctxRooms(core, g), ...ctxRooms(core, next)])) syncChat(core, ch);
+  if (next.avatar !== g.avatar || next.name !== g.name || scope) for (const ch of new Set([...ctxRooms(core, g), ...ctxRooms(core, next)])) syncChat(core, ch, { bots: true });
   return next;
 }
 

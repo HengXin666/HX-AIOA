@@ -1,5 +1,5 @@
 import type { SqlMeter } from "./sql-meter";
-import { frameKey, pathKey } from "./sql-meter-day";
+import { fetchKey, frameKey } from "./sql-meter-day";
 
 type Fn = (...args: never[]) => unknown;
 type Hosted = { meter: SqlMeter };
@@ -13,10 +13,7 @@ export const HUB_METHODS = ["fetch", "webSocketMessage", "webSocketClose", "webS
 export function meterHub(cls: { prototype: object }, methods: string[] = HUB_METHODS): void {
   const proto = cls.prototype as Record<string, Fn>;
   const label: Record<string, (args: unknown[]) => string> = {
-    fetch: ([req]) => {
-      const r = req as Request;
-      return pathKey(r.method, new URL(r.url).pathname);
-    },
+    fetch: ([req]) => fetchKey(req as Request),
     webSocketMessage: ([, data]) => frameKey(data as string | ArrayBuffer),
     webSocketClose: ([, code]) => closeKey(code),
     webSocketError: () => "ws error",

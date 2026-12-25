@@ -1,6 +1,7 @@
 import {
   CTX_MENTION_PREFIX,
   FEATURED_PRODUCTS,
+  ctxRoomKey,
   PATH_CHAT_CTX,
   PATH_CTX_FILTER,
   PATH_CTX_FILTERS,
@@ -23,9 +24,11 @@ import {
   type CtxGrantPatch,
   type CtxGrantReset,
   type CtxGrants,
+  type ChatMeta,
 } from "@hx-aioa/protocol";
 import { useEffect, useSyncExternalStore } from "react";
 import { api, authChanged, fill } from "./auth";
+import { chats } from "./chats";
 import { Emitter } from "./emitter";
 import { presence } from "./presence";
 import { link } from "./link";
@@ -43,8 +46,8 @@ class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
   // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本; 没读到时不填, 原因记在 failed, 只是模板切点出错记在 templatesError
-  // at: 读到的时刻, 过了 BOTS_STALE_MS 在后台重读 (旧的先留着画)
-  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templatesError"> & { templates?: AgentTemplate[]; at?: number }>();
+  // at: 读到的时刻, 过了 BOTS_STALE_MS 在后台重读 (旧的先留着画); key: 发请求时本群资料的 ctxRoomKey, 键没变的 chat_sync 不重读
+  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templatesError"> & { templates?: AgentTemplate[]; at?: number; key?: string }>();
   private failed = new Map<string, string>();
   // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
   private shown: AgentFeatured | null = null;
@@ -196,9 +199,10 @@ class CtxStore {
 
   private async loadBots(channel: string, keep = false): Promise<void> {
     this.loading.add(channel);
+    const key = ctxRoomKey(chats.meta(channel));
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
-      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [], ...(r?.templatesError ? { templatesError: r.templatesError } : {}), at: Date.now() });
+      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [], ...(r?.templatesError ? { templatesError: r.templatesError } : {}), at: Date.now(), key });
       this.failed.delete(channel);
       // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
       this.shown = r?.featured ?? FEATURED_PRODUCTS;
@@ -232,6 +236,8 @@ class CtxStore {
         return this.set({});
       }
       if (f.t !== "chat_sync" || f.topic !== "chats") return;
+      // 定时巡群记账 (游标, lastRun) 也推 chat_sync, 在读结果没变就不重读 (#1471)
+      if (typeof f.channel === "string" && f.chat && !f.bots && this.rooms.get(f.channel)?.key === ctxRoomKey(f.chat as ChatMeta)) return;
       if (typeof f.channel === "string") this.rooms.delete(f.channel);
       else this.rooms.clear();
       this.set({});

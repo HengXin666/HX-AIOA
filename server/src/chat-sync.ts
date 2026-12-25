@@ -7,13 +7,13 @@ const TOPIC = "chats";
 
 /**
  * 群资料变了: 带上收帧人视图下的整份资料, 只发给群成员与主人 (#129)。
- * also: 刚被移出 / 群被删的人, 发不带资料的帧让他们重拉; ownerOnly: 只改了主人私有的字段 (Agent); roster: 成员增量, 端上据此改本地名单 (#1295)。
+ * also: 刚被移出 / 群被删的人, 发不带资料的帧让他们重拉; ownerOnly: 只改了主人私有的字段 (Agent); roster: 成员增量, 端上据此改本地名单 (#1295); bots: 在读名单变了, 端上重读 GET ctx。
  */
-export function syncChat(core: Core, channel: string, opt: { also?: string[]; ownerOnly?: boolean; roster?: RosterDelta } = {}): void {
+export function syncChat(core: Core, channel: string, opt: { also?: string[]; ownerOnly?: boolean; roster?: RosterDelta; bots?: boolean } = {}): void {
   const meta = core.chats.chat(channel);
   // 信息流标签在 VPS (#1441): 本实例还没取过就先取再发, 免得端上标签闪回默认
   if (core.chats.feed?.missing(meta)) return void core.chats.feed.load(core).then(() => syncChat(core, channel, opt), () => undefined);
-  const bare = { t: "chat_sync", topic: TOPIC, channel, ...(opt.roster ? { roster: opt.roster } : {}) } satisfies ChatSyncFrame;
+  const bare = { t: "chat_sync", topic: TOPIC, channel, ...(opt.roster ? { roster: opt.roster } : {}), ...(opt.bots ? { bots: true as const } : {}) } satisfies ChatSyncFrame;
   const members = opt.ownerOnly ? [] : core.rooms.members(channel).map((m) => m.member);
   const gone = new Set(opt.also ?? []);
   core.sockets.toEach([...members, ...gone], (uid) => {

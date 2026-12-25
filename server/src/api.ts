@@ -1,4 +1,5 @@
 import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { routeKey } from "./sql-meter-day";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
 import { CF_BUDGET_ROUTES } from "./cf-budget";
@@ -165,7 +166,7 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     const hit = table(core).find(req.method, url.pathname);
     if (hit) {
       const { route: r, m } = hit;
-      core.meter?.relabel(`${r.method} ${r.path}`);
+      core.meter?.relabel(routeKey(`${r.method} ${r.path}`, req));
       // 插件路由 (#1191): {plugin} 或 plugin-view/{id} 的那一段就是插件 id, 整个入口记在它名下
       const pid = r.plugin ?? pluginParam(r.path, m);
       if (pid) core.meter?.tag(pid);

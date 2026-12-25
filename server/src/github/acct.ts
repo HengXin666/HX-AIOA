@@ -11,6 +11,7 @@ import type {
   GithubQuotaResult,
   GithubTokenSource,
   GithubRepoDetail,
+  GithubRun,
   GithubReposResult,
   GithubSyncResult,
 } from "@hx-aioa/protocol";
@@ -353,7 +354,10 @@ export class GithubAcct {
   }
 
   private async loadBranches(token: string, days: number, now: number): Promise<GithubBranchesResult> {
-    const ci = (repo: string, branch: string) => this.store.runs(repo).find((r) => r.branch === branch)?.status;
+    // 每个仓库的 runs 只读一次, 各分支共用
+    const runs = new Map<string, GithubRun[]>();
+    const runsOf = (repo: string) => runs.get(repo) ?? runs.set(repo, this.store.runs(repo)).get(repo)!;
+    const ci = (repo: string, branch: string) => runsOf(repo).find((r) => r.branch === branch)?.status;
     const want = (await this.tracked()).map((repo) => ({ repo, base: this.store.meta(repo)?.defaultBranch ?? GUESS_BASE }));
     const repos = await fetchBranches(token, want, days, ci, now);
     // 默认分支猜错的 (还没同步过的仓库) 用查到的名字再查一次

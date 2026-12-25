@@ -70,6 +70,8 @@ export class GithubStore {
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_run")} (k TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, rid))`);
     sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_tl")} (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
     sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_tl_k")} ON ${this.tb("gh_tl")} (k, ts)`);
+    // 按仓库取最新的 run 走索引, 不必读完这个仓库的全部 run 再排序
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_run_k_at")} ON ${this.tb("gh_run")} (k, at)`);
   }
 
   /** 停用并清除数据时用: 清空全部 GitHub 表与目录, 返回删掉的行数。 */
@@ -231,8 +233,12 @@ export class GithubStore {
     this.sql.exec(`DELETE FROM ${t} WHERE k = ? AND rid NOT IN (SELECT rid FROM ${t} WHERE k = ? ORDER BY at DESC LIMIT ?)`, k, k, GITHUB_KEEP);
   }
 
-  runs(repo: string): GithubRun[] {
-    return this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_run")} WHERE k = ? ORDER BY at DESC LIMIT ?`, repoKey(repo), GITHUB_KEEP).toArray().map((r) => JSON.parse(r.body) as GithubRun);
+  runs(repo: string, limit = GITHUB_KEEP): GithubRun[] {
+    return this.sql.exec<BodyRow>(`SELECT body FROM ${this.tb("gh_run")} WHERE k = ? ORDER BY at DESC LIMIT ?`, repoKey(repo), limit).toArray().map((r) => JSON.parse(r.body) as GithubRun);
+  }
+
+  latestRun(repo: string): GithubRun | undefined {
+    return this.runs(repo, 1)[0];
   }
 
   addTimeline(repo: string, item: GithubTimelineItem): void {
@@ -252,7 +258,7 @@ export class GithubStore {
     if (description) out.description = description;
     if (defaultBranch) out.defaultBranch = defaultBranch;
     if (lastPush) out.lastPush = lastPush;
-    const run = this.runs(meta.repo)[0];
+    const run = this.latestRun(meta.repo);
     if (run) out.ci = { ...run } satisfies GithubCi;
     return out;
   }
