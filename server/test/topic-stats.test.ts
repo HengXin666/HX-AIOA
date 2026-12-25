@@ -67,7 +67,7 @@ test("写时累计: 新消息, 覆盖更新, 撤回, 删到首条与末条, 原�
   assert.deepEqual(kept(t, id), [], "清空群连议题一起删, 汇总不留");
 });
 
-test("列表接口: 人读不再扫 ev 里的议题消息, 只读汇总行", async () => {
+test("列表接口: 人读不再扫 ev 里的议题消息, 只读汇总行与每个议题最新一条", async () => {
   const t = setup();
   const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "读行" })).id;
   for (let i = 0; i < 30; i++) await t.post(`第 ${i} 条`, { topic: id, ts: T0 + i * MIN, from: i % 2 ? BOB : undefined });
@@ -79,5 +79,7 @@ test("列表接口: 人读不再扫 ev 里的议题消息, 只读汇总行", asy
   const [tp] = (r.body as { topics: { count: number; people: { id: string }[] }[] }).topics;
   assert.equal(tp!.count, 30);
   assert.equal(tp!.people.length, 2);
-  assert.ok(!seen.some((q) => /FROM ev\b/.test(q)), `列表不该读 ev: ${seen.filter((q) => /FROM ev\b/.test(q)).join(" ; ")}`);
+  // #1450: 读 ev 只剩每个议题取最新一条 (沿 ev_topic 倒取 1 行) 那一句, 不分组扫议题消息
+  const ev = seen.filter((q) => /FROM ev\b/.test(q));
+  assert.ok(ev.length <= 1 && !ev.some((q) => /GROUP BY/.test(q)), `列表不该扫 ev: ${ev.join(" ; ")}`);
 });

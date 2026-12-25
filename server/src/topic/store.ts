@@ -1,4 +1,4 @@
-import type { Envelope, Topic, TopicEdit, TopicStatus } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, type Envelope, type Topic, type TopicEdit, type TopicStatus } from "@hx-aioa/protocol";
 import { hasTable } from "../schema";
 import type { TopicStatRow } from "../store";
 
@@ -6,38 +6,71 @@ import type { TopicStatRow } from "../store";
 type TopicRow = { body: string };
 type EditRow = { id: number; body: string };
 type StatRow = Omit<TopicStatRow, "topic" | "mine"> & { topic: number; src: number };
-/** EventStore.put 覆盖时删掉的旧行 (#1435)。 */
-export type StatOld = { seq: number; ts: number; topic: number | null; gone: number | null; who: string | null };
+type TipRow = { topic: number; ts: number; who: string | null; name: string | null; type: string | null };
+/** EventStore.put 覆盖时删掉的旧行 (#1435), ments 是旧行的提及列表 (#1450)。 */
+export type StatOld = { seq: number; ts: number; topic: number | null; gone: number | null; who: string | null; ments: string | null };
 
 // 议题汇总写时累计 (#1418): 列表原来每次把议题里全部消息与收进来的消息整段读一遍; 改成按 (议题, 发送者) 累计,
 // 只认 topic 列非空的行, 群流与邮件入库不算。src 0 发进议题的, 1 开议题时收进来的 (收进来的集合开议题后不变, 开时算一次)
-// #1435: 不再挂 ev 触发器 (覆盖更新 = 删 + 插, 一张回合卡开张, 首段, 落定, 回执各删插一次, 每次写 2 到 4 行); 由 EventStore.put 调 statAdd / statDrop,
-// 只在新消息, 撤回, 换议题或换发送者时写; 同议题同发送者的覆盖与原地改正文不写, 只作废内存里那一项, 读时沿 ev_topic 补 first / last / name / type
+// #1435: 不挂 ev 触发器, 由 EventStore.put 调 statMove; 同议题同发送者的覆盖不加减, 只在删到首条时沿 ev_topic 改 first
+// #1450: 列表不再逐发送者核 ev, 只读汇总行加每个议题最新一条; src 2 记议题里 (含收进来的) 被 @ 过的外接令牌, 外接令牌读的 mine 也走汇总
 const WHO = (r: string) => `COALESCE(json_extract(${r}.body, '$.by'), json_extract(${r}.body, '$.source.id'))`;
 const NAME = (r: string) => `json_extract(${r}.body, '$.source.name')`;
 const TYPE = (r: string) => `json_extract(${r}.body, '$.source.type')`;
+// 提及列表文本里找带引号的 mention, 与原读时现算的 mine 同一判法
+const HAS = (r: string) => `instr(COALESCE(json_extract(${r}.body, '$.mentions'), ''), ?) > 0`;
+const CTX_ONLY = `substr(m.value, 1, ${CTX_MENTION_PREFIX.length}) = '${CTX_MENTION_PREFIX}'`;
+const SRC_MENTION = 2;
 const OWN = "topic = ? AND src = 0 AND who = ?";
 // 删到该发送者的首条或末条时, 沿 ev_topic (topic, seq) 找相邻的一条补上, 不整段重扫
 const NEXT_OF = (dir: "ASC" | "DESC", col: string) =>
   `(SELECT e.${col} FROM ev e WHERE e.topic = ?${dir === "ASC" ? " AND e.seq > ?" : ""} AND e.gone IS NULL AND ${WHO("e")} = ? ORDER BY e.seq ${dir} LIMIT 1)`;
+const FIRST_NEXT = `UPDATE topic_stat SET first = ${NEXT_OF("ASC", "seq")} WHERE ${OWN} AND first = ?`;
 const STAT_DDL = "CREATE TABLE IF NOT EXISTS topic_stat (topic INTEGER NOT NULL, src INTEGER NOT NULL, who TEXT NOT NULL, name TEXT, type TEXT, n INTEGER NOT NULL, last INTEGER NOT NULL, first INTEGER NOT NULL, PRIMARY KEY (topic, src, who)) WITHOUT ROWID";
 const STAT_ADD = "INSERT INTO topic_stat VALUES (?, 0, ?, ?, ?, 1, ?, ?) ON CONFLICT (topic, src, who) DO UPDATE SET n = n + 1, last = MAX(last, excluded.last), first = MIN(first, excluded.first), name = excluded.name, type = excluded.type";
+const MENTION_ADD = `INSERT OR IGNORE INTO topic_stat VALUES (?, ${SRC_MENTION}, ?, NULL, NULL, 1, 0, ?)`;
+// 一个外接令牌在这些议题里不再被任何活消息 (发进来的与收进来的) @ 时删掉; 只在撤回或换走时跑, 扫这个议题可以接受
+const MENTION_DROP = (topics: string) =>
+  `DELETE FROM topic_stat WHERE src = ${SRC_MENTION} AND who = ? AND topic IN (${topics}) AND NOT EXISTS (SELECT 1 FROM ev e WHERE e.topic = topic_stat.topic AND e.gone IS NULL AND ${HAS("e")}) AND NOT EXISTS (SELECT 1 FROM topic t JOIN json_each(t.body, '$.collected') j JOIN ev e ON e.seq = j.value WHERE t.id = topic_stat.topic AND e.gone IS NULL AND ${HAS("e")})`;
+const COLLECTED_BY = "SELECT t.id FROM topic t JOIN json_each(t.body, '$.collected') j WHERE j.value = ?";
+const OWN_FILL = `INSERT OR IGNORE INTO topic_stat SELECT topic, 0, ${WHO("ev")} AS w, ${NAME("ev")}, ${TYPE("ev")}, COUNT(*), MAX(ts), MIN(seq) FROM ev WHERE topic IS NOT NULL AND gone IS NULL GROUP BY topic, w`;
+const COLLECT = (from: string) =>
+  `INSERT OR IGNORE INTO topic_stat SELECT t.id, 1, ${WHO("e")} AS w, ${NAME("e")}, ${TYPE("e")}, 0, 0, MIN(e.seq) FROM ${from} JOIN json_each(t.body, '$.collected') j JOIN ev e ON e.seq = j.value WHERE e.gone IS NULL GROUP BY t.id, w`;
+const MENTION_FILL = `INSERT OR IGNORE INTO topic_stat SELECT e.topic, ${SRC_MENTION}, m.value AS w, NULL, NULL, 1, 0, MIN(e.seq) FROM ev e JOIN json_each(e.body, '$.mentions') m WHERE e.topic IS NOT NULL AND e.gone IS NULL AND ${CTX_ONLY} GROUP BY e.topic, w`;
+const MENTION_COLLECT = (from: string) =>
+  `INSERT OR IGNORE INTO topic_stat SELECT t.id, ${SRC_MENTION}, m.value AS w, NULL, NULL, 1, 0, MIN(e.seq) FROM ${from} JOIN json_each(t.body, '$.collected') j JOIN ev e ON e.seq = j.value JOIN json_each(e.body, '$.mentions') m WHERE e.gone IS NULL AND ${CTX_ONLY} GROUP BY t.id, w`;
+// 老代码覆盖后 first 可能悬空 (读时才补), 迁移按 ev_topic 一次改对
+const FIRST_REPAIR = `UPDATE topic_stat SET first = m.f FROM (SELECT topic, ${WHO("ev")} AS w, MIN(seq) AS f FROM ev WHERE topic IS NOT NULL AND gone IS NULL GROUP BY topic, w) m WHERE topic_stat.topic = m.topic AND topic_stat.src = 0 AND topic_stat.who = m.w AND topic_stat.first != m.f`;
+// 每个列出的议题取最新一条活消息 (沿 ev_topic 倒着取 1 行): 覆盖会把消息挪到最新 seq, 用它补那个发送者的 last / name / type
+const TIP = `SELECT j.value AS topic, e.ts, ${WHO("e")} AS who, ${NAME("e")} AS name, ${TYPE("e")} AS type FROM json_each(?) j JOIN ev e ON e.seq = (SELECT seq FROM ev WHERE topic = j.value AND gone IS NULL ORDER BY seq DESC LIMIT 1)`;
+const IDS = "topic IN (SELECT value FROM json_each(?))";
+
+const ctxOf = (ments: readonly string[] | null | undefined): string[] => [...new Set((ments ?? []).filter((m) => typeof m === "string" && m.startsWith(CTX_MENTION_PREFIX)))];
+const parseMents = (raw: string | null): string[] => {
+  try {
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    return Array.isArray(v) ? ctxOf(v as string[]) : [];
+  } catch {
+    return [];
+  }
+};
+
 /** 上线前建的库还挂着旧 ev 触发器, Hub 启动迁移删一次 (#1435)。 */
 export function dropStatTriggers(sql: SqlStorage): void {
   for (const t of ["topic_stat_add", "topic_stat_drop", "topic_stat_edit"]) sql.exec(`DROP TRIGGER IF EXISTS ${t}`);
 }
-// 内存里核对过的 (议题, 发送者) 最多留这么多项, 超了整个清掉重攒
-const SEEN_CAP = 5000;
-type Seen = { last: number; name: string | null; type: string | null; first: number };
-const OWN_FILL = `INSERT OR IGNORE INTO topic_stat SELECT topic, 0, ${WHO("ev")} AS w, ${NAME("ev")}, ${TYPE("ev")}, COUNT(*), MAX(ts), MIN(seq) FROM ev WHERE topic IS NOT NULL AND gone IS NULL GROUP BY topic, w`;
-const COLLECT = (from: string) =>
-  `INSERT OR IGNORE INTO topic_stat SELECT t.id, 1, ${WHO("e")} AS w, ${NAME("e")}, ${TYPE("e")}, 0, 0, MIN(e.seq) FROM ${from} JOIN json_each(t.body, '$.collected') j JOIN ev e ON e.seq = j.value WHERE e.gone IS NULL GROUP BY t.id, w`;
+
+/** 已有汇总表的库补一次 (#1450): src 2 的被 @ 记录与悬空的 first; 表还没建的等第一次列议题时整体回填。 */
+export function migrateStatV2(sql: SqlStorage): void {
+  if (!hasTable(sql, "topic_stat") || !hasTable(sql, "topic")) return;
+  sql.exec(MENTION_FILL);
+  sql.exec(MENTION_COLLECT("topic t"));
+  sql.exec(FIRST_REPAIR);
+}
 
 export class TopicStore {
   private ready = false;
   private statReady = false;
-  // 核对过的发送者汇总 (#1435), 键 `${议题}\n${发送者}`
-  private readonly seen = new Map<string, Seen>();
 
   constructor(private readonly sql: SqlStorage) {}
 
@@ -61,7 +94,8 @@ export class TopicStore {
       db.exec(STAT_DDL);
       db.exec(OWN_FILL);
       db.exec(COLLECT("topic t"));
-      this.seen.clear();
+      db.exec(MENTION_FILL);
+      db.exec(MENTION_COLLECT("topic t"));
     }
     this.statReady = true;
     return db;
@@ -73,22 +107,40 @@ export class TopicStore {
     return this.statReady;
   }
 
-  /** 入库一条 (#1435): o 是删掉的旧行, n 是新行; 都是活的且议题与发送者没变 (覆盖) 不写库, 否则旧的减一条, 新的加一条。 */
+  /** 入库一条 (#1435): o 是删掉的旧行, n 是新行; 同议题同发送者的覆盖不加减 (删到首条时补 first), 否则旧的减一条, 新的加一条; 再记被 @ 的外接令牌 (#1450)。 */
   statMove(o: StatOld | undefined, n: Envelope): void {
     if (!this.statOn()) return;
     const was = o && o.topic != null && o.gone == null && o.who != null ? { ...o, topic: o.topic, who: o.who } : null;
     const who = n.by ?? n.source?.id ?? null;
     const live = n.topic != null && (n.deleted?.at ?? null) === null && who != null;
-    if (was && live && was.topic === n.topic && was.who === who) return this.statTouch(was.topic, was.who);
-    if (was) this.statDrop(was.topic, was.who, was.seq, was.ts);
-    if (live) this.statAdd(n.topic!, who, n.source?.name ?? null, n.source?.type ?? null, n.ts, n.seq);
+    // 覆盖把这条挪到最新 seq: 它是这人首条时 first 沿 ev_topic 改到下一条 (命中主键, 一般 1 行读 0 行写)
+    if (was && live && was.topic === n.topic && was.who === who) this.sql.exec(FIRST_NEXT, was.topic, was.seq, was.who, was.topic, was.who, was.seq);
+    else {
+      if (was) this.statDrop(was.topic, was.who, was.seq, was.ts);
+      if (live) this.statAdd(n.topic!, who, n.source?.name ?? null, n.source?.type ?? null, n.ts, n.seq);
+    }
+    const now = live ? ctxOf(n.mentions) : [];
+    if (live) for (const m of now) this.sql.exec(MENTION_ADD, n.topic!, m, n.seq);
+    if (!o || o.gone != null) return;
+    const old = parseMents(o.ments);
+    const stay = n.deleted?.at != null || n.topic !== o.topic ? [] : ctxOf(n.mentions);
+    // 旧行带的 @ 新行没了 (撤回, 换走, 改掉): 议题里再没活消息 @ 它就删; 群流消息则重判收了它的议题 (少见, 扫一次议题表)
+    for (const m of old.filter((x) => !stay.includes(x))) {
+      const q = JSON.stringify(m);
+      if (o.topic != null) this.sql.exec(MENTION_DROP("?"), m, o.topic, q, q);
+      else this.sql.exec(MENTION_DROP(COLLECTED_BY), m, o.seq, q, q);
+    }
+  }
+
+  /** 原地改正文的进行中卡 (#1450): 新带上的 @ 记一笔, 已有时不写。 */
+  mentionAdd(topic: number, ev: Envelope, seq: number): void {
+    if (!this.statOn() || ev.deleted) return;
+    for (const m of ctxOf(ev.mentions)) this.sql.exec(MENTION_ADD, topic, m, seq);
   }
 
   // 一条新消息 (含撤回后恢复, 换进来的) 进议题: 这个发送者条数 +1
   private statAdd(topic: number, who: string, name: string | null, type: string | null, ts: number, seq: number): void {
     this.sql.exec(STAT_ADD, topic, who, name, type, ts, seq);
-    const m = this.seen.get(`${topic}\n${who}`);
-    if (m) Object.assign(m, { last: Math.max(m.last, ts), name, type });
   }
 
   // 议题里这个发送者的一条没了 (撤回, 换走): 条数 -1, 删到首条或末条沿 ev_topic 补上相邻的
@@ -96,44 +148,30 @@ export class TopicStore {
     const db = this.sql;
     db.exec(`UPDATE topic_stat SET n = n - 1 WHERE ${OWN}`, topic, who);
     db.exec(`DELETE FROM topic_stat WHERE ${OWN} AND n <= 0`, topic, who);
-    db.exec(`UPDATE topic_stat SET first = ${NEXT_OF("ASC", "seq")} WHERE ${OWN} AND first = ?`, topic, seq, who, topic, who, seq);
+    db.exec(FIRST_NEXT, topic, seq, who, topic, who, seq);
     db.exec(`UPDATE topic_stat SET last = ${NEXT_OF("DESC", "ts")} WHERE ${OWN} AND last <= ?`, topic, who, topic, who, ts);
-    this.statTouch(topic, who);
   }
 
-  /** 同议题同发送者的覆盖或原地改正文: 条数不变不写库, 只作废内存里核对过的那项, 下次列时重核。 */
-  statTouch(topic: number, who: string): void {
-    this.seen.delete(`${topic}\n${who}`);
-  }
-
-  /** 列出的议题的汇总行: 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空, first 是其中最早的 seq), 同 EventStore.topicStats 不带 mention 的结果。 */
-  stats(ids: number[]): { id: number; row: TopicStatRow }[] {
+  /** 列出的议题的汇总行 (#1450): 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空); 语句数不随议题数与消息数变。mention 给了 (外接令牌读) 标 mine。 */
+  stats(ids: number[], mention?: string): { id: number; row: TopicStatRow }[] {
     if (!ids.length) return [];
-    return this.stat()
-      .exec<StatRow>("SELECT topic, src, who, name, type, n, last, first FROM topic_stat WHERE topic IN (SELECT value FROM json_each(?))", JSON.stringify(ids))
-      .toArray()
-      .map(({ topic, src, ...r }) => ({ id: topic, row: { ...(src ? r : this.checked(topic, r)), topic: src ? null : topic, mine: null } }));
+    const db = this.stat();
+    const list = JSON.stringify(ids);
+    const rows = db.exec<StatRow>(`SELECT topic, src, who, name, type, n, last, first FROM topic_stat WHERE ${IDS} AND src < ${SRC_MENTION}`, list).toArray();
+    const tip = new Map(db.exec<TipRow>(TIP, list).toArray().map((r) => [r.topic, r]));
+    const mine = mention === undefined ? null : new Set(db.exec<{ topic: number }>(`SELECT topic FROM topic_stat WHERE src = ${SRC_MENTION} AND who = ? AND ${IDS}`, mention, list).toArray().map((r) => r.topic));
+    return rows.map(({ topic, src, ...r }) => {
+      const h = src ? undefined : tip.get(topic);
+      const fixed = h && h.who === r.who ? { ...r, last: Math.max(r.last, h.ts), name: h.name, type: h.type } : r;
+      return { id: topic, row: { ...fixed, topic: src ? null : topic, mine: mine ? (mine.has(topic) ? 1 : 0) : null } };
+    });
   }
 
-  // 发进来的汇总行与 ev 核一次 (#1435): 覆盖换了 seq 后存的 first 可能悬空, last / name / type 不随覆盖写库;
-  // 沿 ev_topic 取这个发送者 first 起的第一条与最新一条, first 变了写回 (1 行), 其余留内存; 核过的之后不再读 ev
-  private checked(topic: number, r: Omit<StatRow, "topic" | "src">): Omit<StatRow, "topic" | "src"> {
-    const key = `${topic}\n${r.who}`;
-    let m = this.seen.get(key);
-    if (!m) {
-      const f = this.sql.exec<{ seq: number }>(`SELECT seq FROM ev WHERE topic = ? AND seq >= ? AND gone IS NULL AND ${WHO("ev")} = ? ORDER BY seq LIMIT 1`, topic, r.first, r.who).toArray()[0];
-      const l = this.sql.exec<Omit<Seen, "first"> & { ts: number }>(`SELECT ts, ${NAME("ev")} AS name, ${TYPE("ev")} AS type FROM ev WHERE topic = ? AND gone IS NULL AND ${WHO("ev")} = ? ORDER BY seq DESC LIMIT 1`, topic, r.who).toArray()[0];
-      if (f && f.seq !== r.first) this.sql.exec(`UPDATE topic_stat SET first = ? WHERE ${OWN}`, f.seq, topic, r.who);
-      m = { first: f?.seq ?? r.first, last: l?.ts ?? r.last, name: l ? l.name : r.name, type: l ? l.type : r.type };
-      if (this.seen.size >= SEEN_CAP) this.seen.clear();
-      this.seen.set(key, m);
-    }
-    return { ...r, first: m.first, last: Math.max(r.last, m.last), name: m.name, type: m.type };
-  }
-
-  /** 新开的议题: 收进来的消息的发送者记一次。 */
+  /** 新开的议题: 收进来的消息的发送者与被 @ 的外接令牌记一次。 */
   collect(id: number): void {
-    this.stat().exec(`${COLLECT("(SELECT id, body FROM topic WHERE id = ?) t")}`, id);
+    const one = "(SELECT id, body FROM topic WHERE id = ?) t";
+    this.stat().exec(COLLECT(one), id);
+    this.sql.exec(MENTION_COLLECT(one), id);
   }
 
   get(id: number): Topic | null {
@@ -165,10 +203,7 @@ export class TopicStore {
     const db = this.db();
     db.exec("DELETE FROM topic_edit WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
     // 发进来的 (src 0) 原来靠 ev 删除触发器减, #1435 去了触发器, 连议题一起删
-    if (this.statOn()) {
-      db.exec("DELETE FROM topic_stat WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
-      this.seen.clear();
-    }
+    if (this.statOn()) db.exec("DELETE FROM topic_stat WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
     return db.exec("DELETE FROM topic WHERE room = ? AND id < ?", room, before).rowsWritten;
   }
 
