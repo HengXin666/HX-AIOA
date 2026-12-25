@@ -26,6 +26,7 @@ export function meterHub(cls: { prototype: object }, methods: string[] = HUB_MET
     const entry = label[name] ?? (() => `rpc ${name}`);
     proto[name] = async function (this: Hosted, ...args: never[]) {
       const call = this.meter.enter(entry(args));
+      if (name === "halfHourly") this.meter.hold = true;
       try {
         const out = await (orig as (...a: unknown[]) => unknown).apply(this, args);
         if (name === "halfHourly") await this.meter.persist().catch((e: unknown) => console.error("SQL 计量落库失败:", e));
@@ -33,6 +34,7 @@ export function meterHub(cls: { prototype: object }, methods: string[] = HUB_MET
       } finally {
         this.meter.span(call);
         await this.meter.leave().catch((e: unknown) => console.error("SQL 计量落库失败:", e));
+        if (name === "halfHourly") this.meter.hold = false;
       }
     } as Fn;
   }
