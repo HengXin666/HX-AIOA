@@ -5,7 +5,7 @@
 ## 规则
 
 1. 一个功能一个图标, 一个图标只代表一个功能。同一屏 (导航, 页头按钮, 菜单, 列表行, 卡片) 里两个不同功能不许共用图标。
-2. 两端同名同形: Web 用 `lucide-react` 同名组件, 安卓用 kit `Icon("<名字>")` (`LucideIcons.kt`)。
+2. 两端同名同形: Web 用 `lucide-react` 同名组件, 安卓用 kit `Icon("<名字>")` (HX-UI-KT 仓的 `LucideIcons.kt`, #1107; `tools/gen_icons.py` 在那边的检出里生成)。
 3. 唯一真源是协议 `protocol/src/v1/ui-kit.ts` 的 `FN_ICON` (功能 → 图标名)。新功能先查这张表; 要新图标先登记在这里, 再写两端。
 4. Lucide 里没有合适且不撞的, 自绘: 24 格, 2px 描边 (安卓 kit 统一 1.5), 圆头圆角, 无填充, 与 Lucide 同规格; 路径登记在协议 `CUSTOM_GLYPHS`, Web 在 `client/web/src/ui/kit/agent-icon.ts` 用 `createLucideIcon` 生成组件, 安卓由 `tools/gen_icons.py` 的 `CUSTOM` 写进 `LucideIcons.kt`。
 5. 通用动作 (加, 关, 复制, 删除, 刷新, 展开, 箭头, 更多) 不进表, 它们在哪儿都是一个意思。

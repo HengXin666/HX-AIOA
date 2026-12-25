@@ -16,7 +16,7 @@
 - `summary`: 首句 "结论: 值得试 / 先观望 / 不用换"; 然后 定位, 同类对比, 反馈, 对主人的影响。400 字内
 - `links`: 仓库, README 截图直链, 主要同类的仓库, 至多 4 个; `url` 放原帖
 - `id`: `oss:<owner>/<repo>`; `likes` `replies` 填原帖的数
-- 对比表与截图现在只能放进 summary 与 links, 卡片专用字段见 issue #663
+- 对比表与截图写进 `detail` (table, image), 见 `references/feed.md`
 
 ## 完成条件
 

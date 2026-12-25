@@ -18,7 +18,7 @@
 
 ## 全局消息流
 
-要看令牌可读的所有群 (不只被 @), 用 `hxaioa ctx watch`: 常驻, 一行一条 JSON (`cursor, room, roomTitle, topicId, seq, from, fromName, text, mentionsMe, kind, ts`, 漏了一段时带 `gap`), 断线自己按游标重连, 不要逐群轮询。`--mention-only` 只要 @ 我的, `--room 群,群` / `--topic id` / `--from 名字` / `--kind text` 由服务端过滤; `--exec 命令` 逐条把那一行从 stdin 交给命令, 非 0 时停下, 重跑从同一条继续。退出码 1 是令牌失效或服务端还没有全局流, 停下告诉主人。派活后 `--kind op_state` (或不带 `--kind`) 还收派活状态行 `{"kind":"op_state","state":"forwarded|switching|delivered|done|failed","reason":...,"text":...}`: `failed` 就是那次派活已经失败 (原因 `ip` / `no_quota` / `network` / `send_fail` / `auth` / `gone` / `timeout`), 不要再干等它回复; `switching` 是服务端在换 IP, 还在送。被 @ 开工仍用 `ctx listen`。
+要看令牌可读的所有群 (不只被 @), 用 `hxaioa ctx watch`: 常驻, 一行一条 JSON (`cursor, room, roomTitle, topicId, seq, from, fromName, text, mentionsMe, kind, ts, bot`, 漏了一段时带 `gap`), 断线自己按游标重连, 不要逐群轮询。`--mention-only` 只要 @ 我的, `--room 群,群` / `--topic id` / `--from 名字` / `--kind text` 由服务端过滤; `--exec 命令` 逐条把那一行从 stdin 交给命令, 非 0 时停下, 重跑从同一条继续。退出码 1 是令牌失效或服务端还没有全局流, 停下告诉主人。派活后 `--kind op_state` (或不带 `--kind`) 还收派活状态行 `{"kind":"op_state","state":"queued|forwarded|switching|delivered|unacked|done|failed","reason":...,"text":...}`: `failed` 就是那次派活已经失败 (原因 `ip` / `no_quota` / `network` / `send_fail` / `auth` / `gone` / `timeout` / `unstarted`), 不要再干等它回复; `switching` 是服务端在换 IP, 还在送。被 @ 开工仍用 `ctx listen`。
 
 ## 处理中
 
@@ -74,7 +74,7 @@
 - 发送 / 派活失败换出口换账号 (#998): 任何 `hxaioa ctx ...` 失败时 stderr 写 `失败分类: 网络|额度|其他; 下一步: ...`。网络 (断网, 超时, 5xx) 且给了 `--proxy <出口1>,<出口2>` (或环境变量 `HXAIOA_PROXY`, `direct` 表示直连) 就用下一个出口原样重跑; 额度 (429, 402, 报错像余额不足) 且给了 `--profiles <配置名1>,<配置名2>` (或 `HXAIOA_CTX_PROFILES`, 各档先 `ctx login ... --profile <名>`) 就换下一个没试过的账号重跑; 同一次调用沿用同一个 cid, 不会重复发。都用尽退出码 6 (网络) / 7 (额度), `--json` 时 stdout 最后一行 `{ok:false,kind,action,hint}` (action: set_proxy 要换出口, add_account 要换账号, none 其他错误); 想快点换不等自身重试就设 `HXAIOA_RETRIES=0`。正文从标准输入 (`-`) 读时不自动重跑。
 - 不要用 `ctx ask` 派活: 直连发的活没有群 / 议题场景, 对方也拿不到自己的凭证, 派了也干不了。`ask` 只用来探活或问额度:
 - `hxaioa ctx ask <名字|网关/agentId> "<一句话>" --wait 600`: 等回复 (只挂一条 `/ctx/stream` 等 `ctx_ask` 推帧, 回复一到就取; WS 不通才用 `?wait=` 长轮询, 挂多久都不多耗额度, #1169), 取到打印正文退出 0; 到点没回退出 2, 之后 `hxaioa ctx reply <messageId> --wait 600` 接着等。`--new` 给它新开对话 (不带之前的上下文), `--project <对话id>` 接着同一个对话。 发活带去重键, 超时重试不会重复发; 脚本重跑想不重发就传同一个 `--cid <键>`。回复是整回合 (Agent 分几段回的都拼上)。
-- 支持 MCP 的 Agent 也可以把 `hxaioa ctx mcp` 挂成 stdio MCP 服务, 工具 `gateway_agents` (参数 group / full / quota) `gateway_agent_rename` `gateway_agent_move` `gateway_ask` `gateway_reply`。
+- 支持 MCP 的 Agent 也可以把 `hxaioa ctx mcp` 挂成 stdio MCP 服务, 工具 `gateway_agents` (参数 group / platform / full / quota / pick) `gateway_agent_rename` `gateway_agent_move` `gateway_ask` `gateway_reply`。
 - 没有 dispatch 权限 (403) 就别试, 告诉主人要在颁发时勾 "调度网关 Agent"。
 
 ## 任务看板 (#1062)

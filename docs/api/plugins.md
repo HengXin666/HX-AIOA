@@ -180,6 +180,11 @@
 | PUT | `/api/v1/plugin-settings/{id}` | `{ "values": { "<设置 id>": 值 } }`, 值为 `null` 回到默认; 返回同 GET |
 | GET | `/api/v1/plugin-view/{id}/{view}` | 插件界面 (#209): 这个账号启用了插件且清单 `views` 声明了这个界面时, 回插件服务端拼的 `PluginView` (`protocol/src/v1/plugin-view.ts`, 下发前校验); 否则 404 |
 | POST | `/api/v1/plugin-view/{id}/{view}` | 界面上的动作: 体 `{ call, args?, form? }` (值只能是字符串, 数字, 布尔; args 覆盖同名 form), 回 `{ view?, toast? }`, 插件没回界面时宿主重画; 插件报错原样返回 |
+| POST | `/api/v1/plugin-view/{id}/{view}/fetched` | 界面要客户端用自己的网络取数时 (GET 带 `?net=1`), 客户端把回包 `{ key, ok, status, body }` 交回, 插件入库后回 `{ view?, toast? }` (#1097); 缺字段 400 |
+| GET | `/api/v1/plugin-view-diag/{id}` | 主账号在这个插件上最近的界面诊断 `{ plugin, items }` (#214), 别人 404 |
+| GET | `/api/v1/plugin-actions` | 本账号启用的插件里这把身份能用的动作 `{ actions }`; 外部接入 key 只列清单标了 `ext` 的 |
+| POST | `/api/v1/plugin-actions/{id}/{action}` | 执行一条动作, 体为入参 JSON 对象 (空正文当 `{}`): 过切点 `plugin.action.run`, 代调插件自己登记的路由, 权限照那条路由的 `need`; 没有这个动作或插件没启用 404, 只读密钥执行写动作 403。外接令牌版见 [ctx.md](ctx.md) |
+| GET | `/api/v1/sense` | 手机感知 (#223): 本账号启用且清单权限含 `device.location` 的插件的要求 `{ items: [{ plugin, name, spec }] }`, 手机据此注册围栏 |
 | POST | `/api/v1/plugin-command/{id}/{command}` | 执行命令的 `run.api`: 服务端代理, 只放行该插件自己的 POST 接口 (服务端插件的路由或它自己的 pdata), 其它 403; 没有这条命令或插件没启用 404 |
 
 - 插件已放行且本账号能用 (别人的开发插件不算) 就能看能改, 不要求已启用; 没放行 404。

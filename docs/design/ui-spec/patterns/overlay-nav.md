@@ -38,5 +38,5 @@
 - [x] Web `chat/AgentPage.tsx` 放开: X, 遮罩, Esc 都关 (只显示一次的接入语在 `oneTime` 缓存里, 关了不丢)
 - [x] 安卓 `agents/AgentAccessUi.kt` 的接入语弹窗 → `KitOverlay` (同理, 关了还在 `OneTimePrompts`)
 - [ ] Web 剩 2 个文件: `agent/gui/FileFinder.tsx` 是贴顶的命令面板 (cmdk, 没有标题与底部, 不是对话框), HX-UI `CommandDialog` 会再包一层 `Command` 丢掉它的 `shouldFilter` 与快捷键, 等 KitOverlay 有命令面板形态; `term/TermPage.tsx` 窄屏的文件树是左侧抽屉 (终端页是手机例外), KitOverlay 抽屉只在右侧
-- [ ] 整页形态 (下一期): Web `kit/image-viewer.tsx` 仍算叠加层本身 (`OVERLAY_FILES`); 安卓 13 个整页 `Dialog(... decorFitsSystemWindows = false)` (头像裁剪, 合并转发, HTML 卡片, 邮件, 云 Agent 看图, 事件, 订阅全文, 首页搜索, 周报, CF 用量, 插件截图, 终端, 全部待办): `decorFitsSystemWindows` 只有安卓有, 组件库 (`client/android/ui`, 多平台) 要先加 `androidMain` / `desktopMain` 的 expect / actual 才能给 KitOverlay 整页形态
+- [ ] 整页形态 (下一期): Web `kit/image-viewer.tsx` 仍算叠加层本身 (`OVERLAY_FILES`); 安卓 13 个整页 `Dialog(... decorFitsSystemWindows = false)` (头像裁剪, 合并转发, HTML 卡片, 邮件, 云 Agent 看图, 事件, 订阅全文, 首页搜索, 周报, CF 用量, 插件截图, 终端, 全部待办): `decorFitsSystemWindows` 只有安卓有, 组件库 (`KitOverlay` 在 HX-UI-KT 仓, 多平台, #1107) 要先加 `androidMain` / `desktopMain` 的 expect / actual 才能给 KitOverlay 整页形态
 - [ ] 安卓 `Sheet` / `ActionSheet` / `AlertDialog` 直接调用 (约 70 处) 换成 `KitOverlay(kind = Sheet / Dialog)`, 迁完收进守卫

@@ -25,7 +25,7 @@
 | 件 | Web | 安卓 |
 | --- | --- | --- |
 | `KitQuiet` | `<KitQuiet icon? hint? action? tone?="muted"\|"success" size?="compact"\|"page">一句话</KitQuiet>` | `KitQuiet(text, modifier, icon = "inbox", tone = KitTone.Muted, action: (@Composable () -> Unit)? = null)` |
-| `KitLoading` | `<KitLoading rows?=3 divided? label?="正在读取" height? inline? />` (`aria-busy`) | `KitLoading(modifier, rows = 3, height: Int? = null, inline = false)` |
+| `KitLoading` | `<KitLoading rows?=3 divided? label?="正在读取" height? inline? chips? />` (`aria-busy`) | `KitLoading(modifier, rows = 3, height: Int? = null, inline = false)` |
 | `KitError` | `<KitError title?="读取失败" reason? onRetry? size?>{提示}</KitError>` | `KitError(reason, modifier, title: String? = null, onRetry: (() -> Unit)? = null)` |
 
 - `size="page"` (整页只有这一块, 如手机拦截页) 的那一句是页标题, 加粗正文色; 列表与卡片里的 `compact` 是灰色正文。
@@ -46,7 +46,7 @@
 
 - Web 页面 (`client/web/src/ui`, kit 目录与截图入口除外) 出现 `加载中` / `读取中` / `TXT_LOADING`, 或直接 import `@hx/ui/ui/empty` / `@hx/ui/ui/skeleton`, 报错。
 - 安卓 App, 组件库, 画廊的字符串里出现 `加载中` / `读取中`, 或调已删的 `Skeleton(` / `BusEmpty(`, 报错。
-- 存量在脚本的 `ALLOW` 里 (注释 `迁移中 #535`), 只减不增; 某个文件迁完却没从 `ALLOW` 删掉也报错。
+- 存量白名单 `ALLOW` 已清空, 新文件不收; 某个文件在 `ALLOW` 里却已迁完也报错。
 
 ## 5. 迁移状态
 

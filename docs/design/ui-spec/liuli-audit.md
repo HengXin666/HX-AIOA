@@ -1,6 +1,6 @@
 # 琉璃审计: 材质之外拼出来的玻璃 / 半透明 / 表面 (#281)
 
-琉璃 = 一种材质 (acrylic tint 0.34, blur 18, saturate 1.8, 不描边; 比主题通透, 偏离见 liuli.md 第 5 节), 各档只调 α 与模糊, 数字只在 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/Liuli.kt`。页面只经 Kit 件取材质。弹出物用哪一档只在 `OverlayTier` (`Overlay.kt`)。本文记材质收口到 `Liuli.kt` 的经过与守卫现状 (`pnpm run check:kit` 的琉璃守卫)。
+琉璃 = 一种材质 (acrylic tint 0.34, blur 18, saturate 1.8, 不描边; 比主题通透, 偏离见 liuli.md 第 5 节), 各档只调 α 与模糊, 数字只在 HX-UI-KT 仓 (#1107) 的 `hx-ui-kt/src/commonMain/kotlin/com/hengxin/hxui/Liuli.kt`。页面只经 Kit 件取材质。弹出物用哪一档只在 `OverlayTier` (`Overlay.kt`)。本文记材质收口到 `Liuli.kt` 的经过与守卫现状 (`pnpm run check:kit` 的琉璃守卫)。
 
 ## 材质与档位 (唯一来源)
 
@@ -46,7 +46,7 @@ Kit 里留下的, 不算材质:
 
 ## 收尾 (#281)
 
-- `GlyphBox` (`HomeBlocks.kt`) 与 `GlassBox` 一致: `LocalLiuli` 里是 `liuliWash`, 深色玻璃, 浅色浅底; `Glyph` 跟着变。
+- `GlyphBox` (原 `HomeBlocks.kt`, 现在 HX-UI-KT `Blocks.kt`) 与 `GlassBox` 一致: `LocalLiuli` 里是 `liuliWash`, 深色玻璃, 浅色浅底; `Glyph` 跟着变。
 - 不用机器人图标当头像 (红线): 邮件转发选群 (`MailActions.kt`) 有 Agent 的群用 `sparkles`; 画廊与截图测试里代表 Agent 的芯片 / 托盘 / 行首图标同样换成 `sparkles`。导航, 菜单, 状态格里的 `bot` 不代表人, 保留; 空间图标选择器里 `bot` 是用户可选项, 保留。
 - `ChatThread` 只按一份快照 (`source.toList()` 去重) 按下标排, 分组与时间分隔取 `getOrElse` / `getOrNull`, 不再拿 `msgs.indexOf(m)` 取下标 (#300 已改, 本次复核; 余下的 `indexOf` 只算入场动画顺序, 取不到是 -1 就不播)。
 

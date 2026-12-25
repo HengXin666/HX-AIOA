@@ -134,7 +134,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 ## 11. 回复里的图片与文件进群 (#696)
 
-桥接回发 (回调首段 `webhook.ts` 只用 `turnBody` 取正文与附件清单, 附件由盯梢 `bridge-watch.ts` 经 `keepMedia` 存; 盯梢的后续经 `replyParts`, 都在 `server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (正文里的 Markdown 图片 `![名字](http(s) 或 scheme:// 地址)` 由 `normalizeMessage` 抽成附件并从正文删掉) (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。存好的文件按附件 id 换进回合卡 (第 12 节) 的占位, 两端照群图片画 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 卡上那一格写 "没取到"。
+桥接回发 (回调首段 `webhook.ts` 用 `turnParts` 取正文与附件清单, 附件由盯梢 `bridge-watch.ts` 经 `keepTurnMedia` 存, 再用 `fillMedia` 填回; `turnParts` `normalizeMessage` 在 `server/src/cloud-agent/render.ts`, `keepTurnMedia` `fillMedia` 在 `server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (正文里的 Markdown 图片 `![名字](http(s) 或 scheme:// 地址)` 由 `normalizeMessage` 抽成附件并从正文删掉) (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。存好的文件按附件 id 换进回合卡 (第 12 节) 的占位, 两端照群图片画 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 卡上那一格写 "没取到"。
 
 
 ## 12. 桥接回合卡 (#687)

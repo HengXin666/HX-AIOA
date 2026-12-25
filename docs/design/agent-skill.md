@@ -152,6 +152,7 @@
 - `SKILL.md`: description 写触发条件; 正文是一轮的流程 (next, 按 impl 处理每条, send --covers 或 done, 再 next, idle 结束), 安全边界, 回复风格, 版本提示怎么对待; 少于 1500 字。
 - `steps/1-next/index.md`, `steps/2-handle/index.md` (+ `impl/` 由插件装入, 自带 `impl/default.md` 处理普通群), `steps/3-wait/index.md`。
 - `references/cli.md` (命令全集), `references/pdata.md` (插件数据接口), `references/feed.md` (信息流格式与标签), `references/github.md` (issue 代办), `references/schedule.md` (闸门与自适应定时)。
+- 现状另有: `steps/4-find/index.md` (+ `impl/`: 按定时任务的 "每轮任务" 去来源取新内容), `references/ctx.md` (外接令牌 `hxaioa ctx`), `references/hark.md` (与 Hark 交流), `references/plugins.md` (插件动作 `hxaioa plugin`), `entries/weekly.md` (父 Agent 周报入口)。
 - `manifest.json` 列全部文件。
 
 ### 待办插件

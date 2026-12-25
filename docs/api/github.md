@@ -32,6 +32,12 @@ GitHub 接入是内置插件 `hengxin666.github` (清单 `plugins/hengxin666.git
 - `PUT /api/v1/github/tracked` (owner, 账号本人) `{ repos: ["owner/name", ...] }` -> `GithubReposResult`: 整体替换关注列表, 最多 100 个。
 - `GET /api/v1/github/tracked` (hxoad 调, 不认 bearer, 推送密钥签名) -> `{ repos: ["owner/name", ...] }`: 签名账号的关注清单, 签名口径与状态码见 `docs/api/github-direct.md` "签名读关注清单" (#1376)。
 
+- `GET /api/v1/github/available` (owner) -> `GithubAvailableResult` `{ login, repos: [{ repo, private, description?, pushedAt, tracked }] }`: 令牌能看到的仓库, 给选关注列表用; 没有令牌 400 `not_configured`。
+- `GET /api/v1/github/activity?since=&until=` (owner 或 `events:read`) -> `GithubActivityResult` `{ login, since, until, items, stats, syncedAt? }`: 默认最近 24 小时 (客户端按本地时区传当天零点 `since`), 范围最长 31 天, 否则 400。
+- `GET /api/v1/github/daily?days=&tz=` (owner 或 `events:read`) -> `GithubDailyResult` `{ login, days, openPrs, openIssues, streak, syncedAt? }`: 柱状图, `days` 默认 14 最多 30, `tz` 为客户端时区东区分钟数 (北京时间 480)。
+- `GET /api/v1/github/quota?fresh=1` (owner 或 `events:read`) -> `GithubQuotaResult`: Actions 额度 (#766), 本月全局与分仓库, 结果缓存 1 小时, `fresh=1` 跳过 (仍至少隔 5 分钟); 见 [features/github-quota.md](../features/github-quota.md)。
+- 个人绑定 `GET / PUT / DELETE /api/v1/me/github` (#189) 见 [v1.md](v1.md) §1.3。
+
 ## 仓库来源与更新
 
 - 仓库 = 所有 `type=github` 数据源的 subject (`github:owner/repo` 或 `owner/repo`) + 收到过 webhook 的仓库。只有数据源没有 webhook 的仓库, 摘要全为 0。
@@ -104,7 +110,7 @@ GithubTrendPoint = { label: "YYYY-MM-DD" (那一格第一天), commits, prOpened
 
 ## 未合入分支
 
-`GET /api/v1/github/branches?days=30&fresh=1` (events:read): 关注仓库里最近 `days` 天 (默认 30, 最多 90) 有提交, 还没合入默认分支的分支。
+`GET /api/v1/github/branches?days=30&fresh=1` (owner 或 `events:read`): 关注仓库里最近 `days` 天 (默认 30, 最多 90) 有提交, 还没合入默认分支的分支。
 
 - 判定: 分支有自己的提交 (`ahead > 0`), 没被删, 最近关联的 PR 没有合入 (squash 合入也算已合)。
 - `behind`: 落后默认分支的提交数, 越大越难合。`pr`: 开着的 PR。`ci`: 该分支最近一次 CI (来自已存的 runs)。

@@ -88,3 +88,5 @@ t3code Web 端有三条上报: `observability/clientTracing.ts` (OTLP 链路追�
 | 命令面板 | `CommandPalette*.tsx` | `Palette.tsx` | 已做 (R6: 外壳顶栏的搜索在 Agent 栏打开同一个面板, 左栏搜索框去掉, `mod+f` 也开面板, 面板带跳页面; 一个入口) |
 
 后端要补的接口按优先级 (R5 已补 `term/*`, `git/commit|push|pull|pr|branches|checkout`, `editor/open`): 1 `checkpoint/*` 与 `scripts/list|run` (下一项) 2 `worktree/create` 3 `usage/summary`。
+
+现状: 上表是 2026-11-29 的快照; 回退 (`ckpt/list` `ckpt/revert`, `Rewind.tsx`), 项目脚本 (`tools/probe-agent-scripts.mjs`, `ScriptsControl.tsx`), 预览 (`tools/probe-agent-preview.mjs`, `PreviewPane.tsx`), worktree (`tools/probe-agent-worktree.mjs`), 跨会话用量 (`usage/summary`, `Usage.tsx`) 均已有, 逐项状态以 [agent-gui-t3code-features.md](agent-gui-t3code-features.md) 为准。

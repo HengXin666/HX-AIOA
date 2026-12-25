@@ -24,7 +24,7 @@
 安卓 --(Drive 签名直链 / TG 直连)--> Drive 公网 / TG     下载字节
 ```
 
-- 只有主人能用。主人身份记在主 Hub 的账号目录里, Worker 单独认不出访问令牌是不是主人, 所以先到 DO 换一张 **网盘通行证** (`POST /api/v1/drive/pass`, 要 owner), 之后的网盘请求都由 Worker 验通行证, 不进 DO。
+- 主人能用; 成员只有主人授权过文件夹时才能换到只看那个文件夹的通行证 (`memberPass`, 见下文成员授权)。主人身份记在主 Hub 的账号目录里, Worker 单独认不出访问令牌是不是主人, 所以先到 DO 换一张 **网盘通行证** (`POST /api/v1/drive/pass`, 主人或有授权的成员), 之后的网盘请求都由 Worker 验通行证, 不进 DO。
 - 通行证: `dp1.<用户>.<到期毫秒>.<签名>`, HMAC (TOKEN_SECRET, 没有时 AUTH_TOKEN), 有效 1 小时, 放在请求头 `X-Aioa-Drive`。也接受 `Authorization: Bearer <AUTH_TOKEN>` (脚本)。
 - 代价: 吊销会话后通行证最多还能用 1 小时 (与文件下载票据同类)。只对主人签发, 可以接受。
 - 令牌 (#157): 默认直接复用聊天附件已接入的 `CFD_TOKEN`, **不需要新建令牌**。网盘能看到哪里以这个令牌在 Drive 里的根目录为准, 服务端每个 isolate 问一次 (`/fs/stat?path=/`, 缓存 10 分钟):
@@ -56,7 +56,7 @@
 | DELETE | `/shares/{id}` | `/shares/{id}` | 撤销 |
 | GET | `/stats` | `/admin/stats` | 令牌没有 stats 权限时回 `{ stats: null }` |
 
-主 Hub (访问令牌, 只主人):
+主 Hub (访问令牌; `pass` 与 `save` 成员也能调, 见成员授权, `attach` 与 `grants` 只主人):
 
 - `POST /api/v1/drive/pass` → `{ pass, expires, root, whole, migrated }`, root 为网盘根在 Drive 里的绝对路径, migrated 为这次迁进网盘根的条目数。没接入回 503。
 - `POST /api/v1/drive/save { file, path? }`: 聊天文件存到网盘。文件在 Drive 上时用 Drive 的复制 (只加引用, 0 字节); 在 R2 上或令牌看不到时回 409 `need_upload`, App 改为用本机副本 (没有就先下载) 走分片上传。默认存到网盘内的 `/聊天文件`。主人与子号都能调 (#427): 子号要有主人给的可写授权 (见下文成员授权), `path` 相对授权的文件夹, 存进 `<授权文件夹>/聊天文件`, 回的 `path` 也相对授权根; 没授权, 只读, 或读不到文件所在的群都回 403。
@@ -103,7 +103,7 @@
 
 实测 (主人电脑, Clash TUN fake-ip): 新连接 TLS 握手 0.5 到 1.7 秒; 复用连接 `/health` 约 0.2 秒, `list` 约 0.6 秒 (Worker → Binding → Drive → D1 约 0.4 秒), isolate 冷启动时 `list` 还要先问两次 Drive 的根目录, 1.2 到 1.8 秒。所以先省握手, 再省 Drive。
 
-- 连接: 安卓全部请求从 `Net.base` 用 `newBuilder` 派生, 共用一个连接池与调度器; HTTP/2, 空闲连接留 5 分钟。`:link` 进程的长连接在另一个进程, 界面进程用不上它的连接, 所以连上服务端时 (`HomeFrame`) 与进网盘时后台先 `HEAD /health` 预热一次 (一分钟内最多一次), 网盘可用时顺手把快过期的通行证换好。
+- 连接: 安卓全部请求从 `Net.base` 用 `newBuilder` 派生, 共用一个连接池与调度器; HTTP/2, 空闲连接留 5 分钟。`:link` 进程的长连接在另一个进程, 界面进程用不上它的连接, 所以连上服务端时 (`BusShell`) 与进网盘时后台先 `HEAD /health` 预热一次 (一分钟内最多一次), 网盘可用时顺手把快过期的通行证换好。
 - 列表: 先显示本机缓存, 再带 ETag 刷新; 根目录的列表顺带用量 (`stats=1`), 首页一次请求。打开目录后预取子目录 (见 §4)。
 - 乐观更新: 新建文件夹, 改名, 移动, 删除先改列表再发请求, 弹窗立刻关; 请求在 App 级作用域里跑 (离开页面也做完), 失败回滚并提示 "xx失败: 原因", 成功后再刷新一次换成服务端的真数据。
 - 边缘缓存 (服务端): `list` 用 Worker Cache API (`caches.default`, 按数据中心) 缓存 5 分钟, 键为 网盘 (Drive 地址 + 令牌的哈希, 令牌决定网盘根) + 主人 id + 网盘版本号 + 路径 + 是否带用量。命中时不问 Drive 根目录也不进 Drive / D1, 每次请求 Cache API 最多 3 次 (读版本号, 读 / 写列表)。

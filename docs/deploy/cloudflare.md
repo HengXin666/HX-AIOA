@@ -41,10 +41,14 @@ Worker 的运行时密钥 (`AUTH_TOKEN` / `MIPUSH_APP_SECRET` 等) **不是**部
 
 ## 部署后会做什么
 
-1. `pnpm install --frozen-lockfile` 安装依赖
-2. `pnpm run typecheck` 类型检查
+以 `.github/workflows/deploy.yml` 为准, 主要步骤:
+
+1. 配了 `PRIVATE_PLUGINS_KEY` 时拉私有插件源; `pnpm install --frozen-lockfile` 安装依赖 (有私有源时再跑 `pnpm run test:private`)
+2. `pnpm run typecheck` 类型检查, `pnpm run check:kit` 组件库核对
 3. 校验 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 存在
-4. `wrangler deploy` 部署 Worker 并绑定自定义域名
+4. 复制探针脚本与 `hxaioa.mjs` 到 `server/public`, 生成更新说明, 构建 Web 端并复制进 `server/public`
+5. 确保 R2 桶 `hx-aioa-files` 与工作流 D1 `hx-aioa-workflow` (建不了时分别去掉绑定 / 退回 `temp-email-db`), 跑 `.github/scripts/env_doc_check.py`
+6. `wrangler deploy` 部署 Worker 并绑定自定义域名, 之后把仓库 secret / variable 同步成 Worker 密钥
 
 ## 注意
 

@@ -29,7 +29,7 @@
 
 底层是 HX-UI `ConfirmDialog` (Web 直接包一层, 安卓按它的行为与琉璃对话框卡实现)。画廊与截图用安卓 `KitConfirmPreview`。
 
-不许: `window.confirm()`, 直接引 `@hx/ui/ui/confirm-dialog`, 用 `Dialog` / `AlertDialog` 自拼带红色确认键的框, 改 `取消` 的文字。`pnpm run check:kit` 里的 `tools/check-confirm.ts` 守, 存量只减不增 (`ALLOW`, 注释 `迁移中 #535`)。
+不许: `window.confirm()`, 直接引 `@hx/ui/ui/confirm-dialog`, 用 `Dialog` / `AlertDialog` 自拼带红色确认键的框, 改 `取消` 的文字。`pnpm run check:kit` 里的 `tools/check-confirm.ts` 守, 存量白名单 `ALLOW` 已清空。
 
 ## 主流 IM 怎么做
 

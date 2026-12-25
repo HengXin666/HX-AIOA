@@ -180,7 +180,7 @@ Hub 看不到会话内容, 也拿不到能直连探针的凭据 (只有公钥经
 - 任一端答了, 其它端立即撤回 ("已在电脑上处理")。5 分钟没答再推一次, 之后只留红点; 免打扰时段只推高风险。
 - 设置 "电脑前看着时手机": 静默推送 (默认) / 不推 / 正常推送; 存在探针本地。
 
-审批在 Hub 里复用现有 Agent 任务模型: `as_req` = `task wait`, `as_answer` = `act`, `as_unreq` = #57 的撤回; 幂等, 二次确认, 离线排队, 推送都现成。
+审批在 Hub 里复用现有 Agent 任务模型: `as_req` = `task wait`, `as_answer` = `act`, `as_unreq` = #57 的撤回; 幂等, 二次确认, 离线排队, 推送都现成。现状: 帧名是 `ag_req` `ag_answer` `ag_unreq` (另有 `ag_answered`), 见 `protocol/src/v1/agent-gui.ts`。
 
 ## 6. 协议草案 (实现时改 `protocol/`)
 

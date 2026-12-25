@@ -33,7 +33,7 @@
 ## 界面 (#214)
 
 - [ ] 界面只用 SDK 的 `ui` / `recipes` 拼, 要新位置用 `mounts` 挂插槽, 没有客户端代码, 没有新增能力表 `native` 项。
-- [ ] 每个界面的单测调用了 `expectView` (挂插槽的带 `slot`), 没有用 `allowLint` 掩盖手搓写法。
+- [ ] 每个界面的单测调用了 `expectView` (挂插槽的带 `slot`), 没有用 `expectView` 的 `allow` 豁免掩盖手搓写法。
 - [ ] 图标只用 `UI_ICONS`; 次要数据用行的 `facts`, 次要信息用 `fold` 的 section, 导航用 `tabs`, 提示用 `banner`。
 
 ## 客户端

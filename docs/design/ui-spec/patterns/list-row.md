@@ -32,7 +32,7 @@
 
 ## 组件
 
-| | Web (`client/web/src/ui/kit/rows.tsx`) | 安卓 (`client/android/ui/.../kit/KitRow.kt`) |
+| | Web (`client/web/src/ui/kit/rows.tsx`) | 安卓 (HX-UI-KT 仓的 `KitRow.kt`, #1107) |
 | --- | --- | --- |
 | 行 | `KitRow` | `KitRow` |
 | 组 | `KitRowGroup` (空时给一句空态, `empty={false}` 不画) | `KitRowGroup` (琉璃板, 行间不画线) |
@@ -63,7 +63,7 @@
 
 ## 守卫
 
-`pnpm run check:kit` 末尾跑 `tools/check-list-row.ts`: Web 页面 (kit 目录外) import `@hx/ui/ui/item` 报错; 安卓 App 页面里没用 KitRow 的 `@Composable fun XxxRow(` 报错, `HomeRow(` 报错。还没迁的列在脚本的 `WEB_ALLOW` / `ANDROID_ALLOW` (注释 `迁移中 #535`), 只减不增。
+`pnpm run check:kit` 末尾跑 `tools/check-list-row.ts`: Web 页面 (kit 目录外) import `@hx/ui/ui/item` 报错; 安卓 App 页面里没用 KitRow 的 `@Composable fun XxxRow(` 报错, `HomeRow(` 报错。脚本的白名单 `WEB_ALLOW` / `ANDROID_ALLOW` 已清空, 不再收新条目。
 
 ## 迁移状态
 

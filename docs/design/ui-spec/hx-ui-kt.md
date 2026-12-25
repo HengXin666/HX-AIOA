@@ -74,7 +74,7 @@ Inter + Noto Sans SC (中文), 数字等宽 (`tnum`)。字号只走 `Text` 档�
 
 ## 7. 动效
 
-所有可交互件都有动效, 统一走 `Springs` 六档 (不写时长常数), 系统关动画 (`LocalReduceMotion`) 时一律落到终态:
+所有可交互件都有动效, 统一走 `HxMotion` 六档弹簧 (原 `Springs` 已并进 `HxMotion` 并删除; 不写时长常数), 系统关动画 (`LocalReduceMotion`) 时一律落到终态:
 
 | 场景 | 动效 | 弹簧 |
 | --- | --- | --- |

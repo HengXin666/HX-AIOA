@@ -31,7 +31,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 
 每一项: `id`, 用途, 什么时候用, 不要这样用, Web 导出名, 安卓 Composable 名, 对应的 plugin-view 节点。生成三份东西:
 
-- `docs/api/plugin-ui.md` (插件作者读) 与 skill `hx-aioa-plugin/references/ui.md` (Agent 读), `pnpm run gen:ui-docs`, CI 核对是否最新。
+- `docs/api/plugin-ui.md` (插件作者读) 与 skill `hx-aioa-plugin/steps/3-implement/impl/ui.md` (Agent 读), `pnpm run gen:ui-docs`, CI 核对是否最新。
 - `tools/check-kit.ts`: 核对两端 kit 都导出了目录里的每一项, 少一边 CI 报错 (两端对齐的硬约束)。
 - SDK `@hx-aioa/server/sdk` 的 `ui.*` 每个函数的 JSDoc 写 "何时用", IDE 与 Agent 补全时直接看到。
 
@@ -54,6 +54,8 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 | `BrandMark` | 品牌徽章 (HX 单色字标) | 只在外框 |
 | `Backdrop` | 特色背景: 单色点阵, 只用前景色低透明度, 边缘淡出, 无发光无渐变色 | 只在外框 |
 
+现状: 目录 `protocol/src/v1/ui-kit.ts` 的 `UI_KIT` 里件名带 `Kit` 前缀 (`KitPage` `KitBlock` `KitFold` `KitStats` `KitFacts` `KitRow` / `KitRowGroup` `KitTree` `KitNotice` `KitQuiet` `KitSteps` `KitActions` `KitForm` `KitBrandMark` `KitBackdrop` 等), 以目录为准。
+
 页面代码与插件渲染器都只从 `ui/kit` (Web) / `kit` (安卓) 引这些件; `overview/parts.tsx` 改成转出 kit, 旧名字留一个版本。
 
 ## 4. 插槽 (`protocol/src/v1/ui-slots.ts`)
@@ -67,6 +69,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 | `res.nav` | 资源下一项: Web 侧栏 资源 子项与资源页分栏, 安卓资源站的段 (#1359) | Page | 是 |
 | `space.page` | 插件自己空间 `widgets:<插件 id>` 的整页, 有它就不画面板网格 (#1359) | Page | 是 |
 | `space.action` | 插件自己空间页头一个按钮, 点了开弹窗 (#1359) | Dialog (页头按钮 + KitOverlay) | 是 |
+| `chat.message` | 消息下方 (附加位置, 旧端不画只少一块, #1311), `ctx.path` 写 `chat/<群>` | Block | 是 |
 
 清单:
 
@@ -81,7 +84,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 ```
 
 - 宿主原生页 (#1359): 挂载写 `host` 代替 `view` (二选一), 值是 `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES` 里登记在这个插槽的 id (资源子项, 云 Agent 整页, 三个统计弹窗); 路由段与只给主人由登记表定, 两端按 id 查本端组件表, 漏登记编译报错。插件停用, 入口就没有; `res.cf` 这类 `core` 条目只由宿主自己放。
-- 校验 (`plugin-v2.ts`): 挂 `view` 的 `mounts` 只给 `"server": true` 的插件, 只挂 `host` 的不要; `slot` 必须是登记过的; `view` 必须在本插件 `views` 里, `host` 必须是这个插槽的原生页; `id` 以插件 id 开头; 每个插槽每插件至多 N 个 (`SLOT_LIMIT`)。
+- 校验 (`plugin-v2.ts` 调 `ui-slots.ts` 的 `mountsError`): 挂 `view` 的 `mounts` 只给 `"server": true` 的插件, 只挂 `host` 的不要; `slot` 必须是登记过的; `view` 必须在本插件 `views` 里, `host` 必须是这个插槽的原生页; `id` 以插件 id 开头; 每个插槽每插件至多 N 个 (`SLOTS` 各项的 `limit`)。
 - 宿主: `GET /api/v1/plugin-contrib/mounts?client=&cb=` 给本账号生效且本端支持的挂载; 客户端 `<Slot name>` (Web) / `PluginSlot(name)` (安卓) 取挂载, 套外框, 里面放 `PluginView`。外框标题, 图标, 背景都由宿主画。
 - 按端兼容: 能力表加 `slots: { "app.page": N, ... }`, `mounts` 列进 `CLIENT_POINTS`; 只登记已发布的构建号, 没发布前市场 CI 按 "需要更新" 提示。
 - 插槽可以声明它接受的节点子集与尺寸 (如 `overview.card` 只收 `stats` `list` (至多 5 行) `banner` `empty`), 宿主下发前校验, 超出就报给作者而不是让各端猜。
@@ -99,8 +102,8 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 
 ## 6. 插件作者与 Agent 怎么知道
 
-1. skill `hx-aioa-plugin`: 硬规则加一条 "插件界面只用 plugin-view 与插槽, 先读 references/ui.md"; ui.md 由目录生成, 含每个节点的截图位 (Web `?pvmock` 画廊)。
-2. SDK JSDoc + `UI_CATALOG` 导出, 私有仓库 import 即可看到。
+1. skill `hx-aioa-plugin`: 硬规则加一条 "插件界面只用 plugin-view 与插槽, 先读 references/ui.md" (现状: `steps/3-implement/impl/ui.md`); ui.md 由目录生成, 含每个节点的截图位 (Web `?pvmock` 画廊)。
+2. SDK JSDoc + `UI_KIT` 导出, 私有仓库 import 即可看到。
 3. `templates/plugin-index/AGENTS.md` 与私有源 README 写同一条入口。
 4. 预览: `?pvmock&pvsrc=<地址>` 把插件给的 JSON 放进真实外框, 左边是主应用同款件对照; 插件测试里 `expectView` 失败时打印 lint 原因。
 5. 主仓规范: 两端 `AGENTS.md` 的白名单改成指向 kit 目录, 页面只用 kit + HX-UI, 新的插件专属界面一律走插槽, 不进主仓。
@@ -140,7 +143,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 - 页内导航: plugin-view 1.1 加 `tabs` 节点 (标签页, 每页一串节点), `app.page` 可带子路径 `ctx.path`, 不让作者用文字按钮拼导航。
 - Backdrop 只在 `app.page` 页头, Block 卡片不用。
 - SDK 加 `ui.recipes`: 列表页, 分组看板, 状态段三种整页模板, Agent 照着填数据即可。
-- 主仓自约束: `tools/check-ui.ts` 扫 Web 与安卓, 页面里新出现原生控件 (`<button>` `<input>` `<select>`, 写死颜色) 就报错; 存量记在 `design/ui-debt.json` 只减不增 (棘轮)。
+- 主仓自约束: `tools/check-kit.ts` (`pnpm run check:kit`) 扫 Web 与安卓, 页面里新出现原生控件 (`<button>` `<input>` `<select>`, 写死颜色) 就报错; 存量记在 `design/ui-debt.json` 只减不增 (棘轮)。
 - 运行时反馈: 宿主把最近的界面校验错误与 lint 告警记在内存 (不落库), 插件详情页给管理员看 "界面诊断" 一段。
 
 ## 11. 实现盲审修订 (2026-12-01)

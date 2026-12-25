@@ -78,7 +78,7 @@
 | `ixd-gate` | 功能阐述与切点, 切面棘轮 |
 | `cf-gate` | 碰计费面的 PR 有 CF 额度评审且结论通过 |
 | `notes-gate` | `## 更新说明` 格式 |
-| `issue-lint` | issue 冷读格式与配图 |
+| `issue-lint` | issue 冷读格式 |
 | `commit-lint`, `lines` | 提交标题, 单文件 500 行 |
 | `aop`, `kit`, `theme`, `env-doc`, `plugins` | 写死点棘轮, AIOA Kit 两端齐全, 主题令牌, 环境变量文档, 插件清单 |
 | `review-node` | 新开一个评审云 Agent 会话, 评审意见作为 PR 评论回来 |

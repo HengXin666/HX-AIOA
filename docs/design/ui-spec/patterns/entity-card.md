@@ -49,12 +49,12 @@
 已迁:
 
 - [x] Web 发送者资料卡 (消息头像 Popover) `ui/chat/SenderCard.tsx`
-- [x] Web 群信息页顶部 `ui/chat/info/InfoPage.tsx` (头像更换仍是 `GroupAvatar`)
+- [x] Web 群信息页顶部 `ui/chat/info/InfoPage.tsx` (头像更换是 `KitAvatarEdit`)
 - [x] Web 单聊右栏对方 `ui/Inspector.tsx`
 - [x] Web 个人信息页 `ui/me/Profile.tsx`
 - [x] Web 云 Agent 账号悬停卡 `ui/cloudagent/AccountMenu.tsx`
 - [x] 安卓 真人资料卡 / Agent 资料卡 `ui/ChatProfile.kt`
-- [x] 安卓 群信息顶部 `ui/groupinfo/GroupHead.kt` (头像更换仍是 `UploadingAvatar`)
+- [x] 安卓 群信息顶部 `ui/groupinfo/GroupHead.kt` (头像更换是 `KitAvatarEdit`)
 - [x] 安卓 Agent 详情页 `ui/people/AgentDetail.kt`
 - [x] 安卓 截图复刻 `AppPagesInner.kt` 群信息, 画廊 `ProfileDemo.kt` `GroupInfoDemo.kt`
 

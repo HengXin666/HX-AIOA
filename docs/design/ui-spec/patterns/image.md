@@ -43,7 +43,7 @@
 - Web: `client/web/src/ui/kit/image-picker.tsx`, 从 `kit/index.ts` 导出。
   - `<KitImagePicker>{app}</KitImagePicker>`: 持有隐藏的文件输入与裁剪对话框 (HX-UI `ImageCropper`)。固定比例 (头像, 壁纸) 的取景容器与框同比例, 框不能拉, 拖动与方向键挪的是图片, 下方缩放滑块与滚轮 / 双指同步, 保存的是框里看到的那块 (#860); 消息图片自由裁剪照旧拖边角。规则在 `image-pick-model.ts` 的 `cropBehavior`。
   - `useKitImagePicker(): { pick(o: KitPickOptions): Promise<KitPicked[]>; prepare(files: File[], o: KitPickOptions): Promise<KitPicked[]> }`, 取消时给 `[]`。
-- 安卓: kit 包 (`client/android/ui/.../kit/KitImagePicker.kt`, 裁剪页 `KitImageCrop.kt`, 规格表 `KitImageModel.kt`) 放裁剪界面与接口, 系统选图与 WebP / JPEG 编码在 App 的 `ui/ImagePickerHost.kt` (kit 是 commonMain, 碰不到 ActivityResult), 根上 `ImagePickerRoot` 挂一次。消息图片的 "裁剪" 没有拖边角, 用比例键换 原比例 / 1:1 / 4:3 / 3:4 / 16:9 再拖动缩放。
+- 安卓: kit 包 (HX-UI-KT 仓的 `KitImagePicker.kt`, 裁剪页 `KitImageCrop.kt`, 规格表 `KitImageModel.kt`, #1107) 放裁剪界面与接口, 系统选图与 WebP / JPEG 编码在 App 的 `ui/ImagePickerHost.kt` (kit 是 commonMain, 碰不到 ActivityResult), 根上 `ImagePickerRoot` 挂一次。消息图片的 "裁剪" 没有拖边角, 用比例键换 原比例 / 1:1 / 4:3 / 3:4 / 16:9 再拖动缩放。
   - `@Composable fun KitImagePicker(host: KitImageSource, content: @Composable () -> Unit)`: 提供 `LocalKitImagePicker`; App 根上传 `ImagePickerHost` 的实现, 画廊传假实现。
   - `@Composable fun rememberKitImagePicker(): suspend (KitPickOptions) -> List<KitPicked>`, 取消时给空表。
 - 共用的形:
@@ -52,8 +52,8 @@
 
 ### KitAvatarEdit
 
-- Web: `<KitAvatarEdit face={Face} size={n} label="群头像" src={大图 url?} onSave={(img: KitPicked) => Promise<void>} />`, 不给 `onSave` 就是只读。
-- 安卓: `KitAvatarEdit(face: Face, size: Dp, label: String, src: ImageBitmap? = null, onSave: (suspend (KitPicked) -> Unit)?, modifier, seed, progress: Float? = null)`; 安卓的图都是位图, 大图不给就用 `face.photo`; `progress` 给后台续传 (`AvatarUploads`) 的进度, 离开页面再回来也有进度圈。
+- Web: `<KitAvatarEdit face={Face} name="名字" label="群头像" size={KitAvatarSize?} src={大图 url?} onSave={(img: KitPicked) => Promise<void>} badge? />`, 不给 `onSave` 就是只读。
+- 安卓: `KitAvatarEdit(face: Face, size: Dp, label: String, src: ImageBitmap? = null, onSave: (suspend (KitPicked) -> Unit)?, modifier, seed, progress: Float? = null, badge: Boolean = false)`; 安卓的图都是位图, 大图不给就用 `face.photo`; `progress` 给后台续传 (`AvatarUploads`) 的进度, 离开页面再回来也有进度圈。
 - 件内管: 点 / 长按手势, 打开 `KitImageViewer`, 调 `KitImagePicker` (`crop = avatar`), 乐观预览与进度圈, 失败回滚与 toast。头像本身仍由 `KitAvatar` 画。
 
 ### KitImageViewer
@@ -71,11 +71,11 @@
 
 ### saveFace (App 层, 不是 Kit 件)
 
-每端一个函数, 管 "上传 + 改对象资料"; `KitAvatarEdit` 的 `onSave` 与行菜单的 "更换头像" 都调它:
+管 "上传 + 改对象资料"; Web 的 `KitAvatarEdit` 的 `onSave` 与行菜单的 "更换头像" 都调它:
 
 - Web `client/web/src/core/face-save.ts`: `saveFace(target: FaceTarget, img: KitPicked): Promise<void>`。
-- 安卓 `ui/FaceSave.kt`: `suspend fun saveFace(target: FaceTarget, img: KitPicked)`, 经现有 `AvatarUploads` 后台续传 (离开页面不中断, 失败可重试), 所有对象都走它。
-- `FaceTarget`: `account` | `workspace(id)` | `project(id)` | `domain(project, id)` | `group(channel)` | `sender(sid)`。
+- 安卓现状: 没有 `saveFace` / `FaceTarget`, 账号与群头像由页面直接调 `ui/chat/AvatarUploads.kt` 的 `AvatarUploads.start` 后台续传 (离开页面不中断, 失败可重试)。
+- `FaceTarget`: `account` | `workspace(id)` | `project(id)` | `domain(project, id)` | `group(channel)` | `sender(sid)` | `bot(channel, id)` (接入人给自己接入的 Agent 换头像, #711)。
 
 ## 4. 对象 x 操作
 
@@ -105,7 +105,7 @@
 
 逐行 file:line 的清点见 #535 的 "全量清点" 评论; 这里只列要迁的入口。
 
-| 对象 | 端 | 现在的位置 | 现在怎么换 | 裁剪 |
+| 对象 | 端 | 盘点时的位置 | 盘点时怎么换 | 裁剪 |
 | --- | --- | --- | --- | --- |
 | 账号 | Web | `ui/me/Account.tsx` | 只在设置 > 账号, 点头像选图, 原图上传 | 否 |
 | 账号 | 安卓 | `ui/settings/AccountPage.kt` → `ui/chat/AvatarCropper.kt` | 只在设置 > 账号, 点头像 | 是 |
@@ -126,7 +126,7 @@
 | 消息图片 | 安卓 | `ui/chat/GroupRoomPage.kt` (GetContent) | 原图发送 | 否 |
 | 壁纸 | 安卓 | `ui/settings/Wallpapers.kt` (PickVisualMedia) | 设置 > 外观 | 否 |
 | 云 Agent 账号 | 安卓 | `ui/cloudagent/CaAccountInfo.kt`, `CaAvatar.kt` | 只能选看板娘, 存本机 | - |
-| 看大图 | Web | `ui/cloudagent/ImageViewer.tsx` (消息, 云 Agent), `ui/drive/Preview.tsx` (裸 img) | 两套; 头像都不能点开 | - |
+| 看大图 | Web | 已迁完: `ui/cloudagent/ImageViewer.tsx` 已删, 消息, 云 Agent 与网盘 `ui/drive/Preview.tsx` 都进 `KitImageViewer` | 一种 | - |
 | 看大图 | 安卓 | 已迁完 (#1090): 文件卡, 云 Agent, 网盘图片都进 `KitImageViewer`, `CaImageViewer.kt` 与网盘 `ZoomImage` 已删 | 一种 | - |
 
 路径相对 `client/web/src` 与 `client/android/app/src/main/java/com/hengxin/aioa`。导航 / 空间图标可以是图标库的图标, 归选择器 (`picker.md`) 模式; 其中的 "上传图片" 照样走 `KitImagePicker` (`avatar`)。

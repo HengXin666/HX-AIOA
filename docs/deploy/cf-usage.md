@@ -1,6 +1,6 @@
 # CF 额度页
 
-App "我的 → 系统 → CF 额度" (仅主账号)。服务端 `GET /api/v1/cf/usage` 查 CF GraphQL 分析接口, 结果缓存 10 分钟: 内存一层, Cache API 一层 (isolate 回收后还在, 不占 DO 写入)。App 端把上次的结果存在本机, 打开立刻显示, 后台刷新后替换。
+App "我 → 管理 → CF 总览" (接口只给主账号)。服务端 `GET /api/v1/cf/usage` 查 CF GraphQL 分析接口, 结果缓存 10 分钟: 内存一层, Cache API 一层 (isolate 回收后还在, 不占 DO 写入)。App 端把上次的结果存在本机, 打开立刻显示, 后台刷新后替换。
 
 | 项 | 免费额度 / 天 | 数据来源 |
 |---|---|---|
@@ -12,7 +12,7 @@ App "我的 → 系统 → CF 额度" (仅主账号)。服务端 `GET /api/v1/cf
 | D1 行写入 (全账号) | 100,000 | `d1AnalyticsAdaptiveGroups.sum.rowsWritten`, 按 `databaseId` 拆, 库名来自 REST `/d1/database` |
 | D1 行读取 (全账号) | 5,000,000 | `d1AnalyticsAdaptiveGroups.sum.rowsRead`, 拆法同上 |
 
-D1 两项 (#762): HX-AIOA 自己不用 D1, 但 D1 与 DO SQLite 各有一份行额度, 都是整个账号共用, 别的 Worker (临时邮箱, 网盘等) 能把它用满。2026-12-18 (UTC) D1 行写入到 93,385 (93%), 其中 `temp-email-db` 85,127: 批量注册一天建了 7,489 个临时邮箱, 每个邮箱约 10 行写入 (表, 自增序号, 唯一索引, 4 个二级索引, 收信再 4 行, 推算)。D1 另查一次, 失败时只缺这两项, 原来五项照常。
+D1 两项 (#762): HX-AIOA 自己的 D1 只有邮件索引与插件数据 (`TEMP_MAIL_DB`) 和工作流库 (`WORKFLOW_DB`), 但 D1 与 DO SQLite 各有一份行额度, 都是整个账号共用, 别的 Worker (临时邮箱, 网盘等) 能把它用满。2026-12-18 (UTC) D1 行写入到 93,385 (93%), 其中 `temp-email-db` 85,127: 批量注册一天建了 7,489 个临时邮箱, 每个邮箱约 10 行写入 (表, 自增序号, 唯一索引, 4 个二级索引, 收信再 4 行, 推算)。D1 另查一次, 失败时只缺这两项, 原来五项照常。
 
 额度每天 UTC 0 点重置, 见 https://developers.cloudflare.com/durable-objects/platform/pricing/ 。
 

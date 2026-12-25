@@ -53,7 +53,7 @@ plugins/
 | `server` | `true` 表示带服务端代码 (L2a), 代码随部署发布, 必须登记在 `protocol/src/v1/plugin-l2a.ts` 的 `L2A_PLUGINS`; 白名单只能放行这次部署里有的; 开发模式不能用 |
 | `budget` | `{ "cron": "0 * * * *", "agentPoll": 0, "requestsPerDay": 0 }`; `agentPoll` 为 0 表示 Agent 用长连, 否则不小于 60 秒 |
 
-api 2 的 `agent.interval` 也不能小于 60 秒, 更快请用长连 (`hxaioa watch`)。市场 CI (`npm run check:plugins`) 按 "全部放进白名单" 做冲突检测, 并估算每天请求, 合计超过 5 万不让合并。
+api 2 的 `agent.interval` 也不能小于 60 秒, 更快请用长连 (`hxaioa watch`)。市场 CI (`pnpm run check:plugins`) 按 "全部放进白名单" 做冲突检测, 并估算每天请求, 合计超过 5 万不让合并。
 
 市场 CI 还检查 (`tools/plugin-index.ts`):
 
@@ -83,13 +83,13 @@ Agent 拉取的专属指令 = 通用接入部分 + "插件任务: <name>" 一节
 
 ## 内置插件 (L2a)
 
-`hengxin666.github` (GitHub 接入) 的代码随服务端部署发布 (要用 `GITHUB_TOKEN` 和服务端子请求), 清单也打进部署, 没有 Agent 和群。管理员放行后每个账号自己启用 (#200 起所有插件按账号独享), 启用了的账号才有 GitHub 接口, webhook 入库, 定时回填; 门控与数据见 `docs/api/github.md`。改它的清单要同时改 `index.json` 的版本, 并重新部署服务端。`hengxin666.hxoa` (hxoa 管理, #97, #104) 的代码同样随服务端部署, 管理令牌存服务端, 接口见 `docs/api/hxoa.md`; 它的清单, 介绍与提示词已搬到主人的私有源 `HengXin666/aioa-private-plugins` (#124; 私有是说不公开, 只在这次部署里有, 放行后同样按账号独享), 改清单去那边升版本, 并同步随部署副本 `server/src/hxoa/manifest.json`。 `hengxin666.cloud-agent` (云 Agent 网关) 同样代码随服务端部署, 上架清单在主人私有源, 随部署副本是 `server/src/cloud-agent/manifest.json` (#1357), 接口见 `docs/api/cloud-agent.md`。这两个不放 `plugins/`: 进了公开 `index.json` 官方源排第一, 私有源的同 id 条目会被当撞名跳过, 等于换了放行来源。
+`hengxin666.github` (GitHub 接入) 的代码随服务端部署发布 (要用 `GITHUB_TOKEN` 和服务端子请求), 清单也打进部署, 没有 Agent 和群。管理员放行后每个账号自己启用 (#200 起所有插件按账号独享), 启用了的账号才有 GitHub 接口, webhook 入库, 定时回填; 门控与数据见 `docs/api/github.md`。改它的清单要同时改 `index.json` 的版本, 并重新部署服务端。`hengxin666.hxoa` (hxoa 管理, #97, #104) 的代码同样随服务端部署, 管理令牌存服务端, 接口见 `docs/api/hxoa.md`; 它的清单, 介绍与提示词已搬到主人的私有源 `HengXin666/aioa-private-plugins` (#124; 私有是说不公开, 只在这次部署里有, 放行后同样按账号独享), 改清单去那边升版本, 并同步随部署副本 `server/src/hxoa/manifest.json`。 `hengxin666.cloud-agent` (云 Agent 网关) 同样代码随服务端部署, 上架清单在主人私有源, 随部署副本是 `server/src/cloud-agent/manifest.json` (#1357), 接口见 `docs/api/cloud-agent.md`。现状: 随部署发布服务端代码的插件以 `protocol/src/v1/plugin-l2a.ts` 的 `BUILTIN_L2A` 为准, 除上面三个还有 `hengxin666.todo`, `hengxin666.gh`, `hengxin666.kit`, `hengxin666.metro`, `hengxin666.bgm`, `hengxin666.mail` (清单都写 `"server": true`, 留在 `plugins/`)。hxoa 与 cloud-agent 这两个不放 `plugins/`: 进了公开 `index.json` 官方源排第一, 私有源的同 id 条目会被当撞名跳过, 等于换了放行来源。
 
 ## 新增插件
 
 1. 新建 `plugins/<id>/`, 写好上面三个文件。
 2. 在 `index.json` 里加一项。
-3. 推到 main 后, 市场最多 30 分钟内能看到 (服务端缓存; 管理员打开详情或在市场源页刷新会立即重拉); 管理员放行后各账号才能安装。改了清单后跑 `npm run build:index` 同步内嵌清单。
+3. 推到 main 后, 市场最多 30 分钟内能看到 (服务端缓存; 管理员打开详情或在市场源页刷新会立即重拉); 管理员放行后各账号才能安装。改了清单后跑 `pnpm run build:index` 同步内嵌清单。
 
 ## 第三方市场与索引仓库
 

@@ -22,7 +22,7 @@
 
 ## 4. 待验证的调参
 
-- `PING_INTERVAL_SEC` (安卓, 默认 60 秒): 越长越省电, 但运营商 NAT 可能更早断开。
+- `LINK_KEEPALIVE_MS` (安卓 `:link`, 默认 80 秒, 空闲才发文本 ping; `LINK_PING_INTERVAL_SEC = 0` 不开协议 ping): 越长越省电, 但运营商 NAT 与 CF 边缘 (约 100 秒, `EDGE_IDLE_MS`) 可能更早断开。
 - `FALLBACK_DELAY_MS` (服务端, 默认 1.5 秒): 长连接没回 ack 时多久走兜底推送。
 
 ## 5. 兜底通道

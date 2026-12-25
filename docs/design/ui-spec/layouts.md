@@ -2,7 +2,7 @@
 
 本文只管 "页面怎么排": 根容器, 顶栏, 页边距, 间距, 圆角, 行高, 底部区, 滚动, 安全区与层次。组件外观见 `android-components.md`, 视觉准则见 `visual-principles.md`, 导航与返回见 `README.md` 第 3, 4 节与 `docs/client/android/navigation.md`。
 
-下文路径: 页面相对 `client/android/app/src/main/java/com/hengxin/aioa/ui/`, 组件库相对 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/`。数值单位都是 dp (字号 sp)。盘点基于分支 `hxoa/oa_1-2f21a422` 的代码 (2026-12-02)。
+下文路径: 页面相对 `client/android/app/src/main/java/com/hengxin/aioa/ui/`, 组件库相对 `client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/`。数值单位都是 dp (字号 sp)。盘点基于分支 `hxoa/oa_1-2f21a422` 的代码 (2026-12-02)。 现状: #1107 起通用件 (令牌, `Card`, `ListGroup`, `Sheet`, `Squircle` 等) 已搬到 HX-UI-KT 仓 `hx-ui-kt/src/commonMain/kotlin/com/hengxin/hxui/`; 第 1 节盘点里的部分页面文件 (如 `HomeFrame.kt`, `ChatRoomBar.kt`, `hxoa/HxoaHost.kt`) 已删或改名, 以当前代码为准。
 
 ## 1. 现状盘点
 

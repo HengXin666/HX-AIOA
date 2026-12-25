@@ -50,9 +50,9 @@ notify_pref       (uid, target, mode TEXT 'mute'|'all'|'default', PRIMARY KEY (u
 
 ### P1 引用, 收藏, 转发 (已完成)
 
-- 消息体加 `reply`: `{ seq, src, excerpt }`。引用时把被引用消息的摘要快照一起存进新消息 (原消息被清理后引用仍可显示), 点击按 `seq` 跳转, 本地没有则按需拉取 `GET /api/v1/events/{seq}`。
+- 消息体加 `reply`: `{ seq, src, excerpt }`。引用时把被引用消息的摘要快照一起存进新消息 (原消息被清理后引用仍可显示), 点击按 `seq` 跳转, 本地没有则按需拉取 `GET /api/v1/events/seq/{seq}` (`PATH_EVENT_BY_SEQ`)。
 - 收藏: 每个账号一张 `fav` 表 `(seq PK, ts, saved, body 快照)`; `GET /api/v1/favorites?since=` 增量, `PUT/DELETE /api/v1/favorites/{seq}`; 本地镜像一张表, 乐观更新。
-- 转发: `POST /api/v1/messages/forward { seqs, to: channel | "memo" }`, 新消息带 `fwd: { src, ts }` 快照; 多选转发合并成一条。
+- 转发: `POST /api/v1/messages/forward { seqs, to: channel | "memo" }`, 新消息带 `fwd: { src, ts }` 快照; 多选转发合并成一条。现状: 没有这个接口, 逐条转发是 WS `send` 帧带 `fwd: <原 seq>` (服务端补 "转发自"), 合并转发带 `bundle: { from, seqs }` (#132), 见 `client/web/src/core/msg-actions.ts`。
 - WS `send` 帧支持 `reply` 与 `channel`, 让各群也能发言 (发到群里由该群的 agent / 来源处理, 先只落库)。
 
 ### P2 头像与群资料 (已完成)

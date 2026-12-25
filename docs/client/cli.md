@@ -111,7 +111,9 @@ mkdir -p ~/.local/bin && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa
 
 没有 `chmod` 的环境用 `node hxaioa.mjs <命令>`。
 
-请求超时 (0.7.4 起): 每次请求最多等 15 秒, 超时按连不上处理, 走同一套指数退避重试 (`ctx send` 沿用同一个 `cid`, 重发不会多发); 长轮询 (`ctx listen --poll` 及其 `wait`) 按服务端挂起时长再加 15 秒; WS 不受影响。环境变量 `HXAIOA_TIMEOUT_MS` 可改这 15 秒。
+请求超时 (0.7.4 起): 每次请求最多等 15 秒, 超时按连不上处理, 走同一套指数退避重试 (`ctx send` 沿用同一个 `cid`, 重发不会多发); 长轮询 (`ctx listen --poll` 及其 `wait`) 按服务端挂起时长再加 15 秒; WS 不受影响。环境变量 `HXAIOA_TIMEOUT_MS` 可改这 15 秒。另有两处单独的上限: `ctx agents` 带额度的列表单次 20 秒且不重试 (`HXAIOA_AGENTS_TIMEOUT_MS`), `ctx dispatch` 发活单次 150 秒 (`HXAIOA_SEND_TIMEOUT_MS`)。
+
+读副本 (#1409): `ctx listen` / `board` / `topics` / `bridges` / `read` 默认先读 VPS 上 hxoad 的副本 (直连谁第一次用到时问一次, 存在本档), 不通当次回落 CF; `--no-relay` 或 `HXAIOA_RELAY=0` 全走 CF。
 
 收到关闭帧即断开 (0.7.5 起): `ctx listen` 走 WS 时, 服务端发了关闭帧 (如吊销令牌的 4401) 却迟迟不关 TCP, 也会在约 0.2 秒内按关闭码处理: 4401 退出 1, 其它按退避重连; 底层连接一并拆掉, 进程能正常退出。
 

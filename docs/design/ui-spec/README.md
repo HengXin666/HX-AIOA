@@ -15,7 +15,7 @@
 
 1. 视觉跟 HX-UI 2 (`../HX-UI/next`, shadcn 令牌) 是同一套: 颜色, 字号, 圆角, 间距, 动效全部取令牌, 网页端与安卓端看起来是一个产品。
 2. 交互只有一种写法: 四种容器, 一套返回规则, 一套反馈与三态。
-3. 以后的页面和插件必须用组件库 (`client/android/ui`) 的容器与组件; 要不一样, 写插件替换 (见第 6 节), 不在页面里自己画。
+3. 以后的页面和插件必须用组件库 (通用件在 HX-UI-KT 仓, 业务件在 `client/android/ui`, #1107) 的容器与组件; 要不一样, 写插件替换 (见第 6 节), 不在页面里自己画。
 
 ## 2. 令牌
 
@@ -76,7 +76,7 @@
 
 ## 6. 组件与插件替换
 
-- 页面只用 `client/android/ui` 的组件: `AppScaffold` `SubPage` `Sheet` `KitConfirm` `KitNameDialog` `ListGroup` / `ListRow` (含 Nav / Switch / Info / Input / Action 五种) `Segmented` `Chip` `Badge` `LiveDot` `StateBody` `Snackbar` `Skeleton` `Card` `StatCard` `Chart` (现有 `SettingsKit` / `PageStates` 里的同类件迁进组件库, 缺的补上, 见 issue 清单)。新组件先进组件库和画廊, 再给页面用。
+- 页面只用 `client/android/ui` 的组件: `AppScaffold` `SubPage` `Sheet` `KitConfirm` `KitNameDialog` `ListGroup` / `KitRowGroup` + `KitRow` (见 `patterns/list-row.md`; 设置页便捷写法 Nav / Switch / Info / Input / Action 在 app 的 `settings/SettingsKit.kt`) `Segmented` `Chip` `Badge` `LiveDot` `StateBody` `Snackbar` `Skeleton` `Card` `StatCard` `Chart` (现有 `SettingsKit` / `PageStates` 里的同类件迁进组件库, 缺的补上, 见 issue 清单)。新组件先进组件库和画廊, 再给页面用。
 - 门禁 (加进 `LayoutLintTest`): `ui/` 下页面不直接用 material3 的 `AlertDialog` `ModalBottomSheet` `DropdownMenu` `Toast`; 不写 `RoundedCornerShape(数字.dp)` `fontSize = 数字.sp` `Color(0x...)`。存量按 issue 清单分批改, 每批跑画廊截图。
 - 插件: 主题插件 (`core.theme.base`) 只换令牌。要换整个组件 (比如聊天气泡, 列表行), 插件注册到组件扩展点, 组件库按 "插件 > 默认" 取实现; 替换件必须通过同一组画廊截图与无障碍检查, 不通过就回退默认。
 

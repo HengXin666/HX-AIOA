@@ -1,6 +1,6 @@
 ---
 name: hx-aioa-plugin
-description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十一个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
+description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十二个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
   version: "1.12"
@@ -69,8 +69,8 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 ## 硬规则
 
 - 插件界面只有一条路 (#214): 服务端代码用 SDK 的 `ui` / `recipes` 拼组件树 (`contributes.views`), 要新位置或新页面就挂插槽 (`contributes.mounts`); 不写客户端代码, 不手搓控件, 不拿 text 或 note 拼字符串冒充提示, 字段, 导航。每个界面的单测调用 `expectView`, 告警当错误。
-- 处处可切面 (#578, 设计 `docs/design/aop.md`): 插件要改核心或别的插件的行为, 走具名切点上的切面, 不要求主仓为某个插件加分支; 现有 11 个扩展点是切点的前身。切点运行时 `aop.run` 已落地 (#1168, `server/src/aop/run.ts`): 官方与私有源的服务端插件在 `defineServerPlugin` 的 `aspects` 按协议 `AOP_POINTS` 里的切点挂切面, 在 `aspectMeta` 声明 `mode` / `writes` / `before` / `after` / `reach` (不写按 `around` 且可改全部非 `ctx` 字段, 出错照旧往外抛); 链按切点的主体账号与 `reach` 组; 第三方源的声明式切面与 `call` 在 P5; 缺的切点去主仓提 issue, 在功能阐述 `### 切点` 段登记要切的点。审插件与审内核改动都查 "这个行为能不能被切"; 同一切点上多个插件各自有条件短路 (`around`: `是我的 ? 自己处理 : next()`) 可以叠, 只有无条件替换 (`replace`) 互斥, 认 "是不是我的" 用宿主给的 `jp.self.id` 与 Agent 的 `plugin` 归属, 不写插件 id 字面量; 改结果按清单 `writes` 追加或去掉自己的那几项 (`channels` 追加自己的通道), 不整组覆盖, 入参同时归属别的插件时不短路 (设计第 3.3, 3.4 节)。
-- 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `L2A_PLUGINS` 与 `server/src/plugins/registry.ts` 各一行。私有源的服务端插件不改这两处, 由 `pnpm run gen:private` 生成登记表, 契约见 `docs/design/private-plugins.md`。
+- 处处可切面 (#578, 设计 `docs/design/aop.md`): 插件要改核心或别的插件的行为, 走具名切点上的切面, 不要求主仓为某个插件加分支; 现有 12 个扩展点是切点的前身。切点运行时 `aop.run` 已落地 (#1168, `server/src/aop/run.ts`): 官方与私有源的服务端插件在 `defineServerPlugin` 的 `aspects` 按协议 `AOP_POINTS` 里的切点挂切面, 在 `aspectMeta` 声明 `mode` / `writes` / `before` / `after` / `reach` (不写按 `around` 且可改全部非 `ctx` 字段, 出错照旧往外抛); 链按切点的主体账号与 `reach` 组; 第三方源的声明式切面与 `call` 在 P5; 缺的切点去主仓提 issue, 在功能阐述 `### 切点` 段登记要切的点。审插件与审内核改动都查 "这个行为能不能被切"; 同一切点上多个插件各自有条件短路 (`around`: `是我的 ? 自己处理 : next()`) 可以叠, 只有无条件替换 (`replace`) 互斥, 认 "是不是我的" 用宿主给的 `jp.self.id` 与 Agent 的 `plugin` 归属, 不写插件 id 字面量; 改结果按清单 `writes` 追加或去掉自己的那几项 (`channels` 追加自己的通道), 不整组覆盖, 入参同时归属别的插件时不短路 (设计第 3.3, 3.4 节)。
+- 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `BUILTIN_L2A` (并进 `L2A_PLUGINS`) 与 `server/src/plugins/registry.ts` 各一行。私有源的服务端插件不改这两处, 由 `pnpm run gen:private` 生成登记表, 契约见 `docs/design/private-plugins.md`。
 - 随部署清单 (`defineServerPlugin` 的 `manifest`) 一律 import 清单文件, 不手写残缺对象: 官方插件 import `plugins/<id>/plugin.json`; 代码在主仓, 上架清单在私有源的 (`hengxin666.hxoa`, `hengxin666.cloud-agent`) import 同版本副本 `server/src/<插件>/manifest.json`, 不放 `plugins/` (进公开 `index.json` 会遮住私有源同 id 条目), 也不进 `builtins.ts` 的 `BUNDLED` (会不经管理员换白名单快照); `server/test/shipped-manifest.test.ts` 核对清单 views / actions / mounts 与代码一致 (#1357); 两份清单一起改, 私有源 CI 用 gh 读主仓 main 的副本与上架清单逐字段比 (只忽略 `budget.viewPoll`), 漏改一边就红 (#1363, `docs/design/private-plugins.md`)。
 - 清单在运行时强制: 代码里实现的服务, 事件, pipeline, 通道都必须在清单声明, 出网只放行 `net:` 声明的主机。
 - 启用缺依赖, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关。
@@ -82,7 +82,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 ## 参考
 
 - `references/manifest.md`: 写或审 `plugin.json` 时读, 含全部字段, 校验规则, 权限与高危确认。
-- `references/ext-points.md`: 要给某个扩展点贡献时读, 含九个扩展点的基数, 谁执行, 必填字段, 各端支持。
+- `references/ext-points.md`: 要给某个扩展点贡献时读, 含十二个扩展点的基数, 谁执行, 必填字段, 各端支持。
 - `references/server-sdk.md`: 写服务端插件时读, 含 `defineServerPlugin` 每个字段, `PluginContext`, 完整示例与新增步骤。
 - `references/runtime.md`: 涉及服务依赖, 事件总线, 门控与启停生命周期时读。
 - `references/budget.md`: 估请求, 写库, CPU 开销, 或填 `budget` 字段时读。

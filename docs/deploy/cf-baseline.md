@@ -83,7 +83,7 @@
 | `bridgeDoing` (主键) | 1 | 1 | 每次上游动态 | 估 |
 | 工作态 `bridgeRoom` | 本群开着的 + 近 33 分钟落定的 | 0 | 每次转发, 回调, 31 秒存活检查 | 计划 do-rows-1043 |
 | 执行记录 `bridgeAt` (索引 `(room, seq)`, #1080 片换掉 `(room, at)`) | 改前 Rr; 改后 1 | 0 (索引换了一个, 写入不变) | 点开回合卡的执行记录 | 计划 cf-rows-1080 |
-| `bridgeBefore` / `bridgeLatest` / `bridgeOf` | ≤Bg / 1 / 1 | 0 | 补充判定 / 监控 / 每次转发 | 估 |
+| `bridgeBefore` / `bridgeLatestMany` (原 `bridgeLatest`, 一次取多把令牌的最近回合) / `bridgeOf` | ≤Bg / 1 / 1 | 0 | 补充判定 / 监控 / 每次转发 | 估 |
 
 ### 云 Agent 发送 (桥接走网关时每次一行)
 
@@ -240,7 +240,9 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 
 ## 邮件 facets 增量计数 (#1353, 片 F)
 
-代码: `server/src/mail/store.ts`。改前 `GET /api/v1/mail/facets` 每次三条 `GROUP BY` (vendor / account / cat), 每条扫 `mail` 全表并逐行按主键查 `ev` 是否已删; 60 秒内存缓存随休眠与新信失效, 实际几乎每次重算。改后计数表 `mail_facet (col, k, n, m, f)` 一组一行, 8 个触发器 (`mail` 增删改 4 个, `ev` 上 `grp = 'mail'` 的增删与 `gone`/`grp` 变化 4 个) 同一语句维护; 读只读计数行, 不缓存; 版本标记 `mail_conf.facet_v`, 首次唤醒回填一次。
+现状 (#1408): 邮件索引与计数已搬进 D1 `TEMP_MAIL_DB` (`server/src/mail/d1.ts`, 表 `aioa_mail` `aioa_mail_facet` `aioa_mail_conf` `aioa_mail_fwd`), Hub 里的 `mail` `mail_facet` 与触发器由 `server/src/mail/migrate.ts` 搬完删掉, 本段是搬前 Hub 口径的记录。
+
+代码 (当时): `server/src/mail/store.ts`。改前 `GET /api/v1/mail/facets` 每次三条 `GROUP BY` (vendor / account / cat), 每条扫 `mail` 全表并逐行按主键查 `ev` 是否已删; 60 秒内存缓存随休眠与新信失效, 实际几乎每次重算。改后计数表 `mail_facet (col, k, n, m, f)` 一组一行, 8 个触发器 (`mail` 增删改 4 个, `ev` 上 `grp = 'mail'` 的增删与 `gone`/`grp` 变化 4 个) 同一语句维护; 读只读计数行, 不缓存; 版本标记 `mail_conf.facet_v`, 首次唤醒回填一次。
 
 | 点位 | 读 / 次 | 写 / 次 | 频次 | 依据 |
 |---|---|---|---|---|
@@ -267,6 +269,8 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 | 3 | workflow 工作流 | 工作流 / 独立评审节点插件 (#769) | 服务端 `server/src/workflow/` (表 `flow` `flow_run` `wf_run`; `FLOW_ROUTES` 与公开钩子 `PATH_WORKFLOW_REVIEW` 写死在 `api.ts`; `core.workflow` `core.flows` 写死在 `core.ts`); Web `client/web/src/ui/workflow/`, 安卓用 Kit 的 `KitFlowGraph` | L2a: `actions` (派工作流), `views` + `mounts` (`app.page`), webhook 收评审回调 | 已搬: 插件自己的 D1 `hx-aioa-workflow` (#1440, 第 37 段) | 数据已出 Hub; 路由与注册点仍写死, 等 #1423 Q8e / Q8f |
 | 4 | drive 网盘 | 网盘插件 (服务绑定 `DRIVE` 背后的 `hx-cf-drive` Worker) | 服务端 `server/src/drive/` (`DRIVE_ROUTES` 写死在 `api.ts`), 文件索引借用内核表 `file` (`server/src/files/store.ts`); Web 侧栏 `client/web/src/ui/shell/nav.tsx` 的 `#drive` 写死, `client/web/src/ui/drive/`, 安卓 `ui/drive/` | `views` + `mounts` 挂 `res.detail` / `app.page`, 侧栏项改走注册点 (片 C) | 已在 `hx-cf-drive` 自己的后端; Hub 只剩 `file` 表里的网盘行 | 数据大头已在插件后端, CF 读写最少; 剩下主要是 UI 写死, 归片 C 一起改 |
 | 5 | cloud-agent 回合派生态 | 云 Agent 插件 (`hengxin666.cloud-agent`) | 发送登记 `p_hengxin666_cloud_agent_sent` (投递表 `_delivery` 已删) | 切点 `cloud-agent.runs.store` (core: Hub 表; hxoa 切面: hxoad pstore) | 已搬 (#1439): 在线 hxoad 的 `pstore/cloud-agent.runs`, 没有 hxoad 的账号留 Hub 表 | 见第 39 节 |
+
+现状: mail 已是服务端插件 `mailPlugin` (`server/src/mail/plugin.ts`, 路由 `MAIL_ROUTES` `MAIL_RULE_ROUTES` 由插件 `routes` 挂, 索引存 D1 `TEMP_MAIL_DB` 的 `aioa_mail*`, 见第 36 节); workflow 的表已搬到 D1 `WORKFLOW_DB` 的 `aioa_flow` `aioa_flow_run` `aioa_wf_run` (见第 37 节), `FLOW_ROUTES` 仍在 `server/src/api.ts`。上表 "现在硬编码在哪" 一列是登记当时的样子。
 
 排序口径: 先按搬走后能省的 Hub 行读写 (尖峰优先), 再按耦合 (和消息, 推送, 验证码绑得越深越往后单独立项)。mail 排第一但只先做本 issue 的计数止血, 整体搬迁另开 issue。
 
@@ -466,7 +470,7 @@ DO 回收: 去重内存丢了, 同一投递再来靠状态幂等 (只响一次, 
 
 ## 32 ev 尾巴快照放边缘缓存 (#1389)
 
-做法: `EventStore` 的内存尾巴 (最近 n 条) 每次从库整段读后, 连同 `head` (最大 seq) 与容量存进 Cache API (`server/src/tail-edge.ts`, 按 Hub 实例分键, 不占 DO 行写)。冷唤醒的入库 (`pipeline.ingest` 的同类合并, `RECENT_SCAN` 300), 总览 (ws `overview`, `GET overview` / `groups`, `OVERVIEW_SCAN` 1000) 与 resync 先 `warm(n)`: 取快照, 读 `MAX(seq)` 1 行, 再读 `seq > head` 的新行 (最多容量条, 取最新的), 按 id 合并。原地改 (`rewrite` 表情反应, `rewriteGoing` 回合卡) 写回快照, 内存没有尾巴时删快照; `clearGroup` / `pruneTombstones` 删快照; 快照缺失, 版本 (`TAIL_V`) 不对, 容量不够或库里 head 比快照小就照旧整段读, 读完再写快照。不选 `ev(ts)` 索引: 精确按时间窗读, 但每条消息多写 1 行 (覆盖多 2 行), 约 +1,000 到 +1,400 行写/天, 抵掉第 27 节。
+做法: `EventStore` 的内存尾巴 (最近 n 条) 每次从库整段读后, 连同 `head` (最大 seq) 与容量存进 Cache API (`server/src/store.ts` 的 `tailEdge`, 按 Hub 实例分键, 不占 DO 行写)。冷唤醒的入库 (`pipeline.ingest` 的同类合并, `RECENT_SCAN` 300), 总览 (ws `overview`, `GET overview` / `groups`, `OVERVIEW_SCAN` 1000) 与 resync 先 `warm(n)`: 取快照, 读 `MAX(seq)` 1 行, 再读 `seq > head` 的新行 (最多容量条, 取最新的), 按 id 合并。原地改 (`rewrite` 表情反应, `rewriteGoing` 回合卡) 写回快照, 内存没有尾巴时删快照; `clearGroup` / `pruneTombstones` 删快照; 快照缺失, 版本 (`TAIL_V`) 不对, 容量不够或库里 head 比快照小就照旧整段读, 读完再写快照。不选 `ev(ts)` 索引: 精确按时间窗读, 但每条消息多写 1 行 (覆盖多 2 行), 约 +1,000 到 +1,400 行写/天, 抵掉第 27 节。
 
 | 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
 |---|---|---|---|---|

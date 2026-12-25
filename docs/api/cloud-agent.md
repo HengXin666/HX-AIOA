@@ -10,8 +10,8 @@
 
 | 方法 路径 | 说明 |
 | --- | --- |
-| `GET /api/v1/cloud-agent/gateways` | `{gateways: Gateway[]}`; 默认只读本地, 不打远端; `?health=1` 时每条并行探一次 `/health`, 连上的带 `health`, 连不上的带 `error` |
-| `POST /api/v1/cloud-agent/gateways` | `{name, base, token}` 新接入; 先验证 `/health` 与 `/workspace` (令牌有效); 最多 20 条 |
+| `GET /api/v1/cloud-agent/gateways` | `{gateways: Gateway[]}`; 不带参数时不探健康, 但会给还没注册回调 (或 #1055 前注册, 没问过运行事件) 的接入补注册一次后台提醒 (`ensureNotify`, 失败的隔一段再试); `?health=1` 时每条并行探一次 `/health`, 连上的带 `health`, 连不上的带 `error` |
+| `POST /api/v1/cloud-agent/gateways` | `{name, base, token}` 新接入; 先验证 `/health` 与 `/workspace` (令牌有效); 最多 20 条; 回新接入并带 `notify` (随即补注册后台提醒) |
 | `PATCH /api/v1/cloud-agent/gateways/{id}` | `{name}` 改名 |
 | `DELETE /api/v1/cloud-agent/gateways/{id}` | 删接入 |
 | `GET /api/v1/cloud-agent/gateways/{id}/health` | `{ok, version?}` |
@@ -29,6 +29,20 @@
 | `GET /api/v1/cloud-agent/gateways/{id}/agents` | `{agents}` |
 | `GET /api/v1/cloud-agent/gateways/{id}/agents/{agentId}` | 单个 Agent, 不存在 404 |
 | `PATCH /api/v1/cloud-agent/gateways/{id}/agents/{agentId}` | `{name?, groupId?, pinned?}` 改名 / 移动分组 / 置顶, 返回改后的 Agent |
+
+## 账号
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/gateways/{id}/accounts` | `CloudAccountList {groups, accounts}`: 云端 `/accounts` 并上工作区 |
+| `PATCH /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}` | `{name?, groupId?, pinned?}` 改账号名 / 分组 / 置顶, 写回云端 metadata (带基线 rev, 落后重读重放一次, #975), 返回改后的 `CloudAccount` |
+| `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/quota` | 这个账号的额度 `CloudAccountQuota`; 顺带判额度预警与同组切换 (#894) |
+| `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy` | `{proxy: {mode, host?, port?}}` 当前出口 |
+| `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy/rotate` | 随机换一个可用 IP → `{proxy, probed, removed}` |
+| `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects` | `{title?}` 新开会话 → `{id, kind, title}`; 上游 403 时同样自动换 IP 重试 |
+| `DELETE /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}` | 删会话 → `{deleted: true}` |
+| `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/watch` | `{projectId?}` 转云端 `/watch` → `{watching, projectId?}` |
+| `GET /api/v1/cloud-agent/gateways/{id}/runs` | `{runs}` 发出去的消息与完成情况 (由云端回调更新, 并上同窗口的桥接转发 `ctx_bridge` 行, #1360), 页面拿它显示 "进行中" |
 
 Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pinned?, lastActivityAt?}`。改动先取一次工作区快照, 在本地叠上改动并校验 (分组存在, 不新造成空引用, 被改的 Agent 有可匹配的账号, 否则 404 / 409), 再整份提交给远端的 metadata 接口一次; 原有的 `collapsed` 与 `pinned` 原样带上, 不回读。`pinned` 必须是布尔值, 批量与单个改动用同一套长度上限。
 
@@ -106,7 +120,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 
 ## 后台提醒 (Webhook)
 
-离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端), 默认关。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed", "run.started", "run.failed"]}` (旧网关回 400 `invalid_events` 时退回只订 `message.completed`, 已有回调补订 `PATCH {events}`, #1055), 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
+离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端)。现状 (#187 常开): 列表与新接入时服务端给没开的接入自动打开 (`ensureNotify`), 手动关掉后过 10 分钟 (`HOOK_RETRY_MS`) 下一次列表会再打开。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed", "run.started", "run.failed"]}` (旧网关回 400 `invalid_events` 时退回只订 `message.completed`, 已有回调补订 `PATCH {events}`, #1055), 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
 
 | 方法 路径 | 说明 |
 | --- | --- |
