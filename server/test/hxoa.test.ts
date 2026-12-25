@@ -173,7 +173,7 @@ test("服务: 接入先验证, 管理令牌加密落库; 状态去掉连接令�
     assert.equal((await s.list())[0]?.name, "新名");
     assert.throws(() => s.rename("nope", "x"), (e: unknown) => e instanceof ApiFail && e.status === 404);
     assert.equal(s.remove(c.id), true);
-    assert.equal(s.purge(), 0);
+    assert.equal(await s.purge(), 0);
   });
 });
 
@@ -224,8 +224,8 @@ test("按账号独享 (#200): 旧接入归主人; 子号各配各的, 看不到�
     await assert.rejects(b.state(c.id), (e: unknown) => e instanceof ApiFail && e.status === 404);
     assert.throws(() => b.rename(c.id, "x"), (e: unknown) => e instanceof ApiFail && e.status === 404);
     assert.equal(b.remove(c.id), false);
-    assert.equal(b.purge(), 0);
-    assert.equal(a.purge(), 1, "清除只清自己的");
+    assert.equal(await b.purge(), 0);
+    assert.equal(await a.purge(), 1, "清除只清自己的");
     assert.equal((await hxoa(sql).list()).length, 1);
   });
 });
