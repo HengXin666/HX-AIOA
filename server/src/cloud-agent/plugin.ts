@@ -7,7 +7,7 @@ import { TIMER_BRIDGE, bridgeSeed, fireBridge, type BridgeOrigin, type BridgeWat
 import { forbiddenRetry } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
 import { rotateCore } from "./rotate";
-import { CloudAgentService, KEEP_MS, sentAtIndex } from "./service";
+import { CloudAgentService, KEEP_MS } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
 import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, followAccount, type RunRow } from "./watch";
@@ -82,8 +82,8 @@ export class CloudAgentHub {
   private following(now: number): Map<string, RunRow[]> {
     this.of(this.owner);
     const out = new Map<string, RunRow[]>();
-    // 先取开着提醒的接入, 再按 (接入, 时间) 索引只读近 31 分钟发的 (#1043): 每次唤醒 (boot 的 resume) 与每分钟的跟进都跑, 不能整表扫一周的发送
-    const rows = this.sql.exec<{ gateway: string; message_id: string; u: string }>(`SELECT s.gateway, s.message_id, g.u FROM ${this.t.gateway} g JOIN ${this.t.sent} s INDEXED BY ${sentAtIndex(this.t.sent)} ON s.gateway = g.id AND s.at >= ? WHERE g.notify = 1`, now - FOLLOW_MAX_MS - 60_000).toArray();
+    // 先按时间索引取近 31 分钟发的, 再按主键找接入看开没开提醒 (#1416): 每次唤醒 (boot 的 resume) 与每分钟的跟进都跑, 空闲时一行不读, 不再逐个接入探索引
+    const rows = this.sql.exec<{ gateway: string; message_id: string; u: string }>(`SELECT s.gateway, s.message_id, g.u FROM ${this.t.sent} s INDEXED BY ${this.t.sent}_at JOIN ${this.t.gateway} g ON g.id = s.gateway WHERE s.at >= ? AND g.notify = 1`, now - FOLLOW_MAX_MS - 60_000).toArray();
     const ctx = this.ctx?.core().ctx;
     for (const x of rows) {
       // 桥接回合的发送不跟 (#1350): 群里已有回合卡, 由桥接盯梢接着取

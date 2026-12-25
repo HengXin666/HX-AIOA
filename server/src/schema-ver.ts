@@ -44,6 +44,8 @@ function cursorOf(rows: Record<string, unknown>[]): SqlStorageCursor<Record<stri
 
 export class SchemaVer {
   private snap: Snap | null = null;
+  // 新查到的结果攒到这一轮同步代码跑完再写一次 (#1416): 换部署后首唤醒原来一条缓存一次写; 作废仍当场写, 不会让旧结果留到下次唤醒
+  private pending = false;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -64,13 +66,24 @@ export class SchemaVer {
       for (const [q, h] of Object.entries(snap)) if (h.d) delete snap[q];
       snap[EPOCH] = { t: "", rows: [{ v: this.epoch }] };
       this.snap = snap;
-      this.save();
+      this.fill();
     }
     this.snap = snap;
     return snap;
   }
 
+  private fill(): void {
+    if (this.pending) return;
+    this.pending = true;
+    queueMicrotask(() => {
+      if (!this.pending) return;
+      this.pending = false;
+      if (this.snap) this.save();
+    });
+  }
+
   private save(): void {
+    this.pending = false;
     this.sql.exec("INSERT INTO schema_ver (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", KEY, JSON.stringify(this.snap ?? {}));
   }
 
@@ -90,11 +103,13 @@ export class SchemaVer {
   /** 全部作废 (deleteAll 之后)。 */
   reset(): void {
     this.snap = {};
+    this.pending = false;
   }
 
   /** 事务回滚后内存里的记录可能比库新: 丢掉, 下次从库里那行重新读。 */
   reload(): void {
     this.snap = null;
+    this.pending = false;
   }
 
   /** 稳定结果: 查过且表 t 之后没被本 DO 增删改过就不再读库。 */
@@ -105,7 +120,7 @@ export class SchemaVer {
     if (hit?.d) return hit.rows.map((r) => ({ ...r }));
     const rows = raw.call(this.sql, query, ...(binds as SqlStorageValue[])).toArray() as Record<string, unknown>[];
     snap[key] = { t, rows, d: 1 };
-    this.save();
+    this.fill();
     return rows.map((r) => ({ ...r }));
   }
 
@@ -120,7 +135,7 @@ export class SchemaVer {
         if (hit) return cursorOf(hit.rows);
         const rows = raw.call(this.sql, query, ...(binds as SqlStorageValue[])).toArray() as Record<string, unknown>[];
         snap[key] = { t, rows };
-        this.save();
+        this.fill();
         return cursorOf(rows);
       }
     }

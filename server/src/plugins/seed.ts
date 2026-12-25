@@ -55,7 +55,7 @@ function safeList(members?: () => string[]): string[] {
 export function pluginParts(sql: SqlStorage, ownerId: () => string, members?: () => string[]): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
-  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => seedBuiltins(allow, ownerId(), Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) }) || refreshBuiltins(allow, rows));
+  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => seedBuiltins(allow, ownerId, Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) }) || refreshBuiltins(allow, rows));
   return { plugins, kernel, pdata: new PDataStore(sql, pdataAts()), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
 }
 

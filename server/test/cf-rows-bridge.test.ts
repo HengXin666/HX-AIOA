@@ -37,7 +37,7 @@ function seeded() {
 
 const scans = (plans: string[][]) => plans.flat().filter((d) => /^SCAN (s|t_sent)\b/.test(d));
 
-test("在跟的发送按 (接入, 时间) 索引取, 不整表扫一周的发送; 结果同改动前", () => {
+test("在跟的发送按时间索引取 (#1416), 不整表扫一周的发送, 也不逐个接入探; 结果同改动前", () => {
   const { raw, hub, plans } = seeded();
   const following = (hub as unknown as { following(now: number): Map<string, { message_id: string }[]> }).following(NOW);
   assert.deepEqual([...(following.get("u1") ?? [])].map((r) => r.message_id).sort(), ["new1", "new2"]);
@@ -46,7 +46,7 @@ test("在跟的发送按 (接入, 时间) 索引取, 不整表扫一周的发送
   assert.deepEqual(old, ["new1", "new2"]);
   assert.ok(plans.length > 0);
   assert.deepEqual(scans(plans), [], JSON.stringify(plans));
-  assert.ok(plans.flat().some((d) => /USING INDEX t_sent_gat \(gateway=\? AND at>\?\)/.test(d)), JSON.stringify(plans));
+  assert.ok(plans.flat().some((d) => /USING INDEX t_sent_at \(at>\?\)/.test(d)), JSON.stringify(plans));
 });
 
 test("最近 24 小时的发送列表按索引取, 新的在前", () => {

@@ -11,7 +11,7 @@ const SEEDED = "seeded";
 type Enable = { uid: string; id: string };
 type Choice = { uid: string; point: string; plugin: string };
 
-/** 白名单, 账号启用, 单选扩展点的账号选择: 三张小表, 只在 Hub 唤醒时整表读一次。 */
+/** 白名单, 账号启用, 单选扩展点的账号选择: 三张小表, 只由本类经 Hub 的 SQL 写; 整表读走稳定结果 (#1416), 唤醒不再读库, 写了才重读。 */
 export class AllowStore {
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS plugin_allow (id TEXT PRIMARY KEY, body TEXT NOT NULL)");
@@ -45,15 +45,15 @@ export class AllowStore {
   }
 
   allows(): AllowRow[] {
-    return this.sql.exec<Body>("SELECT body FROM plugin_allow").toArray().map((r) => JSON.parse(r.body) as AllowRow);
+    return stable<Body>(this.sql, "plugin_allow", "SELECT body FROM plugin_allow").map((r) => JSON.parse(r.body) as AllowRow);
   }
 
   enables(): Enable[] {
-    return this.sql.exec<Enable>("SELECT uid, id FROM plugin_enable").toArray();
+    return stable<Enable>(this.sql, "plugin_enable", "SELECT uid, id FROM plugin_enable");
   }
 
   choices(): Choice[] {
-    return this.sql.exec<Choice>("SELECT uid, point, plugin FROM plugin_choice").toArray();
+    return stable<Choice>(this.sql, "plugin_choice", "SELECT uid, point, plugin FROM plugin_choice");
   }
 
   putAllow(row: AllowRow): void {
