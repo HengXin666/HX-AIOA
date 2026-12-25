@@ -2,7 +2,7 @@ import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, ty
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
-import { workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
+import { adapterFor, workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
@@ -89,6 +89,18 @@ async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, toke
 }
 const bindKey = (b: Pick<WsBind, "conn" | "ws">) => `${b.conn}\n${b.ws}`;
 
+/** 干活的接入 (#20336): 有派活权限, 或主人手动派活的会话 (适配器 manualSession)。 */
+export const worksIn = async (core: Core, g: CtxGrant): Promise<boolean> => g.perms.includes("dispatch") || (await adapterFor(core, g.product)).manualSession(g.target);
+
+/** 接入时建成连接令牌的那几项记成颁发人本人的直授 (#20336), 已有的直授保留, 同键或同接入同工作区不重复。 */
+export function directAtIssue(hub: HxoaHub, grant: CtxGrant, binds: readonly WsBind[]): void {
+  const keep = hub.grantWs.rows(grant.id).map(({ key, conn, ws, name, host, path }) => ({ key, conn, ws, name, host, path }));
+  const add = binds
+    .filter((b) => !keep.some((r) => (!!b.key && r.key === b.key) || (r.conn === b.conn && r.ws === b.ws)))
+    .map((b) => ({ key: b.key || `${b.conn}/${b.ws}`, conn: b.conn, ws: b.ws, name: bindName(b), host: b.host ?? "", path: b.path ?? "" }));
+  if (add.length) hub.grantWs.set(grant.id, grant.uid, [...keep, ...add]);
+}
+
 /** 一条授权 = 外接令牌 + 映射每个绑定一把 hxoa 连接令牌 (#612 P7, #700): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
 export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
   // 只认要了 workspace 的请求, 其余原样交给下一层 (#926): 接不上工作区不整单失败, 授权照发只接消息, 逐项回结果
@@ -118,6 +130,10 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     }
     for (const t of issued) hub.mappings.link({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }, m.owner);
     if (!issued.length) return { ...out, grant: dropWsMark(core, out.grant), workspaceReport: report };
+    // #20336 颁发人是机器主人, 接入时选了同时接入工作区, 且是干活的接入: 当场记成直授, 新接进来的不用再等人手动勾。
+    // 干活 = 给了派活权限, 或主人自己手动派活的会话 (Hark 这类: 适配器把权限收窄到 read,send, 活在主人对话里派);
+    // 其余只读只发的接入 (桥接只读, 没派活的) 仍按 #1316 #1327 只列不给登录
+    if (m.owner === out.grant.uid && (await worksIn(core, out.grant))) directAtIssue(hub, out.grant, issued.map((t) => t.b));
     hub.status.drop(m);
     return { ...out, workspace: { tok: issued[0]!.id }, workspaceReport: report };
   },
