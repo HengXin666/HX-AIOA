@@ -236,7 +236,7 @@ export function hxoaSplit(all: HxoaWorkspace[]): { projects: HxoaWorkspace[]; li
 }
 
 // Agent 临时工作区 (#1063): 每个连接令牌在 worker 模式下就是一个工作树, Agent 调度一次建一个, 几十上百个会把用户自己的挤掉。
-// 用户自己建的 (面板 / hxoa 本机面板) 照常列; AIOA 颁发给 Agent 的 (hxoa_links 与待补删的 hxoa_unrevoked) 和只为它们配对自动建的 home 库令牌算临时, 收进默认收起的一段
+// 用户自己建的 (面板 / hxoa 本机面板) 照常列; AIOA 颁发给 Agent 的 (p_hengxin666_hxoa_links 与待补删的 p_hengxin666_hxoa_unrevoked) 和只为它们配对自动建的 home 库令牌算临时, 收进默认收起的一段
 export const HXOA_TEMP_TEXT = {
   title: "Agent 临时工作区",
   summary: (n: number, online: number) => `${n} 个, ${online} 在线`,

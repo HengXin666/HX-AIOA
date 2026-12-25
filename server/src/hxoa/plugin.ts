@@ -32,9 +32,10 @@ import { HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
 import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, type WatchConn, watchedConns } from "./watch";
 import { WATCHER_NAME, type WatchItem, type WatchOp } from "./watch-core";
+import { HT } from "./tables";
 
 /** 每个账号一份 HxoaService (#200), 第一次用到才建; 建表与迁移只跑一次。 */
-// 上次同步给 HxoaWatcher 的清单指纹记在 hxoa_flag (只留最新一个)
+// 上次同步给 HxoaWatcher 的清单指纹记在 p_hengxin666_hxoa_flag (只留最新一个)
 const WATCH_SYNCED = "watch_synced:";
 // 推送在线而不轮询的接入 (#1428), 每条一个标记: Hub 重启后内存里没有心跳, 3 分钟内凭它照旧不轮询
 const WATCH_PARK = "watch_park:";
@@ -137,7 +138,7 @@ export class HxoaHub {
 
   /** 交给 HxoaWatcher 的清单: 开着提醒的管理令牌接入, 账号关了 hxoa 插件的不盯, 推送在线的不盯 (#1428); 令牌是密文, 断线状态带过去接上。 */
   watchList(park = this.parked(this.clock())): WatchItem[] {
-    const rows = this.sql.exec<WatchConn & { base: string; token: string; down_at: number; down_sent: number }>("SELECT u, id, name, base, token, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1", HXOA_KIND_ADMIN).toArray();
+    const rows = this.sql.exec<WatchConn & { base: string; token: string; down_at: number; down_sent: number }>(`SELECT u, id, name, base, token, down_at, down_sent FROM ${HT.conn} WHERE kind = ? AND watch = 1`, HXOA_KIND_ADMIN).toArray();
     const on = (uid: string) => this.ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true;
     return rows.filter((r) => on(r.u) && !park.has(r.id)).map((r) => ({ u: r.u, id: r.id, name: r.name, base: r.base, token: r.token, ...(r.down_at ? { down: { since: r.down_at, sent: r.down_sent !== 0 } } : {}) }));
   }
@@ -152,7 +153,7 @@ export class HxoaHub {
   }
 
   private watchRows(): WatchRow[] {
-    return stable<WatchRow>(this.sql, "hxoa_conn", "SELECT u, id, name, base, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1 ORDER BY id", HXOA_KIND_ADMIN);
+    return stable<WatchRow>(this.sql, `${HT.conn}`, `SELECT u, id, name, base, down_at, down_sent FROM ${HT.conn} WHERE kind = ? AND watch = 1 ORDER BY id`, HXOA_KIND_ADMIN);
   }
 
   /**
@@ -163,7 +164,7 @@ export class HxoaHub {
     const out = new Set<string>();
     const rows = this.watchRows();
     if (!rows.length) return out;
-    const on = new Map(stable<{ conn: string; u: string }>(this.sql, "hxoa_push", "SELECT conn, u FROM hxoa_push WHERE state = 'on'").map((r) => [r.conn, r.u]));
+    const on = new Map(stable<{ conn: string; u: string }>(this.sql, `${HT.push}`, `SELECT conn, u FROM ${HT.push} WHERE state = 'on'`).map((r) => [r.conn, r.u]));
     for (const r of rows) {
       if (on.get(r.id) !== r.u) continue;
       // 在线口径同 workspace.presence (#1426): 读副本 WS 或保活 + 3 分钟内有心跳
@@ -188,7 +189,7 @@ export class HxoaHub {
 
   /** 同步后记下推送在线的接入, 只在变了时写。 */
   private notePark(park: Set<string>): void {
-    const had = stable<{ k: string }>(this.sql, "hxoa_flag", "SELECT k FROM hxoa_flag WHERE k >= ? AND k < ?", WATCH_PARK, WATCH_PARK + "\uffff").map((r) => r.k.slice(WATCH_PARK.length));
+    const had = stable<{ k: string }>(this.sql, `${HT.flag}`, `SELECT k FROM ${HT.flag} WHERE k >= ? AND k < ?`, WATCH_PARK, WATCH_PARK + "\uffff").map((r) => r.k.slice(WATCH_PARK.length));
     for (const id of park) if (!had.includes(id)) this.mappings.flag(WATCH_PARK + id);
     for (const id of had) if (!park.has(id)) this.mappings.unflagOne(WATCH_PARK + id);
   }
@@ -207,7 +208,7 @@ export class HxoaHub {
   async purge(uid: string): Promise<number> {
     const svc = this.of(uid);
     await Promise.all(this.mappings.owned(uid).map((l) => svc.deleteToken(l.conn, l.tok).catch(() => undefined)));
-    return svc.purge() + this.mappings.purge(uid);
+    return (await svc.purge()) + this.mappings.purge(uid);
   }
 
   async fire(): Promise<void> {

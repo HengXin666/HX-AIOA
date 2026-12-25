@@ -65,7 +65,7 @@ export async function openCard(core: Core, hub: HxoaHub, c: NewCard, now: number
 
 /**
  * 一个事件过切点 workspace.card.update 得到新卡; 没变不发。状态变了与 PR 事件立即发, 只是进度变了至少隔 30 秒,
- * 期间的新内容记成 dirty (只在内存), 下一个事件 (心跳每分钟一次) 到时补发。只有状态变, PR 事件, 收卡写 hxoa_card;
+ * 期间的新内容记成 dirty (只在内存), 下一个事件 (心跳每分钟一次) 到时补发。只有状态变, PR 事件, 收卡写 p_hengxin666_hxoa_card;
  * 同状态的进度只记内存, 发进群也走 hold 只发实时帧不落 ev (#1424)。返回发没发。
  */
 export async function applyCard(core: Core, hub: HxoaHub, row: CardRow, event: ProgressEvent, now: number): Promise<boolean> {

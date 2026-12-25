@@ -67,6 +67,6 @@ test("任务列表与 hxoa 接入按索引取, 不整表扫", () => {
   out.length = 0;
   t.tasks("running", 20);
   t.tasks(null, 20);
-  sql.exec("SELECT id FROM hxoa_conn WHERE u = ? ORDER BY at", "owner");
-  for (const o of out) assert.ok(!fullScan(o.plan, "task") && !fullScan(o.plan, "hxoa_conn") && !o.plan.some((l) => l.includes("TEMP B-TREE")), `${o.q}\n${o.plan.join("\n")}`);
+  sql.exec("SELECT id FROM p_hengxin666_hxoa_conn WHERE u = ? ORDER BY at", "owner");
+  for (const o of out) assert.ok(!fullScan(o.plan, "task") && !fullScan(o.plan, "p_hengxin666_hxoa_conn") && !o.plan.some((l) => l.includes("TEMP B-TREE")), `${o.q}\n${o.plan.join("\n")}`);
 });

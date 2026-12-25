@@ -1,4 +1,5 @@
 import { parseProgressCard, type ProgressCard } from "@hx-aioa/protocol";
+import { adoptLegacy, HT } from "./tables";
 
 // 一张进度卡 (#612 P11): 发在哪个群, 跟哪个 issue, 归哪把外接令牌与哪个 hxoa 连接令牌; u 是映射主人 (删账号时清)
 export type CardRow = {
@@ -31,10 +32,11 @@ export class CardStore {
   private readonly mem = new Map<string, CardRow>();
 
   constructor(private readonly sql: SqlStorage) {
-    sql.exec(`CREATE TABLE IF NOT EXISTS hxoa_card (id TEXT PRIMARY KEY, channel TEXT NOT NULL, issue INTEGER NOT NULL, grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, created INTEGER NOT NULL, wrote INTEGER NOT NULL, dirty INTEGER NOT NULL, done INTEGER NOT NULL, body TEXT NOT NULL)`);
-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_tok ON hxoa_card (conn, tok, done)");
-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_issue ON hxoa_card (issue, done)");
-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_grant ON hxoa_card (grant, done)");
+    adoptLegacy(sql, "card");
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.card} (id TEXT PRIMARY KEY, channel TEXT NOT NULL, issue INTEGER NOT NULL, grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, created INTEGER NOT NULL, wrote INTEGER NOT NULL, dirty INTEGER NOT NULL, done INTEGER NOT NULL, body TEXT NOT NULL)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.cardTok} ON ${HT.card} (conn, tok, done)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.cardIssue} ON ${HT.card} (issue, done)`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.cardGrant} ON ${HT.card} (grant, done)`);
   }
 
   /** 记下新内容只放内存 (#1424); 查询条件用到的列 (群, issue, 令牌, done) 不会变, 读时按 id 盖上即可。 */
@@ -45,13 +47,13 @@ export class CardStore {
   put(c: CardRow): void {
     this.mem.delete(c.id);
     this.sql.exec(
-      `INSERT INTO hxoa_card (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET wrote = excluded.wrote, dirty = excluded.dirty, done = excluded.done, body = excluded.body`,
+      `INSERT INTO ${HT.card} (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET wrote = excluded.wrote, dirty = excluded.dirty, done = excluded.done, body = excluded.body`,
       c.id, c.channel, c.issue, c.grant, c.conn, c.tok, c.u, c.created, c.wrote, c.dirty ? 1 : 0, c.done ? 1 : 0, JSON.stringify(c.card),
     );
   }
 
   private rows(where: string, ...args: (string | number)[]): CardRow[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_card WHERE ${where} ORDER BY created DESC, id DESC`, ...args).toArray().map(rowOf).filter((c): c is CardRow => !!c).map((c) => this.mem.get(c.id) ?? c);
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.card} WHERE ${where} ORDER BY created DESC, id DESC`, ...args).toArray().map(rowOf).filter((c): c is CardRow => !!c).map((c) => this.mem.get(c.id) ?? c);
   }
 
   get(id: string): CardRow | null {
@@ -80,6 +82,6 @@ export class CardStore {
 
   purge(uid: string): number {
     for (const [id, c] of this.mem) if (c.u === uid) this.mem.delete(id);
-    return this.sql.exec("DELETE FROM hxoa_card WHERE u = ?", uid).rowsWritten;
+    return this.sql.exec(`DELETE FROM ${HT.card} WHERE u = ?`, uid).rowsWritten;
   }
 }

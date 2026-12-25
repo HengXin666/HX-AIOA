@@ -4,6 +4,7 @@ import { ROOM, route, type ReqCtx, type Route } from "../core";
 import { ApiFail, json } from "../http";
 import { personOf } from "../plugins/who";
 import type { HxoaHub } from "./plugin";
+import { adoptLegacy, HT } from "./tables";
 
 // 总览只读令牌 (#1115 P2): Hub 一把 Ed25519 密钥 (私钥用加密管理令牌的同一把服务端密钥加密落库, 不出 DO),
 // 公钥随推送登记交给 hxoad; 浏览器每天取一次令牌, 之后打开和挂着总览都不再请求 Hub。
@@ -29,8 +30,9 @@ export class OverviewKeys {
   async key(): Promise<{ pub: string; key: CryptoKey }> {
     if (this.cached) return this.cached;
     // 建表惰性到第一次用时 (发令牌或登记推送), 不随每次 Hub 唤醒跑
-    this.sql.exec("CREATE TABLE IF NOT EXISTS hxoa_ov_key (id INTEGER PRIMARY KEY, pub TEXT NOT NULL, priv TEXT NOT NULL)");
-    const row = this.sql.exec<KeyRow>("SELECT pub, priv FROM hxoa_ov_key WHERE id = ?", KEY_ID).toArray()[0];
+    adoptLegacy(this.sql, "ov_key");
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.ovKey} (id INTEGER PRIMARY KEY, pub TEXT NOT NULL, priv TEXT NOT NULL)`);
+    const row = this.sql.exec<KeyRow>(`SELECT pub, priv FROM ${HT.ovKey} WHERE id = ?`, KEY_ID).toArray()[0];
     if (row) {
       const jwk = JSON.parse(await this.open(row.priv)) as JsonWebKey;
       this.cached = { pub: row.pub, key: await crypto.subtle.importKey("jwk", jwk, ALG, false, ["sign"]) };
@@ -39,7 +41,7 @@ export class OverviewKeys {
     const pair = (await crypto.subtle.generateKey(ALG, true, ["sign", "verify"])) as CryptoKeyPair;
     const pub = b64((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer);
     const jwk = (await crypto.subtle.exportKey("jwk", pair.privateKey)) as JsonWebKey;
-    this.sql.exec("INSERT INTO hxoa_ov_key (id, pub, priv) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING", KEY_ID, pub, await this.seal(JSON.stringify(jwk)));
+    this.sql.exec(`INSERT INTO ${HT.ovKey} (id, pub, priv) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING`, KEY_ID, pub, await this.seal(JSON.stringify(jwk)));
     this.cached = null;
     return this.key();
   }

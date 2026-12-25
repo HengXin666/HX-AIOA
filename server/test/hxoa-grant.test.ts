@@ -85,7 +85,7 @@ async function setup(opts: { mapped?: boolean; hxoaOn?: boolean } = {}) {
   // 外接令牌能不能读 (ctx me), 连接令牌能不能调 hxoa (hello)
   const ctxMe = async (token: string, method = "GET") => (await handleCtx(t.core, new Request(new URL(HUB + PATH_CTX_ME), { method, headers: { Authorization: `Bearer ${token}` } }), new URL(HUB + PATH_CTX_ME))).status;
   const hxoaHello = async (secret: string) => (await net(`${HXOA}/v1/hello`, { headers: { Authorization: `Bearer ${secret}` } })).status;
-  const dump = () => JSON.stringify(["ctx_grant", "hxoa_links", "hxoa_conn"].map((tb) => t.sql.exec(`SELECT * FROM ${tb}`).toArray()));
+  const dump = () => JSON.stringify(["ctx_grant", "p_hengxin666_hxoa_links", "p_hengxin666_hxoa_conn"].map((tb) => t.sql.exec(`SELECT * FROM ${tb}`).toArray()));
   const meBody = async (token: string) => (await handleCtx(t.core, new Request(new URL(HUB + PATH_CTX_ME), { headers: { Authorization: `Bearer ${token}` } }), new URL(HUB + PATH_CTX_ME))).json() as Promise<CtxMe>;
   // 主人在工作区浮窗里把映射的全部绑定直授给这把令牌 (#1327: 只有直授的给登录)
   const direct = (grant: string) => {
@@ -354,7 +354,7 @@ test("迁移: 一个范围一个工作区时的旧库 (映射只有 conn / ws, �
   const m = store.get({ kind: "project", id: "j:a" });
   assert.deepEqual(m?.binds, [{ conn: "c1", ws: WS_ID }]);
   assert.equal(m?.conn, "c1");
-  assert.ok(JSON.parse(String(t.sql.exec("SELECT body FROM hxoa_mapping").one().body)).binds, "库里也写上了 binds");
+  assert.ok(JSON.parse(String(t.sql.exec("SELECT body FROM p_hengxin666_hxoa_mapping").one().body)).binds, "库里也写上了 binds");
   assert.deepEqual(store.linksByGrant("ctx_1"), [{ grant: "ctx_1", conn: "c1", tok: "t9", ws: "", base: HXOA, sealed: "sealed", owner: "u_pa" }]);
   assert.deepEqual(store.linkOf("c1", "t9"), { grant: "ctx_1", conn: "c1", tok: "t9" });
   assert.equal(t.sql.exec("SELECT name FROM sqlite_master WHERE name IN ('hxoa_link', 'hxoa_login')").toArray().length, 0, "旧表删了");
@@ -369,7 +369,7 @@ test("迁移完的库: 每次唤醒构造映射存储不扫 sqlite_master, 不�
   const seen: string[] = [];
   const spy = { exec: (q: string, ...b: unknown[]) => (seen.push(q), t.sql.exec(q, ...b)) } as unknown as SqlStorage;
   new MappingStore(spy);
-  assert.deepEqual(seen.filter((q) => /sqlite_master|UPDATE hxoa_mapping/.test(q)), []);
+  assert.deepEqual(seen.filter((q) => /sqlite_master|UPDATE p_hengxin666_hxoa_mapping/.test(q)), []);
 });
 
 test("后加的绑定 (#700): 已接入的 Agent 下一轮派活初始化时补发连接令牌并带上登录, 只补一次; 同时到的两次不重复建", async () => {

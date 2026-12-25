@@ -19,7 +19,7 @@ import { memSql } from "./sql";
 
 // 模拟 #1355 前写进冻结表的历史 (同原 audit() 的列)
 const seedAudit = (sql: SqlStorage, conn: string, u: string, e: HxoaTokenEvent, got: number) =>
-  sql.exec("INSERT INTO hxoa_push_audit (conn, u, at, got, event, tok, label, ws, ws_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", conn, u, e.at, got, e.event, e.token.id, e.token.label, e.token.workspace, "", "");
+  sql.exec("INSERT INTO p_hengxin666_hxoa_push_audit (conn, u, at, got, event, tok, label, ws, ws_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", conn, u, e.at, got, e.event, e.token.id, e.token.label, e.token.workspace, "", "");
 const ev = (i: number): HxoaTokenEvent => ({ at: 1_000 + i, event: "connected", token: { id: `t${i}`, label: "x", workspace: "w" } }) as unknown as HxoaTokenEvent;
 
 test("审计冻结表 (#1355): 没有写入口, events() 只读兜底按 (conn, id) 索引分页, 新的在前", () => {
@@ -31,8 +31,8 @@ test("审计冻结表 (#1355): 没有写入口, events() 只读兜底按 (conn, 
   assert.deepEqual(events.map((e) => e.tok), ["t8", "t6", "t4"]);
   assert.equal(more, true);
   assert.deepEqual(s.events("c1", 3, events[2]!.id).events.map((e) => e.tok), ["t2", "t0"]);
-  const plan = JSON.stringify(sql.exec("EXPLAIN QUERY PLAN SELECT id, at, got, event, tok, label, ws, ws_name, ip FROM hxoa_push_audit WHERE conn = ? AND id < ? ORDER BY id DESC LIMIT ?", "c1", 1e15, 4).toArray());
-  assert.match(plan, /hxoa_push_audit_conn/);
+  const plan = JSON.stringify(sql.exec("EXPLAIN QUERY PLAN SELECT id, at, got, event, tok, label, ws, ws_name, ip FROM p_hengxin666_hxoa_push_audit WHERE conn = ? AND id < ? ORDER BY id DESC LIMIT ?", "c1", 1e15, 4).toArray());
+  assert.match(plan, /p_hengxin666_hxoa_push_audit_conn/);
   assert.doesNotMatch(plan, /TEMP B-TREE/);
 });
 
@@ -238,13 +238,13 @@ test("删账号不整表扫 (#1321): 审计与关联按 u 走索引, 第三方�
   const sql = memSql();
   const s = new PushStore(sql);
   new MappingStore(sql);
-  for (const q of ["SELECT conn, tok FROM hxoa_links WHERE u = ? UNION SELECT conn, tok FROM hxoa_unrevoked WHERE u = ?", "DELETE FROM hxoa_links WHERE u = ?", "DELETE FROM hxoa_push_audit WHERE u = ?"]) {
+  for (const q of ["SELECT conn, tok FROM p_hengxin666_hxoa_links WHERE u = ? UNION SELECT conn, tok FROM p_hengxin666_hxoa_unrevoked WHERE u = ?", "DELETE FROM p_hengxin666_hxoa_links WHERE u = ?", "DELETE FROM p_hengxin666_hxoa_push_audit WHERE u = ?"]) {
     const plan = JSON.stringify(sql.exec(`EXPLAIN QUERY PLAN ${q}`, ...q.split("?").slice(1).map(() => "u1")).toArray());
     assert.match(plan, /USING (COVERING )?INDEX hxoa_(links|push_audit)_u/, q);
   }
   for (let i = 0; i < 20; i++) seedAudit(sql, "c1", i % 2 ? "u1" : "u2", ev(i), i);
   assert.equal(s.purge("u1"), 10);
-  assert.equal((sql.exec("SELECT COUNT(*) AS n FROM hxoa_push_audit").toArray()[0] as { n: number }).n, 10);
+  assert.equal((sql.exec("SELECT COUNT(*) AS n FROM p_hengxin666_hxoa_push_audit").toArray()[0] as { n: number }).n, 10);
   const d = new Directory(sql);
   const a = d.createUser("Alice", "A", "owner", "active", "p1");
   const b = d.createUser("bob", "B", "member", "active", "p2");

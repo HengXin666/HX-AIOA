@@ -2,6 +2,7 @@ import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol
 import { EDGE_URL, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
 export { type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
+import { TableOwners } from "./sql-meter-owner";
 import { REST, SEP, type Span, addTo, intoActive, intoHour, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
@@ -58,6 +59,8 @@ export class SqlMeter {
   // 插件标记 (#1191): plugin 是整个入口的 (插件路由), scoped 是一次调用的 (插件 ctx.sql / ctx.storage)
   private plugin = "";
   private scoped = "";
+  // 按表归插件 (#1442): 表前缀认得出主人时先认表
+  readonly owners = new TableOwners();
   private readonly tagged_ = new Map<string, DurableObjectStorage>();
   private readonly acc = new Map<string, Acc>();
   private readonly hits = new Map<string, number>();
@@ -128,7 +131,7 @@ export class SqlMeter {
 
   /** 当前语句的键: 入口 + 语句 + 插件。 */
   private key(stmt: string): string {
-    return rowKey(this.entry, stmt, this.scoped || this.plugin);
+    return rowKey(this.entry, stmt, this.owners.of(stmt) || this.scoped || this.plugin);
   }
 
   private add(key: string, n: number, r: number, w: number, ret = 0): void {

@@ -12,6 +12,7 @@ import type { BoundAdvice, GrantPoint } from "../../ctx/grant-points";
 import type { AopAcct } from "../../aop/types";
 import { meterOf } from "../../sql-meter";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt, ViewClient } from "./types";
+import { pluginTablePrefix } from "./table";
 
 type Defs = Record<string, ServerPluginDef<any>>;
 const kind = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
@@ -27,7 +28,6 @@ function guard(label: string, fn: () => unknown): void {
   }
 }
 type Pipe = "push.route" | "message.beforeSend";
-const TABLE_RE = /[^a-z0-9_]/g;
 // 同一插件同一界面的 everySec 告警每个实例只记一次, 免得每次渲染刷日志
 const pollWarned = new Set<string>();
 
@@ -50,6 +50,8 @@ export class PluginHost<D extends Defs> {
     private readonly timers: Timers,
   ) {
     this.sense = new SenseStore(sql);
+    // 插件表按前缀归插件计量 (#1442)
+    meterOf(storage)?.owners.set(Object.keys(defs));
     for (const d of Object.values(defs)) if (d.timer?.soft) timers.declareSoft?.(d.timer.soft);
   }
 
@@ -69,7 +71,7 @@ export class PluginHost<D extends Defs> {
     if (c) return c;
     const shipped = this.defs[id]?.manifest?.permissions ?? [];
     const perms = () => [...shipped, ...(this.core().kernel.get(id)?.manifest.permissions ?? [])];
-    const prefix = `p_${id.replace(TABLE_RE, "_")}_`;
+    const prefix = pluginTablePrefix(id);
     // 每个账号自己的设置 (#200)
     const settings = (uid: string) => {
       const core = this.core();

@@ -5,6 +5,8 @@ import { ApiFail } from "../http";
 import { hxoaNet } from "./net";
 import { obj, str, toReach, toState, toToken, type Obj } from "./wire";
 import { ensureColumns } from "../schema";
+import { HxoaSeenStore, type HxoaSeen } from "./seen-store";
+import { adoptLegacy, HT } from "./tables";
 
 export const HXOA_CODE = "hxoa";
 // 活动接口不存在: hxoa 低于 HXOA_ACTIVITY_SINCE
@@ -80,34 +82,29 @@ export function reachVerdict(code: number, body: string, url: string): Pick<Hxoa
   return { ok: false, detail: `${url} 返回 ${code}, 不是 hxoad` };
 }
 
-// 上次查看 (#628): 每个账号, 每条接入, 每个 Agent 一行; at / ack 是 hxoa 的时钟 (ms), 只在第一次打开与 "标为已看" 时写
-export type HxoaSeen = { at: number; ack: number; started: string; ckpts: number; fails: number; writes: number };
-type SeenRow = HxoaSeen & { lane: string };
-const SEEN_COLS = "lane, at, ack, started, ckpts, fails, writes";
-
-/** 上次查看的基线: 没看过或这条活动重新开始了就从零算 (同 hxoa 本机面板 model.ts)。 */
-export const seenBase = (a: Pick<HxoaAgentActivity, "started">, s?: HxoaSeen): HxoaSeen => (!s || s.started !== a.started ? { at: 0, ack: 0, started: a.started, ckpts: 0, fails: 0, writes: 0 } : s);
+export { seenBase, type HxoaSeen } from "./seen-store";
 
 /**
  * 建表与迁移, 插件服务第一次建时跑一次: #104 旧行是工作区令牌 (agent), 新行是管理令牌 (admin);
  * #200 起按账号独享, 加 u 列, 之前的行 (只有主人在用) 归到主人名下。
  */
 export function setupHxoa(sql: SqlStorage, owner: string): void {
-  sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
+  adoptLegacy(sql, "conn");
+  adoptLegacy(sql, "nomap");
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.conn} (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)`);
   // 禁止映射 (hxoa#87): 每账号一组逻辑键, 这些工作区不在别的机器出占位
-  sql.exec("CREATE TABLE IF NOT EXISTS hxoa_nomap (u TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (u, key)) WITHOUT ROWID");
-  sql.exec("CREATE TABLE IF NOT EXISTS hxoa_seen (u TEXT NOT NULL, conn TEXT NOT NULL, lane TEXT NOT NULL, at INTEGER NOT NULL, ack INTEGER NOT NULL, started TEXT NOT NULL, ckpts INTEGER NOT NULL, fails INTEGER NOT NULL, writes INTEGER NOT NULL, PRIMARY KEY (u, conn, lane))");
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.nomap} (u TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (u, key)) WITHOUT ROWID`);
   // watch: 活动提醒默认开, 每条接入可以单独关; down_at / down_sent: 断线开始时刻与是否提醒过, 只在断开 / 提醒 / 恢复时写
-  const added = ensureColumns(sql, "hxoa_conn", [
+  const added = ensureColumns(sql, `${HT.conn}`, [
     ["kind", `TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`],
     ["watch", "INTEGER NOT NULL DEFAULT 1"],
     ["down_at", "INTEGER NOT NULL DEFAULT 0"],
     ["down_sent", "INTEGER NOT NULL DEFAULT 0"],
     ["u", "TEXT NOT NULL DEFAULT ''"],
   ]);
-  if (added.has("u")) sql.exec("UPDATE hxoa_conn SET u = ? WHERE u = ''", owner);
+  if (added.has("u")) sql.exec(`UPDATE ${HT.conn} SET u = ? WHERE u = ''`, owner);
   // 按账号取接入 (#1043): 管理页, 活动页 (每 5 秒刷新), 机器顺序都按 u 取, 原来整表扫
-  sql.exec("CREATE INDEX IF NOT EXISTS hxoa_conn_u ON hxoa_conn (u, at)");
+  sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.connU} ON ${HT.conn} (u, at)`);
 }
 
 /** 一个账号的 hxoa 管理 (#200 起按账号独享): 每条 = 名字 + 服务地址 + 管理令牌 (密文); 操作都由服务端带令牌转给 hxoa 的 /v1/admin/*。 */
@@ -117,18 +114,22 @@ export class HxoaService {
     private readonly sql: SqlStorage,
     readonly uid: string,
     private readonly net: typeof fetch = hxoaNet.fetch,
-  ) {}
+  ) {
+    this.seens = new HxoaSeenStore(sql, uid, (conn, method, path, init) => this.go(conn, method, path, init));
+  }
+
+  private readonly seens: HxoaSeenStore;
 
   private get secret(): string {
     return this.env.TOKEN_SECRET || this.env.AUTH_TOKEN;
   }
 
   private rows(): Row[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_conn WHERE u = ? ORDER BY at`, this.uid).toArray();
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.conn} WHERE u = ? ORDER BY at`, this.uid).toArray();
   }
 
   private row(id: string): Row {
-    const r = this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_conn WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
+    const r = this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.conn} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
     if (!r) throw new ApiFail(404, "not_found", NO_CONN);
     if (r.kind !== HXOA_KIND_ADMIN) throw new ApiFail(409, HXOA_CODE, LEGACY);
     return r;
@@ -196,7 +197,7 @@ export class HxoaService {
     if (this.rows().length >= HXOA_MAX_CONNS) throw new ApiFail(400, "bad_request", `最多 ${HXOA_MAX_CONNS} 条接入`);
     const hello = await this.hello(input.base, input.token);
     const id = hex(ID_BYTES);
-    this.sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, kind, u) VALUES (?, ?, ?, ?, ?, ?, ?)", id, input.name, input.base, await seal(this.secret, input.token), now, HXOA_KIND_ADMIN, this.uid);
+    this.sql.exec(`INSERT INTO ${HT.conn} (id, name, base, token, at, kind, u) VALUES (?, ?, ?, ?, ?, ?, ?)`, id, input.name, input.base, await seal(this.secret, input.token), now, HXOA_KIND_ADMIN, this.uid);
     return { id, name: input.name, base: input.base, at: now, kind: HXOA_KIND_ADMIN, hello };
   }
 
@@ -211,7 +212,7 @@ export class HxoaService {
   }
 
   private downOf(id: string): HxoaDownState | null {
-    const r = this.sql.exec<{ down_at: number; down_sent: number }>("SELECT down_at, down_sent FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray()[0];
+    const r = this.sql.exec<{ down_at: number; down_sent: number }>(`SELECT down_at, down_sent FROM ${HT.conn} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
     return r?.down_at ? { since: r.down_at, sent: r.down_sent !== 0 } : null;
   }
 
@@ -219,25 +220,25 @@ export class HxoaService {
   markDown(id: string, now = Date.now()): HxoaDownState {
     const cur = this.downOf(id);
     if (cur) return cur;
-    this.sql.exec("UPDATE hxoa_conn SET down_at = ?, down_sent = 0 WHERE id = ? AND u = ?", now, id, this.uid);
+    this.sql.exec(`UPDATE ${HT.conn} SET down_at = ?, down_sent = 0 WHERE id = ? AND u = ?`, now, id, this.uid);
     return { since: now, sent: false };
   }
 
   markDownSent(id: string): void {
-    this.sql.exec("UPDATE hxoa_conn SET down_sent = 1 WHERE id = ? AND u = ?", id, this.uid);
+    this.sql.exec(`UPDATE ${HT.conn} SET down_sent = 1 WHERE id = ? AND u = ?`, id, this.uid);
   }
 
   /** 又连上了: 清掉断线状态, 返回清掉前的; keepSent 时提醒过的留给提醒器去发 "已恢复"。 */
   markUp(id: string, keepSent = false): HxoaDownState | null {
     const cur = this.downOf(id);
     if (!cur || (keepSent && cur.sent)) return null;
-    this.sql.exec("UPDATE hxoa_conn SET down_at = 0, down_sent = 0 WHERE id = ? AND u = ?", id, this.uid);
+    this.sql.exec(`UPDATE ${HT.conn} SET down_at = 0, down_sent = 0 WHERE id = ? AND u = ?`, id, this.uid);
     return cur;
   }
 
   /** 关键节点提醒的开关 (每条接入)。 */
   setWatch(id: string, on: boolean): void {
-    if (!this.sql.exec("UPDATE hxoa_conn SET watch = ? WHERE id = ? AND u = ?", on ? 1 : 0, id, this.uid).rowsWritten) throw new ApiFail(404, "not_found", NO_CONN);
+    if (!this.sql.exec(`UPDATE ${HT.conn} SET watch = ? WHERE id = ? AND u = ?`, on ? 1 : 0, id, this.uid).rowsWritten) throw new ApiFail(404, "not_found", NO_CONN);
   }
 
   /** 这台 hxoa 的实时活动; 没有这个接口 (404) 说明 hxoa 太老, 格式不合契约时报 502。 */
@@ -260,24 +261,14 @@ export class HxoaService {
     return a;
   }
 
-  /** 这台 hxoa 每个 Agent 上次查看到哪 (按 lane)。 */
-  seen(conn: string): Map<string, HxoaSeen> {
-    const rows = this.sql.exec<SeenRow>(`SELECT ${SEEN_COLS} FROM hxoa_seen WHERE u = ? AND conn = ?`, this.uid, conn).toArray();
-    return new Map(rows.map(({ lane, ...s }) => [lane, s]));
+  /** 这台 hxoa 每个 Agent 上次查看到哪 (按 lane); 派生态存那台 hxoad, 不读写 Hub (#1442)。 */
+  seen(conn: string): Promise<Map<string, HxoaSeen>> {
+    return this.seens.get(conn);
   }
 
-  /**
-   * 记下这些 Agent 现在的计数 (at 是 hxoa 的 now): ack 时它们的失败也算看过; 不 ack 只挪基线 (第一次打开), 失败仍开着。
-   * prune: 顺手删掉这台 hxoa 已经不在活动里的 Agent。
-   */
-  markSeen(conn: string, lanes: HxoaAgentActivity[], at: number, ack: boolean, prune = false): void {
-    const prev = this.seen(conn);
-    for (const a of lanes) {
-      const k = ack ? at : seenBase(a, prev.get(a.id)).ack;
-      this.sql.exec("INSERT INTO hxoa_seen (u, conn, lane, at, ack, started, ckpts, fails, writes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (u, conn, lane) DO UPDATE SET at = excluded.at, ack = excluded.ack, started = excluded.started, ckpts = excluded.ckpts, fails = excluded.fails, writes = excluded.writes", this.uid, conn, a.id, at, k, a.started, a.ckpts, a.fails, a.writes);
-    }
-    const keep = new Set(lanes.map((a) => a.id));
-    if (prune) for (const lane of prev.keys()) if (!keep.has(lane)) this.sql.exec("DELETE FROM hxoa_seen WHERE u = ? AND conn = ? AND lane = ?", this.uid, conn, lane);
+  /** 记下这些 Agent 现在的计数, 见 HxoaSeenStore.mark。 */
+  markSeen(conn: string, lanes: HxoaAgentActivity[], at: number, ack: boolean, prune = false): Promise<void> {
+    return this.seens.mark(conn, lanes, at, ack, prune);
   }
 
   /** 从 AIOA 这边 (Cloudflare, 本来就在公网) 像 AI 客户端那样探 url; url 缺省用接入地址。 */
@@ -296,19 +287,19 @@ export class HxoaService {
   }
 
   rename(id: string, name: string): void {
-    if (!this.sql.exec("SELECT id FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray().length) throw new ApiFail(404, "not_found", NO_CONN);
-    this.sql.exec("UPDATE hxoa_conn SET name = ? WHERE id = ? AND u = ?", name, id, this.uid);
+    if (!this.sql.exec(`SELECT id FROM ${HT.conn} WHERE id = ? AND u = ?`, id, this.uid).toArray().length) throw new ApiFail(404, "not_found", NO_CONN);
+    this.sql.exec(`UPDATE ${HT.conn} SET name = ? WHERE id = ? AND u = ?`, name, id, this.uid);
   }
 
   /** 删掉接入 (只删 AIOA 这边的记录; 管理令牌要在 hxoa 面板删)。旧版行也能删。 */
   remove(id: string): boolean {
-    this.sql.exec("DELETE FROM hxoa_seen WHERE u = ? AND conn = ?", this.uid, id);
-    return this.sql.exec("DELETE FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).rowsWritten > 0;
+    void this.seens.forget(id);
+    return this.sql.exec(`DELETE FROM ${HT.conn} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
   }
 
-  purge(): number {
-    this.sql.exec("DELETE FROM hxoa_seen WHERE u = ?", this.uid);
-    return this.sql.exec("DELETE FROM hxoa_conn WHERE u = ?", this.uid).rowsWritten;
+  async purge(): Promise<number> {
+    await Promise.all(this.rows().map((r) => this.seens.forget(r.id)));
+    return this.sql.exec(`DELETE FROM ${HT.conn} WHERE u = ?`, this.uid).rowsWritten;
   }
 
   async state(id: string, ms?: number): Promise<HxoaState> {
@@ -364,12 +355,12 @@ export class HxoaService {
 
   /** 禁止映射的逻辑键 (hxoa#87)。 */
   nomap(): Set<string> {
-    return new Set(this.sql.exec<{ key: string }>("SELECT key FROM hxoa_nomap WHERE u = ?", this.uid).toArray().map((r) => r.key));
+    return new Set(this.sql.exec<{ key: string }>(`SELECT key FROM ${HT.nomap} WHERE u = ?`, this.uid).toArray().map((r) => r.key));
   }
 
   setNomap(key: string, on: boolean): void {
-    if (on) this.sql.exec("INSERT INTO hxoa_nomap (u, key) VALUES (?, ?) ON CONFLICT DO NOTHING", this.uid, key);
-    else this.sql.exec("DELETE FROM hxoa_nomap WHERE u = ? AND key = ?", this.uid, key);
+    if (on) this.sql.exec(`INSERT INTO ${HT.nomap} (u, key) VALUES (?, ?) ON CONFLICT DO NOTHING`, this.uid, key);
+    else this.sql.exec(`DELETE FROM ${HT.nomap} WHERE u = ? AND key = ?`, this.uid, key);
   }
 
   /** 占位同步 (hxoa#87): mkdir (给了 path 就用它), 先非 worker 登记 (exec 在根), runIn 跑 clone, 再开 workers; 失败撤登记, 目录不删。 */

@@ -27,8 +27,8 @@
 | `Mapping` | `id`, `scope` (`CtxScope` 里的 project / domain / room), `binds: WsBind[]` (#700, 1 到 8 个), `conn` `ws` (第一个绑定, 只给旧客户端读), `owner` (建映射的账号), `created` | 建映射账号的 hxoa 插件数据 (`ctx.table`) | 一个范围最多一条; 强制 worker 模式 (每个 Agent 一个工作树与分支 `hxoa/<名字>-<令牌id>`) |
 | `WsBind` | `conn` (hxoa 接入 id), `ws` (hxoa 工作区 id), `note?` (一句用途, 最多 60 字), `name?` `path?` `host?` (服务端绑定时记的快照, host 是接入名) | 同上 | 主人 2026-12-15: "像工作区这种也应该允许一个项目绑定多个工作区, 然后由上下文直接注入 AI 这边, 让它自己去选取"; 可来自不同接入 (如本机与 VPS) |
 | `MappingLevel` | `room` / `domain` / `project` | 协议常量 `MAPPING_LEVELS` | 顺序即优先级, 近的在前 |
-| `AgentLink` | `grant` (外接令牌 id `ctx_...`), `conn`, `tok` (hxoa 连接令牌 id), `ws` | 同上, 表 `hxoa_links` 主键 (`grant`, `conn`, `tok`) | 一条授权 = 外接令牌 + 每个绑定一把连接令牌, 第 5 节 |
-| `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway` `agentId` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?`, `endedAt?` | 同上, 表 `hxoa_session` 每轮一行 (主键 外接令牌 + `gen`) | 云 Agent 的对话绑定, 第 7 节 |
+| `AgentLink` | `grant` (外接令牌 id `ctx_...`), `conn`, `tok` (hxoa 连接令牌 id), `ws` | 同上, 表 `p_hengxin666_hxoa_links` 主键 (`grant`, `conn`, `tok`) | 一条授权 = 外接令牌 + 每个绑定一把连接令牌, 第 5 节 |
+| `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway` `agentId` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?`, `endedAt?` | 同上, 表 `p_hengxin666_hxoa_session` 每轮一行 (主键 外接令牌 + `gen`) | 云 Agent 的对话绑定, 第 7 节 |
 | `MappingStatus` | `online`, `checkedAt`, `agents: MappedAgent[]` | 不落库, 现算 (5 秒缓存) | 群信息 "工作区" 段读它 |
 | `MappedAgent` | `tok`, `grant?`, `product?` (经映射接入时主人点的产品), `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
 | `ChatWorkspace` | `{ mapping: null }` 或 `{ mapping, level, status }` | 接口回应 | `GET /chats/{channel}/workspace` |
@@ -179,7 +179,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 - 切点 `agent.workspaces` (外接令牌, 明文, `prompt?`) → `AgentWsList`; core 空, hxoa 切面填; 插件可在它外面改选机或增删项。
 - 工作区一段 (提示词 `agent-workspaces`) 末尾引导 Agent 随时用 `hxaioa workspaces` 查; 每项登录 `agent-workspace-login`, `--prompt` 时 `agent-workspace-prompt` 在 hxoad 提示词前只补一句用哪个 `HXOA_PROFILE`; 接入说明与列表的 `HXOA_PROFILE` 同一规则 (`hxoaBindProfiles`), 免得 Agent 同一工作区登录两次。
 - 能否给登录看授权上的 `workspace` 标记 (颁发时写), 不从关联数推; 关联一把登录都没给出时不删空。
-- 切片 2 (按 Agent 单独授权): 主人在云 Agent 对话页的 "工作区" 浮窗里给这个网关账号接入的外接令牌直接勾远端键 (`hxoa_grant_ws`, 主键 (外接令牌, 远端键), 记勾选人与当时挑中那台的快照); Agent 的可用集合 = 映射解析出的 ∪ 直授的 (同一机器主人并成一组, 映射在前, 接入说明的 `HXOA_PROFILE` 不变); 取消勾选当场按上面的收回规则收各台的连接令牌 (主人亲手取消, 不留最后一把), 吊销外接令牌时清行; 勾了工作区的令牌补上 `workspace` 标记。浮窗只列, 不在这里选机器建令牌; 引导是提示词 `agent-workspaces-guide` (让 Agent 跑 `hxaioa workspaces`)。
+- 切片 2 (按 Agent 单独授权): 主人在云 Agent 对话页的 "工作区" 浮窗里给这个网关账号接入的外接令牌直接勾远端键 (`p_hengxin666_hxoa_grant_ws`, 主键 (外接令牌, 远端键), 记勾选人与当时挑中那台的快照); Agent 的可用集合 = 映射解析出的 ∪ 直授的 (同一机器主人并成一组, 映射在前, 接入说明的 `HXOA_PROFILE` 不变); 取消勾选当场按上面的收回规则收各台的连接令牌 (主人亲手取消, 不留最后一把), 吊销外接令牌时清行; 勾了工作区的令牌补上 `workspace` 标记。浮窗只列, 不在这里选机器建令牌; 引导是提示词 `agent-workspaces-guide` (让 Agent 跑 `hxaioa workspaces`)。
 - 机器顺序在 hxoa 插件页 (views) 最前一段, 两台以上才出, 上移 / 下移即存 (`orderMove`), 各台按顺序排; 两端照 views 画, 只有全局一份。
 
 ## 12. 分期

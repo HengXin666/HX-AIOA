@@ -355,8 +355,8 @@ test("没有进度卡的 Agent: 群在读名单带它在 hxoa 里此刻的进度
   assert.equal((await bot()).progress, undefined, "不在干活就没有");
 });
 
-// #1424 (#1423 Q2): 进度卡中间版不落库, 和回合卡一样; 状态变, PR 事件, 收卡才落 ev 与 hxoa_card
-test("进度卡同状态的进度只发实时帧: 20 次 ev 与 hxoa_card 写 0 行, 状态变 1 次落库, 开 PR 落库; 内存丢了显示落库版, 下一次心跳补齐", async () => {
+// #1424 (#1423 Q2): 进度卡中间版不落库, 和回合卡一样; 状态变, PR 事件, 收卡才落 ev 与 p_hengxin666_hxoa_card
+test("进度卡同状态的进度只发实时帧: 20 次 ev 与 p_hengxin666_hxoa_card 写 0 行, 状态变 1 次落库, 开 PR 落库; 内存丢了显示落库版, 下一次心跳补齐", async () => {
   const t = await setup();
   const g = await t.issue({ product: "muse", name: "Muse" });
   const link = t.hub.mappings.linkByGrant(g.id)!;
@@ -380,7 +380,7 @@ test("进度卡同状态的进度只发实时帧: 20 次 ev 与 hxoa_card 写 0 
     if (i === 10) await t.beat(at + 5000, [t.lane(link.tok, at + 5000, `${i}/30`, "impl: 节流期内")]);
   }
   assert.equal(w.by.ev ?? 0, 0, "ev 写 0 行");
-  assert.equal(w.by.hxoa_card ?? 0, 0, "hxoa_card 写 0 行 (dirty 只在内存)");
+  assert.equal(w.by.p_hengxin666_hxoa_card ?? 0, 0, "p_hengxin666_hxoa_card 写 0 行 (dirty 只在内存)");
   const mine = frames.filter((f) => f.id === id);
   assert.equal(mine.length, 20, "每次发卡都有实时帧, 实时性不降");
   assert.ok(mine.every((f) => f.seq === working.seq), "帧带库里那版的 seq, 客户端按 id 原地替换");
@@ -390,11 +390,11 @@ test("进度卡同状态的进度只发实时帧: 20 次 ev 与 hxoa_card 写 0 
   const raw = (sql: SqlStorage, q: string, ...b: unknown[]) => JSON.parse(sql.exec<{ body: string }>(q, ...b).toArray()[0]!.body);
   assert.equal(raw(t.sql, "SELECT body FROM ev WHERE id = ?", id).data.progress.step.done, 1, "库里还是上一次状态变化那版");
 
-  // 状态变化 1 次: ev 删 1 插 1 (连 5 个索引与序号表约 11 行, ≤12), hxoa_card 改 1 行
+  // 状态变化 1 次: ev 删 1 插 1 (连 5 个索引与序号表约 11 行, ≤12), p_hengxin666_hxoa_card 改 1 行
   w.reset();
   const T2 = T + 22 * 45_000;
   await t.beat(T2, [t.lane(link.tok, T2, "21/30", "block: 等你定配色")]);
-  assert.deepEqual(w.by, { ev: 2, hxoa_card: 1 }, "状态变化落库: ev 表 2 行, 卡片表 1 行");
+  assert.deepEqual(w.by, { ev: 2, p_hengxin666_hxoa_card: 1 }, "状态变化落库: ev 表 2 行, 卡片表 1 行");
   const blocked = t.cardMsg(g.id, row.id)!;
   assert.equal(blocked.data.progress?.state, "blocked");
   assert.ok(blocked.seq > working.seq, "状态变化换新 seq, 群里历史只留状态变化的版本");

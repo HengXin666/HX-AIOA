@@ -245,9 +245,9 @@ test("本 PR 之前建的映射绑定上没有远端键, 第一次查时本机�
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
   const minted = t.f.n;
-  for (const r of t.sql.exec<{ skey: string; body: string }>("SELECT skey, body FROM hxoa_mapping").toArray()) {
+  for (const r of t.sql.exec<{ skey: string; body: string }>("SELECT skey, body FROM p_hengxin666_hxoa_mapping").toArray()) {
     const m = JSON.parse(r.body) as Mapping;
-    t.sql.exec("UPDATE hxoa_mapping SET body = ? WHERE skey = ?", JSON.stringify({ ...m, binds: m.binds.map(({ key: _, ...b }) => b) }), r.skey);
+    t.sql.exec("UPDATE p_hengxin666_hxoa_mapping SET body = ? WHERE skey = ?", JSON.stringify({ ...m, binds: m.binds.map(({ key: _, ...b }) => b) }), r.skey);
   }
   t.f.down.add(LOCAL);
   const a = await t.list(g.token);

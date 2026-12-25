@@ -46,6 +46,8 @@ DO 的 KV 方法存在一张隐藏的 SQLite 表里, `get` / `put` / `delete` / 
 - `ctx.table(name)` 返回 `p_<插件 id>_<name>`, 插件 id 里不是小写字母, 数字, 下划线的字符换成 `_` (`server/src/plugins/sdk/host.ts` 第 66 行与第 90 行)。
 - 服务实例第一次用到才建 (`create`, `server/src/plugins/sdk/types.ts` 的 `ServerPluginDef.create`); 实际做法是在存储类里第一次调用时 `CREATE TABLE IF NOT EXISTS`, 例如地铁插件的 `MetroStore.init` (`server/src/metro/store.ts`)。没启用的插件不建表, 不读写。
 - 邮件插件不用 Hub 的表: 索引放 D1 (见第 2 节), 第一次用到时把旧版 Hub 里的 `mail` `mail_conf` `mail_fwd` `mail_facet` 搬过去再删掉 (`server/src/mail/migrate.ts`)。
+- 不经 `ctx.table` 建表的内置插件也用同一个前缀 (`server/src/plugins/sdk/table.ts` 的 `pluginTable`), 例如 hxoa 的 `p_hengxin666_hxoa_*` (`server/src/hxoa/tables.ts`, #1442)。SQL 计量先按语句里的表前缀把行读写归到插件 (`server/src/sql-meter-owner.ts`, 最长前缀匹配), 认不出再看入口与 `ctx.sql` 的标记 (#1191); 没有前缀的表算内核。
+- 从别处算得出的派生态 (例如 hxoa 的 "上次查看") 不进 Hub, 存插件自己的后端 (hxoad 的 `/v1/admin/pstore/{ns}`), Hub 只在 DO 内存缓存 (#1442, #1439)。
 - 已有的例子: 地铁 `routes` / `trip` / `fix` / `end` 四张表, 每行带账号列 `u` (`server/src/metro/plugin.ts`, `server/src/metro/store.ts`); 云 Agent 的 `gateway` / `sent` / `delivery` (`server/src/cloud-agent/plugin.ts`)。
 - GitHub 接入是 #200 之前的存量: 表名用 `gh_*`, 不走 `ctx.table`, 非主人账号在表名与 KV 键后加账号后缀 (`server/src/github/ns.ts`, `server/src/github/store.ts`)。新插件不照这个写。
 
