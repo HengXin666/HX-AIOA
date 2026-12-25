@@ -134,6 +134,33 @@ jobs:
           PY
           fi
 
+      # 工作流插件自己的 D1 (#1440): 没有就建, 把 id 写进 wrangler.toml; 部署 token 建不了库时退回同账号的临时邮箱库 (表名都带 aioa_ 前缀, 不撞)
+      - name: 确保工作流 D1
+        run: |
+          python3 - <<'PY'
+          import json, re, subprocess
+          NAME, FALLBACK = "hx-aioa-workflow", "temp-email-db"
+          def ids():
+              out = subprocess.run(["pnpm", "exec", "wrangler", "d1", "list", "--json"], capture_output=True, text=True)
+              try:
+                  return {d["name"]: d["uuid"] for d in json.loads(out.stdout[out.stdout.index("["):])}
+              except Exception:
+                  return {}
+          # 偶发失败重试: 列不出时已有的工作流库会被当成没有
+          have = ids() or ids() or ids()
+          if NAME not in have and subprocess.run(["pnpm", "exec", "wrangler", "d1", "create", NAME]).returncode == 0:
+              have = ids()
+          db = NAME if NAME in have else FALLBACK
+          uid = have.get(db) or re.search(r'database_name = "temp-email-db"\ndatabase_id = "([^"]+)"', open("wrangler.toml").read()).group(1)
+          if db != NAME:
+              print(f"::warning::建不了 D1 {NAME} (部署 token 需要 D1 编辑权限), 工作流先存进 {FALLBACK}")
+          p = "wrangler.toml"
+          s = open(p).read()
+          s = s.replace('database_name = "hx-aioa-workflow"\ndatabase_id = "WORKFLOW_DB_ID"', f'database_name = "{db}"\ndatabase_id = "{uid}"')
+          open(p, "w").write(s)
+          print(f"工作流 D1: {db}")
+          PY
+
       - name: 核对环境变量总表
         working-directory: .
         run: python3 .github/scripts/env_doc_check.py

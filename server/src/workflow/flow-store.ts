@@ -1,4 +1,6 @@
 import { FLOW_RUN_OPEN, flowSpec, flowTriggerNode, type Flow, type FlowRun } from "@hx-aioa/protocol";
+import { FLOW_RUN_T, FLOW_T } from "./constants";
+import type { D1Arg, WorkflowD1 } from "./d1";
 
 type BodyRow = { body: string };
 
@@ -7,48 +9,40 @@ const keywordOf = (f: Flow): string => {
   const s = t ? flowSpec(t) : null;
   return s?.kind === "trigger" && s.mode === "keyword" ? s.keyword : "";
 };
+const OPEN_IN = `state IN (${FLOW_RUN_OPEN.map(() => "?").join(", ")})`;
 
-// 用户工作流 (#819): flow 一行一个工作流, flow_run 一行一次运行; 运行只在开始, 每个 Agent 步骤派出与落定, 停在确认, 落定时写
+// 用户工作流 (#819): 存在插件自己的 D1 (#1440); 一行一个工作流, 一行一次运行; 运行只在开始, 每个 Agent 步骤派出与落定, 停在确认, 落定时写
 export class FlowStore {
-  private made = false;
   // 每条群消息都要问本群有没有关键词触发的工作流: 按群缓存在内存, 改工作流时丢掉
   private readonly keywords = new Map<string, Flow[]>();
-  constructor(private readonly raw: SqlStorage) {}
+  // 读到一半工作流被改了, 读回来的不进缓存
+  private gen = 0;
+  constructor(private readonly d: WorkflowD1) {}
 
-  // 建表推迟到第一次用: DO 每次唤醒都跑构造函数
-  private get sql(): SqlStorage {
-    if (!this.made) {
-      this.raw.exec("CREATE TABLE IF NOT EXISTS flow (id TEXT PRIMARY KEY, owner TEXT NOT NULL, channel TEXT NOT NULL, enabled INTEGER NOT NULL, keyword TEXT NOT NULL, updated INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID");
-      this.raw.exec("CREATE INDEX IF NOT EXISTS flow_channel ON flow (channel)");
-      this.raw.exec("CREATE INDEX IF NOT EXISTS flow_owner ON flow (owner)");
-      this.raw.exec("CREATE TABLE IF NOT EXISTS flow_run (id TEXT PRIMARY KEY, flow TEXT NOT NULL, state TEXT NOT NULL, wait INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID");
-      this.raw.exec("CREATE INDEX IF NOT EXISTS flow_run_flow ON flow_run (flow, at)");
-      // 每个桥接回合落定都按 @ 那条的 seq 问一次是不是工作流在等, 要走索引
-      this.raw.exec("CREATE INDEX IF NOT EXISTS flow_run_wait ON flow_run (wait)");
-      this.made = true;
-    }
-    return this.raw;
+  private async rows<T>(q: string, ...args: D1Arg[]): Promise<T[]> {
+    return (await this.d.all<BodyRow>(q, ...args)).map((r) => JSON.parse(r.body) as T);
   }
 
-  private rows<T>(q: string, ...args: (string | number)[]): T[] {
-    return this.sql.exec<BodyRow>(q, ...args).toArray().map((r) => JSON.parse(r.body) as T);
+  private dirty(): void {
+    this.gen++;
+    this.keywords.clear();
   }
 
-  flow(id: string): Flow | null {
-    return this.rows<Flow>("SELECT body FROM flow WHERE id = ?", id)[0] ?? null;
+  async flow(id: string): Promise<Flow | null> {
+    return (await this.rows<Flow>(`SELECT body FROM ${FLOW_T} WHERE id = ?`, id))[0] ?? null;
   }
 
-  inChannel(channel: string): Flow[] {
-    return this.rows<Flow>("SELECT body FROM flow WHERE channel = ? ORDER BY updated DESC", channel);
+  inChannel(channel: string): Promise<Flow[]> {
+    return this.rows<Flow>(`SELECT body FROM ${FLOW_T} WHERE channel = ? ORDER BY updated DESC`, channel);
   }
 
-  ownedBy(uid: string): Flow[] {
-    return this.rows<Flow>("SELECT body FROM flow WHERE owner = ? ORDER BY updated DESC", uid);
+  ownedBy(uid: string): Promise<Flow[]> {
+    return this.rows<Flow>(`SELECT body FROM ${FLOW_T} WHERE owner = ? ORDER BY updated DESC`, uid);
   }
 
-  save(f: Flow): void {
-    this.sql.exec(
-      `INSERT INTO flow (id, owner, channel, enabled, keyword, updated, body) VALUES (?, ?, ?, ?, ?, ?, ?)
+  async save(f: Flow): Promise<void> {
+    await this.d.run(
+      `INSERT INTO ${FLOW_T} (id, owner, channel, enabled, keyword, updated, body) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET channel = excluded.channel, enabled = excluded.enabled, keyword = excluded.keyword, updated = excluded.updated, body = excluded.body`,
       f.id,
       f.owner,
@@ -58,49 +52,56 @@ export class FlowStore {
       f.updated,
       JSON.stringify(f),
     );
-    this.keywords.clear();
+    this.dirty();
   }
 
-  remove(id: string): void {
-    this.sql.exec("DELETE FROM flow_run WHERE flow = ?", id);
-    this.sql.exec("DELETE FROM flow WHERE id = ?", id);
-    this.keywords.clear();
+  async remove(id: string): Promise<void> {
+    await this.d.batch([
+      { sql: `DELETE FROM ${FLOW_RUN_T} WHERE flow = ?`, args: [id] },
+      { sql: `DELETE FROM ${FLOW_T} WHERE id = ?`, args: [id] },
+    ]);
+    this.dirty();
   }
 
   /** 本群开着的关键词触发工作流 (内存缓存)。 */
-  keywordFlows(channel: string): Flow[] {
-    let list = this.keywords.get(channel);
-    if (!list) this.keywords.set(channel, (list = this.rows<Flow>("SELECT body FROM flow WHERE channel = ? AND enabled = 1 AND keyword != ''", channel)));
+  async keywordFlows(channel: string): Promise<Flow[]> {
+    const hit = this.keywords.get(channel);
+    if (hit) return hit;
+    const gen = this.gen;
+    const list = await this.rows<Flow>(`SELECT body FROM ${FLOW_T} WHERE channel = ? AND enabled = 1 AND keyword != ''`, channel);
+    if (gen === this.gen) this.keywords.set(channel, list);
     return list;
   }
 
-  run(id: string): FlowRun | null {
-    return this.rows<FlowRun>("SELECT body FROM flow_run WHERE id = ?", id)[0] ?? null;
+  async run(id: string): Promise<FlowRun | null> {
+    return (await this.rows<FlowRun>(`SELECT body FROM ${FLOW_RUN_T} WHERE id = ?`, id))[0] ?? null;
   }
 
-  runs(flow: string, limit: number): FlowRun[] {
-    return this.rows<FlowRun>("SELECT body FROM flow_run WHERE flow = ? ORDER BY at DESC LIMIT ?", flow, limit);
+  runs(flow: string, limit: number): Promise<FlowRun[]> {
+    return this.rows<FlowRun>(`SELECT body FROM ${FLOW_RUN_T} WHERE flow = ? ORDER BY at DESC LIMIT ?`, flow, limit);
   }
 
   /** 这个工作流还开着的运行 (同一时间只跑一次)。 */
-  openRun(flow: string): FlowRun | null {
-    return this.rows<FlowRun>(`SELECT body FROM flow_run WHERE flow = ? AND state IN (${FLOW_RUN_OPEN.map(() => "?").join(", ")}) LIMIT 1`, flow, ...FLOW_RUN_OPEN)[0] ?? null;
+  async openRun(flow: string): Promise<FlowRun | null> {
+    return (await this.rows<FlowRun>(`SELECT body FROM ${FLOW_RUN_T} WHERE flow = ? AND ${OPEN_IN} LIMIT 1`, flow, ...FLOW_RUN_OPEN))[0] ?? null;
   }
 
   /** 在等群里第 seq 条那一回合落定的运行。 */
-  waiting(seq: number): FlowRun | null {
-    return seq > 0 ? (this.rows<FlowRun>("SELECT body FROM flow_run WHERE wait = ? LIMIT 1", seq)[0] ?? null) : null;
+  async waiting(seq: number): Promise<FlowRun | null> {
+    return seq > 0 ? ((await this.rows<FlowRun>(`SELECT body FROM ${FLOW_RUN_T} WHERE wait = ? LIMIT 1`, seq))[0] ?? null) : null;
   }
 
-  /** 新运行; 同 id 已有就不写。 */
-  insert(r: FlowRun): boolean {
-    return this.sql.exec("INSERT INTO flow_run (id, flow, state, wait, at, body) VALUES (?, ?, ?, 0, ?, ?) ON CONFLICT(id) DO NOTHING", r.id, r.flow, r.state, r.at, JSON.stringify(r)).rowsWritten > 0;
+  /** 新运行; 同 id 已有, 或同一工作流还有开着的运行就不写 (一条语句判, 并发的第二次拿到 false)。 */
+  async insert(r: FlowRun): Promise<boolean> {
+    const q = `INSERT INTO ${FLOW_RUN_T} (id, flow, state, wait, at, body) SELECT ?, ?, ?, 0, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM ${FLOW_RUN_T} WHERE flow = ? AND ${OPEN_IN}) ON CONFLICT(id) DO NOTHING`;
+    return (await this.d.run(q, r.id, r.flow, r.state, r.at, JSON.stringify(r), r.flow, ...FLOW_RUN_OPEN)) > 0;
   }
 
   /** 写运行; from 给了只在库里还是那个状态与等待时写进 (并发的第二次拿到 false), wait 是接下来等的回合 (0 = 不等)。 */
-  put(r: FlowRun, wait = 0, from?: { state: string; wait: number }): boolean {
-    const set = "UPDATE flow_run SET state = ?, wait = ?, body = ? WHERE id = ?";
+  async put(r: FlowRun, wait = 0, from?: { state: string; wait: number }): Promise<boolean> {
+    const set = `UPDATE ${FLOW_RUN_T} SET state = ?, wait = ?, body = ? WHERE id = ?`;
     const args = [r.state, wait, JSON.stringify(r), r.id];
-    return (from ? this.sql.exec(`${set} AND state = ? AND wait = ?`, ...args, from.state, from.wait) : this.sql.exec(set, ...args)).rowsWritten > 0;
+    return (await (from ? this.d.run(`${set} AND state = ? AND wait = ?`, ...args, from.state, from.wait) : this.d.run(set, ...args))) > 0;
   }
 }

@@ -7,7 +7,7 @@ Agent 工作流 (总览 #768) 的第一个节点: PR 打开或推了新提交时
 1. `.github/workflows/review-node.yml`: `pull_request` 的 opened / synchronize / reopened / ready_for_review, 草稿与没配 `AIOA_REVIEW_GRANT` 时跳过, 令牌只读。
 2. `tools/review-node.mjs` 组交接物 (协议 `WfHandoff`): PR diff (截到 60 KB 并标明), 改动文件, 正文 Closes / Refs 的 issue 正文与最新一条 `## 功能阐述` 评论, PR 正文与评论里的图片链接, 门禁 (ui: 改了 `client/web` 或 `client/android`; billing: 按 `tools/cf-gate-rules.json`; newFiles: 新增的行为文件, `check-aop` 口径), PR 正文里的 `作者会话: <令牌 id>`; 带时间戳 HMAC 签名 POST 一次, 不等评审回复。
 3. `POST /api/v1/workflow/review` (不认 bearer): 没配 `WORKFLOW_HOOK_SECRET` 503, 签名错或时间戳超 5 分钟 401, 正文不对 400; 之后过切点 `agent.workflow.start`。
-4. `agent.workflow.start` 的 `core:`: 同一 `repo#pr@sha` 只评一次 (返回 `duplicate`, 失败的可重来), 最近 24 小时最多 50 次; 按评审令牌的网关账号经 `agent.session.send` 新开对话 `评审 PR #N @sha`, 第一条是提示词 `workflow-review` 渲染的交接物; 写运行记录 `wf_run`。
+4. `agent.workflow.start` 的 `core:`: 同一 `repo#pr@sha` 只评一次 (返回 `duplicate`, 失败的可重来), 最近 24 小时最多 50 次; 按评审令牌的网关账号经 `agent.session.send` 新开对话 `评审 PR #N @sha`, 第一条是提示词 `workflow-review` 渲染的交接物; 写运行记录 `aioa_wf_run` (工作流自己的 D1 `WORKFLOW_DB`, #1440; 日上限在占位语句里一起判)。
 5. 网关回调 → `agent.reply.archive` 的 `core:` 先认评审运行的对话, 交给 `agent.workflow.verdict`: 协议 `parseReview` 切出 `## 交互评审` / `## CF 额度评审` / `## 代码评审`, 没有代码评审段不落定 (等下一条回复); 落定一次后每段经 `vcs.pr.comment` 发一条评论 (首行段名, 第二行 `独立评审节点 · <Agent 名> · <sha 前 7 位>`), GitHub 授权插件以评审令牌颁发人的授权发。
 6. `agent.workflow.route` 的 `core:` 按协议 `reviewRoute`: 通过结束; 需改且之前需改次数 < 2 回滚 (提示词 `workflow-rollback` 的 rollback 节经网关发回作者会话, 作者会话令牌有网关目标时); 否则告警群 (warn 节, 经 pipeline)。
 
