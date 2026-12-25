@@ -39,7 +39,8 @@ test(`已迁移库 (每表 ${K} 行, ev ${EV} 条): 第二次起每次唤醒 ini
 });
 
 test("旧库升级 (换部署, 缺 ev_kind_rare): 第一次唤醒建索引, 下一次起回到上限内; 唤醒不碰邮件表", async () => {
-  await lab.raw(["DROP INDEX ev_kind_rare"]);
+  // 旧库: 缓存那一行写于建 ev_kind_rare 的代码之前 (#1473 换部署不再整批重跑)
+  await lab.raw(["DROP INDEX ev_kind_rare", "DELETE FROM schema_ver"]);
   lab.deploy("v2");
   const up = await lab.wake();
   assert.ok(up.rows.some((r) => /CREATE INDEX IF NOT EXISTS ev_kind_rare/.test(r.stmt) && r.r >= EV), "建索引读了 ev 全表");
