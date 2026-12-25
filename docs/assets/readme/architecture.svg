@@ -1,21 +1,149 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" width="960" height="460" role="img" aria-label="HX-AIOA 架构: 适配器接入消息总线, Agent 读全局上下文">
-<style>
-  .bg{fill:#f6f9fc} .card{fill:#ffffff;stroke:#e3e9f2} .fg{fill:#0f172a} .mut{fill:#5b6b82}
-  .ring{stroke:#93c5fd} .chip{fill:#eef4ff;stroke:#c7d7f5} .chipt{fill:#1e3a8a}
-  .acc{fill:#3b82f6} .acc2{fill:#f59e0b} .line{stroke:#cbd5e1}
-  @media (prefers-color-scheme: dark){
-    .bg{fill:#0d1117} .card{fill:#161b22;stroke:#30363d} .fg{fill:#e6edf3} .mut{fill:#8b949e}
-    .ring{stroke:#1f6feb} .chip{fill:#1c2433;stroke:#2f3d55} .chipt{fill:#a5c8ff}
-    .line{stroke:#30363d}
-  }
-  text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif}
-  .spin{transform-origin:200px 200px;animation:spin 40s linear infinite}
-  .spinr{transform-origin:200px 200px;animation:spin 60s linear infinite reverse}
-  .pulse{transform-origin:200px 200px;animation:pulse 3s ease-in-out infinite}
-  .bolt{animation:blink 2.4s ease-in-out infinite}
-  .fade{}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  @keyframes pulse{0%,100%{opacity:.15;transform:scale(1)}50%{opacity:.45;transform:scale(1.06)}}
-  @keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
-  @keyframes fade{to{opacity:1}}
-</style><rect class="bg" width="960" height="460" rx="24"/><text class="fg" x="32" y="44" font-size="20" font-weight="700">消息总线 + Agent</text><text class="mut" x="32" y="68" font-size="13">数据图表只是视图; 总线把一切汇在一起, Agent 作为第一公民看见全部上下文并动手</text><g class="fade" style="animation-delay:0.0s"><rect class="card" x="32" y="100" width="150" height="38" rx="10" stroke-width="1.2"/><text class="fg" x="107" y="124" font-size="14" text-anchor="middle">邮件</text></g><path class="line" d="M182,119 C260,119 270,250 350,250" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="2.4s" begin="0.0s" repeatCount="indefinite" path="M182,119 C260,119 270,250 350,250"/></circle><g class="fade" style="animation-delay:0.1s"><rect class="card" x="32" y="152" width="150" height="38" rx="10" stroke-width="1.2"/><text class="fg" x="107" y="176" font-size="14" text-anchor="middle">CI 流水线</text></g><path class="line" d="M182,171 C260,171 270,250 350,250" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="2.4s" begin="-0.4s" repeatCount="indefinite" path="M182,171 C260,171 270,250 350,250"/></circle><g class="fade" style="animation-delay:0.2s"><rect class="card" x="32" y="204" width="150" height="38" rx="10" stroke-width="1.2"/><text class="fg" x="107" y="228" font-size="14" text-anchor="middle">GitHub</text></g><path class="line" d="M182,223 C260,223 270,250 350,250" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="2.4s" begin="-0.8s" repeatCount="indefinite" path="M182,223 C260,223 270,250 350,250"/></circle><g class="fade" style="animation-delay:0.3s"><rect class="card" x="32" y="256" width="150" height="38" rx="10" stroke-width="1.2"/><text class="fg" x="107" y="280" font-size="14" text-anchor="middle">系统通知</text></g><path class="line" d="M182,275 C260,275 270,250 350,250" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="2.4s" begin="-1.2s" repeatCount="indefinite" path="M182,275 C260,275 270,250 350,250"/></circle><g class="fade" style="animation-delay:0.4s"><rect class="card" x="32" y="308" width="150" height="38" rx="10" stroke-width="1.2"/><text class="fg" x="107" y="332" font-size="14" text-anchor="middle">探针指标</text></g><path class="line" d="M182,327 C260,327 270,250 350,250" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="2.4s" begin="-1.6s" repeatCount="indefinite" path="M182,327 C260,327 270,250 350,250"/></circle><g class="fade" style="animation-delay:0.5s"><rect class="card" x="32" y="360" width="150" height="38" rx="10" stroke-width="1.2"/><text class="fg" x="107" y="384" font-size="14" text-anchor="middle">任意插件</text></g><path class="line" d="M182,379 C260,379 270,250 350,250" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="2.4s" begin="-2.0s" repeatCount="indefinite" path="M182,379 C260,379 270,250 350,250"/></circle><text class="mut" x="107" y="430" font-size="12" text-anchor="middle">适配器 (插件) 接入</text><g><rect class="card" x="350" y="170" width="260" height="160" rx="18" stroke-width="1.5"/><circle class="acc pulse" style="transform-origin:480px 250px" cx="480" cy="250" r="70" opacity=".2"/><text class="fg" x="480" y="222" font-size="18" font-weight="700" text-anchor="middle">消息总线</text><text class="mut" x="480" y="248" font-size="12" text-anchor="middle">Worker + Hub Durable Object</text><text class="mut" x="480" y="268" font-size="12" text-anchor="middle">休眠 WebSocket · seq 补拉 · ack 兜底</text><text class="mut" x="480" y="288" font-size="12" text-anchor="middle">SQLite 只存真正的消息</text><text class="mut" x="480" y="310" font-size="11" text-anchor="middle" opacity=".8">Cloudflare 免费额度</text></g><rect class="card" x="390" y="360" width="180" height="56" rx="14" stroke-width="1.5"/><text class="fg" x="480" y="384" font-size="15" font-weight="700" text-anchor="middle">Agent · 第一公民</text><text class="mut" x="480" y="404" font-size="11" text-anchor="middle">本地 Agent · 云 Agent · Agent GUI</text><path class="line" d="M455,330 L455,360" stroke-width="1.5"/><circle r="3.5" class="acc2"><animateMotion dur="1.2s" begin="0.0s" repeatCount="indefinite" path="M455,330 L455,360"/></circle><path class="line" d="M505,360 L505,330" stroke-width="1.5"/><circle r="3.5" class="acc2"><animateMotion dur="1.2s" begin="-0.6s" repeatCount="indefinite" path="M505,360 L505,330"/></circle><g class="fade" style="animation-delay:0.4s"><rect class="card" x="770" y="130" width="160" height="58" rx="12" stroke-width="1.2"/><text class="fg" x="850" y="155" font-size="15" font-weight="700" text-anchor="middle">安卓</text><text class="mut" x="850" y="174" font-size="11" text-anchor="middle">独立 :link 进程</text></g><path class="line" d="M610,250 C690,250 690,159 770,159" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="1.8s" begin="0.0s" repeatCount="indefinite" path="M610,250 C690,250 690,159 770,159"/></circle><g class="fade" style="animation-delay:0.5s"><rect class="card" x="770" y="220" width="160" height="58" rx="12" stroke-width="1.2"/><text class="fg" x="850" y="245" font-size="15" font-weight="700" text-anchor="middle">Web</text><text class="mut" x="850" y="264" font-size="11" text-anchor="middle">电脑宽度 + 终端</text></g><path class="line" d="M610,250 C690,250 690,249 770,249" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="1.8s" begin="-0.6s" repeatCount="indefinite" path="M610,250 C690,250 690,249 770,249"/></circle><g class="fade" style="animation-delay:0.6s"><rect class="card" x="770" y="310" width="160" height="58" rx="12" stroke-width="1.2"/><text class="fg" x="850" y="335" font-size="15" font-weight="700" text-anchor="middle">数据图表</text><text class="mut" x="850" y="354" font-size="11" text-anchor="middle">总览 · 资源 · 额度</text></g><path class="line" d="M610,250 C690,250 690,339 770,339" fill="none" stroke-width="1.5"/><circle r="3.5" class="acc"><animateMotion dur="1.8s" begin="-1.2s" repeatCount="indefinite" path="M610,250 C690,250 690,339 770,339"/></circle><text class="mut" x="850" y="430" font-size="12" text-anchor="middle">双工, 服务端到屏幕 ≤ 3 秒</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+  </defs>
+  <rect width="1200" height="780" fill="#ffffff"/>
+  <text x="600" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#222">HX-AIOA 架构: 消息总线 + Agent, 万物皆插件</text>
+  <text x="600" y="58" text-anchor="middle" font-size="13" fill="#666">一个框在哪条泳道, 就跑在哪 · 蓝灰 = 原生 (必须存 CF) · 橙 = 插件带来 (存插件后端或 VPS) · 灰 = 外部</text>
+
+  <!-- lanes -->
+  <g font-size="16" font-weight="700" fill="#333">
+    <rect x="20" y="76" width="250" height="520" rx="10" fill="#f6f7f9" stroke="#d5d9e0"/>
+    <text x="145" y="102" text-anchor="middle">客户端</text>
+    <rect x="285" y="76" width="420" height="520" rx="10" fill="#f6f7f9" stroke="#d5d9e0"/>
+    <text x="495" y="102" text-anchor="middle">Cloudflare (Workers + DO)</text>
+    <rect x="720" y="76" width="230" height="520" rx="10" fill="#f6f7f9" stroke="#d5d9e0"/>
+    <text x="835" y="102" text-anchor="middle">VPS</text>
+    <rect x="965" y="76" width="215" height="520" rx="10" fill="#f6f7f9" stroke="#d5d9e0"/>
+    <text x="1072" y="102" text-anchor="middle">外部</text>
+  </g>
+
+  <!-- clients -->
+  <g fill="#333">
+    <rect x="40" y="122" width="210" height="56" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="145" y="146" text-anchor="middle" font-weight="700">Web</text>
+    <text x="145" y="166" text-anchor="middle" font-size="12">React 19 + HX-UI 2, 电脑宽度</text>
+    <rect x="40" y="192" width="210" height="56" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="145" y="216" text-anchor="middle" font-weight="700">安卓</text>
+    <text x="145" y="236" text-anchor="middle" font-size="12">Compose, 长连接在 :link 进程</text>
+    <rect x="40" y="262" width="210" height="56" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="145" y="286" text-anchor="middle" font-weight="700">hxaioa 命令行</text>
+    <text x="145" y="306" text-anchor="middle" font-size="12">Agent 收发, 巡群, 外接令牌</text>
+    <rect x="40" y="332" width="210" height="56" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="145" y="356" text-anchor="middle" font-weight="700">探针</text>
+    <text x="145" y="376" text-anchor="middle" font-size="12">主机指标, 终端, Docker</text>
+    <rect x="40" y="410" width="210" height="166" rx="8" fill="#fff" stroke="#8aa0bf" stroke-dasharray="5 4"/>
+    <text x="145" y="434" text-anchor="middle" font-weight="700">两端共用</text>
+    <text x="145" y="458" text-anchor="middle" font-size="12">protocol/ 唯一真源</text>
+    <text x="145" y="480" text-anchor="middle" font-size="12">AIOA Kit 同名组件</text>
+    <text x="145" y="502" text-anchor="middle" font-size="12">插件界面只经 views + 插槽</text>
+    <text x="145" y="524" text-anchor="middle" font-size="12">主题令牌由 HX-UI 生成</text>
+    <text x="145" y="546" text-anchor="middle" font-size="12">服务端发出到展示 ≤ 3 秒</text>
+  </g>
+
+  <!-- CF -->
+  <g fill="#333">
+    <rect x="305" y="122" width="380" height="50" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="495" y="143" text-anchor="middle" font-weight="700">Worker</text>
+    <text x="495" y="162" text-anchor="middle" font-size="12">路由, 鉴权, Web 静态资源, 插件 HTTP 入口</text>
+    <rect x="305" y="186" width="380" height="150" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="495" y="210" text-anchor="middle" font-weight="700">Hub (Durable Object, 唯一主库)</text>
+    <text x="495" y="232" text-anchor="middle" font-size="12">SQLite: 消息 ev, 群, 账号, 外接令牌, 桥接, 议题, 定时</text>
+    <text x="495" y="254" text-anchor="middle" font-size="12">休眠 WebSocket, 心跳不唤醒, 一个闹钟复用</text>
+    <text x="495" y="276" text-anchor="middle" font-size="12">1.5 秒没 ack 走厂商推送兜底</text>
+    <rect x="325" y="288" width="340" height="36" rx="6" fill="#fde3c8" stroke="#d99a5b"/>
+    <text x="495" y="311" text-anchor="middle" font-size="12">还没搬走的插件表 (p_&lt;插件&gt;_*, 计量归插件)</text>
+    <rect x="305" y="350" width="185" height="56" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="397" y="374" text-anchor="middle" font-weight="700">HxoaWatcher DO</text>
+    <text x="397" y="394" text-anchor="middle" font-size="12">只轮询离线的 hxoad</text>
+    <rect x="500" y="350" width="185" height="56" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="592" y="374" text-anchor="middle" font-weight="700">R2</text>
+    <text x="592" y="394" text-anchor="middle" font-size="12">附件, 邮件原文</text>
+    <rect x="305" y="420" width="185" height="56" rx="8" fill="#fde3c8" stroke="#d99a5b"/>
+    <text x="397" y="444" text-anchor="middle" font-weight="700">D1</text>
+    <text x="397" y="464" text-anchor="middle" font-size="12">邮件索引, 待办, 工作流</text>
+    <rect x="500" y="420" width="185" height="56" rx="8" fill="#fde3c8" stroke="#d99a5b"/>
+    <text x="592" y="444" text-anchor="middle" font-weight="700">KV</text>
+    <text x="592" y="464" text-anchor="middle" font-size="12">GitHub 走势快照</text>
+    <rect x="305" y="490" width="380" height="86" rx="8" fill="#fff" stroke="#c0392b" stroke-dasharray="5 4"/>
+    <text x="495" y="514" text-anchor="middle" font-weight="700" fill="#c0392b">CF 额度红线 (#1344)</text>
+    <text x="495" y="538" text-anchor="middle" font-size="12">全账号每天不超过免费额度的 10%</text>
+    <text x="495" y="560" text-anchor="middle" font-size="12">能在 VPS 算好的不进 CF; 瞬时态只在内存</text>
+  </g>
+
+  <!-- VPS -->
+  <g fill="#333">
+    <rect x="740" y="122" width="190" height="150" rx="8" fill="#fde3c8" stroke="#d99a5b"/>
+    <text x="835" y="146" text-anchor="middle" font-weight="700">hxoad</text>
+    <text x="835" y="170" text-anchor="middle" font-size="12">工作区映射, 跑命令</text>
+    <text x="835" y="192" text-anchor="middle" font-size="12">pstore: 插件派生态</text>
+    <text x="835" y="214" text-anchor="middle" font-size="12">(信息流信号, 回合派生态,</text>
+    <text x="835" y="234" text-anchor="middle" font-size="12">hxoa seen, 推送审计)</text>
+    <text x="835" y="256" text-anchor="middle" font-size="12">消息读副本, GitHub 接口</text>
+    <rect x="740" y="290" width="190" height="80" rx="8" fill="#e9e9e9" stroke="#9a9a9a"/>
+    <text x="835" y="316" text-anchor="middle" font-weight="700">BotArk 网关</text>
+    <text x="835" y="338" text-anchor="middle" font-size="12">把活转进云 Agent 对话,</text>
+    <text x="835" y="358" text-anchor="middle" font-size="12">回复回调 Hub</text>
+  </g>
+
+  <!-- external -->
+  <g fill="#333">
+    <rect x="985" y="122" width="175" height="80" rx="8" fill="#e9e9e9" stroke="#9a9a9a"/>
+    <text x="1072" y="148" text-anchor="middle" font-weight="700">云 Agent</text>
+    <text x="1072" y="170" text-anchor="middle" font-size="12">Hark 等, 各自一个对话</text>
+    <text x="1072" y="190" text-anchor="middle" font-size="12">经 hxoa 连 hxoad 动手</text>
+    <rect x="985" y="216" width="175" height="56" rx="8" fill="#e9e9e9" stroke="#9a9a9a"/>
+    <text x="1072" y="240" text-anchor="middle" font-weight="700">本地 Agent</text>
+    <text x="1072" y="260" text-anchor="middle" font-size="12">Claude Code, Codex, DSH</text>
+    <rect x="985" y="286" width="175" height="56" rx="8" fill="#e9e9e9" stroke="#9a9a9a"/>
+    <text x="1072" y="310" text-anchor="middle" font-weight="700">数据源</text>
+    <text x="1072" y="330" text-anchor="middle" font-size="12">邮件, GitHub, CI, 网盘</text>
+    <rect x="985" y="356" width="175" height="56" rx="8" fill="#e9e9e9" stroke="#9a9a9a"/>
+    <text x="1072" y="380" text-anchor="middle" font-weight="700">厂商推送</text>
+    <text x="1072" y="400" text-anchor="middle" font-size="12">MiPush, Web Push</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#555" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M250 150 L303 147"/>
+    <path d="M250 220 L303 152"/>
+    <path d="M250 290 L303 160"/>
+    <path d="M250 360 L303 165"/>
+    <path d="M495 172 L495 184"/>
+    <path d="M685 230 L738 316"/>
+    <path d="M930 330 L983 165"/>
+    <path d="M983 185 L932 200"/>
+    <path d="M685 210 L738 195"/>
+    <path d="M983 314 L958 314 L958 114 L700 114 L687 128"/>
+    <path d="M685 270 C 820 420, 900 400, 983 384"/>
+  </g>
+  <g font-size="11" fill="#555">
+    <text x="262" y="135">WebSocket</text>
+    <text x="696" y="292">① @ 转发</text>
+    <text x="938" y="268">②</text>
+    <text x="946" y="186">③</text>
+    <text x="689" y="226">读副本, 派生态</text>
+    <text x="800" y="420">兜底推送</text>
+    <text x="726" y="109">webhook</text>
+  </g>
+
+  <!-- AOP layer -->
+  <g fill="#333">
+    <rect x="20" y="612" width="1160" height="150" rx="10" fill="#fff8e6" stroke="#e0b44c"/>
+    <text x="600" y="640" text-anchor="middle" font-size="17" font-weight="700">切面层: 万物皆插件 = 处处可切面 (#578)</text>
+    <text x="600" y="668" text-anchor="middle" font-size="13">推送, @ 处理, 权限, 提示词, 定时, Agent 预设, UI 渲染 ... 用户看得见或能改变的行为都是登记过的具名切点</text>
+    <rect x="70" y="684" width="300" height="56" rx="8" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="220" y="708" text-anchor="middle" font-weight="700">core: 默认实现</text>
+    <text x="220" y="728" text-anchor="middle" font-size="12">内核行为也只是一个切面</text>
+    <rect x="450" y="684" width="300" height="56" rx="8" fill="#fde3c8" stroke="#d99a5b"/>
+    <text x="600" y="708" text-anchor="middle" font-weight="700">插件切面 around(jp, next)</text>
+    <text x="600" y="728" text-anchor="middle" font-size="12">改入参, 改结果, 短路, 整个替换</text>
+    <rect x="830" y="684" width="300" height="56" rx="8" fill="#fde3c8" stroke="#d99a5b"/>
+    <text x="980" y="708" text-anchor="middle" font-weight="700">插件盖插件</text>
+    <text x="980" y="728" text-anchor="middle" font-size="12">有条件短路可共存, 只有无条件替换互斥</text>
+  </g>
+  <g stroke="#555" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M448 712 L372 712"/>
+    <path d="M828 712 L752 712"/>
+  </g>
+</svg>

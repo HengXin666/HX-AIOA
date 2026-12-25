@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+  </defs>
+  <rect width="1200" height="430" fill="#ffffff"/>
+  <text x="600" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#222">开发流程: 主人定方向, Agent 全程实现</text>
+
+  <g fill="#333">
+    <rect x="20" y="60" width="180" height="120" rx="10" fill="#fff8e6" stroke="#e0b44c"/>
+    <text x="110" y="88" text-anchor="middle" font-weight="700">主人</text>
+    <text x="110" y="114" text-anchor="middle" font-size="12">需求方向</text>
+    <text x="110" y="136" text-anchor="middle" font-size="12">架构升级</text>
+    <text x="110" y="158" text-anchor="middle" font-size="12">原话写进 issue</text>
+
+    <rect x="240" y="60" width="180" height="120" rx="10" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="330" y="88" text-anchor="middle" font-weight="700">1. issue</text>
+    <text x="330" y="114" text-anchor="middle" font-size="12">冷读格式 (issue-lint)</text>
+    <text x="330" y="136" text-anchor="middle" font-size="12">至少一张 SVG 图</text>
+    <text x="330" y="158" text-anchor="middle" font-size="12">功能阐述 + ### 切点</text>
+
+    <rect x="460" y="60" width="180" height="120" rx="10" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="550" y="88" text-anchor="middle" font-weight="700">2. 分支实现</text>
+    <text x="550" y="114" text-anchor="middle" font-size="12">一个会话一个 worktree</text>
+    <text x="550" y="136" text-anchor="middle" font-size="12">pstack 选 playbook</text>
+    <text x="550" y="158" text-anchor="middle" font-size="12">子 agent 写, 自己审</text>
+
+    <rect x="680" y="60" width="180" height="120" rx="10" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="770" y="88" text-anchor="middle" font-weight="700">3. 本地验证</text>
+    <text x="770" y="114" text-anchor="middle" font-size="12">只跑改到的部分</text>
+    <text x="770" y="136" text-anchor="middle" font-size="12">typecheck, test, check:*</text>
+    <text x="770" y="158" text-anchor="middle" font-size="12">没跑过不说通过</text>
+
+    <rect x="900" y="60" width="280" height="120" rx="10" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="1040" y="88" text-anchor="middle" font-weight="700">4. PR</text>
+    <text x="1040" y="114" text-anchor="middle" font-size="12">标题 type(scope): 描述</text>
+    <text x="1040" y="136" text-anchor="middle" font-size="12">正文 Closes #N, ## 更新说明</text>
+    <text x="1040" y="158" text-anchor="middle" font-size="12">碰计费面发 ## CF 额度评审</text>
+
+    <rect x="900" y="230" width="280" height="170" rx="10" fill="#fde3c8" stroke="#d99a5b"/>
+    <text x="1040" y="258" text-anchor="middle" font-weight="700">5. CI 门禁 (不过不准合)</text>
+    <text x="1040" y="284" text-anchor="middle" font-size="12">ixd-gate: 功能阐述与切面棘轮</text>
+    <text x="1040" y="306" text-anchor="middle" font-size="12">cf-gate: CF 额度评审</text>
+    <text x="1040" y="328" text-anchor="middle" font-size="12">notes-gate: 更新说明</text>
+    <text x="1040" y="350" text-anchor="middle" font-size="12">commit-lint, lines (500 行), aop,</text>
+    <text x="1040" y="372" text-anchor="middle" font-size="12">kit, theme, env-doc, plugins</text>
+
+    <rect x="560" y="230" width="300" height="170" rx="10" fill="#e9e9e9" stroke="#9a9a9a"/>
+    <text x="710" y="258" text-anchor="middle" font-weight="700">6. 独立评审 (review-node)</text>
+    <text x="710" y="284" text-anchor="middle" font-size="12">新开一个评审云 Agent 会话</text>
+    <text x="710" y="306" text-anchor="middle" font-size="12">## 代码评审 / ## CF 额度评审</text>
+    <text x="710" y="328" text-anchor="middle" font-size="12">需改发回作者会话</text>
+    <text x="710" y="350" text-anchor="middle" font-size="12">验收清单对着产物逐条勾,</text>
+    <text x="710" y="372" text-anchor="middle" font-size="12">不以 CI 绿代替</text>
+
+    <rect x="240" y="230" width="280" height="170" rx="10" fill="#dbe4f0" stroke="#8aa0bf"/>
+    <text x="380" y="258" text-anchor="middle" font-weight="700">7. squash 合入 main, 自动部署</text>
+    <text x="380" y="284" text-anchor="middle" font-size="12">deploy.yml: Worker + Web</text>
+    <text x="380" y="306" text-anchor="middle" font-size="12">android.yml: 签名 APK 发 Releases</text>
+    <text x="380" y="328" text-anchor="middle" font-size="12">cli.yml: hxaioa 单文件</text>
+    <text x="380" y="350" text-anchor="middle" font-size="12">更新说明进 Web 更新动态</text>
+    <text x="380" y="372" text-anchor="middle" font-size="12">与安卓首启弹窗</text>
+
+    <rect x="20" y="230" width="180" height="170" rx="10" fill="#fff8e6" stroke="#e0b44c"/>
+    <text x="110" y="258" text-anchor="middle" font-weight="700">8. 回写</text>
+    <text x="110" y="284" text-anchor="middle" font-size="12">issue 结论写回正文</text>
+    <text x="110" y="306" text-anchor="middle" font-size="12">AGENTS.md 与代码</text>
+    <text x="110" y="328" text-anchor="middle" font-size="12">对不上当场改</text>
+    <text x="110" y="350" text-anchor="middle" font-size="12">跨仓决定写回</text>
+    <text x="110" y="372" text-anchor="middle" font-size="12">HX-Home</text>
+  </g>
+  <g stroke="#555" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M200 120 L238 120"/>
+    <path d="M420 120 L458 120"/>
+    <path d="M640 120 L678 120"/>
+    <path d="M860 120 L898 120"/>
+    <path d="M1040 180 L1040 228"/>
+    <path d="M900 315 L862 315"/>
+    <path d="M560 315 L522 315"/>
+    <path d="M240 315 L202 315"/>
+    <path d="M110 230 L110 182"/>
+  </g>
+</svg>
