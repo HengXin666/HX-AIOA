@@ -379,7 +379,8 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
-    if (isCtxSocket(ws)) return;
+    // 外接令牌的连接只认读副本的上行帧 (#1529 ctx_relay_read), 其余照旧不理
+    if (isCtxSocket(ws)) return void (typeof data === "string" && (await this.core.ctx.stream.relayIn(ws, data)));
     if (typeof data !== "string") return void this.err(ws, CODE_BAD_REQUEST, ERR_BAD_FRAME);
     const att = attOf(ws);
     this.meter.as(...whoOfAttachment(att));

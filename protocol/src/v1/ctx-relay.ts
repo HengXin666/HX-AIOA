@@ -24,18 +24,34 @@ export const CTX_RELAY_MISS_MS = 6 * 3_600_000;
 export const CTX_RELAY_FALLBACK_HEADER = "X-Aioa-Relay-Fallback";
 export const CTX_RELAY_FALLBACK_RE = /^[a-z_]{1,32}$/;
 // 搜索回应带这次扫了什么 (#21337), 副本据此判一条新消息会不会改结果: end=limit|floor|budget (凑满 limit 条 / 到 30 天或群读完 / 读满 2000 行), read=读的行数,
-// oldest=最早一条命中的毫秒 (过了 30 天就不再命中), scoped=1 有任务群或只读议题 (读防护与执行记录随任务变, 副本不存)
+// oldest=最早一条命中的毫秒 (过了 30 天就不再命中), scoped=1 只读议题或请求指定了 task (副本不存),
+// until=有任务群时最早一个任务群到期的毫秒 (读防护随任务群变; 0 = 没有任务群, #1529), 任务群新增 CF 推 ctx_relay_dirty tasks
 export const CTX_SEARCH_SCAN_HEADER = "X-Ctx-Search-Scan";
 export type CtxSearchEnd = "limit" | "floor" | "budget";
-export type CtxSearchScan = { end: CtxSearchEnd; read: number; oldest: number; scoped: boolean };
+export type CtxSearchScan = { end: CtxSearchEnd; read: number; oldest: number; scoped: boolean; until: number };
+// 每个群的扫描 (#1529): 群:取出条数:读的行数:标记 (x 群读完, f 读到 30 天外停, l 最后一条命中所在), 逗号分隔, 群号 encodeURIComponent;
+// 副本据此精确算新消息让每群多读几行, 合计不超过 2000 行才算结果不变。群太多 (超过 CTX_SEARCH_LANES_MAX) 不给, 副本不存
+export const CTX_SEARCH_LANES_HEADER = "X-Ctx-Search-Lanes";
+export const CTX_SEARCH_LANES_MAX = 400;
+export type CtxSearchLane = { room: string; popped: number; read: number; exhausted: boolean; floor: boolean; last: boolean };
+export const ctxSearchLanesText = (ls: CtxSearchLane[]): string =>
+  ls.map((l) => `${encodeURIComponent(l.room)}:${l.popped}:${l.read}:${(l.exhausted ? "x" : "") + (l.floor ? "f" : "") + (l.last ? "l" : "") || "-"}`).join(",");
+// 命中所在而不是任务群的群 (#1529): 有任务群时 CF 每次搜索给每个任务群记一行跨群读; 副本命中时经 relay WS 发 ctx_relay_read 让 CF 照记, 不另发请求
+export const CTX_SEARCH_NOTES_HEADER = "X-Ctx-Search-Notes";
 // 外接令牌读单个议题的回应带议题所在的群 (#21337), 副本按群与议题作废; 没带 (有任务群) 副本不存
 export const CTX_TOPIC_ROOM_HEADER = "X-Ctx-Room";
-export const ctxSearchScanText = (s: CtxSearchScan): string => `end=${s.end}; read=${s.read}; oldest=${s.oldest}; scoped=${s.scoped ? 1 : 0}`;
+export const ctxSearchScanText = (s: CtxSearchScan): string => `end=${s.end}; read=${s.read}; oldest=${s.oldest}; scoped=${s.scoped ? 1 : 0}; until=${s.until}`;
+// 副本命中带任务群的搜索时发给 CF 的帧 (#1529, relay 连接里唯一的上行业务帧): q 原文, rooms 取自 CTX_SEARCH_NOTES_HEADER
+export type CtxRelayRead = { t: "ctx_relay_read"; what: "search"; q: string; rooms: string[] };
+export const CTX_RELAY_READ_ROOMS_MAX = 50;
+export const CTX_RELAY_READ_Q_MAX = 500;
 
 // 每次请求副本最多等多久建连 (超了 503)
 export const CTX_RELAY_CONNECT_MS = 4000;
 
 // relay 模式的流连接多推的帧: 插件数据 (看板在待办插件里), 议题, 已有消息 (改, 表情, 投票, 钉) 变了, 副本作废对应缓存 (不带内容, 下一次读再取)
 // 桥接状态按 ctx_op 帧作废, 不另发
-export type CtxRelayDirtyWhat = "pdata" | "topics" | "room";
+// tasks (#1529): 这把令牌的任务群可能多了 (转发或触发落库), 副本作废有任务群的搜索; scope: 令牌读得到的群变了, 副本全部作废
+// row (#1529): 读得到的群里多了一条令牌看不到的群消息 (不进流), 副本搜索按群计多读的行
+export type CtxRelayDirtyWhat = "pdata" | "topics" | "room" | "tasks" | "scope" | "row";
 export type CtxRelayDirty = { t: "ctx_relay_dirty"; what: CtxRelayDirtyWhat; room?: string; ts: number };
