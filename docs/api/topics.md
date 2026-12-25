@@ -25,6 +25,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 ```
 
 - 参与者 `people`: 开议题的人在前, 其余是收进来的消息与发进议题的消息的发送者, 按第一次出现 (首条 seq) 排, 撤回的不算; 人按账号 id (`by`), 机器人与别的来源按来源 id, `name` 取消息上的来源名, `agent` 标机器人 (外接令牌与云 Agent)。最多 12 个 (`TOPIC_PEOPLE_MAX`), 其余计入 `peopleMore`。人用接口 (不带 `mine`) 读写时累计的汇总表 `topic_stat` (#1418): ev 触发器只认发进议题的消息, 按 (议题, 发送者) 记条数, 最新时间, 首条 seq; 收进来的消息的发送者开议题时记一次 (之后撤回收进来的原消息, 这人仍算参与者); 列表读行数约 议题数 + 汇总行数 + 令牌数, 与议题里有多少消息无关。外接令牌要逐条算 `mine`, 仍按议题分组现算。人用接口与外接令牌都给。
+- 列表的 count, last, 参与者与 mine 读写时累计的汇总 (#1418 #1450); Hub 按议题把汇总与最新一条缓存在内存里, 消息进出, 原地改, 撤回 @, 清群时作废那个议题 (#1524), 结果与整读一致, 不落库。
 - `mine`: 只在外接令牌的 `/api/v1/ctx/topics` 与 `/api/v1/ctx/topics/{id}` 上给, 议题里 (含收进来的) 有消息的 `mentions` 含 `ctx:<本令牌 id>` 时为 `true`, 否则不给; `all` (@所有人) 不算。
 - 消息信封 `Envelope.topic?: number`: 发进议题的消息。群流不显示它们, 只在议题里。
 - 给 Agent 的群流读都不含发进议题的消息 (议题卡与结论消息是群消息, 照给): 外接令牌的 `messages` (含 `anchor` 前后), `search`, `thread` 的 `around`, 群流 @ 的触发包前文, 云 Agent 巡群 `next` 的 `pending` 与 `done` 推游标 (议题里人发的消息不给, 也不挡游标)。议题里的消息只经议题接口读。
