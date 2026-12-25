@@ -55,6 +55,7 @@ export const PATH_CHAT_INVITES = "/api/v1/chats/{channel}/invites";
 export const PATH_CHAT_MEMBER = "/api/v1/chats/{channel}/members/{id}";
 export const PATH_CHAT_MEMBERS = "/api/v1/chats/{channel}/members";
 export const PATH_CHAT_MENTION_STATUS = "/api/v1/chats/{channel}/mentions/{seq}";
+export const PATH_CHAT_MENTION_STATUSES = "/api/v1/chats/{channel}/mentions";
 export const PATH_CHAT_MESSAGES = "/api/v1/chats/{channel}/messages";
 export const PATH_CHAT_MSG_PIN = "/api/v1/chats/{channel}/msg-pins/{seq}";
 export const PATH_CHAT_MSG_PINS = "/api/v1/chats/{channel}/msg-pins";

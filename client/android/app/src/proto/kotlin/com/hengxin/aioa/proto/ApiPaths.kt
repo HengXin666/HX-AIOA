@@ -57,6 +57,7 @@ object ApiPaths {
     const val PATH_CHAT_MEMBER = "api/v1/chats/{channel}/members/{id}"
     const val PATH_CHAT_MEMBERS = "api/v1/chats/{channel}/members"
     const val PATH_CHAT_MENTION_STATUS = "api/v1/chats/{channel}/mentions/{seq}"
+    const val PATH_CHAT_MENTION_STATUSES = "api/v1/chats/{channel}/mentions"
     const val PATH_CHAT_MESSAGES = "api/v1/chats/{channel}/messages"
     const val PATH_CHAT_MSG_PIN = "api/v1/chats/{channel}/msg-pins/{seq}"
     const val PATH_CHAT_MSG_PINS = "api/v1/chats/{channel}/msg-pins"

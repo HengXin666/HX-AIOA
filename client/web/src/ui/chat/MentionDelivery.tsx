@@ -1,7 +1,7 @@
-import { MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUS, connectTargetPath, navHref, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
 import { useChatBots, useChatPolls } from "../../core/ctx";
@@ -9,6 +9,7 @@ import { NavLink } from "../../app/nav-link";
 import { link } from "../../app/router";
 import { chats } from "../../core/chats";
 import { onPush } from "../../core/push-sync";
+import { mentionStore } from "../../core/mention-deliveries";
 import { goToMsg } from "./BridgeConv";
 import { KitNotice, KitOverlay, KitQuiet } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
@@ -22,39 +23,21 @@ const ICON: Record<MentionDelivery["state"], ReactNode> = {
   failed: <CircleAlert className="size-3 text-sem-danger" />,
 };
 
-/** 这条消息里 @ 到的外接 Agent 各自的投递状态 (切点 agent.mention.status): 打开时取一次, 之后跟服务端推的 mention_status 帧 (#1169), 不再定时问。 */
+// 全局一份 (#1578): 同一页的各条并成一批问, 问过的留着; 帧与重连只接一次
+let store: ReturnType<typeof mentionStore> | null = null;
+function deliveries() {
+  if (store) return store;
+  const s = mentionStore((channel, seqs) => api<MentionDeliveriesAt>(`${fill(PATH_CHAT_MENTION_STATUSES, channel)}?${MENTION_STATUS_SEQS_Q}=${seqs.join(",")}`));
+  onPush((f) => (f.t === MENTION_STATUS_FRAME && s.frame(f as MentionStatusFrame), false), () => s.reconnect());
+  return (store = s);
+}
+
+/** 这条消息里 @ 到的外接 Agent 各自的投递状态 (切点 agent.mention.status): 露面时从缓存取, 没有才并进一批问, 之后跟服务端推的 mention_status 帧 (#1169), 不再定时问。 */
 export function useMentionDeliveries(channel: string, seq: number, on: boolean): MentionDelivery[] | null {
   const [items, setItems] = useState<MentionDelivery[] | null>(null);
-  const cur = useRef(items);
-  cur.current = items;
   useEffect(() => {
     if (!on) return;
-    let live = true;
-    // 取的途中推来的更新, 回来时盖在读到的上面 (读到的可能早于推送)
-    const pushed = new Map<string, MentionDelivery>();
-    const ask = () =>
-      void api<MentionDeliveries>(fill(PATH_CHAT_MENTION_STATUS, channel, String(seq))).then(
-        (r) => live && setItems(r.items.map((d) => pushed.get(d.id) ?? d)),
-        () => live && setItems((s) => s ?? []),
-      );
-    ask();
-    const off = onPush((f) => {
-      if (f.t !== MENTION_STATUS_FRAME || (f as MentionStatusFrame).channel !== channel) return false;
-      const { seq: at, item } = f as MentionStatusFrame;
-      const had = cur.current?.find((d) => d.id === item.id);
-      if (at === seq) {
-        pushed.set(item.id, item);
-        setItems((s) => s && s.map((d) => (d.id === item.id ? item : d)));
-      }
-      // 同一个 Agent 后面的 @ 变了 (送达游标前移, 并成一回合一起落定): 这条还在等时重取一次
-      return at > seq && !!had && mentionPending(had);
-    }, () => {
-      if (!cur.current || cur.current.some(mentionPending)) ask();
-    });
-    return () => {
-      live = false;
-      off();
-    };
+    return deliveries().watch(channel, seq, setItems);
   }, [channel, seq, on]);
   return items;
 }

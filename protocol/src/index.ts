@@ -123,6 +123,7 @@ export * from "./v1/webpush";
 export * from "./v1/nav";
 export * from "./v1/agent-gui";
 export * from "./v1/ctx";
+export * from "./v1/mention-batch";
 export * from "./v1/gateway-online";
 export * from "./v1/agent-board";
 export * from "./v1/agent-handoff";

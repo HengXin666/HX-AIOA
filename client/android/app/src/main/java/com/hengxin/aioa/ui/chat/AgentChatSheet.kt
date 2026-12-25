@@ -24,8 +24,6 @@ import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
-import com.hengxin.aioa.proto.ServerFrame
-import com.hengxin.aioa.ui.PushBus
 import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
 import com.hengxin.aioa.ui.cloudagent.CaAccount
 import com.hengxin.aioa.ui.cloudagent.CaEvent
@@ -35,7 +33,6 @@ import com.hengxin.aioa.ui.cloudagent.ChatHost
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.cloudagent.CloudAgentChat
 import com.hengxin.aioa.ui.cloudagent.rememberCloudStream
-import com.hengxin.aioa.ui.ctx.CtxApi
 import com.hengxin.hxui.KitError
 import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.KitOverlay
@@ -47,24 +44,15 @@ import kotlinx.coroutines.launch
 private val SHEET_H = 620.dp
 private const val EVENT_BUFFER = 64
 
-/** 自己发的 @ 的投递状态 (#661, 切点 agent.mention.status): 消息在屏上时取一次, 之后跟服务端推的 mention_status 帧 (#1169, 同 Web useMentionDeliveries), 不再定时问。 */
+/** 自己发的 @ 的投递状态 (#661, 切点 agent.mention.status): 消息在屏上时从缓存取, 没有才并进一批问 (DeliveryCache), 之后跟服务端推的 mention_status 帧 (#1169, 同 Web useMentionDeliveries), 不再定时问。 */
 @Composable
 internal fun rememberDeliveries(channel: String, seq: Long): List<MentionDelivery> {
     val ctx = LocalContext.current.applicationContext
     val items by produceState<List<MentionDelivery>?>(null, channel, seq) {
-        val api = CtxApi(ctx)
-        val pushed = HashMap<String, MentionDelivery>()
-        suspend fun ask() {
-            api.mentionStatus(channel, seq).onSuccess { value = MentionDeliveries.merge(it, pushed) }.onFailure { if (value == null) value = emptyList() }
-        }
-        launch { ask() }
-        launch { PushBus.onReconnect { if (MentionDeliveries.onReconnect(value)) ask() } }
-        PushBus.frames.collect { f ->
-            if (f !is ServerFrame.MentionStatus || f.channel != channel) return@collect
-            if (f.seq == seq) pushed[f.item.id] = f.item
-            val r = MentionDeliveries.onPush(value, seq, f.seq, f.item)
-            value = r.items
-            if (r.refetch) launch { ask() }
+        try {
+            DeliveryCache.watch(ctx, channel, seq).collect { value = it }
+        } finally {
+            DeliveryCache.unwatch(channel, seq)
         }
     }
     return items.orEmpty()

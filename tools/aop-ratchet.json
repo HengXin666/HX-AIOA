@@ -295,6 +295,8 @@
   "registered": {
     "server/src/ctx/agents-route.ts": "ctx.dispatch.agents",
     "server/src/cloud-agent/gw-prefetch.ts": "写死: #1569 人员池网关 GET 由 Worker 代取后在 Hub 的请求作用域里按地址重放, 只换取数位置, 解析与报错仍是原代码, 不改行为, 不该给插件改",
+    "client/web/src/core/mention-deliveries.ts": "ui.chat.mention.status",
+    "protocol/src/v1/mention-batch.ts": "agent.mention.status",
     "server/src/ctx/store-schema.ts": "写死: 外接令牌表的建表与一次性迁移, 拆自 ctx/store.ts (#1537), 行为不变, 不该给插件改",
     "server/src/ctx/cf-full.ts": "agent.cf.read",
     "protocol/src/v1/agent-board.ts": "ui.shell.agent.board",

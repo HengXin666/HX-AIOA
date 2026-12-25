@@ -7,6 +7,11 @@ import {
   CTX_SOURCE_TYPE,
   PATH_CHAT_CTX,
   PATH_CHAT_MENTION_STATUS,
+  PATH_CHAT_MENTION_STATUSES,
+  MENTION_STATUS_SEQS_Q,
+  MENTION_STATUS_BATCH_MAX,
+  type MentionDeliveriesAt,
+  type MentionDelivery,
   PATH_CHAT_TURN_RECORD,
   TURN_RECORD_DENIED,
   TURN_RECORD_LIMIT,
@@ -180,15 +185,31 @@ async function chatBots(c: ReqCtx): Promise<Response> {
 /** 一条消息里 @ 到的外接 Agent 与定时巡群 (#752) 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
 async function mentionDeliveries(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
+  const items = await deliveriesOf(c, channel, readerOf(c, channel), Number(c.params[1]));
+  return json({ items } satisfies MentionDeliveries);
+}
+
+/** 一次问多条 (切点同单条): 问不到的 seq 不给, 不让一条坏的拖垮整批。 */
+async function mentionDeliveriesAt(c: ReqCtx): Promise<Response> {
+  const channel = decodeURIComponent(c.params[0] ?? "");
   const uid = readerOf(c, channel);
-  const seq = Number(c.params[1]);
+  const seqs = [...new Set((c.url.searchParams.get(MENTION_STATUS_SEQS_Q) ?? "").split(",").map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+  if (!seqs.length || seqs.length > MENTION_STATUS_BATCH_MAX) throw bad(`seqs 要 1 到 ${MENTION_STATUS_BATCH_MAX} 个正整数, 逗号分隔`);
+  const at: MentionDeliveriesAt["at"] = {};
+  for (const seq of seqs) {
+    const items = await deliveriesOf(c, channel, uid, seq).catch((e: unknown) => (e instanceof ApiFail ? null : Promise.reject(e)));
+    if (items) at[seq] = items;
+  }
+  return json({ at } satisfies MentionDeliveriesAt);
+}
+
+async function deliveriesOf(c: ReqCtx, channel: string, uid: string, seq: number): Promise<MentionDelivery[]> {
   const ev = Number.isSafeInteger(seq) ? c.core.store.bySeq(seq) : null;
   if (!ev || groupOf(ev) !== channel) throw new ApiFail(404, CODE_NOT_FOUND, "消息不存在");
   if (senderUid(c.core, ev) !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   // 外接令牌按令牌 id 问; 定时巡群 (#752) 带着 agent: 前缀问, core 按处理游标答
   const ids = parseDispatch(eventText(ev)) ? [] : [...new Set((ev.mentions ?? []).flatMap((m) => (m.startsWith(CTX_MENTION_PREFIX) ? [m.slice(CTX_MENTION_PREFIX.length)] : m.startsWith(MENTION_AGENT_PREFIX) ? [m] : [])))];
-  const items = await Promise.all(ids.map((id) => mentionStatus(c.core, { id, channel, seq, by: uid })));
-  return json({ items } satisfies MentionDeliveries);
+  return Promise.all(ids.map((id) => mentionStatus(c.core, { id, channel, seq, by: uid })));
 }
 
 /** 回合卡的完整执行记录 (#712, 切点 agent.turn.record): 群里看得到这条 @ 的人才能问; 接入人与能 @ 它的群成员可看, 其余 403。 */
@@ -322,4 +343,4 @@ export async function applyGrantPatch(core: Core, g: CtxGrant, uid: string, p: R
   return next;
 }
 
-export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
+export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_MENTION_STATUSES, ROOM, mentionDeliveriesAt), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
