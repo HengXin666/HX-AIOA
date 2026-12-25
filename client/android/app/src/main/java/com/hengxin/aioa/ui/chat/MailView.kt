@@ -49,11 +49,11 @@ private val PILL = RoundedCornerShape(percent = 50)
 
 /** 邮件视图 (仿 QQ 邮箱手机版): 账号切换, 搜索, 分类, 按日期分段的会话列表, 点开进详情。 */
 @Composable
-fun MailView(head: Long?, modifier: Modifier = Modifier) {
+fun MailView(head: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val s = remember { MailState(MailApi(context.applicationContext), MailSeen.of(context)) }
     val scope = rememberCoroutineScope()
-    // 群里来了新信 (head 变了) 或筛选变了就刷新第一页
+    // 群里来了新信 (head 变了: 聚合卡换新 seq 或原地改了标题, #1594) 或筛选变了就刷新第一页
     LaunchedEffect(head, s.account, s.category, s.vendor, s.query) { s.reload() }
     LaunchedEffect(Unit) { s.loadPrefs() }
     LaunchedEffect(s.search) { delay(SEARCH_DEBOUNCE_MS); s.query = s.search.trim().ifEmpty { null } }

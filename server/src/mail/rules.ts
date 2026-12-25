@@ -27,7 +27,8 @@ import { removeMessage } from "../recall";
 import { ownerSeesRoom } from "../perm";
 import { hintRoute } from "../rules/engine";
 import type { PluginRoute } from "../plugins/sdk/types";
-import { mailSvc } from "./api";
+import { mailSvc, mailsOf } from "./api";
+import { isDoc } from "./docs";
 import type { MailService } from "./service";
 
 const KEY_PREFS = "prefs";
@@ -86,7 +87,8 @@ export async function applyRules(core: Core, svc: MailService, ev: Envelope): Pr
     done.add(r.channel);
     await forwardMail(core, ev, r.channel).catch((e) => console.warn("mail rule", r.id, String(e)));
   }
-  if (hits.some((r) => !r.keep)) await removeMessage(core, OWNER_PRINCIPAL, ev.seq, "delete").catch(() => undefined);
+  // 存在插件后端的信 (#1594) 没有 seq, 删后端那封; 旧信按 seq 撤回
+  if (hits.some((r) => !r.keep)) await (isDoc(ev.id) ? svc.drop(core, ev) : removeMessage(core, OWNER_PRINCIPAL, ev.seq, "delete")).catch(() => undefined);
   return hits.length > 0;
 }
 const OWNER_PRINCIPAL = { owner: true } as const;
@@ -96,8 +98,8 @@ async function forward(c: ReqCtx): Promise<Response> {
   if (!body || typeof body !== "object") return badJson();
   const channel = typeof body.channel === "string" ? body.channel.trim() : "";
   if (!channel || channel.length > MAX_ID_LENGTH) return fail(400, "需要 channel");
-  const ev = c.core.store.get(decodeURIComponent(c.params[0] ?? ""));
-  if (!ev || ev.deleted) return fail(404, ERR_NO_MAIL, CODE_NOT_FOUND);
+  const [ev] = await mailsOf(c, [decodeURIComponent(c.params[0] ?? "")]);
+  if (!ev) return fail(404, ERR_NO_MAIL, CODE_NOT_FOUND);
   const out = await forwardMail(c.core, ev, channel, c.who.owner ? c.who.user?.id : undefined);
   return json({ id: out.id, channel } satisfies MailForwarded);
 }

@@ -8,6 +8,7 @@ import { MailService } from "./service";
 
 const channelOf = (p: unknown) => (p && typeof p === "object" ? (p as { channel?: unknown }).channel : undefined);
 const SKIP = { id: "", delivered: 0, fresh: false };
+const OWNER_WHO = { owner: true } as const;
 
 /**
  * 邮件 (#1408): 包在内核收信 (切点 ingest.mail) 外面一层, 把邮件群的信记进 D1 索引, 按规则转发;
@@ -16,20 +17,22 @@ const SKIP = { id: "", delivered: 0, fresh: false };
 export const mailPlugin = defineServerPlugin({
   id: MAIL_PLUGIN,
   manifest,
-  create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql)),
+  create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql, ctx.core)),
   routes: (): PluginRoute[] => [...MAIL_ROUTES, ...MAIL_RULE_ROUTES],
   aspects: {
     "ingest.mail": async (svc, jp, next, ctx) => {
       const { dedupe } = jp.input;
       // 规则转发过的信重投直接忽略 (转完删掉的也不复活)
       if (dedupe && (await svc.forwarded(dedupe))) return SKIP;
-      const out = await next();
-      // 原样重投 (#1400) 内核一行没写, 索引也不动
-      if (out.same || !out.id) return out;
       const core = ctx.core();
-      const saved = core.store.get(out.id);
+      // 信存插件后端 (#1594), 群里只改聚合卡; VPS 不在, 或不是主人推的 (要过 key 的群白名单) 退回内核照旧写 ev
+      const kept = jp.input.owner ? await svc.ingest(core, { ...jp.input, who: OWNER_WHO }) : null;
+      const out = kept ?? (await next());
+      // 原样重投 (#1400) 一行没写, 索引也不动
+      if (out.same || !out.id) return out;
+      const saved = kept ? (await svc.fetch(core, [out.id]))[0] : core.store.get(out.id);
       if (!saved) return out;
-      await svc.index(saved);
+      if (!kept) await svc.index(saved);
       if (out.fresh && (await applyRules(core, svc, saved)) && dedupe) await svc.markForwarded(dedupe);
       return out;
     },

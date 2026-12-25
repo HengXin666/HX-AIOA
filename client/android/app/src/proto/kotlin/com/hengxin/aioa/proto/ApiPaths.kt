@@ -260,6 +260,7 @@ object ApiPaths {
     const val PATH_MAIL_HX_EMAIL = "api/v1/mail/hx-email"
     const val PATH_MAIL_ICON = "api/v1/mail/icon/{domain}"
     const val PATH_MAIL_ICON_ROOT = "api/v1/mail/icon"
+    const val PATH_MAIL_ITEM = "api/v1/mail/{id}"
     const val PATH_MAIL_PREFS = "api/v1/mail/prefs"
     const val PATH_MAIL_RULES = "api/v1/mail/rules"
     const val PATH_MAPPING = "api/v1/mappings/{scope}"

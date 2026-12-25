@@ -343,7 +343,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val todoGroup = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true
     val other: (@Composable BoxScope.() -> Unit)? = when {
         // 进群设置再回来时停在原来的位置; 换群或退出群后是新的一页
-        meta?.isMail == true -> ({ KeepState("chat:mail:${g.visit}") { MailView(g.messages.lastOrNull()?.seq, Modifier.fillMaxSize()) } })
+        meta?.isMail == true -> ({ KeepState("chat:mail:${g.visit}") { MailView(g.messages.lastOrNull()?.let { "${it.seq}:${it.text}" }, Modifier.fillMaxSize()) } })
         meta?.isFeed == true && !feedChat -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, open, Modifier.fillMaxSize()) { text, reply -> g.replyTo = reply; g.send(text) } } })
         todoGroup && todo -> ({
             KeepState("chat:todo:$open") {

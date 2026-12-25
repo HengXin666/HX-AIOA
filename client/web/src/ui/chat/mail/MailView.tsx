@@ -78,7 +78,15 @@ export default function MailView({ channel, layout }: { channel: string; layout:
       .catch(() => undefined);
     return link.frames.on((fr) => {
       const ev = fr.t === "ev" ? (fr.ev as Message) : null;
-      if (!ev || ev.channel !== channel || ev.kind !== "event" || !ev.data.mail) return;
+      if (!ev || ev.channel !== channel || ev.kind !== "event") return;
+      // 信存邮件插件后端 (#1594): 群里只有聚合卡的帧, 验证码从卡上取, 没筛选时刷新第一页
+      const card = ev.data.mailCard;
+      if (card) {
+        if (card.otp) kitToast(`新验证码 ${card.otp.code}`, { action: { label: "复制", onClick: () => void kitCopy(card.otp!.code, "验证码已复制") } });
+        if (plain) void load();
+        return;
+      }
+      if (!ev.data.mail) return;
       // 验证码信不管在不在筛选里都更新顶部卡片, 并提示一下 (#177)
       const code = otpOf(ev);
       if (code) {
@@ -202,7 +210,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
           danger
           onConfirm={async () => {
             const m = del;
-            await mailRemove(m.seq);
+            await mailRemove(m);
             setItems((old) => old?.filter((x) => x.id !== m.id) ?? old);
             if (open?.id === m.id) setOpen(null);
             setDel(null);

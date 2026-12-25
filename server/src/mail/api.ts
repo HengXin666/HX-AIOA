@@ -8,6 +8,7 @@ import {
   PATH_MAIL_FACETS,
   PATH_MAIL_HX_EMAIL,
   PATH_MAIL_ICON,
+  PATH_MAIL_ITEM,
   QUERY_ACCOUNT,
   QUERY_BEFORE,
   QUERY_CATEGORY,
@@ -21,7 +22,8 @@ import {
   type MailList,
   MAIL_PLUGIN,
 } from "@hx-aioa/protocol";
-import { CODE_NOT_FOUND, GET, POST } from "../constants";
+import { CODE_NOT_FOUND, DELETE, GET, POST } from "../constants";
+import { isDoc } from "./docs";
 import { OWNER, type ReqCtx, route } from "../core";
 import { badJson, clampInt, fail, json, readJson } from "../http";
 import { mailIn } from "./ingest";
@@ -33,6 +35,7 @@ const WRITE = "events:write";
 const HX_EMAIL_EVENT = "new_mail";
 const HX_EMAIL_TEST = "test";
 const ERR_NO_BODY = "这封信没有完整正文";
+const ERR_NO_MAIL = "邮件不存在";
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const textPage = (t: string) => `<pre style="white-space:pre-wrap;word-break:break-word;font:inherit">${escapeHtml(t)}</pre>`;
 
@@ -46,10 +49,16 @@ function slim(ev: Envelope): Envelope {
 // 显式标类型: 经登记表推断会成环
 export const mailSvc = (c: { core: ReqCtx["core"] }): MailService => (c.core.l2a as { get: (id: string) => unknown }).get(MAIL_PLUGIN) as MailService;
 
+/** 按 id 取信: 新信在插件后端, 旧信在 ev; 没有插件服务 (单测只挂了路由) 时只看 ev。 */
+export async function mailsOf(c: ReqCtx, ids: string[]): Promise<Envelope[]> {
+  const svc = (c.core.l2a as { get?: (id: string) => unknown }).get?.(MAIL_PLUGIN) as MailService | undefined;
+  return svc ? svc.fetch(c.core, ids) : ids.flatMap((id) => c.core.store.get(id) ?? []).filter((ev) => !ev.deleted);
+}
+
 async function list(c: ReqCtx): Promise<Response> {
   const q = c.url.searchParams;
   const limit = clampInt(q.get(QUERY_LIMIT), MAIL_PAGE_DEFAULT, MAIL_PAGE_MAX);
-  // 索引在 D1, 消息还在不在按 Hub 的 ev 判: 已删的 id 取不到, 直接丢
+  // 索引在 D1; 新信 (ml_) 从插件后端取, 改前的旧信回 Hub 的 ev, 已删的取不到直接丢 (#1594)
   const ids = await mailSvc(c).list({
     limit,
     vendor: q.get(QUERY_VENDOR) || undefined,
@@ -59,18 +68,28 @@ async function list(c: ReqCtx): Promise<Response> {
     before: clampInt(q.get(QUERY_BEFORE), 0, Number.MAX_SAFE_INTEGER) || undefined,
     q: q.get(QUERY_MAIL_SEARCH)?.trim().slice(0, MAIL_SEARCH_MAX) || undefined,
   });
-  const messages = ids.slice(0, limit).flatMap((id) => c.core.store.get(id) ?? []).filter((ev) => !ev.deleted).map(slim);
+  const messages = (await mailsOf(c, ids.slice(0, limit))).map(slim);
   return json({ messages, more: ids.length > limit } satisfies MailList);
 }
 
 /** 完整正文: 内联 HTML, 或 R2 里的原文 / 长文本 (文本转成可显示的 HTML)。 */
 async function body(c: ReqCtx): Promise<Response> {
-  const ev = c.core.store.get(decodeURIComponent(c.params[0] ?? ""));
-  if (!ev || ev.kind !== "event" || ev.deleted || !ev.data.mail) return fail(404, ERR_NO_BODY, CODE_NOT_FOUND);
+  const [ev] = await mailsOf(c, [decodeURIComponent(c.params[0] ?? "")]);
+  if (!ev || ev.kind !== "event" || !ev.data.mail) return fail(404, ERR_NO_BODY, CODE_NOT_FOUND);
   const { html, file, mail } = ev.data;
   const raw = html ?? (file ? await c.core.files.text(file.id) : null);
   if (raw === null) return fail(404, ERR_NO_BODY, CODE_NOT_FOUND);
   return json({ html: mail.body === "text" ? textPage(raw) : raw } satisfies MailBody);
+}
+
+/** 删一封存在插件后端的信 (#1594); 旧信仍走按 seq 撤回。 */
+async function remove(c: ReqCtx): Promise<Response> {
+  const id = decodeURIComponent(c.params[0] ?? "");
+  const svc = mailSvc(c);
+  const [doc] = isDoc(id) ? await svc.fetch(c.core, [id]) : [];
+  if (!doc) return fail(404, ERR_NO_MAIL, CODE_NOT_FOUND);
+  await svc.drop(c.core, doc);
+  return json({ ok: true });
 }
 
 async function push(c: ReqCtx): Promise<Response> {
@@ -107,6 +126,7 @@ export const MAIL_ROUTES: PluginRoute[] = [
   route(GET, PATH_MAIL, OWNER, list),
   route(GET, PATH_MAIL_FACETS, OWNER, async (c) => json(await mailSvc(c).facets())),
   route(GET, PATH_MAIL_BODY, OWNER, body),
+  route(DELETE, PATH_MAIL_ITEM, OWNER, remove),
   { ...route(GET, PATH_MAIL_ICON, OWNER, (c) => (mailSvc(c), mailIcon(decodeURIComponent(c.params[0] ?? "")))), gate: "none" },
   { ...route(POST, PATH_MAIL, WRITE, push), gate: "none" },
   { ...route(POST, PATH_MAIL_HX_EMAIL, WRITE, hxEmail), gate: "none" },

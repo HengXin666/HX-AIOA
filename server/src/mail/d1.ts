@@ -169,9 +169,9 @@ export class MailD1 {
   }
 
   /** 每天一次: 删过期的转发记录, 删消息已不在 (alive 之外) 的索引行, 有删就重算计数。返回删掉的索引行数。 */
-  async reconcile(alive: ReadonlySet<string>, fwdBefore: number): Promise<number> {
+  async reconcile(alive: ReadonlySet<string>, fwdBefore: number, keep: (ev: string) => boolean = () => false): Promise<number> {
     if (!this.db) return 0;
-    return this.drop((await this.all<{ ev: string }>(`SELECT ev FROM ${MAIL_T}`)).map((r) => r.ev).filter((ev) => !alive.has(ev)), fwdBefore);
+    return this.drop((await this.all<{ ev: string }>(`SELECT ev FROM ${MAIL_T}`)).map((r) => r.ev).filter((ev) => !alive.has(ev) && !keep(ev)), fwdBefore);
   }
 
   /** 增量对账 (#1544): 这些消息已撤回, 索引里有的删掉; 其余同 reconcile (删过期转发记录, 有删就重算计数)。返回删掉的索引行数。 */
