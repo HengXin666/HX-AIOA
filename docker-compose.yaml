@@ -1,0 +1,10 @@
+# 自托管 (#1480): cp .env.example .env 填好密钥, mkdir -p data, 再 docker compose up -d --build; 详见 docs/deploy/docker.md
+services:
+  aioa:
+    build: .
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/data
+    env_file: .env
+    restart: unless-stopped
