@@ -123,13 +123,9 @@ export class EventStore {
    * hxoa 进度卡 (data.progress, #1424) 同理: 状态与 PR 都没变且没收卡就只发实时帧, 群里历史只留状态变化的版本; 休眠后库里是上一次状态变化那版, 下一次心跳补齐。
    */
   hold(ev: Envelope, prev: Envelope | null): Envelope | null {
-    if (!prev || prev.id !== ev.id || prev.deleted || ev.deleted) return null;
-    if (groupOf(prev) !== groupOf(ev) || prev.topic !== ev.topic) return null;
-    if (!progressHolds(prev, ev)) {
-      if (cardState(prev) !== "going" || cardState(ev) !== "going") return null;
-      // 只有动态开张的卡接上第一段正文 (#1350 主人定): 照开张落库换新序号并推送, 实时看得到比省这一次写重要
-      if (!cardParts(prev) && cardParts(ev)) return null;
-    }
+    if (!prev || prev.id !== ev.id || prev.deleted || ev.deleted || groupOf(prev) !== groupOf(ev) || prev.topic !== ev.topic) return null;
+    // 回合卡只有动态开张的卡接上第一段正文 (#1350 主人定) 照开张落库换新序号并推送, 实时看得到比省这一次写重要
+    if (!progressHolds(prev, ev) && (cardState(prev) !== "going" || cardState(ev) !== "going" || (!cardParts(prev) && cardParts(ev)))) return null;
     const live = { ...ev, seq: prev.seq };
     this.held.set(ev.id, live);
     return live;
@@ -456,13 +452,8 @@ function cardState(ev: Envelope): unknown {
 
 // 进度卡的中间版 (#1424): 前后都是 data.progress, 状态相同且不是 done, PR 没变 (开 PR 填链接要落库)
 function progressHolds(prev: Envelope, ev: Envelope): boolean {
-  const a = progressOf(prev);
-  const b = progressOf(ev);
+  const [a, b] = [prev, ev].map((e) => (e.kind === "event" ? (e.data as { progress?: { state?: unknown; pr?: unknown } }).progress : undefined));
   return !!a && !!b && a.state === b.state && b.state !== "done" && JSON.stringify(a.pr ?? null) === JSON.stringify(b.pr ?? null);
-}
-
-function progressOf(ev: Envelope): { state?: unknown; pr?: unknown } | undefined {
-  return ev.kind === "event" ? (ev.data as { progress?: { state?: unknown; pr?: unknown } }).progress : undefined;
 }
 
 function cardParts(ev: Envelope): number {
