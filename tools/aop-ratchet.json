@@ -681,7 +681,7 @@
     "server/src/ctx/relay.ts": "ctx.relay.hosts",
     "protocol/src/v1/ctx-relay.ts": "ctx.relay.hosts",
     "cli/src/relay.mjs": "ctx.relay.hosts",
-    "server/src/feed-store.ts": "store.vps"
+    "server/src/feed-store.ts": "store.vps.call"
   },
   "raise": {
     "路由常量": {

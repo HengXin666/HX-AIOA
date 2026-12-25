@@ -129,7 +129,7 @@ export const AOP_POINTS_REGISTER = {
     issue: "#1055",
   },
   // 插件数据交主人 VPS 存 (#1441): ns 是命名空间 (永久, 不过期不丢条), req 是 get / put / list / delete 一次; core 回 503 "没有可用的 VPS 存储", hxoa 插件转主人一台 hxoad 的 pstore
-  "store.vps": {
+  "store.vps.call": {
     run: "server",
     sync: false,
     subject: "issuer",

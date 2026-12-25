@@ -161,7 +161,7 @@ export type GrantPoints = {
   // 网关投 run.failed (#1055): reason 是网关的原因, error 是原话; core: 协议 cloudRunFailOf 映成派活状态的 reason 与回合卡那一行
   "cloud-agent.run.fail": { in: { uid: string; gateway: string; replyTo: string; reason: CloudRunFailReason; error: string; quota?: CtxOpQuota }; out: { reason: CtxOpReason; text: string } };
   // 插件数据交主人 VPS 存 (#1441, 类型在 feed-store.ts): core 回 503, hxoa 插件转一台 hxoad 的 pstore 永久命名空间
-  "store.vps": { in: { uid: string; ns: string; req: VpsStoreReq }; out: VpsStoreRes };
+  "store.vps.call": { in: { uid: string; ns: string; req: VpsStoreReq }; out: VpsStoreRes };
   // 桥接回合交给账号在线的机器盯 (#1407): url / token 是 BotArk 会话, 指纹变了经 hook 回调 (body 作底); by 是接手的连接, core 不接 (留在 CF 轮询)
   "cloud-agent.bridge.watch": { in: { uid: string; id: string; url: string; token: string; until: number; hook: { url: string; id: string; secret: string }; body: Record<string, unknown> }; out: { by?: string } };
   // 回合派生态存哪 (#1439): op 为 put / get / list / drop; by 是存下的连接, core 是 Hub 发送表, hxoa 插件交给在线的 hxoad

@@ -5,7 +5,7 @@ import { ApiFail } from "./http";
 import { markDone } from "./migrations";
 import { hasTable } from "./schema";
 
-// 插件数据交主人 VPS 存 (#1441, 切点 store.vps): 信息流已读信号与标签不再写 Hub 库, Hub 只留内存缓存
+// 插件数据交主人 VPS 存 (#1441, 切点 store.vps.call): 信息流已读信号与标签不再写 Hub 库, Hub 只留内存缓存
 export type VpsStoreRow = { key: string; value: unknown; rev: number };
 export type VpsStoreReq =
   | { op: "get"; keys: string[] }
@@ -28,9 +28,9 @@ const CODE_DOWN = "vps_store";
 
 export const vpsDown = () => new ApiFail(STATUS_DOWN, CODE_DOWN, VPS_DOWN);
 
-/** 切点 store.vps: core 没有可用的存储, 回 503; hxoa 插件一层转主人一台 hxoad。 */
+/** 切点 store.vps.call: core 没有可用的存储, 回 503; hxoa 插件一层转主人一台 hxoad。 */
 export const vpsStore = (core: Core, ns: string, req: VpsStoreReq): Promise<VpsStoreRes> =>
-  aop.run(core, "store.vps", { uid: core.users.ownerId(), ns, req }, async () => {
+  aop.run(core, "store.vps.call", { uid: core.users.ownerId(), ns, req }, async () => {
     throw vpsDown();
   });
 

@@ -41,7 +41,7 @@ export function fakeVps(now: () => number = () => Date.now()) {
       return state.down ? next() : run(x.ns, x.req);
     },
   };
-  /** 把假 VPS 接到 core 的切点 store.vps 上。 */
-  const attach = (core: Core) => Object.assign(core, { l2a: { ...(core.l2a ?? {}), aspects: (p: string) => (p === "store.vps" ? [aspect] : []) } });
+  /** 把假 VPS 接到 core 的切点 store.vps.call 上。 */
+  const attach = (core: Core) => Object.assign(core, { l2a: { ...(core.l2a ?? {}), aspects: (p: string) => (p === "store.vps.call" ? [aspect] : []) } });
   return { state, calls, rows: listOf, attach };
 }

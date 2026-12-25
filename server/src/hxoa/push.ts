@@ -196,9 +196,9 @@ async function pstoreCall(hub: HxoaHub, uid: string, id: string, ns: string, req
   return (await svc.pstore(id, n, "DELETE", `?${query({ seg: req.seg })}`)) as VpsStoreRes;
 }
 
-/** 切点 store.vps 上 hxoa 插件的一层 (#1441): 转主人固定的一台 hxoad 的 pstore; 没有登记推送的接入交给下一层 (core 回 503), 连不上回 503。 */
+/** 切点 store.vps.call 上 hxoa 插件的一层 (#1441): 转主人固定的一台 hxoad 的 pstore; 没有登记推送的接入交给下一层 (core 回 503), 连不上回 503。 */
 export const STORE_ASPECTS: GrantAdvices<HxoaHub> = {
-  "store.vps": async (hub, jp, next) => {
+  "store.vps.call": async (hub, jp, next) => {
     const { uid, ns, req } = jp.input;
     const id = storeConn(hub, uid);
     if (!id) return next();
