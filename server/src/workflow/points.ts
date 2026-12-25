@@ -25,23 +25,28 @@ export const startWorkflow = (core: Core, x: In<typeof WF_START>) =>
     const store = core.workflow;
     if (!store) return { error: ERR_WF_STORE };
     const key = wfRunKey(h.pr.repo, h.pr.number, h.pr.sha);
-    const old = store.get(key);
+    const old = await store.get(key);
     if (old && old.state !== WF_STATE_FAILED) return { duplicate: true, run: old };
-    if (store.recent(now - DAY_MS) >= WF_DAILY_MAX) return { error: ERR_WF_DAILY };
+    const since = now - DAY_MS;
+    if ((await store.recent(since)) >= WF_DAILY_MAX) return { error: ERR_WF_DAILY };
     const grant = core.ctx.store.grant(h.reviewer);
     if (!grant || grant.expires <= now) return { error: ERR_WF_REVIEWER };
     const t = grant.target;
     if (!t?.gateway || !t.accountId) return { error: ERR_WF_GATEWAY };
     const { repo, number, sha, url, title } = h.pr;
-    const r: WfRun = { key, repo, number, sha, node: "review", attempt: store.attempts(repo, number, key) + 1, state: WF_STATE_STARTED, session: { gateway: t.gateway, accountId: t.accountId, projectId: "" }, uid: grant.uid, reviewer: grant.id, name: grant.name, alert: h.alert, ...(h.authorSession ? { author: h.authorSession } : {}), url, title, rollbacks: store.changes(repo, number, key), at: now };
-    if (!store.claim(r)) return { duplicate: true, ...(store.get(key) ? { run: store.get(key)! } : {}) };
+    const r: WfRun = { key, repo, number, sha, node: "review", attempt: (await store.attempts(repo, number, key)) + 1, state: WF_STATE_STARTED, session: { gateway: t.gateway, accountId: t.accountId, projectId: "" }, uid: grant.uid, reviewer: grant.id, name: grant.name, alert: h.alert, ...(h.authorSession ? { author: h.authorSession } : {}), url, title, rollbacks: await store.changes(repo, number, key), at: now };
+    if (!(await store.claim(r, { since, max: WF_DAILY_MAX }))) {
+      // 占位没成: 别人先占了就是重复, 否则是并发把日上限占满了
+      const cur = await store.get(key);
+      return cur && cur.state !== WF_STATE_FAILED ? { duplicate: true, run: cur } : { error: ERR_WF_DAILY };
+    }
     try {
       const out = await sendSession(core, { uid: grant.uid, gateway: t.gateway, agentId: t.agentId, accountId: t.accountId, title: wfReviewTitle(number, sha), text: reviewPrompt(core, h) });
       const bound: WfRun = { ...r, session: { gateway: t.gateway, accountId: out.accountId ?? t.accountId, projectId: out.projectId ?? "" } };
-      store.bind(bound);
+      await store.bind(bound);
       return { run: bound };
     } catch (e) {
-      store.fail(r, Date.now());
+      await store.fail(r, Date.now());
       throw e;
     }
   });
@@ -75,26 +80,26 @@ export const verdictWorkflow = (core: Core, x: In<typeof WF_VERDICT>) =>
     const store = core.workflow;
     if (!store) return { verdict: null, posted: 0 };
     if (status !== "done") {
-      store.fail(r, Date.now());
+      await store.fail(r, Date.now());
       return { verdict: null, posted: 0 };
     }
     const review = parseReview(text);
     if (!review.sections.some((s) => s.name === WF_SECTION_CODE)) return { verdict: null, posted: 0 };
     const verdict = review.verdict;
-    const done: WfRun = { ...r, state: WF_STATE_SETTLED, rollbacks: store.changes(r.repo, r.number, r.key) + (verdict === WF_CHANGES ? 1 : 0), doneAt: Date.now(), ...(verdict ? { verdict } : {}) };
-    if (!store.settle(done)) return { verdict, posted: 0 };
+    const done: WfRun = { ...r, state: WF_STATE_SETTLED, rollbacks: (await store.changes(r.repo, r.number, r.key)) + (verdict === WF_CHANGES ? 1 : 0), doneAt: Date.now(), ...(verdict ? { verdict } : {}) };
+    if (!(await store.settle(done))) return { verdict, posted: 0 };
     let posted = 0;
     for (const s of review.sections) {
       const out = await prComment(core, { uid: r.uid, repo: r.repo, number: r.number, body: reviewComment(s, r.name, r.sha) }).catch((e: unknown) => (console.warn("评审评论没发出:", e), { posted: false }));
       if (out.posted) posted++;
     }
     const { route } = await routeWorkflow(core, { run: done, verdict, review: text });
-    store.routed({ ...done, route });
+    await store.routed({ ...done, route });
     return { verdict, posted };
   });
 
 /** agent.reply.archive 的 core 先调: 这条网关回复所在对话是还没落定的评审运行 (且网关是评审令牌颁发人的), 交给 agent.workflow.verdict。 */
 export async function reviewArchive(core: Core, x: In<"agent.reply.archive">): Promise<void> {
-  const r = core.workflow?.started(x.gateway, x.accountId, x.projectId);
+  const r = await core.workflow?.started(x.gateway, x.accountId, x.projectId);
   if (r && r.uid === x.uid) await verdictWorkflow(core, { run: r, text: x.text, status: x.status });
 }

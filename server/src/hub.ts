@@ -154,14 +154,14 @@ export class Hub extends DurableObject<Env> {
       seen: (id: string) => this.acct().dir.lastSeen(id), list: () => this.acct().dir.users(),
     };
     const chats = new ChatStore(sql, () => users.ownerId());
+    store.topicStat = chats.topics; // 议题汇总随入库写 (#1435)
     const presence = new Presence(sockets, chats, rooms, () => this.core?.ctx);
     const parts = pluginParts(sql, () => users.ownerId(), () => users.list().map((u) => u.id));
-    // Web Push 只发给没有前台长连接的浏览器设备
-    const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId());
+    const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId()); // Web Push 只发给没有前台长连接的浏览器设备
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), pipeline, metrics);
-    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct()), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct(), env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? env.WORKFLOW_DB : undefined), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     sockets.onTouched = (room) => this.core.ctx.stream.dirty("room", { room }); // hxoad 读副本 (#1409): 已有消息变了 (改, 表情, 投票, 钉) 也作废那个群的尾巴
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));

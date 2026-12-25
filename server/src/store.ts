@@ -2,6 +2,7 @@ import type { Envelope, Kind } from "@hx-aioa/protocol";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
+import type { StatOld, TopicStore } from "./topic/store";
 
 type Row = { seq: number; body: string };
 
@@ -48,8 +49,8 @@ export class EventStore {
   private readonly stats = new Map<number, Map<string, TopicStatRow[]>>();
   // 本实例落过库的进行中卡 (#1350): 不在这里的是休眠前开的, 中间版可能已随内存丢了
   private readonly mine = new Set<string>();
-  // durable 原地落库的次数 (#1350): 单测与计量分开数
-  durable = 0;
+  durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
+  topicStat: TopicStore | null = null; // 议题汇总表 (#1435), Hub 接上
 
   constructor(
     private readonly sql: SqlStorage,
@@ -149,7 +150,7 @@ export class EventStore {
     this.held.delete(ev.id);
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
-    const old = this.sql.exec<{ topic: number | null }>("DELETE FROM ev WHERE id = ? RETURNING topic", ev.id).toArray();
+    const old = this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who`, ev.id).toArray();
     for (const r of old) this.staleTopic(r.topic);
     // 新消息进议题 (#1334): 记住的汇总原地加一条, 不作废重扫整个议题; 覆盖旧消息或撤回的照旧作废
     const bump = !old.length && !ev.deleted;
@@ -170,6 +171,7 @@ export class EventStore {
       .one();
     const saved = { ...ev, seq: row.seq };
     if (bump) this.bumpTopic(saved);
+    this.topicStat?.statMove(old[0], saved);
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
       next.push(saved);
@@ -179,15 +181,13 @@ export class EventStore {
     return saved;
   }
 
-  /**
-   * 进行中的卡中间版原地落库 (#1342): 只给显式要持久的一步 (durable, #1350 没有源头可重建的本地回帖加内容); 库里这行还是 going 且群, 议题, 去重键, cid 都没变时只改正文与 ts,
-   * 不删不插, 1 行写, seq 不变。库里已不是 going (落定, 撤回, 换群) 回 null, 调用方照常 put。
-   */
+  // 进行中的卡中间版原地落库 (#1342): 只给显式要持久的一步 (durable, #1350 没有源头可重建的本地回帖加内容); 库里这行还是 going 且群, 议题, 去重键, cid 都没变时只改正文与 ts,
+  // 不删不插, 1 行写, seq 不变。库里已不是 going (落定, 撤回, 换群) 回 null, 调用方照常 put。
   rewriteGoing(ev: Envelope): Envelope | null {
     if (cardState(ev) !== "going") return null;
     const hit = this.sql
-      .exec<{ seq: number; topic: number | null }>(
-        "UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic",
+      .exec<{ seq: number; topic: number | null; who: string | null }>(
+        `UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic, ${WHO} AS who`,
         strip(ev),
         ev.ts,
         ev.id,
@@ -202,7 +202,7 @@ export class EventStore {
     this.held.delete(ev.id);
     this.mine.add(ev.id);
     this.durable += 1;
-    this.staleTopic(hit[0]!.topic);
+    this.staleTopic(hit[0]!.topic, hit[0]!.who);
     if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
     this.inPlace();
     return saved;
@@ -210,8 +210,8 @@ export class EventStore {
 
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
   rewrite(ev: Envelope): boolean {
-    const hit = this.sql.exec<{ topic: number | null }>("UPDATE ev SET body = ? WHERE seq = ? RETURNING topic", strip(ev), ev.seq).toArray();
-    for (const r of hit) this.staleTopic(r.topic);
+    const hit = this.sql.exec<{ topic: number | null; who: string | null }>(`UPDATE ev SET body = ? WHERE seq = ? RETURNING topic, ${WHO} AS who`, strip(ev), ev.seq).toArray();
+    for (const r of hit) this.staleTopic(r.topic, r.who);
     const n = hit.length;
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
@@ -281,8 +281,9 @@ export class EventStore {
     }
   }
 
-  private staleTopic(topic: number | null | undefined): void {
+  private staleTopic(topic: number | null | undefined, who?: string | null): void {
     if (topic != null) this.stats.delete(topic);
+    if (topic != null && who != null) this.topicStat?.statTouch(topic, who); // 原地改正文 (#1435): 汇总表不写, 只作废核过的那项
   }
 
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
