@@ -122,6 +122,11 @@ export class PDataStore {
     return Math.max(floor, this.gcRev(acct, plugin), live);
   }
 
+  /** (账号, 插件) 当前的最大 rev: 只查 rev (约 5 行), 不扫整组; 调用方据此判断自己存的快照还新不新。 */
+  rev(acct: string, plugin: string): number {
+    return this.maxRev(acct, plugin);
+  }
+
   list(acct: string, plugin: string, coll: string, since = 0, limit = MAX_PDATA_PAGE): PDataList {
     const n = Math.max(1, Math.min(limit, MAX_PDATA_PAGE));
     const reset = since > 0 && since < this.gcRev(acct, plugin);

@@ -173,6 +173,17 @@ export const AOP_POINTS_FLOW = {
     core: "core:no-change (server/src/ctx/grant-points.ts prEvent)",
     issue: "#612",
   },
+  // 这个账号的代码托管数据有没有别处 (VPS 上的 hxoad) 新鲜地镜像着 (#1405 P3): fresh 时 CF 的定时同步可以跳过; at 是镜像上次拉取的时刻
+  "vcs.mirror.fresh": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string") },
+    output: { fresh: scalar("boolean"), at: scalar("number?") },
+    core: "core:not-fresh (server/src/ctx/grant-points.ts mirrorFresh)",
+    issue: "#1405",
+  },
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": {
     run: "server",

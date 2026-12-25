@@ -130,6 +130,11 @@ export class TodoStore {
     return [...n].sort((a, b) => b[1] - a[1]).map(([a]) => a);
   }
 
+  /** 主人账号待办的当前 rev (只查 rev, 不扫整组): 任何一条待办改了它就变。 */
+  rev(): number {
+    return this.pdata.rev(this.owner(), TODO_PLUGIN);
+  }
+
   /** 关联了 issue 的待办 (主人账号的全部群, GitHub 授权只归主人); 总量有 2000 行的上限, 直接扫。 */
   linked(): TodoLinked[] {
     return this.rows("").flatMap((it) => {

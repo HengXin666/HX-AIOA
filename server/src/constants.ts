@@ -115,6 +115,8 @@ export const KV_GITHUB_SYNCED = "githubSyncedAt";
 // 各仓库最近一次 webhook 与定时全量同步的时间 (#1190, webhook 健康时跳过定时同步)
 export const KV_GITHUB_HOOK_SEEN = "github_hook_seen";
 export const KV_GH_HOOK_SEEN = "gh_hook_seen";
+// 关联了 issue 的待办快照与当时的待办 rev (#1405 P3)
+export const KV_GH_TODO_LINKED = "gh_todo_linked";
 export const KV_GITHUB_PICKS = "githubPicks";
 export const KV_GITHUB_LOGIN = "githubLogin";
 // 解析规则变化时换键名, 让下一次同步重新拉全量并改写旧行
