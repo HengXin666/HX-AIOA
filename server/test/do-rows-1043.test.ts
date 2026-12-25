@@ -58,7 +58,7 @@ test("工作状态只读开着的与刚落定的转发, 结果同改动前", () 
   assert.deepEqual(s.queuedGrants(), ["g1"]);
 });
 
-test("工作状态与排队的查询走部分索引, 不扫群里的历史", () => {
+test("工作状态与排队的查询走部分索引, 不扫群里的历史; 装进内存后不再读表 (#21337)", () => {
   const { sql: base } = seeded();
   const { sql, out } = plans(base);
   const s = new CtxStore(sql);
@@ -67,9 +67,14 @@ test("工作状态与排队的查询走部分索引, 不扫群里的历史", () 
   s.bridgeRooms(AT, DONE);
   s.queuedGrants();
   const lines = out.flat();
-  assert.equal(out.length, 3);
+  // #21337: 换实例头一次装内存 (开着的走 gopen, 刚落定的走 settled) 两句, 之后不再读表
+  assert.equal(out.length, 2);
   assert.ok(lines.every((l) => !/^SCAN ctx_bridge$/.test(l) && !l.includes("ctx_bridge_room") && !l.includes("PRIMARY KEY")), lines.join("\n"));
-  assert.ok(lines.some((l) => l.includes("ctx_bridge_open")) && lines.some((l) => l.includes("ctx_bridge_settled (done>?)")), lines.join("\n"));
+  assert.ok(lines.some((l) => l.includes("ctx_bridge_gopen")) && lines.some((l) => l.includes("ctx_bridge_settled (done>?)")), lines.join("\n"));
+  out.length = 0;
+  s.bridgeRoom("r2", AT, DONE);
+  s.queuedGrants();
+  assert.equal(out.length, 0);
 });
 
 test("每天的清理删掉一周前落定或早已超时的转发, 排队的与最近的留着", async () => {

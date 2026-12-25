@@ -8,10 +8,10 @@ import { aop } from "../aop/run";
 import { guardedReader } from "./read";
 import type { CtxReq } from "./route";
 
-// 按群调度统计 (#1159): 读时算, 一条 SQL 只走两个已有部分索引 (近 3 天落定的走 ctx_bridge_settled, 此刻开着的走 ctx_bridge_open), 不建表不加写入
+// 按群调度统计 (#1159): 读时算, 一条 SQL 只走两个已有部分索引 (近 3 天落定的走 ctx_bridge_settled, 此刻开着的走 ctx_bridge_gopen), 不建表不加写入
 // 落定的 done >= at, 所以 "窗口内派出且已落定" 都在 done > since 里
 export const ROWS_SQL = `SELECT room, gid, state, at, done FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ? AND at > ?
-  UNION ALL SELECT room, gid, state, at, done FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE state IN ('forwarded', 'watching', 'queued')`;
+  UNION ALL SELECT room, gid, state, at, done FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE state IN ('forwarded', 'watching', 'queued')`;
 
 /** 切点 dispatch.stats.read 的 core:bridge-window: 上面一条 SQL, 按群归总 (协议 dispatchStatsCount); 名字取群标题。 */
 async function load(core: Core, x: { uid: string; since: number; now: number }): Promise<RoomDispatchStats> {

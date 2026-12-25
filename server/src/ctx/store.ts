@@ -2,6 +2,7 @@ import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, manualProducts, CTX_ID_PREFIX, C
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast } from "./bridge-last";
 import { BridgeMem } from "./bridge-mem";
+import { BridgeOpen } from "./bridge-open";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { ensureColumns, stable } from "../schema";
 
@@ -60,8 +61,10 @@ export class CtxStore {
   private mem: Grants | null = null;
   private lb?: BridgeLast;
   private readonly bm = new BridgeMem(); // 转发行的 live 与盯梢 done 只在内存 (#1350)
+  private readonly bo: BridgeOpen; // 开着的与刚落定的转发行常驻内存 (#21337), 写完交进来
 
   constructor(readonly sql: SqlStorage) {
+    this.bo = new BridgeOpen(sql);
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
@@ -79,7 +82,8 @@ export class CtxStore {
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_rseq ON ctx_bridge (room, seq)");
     // 吊销了等每天清理的令牌 (#1043), 清理按它删, 不再 NOT IN 整表扫
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_gone (gid TEXT PRIMARY KEY) WITHOUT ROWID");
-    sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_open ON ctx_bridge (room) WHERE ${OPEN}`);
+    // 按群开着的部分索引 (#21337): 读它的都改读内存 (bridge-open.ts), 删掉后每次转发, 改状态, 落定各少写一个索引行
+    sql.exec("DROP INDEX IF EXISTS ctx_bridge_open");
     sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_settled ON ctx_bridge (done) WHERE ${SETTLED}`);
     // 按令牌的开着的转发 (#1043 片6): 判坑位, 排队, 回调落定, 盯梢只碰这把令牌开着的几行, 不扫它一周的历史
     sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_gopen ON ctx_bridge (gid) WHERE ${OPEN}`);
@@ -111,11 +115,15 @@ export class CtxStore {
 
   bridge(b: Bridge): void {
     this.lb?.stale(b.gid), this.bm.reset(b);
-    this.sql.exec(
-      "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = ''",
+    this.wrote(this.sql.exec<Bridge>(
+      "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = '' RETURNING *",
       b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done,
-    );
+    ));
   }
+
+  // 写过转发行, 落库后的整行交给内存表; opens 读内存里开着的 (#21337), 按 at, seq 排, 盖上瞬时字段
+  private wrote(cur: SqlStorageCursor<Bridge>): void { this.bo.put(cur.toArray()); }
+  private opens(gid?: string): Bridge[] { return this.bm.all(this.bo.opens().filter((r) => gid === undefined || r.gid === gid)); }
 
   session(gid: string, room: string): BridgeSession | null {
     return this.sql.exec<BridgeSession>("SELECT account AS accountId, project AS projectId FROM ctx_session WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
@@ -135,13 +143,13 @@ export class CtxStore {
 
   /** 占着坑位的群 (#723): 有等回调且没过时限的转发。 */
   busyRooms(gid: string, now = Date.now()): string[] {
-    return this.sql.exec<{ room: string }>(`SELECT DISTINCT room FROM ${GOPEN} WHERE gid = ? AND ${OPEN} AND state = 'forwarded' AND max(at, done) > ?`, gid, now - CTX_BRIDGE_TIMEOUT_MS).toArray().map((r) => r.room);
+    return [...new Set(this.bo.opens(now).filter((r) => r.gid === gid && r.state === "forwarded" && Math.max(r.at, r.done) > now - CTX_BRIDGE_TIMEOUT_MS).map((r) => r.room))];
   }
 
   /** 它此刻在跑的群 (#723, 跨群读的任务群): 等回调或盯梢中的桥接转发, 加上 timeout 内送达过触发的群 (读写模式)。 */
   activeRooms(gid: string, now: number, recent: (seq: number) => number): string[] {
     const since = now - CTX_BRIDGE_TIMEOUT_MS;
-    const bridged = this.sql.exec<{ room: string }>(`SELECT DISTINCT room FROM ${GOPEN} WHERE gid = ? AND ${OPEN} AND ((state = 'forwarded' AND max(at, done) > ?) OR (state = 'watching' AND done > ?))`, gid, since, since).toArray().map((r) => r.room);
+    const bridged = this.bo.opens(now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => r.room);
     const caused = this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().filter((c) => recent(c.seq) > since).map((c) => c.room);
     return [...new Set([...bridged, ...caused])];
   }
@@ -156,12 +164,12 @@ export class CtxStore {
 
   /** 排着队的转发, 先来先到。 */
   queued(gid: string): Bridge[] {
-    return this.bm.all(this.sql.exec<Bridge>(`SELECT * FROM ${GOPEN} WHERE gid = ? AND ${OPEN} AND state = 'queued' ORDER BY at, seq`, gid).toArray());
+    return this.opens(gid).filter((r) => r.state === "queued");
   }
 
   /** 有排队的令牌: 坑位空出来时逐把放。 */
   queuedGrants(): string[] {
-    return this.sql.exec<{ gid: string }>(`SELECT DISTINCT gid FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE ${OPEN} AND state = 'queued'`).toArray().map((r) => r.gid);
+    return [...new Set(this.bo.opens().filter((r) => r.state === "queued").map((r) => r.gid))];
   }
 
   /** 本群在 seq 之前最近的一次转发 (#827): 新 @ 并不并进上一回合看它。 */
@@ -185,63 +193,48 @@ export class CtxStore {
   bridgeDoing(b: Bridge, live: string): void { this.lb?.stale(b.gid), this.bm.doing(b, live); }
 
   bridgeByMid(gateway: string, mid: string): Bridge | null {
-    return mid ? this.bm.over(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ?", gateway, mid).toArray()[0] ?? null) : null;
+    return mid ? this.bm.over(this.bo.byMid(gateway, mid) ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ?", gateway, mid).toArray()[0] ?? null) : null;
   }
 
   /** 这次回复要一起回的最早那次转发 (同一令牌同一网关同一群, 还没回, 不晚于 b); 网关把插话并成一回合时从它起收回复 (#674); 别的群是别的对话 (#723)。 */
   bridgeFirst(b: Bridge): Bridge {
-    return this.sql.exec<Bridge>(`SELECT * FROM ${GOPEN} WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ? AND mid != '' ORDER BY at, seq LIMIT 1`, b.gid, b.gateway, b.room, b.at).toArray().map((r) => this.bm.over(r))[0] ?? b;
+    return this.opens(b.gid).find((r) => r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at && r.mid !== "") ?? b;
   }
 
   /** 回复落定: 这一次与同一令牌在同一群在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
   bridgeDone(b: Bridge, state: BridgeState, reason: string, now = Date.now()): void {
     this.lb?.stale(b.gid);
-    this.sql.exec(`UPDATE ${GOPEN} SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ?`, state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at);
+    this.wrote(this.sql.exec<Bridge>(`UPDATE ${GOPEN} SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ? RETURNING *`, state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at));
     if (state === "watching") this.bm.watched(b.gid, b.gateway, b.mid, now);
   }
 
   /** 网关说会话还在跑 (#790): 这一回合 (等回调的这行, 或已判出错的几行) 回到等回调, 截止从 now 再算 (协议 ctxBridgeTurnOpen 看 done)。 */
   bridgeAlive(b: Bridge, now = Date.now()): void {
     this.lb?.stale(b.gid);
-    this.sql.exec("UPDATE ctx_bridge SET state = 'forwarded', reason = '', done = ? WHERE gid = ? AND gateway = ? AND ((state = 'forwarded' AND mid = ?) OR (state = 'failed' AND turn = ?))", now, b.gid, b.gateway, b.mid, b.turn || b.mid);
+    this.wrote(this.sql.exec<Bridge>("UPDATE ctx_bridge SET state = 'forwarded', reason = '', done = ? WHERE gid = ? AND gateway = ? AND ((state = 'forwarded' AND mid = ?) OR (state = 'failed' AND turn = ?)) RETURNING *", now, b.gid, b.gateway, b.mid, b.turn || b.mid));
   }
 
   /** 盯梢 (#681) 发回一段新回复: 这一回合 (b 那次回调落定的几行) 的最近动静记到 done (内存, 最多 10 分钟落一次库, #1350); 更早还在盯的别的回合不动。 */
   bridgeSeen(b: Bridge, now = Date.now()): void {
     this.lb?.stale(b.gid);
-    if (this.bm.saw(b.gid, b.gateway, b.turn || b.mid, now)) this.sql.exec(`UPDATE ${GOPEN} SET done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ?`, now, b.gid, b.gateway, b.turn || b.mid);
+    if (this.bm.saw(b.gid, b.gateway, b.turn || b.mid, now)) this.wrote(this.sql.exec<Bridge>(`UPDATE ${GOPEN} SET done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ? RETURNING *`, now, b.gid, b.gateway, b.turn || b.mid));
   }
 
   /** 盯梢停了: 这一回合落定为 replied。 */
   bridgeEnd(b: Bridge, now = Date.now()): void {
     this.lb?.stale(b.gid), this.bm.ended(b.gid, b.gateway, b.turn || b.mid);
-    this.sql.exec(`UPDATE ${GOPEN} SET state = 'replied', done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ?`, now, b.gid, b.gateway, b.turn || b.mid);
+    this.wrote(this.sql.exec<Bridge>(`UPDATE ${GOPEN} SET state = 'replied', done = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND state = 'watching' AND turn = ? RETURNING *`, now, b.gid, b.gateway, b.turn || b.mid));
   }
 
-  /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的); 开着的走 ctx_bridge_open, 落定的 done 不早于 at, 走 ctx_bridge_settled 只读 at 之后落定的 (#1043)。 */
-  bridgeRoom(room: string, at: number, done: number): Bridge[] {
-    return this.bm.all(this.sql.exec<Bridge>(
-        `SELECT * FROM (SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE room = ? AND ${OPEN} AND (at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued')
-         UNION ALL SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done > ? AND room = ? AND (at > ? OR done > ?)) ORDER BY at`,
-        room, at, done, at, Math.min(at, done), room, at, done,
-      )
-      .toArray());
-  }
-  /** 所有开着的转发 (#1117 在跑回合快照): 走部分索引 ctx_bridge_open, 只有排队, 等回调与盯梢中的几行。 */
+  /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的); 开着的与刚落定的读内存 (#21337, bridge-open.ts)。 */
+  bridgeRoom(room: string, at: number, done: number): Bridge[] { return this.bm.all(this.bo.recent(at, done).filter((r) => r.room === room)); }
+  /** 本群第 seq 条 @ 的全部转发。 */
   bridgesAt = (room: string, seq: number): Bridge[] => this.bm.all(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND seq = ?", room, seq).toArray());
   bridgesOn = (gateway: string, since: number, limit: number): Bridge[] => this.bm.all(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_mid WHERE gateway = ? AND mid != '' AND at >= ? ORDER BY at DESC LIMIT ?", gateway, since, limit).toArray()); // 网关最近的转发, 新的在前 (#1360 发送列表回落它)
-  openTurns = (): Bridge[] => this.bm.all(this.sql.exec<Bridge>(`SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE ${OPEN} ORDER BY at, seq`).toArray());
-  /** 有最近转发或落定的群: DO 重启后按它重建工作状态; 同 bridgeRoom 只读开着的与最近落定的。 */
-  bridgeRooms(at: number, done: number): string[] {
-    return this.sql
-      .exec<{ room: string }>(
-        `SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_open WHERE ${OPEN} AND (at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued')
-         UNION SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done > ? AND (at > ? OR done > ?)`,
-        at, done, at, Math.min(at, done), at, done,
-      )
-      .toArray()
-      .map((r) => r.room);
-  }
+  /** 所有开着的转发 (#1117 在跑回合快照): 只有排队, 等回调与盯梢中的几行, 读内存 (#21337)。 */
+  openTurns = (): Bridge[] => this.opens();
+  /** 有最近转发或落定的群: DO 重启后按它重建工作状态; 同 bridgeRoom 只看开着的与最近落定的。 */
+  bridgeRooms(at: number, done: number): string[] { return [...new Set(this.bo.recent(at, done).map((r) => r.room))]; }
 
   /** 记下送达的触发; 重连补发的旧触发不回写。 */
   noteCause(gid: string, room: string, c: CtxCause): void {
@@ -413,7 +406,7 @@ export class CtxStore {
 
   /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
-    this.lb?.stale();
+    this.lb?.stale(), this.bo.reset();
     const expired = this.expired(now).map((g) => g.id);
     // 过期的从内存里的令牌表 (快照) 挑出来按主键删, 不整表扫 json 过期时间
     let n = 0;

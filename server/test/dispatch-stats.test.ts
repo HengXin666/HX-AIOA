@@ -110,10 +110,10 @@ test("外接令牌: 要 read, 只给它读得到的群", async () => {
   assert.equal(r2.status, 403);
 });
 
-test("查询计划: 只走 ctx_bridge_settled 与 ctx_bridge_open 两个部分索引, 不整表扫", () => {
+test("查询计划: 只走 ctx_bridge_settled 与 ctx_bridge_gopen 两个部分索引, 不整表扫 (#21337 删了 ctx_bridge_open)", () => {
   const s = setup();
   const plan = s.t.sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${ROWS_SQL}`, 0, 0).toArray().map((r) => r.detail).join("\n");
   assert.match(plan, /ctx_bridge_settled/);
-  assert.match(plan, /ctx_bridge_open/);
+  assert.match(plan, /ctx_bridge_gopen/);
   assert.doesNotMatch(plan, /SCAN ctx_bridge(?! USING)/);
 });
