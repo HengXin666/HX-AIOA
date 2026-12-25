@@ -3,7 +3,7 @@ import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { Sidebar, SidebarFooter, SidebarProvider } from "@hx/ui/ui/sidebar";
-import { AgentWorkItem } from "../shell/SidebarFly";
+import { AgentBoardItem } from "../shell/AgentBoard";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { appearance } from "../../core/appearance";
 import { refresh } from "../../core/auth";
@@ -509,7 +509,7 @@ export default function ChatHarness() {
         <SidebarProvider className="min-h-0 w-auto">
           <Sidebar collapsible="none" className="border-r">
             <SidebarFooter className="mt-auto">
-              <AgentWorkItem />
+              <AgentBoardItem />
             </SidebarFooter>
           </Sidebar>
         </SidebarProvider>

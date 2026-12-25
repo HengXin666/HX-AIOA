@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
 import type { Core } from "../core";
@@ -12,7 +12,7 @@ import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, pruneGra
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
-import { forwardTopic, packetContext } from "../topic/service";
+import { forwardTopic, packetContext, turnTopic } from "../topic/service";
 import { CtxReader } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
@@ -401,7 +401,7 @@ export class CtxService {
       const g = this.store.grant(gid);
       if (!g || g.expires <= now) continue;
       const w = await workMention(core, { grant: g, channel: room, rows, now });
-      if (w.work) out.push({ id: ctxSourceId(gid), name: await botName(core, g, room), ...(w.until ? { until: w.until } : {}), work: w.work });
+      if (w.work) out.push({ id: ctxSourceId(gid), name: await botName(core, g, room), ...(w.until ? { until: w.until } : {}), work: { at: bridgeLastAt(rows), ...w.work }, ...turnTopic(core, rows) });
     }
     if (this.workGen.get(room) !== gen) return;
     if (out.length) this.works.set(room, out);

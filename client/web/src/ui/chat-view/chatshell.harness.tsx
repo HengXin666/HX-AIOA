@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_CHATS, PATH_SETTINGS, type ChatMeta, type ProjectsView } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, MENTION_REASON, PATH_AVATAR, PATH_CHATS, PATH_CTX_GRANTS, PATH_SETTINGS, type ChatMeta, type CtxGrant, type ProjectsView } from "@hx-aioa/protocol";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 
 // ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
+// &board=busy: 侧栏 Agent 状态 (#1490) 有桥接工作中 (在议题里), 读写 Agent 自报处理中, 出错, 超时, 在线待命与空闲; &board=idle: 没人在跑, 只有空闲与一个出错; 加 &hash=%23/overview/bots 看 Bot 看板整页
 const params = new URLSearchParams(location.search);
 const CH = "1001";
 const MIN = 60_000;
@@ -57,7 +58,12 @@ function withRepos(path: string, r: unknown): unknown {
   return Array.isArray(v.projects) ? { ...v, projects: v.projects.map((p) => (p.id === "j:product" ? { ...p, repoInherit: INHERIT } : p)) } : r;
 }
 
+const BOARD = params.get("board");
+const grantOf = (id: string, name: string, channel: string, used: number): CtxGrant => ({ id, name, uid: MOCK_ME, kind: "cloud-user", product: "hark", scope: { kind: "room", channel }, perms: ["read"], triggers: [], prefix: "", created: MOCK_NOW - 3 * 86_400_000, expires: Date.now() + 86_400_000, joined: MOCK_NOW - 2 * 86_400_000, used }) as CtxGrant;
+const GRANTS = [grantOf("ctx_h1", "前端开发-衡汐", CH, Date.now() - 3 * MIN), grantOf("ctx_d1", "调度统计-衡渚", "1002", Date.now() - 47 * MIN), grantOf("ctx_n1", "前端开发-衡宁", "1003", Date.now() - 3 * 60 * MIN), grantOf("ctx_p1", "NeKo-PM", CH, Date.now() - 20 * MIN)];
+
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
+  if (BOARD && path === PATH_CTX_GRANTS) return { grants: GRANTS };
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path.startsWith("/api/v1/flow-runs/")) return { run: { id: path.split("/")[4], state: "running" } };
@@ -77,7 +83,21 @@ async function boot(): Promise<void> {
   await projects.reload();
   projects.enter("j:product");
   await chats.loadChats().catch(() => undefined);
-  location.hash = `#/chat/${CH}`;
+  location.hash = params.get("hash") ?? `#/chat/${CH}`;
+  if (BOARD) {
+    presence.attach();
+    const now = Date.now();
+    if (BOARD === "busy") {
+      link.frames.emit({ t: "presence", channel: CH, listening: [], typing: [
+        { id: "ctx:ctx_h1", name: "前端开发-衡汐", until: now + CTX_BRIDGE_TIMEOUT_MS, topic: 20295, work: { state: "working", due: now + CTX_BRIDGE_TIMEOUT_MS, live: "正在执行 pnpm run typecheck", at: now - 40_000 } },
+        { id: "ctx:ctx_p1", name: "NeKo-PM", until: now + 120_000 },
+      ] });
+      link.frames.emit({ t: "presence", channel: "1002", listening: [{ id: "k_patrol", name: "竞品巡群", until: now + 45_000 }], typing: [{ id: "ctx:ctx_d1", name: "调度统计-衡渚", until: now + 120_000, work: { state: "failed", reason: MENTION_REASON.sendFail, at: now - 70_000 } }] });
+      link.frames.emit({ t: "presence", channel: "1003", listening: [], typing: [{ id: "ctx:ctx_x1", name: "视觉稿 Claude Code", until: now + 120_000, work: { state: "working", due: now - 1_000, at: now - CTX_BRIDGE_TIMEOUT_MS } }] });
+    } else {
+      link.frames.emit({ t: "presence", channel: "1002", listening: [], typing: [{ id: "ctx:ctx_d1", name: "调度统计-衡渚", until: now + 120_000, work: { state: "failed", reason: MENTION_REASON.sendFail, at: now - 70_000 } }] });
+    }
+  }
   if (params.has("work")) {
     presence.attach();
     const due = Date.now() + CTX_BRIDGE_TIMEOUT_MS;

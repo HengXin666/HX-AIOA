@@ -17,5 +17,8 @@ ok(agentStatus(poll, true, NOW).label === "在听", "在听由行尾胶囊说明
 ok(rowParts(agentStatus(poll, true, NOW)).length === 0, "在听的行次行不再写 正在监听 (#600)");
 ok(rowParts(agentStatus(poll, false, NOW)).join(" · ") === "3 分钟前活跃", "不在听时胶囊放不下的说明仍在次行 (#600)");
 ok(rowParts(agentStatus(poll, true, NOW), "下次 09:00").join(" · ") === "下次 09:00", "在听时下次运行时间照旧接在次行");
+ok(agentStatus(poll, true, NOW, { state: "working", live: "正在执行 读群" }).label === "工作中", "presence 里在干活才写工作中 (#1490)");
+ok(agentStatus(poll, false, NOW).label === "活跃", "24 小时内动过只是活跃, 不冒充工作中 (#1490)");
+ok(agentStatus(poll, false, NOW, { state: "timeout" }).label === "活跃", "超时了不再写工作中");
 
 console.log(`agent-status.check: ${n} 项通过`);

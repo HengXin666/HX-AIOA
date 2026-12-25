@@ -167,6 +167,12 @@ export function packetContext(core: Core, grant: CtxGrant, ev: Envelope, room: s
 
 /** 桥接转发的议题段 (#862): 触发在本群议题里时, 同触发包经切点 agent.context.compose 取议题卡与仓库; 群流里为空。 */
 /** 桥接转发的议题段 (#875): 只一行事实 "在议题 #N「标题」里", 不带卡与用法 (桥接只传信息)。 */
+/** 桥接回合在哪个议题 (#1490): 最近一次转发的那条 @ 所在的议题, 群流里为空。 */
+export const turnTopic = (core: Core, rows: readonly { seq: number; at: number }[]): { topic?: number } => {
+  const id = core.store.bySeq(rows.reduce((a, r) => (r.at > a.at ? r : a)).seq)?.topic;
+  return id ? { topic: id } : {};
+};
+
 export function forwardTopic(core: Core, seq: number): string {
   const id = core.store.bySeq(seq)?.topic;
   return id ? topicForwardLine(id, core.chats.topics.get(id)?.title) : "";

@@ -1,0 +1,142 @@
+import { AGENT_BOARD_EMPTY, AGENT_BOARD_GROUPS, AGENT_BOARD_GROUP_LABEL, AGENT_BOARD_TITLE, POINT_AGENT_BOARD, POINT_WORK_GLOBAL, agentBoard, agentBoardSummary, type AgentBoard, type AgentBoardRow, type AgentBoardState } from "@hx-aioa/protocol";
+import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
+import { Bot } from "lucide-react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useChats } from "../../app/hooks";
+import { link } from "../../app/router";
+import { chats, titleOf } from "../../core/chats";
+import { ctx, useCtxSnap } from "../../core/ctx";
+import { presence } from "../../core/presence";
+import { topics, useTopics } from "../../core/topics";
+import { AgentFace, AgentFaceView } from "../chat/AgentFace";
+import { ago } from "../chat/agent-status";
+import { topicHref } from "../chat/topic/parts";
+import { KitBlock, KitOrbit, KitQuiet, KitRow, KitRowGroup, type KitTone } from "../kit";
+
+// 侧栏左下角的 Agent 状态 (#1490, 切点 ui.shell.work.global 的 core, 数据走 ui.shell.agent.board 的 core agentBoard):
+// 常驻一行, 头像 + "2 工作中 · 1 异常"; 点开按 工作中 / 异常 / 待命 / 空闲 分段, 每行带群, 议题, 此刻在做什么或原因, 最后活动; 点一行进群或议题
+// 状态全靠 WS presence 推送与 due / until 本地翻; 我接入的令牌只在弹层打开时读一次 (有缓存), 不轮询
+const TONE: Record<AgentBoardState, KitTone> = { working: "success", failed: "danger", timeout: "warning", standby: "primary", idle: "muted" };
+const FACES = 2;
+const AGENT_BOARD_BLOCK = "群里的 Agent";
+
+export function useAgentBoard(): AgentBoard {
+  const rooms = useSyncExternalStore((fn) => presence.changed.on(fn), presence.rooms);
+  const { grants } = useCtxSnap();
+  // 到截止翻超时由 presence 的本地定时器重画, now 跟着它变
+  return useMemo(() => agentBoard({ rooms, grants: grants ?? [], now: Date.now() }), [rooms, grants]);
+}
+
+function where(r: AgentBoardRow): string {
+  const meta = r.channel ? chats.meta(r.channel) : undefined;
+  const topic = r.topic !== undefined ? topics.find(r.topic) : undefined;
+  return [meta ? titleOf(meta) : "", r.topic !== undefined ? `议题 #${r.topic}${topic ? ` ${topic.title}` : ""}` : ""].filter(Boolean).join(" · ");
+}
+
+function Face({ r }: { r: AgentBoardRow }) {
+  return r.channel ? <AgentFace channel={r.channel} sourceId={r.id} name={r.name} size="sm" /> : <AgentFaceView face={undefined} name={r.name} size="sm" seed={r.id} />;
+}
+
+function BoardRow({ r, done }: { r: AgentBoardRow; done: () => void }) {
+  const href = r.channel ? (r.topic !== undefined ? topicHref(r.channel, r.topic) : link("chat", r.channel)) : undefined;
+  return (
+    <KitRow
+      size="sm"
+      lines={2}
+      title={r.name}
+      sub={[where(r), r.text ?? ""].filter(Boolean).join(" · ") || undefined}
+      badges={[{ text: r.label, tone: TONE[r.state], ...(r.state === "working" ? { live: true } : {}) }]}
+      value={r.at ? ago(r.at) : undefined}
+      media={
+        <KitOrbit running={r.state === "working"}>
+          <Face r={r} />
+        </KitOrbit>
+      }
+      attrs={{ "data-agent-state": r.state }}
+      {...(href ? { href, onOpen: done } : {})}
+    />
+  );
+}
+
+/** 按 工作中 / 异常 / 待命 / 空闲 分段列出; 侧栏弹层与 Bot 看板整页共用。 */
+export function AgentBoardList({ board, done }: { board: AgentBoard; done?: () => void }) {
+  useChats();
+  useTopics();
+  if (!board.rows.length)
+    return (
+      <KitQuiet icon={<Bot />} hint="群里 @ 的 Agent 开工, 出错或在线待命时会出现在这里; 你接入的 Agent 没在干活时列为空闲">
+        {AGENT_BOARD_EMPTY}
+      </KitQuiet>
+    );
+  return AGENT_BOARD_GROUPS.filter((g) => board.count[g] > 0).map((g) => (
+    <section key={g} data-agent-group={g}>
+      <p className="px-2 pt-2 pb-1 text-xs text-muted-foreground">
+        {AGENT_BOARD_GROUP_LABEL[g]} · {board.count[g]}
+      </p>
+      <KitRowGroup empty={false}>
+        {board.rows
+          .filter((r) => r.group === g)
+          .map((r) => (
+            <BoardRow key={`${r.channel ?? ""}:${r.id}`} r={r} done={done ?? (() => undefined)} />
+          ))}
+      </KitRowGroup>
+    </section>
+  ));
+}
+
+/** 我接入的令牌 (空闲那段的来源): 打开时读一次, 之后用缓存。 */
+function useGrantsWhen(on: boolean): void {
+  const { grants } = useCtxSnap();
+  useEffect(() => {
+    if (on && grants === null) void ctx.loadGrants().catch(() => undefined);
+  }, [on, grants]);
+}
+
+/** Bot 看板整页上的 "群里的 Agent" (#1490): 经网关桥接与读写模式的 Agent 也在这里, 不再空白。 */
+export function AgentBoardBlock() {
+  const board = useAgentBoard();
+  useGrantsWhen(true);
+  return (
+    <div className="contents" data-point={POINT_AGENT_BOARD}>
+      <KitBlock title={AGENT_BOARD_BLOCK} icon={<Bot />} count={board.rows.length} hint={agentBoardSummary(board.count)}>
+        <AgentBoardList board={board} />
+      </KitBlock>
+    </div>
+  );
+}
+
+export function AgentBoardItem() {
+  const board = useAgentBoard();
+  const [open, setOpen] = useState(false);
+  useGrantsWhen(open);
+  const label = board.rows.length ? agentBoardSummary(board.count) : AGENT_BOARD_TITLE;
+  const faces = board.rows.filter((r) => r.state === "working").slice(0, FACES);
+  return (
+    <SidebarMenu data-point={POINT_WORK_GLOBAL}>
+      <SidebarMenuItem>
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <SidebarMenuButton tooltip={label} aria-label={`${AGENT_BOARD_TITLE}: ${label}`} className="h-10 gap-2.5 pl-2.5" data-agent-work="">
+              <span className="flex shrink-0 items-center gap-2.5">
+                {faces.length ? (
+                  faces.map((r) => (
+                    <KitOrbit key={`${r.channel}:${r.id}`} running>
+                      <Face r={r} />
+                    </KitOrbit>
+                  ))
+                ) : (
+                  <Bot className="size-4 text-muted-foreground" />
+                )}
+              </span>
+              <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>
+            </SidebarMenuButton>
+          </PopoverTrigger>
+          <PopoverContent side="right" align="end" sideOffset={12} className="max-h-[70vh] w-96 overflow-y-auto p-2" data-agent-work-pop="" data-point-board={POINT_AGENT_BOARD}>
+            <AgentBoardList board={board} done={() => setOpen(false)} />
+          </PopoverContent>
+        </Popover>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}

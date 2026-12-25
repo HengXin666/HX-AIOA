@@ -262,9 +262,9 @@ export type TurnRecord = { agent: string; owner: string; items: TurnRecordItem[]
 // forwarded / replied (#672): 经网关接入的, 服务端以接入人身份转给它, 它的回复发回本群
 // 桥接 Agent 的工作状态 (#681): 它不上报, 服务端按转发记录替它算, 并进在线状态 typing 的 work; 读写模式 Agent 的 typing 没有 work, 当工作中
 export type CtxWorkState = "working" | "failed" | "timeout";
-// due: 到这个时间 (ms) 还是工作中就当超时, 客户端不等推送自己翻
+// due: 到这个时间 (ms) 还是工作中就当超时, 客户端不等推送自己翻; at (#1490): 这一回合最近一次动静的时间 (ms), 全局 Agent 状态写最后活动
 // live (#712): 工作中时上游此刻在做什么 (思考 / 正在执行 X), 服务端盯梢时取来; 没有时两端写 "工作中"
-export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string };
+export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string; at?: number };
 export const CTX_WORK_LABEL: Record<CtxWorkState, string> = { working: "工作中", failed: "出错", timeout: "超时" };
 // 网关自己 30 分钟回调 interrupted (带它的原因), 多等 1 分钟让它优先; 回调根本不来才由这里判超时
 export const CTX_BRIDGE_TIMEOUT_MS = 31 * 60_000;
@@ -394,7 +394,7 @@ export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";
 export const POINT_AVATAR_LONG = "ui.chat.avatar.long";
 export const POINT_MESSAGE_SWIPE = "ui.chat.message.swipe";
 // 具名切点 (#773, Web 先落): Agent 行的菜单, 右栏与子页同一份 (入参 { channel, agent, mine, manage, owner }, 结果 菜单项; core: 和它对话, 管理, 改名与头像, 复制名字, 我接入的加 移出群);
-// 输入框左上角工作中胶囊与弹层 (入参 { channel, items }, core: ChatAgentRail); 侧栏全局工作中 (入参 { items }, core: AgentWorkItem);
+// 输入框左上角工作中胶囊与弹层 (入参 { channel, items }, core: ChatAgentRail); 侧栏全局 Agent 状态 (入参 AgentBoard, core: Web AgentBoardItem, #1490);
 // 回合卡多轮回复的画法 (入参 { parts, live }, core: TurnThread)
 export const POINT_RAIL_AGENT_MENU = "ui.chat.rail.agent.menu";
 export const POINT_WORK_PILL = "ui.chat.work.pill";
