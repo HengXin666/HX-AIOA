@@ -10,9 +10,10 @@ import { spawn } from "node:child_process";
 import { cpSync, existsSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dropSocket, watchLink } from "./probe-link.mjs";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 18;
+const PROBE_VERSION = 19;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPDATER = "probe-update.mjs";
 // 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)
@@ -29,6 +30,9 @@ const HISTORY_POINTS = 1440;
 // 历史与在线记录落盘间隔 (退出时也存一次)
 const STATE_SAVE_MS = 5 * 60_000;
 const PING_MS = 30_000;
+// 握手这么久没好, 或连续这么多次 ping 没回 pong, 就当死连接断开重连
+const CONNECT_MS = 20_000;
+const PING_MISS_MAX = 2;
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
 const DEVICE_PREFIX = "probe";
@@ -368,7 +372,7 @@ function connect() {
   url.searchParams.set("token", token);
   url.searchParams.set("device", `${DEVICE_PREFIX}-${subject}`);
   ws = new WebSocket(url, { headers: { "User-Agent": AGENT_UA } });
-  let ping;
+  const dog = watchLink({ connectMs: CONNECT_MS, pingMs: PING_MS, maxMissed: PING_MISS_MAX, ping: sendPing, dead: lost });
   ws.onopen = () => {
     retry = RETRY_MIN_MS;
     console.log(`已连接, 提供主体 ${subject}`);
@@ -379,11 +383,11 @@ function connect() {
     send({ t: "offer", subjects: [subject] });
     sendHost();
     agent?.onConnect();
-    sendPing();
-    ping = setInterval(sendPing, PING_MS);
+    dog.opened();
   };
   ws.onmessage = (e) => {
     if (e.data === "pong") {
+      dog.pong();
       if (pingAt) rtt = Date.now() - pingAt;
       pingAt = 0;
       return;
@@ -394,17 +398,18 @@ function connect() {
     else if (frame.t?.startsWith("term") || frame.t?.startsWith("fs_") || frame.t?.startsWith("dk_")) term?.handle(frame);
     else if (frame.t?.startsWith("ag_")) agent?.handle(frame);
   };
-  ws.onclose = () => {
+  function lost(why) {
+    dropSocket(ws);
     term?.detachAll();
     pingAt = 0;
-    clearInterval(ping);
     clearInterval(live);
     live = undefined;
-    console.log(`连接断开, ${retry / 1000}s 后重连`);
+    console.log(`连接断开 (${why}), ${retry / 1000}s 后重连`);
     setTimeout(connect, retry);
     retry = Math.min(retry * 2, RETRY_MAX_MS);
-  };
-  ws.onerror = () => {};
+  }
+  ws.onclose = (e) => dog.fail(`close ${e.code}`);
+  ws.onerror = (e) => dog.fail(`出错: ${e.message ?? e.error?.message ?? "未知"}`);
 }
 
 // 远程更新 (#184, #206): 下载, 自检, 备份, 替换都在 probe-update.mjs; 任一步失败都不动当前版本, 也不断线。
