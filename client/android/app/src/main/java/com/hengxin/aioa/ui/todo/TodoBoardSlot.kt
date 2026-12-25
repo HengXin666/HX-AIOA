@@ -25,6 +25,7 @@ import com.hengxin.aioa.ui.pview.SLOT_APP_PAGE
 import com.hengxin.aioa.ui.pview.SLOT_CTX_PATH
 import com.hengxin.aioa.ui.pview.slotQuery
 import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.page
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.TabItem
