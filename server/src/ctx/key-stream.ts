@@ -58,10 +58,10 @@ class KeyReader implements StreamReader {
 }
 
 /** 按 key 此刻的读群白名单建订阅, 过同一个订阅切点; 拒绝给原因。 */
-export async function subForKey(core: Core, me: ChatAgentMe, uid: string, filter: CtxStreamFilter, via: Via, push = false): Promise<KeySub | string> {
+export async function subForKey(core: Core, me: ChatAgentMe, uid: string, filter: CtxStreamFilter, via: Via): Promise<KeySub | string> {
   const rd = new KeyReader(core, me, uid);
-  // 推送用 (#21443): 读者按白名单逐群判, 订阅切点只要指定的群在不在里面, 不整表读群资料
-  const rooms = (push ? (filter.rooms ?? []) : core.chats.chats().map((m) => m.channel)).filter((ch) => rd.sees(ch));
+  // 读者按白名单逐群判, 订阅切点只要指定的群在不在里面, 开流与唤醒重建都不整表读群资料 (#1521 #1531)
+  const rooms = (filter.rooms ?? []).filter((ch) => rd.sees(ch));
   const out = await streamSubscribe(core, { uid, key: me, filter, rooms, via });
   return out.deny ?? { key: me, uid, rd, filter: out.filter };
 }

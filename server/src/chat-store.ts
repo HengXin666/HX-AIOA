@@ -16,6 +16,8 @@ type AvatarRow = { mime: string; data: ArrayBuffer };
 const MAX_FAVORITES = 2000;
 // 整表副本没装时最多按群单查几个群, 再多就整表读 (#1449)
 const ONE_MAX = 3;
+// 预取一条语句最多几个群 (绑定参数上限 100)
+const PRELOAD_BATCH = 50;
 // 旧的全服务端一张收藏表, 第一次用收藏时整表归主账号
 const LEGACY_FAV = "fav";
 const STUB_TEXT = 200;
@@ -102,8 +104,20 @@ export class ChatStore {
   chat(channel: string): ChatMeta | null {
     // 走整表副本 (#1281): 表只有几十行, 唤醒后读一次; 原来副本没加载时每次按频道查, 一个闹钟查二十几遍
     // 副本没装时先按群单查 (每个群一次唤醒最多一次), 单查过 ONE_MAX 个群后整表读, 最坏比原来多读 ONE_MAX 行
-    const body = this.metas || this.one.size >= ONE_MAX ? this.load().get(channel) : this.single(channel);
+    // 单查过或预取过的群直接用 (#1531), 不因别的群凑满 ONE_MAX 改成整表读
+    const body = this.metas ? this.metas.get(channel) : this.one.has(channel) ? (this.one.get(channel) ?? undefined) : this.one.size >= ONE_MAX ? this.load().get(channel) : this.single(channel);
     return body ? this.feed.overlay(JSON.parse(body) as ChatMeta) : null;
+  }
+
+  /** 一批要判的群一次取齐 (#1531, 全局流补发与长轮询): 整表副本没装时按主键 IN 只读这几行, 之后 chat() 命中不再整表读。 */
+  preload(channels: readonly string[]): void {
+    if (this.metas) return;
+    const want = [...new Set(channels)].filter((ch) => ch && !this.one.has(ch));
+    for (let i = 0; i < want.length; i += PRELOAD_BATCH) {
+      const part = want.slice(i, i + PRELOAD_BATCH);
+      const got = new Map(this.sql.exec<{ channel: string; body: string }>(`SELECT channel, body FROM chat_meta WHERE channel IN (${part.map(() => "?").join(", ")})`, ...part).toArray().map((r) => [r.channel, r.body]));
+      for (const ch of part) this.one.set(ch, got.get(ch) ?? null);
+    }
   }
 
   /** 群资料版本: 任何一行写入都 +1, 存在行里, 休眠唤醒后照样对。 */

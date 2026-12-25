@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Envelope, Project } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
+import { handleCtx } from "../src/ctx/route";
 import { CTX_STREAM_TAG } from "../src/ctx/stream";
+import { BASE } from "./chat-core";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 
@@ -80,4 +82,41 @@ test("冷唤醒推一条: 全局流订阅只判这条所在的群, 群资料与�
   const next = await cold.say(room(30), "第二封");
   await flush();
   assert.deepEqual(frames.flatMap((f) => (f.events ?? []).map((e: { seq: number }) => e.seq)), [ev.seq, next.seq], "邀请制项目的群不推");
+});
+
+test("开流 (长轮询一次请求) 不整表读: 范围 61 个群, 积压 3 条在 2 个群里, 群资料与群位置只读这 2 个群; 指定看不到的群照旧 403", async () => {
+  const base = memSql();
+  const socks = new Map<string, WebSocket[]>();
+  const warm = instance(base, socks);
+  warm.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  warm.projects.joinWorkspace(WS, "u_in", "member");
+  warm.projects.joinWorkspace(WS, "u_b", "member");
+  warm.projects.ensureProject(proj("j:a", "workspace"));
+  warm.projects.ensureProject(proj("j:b", "invite"));
+  for (let i = 0; i < ROOMS; i++) {
+    warm.projects.place(room(i), "j:a", i);
+    warm.chats.patchChat(room(i), { title: `群 ${i}` });
+  }
+  warm.projects.place(HIDDEN, "j:b", 0);
+  warm.chats.patchChat(HIDDEN, { title: "机密" });
+  const g = await warm.ctx.store.issue("u_in", { kind: "local", name: "监听", scope: { kind: "workspace", id: WS }, perms: ["read"], ttlMs: 86_400_000 });
+  const start = warm.core.store.head();
+  const want = [(await warm.say(room(3), "一")).seq, (await warm.say(room(9), "二")).seq];
+  await warm.say(HIDDEN, "看不到");
+  want.push((await warm.say(room(3), "三")).seq);
+
+  const { sql, n } = counting(base);
+  const cold = instance(sql, socks);
+  const get = async (q: string) => {
+    const url = new URL(`${BASE}/api/v1/ctx/stream${q}`);
+    const res = await handleCtx(cold.core, new Request(url, { headers: { Authorization: `Bearer ${g.token}` } }), url);
+    return { status: res.status, body: JSON.parse(await res.text()) };
+  };
+  const r = await get(`?cursor=${start}&wait=0`);
+  console.log(`开流补 3 条 (范围 ${ROOMS + 1} 个群): 群资料读 ${n.meta} 行, 群位置读 ${n.place} 行`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.events.map((e: { seq: number }) => e.seq), want);
+  assert.ok(n.meta <= 4, `群资料 ${n.meta} 行`);
+  assert.ok(n.place <= 4, `群位置 ${n.place} 行`);
+  assert.equal((await get(`?cursor=${start}&wait=0&room=${HIDDEN}`)).status, 403, "指定看不到的群照旧拒绝");
 });
