@@ -28,6 +28,8 @@ export type BridgeSession = { accountId: string; projectId: string };
 // turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
 // live: 盯梢最近取到的上游动态 (#712), 进工作状态
 export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
+// 整行 upsert 写的列 (主键之外), bridge() 按它比出变了的
+const BRIDGE_COLS = ["room", "gateway", "mid", "state", "reason", "at", "done"] as const;
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;
@@ -68,12 +70,21 @@ export class CtxStore {
     markCtx(this.sql, k, v);
   }
 
+  // 写转发行 (#1591): 内存里有这一行 (bridge-open, 与库一致) 时只 SET 变了的列, SQLite 只重写碰到的索引 (记 mid 4 → 2 行); 没有照旧整行 upsert, 落库结果相同
   bridge(b: Bridge): void {
     this.bm.reset(b);
-    this.wrote(this.sql.exec<Bridge>(
-      "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = '' RETURNING *",
-      b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done,
-    ));
+    const cur = this.bo.row(b.gid, b.seq);
+    if (!cur) {
+      this.wrote(this.sql.exec<Bridge>(
+        "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = '' RETURNING *",
+        b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done,
+      ));
+      return;
+    }
+    const set: [string, string | number][] = BRIDGE_COLS.filter((k) => cur[k] !== b[k]).map((k) => [k, b[k]]);
+    for (const k of ["turn", "live"] as const) if (cur[k]) set.push([k, ""]);
+    if (!set.length) return this.onTasks?.(b.gid);
+    this.wrote(this.sql.exec<Bridge>(`UPDATE ctx_bridge SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE gid = ? AND seq = ? RETURNING *`, ...set.map(([, v]) => v), b.gid, b.seq));
   }
 
   // 写过转发行, 落库后的整行交给内存表 (开着的 #21337, 各令牌最近一回合 #1535); opens 读内存里开着的, 按 at, seq 排, 盖上瞬时字段
@@ -165,7 +176,7 @@ export class CtxStore {
   bridgeDoing(b: Bridge, live: string): void { this.bm.doing(b, live); }
 
   bridgeByMid(gateway: string, mid: string): Bridge | null {
-    return mid ? this.bm.over(this.bo.byMid(gateway, mid) ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ?", gateway, mid).toArray()[0] ?? null) : null;
+    return mid ? this.bm.over(this.bo.byMid(gateway, mid) ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ? AND mid != ''", gateway, mid).toArray()[0] ?? null) : null;
   }
 
   /** 这次回复要一起回的最早那次转发 (同一令牌同一网关同一群, 还没回, 不晚于 b); 网关把插话并成一回合时从它起收回复 (#674); 别的群是别的对话 (#723)。 */
@@ -199,7 +210,7 @@ export class CtxStore {
   bridgeRoom(room: string, at: number, done: number): Bridge[] { return this.bm.all(this.bo.recent(at, done).filter((r) => r.room === room)); }
   /** 本群第 seq 条 @ 的全部转发。 */
   bridgesAt = (room: string, seq: number): Bridge[] => this.bm.all(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND seq = ?", room, seq).toArray());
-  bridgesOn = (gateway: string, since: number, limit: number): Bridge[] => this.bm.all(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_mid WHERE gateway = ? AND mid != '' AND at >= ? ORDER BY at DESC LIMIT ?", gateway, since, limit).toArray()); // 网关最近的转发, 新的在前 (#1360 发送列表回落它)
+  bridgesOn = (gateway: string, since: number, limit: number): Bridge[] => this.bm.all(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_mid2 WHERE gateway = ? AND mid != '' AND at >= ? ORDER BY at DESC LIMIT ?", gateway, since, limit).toArray()); // 网关最近的转发, 新的在前 (#1360 发送列表回落它)
   /** 所有开着的转发 (#1117 在跑回合快照): 只有排队, 等回调与盯梢中的几行, 读内存 (#21337)。 */
   openTurns = (): Bridge[] => this.opens();
   /** 有最近转发或落定的群: DO 重启后按它重建工作状态; 同 bridgeRoom 只看开着的与最近落定的。 */

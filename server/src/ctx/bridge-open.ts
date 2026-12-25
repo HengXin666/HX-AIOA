@@ -58,6 +58,12 @@ export class BridgeOpen {
     this.from = Infinity;
   }
 
+  /** 内存里的这一行 (落库后的整行); 没装着或不在内存 (冷的旧行) 返回 undefined, 调用方当作不知道。 */
+  row(gid: string, seq: number): Bridge | undefined {
+    const k = keyOf({ gid, seq });
+    return this.open?.get(k) ?? this.settled.get(k);
+  }
+
   /** 开着的行 (排队, 等回调, 盯梢中), 按 at, seq 排。 */
   opens(now = Date.now()): Bridge[] {
     return [...this.load(now).values()].sort(byAtSeq);
