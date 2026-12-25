@@ -14,6 +14,8 @@ type FavRow = { seq: number; saved: number; body: string };
 type AvatarRow = { mime: string; data: ArrayBuffer };
 
 const MAX_FAVORITES = 2000;
+// 整表副本没装时最多按群单查几个群, 再多就整表读 (#1449)
+const ONE_MAX = 3;
 // 旧的全服务端一张收藏表, 第一次用收藏时整表归主账号
 const LEGACY_FAV = "fav";
 const STUB_TEXT = 200;
@@ -56,6 +58,8 @@ export class ChatStore {
   private revCache: number | null = null;
   // channel -> 原始 JSON (#1000): 唤醒后第一次全表读, 之后随 write / dropChat 增量更新; CLI 与客户端重连, 拉群列表都要全表, 不再每次读 C 行
   private metas: Map<string, string> | null = null;
+  // 整表副本没装时按群单查的结果 (null = 没有这行, #1449): 收信这类只看一个群的入口冷唤醒读 1 行, 不扫整表
+  private one = new Map<string, string | null>();
   // 新建了群 (#259 每个群都要有项目), 由项目模块接上
   onNewGroup?: (channel: string) => void;
 
@@ -97,7 +101,8 @@ export class ChatStore {
 
   chat(channel: string): ChatMeta | null {
     // 走整表副本 (#1281): 表只有几十行, 唤醒后读一次; 原来副本没加载时每次按频道查, 一个闹钟查二十几遍
-    const body = this.load().get(channel);
+    // 副本没装时先按群单查 (每个群一次唤醒最多一次), 单查过 ONE_MAX 个群后整表读, 最坏比原来多读 ONE_MAX 行
+    const body = this.metas || this.one.size >= ONE_MAX ? this.load().get(channel) : this.single(channel);
     return body ? this.feed.overlay(JSON.parse(body) as ChatMeta) : null;
   }
 
@@ -107,11 +112,21 @@ export class ChatStore {
     return this.revCache ?? 0;
   }
 
+  private single(channel: string): string | undefined {
+    let body = this.one.get(channel);
+    if (body === undefined) {
+      body = this.sql.exec<{ body: string }>("SELECT body FROM chat_meta WHERE channel = ?", channel).toArray()[0]?.body ?? null;
+      this.one.set(channel, body);
+    }
+    return body ?? undefined;
+  }
+
   // 唤醒后第一次要版本或全表时读一次, 版本与群资料一起拿 (#1000): 原来 MAX(rev) 与全表各扫一遍, 每次唤醒 2C 行
   private load(): Map<string, string> {
     if (this.metas) return this.metas;
     const rows = this.sql.exec<MetaRevRow>("SELECT channel, body, rev FROM chat_meta").toArray();
     this.metas = new Map(rows.map((r) => [r.channel, r.body]));
+    this.one.clear();
     this.revCache ??= rows.reduce((n, r) => Math.max(n, r.rev), 0);
     return this.metas;
   }
