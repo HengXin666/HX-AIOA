@@ -1,4 +1,4 @@
-import { CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_STALE_MS, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_STALE_MS, CLOUD_AGENT_MAX_MESSAGE_LIMIT, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
@@ -39,6 +39,8 @@ type HookBody = {
   // hxoad 盯会话的回调 (#1407): via 是 "hxoad"; watch 是 "lost" 时它取不到了, 不再盯
   via?: string;
   watch?: string;
+  // hxoad 回调带上它这次取到的那页会话原文 (#1427), 与 BotArk messages 接口同形
+  messages?: unknown;
 };
 type Obj = Record<string, unknown>;
 
@@ -123,6 +125,13 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
 
+/** hxoad 回调带来的会话 (#1427): 只认 via=hxoad 且条数不超过取会话上限的数组, 否则不带 (照旧出网取); 网关自己的回调从不带。 */
+function carriedOf(svc: CloudAgentService, gateway: string, body: HookBody, sent: { account_id: string | null; project_id: string | null }): { list?: CloudMessage[] } {
+  if (body.via !== "hxoad" || body.watch === "lost" || !Array.isArray(body.messages) || body.messages.length > CLOUD_AGENT_MAX_MESSAGE_LIMIT) return {};
+  const scope = str(body.accountId) && str(body.projectId) ? { accountId: str(body.accountId), projectId: str(body.projectId) } : { accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined };
+  return { list: svc.carried(gateway, body.messages, scope) };
+}
+
 /** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段开张回合卡 (#687) 后登记盯梢, 后续回复由闹钟取回陆续接上卡; 登记不了就当场定稿。 */
 export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
   const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
@@ -133,7 +142,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   const reopened = row.state === "failed" && ok && (await core.ctx.bridgeAlive(gateway, sent.message_id, ""));
   // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #756): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
   if (row.state !== "forwarded" && !reopened) {
-    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost" });
+    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost", ...carriedOf(svc, gateway, body, sent) });
     return true;
   }
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
