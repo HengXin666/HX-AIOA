@@ -12,11 +12,15 @@ const META_FLOOR = "floor";
 const EV_COLUMNS = [["grp", "TEXT"], ["gone", "INTEGER"], ["cid", "TEXT"], ["topic", "INTEGER"]] as const;
 // 群流 (#830): 发进议题的消息 (topic 列非空) 不算; 议题卡与结论是群消息, 只在 data.topic 里带议题, topic 列为空
 const STREAM_ONLY = " AND topic IS NULL";
-const only = (groupOnly: boolean) => (groupOnly ? STREAM_ONLY : "");
 // 只要群流时钉住 ev_stream (#1043): 议题消息多的群里, 巡群与触发前文不再把议题行读一遍再丢掉
 const evOf = (groupOnly: boolean) => (groupOnly ? "ev INDEXED BY ev_stream" : "ev");
+// 整群 = 群流 (ev_stream) + 议题行 (ev_grp_topic), 两个部分索引不相交 (#1462): 普通群消息只写一个 (grp, seq) 索引; 混合读两路按 seq 归并, LIMIT 惰性停
+const GRP_TOPIC_INDEX = "CREATE INDEX IF NOT EXISTS ev_grp_topic ON ev (grp, seq) WHERE grp IS NOT NULL AND topic IS NOT NULL";
+const bothRoutes = (cols: string, where: string, desc = false) =>
+  `SELECT ${cols} FROM ev INDEXED BY ev_stream WHERE grp = ?1 AND topic IS NULL${where} UNION ALL SELECT ${cols} FROM ev INDEXED BY ev_grp_topic WHERE grp = ?1 AND topic IS NOT NULL${where} ORDER BY seq${desc ? " DESC" : ""}`;
 // ?kind 翻页: 消息都是 event, 按主键顺序翻就够; 只给少见的 metric/task/report 建部分索引, 每条消息少写一个索引行。查询带上同一句条件 SQLite 才认这个部分索引
 const RARE_KIND = "kind <> 'event'";
+const UNREAD = " AND gone IS NULL AND COALESCE(json_extract(body, '$.by'), '') <> ?4";
 const kindOnly = (kind: Kind) => (kind === "event" ? "" : ` AND ${RARE_KIND}`);
 // 只在一次性回填旧行时用; 新行在写入时用 groupOf 算好存进 grp 列
 const GROUP_KEY = `COALESCE(NULLIF(json_extract(body, '$.channel'), ''), CASE WHEN json_extract(body, '$.source.id') LIKE '${DEVICE_PREFIX}%' THEN '${MEMO_GROUP}' ELSE COALESCE(NULLIF(json_extract(body, '$.source.name'), ''), json_extract(body, '$.source.id')) END)`;
@@ -82,11 +86,13 @@ export class EventStore {
       this.sql.exec("CREATE INDEX IF NOT EXISTS ev_topic ON ev (topic, seq) WHERE topic IS NOT NULL");
     }
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");
-    this.sql.exec("CREATE INDEX IF NOT EXISTS ev_grp ON ev (grp, seq) WHERE grp IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
     this.sql.exec("DROP INDEX IF EXISTS ev_kind");
     this.sql.exec(`CREATE INDEX IF NOT EXISTS ev_kind_rare ON ev (kind, seq) WHERE ${RARE_KIND}`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_stream ON ev (grp, seq) WHERE grp IS NOT NULL AND topic IS NULL");
+    // 旧库: 同一事务先建议题行索引再删整群 ev_grp (#1462), 只迁一次
+    this.sql.exec(GRP_TOPIC_INDEX);
+    this.sql.exec("DROP INDEX IF EXISTS ev_grp");
   }
 
   // 一次性把旧 msg 表并入 ev, 保留原 seq, 旧客户端补拉不断档
@@ -212,19 +218,21 @@ export class EventStore {
 
   // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息; groupOnly 只要群流 (不含发进议题的)
   inChannel(channel: string, since: number, limit: number, groupOnly = false): Envelope[] {
+    const q = groupOnly ? `SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq > ?${STREAM_ONLY} ORDER BY seq LIMIT ?` : `${bothRoutes(COLS, " AND seq > ?2")} LIMIT ?3`;
     return this.over(this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ${evOf(groupOnly)} WHERE grp = ? AND seq > ?${only(groupOnly)} ORDER BY seq LIMIT ?`, channel, since, limit)
+      .exec<Row>(q, channel, since, limit)
       .toArray()
       .map(parse));
   }
 
   // 某来源在群里最后一条的 seq (云 Agent 游标初始化用); 倒着找到第一条就停, MAX() 会把整群读一遍
   lastBy(grp: string, sourceId: string): number | null {
-    return this.sql.exec<{ seq: number }>("SELECT seq FROM ev WHERE grp = ? AND json_extract(body, '$.source.id') = ? ORDER BY seq DESC LIMIT 1", grp, sourceId).toArray()[0]?.seq ?? null;
+    // LIMIT -1 挡住条件下推: 两路归并后倒着找到第一条就停 (#1462)
+    return this.sql.exec<{ seq: number }>(`SELECT seq FROM (${bothRoutes("seq, body", "", true)} LIMIT -1) WHERE json_extract(body, '$.source.id') = ?2 LIMIT 1`, grp, sourceId).toArray()[0]?.seq ?? null;
   }
 
   lastBefore(grp: string, ts: number): number | null {
-    return this.sql.exec<{ seq: number }>("SELECT seq FROM ev WHERE grp = ? AND ts < ? ORDER BY seq DESC LIMIT 1", grp, ts).toArray()[0]?.seq ?? null;
+    return this.sql.exec<{ seq: number }>(`SELECT seq FROM (${bothRoutes("seq, ts", "", true)} LIMIT -1) WHERE ts < ?2 LIMIT 1`, grp, ts).toArray()[0]?.seq ?? null;
   }
 
   // 议题里 before 之前的一页 (升序), 走 ev_topic 索引
@@ -236,13 +244,15 @@ export class EventStore {
   clearGroup(key: string, before: number): number {
     this.tail = null;
     this.dropEdge();
-    return this.sql.exec("DELETE FROM ev WHERE grp = ? AND seq < ?", key, before).rowsWritten;
+    const route = (topic: string) => this.sql.exec(`DELETE FROM ev WHERE grp = ? AND seq < ? AND topic ${topic}`, key, before).rowsWritten;
+    return route("IS NULL") + route("IS NOT NULL");
   }
 
   // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的; groupOnly 同 inChannel
   groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
+    const q = groupOnly ? `SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq < ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ?` : `${bothRoutes(COLS, " AND seq < ?2", true)} LIMIT ?3`;
     return this.over(this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ${evOf(groupOnly)} WHERE grp = ? AND seq < ?${only(groupOnly)} ORDER BY seq DESC LIMIT ?`, key, before, limit)
+      .exec<Row>(q, key, before, limit)
       .toArray()
       .map(parse)
       .reverse());
@@ -251,7 +261,7 @@ export class EventStore {
   // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel
   unreadBetween(key: string, after: number, before: number, me: string, cap: number, groupOnly = false): number {
     return this.sql
-      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${evOf(groupOnly)} WHERE grp = ? AND seq > ? AND seq < ?${only(groupOnly)} AND gone IS NULL AND COALESCE(json_extract(body, '$.by'), '') <> ? LIMIT ?)`, key, after, before, me, cap)
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM (${groupOnly ? `SELECT 1 FROM ${evOf(true)} WHERE grp = ?1 AND seq > ?2 AND seq < ?3${STREAM_ONLY}${UNREAD}` : bothRoutes("seq", ` AND seq > ?2 AND seq < ?3${UNREAD}`)} LIMIT ?5)`, key, after, before, me, cap)
       .one().n;
   }
 

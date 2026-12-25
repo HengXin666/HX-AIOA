@@ -98,11 +98,11 @@ export class MailService {
     return this.d1.facets();
   }
 
-  /** 对账: Hub 里邮件群还在的消息 id (ev_grp 索引, 只取 id) 之外的索引行删掉, 顺带删过期转发记录。 */
+  /** 对账: Hub 里邮件群还在的消息 id (ev_stream 与 ev_grp_topic 两路, 只取 id, #1462) 之外的索引行删掉, 顺带删过期转发记录。 */
   async reconcile(now = Date.now()): Promise<number> {
     if (!this.d1.db) return 0;
     await this.init();
-    const alive = new Set(this.sql.exec<{ id: string }>("SELECT id FROM ev WHERE grp = ? AND gone IS NULL", MAIL_CHANNEL).toArray().map((r) => r.id));
+    const alive = new Set(this.sql.exec<{ id: string }>("SELECT id FROM ev WHERE grp = ?1 AND topic IS NULL AND gone IS NULL UNION ALL SELECT id FROM ev WHERE grp = ?1 AND topic IS NOT NULL AND gone IS NULL", MAIL_CHANNEL).toArray().map((r) => r.id));
     return this.d1.reconcile(alive, now - FWD_KEEP_MS);
   }
 }
