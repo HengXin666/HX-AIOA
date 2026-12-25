@@ -293,6 +293,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/ctx/cf-full.ts": "agent.cf.read",
     "protocol/src/v1/agent-board.ts": "ui.shell.agent.board",
     "client/web/src/ui/shell/agent-board-fold.ts": "写死: #1503 Agent 状态列表空闲分组收起与否的本机界面偏好 (localStorage), 不改状态判定, 没有请求或推送",
     "server/src/hxoa/gh-mirror.ts": "vcs.mirror.fresh",
