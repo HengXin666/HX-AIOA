@@ -23,6 +23,7 @@ export const user = (id: string, display = id): UserPublic => ({ id, name: id, d
 export function chatCore(ids: string[] = [], sql: SqlStorage = memSql()) {
   const store = new EventStore(sql, (fn) => fn());
   const chats = new ChatStore(sql);
+  store.topicStat = chats.topics;
   const rooms = new RoomStore(sql, () => OWNER_UID);
   const projects = new ProjectStore(sql, () => OWNER_UID);
   const kv = new Map<string, unknown>();
