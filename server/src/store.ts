@@ -217,6 +217,7 @@ export class EventStore {
     this.held.delete(ev.id);
     this.mine.delete(ev.id);
     if (!out) return null;
+    this.topicStat?.forget(out.topic); // 议题列表的最新一条缓存 (#1524)
     if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));
     this.inPlace();
     return out;
@@ -225,6 +226,7 @@ export class EventStore {
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
   rewrite(ev: Envelope): boolean {
     const n = this.sql.exec("UPDATE ev SET body = ? WHERE seq = ? RETURNING seq", strip(ev), ev.seq).toArray().length;
+    if (n) this.topicStat?.forget(ev.topic);
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
     if (n) this.inPlace();
@@ -276,6 +278,7 @@ export class EventStore {
     // 内存里的进行中版跟着清 (#1463): 清掉的卡落定时不再盖回读里
     for (const [id, e] of this.held) if (groupOf(e) === key && e.seq < before) this.held.delete(id);
     this.dropEdge();
+    this.topicStat?.forget(null);
     const route = (topic: string) => this.sql.exec(`DELETE FROM ev WHERE grp = ? AND seq < ? AND topic ${topic}`, key, before).rowsWritten;
     return route("IS NULL") + route("IS NOT NULL");
   }
@@ -302,6 +305,7 @@ export class EventStore {
     const r = this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE gone < ?", cutoff).one();
     if (!r.m) return 0;
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
+    this.topicStat?.forget(null);
     this.tail = null;
     this.dropEdge();
     this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);

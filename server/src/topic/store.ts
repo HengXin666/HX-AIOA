@@ -44,6 +44,9 @@ const FIRST_REPAIR = `UPDATE topic_stat SET first = m.f FROM (SELECT topic, ${WH
 // 每个列出的议题取最新一条活消息 (沿 ev_topic 倒着取 1 行): 覆盖会把消息挪到最新 seq, 用它补那个发送者的 last / name / type
 const TIP = `SELECT j.value AS topic, e.ts, ${WHO("e")} AS who, ${NAME("e")} AS name, ${TYPE("e")} AS type FROM json_each(?) j JOIN ev e ON e.seq = (SELECT seq FROM ev WHERE topic = j.value AND gone IS NULL ORDER BY seq DESC LIMIT 1)`;
 const IDS = "topic IN (SELECT value FROM json_each(?))";
+// 读缓存 (#1524): Hub 内存, 不落库; 按议题记汇总行 (含 src 2) 与最新一条, 写路径按议题作废; 太多时整个丢掉重来
+const CACHE_TOPICS_MAX = 2_000;
+type Cached = { rows: StatRow[]; tip?: TipRow };
 
 const ctxOf = (ments: readonly string[] | null | undefined): string[] => [...new Set((ments ?? []).filter((m) => typeof m === "string" && m.startsWith(CTX_MENTION_PREFIX)))];
 const parseMents = (raw: string | null): string[] => {
@@ -71,6 +74,9 @@ export function migrateStatV2(sql: SqlStorage): void {
 export class TopicStore {
   private ready = false;
   private statReady = false;
+  // 读缓存 (#1524): Web 打开会话就列一次议题, 大多数议题没动也整段重读; 群级议题表与按议题的汇总分开作废
+  private readonly lists = new Map<string, { room: string; v: Topic[] | number }>();
+  private readonly per = new Map<number, Cached>();
 
   constructor(private readonly sql: SqlStorage) {}
 
@@ -101,6 +107,28 @@ export class TopicStore {
     return db;
   }
 
+  /** 议题的汇总或最新一条可能变了 (#1524): null 是不知道哪些议题, 全部作废。 */
+  forget(topic: number | null | undefined): void {
+    if (topic === null) this.per.clear();
+    else if (topic !== undefined) this.per.delete(topic);
+  }
+
+  // 议题表这个群变了: 群级缓存作废 (room 不给是全部)
+  private forgetRoom(room?: string): void {
+    if (room === undefined) this.lists.clear();
+    else for (const [k, x] of this.lists) if (x.room === room) this.lists.delete(k);
+  }
+
+  // 唤醒后的第一次 (statReady 还没置) 不信内存, 测试模拟唤醒也只改它
+  private cachedList<T extends Topic[] | number>(room: string, key: string, load: () => T): T {
+    if (!this.statReady) this.lists.clear();
+    const hit = this.lists.get(key);
+    if (hit) return hit.v as T;
+    const v = load();
+    this.lists.set(key, { room, v });
+    return v;
+  }
+
   /** 汇总表建了没有 (#1435): 没建时入库不记, 第一次列议题时回填。 */
   statOn(): boolean {
     if (!this.statReady && hasTable(this.sql, "topic_stat")) this.statReady = true;
@@ -109,6 +137,8 @@ export class TopicStore {
 
   /** 入库一条 (#1435): o 是删掉的旧行, n 是新行; 同议题同发送者的覆盖不加减 (删到首条时补 first), 否则旧的减一条, 新的加一条; 再记被 @ 的外接令牌 (#1450)。 */
   statMove(o: StatOld | undefined, n: Envelope): void {
+    this.forget(o?.topic ?? undefined);
+    this.forget(n.topic ?? undefined);
     if (!this.statOn()) return;
     const was = o && o.topic != null && o.gone == null && o.who != null ? { ...o, topic: o.topic, who: o.who } : null;
     const who = n.by ?? n.source?.id ?? null;
@@ -128,12 +158,13 @@ export class TopicStore {
     for (const m of old.filter((x) => !stay.includes(x))) {
       const q = JSON.stringify(m);
       if (o.topic != null) this.sql.exec(MENTION_DROP("?"), m, o.topic, q, q);
-      else this.sql.exec(MENTION_DROP(COLLECTED_BY), m, o.seq, q, q);
+      else (this.sql.exec(MENTION_DROP(COLLECTED_BY), m, o.seq, q, q), this.forget(null));
     }
   }
 
   /** 原地改正文的进行中卡 (#1450): 新带上的 @ 记一笔, 已有时不写。 */
   mentionAdd(topic: number, ev: Envelope, seq: number): void {
+    this.forget(topic); // 原地改了 ts 与正文, 最新一条跟着变
     if (!this.statOn() || ev.deleted) return;
     for (const m of ctxOf(ev.mentions)) this.sql.exec(MENTION_ADD, topic, m, seq);
   }
@@ -155,21 +186,39 @@ export class TopicStore {
   /** 列出的议题的汇总行 (#1450): 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空); 语句数不随议题数与消息数变。mention 给了 (外接令牌读) 标 mine。 */
   stats(ids: number[], mention?: string): { id: number; row: TopicStatRow }[] {
     if (!ids.length) return [];
+    if (!this.statReady) this.per.clear();
     const db = this.stat();
-    const list = JSON.stringify(ids);
-    const rows = db.exec<StatRow>(`SELECT topic, src, who, name, type, n, last, first FROM topic_stat WHERE ${IDS} AND src < ${SRC_MENTION}`, list).toArray();
-    const tip = new Map(db.exec<TipRow>(TIP, list).toArray().map((r) => [r.topic, r]));
-    const mine = mention === undefined ? null : new Set(db.exec<{ topic: number }>(`SELECT topic FROM topic_stat WHERE src = ${SRC_MENTION} AND who = ? AND ${IDS}`, mention, list).toArray().map((r) => r.topic));
-    return rows.map(({ topic, src, ...r }) => {
-      const h = src ? undefined : tip.get(topic);
-      const fixed = h && h.who === r.who ? { ...r, last: Math.max(r.last, h.ts), name: h.name, type: h.type } : r;
-      return { id: topic, row: { ...fixed, topic: src ? null : topic, mine: mine ? (mine.has(topic) ? 1 : 0) : null } };
-    });
+    // 只查缓存里没有的议题 (#1524): 一次取全部 src (被 @ 的也在, mine 在内存里判), 再取每个议题最新一条
+    const miss = ids.filter((id) => !this.per.has(id));
+    if (miss.length) {
+      if (this.per.size + miss.length > CACHE_TOPICS_MAX) this.per.clear();
+      const list = JSON.stringify(miss);
+      const got = new Map<number, Cached>(miss.map((id) => [id, { rows: [] }]));
+      for (const r of db.exec<StatRow>(`SELECT topic, src, who, name, type, n, last, first FROM topic_stat WHERE ${IDS}`, list).toArray()) got.get(r.topic)?.rows.push(r);
+      for (const t of db.exec<TipRow>(TIP, list).toArray()) {
+        const c = got.get(t.topic);
+        if (c) c.tip = t;
+      }
+      for (const [id, c] of got) this.per.set(id, c);
+    }
+    const out: { id: number; row: TopicStatRow }[] = [];
+    for (const id of ids) {
+      const c = this.per.get(id)!;
+      const mine = mention === undefined ? null : c.rows.some((r) => r.src === SRC_MENTION && r.who === mention) ? 1 : 0;
+      for (const { topic, src, ...r } of c.rows) {
+        if (src >= SRC_MENTION) continue;
+        const h = src ? undefined : c.tip;
+        const fixed = h && h.who === r.who ? { ...r, last: Math.max(r.last, h.ts), name: h.name, type: h.type } : { ...r };
+        out.push({ id: topic, row: { ...fixed, topic: src ? null : topic, mine } });
+      }
+    }
+    return out;
   }
 
   /** 新开的议题: 收进来的消息的发送者与被 @ 的外接令牌记一次。 */
   collect(id: number): void {
     const one = "(SELECT id, body FROM topic WHERE id = ?) t";
+    this.forget(id);
     this.stat().exec(COLLECT(one), id);
     this.sql.exec(MENTION_COLLECT(one), id);
   }
@@ -182,25 +231,32 @@ export class TopicStore {
 
   /** 本群的议题; statuses 给了只取这几种状态 (走 topic_room 索引)。 */
   list(room: string, statuses?: readonly TopicStatus[]): Topic[] {
-    const rows = statuses
-      ? this.db().exec<TopicRow>(`SELECT body FROM topic WHERE room = ? AND status IN (${statuses.map(() => "?").join(", ")})`, room, ...statuses)
-      : this.db().exec<TopicRow>("SELECT body FROM topic WHERE room = ?", room);
-    return rows.toArray().map((r) => JSON.parse(r.body) as Topic);
+    const got = this.cachedList(room, `l\u0000${room}\u0000${statuses?.join(",") ?? "*"}`, () => {
+      const rows = statuses
+        ? this.db().exec<TopicRow>(`SELECT body FROM topic WHERE room = ? AND status IN (${statuses.map(() => "?").join(", ")})`, room, ...statuses)
+        : this.db().exec<TopicRow>("SELECT body FROM topic WHERE room = ?", room);
+      return rows.toArray().map((r) => JSON.parse(r.body) as Topic);
+    });
+    // 给拷贝, 调用方改不到缓存
+    return got.map((t) => structuredClone(t));
   }
 
   /** 本群不在 statuses 里的议题有几个 (列表底部 "已结 N 个")。 */
   countOther(room: string, statuses: readonly TopicStatus[]): number {
-    return this.db().exec<{ n: number }>(`SELECT COUNT(*) AS n FROM topic WHERE room = ? AND status NOT IN (${statuses.map(() => "?").join(", ")})`, room, ...statuses).one().n;
+    return this.cachedList(room, `c\u0000${room}\u0000${statuses.join(",")}`, () => this.db().exec<{ n: number }>(`SELECT COUNT(*) AS n FROM topic WHERE room = ? AND status NOT IN (${statuses.map(() => "?").join(", ")})`, room, ...statuses).one().n);
   }
 
   /** 存议题; count, last, 参与者与 mine 是读时现算的, 存的 last 只记改卡时间。 */
   put(t: Topic): void {
+    this.forgetRoom(t.room);
     this.db().exec("INSERT INTO topic (id, room, status, body) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, body = excluded.body", t.id, t.room, t.status, JSON.stringify({ ...t, count: 0, people: undefined, peopleMore: undefined, mine: undefined }));
   }
 
   /** 删群或清空 (#830): 本群在 before 之前开的议题 (id 是议题卡的根 seq) 与它们的改卡记录; 返回删掉的议题数。 */
   dropRoom(room: string, before = Number.MAX_SAFE_INTEGER): number {
     const db = this.db();
+    this.forgetRoom(room);
+    this.forget(null);
     db.exec("DELETE FROM topic_edit WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
     // 发进来的 (src 0) 原来靠 ev 删除触发器减, #1435 去了触发器, 连议题一起删
     if (this.statOn()) db.exec("DELETE FROM topic_stat WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
