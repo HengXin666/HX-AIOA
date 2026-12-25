@@ -207,7 +207,7 @@ export class EventStore {
     this.durable += 1;
     if (hit[0]!.topic != null) this.topicStat?.mentionAdd(hit[0]!.topic, ev, saved.seq);
     if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
-    this.inPlace();
+    this.inPlace(saved);
     return saved;
   }
 
@@ -219,7 +219,7 @@ export class EventStore {
     if (!out) return null;
     this.topicStat?.forget(out.topic); // 议题列表的最新一条缓存 (#1524)
     if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));
-    this.inPlace();
+    this.inPlace(out);
     return out;
   }
 
@@ -229,7 +229,7 @@ export class EventStore {
     if (n) this.topicStat?.forget(ev.topic);
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
-    if (n) this.inPlace();
+    if (n) this.inPlace(ev);
     return n > 0;
   }
 
@@ -402,10 +402,15 @@ export class EventStore {
     return this.edgeQ;
   }
 
-  // 原地改了某行 (seq 不变, 增量补不到): tail 在内存就写回快照, 不在就删快照
-  private inPlace(): void {
-    if (this.tail) this.saveEdge();
-    else this.dropEdge();
+  // 原地改了某行 (seq 不变, 增量补不到): tail 在内存就写回快照; 冷实例只把快照里那一行换成新版 (#1534), 不再删快照逼下次整读; 不在窗口里的不用管
+  private inPlace(ev: Envelope): void {
+    const edge = this.edge;
+    if (this.tail || !edge) return this.saveEdge();
+    this.edgeQ = this.edgeQ.then(async () => {
+      const snap = await edge.get().catch(() => null);
+      const i = snap && snap.v === TAIL_V ? snap.rows.findIndex((x) => x.id === ev.id) : -1;
+      if (snap && i >= 0) await edge.put({ ...snap, rows: snap.rows.map((x, k) => (k === i ? ev : x)) }).catch(() => edge.drop().catch(() => undefined));
+    });
   }
 
   private saveEdge(): void {
@@ -415,14 +420,12 @@ export class EventStore {
     this.edgeQ = this.edgeQ.then(async () => {
       this.saving = false;
       const rows = this.tail;
-      if (!rows) return;
-      await edge.put({ v: TAIL_V, head: rows[rows.length - 1]?.seq ?? 0, cap: this.tailCap, rows }).catch(() => undefined);
+      if (rows) await edge.put({ v: TAIL_V, head: rows[rows.length - 1]?.seq ?? 0, cap: this.tailCap, rows }).catch(() => undefined);
     });
   }
 
   private dropEdge(): void {
-    const edge = this.edge;
-    if (edge) this.edgeQ = this.edgeQ.then(() => edge.drop().catch(() => undefined));
+    if (this.edge) this.edgeQ = this.edgeQ.then(() => this.edge!.drop().catch(() => undefined));
   }
 
   // 库里最大的 seq (尾巴快照接续用, 不管 rev)
