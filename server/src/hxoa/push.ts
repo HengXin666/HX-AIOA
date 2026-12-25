@@ -63,7 +63,7 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
-  const changed = beatChanged(conn, msg, now);
+  const changed = beatChanged(conn, msg, now, core);
   if (changed) announceConn(core, hub, conn, now);
   // 还没把总览公钥交给这台 hxoad (#1115): 收心跳时顺手补登记一次, 不等有人打开映射的群, 不加轮询; 失败 10 分钟后的心跳再试
   if (msg.type === "heartbeat" && row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
@@ -98,15 +98,33 @@ export function hxoaWsClosed(core: Core, ws: WebSocket, att: Attachment, now = D
   announceConn(core, hub, conn, now);
 }
 
-// 每条接入上一次心跳的内容 (去掉 at 与各条的 last) 与收到时刻, 只在内存; 重启后第一次心跳算变了
-const beats = new Map<string, { sig: string; at: number }>();
+// 每条接入上一次心跳的内容指纹 (去掉 at 与各条的 last) 与收到时刻, 在内存; 换实例后先从这条接入开着的读副本 WS 附件接上 (#1547),
+// 没有开着的读副本 WS 时第一次心跳仍算变了
+export type BeatMark = { sig: string; at: number };
+const beats = new Map<string, BeatMark>();
+
+/** 测试用: 模拟 DO 换实例 (内存里的指纹没了, WS 附件还在)。 */
+export const forgetBeats = (): void => beats.clear();
+
+const fnv = (s: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+};
+type Relay = { readyState: number; deserializeAttachment(): unknown; serializeAttachment(v: unknown): void };
+const relaysOf = (core: Core | undefined, conn: string): Relay[] =>
+  ((core?.ctx?.host?.getWebSockets(HXOA_WS_TAG_PREFIX + conn) ?? []) as unknown as Relay[]).filter((w) => w.readyState === WS_OPEN && (w.deserializeAttachment() as Attachment | null)?.hxoa === conn);
 
 /** 群信息 "工作区" 段与进度卡要不要更新 (#1169 #1426): 令牌事件总要; 心跳内容变了, 或隔了够判离线的时间又来了 (离线变在线) 才要。 */
-export function beatChanged(conn: string, msg: HxoaPushMsg, now: number): boolean {
+export function beatChanged(conn: string, msg: HxoaPushMsg, now: number, core?: Core): boolean {
   if (msg.type !== "heartbeat") return true;
-  const sig = JSON.stringify({ ...msg, at: 0, lanes: msg.lanes.map(({ last: _, ...l }) => l) });
-  const was = beats.get(conn);
-  beats.set(conn, { sig, at: now });
+  const sig = fnv(JSON.stringify({ ...msg, at: 0, lanes: msg.lanes.map(({ last: _, ...l }) => l) }));
+  const relays = relaysOf(core, conn);
+  const was = beats.get(conn) ?? relays.map((w) => (w.deserializeAttachment() as Attachment).hxoaBeat).find((b) => b);
+  const mark = { sig, at: now };
+  beats.set(conn, mark);
+  // 附件随休眠保留, 只在内存与宿主里, 不落库不计行
+  for (const w of relays) w.serializeAttachment({ ...(w.deserializeAttachment() as Attachment), hxoaBeat: mark });
   return !was || was.sig !== sig || now - was.at > staleMsOf(msg.keepaliveS);
 }
 
