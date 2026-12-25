@@ -6,6 +6,7 @@ import {
   categoryOf,
   digestMail,
   vendorOf,
+  type Envelope,
   type EventData,
   type FileRef,
   type EventInput,
@@ -67,10 +68,15 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
   const dedupe = key ? EventStore.dedupeOf({ source, dedupeKey: key }) : null;
   // 规则转发过的信重投直接忽略 (转完删掉的也不复活); 已有的信重投只覆盖, 不再触发规则
   if (dedupe && core.mail.forwarded(dedupe)) return { id: "", delivered: 0 };
-  const fresh = !dedupe || !core.store.byDedupe(dedupe);
-  await keepBody(core, data, input.html, text, dedupe);
+  const prev = dedupe ? core.store.byDedupe(dedupe) : null;
+  const fresh = !prev;
+  await keepBody(core, data, input.html, text, prev);
   // 冒充的信不响铃, 即使带验证码
   const priority = code && !input.spoof ? "need_me" : "worth_reading";
+  // 同一封信原样重投 (#1400): 主人收的, 不带验证码, 不是冒充, 内容, 级别与时间都没变就一行不写
+  if (prev?.kind === "event" && !prev.deleted && who.owner && !d.otp && !input.spoof && input.ts !== undefined && prev.ts === input.ts && prev.priority === priority && JSON.stringify(prev.data) === JSON.stringify(data)) {
+    return { id: prev.id, delivered: prev.route?.action === "drop" ? 0 : 1, ...(prev.channel ? { channel: prev.channel } : {}) };
+  }
   const ev: EventInput = { kind: "event", channel: MAIL_CHANNEL, priority, data };
   if (input.ts) ev.ts = input.ts;
   if (key) ev.dedupeKey = key;
@@ -88,10 +94,9 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
  * 完整正文: HTML 原文或超过摘要的长文本存 R2 (data.file, 删信时随引用计数删掉), 库里只留摘要。
  * 同一封信重投时沿用已存的文件。没绑 R2 时小 HTML 内联, 长文本只留摘要。
  */
-async function keepBody(core: Core, data: EventData, html: string | undefined, text: string, dedupe: string | null): Promise<void> {
+async function keepBody(core: Core, data: EventData, html: string | undefined, text: string, prev: Envelope | null): Promise<void> {
   const kind: MailBodyKind | undefined = html ? "html" : text.length > MAX_SUMMARY ? "text" : undefined;
   if (!kind || !data.mail) return;
-  const prev = dedupe ? core.store.byDedupe(dedupe) : null;
   const old = prev?.kind === "event" && prev.data.mail?.body === kind ? prev.data.file : undefined;
   const spec = kind === "html" ? HTML_FILE : TEXT_FILE;
   const file: FileRef | null = old ?? (await core.files.save(MAIL_CHANNEL, spec.name, html ?? text, spec.mime, BY, storageOf(await core.config.settings())));

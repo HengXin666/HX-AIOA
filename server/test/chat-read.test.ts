@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_ACTIVE_FLUSH_MS, AGENT_ACTIVE_STEP_MS, type ChatMeta } from "@hx-aioa/protocol";
+import { AGENT_ACTIVE_STEP_MS, type ChatMeta } from "@hx-aioa/protocol";
+import { AGENT_ACTIVE_PERSIST_MS } from "../src/constants";
 import { CHAT_META_ROUTES } from "../src/api-chat-meta";
 import { flushActive, touchAgent } from "../src/api-presence";
 import { OWNER_UID, call, chatCore, memberWho, ownerWho, said } from "./chat-core";
@@ -71,7 +72,7 @@ test("chat_sync 带收帧人视图, 只发给群成员与主人 (#129)", async (
   assert.equal(t.a.frames.length, n);
 });
 
-test("Agent 活跃: 内存记录推 agent_active, 30 分钟内不落库, 视图合进内存值 (#129)", () => {
+test("Agent 活跃: 内存记录推 agent_active, 6 小时内不落库, 视图合进内存值 (#129 #1400)", () => {
   const t = setup();
   t.chats.replaceChat({ ...t.chats.chat(CH)!, agents: [{ keyId: "k1", sourceId: "s1", name: "整理员", reads: [], created: 1, active: 1000 }] });
   const rev = t.chats.rev();
@@ -82,12 +83,14 @@ test("Agent 活跃: 内存记录推 agent_active, 30 分钟内不落库, 视图�
   assert.equal(t.chats.rev(), rev);
   touchAgent(t.core, "k1", now + 1000);
   assert.equal(t.owner.frames.filter((f) => f.t === "agent_active").length, 1);
-  const later = 1000 + AGENT_ACTIVE_FLUSH_MS;
+  const later = 1000 + AGENT_ACTIVE_PERSIST_MS;
   touchAgent(t.core, "k1", later);
   assert.equal(t.chats.chat(CH)?.agents?.[0]?.active, later);
   t.chats.active.set("k1", later + 5);
+  assert.equal(flushActive(t.core), 0, "库里的还不到 6 小时旧, cron 不写");
+  t.chats.active.set("k1", later + AGENT_ACTIVE_PERSIST_MS);
   assert.equal(flushActive(t.core), 1);
-  assert.equal(t.chats.chat(CH)?.agents?.[0]?.active, later + 5);
+  assert.equal(t.chats.chat(CH)?.agents?.[0]?.active, later + AGENT_ACTIVE_PERSIST_MS);
   assert.equal(flushActive(t.core), 0);
 });
 

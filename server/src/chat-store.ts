@@ -45,7 +45,7 @@ export class ChatStore {
   readonly msgPins: MsgPinStore;
   // 旧收消息入口的调用计量 (#1195)
   readonly legacy: LegacyUseStore;
-  // Agent 最近活跃 (#129): 只在内存, 合进主人视图, 最多每 30 分钟落库一次
+  // Agent 最近活跃 (#129): 只在内存, 合进主人视图, 库里的旧于 6 小时才落一次 (#1400)
   readonly active = new Map<string, number>();
   // keyId -> 群, 第一次按 key 找 Agent 时建, 之后随写入增量更新
   private keys: Map<string, string> | null = null;

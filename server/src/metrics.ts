@@ -20,7 +20,7 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 
 export const isProbe = (a: Attachment) => a.role === "probe" || a.device.startsWith(PROBE_DEVICE_PREFIX);
 
-// 懒更新调度: 指标只转发不逐点落库; 每个主体只存最新值, 且最多每 METRIC_PERSIST_MS 写一次
+// 懒更新调度: 指标只转发不逐点落库; 每个主体只存最新值, 且最多每 METRIC_PERSIST_MS (30 分钟) 写一次
 export class MetricRouter {
   private readonly latest = new Map<string, MetricFrame>();
   private readonly units = new Map<string, Record<string, string>>();
