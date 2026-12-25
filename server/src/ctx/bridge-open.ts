@@ -58,6 +58,12 @@ export class BridgeOpen {
     this.from = Infinity;
   }
 
+  /** 内存里的这一行 (落库后的整行); 没装着或不在内存 (冷的旧行) 返回 undefined, 调用方当作不知道。 */
+  row(gid: string, seq: number): Bridge | undefined {
+    const k = keyOf({ gid, seq });
+    return this.open?.get(k) ?? this.settled.get(k);
+  }
+
   /** 开着的行 (排队, 等回调, 盯梢中), 按 at, seq 排。 */
   opens(now = Date.now()): Bridge[] {
     return [...this.load(now).values()].sort(byAtSeq);
@@ -103,4 +109,17 @@ export class BridgeOpen {
     for (const [k, r] of this.settled) if (r.done <= cut) this.settled.delete(k);
     this.from = cut;
   }
+}
+
+// 整行 upsert 写的列 (主键之外), writeBridge 按它比出变了的
+const COLS = ["room", "gateway", "mid", "state", "reason", "at", "done"] as const;
+const UPSERT = "INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET room = excluded.room, gateway = excluded.gateway, mid = excluded.mid, state = excluded.state, reason = excluded.reason, at = excluded.at, done = excluded.done, turn = '', live = '' RETURNING *";
+
+/** 写一行转发 (#1591): 知道库里现行 (cur) 就只 SET 变了的列 (turn, live 非空才清), SQLite 只重写碰到的索引; 不知道就整行 upsert; 落库结果同整行 upsert。一列没变返回 null, 不写库。 */
+export function writeBridge(sql: SqlStorage, cur: Bridge | undefined, b: Bridge): SqlStorageCursor<Bridge> | null {
+  if (!cur) return sql.exec<Bridge>(UPSERT, b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done);
+  const set: [string, string | number][] = COLS.filter((k) => cur[k] !== b[k]).map((k) => [k, b[k]]);
+  for (const k of ["turn", "live"] as const) if (cur[k]) set.push([k, ""]);
+  if (!set.length) return null;
+  return sql.exec<Bridge>(`UPDATE ctx_bridge SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE gid = ? AND seq = ? RETURNING *`, ...set.map(([, v]) => v), b.gid, b.seq);
 }

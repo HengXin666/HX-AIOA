@@ -26,11 +26,13 @@ export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap
   // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_bridge (gid TEXT NOT NULL, seq INTEGER NOT NULL, room TEXT NOT NULL, gateway TEXT NOT NULL, mid TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gid, seq)) WITHOUT ROWID");
-  sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_mid ON ctx_bridge (gateway, mid)");
   ensureColumns(sql, "ctx_bridge", [["done", "INTEGER NOT NULL DEFAULT 0"], ["turn", "TEXT NOT NULL DEFAULT ''"], ["live", "TEXT NOT NULL DEFAULT ''"]]);
   // 回合卡的执行记录按 (群, 消息 seq) 找这次转发 (#1043): 原来 (room, at) 索引要读这个群一周的转发, 换成 (room, seq) 读一行, 写入代价不变
   sql.exec("DROP INDEX IF EXISTS ctx_bridge_room");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_rseq ON ctx_bridge (room, seq)");
+  // 按 mid 找 (回调, 发送列表) 只要有 mid 的行 (#1591): 占坑时 mid 还是空串, 换成部分索引后占坑少写一个索引行
+  sql.exec("DROP INDEX IF EXISTS ctx_bridge_mid");
+  sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_mid2 ON ctx_bridge (gateway, mid) WHERE mid != ''");
   // 吊销了等每天清理的令牌 (#1043), 清理按它删, 不再 NOT IN 整表扫
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_gone (gid TEXT PRIMARY KEY) WITHOUT ROWID");
   // 按群开着的部分索引 (#21337): 读它的都改读内存 (bridge-open.ts), 删掉后每次转发, 改状态, 落定各少写一个索引行
