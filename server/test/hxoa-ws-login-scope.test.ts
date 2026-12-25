@@ -94,3 +94,25 @@ test("直授人本人照常看到自己的登录串", async () => {
   assert.equal(a.length, 2);
   for (const w of a) assert.match(w.login!, new RegExp(`^HXOA_PROFILE=${w.profile} hxoa --base ${LOCAL} --login hx_conn_t\\d+_`));
 });
+
+test("#20336 机器主人接入时选了工作区并给了派活: 当场记成直授, 清单直接给登录与提示词, 连接令牌不被当暴露收回", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue({ perms: ["read", "listen", "send", "dispatch"] });
+  const toks = t.hub.mappings.linksByGrant(g.grant.id).map((l) => l.tok);
+  assert.ok(toks.length);
+  const a = (await t.list(g.token, "?prompt=hx-aioa")).body;
+  assert.equal(a.granted, true);
+  const w = a.workspaces.find((x) => x.profile === "hx-aioa");
+  assert.ok(w?.login, "直授了, 给登录");
+  assert.doesNotMatch(w?.note ?? "", /没有直授给你/);
+  for (const tk of toks) assert.equal(t.f.live.has(tk), true, "接入时建的连接令牌还在");
+});
+
+test("#20336 主人手动派活的 Hark 接入 (权限被收窄成 read,send) 选了工作区: 当场直授给登录", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue({ kind: "cloud-user", product: "hark", perms: ["read", "send"] });
+  assert.deepEqual(g.grant.perms, ["read", "send"]);
+  const a = (await t.list(g.token, "?prompt=hx-aioa")).body;
+  const w = a.workspaces.find((x) => x.profile === "hx-aioa");
+  assert.ok(w?.login, "手动派活的会话算干活, 给登录");
+});
