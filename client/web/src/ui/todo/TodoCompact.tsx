@@ -1,7 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { nav } from "../../app/router";
 import { todos } from "../../core/todos";
 import { useTodoDetail, useTodos } from "./actions";
 import { areasOf, areaOf } from "./model";
@@ -20,7 +19,7 @@ export function TodoCompact({ limit = DEFAULT_LIMIT, board }: { limit?: number; 
   const all = useTodos();
   const now = useNow();
   const [area, setArea] = useState(ALL);
-  const [open, , detail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
+  const [open, , detail] = useTodoDetail();
   const live = all.filter((t) => !finished(t));
   const shown = live.filter((t) => area === ALL || areaOf(t) === area).sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.prio - b.prio || b.created - a.created);
   const index = new TodoIndex(all);

@@ -13,6 +13,7 @@ import { actFlow, renderFlow } from "./todo-flow";
 import { actExt, renderExt } from "./todo-ext-view";
 import { actShared, renderShared } from "./todo-shared-view";
 import { actBoard, renderBoard } from "./todo-board-view";
+import { actItem, itemAt, renderItem } from "./todo-item-view";
 import { TODO_ACTIONS } from "./todo-actions";
 import { TODO_BOARD_ASPECTS } from "./todo-board-follow";
 import type { TodoSvc } from "./todo-svc";
@@ -70,7 +71,11 @@ export const todoPlugin = defineServerPlugin({
     [TODO_EXT_VIEW]: { render: (_svc, uid, ctx) => renderExt(ctx, uid), act: (_svc, uid, call, args, ctx, _at, client) => actExt(ctx, uid, call, args, client) },
     [TODO_SHARED_VIEW]: { render: (svc, uid, ctx) => renderShared(svc, uid, ctx), act: (svc, uid, call, args, ctx) => actShared(svc, uid, call, args, ctx) },
     // 待办看板 (#1309): 总览, 群里的待办页 (app.page, ctx.path = chat/<群>) 与待办空间整页 (space.panel), 两端不再手写看板
-    [TODO_BOARD_VIEW]: { render: (svc, uid, ctx, at) => renderBoard(svc, uid, ctx, at), act: (svc, uid, call, args, ctx, at) => actBoard(svc, uid, call, args, ctx, at) },
+    // 待办详情与编辑 (#1310) 借同一项挂载: ctx.path = todo/<群>/<id> 时画详情, 两端不再手写详情与编辑
+    [TODO_BOARD_VIEW]: {
+      render: (svc, uid, ctx, at) => (itemAt(at) ? renderItem(svc, uid, ctx, itemAt(at)!) : renderBoard(svc, uid, ctx, at)),
+      act: (svc, uid, call, args, ctx, at) => (itemAt(at) ? actItem(svc, uid, call, args, ctx, itemAt(at)!) : actBoard(svc, uid, call, args, ctx, at)),
+    },
   },
   // 通用动作 (#1170): 列, 加, 改待办; Agent 经 hxaioa plugin, 外部接入经 MCP
   actions: TODO_ACTIONS,

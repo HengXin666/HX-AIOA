@@ -38,7 +38,5 @@
   "client/web/src/ui/overview/Overview.tsx": 1,
   "client/web/src/ui/share/ShareSheet.tsx": 1,
   "client/web/src/ui/shell/IconPicker.tsx": 2,
-  "client/web/src/ui/shell/Recent.tsx": 1,
-  "client/web/src/ui/todo/TodoEdit.tsx": 1,
-  "client/web/src/ui/todo/TodoSheet.tsx": 2
+  "client/web/src/ui/shell/Recent.tsx": 1
 }

@@ -1,13 +1,10 @@
-import type { TodoEvery, TodoEveryUnit, TodoState } from "@hx-aioa/protocol";
+import type { TodoEvery, TodoEveryUnit } from "@hx-aioa/protocol";
 import { DEFAULT_TODO_GROUP, type Todo } from "../../core/todos";
 
 export { finished } from "./tree";
 
-// 待办的文案与小工具 (对照安卓 todo/TodoModel.kt): 详情, 编辑, 消息下挂的待办与总览卡用; 看板的看法与筛选在协议 todo-board-model.ts
-export const STATES: TodoState[] = ["open", "doing", "hold", "done"];
-export const STATE_LABEL: Record<TodoState, string> = { open: "待进行", doing: "进行中", hold: "挂起", done: "已完成", dropped: "已放弃" };
+// 待办的文案与小工具 (对照安卓 todo/TodoModel.kt): 消息下挂的待办与总览卡用; 看板在协议 todo-board-model.ts, 详情与编辑在 todo-item-view.ts
 export const PRIO_LABEL = { 1: "急", 2: "普通", 3: "以后" } as const;
-export const PRIOS = [1, 2, 3] as const;
 export const PRESET_AREAS = ["生活", "开发", "工作", "学习"];
 export const AREA_NONE = "未分区";
 const DAY = 86_400_000;
@@ -55,16 +52,3 @@ export function everyText(e: TodoEvery | undefined): string | null {
   if (!e || !u) return null;
   return e.n === 1 ? `每${u.replace("个", "")}` : `每 ${e.n} ${u}`;
 }
-
-/** 提前量 (分钟) 的选项与文案: 到点, 15 分钟, 2 小时, 1 天。 */
-export const REMIND_OPTIONS = [0, 15, 120, 1440];
-export const DEFAULT_REMIND = 15;
-export function remindText(min: number): string {
-  if (min === 0) return "到点提醒";
-  if (min % 1440 === 0) return `提前 ${min / 1440} 天`;
-  if (min % 60 === 0) return `提前 ${min / 60} 小时`;
-  return `提前 ${min} 分钟`;
-}
-
-/** 当前时区偏移 (分钟, 东为正), 周期待办按月 / 年推期时按当地日历算。 */
-export const localTz = (now = Date.now()) => -new Date(now).getTimezoneOffset();

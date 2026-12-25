@@ -39,7 +39,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Badge | components | `SoftTag`, `CountChip` (Blocks.kt, HomeShell.kt) | 部分 | P0 | `HxBadgeVariant` 6 档未实现, `SoftTag` 只有语义浅底一种。Web 43 |
 | Breadcrumb | components | 无 | 不适用 | P3 | 手机用页头返回, 不做面包屑 |
 | Button | components | `HxButton` (HxButton.kt), `TextButton` (TextButton.kt, ghost) | 有 | - | 变体穷尽; `shimmer` 变体按规范不出光效, 按 Default 的实底画; icon 尺寸已在 `HxButtonSize`; `TextButton` 是 Material 同签名的 ghost 件, App 37 个文件已换用 |
-| Calendar | components | 无 (`app:todo/TodoEdit.kt` 用 M3 `DatePicker`) | 缺 | P1 | 见 3.7 |
+| Calendar | components | 无 (App 里暂无页面用日期件; 待办截止在插件表单里写文字, #1310) | 缺 | P1 | 见 3.7 |
 | Card | components | `Card` / `CardHeader` (Card.kt), `Panel` (MiniCharts.kt) | 有 | - | Web 14 |
 | Chart (ChartContainer) | components | `chartPalette()` / `hxPalette()` (ChartPalette.kt, MiniCharts.kt) | 部分 | P2 | 有配色, 没有统一的图例 / 提示框 / 坐标轴容器; 现在每个图各画各的 |
 | Checkbox | components | `CheckBox` (Blocks.kt) | 有 | - | 缺半选态 (树多选要用) |
@@ -49,7 +49,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | ContextMenu | components | `KitMenu` / `KitMenuBox` (KitMenu.kt) | 部分 | P1 | 长按与行尾 ⋯ 同一个件, 菜单项是数据 (#535, patterns/context-menu.md); 底层仍是 `GlassMenu` |
 | ConfirmDialog | components | `KitConfirm` (KitConfirm.kt, #535) | 有 | - | Web 31 |
 | CopyField | components | `app:chat/CopyText.kt` `copyText` (只是函数) | 部分 | P1 | 缺 "只读值 + 复制键 + 已复制反馈" 的件。Web 7 |
-| DatePicker | components | 无 (M3 `DatePicker` / `TimePicker`) | 缺 | P1 | 见 3.7 |
+| DatePicker | components | 无 | 缺 | P1 | 见 3.7 |
 | Dialog | components | `AlertDialog` (Alert.kt), `ConfirmDialog`, `DialogBackdrop` (Wallpaper.kt) | 有 | - | 玻璃居中卡, 槽位 icon / title / text / confirm / dismiss 与 M3 同名; App 29 个文件已从 M3 换成它 (M3 `AlertDialog` 存量 0)。Web 23 |
 | Drawer | components | `Sheet` (Sheet.kt) | 有 | - | HX-UI Drawer 是底部抽屉, 与 `Sheet` 同一个件; 侧边抽屉只有 `HomeShell` 侧栏一处, 不单独做件 |
 | DropdownMenu | components | `DropMenu` + `MenuEntry` (HomeShell.kt) | 部分 | P0 | 有一个首页用的菜单, 缺分组 / 分隔 / 子菜单 / 危险项; App 仍有 5 个文件 (含 `app:LongMenu.kt` 与浏览器两页) 用 M3 `DropdownMenu`。Web 18 |
@@ -259,7 +259,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 ### 3.7 日期 / 时间选择 `HxCalendar` `HxDatePicker` `HxTimePicker`
 
 - 方案 (P1, M, 低风险): 月视图用 `LazyVerticalGrid` 7 列 + 左右翻月 (`HorizontalPager`), 选中 / 今天 / 范围用令牌色; `HxDatePicker` = 字段触发器 + 底部弹层; 时间用两列滚轮 (`LazyColumn` + snap)。日期计算用 `kotlinx-datetime` (KMP)。
-- 替换 `app:todo/TodoEdit.kt` 里的 M3 `DatePicker` / `TimePicker`。风险: 周起始日与农历需求 (暂不做农历)。
+- 待办编辑已是插件表单 (#1310), App 里没有 M3 `DatePicker` / `TimePicker` 要替换; 有了以后可做插件表单的日期字段。风险: 周起始日与农历需求 (暂不做农历)。
 
 ### 3.8 可调分栏 `HxResizable`
 
@@ -337,7 +337,7 @@ client/android/
 **阶段 2: P1 内容件与常用复杂件 (约 4 到 6 周)**
 
 - 内容: `:ui-content` (HxMarkdown, 多语言 CodeBlock, HxTerminalOutput, HxDiffView / DiffStat), `HxCopyField`, `CopyIconButton`, `HxTree`, `HxCalendar` / `HxDatePicker` / `HxTimePicker`, `HxSlider`, `HxTabs` line 变体, `HxChipGroup`, `HxCommand` (提升 `HomeSearchPage`), `HxImageCropper`, `HxMentionInput`; 图表 Donut, BarCompare, Gauge, HeatCalendar (提升周报 / GitHub 私有图); `:ui-term` 包装现有 xterm WebView; agent 数据层 (diff, ansi, partial-json) 的 Kotlin 译本 (单测用同一组输入与 HX-UI 的 TS 实现对拍, HX-UI 本身没有这几个函数的测试)。
-- 验收: 4.2; 云 Agent 与聊天的 Markdown 改用 `HxMarkdown`, 桌面截图覆盖表格 / 任务列表 / 代码 / 流式末段四种样例; Docker 日志改用 `HxTerminalOutput` 后去掉该处 WebView; `TodoEdit` 不再引 M3 日期件; 终端页只通过 `HxTerminal` 引用 WebView。
+- 验收: 4.2; 云 Agent 与聊天的 Markdown 改用 `HxMarkdown`, 桌面截图覆盖表格 / 任务列表 / 代码 / 流式末段四种样例; Docker 日志改用 `HxTerminalOutput` 后去掉该处 WebView; 终端页只通过 `HxTerminal` 引用 WebView。
 
 **阶段 3: P2 Agent 件与富图表 (约 4 到 6 周)**
 

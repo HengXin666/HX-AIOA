@@ -1,0 +1,667 @@
+{
+ "detail": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "待办插件「接下来」视图",
+    "summary": "重点",
+    "nodes": [
+     {
+      "t": "form",
+      "id": "st-doing-2",
+      "fields": [
+       {
+        "name": "state",
+        "label": "状态",
+        "type": "select",
+        "value": "doing",
+        "options": [
+         {
+          "value": "open",
+          "label": "待进行"
+         },
+         {
+          "value": "doing",
+          "label": "进行中"
+         },
+         {
+          "value": "hold",
+          "label": "挂起"
+         },
+         {
+          "value": "done",
+          "label": "已完成"
+         }
+        ]
+       },
+       {
+        "name": "prio",
+        "label": "优先级",
+        "type": "select",
+        "value": "2",
+        "options": [
+         {
+          "value": "1",
+          "label": "P1 急"
+         },
+         {
+          "value": "2",
+          "label": "P2 普通"
+         },
+         {
+          "value": "3",
+          "label": "P3 以后"
+         }
+        ]
+       }
+      ],
+      "actions": [
+       {
+        "call": "set",
+        "label": "改"
+       }
+      ],
+      "auto": true
+     },
+     {
+      "t": "text",
+      "text": "照 NextTodo 的轨道列表, 两端只按通用节点画。"
+     },
+     {
+      "t": "kv",
+      "items": [
+       {
+        "label": "分区",
+        "value": "开发"
+       },
+       {
+        "label": "创建",
+        "time": {
+         "at": 1798020000000,
+         "fmt": "datetime"
+        }
+       },
+       {
+        "label": "关联",
+        "value": "HengXin666/HX-AIOA#1100"
+       },
+       {
+        "label": "派活",
+        "value": "看板开发-小澪 · Codex 在做"
+       }
+      ]
+     },
+     {
+      "t": "link",
+      "label": "在 GitHub 打开 #1100",
+      "url": "https://github.com/HengXin666/HX-AIOA/issues/1100"
+     },
+     {
+      "t": "link",
+      "label": "跳到来源消息",
+      "url": "#/chat/plugin-todo/42"
+     },
+     {
+      "t": "text",
+      "text": "issue 关闭后自动完成, 有评论自动变进行中; 这里手动改不会动 GitHub。",
+      "tone": "muted",
+      "size": "s"
+     }
+    ]
+   },
+   {
+    "t": "flow",
+    "title": "子项",
+    "items": [
+     {
+      "id": "plugin-todo:b",
+      "title": "看板改走插件界面",
+      "state": "next",
+      "meta": "还有 5 小时 · 开发",
+      "tone": "warning",
+      "ring": "danger",
+      "unlocks": 1
+     },
+     {
+      "id": "plugin-todo:c",
+      "title": "两端删手写详情",
+      "state": "wait",
+      "meta": "等 看板改走插件界面 · 开发"
+     }
+    ],
+    "count": "0/2",
+    "empty": "还没有子项",
+    "check": {
+     "call": "check",
+     "label": "完成"
+    },
+    "open": {
+     "call": "open",
+     "label": "打开"
+    }
+   },
+   {
+    "t": "actions",
+    "items": [
+     {
+      "call": "edit",
+      "label": "编辑",
+      "tone": "primary",
+      "icon": "pencil"
+     },
+     {
+      "call": "sub",
+      "label": "加子项",
+      "icon": "plus"
+     },
+     {
+      "call": "star",
+      "label": "取消重点",
+      "icon": "star"
+     },
+     {
+      "call": "remove",
+      "label": "删除",
+      "tone": "danger",
+      "icon": "trash-2",
+      "confirm": "删除这条待办? 子项不会一起删, 会升为独立待办。"
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "edit": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "编辑待办",
+    "summary": "在「待办插件「接下来」视图」下面",
+    "nodes": [
+     {
+      "t": "form",
+      "id": "edit-c",
+      "fields": [
+       {
+        "name": "title",
+        "label": "标题",
+        "type": "text",
+        "value": "两端删手写详情",
+        "placeholder": "要做什么"
+       },
+       {
+        "name": "note",
+        "label": "说明",
+        "type": "textarea",
+        "value": "",
+        "placeholder": "可选"
+       },
+       {
+        "name": "state",
+        "label": "状态",
+        "type": "select",
+        "value": "open",
+        "options": [
+         {
+          "value": "open",
+          "label": "待进行"
+         },
+         {
+          "value": "doing",
+          "label": "进行中"
+         },
+         {
+          "value": "hold",
+          "label": "挂起"
+         },
+         {
+          "value": "done",
+          "label": "已完成"
+         }
+        ]
+       },
+       {
+        "name": "prio",
+        "label": "优先级",
+        "type": "select",
+        "value": "2",
+        "options": [
+         {
+          "value": "1",
+          "label": "P1 急"
+         },
+         {
+          "value": "2",
+          "label": "P2 普通"
+         },
+         {
+          "value": "3",
+          "label": "P3 以后"
+         }
+        ]
+       },
+       {
+        "name": "area",
+        "label": "分区",
+        "type": "select",
+        "value": "开发",
+        "options": [
+         {
+          "value": "未分区",
+          "label": "不分区"
+         },
+         {
+          "value": "生活",
+          "label": "生活"
+         },
+         {
+          "value": "开发",
+          "label": "开发"
+         },
+         {
+          "value": "工作",
+          "label": "工作"
+         },
+         {
+          "value": "学习",
+          "label": "学习"
+         }
+        ]
+       },
+       {
+        "name": "areaNew",
+        "label": "自定义分区",
+        "type": "text",
+        "value": "",
+        "placeholder": "填了就用它, 如 家里 / 健身"
+       },
+       {
+        "name": "due",
+        "label": "截止",
+        "type": "text",
+        "value": "",
+        "placeholder": "今晚 / 明早 / 下周一 / 2026-12-31 18:00",
+        "hint": "留空不设截止; 不写时间是 18:00"
+       },
+       {
+        "name": "remind",
+        "label": "提醒",
+        "type": "select",
+        "value": "15",
+        "options": [
+         {
+          "value": "off",
+          "label": "不提醒"
+         },
+         {
+          "value": "0",
+          "label": "到点"
+         },
+         {
+          "value": "5",
+          "label": "提前 5 分钟"
+         },
+         {
+          "value": "15",
+          "label": "提前 15 分钟"
+         },
+         {
+          "value": "30",
+          "label": "提前 30 分钟"
+         },
+         {
+          "value": "60",
+          "label": "提前 1 小时"
+         },
+         {
+          "value": "120",
+          "label": "提前 2 小时"
+         },
+         {
+          "value": "1440",
+          "label": "提前 1 天"
+         }
+        ],
+        "hint": "要先有截止; 到点在群里发一条提醒"
+       },
+       {
+        "name": "alarm",
+        "label": "手机响铃 (安卓上按闹钟响)",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "every",
+        "label": "周期",
+        "type": "select",
+        "value": "off",
+        "options": [
+         {
+          "value": "off",
+          "label": "不重复"
+         },
+         {
+          "value": "day",
+          "label": "按天"
+         },
+         {
+          "value": "week",
+          "label": "按周"
+         },
+         {
+          "value": "month",
+          "label": "按月"
+         },
+         {
+          "value": "year",
+          "label": "按年"
+         }
+        ],
+        "hint": "要先有截止; 完成后自动排到下一期"
+       },
+       {
+        "name": "everyN",
+        "label": "每几个周期",
+        "type": "number",
+        "value": 1,
+        "min": 1,
+        "max": 365
+       },
+       {
+        "name": "star",
+        "label": "重点 (上总览)",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "a0",
+        "label": "前置: 看板改走插件界面",
+        "type": "switch",
+        "value": true,
+        "hint": "这些做完才轮到它, 之前它不进 接下来"
+       },
+       {
+        "name": "a1",
+        "label": "前置: 待办插件「接下来」视图",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "a2",
+        "label": "前置: 交电费",
+        "type": "switch",
+        "value": false
+       }
+      ],
+      "actions": [
+       {
+        "call": "save",
+        "label": "保存",
+        "tone": "primary",
+        "args": {
+         "a_0": "b",
+         "a_1": "a",
+         "a_2": "d"
+        }
+       },
+       {
+        "call": "cancel",
+        "label": "取消"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fresh": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "新建待办",
+    "nodes": [
+     {
+      "t": "form",
+      "id": "edit-m-new",
+      "fields": [
+       {
+        "name": "title",
+        "label": "标题",
+        "type": "text",
+        "value": "",
+        "placeholder": "要做什么"
+       },
+       {
+        "name": "note",
+        "label": "说明",
+        "type": "textarea",
+        "value": "",
+        "placeholder": "可选"
+       },
+       {
+        "name": "state",
+        "label": "状态",
+        "type": "select",
+        "value": "open",
+        "options": [
+         {
+          "value": "open",
+          "label": "待进行"
+         },
+         {
+          "value": "doing",
+          "label": "进行中"
+         },
+         {
+          "value": "hold",
+          "label": "挂起"
+         },
+         {
+          "value": "done",
+          "label": "已完成"
+         }
+        ]
+       },
+       {
+        "name": "prio",
+        "label": "优先级",
+        "type": "select",
+        "value": "2",
+        "options": [
+         {
+          "value": "1",
+          "label": "P1 急"
+         },
+         {
+          "value": "2",
+          "label": "P2 普通"
+         },
+         {
+          "value": "3",
+          "label": "P3 以后"
+         }
+        ]
+       },
+       {
+        "name": "area",
+        "label": "分区",
+        "type": "select",
+        "value": "未分区",
+        "options": [
+         {
+          "value": "未分区",
+          "label": "不分区"
+         },
+         {
+          "value": "生活",
+          "label": "生活"
+         },
+         {
+          "value": "开发",
+          "label": "开发"
+         },
+         {
+          "value": "工作",
+          "label": "工作"
+         },
+         {
+          "value": "学习",
+          "label": "学习"
+         }
+        ]
+       },
+       {
+        "name": "areaNew",
+        "label": "自定义分区",
+        "type": "text",
+        "value": "",
+        "placeholder": "填了就用它, 如 家里 / 健身"
+       },
+       {
+        "name": "due",
+        "label": "截止",
+        "type": "text",
+        "value": "",
+        "placeholder": "今晚 / 明早 / 下周一 / 2026-12-31 18:00",
+        "hint": "留空不设截止; 不写时间是 18:00"
+       },
+       {
+        "name": "remind",
+        "label": "提醒",
+        "type": "select",
+        "value": "15",
+        "options": [
+         {
+          "value": "off",
+          "label": "不提醒"
+         },
+         {
+          "value": "0",
+          "label": "到点"
+         },
+         {
+          "value": "5",
+          "label": "提前 5 分钟"
+         },
+         {
+          "value": "15",
+          "label": "提前 15 分钟"
+         },
+         {
+          "value": "30",
+          "label": "提前 30 分钟"
+         },
+         {
+          "value": "60",
+          "label": "提前 1 小时"
+         },
+         {
+          "value": "120",
+          "label": "提前 2 小时"
+         },
+         {
+          "value": "1440",
+          "label": "提前 1 天"
+         }
+        ],
+        "hint": "要先有截止; 到点在群里发一条提醒"
+       },
+       {
+        "name": "alarm",
+        "label": "手机响铃 (安卓上按闹钟响)",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "every",
+        "label": "周期",
+        "type": "select",
+        "value": "off",
+        "options": [
+         {
+          "value": "off",
+          "label": "不重复"
+         },
+         {
+          "value": "day",
+          "label": "按天"
+         },
+         {
+          "value": "week",
+          "label": "按周"
+         },
+         {
+          "value": "month",
+          "label": "按月"
+         },
+         {
+          "value": "year",
+          "label": "按年"
+         }
+        ],
+        "hint": "要先有截止; 完成后自动排到下一期"
+       },
+       {
+        "name": "everyN",
+        "label": "每几个周期",
+        "type": "number",
+        "value": 1,
+        "min": 1,
+        "max": 365
+       },
+       {
+        "name": "star",
+        "label": "重点 (上总览)",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "a0",
+        "label": "前置: 待办插件「接下来」视图",
+        "type": "switch",
+        "value": false,
+        "hint": "这些做完才轮到它, 之前它不进 接下来"
+       },
+       {
+        "name": "a1",
+        "label": "前置: 交电费",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "a2",
+        "label": "前置: 看板改走插件界面",
+        "type": "switch",
+        "value": false
+       },
+       {
+        "name": "a3",
+        "label": "前置: 两端删手写详情",
+        "type": "switch",
+        "value": false
+       }
+      ],
+      "actions": [
+       {
+        "call": "save",
+        "label": "新建",
+        "tone": "primary",
+        "args": {
+         "a_0": "a",
+         "a_1": "d",
+         "a_2": "b",
+         "a_3": "c"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

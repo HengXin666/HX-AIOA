@@ -155,6 +155,17 @@ export class TodoStore {
     return "ok" in r ? { item: todoOf(r.ok)!, rev: r.ok.rev } : null;
   }
 
+  /** 周期待办撤销上次完成 (#1310, 同两端原来的 undoRoll): 截止退回上一期, 回到 open, 已完成期数减一; 返回 rev, 没有可撤销的返回 0。 */
+  undoRoll(grp: string, id: string, acct = this.owner(), now = Date.now()): number {
+    const rid = todoRowId(grp, id);
+    const cur = this.pdata.get(acct, TODO_PLUGIN, TODO_COLL, rid);
+    const old = live(cur);
+    if (!cur || !old?.prevDue) return 0;
+    const { prevDue, lastDone: _l, doneAt: _d, ...rest } = old;
+    const r = this.pdata.put(acct, TODO_PLUGIN, TODO_COLL, rid, cur.ver, { ...rest, due: prevDue, state: "open", runs: Math.max(0, (old.runs ?? 1) - 1) }, now);
+    return "ok" in r ? r.ok.rev : 0;
+  }
+
   /** 删除写墓碑, 新客户端按增量同步删掉本地副本; 返回 rev, 没有这条返回 0。 */
   remove(grp: string, id: string, acct = this.owner()): number {
     const rid = todoRowId(grp, id);

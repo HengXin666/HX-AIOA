@@ -12,7 +12,7 @@
 | 筛选标签 | 一排过滤条件: 单选且能回到 "全部", 或多选, 可带计数; 筛选条放不下横向滚动, 表单里的单选 `wrap` 换行 | `KitChips` | `KitChips` |
 | 找人 | 加成员, 指定谁能 @: 全员名称搜索, 真头像, 多选, 选完给身份 | `KitPeoplePicker` | `KitPeoplePicker` |
 | 长列表单选 | 选项多于 5 个, 或在设置行里改一个值 | HX-UI `Select` | `MenuRow` + `CheckItem` |
-| 日期时间 | 截止, 提醒时刻 | 待做 `KitDateTime` (现在是 `Input type=datetime-local`) | 待做 (现在是 material3 `DatePicker` 对话框) |
+| 日期时间 | 截止, 提醒时刻 | 待做 `KitDateTime`; 待办截止在插件表单里写文字 (#1310, 插件界面没有日期字段) | 同 Web |
 
 分不清时: 总有一个选中且不超过 5 个 → 分段; 能 "全部" / 不选 / 多选 → 筛选标签; 超过 5 个 → 长列表单选。
 

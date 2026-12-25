@@ -45,7 +45,7 @@ private val CHAT_TODO = listOf(TabItem(TAB_CHAT, "聊天", "message-circle"), Ta
 @Composable
 fun TodoBoardSlot(spaces: SpacesState, views: PluginViews, channel: String?, onJump: (String, Long) -> Unit, modifier: Modifier = Modifier, slot: String = SLOT_APP_PAGE) {
     val rows = spaces.allTodos().orEmpty()
-    val ui = rememberTodoUi(spaces, rows, onJump)
+    val ui = rememberTodoUi(spaces, views, rows, onJump)
     val byKey = remember(rows) { rows.associateBy { "${it.channel}:${it.id}" } }
     val ctx = if (slot == SLOT_APP_PAGE && channel != null) mapOf(SLOT_CTX_PATH to Constants.TODO_BOARD_CHAT + channel) else emptyMap()
     val query = remember(slot, channel) { slotQuery(slot, ctx) }

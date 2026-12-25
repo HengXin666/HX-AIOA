@@ -179,15 +179,6 @@ class TodoStore {
     await this.write(() => api(this.itemUrl(rowId), { method: "PUT", body: JSON.stringify({ ver: cur.ver, body }) }));
   }
 
-  async remove(t: Todo): Promise<void> {
-    if (this.ro) return void kitToast.error(READ_ONLY);
-    const rowId = `${t.channel}:${t.id}`;
-    const cur = this.rows.get(rowId);
-    this.rows.delete(rowId);
-    this.rebuild();
-    if (cur) await this.write(() => api(this.itemUrl(rowId, `ver=${cur.ver}`), { method: "DELETE" }));
-  }
-
   draftOf(t: Todo): TodoDraft {
     const { updated: _u, created: _c, gh: _g, runs: _r, lastDone: _l, prevDue: _p, doneAt: _d, ...rest } = t;
     return rest;

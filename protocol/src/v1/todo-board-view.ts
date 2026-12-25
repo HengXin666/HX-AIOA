@@ -118,6 +118,12 @@ function itemOf(c: Ctx, r: BoardRow, o: LineOpt): ViewFlowItem {
   return { id: r.key, title: r.t.title, state, ...(meta ? { meta } : {}), ...(tone ? { tone } : {}), ...(ring ? { ring } : {}), ...(unlocks ? { unlocks } : {}) };
 }
 
+/** 详情里的待办行 (前置, 后续, 上级, 子项, #1310): 与看板同一种依赖流行; rows 是全部待办 (认前置与进度)。 */
+export function boardFlowItems(rows: readonly BoardRow[], pick: readonly BoardRow[], now: number): ViewFlowItem[] {
+  const c: Ctx = { idx: new BoardIndex(rows), flow: flowOf(rows), now, left: MAX_FLOW, cut: 0 };
+  return take(c, [...pick]).map((r) => itemOf(c, r, { area: true, lead: true }));
+}
+
 /** 拿走至多 n 条的额度, 超出的记进 cut。 */
 function take<T>(c: Ctx, xs: T[], max = MAX_FLOW): T[] {
   const n = Math.max(0, Math.min(max, c.left, xs.length));

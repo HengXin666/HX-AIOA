@@ -1,72 +1,34 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.ui.todo.TodoAfterPick
 import com.hengxin.hxui.*
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
 
-// 待办「接下来」(#1100): 看板的接下来是待办插件的插件界面 (#1309, TodoBoardShot 画服务端单测出的样例); 编辑里选前置画 pages 里的真视图 TodoAfterPick; 与 24-todo-board 同尺寸同目录
+// 待办「接下来」(#1100): 看板的接下来与编辑都是待办插件的插件界面 (#1309 #1310, TodoBoardShot / TodoItemShot 画服务端单测出的样例); 与 24-todo-board 同目录
 private const val W = 412
 private const val H = 915
 private const val SCALE = 2f
 private const val SETTLE_MS = 1600L
 private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
-private const val NOW = 1_766_400_000_000L
-private const val HOUR = 3_600_000L
-private const val GROUP = "plugin-todo"
-
-private fun todo(id: String, title: String, state: String = TodoRow.STATE_OPEN, prio: Int = 2, after: List<String> = emptyList(), lead: String? = null, who: String? = null, issue: Int? = null, due: Long? = null, star: Boolean = false, created: Long = 0) =
-    TodoRow(id, title, null, state, prio, null, NOW, created = NOW - created * HOUR, issue = issue, ghOpen = issue?.let { true }, channel = GROUP, due = due, star = star, lead = lead, who = who, after = after)
-
-private val ROWS = listOf(
-    todo("p1", "protocol 加 after 字段与 todoFlow", TodoRow.STATE_DOING, lead = "小茜", who = "Codex", issue = 1100, due = NOW + 3 * HOUR, created = 9),
-    todo("p2", "安卓待办本地缓存, 打开先画", lead = "小茜", who = "安卓子 Agent", star = true, created = 8),
-    todo("p3", "Web 接下来视图换 HX-UI", after = listOf("p1"), lead = "小茜", who = "Web 子 Agent", issue = 1100, created = 7),
-    todo("p4", "合成 PR 附前后截图", after = listOf("p1", "p2"), lead = "小茜", created = 6),
-    todo("p5", "交水电费", due = NOW + 50 * HOUR, created = 5),
-    todo("p6", "给猫约体检", prio = 3, created = 4),
-    todo("p7", "整理派活看板旧数据", TodoRow.STATE_HOLD, created = 3),
-    todo("p8", "看板按派活方分组", TodoRow.STATE_DONE, lead = "小澪", created = 20),
-    todo("p9", "额度预警同组切换", TodoRow.STATE_DONE, lead = "白泽", created = 30),
-)
-
-/** 编辑里的前置 (同 App TodoEdit 的 AfterRow): 展开后列同群没结束的, 已选的打勾; p4 等着 p1 与 p2。 */
-@Composable
-fun TodoAfterShot() {
-    val me = ROWS.first { it.id == "p4" }
-    val c = Aioa.colors
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("编辑待办", c.text, 17)
-        Field(me.title, {}, Modifier.fillMaxWidth(), label = "要做什么")
-        Paragraph("前置", c.textSecondary, 12, modifier = Modifier.padding(top = 6.dp))
-        KitRowGroup {
-            KitRow("等 ${me.after.size} 条做完", ROWS.filter { it.id in me.after }.joinToString("、") { it.title }, lead = { GlassGlyph("link") }, open = true, onClick = {})
-            TodoAfterPick(ROWS.filter { !it.finished && it.id != me.id }, me.after) {}
-        }
-    }
-}
+// 编辑表单有 20 个字段, 比一屏高
+private const val EDIT_H = 1500
 
 class TodoNextShotTest {
-    private fun shot(name: String, page: @Composable () -> Unit) {
+    private fun shot(name: String, h: Int = H, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
         for (dark in listOf(false, true)) {
-            val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+            val scene = ImageComposeScene((W * SCALE).toInt(), (h * SCALE).toInt(), Density(SCALE)) {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
                     AioaTheme(Appearance(dark = dark)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
                 }
@@ -79,5 +41,6 @@ class TodoNextShotTest {
     }
 
     @Test fun 接下来() = shot("24-todo-next") { TodoBoardShot("next") }
-    @Test fun 编辑_选前置() = shot("24-todo-edit-after") { TodoAfterShot() }
+    // 编辑 (#1310): 待办插件的编辑表单, 前置是一串开关 (等着的那条已打开)
+    @Test fun 编辑_选前置() = shot("24-todo-edit-after", EDIT_H) { TodoItemShot("edit") }
 }

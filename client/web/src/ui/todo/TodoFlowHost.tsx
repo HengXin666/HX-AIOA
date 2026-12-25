@@ -1,7 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import { Maximize2, Plus } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { nav } from "../../app/router";
 import { todos, type Todo } from "../../core/todos";
 import { FlowOpenCtx } from "../pview/ctx";
 import { useTodoDetail, useTodos } from "./actions";
@@ -27,7 +26,7 @@ export function todoFlowOpen(id: string, byUid: Map<string, Todo>, open: (t: Tod
  */
 export function TodoFlowHost({ board, children }: { board: string; children: ReactNode }) {
   const all = useTodos();
-  const [open, add, detail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
+  const [open, add, detail] = useTodoDetail();
   const byUid = useMemo(() => new Map(all.map((t) => [uid(t), t])), [all]);
   return (
     <FlowOpenCtx.Provider value={(id) => todoFlowOpen(id, byUid, open)}>

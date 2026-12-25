@@ -7,7 +7,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useM
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
 import { NavLink } from "../app/nav-link";
-import { link, nav } from "../app/router";
+import { link } from "../app/router";
 import { chats, textOf, titleOf, type Message } from "../core/chats";
 import { HARNESS } from "../core/constants";
 import { faces } from "../core/faces";
@@ -192,7 +192,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const bridge = useBridge(thread?.items, me?.id, bots);
   const bySeq = useMemo(() => new Map((thread?.items ?? []).map((m) => [m.seq, m])), [thread?.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
-  const [openTodo, , todoDetail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
+  const [openTodo, , todoDetail] = useTodoDetail();
   // 本群的 Agent 任务 (#416 P0-5, 对照安卓 ChatWorkRail / TaskApproval): 页头工作轨, 输入框上方等你确认的卡
   const snap = useFeed();
   const [answer, answerDialog] = useAnswer();
