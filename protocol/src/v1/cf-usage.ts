@@ -76,7 +76,10 @@ export type CfSqlRestores = { edge: number; store: number; fresh: number; stale?
 export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWritten: number; since?: number; gaps?: CfSqlGap[]; restores?: CfSqlRestores };
 // 小时桶 (#1342): at 是该小时起点 (UTC, 毫秒); rows 是这一小时的入口+语句增量 (语句行数封顶, 超出的并进其他), entries 是入口次数。
 // 每 3 小时检查点拿它算间隔增量与按速率推算全天, 不用靠两次快照相减。只留最近 26 小时。
-export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[] };
+// 时长 (#1406): act 每个入口这一小时的活跃 (ms 毫秒, 同一入口并发按区间并集; c 由它触发的冷唤醒, 冷唤醒的区间从实例构造算起; e 已并入的最晚结束时刻, 跨批去重);
+// actMs 全部入口区间并集 (该实例这一小时 DO 在跑入口的毫秒), actEnd 同 e; cold 冷唤醒次数 (= 各入口 c 之和); alarmW 这一小时 setAlarm 计的行写 (alarm.set 语句)
+export type CfActEntry = { ms: number; c: number; e: number };
+export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number };
 export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[]; plugins?: CfPluginUse[]; seen?: CfSeen; hours?: CfSqlHour[];
   // #1387: byEntry 按入口的准确合计 (不受语句行数封顶); otherByEntry 其他 | 其他 那行按入口拆 (byEntry 减去该入口语句行, 前 20)
   byEntry?: Record<string, { n: number; r: number; w: number; ret?: number }>;
@@ -118,7 +121,13 @@ export type CfIncomparable = { billed: CfRW; metered: CfRW; from: number; to: nu
 // outside 计量起点前的已计量对象账单, unmetered 未计量对象在可比已结算小时的账单, lost 可比已结算小时里回收丢段的账单;
 // perWake 唤醒底噪反推: Σ(账单 - 计量) / Σ唤醒 (只用可比已结算小时)
 // billAt 账单取数时刻; settledAt 结算点 (当天为 billAt 减滞后余量往前的整点, 前一天为日末), 分子分母都切在这里; reason 为 day / pending 的原因
+// 时长对账 (#1406): 账单 GB-s (已计量对象的 15 分钟桶) 对 计量活跃秒 × gb; idle 账单折算秒 - 计量活跃秒 (入口跑完到休眠的空转等), idlePerCold 按冷唤醒摊
+// alarm: 行写残差 (账单 - 计量) 对 setAlarm 计的行写与闹钟触发次数, 看残差是不是闹钟
+export type CfDurEntry = { entry: string; sec: number; cold: number; gbs: number };
+export type CfDurHour = { at: number; settled: boolean; billedGbs: number; meteredGbs: number; activeSec: number; idleSec: number; cold: number; wakes: number; idlePerCold?: number; alarmW: number; alarmFires: number; blindW: number; top: CfDurEntry[] };
+export type CfDuration = { gb: number; from: number; to: number; billedGbs: number; meteredGbs: number; ratio: number; idleSec: number; cold: number; idlePerCold?: number; unmeteredGbs: number; hours: CfDurHour[]; top: CfDurEntry[]; alarm: { w: number; fires: number; blindW: number } };
 export type CfCover = {
+  duration?: CfDuration;
   mode: CfCoverMode;
   reason?: string;
   billAt: number;
