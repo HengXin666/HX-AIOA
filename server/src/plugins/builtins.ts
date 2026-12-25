@@ -8,6 +8,8 @@ import kitManifest from "../../../plugins/hengxin666.kit/plugin.json";
 import mailManifest from "../../../plugins/hengxin666.mail/plugin.json";
 import metroManifest from "../../../plugins/hengxin666.metro/plugin.json";
 import todoManifest from "../../../plugins/hengxin666.todo/plugin.json";
+import cloudAgentManifest from "../cloud-agent/manifest.json";
+import hxoaManifest from "../hxoa/manifest.json";
 import type { AllowRow, AllowStore } from "./allow-store";
 
 export const SEED_BY = "升级迁移";
@@ -70,6 +72,8 @@ export function seedBuiltins(store: AllowStore, uid: string | (() => string), no
 
 // 随部署打包的官方插件清单: 服务端代码本来就随部署走, 白名单快照落后时按它补上
 const BUNDLED: unknown[] = [bgmManifest, driveManifest, ghManifest, githubManifest, hostsManifest, kitManifest, mailManifest, metroManifest, todoManifest];
+// 私有源上架清单的随部署副本 (#1357): 代码随部署走, 快照落后时挂载 (space.page, app.page) 就丢了, 端上入口看不到 (#1460)
+const SHIPPED_PRIVATE: unknown[] = [cloudAgentManifest, hxoaManifest];
 const permsKey = (m: { permissions?: string[] }) => [...(m.permissions ?? [])].sort().join(",");
 const newer = (a: string, b: string) => {
   const x = parseVer(a);
@@ -78,16 +82,19 @@ const newer = (a: string, b: string) => {
 };
 
 /**
- * 官方内置插件随部署升快照 (#1170): 已放行的官方插件 (不是第三方源, 私有源, 开发插件), 部署里打包的清单版本更新且权限一模一样时, 换成打包的清单;
+ * 内置插件随部署升快照 (#1170): 已放行的官方插件 (不是第三方源, 私有源, 开发插件), 部署里打包的清单版本更新且权限一模一样时, 换成打包的清单;
+ * 私有源随部署副本 (cloud-agent, hxoa) 同样按版本与权限升, 源与私有标记不动 (#1460);
  * 权限有任何变化 (多了或少了) 照旧等管理员放行。只比内存里已读到的白名单, 不多读库; 返回是否写了白名单。
  */
 export function refreshBuiltins(store: AllowStore, rows: AllowRow[], now = Date.now()): boolean {
   let wrote = false;
-  for (const raw of BUNDLED) {
+  for (const raw of [...BUNDLED, ...SHIPPED_PRIVATE]) {
     const m = parseManifest(raw);
     if (typeof m === "string") continue;
     const row = rows.find((r) => r.meta.id === m.id);
-    if (!row || row.meta.source || row.meta.private || row.meta.dev || !newer(m.version, row.meta.version) || permsKey(m) !== permsKey(row.manifest)) continue;
+    // 私有源随部署副本: 私有源 / 私有标记的行也升 (标记保留); 官方打包清单只升官方行
+    const foreign = !SHIPPED_PRIVATE.includes(raw) && (row?.meta.source || row?.meta.private);
+    if (!row || foreign || row.meta.dev || !newer(m.version, row.meta.version) || permsKey(m) !== permsKey(row.manifest)) continue;
     store.putAllow({ ...row, meta: { ...row.meta, version: m.version, at: now }, manifest: m });
     wrote = true;
   }

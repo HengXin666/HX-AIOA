@@ -58,7 +58,11 @@ function safeList(members?: () => string[]): string[] {
 export function pluginParts(sql: SqlStorage, ownerId: () => string, members?: () => string[], d1?: Omit<PDataD1Opts, "plugins">): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
-  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => seedBuiltins(allow, ownerId, Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) }) || refreshBuiltins(allow, rows));
+  const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => {
+    // 先迁移再升快照: 迁移写了白名单就按新白名单升, 两件都做 (#1460)
+    const seeded = seedBuiltins(allow, ownerId, Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) });
+    return refreshBuiltins(allow, seeded ? allow.allows() : rows) || seeded;
+  });
   return { plugins, kernel, pdata: new PDataStore(sql, pdataAts(), d1 && { ...d1, plugins: pdataD1Plugins() }), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
 }
 
