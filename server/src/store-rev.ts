@@ -55,3 +55,20 @@ export function mergeCursor(main: Envelope[], rev: RevPage, limit: number): Enve
   const all = [...main, ...rev.rows.filter((e) => !ids.has(e.id))].sort((a, b) => evCursor(a) - evCursor(b));
   return all.filter((e) => evCursor(e) <= cut).slice(0, limit);
 }
+
+/**
+ * 按 seq 在 ev 内存尾巴里找 (#1546, EventStore.bySeq 用): 尾巴按 seq 升序 (put 追加更大的 seq, 原地改不动 seq), 跟着每处写 ev 走 (put, 原地改, 清群与清墓碑作废),
+ * seq 不小于尾巴第一条时尾巴就是库里这段的全部行, 找不到即库里没这行; 二分。
+ */
+export function tailAt(t: readonly Envelope[], seq: number): Envelope | null {
+  let lo = 0;
+  let hi = t.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const s = t[mid]!.seq;
+    if (s === seq) return structuredClone(t[mid]!); // 调用方改返回值不污染尾巴, 同原来每次读库给新对象
+    if (s < seq) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return null;
+}

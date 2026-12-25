@@ -20,7 +20,7 @@ const TURNS = 30;
 
 // 只数 SELECT 返回的行 (近似 CF rowsRead): 同一句多跑一遍拿行数, 返回原样的游标
 function counting(sql: SqlStorage) {
-  const n = { bridge: 0, receipt: 0, all: 0 };
+  const n = { bridge: 0, receipt: 0, all: 0, seq: 0 };
   const exec = sql.exec.bind(sql);
   (sql as { exec: SqlStorage["exec"] }).exec = ((q: string, ...b: unknown[]) => {
     if (/^\s*SELECT\b/i.test(q)) {
@@ -28,10 +28,11 @@ function counting(sql: SqlStorage) {
       n.all += k;
       if (/\bFROM ctx_bridge\b/i.test(q)) n.bridge += k;
       if (/\bWHERE dedupe = \?/i.test(q)) n.receipt += k;
+      if (/FROM ev WHERE seq = \?/.test(q)) n.seq += k;
     }
     return exec(q, ...b);
   }) as SqlStorage["exec"];
-  return { n, reset: () => Object.assign(n, { bridge: 0, receipt: 0, all: 0 }) };
+  return { n, reset: () => Object.assign(n, { bridge: 0, receipt: 0, all: 0, seq: 0 }) };
 }
 
 function setup(sql: SqlStorage) {
@@ -68,12 +69,14 @@ test("回执观测: 同一实例第二次起不再整窗读落定行与回执, �
   const hark = r.grant.id;
   t.ctx.store.update({ ...t.ctx.store.grant(hark)!, target: TARGET });
   t.ctx.store.join(t.ctx.store.grant(hark)!);
+  c.reset();
   for (let i = 1; i <= TURNS; i++) {
     await t.say(hark, `@Hark ${i}`);
     await t.ctx.bridged("gw", `m${i}`, [{ type: "markdown", text: "好" }], true);
     await t.ctx.bridgeEnd("gw", `m${i}`);
   }
   await tick();
+  console.log(`回调 ${TURNS} 回合 按 seq 单查读 ${c.n.seq} 行`);
 
   c.reset();
   const first = await t.stats();

@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { maxRev, mergeCursor, REV_INDEX, revRows, settleRow, type RevPage } from "./store-rev";
+import { maxRev, mergeCursor, REV_INDEX, revRows, settleRow, type RevPage, tailAt } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
@@ -317,7 +317,7 @@ export class EventStore {
   }
 
   bySeq(seq: number): Envelope | null {
-    return this.fresh(first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq = ?`, seq).toArray()));
+    return this.fresh(this.tail?.length && seq >= this.tail[0]!.seq ? tailAt(this.tail, seq) : first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq = ?`, seq).toArray())); // 尾巴里的先查尾巴 (#1546)
   }
 
   /** 按 seq 批量取 (合并转发详情), 升序; 不存在的不返回。 */
