@@ -26,6 +26,14 @@ const WHO_NAME = "json_extract(body, '$.source.name')";
 const WHO_TYPE = "json_extract(body, '$.source.type')";
 const MENTIONED = "instr(COALESCE(json_extract(body, '$.mentions'), ''), ?) > 0";
 export type TopicStatRow = { topic: number | null; who: string; name: string | null; type: string | null; n: number; last: number; first: number; mine: number | null };
+// 议题汇总表的写入口 (#1435, TopicStore 实现): put 只在条数变时调 add / drop, 同议题同发送者的覆盖与原地改正文只 touch
+export type TopicStatSink = {
+  statOn(): boolean;
+  statAdd(topic: number, who: string, name: string | null, type: string | null, ts: number, seq: number): void;
+  statDrop(topic: number, who: string, seq: number, ts: number): void;
+  statTouch(topic: number, who: string): void;
+};
+type Gone = { seq: number; ts: number; topic: number | null; gone: number | null; who: string | null };
 
 // 收件箱: 每条事件一行; 覆盖更新 = 删旧行 + 插新行 (id 不变, seq 变新), 便于客户端按 since 补拉
 // 议题汇总缓存最多留这么多个议题, 超了整个清掉重攒
@@ -50,6 +58,8 @@ export class EventStore {
   private readonly mine = new Set<string>();
   // durable 原地落库的次数 (#1350): 单测与计量分开数
   durable = 0;
+  // 议题汇总表 (#1435), 由建 TopicStore 的一方接上
+  topicStat: TopicStatSink | null = null;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -149,7 +159,7 @@ export class EventStore {
     this.held.delete(ev.id);
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
-    const old = this.sql.exec<{ topic: number | null }>("DELETE FROM ev WHERE id = ? RETURNING topic", ev.id).toArray();
+    const old = this.sql.exec<Gone>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who`, ev.id).toArray();
     for (const r of old) this.staleTopic(r.topic);
     // 新消息进议题 (#1334): 记住的汇总原地加一条, 不作废重扫整个议题; 覆盖旧消息或撤回的照旧作废
     const bump = !old.length && !ev.deleted;
@@ -170,6 +180,7 @@ export class EventStore {
       .one();
     const saved = { ...ev, seq: row.seq };
     if (bump) this.bumpTopic(saved);
+    this.statMove(old[0], saved);
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
       next.push(saved);
@@ -179,6 +190,18 @@ export class EventStore {
     return saved;
   }
 
+  // 议题汇总 (#1435): o 是删掉的旧行, n 是新行; 都是活的且议题与发送者没变 (覆盖) 不写, 否则旧的减一条, 新的加一条
+  private statMove(o: Gone | undefined, n: Envelope): void {
+    const st = this.topicStat;
+    if (!st?.statOn()) return;
+    const was = o && o.topic != null && o.gone == null && o.who != null ? (o as Gone & { topic: number; who: string }) : null;
+    const who = n.by ?? n.source?.id ?? null;
+    const live = n.topic != null && (n.deleted?.at ?? null) === null && who != null;
+    if (was && live && was.topic === n.topic && was.who === who) return st.statTouch(was.topic, was.who);
+    if (was) st.statDrop(was.topic, was.who, was.seq, was.ts);
+    if (live) st.statAdd(n.topic!, who, n.source?.name ?? null, n.source?.type ?? null, n.ts, n.seq);
+  }
+
   /**
    * 进行中的卡中间版原地落库 (#1342): 只给显式要持久的一步 (durable, #1350 没有源头可重建的本地回帖加内容); 库里这行还是 going 且群, 议题, 去重键, cid 都没变时只改正文与 ts,
    * 不删不插, 1 行写, seq 不变。库里已不是 going (落定, 撤回, 换群) 回 null, 调用方照常 put。
@@ -186,8 +209,8 @@ export class EventStore {
   rewriteGoing(ev: Envelope): Envelope | null {
     if (cardState(ev) !== "going") return null;
     const hit = this.sql
-      .exec<{ seq: number; topic: number | null }>(
-        "UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic",
+      .exec<{ seq: number; topic: number | null; who: string | null }>(
+        `UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic, ${WHO} AS who`,
         strip(ev),
         ev.ts,
         ev.id,
@@ -203,6 +226,7 @@ export class EventStore {
     this.mine.add(ev.id);
     this.durable += 1;
     this.staleTopic(hit[0]!.topic);
+    this.touchStat(hit[0]!);
     if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
     this.inPlace();
     return saved;
@@ -210,8 +234,11 @@ export class EventStore {
 
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
   rewrite(ev: Envelope): boolean {
-    const hit = this.sql.exec<{ topic: number | null }>("UPDATE ev SET body = ? WHERE seq = ? RETURNING topic", strip(ev), ev.seq).toArray();
-    for (const r of hit) this.staleTopic(r.topic);
+    const hit = this.sql.exec<{ topic: number | null; who: string | null }>(`UPDATE ev SET body = ? WHERE seq = ? RETURNING topic, ${WHO} AS who`, strip(ev), ev.seq).toArray();
+    for (const r of hit) {
+      this.staleTopic(r.topic);
+      this.touchStat(r);
+    }
     const n = hit.length;
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
@@ -279,6 +306,11 @@ export class EventStore {
       if (!r) rows.push({ topic: ev.topic!, who: who as string, name: ev.source?.name ?? null, type: ev.source?.type ?? null, n: 1, last: ev.ts, first: ev.seq, mine });
       else Object.assign(r, { n: r.n + 1, last: Math.max(r.last, ev.ts), ...(mine === null ? {} : { mine: Math.max(r.mine ?? 0, mine) }) });
     }
+  }
+
+  // 原地改正文 (#1435): 条数不变, 汇总表不写, 只作废内存里核对过的那项
+  private touchStat(r: { topic: number | null; who: string | null }): void {
+    if (r.topic != null && r.who != null) this.topicStat?.statTouch(r.topic, r.who);
   }
 
   private staleTopic(topic: number | null | undefined): void {
