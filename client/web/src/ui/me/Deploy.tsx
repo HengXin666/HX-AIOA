@@ -5,7 +5,7 @@ import { KitError, KitLoading, KitRow, KitRowGroup } from "../kit";
 import { errText, Group } from "./parts";
 
 const TARGET = { cf: "Cloudflare", docker: "自托管 (docker)" } as const;
-const TARGET_SUB = { cf: "wrangler deploy 到 CF, 额度与邮件路由走 CF 账号", docker: "workerd 跑同一份服务端, 数据都在容器的 /data (compose 里的 ./data), 备份就是拷这个目录" } as const;
+const TARGET_SUB = { cf: "wrangler deploy 到 CF, 额度与邮件路由走 CF 账号", docker: "workerd 跑同一份服务端, 数据都在容器的 /data, 即 compose 的具名卷 aioa-data, 备份按 docs/deploy/docker.md 停服务后打包这个卷" } as const;
 
 /**
  * 部署 (#1480, 只给部署主人): 部署目标与每项能力开没开, 原因原样; 数据来自切点 deploy.caps, 插件改了这里就跟着变。
