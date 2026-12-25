@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, dispatchFailCounts, dispatchPickCore, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { bridgedRunning, bridgedSent } from "../cloud-agent/bridge-runs";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
@@ -6,10 +6,10 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
 import { assertNotLocalLocked, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch } from "../cloud-agent/workspace";
+import { gwWait } from "../cloud-agent/gw-prefetch";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, reuseBridge, withBridges } from "./pool";
-import { failRows } from "./dispatch-fail";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -39,7 +39,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const idOk = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= ID_MAX;
 
 /** 颁发人的网关服务: 要 dispatch 权限, 颁发人开着云 Agent 插件。 */
-function serviceOf(core: Core, g: CtxGrant): CloudAgentService {
+export function serviceOf(core: Core, g: CtxGrant): CloudAgentService {
   if (!g.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
   if (!core.l2a.on(CLOUD_AGENT_PLUGIN, g.uid)) throw forbidden(ERR_NO_GATEWAY);
   return (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
@@ -87,14 +87,14 @@ async function quotaMap(svc: CloudAgentService, gateway: string, accounts: strin
 
 type QuotaSlot = { at: number; map?: Map<string, CloudQuotaAccount>; flight?: Promise<Map<string, CloudQuotaAccount>> };
 // 每个颁发人的网关服务一份: 网关 id → 最近一次额度与在飞的请求 (服务实例随 DO 常驻, 换实例自然清空)
-const quotaSlots = new WeakMap<CloudAgentService, Map<string, QuotaSlot>>();
+export const quotaSlots = new WeakMap<CloudAgentService, Map<string, QuotaSlot>>();
 
 type QuotaRead = { map: Map<string, CloudQuotaAccount>; pending: boolean };
 /**
  * 带缓存与等待上限的额度 (#1033 片5): 30 秒内的直接用; 同一网关同时只有一个请求在飞, 并发与重试都等它;
  * 最多等 QUOTA_WAIT_MS, 没回就先给上一份 (没有就空) 并标 pending, 请求照常跑完进缓存; 失败不进缓存, 原样抛给调用方。
  */
-export async function cachedQuota(svc: CloudAgentService, gateway: string, accounts: string[], seen: (m: Map<string, CloudQuotaAccount>) => void, now = Date.now(), waitMs = QUOTA_WAIT_MS): Promise<QuotaRead> {
+export async function cachedQuota(svc: CloudAgentService, gateway: string, accounts: string[], seen: (m: Map<string, CloudQuotaAccount>) => void, now = Date.now(), waitMs = gwWait(QUOTA_WAIT_MS)): Promise<QuotaRead> {
   const slots = quotaSlots.get(svc) ?? (quotaSlots.set(svc, new Map()), quotaSlots.get(svc)!);
   const slot = slots.get(gateway) ?? (slots.set(gateway, { at: 0 }), slots.get(gateway)!);
   if (slot.map && now - slot.at < QUOTA_TTL_MS) return { map: slot.map, pending: false };
@@ -287,15 +287,6 @@ function parse(raw: unknown): CtxDispatchReq {
   if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
   const title = typeof b.title === "string" && b.title.trim() ? b.title.trim().slice(0, ID_MAX) : undefined;
   return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), text: b.text, ...(idOk(b.projectId) ? { projectId: b.projectId.trim() } : {}), ...(b.fresh === true ? { fresh: true } : {}), ...(title ? { title } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
-}
-
-export function agents(c: CtxReq): Promise<Response> {
-  const q = c.url.searchParams;
-  const group = q.get(CTX_AGENTS_QUERY.group)?.trim();
-  const platform = q.get(CTX_AGENTS_QUERY.platform)?.trim();
-  const pick = q.get(CTX_AGENTS_QUERY.pick) === "1";
-  const input = { grant: c.grant, quota: pick || q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}), ...(platform ? { platform } : {}) };
-  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: dispatchFailCounts(failRows(c.core, c.grant.uid)) } : r));
 }
 
 function patchArg(raw: unknown): CtxAgentPatchReq {

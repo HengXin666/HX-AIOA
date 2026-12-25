@@ -7,7 +7,8 @@ import { ApiFail, fail, json } from "../http";
 import { runOp } from "../aop/op";
 import { attOf } from "../sockets";
 import { ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
-import { agents, dispatch, dispatchBridge, dispatchReply, patchAgent } from "./dispatch";
+import { dispatch, dispatchBridge, dispatchReply, patchAgent } from "./dispatch";
+import { agentsFill, agentsRoute } from "./agents-route";
 import { bridges } from "./bridges";
 import { ctxDispatchStats } from "./dispatch-stats";
 import { ctxReceiptStats } from "./receipt-stats";
@@ -74,7 +75,8 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_OVERVIEW_TOKEN, "read.overview-token", overviewToken),
   r(GET, PATH_CTX_RELAY, "read.relay", relay),
   ...CTX_TOPIC_ROUTES.map((x) => r(x.method, x.path, x.op, x.run)),
-  r(GET, PATH_CTX_AGENTS, "gateway.agents", agents),
+  r(GET, PATH_CTX_AGENTS, "gateway.agents", agentsRoute),
+  r(POST, PATH_CTX_AGENTS, "gateway.agents", agentsFill),
   r(GET, PATH_CTX_BRIDGES, "gateway.bridges", bridges),
   r(GET, PATH_CTX_DISPATCH_STATS, "gateway.agents", ctxDispatchStats),
   r(GET, PATH_CTX_RECEIPT_STATS, "gateway.receipts", ctxReceiptStats),

@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { CONNECT_OPTIONS, type CtxAgents, type CtxDispatched, type CtxDispatchReply, type CtxGatewayAgent, type CtxGrant, type CtxPerm } from "@hx-aioa/protocol";
 import { CloudAgentService } from "../src/cloud-agent/service";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
-import { agents, dispatch, dispatchReply, patchAgent } from "../src/ctx/dispatch";
+import { dispatch, dispatchReply, patchAgent } from "../src/ctx/dispatch";
+import { agents } from "../src/ctx/agents-route";
 import { ApiFail } from "../src/http";
 import { memSql } from "./sql";
 

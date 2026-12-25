@@ -7,6 +7,7 @@ import { cloudAgentRoutes } from "./api";
 import { TIMER_BRIDGE, bridgeSeed, fireBridge, type BridgeOrigin, type BridgeWatch } from "./bridge-watch";
 import { forbiddenRetry, runsStore } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
+import { gwReplay } from "./gw-prefetch";
 import { rotateCore } from "./rotate";
 import { KEEP_MS } from "./run-hub";
 import { CloudAgentService } from "./service";
@@ -38,7 +39,8 @@ export class CloudAgentHub {
     // 盯梢行只在内存 (#1367), 回收后第一次读时按开着的回合推出来; 原来的盯梢表不再用
     this.bridges = t.bridge ? new WatchStore<BridgeWatch>(() => this.seedBridges()) : null;
     if (t.bridge) sql.exec(`DROP TABLE IF EXISTS ${t.bridge}`);
-    this.netOf = this.reach.wrap(this.net);
+    // 网关 GET 先看 Worker 代取的 (#1569), 连通照样按回应记
+    this.netOf = this.reach.wrap(gwReplay(this.net));
   }
 
   private seedBridges(): BridgeWatch[] {

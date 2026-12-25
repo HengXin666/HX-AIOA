@@ -1,6 +1,7 @@
 import { HEALTH_PATH, PROTOCOL_VERSION } from "@hx-aioa/protocol";
 import { HEADER_INTERNAL_USER } from "./accounts/constants";
 import { HUB_NAME } from "./constants";
+import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_PLAN } from "./ctx/agents-route";
 import type { Env } from "./env";
 import { json, preflight } from "./http";
 import { fileData } from "./files/data";
@@ -20,7 +21,7 @@ meterHub(Hub);
 meterHub(HxoaWatcher, ["alarm", "sync", "meterReport"]);
 export { Hub, HxoaWatcher };
 
-// Worker 只做 CORS 预检与健康检查, 鉴权与路由都在 Hub 内, 便于多账号时按用户分派
+// Worker 只做 CORS 预检与健康检查, 鉴权与路由都在 Hub 内, 便于多账号时按用户分派; 人员池的网关 GET 由 Worker 代取
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === "OPTIONS") return preflight();
@@ -32,8 +33,10 @@ export default {
     if (drive) return drive;
     // 内部转发头只能由主 Hub 加, 外部传入的一律剥掉
     const headers = new Headers(req.headers);
-    headers.delete(HEADER_INTERNAL_USER);
-    return env.HUB.get(env.HUB.idFromName(HUB_NAME)).fetch(new Request(req, { headers }));
+    for (const h of [HEADER_INTERNAL_USER, HEADER_GW_PLAN, HEADER_GW_FILL]) headers.delete(h);
+    const hub = env.HUB.get(env.HUB.idFromName(HUB_NAME));
+    // 人员池的网关等待在 Worker 里等, 不算 DO 时长 (#1569)
+    return (await agentsViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
   },
   // CF 邮件路由投到本 Worker 的信: 解析后交给 Hub 进邮件群
   async email(msg: ForwardableEmailMessage, env: Env): Promise<void> {
