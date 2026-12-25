@@ -4,7 +4,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 // 与 protocol/src/index.ts 的 PROBE_VERSION 与 v1/probe-update.ts 同值, ProbeUpdatesTest 核对
-const val PROBE_VERSION = 18
+const val PROBE_VERSION = 19
 const val PROBE_UPDATE_TIMEOUT_MS = 120_000L
 private const val MAX_SUBJECT = 64
 private const val MAX_ERR = 200
