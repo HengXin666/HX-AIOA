@@ -42,7 +42,12 @@ export const CTX_SEARCH_NOTES_HEADER = "X-Ctx-Search-Notes";
 export const CTX_TOPIC_ROOM_HEADER = "X-Ctx-Room";
 export const ctxSearchScanText = (s: CtxSearchScan): string => `end=${s.end}; read=${s.read}; oldest=${s.oldest}; scoped=${s.scoped ? 1 : 0}; until=${s.until}`;
 // 副本命中带任务群的搜索时发给 CF 的帧 (#1529, relay 连接里唯一的上行业务帧): q 原文, rooms 取自 CTX_SEARCH_NOTES_HEADER
-export type CtxRelayRead = { t: "ctx_relay_read"; what: "search"; q: string; rooms: string[] };
+// what (#1557): search 搜索, topic 读单个议题, messages 读群尾巴; 后两者 q 为空
+export type CtxRelayReadWhat = "search" | "topic" | "messages";
+export type CtxRelayRead = { t: "ctx_relay_read"; what: CtxRelayReadWhat; q: string; rooms: string[] };
+// 单个议题与群尾巴 (#1557): 有任务群时给最早一个任务群到期的毫秒, 与要记跨群读的群 (议题所在或读的群不是任务群时); 副本到期作废, 命中经 ctx_relay_read 照记
+export const CTX_READ_UNTIL_HEADER = "X-Ctx-Read-Until";
+export const CTX_READ_NOTES_HEADER = "X-Ctx-Read-Notes";
 export const CTX_RELAY_READ_ROOMS_MAX = 50;
 export const CTX_RELAY_READ_Q_MAX = 500;
 

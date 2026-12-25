@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_TTL_S, CTX_SEARCH_LANES_HEADER, CTX_SEARCH_NOTES_HEADER, CTX_SEARCH_SCAN_HEADER, CTX_TOPIC_ROOM_HEADER, ctxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
+import { CTX_READ_NOTES_HEADER, CTX_READ_UNTIL_HEADER, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_TTL_S, CTX_SEARCH_LANES_HEADER, CTX_SEARCH_NOTES_HEADER, CTX_SEARCH_SCAN_HEADER, CTX_TOPIC_ROOM_HEADER, ctxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
 import { attachListen, listenSub, listenTag } from "../src/ctx/listen";
@@ -194,4 +194,42 @@ test("#1529 有任务群的搜索也给副本: 每群明细, 任务群到期时�
   // 不是副本连接, 或帧不对: 不记
   await t.ctx.stream.relayIn(ws, "{bad");
   assert.equal(t.ctx.store.reads(g.grant.id, G1, 0, Date.now() + 1).length, before + 1);
+});
+
+test("#1557 有任务群的单个议题与群尾巴也给副本: 群, 到期时刻, 要记跨群读的群; 任务群没变不再推 tasks; ctx_relay_read topic 与 messages 照记", async () => {
+  const t = setup();
+  t.projects.place(G2, "j:a", 1);
+  const g = await t.grant();
+  const ws = await t.relayWs(g, t.core.store.head());
+  const a = await t.say("u_in", "任务");
+  const card = await t.say("u_b", "议题卡", {}, G2);
+  t.core.chats.topics.put({ id: card.seq, room: G2, status: "open", title: "读副本", card: { goal: "", refs: [] }, links: [], by: "user:u_b", at: 1, last: 1, count: 0, collected: [] });
+  await flush();
+  ws.frames.length = 0;
+  t.ctx.store.noteCause(g.grant.id, G1, { seq: a.seq, hop: 0 });
+  t.ctx.store.noteCause(g.grant.id, G1, { seq: a.seq, hop: 1 });
+  await flush();
+  assert.deepEqual(ws.frames.filter((f) => f.t === "ctx_relay_dirty").map((f) => f.what), ["tasks"], "任务群没变的第二次不推");
+  const page = await g.get(`/topics/${card.seq}?format=json`);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get(CTX_TOPIC_ROOM_HEADER), G2);
+  assert.ok(Number(page.headers.get(CTX_READ_UNTIL_HEADER)) > Date.now());
+  assert.equal(page.headers.get(CTX_READ_NOTES_HEADER), G2);
+  const tail = await g.get(`/messages?room=${G1}`);
+  assert.ok(Number(tail.headers.get(CTX_READ_UNTIL_HEADER)) > Date.now());
+  assert.equal(tail.headers.get(CTX_READ_NOTES_HEADER), null, "读的就是任务群, 不记跨群读");
+  const n = t.ctx.store.reads(g.grant.id, G1, 0, Date.now() + 1).length;
+  await t.ctx.stream.relayIn(ws, JSON.stringify({ t: "ctx_relay_read", what: "topic", q: "", rooms: [G2] }));
+  await t.ctx.stream.relayIn(ws, JSON.stringify({ t: "ctx_relay_read", what: "messages", q: "", rooms: [G2] }));
+  await t.ctx.stream.relayIn(ws, JSON.stringify({ t: "ctx_relay_read", what: "other", q: "", rooms: [G2] }));
+  const rows = t.ctx.store.reads(g.grant.id, G1, 0, Date.now() + 1);
+  assert.deepEqual(rows.slice(n).map((r) => [r.room, r.what]), [[G2, "读议题"], [G2, "读消息"]]);
+  // 没有任务群: 只给群, 不给到期与跨群读
+  const t2 = setup();
+  const g2 = await t2.grant();
+  const c2 = await t2.say("u_in", "卡");
+  t2.core.chats.topics.put({ id: c2.seq, room: G1, status: "open", title: "x", card: { goal: "", refs: [] }, links: [], by: "user:u_in", at: 1, last: 1, count: 0, collected: [] });
+  const p2 = await g2.get(`/topics/${c2.seq}`);
+  assert.equal(p2.headers.get(CTX_TOPIC_ROOM_HEADER), G1);
+  assert.equal(p2.headers.get(CTX_READ_UNTIL_HEADER), null);
 });

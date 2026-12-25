@@ -36,7 +36,7 @@ import { aop } from "../aop/run";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PATCH, POST } from "../constants";
 import { ROOM, route, type Core, type ReqCtx, type Route } from "../core";
 import { errCtxPermMissing } from "../ctx/constants";
-import { gone, guardedReader, noteRead, roomDenied } from "../ctx/read";
+import { gone, guardedReader, noteRead, relayReadHeaders, roomDenied } from "../ctx/read";
 import type { CtxReq, CtxRouteDef } from "../ctx/route";
 import { topicReach } from "../ctx/topic-scope";
 import { CtxReader, outOf, textRes } from "../ctx/view";
@@ -161,27 +161,29 @@ function chatDoor(c: ReqCtx): Door {
   };
 }
 
-const WHAT_TOPIC = "读议题";
+export const WHAT_TOPIC = "读议题";
 const HIDDEN_HINT = (n: number) => `已结 ${n} 个, 加 all=1 列出`;
 const ERR_TOPIC_ONLY = "它只在接入它的议题里, 不能开新议题";
 
 /** 外接令牌的门: 范围覆盖本群就能列和读; 议题范围 (#844) 只给它的议题, 不能开新议题; text 格式给 Agent 读。 */
 function ctxDoor(c: CtxReq): Door {
   const me = ctxSourceId(c.grant.id);
-  const shown = (rd: CtxReader): Shown => ({
+  const shown = (rd: CtxReader, room: string): Shown => ({
     viewer: me,
     mention: me,
     list: (all) => {
       const reach = rd.reach;
       const r = reach && !reach.stream ? { topics: all.topics.filter((t) => reach.topics.has(t.id)), hidden: 0 } : all;
-      if (outOf(c.url).format === "json") return json(r);
-      return textRes([...r.topics.map(topicLine), ...(r.hidden ? [HIDDEN_HINT(r.hidden)] : [])].join("\n"));
+      // 读副本 (#1557): 有任务群时给到期时刻与要记跨群读的群
+      if (outOf(c.url).format === "json") return relayReadHeaders(rd, json(r), room);
+      return relayReadHeaders(rd, textRes([...r.topics.map(topicLine), ...(r.hidden ? [HIDDEN_HINT(r.hidden)] : [])].join("\n")), room);
     },
     page: async (p) => {
       const out = outOf(c.url);
       const res = rd.page(rd.all(p.messages), out, { topic: p.topic });
-      // 读副本 (#21337) 按群作废这一页; 有任务群时读防护与执行记录随任务变, 不给群, 副本就不存
-      if (!rd.guard?.tasks.length) res.headers.set(CTX_TOPIC_ROOM_HEADER, p.topic.room);
+      // 读副本 (#21337) 按群作废这一页; 有任务群时 (#1557) 另给到期时刻与要记跨群读的群, 读防护随任务群变由 until 与 tasks 帧兜住
+      res.headers.set(CTX_TOPIC_ROOM_HEADER, p.topic.room);
+      relayReadHeaders(rd, res, p.topic.room);
       if (out.format === "json") return res;
       return new Response(`${renderTopicCard(p.topic)}\n${await res.text()}`, { headers: res.headers });
     },
@@ -190,7 +192,7 @@ function ctxDoor(c: CtxReq): Door {
     const rd = await guardedReader(c);
     if (!rd.sees(room)) throw denied();
     noteRead(rd, room, WHAT_TOPIC);
-    return shown(rd);
+    return shown(rd, room);
   };
   // core 有 send 放行; 只读的只能改 @ 过它的议题 (mine) 的卡且不改状态
   const writer = async (room: string, op: TopicWriteOp, t?: Topic, patch?: TopicPatch): Promise<TopicWho> => {

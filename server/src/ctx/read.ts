@@ -3,6 +3,8 @@ import {
   CTX_DEFAULT_LIMIT,
   CTX_MAX_LIMIT,
   CTX_Q,
+  CTX_READ_NOTES_HEADER,
+  CTX_READ_UNTIL_HEADER,
   ctxDisplay,
   renderCtx,
   type CtxMe,
@@ -29,7 +31,7 @@ const MAX_SEQ = Number.MAX_SAFE_INTEGER;
 const MS_FLOOR = 1e12;
 const SEQ_RE = /^\d+$/;
 // 执行记录里写读了什么 (#723)
-const WHAT_READ = "读消息";
+export const WHAT_READ = "读消息";
 const WHAT_THREAD = "看引用链";
 const WHAT_BUNDLE = "看合并转发";
 
@@ -58,6 +60,15 @@ export function topicsBefore(rd: CtxReader, ids: readonly number[], before: numb
 }
 
 /** 跨群读进执行记录 (#723): 读的不是任务群时, 给每个任务群记一行 (被拦的带原因); 私下任务不记。 */
+/** 读副本 (#1557): 有任务群时给到期时刻; 读的群不是任务群时给它 (副本命中时让 CF 照记跨群读)。 */
+export function relayReadHeaders(rd: CtxReader, res: Response, room: string, now = Date.now()): Response {
+  const tasks = rd.guard?.tasks ?? [];
+  if (!tasks.length) return res;
+  res.headers.set(CTX_READ_UNTIL_HEADER, String(rd.core.ctx.store.activeUntil(rd.grant.id, now, (seq) => rd.core.store.bySeq(seq)?.ts ?? 0)));
+  if (!tasks.includes(room)) res.headers.set(CTX_READ_NOTES_HEADER, encodeURIComponent(room));
+  return res;
+}
+
 export function noteRead(rd: CtxReader, room: string, what: string, denied = ""): void {
   const tasks = rd.guard?.tasks ?? [];
   if (tasks.includes(room)) return;
@@ -136,7 +147,7 @@ export async function messages(c: CtxReq): Promise<Response> {
     const [b, f] = before === undefined && after === undefined ? [half, limit - half - 1] : [before ?? 0, after ?? 0];
     evs = [...store.groupBefore(room, a.seq, b, true), a, ...store.inChannel(room, a.seq, f, true)];
   }
-  return rd.page(rd.all(evs), outOf(c.url), { room, head: store.head() });
+  return relayReadHeaders(rd, rd.page(rd.all(evs), outOf(c.url), { room, head: store.head() }), room);
 }
 
 /** 一条可见消息: 不存在, 不可见, 被 drop 一律 404。 */

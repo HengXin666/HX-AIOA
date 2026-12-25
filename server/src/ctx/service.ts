@@ -74,7 +74,7 @@ export class CtxService {
     this.store = new CtxStore(sql);
     this.stream = new StreamHub(core, host);
     // 读副本 (#1529): 任务群变了, 让这把令牌的副本作废有任务群的搜索
-    this.store.onTasks = (gid) => this.stream.dirty("tasks", { grant: gid });
+    this.store.onTasks = (gid) => this.stream.tasksMaybe(gid);
   }
 
   /** 按分钟计数; key 是令牌 id, 单独定额的接口加前缀 (如 search)。 */
