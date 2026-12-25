@@ -35,7 +35,7 @@ test("进度卡 openOf: 按 (conn, tok) 读一次 (没有也留); 开卡, 换内
     assert.deepEqual(s.openOf("c", "t2"), [], "收了的不算");
     assert.deepEqual(s.openOf("c", "t3"), []);
   }
-  assert.equal(box.n, 3, "每个连接令牌一条, 之后心跳不再打库");
+  assert.equal(box.n, 1, "整条接入一条 (#1555 按接入读齐开卡), 之后心跳不再打库");
   s.put(card("k4", "c", "t3", 4));
   assert.deepEqual(s.openOf("c", "t3").map((c) => c.id), ["k4"], "开卡立刻读到");
   s.hold({ ...card("k2", "c", "t1", 2), card: { issue: 1, agent: "新内容", state: "working", origin: "group" } });
@@ -44,7 +44,7 @@ test("进度卡 openOf: 按 (conn, tok) 读一次 (没有也留); 开卡, 换内
   assert.equal(s.openOf("c", "t1")[1]?.card.agent, "换了", "换内容就地改");
   s.put(card("k2", "c", "t1", 2, true));
   assert.deepEqual(s.openOf("c", "t1").map((c) => c.id), ["k1"], "收卡移除");
-  assert.equal(box.n, 3, "写入后不重读");
+  assert.equal(box.n, 1, "写入后不重读");
   const fresh = new CardStore(raw);
   for (const t of ["t1", "t2", "t3"]) assert.deepEqual(fresh.openOf("c", t).map((c) => [c.id, c.card.agent, c.done]), s.openOf("c", t).map((c) => [c.id, c.card.agent, c.done]), t);
   s.purge("u1");

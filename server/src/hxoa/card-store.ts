@@ -38,6 +38,8 @@ export class CardStore {
   private readonly openByGrant = new Map<string, CardRow[]>();
   // 每个连接令牌开着的卡 (#1518): hxoa 每次推心跳逐令牌都问, 按 (conn, tok) 读一次库留下 (没有也留), put 就地增改, purge 清空
   private readonly openByTok = new Map<string, CardRow[]>();
+  // 已按接入读齐开卡的接入 (#1555): 冷唤醒每条接入走部分索引读一次开着的卡, 这条接入别的令牌从内存答 "没有", 不再逐令牌查
+  private readonly connRead = new Set<string>();
 
   constructor(private readonly sql: SqlStorage) {
     adoptLegacy(sql, "card");
@@ -45,6 +47,8 @@ export class CardStore {
     sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.cardTok} ON ${HT.card} (conn, tok, done)`);
     sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.cardIssue} ON ${HT.card} (issue, done)`);
     sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.cardGrant} ON ${HT.card} (grant, done)`);
+    // 只收开着的卡 (#1555): 按接入读开卡只读开卡行, 开卡收卡各多写 1 行索引
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.cardOpen} ON ${HT.card} (conn) WHERE done = 0`);
   }
 
   /** 记下新内容只放内存 (#1424); 查询条件用到的列 (群, issue, 令牌, done) 不会变, 读时按 id 盖上即可。 */
@@ -55,7 +59,7 @@ export class CardStore {
   put(c: CardRow): void {
     this.mem.delete(c.id);
     for (const [m, k] of [[this.openByGrant, c.grant], [this.openByTok, tokKey(c.conn, c.tok)]] as const) {
-      const open = m.get(k);
+      const open = m.get(k) ?? (m === this.openByTok && this.connRead.has(c.conn) ? [] : undefined);
       if (!open) continue;
       const rest = open.filter((x) => x.id !== c.id);
       if (!c.done) rest.push(c);
@@ -77,13 +81,13 @@ export class CardStore {
 
   /** 这个连接令牌还开着的卡, 新的在前 (只有最新一张跟进度)。 */
   openOf(conn: string, tok: string): CardRow[] {
-    const k = tokKey(conn, tok);
-    let open = this.openByTok.get(k);
-    if (!open) {
-      open = this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.card} WHERE conn = ? AND tok = ? AND done = 0 ORDER BY created DESC, id DESC`, conn, tok).toArray().map(rowOf).filter((c): c is CardRow => !!c);
-      this.openByTok.set(k, open);
+    if (!this.connRead.has(conn)) {
+      const by = new Map<string, CardRow[]>();
+      for (const c of this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.card} INDEXED BY ${HT.cardOpen} WHERE conn = ? AND done = 0`, conn).toArray().map(rowOf)) if (c) by.set(c.tok, [...(by.get(c.tok) ?? []), c]);
+      for (const [t, open] of by) this.openByTok.set(tokKey(conn, t), open.sort(newest));
+      this.connRead.add(conn);
     }
-    return open.map((c) => this.mem.get(c.id) ?? c);
+    return (this.openByTok.get(tokKey(conn, tok)) ?? []).map((c) => this.mem.get(c.id) ?? c);
   }
 
   /** 这把外接令牌在这个群还开着的卡, 新的在前 (#779 右栏与胶囊只用第一张)。 */
@@ -110,6 +114,7 @@ export class CardStore {
     for (const [id, c] of this.mem) if (c.u === uid) this.mem.delete(id);
     this.openByGrant.clear();
     this.openByTok.clear();
+    this.connRead.clear();
     return this.sql.exec(`DELETE FROM ${HT.card} WHERE u = ?`, uid).rowsWritten;
   }
 }
