@@ -1,0 +1,57 @@
+import { evCursor, type Envelope } from "@hx-aioa/protocol";
+
+// 回合卡落定原地写与游标增量 (#1463, 拆自 store.ts): 落定时 seq 不变 (位置与引用不动), 从 ev 的自增序列取下一个号记进 rev;
+// 增量读并上 rev > 游标的旧行, 游标按 evCursor = max(seq, rev)。查询带上同一句条件 SQLite 才认 ev_rev 这个部分索引
+const HAS_REV = "rev IS NOT NULL";
+export const REV_INDEX = `CREATE INDEX IF NOT EXISTS ev_rev ON ev (rev) WHERE ${HAS_REV}`;
+
+type Row = { seq: number; body: string };
+export type RevPage = { rows: Envelope[]; full: boolean };
+
+/**
+ * 库里这行还是 going, 没撤回, 群, 议题, 去重键, cid 都没变时, 一条 UPDATE 换正文并记 rev, 命中再把序列推到这个号;
+ * seq 与列 ts 不变 (正文里的 ts 是落定时间)。行写: ev 1 + ev_rev 1 + sqlite_sequence 1。没命中返回 null。
+ */
+export function settleRow(sql: SqlStorage, ev: Envelope, grp: string | null, dedupe: string | null, strip: (ev: Envelope) => string): Envelope | null {
+  const next = sql.exec<{ n: number }>("SELECT seq + 1 AS n FROM sqlite_sequence WHERE name = 'ev'").toArray()[0]?.n;
+  if (!next) return null;
+  const saved = { ...ev, rev: next } as Envelope;
+  const hit = sql
+    .exec<{ seq: number }>(
+      "UPDATE ev SET body = ?, rev = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq",
+      strip(saved),
+      next,
+      ev.id,
+      grp,
+      ev.topic ?? null,
+      dedupe,
+      ev.cid ?? null,
+    )
+    .toArray();
+  if (!hit.length) return null;
+  sql.exec("UPDATE sqlite_sequence SET seq = ? WHERE name = 'ev' AND seq < ?", next, next);
+  return { ...saved, seq: hit[0]!.seq } as Envelope;
+}
+
+/** rev 在游标之后且 seq 不在之后的 (seq 之后的已在主查询里), 走 ev_rev。 */
+export function revRows(sql: SqlStorage, since: number, limit: number, more: string, binds: unknown[], parse: (r: Row) => Envelope): RevPage {
+  const rows = sql.exec<Row>(`SELECT seq, body FROM ev INDEXED BY ev_rev WHERE ${HAS_REV} AND rev > ? AND seq <= ?${more} ORDER BY rev LIMIT ?`, since, since, ...binds, limit).toArray();
+  return { rows: rows.map(parse), full: rows.length >= limit };
+}
+
+/** 最大的 rev, 没有为 0 (走 ev_rev, 1 行读)。 */
+export const maxRev = (sql: SqlStorage): number => sql.exec<{ m: number | null }>(`SELECT MAX(rev) AS m FROM ev INDEXED BY ev_rev WHERE ${HAS_REV}`).one().m ?? 0;
+
+/**
+ * 两路增量合成一页: main 是 seq 之后的 (按 seq, 最多 limit), rev 是原地落定过的旧行 (按 rev)。按 evCursor 排序;
+ * 哪一路取满了, 游标超过它末项的就可能漏了中间的, 截掉, 下一页再取。
+ */
+export function mergeCursor(main: Envelope[], rev: RevPage, limit: number): Envelope[] {
+  if (!rev.rows.length) return main;
+  let cut = Number.MAX_SAFE_INTEGER;
+  if (main.length >= limit) cut = Math.min(cut, main.at(-1)!.seq);
+  if (rev.full) cut = Math.min(cut, evCursor(rev.rows.at(-1)!));
+  const ids = new Set(main.map((e) => e.id));
+  const all = [...main, ...rev.rows.filter((e) => !ids.has(e.id))].sort((a, b) => evCursor(a) - evCursor(b));
+  return all.filter((e) => evCursor(e) <= cut).slice(0, limit);
+}

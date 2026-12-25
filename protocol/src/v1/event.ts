@@ -145,7 +145,11 @@ type Common = {
   reactions?: Reaction[];
   // 编辑过 (#1033 片6): 没改过时没有
   edited?: EditedInfo;
+  // 原地落定的版本号 (#1463): 回合卡落定时原地改, seq 不变 (位置与引用不动), 从同一序列另取一个号记在这里; 增量补拉按 evCursor 比游标
+  rev?: number;
 };
+/** 增量补拉的游标 (#1463): 原地落定过的按 rev, 否则 seq。客户端记 "见过的最大游标" 时用它, 排序仍按 seq。 */
+export const evCursor = (ev: { seq: number; rev?: number }): number => Math.max(ev.seq, ev.rev ?? 0);
 export type MetricEnvelope = Common & { kind: "metric"; data: MetricData };
 export type EventEnvelope = Common & { kind: "event"; data: EventData };
 export type TaskEnvelope = Common & { kind: "task"; data: TaskSnapshot };

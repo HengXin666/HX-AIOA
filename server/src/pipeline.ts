@@ -1,6 +1,7 @@
 import type { FileStore } from "./files/store";
 import type { GrantPoints } from "./ctx/grant-points";
 import {
+  evCursor,
   defaultPriority,
   type DeliveryChannel,
   type Envelope,
@@ -49,7 +50,8 @@ export type PipelineExt = {
 type Bucket = { count: number; title: string; rule?: string; subject?: string; channels: DeliveryChannel[] };
 type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string; by?: string };
 // durable (#1350): 进行中的卡这一步也要落库 (原地 UPDATE 1 行); 只给没有源头可重建又加了内容的一步, 默认只发实时帧
-export type IngestOpt = { durable?: boolean };
+// settle (#1463): 回合卡落定这一步原地写 (seq 不变, 记 rev), 库里已不是进行中 (撤回, 清群, 已落定) 就丢弃, 不退回 put
+export type IngestOpt = { durable?: boolean; settle?: boolean };
 
 const FALLBACK: DeliveryChannel[] = ["mipush", "wxpusher", "webpush"];
 const VENDOR: DeliveryChannel[] = ["mipush", "wxpusher"];
@@ -144,6 +146,7 @@ export class Pipeline {
     }
     const live = this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
+    if (!live && opt.settle) return this.settle(ev, sets);
     if (!live || opt.durable) return this.commit(ev, sets, now, !!live);
     // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
@@ -153,6 +156,17 @@ export class Pipeline {
   private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false): Promise<Envelope> {
     // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; 其余 (新消息, 落定) 照常 put 换新 seq
     const saved = (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now);
+    this.ext?.saved(saved);
+    this.onSaved?.(saved);
+    await this.deliver(saved, sets);
+    return saved;
+  }
+
+  // 落定原地写 (#1463): 只有写库方式变, 之后的插件 saved, 落库钩子, 投递 (ws 帧与兜底推送判定) 同 commit
+  private async settle(ev: Envelope, sets: RuleSets): Promise<Envelope> {
+    const saved = this.store.settleInPlace(ev);
+    // 没落库 (seq 仍是 0), 不投递不进钩子
+    if (!saved) return ev;
     this.ext?.saved(saved);
     this.onSaved?.(saved);
     await this.deliver(saved, sets);
@@ -173,7 +187,7 @@ export class Pipeline {
     if (route.channels.includes("ws")) this.sockets.deliverEv(ev);
     // 兜底推送与聚合都发到主人的设备: 主人看不到的群 (#200 账号自己的通知群, 别人之间的单聊) 不走
     if (this.sockets.ownerHides(groupOf(ev))) return;
-    if (ringing(route) && route.channels.some((c) => FALLBACK.includes(c)) && (await this.notified(ev))) await this.armFallback(ev.seq);
+    if (ringing(route) && route.channels.some((c) => FALLBACK.includes(c)) && (await this.notified(ev))) await this.armFallback(evCursor(ev));
     if (route.action === "aggregate") await this.bucket(ev, sets);
   }
 
@@ -216,7 +230,7 @@ export class Pipeline {
     this.doneMem = to;
     this.lastPushAt = Date.now();
     const missed: Envelope[] = [];
-    for (const e of this.store.since(from, HISTORY_MAX_LIMIT)) if (e.seq <= to && ringing(e.route) && !this.sockets.ownerHides(groupOf(e)) && (await this.notified(e))) missed.push(e);
+    for (const e of this.store.since(from, HISTORY_MAX_LIMIT)) if (evCursor(e) <= to && ringing(e.route) && !this.sockets.ownerHides(groupOf(e)) && (await this.notified(e))) missed.push(e);
     const last = missed[missed.length - 1];
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));

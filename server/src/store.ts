@@ -1,4 +1,5 @@
-import type { Envelope, Kind } from "@hx-aioa/protocol";
+import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
+import { maxRev, mergeCursor, REV_INDEX, revRows, settleRow, type RevPage } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
@@ -9,7 +10,7 @@ type Row = { seq: number; body: string };
 const COLS = "seq, body";
 const META_FLOOR = "floor";
 // 后加的列; grp 与 gone 一起补 (回填见 addColumns)
-const EV_COLUMNS = [["grp", "TEXT"], ["gone", "INTEGER"], ["cid", "TEXT"], ["topic", "INTEGER"]] as const;
+const EV_COLUMNS = [["grp", "TEXT"], ["gone", "INTEGER"], ["cid", "TEXT"], ["topic", "INTEGER"], ["rev", "INTEGER"]] as const;
 // 群流 (#830): 发进议题的消息 (topic 列非空) 不算; 议题卡与结论是群消息, 只在 data.topic 里带议题, topic 列为空
 const STREAM_ONLY = " AND topic IS NULL";
 // 只要群流时钉住 ev_stream (#1043): 议题消息多的群里, 巡群与触发前文不再把议题行读一遍再丢掉
@@ -30,6 +31,7 @@ const WHO = "COALESCE(json_extract(body, '$.by'), json_extract(body, '$.source.i
 export type TopicStatRow = { topic: number | null; who: string; name: string | null; type: string | null; n: number; last: number; first: number; mine: number | null };
 
 // 收件箱: 每条事件一行; 覆盖更新 = 删旧行 + 插新行 (id 不变, seq 变新), 便于客户端按 since 补拉
+// 回合卡落定例外 (#1463): 原地改, seq 不变 (不挪位, 引用不断), 从 ev 的自增序列另取一个号记进 rev; 增量读并上 rev > 游标, 游标按 evCursor = max(seq, rev)
 // ev 尾巴快照 (#1389): 内存 tail 随实例回收就没了, 冷唤醒的入库合并 (300 行) 与总览 (1000 行) 都要整段重读;
 // 快照放边缘缓存 (Cache API, 不占 DO 行写), 冷唤醒只读 MAX(seq) 与快照之后的增量。启动迁移改了 ev 旧行时把版本加一
 const TAIL_V = 1;
@@ -84,6 +86,10 @@ export class EventStore {
     // topic: 议题里的消息 (#830); 旧行都不在议题里, 不用回填, 索引只在补列时建一次
     if (added.has("topic")) {
       this.sql.exec("CREATE INDEX IF NOT EXISTS ev_topic ON ev (topic, seq) WHERE topic IS NOT NULL");
+    }
+    // rev (#1463): 原地落定的版本号; 旧行都没有, 不回填; 部分索引只在补列这一次建 (扫一遍 ev, 写 1 行), 之后唤醒不再碰
+    if (added.has("rev")) {
+      this.sql.exec(REV_INDEX);
     }
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
@@ -146,7 +152,9 @@ export class EventStore {
     return this.held.size ? list.map((e) => this.held.get(e.id) ?? e) : list;
   }
 
-  put(ev: Envelope, now = Date.now()): Envelope {
+  put(input: Envelope, now = Date.now()): Envelope {
+    // 换新 seq 的覆盖不再带原地落定的版本号 (#1463)
+    const ev = input.rev === undefined ? input : ({ ...input, rev: undefined } as Envelope);
     this.held.delete(ev.id);
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
@@ -203,6 +211,17 @@ export class EventStore {
     return saved;
   }
 
+  /** 回合卡落定原地写 (#1463, 见 store-rev.ts): 没命中 (撤回, 清群, 已落定) 返回 null, 调用方丢弃, 不退回 put (退回会以新 seq 复活)。 */
+  settleInPlace(ev: Envelope): Envelope | null {
+    const out = cardState(ev) === "going" ? null : settleRow(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), strip);
+    this.held.delete(ev.id);
+    this.mine.delete(ev.id);
+    if (!out) return null;
+    if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));
+    this.inPlace();
+    return out;
+  }
+
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); 没这行回 false。 */
   rewrite(ev: Envelope): boolean {
     const n = this.sql.exec("UPDATE ev SET body = ? WHERE seq = ? RETURNING seq", strip(ev), ev.seq).toArray().length;
@@ -225,6 +244,17 @@ export class EventStore {
       .map(parse));
   }
 
+  // 按游标增量读一个群 (#1463): seq 之后的新行并上原地落定过 (rev 在游标之后) 的旧行, 按 evCursor 排; inChannel 仍是纯 seq 区间 (取窗口, 取前后文用)
+  inChannelSince(channel: string, cursor: number, limit: number, groupOnly = false): Envelope[] {
+    const b = this.revSince(cursor, limit, ` AND grp = ?${groupOnly ? STREAM_ONLY : ""}`, channel);
+    return this.over(mergeCursor(this.inChannel(channel, cursor, limit, groupOnly), b, limit));
+  }
+
+  // rev 在游标之后且 seq 不在之后的 (seq 之后的已在主查询里), 走 ev_rev
+  private revSince(since: number, limit: number, more = "", ...binds: unknown[]): RevPage {
+    return revRows(this.sql, since, limit, more, binds, parse);
+  }
+
   // 某来源在群里最后一条的 seq (云 Agent 游标初始化用); 倒着找到第一条就停, MAX() 会把整群读一遍
   lastBy(grp: string, sourceId: string): number | null {
     // LIMIT -1 挡住条件下推: 两路归并后倒着找到第一条就停 (#1462)
@@ -243,6 +273,8 @@ export class EventStore {
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
     this.tail = null;
+    // 内存里的进行中版跟着清 (#1463): 清掉的卡落定时不再盖回读里
+    for (const [id, e] of this.held) if (groupOf(e) === key && e.seq < before) this.held.delete(id);
     this.dropEdge();
     const route = (topic: string) => this.sql.exec(`DELETE FROM ev WHERE grp = ? AND seq < ? AND topic ${topic}`, key, before).rowsWritten;
     return route("IS NULL") + route("IS NOT NULL");
@@ -309,13 +341,14 @@ export class EventStore {
     const rows = kind
       ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? AND kind = ?${kindOnly(kind)} ORDER BY seq LIMIT ?`, seq, kind, limit)
       : this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit);
-    return this.over(rows.toArray().map(parse));
+    const b = kind ? this.revSince(seq, limit, " AND kind = ?", kind) : this.revSince(seq, limit);
+    return this.over(mergeCursor(rows.toArray().map(parse), b, limit));
   }
 
   // 几个群 seq 之后的, 按 seq 升序最多 limit 条: 逐群走 (grp, seq) 再合并 (#1043), 一条 IN 查询会按主键扫全库增量或整群排序
   sinceIn(grps: string[], seq: number, limit: number): Envelope[] {
-    const all = [...new Set(grps)].flatMap((g) => this.inChannel(g, seq, limit));
-    return all.sort((a, b) => a.seq - b.seq).slice(0, limit);
+    const all = [...new Set(grps)].flatMap((g) => this.inChannelSince(g, seq, limit));
+    return all.sort((a, b) => evCursor(a) - evCursor(b)).slice(0, limit);
   }
 
   recentIn(grps: string[], n: number): Envelope[] {
@@ -351,7 +384,7 @@ export class EventStore {
     const snap = await this.edge.get().catch(() => null);
     if (this.tail && n <= this.tailCap) return;
     if (!snap || snap.v !== TAIL_V || snap.cap < n) return;
-    const head = this.head();
+    const head = this.maxSeq();
     if (head < snap.head) return this.dropEdge();
     const add = head > snap.head ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq DESC LIMIT ?`, snap.head, snap.cap).toArray().map(parse).reverse() : [];
     const ids = new Set(add.map((x) => x.id));
@@ -388,8 +421,14 @@ export class EventStore {
     if (edge) this.edgeQ = this.edgeQ.then(() => edge.drop().catch(() => undefined));
   }
 
-  head(): number {
+  // 库里最大的 seq (尾巴快照接续用, 不管 rev)
+  private maxSeq(): number {
     return this.sql.exec<{ head: number | null }>("SELECT MAX(seq) AS head FROM ev").one().head ?? 0;
+  }
+
+  // 游标的头 (#1463): 原地落定的 rev 可能比最大 seq 还大, 一并算 (走 ev_rev 取最大, 1 行读)
+  head(): number {
+    return Math.max(this.maxSeq(), maxRev(this.sql));
   }
 }
 

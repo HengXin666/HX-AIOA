@@ -685,7 +685,8 @@
     "server/src/hxoa/tables.ts": "写死: hxoa 表名常量与旧表改名的一次性迁移, 不是行为 (#1442)",
     "server/src/plugins/sdk/table.ts": "写死: 插件表前缀规则, ctx.table 与计量共用一处 (#1442)",
     "server/src/sql-meter-owner.ts": "写死: SQL 计量按表前缀归插件, 只是记账口径, 没有用户可见行为 (#1442)",
-    "server/src/feed-store.ts": "store.vps.call"
+    "server/src/feed-store.ts": "store.vps.call",
+    "server/src/store-rev.ts": "写死: 存储层原地落定的 SQL 与游标合页 (#1463), 拆自 store.ts 控行数, 无行为分支; 落定前的卡内容与投递仍走 message.beforeSave / push.decide"
   },
   "raise": {
     "路由常量": {

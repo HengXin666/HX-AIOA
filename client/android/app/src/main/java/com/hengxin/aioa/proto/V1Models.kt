@@ -90,6 +90,8 @@ data class Envelope(
     val live: LiveInfo? = null,
     // 定时本机提醒 data.remind.at (#223): 到这个时刻才弹
     val remind: Long? = null,
+    // 原地落定的版本号 (#1463): 回合卡落定时 seq 不变, 补拉游标按 max(seq, rev)
+    val rev: Long = 0,
     // 派活进度卡 data.progress 原文 (#636), 由 proto/ProgressCard.kt 解
     val progress: String? = null,
     // 聚合卡片 data.card 原文 (#685), 由 ui/chat/MsgCardView.kt 解

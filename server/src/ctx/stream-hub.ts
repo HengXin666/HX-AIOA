@@ -1,4 +1,5 @@
 import {
+  evCursor,
   CTX_STREAM_HEARTBEAT_S,
   CTX_ASK_KIND,
   CTX_LISTEN_PRESET,
@@ -306,19 +307,21 @@ export class StreamHub {
   }
 
   private async push(ws: WebSocket, ev: Envelope): Promise<void> {
-    if ((this.marks.get(ws) ?? 0) >= ev.seq) return;
+    // 游标按 evCursor (#1463): 原地落定的卡 seq 小于已推过的, 按 rev 判
+    const at = evCursor(ev);
+    if ((this.marks.get(ws) ?? 0) >= at) return;
     const sub = await this.subOf(ws);
     if (!sub) return;
     // 只订操作状态 / 回复到的连接 (#1117 ctx sub, #1169 ctx ask): 消息一条也不会命中, 不读行不判定
-    if (sub.filter.kinds?.every((k) => k === CTX_OP_KIND || k === CTX_ASK_KIND)) return void this.marks.set(ws, ev.seq);
+    if (sub.filter.kinds?.every((k) => k === CTX_OP_KIND || k === CTX_ASK_KIND)) return void this.marks.set(ws, at);
     const e = await eventOf(this.core(), sub, ev);
-    this.marks.set(ws, ev.seq);
+    this.marks.set(ws, at);
     if (e)
       sendFrame(ws, {
         t: "ctx_stream",
         events: [e],
-        cursor: ev.seq,
-        head: ev.seq,
+        cursor: at,
+        head: at,
       } satisfies CtxStreamFrame);
   }
 }

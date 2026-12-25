@@ -1,4 +1,4 @@
-import { dmPeers, selfOwnerOf, type ChatAgent, type ChatMeta, type Envelope, type RoomRole } from "@hx-aioa/protocol";
+import { dmPeers, evCursor, selfOwnerOf, type ChatAgent, type ChatMeta, type Envelope, type RoomRole } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_DM, ERR_FORBIDDEN, ERR_NO_RESOURCE, ERR_SELF_ROOM } from "./constants";
 import type { Core, Handler, Principal } from "./core";
 import { ApiFail } from "./http";
@@ -87,7 +87,7 @@ export function ownerPage(core: Core, limit: number, cursor: number, read: (curs
     }
     const last = page.at(-1);
     if (!last || page.length < limit) return out;
-    cursor = last.seq;
+    cursor = evCursor(last);
   }
 }
 

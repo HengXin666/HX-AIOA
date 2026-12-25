@@ -54,6 +54,9 @@ await tick();
 ok(socks.length === 1, "页面在后台打开也建连");
 open(socks[0]!);
 socks[0]!.onmessage?.({ data: JSON.stringify({ t: "ev", ev: { seq: 41 } }) });
+// 原地落定的回合卡 (#1463): seq 小, rev 大, 游标按 max(seq, rev); 再来一条 seq 更小的直播帧不回退
+socks[0]!.onmessage?.({ data: JSON.stringify({ t: "ev", ev: { seq: 30, rev: 45 } }) });
+socks[0]!.onmessage?.({ data: JSON.stringify({ t: "ev", ev: { seq: 30 } }) });
 
 // 后台被边缘回收: 照常退避重连, 重连带 since
 socks[0]!.onclose?.({ code: 1006 });
@@ -61,7 +64,7 @@ ok(states.at(-1) === "offline", "断了报 offline");
 hub.receive("a", { op: "token", token });
 await tick(1_700);
 ok(socks.length === 2, "页面都在后台, 断线照常重连 (不等切回)");
-ok(new URL(socks[1]!.url).searchParams.get("since") === "41", "重连带 since 补发");
+ok(new URL(socks[1]!.url).searchParams.get("since") === "45", "重连带 since 补发, 游标按 max(seq, rev)");
 open(socks[1]!);
 
 // 回到前台: 开着的连接先探活, 期间保持 online

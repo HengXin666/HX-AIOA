@@ -1,4 +1,4 @@
-import { CLOSE_KICKED, CLOSE_REVOKED, PING_TEXT, PONG_TEXT, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_DEVICE, QUERY_SINCE, QUERY_TOKEN, STREAM_PATH } from "@hx-aioa/protocol";
+import { evCursor, CLOSE_KICKED, CLOSE_REVOKED, PING_TEXT, PONG_TEXT, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_DEVICE, QUERY_SINCE, QUERY_TOKEN, STREAM_PATH } from "@hx-aioa/protocol";
 import { HALF_DEAD_CLOSE, HEARTBEAT_MS, PROBE_MS, RECONNECT_HIDDEN_MAX_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, REFRESH_EARLY_MS, TOKEN_WAIT_MS } from "./constants";
 import { pongLate, withJitter } from "./reconnect";
 import type { Frame, FromHub, LinkState, Token, ToHub } from "./link-proto";
@@ -231,7 +231,8 @@ export class LinkHub {
 
   private track(f: Frame): void {
     if (f.t === "ev") {
-      const seq = Number((f.ev as { seq?: number } | undefined)?.seq) || 0;
+      // 游标按 evCursor (#1463): 原地落定的回合卡 seq 不变, 带着更大的 rev
+      const seq = evCursor({ seq: Number((f.ev as { seq?: number } | undefined)?.seq) || 0, rev: Number((f.ev as { rev?: number } | undefined)?.rev) || 0 });
       if (seq > this.since) this.since = seq;
     } else if (f.t === "welcome") {
       const head = Number(f.head) || 0;
