@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_CTX_GRANTS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { AGENT_KINDS, type AgentKind, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_CTX_GRANTS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
@@ -170,7 +170,10 @@ mockApi(ME, (path, init) => {
   if (path === `${PATH_CTX_GRANT.replace("{id}", GRANT.id)}/reset` && init?.method === "POST") return new Promise((r) => setTimeout(() => r({ grant: { ...GRANT, target: { ...GRANT.target, projectId: "p_new" } } }), 1500));
   if (path === PATH_CTX_GRANTS) return { grants: [GRANT] };
   if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
-    const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean; perms?: string[] };
+    const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean; perms?: string[]; root?: boolean };
+    // root (#1488): 全给按种类允许集现算; 关掉保留当前权限
+    if (p.root) Object.assign(p, { perms: [...AGENT_KINDS[GRANT.kind as AgentKind].perms] });
+    if (p.root === false) delete (GRANT as { root?: boolean }).root;
     if (p.perms && PERMS_FAIL) return Response.json({ error: "权限被收窄: 这个产品只能给读消息", code: "BAD_REQUEST" }, { status: 400 });
     if (p.perms) GRANT.permsLog = [...GRANT.permsLog, { by: OWNER.id, at: Date.now(), from: GRANT.perms, to: p.perms }];
     Object.assign(GRANT, p);

@@ -118,8 +118,8 @@ export type CtxGrant = {
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string;
-  // 颁发人在线改权限的审计 (#882): 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条
-  permsLog?: CtxPermsChange[];
+  root?: boolean; // #1488: 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
+  permsLog?: CtxPermsChange[]; // 颁发人在线改权限的审计 (#882): 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条
 };
 // by: 改的人 uid; from / to: 改前改后的 perms
 export type CtxPermsChange = { by: string; at: number; from: CtxPerm[]; to: CtxPerm[] };
@@ -594,7 +594,7 @@ export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_
 export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 回复按信息流展示 (#710), 接的账号, 头像 (#711, null 去掉), 名字; 名字与头像由切点 agent.grant.profile 判谁能改, 其余只有颁发人
 // perms (#882): 只有颁发人; 校验同颁发 (kind 允许集, 切点 agent.grant.scope 收窄), 不换密钥, 下一次请求按新权限; 有变化才记 permsLog
-export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null; name?: string; perms?: CtxPerm[]; scope?: CtxScope }; // scope (#1212): 在线改范围, 只有颁发人, 新范围要他看得到, 令牌不换
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null; name?: string; perms?: CtxPerm[]; root?: boolean; scope?: CtxScope }; // root (#1488): 全给含以后新增; scope (#1212): 在线改范围, 只有颁发人, 新范围要他看得到, 令牌不换
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 // delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
 // 接入工作区的逐项结果 (#926): 接不上的项跳过并带原因, 不整单失败; name 是绑定或范围的显示名

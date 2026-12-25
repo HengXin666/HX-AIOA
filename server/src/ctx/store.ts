@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, manualProducts, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, manualProducts, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, withRootPerms, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast } from "./bridge-last";
 import { BridgeMem } from "./bridge-mem";
@@ -323,7 +323,7 @@ export class CtxStore {
       if ((!ru || now - ru > CTX_USED_PERSIST_MS) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
       if (now - mem.snapAt > SNAP_USED_MS) this.snap(now);
     }
-    return g;
+    return withRootPerms(g);
   }
 
   /** 唤醒后第一次用到时读快照一行 (没有快照才整表读一次并写快照), 之后读令牌不再查库; 写令牌的每条路径同步改它。 */
@@ -334,14 +334,14 @@ export class CtxStore {
     if (raw) {
       const snap = JSON.parse(raw) as Snap;
       for (const [hash, g] of snap.rows) {
-        mem.byId.set(g.id, freeze(g));
+        mem.byId.set(g.id, freeze(withRootPerms(g)));
         mem.byHash.set(hash, g.id);
       }
       mem.snapAt = snap.at;
       return (this.mem = mem);
     }
     for (const r of this.sql.exec<{ id: string; hash: string; body: string }>("SELECT id, hash, body FROM ctx_grant").toArray()) {
-      const g = freeze(JSON.parse(r.body) as CtxGrant);
+      const g = freeze(withRootPerms(JSON.parse(r.body) as CtxGrant));
       mem.byId.set(r.id, g), mem.byHash.set(r.hash, r.id), mem.fresh.add(r.id), mem.rowUsed.set(r.id, g.used ?? 0);
     }
     this.mem = mem;
@@ -371,7 +371,7 @@ export class CtxStore {
       for (const [h, id] of mem.byHash) if (id === g.id) mem.byHash.delete(h);
       mem.byHash.set(hash, g.id);
     }
-    mem.byId.set(g.id, freeze(structuredClone(g)));
+    mem.byId.set(g.id, freeze(withRootPerms(structuredClone(g))));
     mem.sorted = null;
   }
 

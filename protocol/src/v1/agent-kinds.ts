@@ -1,4 +1,4 @@
-import { CLOUD_PRODUCTS, CTX_PRODUCTS, CTX_PRODUCT_PROMPT, CTX_SOURCE_TYPE, cloudProductName, ctxProductName, type AgentProduct, type CloudProduct, type CtxPerm, type CtxProduct } from "./ctx";
+import { CLOUD_PRODUCTS, CTX_PERMS, CTX_PRODUCTS, CTX_PRODUCT_PROMPT, CTX_SOURCE_TYPE, cloudProductName, ctxProductName, type AgentProduct, type CloudProduct, type CtxPerm, type CtxProduct } from "./ctx";
 import type { PromptId } from "./prompts";
 
 // 三种 Agent (#534): 本地 Agent 是本机命令行 (Claude Code, Codex 等); 云 Agent 跑在云端容器, 只能发消息指挥, 分用户触发与定时巡群两种模式
@@ -154,3 +154,33 @@ export const agentSetupLine = (url: string): string => `帮我按照 ${url} 严�
 // ref: 外接令牌的 id (ctx_), 定时巡群是群密钥的 keyId
 export type AgentJoinedFrame = { t: "agent_joined"; channel: string; ref: string; name: string };
 export const agentJoinedText = (name: string): string => `${name} 已接入`;
+
+// 权限组预设 (#1488): 一键套用, 套完还能微调。root 全给且以后新增的权限自动包含 (令牌记 root, 读出时展开);
+// 管理员 / 开发者是固定的一组。套用只并不减 (已有的不冲掉), 结果按授权人允许集收窄 (不超授权人)。
+export type CtxPermPreset = "root" | "admin" | "dev";
+export type CtxPermPresetInfo = { label: string; line: string; perms: readonly CtxPerm[] | "all" };
+export const CTX_PERM_PRESETS: Record<CtxPermPreset, CtxPermPresetInfo> = {
+  root: { label: "root", line: "全给, 以后新增的权限也自动包含", perms: "all" },
+  admin: { label: "管理员", line: "能干活, 调度网关 Agent, 接别的 Agent 进群, 开通工作区", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
+  dev: { label: "开发者", line: "读群, 被 @ 开工, 发消息, 开通工作区写代码", perms: ["read", "listen", "send", "provision"] },
+};
+export const CTX_PERM_PRESET_IDS: readonly CtxPermPreset[] = ["root", "admin", "dev"];
+// 子令牌 (#877 自助接入进来的) 不继承的权限, root 也不例外
+export const CTX_PERMS_NOT_INHERITED: readonly CtxPerm[] = ["register", "dispatch", "provision"];
+
+const ordered = (s: ReadonlySet<CtxPerm>): CtxPerm[] => CTX_PERMS.filter((p) => s.has(p));
+
+/** 套一个预设: 已有的 ∪ 预设, 再按允许集 (授权人能给的) 收窄; root 的 "all" 即允许集全部。 */
+export function presetApply(current: readonly CtxPerm[], preset: CtxPermPreset, allowed: readonly CtxPerm[]): CtxPerm[] {
+  const want = CTX_PERM_PRESETS[preset].perms;
+  const add = want === "all" ? allowed : want;
+  return ordered(new Set([...current, ...add].filter((p) => allowed.includes(p))));
+}
+
+/** root 令牌的实际权限: 种类允许集全部 (含以后新增), 子令牌去掉不继承的那几项。 */
+export function agentRootPerms(g: { kind: AgentKind; parent?: string }): CtxPerm[] {
+  return ordered(new Set(AGENT_KINDS[g.kind].perms.filter((p) => !(g.parent && CTX_PERMS_NOT_INHERITED.includes(p)))));
+}
+
+/** 读出令牌时用: root 的按 agentRootPerms 展开, 其它原样。 */
+export const withRootPerms = <G extends { kind: AgentKind; parent?: string; root?: boolean; perms: CtxPerm[] }>(g: G): G => (g.root ? { ...g, perms: agentRootPerms(g) } : g);

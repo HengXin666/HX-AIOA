@@ -1,5 +1,5 @@
 // 群资料里 Agent 管理弹层的纯逻辑自测: node --import tsx client/web/src/ui/chat/info/bot-manage.check.ts (不进应用包)
-import { archiveOn, feedOn, permChoicesOf, permsError, permsLogRows, permsOrder, permsText, PERMS_EMPTY, PERMS_OUT, samePermSet, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetValueOf } from "./model";
+import { archiveOn, feedOn, PERM_PRESET_CHOICES, permsPatch, presetDraft, tweakDraft, type PermsDraft, permChoicesOf, permsError, permsLogRows, permsOrder, permsText, PERMS_EMPTY, PERMS_OUT, samePermSet, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetValueOf } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -25,7 +25,7 @@ ok(archiveOn({}) && archiveOn({ archive: true }) && !archiveOn({ archive: false 
 ok(feedOn({}) && feedOn({ feed: true }) && !feedOn({ feed: false }), "回复按信息流展示默认开, 只有显式 false 才关");
 
 // 权限编辑 (#882)
-ok(permChoicesOf("cloud-user").map((c) => c.value).join() === "read,listen,send,dispatch,register" && permChoicesOf("local")[0]!.label === "读消息", "可勾的是种类允许集, 带中文名");
+ok(permChoicesOf("cloud-user").map((c) => c.value).join() === "read,listen,send,dispatch,register,provision" && permChoicesOf("local")[0]!.label === "读消息", "可勾的是种类允许集, 带中文名");
 ok(permsError("local", []) === PERMS_EMPTY, "空的不让存");
 ok(permsError("local", ["send", "read"]) === null, "允许集里的通过");
 ok(permsError("local", ["read", "bogus" as never]) === PERMS_OUT, "越出允许集的拦下");
@@ -44,3 +44,18 @@ ok(rows[1]!.from === "读消息, 被 @ 时开工, 发消息" && rows[1]!.to === 
 ok(permsLogRows([], {}).length === 0, "没改过是空表");
 
 console.log(`bot-manage.check: ${n} 项通过`);
+
+// 权限组预设 (#1488): 套用只并不减, root 套完改任意一项退出 root 但保留已勾的, 存的请求体按 root 进出
+{
+  const base: PermsDraft = { perms: ["read", "register"], root: false };
+  const dev = presetDraft("local", base, "dev");
+  ok(dev.perms.join() === "read,listen,send,register,provision" && !dev.root, "套开发者不冲掉已有的 register");
+  const root = presetDraft("local", base, "root");
+  ok(root.root && root.perms.join() === "read,listen,send,dispatch,register,provision", "套 root 全勾并标 root");
+  ok(JSON.stringify(permsPatch(root, false)) === JSON.stringify({ root: true }), "root 只发 root");
+  const tweak = tweakDraft(root.perms.filter((p) => p !== "dispatch"));
+  ok(!tweak.root && tweak.perms.length === 5, "微调退出 root, 已勾的保留");
+  ok(JSON.stringify(permsPatch(tweak, true)) === JSON.stringify({ root: false, perms: ["read", "listen", "send", "register", "provision"] }), "从 root 退出时连同微调发");
+  ok(JSON.stringify(permsPatch(dev, false)) === JSON.stringify({ perms: dev.perms }), "非 root 只发 perms");
+  ok(PERM_PRESET_CHOICES.map((c) => c.label).join() === "root,管理员,开发者", "三个预设按钮");
+}
