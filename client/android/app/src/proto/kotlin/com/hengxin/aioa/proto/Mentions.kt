@@ -70,6 +70,15 @@ object MentionDeliveries {
     /** 临时对话次行: 种类与谁接入, 嵌了对话再写网关账号 (同 Web AgentChat 的 description)。 */
     fun sub(base: String, account: String?, title: String): String = base + (account?.takeIf { it != title }?.let { " · 网关账号 $it" } ?: "")
 
+    // 一次问多条 (#1578, 同协议 PATH_CHAT_MENTION_STATUSES): GET chats/{ch}/mentions?seqs=1,2,3, 回 { at: { "<seq>": [...] } }, 问不到的 seq 不给
+    const val SEQS = "seqs"
+    const val BATCH_MAX = 50
+
+    fun parseAt(o: JSONObject): Map<Long, List<MentionDelivery>> {
+        val at = o.optJSONObject("at") ?: return emptyMap()
+        return at.keys().asSequence().mapNotNull { k -> k.toLongOrNull()?.let { seq -> seq to parse(JSONObject().put("items", at.optJSONArray(k))) } }.toMap()
+    }
+
     fun parse(o: JSONObject): List<MentionDelivery> {
         val a = o.optJSONArray("items") ?: return emptyList()
         return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::item) }

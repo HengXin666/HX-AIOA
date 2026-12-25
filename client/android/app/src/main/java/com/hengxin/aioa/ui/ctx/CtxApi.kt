@@ -35,8 +35,8 @@ private const val SEG_WORKSPACE = "workspace"
 
 /** 设置页的外接令牌与过滤器接口 (账号登录态, 主人与子号各管各的); 明文令牌只在 issue 的返回里, 不落盘不打日志。 */
 class CtxApi(private val context: Context) {
-    private suspend fun call(method: String, segs: List<String>, body: org.json.JSONObject? = null): ApiReply =
-        withContext(Dispatchers.IO) { Api.call(context, method, listOf(API) + segs, body) }
+    private suspend fun call(method: String, segs: List<String>, body: org.json.JSONObject? = null, query: Map<String, String> = emptyMap()): ApiReply =
+        withContext(Dispatchers.IO) { Api.call(context, method, listOf(API) + segs, body, query) }
 
     private fun <T> ApiReply.toResult(conflict: String? = null, read: (org.json.JSONObject) -> T): Result<T> = when {
         error == null -> runCatching { read(body ?: org.json.JSONObject()) }
@@ -48,6 +48,10 @@ class CtxApi(private val context: Context) {
     /** 自己发的一条里 @ 到的外接 Agent 各自送没送到 (#661, GET chats/{ch}/mentions/{seq}), 只给发消息的人。 */
     suspend fun mentionStatus(channel: String, seq: Long): Result<List<com.hengxin.aioa.proto.MentionDelivery>> =
         call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MentionDeliveries.SEG, seq.toString())).toResult { com.hengxin.aioa.proto.MentionDeliveries.parse(it) }
+
+    /** 一次问多条自己发的 @ (#1578, GET chats/{ch}/mentions?seqs=...): 按 seq 给, 问不到的不给。 */
+    suspend fun mentionStatuses(channel: String, seqs: List<Long>): Result<Map<Long, List<com.hengxin.aioa.proto.MentionDelivery>>> =
+        call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MentionDeliveries.SEG), query = mapOf(com.hengxin.aioa.proto.MentionDeliveries.SEQS to seqs.joinToString(","))).toResult { com.hengxin.aioa.proto.MentionDeliveries.parseAt(it) }
 
     /** 回合卡的执行记录 (#712, GET chats/{ch}/turns/{seq}/record): 接入人与能 @ 它的群成员可看, 其余是服务端的原话。 */
     suspend fun turnRecord(channel: String, seq: Long): Result<com.hengxin.aioa.proto.TurnRecord> =
