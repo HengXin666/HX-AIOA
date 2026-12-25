@@ -25,8 +25,11 @@ function rowOf(r: Row): CardRow | null {
   return card ? { id: r.id, channel: r.channel, issue: r.issue, grant: r.grant, conn: r.conn, tok: r.tok, u: r.u, created: r.created, wrote: r.wrote, dirty: !!r.dirty, done: !!r.done, card } : null;
 }
 
-/** 进度卡的存储, 和映射同一个库; 每张卡一行, 换内容就地改 (节流后才写, AGENTS.md 第 6 节)。 */
+/** 进度卡的存储, 和映射同一个库; 每张卡一行, 只有开卡, 状态变, PR 事件, 收卡才就地改 (#1424), 别的新内容只在内存。 */
 export class CardStore {
+  // 只在内存的新内容 (#1424): 同状态的进度与节流期的 dirty 不写库, 读时盖上; 状态变, PR 事件, 收卡 put 时清掉。休眠丢了就是库里上一次状态变化那版
+  private readonly mem = new Map<string, CardRow>();
+
   constructor(private readonly sql: SqlStorage) {
     sql.exec(`CREATE TABLE IF NOT EXISTS hxoa_card (id TEXT PRIMARY KEY, channel TEXT NOT NULL, issue INTEGER NOT NULL, grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, created INTEGER NOT NULL, wrote INTEGER NOT NULL, dirty INTEGER NOT NULL, done INTEGER NOT NULL, body TEXT NOT NULL)`);
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_tok ON hxoa_card (conn, tok, done)");
@@ -34,7 +37,13 @@ export class CardStore {
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_grant ON hxoa_card (grant, done)");
   }
 
+  /** 记下新内容只放内存 (#1424); 查询条件用到的列 (群, issue, 令牌, done) 不会变, 读时按 id 盖上即可。 */
+  hold(c: CardRow): void {
+    this.mem.set(c.id, c);
+  }
+
   put(c: CardRow): void {
+    this.mem.delete(c.id);
     this.sql.exec(
       `INSERT INTO hxoa_card (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET wrote = excluded.wrote, dirty = excluded.dirty, done = excluded.done, body = excluded.body`,
       c.id, c.channel, c.issue, c.grant, c.conn, c.tok, c.u, c.created, c.wrote, c.dirty ? 1 : 0, c.done ? 1 : 0, JSON.stringify(c.card),
@@ -42,7 +51,7 @@ export class CardStore {
   }
 
   private rows(where: string, ...args: (string | number)[]): CardRow[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_card WHERE ${where} ORDER BY created DESC, id DESC`, ...args).toArray().map(rowOf).filter((c): c is CardRow => !!c);
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_card WHERE ${where} ORDER BY created DESC, id DESC`, ...args).toArray().map(rowOf).filter((c): c is CardRow => !!c).map((c) => this.mem.get(c.id) ?? c);
   }
 
   get(id: string): CardRow | null {
@@ -70,6 +79,7 @@ export class CardStore {
   }
 
   purge(uid: string): number {
+    for (const [id, c] of this.mem) if (c.u === uid) this.mem.delete(id);
     return this.sql.exec("DELETE FROM hxoa_card WHERE u = ?", uid).rowsWritten;
   }
 }
