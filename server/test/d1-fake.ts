@@ -5,12 +5,14 @@ import { DatabaseSync } from "node:sqlite";
 // 读行 = SELECT 返回的行数 (只读计数表或按索引倒序取 LIMIT 时等于扫描行数; 其余是下界); 语句数 = 每次 prepare 后执行的条数, batch 里每条各算一次
 export type D1Stat = { sql: string; read: number; written: number };
 
-export function fakeD1() {
+export function fakeD1({ maxStmtBytes = 100_000 }: { maxStmtBytes?: number } = {}) {
   const db = new DatabaseSync(":memory:");
   const log: D1Stat[] = [];
   const tableOf = (q: string) => /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM|REPLACE\s+INTO)\s+(\w+)/i.exec(q)?.[1];
   const indexes = (t: string) => (db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL").get(t) as { n: number }).n;
   const exec = (q: string, args: unknown[]) => {
+    // 真 D1 单条 SQL 上限 100 KB (按 UTF-8 字节)
+    if (Buffer.byteLength(q, "utf8") > maxStmtBytes) throw new Error(`D1_ERROR: statement too long: SQLITE_TOOBIG (${Buffer.byteLength(q, "utf8")} > ${maxStmtBytes} bytes)`);
     const st = db.prepare(q);
     if (/^\s*(select|with)\b/i.test(q)) {
       const rows = st.all(...(args as never[])) as Record<string, unknown>[];

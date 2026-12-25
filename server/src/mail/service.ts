@@ -34,7 +34,8 @@ export class MailService {
     this.ready ??= (async () => {
       if (!this.d1.db) return;
       await this.d1.ensure();
-      this.migrated = await migrateHubMail(this.sql, this.d1);
+      // 迁移失败不拦收信, 去重, 验证码与转发 (旧表留着, 隔 6 小时再搬)
+      this.migrated = await migrateHubMail(this.sql, this.d1).catch((e: unknown) => (console.error("邮件索引迁移失败:", e), null));
       for (const r of await this.d1.confAll()) this.conf.set(r.k, JSON.parse(r.v));
     })().catch((e: unknown) => {
       this.ready = null;
