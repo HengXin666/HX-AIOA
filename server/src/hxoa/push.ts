@@ -2,12 +2,14 @@ import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_KEEPALIVE_S, WORKSPACE_U
 import { safeEqual } from "../auth";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
+import type { VpsStoreReq, VpsStoreRes } from "../feed-store";
 import { ApiFail, json } from "../http";
 import { pushPData } from "../plugins/notify";
 import { pluginOff } from "../plugins/sdk/gate";
 import { ACTIVITY_COLL } from "./activity-view";
 import { observeAgents } from "./cards";
 import type { HxoaHub } from "./plugin";
+import { HxoaDown } from "./service";
 import { beatAgents, HXOA_WS_TAG_PREFIX, WS_OPEN } from "./push-live";
 import type { Attachment } from "../sockets";
 
@@ -149,15 +151,22 @@ export async function dropPush(hub: HxoaHub, m: Pick<Mapping, "owner" | "binds">
   }
 }
 
+/** 这个账号推送开着且此刻在线的 hxoad (#1407 #1439): 交接盯梢与存回合派生态都按它挑。 */
+export const onlineConns = (hub: HxoaHub, uid: string, now = Date.now()): string[] =>
+  hub
+    .of(uid)
+    .bases()
+    .flatMap(({ id }) => {
+      const row = hub.push.get(id);
+      return row?.u === uid && row.state === "on" && hub.live.presence(id, now) === "online" ? [id] : [];
+    });
+
 /** 切点 cloud-agent.bridge.watch 上 hxoa 插件的一层 (#1407): 交给这个账号推送开着且此刻在线的一台 hxoad 盯会话, 老版本 (404) 或连不上换下一台, 都不行交给下一层。 */
 export const WATCH_ASPECTS: GrantAdvices<HxoaHub> = {
   "cloud-agent.bridge.watch": async (hub, jp, next) => {
     const { uid, ...turn } = jp.input;
     const svc = hub.of(uid);
-    const now = Date.now();
-    for (const { id } of svc.bases()) {
-      const row = hub.push.get(id);
-      if (row?.u !== uid || row.state !== "on" || hub.live.presence(id, now) !== "online") continue;
+    for (const id of onlineConns(hub, uid)) {
       try {
         await svc.watchTurn(id, turn);
         return { by: id };
@@ -166,5 +175,38 @@ export const WATCH_ASPECTS: GrantAdvices<HxoaHub> = {
       }
     }
     return next();
+  },
+};
+
+// 存插件数据的那台 hxoad (#1441): 推送已登记的接入里名字带 VPS 的优先, 再按 id; 固定一台, 不按在线换, 免得两台分叉
+function storeConn(hub: HxoaHub, uid: string): string | undefined {
+  const ok = hub.of(uid).bases().filter((b) => hub.push.get(b.id)?.u === uid && hub.push.get(b.id)?.state === "on");
+  return ok.sort((a, b) => Number(/vps/i.test(b.name)) - Number(/vps/i.test(a.name)) || (a.id < b.id ? -1 : 1))[0]?.id;
+}
+
+const query = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]): [string, string] => [k, String(v)])).toString();
+
+async function pstoreCall(hub: HxoaHub, uid: string, id: string, ns: string, req: VpsStoreReq): Promise<VpsStoreRes> {
+  const svc = hub.of(uid);
+  const n = encodeURIComponent(ns);
+  if (req.op === "get") return (await svc.pstore(id, n, "POST", "/get", { keys: req.keys })) as VpsStoreRes;
+  // ttl_s 0: 永久命名空间, hxoad 不过期, 不因上限丢条
+  if (req.op === "put") return (await svc.pstore(id, n, "PUT", "", { records: req.records, ttl_s: 0 })) as VpsStoreRes;
+  if (req.op === "list") return (await svc.pstore(id, n, "GET", `?${query({ order: "rev", since: req.since, seg: req.seg, limit: req.limit })}`)) as VpsStoreRes;
+  return (await svc.pstore(id, n, "DELETE", `?${query({ seg: req.seg })}`)) as VpsStoreRes;
+}
+
+/** 切点 store.vps.call 上 hxoa 插件的一层 (#1441): 转主人固定的一台 hxoad 的 pstore; 没有登记推送的接入交给下一层 (core 回 503), 连不上回 503。 */
+export const STORE_ASPECTS: GrantAdvices<HxoaHub> = {
+  "store.vps.call": async (hub, jp, next) => {
+    const { uid, ns, req } = jp.input;
+    const id = storeConn(hub, uid);
+    if (!id) return next();
+    try {
+      return await pstoreCall(hub, uid, id, ns, req);
+    } catch (e) {
+      if (e instanceof HxoaDown) throw new ApiFail(503, "vps_store", `VPS 存储连不上: ${e.message}`);
+      throw e;
+    }
   },
 };

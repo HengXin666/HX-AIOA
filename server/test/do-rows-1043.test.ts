@@ -148,16 +148,16 @@ test("系统发送者最近出现只记内存从不写库 (#1350), 改名立即�
   assert.equal(s.list()[0]?.last, NOW + 2000 + 60 * MIN);
 });
 
-test("云 Agent 发送记录在每天的清理删, 发送与回调不再整表删; 投递表只剩 #1360 前的旧行, 一并清", () => {
+test("云 Agent 发送记录在每天的清理删, 发送与回调不再整表删; 投递表 #1360 起不写, 建表时删掉 (#1439)", async () => {
   const sql = memSql();
+  sql.exec("CREATE TABLE t_delivery (gateway TEXT NOT NULL, delivery TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, delivery))");
   const hub = new CloudAgentHub({ TOKEN_SECRET: "s" } as unknown as Env, sql, { gateway: "t_gateway", sent: "t_sent", delivery: "t_delivery" }, fetch, "u1");
   const svc = hub.of("u1");
+  assert.equal(sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 't_delivery'").one().n, 0, "旧投递表删掉");
   svc.recordSent("gw", { messageId: "old", text: "旧" }, NOW - 8 * DAY);
-  sql.exec("INSERT INTO t_delivery (gateway, delivery, status, at) VALUES ('gw', 'd_old', 'done', ?)", NOW - 8 * DAY);
   svc.recordSent("gw", { messageId: "new", text: "新" }, NOW);
-  sql.exec("INSERT INTO t_delivery (gateway, delivery, status, at) VALUES ('gw', 'd_new', 'done', ?)", NOW);
+  await svc.store.flush();
   assert.equal(sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM t_sent").one().n, 2);
-  assert.equal(hub.prune(NOW), 2);
+  assert.equal(hub.prune(NOW), 1);
   assert.deepEqual(sql.exec<{ message_id: string }>("SELECT message_id FROM t_sent").toArray().map((r) => r.message_id), ["new"]);
-  assert.deepEqual(sql.exec<{ delivery: string }>("SELECT delivery FROM t_delivery").toArray().map((r) => r.delivery), ["d_new"]);
 });

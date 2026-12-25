@@ -128,6 +128,17 @@ export const AOP_POINTS_REGISTER = {
     core: "core:run-fail (protocol cloudRunFailOf)",
     issue: "#1055",
   },
+  // 插件数据交主人 VPS 存 (#1441): ns 是命名空间 (永久, 不过期不丢条), req 是 get / put / list / delete 一次; core 回 503 "没有可用的 VPS 存储", hxoa 插件转主人一台 hxoad 的 pstore
+  "store.vps.call": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), ns: ctx("string"), req: scalar("VpsStoreReq") },
+    output: { records: list("VpsStoreRow[]?"), revs: list("number[]?"), more: scalar("boolean?"), n: scalar("number?") },
+    core: "core:unavailable-503 (server/src/feed-store.ts vpsStore)",
+    issue: "#1441",
+  },
   // 桥接回合交给账号在线的 VPS hxoad 盯 (#1407): url / token 是 BotArk 会话消息, 指纹变了按 hook 签名回调 (body 作底, 到 until 停); by 是接手的连接; core 不接, CF 照旧轮询
   "cloud-agent.bridge.watch": {
     run: "server",
@@ -138,6 +149,17 @@ export const AOP_POINTS_REGISTER = {
     output: { by: scalar("string?") },
     core: "core:none (server/src/ctx/grant-points.ts bridgeWatch)",
     issue: "#1407",
+  },
+  // 回合派生态 (发送行与完成, 回复, 归档) 存哪 (#1439): op put 整行覆盖写 / get 取一条 / list 按接入取 since 以来新的在前 / drop 删这些接入的; by 是存下的连接; core 是 Hub 发送表, hxoa 插件交给推送开着且在线的 hxoad
+  "cloud-agent.runs.store": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), op: ctx('"put" | "get" | "list" | "drop"'), rows: list("RunRow[]?"), gateway: ctx("string?"), messageId: ctx("string?"), since: ctx("number?"), limit: ctx("number?"), gateways: list("string[]?") },
+    output: { by: scalar("string?"), rows: list("RunRow[]?") },
+    core: "core:hub-sent-table (server/src/cloud-agent/run-hub.ts HubRuns)",
+    issue: "#1439",
   },
   // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, waitMs 是换完等多久 (#1053)
   "cloud-agent.forbidden.retry": {

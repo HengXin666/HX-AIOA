@@ -111,6 +111,8 @@ const isStale = (agent: ChatAgent, version: string) => agent.mode !== "push" && 
 
 /** 主人改完设置后马上查一遍所有已报到的旧 Agent, 不等它下次来请求。 */
 export async function refreshGuides(core: Core, base: string): Promise<void> {
+  // 信息流标签在 VPS (#1441), 算指令前先取
+  await core.chats.feed.load(core);
   for (const meta of core.chats.chats()) {
     for (const agent of meta.agents ?? []) {
       // 上报过 skill 版本的 Agent 不用专属指令
@@ -123,6 +125,7 @@ export async function refreshGuides(core: Core, base: string): Promise<void> {
 
 /** Agent 的每个请求: 响应头带当前指令版本 (hxaioa 据此提示更新); 旧 Agent 版本变了就在群里通知并标待更新。 */
 async function stampOldGuide(core: Core, url: URL, meta: ChatMeta, agent: ChatAgent, out: Response): Promise<Response> {
+  await core.chats.feed.load(core);
   const g = guideFor(core, baseOf(url), meta.channel, agent);
   out.headers.set(HEADER_GUIDE_VERSION, g.version);
   if (isStale(agent, g.version) && !QUIET_PATHS.includes(url.pathname)) await markStale(core, meta, agent, g.version);
@@ -143,6 +146,7 @@ async function agentGuideOf(c: ReqCtx): Promise<Response> {
   touchAgent(c.core, agent.keyId);
   // 插件 Agent 拉指令时顺手做自动更新, 新版提示词当场生效
   if (agent.plugin) await autoUpgrade(c.core, agent.plugin);
+  await c.core.chats.feed.load(c.core);
   const g = guideFor(c.core, baseOf(c.url), channel, agent);
   return new Response(g.text, { headers: { "Content-Type": MARKDOWN, [HEADER_GUIDE_VERSION]: g.version } });
 }
@@ -150,6 +154,7 @@ async function agentGuideOf(c: ReqCtx): Promise<Response> {
 async function agentAck(c: ReqCtx): Promise<Response> {
   const { channel, meta, agent } = agentByKey(c);
   const raw = await readJson(c.req);
+  await c.core.chats.feed.load(c.core);
   const g = guideFor(c.core, baseOf(c.url), channel, agent);
   if (!isObj(raw) || raw.version !== g.version) return fail(409, sayPart(c.core.prompts, "api-errors", "conflict", { version: g.version, guidePath: PATH_AGENT_GUIDE }));
   await acked(c.core, c.req, meta, agent, g.version);

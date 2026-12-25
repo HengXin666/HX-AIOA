@@ -125,9 +125,9 @@ function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
 }
 
 /** 经本服务发给它的活还在跑的 Agent (没超时的 running): 网关快照只在它的桌面界面开着时才报忙, 这里兜底。 */
-function runningOf(core: Core, svc: CloudAgentService, gateway: string): Set<string> {
+async function runningOf(core: Core, svc: CloudAgentService, gateway: string): Promise<Set<string>> {
   const bridged = bridgedRunning(core, svc.uid, gateway).flatMap((r) => [r.agentId, r.accountId ?? ""]);
-  return new Set([...svc.runs(gateway).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])), ...bridged].filter(Boolean));
+  return new Set([...(await svc.runs(gateway)).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])), ...bridged].filter(Boolean));
 }
 
 const platformOf = (ws: CloudAgentWorkspace, accountId: string): string | undefined => ws.accounts.find((x) => x.id === accountId)?.platform;
@@ -168,7 +168,7 @@ const pathList = (groups: Groups): string => groups.map((g) => groupPath(groups,
 async function gatewayRows(core: Core, svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
   const ws = await svc.workspace(gw.id);
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
-  const running = runningOf(core, svc, gw.id);
+  const running = await runningOf(core, svc, gw.id);
   const want = group ? withChildren(ws.groups, matchGroups(ws.groups, group)) : null;
   const rows = ws.agents
     .filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOf(ws, a.accountId) ?? "") === norm(platform)))
@@ -268,10 +268,10 @@ export const replyCore =
     const svc = serviceOf(core, grant);
     for (const gw of await svc.list()) {
       // 桥接转发不记发送表 (#1360): 回落 ctx_bridge
-      const row = svc.sentOf(gw.id, messageId) ?? (bareId(messageId) !== messageId ? svc.sentOf(gw.id, bareId(messageId)) : undefined) ?? bridgedSent(core, svc.uid, gw.id, messageId);
+      const row = (await svc.sentOf(gw.id, messageId)) ?? (bareId(messageId) !== messageId ? await svc.sentOf(gw.id, bareId(messageId)) : undefined) ?? bridgedSent(core, svc.uid, gw.id, messageId);
       if (!row) continue;
-      const scope = row.account_id && row.project_id ? { accountId: row.account_id, projectId: row.project_id } : {};
-      const r = await svc.replyRun(gw.id, row.agent_id, row.message_id, scope);
+      const scope = row.accountId && row.projectId ? { accountId: row.accountId, projectId: row.projectId } : {};
+      const r = await svc.replyRun(gw.id, row.agentId, row.messageId, scope);
       const failed = FAILED.includes(row.status);
       const text = r.turn.map((m) => m.text.trim()).filter(Boolean).join("\n\n");
       return { messageId, pending: !failed && r.pending, ...(text ? { text } : {}), status: row.status, ...(row.error ? { error: row.error } : {}) };

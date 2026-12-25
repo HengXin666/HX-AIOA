@@ -60,6 +60,8 @@ export const todoPlugin = defineServerPlugin({
     shareOf: (body) => ({ type: TODO_SHARE_AREA, rid: todoAreaOf(body as Partial<TodoBody> | null) }),
     shareWrite: todoShareWrite,
     at: TODO_AT,
+    // 插件数据存插件自己的后端 (#1438): 待办存 D1, 不写 Hub 库
+    store: "d1",
   },
   // 可共享的资源是分区: 列出所有者有待办的分区; 分区是自由文字, 标题就是名字 (没有待办也能共享, 先建好再加)
   shares: {

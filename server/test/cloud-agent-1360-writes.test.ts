@@ -162,7 +162,7 @@ test("忙碌与回复判定: 等首条回复时算在跑 (Agent 与账号), 回�
   await s.hook({ type: "message.completed", replyTo: mid, messageId: "r1", status: "done", final: false }, "d1");
   assert.deepEqual(busy(), [], "首条回复后不算在跑 (同原来回调把发送记成 done)");
   assert.equal((await replyCore(s.t.core)({ grant: { ...s.grant(), perms: ["read", "dispatch"] }, messageId: mid } as never)).status, "done");
-  assert.ok((await s.svc.list()).length === 1 && runs!.withBridged(s.t.core, s.svc, s.id).some((r) => r.messageId === mid), "插件面板的发送记录列表照样列出桥接转发");
+  assert.ok((await s.svc.list()).length === 1 && (await runs!.withBridged(s.t.core, s.svc, s.id)).some((r) => r.messageId === mid), "插件面板的发送记录列表照样列出桥接转发");
   await s.say("@Hark 第三次");
   assert.deepEqual(busy(), ["a1", "acc"]);
   runs!.noteStopped(ISSUER, s.id, "acc", "p1", Date.now() + 1);
@@ -204,9 +204,9 @@ test("非桥接发送 (插件面板人手发): 同一投递投两次, 中间回�
   const rang = posted.filter((p) => p.live && p.live.ongoing === false && !p.live.silent);
   assert.equal(rang.length, 1, "只响一次 (重投的只静默补画)");
   assert.equal(archived.length, 1, "归档只发一次");
-  assert.equal(svc.sentOf(id, sent.messageId!)!.status, "done");
+  assert.equal((await svc.sentOf(id, sent.messageId!))!.status, "done");
   assert.equal(await hook({ ...body, status: "error", error: "x", messageId: "r9" }, "d2"), 200);
-  assert.equal(svc.sentOf(id, sent.messageId!)!.status, "done", "落定后迟到的出错不回退");
+  assert.equal((await svc.sentOf(id, sent.messageId!))!.status, "done", "落定后迟到的出错不回退");
   const tables = pick(w.by, SENT, DELIVERY, TABLE);
   console.log(`#1360 非桥接一次回调重投计行: ${JSON.stringify(tables)}`);
   assert.equal(tables[DELIVERY], 0);

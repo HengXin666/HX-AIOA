@@ -22,7 +22,7 @@ function hookKit(bridged: boolean) {
   const posted: unknown[] = [];
   const armed: number[] = [];
   const finished: unknown[][] = [];
-  const sent = { gateway: "gw", message_id: "m1", agent_id: "a1", agent_name: null, account_id: "acc", project_id: "p1", text: "转发", at: Date.now() - 1000, status: "running", done_at: null, error: null, reply_id: null };
+  const sent = { gateway: "gw", messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发", at: Date.now() - 1000, status: "running" };
   const svc = {
     uid: OWNER,
     hookSecrets: async () => ({ hookId: "wh", secrets: [SECRET] }),

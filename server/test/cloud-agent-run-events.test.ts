@@ -64,7 +64,7 @@ function setup(runEvents = true) {
     await tick();
     return (ev as { seq: number }).seq;
   };
-  const sentRow = (mid: string) => ({ gateway: "gw", message_id: mid, agent_id: "a1", agent_name: "Hark", account_id: "acc", project_id: "p1", text: "转发", at: Date.now(), status: "running", done_at: null, error: null, reply_id: null });
+  const sentRow = (mid: string) => ({ gateway: "gw", messageId: mid, agentId: "a1", agentName: "Hark", accountId: "acc", projectId: "p1", text: "转发", at: Date.now(), status: "running" });
   const finished: string[] = [];
   const svc = { uid: ISSUER, sentOf: (_g: string, mid: string) => sentRow(mid), messages: async () => [], finishRun: (_g: string, mid: string, st: string) => void finished.push(`${mid}:${st}`), markHook() {} };
   const hub = { bridges: store, ctx: pctx };

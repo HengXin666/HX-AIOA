@@ -10,7 +10,10 @@ import { handleEmail } from "./mail/email";
 import { Hub } from "./hub";
 import { HxoaWatcher } from "./hxoa/watcher";
 import { meterHub } from "./sql-meter";
+import { settleHub } from "./hub-settle";
 
+// #1438: Hub 的每个入口出口等插件数据落 D1 (套在计量里面)
+settleHub(Hub);
 // #169: Hub 的每个入口都按 "入口 + 语句" 记 SQLite 行读写
 meterHub(Hub);
 // #1165: HxoaWatcher 也记, ctx cf 合并

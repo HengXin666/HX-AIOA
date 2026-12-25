@@ -11,6 +11,8 @@ const TOPIC = "chats";
  */
 export function syncChat(core: Core, channel: string, opt: { also?: string[]; ownerOnly?: boolean; roster?: RosterDelta } = {}): void {
   const meta = core.chats.chat(channel);
+  // 信息流标签在 VPS (#1441): 本实例还没取过就先取再发, 免得端上标签闪回默认
+  if (core.chats.feed?.missing(meta)) return void core.chats.feed.load(core).then(() => syncChat(core, channel, opt), () => undefined);
   const bare = { t: "chat_sync", topic: TOPIC, channel, ...(opt.roster ? { roster: opt.roster } : {}) } satisfies ChatSyncFrame;
   const members = opt.ownerOnly ? [] : core.rooms.members(channel).map((m) => m.member);
   const gone = new Set(opt.also ?? []);
@@ -32,6 +34,7 @@ export function syncFavorites(core: Core, accounts: Iterable<string>): void {
 
 /** 子号只改了自己的置顶 / 免打扰: 只推给他自己的设备。 */
 export function syncSelf(core: Core, channel: string, uid: string): void {
+  if (core.chats.feed?.missing(core.chats.chat(channel))) return void core.chats.feed.load(core).then(() => syncSelf(core, channel, uid), () => undefined);
   const chat = memberView(core, channel, uid);
   core.sockets.toUser(uid, core.users.ownerId(), { t: "chat_sync", topic: TOPIC, channel, ...(chat ? { chat } : {}) } satisfies ChatSyncFrame);
 }

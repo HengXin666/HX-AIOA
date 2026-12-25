@@ -9,6 +9,7 @@ import { bridgeWatching, nudgeBridge, preAcked, sessionLive, watchBridge } from 
 import { runEvent, sentFor } from "./hook-events";
 import { listId, normalizerOf, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
+import type { RunRow } from "./run-hub";
 import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
 
@@ -120,36 +121,37 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   // DO 回收后同一投递再来 (#1360): 这条回复归档过就不再发; 对不上发送行的只靠内存去重
-  if (sent?.messageId && !svc.claimArchive(gateway, sent.messageId, str(body.messageId) || status)) return;
+  if (sent?.messageId && !(await svc.claimArchive(gateway, sent.messageId, str(body.messageId) || status))) return;
   const text = ok ? await replyText(svc, gateway, sent ?? { messageId: "", agentId: str(body.botId), accountId, projectId, text: "" }, body) : str(body.error) || status;
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
 
 /** hxoad 回调带来的会话 (#1427): 只认 via=hxoad, 非 lost, 条数不超过取会话上限的数组, 按 messages 同一套归一化 (不出网); 否则不带, 照旧出网取。网关自己的回调从不带。 */
-async function carriedOf(svc: CloudAgentService, gateway: string, body: HookBody, sent: { account_id: string | null; project_id: string | null }): Promise<{ list?: CloudMessage[] }> {
+async function carriedOf(svc: CloudAgentService, gateway: string, body: HookBody, sent: Pick<RunRow, "accountId" | "projectId">): Promise<{ list?: CloudMessage[] }> {
   if (body.via !== "hxoad" || body.watch === "lost" || !Array.isArray(body.messages) || body.messages.length > CLOUD_AGENT_MAX_MESSAGE_LIMIT) return {};
   // 同 messages: 按会话取的带 accountId, 按 bot 取的不带
-  const accountId = str(body.accountId) && str(body.projectId) ? str(body.accountId) : sent.account_id && sent.project_id ? sent.account_id : undefined;
+  const accountId = str(body.accountId) && str(body.projectId) ? str(body.accountId) : sent.accountId && sent.projectId ? sent.accountId : undefined;
   return { list: body.messages.map(normalizerOf(gateway, (await svc.direct(gateway)).base, accountId)) };
 }
 
 /** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段开张回合卡 (#687) 后登记盯梢, 后续回复由闹钟取回陆续接上卡; 登记不了就当场定稿。 */
-export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
-  const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
+export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: Pick<RunRow, "messageId" | "agentId" | "accountId" | "projectId" | "text">): Promise<boolean> {
+  const mid = sent.messageId;
+  const row = core.ctx?.store.bridgeByMid(gateway, mid);
   if (!core.ctx || !row) return false;
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   // 已判出错的又回调成功 (#790): 上游其实没停, 重开回合, 下面按首段接上卡
-  const reopened = row.state === "failed" && ok && (await core.ctx.bridgeAlive(gateway, sent.message_id, ""));
+  const reopened = row.state === "failed" && ok && (await core.ctx.bridgeAlive(gateway, mid, ""));
   // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #756): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
   if (row.state !== "forwarded" && !reopened) {
-    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost", ...(await carriedOf(svc, gateway, body, sent)) });
+    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, mid, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost", ...(await carriedOf(svc, gateway, body, sent)) });
     return true;
   }
-  const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
+  const at: SentInput = { messageId: mid, agentId: sent.agentId, accountId: sent.accountId, projectId: sent.projectId, text: sent.text };
   // 网关自己等不及回了 interrupted / error, 会话却还在跑 (#790): 不判出错, 续等它后面的回调
-  const live = ok ? "" : sessionLive((await listOf(svc, gateway, at, body)) ?? [], sent.message_id);
-  if (live && (await core.ctx.bridgeAlive(gateway, sent.message_id, live))) return true;
+  const live = ok ? "" : sessionLive((await listOf(svc, gateway, at, body)) ?? [], mid);
+  if (live && (await core.ctx.bridgeAlive(gateway, mid, live))) return true;
   const first = ok ? await turnFirst(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { parts: [], cur: "", media: [] };
   // 附件由盯梢 (闹钟, 不受回调超时) 存成群文件换掉卡上的占位; 盯不了的定稿时写取不到
   const watch = !!(first.cur && hub.bridges && hub.ctx);
@@ -158,47 +160,47 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   const final = body.final === true;
   try {
     // 网关 run.started 已推过送达 (#1055): 首条回复不再推
-    const acked = !!hub.bridges && preAcked(hub.bridges, gateway, sent.message_id);
-    const hit = await core.ctx.bridged(gateway, sent.message_id, first.parts, ok, ok ? "" : str(body.error) || status, { acked });
+    const acked = !!hub.bridges && preAcked(hub.bridges, gateway, mid);
+    const hit = await core.ctx.bridged(gateway, mid, first.parts, ok, ok ? "" : str(body.error) || status, { acked });
     // 回合失败像额度用完 (#894): 交接包存好, 同组有备用就交给它
     if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
-    if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
-    if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, sent.message_id);
-    else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) }, Date.now(), svc);
-    else await core.ctx.bridgeEnd(gateway, sent.message_id);
+    if (!hit || !ok || !core.ctx.bridgeLive(gateway, mid)) return hit;
+    if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, mid);
+    else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid, agentId: str(body.botId) || sent.agentId, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) }, Date.now(), svc);
+    else await core.ctx.bridgeEnd(gateway, mid);
     return true;
   } catch (e) {
     // 首段或登记出错: 不留没人盯的 watching
-    await core.ctx.bridgeEnd(gateway, sent.message_id).catch(() => undefined);
+    await core.ctx.bridgeEnd(gateway, mid).catch(() => undefined);
     throw e;
   }
 }
 
 async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
-  const sent = sentFor(svc, gateway, str(body.replyTo), core, { accountId: str(body.accountId), projectId: str(body.projectId) });
+  const sent = await sentFor(svc, gateway, str(body.replyTo), core, { accountId: str(body.accountId), projectId: str(body.projectId) });
   if (sent) {
     const hookStatus = status === "error" || status === "interrupted" ? status : "done";
     // 运行中插话: 同一会话更早还在跑的发送被这条取代 (Hark 可能把它们并进同一条回复), 一起落定, 不挂到超时
-    if (sent.account_id && sent.project_id)
-      for (const r of svc.runs(gateway, now))
-        if (r.status === "running" && r.at < sent.at && r.accountId === sent.account_id && r.projectId === sent.project_id) svc.finishRun(gateway, r.messageId, hookStatus, str(body.error) || undefined, undefined, now);
+    if (sent.accountId && sent.projectId)
+      for (const r of await svc.runs(gateway, now))
+        if (r.status === "running" && r.at < sent.at && r.accountId === sent.accountId && r.projectId === sent.projectId) await svc.finishRun(gateway, r.messageId, hookStatus, str(body.error) || undefined, undefined, now);
     // 完成推送 (#685): 重取整轮重画通知群里那张卡片 (第一次落定响一次), 再交给定时跟进接住后面补来的消息
     const hook = { status: hookStatus, ...(str(body.error) ? { error: str(body.error) } : {}), ...(str(body.messageId) ? { messageId: str(body.messageId) } : {}), ...(str(body.preview) ? { preview: str(body.preview).slice(0, PREVIEW_MAX) } : {}) } as const;
     // 桥接回合 (#1350): 群里已有回合卡, 不再画插件通知群那张, 也不排跟进; 只把发送记成落定
-    const bridged = !!core.ctx?.store.bridgeByMid(gateway, sent.message_id);
+    const bridged = !!core.ctx?.store.bridgeByMid(gateway, sent.messageId);
     if (!bridged) await syncRun(svc, core, sent, { hook }, now);
-    else if (sent.status === "running") svc.finishRun(gateway, sent.message_id, hookStatus, hook.status === "done" ? undefined : hook.error || undefined, undefined, now);
+    else if (sent.status === "running") await svc.finishRun(gateway, sent.messageId, hookStatus, hook.status === "done" ? undefined : hook.error || undefined, undefined, now);
     // 页面开着等这条回复的不再轮询 (#1169), 收到就重取一次
-    core.sockets.toUser(svc.uid, core.users.ownerId(), { t: CA_REPLY_FRAME, gateway, messageId: sent.message_id, status: hookStatus } satisfies CaReplyFrame);
+    core.sockets.toUser(svc.uid, core.users.ownerId(), { t: CA_REPLY_FRAME, gateway, messageId: sent.messageId, status: hookStatus } satisfies CaReplyFrame);
     // 外接令牌直连 ask 等这条的也不再轮询 (#1169, 切点 ctx.stream.ask)
-    core.ctx?.stream.ask(svc.uid, gateway, sent.message_id, hookStatus, now);
+    core.ctx?.stream.ask(svc.uid, gateway, sent.messageId, hookStatus, now);
     if (!bridged) await hub.arm(now);
   }
   // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)
   if (sent && (await bridge(svc, hub, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) return;
   // 最近一次回调不再记到接入上 (#1360): 网关自己记着, 设置页打开时读
-  await archive(svc, core, gateway, body, sent ? { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text } : undefined).catch((e: unknown) => console.warn("云 Agent 回复归档失败:", e));
+  await archive(svc, core, gateway, body, sent).catch((e: unknown) => console.warn("云 Agent 回复归档失败:", e));
 }
 
 /**

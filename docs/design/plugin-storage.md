@@ -19,7 +19,7 @@
 | Hub DO 的 KV (`ctx.storage.get/put`) | 服务端插件能 (`PluginContext.storage`, `server/src/plugins/sdk/types.ts`) | 少量单值: GitHub 接入的状态键 (`server/src/github/ns.ts`), 待办提醒的 "上次提醒到哪" (`server/src/plugins/todo-remind.ts` 的 `KEY_LAST`) |
 | R2 桶 `FILES` | SDK 没有 R2 通道; `ctx.env` 里虽有绑定, 没有插件用它 | 只给文件功能 (`server/src/files/data.ts`), 桶不存在时文件接口返回 503 |
 | Workers KV | 没有 | `server/wrangler.toml` 没有 KV 命名空间绑定 |
-| D1 `TEMP_MAIL_DB` | 只有邮件插件 `hengxin666.mail` 用 (`server/src/mail/d1.ts`, #1408) | 清理临时邮箱的超期邮件 (`server/src/mail-cleanup.ts`); 邮件群的索引 `aioa_mail`, 筛选计数 `aioa_mail_facet`, 设置 `aioa_mail_conf`, 规则转发记录 `aioa_mail_fwd`, 是另一份额度, 不占 Hub 的行读写; Hub 只留邮件群的 `ev` 与 R2 原文。没绑时邮件列表与筛选为空 |
+| D1 `TEMP_MAIL_DB` | 邮件插件 `hengxin666.mail` (`server/src/mail/d1.ts`, #1408); 服务端插件在 `pdata` 钩子里声明 `store: "d1"` 的 pdata (现在只有待办, #1438: `server/src/plugins/pdata-d1.ts`, 表 `aioa_pdata` `aioa_pdata_seq` `aioa_pdata_ver`, 按 Hub 实例分; Hub 内存做热副本, 写在入口返回前落 D1, Hub 库不写; 存量在唤醒时一次搬走; 没绑 D1 照旧存 Hub) | 清理临时邮箱的超期邮件 (`server/src/mail-cleanup.ts`); 邮件群的索引 `aioa_mail`, 筛选计数 `aioa_mail_facet`, 设置 `aioa_mail_conf`, 规则转发记录 `aioa_mail_fwd`, 是另一份额度, 不占 Hub 的行读写; Hub 只留邮件群的 `ev` 与 R2 原文。没绑时邮件列表与筛选为空 |
 | D1 `WORKFLOW_DB` (`hx-aioa-workflow`) | 只有工作流用 (`server/src/workflow/d1.ts`, #1440) | 用户工作流 `aioa_flow` `aioa_flow_run`, 评审节点运行记录 `aioa_wf_run`; 与 Hub 旧表同结构同语句, 第一次用到时把 Hub 旧表搬过去再删 (`server/src/workflow/migrate.ts`)。没绑时工作流页与评审节点报存储不可用 |
 | 边缘缓存 (`caches.default`) | 内核代用 | 插件图标与截图代理, 不写 DO (`server/src/plugins/api-asset.ts`) |
 

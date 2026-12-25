@@ -14,6 +14,7 @@ import {
   type ChatMeta,
   type ChatPatch,
   type DmCreated,
+  type FeedTag,
 } from "@hx-aioa/protocol";
 import { canRead } from "./api-chats";
 import { pushRead, syncChat, syncSelf } from "./chat-sync";
@@ -58,7 +59,8 @@ function hash(text: string): string {
 
 /** GET /chats 的 ETag (#129): 群资料版本 + 本人已读与提醒; 子号再加自己的成员行。304 时不读全表。 */
 function chatsTag(c: ReqCtx): string {
-  const rev = c.core.chats.rev();
+  // 标签存 VPS 只在内存 (#1441), 不加群资料版本; ETag 带上标签指纹, 改了标签不再回 304
+  const rev = `${c.core.chats.rev()}.${c.core.chats.feed.tag()}`;
   const uid = uidOf(c);
   if (!uid) return `k-${rev}`;
   const reads = `${c.core.chats.reads.tag(uid)}-${hash(c.core.projects.notifyTag(uid))}`;
@@ -67,8 +69,9 @@ function chatsTag(c: ReqCtx): string {
   return `m-${rev}-${reads}-${hash(rooms.join("\n"))}`;
 }
 
-function listChats(c: ReqCtx): Response {
+async function listChats(c: ReqCtx): Promise<Response> {
   if (!c.who.owner && !c.who.member && !c.who.key.scopes.includes(READ_SCOPE)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  await c.core.chats.feed.load(c.core);
   return etagged(c.req, chatsTag(c), () => ({ chats: visibleChats(c) }));
 }
 
@@ -150,9 +153,13 @@ async function patchChat(c: ReqCtx): Promise<Response> {
   if (role !== "owner") return memberPatch(core, channel, uid, role === "admin" && !dm, rest);
   if (!Object.keys(rest).length) return json({ chat: ownerView(core, core.chats.chat(channel) ?? { channel, updated: Date.now() }) });
   if (rest.view && core.chats.chat(channel)?.view === "mail") return fail(400, "邮件群不能切换展示方式");
-  // 改标签表时 rev 加一, Agent 的专属指令跟着变, 会收到更新通知
-  const rev = "feedTags" in rest ? { feedRev: (core.chats.chat(channel)?.feedRev ?? 0) + 1 } : {};
-  const meta = core.chats.patchChat(channel, { ...rest, ...rev } as ChatPatch);
+  // 改标签表时 rev 加一, Agent 的专属指令跟着变, 会收到更新通知; 标签存 VPS (#1441), 不写群资料
+  const { feedTags, ...other } = rest as ChatPatch & { feedTags?: FeedTag[] | null };
+  if ("feedTags" in rest) {
+    await core.chats.feed.load(core);
+    await core.chats.feed.set(core, channel, feedTags ?? undefined, (core.chats.chat(channel)?.feedRev ?? 0) + 1);
+  }
+  const meta = Object.keys(other).length || !("feedTags" in rest) ? core.chats.patchChat(channel, other) : (core.chats.chat(channel) ?? { channel, updated: Date.now() });
   syncChat(core, channel, { ownerOnly: Object.keys(rest).every((k) => PERSONAL.includes(k)) });
   return json({ chat: ownerView(core, meta) });
 }

@@ -19,7 +19,7 @@ const WS = "w:team", G1 = "1001", ISSUER = "u_in", PEER = "u_two";
 const BASE = "https://cloud.test";
 const TARGET: CtxGrantTarget = { gateway: "gw", agentId: "a1", accountId: "acc", projectId: "p1" };
 const proj: Project = { id: "j:a", workspace: WS, name: "j:a", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
-const SENT = { message_id: "m1", agent_id: "a1", account_id: "acc", project_id: "p1", text: "转发" };
+const SENT = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
 // 改前 (main 3a1b8459) 同一路径量得: 每轮定时 KV 写 2 行 (takeDue 删 1, rearm 写 1), setAlarm 1 次; 盯梢表一回合 12 行
 const BEFORE = { kvPerPoll: 2, alarmPerPoll: 1, watchPerTurn: 12 };
 

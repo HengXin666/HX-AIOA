@@ -3,9 +3,11 @@ import { HUB_NAME } from "../src/constants";
 import { Hub } from "../src/hub";
 import { HxoaWatcher } from "../src/hxoa/watcher";
 import { meterHub, type SqlMeterRow } from "../src/sql-meter";
+import { settleHub } from "../src/hub-settle";
 import type { Env } from "../src/env";
 import type { MailInput } from "@hx-aioa/protocol";
 
+settleHub(Hub);
 meterHub(Hub);
 // 标记表, 账本与 ev / mail 不批量播种: 播了会改变迁移判断, ev 与 mail 单独按条数播
 const SKIP = /^(_cf_|sqlite_|schema_ver$|ev_meta$|mail_conf$|ctx_mark$|p_hengxin666_hxoa_flag$|plugin_flag$|pdata_at_v$|ev$|mail$|mail_facet$)/;

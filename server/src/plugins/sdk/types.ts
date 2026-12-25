@@ -94,6 +94,8 @@ export type PDataHooks = {
   shareWrite?: (core: Core, owner: string, prev: unknown, next: unknown) => string | null;
   /** 行的到点时刻 (如待办提醒): 内核写入时记进 pdata_at, 插件用 core.pdata.due 按时刻取, 不扫整表。 */
   at?: PDataAt;
+  /** 数据存哪 (#1438): "d1" 存插件自己的 D1 (TEMP_MAIL_DB), Hub 内存做热副本, 不写 Hub 库; 不给或没绑 D1 存 Hub SQLite。 */
+  store?: "d1";
 };
 
 /** 插件界面 (#209): 渲染与动作都只碰 uid 这个账号自己的数据; act 不回 view 时宿主重取 render。出错抛 ApiFail, 客户端原样提示。 */

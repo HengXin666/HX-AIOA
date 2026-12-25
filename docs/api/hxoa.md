@@ -72,3 +72,7 @@ hxoa 侧见 HengXin666/hxoa#28 (`PUT /v1/admin/push`, 心跳与令牌事件)。�
 | `GET /api/v1/hxoa/{id}/audit?before=&limit=` | `HxoaAudit`: `push` (`state`: `on` / `pending` / `old` / `error` / `off`, `tried` 最近登记时刻, `error`, `beatAt` 最近收到心跳的服务端时刻, `presence`: `online` / `offline` / `unknown`), `frozen: true`, `direct` (hxoad 直连路径 `/v1/overview/audit`), `events` 冻结前的令牌事件新的在前 (只读兜底, #1355 起不再新增; 新事件存 hxoad 本地, 主人带总览令牌 `audit` 声明直连读, 契约 HX-Home `wiki/hx-aioa/platform/hxoa-audit-direct.md`) (`created` `deleted` `connected` `bye` `offline`, 令牌 id, 身份名, 工作区, 对方 IP), `more`; `limit` 默认 50 最多 100, `before` 是上一页最后一条的 `id`。只有接入主人本人 (别人 404, Agent 的 key 403); 不含密钥与推送地址 |
 
 心跳与在线不落库 (AGENTS.md 第 6 节), 只在内存: 读群的工作区 (`GET /api/v1/chats/{channel}/workspace`) 时, 3 分钟内收到过心跳且有令牌名单就用推送拼状态, 不打 hxoad (`checkedAt` 是收到心跳的时刻); 超过 3 分钟没心跳 `online: false` (`presenceOf`); 断了 10 分钟以上忘掉推送状态回到轮询 (hxoad 关了推送或丢了密钥时不一直显示离线); 服务重启后或从没收到心跳照旧轮询。心跳不带令牌身份名与分支, 名单取最近一次轮询, 令牌事件 `created` / `deleted` 增删, `connected` / `bye` / `offline` 改在线。有待补删的连接令牌时照旧轮询, 趁在线补删。令牌事件不落表 (#1355): `p_hengxin666_hxoa_push_audit` 冻结只读, 删账号时连同登记一起清。
+
+## 插件派生态存 hxoad (#1439)
+
+切点 `cloud-agent.runs.store` 上 hxoa 插件的一层 (`server/src/hxoa/run-store.ts`): 云 Agent 发送登记交给这个账号推送开着且在线的 hxoad (挑法同 `cloud-agent.bridge.watch`), 调 hxoad `PUT/GET/DELETE /v1/admin/pstore/cloud-agent.runs` (HengXin666/hxoa#120), 键 `<账号>/<接入>/<消息 id>`, 值是整行, `ttl_s` 7 天; 连不上或老版本 (404) 换下一台, 都不行交给 core (Hub 表)。`list` 与 Hub 表里还没迁走的行合并 (hxoad 为准), `drop` 两边都删。账号第一次存成功时把 Hub 表近 7 天的行一次搬过去, 全搬成才删 Hub 行。

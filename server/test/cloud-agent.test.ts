@@ -163,7 +163,7 @@ test("接入: 验证令牌, 加密落进 ctx.table 的表; 列表默认不打远
   assert.ok(!JSON.stringify(probed).includes(TOKEN));
   for (let i = 1; i < 20; i++) sql.exec(`INSERT INTO ${TABLE} (id, name, base, token, at) VALUES (?, 'x', ?, 't', 1)`, `fill${i}aaaa`, BASE);
   await assert.rejects(s.add({ name: "多", base: BASE, token: TOKEN }), status(400));
-  assert.equal(s.purge(), 20);
+  assert.equal(await s.purge(), 20);
 });
 
 test("工作区: 去掉平台字段, 带 pinned; 改分组 / Agent 只打两次远端, 保留 collapsed 与 pinned", async () => {
@@ -344,11 +344,11 @@ test("发送登记: notify 开启时 Agent 与项目消息都记进 sent", async
   const { s, id } = await setup();
   await s.setNotify(id, true, AIOA, 1000);
   const one = await s.send(id, "bot1", "在吗");
-  assert.equal(s.sentOf(id, one.messageId!)?.text, "在吗");
+  assert.equal((await s.sentOf(id, one.messageId!))?.text, "在吗");
   const two = await s.sendToProject(id, "a1", "p1", "项目里");
-  assert.equal(s.sentOf(id, two.messageId!)?.account_id, "a1");
-  assert.equal(s.sentOf(id, two.messageId!)?.project_id, "p1");
-  assert.equal(s.sentOf(id, two.messageId!)?.text, "项目里");
+  assert.equal((await s.sentOf(id, two.messageId!))?.accountId, "a1");
+  assert.equal((await s.sentOf(id, two.messageId!))?.projectId, "p1");
+  assert.equal((await s.sentOf(id, two.messageId!))?.text, "项目里");
 });
 
 test("后台提醒: 开启时注册 webhook 并加密保存 secret, 同 url 没 secret 时轮换复用, 关闭时注销", async () => {
@@ -390,7 +390,7 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   await s.setNotify(id, true, AIOA, 1000);
   const hook = cloud.hooks[0]!;
   const sent = await s.send(id, "bot1", "在吗");
-  assert.equal(s.sentOf(id, sent.messageId!)?.text, "在吗");
+  assert.equal((await s.sentOf(id, sent.messageId!))?.text, "在吗");
   cloud.messages.push({ id: "m4", role: "assistant", text: "收到了", createdAt: 4 });
   const posted: { text: string; channel?: string; action: string }[] = [];
   const core = {
@@ -441,7 +441,7 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   assert.equal(posted.length, 2);
   assert.match(posted[1]!.text, /模型超时/);
   // 最近一次回调与投递去重不再记库 (#1360), 设置页打开 (列表带探测) 时读网关自己记的
-  assert.deepEqual([sql.exec<{ t: number | null }>(`SELECT hook_last_at AS t FROM ${TABLE} WHERE id = ?`, id).one().t, sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${DELIVERY}`).one().n], [null, 0]);
+  assert.deepEqual([sql.exec<{ t: number | null }>(`SELECT hook_last_at AS t FROM ${TABLE} WHERE id = ?`, id).one().t, sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = ?", DELIVERY).one().n], [null, 0]);
   Object.assign(cloud.hooks[0]!, { lastDeliveryAt: 1234, lastStatus: "error" });
   assert.deepEqual(((await s.list(true))[0]!.notify as { lastStatus?: string; lastDeliveryAt?: number }), { ...s.notifyState(id), lastStatus: "error", lastDeliveryAt: 1234 });
   // 轮换期: 逗号分隔的多个签名任意一个对就能过
@@ -487,11 +487,11 @@ test("进行中: 每条发送都登记, 回调落定后标完成, 太久没回�
   const { s, id } = await setup();
   const sent = await s.sendToProject(id, "a1", "p1", "跑个任务");
   const now = Date.now();
-  assert.equal(s.runs(id, now)[0]?.status, "running");
-  s.finishRun(id, sent.messageId!, "error", "额度用完", "m10", now);
-  assert.deepEqual([s.runs(id, now)[0]?.status, s.runs(id, now)[0]?.error], ["error", "额度用完"]);
+  assert.equal((await s.runs(id, now))[0]?.status, "running");
+  await s.finishRun(id, sent.messageId!, "error", "额度用完", "m10", now);
+  assert.deepEqual([(await s.runs(id, now))[0]?.status, (await s.runs(id, now))[0]?.error], ["error", "额度用完"]);
   await s.sendToProject(id, "a1", "p1", "再来");
-  assert.equal(s.runs(id, Date.now() + 31 * 60_000)[0]?.status, "timeout");
+  assert.equal((await s.runs(id, Date.now() + 31 * 60_000))[0]?.status, "timeout");
 });
 
 test("项目对话: 带实时状态与毫秒时间, 删除与盯实时动态转到云端", async () => {
