@@ -19,6 +19,9 @@ function merged(roomWhere: string, placeWhere: string): string {
   ) GROUP BY grp, member`;
 }
 const ALL = `SELECT * FROM (${merged("1", "1")}) ORDER BY joined, member`;
+// 按群 / 按人合并 (#1563): 走 room_member 主键与 room_member_by_user, chat_place 主键与 chat_place_by_project, project_member 两个索引; 绑 (键, 键, 主人)
+const BY_GRP = `SELECT * FROM (${merged("grp = ?", "p.channel = ?")}) ORDER BY joined, member`;
+const BY_UID = `SELECT * FROM (${merged("member = ?", "m.member = ?")}) ORDER BY joined, member`;
 const copy = (m: Membership): Membership => ({ ...m, prefs: { ...m.prefs } });
 
 // 多人群的成员与邀请, 与消息同在主库; 主键都以 grp 开头, 按群查走索引
@@ -39,6 +42,10 @@ export class RoomStore {
   // 合并后的成员表放内存 (#1281): 原来一个请求按群, 按人, 按 (群, 人) 跑十几遍合并查询; 表只有几十行, 结构写入 (placeGen) 后才重读
   private cache: { gen: number; owner: string; rows: Membership[] } | null = null;
 
+  // 冷实例 (#1563): 原来头一次问任何一个群或人就整表合并 (线上每次约 89 行, 换实例就重读); 只问某群或某人时按键合并读那几行, 同一结构版本内按键记住;
+  // 整表只在真要全部 (sharedGroups) 时读, 读过就都从整表答。已读等 prefs 写入原地改内存里的同一行 (patchPrefs)
+  private keyed: { gen: number; owner: string; grp: Map<string, Membership[]>; uid: Map<string, Membership[]> } | null = null;
+
   private all(): Membership[] {
     const gen = placeGen(this.sql);
     const owner = this.owner();
@@ -46,8 +53,19 @@ export class RoomStore {
     return this.cache.rows;
   }
 
+  private by(kind: "grp" | "uid", key: string): Membership[] {
+    const gen = placeGen(this.sql);
+    const owner = this.owner();
+    if (this.cache?.gen === gen && this.cache.owner === owner) return this.cache.rows.filter((m) => (kind === "grp" ? m.grp : m.member) === key);
+    if (this.keyed?.gen !== gen || this.keyed.owner !== owner) this.keyed = { gen, owner, grp: new Map(), uid: new Map() };
+    const map = this.keyed[kind];
+    let rows = map.get(key);
+    if (!rows) map.set(key, (rows = this.sql.exec<MemberRow>(kind === "grp" ? BY_GRP : BY_UID, key, key, owner).toArray().map(toMembership)));
+    return rows;
+  }
+
   members(grp: string): Membership[] {
-    return this.all().filter((m) => m.grp === grp).map(copy);
+    return this.by("grp", grp).map(copy);
   }
 
   /** 按 (joined, member) 翻页 (#130): after 为上一页最后一个。 */
@@ -62,21 +80,21 @@ export class RoomStore {
   }
 
   member(grp: string, uid: string): Membership | null {
-    const m = this.all().find((x) => x.grp === grp && x.member === uid);
+    const m = this.by("grp", grp).find((x) => x.member === uid);
     return m ? copy(m) : null;
   }
 
   // 有成员的群才是多人群, 只有自己的群不在表里
   shared(grp: string): boolean {
-    return this.all().some((m) => m.grp === grp);
+    return this.by("grp", grp).length > 0;
   }
 
   count(grp: string): number {
-    return this.all().reduce((n, m) => n + (m.grp === grp ? 1 : 0), 0);
+    return this.by("grp", grp).length;
   }
 
   roomsOf(uid: string): Membership[] {
-    return this.all().filter((m) => m.member === uid).map(copy);
+    return this.by("uid", uid).map(copy);
   }
 
   add(grp: string, uid: string, role: Exclude<RoomRole, "owner">, now = Date.now()): void {
@@ -113,8 +131,9 @@ export class RoomStore {
     if (this.sql.exec("UPDATE room_member SET prefs = ? WHERE grp = ? AND member = ?", text, grp, uid).rowsWritten) this.sql.exec("DELETE FROM chat_pref WHERE grp = ? AND uid = ?", grp, uid);
     else this.sql.exec("INSERT INTO chat_pref (grp, uid, prefs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET prefs = excluded.prefs", grp, uid, text);
     // 已读每次 ack 都走这里: 只改内存里这一行, 不作废整表 (合并结果的 prefs 就是刚写的这份)
-    const hit = this.cache?.gen === placeGen(this.sql) ? this.cache.rows.find((m) => m.grp === grp && m.member === uid) : undefined;
-    if (hit) hit.prefs = { ...next };
+    const gen = placeGen(this.sql);
+    const live = [...(this.cache?.gen === gen ? this.cache.rows : []), ...(this.keyed?.gen === gen ? [...(this.keyed.grp.get(grp) ?? []), ...(this.keyed.uid.get(uid) ?? [])] : [])];
+    for (const hit of live) if (hit.grp === grp && hit.member === uid) hit.prefs = { ...next };
     return next;
   }
 
