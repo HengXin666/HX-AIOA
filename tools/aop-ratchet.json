@@ -321,6 +321,7 @@
     "server/src/ctx/quota-out.ts": "ctx.dispatch.recycle",
     "server/src/ctx/bridge-last.ts": "写死: ctx_bridge 最近回合的内存表 (#1303) 是 CtxStore.bridgeLatestMany 的取数细节, 结果与改前逐把查相同, 没有新的用户可见行为",
     "server/src/ctx/cf-cover.ts": "写死: 计量对账 (#1165) 是 agent.cf.read 的 core: 实现里的取数细节, 切点仍是 agent.cf.read, 没有新的用户可见行为",
+    "server/src/ctx/cf-duration.ts": "写死: DO 时长对账 (#1406) 是 cf-cover 对账的纯计算, 属 agent.cf.read 的 core: 实现, 切点仍是 agent.cf.read, 没有新的用户可见行为",
     "server/src/schema-ver.ts": "写死: 存储层的判列缓存 (#1174), 只省 pragma_table_info 的读行, 结果与直接查库一致, 没有用户可见或插件可改的行为",
     "server/src/sql-meter-hours.ts": "写死: SQL 计量小时桶的累计细节 (#1342), 是 sql-meter 的累计实现, 对外只有既有 agent.cf.read 切点, 没有新的用户可见行为",
     "server/src/sql-meter-day.ts": "写死: SQL 计量当天那份的形状与纯函数 (#1387 从 sql-meter.ts 拆出, 行数门禁), 对外只有既有 agent.cf.read 切点, 没有新的用户可见行为",

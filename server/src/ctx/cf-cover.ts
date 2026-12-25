@@ -8,6 +8,7 @@ import type { Core } from "../core";
 import { WATCHER_NAME } from "../hxoa/watch-core";
 import { mergeSeen, pluginUse } from "../sql-meter";
 import { sumInto } from "../sql-meter-hours";
+import { durationOf } from "./cf-duration";
 
 // 计量对账 (#1165): 账单按 DO 对象拆, 和各实例的 SQL 计量逐个对; 只在跑 ctx cf 时查一次, 缓存 10 分钟, 不轮询
 const DAY_MS = 86_400_000;
@@ -91,7 +92,7 @@ export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
     out.rows.push(...rep.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })));
     for (const [k, n] of Object.entries(rep.entries)) out.entries[tag(name, k)] = n;
     for (const [k, n] of Object.entries(rep.ms ?? {})) out.ms![tag(name, k)] = n;
-    out.hours = mergeHours(out.hours ?? [], (rep.hours ?? []).map((h) => ({ ...h, entries: Object.fromEntries(Object.entries(h.entries).map(([k, n]) => [tag(name, k), n])), rows: h.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })) })));
+    out.hours = mergeHours(out.hours ?? [], (rep.hours ?? []).map((h) => ({ ...h, entries: Object.fromEntries(Object.entries(h.entries).map(([k, n]) => [tag(name, k), n])), rows: h.rows.map((r) => ({ ...r, entry: tag(name, r.entry) })), ...(h.act ? { act: Object.fromEntries(Object.entries(h.act).map(([k, x]) => [tag(name, k), x])) } : {}) })));
     out.wakes += rep.wakes;
     out.rowsRead += rep.rowsRead;
     out.rowsWritten += rep.rowsWritten;
@@ -118,6 +119,16 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     o.rowsRead += h.rowsRead;
     o.rowsWritten += h.rowsWritten;
     for (const [k, n] of Object.entries(h.entries)) o.entries[k] = (o.entries[k] ?? 0) + n;
+    // 时长 (#1406): 各实例各自是一个 DO, 账单分开计, 活跃毫秒直接相加; 入口已带 [实例] 前缀
+    if (h.actMs !== undefined) o.actMs = (o.actMs ?? 0) + h.actMs;
+    if (h.cold) o.cold = (o.cold ?? 0) + h.cold;
+    if (h.alarmW) o.alarmW = (o.alarmW ?? 0) + h.alarmW;
+    for (const [k, x] of Object.entries(h.act ?? {})) {
+      const a = ((o.act ??= {})[k] ??= { ms: 0, c: 0, e: 0 });
+      a.ms += x.ms;
+      a.c += x.c;
+      a.e = Math.max(a.e, x.e);
+    }
     const rows = new Map(o.rows.map((r) => [`${r.entry}\u0001${r.stmt}\u0001${r.plugin ?? ""}`, r]));
     for (const r of h.rows) {
       const k = `${r.entry}\u0001${r.stmt}\u0001${r.plugin ?? ""}`;
@@ -292,6 +303,7 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   const late = meterIn(settledAt, Number.POSITIVE_INFINITY);
   const unsettled = { meterRead: late.r, meterWritten: late.w, billRead: ledger.unsettled.r, billWritten: ledger.unsettled.w };
   const pending = comparableFrom >= settledAt;
+  const duration = durationOf({ billed: billed.map((x) => ({ o: x.o, metered: x.status === "metered" })), hours, hourly, startHour, settledAt, at, dayEnd });
   const reason = !prev && settledAt <= startHour
     ? `还没有已结算的整点 (计量 ${utcMin(mainSince)} UTC 起, 账单截至 ${utcMin(billAt)} UTC)`
     : `已结算的整点都是修前小时 (${utcMin(startHour)}–${utcMin(incTo)} UTC, 计量有回退丢数, 不可比), 还没有修后可比的已结算整点 (修后从 ${utcMin(comparableFrom)} UTC 起, 账单结算到 ${utcMin(settledAt)} UTC)`;
@@ -305,6 +317,7 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
     unsettled,
     hourly,
     ...(perWake ? { perWake } : {}),
+    duration,
     ...(pending ? {} : { explain: explainOf(done, meterHours, { r: billedRead, w: billedWritten }, num, unmetered) }),
   };
 }

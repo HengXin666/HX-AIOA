@@ -1,0 +1,102 @@
+import type { CfCoverHour, CfDurEntry, CfDurHour, CfDuration, CfSqlHour } from "@hx-aioa/protocol";
+import type { BilledObject } from "./cf-cover";
+
+// DO 时长对账 (#1406): 账单 15 分钟桶的 duration (GB-s) 按小时合计, 对计量小时桶里入口活跃并集 × 0.125 GB。
+// 差额是入口跑完到休眠的空转 (和冷唤醒前的构造之外的时间), 按冷唤醒摊成每次空转秒数。纯计算, 不加 CF 请求。
+export const DO_GB = 0.125;
+const HOUR_MS = 3_600_000;
+const TOP_HOUR = 3;
+const TOP_DAY = 5;
+const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
+const isAlarm = (k: string) => /^(\[[^\]]*\] )?alarm\b/.test(k);
+const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
+
+export type DurIn = {
+  billed: { o: BilledObject; metered: boolean }[];
+  // 全部计量小时桶 (含前一天带过来的, 用来认上线那小时)
+  hours: CfSqlHour[];
+  hourly: CfCoverHour[];
+  startHour: number;
+  settledAt: number;
+  at: number;
+  dayEnd: number;
+};
+
+function topOf(act: Map<string, { ms: number; c: number }>, n: number): CfDurEntry[] {
+  return [...act]
+    .map(([entry, x]) => ({ entry, sec: round(x.ms / 1000), cold: x.c, gbs: round((x.ms / 1000) * DO_GB, 2) }))
+    .sort((a, b) => b.sec - a.sec || b.cold - a.cold)
+    .slice(0, n);
+}
+
+/**
+ * 每小时: 账单 GB-s, 计量 GB-s, 空转秒, 冷唤醒, setAlarm 写行与闹钟触发次数, 行写残差, 前 3 个时长入口。
+ * 合计只拿已结算且整小时都有时长计量的小时 (上线那小时不全, 不算); 前 5 个时长入口拿窗口里全部小时。
+ */
+export function durationOf({ billed, hours, hourly, startHour, settledAt, at, dayEnd }: DurIn): CfDuration {
+  const bill = new Map<number, number>();
+  let unmeteredGbs = 0;
+  for (const { o, metered } of billed) {
+    for (const b of o.buckets ?? []) {
+      if (b.at < startHour || b.at > at || b.at >= dayEnd) continue;
+      if (!metered) unmeteredGbs += b.d;
+      else bill.set(hourOf(b.at), (bill.get(hourOf(b.at)) ?? 0) + b.d);
+    }
+  }
+  const firstAct = Math.min(...hours.filter((h) => h.actMs !== undefined).map((h) => h.at));
+  const meter = new Map(hours.filter((h) => h.at >= startHour && h.at < dayEnd).map((h) => [h.at, h]));
+  const cover = new Map(hourly.map((h) => [h.at, h]));
+  const day = new Map<string, { ms: number; c: number }>();
+  const out: CfDurHour[] = [];
+  for (const t of [...new Set([...bill.keys(), ...meter.keys()])].sort((a, b) => a - b)) {
+    const m = meter.get(t);
+    const act = new Map(Object.entries(m?.act ?? {}).map(([k, x]) => [k, { ms: x.ms, c: x.c }]));
+    for (const [k, x] of act) {
+      const d = day.get(k) ?? { ms: 0, c: 0 };
+      d.ms += x.ms;
+      d.c += x.c;
+      day.set(k, d);
+    }
+    const billedGbs = bill.get(t) ?? 0;
+    const activeSec = (m?.actMs ?? 0) / 1000;
+    const idleSec = billedGbs / DO_GB - activeSec;
+    const cold = m?.cold ?? 0;
+    const c = cover.get(t);
+    out.push({
+      at: t,
+      settled: t + HOUR_MS <= settledAt && t > firstAct,
+      billedGbs: round(billedGbs, 2),
+      meteredGbs: round(activeSec * DO_GB, 2),
+      activeSec: round(activeSec),
+      idleSec: round(idleSec),
+      cold,
+      wakes: m?.wakes ?? 0,
+      ...(cold ? { idlePerCold: round(idleSec / cold) } : {}),
+      alarmW: m?.alarmW ?? 0,
+      alarmFires: Object.entries(m?.entries ?? {}).filter(([k]) => isAlarm(k)).reduce((n, [, v]) => n + v, 0),
+      blindW: c && c.settled && c.comparable ? c.billedWritten - c.meteredWritten : 0,
+      top: topOf(act, TOP_HOUR),
+    });
+  }
+  const done = out.filter((h) => h.settled);
+  const sum = (f: (h: CfDurHour) => number) => done.reduce((n, h) => n + f(h), 0);
+  const billedGbs = sum((h) => h.billedGbs);
+  const meteredGbs = sum((h) => h.meteredGbs);
+  const idleSec = sum((h) => h.idleSec);
+  const cold = sum((h) => h.cold);
+  return {
+    gb: DO_GB,
+    from: done[0]?.at ?? settledAt,
+    to: settledAt,
+    billedGbs: round(billedGbs, 2),
+    meteredGbs: round(meteredGbs, 2),
+    ratio: billedGbs ? meteredGbs / billedGbs : 0,
+    idleSec: round(idleSec),
+    cold,
+    ...(cold ? { idlePerCold: round(idleSec / cold) } : {}),
+    unmeteredGbs: round(unmeteredGbs, 2),
+    hours: out,
+    top: topOf(day, TOP_DAY),
+    alarm: { w: sum((h) => h.alarmW), fires: sum((h) => h.alarmFires), blindW: sum((h) => h.blindW) },
+  };
+}
