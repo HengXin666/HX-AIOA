@@ -6,10 +6,11 @@ import { roleIn } from "../room-access";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { guardedReader } from "./read";
-import { RECEIPT_STATES, receiptKey, receiptTo } from "./receipt";
+import { RECEIPT_STATES, receiptKey, receiptTo, subscribed } from "./receipt";
 import type { CtxReq } from "./route";
 
 // 回执监听观测 (#1209): 读时算, 一条 SQL 只走已有的部分索引 ctx_bridge_settled (同 #1159 调度统计), 每个落定回合按去重键查回执 (每种状态一次), 在线订阅读 WS 附件; 不建表不加写入
+// 收件人此刻挂着派活状态订阅的回合不发回执 (#1522), 不算应回执也不算漏发
 // 分母 (#1228): 窗口内落定的回合按回合归并 (网关把几条 @ 并成一回合时它们 turn 相同, 回执只引用回调那条), 再按 receiptTo 判该不该回执; 落定早于窗口起点的不算 (起点由调用方取 3 天前与回执上线时刻较晚的)
 const ROWS_SQL = "SELECT gid, seq, room, at, done, mid, turn FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ?";
 type Row = { gid: string; seq: number; room: string; at: number; done: number; mid: string; turn: string };
@@ -48,7 +49,8 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     const done = Math.max(...t.map((y) => y.done));
     const ev = t.flatMap((y) => RECEIPT_STATES.map((st) => core.store.byDedupe(receiptKey(y.gid, y.seq, st)))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
-    if (!to && !receiptTo(core, g, core.store.bySeq(r.seq), done)) continue;
+    const from = to ? null : receiptTo(core, g, core.store.bySeq(r.seq), done);
+    if (!to && (!from || (await subscribed(core, from, g.id, r.room)))) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;
     if (!to) {

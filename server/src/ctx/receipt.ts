@@ -79,6 +79,13 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
   return true;
 }
 
+/** 收件的 Agent 此刻挂着收这个 Agent 派活状态的订阅 (ctx sub / watch --kind op_state, #1522): 落定帧已推到, 断线重连也按快照对账, 不再落一条回执消息。 */
+export async function subscribed(core: Core, from: TurnReceiptFrom | null, agent: string, room: string): Promise<boolean> {
+  if (!from?.id.startsWith(CTX_MENTION_PREFIX)) return false;
+  const gid = from.id.slice(CTX_MENTION_PREFIX.length);
+  return (await core.ctx.stream.listening()).some((s) => s.grant.id === gid && (!s.agents || s.agents.includes(agent)) && s.rd.sees(room));
+}
+
 type Decline = { kind: DispatchFailKind; why: string; said: string };
 /** 明确拒接 (#1266) 或不走工作区授权 (#1294) 的完成回合改记成失败: 转发记录写 failed + 原因, 人员池与选人闸门据此不再选它。 */
 function refused(core: Core, b: Bridge, now: number): Decline | null {
@@ -116,7 +123,7 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const reason = failWhy;
     const reply = state === "done" ? turnOutput(core, b.gid, b.seq, TURN_KEY, receiptProse) || turnOutput(core, b.gid, b.seq, TURN_KEY) : "";
     const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board };
-    const out = await aop.run(core, POINT, x, async (y) => coreReceipt(y));
+    const out = await aop.run(core, POINT, x, async (y) => ((await subscribed(core, y.from, y.grant.id, y.channel)) ? { text: "" } : coreReceipt(y)));
     if (out.to && out.text) await postReceipt(core, g, ref, room, state, out.to, out.text);
   } catch (e) {
     console.warn("回合回执没发出去:", e);

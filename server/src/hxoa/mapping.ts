@@ -17,6 +17,8 @@ const LINK_COLS = "grant, conn, tok, ws, base, sealed, u AS owner";
 export class MappingStore {
   // 每把外接令牌的 hxoa 关联 (#1489): 群里的 Agent 列表每把令牌都问, 按令牌留结果 (空也留), 返回副本; link / unlink / dropLink / purge 作废
   private readonly byGrant = new Map<string, LinkRow[]>();
+  // 每条接入上连接令牌到授权的关联 (#1518): hxoa 每次推心跳逐令牌都问, 按接入一次读齐 (每令牌取 grant 最小的一条, 与单查同序), 有写就整份作废
+  private readonly byConn = new Map<string, Map<string, AgentLink>>();
 
   constructor(private readonly sql: SqlStorage) {
     adoptLegacy(sql, "mapping");
@@ -105,6 +107,7 @@ export class MappingStore {
   /** 记一把连接令牌 (颁发时每个绑定一把, 连同用外接令牌明文封好的密钥)。 */
   link(l: AgentLink & Partial<HxoaLogin>, owner: string): void {
     this.byGrant.delete(l.grant);
+    this.byConn.delete(l.conn);
     this.sql.exec(
       `INSERT INTO ${HT.links} (grant, conn, tok, ws, base, sealed, u) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grant, conn, tok) DO UPDATE SET ws = excluded.ws, base = excluded.base, sealed = excluded.sealed, u = excluded.u`,
       l.grant, l.conn, l.tok, l.ws ?? "", l.base ?? "", l.sealed ?? "", owner,
@@ -113,7 +116,13 @@ export class MappingStore {
 
   /** 这条 hxoa 接入上某个连接令牌对应的授权; 不是经映射接入的返回 null。 */
   linkOf(conn: string, tok: string): AgentLink | null {
-    const r = this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ? AND tok = ?`, conn, tok).toArray()[0];
+    let m = this.byConn.get(conn);
+    if (!m) {
+      m = new Map();
+      for (const r of this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ? ORDER BY tok, grant`, conn).toArray()) if (!m.has(r.tok)) m.set(r.tok, { ...r });
+      this.byConn.set(conn, m);
+    }
+    const r = m.get(tok);
     return r ? { ...r } : null;
   }
 
@@ -138,12 +147,14 @@ export class MappingStore {
 
   unlink(grant: string): void {
     this.byGrant.delete(grant);
+    this.byConn.clear();
     this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ?`, grant);
   }
 
   /** 只删一把关联 (#749 撤权限时收回的那台)。 */
   dropLink(grant: string, conn: string, tok: string): void {
     this.byGrant.delete(grant);
+    this.byConn.delete(conn);
     this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ? AND conn = ? AND tok = ?`, grant, conn, tok);
   }
 
@@ -211,6 +222,7 @@ export class MappingStore {
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
     this.byGrant.clear();
+    this.byConn.clear();
     let n = 0;
     for (const t of [`${HT.mapping}`, `${HT.links}`, `${HT.unrevoked}`, `${HT.session}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     return n;

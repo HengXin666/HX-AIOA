@@ -27,6 +27,7 @@ function rowOf(r: Row): CardRow | null {
 }
 
 // 新的在前, 与库里 ORDER BY created DESC, id DESC 一致
+const tokKey = (conn: string, tok: string) => `${conn}\u0001${tok}`;
 const newest = (a: CardRow, b: CardRow): number => b.created - a.created || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
 /** 进度卡的存储, 和映射同一个库; 每张卡一行, 只有开卡, 状态变, PR 事件, 收卡才就地改 (#1424), 别的新内容只在内存。 */
@@ -35,6 +36,8 @@ export class CardStore {
   private readonly mem = new Map<string, CardRow>();
   // 每把外接令牌开着的卡 (#1489): 群里的 Agent 列表每把令牌都问, 按令牌读一次库留下 (没有也留), put 就地增改, 收卡移除, purge 清空
   private readonly openByGrant = new Map<string, CardRow[]>();
+  // 每个连接令牌开着的卡 (#1518): hxoa 每次推心跳逐令牌都问, 按 (conn, tok) 读一次库留下 (没有也留), put 就地增改, purge 清空
+  private readonly openByTok = new Map<string, CardRow[]>();
 
   constructor(private readonly sql: SqlStorage) {
     adoptLegacy(sql, "card");
@@ -51,11 +54,12 @@ export class CardStore {
 
   put(c: CardRow): void {
     this.mem.delete(c.id);
-    const open = this.openByGrant.get(c.grant);
-    if (open) {
+    for (const [m, k] of [[this.openByGrant, c.grant], [this.openByTok, tokKey(c.conn, c.tok)]] as const) {
+      const open = m.get(k);
+      if (!open) continue;
       const rest = open.filter((x) => x.id !== c.id);
       if (!c.done) rest.push(c);
-      this.openByGrant.set(c.grant, rest.sort(newest));
+      m.set(k, rest.sort(newest));
     }
     this.sql.exec(
       `INSERT INTO ${HT.card} (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET wrote = excluded.wrote, dirty = excluded.dirty, done = excluded.done, body = excluded.body`,
@@ -73,7 +77,13 @@ export class CardStore {
 
   /** 这个连接令牌还开着的卡, 新的在前 (只有最新一张跟进度)。 */
   openOf(conn: string, tok: string): CardRow[] {
-    return this.rows("conn = ? AND tok = ? AND done = 0", conn, tok);
+    const k = tokKey(conn, tok);
+    let open = this.openByTok.get(k);
+    if (!open) {
+      open = this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.card} WHERE conn = ? AND tok = ? AND done = 0 ORDER BY created DESC, id DESC`, conn, tok).toArray().map(rowOf).filter((c): c is CardRow => !!c);
+      this.openByTok.set(k, open);
+    }
+    return open.map((c) => this.mem.get(c.id) ?? c);
   }
 
   /** 这把外接令牌在这个群还开着的卡, 新的在前 (#779 右栏与胶囊只用第一张)。 */
@@ -99,6 +109,7 @@ export class CardStore {
   purge(uid: string): number {
     for (const [id, c] of this.mem) if (c.u === uid) this.mem.delete(id);
     this.openByGrant.clear();
+    this.openByTok.clear();
     return this.sql.exec(`DELETE FROM ${HT.card} WHERE u = ?`, uid).rowsWritten;
   }
 }
