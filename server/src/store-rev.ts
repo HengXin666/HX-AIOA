@@ -73,6 +73,40 @@ export function tailAt(t: readonly Envelope[], seq: number): Envelope | null {
   return null;
 }
 
+// 内存里最多记多少条原地落定; 超了丢最早的, 起点跟着往后挪 (更早的游标回库里读)
+const REV_LOG_MAX = 5000;
+type RevMark = { seq: number; rev: number; grp: string | null; topic: boolean };
+
+/**
+ * 原地落定记在内存 (#1552): 按游标增量读群 (inChannelSince) 原来每次走 ev_rev 读 "rev 在游标之后且 seq 不在之后" 的全部群的行再按群筛,
+ * 一次读几十行别的群的回合卡。这里记实例起点 (第一次用时库里最大的 rev, 1 行读) 之后每次原地落定的 (seq, rev, 群, 是否议题行), rev 递增;
+ * 游标不早于起点时先按群与议题在内存筛, 再按 seq 取行 (多半在尾巴里, 不读库), 删掉的行取不到就跳过 (库里也查不到)。游标早于起点照旧读库。
+ */
+export class RevLog {
+  private from: number | null = null;
+  private list: RevMark[] = [];
+
+  add(ev: Envelope, grp: string | null): void {
+    if (this.from === null || ev.rev === undefined) return; // 还没起点: 起点读库时已含这一条
+    this.list.push({ seq: ev.seq, rev: ev.rev, grp, topic: ev.topic != null });
+    if (this.list.length > REV_LOG_MAX) this.from = this.list.shift()!.rev;
+  }
+
+  /** 同 revRows (群 grp, groupOnly 只要群流): 游标早于起点返回 null, 调用方读库。 */
+  rows(sql: SqlStorage, since: number, limit: number, grp: string, groupOnly: boolean, bySeq: (seq: number) => Envelope | null): RevPage | null {
+    this.from ??= maxRev(sql);
+    if (since < this.from) return null;
+    const rows: Envelope[] = [];
+    for (const m of this.list) {
+      if (rows.length >= limit) break;
+      if (m.rev <= since || m.seq > since || m.grp !== grp || (groupOnly && m.topic)) continue;
+      const ev = bySeq(m.seq);
+      if (ev) rows.push(ev);
+    }
+    return { rows, full: rows.length >= limit };
+  }
+}
+
 /**
  * 群里 before 之前最新的 limit 条 (升序), 尾巴里够数才答 (#1553): 尾巴是 ev 按 seq 的连续后缀 (入库, 覆盖, 原地改与删都跟着改, 清群与清理整个丢掉),
  * 尾巴里这个群在 before 之前已有 limit 条, 它们就是库里按 seq 倒序取的那 limit 条; 不够返回 null, 调用方照旧读库。给拷贝, 调用方改不到尾巴。

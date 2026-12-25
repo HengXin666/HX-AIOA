@@ -194,9 +194,9 @@ test("EXPLAIN: 混合读两路都 SEARCH 部分索引并按 seq 归并, 没有 S
   s.recentIn(["g0", "g1"], 50);
   assert.ok(out.length >= 9);
   for (const p of out) {
-    // 游标增量另查原地落定过的行 (#1463), 走 ev_rev
-    if (/USING INDEX ev_rev/.test(p)) {
-      assert.match(p, /SEARCH ev USING INDEX ev_rev \(rev>\?\)/, p);
+    // 游标增量另查原地落定过的行 (#1463), 走 ev_rev; 内存落定记录的起点取 MAX(rev) 走覆盖索引 (#1552)
+    if (/USING (COVERING )?INDEX ev_rev/.test(p)) {
+      assert.match(p, /SEARCH ev USING (COVERING )?INDEX ev_rev \(rev>\?\)/, p);
       continue;
     }
     assert.match(p, /MERGE \(UNION ALL\)/, p);

@@ -47,7 +47,7 @@ test("多群补拉逐群走索引, 结果与旧 IN 查询一致", () => {
   assert.ok(out.length >= 6);
   for (const p of out) {
     // 原地落定过的行 (#1463) 走 ev_rev
-    assert.match(p, /USING INDEX ev_stream \(grp=\? AND seq[<>]\?\).*USING INDEX ev_grp_topic \(grp=\? AND seq[<>]\?\)|USING INDEX ev_rev \(rev>\?\)/, p);
+    assert.match(p, /USING INDEX ev_stream \(grp=\? AND seq[<>]\?\).*USING INDEX ev_grp_topic \(grp=\? AND seq[<>]\?\)|USING (COVERING )?INDEX ev_rev \(rev>\?\)/, p); // 起点 MAX(rev) 走覆盖索引 (#1552)
     assert.doesNotMatch(p, /TEMP B-TREE|rowid/, p);
   }
 });
