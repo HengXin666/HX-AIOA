@@ -22,6 +22,7 @@ import { OverviewKeys, OVERVIEW_TOKEN_ROUTES } from "./overview-token";
 import { PROVISION_ASPECTS } from "./provision";
 import { REPO_ASPECTS, backfillRepos } from "./repo";
 import { PushLive } from "./push-live";
+import { stable } from "../schema-ver";
 import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
 import { ARCHIVE_ASPECTS, SESSION_ASPECTS, Serial } from "./session";
@@ -31,6 +32,9 @@ import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, type WatchConn, watchedConns } 
 import { WATCHER_NAME, type WatchItem, type WatchOp } from "./watch-core";
 
 /** 每个账号一份 HxoaService (#200), 第一次用到才建; 建表与迁移只跑一次。 */
+// 上次同步给 HxoaWatcher 的清单指纹记在 hxoa_flag (只留最新一个)
+const WATCH_SYNCED = "watch_synced:";
+
 export class HxoaHub {
   private readonly accts = new Map<string, HxoaService>();
   readonly watch: HxoaWatch;
@@ -99,8 +103,12 @@ export class HxoaHub {
     if (!this.ctx) return;
     const ns = this.env.HXOA_WATCH;
     if (ns) {
+      // 清单指纹没变 (#1401): HxoaWatcher 存着同一份, 唤醒不再整份同步; 指纹只读缓存的接入行, 接入表被改就重算
+      const sig = this.watchSig();
+      if (ifMissing && this.mappings.flagged(sig)) return;
       await ns.get(ns.idFromName(WATCHER_NAME)).sync(this.watchList());
       await this.ctx.timers.clear(WATCH_TIMER);
+      if (!this.mappings.flagged(sig)) (this.mappings.unflag(WATCH_SYNCED, sig), this.mappings.flag(sig));
       return;
     }
     if (!watchedConns(this.sql).length) return;
@@ -113,6 +121,15 @@ export class HxoaHub {
     const rows = this.sql.exec<WatchConn & { base: string; token: string; down_at: number; down_sent: number }>("SELECT u, id, name, base, token, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1", HXOA_KIND_ADMIN).toArray();
     const on = (uid: string) => this.ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true;
     return rows.filter((r) => on(r.u)).map((r) => ({ u: r.u, id: r.id, name: r.name, base: r.base, token: r.token, ...(r.down_at ? { down: { since: r.down_at, sent: r.down_sent !== 0 } } : {}) }));
+  }
+
+  /** 交给 HxoaWatcher 的清单的指纹 (不含令牌): 接入, 断线状态, 账号开没开 hxoa 插件。 */
+  private watchSig(): string {
+    const rows = stable<{ u: string; id: string; name: string; base: string; down_at: number; down_sent: number }>(this.sql, "hxoa_conn", "SELECT u, id, name, base, down_at, down_sent FROM hxoa_conn WHERE kind = ? AND watch = 1 ORDER BY id", HXOA_KIND_ADMIN);
+    const on = (uid: string) => this.ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true;
+    let h = 0x811c9dc5;
+    for (const ch of JSON.stringify(rows.filter((r) => on(r.u)))) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+    return `${WATCH_SYNCED}${(h >>> 0).toString(36)}`;
   }
 
   /** HxoaWatcher 一轮攒下的事 (#1080): 断线状态落接入表 (界面要看), 提醒照旧发给账号本人。 */

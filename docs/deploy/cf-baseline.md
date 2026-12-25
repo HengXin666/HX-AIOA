@@ -456,3 +456,21 @@ DO 回收: 去重内存丢了, 同一投递再来靠状态幂等 (只响一次, 
 | 快照缺失时 (清群, 清墓碑, 版本变, 边缘缓存被清) | 同改前 | 0 | 偶发 | 估 |
 
 每天 (估, 按 12-25 早高峰 28 分钟样本外推): 改前约 (2,400 + 1,000) × 51 ≈ 17 万行读; 改后约 9 次 × 约 3 行 × 51 ≈ 1,400 行读加偶发整段读; 省约 16 万行读/天。新增 DO 行写 0。部署后核对: `hxaioa ctx cf` 小时桶里 `rpc mailIn` 与 `ws overview` 入口的 `SELECT seq, body FROM ev ORDER BY seq DESC LIMIT ?` 次数接近 0, 多出 `SELECT MAX(seq)` 与 `WHERE seq > ? ORDER BY seq DESC LIMIT ?` 的个位行读。启动迁移若改 ev 旧行, 同提交把 `TAIL_V` 加一。
+
+## 33 Hub 唤醒 init 读行 (#1401)
+
+量具: `pnpm exec tsx tools/init-reads.mts [每表行数] [ev 条数] [邮件条数]` 在本地 workerd (miniflare) 的 DO SQLite 上逐语句量 `init` 入口, rowsRead 与 CF 计费同口径; 每次唤醒 = 同一份库重新构造 Hub。回归单测 `server/test/init-reads.test.ts` 用同一量具。
+
+| 场景 (实测, 本地 workerd) | 改前 读 / 写 | 改后 读 / 写 |
+|---|---|---|
+| 新实例首唤醒 (空库, 含子号 Hub) | 6,042 / 400 | 6,043 / 423 |
+| 已迁移库, 无业务数据 | 23 / 0 | 5 / 0 |
+| 已迁移库, 每表 40 行, ev 11,000 条 | 180 / 0 | 84 / 0 |
+| 旧库升级 (缺 ev_kind_rare 与 facet 版本, ev 11,000 条) | 24,753 / 265 | 24,754 / 279 |
+| 升级后下一次 | 180 / 0 | 86 / 2, 再下一次 84 / 0 |
+
+改后已迁移库每次唤醒只剩: `schema_ver` 1 行 (判列缓存与稳定结果缓存同一行), 账号表 U 行 (`ownerId` 要), 云 Agent 网关联表 G + 近 31 分钟发送 (boot 续跟), KV `prompt_overrides` 与 `todo_remind_planned` 各 1; 上限 3 + U + G。
+去掉的每唤醒读: 启动迁移账本 `ev_meta` (标记数, 现 7), hxoa 三个回填标记 3, `ctx_mark` 整表, `mail_conf` 2, `plugin_flag` 1, `pdata_at_v` 1, `probe_auto` 整表 P, hxoa 盯梢清单 `hxoa_conn` 整表 C 与定时表 1; 以及每唤醒一次 `HxoaWatcher.sync` 的 DO 请求 (清单指纹没变不再同步)。
+一次性的照旧只做一次: 新实例建表补列约 6,000 行 (ALTER ADD COLUMN 每条读整份 schema); 缺索引时 `CREATE INDEX ev_kind_rare` 读 ev 全表; facet 回填是同一次 `setupFacets` 里三条 GROUP BY; 计量 n 记执行次数含 0 行的空转。缓存在表被本 DO 增删改, 换部署 (`CF_VERSION_METADATA`), 事务回滚时作废, 稳态写 0。
+
+全天估算 (估, 不是实测): 设 W = 每天 Hub 唤醒次数 (12-22 实测 100, 12-23 实测 106, 主 Hub 与子号 Hub 合计), 每唤醒省 S = 16 + `ctx_mark` 行数 + P + C (线上这几张表个位数, S 取 20 到 30), 每天约省 W × S = 2,000 到 3,200 行读与 W 次 HxoaWatcher DO 请求; 改后 init 每天约 W × (3 + U + G)。线上 U, G, P, C 的真实行数以部署后计量 `init` 各语句为准。

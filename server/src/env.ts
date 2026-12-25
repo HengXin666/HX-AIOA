@@ -6,6 +6,8 @@ export interface Env {
   // 可选, hxoa 提醒的轮询外包 (#1080); 没绑时照旧由 Hub 的闹钟轮询
   HXOA_WATCH?: DurableObjectNamespace<HxoaWatcher>;
   AUTH_TOKEN: string;
+  // 可选, 部署版本 (#1401): schema_ver 的稳定结果换部署就重查一次; 没绑 (本地, 测试) 时不分部署
+  CF_VERSION_METADATA?: { id: string };
   TOKEN_SECRET?: string;
   SETUP_CODE?: string;
   MIPUSH_APP_SECRET?: string;

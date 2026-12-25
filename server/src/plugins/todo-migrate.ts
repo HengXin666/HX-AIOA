@@ -2,6 +2,7 @@ import { TODO_COLL, TODO_LEGACY_ID, TODO_PLUGIN, TODO_V2, todoRowId, type TodoBo
 import { PLUGIN_FLAG_DDL } from "./allow-store";
 import type { AllowRow } from "./allow-store";
 import type { PDataStore } from "./pdata";
+import { stable } from "../schema-ver";
 
 export type Tx = <T>(fn: () => T) => T;
 type Body = { body: string };
@@ -67,7 +68,7 @@ function moveData(sql: SqlStorage, pdata: PDataStore, owner: string): number {
  */
 export function migrateTodo(sql: SqlStorage, pdata: PDataStore, owner: () => string, tx: Tx): number {
   sql.exec(PLUGIN_FLAG_DDL);
-  if (sql.exec("SELECT v FROM plugin_flag WHERE k = ?", FLAG).toArray().length) return 0;
+  if (stable(sql, "plugin_flag", "SELECT v FROM plugin_flag WHERE k = ?", FLAG).length) return 0;
   return tx(() => {
     // 这些表由各自的 store 建, 装配顺序不同或全新部署时可能还没有
     const has = new Set(sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map((r) => r.name));

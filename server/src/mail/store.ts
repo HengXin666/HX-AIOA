@@ -1,5 +1,5 @@
 import { categoryOf, isRelayAddress, MAIL_ACCOUNT_UNKNOWN, MAIL_CHANNEL, type MailFacet, type MailFacets } from "@hx-aioa/protocol";
-import { ensureColumns } from "../schema";
+import { ensureColumns, stable } from "../schema";
 
 type IdRow = { ev: string };
 type FacetRow = { col: FacetCol; k: string; n: number; m: number; f: string };
@@ -72,7 +72,7 @@ export class MailStore {
     sql.exec("CREATE TABLE IF NOT EXISTS mail_conf (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     // 旧版把信头 To 的中转地址 (repo@noreply.github.com) 当账号, 真实地址已无从还原, 归为未知;
     // 新信入库前已过滤中转地址, 只需修一次, 记个标记, 不再每次唤醒扫全表 (#169)
-    if (!sql.exec("SELECT 1 FROM mail_conf WHERE k = ?", KEY_RELAY_FIXED).toArray().length) {
+    if (!stable(sql, "mail_conf", "SELECT 1 FROM mail_conf WHERE k = ?", KEY_RELAY_FIXED).length) {
       for (const r of sql.exec<{ account: string }>("SELECT DISTINCT account FROM mail").toArray()) {
         if (isRelayAddress(r.account)) sql.exec("UPDATE mail SET account = ? WHERE account = ?", MAIL_ACCOUNT_UNKNOWN, r.account);
       }
@@ -108,7 +108,7 @@ export class MailStore {
   /** 读设置, 没有时给默认值。 */
   getConf<T>(k: string, fallback: T): T {
     if (!this.conf.has(k)) {
-      const row = this.sql.exec<{ v: string }>("SELECT v FROM mail_conf WHERE k = ?", k).toArray()[0];
+      const row = stable<{ v: string }>(this.sql, "mail_conf", "SELECT v FROM mail_conf WHERE k = ?", k)[0];
       this.conf.set(k, row ? JSON.parse(row.v) : fallback);
     }
     return this.conf.get(k) as T;

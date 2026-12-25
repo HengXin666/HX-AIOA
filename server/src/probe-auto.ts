@@ -1,6 +1,7 @@
 import { PROBE_VERSION, type HostCard, type ProbeUpdateFrame } from "@hx-aioa/protocol";
 import { PROBE_AUTO_RETRY_MS } from "./constants";
 import { sendFrame } from "./sockets";
+import { stable } from "./schema-ver";
 
 // 探针自动更新: 主人按主机开 (存库); 开着的探针上线 (或刚打开开关) 时版本比 PROBE_VERSION 旧就发 probe_update
 // 服务端发新版 = 部署后探针都会重连, 重连时就会更新; 更新本身走 #184 #206 的远程更新 (先自检, 不过就留旧版)
@@ -16,7 +17,7 @@ export class ProbeAuto {
     private readonly now: () => number = Date.now,
   ) {
     sql.exec("CREATE TABLE IF NOT EXISTS probe_auto (subject TEXT PRIMARY KEY)");
-    for (const r of sql.exec<{ subject: string }>("SELECT subject FROM probe_auto").toArray()) this.on.add(r.subject);
+    for (const r of stable<{ subject: string }>(sql, "probe_auto", "SELECT subject FROM probe_auto")) this.on.add(r.subject);
   }
 
   has(subject: string): boolean {

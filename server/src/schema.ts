@@ -1,4 +1,6 @@
 // 判表, 判列, 老表补列只在这里 (#1194): 全服务端一种 pragma_table_info(?) 语句, SchemaVer (#1174) 按语句缓存, 唤醒不再逐表读库。
+export { stable } from "./schema-ver";
+
 const COLS_OF = "SELECT name FROM pragma_table_info(?)";
 
 /** 表 t 的列名; 表不存在时为空。 */
