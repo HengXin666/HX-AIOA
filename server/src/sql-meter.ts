@@ -425,14 +425,12 @@ export class SqlMeter {
     this.wakes = 0;
     return saved;
   }
-
   // 边缘写排队, 轮到时写内存里最新那份, 旧快照不会晚于新的落地 (#1396)
   private save(saved: Saved): Promise<void> {
     this.writing = this.writing.then(() => this.edge.put(this.edgeUrl, this.day ?? saved).catch(() => undefined));
     return this.writing;
   }
-
-  /** cron 每 30 分钟调一次: 离上次落库超过 persistMs 才落 (入口结束时已落过就不重复写)。 */
+  /** cron 每 30 分钟调一次: 离上次落库超过 persistMs 才落 (入口结束时已落过就不重复写); cron 冷唤醒 (#1528) 不落。 */
   async persist(now = Date.now()): Promise<void> {
     if (this.hold && !this.day) return;
     const saved = await this.merged(now);
@@ -469,9 +467,8 @@ export class SqlMeter {
         saved = (await this.storage?.get<Saved>(KEY_PREV)) ?? saved;
         this.selfIO(`kv.get ${KEY_PREV}`, 1, 0);
       }
-    } else if (this.hold && !this.day) {
-      saved = ((x: Saved | null) => (this.selfIO(`kv.get ${KEY_DAY}`, 1, 0), x?.day === dayOf(now) ? x : null))((await this.storage?.get<Saved>(KEY_DAY)) ?? null);
-    } else {
+    } else if (this.hold && !this.day) saved = ((x: Saved | null) => (this.selfIO(`kv.get ${KEY_DAY}`, 1, 0), x?.day === dayOf(now) ? x : null))((await this.storage?.get<Saved>(KEY_DAY)) ?? null);
+    else {
       saved = await this.merged(now);
       await this.save(saved);
     }
