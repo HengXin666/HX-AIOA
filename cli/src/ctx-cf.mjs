@@ -230,6 +230,24 @@ function sqlLines(sql, top, entry) {
   return lines;
 }
 
+// #1519: 按 "谁" (外接令牌 ctx:, Agent key:, 子号 user:, 主人 owner, 系统) 排行; 满载 = 当天最忙一小时 x 24 (小时桶没有它时按今天累计)
+const WHO_TOP_ENT = 3;
+const whoName = (k, x) => (k === "" ? "系统" : `${k}${x.name ? ` ${x.name}` : ""}`);
+export function whoLines(sql, top = TOP_DEFAULT) {
+  const by = sql?.byWho;
+  if (!by || !Object.keys(by).length) return [];
+  const hours = sql.hours ?? [];
+  const peak = (k, f) => hours.reduce((m, h) => Math.max(m, h.who?.[k]?.[f] ?? 0), 0) * 24;
+  const list = Object.entries(by).map(([k, x]) => ({ k, x, fr: peak(k, "r"), fw: peak(k, "w") }));
+  list.sort((a, b) => b.fr - a.fr || b.x.r - a.x.r);
+  const sumR = list.reduce((n, a) => n + a.x.r, 0);
+  const ent = (x) => (x.top?.length ? `  主要: ${x.top.slice(0, WHO_TOP_ENT).map((t) => `${t.entry} 读 ${fmt(t.r)}${t.w ? ` 写 ${fmt(t.w)}` : ""}`).join(", ")}` : "");
+  return [
+    `按令牌 / Agent (满载 = 最忙一小时 x 24; 今天合计读 ${fmt(sumR)} 行, 与计量合计一致):`,
+    ...list.slice(0, top).map(({ k, x, fr, fw }) => `  满载读 ${fmt(fr)} 写 ${fmt(fw)}  今天读 ${fmt(x.r)} 写 ${fmt(x.w)} ×${fmt(x.n)}${x.ms ? ` 耗时 ${secs(x.ms)}` : ""}  ${whoName(k, x)}${ent(x)}`),
+  ];
+}
+
 // #1423 Q0: DO 请求按脚本 (账单) 与 Hub 入口次数 (计量) 对照; warden 只单列, 不进本部署小计
 const ENTRY_TOP = 10;
 const WATCH_TAG = "[HxoaWatcher] ";
@@ -260,7 +278,7 @@ export function doScriptLines(r) {
 
 /** 给人读: 先 CF 账单口径的四项, 再 Hub 的入口与语句明细。 */
 export function cfText(r, { top = TOP_DEFAULT, entry } = {}) {
-  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...fullLines(r), ...doScriptLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry), ...hourLines(r.sql)].join("\n");
+  return [`CF 计量 · ${r.prev ? "前一天" : "当天"}`, ...usageLines(r), ...fullLines(r), ...doScriptLines(r), ...coverLines(r), ...sqlLines(r.sql, top, entry), ...whoLines(r.sql, top), ...hourLines(r.sql)].join("\n");
 }
 
 function topOf(v) {
@@ -278,5 +296,5 @@ export async function cf(call, cfg, v, args) {
 }
 
 export const CF_USAGE = `  hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]
-                                       CF 计量 (要 read): 全账号行读, 行写, 请求, DO 时长对照免费额度, 五项满载推算 (已结算峰值小时 × 24) 对 10% 红线的差额与不进入口的 lost, 每小时 DO 时长对账与前 5 个时长入口, 再列 Hub 的入口次数与语句明细 (按读行数);
+                                       CF 计量 (要 read): 全账号行读, 行写, 请求, DO 时长对照免费额度, 五项满载推算 (已结算峰值小时 × 24) 对 10% 红线的差额与不进入口的 lost, 每小时 DO 时长对账与前 5 个时长入口, 再列 Hub 的入口次数与语句明细 (按读行数), 按令牌 / Agent 的满载排行 (#1519);
                                        --prev 看前一天 (UTC 日); 只在跑时查一次, 服务端用量缓存 10 分钟, 不要定时跑`;

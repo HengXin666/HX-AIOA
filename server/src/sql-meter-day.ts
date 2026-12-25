@@ -1,4 +1,4 @@
-import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, type CfSqlWho, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE } from "@hx-aioa/protocol";
 
 // SQL 计量的当天那份与纯函数 (#1387 从 sql-meter.ts 拆出): 存的形状, 跨天入口记录, 插件合计, 恢复来源, 丢段, 其他按入口拆, 边缘缓存
 const DAY_MS = 86_400_000;
@@ -10,7 +10,7 @@ type Acc = { n: number; r: number; w: number; ret?: number };
 type SqlMeterRow = CfSqlRow;
 // putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
 // #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段; rest 语句行溢出按入口 (#1493)
-export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest> };
+export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest>; byWho?: Record<string, CfSqlWho> };
 /** 边缘缓存 (测试可换)。 */
 export type MeterEdge = { get(url: string): Promise<Saved | null>; put(url: string, s: Saved): Promise<void> };
 
@@ -144,4 +144,12 @@ export async function edgePut(url: string, saved: Saved): Promise<void> {
 export function frameKey(data: string | ArrayBuffer): string {
   if (typeof data !== "string") return "ws binary";
   return `ws ${/"t"\s*:\s*"([\w.-]{1,32})"/.exec(data)?.[1] ?? "?"}`;
+}
+
+const STMT_MAX = 160;
+
+/** 语句归一: 合并空白, IN 列表折成一个占位, 截断。 */
+export function stmtKey(query: string): string {
+  const s = query.replace(/\s+/g, " ").replace(/\(\s*\?(\s*,\s*\?)+\s*\)/g, "(?…)").trim();
+  return s.length > STMT_MAX ? `${s.slice(0, STMT_MAX)}…` : s;
 }

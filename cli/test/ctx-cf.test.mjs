@@ -210,3 +210,24 @@ test("cfText (#1511): 满载推算五项对红线差额, lost 单列; 小时行�
   assert.match(cfText({ prev: false, fullError: "HTTP 502", sql: SQL }), /满载推算: 查不到 \(HTTP 502\)/);
   assert.match(cfText({ prev: false, full: { ...full, hours: 0 }, sql: SQL }), /还没有已结算的整点/);
 });
+
+test("按令牌 / Agent (#1519): 按满载 (最忙一小时 x 24) 排, 带名字与主要入口, 系统单列", () => {
+  const byWho = {
+    "ctx:ctx_a": { name: "小茉", n: 30, r: 900, w: 2, ms: 1200, top: [{ entry: "GET /api/v1/ctx/rooms/{room}/messages", r: 800, w: 0 }] },
+    "key:k_b": { name: "巡群", n: 5, r: 1000, w: 0, ms: 0, top: [] },
+    "": { n: 288, r: 100, w: 18, ms: 0, top: [] },
+  };
+  const hours = [
+    { at: 1, wakes: 1, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [], who: { "ctx:ctx_a": { r: 100, w: 0 }, "key:k_b": { r: 10, w: 0 } } },
+    { at: 2, wakes: 1, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [], who: { "ctx:ctx_a": { r: 50, w: 1 } } },
+  ];
+  const t = cfText({ prev: false, sql: { ...SQL, byWho, hours } });
+  const lines = t.split("\n");
+  const i = lines.findIndex((l) => l.startsWith("按令牌 / Agent"));
+  assert.ok(i > 0);
+  assert.match(lines[i], /今天合计读 2,000 行/);
+  assert.match(lines[i + 1], /满载读 2,400 写 24  今天读 900 写 2 ×30 耗时 1,200 ms  ctx:ctx_a 小茉  主要: GET \/api\/v1\/ctx\/rooms\/\{room\}\/messages 读 800/);
+  assert.match(lines[i + 2], /满载读 240 .* key:k_b 巡群/);
+  assert.match(lines[i + 3], /系统$/);
+  assert.doesNotMatch(cfText({ prev: false, sql: SQL }), /按令牌/);
+});

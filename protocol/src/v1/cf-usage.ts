@@ -92,8 +92,12 @@ export type CfSqlRest = { n: number; r: number; w: number; stmt: string; plugin?
 // #1496 前的老格式 "其他 | 其他" 行读出时入口名换成 CF_SQL_LEGACY (存的不动), 与新的溢出分开
 export const CF_SQL_OTHER = "其他";
 export const CF_SQL_LEGACY = "#1496 前遗留";
-export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest> };
+export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest>; who?: Record<string, CfRW> };
+// 按 "谁" 分账 (#1519): 键是 ctx:<令牌 id> / key:<Agent key id> / user:<子号 id> / owner, 空串是系统 (RPC, 闹钟, cron, 计量自己); 各 "谁" 之和等于 rowsRead / rowsWritten
+// n 鉴权到它的入口次数, ms 这些入口的墙钟毫秒, top 读写最重 (r + 50w) 的几个入口
+export type CfSqlWho = { name?: string; n: number; r: number; w: number; ms: number; top: { entry: string; r: number; w: number }[] };
 export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[]; plugins?: CfPluginUse[]; seen?: CfSeen; hours?: CfSqlHour[];
+  byWho?: Record<string, CfSqlWho>;
   // #1387: byEntry 按入口的准确合计 (不受语句行数封顶); otherByEntry 其他 | 其他 那行按入口拆 (byEntry 减去该入口语句行, 前 20)
   byEntry?: Record<string, { n: number; r: number; w: number; ret?: number }>;
   otherByEntry?: { entry: string; r: number; w: number }[];

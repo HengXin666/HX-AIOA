@@ -9,6 +9,7 @@ import { WATCHER_NAME } from "../hxoa/watch-core";
 import { mergeSeen, pluginUse } from "../sql-meter";
 import { mergeRest, sumInto } from "../sql-meter-hours";
 import { durationOf } from "./cf-duration";
+import { mergeHourWho, mergeWho } from "../sql-meter-who";
 
 // 计量对账 (#1165): 账单按 DO 对象拆, 和各实例的 SQL 计量逐个对; 只在跑 ctx cf 时查一次, 缓存 10 分钟, 不轮询
 const DAY_MS = 86_400_000;
@@ -99,6 +100,8 @@ export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
     out.rowsRead += rep.rowsRead;
     out.rowsWritten += rep.rowsWritten;
     out.parts!.push(partOf(name, rep));
+    // #1519: 按谁分账同一个 谁 相加 (令牌跨实例是同一把)
+    if (rep.byWho) out.byWho = mergeWho({ ...(out.byWho ?? {}) }, rep.byWho);
   }
   out.rows.sort((a, b) => b.r - a.r || b.w - a.w);
   out.plugins = pluginUse(out.rows);
@@ -140,6 +143,8 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     }
     o.rows = [...rows.values()].sort((x, y) => y.r - x.r || y.w - x.w);
     if (h.rest) o.rest = mergeRest(o.rest ?? {}, h.rest);
+    const who = mergeHourWho(o.who, h.who);
+    if (who) o.who = who;
     m.set(h.at, o);
   }
   return [...m.values()].sort((x, y) => x.at - y.at);
