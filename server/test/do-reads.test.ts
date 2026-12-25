@@ -240,7 +240,7 @@ test("删账号不整表扫 (#1321): 审计与关联按 u 走索引, 第三方�
   new MappingStore(sql);
   for (const q of ["SELECT conn, tok FROM p_hengxin666_hxoa_links WHERE u = ? UNION SELECT conn, tok FROM p_hengxin666_hxoa_unrevoked WHERE u = ?", "DELETE FROM p_hengxin666_hxoa_links WHERE u = ?", "DELETE FROM p_hengxin666_hxoa_push_audit WHERE u = ?"]) {
     const plan = JSON.stringify(sql.exec(`EXPLAIN QUERY PLAN ${q}`, ...q.split("?").slice(1).map(() => "u1")).toArray());
-    assert.match(plan, /USING (COVERING )?INDEX hxoa_(links|push_audit)_u/, q);
+    assert.match(plan, /USING (COVERING )?INDEX p_hengxin666_hxoa_(links|push_audit)_u/, q);
   }
   for (let i = 0; i < 20; i++) seedAudit(sql, "c1", i % 2 ? "u1" : "u2", ev(i), i);
   assert.equal(s.purge("u1"), 10);
