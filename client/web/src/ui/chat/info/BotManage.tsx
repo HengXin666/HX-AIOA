@@ -11,7 +11,7 @@ import { RELEASE_HINT, RELEASE_LABEL } from "../topic/CloseAgents";
 import { KIT_ENTITY_FACE, KitAvatarEdit, KitChips, KitConfirm, KitEntityHead, KitInlineEdit, KitNotice, KitOverlay, KitRow, KitRowGroup, KitSection, kitToast } from "../../kit";
 import { saveFace } from "../../../core/face-save";
 import { agentKitFace } from "../AgentFace";
-import { scopeChoicesOf, scopePickOf, SCOPE_SAVED, type ScopePick, archiveOn, feedOn, permChoicesOf, permsError, permsLogRows, permsOrder, PERMS_LOG_EMPTY, PERMS_SAVED, samePermSet, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
+import { scopeChoicesOf, scopePickOf, SCOPE_SAVED, type ScopePick, archiveOn, feedOn, PERM_PRESET_CHOICES, permChoicesOf, permsError, permsLogRows, permsPatch, PERMS_LOG_EMPTY, PERMS_ROOT_NOTE, PERMS_SAVED, presetDraft, samePermSet, tweakDraft, type PermsDraft, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
 type Targets = { names: TargetNames; options: ConnectTarget[] };
@@ -289,20 +289,22 @@ function BotScope({ grant, channel }: { grant: CtxGrant; channel: string }) {
 
 /** 权限编辑与变更记录 (#882): 只有颁发人看得到 (令牌在自己的颁发列表里); 勾选按种类允许集, 空的不让存, 服务端拒收的原因原样写在下面。 */
 function BotPerms({ grant, issuer }: { grant: CtxGrant; issuer: CtxChatBot["issuer"] }) {
-  const [draft, setDraft] = useState<CtxPerm[]>(grant.perms);
+  const wasRoot = grant.root === true;
+  const [draft, setDraft] = useState<PermsDraft>({ perms: grant.perms, root: wasRoot });
   const [fail, setFail] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    setDraft(grant.perms);
+    setDraft({ perms: grant.perms, root: grant.root === true });
     setFail(null);
-  }, [grant.perms]);
-  const invalid = permsError(grant.kind, draft);
-  const dirty = !samePermSet(draft, grant.perms);
+  }, [grant.perms, grant.root]);
+  const invalid = permsError(grant.kind, draft.perms);
+  const dirty = draft.root !== wasRoot || !samePermSet(draft.perms, grant.perms);
+  const reset = () => (setDraft({ perms: grant.perms, root: wasRoot }), setFail(null));
   const save = async () => {
     setSaving(true);
     setFail(null);
     try {
-      await ctx.patchGrant(grant.id, { perms: permsOrder(draft) });
+      await ctx.patchGrant(grant.id, permsPatch(draft, wasRoot));
       kitToast.success(PERMS_SAVED);
     } catch (e) {
       setFail(e instanceof Error ? e.message : String(e));
@@ -315,14 +317,23 @@ function BotPerms({ grant, issuer }: { grant: CtxGrant; issuer: CtxChatBot["issu
   return (
     <>
       <KitSection title="权限" summary="只能在这种 Agent 能拿的范围里勾; 密钥不换, 它下一次请求起按新权限">
-        <KitChips label="权限" multiple wrap options={permChoicesOf(grant.kind)} value={draft} onChange={(v) => (setDraft(v), setFail(null))} />
+        <span className="flex flex-wrap items-center gap-1.5" data-perm-presets="">
+          <span className="text-xs text-muted-foreground">一键套用</span>
+          {PERM_PRESET_CHOICES.map((c) => (
+            <Button key={c.id} type="button" size="sm" variant={c.id === "root" && draft.root ? "default" : "outline"} title={c.line} data-perm-preset={c.id} onClick={() => (setDraft(presetDraft(grant.kind, draft, c.id)), setFail(null))}>
+              {c.label}
+            </Button>
+          ))}
+        </span>
+        <KitChips label="权限" multiple wrap options={permChoicesOf(grant.kind)} value={draft.perms} onChange={(v) => (setDraft(tweakDraft(v)), setFail(null))} />
+        {draft.root && <KitNotice tone="primary">{PERMS_ROOT_NOTE}</KitNotice>}
         {(invalid ?? fail) && <KitNotice tone="danger">{invalid ?? fail}</KitNotice>}
         <span className="flex gap-1.5">
           <Button type="button" size="sm" disabled={!dirty || !!invalid || saving} onClick={() => void save()} data-perms-save="">
             {saving ? "保存中" : "保存权限"}
           </Button>
           {dirty && (
-            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => (setDraft(grant.perms), setFail(null))}>
+            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={reset}>
               还原
             </Button>
           )}

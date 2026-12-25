@@ -1,4 +1,4 @@
-import { CONNECT_OPTIONS, CONNECT_SCOPE_CHOICE, CTX_PERM_LABEL, CTX_PERMS, type ConnectPlace, type ConnectScopeKind, type CtxScope, type CtxPerm, type CtxPermsChange, type TokenAgentKind, AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, agentAdapterOf, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
+import { CONNECT_OPTIONS, CONNECT_SCOPE_CHOICE, CTX_PERM_LABEL, CTX_PERM_PRESET_IDS, CTX_PERM_PRESETS, CTX_PERMS, presetApply, type CtxPermPreset, type ConnectPlace, type ConnectScopeKind, type CtxScope, type CtxPerm, type CtxPermsChange, type TokenAgentKind, AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, agentAdapterOf, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -419,6 +419,21 @@ export function permsError(kind: TokenAgentKind, perms: readonly CtxPerm[]): str
   if (!perms.length) return PERMS_EMPTY;
   const ok = permChoicesOf(kind).map((c) => c.value);
   return perms.every((p) => ok.includes(p)) ? null : PERMS_OUT;
+}
+// 权限组预设 (#1488): 一键套用改的是草稿, 套完还能勾选微调; 套用只并不减, 按这种 Agent 的允许集收窄
+export type PermsDraft = { perms: CtxPerm[]; root: boolean };
+export type PresetChoice = { id: CtxPermPreset; label: string; line: string };
+export const PERM_PRESET_CHOICES: PresetChoice[] = CTX_PERM_PRESET_IDS.map((id) => ({ id, label: CTX_PERM_PRESETS[id].label, line: CTX_PERM_PRESETS[id].line }));
+export const PERMS_ROOT_NOTE = "root: 全给, 以后新增的权限也自动包含; 改任意一项即退出 root, 已勾的保留";
+export function presetDraft(kind: TokenAgentKind, d: PermsDraft, preset: CtxPermPreset): PermsDraft {
+  return { perms: presetApply(d.perms, preset, permChoicesOf(kind).map((c) => c.value)), root: preset === "root" };
+}
+/** 勾选微调: 动了任意一项就退出 root, 已勾的照旧。 */
+export const tweakDraft = (perms: CtxPerm[]): PermsDraft => ({ perms, root: false });
+/** 存的请求体: root 开着只发 root; 从 root 退出时连同微调后的权限一起发。 */
+export function permsPatch(d: PermsDraft, wasRoot: boolean): { root?: boolean; perms?: CtxPerm[] } {
+  if (d.root) return { root: true };
+  return wasRoot ? { root: false, perms: permsOrder(d.perms) } : { perms: permsOrder(d.perms) };
 }
 export const permsText = (perms: readonly CtxPerm[]): string => (perms.length ? permsOrder(perms).map((p) => CTX_PERM_LABEL[p]).join(", ") : "无");
 // 变更记录一行: 谁 (认不出写 uid), 何时, 改前, 改后; 新的在前
