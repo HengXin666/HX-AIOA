@@ -1,4 +1,4 @@
-import { DM_PREFIX, type Envelope } from "@hx-aioa/protocol";
+import { DM_PREFIX, evCursor, type Envelope } from "@hx-aioa/protocol";
 import { link as hashOf, parseLoc } from "../app/router";
 import { currentUser } from "./auth";
 import {
@@ -97,8 +97,10 @@ class PageAlert {
 
   private onEvent(ev: Envelope): void {
     // 同一条重发 (重连补拉) 只提醒一次
-    if (ev.seq <= this.seen) return;
-    this.seen = ev.seq;
+    // 按 evCursor (#1463): 原地落定的回合卡 seq 不变, rev 更大, 同改前换新 seq 时一样提醒一次
+    const at = evCursor(ev);
+    if (at <= this.seen) return;
+    this.seen = at;
     const channel = groupOf(ev);
     if (!channel || ev.kind === "metric") return;
     const m: Message = ev;

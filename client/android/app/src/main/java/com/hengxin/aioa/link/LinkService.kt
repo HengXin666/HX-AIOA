@@ -179,7 +179,8 @@ class LinkService : Service(), LinkSocket.Listener {
         if (!store(msg)) return
         // 补拉到的定时提醒 (#223) 不受补拉提醒上限管, 照样排本机闹钟
         // 超限的也交给通知层, 只更新或结束已有那条, 不然断线期间错过的结束态让常驻卡永远挂着 (#1208)
-        val replayed = ev.seq <= replayHead && ev.remind == null
+        // 原地落定的回合卡 (#1463) 按 max(seq, rev) 比, 落定那一下不算补拉
+        val replayed = maxOf(ev.seq, ev.rev) <= replayHead && ev.remind == null
         val mode = LinkPolicy.replay(replayed, replayed && LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified))
         if (mode == LinkPolicy.Replay.NOTIFY) replayNotified++
         notifier.event(ev, msg, loud = mode != LinkPolicy.Replay.SETTLE && ev.shouldNotify() && !quiet(msg, ev) && !AioaApp.uiForeground(application))

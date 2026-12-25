@@ -77,7 +77,7 @@ async function at<T>(now: number, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-test("桥接一回合: 开张后 20 步进行中 (动态 + 接回复, 5 分钟) 一行不写, 不排闹钟; 落定换新 seq, 卡里回复齐全", async () => {
+test("桥接一回合: 开张后 20 步进行中 (动态 + 接回复, 5 分钟) 一行不写, 不排闹钟; 落定原地写不换 seq (#1463), 卡里回复齐全", async () => {
   const t = setup(memSql(), []);
   const hark = await t.grant();
   await t.say(hark, "@Hark 跑个长任务");
@@ -101,7 +101,8 @@ test("桥接一回合: 开张后 20 步进行中 (动态 + 接回复, 5 分钟) 
   assert.ok(w.total() > 0, "落定落库");
   const done = t.cards(hark);
   assert.equal(done.length, 1);
-  assert.ok(done[0]!.seq > opened.seq, "落定换新 seq");
+  assert.equal(done[0]!.seq, opened.seq, "落定原地写, seq 不变 (#1463)");
+  assert.ok((done[0]!.rev ?? 0) > opened.seq, "记了 rev, 补拉游标靠它");
   assert.equal(cardOf(done[0]).state, "done");
   assert.deepEqual(texts(cardOf(done[0])), ["r0", ...Array.from({ length: 10 }, (_, i) => `r${i + 1}`)]);
 });

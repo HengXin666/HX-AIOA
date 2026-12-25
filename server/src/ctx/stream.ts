@@ -1,4 +1,5 @@
 import {
+  evCursor,
   CTX_STREAM_BATCH,
   CTX_STREAM_DEFAULT_WAIT_S,
   CTX_STREAM_MAX_WAIT_S,
@@ -144,10 +145,12 @@ export async function scan(core: Core, sub: StreamSub, cursor: number, limit = C
     const e = await eventOf(core, sub, ev);
     if (e) events.push(e);
   }
-  const more = evs.length >= limit && evs[evs.length - 1]!.seq < head;
+  // 游标按 evCursor (#1463): 原地落定过的按 rev
+  const last = evs[evs.length - 1];
+  const more = evs.length >= limit && !!last && evCursor(last) < head;
   return {
     events,
-    cursor: more ? evs[evs.length - 1]!.seq : head,
+    cursor: more ? evCursor(last!) : head,
     head,
     ...(from > cursor ? { gap: { from: cursor, to: from } } : {}),
     ...(more ? { more } : {}),
