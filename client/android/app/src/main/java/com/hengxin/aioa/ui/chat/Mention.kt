@@ -16,16 +16,21 @@ object MentionOps {
     private val QUERY = Regex("(?:^|[^A-Za-z0-9._%+-])[@＠]([^\\s@＠]{0,20})$")
 
     /** 先全体, 再 Agent, 再真人; 单聊没有全体与 Agent (#133), 自己不在里面。 */
-    fun candidates(meta: ChatMeta?, members: List<RoomMember>, me: String?): List<MentionTarget> {
+    fun candidates(meta: ChatMeta?, members: List<RoomMember>, me: String?, polls: List<com.hengxin.aioa.proto.CtxPollAgent> = emptyList()): List<MentionTarget> {
         val dm = meta?.isDm == true
         val all = if (dm || meta == null || !meta.shared) emptyList() else listOf(MentionTarget(Mentions.ALL, ALL_LABEL, "${meta.members} 人", MentionKind.All, avatar = meta.avatar))
-        val agents = if (dm) emptyList() else meta?.agents.orEmpty().map(::agentTarget)
+        // 群主有 meta.agents (带 keyId); 成员只有只读名单 polls (#601), 用 agentsrc:<sourceId>, 服务端换成 keyId (#1382)
+        val owned = meta?.agents.orEmpty()
+        val agents = if (dm) emptyList() else if (owned.isNotEmpty()) owned.map(::agentTarget) else polls.map(::pollTarget)
         val people = members.filter { it.id != me }.map { MentionTarget(it.id, it.display.ifEmpty { it.name }, roleLabel(it.role), sid = USER_PREFIX + it.id, avatar = it.avatar) }
         return all + agents + people
     }
 
     /** 云 Agent 的显示名: 主人起的别名 > 群资料里的名字 > keyId。 */
     fun agentName(a: ChatAgent): String = Senders.aliasOf(a.sourceId) ?: a.name.ifEmpty { a.keyId }
+
+    fun pollTarget(p: com.hengxin.aioa.proto.CtxPollAgent): MentionTarget =
+        MentionTarget(Mentions.agentSource(p.sourceId), Senders.aliasOf(p.sourceId) ?: p.name, AgentKinds.pollSub(p.taskTitle != null), MentionKind.Cloud, sid = p.sourceId, face = p.face)
 
     fun agentTarget(a: ChatAgent): MentionTarget = MentionTarget(Mentions.agent(a.keyId), agentName(a), AgentKinds.pollSub(AgentKinds.pollRelays(a.target)), MentionKind.Cloud, sid = a.sourceId)
 

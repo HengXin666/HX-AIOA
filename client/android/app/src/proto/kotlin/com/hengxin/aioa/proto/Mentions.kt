@@ -7,7 +7,11 @@ object Mentions {
     const val ALL = "all"
     const val AGENT_PREFIX = "agent:"
 
+    // 成员拿不到 keyId (#601), @ 群密钥 Agent 写 agentsrc:<sourceId>, 服务端按本群名单换成 agent:<keyId> 再存 (#1382, 同协议 MENTION_AGENT_SOURCE_PREFIX)
+    const val AGENT_SOURCE_PREFIX = "agentsrc:"
+
     fun agent(keyId: String) = AGENT_PREFIX + keyId
+    fun agentSource(sourceId: String) = AGENT_SOURCE_PREFIX + sourceId
 
     fun hits(mentions: List<String>, uid: String?): Boolean = ALL in mentions || (uid != null && uid in mentions)
 }

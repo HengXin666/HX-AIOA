@@ -1,4 +1,4 @@
-import { BUNDLE_HEAD, CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, MENTION_ALL, BUNDLE_HEAD_TEXT, BUNDLE_TEXT_PREFIX, MAX_ID_LENGTH, type BundleInfo, type BundleRequest, type Envelope, type EventInput, type MsgRef, type SendFrame } from "@hx-aioa/protocol";
+import { BUNDLE_HEAD, CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, MENTION_AGENT_SOURCE_PREFIX, MENTION_ALL, BUNDLE_HEAD_TEXT, BUNDLE_TEXT_PREFIX, MAX_ID_LENGTH, type BundleInfo, type BundleRequest, type Envelope, type EventInput, type MsgRef, type SendFrame } from "@hx-aioa/protocol";
 import { messageInput } from "./api-events";
 import { eventText } from "./event-text";
 import type { EventStore } from "./store";
@@ -63,6 +63,15 @@ export function chatInput(store: EventStore, f: SendFrame, canSee: CanSee = () =
     if (r && canSee(r)) input.reply = refOf(r);
   }
   return input;
+}
+
+/** 成员发的 "agentsrc:<sourceId>" 换成 "agent:<keyId>" (#1382): keyId 不下发给成员 (#601), 只在服务端按本群 Agent 名单换; 不在本群的丢掉。 */
+export function agentSourceMentions(mentions: readonly string[], agents: readonly { keyId: string; sourceId?: string }[]): string[] {
+  return mentions.flatMap((m) => {
+    if (!m.startsWith(MENTION_AGENT_SOURCE_PREFIX)) return [m];
+    const hit = agents.find((a) => a.sourceId === m.slice(MENTION_AGENT_SOURCE_PREFIX.length));
+    return hit ? [MENTION_AGENT_PREFIX + hit.keyId] : [];
+  });
 }
 
 /** @ 只认本群里的人 (#661): 全体与 Agent 记号照留 (投递时各按自己的规则判), 真人 uid 不在本群就丢掉; 去重。 */

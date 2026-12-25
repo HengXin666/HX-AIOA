@@ -7,6 +7,8 @@ import { VIEW_TONES, viewSeriesOf, type ViewTone } from "./plugin-view";
 // @ 提醒 (#131): 账号 id, "agent:<keyId>" 或 "all"; 默认档提醒被 @ 的人, 免打扰时 @ 也不提醒 (notifyOf)
 export const MENTION_ALL = "all";
 export const MENTION_AGENT_PREFIX = "agent:";
+// 成员拿不到 keyId (#601), @ 群密钥 Agent 时用 "agentsrc:<sourceId>", 服务端发送时按本群 meta.agents 换成 "agent:<keyId>" 再存 (#1382)
+export const MENTION_AGENT_SOURCE_PREFIX = "agentsrc:";
 export const MAX_MENTIONS = 50;
 
 // 合并转发 (#132): 发送时带原消息 seq, 服务端生成卡片; 详情用批量接口按 refs 取

@@ -1,6 +1,6 @@
 import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX, type Envelope, type RouteInfo, type SendFrame } from "@hx-aioa/protocol";
 import { canReadEv } from "./api-chats";
-import { chatInput, roomMentions } from "./chat";
+import { agentSourceMentions, chatInput, roomMentions } from "./chat";
 import { resent } from "./cid";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, OWNER_NAME } from "./constants";
 import type { Core, Principal } from "./core";
@@ -47,6 +47,7 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   // 多人群照常提醒其他人 (发送者自己的设备按 by 认出是自己发的); 只有自己的群不响铃, 也不触发兜底推送
   const shared = !!grp && core.rooms.shared(grp);
   // 母号不在成员表里, 也算本群的人
+  if (input.mentions) input.mentions = agentSourceMentions(input.mentions, core.chats.chat(grp)?.agents ?? []);
   if (input.mentions) input.mentions = roomMentions(input.mentions, (uid) => uid === core.users.ownerId() || !!core.rooms.member(grp, uid));
   if (frame.topic) input.topic = topicForSend(core, grp, frame.topic);
   const ev = await core.pipeline.fromInput(input, { source, cid: frame.cid, ...(att.uid ? { by: att.uid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
