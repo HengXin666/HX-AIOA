@@ -1,11 +1,11 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CTX_ID_PREFIX, CTX_TOKEN_PREFIX, withRootPerms, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, TOKEN_AGENT_KINDS, tokenKindOf, CTX_TOKEN_PREFIX, withRootPerms, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast } from "./bridge-last";
 import { BridgeMem } from "./bridge-mem";
 import { BridgeOpen } from "./bridge-open";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
-import { OPEN, SETTLED, ctxSchema, markCtx } from "./store-schema";
+import { OPEN, PRODUCT, SETTLED, ctxSchema, markCtx } from "./store-schema";
 
 type BodyRow = { body: string };
 // 令牌常驻内存 (#1043): 按 id 存冻结的授权, hash 换 id; sorted 是按 id 排好的列表, 写时作废
@@ -35,8 +35,13 @@ const READ_KEEP_MS = 7 * 86_400_000;
 export const BRIDGE_KEEP_MS = 7 * 86_400_000;
 // 还开着的转发 (等回调, 盯梢, 排队) 与落定的转发各一个部分索引 (#1043): 工作状态只读开着的与刚落定的, 不扫全群历史; 查询里写同一条件并用 INDEXED BY 钉住 (没有统计信息时规划器会挑按群的索引)
 const GOPEN = "ctx_bridge INDEXED BY ctx_bridge_gopen";
-// 一次性迁移的标记 (#1043), 其余的在 store-schema.ts
+// 一次性迁移的标记 (#1043), 桥接那条在 store-schema.ts
 const MARK_ORPHANS = "orphans-1043";
+const MARK_KINDS = "fix-kinds-586";
+const KIND = "json_extract(body, '$.kind')";
+const ALL_PRODUCTS = [...new Set<string>([...CTX_PRODUCTS, ...CLOUD_PRODUCTS])];
+// #534 之前只有本机命令行颁发的令牌, 没种类也没产品的就是本地 Agent
+const LEGACY_KIND: TokenAgentKind = "local";
 
 const freeze = <T>(v: T): T => {
   if (v && typeof v === "object" && !Object.isFrozen(v)) {
@@ -55,7 +60,8 @@ export class CtxStore {
 
   constructor(readonly sql: SqlStorage) {
     this.bo = new BridgeOpen(sql);
-    if (ctxSchema(sql)) this.unsnap();
+    const { marks, resnap } = ctxSchema(sql);
+    if (this.fixKinds(marks) || resnap) this.unsnap();
   }
 
   private mark(k: string, v: string): void {
@@ -212,6 +218,18 @@ export class CtxStore {
       c.hop,
     );
     this.onTasks?.(gid);
+  }
+
+  /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行; 清单没变不再扫 (新颁发的令牌自带种类)。 */
+  private fixKinds(marks: Map<string, string>): boolean {
+    const arms = TOKEN_AGENT_KINDS.map((k) => [JSON.stringify(ALL_PRODUCTS.filter((p) => tokenKindOf(undefined, p) === k)), k]);
+    const args = [...arms.flat(), JSON.stringify(TOKEN_AGENT_KINDS), LEGACY_KIND];
+    const sig = JSON.stringify(args);
+    if (marks.get(MARK_KINDS) === sig) return false;
+    const want = `CASE ${arms.map(() => `WHEN ${PRODUCT} IN (SELECT value FROM json_each(?)) THEN ?`).join(" ")} WHEN ${KIND} IN (SELECT value FROM json_each(?)) THEN ${KIND} ELSE ? END`;
+    this.sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', ${want}) WHERE ${KIND} IS NOT ${want}`, ...args, ...args);
+    this.mark(MARK_KINDS, sig);
+    return true;
   }
 
   causeOf(gid: string, room: string): CtxCause | null {
