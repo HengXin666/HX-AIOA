@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_RELAY_TTL_S, ctxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
+import { CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_TTL_S, CTX_SEARCH_SCAN_HEADER, CTX_TOPIC_ROOM_HEADER, ctxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
 import { attachListen, listenSub, listenTag } from "../src/ctx/listen";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, subFor } from "../src/ctx/stream";
 import { CTX_RELAY_TAG } from "../src/ctx/stream-hub";
 import { pushPData } from "../src/plugins/notify";
+import { routeKey } from "../src/sql-meter-day";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
 
 // #1409: hxoad 读副本的连接 (/ctx/stream?relay=1) 同一条 WS 收流, listen 预设的触发 (带全文) 与 dirty 帧; 范围与送达照旧在 CF 判
@@ -44,7 +45,7 @@ function setup(hosts: { name: string; base: string }[] = []) {
       const url = new URL(`${BASE}/api/v1/ctx${path}`);
       const res = await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${r.token}`, ...headers } }), url);
       const text = await res.text();
-      return { status: res.status, text, body: (text.startsWith("{") ? JSON.parse(text) : null) as Record<string, any> };
+      return { status: res.status, text, headers: res.headers, body: (text.startsWith("{") ? JSON.parse(text) : null) as Record<string, any> };
     };
     return { ...r, at: ctxMention(r.grant.id), get };
   };
@@ -79,6 +80,8 @@ test("relay 连接: hello 标 relay, 先补发积压的流与触发 (触发带�
   await flush();
   assert.equal(ws.frames[0]!.t, "ctx_stream_hello");
   assert.equal(ws.frames[0]!.relay, true);
+  // #21337: ctx.stream.match 没有切面, 副本可照 core 规则答带过滤的流
+  assert.equal(ws.frames[0]!.matchCore, true);
   const trig = ws.frames.filter((f) => f.t === "ctx_trigger");
   assert.deepEqual(trig.map((f) => f.packet.cursor), [old.seq]);
   assert.match(trig[0]!.text, /^cursor=\d+/);
@@ -139,4 +142,26 @@ test("直连谁: 颁发人推送登记过的 hxoad, 去掉末尾斜杠, 带缓�
   assert.deepEqual(r.body, { hosts: [{ name: "vps", base: "https://hxoa.example" }], ttlS: CTX_RELAY_TTL_S });
   const off = setup();
   assert.deepEqual((await (await off.grant(["send"])).get("/relay")).body, { hosts: [], ttlS: CTX_RELAY_TTL_S });
+});
+
+test("#21337 搜索回应带扫描记录 (凑满 limit / 扫到底, 读了几行, 最早命中), 单个议题带所在的群; 回落原因进计量入口", async () => {
+  const t = setup();
+  const g = await t.grant();
+  const a = await t.say("u_in", "部署 CF 完成");
+  await t.say("u_b", "别的话");
+  const b = await t.say("u_b", "再部署一次");
+  const all = await g.get("/search?q=部署");
+  assert.equal(all.status, 200);
+  assert.match(all.headers.get(CTX_SEARCH_SCAN_HEADER) ?? "", new RegExp(`^end=floor; read=3; oldest=${a.ts}; scoped=0$`));
+  const one = await g.get("/search?q=部署&limit=1");
+  assert.match(one.headers.get(CTX_SEARCH_SCAN_HEADER) ?? "", new RegExp(`^end=limit; read=\\d+; oldest=${b.ts}; scoped=0$`));
+  const card = await t.say("u_in", "议题卡");
+  const id = card.seq;
+  t.core.chats.topics.put({ id, room: G1, status: "open", title: "读副本", card: { goal: "", refs: [] }, links: [], by: "user:u_in", at: 1, last: 1, count: 0, collected: [] });
+  const page = await g.get(`/topics/${id}?format=json`);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get(CTX_TOPIC_ROOM_HEADER), G1);
+  const req = (why: string) => new Request(`${BASE}/api/v1/ctx/search`, { headers: { "User-Agent": "hxoad-relay/2.32.0", [CTX_RELAY_FALLBACK_HEADER]: why } });
+  assert.equal(routeKey("GET /api/v1/ctx/search", req("miss_dirty")), "GET /api/v1/ctx/search · 副本 · 回落 miss_dirty");
+  assert.equal(routeKey("GET /api/v1/ctx/search", req("Bad-Value 1")), "GET /api/v1/ctx/search · 副本");
 });

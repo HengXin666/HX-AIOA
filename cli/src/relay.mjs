@@ -1,4 +1,5 @@
-// VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, bridges, messages) 先读 hxoad 的副本, 答不了当次回落 CF
+// VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, topics/<n>, bridges, messages, search) 先读 hxoad 的副本, 答不了当次回落 CF
+// 回落时把原因带给 CF (#21337), hxaioa ctx cf 的入口里看得到 "· 回落 <原因>"
 // 契约 docs/api/ctx-relay.md; 直连谁 GET /ctx/relay 问一次存在本档 ctx.json 的 relay, 过期或全部主机都不通才再问
 import { PATH_CTX, PATH_CTX_RELAY } from "./paths.gen.mjs";
 
@@ -8,7 +9,10 @@ const PREFIX_RELAY = "/v1/aioa";
 const RELAY_HEADER = "X-Aioa-Relay";
 const DEFAULT_TTL_S = 86_400;
 const MISS_MS = 6 * 3_600_000;
-const READS = new RegExp(`^${PATH_CTX}/(listen|stream|board|topics|bridges|messages)(\\?|$)`);
+const READS = new RegExp(`^${PATH_CTX}/(listen|stream|board|topics(/\\d+)?|bridges|messages|search)(\\?|$)`);
+// 来源 protocol/src/v1/ctx-relay.ts CTX_RELAY_FALLBACK_HEADER
+export const FALLBACK_HEADER = "X-Aioa-Relay-Fallback";
+const CODE_RE = /^[a-z_]{1,32}$/;
 // 副本当场去 Hub 取 (miss) 最多 10 秒, 再加余量
 const READ_TIMEOUT_MS = 15_000;
 // 本进程里全部主机都不通后, 隔多久再试 (常驻的 listen --follow 不每轮都撞)
@@ -20,7 +24,7 @@ export const relayPath = (path) => PREFIX_RELAY + path.slice(PREFIX_HUB.length);
 
 /**
  * 一个配置档的副本状态: store 读写本档 ctx.json 的 relay ({ hosts, at, ttlS, miss: { base: 时刻 } }); ask 去 CF 问直连谁。
- * get 返回 Response (2xx 或副本转来的 Hub 错误) 或 null (当次回落 CF)。
+ * get 返回 { res } (2xx 或副本转来的 Hub 错误) 或 { why } (当次回落 CF 的原因; 没配副本主机时没有 why)。
  */
 export function relayState(store, ask, now = () => Date.now()) {
   let down = 0;
@@ -53,29 +57,34 @@ export function relayState(store, ask, now = () => Date.now()) {
       return now() >= down && (await hosts()).length > 0;
     },
     async get(path, headers, timeoutMs, fetchImpl = fetch) {
-      if (now() < down) return null;
+      if (now() < down) return { why: "backoff" };
       const list = await hosts();
-      if (!list.length) return null;
+      if (!list.length) return { why: store.load()?.hosts?.length ? "relay_not_found" : undefined };
+      let why = "unreachable";
       for (const h of list) {
         let res;
         try {
           res = await fetchImpl(h.base + relayPath(path), { headers, signal: AbortSignal.timeout(Math.max(timeoutMs ?? 0, READ_TIMEOUT_MS)) });
-        } catch {
+        } catch (e) {
+          why = e?.name === "TimeoutError" ? "timeout" : "unreachable";
           continue;
         }
         if (res.status === 404 && !res.headers.get(RELAY_HEADER)) {
           markMiss(h.base);
+          why = "relay_not_found";
           continue;
         }
         if (FALLBACK.has(res.status) || res.status >= 500) {
-          if (res.status === 409) return null;
+          const code = (await res.json().catch(() => ({})))?.code;
+          why = CODE_RE.test(code ?? "") ? code : res.status === 409 ? "relay_stale" : "relay_down";
+          if (res.status === 409) return { why };
           continue;
         }
-        return res;
+        return { res };
       }
       down = now() + DOWN_MS;
       expire();
-      return null;
+      return { why };
     },
   };
 }

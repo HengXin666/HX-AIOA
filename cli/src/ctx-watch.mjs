@@ -6,6 +6,7 @@
 import { spawn } from "node:child_process";
 import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
 import { backoffMs } from "./retry.mjs";
+import { FALLBACK_HEADER } from "./relay.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 import { PATH_CTX_STREAM as PATH_STREAM } from "./paths.gen.mjs";
 
@@ -68,8 +69,8 @@ function wsUrl(p, st, filters) {
   return u;
 }
 
-/** WS 收流 (连接, 心跳, 退避重连在共用连接层): 返回 "stop" 或 "fallback" (连不上); 令牌吊销抛错; on 的回调抛错原样抛出。 */
-export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk }, signal) {
+/** WS 收流 (连接, 心跳, 退避重连在共用连接层): 返回 "stop" 或 "fallback" (连不上); 令牌吊销抛错; on 的回调抛错原样抛出。why: 读副本答不了改开 WS 的原因 (#21337), 带给 CF 计量。 */
+export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk, why }, signal) {
   const onFrame = (f, ctl) => {
     if (f?.t === FRAME_HELLO) {
       ctl.beat(f.heartbeatS);
@@ -82,7 +83,7 @@ export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, on
   };
   const r = await link({
     url: () => wsUrl(p, st, filters),
-    headers: headers(p.key),
+    headers: headers(p.key, why ? { [FALLBACK_HEADER]: why } : {}),
     onFrame,
     pingMs: HEARTBEAT_S * 1000,
     deadBeats: DEAD_BEATS,
@@ -111,6 +112,19 @@ function pollStream(p, v, st, filters, onBatch, signal, io) {
       return delay;
     },
   });
+}
+
+/** 读副本的同形长轮询 (#21337): 返回 "stop" (等完或中止), 或副本答不了的原因 (调用方改开 WS)。 */
+async function viaRelay(p, st, filters, onBatch, signal, left) {
+  while (!signal.aborted) {
+    const q = { ...filters, cursor: st.cursor, wait: Math.min(MAX_WAIT_S, left()) };
+    const qs = new URLSearchParams(Object.entries(q).filter(([, x]) => x !== undefined));
+    const r = await p.relay.get(`${PATH_STREAM}?${qs}`, headers(p.key), longPollTimeout(q.wait));
+    if (!r.res) return r.why ?? "relay_not_found";
+    if (!r.res.ok) return "relay_down";
+    if (!signal.aborted) await onBatch(await r.res.json());
+  }
+  return "stop";
 }
 
 /**
@@ -145,7 +159,9 @@ export async function streamWait(p, { cursor, filters = {}, pick, deadline = Inf
   };
   try {
     const ops = onOp ? { onOp: (o) => onOp(o, { stop, extend }) } : {};
-    if ((await viaWs(p, st, filters, { onHello, onBatch, ...ops }, ctl.signal)) === "fallback") await pollStream(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
+    // 有 VPS 读副本且不要操作状态帧 (#21337): 同形长轮询读副本, 不开 CF 的 WS; 副本答不了再开 WS, 不变成 CF 长轮询
+    const why = !onOp && (await p.relay?.usable()) ? await viaRelay(p, st, filters, onBatch, ctl.signal, left) : undefined;
+    if (why !== "stop" && (await viaWs(p, st, filters, { onHello, onBatch, ...ops, why }, ctl.signal)) === "fallback") await pollStream(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", stop);

@@ -14,6 +14,7 @@ import {
   TOPIC_PAGE_DEFAULT,
   TOPIC_PAGE_MAX,
   TOPIC_Q,
+  CTX_TOPIC_ROOM_HEADER,
   ctxSourceId,
   ctxTopicWriteCore,
   parseTopicClose,
@@ -179,6 +180,8 @@ function ctxDoor(c: CtxReq): Door {
     page: async (p) => {
       const out = outOf(c.url);
       const res = rd.page(rd.all(p.messages), out, { topic: p.topic });
+      // 读副本 (#21337) 按群作废这一页; 有任务群时读防护与执行记录随任务变, 不给群, 副本就不存
+      if (!rd.guard?.tasks.length) res.headers.set(CTX_TOPIC_ROOM_HEADER, p.topic.room);
       if (out.format === "json") return res;
       return new Response(`${renderTopicCard(p.topic)}\n${await res.text()}`, { headers: res.headers });
     },

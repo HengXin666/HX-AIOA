@@ -99,3 +99,50 @@ test("没有副本接口 (404 且不带副本头): 记下这台, 6 小时内直�
     await hub.close();
   }
 });
+
+// #21337: 搜索, 单个议题, 带过滤的流 (ctx await) 也先读副本; 副本答不了回落 CF 时带上原因, CF 计量里看得到
+test("副本在线: 搜索, 单个议题与 ctx await 对 Hub 读路径 0 请求", async () => {
+  const reply = { cursor: 4520, seq: 4520, ts: 1, room: "g1", from: "u:2", fromName: "乙", kind: "text", text: "好了" };
+  const relay = await fakeServer((r) => {
+    if (r.path === `${RELAY}/search` && r.query.q === "部署") return { text: "# g1\n#4510 恒心: 部署完了", headers: HIT };
+    if (r.path === `${RELAY}/topics/7`) return { json: { topic: TOPICS.topics[0], messages: [] }, headers: HIT };
+    if (r.path === `${RELAY}/stream` && r.query.room === "g1" && r.query.cursor === "4512") return { json: { events: [reply], cursor: 4520, head: 4520 }, headers: HIT };
+    return undefined;
+  });
+  const { hub, dir } = await hubWith(relay.base);
+  try {
+    const s = await run(dir, hub.base, ["ctx", "search", "部署"]);
+    assert.equal(s.code, 0, s.stderr);
+    assert.match(s.stdout, /部署完了/);
+    const t = await run(dir, hub.base, ["ctx", "topic", "7", "--json"]);
+    assert.equal(t.code, 0, t.stderr);
+    const a = await run(dir, hub.base, ["ctx", "await", "g1", "--after", "4512", "--timeout", "10"]);
+    assert.equal(a.code, 0, a.stderr);
+    assert.match(a.stdout, /#4520 乙: 好了/);
+    const cf = hub.reqs.filter((r) => r.method === "WS" || /\/ctx\/(search|topics\/7|stream)$/.test(r.path));
+    assert.deepEqual(cf, []);
+  } finally {
+    await relay.close();
+    await hub.close();
+  }
+});
+
+test("副本答不了: 回落 CF 带原因 (副本的 code / 连不上); ctx await 改开 WS 时也带", async () => {
+  const relay = await fakeServer((r) => {
+    if (r.path === `${RELAY}/stream`) return { status: 409, json: { ok: false, code: "relay_cut", error: "有切面" } };
+    if (r.path === `${RELAY}/search`) return { status: 409, json: { ok: false, code: "relay_stale", error: "x" } };
+    return undefined;
+  });
+  const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/search` ? { text: "# g1\n#1 a: b" } : undefined));
+  hub.srv.on("ws", (sock) => setTimeout(() => sock.destroy(), 50));
+  try {
+    assert.equal((await run(dir, hub.base, ["ctx", "search", "部署"])).code, 0);
+    await run(dir, hub.base, ["ctx", "await", "g1", "--after", "4512", "--timeout", "1"]);
+    const why = (p, m = "GET") => hub.reqs.find((r) => r.path === p && r.method === m)?.headers["x-aioa-relay-fallback"];
+    assert.equal(why(`${CTX}/search`), "relay_stale");
+    assert.equal(why(`${CTX}/stream`, "WS"), "relay_cut");
+  } finally {
+    await relay.close();
+    await hub.close();
+  }
+});

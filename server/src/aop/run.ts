@@ -172,4 +172,9 @@ export const aop = {
     const spec: RunSpec = { point, ...(def ? { def } : {}), ...(subject ? { subject } : {}) };
     return runChain(spec, arrange(raw, point, def, input), input, inner);
   },
+  /** 这个入参此刻在这个切点上只跑 core: (没有启用的切面); 读副本 (#21337) 据此判能不能在 VPS 照协议的 core 规则答。 */
+  bare(core: Core, point: GrantPoint, input: unknown): boolean {
+    if (!core.l2a) return true;
+    return !(core.l2a.aspects?.(point, chainAccounts(core, defOf(point), input).accts) ?? []).length;
+  },
 };
