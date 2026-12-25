@@ -1,5 +1,6 @@
 // hxaioa ctx pool (#1251): 人员池一处看清 谁在干活 (哪个议题, 在做什么), 谁空闲可直接复用, 还有多少未接入的, 额度剩多少; 取 /ctx/agents?pick=1 一次
-import { PATH_AGENTS, quotaText } from "./ctx-dispatch.mjs";
+import { PATH_AGENTS, quotaText, sizeTag } from "./ctx-dispatch.mjs";
+import { quotaAmple } from "./proto.mjs";
 import { call, quotaOpts } from "./http.mjs";
 
 // 来源 protocol/src/v1/ctx-bridges.ts CTX_BRIDGE_STATE_LABEL 与 agent-pool.ts POOL_WORKING
@@ -34,8 +35,9 @@ export function poolLines(r) {
   const refused = rows.filter((a) => a.refused && !working.includes(a));
   const blocked = rows.filter((a) => !pickable.has(idOf(a)) && !working.includes(a) && !a.refused && (a.quotaOut || a.quotaLeft === 0 || STUCK.includes(a.bridge?.state)));
   const sec = (title, list, max = list.length) => [`${title} ${list.length}:`, ...list.slice(0, max).map((a) => `  ${poolLine(a)}`), ...(list.length > max ? [`  ... 另 ${list.length - max} 个 (hxaioa ctx agents --pick)`] : [])];
-  const head = `共 ${s.total ?? rows.length} 个: 在干活 ${working.length}, 可复用 ${reusable.length}, 未接入有额度 ${fresh.filter((a) => (a.quotaLeft ?? 0) > 0).length}, 额度用完 ${s.quotaOut ?? 0}`;
-  const next = reusable[0] ? `下一个派活会复用 ${reusable[0].bridge?.name ?? reusable[0].name} (hxaioa ctx dispatch auto)` : fresh[0] ? `没有可复用的, 下一个派活接新的 ${fresh[0].name}` : "没有可派的人";
+  const head = `共 ${s.total ?? rows.length} 个: 在干活 ${working.length}, 可复用 ${reusable.length}, 未接入有额度 ${fresh.filter((a) => (a.quotaLeft ?? 0) > 0).length}, 额度用完 ${s.quotaOut ?? 0}, 可派里额度充足 ${(r.pick ?? []).filter(quotaAmple).length}`;
+  const first = (r.pick ?? [])[0];
+  const next = !first ? "没有可派的人" : reusable.includes(first) ? `下一个派活会复用 ${first.bridge?.name ?? first.name}${sizeTag(first)} (hxaioa ctx dispatch auto)` : `${reusable.length ? "可复用的额度小, 排在后面" : "没有可复用的"}, 下一个派活接新的 ${first.name}${sizeTag(first)}`;
   const fails = r.fails ? [`派活没接成: ${Object.entries(FAIL_LABEL).map(([k, v]) => `${v} ${r.fails[k] ?? 0}`).join(", ")}`] : [];
   return [head, ...fails, ...sec("在干活", working), ...sec("可复用", reusable), ...sec("未接入可派", fresh, FRESH_MAX), ...(blocked.length ? sec("额度用完或卡住", blocked) : []), ...(refused.length ? sec("拒接过 (不再派)", refused) : []), next].join("\n");
 }
