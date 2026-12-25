@@ -80,7 +80,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--link url] [--close 结论]   议题: 列, 读, 改卡
   hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题
   hxaioa ctx pin <seq> | unpin <seq> | pins <群>   群内消息置顶 / 取消 / 列表 (不是群置顶); 谁能置顶由服务端按群角色定
-  hxaioa ctx board [--mine] | board set <id> [标题] [--state doing|done] [--who 谁] [--link url]   任务看板 (#1062): 读整块板, 写自己那组, 已完成的主人勾选清除
+  hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--who 谁] [--link url] [--parent id]   任务看板 (#1062): 读整块板 (默认只列顶层), 写自己那组, 可挂到父项下, 已完成的主人勾选清除
   hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]   CF 计量 (#1106): 行读写, 请求, DO 时长与 "入口 + 语句" 明细, --prev 前一天; 跑一次查一次
   hxaioa ctx legacy [--json]   旧收消息入口近 14 天调用与连续为 0 天数 (#1195, 要 read): role=chat 满 14 天为 0 可下线; 不用主人令牌
   hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]   取群里的图片与文件到本地 (读到 [图片 ... file:<id>] 时用), 打印保存的路径; 发用 ctx send --file

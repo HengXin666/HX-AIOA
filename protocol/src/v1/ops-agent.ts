@@ -45,7 +45,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   read("kb", "查工作区知识库", READ, { cli: 'hxaioa ctx kb "<问句>" [--source topic,handoff,pick]', http: "GET /api/v1/ctx/kb" }),
   read("file", "取群里的图片与文件到本地, 按 seq 或文件 id", READ, { cli: "hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]", http: "GET /api/v1/ctx/file/{id}" }, { since: "0.9.17", issue: "#1047" }),
   read("workspaces", "列能用的工作区与该连哪台", READ, { cli: "hxaioa ctx workspaces [--prompt 名字]", alias: "hxaioa workspaces", http: "GET /api/v1/ctx/workspaces" }),
-  read("board", "读任务看板, board set 写自己那组 (要 send)", READ, { cli: "hxaioa ctx board [--mine] | board set <id> [标题] [--state doing|done]", http: "GET /api/v1/ctx/board" }, { issue: "#1062" }),
+  read("board", "读任务看板, board set 写自己那组 (要 send)", READ, { cli: "hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--parent id]", http: "GET /api/v1/ctx/board" }, { issue: "#1062" }),
   read("overview-token", "取 1 小时只读总览令牌, 直连 hxoad 的 /v1/overview (只含能用的工作区)", READ, { http: "GET /api/v1/ctx/overview/token" }, { issue: "#1115" }),
   read("cf", "看 CF 行读写, 请求, 时长与入口语句明细", READ, { cli: "hxaioa ctx cf [--prev] [--top n] [--entry 关键词]", http: "GET /api/v1/ctx/cf" }, { since: "0.9.22", issue: "#1106" }),
   read("legacy", "看旧收消息入口 (role=chat 长连, next/done/trigger) 近 14 天调用与连续为 0 天数, 判断能否下线", READ, { cli: "hxaioa ctx legacy [--json]", http: "GET /api/v1/ctx/legacy-use" }, { since: "0.9.40", issue: "#1195" }),

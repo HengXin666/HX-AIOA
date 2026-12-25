@@ -1,4 +1,4 @@
-import { BOARD_GROUP, BOARD_STALE_REASON, BRIDGE_REASON, CTX_BRIDGE_START_MS, MAX_TODO_NOTE, TODO_PLUGIN, boardFollowNote, boardItemOf, boardWhoIs, bridgeWorking, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
+import { BOARD_GROUP, BOARD_STALE_REASON, BRIDGE_REASON, CTX_BRIDGE_START_MS, MAX_TODO_NOTE, TODO_PLUGIN, boardFollowNote, boardItemOf, boardWhoIs, bridgeWorking, type BoardItem, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { aop } from "../aop/run";
 import { liveBridges } from "../ctx/pool";
@@ -87,7 +87,9 @@ export const TODO_BOARD_ASPECTS: GrantAdvices<TodoSvc> = {
     const x = jp.input;
     const fixed = await boardReconcile(ctx.core(), svc, x.grant.uid).catch((e: unknown) => (console.warn("任务面板存量对账失败:", e), [] as TodoItem[]));
     if (!fixed.length) return next();
-    const by = new Map(fixed.flatMap((t) => boardItemOf(t, x.grant.id) ?? []).map((b) => [b.id, b]));
-    return next({ ...x, items: x.items.map((b) => by.get(b.id) ?? b) });
+    const by = new Map(fixed.flatMap((t) => boardItemOf(t, x.grant.id) ?? []).map((b) => [`${b.leadId}:${b.id}`, b]));
+    // 对账只改状态与说明, parent / after 用读时已换成活 id 的那份
+    const swap = (b: BoardItem, f?: BoardItem): BoardItem => (f ? { ...f, ...(b.parent ? { parent: b.parent } : {}), ...(b.after ? { after: b.after } : {}) } : b);
+    return next({ ...x, items: x.items.map((b) => swap(b, by.get(`${b.leadId}:${b.id}`))) });
   },
 };
