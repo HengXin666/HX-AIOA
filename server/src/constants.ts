@@ -12,7 +12,8 @@ export const CID_DEDUPE_MS = 10 * 60_000;
 // ev 表补 cid 列时回填的最近条数 (#330)
 export const CID_BACKFILL = 1000;
 export const OVERVIEW_SCAN = 1000;
-export const METRIC_PERSIST_MS = 300_000;
+// 指标最新值每个主体最多每 30 分钟落一次库, 读时内存优先 (#1400)
+export const METRIC_PERSIST_MS = 30 * 60_000;
 // 探针自动更新: 同一台主机两次自动更新至少隔这么久 (新版自检不过时不反复重发)
 export const PROBE_AUTO_RETRY_MS = 6 * 3600_000;
 // 安卓后台常驻连接的设备 id 前缀: 只收消息与通知, 不收 "谁在监听 / 输入" 这类界面帧, 免得空推唤醒手机
@@ -40,7 +41,9 @@ export const MAX_SETTING_KEYS = 64;
 export const MAX_USER_RULES = 100;
 
 export const AGENT_ONLINE_MS = 120_000;
-export const AGENT_SEEN_PERSIST_MS = 600_000;
+// 派生的最近出现/活跃时间只留内存, 库里的旧于 6 小时才落一次 (#1400), 读时合进内存值
+export const AGENT_SEEN_PERSIST_MS = 6 * 3600_000;
+export const AGENT_ACTIVE_PERSIST_MS = AGENT_SEEN_PERSIST_MS;
 export const ACTION_QUEUE_MS = 24 * 3600_000;
 export const PROGRESS_PERSIST_MS = 30_000;
 export const TASK_LOG_LIMIT = 500;

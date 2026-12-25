@@ -2,6 +2,8 @@ import { CTX_CID_MAX } from "@hx-aioa/protocol";
 // 外接令牌 (#266) 服务端常量
 export const CTX_RATE_PER_MIN = 120;
 export const CTX_USED_GAP_MS = 10 * 60_000;
+// 最近使用只在内存按 10 分钟走, 令牌行里的旧于 6 小时才重写 (#1400), 其间靠每小时的快照带
+export const CTX_USED_PERSIST_MS = 6 * 3_600_000;
 export const CTX_PREFIX_SHOWN = 8;
 export const CTX_TEXT_MAX = 8000;
 export const CTX_MAX_CHARS_CAP = 8000;

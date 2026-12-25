@@ -2,13 +2,13 @@ import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, manualProducts, CTX_ID_PREFIX, C
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast } from "./bridge-last";
 import { BridgeMem } from "./bridge-mem";
-import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
+import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { ensureColumns } from "../schema";
 
 type BodyRow = { body: string };
 // 令牌常驻内存 (#1043): 按 id 存冻结的授权, hash 换 id; sorted 是按 id 排好的列表, 写时作废
-// fresh: 本次唤醒里 used 已对过库的令牌 (快照里的 used 可能旧); snapAt: 快照上次写的时刻; usedDirty: 有 used 只写了表没进快照
-type Grants = { byId: Map<string, CtxGrant>; byHash: Map<string, string>; sorted: CtxGrant[] | null; fresh: Set<string>; snapAt: number; usedDirty: boolean };
+// fresh: 本次唤醒里 used 已对过库的令牌 (快照里的 used 可能旧); snapAt: 快照上次写的时刻; usedDirty: 内存的 used 还没进快照; rowUsed: 令牌行里存的 used (#1400)
+type Grants = { byId: Map<string, CtxGrant>; byHash: Map<string, string>; sorted: CtxGrant[] | null; fresh: Set<string>; snapAt: number; usedDirty: boolean; rowUsed: Map<string, number> };
 // 令牌快照 (#1043 片6): 整张令牌表 (含 hash) 存成一行, 唤醒后读 1 行而不是 G 行; 颁发, 改, 吊销, 清理时重写, 只改 used 时最多每小时并进一次
 type Snap = { at: number; rows: [string, CtxGrant][] };
 const SNAP_KEY = "grants";
@@ -295,12 +295,12 @@ export class CtxStore {
     if (req.workspace) grant.workspace = true;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
     this.put(grant, hash);
-    this.cache().fresh.add(grant.id);
+    this.cache().fresh.add(grant.id), this.saved(grant);
     this.snap();
     return { grant, token };
   }
 
-  /** 明文令牌换成授权; 过期当不存在, 最近使用最多 10 分钟写一次。 */
+  /** 明文令牌换成授权; 过期当不存在; 最近使用在内存按 10 分钟走, 每小时并进快照, 令牌行旧于 6 小时才重写 (#1400)。 */
   async bySecret(token: string, client: string | null, now = Date.now()): Promise<CtxGrant | null> {
     if (!token.startsWith(CTX_TOKEN_PREFIX)) return null;
     const mem = this.cache();
@@ -308,22 +308,20 @@ export class CtxStore {
     let g = id ? this.grant(id) : null;
     if (!g || g.expires <= now) return null;
     if ((!g.used || now - g.used > CTX_USED_GAP_MS) && !mem.fresh.has(g.id)) {
-      // 快照里的 used 可能旧: 本次唤醒第一次用到这把时按主键对一次库, 免得每次唤醒都重写 used
+      // 快照里的 used 可能旧, 令牌行也可能比快照旧: 本次唤醒第一次用到这把时按主键对一次库, 两边取新的
       mem.fresh.add(g.id);
       const row = this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE id = ?", g.id).toArray()[0];
       if (!row) return null;
-      g = JSON.parse(row.body) as CtxGrant;
-      this.put(g);
+      const r = JSON.parse(row.body) as CtxGrant;
+      g = (g.used ?? 0) > (r.used ?? 0) ? { ...r, used: g.used, ...(g.client ? { client: g.client } : {}) } : r;
+      mem.rowUsed.set(r.id, r.used ?? 0), this.put(g);
       if (g.expires <= now) return null;
     }
     if (!g.used || now - g.used > CTX_USED_GAP_MS) {
-      g.used = now;
-      if (client) g.client = client;
-      if (this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) {
-        this.put(g);
-        mem.usedDirty = true;
-        if (now - mem.snapAt > SNAP_USED_MS) this.snap(now);
-      }
+      Object.assign(g, { used: now }, client ? { client } : {}), this.put(g), (mem.usedDirty = true);
+      const ru = mem.rowUsed.get(g.id);
+      if ((!ru || now - ru > CTX_USED_PERSIST_MS) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
+      if (now - mem.snapAt > SNAP_USED_MS) this.snap(now);
     }
     return g;
   }
@@ -331,7 +329,7 @@ export class CtxStore {
   /** 唤醒后第一次用到时读快照一行 (没有快照才整表读一次并写快照), 之后读令牌不再查库; 写令牌的每条路径同步改它。 */
   private cache(): Grants {
     if (this.mem) return this.mem;
-    const mem: Grants = { byId: new Map(), byHash: new Map(), sorted: null, fresh: new Set(), snapAt: 0, usedDirty: false };
+    const mem: Grants = { byId: new Map(), byHash: new Map(), sorted: null, fresh: new Set(), snapAt: 0, usedDirty: false, rowUsed: new Map() };
     const raw = this.sql.exec<{ v: string }>("SELECT v FROM ctx_snap WHERE k = ?", SNAP_KEY).toArray()[0]?.v;
     if (raw) {
       const snap = JSON.parse(raw) as Snap;
@@ -343,9 +341,8 @@ export class CtxStore {
       return (this.mem = mem);
     }
     for (const r of this.sql.exec<{ id: string; hash: string; body: string }>("SELECT id, hash, body FROM ctx_grant").toArray()) {
-      mem.byId.set(r.id, freeze(JSON.parse(r.body) as CtxGrant));
-      mem.byHash.set(r.hash, r.id);
-      mem.fresh.add(r.id);
+      const g = freeze(JSON.parse(r.body) as CtxGrant);
+      mem.byId.set(r.id, g), mem.byHash.set(r.hash, r.id), mem.fresh.add(r.id), mem.rowUsed.set(r.id, g.used ?? 0);
     }
     this.mem = mem;
     this.snap();
@@ -377,6 +374,9 @@ export class CtxStore {
     mem.byId.set(g.id, freeze(structuredClone(g)));
     mem.sorted = null;
   }
+
+  /** 令牌行刚按 g 整体写过: 记下行里的 used (本次唤醒对过库的才算数, #1400)。 */
+  private saved = (g: CtxGrant): void => void (this.cache().fresh.has(g.id) && this.cache().rowUsed.set(g.id, g.used ?? 0));
 
   private drop(ids: Iterable<string>): void {
     const mem = this.cache();
@@ -444,7 +444,7 @@ export class CtxStore {
   /** 重置 (#811): 换令牌 hash 与授权体, 清掉每群对话, 下一句 @ 在各群重新开。 */
   rekey(g: CtxGrant, hash: string): void {
     if (this.sql.exec("UPDATE ctx_grant SET hash = ?, body = ? WHERE id = ?", hash, JSON.stringify(g), g.id).rowsWritten > 0) {
-      this.put(g, hash);
+      this.put(g, hash), this.saved(g);
       this.snap();
     }
     this.sql.exec("DELETE FROM ctx_session WHERE gid = ?", g.id);
@@ -462,7 +462,7 @@ export class CtxStore {
 
   update(g: CtxGrant): void {
     if (this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) {
-      this.put(g);
+      this.put(g), this.saved(g);
       this.snap();
     }
   }
