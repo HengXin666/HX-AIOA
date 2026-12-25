@@ -1,4 +1,4 @@
-import { type ClientKind, type CtxStreamFilter, type Envelope, type HostCard, type MsgFrame, type StreamRole, globMatch } from "@hx-aioa/protocol";
+import { ANDROID_DEVICE_PREFIX, type ClientKind, type CtxStreamFilter, type Envelope, type HostCard, type MsgFrame, type StreamRole, globMatch } from "@hx-aioa/protocol";
 import { groupOf } from "./store";
 import { PROTO_LEGACY, PROTO_V1 } from "./constants";
 import { eventText } from "./event-text";
@@ -125,6 +125,11 @@ export class Sockets {
     if (owner.some((x) => !x.a.bg)) out.add(ownerId);
     for (const [uid, conns] of byUid) if (conns.some((x) => !x.a.bg)) out.add(uid);
     return out;
+  }
+
+  /** 主人的安卓连着 (前台与后台常驻都算: 两种都收 ev 帧, 也都回 ack), 兜底推送据此决定等不等 ack。 */
+  androidOnline(): boolean {
+    return this.idx().owner.some((x) => x.a.device.startsWith(ANDROID_DEVICE_PREFIX));
   }
 
   /** 有连接的子号 (含安卓后台连接); 主人另算。 */

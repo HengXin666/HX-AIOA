@@ -120,10 +120,12 @@ test("看得到但不是项目成员 (系统管理员) 不推, @ 了也不推", 
 
 test("兜底推送按判定排: 群里没 @ 我的话不排, @ 我才排", async () => {
   const t = setup();
-  const armed: string[] = [];
-  const timers = { set: async (n: string) => void armed.push(n) } as never;
+  // 兜底改在内存 (安卓没连着就立刻推): 数插件通道收到的推送
+  const armed: number[] = [];
+  const timers = { set: async () => {} } as never;
   const storage = { put: async () => {}, get: async () => undefined, delete: async () => true } as never;
   const p = new Pipeline({ MIPUSH_APP_SECRET: "s" } as never, storage, t.store, { rules: async () => [] } as never, {} as never, t.core.sockets, timers);
+  p.ext = { before: (ev) => ev, route: () => undefined, saved() {}, transport: async (job) => (armed.push(job.seq), true), hasTransport: () => true };
   p.notifies = async (e) => notifies(t.core, e, ME, false);
   const route = { action: "push" as const, channels: ["ws" as const, "mipush" as const], reason: "群聊" };
   const input = { kind: "event" as const, channel: G1, data: { title: "hi", severity: "normal" as const } };
