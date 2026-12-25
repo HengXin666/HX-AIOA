@@ -37,6 +37,7 @@ object ApiPaths {
     const val PATH_BGM_STATUS = "api/v1/bgm/status"
     const val PATH_BGM_TOKEN = "api/v1/bgm/token"
     const val PATH_BOT_SEND = "api/v1/bots/{bot}/send"
+    const val PATH_CF_ENDPOINTS = "api/v1/cf/endpoints"
     const val PATH_CF_HISTORY = "api/v1/cf/history"
     const val PATH_CF_SQL = "api/v1/cf/sql"
     const val PATH_CF_STORAGE = "api/v1/cf/storage"

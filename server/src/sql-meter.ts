@@ -447,8 +447,8 @@ export class SqlMeter {
     return { since: s?.since || day, entries: today && day > (s?.upto ?? "") ? seenWith(base, day, today.entries) : { ...base } };
   }
 
-  /** 报表: 当天累计, 按读行数从大到小; prev 取前一天。 */
-  async report(now = Date.now(), prev = false): Promise<SqlMeterReport> {
+  /** 报表: 当天累计, 按读行数从大到小; prev 取前一天; seen 为假时不读跨天入口记录 (按接口页与归档不碰库, #1504)。 */
+  async report(now = Date.now(), prev = false, seen = !prev): Promise<SqlMeterReport> {
     let saved: Saved | null;
     if (prev) {
       saved = (await this.storage?.get<Saved>(KEY_PREV)) ?? null;
@@ -484,7 +484,7 @@ export class SqlMeter {
       ...(saved?.rest ? { rest: saved.rest } : {}),
       ...(saved?.restores ? { restores: saved.restores } : {}),
       ...(saved?.gaps ? { gaps: saved.gaps } : {}),
-      ...(prev ? {} : { seen: await this.seenNow(saved) }),
+      ...(seen ? { seen: await this.seenNow(saved) } : {}),
     };
   }
 }

@@ -283,4 +283,27 @@ export const AOP_POINTS_REGISTER = {
     core: "core:plugin-action-route (server/src/plugins/api-actions.ts)",
     issue: "#1170",
   },
+  // CF 计量小时桶归档到 VPS (#1504): cron halfHourly 里把收完的小时桶按入口合计 (不带语句) 交出去, prune 是要删的整天 (UTC 日, 留 30 天);
+  // core: 经 store.vps.call 写主人 hxoad 的 pstore 命名空间 aioa.cf_meter (键按小时起点, 重复交只覆盖), 没有 VPS 时跳过; 切面可删减入口, 改存处或不存
+  "cf.meter.archive": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), now: ctx("number"), hours: list("CfEpHour[]"), prune: list("string[]") },
+    output: { n: scalar("number"), pruned: scalar("number"), skip: scalar("string?") },
+    core: "core:archive-pstore (server/src/cf-meter-archive.ts)",
+    issue: "#1504",
+  },
+  // CF 额度页 "按接口" 的数据 (#1504): days 是 1 或 7; core: 今天读 Hub 内存计量 (按入口与语句), 历史经 store.vps.call 列 aioa.cf_meter 的小时桶, VPS 不在线只回今天并标出, 不碰 SQLite; 切面可删减入口或补别的实例
+  "cf.endpoints.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), days: ctx("CfEpDays"), now: ctx("number") },
+    output: { report: scalar("CfEndpoints") },
+    core: "core:meter-and-vps (server/src/cf-endpoints.ts)",
+    issue: "#1504",
+  },
 } as const satisfies Record<string, AopPointDef>;

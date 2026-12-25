@@ -166,3 +166,23 @@ export const PATH_CTX_CF = `${PATH_CTX}/cf`;
 export const CTX_CF_PREV_Q = "prev";
 // usage 查不到 (没配 CF 令牌, CF 接口出错) 时给 usageError, 不影响 sql
 export type CtxCfReport = { prev: boolean; usage?: CfUsage; usageError?: string; sql?: CfSqlReport; cover?: CfCover; coverError?: string };
+
+// 按接口 (#1504): GET PATH_CF_ENDPOINTS?days=1|7 (主人, 路径在 paths.ts), 今天 Hub 内存计量 + VPS 归档的入口级小时桶; 排行, 未计量与满载估算在浏览器算
+export const CF_EP_DAYS_Q = "days";
+export const CF_EP_DAYS = [1, 7] as const;
+export type CfEpDays = (typeof CF_EP_DAYS)[number];
+// DO 时长按 0.125 GB 计 (128 MB 实例): GB-s = 活跃秒 × CF_DO_GB
+export const CF_DO_GB = 0.125;
+// 五个维度, 键与 CfUsageItem.key 同名, 按这个顺序切换
+export const CF_EP_DIMS = ["rowsWritten", "rowsRead", "doRequests", "doDuration", "workerRequests"] as const;
+export type CfEpDim = (typeof CF_EP_DIMS)[number];
+// 一个入口一小时 (或一天) 的合计: n 入口次数, r / w 行读写, ms 活跃毫秒 (同入口并发取并集), c 它触发的冷唤醒
+export type CfEpCell = { n: number; r: number; w: number; ms: number; c: number };
+export type CfEpHour = { at: number; e: Record<string, CfEpCell> };
+// 今天这个入口最费的语句 (Hub 计量的语句行, 按行读 + 50 × 行写排)
+export type CfEpStmt = { stmt: string; n: number; r: number; w: number; plugin?: string };
+// vps: on 时 archivedAt 是窗口里最后一次归档的时刻, 没归档过没有; off 时 reason 是原因, 只有今天
+export type CfEpVps = { on: true; archivedAt?: number } | { on: false; reason: string };
+// today: 今天 (UTC 日) 按入口合计; hours: 窗口内的小时桶 (升序, 今天及 26 小时内取内存, 更早取 VPS); red: 每个维度的每日红线 (免费额度 × 红线比例)
+export type CfEndpoints = { day: string; at: number; since: number; days: CfEpDays; today: Record<string, CfEpCell>; stmts: Record<string, CfEpStmt[]>; hours: CfEpHour[]; red: Partial<Record<CfEpDim, number>>; vps: CfEpVps };
+export const isCfEpDays = (v: unknown): v is CfEpDays => (CF_EP_DAYS as readonly unknown[]).includes(v);

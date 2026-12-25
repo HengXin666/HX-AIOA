@@ -122,6 +122,8 @@ export const PATH_CF_ZONES = `${API_V1}/cf/zones`;
 export const PATH_CF_STORAGE = `${API_V1}/cf/storage`;
 // SQL 计量 (#169): 当天按 "入口 + 语句" 的行读写, ?prev=1 取前一天
 export const PATH_CF_SQL = `${API_V1}/cf/sql`;
+// 按接口 (#1504): 今天的入口计量 + VPS 归档的小时桶, ?days=1|7
+export const PATH_CF_ENDPOINTS = `${API_V1}/cf/endpoints`;
 // CF 用量每日记录与预算对照 (#169), ?days= 默认 30
 export const PATH_CF_HISTORY = `${API_V1}/cf/history`;
 // Web Push (W3): 取 VAPID 公钥; 每个 Web 设备 PUT 订阅 / DELETE 取消
