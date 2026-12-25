@@ -68,10 +68,10 @@ export const GATEWAY_ONLINE_ASPECTS: GrantAdvices<CloudAgentHub> = {
   "agent.gateway.online": async (hub, jp, next) => {
     const g = jp.input.grant;
     const t = g.target;
-    if (!t || hub.ownerOf(t.gateway) !== g.uid) return next();
+    const gw = t ? hub.gateway(t.gateway) : null;
+    if (!t || !gw || gw.u !== g.uid || !gw.base) return next();
     const svc = hub.of(g.uid);
-    const base = (await svc.list()).find((x) => x.id === t.gateway)?.base;
-    if (!base) return next();
+    const base = gw.base;
     return { reach: await hub.reach.check(base, t.accountId, () => svc.health(t.gateway)) };
   },
 };

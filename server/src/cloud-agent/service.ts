@@ -118,6 +118,7 @@ export class CloudAgentService {
   retry?: ForbiddenRetry; // 切点 cloud-agent.forbidden.retry 绑好宿主的一层 (#861); 没绑时用 core
   clock?: RotateClock; // 换 IP 后的等待 (#1053), 单测换假时钟
   switching?: RotateSwitch; // 换完 IP 等新出口时通知宿主 (推 op_state switching)
+  changed?: () => void; // 接入增删 (归属或地址变了) 时通知宿主作废缓存 (#1489)
 
   constructor(
     private readonly env: Env,
@@ -371,6 +372,7 @@ export class CloudAgentService {
     if (full()) throw limit();
     const id = hex(ID_BYTES);
     this.sql.exec(`INSERT INTO ${this.table} (id, name, base, token, at, u) VALUES (?, ?, ?, ?, ?, ?)`, id, input.name, input.base, token, now, this.uid);
+    this.changed?.();
     return { id, name: input.name, base: input.base, at: now, health: pick(health, "version") };
   }
 
@@ -379,13 +381,17 @@ export class CloudAgentService {
   }
 
   remove(id: string): boolean {
-    return this.sql.exec(`DELETE FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
+    const gone = this.sql.exec(`DELETE FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
+    if (gone) this.changed?.();
+    return gone;
   }
 
   /** 停用并清除这个账号的接入与它们的发送记录 (经切点 drop, hxoad 上的一并删)。 */
   async purge(): Promise<number> {
     const sent = await this.store.drop(this.rows().map((r) => r.id));
-    return sent.length + this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten;
+    const n = this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten;
+    if (n) this.changed?.();
+    return sent.length + n;
   }
 
   async workspace(id: string): Promise<CloudAgentWorkspace> {

@@ -70,6 +70,7 @@ test("切点 agent.gateway.online: 群在读列表给桥接 Agent 带 reach, 插
   const reach: CtxReach = { ok: true, at: Date.now() };
   const hub = {
     ownerOf: (gw: string) => (gw === "gw" ? ISSUER : null),
+    gateway: (gw: string) => (gw === "gw" ? { u: ISSUER, base: "https://gw.example" } : null),
     of: () => ({ list: async () => [{ id: "gw", base: "https://gw.example" }], health: async () => ({ ok: true }) }),
     reach: { check: async () => reach },
   } as unknown as CloudAgentHub;
