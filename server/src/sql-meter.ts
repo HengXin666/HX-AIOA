@@ -3,7 +3,7 @@ import { EDGE_URL, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer
 export { type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
 import { TableOwners } from "./sql-meter-owner";
-import { SEP, type Span, foldRest, intoActive, intoHour, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
+import { SEP, type Span, foldRest, intoActive, intoHour, legacyHour, legacyRows, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
 // 离上次落库超过 persistMs 就在入口结束时落一次库 (#1165: 原来只有 cron 每 30 分钟落, 两次之间被回收的唤醒全丢)。
@@ -464,7 +464,8 @@ export class SqlMeter {
       saved = await this.merged(now);
       await this.save(saved);
     }
-    const rows = [...(saved?.rows ?? [])].sort((a, b) => b.r - a.r || b.w - a.w);
+    // #1511: 老格式 其他|其他 行读出时改名为遗留, 存的不动
+    const rows = legacyRows(saved?.rows ?? []).sort((a, b) => b.r - a.r || b.w - a.w);
     // 合计含溢出 rest (#1493)
     const rest = Object.values(saved?.rest ?? {});
     const sum = (k: "r" | "w") => rows.reduce((n, r) => n + r[k], 0) + rest.reduce((n, r) => n + r[k], 0);
@@ -479,7 +480,7 @@ export class SqlMeter {
       rows,
       ms: saved?.ms ?? {},
       plugins: pluginUse(rows),
-      hours: Object.values(saved?.hours ?? {}).sort((a, b) => a.at - b.at),
+      hours: Object.values(saved?.hours ?? {}).map(legacyHour).sort((a, b) => a.at - b.at),
       ...(saved?.byEntry ? { byEntry: saved.byEntry, otherByEntry: otherByEntry(saved.byEntry, rows) } : {}),
       ...(saved?.rest ? { rest: saved.rest } : {}),
       ...(saved?.restores ? { restores: saved.restores } : {}),

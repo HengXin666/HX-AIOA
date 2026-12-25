@@ -229,6 +229,8 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   const lost = rw();
   // 每小时按实例的账单 (只已计量对象, 计量起点后到 at 为止)
   const byHour = new Map<number, Map<string, CfRW>>();
+  // #1511: 每小时的回收丢段账单, 满载推算单列峰值小时的 lost
+  const lostHour = new Map<number, CfRW>();
   const objs = billed.map(({ name, o, status }) => {
     const p = status === "metered" ? metered.get(name) : undefined;
     const from = p ? q15(p.since ?? 0) : mainSince;
@@ -245,7 +247,10 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
       }
       if (slot !== "comparable") continue;
       add(win, b.r, b.w);
-      if (p && (p.gaps ?? []).some((g) => b.at < g.to && b.at + Q_MS > g.from)) add(gone, b.r, b.w);
+      if (p && (p.gaps ?? []).some((g) => b.at < g.to && b.at + Q_MS > g.from)) {
+        add(gone, b.r, b.w);
+        add(lostHour.get(hourOf(b.at)) ?? lostHour.set(hourOf(b.at), rw()).get(hourOf(b.at))!, b.r, b.w);
+      }
     }
     if (p) add(lost, gone.r, gone.w);
     else {
@@ -296,6 +301,7 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
       settled: h + HOUR_MS <= settledAt,
       comparable: h >= comparableFrom,
       parts: partsOf(names, b, meterParts(m, names, mainName)),
+      ...(lostHour.has(h) ? { lost: { ...lostHour.get(h)! } } : {}),
     });
   }
   // 唤醒底噪与解释只拿可比已结算的小时, 至少两个有唤醒的小时才给底噪

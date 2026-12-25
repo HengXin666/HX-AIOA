@@ -177,3 +177,36 @@ test("cfText (#1493): 溢出按入口与最重语句 (当天与最新一小时),
   // 没有 rest 的老服务端不打
   assert.doesNotMatch(cfText({ prev: false, sql: SQL }), /「其他」按入口与语句|「其他」拆/);
 });
+
+test("cfText (#1511): 满载推算五项对红线差额, lost 单列; 小时行带其他写占比与遗留; 计量峰值小时 × 24", () => {
+  const at = Date.UTC(2026, 11, 24, 16);
+  const full = {
+    at: at + 3 * H + 600_000, settledTo: at + 3 * H, hours: 19,
+    items: [
+      { key: "rowsWritten", label: "DO 行写入", unit: "行", limit: 100_000, red: 10_000, peak: 2_452, peakAt: at + H, full: 58_848, gap: 48_848, lost: 120 },
+      { key: "doRequests", label: "DO 请求", unit: "次", limit: 100_000, red: 10_000, peak: 300, peakAt: at, full: 7_200, gap: -2_800 },
+      { key: "doDuration", label: "DO 时长", unit: "GB-s", limit: 13_000, red: 1_300, peak: 0, full: 0, gap: -1_300, unavailable: "查不到" },
+    ],
+    lost: rw(118_724, 7_184), outside: rw(10, 2_204),
+  };
+  const hour = (a, w, extra) => ({ at: a, wakes: 1, rowsRead: 100, rowsWritten: w, entries: {}, rows: [], ...extra });
+  const hours = [
+    hour(at, 1_380, { rows: [{ entry: "#1496 前遗留", stmt: "其他", n: 1, r: 0, w: 1_190 }] }),
+    hour(at + H, 2_452),
+    hour(at + 2 * H, 1_867, { rest: { 其他: { n: 3, r: 8, w: 40, stmt: "UPDATE y", sr: 1, sw: 20 }, hook: { n: 1, r: 1, w: 500, stmt: "INSERT", sr: 1, sw: 500 } } }),
+    hour(at + 3 * H, 9_999),
+  ];
+  const t = cfText({ prev: false, usage: USAGE, full, sql: { ...SQL, hours } });
+  assert.match(t, /满载推算 \(全账号, 已结算峰值小时 × 24, 红线 = 免费额度 10%; 已结算 19 小时, 到 19:00 UTC\):/);
+  assert.match(t, /DO 行写入: 峰值 17:00 2,452 行\/h → 满载 58,848 行 \(58\.8%\), 红线 10,000 行, 超 48,848 行; 峰值小时里回收丢段 120 行不进任何入口/);
+  assert.match(t, /DO 请求: 峰值 16:00 300 次\/h → 满载 7,200 次 \(7\.2%\), 红线 10,000 次, 余 2,800 次\n/);
+  assert.match(t, /DO 时长: 查不到 \(查不到\)/);
+  assert.match(t, /不进任何入口 \(已在账单里, 按入口相加会漏\): 回收丢段 lost 读 118,724 写 7,184, 计量起点前 outside 读 10 写 2,204/);
+  assert.ok(t.indexOf("满载推算") < t.indexOf("SQL 计量"), "满载段在明细前");
+  assert.match(t, /16:00 读 100 写 1,380 唤醒 1 #1496 前遗留 写 1,190/);
+  assert.match(t, /18:00 读 100 写 1,867 唤醒 1 其他 写 40 \(2\.1%\)/);
+  assert.match(t, /「其他」拆 \(最新一小时 18:00\): hook 读 1 写 500 \(最重 INSERT 写 500\), 其他 \(淘汰的轻入口\) 读 8 写 40/);
+  assert.match(t, /计量峰值小时 \(17:00\) 写 2,452 × 24 = 全天行写约 58,848 \(免费额度 58\.8%\)/);
+  assert.match(cfText({ prev: false, fullError: "HTTP 502", sql: SQL }), /满载推算: 查不到 \(HTTP 502\)/);
+  assert.match(cfText({ prev: false, full: { ...full, hours: 0 }, sql: SQL }), /还没有已结算的整点/);
+});
