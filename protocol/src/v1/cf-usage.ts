@@ -79,7 +79,8 @@ export const PLUGIN_WRITE_QUOTA = 5_000;
 // #1387: since 该实例计量起点, gaps 回收丢段 (从库里接上时, 上次落库到这次唤醒之间), restores 当天那份从哪接上的
 export type CfSqlGap = { from: number; to: number };
 // stale: 边缘副本比库旧, 改从库接的次数 (#1396)
-export type CfSqlRestores = { edge: number; store: number; fresh: number; stale?: number };
+// edgeNone / edgeBad (#1528): 从库接时边缘缓存两格都没有 / 有但读不出 (解析失败) 的次数
+export type CfSqlRestores = { edge: number; store: number; fresh: number; stale?: number; edgeNone?: number; edgeBad?: number };
 export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWritten: number; since?: number; gaps?: CfSqlGap[]; restores?: CfSqlRestores };
 // 小时桶 (#1342): at 是该小时起点 (UTC, 毫秒); rows 是这一小时的入口+语句增量 (语句行数封顶, 超出的并进其他), entries 是入口次数。
 // 每 3 小时检查点拿它算间隔增量与按速率推算全天, 不用靠两次快照相减。只留最近 26 小时。
