@@ -293,6 +293,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/ctx/store-schema.ts": "写死: 外接令牌表的建表与一次性迁移, 拆自 ctx/store.ts (#1537), 行为不变, 不该给插件改",
     "server/src/ctx/cf-full.ts": "agent.cf.read",
     "protocol/src/v1/agent-board.ts": "ui.shell.agent.board",
     "client/web/src/ui/shell/agent-board-fold.ts": "写死: #1503 Agent 状态列表空闲分组收起与否的本机界面偏好 (localStorage), 不改状态判定, 没有请求或推送",
