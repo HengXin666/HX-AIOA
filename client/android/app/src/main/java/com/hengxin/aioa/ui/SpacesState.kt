@@ -174,7 +174,7 @@ class SpacesState(
             is ServerFrame.ChatSync -> if (frame.topic != TOPIC_TODOS) return false
             is ServerFrame.PDataSync -> {
                 if (frame.plugin != Constants.TODO_PLUGIN || frame.coll != Constants.TODO_COLL) return false
-                // 别人共享给我的分区 (#204) 有自己的 rev, 由插件界面 hengxin666.todo.shared 按 pdata_sync 重取 (#1362), 这里只管自己那份
+                // 别人共享给我的分区 (#204) 有自己的 rev, 由待办插件的共享界面按 pdata_sync 重取 (#1362), 这里只管自己那份
                 if (frame.owner == null && frame.rev > todoRev && todoAsked.isNotEmpty()) pullTodos()
             }
             is ServerFrame.TaskLog -> {

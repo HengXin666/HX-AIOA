@@ -177,7 +177,7 @@ object Constants {
     const val EVENTS_PATH = ApiPaths.CLOUD_AGENT_EVENTS
     const val KEYS_PATH = ApiPaths.PATH_KEYS
     const val CHATS_API = ApiPaths.PATH_CHATS
-    // 插件数据 pdata 与待办插件 (#101): 待办存在 hengxin666.todo 的 items 集合, 与 protocol/src/v1/plugin-todo.ts 一致
+    // 插件数据 pdata 与待办插件 (#101): 待办存在待办插件的 items 集合, 与 protocol/src/v1/plugin-todo.ts 一致
     const val PDATA_API = ApiPaths.PATH_PDATA_ROOT
     // 插件界面 (#209): GET 取界面, POST { call, args, form } 执行动作
     const val PLUGIN_VIEW_API = ApiPaths.PATH_PLUGIN_VIEW_ROOT
@@ -191,9 +191,11 @@ object Constants {
     const val SHARES_PATH = ApiPaths.PATH_SHARES
     const val TODO_SHARE_AREA = "area"
     const val QUERY_OWNER = "owner"
-    const val TODO_PLUGIN = "hengxin666.todo"
-    // 待办看板 (#1309): 待办插件出的插件界面, 与 protocol TODO_BOARD_VIEW 一致; 群里的看板经 app.page 的 ctx.path = chat/<群>
-    const val TODO_BOARD_VIEW = "hengxin666.todo.board"
+    // 待办插件的 id 与看板 (#1309, 群里的看板经 app.page 的 ctx.path = chat/<群>) 从协议生成 (proto/ProtoIds.kt, #1311), 不手写
+    const val TODO_PLUGIN = com.hengxin.aioa.proto.ProtoIds.TODO_PLUGIN
+    const val TODO_BOARD_VIEW = com.hengxin.aioa.proto.ProtoIds.TODO_BOARD_VIEW
+    // 看板挂在 app.page 的那一项: 待办详情的站内地址 #/plugins/<插件>/<挂载>/todo/<群>/<id> (协议 todoItemHref)
+    const val TODO_BOARD_PAGE = com.hengxin.aioa.proto.ProtoIds.TODO_BOARD_PAGE
     const val TODO_BOARD_CHAT = "chat/"
     // 待办详情与编辑 (#1310): 同一项挂载的 ctx.path = todo/<群>/<id>, 与 protocol TODO_ITEM_PREFIX 一致
     const val TODO_ITEM_PATH = "todo/"
@@ -209,7 +211,7 @@ object Constants {
     const val PLUGIN_COMMAND_PATH = ApiPaths.PATH_PLUGIN_COMMAND_ROOT
     // 插件群 = 前缀 + 槽位 (改过 id 的插件沿用旧 id 的群, 见 protocol pluginChannel)
     const val PLUGIN_CHANNEL_PREFIX = "plugin-"
-    val PLUGIN_SLOTS = mapOf(TODO_PLUGIN to "todo")
+    val PLUGIN_SLOTS = mapOf(TODO_PLUGIN to com.hengxin.aioa.proto.ProtoIds.TODO_LEGACY_ID)
     // 群邀请链接: hxaioa://join?server=..&code=.., 与服务端 APP_SCHEME 一致
     const val APP_SCHEME = "hxaioa"
     const val JOIN_HOST = "join"

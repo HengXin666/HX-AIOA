@@ -74,11 +74,6 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
     }
     // 网盘 (#154) 整页是文件列表, 自己管滚动
     if (board == BOARD_DRIVE && rememberDriveOn()) return com.hengxin.aioa.ui.drive.DrivePage(chat)
-    // 待办空间整页是看板 (#152, 待办插件的插件界面挂 space.panel, #1309): 看板自己管滚动, 不放进可滚动的卡片列
-    if (picked != null && isTodoSpace(picked)) return Column(Modifier.fillMaxSize()) {
-        if (!LocalShellBar.current) BoardChips(chat, spaces, board, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        com.hengxin.aioa.ui.todo.TodoBoardSlot(chat.spaces, chat.views, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f), com.hengxin.aioa.ui.pview.SLOT_SPACE_PANEL)
-    }
     // 云 Agent 网关空间整页 (#187): 列表与对话自己管滚动和返回
     if (picked != null && com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace(picked)) return Column(Modifier.fillMaxSize()) {
         if (!LocalShellBar.current) BoardChips(chat, spaces, board, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

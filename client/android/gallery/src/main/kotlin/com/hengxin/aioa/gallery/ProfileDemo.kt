@@ -140,7 +140,7 @@ fun AgentSettingsDemo() {
             }
             HomeSection("版本") {
                 HomeRow("hx-aioa", "1.1 · 已是最新", end = { SoftTag("最新", c.success) })
-                HomeRow("hengxin666.todo", "2.1 · 应有 2.2 (小更新, 下一轮自动装)", divider = true, end = { SoftTag("小更新", pal.chart2) })
+                HomeRow("acme.notes", "2.1 · 应有 2.2 (小更新, 下一轮自动装)", divider = true, end = { SoftTag("小更新", pal.chart2) })
                 HomeRow("命令行", "hxaioa 0.4.0", divider = true)
                 HomeRow("大更新自动执行", "开启后要重发一次接入语才生效", divider = true, end = { FlatSwitch(false) })
             }

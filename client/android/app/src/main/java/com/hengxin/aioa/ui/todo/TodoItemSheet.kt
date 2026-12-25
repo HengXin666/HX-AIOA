@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
 import android.net.Uri
+import java.net.URLDecoder
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.imePadding
@@ -33,6 +34,24 @@ data class TodoAt(val channel: String, val id: String, val fresh: Boolean = fals
         val q = listOfNotNull(if (fresh) "new=1" else null, parent?.let { "parent=" + Uri.encode(it) }, area?.let { "area=" + Uri.encode(it) })
         return Constants.TODO_ITEM_PATH + Uri.encode(channel) + "/" + Uri.encode(id) + if (q.isEmpty()) "" else "?" + q.joinToString("&")
     }
+}
+
+// 待办详情的站内地址前缀, 同协议 todoItemHref: #/plugins/<待办插件>/<看板挂载>/todo/
+private val ITEM_HREF = "${com.hengxin.aioa.ui.pview.VIEW_IN_APP}plugins/${Constants.TODO_PLUGIN}/${Constants.TODO_BOARD_PAGE}/${Constants.TODO_ITEM_PATH}"
+private const val Q_FRESH = "new"
+private const val Q_PARENT = "parent"
+private const val Q_AREA = "area"
+private val dec = { s: String -> URLDecoder.decode(s, Charsets.UTF_8.name()) }
+
+/** 读回协议 todoItemHref (插件界面动作回的去向, #1311); 不是待办详情返回 null。 */
+fun todoAtOf(href: String): TodoAt? {
+    if (!href.startsWith(ITEM_HREF)) return null
+    val path = href.substring(ITEM_HREF.length).substringBefore('?')
+    val query = href.substringAfter('?', "")
+    val parts = path.split('/')
+    if (parts.size != 2 || parts.any { it.isEmpty() }) return null
+    val q = query.split('&').filter { '=' in it }.associate { it.substringBefore('=') to dec(it.substringAfter('=')) }
+    return TodoAt(dec(parts[0]), dec(parts[1]), q[Q_FRESH] == "1", q[Q_PARENT], q[Q_AREA])
 }
 
 /**

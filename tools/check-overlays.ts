@@ -19,7 +19,6 @@ export const LEGACY: Record<string, number> = {
   "client/android/app/src/main/java/com/hengxin/aioa/ui/settings/CfUsagePage.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/settings/PluginShowcase.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt": 1,
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/todo/TodoCompact.kt": 1,
   "client/web/src/ui/agent/gui/FileFinder.tsx": 1,
   "client/web/src/ui/term/TermPage.tsx": 1,
 };

@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 class SpaceIconTest {
     @Test
     fun 内置页面与插件空间都用自选图标_插件没选时用声明的() {
-        val todo = Space("todo", "点子待办", icon = "lightbulb", origin = "hengxin666.todo")
+        val todo = Space("todo", "点子待办", icon = "lightbulb", origin = "acme.notes")
         val mine = Space("hx", "HX", icon = "server", origin = "a.b", layout = SpaceLayout(icon = "img:0123456789abcdef01234567"))
         val tabs = homeTabs(listOf(todo, mine), 0, icons = mapOf(Tab.CHAT.name to "mail", BOARD_DAILY to "svg:abcdef0123456789abcdef01"))
         val icon = tabs.associate { it.id to it.icon }

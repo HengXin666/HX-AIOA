@@ -47,7 +47,8 @@ import com.hengxin.aioa.ui.ChatGroups
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.FILE_TEXT_PREFIX
 import com.hengxin.aioa.ui.feed.FeedBubble
-import com.hengxin.aioa.ui.todo.TodoChips
+import com.hengxin.aioa.ui.pview.MessagePart
+import com.hengxin.aioa.ui.pview.MessageSlot
 
 private const val MUTED = 0.65f
 private const val CODE_BG = 0.1f
@@ -175,10 +176,10 @@ internal class GroupHandler(
 
 /**
  * 一条群消息的正文 (ChatRoom 自定义正文): 转发来源, 合并转发卡片, 推送卡片, HTML 卡片, 文件卡 + Markdown,
- * 跳转目标 "打开", 插件按钮; 待办群在下面挂这条生出来的待办 (#122)。
+ * 跳转目标 "打开", 插件按钮; 下面挂插件经插槽 chat.message 给这条的内容 (如它生出来的待办, #122 #1311)。
  */
 @Composable
-internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, todo: Boolean) {
+internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, parts: List<MessagePart>) {
     val c = Aioa.colors
     val muted = fg.copy(alpha = MUTED)
     // 自己的链接跟气泡字色只在 QQ 排法 (主色容器气泡); Multica 排法不套气泡, 链接同别人用主色 (#797)
@@ -229,7 +230,7 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                 m.acts?.let { NoticeActs(it) }
             }
         }
-        if (todo) TodoChips(model.spaces, model.views, group, m.seq, m.mine) { seq -> model.groups.jumpTo(seq) }
+        if (m.deleted == null) MessageSlot(model.views, parts, m.mine)
     }
 }
 

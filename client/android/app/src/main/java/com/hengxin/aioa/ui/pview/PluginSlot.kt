@@ -25,6 +25,7 @@ import com.hengxin.hxui.KitNotice
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.hxui.KitTone
 import com.hengxin.aioa.kit.PluginView
+import com.hengxin.aioa.kit.PvNode
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.ui.settings.ContribCache
 import com.hengxin.aioa.ui.settings.PluginClient
@@ -46,7 +47,7 @@ const val SLOT_OVERVIEW_CARD = "overview.card"
 const val SLOT_HOST_DETAIL = "host.detail"
 const val SLOT_REPO_DETAIL = "repo.detail"
 const val SLOT_RES_DETAIL = "res.detail"
-// 插件空间面板 (待办空间的整页看板经它取, #1309)
+// 插件空间面板 (#209)
 const val SLOT_SPACE_PANEL = "space.panel"
 // 宿主原生页的插槽 (#1359, protocol HOST_PAGES): 资源子项, 插件空间整页, 插件空间页头动作
 const val SLOT_RES_NAV = "res.nav"
@@ -80,6 +81,8 @@ data class SlotMount(
     val error: String? = null,
     // 宿主原生页 id (与 view 二选一, protocol HOST_PAGES)
     val host: String? = null,
+    // overview.card 默认勾上 (#1311, protocol MountDecl.pin): 用户没取消过就显示
+    val pin: Boolean = false,
 )
 
 object SlotJson {
@@ -88,7 +91,7 @@ object SlotJson {
     private fun mount(m: JSONObject): SlotMount = SlotMount(
         m.optString("id"), m.optString("slot"), m.optString("plugin"), m.optString("view"), m.optString(K_TITLE).ifEmpty { m.optString("id") },
         m.str("icon"), m.str("summary"), m.optInt("order"),
-        m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"), m.str("host"),
+        m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"), m.str("host"), m.optBoolean("pin"),
     )
 
     /** 批量接口 SlotReply 的 items (带界面); 服务端已排好序, 这里再按 order 稳定排一次。 */
@@ -261,14 +264,20 @@ fun PluginDetailSlot(plugin: String, views: PluginViews) {
     list.forEach { m -> KitFold(m.title, m.summary) { MountBody(views, m, emptyMap()) } }
 }
 
+/** 界面只有空列表 (或空状态) 时算空: 默认显示的卡片 (重点待办这类, #1311) 空着就不占位置。 */
+fun pvEmpty(v: PluginView): Boolean = v.nodes.isNotEmpty() && v.nodes.all { n -> n is PvNode.Empty || (n is PvNode.Rows && n.rows.isEmpty()) }
+
 /**
  * 区块外框的插槽 (overview.card, host.detail): 每个挂载一张 KitBlock。only 非空时只取这几项挂载 (总览勾选的卡片), plugin 给了只取这个插件的;
- * 只有批量接口这一层轮询 (overview.card 不低于 60 秒, 不在前台不轮询), 卡片自己不再轮询; more 是外框右上的入口 (如铃铛里的 GitHub 今天去 GitHub 页, #1361), 宿主给。
+ * 只有批量接口这一层轮询 (overview.card 不低于 60 秒, 不在前台不轮询), 卡片自己不再轮询; more 是外框右上的入口 (如铃铛里的 GitHub 今天去 GitHub 页, #1361), 宿主给;
+ * quiet 里的挂载 (用户没亲手勾的默认卡片) 界面为空时整张不画。
  */
 @Composable
-fun PluginSlotBlocks(slot: String, views: PluginViews, ctx: Map<String, String> = emptyMap(), only: List<String>? = null, plugin: String? = null, modifier: Modifier = Modifier, more: Pair<String, () -> Unit>? = null) {
+fun PluginSlotBlocks(slot: String, views: PluginViews, ctx: Map<String, String> = emptyMap(), only: List<String>? = null, plugin: String? = null, modifier: Modifier = Modifier, more: Pair<String, () -> Unit>? = null, quiet: Set<String> = emptySet()) {
     val minPoll = if (slot == SLOT_OVERVIEW_CARD) OVERVIEW_MIN_POLL_S else 1
-    val list = rememberSlot(slot, ctx, plugin = plugin, only = only, minPoll = minPoll).filter { plugin == null || it.plugin == plugin }
+    val list = rememberSlot(slot, ctx, plugin = plugin, only = only, minPoll = minPoll).filter { m ->
+        (plugin == null || m.plugin == plugin) && !(m.id in quiet && (views.slots[views.key(m.plugin, m.view, slotQuery(m.slot, ctx))]?.view ?: m.seed)?.let(::pvEmpty) == true)
+    }
     if (list.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
         list.forEach { m -> KitBlock(m.title, icon = m.icon, action = more?.first.orEmpty(), onAction = more?.second ?: {}) { MountBody(views, m, ctx, poll = false) } }

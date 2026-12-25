@@ -134,7 +134,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
         g, gr, composer, meta?.canManage == true, emptyList(),
         onForward = { forwarding = it }, onDigest = {}, onRemove = { removing = it }, onSaveDrive = null,
         onFace = {}, onFaceLong = {}, faces = emptyMap(),
-        body = { m, fg -> GroupBody(model, group, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = {}, todo = false) },
+        body = { m, fg -> GroupBody(model, group, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = {}, parts = emptyList()) },
         // 接入 Agent (#844): + 里, 与群聊页同一处; 接入页预选本议题
         extras = if (meta?.isDm == true) emptyList() else listOf(
             ChatAction("agent", com.hengxin.aioa.Constants.CONNECT_AGENT) {

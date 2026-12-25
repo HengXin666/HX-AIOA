@@ -133,10 +133,10 @@ class TabNavTest {
     // 新外壳 (#121): 插件空间直接在顶部标签与侧栏里, 选中后是总览栏的看板, 返回先回日常
     @Test
     fun 顶部标签列出插件空间_顺序固定() {
-        val spaces = listOf(com.hengxin.aioa.kit.Space("hengxin666.todo", "点子待办", origin = "hengxin666.todo"), com.hengxin.aioa.kit.Space("hxoa", "HX OA"))
+        val spaces = listOf(com.hengxin.aioa.kit.Space("acme.notes", "点子待办", origin = "acme.notes"), com.hengxin.aioa.kit.Space("hxoa", "HX OA"))
         val ids = homeTabs(spaces, 0).map { it.id }
-        assertEquals(listOf(BOARD_DAILY, Tab.CHAT.name, Tab.AGENT.name, Tab.RESOURCES.name, "hengxin666.todo", "hxoa"), ids)
-        assertTrue(homeTabs(spaces, 0).filter { it.id in setOf("hengxin666.todo", "hxoa") }.all { it.plugin != null })
+        assertEquals(listOf(BOARD_DAILY, Tab.CHAT.name, Tab.AGENT.name, Tab.RESOURCES.name, "acme.notes", "hxoa"), ids)
+        assertTrue(homeTabs(spaces, 0).filter { it.id in setOf("acme.notes", "hxoa") }.all { it.plugin != null })
     }
 
     @Test

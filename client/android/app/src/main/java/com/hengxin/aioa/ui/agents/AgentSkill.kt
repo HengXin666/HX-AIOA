@@ -66,7 +66,7 @@ fun wantOf(a: ChatAgent, plugin: PluginSkill?): SkillReport {
     return SkillReport(a.setup ?: DEFAULT_SETUP, skills, a.autoMajor)
 }
 
-// warned 形如 "hengxin666.todo@2:new"; 只取比已装更高的大号
+// warned 形如 "acme.notes@2:new"; 只取比已装更高的大号
 private fun warnedMajor(a: ChatAgent, id: String): Int? {
     val have = parseSkillVer(a.skills?.skills?.get(id))?.first ?: 0
     return a.warned.mapNotNull { w ->

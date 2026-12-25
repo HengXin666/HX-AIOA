@@ -1,21 +1,5 @@
 package com.hengxin.aioa.kit
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.hengxin.hxui.*
-
 /** 一条待办, 对应协议 TodoItem; prio 1 急, 2 普通, 3 以后; gh* 是服务端从 GitHub 同步的 issue 状态。 */
 data class TodoRow(
     val id: String,
@@ -71,59 +55,5 @@ data class TodoRow(
         const val AREA_DEV = "开发"
         const val AREA_NONE = "未分区"
         const val MINUTE_MS = 60_000L
-    }
-}
-
-private const val DEFAULT_TODO_LIMIT = 20
-
-/** 待办组件 (App 没给看板时的简版): 与看板同一种行, 父子树可折叠, 勾选即完成; 已完成的折叠在底部, 点开可以撤销。 */
-@Composable
-fun TodoView(item: SpaceItem, source: SpaceSource, handler: SpaceHandler) {
-    val c = Aioa.colors
-    val subject = item.binds.firstOrNull()?.subject ?: return Text("待办组件需要 bind 指向群", c.danger, 12)
-    source.todoView?.let { return it(subject, item.num("limit")?.toInt() ?: DEFAULT_TODO_LIMIT) }
-    val rows = source.todos(subject)
-    if (rows == null) return StateBody(CardState.Loading) {}
-    val limit = item.num("limit")?.toInt() ?: DEFAULT_TODO_LIMIT
-    val open = rows.filter { !it.finished }
-    val done = rows.filter { it.finished }.sortedByDescending { it.updated }
-    var closed by rememberSaveable(item.id) { mutableStateOf(setOf<String>()) }
-    val line = TodoLines(subject, source.now, handler, closed) { k -> closed = if (k in closed) closed - k else closed + k }
-    if (open.isEmpty()) StateBody(CardState.Empty, "没有待办, 去群里丢个想法吧") {}
-    Column(Modifier.fillMaxWidth()) { todoForest(open).take(limit).forEach { line.Draw(it, emptyList()) } }
-    if (done.isEmpty()) return
-    var shown by rememberSaveable(item.id) { mutableStateOf(false) }
-    Row(Modifier.kitClickable { shown = !shown }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (shown) "chevron-up" else "chevron-down", c.textSecondary, 14.dp)
-        Spacer(Modifier.width(4.dp))
-        Text("已完成 ${done.size} 条", c.textSecondary, 12)
-    }
-    if (shown) Column(Modifier.fillMaxWidth()) { done.take(limit).forEach { line.Draw(TodoTree(it, emptyList()), emptyList()) } }
-}
-
-/** 待办父子树的一个节点; done / total 数的是全部后代。 */
-class TodoTree(val row: TodoRow, val kids: List<TodoTree>) {
-    val total: Int get() = kids.sumOf { 1 + it.total }
-    val done: Int get() = kids.sumOf { (if (it.row.finished) 1 else 0) + it.done }
-}
-
-/** 按 parent 搭树: 父项不在列表里的算根; 急的, 新的在前。 */
-fun todoForest(rows: List<TodoRow>): List<TodoTree> {
-    val ids = rows.map { it.id }.toSet()
-    val byParent = rows.groupBy { it.parent?.takeIf { p -> p in ids } }
-    val order = compareBy<TodoRow> { it.prio }.thenByDescending { it.updated }
-    fun build(r: TodoRow, seen: Set<String>): TodoTree =
-        TodoTree(r, byParent[r.id].orEmpty().filter { it.id !in seen }.sortedWith(order).map { build(it, seen + it.id) })
-    return byParent[null].orEmpty().sortedWith(order).map { build(it, setOf(it.id)) }
-}
-
-private class TodoLines(val subject: String, val now: Long, val handler: SpaceHandler, val closed: Set<String>, val toggle: (String) -> Unit) {
-    @Composable
-    fun Draw(n: TodoTree, lasts: TreePath) {
-        val r = n.row
-        val shut = r.id in closed
-        val fold = if (n.kids.isNotEmpty()) TodoFold(n.done, n.total, shut) { toggle(r.id) } else null
-        TodoLine(r, now, { handler.openTodo(subject, r) }, { handler.todo(subject, r, !r.finished) }, lasts = lasts, fold = fold, showRepo = true)
-        if (fold != null && !shut) n.kids.forEachIndexed { i, k -> Draw(k, lasts + (i == n.kids.lastIndex)) }
     }
 }

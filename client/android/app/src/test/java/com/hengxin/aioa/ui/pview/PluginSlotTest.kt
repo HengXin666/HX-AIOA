@@ -76,6 +76,32 @@ class PluginSlotTest {
         assertEquals(listOf("cards"), OverviewCardPrefs.shown(listOf("gone", "cards"), mountsIn(mounts, SLOT_OVERVIEW_CARD)))
     }
 
+    // pin (#1311): 声明了 pin 的卡片用户没取消过就显示, 取消后记下不再默认显示, 重新勾上就去掉取消记录
+    @Test
+    fun pinnedCardsShowUntilTurnedOff() {
+        val list = SlotJson.mounts(JSONArray("""[
+          {"id":"focus","slot":"overview.card","view":"focus","title":"重点","plugin":"a.todo","pin":true},
+          {"id":"cards","slot":"overview.card","view":"sum","title":"比价","plugin":"a.price"}]"""))
+        val focus = list.first { it.id == "focus" }
+        assertTrue(focus.pin)
+        assertEquals(listOf("focus"), OverviewCardPrefs.shown(emptyList(), list))
+        assertEquals(listOf("cards", "focus"), OverviewCardPrefs.shown(listOf("cards"), list))
+        val off = OverviewCardPrefs.flipOff(emptyList(), focus, false)
+        assertEquals(listOf("focus"), off)
+        assertEquals(emptyList(), OverviewCardPrefs.shown(emptyList(), list, off))
+        assertEquals(emptyList(), OverviewCardPrefs.flipOff(off, focus, true))
+        // 没声明 pin 的取消不记
+        assertEquals(emptyList(), OverviewCardPrefs.flipOff(emptyList(), list.first { it.id == "cards" }, false))
+    }
+
+    @Test
+    fun emptyViewIsQuiet() {
+        val empty = PvJson.view(JSONObject("""{"v":1,"nodes":[{"t":"list","rows":[],"empty":"没有重点待办"}]}"""))
+        assertTrue(pvEmpty(empty))
+        val some = PvJson.view(JSONObject("""{"v":1,"nodes":[{"t":"text","text":"有"}]}"""))
+        assertTrue(!pvEmpty(some))
+    }
+
     @Test
     fun pageRoute() {
         val r = PluginPageNav.parse("#/plugins/a.price/board/item/42")
