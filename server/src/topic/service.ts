@@ -127,21 +127,20 @@ export function topicPage(core: Core, t: Topic, before: number, limit: number, m
 }
 
 // 改了就存议题, 记改卡记录, 群流里的卡原地更新
-async function save(core: Core, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }): Promise<TopicSaved> {
+async function save(core: Core, was: Topic, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }): Promise<TopicSaved> {
   if (!r.edits.length) return { topic: fresh(core, r.topic), edits: [] };
-  core.chats.topics.put(r.topic);
+  const edits = core.chats.topics.commit(r.topic, was.status, r.edits);
   core.ctx?.stream?.dirty("topics", { room: r.topic.room });
-  const edits = core.chats.topics.addEdits(r.edits);
   await postCard(core, r.topic);
   return { topic: fresh(core, r.topic), edits };
 }
 
-export const patchTopic = (core: Core, t: Topic, patch: TopicPatch, who: TopicWho, now = Date.now()) => save(core, topicApply(t, patch, who, now));
+export const patchTopic = (core: Core, t: Topic, patch: TopicPatch, who: TopicWho, now = Date.now()) => save(core, t, topicApply(t, patch, who, now));
 
 export async function revertEdit(core: Core, t: Topic, edit: number, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
   const e = core.chats.topics.edit(t.id, edit);
   if (!e) throw new ApiFail(404, CODE_NOT_FOUND, ERR_EDIT);
-  return save(core, topicRevert(t, e, who, now));
+  return save(core, t, topicRevert(t, e, who, now));
 }
 
 /** 结议题: 状态与结论进卡 (留痕), 结论消息作为新消息发回群流 (切点 topic.conclusion.card), 卡原地变成结论卡。 */
@@ -154,7 +153,7 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   const card = core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
   const draft = { id: "", seq: 0, ts: now, kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, dedupeKey: topicEndKey(t.id), ...(card ? { reply: refOf(card) } : {}) } as Envelope;
   const end = await core.pipeline.ingest(draft, null);
-  const saved = await save(core, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits });
+  const saved = await save(core, t, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits });
   return { ...saved, ...(end.seq ? { conclusion: end.seq } : {}) };
 }
 
