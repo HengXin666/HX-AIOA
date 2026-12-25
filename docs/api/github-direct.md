@@ -45,7 +45,7 @@ hxoad 读 Hub 的关注仓库清单, 口径照 hxoad v2.31.0 已发版的实现,
   - `X-Hxoa-Timestamp: <unix 秒, 十进制>`
   - `X-Hxoa-Signature: sha256=<小写 hex>` = HMAC-SHA256(推送密钥按 UTF-8 文本, `"GET\n/api/v1/github/tracked\n" + ts`), 即 `GET`, 换行, 路径, 换行, 时间戳原样这串字节。
 - 时间戳与服务端时间相差超过 ±5 分钟不认。
-- 认账号: 推送密钥是建映射时登记给这台 hxoad 的那把 (`hxoa_push.secret`, 见 `docs/api/hxoa.md`), 每个账号每台 hxoad 一把。Hub 按推送登记逐条解开密钥算签名, 常量时间比对, 命中哪条就认那条的账号。
+- 认账号: 推送密钥是建映射时登记给这台 hxoad 的那把 (`p_hengxin666_hxoa_push.secret`, 见 `docs/api/hxoa.md`), 每个账号每台 hxoad 一把。Hub 按推送登记逐条解开密钥算签名, 常量时间比对, 命中哪条就认那条的账号。
 - 401 `unauthorized`: 缺头, 时间戳不是数字或超出 ±5 分钟, 签名对不上任何登记。不开无鉴权读。
 - 404 (插件门控同款): hxoa 插件没启用, 或命中的那条登记的账号没启用 hxoa 插件, 接入已不在这个账号的接入里, 或这个账号没启用 GitHub 插件。
 - 200: `{"repos": ["owner/name", ...]}` (`GithubTrackedResult`), 这个账号的关注清单, 与 GitHub 页的关注列表同一套算法 (数据源, webhook, 手动勾选减去隐藏); 带 `Cache-Control: no-store`。回应只有 `repos`, 不含 GitHub 令牌, 推送密钥, `user_secret`; 日志里也不打密钥, 签名与令牌, 出错最多记接入 id。

@@ -10,7 +10,7 @@ import { handleHxoaPush } from "../src/hxoa/push";
 import { BASE as ORIGIN, call, chatCore, memberWho } from "./chat-core";
 import { memSql } from "./sql";
 
-// #1355 CF 额度: 令牌事件不再写 hxoa_push_audit, 也没有截断 DELETE; 主人的总览令牌带 audit 声明, Agent 的不带
+// #1355 CF 额度: 令牌事件不再写 p_hengxin666_hxoa_push_audit, 也没有截断 DELETE; 主人的总览令牌带 audit 声明, Agent 的不带
 
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
 subtle.timingSafeEqual ??= (a, b) => timingSafeEqual(a, b);
@@ -77,9 +77,9 @@ const tokenEv = (at: number, event: string, id: string) => ({
   workspace: { id: "a1b2", name: "HX-AIOA" },
 });
 
-const count = (t: { sql: SqlStorage }) => (t.sql.exec("SELECT COUNT(*) AS n FROM hxoa_push_audit").toArray()[0] as { n: number }).n;
+const count = (t: { sql: SqlStorage }) => (t.sql.exec("SELECT COUNT(*) AS n FROM p_hengxin666_hxoa_push_audit").toArray()[0] as { n: number }).n;
 
-test("600 条令牌事件: 不写也不删 hxoa_push_audit, 没有带 OFFSET 的 DELETE, 表行数不变; 重放照样挡", async () => {
+test("600 条令牌事件: 不写也不删 p_hengxin666_hxoa_push_audit, 没有带 OFFSET 的 DELETE, 表行数不变; 重放照样挡", async () => {
   const t = await setup();
   const rows0 = count(t);
   const from = t.log.length;
@@ -89,8 +89,8 @@ test("600 条令牌事件: 不写也不删 hxoa_push_audit, 没有带 OFFSET 的
   }
   assert.deepEqual(await t.send(tokenEv(T0 + 599 * 100, EVENTS[599 % EVENTS.length]!, `t${599 % 37}`), T0 + 60_000), { ok: true, ignored: "replay" });
   const during = t.log.slice(from);
-  const touching = during.filter((q) => /hxoa_push_audit/.test(q));
-  console.log(`600 次推送中碰到 hxoa_push_audit 的语句: ${touching.length} (共 ${during.length} 条语句)`);
+  const touching = during.filter((q) => /p_hengxin666_hxoa_push_audit/.test(q));
+  console.log(`600 次推送中碰到 p_hengxin666_hxoa_push_audit 的语句: ${touching.length} (共 ${during.length} 条语句)`);
   assert.deepEqual(touching.filter((q) => /^\s*(insert|update|delete)\b/i.test(q)), []);
   assert.deepEqual(during.filter((q) => /^\s*delete\b/i.test(q) && /\boffset\b/i.test(q)), []);
   assert.equal(count(t), rows0);

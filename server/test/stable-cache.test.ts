@@ -132,7 +132,7 @@ test("hxoa 盯梢清单: 指纹没变不再同步 HxoaWatcher, 接入表被改�
   await boot();
   assert.equal(synced.length, 1, "清单没变不再同步");
   hub.of("u1");
-  l.wake().sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, kind, u) VALUES ('c1', 'n', 'https://h', 't', 1, ?, 'u1')", HXOA_KIND_ADMIN);
+  l.wake().sql.exec("INSERT INTO p_hengxin666_hxoa_conn (id, name, base, token, at, kind, u) VALUES ('c1', 'n', 'https://h', 't', 1, ?, 'u1')", HXOA_KIND_ADMIN);
   await boot();
   assert.equal(synced.length, 2, "多了接入就同步");
   assert.equal((synced[1] as { id: string }[])[0]?.id, "c1");

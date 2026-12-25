@@ -6,6 +6,7 @@ import { personOf } from "../plugins/who";
 import { say } from "../prompts/book";
 import { logicalOf, mappedKeys, reclaim } from "./logical";
 import type { HxoaHub } from "./plugin";
+import { adoptLegacy, HT } from "./tables";
 
 const ERR_GONE = "这个工作区现在一台机器都没读到, 等它上线再勾";
 const GUIDE = "agent-workspaces-guide";
@@ -16,11 +17,12 @@ type Row = HxoaGrantWs & { grant: string; u: string };
 /** 按 Agent 单独授权 (#749 切片 2): 一把外接令牌直授的逻辑工作区, 主键 (外接令牌, 远端键), 记勾选人 (机器主人) 与那时挑中那台的快照。 */
 export class GrantWsStore {
   constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_grant_ws (grant TEXT NOT NULL, key TEXT NOT NULL, conn TEXT NOT NULL, ws TEXT NOT NULL, name TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, u TEXT NOT NULL, ord INTEGER NOT NULL, PRIMARY KEY (grant, key)) WITHOUT ROWID");
+    adoptLegacy(sql, "grant_ws");
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.grantWs} (grant TEXT NOT NULL, key TEXT NOT NULL, conn TEXT NOT NULL, ws TEXT NOT NULL, name TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, u TEXT NOT NULL, ord INTEGER NOT NULL, PRIMARY KEY (grant, key)) WITHOUT ROWID`);
   }
 
   rows(grant: string): Row[] {
-    return this.sql.exec<Row>("SELECT grant, key, conn, ws, name, host, path, u FROM hxoa_grant_ws WHERE grant = ? ORDER BY ord", grant).toArray();
+    return this.sql.exec<Row>(`SELECT grant, key, conn, ws, name, host, path, u FROM ${HT.grantWs} WHERE grant = ? ORDER BY ord`, grant).toArray();
   }
 
   /** 直授的换成映射绑定的形状 (带远端键), 交给 agent.workspaces 的并集。 */
@@ -35,25 +37,25 @@ export class GrantWsStore {
 
   /** 有直授的外接令牌 (唤醒扫已暴露令牌时跳过它们, 交给清单按键判)。 */
   grants(): Set<string> {
-    return new Set(this.sql.exec<{ grant: string }>("SELECT DISTINCT grant FROM hxoa_grant_ws").toArray().map((r) => r.grant));
+    return new Set(this.sql.exec<{ grant: string }>(`SELECT DISTINCT grant FROM ${HT.grantWs}`).toArray().map((r) => r.grant));
   }
 
   set(grant: string, uid: string, items: HxoaGrantWs[]): void {
-    this.sql.exec("DELETE FROM hxoa_grant_ws WHERE grant = ?", grant);
-    items.forEach((w, i) => this.sql.exec("INSERT INTO hxoa_grant_ws (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", grant, w.key, w.conn, w.ws, w.name, w.host, w.path, uid, i));
+    this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant);
+    items.forEach((w, i) => this.sql.exec(`INSERT INTO ${HT.grantWs} (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, grant, w.key, w.conn, w.ws, w.name, w.host, w.path, uid, i));
   }
 
   /** 指向某个工作区的直授全部去掉 (#1327 drop 清理), 回去掉几行。 */
   dropWs(conn: string, ws: string): number {
-    return this.sql.exec("DELETE FROM hxoa_grant_ws WHERE conn = ? AND ws = ?", conn, ws).rowsWritten;
+    return this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE conn = ? AND ws = ?`, conn, ws).rowsWritten;
   }
 
   drop(grant: string): void {
-    this.sql.exec("DELETE FROM hxoa_grant_ws WHERE grant = ?", grant);
+    this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant);
   }
 
   purge(uid: string): number {
-    return this.sql.exec("DELETE FROM hxoa_grant_ws WHERE u = ?", uid).rowsWritten;
+    return this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE u = ?`, uid).rowsWritten;
   }
 }
 

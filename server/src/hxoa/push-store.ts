@@ -1,5 +1,6 @@
 import type { HxoaAuditEvent, HxoaPushState, HxoaTokenEventKind } from "@hx-aioa/protocol";
 import { ensureColumns } from "../schema";
+import { adoptLegacy, HT } from "./tables";
 
 // 推送登记: 每个账号每台 hxoad (= 一条接入) 一行; secret 是 AES-GCM 密文, 只在验签时解开, 任何读接口都不返回
 // ov: 1 = 这次登记已把总览公钥交给 hxoad (#1115 P2)
@@ -12,38 +13,40 @@ type AuditRow = { id: number; at: number; got: number; event: string; tok: strin
  */
 export class PushStore {
   constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_push (conn TEXT PRIMARY KEY, u TEXT NOT NULL, secret TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL, tried INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '')");
+    adoptLegacy(sql, "push");
+    adoptLegacy(sql, "push_audit");
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${HT.push} (conn TEXT PRIMARY KEY, u TEXT NOT NULL, secret TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL, tried INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '')`);
     sql.exec(
-      "CREATE TABLE IF NOT EXISTS hxoa_push_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, conn TEXT NOT NULL, u TEXT NOT NULL, at INTEGER NOT NULL, got INTEGER NOT NULL, event TEXT NOT NULL, tok TEXT NOT NULL, label TEXT NOT NULL, ws TEXT NOT NULL, ws_name TEXT NOT NULL, ip TEXT NOT NULL, UNIQUE (conn, at, event, tok))",
+      `CREATE TABLE IF NOT EXISTS ${HT.pushAudit} (id INTEGER PRIMARY KEY AUTOINCREMENT, conn TEXT NOT NULL, u TEXT NOT NULL, at INTEGER NOT NULL, got INTEGER NOT NULL, event TEXT NOT NULL, tok TEXT NOT NULL, label TEXT NOT NULL, ws TEXT NOT NULL, ws_name TEXT NOT NULL, ip TEXT NOT NULL, UNIQUE (conn, at, event, tok))`,
     );
     // 建表与索引留着: 新库上读兜底不报错; 分页按 (conn, id) 走 (#1174)
-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_push_audit_conn ON hxoa_push_audit (conn, id)");
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.pushAuditConn} ON ${HT.pushAudit} (conn, id)`);
     // 删账号按 u 删 (#1321): 没索引时每删一个账号整表扫一遍 (线上千把行)
-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_push_audit_u ON hxoa_push_audit (u)");
-    ensureColumns(sql, "hxoa_push", [["ov", "INTEGER NOT NULL DEFAULT 0"]]);
+    sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.pushAuditU} ON ${HT.pushAudit} (u)`);
+    ensureColumns(sql, `${HT.push}`, [["ov", "INTEGER NOT NULL DEFAULT 0"]]);
   }
 
   get(conn: string): PushRow | null {
-    return this.sql.exec<PushRow>("SELECT conn, u, secret, url, state, tried, error, ov FROM hxoa_push WHERE conn = ?", conn).toArray()[0] ?? null;
+    return this.sql.exec<PushRow>(`SELECT conn, u, secret, url, state, tried, error, ov FROM ${HT.push} WHERE conn = ?`, conn).toArray()[0] ?? null;
   }
 
   /** 登记成功时记下总览公钥是否一起交了过去。 */
   markOv(conn: string, ov: boolean): void {
-    this.sql.exec("UPDATE hxoa_push SET ov = ? WHERE conn = ? AND ov != ?", ov ? 1 : 0, conn, ov ? 1 : 0);
+    this.sql.exec(`UPDATE ${HT.push} SET ov = ? WHERE conn = ? AND ov != ?`, ov ? 1 : 0, conn, ov ? 1 : 0);
     this.ovRows = null;
   }
 
   private ovRows: Pick<PushRow, "conn" | "u" | "secret">[] | null = null;
   /** 交过总览公钥的接入 (#1115 P3 转发事件用), 记在内存, 登记变了才重读。 */
   withOv(): Pick<PushRow, "conn" | "u" | "secret">[] {
-    this.ovRows ??= this.sql.exec<Pick<PushRow, "conn" | "u" | "secret">>("SELECT conn, u, secret FROM hxoa_push WHERE ov = 1").toArray();
+    this.ovRows ??= this.sql.exec<Pick<PushRow, "conn" | "u" | "secret">>(`SELECT conn, u, secret FROM ${HT.push} WHERE ov = 1`).toArray();
     return this.ovRows;
   }
 
   private allRows: Pick<PushRow, "conn" | "u" | "secret">[] | null = null;
   /** 全部推送登记 (#1376 签名读关注清单逐条验签用), 记在内存, 登记变了才重读。 */
   all(): Pick<PushRow, "conn" | "u" | "secret">[] {
-    this.allRows ??= this.sql.exec<Pick<PushRow, "conn" | "u" | "secret">>("SELECT conn, u, secret FROM hxoa_push").toArray();
+    this.allRows ??= this.sql.exec<Pick<PushRow, "conn" | "u" | "secret">>(`SELECT conn, u, secret FROM ${HT.push}`).toArray();
     return this.allRows;
   }
 
@@ -51,25 +54,25 @@ export class PushStore {
     this.ovRows = null;
     this.allRows = null;
     this.sql.exec(
-      "INSERT INTO hxoa_push (conn, u, secret, url, state, tried, error) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conn) DO UPDATE SET u = excluded.u, secret = excluded.secret, url = excluded.url, state = excluded.state, tried = excluded.tried, error = excluded.error",
+      `INSERT INTO ${HT.push} (conn, u, secret, url, state, tried, error) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conn) DO UPDATE SET u = excluded.u, secret = excluded.secret, url = excluded.url, state = excluded.state, tried = excluded.tried, error = excluded.error`,
       r.conn, r.u, r.secret, r.url, r.state, r.tried, r.error,
     );
   }
 
   mark(conn: string, state: HxoaPushState, error = ""): void {
-    this.sql.exec("UPDATE hxoa_push SET state = ?, error = ? WHERE conn = ?", state, error, conn);
+    this.sql.exec(`UPDATE ${HT.push} SET state = ?, error = ? WHERE conn = ?`, state, error, conn);
   }
 
   drop(conn: string): void {
     this.ovRows = null;
     this.allRows = null;
-    this.sql.exec("DELETE FROM hxoa_push WHERE conn = ?", conn);
+    this.sql.exec(`DELETE FROM ${HT.push} WHERE conn = ?`, conn);
   }
 
   /** 冻结表只读兜底 (#1355 前的历史): 新的在前; before 是上一页最后一条的 id。多取一条判断还有没有。 */
   events(conn: string, limit: number, before?: number): { events: HxoaAuditEvent[]; more: boolean } {
     const rows = this.sql
-      .exec<AuditRow>("SELECT id, at, got, event, tok, label, ws, ws_name, ip FROM hxoa_push_audit WHERE conn = ? AND id < ? ORDER BY id DESC LIMIT ?", conn, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
+      .exec<AuditRow>(`SELECT id, at, got, event, tok, label, ws, ws_name, ip FROM ${HT.pushAudit} WHERE conn = ? AND id < ? ORDER BY id DESC LIMIT ?`, conn, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
       .toArray();
     const events = rows.slice(0, limit).map(
       (r): HxoaAuditEvent => ({ id: r.id, at: r.at, got: r.got, event: r.event as HxoaTokenEventKind, tok: r.tok, label: r.label, ...(r.ws ? { ws: r.ws } : {}), ...(r.ws_name ? { wsName: r.ws_name } : {}), ...(r.ip ? { ip: r.ip } : {}) }),
@@ -81,7 +84,7 @@ export class PushStore {
     this.ovRows = null;
     this.allRows = null;
     let n = 0;
-    for (const t of ["hxoa_push", "hxoa_push_audit"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    for (const t of [`${HT.push}`, `${HT.pushAudit}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     return n;
   }
 }

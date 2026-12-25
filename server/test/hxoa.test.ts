@@ -139,7 +139,7 @@ test("服务: 接入先验证, 管理令牌加密落库; 状态去掉连接令�
     await assert.rejects(s.add({ name: "坏", base: "https://h.example", token: "hxadm_wrong" }), (e: unknown) => e instanceof ApiFail && e.status === 401);
     const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
     assert.equal(c.hello?.admin, "aioa");
-    const stored = sql.exec<{ token: string }>("SELECT token FROM hxoa_conn").toArray()[0]?.token ?? "";
+    const stored = sql.exec<{ token: string }>("SELECT token FROM p_hengxin666_hxoa_conn").toArray()[0]?.token ?? "";
     assert.ok(stored && !stored.includes(TOKEN));
     const list = await s.list();
     assert.ok(!JSON.stringify(list).includes(TOKEN));
@@ -173,7 +173,7 @@ test("服务: 接入先验证, 管理令牌加密落库; 状态去掉连接令�
     assert.equal((await s.list())[0]?.name, "新名");
     assert.throws(() => s.rename("nope", "x"), (e: unknown) => e instanceof ApiFail && e.status === 404);
     assert.equal(s.remove(c.id), true);
-    assert.equal(s.purge(), 0);
+    assert.equal(await s.purge(), 0);
   });
 });
 
@@ -200,7 +200,7 @@ test("服务: 连不上的接入在列表里带 error, 不影响别的", async (
     await s.add({ name: "ok", base: "https://h.example", token: TOKEN }, 1);
     const ok = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => (String(input).startsWith("https://down.example") ? Promise.reject(new Error("boom")) : ok(input, init))) as typeof fetch;
-    sql.exec("INSERT INTO hxoa_conn (id, name, base, token, at, kind, u) SELECT 'd', 'down', 'https://down.example', token, 2, kind, u FROM hxoa_conn");
+    sql.exec("INSERT INTO p_hengxin666_hxoa_conn (id, name, base, token, at, kind, u) SELECT 'd', 'down', 'https://down.example', token, 2, kind, u FROM p_hengxin666_hxoa_conn");
     const list = await s.list();
     assert.equal(list.length, 2);
     assert.ok(list[0]?.hello);
@@ -224,8 +224,8 @@ test("按账号独享 (#200): 旧接入归主人; 子号各配各的, 看不到�
     await assert.rejects(b.state(c.id), (e: unknown) => e instanceof ApiFail && e.status === 404);
     assert.throws(() => b.rename(c.id, "x"), (e: unknown) => e instanceof ApiFail && e.status === 404);
     assert.equal(b.remove(c.id), false);
-    assert.equal(b.purge(), 0);
-    assert.equal(a.purge(), 1, "清除只清自己的");
+    assert.equal(await b.purge(), 0);
+    assert.equal(await a.purge(), 1, "清除只清自己的");
     assert.equal((await hxoa(sql).list()).length, 1);
   });
 });

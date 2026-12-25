@@ -1,5 +1,6 @@
 import { HXOA_ACTIVITY_MOUNT, HXOA_KIND_ADMIN, HXOA_PLUGIN, hxoaAgentName, type HxoaActivity, type HxoaAgentActivity } from "@hx-aioa/protocol";
 import type { PluginNotice } from "../plugins/sdk/notify";
+import { HT } from "./tables";
 
 // 关键节点提醒 (#438): 定时拉每条开着提醒的接入的活动, 新计划, 验证, 交付, 命令卡住时推给账号本人
 export const WATCH_TIMER = "hxoa.watch";
@@ -235,4 +236,4 @@ export function busy(act: HxoaActivity, now = ms(act.now)): boolean {
 }
 
 /** 要盯的接入: 管理令牌接入且开着提醒。 */
-export const watchedConns = (sql: SqlStorage): WatchConn[] => sql.exec<WatchConn>("SELECT u, id, name FROM hxoa_conn WHERE kind = ? AND watch = 1", HXOA_KIND_ADMIN).toArray();
+export const watchedConns = (sql: SqlStorage): WatchConn[] => sql.exec<WatchConn>(`SELECT u, id, name FROM ${HT.conn} WHERE kind = ? AND watch = 1`, HXOA_KIND_ADMIN).toArray();
