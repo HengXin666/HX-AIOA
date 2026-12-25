@@ -1,6 +1,9 @@
 package com.hengxin.aioa.ui.settings
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +42,17 @@ private fun fetch(context: Context): Result<String> = runCatching {
     }
 }
 
+// 亮点图 (#1498): 点 看图 时才直连 GitHub 图床取 (不经服务端), 本次打开内记在内存里
+private val imgs = HashMap<String, ImageBitmap>()
+
+private suspend fun loadImage(context: Context, url: String): ImageBitmap? = imgs[url] ?: withContext(Dispatchers.IO) {
+    runCatching {
+        Net.client(context).newCall(Request.Builder().url(url).build()).execute().use { res ->
+            if (!res.isSuccessful) null else res.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+        }
+    }.getOrNull()?.also { imgs[url] = it }
+}
+
 /** 我 → 更新 → 更新动态: 先画缓存, 再拉新的; 拉不到且没有缓存时出错并可重试。 */
 @Composable
 fun UpdatesPage(build: String, onBack: () -> Unit) {
@@ -53,6 +67,6 @@ fun UpdatesPage(build: String, onBack: () -> Unit) {
             .onFailure { if (state !is UpdatesState.Ready) state = UpdatesState.Failed((it as? IllegalStateException)?.message ?: ErrKind.describe(it)) }
     }
     SettingsPageFrame(UPDATES_TITLE, onBack) {
-        UpdatesBody(state, build, onOpen = uri::openUri, onRetry = { state = UpdatesState.Loading; round++ })
+        UpdatesBody(state, build, onOpen = uri::openUri, onRetry = { state = UpdatesState.Loading; round++ }, loadImage = { loadImage(context, it) })
     }
 }

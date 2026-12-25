@@ -52,4 +52,39 @@ class ReleaseFileTest {
         val mixed = parseReleaseNotes(file("2026-12-20" to listOf(item(1, area = RELEASE_AREA_OTHER), item(2, area = "安卓"), item(3), item(4))))
         assertEquals(listOf("群聊" to 2, "安卓" to 1, RELEASE_AREA_OTHER to 1), mixed[0].byArea.map { it.first to it.second.size })
     }
+
+    @Test
+    fun 子类表与协议一致() {
+        val json = JSONObject(File(root(), "protocol/src/v1/release-topics.json").readText())
+        val topics = json.getJSONObject("topics")
+        val fromJson = topics.keys().asSequence().associateWith { a -> topics.getJSONArray(a).let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).getString("name") } } }
+        assertEquals(fromJson, RELEASE_TOPICS)
+        assertEquals(json.getString("fallback"), RELEASE_TOPIC_FALLBACK)
+    }
+
+    @Test
+    fun 子类_亮点_去重_同类编号升序() {
+        val img = "https://raw.githubusercontent.com/HengXin666/hxoa-assets/abc/x.png"
+        fun x(pr: Int, kind: String, topic: String?, extra: JSONObject.() -> Unit = {}) =
+            item(pr, area = "插件").put("kind", kind).apply { topic?.let { put("topic", it) } }.apply(extra)
+        val v = parseReleaseNotes(file("2026-12-20" to listOf(
+            x(930, "fix", "番剧记录"), x(919, "feat", "番剧记录") { put("img", "https://evil.example/x.png"); put("href", "javascript:1") },
+            x(912, "feat", "番剧记录") { put("img", img) }, x(1276, "feat", "GitHub") { put("href", "#/res/gh") },
+            x(900, "perf", "火星子类"), x(912, "feat", "番剧记录") { put("img", img) }, item(850),
+        ))).single()
+        assertEquals(6, v.items.size, "同 PR 同区同一句去重")
+        val by = v.items.associateBy { it.pr }
+        assertEquals(img, by.getValue(912).img)
+        assertEquals(null, by.getValue(919).img)
+        assertEquals(null, by.getValue(919).href)
+        assertEquals(null, by.getValue(900).topic)
+        assertTrue(by.getValue(1276).star && by.getValue(1276).openUrl == null)
+        val g = releaseGrouped(v.items)
+        assertEquals(listOf("群聊", "插件"), g.map { it.area })
+        assertEquals(listOf("番剧记录", "GitHub", RELEASE_TOPIC_FALLBACK), g[1].topics.map { it.topic })
+        assertEquals(listOf(ReleaseKind.Feat to listOf(912, 919), ReleaseKind.Fix to listOf(930)), g[1].topics[0].kinds.map { it.kind to it.items.map { i -> i.pr } })
+        assertEquals(listOf(930), filterVersions(listOf(v), ReleaseFilter(kind = ReleaseKind.Fix)).single().items.map { it.pr })
+        assertEquals(setOf(912, 1276), filterVersions(listOf(v), ReleaseFilter(star = true)).single().items.map { it.pr }.toSet())
+        assertTrue(filterVersions(listOf(v), ReleaseFilter(kind = ReleaseKind.Fix, area = "群聊")).isEmpty())
+    }
 }

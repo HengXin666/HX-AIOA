@@ -33,6 +33,44 @@ END = "\x1e"
 TZ = timezone(timedelta(hours=8))
 KIND = re.compile(r"^(\w+)(?:\([^)]*\))?!?:")
 KINDS = {"feat": "feat", "fix": "fix", "perf": "perf"}
+V1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "protocol", "src", "v1")
+
+
+def load_json(name: str, key: str):
+    """protocol/src/v1 下的表 (#1498 子类与亮点); 读不到当空, 不挡部署。"""
+    try:
+        with open(os.path.join(V1, name), encoding="utf-8") as f:
+            return json.load(f)[key]
+    except (OSError, ValueError, KeyError):
+        return {} if key == "topics" else []
+
+
+TOPICS = load_json("release-topics.json", "topics")
+HIGHLIGHTS = load_json("release-highlights.json", "highlights")
+IMG_HOST = re.compile(r"^https://(raw\.githubusercontent\.com/HengXin666/hxoa-assets/|github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/)")
+HREF_OK = re.compile(r"^(https://|#/)")
+
+
+def topic_of(area: str, text: str, topics: dict = TOPICS) -> str | None:
+    """功能区下的子类 (#1498): 按 release-topics.json 的顺序取第一个关键词命中的 (大小写不敏感), 都不中为 None。"""
+    low = text.lower()
+    for t in topics.get(area, []):
+        if any(m.lower() in low for m in t["match"]):
+            return t["name"]
+    return None
+
+
+def add_highlights(versions: list[dict], highlights: list = HIGHLIGHTS) -> None:
+    """亮点 (#1498): 给表里 PR 的条目带上 img / href (有 match 给正文含它的那条, 没有给第一条); 图只认 GitHub 图床。"""
+    for h in highlights:
+        img = h.get("img") if IMG_HOST.match(h.get("img") or "") else None
+        href = h.get("href") if HREF_OK.match(h.get("href") or "") else None
+        if not img and not href:
+            continue
+        for v in versions:
+            hit = [x for x in v["items"] if x["pr"] == h["pr"] and (not h.get("match") or h["match"] in x["text"])]
+            if hit:
+                hit[0].update({k: val for k, val in (("img", img), ("href", href)) if val})
 
 
 def git_log(since: str) -> list[tuple[str, str, str]]:
@@ -155,7 +193,11 @@ def web_notes(prs: list[dict]) -> list[dict]:
             if any(x["area"] == area and x["text"] == text and x.get("side") == side for x in v["items"]):
                 continue
             item = {"area": area, "text": text, "kind": kind_of(pr.get("title") or ""), "pr": pr["number"], "merged": at.isoformat(timespec="seconds")}
+            topic = topic_of(area, text)
+            if topic:
+                item["topic"] = topic
             v["items"].append(item if side is None else {**item, "side": side})
+    add_highlights(versions)
     return versions
 
 
@@ -180,6 +222,13 @@ def self_test() -> None:
     assert len(web_notes(old)) == 60, "全量: 不截版数"
     assert area_of("群聊 | 一句话") == ("群聊", "一句话") and area_of("一句话") == (AREA_OTHER, "一句话")
     assert for_side(["安卓: 群聊 | a", "Web: 外观 | b", "c"], "安卓") == ["群聊 | a", "c"]
+    tt = {"插件": [{"name": "番剧记录", "match": ["番剧", "bgm"]}, {"name": "GitHub", "match": ["github"]}]}
+    assert topic_of("插件", "连上 BGM 账号", tt) == "番剧记录" and topic_of("插件", "GitHub 页更快", tt) == "GitHub" and topic_of("插件", "别的", tt) is None and topic_of("群聊", "番剧", tt) is None
+    vs = [{"items": [{"pr": 5, "text": "a 关系图"}, {"pr": 5, "text": "b"}, {"pr": 6, "text": "c"}]}]
+    add_highlights(vs, [{"pr": 5, "img": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/x/a.png", "match": "b"}, {"pr": 6, "img": "https://evil.example/a.png", "href": "#/res/gh"}])
+    assert "img" not in vs[0]["items"][0] and vs[0]["items"][1]["img"].endswith("a.png"), vs
+    assert "img" not in vs[0]["items"][2] and vs[0]["items"][2]["href"] == "#/res/gh", "非 GitHub 图床的图不收"
+    assert all(t["name"] for ts in TOPICS.values() for t in ts) and all(IMG_HOST.match(h["img"]) for h in HIGHLIGHTS if h.get("img")), "仓库里的表合格"
     print("release_notes 自测通过")
 
 

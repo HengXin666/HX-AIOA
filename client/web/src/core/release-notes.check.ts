@@ -1,6 +1,6 @@
 // 更新说明 (#787, 切点 web.update.notes) 自测: node --import tsx client/web/src/core/release-notes.check.ts (不进应用包)
-import { parseReleaseFile, releaseByArea, RELEASE_AREA_OTHER, RELEASE_AREAS } from "@hx-aioa/protocol";
-import { freshPrs, latestAt, markSeen, notesDue, releaseNotes, releasePrUrl, seenFromLegacy } from "./release-notes-model";
+import { parseReleaseFile, releaseByArea, releaseGrouped, RELEASE_AREA_OTHER, RELEASE_AREAS, RELEASE_TOPIC_FALLBACK, RELEASE_TOPICS } from "@hx-aioa/protocol";
+import { filterCounts, filterNotes, freshPrs, isHighlight, latestAt, markSeen, NO_FILTER, notesDue, releaseNotes, releasePrUrl, seenFromLegacy } from "./release-notes-model";
 import { mockFile } from "./release-notes-mock";
 
 let n = 0;
@@ -69,5 +69,43 @@ ok(mock.notes.length >= 4 && mock.notes.every((x) => x.items.length), "假数据
 
 // 编号点开去对应 PR (#918)
 ok(releasePrUrl(223) === "https://github.com/HengXin666/HX-AIOA/pull/223", "PR 号拼成 GitHub PR 链接");
+
+// #1498 子类, 亮点, 去重, 层次与排序, 筛选
+const IMG = "https://raw.githubusercontent.com/HengXin666/hxoa-assets/abc/x.png";
+const m = (pr: number, area: string, kind: string, extra: Record<string, unknown> = {}, text = `第 ${pr} 条更新`) => ({ area, text, kind, pr, merged: "Sun 2026-12-20 2:00 AM UTC (UTC+00:00)", ...extra });
+const rich = parseReleaseFile({
+  versions: [
+    {
+      version: "2026.12.20",
+      day: "2026-12-20",
+      items: [
+        m(930, "插件", "fix", { topic: "番剧记录" }),
+        m(912, "插件", "feat", { topic: "番剧记录", img: IMG }),
+        m(919, "插件", "feat", { topic: "番剧记录", img: "https://evil.example/x.png", href: "javascript:alert(1)" }),
+        m(1276, "插件", "feat", { topic: "GitHub", href: "#/res/gh" }),
+        m(900, "插件", "perf", { topic: "火星子类" }),
+        m(912, "插件", "feat", { topic: "番剧记录", img: IMG }),
+        m(850, "群聊", "feat", { topic: "议题" }),
+      ],
+    },
+  ],
+});
+const its = rich.versions[0]!.items;
+ok(its.length === 6, "同 PR 同区同一句去重");
+ok(its.find((x) => x.pr === 912)?.img === IMG && its.find((x) => x.pr === 919)?.img === undefined && its.find((x) => x.pr === 919)?.href === undefined, "图只认 GitHub 图床, 跳转只认 https 与 #/");
+ok(its.find((x) => x.pr === 900)?.topic === undefined, "表里没有的子类不收");
+const g = releaseGrouped(its);
+ok(g.map((x) => x.area).join() === "群聊,插件", "功能区按表的顺序");
+const plug = g[1]!;
+ok(plug.topics.map((t) => t.topic).join() === `番剧记录,GitHub,${RELEASE_TOPIC_FALLBACK}` && RELEASE_TOPICS["插件"]!.indexOf("番剧记录") < RELEASE_TOPICS["插件"]!.indexOf("GitHub"), "子类按表的顺序, 没子类的归综合在最后");
+ok(plug.topics[0]!.kinds.map((k) => `${k.kind}:${k.items.map((x) => x.pr).join("/")}`).join() === "feat:912/919,fix:930", "子类内先新功能再修复, 同种类 PR 号从小到大");
+const rd = releaseNotes(rich);
+ok(isHighlight(rd.notes[0]!.items.find((x) => x.pr === 1276)!) && !isHighlight(rd.notes[0]!.items.find((x) => x.pr === 930)!), "有图或跳转算亮点");
+ok(filterNotes(rd.notes, { ...NO_FILTER, kind: "fix" }).flatMap((n) => n.items.map((x) => x.pr)).join() === "930", "按种类筛");
+ok(filterNotes(rd.notes, { ...NO_FILTER, area: "群聊" }).flatMap((n) => n.items.map((x) => x.pr)).join() === "850", "按功能区筛");
+ok(filterNotes(rd.notes, { ...NO_FILTER, star: true }).flatMap((n) => n.items.map((x) => x.pr)).sort().join() === "1276,912", "只看亮点");
+ok(filterNotes(rd.notes, { kind: "fix", area: "群聊", star: false }).length === 0, "筛空了没有版本");
+const cnt = filterCounts(rd.notes, { ...NO_FILTER, area: "插件" });
+ok(cnt.kind.get("feat") === 3 && cnt.area.get("群聊") === 1 && cnt.star === 2 && cnt.all === 5, "条数按另外两项筛过之后算");
 
 console.log(`release-notes 自测通过 (${n} 条)`);

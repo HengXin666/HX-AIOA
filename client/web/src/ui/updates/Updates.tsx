@@ -1,13 +1,32 @@
 import { Button } from "@hx/ui/ui/button";
 import { Megaphone } from "lucide-react";
-import { useEffect, useState } from "react";
-import { freshPrs, type ReleaseNote } from "../../core/release-notes-model";
+import { RELEASE_AREAS, RELEASE_KIND_ORDER, type ReleaseKind } from "@hx-aioa/protocol";
+import { useEffect, useMemo, useState } from "react";
+import { filterCounts, filterNotes, freshPrs, NO_FILTER, RELEASE_KIND_LABEL, type ReleaseFilter, type ReleaseNote } from "../../core/release-notes-model";
 import { seeNotes, useReleaseNotes } from "../../core/release-notes";
-import { KitLoading, KitPage, KitQuiet } from "../kit";
-import { buildText, UPDATES_TITLE, VersionBlock, versionAnchor, versionLabel } from "./parts";
+import { KitChips, KitLoading, KitPage, KitQuiet } from "../kit";
+import { AreaIcon, buildText, UPDATES_TITLE, VersionBlock, versionAnchor, versionLabel } from "./parts";
 
 const EMPTY = "还没有更新记录";
-const SUB = "每个版本改了什么, 按功能区分组; 有新的版本时打开会弹一次";
+const SUB = "每个版本改了什么: 功能区 → 子类 → 种类, 同类按编号从小到大; 有新的版本时打开会弹一次";
+const NONE = "这样筛没有更新, 换一个试试";
+const STAR_ONLY = "只看亮点";
+
+/** 顶部筛选 (#1498): 种类, 功能区 (各带条数, 再点回到全部), 只看亮点; 条数按另外两项筛过之后算。 */
+function FilterBar({ notes, f, onChange }: { notes: ReleaseNote[]; f: ReleaseFilter; onChange: (f: ReleaseFilter) => void }) {
+  const c = filterCounts(notes, f);
+  const kinds = RELEASE_KIND_ORDER.filter((k) => c.kind.get(k)).map((k) => ({ value: k, label: RELEASE_KIND_LABEL[k], count: c.kind.get(k) }));
+  const areas = RELEASE_AREAS.filter((a) => c.area.get(a)).map((a) => ({ value: a, label: a, icon: <AreaIcon area={a} className="size-3.5" />, count: c.area.get(a) }));
+  return (
+    <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 rounded-lg border border-sem-border bg-sem-card/95 px-3 py-2.5 backdrop-blur" data-slot="updates-filter">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <KitChips<ReleaseKind> label="种类" options={kinds} all="全部" allCount={c.all} value={f.kind} onChange={(kind) => onChange({ ...f, kind })} />
+        <KitChips<"star"> label={STAR_ONLY} multiple options={[{ value: "star", label: `✦ ${STAR_ONLY}`, count: c.star, disabled: !c.star && !f.star }]} value={f.star ? ["star"] : []} onChange={(v) => onChange({ ...f, star: v.includes("star") })} />
+      </div>
+      <KitChips<string> label="功能区" wrap options={areas} all="全部功能区" value={f.area} onChange={(area) => onChange({ ...f, area })} />
+    </div>
+  );
+}
 const INDEX = "全部版本";
 
 const monthOf = (n: ReleaseNote): string => `${Number(n.day.slice(0, 4))} 年 ${Number(n.day.slice(5, 7))} 月`;
@@ -52,6 +71,8 @@ export default function Updates() {
   }, [data, seen]);
   const isFresh = (n: ReleaseNote) => !!fresh && n.items.some((x) => fresh.has(x.pr));
   const notes = data?.notes ?? [];
+  const [f, setF] = useState<ReleaseFilter>(NO_FILTER);
+  const shown = useMemo(() => filterNotes(notes, f), [notes, f]);
   return (
     <KitPage title={UPDATES_TITLE} sub={`${buildText()} · ${SUB}`} icon={<Megaphone />}>
       {!data ? (
@@ -60,11 +81,10 @@ export default function Updates() {
         <KitQuiet>{EMPTY}</KitQuiet>
       ) : (
         <div className="grid grid-cols-[10rem_minmax(0,1fr)] gap-8" data-slot="updates">
-          <VersionIndex notes={notes} fresh={isFresh} />
-          <div className="flex min-w-0 max-w-3xl flex-col gap-10">
-            {notes.map((n, i) => (
-              <VersionBlock key={n.day} note={n} current={i === 0} fresh={isFresh(n)} />
-            ))}
+          <VersionIndex notes={shown} fresh={isFresh} />
+          <div className="flex min-w-0 max-w-3xl flex-col gap-8">
+            <FilterBar notes={notes} f={f} onChange={setF} />
+            {shown.length ? shown.map((n) => <VersionBlock key={n.day} note={n} current={n.day === notes[0]?.day} fresh={isFresh(n)} />) : <KitQuiet>{NONE}</KitQuiet>}
           </div>
         </div>
       )}
