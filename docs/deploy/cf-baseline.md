@@ -607,3 +607,18 @@ halfHourly 削完 #1388 后实测约 10 行/次 (70 / 7 次), 读代码大头是
 存量一次迁移: 账号第一次经 hxoad 存成功时, 读 Hub 表这个账号近 7 天的 M 行, 每批 500 条 PUT 给 hxoad, 全部成功才删这些 Hub 行 (写约 3M, 含索引); 失败不删, 下次再搬。M 线上未数, 按下面的 S 取 S×7 ≈ 350~1,400 行: 一次 Hub 读约 M, 写约 1,000~4,200 (红线 1 万的 10~42%, 一次性, 落在部署那一天)。
 
 全天估算 (估, 未经计量核对, 计量没重跑): #1423 的 1,000~1,600 行/天是按 #1360 之前的代码估的 (那时桥接转发也记发送表); #1360 后只剩非桥接发送 S 次/天, 每次约 8 行 (含索引, 7 天后删除的 3 行算在当天), 按 S = 50~200 估约 400~1,600 行/天。改后 Hub 行写 −400~−1,600 (红线 1 万的 4~16%), 行读 −(列表与回调对发送) 约几百; DO 请求不变 (出网 PUT 是子请求, 不是 DO 请求), DO 时长每次 PUT 约 +0.1 秒 × 3, 全天 < 10 GB-s。VPS: hxoad 请求 +3S ≈ +150~600 次/天, 存储 S×7 条 ≈ 0.2~0.7 MB (`<数据目录>/pstore/cloud-agent.runs.json`, 上限 2 万条 / 32 MiB)。
+
+## 40 ev_grp 只收议题行 (#1462, 接第 27 节)
+
+做法: 整群 `ev_grp (grp, seq) WHERE grp IS NOT NULL` 换成 `ev_grp_topic (grp, seq) WHERE grp IS NOT NULL AND topic IS NOT NULL`, 与 `ev_stream` (群流, topic 为空) 不相交, 两者合起来等于旧 `ev_grp`, 所以不和第 27 节 "ev_grp / ev_stream 删不得" 冲突: 覆盖没删, 只是拆成两块, 普通群消息只写一个 (grp, seq) 索引。不带群流过滤的混合读 (`inChannel` / `groupBefore` / `unreadBetween`, `sinceIn` / `recentIn` 补拉, 邮件对账, chat-ids 迁移) 改两路 `UNION ALL ... ORDER BY seq` (`MERGE (UNION ALL)`, LIMIT 惰性停); `lastBy` / `lastBefore` 外层过滤加子查询 `LIMIT -1`, 倒着找到第一条就停; `clearGroup` 拆两条 DELETE。新库不再建 `ev_grp`; 旧库在 `addColumns` 同一事务先建 `ev_grp_topic` 再 `DROP INDEX IF EXISTS ev_grp`。单测 `server/test/ev-grp-topic.test.ts`。
+
+| 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
+|---|---|---|---|---|
+| 普通群消息 INSERT | 0 | 5 → 4 (带 cid 6 → 5; 含 sqlite_sequence) | 约 1,000 × 非议题占比 | workerd 实测 |
+| 议题消息 INSERT | 0 | 5 / 6 不变 | 议题占比 | workerd 实测 |
+| 单测样本每条 (不含 sqlite_sequence, 每 10 条进议题, 一半带 cid) | 0 | 4.5 → 3.6 | | 单测断言 |
+| DELETE (覆盖 put 的删, 清群, 清墓碑) | 不变 | 1 → 1 (workerd 删除恒记 1 行, 第 27 节 "覆盖每次少 2" 按此口径应为少 1) | | workerd 实测 |
+| 混合读 (群内翻页, 补拉, 未读数, lastBy, lastBefore) | n → n + 1 (归并对另一路预读 1 行) | 0 | 打开群, 子号补拉, 巡群 | workerd 实测 20,000 行样本, 结果逐条一致 |
+| 旧库首次唤醒迁移 | ev 行数 × 约 1.1 (线上约 1.2 万) | 议题行数 (20,000 行样本 1,715) | 上线后每个 Hub 1 次 | workerd 实测; 第二次唤醒 0 读 0 写 (单测断言) |
+
+省 (估, 未经线上计量核对): 消息 1,000 条/天 × 非议题占比 60% 到 90% × 1 = 600 到 900, 加群流卡片覆盖 `put` 100 到 200 次 × 1, 合计约 600 到 1,100 行写/天 (红线 1 万的 6% 到 11%)。读每次混合读多 1 行, 按每天几千次计约 +数千行读 (红线 50 万的 1% 以内)。部署后核对: `hxaioa ctx cf` 小时桶里 `INSERT INTO ev` 写行 / 条数再降约 1/5, `ev_grp` 不再出现在语句里。

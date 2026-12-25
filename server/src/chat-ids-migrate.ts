@@ -24,7 +24,7 @@ function strings(sql: SqlStorage, table: string, q: string): string[] {
 function legacyChannels(sql: SqlStorage): string[] {
   const all = [
     ...strings(sql, "chat_meta", "SELECT channel AS c FROM chat_meta ORDER BY rowid"),
-    ...strings(sql, "ev", "SELECT grp AS c FROM ev WHERE grp IS NOT NULL GROUP BY grp ORDER BY MIN(seq)"),
+    ...strings(sql, "ev", "SELECT c FROM (SELECT grp AS c, MIN(seq) AS m FROM ev WHERE grp IS NOT NULL AND topic IS NULL GROUP BY grp UNION ALL SELECT grp, MIN(seq) FROM ev WHERE grp IS NOT NULL AND topic IS NOT NULL GROUP BY grp) GROUP BY c ORDER BY MIN(m)"),
     ...strings(sql, "room_member", "SELECT DISTINCT grp AS c FROM room_member"),
     ...strings(sql, "file", "SELECT DISTINCT grp AS c FROM file"),
     ...strings(sql, "chat_read", "SELECT DISTINCT channel AS c FROM chat_read"),
@@ -33,7 +33,8 @@ function legacyChannels(sql: SqlStorage): string[] {
 }
 
 function moveRows(sql: SqlStorage, from: string, to: string): void {
-  sql.exec("UPDATE ev SET grp = ?, body = json_set(body, '$.channel', ?) WHERE grp = ?", to, to, from);
+  // 群流与议题行各走各的 (grp, seq) 部分索引 (#1462)
+  for (const t of ["IS NULL", "IS NOT NULL"]) sql.exec(`UPDATE ev SET grp = ?, body = json_set(body, '$.channel', ?) WHERE grp = ? AND topic ${t}`, to, to, from);
   if (hasTable(sql, "fav")) sql.exec("UPDATE fav SET body = json_set(body, '$.channel', ?) WHERE json_extract(body, '$.channel') = ?", to, from);
   for (const [table, col] of GROUP_COLUMNS) if (hasTable(sql, table)) sql.exec(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, to, from);
   placeChanged(sql);

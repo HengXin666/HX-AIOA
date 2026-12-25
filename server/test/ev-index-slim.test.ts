@@ -76,13 +76,13 @@ function perMessage(old: boolean): number {
   return box.rows / 1000;
 }
 
-test("每条消息写行: 改前约 5.5, 改后约 4.5", () => {
+test("每条消息写行: 整表 ev_kind 换部分索引省 1 行 (#1462 后基数 3.6)", () => {
   const before = perMessage(true);
   const after = perMessage(false);
-  assert.equal(before, 5.5);
-  assert.equal(after, 4.5);
+  assert.equal(before, 4.6);
+  assert.equal(after, 3.6);
   // 1,000 条/天 → 省 1,000 行/天; 卡片 put (删 + 插) 每次再省 2 行
-  assert.equal((before - after) * 1000, 1000);
+  assert.equal(Math.round((before - after) * 1000), 1000);
 });
 
 // 混合样本: 消息 (event) 里夹指标, 任务, 报告
@@ -188,7 +188,8 @@ test("EXPLAIN: kind 翻页与群内翻页都走索引, 没有整表 SCAN ev", ()
   s2.inChannel("g1", 100, 50);
   s2.unreadBetween("g1", 100, 1500, "u1", 99);
   s2.lastBefore("g1", 1800);
-  for (const p of out) assert.match(p, /USING INDEX ev_grp \(grp=\?/, p);
+  // 混合读两路归并 (#1462)
+  for (const p of out) assert.match(p, /MERGE \(UNION ALL\).*USING INDEX ev_stream \(grp=\?.*USING INDEX ev_grp_topic \(grp=\?/, p);
   out.length = 0;
   s2.groupBefore("g1", 1500, 50, true);
   s2.inChannel("g1", 100, 50, true);
@@ -213,7 +214,7 @@ test("旧库唤醒: 删掉整表 ev_kind, 建部分索引; 去重, cid, 墓碑, 
   const names = evIndexes(sql).map((i) => i.name);
   assert.ok(!names.includes("ev_kind"));
   assert.ok(names.includes("ev_kind_rare"));
-  for (const keep of ["ev_cid", "ev_dedupe", "ev_gone", "ev_grp", "ev_stream", "ev_topic"]) assert.ok(names.includes(keep), keep);
+  for (const keep of ["ev_cid", "ev_dedupe", "ev_gone", "ev_grp_topic", "ev_stream", "ev_topic"]) assert.ok(names.includes(keep), keep);
   // 再唤醒一次不再写
   new EventStore(sql, (fn) => fn());
   assert.deepEqual(evIndexes(sql).map((i) => i.name), names);
