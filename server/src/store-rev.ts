@@ -72,3 +72,17 @@ export function tailAt(t: readonly Envelope[], seq: number): Envelope | null {
   }
   return null;
 }
+
+/**
+ * 群里 before 之前最新的 limit 条 (升序), 尾巴里够数才答 (#1553): 尾巴是 ev 按 seq 的连续后缀 (入库, 覆盖, 原地改与删都跟着改, 清群与清理整个丢掉),
+ * 尾巴里这个群在 before 之前已有 limit 条, 它们就是库里按 seq 倒序取的那 limit 条; 不够返回 null, 调用方照旧读库。给拷贝, 调用方改不到尾巴。
+ */
+export function tailBefore(t: readonly Envelope[] | null, grp: string, before: number, limit: number, streamOnly: boolean, groupOf: (e: Envelope) => string | null): Envelope[] | null {
+  if (!t?.length || limit <= 0 || limit > t.length) return null;
+  const out: Envelope[] = [];
+  for (let i = t.length - 1; i >= 0 && out.length < limit; i--) {
+    const e = t[i]!;
+    if (e.seq < before && groupOf(e) === grp && (!streamOnly || e.topic == null)) out.push(e);
+  }
+  return out.length < limit ? null : out.reverse().map((e) => structuredClone(e));
+}
