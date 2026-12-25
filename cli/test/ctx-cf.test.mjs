@@ -90,3 +90,17 @@ test("cfText (#1394): window 带结算点与未结算, day 只给全天口径, p
   assert.match(p, /未结算 \(账单滞后/);
   assert.doesNotMatch(p, /读 0\.0%/);
 });
+
+test("cfText (#1396): window 打解释率, 估算依据与逐小时盲区和大头; 没有 explain 不打", () => {
+  const at = Date.parse("Fri 2026-12-25 1:00 AM UTC (UTC+00:00)");
+  const rw = (r, w) => ({ r, w });
+  const explain = { read: 0.95, write: 0.9, billed: rw(10_000, 500), metered: rw(8_000, 400), estimate: rw(1_500, 50), blind: rw(500, 50), unmetered: rw(300, 20), basis: "唤醒底噪按留一法估: 每小时用其他 2 个已结算小时的每唤醒残差率 × 本小时唤醒, 封顶到本小时残差",
+    hours: [{ at, billed: rw(4_000, 200), metered: rw(3_000, 150), estimate: rw(800, 30), blind: rw(200, 20), top: [{ entry: "alarm", r: 2_000, w: 100 }, { entry: "init", r: 500, w: 0 }] }] };
+  const cover = { mode: "window", read: 0.8, write: 0.8, billedRead: 10_000, billedWritten: 500, readAll: 0.5, writeAll: 0.5, billedReadAll: 20_000, billedWrittenAll: 1_000, window: { since: at, at: at + 7_200_000 }, billAt: at + 7_200_000, settledAt: at + 3_600_000,
+    outside: rw(0, 0), unmetered: rw(300, 20), lost: rw(0, 0), unsettled: {}, hourly: [], objects: [] };
+  const t = cfText({ prev: false, sql: SQL, cover: { ...cover, explain } });
+  assert.match(t, /解释率 \(计量 \+ 估算\) 读 95\.0% 写 90\.0%: 估算 唤醒底噪 读 1,500 写 50; 剩余盲区 读 500 写 50 \(其中未计量对象 读 300 写 20\)/);
+  assert.match(t, /估算依据: 唤醒底噪按留一法估/);
+  assert.match(t, /  01:00 UTC 账单 读 4,000 写 200, 计量 读 3,000 写 150, 估算 读 800 写 30, 盲区 读 200 写 20; 大头 alarm 读 2,000 写 100, init 读 500 写 0/);
+  assert.doesNotMatch(cfText({ prev: false, sql: SQL, cover }), /解释率/);
+});

@@ -1,4 +1,4 @@
-import type { CfCover, CfCoverHour, CfObjectStatus, CfObjectUse, CfRW, CfSqlHour, CfSqlPart, CfSqlReport } from "@hx-aioa/protocol";
+import type { CfCover, CfCoverHour, CfExplain, CfExplainHour, CfObjectStatus, CfObjectUse, CfRW, CfSqlHour, CfSqlPart, CfSqlReport } from "@hx-aioa/protocol";
 import { USER_HUB_PREFIX } from "../accounts/constants";
 import { gql } from "../api-cf";
 import { rest } from "../api-cf-storage";
@@ -7,6 +7,7 @@ import { HUB_NAME } from "../constants";
 import type { Core } from "../core";
 import { WATCHER_NAME } from "../hxoa/watch-core";
 import { mergeSeen, pluginUse } from "../sql-meter";
+import { sumInto } from "../sql-meter-hours";
 
 // 计量对账 (#1165): 账单按 DO 对象拆, 和各实例的 SQL 计量逐个对; 只在跑 ctx cf 时查一次, 缓存 10 分钟, 不轮询
 const DAY_MS = 86_400_000;
@@ -121,11 +122,8 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     for (const r of h.rows) {
       const k = `${r.entry}\u0001${r.stmt}\u0001${r.plugin ?? ""}`;
       const x = rows.get(k);
-      if (x) {
-        x.n += r.n;
-        x.r += r.r;
-        x.w += r.w;
-      } else rows.set(k, { ...r });
+      if (x) sumInto(x, r);
+      else rows.set(k, { ...r });
     }
     o.rows = [...rows.values()].sort((x, y) => y.r - x.r || y.w - x.w);
     m.set(h.at, o);
@@ -153,6 +151,9 @@ const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
 const rw = (): CfRW => ({ r: 0, w: 0 });
 const add = (x: CfRW, r: number, w: number) => ((x.r += r), (x.w += w));
 const ratio = (a: number, b: number) => (b ? a / b : 0);
+// #1396: 每小时列几个计量大头; 留一法至少要这么多个其他有唤醒的小时
+const TOP_N = 3;
+const LOO_MIN = 2;
 const utcMin = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
 /**
@@ -263,6 +264,58 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
     unsettled,
     hourly,
     ...(perWake ? { perWake } : {}),
+    ...(pending ? {} : { explain: explainOf(done, meterHours, { r: billedRead, w: billedWritten }, num, unmetered) }),
+  };
+}
+
+/** 该小时计量行按入口合计, 取前 TOP_N。 */
+function topOf(h: CfSqlHour | undefined): { entry: string; r: number; w: number }[] {
+  const m = new Map<string, CfRW>();
+  for (const x of h?.rows ?? []) add(m.get(x.entry) ?? m.set(x.entry, rw()).get(x.entry)!, x.r, x.w);
+  return [...m].map(([entry, v]) => ({ entry, ...v })).sort((a, b) => b.r - a.r || b.w - a.w).slice(0, TOP_N);
+}
+
+/**
+ * 解释口径 (#1396): 唤醒底噪按留一法估, 本小时用其他已结算小时的每唤醒残差率, 不拿自己反推自己; 封顶到本小时残差。
+ * 估算单列, 不进 read/write; 剩下的是剩余盲区 (带符号, 计量落到后一小时时可为负), 总盲区含未计量对象。
+ */
+export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour>, billed: CfRW, metered: CfRW, unmetered: CfRW): CfExplain {
+  const woke = done.filter((h) => h.wakes > 0);
+  const gap = (h: CfCoverHour): CfRW => ({ r: h.billedRead - h.meteredRead, w: h.billedWritten - h.meteredWritten });
+  const estimate = rw();
+  let guessed = false;
+  const hours: CfExplainHour[] = done.map((h) => {
+    const others = woke.filter((o) => o.at !== h.at);
+    const g = gap(h);
+    const est = rw();
+    if (h.wakes > 0 && others.length >= LOO_MIN) {
+      const n = others.reduce((s, o) => s + o.wakes, 0);
+      const rate = (k: "r" | "w") => Math.max(0, others.reduce((s, o) => s + gap(o)[k], 0) / n);
+      est.r = Math.min(Math.max(0, g.r), Math.round(rate("r") * h.wakes));
+      est.w = Math.min(Math.max(0, g.w), Math.round(rate("w") * h.wakes));
+      guessed = true;
+    }
+    add(estimate, est.r, est.w);
+    const m = { r: h.meteredRead, w: h.meteredWritten };
+    return { at: h.at, billed: { r: h.billedRead, w: h.billedWritten }, metered: m, estimate: est, blind: { r: g.r - est.r, w: g.w - est.w }, top: topOf(meterHours.get(h.at)) };
+  });
+  // 扫描多读 (#1396): 只算带 ret 的行, 老数据不补
+  const scan = { read: 0, returned: 0 };
+  for (const h of done) for (const x of meterHours.get(h.at)?.rows ?? []) if (x.ret !== undefined) ((scan.read += x.r), (scan.returned += x.ret));
+  const basis = guessed
+    ? `唤醒底噪按留一法估: 每小时用其他 ${woke.length - 1} 个已结算小时的每唤醒残差率 × 本小时唤醒, 封顶到本小时残差`
+    : `有唤醒的已结算小时少于 ${LOO_MIN + 1} 个, 唤醒底噪不估, 残差全列剩余盲区`;
+  return {
+    read: ratio(metered.r + estimate.r, billed.r),
+    write: ratio(metered.w + estimate.w, billed.w),
+    billed: { ...billed },
+    metered: { ...metered },
+    estimate,
+    blind: { r: billed.r - metered.r - estimate.r, w: billed.w - metered.w - estimate.w },
+    unmetered: { ...unmetered },
+    ...(scan.read ? { scan } : {}),
+    basis,
+    hours,
   };
 }
 

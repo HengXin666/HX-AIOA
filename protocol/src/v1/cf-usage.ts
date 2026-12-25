@@ -59,7 +59,8 @@ export const isCfBucket = (v: unknown): v is CfBucket => typeof v === "string" &
 
 // SQL 计量 (#169): GET /api/v1/cf/sql 的返回, 按 "入口 + 语句" 累计 Hub DO SQLite 的行读写; n 是执行次数
 // plugin (#1191): 这条语句是哪个插件发的 (经插件自己的 ctx.sql / ctx.storage, 或插件路由 {plugin} / plugin-view/{id}); 内核自己的不带
-export type CfSqlRow = { entry: string; stmt: string; n: number; r: number; w: number; plugin?: string };
+// ret: 返回给调用方的行数, r − ret 即扫描多读的行 (#1396); 老数据没有
+export type CfSqlRow = { entry: string; stmt: string; n: number; r: number; w: number; plugin?: string; ret?: number };
 // 按插件合计 (#1191): quota 为每插件每日写行配额, 先只记不拦 (over 标出超了的)
 // 跨天的入口记录 (#1193 死接口先计量再删): 每个入口最后一次被调的那天与累计次数; since 起记的那天。含当天 (还没落库的部分现算)
 export type CfSeenEntry = { last: string; n: number };
@@ -70,18 +71,23 @@ export const PLUGIN_WRITE_QUOTA = 5_000;
 // ms (#1165): 每个入口累计墙钟毫秒 (含等 I/O); parts: 合并了哪些 DO 实例 (主 Hub, HxoaWatcher, 子号 Hub), 非主 Hub 的入口名前带 [实例]
 // #1387: since 该实例计量起点, gaps 回收丢段 (从库里接上时, 上次落库到这次唤醒之间), restores 当天那份从哪接上的
 export type CfSqlGap = { from: number; to: number };
-export type CfSqlRestores = { edge: number; store: number; fresh: number };
+// stale: 边缘副本比库旧, 改从库接的次数 (#1396)
+export type CfSqlRestores = { edge: number; store: number; fresh: number; stale?: number };
 export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWritten: number; since?: number; gaps?: CfSqlGap[]; restores?: CfSqlRestores };
 // 小时桶 (#1342): at 是该小时起点 (UTC, 毫秒); rows 是这一小时的入口+语句增量 (语句行数封顶, 超出的并进其他), entries 是入口次数。
 // 每 3 小时检查点拿它算间隔增量与按速率推算全天, 不用靠两次快照相减。只留最近 26 小时。
 export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[] };
 export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[]; plugins?: CfPluginUse[]; seen?: CfSeen; hours?: CfSqlHour[];
   // #1387: byEntry 按入口的准确合计 (不受语句行数封顶); otherByEntry 其他 | 其他 那行按入口拆 (byEntry 减去该入口语句行, 前 20)
-  byEntry?: Record<string, { n: number; r: number; w: number }>;
+  byEntry?: Record<string, { n: number; r: number; w: number; ret?: number }>;
   otherByEntry?: { entry: string; r: number; w: number }[];
   restores?: CfSqlRestores;
   gaps?: CfSqlGap[];
 };
+// 解释率 = (计量 + 估算) / 同窗口账单, 估算单列不进 read/write (#1396); blind 剩余盲区 = 账单 - 计量 - 估算 (可为负), top 该小时计量大头
+// scan: 已结算小时里带 ret 的计量行, read 游标读行 (含扫描), returned 返回给调用方的行; 索引写行游标拆不出, 不报
+export type CfExplainHour = { at: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; top: { entry: string; r: number; w: number }[] };
+export type CfExplain = { read: number; write: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; unmetered: CfRW; scan?: { read: number; returned: number }; basis: string; hours: CfExplainHour[] };
 // 计量对账 (#1165): 账单按 DO 对象拆 (只算本 Worker 的命名空间), metered 是同一实例的计量; read / write 是 计量合计 / 账单合计
 // #1387: status 已计量 / 子号超上限没取 / 账单对象对不上账号 / 取计量失败; windowRead/Written 该对象计量窗口内的账单, lost* 落在回收丢段里的账单 (15 分钟桶)
 export type CfObjectStatus = "metered" | "capped" | "no-user" | "failed";
@@ -118,6 +124,7 @@ export type CfCover = {
   hourly: CfCoverHour[];
   perWake?: CfRW;
   objects: CfObjectUse[];
+  explain?: CfExplain;
 };
 
 // 外接令牌读 CF 计量 (#1106): 要 read, 切点 agent.cf.read 放行; ?prev=1 换成前一天 (UTC 日), usage 为那天的全账号用量
