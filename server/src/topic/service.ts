@@ -58,14 +58,20 @@ function peopleOf(core: Core, t: Topic, rows: TopicStatRow[], joined: readonly C
   return { people: all.slice(0, TOPIC_PEOPLE_MAX), ...(all.length > TOPIC_PEOPLE_MAX ? { peopleMore: all.length - TOPIC_PEOPLE_MAX } : {}) };
 }
 
+// 不带 mention (人读) 取写时累计的汇总 (#1418); 外接令牌要逐条算 mine, 照旧读时现算
+function statsOf(core: Core, list: Topic[], mention?: string): { id: number; row: TopicStatRow }[] {
+  if (mention === undefined) return core.chats.topics.stats(list.map((t) => t.id));
+  const owner = new Map(list.flatMap((t) => t.collected.map((s) => [s, t.id] as const)));
+  return core.store.topicStats(list.map((t) => t.id), [...owner.keys()], mention).flatMap((row) => {
+    const id = row.topic ?? owner.get(row.first);
+    return id === undefined ? [] : [{ id, row }];
+  });
+}
+
 /** 补上读时现算的 count (发进来的 + 收进来的), last (最近一条消息或改卡) 与参与者; mention 给了 (外接令牌读) 再标 mine。 */
 function withStats(core: Core, list: Topic[], mention?: string): Topic[] {
-  const owner = new Map(list.flatMap((t) => t.collected.map((s) => [s, t.id] as const)));
   const rows = new Map<number, TopicStatRow[]>();
-  for (const r of core.store.topicStats(list.map((t) => t.id), [...owner.keys()], mention ?? null)) {
-    const id = r.topic ?? owner.get(r.first);
-    if (id !== undefined) rows.set(id, [...(rows.get(id) ?? []), r]);
-  }
+  for (const { id, row } of statsOf(core, list, mention)) rows.set(id, [...(rows.get(id) ?? []), row]);
   const joined = core.ctx.store.live(Date.now()).filter((g) => g.joined && core.users.get(g.uid));
   return list.map((t) => {
     const rs = rows.get(t.id) ?? [];
@@ -108,6 +114,7 @@ export async function createTopic(core: Core, room: string, req: TopicCreate, wh
   if (!root.seq) throw new ApiFail(409, CODE_CONFLICT, ERR_DROPPED);
   const t: Topic = { ...draft, id: root.seq };
   core.chats.topics.put(t);
+  if (collected.length) core.chats.topics.collect(t.id);
   core.ctx?.stream?.dirty("topics", { room });
   await postCard(core, t, root.id);
   return { topic: fresh(core, t) };
