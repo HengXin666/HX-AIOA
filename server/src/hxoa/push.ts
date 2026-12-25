@@ -1,6 +1,7 @@
 import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_OFFLINE_MS, WORKSPACE_UPDATE_FRAME, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import type { Core } from "../core";
+import type { GrantAdvices } from "../ctx/grant-points";
 import { ApiFail, json } from "../http";
 import { pushPData } from "../plugins/notify";
 import { pluginOff } from "../plugins/sdk/gate";
@@ -128,3 +129,23 @@ export async function dropPush(hub: HxoaHub, m: Pick<Mapping, "owner" | "binds">
     await hub.of(m.owner).setPush(conn, { url: "" }).catch(() => undefined);
   }
 }
+
+/** 切点 cloud-agent.bridge.watch 上 hxoa 插件的一层 (#1407): 交给这个账号推送开着且此刻在线的一台 hxoad 盯会话, 老版本 (404) 或连不上换下一台, 都不行交给下一层。 */
+export const WATCH_ASPECTS: GrantAdvices<HxoaHub> = {
+  "cloud-agent.bridge.watch": async (hub, jp, next) => {
+    const { uid, ...turn } = jp.input;
+    const svc = hub.of(uid);
+    const now = Date.now();
+    for (const { id } of svc.bases()) {
+      const row = hub.push.get(id);
+      if (row?.u !== uid || row.state !== "on" || hub.live.presence(id, now) !== "online") continue;
+      try {
+        await svc.watchTurn(id, turn);
+        return { by: id };
+      } catch (e) {
+        console.warn("hxoad 接手盯梢失败:", e instanceof Error ? e.message : String(e));
+      }
+    }
+    return next();
+  },
+};

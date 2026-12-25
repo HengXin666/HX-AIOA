@@ -1,4 +1,4 @@
-import type { CfSqlHour, CfSqlRow } from "@hx-aioa/protocol";
+import type { CfActEntry, CfSqlHour, CfSqlRow } from "@hx-aioa/protocol";
 
 // SQL 计量小时桶 (#1342): 最近 26 小时按入口+语句的增量, 跟当天累计一起落同一行 KV, 不新增落库次数。
 // 每 3 小时检查点拿它算间隔增量与按速率推算全天, 不用靠两次快照相减。
@@ -8,6 +8,11 @@ const MAX_HOUR_ROWS = 80;
 const OTHER = "其他";
 export const SEP = "\u0001";
 export const REST = `${OTHER}${SEP}${OTHER}`;
+
+// setAlarm 的语句名 (sql-meter 的存储代理记的), CF 每次计 1 行写 (#1406 单列)
+export const ALARM_SET = "alarm.set";
+// 每小时活跃入口封顶, 再多并进其他 (这一行 KV 每小时多约 1 KB)
+const MAX_ACT = 24;
 
 type Acc = { n: number; r: number; w: number; ret?: number };
 
@@ -44,6 +49,7 @@ export function intoHour(hours: Record<string, CfSqlHour>, rows: CfSqlRow[], hit
   const at = Math.floor(now / HOUR_MS) * HOUR_MS;
   const hour = (hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] });
   hour.wakes += wakes;
+  for (const r of rows) if (r.stmt === ALARM_SET) hour.alarmW = (hour.alarmW ?? 0) + r.w;
   for (const [e, n] of hits) hour.entries[e] = (hour.entries[e] ?? 0) + n;
   const map = new Map(hour.rows.map((r) => [rowKey(r.entry, r.stmt, r.plugin), r]));
   for (const r of rows) {
@@ -63,5 +69,66 @@ export function intoHour(hours: Record<string, CfSqlHour>, rows: CfSqlRow[], hit
     }
   }
   hour.rows = [...map.values()].sort((a, b) => b.r - a.r || b.w - a.w);
+  return hours;
+}
+
+// 一次入口的区间 (#1406): entry 是跑完时的名字 (relabel 之后), cold 是不是这个实例构造后的第一个入口
+export type Span = { entry: string; t0: number; t1: number; cold: boolean };
+type Iv = { t0: number; t1: number };
+
+/** 区间并集里落在 floor 之后的长度, 和并完后的最晚结束点。区间可乱序可重叠。 */
+export function unionBeyond(ivs: Iv[], floor: number): { ms: number; end: number } {
+  let end = floor;
+  let ms = 0;
+  for (const { t0, t1 } of [...ivs].sort((a, b) => a.t0 - b.t0)) {
+    const lo = Math.max(t0, end);
+    if (t1 > lo) {
+      ms += t1 - lo;
+      end = t1;
+    }
+  }
+  return { ms, end };
+}
+
+/** 区间按整点切开: 跨小时的入口各小时各算一段, 冷唤醒只记在起点那段。 */
+function byHour(spans: Span[]): Map<number, Span[]> {
+  const m = new Map<number, Span[]>();
+  for (const s of spans) {
+    if (!(s.t1 >= s.t0)) continue;
+    const first = Math.floor(s.t0 / HOUR_MS) * HOUR_MS;
+    for (let at = first; at === first || at < s.t1; at += HOUR_MS) {
+      const piece = { entry: s.entry, t0: Math.max(s.t0, at), t1: Math.min(s.t1, at + HOUR_MS), cold: s.cold && at === first };
+      (m.get(at) ?? m.set(at, []).get(at)!).push(piece);
+    }
+  }
+  return m;
+}
+
+/**
+ * 这一批入口区间并进小时桶 (#1406): 每入口活跃毫秒按该入口自己的区间并集, actMs 按全部入口的并集, 都只算超过上次并入结束点 (e / actEnd) 的部分,
+ * 所以并发入口分两批并入也不重复算。冷唤醒记在触发它的入口名下。同一行 KV, 不新增落库。
+ */
+export function intoActive(hours: Record<string, CfSqlHour>, spans: Span[]): Record<string, CfSqlHour> {
+  for (const [at, list] of byHour(spans)) {
+    const hour = (hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] });
+    const all = unionBeyond(list, hour.actEnd ?? 0);
+    hour.actMs = (hour.actMs ?? 0) + all.ms;
+    hour.actEnd = all.end;
+    const act = (hour.act ??= {});
+    const per = new Map<string, Span[]>();
+    for (const s of list) {
+      const e = act[s.entry] || Object.keys(act).length < MAX_ACT ? s.entry : OTHER;
+      (per.get(e) ?? per.set(e, []).get(e)!).push(s);
+    }
+    for (const [e, xs] of per) {
+      const o: CfActEntry = (act[e] ??= { ms: 0, c: 0, e: 0 });
+      const u = unionBeyond(xs, o.e);
+      o.ms += u.ms;
+      o.e = u.end;
+      const c = xs.filter((x) => x.cold).length;
+      o.c += c;
+      if (c) hour.cold = (hour.cold ?? 0) + c;
+    }
+  }
   return hours;
 }

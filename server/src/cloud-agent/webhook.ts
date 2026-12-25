@@ -5,7 +5,7 @@ import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { quotaFailed } from "../ctx/quota-watch";
 import { pluginOff } from "../plugins/sdk/gate";
-import { nudgeBridge, preAcked, sessionLive, watchBridge } from "./bridge-watch";
+import { bridgeWatching, nudgeBridge, preAcked, sessionLive, watchBridge } from "./bridge-watch";
 import { runEvent, sentFor } from "./hook-events";
 import { listId, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
@@ -36,6 +36,9 @@ type HookBody = {
   toolCalls?: number;
   // 逐条回调的网关才带 (#756): false 是一条回复写完, true 是这一回合结束 (不再有回复)
   final?: boolean;
+  // hxoad 盯会话的回调 (#1407): via 是 "hxoad"; watch 是 "lost" 时它取不到了, 不再盯
+  via?: string;
+  watch?: string;
 };
 type Obj = Record<string, unknown>;
 
@@ -130,7 +133,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   const reopened = row.state === "failed" && ok && (await core.ctx.bridgeAlive(gateway, sent.message_id, ""));
   // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #756): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
   if (row.state !== "forwarded" && !reopened) {
-    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true);
+    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost" });
     return true;
   }
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
@@ -151,7 +154,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
     if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
     if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, sent.message_id);
-    else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) });
+    else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) }, Date.now(), svc);
     else await core.ctx.bridgeEnd(gateway, sent.message_id);
     return true;
   } catch (e) {
@@ -228,6 +231,8 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
     if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(svc, hub, core, gateway, body, now);
     else if (body.type === CLOUD_AGENT_RUN_STARTED || body.type === CLOUD_AGENT_RUN_FAILED) await runEvent(svc, hub, core, gateway, body, now);
     deliveries.set(key, { done: true, at: now });
+    // hxoad 盯的回合已停 (#1407): 告诉它不用再盯
+    if (body.via === "hxoad" && hub.bridges && !bridgeWatching(hub.bridges, gateway, str(body.replyTo))) return json({ ok: true, watching: false });
     return json({ ok: true });
   } catch (e) {
     deliveries.delete(key);

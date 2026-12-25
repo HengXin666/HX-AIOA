@@ -8,6 +8,7 @@ import { seesRoom } from "../perm";
 import { hintRoute } from "../rules/engine";
 import { todoSvc } from "../plugins/todo-svc";
 import type { HookFresh } from "../github/hook-fresh";
+import type { TodoLinked } from "../plugins/todos";
 
 // GitHub issue -> 待办状态: 关闭 = 已完成; 有评论 = 进行中; 重新打开 = 回到待进行。挂起由人定, 同步不动它
 const CHUNK = 40;
@@ -85,11 +86,11 @@ const keyOf = (h: Hit) => `${h.item.repo!.toLowerCase()}#${h.item.issue}`;
 const sees = (core: Core, uid: string, grp: string) => seesRoom(core, uid, grp);
 
 /** 定时同步这一轮要对账的关联 issue (#1190): webhook 健康的仓库跳过, 每 8 小时仍全量一次; 返回要同步的键与仓库。 */
-export async function dueTodoIssues(core: Core, fresh: HookFresh, now = Date.now()): Promise<{ keys: Set<string>; repos: string[] }> {
+export async function dueTodoIssues(core: Core, fresh: HookFresh, now = Date.now(), linked: TodoLinked[] = todoSvc(core).todos.linked()): Promise<{ keys: Set<string>; repos: string[] }> {
   const keys = new Set<string>();
   const repos = new Set<string>();
   const skip = new Map<string, boolean>();
-  for (const h of todoSvc(core).todos.linked()) {
+  for (const h of linked) {
     const repo = h.item.repo!.toLowerCase();
     if (!skip.has(repo)) skip.set(repo, await fresh.skip(repo, now));
     if (skip.get(repo)) continue;
@@ -100,15 +101,15 @@ export async function dueTodoIssues(core: Core, fresh: HookFresh, now = Date.now
 }
 
 /**
- * 同步关联的 issue; only 给定时只同步这些 (repo#number, 小写)。返回有变化的条目数。
+ * 同步关联的 issue; only 给定时只同步这些 (repo#number, 小写); linked 是调用方已拿到的关联待办 (定时对账的快照), 不给就整组读。返回有变化的条目数。
  * 令牌按账号 (#200): 依次用授权了且启用了的账号 (first 优先, 否则主人优先) 查它看得到的群里的待办,
  * 已经查到的不再用下一个账号查, 每条 issue 最多查一次; 没人授权时不调 GitHub。
  */
-export async function syncTodoIssues(core: Core, only?: Set<string>, first?: string): Promise<number> {
+export async function syncTodoIssues(core: Core, only?: Set<string>, first?: string, linked?: TodoLinked[]): Promise<number> {
   const users = ghUsers(core);
   if (!users.length) return 0;
   if (first && users.includes(first)) users.sort((a, b) => Number(b === first) - Number(a === first));
-  let left = todoSvc(core).todos.linked().filter((h) => !only || only.has(keyOf(h)));
+  let left = (linked ?? todoSvc(core).todos.linked()).filter((h) => !only || only.has(keyOf(h)));
   if (!left.length) return 0;
   const now = Date.now();
   const touched = new Map<string, number>();

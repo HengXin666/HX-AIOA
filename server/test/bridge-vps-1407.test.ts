@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CTX_BRIDGE_TIMEOUT_MS, ctxMention, type CloudMessage, type CtxGrantTarget, type Envelope, type EventInput, type MsgCard, type Project } from "@hx-aioa/protocol";
+import { messageInput } from "../src/api-events";
+import { hmac } from "../src/auth";
+import { TIMER_BRIDGE, bridgeSeed, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { normalizeMessage } from "../src/cloud-agent/render";
+import { WatchStore } from "../src/cloud-agent/watch";
+import { bridge as bridgeHook, handleCloudAgentHook, resetDeliveries } from "../src/cloud-agent/webhook";
+import { CtxService } from "../src/ctx/service";
+import type { GrantPoints } from "../src/ctx/grant-points";
+import { FileStore } from "../src/files/store";
+import { ApiFail } from "../src/http";
+import { WATCH_ASPECTS } from "../src/hxoa/push";
+import { SenderStore } from "../src/senders";
+import { Timers } from "../src/timers";
+import { OWNER_UID, chatCore } from "./chat-core";
+import { memSql } from "./sql";
+
+// Workers 才有 timingSafeEqual, 测试里补一个
+const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
+subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
+
+// #1407: 桥接回合交给账号在线的 VPS hxoad 盯 BotArk 会话, 有变化才经签名回调叫醒; CF 每回合只留一个 31 分钟的兜底闹钟。harness 同 bridge-zero-1367
+const WS = "w:team", G1 = "1001", ISSUER = "u_in", PEER = "u_two";
+const BASE = "https://cloud.test";
+const HOOK_URL = "https://aioa.test/api/v1/cloud-agent/hook/gw";
+const TARGET: CtxGrantTarget = { gateway: "gw", agentId: "a1", accountId: "acc", projectId: "p1" };
+const proj: Project = { id: "j:a", workspace: WS, name: "j:a", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
+const SENT = { message_id: "m1", agent_id: "a1", account_id: "acc", project_id: "p1", text: "转发" };
+// bridge-zero-1367 第一例量得 (改前同一回合): 20 轮 60 秒轮询各设 1 次闹钟, 开张 2 次
+const BEFORE = { setAlarm: 22, fires: 21 };
+const TEXTS = ["段0", ...[1, 3, 5, 7, 9, 11, 13, 15].map((i) => `段${i}`)];
+
+type WatchIn = GrantPoints["cloud-agent.bridge.watch"]["in"];
+type Vps = (x: WatchIn) => { by?: string } | null;
+
+function doStorage() {
+  const kv = new Map<string, unknown>();
+  let alarm: number | null = null;
+  const n = { kv: 0, setAlarm: 0, deleteAlarm: 0 };
+  const storage = {
+    get: async (k: string) => structuredClone(kv.get(k)),
+    put: async (k: string, v: unknown) => void (n.kv++, kv.set(k, structuredClone(v))),
+    delete: async (k: string) => void (n.kv++, kv.delete(k)),
+    getAlarm: async () => alarm,
+    setAlarm: async (t: number) => void (n.setAlarm++, (alarm = t)),
+    deleteAlarm: async () => void (n.deleteAlarm++, (alarm = null)),
+  } as unknown as DurableObjectStorage;
+  return { storage, n, alarm: () => alarm, fired: () => void (alarm = null), kv };
+}
+
+async function at<T>(now: number, fn: () => Promise<T>): Promise<T> {
+  const real = Date.now;
+  Date.now = () => now;
+  try {
+    return await fn();
+  } finally {
+    Date.now = real;
+  }
+}
+
+type Env = { sql: SqlStorage; storage: ReturnType<typeof doStorage>; msgs: CloudMessage[]; handed: WatchIn[]; fires: number };
+
+// vps: 切点 cloud-agent.bridge.watch 上的一层 (null = 交给下一层, 即 VPS 离线)
+function instance(env: Env, vps: Vps) {
+  const t = chatCore([ISSUER, PEER], env.sql);
+  const ctx = new CtxService(t.sql, null, () => t.core);
+  const files = new FileStore(t.sql, { put: async (_: string, b: Uint8Array) => ({ size: b.byteLength }) } as never, undefined);
+  const gateway = { plugin: "test", run: async (x: { projectId?: string }) => ({ accountId: "acc", projectId: x.projectId, messageId: "m1" }) };
+  const watch = { plugin: "hxoa", run: async (x: WatchIn, next: () => Promise<{ by?: string }>) => (env.handed.push(x), vps(x) ?? next()) };
+  const timers = new Timers(env.storage.storage);
+  timers.declareSoft([TIMER_BRIDGE]);
+  const store = new WatchStore<BridgeWatch>(() => bridgeSeed(ctx.store.openTurns(), () => ({ uid: ISSUER, agentId: "a1", accountId: "acc", projectId: "p1" })));
+  const pctx = { core: () => t.core, timers } as never;
+  const svc = {
+    uid: ISSUER,
+    messages: async () => env.msgs,
+    direct: async () => ({ base: BASE, token: "tk" }),
+    hookSecrets: async () => ({ hookId: "hk", secrets: ["sec"], url: HOOK_URL }),
+    sentOf: () => undefined,
+    runs: () => [],
+    finishRun: () => undefined,
+    fetch: async () => new Response(new Uint8Array(4), { status: 200, headers: { "content-type": "image/png" } }),
+  };
+  const hub = { bridges: store, ctx: pctx, ownerOf: () => ISSUER, of: () => svc };
+  Object.assign(t.core, { ctx, files, config: { settings: async () => ({}) }, l2a: { on: () => true, get: () => hub, aspects: (p: string) => (p === "agent.session.send" ? [gateway] : p === "cloud-agent.bridge.watch" ? [watch] : []) } });
+  Object.assign(t.core.pipeline, { senders: new SenderStore(t.sql), timers: { set: async () => undefined }, files });
+  t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
+  const alarm = async () => {
+    const now = env.storage.alarm()!;
+    env.storage.fired();
+    env.fires++;
+    await at(now, () => timers.drain(now, async (name) => (name === TIMER_BRIDGE ? fireBridge(() => svc as never, store, pctx, now) : undefined)));
+    return now;
+  };
+  // 网关的首条回调 (同 1367)
+  const hook = (now: number) => at(now, () => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", status: "done" }, SENT));
+  // hxoad 的回调: 走真入口 (验签, 去重, 回应 watching), 请求体 = 交接的 body + id / createdAt / via
+  let n = 0;
+  const post = async (now: number, extra: Record<string, unknown> = {}) => {
+    const raw = JSON.stringify({ ...env.handed.at(-1)!.body, id: `d${++n}`, createdAt: Math.floor(now / 1000), via: "hxoad", ...extra });
+    const ts = Math.floor(now / 1000);
+    const headers = { "X-Webhook-Id": "hk", "X-Webhook-Timestamp": String(ts), "X-Webhook-Delivery": `dv${n}`, "X-Webhook-Signature": `sha256=${await hmac("sec", `${ts}.${raw}`)}` };
+    const res = await at(now, () => handleCloudAgentHook(t.core as never, new Request(HOOK_URL, { method: "POST", body: raw, headers }), "gw"));
+    return (await res.json()) as { ok: boolean; watching?: boolean };
+  };
+  return { ...t, ctx, store, pctx, alarm, hook, post };
+}
+
+async function begin(env: Env, vps: Vps) {
+  resetDeliveries();
+  const a = instance(env, vps);
+  a.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  for (const u of [ISSUER, PEER]) a.projects.joinWorkspace(WS, u, "member");
+  a.projects.ensureProject(proj);
+  a.projects.place(G1, "j:a", 0);
+  const r = await a.ctx.store.issue(ISSUER, { kind: "cloud-user", name: "Hark", product: "hark", scope: { kind: "room", channel: G1 }, perms: ["read"], mention: { mode: "all" }, ttlMs: 86_400_000 });
+  a.ctx.store.update({ ...a.ctx.store.grant(r.grant.id)!, target: TARGET });
+  a.ctx.store.join(a.ctx.store.grant(r.grant.id)!);
+  const input = messageInput({ text: "@Hark 跑个长任务" }) as EventInput;
+  Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
+  await a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never);
+  await new Promise((res) => setTimeout(res, 20));
+  return { a, hark: r.grant.id };
+}
+
+const fresh = (): Env => ({ sql: memSql(), storage: doStorage(), msgs: [], handed: [], fires: 0 });
+const add = (env: Env, id: string, role: "user" | "assistant", raw: Record<string, unknown>) => env.msgs.push(normalizeMessage({ id, role, createdAt: env.msgs.length + 1, ...raw }, { gateway: "gw", base: BASE, accountId: "acc" }));
+const cards = (x: ReturnType<typeof instance>, hark: string) => x.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e: Envelope) => e.source?.id === `ctx:${hark}` && e.kind === "event" && !!e.data.card);
+const cardOf = (ev: Envelope | undefined): MsgCard => (ev?.kind === "event" ? ev.data.card! : ({ state: "going", parts: [] } as MsgCard));
+const texts = (c: MsgCard) => c.parts.flatMap((p) => (p.type === "markdown" ? [p.text] : []));
+const onC1: Vps = () => ({ by: "c1" });
+const pre = (a: ReturnType<typeof instance>, now: number) => at(now, () => preWatchBridge(a.store, a.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }));
+const measured = { offline: { setAlarm: 0, fires: 0 } };
+
+test("VPS 离线 (切面交给下一层, core 不接): 同 1367 一回合, 20 轮 60 秒轮询, setAlarm 20 + 开张 ≤ 2", async () => {
+  const env = fresh();
+  const { a, hark } = await begin(env, () => null);
+  const T0 = Date.now();
+  await pre(a, T0 + 100);
+  add(env, "m1", "user", { text: "转发" });
+  add(env, "r1", "assistant", { text: "段0" });
+  await a.hook(T0 + 30_000);
+  assert.equal(env.handed.length, 1, "试过交接");
+  assert.equal(a.store.list()[0]?.vps, undefined, "没人接: 留在轮询");
+  const opened = env.storage.n.setAlarm;
+  for (let i = 1; i <= 20; i++) {
+    if (i % 2 === 1 && i <= 15) add(env, `r${i + 1}`, "assistant", { text: `段${i}` });
+    await a.alarm();
+  }
+  assert.equal(env.storage.n.setAlarm - opened, 20, "每轮一次");
+  assert.ok(opened <= 2);
+  add(env, "u2", "user", { text: "下一句" });
+  await a.alarm();
+  assert.equal(env.storage.n.kv, 0);
+  assert.equal(cardOf(cards(a, hark)[0]).state, "done");
+  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), TEXTS);
+  measured.offline = { setAlarm: env.storage.n.setAlarm, fires: env.fires };
+});
+
+test("老网关 + VPS 在线: 交接 → 首条回调 → 8 次 hxoad 回调接上 8 段 → 下一句落定; 一回合 setAlarm ≤ 2, 闹钟 0 次, 收尾回应 watching:false", async () => {
+  const env = fresh();
+  const { a, hark } = await begin(env, onC1);
+  const T0 = Date.now();
+  await pre(a, T0 + 100);
+  add(env, "m1", "user", { text: "转发" });
+  add(env, "r1", "assistant", { text: "段0" });
+  const T1 = T0 + 30_000;
+  await a.hook(T1);
+  assert.equal(env.handed.length, 1);
+  assert.deepEqual(env.handed[0], {
+    uid: ISSUER,
+    id: "gw:m1",
+    url: `${BASE}/api/v1/accounts/acc/projects/p1/messages?limit=50`,
+    token: "tk",
+    until: T1 + 6 * 60 * 60_000,
+    hook: { url: HOOK_URL, id: "hk", secret: "sec" },
+    body: { type: "message.completed", replyTo: "m1", botId: "a1", accountId: "acc", projectId: "p1", status: "done", final: false },
+  });
+  const w = a.store.list()[0]!;
+  assert.equal(w.vps, "c1");
+  assert.equal(w.vpsUntil, T1 + CTX_BRIDGE_TIMEOUT_MS);
+  assert.equal(env.storage.alarm(), T1 + CTX_BRIDGE_TIMEOUT_MS, "只留 31 分钟兜底");
+  const opened = env.storage.n.setAlarm;
+  for (let i = 1; i <= 8; i++) {
+    add(env, `r${i + 1}`, "assistant", { text: `段${2 * i - 1}` });
+    const r = await a.post(T1 + i * 120_000);
+    assert.deepEqual(r, { ok: true }, `第 ${i} 次回调: 还在盯`);
+    assert.deepEqual(texts(cardOf(cards(a, hark)[0])).length, i + 1, "当场接上");
+  }
+  assert.equal(env.storage.n.setAlarm, opened, "回调接段不挪闹钟");
+  add(env, "u2", "user", { text: "下一句" });
+  const last = await a.post(T1 + 9 * 120_000);
+  assert.deepEqual(last, { ok: true, watching: false }, "回合停了告诉 hxoad 不用再盯");
+  assert.equal(a.store.list().length, 0);
+  assert.equal(env.fires, 0, "闹钟一次没响");
+  assert.ok(env.storage.n.setAlarm <= 2, `一回合 setAlarm ${env.storage.n.setAlarm}`);
+  assert.equal(env.storage.n.kv, 0);
+  assert.equal(a.ctx.store.bridgeByMid("gw", "m1")?.state, "replied");
+  const done = cards(a, hark);
+  assert.equal(done.length, 1);
+  assert.equal(cardOf(done[0]).state, "done");
+  assert.deepEqual(texts(cardOf(done[0])), TEXTS, "卡与 1367 轮询的一致");
+  const before = measured.offline.setAlarm || BEFORE.setAlarm;
+  console.log(`# 量化 #1407: 一回合 8 段回复 setAlarm 改前 ${before} 次 (闹钟响 ${measured.offline.fires || BEFORE.fires} 次) → 改后 ${env.storage.n.setAlarm} 次 (闹钟响 ${env.fires} 次, deleteAlarm ${env.storage.n.deleteAlarm}); hxoad 回调 9 次 定时 KV ${env.storage.n.kv}`);
+});
+
+test("hxoad 报 lost: 回到 60 秒轮询马上取, 之后由闹钟接完落定", async () => {
+  const env = fresh();
+  const { a, hark } = await begin(env, onC1);
+  const T0 = Date.now();
+  await pre(a, T0 + 100);
+  add(env, "m1", "user", { text: "转发" });
+  add(env, "r1", "assistant", { text: "段0" });
+  await a.hook(T0 + 30_000);
+  add(env, "r2", "assistant", { text: "段1" });
+  await a.post(T0 + 60_000);
+  add(env, "r3", "assistant", { text: "段2" });
+  const r = await a.post(T0 + 90_000, { watch: "lost" });
+  assert.equal(r.ok, true);
+  const w = a.store.list()[0]!;
+  assert.equal(w.vps, undefined, "不再算 hxoad 盯着");
+  assert.equal(w.push, undefined, "hxoad 回调不当成网关逐条回调");
+  assert.equal(env.storage.alarm(), T0 + 90_000, "马上取");
+  await a.alarm();
+  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), ["段0", "段1", "段2"]);
+  assert.equal(env.storage.alarm(), T0 + 90_000 + 60_000, "回到老网关 60 秒节奏");
+  add(env, "u2", "user", { text: "下一句" });
+  await a.alarm();
+  assert.equal(cardOf(cards(a, hark)[0]).state, "done");
+  assert.equal(a.store.list().length, 0);
+});
+
+test("31 分钟兜底: 一直没有 hxoad 回调, 到点取一轮; 还没盯完再续 31 分钟, 30 分钟没新回复落定", async () => {
+  const env = fresh();
+  const { a, hark } = await begin(env, onC1);
+  const T0 = Date.now();
+  await pre(a, T0 + 100);
+  add(env, "m1", "user", { text: "转发" });
+  add(env, "r1", "assistant", { text: "段0" });
+  const T1 = T0 + 30_000;
+  await a.hook(T1);
+  const opened = env.storage.n.setAlarm;
+  add(env, "r2", "assistant", { text: "段1" });
+  assert.equal(await a.alarm(), T1 + CTX_BRIDGE_TIMEOUT_MS);
+  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), ["段0", "段1"], "兜底取到新回复");
+  assert.equal(env.storage.alarm(), T1 + 2 * CTX_BRIDGE_TIMEOUT_MS, "还没盯完再续 31 分钟");
+  assert.equal(env.storage.n.setAlarm - opened, 1, "续一次只设一次");
+  assert.equal(a.store.list()[0]?.vps, "c1");
+  await a.alarm();
+  assert.equal(cardOf(cards(a, hark)[0]).state, "done", "30 分钟没新回复落定");
+  assert.equal(env.fires, 2);
+});
+
+test("hxoa 切面: 只交给推送开着且在线的接入, 老版本 404 换下一台, 都不行交给下一层", async () => {
+  const tried: string[] = [];
+  const push: Record<string, { u: string; state: string }> = { c0: { u: ISSUER, state: "off" }, c1: { u: ISSUER, state: "on" }, c2: { u: ISSUER, state: "on" }, c3: { u: ISSUER, state: "on" }, c4: { u: "other", state: "on" } };
+  const online = new Set(["c0", "c2", "c3", "c4"]);
+  let ok = new Set(["c3"]);
+  const svc = {
+    bases: () => ["c0", "c1", "c4", "c2", "c3"].map((id) => ({ id, name: id, base: "" })),
+    watchTurn: async (id: string, body: unknown) => {
+      tried.push(id);
+      assert.equal((body as { uid?: string }).uid, undefined, "交给 hxoad 的不带账号");
+      if (!ok.has(id)) throw new ApiFail(404, "hxoa", "hxoa 404: not found");
+    },
+  };
+  const hub = { of: () => svc, push: { get: (c: string) => push[c] ?? null }, live: { presence: (c: string) => (online.has(c) ? "online" : "offline") } };
+  const input: WatchIn = { uid: ISSUER, id: "gw:m1", url: "u", token: "t", until: 1, hook: { url: "h", id: "i", secret: "s" }, body: {} };
+  const advice = WATCH_ASPECTS["cloud-agent.bridge.watch"]!;
+  const run = () => advice(hub as never, { point: "cloud-agent.bridge.watch", input }, async () => ({}), {} as never);
+  assert.deepEqual(await run(), { by: "c3" });
+  assert.deepEqual(tried, ["c2", "c3"], "推送关着, 离线, 别的账号的都跳过; 404 换下一台");
+  ok = new Set();
+  tried.length = 0;
+  assert.deepEqual(await run(), {}, "都不行交给下一层");
+  assert.deepEqual(tried, ["c2", "c3"]);
+});

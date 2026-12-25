@@ -32,6 +32,10 @@ GitHub 插件的只读数据由 VPS 上的 hxoad 定时拉取, 存本机, 浏览
 - 关注仓库清单: 先读 Hub `GET /api/v1/github/tracked` (推送密钥签名, 见下节 "签名读关注清单") 一次缓存在本机 (清单变了由 Hub 经推送通道通知, 后续单), 不每次回 Hub 查。
 - 按上表算出与 Hub 同形的 JSON; 走势与每日动态的计算口径同 `server/src/github/trend.ts` (`trendOf`, `seriesOf`, `footprintOf`)。
 
+## 定时同步兜底 (#1410)
+
+Hub 的 `cron halfHourly` 用总览令牌问账号的 hxoad `GET /v1/github/daily?days=1&tz=0`, 回应的 `syncedAt` 在 70 分钟内就跳过 CF 这份 GitHub 同步 (切点 `vcs.mirror.fresh`, hxoa 插件一层); 连不上, 非 2xx, 没有 `syncedAt` 或过期都照旧同步。hxoad 不用改。webhook 入口与 CI 通知照旧进 CF。
+
 ## 签名读关注清单 (#1376)
 
 hxoad 读 Hub 的关注仓库清单, 口径照 hxoad v2.31.0 已发版的实现, hxoad 不改。服务端 `server/src/hxoa/tracked.ts`, 协议 `githubTrackedSignText` / `GithubTrackedResult` (`protocol/src/v1/github.ts`), `HXOA_TS_HEADER` (`protocol/src/v1/plugin-hxoa-push.ts`)。
