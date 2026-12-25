@@ -421,3 +421,15 @@ DO 回收: 去重内存丢了, 同一投递再来靠状态幂等 (只响一次, 
 单次写: 407 → 约 45 (407 − 动态 300 − 删除 54 − 同步时刻 1 − hook 时间 1 − 目录 2 − 市场缓存 4; 剩下的是真数据, 含 gh_run 截断均摊 11), 有新动态时每条 +3; 全天 (48 次): 约 19,500 → 约 2,200, 加新动态 (按每天 100 条算约 +300) 约 2,500, 约 −17,000 行写/天。单次读: 1,696 → 约 1,360 (去掉 market_cache COUNT 112, gh_activity 删除 55, gh_run 截断均摊省约 213, 动态比对多读约 46), 全天约 −16,000 行读。读里剩下的大头是冷唤醒后发系统通知时的 `ev` 尾部 300 行 (只在那轮有通知时), 待办 `pdata` 全量 365, 私有源插件 `mmb_*` 241 (不在本仓库), 群资料冷加载 93。
 
 线上核对: 部署后下一个 `cron halfHourly` 用 `hxaioa ctx cf` 看该入口, `INSERT INTO gh_activity` 的 n 应只剩新事件数, `DELETE FROM gh_activity` 不再出现在 30 分钟的入口里, `market_cache` 写与 `COUNT(*)` 归零。
+
+## 32 ev 尾巴快照放边缘缓存 (#1389)
+
+做法: `EventStore` 的内存尾巴 (最近 n 条) 每次从库整段读后, 连同 `head` (最大 seq) 与容量存进 Cache API (`server/src/tail-edge.ts`, 按 Hub 实例分键, 不占 DO 行写)。冷唤醒的入库 (`pipeline.ingest` 的同类合并, `RECENT_SCAN` 300), 总览 (ws `overview`, `GET overview` / `groups`, `OVERVIEW_SCAN` 1000) 与 resync 先 `warm(n)`: 取快照, 读 `MAX(seq)` 1 行, 再读 `seq > head` 的新行 (最多容量条, 取最新的), 按 id 合并。原地改 (`rewrite` 表情反应, `rewriteGoing` 回合卡) 写回快照, 内存没有尾巴时删快照; `clearGroup` / `pruneTombstones` 删快照; 快照缺失, 版本 (`TAIL_V`) 不对, 容量不够或库里 head 比快照小就照旧整段读, 读完再写快照。不选 `ev(ts)` 索引: 精确按时间窗读, 但每条消息多写 1 行 (覆盖多 2 行), 约 +1,000 到 +1,400 行写/天, 抵掉第 27 节。
+
+| 点位 | 读 / 次 | 写 / 次 | 频次 / 天 | 依据 |
+|---|---|---|---|---|
+| mailIn 入库 `groupContext` 冷读 | 改前 300; 改后 1 + k (k = 快照后的新行) | 0 | 冷唤醒后第一封 (12-25 样本 28 分钟 8 次) | 计划 ev-tail-edge (单测 300 → 4, k = 3) |
+| 总览 ws `overview` / `GET overview` 冷读 | 改前 1,000; 改后 1 + k | 0 | 冷唤醒后客户端重连 (样本 28 分钟 1 次) | 计划 ev-tail-edge (单测 1,000 → 2, k = 1) |
+| 快照缺失时 (清群, 清墓碑, 版本变, 边缘缓存被清) | 同改前 | 0 | 偶发 | 估 |
+
+每天 (估, 按 12-25 早高峰 28 分钟样本外推): 改前约 (2,400 + 1,000) × 51 ≈ 17 万行读; 改后约 9 次 × 约 3 行 × 51 ≈ 1,400 行读加偶发整段读; 省约 16 万行读/天。新增 DO 行写 0。部署后核对: `hxaioa ctx cf` 小时桶里 `rpc mailIn` 与 `ws overview` 入口的 `SELECT seq, body FROM ev ORDER BY seq DESC LIMIT ?` 次数接近 0, 多出 `SELECT MAX(seq)` 与 `WHERE seq > ? ORDER BY seq DESC LIMIT ?` 的个位行读。启动迁移若改 ev 旧行, 同提交把 `TAIL_V` 加一。
