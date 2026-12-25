@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AOP_POINTS, TOPIC_GAP_MS, parseRepo, parseTopicClose, parseTopicCreate, parseTopicLink, parseTopicPatch, renderCtxPacket, renderTopicCard, topicAnchor, topicApply, topicConclusion, topicOrder, topicRevert, type Topic } from "@hx-aioa/protocol";
+import { AOP_POINTS, TOPIC_GAP_MS, parseRepo, parseTopicClose, parseTopicCreate, parseTopicLink, parseTopicPatch, renderCtxPacket, renderTopicCard, topicAnchor, topicApply, topicConclusion, topicOrder, topicRevert, TOPIC_LINKS_MAX, type Topic } from "@hx-aioa/protocol";
 
 // #830: 议题的协议层: 校验, 排序, 锚点默认, 改卡留痕与回退, 结论
 const topic = (id: number, status: Topic["status"], last: number): Topic => ({ id, room: "1001", title: `议题${id}`, status, card: { goal: "目标", refs: [] }, links: [], by: "u1", at: 1, last, count: 0, collected: [] });
@@ -53,6 +53,26 @@ test("改卡: 只记真变了的字段, 回退把那一项改回去并另记一�
   const r = topicRevert(a.topic, { ...a.edits[0]!, id: 3 }, { by: "u1", name: "小明" }, 200);
   assert.equal(r.topic.card.now, undefined);
   assert.deepEqual(r.edits.map((e) => [e.field, e.after, e.reverted]), [["now", null, 3]]);
+});
+
+test("关联上限 200 (#1558): 满 20 项还能挂, 改卡记录只记增删项, 回退按增删反向套", () => {
+  const link = (i: number) => ({ kind: "pr" as const, url: `https://github.com/x/y/pull/${i}` });
+  const n = (k: number) => Array.from({ length: k }, (_, i) => link(i));
+  assert.equal(TOPIC_LINKS_MAX, 200);
+  assert.equal(parseTopicPatch({ links: n(21) }).ok, true);
+  assert.equal(parseTopicPatch({ links: n(200) }).ok, true);
+  assert.equal(parseTopicPatch({ links: n(201) }).ok, false);
+  const t = { ...topic(7, "open", 1), links: n(20) };
+  const who = { by: "u1", name: "小明" };
+  const a = topicApply(t, { links: n(21) }, who, 100);
+  assert.equal(a.topic.links.length, 21);
+  assert.deepEqual(a.edits.map((e) => [e.field, e.before, e.after]), [["links", [], [link(20)]]]);
+  const b = topicApply(a.topic, { links: [...n(21), link(21)] }, who, 110);
+  const r = topicRevert(b.topic, { ...a.edits[0]!, id: 4 }, who, 200);
+  assert.deepEqual(r.topic.links.map((l) => l.url), [...n(20), link(21)].map((l) => l.url));
+  assert.deepEqual(r.edits.map((e) => [e.before, e.after, e.reverted]), [[[link(20)], [], 4]]);
+  const old = { id: 5, topic: 7, by: "u1", name: "小明", at: 1, field: "links" as const, before: n(1), after: n(2) };
+  assert.deepEqual(topicRevert({ ...t, links: n(2) }, old, who, 300).topic.links, n(1));
 });
 
 test("结论与触发包: 结论引用议题根; 触发包头部带 repo 与议题卡, 前文段换名", () => {

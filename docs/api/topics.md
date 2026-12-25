@@ -29,6 +29,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - `mine`: 只在外接令牌的 `/api/v1/ctx/topics` 与 `/api/v1/ctx/topics/{id}` 上给, 议题里 (含收进来的) 有消息的 `mentions` 含 `ctx:<本令牌 id>` 时为 `true`, 否则不给; `all` (@所有人) 不算。
 - 消息信封 `Envelope.topic?: number`: 发进议题的消息。群流不显示它们, 只在议题里。
 - 给 Agent 的群流读都不含发进议题的消息 (议题卡与结论消息是群消息, 照给): 外接令牌的 `messages` (含 `anchor` 前后), `search`, `thread` 的 `around`, 群流 @ 的触发包前文, 云 Agent 巡群 `next` 的 `pending` 与 `done` 推游标 (议题里人发的消息不给, 也不挡游标)。议题里的消息只经议题接口读。
+- 关联 `links` 最多 `TOPIC_LINKS_MAX` = 200 项 (#1558, 原 20), 按 `url` 去重, 超了 400; Web, 安卓, CLI 都不设本地上限, 以协议为准。关联的改卡记录只记增删项 (`before` 是去掉的, `after` 是新增的), 回退按增删反向套 (去掉那行新增的, 补回那行去掉的); #1558 前的整份前后列表记录在没再改过时回退结果相同。
 - 删群时本群议题与改卡记录一并删掉; 清空聊天记录 (`before`) 删掉清空点之前开的议题 (议题 id < `before`) 与它们的改卡记录。
 - 群资料 `ChatMeta.repo?: string`: 群关联的 Git 项目 (http(s) 链接), 群主与管理员经 `PATCH /api/v1/chats/{channel}` 改, `null` 或空串去掉。群里所有议题共用, 触发包头部带上。
 - 群资料 `ChatMeta.repoInherit?: RepoRef` 与项目 `Project.repoInherit` (#845, 只读, PATCH 不收): 群 / 域 / 项目映射的 hxoa 工作区的 GitHub 远端 (`{ url, from: "hxoa", ws, level }`, 切点 `repo.inherit`, 映射建删与挪群时服务端重算并推帧)。生效仓库一律用协议 `chatRepo(meta)`: 本群 `repo` 优先, 否则 `repoInherit`。

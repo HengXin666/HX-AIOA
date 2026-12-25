@@ -40,7 +40,8 @@ export type TopicEdit = { id: number; topic: number; by: string; name: string; a
 
 export const TOPIC_TITLE_MAX = 200;
 export const TOPIC_TEXT_MAX = 4000;
-export const TOPIC_LINKS_MAX = 20;
+// 关联 issue / PR / 链接 (#1558): 长议题会挂很多号, 20 不够; 200 项一份议题仍是一行, 列表与详情照读一行
+export const TOPIC_LINKS_MAX = 200;
 export const TOPIC_REFS_MAX = 100;
 export const TOPIC_URL_MAX = 2000;
 // 一次最多收进议题的群消息; 默认起点: 最近一个超过 5 分钟的时间分隔之后的第一条
@@ -216,6 +217,17 @@ function withValue(t: Topic, f: TopicField, v: TopicValue): Topic {
 }
 
 const same = (a: TopicValue, b: TopicValue) => JSON.stringify(a) === JSON.stringify(b);
+const urls = (v: TopicValue) => new Set(((v as TopicLink[] | null) ?? []).map((l) => l.url));
+const minus = (a: TopicValue, b: TopicValue) => ((a as TopicLink[] | null) ?? []).filter((l) => !urls(b).has(l.url));
+
+/** 关联的改卡记录只记增删项 (#1558): before 是去掉的, after 是新增的, 免得每挂一个号存整份前后列表。 */
+const linkDiff = (before: TopicValue, after: TopicValue): { before: TopicLink[]; after: TopicLink[] } => ({ before: minus(before, after), after: minus(after, before) });
+
+/** 回退关联: 去掉那行新增的, 补回那行去掉的 (整份记法的旧记录在没再改过时结果相同)。 */
+function unlink(cur: TopicLink[], e: TopicEdit): TopicLink[] {
+  const d = linkDiff(e.before, e.after);
+  return [...minus(cur, d.after), ...minus(d.before, cur)];
+}
 
 /** 改卡: 只留真变了的字段, 每个一行改卡记录 (id 由存储填)。 */
 export function topicApply(t: Topic, patch: TopicChange, who: { by: string; name: string }, at: number, reverted?: number): { topic: Topic; edits: Omit<TopicEdit, "id">[] } {
@@ -227,13 +239,15 @@ export function topicApply(t: Topic, patch: TopicChange, who: { by: string; name
     const before = valueOf(next, f);
     if (same(before, after)) continue;
     next = withValue(next, f, after);
-    edits.push({ topic: t.id, by: who.by, name: who.name, at, field: f, before, after, ...(reverted ? { reverted } : {}) });
+    const rec = f === "links" ? linkDiff(before, after) : { before, after };
+    edits.push({ topic: t.id, by: who.by, name: who.name, at, field: f, ...rec, ...(reverted ? { reverted } : {}) });
   }
   return { topic: edits.length ? { ...next, last: Math.max(next.last, at) } : next, edits };
 }
 
 /** 回退一行改卡记录: 把那个字段改回 before, 记一行新的 (reverted 指向它)。 */
-export const topicRevert = (t: Topic, e: TopicEdit, who: { by: string; name: string }, at: number) => topicApply(t, { [e.field]: e.before } as TopicChange, who, at, e.id);
+export const topicRevert = (t: Topic, e: TopicEdit, who: { by: string; name: string }, at: number) =>
+  topicApply(t, { [e.field]: e.field === "links" ? unlink(t.links, e) : e.before } as TopicChange, who, at, e.id);
 
 /** 切点 topic.list.order 的 core: 进行中在前, 按最近动静从新到旧; 默认不含已结与放弃 (all 才列)。 */
 export function topicOrder(list: readonly Topic[], all = false): Topic[] {
