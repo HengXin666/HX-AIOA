@@ -127,7 +127,7 @@ CF 上只有两个 Durable Object: Hub (唯一主库) 和 HxoaWatcher (只轮询
 - **≤ 3 秒**: 服务端发出到终端展示。消息带递增 `seq`, 断线按序号补拉; 推送只负责唤醒, 消息以服务端为准。
 - **后台近零耗电**: 安卓长连接跑在独立的 `:link` 进程, 不加载任何 UI 类; 1.5 秒没收到 `ack` 才走厂商推送兜底。
 
-服务端两个部署目标, 同一份 : Cloudflare (), 或自托管 (, 用 workerd 跑, 见 [](docs/deploy/docker.md))。
+服务端两个部署目标, 同一份 `server/`: Cloudflare (`wrangler deploy`), 或自托管 (`docker compose up -d`, 用 workerd 跑, 见 [`docs/deploy/docker.md`](docs/deploy/docker.md))。
 
 ### 目录
 
