@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, settleRow, type RevPage, tailAt } from "./store-rev";
+import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, settleRow, type RevPage, tailAt, tailBefore } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { textToEventData } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
@@ -285,12 +285,10 @@ export class EventStore {
 
   // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的; groupOnly 同 inChannel
   groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
+    const hit = tailBefore(this.tail, key, before, limit, groupOnly, groupOf); // 尾巴里够数先答, 不读库 (#1553)
+    if (hit) return this.over(hit);
     const q = groupOnly ? `SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq < ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ?` : `${bothRoutes(COLS, " AND seq < ?2", true)} LIMIT ?3`;
-    return this.over(this.sql
-      .exec<Row>(q, key, before, limit)
-      .toArray()
-      .map(parse)
-      .reverse());
+    return this.over(this.sql.exec<Row>(q, key, before, limit).toArray().map(parse).reverse());
   }
 
   // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel
