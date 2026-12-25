@@ -39,6 +39,7 @@ import { HxoaHub } from "../src/hxoa/plugin";
 import { handleHxoaPush } from "../src/hxoa/push";
 import { BASE as ORIGIN, OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 import { HXOA_ASPECTS, aspectHost } from "./hxoa-aspects";
+import { meterWrites } from "./write-meter";
 
 // #612 P11: 群里 @ 派活 → 进度卡 → 随检查点更新 → PR 合入收卡; 假 hxoad (推送), 假网关, 假 GitHub webhook
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
@@ -352,4 +353,78 @@ test("没有进度卡的 Agent: 群在读名单带它在 hxoa 里此刻的进度
   assert.deepEqual([b.state, b.blocker, b.step?.title], ["blocked", "等你定配色", undefined], "换步后旧标题不再用, block 阶段算卡住");
   await t.beat(T + 5000, [t.lane(link.tok, T + 5000, "2/3", "impl: x", "idle")]);
   assert.equal((await bot()).progress, undefined, "不在干活就没有");
+});
+
+// #1424 (#1423 Q2): 进度卡中间版不落库, 和回合卡一样; 状态变, PR 事件, 收卡才落 ev 与 hxoa_card
+test("进度卡同状态的进度只发实时帧: 20 次 ev 与 hxoa_card 写 0 行, 状态变 1 次落库, 开 PR 落库; 内存丢了显示落库版, 下一次心跳补齐", async () => {
+  const t = await setup();
+  const g = await t.issue({ product: "muse", name: "Muse" });
+  const link = t.hub.mappings.linkByGrant(g.id)!;
+  await t.say("u_in", "@Muse 做 #12", [ctxMention(g.id)]);
+  const row = t.hub.cards.openOf(link.conn, link.tok)[0]!;
+  const id = t.cardMsg(g.id, row.id)!.id;
+  const T = Date.now();
+  await t.beat(T + 1000, [t.lane(link.tok, T + 1000, "1/30", "plan: 开工")]);
+  const working = t.cardMsg(g.id, row.id)!;
+  assert.equal(working.data.progress?.state, "working");
+  const frames: Envelope[] = [];
+  const sockets = t.core.pipeline["sockets"] as { deliverEv: (e: Envelope) => void };
+  const deliver = sockets.deliverEv.bind(sockets);
+  sockets.deliverEv = (e: Envelope) => (frames.push(e), deliver(e));
+  const w = meterWrites(t.sql);
+
+  // 同一状态 20 次进度变化 (每次隔 45 秒, 都过了节流, 每次都发卡), 中间夹节流期内的一次
+  for (let i = 2; i <= 21; i++) {
+    const at = T + i * 45_000;
+    await t.beat(at, [t.lane(link.tok, at, `${i}/30`, `impl: 第 ${i} 步`)]);
+    if (i === 10) await t.beat(at + 5000, [t.lane(link.tok, at + 5000, `${i}/30`, "impl: 节流期内")]);
+  }
+  assert.equal(w.by.ev ?? 0, 0, "ev 写 0 行");
+  assert.equal(w.by.hxoa_card ?? 0, 0, "hxoa_card 写 0 行 (dirty 只在内存)");
+  const mine = frames.filter((f) => f.id === id);
+  assert.equal(mine.length, 20, "每次发卡都有实时帧, 实时性不降");
+  assert.ok(mine.every((f) => f.seq === working.seq), "帧带库里那版的 seq, 客户端按 id 原地替换");
+  const now = t.cardMsg(g.id, row.id)!;
+  assert.deepEqual([now.seq, now.data.progress?.step?.done, now.data.progress?.ckpt?.text], [working.seq, 21, "第 21 步"], "读 (按去重键) 盖上内存最新版");
+  assert.equal(t.hub.cards.get(row.id)!.card.step?.done, 21, "卡片表读也盖上内存最新版");
+  const raw = (sql: SqlStorage, q: string, ...b: unknown[]) => JSON.parse(sql.exec<{ body: string }>(q, ...b).toArray()[0]!.body);
+  assert.equal(raw(t.sql, "SELECT body FROM ev WHERE id = ?", id).data.progress.step.done, 1, "库里还是上一次状态变化那版");
+
+  // 状态变化 1 次: ev 删 1 插 1 (连 5 个索引与序号表约 11 行, ≤12), hxoa_card 改 1 行
+  w.reset();
+  const T2 = T + 22 * 45_000;
+  await t.beat(T2, [t.lane(link.tok, T2, "21/30", "block: 等你定配色")]);
+  assert.deepEqual(w.by, { ev: 2, hxoa_card: 1 }, "状态变化落库: ev 表 2 行, 卡片表 1 行");
+  const blocked = t.cardMsg(g.id, row.id)!;
+  assert.equal(blocked.data.progress?.state, "blocked");
+  assert.ok(blocked.seq > working.seq, "状态变化换新 seq, 群里历史只留状态变化的版本");
+
+  // PR 打开 (状态不变) 也落库
+  w.reset();
+  await t.pr("opened", false, "Closes #12", T2 + 1000);
+  assert.equal(w.by.ev, 2, "开 PR 填链接落库");
+  const withPr = t.cardMsg(g.id, row.id)!;
+  assert.equal(withPr.data.progress?.pr?.number, 40);
+
+  // DO 回收 (新实例): 内存覆盖丢了, 读到落库版; 下一次心跳补齐, 仍不写库
+  const T3 = T2 + 60_000;
+  await t.beat(T3, [t.lane(link.tok, T3, "22/30", "block: 还在等配色")]);
+  assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.step?.done, 22);
+  (t.store as unknown as { held: Map<string, Envelope> }).held.clear();
+  (t.hub.cards as unknown as { mem: Map<string, unknown> }).mem.clear();
+  const rebuilt = t.cardMsg(g.id, row.id)!;
+  assert.deepEqual([rebuilt.seq, rebuilt.data.progress?.step?.done, rebuilt.data.progress?.pr?.number], [withPr.seq, 21, 40], "回收后显示最近落库版");
+  w.reset();
+  const T4 = T3 + 60_000;
+  await t.beat(T4, [t.lane(link.tok, T4, "23/30", "block: 配色定了吗")]);
+  const healed = t.cardMsg(g.id, row.id)!;
+  assert.deepEqual([healed.seq, healed.data.progress?.step?.done, healed.data.progress?.state], [withPr.seq, 23, "blocked"], "下一次心跳补齐");
+  assert.equal(w.total(), 0, "补齐也不写库");
+
+  // 合入收卡落库
+  w.reset();
+  await t.pr("closed", true, "Closes #12", T4 + 1000);
+  assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.state, "done");
+  assert.equal(w.by.ev, 2);
+  assert.equal(t.hub.cards.get(row.id)!.done, true);
 });
