@@ -281,14 +281,8 @@ export const EVENT_ROUTES: Route[] = [
     return json({ ok: true });
   }),
   route(POST, PATH_EVENT_ACTIONS, OWNER, eventAction),
-  route(GET, PATH_EVENT_GROUPS, OWNER, async (c) => {
-    await c.core.store.warm(OVERVIEW_SCAN);
-    return json({ groups: buildGroups(ownerFeed(c.core, c.core.store.recent(OVERVIEW_SCAN))) });
-  }),
-  route(GET, PATH_OVERVIEW, OWNER, async (c) => {
-    await c.core.store.warm(OVERVIEW_SCAN);
-    return json(buildOverview(ownerFeed(c.core, c.core.store.recent(OVERVIEW_SCAN)), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()));
-  }),
+  route(GET, PATH_EVENT_GROUPS, OWNER, async (c) => json({ groups: buildGroups(ownerFeed(c.core, await c.core.store.latest(OVERVIEW_SCAN))) })),
+  route(GET, PATH_OVERVIEW, OWNER, async (c) => json(buildOverview(ownerFeed(c.core, await c.core.store.latest(OVERVIEW_SCAN)), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
   route(GET, PATH_METRICS_LATEST, OWNER, (c) => {
     const subjects = (c.url.searchParams.get(QUERY_SUBJECTS) ?? "").split(",").filter(Boolean);
     return json({ metrics: subjects.length ? c.core.metrics.latestOf(subjects) : c.core.metrics.latestAll() });

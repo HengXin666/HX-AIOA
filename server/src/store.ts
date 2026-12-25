@@ -34,6 +34,7 @@ const STATS_CAP = 2000;
 // 快照放边缘缓存 (Cache API, 不占 DO 行写), 冷唤醒只读 MAX(seq) 与快照之后的增量。启动迁移改了 ev 旧行时把版本加一
 const TAIL_V = 1;
 export type TailSnap = { v: number; head: number; cap: number; rows: Envelope[] };
+export { tailEdge } from "./tail-edge";
 export type TailEdge = { get(): Promise<TailSnap | null>; put(snap: TailSnap): Promise<void>; drop(): Promise<void> };
 
 export class EventStore {
@@ -383,10 +384,15 @@ export class EventStore {
   }
 
   /**
-   * 冷实例先从边缘快照接上 tail (#1389), 之后的 recent(n) 不再整段读库: 读 MAX(seq) 1 行, 再读快照之后的新行 (最多 cap 条, 取最新的),
+   * 同 recent(n), 冷实例先从边缘快照接上 tail (#1389), 不再整段读库: 读 MAX(seq) 1 行, 再读快照之后的新行 (最多 cap 条, 取最新的),
    * 按 id 合并 (覆盖 put 是同 id 删旧插新)。没有快照, 版本不对, 容量不够或库里 head 比快照还小就什么也不做, recent 照旧整段读。
    */
-  async warm(n: number): Promise<void> {
+  async latest(n: number): Promise<Envelope[]> {
+    await this.warm(n);
+    return this.recent(n);
+  }
+
+  private async warm(n: number): Promise<void> {
     if (!this.edge || (this.tail && n <= this.tailCap)) return;
     const snap = await this.edge.get().catch(() => null);
     if (this.tail && n <= this.tailCap) return;

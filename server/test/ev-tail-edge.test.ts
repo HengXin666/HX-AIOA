@@ -91,7 +91,7 @@ test("总览: 冷实例的 1000 行扫描降到 1 + 新行, 总览内容和整�
   const baseline = m.take();
 
   const b = cold(sql, edge);
-  await b.warm(OVERVIEW_SCAN);
+  await b.latest(OVERVIEW_SCAN);
   const got = buildOverview(b.recent(OVERVIEW_SCAN), [], now);
   const reads = m.take();
 
@@ -111,7 +111,7 @@ test("覆盖 put (同 id 换新 seq) 与原地改正文: 冷实例看到的是�
   await a.edgeIdle();
 
   const b = cold(sql, edge);
-  await b.warm(RECENT_SCAN);
+  await b.latest(RECENT_SCAN);
   const got = b.recent(RECENT_SCAN);
   assert.deepEqual(got, truth(sql, RECENT_SCAN));
   assert.equal(got.filter((x) => x.id === "e_399").length, 1);
@@ -130,7 +130,7 @@ test("清群 / 清墓碑删快照, 冷实例回落整段读, 结果不带已删�
 
   const m = meter(sql);
   const b = cold(sql, edge);
-  await b.warm(RECENT_SCAN);
+  await b.latest(RECENT_SCAN);
   assert.deepEqual(b.recent(RECENT_SCAN), truth(sql, RECENT_SCAN));
   assert.ok(m.take() >= 100, "没有快照时照旧整段读");
   assert.equal(b.recent(RECENT_SCAN).some((x) => x.seq < 300), false);
@@ -141,6 +141,6 @@ test("没有边缘缓存 (node, 或 Cache API 不可用) 时行为与改前一�
   const sql = memSql();
   const s = cold(sql, null);
   for (let i = 0; i < 50; i++) s.put(mailEv(i, now));
-  await s.warm(RECENT_SCAN);
+  await s.latest(RECENT_SCAN);
   assert.deepEqual(s.recent(RECENT_SCAN), truth(sql, RECENT_SCAN));
 });

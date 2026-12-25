@@ -130,8 +130,7 @@ export class Pipeline {
     if (!ev) return { ...seen, route: { action: "drop", channels: [], reason: "插件丢弃" } };
     if (ev.kind === "event" && ev.data.status === "resolved") ev.resolved = true;
     if (ev.ttl) ev.expires = ev.ts + ev.ttl * 1000;
-    await this.store.warm(RECENT_SCAN);
-    const gc = groupContext(ev, this.store.recent(RECENT_SCAN), now);
+    const gc = groupContext(ev, await this.store.latest(RECENT_SCAN), now);
     if (gc.groupRoot) ev.root = gc.groupRoot.id;
     else if (ev.groupKey) ev.root = previous?.root ?? ev.id;
     const sets = await this.ruleSets(ev, sourceInfo);
