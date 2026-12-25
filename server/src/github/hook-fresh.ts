@@ -6,6 +6,8 @@ export const HOOK_FRESH_MS = 2 * 3_600_000;
 export const FULL_SYNC_MS = 8 * 3_600_000;
 // 同一仓库的时间戳变化不到这么久不落库: 一条 KV 记全部仓库, webhook 再密每仓库每 30 分钟最多写一次 (休眠后最多把 webhook 时间看早 30 分钟, 仍在 2 小时窗口里)
 const PERSIST_GAP_MS = 30 * 60_000;
+// 全量同步时间 (#1388): 落旧了只会让某个仓库早于 8 小时再全量一次, 不会漏, 所以 2 小时才落一次 (原来每轮 cron 一次)
+const FULL_PERSIST_GAP_MS = 2 * 3_600_000;
 
 type Seen = { hook: Record<string, number>; full: Record<string, number> };
 
@@ -34,7 +36,7 @@ export class HookFresh {
     for (const r of repos) {
       const k = r.toLowerCase();
       s[kind][k] = now;
-      if (now - (this.saved[kind][k] ?? 0) >= PERSIST_GAP_MS) dirty = true;
+      if (now - (this.saved[kind][k] ?? 0) >= (kind === "full" ? FULL_PERSIST_GAP_MS : PERSIST_GAP_MS)) dirty = true;
     }
     if (!dirty) return;
     await this.kv.put(this.key, s);

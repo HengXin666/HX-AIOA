@@ -307,7 +307,8 @@ export class Market {
       try {
         const text = await this.get(src, PLUGIN_INDEX_FILE, MAX_INDEX_TEXT);
         parseIndex(text);
-        this.store.put(IDX + src.id, text, now);
+        // 内容没变不重写 (#1388): 新鲜时间只记内存, 实例回收后按库里的旧时间再拉一次网络, 不多写库
+        if (row?.v !== text) this.store.put(IDX + src.id, text, now);
         return this.keep(src.id, text, now);
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);

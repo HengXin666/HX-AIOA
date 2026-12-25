@@ -100,14 +100,17 @@ export async function syncGithub(store: GithubStore, registry: Registry | null, 
   const repos = tracked.filter((_, i) => !skip[i]).sort((a, b) => stale(a) - stale(b)).slice(0, max);
   const errors: string[] = [];
   let done = 0;
-  for (const repo of repos) {
-    try {
-      await syncRepo(store, token, repo, now);
-      done += 1;
-    } catch (e) {
-      errors.push(`${repo}: ${e instanceof Error ? e.message : String(e)}`);
+  // 目录一轮只写一次 (#1388)
+  await store.batch(async () => {
+    for (const repo of repos) {
+      try {
+        await syncRepo(store, token, repo, now);
+        done += 1;
+      } catch (e) {
+        errors.push(`${repo}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
-  }
+  });
   await fresh?.synced(repos.filter((r) => !errors.some((e) => e.startsWith(`${r}:`))), now);
   const out: GithubSyncResult = { ok: errors.length === 0, repos: done };
   if (errors.length) out.error = errors.join("; ");
