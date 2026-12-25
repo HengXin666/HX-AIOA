@@ -1,13 +1,14 @@
-import { CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_LIMIT } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import manifest from "./manifest.json";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
 import { TIMER_BRIDGE, bridgeSeed, fireBridge, type BridgeOrigin, type BridgeWatch } from "./bridge-watch";
-import { forbiddenRetry } from "../ctx/grant-points";
+import { forbiddenRetry, runsStore } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
 import { rotateCore } from "./rotate";
-import { CloudAgentService, KEEP_MS } from "./service";
+import { KEEP_MS } from "./run-hub";
+import { CloudAgentService } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
 import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, followAccount, type RunRow } from "./watch";
@@ -48,10 +49,11 @@ export class CloudAgentHub {
     const uid = this.ownerOf(gateway);
     if (!uid) return null;
     const svc = this.of(uid);
-    const s = svc.sentOf(gateway, mid);
-    const accountId = s?.account_id || target?.accountId;
-    const projectId = s?.project_id || target?.projectId;
-    return { uid, agentId: s?.agent_id || target?.agentId || "", ...(accountId && projectId ? { accountId, projectId } : {}), ...(svc.runEvents(gateway) ? { push: true } : {}) };
+    // 同步推盯梢行只看内存 (#1439); 桥接转发本就不记发送 (#1360), 回收后退回令牌的目标
+    const s = svc.store.cached(gateway, mid);
+    const accountId = s?.accountId || target?.accountId;
+    const projectId = s?.projectId || target?.projectId;
+    return { uid, agentId: s?.agentId || target?.agentId || "", ...(accountId && projectId ? { accountId, projectId } : {}), ...(svc.runEvents(gateway) ? { push: true } : {}) };
   }
 
   of(uid: string): CloudAgentService {
@@ -67,6 +69,11 @@ export class CloudAgentHub {
       const core = this.ctx?.core();
       return core ? forbiddenRetry(core, x, rotateCore(s)) : rotateCore(s)(x);
     };
+    // 回合派生态落后端经切点 cloud-agent.runs.store (#1439): core 是 Hub 发送表, hxoa 插件交给在线的 hxoad
+    s.runsVia = (x) => {
+      const core = this.ctx?.core();
+      return core ? runsStore(core, x, s.hub.via) : s.hub.via(x);
+    };
     // 换完 IP 等新出口时 (#1053): 这个账号上正在转发的桥接推 op_state switching
     s.switching = (x) => this.ctx?.core().ctx.switching(uid, x);
     return s;
@@ -78,25 +85,46 @@ export class CloudAgentHub {
     return this.sql.exec<{ u: string }>(`SELECT u FROM ${this.t.gateway} WHERE id = ?`, gateway).toArray()[0]?.u ?? null;
   }
 
-  /** 在跟的发送 (#685): 30 分钟内发出, 接入开着后台提醒, 按账号分组。 */
-  private following(now: number): Map<string, RunRow[]> {
+  /** 在跟的发送 (#685): 30 分钟内发出, 接入开着后台提醒, 按账号分组; 内存里的 (含存在 hxoad 的, #1439) 加 Hub 表里的。 */
+  private async following(now: number): Promise<Map<string, RunRow[]>> {
     this.of(this.owner);
+    const since = now - FOLLOW_MAX_MS - 60_000;
     const out = new Map<string, RunRow[]>();
-    // 先按时间索引取近 31 分钟发的, 再按主键找接入看开没开提醒 (#1416): 每次唤醒 (boot 的 resume) 与每分钟的跟进都跑, 空闲时一行不读, 不再逐个接入探索引
-    const rows = this.sql.exec<{ gateway: string; message_id: string; u: string }>(`SELECT s.gateway, s.message_id, g.u FROM ${this.t.sent} s INDEXED BY ${this.t.sent}_at JOIN ${this.t.gateway} g ON g.id = s.gateway WHERE s.at >= ? AND g.notify = 1`, now - FOLLOW_MAX_MS - 60_000).toArray();
+    const seen = new Set<string>();
     const ctx = this.ctx?.core().ctx;
-    for (const x of rows) {
-      // 桥接回合的发送不跟 (#1350): 群里已有回合卡, 由桥接盯梢接着取
-      const r = ctx?.store.bridgeByMid(x.gateway, x.message_id) ? null : this.of(x.u).sentOf(x.gateway, x.message_id);
-      if (r) out.set(x.u, [...(out.get(x.u) ?? []), r]);
+    // 桥接回合的发送不跟 (#1350): 群里已有回合卡, 由桥接盯梢接着取
+    const skip = (gateway: string, mid: string) => seen.has(`${gateway}\n${mid}`) || !!ctx?.store.bridgeByMid(gateway, mid);
+    const add = (u: string, r: RunRow | undefined) => {
+      if (!r) return;
+      seen.add(`${r.gateway}\n${r.messageId}`);
+      out.set(u, [...(out.get(u) ?? []), r]);
+    };
+    const mem = [...this.accts].flatMap(([u, s]) => s.store.recent(since).map((r) => [u, r] as const));
+    if (mem.length) {
+      const on = new Set(this.sql.exec<{ id: string }>(`SELECT id FROM ${this.t.gateway} WHERE notify = 1`).toArray().map((g) => g.id));
+      for (const [u, r] of mem) if (on.has(r.gateway) && !skip(r.gateway, r.messageId)) add(u, r);
     }
+    // 先按时间索引取近 31 分钟发的, 再按主键找接入看开没开提醒 (#1416): 每次唤醒 (boot 的 resume) 与每分钟的跟进都跑, 空闲时一行不读, 不再逐个接入探索引
+    const rows = this.sql.exec<{ gateway: string; message_id: string; u: string }>(`SELECT s.gateway, s.message_id, g.u FROM ${this.t.sent} s INDEXED BY ${this.t.sent}_at JOIN ${this.t.gateway} g ON g.id = s.gateway WHERE s.at >= ? AND g.notify = 1`, since).toArray();
+    for (const x of rows) if (!skip(x.gateway, x.message_id)) add(x.u, await this.of(x.u).sentOf(x.gateway, x.message_id));
     return out;
   }
 
-  /** 每天的清理: 删掉一周前的发送与投递记录 (全部账号一起), 返回删了几行。 */
+  // DO 回收后第一次跟进 (#1439): 存在 hxoad 的近期发送不在 Hub 表, 按开着提醒的接入读进内存一次
+  private warm = false;
+  private async warmUp(now: number): Promise<void> {
+    if (this.warm) return;
+    this.warm = true;
+    const by = new Map<string, string[]>();
+    for (const g of this.sql.exec<{ u: string; id: string }>(`SELECT u, id FROM ${this.t.gateway} WHERE notify = 1`).toArray()) by.set(g.u, [...(by.get(g.u) ?? []), g.id]);
+    for (const [u, ids] of by) await this.of(u).store.hydrate(ids, now - FOLLOW_MAX_MS - 60_000, CLOUD_AGENT_RUN_LIMIT).catch((e: unknown) => console.warn("读回近期发送失败:", e instanceof Error ? e.message : String(e)));
+  }
+
+  /** 每天的清理: 删掉 Hub 表里一周前的发送记录 (全部账号一起; hxoad 按 ttl 自己过期), 返回删了几行。 */
   prune(now = Date.now()): number {
-    this.of(this.owner);
-    return this.sql.exec(`DELETE FROM ${this.t.sent} WHERE at < ?`, now - KEEP_MS).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.delivery} WHERE at < ?`, now - KEEP_MS).rowsWritten;
+    const cut = now - KEEP_MS;
+    for (const s of this.accts.values()) s.store.trim(cut);
+    return this.of(this.owner).hub.prune(cut);
   }
 
   /** 排下一次跟进 (已排了更早的不推迟)。 */
@@ -106,7 +134,7 @@ export class CloudAgentHub {
 
   /** 重启后还有在跟的发送就接着跟。 */
   async resume(now = Date.now()): Promise<void> {
-    if (this.following(now).size) await this.arm(now);
+    if ((await this.following(now)).size) await this.arm(now);
   }
 
   /** 闹钟到点: 逐个账号跟进, 账号停用的不跟; 还有要跟的就排下一次。 */
@@ -114,7 +142,8 @@ export class CloudAgentHub {
     const core = this.ctx?.core();
     if (!core) return;
     let next: number | undefined;
-    for (const [uid, rows] of this.following(now)) {
+    await this.warmUp(now);
+    for (const [uid, rows] of await this.following(now)) {
       if (!core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) continue;
       const at = await followAccount(this.of(uid), core, rows, now);
       if (at !== undefined) next = next === undefined ? at : Math.min(next, at);

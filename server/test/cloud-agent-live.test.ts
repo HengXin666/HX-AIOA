@@ -123,11 +123,11 @@ test("停止: 云端停了把这个会话还在跑的发送标中断; 老云端 
   const { s, id } = await setup();
   const sent = await s.sendToProject(id, "a1", "p1", "跑一下");
   assert.deepEqual(await stopProject(s, id, "a1", "p1"), { ok: true });
-  assert.equal(s.runs(id).find((r) => r.messageId === sent.messageId)?.status, "interrupted");
+  assert.equal((await s.runs(id)).find((r) => r.messageId === sent.messageId)?.status, "interrupted");
   const old = await setup(false);
   const sent2 = await old.s.sendToProject(old.id, "a1", "p1", "跑一下");
   assert.deepEqual(await stopProject(old.s, old.id, "a1", "p1"), { ok: false, unsupported: true });
-  assert.equal(old.s.runs(old.id).find((r) => r.messageId === sent2.messageId)?.status, "running");
+  assert.equal((await old.s.runs(old.id)).find((r) => r.messageId === sent2.messageId)?.status, "running");
   assert.equal(P.PATH_CLOUD_AGENT_STOP, "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/stop");
 });
 

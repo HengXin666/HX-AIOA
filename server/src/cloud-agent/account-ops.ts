@@ -59,7 +59,7 @@ export async function stopProject(svc: CloudAgentService, id: string, accountId:
     if (e instanceof ApiFail && e.status === 404) return { ok: false, unsupported: true };
     throw e;
   }
-  for (const r of svc.runs(id, now)) if (r.status === "running" && r.accountId === accountId && r.projectId === projectId) svc.finishRun(id, r.messageId, "interrupted", STOPPED, undefined, now);
+  for (const r of await svc.runs(id, now)) if (r.status === "running" && r.accountId === accountId && r.projectId === projectId) await svc.finishRun(id, r.messageId, "interrupted", STOPPED, undefined, now);
   // 桥接转发不在发送表 (#1360): 记下停的时刻, 之前发出的不再算在跑
   noteStopped(svc.uid, id, accountId, projectId, now);
   return { ok: true };

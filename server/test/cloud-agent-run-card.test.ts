@@ -52,7 +52,7 @@ async function setup() {
   await s.sendToProject(g.id, "a1", "p1", "画一只猫");
   s.recordSent(g.id, { messageId: "m1", accountId: "a1", projectId: "p1", text: "画一只猫" }, T0);
   cloud.msgs.push({ id: "m1", role: "user", text: "画一只猫", createdAt: T0 });
-  const row = () => s.sentOf(g.id, "m1")!;
+  const row = () => s.store.cached(g.id, "m1")!;
   return { cloud, s, id: g.id, row, ...fakeCore() };
 }
 const rings = (posted: { route: any }[]) => posted.filter((p) => p.route.channels.includes("mipush")).length;
@@ -78,7 +78,7 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
   assert.equal(await syncRun(s, core, row(), { hook: { status: "done", messageId: "hark_r1", preview: "我先找找参考图" } }, T0 + 21), "going");
   assert.equal(posted.length, 2);
   assert.deepEqual(posted[1]!.input.data.card.parts[1], { type: "steps", steps: [{ name: "web_search", status: "done", summary: "3 条结果" }, { name: "generate_image", status: "running" }] });
-  assert.equal(s.runs(id)[0]!.status, "running");
+  assert.equal((await s.runs(id))[0]!.status, "running");
 
   cloud.msgs[1]!.jobStatus = "completed";
   (cloud.msgs[2]!.toolCalls as any[])[1].status = "completed";
@@ -94,8 +94,8 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
   assert.equal(parts[3].media[0].kind, "image");
   assert.deepEqual(done.input.data.card.segs.map((g: any) => [g.id, g.parts.map((p: any) => p.type)]), [["ask", ["markdown"]], ["r1", ["markdown"]], ["r2", ["steps"]], ["r3", ["markdown", "media"]]], "每条回复一段");
   assert.match(done.input.data.summary, /^云 Agent 「云端」回复了 "画一只猫":\n我先找找参考图\n画好了, 橘猫\n\[图片\] cat.png · 2 步操作$/);
-  assert.equal(s.runs(id)[0]!.status, "done");
-  assert.equal(s.runs(id)[0]!.replyId, "r3");
+  assert.equal((await s.runs(id))[0]!.status, "done");
+  assert.equal((await s.runs(id))[0]!.replyId, "r3");
 
   // 晚到的同一轮回调: 内容没变, 不写不响
   await syncRun(s, core, row(), { hook: { status: "done", messageId: "hark_r3" } }, T0 + 40);
@@ -131,7 +131,7 @@ test("出错的回调: 卡片底部一行原因, 响一次; 超过 30 分钟还�
   assert.deepEqual(last.card.parts.at(-1), { type: "note", tone: "danger", text: "额度用完" });
   assert.match(last.summary, /回复出错/);
   assert.equal(rings(a.posted), 1);
-  assert.equal(a.s.runs(a.id)[0]!.status, "error");
+  assert.equal((await a.s.runs(a.id))[0]!.status, "error");
 
   const b = await setup();
   b.cloud.msgs.push({ id: "r1", role: "assistant", text: "还在画", createdAt: T0 + 1, jobStatus: "running" });
@@ -143,7 +143,7 @@ test("出错的回调: 卡片底部一行原因, 响一次; 超过 30 分钟还�
 });
 
 test("跟进节奏: 回调前每 5 分钟兜底一次, 落定后每分钟跟 10 分钟, 30 分钟封顶", () => {
-  const r = (status: string, done_at: number | null = null) => ({ at: 0, status, done_at });
+  const r = (status: string, doneAt?: number) => ({ at: 0, status, ...(doneAt === undefined ? {} : { doneAt }) });
   assert.equal(followNext(r("running"), 5_000), 5_000 + FOLLOW_STALE_MS);
   assert.equal(followNext(r("running"), 28 * 60_000), FOLLOW_MAX_MS, "不越过时限");
   assert.equal(followNext(r("running"), FOLLOW_MAX_MS), undefined);
