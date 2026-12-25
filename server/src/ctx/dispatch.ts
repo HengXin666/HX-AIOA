@@ -371,10 +371,12 @@ export async function dispatchReply(c: CtxReq): Promise<Response> {
   return json(deadline > since ? { ...r, waited: true } : r);
 }
 
-// 桥接接入 (#893): 被调度的 Agent 是用户触发的云 Agent, 只读群 + 被 @ 时经网关转发, 回复以它的名字回群; 不给 dispatch, 不能再调度别人
+// 桥接接入 (#893): 被调度的 Agent 是用户触发的云 Agent, 只读群 + 被 @ 时经网关转发, 回复以它的名字回群; 不带工作区时不给 dispatch, 不能再调度别人
 const BRIDGE_KIND = "cloud-user";
 const NUDGE_PROMPT = "agent-connect-nudge" as const;
 const BRIDGE_PERMS = ["read", "send"];
+// 带工作区接入是要它干活 (#1484): 调度令牌自己有 dispatch 才一并给, 颁发时 hxoa 切面据此当场记直授
+const bridgePerms = (grant: CtxGrant, workspace?: boolean) => (workspace && grant.perms.includes(PERM) ? [...BRIDGE_PERMS, PERM] : BRIDGE_PERMS);
 const BRIDGE_TRIGGERS = ["mention"];
 const ERR_ROOM = "room 必填";
 const ERR_TOPIC = "topic 要是正整数";
@@ -477,7 +479,7 @@ export const bridgeCore =
     const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
     const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
     try {
-      const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: BRIDGE_PERMS, triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
+      const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: bridgePerms(grant, req.workspace), triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
       return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}) };
     } catch (e) {
       await svc.patchAgent(req.gateway, req.agentId, { name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) }).catch(() => undefined);
