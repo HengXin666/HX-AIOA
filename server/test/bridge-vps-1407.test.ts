@@ -27,7 +27,7 @@ const BASE = "https://cloud.test";
 const HOOK_URL = "https://aioa.test/api/v1/cloud-agent/hook/gw";
 const TARGET: CtxGrantTarget = { gateway: "gw", agentId: "a1", accountId: "acc", projectId: "p1" };
 const proj: Project = { id: "j:a", workspace: WS, name: "j:a", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
-const SENT = { message_id: "m1", agent_id: "a1", account_id: "acc", project_id: "p1", text: "转发" };
+const SENT = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
 // bridge-zero-1367 第一例量得 (改前同一回合): 20 轮 60 秒轮询各设 1 次闹钟, 开张 2 次
 const BEFORE = { setAlarm: 22, fires: 21 };
 const TEXTS = ["段0", ...[1, 3, 5, 7, 9, 11, 13, 15].map((i) => `段${i}`)];

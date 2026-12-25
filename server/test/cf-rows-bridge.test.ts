@@ -20,8 +20,8 @@ function planned(sql: SqlStorage) {
   return { sql: wrapped, plans };
 }
 
-// 一周的发送历史 (两个开着提醒的接入, 一个没开), 加上半小时内刚发的
-function seeded() {
+// 一周的发送历史 (两个开着提醒的接入, 一个没开), 加上半小时内刚发的; 落下后换一个实例 (DO 回收, 内存是空的) 才是从 Hub 表读
+async function seeded() {
   const raw = memSql();
   const { sql, plans } = planned(raw);
   const hub = new CloudAgentHub({ TOKEN_SECRET: "s" } as unknown as Env, sql, { gateway: "t_gateway", sent: "t_sent", delivery: "t_delivery" }, fetch, "u1");
@@ -31,16 +31,18 @@ function seeded() {
   svc.recordSent("gw1", { messageId: "new1", text: "新" }, NOW - 5 * MIN);
   svc.recordSent("gw2", { messageId: "new2", text: "新" }, NOW - 20 * MIN);
   svc.recordSent("gw3", { messageId: "new3", text: "没开提醒" }, NOW - MIN);
+  await svc.store.flush();
+  const fresh = new CloudAgentHub({ TOKEN_SECRET: "s" } as unknown as Env, sql, { gateway: "t_gateway", sent: "t_sent", delivery: "t_delivery" }, fetch, "u1");
   plans.length = 0;
-  return { raw, hub, svc, plans };
+  return { raw, hub: fresh, svc: fresh.of("u1"), plans };
 }
 
 const scans = (plans: string[][]) => plans.flat().filter((d) => /^SCAN (s|t_sent)\b/.test(d));
 
-test("在跟的发送按时间索引取 (#1416), 不整表扫一周的发送, 也不逐个接入探; 结果同改动前", () => {
-  const { raw, hub, plans } = seeded();
-  const following = (hub as unknown as { following(now: number): Map<string, { message_id: string }[]> }).following(NOW);
-  assert.deepEqual([...(following.get("u1") ?? [])].map((r) => r.message_id).sort(), ["new1", "new2"]);
+test("在跟的发送按时间索引取 (#1416), 不整表扫一周的发送, 也不逐个接入探; 结果同改动前", async () => {
+  const { raw, hub, plans } = await seeded();
+  const following = await (hub as unknown as { following(now: number): Promise<Map<string, { messageId: string }[]>> }).following(NOW);
+  assert.deepEqual([...(following.get("u1") ?? [])].map((r) => r.messageId).sort(), ["new1", "new2"]);
   // 改动前的写法作对照
   const old = raw.exec<{ message_id: string }>("SELECT s.message_id FROM t_sent s JOIN t_gateway g ON g.id = s.gateway WHERE s.at >= ? AND g.notify = 1", NOW - 31 * MIN).toArray().map((r) => r.message_id).sort();
   assert.deepEqual(old, ["new1", "new2"]);
@@ -49,9 +51,9 @@ test("在跟的发送按时间索引取 (#1416), 不整表扫一周的发送, �
   assert.ok(plans.flat().some((d) => /USING INDEX t_sent_at \(at>\?\)/.test(d)), JSON.stringify(plans));
 });
 
-test("最近 24 小时的发送列表按索引取, 新的在前", () => {
-  const { svc, plans } = seeded();
-  const runs = svc.runs("gw1", NOW);
+test("最近 24 小时的发送列表按索引取, 新的在前", async () => {
+  const { svc, plans } = await seeded();
+  const runs = await svc.runs("gw1", NOW);
   assert.equal(runs[0]?.messageId, "new1");
   assert.ok(runs.length <= 50);
   assert.ok(runs.every((r) => r.at >= NOW - DAY));

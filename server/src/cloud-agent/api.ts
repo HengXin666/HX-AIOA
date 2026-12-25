@@ -127,10 +127,10 @@ async function reminded<T extends { messageId?: string; accountId?: string; proj
 async function reconcile(c: ReqCtx, id: string, list: CloudMessage[], accountId: string, projectId: string): Promise<void> {
   const svc = svcOf(c);
   const notify = svc.notifyState(id).enabled;
-  for (const d of repliedRuns(svc.runs(id), list, accountId, projectId)) {
-    const row = notify ? svc.sentOf(id, d.messageId) : undefined;
+  for (const d of repliedRuns(await svc.runs(id), list, accountId, projectId)) {
+    const row = notify ? await svc.sentOf(id, d.messageId) : undefined;
     if (row) await syncRun(svc, c.core, row, { list }).catch((e) => console.error("云 Agent 对账失败:", e));
-    else svc.finishRun(id, d.messageId, "done", undefined, d.replyId);
+    else await svc.finishRun(id, d.messageId, "done", undefined, d.replyId);
   }
 }
 
@@ -155,7 +155,7 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     return json({ ...added, notify: svc.notifyState(added.id) });
   }),
   // 桥接转发不在发送表 (#1360): 列表并上同窗口的 ctx_bridge 行
-  r(GET, PATH_CLOUD_AGENT_RUNS, (c) => json({ runs: withBridged(c.core, svcOf(c), gw(c)) })),
+  r(GET, PATH_CLOUD_AGENT_RUNS, async (c) => json({ runs: await withBridged(c.core, svcOf(c), gw(c)) })),
   r(GET, PATH_CLOUD_AGENT_ACCOUNTS, async (c) => json(await listAccounts(svcOf(c), gw(c)))),
   r(PATCH, PATH_CLOUD_AGENT_ACCOUNT, async (c) => {
     const id = gw(c);

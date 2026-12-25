@@ -53,7 +53,7 @@ function setup() {
   const add = (id: string, role: "user" | "assistant", text: string, running = false) => msgs.push(normalizeMessage({ id, role, text, createdAt: msgs.length + 1, ...(running ? { toolCalls: [{ name: "web_search", status: "running" }] } : {}) }));
   const svc = { uid: ISSUER, messages: async () => msgs };
   const hub = { bridges: store, ctx: pctx };
-  const sent = { message_id: "m1", agent_id: "a1", account_id: "acc", project_id: "p1", text: "转发" };
+  const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
   const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
   // 回合卡; 落定时另发的回执 (#1209) 不算
   const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);

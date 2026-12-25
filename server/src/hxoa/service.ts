@@ -476,6 +476,11 @@ export class HxoaService {
     await this.go(id, "PUT", "/watch", { body, ms: HELLO_MS });
   }
 
+  /** 插件派生态小存储 (#1439, /pstore/{ns}): query 带 ?key / ?since&prefix&limit / ?prefix; 老版本没有这个接口回 404; 只等 5 秒。 */
+  pstore(id: string, ns: string, method: string, query: string, body?: unknown): Promise<Obj> {
+    return this.go(id, method, `/pstore/${ns}${query}`, { ...(body === undefined ? {} : { body }), ms: HELLO_MS });
+  }
+
   async merge(id: string, tok: string): Promise<{ output: string }> {
     return { output: str(await this.go(id, "POST", `/tokens/${tok}/merge`, { ms: MERGE_MS }), "output") };
   }

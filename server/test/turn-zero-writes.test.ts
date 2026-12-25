@@ -58,7 +58,7 @@ function setup(sql: SqlStorage, msgs: CloudMessage[]) {
   const pctx = { core: () => t.core, timers: { set: async () => undefined, clear: async () => undefined } } as never;
   const asked = { n: 0 };
   const svc = { uid: ISSUER, messages: async () => (asked.n++, msgs), direct: async () => { throw new Error("不该取附件"); }, fetch: async () => { throw new Error("不该取附件"); } };
-  const sent = { message_id: "m1", agent_id: "a1", account_id: "acc", project_id: "p1", text: "转发" };
+  const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
   const hook = () => bridgeHook(svc as never, { bridges: wstore, ctx: pctx } as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", status: "done" }, sent);
   const cards = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
   return { ...t, ctx, grant, say, timers, hook, cards, asked, fire: (at: number) => fireBridge(() => svc as never, wstore, pctx, at) };

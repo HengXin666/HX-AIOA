@@ -1,12 +1,13 @@
-import { CLOUD_AGENT_RUN_LIMIT, CLOUD_AGENT_RUN_TIMEOUT_MS, CLOUD_AGENT_RUN_WINDOW_MS } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_RUN_LIMIT, CLOUD_AGENT_RUN_TIMEOUT_MS, CLOUD_AGENT_RUN_WINDOW_MS, type CloudRun, type CloudRunStatus } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { Bridge } from "../ctx/store";
 import { eventText } from "../event-text";
 import { bareId } from "./render";
+import type { RunRow } from "./run-hub";
 import type { CloudAgentService } from "./service";
 
 // 桥接转发不记发送表 (#1360): 状态在 ctx_bridge, 回调对上发送, 忙碌判定, 回复查询, 回收判定都从它回落; 形状与发送表的一行相同, 读方不用分两套
-export type SentLike = NonNullable<ReturnType<CloudAgentService["sentOf"]>>;
+export type SentLike = RunRow;
 type Pending = { uid: string; agentId: string; accountId?: string; projectId?: string; text: string; at: number };
 
 // 网关收下到 ctx_bridge 记上 mid 之间 (中间还要等一次 watch 请求) 的桥接发送, 只在内存; 回调这时到了也对得上
@@ -41,10 +42,12 @@ function rowOf(core: Core, uid: string, b: Bridge): SentLike | undefined {
   if (!g || !t || g.uid !== uid || t.gateway !== b.gateway) return undefined;
   const session = g.scope.kind === "room" ? core.ctx.store.session(g.id, b.room) : null;
   const ev = core.store.bySeq(b.seq);
-  const accountId = session?.accountId ?? t.accountId ?? null;
-  const projectId = session?.projectId ?? t.projectId ?? null;
+  const accountId = session?.accountId ?? t.accountId;
+  const projectId = session?.projectId ?? t.projectId;
   const status = statusOf(b);
-  return { gateway: b.gateway, message_id: b.mid, agent_id: t.agentId, agent_name: g.name, account_id: accountId, project_id: projectId, text: ev && !ev.deleted ? eventText(ev) : "", at: b.at, status, done_at: status === "running" ? null : b.done || null, error: b.state === "failed" ? b.reason || null : null, reply_id: null };
+  const doneAt = status === "running" ? 0 : b.done || 0;
+  const error = b.state === "failed" ? b.reason || "" : "";
+  return { gateway: b.gateway, messageId: b.mid, agentId: t.agentId, agentName: g.name, ...(accountId ? { accountId } : {}), ...(projectId ? { projectId } : {}), text: ev && !ev.deleted ? eventText(ev) : "", at: b.at, status, ...(doneAt ? { doneAt } : {}), ...(error ? { error } : {}) };
 }
 
 /** 回调的 replyTo (或 ctx.dispatch.reply 的 messageId) 对上一次桥接转发: 原样找, 找不到去掉来源前缀再找; 回调体带的账号与对话优先。 */
@@ -53,9 +56,11 @@ export function bridgedSent(core: Core, uid: string, gateway: string, messageId:
   for (const mid of bareId(messageId) !== messageId ? [messageId, bareId(messageId)] : [messageId]) {
     const b = core.ctx.store.bridgeByMid(gateway, mid);
     const row = b ? rowOf(core, uid, b) : undefined;
-    if (row) return { ...row, ...(scope.accountId && scope.projectId ? { account_id: scope.accountId, project_id: scope.projectId } : {}) };
+    if (row) return { ...row, ...(scope.accountId && scope.projectId ? { accountId: scope.accountId, projectId: scope.projectId } : {}) };
     const p = pending.get(key(gateway, mid));
-    if (p && p.uid === uid) return { gateway, message_id: mid, agent_id: p.agentId, agent_name: null, account_id: scope.accountId ?? p.accountId ?? null, project_id: scope.projectId ?? p.projectId ?? null, text: p.text, at: p.at, status: "running", done_at: null, error: null, reply_id: null };
+    const accountId = scope.accountId ?? p?.accountId;
+    const projectId = scope.projectId ?? p?.projectId;
+    if (p && p.uid === uid) return { gateway, messageId: mid, agentId: p.agentId, ...(accountId ? { accountId } : {}), ...(projectId ? { projectId } : {}), text: p.text, at: p.at, status: "running" };
   }
   return undefined;
 }
@@ -69,9 +74,9 @@ export function bridgedRunning(core: Core, uid: string, gateway: string, now = D
     if (b.gateway !== gateway || b.state !== "forwarded" || !b.mid || now - b.at > CLOUD_AGENT_RUN_TIMEOUT_MS) continue;
     const r = rowOf(core, uid, b);
     if (!r) continue;
-    if (r.account_id && r.project_id && (stopped.get(key(uid, gateway, r.account_id, r.project_id)) ?? 0) >= b.at) continue;
+    if (r.accountId && r.projectId && (stopped.get(key(uid, gateway, r.accountId, r.projectId)) ?? 0) >= b.at) continue;
     seen.add(b.mid);
-    out.push({ agentId: r.agent_id, ...(r.account_id ? { accountId: r.account_id } : {}), ...(r.project_id ? { projectId: r.project_id } : {}) });
+    out.push({ agentId: r.agentId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}) });
   }
   for (const [k, p] of pending) {
     const [gw, mid] = k.split("\n");
@@ -87,8 +92,8 @@ export function bridgedRunning(core: Core, uid: string, gateway: string, now = D
 }
 
 /** 插件面板的发送记录 (GET runs): 发送表里的 (人手发的, 直连派活) 加上同窗口里的桥接转发, 新的在前, 条数上限同发送表。 */
-export function withBridged(core: Core, svc: CloudAgentService, gateway: string, now = Date.now()): ReturnType<CloudAgentService["runs"]> {
-  const own = svc.runs(gateway, now);
+export async function withBridged(core: Core, svc: CloudAgentService, gateway: string, now = Date.now()): Promise<CloudRun[]> {
+  const own = await svc.runs(gateway, now);
   if (!core.ctx) return own;
   const have = new Set(own.map((r) => r.messageId));
   const extra = core.ctx.store
@@ -96,8 +101,8 @@ export function withBridged(core: Core, svc: CloudAgentService, gateway: string,
     .flatMap((b) => {
       const r = have.has(b.mid) ? undefined : rowOf(core, svc.uid, b);
       if (!r) return [];
-      const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as ReturnType<CloudAgentService["runs"]>[number]["status"];
-      return [{ messageId: r.message_id, ...(r.account_id ? { accountId: r.account_id } : {}), ...(r.project_id ? { projectId: r.project_id } : {}), agentId: r.agent_id, text: r.text, at: r.at, status, ...(r.done_at ? { doneAt: r.done_at } : {}), ...(r.error ? { error: r.error } : {}) }];
+      const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as CloudRunStatus;
+      return [{ messageId: r.messageId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), agentId: r.agentId, text: r.text, at: r.at, status, ...(r.doneAt ? { doneAt: r.doneAt } : {}), ...(r.error ? { error: r.error } : {}) }];
     });
   return [...own, ...extra].sort((a, b) => b.at - a.at).slice(0, CLOUD_AGENT_RUN_LIMIT);
 }

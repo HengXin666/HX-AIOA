@@ -139,6 +139,17 @@ export const AOP_POINTS_REGISTER = {
     core: "core:none (server/src/ctx/grant-points.ts bridgeWatch)",
     issue: "#1407",
   },
+  // 回合派生态 (发送行与完成, 回复, 归档) 存哪 (#1439): op put 整行覆盖写 / get 取一条 / list 按接入取 since 以来新的在前 / drop 删这些接入的; by 是存下的连接; core 是 Hub 发送表, hxoa 插件交给推送开着且在线的 hxoad
+  "cloud-agent.runs.store": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), op: ctx('"put" | "get" | "list" | "drop"'), rows: list("RunRow[]?"), gateway: ctx("string?"), messageId: ctx("string?"), since: ctx("number?"), limit: ctx("number?"), gateways: list("string[]?") },
+    output: { by: scalar("string?"), rows: list("RunRow[]?") },
+    core: "core:hub-sent-table (server/src/cloud-agent/run-hub.ts HubRuns)",
+    issue: "#1439",
+  },
   // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, waitMs 是换完等多久 (#1053)
   "cloud-agent.forbidden.retry": {
     run: "server",

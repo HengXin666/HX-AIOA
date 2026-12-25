@@ -3,6 +3,7 @@ import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
 import { notifyPluginGroup, runDelivery, runGoing, runKey, runShown } from "./notify";
 import { collectRun, runNotice, runSettled } from "./render";
+import type { RunRow } from "./run-hub";
 import type { CloudAgentService } from "./service";
 
 const TIMER_WATCH = "cloud-agent:watch";
@@ -60,15 +61,15 @@ export const FOLLOW_AFTER_DONE_MS = 10 * MIN;
 export const FOLLOW_STALE_MS = 5 * MIN;
 const TOO_LONG = "超过 30 分钟还没回完";
 
-export type RunRow = NonNullable<ReturnType<CloudAgentService["sentOf"]>>;
+export type { RunRow };
 export type HookSignal = { status: "done" | "error" | "interrupted"; error?: string; messageId?: string; preview?: string };
 
 // 切点 hengxin666.cloud-agent.run.follow 的 core: 实现 (#685): 下次跟进的时刻, 不再跟返回 undefined
 // 跟进只在开着回调时有: 回调前等推送, 每 5 分钟兜底查一次 (回调投递丢了时接住); 网关只回调首条回复, 落定后每分钟取一次接住后续消息, 10 分钟停
-export function followNext(run: Pick<RunRow, "at" | "status" | "done_at">, now: number): number | undefined {
+export function followNext(run: Pick<RunRow, "at" | "status" | "doneAt">, now: number): number | undefined {
   if (now - run.at >= FOLLOW_MAX_MS) return undefined;
   if (run.status === "running") return Math.min(now + FOLLOW_STALE_MS, run.at + FOLLOW_MAX_MS);
-  if ((run.done_at ?? now) + FOLLOW_AFTER_DONE_MS <= now) return undefined;
+  if ((run.doneAt ?? now) + FOLLOW_AFTER_DONE_MS <= now) return undefined;
   return now + MIN;
 }
 
@@ -78,13 +79,13 @@ const stored = (card: MsgCard): MsgCard => {
   const c = parseMsgCard(card);
   return typeof c === "string" ? card : c;
 };
-const scopeOf = (r: RunRow) => (r.account_id && r.project_id ? { accountId: r.account_id, projectId: r.project_id } : {});
+const scopeOf = (r: RunRow) => (r.accountId && r.projectId ? { accountId: r.accountId, projectId: r.projectId } : {});
 
 /** 取这次发送所在会话的消息; 没有 Agent 也没有会话时取不了, 返回空。 */
 export async function runMessages(svc: CloudAgentService, r: RunRow): Promise<CloudMessage[]> {
   const scope = scopeOf(r);
-  if (!r.agent_id && !scope.accountId) return [];
-  return svc.messages(r.gateway, r.agent_id, scope);
+  if (!r.agentId && !scope.accountId) return [];
+  return svc.messages(r.gateway, r.agentId, scope);
 }
 
 /**
@@ -102,10 +103,10 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
       list = [];
     }
   }
-  const run = collectRun(list, r.message_id, hook?.messageId);
-  const shown = runShown(core, svc.uid, r.message_id);
+  const run = collectRun(list, r.messageId, hook?.messageId);
+  const shown = runShown(core, svc.uid, r.messageId);
   const quote = r.text.slice(0, QUOTE_MAX);
-  const base = { messages: run, who: r.agent_name || r.agent_id || "云端", quote, ask: r.text };
+  const base = { messages: run, who: r.agentName || r.agentId || "云端", quote, ask: r.text };
   const failed = hook && hook.status !== "done" ? hook : undefined;
   const finalBefore = r.status !== "running";
   let state: MsgCardState = "going";
@@ -120,14 +121,14 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
   const ongoing = state === "going";
   if (!(shown && shown.text === out.text && sameCard(shown.card, stored(out.card)))) {
     const d = runDelivery(state, !finalBefore && !ongoing && !opt.expired);
-    const link = { gateway: r.gateway, accountId: r.account_id ?? undefined, projectId: r.project_id ?? undefined };
-    await notifyPluginGroup(core, svc.uid, out.text, d.route, link, { key: runKey(r.message_id), live: d.live, card: out.card });
+    const link = { gateway: r.gateway, accountId: r.accountId, projectId: r.projectId };
+    await notifyPluginGroup(core, svc.uid, out.text, d.route, link, { key: runKey(r.messageId), live: d.live, card: out.card });
   }
   if (!finalBefore && !ongoing && !opt.expired) {
     const status = failed ? failed.status : state === "done" ? "done" : "error";
-    svc.finishRun(r.gateway, r.message_id, status, error, run[run.length - 1]?.id, now);
+    await svc.finishRun(r.gateway, r.messageId, status, error, run[run.length - 1]?.id, now);
     // 没回调时由跟进落定: 等这条 ask 的外接令牌照样收到推送 (#1169); 回调那条路在 webhook 里推过
-    if (!hook) core.ctx?.stream.ask(svc.uid, r.gateway, r.message_id, status, now);
+    if (!hook) core.ctx?.stream.ask(svc.uid, r.gateway, r.messageId, status, now);
   }
   return state;
 }
@@ -138,9 +139,9 @@ export async function followAccount(svc: CloudAgentService, core: Core, rows: Ru
   let next: number | undefined;
   for (const r of rows) {
     const at = followNext(r, now);
-    const expired = at === undefined && r.status === "running" && runGoing(runShown(core, svc.uid, r.message_id));
+    const expired = at === undefined && r.status === "running" && runGoing(runShown(core, svc.uid, r.messageId));
     if (at === undefined && !expired) continue;
-    const key = `${r.gateway}|${r.account_id ?? ""}|${r.project_id ?? ""}|${r.agent_id}`;
+    const key = `${r.gateway}|${r.accountId ?? ""}|${r.projectId ?? ""}|${r.agentId}`;
     if (!lists.has(key)) lists.set(key, runMessages(svc, r));
     try {
       await syncRun(svc, core, r, { list: await lists.get(key)!, expired }, now);

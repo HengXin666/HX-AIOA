@@ -8,13 +8,14 @@ import { dropBridge, preAcked, preHeard } from "./bridge-watch";
 import type { CloudAgentHub } from "./plugin";
 import { bareId } from "./render";
 import { bridgedSent } from "./bridge-runs";
+import type { RunRow } from "./run-hub";
 import type { CloudAgentService } from "./service";
 import { syncRun } from "./watch";
 
 // 网关运行事件 (#1055): 注册时一起订 run.started / run.failed (旧网关退回只订完成事件), 回调里 run.started 是真正送达, run.failed 是收下后转上游失败
 type Obj = Record<string, unknown>;
 type Call = (method: string, path: string, body?: unknown) => Promise<Obj>;
-type Sent = NonNullable<ReturnType<CloudAgentService["sentOf"]>>;
+type Sent = RunRow;
 export type RunBody = { type?: string; replyTo?: string; reason?: unknown; error?: unknown; quota?: unknown };
 // 登记结果: secret 是网关新给的明文 (新建或轮换), run 是订没订上运行事件 (null: 没问到)
 export type HookReg = { hookId: string; secret?: string; created: boolean; run: boolean | null };
@@ -73,9 +74,9 @@ export async function registerHook(call: Call, url: string, mine: { hookId: stri
 }
 
 /** 回调的 replyTo 对上发送登记 (原样找, 找不到去掉来源前缀再找); 桥接转发不记发送 (#1360), 回落 ctx_bridge。message.completed 与运行事件同一套。 */
-export function sentFor(svc: CloudAgentService, gateway: string, replyTo: string, core?: Core, scope?: { accountId?: string; projectId?: string }): Sent | undefined {
+export async function sentFor(svc: CloudAgentService, gateway: string, replyTo: string, core?: Core, scope?: { accountId?: string; projectId?: string }): Promise<Sent | undefined> {
   if (!replyTo) return undefined;
-  return svc.sentOf(gateway, replyTo) ?? (bareId(replyTo) !== replyTo ? svc.sentOf(gateway, bareId(replyTo)) : undefined) ?? (core ? bridgedSent(core, svc.uid, gateway, replyTo, scope) : undefined);
+  return (await svc.sentOf(gateway, replyTo)) ?? (bareId(replyTo) !== replyTo ? await svc.sentOf(gateway, bareId(replyTo)) : undefined) ?? (core ? bridgedSent(core, svc.uid, gateway, replyTo, scope) : undefined);
 }
 
 /** run.started: 等回调中的桥接转发推 delivered (via run) 并在回合卡写 "上游已开始", 记下已推 (首条回复不再推); 撤掉 unacked 那次唤醒。 */
@@ -91,7 +92,7 @@ async function started(hub: CloudAgentHub, core: Core, gateway: string, mid: str
  * 盯梢中的落定成出错; 丢掉盯梢行; 插件里的这次发送 (通知群卡片, run.follow) 标出错, 不再取会话。
  */
 async function failed(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: RunBody, sent: Sent, now: number): Promise<void> {
-  const mid = sent.message_id;
+  const mid = sent.messageId;
   const quota = cloudRunQuotaOf(body.quota);
   const out = await runFail(core, { uid: svc.uid, gateway, replyTo: mid, reason: cloudRunFailReasonOf(body.reason), error: str(body.error), ...(quota ? { quota } : {}) });
   const b = core.ctx?.store.bridgeByMid(gateway, mid);
@@ -114,8 +115,8 @@ async function failed(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
 
 /** 运行事件的回调入口 (验签与去重同 message.completed): 对不上发送登记的忽略。最近一次回调不记库 (#1360, 网关自己记)。 */
 export async function runEvent(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: RunBody, now: number): Promise<void> {
-  const sent = sentFor(svc, gateway, str(body.replyTo), core);
+  const sent = await sentFor(svc, gateway, str(body.replyTo), core);
   if (!sent) return;
-  if (body.type === CLOUD_AGENT_RUN_STARTED) await started(hub, core, gateway, sent.message_id);
+  if (body.type === CLOUD_AGENT_RUN_STARTED) await started(hub, core, gateway, sent.messageId);
   else await failed(svc, hub, core, gateway, body, sent, now);
 }

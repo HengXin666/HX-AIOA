@@ -42,6 +42,8 @@ import { registerHook, upgradeHook } from "./hook-events";
 import { retryStale, STALE_REV, withBase } from "./meta-rev";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 import { ensureColumns } from "../schema";
+import { HubRuns, type RunRow, type RunsVia } from "./run-hub";
+import { RunStore } from "./run-store";
 
 // AbortSignal.timeout 到点时 fetch 抛的错名
 const TIMEOUT_ERROR = "TimeoutError";
@@ -63,7 +65,6 @@ type Row = {
   hook_last_status: string | null;
   hook_run: number | null;
 };
-type SentRow = { gateway: string; message_id: string; agent_id: string; agent_name: string | null; account_id: string | null; project_id: string | null; text: string; at: number; status: string; done_at: number | null; error: string | null; reply_id: string | null };
 /** 发送时登记的一条: 回调按 messageId 对上它, 再把回复推到插件群。 */
 export type SentInput = { messageId: string; agentId?: string; agentName?: string; accountId?: string; projectId?: string; text: string };
 type Obj = Record<string, unknown>;
@@ -78,10 +79,7 @@ const PASS = [400, 401, 403, 404, 409, ...QUOTA_STATUSES];
 const ERR_MAX = 200;
 const NO_GATEWAY = "没有这条云 Agent 接入";
 const HOOK_ROTATE_MS = 24 * 60 * 60_000;
-// 发送与投递记录留一周, 每天的清理 cron 删 (#1043, 原来每次发送与回调都整表扫一遍)
-export const KEEP_MS = 7 * 24 * 60 * 60_000;
-/** 发送表按 (接入, 时间) 的索引名 (#1043)。 */
-export const sentAtIndex = (sentTable: string) => `${sentTable}_gat`;
+export { KEEP_MS, sentAtIndex } from "./run-hub";
 // 旧表要补的列: 新装由 CREATE TABLE 一次建好, 升级时逐列 ALTER
 const HOOK_COLUMNS: Array<[string, string]> = [
   ["hook_id", "TEXT"],
@@ -96,18 +94,8 @@ const HOOK_COLUMNS: Array<[string, string]> = [
   // 订上了 run.started / run.failed (#1055): 1 订上, 0 网关不支持, NULL 没问过 (#1055 前注册的)
   ["hook_run", "INTEGER"],
 ];
-// 发送登记表后加的列: 回调把完成情况写回来, 页面据此显示进行中
-const SENT_COLUMNS: Array<[string, string]> = [
-  ["status", "TEXT NOT NULL DEFAULT 'running'"],
-  ["done_at", "INTEGER"],
-  ["error", "TEXT"],
-  ["reply_id", "TEXT"],
-  // 归档过的回复 id (#1360, 回调去重不落库后防 DO 回收后重复归档)
-  ["archived", "TEXT"],
-];
 // 回调注册失败后隔这么久再试, 免得每次列表都打云端
 const HOOK_RETRY_MS = 10 * 60_000;
-const SENT_COLS = "gateway, message_id, agent_id, agent_name, account_id, project_id, text, at, status, done_at, error, reply_id";
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -123,8 +111,10 @@ export { matchReply };
  * 出网只走宿主给的受约束 fetch; 每个接口最多打一到两次远端, 不在 Hub 里长等或挂流。
  */
 export class CloudAgentService {
-  private readonly sentTable: string;
-  private readonly deliveryTable: string;
+  // 回合派生态 (#1439): 内存为读写处, 经切点 cloud-agent.runs.store 落后端; hub 是它的 core: (Hub 发送表)
+  readonly hub: HubRuns;
+  readonly store: RunStore;
+  runsVia?: RunsVia; // 切点 cloud-agent.runs.store 绑好宿主的一层; 没绑时直接用 core
   retry?: ForbiddenRetry; // 切点 cloud-agent.forbidden.retry 绑好宿主的一层 (#861); 没绑时用 core
   clock?: RotateClock; // 换 IP 后的等待 (#1053), 单测换假时钟
   switching?: RotateSwitch; // 换完 IP 等新出口时通知宿主 (推 op_state switching)
@@ -140,17 +130,12 @@ export class CloudAgentService {
     readonly uid = "",
     owner = uid,
   ) {
-    this.sentTable = sentTable ?? table.replace(/_gateway$/, "") + "_sent";
-    this.deliveryTable = deliveryTable ?? table.replace(/_gateway$/, "") + "_delivery";
     sql.exec(`CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)`);
     if (ensureColumns(sql, table, [...HOOK_COLUMNS, ["u", "TEXT NOT NULL DEFAULT ''"]]).has("u")) sql.exec(`UPDATE ${table} SET u = ? WHERE u = ''`, owner);
     sql.exec(`CREATE INDEX IF NOT EXISTS ${table}_u ON ${table} (u, at)`); // 按账号取接入 (#1043): 每次列表, 回调找接入都按 u 取
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.sentTable} (gateway TEXT NOT NULL, message_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '', agent_name TEXT, account_id TEXT, project_id TEXT, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, message_id))`);
-    ensureColumns(sql, this.sentTable, SENT_COLUMNS);
-    // 按接入按时间取 (#1043): 最近 24 小时列表只读 24 小时内的; 只按时间 (#1416): 唤醒与每次跟进先取近 31 分钟发的, 空闲时一行不读
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${sentAtIndex(this.sentTable)} ON ${this.sentTable} (gateway, at)`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.sentTable}_at ON ${this.sentTable} (at)`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.deliveryTable} (gateway TEXT NOT NULL, delivery TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gateway, delivery))`);
+    const stem = table.replace(/_gateway$/, "");
+    this.hub = new HubRuns(sql, sentTable ?? stem + "_sent", deliveryTable ?? stem + "_delivery");
+    this.store = new RunStore(uid, () => this.runsVia ?? this.hub.via, this.hub, () => this.rows().map((r) => r.id));
   }
 
   private get secret(): string {
@@ -318,52 +303,44 @@ export class CloudAgentService {
     return secrets.length ? { hookId: row.hook_id, secrets, url: row.hook_url ?? "" } : null;
   }
 
-  /** 非桥接发送的回复归档只做一次 (#1360): 回调去重只在内存, DO 回收后同一投递再来靠发送行上记的回复 id 挡住; 已记过返回 false。 */
-  claimArchive(gateway: string, messageId: string, replyId: string): boolean {
-    return this.sql.exec(`UPDATE ${this.sentTable} SET archived = ? WHERE gateway = ? AND message_id = ? AND (archived IS NULL OR archived != ?)`, replyId, gateway, messageId, replyId).rowsWritten > 0;
+  /** 非桥接发送的回复归档只做一次 (#1360): 回调去重只在内存, DO 回收后同一投递再来靠发送行上记的回复 id 挡住; 已记过或没有这条返回 false。 */
+  claimArchive(gateway: string, messageId: string, replyId: string): Promise<boolean> {
+    return this.store.update(gateway, messageId, (r) => (r.archived === replyId ? null : { ...r, archived: replyId }));
   }
 
-  /** 发出的每条都登记: 页面靠它显示进行中, 回调靠它把 replyTo 对回发出的那条。 */
+  /** 发出的每条都登记: 页面靠它显示进行中, 回调靠它把 replyTo 对回发出的那条; 同一条再登记重置完成情况, 归档记号留着。 */
   recordSent(gateway: string, sent: SentInput, now = Date.now()): void {
-    this.sql.exec(
-      `INSERT INTO ${this.sentTable} (gateway, message_id, agent_id, agent_name, account_id, project_id, text, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (gateway, message_id) DO UPDATE SET agent_id = excluded.agent_id, agent_name = excluded.agent_name, account_id = excluded.account_id, project_id = excluded.project_id, text = excluded.text, at = excluded.at, status = 'running', done_at = NULL, error = NULL, reply_id = NULL`,
-      gateway,
-      sent.messageId,
-      sent.agentId ?? "",
-      sent.agentName ?? null,
-      sent.accountId ?? null,
-      sent.projectId ?? null,
-      sent.text,
-      now,
-    );
+    const was = this.store.cached(gateway, sent.messageId);
+    const opt = <K extends string>(k: K, v: string | undefined) => (v === undefined ? {} : ({ [k]: v } as { [P in K]: string }));
+    this.store.put({ gateway, messageId: sent.messageId, agentId: sent.agentId ?? "", ...opt("agentName", sent.agentName), ...opt("accountId", sent.accountId), ...opt("projectId", sent.projectId), text: sent.text, at: now, status: "running", ...opt("archived", was?.archived) });
   }
 
-  sentOf(gateway: string, messageId: string): SentRow | undefined {
-    return this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} WHERE gateway = ? AND message_id = ?`, gateway, messageId).toArray()[0];
+  sentOf(gateway: string, messageId: string): Promise<RunRow | undefined> {
+    return this.store.get(gateway, messageId);
   }
 
   /** 回调到了: 把那条发送标成完成 / 出错 / 中断。 */
-  finishRun(gateway: string, messageId: string, status: CloudRunStatus, error?: string, replyId?: string, now = Date.now()): void {
-    this.sql.exec(`UPDATE ${this.sentTable} SET status = ?, done_at = ?, error = ?, reply_id = ? WHERE gateway = ? AND message_id = ?`, status, now, error ?? null, replyId ?? null, gateway, messageId);
+  async finishRun(gateway: string, messageId: string, status: CloudRunStatus, error?: string, replyId?: string, now = Date.now()): Promise<void> {
+    await this.store.update(gateway, messageId, ({ error: _e, replyId: _r, ...r }) => ({ ...r, status, doneAt: now, ...(error === undefined ? {} : { error }), ...(replyId === undefined ? {} : { replyId }) }));
   }
 
   /** 最近 24 小时发出的消息与完成情况, 新的在前; 等太久没回调的显示为超时。 */
-  runs(gateway: string, now = Date.now()): CloudRun[] {
+  async runs(gateway: string, now = Date.now()): Promise<CloudRun[]> {
     this.row(gateway);
-    const list = this.sql.exec<SentRow>(`SELECT ${SENT_COLS} FROM ${this.sentTable} INDEXED BY ${sentAtIndex(this.sentTable)} WHERE gateway = ? AND at >= ? ORDER BY at DESC LIMIT ?`, gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT).toArray();
+    const list = await this.store.list(gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT);
     return list.map((r) => {
       const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as CloudRunStatus;
       return {
-        messageId: r.message_id,
-        ...(r.account_id ? { accountId: r.account_id } : {}),
-        ...(r.project_id ? { projectId: r.project_id } : {}),
-        ...(r.agent_id ? { agentId: r.agent_id } : {}),
+        messageId: r.messageId,
+        ...(r.accountId ? { accountId: r.accountId } : {}),
+        ...(r.projectId ? { projectId: r.projectId } : {}),
+        ...(r.agentId ? { agentId: r.agentId } : {}),
         text: r.text,
         at: r.at,
         status,
-        ...(r.done_at ? { doneAt: r.done_at } : {}),
+        ...(r.doneAt ? { doneAt: r.doneAt } : {}),
         ...(r.error ? { error: r.error } : {}),
-        ...(r.reply_id ? { replyId: r.reply_id } : {}),
+        ...(r.replyId ? { replyId: r.replyId } : {}),
       };
     });
   }
@@ -405,14 +382,10 @@ export class CloudAgentService {
     return this.sql.exec(`DELETE FROM ${this.table} WHERE id = ? AND u = ?`, id, this.uid).rowsWritten > 0;
   }
 
-  /** 停用并清除这个账号的接入与它们的发送, 回调记录。 */
-  purge(): number {
-    const mine = `SELECT id FROM ${this.table} WHERE u = ?`;
-    return (
-      this.sql.exec(`DELETE FROM ${this.sentTable} WHERE gateway IN (${mine})`, this.uid).rowsWritten +
-      this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE gateway IN (${mine})`, this.uid).rowsWritten +
-      this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten
-    );
+  /** 停用并清除这个账号的接入与它们的发送记录 (经切点 drop, hxoad 上的一并删)。 */
+  async purge(): Promise<number> {
+    const sent = await this.store.drop(this.rows().map((r) => r.id));
+    return sent.length + this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, this.uid).rowsWritten;
   }
 
   async workspace(id: string): Promise<CloudAgentWorkspace> {
