@@ -127,6 +127,14 @@ export class CloudAgentHub {
     return this.of(this.owner).hub.prune(cut);
   }
 
+  /** 半小时一次补迁回合派生态 (#1439): 每个账号取第一个接入探 hxoad, 在线就把 Hub 表存量搬过去, 不发送。 */
+  async settle(now = Date.now()): Promise<void> {
+    this.of(this.owner);
+    const first = new Map<string, string>();
+    for (const g of this.sql.exec<{ u: string; id: string }>(`SELECT u, id FROM ${this.t.gateway}`).toArray()) if (!first.has(g.u)) first.set(g.u, g.id);
+    for (const [u, id] of first) await this.of(u).store.settle(id, now).catch((e: unknown) => console.warn("补迁回合派生态失败:", e instanceof Error ? e.message : String(e)));
+  }
+
   /** 排下一次跟进 (已排了更早的不推迟)。 */
   async arm(now = Date.now(), due = now + 10_000): Promise<void> {
     await this.ctx?.timers.set(TIMER_FOLLOW, due, true);
@@ -166,7 +174,7 @@ export const cloudAgentPlugin = defineServerPlugin({
   aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS, ...GATEWAY_ONLINE_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
   boot: (hub) => void hub.resume(),
-  cron: { daily: (hub) => hub.prune() },
+  cron: { daily: (hub) => hub.prune(), halfHourly: (hub) => hub.settle() },
   // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名
   // 盯梢闹钟是软定时 (#1367): 不写定时表, 回收后闹钟到点探一次, 按开着的回合推出到期任务
   timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], soft: [TIMER_BRIDGE], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },

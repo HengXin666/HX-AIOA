@@ -129,6 +129,14 @@ export class RunStore {
     for (const [k, r] of this.mem) if (r.at < cut) this.mem.delete(k);
   }
 
+  /** 定时补迁 (不发送): 探一次后端, 是 hxoad 才在串行链上搬存量, 探的错抛给调用方。 */
+  async settle(gateway: string, now = Date.now()): Promise<void> {
+    if (this.moved) return;
+    const out = await this.via()({ op: "list", uid: this.uid, gateway, since: now, limit: 1 });
+    if (out.by) this.enqueue(async () => (this.moved ? undefined : this.migrate(now)));
+    await this.flush();
+  }
+
   /** 等排队的写都落下 (单测与停用前用)。 */
   async flush(): Promise<void> {
     while (this.tail) await this.tail;

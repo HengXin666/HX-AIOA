@@ -239,3 +239,34 @@ test("迁移后 DO 回收 (新实例, 内存是空的): 回调仍按 hxoad 对�
   assert.ok((await y.svc.purge()) >= 1);
   assert.equal(x.hx.f.store.size, 0, "停用清除连 hxoad 上的一并删");
 });
+
+/** 数切点 cloud-agent.runs.store 被调了几次 (包在账号的 runsVia 外面)。 */
+function countVia(x: Inst): { n: number } {
+  const c = { n: 0 };
+  const inner = x.svc.runsVia!;
+  x.svc.runsVia = (q) => (c.n++, inner(q));
+  return c;
+}
+
+test("半小时定时补迁: hxoad 在线时不发送也把近一周的搬过去并删 Hub 行; 搬完再跑不碰后端", async () => {
+  const x = await seeded();
+  x.state.online = true;
+  const via = countVia(x);
+  await x.cloud.settle(NOW);
+  assert.deepEqual(x.hub(), ["old"], "近一周的搬走后删掉, 一周前的留给每天清理");
+  assert.deepEqual([...x.hx.f.store.keys()].sort(), ["r_a", "r_b"].map((m) => `${UID}/${x.id}/${m}`));
+  assert.equal(x.hx.f.store.get(`${UID}/${x.id}/r_b`)!.value.status, "done");
+  assert.ok(via.n > 0);
+  const n = via.n, puts = x.hx.f.puts;
+  await x.cloud.settle(NOW + 1);
+  assert.equal(via.n, n, "已搬完: 第二次一次后端都不调");
+  assert.equal(x.hx.f.puts, puts);
+});
+
+test("半小时定时补迁: 只有 Hub 表 (hxoad 没开) 时不搬不删", async () => {
+  const x = await seeded();
+  await x.cloud.settle(NOW);
+  assert.deepEqual(x.hub(), ["old", "r_a", "r_b"]);
+  assert.equal(x.hx.f.puts, 0);
+  assert.equal(x.hx.f.store.size, 0);
+});
