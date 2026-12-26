@@ -4,6 +4,7 @@ import {
   CTX_DEFAULT_MAX_CHARS,
   CTX_FULL_CHARS,
   CTX_RELAY_MODEL_Q,
+  CTX_RELAY_MODEL_TOPICS,
   CTX_HEADER_CURSOR,
   CTX_Q,
   CtxNames,
@@ -29,9 +30,10 @@ import { ctxCanSee } from "../perm";
 import { reachHas, topicReachStrict, type TopicReach } from "./topic-scope";
 import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
 
-export type CtxOut = { format: CtxFormat; maxChars: number; model?: boolean };
-// 读副本按页增量 (#1794): 最新一页的窗口与页长, 议题页另给卡片前缀
-export type CtxPageModel = { win: CtxRelayWin[]; limit: number; prefix?: string };
+// topics: 副本说 relay_model=2, 认议题范围令牌的群尾巴页 (#1794 第四片)
+export type CtxOut = { format: CtxFormat; maxChars: number; model?: boolean; topics?: boolean };
+// 读副本按页增量 (#1794): 最新一页的窗口与页长, 议题页另给卡片前缀; 议题范围令牌的群尾巴另给它读得到的议题
+export type CtxPageModel = { win: CtxRelayWin[]; limit: number; prefix?: string; topics?: number[] };
 // 跨群读防泄漏 (#723): 这次读能读哪些群, 拦下的原因, 为哪些群的任务读
 // until: 算任务群时一起算出的最早到期 (#1718), 回应头直接用; 指定了 --task 时没有
 export type CtxGuard = { only: Set<string>; denied: Map<string, string>; tasks: string[]; until?: number };
@@ -41,7 +43,8 @@ export function outOf(url: URL): CtxOut {
   // 0 是全文 (#872), 正数截到它 (上限 CTX_MAX_CHARS_CAP), 不给或乱写按默认
   const maxChars = n === CTX_FULL_CHARS ? CTX_FULL_CHARS : Number.isFinite(n) && n > 0 ? Math.min(n, CTX_MAX_CHARS_CAP) : CTX_DEFAULT_MAX_CHARS;
   const format: CtxFormat = url.searchParams.get(CTX_Q.format) === "json" ? "json" : "text";
-  return { format, maxChars, ...(format === "json" && url.searchParams.get(CTX_RELAY_MODEL_Q) === "1" ? { model: true } : {}) };
+  const m = format === "json" ? url.searchParams.get(CTX_RELAY_MODEL_Q) : null;
+  return { format, maxChars, ...(m === "1" ? { model: true } : m === CTX_RELAY_MODEL_TOPICS ? { model: true, topics: true } : {}) };
 }
 
 export function textRes(text: string, cursor?: number, status = 200): Response {
@@ -149,7 +152,7 @@ export class CtxReader {
     if (out.format === "text" || (out.model && !model)) return textRes(r.text, r.cursor);
     const messages = r.shown.map((m) => (m.text ? { ...m, text: ctxClip(m.text, out.maxChars) } : m));
     const relay: CtxRelayModel | undefined = out.model && model
-      ? { window: model.win, limit: model.limit, maxChars: out.maxChars, budget: CTX_BUDGET_CHARS, prefix: model.prefix ?? "", text: r.text, ...(r.cursor !== undefined ? { cursor: r.cursor } : {}) }
+      ? { window: model.win, limit: model.limit, maxChars: out.maxChars, budget: CTX_BUDGET_CHARS, prefix: model.prefix ?? "", text: r.text, ...(r.cursor !== undefined ? { cursor: r.cursor } : {}), ...(model.topics ? { topics: model.topics } : {}) }
       : undefined;
     return json({ ...extra, messages, ...(r.cursor !== undefined ? { cursor: r.cursor, omitted: r.omitted } : {}), ...(relay ? { relay } : {}) });
   }
