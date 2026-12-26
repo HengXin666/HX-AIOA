@@ -11,7 +11,7 @@ type T = ReturnType<typeof setup>;
 const LIST = `/api/v1/chats/${G}/topics`;
 const ALL = `${LIST}?all=1`;
 const BOT = { id: "bot:ci", name: "CI", type: "bot" };
-const TOPIC_SQL = /topic_stat|FROM topic |json_each\(\?\) j JOIN ev|FROM ev WHERE topic = \?/;
+const TOPIC_SQL = /topic_sum|FROM topic |FROM ev WHERE topic = \?/;
 
 type Store = { useEdge(e: unknown): void; edgeIdle(): Promise<unknown> };
 const topics = (t: T) => t.chats.topics as unknown as Store & Record<string, unknown>;
@@ -33,7 +33,7 @@ function fakeEdge(): TopicEdgeIO<unknown> & { m: Map<string, string> } {
 async function wake(t: T): Promise<void> {
   const s = topics(t);
   await s.edgeIdle();
-  for (const k of ["per", "lists", "marks", "pend", "tried", "roomOf", "stale", "saving"]) (s[k] as Map<unknown, unknown> | Set<unknown>).clear();
+  for (const k of ["per", "lists", "tried", "roomOf", "stale", "saving"]) (s[k] as Map<unknown, unknown> | Set<unknown>).clear();
   s.statReady = false;
   const eq = s.eq as { gen: string | null } | null;
   if (eq) eq.gen = null;

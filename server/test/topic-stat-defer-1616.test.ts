@@ -4,10 +4,10 @@ import type { Envelope, Topic } from "@hx-aioa/protocol";
 import { G, setup } from "./topic-core";
 import { meterWrites } from "./write-meter";
 
-// #1616: 发进议题的条数攒着写 (水位之后的待并读时现算), 攒满 16 条按发送者合成一句; 随机发, 覆盖, 挪议题, 撤回, 换实例: 汇总与整段扫逐项一致
+// #1616: 发进议题的条数攒着写 (水位之后的待并读时现算), 攒满 8 条并进每议题一行的汇总写一次; 随机发, 覆盖, 挪议题, 撤回, 换实例: 汇总与整段扫逐项一致
 const WHO = "COALESCE(json_extract(body, '$.by'), json_extract(body, '$.source.id'))";
 const msg = (id: string, topic: number, by: string, ts: number) => ({ id, ts, kind: "message", source: { id: by, name: by.toUpperCase(), type: "user" }, channel: G, topic, data: { text: id } }) as unknown as Envelope;
-type Mem = { statReady: boolean; marks: Map<number, unknown>; pend: Map<number, unknown>; per: Map<number, unknown> };
+type Mem = { statReady: boolean; per: Map<number, unknown> };
 
 function run(seed0: number, n: number, wakeEvery: number, senders: string[]) {
   const t = setup();
@@ -38,11 +38,11 @@ function run(seed0: number, n: number, wakeEvery: number, senders: string[]) {
     t.store.put({ ...msg(id, 1 + rnd(3), senders[rnd(senders.length)]!, 1000 + i), ...(rnd(15) === 0 ? { deleted: { at: 1 } } : {}) } as Envelope);
     if (wakeEvery && i % wakeEvery === wakeEvery - 1) {
       const m = t.chats.topics as unknown as Mem;
-      m.statReady = false, m.marks.clear(), m.pend.clear(), m.per.clear();
+      (m.statReady = false), m.per.clear();
     }
     if (i % 7 === 0 || i > n - 5) check(`第 ${i} 条`);
   }
-  return { writes: w.by.topic_stat ?? 0, adds };
+  return { writes: w.by.topic_sum ?? 0, adds };
 }
 
 test("随机发, 覆盖, 挪议题, 撤回, 换实例: 汇总 (n, first, name, last) 与整段扫逐项一致", () => {

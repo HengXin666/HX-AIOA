@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ctxMention, type Envelope, type Topic } from "@hx-aioa/protocol";
 import { migrateStatV2 } from "../src/topic/store";
+import { packStat } from "../src/topic/sum";
 import { ownerWho } from "./chat-core";
 import { G, MIN, T0, setup, topicOf } from "./topic-core";
 
@@ -38,9 +39,9 @@ async function build(topics: number, per: number) {
 
 // 唤醒只丢内存: 汇总表建没建过要重判
 const wake = (t: T) => {
-  const ts = t.chats.topics as unknown as { statReady: boolean; marks: Map<number, unknown>; pend: Map<number, unknown> };
+  const ts = t.chats.topics as unknown as { statReady: boolean; per: Map<number, unknown> };
   ts.statReady = false;
-  ts.marks.clear(), ts.pend.clear(); // 待并与水位只在内存 (#1616)
+  ts.per.clear(); // 待并只在内存 (#1616)
 };
 
 async function record(t: T, fn: () => Promise<unknown>): Promise<Q[]> {
@@ -88,7 +89,7 @@ test("列表唤醒后第一次: 语句数与每句读出的行数不随消息数
   const b = await lists(large.t, large.g);
   for (const k of ["human", "token"] as const) {
     assert.equal(a[k].length, b[k].length, `${k}: 语句数 ${a[k].length} 对 ${b[k].length}`);
-    // #1616: 汇总行与待并的行各有上限 (每议题发送者数 + 水位行, 待并不到 16 条), 不随消息数涨
+    // #1616: 汇总每议题 1 行, 待并不到 8 条, 不随消息数涨
     for (const [i, x] of b[k].entries()) assert.ok(x.rows <= Math.max(a[k][i]!.rows, 4 * 16), `${k}: 第 ${i} 句读 ${x.rows} 行, 少的那份 ${a[k][i]!.rows}`);
     const scans = b[k].filter((x) => /FROM ev\b/.test(x.q) && /GROUP BY/.test(x.q));
     assert.equal(scans.length, 0, `${k}: 不该分组扫 ev: ${scans.map((x) => x.q).join(" ; ")}`);
@@ -159,23 +160,23 @@ test("随机发, 覆盖, 挪议题, 撤回, 带提及: 汇总 (n, first, 议题 
   }
 });
 
-test("迁移 (#1450): 已有汇总表缺 src 2 与 first 悬空时补一次, 与整段扫一致", async () => {
+test("迁移: 老库的多行汇总 (缺 src 2, first 悬空) 先补 (#1450) 再打包成每议题一行, 与整段扫一致", async () => {
   const { t, g } = await build(3, 12);
-  const topics = () => ((t.api(ownerWho, "GET", LIST) as Promise<{ body: { topics: Topic[] } }>));
-  const expect = async () => {
-    const token = (await g.req("GET", TOKEN_LIST)).body.topics as Topic[];
-    return { human: (await topics()).body.topics.map((tp) => scanTopic(t, tp)).map((x) => ({ ...x, mine: false })), token: token.map((tp) => scanTopic(t, tp, ctxMention(g.id))) };
-  };
-  const got = async () => ({ human: (await topics()).body.topics.map(shape), token: ((await g.req("GET", TOKEN_LIST)).body.topics as Topic[]).map(shape) });
-  const want = await expect();
+  const topics = () => t.api(ownerWho, "GET", LIST) as Promise<{ body: { topics: Topic[] } }>;
+  const token = async () => (await g.req("GET", TOKEN_LIST)).body.topics as Topic[];
+  const want = { human: (await topics()).body.topics.map((tp) => scanTopic(t, tp)).map((x) => ({ ...x, mine: false })), token: (await token()).map((tp) => scanTopic(t, tp, ctxMention(g.id))) };
+  const got = async () => ({ human: (await topics()).body.topics.map(shape), token: (await token()).map(shape) });
   assert.deepEqual(await got(), want, "迁移前一致");
-  t.sql.exec("DELETE FROM topic_stat WHERE src = 2");
-  // 模拟老代码覆盖后留下的悬空 first: Bob 的 first 指向不存在的 seq, 参与者顺序就错了
+  // 换回上线前的样子: 多行汇总 topic_stat (发进来的与收进来的), 缺被 @ 的 src 2, Bob 的 first 悬空, 还没有 topic_sum
+  t.sql.exec("DROP TABLE topic_sum");
+  t.sql.exec("CREATE TABLE topic_stat (topic INTEGER NOT NULL, src INTEGER NOT NULL, who TEXT NOT NULL, name TEXT, type TEXT, n INTEGER NOT NULL, last INTEGER NOT NULL, first INTEGER NOT NULL, PRIMARY KEY (topic, src, who)) WITHOUT ROWID");
+  t.sql.exec(`INSERT INTO topic_stat SELECT topic, 0, ${WHO} AS w, json_extract(body, '$.source.name'), json_extract(body, '$.source.type'), COUNT(*), MAX(ts), MIN(seq) FROM ev WHERE topic IS NOT NULL AND gone IS NULL GROUP BY topic, w`);
+  t.sql.exec(`INSERT INTO topic_stat SELECT t.id, 1, COALESCE(json_extract(e.body, '$.by'), json_extract(e.body, '$.source.id')) AS w, NULL, NULL, 0, 0, MIN(e.seq) FROM topic t JOIN json_each(t.body, '$.collected') j JOIN ev e ON e.seq = j.value WHERE e.gone IS NULL GROUP BY t.id, w`);
   t.sql.exec("UPDATE topic_stat SET first = 0 WHERE src = 0 AND who = 'bob'");
-  wake(t);
-  assert.notDeepEqual(await got(), want, "坏了的汇总与整段扫对不上");
   migrateStatV2(t.sql);
+  packStat(t.sql);
   wake(t);
   assert.deepEqual(await got(), want, "迁移后一致");
-  assert.equal(t.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM topic_stat WHERE src = 0 AND first = 0").one().n, 0, "first 都改对了");
+  assert.equal(t.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM pragma_table_info('topic_stat')").one().n, 0, "多行汇总表打包后删掉");
+  assert.equal(t.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM topic_sum").one().n, 3, "每议题一行");
 });

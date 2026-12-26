@@ -1,8 +1,8 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
 import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore, PageMemo, pageRoom, pageTopic } from "./store-rev";
 import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt, snapPatch } from "./store-pending";
-import { first, parse, strip, type Row } from "./store-row";
-import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
+import { first, groupOf, olderRows, parse, strip, type Row } from "./store-row";
+import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP } from "./constants";
 import { migrateLegacy } from "./event-text";
 import { EdgeRuns, type RunsEdge } from "./store-runs";
 import { ensureColumns, hasTable } from "./schema";
@@ -44,6 +44,7 @@ export class EventStore {
   // 最近事件的内存尾巴 (升序): 规则合并, 总览每次都要看最近几百条, 唤醒后只读一次库, 之后随写入更新
   private tail: Envelope[] | null = null;
   private tailCap = 0;
+  private why = "cold"; // 尾巴为什么从库整读 (#1761): 没快照, 版本, 头对不上, 离得太远
   // 快照的写回与删除排成一队, 先后不乱; saving: 队里已有一次写回, 它执行时取当时的 tail
   private edgeQ: Promise<void> = Promise.resolve();
   private saving = false;
@@ -217,7 +218,7 @@ export class EventStore {
     if (!out) return null;
     this.revHi = out.rev ?? this.revHi;
     if (this.top !== null) this.top = Math.max(this.top, out.rev ?? 0);
-    this.topicStat?.forget(out.topic), this.revs.add(out, groupOf(out)); // 议题列表的最新一条缓存 (#1524); 原地落定记进内存 (#1552)
+    this.topicStat?.inPlace(out), this.revs.add(out, groupOf(out)); // 议题汇总跟着改 ts; 原地落定记进内存 (#1552)
     if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));
     this.inPlace(out);
     return out;
@@ -240,7 +241,7 @@ export class EventStore {
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); dedupe 为真时连去重键一起写 (议题卡开张补键, #1567); 没这行回 false。 */
   rewrite(ev: Envelope, dedupe = false): boolean {
     const n = (dedupe ? this.sql.exec("UPDATE ev SET body = ?, dedupe = ? WHERE seq = ? RETURNING seq", strip(ev), EventStore.dedupeOf(ev), ev.seq) : this.sql.exec("UPDATE ev SET body = ? WHERE seq = ? RETURNING seq", strip(ev), ev.seq)).toArray().length;
-    if (n) this.topicStat?.forget(ev.topic);
+    if (n) this.topicStat?.inPlace(ev);
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
     if (n && this.held.has(ev.id)) this.held.set(ev.id, ev);
     if (n) this.inPlace(ev);
@@ -329,10 +330,12 @@ export class EventStore {
     const r = this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE gone < ?", cutoff).one();
     if (!r.m) return 0;
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
-    this.top = null;
-    this.topicStat?.forget(null);
-    (this.tail = null), this.pages.clear();
-    this.dropEdge();
+    (this.top = null), this.pages.clear(), this.scan.drop();
+    // 清的是撤回已久的墓碑, 一般不在尾巴里: 尾巴只去掉清掉的并补齐, 快照里没有就不删; 议题汇总只算活消息, 不用作废
+    const old = (x: Envelope) => x.deleted != null && x.deleted.at < cutoff;
+    if (this.tail?.some(old)) (this.tail = this.tail.filter((x) => !old(x))), this.extend(this.tailCap);
+    else if (this.tail || !this.edge) this.saveEdge();
+    else this.edgeQ = this.edgeQ.then(async () => ((await this.edge!.get().catch(() => null))?.rows.some(old) ? this.edge!.drop().catch(() => undefined) : undefined));
     this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);
     return n;
   }
@@ -407,36 +410,40 @@ export class EventStore {
 
   // 最近 n 条 (按 seq 升序), 供聚合与根因判断
   recent(n: number): Envelope[] {
-    if (!this.tail || n > this.tailCap) {
-      this.tail = this.sql.exec<Row>(`SELECT ${COLS} FROM ev ORDER BY seq DESC LIMIT ?`, n).toArray().map(parse).reverse();
-      this.tailCap = n;
-      this.saveEdge();
-    }
+    if (this.tail) {
+      if (n > this.tailCap) this.extend(n);
+    } else (this.tail = []), (this.tailCap = 0), this.extend(n, this.why); // 整读的语句尾注明为什么没接上快照, 计量里分得开
     return this.over(this.tail.slice(-n));
+  }
+
+  // 尾巴是库里 seq 不小于首条的全部行: 要的比它多时只补读首条之前缺的那段, 不整段重读
+  private extend(n: number, why?: string): void {
+    this.tail = [...olderRows(this.sql, this.tail![0]?.seq ?? Number.MAX_SAFE_INTEGER, n - this.tail!.length, why), ...this.tail!];
+    (this.tailCap = Math.max(this.tailCap, n)), this.saveEdge();
   }
 
   /**
    * 同 recent(n), 冷实例先从边缘快照接上 tail (#1389), 不再整段读库: 读 MAX(seq) 1 行, 再读快照之后的新行 (最多 cap 条, 取最新的),
-   * 按 id 合并 (覆盖 put 是同 id 删旧插新)。没有快照, 版本不对, 容量不够或库里 head 比快照还小就什么也不做, recent 照旧整段读。
+   * 按 id 合并 (覆盖 put 是同 id 删旧插新); 快照容量比 n 小也接上, 缺的旧段由 recent 补读。没有快照, 版本不对或库里 head 比快照还小才整段读。
    */
   async latest(n: number): Promise<Envelope[]> {
-    await this.warm(n);
+    await this.warm();
     return this.recent(n);
   }
 
   /** 外接令牌读 (#1630): 冷实例边缘快照离 head 不超过 gap 行才接上尾巴, 群页, 议题页, 搜索首段从尾巴答; 太旧不接 (补读比省的还多), 照旧读库。 */
   async warmTail(gap = WARM_GAP): Promise<void> {
-    if (!this.tail) await this.warm(0, gap);
+    if (!this.tail) await this.warm(gap);
   }
 
-  private async warm(n: number, gap = Number.MAX_SAFE_INTEGER): Promise<void> {
-    if (!this.edge || (this.tail && n <= this.tailCap)) return;
+  private async warm(gap = Number.MAX_SAFE_INTEGER): Promise<void> {
+    if (!this.edge || this.tail) return;
     const snap = await this.edge.get().catch(() => null);
-    if (this.tail && n <= this.tailCap) return;
-    if (!snap || snap.v !== TAIL_V || snap.cap < n) return;
+    if (this.tail) return;
+    if (!snap || snap.v !== TAIL_V) return void (this.why = snap ? "ver" : "no_snap");
     const head = this.maxSeq();
-    if (head < snap.head) return this.dropEdge();
-    if (head - snap.head > gap) return;
+    if (head < snap.head) return (this.why = "head"), this.dropEdge();
+    if (head - snap.head > gap) return void (this.why = "gap");
     const add = head > snap.head ? this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq > ? ORDER BY seq DESC LIMIT ?`, snap.head, snap.cap).toArray().map(parse).reverse() : [];
     const ids = new Set(add.map((x) => x.id));
     this.tail = [...snap.rows.filter((x) => !ids.has(x.id)), ...add].slice(-snap.cap);
@@ -489,12 +496,5 @@ export class EventStore {
   }
 }
 
-/** 事件所属的群: 有 channel 用 channel, 人自己发的 (旧: 设备 id, 新: user:) 进备忘, 否则按来源; 指标不属于任何群。 */
-export function groupOf(ev: Envelope): string | null {
-  if (ev.kind === "metric") return null;
-  if (ev.channel) return ev.channel;
-  if (ev.source.id.startsWith(DEVICE_PREFIX) || ev.source.id.startsWith(USER_SOURCE_PREFIX)) return MEMO_GROUP;
-  return ev.source.name || ev.source.id;
-}
-
 export { runsEdge, tailEdge, topicEdge } from "./store-edge";
+export { groupOf } from "./store-row";
