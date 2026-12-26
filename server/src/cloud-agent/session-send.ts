@@ -4,6 +4,7 @@ import type { Core } from "../core";
 import { sendSession, type GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { createProject, watchAccount } from "./account-ops";
+import { gwJobDefer, gwJobOpen } from "./gw-prefetch";
 import { assertNotLocalLocked } from "./workspace";
 import { preWatchBridge } from "./bridge-watch";
 import { notePending } from "./bridge-runs";
@@ -38,6 +39,11 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     }
     // 新开对话 (新桥接, 自动接入, 重置) 上游先建会话再收第一条, 慢; 建对话与这第一条按 CLOUD_AGENT_NEW_TALK_TIMEOUT_MS 等, 不用默认 20 秒 (502 排查片)
     const fresh = !x.projectId;
+    // Worker 交来的调度接入 (#1681): 新开对话这三把写交 Worker 投, 原文回来后在这里按原路重放记账
+    if (fresh && !x.media?.length && !x.bridge && gwJobOpen()) {
+      const d = await svc.direct(x.gateway);
+      if (gwJobDefer({ base: d.base, token: d.token, accountId: x.accountId, title: x.title, text: x.text, ms: CLOUD_AGENT_NEW_TALK_TIMEOUT_MS, watch: !!(hub.bridges && hub.ctx) })) return { accountId: x.accountId };
+    }
     const projectId = x.projectId ?? (await createProject(svc, x.gateway, x.accountId, x.title, CLOUD_AGENT_NEW_TALK_TIMEOUT_MS)).id;
     if (!projectId) throw new ApiFail(502, CLOUD_AGENT_CODE, ERR_NO_PROJECT);
     const [extra, ms] = withMedia(x.media);

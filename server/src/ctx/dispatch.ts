@@ -6,7 +6,7 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
 import { assertNotLocalLocked, findAgent, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
-import { gwLate } from "../cloud-agent/gw-prefetch";
+import { gwJobUndo, gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
@@ -348,6 +348,8 @@ export function dedupeSend<T extends object>(key: string | undefined, send: () =
   sentByCid.set(key, entry);
   return entry.done as Promise<T>;
 }
+// Worker 投递 (#1681) 那一拍定了结果再记: 同一 cid 重试拿投完的结果, 去重规矩同上
+export const dedupeAgain = <T extends object>(key: string | undefined, send: () => Promise<T>) => (key && sentByCid.delete(key), dedupeSend(key, send));
 
 export async function dispatch(c: CtxReq): Promise<Response> {
   const { cid, ...req } = parse(await readJson(c.req));
@@ -383,7 +385,7 @@ const BRIDGE_TRIGGERS = ["mention"];
 const ERR_ROOM = "room 必填";
 const ERR_TOPIC = "topic 要是正整数";
 
-function parseBridge(raw: unknown): CtxDispatchBridgeReq {
+export function parseBridge(raw: unknown): CtxDispatchBridgeReq {
   const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (!idOk(b.gateway) || !idOk(b.agentId)) throw bad(ERR_ID);
   if (!idOk(b.room)) throw bad(ERR_ROOM);
@@ -478,23 +480,21 @@ export const bridgeCore =
     const placed = await aop.run(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
       throw new ApiFail(e instanceof ApiFail ? e.status : 502, CLOUD_AGENT_CODE, `${ERR_PLACE}: ${errText(e)}`);
     });
+    const undo: BridgeUndo = { groups: was.groups, name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) };
+    gwJobUndo(undo);
     const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
     const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
     try {
       const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: bridgePerms(grant, req.workspace), triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
       return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}) };
     } catch (e) {
-      await svc.updateWorkspace(req.gateway, (c) => restorePatch(c, was.groups, req.agentId, before.name, before.groupId || undefined)).catch(() => undefined);
-      return onQuotaFail(core, grant, req.gateway, req.agentId)(e);
+      return bridgeUndo(core, grant, req, undo)(e);
     }
   };
 
-export async function dispatchBridge(c: CtxReq): Promise<Response> {
-  const { cid, ...req } = parseBridge(await readJson(c.req));
-  if (!c.grant.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
-  // 调度令牌自己读不到的群不能往里接人 (同读接口过 agent.read.guard)
-  if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
-  // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明; 一次接入里改令牌只改内存, 末了每把写一次行 (#1626)
-  const key = cid ? `${c.grant.id}\nbridge\n${cid}` : undefined;
-  return json(await dedupeSend<CtxDispatchBridged>(key, () => c.core.ctx.store.batchGrants(() => aop.run(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url))).then((out) => wsLanded(c.core, req, out))));
-}
+// 桥接没接成时把移组改名改回去 (原组变空被回收 #1098 就补建); Worker 投递 (#1681) 没成时那一拍也走这里
+export type BridgeUndo = { groups: CloudAgentWorkspace["groups"]; name: string; groupId?: string };
+export const bridgeUndo = (core: Core, grant: CtxGrant, req: { gateway: string; agentId: string }, u: BridgeUndo) => async (e: unknown): Promise<never> => {
+  await serviceOf(core, grant).updateWorkspace(req.gateway, (c) => restorePatch(c, u.groups, req.agentId, u.name, u.groupId)).catch(() => undefined);
+  return onQuotaFail(core, grant, req.gateway, req.agentId)(e);
+};
