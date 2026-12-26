@@ -7,6 +7,7 @@ import { kindPermsOk } from "../perm";
 import { adapterFor, workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
+import { HxoaDown } from "./service";
 import { say } from "../prompts/book";
 import { grantPlace, roomPlace, withSnapshot } from "./mapping-api";
 import type { LinkRow } from "./mapping";
@@ -53,7 +54,11 @@ export function wsGranted(core: Core, grant: CtxGrant, links: readonly LinkRow[]
 // 逐项结果里绑定的显示名: 备注, 名字, 工作区 id 依次取
 const bindName = (b: WsBind): string => b.note || b.name || b.ws || b.conn;
 
-/** 一把连接令牌都没建成 (#926): 授权留着只接消息, 去掉工作区标记, 之后不当作经映射接入。 */
+/** 接入时签发失败的两种原因 (#23186): 连不上会在下次查清单时补签, 被拒的不再试。 */
+export const ERR_ISSUE_DOWN = "暂时连不上 hxoad, 没建成连接令牌, 下次查清单 (hxaioa workspaces) 时自动补签";
+export const ERR_ISSUE_REFUSED = "hxoad 拒绝建连接令牌";
+
+/** 一把连接令牌都没建成, 且都是被明确拒绝 (#926 #23186): 授权留着只接消息, 去掉工作区标记, 之后不当作经映射接入。 */
 function dropWsMark(core: Core, grant: CtxGrant): CtxGrant {
   const { workspace: _ws, ...rest } = grant;
   const g = core.ctx.store.grant(grant.id);
@@ -144,22 +149,27 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     // 绑定逐个建连接令牌: 建不成的那项跳过并记原因, 已建的与外接令牌都不收回
     const issued: { b: WsBind; id: string; base: string; secret: string }[] = [];
     const report: CtxWsItem[] = [];
+    // #23186 连不上 (HxoaDown: 超时, 网络, 隧道 5xx) 的绑定不算放弃: 留着工作区标记与直授, 下次查清单时 loginAt 补签; 只有 hxoad 明确拒绝的才算没接上
+    const later: WsBind[] = [];
     for (const b of m.binds) {
       try {
         issued.push({ b, ...(await svc.issueToken(b.conn, b.ws, labelOf(out.grant))) });
         report.push({ name: bindName(b), state: "linked" });
       } catch (e) {
-        report.push({ name: bindName(b), state: "skipped", reason: `建不了连接令牌: ${e instanceof Error ? e.message : String(e)}` });
+        const text = e instanceof Error ? e.message : String(e);
+        if (e instanceof HxoaDown) later.push(b);
+        report.push({ name: bindName(b), state: "skipped", reason: e instanceof HxoaDown ? `${ERR_ISSUE_DOWN}: ${text}` : `${ERR_ISSUE_REFUSED}: ${text}` });
       }
     }
     for (const t of issued) hub.mappings.link({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }, m.owner);
-    if (!issued.length) return { ...out, grant: dropWsMark(core, out.grant), workspaceReport: report };
+    if (!issued.length && !later.length) return { ...out, grant: dropWsMark(core, out.grant), workspaceReport: report };
     // #20336 颁发人是机器主人, 接入时选了同时接入工作区, 且是干活的接入: 当场记成直授, 新接进来的不用再等人手动勾。
     // 干活 = 给了派活权限, 或主人自己手动派活的会话 (Hark 这类: 适配器把权限收窄到 read,send, 活在主人对话里派);
     // 其余只读只发的接入 (桥接只读, 没派活的) 仍按 #1316 #1327 只列不给登录
-    if (m.owner === out.grant.uid && (await worksIn(core, out.grant))) directAtIssue(hub, out.grant, issued.map((t) => t.b));
+    // 连不上的那几项一并记直授 (#23186), 否则补签时会被当成没直授
+    if (m.owner === out.grant.uid && (await worksIn(core, out.grant))) directAtIssue(hub, out.grant, [...issued.map((t) => t.b), ...later]);
     hub.status.drop(m);
-    return { ...out, workspace: { tok: issued[0]!.id }, workspaceReport: report };
+    return { ...out, ...(issued.length ? { workspace: { tok: issued[0]!.id } } : {}), workspaceReport: report };
   },
   // #1636 接人前先核: 这里有工作区映射且在颁发人名下才接, 否则不移组不改名不发令牌, 当场说清
   "ctx.dispatch.bridge": async (hub, jp, next, ctx) => {
