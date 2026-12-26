@@ -124,13 +124,13 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 
 ### `/api/v1/ctx/listen` = `/ctx/stream` 的触发预设 (#1195)
 
-`listen` 不再是一套单独的投递: 它是全局流的预设订阅, 订阅条件固定为协议 `CTX_LISTEN_PRESET` (`{mentionOnly: true}`, 即 `stream?mention=1`), 同样过切点 `ctx.stream.subscribe` (连上或发起长轮询时) 与 `ctx.stream.match` (每条触发), 在此之上再过 `agent.trigger.fire` (接力深度, `mention` 允许谁 @, 令牌收不收 @) 且没被桥接 (`agent.mention.forward`) 接走才送, 所以 listen 收到的是 `stream?mention=1` 的子集。WS 的串行链与游标去重, 长轮询的挂起与唤醒, 吊销断开都由全局流的同一个投递核心 (`StreamHub`) 做, 与 `/ctx/stream` 共用; `server/src/ctx/listen.ts` 只剩预设与下面旧形状 (触发包, 204 空闲) 的适配。路径, 参数, 回应与帧都没变, 旧客户端照用。读者与旧 listen 一样不加读防护 (`agent.read.guard`): 直接 @ 它的, 在关了 "范围 Agent 读本群" 的群里也送到。插件在 `ctx.stream.match` 上拒了的 @, listen 也收不到 (长轮询空闲, WS 不推)。
+`listen` 不再是一套单独的投递: 它是全局流的预设订阅, 订阅条件固定为协议 `CTX_LISTEN_PRESET` (`{mentionOnly: true}`, 即 `stream?mention=1`), 同样过切点 `ctx.stream.subscribe` (连上或发起长轮询时) 与 `ctx.stream.match` (每条触发), 在此之上再过 `agent.trigger.fire` (接力深度, `mention` 允许谁 @, 令牌收不收 @) 且没被桥接 (`agent.mention.forward`) 接走才送, 所以 listen 收到的是 `stream?mention=1` 的子集。WS 的串行链与游标去重, 吊销断开都由全局流的同一个投递核心 (`StreamHub`) 做, 与 `/ctx/stream` 共用; `server/src/ctx/listen.ts` 只剩预设与下面旧形状 (触发包, 204 空闲) 的适配。长轮询不在 DO 里挂 (DO 时长): Worker (`server/src/ctx/listen-worker.ts`) 先问一次 `wait=0`, 有触发或报错原样回; 没有就带内部头 `X-Aioa-Ctx-Held: ws` 开一条到 DO 的休眠 WS (游标为那次空闲回应的游标), 在 Worker 里等第一条 `ctx_trigger` 帧或到点, 再问一次 `wait=0` 出回应 (触发时 `cursor=seq-1`), 首轮扫到的 gap 用同一个头 (`g`) 带过去; 这条代等连接收到的触发不算送达, 出回应那一问才记 (`ctx_cause` 与处理中只记一次); 吊销时 DO 以 4401 关它, Worker 回首轮的空闲。内部头只有 Worker 会加, 外部带来的在入口剥掉; 直接打到 DO 的 `wait` 不再挂起。路径, 参数, 回应与帧都没变, 旧客户端照用。读者与旧 listen 一样不加读防护 (`agent.read.guard`): 直接 @ 它的, 在关了 "范围 Agent 读本群" 的群里也送到。插件在 `ctx.stream.match` 上拒了的 @, listen 也收不到 (长轮询空闲, WS 不推)。
 
 ### `GET /api/v1/ctx/listen?cursor=&wait=25` (长轮询, 需 `listen` 权限)
 
 - `cursor`: 上次拿到的游标 (全局消息 seq), 首次用 `me.head`; 不给时等于当前 head (只等新的)。
 - `wait`: 最长挂起秒数, 0 到 55 (`CTX_MAX_WAIT_S`), 默认 25。
-- 先找 `cursor` 之后最早的一条触发, 有就立刻返回; 没有就挂起到有新触发或超时。
+- 先找 `cursor` 之后最早的一条触发, 有就立刻返回; 没有就挂起到有新触发或超时 (挂在 Worker, 见上)。
 - 有触发: `CtxTriggerPacket` = `{trigger, chain, context, cursor, gap?}`, `cursor` 等于触发消息的 seq, 下一次用它继续 (一次只给一条, 循环调用拿完积压)。`chain` 是引用链, `context` 是该群触发前 30 条 (过滤后)。
 - 超时: `CtxListenIdle` = `{idle: true, cursor}`, `cursor` 推进到当前 head。
 - `cursor` 之后的消息超过 2000 条: 只看最近 2000 条, 结果带 `gap: true`。

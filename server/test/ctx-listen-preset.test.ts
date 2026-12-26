@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { CTX_HEADER_CURSOR, CTX_LISTEN_PRESET, ctxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
-import { attachListen, HEADER_CTX_ROOM, listenSub, listenTag } from "../src/ctx/listen";
+import { attachListen, HEADER_CTX_HELD, HEADER_CTX_ROOM, listenSub, listenTag } from "../src/ctx/listen";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
+import { viaWorker, type HubCalls } from "./listen-held";
 
 // #1195 H8: /ctx/listen 是 /ctx/stream 的触发预设, 由 StreamHub 同一个投递核心发帧; 旧路径, 参数与回应形状不变
 const WS = "w:team";
@@ -33,14 +34,25 @@ function setup() {
     t.core.pipeline.fromInput({ kind: "event", channel: G1, data: { title: text, severity: "normal" }, ...extra } as never, { source: { id: `user:${uid}`, name: uid, type: "user" }, by: uid }, ROUTE_ROOM);
   const grant = async (scope: CtxScope = { kind: "project", id: "j:a" }) => {
     const r = await ctx.store.issue("u_in", { kind: "local", name: "Codex", scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000 });
-    const get = async (path: string) => {
-      const url = new URL(`${BASE}/api/v1/ctx${path}`);
-      const res = await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${r.token}` } }), url);
+    const auth = { Authorization: `Bearer ${r.token}` };
+    const read = async (res: Response) => {
       const text = await res.text();
       return { status: res.status, headers: res.headers, text, body: (text.startsWith("{") ? JSON.parse(text) : null) as Record<string, any> };
     };
-    return { ...r, at: ctxMention(r.grant.id), get };
+    const get = async (path: string) => {
+      const url = new URL(`${BASE}/api/v1/ctx${path}`);
+      return read(await handleCtx(t.core, new Request(url, { headers: auth }), url));
+    };
+    // 经 Worker 的一问: 带 wait 的长轮询在 Worker 里等 (DO 时长)
+    const wget = async (path: string, calls?: HubCalls) => read(await viaWorker(t.core, new URL(`${BASE}/api/v1/ctx${path}`), new Headers(auth), calls));
+    const getHeld = async (path: string, held: string) => {
+      const url = new URL(`${BASE}/api/v1/ctx${path}`);
+      return read(await handleCtx(t.core, new Request(url, { headers: { ...auth, [HEADER_CTX_HELD]: held } }), url));
+    };
+    return { ...r, at: ctxMention(r.grant.id), get, wget, getHeld };
   };
+  // Worker 代等的连接此刻有几条开着
+  const held = (id: string) => (socks.get(listenTag(id)) ?? []).filter((ws) => (ws as unknown as { readyState: number }).readyState === 1 && (ws.deserializeAttachment() as { held?: boolean } | null)?.held).length;
   const fakeWs = (tag: string): Fake => {
     const s = { frames: [] as Record<string, any>[] } as Fake;
     Object.assign(s, {
@@ -51,7 +63,7 @@ function setup() {
     host.acceptWebSocket(s, [tag]);
     return s;
   };
-  return { ...t, ctx, say, grant, fakeWs };
+  return { ...t, ctx, say, grant, fakeWs, held };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
@@ -81,21 +93,73 @@ test("listen = stream 的 mention 预设: 同一条 @ 两边都有且游标相�
   assert.equal(none.headers.get(CTX_HEADER_CURSOR), String(t.core.store.head()));
 });
 
-test("listen 长轮询挂在 StreamHub: @ 它才醒并带回那条, 吊销放掉给空闲", async () => {
+test("listen 长轮询在 Worker 里等 (DO 里一条可休眠 WS): @ 它才醒并带回那条, 吊销放掉给空闲", async () => {
   const t = setup();
   const g = await t.grant();
-  const pending = g.get(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`);
+  const pending = g.wget(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`);
   await flush();
-  assert.equal(t.ctx.waiting(g.grant.id), 1);
-  assert.equal(t.ctx.stream.presetWaiting(g.grant.id), 1);
+  assert.equal(t.held(g.grant.id), 1);
   await t.say("u_b", "普通消息");
-  assert.equal(t.ctx.waiting(g.grant.id), 1);
+  await flush();
+  assert.equal(t.held(g.grant.id), 1);
   const hit = await t.say("u_in", "@Codex 看下", { mentions: [g.at] } as never);
   assert.equal((await pending).body.trigger.seq, hit.seq);
-  const again = g.get(`/listen?cursor=${hit.seq}&wait=5&format=json`);
+  assert.equal(t.held(g.grant.id), 0);
+  const again = g.wget(`/listen?cursor=${hit.seq}&wait=5&format=json`);
   await flush();
   t.ctx.revoked(g.grant.id);
   assert.deepEqual((await again).body, { idle: true, cursor: t.core.store.head() });
+});
+
+test("经 Worker 的文本长轮询与原来同形: 游标与群头, 送达只记一次, Worker 问 Hub 都不等; 到点回 204 带等完时的游标", async () => {
+  const t = setup();
+  const g = await t.grant();
+  let delivered = 0;
+  const was = t.ctx.delivered.bind(t.ctx);
+  t.ctx.delivered = (gr, ev) => (delivered++, was(gr, ev));
+  const calls: HubCalls = { urls: [], held: [] };
+  const pending = g.wget(`/listen?cursor=${t.core.store.head()}&wait=5`, calls);
+  await flush();
+  await t.say("u_b", "普通消息");
+  const hit = await t.say("u_in", "@Codex 帮忙", { mentions: [g.at] } as never);
+  const res = await pending;
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get(CTX_HEADER_CURSOR), String(hit.seq));
+  assert.equal(res.headers.get(HEADER_CTX_ROOM), G1);
+  assert.match(res.text, /@Codex 帮忙/);
+  assert.match(res.text, /普通消息/);
+  assert.equal(delivered, 1);
+  assert.ok(calls.urls.every((u) => new URL(u).searchParams.get("wait") === "0"));
+  assert.deepEqual(calls.held, [null, "ws", null]);
+  const idle = g.wget(`/listen?cursor=${hit.seq}&wait=1`);
+  await flush();
+  await t.say("u_b", "等的时候来的");
+  const r = await idle;
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get(CTX_HEADER_CURSOR), String(t.core.store.head()));
+  assert.equal(delivered, 1);
+});
+
+test("已有触发时 Worker 一问就回, 不开 WS; 首轮的 gap 由 Worker 带给出回应那一问", async () => {
+  const t = setup();
+  const g = await t.grant();
+  const start = t.core.store.head();
+  const hit = await t.say("u_in", "@Codex 早到的", { mentions: [g.at] } as never);
+  const calls: HubCalls = { urls: [], held: [] };
+  assert.equal((await g.wget(`/listen?cursor=${start}&wait=5&format=json`, calls)).body.trigger.seq, hit.seq);
+  assert.equal(calls.urls.length, 1);
+  const gap = await g.getHeld(`/listen?cursor=${hit.seq}&wait=0`, "g");
+  assert.equal(gap.status, 204);
+  assert.equal(gap.headers.get("X-Ctx-Gap"), "1");
+  assert.equal((await g.getHeld(`/listen?cursor=${start}&wait=0&format=json`, "g")).body.gap, true);
+});
+
+test("DO 里不再挂长轮询: 直接进 Hub 的 wait=5 马上回空闲", async () => {
+  const t = setup();
+  const g = await t.grant();
+  const at = Date.now();
+  assert.deepEqual((await g.get(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`)).body, { idle: true, cursor: t.core.store.head() });
+  assert.ok(Date.now() - at < 1000);
 });
 
 test("listen 的 WS 走 StreamHub 串行链: 先补发积压的触发, 实时的只推一次, 补过的不重推; 吊销关掉", async () => {

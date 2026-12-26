@@ -8,6 +8,7 @@ import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, subFor } from "../src/ctx/stream";
 import { CTX_RELAY_TAG } from "../src/ctx/stream-hub";
 import { pushPData } from "../src/plugins/notify";
 import { routeKey } from "../src/sql-meter-day";
+import { viaWorker } from "./listen-held";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
 
 // #1409: hxoad 读副本的连接 (/ctx/stream?relay=1) 同一条 WS 收流, listen 预设的触发 (带全文) 与 dirty 帧; 范围与送达照旧在 CF 判
@@ -47,7 +48,13 @@ function setup(hosts: { name: string; base: string }[] = []) {
       const text = await res.text();
       return { status: res.status, text, headers: res.headers, body: (text.startsWith("{") ? JSON.parse(text) : null) as Record<string, any> };
     };
-    return { ...r, at: ctxMention(r.grant.id), get };
+    // 经 Worker 的一问: 带 wait 的长轮询在 Worker 里等, DO 里只有一条可休眠 WS
+    const wget = async (path: string) => {
+      const res = await viaWorker(t.core, new URL(`${BASE}/api/v1/ctx${path}`), new Headers({ Authorization: `Bearer ${r.token}` }));
+      const text = await res.text();
+      return { status: res.status, text, headers: res.headers, body: (text.startsWith("{") ? JSON.parse(text) : null) as Record<string, any> };
+    };
+    return { ...r, at: ctxMention(r.grant.id), get, wget };
   };
   /** 照 streamRoute 的 relay 分支接一条读副本连接 (测试里没有 WebSocketPair, 直接走同一组函数)。 */
   const relayWs = async (g: Awaited<ReturnType<typeof grant>>, cursor: number): Promise<Fake> => {
@@ -101,7 +108,7 @@ test("只有读副本收下的触发: 记送达不亮处理中 (Agent 取走前)
   await t.say("u_in", "@Codex 先放副本", { mentions: [g.at] } as never);
   await flush();
   assert.deepEqual(t.typed, []);
-  const pending = g.get(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`);
+  const pending = g.wget(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`);
   await flush();
   await t.say("u_in", "@Codex 有人在听", { mentions: [g.at] } as never);
   await pending;

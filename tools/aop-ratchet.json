@@ -720,7 +720,8 @@
     "client/web/src/core/live-turns-model.ts": "agent.turn.replay",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LiveTurns.kt": "agent.turn.replay",
     "protocol/src/v1/aop-points-store.ts": "store.ev.put",
-    "server/src/store-ev.ts": "store.ev.put"
+    "server/src/store-ev.ts": "store.ev.put",
+    "server/src/ctx/listen-worker.ts": "写死: /ctx/listen 带 wait 的长轮询由 Worker 代等 (DO 里一条可休眠 WS), 只换等待的位置省 DO 时长, 触发判定, 订阅与送达仍经切点 agent.trigger.fire / ctx.stream.subscribe / ctx.stream.match 原路在 Hub 算, 回应形状不变, 是平台传输层细节, 不该给插件改"
   },
   "raise": {
     "路由常量": {

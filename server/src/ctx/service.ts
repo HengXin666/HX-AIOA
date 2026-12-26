@@ -482,17 +482,12 @@ export class CtxService {
     void overviewForward(core, { events: [{ id: `${OVERVIEW_EXT_PREFIX}ctx:${g.id}`, label: name, space: new CtxReader(core, g).roomName(room), state: on ? "working" : "idle", at: new Date().toISOString() }] }).catch(() => undefined);
   }
 
-  /** /ctx/listen 正挂着的长轮询个数 (等待者在 StreamHub)。 */
-  waiting(id: string): number {
-    return this.stream.presetWaiting(id);
-  }
-
   /** 每天清理过期令牌: 逐把走吊销切点, 关联的一起收回。 */
   prune(now = Date.now()): Promise<number> {
     return pruneGrants(this.core(), now);
   }
 
-  /** 吊销: 放掉长轮询, 关掉 WS (全量与 listen 预设的都在 StreamHub); 它在哪些群有工作状态就重算, 状态行里不再有它。 */
+  /** 吊销: 放掉 /ctx/stream 的长轮询, 关掉 WS (全量与 listen 预设的都在 StreamHub); 它在哪些群有工作状态就重算, 状态行里不再有它。 */
   revoked(id: string): void {
     this.stream.revoked(id, listenTag(id));
     for (const [room, list] of this.works) if (list.some((e) => e.id === ctxSourceId(id))) void this.rework(room);

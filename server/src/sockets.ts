@@ -39,6 +39,8 @@ export type Attachment = {
   stream?: CtxStreamFilter;
   // hxoad 读副本的流连接 (#1409): 也收触发与 dirty 帧
   relay?: true;
+  // Worker 代等 /ctx/listen 长轮询的连接: 触发交给它不算送达, Worker 出回应那一问才记
+  held?: true;
   // 读副本连接对应的 hxoa 推送接入 id (#1426): 断开时 Hub 当场判那台 hxoad 离线
   hxoa?: string;
   // 这条读副本连接对应接入上一次心跳的指纹与收到时刻 (#1547): DO 换实例后接上, 内容没变的第一条心跳不再当变了

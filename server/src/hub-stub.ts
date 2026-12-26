@@ -1,5 +1,6 @@
 import { GET, HUB_NAME } from "./constants";
 import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_LATER, type HubStub } from "./ctx/agents-route";
+import { listenViaWorker } from "./ctx/listen-worker";
 import { workspacesViaWorker } from "./ctx/workspaces";
 import { fail } from "./http";
 
@@ -55,8 +56,8 @@ export function hubStub(ns: HubNs): HubStub {
   };
 }
 
-/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, 其余原样转; 每一拍都经 hubStub。 */
+/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, /ctx/listen 的长轮询在 Worker 里等, 其余原样转; 每一拍都经 hubStub。 */
 export async function toHub(ns: HubNs, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void): Promise<Response> {
   const hub = hubStub(ns);
-  return (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
+  return (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers)) ?? (await listenViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
 }

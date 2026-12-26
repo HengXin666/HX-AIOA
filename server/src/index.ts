@@ -3,6 +3,7 @@ import { HEADER_INTERNAL_USER } from "./accounts/constants";
 import { HUB_NAME } from "./constants";
 import { HEADER_GW_NEXT, HEADER_GW_USED } from "./ctx/agents-next";
 import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN } from "./ctx/agents-route";
+import { HEADER_CTX_HELD } from "./ctx/listen";
 import type { Env } from "./env";
 import { json, preflight } from "./http";
 import { fileData } from "./files/data";
@@ -35,8 +36,8 @@ export default {
     if (drive) return drive;
     // 内部转发头只能由主 Hub 加, 外部传入的一律剥掉
     const headers = new Headers(req.headers);
-    for (const h of [HEADER_INTERNAL_USER, HEADER_GW_PLAN, HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_USED, HEADER_GW_NEXT]) headers.delete(h);
-    // 人员池的网关等待 (#1569) 与列工作区读各台状态 (#1590) 在 Worker 里等, 不算 DO 时长; 部署时 Hub 重置由 hubStub 换存根重试 (#1612)
+    for (const h of [HEADER_INTERNAL_USER, HEADER_GW_PLAN, HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_USED, HEADER_GW_NEXT, HEADER_CTX_HELD]) headers.delete(h);
+    // 人员池的网关等待 (#1569), 列工作区读各台状态 (#1590) 与 /ctx/listen 的长轮询在 Worker 里等, 不算 DO 时长; 部署时 Hub 重置由 hubStub 换存根重试 (#1612)
     return toHub(env.HUB, req, url, headers, (p) => ctx.waitUntil(p));
   },
   // CF 邮件路由投到本 Worker 的信: 解析后交给 Hub 进邮件群
