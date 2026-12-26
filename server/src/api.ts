@@ -81,6 +81,7 @@ import { type Core, type Principal, type Route, allowed } from "./core";
 import { GUIDE_ROUTES, stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
 import { handleCloudAgentHook } from "./cloud-agent/webhook";
+import { hookRoute } from "./cloud-agent/hook-kind";
 import { handleHxoaPush } from "./hxoa/push";
 import { handleHxoaTracked } from "./hxoa/tracked";
 import { handleWorkflowHook } from "./workflow/hook";
@@ -113,8 +114,8 @@ type PublicRoute = { method: string; path: string; re: RegExp; run: (core: Core,
 const pub = (path: string, run: PublicRoute["run"], method = POST): PublicRoute => ({ method, path, re: compilePath(path), run });
 export const PUBLIC_ROUTES: readonly PublicRoute[] = [
   pub(`${PATH_HOOKS}/{source}/{secret}`, (core, req, url, p) => handleHook(core, req, url, p[0] ?? "", p[1] ?? "")),
-  // 云 Agent 回调: 由插件自己验签 (X-Webhook-Signature)
-  pub(PATH_CLOUD_AGENT_HOOK, (core, req, _url, p) => handleCloudAgentHook(core, req, p[0] ?? "")),
+  // 云 Agent 回调: 由插件自己验签 (X-Webhook-Signature); 出口按种类计量, Worker 问时告知 hxoad 在盯 (#1882)
+  pub(PATH_CLOUD_AGENT_HOOK, (core, req, _url, p) => hookRoute(core, req, p[0] ?? "", (r) => handleCloudAgentHook(core, r, p[0] ?? ""))),
   // hxoad 推送: hxoa 插件按接入验签 (X-Hxoa-Signature)
   pub(PATH_HXOA_PUSH, (core, req, _url, p) => handleHxoaPush(core, req, decodeURIComponent(p[0] ?? ""))),
   // 评审节点 (#769): 按 WORKFLOW_HOOK_SECRET 验签

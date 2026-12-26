@@ -1,0 +1,77 @@
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_VPS_HEADER, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_EVENTS, HXOA_PLUGIN, type CloudAgentHookVps } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import type { BridgeWatch } from "./bridge-watch";
+import type { CloudAgentHub } from "./plugin";
+import { bareId } from "./render";
+
+// 网关回调按种类计量与告知 Worker 在盯 (#1882): 只读内存 (盯梢表, 接入行稳定缓存), 不写库, 不改回调处理本身
+const ON = "1";
+// hxoa 插件只用到接入地址 (稳定结果缓存, 不出网), 按形状取, 不引它的模块
+type Bases = { of(uid: string): { bases(): { id: string; base: string }[] } };
+type Body = { type?: unknown; replyTo?: unknown; status?: unknown; final?: unknown; via?: unknown };
+const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+export const parseHookBody = (raw: string): Body | null => {
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Body) : null;
+  } catch {
+    return null;
+  }
+};
+
+const hubOf = (core: Core): CloudAgentHub | null => (core.l2a.on(CLOUD_AGENT_PLUGIN) ? (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub | undefined) ?? null : null);
+
+/** replyTo 对上的盯梢行 (网关回调的 replyTo 可能带前缀, 同 sentFor 去掉再认)。 */
+function watchOf(hub: CloudAgentHub, gateway: string, replyTo: string): BridgeWatch | undefined {
+  if (!hub.bridges || !replyTo) return undefined;
+  const ids = new Set([`${gateway}:${replyTo}`, `${gateway}:${bareId(replyTo)}`]);
+  return hub.bridges.list().find((w) => ids.has(w.id));
+}
+
+/**
+ * 回调种类 (计量后缀): 运行 (run.started / failed), 出错, 定稿 (final), 后续在盯 (回合已开张且 hxoad 接手), 后续 (已开张, CF 自己盯), 首条 (转发后等回调), 非桥接, 其他;
+ * hxoad 自己的回调不加 (User-Agent 已标 "接口 hxoad")。在处理前按内存盯梢表判。
+ */
+export function hookKind(core: Core, gateway: string, body: Body | null): string {
+  if (!body || str(body.via) === "hxoad") return "";
+  if ((CLOUD_AGENT_RUN_EVENTS as readonly string[]).includes(str(body.type))) return "运行";
+  if (str(body.type) !== CLOUD_AGENT_HOOK_EVENT) return "其他";
+  const status = str(body.status) || "done";
+  if (status === "error" || status === "interrupted") return "出错";
+  if (body.final === true) return "定稿";
+  const hub = hubOf(core);
+  const w = hub ? watchOf(hub, gateway, str(body.replyTo)) : undefined;
+  if (!w) return "非桥接";
+  if (w.pre) return "首条";
+  return w.vps ? "后续在盯" : "后续";
+}
+
+/** 这一回合此刻交给哪台 hxoad 盯 (处理后读): 行上有 vps, 没盯完, 兜底时刻没过, 接入行找得到地址; 否则 null。 */
+export function hookVps(core: Core, gateway: string, replyTo: string, now = Date.now()): CloudAgentHookVps | null {
+  const hub = hubOf(core);
+  const w = hub && replyTo ? watchOf(hub, gateway, replyTo) : undefined;
+  if (!hub || !w || w.pre || w.done || !w.vps || !w.vpsUntil || w.vpsUntil <= now) return null;
+  const uid = hub.ownerOf(gateway);
+  const hx = uid && core.l2a.on(HXOA_PLUGIN, uid) ? (core.l2a.get(HXOA_PLUGIN) as Bases | undefined) : undefined;
+  const base = hx?.of(uid!).bases().find((b) => b.id === w.vps)?.base.replace(/\/+$/, "");
+  return base ? { replyTo, watch: w.id, base, until: w.vpsUntil } : null;
+}
+
+/**
+ * POST cloud-agent/hook/{id} 的出口 (#1882): 入口名加回调种类后缀; Worker 问了 (请求头 "1") 且处理成功时, 回包头告知这一回合在哪台 hxoad 盯。
+ * 请求体在这里读一次, 原样交给 handleCloudAgentHook。
+ */
+export async function hookRoute(core: Core, req: Request, gateway: string, run: (req: Request) => Promise<Response>): Promise<Response> {
+  const raw = await req.text();
+  const body = parseHookBody(raw);
+  const kind = hookKind(core, gateway, body);
+  if (kind && core.meter) core.meter.relabel(`${core.meter.current()} · ${kind}`);
+  const res = await run(new Request(req.url, { method: req.method, headers: req.headers, body: raw }));
+  if (req.headers.get(CLOUD_AGENT_HOOK_VPS_HEADER) !== ON || !res.ok || !body || str(body.via) === "hxoad") return res;
+  const vps = hookVps(core, gateway, str(body.replyTo));
+  if (!vps) return res;
+  const out = new Response(res.body, res);
+  out.headers.set(CLOUD_AGENT_HOOK_VPS_HEADER, JSON.stringify(vps));
+  return out;
+}

@@ -47,6 +47,15 @@ export const CLOUD_AGENT_RUN_FAILED = "run.failed";
 export const CLOUD_AGENT_RUN_EVENTS = [CLOUD_AGENT_RUN_STARTED, CLOUD_AGENT_RUN_FAILED] as const;
 export const CLOUD_AGENT_HOOK_EVENTS = [CLOUD_AGENT_HOOK_EVENT, ...CLOUD_AGENT_RUN_EVENTS] as const;
 export const CLOUD_AGENT_INVALID_EVENTS = "invalid_events";
+// #1882: hxoad 已在盯的回合, 网关首条之后的非 final 回调由 Worker 转给盯它的 hxoad 叫醒取一轮, 不进主 DO。
+// 内部头: Worker 进 Hub 时带 "1" 是在问, Hub 回包带 CloudAgentHookVps (JSON) 是告知; 外部带来的在 Worker 入口剥掉, 回给网关前也剥掉
+export const CLOUD_AGENT_HOOK_VPS_HEADER = "X-Aioa-Hook-Vps";
+// hxoad 收叫醒的公开路径: 按 watch 找盯梢, 用盯梢里的回调密钥验网关签名, 2xx 才算接了
+export const HXOAD_WATCH_NUDGE_PATH = "/v1/aioa/watch/nudge";
+// Worker 等 hxoad 的上限: 过了照原路进 Hub
+export const HXOAD_WATCH_NUDGE_MS = 2_000;
+// replyTo: 网关回调体里的那个; watch: hxoad 盯梢 id (网关:转发消息 id); base: 接手那台 hxoad 的地址; until: CF 兜底取一次的时刻 (unix ms), 过了 Worker 不再转
+export type CloudAgentHookVps = { replyTo: string; watch: string; base: string; until: number };
 export type CloudRunFailReason = "upstream_unreachable" | "quota_limit" | "auth" | "other";
 // 回合卡与派活状态的那一行 (run.started 写到回合卡的实时动态)
 export const CLOUD_AGENT_RUN_STARTED_LIVE = "上游已开始";

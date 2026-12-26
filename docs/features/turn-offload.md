@@ -66,3 +66,14 @@
 - 改后每回合 8 行 (首段 INSERT 5 + 落定 UPDATE 3): 734.2 × 8 ≈ 5,873 行 / 天 (主人估 ≈ 5,870), 每天少 ≈ 10,279 行 (−63.6%)。
 - 语句: core INSERT 3 / DELETE 3 (删 1 行) / UPDATE 1; 插件 INSERT 1 / DELETE 0 / UPDATE 1 (另各有落定记 rev 的 `UPDATE sqlite_sequence` 1)。
 - 每回合多几次 VPS 写 (每一步一次 `put`, 落定一次 `delete`), 是 DO 的子请求, 不算 Worker / DO 请求, 不占 SQLite 行。
+
+## 网关逐条回调在 Worker 转 hxoad (#1882)
+
+hxoad 已在盯的桥接回合 (#1407 交接后, 盯梢行有 `vps`), 网关首条之后的非 final 回调不再进主 DO:
+
+- 主 Hub 处理回调后, 若 Worker 在请求头 `X-Aioa-Hook-Vps: 1` 问了, 回包头带 `{ replyTo, watch, base, until }` (只读盯梢内存表与 hxoa 接入地址, `server/src/cloud-agent/hook-kind.ts`); Worker 入口剥掉外部带来的同名头, 回给网关前也剥掉。
+- Worker (`server/src/cloud-agent/hook-worker.ts`, 挂在 `bus/worker-hub.ts` `toHub` 链) 实例内存记 (网关, replyTo) → hxoad; 记着、`until` 没过、回调是 `message.completed` 成功且 `final=false` 不是 `via=hxoad` 时, 原样转 `POST {base}/v1/aioa/watch/nudge?gw&watch`, 2 秒内 2xx 就回网关 200。
+- hxoad (`internal/server/watch_nudge.go`, v2.31.31 起) 用盯梢里的回调密钥按网关规则验签、按投递去重, 立刻取一轮, 变了照原逻辑带原文回调主 Hub 一次。
+- 其余照原路进主 DO: 首条, `final=true`, `error` / `interrupted`, `run.started` / `run.failed`, hxoad 自己的回调, Worker 没记着 (换了实例), hxoad 回非 2xx 或超时。
+- 不改回调处理里的任何写, 不加轮询或定时器, 回合卡内容与接上时机不变 (网关一回调 hxoad 就去取)。
+- 计量: 回调入口名按种类加后缀 (`· 运行` `· 首条` `· 后续` `· 后续在盯` `· 定稿` `· 出错` `· 非桥接`), 转走的不再出现在主 DO; hxoad `GET /v1/admin/watch` 的 `nudge` 计数是转走了多少。
