@@ -42,6 +42,7 @@ export const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 /** 读接口的读者 (#723): 任务群取 --task, 没给时取它此刻在跑的群 (都要满足, 最严), 再经切点 agent.read.guard 定这次能读哪些群。 */
 export async function guardedReader(c: CtxReq): Promise<CtxReader> {
   const { core, grant: g } = c;
+  await core.store.warmTail(); // 冷实例接上边缘快照的尾巴 (#1630): 群页, 议题页, 搜索首段从尾巴答, 读副本回落不再按页读库
   const task = c.url.searchParams.get(CTX_Q.task);
   const all = ctxRooms(core, g);
   if (task && !all.includes(task)) throw bad(ERR_CTX_TASK_ROOM);

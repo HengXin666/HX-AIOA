@@ -12,11 +12,16 @@ const card = (id: string, grp: string, state: "going" | "done", topic?: number) 
   ({ id, seq: 0, ts: 1000, kind: "event", source: SRC, channel: grp, dedupeKey: `bridge:${id}`, priority: "happening", data: { title: id, card: { state, parts: [{ type: "text", text: state }] } }, ...(topic ? { topic } : {}) }) as unknown as Envelope;
 
 function counted(sql = memSql()) {
-  const n = { rev: 0 };
+  const n = { rev: 0, grp: 0, old: 0 };
   const exec = sql.exec.bind(sql);
   (sql as { exec: SqlStorage["exec"] }).exec = ((q: string, ...b: unknown[]) => {
     // 近似 CF rowsRead: ev_rev 区间里 rev 在游标之后的行都要回表看 seq 与群 (群条件不在索引里)
     if (/INDEXED BY ev_rev WHERE rev IS NOT NULL AND rev >/.test(q)) n.rev += exec<{ n: number }>("SELECT COUNT(*) AS n FROM ev INDEXED BY ev_rev WHERE rev IS NOT NULL AND rev > ?", b[0]).one().n;
+    // #1630 按群走 ev_grp_rev: 只扫本群 rev 在游标之后的; old 是同一次读改前走 ev_rev 要扫的行
+    if (/INDEXED BY ev_grp_rev WHERE rev IS NOT NULL AND grp = \? AND rev >/.test(q)) {
+      n.grp += exec<{ n: number }>("SELECT COUNT(*) AS n FROM ev INDEXED BY ev_grp_rev WHERE rev IS NOT NULL AND grp = ? AND rev > ?", b[0], b[1]).one().n;
+      n.old += exec<{ n: number }>("SELECT COUNT(*) AS n FROM ev INDEXED BY ev_rev WHERE rev IS NOT NULL AND rev > ?", b[1]).one().n;
+    }
     return exec(q, ...b);
   }) as SqlStorage["exec"];
   return { sql, n };
@@ -48,18 +53,20 @@ test("按游标增量读群: 原地落定从内存挑本群, 不再按 ev_rev �
   const memRev = n.rev;
   // 同库新实例 (起点是现在, 游标早于起点): 读库, 结果应一样
   const fresh = new EventStore(sql, (fn) => fn());
-  n.rev = 0;
+  n.rev = n.grp = n.old = 0;
   const db: [string, string[]][] = [];
   for (let i = 0; i < GROUPS; i++) {
     db.push([grp(i), fresh.inChannelSince(grp(i), cursor, 50).map((e) => `${e.id}:${(e.data as { card: { state: string } }).card.state}`)]);
     db.push([`${grp(i)}~`, fresh.inChannelSince(grp(i), cursor, 50, true).map((e) => e.id)]);
   }
-  console.log(`${GROUPS} 群各 2 张卡原地落定, 每群按游标读两次: 读库 ev_rev ${n.rev} 行, 内存 ${memRev} 行`);
+  console.log(`${GROUPS} 群各 2 张卡原地落定, 每群按游标读两次: 冷实例读库 改前 ev_rev ${n.old} 行 改后 ev_grp_rev ${n.grp} 行, 热实例内存 ${memRev} 行`);
   assert.deepEqual(reads, db);
   assert.deepEqual(reads[0], ["g0", ["c0:done", "t0:done"]]);
   assert.deepEqual(reads[1], ["g0~", ["c0"]]);
   assert.equal(memRev, 0);
-  assert.ok(n.rev >= GROUPS * 2 * GROUPS, `读库每次扫全部群的落定行: ${n.rev}`);
+  assert.equal(n.rev, 0, "冷实例按群读不再走 ev_rev");
+  assert.ok(n.old >= GROUPS * 2 * GROUPS, `改前每次扫全部群的落定行: ${n.old}`);
+  assert.ok(n.grp <= GROUPS * 2 * 2, `改后只扫本群的落定行: ${n.grp}`);
   // limit 截断与 full 同读库
   assert.deepEqual(s.inChannelSince(grp(3), cursor, 1).map((e) => e.id), fresh.inChannelSince(grp(3), cursor, 1).map((e) => e.id));
   // 清群后取不到 (与库一致)
