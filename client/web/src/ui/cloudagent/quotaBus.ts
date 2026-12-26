@@ -1,4 +1,4 @@
-import { CLOUD_QUOTA_BATCH_MAX, cloudQuotaOf, cloudQuotaSettleDelay, type CloudAccountQuota } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_QUOTA_BATCH_MAX, cloudQuotaOf, cloudQuotaSettleDelay, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { Emitter } from "../../core/emitter";
 
 // 额度的共用缓存与失效 (#187 #861): 插件侧栏, 接入窗口, 群右栏都读写这一份 (sessionStorage, 回到页面先显示旧值)
@@ -48,18 +48,36 @@ export function saveEntry(gw: string, id: string, q: CloudAccountQuota | null, w
 }
 
 type Got = Map<string, CloudAccountQuota | Error>;
+/** missed: 请求本身没成, 这批都没进共用缓存。 */
 export type QuotaLoaded = { entries: Record<string, QuotaEntry>; missed: boolean };
 
-/** 取一批 (#1571): 每个账号的读数或取不到的原因写进共用缓存; 整批失败时每个账号都记这个原因。 */
-export async function loadBatch(gw: string, ids: readonly string[], fetch: (gw: string, ids: readonly string[]) => Promise<Got>, _prev: (id: string) => QuotaEntry | undefined): Promise<QuotaLoaded> {
+/**
+ * 请求本身没成 (#1625): 断网, 限流, 不是网关回的 5xx (部署时 Hub 回的 503, Worker 500)。和账号无关, 服务恢复后重取就好。
+ * 网关回的这个账号的错 (cloud_agent 码, 4xx), 超时 (多半是这个账号的出口代理), 读不出的回包都不算, 照旧按账号缓存。
+ */
+export function quotaMissed(e: unknown): boolean {
+  if (typeof e !== "object" || e === null) return false;
+  const { status, code } = e as { status?: unknown; code?: unknown };
+  return typeof status === "number" && (status === 0 || status === 429 || (status >= 500 && code !== CLOUD_AGENT_CODE));
+}
+
+/** 没成那次给界面的条目 (#1625): 不写共用缓存, 读数时刻不变, 下次到点照常重取; 有上次的条目就沿用, 没有才显示取不到。 */
+const missEntry = (prev: QuotaEntry | undefined, why: string): QuotaEntry => prev ?? { at: 0, q: null, why };
+
+/** 取一批 (#1571): 每个账号的读数或取不到的原因写进共用缓存; 请求本身没成时都不写 (#1625), 整批其他失败每个账号都记这个原因。 */
+export async function loadBatch(gw: string, ids: readonly string[], fetch: (gw: string, ids: readonly string[]) => Promise<Got>, prev: (id: string) => QuotaEntry | undefined): Promise<QuotaLoaded> {
   let got: Got | null = null;
   let all: string | undefined;
+  const entries: Record<string, QuotaEntry> = {};
   try {
     got = await fetch(gw, ids);
   } catch (e) {
+    if (quotaMissed(e)) {
+      for (const id of ids) entries[id] = missEntry(prev(id), reasonOf(e));
+      return { entries, missed: true };
+    }
     all = reasonOf(e);
   }
-  const entries: Record<string, QuotaEntry> = {};
   for (const id of ids) {
     const r = got?.get(id);
     entries[id] = r && !(r instanceof Error) ? saveEntry(gw, id, r) : saveEntry(gw, id, null, all ?? reasonOf(r ?? new Error()));
@@ -67,18 +85,18 @@ export async function loadBatch(gw: string, ids: readonly string[], fetch: (gw: 
   return { entries, missed: false };
 }
 
-/** 取一个账号: 读数或取不到的原因写进共用缓存。 */
-export async function loadOne(gw: string, id: string, fetch: (gw: string, id: string) => Promise<CloudAccountQuota>, _prev: QuotaEntry | undefined): Promise<QuotaEntry> {
+/** 取一个账号: 读数或取不到的原因写进共用缓存; 请求本身没成时不写 (#1625)。 */
+export async function loadOne(gw: string, id: string, fetch: (gw: string, id: string) => Promise<CloudAccountQuota>, prev: QuotaEntry | undefined): Promise<QuotaEntry> {
   try {
     return saveEntry(gw, id, await fetch(gw, id));
   } catch (e) {
-    return saveEntry(gw, id, null, reasonOf(e));
+    return quotaMissed(e) ? missEntry(prev, reasonOf(e)) : saveEntry(gw, id, null, reasonOf(e));
   }
 }
 
-/** 补齐过期的 (#1571): 每 CLOUD_QUOTA_BATCH_MAX 个一个请求, 一批一批来; run 取一批。 */
+/** 补齐过期的 (#1571): 每 CLOUD_QUOTA_BATCH_MAX 个一个请求, 一批一批来; run 取一批, 回 false (请求本身没成) 就停这一轮, 剩下的等下次到点 (#1625)。 */
 export async function sweepBatches(ids: readonly string[], run: (batch: string[]) => Promise<boolean>, alive: () => boolean): Promise<void> {
-  for (let i = 0; alive() && i < ids.length; i += CLOUD_QUOTA_BATCH_MAX) await run(ids.slice(i, i + CLOUD_QUOTA_BATCH_MAX));
+  for (let i = 0; alive() && i < ids.length; i += CLOUD_QUOTA_BATCH_MAX) if (!(await run(ids.slice(i, i + CLOUD_QUOTA_BATCH_MAX)))) return;
 }
 
 const stale = new Emitter<string>();
