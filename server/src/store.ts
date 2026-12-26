@@ -75,9 +75,7 @@ export class EventStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ev_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ev_dedupe ON ev (dedupe) WHERE dedupe IS NOT NULL");
     tx(() => this.addColumns());
-    if (hasTable(sql, "msg")) {
-      tx(() => migrateLegacy(sql, strip, groupOf));
-    }
+    if (hasTable(sql, "msg")) tx(() => migrateLegacy(sql, strip, groupOf));
   }
 
   // grp: 所属群, 指标为空; gone: 墓碑时间。都有索引, 按群翻页和清墓碑不再全表扫描
@@ -107,7 +105,6 @@ export class EventStore {
     this.sql.exec(GRP_TOPIC_INDEX);
     this.sql.exec("DROP INDEX IF EXISTS ev_grp");
     this.sql.exec(GRP_REV_INDEX); // 按群的原地落定 (#1630), 旧库第一次唤醒建一次
-
   }
 
   static dedupeOf(ev: Pick<Envelope, "source" | "dedupeKey">): string | null {

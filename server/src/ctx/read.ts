@@ -18,7 +18,8 @@ import { readGuard } from "./grant-points";
 import { ApiFail, clampInt, json } from "../http";
 import { cardRefOk } from "../room-access";
 import { workspaceContext } from "./grant-points";
-import { type EventStore, groupOf } from "../store";
+import { groupOf } from "../store";
+import type { EvStore } from "../store-ev";
 import { ctxRooms } from "./access";
 import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, ERR_CTX_TASK_ROOM, NEWEST } from "./constants";
 import type { CtxReq } from "./route";
@@ -93,7 +94,7 @@ export function timeOf(raw: string): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
-export function lastOf(store: EventStore, room: string): Envelope | undefined {
+export function lastOf(store: EvStore, room: string): Envelope | undefined {
   return store.groupBefore(room, MAX_SEQ, 1)[0];
 }
 
@@ -117,7 +118,7 @@ export async function rooms(c: CtxReq): Promise<Response> {
   return textRes([...lines, ...denied.map((d) => `不能读 ${d.room} ${d.name}: ${d.reason}`)].join("\n"));
 }
 
-function anchorSeq(store: EventStore, room: string, raw: string): number | null {
+function anchorSeq(store: EvStore, room: string, raw: string): number | null {
   if (SEQ_RE.test(raw) && Number(raw) < MS_FLOOR) return Number(raw);
   const t = timeOf(raw);
   if (t === null) throw bad(ERR_CTX_ANCHOR);

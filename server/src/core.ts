@@ -32,7 +32,7 @@ import type { RoomStore } from "./rooms";
 import type { CtxService } from "./ctx/service";
 import type { WfStore } from "./workflow/store";
 import type { FlowStore } from "./workflow/flow-store";
-import type { EventStore } from "./store";
+import type { EvStore } from "./store-ev";
 import type { WebPush } from "./webpush/service";
 import { compilePath } from "./route-table";
 
@@ -44,7 +44,7 @@ export type Principal = { owner: true; user?: UserPublic; session?: string } | {
 
 export type Core = {
   env: Env;
-  store: EventStore;
+  store: EvStore;
   registry: Registry;
   config: Config;
   // 主账号覆盖过的提示词 (#313), 读生效正文都经它

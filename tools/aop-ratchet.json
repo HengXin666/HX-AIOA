@@ -717,7 +717,9 @@
     "server/src/cloud-agent/turn-live.ts": "agent.turn.store",
     "client/web/src/core/live-turns.ts": "agent.turn.replay",
     "client/web/src/core/live-turns-model.ts": "agent.turn.replay",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LiveTurns.kt": "agent.turn.replay"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LiveTurns.kt": "agent.turn.replay",
+    "protocol/src/v1/aop-points-store.ts": "store.ev.put",
+    "server/src/store-ev.ts": "store.ev.put"
   },
   "raise": {
     "路由常量": {

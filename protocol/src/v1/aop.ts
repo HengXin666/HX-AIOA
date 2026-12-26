@@ -6,6 +6,7 @@ import { AOP_POINTS_GRANT } from "./aop-points-grant";
 import { AOP_POINTS_MENTION } from "./aop-points-mention";
 import { AOP_POINTS_MSG } from "./aop-points-msg";
 import { AOP_POINTS_REGISTER } from "./aop-points-register";
+import { AOP_POINTS_STORE } from "./aop-points-store";
 import type { AopPointDef } from "./aop-def";
 
 export { AOP_OP_POINTS, aopOpDef, type AopOpPoint, type AopOpStage } from "./aop-points-op";
@@ -18,6 +19,7 @@ export const AOP_POINTS = {
   ...AOP_POINTS_MENTION,
   ...AOP_POINTS_MSG,
   ...AOP_POINTS_REGISTER,
+  ...AOP_POINTS_STORE,
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];
