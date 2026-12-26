@@ -1,4 +1,4 @@
-import { BGM_PLUGIN, DRIVE_PLUGIN, GH_LEGACY_ID, GH_PLUGIN_ID, GITHUB_PLUGIN, HOSTS_PLUGIN, MAIL_PLUGIN, TODO_PLUGIN, cmpVer, isRisky, parseManifest, parseVer } from "@hx-aioa/protocol";
+import { BGM_PLUGIN, DRIVE_PLUGIN, EV_VPS_PLUGIN, GH_LEGACY_ID, GH_PLUGIN_ID, GITHUB_PLUGIN, HOSTS_PLUGIN, MAIL_PLUGIN, TODO_PLUGIN, cmpVer, isRisky, parseManifest, parseVer } from "@hx-aioa/protocol";
 import bgmManifest from "../../../plugins/hengxin666.bgm/plugin.json";
 import driveManifest from "../../../plugins/hengxin666.drive/plugin.json";
 import ghManifest from "../../../plugins/hengxin666.gh/plugin.json";
@@ -9,13 +9,14 @@ import mailManifest from "../../../plugins/hengxin666.mail/plugin.json";
 import metroManifest from "../../../plugins/hengxin666.metro/plugin.json";
 import todoManifest from "../../../plugins/hengxin666.todo/plugin.json";
 import cloudAgentManifest from "../cloud-agent/manifest.json";
+import evVpsManifest from "../ev-vps/manifest.json";
 import hxoaManifest from "../hxoa/manifest.json";
 import type { AllowRow, AllowStore } from "./allow-store";
 
 export const SEED_BY = "升级迁移";
 const FLAG_PREFIX = "builtin:";
 // seedBuiltins 依次迁移的内置插件; 加一个就加在这里
-const BUILTIN_IDS = [GITHUB_PLUGIN, GH_PLUGIN_ID, TODO_PLUGIN, BGM_PLUGIN, MAIL_PLUGIN, HOSTS_PLUGIN, DRIVE_PLUGIN];
+const BUILTIN_IDS = [GITHUB_PLUGIN, GH_PLUGIN_ID, TODO_PLUGIN, BGM_PLUGIN, MAIL_PLUGIN, HOSTS_PLUGIN, DRIVE_PLUGIN, EV_VPS_PLUGIN];
 
 /** 旧安装记录: 只用来判断升级前装没装过 GitHub 授权 (base 插件 gh), 迁移后删掉。 */
 export type LegacyInstalls = { has(id: string): boolean; remove(id: string): void; hasTodos?(): boolean; members?(): string[] };
@@ -49,6 +50,7 @@ function once(store: AllowStore, id: string, want: () => boolean, raw: unknown, 
  * - 待办 (hengxin666.todo): 没装过插件但用过待办接口 (库里有待办) 的, 放行并为主人启用, 免得升级后待办接口 404。
  * - 番剧记录 (hengxin666.bgm, #1069): 放行并为主人启用一次, 入口默认就看得见; 之后撤销或停用不改回。
  * - 邮件 (hengxin666.mail, #1408): 邮件列表, 筛选与规则以前写死在内核, 放行并为主人启用一次, 邮件页照旧能用。
+ * - 群消息存 VPS (hengxin666.ev-vps, #1649): 放行并为主人启用一次; 只在部署配了 EV_STORE_URL 时接管 store.ev.*, 否则切面直接交给 core:。
  * - 主机 (hengxin666.hosts) 与网盘 (hengxin666.drive, #1359): 资源下的入口以前写死, 放行, 为主人和现有成员启用并打开成员默认启用一次。
  */
 // 主人 id 与旧安装记录只在还有没迁移的内置插件时才取 (#1416): 都迁移过的库唤醒不读账号表与旧安装表
@@ -67,11 +69,12 @@ export function seedBuiltins(store: AllowStore, uid: string | (() => string), no
   const members = () => old?.members?.() ?? [];
   const hosts = once(store, HOSTS_PLUGIN, () => true, hostsManifest, who, now, members);
   const drive = once(store, DRIVE_PLUGIN, () => true, driveManifest, who, now, members);
-  return github || gh || todo || bgm || mail || hosts || drive;
+  const evVps = once(store, EV_VPS_PLUGIN, () => true, evVpsManifest, who, now);
+  return github || gh || todo || bgm || mail || hosts || drive || evVps;
 }
 
 // 随部署打包的官方插件清单: 服务端代码本来就随部署走, 白名单快照落后时按它补上
-const BUNDLED: unknown[] = [bgmManifest, driveManifest, ghManifest, githubManifest, hostsManifest, kitManifest, mailManifest, metroManifest, todoManifest];
+const BUNDLED: unknown[] = [bgmManifest, driveManifest, evVpsManifest, ghManifest, githubManifest, hostsManifest, kitManifest, mailManifest, metroManifest, todoManifest];
 // 私有源上架清单的随部署副本 (#1357): 代码随部署走, 快照落后时挂载 (space.page, app.page) 就丢了, 端上入口看不到 (#1460)
 const SHIPPED_PRIVATE: unknown[] = [cloudAgentManifest, hxoaManifest];
 const permsKey = (m: { permissions?: string[] }) => [...(m.permissions ?? [])].sort().join(",");

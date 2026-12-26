@@ -727,7 +727,13 @@
     "server/src/store-ev-core.ts": "store.ev.put",
     "server/src/store-stat.ts": "store.ev.put",
     "server/src/store-fill.ts": "写死: #1649 降级期 CF ev 行整行取出与删除, 只给 ev-store 回灌用, 无行为分支",
-    "server/src/ev-vps/wire.ts": "写死: #1649 Hub 与 ev-store 服务的 HTTP 路径与报文类型, 只是契约常量"
+    "server/src/ev-vps/wire.ts": "写死: #1649 Hub 与 ev-store 服务的 HTTP 路径与报文类型, 只是契约常量",
+    "server/src/ev-vps/plugin.ts": "store.ev.put",
+    "server/src/ev-vps/vps.ts": "store.ev.put",
+    "server/src/ev-vps/window.ts": "store.ev.put",
+    "server/src/ev-vps/specs.ts": "store.ev.put",
+    "server/src/ev-vps/client.ts": "写死: #1649 ev-store 的 HTTP 客户端 (同一微任务的调用合批, 超时与 5xx 判不通), 只给 ev-vps 插件用, 无行为分支",
+    "protocol/src/v1/plugin-ev-vps.ts": "写死: #1649 插件 id 常量"
   },
   "raise": {
     "路由常量": {

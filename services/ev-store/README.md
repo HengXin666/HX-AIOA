@@ -18,3 +18,12 @@ docker run -d --name ev-store --restart unless-stopped -e EV_STORE_TOKEN=... -v 
 环境变量: `EV_STORE_TOKEN` (必填), `EV_STORE_DIR` (库目录, 镜像里是 `/data`), `EV_STORE_PORT` (默认 8787), `EV_STORE_HOST` (默认 0.0.0.0)。对外经 cloudflared 把一个子域名指到 `http://127.0.0.1:8787`。本机调试: `EV_STORE_TOKEN=... node --import tsx services/ev-store/src/main.ts`。
 
 单测 `server/test/ev-store-service.test.ts` (随 `pnpm test` 跑): 同一串 `store.ev.*` 经 HTTP 与直调 `EventStore` 结果一致, 取号下界, 分库, 汇总副作用, 回灌, 令牌。
+
+## 接上 Worker
+
+仓库 secret 配 `EV_STORE_URL` (子域名, 如 `https://ev.example.com`) 与 `EV_STORE_TOKEN` (同容器的令牌), 部署流程同步成 Worker secret (`docs/deploy/env.md`); 两项都在 Worker 才接管, 缺一项群消息只存 CF。接管后:
+
+- 写先发这里, 成功即返回, CF 不写 ev 行; 超时 (2.5 秒), 连不上, 5xx, 401 算不通: 15 秒内的写落 CF, 取号抬过两边发过的号 (高水位每 1000 号落一次库, 冷启动再加 2000 的余量), 记下待回灌的起点。
+- 恢复后下一次读写先按 seq 一页 200 行回灌, 灌完一页从 CF 删一页。
+- 读先问 Hub 内存里的热窗口 (最近 1000 条), 答不全转这里, 再按 seq 并上插件启用前留在 CF 的历史; 这里不通时 CF 并上热窗口。
+- 满载压测: `node --import tsx tools/ev-vps-load.ts [--cut 小时]`, 按 `tools/cf-load.mjs` 的满载模型真跑一天的写, 数 CF 的 ev 行写 (纯 CF, 启用, 断开后恢复三种)。

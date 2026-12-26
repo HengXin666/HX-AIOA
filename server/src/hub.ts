@@ -127,7 +127,7 @@ export class Hub extends DurableObject<Env> {
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
     const all = () => every().filter((ws) => !attOf(ws).member);
-    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString())), () => this.core); // 存储只经 store.ev.* 切点 (#1640)
+    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString())), () => this.core, env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString()); // 存储只经 store.ev.* 切点 (#1640); 实例名给换后端分库 (#1649)
     const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
     const rooms = new RoomStore(sql, () => this.core.users.ownerId());

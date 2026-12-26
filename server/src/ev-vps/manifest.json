@@ -1,0 +1,27 @@
+{
+  "id": "hengxin666.ev-vps",
+  "name": "群消息存 VPS",
+  "summary": "部署配了 EV_STORE_URL 时, 群消息存在主人 VPS 上的 ev-store 服务, 不再写 Cloudflare 的库; VPS 不通时落回 CF, 恢复后回灌。",
+  "version": "1.0.0",
+  "icon": "database",
+  "category": [
+    "开发"
+  ],
+  "tags": [
+    "存储",
+    "VPS"
+  ],
+  "author": "HengXin666",
+  "api": "2",
+  "server": true,
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2"
+  },
+  "permissions": [
+    "net:*"
+  ]
+}
