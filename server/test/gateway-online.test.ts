@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { CTX_REACH_FRESH_MS, REACH_REASON, ctxOnlineOf, reachOf, type CtxChatBots, type Project, type CtxGrantTarget, type CtxOnline, type CtxReach, type CtxWork } from "@hx-aioa/protocol";
+import { CTX_REACH_FRESH_MS, CTX_REACH_PUSH_MS, REACH_REASON, reachDueAt, type CtxReachFrame, ctxOnlineOf, reachOf, type CtxChatBots, type Project, type CtxGrantTarget, type CtxOnline, type CtxReach, type CtxWork } from "@hx-aioa/protocol";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "../src/cloud-agent/reach";
 import type { CloudAgentHub } from "../src/cloud-agent/plugin";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CtxService } from "../src/ctx/service";
+import { pushReach } from "../src/ctx/mention";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
 // #861: 网关接入的云 Agent 能连上网关就是在线 · 待命, 工作中另标, 上游不通才离线并带原因
@@ -100,4 +101,47 @@ test("切点 agent.gateway.online: 群在读列表给桥接 Agent 带 reach, 插
   assert.equal(by["读报"], undefined, "没接网关的不问");
   assert.deepEqual(asked.sort(), ["Hark", "别人的网关"].sort(), "只问接了网关的");
   assert.equal(ctxOnlineOf({ reach: by.Hark }, Date.now()).state, "standby", "右栏显示在线 · 待命");
+
+  // #1719 第三刀: 连通变了推 ctx_reach 给看得到这个群的人, 走同一个切点, 只推接了网关且归插件的
+  const sent: { members: string[]; frame: CtxReachFrame }[] = [];
+  Object.assign(t.core.sockets, { toChannel: (m: Set<string>, frame: CtxReachFrame) => sent.push({ members: [...m], frame }) });
+  const ids = new Set(ctx.store.live().map((g) => g.id));
+  await pushReach(t.core, ids);
+  const hark = ctx.store.live().find((g) => g.name === "Hark")!;
+  assert.deepEqual(sent.map((x) => x.frame), [{ t: "ctx_reach", channel: G1, bot: `ctx:${hark.id}`, reach }], "只推归插件网关的那把, 带群与 bot id");
+  assert.deepEqual(sent[0]!.members, t.core.rooms.members(G1).map((m) => m.member), "收的人同 presence: 本群成员 (主人的连接 toChannel 自带)");
+});
+
+test("GatewayReach.onChange: 通断或原因变了马上推, 同样的结论过半个新鲜期才再推", async () => {
+  let now = 1_000_000;
+  const r = new GatewayReach(() => now);
+  const bases: string[] = [];
+  r.onChange = (b) => bases.push(b);
+  let code = 200;
+  const net = r.wrap((async () => new Response("{}", { status: code })) as unknown as typeof fetch);
+  const B = "https://gw.example";
+  await net(`${B}/api/v1/agents`);
+  assert.equal(bases.length, 1, "第一次有结论就推");
+  now += 1_000;
+  await net(`${B}/api/v1/agents`);
+  assert.equal(bases.length, 1, "结论没变, 不到半个新鲜期不推");
+  code = 502;
+  await net(`${B}/api/v1/agents`);
+  assert.equal(bases.length, 2, "不通了马上推");
+  code = 200;
+  await net(`${B}/api/v1/agents`);
+  assert.equal(bases.length, 3, "恢复马上推");
+  now += CTX_REACH_PUSH_MS;
+  await net(`${B}/api/v1/agents`);
+  assert.equal(bases.length, 4, "过了半个新鲜期推一次新的 at, 右栏不会显示很久没连上");
+  code = 403;
+  await net(`${B}/api/v1/accounts/acc/messages`);
+  assert.equal(bases.length, 5, "账号出口被拦也推");
+  assert.deepEqual([...new Set(bases)], [B]);
+});
+
+test("reachDueAt: 右栏只在最早一个结论过半个新鲜期时重读, 没有结论不空转", () => {
+  assert.equal(reachDueAt([]), null);
+  assert.equal(reachDueAt([undefined]), null);
+  assert.equal(reachDueAt([{ ok: true, at: 10 }, undefined, { ok: false, at: 5, reason: "x" }]), 5 + CTX_REACH_PUSH_MS);
 });

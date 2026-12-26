@@ -1,5 +1,7 @@
 import {
   CTX_MENTION_PREFIX,
+  CTX_REACH_FRAME,
+  type CtxReachFrame,
   FEATURED_PRODUCTS,
   ctxRoomKey,
   PATH_CHAT_CTX,
@@ -225,6 +227,8 @@ class CtxStore {
     if (this.started) return;
     this.started = true;
     link.frames.on((f) => {
+      // 网关连通变了 (#1719): 只换那一个 Agent 的 reach, 不重读
+      if (f.t === CTX_REACH_FRAME) return this.reach(f as unknown as CtxReachFrame);
       // 有 Agent 刚接入 (#534): 重读这个群的在读
       if (f.t === "agent_joined" && typeof f.channel === "string") {
         this.rooms.delete(f.channel);
@@ -248,6 +252,13 @@ class CtxStore {
       this.snap = { grants: null, filters: null, version: this.snap.version + 1 };
       this.changed.emit();
     });
+  }
+
+  private reach(f: CtxReachFrame): void {
+    const room = this.rooms.get(f.channel);
+    if (!room?.bots.some((b) => b.id === f.bot)) return;
+    this.rooms.set(f.channel, { ...room, bots: room.bots.map((b) => (b.id === f.bot ? { ...b, reach: f.reach } : b)) });
+    this.set({});
   }
 
   private set(p: Partial<Omit<CtxSnapshot, "version">>): void {
