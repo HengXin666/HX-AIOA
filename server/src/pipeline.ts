@@ -36,6 +36,7 @@ import { inWindow } from "./rules/window";
 import type { SenderStore } from "./senders";
 import type { Sockets } from "./sockets";
 import { EventStore, groupOf } from "./store";
+import type { EvStore } from "./store-ev";
 import type { Timers } from "./timers";
 import type { WebPush } from "./webpush/service";
 
@@ -68,7 +69,7 @@ export class Pipeline {
   constructor(
     private readonly env: Env,
     private readonly storage: DurableObjectStorage,
-    private readonly store: EventStore,
+    private readonly store: EvStore,
     private readonly config: Config,
     private readonly metrics: MetricRouter,
     private readonly sockets: Sockets,

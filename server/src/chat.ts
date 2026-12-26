@@ -1,7 +1,7 @@
 import { BUNDLE_HEAD, CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, MENTION_AGENT_SOURCE_PREFIX, MENTION_ALL, BUNDLE_HEAD_TEXT, BUNDLE_TEXT_PREFIX, MAX_ID_LENGTH, type BundleInfo, type BundleRequest, type Envelope, type EventInput, type MsgRef, type SendFrame } from "@hx-aioa/protocol";
 import { messageInput } from "./api-events";
 import { eventText } from "./event-text";
-import type { EventStore } from "./store";
+import type { EvStore } from "./store-ev";
 
 const EXCERPT = 200;
 // 发送者看不到的消息不能被引用, 转发或合并
@@ -13,7 +13,7 @@ export function refOf(ev: Envelope): MsgRef {
 }
 
 /** 合并转发卡片 (#132): 撤回 / 删除 / 看不到的原消息不算; 一条都没有时返回错误文字。 */
-export function bundleOf(store: EventStore, b: BundleRequest, canSee: CanSee): BundleInfo | string {
+export function bundleOf(store: EvStore, b: BundleRequest, canSee: CanSee): BundleInfo | string {
   const evs = store.bySeqs(b.seqs).filter((ev) => !ev.deleted && canSee(ev));
   if (!evs.length) return "合并转发的消息都不存在";
   const head = evs.slice(0, BUNDLE_HEAD).map((ev) => ({ src: ev.source.name || ev.source.id, text: eventText(ev).slice(0, BUNDLE_HEAD_TEXT) }));
@@ -21,13 +21,13 @@ export function bundleOf(store: EventStore, b: BundleRequest, canSee: CanSee): B
 }
 
 // 转发合并转发卡片: 只带上原卡片自己能展开的原消息 (#487, 母号做的旧卡片不经子号转发带出母号看不到的群)
-function reBundle(store: EventStore, b: BundleInfo, ok: CanSee): BundleInfo | string {
+function reBundle(store: EvStore, b: BundleInfo, ok: CanSee): BundleInfo | string {
   const drop = new Set(store.bySeqs(b.refs).filter((ev) => !ok(ev)).map((ev) => ev.seq));
   return drop.size ? bundleOf(store, { from: b.from, seqs: b.refs.filter((s) => !drop.has(s)) }, () => true) : b;
 }
 
 // 聊天发送: 正文, 目标群, 引用, 转发 (转发时正文取原消息全文), @ 与合并转发; cardRefs 给出一张卡片能展开哪些原消息
-export function chatInput(store: EventStore, f: SendFrame, canSee: CanSee = () => true, cardRefs: (card: Envelope) => CanSee = () => () => true): EventInput | string {
+export function chatInput(store: EvStore, f: SendFrame, canSee: CanSee = () => true, cardRefs: (card: Envelope) => CanSee = () => () => true): EventInput | string {
   let text = f.body.text;
   let fwd: EventInput["fwd"];
   const orig = f.fwd ? store.bySeq(f.fwd) : null;
