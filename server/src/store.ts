@@ -135,13 +135,14 @@ export class EventStore {
     return this.held.size ? list.map((e) => this.held.get(e.id) ?? e) : list;
   }
 
-  put(input: Envelope, now = Date.now()): Envelope {
+  // fresh (#22166): 调用方已确认库里没有这条 (插件后端里的回合卡落定), 不发 DELETE, 只插一行
+  put(input: Envelope, now = Date.now(), fresh = false): Envelope {
     // 换新 seq 的覆盖不再带原地落定的版本号 (#1463)
     const ev = input.rev === undefined ? input : ({ ...input, rev: undefined } as Envelope);
     this.held.delete(ev.id);
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
-    const old = this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
+    const old = fresh ? [] : this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
     const row = this.sql
       .exec<{ seq: number }>(
         "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",

@@ -4,7 +4,9 @@ import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Undo2 } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useChats, useFaces, usePresence, useUser } from "../../../app/hooks";
+import { useChats, useFaces, useLiveTurns, usePresence, useUser } from "../../../app/hooks";
+import { liveTurns } from "../../../core/live-turns";
+import { liveShown } from "../../../core/live-turns-model";
 import { NavLink } from "../../../app/nav-link";
 import { link } from "../../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../../core/chats";
@@ -13,7 +15,7 @@ import { editValueText, linkLabel, topicEditLine } from "../../../core/topic-mod
 import { topics, useTopics } from "../../../core/topics";
 import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
-import { MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
+import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
 import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type RowAction } from "../../chat-view";
 import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
@@ -54,6 +56,8 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
     void topics.edits(channel, id).catch(() => undefined);
     // 引用写 "#seq 谁: 哪句", 直接打开议题时群流可能还没取
     if (!chats.thread(channel)) void chats.loadThread(channel).catch(() => undefined);
+    // 进行中的回合卡在插件后端时不在消息里 (#22166)
+    void liveTurns.load(channel);
   };
   useEffect(() => {
     load();
@@ -66,7 +70,10 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
   const msgs = d?.messages ?? [];
   const pending = chats.outbox.of(channel).filter((p) => p.topic === id);
   const first = msgs[0]?.seq;
-  const { box, onScroll } = useChatScroll(msgs.length + pending.length, () => (d?.more && first ? topics.open(channel, id, first) : undefined));
+  // 这个议题里进行中的回合卡 (#22166): 画在最后, 同 key 的消息到了以消息为准
+  const liveList = useLiveTurns(channel);
+  const live = useMemo(() => liveShown(liveList, msgs, id) as Message[], [liveList, msgs, id]);
+  const { box, onScroll } = useChatScroll(msgs.length + pending.length + live.length, () => (d?.more && first ? topics.open(channel, id, first) : undefined));
   const [reply, setReply] = useState<Message | null>(null);
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState<{ items: Message[]; mode: ForwardMode } | null>(null);
@@ -188,6 +195,9 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
                 </Fragment>
               );
             })}
+            {live.map((m) => (
+              <MessageItem key={m.id} m={m} mine={false} role={role} owner={owner} act={LIVE_ACT} selecting={false} selected={false} head name={(bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)} tag={agentTag(m.source, meta?.agents, listening, bots)} picks={[]} />
+            ))}
             {pending.map((p) => (
               <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
             ))}

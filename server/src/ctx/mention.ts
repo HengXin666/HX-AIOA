@@ -13,6 +13,8 @@ import {
   type MentionDeliveriesAt,
   type MentionDelivery,
   PATH_CHAT_TURN_RECORD,
+  PATH_CHAT_TURNS,
+  type ChatTurns,
   TURN_RECORD_DENIED,
   TURN_RECORD_LIMIT,
   type TurnRecord,
@@ -64,6 +66,7 @@ import { authorOf } from "../room-access";
 import { checkTarget, ctxRooms, scopeArg } from "./access";
 import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARROWED } from "./constants";
 import { aop } from "../aop/run";
+import { replayTurns } from "./turn-store";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -343,4 +346,11 @@ export async function applyGrantPatch(core: Core, g: CtxGrant, uid: string, p: R
   return next;
 }
 
-export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_MENTION_STATUSES, ROOM, mentionDeliveriesAt), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
+/** 刷新时补回进行中的回合卡 (#22166, GET /chats/{channel}/turns, 切点 agent.turn.replay); 看得到这个群的人才给。 */
+async function chatTurns(c: ReqCtx): Promise<Response> {
+  const channel = decodeURIComponent(c.params[0] ?? "");
+  const uid = readerOf(c, channel);
+  return json({ turns: (await replayTurns(c.core, uid, channel)).filter((t) => t.ev.channel === channel) } satisfies ChatTurns);
+}
+
+export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_TURNS, ROOM, chatTurns), route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_MENTION_STATUSES, ROOM, mentionDeliveriesAt), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];

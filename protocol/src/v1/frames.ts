@@ -17,6 +17,7 @@ import type { UserPublic } from "./api";
 import type { ChatAgentMe } from "./presence";
 import type { Compat } from "./compat";
 import type { PromptsFrame } from "./prompts";
+import type { TurnFrame, TurnGoneFrame } from "./live-turn";
 import type { MentionDelivery } from "./ctx";
 
 // v1 流 (/api/v1/stream) 在旧帧之外新增的帧
@@ -93,6 +94,8 @@ export type StreamServerFrame =
   | MentionStatusFrame
   | CtxGrantFrame
   | WorkspaceUpdateFrame
+  | TurnFrame
+  | TurnGoneFrame
   | StreamWelcome;
 
 export function parseStreamFrame(data: Record<string, unknown>): StreamClientFrame | string | null {

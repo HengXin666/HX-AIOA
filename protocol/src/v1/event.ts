@@ -81,6 +81,8 @@ export type EventData = {
   quota?: { gid: string; kind: "low" | "out" };
   // 知识库引用 (#953, kb.ts): 正文里 [kb:来源:引用] 按发消息的令牌核对后的结果; 只由服务端填写
   kb?: KbRef[];
+  // 回执并进回合卡 (#22166): 回合存储的插件实现落定时把回执的 @ 直接带在这一回合唯一那条消息上 (不再另发一条), seq 是起回合那条 @ 的 seq; 只由服务端填写
+  rcpt?: { seq: number; to: string };
 };
 // confirm (#819): 等我确认节点在群里那张卡, 放行后同 id 重发换状态
 export type FlowMark = { run: string; node: string; fresh?: boolean; confirm?: FlowConfirm };

@@ -708,7 +708,12 @@
     "server/src/cf-meter-archive.ts": "cf.meter.archive",
     "server/src/cf-endpoints.ts": "cf.endpoints.read",
     "client/web/src/ui/resources/cf-endpoints-model.ts": "ui.cf.endpoints.rank",
-    "server/src/hub-stub.ts": "写死: #1612 Worker 调主 Hub 时按 CF 推荐对 retryable 错换存根重试一次, 失败回 503, 是平台传输层细节, 不改任何业务行为, 不该给插件改"
+    "server/src/hub-stub.ts": "写死: #1612 Worker 调主 Hub 时按 CF 推荐对 retryable 错换存根重试一次, 失败回 503, 是平台传输层细节, 不改任何业务行为, 不该给插件改",
+    "protocol/src/v1/live-turn.ts": "agent.turn.replay",
+    "server/src/ctx/turn-store.ts": "agent.turn.store",
+    "server/src/cloud-agent/turn-live.ts": "agent.turn.store",
+    "client/web/src/core/live-turns.ts": "agent.turn.replay",
+    "client/web/src/core/live-turns-model.ts": "agent.turn.replay"
   },
   "raise": {
     "路由常量": {

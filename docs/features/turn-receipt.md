@@ -12,6 +12,8 @@
 - 并进上一回合 (#827) 的后续 @ 不单独回执, 回执给起回合的人。
 - 收件人挂着订阅就不发 (#1522): 收件的外接令牌此刻挂着收这个桥接 Agent 派活状态的订阅 (`ctx sub` 或 `ctx watch --kind op_state`, 过滤含它, 看得到这个群) 时, 落定帧已推到, 断线也按快照对账, 不再落回执消息 (每回合省约 8 行写: 消息与索引, 议题统计, 接力因果); 判据 `subscribed` (`server/src/ctx/receipt.ts`), 读 WS 附件不读库。观测里这样的回合不算应回执也不算漏发。调度方 (近 3 天 393 条回执全部发给 NeKo-PM) 改挂 `ctx sub all --follow` 后, 回执就并进回合卡。
 
+- 回执并进回合卡 (#22166): 回合存储的插件实现 (主人 VPS 在时, 见 [turn-offload.md](turn-offload.md)) 落定时把回执的 @ 带在落定那条回合卡上 (`mentions` + `data.rcpt`), 切点 `agent.turn.receipt.post` 上它那层见到同一收件人就不再单发; 收件人, 时刻, 推送不变, 群里少一条。带 `data.rcpt` 的卡同样算回执 (起的回合不再回执, 观测算已回执)。
+
 ## 回执监听 (观测)
 
 云 Agent 页右上角 "回执监听" 打开一张表 (`client/web/src/ui/cloudagent/ReceiptStats.tsx`), 一行一个桥接 Agent; 命令行 `hxaioa ctx receipts [--json]` 给同一份数字。安卓 (#1222) 在云 Agent 页右上角铃形按钮打开同一张表 (`client/android/.../cloudagent/ReceiptStatsView.kt`, 文字照协议排在 proto `ReceiptStats.kt`), 打开与回到前台各读一次, 不设定时器, 数字与 Web 一致。

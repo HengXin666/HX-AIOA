@@ -5,7 +5,9 @@ import { Badge } from "@hx/ui/ui/badge";
 import { AgentIcon } from "./kit";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { kitToast } from "./kit/feedback";
-import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
+import { useChats, useFaces, useFeed, useLiveTurns, usePresence, useUser, useVisible } from "../app/hooks";
+import { liveTurns } from "../core/live-turns";
+import { liveShown } from "../core/live-turns-model";
 import { NavLink } from "../app/nav-link";
 import { link } from "../app/router";
 import { chats, textOf, titleOf, type Message } from "../core/chats";
@@ -30,7 +32,7 @@ import { canFavorite, deleteKind } from "./chat/msg-perms";
 import { railOf, tasksIn, waitingOf } from "./chat/chat-tasks";
 import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { useAnswer } from "./agent/useAnswer";
-import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
+import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { BridgeReplies, goToMsg, RootReplies, useBridge } from "./chat/BridgeConv";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
@@ -87,14 +89,19 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   useEffect(() => {
     void chats.loadThread(channel).catch((e: Error) => kitToast.error(e.message));
     void topics.load(channel).catch(() => undefined);
+    // 进行中的回合卡在插件后端时不在消息里 (#22166): 打开 (刷新) 时取一次, 之后跟长连接的临时帧
+    void liveTurns.load(channel);
   }, [channel]);
   const room = Boolean(meta?.members);
   useEffect(() => {
     if (room) faces.room(channel, meta?.updated);
   }, [channel, room, meta?.updated]);
 
-  // 新消息到达时, 只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶取更早的一页
-  const count = (thread?.items.length ?? 0) + pending.length;
+  // 进行中的回合卡 (#22166, 同一个 MessageItem 照常画, 切点 ui.message.card): 画在群流最后, 同 key 的消息到了就以消息为准
+  const liveList = useLiveTurns(channel);
+  const live = useMemo(() => liveShown(liveList, thread?.items ?? []) as Message[], [liveList, thread?.items]);
+  // 新消息到达时, 只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶取更早的一页 (临时卡出现也算)
+  const count = (thread?.items.length ?? 0) + pending.length + live.length;
   const { box, stick, onScroll, away, measure, toBottom } = useChatScroll(count, () => (thread?.more && thread.synced ? chats.loadThread(channel) : undefined));
   const myUid = me?.id;
   const seenItems = useMemo(() => (thread?.items ?? []).map((m) => seenOf(m, myUid)), [thread?.items, myUid]);
@@ -211,6 +218,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 议题 (#832): 群流排法 (切点 ui.chat.topic.stream), 开成议题 / 拉出议题的选择态 (起点与勾选取服务端 topic-anchor)
   const items = thread?.items;
   const rows = useMemo(() => topicStream(items ?? []), [items]);
+
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
   const pick = tray?.pick ?? null;
@@ -302,7 +310,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const mineOf = (m: Message) => Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
   const nameOf = (m: Message) => (m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m);
   // 一条消息照群流画 (桥接线程里的也是, #861): 选择态 (#832) 起点之前淡显, 起点及之后能收的带勾选框
-  const draw = (m: Message, head: boolean, folded?: readonly Message[]) => {
+  const draw = (m: Message, head: boolean, folded?: readonly Message[], acts: MessageActions = act) => {
     const inPick = pick && cands.includes(m.seq) && m.seq >= pick.anchor;
     return (
       <MessageItem
@@ -310,7 +318,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         mine={mineOf(m)}
         role={role}
         owner={owner}
-        act={act}
+        act={acts}
         selecting={pick ? Boolean(inPick) : selected !== null}
         selected={pick ? Boolean(inPick && !pick.off.has(m.seq)) : Boolean(selected?.has(m.seq))}
         head={head}
@@ -411,6 +419,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             </div>
             </MessageSlots>
           )}
+          {thread && live.map((m) => <Fragment key={m.id}>{draw(m, true, undefined, LIVE_ACT)}</Fragment>)}
           {pending.map((p) => (
             <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
           ))}

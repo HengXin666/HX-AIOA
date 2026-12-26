@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type EventData, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type EventData, type EventInput, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
@@ -19,6 +19,7 @@ import { ctxSource } from "./mention";
 import { CtxReader } from "./view";
 import { topicForSend } from "../topic/service";
 import { homeTopic, topicReach, topicReachStrict } from "./topic-scope";
+import { loadTurn, storeTurn, type TurnSlot, type TurnWrite } from "./turn-store";
 
 export const ROUTE_ROOM: RouteInfo = hintRoute("room", "外接回帖");
 export const ROUTE_SELF: RouteInfo = hintRoute("quiet", "外接回帖");
@@ -150,14 +151,12 @@ export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room
   return true;
 }
 
-export type TurnSlot = { key: string; ev: Envelope; card: MsgCard };
 type Slot = TurnSlot;
-export type TurnWrite = { key: string; card: MsgCard; prev?: Envelope };
 // durable (#1350): 进行中的卡这一步也落库, 只给加内容的一步 (append, insert, media), 动态与状态从不落
 export type TurnOpt = { durable?: boolean };
 const ADDS = new Set<TurnStep["op"]>(["append", "insert", "media"]);
 
-/** 一回合的卡: key, key#2 ... 里还在的那几张 (一张装不下才有下一张)。 */
+/** 一回合的卡在 ev 里: key, key#2 ... 里还在的那几张 (一张装不下才有下一张); 切点 agent.turn.load 的 core。 */
 export function turnSlots(core: CtxReq["core"], sid: string, key: string): Slot[] {
   const out: Slot[] = [];
   for (let i = 1; i <= TURN_CARDS_MAX; i++) {
@@ -179,7 +178,7 @@ export function turnSlots(core: CtxReq["core"], sid: string, key: string): Slot[
 export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, step: TurnStep, head: Omit<TurnHead, "at">, reply?: number, now = Date.now(), opt: TurnOpt = {}): Promise<boolean> {
   if (!new CtxReader(core, g).sees(room)) return false;
   const source = await ctxSource(core, g, room);
-  const slots = turnSlots(core, source.id, key);
+  const slots = await loadTurn(core, { grant: g, room, sid: source.id, key });
   const at = slots[0]?.card.face?.at ?? now;
   const h: TurnHead = { ...head, at };
   const writes: TurnWrite[] = [];
@@ -197,26 +196,35 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     }
   }
   if (!writes.length) return false;
-  await writeTurn(core, g, room, key, source, writes, reply === undefined ? null : core.store.bySeq(reply), !!opt.durable && ADDS.has(step.op), step.op === "settle");
+  await storeTurn(core, { grant: g, room, key, source, writes, ref: reply ?? null, durable: !!opt.durable && ADDS.has(step.op), settle: step.op === "settle" });
   return true;
 }
 
-/** 回合卡的几张按去重键写进群 (postTurn 与休眠后重建 #1350 共用): 议题与引用沿用上一版, 第一张引用 ref。 */
-/** settle (#1463): 落定这一步原地写, seq 不变 (见 EventStore.settleInPlace)。 */
+/** 一张回合卡写进群时的消息 (core 写 ev 与插件的进行中卡同一份): 议题与引用沿用上一版, 第一张引用 ref; 正文是卡里的正文, 还没有时一个省略号。 */
+export async function turnInput(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, w: TurnWrite, ref: Envelope | null): Promise<EventInput | null> {
+  const input = messageInput({ text: (turnText(w.card) || TURN_EMPTY).slice(0, CTX_TEXT_MAX) });
+  if (typeof input === "string" || input.kind !== "event") return null;
+  input.channel = room;
+  input.dedupeKey = w.key;
+  const kb = await kbRefsForSend(core, g, room, turnText(w.card));
+  input.data = { ...input.data, card: w.card, ...(kb ? { kb } : {}) };
+  const topic = (w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined) ?? homeTopic(topicReachStrict(core, g), g);
+  if (topic) input.topic = topic;
+  if (w.prev?.reply) input.reply = w.prev.reply;
+  else if (w.key === key && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
+  return input;
+}
+
+/** 回合卡写这一路的路由: 共享的群响 (只走长连接), 自己的群静音; 回执同。 */
+export const turnRoute = (core: CtxReq["core"], room: string): RouteInfo => (core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF);
+
+/** 切点 agent.turn.store 的 core: 回合卡的几张按去重键写进 ev (postTurn 与休眠后重建 #1350 共用)。settle (#1463): 落定这一步原地写, seq 不变 (见 EventStore.settleInPlace)。 */
 export async function writeTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, source: SourceRef, writes: TurnWrite[], ref: Envelope | null, durable = false, settle = false): Promise<void> {
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
   for (const w of writes) {
-    const input = messageInput({ text: (turnText(w.card) || TURN_EMPTY).slice(0, CTX_TEXT_MAX) });
-    if (typeof input === "string" || input.kind !== "event") continue;
-    input.channel = room;
-    input.dedupeKey = w.key;
-    const kb = await kbRefsForSend(core, g, room, turnText(w.card));
-    input.data = { ...input.data, card: w.card, ...(kb ? { kb } : {}) };
-    const topic = (w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined) ?? homeTopic(topicReachStrict(core, g), g);
-    if (topic) input.topic = topic;
-    if (w.prev?.reply) input.reply = w.prev.reply;
-    else if (w.key === key && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
-    await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF, { durable, settle });
+    const input = await turnInput(core, g, room, key, w, ref);
+    if (!input) continue;
+    await core.pipeline.fromInput(input, { source }, turnRoute(core, room), { durable, settle });
   }
   core.presence.sent(room, source.id);
 }

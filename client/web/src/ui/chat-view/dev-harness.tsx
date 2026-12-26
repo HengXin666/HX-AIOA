@@ -13,6 +13,7 @@ import { feed } from "../../core/feed";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
+import { liveTurns } from "../../core/live-turns";
 import { projects } from "../../core/projects";
 import { MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
@@ -43,7 +44,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 全局入口 (#1064): &global 左边侧栏左下角的 "N 个 Agent 工作中", 点开与输入框左上胶囊同一个弹层
 // 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行; &hxoa (#807) 没有卡, 只有 hxoa 心跳拼的此刻进度
 // 聚合卡片 (#685): &card 云 Agent 通知群里三张完成推送卡片 (正在回复, 回完, 分段的一段对话 #861), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
-// 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
+// 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json; &turn&live (#22166) 工作中那张不在消息里, 由 GET .../turns 补回 (插件后端的进行中卡, 刷新与休眠后应看到同一张)
 // 议题 (#832, 样图 docs/design/mockups/topic.html): &topic=1 群流里的议题卡 (收进的两条折在卡底) 与结论卡, &topic=2 加右栏 议题 页签,
 //   &flood=<页数> 再来几页大多发进议题的消息 (#16995 往上翻); &topic=3 议题内页 (钉着的议题卡, 改卡记录, 发到议题), &topic=4 输入框里 @小明的助手 且记住了开成议题 (起点线与勾选, 去掉一条闲聊); 假接口在 topic-mock.ts
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
@@ -158,6 +159,7 @@ if (Q.has("card")) {
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
 const TURN_STRETCH = 6;
+const LIVE: { key: string; ev: Record<string, unknown> }[] = [];
 const TURN_STAMPS = new Set(["at", "upd", "liveAt"]);
 const TURN_AGO: [string, number][] = [["done", 40], ["error", 20], ["going", 8.5]];
 if (Q.has("turn")) {
@@ -172,7 +174,9 @@ if (Q.has("turn")) {
     const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
     // &ins: 工作中那张卡在第一段回复后插一条主人的补充 (#805)
     if (name === "going" && Q.has("ins")) card.parts.splice(1, 0, { type: "note", tone: "info", text: "顺便把飞牛那张换成深色模式的截图", ins: 99, by: "HX", at: open + 2 * MIN });
-    MESSAGES.push(ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
+    const m = ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } });
+    if (name === "going" && Q.has("live")) LIVE.push({ key: `${hark.id}|bridge:${x.name}`, ev: { ...m, seq: 0, dedupeKey: `bridge:${x.name}` } });
+    else MESSAGES.push(m);
   }
 }
 // &turn 的执行记录 (#712): 网关里这个对话, 接入人私下说的在前 (抽屉只看这一回合, 它们不显示), 最后一条还在跑
@@ -388,6 +392,7 @@ function route(url: URL, init?: RequestInit): unknown {
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
   if (path.includes("/turns/")) return TURN_RECORD;
+  if (path.endsWith("/turns")) return { turns: LIVE };
   // &mention 同安卓 MentionShotTest: 在线的是我, 林, 小红; 小明 5 分钟前, 张宇 昨天
   if (path.endsWith("/presence")) return MENTION ? { online: ["u1", "u2", "u_xh"], seen: { u_xm: NOW - 5 * MIN, u_zy: NOW - 24 * 60 * MIN } } : { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
@@ -467,6 +472,7 @@ export default function ChatHarness() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const off = presence.attach();
+    const offLive = liveTurns.attach();
     const offFeed = feed.attach();
     const offFaces = faces.attach();
     let offChats = () => undefined as void;
@@ -495,6 +501,7 @@ export default function ChatHarness() {
       });
     return () => {
       off();
+      offLive();
       offFeed();
       offFaces();
       offChats();

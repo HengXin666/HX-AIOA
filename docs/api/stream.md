@@ -85,6 +85,13 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 { "t": "presence", "channel": "plugin-todo", "listening": [ { "id": "k_x1", "name": "点子整理" } ], "typing": [ { "id": "user:u_k3j9", "name": "HengXin", "until": 1763712006000 } ] }
 ```
 
+**turn** / **turn_gone** 进行中的回合卡 (#22166, 协议 `live-turn.ts`): 只在回合存储的插件实现 (云 Agent 插件存主人 VPS) 生效时发, 不落库, 没有 `seq`, 不按游标补拉; 纯 CF 部署不发 (进行中的卡就是 `ev`)。`turn` 带这些卡此刻的消息 (`ev.seq` 恒为 0), 同 `key` (`<来源 id>|<dedupeKey>`, 与 ev 去重列同形) 整张替换; `full` 为真时是这个群此刻进行中的全部卡 (连上时紧跟在线状态补, 客户端先清掉本群旧的临时卡, 收到 `welcome` 时全部清掉)。`turn_gone` 是这些卡不再进行中 (落定成消息或退回 ev, 那条的 `ev` 帧先到)。客户端画在群流 (或议题) 最后, 已加载的消息里有同 key 或同 id 的以消息为准; 刷新时 `GET /api/v1/chats/{channel}/turns` 取 `{ turns }`:
+
+```json
+{ "t": "turn", "channel": "1001", "turns": [ { "key": "ctx:g_hark|bridge:41", "ev": { "id": "e_9a1", "seq": 0, "ts": 1763712000000, "kind": "event", "source": { "id": "ctx:g_hark", "name": "Hark", "type": "ctx" }, "channel": "1001", "dedupeKey": "bridge:41", "data": { "title": "第一段", "severity": "normal", "card": { "state": "going", "parts": [] } } } } ] }
+{ "t": "turn_gone", "channel": "1001", "keys": ["ctx:g_hark|bridge:41"] }
+```
+
 **chat_sync / chat_read / agent_active** 群资料相关 (#129, 详见 [chat.md](chat.md)): `chat_sync` (topic `chats`) 带收帧人视图下的 `chat`, 只发给群成员与主人; `chat_read` 只发给本人的设备; `agent_active` 只发给主人, 都不落库也不要求重拉:
 
 ```json
