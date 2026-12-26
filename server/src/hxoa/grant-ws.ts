@@ -1,11 +1,12 @@
-import { AGENT_KIND_CAPS, HXOA_PLUGIN, PATH_HXOA_AGENT_WS, PATH_HXOA_GRANT_WS, parseHxoaAgentWsPut, type CtxGrant, type HxoaAgentWsItem, type HxoaAgentWsRead, type HxoaGrantWs, type WsBind } from "@hx-aioa/protocol";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PUT } from "../constants";
+import { AGENT_KIND_CAPS, HXOA_PLUGIN, PATH_HXOA_AGENT_WS, PATH_HXOA_GRANT_WS, parseHxoaAgentWsPut, type CtxGrant, type CtxWsGrantReq, type CtxWsGranted, type HxoaAgentWsItem, type HxoaAgentWsRead, type HxoaGrantWs, type WsBind } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PUT } from "../constants";
+import type { GrantAdvices } from "../ctx/grant-points";
 import { type Core, type Handler, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { stable } from "../schema-ver";
 import { personOf } from "../plugins/who";
 import { say } from "../prompts/book";
-import { logicalOf, mappedKeys, reclaim } from "./logical";
+import { listFor, logicalOf, mappedKeys, reclaim } from "./logical";
 import type { HxoaHub } from "./plugin";
 import { adoptLegacy, HT } from "./tables";
 
@@ -147,3 +148,60 @@ async function save(c: ReqCtx, uid: string, grants: CtxGrant[]): Promise<Respons
 }
 
 export const GRANT_WS_ROUTES: Route[] = [route(GET, PATH_HXOA_AGENT_WS, ROOM, mine(show)), route(PUT, PATH_HXOA_AGENT_WS, ROOM, mine(save)), route(GET, PATH_HXOA_GRANT_WS, ROOM, one(show)), route(PUT, PATH_HXOA_GRANT_WS, ROOM, one(save))];
+
+const ERR_TO_NONE = (to: string) => `没有叫 ${to} 的已接入令牌 (要同一颁发人颁发, 没过期, 能接工作区, 不是你自己)`;
+const ERR_TO_MANY = (to: string) => `叫 ${to} 的令牌不止一把, 改用令牌 id`;
+const ERR_NOT_MINE = (w: string) => `你自己的清单里没有 ${w}; 只能转授你能用的工作区`;
+const ERR_NOT_OWNER = (w: string) => `${w} 不在颁发人自己的机器上, 转授不了 (只有那台的主人能授)`;
+const lower = (s: string) => s.toLowerCase();
+
+/** 转授的目标: 同颁发人, 没过期, 种类能接工作区, 不是调度方自己; 按 id 或名字, 名字要唯一。 */
+function targetOf(core: Core, caller: CtxGrant, to: string): CtxGrant {
+  const now = Date.now();
+  const live = core.ctx.store.grants(caller.uid).filter((g) => g.id !== caller.id && g.expires > now && AGENT_KIND_CAPS[g.kind].workspace);
+  const byId = live.find((g) => g.id === to);
+  if (byId) return byId;
+  const named = live.filter((g) => lower(g.name) === lower(to));
+  if (named.length > 1) throw new ApiFail(409, CODE_CONFLICT, ERR_TO_MANY(to));
+  if (!named[0]) throw new ApiFail(404, CODE_NOT_FOUND, ERR_TO_NONE(to));
+  return named[0];
+}
+
+/**
+ * 调度方转授 (#1726): 读调度方自己的清单, add 的每项必须在里面 (不扩权), 还要在颁发人自己的机器上 (别人的机器只有主人能授);
+ * 和那把令牌已有的直授取并集减去 drop, 写回直授表, 开它的工作区标记, 当场收回 drop 掉的连接令牌。重跑幂等。
+ */
+async function grantOn(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; req: CtxWsGrantReq }): Promise<CtxWsGranted> {
+  const { grant: caller, req } = x;
+  const target = targetOf(core, caller, req.to);
+  const uid = caller.uid;
+  const mine = await listFor(core, hub, { grant: caller, token: x.token });
+  const { items: owned } = await logicalOf(hub, uid);
+  const old = hub.grantWs.rows(target.id);
+  const hit = (s: string) => mine.workspaces.find((w) => w.key === s || w.profile === s || lower(w.name) === lower(s));
+  const addKeys = req.add.map((s) => {
+    const w = hit(s);
+    if (!w) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_NOT_MINE(s));
+    if (!owned.some((o) => o.key === w.key) && !old.some((r) => r.key === w.key)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_NOT_OWNER(s));
+    return w.key;
+  });
+  const dropKeys = req.drop.flatMap((s) => old.filter((r) => r.key === s || lower(r.name) === lower(s) || hit(s)?.key === r.key).map((r) => r.key));
+  const keys = [...new Set([...old.map((r) => r.key).filter((k) => !dropKeys.includes(k)), ...addKeys])];
+  const items = await snapshot(hub, uid, [target], keys);
+  hub.grantWs.set(target.id, uid, items);
+  const on = target.workspace || items.length > 0;
+  if (on && !target.workspace) core.ctx.store.update({ ...target, workspace: true });
+  await reclaim(core, hub, { ...target, workspace: on });
+  const was = new Set(old.map((r) => r.key));
+  return {
+    to: { id: target.id, name: target.name },
+    added: addKeys.filter((k) => !was.has(k)),
+    dropped: [...new Set(dropKeys)],
+    workspaces: items.map((w) => ({ key: w.key, name: w.name })),
+  };
+}
+
+export const WS_GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
+  // core 是 409 (没启用 hxoa), hxoa 接住就不往下走
+  "agent.workspace.grant": async (hub, jp, _next, ctx) => grantOn(ctx.core(), hub, jp.input),
+};

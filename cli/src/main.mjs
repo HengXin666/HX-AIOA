@@ -69,6 +69,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]
                                    令牌有 provision 权限时开通工作区: 建在 near 旁边, 直授给自己, 并进项目映射, 放行 GitHub 仓库, 逐项打印核验
   hxaioa workspaces check <名字> [--repo ...] [--project ...]   只核验开通的各项配好没有, 不改任何东西
+  hxaioa workspaces grant|ungrant <令牌 id 或名字> <工作区...>   要 provision: 把自己能用的工作区转授给同一颁发人的另一把令牌 / 收回, 它再查清单当场带登录
   hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]   派活后挂起等回复, 有人回立即打印退出 (0 有回复, 2 超时, 1 令牌失效)
   hxaioa ctx sub <Agent 名|令牌 id|all> [--seq n] [--follow] [--exec 命令] [--timeout 秒]   订阅 Agent 的执行 (#1117): 跑完立刻唤醒并打印结果 (0 跑完, 3 失败, 2 超时), --follow 每回合都唤醒

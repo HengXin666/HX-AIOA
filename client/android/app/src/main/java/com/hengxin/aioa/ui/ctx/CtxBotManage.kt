@@ -39,6 +39,9 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
     var ask by remember { mutableStateOf<CtxGrantTarget?>(null) }
     var asking by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
+    // 补授工作区 (#1692 #1726): 颁发人, 种类能接工作区 (同协议 AGENT_KIND_CAPS.workspace, 现在只有用户触发的云 Agent, 即 bridged), 有在线的 hxoa 接入时才出
+    var wsOpen by remember { mutableStateOf(false) }
+    val hxoaOn = com.hengxin.aioa.ui.cloudagent.rememberHxoaConns().isNotEmpty()
     val id = bot.id.removePrefix(Ctx.MENTION_PREFIX)
     // 权限 (#882): 群里的 bot 不带 perms, 打开时从自己颁发的令牌里找; 找不到 (不是颁发人) 不出这一段
     var grant by remember(id) { mutableStateOf<CtxGrant?>(null) }
@@ -142,6 +145,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
         perms = perms,
         onPermToggle = { p -> grant?.let { picked = CtxPermsEdit.toggle(picked, p, CtxPermsEdit.allowed(it.kind ?: bot.kind, it.perms.map { x -> x.wire })) } },
         onPermSave = { savePerms() },
+        onWorkspaces = if (g != null && hxoaOn && bot.kind?.bridged == true) { { wsOpen = true } } else null,
         // #711: 接入人换头像, 先上传拿 id 再改令牌; 全群 @ 候选, 消息, 成员栏同一张
         face = com.hengxin.aioa.ui.chat.rememberAgentFace(bot.face),
         onAvatar = { img ->
@@ -160,6 +164,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             }
         },
     )
+    if (wsOpen) com.hengxin.aioa.ui.cloudagent.HxoaGrantSheet(id, bot.name) { wsOpen = false }
     // 桥接 Agent 重置 (#811): 确认后转圈等服务端新开对话发接入语, 失败原因留在框里可重试
     KitConfirm(
         resetting,

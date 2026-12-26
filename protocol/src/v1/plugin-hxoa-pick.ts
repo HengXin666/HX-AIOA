@@ -53,6 +53,32 @@ const PROVISION_ARG_MAX = 128;
 export const ERR_PROVISION_NAME = "name 只许字母数字与 . _ -, 字母或数字开头, 最多 64 字";
 export const ERR_PROVISION_REPO = "repo 写 GitHub 的 owner/name";
 
+// 转授工作区 (#1726, POST /ctx/workspaces/grant, 要 provision 权限): 调度方把自己清单里能用的工作区直授给同一颁发人颁发的另一把已接入令牌, 不等任何人点浮窗;
+// to 是那把令牌的 id 或名字 (同颁发人里唯一), add 授, drop 收 (工作区名, HXOA_PROFILE 或逻辑键); 只能授调度方自己清单里有的, 只用颁发人自己的机器, 不能授给自己
+export const PATH_CTX_WORKSPACES_GRANT = `${PATH_CTX_WORKSPACES}/grant`;
+export type CtxWsGrantReq = { to: string; add: string[]; drop: string[] };
+// workspaces: 那把令牌现在直授的全部; 它下一次 hxaioa workspaces 就带这些的登录
+export type CtxWsGranted = { to: { id: string; name: string }; added: string[]; dropped: string[]; workspaces: { key: string; name: string }[] };
+const WS_GRANT_MAX = 32;
+
+/** 解析转授请求 (边界校验; 服务端与命令行共用)。 */
+export function parseCtxWsGrant(raw: unknown): CtxWsGrantReq | string {
+  if (!isObj(raw)) return "需要 { to, add?, drop? }";
+  const to = typeof raw.to === "string" ? raw.to.trim() : "";
+  if (!to || to.length > PROVISION_ARG_MAX) return `to 是令牌 id 或名字, 最多 ${PROVISION_ARG_MAX} 字`;
+  const names = (k: "add" | "drop"): string[] | string => {
+    const v = raw[k];
+    if (v === undefined) return [];
+    if (!Array.isArray(v) || v.length > WS_GRANT_MAX || !v.every((x) => typeof x === "string" && x.trim().length > 0 && x.length <= 300)) return `${k} 是工作区名列表, 最多 ${WS_GRANT_MAX} 个`;
+    return [...new Set((v as string[]).map((x) => x.trim()))];
+  };
+  const got = { add: names("add"), drop: names("drop") };
+  if (typeof got.add === "string") return got.add;
+  if (typeof got.drop === "string") return got.drop;
+  if (!got.add.length && !got.drop.length) return "add 与 drop 至少给一个";
+  return { to, add: got.add, drop: got.drop };
+}
+
 /** 解析开通请求 (边界校验; 服务端与命令行共用)。 */
 export function parseCtxProvision(raw: unknown): CtxProvisionReq | string {
   if (!isObj(raw)) return "需要 { name, near?, repo?, project?, check?, drop? }";

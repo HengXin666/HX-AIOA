@@ -1,10 +1,11 @@
-import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
+import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, parseCtxWsGrant, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
 import { bearerOf } from "../auth";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
-import { ERR_PROVISION_PERM, errCtxPermMissing } from "./constants";
+import { ERR_PROVISION_PERM, ERR_WS_GRANT_NO_HXOA, errCtxPermMissing } from "./constants";
 import { gwCallAll, gwFetchAll, parseGwCalls, parseGwDone, parseGwHits, withGwHits, type GwCall, type GwFetch } from "../cloud-agent/gw-prefetch";
-import { agentWorkspaces, agentWorkspacesPrefetch, provisionWorkspace } from "./grant-points";
+import { agentWorkspaces, agentWorkspacesPrefetch, type GrantPoints } from "./grant-points";
+import { aop } from "../aop/run";
 import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from "./agents-route";
 import { HEADER_UPGRADE } from "./constants";
 import type { CtxReq } from "./route";
@@ -100,6 +101,17 @@ export function provisionSteps(out: CtxProvisioned, need: { repo: boolean; proje
   });
 }
 
+type PointIn<P extends keyof GrantPoints> = GrantPoints[P]["in"];
+
+/** 切点 agent.workspace.provision (#1212): core 不开通任何东西, 只回请求的名字; 缺的项由调用方补成未配。 */
+export const provisionWorkspace = (core: CtxReq["core"], x: PointIn<"agent.workspace.provision">) => aop.run(core, "agent.workspace.provision", x, async (y) => ({ name: y.req.name, steps: [] }));
+
+/** 切点 agent.workspace.grant (#1726): core 不认识工作区, 409; hxoa 切面按直授表转授。 */
+export const grantWorkspace = (core: CtxReq["core"], x: PointIn<"agent.workspace.grant">) =>
+  aop.run(core, "agent.workspace.grant", x, async () => {
+    throw new ApiFail(409, CODE_CONFLICT, ERR_WS_GRANT_NO_HXOA);
+  });
+
 /** POST /ctx/workspaces (#1212): 要 provision; 开通与核验都在切点 agent.workspace.provision, 这里只校验入参与补齐结果。 */
 export async function provision(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("provision")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_PROVISION_PERM);
@@ -107,4 +119,12 @@ export async function provision(c: CtxReq): Promise<Response> {
   if (typeof req === "string") throw new ApiFail(400, CODE_BAD_REQUEST, req);
   const out = await provisionWorkspace(c.core, { grant: c.grant, token: bearerOf(c.req), req, base: c.url.origin });
   return json({ ...out, steps: provisionSteps(out, { repo: !!req.repo, project: !!req.project, ...(req.drop ? { drop: true } : {}) }) } satisfies CtxProvisioned);
+}
+
+/** POST /ctx/workspaces/grant (#1726): 要 provision (同开通, 接入人亲手给的调度权限); 转授在切点 agent.workspace.grant, 这里只校验入参。 */
+export async function grantWs(c: CtxReq): Promise<Response> {
+  if (!c.grant.perms.includes("provision")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_PROVISION_PERM);
+  const req = parseCtxWsGrant(await readJson(c.req));
+  if (typeof req === "string") throw new ApiFail(400, CODE_BAD_REQUEST, req);
+  return json(await grantWorkspace(c.core, { grant: c.grant, token: bearerOf(c.req), req }));
 }

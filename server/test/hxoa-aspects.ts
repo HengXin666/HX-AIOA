@@ -2,6 +2,7 @@ import { HXOA_PLUGIN } from "@hx-aioa/protocol";
 import type { Core } from "../src/core";
 import type { GrantAdvices, GrantPoint } from "../src/ctx/grant-points";
 import { GRANT_ASPECTS } from "../src/hxoa/grant-link";
+import { WS_GRANT_ASPECTS } from "../src/hxoa/grant-ws";
 import { KB_ASPECTS } from "../src/hxoa/kb";
 import { LOGICAL_ASPECTS } from "../src/hxoa/logical";
 import type { HxoaHub } from "../src/hxoa/plugin";
@@ -27,7 +28,7 @@ export function aspectHost(core: () => Core, plugs: Plug[], on = () => true) {
   };
 }
 
-export const HXOA_ASPECTS: GrantAdvices<HxoaHub> = { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...REPO_ASPECTS, ...KB_ASPECTS, ...PROVISION_ASPECTS };
+export const HXOA_ASPECTS: GrantAdvices<HxoaHub> = { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...REPO_ASPECTS, ...KB_ASPECTS, ...PROVISION_ASPECTS, ...WS_GRANT_ASPECTS };
 
 /** 只挂 hxoa 一个插件。 */
 export const hxoaHost = (hub: HxoaHub, core: () => Core, on = () => true) => aspectHost(core, [{ id: HXOA_PLUGIN, svc: hub, aspects: HXOA_ASPECTS }], on);
