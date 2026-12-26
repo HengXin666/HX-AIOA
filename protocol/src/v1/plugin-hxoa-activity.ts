@@ -60,7 +60,8 @@ export type HxoaAgentActivity = {
   // 老 hxoad 不给时为空
   steps?: HxoaStep[];
 };
-export type HxoaActivity = { now: string; agents: HxoaAgentActivity[] };
+// skipped: 不合契约被丢掉的 Agent, 每个一句指明字段的原因 (#1739); 一个 Agent 坏了不让整份活动作废
+export type HxoaActivity = { now: string; agents: HxoaAgentActivity[]; skipped?: string[] };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -69,6 +70,8 @@ const isText = (v: unknown): v is string => typeof v === "string" && v.length <=
 const isTime = (v: unknown): v is string => isText(v) && v.length > 0 && Number.isFinite(Date.parse(v));
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 const isTexts = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText);
+// hxoad 是 Go 写的: nil 切片序列化成 null (如计划项全删后的 plan.steps), 读成空数组 (#1739)
+const arr = (v: unknown): unknown => (v === null ? [] : v);
 
 const OBJ = "要是对象";
 class Bad extends Error {}
@@ -87,8 +90,9 @@ function run(v: unknown, at: string): HxoaRun {
 function plan(v: unknown, at: string): HxoaPlan {
   need(isObj(v), at, OBJ);
   const o = v as Obj;
-  need(isTexts(o.steps) && isCount(o.done) && isTime(o.at), at, "要有 steps (字符串数组), done (非负整数) 与 at");
-  const steps = (o.steps as string[]).slice(0, HXOA_STEPS_MAX);
+  const raw = arr(o.steps);
+  need(isTexts(raw) && isCount(o.done) && isTime(o.at), at, "要有 steps (字符串数组), done (非负整数) 与 at");
+  const steps = (raw as string[]).slice(0, HXOA_STEPS_MAX);
   return { steps, done: Math.min(o.done as number, steps.length), at: o.at as string };
 }
 
@@ -142,7 +146,8 @@ const count = (o: Obj, k: string, at: string): number => {
 
 function agent(v: unknown, at: string): HxoaAgentActivity {
   need(isObj(v), at, OBJ);
-  const o = v as Obj;
+  const o: Obj = { ...(v as Obj) };
+  for (const k of ["files", "repos", "recent", "spark", "attention", "steps"]) o[k] = arr(o[k]);
   for (const k of ["id", "ws", "tok", "label", "agent"]) need(isText(o[k]), `${at}.${k}`, "要是字符串");
   need(Boolean(o.id), `${at}.id`, "不能为空");
   need(typeof o.home === "boolean", `${at}.home`, "要是布尔");
@@ -182,14 +187,24 @@ function agent(v: unknown, at: string): HxoaAgentActivity {
   };
 }
 
-/** 校验 hxoa 给的活动; 不合契约时返回指明字段的错误文字。列表按契约上限截断, 免得一台 hxoa 撑爆界面。 */
+/** 校验 hxoa 给的活动; 整份不合契约 (now, agents) 时返回指明字段的错误文字, 单个 Agent 不合契约只丢它并记进 skipped。列表按契约上限截断, 免得一台 hxoa 撑爆界面。 */
 export function parseHxoaActivity(raw: unknown): HxoaActivity | string {
   try {
     need(isObj(raw), "activity", OBJ);
     const o = raw as Obj;
     need(isTime(o.now), "now", "要是 RFC3339 时间");
     need(Array.isArray(o.agents), "agents", "要是数组");
-    return { now: o.now as string, agents: (o.agents as unknown[]).map((a, i) => agent(a, `agents[${i}]`)) };
+    const agents: HxoaAgentActivity[] = [];
+    const skipped: string[] = [];
+    (o.agents as unknown[]).forEach((a, i) => {
+      try {
+        agents.push(agent(a, `agents[${i}]`));
+      } catch (e) {
+        if (!(e instanceof Bad)) throw e;
+        skipped.push(e.message);
+      }
+    });
+    return { now: o.now as string, agents, ...(skipped.length ? { skipped } : {}) };
   } catch (e) {
     if (e instanceof Bad) return e.message;
     throw e;

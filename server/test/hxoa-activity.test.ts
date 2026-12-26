@@ -61,10 +61,12 @@ test("活动校验: 合契约的原样通过, 列表按上限截断, 缺字段�
   assert.equal(hxoaAgentName({ label: "hark", agent: "" }), "hark");
   assert.equal(parsed(activity([agent({ current: undefined, plan: undefined, ckpt: undefined })])).agents[0]!.current, undefined);
   assert.match(parseHxoaActivity({ agents: [] }) as string, /^now/);
-  assert.match(parseHxoaActivity(activity([agent({ state: "busy" })])) as string, /agents\[0\]\.state/);
-  assert.match(parseHxoaActivity(activity([agent({ current: { op: "exec", target: "x" } })])) as string, /agents\[0\]\.current/);
-  assert.match(parseHxoaActivity(activity([agent({ recent: [{ at: "昨天", op: "x", target: "y" }] })])) as string, /recent\[0\]/);
-  assert.match(parseHxoaActivity(activity([agent({ files: [1] })])) as string, /files/);
+  const skip = (over: Record<string, unknown>) => parsed(activity([agent(), agent(over)])).skipped?.[0] ?? "";
+  assert.match(skip({ state: "busy" }), /agents\[1\]\.state/);
+  assert.match(skip({ current: { op: "exec", target: "x" } }), /agents\[1\]\.current/);
+  assert.match(skip({ recent: [{ at: "昨天", op: "x", target: "y" }] }), /recent\[0\]/);
+  assert.match(skip({ files: [1] }), /files/);
+  assert.equal(parsed(activity([agent(), agent({ files: [1] })])).agents.length, 1, "坏的那个丢掉, 好的照常");
 });
 
 test("活动校验 (hxoad 2.14.5): 留下 ckpts, fails, attention, last_err 与 recent.id; 老 hxoad 不给也能解析", () => {
@@ -89,12 +91,12 @@ test("活动校验 (hxoad 2.14.5): 留下 ckpts, fails, attention, last_err 与 
   assert.deepEqual([old.ckpts, old.fails, old.attention, old.last_err, old.recent[0]!.id], [0, 0, [], undefined, undefined]);
   assert.deepEqual(parsed(activity([agent({ attention: null, last_err: { kind: "future_kind", at: iso(T0), text: "x" } })])).agents[0]!.attention, []);
   assert.equal(parsed(activity([agent({ last_err: { kind: "future_kind", at: iso(T0), text: "x" } })])).agents[0]!.last_err, undefined);
-  assert.match(parseHxoaActivity(activity([agent({ ckpts: -1 })])) as string, /agents\[0\]\.ckpts/);
-  assert.match(parseHxoaActivity(activity([agent({ fails: "2" })])) as string, /agents\[0\]\.fails/);
-  assert.match(parseHxoaActivity(activity([agent({ attention: "x" })])) as string, /agents\[0\]\.attention/);
-  assert.match(parseHxoaActivity(activity([agent({ attention: [{ kind: "denied", at: "昨天", text: "a.go" }] })])) as string, /attention\[0\]/);
-  assert.match(parseHxoaActivity(activity([agent({ last_err: { kind: "denied", text: "a.go" } })])) as string, /last_err/);
-  assert.match(parseHxoaActivity(activity([agent({ recent: [{ id: "a", at: iso(T0), op: "read", target: "x" }] })])) as string, /recent\[0\]/);
+  assert.match(parsed(activity([agent({ ckpts: -1 })])).skipped?.[0] ?? "", /agents\[0\]\.ckpts/);
+  assert.match(parsed(activity([agent({ fails: "2" })])).skipped?.[0] ?? "", /agents\[0\]\.fails/);
+  assert.match(parsed(activity([agent({ attention: "x" })])).skipped?.[0] ?? "", /agents\[0\]\.attention/);
+  assert.match(parsed(activity([agent({ attention: [{ kind: "denied", at: "昨天", text: "a.go" }] })])).skipped?.[0] ?? "", /attention\[0\]/);
+  assert.match(parsed(activity([agent({ last_err: { kind: "denied", text: "a.go" } })])).skipped?.[0] ?? "", /last_err/);
+  assert.match(parsed(activity([agent({ recent: [{ id: "a", at: iso(T0), op: "read", target: "x" }] })])).skipped?.[0] ?? "", /recent\[0\]/);
 });
 
 test("触发规则: 新计划, 验证与交付检查点, 命令跨过 10 分钟; 窗口外与其他阶段不提醒", () => {
@@ -403,4 +405,31 @@ test("老 hxoad (没有 ckpts / attention / last_err / recent.id) 也能画; 多
   const two = await renderActivity(s, T0);
   expectView(two, { slot: "app.page" });
   assert.deepEqual(find(two, "section").map((x) => x.title), ["家里", "公司"]);
+});
+
+test("活动校验 (#1739): hxoad 计划项全删后 plan.steps 是 null, 照常解析成 0 步, 不报 agents[i].plan", () => {
+  // hxoad activity_view.go 复制计划时 append([]string(nil), ...) 把 0 步的计划序列化成 "steps": null
+  const a = parsed(activity([agent(), agent({ id: "c3d4:w2", plan: { steps: null, done: 0, at: iso(T0) } })]));
+  assert.deepEqual(a.agents[1]!.plan, { steps: [], done: 0, at: iso(T0) });
+  assert.equal(cardState(a.agents[1]!), "doing");
+  const go = parsed(activity([agent({ files: null, repos: null, recent: null, spark: null, attention: null, steps: null })])).agents[0]!;
+  assert.deepEqual([go.files, go.repos, go.recent, go.spark, go.attention], [[], [], [], [], []], "Go 的 nil 切片都当空数组");
+});
+
+test("活动页 (#1739): 个别 Agent 格式不对只丢它并写明, 其余卡片照常; 全坏也不报整页错", async () => {
+  const sql = memSql();
+  const bad = agent({ id: "c3d4:x", state: "busy" });
+  const src: Src = { agents: [agent(), bad] };
+  const s = new HxoaHub(env, sql, OWNER, fake({ v: "ok" }, src) as typeof fetch).of(OWNER);
+  await s.add({ name: "家里", base: "https://h.example", token: TOKEN });
+  const v = await renderActivity(s);
+  expectView(v, { slot: "app.page" });
+  const json = JSON.stringify(v);
+  assert.match(json, /1 个 Agent 的数据格式不对/);
+  assert.match(json, /agents\[1\]\.state/);
+  assert.ok(json.includes("npm test"), "好的 Agent 卡片还在");
+  src.agents = [bad];
+  const all = JSON.stringify(await renderActivity(s));
+  assert.match(all, /1 个 Agent 的数据格式不对/);
+  assert.ok(!all.includes("活动格式不对"), "不再整页报 502");
 });
