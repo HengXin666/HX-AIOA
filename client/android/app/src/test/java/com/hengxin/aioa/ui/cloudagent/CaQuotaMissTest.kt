@@ -23,7 +23,7 @@ class CaQuotaMissTest {
         }, now = { clock }, initial = initial)
 
     @Test
-    fun 部署窗口一次失败不扫完整批_也不按账号缓存() = runBlocking {
+    fun 部署窗口一次失败不扫完整批_也不按账号缓存() = runBlocking<Unit> {
         val gw = "gw-deploy"
         down = true
         val q = queue(CaQuotaQueue.restore(gw))
@@ -47,7 +47,7 @@ class CaQuotaMissTest {
     }
 
     @Test
-    fun 有上次读数时单个失败沿用读数_时刻不变() = runBlocking {
+    fun 有上次读数时单个失败沿用读数_时刻不变() = runBlocking<Unit> {
         val before = CaQuotaEntry(clock, quota("a"))
         val q = queue(mapOf("a" to before))
         clock += 60_000
@@ -57,7 +57,7 @@ class CaQuotaMissTest {
     }
 
     @Test
-    fun 网关回账号自己的错照旧按账号缓存() = runBlocking {
+    fun 网关回账号自己的错照旧按账号缓存() = runBlocking<Unit> {
         val q = queue { id -> if (id == "x") CloudAgentApi.CaError("云端接口返回 403", 403) else null }
         q.sweep(listOf("x", "y"))
         assertNull(q.entries["x"]!!.q)
