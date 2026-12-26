@@ -412,6 +412,7 @@
     "protocol/src/v1/plugin-hxoa-pick.ts": "agent.workspaces",
     "server/src/hxoa/order.ts": "agent.workspaces",
     "server/src/hxoa/logical.ts": "agent.workspaces",
+    "server/src/hxoa/label.ts": "agent.workspaces",
     "server/src/ctx/workspaces.ts": "agent.workspaces",
     "cli/src/workspaces.mjs": "agent.workspaces",
     "server/src/hxoa/grant-ws.ts": "agent.workspaces",
