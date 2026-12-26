@@ -11,6 +11,7 @@ import { ApiFail } from "../src/http";
 import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
 import { MappingStore } from "../src/hxoa/mapping";
 import { HxoaHub } from "../src/hxoa/plugin";
+import { listFor } from "../src/hxoa/logical";
 import { BASE as HUB, OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 import { hxoaHost } from "./hxoa-aspects";
 
@@ -216,12 +217,12 @@ test("接入时签发连不上 (#23186): 保留标记与直授, 查清单补签�
   assert.equal(b.workspace, undefined);
   assert.match(b.workspaceReport?.[0]?.reason ?? "", /暂时连不上 hxoad.*自动补签/);
   assert.ok(t.ctx.store.grants("u_pa").find((g) => g.id === b.grant.id)?.workspace, "标记留着");
-  const miss = await workspacesToAgent(t.core, { grant: b.grant, channel: G1 });
-  assert.match(miss, /签发登录时连不上 hxoad/, "在线没登录说清原因, 不静默");
-  assert.equal(miss.includes("--login"), false);
+  const miss = await listFor(t.core, t.hub, { grant: b.grant, token: b.token });
+  assert.match(miss.workspaces[0]?.note ?? "", /签发登录时连不上 hxoad/, "在线没登录说清原因, 不静默");
+  assert.equal(miss.workspaces[0]?.login, undefined);
   t.f.tokDown = false;
-  const got = await workspacesToAgent(t.core, { grant: b.grant, channel: G1 });
-  assert.match(got, /--login hx_conn_/, "下次查清单补签拿到登录");
+  const got = await listFor(t.core, t.hub, { grant: b.grant, token: b.token });
+  assert.match(got.workspaces[0]?.login ?? "", /--login hx_conn_/, "下次查清单补签拿到登录");
   assert.equal(t.hub.mappings.linksByGrant(b.grant.id).length, 1);
   // 明确被拒: 去掉标记, 原因带原话
   const t2 = await setup();
