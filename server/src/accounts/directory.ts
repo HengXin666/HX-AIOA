@@ -24,6 +24,8 @@ export class Directory {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS acct_session (id TEXT PRIMARY KEY, user TEXT NOT NULL, refresh TEXT NOT NULL UNIQUE, name TEXT NOT NULL, platform TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL, expires INTEGER NOT NULL)",
     );
+    // #1886: 最近在线 (lastSeen) 每次 presence / 流都问 MAX(seen), 原来读这个账号全部会话 (线上每次约 27 行); 按 (user, seen) 取最大只读 1 行, 每次刷新令牌多写 1 行索引
+    sql.exec("CREATE INDEX IF NOT EXISTS acct_session_seen ON acct_session (user, seen)");
     sql.exec("CREATE TABLE IF NOT EXISTS acct_invite (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS acct_group (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, body TEXT NOT NULL)");
     sql.exec(

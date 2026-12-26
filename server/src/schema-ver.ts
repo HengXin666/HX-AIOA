@@ -26,6 +26,9 @@ const single = (q: string) => !q.trim().replace(/;\s*$/, "").includes(";");
 const READ_ONLY = /^\s*(?:SELECT|PRAGMA|EXPLAIN)\b/i;
 const RETURNING = /\bRETURNING\b/i;
 const STABLE = Symbol("stable");
+const UNSTABLE = Symbol("unstable");
+// 按键的稳定结果 (#1886): 记在 "表\u0002键" 名下, 表的增删改不连带作废, 由唯一写它的 Store 写完按键作废; 建删改表照样整表作废
+const KEY_SEP = "\u0002";
 const SETTLE = Symbol("settle");
 const LATE = Symbol("late");
 // init 之后真进库的结构变更 (#1751): 建删改表, 索引, 触发器都算; 读 pragma 与记过的跳过不算
@@ -154,12 +157,29 @@ export class SchemaVer {
     const snap = this.load();
     let hit = false;
     for (const [q, h] of Object.entries(snap)) {
-      if (h.t.toLowerCase() === t.toLowerCase() && (!dataOnly || h.d) && !(keepExist && h.x)) {
+      const ht = h.t.toLowerCase();
+      const tt = t.toLowerCase();
+      if ((ht === tt || (!dataOnly && ht.startsWith(tt + KEY_SEP))) && (!dataOnly || h.d) && !(keepExist && h.x)) {
         delete snap[q];
         hit ||= this.stored.has(q);
       }
     }
     if (hit) later ? this.fill() : this.save();
+  }
+
+  /** 按键的稳定结果作废 (#1886): 给了键只作废这一个, 没给作废这张表的全部按键结果; 与同一轮重查补回的合成一次写。 */
+  unstable(t: string, key?: string): void {
+    const snap = this.load();
+    const one = (t + KEY_SEP + (key ?? "")).toLowerCase();
+    let hit = false;
+    for (const [q, h] of Object.entries(snap)) {
+      const ht = h.t.toLowerCase();
+      if (h.d && (key === undefined ? ht.startsWith((t + KEY_SEP).toLowerCase()) : ht === one)) {
+        delete snap[q];
+        hit ||= this.stored.has(q);
+      }
+    }
+    if (hit) this.fill();
   }
 
   /** 表 t 记着 "不在" (判列 0 行) 的结果作废。 */
@@ -312,6 +332,7 @@ export function schemaVer(storage: DurableObjectStorage, epoch = "", hold = fals
   const sql = new Proxy(raw, {
     get(t, p) {
       if (p === STABLE) return (table: string, query: string, binds: unknown[]) => ver.stable(t.exec, table, query, binds);
+      if (p === UNSTABLE) return (table: string, key?: string) => ver.unstable(table, key);
       if (p === SETTLE) return () => ver.settle();
       if (p === LATE) return ver.late;
       const v = Reflect.get(t, p, t) as unknown;
@@ -349,6 +370,18 @@ type Stable = (table: string, query: string, binds: unknown[]) => Record<string,
 export function stable<T = Record<string, SqlStorageValue>>(sql: SqlStorage, table: string, query: string, ...binds: SqlStorageValue[]): T[] {
   const fn = (sql as unknown as Record<symbol, Stable | undefined>)[STABLE];
   return (fn ? fn(table, query, binds) : sql.exec(query, ...binds).toArray()) as T[];
+}
+
+/**
+ * 按键的稳定结果 (#1886): 同 stable, 但只在 unstableBy(表, 这个键) 时作废, 表上别的键的写不连带重查。
+ * 只给唯一写这张表的 Store 用: 它每次写完都要对写到的键调 unstableBy (不知道写了哪些键时不带键, 整表的按键结果作废)。
+ */
+export function stableBy<T = Record<string, SqlStorageValue>>(sql: SqlStorage, table: string, key: string, query: string, ...binds: SqlStorageValue[]): T[] {
+  return stable<T>(sql, table + KEY_SEP + key, query, ...binds);
+}
+
+export function unstableBy(sql: SqlStorage, table: string, key?: string): void {
+  (sql as unknown as Record<symbol, ((t: string, k?: string) => void) | undefined>)[UNSTABLE]?.(table, key);
 }
 
 const call = (storage: DurableObjectStorage, k: symbol) => (storage.sql as unknown as Record<symbol, (() => void) | undefined>)[k]?.();
