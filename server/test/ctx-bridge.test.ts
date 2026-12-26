@@ -274,7 +274,7 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   assert.equal(again.list().length, 0, "停了");
   assert.equal(k.alarms[TIMER_BRIDGE], undefined, "没有在盯的就清掉闹钟");
   assert.deepEqual(cold.workEntries(G1), [], "停了状态行不再有它");
-  assert.deepEqual(all().filter(isReceipt).map((e) => [e.reply?.seq, eventText(e).split("\n")[0]]), [[seq, "@u_two Hark 已完成 · 用时 1 分"]], "停了即落定, 回执 (#1209) 引用原 @ 回给发起人一次");
+  assert.deepEqual(all().filter(isReceipt), [], "停了即落定; 人起的回合不回执 (#1784)");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"]);
 });
 
@@ -330,7 +330,7 @@ test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束�
   const own = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
   const mine = own.filter((e) => !isReceipt(e)).map(eventText);
   assert.deepEqual(mine, ["一的首段\n\n@Hark 二\n\n二的首段\n\n一的后续"], "#827: 一还在跑时再 @ 并进同一张卡, 后续按顺序接上, 不漏");
-  assert.deepEqual(own.filter(isReceipt).map(eventText), ["@u_two Hark 已完成 · 用时 1 分"], "第二回合落定发回执 (#1209, 它并进了第一回合的卡, 没有自己的回复可摘), 第一回合还在盯不发");
+  assert.deepEqual(own.filter(isReceipt), [], "人起的回合不回执 (#1784)");
 });
 
 test("桥接带图 (#691): 引用图片再 @, 图片随 media 转给网关; 读不到, 超限与非图片不转, 正文留占位", async () => {

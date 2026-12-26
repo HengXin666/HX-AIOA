@@ -1,18 +1,15 @@
-import { TURN_FRAME, TURN_GONE_FRAME, ctxSourceId, defaultPriority, parseMsgCard, type Envelope, type LiveTurn, type MsgCard, type TurnFrame, type TurnGoneFrame } from "@hx-aioa/protocol";
+import { TURN_FRAME, TURN_GONE_FRAME, defaultPriority, parseMsgCard, type Envelope, type LiveTurn, type MsgCard, type TurnFrame, type TurnGoneFrame } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
-import { hopOf } from "../bots";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
-import { receiptTarget } from "../ctx/receipt";
 import { turnInput, turnRoute } from "../ctx/send";
-import { TURN_KEY } from "../ctx/supplement";
 import type { TurnSlot, TurnWrite } from "../ctx/turn-store";
 import { SEP, vpsStore } from "../feed-store";
 import { joinOnSend } from "../projects/sync";
 
 // 回合过程状态存插件后端 (#22166, 主人: "回合的过程状态 (开张卡, 段落, 盯梢, 回执) 存插件自己的后端 (VPS), 实时显示走 WS 临时帧不落库"):
 // 进行中的回合卡存主人 VPS 的插件派生态存储 (切点 store.vps.call, 同 #1439 #1441 的 hxoad pstore) + 本 DO 内存, 经临时帧 turn 推给群里的人;
-// 首段插 ev 一行把位置定住 (只插不删, 同去重键), 之后只改后端与临时帧, 落定原地写那一行 (记 rev), 回执的 @ 带在它上面 (data.rcpt), 不再另发一条。VPS 存不了 (没接或连不上) 时交给 core: (照旧写 ev)
+// 首段插 ev 一行把位置定住 (只插不删, 同去重键), 之后只改后端与临时帧, 落定原地写那一行 (记 rev); 回执由 core 并进这一行 (#1784)。VPS 存不了 (没接或连不上) 时交给 core: (照旧写 ev)
 export const NS_TURNS = "cloud-agent.turns";
 // DO 醒来拉不到后端, 这么久内不再试 (期间新回合照 core 写 ev)
 const RETRY_MS = 30_000;
@@ -157,19 +154,16 @@ async function stepLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now:
 }
 
 /**
- * 落定: 首段插过的那一行原地写 (同 core 落定, 经 settleInPlace 记 rev, seq 不变), 回执的 @ 带在它上面 (收件人落定这一刻就定了, 同 core 发回执的判据);
+ * 落定: 首段插过的那一行原地写 (同 core 落定, 经 settleInPlace 记 rev, seq 不变);
  * 还不在 ev 的 (没有正文就落定的第一张, 拆出的 #2 ...) 只插一行 (同 id, 同去重键)。再删后端副本并告诉客户端临时卡没了。整回合不发 DELETE。
  */
 async function settleLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now: number): Promise<number> {
   const ref = x.ref === null ? null : await core.store.bySeq(x.ref);
-  const anchor = Number(x.key.slice(TURN_KEY.length));
-  const rcpt = x.key.startsWith(TURN_KEY) && anchor > 0 ? await receiptTarget(core, x.grant, anchor, now) : null;
   if (!core.rooms.member(x.room, x.grant.uid)) joinOnSend(core, x.room, x.grant.uid);
   let n = 0;
   for (const w of merged(held, x.writes)) {
     const input = await turnInput(core, x.grant, x.room, x.key, w, ref);
     if (!input || input.kind !== "event") continue;
-    if (w.key === x.key && rcpt) Object.assign(input, { mentions: [rcpt.to.id], hop: hopOf(rcpt.ref), data: { ...input.data, rcpt: { seq: anchor, to: rcpt.to.id } } });
     const was = held.find((h) => h.ev.dedupeKey === w.key);
     // 已在 ev (首段插的): 原地落定, 库里已不是进行中 (撤回, 清群) 就丢弃, 同 core; 不在: 只插
     const opt = was && was.ev.seq > 0 ? { settle: true, id: was.ev.id } : { fresh: true, ...(was ? { id: was.ev.id } : {}) };
@@ -218,12 +212,5 @@ export const TURN_LIVE_ASPECTS: GrantAdvices<Hub> = {
     const base = await next();
     await hub.turns.ready(ctx.core());
     return { turns: [...base.turns, ...hub.turns.list(jp.input.room)] };
-  },
-  // 落定那条已带着同一收件人的 @ (data.rcpt): 回执已随它送到, 不再另发
-  "agent.turn.receipt.post": async (_hub, jp, next, ctx) => {
-    const x = jp.input;
-    const card = await ctx.core().store.byDedupe(`${ctxSourceId(x.grant.id)}|${TURN_KEY}${x.seq}`);
-    const r = card?.kind === "event" && !card.deleted ? card.data.rcpt : undefined;
-    return r && r.seq === x.seq && r.to === x.to ? { posted: true } : next();
   },
 };

@@ -43,10 +43,11 @@ function setup(sql: SqlStorage) {
   const gateway = { plugin: "test", run: async () => ({ accountId: "acc", projectId: "p1", messageId: `m${++n}` }) };
   Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed() {}, touch() {} }, l2a: { aspects: (p: string) => (p === "agent.session.send" ? [gateway] : []) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
-  const say = async (id: string, text: string) => {
+  // 派活的 Agent 发的 @ (#1784: 回执只给 Agent)
+  const say = async (id: string, text: string, from: string) => {
     const input = messageInput({ text }) as EventInput;
-    Object.assign(input, { channel: G1, mentions: [ctxMention(id)] });
-    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${ISSUER}`, name: ISSUER, type: "user" }, by: ISSUER } as never, ROUTE_ROOM);
+    Object.assign(input, { channel: G1, mentions: [ctxMention(id)], hop: 1 });
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: ctxMention(from), name: "PM", type: "ctx" } } as never, ROUTE_ROOM);
     await tick();
     return (ev as { seq: number }).seq;
   };
@@ -69,9 +70,11 @@ test("回执观测: 同一实例第二次起不再整窗读落定行与回执, �
   const hark = r.grant.id;
   t.ctx.store.update({ ...t.ctx.store.grant(hark)!, target: TARGET });
   t.ctx.store.join(t.ctx.store.grant(hark)!);
+  const pm = (await t.ctx.store.issue(ISSUER, { kind: "local", name: "PM", scope: { kind: "room", channel: G1 }, perms: ["read", "send", "listen"], mention: { mode: "all" }, ttlMs: 86_400_000 } as never)).grant.id;
+  t.ctx.store.join(t.ctx.store.grant(pm)!);
   c.reset();
   for (let i = 1; i <= TURNS; i++) {
-    await t.say(hark, `@Hark ${i}`);
+    await t.say(hark, `@Hark ${i}`, pm);
     await t.ctx.bridged("gw", `m${i}`, [{ type: "markdown", text: "好" }], true);
     await t.ctx.bridgeEnd("gw", `m${i}`);
   }
@@ -92,10 +95,10 @@ test("回执观测: 同一实例第二次起不再整窗读落定行与回执, �
   assert.ok(warm.all * 5 <= cold.all, `第二次 ${warm.all} 行, 头一次 ${cold.all} 行`);
 
   // 新回合 (照常回执) 与一个漏发 (绕过落定只改表): 内存跟着写入, 只多读漏发那条原消息
-  await t.say(hark, "@Hark 新");
+  await t.say(hark, "@Hark 新", pm);
   await t.ctx.bridged("gw", `m${TURNS + 1}`, [{ type: "markdown", text: "好" }], true);
   await t.ctx.bridgeEnd("gw", `m${TURNS + 1}`);
-  const lost = await t.say(hark, "@Hark 漏");
+  const lost = await t.say(hark, "@Hark 漏", pm);
   await t.ctx.bridged("gw", `m${TURNS + 2}`, [{ type: "markdown", text: "好" }], true);
   t.ctx.store.bridgeEnd(t.ctx.store.bridgeByMid("gw", `m${TURNS + 2}`)!);
   await tick();
