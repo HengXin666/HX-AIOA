@@ -6,7 +6,7 @@ import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
-import { GONE_REASON, GoneSweep } from "./store-gone";
+import { GONE_REASON, GoneSweep, noteGoneOwner } from "./store-gone";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved, pruneReads } from "./store-schema";
 
 type BodyRow = { body: string };
@@ -23,7 +23,6 @@ const SNAP_MAX_BYTES = 1_500_000; // 一行太大 (DO 单行上限 2 MB) 就不�
 export type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 import type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 import { agentsTouch } from "./agents-touch";
-import { noteGoneOwner } from "./grant-owner";
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;

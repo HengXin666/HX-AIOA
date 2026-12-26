@@ -6,7 +6,7 @@ import { CtxService } from "../src/ctx/service";
 import { DISPATCH_STATS_ROUTES, ROWS_SQL } from "../src/ctx/dispatch-stats";
 import { handleCtx } from "../src/ctx/route";
 import { failWindow } from "../src/ctx/dispatch-fail";
-import { grantOwnerOf } from "../src/ctx/grant-owner";
+import { grantOwnerOf } from "../src/ctx/store-gone";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
 
 // 按群调度统计 (#1159): 近 3 天按群归总, 超时与在跑按协议 ctxBridgeTurnOpen 判, 只走两个部分索引, 成员只看自己在的群

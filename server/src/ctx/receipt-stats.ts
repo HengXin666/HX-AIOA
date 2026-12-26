@@ -7,14 +7,13 @@ import { EventStore } from "../store";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { guardedReader } from "./read";
-import { RECEIPT_STATES, receiptKey, receiptTo, receiptWanted } from "./receipt";
-import { receiptDueOf } from "./receipt-due";
+import { RECEIPT_STATES, receiptDueOf, receiptKey, receiptTo, receiptWanted } from "./receipt";
 import { TURN_KEY } from "./supplement";
 import type { CtxReq } from "./route";
 import { dayStartOf, hasQuantDay, putQuantDay, quantDays } from "./quant-day";
 
 // 回执监听观测 (#1209): 读时算, 窗口内落定的转发行 (部分索引 ctx_bridge_settled, 同 #1159 调度统计), 每个落定回合按去重键查回执 (每种状态一次), 在线订阅读 WS 附件; 不建表不加写入
-// 收件人落定时挂着派活状态订阅的回合不发回执 (#1522), 不算应回执也不算漏发; 这个判定落定时记进 ctx_rcpt_due (receipt-due.ts), 读时不再查此刻的订阅 (#1736 二期)
+// 收件人落定时挂着派活状态订阅的回合不发回执 (#1522), 不算应回执也不算漏发; 这个判定落定时记进 ctx_rcpt_due (receipt.ts), 读时不再查此刻的订阅 (#1736 二期)
 // 分母 (#1228): 窗口内落定的回合按回合归并 (网关把几条 @ 并成一回合时它们 turn 相同, 回执只引用回调那条), 再按 receiptTo 与 receiptWanted 判该不该回执 (人起的回合不回执, #1784); 落定早于窗口起点的不算 (起点由调用方取 3 天前与回执上线时刻较晚的)
 // 读行 (#1541): 窗口内落定的行常驻内存 (CtxStore.settledLong, 换实例头一次读一遍, 之后跟着写入), 找到的回执按去重键记在内存 (回执落库后不变, 改或撤回经 receiptSaved 换掉);
 // 没找到的照旧每次查 (查不到不读行), 所以每次只多读漏发回合的原消息

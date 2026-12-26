@@ -15,7 +15,7 @@ import { wholeQuotaOff } from "../cloud-agent/quota-known";
 import { fillPlan, settleFills } from "./quota-fill";
 import type { GrantPoints } from "./grant-points";
 import type { CtxReq } from "./route";
-import { grantOwnerOf } from "./grant-owner";
+import { grantOwnerOf } from "./store-gone";
 
 // 人员池的网关等待移出 DO (#1569): 只有 Worker 会加这两个头, 外部带来的在 Worker 剥掉
 export const HEADER_GW_PLAN = "X-Aioa-Gw-Plan";

@@ -8,7 +8,7 @@ import { runsOf } from "../cloud-agent/bridge-runs";
 import { failWindow, refusedOf } from "./dispatch-fail";
 import { fillPlan } from "./quota-fill";
 import { marksOf } from "./quota-out";
-import { grantOwnerOf } from "./grant-owner";
+import { grantOwnerOf } from "./store-gone";
 
 // 人员池读副本 (#1803): 颁发人调度状态与额度读数簿的镜像 (读副本合成用), 推送见 agents-mirror.ts
 const PERM = "dispatch";
