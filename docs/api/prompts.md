@@ -85,3 +85,26 @@
 - 专属指令的版本是正文的哈希: 覆盖改变了某个定时巡群的云 Agent 的专属指令, 版本就变, 已有的 `guide` 帧, 群里的 "专属指令已更新" 与 `hxaioa guide --ack` 让它重新拉取。接口写成功后服务端马上重算一遍全部 Agent。
 - 接入语没有版本: 改了之后, 主人重新复制接入语发给 Agent 才用上。
 - 探针组: 探针下次连上 Hub (启动, 断线重连, 远程更新) 时取到。探针自带一份默认 (`tools/probe-agent-prompts-default.mjs`, `pnpm run gen:prompts` 从同一批 `.md` 生成), 连不上 Hub 或取不到 (旧服务端 404, key 缺 `probe:agent`) 时用手上的 (上次取到的或自带的)。
+
+## 5. 特化模型 (#1780)
+
+整份覆盖只能每份一份, 改一节就得存一整份副本; 特化模型把 "选哪份实现" 放到设置里: 模型 = 对一组具名步骤每步选一份实现。协议 `protocol/src/v1/spec-model.ts`, 存取与预览 `server/src/prompts/store.ts`, 接口 `server/src/prompts/spec-api.ts`, 页面 Web `client/web/src/ui/me/PromptModels.tsx` (提示词页顶上), 安卓 `ui/settings/PromptModelsView.kt` (同位置)。
+
+- 步骤: 每份提示词整份一步 (键是 id), 分节提示词每节再一步 (键 `id#节名`, 如 `connect-parts#bot`)。
+- 模型: 内置预设 (只读, 随代码走) `default` 默认模型 (全部 core), `hark` Hark 特化 (bot 节加一句, listen 节换成经网关转进对话), `push-only` 仅推送 (listen 节不接 @, schedule 节加一句); 我的模型 (B 模型) `m_xxxx` 继承一个父模型, **只存改了的步** (diff), 还原一步 = 删掉这步的 diff, 回到父模型。最多 20 个。
+- 生效正文 (切点 `prompt.model`, 同步, core: 是模型链解析): 当前模型链上最近一份整份改写 > 旧的整份覆盖 (`prompt_overrides`) > 默认; 再从远到近叠上比整份改写更近的分节改写。每叠一步按注册表校验, 对不上的那步跳过并在 `stale` 里列出, 不会弄坏整份。选中的模型影响所有取正文的地方 (接入语, 专属指令, 报错, 探针...)。
+- 存储: 与旧覆盖同一个 KV 键 `prompt_overrides`, 保留键 `@models` 存 `{ active, models }` (唤醒读数不变); 没有 `@models` 时等于默认模型, 旧数据照旧。
+- 保存一步时按父模型这一步代进去校验 (变量, 分节), 带凭据的接入语再过登录把关 (同第 2 节); 与父模型这一步一字不差等于还原。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/prompt-models` | `SpecModelsState`: `{ active, presets, models, steps, stale }` |
+| POST | `/api/v1/prompt-models` | 新增 B 模型, 体 `{ name, extends? }` (默认继承当前选中), 返回 `{ model, state }` |
+| PUT | `/api/v1/prompt-model-active` | 选中, 体 `{ id }`, 返回 `{ state }` |
+| GET | `/api/v1/prompt-models/{id}/preview` | `SpecPreview`: `{ model, chain, routes, changed, step? }`, `routes` 是四种接法 (本地 Agent, 云 Agent 用户触发, 定时巡群, 仅推送) 用示例值拼好的接入语, `changed` 是链上改了的每一步与它改在哪个模型; `?step=` 带回这一步现在的生效正文 (编辑框的起始) |
+| PUT | `/api/v1/prompt-models/{id}/steps/{step}` | 只重写一步, 体 `{ text }` (分节步只写那一节的正文), 内置预设 400 |
+| DELETE | `/api/v1/prompt-models/{id}/steps/{step}` | 还原一步; 没改过 404 |
+| DELETE | `/api/v1/prompt-models/{id}` | 删除我的模型; 继承它的改挂到它的父模型, 选中的是它就回到父模型 |
+
+- 只给主账号 (同第 1 节)。改动广播 `{ "t": "prompt-models", "state" }`, 两端据此换模型表并重拉提示词表。
+- 两端样例 `protocol/fixtures/spec-model/sample.json` 由 `tools/gen-spec-model.ts` 跑真实 PromptStore 生成 (安卓解码单测与截图读它)。

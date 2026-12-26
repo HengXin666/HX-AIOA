@@ -788,7 +788,12 @@
     "server/src/ctx/agents-mirror-of.ts": "ctx.dispatch.agents",
     "server/src/ctx/agents-mirror.ts": "ctx.dispatch.agents",
     "server/src/ctx/agents-touch.ts": "ctx.dispatch.agents",
-    "server/src/hub-release.ts": "写死: 从 hub.ts 拆出的连接断开收尾 (hub.ts 行数), 行为同原 hub.ts webSocketClose, 不是可切行为"
+    "server/src/hub-release.ts": "写死: 从 hub.ts 拆出的连接断开收尾 (hub.ts 行数), 行为同原 hub.ts webSocketClose, 不是可切行为",
+    "protocol/src/v1/spec-model.ts": "prompt.model",
+    "protocol/src/v1/aop-points-prompt.ts": "写死: #1780 切点 prompt.model 的契约登记 (同其它 aop-points-*.ts), 只是登记表本身, 不是行为",
+    "server/src/prompts/spec-api.ts": "prompt.model",
+    "client/web/src/core/prompt-models.ts": "写死: #1780 特化模型的取数与改动接口 (同 core/prompts.ts), 正文解析全在服务端切点 prompt.model, 端里不另算",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SpecModels.kt": "写死: #1780 特化模型接口与帧的解码 (同 proto/Prompts.kt), 正文解析全在服务端切点 prompt.model, 端里不另算"
   },
   "raise": {
     "路由常量": {

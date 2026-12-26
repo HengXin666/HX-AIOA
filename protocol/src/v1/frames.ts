@@ -17,6 +17,7 @@ import type { UserPublic } from "./api";
 import type { ChatAgentMe } from "./presence";
 import type { Compat } from "./compat";
 import type { PromptsFrame } from "./prompts";
+import type { SpecModelsFrame } from "./spec-model";
 import type { TurnFrame, TurnGoneFrame } from "./live-turn";
 import type { MentionDelivery } from "./ctx";
 
@@ -91,6 +92,7 @@ export type StreamServerFrame =
   | AgentsFrame
   | TaskLogFrame
   | PromptsFrame
+  | SpecModelsFrame
   | MentionStatusFrame
   | CtxGrantFrame
   | WorkspaceUpdateFrame
