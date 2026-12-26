@@ -104,7 +104,7 @@ export class SqlMeter {
     const ms = t1 - call.t0;
     if (ms > 0) this.ms.set(call.entry, (this.ms.get(call.entry) ?? 0) + ms);
     this.who.ms(call, ms);
-    this.keep.leave(call.entry, t1);
+    this.keep.leave(call.entry, t1, call.t0);
     this.spans.push({ entry: call.entry, t0: call.cold ? Math.min(this.born, call.t0) : call.t0, t1, cold: call.cold });
   }
 
@@ -413,7 +413,7 @@ export class SqlMeter {
     }
     saved.at = now;
     saved.hours = intoActive(intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now), this.spans.splice(0));
-    this.keep.into(saved.hours);
+    this.keep.into(saved.hours, now);
     saved.byWho = this.who.into(saved.byWho ?? {}, saved.hours, now);
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;

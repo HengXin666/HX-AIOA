@@ -2,6 +2,7 @@ import { CF_DO_GB, type CfCoverHour, type CfDurEntry, type CfDurHour, type CfDur
 import type { BilledObject } from "./cf-cover";
 
 // DO 时长对账 (#1406): 账单 15 分钟桶的 duration (GB-s) 按小时合计, 对计量小时桶里入口活跃并集 × 0.125 GB。
+// 链式空档 (#1800): chainSec 模型账单 (入口区间加 10 秒尾巴的并集) 对账单看模型准不准, saveTop 每类入口去掉能省的墙钟。
 // 差额是入口跑完到休眠的空转 (和冷唤醒前的构造之外的时间), 按冷唤醒摊成每次空转秒数; 其中同一实例两次入口之间的空档 (续命, #23241) 按入口记, 余下的回收前尾巴摊成 tailPerCold。纯计算, 不加 CF 请求。
 // 与按接口页 (#1504) 同一个常量, 在协议
 export const DO_GB = CF_DO_GB;
@@ -52,6 +53,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
   const day = new Map<string, { ms: number; c: number }>();
   const dayKeep = new Map<string, { ms: number; c: number }>();
   const dayHold = new Map<string, { ms: number; c: number }>();
+  const daySolo = new Map<string, { ms: number; c: number }>();
   const out: CfDurHour[] = [];
   for (const t of [...new Set([...bill.keys(), ...meter.keys()])].sort((a, b) => a - b)) {
     const m = meter.get(t);
@@ -66,6 +68,8 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     for (const [k, x] of keep) dayKeep.set(k, { ms: (dayKeep.get(k)?.ms ?? 0) + x.ms, c: 0 });
     const hold = new Map(Object.entries(m?.hold ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
     for (const [k, x] of hold) dayHold.set(k, { ms: (dayHold.get(k)?.ms ?? 0) + x.ms, c: 0 });
+    const solo = new Map(Object.entries(m?.solo ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
+    for (const [k, x] of solo) daySolo.set(k, { ms: (daySolo.get(k)?.ms ?? 0) + x.ms, c: 0 });
     const keepSec = (m?.keepMs ?? 0) / 1000;
     const billedGbs = bill.get(t) ?? 0;
     const activeSec = (m?.actMs ?? 0) / 1000;
@@ -83,6 +87,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
       wakes: m?.wakes ?? 0,
       ...(cold ? { idlePerCold: round(idleSec / cold) } : {}),
       ...(m?.keepMs !== undefined ? { keepSec: round(keepSec), keepTop: topOf(keep, TOP_HOUR), ...(hold.size ? { holdTop: topOf(hold, TOP_KEEP) } : {}), ...(cold ? { tailPerCold: round((idleSec - keepSec) / cold) } : {}) } : {}),
+      ...(m?.chainMs !== undefined ? { chainSec: round(m.chainMs / 1000), ...(m.gaps ? { gaps: m.gaps } : {}), saveTop: topOf(solo, TOP_KEEP) } : {}),
       alarmW: m?.alarmW ?? 0,
       alarmFires: Object.entries(m?.entries ?? {}).filter(([k]) => isAlarm(k)).reduce((n, [, v]) => n + v, 0),
       blindW: c && c.settled && c.comparable ? c.billedWritten - c.meteredWritten : 0,
@@ -110,6 +115,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     top: topOf(day, TOP_DAY),
     ...(dayKeep.size ? { keepSec: round(sum((h) => h.keepSec ?? 0)), keepTop: topOf(dayKeep, TOP_KEEP) } : {}),
     ...(dayHold.size ? { holdTop: topOf(dayHold, TOP_KEEP) } : {}),
+    ...(daySolo.size ? { chainSec: round(sum((h) => h.chainSec ?? 0)), saveTop: topOf(daySolo, TOP_KEEP) } : {}),
     alarm: { w: sum((h) => h.alarmW), fires: sum((h) => h.alarmFires), blindW: sum((h) => h.blindW) },
   };
 }
