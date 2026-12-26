@@ -191,7 +191,7 @@ export class CtxStore {
   private ov = (r: Bridge | undefined): Bridge | null => this.vp.over(this.hd.over(r)); // 库里读出的行叠上内存的两层
   private held(rows: Bridge[]): void { this.bo.put(rows), this.lb.put(rows), rows.length && this.onTasks?.(rows[0]!.gid); } // 叠层改过的行 (没写库) 交给内存表, 同 wrote
   private moved = (b: Bridge, patch: { state?: BridgeState; done: number }): boolean => { const rec = this.vp.move(b.gid, b.gateway, b.turn || b.mid, patch, true); return !!rec && (this.held(this.vp.rowsOf(rec)), true); }; // 叠层里盯梢中的这一回合
-  memReset = (): void => (this.bo.reset(), this.lb.stale());
+  memReset = (): void => this.bo.reset(); // 拉回叠层后开着的行重装; 叠层只改状态不改哪行 seq 最大, 最近一回合与它的边缘底照用 (读出时照旧叠上, #1741)
   wroteRows = (cur: SqlStorageCursor<Bridge>): void => this.wrote(cur);
   /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的); 开着的与刚落定的读内存 (#21337, bridge-open.ts)。 */
   bridgeRoom(room: string, at: number, done: number): Bridge[] { return this.bm.all(this.bo.recent(at, done).filter((r) => r.room === room)); }

@@ -200,7 +200,7 @@ export class StreamHub {
   async tasksMaybe(gid: string, now = Date.now()): Promise<void> {
     if (!this.host?.getWebSockets(CTX_RELAY_TAG).length) return; // 没有副本连着, 不算
     const core = this.core();
-    const key = (await core.ctx.store.activeRooms(gid, now, async (seq) => (await core.store.bySeq(seq))?.ts ?? 0)).sort().join(",");
+    const key = (await core.ctx.store.activeRooms(gid, now, (seq) => core.store.tsAt(seq))).sort().join(",");
     if (this.taskSets.get(gid) === key) return;
     this.taskSets.set(gid, key);
     this.dirty("tasks", { grant: gid });
@@ -364,7 +364,7 @@ export class StreamHub {
     const sub = await this.grantSubOf(ws);
     if (!sub) return;
     const core = this.core();
-    const tasks = await core.ctx.store.activeRooms(sub.grant.id, Date.now(), async (seq) => (await core.store.bySeq(seq))?.ts ?? 0);
+    const tasks = await core.ctx.store.activeRooms(sub.grant.id, Date.now(), (seq) => core.store.tsAt(seq));
     const rooms = new Set(ctxRooms(core, sub.grant));
     for (const room of f.rooms.slice(0, CTX_RELAY_READ_ROOMS_MAX)) {
       if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;

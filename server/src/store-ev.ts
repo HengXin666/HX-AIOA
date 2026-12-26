@@ -49,9 +49,36 @@ export type EvPoints = {
   "store.ev.warmTail": { in: { gap?: number | undefined }; out: Record<string, never> };
 };
 const NONE: Record<string, never> = {};
+// 触发时刻 (#1741): 读防护每次外接读都按令牌的触发 seq 取 ts, 原来逐条 bySeq 读库; 普通消息 (不是卡, 没去重键, 没撤回) 的 ts 跟着 seq 不变, 记住;
+// 经门面的写按消息 id 作废那一条, 清群与清墓碑全丢; gen 防读库期间有写把旧值记进来
+const STAMPS_MAX = 4096;
+class Stamps {
+  private readonly at = new Map<number, { id: string; ts: number }>();
+  private readonly seqOf = new Map<string, number>();
+  gen = 0;
+  get = (seq: number): number | undefined => this.at.get(seq)?.ts;
+  note(ev: Envelope, gen: number): void {
+    if (gen !== this.gen || ev.deleted || ev.dedupeKey || ev.kind !== "event" || (ev.data as { card?: unknown }).card !== undefined) return;
+    if (this.at.size >= STAMPS_MAX) this.clear();
+    this.at.set(ev.seq, { id: ev.id, ts: ev.ts });
+    this.seqOf.set(ev.id, ev.seq);
+  }
+  forget(id: string): void {
+    this.gen++;
+    const seq = this.seqOf.get(id);
+    if (seq !== undefined) (this.at.delete(seq), this.seqOf.delete(id));
+  }
+  clear(): void {
+    this.gen++;
+    this.at.clear();
+    this.seqOf.clear();
+  }
+}
 
 /** 群消息存储门面: 方法与参数同 EventStore 但都异步 (切点可挂网络后端), 每个都经 store.ev.* 切点, core: 查 EV_CORE 表; Hub 还没挂上 core (构造期) 与单测里没有 core 时直接跑 core:。 */
 export class EvStore {
+  private readonly stamps = new Stamps();
+
   constructor(
     private readonly raw: EventStore,
     private readonly core: () => Core | undefined,
@@ -94,27 +121,35 @@ export class EvStore {
   }
 
   async put(ev: Envelope, now = Date.now(), fresh = false): Promise<Envelope> {
+    this.stamps.forget(ev.id);
     return (await this.run("store.ev.put", { ev, now, fresh })).ev;
   }
   async hold(ev: Envelope, prev: Envelope | null): Promise<Envelope | null> {
+    this.stamps.forget(ev.id);
     return (await this.run("store.ev.hold", { ev, prev })).ev;
   }
   async pendOpen(ev: Envelope): Promise<Envelope | null> {
+    this.stamps.forget(ev.id);
     return (await this.run("store.ev.pendOpen", { ev })).ev;
   }
   async rewriteGoing(ev: Envelope): Promise<Envelope | null> {
+    this.stamps.forget(ev.id);
     return (await this.run("store.ev.rewriteGoing", { ev })).ev;
   }
   async settleInPlace(ev: Envelope): Promise<Envelope | null> {
+    this.stamps.forget(ev.id);
     return (await this.run("store.ev.settleInPlace", { ev })).ev;
   }
   async rewrite(ev: Envelope, dedupe = false): Promise<boolean> {
+    this.stamps.forget(ev.id);
     return (await this.run("store.ev.rewrite", { ev, dedupe })).ok;
   }
   async clearGroup(key: string, before: number): Promise<number> {
+    this.stamps.clear();
     return (await this.run("store.ev.clearGroup", { key, before })).n;
   }
   async pruneTombstones(cutoff: number): Promise<number> {
+    this.stamps.clear();
     return (await this.run("store.ev.pruneTombstones", { cutoff })).n;
   }
   async lost(id: string): Promise<boolean> {
@@ -155,6 +190,15 @@ export class EvStore {
   }
   async bySeq(seq: number): Promise<Envelope | null> {
     return (await this.run("store.ev.bySeq", { seq })).ev;
+  }
+  /** 这条消息的时刻, 没有给 0 (同 bySeq(seq)?.ts ?? 0); 普通消息读过就记住 (#1741)。 */
+  async tsAt(seq: number): Promise<number> {
+    const hit = this.stamps.get(seq);
+    if (hit !== undefined) return hit;
+    const gen = this.stamps.gen;
+    const ev = await this.bySeq(seq);
+    if (ev) this.stamps.note(ev, gen);
+    return ev?.ts ?? 0;
   }
   async bySeqs(seqs: number[]): Promise<Envelope[]> {
     return (await this.run("store.ev.bySeqs", { seqs })).evs;

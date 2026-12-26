@@ -6,7 +6,7 @@ import type { Bridge } from "./store";
 // 写 ctx_bridge 的都在 CtxStore 里, 写完把落库后的行 (RETURNING) 交给 put 就地更新 (#21649 P5, 原来按 gid 作废, 忙的令牌每写一次下次人员池就重读);
 // 清理整表作废。换实例 (休眠, 部署) 内存清空 (#1603): 记住的表存一份到边缘缓存 (Cache API, 不占 DO 行), 冷唤醒先装回来当底;
 // 存下之后变过的行一定还开着或刚落定 (done 不早于变的时刻), 都在 bridge-open 的内存里, 底 + 内存里这把令牌的行取 seq 最大的就是现在的最近一回合。
-// 底只在存下不到 VALID_MS 时用 (bridge-open 盖住的落定窗口), 过了或版本不对照旧读表; 写出 done 早于现在的落定行 (改旧行的标签) 与清理都把边缘那份删掉。
+// 底只在存下不到 VALID_MS 时用 (bridge-open 盖住的落定窗口), 过了或版本不对照旧读表; 写出 done 早于现在的落定行 (改旧行的标签) 只把那几把令牌移出底并重存 (#1741), 清理才整份删掉; 拉回叠层不碰它。
 const LATEST_MANY_SQL = `SELECT (SELECT json_object('gid', gid, 'seq', seq, 'room', room, 'gateway', gateway, 'mid', mid, 'state', state, 'reason', reason, 'at', at, 'done', done, 'turn', turn, 'live', live) FROM ctx_bridge WHERE gid = j.value ORDER BY seq DESC LIMIT 1) AS b FROM json_each(?) AS j`;
 const SNAP_V = 1;
 const MIN = 60_000;
@@ -53,12 +53,20 @@ export class BridgeLast {
 
   /** 落库后的整行: 记住了这把令牌 (含记着 null) 才更新, seq 不小于记住的那行就换成它 (最近一回合按 seq 取最大)。 */
   put(rows: readonly Bridge[], now = Date.now()): void {
-    if (rows.some((r) => SETTLED.has(r.state) && r.done < now - OLD_DONE_MS)) this.dropEdge();
     for (const r of rows) {
       if (!this.last.has(r.gid)) continue;
       const cur = this.last.get(r.gid);
       if (!cur || r.seq >= cur.seq) this.last.set(r.gid, Object.freeze({ ...r }));
     }
+    const old = rows.filter((r) => SETTLED.has(r.state) && r.done < now - OLD_DONE_MS);
+    if (old.length) this.refresh(old.map((r) => r.gid), now);
+  }
+
+  /** 改了旧的落定行 (#1741): 只把这几把令牌移出底 (下次单独读), 内存表 (已就地更新) 重存边缘; 内存是空的才整份删。 */
+  private refresh(gids: readonly string[], now: number): void {
+    for (const g of gids) this.seed?.rows.delete(g);
+    if (!this.last.size) return this.dropEdge();
+    this.save(now);
   }
 
   many(gids: readonly string[], now = Date.now()): Map<string, Bridge> {

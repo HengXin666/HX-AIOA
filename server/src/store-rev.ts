@@ -169,6 +169,75 @@ export function tailSince(t: readonly Envelope[] | null, seq: number, limit: num
   return out;
 }
 
+/**
+ * 每群群流与每个议题最新一页的内存记忆 (#1741): 全局尾巴盖不住的群, 读副本作废后回落每次按页读库; 读库取到的最新一页 (按 seq 倒序 n 条, 不足 n 条就是全部) 记住,
+ * 新入库的行 (seq 一定最大) 追加到所在那页尾; 覆盖删旧行, 原地改, 按预留号插旧位置只作废那一页, 清群与清墓碑全丢。答的与读库逐条相同, 给拷贝。
+ */
+// 内存上限: 页数与总行数 (约全局尾巴的几倍), 超了整份清掉重记
+const PAGES_MAX = 256;
+const PAGE_ROWS_MAX = 2000;
+type Page = { rows: Envelope[]; n: number; all: boolean };
+type At = { grp: string | null; topic?: number | null | undefined };
+const pageKeys = (e: At): string[] => (e.topic != null ? [`t:${e.topic}`] : e.grp !== null ? [`g:${e.grp}`] : []);
+export const pageRoom = (grp: string): string => `g:${grp}`;
+export const pageTopic = (topic: number): string => `t:${topic}`;
+
+export class PageMemo {
+  private readonly m = new Map<string, Page>();
+  private rows = 0;
+
+  /** 记住的页里 before 之前最新的 limit 条 (升序); 不够且不是全部返回 null。 */
+  before(key: string, before: number, limit: number): Envelope[] | null {
+    const p = this.m.get(key);
+    if (!p || limit <= 0) return null;
+    const out = p.rows.filter((e) => e.seq < before);
+    return out.length < limit && !p.all ? null : out.slice(-limit).map((e) => structuredClone(e));
+  }
+
+  /** 先答记住的; 答不了读库 (load, 升序), 读的是最新一页 (before 为最大) 就记住。 */
+  read(key: string, before: number, limit: number, load: () => Envelope[]): Envelope[] {
+    const hit = this.before(key, before, limit);
+    if (hit) return hit;
+    const rows = load();
+    if (before === Number.MAX_SAFE_INTEGER) this.fill(key, rows, limit);
+    return rows;
+  }
+
+  private fill(key: string, rows: readonly Envelope[], n: number): void {
+    this.remove(key);
+    if (this.m.size >= PAGES_MAX || this.rows + rows.length > PAGE_ROWS_MAX) this.clear();
+    this.m.set(key, { rows: rows.map((e) => structuredClone(e)), n, all: rows.length < n });
+    this.rows += rows.length;
+  }
+
+  /** 入库一行 (row 是读库会读出的那一版): 覆盖掉的旧行所在页作废, 新行追加到所在页尾。 */
+  put(row: Envelope, grp: string | null, old?: At): void {
+    if (old) this.drop(old);
+    for (const k of pageKeys({ grp, topic: row.topic })) {
+      const p = this.m.get(k);
+      if (!p) continue;
+      p.rows.push(structuredClone(row));
+      if (p.rows.length > p.n) (p.rows.shift(), (p.all = false));
+      else if (++this.rows > PAGE_ROWS_MAX) this.clear();
+    }
+  }
+
+  /** 原地改或插到旧位置: 那一页作废。 */
+  drop(e: At): void {
+    for (const k of pageKeys(e)) this.remove(k);
+  }
+
+  private remove(key: string): void {
+    this.rows -= this.m.get(key)?.rows.length ?? 0;
+    this.m.delete(key);
+  }
+
+  clear(): void {
+    this.m.clear();
+    this.rows = 0;
+  }
+}
+
 // 搜索扫过的群流段 (#1606): 一个群 [lo, hi) 之间的群流行 (不含议题行) 全在 rows (升序); start 为真时 lo 之下再没有行。
 // 新消息的 seq 都比库里最大的大, 落在 hi 之外, 不影响已记的段; 改过的行 (删旧插新, 原地改) 由 EventStore 写入时同步, 清群与清墓碑整份作废。
 export type Run = { lo: number; hi: number; rows: Envelope[]; start: boolean };
