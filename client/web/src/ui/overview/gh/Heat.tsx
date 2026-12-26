@@ -1,0 +1,141 @@
+import { GHeat } from "../glyphs";
+import {
+  PATH_GITHUB_HEATMAP,
+  localTimeZone,
+  type GithubHeatmap,
+} from "@hx-aioa/protocol";
+import { HeatCalendar, StatTile } from "@hx/ui/data";
+import { Flame, CalendarDays, GitCommitHorizontal, Trophy } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api } from "../../../core/auth";
+import { KitBlock, KitChips, TONE, KitLoading } from "../../kit";
+
+const CELL_MAX = 22;
+const LABEL_W = 24;
+const RECENT = "recent";
+const WEEK = 7;
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// 提交热力 (对照安卓 GithubHeatCard, #134): 近 140 天或按年看全部历史; 本周 / 连续 / 最高一天 / 亮了几天, 回填进度
+export function Heat({
+  first,
+  className,
+}: {
+  first: GithubHeatmap | null;
+  className?: string;
+}) {
+  const [year, setYear] = useState<string>(RECENT);
+  const [h, setH] = useState<GithubHeatmap | null>(first);
+  useEffect(() => setH(first), [first]);
+  useEffect(() => {
+    if (year === RECENT) return setH(first);
+    setH(null);
+    void api<GithubHeatmap>(
+      `${PATH_GITHUB_HEATMAP}?tz=${encodeURIComponent(localTimeZone())}&year=${year}`,
+    ).then(setH, () => undefined);
+  }, [year]);
+  const days = h?.days ?? [];
+  const total = days.reduce((n, d) => n + d.commits, 0);
+  const active = days.filter((d) => d.commits > 0).length;
+  const best = days.reduce<{ date: string; commits: number } | null>(
+    (b, d) => (d.commits > (b?.commits ?? 0) ? d : b),
+    null,
+  );
+  const today = ymd(new Date());
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % WEEK));
+  const week = days
+    .filter((d) => d.date >= ymd(monday) && d.date <= today)
+    .reduce((n, d) => n + d.commits, 0);
+  // 与安卓 heatStreak 同口径: 到今天为止连续有提交的天数, 今天还没提交就从昨天往前数
+  const byDate = new Map(days.map((d) => [d.date, d.commits]));
+  const back = new Date();
+  if (!byDate.get(today)) back.setDate(back.getDate() - 1);
+  let streak = 0;
+  for (; (byDate.get(ymd(back)) ?? 0) > 0; back.setDate(back.getDate() - 1)) streak++;
+  const bf = h?.backfill;
+  const weeks = Array.from({ length: Math.ceil(days.length / WEEK) }, (_, i) =>
+    days.slice(i * WEEK, (i + 1) * WEEK).reduce((n, d) => n + d.commits, 0),
+  );
+  const years = first?.years ?? [];
+  return (
+    <KitBlock
+      title="提交热力"
+      icon={<GHeat />}
+      hint={year === RECENT ? `本周 ${week} 次` : `${year} 年 ${total} 次`}
+      className={className}
+      action={
+        years.length > 0 && (
+          <KitChips label="年份" all="近 140 天" value={year === RECENT ? null : year} onChange={(v) => setYear(v ?? RECENT)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
+        )
+      }
+    >
+      {/* 格标签较长 ("近 140 天亮了几天"), 卡宽到 48rem 才排四列, 窄了两列 */}
+      <div className="@container">
+        <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
+          <StatTile
+            label="天连续提交"
+            value={streak}
+            icon={<Flame />}
+            color={TONE.amber}
+            values={days.slice(-30).map((d) => (d.commits ? 1 : 0))}
+          />
+          <StatTile
+            label={
+              best
+                ? `最高一天 ${Number(best.date.slice(5, 7))}月${Number(best.date.slice(8))}日`
+                : "最高一天"
+            }
+            value={best ? best.commits : 0}
+            icon={<Trophy />}
+            color={TONE.green}
+            values={days.slice(-30).map((d) => d.commits)}
+          />
+          <StatTile
+            label={year === RECENT ? "近 140 天亮了几天" : "这一年亮了几天"}
+            value={active}
+            icon={<CalendarDays />}
+            color={TONE.teal}
+            extra={`/ ${days.length}`}
+          />
+          <StatTile
+            label="次提交"
+            value={total}
+            icon={<GitCommitHorizontal />}
+            color={TONE.primary}
+            values={weeks}
+            extra="按周"
+          />
+        </div>
+      </div>
+      {!h ? (
+        <KitLoading height={144} />
+      ) : (
+        // 格子随宽度放大, 但最大 CELL_MAX px 一格 (含间距), 宽屏不会大成方砖; 居中放
+        <div
+          className="mx-auto w-full overflow-x-auto"
+          style={{
+            maxWidth: Math.ceil(days.length / WEEK) * CELL_MAX + LABEL_W,
+          }}
+        >
+          <HeatCalendar
+            values={Object.fromEntries(days.map((d) => [d.date, d.commits]))}
+            weeks={Math.ceil(days.length / WEEK)}
+            unit="次提交"
+            color={TONE.green}
+            fit
+            className="w-full"
+          />
+        </div>
+      )}
+      {bf && (
+        <p className="px-1 text-xs text-muted-foreground">
+          {bf.done
+            ? `历史已补全${bf.oldest ? `, 最早到 ${bf.oldest}` : ""}`
+            : `正在补全部历史, 还剩 ${bf.pending} / ${bf.repos} 个仓库`}
+        </p>
+      )}
+    </KitBlock>
+  );
+}

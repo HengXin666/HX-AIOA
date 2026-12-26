@@ -6,7 +6,7 @@
 
 额度属于 GitHub, 只有一个入口: 资源 → GitHub 页顶部 (#780; #766 首版放在工作台第一层, 资源分栏, 安卓切换岛弹层与资源站, 四处入口, 已收掉)。
 
-- #1361 起额度是 github 插件的服务端界面 `hengxin666.github.quota` (`server/src/github/quota-view.ts`), 挂 `res.detail` (order 10, GitHub 页最上面一张); 两端 GitHub 页 (Web `#/res/gh` 的 `resources/Github.tsx`, 安卓 `ui/GithubPage.kt`) 只画插槽, 不再有手写的额度条, 额度子页与 `#/res/gh/quota` / `gh#quota` 路由。
+- #1361 起额度是 github 插件的服务端界面 `hengxin666.github.quota` (`server/src/github/quota-view.ts`), 挂 `res.detail` (order 10, GitHub 页最上面一张); 两端 GitHub 页 (Web `#/res/gh` 的 `resources/Github.tsx`, 安卓 `ui/GithubPage.kt`) 只画插槽, 不再有手写的额度条, 额度子页与 `#/res/gh/quota` / `gh#quota` 路由。 #1733 (主人 #24355 要求 Web 恢复原版) 起 Web 又回到手写: GitHub 页顶部额度条 `GhQuotaBrief`, 详情子页 `#/res/gh/quota` 的 `GhQuotaPage` (`resources/GhQuota.tsx`), 读 `GET /api/v1/github/quota`; 安卓仍画插槽。
 - 界面: 本月百分比 (等级色: 70% 起警告, 90% 起危险), 分钟, 剩余, 距重置; 计划, 公开仓库分钟, 存储, 已付; 按天走势; 分仓库排行; 读不到账单时是授权指引 (认出的令牌种类, 缺的权限, 步骤与直达链接)。
 - 只在本账号启用了 GitHub 插件时出现。
 
