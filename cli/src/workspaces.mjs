@@ -1,5 +1,5 @@
 import { ApiError } from "./http.mjs";
-import { PATH_CTX_WORKSPACES as PATH_WS } from "./paths.gen.mjs";
+import { PATH_CTX_WORKSPACES as PATH_WS, PATH_CTX_WORKSPACES_GRANT as PATH_WS_GRANT } from "./paths.gen.mjs";
 
 // hxaioa workspaces (#749): 外接令牌能用的工作区, 同一仓库在几台机器上的合成一项, 服务端按主人设的机器顺序与在线挑好该连哪台
 // 开通要在那台机器上建目录, 建库 (clone), 等慢机器读完状态, 常常超过普通请求的 15 秒; 不是幂等的, 超时也不重发 (#1212 线上: 重发撞上前一次, 报 409 却留下半截)
@@ -43,9 +43,23 @@ async function provision(call, p, v, sub, name) {
   return v.json ? JSON.stringify(r, null, 2) : provisionText(r);
 }
 
+/** 转授结果的文字版 (#1726): 授给谁, 这次加了收了几个, 它现在直授的全部。 */
+export function grantText(r) {
+  const now = (r.workspaces ?? []).map((w) => w.name).join(", ") || "无";
+  return `${r.to.name} (${r.to.id}): 加 ${r.added.length} 个, 收 ${r.dropped.length} 个; 现在直授 ${now}\n它下一次 hxaioa workspaces 就带这些的登录`;
+}
+
+// grant 授, ungrant 收 (#1726): 要 provision; 只能转授自己清单里有, 颁发人机器上的工作区
+async function grant(call, p, v, sub, to, names) {
+  if (!to || !names.length) throw new ApiError(0, `用法: hxaioa workspaces ${sub} <令牌 id 或名字> <工作区名...>`);
+  const r = await call(p, "POST", PATH_WS_GRANT, { to, [sub === "grant" ? "add" : "drop"]: names });
+  return v.json ? JSON.stringify(r, null, 2) : grantText(r);
+}
+
 export async function workspaces(call, p, v, args = []) {
-  const [sub, name] = args;
+  const [sub, name, ...rest] = args;
   if (sub === "new" || sub === "check") return provision(call, p, v, sub, name);
+  if (sub === "grant" || sub === "ungrant") return grant(call, p, v, sub, name, rest);
   const r = await call(p, "GET", `${PATH_WS}${v.prompt ? `?prompt=${encodeURIComponent(v.prompt)}` : ""}`);
   if (v.prompt) {
     const hit = (r.workspaces ?? []).find((w) => w.profile === v.prompt);

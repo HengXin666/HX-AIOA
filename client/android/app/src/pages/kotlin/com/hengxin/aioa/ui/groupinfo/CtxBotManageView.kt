@@ -77,6 +77,8 @@ fun CtxBotManageView(
     onPermSave: () -> Unit = {},
     // 名称就地改 (#1252, 点头像直接进的设置也能改名): 服务端 canEdit 才传, 为 null 不出名称框
     onRename: (suspend (String) -> Unit)? = null,
+    // 补授工作区 (#1692 #1726): 颁发人且有在线 hxoa 接入时才传, 为 null 不出这一行
+    onWorkspaces: (() -> Unit)? = null,
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -113,6 +115,11 @@ fun CtxBotManageView(
                 if (data.canReset) KitRow(AgentKinds.BRIDGE_RESET, AgentKinds.BRIDGE_RESET_SUB, subLines = 2, end = { HxButton(AgentKinds.BRIDGE_RESET, onClick = onReset, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, enabled = !busy) })
             }
             perms?.let { CtxPermsSection(it, busy, onPermToggle, onPermSave) }
+            onWorkspaces?.let { open ->
+                KitRowGroup {
+                    KitRow(com.hengxin.aioa.ui.hxoa.HxoaGrantText.SECTION_TITLE, com.hengxin.aioa.ui.hxoa.HxoaGrantText.SECTION_SUB, subLines = 2, end = { HxButton(com.hengxin.aioa.ui.hxoa.HxoaGrantText.BUTTON, onClick = open, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, enabled = !busy) })
+                }
+            }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 onUnface?.let { HxButton(AVATAR_RESET, onClick = it, variant = HxButtonVariant.Secondary, enabled = !busy) }

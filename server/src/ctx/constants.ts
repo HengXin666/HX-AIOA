@@ -48,6 +48,7 @@ export const ERR_CTX_NAME_TAKEN = "已有同名的外接令牌";
 export const ERR_CTX_SCOPE = "范围不合法或看不到";
 // #1212: 只有接入它的人本人能改它的范围与权限
 // #1212: 开通工作区要接入人单独打开
+export const ERR_WS_GRANT_NO_HXOA = "接入人没启用 hxoa 插件, 没有工作区可转授";
 export const ERR_PROVISION_PERM = "接入人没给你开通工作区的权限 (provision), 请他在群资料 → 管理 → 权限里勾上";
 export const ERR_RECONFIGURE_ISSUER = "只有接入它的人能改它的范围与权限";
 export const ERR_CTX_PERMS = "权限需为 read / listen / send / dispatch / register 的非空组合";

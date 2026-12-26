@@ -275,7 +275,18 @@ export const AOP_POINTS_GRANT = {
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
     input: { grant: ctx("CtxGrant"), token: ctx("string"), req: ctx("CtxProvisionReq"), base: ctx("string") },
     output: { name: scalar("string"), host: scalar("string?"), path: scalar("string?"), key: scalar("string?"), steps: list("CtxProvisionStep[]"), next: scalar("string?") },
-    core: "core:empty-steps (server/src/ctx/grant-points.ts provisionWorkspace; 缺的项由 server/src/ctx/workspaces.ts 补成未配)",
+    core: "core:empty-steps (server/src/ctx/workspaces.ts provisionWorkspace; 缺的项由 server/src/ctx/workspaces.ts 补成未配)",
     issue: "#1212",
+  },
+  // 转授工作区 (#1726, POST /ctx/workspaces/grant, 要 provision 权限): grant 是调度方, req.to 是同颁发人的另一把令牌; hxoa 只授调度方清单里有, 颁发人机器上的, 写进直授表, 那把令牌下次查清单当场带登录
+  "agent.workspace.grant": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), token: ctx("string"), req: ctx("CtxWsGrantReq") },
+    output: { to: scalar("{ id: string; name: string }"), added: list("string[]"), dropped: list("string[]"), workspaces: list("{ key: string; name: string }[]") },
+    core: "core:conflict (server/src/ctx/workspaces.ts grantWorkspace: 没启用 hxoa, 409)",
+    issue: "#1726",
   },
 } as const satisfies Record<string, AopPointDef>;

@@ -18,7 +18,7 @@ export const MAX_REST = 24;
 const REST_STMT = 100;
 
 // 每小时活跃入口封顶, 再多并进其他 (这一行 KV 每小时多约 1 KB)
-const MAX_ACT = 24;
+const MAX_ACT = 48; // #23241: 24 个时满载小时一成多入口并进"其他", 成了时长最大的一项
 
 type Acc = { n: number; r: number; w: number; ret?: number };
 

@@ -169,6 +169,7 @@ export const PATH_CTX_TOPIC_REVERT = "/api/v1/ctx/topics/{id}/edits/{edit}/rever
 export const PATH_CTX_TURN = "/api/v1/ctx/turn/{seq}";
 export const PATH_CTX_WORKING = "/api/v1/ctx/working";
 export const PATH_CTX_WORKSPACES = "/api/v1/ctx/workspaces";
+export const PATH_CTX_WORKSPACES_GRANT = "/api/v1/ctx/workspaces/grant";
 export const PATH_DEPLOY_CAPS = "/api/v1/deploy/caps";
 export const PATH_DEVICE_WEBPUSH = "/api/v1/devices/{device}/webpush";
 export const PATH_DISPATCH_FAILS = "/api/v1/dispatch/fails";
