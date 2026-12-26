@@ -235,6 +235,7 @@ export async function resolveEvent(core: Core, id: string): Promise<Envelope> {
   if (ev.kind === "event") ev.data = { ...ev.data, status: "resolved" };
   const saved = await core.store.put(ev);
   core.sockets.deliverEv(saved);
+  if (groupOf(saved)) core.ctx?.stream?.dirty("room", { room: groupOf(saved)! }); // 读副本 (#1794): 换了新 seq 不走 pipeline
   return saved;
 }
 

@@ -96,6 +96,7 @@ export async function removeMessage(core: Core, who: Principal, seq: number, mod
   await core.store.pruneTombstones(now - TOMBSTONE_KEEP_MS);
   syncFavorites(core, core.chats.dropFavorite(saved.deleted?.seq ?? seq));
   core.sockets.deliverEv(saved);
+  if (groupOf(ev)) core.ctx?.stream?.dirty("room", { room: groupOf(ev)! }); // 读副本 (#1794): 换墓碑不走 pipeline, 流里不推; 墓碑占窗口 (#1849), 整群作废
   return saved;
 }
 

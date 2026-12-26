@@ -128,7 +128,9 @@ function memberPatch(core: Core, channel: string, uid: string, admin: boolean, p
   if (pinned !== undefined) core.rooms.patchPrefs(channel, uid, { pinned });
   const shared = pick(p, SHARED);
   if (admin && Object.keys(shared).length) {
+    const was = core.chats.chat(channel)?.title;
     core.chats.patchChat(channel, shared as ChatPatch);
+    if ("title" in shared && shared.title !== was) core.ctx?.stream?.dirty("room", { room: channel }); // 读副本 (#1794): json 每条带群名
     syncChat(core, channel);
   } else if (pinned !== undefined) syncSelf(core, channel, uid);
   return json({ chat: memberView(core, channel, uid) });
@@ -159,7 +161,9 @@ async function patchChat(c: ReqCtx): Promise<Response> {
     await core.chats.feed.load(core);
     await core.chats.feed.set(core, channel, feedTags ?? undefined, (core.chats.chat(channel)?.feedRev ?? 0) + 1);
   }
+  const was = core.chats.chat(channel)?.title;
   const meta = Object.keys(other).length || !("feedTags" in rest) ? core.chats.patchChat(channel, other) : (core.chats.chat(channel) ?? { channel, updated: Date.now() });
+  if (meta.title !== was) core.ctx?.stream?.dirty("room", { room: channel }); // 读副本 (#1794): json 每条带群名
   syncChat(core, channel, { ownerOnly: Object.keys(rest).every((k) => PERSONAL.includes(k)) });
   return json({ chat: ownerView(core, meta) });
 }
