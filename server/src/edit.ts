@@ -48,7 +48,7 @@ async function editAs(core: Core, ev: Envelope, grp: string, raw: unknown, edito
   if (final === old) return ev;
   const next = { ...ev, data: withText(ev.data, final), edited: editedNext(ev.edited, old, now) } as Envelope;
   await core.store.rewrite(next);
-  core.sockets.toEvAudience(next, { t: "ev", ev: next });
+  core.sockets.toEvAudience(next, { t: "ev", ev: next }, true);
   return next;
 }
 
