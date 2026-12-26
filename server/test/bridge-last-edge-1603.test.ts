@@ -94,8 +94,8 @@ test("边缘那份过期, 版本不对, 或清理过: 照旧读表", async () =>
   assert.equal(edge.snap, null, "清理删掉边缘那份");
 });
 
-test("改旧行的标签 (落定行 done 早于现在): 删掉边缘那份", async () => {
-  const { sql } = counted();
+test("改旧行的标签 (落定行 done 早于现在): 只换那一把令牌并重存边缘 (#1741), 下次冷唤醒拿到改后的行", async () => {
+  const { raw, sql, n } = counted();
   const edge = fakeEdge();
   const now = Date.now();
   const s = await cold(sql, edge, now);
@@ -105,5 +105,9 @@ test("改旧行的标签 (落定行 done 早于现在): 删掉边缘那份", asy
   assert.ok(edge.snap);
   s.bridge({ gid: "g1", seq: 1, room: "r", gateway: "gw", mid: "m1", state: "replied", reason: "", at: now - 60 * MIN, done: now - 60 * MIN });
   await s.lb.idle();
-  assert.equal(edge.snap, null);
+  assert.equal(edge.snap?.rows.find(([g]) => g === "g1")?.[1]?.state, "replied");
+  const next = await cold(sql, edge, now);
+  n.latest = 0;
+  assert.equal(key(next.bridgeLatestMany(["g1"]).get("g1")), key(truth(raw, "g1")));
+  assert.equal(n.latest, 0);
 });

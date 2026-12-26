@@ -140,7 +140,7 @@ export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
     read: st.read,
     oldest: hits.length ? Math.min(...hits.map((m) => m.ts)) : 0,
     scoped: !!only || !!sp.get(CTX_Q.task),
-    until: tasks.length ? await c.core.ctx.store.activeUntil(c.grant.id, now, async (seq) => (await c.core.store.bySeq(seq))?.ts ?? 0) : 0,
+    until: tasks.length ? await c.core.ctx.store.activeUntil(c.grant.id, now, (seq) => c.core.store.tsAt(seq)) : 0,
   };
   res.headers.set(CTX_SEARCH_SCAN_HEADER, ctxSearchScanText(meta));
   if (!only && st.lanes.length <= CTX_SEARCH_LANES_MAX) {
