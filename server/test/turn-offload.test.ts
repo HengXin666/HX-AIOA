@@ -11,8 +11,8 @@ import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 
 // #22166: 回合过程状态 (开张卡, 段落, 动态, 回执) 存插件后端 (主人 VPS 的 pstore, 切点 store.vps.call), 实时走临时帧;
-// 主人定 (2026-12-26): 首段插 ev 1 行把位置定住, 定稿原地 UPDATE (记 rev), 回执并进最终卡; 每回合 INSERT 1 DELETE 0 UPDATE 1
-// 对照: core (纯 CF 部署, 没有 VPS) 每回合 INSERT 3 DELETE 语句 3 (开张插, 首段删旧插新, 回执插) 加落定原地 UPDATE 1
+// 主人定 (2026-12-26): 首段插 ev 1 行把位置定住, 定稿原地 UPDATE (记 rev); 每回合 INSERT 1 DELETE 0 UPDATE 1
+// 回执 (#1784): 人起的回合不回执; Agent 派的活回执并进卡, 卡换一次新 seq (两条路径同); 对照: core 首段插 (先删 0 行) 加落定原地 UPDATE 1
 const WS = "w:team";
 const G1 = "1001";
 const ISSUER = "u_in";
@@ -102,15 +102,22 @@ function setup(sql: SqlStorage, opt: { plugin: boolean; store?: ReturnType<typeo
     ctx.store.join(ctx.store.grant(r.grant.id)!);
     return r.grant.id;
   };
-  const say = async (id: string, text: string, by = PEER) => {
+  // 派活的 Agent (#1784): 读写外接令牌, 回执给它
+  const agent = async () => {
+    const r = await ctx.store.issue(ISSUER, { kind: "local", name: "PM", scope: { kind: "room", channel: G1 }, perms: ["read", "send", "listen"], mention: { mode: "all" }, ttlMs: 86_400_000 } as never);
+    ctx.store.join(ctx.store.grant(r.grant.id)!);
+    return r.grant.id;
+  };
+  const say = async (id: string, text: string, by = PEER, from?: string) => {
     const input = messageInput({ text }) as EventInput;
-    Object.assign(input, { channel: G1, mentions: [ctxMention(id)] });
-    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${by}`, name: by, type: "user" }, by } as never, ROUTE_ROOM);
+    Object.assign(input, { channel: G1, mentions: [ctxMention(id)] }, from ? { hop: 1 } : {});
+    const src = from ? { source: { id: ctxMention(from), name: "PM", type: "ctx" } } : { source: { id: `user:${by}`, name: by, type: "user" }, by };
+    const ev = await t.core.pipeline.fromInput(input, src as never, ROUTE_ROOM);
     await new Promise((r) => setTimeout(r, 20));
     return ev;
   };
   const roomMsgs = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => !e.deleted);
-  return { ...t, ctx, hub, store, grant, say, pushes, evFrames, triggers, peerWs, roomMsgs };
+  return { ...t, ctx, hub, store, grant, agent, say, pushes, evFrames, triggers, peerWs, roomMsgs };
 }
 
 /** 包住 exec 数 ev 的 INSERT, DELETE, UPDATE 语句 (del 是语句数, 不论删了几行; gone 是真删掉的行; upd 是 UPDATE ev 语句数, seq 是手抬 sqlite_sequence 的次数, #22729 起为 0)。 */
@@ -140,9 +147,10 @@ async function chat(t: { core: { pipeline: { fromInput: (i: EventInput, o: never
 }
 
 /** 一整个桥接回合: 转发 → 开张 (动态) → 回调首段 → (别人插一句) → 盯梢接两段 → 动态 → 落定 (回执)。 */
-async function fullTurn(t: ReturnType<typeof setup>, o: { chat?: boolean } = {}) {
+async function fullTurn(t: ReturnType<typeof setup>, o: { chat?: boolean; pm?: boolean } = {}) {
   const hark = await t.grant();
-  const ask = await t.say(hark, "@Hark 跑个长任务");
+  const pm = o.pm ? await t.agent() : undefined;
+  const ask = await t.say(hark, "@Hark 跑个长任务", PEER, pm);
   const c = countEv(t.sql);
   t.evFrames.length = 0;
   t.triggers.length = 0;
@@ -162,24 +170,44 @@ async function fullTurn(t: ReturnType<typeof setup>, o: { chat?: boolean } = {})
   const mid = { ins: c.ins(), del: c.del(), upd: c.upd(), after: { ins: c2.ins(), del: c2.del(), upd: c2.upd() } };
   await t.ctx.bridgeEnd("gw", "m1");
   await new Promise((r) => setTimeout(r, 20));
-  return { hark, ask, said, pin, open, first, mid, ins: c.ins(), del: c.del(), upd: c.upd(), seq: c.seq(), gone: c.gone() };
+  return { hark, pm, ask, said, pin, open, first, mid, ins: c.ins(), del: c.del(), upd: c.upd(), seq: c.seq(), gone: c.gone() };
 }
 
 const atPeer = (evs: Envelope[]) => evs.filter((e) => e.mentions?.includes(PEER));
 
-test("core (没有 VPS): 一回合 INSERT 2, DELETE 语句 2 (删 0 行), UPDATE 1, 回执单发一条 @ 起回合的人 (开张卡只在内存, #1631)", async () => {
+test("core (没有 VPS): 人起的回合 INSERT 1, DELETE 语句 1 (删 0 行), UPDATE 1, 不回执, 不 @ 起回合的人 (开张卡只在内存, #1631; #1784)", async () => {
   const t = setup(memSql(), { plugin: false });
   const r = await fullTurn(t);
-  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone, upd: r.upd, seq: r.seq }, { ins: 2, del: 2, gone: 0, upd: 1, seq: 1 }, "开张只在内存 (预留自增号改 sqlite_sequence, #1631), 首段插 (先删 0 行), 回执插 (先删 0 行); 落定原地 UPDATE (记 rev, 不手抬序列 #22729)");
+  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone, upd: r.upd, seq: r.seq }, { ins: 1, del: 1, gone: 0, upd: 1, seq: 1 }, "开张只在内存 (预留自增号改 sqlite_sequence, #1631), 首段插 (先删 0 行); 落定原地 UPDATE (记 rev, 不手抬序列 #22729); 没有回执");
   console.log("core 每回合语句:", JSON.stringify({ open: r.open, first: r.first, total: { ins: r.ins, del: r.del, upd: r.upd, seqUpd: r.seq } }));
   const msgs = t.roomMsgs().filter((e) => e.seq > r.ask.seq);
-  assert.equal(msgs.length, 2, "回合卡 + 回执");
+  assert.equal(msgs.length, 1, "只有回合卡");
   assert.deepEqual(texts(cardOf(msgs[0])), ["第一段", "第二段", "第三段"]);
-  assert.equal(atPeer(t.triggers).length, 1, "回执 @ 起回合的人一次");
-  assert.deepEqual(t.pushes, [], "回合卡与回执的路由只走长连接, 不走厂商推送");
+  assert.equal(atPeer(t.triggers).length, 0, "不 @ 起回合的人");
+  assert.equal(atPeer(t.evFrames).length, 0);
+  assert.deepEqual(t.pushes, [], "回合卡的路由只走长连接, 不走厂商推送");
 });
 
-test("插件 (VPS 在): 开张只发临时帧; 首段插 1 行定位置; 后续段与动态只发临时帧; 落定原地 UPDATE 带回执的 @; 整回合 INSERT 1 DELETE 0", async () => {
+test("Agent 派的活 (#1784): core 与插件都把回执并进卡, 卡换一次新 seq 顶到最新, @ 只给派活的 Agent, 不单发", async () => {
+  for (const plugin of [false, true]) {
+    const t = setup(memSql(), { plugin });
+    const r = await fullTurn(t, { chat: true, pm: true });
+    const name = plugin ? "插件" : "core";
+    const msgs = t.roomMsgs().filter((e) => e.seq > r.ask.seq && e.id !== r.said!.id);
+    assert.equal(msgs.length, 1, `${name}: 群里这一回合只有那张卡`);
+    const card = msgs[0]!;
+    assert.equal(cardOf(card)?.state, "done");
+    assert.deepEqual(card.mentions, [ctxMention(r.pm!)], `${name}: 卡 @ 派活的 Agent`);
+    assert.equal(card.kind === "event" && card.data.rcpt?.to, ctxMention(r.pm!));
+    assert.ok(card.seq > r.said!.seq, `${name}: 卡顶到插话之后 (群里最新)`);
+    assert.equal(t.triggers.filter((e) => e.mentions?.includes(ctxMention(r.pm!))).length, 1, `${name}: 派活的 Agent 被触发一次`);
+    assert.equal(atPeer(t.triggers).length, 0, `${name}: 人不被 @`);
+    assert.deepEqual(t.pushes, []);
+    assert.deepEqual({ ins: r.ins, del: r.del, upd: r.upd }, plugin ? { ins: 2, del: 1, upd: 1 } : { ins: 2, del: 2, upd: 1 }, `${name}: 并进卡多一次删旧插新`);
+  }
+});
+
+test("插件 (VPS 在): 开张只发临时帧; 首段插 1 行定位置; 后续段与动态只发临时帧; 落定原地 UPDATE; 人起的回合不回执; 整回合 INSERT 1 DELETE 0", async () => {
   const core = setup(memSql(), { plugin: false });
   const base = await fullTurn(core);
   const t = setup(memSql(), { plugin: true });
@@ -200,12 +228,11 @@ test("插件 (VPS 在): 开张只发临时帧; 首段插 1 行定位置; 后续�
   assert.equal(card.reply?.seq, r.ask.seq, "引用起回合那条 @");
   assert.equal(card.dedupeKey, `bridge:${r.ask.seq}`, "同去重键");
   assert.deepEqual(card.route, ref.route, "同路由");
-  // 推送对照: 厂商推送都没有; @ 起回合的人的 ev 帧与 @ 触发各一次, 在落定这一步 (同 core 回执那一刻)
+  // 推送对照: 厂商推送都没有; 人起的回合不 @ 他 (#1784), 同 core
   assert.deepEqual(t.pushes, core.pushes);
-  assert.equal(atPeer(t.evFrames).length, atPeer(core.evFrames).length);
+  assert.equal(atPeer(t.evFrames).length, 0);
   assert.equal(atPeer(t.triggers).length, atPeer(core.triggers).length);
-  assert.equal(atPeer(t.evFrames)[0]!.id, card.id);
-  assert.equal(card.kind === "event" && card.data.rcpt?.seq, r.ask.seq, "回执并进卡 (data.rcpt), 不再另发");
+  assert.equal(card.kind === "event" && card.data.rcpt, undefined, "不回执");
   // ev 帧: 首段那一下 (同 core 首段) 与落定那一下各 1
   const cardFrames = (evs: Envelope[], dk: string) => evs.filter((e) => e.dedupeKey === dk);
   assert.equal(cardFrames(t.evFrames, card.dedupeKey!).length, 2, "首段 + 落定");
@@ -230,7 +257,7 @@ test("位置同 core: 首段之后别人插的话在卡后面, 落定后卡不�
     assert.ok(card.seq < r.said!.seq, `${plugin ? "插件" : "core"}: 插话在卡后面`);
     assert.equal(cardOf(card)?.state, "done");
     const turnMsgs = t.roomMsgs().filter((e) => e.seq > r.ask.seq && e.id !== r.said!.id);
-    assert.equal(turnMsgs.length, plugin ? 1 : 2, plugin ? "插件: 回执并进卡, 1 条" : "core: 卡 + 回执");
+    assert.equal(turnMsgs.length, 1, `${plugin ? "插件" : "core"}: 人起的回合不回执 (#1784), 1 条`);
     if (plugin) assert.deepEqual({ ins: r.ins, del: r.del, upd: r.upd }, { ins: 1, del: 0, upd: 1 });
   }
 });
@@ -281,7 +308,7 @@ test("VPS 不通: 新回合照 core 写 ev; 进行中掉线的回合整回合退
   vps.st.down = true;
   const t = setup(memSql(), { plugin: true, store: vps });
   const r = await fullTurn(t);
-  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone }, { ins: 2, del: 2, gone: 0 }, "同 core (开张卡只在内存, #1631)");
+  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone }, { ins: 1, del: 1, gone: 0 }, "同 core (开张卡只在内存, #1631)");
   assert.equal(t.peerWs.frames.filter((f) => f.t === "turn").length, 0, "不发临时帧");
   // 回合中途掉线 (首段之后)
   const vps2 = fakePstore();
@@ -301,7 +328,7 @@ test("VPS 不通: 新回合照 core 写 ev; 进行中掉线的回合整回合退
   assert.deepEqual(texts(cardOf(mid[0])), ["第一段", "第二段"]);
   await u.ctx.bridgeEnd("gw", "m1");
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(c.gone(), 0, "退回也不删那一行 (首段那一行原地写; 退回后这一回合就是 core, 回执照 core 单发: 插之前的 DELETE 删 0 行)");
+  assert.equal(c.gone(), 0, "退回也不删那一行 (首段那一行原地写; 退回后这一回合就是 core)");
   const done = u.roomMsgs().filter((e) => e.seq > ask.seq && e.dedupeKey?.startsWith("bridge:"));
   assert.equal(cardOf(done[0])?.state, "done");
   assert.equal(done[0]!.seq, pin);
@@ -351,7 +378,7 @@ async function longTurn(plugin: boolean) {
 
 test("回执并进卡后不来回 @: 收到它的桥接回合不再回执; 回执观测算已回执", async () => {
   const t = setup(memSql(), { plugin: true });
-  const r = await fullTurn(t);
+  const r = await fullTurn(t, { pm: true });
   const card = t.roomMsgs().find((e) => e.dedupeKey === `bridge:${r.ask.seq}`)!;
   const { receiptTo } = await import("../src/ctx/receipt");
   assert.equal(receiptTo(t.core, t.ctx.store.grant(r.hark)!, card, Date.now()), null, "起回合的是回执 (卡带 data.rcpt) 时不回执");

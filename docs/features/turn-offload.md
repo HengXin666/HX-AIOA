@@ -54,7 +54,7 @@
 | `agent.turn.load` | `{ grant, room, sid, key }` | `{ cards: TurnSlot[] }` | 按去重键从 ev 读 (`ctx/send.ts` `turnSlots`) |
 | `agent.turn.store` | `{ grant, room, key, source, writes: TurnWrite[], ref, durable, settle }` | `{ stored }` | 经 pipeline 按去重键写 ev (`ctx/send.ts` `writeTurn`) |
 | `agent.turn.replay` | `{ uid, room? }` | `{ turns: LiveTurn[] }` | 空 |
-| `agent.turn.receipt.post` | `{ grant, channel, seq, state, to, text }` | `{ posted }` | 单发一条回执消息 (`ctx/receipt.ts` `postReceipt`) |
+| `agent.turn.receipt.post` | `{ grant, channel, seq, state, to, text }` | `{ posted }` | 回执并进落定的回合卡, 没有卡才单发 (`ctx/receipt.ts` `postReceipt`, #1784) |
 
 云 Agent 插件 (`server/src/cloud-agent/turn-live.ts`) 在四个点上各一层; 存储走已有的 `store.vps.call` (hxoa 插件那层转 hxoad pstore)。Web 端: `client/web/src/core/live-turns.ts` (帧与刷新), 纯逻辑 `live-turns-model.ts` (自测 `live-turns.check.ts`)。
 

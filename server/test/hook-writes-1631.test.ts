@@ -190,7 +190,7 @@ test("一回合 hook 计行: 开张不插 ev, 首段只插一次不删, 落定�
   assert.equal(evIns(steps[0]![1]), 0, "run.started 开张不插 ev");
   assert.equal(evIns(steps[1]![1]), 1, "首段插一次");
   assert.equal(evDel(steps[1]![1]), 0, "首段没有旧行可删");
-  assert.equal(total.ins, 2, "一回合 hook 里 ev 只插首段与回执 (#1209) 两次");
+  assert.equal(total.ins, 1, "一回合 hook 里 ev 只插首段一次 (人起的回合不回执, #1784)");
 });
 
 test("开张卡没正文就落定 (超时): 按预留 seq 插一行, 位置与开张时相同", async () => {
