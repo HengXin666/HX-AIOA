@@ -1,5 +1,6 @@
 import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS } from "@hx-aioa/protocol";
 import type { Bridge } from "./store";
+export { BridgeHold } from "./bridge-hold";
 
 // 开着的与刚落定的转发行常驻内存 (#21337 P6): 回调与盯梢每次改回合卡都要重算本群工作状态 (bridgeRoom), 原来每次按 ctx_bridge_open 读本群全部开着的行 (线上约 31 行/次);
 // 写 ctx_bridge 的都在 CtxStore 里, 每处写完把落库后的行 (RETURNING) 交给这里, 读的地方 (工作状态, 排队, 坑位, 回调按 mid 找) 不再读表;

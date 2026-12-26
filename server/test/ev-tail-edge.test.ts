@@ -75,7 +75,7 @@ test("mailIn 入库: 冷实例的同类合并扫描从 300 行降到 1 + 新行"
   const reads = m.take();
 
   assert.ok(baseline >= RECENT_SCAN, `改前读 ${baseline} 行`);
-  assert.ok(reads <= 4, `改后读 ${reads} 行 (MAX(seq) 1 + 新行 3)`);
+  assert.ok(reads <= 5, `改后读 ${reads} 行 (MAX(seq) 1 + 新行 3 + 冷实例第一次插入读最大 rev 1, #22729 换掉手抬序列的写)`);
   assert.deepEqual(after.recent(RECENT_SCAN), truth(sql, RECENT_SCAN));
 });
 

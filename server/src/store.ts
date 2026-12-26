@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { CardOverlay, GRP_REV_INDEX, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore } from "./store-rev";
+import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { migrateLegacy } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
@@ -56,6 +56,7 @@ export class EventStore {
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: TopicStore | null = null; // 议题汇总表 (#1435), Hub 接上
   private top: number | null = null; // 游标的头 (#22727): ctx/me 每次都要, 写入时跟着推, 删行才重读
+  private revHi: number | undefined; // 已发出还没被序列盖住的最大 rev (#22729), 冷实例第一次用时取库里最大的 rev
 
   constructor(
     private readonly sql: SqlStorage,
@@ -149,20 +150,8 @@ export class EventStore {
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
     const old = fresh ? [] : this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
-    const row = this.sql
-      .exec<{ seq: number }>(
-        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
-        ev.id,
-        ev.ts,
-        ev.kind,
-        EventStore.dedupeOf(ev),
-        strip(ev),
-        groupOf(ev),
-        ev.deleted?.at ?? null,
-        ev.cid ?? null,
-        ev.topic ?? null,
-      )
-      .one();
+    const row = { seq: insertEv(this.sql, (this.revHi ??= maxRev(this.sql)), [ev.id, ev.ts, ev.kind, EventStore.dedupeOf(ev), strip(ev), groupOf(ev), ev.deleted?.at ?? null, ev.cid ?? null, ev.topic ?? null]) };
+    this.revHi = 0;
     const saved = { ...ev, seq: row.seq };
     if (this.top !== null) this.top = Math.max(this.top, row.seq);
     if (old[0]) this.runs.gone(old[0].seq);
@@ -205,10 +194,11 @@ export class EventStore {
 
   /** 回合卡落定原地写 (#1463, 见 store-rev.ts): 没命中 (撤回, 清群, 已落定) 返回 null, 调用方丢弃, 不退回 put (退回会以新 seq 复活)。 */
   settleInPlace(ev: Envelope): Envelope | null {
-    const out = cardState(ev) === "going" ? null : settleRow(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), strip);
+    const out = cardState(ev) === "going" ? null : settleRow(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), strip, (this.revHi ??= maxRev(this.sql)));
     this.held.delete(ev.id);
     this.mine.delete(ev.id);
     if (!out) return null;
+    this.revHi = out.rev ?? this.revHi;
     if (this.top !== null) this.top = Math.max(this.top, out.rev ?? 0);
     this.topicStat?.forget(out.topic), this.revs.add(out, groupOf(out)); // 议题列表的最新一条缓存 (#1524); 原地落定记进内存 (#1552)
     if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));

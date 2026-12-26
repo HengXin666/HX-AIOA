@@ -161,7 +161,9 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   try {
     // 网关 run.started 已推过送达 (#1055): 首条回复不再推
     const acked = !!hub.bridges && preAcked(hub.bridges, gateway, mid);
-    const hit = await core.ctx.bridged(gateway, mid, first.parts, ok, ok ? "" : str(body.error) || status, { acked });
+    // 首条就落定 (#22729): 不盯或 final 且没附件要存, 盯梢中间态只记内存, 下面 bridgeEnd 一条写成 replied
+    const hold = ok && (!watch || (final && !first.media.length));
+    const hit = await core.ctx.bridged(gateway, mid, first.parts, ok, ok ? "" : str(body.error) || status, { acked, hold });
     // 回合失败像额度用完 (#894): 交接包存好, 同组有备用就交给它
     if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, mid)) return hit;
@@ -173,6 +175,8 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
     // 首段或登记出错: 不留没人盯的 watching
     await core.ctx.bridgeEnd(gateway, mid).catch(() => undefined);
     throw e;
+  } finally {
+    core.ctx.store.flushHeld();
   }
 }
 

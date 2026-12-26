@@ -12,11 +12,12 @@ type Row = { seq: number; body: string };
 export type RevPage = { rows: Envelope[]; full: boolean };
 
 /**
- * 库里这行还是 going, 没撤回, 群, 议题, 去重键, cid 都没变时, 一条 UPDATE 换正文并记 rev, 命中再把序列推到这个号;
- * seq 与列 ts 不变 (正文里的 ts 是落定时间)。行写: ev 1 + ev_rev 1 + sqlite_sequence 1。没命中返回 null。
+ * 库里这行还是 going, 没撤回, 群, 议题, 去重键, cid 都没变时, 一条 UPDATE 换正文并记 rev; seq 与列 ts 不变 (正文里的 ts 是落定时间)。
+ * rev 取 max(序列, hi) + 1, hi 是已发出还没被序列盖住的最大 rev (#22729): 不再手抬 sqlite_sequence, 下一次插入按 insertEv 显式取号, 合进插入本来就写的那次序列。
+ * 行写: ev 1 + ev_rev 1。没命中返回 null。
  */
-export function settleRow(sql: SqlStorage, ev: Envelope, grp: string | null, dedupe: string | null, strip: (ev: Envelope) => string): Envelope | null {
-  const next = sql.exec<{ n: number }>("SELECT seq + 1 AS n FROM sqlite_sequence WHERE name = 'ev'").toArray()[0]?.n;
+export function settleRow(sql: SqlStorage, ev: Envelope, grp: string | null, dedupe: string | null, strip: (ev: Envelope) => string, hi: number): Envelope | null {
+  const next = sql.exec<{ n: number }>("SELECT MAX(seq, ?) + 1 AS n FROM sqlite_sequence WHERE name = 'ev'", hi).toArray()[0]?.n;
   if (!next) return null;
   const saved = { ...ev, rev: next } as Envelope;
   const hit = sql
@@ -32,8 +33,17 @@ export function settleRow(sql: SqlStorage, ev: Envelope, grp: string | null, ded
     )
     .toArray();
   if (!hit.length) return null;
-  sql.exec("UPDATE sqlite_sequence SET seq = ? WHERE name = 'ev' AND seq < ?", next, next);
   return { ...saved, seq: hit[0]!.seq } as Envelope;
+}
+
+const INSERT_COLS = "id, ts, kind, dedupe, body, grp, gone, cid, topic";
+const INSERT_SQL = `INSERT INTO ev (${INSERT_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`;
+// 有没盖住的 rev 时显式取号 (#22729): 比序列与 rev 都大, AUTOINCREMENT 照常把序列推到它 (插入本来就写序列, 不多一行)
+const INSERT_ABOVE_SQL = `INSERT INTO ev (seq, ${INSERT_COLS}) VALUES ((SELECT MAX(seq, ?) + 1 FROM sqlite_sequence WHERE name = 'ev'), ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`;
+
+/** 插一行 ev 返回 seq; hi 是已发出还没被序列盖住的最大 rev (没有为 0), 新行的 seq 一定比它大。 */
+export function insertEv(sql: SqlStorage, hi: number, cols: unknown[]): number {
+  return (hi ? sql.exec<{ seq: number }>(INSERT_ABOVE_SQL, hi, ...cols) : sql.exec<{ seq: number }>(INSERT_SQL, ...cols)).one().seq;
 }
 
 /** rev 在游标之后且 seq 不在之后的 (seq 之后的已在主查询里), 走 ev_rev。 */
