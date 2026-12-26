@@ -1,5 +1,6 @@
 import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, ctxSourceId, declineOf, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
+import { eventText } from "../event-text";
 import { hopOf, isBotSource, senderUid } from "../bots";
 import { refOf } from "../chat";
 import type { Core } from "../core";
@@ -16,7 +17,7 @@ import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
 import { noteFail } from "./dispatch-fail";
 
-// 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 去重键 rcpt:<状态>:<seq>, 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一条已完成
+// 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 派活的 Agent 一次 (人起的回合不发, #1784), 并进回合卡尾部; 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一次已完成
 export const RECEIPT_KEY = "rcpt:";
 const POINT = "agent.turn.receipt";
 const REPLY_MAX = 300;
@@ -55,30 +56,45 @@ export function receiptTo(core: Core, g: CtxGrant, ref: Envelope | null | undefi
   return f && f.id !== `${CTX_MENTION_PREFIX}${g.id}` ? f : null;
 }
 
+/** 回执只给派活的 Agent (#1784): 人在群里看得到回合卡本身, 不再 @ 他, 不推送; 落定发回执与观测的分母同一判据。 */
+export const receiptWanted = (f: TurnReceiptFrom | null | undefined): f is TurnReceiptFrom => !!f && f.kind !== "user";
+
 /** 这条是回执: 单发的回执消息, 或带着回执 @ 的回合卡 (#22166 插件把回执并进落定那条)。 */
 export const isReceipt = (ev: Envelope): boolean => !!ev.dedupeKey?.split("|").pop()?.startsWith(RECEIPT_KEY) || (ev.kind === "event" && !!ev.data.rcpt);
 
 const clip = (s: string) => (s.length > REPLY_MAX ? `${s.slice(0, REPLY_MAX)}…` : s);
 
-/** 切点 agent.turn.receipt 的 core:turn-receipt: 起回合的人 (人, 读写 / 桥接 / 只读 Agent) 都收一条 @, 自己不收; 人走推送, 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
+/** 切点 agent.turn.receipt 的 core:turn-receipt: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @, 人与自己不收; 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
 function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[] }): { to?: string; text: string } {
   const f = x.from;
-  if (!f || f.id === `${CTX_MENTION_PREFIX}${x.grant.id}`) return { text: "" };
+  if (!receiptWanted(f) || f.id === `${CTX_MENTION_PREFIX}${x.grant.id}`) return { text: "" };
   const head = `@${f.name} ${x.grant.name} ${STATE_TEXT[x.state]} · 用时 ${Math.max(1, Math.round(x.ms / MINUTE_MS))} 分`;
   const tail = x.state === "error" ? (x.reason ? `\n原因: ${x.reason}` : "") : x.reply ? `\n> ${clip(x.reply).replace(/\n/g, "\n> ")}` : "";
   const board = x.board.length ? `\n${BOARD_LINE}: ${x.board.map((t) => `「${t}」`).join("")}` : "";
   return { to: f.id, text: `${head}${tail}${board}` };
 }
 
-/** 切点 agent.turn.receipt.post 的 core: 发一条回执, 引用起回合那条, @ to, 接力深度沿用那条 (不加一层, 同 ctx sub), 同一回合同一状态只发一次。 */
+/**
+ * 切点 agent.turn.receipt.post 的 core: 有回合卡就把回执并进它的尾部 (#1784): 卡 @ to, data.rcpt 记收件人与状态, 正文末尾接回执文字, 按普通覆盖换新 seq 顶到群里最新;
+ * 没有落定的卡 (发送就失败, 或卡还在进行中) 才单发一条引用起回合那条的; 接力深度沿用那条 (不加一层, 同 ctx sub), 同一回合同一状态只发一次。
+ */
 async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string, state: ReceiptState, to: string, text: string): Promise<boolean> {
   if (await core.store.byDedupe(receiptKey(g.id, ref.seq, state)) || !new CtxReader(core, g).sees(room)) return false;
-  const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
-  if (typeof input === "string") return false;
-  Object.assign(input, { channel: room, dedupeKey: keyOf(state, ref.seq), mentions: [to], hop: hopOf(ref), reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
   const source = await ctxSource(core, g, room);
-  await core.pipeline.fromInput(input, { source }, turnRoute(core, room));
+  const card = await core.store.byDedupe(`${ctxSourceId(g.id)}|${TURN_KEY}${ref.seq}`);
+  if (card?.kind === "event" && !card.deleted && card.data.card && card.data.card.state !== "going") {
+    const r = card.data.rcpt;
+    if (r?.seq === ref.seq && r.to === to && (r.state ?? state) === state) return false;
+    const summary = `${eventText(card)}\n\n${text}`.slice(0, CTX_TEXT_MAX);
+    const next = { ...card, seq: 0, ts: Date.now(), mentions: [to], hop: hopOf(ref), data: { ...card.data, summary, rcpt: { seq: ref.seq, to, state } } } as Envelope;
+    await core.pipeline.ingest(next, null, turnRoute(core, room));
+  } else {
+    const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
+    if (typeof input === "string") return false;
+    Object.assign(input, { channel: room, dedupeKey: keyOf(state, ref.seq), mentions: [to], hop: hopOf(ref), reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
+    await core.pipeline.fromInput(input, { source }, turnRoute(core, room));
+  }
   core.presence.sent(room, source.id);
   return true;
 }
@@ -86,15 +102,6 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
 /** 回执怎么到收件人: 经切点 agent.turn.receipt.post, core 单发一条 (postReceipt)。 */
 const sendReceipt = (core: Core, g: CtxGrant, ref: Envelope, room: string, state: ReceiptState, to: string, text: string): Promise<boolean> =>
   aop.run(core, "agent.turn.receipt.post", { grant: g, channel: room, seq: ref.seq, state, to, text }, async (y) => ({ posted: await postReceipt(core, y.grant, ref, y.channel, y.state, y.to, y.text) })).then((r) => r.posted);
-
-/** 回执的收件人 (落定那一刻就定得下的部分, 插件把回执并进落定那条时用): 起回合的人, 且收件的 Agent 没挂着订阅; 不该发为 null。 */
-export async function receiptTarget(core: Core, g: CtxGrant, seq: number, at: number): Promise<{ to: TurnReceiptFrom; ref: Envelope } | null> {
-  const ref = await core.store.bySeq(seq);
-  const to = receiptTo(core, g, ref, at);
-  const room = ref && groupOf(ref);
-  if (!ref || !to || !room || (await subscribed(core, to, g.id, room))) return null;
-  return { to, ref };
-}
 
 /** 收件的 Agent 此刻挂着收这个 Agent 派活状态的订阅 (ctx sub / watch --kind op_state, #1522): 落定帧已推到, 断线重连也按快照对账, 不再落一条回执消息。 */
 export async function subscribed(core: Core, from: TurnReceiptFrom | null, agent: string, room: string): Promise<boolean> {
@@ -124,7 +131,7 @@ async function noteTurnFail(core: Core, g: CtxGrant, b: Bridge, d: Decline | nul
   await noteFail(core, g, { room: b.room, seq: card?.seq ?? b.seq, ...(topic ? { topic } : {}), reason, ...(d ? { decline: d.kind } : {}), said: d?.said ?? reason }, now);
 }
 
-/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 经切点 agent.turn.settled 让插件跟着变 (任务面板), 再经切点 agent.turn.receipt 给起回合的人发回执; 发不发按 receiptTo。 */
+/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 经切点 agent.turn.settled 让插件跟着变 (任务面板), 再经切点 agent.turn.receipt 给派活的 Agent 发回执; 发不发按 receiptTo 与 receiptWanted。 */
 export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now()): Promise<void> {
   const decline = settled === "done" ? await refused(core, b, now) : null;
   const refuse = decline?.why ?? "";

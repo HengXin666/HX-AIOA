@@ -8,7 +8,7 @@ import { receiptStatsLoad } from "../src/ctx/receipt-stats";
 import { CTX_STREAM_TAG } from "../src/ctx/stream";
 import { OWNER_UID, chatCore } from "./chat-core";
 
-// #1209: 桥接回合落定时以桥接 Agent 身份 @ 回起回合的人一次; 观测读时算谁在听, 听了多少, 省了多少
+// #1209 #1784: 桥接回合落定时以桥接 Agent 身份 @ 派活的 Agent 一次, 并进回合卡; 人起的回合不回执; 观测读时算谁在听, 听了多少, 省了多少
 const WS = "w:team";
 const G1 = "1001";
 const ISSUER = "u_in";
@@ -54,10 +54,11 @@ function setup(send: (n: number) => unknown = () => undefined) {
     return (ev as { seq: number }).seq;
   };
   const receipts = async (head: number): Promise<Envelope[]> => (await t.core.store.since(head, 100)).filter((e) => e.reply && e.mentions?.length && e.source?.id.startsWith("ctx:") && !e.data?.card);
-  return { ...t, ctx, host, issue, say, receipts };
+  const card = (gid: string, seq: number) => t.core.store.byDedupe(`${ctxMention(gid)}|bridge:${seq}`);
+  return { ...t, ctx, host, issue, say, receipts, card };
 }
 
-test("人 @ 桥接 Agent: 落定时收一条 @ 他的回执, 引用那条 @, 带状态与最后一段回复; 重复落定不重发", async () => {
+test("人 @ 桥接 Agent (#1784): 落定后不回执, 群里没有新消息 @ 他, 回合卡不带 @", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
   const head = await t.core.store.head();
@@ -65,61 +66,73 @@ test("人 @ 桥接 Agent: 落定时收一条 @ 他的回执, 引用那条 @, 带
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "改好了, 见 PR #1" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await t.ctx.bridgeEnd("gw", "m1");
+  await t.ctx.bridged("gw", "m9", [], false, "超过 30 分钟仍未回完");
   await tick();
-  const got = await t.receipts(head);
-  assert.equal(got.length, 1);
-  assert.deepEqual(got[0]!.mentions, [ISSUER]);
-  assert.equal(got[0]!.reply?.seq, seq);
-  assert.equal(got[0]!.source.id, ctxMention(hark));
-  const text = eventText(got[0]!);
-  assert.match(text, /Hark 已完成 · 用时 1 分/);
-  assert.match(text, /> 改好了, 见 PR #1/);
+  assert.equal((await t.receipts(head)).length, 0, "不单发回执");
+  assert.ok(!(await t.core.store.since(head, 100)).some((e) => e.mentions?.includes(ISSUER)), "没有一条 @ 这个人");
+  const c = await t.card(hark, seq);
+  assert.equal(c?.data.card?.state, "done");
+  assert.equal(c?.data.rcpt, undefined);
+  assert.equal(c?.mentions, undefined);
 });
 
-test("读写 Agent 派的活: 回执 @ ctx:<它>, 它的 listen 被触发, 接力深度不加一层", async () => {
+test("读写 Agent 派的活 (#1784): 回执 @ ctx:<它> 并进回合卡尾部, 卡顶到最新, 它的 listen 被触发, 接力深度不加一层; 重复落定不重并", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
   const pm = await t.issue("PM", ["read", "send", "listen"]);
   const head = await t.core.store.head();
-  await t.say([hark], "@Hark 做 A", pm);
+  const seq = await t.say([hark], "@Hark 做 A", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "A 完成" }], true);
+  const opened = (await t.card(hark, seq))!.seq;
+  await t.say([], "旁边有人插了一句");
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const got = await t.receipts(head);
-  assert.equal(got.length, 1);
-  assert.deepEqual(got[0]!.mentions, [ctxMention(pm)]);
-  assert.equal(got[0]!.hop, 1);
-  assert.ok(ctxTriggered(got[0]!, pm), "PM 的 ctx listen 收得到");
+  assert.equal((await t.receipts(head)).length, 0, "不单发回执");
+  const c = (await t.card(hark, seq))!;
+  assert.deepEqual(c.mentions, [ctxMention(pm)]);
+  assert.deepEqual(c.data.rcpt, { seq, to: ctxMention(pm), state: "done" });
+  assert.equal(c.hop, 1);
+  assert.ok(c.seq > opened && c.seq === (await t.core.store.head()), "卡换新 seq, 在群里最新");
+  assert.ok(ctxTriggered(c, pm), "PM 的 ctx listen 收得到");
+  assert.match(eventText(c), /A 完成[\s\S]*Hark 已完成 · 用时 1 分/);
+  await t.ctx.bridgeEnd("gw", "m1");
+  await tick();
+  assert.equal((await t.card(hark, seq))!.seq, c.seq, "同状态不重并");
 });
 
-test("出错的回合也回执, 带原因", async () => {
+test("派活的 Agent: 没开出卡就出错, 退回单发一条回执, 带原因", async () => {
   const t = setup((n) => {
     if (n === 1) throw new Error("socket hang up");
   });
   const hark = await t.issue("Hark", ["read"], TARGET);
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
   const head = await t.core.store.head();
-  await t.say([hark], "@Hark 一");
+  await t.say([hark], "@Hark 一", pm);
   await tick();
   const failed = await t.receipts(head);
   assert.equal(failed.length, 1);
+  assert.deepEqual(failed[0]!.mentions, [ctxMention(pm)]);
   assert.match(eventText(failed[0]!), /Hark 出错/);
   assert.match(eventText(failed[0]!), /原因: /);
 });
 
-test("判出错后迟到成功 (#790): 先回一条出错, 落定时再补一条已完成; 同状态不重发", async () => {
+test("判出错后迟到成功 (#790): 没卡时单发出错, 落定时已完成并进卡; 同状态不重发", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
   const head = await t.core.store.head();
-  await t.say([hark], "@Hark 修一下");
+  const seq = await t.say([hark], "@Hark 修一下", pm);
   await t.ctx.bridged("gw", "m1", [], false, "超过 30 分钟仍未回完");
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "其实做完了" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
   const got = (await t.receipts(head)).map(eventText);
-  assert.equal(got.length, 2);
+  assert.equal(got.length, 1);
   assert.match(got[0]!, /Hark 出错/);
-  assert.match(got[1]!, /Hark 已完成[\s\S]*其实做完了/);
+  const c = (await t.card(hark, seq))!;
+  assert.equal(c.data.rcpt?.state, "done");
+  assert.match(eventText(c), /其实做完了[\s\S]*Hark 已完成/);
 });
 
 test("桥接 Agent 派的活: 回执 @ 它 (转进它的对话), 它因回执跑的那一回合不再回执, 不会来回 @", async () => {
@@ -127,17 +140,18 @@ test("桥接 Agent 派的活: 回执 @ 它 (转进它的对话), 它因回执跑
   const hark = await t.issue("Hark", ["read"], TARGET);
   const pm = await t.issue("PM 桥接", ["read"], { ...TARGET, agentId: "a2" });
   const head = await t.core.store.head();
-  await t.say([hark], "@Hark 做 A", pm);
+  const seq = await t.say([hark], "@Hark 做 A", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "A 好了" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const first = await t.receipts(head);
-  assert.deepEqual(first.map((e) => e.mentions), [[ctxMention(pm)]]);
-  assert.ok(t.ctx.store.bridgeOf(pm, first[0]!.seq), "回执转给了 PM 的网关");
+  const first = (await t.card(hark, seq))!;
+  assert.deepEqual(first.mentions, [ctxMention(pm)]);
+  assert.ok(t.ctx.store.bridgeOf(pm, first.seq), "回执转给了 PM 的网关");
   await t.ctx.bridged("gw", "m2", [{ type: "markdown", text: "收到" }], true);
   await t.ctx.bridgeEnd("gw", "m2");
   await tick();
-  assert.equal((await t.receipts(head)).length, 1);
+  assert.equal((await t.receipts(head)).length, 0);
+  assert.equal((await t.card(pm, first.seq))?.data.rcpt, undefined, "PM 那一回合不回执");
   // #1228: PM 因回执跑的那一回合不该回执, 不进它的分母
   const now = Date.now();
   const s = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
@@ -162,29 +176,36 @@ test("观测: 谁在听 (收过回执的人与挂着订阅的连接), 回执数,
   const s: ReceiptStats = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
   assert.equal(s.agents.length, 1);
   const a = s.agents[0]!;
-  assert.deepEqual([a.agent, a.name, a.room, a.turns, a.receipts, a.missed, a.live], [hark, "Hark", G1, 2, 2, [], 1]);
+  // 人起的那一回合不回执 (#1784), 不进分母
+  assert.deepEqual([a.agent, a.name, a.room, a.turns, a.receipts, a.missed, a.live], [hark, "Hark", G1, 1, 1, [], 1]);
   assert.ok(a.savedMs >= 0);
-  assert.deepEqual(a.listeners.map((l) => [l.name, l.via, l.receipts]).sort(), [[ISSUER, "receipt", 1], ["PM", "receipt", 1], ["盯梢脚本", "sub", 0]].sort());
+  assert.deepEqual(a.listeners.map((l) => [l.name, l.via, l.receipts]).sort(), [["PM", "receipt", 1], ["盯梢脚本", "sub", 0]].sort());
 });
 
 test("#1228 分母: 窗口起点前落定的不算; 并成一回合的几条 @ 算一回合; 落定没走回执的列进 missed", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
-  await t.say([hark], "@Hark 一");
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  await t.say([hark], "@Hark 一", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
   const cut = Date.now();
   await tick();
   // 还没回调时又 @ 了两次: 网关并成一回合 (m3 那次回调把 m2 一起落定), 回执只引用回调那条
-  await t.say([hark], "@Hark 二");
-  await t.say([hark], "@Hark 三");
+  await t.say([hark], "@Hark 二", pm);
+  await t.say([hark], "@Hark 三", pm);
   await t.ctx.bridged("gw", "m3", [{ type: "markdown", text: "二三都好了" }], true);
   await t.ctx.bridgeEnd("gw", "m3");
   // 绕过落定 (只改表): 应回执却没发, 统计要列出它
-  const lost = await t.say([hark], "@Hark 四");
+  const lost = await t.say([hark], "@Hark 四", pm);
   await t.ctx.bridged("gw", "m4", [{ type: "markdown", text: "好" }], true);
   t.ctx.store.bridgeEnd(t.ctx.store.bridgeByMid("gw", "m4")!);
+  await tick();
+  // 人起的回合不进分母 (#1784)
+  await t.say([hark], "@Hark 五");
+  await t.ctx.bridged("gw", "m5", [{ type: "markdown", text: "好" }], true);
+  await t.ctx.bridgeEnd("gw", "m5");
   await tick();
   const now = Date.now();
   const all = (await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now })).agents[0]!;
@@ -196,12 +217,12 @@ test("#1228 分母: 窗口起点前落定的不算; 并成一回合的几条 @ �
 test("#1228 回执里的最后一段回复跳过只有链接的段", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
-  const head = await t.core.store.head();
-  await t.say([hark], "@Hark 修一下");
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  const seq = await t.say([hark], "@Hark 修一下", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "修好了, 已合入部署" }, { type: "markdown", text: "[#1219](https://github.com/o/r/pull/1219)\n- [#1209](https://github.com/o/r/issues/1209)" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const text = eventText((await t.receipts(head))[0]!);
+  const text = eventText((await t.card(hark, seq))!).split("Hark 已完成")[1]!;
   assert.match(text, /> 修好了, 已合入部署/);
   assert.doesNotMatch(text, /#1219/);
 });
@@ -213,20 +234,20 @@ test("收件的 Agent 挂着收这个 Agent 派活状态的订阅: 落定帧推�
   const frames: string[] = [];
   const sub = (agents?: string[]) => ({ send: (f: string) => frames.push(f), close() {}, deserializeAttachment: () => ({ ctx: pm, stream: { kinds: ["op_state"], ...(agents ? { agents } : {}) } }) }) as unknown as WebSocket;
   t.host.acceptWebSocket(sub(["别人"]), [CTX_STREAM_TAG]);
-  let head = await t.core.store.head();
-  await t.say([hark], "@Hark 一", pm);
+  const one = await t.say([hark], "@Hark 一", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "一完成" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  assert.equal((await t.receipts(head)).length, 1, "订阅不含 Hark: 照发回执");
+  assert.deepEqual((await t.card(hark, one))?.data.rcpt?.to, ctxMention(pm), "订阅不含 Hark: 照发回执 (并进卡)");
   t.host.acceptWebSocket(sub(), [CTX_STREAM_TAG]);
-  head = await t.core.store.head();
+  const head = await t.core.store.head();
   frames.length = 0;
-  await t.say([hark], "@Hark 二", pm);
+  const two = await t.say([hark], "@Hark 二", pm);
   await t.ctx.bridged("gw", "m2", [{ type: "markdown", text: "二完成" }], true);
   await t.ctx.bridgeEnd("gw", "m2");
   await tick();
   assert.equal((await t.receipts(head)).length, 0, "挂着订阅: 不落回执");
+  assert.equal((await t.card(hark, two))?.data.rcpt, undefined, "挂着订阅: 卡上也不并");
   assert.ok(frames.some((f) => f.includes("op_state") && f.includes('"done"')), "落定帧推给了 PM 的订阅");
   const now = Date.now();
   const s: ReceiptStats = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });

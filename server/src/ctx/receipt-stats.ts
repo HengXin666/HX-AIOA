@@ -7,13 +7,13 @@ import { EventStore } from "../store";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { guardedReader } from "./read";
-import { RECEIPT_STATES, receiptKey, receiptTo, subscribed } from "./receipt";
+import { RECEIPT_STATES, receiptKey, receiptTo, receiptWanted, subscribed } from "./receipt";
 import { TURN_KEY } from "./supplement";
 import type { CtxReq } from "./route";
 
 // 回执监听观测 (#1209): 读时算, 窗口内落定的转发行 (部分索引 ctx_bridge_settled, 同 #1159 调度统计), 每个落定回合按去重键查回执 (每种状态一次), 在线订阅读 WS 附件; 不建表不加写入
 // 收件人此刻挂着派活状态订阅的回合不发回执 (#1522), 不算应回执也不算漏发
-// 分母 (#1228): 窗口内落定的回合按回合归并 (网关把几条 @ 并成一回合时它们 turn 相同, 回执只引用回调那条), 再按 receiptTo 判该不该回执; 落定早于窗口起点的不算 (起点由调用方取 3 天前与回执上线时刻较晚的)
+// 分母 (#1228): 窗口内落定的回合按回合归并 (网关把几条 @ 并成一回合时它们 turn 相同, 回执只引用回调那条), 再按 receiptTo 与 receiptWanted 判该不该回执 (人起的回合不回执, #1784); 落定早于窗口起点的不算 (起点由调用方取 3 天前与回执上线时刻较晚的)
 // 读行 (#1541): 窗口内落定的行常驻内存 (CtxStore.settledLong, 换实例头一次读一遍, 之后跟着写入), 找到的回执按去重键记在内存 (回执落库后不变, 改或撤回经 receiptSaved 换掉);
 // 没找到的照旧每次查 (查不到不读行), 所以每次只多读漏发回合的原消息
 type Row = { gid: string; seq: number; room: string; at: number; done: number; mid: string; turn: string };
@@ -32,7 +32,7 @@ async function receiptOf(core: Core, key: string): Promise<Envelope | null> {
   return ev;
 }
 
-/** 回执并进了回合卡 (#22166, 插件把回执的 @ 带在落定那条上): 那张卡就是回执。 */
+/** 回执并进了回合卡 (#1784): 那张卡就是回执。 */
 async function foldedOf(core: Core, gid: string, seq: number): Promise<Envelope | null> {
   const ev = await receiptOf(core, `${CTX_MENTION_PREFIX}${gid}|${TURN_KEY}${seq}`);
   return ev?.kind === "event" && ev.data.rcpt?.seq === seq ? ev : null;
@@ -80,7 +80,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     const ev = (await Promise.all(t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
     const from = to ? null : receiptTo(core, g, await core.store.bySeq(r.seq), done);
-    if (!to && (!from || (await subscribed(core, from, g.id, r.room)))) continue;
+    if (!to && (!receiptWanted(from) || (await subscribed(core, from, g.id, r.room)))) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;
     if (!to) {
