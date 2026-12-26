@@ -53,12 +53,15 @@ import {
 } from "@hx-aioa/protocol";
 import { withBridged } from "./bridge-runs";
 import { baseOf } from "../api-chats";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, DELETE, ERR_FORBIDDEN, GET, PATCH, POST } from "../constants";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NOT_FOUND, GET, PATCH, POST } from "../constants";
 import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
 import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { quotaSeen } from "../ctx/quota-watch";
+import { HEADER_GW_FILL, HEADER_GW_PLAN } from "../ctx/agents-route";
+import { withGwHits } from "./gw-prefetch";
+import { quotaHits, quotaPlan } from "./quota-worker";
 import { accountProxy, batchAccountQuota, cachedAccountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 import { proxyMedia } from "./media";
@@ -70,6 +73,7 @@ import { syncRun } from "./watch";
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
 // "正在回复" 里引用发出的话最多几个字, 与回调提醒一致
 const RUN_QUOTE_MAX = 80;
+const ON = "1";
 const hubOf = (c: ReqCtx) => c.core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub;
 const svcOf = (c: ReqCtx): CloudAgentService => hubOf(c).of(personOf(c.core, c.who) ?? "");
 // 只有账号本人 (主人或子号) 能用: 访问令牌等于远端服务的控制权, 不开放给 Agent 的 key
@@ -79,6 +83,27 @@ const OK = { ok: true };
 const TITLE_MAX = 80;
 
 /** 路径里的接入 id 与远端 id 都先校验 (编码与字符集), 不合法 400, 不打远端。 */
+function quotaIds(c: ReqCtx): string[] {
+  const ids = [...new Set((c.url.searchParams.get(QUERY_CLOUD_AGENT_ACCOUNT_IDS) ?? "").split(",").filter(Boolean))];
+  if (!ids.length || ids.length > CLOUD_QUOTA_BATCH_MAX || !ids.every(isCloudAgentRef)) throw bad(`ids 要 1 到 ${CLOUD_QUOTA_BATCH_MAX} 个账号 id, 逗号分隔`);
+  return ids;
+}
+
+// 一批账号 (#1571): 照单个接口逐个取, 同时最多 CLOUD_QUOTA_BATCH_CONCURRENCY 个打网关; 单个失败记在它自己那一项, 不拖垮整批
+async function accountQuotas(c: ReqCtx): Promise<Response> {
+  const id = gw(c);
+  const ids = quotaIds(c);
+  const svc = svcOf(c);
+  const quotas = await batchAccountQuota(svc, id, ids, (q) => void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined));
+  return json({ quotas } satisfies CloudAccountQuotas);
+}
+
+function planned(list: unknown[]): Response {
+  const res = json({ fetch: list });
+  res.headers.set(HEADER_GW_PLAN, ON);
+  return res;
+}
+
 function gw(c: ReqCtx): string {
   const id = pathParam(c.params, 0);
   if (!isCloudAgentId(id)) throw bad("接入 id 不合法");
@@ -174,14 +199,18 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     if (fresh) void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined);
     return json(q);
   }),
-  // 一批账号 (#1571): 照单个接口逐个取, 同时最多 CLOUD_QUOTA_BATCH_CONCURRENCY 个打网关; 单个失败记在它自己那一项, 不拖垮整批
+  // Worker 代取 (#23241): 带 plan 头先回要取的清单 (全命中照原路回); Worker 等完网关带 fill 头 POST 交回, 在作用域里重放
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_QUOTAS, async (c) => {
-    const id = gw(c);
-    const ids = [...new Set((c.url.searchParams.get(QUERY_CLOUD_AGENT_ACCOUNT_IDS) ?? "").split(",").filter(Boolean))];
-    if (!ids.length || ids.length > CLOUD_QUOTA_BATCH_MAX || !ids.every(isCloudAgentRef)) throw bad(`ids 要 1 到 ${CLOUD_QUOTA_BATCH_MAX} 个账号 id, 逗号分隔`);
-    const svc = svcOf(c);
-    const quotas = await batchAccountQuota(svc, id, ids, (q) => void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined));
-    return json({ quotas } satisfies CloudAccountQuotas);
+    if (c.req.headers.get(HEADER_GW_PLAN) === ON) {
+      const list = await quotaPlan(svcOf(c), gw(c), quotaIds(c));
+      if (list.length) return planned(list);
+    }
+    return accountQuotas(c);
+  }),
+  r(POST, PATH_CLOUD_AGENT_ACCOUNT_QUOTAS, async (c) => {
+    if (c.req.headers.get(HEADER_GW_FILL) !== ON) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NOT_FOUND);
+    const hits = quotaHits(await readJson(c.req));
+    return withGwHits(hits, () => accountQuotas(c));
   }),
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_PROXY, async (c) => {
     const id = gw(c);
