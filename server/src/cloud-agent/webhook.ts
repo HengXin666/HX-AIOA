@@ -196,6 +196,7 @@ async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, g
     const hook = { status: hookStatus, ...(str(body.error) ? { error: str(body.error) } : {}), ...(str(body.messageId) ? { messageId: str(body.messageId) } : {}), ...(str(body.preview) ? { preview: str(body.preview).slice(0, PREVIEW_MAX) } : {}) } as const;
     // 桥接回合 (#1350): 群里已有回合卡, 不再画插件通知群那张, 也不排跟进; 只把发送记成落定
     const bridged = !!core.ctx?.store.bridgeByMid(gateway, sent.messageId);
+    if (!bridged && typeof body.final === "boolean") hub.markPushed(gateway, sent.messageId, now);
     if (!bridged) await syncRun(svc, core, sent, { hook }, now);
     else if (sent.status === "running") await svc.finishRun(gateway, sent.messageId, hookStatus, hook.status === "done" ? undefined : hook.error || undefined, undefined, now);
     // 页面开着等这条回复的不再轮询 (#1169), 收到就重取一次

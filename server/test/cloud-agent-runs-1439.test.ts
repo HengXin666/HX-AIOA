@@ -290,3 +290,28 @@ test("半小时定时补迁: 新实例 (内存里不知道搬过) 而 Hub 表近
   assert.equal(x.hx.f.puts, 0);
   assert.deepEqual(x.hub(), ["old"]);
 });
+
+/** 发一条, 回调落定 (final 可选), 再到 1 分钟后的跟进闹钟; 返回跟进那次取了几次会话。 */
+async function followAfter(final?: boolean): Promise<number> {
+  resetDeliveries();
+  const gw = fakeGateway();
+  let gets = 0;
+  const counted = { ...gw, fetch: (async (i: RequestInfo | URL, init?: RequestInit) => ((init?.method ?? "GET") === "GET" && new URL(String(i)).pathname.endsWith("/messages") && gets++, gw.fetch(i, init))) as typeof fetch };
+  const x = await instance({ online: false, gw: counted });
+  const id = (await x.svc.add({ name: "网关", base: BASE, token: "tok" }, 1)).id;
+  await x.svc.setNotify(id, true, AIOA, 1);
+  await at(NOW, async () => {
+    const sent = await x.svc.sendToProject(id, "acc", "p1", "跑个任务");
+    gw.reply("r1", "跑完了");
+    assert.equal(await hook(x, id, { replyTo: sent.messageId, messageId: "r1", status: "done", ...(final === undefined ? {} : { final }) }, "d1"), 200);
+  });
+  gets = 0;
+  await at(NOW + 60_000, () => x.cloud.fire(NOW + 60_000));
+  return gets;
+}
+
+test("逐条回调的网关 (回调带 final): 落定后跟进闹钟不再取会话, 后续回复靠回调 (#1676); 不带 final 的旧网关照旧每分钟取", async () => {
+  assert.equal(await followAfter(false), 0, "final:false 后续会回调, 不取");
+  assert.equal(await followAfter(true), 0, "final:true 已收尾, 不取");
+  assert.ok((await followAfter()) > 0, "旧网关照旧取会话接后续回复");
+});
