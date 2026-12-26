@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.Dot
+import com.hengxin.hxui.Icon
 import com.hengxin.hxui.Paragraph
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.GlassGlyph
@@ -68,6 +71,27 @@ fun WatchGithub(state: GithubState, repo: String? = null) {
     DisposableEffect(state, repo) {
         state.attach(repo)
         onDispose { state.detach(repo) }
+    }
+}
+
+/** CI 一行: 状态点 + workflow + 相对时间。 */
+@Composable
+fun CiLine(ci: GhCi?) {
+    val c = Aioa.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Dot(ciColor(ci?.status))
+        val text = if (ci == null) "CI 未知" else metaOf(ci.workflow.ifEmpty { LABEL_CI }, ciLabel(ci.status), ago(ci.at))
+        Text(text, c.textSecondary, GH_META_SP)
+    }
+}
+
+/** 图标 + 数字的小计数。 */
+@Composable
+fun IconCount(icon: String, count: Int, label: String) {
+    val c = Aioa.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon, c.textSecondary, 14.dp)
+        Text("$count $label", c.textSecondary, GH_META_SP)
     }
 }
 

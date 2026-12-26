@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.Constants
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.Chip
 import com.hengxin.hxui.Glyph
@@ -86,6 +87,10 @@ fun ResourcesStation(chat: ChatModel, open: (BusPage) -> Unit) = MetricsPage(
     com.hengxin.aioa.ui.res.ResNav(
         openCloud = { open(BusPage.Cloud) },
         openBoard = { open(BusPage(BusPage.Kind.BOARD, it)) },
+        addSource = {
+            chat.sources.startAdd(Constants.SOURCE_GITHUB)
+            open(BusPage(BusPage.Kind.ME, SettingsPage.SOURCES.name))
+        },
     ),
 )
 
