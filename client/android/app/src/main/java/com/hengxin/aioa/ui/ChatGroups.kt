@@ -37,7 +37,6 @@ data class GroupRowData(val key: String, val meta: ChatMeta?, val last: ServerFr
     val pinned get() = meta?.pinned == true
     val order get() = last?.ts ?: meta?.updated ?: 0L
 }
-
 private const val PROGRESS_STEP = 0.02f
 // 只发文件时的正文, 通知和列表预览用它; 气泡里有文件卡时不再重复显示
 const val FILE_TEXT_PREFIX = "[文件] "
@@ -53,6 +52,7 @@ class ChatGroups(
     val presence = com.hengxin.aioa.ui.chat.ChatPresence()
     val tags = com.hengxin.aioa.ui.chat.ChatTags(context, scope)
     val topics = com.hengxin.aioa.ui.chat.TopicState(context)
+    val topicRefs = com.hengxin.aioa.ui.chat.TopicRefStore(context, scope, topics) { room, id -> openAt(room, 0); topics.show(room, id) } // 正文 议题#号 胶囊 (#1782), 点了跨群进议题
     /** 进行中的回合卡 (#22166): 临时帧按群收在内存, 打开 / 刷新群时取一次整份。 */
     val live = com.hengxin.aioa.ui.chat.LiveTurnState(context, scope)
     private var typedAt = 0L

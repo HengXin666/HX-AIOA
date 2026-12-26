@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, type Appearance, type ChatLook, type ThemePlugin } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, topicRefLookOf, type Appearance, type ChatLook, type ThemePlugin } from "./appearance-model";
+import type { TopicRefLook } from "@hx-aioa/protocol";
 import { STORAGE_APPEARANCE } from "./constants";
 import { Emitter } from "./emitter";
 
@@ -47,3 +48,6 @@ export const usePluginTheme = (): ThemePlugin | undefined => useSyncExternalStor
 // 第三个参数给服务端渲染 (自测用 renderToString) 同一份快照
 const chatLookNow = (): ChatLook => chatLookOf(user);
 export const useChatLook = (): ChatLook => useSyncExternalStore(subscribe, chatLookNow, chatLookNow);
+// 正文里 议题#号 的版式 (外观 → 议题引用, #1782)
+const topicRefLookNow = (): TopicRefLook => topicRefLookOf(user);
+export const useTopicRefLook = (): TopicRefLook => useSyncExternalStore(subscribe, topicRefLookNow, topicRefLookNow);

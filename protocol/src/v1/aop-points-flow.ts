@@ -46,6 +46,17 @@ export const AOP_POINTS_FLOW = {
     core: "core:topic-order (protocol topicOrder)",
     issue: "#830",
   },
+  // 聊天里 议题#号 引用 (#1782): 按号查到的议题里, 哪些给看的人画成胶囊; 看不到的与不存在的一样不返回, 不露有没有
+  "topic.ref.resolve": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "viewer", reach: REACH_DEPLOY,
+    input: { viewer: ctx("string"), topics: list("Topic[]") },
+    output: { refs: list("TopicRef[]") },
+    core: "core:topic-ref (server/src/topic/api.ts, 按群读权限过滤)",
+    issue: "#1782",
+  },
   // 群 / 项目继承的 Git 仓库 (#845): place 是群所在位置 (项目层时 channel 为空); core: 不给 (内核不点名插件), hxoa 插件按映射 (群 > 域 > 项目) 给 GitHub 远端
   "repo.inherit": {
     run: "server",

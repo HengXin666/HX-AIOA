@@ -58,6 +58,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 | GET | `/api/v1/chats/{channel}/topics/{id}/edits` | `TopicEdits { edits }`, 按先后 |
 | POST | `/api/v1/chats/{channel}/topics/{id}/edits/{edit}/revert` | 把那一项改回 `before`, 另记一行 (`reverted` 指向它) |
 | GET | `/api/v1/chats/{channel}/topic-anchor[?quote=<seq>]` | 开成议题的默认起点与勾选 `TopicAnchor { anchor, seqs }`: 引用了哪条从哪条起, 否则最近一个超过 5 分钟的时间分隔之后的第一条; 默认全选 (议题卡, 结论消息, 已在议题里的不算) |
+| GET | `/api/v1/topic-refs?ids=<号,号>` | 聊天正文里 `议题#号` 的胶囊 (#1782, `TopicRefs { refs: TopicRef[] }`, 每项 `{ id, room, title, status }`): 号去重最多 50 个, 切点 `topic.ref.resolve` 的 core 只留读得到的群里的; 不存在与看不到的群一样不返回, 不露有没有。端上本地有议题列表就不查, 只在画出来时攒一批查一次, 不轮询 |
 
 外接令牌 (`hxc_`, 议题 id 全局唯一, 不带群; `format=text` 默认, `format=json` 给结构化):
 

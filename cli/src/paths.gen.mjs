@@ -363,6 +363,7 @@ export const PATH_TODOS = "/api/v1/chats/{channel}/todos";
 export const PATH_TODOS_SYNC = "/api/v1/chats/{channel}/todos-sync";
 export const PATH_TODO_EXT = "/api/v1/chats/{channel}/todos-ext";
 export const PATH_TODO_EXT_ONE = "/api/v1/chats/{channel}/todos-ext/{id}";
+export const PATH_TOPIC_REFS = "/api/v1/topic-refs";
 export const PATH_TRANSLATE = "/api/v1/translate";
 export const PATH_TRANSLATE_USAGE = "/api/v1/translate/usage";
 export const PATH_USER = "/api/v1/users/{id}";

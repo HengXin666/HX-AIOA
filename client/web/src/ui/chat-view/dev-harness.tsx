@@ -21,7 +21,7 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
-import { TOPIC_AGENT, topicFlood, topicScenario } from "./topic-mock";
+import { TOPIC_AGENT, topicFlood, topicRefScenario, topicScenario } from "./topic-mock";
 import { turnScenario } from "./turn-mock";
 import { topics } from "../../core/topics";
 import { topicOpenKey } from "../../core/topic-model";
@@ -97,6 +97,7 @@ if (new URLSearchParams(location.search).has("md")) {
   );
 }
 const Q = new URLSearchParams(location.search);
+if (Q.has("topicref")) MESSAGES.push(...(topicRefScenario({ ev, ch: CH, me, lin, helper }) as typeof MESSAGES)); // &topicref: 正文里 议题#号 (#1782)
 // &look=multica: 消息行用时间线排法 (外观 → 聊天样式); 不带是默认的 QQ 气泡 (#803)
 if (Q.get("look") === "multica") appearance.set({ chat: "multica" });
 const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
@@ -293,7 +294,6 @@ const WS_MEMBERS: Record<string, string[]> = { "w:novice": ["u1", "u2", "u_xm", 
 const VIEW: ProjectsView = JOIN
   ? { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:qa" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) }
   : { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:dev" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) };
-
 // &tasks=<n> (#416 P0-5): 本群 n 个等你确认的任务 (0 = 只有运行中的), 一个运行中, 一个在别的群 (不该出现); 点键的帧记在 window.__acts, 0.4 秒后回执并把任务记为完成
 const TASKS = Q.has("tasks") ? Math.max(0, Number(Q.get("tasks")) || 0) : -1;
 const task = (id: string, p: Partial<TaskSnapshot>): TaskSnapshot => ({ id, agent: "构建机器人", title: id, state: "waiting", created: NOW - 9 * MIN, updated: NOW - MIN, ...p });

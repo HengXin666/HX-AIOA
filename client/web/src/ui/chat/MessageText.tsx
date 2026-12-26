@@ -1,8 +1,9 @@
-import { MENTION_SEQ_SUFFIX, POINT_MESSAGE_MENTION } from "@hx-aioa/protocol";
+import { MENTION_SEQ_SUFFIX, POINT_MESSAGE_MENTION, TOPIC_REF_WORD, topicRefs } from "@hx-aioa/protocol";
 import { Markdown } from "@hx/ui/agent";
 import { createContext, memo, useContext, useMemo, type ComponentProps } from "react";
 import { remarkSoftBreaks } from "../../agentgui/softbreaks";
 import { MENTION_RE } from "../MessageParts";
+import { TOPIC_REF_TEXT, TopicRefText } from "./TopicRefText";
 
 // 群消息正文按 Markdown 画 (对照安卓 chat/Markdown.kt MarkdownText); @ 提及加粗着色, 代码与链接里的不算
 const MENTION_CLASS = "aioa-mention font-medium text-brand [.bg-primary_&]:text-current [.bg-primary_&]:underline";
@@ -42,18 +43,35 @@ export function splitMentions(text: string, re: RegExp = MENTION_RE): MdNode[] {
     .filter((n) => n.type === "mention" || n.value !== "");
 }
 
-function walk(node: MdNode, re: RegExp): void {
-  if (!node.children || SKIP.has(node.type)) return;
-  node.children = node.children.flatMap((c) => (c.type === "text" && c.value && /[@＠]/.test(c.value) ? splitMentions(c.value, re) : (walk(c, re), [c])));
+// 切点 ui.chat.message.topicref 的 core (#1782): 议题#号 (协议 topicRefs) 拆成一段 span, 由 Span 画成胶囊; 代码与链接里的不拆
+export function splitTopicRefs(text: string): MdNode[] {
+  const out: MdNode[] = [];
+  let at = 0;
+  for (const h of topicRefs(text)) {
+    if (h.start > at) out.push({ type: "text", value: text.slice(at, h.start) });
+    out.push({ type: "topicref", data: { hName: "span" }, children: [{ type: "text", value: text.slice(h.start, h.end) }] });
+    at = h.end;
+  }
+  if (at < text.length) out.push({ type: "text", value: text.slice(at) });
+  return out;
 }
 
-// remark 插件: 把文字里的 @名字 包成 span; HX-UI Markdown 的白名单会去掉 class, 样式在 span 组件上按 @ 开头补
+const splitText = (value: string, re: RegExp): MdNode[] =>
+  (value.includes(TOPIC_REF_WORD) ? splitTopicRefs(value) : [{ type: "text", value }]).flatMap((n) => (n.type === "text" && /[@＠]/.test(n.value!) ? splitMentions(n.value!, re) : [n]));
+
+function walk(node: MdNode, re: RegExp): void {
+  if (!node.children || SKIP.has(node.type)) return;
+  node.children = node.children.flatMap((c) => (c.type === "text" && c.value && (/[@＠]/.test(c.value) || c.value.includes(TOPIC_REF_WORD)) ? splitText(c.value, re) : (walk(c, re), [c])));
+}
+
+// remark 插件: 把文字里的 @名字 与 议题#号 包成 span; HX-UI Markdown 的白名单会去掉 class, 样式在 span 组件上按 @ 开头补
 export const remarkMentions = (names?: readonly string[]) => (tree: MdNode) => walk(tree, mentionRe(names));
 // 段内单个换行照写的分行 (#1822), 同 Agent GUI 会话与安卓 MarkdownText
 const PLUGINS = [remarkSoftBreaks, () => remarkMentions()];
 function Span({ node: _node, ...p }: ComponentProps<"span"> & { node?: unknown }) {
-  const mention = typeof p.children === "string" && /^[@＠]/.test(p.children);
-  return mention ? <span {...p} className={MENTION_CLASS} data-point={POINT_MESSAGE_MENTION} /> : <span {...p} />;
+  const text = typeof p.children === "string" ? p.children : "";
+  if (TOPIC_REF_TEXT.test(text)) return <TopicRefText text={text} />;
+  return /^[@＠]/.test(text) ? <span {...p} className={MENTION_CLASS} data-point={POINT_MESSAGE_MENTION} /> : <span {...p} />;
 }
 const COMPONENTS = { span: Span };
 

@@ -365,6 +365,7 @@ object ApiPaths {
     const val PATH_TODOS_SYNC = "api/v1/chats/{channel}/todos-sync"
     const val PATH_TODO_EXT = "api/v1/chats/{channel}/todos-ext"
     const val PATH_TODO_EXT_ONE = "api/v1/chats/{channel}/todos-ext/{id}"
+    const val PATH_TOPIC_REFS = "api/v1/topic-refs"
     const val PATH_TRANSLATE = "api/v1/translate"
     const val PATH_TRANSLATE_USAGE = "api/v1/translate/usage"
     const val PATH_USER = "api/v1/users/{id}"
