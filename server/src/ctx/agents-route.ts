@@ -1,6 +1,7 @@
 import { CLOUD_AGENT_TIMEOUT_MS, CTX_AGENTS_QUERY, PATH_CTX_AGENTS, dispatchFailCounts, dispatchPickCore } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
-import { gwFetchAll, parseGwHits, withGwHits, type GwFetch, type GwHit } from "../cloud-agent/gw-prefetch";
+import { accountQuotaId, gwFetchAll, parseGwHits, withGwHits, type GwFetch, type GwHit, type GwLater } from "../cloud-agent/gw-prefetch";
+import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { GwNextCache, HEADER_GW_NEXT, HEADER_GW_USED, gwNextFetches, gwNextKey, gwNextWho, parseGwNext, type GwNext } from "./agents-next";
 import { PREFIX } from "../cloud-agent/service";
 import { CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
@@ -11,7 +12,7 @@ import { failRows } from "./dispatch-fail";
 import { agentsCore, QUOTA_MS, QUOTA_TTL_MS, QUOTA_WAIT_MS, quotaMap, quotaSlots, serviceOf } from "./dispatch";
 import { laterStale, settleLater, workerLost } from "./quota-later";
 import { wholeQuotaOff } from "../cloud-agent/quota-known";
-import { fillPlan } from "./quota-fill";
+import { fillPlan, readOne } from "./quota-fill";
 import type { GrantPoints } from "./grant-points";
 import type { CtxReq } from "./route";
 
@@ -65,8 +66,8 @@ async function planParts(core: Core, input: AgentsIn, now = Date.now()): Promise
     // 只等列表的等待上限, 慢的在 Worker 后台按原超时取完送回
     // 整份 /quota 熔断里 (#1808) Worker 也不取, 不再每次让网关对全部账号打一遍上游
     if (!workerLost(svc.uid, gw.id, now) && !wholeQuotaOff(svc.uid, gw.id, now)) quota.push({ url: d.base + PREFIX + QUOTA, token: d.token, ms: QUOTA_LATER_MS, wait: QUOTA_WAIT_MS, gw: gw.id, until });
-    // 选人顺带补读 (#1808): 上次排下的单账号额度, Worker 最多等列表的等待上限, 没回的下次再排
-    for (const id of fillPlan(svc.uid, gw.id)) fill.push({ url: `${d.base}${PREFIX}/accounts/${encodeURIComponent(id)}/quota`, token: d.token, ms: QUOTA_WAIT_MS });
+    // 选人顺带补读 (#1808): 上次排下的单账号额度, Worker 只等列表的等待上限, 慢的 (网关经代理读上游) 在 Worker 后台按原超时取完一批送回
+    for (const id of fillPlan(svc.uid, gw.id)) fill.push({ url: `${d.base}${PREFIX}/accounts/${encodeURIComponent(id)}/quota`, token: d.token, ms: QUOTA_LATER_MS, wait: QUOTA_WAIT_MS, gw: gw.id });
   }
   return { ws, quota, ...(fill.length ? { fill } : {}) };
 }
@@ -138,6 +139,12 @@ function settleAll(c: CtxReq, list: GwHit[]): void {
   const svc = serviceOf(c.core, c.grant);
   for (const hit of list) {
     const gw = hit.gw;
+    // 晚到的单账号补读 (#1808): 在它的作用域里照原路读一次进读数簿 (重放, 不出网); 超时与连不上的不重放, 排过 10 分钟后再排
+    const acc = accountQuotaId(hit.url);
+    if (acc !== undefined) {
+      if (gw && hit.error === undefined) void withGwHits([hit], () => readOne(svc.uid, { gateway: gw, accountId: acc }, (a) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q)));
+      continue;
+    }
     // Worker 那边连不上就不重放它的错, 在 Hub 照原路现取; 超时 (网关慢) 照样重放 (#23573): Hub 再取一遍只会在 DO 里再等满超时
     const ok = hit.error === undefined || hit.timeout === true;
     if (gw) settleLater(svc.uid, gw, (accounts) => withGwHits(ok ? [hit] : [], () => quotaMap(svc, gw, accounts)), ok);
@@ -195,13 +202,18 @@ export async function agentsViaWorker(hub: HubStub, req: Request, url: URL, head
     return hub.fetch(new Request(req.url, { method: POST, headers: h, body: JSON.stringify({ hits: list, ...(prev.length ? { later: prev } : {}) }) }));
   };
   // 慢额度先回列表, 取完存着并进这把令牌下一次调用交回 (#23241, 不单独再进一次 Hub); 认不出令牌的照旧单独送回
-  const keep = (p: Promise<GwHit>) => waitUntil(p.then((hit): unknown => (who ? store.add(who, hit) : post(HEADER_GW_LATER, [hit]))).catch(() => undefined));
-  for (const p of later) keep(p);
+  // 晚到的单账号补读 (#1808) 不等下一次调用 (人员池可能隔很久才再查, 存着会过期丢掉): 这一批全回来后一次送回
+  const keep = (list: GwLater[]) => {
+    const fills = list.filter((p) => accountQuotaId(p.url) !== undefined);
+    for (const p of list) if (!fills.includes(p)) waitUntil(p.then((hit): unknown => (who ? store.add(who, hit) : post(HEADER_GW_LATER, [hit]))).catch(() => undefined));
+    if (fills.length) waitUntil(Promise.all(fills).then((hs) => post(HEADER_GW_LATER, hs)).catch(() => undefined));
+  };
+  keep(later);
   let res = await post(HEADER_GW_FILL, hits, known?.key);
   // 记着的清单漏了已过期的额度 (#23573): Hub 回补取清单, 补取后连同这次的一起再交一次 (不带 key, Hub 不再回清单)
   if (known && res.headers.get(HEADER_GW_PLAN) === ON) {
     const more = await gwFetchAll(((await res.json()) as { fetch: GwFetch[] }).fetch, net);
-    for (const p of more.later) keep(p);
+    keep(more.later);
     res = await post(HEADER_GW_FILL, [...hits, ...more.hits]);
   }
   const next = parseGwNext(res.headers.get(HEADER_GW_NEXT));

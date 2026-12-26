@@ -214,7 +214,7 @@ export const agentsCore =
     const all = lists.flat();
     // 选人顺带逐个补读 (#1808): Worker 这次代取到的单账号额度当场读进读数簿, 该补的排进下一次代取; pick 回填后仍无人可派再单查几个 (#1783); 读完从读数簿回填
     if (quota || full) {
-      const read = (a: CtxGatewayAgent & { accountId: string }) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q);
+      const read = (a: { gateway: string; accountId: string }) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q);
       await fillQuota(grant.uid, all, read, gwQuotaIds());
       if (pick) await pickFill(grant.uid, all, read);
       for (const rows of lists) markRows(grant.uid, rows, backfill(grant.uid, rows, new Map(), false));
