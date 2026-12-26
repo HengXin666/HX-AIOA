@@ -72,4 +72,5 @@ export type CtxRelayDirty = { t: "ctx_relay_dirty"; what: CtxRelayDirtyWhat; roo
 // 副本存窗口 (每条 envelope 的 seq, 看得到的带原始消息), 新消息按流里的 msg 补进页尾, 超出 limit 去掉最早的一条, 照 renderCtx 渲染, 与 text 逐字节核对过才用
 export const CTX_RELAY_MODEL_Q = "relay_model";
 export type CtxRelayWin = { seq: number; m?: CtxMsg };
-export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz: number; prefix: string; text: string; cursor?: number };
+// tz: 渲染用的时区偏移 (分钟), 不给是 renderCtx 默认的 CTX_TZ_OFFSET_MIN
+export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz?: number; prefix: string; text: string; cursor?: number };
