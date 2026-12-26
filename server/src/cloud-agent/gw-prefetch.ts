@@ -65,6 +65,19 @@ export function gwJobUndo(undo: unknown): void {
 /** Worker 投完带回的写原文: 在这个作用域里同地址的写按顺序各重放一次, 别的照常出网。 */
 export const withGwPosts = <T>(posts: GwHit[], fn: () => T): T => scope.run({ hits: new Map(), late: new Set(), posts: [...posts] }, fn);
 
+// 单账号额度地址 (#1808 选人顺带补读): 作用域里代取到的这些账号, Hub 当场重放读进读数簿
+const ACCOUNT_QUOTA_RE = /\/accounts\/([^/?]+)\/quota$/;
+
+/** 这次请求 Worker 代取到单账号额度的账号; 不在代取作用域 (没经 Worker) 给 null。 */
+export function gwQuotaIds(): Set<string> | null {
+  const s = scope.getStore();
+  if (!s) return null;
+  return new Set([...s.hits.keys()].flatMap((u) => {
+    const m = ACCOUNT_QUOTA_RE.exec(u);
+    return m ? [decodeURIComponent(m[1]!)] : [];
+  }));
+}
+
 /** 这个接入的 wait 项在 Worker 那边没等到, 结果会由 Worker 后台送回。 */
 export const gwLate = (gw: string): boolean => !!scope.getStore()?.late.has(gw);
 

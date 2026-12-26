@@ -5,7 +5,7 @@ import { resetAccountQuotaCache } from "../src/cloud-agent/account-ops";
 import { knownQuota, QUOTA_KNOWN_MS, rememberQuota, resetKnownQuota } from "../src/cloud-agent/quota-known";
 import { CloudAgentService } from "../src/cloud-agent/service";
 import { agents } from "../src/ctx/agents-route";
-import { fillPick, PICK_FILL_MAX } from "../src/ctx/quota-fill";
+import { FILL_MAX, fillIdle, fillQuota, PICK_FILL_MAX, resetFill } from "../src/ctx/quota-fill";
 import { CtxStore } from "../src/ctx/store";
 import { memSql } from "./sql";
 
@@ -38,6 +38,7 @@ function gateway(bots: number) {
 async function setup(bots = 5) {
   resetKnownQuota();
   resetAccountQuotaCache();
+  resetFill();
   const gw = gateway(bots);
   const svc = new CloudAgentService(env, memSql(), "t_gateway", gw.fetch, "t_sent", "t_delivery", ISSUER);
   const added = await svc.add({ name: "VPS", base: "https://gw.example.com", token: "tok" }, 1);
@@ -51,24 +52,28 @@ async function setup(bots = 5) {
   return { gw: added.id, calls: gw.calls, list };
 }
 
-test("#1783 整份 /quota 取不到: pick 单查前几个空闲候选 (已接入在前), 读到就能选人, 读数记成最近可信额度", async () => {
+test("#1783/#1808 整份 /quota 取不到: pick 无人可派时单查前几个 (已接入在前) 选出人; 其余在 Hub 后台补读进读数簿; 整份熔断不再打", async () => {
   const t = await setup(5);
   const r = await t.list("pick=1");
   assert.equal(r.pick?.[0]?.agentId, "bot0", "已接入的 bot0 读到额度后排第一");
   assert.equal(r.pick?.[0]?.quotaLeft, 70);
-  assert.deepEqual(t.calls.single, ["a0", "a1", "a2"], `只单查前 ${PICK_FILL_MAX} 个候选`);
-  assert.equal(r.agents.find((a) => a.agentId === "bot4")?.quotaLeft, undefined, "没查的照旧未知");
-  assert.equal(knownQuota(ISSUER, t.gw, "a1")?.accountId, "a1", "单查读数记下");
+  assert.ok(["a0", "a1", "a2"].every((a) => t.calls.single.includes(a)), `pick 单查前 ${PICK_FILL_MAX} 个`);
+  assert.equal(knownQuota(ISSUER, t.gw, "a1")?.accountId, "a1", "读数记下");
+  await fillIdle();
   const again = await t.list("quota=1");
-  assert.deepEqual(again.agents.slice(0, 3).map((a) => [a.quotaLeft, a.quotaError]), [[70, undefined], [70, undefined], [70, undefined]], "不带 pick 也用最近读数回填, 不再标 还在取");
-  assert.equal(again.agents[3]?.quotaLeft, undefined);
+  assert.deepEqual(again.agents.map((a) => [a.quotaLeft, a.quotaError]), Array(5).fill([70, undefined]), "不带 pick 也从读数簿回填, 没经 Worker 时 Hub 后台补完");
+  assert.equal(t.calls.whole, 1, "整份失败一次就熔断, 第二次不再打 /quota");
+  assert.equal(new Set(t.calls.single).size, t.calls.single.length, "每个账号只读一次");
 });
 
-test("#1783 回填后已有可派的人: pick 不再单查网关", async () => {
+test("#1783 回填后已有可派的人: pick 不单查; 后台补没读数的, 新读数不重读", async () => {
   const t = await setup(3);
   rememberQuota(ISSUER, t.gw, [{ accountId: "a2", meters: [{ id: "d", label: "日", used: 10, limit: 100, unit: "count" }] }]);
   const r = await t.list("pick=1");
-  assert.deepEqual([r.pick?.[0]?.agentId, t.calls.single], ["bot2", []]);
+  assert.equal(r.pick?.[0]?.agentId, "bot2");
+  assert.equal(r.agents.find((a) => a.agentId === "bot0")?.quotaLeft, undefined, "没等补读, 这次照旧未知");
+  await fillIdle();
+  assert.deepEqual(t.calls.single.sort(), ["a0", "a1"], "a2 读数还新不重读");
 });
 
 test("#1783 最近读数 6 小时后不再用; 出错或没有读数的不记", () => {
@@ -80,11 +85,26 @@ test("#1783 最近读数 6 小时后不再用; 出错或没有读数的不记", 
   assert.equal(knownQuota("u2", "g", "a", 1000), undefined, "按颁发人分开");
 });
 
-test("#1783 单查到点没回: 照旧未知, 晚到的不改行; 读数剩 0 标额度用完", async () => {
-  const row = (i: number): CtxGatewayAgent => ({ gateway: "g", gatewayName: "VPS", agentId: `b${i}`, name: `b${i}`, accountId: `a${i}`, busy: false });
-  const rows = [row(0), row(1)];
-  const out = await fillPick("u", rows, async (a) => (a.accountId === "a0" ? { accountId: "a0", meters: [{ id: "d", label: "日", used: 100, limit: 100, unit: "count" }] } : new Promise((r) => setTimeout(() => r({ accountId: "a1", meters: [{ id: "d", label: "日", used: 1, limit: 100, unit: "count" }] }), 80))), (a, q) => void (a.quotaLeft = q ? 100 - (q.meters[0]?.used ?? 0) : undefined), 20);
-  assert.deepEqual(out.map((a) => [a.quotaLeft, a.quotaOut]), [[0, true], [undefined, undefined]]);
-  await new Promise((r) => setTimeout(r, 100));
-  assert.equal(rows[1]!.quotaLeft, undefined, "晚到的不再改");
+test("#1808 逐个补读: 没经 Worker 时一批最多 FILL_MAX 个, 已接入在前; 同一网关上一批没完不开下一批; 经 Worker 时只读代取到的, 其余排下一次", async () => {
+  resetKnownQuota();
+  resetFill();
+  const row = (i: number): CtxGatewayAgent => ({ gateway: "g", gatewayName: "VPS", agentId: `b${i}`, name: `b${i}`, accountId: `a${i}`, busy: false, ...(i === 40 ? { attached: true } : {}) });
+  const rows = Array.from({ length: 41 }, (_, i) => row(i));
+  const read: string[] = [];
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  const ok = (id: string) => ({ accountId: id, meters: [{ id: "d", label: "日", used: 1, limit: 100, unit: "count" as const }] });
+  await fillQuota("u", rows, async (a) => (read.push(a.accountId), await gate, ok(a.accountId)), null);
+  await fillQuota("u", rows, async () => assert.fail("上一批没完不开下一批"), null);
+  release();
+  await fillIdle();
+  assert.equal(read.length, FILL_MAX);
+  assert.equal(read[0], "a40", "已接入的先读");
+  assert.equal(knownQuota("u", "g", "a40")?.accountId, "a40");
+  const { fillPlan } = await import("../src/ctx/quota-fill");
+  const viaWorker: string[] = [];
+  await fillQuota("u", rows, async (a) => (viaWorker.push(a.accountId), ok(a.accountId)), new Set(["a30", "a39"]));
+  assert.deepEqual(viaWorker.sort(), ["a30", "a39"], "经 Worker 只读代取到的, Hub 不出网");
+  assert.equal(fillPlan("u", "g").length, 41 - FILL_MAX - 2 > FILL_MAX ? FILL_MAX : 41 - FILL_MAX - 2, "其余排进下一次代取");
+  assert.ok(!fillPlan("u", "g").includes("a30"));
 });

@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { bridgedRunning, bridgedSent } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
@@ -8,7 +8,9 @@ import { bareId } from "../cloud-agent/render";
 import { assertNotLocalLocked, findAgent, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
 import { gwJobUndo, gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
-import { eachLimit, fillPick, knownQuota, rememberQuota } from "./quota-fill";
+import { backfill, eachLimit, fillQuota, pickFill, rememberQuota } from "./quota-fill";
+import { gwQuotaIds } from "../cloud-agent/gw-prefetch";
+import { noteWholeQuota, wholeQuotaOff } from "../cloud-agent/quota-known";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, bridgeWs, reuseBridge, wsLanded, withBridges } from "./pool";
@@ -63,16 +65,16 @@ export const QUOTA_WAIT_MS = 8_000;
 // 额度缓存多久内直接用, 不再打网关 (CLI 重试与连查不重复触发网关 /quota)
 export const QUOTA_TTL_MS = 30_000;
 export const QUOTA_PENDING = "额度还在取 (网关 /quota 慢), 稍后再查";
-const FULL = 100;
+// 整份 /quota 熔断里 (#1808) 的网关级说明
+export const QUOTA_WHOLE_OFF = "整份 /quota 太慢已暂停 30 分钟, 额度改逐个补读";
 const norm = (v: string) => v.trim().toLowerCase();
-
-function meters(q: CloudQuotaAccount): CtxQuotaMeter[] {
-  return q.meters.map((m) => ({ label: m.label, used: m.unit === "percent" ? (m.percent ?? m.used) : m.used, limit: m.unit === "percent" ? FULL : m.limit, unit: m.unit }));
-}
 
 /** 一个网关的额度: 一次 GET /quota 取全部账号; 网关不给整份时账号少才逐个查。 */
 export async function quotaMap(svc: CloudAgentService, gateway: string, accounts: string[]): Promise<Map<string, CloudQuotaAccount>> {
-  const report = normalizeQuotaReport(await svc.call(gateway, "GET", "/quota", undefined, QUOTA_MS));
+  // 失败或超时一次就熔断 (#1808), 成功解除; Worker 代取重放的超时也走这里
+  const raw = await svc.call(gateway, "GET", "/quota", undefined, QUOTA_MS).catch((e: unknown) => (noteWholeQuota(svc.uid, gateway, false), Promise.reject(e)));
+  noteWholeQuota(svc.uid, gateway, true);
+  const report = normalizeQuotaReport(raw);
   const map = new Map(report.accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]));
   if (map.size || accounts.length > QUOTA_FANOUT_MAX) return map;
   await eachLimit(accounts, QUOTA_CONCURRENCY, async (id) => void map.set(id, await accountQuota(svc, gateway, id).catch((e: unknown) => ({ accountId: id, meters: [], error: errText(e) }))));
@@ -116,16 +118,6 @@ export async function cachedQuota(svc: CloudAgentService, gateway: string, accou
   } finally {
     if (timer) clearTimeout(timer);
   }
-}
-
-function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
-  if (!q) return;
-  if (q.error) a.quotaError = q.error;
-  const left = cloudQuotaLeft(q);
-  if (left === undefined) return;
-  a.quotaLeft = left;
-  a.quotaFull = left >= FULL;
-  a.quotaMeters = meters(q);
 }
 
 /** 经本服务发给它的活还在跑的 Agent (没超时的 running): 网关快照只在它的桌面界面开着时才报忙, 这里兜底。 */
@@ -205,11 +197,13 @@ export const agentsCore =
           // 已在 额度用完 分组里的 (网关上记着, #1360 越线状态不落库后回收时据此认用完)
           const outAgents = new Set(r.rows.flatMap((a) => (a.group === CTX_QUOTA_OUT_LEAF ? [a.agentId] : [])));
           const seen = (m: Map<string, CloudQuotaAccount>) => void (rememberQuota(grant.uid, gw.id, m.values()), quotaSeen(core, grant.uid, gw.id, [...m.values()], Date.now(), outAgents).catch(() => undefined));
-          const q = await cachedQuota(svc, gw.id, accounts, seen).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), { map: new Map<string, CloudQuotaAccount>(), pending: false }));
-          if (q.pending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
-          for (const a of r.rows) withQuota(a, a.accountId ? (q.map.get(a.accountId) ?? knownQuota(grant.uid, gw.id, a.accountId) ?? (q.pending ? { accountId: a.accountId, meters: [], error: QUOTA_PENDING } : undefined)) : undefined);
+          // 整份熔断里不取 (#1808), 行全从读数簿回填, 没有的逐个补读
+          const off = wholeQuotaOff(grant.uid, gw.id);
+          const q = off ? { map: new Map<string, CloudQuotaAccount>(), pending: false } : await cachedQuota(svc, gw.id, accounts, seen).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), { map: new Map<string, CloudQuotaAccount>(), pending: false }));
+          if (off || q.pending) errors.push({ gateway: gw.id, error: off ? QUOTA_WHOLE_OFF : QUOTA_PENDING });
+          const read = backfill(grant.uid, r.rows, q.map, true);
           // #1158 P3: 额度用完的标出来, 不忙没在干活的移出待命池
-          await recycle(core, grant, gw.id, markRows(grant.uid, r.rows, q.map));
+          await recycle(core, grant, gw.id, markRows(grant.uid, r.rows, read));
           return r.rows;
         } catch (e) {
           errors.push({ gateway: gw.id, error: errText(e) });
@@ -217,7 +211,15 @@ export const agentsCore =
         }
       }),
     );
-    const agents = (pick ? await fillPick(grant.uid, lists.flat(), (a) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q), withQuota) : lists.flat()).filter((a) => !full || a.quotaFull === true);
+    const all = lists.flat();
+    // 选人顺带逐个补读 (#1808): Worker 这次代取到的单账号额度当场读进读数簿, 该补的排进下一次代取; pick 回填后仍无人可派再单查几个 (#1783); 读完从读数簿回填
+    if (quota || full) {
+      const read = (a: CtxGatewayAgent & { accountId: string }) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q);
+      await fillQuota(grant.uid, all, read, gwQuotaIds());
+      if (pick) await pickFill(grant.uid, all, read);
+      for (const rows of lists) markRows(grant.uid, rows, backfill(grant.uid, rows, new Map(), false));
+    }
+    const agents = all.filter((a) => !full || a.quotaFull === true);
     return { agents, ...(groups.length ? { groups } : {}), ...(errors.length ? { errors } : {}) };
   };
 
