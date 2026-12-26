@@ -11,6 +11,10 @@ const HASH_CHARS = 24;
 // pstore 一次 get 的键数上限与 put 同为 500, 列表一页最多 200, 一次取完
 const GET_BATCH = 500;
 
+// 聚合卡窗口里攒着的信与上次落库时间 (#1608), 存同一命名空间, 实例回收后窗口到点照样落库
+const BATCH_KEY = "card_batch";
+export type CardBatch = { ids: string[]; route: unknown; wrote: number };
+
 export const isDoc = (id: string) => id.startsWith(DOC_PREFIX);
 
 /** 有 Message-ID 的信 id 由去重键算出 (重投落到同一条), 没有的随机。 */
@@ -44,6 +48,15 @@ export class MailDocs {
 
   async remove(id: string): Promise<void> {
     await vpsStore(this.core(), NS_MAIL, { op: "delete", seg: id });
+  }
+
+  async batch(): Promise<CardBatch | null> {
+    const r = await vpsStore(this.core(), NS_MAIL, { op: "get", keys: [BATCH_KEY] });
+    return (r.records?.[0]?.value as CardBatch | undefined) ?? null;
+  }
+
+  async saveBatch(b: CardBatch): Promise<void> {
+    await vpsStore(this.core(), NS_MAIL, { op: "put", records: [{ key: BATCH_KEY, value: b }] });
   }
 
   async wipe(): Promise<void> {
