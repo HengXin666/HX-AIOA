@@ -1,0 +1,31 @@
+name: 服务端全量单测
+
+# #1656: server/test 全量单测此前不进 CI, main 上积了 31 条失败没人发现; 不按路径过滤, 部分用例读 client/ 与 tools/ 下的文件
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-test-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: 服务端全量单测
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 全量单测
+        working-directory: server
+        run: node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout test/*.test.ts
