@@ -89,3 +89,19 @@ test("#1606 读行: 第二次扫同一群只读新来的几行, 不到第一次�
   lane((b, l) => w.store.groupBefore("g1", b, l, true));
   assert.ok(w.reads() >= 2000);
 });
+
+test("#1794 段外新行多于一页: 读全并进段, 之后搜索只读再新来的几行 (原来每次重读这截)", () => {
+  const w = world();
+  for (let i = 0; i < 600; i++) w.store.put(w.msg("g1", `t${i}`));
+  lane((b, l) => w.store.scanBefore("g1", b, l), 300);
+  for (let i = 0; i < 150; i++) w.store.put(w.msg("g1", `gap${i}`));
+  w.zero();
+  const a = lane((b, l) => w.store.scanBefore("g1", b, l), 300);
+  assert.deepEqual(key(a), key(lane((b, l) => w.store.groupBefore("g1", b, l, true), 300)));
+  assert.ok(w.reads() <= 150 + 300, `这截读一次: ${w.reads()}`);
+  for (let i = 0; i < 3; i++) w.store.put(w.msg("g1", `n${i}`));
+  w.zero();
+  const b = lane((b2, l) => w.store.scanBefore("g1", b2, l), 300);
+  assert.equal(w.reads(), 3, "只读再新来的 3 行");
+  assert.deepEqual(key(b), key(lane((b2, l) => w.store.groupBefore("g1", b2, l, true), 300)));
+});
