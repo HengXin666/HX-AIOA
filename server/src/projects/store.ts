@@ -15,6 +15,7 @@ import {
 import { ROLE_ADMIN, ROLE_MEMBER } from "./constants";
 import { PlaceStore } from "./places";
 import { placeChanged, placeGen } from "./schema";
+import { stable } from "../schema-ver";
 
 type PlaceRole = ProjectRole;
 
@@ -160,7 +161,8 @@ export class ProjectStore extends PlaceStore {
 
   /** 我在各项目的身份。 */
   projectRoles(uid: string): Map<string, PlaceRole> {
-    return roleMap(this.sql.exec<{ k: string; role: string }>("SELECT project AS k, role FROM project_member WHERE member = ?", uid).toArray());
+    // 云 Agent 每条回调都要读 (#1623): 走稳定结果缓存, 本 DO 改成员就作废
+    return roleMap(stable<{ k: string; role: string }>(this.sql, "project_member", "SELECT project AS k, role FROM project_member WHERE member = ?", uid));
   }
 
   /** 我对域设的提醒 (notify_pref 里 d: 开头的), 键为域 id。 */
