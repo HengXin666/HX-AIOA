@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.data.replaceLive
+import com.hengxin.aioa.data.replacedBy
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.Envelope
 import com.hengxin.aioa.proto.Frames
@@ -57,6 +59,12 @@ class LiveTurnState(private val context: Context, private val scope: CoroutineSc
             map = LiveTurns.applyTo(map, channel) { LiveTurns.apply(it, turns, full = true) }
         }
     }
+}
+
+/** 正在看的群收到新消息: 去掉被它替换的 (墓碑替换或删掉原消息), 再按进行中回合卡的 key 换掉对上的那一行。 */
+internal fun MutableList<ServerFrame.Msg>.takeIn(msg: ServerFrame.Msg) {
+    removeAll { it.replacedBy(msg) }
+    replaceLive(msg)
 }
 
 /** 合并后的群流 (或议题): messages 是已加载的消息, 对上临时卡的那一行内容已换成临时卡; tail 是还没有 ev 行的临时卡, 画在最后, 不给消息操作。 */

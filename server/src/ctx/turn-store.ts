@@ -1,4 +1,4 @@
-import { TURN_FRAME, type Envelope, type LiveTurn, type MsgCard, type SourceRef, type TurnFrame } from "@hx-aioa/protocol";
+import { TURN_FRAME, type Envelope, type LiveTurn, type MsgCard, type SourceRef, type TurnFrame, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { sendFrame } from "../sockets";
@@ -13,6 +13,16 @@ export type TurnSlot = { key: string; ev: Envelope; card: MsgCard; lost?: boolea
 /** 这一步要写的一张卡: prev 是它上一版 (议题与引用沿用它)。 */
 export type TurnWrite = { key: string; card: MsgCard; prev?: Envelope };
 type StoreIn = { grant: CtxGrant; room: string; key: string; source: SourceRef; writes: TurnWrite[]; ref: number | null; durable: boolean; settle: boolean };
+/** agent.turn.* 切点的入参与结果 (并进 grant-points.ts 的 GrantPoints); 回执与落定 (#1209) 的 core 在 receipt.ts, 存储与回放 (#22166) 的 core 在本文件。 */
+export type TurnPoints = {
+  "agent.turn.receipt": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[] }; out: { to?: string; text: string } };
+  "agent.turn.settled": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; now: number }; out: { board: string[] } };
+  // core 是 ev; 云 Agent 插件把进行中的卡放插件后端, 首段插一行 ev 定位置, 落定原地写它
+  "agent.turn.load": { in: { grant: CtxGrant; room: string; sid: string; key: string }; out: { cards: TurnSlot[] } };
+  "agent.turn.store": { in: StoreIn; out: { stored: number } };
+  "agent.turn.replay": { in: { uid: string; room?: string }; out: { turns: LiveTurn[] } };
+  "agent.turn.receipt.post": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; to: string; text: string }; out: { posted: boolean } };
+};
 
 /** 切点 agent.turn.load: 一回合还在的卡 (key, key#2 ...); core: 按去重键从 ev 读。 */
 export const loadTurn = (core: Core, x: { grant: CtxGrant; room: string; sid: string; key: string }): Promise<TurnSlot[]> =>

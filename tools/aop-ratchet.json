@@ -713,7 +713,8 @@
     "server/src/ctx/turn-store.ts": "agent.turn.store",
     "server/src/cloud-agent/turn-live.ts": "agent.turn.store",
     "client/web/src/core/live-turns.ts": "agent.turn.replay",
-    "client/web/src/core/live-turns-model.ts": "agent.turn.replay"
+    "client/web/src/core/live-turns-model.ts": "agent.turn.replay",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LiveTurns.kt": "agent.turn.replay"
   },
   "raise": {
     "路由常量": {
