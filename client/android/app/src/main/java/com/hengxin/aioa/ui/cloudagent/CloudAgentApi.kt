@@ -169,13 +169,13 @@ internal fun parseRuns(b: JSONObject): List<CaRun> = b.optJSONArray("runs").map 
 
 internal fun parseProxy(o: JSONObject?): CaProxy = CaProxy(o?.optString("mode").orEmpty(), o?.s("host"), o?.optInt("port", 0)?.takeIf { it > 0 })
 
-/** 服务端接口; 只能在协程里调, 自己切到 IO; 失败抛 [CaError], message 是给人看的原因, code 是 HTTP 状态。 */
+/** 服务端接口; 只能在协程里调, 自己切到 IO; 失败抛 [CaError], message 是给人看的原因, code 是 HTTP 状态, apiCode 是服务端回的错误码。 */
 internal class CloudAgentApi(private val context: Context) {
-    class CaError(message: String, val code: Int) : IllegalStateException(message)
+    class CaError(message: String, val code: Int, val apiCode: String? = null) : IllegalStateException(message)
 
     private suspend fun call(method: String, segs: List<String>, body: JSONObject? = null, query: Map<String, String> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
         val r = Api.call(context, method, listOf(CA_PATH) + segs, body, query)
-        r.body ?: throw CaError(r.error ?: "请求失败", r.code)
+        r.body ?: throw CaError(r.error ?: "请求失败", r.code, r.apiCode)
     }
     private fun gw(id: String, vararg tail: String) = listOf(CA_GATEWAYS, id) + tail
     private fun acc(id: String, accountId: String, vararg tail: String) = gw(id, ACCOUNTS, accountId) + tail
