@@ -244,7 +244,8 @@ export class MappingStore {
   }
 
   private byKeys(keys: string[]): Mapping[] {
-    return this.parse(this.sql.exec<Body>(`SELECT body FROM ${HT.mapping} WHERE skey IN (${keys.map(() => "?").join(", ")})`, ...keys).toArray());
+    // 群所在三层的映射 (#22727): ctx/me 与列工作区每次都问, 只有本 DO 写, 按稳定结果读
+    return this.parse(stable<Body>(this.sql, HT.mapping, `SELECT body FROM ${HT.mapping} WHERE skey IN (${keys.map(() => "?").join(", ")})`, ...keys));
   }
 
   private parse(rows: Body[]): Mapping[] {

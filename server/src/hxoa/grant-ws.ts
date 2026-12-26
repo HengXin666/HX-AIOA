@@ -2,6 +2,7 @@ import { AGENT_KIND_CAPS, HXOA_PLUGIN, PATH_HXOA_AGENT_WS, parseHxoaAgentWsPut, 
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PUT } from "../constants";
 import { type Core, type Handler, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
+import { stable } from "../schema-ver";
 import { personOf } from "../plugins/who";
 import { say } from "../prompts/book";
 import { logicalOf, mappedKeys, reclaim } from "./logical";
@@ -22,7 +23,8 @@ export class GrantWsStore {
   }
 
   rows(grant: string): Row[] {
-    return this.sql.exec<Row>(`SELECT grant, key, conn, ws, name, host, path, u FROM ${HT.grantWs} WHERE grant = ? ORDER BY ord`, grant).toArray();
+    // ctx/me 每次要读三遍 (#22727): 只有本 DO 写这张表, 按稳定结果读, 勾选或收回才作废
+    return stable<Row>(this.sql, HT.grantWs, `SELECT grant, key, conn, ws, name, host, path, u FROM ${HT.grantWs} WHERE grant = ? ORDER BY ord`, grant);
   }
 
   /** 直授的换成映射绑定的形状 (带远端键), 交给 agent.workspaces 的并集。 */

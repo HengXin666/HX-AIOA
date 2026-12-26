@@ -54,6 +54,7 @@ export class EventStore {
   private readonly runs = new ScanRuns(); // 搜索扫过的群流段 (#1606), 再搜只读段外新来的几行
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: TopicStore | null = null; // 议题汇总表 (#1435), Hub 接上
+  private top: number | null = null; // 游标的头 (#22727): ctx/me 每次都要, 写入时跟着推, 删行才重读
 
   constructor(
     private readonly sql: SqlStorage,
@@ -160,6 +161,7 @@ export class EventStore {
       )
       .one();
     const saved = { ...ev, seq: row.seq };
+    if (this.top !== null) this.top = Math.max(this.top, row.seq);
     if (old[0]) this.runs.gone(old[0].seq);
     this.topicStat?.statMove(old[0], saved);
     if (this.tail) {
@@ -204,6 +206,7 @@ export class EventStore {
     this.held.delete(ev.id);
     this.mine.delete(ev.id);
     if (!out) return null;
+    if (this.top !== null) this.top = Math.max(this.top, out.rev ?? 0);
     this.topicStat?.forget(out.topic), this.revs.add(out, groupOf(out)); // 议题列表的最新一条缓存 (#1524); 原地落定记进内存 (#1552)
     if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));
     this.inPlace(out);
@@ -261,6 +264,7 @@ export class EventStore {
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
     this.tail = null;
+    this.top = null;
     // 内存里的进行中版跟着清 (#1463): 清掉的卡落定时不再盖回读里
     for (const [id, e] of this.held) if (groupOf(e) === key && e.seq < before) this.held.delete(id);
     this.dropEdge();
@@ -294,6 +298,7 @@ export class EventStore {
     const r = this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE gone < ?", cutoff).one();
     if (!r.m) return 0;
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
+    this.top = null;
     this.topicStat?.forget(null);
     this.tail = null;
     this.dropEdge();
@@ -434,7 +439,7 @@ export class EventStore {
 
   // 游标的头 (#1463): 原地落定的 rev 可能比最大 seq 还大, 一并算 (走 ev_rev 取最大, 1 行读)
   head(): number {
-    return Math.max(this.maxSeq(), maxRev(this.sql));
+    return (this.top ??= Math.max(this.maxSeq(), maxRev(this.sql)));
   }
 }
 
