@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -344,7 +343,7 @@ fun KitTopicRef(info: TopicRefInfo, style: TextStyle, fg: Color, onClick: () -> 
 @Composable
 fun KitTopicRefSheet(info: TopicRefInfo, onOpen: () -> Unit, onClose: () -> Unit) {
     val src = LocalTopicRefs.current
-    val clip = LocalClipboardManager.current
+    val clip = rememberKitCopy()
     // 取过之后从来源读新版 (带 goal / now)
     val cur = src?.info(info.id) ?: info
     KitOverlay(onClose, KitOverlayKind.Sheet) {
@@ -353,7 +352,7 @@ fun KitTopicRefSheet(info: TopicRefInfo, onOpen: () -> Unit, onClose: () -> Unit
             body = LocalTopicRefBody.current,
             onLoad = { src?.load(cur) },
             onOpen = onOpen,
-            onCopy = { clip.setText(AnnotatedString("${TopicRefs.WORD}#${cur.id}")); onClose() },
+            onCopy = { clip("${TopicRefs.WORD}#${cur.id}"); onClose() },
             modifier = Modifier.padding(20.dp),
         )
     }
