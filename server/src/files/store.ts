@@ -85,6 +85,32 @@ const COLD_AT = "COALESCE(last_dl, created)";
 const UPSERT = "INSERT INTO file (id, grp, name, size, mime, by, created, store, ext, done, refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET grp = excluded.grp, name = excluded.name, size = excluded.size, mime = excluded.mime, by = excluded.by, created = excluded.created, store = excluded.store, ext = excluded.ext, done = excluded.done, refs = refs + excluded.refs";
 // 预记引用 (#1884): 作用域里存的文件建行时 refs 先记 1, 消息入库的 track 认领就不再 +1; 作用域结束没被认领的退回 (成败都算)
 const claimScope = new AsyncLocalStorage<Map<string, number>>();
+// 主键即表 (#1893): WITHOUT ROWID 没有另一棵主键自动索引, 登记一行只写 1 行; 原来 rowid 表 + 自动索引 + file_grp + file_orphan 一条 INSERT 写 4 行
+const FILE_COLS = "id, grp, name, size, mime, by, created, done, refs, store, ext, up, last_dl";
+const FILE_TABLE = (t: string) =>
+  `CREATE TABLE IF NOT EXISTS ${t} (id TEXT PRIMARY KEY, grp TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, by TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, refs INTEGER NOT NULL DEFAULT 0, store TEXT NOT NULL DEFAULT 'r2', ext TEXT, up TEXT, last_dl INTEGER) WITHOUT ROWID`;
+// 无引用候选的部分索引 (#1893): 只收 refs <= 0 的行, 建行即带引用的 (#1884) 与发出去的文件不进索引; sweep 的条件与它同一段
+const LOOSE = "refs <= 0";
+export const FILE_REBUILT_KEY = "file_norowid_v1";
+
+function fileIndexes(sql: SqlStorage): void {
+  // file_grp 只给清空群与一次性改群 id 用, 很少读, 每行却多写一条; file_orphan 每次 refs 变都要改
+  sql.exec("DROP INDEX IF EXISTS file_grp");
+  sql.exec("DROP INDEX IF EXISTS file_orphan");
+  sql.exec(`CREATE INDEX IF NOT EXISTS file_loose ON file (created) WHERE ${LOOSE}`);
+  // 冷迁移候选 (#1562): 只收 R2 上传完的, 按最后下载时间排; 每天清理 cron 数候选原来整表扫
+  sql.exec(`CREATE INDEX IF NOT EXISTS file_cold ON file (${COLD_AT}) WHERE ${IN_R2}`);
+}
+
+/** 旧 rowid 表一次性重建成 WITHOUT ROWID (#1893, Hub 启动迁移, 调用方包事务并打标记): 一行搬一次, 索引随后重建。 */
+export function rebuildFileTable(sql: SqlStorage): void {
+  sql.exec(FILE_TABLE("file_v2"));
+  sql.exec(`INSERT INTO file_v2 (${FILE_COLS}) SELECT ${FILE_COLS} FROM file`);
+  sql.exec("DROP TABLE file");
+  sql.exec("ALTER TABLE file_v2 RENAME TO file");
+  fileIndexes(sql);
+}
+
 /** 套一个预记引用的作用域 (#1884); 没挂文件库的 (单测的精简内核) 照常跑。 */
 export const claimFiles = <T>(files: FileStore | undefined, fn: () => Promise<T>): Promise<T> => (files ? files.claiming(fn) : fn());
 
@@ -98,19 +124,14 @@ export class FileStore {
     private readonly bucket: R2Bucket | undefined,
     readonly drive: Drive | undefined,
   ) {
-    sql.exec(
-      "CREATE TABLE IF NOT EXISTS file (id TEXT PRIMARY KEY, grp TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, by TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, refs INTEGER NOT NULL DEFAULT 0)",
-    );
+    sql.exec(FILE_TABLE("file"));
     ensureColumns(sql, "file", [
       ["store", "TEXT NOT NULL DEFAULT 'r2'"],
       ["ext", "TEXT"],
       ["up", "TEXT"],
       ["last_dl", "INTEGER"],
     ]);
-    sql.exec("CREATE INDEX IF NOT EXISTS file_grp ON file (grp)");
-    sql.exec("CREATE INDEX IF NOT EXISTS file_orphan ON file (refs, created)");
-    // 冷迁移候选 (#1562): 只收 R2 上传完的, 按最后下载时间排; 每天清理 cron 数候选原来整表扫
-    sql.exec(`CREATE INDEX IF NOT EXISTS file_cold ON file (${COLD_AT}) WHERE ${IN_R2}`);
+    fileIndexes(sql);
   }
 
   /** 有任何一个后端可用就算开了文件功能。 */
@@ -416,7 +437,7 @@ export class FileStore {
 
   /** 定时清理: 没被任何消息引用且超过一天的 (上传失败, 传了没发, 上次 Drive 没删成功的)。 */
   async sweep(now = Date.now()): Promise<number> {
-    return this.drop(this.sql.exec<FileRow>("SELECT * FROM file WHERE refs <= 0 AND created < ?", now - ORPHAN_MS).toArray());
+    return this.drop(this.sql.exec<FileRow>(`SELECT * FROM file WHERE ${LOOSE} AND created < ?`, now - ORPHAN_MS).toArray());
   }
 
   /**
