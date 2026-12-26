@@ -42,6 +42,15 @@ type QuotaHit = { q: CloudAccountQuota; at: number };
 const quotaHits = new Map<string, QuotaHit>();
 const quotaFlights = new Map<string, Promise<CloudAccountQuota>>();
 
+/** 这批里缓存不新鲜也没在取的账号 (Worker 代取清单, #23241)。 */
+export function quotaStale(svc: CloudAgentService, id: string, ids: readonly string[], now = Date.now()): string[] {
+  return ids.filter((a) => {
+    const key = `${svc.uid}\n${id}\n${a}`;
+    const hit = quotaHits.get(key);
+    return !(hit && now - hit.at < CLOUD_QUOTA_SERVE_MS) && !quotaFlights.has(key);
+  });
+}
+
 /** 读一个账号的额度, fresh 为真是这次刚从网关读到 (只有它值得判越线)。 */
 export async function cachedAccountQuota(svc: CloudAgentService, id: string, accountId: string, now = Date.now()): Promise<{ q: CloudAccountQuota; fresh: boolean }> {
   const key = `${svc.uid}\n${id}\n${accountId}`;

@@ -3,6 +3,7 @@ import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_LATER, type HubStub } from "
 import { bridgeViaWorker } from "../ctx/bridge-worker";
 import { listenViaWorker } from "../ctx/listen-worker";
 import { workspacesViaWorker } from "../ctx/workspaces";
+import { quotasViaWorker } from "../cloud-agent/quota-worker";
 import { fail } from "../http";
 import { mainStub, type HubNs } from "./hub-bus";
 
@@ -58,8 +59,8 @@ export function hubStub(ns: HubNs): HubStub {
   };
 }
 
-/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, 调度接入的投递 (#1681) 与 /ctx/listen 的长轮询在 Worker 里等, 其余原样转; 每一拍都经 hubStub。 */
+/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, 一批账号额度 (#23241) 分两拍代取, 调度接入的投递 (#1681) 与 /ctx/listen 的长轮询在 Worker 里等, 其余原样转; 每一拍都经 hubStub。 */
 export async function toHub(ns: HubNs, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void): Promise<Response> {
   const hub = hubStub(ns);
-  return (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers, fetch, waitUntil)) ?? (await bridgeViaWorker(hub, req, url, headers)) ?? (await listenViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
+  return (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers, fetch, waitUntil)) ?? (await bridgeViaWorker(hub, req, url, headers)) ?? (await listenViaWorker(hub, req, url, headers)) ?? (await quotasViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
 }
