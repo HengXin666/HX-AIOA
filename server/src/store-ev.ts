@@ -119,6 +119,10 @@ export class EvStore {
   edgeIdle(): Promise<void> {
     return this.raw.edgeIdle();
   }
+  /** 段里的原地落定推迟到段末 (#1861): 只是本地写的合并时机, 不是存储读写; 换后端时本地不写, 段等于直接跑。 */
+  settleBatch<T>(fn: () => Promise<T>): Promise<T> {
+    return this.raw.settleBatch(fn);
+  }
 
   async put(ev: Envelope, now = Date.now(), fresh = false): Promise<Envelope> {
     this.stamps.forget(ev.id);

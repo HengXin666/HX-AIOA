@@ -29,6 +29,7 @@
 | 合计 | 群里这一回合 1 条消息 | INSERT 1, DELETE 0, UPDATE 1 | 8 (议题里 9: 插入多 `ev_topic` + `ev_grp_topic`, 少 `ev_stream`) |
 
 - 拆出 `#2..` (一张装满 `MAX_CARD_BYTES` 另起) 的长回合: 拆出的卡进行中只在 VPS (临时帧画在最后), 落定时各只插 1 行 (状态已是落定, 不再 UPDATE); 每多一张多 INSERT 1 (5 行)。2 张的回合: INSERT 2, DELETE 0, UPDATE 1 = 13 行 (core 同样 2 张: 开张 5 + 首段 9 + `#2` 5 + 两张落定 6 + 回执 5 = 30)。
+- 定稿到回执一段 (#1861, `CtxService.bridgeEnd` 包在 `store.settleBatch` 里): 回执要换新 seq 顶到最新 (#1784) 时, 定稿那次原地 `UPDATE ev` 只记内存 (读与实时帧照旧是落定版), 被回执的删旧插新整条盖掉就不进库; 人起的回合没有回执, 段末按同一个 rev 照写。
 - 刷新: `GET /api/v1/chats/{channel}/turns` 回这个群进行中的卡; 长连接连上时服务端紧跟在线状态补每个有进行中卡的群一帧 `turn` (`full`)。DO 醒来第一次用到时从 VPS 整份拉回 (`list`), 超过 24 小时没更新的删掉。
 - 客户端 (Web `client/web/src/core/live-turns-model.ts` `liveMerge`, 协议 `liveTurnsMerge`): 已加载的消息里有同 key (`<来源 id>|<dedupeKey>`) 或同 id 的那一行, 临时卡原地盖在它上面 (同 seq, 同位置, 首段之后进来的消息照旧在它后面); 那一行已落定 (带 rev 或卡不在进行中) 或撤回时以 ev 为准; 还没有那一行的 (首段之前的开张卡, 拆出的 `#2`) 画在群流 (或议题) 最后。
 - VPS 没接或连不上: 新回合照 core 写 ev; 进行中掉线的那一回合整份退回 ev: 首段插过的那一行原地写进最新版 (`durable`, 不删不插), 还不在 ev 的照 core 写 (插), 临时卡撤掉, 段落不丢; 退回后这一回合就是 core (回执单发)。
