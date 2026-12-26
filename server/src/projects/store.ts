@@ -36,7 +36,7 @@ const roleMap = (rows: { k: string; role: string }[]) => new Map(rows.map((r) =>
 const SEP = "\u0001";
 
 // 读权限判定 (ctx/access.ts) 每个请求反复问同几行 (#1510): 按键留在内存, 查过的才留, 没有也留; 与群位置同一写入版本 placeGen, 写了就整份作废
-type Memo = { gen: number; workspace: Map<string, Workspace | null>; project: Map<string, Project | null>; wsRole: Map<string, PlaceRole | undefined>; role: Map<string, PlaceRole | undefined> };
+type Memo = { gen: number; workspace: Map<string, Workspace | null>; project: Map<string, Project | null>; inWs: Map<string, Project[]>; wsRole: Map<string, PlaceRole | undefined>; role: Map<string, PlaceRole | undefined> };
 const copy = <T extends object>(v: T | null): T | null => (v ? { ...v } : null);
 
 // 工作区, 项目与成员 (#259); 域, 群位置与项目邀请在 PlaceStore, 群成员的合并在 RoomStore
@@ -52,7 +52,7 @@ export class ProjectStore extends PlaceStore {
 
   private memo(): Memo {
     const gen = placeGen(this.sql);
-    if (this.memo_?.gen !== gen) this.memo_ = { gen, workspace: new Map(), project: new Map(), wsRole: new Map(), role: new Map() };
+    if (this.memo_?.gen !== gen) this.memo_ = { gen, workspace: new Map(), project: new Map(), inWs: new Map(), wsRole: new Map(), role: new Map() };
     return this.memo_;
   }
 
@@ -90,8 +90,9 @@ export class ProjectStore extends PlaceStore {
   }
 
   projects(workspace?: string): Project[] {
-    const rows = workspace === undefined ? this.sql.exec<ProjectRow>("SELECT * FROM project ORDER BY ord, created") : this.sql.exec<ProjectRow>("SELECT * FROM project WHERE workspace = ? ORDER BY ord, created", workspace);
-    return rows.toArray().map(toProject);
+    if (workspace === undefined) return this.sql.exec<ProjectRow>("SELECT * FROM project ORDER BY ord, created").toArray().map(toProject);
+    // 外接令牌工作区范围每次读都问 (ctx/access.ts candidates, #23965): 同 project() 按 placeGen 留在内存, 给拷贝
+    return this.once(this.memo().inWs, workspace, () => this.sql.exec<ProjectRow>("SELECT * FROM project WHERE workspace = ? ORDER BY ord, created", workspace).toArray().map(toProject)).map((p) => ({ ...p }));
   }
 
   nextOrd(table: "workspace" | "project", where = "1", ...binds: unknown[]): number {
