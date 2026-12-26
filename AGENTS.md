@@ -105,6 +105,7 @@ node tools/gen-docker-config.mjs --check  # 自托管配置 (#1480): server/wran
 node tools/cf-gate.mjs --self-test  # CF 额度评审门禁 (#767) 的规则自测, 改 tools/cf-gate-rules.json 后跑; 评审草稿 node tools/cf-review.mjs --pr <N>
 node tools/release-ready.mjs [--wait 秒]  # 发版资产 (#1771): 协议钉死的 CLI_VERSION / CORE_SKILL_VERSION 对应的 cli-v<版本> 与 skill-hx-aioa-v<版本> 资产与 SHA256SUMS 齐; 服务端部署在 wrangler deploy 前跑, 免得 ctx/me 报一个 hxaioa update 下不到的版本; --self-test 规则自测
 node tools/probe-do-duration.mjs --out x.json  # Hub DO 时长满载探针 (#1635): 本地 wrangler dev, 25 条长连 + 掉线重连 + listen --poll Agent, 按挂起区间折算 GB-s/h; 改推送 / 长轮询 / 闹钟前后各跑一次
+node tools/e2e-init-ddl.mjs  # 结构变更只在 Hub init 进库一次 (#1828): 本地 wrangler dev 冷启动几轮, 打全部 GET 与 ctx 路由, 读本地计量断言 CREATE / ALTER / DROP 每条只进库 1 次且只在 init; 附 workerd 微基准 (建索引与发送记录查询的读写行); 加表, 加索引, 改 init 前后跑
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
