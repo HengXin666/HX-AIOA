@@ -33,6 +33,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.isAt
+import com.hengxin.aioa.kit.mentionAt
 import com.hengxin.aioa.proto.LinkRoute
 import com.hengxin.aioa.proto.plainLine
 
@@ -164,8 +166,8 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
                 withLink(LinkAnnotation.Url(bare, links)) { append(bare) }
                 i += bare.length
             }
-            (ch == '@' || ch == '＠') && c.at.isNotEmpty() -> {
-                val n = MentionOps.matchAt(src, i, c.at)
+            isAt(ch) && c.at.isNotEmpty() -> {
+                val n = mentionAt(src, i, c.at)
                 if (n > 0) {
                     withStyle(SpanStyle(color = c.link, fontWeight = FontWeight.SemiBold)) { append(src.substring(i, i + n)) }
                     i += n

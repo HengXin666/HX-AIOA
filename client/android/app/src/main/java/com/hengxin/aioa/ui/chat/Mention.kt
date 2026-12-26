@@ -81,26 +81,6 @@ object MentionOps {
         return if (hit.isEmpty()) all else hit.filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
     }
 
-    /**
-     * 气泡里 i 处的 "@名字" 有多长 (含 @, 0 = 不是): 全角 ＠ 同 @, 名字不分大小写, 紧跟的同名序号 "#2" (1 到 3 位) 算名字的一部分,
-     * 英文名后面还接着英文字母数字是另一个词; 同服务端 textMentions 与 Web MessageText (#1781)。names 长的在前。
-     */
-    fun matchAt(src: String, i: Int, names: List<String>): Int {
-        if (i >= src.length || (src[i] != '@' && src[i] != '＠')) return 0
-        for (n in names) {
-            if (n.isEmpty() || !src.regionMatches(i + 1, n, 0, n.length, ignoreCase = true)) continue
-            var end = i + 1 + n.length
-            val seq = SEQ_SUFFIX.find(src.substring(end))
-            if (seq != null) end += seq.value.length
-            if (end < src.length && isWord(n.last()) && isWord(src[end])) continue
-            return end - i
-        }
-        return 0
-    }
-
-    private val SEQ_SUFFIX = Regex("^#\\d{1,3}(?!\\d)")
-    private fun isWord(c: Char) = c == '_' || c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
-
     /** 气泡里要高亮的名字, 长的先匹配。 */
     fun names(candidates: List<MentionTarget>): List<String> = (candidates.map { it.label } + ALL_LABEL).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
 

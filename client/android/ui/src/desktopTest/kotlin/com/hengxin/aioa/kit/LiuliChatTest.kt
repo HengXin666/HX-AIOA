@@ -93,4 +93,15 @@ class LiuliChatTest {
         assertEquals(emptyList(), marks("邮箱 a@b.com"))
         assertEquals(listOf("@x" to InlineMark.Code), marks("`@x`"))
     }
+
+    @Test
+    fun at到人只占名字_紧跟中文_序号_全角_标点() {
+        fun at(src: String) = parseInline(src, names = listOf("Heng_Xin", "Hark 2")).let { d -> d.spans.filter { it.mark == InlineMark.AtOther }.map { d.text.substring(it.start, it.end) } }
+        assertEquals(listOf("@Heng_Xin"), at("@Heng_Xin验收"))
+        assertEquals(listOf("@Heng_Xin#2"), at("@Heng_Xin#2验收"))
+        assertEquals(listOf("＠Heng_Xin"), at("＠Heng_Xin 看下"))
+        assertEquals(listOf("@Heng_Xin"), at("@Heng_Xin，好了"))
+        assertEquals(listOf("@Hark 2"), at("@Hark 2看下"))
+        assertEquals(listOf("@小明"), at("@小明，看下"))
+    }
 }

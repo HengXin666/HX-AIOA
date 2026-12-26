@@ -135,7 +135,7 @@ class MentionOpsTest {
     @Test
     fun 正文at只亮名字那段_紧跟中文_序号_全角_标点_英文词界() {
         val names = listOf("Hark 2", "Heng_Xin", "Hark", "小明")
-        fun at(s: String) = s.take(MentionOps.matchAt(s, 0, names))
+        fun at(s: String) = s.take(com.hengxin.aioa.kit.mentionAt(s, 0, names))
         assertEquals("@Heng_Xin", at("@Heng_Xin验收"))
         assertEquals("@Heng_Xin#2", at("@Heng_Xin#2验收"))
         assertEquals("@Heng_Xin#2", at("@Heng_Xin#2 验收"))

@@ -79,8 +79,8 @@ private val MD_RULES = listOf(
     Regex("~~([^~\\n]+)~~") to InlineMark.Strike,
     Regex("\\|\\|([^|\\n]+)\\|\\|") to InlineMark.Spoiler,
 )
-// 行首或空白后的 @名字, 名字到空白为止 (App 插入的是 "@名字 ")
-private val AT = Regex("(?<![^\\s])@([^\\s@]+)")
+// 行首或空白后的 @名字, 名字到空白或标点为止 (App 插入的是 "@名字 "; 标点同协议 MENTION_STOP_CHARS, 全角 ＠ 同 @, #1781)
+private val AT = Regex("(?<![^\\s])[@＠]([^\\s@＠" + MENTION_STOP_CHARS.replace("\\", "\\\\").replace("]", "\\]") + "]+)")
 
 /** 按源码的顺序逐条替换; 后面的规则照样作用在前面规则留下的正文上 (与字符串替换同语义)。me = 自己的名字。 */
 fun parseInline(src: String, me: String? = null, names: List<String> = emptyList()): InlineDoc {
@@ -110,11 +110,18 @@ fun parseInline(src: String, me: String? = null, names: List<String> = emptyList
         text = sb.toString()
     }
     val code = spans.filter { it.mark == InlineMark.Code }
-    // 消息 mentions 对应的名字先整段占位 (#661), 余下的 @ 再按空白切
-    val named = mentionRanges(text, names.map { "@$it" }).filter { r -> code.none { r.first < it.end && it.start <= r.last } }
-    named.forEach { r ->
-        val name = text.substring(r.first + 1, r.last + 1)
-        spans += InlineSpan(r.first, r.last + 1, if (name == AT_ALL || name == me) InlineMark.AtMe else InlineMark.AtOther)
+    // 消息 mentions 对应的名字先整段占位 (#661), 带同名序号, 紧跟中文或标点也只占名字 (mentionAt, 同服务端与 Web, #1781); 余下的 @ 再按空白切
+    val sorted = names.filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
+    val named = mutableListOf<IntRange>()
+    var i = 0
+    while (i < text.length) {
+        val n = if (isAt(text[i]) && code.none { i in it.start until it.end }) mentionAt(text, i, sorted) else 0
+        if (n > 0) {
+            val name = sorted.first { text.regionMatches(i + 1, it, 0, it.length, ignoreCase = true) }
+            spans += InlineSpan(i, i + n, if (name == AT_ALL || name == me) InlineMark.AtMe else InlineMark.AtOther)
+            named += i until i + n
+            i += n
+        } else i++
     }
     AT.findAll(text).forEach { m ->
         if (code.any { m.range.first < it.end && it.start <= m.range.last }) return@forEach
