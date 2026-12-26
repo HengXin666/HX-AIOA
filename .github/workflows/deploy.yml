@@ -165,6 +165,13 @@ jobs:
         working-directory: .
         run: python3 .github/scripts/env_doc_check.py
 
+      # 服务端经 ctx/me 报协议钉死的 CLI 与核心 skill 版本 (hxaioa update 按它下载), release 由 cli.yml 另建: 资产齐了再部署, 不报下不到的版本 (#1771)
+      - name: 等命令行与 skill 发版资产齐
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release-ready.mjs --self-test && node tools/release-ready.mjs --wait 900
+
       - name: 部署到 Cloudflare
         run: pnpm exec wrangler deploy
 

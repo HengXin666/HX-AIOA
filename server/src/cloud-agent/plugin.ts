@@ -7,6 +7,7 @@ import { cloudAgentRoutes } from "./api";
 import { TIMER_BRIDGE, bridgeSeed, fireBridge, type BridgeOrigin, type BridgeWatch } from "./bridge-watch";
 import { forbiddenRetry, runsStore } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
+import { pushReach } from "../ctx/mention";
 import { gwReplay } from "./gw-prefetch";
 import { rotateCore } from "./rotate";
 import { KEEP_MS } from "./run-hub";
@@ -45,6 +46,16 @@ export class CloudAgentHub {
     if (t.bridge) sql.exec(`DROP TABLE IF EXISTS ${t.bridge}`);
     // 网关 GET 先看 Worker 代取的 (#1569), 连通照样按回应记
     this.netOf = this.reach.wrap(gwReplay(this.net));
+    this.reach.onChange = (base) => this.reachChanged(base);
+  }
+
+  /** 网关连通值得推 (#1719): 指向这个地址的接入下, 已接入的令牌各推一次 ctx_reach; 推送出错不影响出网。 */
+  private reachChanged(base: string): void {
+    const core = this.ctx?.core();
+    if (!core?.ctx) return;
+    const ids = new Set(this.sql.exec<{ id: string }>(`SELECT id FROM ${this.t.gateway} WHERE base = ?`, base).toArray().map((r) => r.id));
+    const gids = new Set(core.ctx.store.live().filter((g) => g.target && ids.has(g.target.gateway)).map((g) => g.id));
+    if (gids.size) void pushReach(core, gids).catch((e: unknown) => console.error("推送网关连通失败:", e));
   }
 
   private seedBridges(): BridgeWatch[] {

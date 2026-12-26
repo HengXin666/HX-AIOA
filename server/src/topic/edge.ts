@@ -12,7 +12,7 @@ export type TopicEdgeIO<C> = {
   drop(room: string): Promise<void>;
 };
 
-export const TOPIC_SNAP_V = 1;
+export const TOPIC_SNAP_V = 2;
 
 /** 群里待接上时作废的东西: 这些议题的汇总, 群级议题表。 */
 export type Stale = { topics: Set<number>; lists: boolean };

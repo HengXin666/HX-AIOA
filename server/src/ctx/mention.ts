@@ -1,6 +1,8 @@
 import {
   CTX_MENTION_MODES,
   CTX_MENTION_PREFIX,
+  CTX_REACH_FRAME,
+  type CtxReachFrame,
   MENTION_AGENT_PREFIX,
   CTX_MENTION_USERS_MAX,
   CTX_SETTING_ISSUER_PREFIX,
@@ -145,6 +147,23 @@ export const roomNames = (core: Core, channel: string, now = Date.now(), exceptK
 export function scopeNames(core: Core, uid: string, scope: CtxScope, now = Date.now()): string[] {
   const live = liveGrants(core, now);
   return ctxRooms(core, { uid, scope }).flatMap((ch) => namesIn(core, live, ch));
+}
+
+/**
+ * 网关连通变了 (#1719 第三刀): 这些令牌出现在哪些群的在读里, 就经切点 agent.gateway.online 取一次连通 (刚有回应, 不会再探),
+ * 推给那个群看得到在读的人 (同 presence), 右栏据此换 reach, 不再每分钟重读。
+ */
+export async function pushReach(core: Core, gids: ReadonlySet<string>, now = Date.now()): Promise<void> {
+  for (const g of liveGrants(core, now)) {
+    if (!gids.has(g.id) || !g.joined || !g.target) continue;
+    for (const channel of ctxRooms(core, g)) {
+      if (!ctxCanSee(core, g, channel)) continue;
+      const { reach } = await gatewayOnline(core, { grant: g, channel, now }).catch(() => ({}) as { reach?: undefined });
+      if (!reach) continue;
+      const members = new Set(core.rooms.members(channel).map((m) => m.member));
+      core.sockets.toChannel(members, { t: CTX_REACH_FRAME, channel, bot: ctxMention(g.id), reach } satisfies CtxReachFrame);
+    }
+  }
 }
 
 async function chatBots(c: ReqCtx): Promise<Response> {

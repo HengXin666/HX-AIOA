@@ -37,7 +37,7 @@ test("回填: 汇总表建之前已有的议题消息与收进来的, 第一次�
   const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏", anchor: a.seq, seqs: [a.seq, b.seq] })).id;
   await t.post("我来看", { topic: id, ts: T0 + 2 * MIN, from: BOB });
   (t.chats.topics as unknown as { statReady: boolean }).statReady = false;
-  t.sql.exec("DROP TABLE topic_stat");
+  t.sql.exec("DROP TABLE topic_sum");
   await t.post("发进来的第二条", { topic: id, ts: T0 + 3 * MIN });
   (t.chats.topics as unknown as { statReady: boolean }).statReady = false;
   assert.deepEqual(kept(t, id), scan(t, id, [a.seq, b.seq]));

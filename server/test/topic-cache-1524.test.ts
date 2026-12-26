@@ -4,13 +4,13 @@ import { ctxMention, type Envelope, type EventInput } from "@hx-aioa/protocol";
 import { ownerWho } from "./chat-core";
 import { G, MIN, setup, topicOf } from "./topic-core";
 
-// #1524: 议题列表按议题内存缓存; 热实例重复列 0 行读, 一个议题有动静只重读它; 每条写路径之后与冷读 (模拟唤醒) 逐字段一致
+// #1524: 议题列表按议题内存缓存; 热实例重复列 0 行读, 一个议题来新消息在内存里并上也不重读; 每条写路径之后与冷读 (模拟唤醒) 逐字段一致
 
 type T = ReturnType<typeof setup>;
 const LIST = `/api/v1/chats/${G}/topics`;
 const ALL = `${LIST}?all=1`;
 const BOT = { id: "bot:ci", name: "CI", type: "bot" };
-const TOPIC_SQL = /topic_stat|FROM topic |json_each\(\?\) j JOIN ev/;
+const TOPIC_SQL = /topic_sum|FROM topic |FROM ev WHERE topic = \?/;
 
 const wake = (t: T) => ((t.chats.topics as unknown as { statReady: boolean }).statReady = false);
 
@@ -54,15 +54,16 @@ async function same(t: T, g: Awaited<ReturnType<T["grant"]>>, why: string) {
   assert.deepEqual(warm, cold, why);
 }
 
-test("热实例重复列 0 行读; 一个议题来新消息只重读它, 议题表不重读", async () => {
+test("热实例重复列 0 行读; 一个议题来新消息不重读, 议题表不重读", async () => {
   const { t, ids, next } = await build();
+  wake(t);
   const cold = await reads(t, () => t.api(ownerWho, "GET", ALL));
-  assert.ok(cold.rows > 15, `冷读 ${cold.rows}`);
+  assert.ok(cold.rows >= 8, `冷读 ${cold.rows}`);
   const again = await reads(t, () => t.api(ownerWho, "GET", ALL));
   assert.equal(again.rows, 0, again.qs.join("\n"));
   await t.post("新的一条", { topic: ids[2], ts: next(), from: BOT });
   const one = await reads(t, () => t.api(ownerWho, "GET", ALL));
-  assert.ok(one.rows > 0 && one.rows * 2 < cold.rows, `只重读一个议题: ${one.rows} / 冷读 ${cold.rows}`);
+  assert.equal(one.rows, 0, `新消息在内存里并进那个议题, 不重读: ${one.qs.join("\n")}`);
   assert.ok(!one.qs.some((q) => q.startsWith("SELECT body FROM topic WHERE room")), "消息不动议题表");
   // 改卡 (议题表写) 在缓存的议题表里现算 (#1718), 议题表与汇总都不重读
   await t.api(ownerWho, "PATCH", `/api/v1/chats/${G}/topics/${ids[0]}`, { title: "改了名" });

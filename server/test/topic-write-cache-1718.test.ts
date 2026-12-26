@@ -28,7 +28,7 @@ async function reads(t: T, re: RegExp, fn: () => Promise<unknown>): Promise<stri
 // 换实例: 议题内存全丢, 下一次列议题整读库 (真值)
 function wake(t: T): void {
   const s = t.chats.topics as unknown as Record<string, Map<unknown, unknown> | Set<unknown> | boolean>;
-  for (const k of ["per", "lists", "marks", "pend", "tried", "roomOf"]) (s[k] as Map<unknown, unknown>).clear();
+  for (const k of ["per", "lists", "tried", "roomOf"]) (s[k] as Map<unknown, unknown>).clear();
   s.statReady = false;
 }
 

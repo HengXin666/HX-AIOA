@@ -48,7 +48,8 @@ Worker 的运行时密钥 (`AUTH_TOKEN` / `MIPUSH_APP_SECRET` 等) **不是**部
 3. 校验 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 存在
 4. 复制探针脚本与 `hxaioa.mjs` 到 `server/public`, 生成更新说明, 构建 Web 端并复制进 `server/public`
 5. 确保 R2 桶 `hx-aioa-files` 与工作流 D1 `hx-aioa-workflow` (建不了时分别去掉绑定 / 退回 `temp-email-db`), 跑 `.github/scripts/env_doc_check.py`
-6. `wrangler deploy` 部署 Worker 并绑定自定义域名, 之后把仓库 secret / variable 同步成 Worker 密钥
+6. `node tools/release-ready.mjs --wait 900`: 等协议钉死的 `cli-v<CLI_VERSION>` 与 `skill-hx-aioa-v<CORE_SKILL_VERSION>` 的资产与 `SHA256SUMS` 都上传完 (由 `cli.yml` 发), 15 分钟没齐就红, 不部署 (#1771: 服务端经 `ctx/me` 报应有版本, 部署先于发版时 `hxaioa update` 会 404)
+7. `wrangler deploy` 部署 Worker 并绑定自定义域名, 之后把仓库 secret / variable 同步成 Worker 密钥
 
 ## 注意
 

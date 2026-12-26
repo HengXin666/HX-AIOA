@@ -22,7 +22,7 @@ object GatewayOnline {
     const val STANDBY = "standby"
     const val OFFLINE = "offline"
     val LABEL = mapOf(WORKING to "工作中", STANDBY to "在线 · 待命", OFFLINE to "离线")
-    // 同协议 CTX_REACH_FRESH_MS / CTX_REACH_POLL_MS / REACH_REASON
+    // 同协议 CTX_REACH_FRESH_MS / REACH_REASON
     const val FRESH_MS = 5 * 60_000L
     const val POLL_MS = 60_000L
     const val REASON_NET = "连不上网关"

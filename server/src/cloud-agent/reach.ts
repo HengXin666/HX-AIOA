@@ -1,4 +1,4 @@
-import { CTX_REACH_FRESH_MS, REACH_REASON, reachOf, type CtxReach } from "@hx-aioa/protocol";
+import { CTX_REACH_FRESH_MS, CTX_REACH_PUSH_MS, REACH_REASON, reachOf, type CtxReach } from "@hx-aioa/protocol";
 import type { GrantAdvices } from "../ctx/grant-points";
 import type { CloudAgentHub } from "./plugin";
 
@@ -14,6 +14,10 @@ export class GatewayReach {
   private readonly bases = new Map<string, CtxReach>();
   private readonly accounts = new Map<string, CtxReach>();
   private readonly probing = new Map<string, Promise<void>>();
+  // 上次推给客户端的结论 (#1719): 通断或原因变了, 或新了半个新鲜期才再推
+  private readonly pushed = new Map<string, CtxReach>();
+  // 结论值得推时回调 (网关地址); 插件据此找令牌推 ctx_reach
+  onChange?: (base: string) => void;
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -37,10 +41,20 @@ export class GatewayReach {
     const base = url.slice(0, i);
     const acc = ACCOUNT_RE.exec(url.slice(i + PREFIX.length))?.[1];
     // 账号路径上的 403 是这个账号的出口被拦, 不代表整个网关; 其余结论记在网关上
-    if (acc && !r.ok && r.reason?.startsWith(REACH_REASON.blocked)) this.accounts.set(`${base}|${decodeURIComponent(acc)}`, r);
+    const key = acc && !r.ok && r.reason?.startsWith(REACH_REASON.blocked) ? `${base}|${decodeURIComponent(acc)}` : base;
+    if (key !== base) this.accounts.set(key, r);
     else {
       this.bases.set(base, r);
       if (acc && r.ok) this.accounts.delete(`${base}|${decodeURIComponent(acc)}`);
+    }
+    const was = this.pushed.get(key);
+    if (was && was.ok === r.ok && was.reason === r.reason && r.at - was.at < CTX_REACH_PUSH_MS) return;
+    this.pushed.set(key, r);
+    // 推送出错不能连累出网这次请求
+    try {
+      this.onChange?.(base);
+    } catch (e) {
+      console.error("推送网关连通失败:", e);
     }
   }
 
