@@ -143,3 +143,66 @@ test("#1808 经 Worker: 第一次排下补读清单, 第二次 Worker 代取单�
   await via();
   assert.equal(workerNet.calls.single.length, 3, "读到的与失败退避的都不再排");
 });
+
+test("#1808 补读轮转: 排过的 10 分钟内不再排, 超时的不堵在队首, 下一次排后面的", async () => {
+  const { fillQuota, fillPlan } = await import("../src/ctx/quota-fill");
+  const { QUOTA_RETRY_MS } = await import("../src/cloud-agent/quota-known");
+  resetKnownQuota();
+  resetFill();
+  const rows = Array.from({ length: 30 }, (_, i) => ({ gateway: "g", gatewayName: "VPS", agentId: `b${i}`, name: `人${i}`, accountId: `a${i}`, busy: false }));
+  const never = () => new Promise<undefined>(() => undefined);
+  await fillQuota("u", rows, never, new Set());
+  const first = fillPlan("u", "g");
+  assert.equal(first.length, 24);
+  // 这 24 个全超时 (Worker 没交回): 下一次排剩下的 6 个, 不再是同一批
+  await fillQuota("u", rows, never, new Set());
+  assert.deepEqual(fillPlan("u", "g"), rows.slice(24).map((r) => r.accountId));
+  await fillQuota("u", rows, never, new Set());
+  assert.deepEqual(fillPlan("u", "g"), [], "都排过且都还在 10 分钟内: 清单清空, 不反复取同一批");
+  assert.equal(quotaDueAt("u", "g", "a0", Date.now() + QUOTA_RETRY_MS), 0, "10 分钟后再排");
+});
+
+test("#1808 经 Worker: 单账号额度 8 秒没回, Worker 后台取完一批送回, 不等下一次调用就进读数簿; 整份不被标晚到", { timeout: 30_000 }, async () => {
+  resetKnownQuota();
+  resetAccountQuotaCache();
+  resetFill();
+  const hubNet = gateway(3);
+  const slow = gateway(3);
+  const workerNet = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (/\/accounts\/a\d+\/quota$/.test(new URL(String(input)).pathname)) await sleep(9_000);
+    return slow.fetch(input, init);
+  }) as typeof globalThis.fetch;
+  const svc = new CloudAgentService(env, memSql(), "t_gateway", gwReplay(hubNet.fetch), "t_sent", "t_delivery", ISSUER);
+  const added = await svc.add({ name: "VPS", base: "https://gw.example.com", token: "tok" }, 1);
+  const core = { l2a: { on: () => true, get: () => ({ of: () => svc }), aspects: () => [] }, ctx: { store: new CtxStore(memSql()) } } as never;
+  const grant: CtxGrant = { id: "ctx_1808l", name: "调度", uid: ISSUER, kind: "local", scope: { kind: "room", channel: "1" }, perms: ["read", "dispatch"], triggers: ["mention"], prefix: "", created: 1, expires: 9e15 };
+  const ctxOf = (req: Request) => ({ core, grant, url: new URL(req.url), params: [], req }) as never;
+  const hub = { fetch: (req: Request) => (req.method === "POST" ? agentsFill(ctxOf(req)) : agentsRoute(ctxOf(req))) };
+  const cache = new GwNextCache();
+  const pending: Promise<unknown>[] = [];
+  const via = async () => {
+    const req = new Request("https://aioa.example.com/api/v1/ctx/agents?quota=1", { headers: { Authorization: "Bearer y" } });
+    return (await (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void pending.push(p), workerNet, cache, new GwLateStore()))!.json()) as CtxAgents;
+  };
+  await via();
+  const t0 = Date.now();
+  const second = await via();
+  assert.ok(Date.now() - t0 < 8_900, "列表只等 8 秒");
+  assert.deepEqual(second.agents.map((a) => a.quotaLeft), [undefined, undefined, undefined]);
+  await Promise.all(pending);
+  await sleep(30);
+  assert.deepEqual(["a1", "a2"].map((id) => knownQuota(ISSUER, added.id, id)?.meters.length ? 75 : undefined), [75, 75], "晚到的读数已进读数簿");
+  assert.equal(hubNet.calls.single.length, 0, "Hub 不打网关");
+});
+
+test("#1808 pick 单查轮转: 上回单查超时的 3 个, 下回让给没查过的", async () => {
+  const { pickFill } = await import("../src/ctx/quota-fill");
+  resetKnownQuota();
+  resetFill();
+  const rows = Array.from({ length: 6 }, (_, i) => ({ gateway: "g", gatewayName: "VPS", agentId: `b${i}`, name: `人${i}`, accountId: `a${i}`, busy: false }));
+  const asked: string[] = [];
+  const never = (a: { accountId: string }) => (asked.push(a.accountId), new Promise<undefined>(() => undefined));
+  await pickFill("u", rows, never, 5);
+  await pickFill("u", rows, never, 5);
+  assert.deepEqual(asked, ["a0", "a1", "a2", "a3", "a4", "a5"]);
+});

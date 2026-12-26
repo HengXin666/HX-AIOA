@@ -10,10 +10,12 @@ export const QUOTA_FAIL_MS = 2 * 3_600_000;
 // 整份 /quota 失败或超时一次, 这么久内不再取整份 (BotArk 一次打全部账号的上游, ~700 个时 30/60 秒都回不来)
 export const QUOTA_WHOLE_OFF_MS = 30 * 60_000;
 export const QUOTA_FLUSH_MS = 10 * 60_000;
+// 排进补读后这么久内不再排 (#1808 线上: 超时不记失败, 同一批每次都排在最前, 后面的永远轮不到), 让补读按队轮转
+export const QUOTA_RETRY_MS = 10 * 60_000;
 const KNOWN_MAX = 4096;
 const TABLE = "ctx_quota_book";
 
-type Book = { rows: Map<string, { q: CloudQuotaAccount; at: number }>; fails: Map<string, { error: string; at: number }>; flushed: number; dirty: boolean };
+type Book = { rows: Map<string, { q: CloudQuotaAccount; at: number }>; fails: Map<string, { error: string; at: number }>; tried: Map<string, number>; flushed: number; dirty: boolean };
 const books = new Map<string, Book>();
 const wholeOff = new Map<string, number>();
 let sql: SqlStorage | null = null;
@@ -40,7 +42,7 @@ function load(k: string, now: number): Book["rows"] {
 function bookOf(uid: string, gw: string, now: number): Book {
   const k = keyOf(uid, gw);
   let b = books.get(k);
-  if (!b) books.set(k, (b = { rows: load(k, now), fails: new Map(), flushed: 0, dirty: false }));
+  if (!b) books.set(k, (b = { rows: load(k, now), fails: new Map(), tried: new Map(), flushed: 0, dirty: false }));
   return b;
 }
 
@@ -71,6 +73,14 @@ export function quotaReadFailed(uid: string, gw: string, accountId: string, erro
   bookOf(uid, gw, now).fails.set(accountId, { error, at: now });
 }
 
+/** 排进了补读 (结果可能晚到或超时): QUOTA_RETRY_MS 内不再排。 */
+export function quotaTried(uid: string, gw: string, accountId: string, now = Date.now()): void {
+  bookOf(uid, gw, now).tried.set(accountId, now);
+}
+
+/** 上次排进补读的时刻, 没排过给 0 (越小越该先排)。 */
+export const quotaTriedAt = (uid: string, gw: string, accountId: string, now = Date.now()): number => bookOf(uid, gw, now).tried.get(accountId) ?? 0;
+
 /** QUOTA_KNOWN_MS 内的最近读数; 过期的顺手删掉。 */
 export function knownQuota(uid: string, gw: string, accountId: string, now = Date.now()): CloudQuotaAccount | undefined {
   const b = bookOf(uid, gw, now);
@@ -87,10 +97,13 @@ export function quotaFailText(uid: string, gw: string, accountId: string, now = 
   return f && now - f.at < QUOTA_FAIL_MS ? f.error : undefined;
 }
 
-/** 该补读的时刻: 没读数或读数超过 QUOTA_REFRESH_MS, 且不在失败退避里; 不该补给 undefined, 越小越该先补。 */
+/** 该补读的时刻: 没读数或读数超过 QUOTA_REFRESH_MS, 且不在失败退避里, 也不是刚排过的; 不该补给 undefined, 越小越该先补。 */
 export function quotaDueAt(uid: string, gw: string, accountId: string, now = Date.now()): number | undefined {
   if (quotaFailText(uid, gw, accountId, now) !== undefined) return undefined;
-  const at = bookOf(uid, gw, now).rows.get(accountId)?.at;
+  const b = bookOf(uid, gw, now);
+  const tried = b.tried.get(accountId);
+  if (tried !== undefined && now - tried < QUOTA_RETRY_MS) return undefined;
+  const at = b.rows.get(accountId)?.at;
   if (at === undefined) return 0;
   return now - at >= QUOTA_REFRESH_MS ? at : undefined;
 }

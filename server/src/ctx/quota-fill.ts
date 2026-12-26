@@ -1,5 +1,5 @@
 import { cloudQuotaLeft, dispatchPickCore, type CloudQuotaAccount, type CtxGatewayAgent, type CtxQuotaMeter } from "@hx-aioa/protocol";
-import { knownQuota, quotaDueAt, quotaFailText, quotaReadFailed, rememberQuota } from "../cloud-agent/quota-known";
+import { knownQuota, quotaDueAt, quotaFailText, quotaReadFailed, quotaTried, quotaTriedAt, rememberQuota } from "../cloud-agent/quota-known";
 
 export { knownQuota, quotaFailText, rememberQuota } from "../cloud-agent/quota-known";
 
@@ -12,7 +12,8 @@ export const PICK_FILL_MAX = 3;
 export const PICK_FILL_MS = 6_000;
 
 type Row = CtxGatewayAgent & { accountId: string };
-type Read = (a: Row) => Promise<CloudQuotaAccount | undefined>;
+type Acc = Pick<Row, "gateway" | "accountId">;
+type Read = (a: Acc) => Promise<CloudQuotaAccount | undefined>;
 
 // 颁发人 + 网关 → 下一次要代取的账号; 没经 Worker 时在 Hub 跑的那一批
 const nextFill = new Map<string, string[]>();
@@ -28,7 +29,7 @@ const candidate = (a: CtxGatewayAgent): a is Row => !!a.accountId && !a.busy && 
 export const fillPlan = (uid: string, gw: string): string[] => nextFill.get(keyOf(uid, gw)) ?? [];
 
 /** 读一个: 读到记进读数簿; 网关回了错 (或没读数) 记失败退避; 超时与连不上不记, 下次再排。 */
-async function readOne(uid: string, a: Row, read: Read): Promise<void> {
+export async function readOne(uid: string, a: Acc, read: Read): Promise<void> {
   try {
     const q = await read(a);
     if (q && !q.error && cloudQuotaLeft(q) !== undefined) rememberQuota(uid, a.gateway, [q]);
@@ -56,24 +57,33 @@ function dueOf(uid: string, rows: CtxGatewayAgent[]): Map<string, Row[]> {
  * 剩下该补的取前 FILL_MAX 个排进下一次的代取清单。没经 Worker 时在 Hub 后台补一批 (同一网关一批跑完才开下一批), 不等它。
  */
 export async function fillQuota(uid: string, rows: CtxGatewayAgent[], read: Read, got: ReadonlySet<string> | null): Promise<void> {
-  const now: Promise<void>[] = [];
+  // Worker 这次代取到的: 是上次排下的, 不论还该不该补都当场重放读进读数簿
+  const now = got ? eachLimit(rows.filter((a): a is Row => !!a.accountId && got.has(a.accountId)), FILL_MAX, (a) => readOne(uid, a, read)) : Promise.resolve();
+  if (got) for (const gw of new Set(rows.map((a) => a.gateway))) nextFill.delete(keyOf(uid, gw));
   for (const [gw, list] of dueOf(uid, rows)) {
     const k = keyOf(uid, gw);
     if (got) {
-      now.push(eachLimit(list.filter((a) => got.has(a.accountId)), FILL_MAX, (a) => readOne(uid, a, read)));
-      nextFill.set(k, list.filter((a) => !got.has(a.accountId)).slice(0, FILL_MAX).map((a) => a.accountId));
+      const next = list.filter((a) => !got.has(a.accountId)).slice(0, FILL_MAX);
+      // 排过的 QUOTA_RETRY_MS 内不再排: 超时或晚到的不堵在队首, 下一次排后面的
+      for (const a of next) quotaTried(uid, gw, a.accountId);
+      nextFill.set(k, next.map((a) => a.accountId));
     } else if (!batches.has(k)) {
-      batches.set(k, eachLimit(list.slice(0, FILL_MAX), FILL_CONCURRENCY, (a) => readOne(uid, a, read)).finally(() => batches.delete(k)));
+      const batch = list.slice(0, FILL_MAX);
+      for (const a of batch) quotaTried(uid, gw, a.accountId);
+      batches.set(k, eachLimit(batch, FILL_CONCURRENCY, (a) => readOne(uid, a, read)).finally(() => batches.delete(k)));
     }
   }
-  await Promise.all(now);
+  await now;
 }
 
-/** pick 回填后一个可派的都没有 (#1783): 在 Hub 单查前 PICK_FILL_MAX 个额度未知且没在失败退避里的空闲候选 (已接入在前), 最多等 waitMs。 */
+/** pick 回填后一个可派的都没有 (#1783): 在 Hub 单查前 PICK_FILL_MAX 个额度未知且没在失败退避里的空闲候选 (没排过或排得最早的先) (已接入在前), 最多等 waitMs。 */
 export async function pickFill(uid: string, rows: CtxGatewayAgent[], read: Read, waitMs = PICK_FILL_MS): Promise<void> {
   if (dispatchPickCore(rows).pick.length) return;
-  const list = rows.filter((a): a is Row => candidate(a) && a.quotaLeft === undefined && quotaFailText(uid, a.gateway, a.accountId) === undefined).sort((x, y) => Number(!!y.attached) - Number(!!x.attached)).slice(0, PICK_FILL_MAX);
+  // 没排过的在前, 再按上次排的从早到晚 (#1808): 上回单查超时的不再次次占住这几个名额; 同一账号在飞的读会合并, 不重复打网关
+  const tried = (a: Row) => quotaTriedAt(uid, a.gateway, a.accountId);
+  const list = rows.filter((a): a is Row => candidate(a) && a.quotaLeft === undefined && quotaFailText(uid, a.gateway, a.accountId) === undefined).sort((x, y) => Number(!!y.attached) - Number(!!x.attached) || tried(x) - tried(y)).slice(0, PICK_FILL_MAX);
   if (!list.length) return;
+  for (const a of list) quotaTried(uid, a.gateway, a.accountId);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([Promise.all(list.map((a) => readOne(uid, a, read))), new Promise<void>((r) => (timer = setTimeout(r, waitMs)))]);
   if (timer) clearTimeout(timer);

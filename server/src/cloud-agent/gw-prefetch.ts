@@ -15,13 +15,21 @@ type JobSlot = { job?: GwJob; undo?: unknown };
 type Scope = { hits: Map<string, GwHit>; late: Set<string>; defer?: GwCall[]; slot?: JobSlot; posts?: GwHit[] };
 
 const TIMEOUT_ERROR = "TimeoutError";
+// 单账号额度地址 (#1808 选人顺带补读): 作用域里代取到的这些账号, Hub 当场重放读进读数簿; 晚到的由 Worker 一批送回
+const ACCOUNT_QUOTA_RE = /\/accounts\/([^/?]+)\/quota$/;
+/** 单账号额度地址里的账号; 不是给 undefined。 */
+export const accountQuotaId = (url: string): string | undefined => {
+  const m = ACCOUNT_QUOTA_RE.exec(url);
+  return m ? decodeURIComponent(m[1]!) : undefined;
+};
 const scope = new AsyncLocalStorage<Scope>();
 const urlOf = (input: RequestInfo | URL): string => (typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
 
 /** 在这些代取结果的作用域里跑 fn; 作用域外 (自己取的路径) 什么都不变。给了 defer 时可代做的写记进它, 不出网。 */
 export function withGwHits<T>(list: GwHit[], fn: () => T, defer?: GwCall[]): T {
   const hits = new Map(list.filter((h) => !h.late).map((h) => [h.url, h]));
-  return scope.run({ hits, late: new Set(list.flatMap((h) => (h.late && h.gw ? [h.gw] : []))), ...(defer ? { defer } : {}) }, fn);
+  // 晚到的单账号补读不算整份额度晚到 (整份照常等)
+  return scope.run({ hits, late: new Set(list.flatMap((h) => (h.late && h.gw && accountQuotaId(h.url) === undefined ? [h.gw] : []))), ...(defer ? { defer } : {}) }, fn);
 }
 
 /** 这次请求在收代做清单 (Worker 交回的 fill)。 */
@@ -65,16 +73,14 @@ export function gwJobUndo(undo: unknown): void {
 /** Worker 投完带回的写原文: 在这个作用域里同地址的写按顺序各重放一次, 别的照常出网。 */
 export const withGwPosts = <T>(posts: GwHit[], fn: () => T): T => scope.run({ hits: new Map(), late: new Set(), posts: [...posts] }, fn);
 
-// 单账号额度地址 (#1808 选人顺带补读): 作用域里代取到的这些账号, Hub 当场重放读进读数簿
-const ACCOUNT_QUOTA_RE = /\/accounts\/([^/?]+)\/quota$/;
 
 /** 这次请求 Worker 代取到单账号额度的账号; 不在代取作用域 (没经 Worker) 给 null。 */
 export function gwQuotaIds(): Set<string> | null {
   const s = scope.getStore();
   if (!s) return null;
   return new Set([...s.hits.keys()].flatMap((u) => {
-    const m = ACCOUNT_QUOTA_RE.exec(u);
-    return m ? [decodeURIComponent(m[1]!)] : [];
+    const id = accountQuotaId(u);
+    return id === undefined ? [] : [id];
   }));
 }
 
@@ -107,8 +113,9 @@ async function fetchOne(f: GwFetch, net: typeof fetch): Promise<GwHit> {
 }
 
 /** Worker 侧: 并行取; 带 wait 的过点没回来先记 late, 它的结果放进 later, 由调用方后台送回。 */
-export async function gwFetchAll(list: GwFetch[], net: typeof fetch = fetch): Promise<{ hits: GwHit[]; later: Array<Promise<GwHit>> }> {
-  const later: Array<Promise<GwHit>> = [];
+export type GwLater = Promise<GwHit> & { url: string };
+export async function gwFetchAll(list: GwFetch[], net: typeof fetch = fetch): Promise<{ hits: GwHit[]; later: GwLater[] }> {
+  const later: GwLater[] = [];
   const hits = await Promise.all(
     list.map(async (f): Promise<GwHit> => {
       const p = fetchOne(f, net);
@@ -119,7 +126,7 @@ export async function gwFetchAll(list: GwFetch[], net: typeof fetch = fetch): Pr
       const got = await Promise.race([p, late]);
       if (timer) clearTimeout(timer);
       if (got) return got;
-      later.push(p);
+      later.push(Object.assign(p, { url: f.url }));
       return { url: f.url, late: true, ...(f.gw ? { gw: f.gw } : {}) };
     }),
   );
