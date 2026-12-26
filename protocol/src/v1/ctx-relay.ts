@@ -2,6 +2,7 @@
 // hxoad 存副本, 给 CLI 同形的只读接口; CLI 启动问一次 "直连谁" (本文件 PATH_CTX_RELAY), 缓存到过期, 不通回落 CF
 // 契约全文 docs/api/ctx-relay.md; 改动两边 (这里与 hxoa 仓库) 一起改
 import { API_V1 } from "./constants";
+import type { CtxMsg } from "./ctx";
 
 export const PATH_CTX_RELAY = `${API_V1}/ctx/relay`;
 // 直连谁的缓存期: 过期或所有主机都不通才再问
@@ -66,3 +67,9 @@ export type CtxRelayDirtyWhat = "pdata" | "topics" | "room" | "tasks" | "scope" 
 // 精确失效 (#1680, 可选, 旧副本不认照整群作废): room 带 seq (正文改了的那条) 与 topic (它所在的议题); topics 带 topic 表示只改了这个议题
 // 新字段不能和 hxoad 帧结构里已有的键 (text cursor what room ...) 同名换类型, 否则旧版整帧解析失败
 export type CtxRelayDirty = { t: "ctx_relay_dirty"; what: CtxRelayDirtyWhat; room?: string; seq?: number; topic?: number; ts: number };
+
+// 读副本按页增量 (#1794): 议题详情与群尾巴的最新一页, 副本带 relay_model=1 且 format=json 时回应多带 relay;
+// 副本存窗口 (每条 envelope 的 seq, 看得到的带原始消息), 新消息按流里的 msg 补进页尾, 超出 limit 去掉最早的一条, 照 renderCtx 渲染, 与 text 逐字节核对过才用
+export const CTX_RELAY_MODEL_Q = "relay_model";
+export type CtxRelayWin = { seq: number; m?: CtxMsg };
+export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz: number; prefix: string; text: string; cursor?: number };

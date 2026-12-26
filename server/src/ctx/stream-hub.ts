@@ -82,7 +82,7 @@ export class StreamHub {
       filter: sub.filter,
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
       ask: true,
-      ...(relay ? { relay, matchCore: matchBare(core, sub), ...(listen ? {} : { listen: false as const }) } : {}),
+      ...(relay ? { relay, matchCore: matchBare(core, sub), ...(listen ? {} : { listen: false as const }), model: true as const } : {}),
     } satisfies CtxStreamHello);
     void this.chain(ws, async () => {
       await this.snap(ws, sub);
@@ -331,7 +331,7 @@ export class StreamHub {
     if (!sub) return;
     // 只订操作状态 / 回复到的连接 (#1117 ctx sub, #1169 ctx ask): 消息一条也不会命中, 不读行不判定
     if (sub.filter.kinds?.every((k) => k === CTX_OP_KIND || k === CTX_ASK_KIND)) return void this.marks.set(ws, at);
-    const e = await eventOf(this.core(), sub, ev);
+    const e = await eventOf(this.core(), sub, ev, isRelay(ws));
     this.marks.set(ws, at);
     if (e)
       sendFrame(ws, {
@@ -341,9 +341,10 @@ export class StreamHub {
         head: at,
       } satisfies CtxStreamFrame);
     // 读副本 (#1529): 读得到的群里一条不进流的群消息也占搜索的读行, 告诉副本哪个群多了一行 (出站帧, 不读行)
-    else if (ev.topic === undefined && isRelay(ws)) {
+    // #1794: 带 seq, 议题里的也推 (带 topic): 它也占议题页 / 群尾巴的窗口, 副本按页增量时据此挪窗口或作废
+    else if (isRelay(ws)) {
       const room = groupOf(ev);
-      if (room && sub.rd.sees(room)) sendFrame(ws, { t: "ctx_relay_dirty", what: "row", room, ts: Date.now() } satisfies CtxRelayDirty);
+      if (room && sub.rd.sees(room)) sendFrame(ws, { t: "ctx_relay_dirty", what: "row", room, seq: ev.seq, ...(ev.topic !== undefined ? { topic: ev.topic } : {}), ts: Date.now() } satisfies CtxRelayDirty);
     }
     // 读副本 (#1744): 一条回复 (进不进流都推) 让它回复的那条的回合结果与引用链作废; 出站帧, 不读行
     const to = ev.reply?.seq;

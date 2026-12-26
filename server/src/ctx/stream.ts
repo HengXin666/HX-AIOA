@@ -117,7 +117,7 @@ export async function subSees(sub: StreamSub, room: string): Promise<boolean> {
 const keyMentioned = (ev: Envelope, key: ChatAgentMe) => !!ev.mentions?.includes(MENTION_AGENT_PREFIX + key.keyId) && ev.source.id !== key.sourceId;
 
 /** 一条消息对这个订阅的事件: 看不到的群, 议题外, 被令牌过滤器丢掉, 已删除, 订阅条件不中都给 null。 */
-export async function eventOf(core: Core, sub: StreamSub, ev: Envelope): Promise<CtxStreamEvent | null> {
+export async function eventOf(core: Core, sub: StreamSub, ev: Envelope, relay = false): Promise<CtxStreamEvent | null> {
   if (ev.deleted) return null;
   const room = groupOf(ev);
   if (!room) return null;
@@ -145,7 +145,9 @@ export async function eventOf(core: Core, sub: StreamSub, ev: Envelope): Promise
     filter: sub.filter,
     event,
   });
-  return r.deliver ? (r.event ?? event) : null;
+  if (!r.deliver) return null;
+  // 读副本 (#1794) 另带原始消息, 按页补进存着的议题页与群尾巴
+  return relay ? { ...(r.event ?? event), msg: m } : (r.event ?? event);
 }
 
 /** 从 cursor 之后扫一批: 积压超过 CTX_STREAM_SCAN 跳到最近的并标 gap; 批的 cursor 是扫到的最后一条, 扫到 head 时就是 head。 */
