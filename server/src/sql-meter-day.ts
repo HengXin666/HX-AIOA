@@ -11,13 +11,18 @@ type Acc = { n: number; r: number; w: number; ret?: number };
 type SqlMeterRow = CfSqlRow;
 // putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
 // #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段; rest 语句行溢出按入口 (#1493)
-export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest>; byWho?: Record<string, CfSqlWho> };
+export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; putP?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest>; byWho?: Record<string, CfSqlWho> };
 /** 边缘缓存 (测试可换)。 */
 export type MeterEdge = { get(url: string): Promise<Saved | null>; put(url: string, s: Saved): Promise<void> };
 
 export const stamp = (s: Saved) => s.at ?? s.putAt ?? 0;
 /** 累计进度 (#1396): 唤醒 + 行读 + 行写 (含溢出 rest, #1493), 只增不减; 边缘缓存不一致时比它挑不回退的那份。 */
 export const progress = (s: Saved) => s.wakes + [...s.rows, ...Object.values(s.rest ?? {})].reduce((n, x) => n + x.r + x.w, 0);
+// #1663: 离上次落库累计行读写 (progress, putP 记落库时的) 涨这么多也落: 边缘缓存两格都丢时只能从库里接, 丢的是上次落库后这段;
+// 只按时间落时一段大读整段丢进 lost (2026-12-26 05 UTC 一段 9.7 分钟), 按量后每段最多约这么多行。满载约 1.4M 行读/天, 多落 <= 约 180 行写/天
+export const PERSIST_ROWS = 8_000;
+/** 该落库了: 离上次落库够久, 或累计行读写涨够了 (#1663)。 */
+export const due = (s: Saved, now: number, ms: number, rows: number) => now - (s.putAt ?? 0) >= ms || progress(s) - (s.putP ?? 0) >= rows;
 
 /** 请求路径归一: 长 id, 数字, 编码过的段换成占位, 免得一条路径一行。 */
 export function pathKey(method: string, path: string): string {

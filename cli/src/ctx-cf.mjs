@@ -61,7 +61,7 @@ function modeLines(r, c) {
     ...(c.explain ? [`  可比段计量 ${rwText(c.explain.metered)} / 账单 ${rwText({ r: c.billedRead, w: c.billedWritten })} (其中未计量对象 ${rwText(c.unmetered)})`] : []),
     ...inc,
     ...(r.prev ? [] : [unsettledLine(c)]),
-    `  回收丢段 ${rwText(c.lost)}`,
+    `  回收丢段 ${rwText(c.lost)}${c.lostIn ? ` (同桶里另有 ${rwText(c.lostIn)} 已进入口, 不算丢段)` : ""}`,
     ...(c.perWake ? [`  唤醒底噪 每次唤醒约 ${rwText(c.perWake)}`] : []),
     ...explainLines(c.explain),
   ];

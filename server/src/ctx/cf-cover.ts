@@ -236,11 +236,12 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   const byHour = new Map<number, Map<string, CfRW>>();
   // #1511: 每小时的回收丢段账单, 满载推算单列峰值小时的 lost
   const lostHour = new Map<number, CfRW>();
+  // #1663: 丢段落在的 15 分钟桶里也有丢段外、已进入口的计量; 先按对象按小时记整桶账单, 出了小时对账再封顶到该对象该小时的残差 (账单 - 计量)
+  const goneAt = new Map<string, Map<number, CfRW>>();
   const objs = billed.map(({ name, o, status }) => {
     const p = status === "metered" ? metered.get(name) : undefined;
     const from = p ? q15(p.since ?? 0) : mainSince;
     const win = rw();
-    const gone = rw();
     for (const b of fine ? o.buckets! : []) {
       const slot = slotOf(b.at, from);
       if (p) {
@@ -253,12 +254,11 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
       if (slot !== "comparable") continue;
       add(win, b.r, b.w);
       if (p && (p.gaps ?? []).some((g) => b.at < g.to && b.at + Q_MS > g.from)) {
-        add(gone, b.r, b.w);
-        add(lostHour.get(hourOf(b.at)) ?? lostHour.set(hourOf(b.at), rw()).get(hourOf(b.at))!, b.r, b.w);
+        const m = goneAt.get(name) ?? goneAt.set(name, new Map()).get(name)!;
+        add(m.get(hourOf(b.at)) ?? m.set(hourOf(b.at), rw()).get(hourOf(b.at))!, b.r, b.w);
       }
     }
-    if (p) add(lost, gone.r, gone.w);
-    else {
+    if (!p) {
       add(unmetered, win.r, win.w);
       add(ledger.unmetered, o.rowsRead, o.rowsWritten);
     }
@@ -271,15 +271,37 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
       status,
       windowRead: win.r,
       windowWritten: win.w,
-      ...(p && (gone.r || gone.w) ? { lostRead: gone.r, lostWritten: gone.w } : {}),
     };
     return use;
   });
+  // #1663: 丢段只认该小时该对象的残差, 整桶里已进入口的那份记 lostIn (不算没归属)
+  const lostIn = rw();
+  const inHour = new Map<number, CfRW>();
+  const meterParted = new Map<number, Map<string, CfRW>>();
+  for (const use of objs) {
+    for (const [h, raw] of goneAt.get(use.name) ?? []) {
+      const parts = meterParted.get(h) ?? meterParted.set(h, meterParts(meterHours.get(h), names, mainName)).get(h)!;
+      const bill = byHour.get(h)?.get(use.name) ?? rw();
+      const met = parts.get(use.name) ?? rw();
+      const g = { r: Math.min(raw.r, Math.max(0, bill.r - met.r)), w: Math.min(raw.w, Math.max(0, bill.w - met.w)) };
+      use.lostRead = (use.lostRead ?? 0) + g.r;
+      use.lostWritten = (use.lostWritten ?? 0) + g.w;
+      add(lost, g.r, g.w);
+      add(lostHour.get(h) ?? lostHour.set(h, rw()).get(h)!, g.r, g.w);
+      add(lostIn, raw.r - g.r, raw.w - g.w);
+      add(inHour.get(h) ?? inHour.set(h, rw()).get(h)!, raw.r - g.r, raw.w - g.w);
+    }
+  }
+  for (const use of objs) {
+    if (use.lostRead || use.lostWritten) continue;
+    delete use.lostRead;
+    delete use.lostWritten;
+  }
   // 前几个大头 + 所有没计量的 (有账单的), 盲区不藏
   const objects = [...objs]
     .sort((a, b) => b.rowsRead - a.rowsRead)
     .filter((x, i) => i < SHOW || (x.status !== "metered" && (x.rowsRead > 0 || x.rowsWritten > 0)));
-  const base = { window: { since: mainSince, at }, billAt, comparableFrom, objects, outside: ledger.outside, unmetered, lost };
+  const base = { window: { since: mainSince, at }, billAt, comparableFrom, objects, outside: ledger.outside, unmetered, lost, ...(lostIn.r || lostIn.w ? { lostIn } : {}) };
   const none = { read: 0, write: 0, billedRead: 0, billedWritten: 0 };
   if (!fine) {
     const reason = "账单没有 15 分钟桶 (旧缓存或接口不给), 拆不出时段, 不报覆盖率";
@@ -307,6 +329,7 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
       comparable: h >= comparableFrom,
       parts: partsOf(names, b, meterParts(m, names, mainName)),
       ...(lostHour.has(h) ? { lost: { ...lostHour.get(h)! } } : {}),
+      ...(inHour.has(h) ? { lostIn: { ...inHour.get(h)! } } : {}),
     });
   }
   // 唤醒底噪与解释只拿可比已结算的小时, 至少两个有唤醒的小时才给底噪

@@ -123,7 +123,8 @@ export type CfCoverPart = { name: string; billed: CfRW; metered: CfRW };
 // 每小时 (UTC) 已计量对象的账单与计量, wakes 为该小时唤醒次数; settled (#1394) 该小时整个落在账单结算点之前
 // #1399: comparable 该小时在修后可比段 (>= comparableFrom); parts 按实例拆, 只列有量的, 相加等于该小时合计
 // #1511: lost 该小时可比已结算段里落在回收丢段的账单 (不进任何入口), 没有就不带
-export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean; comparable: boolean; parts: CfCoverPart[]; lost?: CfRW };
+// #1662: lost 封顶到该小时各对象的残差 (账单 - 计量); lostIn 丢段所在 15 分钟桶里丢段外已进入口的那份 (原来混在 lost 里)
+export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean; comparable: boolean; parts: CfCoverPart[]; lost?: CfRW; lostIn?: CfRW };
 // #1394: window 有可比已结算小时; day 账单没有 15 分钟桶, 不报覆盖率 (read/write 为 0, 只给 ledger.day);
 // pending 还没有可比已结算小时 (还没结算到整点, 或已结算的都是修前小时), read/write 为 0
 export type CfCoverMode = "window" | "day" | "pending";
@@ -139,7 +140,7 @@ export type CfIncomparable = { billed: CfRW; metered: CfRW; from: number; to: nu
 // 覆盖率口径 (#1387, #1394, #1399): read / write = 修后可比已结算小时 [comparableFrom, settledAt) 的计量 / 同一批小时的账单
 // (已计量对象自计量起点 since 取整 15 分钟起的桶 + 未计量对象在这些小时的桶); billedRead/Written 即这个分母。
 // 修前小时: 计量小时桶里有一行不带 ret (#1397 起每行都带 ret, 修前写过的行合并后永久不带), comparableFrom = 窗口内最后一个修前小时 + 1 小时, 没有修前小时则为主 Hub 计量起点所在整点。
-// outside 计量起点前的已计量对象账单, unmetered 未计量对象在可比已结算小时的账单, lost 可比已结算小时里回收丢段的账单;
+// outside 计量起点前的已计量对象账单, unmetered 未计量对象在可比已结算小时的账单, lost 可比已结算小时里回收丢段的账单 (#1662 起按对象按小时封顶到残差), lostIn 同桶里已进入口的那份;
 // perWake 唤醒底噪反推: Σ(账单 - 计量) / Σ唤醒 (只用可比已结算小时)
 // billAt 账单取数时刻; settledAt 结算点 (当天为 billAt 减滞后余量往前的整点, 前一天为日末), 分子分母都切在这里; reason 为 day / pending 的原因
 // 时长对账 (#1406): 账单 GB-s (已计量对象的 15 分钟桶) 对 计量活跃秒 × gb; idle 账单折算秒 - 计量活跃秒 (入口跑完到休眠的空转等), idlePerCold 按冷唤醒摊
@@ -165,6 +166,7 @@ export type CfCover = {
   outside: CfRW;
   unmetered: CfRW;
   lost: CfRW;
+  lostIn?: CfRW;
   hourly: CfCoverHour[];
   perWake?: CfRW;
   objects: CfObjectUse[];

@@ -285,12 +285,12 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 
 | 对象 | 实例 | 计量 | 落库 |
 |---|---|---|---|
-| `Hub` | 主 Hub 一个 + 子号 Hub 每用户一个 | 构造函数 `schemaVer(meter.wrap(ctx.storage, 实例名))` (`server/src/hub.ts`), schema_ver 的 pragma 读写也在计量内; 插件在 Hub 内运行, 经带插件名的存储 (`tagged`, #1191) 按插件分账 | 每实例离上次落库 ≥20 分钟才在入口结束时落一行 KV (`sql_meter`, 小时桶同行), 一天 ≤72 行写/实例 |
+| `Hub` | 主 Hub 一个 + 子号 Hub 每用户一个 | 构造函数 `schemaVer(meter.wrap(ctx.storage, 实例名))` (`server/src/hub.ts`), schema_ver 的 pragma 读写也在计量内; 插件在 Hub 内运行, 经带插件名的存储 (`tagged`, #1191) 按插件分账 | 每实例离上次落库 ≥20 分钟, 或累计行读写涨了 8,000 (`PERSIST_ROWS`, #1663), 才在入口结束时落一行 KV (`sql_meter`, 小时桶同行), 按时间一天 ≤72 行写/实例, 按量满载再多约 175 行 |
 | `HxoaWatcher` | 单例 | `meter.wrap(ctx.storage, "hxoa-watch")`, 入口 alarm/sync/meterReport | 同 20 分钟对齐 (#1342), 一天 ≤72 行写 |
 
 `ctx cf` 合并主 Hub + HxoaWatcher + 账单里活跃的子号 Hub (最多 5 个, #1344 起按账单量取最大的), 并按 DO 对象与账单对账出覆盖率 (`server/src/ctx/cf-cover.ts`)。上面实测段「只覆盖约三成、HxoaWatcher 不计量」是 2026-12-23 旧口径, #1165 后已不成立, 覆盖率以 08:00 重置后 `ctx cf` 的对账数为准 (未核实)。
 
-重启丢不丢: 每个入口结束把累计写边缘缓存 (Cache API, 按实例分键, 不占 DO 行写), DO 休眠回收或部署重启后先从边缘缓存接上、没有再从库里 `sql_meter` 接上; 最坏情况边缘缓存也被清, 丢的是上次落库 (≤20 分钟) 之后的累计。`putAt` 随缓存更新 (#1342), 回收后不会误判超期重复落库。小时桶跨天保留 26 小时; #1344 修了跨天后第一个入口就查 `--prev` 时前一天还没折叠、会拿到更早一天的问题。
+重启丢不丢: 每个入口结束把累计写边缘缓存 (Cache API, 按实例分键, 不占 DO 行写), DO 休眠回收或部署重启后先从边缘缓存接上、没有再从库里 `sql_meter` 接上; 最坏情况边缘缓存也被清, 丢的是上次落库 (≤20 分钟, 且 #1663 起累计 ≤ 约 8,000 行读写) 之后的累计。`putAt` 随缓存更新 (#1342), 回收后不会误判超期重复落库。小时桶跨天保留 26 小时; #1344 修了跨天后第一个入口就查 `--prev` 时前一天还没折叠、会拿到更早一天的问题。
 
 计量自身成本: 落库是绕过计量的原始 KV 写, 一行/次, 每实例一天 ≤72 行, 加换天折叠的 `sql_meter_prev` 与跨天记录各 1 行/天; 主 Hub + HxoaWatcher + 一个活跃子号合计约 220 行写/天以内 (预算表里约 150 是两个实例的口径, 子号多了按每实例 ≤72 往上加)。这部分不进计量合计, 对账覆盖率里表现为约 0.2% 的缺口, 已计入预算模型。
 
@@ -336,7 +336,7 @@ CF 08:00 (UTC+8) 重置后验证: 先跑一次 `hxaioa ctx cf --prev` 看 2026-1
 改前 `coverOf` 用 "计量合计 / UTC 0 点起全天账单": 计量 since 晚于 0 点 (冷唤醒重置) 时分母多出整段, 2026-12-25 09:00 (UTC+8) 查得 8.8% / 24.6% 全是这个口径问题。改后 (`server/src/ctx/cf-cover.ts` `coverOf`):
 
 - 账单按 DO 对象 × `datetimeFifteenMinutes` 查一次 (只在跑 `ctx cf` 时, 缓存 10 分钟), 每个计量实例的分母只取 [since 向下取整到 15 分钟, at] 内的桶; `read`/`write` 是同窗口 cover (#1399 起全天口径 `readAll`/`writeAll` 删掉, 改看 `ledger`)。
-- 盲区逐项: `outside` 计量起点前的账单 (不进分母); `unmetered` 窗口内没计量的对象 (`status`: `capped` 超 10 个子号上限, `no-user` 对不上账号, `failed` 取计量失败); `lost` 丢段区间 (`gaps`) 覆盖到的桶; `hourly` 每小时账单与计量并排, `perWake` = 每小时 (账单 − 计量) 合计 / 唤醒次数, 用来反推 cursor 看不到的唤醒底噪。
+- 盲区逐项: `outside` 计量起点前的账单 (不进分母); `unmetered` 窗口内没计量的对象 (`status`: `capped` 超 10 个子号上限, `no-user` 对不上账号, `failed` 取计量失败); `lost` 丢段区间 (`gaps`) 覆盖到的桶 (#1663 起按对象按小时封顶到残差 账单 − 计量, 同桶里丢段外已进入口的那份记 `lostIn`, 原来整桶算 lost, 2026-12-26 13 时 (UTC+8) 报 37,219 实为 13,283); `hourly` 每小时账单与计量并排, `perWake` = 每小时 (账单 − 计量) 合计 / 唤醒次数, 用来反推 cursor 看不到的唤醒底噪。
 - 计量侧 (`server/src/sql-meter.ts`): `setAlarm` 按 CF 文档记 1 行写, `getAlarm`/`deleteAlarm`/`deleteAll` 记次数 (deleteAll 行数未知, 只在删号 wipe, 上限是该实例全部行); 按入口精确合计 `byEntry` (1000 个入口封顶), 报告给 `otherByEntry` 把「其他」按入口展开; 冷唤醒恢复来源计数 `restores` (edge / store / fresh)。
 - 窗口续接: 冷唤醒时边缘副本不是当天就回库里取当天那份, 不再把过期副本当前一天折叠并从此刻重起; 写 `sql_meter_prev` 前先读已有的, 已有同一天且不旧就不覆写。边缘副本是当天但比库里旧时仍信边缘 (不为它每次唤醒多读一行), 这段差额进 `lost` 之外的残差 (#1396 起改为总读库比进度)。
 

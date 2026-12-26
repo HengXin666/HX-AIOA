@@ -1,6 +1,6 @@
 import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
-import { EDGE_URL, edgePair, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
-export { stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
+import { EDGE_URL, PERSIST_ROWS, due, edgePair, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
+export { PERSIST_ROWS, stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
 export { pruneBatch } from "./sql-meter-prune";
 export { whoOfAttachment } from "./sql-meter-who";
@@ -35,8 +35,7 @@ type Acc = { n: number; r: number; w: number; ret: number };
 export type SqlMeterRow = CfSqlRow;
 export type SqlMeterHour = CfSqlHour;
 export type SqlMeterReport = CfSqlReport;
-// putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
-// 主 Hub 每 20 分钟最多落一次 (加 cron 一天不超过 72 行写, 基线 48 的 1.5 倍)
+// 主 Hub 每 20 分钟最多落一次 (putAt 见 sql-meter-day) (加 cron 一天不超过 72 行写, 基线 48 的 1.5 倍)
 export const PERSIST_MS = 20 * 60_000;
 
 const dayOf = (ms: number) => new Date(Math.floor(ms / DAY_MS) * DAY_MS).toISOString().slice(0, 10);
@@ -81,10 +80,11 @@ export class SqlMeter {
   // 包过的存储, wrap 之后可用
   store!: DurableObjectStorage;
 
-  /** persistMs: 离上次落库多久后入口结束时再落一次。 */
+  /** persistMs / persistRows (#1663): 离上次落库多久, 或累计行读写涨多少后, 入口结束时再落一次。 */
   constructor(
     private readonly persistMs = PERSIST_MS,
     private readonly edge: MeterEdge = edgePair({ get: edgeGet, put: edgePut }),
+    private readonly persistRows = PERSIST_ROWS,
   ) {}
 
   /** 当前入口名 (relabel 之后的)。 */
@@ -295,12 +295,12 @@ export class SqlMeter {
     if ((!this.acc.size && !this.hits.size && !this.ms.size && !this.spans.length) || (this.hold && !this.day)) return;
     const saved = await this.merged(now);
     // 先落库再写边缘缓存 (#1342): putAt 跟着缓存走, 旧顺序缓存里是上次的 putAt, DO 被回收后误判超期再落一次
-    if (now - (saved.putAt ?? 0) >= this.persistMs) await this.put(saved, now);
+    if (due(saved, now, this.persistMs, this.persistRows)) await this.put(saved, now);
     await this.save(saved);
   }
 
   private async put(saved: Saved, now: number): Promise<void> {
-    saved.putAt = now;
+    Object.assign(saved, { putAt: now, putP: progress(saved) });
     this.selfIO(`kv.put ${KEY_DAY}`, 0, 1);
     await this.storage?.put(KEY_DAY, saved);
   }
