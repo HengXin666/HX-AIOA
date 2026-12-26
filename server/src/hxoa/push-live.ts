@@ -9,6 +9,8 @@ export const TOKEN_SEEN_KEEP = 256;
 // 读副本 WS 按 hxoa 接入打的标签前缀 (#1426), 与 ctx: s: ctxs: ctxr 不撞
 export const HXOA_WS_TAG_PREFIX = "hxoa:";
 export const WS_OPEN = 1;
+// Worker 收推送 (#1806): Worker 带它问, Hub 回包同名头交验签密钥, Worker 记下并剥掉; 外部请求带来的在 Worker 入口剥掉
+export const HEADER_HXOA_NEXT = "X-Aioa-Hxoa-Next";
 
 type Tok = { label: string; ws: string; branch?: string };
 // beatAt 是收到心跳的服务端时刻 (判在线用它, 不信 hxoad 的钟), at 是心跳自带的时刻 (只用来挡重放)
@@ -74,17 +76,21 @@ export class PushLive {
     return "ok";
   }
 
-  /** 令牌事件改名单与在线集合; 没心跳时只改名单。 */
+  /** 令牌事件只改名单 (删了的也移出在线); connected / bye / offline 只动在线点, 并进下一次心跳的 online_tokens (#1806, 最多晚约 60 秒)。 */
   token(conn: string, e: HxoaTokenEvent): void {
     const cur = this.conns.get(conn);
     if (!cur) return;
     const t = e.token;
     if (e.event === "created") cur.roster?.set(t.id, { label: t.label, ws: e.workspace?.id ?? t.workspace });
-    if (e.event === "deleted") cur.roster?.delete(t.id);
-    for (const w of cur.beat.workspaces) {
-      w.online = w.online.filter((x) => x !== t.id);
-      if (e.event === "connected" && w.id === (e.workspace?.id ?? t.workspace)) w.online.push(t.id);
-    }
+    if (e.event !== "deleted") return;
+    cur.roster?.delete(t.id);
+    for (const w of cur.beat.workspaces) w.online = w.online.filter((x) => x !== t.id);
+  }
+
+  /** 验签通过的令牌事件也说明 hxoad 还活着 (#1806): 刷新判在线用的时刻, 没收到过心跳的不记。 */
+  touch(conn: string, now: number): void {
+    const cur = this.conns.get(conn);
+    if (cur && now > cur.beatAt) cur.beatAt = now;
   }
 
   /** 轮询读到的令牌名单 (轮询本身证明不了推送在通, 不动心跳)。 */
