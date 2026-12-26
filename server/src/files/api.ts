@@ -119,24 +119,24 @@ async function register(core: Core, grp: string, by: string, { name, size, mime 
     const [status, msg] = store;
     return fail(status, msg, status === STATUS_QUOTA ? CODE_QUOTA : status === 503 ? CODE_UNAVAILABLE : CODE_BAD_REQUEST);
   }
-  const file = core.files.create(grp, name, size, mime, by, store);
-  if (size > FILE_MAX_BYTES) return chunked(core, file, mime);
+  if (size > FILE_MAX_BYTES) return chunked(core, grp, by, { name, size, mime });
+  // 登记不写库 (#1893): 元数据签进上传票据, 传完时一条 INSERT 建好传完的行
+  const file: FileRef = { id: core.files.reserve(size, store), name, size, mime };
   const expires = Date.now() + FILE_UPLOAD_TTL_MS;
-  let upload = await ticketPath(core.env, "up", file.id, expires, size, store);
+  let upload = await ticketPath(core.env, "up", file.id, expires, size, store, { grp, name, mime, by });
   // Drive 里的文件名带上原名, 方便在 Drive 后台认; 不签名, 只影响显示
   if (store === "cfd") upload += `&n=${encodeURIComponent(name)}`;
   return json({ file, upload, expires } satisfies FileCreated);
 }
 
-/** 超过单次请求上限的文件 (只会是 cfd): 向 Drive 申请分片票据, 客户端按片传, 最后提交。 */
-async function chunked(core: Core, file: FileRef, mime: string): Promise<Response> {
+/** 超过单次请求上限的文件 (只会是 cfd): 向 Drive 申请分片票据, 一条 INSERT 带票据登记, 客户端按片传, 最后提交。 */
+async function chunked(core: Core, grp: string, by: string, { name, size, mime }: FileMeta): Promise<Response> {
   try {
-    const t = await core.files.startChunked(file.id, file.name, file.size, mime);
+    const t = await core.files.createChunked(grp, name, size, mime, by);
     const expires = Date.now() + FILE_CHUNK_TTL_MS;
-    const upload = await chunkPath(core.env, file.id, expires, file.size, t.ticket);
-    return json({ file, upload, expires, chunks: { size: t.chunkSize, count: t.chunkCount } } satisfies FileCreated);
+    const upload = await chunkPath(core.env, t.file.id, expires, size, t.ticket);
+    return json({ file: t.file, upload, expires, chunks: { size: t.chunkSize, count: t.chunkCount } } satisfies FileCreated);
   } catch (e) {
-    await core.files.remove(file.id);
     return driveFail(e);
   }
 }

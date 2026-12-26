@@ -1,7 +1,8 @@
-import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, FILE_UPLOAD_TTL_MS, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomId } from "../auth";
 import type { Drive } from "./drive";
+import type { UpMeta } from "./ticket";
 import { ensureColumns } from "../schema";
 
 // 一行文件算进 R2 总量的部分
@@ -118,6 +119,8 @@ export class FileStore {
   private readonly links = new Map<string, { url: string; at: number }>();
   // R2 上的总字节 (#1454): 每个实例第一次要时 SUM 一次, 之后文件增删改按已知大小当场加减; null 为没算或已作废
   private r2Total: number | null = null;
+  // 客户端上传登记了还没传完的 (#1893): 不建行, 只在内存占着 R2 额度, 传完一条 INSERT 建行; 过了上传票据有效期自动不算
+  private readonly reserved = new Map<string, Sized & { until: number }>();
 
   constructor(
     private readonly sql: SqlStorage,
@@ -170,9 +173,14 @@ export class FileStore {
     return k;
   }
 
-  private r2Bytes(): number {
+  private r2Bytes(now = Date.now()): number {
     this.r2Total ??= this.sql.exec<{ b: number | null }>("SELECT SUM(size) AS b FROM file WHERE store = 'r2'").one().b ?? 0;
-    return this.r2Total;
+    let held = 0;
+    for (const [id, r] of this.reserved) {
+      if (r.until < now) this.reserved.delete(id);
+      else if (r.store === "r2") held += r.size;
+    }
+    return this.r2Total + held;
   }
 
   // 一行从 old 变成 next (null 为没有这行) 时调总量; 缓存没算时不用管
@@ -198,6 +206,22 @@ export class FileStore {
     this.sql.exec(UPSERT, id, grp, name, size, mime, by, now, store, null, 0, 0);
     this.shift(null, { size, store });
     return { id, name, size, mime };
+  }
+
+  /** 客户端上传登记 (#1893): 不写库, 只占内存额度; 元数据签进上传票据, 传完 done(..., meta) 一条 INSERT 建好传完的行。 */
+  reserve(size: number, store: FileStoreKind, now = Date.now()): string {
+    const id = randomId(FILE_ID_PREFIX);
+    this.reserved.set(id, { size, store, until: now + FILE_UPLOAD_TTL_MS });
+    return id;
+  }
+
+  /** 分片上传登记 (#1893): 先向 Drive 要上传票据, 再一条 INSERT 带上票据建行; 原来建行再 UPDATE up 两次写。 */
+  async createChunked(grp: string, name: string, size: number, mime: string, by: string): Promise<{ file: FileRef; ticket: string; chunkSize: number; chunkCount: number }> {
+    if (!this.drive) throw new Error("服务端还没接入 HX-CF-Drive");
+    const id = randomId(FILE_ID_PREFIX);
+    const t = await this.drive.init(await this.drive.dir(), driveName(id, name), size, mime);
+    this.sql.exec("INSERT INTO file (id, grp, name, size, mime, by, created, store, up) VALUES (?, ?, ?, ?, ?, ?, ?, 'cfd', ?)", id, grp, name, size, mime, by, Date.now(), t.ticket);
+    return { file: { id, name, size, mime }, ...t };
   }
 
   /** 字节已写好的文件一条 INSERT 登记 (#1884): 建行, 传完与作用域里预记的引用合写; 原来建行, 回报传完, 入库 +1 三次写。 */
@@ -299,24 +323,16 @@ export class FileStore {
     return { url, expires: now + LINK_TTL_MS };
   }
 
-  /** 分片上传: 向 Drive 申请上传票据并记在行上, 提交时用。 */
-  async startChunked(id: string, name: string, size: number, mime: string): Promise<{ ticket: string; chunkSize: number; chunkCount: number }> {
-    if (!this.drive) throw new Error("服务端还没接入 HX-CF-Drive");
-    const t = await this.drive.init(await this.drive.dir(), driveName(id, name), size, mime);
-    this.sql.exec("UPDATE file SET up = ? WHERE id = ?", t.ticket, id);
-    return t;
-  }
-
   /** 分片上传完成: 把回执交给 Drive, 记下节点。行已被删时把 Drive 里刚建的文件删掉, 返回 null。 */
   async commit(id: string, receipts: string[]): Promise<FileRef | null> {
     const r = this.row(id);
     if (!r?.up || !this.drive) return null;
     const node = await this.drive.commit(r.up, receipts);
-    if (!this.done(id, node.size, node.id)) {
+    // 传完与清票据一条 UPDATE (#1893)
+    if (this.sql.exec("UPDATE file SET done = 1, size = ?, ext = ?, up = NULL WHERE id = ?", node.size, node.id, id).rowsWritten === 0) {
       await this.drive.remove(node.id);
       return null;
     }
-    this.sql.exec("UPDATE file SET up = NULL WHERE id = ?", id);
     return { id, name: r.name, size: node.size, mime: r.mime };
   }
 
@@ -399,8 +415,18 @@ export class FileStore {
     return this.drive.manifest(ext);
   }
 
-  /** 字节写完后回报: 以后端实际大小为准; cfd 同时记下 Drive 节点 id。行已被删返回 false。 */
-  done(id: string, size: number, ext?: string): boolean {
+  /**
+   * 字节写完后回报: 以后端实际大小为准; cfd 同时记下 Drive 节点 id。行已被删返回 false。
+   * 带票据里的登记元数据 (#1893) 时登记时没建行, 这里一条 INSERT 建好传完的行 (引用 0, 发消息时 track 再 +1)。
+   */
+  done(id: string, size: number, ext?: string, meta?: UpMeta & { store: FileStoreKind }): boolean {
+    if (meta) {
+      const old = this.sized(id);
+      this.reserved.delete(id);
+      this.sql.exec(UPSERT, id, meta.grp, meta.name, size, meta.mime, meta.by, Date.now(), meta.store, ext ?? null, 1, 0);
+      this.shift(old, { size, store: meta.store });
+      return true;
+    }
     const old = this.sized(id);
     const ok = this.sql.exec("UPDATE file SET done = 1, size = ?, ext = COALESCE(?, ext) WHERE id = ?", size, ext ?? null, id).rowsWritten > 0;
     if (ok && old) this.shift(old, { size, store: old.store });
