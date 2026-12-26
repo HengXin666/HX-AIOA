@@ -5,11 +5,11 @@ import type { GrantAdvices } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { say, sayPart } from "../prompts/book";
-import { grantPlace, withSnapshot } from "./mapping-api";
+import { grantPlace, scopeMappings, withSnapshot } from "./mapping-api";
 import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
 import { HxoaDown } from "./service";
-import { labelOf, topping, wsGranted } from "./grant-link";
+import { directAtIssue, labelOf, topping, worksIn, wsGranted } from "./grant-link";
 
 import { timing } from "./session";
 export { timing };
@@ -468,9 +468,21 @@ export async function logicalOf(hub: HxoaHub, uid: string): Promise<{ machines: 
 
 /** 一把外接令牌经映射已经能用的逻辑键 (浮窗里锁住的那几项)。 */
 export function mappedKeys(core: Core, hub: HxoaHub, grant: CtxGrant): string[] {
-  const place = grantPlace(core, grant.scope);
-  const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
-  return m ? m.binds.map(keyOf) : [];
+  return scopeMappings(core, hub, grant).flatMap((m) => m.binds.map(keyOf));
+}
+
+/**
+ * #1774 已接入没挂上的自己补上: w: 范围以前接入时一律当没有映射, 工作区被跳过。干活的接入 (同 #20336 的规则), 还没开工作区标记, 没有直授也没有关联,
+ * 范围里有颁发人名下的映射: 照接入时记颁发人直授并开标记, 这次清单就签发登录。主人收过勾的 (标记在) 与别人的机器不动。
+ */
+export async function healScope(core: Core, hub: HxoaHub, g: CtxGrant): Promise<CtxGrant> {
+  if (g.scope.kind !== "workspace" || g.workspace || g.kind !== "cloud-user" || hub.grantWs.rows(g.id).length || hub.mappings.linksByGrant(g.id).length) return g;
+  const binds = scopeMappings(core, hub, g).filter((m) => m.owner === g.uid).flatMap((m) => m.binds);
+  if (!binds.length || !(await worksIn(core, g))) return g;
+  const next: CtxGrant = { ...g, workspace: true };
+  core.ctx.store.update(next);
+  directAtIssue(hub, next, binds);
+  return next;
 }
 
 export const LOGICAL_ASPECTS: GrantAdvices<HxoaHub> = {
@@ -480,8 +492,9 @@ export const LOGICAL_ASPECTS: GrantAdvices<HxoaHub> = {
     return { fetch: [...out.fetch, ...(await statePlan(ctx.core(), hub, jp.input.grant))] };
   },
   "agent.workspaces": async (hub, jp, next, ctx) => {
+    const grant = await healScope(ctx.core(), hub, jp.input.grant);
     const out = await next();
-    const mine = await listFor(ctx.core(), hub, jp.input);
+    const mine = await listFor(ctx.core(), hub, { ...jp.input, grant });
     return { workspaces: [...out.workspaces, ...mine.workspaces], order: mine.order.length ? mine.order : out.order, granted: out.granted || mine.granted };
   },
 };

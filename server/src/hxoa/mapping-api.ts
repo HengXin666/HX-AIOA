@@ -31,7 +31,7 @@ import { randomId } from "../auth";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, POST, PUT } from "../constants";
 import type { Core, Handler, ReqCtx } from "../core";
 import { ROOM, route } from "../core";
-import { domainOf, issuerSees, issuerSeesScope } from "../ctx/access";
+import { ctxRooms, domainOf, issuerSees, issuerSeesScope } from "../ctx/access";
 import { resetAgentSession, revokeGrant } from "../ctx/grant-points";
 import { ApiFail, json, readJson } from "../http";
 import type { PluginRoute } from "../plugins/sdk/types";
@@ -119,6 +119,24 @@ function placeOf(core: Core, s: MappingScope): MappingPlace {
 const roomScope = (channel: string): MappingScope => ({ kind: "room", channel });
 /** 群在库里的位置 (群 > 域 > 项目)。 */
 export const roomPlace = (core: Core, channel: string): MappingPlace => placeOf(core, roomScope(channel));
+/**
+ * 外接令牌范围解析到的映射 (#1774): 群, 域, 项目按继承各解析一条; 工作区 (w:) 层自己不挂映射, 取它看得到的各群解析到的映射, 按 id 去重, 顺序按群。
+ * 以前 w: 范围一律当没有映射: 接入说明按群列了工作区, 令牌却一项都没挂上。
+ */
+export function scopeMappings(core: Core, hub: HxoaHub, g: Pick<CtxGrant, "uid" | "scope">): Mapping[] {
+  const place = grantPlace(core, g.scope);
+  if (place) {
+    const m = hub.mappings.resolve(place)?.mapping;
+    return m ? [m] : [];
+  }
+  const out: Mapping[] = [];
+  for (const ch of ctxRooms(core, g)) {
+    const m = hub.mappings.resolve(roomPlace(core, ch))?.mapping;
+    if (m && !out.some((x) => x.id === m.id)) out.push(m);
+  }
+  return out;
+}
+
 /** 群按继承生效的映射 (派活与进度卡用, #612 P11)。 */
 export const roomMapping = (core: Core, hub: HxoaHub, channel: string): MappingHit | null => hub.mappings.resolve(placeOf(core, roomScope(channel)));
 
