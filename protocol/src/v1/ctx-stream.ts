@@ -108,6 +108,10 @@ export type CtxStreamHello = {
   listen?: false;
   // relay 连接 (#1794): 流事件带 msg, 读接口认 relay_model=1, row 帧带 seq, 副本可按页增量
   model?: true;
+  // relay 连接 (#1837): 连上先收在跑回合快照 ctx_op_snap, 之后 ctx_op / ctx_ask, 副本可答等待 (ctx-relay.ts CTX_RELAY_OPS / CTX_RELAY_DISPATCH)
+  ops?: true;
+  // relay 连接 (#1837): ctx.stream.op 与 ctx.stream.ask 此刻只有 core, 副本可照协议 ctxOpMatches 答带 agent / room 的等待; false 时带过滤的与 ask 等待回 409 relay_filter
+  opCore?: boolean;
 };
 export type CtxStreamFrame = { t: "ctx_stream" } & CtxStreamBatch;
 

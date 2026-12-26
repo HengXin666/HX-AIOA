@@ -42,7 +42,7 @@ export async function awaitReply(p, v, [room], io = { call, wait: streamWait, ou
   const filters = { room, ...(topic ? { topic: String(topic) } : {}) };
   let r;
   try {
-    r = await io.wait(p, { cursor: after, filters, deadline, pick: (e) => isReply(msgOf(e), after, me, v.from) });
+    r = await io.wait(p, { cursor: after, filters, deadline, pick: (e) => isReply(msgOf(e), after, me, v.from), caller: "await" });
   } catch (e) {
     if (!FATAL.has(e.status)) throw e;
     io.note(`等不了: ${e.message}`);

@@ -151,6 +151,7 @@ export * from "./v1/ctx-bridges";
 export * from "./v1/ctx-reconnect";
 export * from "./v1/dispatch-stats";
 export * from "./v1/turn-receipt";
+export * from "./v1/quant";
 export * from "./v1/live-turn";
 export * from "./v1/ctx-filter";
 export * from "./v1/ctx-stream";

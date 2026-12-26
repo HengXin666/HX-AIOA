@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, cloudAgentBusy, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import type { Bridge } from "../ctx/store";
 import { bridgeWatch } from "../ctx/grant-points";
 import { opUnacked } from "../ctx/op-state";
@@ -48,9 +48,11 @@ export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "erro
 // 回收后推盯梢行要的发送信息: 归哪个账号, 哪个网关 Agent, 会话在哪; push 是这条接入逐条回调 (推断: 订了运行事件的新网关)
 export type BridgeOrigin = Pick<BridgeWatch, "uid" | "agentId" | "accountId" | "projectId" | "push">;
 export type BridgePreInput = Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId"> & { runEvents?: boolean };
-type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecrets">;
+// workspace (#25885): 截止核对网关侧栏忙闲; 测试替身可以不给
+type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecrets"> & Partial<Pick<CloudAgentService, "workspace">>;
+const wsOf = (svc: Svc): Partial<Pick<Svc, "workspace">> => (svc.workspace ? { workspace: (id) => svc.workspace!(id) } : {});
 // 这次已拿到的会话 (#1427 hxoad 回调带来的): 本回合这一步取会话都用它, 不出网; 其余照原样
-const withList = (svc: Svc, list: CloudMessage[]): Svc => ({ messages: async () => list, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now) });
+const withList = (svc: Svc, list: CloudMessage[]): Svc => ({ messages: async () => list, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now), ...wsOf(svc) });
 
 const idOf = (gateway: string, mid: string) => `${gateway}:${mid}`;
 // 还有别的回合在盯时取会话的时刻对齐到 60 秒刻度 (DO 时长): 几个回合共用一次唤醒并同时取; 只有一个回合时对齐省不了什么, 照原节奏
@@ -120,6 +122,20 @@ export function sessionLive(list: CloudMessage[], mid: string): string {
   return id ? liveOf(list, id) : "";
 }
 
+/**
+ * 截止时上游的实况 (#25885): 会话里这条之后还在生成的那条在做什么; 没有时再看网关是不是还忙着前一件 (同会话更早的回复还在生成, 或网关侧栏说这个 Agent 在忙),
+ * 是就算排在后面 (queued, 写 BRIDGE_REASON.queued); 都不是或问不到 live 为空。只在截止那一刻问, 不轮询。
+ */
+export async function upstreamNow(svc: Svc, w: Pick<BridgeWatch, "gateway" | "agentId" | "mid">, scope: Parameters<Svc["messages"]>[2]): Promise<{ live: string; queued: boolean }> {
+  const list = await svc.messages(w.gateway, w.agentId, scope).catch(() => null);
+  const live = list ? sessionLive(list, w.mid) : "";
+  if (live) return { live, queued: false };
+  if (list?.some((m) => m.role !== "user" && stillRunning(m))) return { live: BRIDGE_REASON.queued, queued: true };
+  const a = await svc.workspace?.(w.gateway).then((ws) => ws.agents.find((x) => x.id === w.agentId), () => undefined);
+  if (!a || !cloudAgentBusy(a)) return { live: "", queued: false };
+  return { live: a.activity ? `${BRIDGE_REASON.queued} (网关: ${a.activity})` : BRIDGE_REASON.queued, queued: true };
+}
+
 /** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限前醒一次问网关会话 (还在跑就续等, 否则到时限把回合卡写出错); 不是桥接的发送到点就丢掉。 */
 export async function preWatchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, input: BridgePreInput, now = Date.now()): Promise<void> {
   const { runEvents, ...w } = input;
@@ -174,7 +190,7 @@ function sharedList(svc: Svc): Svc {
     if (!got.has(k)) got.set(k, svc.messages(id, agentId, scope, limit));
     return got.get(k)!;
   };
-  return { messages, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now) };
+  return { messages, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now), ...wsOf(svc) };
 }
 
 /** 一行盯梢走一步 (闹钟到点, 或 hxoad 盯着的回合被回调叫醒); 不重设闹钟。 */
@@ -210,15 +226,15 @@ async function stepBridge(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, 
         const { ack: _ack, ...rest } = w;
         store.put({ ...rest, next: w.start ?? w.seen + PRE_ASK_MS });
       } else if (w.start && w.start <= now && !w.acked) {
-        // 开工确认 (#1266): 截止时问一次会话, 上游在跑就按开工续等, 不在跑或问不到就判没开工
-        const live = await svc.messages(w.gateway, w.agentId, scope).then((l) => sessionLive(l, w.mid), () => "");
-        if (live && (await core.ctx.bridgeAlive(w.gateway, w.mid, live, now))) {
+        // 开工确认 (#1266): 截止时问一次网关, 上游在跑就按开工续等, 还忙着前一件就按排队续等 (#25885, 仍算没开工), 都不是或问不到才判没开工
+        const up = await upstreamNow(svc, w, scope);
+        if (up.live && (await core.ctx.bridgeAlive(w.gateway, w.mid, up.live, now))) {
           const { start: _s, ...rest } = w;
-          store.put({ ...rest, acked: true, next: now + PRE_ASK_MS });
+          store.put({ ...rest, ...(up.queued ? {} : { acked: true }), next: now + PRE_ASK_MS });
         } else await end("error", { reason: "unstarted", text: BRIDGE_REASON.unstarted });
       } else {
         // 截止前问一次网关会话 (#790): 还在跑就续一个时限, 不说超时离线; 不在跑或问不到, 过了截止再醒来写出错
-        const live = now - w.seen < CTX_BRIDGE_PUSH_QUIET_MS ? await svc.messages(w.gateway, w.agentId, scope).then((l) => sessionLive(l, w.mid), () => "") : "";
+        const live = now - w.seen < CTX_BRIDGE_PUSH_QUIET_MS ? (await upstreamNow(svc, w, scope)).live : "";
         const alive = !!live && (await core.ctx.bridgeAlive(w.gateway, w.mid, live, now));
         store.put({ ...w, next: now + (alive ? PRE_ASK_MS : ASK_LEAD_MS + 1000) });
       }

@@ -1,4 +1,5 @@
-import { DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailCounts, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_DAY_WIDTH, DISPATCH_STATS_WINDOW_MS, dispatchFailQuant, dispatchStatsCount, dispatchTotalsOf, emptyFailCounts, quantHourFloor, quantSum, type DispatchFailWindow, type DispatchStatsRow } from "@hx-aioa/protocol";
+import { DISPATCH_DECLINE_RE, DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { json } from "../http";
@@ -7,6 +8,8 @@ import { aop } from "../aop/run";
 import type { Bridge } from "./store";
 import { stable } from "../schema-ver";
 import { agentsTouch } from "./agents-touch";
+import { dispatchDaysFill } from "./dispatch-stats";
+import { quantDays } from "./quant-day";
 
 // 派活没接成 (#1294): 回合落定出错时经切点分四类, 一人一类一行记次数与最后一次原话; 一次失败写 1 行, 读按颁发人走主键前缀
 const POINT = "dispatch.fail.classify";
@@ -33,7 +36,6 @@ function sqlOf(core: Core): SqlStorage {
 // 存量复核 (#1328, #1840, #1853 再跑一次), 每个存储每个记号只跑一次 (ctx_mark): 拒接类按现规则重判, 不再算拒接的删掉 (那次转发记录的 failed 改回 replied),
 // 类别记错的 (宿主策略不接记成工作区没开) 并到新类别, 转发记录的原因按新类别重写 (declineOf 的 why); 人员池与选人闸门随之改
 const RECHECK_MARK = "fail_recheck_1853";
-const BRIDGE_DECLINE_RE = /^它回复(工作区没开|拒绝接活) \("([\s\S]*?)…?"\)/;
 function recheck(core: Core, sql: SqlStorage): void {
   if (stable(sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", RECHECK_MARK).length) return;
   const marks = DISPATCH_REFUSED_KINDS.map(() => "?").join(", ");
@@ -45,7 +47,7 @@ function recheck(core: Core, sql: SqlStorage): void {
     if (kind) sql.exec(UPSERT, r.uid, r.gateway, r.agent, kind, JSON.stringify({ ...body, kind }));
   }
   for (const b of sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE state = 'failed' AND (reason LIKE '它回复工作区没开 (%' OR reason LIKE '它回复拒绝接活 (%')").toArray()) {
-    const m = BRIDGE_DECLINE_RE.exec(b.reason);
+    const m = DISPATCH_DECLINE_RE.exec(b.reason);
     if (!m) continue;
     const was: DispatchFailKind = m[1] === "工作区没开" ? "no_workspace" : "policy_refused";
     const d = declineOf(m[2]!);
@@ -126,10 +128,31 @@ export async function noteFail(core: Core, g: CtxGrant, x: FailNote, now = Date.
   return out.kind;
 }
 
-/** 看的人能看到的群里的记录与四类次数。 */
+/** 近 3 天看得到的群里没接成的次数 (#1736): 读内存里的转发行 (同回执观测那份, 开着的也在内存), 口径同调度统计; 上一个 3 天取每日汇总。 */
+export function failWindow(core: Core, sees: (room: string) => boolean, now = Date.now(), mine: (gid: string) => boolean = () => true): { counts: Record<DispatchFailKind, number>; win: DispatchFailWindow } {
+  const since = now - DISPATCH_STATS_WINDOW_MS;
+  const rows = [...core.ctx.store.settledLong(since), ...core.ctx.store.openTurns()].filter((r) => sees(r.room) && mine(r.gid)) as DispatchStatsRow[];
+  const counts = emptyFailCounts();
+  let failed = 0;
+  let timeout = 0;
+  for (const c of dispatchStatsCount(rows, since, now).values()) {
+    failed += c.failed;
+    timeout += c.timeout;
+    for (const k of Object.keys(counts) as DispatchFailKind[]) counts[k] += c.kinds[k];
+  }
+  const known = counts.policy_refused + counts.no_workspace + counts.no_quota;
+  dispatchDaysFill(core, now);
+  const to = quantHourFloor(since);
+  const { days, complete } = quantDays(core.ctx.store.sql, "dispatch", to - DISPATCH_STATS_WINDOW_MS, to);
+  const p = complete ? dispatchTotalsOf(quantSum(days, to - DISPATCH_STATS_WINDOW_MS, to, DISPATCH_DAY_WIDTH, sees)) : undefined;
+  return { counts, win: { since, windowMs: DISPATCH_STATS_WINDOW_MS, total: failed + timeout, other: Math.max(0, failed - known), ...(p ? { prev: p.failed + p.timeout } : {}) } };
+}
+
+/** 看的人能看到的群里的记录 (每人累计) 与近 3 天四类次数。 */
 export function failsFor(core: Core, uid: string, sees: (room: string) => boolean, now = Date.now()): DispatchFails {
   const rows = failRows(core, uid).filter((r) => sees(r.room));
-  return { rows, counts: dispatchFailCounts(rows), now };
+  const { counts, win } = failWindow(core, sees, now);
+  return { rows, counts, now, win, quant: dispatchFailQuant(win) };
 }
 
 /** GET /api/v1/dispatch/fails: 主人看自己派出的活, 只给看得到的群。 */

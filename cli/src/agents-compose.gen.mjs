@@ -78,7 +78,9 @@ var bridgeBusy = (b) => !!b && POOL_BUSY.includes(b.state);
 var CTX_BRIDGE_START_MS = 5 * 6e4;
 var BRIDGE_REASON = {
   unstarted: `@ 后 ${CTX_BRIDGE_START_MS / 6e4} 分钟没开工 (网关收下了, 上游一直没开始), 换一位或请接入它的人看下网关`,
-  stalled: `开工后 ${CTX_BRIDGE_TIMEOUT_MS / 6e4} 分钟没动静也没回调, 换一位或再 @ 一次`
+  stalled: `开工后 ${CTX_BRIDGE_TIMEOUT_MS / 6e4} 分钟没动静也没回调, 换一位或再 @ 一次`,
+  // 截止时这条没开始, 但网关说它还忙着前一件 (#25885): 排在后面, 照工作中续等, 不判没开工 / 没动静
+  queued: "网关在忙前一件, 这条排在后面"
 };
 
 // protocol/src/v1/agent-pick.ts
@@ -369,6 +371,7 @@ function ctxBridgeState(g, last, now) {
 // protocol/src/v1/cloud-agent-shape.ts
 var obj = (v) => typeof v === "object" && v !== null && !Array.isArray(v) ? v : {};
 var str = (v) => typeof v === "string" ? v.trim() : "";
+var cloudAgentBusy = (a) => a.status === "busy" || !!a.activity;
 var platformOf = (raw) => (str(raw.platform) || str(raw.platformId)).toLowerCase();
 var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
 var rows = (v) => Array.isArray(v) ? v.map(obj) : [];
@@ -517,7 +520,6 @@ function normalizeQuotaAccount(raw) {
 }
 
 // protocol/src/v1/agents-rows.ts
-var BUSY = "busy";
 var FULL = 100;
 var [ATTACHED_ROOT, , IDLE_ROOT] = CLOUD_AGENT_ROOT_GROUPS;
 var norm = (v) => v.trim().toLowerCase();
@@ -552,7 +554,7 @@ function gatewayRowsOf(gw, ws, running, group2, platform) {
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
   const want = group2 ? withChildren(ws.groups, matchGroups(ws.groups, group2)) : null;
   const rows2 = ws.agents.filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOfAccount(ws, a.accountId) ?? "") === norm(platform))).map((a) => {
-    const live = a.status === BUSY || !!a.activity;
+    const live = cloudAgentBusy(a);
     const run = running.has(a.id) || !!a.accountId && running.has(a.accountId);
     const attached = groupPath(ws.groups, a.groupId)[0] === ATTACHED_ROOT.name;
     const localOnly = isLocalLockedAgent(ws, a);
@@ -610,7 +612,7 @@ function markRowsOf(rows2, quotas, marked, now) {
   return out;
 }
 function recycleFree(ws, groups, a, want, bridged, running) {
-  if (!want.has(a.id) || bridged.has(a.id) || a.status === BUSY || a.activity || running.some((r) => r.agentId === a.id || !!a.accountId && r.accountId === a.accountId)) return void 0;
+  if (!want.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || !!a.accountId && r.accountId === a.accountId)) return void 0;
   const path = groupPath(groups, a.groupId);
   const platform = platformLabel(ws.accounts.find((x) => x.id === a.accountId)?.platform);
   if (path[0] !== ATTACHED_ROOT.name && path[0] !== IDLE_ROOT.name) return void 0;

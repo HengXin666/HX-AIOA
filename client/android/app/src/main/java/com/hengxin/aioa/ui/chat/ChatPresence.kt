@@ -21,6 +21,9 @@ class ChatPresence {
         if (f.listening.isEmpty() && f.typing.isEmpty()) frames.remove(f.channel) else frames[f.channel] = f
     }
 
+    /** 新连接 (Welcome) 时清空, 只认之后补来的帧。 */
+    fun clear() = frames.clear()
+
     /** since 之后收到过这个群的推送时给它此刻的 typing (可能为空), 没收到过为 null。 */
     fun typingSince(channel: String, since: Long): List<PresenceEntry>? =
         if ((stamps[channel] ?: 0L) > since) frames[channel]?.typing.orEmpty() else null

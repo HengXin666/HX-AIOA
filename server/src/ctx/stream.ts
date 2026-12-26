@@ -77,6 +77,9 @@ export const streamMatch = (core: Core, x: Who & { filter: CtxStreamFilter; even
 /** 读副本 (#21337): 这个订阅的 ctx.stream.match 此刻只有 core, 副本可照协议 ctxStreamMatches 答带过滤的流 (只看账号, 不看哪条消息)。 */
 export const matchBare = (core: Core, sub: StreamSub): boolean => aop.bare(core, MATCH, { ...whoOf(sub), filter: sub.filter });
 
+/** 读副本等待 (#1837): ctx.stream.op 与 ctx.stream.ask 对这把令牌此刻都只有 core, 副本可照协议 ctxOpMatches 答带过滤的等待与 ask 等待。 */
+export const opBare = (core: Core, sub: StreamSub): boolean => isGrantSub(sub) && aop.bare(core, OP, { grant: sub.grant, filter: sub.filter }) && aop.bare(core, ASK, { grant: sub.grant, filter: sub.filter, uid: sub.grant.uid });
+
 /** 切点 ctx.stream.op 的 core (#1053): 操作状态帧按订阅条件判 (协议 ctxOpMatches)。 */
 export const streamOp = (core: Core, x: { grant: CtxGrant; filter: CtxStreamFilter; op: CtxOpState }) => aop.run(core, OP, x, async (y) => ({ deliver: ctxOpMatches(y.op, y.filter) }));
 

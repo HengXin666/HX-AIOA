@@ -15,16 +15,18 @@ import com.hengxin.aioa.data.AvatarFiles
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.UserFaces
 import com.hengxin.aioa.kit.ThemeDarkArgb
+import com.hengxin.aioa.proto.AgentFace
 import com.hengxin.aioa.proto.FaceFill
 import com.hengxin.aioa.proto.SenderLook
 import com.hengxin.hxui.LucidePaths
 import java.io.File
+import java.io.InputStream
 
 /**
  * 通知里的圆形头像 (#151), 运行在 :link 进程: 头像 id 查 [AvatarIndex], 图片读共用的磁盘缓存 [AvatarFiles];
- * 本地没有就先画与 KitAvatar 同一个图形 (#462 #859: 群号画群图形, 系统发送者与 "系统通知" 群按 [SenderLook] 画来源图形, 其余画人形;
+ * 本地没有就先画与 KitAvatar 同一个图形 (#462 #859: 群号画群图形, 系统发送者与 "系统通知" 群按 [SenderLook] 画来源图形, 没设图的 Agent 画内置二次元头像 #1839, 其余画人形;
  * 路径取 kit [LucidePaths], 颜色取默认深色主题令牌 [ThemeDarkArgb], 都是常量与字符串, 用 Canvas 画, 不碰 Compose), 不配吉祥物, 不画首字;
- * 缺图的真人由 [fill] 在后台补上 (#468), 通知层再静默重发。
+ * 缺图的真人与有图 id 没文件的发送者由 [fill] 在后台补上 (#468), 通知层再静默重发。
  */
 object NotifyFaces {
     private const val SIDE = 128
@@ -45,12 +47,26 @@ object NotifyFaces {
         return IconCompat.createWithBitmap(bitmap(context, AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key), glyph))
     }
 
-    /** 发送者头像: 主人设的图 / 账号头像 > 来源图形 (系统发送者) > 人形; 通知里不知道是不是 Agent, 不认品牌。 */
-    fun sender(context: Context, sid: String?): IconCompat =
-        IconCompat.createWithBitmap(bitmap(context, sid?.let { AvatarIndex.sender(context, it) }, SenderLook.of(LucidePaths.all::containsKey, sid = sid).glyph))
+    /**
+     * 发送者头像: Agent 自带的图 / 主人设的图 / 账号头像 > 没设图的 Agent 画内置二次元头像 (#1839, 种子同 App 内: 它生成的, 没有用来源 id)
+     * > 来源图形 (系统发送者) > 人形; 只有产品没种子的老令牌也画二次元, 品牌图形在 kit 里带 Compose 类, :link 不加载。
+     */
+    fun sender(context: Context, sid: String?, agent: Boolean = false): IconCompat {
+        val anime = sid?.takeIf { agent }?.let { FaceFill.animeAsset(AvatarIndex.seed(context, it) ?: it) }
+        return IconCompat.createWithBitmap(bitmap(context, sid?.let { AvatarIndex.sender(context, it) }, SenderLook.of(LucidePaths.all::containsKey, sid = sid).glyph, anime))
+    }
+
+    /** 发送者头像的签名 (图 id 或种子), 变了会话快捷方式要重推。 */
+    fun senderSign(context: Context, sid: String): String = AvatarIndex.sender(context, sid) ?: AvatarIndex.seed(context, sid).orEmpty()
 
     /** 头像 id 用来判断会话快捷方式要不要重推。 */
     fun groupAvatarId(context: Context, key: String): String? = AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key)
+
+    /** 收到 Agent 消息时记下它自带的头像 (#1839, 服务端切点 agent.face 的结果)。 */
+    fun remember(context: Context, sid: String, face: AgentFace) = AvatarIndex.putAgent(context, sid, face.avatar, face.seed)
+
+    /** 索引里有没有这个发送者的图 id (有 id 没文件的要补下)。 */
+    fun known(context: Context, sid: String): Boolean = AvatarIndex.sender(context, sid) != null
 
     /** 本地有没有这个发送者的图: 索引里有 id 且磁盘上有文件。 */
     fun has(context: Context, sid: String): Boolean = AvatarIndex.sender(context, sid)?.let { File(AvatarFiles.dir(context), it).exists() } == true
@@ -62,21 +78,26 @@ object NotifyFaces {
         return FaceFill.repost(missing) { has(context, it) }
     }
 
-    private fun bitmap(context: Context, id: String?, want: String?): Bitmap {
+    private fun bitmap(context: Context, id: String?, want: String?, asset: String? = null): Bitmap {
         id?.let { i -> (mem.get(i) ?: decode(context, i)?.also { mem.put(i, it) })?.let { return it } }
+        asset?.let { a -> (mem.get(a) ?: load { context.assets.open(a) }?.also { mem.put(a, it) })?.let { return it } }
         val name = want?.takeIf { it in LucidePaths.all } ?: SenderLook.FACE_GLYPH
         val k = GLYPH_PREFIX + name
         return mem.get(k) ?: glyph(name).also { mem.put(k, it) }
     }
 
-    private fun decode(context: Context, id: String): Bitmap? = runCatching {
+    private fun decode(context: Context, id: String): Bitmap? {
         val f = File(AvatarFiles.dir(context), id)
-        if (!f.exists()) return null
+        return if (f.exists()) load { f.inputStream() } else null
+    }
+
+    // 按边长降采样后裁成圆; 读两遍流: 先只读尺寸
+    private fun load(open: () -> InputStream): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(f.path, bounds)
+        open().use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
         while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= SIDE) sample *= 2
-        BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })?.let(::circle)
+        open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }?.let(::circle)
     }.getOrNull()
 
     // 居中裁成正方形再画进圆里

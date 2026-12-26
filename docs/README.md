@@ -39,6 +39,7 @@
 | [dispatch-fails.md](features/dispatch-fails.md) | 派活没接成 (#1294): 落定出错按策略拒接 / 工作区没开 / 没额度 / 超时没回应四类记, 总览与云 Agent 页给计数与名单 (原话链接), 拒接过的不再派 |
 | [turn-offload.md](features/turn-offload.md) | 回合过程状态存插件后端 (#22166): 进行中的回合卡存主人 VPS, 实时走临时帧 `turn`, 刷新与 DO 醒来补回「正在…」卡 (原地盖在首段那一行上), 首段插一行 ev 定位置, 落定原地写它 (回执的 @ 并进它); 切点 `agent.turn.load` / `store` / `replay` / `receipt.post`, 前后行数 |
 | [turn-receipt.md](features/turn-receipt.md) | 回合回执与回执监听 (#1209): 桥接回合落定时服务端 @ 回发起人一次; 云 Agent 页 "回执监听" 与 `hxaioa ctx receipts` 看谁在听, 回执数, 省下的等待; 读时算, 不轮询 |
+| [quant-compare.md](features/quant-compare.md) | 量化可比化 (#1736): 调度统计, 派活没接成, 回执监听, CF 按时段每个数带现值, 和谁比, 好坏, 一句结论; 口径统一与每日汇总表 quant_day |
 | [scope-agent.md](features/scope-agent.md) | 范围 Agent: 一次接入在工作区 / 项目 / 域内各群通用, 桥接每群一个对话, 3 个坑位与排队 (#723) |
 | [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |

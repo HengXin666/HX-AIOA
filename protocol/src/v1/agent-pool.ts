@@ -45,4 +45,6 @@ export const CTX_BRIDGE_START_MS = 5 * 60_000;
 export const BRIDGE_REASON = {
   unstarted: `@ 后 ${CTX_BRIDGE_START_MS / 60_000} 分钟没开工 (网关收下了, 上游一直没开始), 换一位或请接入它的人看下网关`,
   stalled: `开工后 ${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没动静也没回调, 换一位或再 @ 一次`,
+  // 截止时这条没开始, 但网关说它还忙着前一件 (#25885): 排在后面, 照工作中续等, 不判没开工 / 没动静
+  queued: "网关在忙前一件, 这条排在后面",
 } as const;

@@ -4,6 +4,7 @@ import type { FileRef } from "./files";
 import type { ActTarget, LiveInfo, RemindInfo } from "./live";
 import type { FlowConfirm } from "./workflow";
 import type { MailCardInfo, MailInfo } from "./mail";
+import type { AgentFace } from "./agent-face";
 import type { NavTarget } from "./nav";
 import type { KbRef } from "./kb";
 import type { Reaction } from "./reaction";
@@ -33,7 +34,8 @@ import type { Topic } from "./topic";
 
 // kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法见 agent-kinds 的 sourceAgentKind
 // mode: 同时盖上接入方式 (#904, CtxAgentMode: bridge / readwrite / readonly), 群流按它分桥接与非桥接排法, 不再靠 ctx: 前缀猜
-export type SourceRef = { id: string; name: string; icon?: string; type?: string; kind?: string; mode?: string };
+// face: Agent 来源的头像 (#1839, 切点 agent.face 的结果), 只由服务端填, 手机系统推送照它画
+export type SourceRef = { id: string; name: string; icon?: string; type?: string; kind?: string; mode?: string; face?: AgentFace };
 
 export type Threshold = { warn?: number; crit?: number };
 export type MetricData = {

@@ -3,6 +3,7 @@ import { TrustedIps } from "./accounts/trusted";
 import { GRP_IDS_DONE_KEY, migrateGroupIds } from "./chat-ids-migrate";
 import type { Core } from "./core";
 import { dispatchFailSchema } from "./ctx/dispatch-fail";
+import { quantDaySchema } from "./ctx/quant-day";
 import { READ_DONE_KEY } from "./feed-signals";
 import { dropSeenLegacy } from "./hxoa/seen-store";
 import { markDone, type Migration } from "./migrations";
@@ -53,6 +54,7 @@ async function step(label: string, fn: () => unknown): Promise<void> {
 export async function initSchema(core: Core, sql: SqlStorage, tx: Tx): Promise<void> {
   await step("议题", () => topicSchema(sql));
   await step("派发失败", () => dispatchFailSchema(core));
+  await step("每日汇总", () => quantDaySchema(core.ctx.store.sql));
   await step("测试群", () => core.e2e?.table());
   await step("登录 IP", () => new TrustedIps(sql).table());
   await step("旧令牌计量", () => core.chats.legacy.table());

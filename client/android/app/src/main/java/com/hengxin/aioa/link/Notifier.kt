@@ -50,6 +50,8 @@ class Notifier(private val context: Context, private val db: MessageDb) {
 
     /** v1 事件; msg 是它写进消息库的样子。loud 为 false 时 (安静路由, 已恢复) 只更新已有通知。 */
     fun event(ev: Envelope, msg: ServerFrame.Msg, loud: Boolean) {
+        // Agent 来源带着自己的头像 (#1839), 记下给这条与之后的会话通知画
+        ev.source.face?.let { NotifyFaces.remember(context, ev.source.id, it) }
         if (events.recover(ev)) return
         // 待办提醒: 本地闹钟先响过的不再弹; 推送先到就由推送提醒, 并撤掉本地还没响的同一次闹钟
         val todoKey = ev.dedupeKey?.takeIf { ev.source.id.startsWith(Constants.SOURCE_TODO_REMIND) }
@@ -124,7 +126,7 @@ class Notifier(private val context: Context, private val db: MessageDb) {
         val byGroup = { m: ServerFrame.Msg -> m.src == title && groupFace != null }
         val person = { m: ServerFrame.Msg ->
             people.getOrPut(m.sid ?: m.src) {
-                val icon = if (byGroup(m)) groupIcon else NotifyFaces.sender(context, m.sid)
+                val icon = if (byGroup(m)) groupIcon else NotifyFaces.sender(context, m.sid, FaceFill.isAgent(m.srcType, m.sid))
                 Person.Builder().setName(m.src).setKey(m.sid ?: m.src).setIcon(icon).build()
             }
         }
@@ -136,8 +138,12 @@ class Notifier(private val context: Context, private val db: MessageDb) {
         val total = db.unreadCount()
         val preview = NotifyText.cut(text(msg).replace('\n', ' '), NotifyText.MAX_LINE).ifEmpty { card }
         val line = if (msg.src == title) preview else "${msg.src}: $preview"
-        val sign = title + SIGN_SEP + groupFace.orEmpty()
-        val shortcut = Conversations.push(context, key, title, groupIcon, sign, if (isGroup) null else person(history.last()))
+        val last = history.last()
+        // 单聊没有会话头像 (与 Agent 单聊) 时对话区大头像用对方的 (#1839), 对方头像变了重推快捷方式
+        val solo = if (!isGroup && groupFace == null) person(last) else null
+        val face = groupFace ?: last.sid?.takeIf { solo != null }?.let { NotifyFaces.senderSign(context, it) }
+        val sign = title + SIGN_SEP + face.orEmpty()
+        val shortcut = Conversations.push(context, key, title, solo?.icon ?: groupIcon, sign, if (isGroup) null else person(last))
         val builder = NotifyKit.builder(context, Constants.CHANNEL_MESSAGE, R.drawable.ic_stat_message)
             .setContentTitle(title)
             .setContentText(line)
@@ -170,10 +176,10 @@ class Notifier(private val context: Context, private val db: MessageDb) {
             context.getString(R.string.unread_title, total),
             latest = tag to NotifyKit.line(title, line),
         )
-        if (!quiet) fillFaces(key, FaceFill.missing(history.filterNot(byGroup).map { it.sid }) { NotifyFaces.has(context, it) })
+        if (!quiet) fillFaces(key, FaceFill.missing(history.filterNot(byGroup).map { it.sid }, known = { NotifyFaces.known(context, it) }) { NotifyFaces.has(context, it) })
     }
 
-    // 先用人形弹出; 缺图的人后台问服务端并下图, 有人补上了就把这个会话还挂着的通知静默重发一次, 不再响 (#468)
+    // 先用兜底弹出; 缺图的人与有图 id 没文件的 Agent 后台问服务端并下图, 有人补上了就把这个会话还挂着的通知静默重发一次, 不再响 (#468)
     private fun fillFaces(key: String, missing: List<String>) {
         if (missing.isEmpty()) return
         faceWork.execute {

@@ -24,16 +24,20 @@ export function receiptLine(a) {
   return `${a.name} | 群 ${a.roomName} | 谁在听: ${who(a.listeners)} | 回执 ${a.receipts} / 应回执 ${a.turns}${missedText(a)} | 省下等待 ${savedText(a.savedMs)} | 在线订阅 ${a.live}`;
 }
 
-export function totalLine(agents) {
-  const n = new Set(agents.flatMap((a) => a.listeners.map((l) => l.id))).size;
+// 合计 (#1736 单一口径): 用服务端 totals (协议 receiptTotals), 与 Web / 安卓同一份; 老服务端没有时才本地加
+export function totalLine(agents, totals) {
   const sum = (k) => agents.reduce((t, a) => t + a[k], 0);
-  return `合计 (近 3 天, 回执上线起): ${n} 个在听, 回执 ${sum("receipts")} / 应回执 ${sum("turns")}, 省下等待 ${savedText(sum("savedMs"))}, 在线订阅 ${sum("live")}`;
+  const t = totals ?? { listeners: new Set(agents.flatMap((a) => a.listeners.map((l) => l.id))).size, receipts: sum("receipts"), turns: sum("turns"), savedMs: sum("savedMs"), live: sum("live") };
+  return `合计 (近 3 天, 回执上线起): ${t.listeners} 个在听, 回执 ${t.receipts} / 应回执 ${t.turns}, 省下等待 ${savedText(t.savedMs)}, 在线订阅 ${t.live}`;
 }
+
+// 可比的结论行 (#1736): 服务端算好的 quant 原样打, 一行一条
+export const quantLines = (r) => (r.quant ?? []).map((q) => `对照: ${q.text}`);
 
 export const RECEIPTS_SUB = {
   async receipts(p, v) {
     const r = await call(p, "GET", PATH_RECEIPTS);
     if (v.json) return out(JSON.stringify(r, null, 2));
-    out(r.agents.length ? [...r.agents.map(receiptLine), totalLine(r.agents)].join("\n") : "(近 3 天读得到的群里没有应回执的桥接回合, 也没有挂着的订阅)");
+    out(r.agents.length ? [...r.agents.map(receiptLine), totalLine(r.agents, r.totals), ...quantLines(r)].join("\n") : "(近 3 天读得到的群里没有应回执的桥接回合, 也没有挂着的订阅)");
   },
 };

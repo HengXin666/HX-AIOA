@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { dispatchWithFailover } from "./ctx-failover.mjs";
 import { viaWs } from "./ctx-watch.mjs";
+import { viaRelayAsk } from "./relay-wait.mjs";
 import { pollLoop } from "./stream-link.mjs";
 import { ApiError, call, enc, longPollTimeout, quotaOpts } from "./http.mjs";
 import { PICK_LEFT_MIN, PICK_USED_MAX, quotaAmple, quotaRoom } from "./proto.mjs";
@@ -237,11 +238,19 @@ function pollReply(p, messageId, until, io) {
 /**
  * 等回复 (#1169): 订 /ctx/stream 的 ctx_ask 帧 (kind=ask_reply), 每次连上 (含重连) 先取一次对账, 收到这条的帧再取一次, 不按秒轮询;
  * 连不上或服务端不推 (hello 没有 ask) 退回 pollReply; 到点还没回复再取一次照旧返回 pending。ask, reply 与 MCP gateway_ask 共用。
+ * 有 VPS 读副本时 (#1837) 先去 CF 取一次 (同 WS 连上时的对账), 还没回复就长轮询副本的回复到, 到了再取; 副本答不了当次改开 CF 的 WS。
  */
-export async function waitReply(p, messageId, seconds, io = { call, ws: viaWs }) {
+export async function waitReply(p, messageId, seconds, io = { call, ws: viaWs, relay: viaRelayAsk }) {
   const until = Date.now() + seconds * 1000;
+  let why;
+  if (io.relay && (await p.relay?.usable())) {
+    let got = await getReply(p, messageId, io);
+    if (!got.pending) return got;
+    why = await io.relay(p, messageId, until, async () => ((got = await getReply(p, messageId, io)), !got.pending));
+    if (why === "stop") return got.pending ? getReply(p, messageId, io) : got;
+  }
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), seconds * 1000);
+  const timer = setTimeout(() => ctl.abort(), Math.max(0, until - Date.now()));
   let last = null;
   let err = null;
   let legacy = false;
@@ -261,7 +270,7 @@ export async function waitReply(p, messageId, seconds, io = { call, ws: viaWs })
   };
   let how;
   try {
-    how = await io.ws(p, {}, { kind: ASK_KIND }, on, ctl.signal);
+    how = await io.ws(p, {}, { kind: ASK_KIND }, { ...on, why, caller: "ask" }, ctl.signal);
   } finally {
     clearTimeout(timer);
   }

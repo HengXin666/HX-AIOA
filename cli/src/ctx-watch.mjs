@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
 import { backoffMs } from "./retry.mjs";
 import { FALLBACK_HEADER } from "./relay.mjs";
+import { CALLER_HEADER, viaRelayOps } from "./relay-wait.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 import { PATH_CTX_STREAM as PATH_STREAM } from "./paths.gen.mjs";
 
@@ -69,8 +70,8 @@ function wsUrl(p, st, filters) {
   return u;
 }
 
-/** WS 收流 (连接, 心跳, 退避重连在共用连接层): 返回 "stop" 或 "fallback" (连不上); 令牌吊销抛错; on 的回调抛错原样抛出。why: 读副本答不了改开 WS 的原因 (#21337), 带给 CF 计量。 */
-export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk, why }, signal) {
+/** WS 收流 (连接, 心跳, 退避重连在共用连接层): 返回 "stop" 或 "fallback" (连不上); 令牌吊销抛错; on 的回调抛错原样抛出。why: 读副本答不了改开 WS 的原因 (#21337), caller: 谁在等 (#1837), 都带给 CF 计量。 */
+export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk, why, caller }, signal) {
   const onFrame = (f, ctl) => {
     if (f?.t === FRAME_HELLO) {
       ctl.beat(f.heartbeatS);
@@ -83,7 +84,7 @@ export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, on
   };
   const r = await link({
     url: () => wsUrl(p, st, filters),
-    headers: headers(p.key, why ? { [FALLBACK_HEADER]: why } : {}),
+    headers: headers(p.key, { ...(why ? { [FALLBACK_HEADER]: why } : {}), ...(caller ? { [CALLER_HEADER]: caller } : {}) }),
     onFrame,
     pingMs: HEARTBEAT_S * 1000,
     deadBeats: DEAD_BEATS,
@@ -119,7 +120,8 @@ async function viaRelay(p, st, filters, onBatch, signal, left) {
   while (!signal.aborted) {
     const q = { ...filters, cursor: st.cursor, wait: Math.min(MAX_WAIT_S, left()) };
     const qs = new URLSearchParams(Object.entries(q).filter(([, x]) => x !== undefined));
-    const r = await p.relay.get(`${PATH_STREAM}?${qs}`, headers(p.key), longPollTimeout(q.wait));
+    const r = await p.relay.get(`${PATH_STREAM}?${qs}`, headers(p.key), longPollTimeout(q.wait), fetch, signal);
+    if (signal.aborted || r.why === "stop") return "stop";
     if (!r.res) return r.why ?? "relay_not_found";
     if (!r.res.ok) return "relay_down";
     if (!signal.aborted) await onBatch(await r.res.json());
@@ -127,12 +129,29 @@ async function viaRelay(p, st, filters, onBatch, signal, left) {
   return "stop";
 }
 
+/** 读副本等: 消息走同形流长轮询; 要操作状态时 (#1837) 同时挂 ctx/ops (只带 room, topic 只收窄消息), 任一答不了就都停, 回它的原因。 */
+async function relayWait(p, st, filters, onBatch, onOp, signal, left) {
+  if (!onOp) return viaRelay(p, st, filters, onBatch, signal, left);
+  const both = new AbortController();
+  const end = () => both.abort();
+  signal.addEventListener("abort", end, { once: true });
+  const out = (w) => (w !== "stop" && both.abort(), w);
+  try {
+    const q = filters.room ? { room: filters.room } : {};
+    const ws = await Promise.all([viaRelay(p, st, filters, onBatch, both.signal, left).then(out), viaRelayOps(p, q, { onOp, onSnap: () => {} }, both.signal, left).then(out)]);
+    return signal.aborted ? "stop" : (ws.find((w) => w !== "stop") ?? "stop");
+  } finally {
+    signal.removeEventListener("abort", end);
+  }
+}
+
 /**
  * 等第一批命中 (#1044): 从 cursor 之后按服务端过滤 (filters) 收流, 一批里 pick 为真的事件一起返回, 到 deadline 或 signal 中止时为空。
  * 走 ctx watch 同一套 WS (心跳, 退避重连), 连不上退回同一接口的长轮询; 返回 { events, cursor }, cursor 是收到的最后位置。
- * onOp(op, { stop, extend }) 收操作状态帧 (#1053, 只有 WS 有): stop() 马上结束, extend(时间戳) 把 deadline 顺延到那时 (不提前)。
+ * onOp(op, { stop, extend }) 收操作状态帧 (#1053): stop() 马上结束, extend(时间戳) 把 deadline 顺延到那时 (不提前)。caller: 谁在等 (#1837, 带给 CF 计量)。
+ * 有读副本时消息与操作状态都先长轮询副本 (#21337, #1837), 副本答不了才开 CF 的 WS, 不变成 CF 长轮询。
  */
-export async function streamWait(p, { cursor, filters = {}, pick, deadline = Infinity, signal, onOp }) {
+export async function streamWait(p, { cursor, filters = {}, pick, deadline = Infinity, signal, onOp, caller }) {
   const st = { cursor };
   const ctl = new AbortController();
   const stop = () => ctl.abort();
@@ -159,9 +178,8 @@ export async function streamWait(p, { cursor, filters = {}, pick, deadline = Inf
   };
   try {
     const ops = onOp ? { onOp: (o) => onOp(o, { stop, extend }) } : {};
-    // 有 VPS 读副本且不要操作状态帧 (#21337): 同形长轮询读副本, 不开 CF 的 WS; 副本答不了再开 WS, 不变成 CF 长轮询
-    const why = !onOp && (await p.relay?.usable()) ? await viaRelay(p, st, filters, onBatch, ctl.signal, left) : undefined;
-    if (why !== "stop" && (await viaWs(p, st, filters, { onHello, onBatch, ...ops, why }, ctl.signal)) === "fallback") await pollStream(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
+    const why = (await p.relay?.usable()) ? await relayWait(p, st, filters, onBatch, ops.onOp, ctl.signal, left) : undefined;
+    if (why !== "stop" && (await viaWs(p, st, filters, { onHello, onBatch, ...ops, why, caller }, ctl.signal)) === "fallback") await pollStream(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", stop);
@@ -242,7 +260,7 @@ export async function streamWatch(p, v, io) {
   };
   note(`开始监听${Object.keys(filters).length ? ` (服务端过滤 ${new URLSearchParams(filters)})` : ""}, 游标 ${st.cursor ?? "head"}`);
   try {
-    const how = v.poll ? "fallback" : await viaWs(p, st, filters, { onHello, onBatch, onOp }, ctl.signal);
+    const how = v.poll ? "fallback" : await viaWs(p, st, filters, { onHello, onBatch, onOp, caller: "watch" }, ctl.signal);
     if (how === "fallback") {
       if (!v.poll) note("WS 连不上, 改用长轮询");
       await pollStream(p, v, st, filters, onBatch, ctl.signal, io);

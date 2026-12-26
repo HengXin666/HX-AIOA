@@ -28,6 +28,8 @@ class ReceiptStatsTest {
     @Test fun 合计行听的人去重() {
         assertEquals("合计: 2 个在听 · 回执 6 / 应回执 7 · 省下等待 1 时 15 分 · 在线订阅 1", ReceiptStats.totalText(ReceiptStats.parse(sample).agents))
         assertEquals("合计: 0 个在听 · 回执 0 / 应回执 0 · 省下等待 0 分 · 在线订阅 0", ReceiptStats.totalText(emptyList()))
+        val given = ReceiptStats.parse(JSONObject(sample.toString()).put("totals", JSONObject("""{"receipts":166,"turns":166,"savedMs":0,"live":0,"listeners":3}""")))
+        assertEquals("合计: 3 个在听 · 回执 166 / 应回执 166 · 省下等待 0 分 · 在线订阅 0", ReceiptStats.totalText(given), "服务端给了合计就用它 (#1736 单一口径)")
     }
 
     @Test fun 省下等待同协议取整() {
@@ -50,7 +52,9 @@ class ReceiptStatsTest {
         assert(web.contains(ReceiptStats.NOTE)) { "Web 说明文案变了" }
         assert(web.contains("cols={[\"Agent\", \"群\", ...RECEIPT_STATS_COLUMNS"))
         assert(web.contains("`\${a.receipts} (漏 \${a.missed.length})`"))
-        assert(web.contains("`合计: \${t.listeners} 个在听 · 回执 \${t.receipts} / 应回执 \${t.turns} · 省下等待 \${receiptSavedText(t.savedMs)} · 在线订阅 \${t.live}`"))
+        // 合计行文字在协议 receiptTotalText (#1736 单一口径), Web 只调它
+        assert(ts.contains("`合计: \${t.listeners} 个在听 · 回执 \${t.receipts} / 应回执 \${t.turns} · 省下等待 \${receiptSavedText(t.savedMs)} · 在线订阅 \${t.live}`"))
+        assert(web.contains("receiptTotalText(data)"))
         assert(web.contains("title=\"回执监听取不到\""))
     }
 }

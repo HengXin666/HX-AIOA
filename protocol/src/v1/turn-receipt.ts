@@ -1,7 +1,8 @@
 // 回合回执 (#1209): 桥接回合落定时服务端以桥接 Agent 身份 @ 回起回合的人一次; 观测 "谁在听, 听了多少, 省了多少" 打开时现算, 不建表不轮询
 import { API_V1 } from "./constants";
 import { PATH_CTX } from "./ctx";
-import { DISPATCH_STATS_WINDOW_MS } from "./dispatch-stats";
+import { DISPATCH_PREV_LABEL, DISPATCH_STATS_WINDOW_MS } from "./dispatch-stats";
+import { QUANT_HOUR_MS, quantLine, quantRate, type QuantDayBody, type QuantLine } from "./quant";
 
 // 起回合的人: 人是账号 id; 外接令牌是 ctx:<id>, 按模式分读写 (agent, 收得到 @) / 桥接 (bridge, 再 @ 会再派活) / 只读 (readonly)
 export type TurnReceiptFrom = { id: string; name: string; kind: "user" | "agent" | "bridge" | "readonly" };
@@ -17,7 +18,10 @@ export type ReceiptListener = { id: string; name: string; via: "receipt" | "sub"
 // turns: 窗口内落定且应回执的回合 (#1228, 判据同落定发回执; 网关把几条 @ 并成一回合的算一回合); receipts: 其中发了回执的; missed: 应发未发的回合 (起回合那条的 seq), 正常为空
 // savedMs: 发了回执的回合从派出到落定的时长合计 (原本要挂订阅等这么久); live: 此刻在线订阅连接数
 export type ReceiptAgentStats = { agent: string; name: string; room: string; roomName: string; turns: number; receipts: number; missed: number[]; savedMs: number; live: number; listeners: ReceiptListener[] };
-export type ReceiptStats = { since: number; now: number; windowMs: number; agents: ReceiptAgentStats[] };
+// totals (#1736): 看得到的 Agent 合计, 两端与 CLI 都只显示它 (同一口径); prev 上一个 3 天 (每日汇总求和, 没记全不带); quant 可比的结论行
+export type ReceiptTotals = { receipts: number; turns: number; savedMs: number; live: number; listeners: number };
+export type ReceiptPrev = Pick<ReceiptTotals, "receipts" | "turns" | "savedMs">;
+export type ReceiptStats = { since: number; now: number; windowMs: number; agents: ReceiptAgentStats[]; totals?: ReceiptTotals; prev?: ReceiptPrev; quant?: QuantLine[] };
 
 export const RECEIPT_STATS_TITLE = "回执监听";
 export const RECEIPT_STATS_COLUMNS = [
@@ -41,7 +45,47 @@ export function receiptSavedText(ms: number): string {
 export const receiptListenersText = (list: readonly ReceiptListener[]): string => list.map((l) => (l.via === "sub" ? `${l.name} (订阅中)` : `${l.name} (${l.receipts})`)).join(", ") || "-";
 
 /** 合计一行: 回执, 落定回合, 省下等待, 在线订阅, 去重后的听的人数。 */
-export function receiptTotals(agents: readonly ReceiptAgentStats[]): { receipts: number; turns: number; savedMs: number; live: number; listeners: number } {
+export function receiptTotals(agents: readonly ReceiptAgentStats[]): ReceiptTotals {
   const who = new Set(agents.flatMap((a) => a.listeners.map((l) => l.id)));
   return agents.reduce((t, a) => ({ ...t, receipts: t.receipts + a.receipts, turns: t.turns + a.turns, savedMs: t.savedMs + a.savedMs, live: t.live + a.live }), { receipts: 0, turns: 0, savedMs: 0, live: 0, listeners: who.size });
+}
+
+/** 合计一行 (#1736 单一口径): 用服务端给的 totals, 老服务端没有时才本地合计。 */
+export function receiptTotalText(s: Pick<ReceiptStats, "agents" | "totals">): string {
+  const t = s.totals ?? receiptTotals(s.agents);
+  return `合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${receiptSavedText(t.savedMs)} · 在线订阅 ${t.live}`;
+}
+
+// 每日汇总 (#1736) 一小时的计数数组: 应回执回合, 发了回执的, 省下等待 (分)
+export const RECEIPT_DAY_WIDTH = 3;
+export type ReceiptTurn = { room: string; done: number; got: boolean; savedMs: number };
+
+/** 一天的汇总体: 按落定时刻落在这天的回合, 群 -> 第几小时 -> [应回执, 回执, 省下分钟]。 */
+export function receiptDayBody(turns: readonly ReceiptTurn[], dayStart: number): QuantDayBody {
+  const out: QuantDayBody = {};
+  for (const t of turns) {
+    const h = Math.floor((t.done - dayStart) / QUANT_HOUR_MS);
+    if (h < 0 || h > 23) continue;
+    const room = (out[t.room] ??= {});
+    const v = room[h] ?? [0, 0, 0];
+    room[h] = [v[0]! + 1, v[1]! + (t.got ? 1 : 0), v[2]! + (t.got ? Math.round(t.savedMs / MINUTE_MS) : 0)];
+  }
+  return out;
+}
+
+export const receiptPrevOf = (v: readonly number[]): ReceiptPrev => ({ turns: v[0] ?? 0, receipts: v[1] ?? 0, savedMs: (v[2] ?? 0) * MINUTE_MS });
+const HOUR_MS = MINUTE_MS * HOUR_MIN;
+const FULL = 1;
+
+/** 可比的两行 (#1736): 回执覆盖率比上一个 3 天, 没有上一期时比 "应回执全收到"; 省下等待比上一个 3 天; 窗口里没有应回执的回合时不给。 */
+export function receiptQuant(cur: Pick<ReceiptTotals, "receipts" | "turns" | "savedMs">, prev?: ReceiptPrev): QuantLine[] {
+  const rate = quantRate(cur.receipts, cur.turns);
+  if (rate === undefined) return [];
+  const prevRate = prev ? quantRate(prev.receipts, prev.turns) : undefined;
+  const base = prevRate === undefined ? { label: "应回执全收到", value: FULL } : { label: DISPATCH_PREV_LABEL, value: prevRate };
+  const saved = { key: "saved", label: "省下等待", value: cur.savedMs / HOUR_MS, unit: "count" as const, better: "up" as const, suffix: " 小时" };
+  return [
+    quantLine({ key: "coverage", label: "回执覆盖率", value: rate, unit: "pct", better: "up", base }),
+    quantLine(prev && prev.turns ? { ...saved, base: { label: DISPATCH_PREV_LABEL, value: prev.savedMs / HOUR_MS } } : saved),
+  ];
 }

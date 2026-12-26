@@ -1,11 +1,11 @@
-import { CLOUD_AGENT_PLUGIN, bridgeGrantOf, dispatchFailCounts, type AgentsMirror, type CtxGrant, type CtxRelayAgents, type CtxRelayAgentsGw } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, bridgeGrantOf, type AgentsMirror, type CtxGrant, type CtxRelayAgents, type CtxRelayAgentsGw } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { bookMirror } from "../cloud-agent/quota-known";
 import { PREFIX } from "../cloud-agent/service";
 import type { Core } from "../core";
 import { runsOf } from "../cloud-agent/bridge-runs";
-import { failRows, refusedOf } from "./dispatch-fail";
+import { failWindow, refusedOf } from "./dispatch-fail";
 import { fillPlan } from "./quota-fill";
 import { marksOf } from "./quota-out";
 
@@ -40,7 +40,8 @@ export async function agentsMirrorOf(core: Core, g: CtxGrant, now = Date.now()):
     runs,
     marks: marksOf(g.uid, now),
     books: list.map((x) => bookMirror(g.uid, x.id, fillPlan(g.uid, x.id), now)),
-    fails: dispatchFailCounts(failRows(core, g.uid)),
+    // 近 3 天, 与 ctx agents?pick=1 和调度统计同一口径 (#1736)
+    fails: failWindow(core, () => true, now, (gid) => core.ctx.store.grant(gid)?.uid === g.uid).counts,
     core: aop.bare(core, "ctx.dispatch.agents", { grant: g, quota: true }) && aop.bare(core, "ctx.dispatch.pick", { grant: g, agents: [] }) && aop.bare(core, "ctx.dispatch.recycle", { grant: g, gateway: "", agentIds: [] }),
   };
   return { t: "ctx_relay_agents", mirror, gw };

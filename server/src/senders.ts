@@ -85,7 +85,7 @@ export class SenderStore {
     }
   }
 
-  /** 发消息前调用: 系统来源与 Agent 来源 (agent) 登记 / 更新最近出现; 主人改过名的换成别名。返回要存的信封。 */
+  /** 发消息前调用: 系统来源与 Agent 来源 (agent) 登记 / 更新最近出现; 主人改过名的换成别名, Agent 设过图的带上图。返回要存的信封。 */
   see(ev: Envelope, now = Date.now(), agent = false): Envelope {
     const src = ev.source;
     if (!src?.id || !(agent || isSystemSender(src.id))) return ev;
@@ -99,7 +99,9 @@ export class SenderStore {
     const name = cur.alias ? cur.name : src.name || cur.name;
     // 名字图标变了才写 (#1350): 最近出现只记内存, 顺带把它写进这一行
     if (name !== cur.name || (src.icon && src.icon !== cur.icon)) this.sql.exec("UPDATE sender SET name = ?, icon = COALESCE(?, icon), last = MAX(last, ?) WHERE sid = ?", name, src.icon ?? null, now, src.id);
-    return cur.alias ? { ...ev, source: { ...src, name: cur.alias } } : ev;
+    // Agent 来源带上主人给它设的图 (#1839), 手机系统推送照它画
+    const face = agent && cur.avatar ? { face: { ...src.face, avatar: cur.avatar } } : {};
+    return cur.alias || face.face ? { ...ev, source: { ...src, ...(cur.alias ? { name: cur.alias } : {}), ...face } } : ev;
   }
 
   /** 主人改别名 / 头像; null 或空串清掉。返回改后的, 没登记过的为 null。 */

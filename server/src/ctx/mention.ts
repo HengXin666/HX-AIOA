@@ -123,10 +123,16 @@ export async function botName(core: Core, g: CtxGrant, channel: string): Promise
 
 /** 外接令牌在某群的发言者: 回帖与 "已接入" 用同一个来源, 名字同 botName。 */
 // 种类盖在来源上 (#586): 令牌过期或结束后旧消息仍按种类显示; 接入方式 (#904, 切点 agent.grant.mode) 也盖上, 群流按它分桥接与非桥接排法
+// 头像 (#1839, 切点 agent.face) 也盖上: 手机系统推送只有这条信封, 拿不到在读列表
 export async function ctxSource(core: Core, g: CtxGrant, channel: string): Promise<SourceRef> {
   const { mode } = await grantMode(core, g);
-  return { id: ctxSourceId(g.id), name: await botName(core, g, channel), type: CTX_SOURCE_TYPE, kind: g.kind, mode };
+  const face = await grantFace(core, g, await agentKinds(core, g.uid, channel));
+  return { id: ctxSourceId(g.id), name: await botName(core, g, channel), type: CTX_SOURCE_TYPE, kind: g.kind, mode, ...(Object.keys(face).length ? { face } : {}) };
 }
+
+/** 外接令牌的头像, 经切点 agent.face; 在读列表与发言者同一个。 */
+const grantFace = (core: Core, g: CtxGrant, { kinds, featured }: Awaited<ReturnType<typeof agentKinds>>) =>
+  resolveFace(core, { grant: g, family: kinds[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.faceSeed ? { seed: g.faceSeed } : {}), ...(g.product ? { product: g.product } : {}) });
 
 function readerOf(c: ReqCtx, channel: string): string {
   const uid = authorOf(c.core, c.who);
@@ -183,7 +189,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const joined = !!g.joined;
     const { mode } = await grantMode(c.core, g);
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
-    const face = await resolveFace(c.core, { grant: g, family: kinds[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.faceSeed ? { seed: g.faceSeed } : {}), ...(g.product ? { product: g.product } : {}) });
+    const face = await grantFace(c.core, g, { kinds, featured });
     const { editable } = await grantProfile(c.core, { grant: g, by: uid });
     const { card, progress } = joined ? await workCard(c.core, { grant: g, channel }) : {};
     bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
