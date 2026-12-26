@@ -116,7 +116,7 @@ class KitScreenshotTest {
 
     @Test
     fun releaseNotes() = shot("release_notes") {
-        Card { ReleaseNotesView("0.1.42", listOf("安卓: 代理内核按需启动", "安卓: 自适应心跳", "协议 v1: 事件与任务帧"), onClose = {}) }
+        Card { ReleaseNotesView("0.1.42", RELEASE_NOTES_SAMPLE, onClose = {}) }
     }
 
     @Test

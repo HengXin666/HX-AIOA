@@ -143,7 +143,7 @@ fun UpdatePage(model: SettingsModel, onBack: (() -> Unit)?) {
             SettingsGroup(stringResource(R.string.pending_notes, note.versionName)) {
                 note.lines.forEachIndexed { i, line ->
                     if (i > 0) RowDivider(false)
-                    NoteRow("· $line")
+                    NoteRow(line.kind?.let { "${it.label} · ${line.text}" } ?: "· ${line.text}")
                 }
             }
         }

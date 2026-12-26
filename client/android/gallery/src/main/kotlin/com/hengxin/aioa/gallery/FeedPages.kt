@@ -15,6 +15,7 @@ import com.hengxin.aioa.kit.KitCoverCard
 import com.hengxin.aioa.kit.KitTextCover
 import com.hengxin.aioa.kit.KitTrendCover
 import com.hengxin.aioa.kit.LayerSection
+import com.hengxin.aioa.kit.RELEASE_NOTES_SAMPLE
 import com.hengxin.aioa.kit.ReleaseNotesView
 import com.hengxin.aioa.kit.TaskCard
 import com.hengxin.aioa.kit.TaskCardData
@@ -71,7 +72,7 @@ fun AgentStates() {
         LayerSection("需要我", "加载", emptyList(), CardState.Loading, "")
         LayerSection("正在发生", "错误", emptyList(), CardState.Error("未连接服务端"), "", onRetry = {})
         LayerSection("值得一看", "空", emptyList(), CardState.Ready, "今天没有新内容")
-        Card { ReleaseNotesView("0.1.42", listOf("安卓: 代理内核按需启动", "安卓: 自适应心跳", "协议 v1: 事件与任务帧"), onClose = {}) }
+        Card { ReleaseNotesView("0.1.42", RELEASE_NOTES_SAMPLE, onClose = {}) }
     }
 }
 
