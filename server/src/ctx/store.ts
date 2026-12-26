@@ -6,7 +6,7 @@ import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
-import { GONE_REASON, GoneSweep } from "./store-gone";
+import { GONE_REASON, GoneSweep, noteGoneOwner } from "./store-gone";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved, pruneReads } from "./store-schema";
 
 type BodyRow = { body: string };
@@ -19,8 +19,7 @@ type Snap = { at: number; rows: [string, CtxGrant][]; max?: number };
 const NEWER_MAX = 16;
 const SNAP_KEY = "grants";
 const SNAP_USED_MS = 3_600_000;
-// 一行太大 (DO 单行上限 2 MB) 就不存快照, 退回每次唤醒整表读
-const SNAP_MAX_BYTES = 1_500_000;
+const SNAP_MAX_BYTES = 1_500_000; // 一行太大 (DO 单行上限 2 MB) 就不存快照, 退回每次唤醒整表读
 export type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 import type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 import { agentsTouch } from "./agents-touch";
@@ -377,7 +376,7 @@ export class CtxStore {
   /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
     this.flushHeld(), this.lb.stale(), this.bo.reset();
-    const expired = this.expired(now).map((g) => g.id);
+    const expired = this.expired(now).map((g) => (noteGoneOwner(this.sql, g.id, g.uid, now), g.id));
     // 过期的从内存里的令牌表 (快照) 挑出来按主键删, 不整表扫 json 过期时间
     let n = 0;
     for (const id of expired) if (this.sql.exec("DELETE FROM ctx_grant WHERE id = ?", id).rowsWritten > 0) n++;
@@ -479,7 +478,7 @@ export class CtxStore {
       this.snap();
       this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.cm.drop(id);
       // 转发, 对话, 跨群读照旧留到每天的清理再删 (执行记录当天还看得到), 记下 gid 免得清理整表找
-      this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid, at) VALUES (?, ?)", id, Date.now());
+      this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid, at) VALUES (?, ?)", id, Date.now()), noteGoneOwner(this.sql, id, uid);
     }
     return gone;
   }

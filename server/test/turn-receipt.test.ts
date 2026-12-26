@@ -253,4 +253,29 @@ test("收件的 Agent 挂着收这个 Agent 派活状态的订阅: 落定帧推�
   const s: ReceiptStats = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
   const a = s.agents.find((x) => x.agent === hark)!;
   assert.deepEqual([a.turns, a.receipts, a.missed], [1, 1, []]);
+  // 订阅断开 (部署, 重启, 断线) 之后再读: 该不该回执按落定时记下的, 分母不变, 不把挂着订阅时落定的回合算成漏发 (#1736 二期)
+  t.host.getWebSockets = () => [];
+  const later = (await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now: Date.now() })).agents.find((x) => x.agent === hark)!;
+  assert.deepEqual([later.turns, later.receipts, later.missed], [1, 1, []]);
+});
+
+test("#1736 二期: 判定记录上线前落定, 没记该不该回执的回合单列不计; 之后落定却没记的按回合本身判 (漏发照列)", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  // 起记时刻放到之后: 记录上线前的回合
+  t.sql.exec("INSERT INTO ctx_mark (k, v) VALUES ('rcpt_due_from', ?)", String(Date.now() + 60_000));
+  await t.say([hark], "@Hark 一", pm);
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好" }], true);
+  await t.ctx.bridgeEnd("gw", "m1");
+  // 绕过落定 (只改表) 的一回合, 落定在起记之前: 没有判定
+  await t.say([hark], "@Hark 二", pm);
+  await t.ctx.bridged("gw", "m2", [{ type: "markdown", text: "好" }], true);
+  t.ctx.store.bridgeEnd(t.ctx.store.bridgeByMid("gw", "m2")!);
+  await tick();
+  const now = Date.now();
+  const s = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
+  const a = s.agents.find((x) => x.agent === hark)!;
+  assert.deepEqual([a.turns, a.receipts, a.missed], [1, 1, []]);
+  assert.deepEqual((s as { unjudgedRooms?: Record<string, number> }).unjudgedRooms, { [G1]: 1 });
 });

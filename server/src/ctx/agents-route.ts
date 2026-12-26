@@ -15,6 +15,7 @@ import { wholeQuotaOff } from "../cloud-agent/quota-known";
 import { fillPlan, settleFills } from "./quota-fill";
 import type { GrantPoints } from "./grant-points";
 import type { CtxReq } from "./route";
+import { grantOwnerOf } from "./store-gone";
 
 // 人员池的网关等待移出 DO (#1569): 只有 Worker 会加这两个头, 外部带来的在 Worker 剥掉
 export const HEADER_GW_PLAN = "X-Aioa-Gw-Plan";
@@ -42,7 +43,7 @@ function agentsInput(c: CtxReq): AgentsIn {
 export function agents(c: CtxReq): Promise<Response> {
   const input = agentsInput(c);
   const pick = c.url.searchParams.get(CTX_AGENTS_QUERY.pick) === ON;
-  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: failWindow(c.core, () => true, Date.now(), (gid) => c.core.ctx.store.grant(gid)?.uid === c.grant.uid).counts } : r));
+  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: failWindow(c.core, () => true, Date.now(), (gid) => grantOwnerOf(c.core, gid) === c.grant.uid).counts } : r));
 }
 
 /** 每条接入要从网关取的: 工作区每次都取; 整份额度带 until (Hub 额度缓存到这一刻都还新鲜, 在取的按取完的时限算), Worker 回送丢过的不列 (Hub 自己取); 不归颁发人或没开插件给 null, 照原路走。 */

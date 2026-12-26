@@ -8,6 +8,7 @@ import { joinOnSend } from "../projects/sync";
 import { groupOf } from "../store";
 import { flowSettled } from "../workflow/flow-run";
 import { aop } from "../aop/run";
+import { stable } from "../schema";
 import { CTX_TEXT_MAX } from "./constants";
 import { turnRoute } from "./send";
 import { turnCard } from "./turn-store";
@@ -112,7 +113,7 @@ function receiptTail(core: Core, to: string, state: ReceiptState): string {
 const sendReceipt = (core: Core, g: CtxGrant, ref: Envelope, room: string, state: ReceiptState, to: string, text: string): Promise<boolean> =>
   aop.run(core, "agent.turn.receipt.post", { grant: g, channel: room, seq: ref.seq, state, to, text }, async (y) => ({ posted: await postReceipt(core, y.grant, ref, y.channel, y.state, y.to, y.text) })).then((r) => r.posted);
 
-/** 收件的 Agent 此刻挂着收这个 Agent 派活状态的订阅 (ctx sub / watch --kind op_state, #1522): 落定帧已推到, 断线重连也按快照对账, 不再落一条回执消息。 */
+/** 收件的 Agent 此刻挂着收这个 Agent 派活状态的订阅 (ctx sub / watch --kind op_state, #1522): 落定帧已推到, 断线重连也按快照对账, 不再落一条回执消息; 只在落定时判, 观测读记下的结论 (#1736)。 */
 export async function subscribed(core: Core, from: TurnReceiptFrom | null, agent: string, room: string): Promise<boolean> {
   if (!from?.id.startsWith(CTX_MENTION_PREFIX)) return false;
   const gid = from.id.slice(CTX_MENTION_PREFIX.length);
@@ -155,13 +156,70 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const ref = await core.store.bySeq(b.seq);
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);
-    if (!g || !ref || !room || !from) return;
+    // 该不该回执在这里记下 (#1736 二期), 观测只认它, 不在读时按此刻订阅反推
+    if (!g || !ref || !room || !from) return noteReceiptDue(core.ctx.store.sql, b.gid, b.seq, false, now);
     const reason = failWhy;
     const reply = state === "done" ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
     const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board };
     const out = await aop.run(core, POINT, x, async (y) => ((await subscribed(core, y.from, y.grant.id, y.channel)) ? { text: "" } : coreReceipt(y)));
+    noteReceiptDue(core.ctx.store.sql, b.gid, b.seq, !!(out.to && out.text), now);
     if (out.to && out.text) await sendReceipt(core, g, ref, room, state, out.to, out.text);
   } catch (e) {
     console.warn("回合回执没发出去:", e);
   }
+}
+
+// 该不该回执在落定时记下 (#1736 二期): 观测与每日汇总只认这份, 不在读时按此刻有没有订阅, 令牌还在不在, 原消息还在不在反推;
+// 部署, 重启, 订阅断开重连都不改历史回合的分母。一回合一行 (起回合那条 @ 的 gid + seq), 同转发行 7 天留存, 在每天的令牌清理里删 (pruneGrants);
+// 读按主键点查, 查到的 (含查不到) 记在本实例内存, 不在唤醒时整表读
+const DUE_TABLE = "CREATE TABLE IF NOT EXISTS ctx_rcpt_due (gid TEXT NOT NULL, seq INTEGER NOT NULL, due INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gid, seq)) WITHOUT ROWID";
+const DUE_PUT = "INSERT INTO ctx_rcpt_due (gid, seq, due, at) VALUES (?, ?, ?, ?) ON CONFLICT (gid, seq) DO UPDATE SET due = excluded.due, at = excluded.at";
+const DUE_GET = "SELECT due FROM ctx_rcpt_due WHERE gid = ? AND seq = ?";
+// 起记时刻: 这之后落定却没有记录的回合 (落定没走 turnSettled) 由调用方按回合本身判 (不看订阅), 之前的算 "没记判定" 不计
+const MARK_FROM = "rcpt_due_from";
+export const RCPT_DUE_KEEP_MS = 7 * 86_400_000;
+
+type DueMem = { from: number; due: Map<string, boolean | null> };
+const dueMem = new WeakMap<SqlStorage, DueMem>();
+const dueKey = (gid: string, seq: number) => `${gid}|${seq}`;
+
+function memOf(sql: SqlStorage, now: number): DueMem {
+  let m = dueMem.get(sql);
+  if (m) return m;
+  sql.exec(DUE_TABLE);
+  const had = stable<{ v: string }>(sql, "ctx_mark", "SELECT v FROM ctx_mark WHERE k = ?", MARK_FROM)[0]?.v;
+  if (!had) sql.exec("INSERT INTO ctx_mark (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING", MARK_FROM, String(now));
+  dueMem.set(sql, (m = { from: Number(had ?? now), due: new Map() }));
+  return m;
+}
+
+/** 落定时记下这一回合该不该回执 (同一回合再落定以最后一次为准)。 */
+export function noteReceiptDue(sql: SqlStorage, gid: string, seq: number, due: boolean, now = Date.now()): void {
+  const m = memOf(sql, now);
+  sql.exec(DUE_PUT, gid, seq, due ? 1 : 0, now);
+  m.due.set(dueKey(gid, seq), due);
+}
+
+function dueRow(sql: SqlStorage, m: DueMem, gid: string, seq: number): boolean | null {
+  const k = dueKey(gid, seq);
+  if (m.due.has(k)) return m.due.get(k)!;
+  const r = sql.exec<{ due: number }>(DUE_GET, gid, seq).toArray()[0];
+  const v = r ? r.due === 1 : null;
+  m.due.set(k, v);
+  return v;
+}
+
+/** 一回合 (并成一回合的几条 @) 落定时的判定: 任一条记了应回执就是应回执; 都记了不应回执就不算; 没有记录时, 起记之后落定的给 null (落定漏走了判定, 调用方按回合本身判), 之前的给 undefined (没记判定, 不计)。 */
+export function receiptDueOf(sql: SqlStorage, rows: readonly { gid: string; seq: number }[], done: number, now = Date.now()): boolean | null | undefined {
+  const m = memOf(sql, now);
+  const got = rows.map((r) => dueRow(sql, m, r.gid, r.seq)).filter((v): v is boolean => v !== null);
+  if (got.length) return got.some(Boolean);
+  return done >= m.from ? null : undefined;
+}
+
+/** 每天清理: 过了留存的判定删掉 (与转发行同 7 天)。 */
+export function pruneReceiptDue(sql: SqlStorage, now = Date.now()): void {
+  sql.exec(DUE_TABLE);
+  sql.exec("DELETE FROM ctx_rcpt_due WHERE at < ?", now - RCPT_DUE_KEEP_MS);
+  dueMem.delete(sql);
 }

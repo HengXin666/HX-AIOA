@@ -5,6 +5,8 @@ import type { Principal } from "../src/core";
 import { CtxService } from "../src/ctx/service";
 import { DISPATCH_STATS_ROUTES, ROWS_SQL } from "../src/ctx/dispatch-stats";
 import { handleCtx } from "../src/ctx/route";
+import { failWindow } from "../src/ctx/dispatch-fail";
+import { grantOwnerOf } from "../src/ctx/store-gone";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
 
 // 按群调度统计 (#1159): 近 3 天按群归总, 超时与在跑按协议 ctxBridgeTurnOpen 判, 只走两个部分索引, 成员只看自己在的群
@@ -194,4 +196,20 @@ test("吊销的令牌 (#1736 二期): 每天清理不删它的转发行, 近 3 �
   assert.deepEqual(out.prev, before.prev);
   assert.equal(out.totals!.timeout, 1);
   assert.equal(s.t.sql.exec("SELECT 1 FROM ctx_bridge WHERE gid = 'tmp'").toArray().length, 3, "一行都不删");
+});
+
+test("人员池近 3 天没接成 (#1736 二期): 按派活人筛行认人不靠此刻的令牌表, 令牌吊销清理后这人的没接成照算", async () => {
+  const s = setup();
+  const now = Date.now();
+  s.ctx.store.prune(now); // 上线前孤儿行的一次性整表扫 (线上早已扫过) 先跑掉
+  const r = await s.ctx.store.issue(BOB, { kind: "local", name: "临时", scope: { kind: "room", channel: G1 }, perms: ["read"], mention: { mode: "all" }, ttlMs: DAY } as never);
+  const gid = r.grant.id;
+  s.put(G1, gid, "failed", now - DAY, now - DAY + MIN, "没额度");
+  s.put(G1, gid, "failed", now - 2 * MIN, now - MIN, BRIDGE_REASON.stalled);
+  const mine = (gid2: string) => grantOwnerOf(s.t.core, gid2) === BOB;
+  const before = failWindow(s.t.core, () => true, now, mine).win.total;
+  assert.equal(before, 2);
+  assert.ok(s.ctx.store.revoke(BOB, gid));
+  s.ctx.store.prune(now);
+  assert.equal(failWindow(s.t.core, () => true, now, mine).win.total, before, "吊销清理后不缩水");
 });
