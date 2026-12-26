@@ -155,11 +155,16 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(com.hengxin.aioa.ui.settings.PluginShortcuts.EXTRA)
             if (chat.configured) com.hengxin.aioa.ui.settings.PluginShortcuts.run(this, key, chat::sendTo)
         }
-        // 通知点开的跳转目标 (NavTarget JSON 或 Web 地址; 小米推送透传叫 open): 交给 NavRouter, 外壳组合好后接走
+        // 通知点开的跳转目标 (NavTarget JSON 或 Web 地址; 小米推送透传叫 open): 交给 NavRouter, 外壳组合好后接走;
+        // 进群的目标在组合前就打开 (#1848): 冷启动第一帧只组合群页, 不先组合首页再切过去 (首页首次组合在慢机上要 4 到 8 秒)
         listOf(Constants.EXTRA_NAV, Constants.EXTRA_OPEN).forEach { k ->
             val raw = intent?.getStringExtra(k) ?: return@forEach
             intent.removeExtra(k)
-            if (chat.configured) NavRouter.open(NavRouter.parse(raw))
+            if (!chat.configured) return@forEach
+            when (val t = NavRouter.parse(raw)) {
+                is NavTarget.Chat -> chat.groups.openAt(t.channel, t.seq ?: 0)
+                else -> NavRouter.open(t)
+            }
         }
         val uri = intent?.data ?: return
         // hxaioa://bgm/callback?code=..&state=.. (#931): 用 App 的登录态完成 bgm 连接, 提示结果并打开番剧记录
