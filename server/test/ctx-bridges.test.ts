@@ -1,7 +1,7 @@
 // #998 片5 桥接 Agent 监控: 状态判定各一例, 接口只列颁发人没过期的桥接令牌
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_TIMEOUT_MS, ctxBridgeState, type CtxBridgeRow, type CtxBridges, type CtxGrant } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_JOIN_MS, CTX_BRIDGE_TIMEOUT_MS, agentBridgeOf, bridgeBusy, bridgeJoinLate, ctxBridgeState, withBridgesOf, type CtxGatewayAgent, type CtxBridgeRow, type CtxBridges, type CtxGrant } from "@hx-aioa/protocol";
 import { bridges } from "../src/ctx/bridges";
 import { ApiFail } from "../src/http";
 import { CtxStore } from "../src/ctx/store";
@@ -23,6 +23,25 @@ test("状态: 待确认 / 进行中 / 超时未回复 / 异常 / 空闲", () => 
   assert.deepEqual(ctxBridgeState(joined, row("failed", NOW - 10, { done: NOW - 5, reason: "转给它失败 (额度用完)" }), NOW), { state: "error", reason: "转给它失败 (额度用完)" });
   assert.deepEqual(ctxBridgeState(joined, row("replied", NOW - 600_000, { done: NOW - 500_000 }), NOW), { state: "idle" });
   assert.deepEqual(ctxBridgeState(joined, null, NOW), { state: "idle" });
+});
+
+test("#1853 报到时限: 送达过了时限还没报到判超时未回复 (原因写送达几分钟没报到), 不算忙, 人员池不再标 busySource=bridge; 时限内与有回合在跑照旧", () => {
+  const late = { delivered: NOW - CTX_BRIDGE_JOIN_MS - 60_000 };
+  const s = ctxBridgeState(late, null, NOW);
+  assert.equal(s.state, "timeout");
+  assert.match(s.reason!, /^接入说明送达 16 分钟没报到/);
+  assert.ok(bridgeJoinLate(s));
+  assert.ok(!bridgeJoinLate({ state: "timeout" }), "上一回合等回调超时不是没报到");
+  assert.equal(ctxBridgeState({ delivered: NOW - CTX_BRIDGE_JOIN_MS + 1 }, null, NOW).state, "pending");
+  assert.equal(ctxBridgeState(late, row("forwarded", NOW - 60_000), NOW).state, "working", "没报到但回合真在跑, 显示在跑");
+  const b = agentBridgeOf({ id: "g", name: "前端开发-小界", room: "1", delivered: late.delivered, last: row("replied", NOW - 4 * 3600_000, { done: NOW - 4 * 3600_000 }) }, NOW);
+  assert.equal(b.state, "timeout");
+  assert.equal(bridgeBusy(b), false);
+  const rows = [{ gateway: "gw", agentId: "a", name: "前端开发-小界", busy: false } as CtxGatewayAgent];
+  withBridgesOf(rows, new Map([["gw\u0000a", b]]), () => undefined);
+  assert.equal(rows[0]!.busy, false);
+  assert.equal(rows[0]!.busySource, undefined);
+  assert.equal(rows[0]!.bridge?.state, "timeout");
 });
 
 const ISSUER = "u_in";
@@ -48,7 +67,8 @@ test("接口: 没 dispatch 403 且说明缺 dispatch 与怎么拿; 只列没过�
   assert.deepEqual(r.bridges.map((b) => b.id), ["ctx_a", "ctx_b"]);
   const [a, b] = r.bridges;
   assert.deepEqual({ ...a, expires: 0 }, { id: "ctx_a", name: "网关开发-白泽", gateway: "gw1", agentId: "ctx_a", room: "1", topic: 7, state: "error", reason: "投递失败", task: { seq: 4520, at: 400 }, lastActive: 450, expires: 0, noWorkspace: true });
-  assert.equal(b!.state, "pending");
+  assert.equal(b!.state, "timeout", "#1853 送达早过了报到时限");
+  assert.match(b!.reason!, /没报到/);
   assert.equal(b!.task, undefined);
   assert.deepEqual(asked.at(-1), ["ctx_a", "ctx_b"], "#1199: 只为在看的令牌一次批量取, 过期的与本地的不查");
 });

@@ -19,7 +19,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
   - `ctx_relay_dirty { what: "me", ts }` (群议题 #22727): ctx/me 取自的数据变了: 令牌行里进 ctx/me 的字段 (名字, 范围, 权限, 触发, 到期; 只改最近使用等不推), 直授工作区, 连接令牌 (只推给那把令牌的副本), 工作区映射 (影响哪些令牌算不清, 推给全部副本)。
   - `ctx_relay_dirty { what: "turn", room, seq, ts }` (#1744): 读得到的群里多了一条回复 (进不进这把令牌的流都推, 回合结果不受议题范围限制), `seq` 是它回复的那条; 出站帧, 不读行。旧副本不认 `turn`, 不作废任何东西 (它也不存回合结果)。
   - 精确失效字段 (#1680, 可选; 旧副本不认, 照整群作废): `room` 带 `seq` (正文改了的那条), `topic` (它所在的议题, 群流里的没有; 新字段不能和 hxoad 帧里已有的键同名换类型, 如 `text` 是触发帧的字符串, 否则旧版整帧解析失败); `topics` 带 `topic` 表示只改了这一个议题 (改卡, 改状态), 不带是群里多了或少了议题 (开议题)。
-- 副本按精确失效字段作废 (#1680, hxoad 开关 `HXOAD_RELAY_PRECISE=0` 回到整群作废): `room` 带 `seq` 时, 议题里的消息 (带 `topic`) 只作废那个议题的页 (群尾巴与搜索都不扫议题里的消息); 群流里的作废那个群的群尾巴, seq 等于议题 id 的议题页 (议题卡), 以及扫描里有这个群的搜索 (Lanes 里没有这个群的不动, 没有 Lanes 的照旧作废)。不带 `seq` 照旧 (群尾巴, 群内全部议题页, 全部搜索)。`topics` 带 `topic` 只作废那个群的议题列表与这个议题的页; 不带照旧。重连照旧全部作废 (断线期间的 dirty 帧不补发)。
+- 副本按精确失效字段作废 (#1680, hxoad 开关 `HXOAD_RELAY_PRECISE=0` 回到整群作废): `room` 带 `seq` 时, 议题里的消息 (带 `topic`) 只作废那个议题的页 (群尾巴与搜索都不扫议题里的消息); 群流里的作废那个群的群尾巴, seq 等于议题 id 的议题页 (议题卡), 以及扫描里有这个群的搜索 (Lanes 里没有这个群的不动, 没有 Lanes 的照旧作废)。不带 `seq` 照旧 (群尾巴, 群内全部议题页, 全部搜索)。`topics` 带 `topic` 只作废那个群的议题列表与这个议题的页; 不带照旧。重连照旧全部作废 (断线期间的 dirty 帧不补发)。 有页模型的页 (第三片起) 只在这条属于这一页时作废: 窗口里有它, 或窗口里有引用它的 / 有合并转发 (摘要可能按原消息重算); Hub 页模型带 `snap: true` (令牌没有过滤规则, 引用与转发摘要是消息里的快照, 读时不按原消息重算) 时只看窗口成员, 议题页有页模型时议题里窗口外的改动也不作废 (#1794, 改卡与改消息原来让引用它的群尾巴整页作废)。旧 Hub 不给 `snap`, 副本照旧。
 - 关闭码 4401: 令牌吊销或过期, hxoad 丢掉这把令牌的全部副本。
 - 只交给读副本的触发: Hub 记因果与已送达, 不亮 "处理中" (Agent 取走后 `--exec` 自己报)。
 
@@ -84,3 +84,22 @@ hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 
 - `GET /v1/aioa/ctx/agents/fill?wait=<毫秒>&id=<网关>:<账号>` (可多个, 最多 64): 照 Worker 的取法直取单账号额度 (`/accounts/<id>/quota`, 超时 30 秒, 同时 4 个), 等到 wait (最多 10 秒) 回已到的 `{ reads: AgentsRead[] }`, 晚到的记着。网关回错照 Hub `callWith` 的文字 (PASS 状态用原文, 其余 `云端接口返回 <状态>`), 超时与连不上不带 q 也不带 error。
 - 补读结果攒一批 (最多 60 秒, 一帧最多 200 条) 经 relay 连接上行 `ctx_relay_quota { reads }`; Hub 只认有 dispatch 的令牌与颁发人自己的网关, 照 Worker 代取送回读进读数簿 (读到记读数, 网关回错记失败退避, 都算排过), 交回的账号从下一次代取清单去掉。
 - CLI 用与 Hub 同一份协议代码 (`composeAgents`, 打包成 `cli/src/agents-compose.gen.mjs`, `pnpm run gen:agents`) 合成: 有该补读的 (Hub 排下的与到期的, 每网关最多 24) 先 fill 一轮 (等 8 秒), 选人回填后仍无人可派先单查前 3 个 (等 6 秒), 读完再合成。Hub 这次要做副本做不了的事时回落 CF, 原因 `agents_<原因>`: `whole` (整份 /quota 没在熔断里, Hub 会取整份并判越线预警), `recycle` (要移出待命池), `aop` (切点有非 core 切面), `ws` (网关工作区取不到); 副本本身答不了的原因同上 (`agents_wait` `agents_none` `relay_down` ...)。
+
+## 等待挂在副本上 (#1837)
+
+`ctx sub` (等回合落定), `ctx dispatch --confirm` (等报到与操作状态), `ctx ask --wait` / `ctx reply --wait` / MCP `gateway_ask` (等回复到) 有副本时先长轮询 hxoad, 不再每次到主 DO 开一条 `/ctx/stream` WS 再断开; 副本答不了当次回落 CF WS 并带 `X-Aioa-Relay-Fallback`, 和 `ctx await` 同一套。`ctx watch` 常驻 WS 不改。协议类型在 `protocol/src/v1/ctx-relay.ts` (`CTX_RELAY_OPS` `CTX_RELAY_DISPATCH`)。
+
+- relay 连接的 hello 多两项: `ops: true` (这条连接连上先收在跑回合快照 `ctx_op_snap`, 之后 `ctx_op` 与 `ctx_ask`; 旧 Hub 没有, 副本两个接口回带副本头的 404 `relay_not_found`), `opCore` (切点 `ctx.stream.op` 与 `ctx.stream.ask` 对这把令牌只有 core)。Hub 不为此加写库, 不加闹钟, 只在 hello 多算两次 `aop.bare`。
+- hxoad 只存 Hub 已按令牌范围与切点放行推来的帧 (内存, 进程重启即丢), 不存消息: 在跑回合表 (快照替换, 之后的 `ctx_op` 按 `done` / `failed` 删、其余写入), 重连时的那份快照, 最近 500 条 `ctx_op` 的短环 (每条一个单调序号), 每条 ask 的回复到帧数 (按 `bareId` 认, 留最近 500 条)。连接代号 `gen` 每收到一次 hello 加一, 快照到前不答 (等到 4 秒, 不到回 503)。
+
+| 端点 | 副本怎么答 |
+| --- | --- |
+| `GET /v1/aioa/ctx/ops?cursor&wait&agent&room` | 回 `CtxRelayOpsReply { snap?, ops, cursor }`, `cursor` 是 `<gen>.<序号>`。不带 cursor: 马上回此刻的在跑回合表 (按过滤) 当 `snap` 与 cursor。带了且代号没变: 等序号之后按过滤命中的帧, 到 wait 秒回空 `ops` (cursor 跟上, 过滤掉的也算扫过)。代号变了 (relay 重连过): 马上回重连前还没交出的帧 (`ops`) 与重连时的快照 (`snap`), CLI 先交帧再按 `SubBook` 对账快照 (同 WS 断线语义: 断线期间的帧不补, 靠快照认 "断线期间已落定")。序号早于短环回 409 `relay_stale`。带 `agent` / `room` 而 `opCore` 不为真回 409 `relay_filter`; 过滤只照协议 `ctxOpMatches` (kind 视为 op_state) |
+| `GET /v1/aioa/ctx/dispatch/<messageId>?wait&n&gen` | 这条 ask 的回复到帧数大于 `n` 回 `{ asked: true, n, gen }`; `gen` 给了且和此刻的代号不同也马上回 `asked: true` (重连期间可能漏帧, 让 CLI 去 CF 对账一次); 否则等到 wait 秒回 `asked: false`。`opCore` 不为真回 409 `relay_filter`。回复正文仍由 CLI 去 CF 取 `GET /api/v1/ctx/dispatch/<id>` (Hub 是真源) |
+
+CLI 一侧:
+- `ctx sub`: 有副本先问一次不带 cursor 的 `ctx/ops` (等同 WS 连上的快照), 之后带 cursor 长轮询; 快照与帧交给同一个 `SubBook`, 输出与走 WS 逐条相同。答不了当次改开 CF 的 WS (`X-Aioa-Caller: sub` 与回落原因)。
+- `ctx dispatch --confirm` (`streamWait` 带 `onOp`): 消息走副本的 `ctx/stream` (带 room / topic, 要 `matchCore`), 操作状态走 `ctx/ops` (带 room), 两条长轮询同时挂; 任一答不了就都停, 从已推进的游标改开 CF 的 WS。
+- `ask --wait`: 先去 CF 取一次 (同 WS 连上时的对账), 还 pending 就长轮询副本的 `ctx/dispatch/<id>`, 回 `asked` 再去 CF 取一次, 到点照旧返回 pending; 副本答不了改开 CF 的 WS。
+- CF 的 `/ctx/stream?wait=` 与 `/ctx/dispatch/<id>?wait=` 长轮询 (WS 连不上时的回退) 由 Worker 代等 (`server/src/ctx/stream-worker.ts`, 照 `listen-worker.ts`), DO 只收不等的请求与一条可休眠 WS。
+- 开 CF 流 WS 或取回复时带 `X-Aioa-Caller: sub|confirm|ask|await|watch` (`CTX_WAIT_CALLER_HEADER`), 计量入口名多一段 `· <调用方>`, 认不出的不记。

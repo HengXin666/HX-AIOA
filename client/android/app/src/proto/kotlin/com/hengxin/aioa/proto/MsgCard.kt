@@ -54,15 +54,14 @@ sealed interface MsgCardPart {
     data class Note(val danger: Boolean, val text: String, override val t: MsgCardTimes = MsgCardTimes(), val ins: Long? = null, val by: String? = null) : MsgCardPart
 }
 
-// 执行记录 (#712, 同协议 TurnRecord): GET chats/{ch}/turns/{seq}/record; mine 是这一回合内的
-data class TurnRecordItem(val id: String, val user: Boolean, val text: String, val at: Long, val steps: List<MsgCardStep>, val live: String?, val mine: Boolean)
-data class TurnRecord(val agent: String, val owner: String, val items: List<TurnRecordItem>, val note: String?)
+// 卡尾小字 (#1835, 同协议 MsgCardTail / parseCardTail): 原来单发的通知 (已回复 / 出错 / 收到补充) 续在卡尾; at 是那件事的时间, tone 为 info / success / danger 或 null
+data class MsgCardTail(val at: Long, val text: String, val tone: String? = null)
 
 // 一段对话 (#861): 我那条 (user) 与 Agent 每条回复 (assistant) 各一段; 旧卡片没有段, 照 parts 画
 data class MsgCardSeg(val id: String, val role: String, val who: String?, val at: Long?, val parts: List<MsgCardPart>) {
     val user get() = role == MsgCards.USER
 }
-data class MsgCard(val state: String, val parts: List<MsgCardPart>, val face: MsgCardFace? = null, val segs: List<MsgCardSeg> = emptyList())
+data class MsgCard(val state: String, val parts: List<MsgCardPart>, val face: MsgCardFace? = null, val segs: List<MsgCardSeg> = emptyList(), val tail: List<MsgCardTail> = emptyList())
 
 object MsgCards {
     const val POINT = "ui.message.card"
@@ -78,22 +77,18 @@ object MsgCards {
     const val MEDIA_GONE = "没取到"
     const val FOLD_OPEN = "展开全文"
     const val FOLD_CLOSE = "收起"
-    // #712 的文案与路径, 同协议 TURN_UPDATED / TURN_JUST / TURN_RECORD_*
-    const val UPDATED = "更新于"
+    // 卡尾一块 (#1835, 同协议 TURN_TAIL_POINT / TURN_JUST)
+    const val POINT_TAIL = "ui.chat.turn.tail"
     const val JUST = "刚刚"
-    const val RECORD = "执行记录"
-    const val RECORD_NONE = "它没有经网关的对话, 没有执行记录"
-    const val RECORD_DENIED = "只有接入它的人与能 @ 它的群成员能看执行记录"
-    const val RECORD_OWNER = "接入人"
-    const val RECORD_TURN = "这一回合"
+    private const val MAX_TAIL = 8
+    private const val TAIL_TEXT_MAX = 200
+    private val TAIL_TONES = setOf("info", "success", "danger")
     // Multica 排法收起的过程 (#797, 同 Web MsgCard.tsx SUB_REPLY / SUB_LABEL / TURN_FOLD_CLOSE)
     const val SUB_REPLY = "回复"
     const val SUB_STEPS = "操作"
     const val SUB_MEDIA = "附件"
     const val SUB_NOTE = "提示"
     const val TURN_FOLD_CLOSE = "收起过程"
-    const val SEG_TURNS = "turns"
-    const val SEG_RECORD = "record"
     private const val MINUTE = 60_000L
     private const val HOUR = 60 * MINUTE
     private val STATES = setOf("going", "done", ERROR)
@@ -164,15 +159,12 @@ object MsgCards {
         return if (u == a) a else "$a · 更新 $u"
     }
 
-    /** 执行记录的解码。 */
-    fun record(o: JSONObject): TurnRecord = TurnRecord(
-        str(o, "agent").orEmpty(), str(o, "owner").orEmpty(),
-        objs(o.optJSONArray("items")).map { x ->
-            val steps = objs(x.optJSONArray("steps")).mapNotNull { s -> str(s, "name")?.let { MsgCardStep(it, str(s, "status")?.takeIf { st -> st in STEP_STATUSES } ?: "done", str(s, "summary")) } }
-            TurnRecordItem(x.optString("id"), x.optString("role") == "user", x.optString("text"), x.optLong("at"), steps, str(x, "live"), x.optBoolean("mine"))
-        },
-        str(o, "note"),
-    )
+    /** 卡尾小字 (同协议 parseCardTail): 只留认得的项, 最多 8 条 (新的在后)。 */
+    fun tail(a: JSONArray?): List<MsgCardTail> = objs(a).mapNotNull { x ->
+        val at = (x.opt("at") as? Number)?.toLong() ?: return@mapNotNull null
+        val text = (x.opt("text") as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        MsgCardTail(at, text.take(TAIL_TEXT_MAX), str(x, "tone")?.takeIf { it in TAIL_TONES })
+    }.takeLast(MAX_TAIL)
 
     private fun face(f: JSONObject?): MsgCardFace? {
         if (f == null) return null
@@ -206,7 +198,7 @@ object MsgCards {
     fun parse(o: JSONObject?): MsgCard? {
         val state = str(o, "state")?.takeIf { it in STATES } ?: return null
         val parts = o?.optJSONArray("parts") ?: return null
-        return MsgCard(state, objs(parts).mapNotNull(::part), face(o.optJSONObject("face")), objs(o.optJSONArray("segs")).mapNotNull(::seg))
+        return MsgCard(state, objs(parts).mapNotNull(::part), face(o.optJSONObject("face")), objs(o.optJSONArray("segs")).mapNotNull(::seg), tail(o.optJSONArray("tail")))
     }
 
     /** 一个附件部件按顺序切段 (同 Web MsgCard.tsx mediaRuns): 连着的图成一段 (两张以上画宫格), 文件各自一段。 */

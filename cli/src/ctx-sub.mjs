@@ -1,8 +1,10 @@
 // hxaioa ctx sub (#1117): 订阅 Agent 的执行, 它这一回合跑完 (done / failed) 立刻唤醒并拿回结果, 接着派下一件
-// 只挂一条全局流 WS (kind=op_state, 订谁按 agent= 交给服务端过滤, 服务端推): 连上先收在跑回合快照 ctx_op_snap, 之后是实时 ctx_op; 重连按快照对账, 不轮询, 也不退回长轮询
+// 只挂一条全局流 WS (kind=op_state, 订谁按 agent= 交给服务端过滤, 服务端推): 连上先收在跑回合快照 ctx_op_snap, 之后是实时 ctx_op; 重连按快照对账, 不轮询, 也不退回 CF 长轮询
+// 有 VPS 读副本时 (#1837) 先长轮询副本的 ctx/ops (快照与帧同形, 交给同一个 SubBook), 答不了当次改开 CF 的 WS
 import { spawn } from "node:child_process";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { viaWs } from "./ctx-watch.mjs";
+import { viaRelayOps } from "./relay-wait.mjs";
 import { ApiError, call } from "./http.mjs";
 
 const EXIT_DONE = 0;
@@ -99,7 +101,7 @@ const human = (r) => [r.text, ...r.replies.map((m) => (m.error ? `  取结果失
  * 它在跑就等这一回合, 没在跑就等它下一回合; 落定立刻打印 (或 --exec, stdin 是一行 JSON) 结果。
  * 不带 --follow 落定一次就退出: 0 跑完, 3 失败, 2 --timeout 到了, 1 令牌失效 / 看不到 / WS 连不上; --follow 常驻, 每回合落定都唤醒一次。
  */
-export async function subscribe(p, v, [who], io = { ws: viaWs, call, out: (s) => process.stdout.write(s), note: (s) => process.stderr.write(`ctx sub: ${s}\n`), exec: runExec }) {
+export async function subscribe(p, v, [who], io = { ws: viaWs, relay: viaRelayOps, call, out: (s) => process.stdout.write(s), note: (s) => process.stderr.write(`ctx sub: ${s}\n`), exec: runExec }) {
   if (!who) throw new ApiError(0, USAGE);
   const seq = v.seq === undefined ? undefined : Number.parseInt(String(v.seq).replace(/^#/, ""), 10);
   if (seq !== undefined && !(seq > 0)) throw new ApiError(0, "--seq 要是正整数 (起回合那条 @ 的 seq)");
@@ -147,7 +149,9 @@ export async function subscribe(p, v, [who], io = { ws: viaWs, call, out: (s) =>
     if (end) await deliver(end);
   };
   try {
-    const how = await io.ws(p, {}, filters, { onHello: () => {}, onBatch: async () => {}, onOp, onSnap }, ctl.signal);
+    const { kind: _kind, ...q } = filters;
+    const why = io.relay && (await p.relay?.usable()) ? await io.relay(p, q, { onSnap, onOp }, ctl.signal) : undefined;
+    const how = why === "stop" ? "stop" : await io.ws(p, {}, filters, { onHello: () => {}, onBatch: async () => {}, onOp, onSnap, why, caller: "sub" }, ctl.signal);
     if (how === "fallback") throw new ApiError(0, NO_WS);
   } catch (e) {
     if (!FATAL.has(e.status)) throw e;

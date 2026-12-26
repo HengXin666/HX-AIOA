@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, BRIDGE_REASON, ctxBridgeTurnOpen, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { eventText } from "../src/event-text";
-import { BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, bridgeSeed, fireBridge, preWatchBridge, unstartedRecheck, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage } from "../src/cloud-agent/render";
 import { WatchStore } from "../src/cloud-agent/watch";
-import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
+import { bridge as bridgeHook, bridgeLate } from "../src/cloud-agent/webhook";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CtxService } from "../src/ctx/service";
 import { failRows } from "../src/ctx/dispatch-fail";
@@ -61,13 +61,13 @@ function setup() {
   const msgs: CloudMessage[] = [];
   const add = (id: string, role: "user" | "assistant", text: string, running = false) => msgs.push(normalizeMessage({ id, role, text, createdAt: msgs.length + 1, ...(running ? { toolCalls: [{ name: "web_search", status: "running" }] } : {}) }));
   const svc = { uid: ISSUER, messages: async () => msgs };
-  const hub = { bridges: store, ctx: pctx };
+  const hub = { bridges: store, ctx: pctx, of: () => svc };
   const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
   const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
   // 回合卡; 落定时另发的回执 (#1209) 不算
   const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
   const work = (now = Date.now()) => ctx.workEntries(G1).map((e) => ctxWorkOf(e, now));
-  return { ...t, agent, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
+  return { ...t, agent, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at, (w) => bridgeLate(hub as never, t.core as never, w)), hub };
 }
 
 // 回执: 单发的一条, 或并进回合卡的 (#1784, data.rcpt)
@@ -165,4 +165,142 @@ test("派活没接成: 超时没开工归超时, 网络失败不计, 同一人�
   const rows = failRows(t.core, ISSUER);
   assert.deepEqual(rows.map((r) => [r.kind, r.count]), [["timeout", 2]]);
   assert.equal(rows[0]!.said, BRIDGE_REASON.stalled, "原话是最后一次");
+});
+
+// #25885: 截止时这条没开始, 但网关还忙着前一件 (Hark 账号一次跑一件, 新 @ 排在后面): 照工作中续等, 不判没开工; 前一件忙完还是没开始才判
+const busyWs = (status: string, activity?: string) => async () => ({ groups: [], accounts: [], agents: [{ id: "a1", name: "a1", groupId: "", accountId: "acc", status, ...(activity ? { activity } : {}) }] });
+
+test("开工确认时网关说它在忙前一件: 不判没开工, 状态行是工作中写排在后面; 下个截止网关闲了还没开始才判没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const pm = await t.agent();
+  const seq = await t.say(hark, "@Hark 做完了吗", pm);
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  Object.assign(t.svc, { workspace: busyWs("busy", "正在调用工具: run_subagent") });
+  const start = t0 + CTX_BRIDGE_START_MS;
+  await t.fire(start);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.equal(row.state, "forwarded", "不判没开工");
+  assert.match(row.live ?? "", new RegExp(BRIDGE_REASON.queued));
+  assert.deepEqual(t.work(start).map((w) => w.state), ["working"]);
+  assert.match(t.work(start)[0]?.live ?? "", /排在后面 \(网关: 正在调用工具: run_subagent\)/);
+  assert.notEqual(t.wstore.list()[0]?.acked, true, "排队不算开工");
+  assert.ok(!(await texts(t)).some((x) => x.includes("出错")));
+  // 前一件忙完了, 这条还是没开始: 照旧判没开工
+  Object.assign(t.svc, { workspace: busyWs("online") });
+  const next = t.wstore.list()[0]!.next;
+  await t.fire(next);
+  await t.fire(t.wstore.list()[0]?.next ?? next);
+  const after = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.deepEqual([after.state, after.reason], ["failed", BRIDGE_REASON.unstarted]);
+});
+
+test("开工确认时同会话更早的回复还在生成: 排在后面, 不判没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 能不能快点");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  t.add("m0", "user", "上一件");
+  t.add("r0", "assistant", "", true);
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.equal(row.state, "forwarded");
+  assert.equal(row.live, BRIDGE_REASON.queued);
+});
+
+test("开工确认时网关闲且会话里没在跑: 真异常照报没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 修个 bug");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  Object.assign(t.svc, { workspace: busyWs("online") });
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.deepEqual([row.state, row.reason], ["failed", BRIDGE_REASON.unstarted]);
+});
+
+// #25885 续: 追问被网关并进前一件的回合 (回复写完了, 回调记在前一条上): 截止时会话里这条之后已有写完的回复, 按迟到的回调接回群里, 不判没开工
+const cardText = (t: ReturnType<typeof setup>, id: string) => JSON.stringify(t.mine(id).map((e) => e.data.card));
+
+test("开工确认时会话里这条之后已有写完的回复 (回调没来): 接回群里开始盯梢, 不判没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const pm = await t.agent();
+  const seq = await t.say(hark, "@Hark 做完了吗", pm);
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "做完了, PR #9 已合入");
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.notEqual(row.state, "failed", "不判没开工");
+  assert.match(cardText(t, hark), /PR #9 已合入/, "回复接上回合卡");
+  assert.ok(!(await texts(t)).some((x) => x.includes("出错")));
+  assert.ok(t.wstore.list().every((x) => !x.pre), "pre 行升成盯梢");
+});
+
+test("截止时排在前一件后面, 前一件跑完后回复写在这条之后: 下次问会话接回群里, 不判没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 能不能快点");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  t.add("m0", "user", "上一件");
+  t.add("r0", "assistant", "", true);
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  assert.equal(t.ctx.store.bridgeOf(hark, seq)!.live, BRIDGE_REASON.queued);
+  // 前一件写完, 网关把追问并进同一回合答了
+  t.msgs.splice(1, 1, normalizeMessage({ id: "r0", role: "assistant", text: "上一件好了", createdAt: 2 }));
+  t.add("r1", "assistant", "这就加快, 已在跑 CI");
+  await t.fire(t.wstore.list()[0]!.next);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.notEqual(row.state, "failed");
+  assert.match(cardText(t, hark), /已在跑 CI/);
+  assert.doesNotMatch(cardText(t, hark), /上一件好了/, "前一件的回复不算这条的");
+});
+
+test("存量复核: 部署前判没开工的旧行, 会话里有写完的回复就接回群里清异常; 每个存储只交一次", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 追问一下");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  Object.assign(t.svc, { workspace: busyWs("online") });
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "failed", "改前判的没开工");
+  t.add("r1", "assistant", "追问的答复在这");
+  const rows = unstartedRecheck(t.ctx.store.sql);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(unstartedRecheck(t.ctx.store.sql), [], "只交一次");
+  const now = Date.now();
+  for (const w of bridgeSeed([], () => ({ uid: ISSUER, agentId: "a1", accountId: "acc", projectId: "p1" }), now, rows)) t.wstore.put(w);
+  await t.fire(now);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.notEqual(row.state, "failed", "异常清掉");
+  assert.match(cardText(t, hark), /追问的答复在这/);
+});
+
+test("存量复核: 会话里没有回复也没在跑, 照旧是没开工, 不硬清", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 修个 bug");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  Object.assign(t.svc, { workspace: busyWs("online") });
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  const now = Date.now();
+  for (const w of bridgeSeed([], () => ({ uid: ISSUER, agentId: "a1", accountId: "acc", projectId: "p1" }), now, unstartedRecheck(t.ctx.store.sql))) t.wstore.put(w);
+  await t.fire(now);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.deepEqual([row.state, row.reason], ["failed", BRIDGE_REASON.unstarted]);
+  assert.equal(t.wstore.list().length, 0, "复核行收掉, 不再醒");
 });

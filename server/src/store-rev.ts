@@ -17,23 +17,65 @@ export type RevPage = { rows: Envelope[]; full: boolean };
  * 行写: ev 1 + ev_rev 1。没命中返回 null。
  */
 export function settleRow(sql: SqlStorage, ev: Envelope, grp: string | null, dedupe: string | null, strip: (ev: Envelope) => string, hi: number): Envelope | null {
-  const next = sql.exec<{ n: number }>("SELECT MAX(seq, ?) + 1 AS n FROM sqlite_sequence WHERE name = 'ev'", hi).toArray()[0]?.n;
-  if (!next) return null;
-  const saved = { ...ev, rev: next } as Envelope;
-  const hit = sql
-    .exec<{ seq: number }>(
-      "UPDATE ev SET body = ?, rev = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq",
-      strip(saved),
-      next,
-      ev.id,
-      grp,
-      ev.topic ?? null,
-      dedupe,
-      ev.cid ?? null,
-    )
-    .toArray();
-  if (!hit.length) return null;
-  return { ...saved, seq: hit[0]!.seq } as Envelope;
+  const next = sql.exec<{ n: number }>(NEXT_REV, hi).toArray()[0]?.n;
+  return next ? settleAs(sql, { ...ev, rev: next } as Envelope, grp, dedupe, strip) : null;
+}
+
+const NEXT_REV = "SELECT MAX(seq, ?) + 1 AS n FROM sqlite_sequence WHERE name = 'ev'";
+const GOING_ROW = "id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going'";
+
+// 按已取好的 rev 原地写 (saved 带 rev); 没命中返回 null
+function settleAs(sql: SqlStorage, saved: Envelope, grp: string | null, dedupe: string | null, strip: (ev: Envelope) => string): Envelope | null {
+  const hit = sql.exec<{ seq: number }>(`UPDATE ev SET body = ?, rev = ? WHERE ${GOING_ROW} RETURNING seq`, strip(saved), saved.rev!, saved.id, grp, saved.topic ?? null, dedupe, saved.cid ?? null).toArray();
+  return hit.length ? ({ ...saved, seq: hit[0]!.seq } as Envelope) : null;
+}
+
+type Late = { ev: Envelope; grp: string | null; dedupe: string | null };
+/**
+ * 推迟的原地落定 (#1861): 一段 (桥接回合落定到发完回执) 里落定先只判命中, 取号 (同 settleRow), 不写库; 段里同一张卡又被覆盖 (回执并进卡换新 seq, put 删旧插新) 时这次 UPDATE 不再进库,
+ * 段末没被盖掉的按取好的 rev 照写。读与帧由调用方照落定时一样处理 (内存叠上落定版), 只有那条 UPDATE 推后或省掉。
+ */
+export class LateSettles {
+  private readonly rows = new Map<string, Late>();
+  private depth = 0;
+
+  get on(): boolean {
+    return this.depth > 0;
+  }
+
+  /** 同 settleRow 的命中与取号, 不写; 这张卡在段里已落定过 (库里仍是 going) 当没命中。 */
+  probe(sql: SqlStorage, ev: Envelope, grp: string | null, dedupe: string | null, hi: number): Envelope | null {
+    if (this.rows.has(ev.id)) return null;
+    const r = sql.exec<{ seq: number; n: number }>(`SELECT seq, (${NEXT_REV}) AS n FROM ev WHERE ${GOING_ROW}`, hi, ev.id, grp, ev.topic ?? null, dedupe, ev.cid ?? null).toArray()[0];
+    if (!r?.n) return null;
+    const saved = { ...ev, seq: r.seq, rev: r.n } as Envelope;
+    this.rows.set(ev.id, { ev: saved, grp, dedupe });
+    return saved;
+  }
+
+  /** 这张卡被整条覆盖 (put): 推迟的落定不用再写。 */
+  drop(id: string): void {
+    this.rows.delete(id);
+  }
+
+  /** 段内跑 fn; 最外层出段时把剩下的照写 (flush), 出错也写。 */
+  async run<T>(fn: () => Promise<T>, flush: () => void): Promise<T> {
+    this.depth += 1;
+    try {
+      return await fn();
+    } finally {
+      this.depth -= 1;
+      if (!this.depth) flush();
+    }
+  }
+
+  /** 剩下的按取好的 rev 照写 (段末, 或段里别的改写之前); 返回这些卡的 id。 */
+  flush(sql: SqlStorage, strip: (ev: Envelope) => string): string[] {
+    const all = [...this.rows.values()];
+    this.rows.clear();
+    for (const r of all) settleAs(sql, r.ev, r.grp, r.dedupe, strip);
+    return all.map((r) => r.ev.id);
+  }
 }
 
 const INSERT_COLS = "id, ts, kind, dedupe, body, grp, gone, cid, topic";

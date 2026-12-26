@@ -16,11 +16,10 @@ export type ChainAspect = Ranked & { uid?: string; run: (input: any, next: AnyNe
 export type RunSpec = { point: string; def?: AopPointDef; subject?: string; claim?: (input: unknown) => readonly string[] };
 
 const DEFS: Readonly<Record<string, AopPointDef>> = AOP_POINTS;
-// 登记表与服务端切点类型是同一套键 (CLI 的 agent.dispatch.fail 只在登记表); 漏登记或多登记编不过
-type CliPoint = "agent.dispatch.fail";
+// 登记表与服务端切点类型是同一套键; 漏登记或多登记编不过
 type Same<T extends [never, never]> = T;
 // op.<id>.<段> 是模板切点, 契约按段登记在 AOP_OP_POINTS (op.*.<段>)
-export type AopKeysMatch = Same<[Exclude<GrantPoint, AopPointId | AopOpPoint>, Exclude<AopPointId, GrantPoint | CliPoint>]>;
+export type AopKeysMatch = Same<[Exclude<GrantPoint, AopPointId | AopOpPoint>, Exclude<AopPointId, GrantPoint>]>;
 /** 切点的契约: 内置切点查登记表, op 切点按段查模板。 */
 export const defOf = (point: string): AopPointDef | undefined => DEFS[point] ?? aopOpDef(point);
 const NO_NEXT: AnyNext = () => Promise.reject(new Error("replace 切面没有 next"));

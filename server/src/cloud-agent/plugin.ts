@@ -4,7 +4,9 @@ import type { Env } from "../env";
 import manifest from "./manifest.json";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
-import { TIMER_BRIDGE, bridgeSeed, fireBridge, type BridgeOrigin, type BridgeWatch } from "./bridge-watch";
+import { TIMER_BRIDGE, bridgeSeed, fireBridge, unstartedRecheck, type BridgeOrigin, type BridgeWatch } from "./bridge-watch";
+import { bridgeLate } from "./webhook";
+import type { Core } from "../core";
 import { forbiddenRetry, runsStore } from "../ctx/grant-points";
 import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
 import { pushReach } from "../ctx/mention";
@@ -61,7 +63,8 @@ export class CloudAgentHub {
   private seedBridges(): BridgeWatch[] {
     const core = this.ctx?.core();
     if (!core?.ctx) return [];
-    return bridgeSeed(core.ctx.store.openTurns(), (gateway, mid, gid) => this.origin(gateway, mid, core.ctx.store.grant(gid)?.target ?? undefined));
+    // 存量复核 (#25885): 部署前判没开工的旧行在这次唤醒里核一次会话, 每个存储只推一次
+    return bridgeSeed(core.ctx.store.openTurns(), (gateway, mid, gid) => this.origin(gateway, mid, core.ctx.store.grant(gid)?.target ?? undefined), Date.now(), unstartedRecheck(core.ctx.store.sql));
   }
 
   /** 这次转发归哪个账号, 发给哪个网关 Agent, 会话在哪 (发送记录优先, 没有退回令牌的目标); 不是本插件的接入返回 null。 */
@@ -222,5 +225,5 @@ export const cloudAgentPlugin = defineServerPlugin({
   cron: { halfHourly: (hub) => hub.halfHourly() },
   // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名
   // 盯梢闹钟是软定时 (#1367): 不写定时表, 回收后闹钟到点探一次, 按开着的回合推出到期任务
-  timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], soft: [TIMER_BRIDGE, TIMER_FOLLOW], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },
+  timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], soft: [TIMER_BRIDGE, TIMER_FOLLOW], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx, Date.now(), (w) => bridgeLate(hub, ctx.core() as Core, w)) : undefined) },
 });

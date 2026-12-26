@@ -1,12 +1,13 @@
 import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
-import { TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, type TopicRefBody, type TopicRefLook } from "@hx-aioa/protocol";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefBodyOf, topicRefLookOf, useAppearance, type ChatLook } from "../../core/appearance";
+import { TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
+import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
 import { TopicRefPreview } from "./TopicRefPreview";
+import { TurnLayoutPreview } from "./TurnLayoutPreview";
 
 const MODES: { value: ThemeMode; label: string }[] = [
   { value: "light", label: "浅色" },
@@ -63,6 +64,17 @@ export default function Look() {
         />
         <TopicRefPreview look={topicRefLookOf(user)} body={topicRefBodyOf(user)} />
       </Group>
+      {/* 云 Agent 群消息版式 (#1835, 切点 ui.settings.turn-layout): 两种各带一张示意预览, 默认 顶到最新 */}
+      <div className="contents" data-point={TURN_LAYOUT_PREF_POINT}>
+        <Group title={TURN_LAYOUT_TITLE}>
+          <Choice
+            value={turnLayoutPref(user)}
+            set={(v) => appearance.set({ turn: v === TURN_LAYOUT_DEFAULT ? null : (v as TurnLayout) })}
+            items={TURN_LAYOUTS.map((k) => ({ value: k, label: TURN_LAYOUT_TEXT[k] }))}
+          />
+          <TurnLayoutPreview value={turnLayoutPref(user)} />
+        </Group>
+      </div>
       <Group title="强调色">
         <Choice
           value={user.accent ?? DEFAULT}

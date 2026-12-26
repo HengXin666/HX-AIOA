@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Appearance
 import com.hengxin.aioa.kit.TopicRefBody
 import com.hengxin.aioa.kit.TopicRefLook
+import com.hengxin.aioa.kit.TurnLayout
 import com.hengxin.hxui.ChatLook
 import com.hengxin.hxui.DEFAULT_RADIUS
 import com.hengxin.hxui.HxKtSkin
@@ -37,6 +38,8 @@ data class AppearancePrefs(
     val topicRef: String? = null,
     // 长按议题卡显不显示内容 (#1838, 与 Web 外观的 topicRefBody 同名同值 off / local); null = 默认只看标题与状态
     val topicRefBody: String? = null,
+    // 云 Agent 群消息版式 (#1835, 与 Web 外观的 turn 同名同值 latest / locate, 切点 ui.settings.turn-layout); null = 默认 顶到最新
+    val turn: String? = null,
 ) {
     // 只有深色一套 (#230)
     fun resolve() = Appearance(
@@ -67,6 +70,7 @@ object AppearanceStore {
     private const val KEY_CHAT = "chat"
     private const val KEY_TOPIC_REF = "topicRef"
     private const val KEY_TOPIC_REF_BODY = "topicRefBody"
+    private const val KEY_TURN = "turn"
     // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
     private const val KEY_HXKT = "hxkt"
 
@@ -84,6 +88,7 @@ object AppearanceStore {
             chat = o.optString(KEY_CHAT).takeIf { k -> ChatLook.entries.any { it.key == k } },
             topicRef = o.optString(KEY_TOPIC_REF).takeIf { k -> TopicRefLook.entries.any { it.key == k } },
             topicRefBody = o.optString(KEY_TOPIC_REF_BODY).takeIf { k -> TopicRefBody.entries.any { it.key == k } },
+            turn = o.optString(KEY_TURN).takeIf { k -> TurnLayout.entries.any { it.key == k } },
         )
     }
 
@@ -94,6 +99,7 @@ object AppearanceStore {
         p.chat?.let { o.put(KEY_CHAT, it) }
         p.topicRef?.let { o.put(KEY_TOPIC_REF, it) }
         p.topicRefBody?.let { o.put(KEY_TOPIC_REF_BODY, it) }
+        p.turn?.let { o.put(KEY_TURN, it) }
         JsonFile.write(file(context), o)
     }
 

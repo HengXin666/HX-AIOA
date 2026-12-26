@@ -87,7 +87,7 @@ export async function confirmed(p, body, grant, seconds, since, wait = streamWai
     if (o.state === "failed" || o.state === "unacked") return void ((failed = o), ctl.stop());
     if (o.state === "switching" && o.retryAt) ctl.extend(msOf(o.retryAt) + seconds * 1000);
   };
-  const got = await wait(p, { cursor: head, filters, deadline: until, pick: (e) => mine({ from: e.from, name: e.fromName }), onOp }).catch(() => ({ events: [] }));
+  const got = await wait(p, { cursor: head, filters, deadline: until, pick: (e) => mine({ from: e.from, name: e.fromName }), onOp, caller: "confirm" }).catch(() => ({ events: [] }));
   return got.events.length > 0 ? { ok: true } : { ok: false, ...(failed ? { op: failed } : {}) };
 }
 

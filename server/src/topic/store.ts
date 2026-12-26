@@ -70,6 +70,8 @@ export class TopicStore {
   // 读缓存 (#1524): Web 打开会话就列一次议题; 群级议题表与按议题的汇总 (汇总行与库同步改, 待并没装着的读时从 ev 装) 分开管
   private readonly lists = new Map<string, { room: string; v: Topic[] | number }>();
   private readonly per = new Map<number, Cached>();
+  // 按 id 读的议题正文 (#1861): 回调一回合要读同几个议题十几次, 议题表只经本类写 (put, commit, dropRoom), 写时跟着改
+  private readonly bodies = new Map<number, string | null>();
   // 跨冷唤醒 (#23965): 议题 -> 群 (存边缘按群分), 本实例接过边缘的群, 接上前作废的, 排着回存的群
   private edge: TopicEdgeIO<Cached> | null = null;
   private eq: EdgeQueue | null = null;
@@ -339,8 +341,13 @@ export class TopicStore {
 
   get(id: number): Topic | null {
     if (!Number.isSafeInteger(id) || id <= 0) return null;
-    const r = this.db().exec<TopicRow>("SELECT body FROM topic WHERE id = ?", id).toArray()[0];
-    return r ? (JSON.parse(r.body) as Topic) : null;
+    let body = this.bodies.get(id);
+    if (body === undefined) {
+      if (this.bodies.size >= CACHE_TOPICS_MAX) this.bodies.clear();
+      body = this.db().exec<TopicRow>("SELECT body FROM topic WHERE id = ?", id).toArray()[0]?.body ?? null;
+      this.bodies.set(id, body);
+    }
+    return body === null ? null : (JSON.parse(body) as Topic);
   }
 
   /** 本群的议题; statuses 给了只取这几种状态 (走 topic_room 索引)。 */
@@ -363,13 +370,14 @@ export class TopicStore {
   /** 存议题; count, last, 参与者与 mine 是读时现算的, 存的 last 只记改卡时间。 */
   put(t: Topic): void {
     this.patchRoom(t, null);
+    this.bodies.set(t.id, bodyOf(t));
     this.db().exec("INSERT INTO topic (id, room, status, body) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, body = excluded.body", t.id, t.room, t.status, bodyOf(t));
   }
 
   /** 删群或清空 (#830): 本群在 before 之前开的议题 (id 是议题卡的根 seq) 与它们的改卡记录; 返回删掉的议题数。 */
   dropRoom(room: string, before = Number.MAX_SAFE_INTEGER): number {
     const db = this.db();
-    this.forgetRoom(room);
+    this.forgetRoom(room), this.bodies.clear();
     this.forget(null);
     const of = "topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)";
     if (this.legacy) db.exec(`DELETE FROM topic_edit WHERE ${of}`, room, before);
@@ -406,6 +414,7 @@ export class TopicStore {
     }
     const s = JSON.stringify(log);
     const c = card ? JSON.stringify(card) : null;
+    this.bodies.delete(t.id);
     if (t.status === was) db.exec("UPDATE topic SET body = ?, edits = ?, card = ? WHERE id = ?", bodyOf(t), s, c, t.id);
     else db.exec("UPDATE topic SET status = ?, body = ?, edits = ?, card = ? WHERE id = ?", t.status, bodyOf(t), s, c, t.id);
     return added;

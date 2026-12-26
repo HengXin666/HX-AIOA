@@ -1,6 +1,6 @@
 // 用户外观的合成 (#230 #497): node --import tsx client/web/src/core/appearance.check.ts (不进应用包)
 import { THEME_ON_ACCENT } from "@hx-aioa/protocol";
-import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, themeVars } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 let n = 0;
@@ -29,7 +29,7 @@ ok(all(obj(themeVars({ dark: { accent: "#3B0764" } }, true, APPEARANCE_DEFAULT))
 ok(same(obj(themeVars(undefined, false, { ...APPEARANCE_DEFAULT, radius: 20, compact: true })), { "--radius": "20px", "--spacing": APPEARANCE.compactSpacing }), "圆角与紧凑");
 
 ok(same(parseAppearance({ accent: "red", radius: 7, compact: "yes" }), APPEARANCE_DEFAULT), "本机存的非法值按默认");
-ok(same(parseAppearance({ accent: "#10A37F", radius: 16, compact: true, chat: "qq" }), { accent: "#10A37F", radius: 16, compact: true, chat: "qq", topicRef: null, topicRefBody: null }), "合法值原样读回");
+ok(same(parseAppearance({ accent: "#10A37F", radius: 16, compact: true, chat: "qq" }), { ...APPEARANCE_DEFAULT, accent: "#10A37F", radius: 16, compact: true, chat: "qq" }), "合法值原样读回");
 ok(same(parseAppearance({ topicRef: "dot", topicRefBody: "local" }), { ...APPEARANCE_DEFAULT, topicRef: "dot", topicRefBody: "local" }), "议题引用版式与悬浮卡内容读回 (#1838)");
 ok(same(parseAppearance({ topicRef: "bad", topicRefBody: "all" }), APPEARANCE_DEFAULT), "议题引用非法值按默认");
 ok(parseAppearance({ chat: "wechat" }).chat === null, "认不出的聊天样式按默认");
@@ -37,5 +37,7 @@ ok(chatLookOf(APPEARANCE_DEFAULT) === "qq", "默认消息行是 QQ 左右气泡 
 ok(chatLookOf(parseAppearance({ chat: "multica" })) === "multica", "选了时间线保持时间线");
 ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, chat: "qq" }).size === 0, "聊天样式不写主题变量");
 ok(same(parseAppearance(null), APPEARANCE_DEFAULT), "没存过按默认");
+ok(parseAppearance({ turn: "locate" }).turn === "locate" && parseAppearance({ turn: "x" }).turn === null, "云 Agent 消息版式只认 latest / locate (#1835)");
+ok(turnLayoutPref(APPEARANCE_DEFAULT) === "latest", "没选过是 顶到最新 (图例推荐, #1835)");
 
 console.log(`appearance.check 通过 ${n} 项`);

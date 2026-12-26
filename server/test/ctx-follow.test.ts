@@ -223,3 +223,36 @@ test("存量复核 (#1840): 交付被记成工作区没开的清掉, 宿主策�
   assert.equal(rows[2]!.refused?.kind, "no_workspace", "真没开照记");
   assert.equal(t.ctx.store.bridgeOf(g.id, 9)?.state, "replied");
 });
+
+// 线上 (#1853 对账) 两条桥接: 人员池已改判策略拒接, 原因还写 "它回复工作区没开"; 复核按 declineOf 的 why 重写, 记号换新只跑一次
+test("存量复核 (#1853): 改判为策略拒接的失败桥接原因改写成策略拒接的话术, 真没开工作区的原因不动", async () => {
+  const t = setup();
+  const a = await t.bridge("前端开发-小岚");
+  const b = await t.bridge("云agent交互2");
+  const c = await t.bridge("排版-小丙");
+  const sql = t.ctx.store.sql;
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
+  sql.exec("INSERT INTO ctx_mark (k, v) VALUES ('fail_recheck_1840', '1') ON CONFLICT (k) DO NOTHING");
+  const tail = ", 接入时要开工作区授权, 请接入它的人检查后再用";
+  const live = [
+    `它回复工作区没开 ("还没做，也没开工。我不接议题板派单，不发号也不开 PR，之前让我停手待命的指令也还有效，所以没连工作区。要快的话，你可以…")${tail}`,
+    `它回复工作区没开 ("没做完，其实还没开始：我这边连不上那几个工作区（没有 hxaioa，也没接 GitHub），而且我不支持从外部群或议题板…")${tail}`,
+    `它回复工作区没开 ("没做，卡在第一步：连不上工作区，还没直授给我。")${tail}`,
+  ];
+  [a, b, c].forEach((g, i) => t.ctx.store.bridge({ gid: g.id, seq: 20 + i, room: G1, gateway: "gw", mid: `m${i}`, state: "failed", reason: live[i]!, at: Date.now() - 1000, done: Date.now() - 10 }));
+  withBridges(t.core, OWNER_UID, [{ gateway: "gw", gatewayName: "VPS", agentId: "a1", name: "a1", busy: false }]);
+  for (const [g, seq] of [[a, 20], [b, 21]] as const) {
+    const r = t.ctx.store.bridgeOf(g.id, seq)!;
+    assert.equal(r.state, "failed");
+    assert.match(r.reason, /^它回复拒绝接活 \(.*宿主不接外部派活/, g.name);
+    assert.doesNotMatch(r.reason, /工作区没开/);
+  }
+  assert.equal(t.ctx.store.bridgeOf(c.id, 22)?.reason, live[2], "真没开工作区照旧");
+  assert.equal(sql.exec("SELECT v FROM ctx_mark WHERE k = 'fail_recheck_1853'").toArray().length, 1);
+});
+
+test("新落定的拒接 (#1853): 转发记录原因就是 declineOf 的 why, 与派活没接成的类别同一口径", () => {
+  const d = declineOf("还没做，也没开工。我不接议题板派单，不发号也不开 PR。")!;
+  assert.equal(d.kind, "policy_refused");
+  assert.match(d.why, /^它回复拒绝接活/);
+});

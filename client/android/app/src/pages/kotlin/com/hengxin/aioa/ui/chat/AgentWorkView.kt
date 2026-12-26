@@ -76,11 +76,14 @@ fun workPillLabel(rows: List<WorkPillRow>): String = if (rows.size == 1) "${rows
 private fun WorkFace(r: WorkPillRow, size: Dp, photo: @Composable (String?) -> ImageBitmap?) =
     KitAvatar(agentSeed(r.face, r.id), size, agentKitFace(r.face, photo(r.face.avatar)))
 
-/** 输入框上方的工作中胶囊 (切点 ui.chat.work.pill 的入口, 同 Web ChatAgentRail): 头像各自套光环, 点开是 WorkPillView 弹层。 */
+/**
+ * 输入框上方的工作中胶囊 (切点 ui.chat.work.pill 的入口, 同 Web ChatAgentRail): 头像各自套光环, 点开是 WorkPillView 弹层。
+ * label (#1835, 云 Agent 消息版式 原位定位): 给了就写它 ("名字 工作中 · 跳到它的消息 ↓"), 点了由调用方直接跳到它最近那张卡, 不弹层。
+ */
 @Composable
-fun WorkPill(rows: List<WorkPillRow>, onClick: () -> Unit, photo: @Composable (String?) -> ImageBitmap? = { null }) {
+fun WorkPill(rows: List<WorkPillRow>, onClick: () -> Unit, photo: @Composable (String?) -> ImageBitmap? = { null }, label: String? = null) {
     val faces = rows.map { r -> ChatPillFace(agentSeed(r.face, r.id), agentKitFace(r.face, photo(r.face.avatar)), r.running) }
-    ChatWorkPill(faces, workPillLabel(rows), onClick)
+    ChatWorkPill(faces, label ?: workPillLabel(rows), onClick)
 }
 
 private fun toneOf(t: FaceTag): KitTone = KitTone.entries.firstOrNull { it.key == t.tone } ?: KitTone.Default

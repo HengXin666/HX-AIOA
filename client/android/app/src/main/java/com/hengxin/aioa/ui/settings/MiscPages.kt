@@ -27,6 +27,7 @@ import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.pointerTap
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.AppearanceEditor
 import com.hengxin.hxui.Icon
@@ -37,7 +38,7 @@ private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782)。 */
+/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782), 云 Agent 消息版式 (#1835)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.APPEARANCE.title, onBack) {
@@ -47,6 +48,7 @@ fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, 
             }
         }
         TopicRefLookSection(prefs, setPrefs)
+        TurnLayoutSection(prefs, setPrefs)
         SettingsGroup("背景", "卡片和栏是半透明玻璃, 壁纸会透出来。") { WallpaperSection(prefs, setPrefs) }
     }
 }
@@ -95,5 +97,24 @@ private fun TopicRefLookSection(prefs: AppearancePrefs, setPrefs: (AppearancePre
             ChoiceRow("topic-body", "长按卡: ${b.label}", b == body) { setPrefs(prefs.copy(topicRefBody = b.key.takeIf { b != com.hengxin.aioa.kit.TopicRefBody.DEFAULT })) }
         }
         com.hengxin.aioa.kit.KitTopicRefPreview(now, Modifier.fillMaxWidth().padding(16.dp), body)
+    }
+}
+
+/**
+ * 外观 → 云 Agent 消息 (#1835, 切点 ui.settings.turn-layout, 同 Web 外观): 顶到最新 (推荐, 默认) / 原位定位 选一个, 下面两张示意预览, 选中的描边;
+ * 选回默认就不存。
+ */
+@Composable
+private fun TurnLayoutSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) = com.hengxin.hxui.Point(com.hengxin.aioa.kit.TurnLayouts.PREF_POINT) {
+    val now = com.hengxin.aioa.kit.TurnLayout.of(prefs.turn)
+    val pick = { l: com.hengxin.aioa.kit.TurnLayout -> setPrefs(prefs.copy(turn = l.key.takeIf { l != com.hengxin.aioa.kit.TurnLayout.DEFAULT })) }
+    SettingsGroup(com.hengxin.aioa.kit.TurnLayouts.TITLE, "群里云 Agent 那条消息有新内容时怎么排, 只改本机。") {
+        com.hengxin.aioa.kit.TurnLayout.entries.forEach { l ->
+            val label = if (l == com.hengxin.aioa.kit.TurnLayout.DEFAULT) "${l.label} (${com.hengxin.aioa.kit.TurnLayouts.RECOMMENDED})" else l.label
+            ChoiceRow("message-square", label, l == now) { pick(l) }
+        }
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            com.hengxin.aioa.kit.TurnLayout.entries.forEach { l -> com.hengxin.aioa.kit.KitTurnLayoutPreview(l, l == now, Modifier.fillMaxWidth().pointerTap { pick(l) }) }
+        }
     }
 }
