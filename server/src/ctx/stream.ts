@@ -21,7 +21,7 @@ import {
   type CtxStreamFilter,
   type Envelope,
 } from "@hx-aioa/protocol";
-import { acceptWs } from "../bus/hub-bus";
+import { acceptWs, ERR_WS_NOT_MAIN } from "../bus/hub-bus";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_UNAUTHORIZED, PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, clampInt, json } from "../http";
@@ -220,7 +220,7 @@ async function streamWs(core: Core, o: StreamOpen, sub: StreamSub, cursor: numbe
   const host = core.ctx.host;
   if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_STREAM_WS);
   const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
-  acceptWs(host, server, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + o.id, ...(o.relay?.tags ?? [])]);
+  if (!acceptWs(host, server, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + o.id, ...(o.relay?.tags ?? [])])) throw new ApiFail(403, CODE_FORBIDDEN, ERR_WS_NOT_MAIN);
   // 同 listen: 当成没有群的子号 chat 连接, 收不到主人帧; 客户端发来的帧只有 PING_TEXT 被自动回
   server.serializeAttachment({
     device: CTX_WS_DEVICE,
