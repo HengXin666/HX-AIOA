@@ -767,7 +767,13 @@
     "protocol/src/v1/notice.ts": "notice.emit",
     "server/src/notice/emit.ts": "notice.emit",
     "server/src/bot-mentions.ts": "message.mention.text",
-    "protocol/src/v1/text-mentions.ts": "message.mention.text"
+    "protocol/src/v1/text-mentions.ts": "message.mention.text",
+    "protocol/src/v1/idle-watch.ts": "ctx.idle.scan",
+    "server/src/cloud-agent/quota-known.ts": "ctx.dispatch.agents",
+    "server/src/ctx/quota-fill.ts": "ctx.dispatch.agents",
+    "server/src/ctx/idle-watch.ts": "ctx.idle.scan",
+    "server/src/ctx/idle-run.ts": "ctx.idle.alert",
+    "server/src/ctx/dispatch-points.ts": "ctx.dispatch.agents"
   },
   "raise": {
     "路由常量": {

@@ -178,7 +178,7 @@ export const AOP_POINTS_REGISTER = {
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
-    input: { grant: ctx("CtxGrant"), quota: ctx("boolean"), group: scalar("string?"), full: scalar("boolean?"), platform: scalar("string?") },
+    input: { grant: ctx("CtxGrant"), quota: ctx("boolean"), group: scalar("string?"), full: scalar("boolean?"), platform: scalar("string?"), pick: scalar("boolean?") },
     output: { agents: list("CtxGatewayAgent[]"), pick: list("CtxGatewayAgent[]?"), stats: scalar("DispatchStats?"), groups: scalar("{ gateway: string; id: string; name: string; parentId?: string ; count: number }[]?"), errors: list("{ gateway: string; error: string }[]?") },
     core: "core:dispatch-agents (server/src/ctx/dispatch.ts)",
     issue: "#861",
@@ -259,6 +259,28 @@ export const AOP_POINTS_REGISTER = {
     output: { moved: list("string[]") },
     core: "core:recycle (server/src/ctx/quota-out.ts recycleCore)",
     issue: "#1158",
+  },
+  // 无人干活对账 (#1783): 半小时 cron 判卡点 (无人干活, 待报到超时, 看板假进行中, 关联全关可结单); 插件可加减条目或改去重键
+  "ctx.idle.scan": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), now: ctx("number") },
+    output: { items: list("CtxIdleItem[]"), idleAll: scalar("boolean") },
+    core: "core:idle-scan (server/src/ctx/idle-run.ts scanCore, 判定在 idle-watch.ts idleJudge)",
+    issue: "#1783",
+  },
+  // 卡点送达调度方 (#1783): 每群一条, core 以 "调度提醒" 身份发静音消息只 @ to; 插件可改正文, 改送达方式或静默 (sent: false)
+  "ctx.idle.alert": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), room: ctx("string"), to: list("string[]"), items: list("CtxIdleItem[]"), text: scalar("string") },
+    output: { sent: scalar("boolean") },
+    core: "core:idle-alert (server/src/ctx/idle-run.ts alertCore)",
+    issue: "#1783",
   },
   // 改网关 Agent 的名字与分组 (#877): 只碰颁发人自己的网关
   "ctx.dispatch.patch": {
