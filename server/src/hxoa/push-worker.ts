@@ -54,8 +54,10 @@ const parse = (raw: Uint8Array): HxoaPushMsg | null => {
   }
 };
 
-// Hub 最近收过这台, 离判离线还远: 带保活的 hxoad 判离线要保活 + 3 分钟, Worker 至少每 3 分钟放一条进 Hub; 旧 hxoad 只宽限 3 分钟, 一条不吞
-const fresh = (k: Known, now: number) => k.keepaliveS !== undefined && now - k.hubAt <= HXOA_PUSH_OFFLINE_MS;
+// Hub 3 分钟内收过这台: 心跳还在往 Hub 走, 只动在线点的令牌事件能并进下一次心跳 (令牌事件本来就不刷新判在线的时刻, 吞掉不影响在线)
+const hubFresh = (k: Known, now: number) => now - k.hubAt <= HXOA_PUSH_OFFLINE_MS;
+// 吞心跳还要离判离线远: 带保活的 hxoad 判离线要保活 + 3 分钟, Worker 至少每 3 分钟放一条进 Hub; 不带保活的 (登记早于 #1426 或旧版) 只宽限 3 分钟, 心跳一条不吞
+const fresh = (k: Known, now: number) => k.keepaliveS !== undefined && hubFresh(k, now);
 
 /** Worker 能不能替 Hub 答: true 吞掉回 200, "replay" 回重放, false 照原路进 Hub。和 Hub 的 handleHxoaPush 判 "没变" 是同一个指纹, 同一套重放。 */
 function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "replay" {
@@ -68,7 +70,7 @@ function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "replay" {
   }
   const key = `${msg.at}|${msg.event}|${msg.token.id}`;
   if (k.seen.has(key)) return "replay";
-  if (!fresh(k, now) || !ONLINE_ONLY.has(msg.event)) return false;
+  if (!hubFresh(k, now) || !ONLINE_ONLY.has(msg.event)) return false;
   k.seen.add(key);
   if (k.seen.size > TOKEN_SEEN_KEEP) k.seen.delete(k.seen.values().next().value as string);
   return true;

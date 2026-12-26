@@ -105,7 +105,20 @@ test("跨实例: 与本实例上一条心跳差满两拍 (中间可能落到别�
   assert.equal(r.into.length, 2, "差 120 秒照原路进 Hub");
   const old = await rig();
   for (let i = 0; i < 4; i++) await old.send(beat(T0 + i * MIN), T0 + i * MIN);
-  assert.equal(old.into.length, 4, "判离线只宽限 3 分钟的旧 hxoad 全进 Hub");
+  assert.equal(old.into.length, 4, "判离线只宽限 3 分钟的旧 hxoad 心跳全进 Hub");
+});
+
+test("不带保活的 hxoad (每分钟推心跳): connected / offline 照样并进下一次心跳, 在线不受影响; Hub 3 分钟没收过就照原路进", async () => {
+  const r = await rig();
+  await r.send(beat(T0), T0);
+  await r.send(tokenEv(T0 + 1000, "offline", "c3d4"), T0 + 1000);
+  await r.send(tokenEv(T0 + 2000, "connected", "e5e6", "codex"), T0 + 2000);
+  assert.equal(r.into.length, 1, "只动在线点的令牌事件不进 Hub");
+  await r.send(beat(T0 + MIN, [], ["e5e6"]), T0 + MIN);
+  assert.equal(r.into.length, 2, "下一次心跳带上在线变化进 Hub");
+  assert.equal(r.hub.live.presence(r.conn, T0 + MIN + 1000), "online");
+  await r.send(tokenEv(T0 + MIN + 181_000, "offline", "e5e6", "codex"), T0 + MIN + 181_000);
+  assert.equal(r.into.length, 3, "Hub 超过 3 分钟没收过这台, 令牌事件照原路进 Hub");
 });
 
 test("令牌事件: connected / offline / bye 并进下一次心跳 (在线点最多晚约 60 秒); created / deleted 当拍进 Hub; 同一条重放去重", async () => {
