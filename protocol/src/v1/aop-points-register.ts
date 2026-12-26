@@ -178,7 +178,7 @@ export const AOP_POINTS_REGISTER = {
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
-    input: { grant: ctx("CtxGrant"), quota: ctx("boolean"), group: scalar("string?"), full: scalar("boolean?"), platform: scalar("string?") },
+    input: { grant: ctx("CtxGrant"), quota: ctx("boolean"), group: scalar("string?"), full: scalar("boolean?"), platform: scalar("string?"), pick: scalar("boolean?") },
     output: { agents: list("CtxGatewayAgent[]"), pick: list("CtxGatewayAgent[]?"), stats: scalar("DispatchStats?"), groups: scalar("{ gateway: string; id: string; name: string; parentId?: string ; count: number }[]?"), errors: list("{ gateway: string; error: string }[]?") },
     core: "core:dispatch-agents (server/src/ctx/dispatch.ts)",
     issue: "#861",

@@ -181,7 +181,7 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & {
   "cloud-agent.runs.store": { in: RunsIn; out: RunsOut };
   // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
   // group: 只列这个分组 (名或 id); full: 只列额度满的 (#877)
-  "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean; platform?: string }; out: CtxAgents };
+  "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean; platform?: string; pick?: boolean }; out: CtxAgents };
   // 派活选人 (#1158): agents 是带额度的列表; core 按协议 dispatchPickCore 分档 (已接入空闲有额度的在前, 名字不参与) 并给统计
   "ctx.dispatch.pick": { in: { grant: CtxGrant; agents: CtxGatewayAgent[] }; out: { pick: CtxGatewayAgent[]; stats: DispatchStats } };
   "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
