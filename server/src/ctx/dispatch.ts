@@ -15,7 +15,7 @@ import { gwQuotaHits } from "../cloud-agent/gw-prefetch";
 import { noteWholeQuota, quotaFillView, wholeQuotaOff } from "../cloud-agent/quota-known";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
-import { agentGate, bridgeWs, dropStale, reuseBridge, wsLanded, withBridges } from "./pool";
+import { agentGate, bridgeWs, dropStale, reuseBridge, topicHeld, wsLanded, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -429,6 +429,9 @@ export const bridgeCore =
     await dropStale(core, grant.uid, req);
     const pending = req.reconnect ? undefined : unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
+    // #1853: 同议题已有空闲 / 在干 / 待报到的别人就复用它, 不再接新人 (续派由派活的人在议题里 @ 它); 取消重开 (reconnect) 照走
+    const held = req.reconnect ? undefined : topicHeld(core, grant.uid, req);
+    if (held) return { grant: held.g, delivered: true, reused: { name: held.b.name, state: held.b.state } };
     const was = await svc.workspace(req.gateway), before = findAgent(was, req.agentId) ?? (await svc.agent(req.gateway, req.agentId));
     // #1266: 复用与新接都先预检额度 (用完 402) 再过选人闸门 (忙, 叫不醒, 拒绝接活 409), 调度方据此换人
     await precheckQuota(core, grant, svc, req.gateway, before);
