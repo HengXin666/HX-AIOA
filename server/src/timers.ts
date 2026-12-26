@@ -8,6 +8,8 @@ export class Timers {
   // 本实例里报过到 (设过, 清过或已探过一次) 的软定时
   private readonly heard = new Set<string>();
   private draining = false;
+  // 闹钟处理中 (#1610): 硬定时的设/清记在这份表上, 处理完只写一次 KV (到期名字的删除与 run 里重排合成一次)
+  private batch: { map: Record<string, number>; changed: boolean } | null = null;
 
   constructor(private readonly storage: DurableObjectStorage) {}
 
@@ -17,11 +19,16 @@ export class Timers {
   }
 
   private async load(): Promise<Record<string, number>> {
+    if (this.batch) return this.batch.map;
     return (await this.storage.get<Record<string, number>>(KV_TIMERS)) ?? {};
   }
 
   // 定时表变了才写 (#1043); 闹钟时间没变不重设; 一次闹钟处理中不设, 处理完统一设一次 (#1367)
   private async save(map: Record<string, number>, changed = true): Promise<void> {
+    if (this.batch) {
+      this.batch.changed ||= changed;
+      return;
+    }
     if (changed) {
       if (Object.keys(map).length) await this.storage.put(KV_TIMERS, map);
       else await this.storage.delete(KV_TIMERS);
@@ -73,16 +80,18 @@ export class Timers {
   }
 
   /**
-   * 闹钟到点: 取出全部到期的名字逐个交给 run, 处理完只设一次闹钟。
+   * 闹钟到点: 取出全部到期的名字逐个交给 run, 处理完只写一次定时表 (到期的删掉, run 里重排的记上; 没变不写), 只设一次闹钟。
    * 本实例还没报到的软定时也交出去探一次 (回收后内存没了, 由它按源头推导到期任务)。
    */
   async drain(now: number, run: (name: string) => Promise<void>): Promise<void> {
     this.draining = true;
+    const map = await this.load();
+    const batch: { map: Record<string, number>; changed: boolean } = { map, changed: false };
+    this.batch = batch;
     try {
-      const map = await this.load();
       const due = Object.keys(map).filter((k) => (map[k] ?? 0) <= now);
       for (const k of due) delete map[k];
-      if (due.length) await this.save(map);
+      batch.changed = due.length > 0;
       for (const n of this.softNames) {
         if (!this.heard.has(n) || (this.soft.get(n) ?? Infinity) <= now) {
           this.heard.add(n);
@@ -92,8 +101,9 @@ export class Timers {
       }
       for (const name of due) await run(name);
     } finally {
+      this.batch = null;
       this.draining = false;
-      await this.sync(await this.load());
+      await this.save(batch.map, batch.changed);
     }
   }
 }
