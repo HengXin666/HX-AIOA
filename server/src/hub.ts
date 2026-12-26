@@ -184,8 +184,8 @@ export class Hub extends DurableObject<Env> {
   }
 
   // RPC (Worker): R2 写完后回报实际大小; 登记已被删掉时返回 false, Worker 会删掉刚写的对象
-  async fileDone(id: string, size: number, ext?: string): Promise<boolean> {
-    return this.core.files.done(id, size, ext);
+  async fileDone(id: string, size: number, ext?: string, meta?: Parameters<FileStore["done"]>[3]): Promise<boolean> {
+    return this.core.files.done(id, size, ext, meta);
   }
 
   // RPC (每天的清理 cron): 删掉传了没发出去的文件; 开了冷迁移且没有任务在跑时, 开一轮冷迁移
