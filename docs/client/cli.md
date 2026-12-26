@@ -121,7 +121,7 @@ hxoa 计划待修订 (0.8.2 起, #734): `next` 交出人发的新消息时, 本�
 
 能用的工作区 (0.8.3 起, #749): `hxaioa workspaces` (同 `hxaioa ctx workspaces`) 用外接令牌读 `GET /api/v1/ctx/workspaces`, 每项一行 `HXOA_PROFILE 名  工作区 · 现在该连的机器 · 路径  备用: 其他机器 (离线)`, 下一行登录命令 `HXOA_PROFILE=<名> hxoa --base <地址> --login <令牌>`; 同一仓库在几台 hxoad 上的合成一项, 由服务端按主人设的全局机器顺序与在线挑好; 接入时没开工作区的令牌只列不给登录。`--prompt <名>` 只打印那一项那台 hxoad 生成的连接提示词, `--json` 原样输出。
 
-转授工作区 (#1726): 令牌有 `provision` 权限时, `hxaioa workspaces grant <令牌 id 或名字> <工作区...>` 调 `POST /api/v1/ctx/workspaces/grant` (`{to, add}`), 把自己清单里有, 颁发人机器上的工作区直授给同一颁发人颁发的另一把已接入令牌, 不等颁发人点浮窗; 对方下一次 `hxaioa workspaces` 当场带登录。`ungrant` 收回 (`{to, drop}`), 当场收回那台上的连接令牌。不能授给自己, 别人颁发的令牌当不存在 (404), 自己清单里没有的 400, 不在颁发人机器上的 403。
+转授工作区 (#1726): 令牌有 `provision` 权限时, `hxaioa workspaces grant <令牌 id 或名字> <工作区...>` 调 `POST /api/v1/ctx/workspaces/grant` (`{to, add}`), 把自己清单里有, 来源是颁发人机器的工作区 (按清单本身判, 那台当时读不到状态也行, #1767) 直授给同一颁发人颁发的另一把已接入令牌, 不等颁发人点浮窗; 对方下一次 `hxaioa workspaces` 当场带登录。`ungrant` 收回 (`{to, drop}`), 当场收回那台上的连接令牌。不能授给自己, 别人颁发的令牌当不存在 (404), 自己清单里没有的 400, 来自别人机器的 403。cli-v0.9.57 起带这两个子命令。
 
 开通工作区 (0.9.32 起, #1212): 令牌有 `provision` 权限 (接入人在群资料 → 管理 → 权限里勾 "开通工作区") 时, `hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]` 调 `POST /api/v1/ctx/workspaces`: 在接入人的机器上, near 那个工作区的同级建目录并登记成工作区, 直授给自己, 点名项目时并进项目映射, 给了仓库时放行 GitHub 授权插件的允许仓库; 每项打印一行 ✓ / ✗ / - (跳过) 与说明, 最后一行下一步 (clone 命令)。已开通的再跑只核验; `hxaioa workspaces check <名字>` 只核验不写。 清掉开通留下的 (工作区登记与目录, 直授, 项目映射绑定, 连接令牌, 开通放行的仓库; 只收开通自己建的, #1327): 同一接口传 `{"name": "<名字>", "repo": "owner/name", "drop": true}`, `tools/e2e-ctx-provision.mjs` 收尾就这样清。名字只许字母数字与 `. _ -`, 已有同名目录或别人的同名工作区不收编。
 

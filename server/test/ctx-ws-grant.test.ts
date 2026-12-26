@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { PATH_CTX_WORKSPACES_GRANT, type CtxWsGranted } from "@hx-aioa/protocol";
 import { handleCtx } from "../src/ctx/route";
 import { BASE as HUB } from "./chat-core";
-import { BINDS, SPACES, setup } from "./hxoa-logical-setup";
+import { BINDS, LOCAL, SPACES, VPS, setup } from "./hxoa-logical-setup";
 
 // #1726: 调度方 (带 provision) 给同一颁发人颁发的已接入令牌补授第二个工作区, 不等人点浮窗; 对方再查清单当场带登录
 async function harness() {
@@ -51,4 +51,26 @@ test("转授的边界: 要 provision; 只授自己清单里有的; 目标要同�
   assert.equal((await h.post({ to: other.grant.id, add: ["HX-AIOA"] })).status, 404, "别人颁发的令牌当不存在");
   assert.equal(h.t.hub.grantWs.rows(other.grant.id).length, 0);
   assert.equal((await h.post({ to: "小汀" })).status, 400, "add 与 drop 至少一个");
+});
+
+// #1767 线上: 调度方清单里有那项 (映射绑定, 读不到状态时按快照补候选), 转授时另读颁发人机器读不到就误报 403 "不在颁发人自己的机器上"
+test("转授: 当时两台都读不到 /state 也照调度方清单的来源授, 恢复后对方清单带 login", async () => {
+  const h = await harness();
+  h.t.f.stateFail.add(LOCAL);
+  h.t.f.stateFail.add(VPS);
+  const r = await h.post({ to: "小汀", add: ["hx-aioa"] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.added.length, 1);
+  h.t.f.stateFail.clear();
+  assert.match((await h.login("hx-aioa"))!, /--login hx_conn_/, "恢复后被授方当场带登录");
+});
+
+test("转授的边界: 清单里那项来自别人的机器 (映射主人不是颁发人) 照旧 403, 不写直授", async () => {
+  const h = await harness();
+  const pm = await h.t.issue({ name: "PM2", perms: ["read", "send", "provision"] }, "u_in");
+  const worker = await h.t.issue({ name: "小汀2" }, "u_in");
+  const r = await h.post({ to: worker.grant.id, add: ["hx-aioa"] }, pm.token);
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.match(r.body.error ?? "", /别人的机器/);
+  assert.equal(h.t.hub.grantWs.rows(worker.grant.id).length, 0);
 });
