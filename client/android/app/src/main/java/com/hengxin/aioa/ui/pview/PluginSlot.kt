@@ -83,6 +83,8 @@ data class SlotMount(
     val host: String? = null,
     // overview.card 默认勾上 (#1311, protocol MountDecl.pin): 用户没取消过就显示
     val pin: Boolean = false,
+    // app.page 只作别处的子页时为 false (#1738, protocol MountDecl.entry): 插件页面不列入口, 跳转照常
+    val entry: Boolean = true,
 )
 
 object SlotJson {
@@ -91,7 +93,7 @@ object SlotJson {
     private fun mount(m: JSONObject): SlotMount = SlotMount(
         m.optString("id"), m.optString("slot"), m.optString("plugin"), m.optString("view"), m.optString(K_TITLE).ifEmpty { m.optString("id") },
         m.str("icon"), m.str("summary"), m.optInt("order"),
-        m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"), m.str("host"), m.optBoolean("pin"),
+        m.optJSONObject("view$")?.let { runCatching { PvJson.view(it) }.getOrNull() }, m.str("error"), m.str("host"), m.optBoolean("pin"), m.optBoolean("entry", true),
     )
 
     /** 批量接口 SlotReply 的 items (带界面); 服务端已排好序, 这里再按 order 稳定排一次。 */
@@ -103,6 +105,9 @@ object SlotJson {
             .filter { it.id.isNotEmpty() && it.slot.isNotEmpty() && it.plugin.isNotEmpty() }
             .sortedWith(compareBy<SlotMount>({ it.order }, { it.id }))
 }
+
+/** 插件页面要列的 app.page 入口 (同协议 pageEntries): 去掉只作子页的。 */
+fun pageEntries(pages: List<SlotMount>): List<SlotMount> = pages.filter { it.entry }
 
 /** 某插槽的挂载声明, 按 order, id 排 (与 Web useMounts 一致)。 */
 fun mountsIn(all: List<SlotMount>, slot: String): List<SlotMount> = all.filter { it.slot == slot }.sortedWith(compareBy<SlotMount>({ it.order }, { it.id }))

@@ -48,6 +48,7 @@ import com.hengxin.aioa.ui.pview.PluginViews
 import com.hengxin.aioa.ui.pview.SLOT_APP_PAGE
 import com.hengxin.aioa.ui.pview.SlotMount
 import com.hengxin.aioa.ui.pview.findPage
+import com.hengxin.aioa.ui.pview.pageEntries
 import com.hengxin.aioa.ui.pview.rememberMounts
 import com.hengxin.aioa.ui.pview.rememberViews
 import kotlinx.coroutines.launch
@@ -111,7 +112,8 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, vie
     val c = Aioa.colors
     SettingsPageFrame(SettingsPage.PLUGINS.title, onBack) {
         Paragraph("插件把一种玩法打包分发: 一个群 + 一个云 Agent (提示词) + 一个工作台面板, 数据归启用它的账号。不在手机上运行代码, 云 Agent 在它自己的环境里跑。", c.textSecondary, BODY_SP)
-        if (pages.isNotEmpty()) PluginPagesGroup(pages) { pageId = it.id; pagePlugin = it.plugin; pagePath = "" }
+        val entries = pageEntries(pages)
+        if (entries.isNotEmpty()) PluginPagesGroup(entries) { pageId = it.id; pagePlugin = it.plugin; pagePath = "" }
         compat?.takeIf { it.level != COMPAT_OK }?.let { SettingsGroup { NoteRow(it.msg ?: "建议更新 App", if (it.limited) c.danger else c.textSecondary) } }
         // #925 安卓片 (对齐 Web 与 hxoa 面板): 取不到是 KitError + 重试; 已有列表时的提醒仍是一行; 为空与筛选无结果是卡里 KitQuiet
         val items = market?.items

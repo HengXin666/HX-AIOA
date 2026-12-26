@@ -115,6 +115,8 @@ export type Contribution = {
   order?: number;
   // mounts: overview.card 默认勾上 (ui-slots.ts MountDecl.pin)
   pin?: boolean;
+  // mounts: app.page 只作别处的子页, 插件栏不列入口 (ui-slots.ts MountDecl.entry)
+  entry?: boolean;
   // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
   density?: ChatDensity;
   bubble?: ChatBubble;

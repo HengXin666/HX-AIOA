@@ -99,7 +99,10 @@ export const slotDef = (s: SlotId): SlotDef => SLOTS[s];
 
 /** 清单里的一项挂载: 在插槽 slot 放本插件 views 里的界面 view, 或宿主原生页 host (二选一); 标题与图标给宿主外框用。 */
 // pin (#1311): overview.card 的卡片默认勾上 (用户没取消过就显示), 用于原来端上一直显示的卡片 (安卓总览的重点待办); Web 总览照旧由用户勾选
-export type MountDecl = { id: string; slot: SlotId; view?: string; host?: HostPageId; title: string; icon?: string; summary?: string; order?: number; pin?: boolean };
+// entry: false 只给 app.page, 只作别处的子页 (跳转目标), 插件栏与插件页面不列入口 (#1738)
+export type MountDecl = { id: string; slot: SlotId; view?: string; host?: HostPageId; title: string; icon?: string; summary?: string; order?: number; pin?: boolean; entry?: boolean };
+/** 插件栏 / 插件页面要列的 app.page 入口: 去掉只作子页的 (entry: false)。 */
+export const pageEntries = <T extends Pick<MountDecl, "entry">>(mounts: readonly T[]): T[] => mounts.filter((m) => m.entry !== false);
 /** 批量接口的一项: 挂载 + 它的界面 (取界面失败时给 error, 不让一个插件挡住整个插槽)。 */
 export type SlotItem = MountDecl & { plugin: string; view$?: PluginView; error?: string };
 export type SlotReply = { slot: SlotId; items: SlotItem[] };
@@ -127,6 +130,7 @@ export function mountsError(id: string, mounts: unknown, views: ReadonlySet<stri
     if (m.icon !== undefined && !(typeof m.icon === "string" && isIcon(m.icon))) return `${at}: icon 只能用图标目录 UI_ICONS 里的名字`;
     if (m.order !== undefined && !(Number.isInteger(m.order) && Math.abs(m.order as number) <= MAX_ORDER)) return `${at}: order 是 -${MAX_ORDER} 到 ${MAX_ORDER} 的整数`;
     if (m.pin !== undefined && !(typeof m.pin === "boolean" && m.slot === "overview.card")) return `${at}: pin 是布尔, 只用于 overview.card`;
+    if (m.entry !== undefined && !(m.entry === false && m.slot === "app.page")) return `${at}: entry 只能写 false, 只用于 app.page`;
     const n = (per.get(m.slot) ?? 0) + 1;
     per.set(m.slot, n);
     if (n > SLOTS[m.slot].limit) return `${at}: 插槽 ${m.slot} 每个插件最多挂 ${SLOTS[m.slot].limit} 个`;

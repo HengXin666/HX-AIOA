@@ -45,7 +45,7 @@ import { NAV, useNavKeys, useResNav, type NavItem, type NavSub } from "./nav";
 import { Bell } from "../bell/Bell";
 import { UpdatesItem } from "../updates/UpdatesItem";
 import { UPDATES_TITLE } from "../updates/parts";
-import { OP_PAGE_TITLE } from "@hx-aioa/protocol";
+import { OP_PAGE_TITLE, pageEntries } from "@hx-aioa/protocol";
 
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
@@ -140,7 +140,8 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
   const owner = useUser()?.role === "owner";
   const { list: spaces } = useSpaces();
   const shown = spaces.filter((s) => !s.state?.hidden);
-  const pages = useMounts("app.page");
+  // 只作子页的 app.page (待办看板, 选择仓库) 不进插件栏 (#1738)
+  const pages = pageEntries(useMounts("app.page"));
   const resNav = useResNav();
   // 插件空间的图标存在空间自己的 state.icon, 合进同一张表给 NavIcon 用; 资源子项插件给的图标垫在用户自选的下面
   const icons = useMemo(
