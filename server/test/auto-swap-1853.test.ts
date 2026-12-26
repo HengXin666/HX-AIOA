@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_BRIDGE_JOIN_MS, agentBridgeOf, bridgeGrantOf, dispatchFailCore, swapCandidates, type CtxDispatchBridgeReq, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { AUTO_SWAP_RETRY_MS, AUTO_SWAP_WINDOW_MS, handName, handOver, noteBase, swapDue, swapLate, swapUnstarted } from "../src/ctx/auto-swap";
+import { keepBase } from "../src/ctx/dispatch";
 import { CtxStore } from "../src/ctx/store";
 import { memSql } from "./sql";
 
@@ -154,4 +155,12 @@ test("接手名: 自己名字合规就用, 否则用原名角色加接手与账�
   assert.equal(handName({ name: "Hark usdvh1qse6bj56hbre", agentId: "bot_acc_hark_usdvh1qse6bj56hbre_loliko_top" }, "安卓开发-小冷"), "安卓开发-接手" + handName({ name: "x", agentId: "bot_acc_hark_usdvh1qse6bj56hbre_loliko_top" }, "z-y").split("接手")[1]);
   assert.notEqual(handName({ name: "Hark a", agentId: "bot_acc_hark_aaa_loliko_top" }, "安卓开发-小冷"), handName({ name: "Hark b", agentId: "bot_acc_hark_bbb_loliko_top" }, "安卓开发-小冷"), "尾部同域名也不撞");
   assert.match(handName({ name: "Hark a", agentId: "bot_acc_hark_aaa_loliko_top" }, "安卓开发-小冷"), /^安卓开发-接手[0-9a-z]{1,4}$/);
+});
+
+test("服务地址记进库 (#1853 线上 DO 回收后对账拿不到内存里的地址, 一条没换): 开桥接时记一次, 地址没变不再读写", () => {
+  const t = setup();
+  keepBase(t.core, new URL("https://swap.example.org/api/v1/ctx/dispatch/bridge"));
+  keepBase(t.core, new URL("https://swap.example.org/api/v1/ctx/dispatch/bridge"));
+  const rows = t.store.sql.exec<{ v: string }>("SELECT v FROM ctx_mark WHERE k = 'auto_swap_base'").toArray();
+  assert.deepEqual(rows.map((r) => r.v), ["https://swap.example.org"]);
 });

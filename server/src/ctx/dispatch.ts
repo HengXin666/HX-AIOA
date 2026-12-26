@@ -1,4 +1,5 @@
 import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { markCtx } from "./store-schema";
 import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
 import { QUOTA_PENDING, QUOTA_WHOLE_OFF, cloudAgentBusy, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
@@ -402,9 +403,25 @@ export const unplaceCore =
     return { groupId, path: groupPath(next.groups, groupId), name: a.name };
   };
 
+// #1853 线上: 自动换人开桥接要的服务地址只在内存时, DO 回收后的那轮对账一条都没换; 开桥接时 (本来就要写库) 顺手记进 ctx_mark, 地址变了才写
+const SWAP_BASE_MARK = "auto_swap_base";
+let kept = "";
+export const storedBase = (sql: SqlStorage): string | undefined => sql.exec<{ v: string }>("SELECT v FROM ctx_mark WHERE k = ?", SWAP_BASE_MARK).toArray()[0]?.v;
+/** 开桥接时调: 这个实例还没记过这个地址就核一次库, 不同才写一行; 记不下只打日志, 不挡开桥接。 */
+export function keepBase(core: Core, url: URL): void {
+  if (kept === url.origin) return;
+  try {
+    if (storedBase(core.ctx.store.sql) !== url.origin) markCtx(core.ctx.store.sql, SWAP_BASE_MARK, url.origin);
+    kept = url.origin;
+  } catch (e) {
+    console.warn("自动换人的服务地址没记下:", e);
+  }
+}
+
 export const bridgeCore =
   (core: Core, url: URL) =>
   async ({ grant, req }: P<"ctx.dispatch.bridge">["in"]): Promise<CtxDispatchBridged> => {
+    keepBase(core, url);
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
     await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId });
