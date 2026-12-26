@@ -1,6 +1,7 @@
 import { MENTION_SEQ_SUFFIX, POINT_MESSAGE_MENTION } from "@hx-aioa/protocol";
 import { Markdown } from "@hx/ui/agent";
 import { createContext, memo, useContext, useMemo, type ComponentProps } from "react";
+import { remarkSoftBreaks } from "../../agentgui/softbreaks";
 import { MENTION_RE } from "../MessageParts";
 
 // 群消息正文按 Markdown 画 (对照安卓 chat/Markdown.kt MarkdownText); @ 提及加粗着色, 代码与链接里的不算
@@ -48,7 +49,8 @@ function walk(node: MdNode, re: RegExp): void {
 
 // remark 插件: 把文字里的 @名字 包成 span; HX-UI Markdown 的白名单会去掉 class, 样式在 span 组件上按 @ 开头补
 export const remarkMentions = (names?: readonly string[]) => (tree: MdNode) => walk(tree, mentionRe(names));
-const PLUGINS = [() => remarkMentions()];
+// 段内单个换行照写的分行 (#1822), 同 Agent GUI 会话与安卓 MarkdownText
+const PLUGINS = [remarkSoftBreaks, () => remarkMentions()];
 function Span({ node: _node, ...p }: ComponentProps<"span"> & { node?: unknown }) {
   const mention = typeof p.children === "string" && /^[@＠]/.test(p.children);
   return mention ? <span {...p} className={MENTION_CLASS} data-point={POINT_MESSAGE_MENTION} /> : <span {...p} />;
@@ -62,7 +64,7 @@ export const MentionNames = createContext<readonly string[] | undefined>(undefin
 export const MessageText = memo(function MessageText({ text, names }: { text: string; names?: readonly string[] }) {
   const outer = useContext(MentionNames);
   const key = (names ?? outer)?.join("\n") ?? "";
-  const plugins = useMemo(() => (key ? [() => remarkMentions(key.split("\n"))] : PLUGINS), [key]);
+  const plugins = useMemo(() => (key ? [remarkSoftBreaks, () => remarkMentions(key.split("\n"))] : PLUGINS), [key]);
   return (
     <Markdown size="sm" codeTheme="auto" remarkPlugins={plugins} components={COMPONENTS} className="aioa-msg-md min-w-0 [.bg-primary_&]:text-current">
       {text}
