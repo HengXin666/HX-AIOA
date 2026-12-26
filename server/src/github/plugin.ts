@@ -37,6 +37,7 @@ export const githubPlugin = defineServerPlugin({
     githubNet.use(ctx.fetch);
     return new GithubService(ctx.env, ctx.sql, ctx.storage, ctx.core().registry, () => ctx.core().users.ownerId());
   },
+  schema: (ctx, svc) => svc().schema((ctx.core().users.list?.() ?? []).map((u) => u.id), usersOf(ctx)),
   routes: () => [...GITHUB_ROUTES, ...ME_GITHUB_ROUTES],
   cron: {
     // 只跑启用了且有令牌的账号; 一个都没有时返回 null, 不读写数据

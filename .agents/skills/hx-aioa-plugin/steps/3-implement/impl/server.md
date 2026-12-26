@@ -4,7 +4,7 @@
 
 ## 顺序
 
-1. 建目录 `server/src/<名字>/`, 写服务类: 表名一律 `ctx.table(...)`, 出网只用 `ctx.fetch` (或经 `fetcher()` 换上的受约束 fetch), 建表放进 `create`。
+1. 建目录 `server/src/<名字>/`, 写服务类: 表名一律 `ctx.table(...)`, 出网只用 `ctx.fetch` (或经 `fetcher()` 换上的受约束 fetch), 建表建索引放进插件定义的 `schema(ctx, svc)` (Hub init 里第一次执行, #1751), 不放进 `create` 与路由。
 2. 写 `plugin.ts`: `defineServerPlugin({ id, manifest, create, routes, cron, hooks, provides, listens, pipes, transports, changed, purge })`, 只填用到的字段。
 3. `protocol/src/v1/`: 定义 id 常量, 加进 `plugin-l2a.ts` 的 `L2A_PLUGINS`; 有新接口路径就在协议里加 `PATH_*` 常量与类型。
 4. `server/src/plugins/registry.ts` 加一行。内核其它文件不改。

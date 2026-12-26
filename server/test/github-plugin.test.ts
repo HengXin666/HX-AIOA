@@ -11,7 +11,7 @@ const { seedBuiltins, builtinRow } = await import("../src/plugins/builtins");
 const { githubOn } = await import("../src/github/gate");
 const { PluginHost } = await import("../src/plugins/sdk/host");
 const { ROOM, route } = await import("../src/core");
-const { GithubStore } = await import("../src/github/store");
+const { GithubStore, githubSchema } = await import("../src/github/store");
 const { ActivityStore } = await import("../src/github/activity");
 
 const OWNER = "u-owner";
@@ -86,6 +86,7 @@ test("门控: 按调用者自己的账号启用 (#200), 子号与主人各开各
 
 test("清除数据: 清空全部 GitHub 表", () => {
   const sql = memSql();
+  githubSchema(sql);
   const s = new GithubStore(sql, memKv().storage);
   const a = new ActivityStore(sql);
   s.saveMeta({ repo: "o/r", url: "u", stars: 1, openIssues: 0, updatedAt: 1 });

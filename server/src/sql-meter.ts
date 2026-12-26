@@ -93,7 +93,7 @@ export class SqlMeter {
 
   /** 当前入口名 (relabel 之后的)。 */
   current(): string {
-    return this.entry;
+    return meterCall()?.entry ?? this.entry;
   }
 
   /**

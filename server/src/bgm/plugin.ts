@@ -61,6 +61,12 @@ export const bgmPlugin = defineServerPlugin({
       });
     return svc;
   },
+  schema: (_ctx, svc) => {
+    const s = svc();
+    s.store.init();
+    s.eps?.init();
+    s.remind?.init();
+  },
   routes: (): PluginRoute[] => [
     route(GET, PATH_BGM_STATUS, ROOM, (c) => json(svcOf(c).status(acct(c)))),
     route(POST, PATH_BGM_OAUTH_START, ROOM, (c) => json(svcOf(c).start(acct(c)))),

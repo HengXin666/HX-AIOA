@@ -9,7 +9,7 @@ const NO_CAP = { since: Number.MAX_SAFE_INTEGER, max: 1 };
 
 // 独立评审节点的运行记录 (#769): 存在插件自己的 D1 (#1440); 一行一个 repo#pr@sha, 只在开始 (占位, 记下对话) 与落定 (结论, 去向) 时写
 export class WfStore {
-  constructor(private readonly d: WorkflowD1) {}
+  constructor(readonly d: WorkflowD1) {}
 
   private async count(q: string, ...args: (string | number)[]): Promise<number> {
     return (await this.d.all<CountRow>(q, ...args))[0]?.n ?? 0;

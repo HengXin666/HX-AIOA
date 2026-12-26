@@ -51,7 +51,8 @@ export class E2eRooms {
     readonly timers?: Timers,
   ) {}
 
-  private table(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  table(): void {
     if (this.ready) return;
     this.sql.exec("CREATE TABLE IF NOT EXISTS e2e_room (channel TEXT PRIMARY KEY, grant TEXT NOT NULL, expires INTEGER NOT NULL) WITHOUT ROWID");
     this.sql.exec("CREATE TABLE IF NOT EXISTS e2e_user (channel TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY (channel, uid)) WITHOUT ROWID");
