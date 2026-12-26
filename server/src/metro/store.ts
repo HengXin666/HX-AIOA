@@ -27,7 +27,8 @@ export class MetroStore {
     private readonly t: { routes: string; trip: string; fix: string; end: string },
   ) {}
 
-  private init(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  init(): void {
     if (this.ready) return;
     this.ready = true;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.routes} (u TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, at TEXT NOT NULL, days TEXT NOT NULL, on_ INTEGER NOT NULL, PRIMARY KEY (u, id))`);

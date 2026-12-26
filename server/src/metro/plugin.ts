@@ -38,6 +38,7 @@ export const metroPlugin = defineServerPlugin({
   id: METRO_PLUGIN,
   manifest,
   create: (ctx) => new MetroService(ctx, new MetroStore(ctx.sql, { routes: ctx.table("routes"), trip: ctx.table("trip"), fix: ctx.table("fix"), end: ctx.table("end") })),
+  schema: (_ctx, svc) => svc().store.init(),
   routes: (): PluginRoute[] => [
     route(GET, PATH_METRO_PLAN, ROOM, async (c) => {
       const q = c.url.searchParams;

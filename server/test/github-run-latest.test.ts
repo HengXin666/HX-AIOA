@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GithubRun } from "@hx-aioa/protocol";
-import { GithubStore, emptyMeta } from "../src/github/store";
+import { GithubStore, emptyMeta, githubSchema } from "../src/github/store";
 import { memSql } from "./sql";
 import { memKv } from "./github-kv";
 
@@ -19,6 +19,7 @@ const plan = (sql: SqlStorage, table: string) =>
 for (const sfx of ["", "_u2"]) {
   test(`最新 run 走索引 (表名后缀 "${sfx}"): 不建临时排序, 结果同 runs()[0], 摘要的 ci 是它`, () => {
     const sql = memSql();
+    githubSchema(sql, sfx);
     const store = new GithubStore(sql, memKv().storage, sfx);
     for (let i = 0; i < RUNS; i++) store.putRun(REPO, `r${i}`, run(i));
     const p = plan(sql, `gh_run${sfx}`);

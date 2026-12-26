@@ -28,6 +28,16 @@ const isSeen = (v: unknown): v is HxoaSeen => {
 };
 
 /** 一个账号的上次查看: DO 内存是读写处, hxoad 是真源; hxoad 没有 pstore 时只在内存, 旧 Hub 行只读兜底。 */
+/** Hub 唤醒的 init 调 (#1751): 旧已读表已搬空就删表; 还有没搬的行留到下次唤醒; 表没了时判表走 schema_ver 缓存, 0 读。 */
+export function dropSeenLegacy(sql: SqlStorage): boolean {
+  if (sql.exec(`SELECT name FROM pragma_table_info('${LEGACY}')`).toArray().length) {
+    if (sql.exec(`SELECT 1 FROM ${LEGACY} LIMIT 1`).toArray().length) return false;
+    sql.exec(`DROP TABLE IF EXISTS ${LEGACY}`);
+  }
+  legacyGone.add(sql);
+  return true;
+}
+
 export class HxoaSeenStore {
   private readonly mem = new Map<string, Map<string, HxoaSeen>>();
   // 已和 hxoad 对上的接入; 不在里面的按 retry 时刻再试
@@ -55,13 +65,9 @@ export class HxoaSeenStore {
     return new Map(rows.map(({ lane, ...s }) => [lane, s]));
   }
 
-  /** 旧行已进 hxoad: 删掉这条接入的, 表空了整张删 (只发生一次)。 */
+  /** 旧行已进 hxoad: 删掉这条接入的; 空表由 Hub 的 init 删 (#1751), 请求里不删表。 */
   private dropLegacy(conn: string): void {
     this.sql.exec(`DELETE FROM ${LEGACY} WHERE u = ? AND conn = ?`, this.uid, conn);
-    if (!this.sql.exec(`SELECT 1 FROM ${LEGACY} LIMIT 1`).toArray().length) {
-      this.sql.exec(`DROP TABLE ${LEGACY}`);
-      legacyGone.add(this.sql);
-    }
   }
 
   private noStore(e: unknown, conn: string): boolean {

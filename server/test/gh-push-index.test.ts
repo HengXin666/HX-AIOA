@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GithubActivityItem } from "@hx-aioa/protocol";
-import { ActivityStore } from "../src/github/activity";
+import { ActivityStore, activitySchema } from "../src/github/activity";
 import { memSql } from "./sql";
 
 // #1574: 热力图的推送查询走只含推送的部分索引, 结果与按 ts 扫全部动态再过滤一致
@@ -14,6 +14,7 @@ const item = (i: number): GithubActivityItem => ({ id: `e${i}`, ts: NOW - i * 7 
 for (const sfx of ["", "_u1"]) {
   test(`推送查询走部分索引, 结果与整扫过滤一致 (后缀 "${sfx}")`, () => {
     const sql = memSql();
+    activitySchema(sql, sfx);
     const store = new ActivityStore(sql, sfx);
     store.add(Array.from({ length: 600 }, (_, i) => item(i)), NOW);
     const since = NOW - 24 * 3600_000;
@@ -31,6 +32,7 @@ for (const sfx of ["", "_u1"]) {
 
 test("改过的推送与晚到的推送照样查得到, 改成非推送的不再返回", () => {
   const sql = memSql();
+  activitySchema(sql);
   const store = new ActivityStore(sql);
   store.add([item(0), item(5)], NOW);
   store.add([{ ...item(0), commits: 9 }, { ...item(5), kind: "pr" }, { ...item(10), ts: NOW - 3 * 24 * 3600_000 }], NOW);

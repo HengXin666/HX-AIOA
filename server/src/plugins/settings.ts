@@ -13,7 +13,8 @@ export class PluginSettings {
   private readonly cache = new Map<string, Map<string, unknown>>();
   constructor(private readonly sql: SqlStorage) {}
 
-  private init(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  init(): void {
     if (this.ready) return;
     this.ready = true;
     this.sql.exec("CREATE TABLE IF NOT EXISTS plugin_setting (acct TEXT NOT NULL, plugin TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (acct, plugin, k))");

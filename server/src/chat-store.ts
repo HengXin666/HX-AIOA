@@ -205,8 +205,8 @@ export class ChatStore {
     this.keys = null;
   }
 
-  // 主账号 id 要等账号目录就绪才拿得到, 所以迁移放到第一次用收藏时; 重跑只多一次查表
-  private favs(): SqlStorage {
+  // 主账号 id 要等账号目录就绪才拿得到; 旧收藏表由 Hub 启动迁移搬一次 (#1751), 这里只兜底
+  favs(): SqlStorage {
     if (this.favMigrated) return this.sql;
     if (hasTable(this.sql, LEGACY_FAV)) {
       this.sql.exec(`INSERT OR IGNORE INTO favorite (account, seq, saved, body) SELECT ?, seq, saved, body FROM ${LEGACY_FAV}`, this.ownerId());

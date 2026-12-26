@@ -246,6 +246,7 @@ export const hxoaPlugin = defineServerPlugin({
   // budget.viewPoll (#1189) 只随代码: 活动页只在 hxoad 没开推送时定时重取, 5 秒过不了市场 60 秒下限, 所以不进上架清单
   manifest: { ...manifest, budget: { ...manifest.budget, viewPoll: { ...ACTIVITY_POLL, why: "老版本 hxoad 没有推送接口, 活动页只能定时重取; 开了推送的不拉" } } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
+  schema: (_ctx, svc) => void svc(), // 构造里建表 (#1751), 放进 init
   routes: () => [...ORDER_ROUTES, ...GRANT_WS_ROUTES, ...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES, ...OVERVIEW_TOKEN_ROUTES],
   // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡; 知识库 (#970): repo / pr 问授权工作区所在的 hxoad
   aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...OVERVIEW_ASPECTS, ...MIRROR_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS, ...REPO_ASPECTS, ...KB_ASPECTS, ...PROVISION_ASPECTS, ...WS_GRANT_ASPECTS, ...WATCH_ASPECTS, ...RUNS_ASPECTS, ...STORE_ASPECTS },

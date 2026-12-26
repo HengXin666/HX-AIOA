@@ -26,7 +26,8 @@ export class BgmStore {
     private readonly t: BgmTables,
   ) {}
 
-  private init(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  init(): void {
     if (this.ready) return;
     this.ready = true;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.link} (u TEXT PRIMARY KEY, via TEXT NOT NULL, token TEXT NOT NULL, refresh TEXT NOT NULL, exp INTEGER NOT NULL, user_ TEXT NOT NULL)`);

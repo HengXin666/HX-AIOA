@@ -7,6 +7,7 @@ const { HxoaHub } = await import("../src/hxoa/plugin");
 const { renderActivity } = await import("../src/hxoa/activity-view");
 const { actHxoa } = await import("../src/hxoa/view-act");
 const { HT, adoptLegacy } = await import("../src/hxoa/tables");
+const { dropSeenLegacy } = await import("../src/hxoa/seen-store");
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const OWNER = "u-owner";
@@ -113,7 +114,7 @@ test("hxoad 没有 pstore (旧版): 只记内存, Hub 仍写 0; 看过的在同�
   assert.equal(src.calls.length, 1, "403 之后 10 分钟内不再问");
 });
 
-test("存量 hxoa_seen: 第一次打开补进 hxoad, 看过的保持看过, 旧行删掉, 表空了整张删", async () => {
+test("存量 hxoa_seen: 第一次打开补进 hxoad, 看过的保持看过, 旧行删掉, 表空了由启动迁移整张删 (#1751)", async () => {
   const src = newSrc();
   const { c, base } = await rig(src);
   base.exec("CREATE TABLE hxoa_seen (u TEXT NOT NULL, conn TEXT NOT NULL, lane TEXT NOT NULL, at INTEGER NOT NULL, ack INTEGER NOT NULL, started TEXT NOT NULL, ckpts INTEGER NOT NULL, fails INTEGER NOT NULL, writes INTEGER NOT NULL, PRIMARY KEY (u, conn, lane))");
@@ -121,7 +122,9 @@ test("存量 hxoa_seen: 第一次打开补进 hxoad, 看过的保持看过, 旧�
   const { s } = fresh(src, base);
   assert.equal(attention(await renderActivity(s, T0)), 0, "旧库里 ack 过的不重新冒出");
   assert.deepEqual([...src.pstore.keys()].sort(), [`${OWNER}/a1:impl`, `${OWNER}/b2:`]);
-  assert.equal(base.exec("SELECT name FROM pragma_table_info('hxoa_seen')").toArray().length, 0, "旧表删了");
+  assert.equal(base.exec("SELECT COUNT(*) AS n FROM hxoa_seen").one().n, 0, "旧行删了, 请求里不删表");
+  assert.equal(dropSeenLegacy(base), true);
+  assert.equal(base.exec("SELECT name FROM pragma_table_info('hxoa_seen')").toArray().length, 0, "启动迁移删了旧表");
 });
 
 const OLD = (t: string) => t.replace(/p_hengxin666_hxoa_/g, "hxoa_");

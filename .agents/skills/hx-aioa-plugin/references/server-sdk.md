@@ -10,7 +10,8 @@
 |---|---|---|
 | `id` | 是 | 与清单 id, `L2A_PLUGINS` 里的常量一致 |
 | `manifest` | 否 | 随部署打包的清单 (`import manifest from "../../../plugins/<id>/plugin.json"`); 出网权限取它与白名单快照的并集, 单测用它核对声明。清单在私有源的插件 (如 hxoa) 不打包 |
-| `create(ctx)` | 是 | 返回服务实例 `S`; 第一次用到才调用 (懒创建), 同一个 Hub 只建一次; 没启用的插件唤醒时零开销。建表放这里 |
+| `create(ctx)` | 是 | 返回服务实例 `S`; 第一次用到才调用 (懒创建), 同一个 Hub 只建一次; 没启用的插件唤醒时零开销。不在这里建表 (#1751) |
+| `schema(ctx, svc)` | 有表就要 | 建表, 建索引, 补列, 删旧表 (#1751): Hub 唤醒的 init 里对有账号启用的插件调一次, 结构变更第一次执行只在这里, 请求与插件入口里不许有; 表在服务类构造里建的写 `schema: (_ctx, svc) => void svc()` |
 | `routes(ctx)` | 否 | 返回 `PluginRoute[]` (`route(方法, 路径, 权限, handler)` 加可选 `gate`); 宿主统一包门控 |
 | `cron.halfHourly` / `cron.daily` | 否 | `(svc, ctx) => 结果`; 每 30 分钟一次的 RPC 与每天一次里跑, 有账号启用时才调; 函数里只处理 `ctx.core().l2a.users(id)` 里的账号, 没配置的账号直接跳过 (不读不写); 抛错只记日志, 不影响别的插件; 返回非空值会汇总进 RPC 结果 |
 | `hooks[adapter]` | 否 | `{ owns?, on(svc, body, headers, ctx) }`; webhook 入库前调用, 插件自己按账号分发 (只发给启用了且关心这条事件的账号)。`owns: true` 表示独占这个 adapter, 没有任何账号启用时整个 adapter 返回 404 且不入库 |
