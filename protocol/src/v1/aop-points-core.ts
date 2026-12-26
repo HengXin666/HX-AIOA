@@ -113,4 +113,15 @@ export const AOP_POINTS_CORE = {
     core: "core:deploy-caps (协议 deploy.ts deployCapsCore, server/src/deploy-caps.ts deployCaps)",
     issue: "#1480",
   },
+  // 机器人正文里手写的 "@名字" (#1781): 外接 / 群密钥 Agent, 桥接回帖等机器人发的消息入库前, 认出本群的人记进 mentions, 名字后紧跟正文的补空格; 插件可加认法 (别名) 或收紧
+  "message.mention.text": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    reach: REACH_ROOM,
+    input: { room: ctx("string"), source: ctx("SourceRef"), text: scalar("string"), mentions: list("string[]"), people: ctx("MentionCandidate[]") },
+    output: { text: scalar("string"), mentions: list("string[]") },
+    core: "core:text-mentions (server/src/bot-mentions.ts, 协议 textMentions)",
+    issue: "#1781",
+  },
 } as const satisfies Record<string, AopPointDef>;
