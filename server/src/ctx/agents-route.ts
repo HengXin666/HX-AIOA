@@ -21,6 +21,9 @@ export const HEADER_GW_LATER = "X-Aioa-Gw-Later";
 const ON = "1";
 const WORKSPACE = "/workspace";
 const QUOTA = "/quota";
+// Worker 后台取额度的超时 (#23573): waitUntil 在回包后最多再撑 30 秒, 超过的取法会被掐掉送不回, Hub 等满 QUOTA_MS 后记 lost 改在 DO 里自取 (每次按墙钟计 DO 时长);
+// 取法从开始算 30 秒内必有结果 (列表最多等 8 秒 + 回包后 waitUntil 余量), 超时也送回, Hub 照它重放成同样的超时报错
+export const QUOTA_LATER_MS = 30_000;
 
 type AgentsIn = GrantPoints["ctx.dispatch.agents"]["in"];
 
@@ -57,7 +60,7 @@ async function planParts(core: Core, input: AgentsIn, now = Date.now()): Promise
     const flying = !!slot?.flight && !laterStale(svc.uid, gw.id, QUOTA_MS, now);
     const until = flying ? now + QUOTA_MS : slot?.map ? slot.at + QUOTA_TTL_MS : 0;
     // 只等列表的等待上限, 慢的在 Worker 后台按原超时取完送回
-    if (!workerLost(svc.uid, gw.id, now)) quota.push({ url: d.base + PREFIX + QUOTA, token: d.token, ms: QUOTA_MS, wait: QUOTA_WAIT_MS, gw: gw.id, until });
+    if (!workerLost(svc.uid, gw.id, now)) quota.push({ url: d.base + PREFIX + QUOTA, token: d.token, ms: QUOTA_LATER_MS, wait: QUOTA_WAIT_MS, gw: gw.id, until });
   }
   return { ws, quota };
 }
@@ -96,6 +99,15 @@ export async function agentsFill(c: CtxReq): Promise<Response> {
   if (used !== null) {
     const p = await planParts(c.core, input);
     if (!p || gwNextKey(p.ws, p.quota) !== used) hits = [];
+    else {
+      // 记着的清单按上回的时限没带额度, 其实已过期且没人在取 (#23573, 如上一份在 Worker 超时了): 回清单让 Worker 补取再交一次, 不在 DO 里自己取
+      const miss = input.quota || input.full ? p.quota.filter((q) => q.until <= Date.now() && !hits.some((h) => h.url === q.url)).map(({ until: _, ...f }) => f) : [];
+      if (miss.length) {
+        const res = json({ fetch: miss });
+        res.headers.set(HEADER_GW_PLAN, ON);
+        return res;
+      }
+    }
   }
   const res = await withGwHits(hits, () => agents(c));
   const next = res.ok ? await nextOf(c.core, input).catch(() => null) : null;
@@ -108,8 +120,8 @@ async function agentsLater(c: CtxReq): Promise<Response> {
   const svc = serviceOf(c.core, c.grant);
   for (const hit of parseGwHits(await readJson(c.req))) {
     const gw = hit.gw;
-    // Worker 那边出错就不重放它的错, 在 Hub 照原路现取
-    const ok = hit.error === undefined;
+    // Worker 那边连不上就不重放它的错, 在 Hub 照原路现取; 超时 (网关慢) 照样重放 (#23573): Hub 再取一遍只会在 DO 里再等满超时
+    const ok = hit.error === undefined || hit.timeout === true;
     if (gw) settleLater(svc.uid, gw, (accounts) => withGwHits(ok ? [hit] : [], () => quotaMap(svc, gw, accounts)), ok);
   }
   return new Response(null, { status: 204 });
@@ -149,7 +161,13 @@ export async function agentsViaWorker(hub: HubStub, req: Request, url: URL, head
   };
   // 慢额度先回列表, 取完再送回一次, 期间 Hub 不等
   for (const p of later) waitUntil(p.then((hit) => post(HEADER_GW_LATER, [hit])).catch(() => undefined));
-  const res = await post(HEADER_GW_FILL, hits, known?.key);
+  let res = await post(HEADER_GW_FILL, hits, known?.key);
+  // 记着的清单漏了已过期的额度 (#23573): Hub 回补取清单, 补取后连同这次的一起再交一次 (不带 key, Hub 不再回清单)
+  if (known && res.headers.get(HEADER_GW_PLAN) === ON) {
+    const more = await gwFetchAll(((await res.json()) as { fetch: GwFetch[] }).fetch, net);
+    for (const p of more.later) waitUntil(p.then((hit) => post(HEADER_GW_LATER, [hit])).catch(() => undefined));
+    res = await post(HEADER_GW_FILL, [...hits, ...more.hits]);
+  }
   const next = parseGwNext(res.headers.get(HEADER_GW_NEXT));
   if (who) cache.set(who, res.ok ? next : null);
   if (!res.headers.has(HEADER_GW_NEXT)) return res;
