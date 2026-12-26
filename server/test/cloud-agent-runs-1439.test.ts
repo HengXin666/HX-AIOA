@@ -315,3 +315,35 @@ test("逐条回调的网关 (回调带 final): 落定后跟进闹钟不再取会
   assert.equal(await followAfter(true), 0, "final:true 已收尾, 不取");
   assert.ok((await followAfter()) > 0, "旧网关照旧取会话接后续回复");
 });
+
+test("逐条回调的落定标记随回合行落后端: DO 回收后的新实例也不再每分钟取会话, 没挂起回合不排跟进闹钟 (#1700)", async () => {
+  for (const online of [false, true]) {
+    resetDeliveries();
+    const gw = fakeGateway();
+    let gets = 0;
+    const counted = { ...gw, fetch: (async (i: RequestInfo | URL, init?: RequestInit) => ((init?.method ?? "GET") === "GET" && new URL(String(i)).pathname.endsWith("/messages") && gets++, gw.fetch(i, init))) as typeof fetch };
+    const x = await instance({ online, gw: counted });
+    const id = (await x.svc.add({ name: "网关", base: BASE, token: "tok" }, 1)).id;
+    await x.svc.setNotify(id, true, AIOA, 1);
+    const armed: string[] = [];
+    const watchTimers = (y: Inst) => Object.assign((y.cloud as unknown as { ctx: { timers: object } }).ctx.timers, { set: async (n: string) => void armed.push(n) });
+    watchTimers(x);
+    let mid = "";
+    await at(NOW, async () => {
+      mid = (await x.svc.sendToProject(id, "acc", "p1", "跑个任务")).messageId;
+      gw.reply("r1", "跑完了");
+      assert.equal(await hook(x, id, { replyTo: mid, messageId: "r1", status: "done", final: false }, "d1"), 200);
+    });
+    assert.deepEqual(armed, [], `${online ? "hxoad" : "Hub 表"}: 逐条回调已落定, 回调后不再排跟进`);
+    await at(NOW, () => x.svc.store.flush());
+    // DO 回收: 新实例沿用同一个库与 hxoad, 内存里什么都没有
+    const y = await instance({ sql: x.sql, hx: x.hx, gw: counted, online });
+    watchTimers(y);
+    gets = 0;
+    await at(NOW + 60_000, () => y.cloud.resume(NOW + 60_000));
+    await at(NOW + 60_000, () => y.cloud.fire(NOW + 60_000));
+    assert.equal(gets, 0, `${online ? "hxoad" : "Hub 表"}: 回收后也不取会话`);
+    assert.deepEqual(armed, [], "没挂起回合: 不设下一次");
+    assert.equal((await y.svc.sentOf(id, mid))?.pushed, NOW);
+  }
+});

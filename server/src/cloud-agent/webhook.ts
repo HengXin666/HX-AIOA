@@ -13,7 +13,7 @@ import { listId, normalizerOf, turnParts, turnReplies, watchCursor } from "./ren
 import type { CloudAgentHub } from "./plugin";
 import type { RunRow } from "./run-hub";
 import type { CloudAgentService, SentInput } from "./service";
-import { syncRun } from "./watch";
+import { followNext, syncRun } from "./watch";
 
 const ID_HEADER = "X-Webhook-Id";
 const TS_HEADER = "X-Webhook-Timestamp";
@@ -196,14 +196,16 @@ async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, g
     const hook = { status: hookStatus, ...(str(body.error) ? { error: str(body.error) } : {}), ...(str(body.messageId) ? { messageId: str(body.messageId) } : {}), ...(str(body.preview) ? { preview: str(body.preview).slice(0, PREVIEW_MAX) } : {}) } as const;
     // 桥接回合 (#1350): 群里已有回合卡, 不再画插件通知群那张, 也不排跟进; 只把发送记成落定
     const bridged = !!core.ctx?.store.bridgeByMid(gateway, sent.messageId);
-    if (!bridged && typeof body.final === "boolean") hub.markPushed(gateway, sent.messageId, now);
+    if (!bridged && typeof body.final === "boolean") await svc.markPushed(gateway, sent.messageId, now);
     if (!bridged) await syncRun(svc, core, sent, { hook }, now);
     else if (sent.status === "running") await svc.finishRun(gateway, sent.messageId, hookStatus, hook.status === "done" ? undefined : hook.error || undefined, undefined, now);
     // 页面开着等这条回复的不再轮询 (#1169), 收到就重取一次
     core.sockets.toUser(svc.uid, core.users.ownerId(), { t: CA_REPLY_FRAME, gateway, messageId: sent.messageId, status: hookStatus } satisfies CaReplyFrame);
     // 外接令牌直连 ask 等这条的也不再轮询 (#1169, 切点 ctx.stream.ask)
     core.ctx?.stream.ask(svc.uid, gateway, sent.messageId, hookStatus, now);
-    if (!bridged) await hub.arm(now);
+    // 还有到期跟进才排 (#1700): 逐条回调的落定了就不再叫醒一次
+    const after = bridged ? undefined : await svc.sentOf(gateway, sent.messageId);
+    if (after && followNext(after, now) !== undefined) await hub.arm(now);
   }
   // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)
   if (sent && (await bridge(svc, hub, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) return;

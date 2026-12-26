@@ -329,6 +329,11 @@ export class CloudAgentService {
     return this.store.get(gateway, messageId);
   }
 
+  /** 这次发送的回调带了 final 字段 (逐条回调的网关, #756): 记进回合行, 落定后不再定时跟进 (#1700); 记过不重写。 */
+  async markPushed(gateway: string, messageId: string, now = Date.now()): Promise<void> {
+    await this.store.update(gateway, messageId, (r) => (r.pushed ? null : { ...r, pushed: now }));
+  }
+
   /** 回调到了: 把那条发送标成完成 / 出错 / 中断。 */
   async finishRun(gateway: string, messageId: string, status: CloudRunStatus, error?: string, replyId?: string, now = Date.now()): Promise<void> {
     await this.store.update(gateway, messageId, ({ error: _e, replyId: _r, ...r }) => ({ ...r, status, doneAt: now, ...(error === undefined ? {} : { error }), ...(replyId === undefined ? {} : { replyId }) }));

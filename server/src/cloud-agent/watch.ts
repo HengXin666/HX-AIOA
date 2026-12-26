@@ -78,9 +78,11 @@ export type HookSignal = { status: "done" | "error" | "interrupted"; error?: str
 
 // 切点 hengxin666.cloud-agent.run.follow 的 core: 实现 (#685): 下次跟进的时刻, 不再跟返回 undefined
 // 跟进只在开着回调时有: 回调前等推送, 每 5 分钟兜底查一次 (回调投递丢了时接住); 网关只回调首条回复, 落定后每分钟取一次接住后续消息, 10 分钟停
-export function followNext(run: Pick<RunRow, "at" | "status" | "doneAt">, now: number): number | undefined {
+// 逐条回调的网关 (pushed, #1700) 落定后后续回复都会回调, 不再跟: 没有挂起回合就不排下一次
+export function followNext(run: Pick<RunRow, "at" | "status" | "doneAt" | "pushed">, now: number): number | undefined {
   if (now - run.at >= FOLLOW_MAX_MS) return undefined;
   if (run.status === "running") return Math.min(now + FOLLOW_STALE_MS, run.at + FOLLOW_MAX_MS);
+  if (run.pushed) return undefined;
   if ((run.doneAt ?? now) + FOLLOW_AFTER_DONE_MS <= now) return undefined;
   return now + MIN;
 }
