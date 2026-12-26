@@ -54,6 +54,7 @@ class LinkService : Service(), LinkSocket.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        com.hengxin.aioa.data.StartTrace.mark("后台服务 onCreate")
         db = MessageDb.get(this)
         notifier = Notifier(this, db)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -70,6 +71,7 @@ class LinkService : Service(), LinkSocket.Listener {
         watchdog = LinkWatchdog(this, socket) { maintenance.runIfDue() }
         host = LinkHost(socket::send, { socket.check(Constants.UI_FRESH_MS) { if (it == LinkSocket.Probe.DEAD) LinkLog.add(this, "界面回到前台: 连接已死, 已重连") } }) { socket.restart() }
         LinkLog.add(this, "后台服务启动")
+        com.hengxin.aioa.data.StartTrace.mark("后台服务 起连接")
         socket.start()
         picker.start()
         watchdog.start()
