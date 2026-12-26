@@ -230,7 +230,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
             delay(RUNS_POLL_MS)
         }
     }
-    // 账号列表先出; 额度按列表顺序逐个补, 10 分钟内不重取 (#861); 发出与落定的账号失效后 3 秒重取
+    // 账号列表先出; 额度按列表顺序逐个补, 20 分钟内不重取 (#861, #23241); 发出与落定的账号失效后 3 秒重取
     val order = list?.let(::sidebarOrder).orEmpty()
     LaunchedEffect(gw, order.isNotEmpty(), visible) {
         if (gw.isEmpty() || order.isEmpty() || !visible) return@LaunchedEffect
