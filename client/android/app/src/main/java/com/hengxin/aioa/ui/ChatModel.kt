@@ -109,9 +109,12 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             settled = true
         }
         NotifyKit.clearMessages(getApplication<Application>())
+        // 先绑 :link 再读库 (#1848): 协程读完库要等主线程空出来 (冷启动首次组合要几秒), 绑定排在后面在线就晚到几秒, 期间的消息只能等重读;
+        // 实时帧可能比本地历史先到, 历史由 mergeHistory 按序号补在前面
+        if (configured) socket.start()
         viewModelScope.launch {
             val (history, readSeq) = withContext(Dispatchers.IO) { db.recent(Constants.HISTORY_PAGE) to db.readSeq() }
-            merge(history)
+            mergeHistory(history)
             if (!feed.loaded) {
                 withContext(Dispatchers.IO) { ApiCache.read(getApplication(), CACHE_OVERVIEW)?.let { runCatching { V1Decode.overview(it) }.getOrNull() } }?.let(feed::restore)
             }
@@ -125,8 +128,6 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             if (configured) {
                 groups.loadSettings()
                 groups.directory.load()
-                com.hengxin.aioa.data.StartTrace.mark("resume 绑 :link")
-                socket.start()
             }
         }
     }
@@ -280,6 +281,15 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         fresh.forEach { m -> messages.removeAll { it.replacedBy(m) } }
         messages.addAll(fresh.filter { it.deleted != MessageDb.DELETE_MODE })
         lastSeq = fresh.last().seq
+    }
+
+    // 本地历史: 比已有的新的照常合并; 比已有最早一条还旧, 且没被已有新版本替代的, 按序补到前面
+    private fun mergeHistory(history: List<ServerFrame.Msg>) {
+        val first = messages.firstOrNull()?.seq ?: Long.MAX_VALUE
+        val older = history.filter { h -> h.seq < first && h.deleted != MessageDb.DELETE_MODE && messages.none { h.replacedBy(it) } }
+        merge(history.filter { it.seq >= first })
+        if (messages.isEmpty()) return merge(older)
+        messages.addAll(0, older)
     }
 
     private fun markRead() {
