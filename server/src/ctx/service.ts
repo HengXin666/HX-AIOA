@@ -11,6 +11,7 @@ import { chainOf } from "./read";
 import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, pruneGrants, replyMention, sendSession, workMention, workspacesFor } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
+import { bridgeUnsure, syncBridge } from "./bridge-sync";
 import { say } from "../prompts/book";
 import { forwardTopic, packetContext, turnTopic } from "../topic/service";
 import { CtxReader } from "./view";
@@ -288,6 +289,7 @@ export class CtxService {
       // 首段没发出或出错, 这一回合就此落定 (工作流 #819 跟着推进)
       if (lost || !ok) await turnSettled(this.core(), b, "error");
     } finally {
+      if (!opt.hold) await syncBridge(this.core(), this.store);
       await this.rework(b.room);
       void this.pump(g.id);
     }
@@ -300,7 +302,7 @@ export class CtxService {
     if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
     try {
       if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") console.warn("桥接后续回复没发出去:", b.gid, b.seq);
-      if (step.op === "append") this.store.bridgeSeen(b);
+      if (step.op === "append") this.store.bridgeSeen(b), await syncBridge(this.core(), this.store);
     } finally {
       await this.rework(b.room);
     }
@@ -316,7 +318,7 @@ export class CtxService {
   /** 还在等回调却过了时限 (#712): 回合卡 (已因动态开张的) 要写出错。 */
   bridgeStale(gateway: string, mid: string, now = Date.now()): boolean {
     const b = this.store.bridgeByMid(gateway, mid);
-    return !!b && b.state === "forwarded" && !ctxBridgeTurnOpen(b, now);
+    return !!b && b.state === "forwarded" && !ctxBridgeTurnOpen(b, now) && !bridgeUnsure(this.store);
   }
 
   /** 上游此刻在做什么 (#712): 记进转发记录 (进在线状态的 work.live), 经切点 agent.mention.reply 以 live 一步写到回合卡 (还没卡时开张); 回合不开着返回 false。 */
@@ -360,6 +362,7 @@ export class CtxService {
     // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
     if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : (fail ?? { reason: b.state === "forwarded" ? "timeout" : "network" })));
     this.store.bridgeEnd(b);
+    await syncBridge(this.core(), this.store);
     this.told(b);
     await this.rework(b.room);
     void this.pump(b.gid);

@@ -6,6 +6,7 @@ import { bridges } from "../src/ctx/bridges";
 import { ApiFail } from "../src/http";
 import { CtxStore } from "../src/ctx/store";
 import { BridgeMem } from "../src/ctx/bridge-mem";
+import { BridgeVps } from "../src/ctx/bridge-vps";
 import { memSql } from "./sql";
 
 const NOW = 1_800_000_000_000;
@@ -60,7 +61,7 @@ test("#1199 批量取最近回合: 与逐个查同结果, 130 把也只一条语
   const one = (gid: string) => sql.exec("SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1", gid).toArray()[0] ?? null;
   let n = 0;
   const counted = { exec: (q: string, ...b: unknown[]) => { if (/FROM ctx_bridge/.test(q)) n++; assert.ok(!q.includes("UNION"), "DO 限制复合 SELECT 支数"); return sql.exec(q, ...b); } } as unknown as SqlStorage;
-  const many = Object.assign(Object.create(CtxStore.prototype), { sql: counted, bm: new BridgeMem() }) as CtxStore;
+  const many = Object.assign(Object.create(CtxStore.prototype), { sql: counted, bm: new BridgeMem(), vp: new BridgeVps(counted, false) }) as CtxStore;
   const got = many.bridgeLatestMany(gids);
   assert.equal(n, 1, "130 把一条语句");
   for (const g of gids) assert.deepEqual(got.has(g) ? { ...got.get(g) } : null, one(g) ? { ...one(g) } : null, g);
@@ -68,7 +69,7 @@ test("#1199 批量取最近回合: 与逐个查同结果, 130 把也只一条语
   assert.equal(many.bridgeLatestMany([]).size, 0);
   assert.equal(n, 0);
   const flaky = { exec: (q: string, ...b: unknown[]) => { if (q.includes("json_each")) throw new Error("no such table: json_each"); return sql.exec(q, ...b); } } as unknown as SqlStorage;
-  const back = Object.assign(Object.create(CtxStore.prototype), { sql: flaky, bm: new BridgeMem() }) as CtxStore;
+  const back = Object.assign(Object.create(CtxStore.prototype), { sql: flaky, bm: new BridgeMem(), vp: new BridgeVps(flaky, false) }) as CtxStore;
   const got2 = back.bridgeLatestMany(gids.slice(0, 5));
   for (const g of gids.slice(0, 5)) assert.deepEqual(got2.has(g) ? { ...got2.get(g) } : null, one(g) ? { ...one(g) } : null, `退回 ${g}`);
 });

@@ -293,6 +293,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/ctx/bridge-vps.ts": "写死: #1648 桥接回合 watching / replied 记内存叠层 + 主人 VPS pstore, 库里停在 forwarded, 存不进照改前写库; 是 CtxStore 写 ctx_bridge 的落库细节, 回合状态与可见行为同改前, 存取经已有切点 store.vps.call, 不该给插件改",
+    "server/src/ctx/bridge-sync.ts": "写死: #1648 桥接叠层经已有切点 store.vps.call 存取 (醒来拉回, 改后存进, 存不进写库), 只是 bridge-vps.ts 的存取接线, 不该给插件改",
     "server/src/ctx/bridge-hold.ts": "写死: #22729 回调首段即落定时盯梢中间态只记内存, 同一请求里落定一条写成 replied; 是 CtxStore 写 ctx_bridge 的落库细节, 回合状态与可见行为同改前, 不该给插件改",
     "server/src/ctx/agents-next.ts": "写死: #1611 人员池经 Worker 一拍的取数清单与指纹, 只换 Worker 问 Hub 的拍数, 人员池仍经切点 ctx.dispatch.agents 原路算, 不改行为, 不该给插件改",
     "client/android/app/src/main/java/com/hengxin/aioa/link/AckBatch.kt": "写死: #1592 安卓给服务端的 ack 只报更大的 seq 并在 250 ms 内并成一次, 服务端只取最大值, 判定与推送不变, 是连接层传输细节, 不该给插件改",

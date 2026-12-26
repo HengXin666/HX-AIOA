@@ -2,6 +2,7 @@ import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, 
 import type { Bridge } from "../ctx/store";
 import { bridgeWatch } from "../ctx/grant-points";
 import { opUnacked } from "../ctx/op-state";
+import { bridgeUnsure, syncBridge } from "../ctx/bridge-sync";
 import { bridgeLost, bridgeRebuild, type TurnLost } from "./turn-rebuild";
 import type { Core } from "../core";
 import { whoOfUid } from "../sql-meter-who";
@@ -194,7 +195,11 @@ async function stepBridge(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, 
       if (!core.ctx.bridgeOpen(w.gateway, w.mid, now)) {
         // 过了时限: 开过工的写 "开工后没动静", 没听到回音的写 "没开工" (#1266, 原因进转发记录与回执)
         if (core.ctx.bridgeStale(w.gateway, w.mid, now)) await end("error", w.acked ? { reason: "timeout", text: BRIDGE_REASON.stalled } : { reason: "unstarted", text: BRIDGE_REASON.unstarted });
-        else store.remove(w.id);
+        // 桥接叠层没拉到 (#1648, VPS 不通): 这行可能其实已落定, 不判出错; 再拉一次, 拉不到过一个时限再看
+        else if (bridgeUnsure(core.ctx.store)) {
+          await syncBridge(core);
+          store.put({ ...w, next: bridgeUnsure(core.ctx.store) ? now + CTX_BRIDGE_TIMEOUT_MS : now });
+        } else store.remove(w.id);
       } else if (w.ack && w.ack <= now) {
         // 订了运行事件的网关收下 90 秒还没开始 (#1055): 推 unacked (非终态), 等开工确认截止
         opUnacked(core.ctx, w.gateway, w.mid, now);
