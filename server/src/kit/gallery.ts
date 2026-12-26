@@ -74,6 +74,7 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   ],
   KitNotice: () => [ui.banner("warning", "额度快用完了, 明天 0 点恢复", { title: "今日 95 / 100", action: ui.action("demo", "去看看", { args: { what: "提示条" } }) }), ui.banner("danger", "需要重新登录")],
   KitQuiet: () => [ui.empty("还没有内容, 点上面的添加")],
+  KitTopicRef: () => [ui.text(`${HOST_ONLY} (消息正文里 议题#号 的胶囊: 状态图标 + #号 + 标题, 外观里可换紧凑与文字链)`, { tone: "muted", size: "s" })],
   KitSteps: () => [ui.progress(2, 5, { label: "正在查第 2 项", tone: "primary", live: true })],
   KitActions: () => [ui.actions([ui.action("demo", "添加", { args: { what: "主按钮" }, tone: "primary", icon: "plus" }), ui.action("demo", "刷新", { args: { what: "次按钮" }, icon: "refresh-cw" }), ui.action("demo", "清空", { args: { what: "危险按钮" }, tone: "danger", confirm: "清空全部? (示例, 不会真清)" })])],
   KitForm: () => [

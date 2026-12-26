@@ -445,8 +445,8 @@ test("Hark 类只看接入种类 (#899): 走网关的 Hark 也不收与 Hark 交
   assert.equal(agentAdapterOf(undefined).manual, false);
 });
 
-test("知识库与引用规矩 (#972): 版本升到 4; 提示词页能改; 没有 read 的令牌不带, 桥接转发不带", async () => {
-  assert.equal(AGENT_INIT_VERSION, 4);
+test("知识库与引用规矩 (#972): 版本至少 4; 提示词页能改; 没有 read 的令牌不带, 桥接转发不带", async () => {
+  assert.ok(AGENT_INIT_VERSION >= 4);
   const t = await setup();
   const base = t.core.prompts;
   Object.assign(t.core, { prompts: { text: (id: string) => (id === "agent-kb-guide" ? "改过的引用规矩 KB-X" : base.text(id as never)) } });

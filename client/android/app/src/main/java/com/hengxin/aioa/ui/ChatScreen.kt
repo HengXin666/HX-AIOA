@@ -38,6 +38,12 @@ enum class ChatPage { CHAT, SETTINGS, TOPICS }
 /** 消息栏: 群列表 / 收藏 / 某个群的消息 / 群设置。 */
 @Composable
 fun ChatScreen(model: ChatModel, onOpenPlugins: () -> Unit = {}) {
+    // 正文里 议题#号 画成胶囊 (#1782): 消息栏里各页 (群聊, 议题内页, 收藏) 共用一份查号与跳转
+    androidx.compose.runtime.CompositionLocalProvider(com.hengxin.aioa.kit.LocalTopicRefs provides model.groups.topicRefs) { ChatScreenBody(model, onOpenPlugins) }
+}
+
+@Composable
+private fun ChatScreenBody(model: ChatModel, onOpenPlugins: () -> Unit) {
     val g = model.groups
     if (g.favoritesOpen) {
         BackHandler { g.favoritesOpen = false }

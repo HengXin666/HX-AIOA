@@ -469,3 +469,15 @@ body {
     animation: none;
   }
 }
+/* 自己的气泡 (bg-primary) 里 议题#号 (#1782, ui/kit/topic-ref.tsx) 跟气泡字色: 边框淡一档, 不铺底, 图标与字都用气泡字色 */
+.bg-primary .aioa-topicref {
+  border-color: color-mix(in oklab, currentColor 40%, transparent);
+  background: transparent;
+}
+.bg-primary .aioa-topicref,
+.bg-primary .aioa-topicref * {
+  color: inherit;
+}
+.bg-primary .aioa-topicref-title {
+  opacity: 0.8;
+}

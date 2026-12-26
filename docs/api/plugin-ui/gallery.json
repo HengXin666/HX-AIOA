@@ -1319,6 +1319,36 @@
               },
               {
                 "t": "section",
+                "title": "KitTopicRef",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (消息正文里 议题#号 的胶囊: 状态图标 + #号 + 标题, 外观里可换紧凑与文字链)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "消息正文里 议题#号 的胶囊 (#1782): 状态图标 (进行中 topic accent, 已结 topic-done success, 放弃 topic 弱色加删除线) + #号 + 标题 (约 14 字省略), 点了进议题页; 看不到或不存在的号原样文字"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "认光秃 #数字; 看不到的议题画胶囊或露出标题; 为它轮询",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitSteps",
                 "nodes": [
                   {
@@ -3140,7 +3170,7 @@
                 ]
               }
             ],
-            "badge": "51"
+            "badge": "52"
           },
           {
             "id": "slots",

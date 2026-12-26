@@ -32,6 +32,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [topic-ref.md](features/topic-ref.md) | 聊天里引用议题 (#1782): `议题#号` 格式与不认的写法, 三种版式 (胶囊 / 紧凑 / 文字链, 外观里选, 默认胶囊), 点了进议题页, 看不到的原样文字, 两端入口与切点 |
 | [release-notes.md](features/release-notes.md) | 更新说明与更新页 (#787): PR 正文的 `## 更新说明` 段 (- 功能区 \| 一句话), notes-gate, 部署时生成 release-notes.json, 侧栏 更新动态, 更新页与新版本弹窗, 对照 Multica |
 | [cli-direct.md](features/cli-direct.md) | CLI 直连 BotArk (#1348): `hxaioa direct` 看人员池, 查额度, 发任务等回复, 听终局事件, 对 CF 0 个请求; 密钥来源, 本地缓存与失效, 省额度估算 |
 | [dispatch-stats.md](features/dispatch-stats.md) | 按群调度统计 (#1159): 云 Agent 页近 3 天每群派活, 完成, 失败, 超时, 在跑; 读时算一条 SQL 走两个部分索引, 不轮询 |

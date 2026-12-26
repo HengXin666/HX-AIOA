@@ -37,7 +37,7 @@ private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器)。 */
+/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.APPEARANCE.title, onBack) {
@@ -46,6 +46,7 @@ fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, 
                 AppearanceEditor(prefs.resolve()) { setPrefs(prefs.with(it)) }
             }
         }
+        TopicRefLookSection(prefs, setPrefs)
         SettingsGroup("背景", "卡片和栏是半透明玻璃, 壁纸会透出来。") { WallpaperSection(prefs, setPrefs) }
     }
 }
@@ -78,5 +79,17 @@ fun AboutPage(onBack: (() -> Unit)?) {
             RowDivider(false)
             InfoRow("仓库", stringResource(R.string.about_repo))
         }
+    }
+}
+
+/** 外观 → 议题引用 (#1782, 同 Web 外观): 三种版式选一个, 下面按选中的预览; 默认胶囊, 选回默认就不存。 */
+@Composable
+private fun TopicRefLookSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
+    val now = com.hengxin.aioa.kit.TopicRefLook.of(prefs.topicRef)
+    SettingsGroup("议题引用", "聊天里写 议题#号 时的样子, 点了进议题。") {
+        com.hengxin.aioa.kit.TopicRefLook.entries.forEach { l ->
+            ChoiceRow("topic", l.label, l == now) { setPrefs(prefs.copy(topicRef = l.key.takeIf { l != com.hengxin.aioa.kit.TopicRefLook.DEFAULT })) }
+        }
+        com.hengxin.aioa.kit.KitTopicRefPreview(now, Modifier.fillMaxWidth().padding(16.dp))
     }
 }
