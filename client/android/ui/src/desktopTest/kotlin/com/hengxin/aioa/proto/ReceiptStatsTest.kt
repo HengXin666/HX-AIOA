@@ -52,7 +52,9 @@ class ReceiptStatsTest {
         assert(web.contains(ReceiptStats.NOTE)) { "Web 说明文案变了" }
         assert(web.contains("cols={[\"Agent\", \"群\", ...RECEIPT_STATS_COLUMNS"))
         assert(web.contains("`\${a.receipts} (漏 \${a.missed.length})`"))
-        assert(web.contains("`合计: \${t.listeners} 个在听 · 回执 \${t.receipts} / 应回执 \${t.turns} · 省下等待 \${receiptSavedText(t.savedMs)} · 在线订阅 \${t.live}`"))
+        // 合计行文字在协议 receiptTotalText (#1736 单一口径), Web 只调它
+        assert(ts.contains("`合计: \${t.listeners} 个在听 · 回执 \${t.receipts} / 应回执 \${t.turns} · 省下等待 \${receiptSavedText(t.savedMs)} · 在线订阅 \${t.live}`"))
+        assert(web.contains("receiptTotalText(data)"))
         assert(web.contains("title=\"回执监听取不到\""))
     }
 }
