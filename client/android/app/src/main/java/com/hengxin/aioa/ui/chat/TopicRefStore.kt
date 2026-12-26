@@ -31,6 +31,9 @@ class TopicRefStore(
     private val queued = LinkedHashSet<Long>()
     private var batch: Job? = null
 
+    // 群流里收到新版议题卡时跟着换标题与状态
+    init { topics.onTopic = ::update }
+
     private fun local(id: Long): TopicRefInfo? = topics.lists.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == id } }?.let(::infoOf)
 
     override fun info(id: Long): TopicRefInfo? = local(id) ?: known[id]

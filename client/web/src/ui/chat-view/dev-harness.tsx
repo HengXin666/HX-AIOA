@@ -21,9 +21,8 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
-import { TOPIC_AGENT, topicFlood, topicScenario } from "./topic-mock";
+import { TOPIC_AGENT, topicFlood, topicRefScenario, topicScenario } from "./topic-mock";
 import { turnScenario } from "./turn-mock";
-import { topicRefs } from "../../core/topic-refs";
 import { topics } from "../../core/topics";
 import { topicOpenKey } from "../../core/topic-model";
 import { setRailTab } from "../chat/topic/parts";
@@ -98,22 +97,7 @@ if (new URLSearchParams(location.search).has("md")) {
   );
 }
 const Q = new URLSearchParams(location.search);
-// &topicref: 正文里 议题#号 的胶囊 (#1782, 图例 B): 进行中, 已结, 放弃, 看不到的号原样文字, 代码里与下级编号不认; 我那条在自己的气泡里
-if (Q.has("topicref")) {
-  topicRefs.prime(
-    [
-      { id: 24890, room: CH, title: "议题引用可点击跳转+状态图标·格式先图例", status: "open" },
-      { id: 24685, room: CH, title: "Agent 工作中控件统一", status: "done" },
-      { id: 24102, room: "g2", title: "旧版待办同步", status: "dropped" },
-    ],
-    [99999],
-  );
-  MESSAGES.push(
-    ev(lin, "这个先看 议题#24890, 跟 议题#24685 是一类问题; 议题#24102 已经放弃了", 2.5),
-    ev(helper, "不认的: #24924 是消息号, `议题#24890` 在代码里, 议题#24890.3 是下级编号, 议题#99999 你看不到", 1.5),
-    ev(me, "收到, 议题#24890 图例今晚出", 0.5),
-  );
-}
+if (Q.has("topicref")) MESSAGES.push(...(topicRefScenario({ ev, ch: CH, me, lin, helper }) as typeof MESSAGES)); // &topicref: 正文里 议题#号 (#1782)
 // &look=multica: 消息行用时间线排法 (外观 → 聊天样式); 不带是默认的 QQ 气泡 (#803)
 if (Q.get("look") === "multica") appearance.set({ chat: "multica" });
 const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
@@ -310,7 +294,6 @@ const WS_MEMBERS: Record<string, string[]> = { "w:novice": ["u1", "u2", "u_xm", 
 const VIEW: ProjectsView = JOIN
   ? { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:qa" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) }
   : { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:dev" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) };
-
 // &tasks=<n> (#416 P0-5): 本群 n 个等你确认的任务 (0 = 只有运行中的), 一个运行中, 一个在别的群 (不该出现); 点键的帧记在 window.__acts, 0.4 秒后回执并把任务记为完成
 const TASKS = Q.has("tasks") ? Math.max(0, Number(Q.get("tasks")) || 0) : -1;
 const task = (id: string, p: Partial<TaskSnapshot>): TaskSnapshot => ({ id, agent: "构建机器人", title: id, state: "waiting", created: NOW - 9 * MIN, updated: NOW - MIN, ...p });
