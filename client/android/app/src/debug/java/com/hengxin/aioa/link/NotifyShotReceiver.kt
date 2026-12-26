@@ -55,10 +55,10 @@ class NotifyShotReceiver : BroadcastReceiver() {
                 .put("channel", GROUP).also { if (i == BURST.size - 1) it.put("mentions", JSONArray().put("all")) }
         }
         "running" -> listOf(ev("demo-run", 9100, now, "event", PLUGIN_SRC, JSONObject()
-            .put("title", "云 Agent 「Codex」正在回复 \"帮我把安卓推送优化一下, 推送太大了, 而且有的一直顶置也清理不掉, 要小而克制\"")
+            .put("title", "云 Agent 「Codex」工作中")
             .put("live", JSONObject().put("ongoing", true).put("silent", true))).put("channel", PLUGIN_CH))
         "done" -> listOf(ev("demo-done", 9101, now, "event", PLUGIN_SRC, JSONObject()
-            .put("title", "云 Agent 「Hark」回复了")
+            .put("title", "云 Agent 「Hark」已回复")
             .put("summary", LONG)
             .put("live", JSONObject().put("ongoing", false))).put("channel", PLUGIN_CH)
             .put("actions", JSONArray().put(JSONObject().put("id", "open").put("label", "打开").put("url", "https://example.com"))))

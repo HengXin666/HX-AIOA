@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, ctxSourceId, declineOf, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, ctxSourceId, declineOf, withTail, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { eventText } from "../event-text";
 import { hopOf, isBotSource, senderUid } from "../bots";
@@ -87,7 +87,10 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
     const r = card.data.rcpt;
     if (r?.seq === ref.seq && r.to === to && (r.state ?? state) === state) return false;
     const summary = `${eventText(card)}\n\n${text}`.slice(0, CTX_TEXT_MAX);
-    const next = { ...card, seq: 0, ts: Date.now(), mentions: [to], hop: hopOf(ref), data: { ...card.data, summary, rcpt: { seq: ref.seq, to, state } } } as Envelope;
+    const now = Date.now();
+    // 卡尾小字 (#1835): 回执也续在卡尾, 两端画在状态那一行下面, 和这次覆盖同一次写入
+    const tailed = withTail(card.data.card, { at: now, text: receiptTail(core, to, state), tone: state === "done" ? "success" : "danger" });
+    const next = { ...card, seq: 0, ts: now, mentions: [to], hop: hopOf(ref), data: { ...card.data, card: tailed, summary, rcpt: { seq: ref.seq, to, state } } } as Envelope;
     await core.pipeline.ingest(next, null, turnRoute(core, room));
   } else {
     const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
@@ -97,6 +100,12 @@ async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string,
   }
   core.presence.sent(room, source.id);
   return true;
+}
+
+/** 卡尾那一行: 告诉了谁, 什么结果; 认不出收件人写 Agent。 */
+function receiptTail(core: Core, to: string, state: ReceiptState): string {
+  const g = to.startsWith(CTX_MENTION_PREFIX) ? core.ctx.store.grant(to.slice(CTX_MENTION_PREFIX.length)) : null;
+  return `已告诉 ${g?.name ?? "Agent"}: ${STATE_TEXT[state]}`;
 }
 
 /** 回执怎么到收件人: 经切点 agent.turn.receipt.post, core 单发一条 (postReceipt)。 */

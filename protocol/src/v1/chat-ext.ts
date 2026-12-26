@@ -3,6 +3,7 @@ import type { ChatMeta } from "./chat";
 import type { Envelope } from "./event";
 import type { FileRef } from "./files";
 import { VIEW_TONES, viewSeriesOf, type ViewTone } from "./plugin-view";
+import { parseCardTail, type MsgCardTail } from "./turn-layout";
 
 // @ 提醒 (#131): 账号 id, "agent:<keyId>" 或 "all"; 默认档提醒被 @ 的人, 免打扰时 @ 也不提醒 (notifyOf)
 export const MENTION_ALL = "all";
@@ -107,7 +108,8 @@ export type MsgCardFace = { title: string; state: { label: string; tone: ViewTon
 export const MSG_CARD_ROLES = ["user", "assistant"] as const;
 export type MsgCardWho = { id?: string; name: string };
 export type MsgCardSeg = { id: string; role: (typeof MSG_CARD_ROLES)[number]; who?: MsgCardWho; at?: number; parts: MsgCardPart[] };
-export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[] };
+// tail (#1835): 卡尾小字, 原来单发的通知 (已回复 / 出错 / 收到补充) 续在这里
+export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[] };
 export const MAX_CARD_PARTS = 40;
 export const MAX_CARD_SEGS = 40;
 export const MAX_CARD_ITEMS = 50;
@@ -211,7 +213,8 @@ export function parseMsgCard(v: unknown): MsgCard | string {
   if (!c || !among(MSG_CARD_STATES, c.state) || !Array.isArray(c.parts)) return "card 要是 { state, parts }";
   const face = faceOf(c.face);
   const segs = Array.isArray(c.segs) ? c.segs.slice(0, MAX_CARD_SEGS).map(cardSeg).filter((x): x is MsgCardSeg => x !== null) : undefined;
-  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}) };
+  const tail = parseCardTail(c.tail);
+  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}) };
   return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
 }
 

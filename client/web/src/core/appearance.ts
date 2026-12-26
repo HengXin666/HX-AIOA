@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, topicRefLookOf, type Appearance, type ChatLook, type ThemePlugin } from "./appearance-model";
-import type { TopicRefLook } from "@hx-aioa/protocol";
+import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, topicRefLookOf, turnLayoutPref, type Appearance, type ChatLook, type ThemePlugin } from "./appearance-model";
+import type { TopicRefLook, TurnLayout } from "@hx-aioa/protocol";
 import { STORAGE_APPEARANCE } from "./constants";
 import { Emitter } from "./emitter";
 
@@ -51,3 +51,6 @@ export const useChatLook = (): ChatLook => useSyncExternalStore(subscribe, chatL
 // 正文里 议题#号 的版式 (外观 → 议题引用, #1782)
 const topicRefLookNow = (): TopicRefLook => topicRefLookOf(user);
 export const useTopicRefLook = (): TopicRefLook => useSyncExternalStore(subscribe, topicRefLookNow, topicRefLookNow);
+// 云 Agent 群消息版式 (#1835, 外观 → 云 Agent 消息), 群流照它排 (切点 ui.chat.turn.layout)
+const turnLayoutNow = (): TurnLayout => turnLayoutPref(user);
+export const useTurnLayout = (): TurnLayout => useSyncExternalStore(subscribe, turnLayoutNow, turnLayoutNow);

@@ -252,7 +252,8 @@ export type RunNoticeInput = { messages: CloudMessage[]; state: MsgCardState; wh
 const ASK_SEG = "ask";
 const ME = "我";
 const SUMMARY_TEXT = 300;
-const HEAD: Record<MsgCardState, string> = { going: "正在回复", done: "回复了", error: "回复出错" };
+// 卡的标题 (#1835): 一个会话一张卡, 标题只写它现在的状态, 回的是哪句在卡里我那段与卡尾小字里; 词同回合卡 TURN_STATE_LABEL 与卡尾 TAIL_*
+const HEAD: Record<MsgCardState, string> = { going: "工作中", done: "已回复", error: "回复出错" };
 
 function push(parts: MsgCardPart[], part: MsgCardPart): void {
   const last = parts[parts.length - 1];
@@ -308,7 +309,7 @@ export function runNotice(input: RunNoticeInput): { text: string; card: MsgCard 
   const media = mediaText(parts.flatMap((p) => (p.type === "media" ? p.media : [])));
   const steps = parts.reduce((n, p) => n + (p.type === "steps" ? p.steps.length : 0), 0);
   const tail = [media, steps ? `${steps} 步操作` : ""].filter(Boolean).join(" · ");
-  const head = `云 Agent 「${input.who}」${input.head ?? HEAD[input.state]} "${input.quote}"`;
+  const head = `云 Agent 「${input.who}」${input.head ?? HEAD[input.state]}`;
   const text = [body || tail ? `${head}:` : head, body, tail].filter(Boolean).join("\n");
   // 段与平铺的 parts 各一份 (旧客户端只认 parts); 合起来超过上限时只留段
   const card: MsgCard = { state: input.state, parts, segs };

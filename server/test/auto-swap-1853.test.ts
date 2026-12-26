@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_BRIDGE_JOIN_MS, agentBridgeOf, bridgeGrantOf, dispatchFailCore, swapCandidates, type CtxDispatchBridgeReq, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AUTO_SWAP_RETRY_MS, AUTO_SWAP_WINDOW_MS, handOver, noteBase, swapDue, swapLate, swapUnstarted } from "../src/ctx/auto-swap";
+import { CtxStore } from "../src/ctx/store";
+import { memSql } from "./sql";
+
+// #1853 没开工自动换人: 没开工 / 没动静落定后, 与送达后过了报到时限没报到的, 服务端按 ctx swap 同一套候选经切点 agent.dispatch.fail 换人,
+// 收回原令牌, 给接手的在同一群 / 议题开桥接, 它报到时把原派活那条转给它; 换没换成都写进转发记录原因与群里一行
+const ISSUER = "u_in";
+const ROOM = "100008";
+const NOW = Date.now();
+type G = CtxGrant & CtxGrantSwap;
+const row = (a: Partial<CtxGatewayAgent> & { agentId: string; name: string }): CtxGatewayAgent => ({ gateway: "gw", gatewayName: "VPS", busy: false, quotaLeft: 90, platform: "hark", ...a });
+
+function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean } = {}) {
+  const store = new CtxStore(memSql());
+  const lines: string[] = [];
+  const forwarded: { grant: CtxGrant; seq: number; text: string }[] = [];
+  const asked: CtxDispatchBridgeReq[] = [];
+  const decided: unknown[] = [];
+  const agents = opt.agents ?? [row({ agentId: "old", name: "服务端开发-小降" }), row({ agentId: "b1", name: "服务端开发-小统", quotaLeft: 40 }), row({ agentId: "b2", name: "服务端开发-小寻", quotaLeft: 80 }), row({ agentId: "b3", name: "前端开发-衡昭", busy: true, quotaLeft: 99 })];
+  const issue = async (name: string, agentId: string, extra: Partial<G> = {}) => {
+    const r = await store.issue(ISSUER, { kind: "cloud-user", name, scope: { kind: "room", channel: ROOM }, perms: ["read", "send"], ttlMs: 86_400_000 });
+    const g = { ...store.grant(r.grant.id)!, target: { gateway: "gw", agentId }, workspace: true, ...extra } as G;
+    store.update(g);
+    return store.grant(g.id)! as G;
+  };
+  const aspects = (p: string) => {
+    if (p === "ctx.dispatch.agents") return [{ plugin: "t", run: async () => ({ agents }) }];
+    if (p === "agent.dispatch.fail") return [{ plugin: "t", run: async (x: unknown, next: () => Promise<unknown>) => (decided.push(x), opt.skip ? { skip: true } : next()) }];
+    if (p === "ctx.dispatch.bridge")
+      return [{ plugin: "t", run: async (x: { req: CtxDispatchBridgeReq }) => (asked.push(x.req), { grant: await issue(x.req.name, x.req.agentId, { delivered: NOW }), delivered: true }) }];
+    if (p === "ctx.dispatch.unplace") return [{ plugin: "t", run: async () => null }];
+    if (p === "agent.mention.forward") return [{ plugin: "t", run: async (x: { grant: CtxGrant; seq: number; text: string }) => (forwarded.push(x), { handled: true }) }];
+    return [];
+  };
+  const core = {
+    l2a: { on: () => true, get: () => ({}), aspects },
+    ctx: { store, revoked: () => undefined },
+    pipeline: { fromInput: async (i: { data?: { text?: string }; text?: string }) => void lines.push(JSON.stringify(i)) },
+    store: { bySeq: async (seq: number) => ({ seq, kind: "event", by: "u_owner", source: { id: "user:u_owner", type: "user" }, data: { title: "", summary: "@服务端开发-小降 修一下 #1853" } }) },
+  } as never;
+  return { core, store, lines, forwarded, asked, decided, issue };
+}
+
+test("该不该换: 送达后没报到超时与没开工 / 没动静的异常换; 进行中, 空闲, 别的异常, 过了时间窗或刚试过没换成的不换", async () => {
+  const t = setup();
+  const late = await t.issue("前端开发-小界", "x", { delivered: NOW - CTX_BRIDGE_JOIN_MS - 1 });
+  const lb = agentBridgeOf(bridgeGrantOf(late, null), NOW);
+  assert.deepEqual(swapDue(late, lb, null, NOW), { g: late, why: "接入说明送达后没报到" });
+  assert.equal(swapDue({ ...late, delivered: NOW - AUTO_SWAP_WINDOW_MS - 1 }, lb, null, NOW), null, "太久以前送达的不换");
+  assert.equal(swapDue({ ...late, autoSwap: { at: NOW - 60_000, why: "x" } }, lb, null, NOW), null, "刚试过没换成, 过重试间隔再来");
+  assert.ok(swapDue({ ...late, autoSwap: { at: NOW - AUTO_SWAP_RETRY_MS, why: "x" } }, lb, null, NOW));
+  const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
+  const fail = (reason: string) => ({ gid: g.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m", state: "failed" as const, reason, at: NOW - 600_000, done: NOW - 300_000 });
+  for (const why of [BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled]) {
+    const last = fail(why);
+    assert.deepEqual(swapDue(g, agentBridgeOf(bridgeGrantOf(g, last), NOW), last, NOW), { g, why, seq: 25783 });
+  }
+  const other = fail("网关没送到 (502), 请接入它的人看下网关后再 @");
+  assert.equal(swapDue(g, agentBridgeOf(bridgeGrantOf(g, other), NOW), other, NOW), null, "投递失败不在自动换的范围");
+  const idle = { ...fail(""), state: "replied" as const };
+  assert.equal(swapDue(g, agentBridgeOf(bridgeGrantOf(g, idle), NOW), idle, NOW), null);
+});
+
+test("候选与切点 core 同 ctx swap: 不是它, 不忙, 不在别的桥接里, 额度够; 分高的接手, 没人可换放弃", () => {
+  const agents = [row({ agentId: "old", name: "甲" }), row({ agentId: "b1", name: "乙", quotaLeft: 40 }), row({ agentId: "b2", name: "丙", quotaLeft: 80 }), row({ agentId: "b3", name: "丁", busy: true }), row({ agentId: "b4", name: "戊", quotaLeft: 10 })];
+  const c = swapCandidates(agents, { gateway: "gw", agentId: "old" }, new Set(["gw/b2"]));
+  assert.deepEqual(c.map((x) => x.id), ["gw/b1"]);
+  assert.deepEqual(dispatchFailCore({ cause: "unconfirmed", attempt: 2, candidates: c }), { to: "gw/b1" });
+  assert.deepEqual(dispatchFailCore({ cause: "unconfirmed", attempt: 2, candidates: [] }), { skip: true });
+  assert.deepEqual(dispatchFailCore({ cause: "502", attempt: 1, candidates: c }), { retry: true });
+});
+
+test("没开工落定后马上换: 经切点选分最高的, 同群同名开桥接, 收回原令牌, 转发记录与群里写已自动换给谁; 接手的报到时原活转给它", async () => {
+  const t = setup();
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
+  t.store.bridge({ gid: g.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m1", state: "failed", reason: BRIDGE_REASON.unstarted, at: NOW - 600_000, done: NOW - 10 });
+  const to = await swapUnstarted(t.core, { gid: g.id, seq: 25783 }, BRIDGE_REASON.unstarted);
+  assert.equal(to, "服务端开发-小寻", "同平台额度剩得多的");
+  assert.equal(t.decided.length, 1, "选人过切点 agent.dispatch.fail");
+  assert.deepEqual(t.asked, [{ gateway: "gw", agentId: "b2", room: ROOM, name: "服务端开发-小寻", workspace: true }]);
+  assert.equal(t.store.grant(g.id), null, "原令牌已收回");
+  assert.match(t.store.bridgeOf(g.id, 25783)!.reason, /没开工.*; 已自动换给 服务端开发-小寻/);
+  assert.equal(t.lines.length, 1);
+  assert.match(t.lines[0]!, /服务端开发-小降 @ 后 5 分钟没开工.*已自动换给 服务端开发-小寻/);
+  const next = t.store.grants(ISSUER).find((x) => x.name === "服务端开发-小寻")! as G;
+  assert.deepEqual(next.handover, { seq: 25783, from: "服务端开发-小降", n: 1 });
+  await handOver(t.core, next);
+  assert.equal(t.forwarded.length, 1);
+  assert.equal(t.forwarded[0]!.seq, 25783);
+  assert.equal(t.forwarded[0]!.grant.id, next.id);
+  assert.match(t.forwarded[0]!.text, /^@服务端开发-小降 修一下 #1853\n\(这句话原本 @ 的是 服务端开发-小降, 服务端开发-小降 没开工, 自动转给了你\)$/);
+  assert.equal(await swapUnstarted(t.core, { gid: g.id, seq: 25783 }, BRIDGE_REASON.unstarted), undefined, "再来一次找不到原令牌, 不重复换");
+});
+
+test("没人可换或切点放弃: 不收回, 原因写明没有自动换人与为什么, 群里只说一次; 接手的也没开工最多换 2 次", async () => {
+  const t = setup({ agents: [row({ agentId: "old", name: "服务端开发-小降" }), row({ agentId: "b3", name: "前端开发-衡昭", busy: true })] });
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
+  t.store.bridge({ gid: g.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m1", state: "failed", reason: BRIDGE_REASON.unstarted, at: NOW - 600_000, done: NOW - 10 });
+  assert.equal(await swapUnstarted(t.core, { gid: g.id, seq: 25783 }, BRIDGE_REASON.unstarted), undefined);
+  assert.ok(t.store.grant(g.id), "没换成不收回");
+  assert.match(t.store.bridgeOf(g.id, 25783)!.reason, /; 没有自动换人: 没有不忙, 额度够, 不在别的桥接里的$/);
+  assert.equal((t.store.grant(g.id) as G).autoSwap?.why, "没有自动换人: 没有不忙, 额度够, 不在别的桥接里的");
+  assert.equal(await swapLate(t.core, ISSUER, NOW + AUTO_SWAP_RETRY_MS + 1), 0);
+  assert.equal(t.lines.length, 1, "结果没变不再在群里说");
+  const s = setup({ skip: true });
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const h = await s.issue("服务端开发-小统", "b1", { joined: NOW - 600_000, handover: { seq: 25783, from: "服务端开发-小降", n: AUTO_SWAP_MAX } });
+  await swapUnstarted(s.core, { gid: h.id, seq: 25790 }, BRIDGE_REASON.unstarted);
+  assert.equal(s.decided.length, 0, "换满次数不再选人");
+  assert.match(s.lines[0]!, /已自动换过 2 次/);
+  const k = await s.issue("服务端开发-小渎", "old", { joined: NOW - 600_000 });
+  await swapUnstarted(s.core, { gid: k.id, seq: 25844 }, BRIDGE_REASON.unstarted);
+  assert.equal(s.decided.length, 1);
+  assert.ok(s.store.grant(k.id), "插件放弃就不换");
+  assert.match(s.lines[1]!, /没有自动换人: 切点放弃换人/);
+});
+
+test("对账自动换: 送达后过了报到时限没报到的换掉, 接手的带上它最近那件活", async () => {
+  const t = setup();
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const late = await t.issue("前端开发-小界", "old", { delivered: NOW - 4 * 3600_000 });
+  t.store.bridge({ gid: late.id, seq: 24921, room: ROOM, gateway: "gw", mid: "m2", state: "replied", reason: "", at: NOW - 4 * 3600_000, done: NOW - 4 * 3600_000 });
+  assert.equal(await swapLate(t.core, ISSUER, NOW), 1);
+  assert.equal(t.store.grant(late.id), null);
+  const next = t.store.grants(ISSUER).find((x) => x.name === "服务端开发-小寻") as G;
+  assert.deepEqual(next.handover, { seq: 24921, from: "前端开发-小界", n: 1 });
+  assert.match(t.lines[0]!, /前端开发-小界 接入说明送达后没报到; 已自动换给 服务端开发-小寻/);
+});

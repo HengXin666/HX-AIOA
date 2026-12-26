@@ -1,7 +1,8 @@
 import { CLOUD_AGENT_WATCH_STEPS_S, parseMsgCard, type CloudMessage, type MsgCard, type MsgCardState } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
-import { notifyPluginGroup, runDelivery, runGoing, runKey, runShown } from "./notify";
+import { convKey, mergeRun, runPart, runSegs } from "./conv-card";
+import { convShown, notifyPluginGroup, runDelivery, runGoing } from "./notify";
 import { collectRun, runNotice, runSettled } from "./render";
 import type { RunRow } from "./run-hub";
 import type { CloudAgentService } from "./service";
@@ -103,7 +104,7 @@ export async function runMessages(svc: CloudAgentService, r: RunRow): Promise<Cl
 }
 
 /**
- * 重取整轮, 重画通知群里那张卡片 (同一个 key 原地换); 内容没变不写。
+ * 重取整轮, 重画通知群里这个会话那张卡 (#1835: 同一个 key 原地换, 这次发送续成一段, 落定记在卡尾); 内容没变不写。
  * 回调 (hook), 定时跟进与打开会话都走这里; 第一次落定才响, 进行中与落定后的补发只走长连。
  */
 export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt: { hook?: HookSignal; list?: CloudMessage[]; expired?: boolean }, now = Date.now()): Promise<MsgCardState> {
@@ -118,7 +119,8 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
     }
   }
   const run = collectRun(list, r.messageId, hook?.messageId);
-  const shown = await runShown(core, svc.uid, r.messageId);
+  const conv = await convShown(core, svc.uid, r);
+  const shown = runPart(conv?.card, r.messageId);
   const quote = r.text.slice(0, QUOTE_MAX);
   const base = { messages: run, who: r.agentName || r.agentId || "云端", quote, ask: r.text };
   const failed = hook && hook.status !== "done" ? hook : undefined;
@@ -126,17 +128,18 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
   let state: MsgCardState = "going";
   if (failed || (finalBefore && r.status !== "done")) state = "error";
   else if (finalBefore || (hook && (runSettled(run) || !run.length))) state = "done";
-  else if (runSettled(run) && sameCard(shown?.card?.parts, stored(runNotice({ ...base, state: "going" }).card).parts)) state = "done";
+  else if (runSettled(run) && sameCard(shown?.segs, stored({ state: "going", parts: [], segs: runSegs(runNotice({ ...base, state: "going" }).card, r.messageId) }).segs)) state = "done";
   else if (opt.expired) state = "error";
   if (state === "going" && !run.length) return state;
   const error = failed ? hook!.error || (failed.status === "interrupted" ? "回复被中断" : "未知错误") : opt.expired && state === "error" ? TOO_LONG : r.error || undefined;
   const head = failed?.status === "interrupted" ? "回复被中断" : undefined;
   const out = runNotice({ ...base, state, ...(head ? { head } : {}), ...(state === "error" && error ? { error } : {}), ...(hook?.preview ? { fallback: hook.preview } : {}) });
   const ongoing = state === "going";
-  if (!(shown && shown.text === out.text && sameCard(shown.card, stored(out.card)))) {
+  const card = mergeRun(conv?.card, r.messageId, out.card, { quote, ...(state === "error" && error ? { error } : {}), now });
+  if (!(conv && conv.text === out.text && sameCard(conv.card, stored(card)))) {
     const d = runDelivery(state, !finalBefore && !ongoing && !opt.expired);
     const link = { gateway: r.gateway, accountId: r.accountId, projectId: r.projectId };
-    await notifyPluginGroup(core, svc.uid, out.text, d.route, link, { key: runKey(r.messageId), live: d.live, card: out.card });
+    await notifyPluginGroup(core, svc.uid, out.text, d.route, link, { key: convKey(r), live: d.live, card });
   }
   if (!finalBefore && !ongoing && !opt.expired) {
     const status = failed ? failed.status : state === "done" ? "done" : "error";
@@ -154,7 +157,7 @@ export async function followAccount(svc: CloudAgentService, core: Core, rows: Ru
   const due: { r: RunRow; key: string; expired: boolean }[] = [];
   for (const r of rows) {
     const at = followNext(r, now);
-    const expired = at === undefined && r.status === "running" && runGoing(await runShown(core, svc.uid, r.messageId));
+    const expired = at === undefined && r.status === "running" && runGoing(await convShown(core, svc.uid, r), r.messageId);
     if (at === undefined && !expired) continue;
     const key = `${r.gateway}|${r.accountId ?? ""}|${r.projectId ?? ""}|${r.agentId}`;
     if (!lists.has(key)) lists.set(key, runMessages(svc, r));

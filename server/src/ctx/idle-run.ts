@@ -7,6 +7,7 @@ import { ghOf as ghHub, ghUsers } from "../gh/gate";
 import { todoSvc } from "../plugins/todo-svc";
 import { hintRoute } from "../rules/engine";
 import { listTopics } from "../topic/service";
+import { swapLate } from "./auto-swap";
 import { failRows } from "./dispatch-fail";
 import type { GrantPoints } from "./grant-points";
 import { ghKey, idleDue, idleJudge, idleText, type IdleBoard, type IdleTopic } from "./idle-watch";
@@ -92,6 +93,8 @@ export const alertCore =
 /** cron 调: 判卡点, 去重, 按群各送一条; 返回送了几个群。 */
 export async function idleWatch(core: Core, storage: DurableObjectStorage, now = Date.now()): Promise<number> {
   const uid = core.users.ownerId();
+  // 先自动换掉没报到超时与没开工的 (#1853), 换完再判卡点, 提醒里就是换过之后的样子
+  await swapLate(core, uid, now).catch((e: unknown) => console.warn("对账自动换人失败:", e));
   const scan = await aop.run(core, "ctx.idle.scan", { uid, now }, scanCore(core));
   const { due, sent } = idleDue(scan.items, (await storage.get<Record<string, number>>(KEY_SENT)) ?? {}, now);
   if (!due.length) return 0;

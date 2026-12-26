@@ -5,19 +5,20 @@ import { ApiFail } from "../http";
 import { clearNoWorkspace, refusedAt, refusedOf } from "./dispatch-fail";
 import { ERR_BRIDGE_NO_WS, ERR_BRIDGE_READONLY } from "./constants";
 import { revokeGrant } from "./grant-points";
+import type { Bridge } from "./store";
 
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
 const BRIDGE_KIND = "cloud-user";
 const GATEWAY_BUSY = "busy";
 type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
-export type Live = { g: CtxGrant; b: CtxAgentBridge };
+export type Live = { g: CtxGrant; b: CtxAgentBridge; last: Bridge | null };
 
 /** 颁发人没过期的桥接令牌连同状态; 一条 bridgeLatestMany 取完最近一回合。 */
 export function liveBridges(core: Core, uid: string, now: number): Live[] {
   const mine = core.ctx.store.grants(uid).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.expires > now && g.scope.kind === "room");
   if (!mine.length) return [];
   const last = core.ctx.store.bridgeLatestMany(mine.map((g) => g.id));
-  return mine.map((g) => ({ g, b: agentBridgeOf(bridgeGrantOf(g, last.get(g.id) ?? null), now) }));
+  return mine.map((g) => ({ g, b: agentBridgeOf(bridgeGrantOf(g, last.get(g.id) ?? null), now), last: last.get(g.id) ?? null }));
 }
 
 /**
