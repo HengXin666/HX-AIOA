@@ -76,11 +76,11 @@ function perMessage(old: boolean): number {
   return box.rows / 1000;
 }
 
-test("每条消息写行: 整表 ev_kind 换部分索引省 1 行 (#1462 后基数 3.6)", () => {
+test("每条消息写行: 整表 ev_kind 换部分索引省 1 行 (#23241 去掉 ev_cid 后基数 3.1)", () => {
   const before = perMessage(true);
   const after = perMessage(false);
-  assert.equal(before, 4.6);
-  assert.equal(after, 3.6);
+  assert.equal(before, 4.1);
+  assert.equal(after, 3.1);
   // 1,000 条/天 → 省 1,000 行/天; 卡片 put (删 + 插) 每次再省 2 行
   assert.equal(Math.round((before - after) * 1000), 1000);
 });
@@ -214,7 +214,7 @@ test("旧库唤醒: 删掉整表 ev_kind, 建部分索引; 去重, cid, 墓碑, 
   const names = evIndexes(sql).map((i) => i.name);
   assert.ok(!names.includes("ev_kind"));
   assert.ok(names.includes("ev_kind_rare"));
-  for (const keep of ["ev_cid", "ev_dedupe", "ev_gone", "ev_grp_topic", "ev_stream", "ev_topic"]) assert.ok(names.includes(keep), keep);
+  for (const keep of ["ev_dedupe", "ev_gone", "ev_grp_topic", "ev_stream", "ev_topic"]) assert.ok(names.includes(keep), keep);
   // 再唤醒一次不再写
   new EventStore(sql, (fn) => fn());
   assert.deepEqual(evIndexes(sql).map((i) => i.name), names);

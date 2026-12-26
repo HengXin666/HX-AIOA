@@ -50,11 +50,11 @@ function writesPerMessage(old: boolean): number {
   return rows / 1000;
 }
 
-test("每条消息写行: 样本 4.5 -> 3.6, 普通群消息 4 -> 3 (含 sqlite_sequence 即 5 -> 4), 议题消息不变", () => {
+test("每条消息写行: 样本 4.0 -> 3.1 (#23241 去掉 ev_cid 后的基数), 普通群消息 3 -> 3 (含 sqlite_sequence 即 4), 议题消息不变", () => {
   const before = writesPerMessage(true);
   const after = writesPerMessage(false);
-  assert.equal(before, 4.5);
-  assert.equal(after, 3.6);
+  assert.equal(before, 4);
+  assert.equal(after, 3.1);
   // 1,000 条/天, 议题占 10% → 省 900 行/天
   assert.equal(Math.round((before - after) * 1000), 900);
   for (const old of [true, false]) {
@@ -64,7 +64,7 @@ test("每条消息写行: 样本 4.5 -> 3.6, 普通群消息 4 -> 3 (含 sqlite_
     const plain = store.put(msg(1)).seq;
     const cid = store.put(msg(2)).seq;
     const topic = store.put(msg(9)).seq;
-    assert.deepEqual([rowCost(sql, plain), rowCost(sql, cid), rowCost(sql, topic)], old ? [4, 5, 4] : [3, 4, 4]);
+    assert.deepEqual([rowCost(sql, plain), rowCost(sql, cid), rowCost(sql, topic)], old ? [4, 4, 4] : [3, 3, 4]);
   }
 });
 
@@ -156,19 +156,18 @@ test("clearGroup 拆两条 DELETE: 删的条数与剩下的行和改前一样", 
   assert.deepEqual(left(b.sql), left(a.sql));
 });
 
-test("seq 补拉, cid 去重, dedupe, 墓碑: 结果与查询计划都不变", () => {
+test("seq 补拉, cid 去重, dedupe, 墓碑: 结果与查询计划都不变", async () => {
   const a = seeded(true);
   const b = seeded(false);
-  const run = (s: EventStore) => ({
+  const run = async (s: EventStore) => ({
     since: seqs(s.since(700, 100)),
-    cid: seqs(s.byCid("c400", 0)),
+    cid: seqs(await s.byCid("c400", 0)),
     dedupe: s.byDedupe("agent1|d17")?.seq ?? null,
     prefix: seqs(s.byDedupePrefix("user:u1|d")),
     floor: (s.pruneTombstones(5000 + 1300), s.floor()),
   });
-  assert.deepEqual(run(b.store), run(a.store));
+  assert.deepEqual(await run(b.store), await run(a.store));
   const plan = (q: string, ...p: unknown[]) => b.sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${q}`, ...p).toArray().map((r) => r.detail).join(" | ");
-  assert.match(plan("SELECT seq, body FROM ev WHERE cid = ? AND ts >= ?", "c1", 0), /USING INDEX ev_cid/);
   assert.match(plan("SELECT seq, body FROM ev WHERE dedupe = ? ORDER BY seq DESC LIMIT 1", "x"), /USING INDEX ev_dedupe/);
   assert.match(plan("DELETE FROM ev WHERE gone < ?", 1), /USING INDEX ev_gone/);
   assert.match(plan("SELECT seq, body FROM ev WHERE seq > ? ORDER BY seq LIMIT ?", 1, 1), /INTEGER PRIMARY KEY/);
@@ -228,7 +227,8 @@ test("索引: 新库只有 ev_grp_topic 没有 ev_grp; 旧库唤醒后 ev_grp �
   new EventStore(old, (fn) => fn());
   const after = names(old);
   assert.ok(!after.includes("ev_grp"));
-  for (const keep of ["ev_cid", "ev_dedupe", "ev_gone", "ev_grp_topic", "ev_kind_rare", "ev_stream", "ev_topic"]) assert.ok(after.includes(keep), keep);
+  for (const keep of ["ev_dedupe", "ev_gone", "ev_grp_topic", "ev_kind_rare", "ev_stream", "ev_topic"]) assert.ok(after.includes(keep), keep);
+  assert.ok(!after.includes("ev_cid"));
   assert.equal(indexes(old).find((i) => i.name === "ev_grp_topic")?.sql, NEW_GRP);
 });
 
