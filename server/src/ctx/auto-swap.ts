@@ -9,6 +9,7 @@ import { liveBridges, wsLanded } from "./pool";
 import { systemLine } from "./quota-watch";
 import type { Bridge } from "./store";
 import { homeTopic, topicReachStrict } from "./topic-scope";
+import { handoverGrant } from "./workspaces";
 
 // 没开工自动换人 (#1853): 回合落定为没开工 / 开工后没动静, 或接入说明送达后过了报到时限没报到时, 按 ctx swap 同一套候选经切点 agent.dispatch.fail 选接手的,
 // 给它在同一群 / 议题开桥接, 收回原令牌, 它报到时把原派活那条转给它; 换没换成都写进原转发记录的原因与群里一行系统提示
@@ -110,7 +111,9 @@ export function handName(pick: { name: string; agentId: string }, from: string):
 async function done(core: Core, d: SwapDue, id: string, handover: NonNullable<CtxGrantSwap["handover"]>, name: string, now: number): Promise<string> {
   const to = core.ctx.store.grant(id);
   if (to) core.ctx.store.update({ ...to, handover } as G);
-  await revokeGrant(core, d.g, "revoke");
+  // #1899: 原令牌上补授过的工作区跟到接手的新令牌, 不只剩群映射里的
+  await revokeGrant(core, d.g, "handover");
+  await handoverGrant(core, { from: d.g, ...(to ? { to: core.ctx.store.grant(id) ?? to } : {}) });
   await note(core, d, swapDoneTail(name), true, now);
   return name;
 }

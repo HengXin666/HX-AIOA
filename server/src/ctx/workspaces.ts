@@ -150,6 +150,9 @@ export const grantWorkspace = (core: CtxReq["core"], x: PointIn<"agent.workspace
     throw new ApiFail(409, CODE_CONFLICT, ERR_WS_GRANT_NO_HXOA);
   });
 
+/** 切点 agent.grant.handover (#1899): 自动换人与取消重开换令牌时调; core 不搬任何东西, hxoa 切面把直授搬给新令牌。 */
+export const handoverGrant = (core: CtxReq["core"], x: PointIn<"agent.grant.handover">) => aop.run(core, "agent.grant.handover", x, async () => ({ carried: [] as string[] }));
+
 /** POST /ctx/workspaces (#1212): 要 provision; 开通与核验都在切点 agent.workspace.provision, 这里只校验入参与补齐结果。 */
 export async function provision(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("provision")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_PROVISION_PERM);

@@ -20,6 +20,7 @@ function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean; failFor?: stri
   const forwarded: { grant: CtxGrant; seq: number; text: string }[] = [];
   const asked: CtxDispatchBridgeReq[] = [];
   const decided: unknown[] = [];
+  const handed: { from: string; to?: string; cause?: string }[] = [];
   const agents = opt.agents ?? [row({ agentId: "old", name: "服务端开发-小降" }), row({ agentId: "b1", name: "服务端开发-小统", quotaLeft: 40 }), row({ agentId: "b2", name: "服务端开发-小寻", quotaLeft: 80 }), row({ agentId: "b3", name: "前端开发-衡昭", busy: true, quotaLeft: 99 })];
   const issue = async (name: string, agentId: string, extra: Partial<G> = {}) => {
     const r = await store.issue(ISSUER, { kind: "cloud-user", name, scope: { kind: "room", channel: ROOM }, perms: ["read", "send"], ttlMs: 86_400_000 });
@@ -33,6 +34,8 @@ function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean; failFor?: stri
     if (p === "ctx.dispatch.bridge")
       return [{ plugin: "t", run: async (x: { req: CtxDispatchBridgeReq }) => (asked.push(x.req), x.req.agentId === opt.failFor ? Promise.reject(new Error("账号已标记仅本地使用, 禁止桥接")) : { grant: await issue(x.req.name, x.req.agentId, { delivered: NOW }), delivered: true }) }];
     if (p === "ctx.dispatch.unplace") return [{ plugin: "t", run: async () => null }];
+    if (p === "agent.grant.revoke") return [{ plugin: "t", run: async (x: { grant: CtxGrant; cause: string }, next: () => Promise<unknown>) => (handed.push({ from: x.grant.id, cause: x.cause }), next()) }];
+    if (p === "agent.grant.handover") return [{ plugin: "t", run: async (x: { from: CtxGrant; to?: CtxGrant }, next: () => Promise<unknown>) => (handed.push({ from: x.from.id, ...(x.to ? { to: x.to.id } : {}) }), next()) }];
     if (p === "agent.mention.forward") return [{ plugin: "t", run: async (x: { grant: CtxGrant; seq: number; text: string }) => (forwarded.push(x), { handled: true }) }];
     return [];
   };
@@ -42,7 +45,7 @@ function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean; failFor?: stri
     pipeline: { fromInput: async (i: { data?: { text?: string }; text?: string }) => void lines.push(JSON.stringify(i)) },
     store: { bySeq: async (seq: number) => ({ seq, kind: "event", by: "u_owner", source: { id: "user:u_owner", type: "user" }, data: { title: "", summary: "@服务端开发-小降 修一下 #1853" } }) },
   } as never;
-  return { core, store, lines, forwarded, asked, decided, issue };
+  return { core, store, lines, forwarded, asked, decided, issue, handed };
 }
 
 test("该不该换: 送达后没报到超时与没开工 / 没动静的异常换; 进行中, 空闲, 别的异常, 过了时间窗或刚试过没换成的不换", async () => {
@@ -89,6 +92,7 @@ test("没开工落定后马上换: 经切点选分最高的, 同群同名开桥�
   assert.match(t.lines[0]!, /服务端开发-小降 @ 后 5 分钟没开工.*已自动换给 服务端开发-小寻/);
   const next = t.store.grants(ISSUER).find((x) => x.name === "服务端开发-小寻")! as G;
   assert.deepEqual(next.handover, { seq: 25783, from: "服务端开发-小降", n: 1 });
+  assert.deepEqual(t.handed, [{ from: g.id, cause: "handover" }, { from: g.id, to: next.id }], "#1899 原令牌按 handover 吊销, 补授过的工作区经切点搬给接手的");
   await handOver(t.core, next);
   assert.equal(t.forwarded.length, 1);
   assert.equal(t.forwarded[0]!.seq, 25783);
