@@ -23,6 +23,10 @@ export function rowOf(ev: Envelope) {
  */
 // 每天增量对账的 seq 水位 (#1544), 存邮件设置表
 const KEY_RECONCILE_SEQ = "reconcile_seq";
+const KEY_RECONCILE_BOOT = "reconcile_boot"; // 自举整对翻到哪个索引 ev (#23111); null 是对完了或从没开过
+/** 自举整对每天最多对几条索引 (Hub 里按 id 主键各读一行)。 */
+export const BOOT_BATCH = 500;
+const IN_CHUNK = 90; // DO 的 SQL 每句最多 100 个绑定参数
 // 推送 "短时间同类合并" 要看近期同类: 信不在 ev 里, 本实例记最近几封 (#1594)
 const RECENT_DOCS = 50;
 // 卡的落库改动按窗口合并 (#1608): 距上次落库超过窗口的第一封立刻落库, 窗口内后来的到点一次落库; 要响铃的不排队
@@ -235,8 +239,26 @@ export class MailService {
     const mark = this.getConf<number | null>(KEY_RECONCILE_SEQ, null);
     const head = this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev").one().m ?? 0;
     const gone = (q: string) => this.sql.exec<{ id: string }>(q, MAIL_CHANNEL, mark ?? 0).toArray().map((r) => r.id);
-    const n = mark === null ? await this.reconcile(now) : await this.d1.dropGone([...gone("SELECT id FROM ev INDEXED BY ev_stream WHERE grp = ?1 AND topic IS NULL AND seq > ?2 AND gone IS NOT NULL"), ...gone("SELECT id FROM ev INDEXED BY ev_grp_topic WHERE grp = ?1 AND topic IS NOT NULL AND seq > ?2 AND gone IS NOT NULL")], now - FWD_KEEP_MS);
+    // 没有水位 (第一次, 设置丢了) 不再整读邮件群全部 id (#23111): 水位定在此刻的头, 之前的按索引翻页, 每天对一页
+    if (mark === null) await this.setConf(KEY_RECONCILE_BOOT, "");
+    const n = mark === null ? 0 : await this.d1.dropGone([...gone("SELECT id FROM ev INDEXED BY ev_stream WHERE grp = ?1 AND topic IS NULL AND seq > ?2 AND gone IS NOT NULL"), ...gone("SELECT id FROM ev INDEXED BY ev_grp_topic WHERE grp = ?1 AND topic IS NOT NULL AND seq > ?2 AND gone IS NOT NULL")], now - FWD_KEEP_MS);
     if (head !== mark) await this.setConf(KEY_RECONCILE_SEQ, head);
+    return n + (await this.reconcileBoot(now));
+  }
+
+  /** 自举整对的一页 (#23111): 索引里接着翻 BOOT_BATCH 条, 不在邮件群或已撤回的删掉 (同 reconcile 的判定, 存在插件后端的不判); 翻完记 null。 */
+  private async reconcileBoot(now: number): Promise<number> {
+    const after = this.getConf<string | null>(KEY_RECONCILE_BOOT, null);
+    if (after === null) return 0;
+    const ids = await this.d1.page(after, BOOT_BATCH);
+    const check = ids.filter((id) => !isDoc(id));
+    const alive = new Set<string>();
+    for (let i = 0; i < check.length; i += IN_CHUNK) {
+      const part = check.slice(i, i + IN_CHUNK);
+      for (const r of this.sql.exec<{ id: string }>(`SELECT id FROM ev WHERE id IN (${part.map(() => "?").join(", ")}) AND grp = ? AND gone IS NULL`, ...part, MAIL_CHANNEL).toArray()) alive.add(r.id);
+    }
+    const n = await this.d1.dropGone(check.filter((id) => !alive.has(id)), now - FWD_KEEP_MS);
+    await this.setConf(KEY_RECONCILE_BOOT, ids.length < BOOT_BATCH ? null : ids[ids.length - 1]);
     return n;
   }
 }
