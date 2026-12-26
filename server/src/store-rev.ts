@@ -244,6 +244,14 @@ export type Run = { lo: number; hi: number; rows: Envelope[]; start: boolean };
 /** 读库: 群 room 群流里 from <= seq < before 最新的 limit 行, 升序。 */
 export type RangeRead = (room: string, from: number, before: number, limit: number) => Envelope[];
 
+/** 按 seq 插进升序的行; 同号已在就换成新版。 */
+export function insertBySeq(rows: Envelope[], ev: Envelope): void {
+  let i = rows.length;
+  while (i > 0 && rows[i - 1]!.seq > ev.seq) i--;
+  if (i > 0 && rows[i - 1]!.seq === ev.seq) rows[i - 1] = ev;
+  else rows.splice(i, 0, ev);
+}
+
 const ROOM_ROWS_MAX = 2400; // 一次搜索每群最多扫 2000 行 (CTX_SEARCH_SCAN), 留一页余量
 const ROWS_MAX = 8000; // 全部群合计, 超了按最久没用的群丢
 const ROOMS_MAX = 32;
@@ -323,6 +331,16 @@ export class ScanRuns {
     }
   }
 
+  /** 群流里按旧号插了一行 (开张卡落定, #1631): 落在段 [lo, hi) 里就按 seq 插进去, 段仍完整 (#1794)。 */
+  insert(room: string, ev: Envelope): void {
+    const r = this.runs.get(room);
+    if (!r || ev.seq < r.lo || ev.seq >= r.hi) return;
+    insertBySeq(r.rows, ev);
+    this.total++;
+    if (this.total > ROWS_MAX) this.touch(room, r);
+    this.onChange(room, r);
+  }
+
   /** 原地改了这一行 (seq, 群, 议题都不变): 段里有就换成新版。 */
   patch(ev: Envelope): void {
     for (const [room, r] of this.runs) {
@@ -363,6 +381,8 @@ export class ScanRuns {
   }
 }
 
+const CARDS_ALL = 256; // 改过卡的议题一次读全的上限, 超了照旧逐张读
+
 /** 议题卡的叠加内容 (#1622): 盖在 seq 这一行上; 记在议题行 card 列, 和改卡同一条 UPDATE。 */
 export type CardOver = { seq: number; data: EventData };
 const isTopicCard = (ev: Envelope): ev is Extract<Envelope, { kind: "event" }> => ev.kind === "event" && !!ev.dedupeKey?.startsWith(TOPIC_KEY_PREFIX) && !ev.dedupeKey.endsWith(TOPIC_END_SUFFIX);
@@ -376,6 +396,9 @@ export class CardOverlay {
   private readonly memo = new Map<number, CardOver | null>();
   private readonly stamps = new Map<string, { head: number; grp: string }>();
   load: (topic: number) => CardOver | null = () => null;
+  // 改过的卡一次读全 (#1794): 搜索一次扫过几十张卡, 原来每张一条 SELECT card; 限量读到 cap 张以内就算全, 之后没有的都是没改过
+  loadAll: (cap: number) => Map<number, CardOver> | null | undefined = () => undefined; // undefined: 还没接上议题表, 下次再试
+  private all: "no" | "yes" | "tried" = "no";
 
   set(topic: number, over: CardOver, ev: { id: string; grp: string }, head: number): void {
     this.memo.set(topic, over);
@@ -390,7 +413,16 @@ export class CardOverlay {
     if (!isTopicCard(ev) || ev.deleted || !ev.data.topic?.id) return ev;
     const id = ev.data.topic.id;
     let o = this.memo.get(id);
-    if (o === undefined) this.memo.set(id, (o = this.load(id)));
+    if (o === undefined && this.all === "no") {
+      const got = this.loadAll(CARDS_ALL);
+      if (got !== undefined) this.all = "tried";
+      if (got) {
+        this.all = "yes";
+        for (const [k, v] of got) if (!this.memo.has(k)) this.memo.set(k, v);
+        o = this.memo.get(id);
+      }
+    }
+    if (o === undefined) this.memo.set(id, (o = this.all === "yes" ? null : this.load(id)));
     return o && o.seq === ev.seq ? ({ ...ev, data: o.data } as Envelope) : ev;
   }
 

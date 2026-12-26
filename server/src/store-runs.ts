@@ -1,5 +1,5 @@
 import type { Envelope } from "@hx-aioa/protocol";
-import type { Run, ScanRuns } from "./store-rev";
+import { insertBySeq, type Run, type ScanRuns } from "./store-rev";
 
 // 搜索扫过的群流段跨冷唤醒保留 (#1687): 每群一份存边缘缓存 (同 ev 尾巴快照, 不占 DO 行读写), 冷实例搜这个群前接上。
 // 段在内存时内存为准, 改过就排队回存; 不在内存时写入经同一条队列改边缘那份; 换代号 (gen) 作废全部。
@@ -56,6 +56,12 @@ export class EdgeRuns {
     if (room !== null) this.cold(room, seq, (rows, i) => void rows.splice(i, 1));
   }
 
+  /** 群流里按旧号插了一行 (开张卡落定): 段里与边缘那份都按 seq 插进去, 不再整群作废 (#1794)。 */
+  insert(ev: Envelope, room: string): void {
+    this.runs.insert(room, ev);
+    this.cold(room, ev.seq, (rows) => insertBySeq(rows, ev), true);
+  }
+
   /** 原地改了这一行 (seq, 群, 议题不变)。 */
   patch(ev: Envelope, room: string | null): void {
     this.runs.patch(ev);
@@ -83,7 +89,8 @@ export class EdgeRuns {
     void this.enqueue(() => edge.setGen(gen)).catch(() => undefined);
   }
 
-  private cold(room: string, seq: number, apply: (rows: Envelope[], i: number) => void): void {
+  // add: 这一行原来不在段里 (插入), 只要落在 [lo, hi) 就改; 否则要段里找得到这一行
+  private cold(room: string, seq: number, apply: (rows: Envelope[], i: number) => void, add = false): void {
     const edge = this.edge;
     if (!edge || this.runs.has(room)) return;
     this.edits++;
@@ -93,7 +100,7 @@ export class EdgeRuns {
       const s = await edge.get(room);
       if (epoch !== this.epoch || !s || s.v !== RUN_V || s.gen !== gen || seq < s.run.lo || seq >= s.run.hi) return;
       const i = s.run.rows.findIndex((e) => e.seq === seq);
-      if (i < 0) return;
+      if (i < 0 && !add) return;
       apply(s.run.rows, i);
       await edge.put(room, s);
     }).catch(() => edge.drop(room).catch(() => undefined));

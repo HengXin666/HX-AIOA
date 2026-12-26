@@ -10,6 +10,8 @@ import type { StatOld } from "./topic/store";
 import type { StatSink } from "./store-stat";
 
 const COLS = "seq, body", META_FLOOR = "floor";
+// 清墓碑时逐行摘出搜索段的上限 (#1794); 超过就整份换代
+const PRUNE_EXACT = 200;
 // 后加的列; grp 与 gone 一起补 (回填见 addColumns)
 const EV_COLUMNS = [["grp", "TEXT"], ["gone", "INTEGER"], ["cid", "TEXT"], ["topic", "INTEGER"], ["rev", "INTEGER"]] as const;
 // 群流 (#830): 发进议题的消息 (topic 列非空) 不算; 议题卡与结论是群消息, 只在 data.topic 里带议题, topic 列为空
@@ -71,6 +73,7 @@ export class EventStore {
   ) {
     this.scan = new EdgeRuns(this.runs, runsEdge);
     this.cards.load = (id) => this.topicStat?.cardOf(id) ?? null;
+    this.cards.loadAll = (cap) => this.topicStat?.cardsAll(cap);
     sql.exec(`CREATE TABLE IF NOT EXISTS ev (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       id TEXT NOT NULL UNIQUE,
@@ -233,7 +236,7 @@ export class EventStore {
     if (this.top !== null) this.top = Math.max(this.top, seq, out.rev ?? 0);
     if (this.tail?.length && seq >= this.tail[0]!.seq) this.tail = [...this.tail, out].sort((a, b) => a.seq - b.seq);
     const room = out.topic == null ? groupOf(out) : null;
-    if (room !== null) this.scan.forget(room); // 搜索段中间插了行 (#1687); 尾巴快照补这一行, 不删 (#1696)
+    if (room !== null) this.scan.insert(parse({ seq, body: strip(out) }), room); // 搜索段按号插进这一行 (#1794, 原来整群作废重扫); 尾巴快照补这一行, 不删 (#1696)
     this.inPlace(out, false);
     return out;
   }
@@ -327,16 +330,20 @@ export class EventStore {
 
   // 清掉过期墓碑; floor 记下被清掉的最大 seq, since 早于它的设备需要整体重拉
   pruneTombstones(cutoff: number): number {
-    const r = this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE gone < ?", cutoff).one();
-    if (!r.m) return 0;
+    // 被清的行 (走 ev_gone 索引, 只读这几行): 搜索段只摘掉它们 (#1794, 原来整份换代, 下一次搜索各群重扫); 太多才换代
+    const gone = this.sql.exec<{ seq: number; grp: string | null; topic: number | null }>("SELECT seq, grp, topic FROM ev WHERE gone < ? LIMIT ?", cutoff, PRUNE_EXACT + 1).toArray();
+    if (!gone.length) return 0;
+    const m = gone.length > PRUNE_EXACT ? this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE gone < ?", cutoff).one().m! : Math.max(...gone.map((g) => g.seq));
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
-    (this.top = null), this.pages.clear(), this.scan.drop();
+    (this.top = null), this.pages.clear();
+    if (gone.length > PRUNE_EXACT) this.scan.drop();
+    else for (const g of gone) this.scan.gone(g.seq, g.topic == null ? g.grp : null);
     // 清的是撤回已久的墓碑, 一般不在尾巴里: 尾巴只去掉清掉的并补齐, 快照里没有就不删; 议题汇总只算活消息, 不用作废
     const old = (x: Envelope) => x.deleted != null && x.deleted.at < cutoff;
     if (this.tail?.some(old)) (this.tail = this.tail.filter((x) => !old(x))), this.extend(this.tailCap);
     else if (this.tail || !this.edge) this.saveEdge();
     else this.edgeQ = this.edgeQ.then(async () => ((await this.edge!.get().catch(() => null))?.rows.some(old) ? this.edge!.drop().catch(() => undefined) : undefined));
-    this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);
+    this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, m);
     return n;
   }
 
