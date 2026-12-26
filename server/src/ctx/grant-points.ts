@@ -14,7 +14,7 @@ import { aop } from "../aop/run";
 import type { AopJp, AspectMeta } from "../aop/types";
 import type { RunsIn, RunsOut } from "../cloud-agent/run-hub";
 import type { VpsStoreReq, VpsStoreRes } from "../feed-store";
-import type { GwFetch } from "../cloud-agent/gw-prefetch";
+import type { GwDone, GwFetch } from "../cloud-agent/gw-prefetch";
 import type { TurnPoints } from "./turn-store";
 import type { EvPoints } from "../store-ev";
 
@@ -147,8 +147,8 @@ export type GrantPoints = TurnPoints & EvPoints & {
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
   // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
   "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
-  // 列工作区前要读的各台状态 (#1590): Worker 代取后交回 Hub 重放; core: 空, hxoa 插件按来源列各台 /state
-  "agent.workspaces.prefetch": { in: { grant: CtxGrant }; out: { fetch: GwFetch[] } };
+  // 列工作区前要读的各台状态 (#1590): Worker 代取后交回 Hub 重放; 带 done 时是 Worker 代做完的收回 / 补标结果 (#1673), 只记账; core: 空, hxoa 插件按来源列各台 /state
+  "agent.workspaces.prefetch": { in: { grant: CtxGrant; done?: GwDone[] }; out: { fetch: GwFetch[] } };
   // 开通工作区 (#1212): 每个切面先 next 再补自己的核验项; core: 空
   "agent.workspace.provision": { in: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }; out: CtxProvisioned };
   // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core: 空, hxoa 插件推给交过总览公钥的 hxoad

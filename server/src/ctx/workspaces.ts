@@ -3,15 +3,18 @@ import { bearerOf } from "../auth";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
 import { ERR_PROVISION_PERM, errCtxPermMissing } from "./constants";
-import { gwFetchAll, parseGwHits, withGwHits, type GwFetch } from "../cloud-agent/gw-prefetch";
+import { gwCallAll, gwFetchAll, parseGwCalls, parseGwDone, parseGwHits, withGwHits, type GwCall, type GwFetch } from "../cloud-agent/gw-prefetch";
 import { agentWorkspaces, agentWorkspacesPrefetch, provisionWorkspace } from "./grant-points";
-import { HEADER_GW_FILL, HEADER_GW_PLAN, type HubStub } from "./agents-route";
+import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from "./agents-route";
 import { HEADER_UPGRADE } from "./constants";
 import type { CtxReq } from "./route";
 
 // 读各台状态的等待移出 DO (#1590): Worker 交回代取结果走这条内部路径, 外部带来的 fill 头在 Worker 剥掉, 没有就 404
 export const PATH_CTX_WORKSPACES_FILL = `${PATH_CTX_WORKSPACES}/fill`;
+// fill 的回包带回 Worker 要代做的收回 / 补标 (#1673), Worker 读完剥掉, 不给调用方
+export const HEADER_GW_SIDE = "X-Aioa-Gw-Side";
 const ON = "1";
+const JSON_TYPE = "application/json";
 
 const needRead = (c: CtxReq) => {
   if (!c.grant.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
@@ -35,15 +38,23 @@ export async function workspacesRoute(c: CtxReq): Promise<Response> {
   return res;
 }
 
-/** POST 内部路径: 只认 Worker 带 fill 头交回的代取结果, 在它们的作用域里照原路列工作区。 */
+/** POST 内部路径: 只认 Worker 带 fill 头交回的代取结果, 在它们的作用域里照原路列工作区; 收回 / 补标记成清单随回包头交 Worker 代做。带 later 头的是代做结果, 只记账。 */
 export async function workspacesFill(c: CtxReq): Promise<Response> {
+  if (c.req.headers.get(HEADER_GW_LATER) === ON) {
+    needRead(c);
+    await agentWorkspacesPrefetch(c.core, { grant: c.grant, done: parseGwDone(await readJson(c.req)) });
+    return new Response(null, { status: 204 });
+  }
   if (c.req.headers.get(HEADER_GW_FILL) !== ON) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NOT_FOUND);
   const hits = parseGwHits(await readJson(c.req));
-  return withGwHits(hits, () => workspaces(c));
+  const side: GwCall[] = [];
+  const res = await withGwHits(hits, () => workspaces(c), side);
+  if (side.length) res.headers.set(HEADER_GW_SIDE, JSON.stringify(side));
+  return res;
 }
 
-/** Worker 侧: 先问清单, 自己等各台 /state, 再把原文交回内部路径; 不是这个接口或清单空时原样回 Hub 的答复。 */
-export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch): Promise<Response | null> {
+/** Worker 侧: 先问清单, 自己等各台 /state, 再把原文交回内部路径; 回包带的代做清单在后台做完送回; 不是这个接口或清单空时原样回 Hub 的答复。 */
+export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch, waitUntil: (p: Promise<unknown>) => void = () => undefined): Promise<Response | null> {
   if (req.method !== GET || url.pathname !== PATH_CTX_WORKSPACES || req.headers.has(HEADER_UPGRADE)) return null;
   const ask = new Headers(headers);
   ask.set(HEADER_GW_PLAN, ON);
@@ -51,12 +62,21 @@ export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, 
   if (first.headers.get(HEADER_GW_PLAN) !== ON) return first;
   const plan = (await first.json()) as { fetch: GwFetch[] };
   const { hits } = await gwFetchAll(plan.fetch, net);
-  const h = new Headers(headers);
-  h.set(HEADER_GW_FILL, ON);
-  h.set("Content-Type", "application/json");
   const to = new URL(url);
   to.pathname = PATH_CTX_WORKSPACES_FILL;
-  return hub.fetch(new Request(to, { method: POST, headers: h, body: JSON.stringify({ hits }) }));
+  const post = (head: string, body: unknown) => {
+    const h = new Headers(headers);
+    h.set(head, ON);
+    h.set("Content-Type", JSON_TYPE);
+    return hub.fetch(new Request(to, { method: POST, headers: h, body: JSON.stringify(body) }));
+  };
+  const res = await post(HEADER_GW_FILL, { hits });
+  if (!res.headers.has(HEADER_GW_SIDE)) return res;
+  const calls = parseGwCalls(res.headers.get(HEADER_GW_SIDE));
+  if (calls.length) waitUntil(gwCallAll(calls, net).then((done) => post(HEADER_GW_LATER, { done })).catch(() => undefined));
+  const out = new Response(res.body, res);
+  out.headers.delete(HEADER_GW_SIDE);
+  return out;
 }
 
 // 没有切面给的项: 工作区与登录是没启用 hxoa, GitHub 只在给了仓库时要, 项目映射只在点名项目时要

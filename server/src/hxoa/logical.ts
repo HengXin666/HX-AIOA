@@ -1,5 +1,5 @@
 import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaState, type HxoaToken, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
-import type { GwFetch } from "../cloud-agent/gw-prefetch";
+import { gwDefer, gwDeferring, type GwDone, type GwFetch } from "../cloud-agent/gw-prefetch";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -133,7 +133,7 @@ export async function statePlan(core: Core, hub: HxoaHub, grant: CtxGrant): Prom
   const out: GwFetch[] = [];
   for (const owner of ownersOf(core, hub, grant).owners) {
     for (const m of hub.order.rank(owner)) {
-      const f = await hub.of(owner).stateFetch(m.id).catch(() => null);
+      const f = await hub.of(owner).adminFetch(m.id).catch(() => null);
       if (f) out.push({ ...f, ms: timing.stateMs });
     }
   }
@@ -157,11 +157,37 @@ async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant, waitConn?: s
 // #700 前迁来的关联没记工作区 (ws 空), 算映射的第一个绑定
 const linkAt = (links: LinkRow[], c: Pick<WsCandidate, "conn" | "ws">, first: WsBind | undefined) => links.find((l) => l.conn === c.conn && (l.ws || first?.ws) === c.ws);
 
+// 代做 (#1673): Worker 交回的 fill 里, 收回与补标不在 DO 里等 hxoad, 记成清单由 Worker 后台做, 结果按 tag 回来由 settleDone 记账
+type SideTag = { k: "del" | "temp"; owner: string; conn: string; tok: string };
+const tokPath = (tok: string) => `/tokens/${tok}`;
+
+async function deferSide(hub: HxoaHub, t: SideTag, method: string, body?: unknown): Promise<boolean> {
+  if (!gwDeferring()) return false;
+  const f = await hub.of(t.owner).adminFetch(t.conn, tokPath(t.tok)).catch(() => null);
+  return !!f && gwDefer({ ...f, method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ms: timing.sideMs, tag: JSON.stringify(t) });
+}
+
+/** Worker 代做完的结果: 收回没成 (不是 404) 记待删由补删接着做; 补标成了或令牌已不在记标记, 没成下次再标。和在 DO 里自己做的记账一样。 */
+export function settleDone(hub: HxoaHub, done: readonly GwDone[]): void {
+  for (const d of done) {
+    let t: SideTag;
+    try {
+      t = JSON.parse(d.tag) as SideTag;
+    } catch {
+      continue;
+    }
+    const gone = d.status === NOT_FOUND;
+    if (t.k === "del" && !d.ok && !gone) hub.mappings.markUnrevoked(t.conn, t.tok, t.owner);
+    if (t.k === "temp" && (d.ok || gone)) hub.mappings.flag(tempFlag(t.conn, t.tok));
+  }
+}
+
 async function revokeLink(hub: HxoaHub, l: Pick<LinkRow, "grant" | "conn" | "tok" | "owner">): Promise<void> {
-  await hub
-    .of(l.owner)
-    .deleteToken(l.conn, l.tok, timing.sideMs)
-    .catch((e: unknown) => (e instanceof ApiFail && e.status === NOT_FOUND ? undefined : hub.mappings.markUnrevoked(l.conn, l.tok, l.owner)));
+  if (!(await deferSide(hub, { k: "del", owner: l.owner, conn: l.conn, tok: l.tok }, "DELETE")))
+    await hub
+      .of(l.owner)
+      .deleteToken(l.conn, l.tok, timing.sideMs)
+      .catch((e: unknown) => (e instanceof ApiFail && e.status === NOT_FOUND ? undefined : hub.mappings.markUnrevoked(l.conn, l.tok, l.owner)));
   hub.mappings.dropLink(l.grant, l.conn, l.tok);
 }
 
@@ -227,6 +253,7 @@ const TEMP_BATCH = 20;
 async function markTempOnce(hub: HxoaHub, owner: string, conn: string, tok: string): Promise<void> {
   const k = tempFlag(conn, tok);
   if (hub.mappings.flagged(k)) return;
+  if (await deferSide(hub, { k: "temp", owner, conn, tok }, "PATCH", { temp: true })) return;
   await hub
     .of(owner)
     .markTemp(conn, tok, timing.sideMs)
@@ -414,6 +441,7 @@ export function mappedKeys(core: Core, hub: HxoaHub, grant: CtxGrant): string[] 
 export const LOGICAL_ASPECTS: GrantAdvices<HxoaHub> = {
   "agent.workspaces.prefetch": async (hub, jp, next, ctx) => {
     const out = await next();
+    if (jp.input.done) return (settleDone(hub, jp.input.done), out);
     return { fetch: [...out.fetch, ...(await statePlan(ctx.core(), hub, jp.input.grant))] };
   },
   "agent.workspaces": async (hub, jp, next, ctx) => {
