@@ -1,6 +1,6 @@
 # 监听与巡检读的 VPS 读副本 (#1409, #1405 P1)
 
-Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (看板, 议题列表, 单个议题, bridges, 群尾巴, 搜索; 后三样 #21337) 默认读 VPS 上 hxoad 的本地副本, 不再每次请求 CF Hub DO。CF 只做写, 鉴权, 范围过滤, 与一条推给 hxoad 的休眠 WS。协议类型在 `protocol/src/v1/ctx-relay.ts`。
+Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (看板, 议题列表, 单个议题, bridges, 群尾巴, 搜索, 后三样 #21337; ctx/me, 群议题 #22727) 默认读 VPS 上 hxoad 的本地副本, 不再每次请求 CF Hub DO。CF 只做写, 鉴权, 范围过滤, 与一条推给 hxoad 的休眠 WS。协议类型在 `protocol/src/v1/ctx-relay.ts`。
 
 ## 直连谁
 
@@ -16,6 +16,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
   - `ctx_trigger { packet, text }`: listen 预设的触发 (同 `/ctx/listen`), `text` 是服务端渲染好的全文文本触发包; 连上先补发 cursor 之后积压的 (最多 `CTX_WS_BACKLOG`)。
   - `ctx_op { event }`, `ctx_ask { event }`: 同普通流。
   - `ctx_relay_dirty { what: "pdata" | "topics" | "room", room?, seq?, topic?, ts }`: 插件数据 (看板在待办插件里) / 议题 / 已有消息的正文 (改消息, 议题卡原地换内容) 变了。表情, 投票, 钉与回合临时帧不改外接读到的内容 (`CtxMsg` 与议题页里没有它们), 不推 (#1680)。
+  - `ctx_relay_dirty { what: "me", ts }` (群议题 #22727): ctx/me 取自的数据变了: 令牌行里进 ctx/me 的字段 (名字, 范围, 权限, 触发, 到期; 只改最近使用等不推), 直授工作区, 连接令牌 (只推给那把令牌的副本), 工作区映射 (影响哪些令牌算不清, 推给全部副本)。
   - 精确失效字段 (#1680, 可选; 旧副本不认, 照整群作废): `room` 带 `seq` (正文改了的那条), `topic` (它所在的议题, 群流里的没有; 新字段不能和 hxoad 帧里已有的键同名换类型, 如 `text` 是触发帧的字符串, 否则旧版整帧解析失败); `topics` 带 `topic` 表示只改了这一个议题 (改卡, 改状态), 不带是群里多了或少了议题 (开议题)。
 - 副本按精确失效字段作废 (#1680, hxoad 开关 `HXOAD_RELAY_PRECISE=0` 回到整群作废): `room` 带 `seq` 时, 议题里的消息 (带 `topic`) 只作废那个议题的页 (群尾巴与搜索都不扫议题里的消息); 群流里的作废那个群的群尾巴, seq 等于议题 id 的议题页 (议题卡), 以及扫描里有这个群的搜索 (Lanes 里没有这个群的不动, 没有 Lanes 的照旧作废)。不带 `seq` 照旧 (群尾巴, 群内全部议题页, 全部搜索)。`topics` 带 `topic` 只作废那个群的议题列表与这个议题的页; 不带照旧。重连照旧全部作废 (断线期间的 dirty 帧不补发)。
 - 关闭码 4401: 令牌吊销或过期, hxoad 丢掉这把令牌的全部副本。
@@ -30,6 +31,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 | `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (触发一到即回), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
 | `GET /v1/aioa/ctx/stream?cursor&wait[&room&topic&from&kind&mention&limit]` | 消息环里 cursor 之后的批 `{events, cursor, head}`; 没有就挂起。带过滤 (#21337) 只在 hello 的 `matchCore` 为真时照 `ctxStreamMatches` 答, 过滤掉的也算扫过, 批游标跟上; `agent` 只收窄操作状态, 不影响消息 |
 | `GET /v1/aioa/ctx/board` `topics?room=` `bridges` `messages?room=` | 第一次去 Hub 取 (miss) 存起, 之后命中; `room` 的消息 (流里那个群有新消息), `ctx_relay_dirty` 与 `ctx_op` (bridges) 作废 (带 seq / topic 时只作废装着它的, #1680); 最长存 10 分钟 |
+| `GET /v1/aioa/ctx/me` (群议题 #22727) | 第一次去 Hub 取 (miss) 存起, 之后命中; 命中时 `head` 补成 max(存的, 流游标, 触发游标), 其余字节原样。Hub 写到 ctx/me 取自的表 (令牌行 `ctx_grant`, 直授工作区, 映射, 连接令牌) 时推 `ctx_relay_dirty me`, `scope` 与重连也作废; 最长存 10 分钟。旧 hxoad 没有这个接口回带副本头的 404 `relay_not_found`, CLI 只这一次回落 CF, 不记 miss 不跳过这台 |
 | `GET /v1/aioa/ctx/topics/<n>` (#21337) | 同上存 Hub 的回应; Hub 回应头 `X-Ctx-Room` 给议题所在的群 (有任务群时不给, 副本不存)。这个议题自己的新消息, 那个群的 `ctx_relay_dirty` topics / room 作废; 群流里别的消息不作废 |
 | `GET /v1/aioa/ctx/search?q&room&from&has&after&before&limit` (#21337) | 先按令牌每分钟 10 次限速 (同 CF `ctx.allow`, 命中也计, 超了回同样的 429); 再同上存 Hub 的回应。Hub 回应头 `X-Ctx-Search-Scan: end=limit\|floor\|budget; read=n; oldest=ms; scoped=0\|1`, scoped=1 (有任务群或只读议题, 读防护与执行记录随任务变) 不存。新消息作废规则见下 |
 
@@ -37,6 +39,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 - 回应头: `X-Ctx-Search-Scan: end; read; oldest; scoped; until` (scoped=1 只读议题或指定 task, 不存; until = 有任务群时最早一个到期的毫秒, 0 = 没有), `X-Ctx-Search-Lanes: 群:取出条数:读的行数:标记,...` (x 群读完, f 读到 30 天外停, l 最后一条命中所在; 超过 400 个群不给, 不存), `X-Ctx-Search-Notes: 群,...` (命中所在而不是任务群的群)。
 - 议题里的消息不在群流 (search 只扫 `topic IS NULL`), 不作废; 不在 Lanes 里的群 (room 条件外) 不作废。
 - 群消息: 一定不命中 (纯文本, `seq == cursor`, 正文缺 q 的某个正向词或发送者不在 from 里) 且照 search.ts 分页 (10 起翻倍到 200) 算出各群多读的行合计 ≤ 2,000 时保留, 否则作废。新消息都比原来的新, 归并时先取出, 每群取出 popped + k 条; 群读完的多读 k 行, 其余读到覆盖它的那一页 (不是最后一条命中所在、也没读到 30 天外的群, 恰好取完一页还会补下一页)。
+- `ctx_relay_dirty me` 只作废 ctx/me, 不动搜索。
 - `ctx_relay_dirty row` (读得到的群里一条不进流的群消息) 按群计入 k; `tasks` (这把令牌的任务群可能变了: 转发行写入, 触发落库) 作废全部搜索; `scope` (读得到的群变了) 作废全部缓存; `room` 作废全部搜索; until 到期、最早命中过了 30 天、10 分钟、重连都作废。
 - 有 Notes 的搜索命中时, 副本经 relay WS 上行 `{"t":"ctx_relay_read","what":"search","q","rooms"}`, CF 按此刻的任务群给每个任务群记一行跨群读 (同直接搜索的执行记录; 只认令牌读得到的群, 最多 50 个); 上行不了当 miss (`miss_down`) 去 CF。
 - 命中原样给回 Hub 回应的 `X-Ctx-Cursor` `X-Ctx-Gap` `X-Ctx-Room` 与上面三个头。
@@ -45,7 +48,9 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 回落原因 (#21337): CLI 读副本答不了改走 CF 时带 `X-Aioa-Relay-Fallback: <原因>` (副本回的 code, 如 relay_stale relay_cut relay_filter relay_down; 或 timeout unreachable backoff relay_not_found); 副本自己去 Hub 取数带 `miss_new | miss_dirty | miss_expired | miss_scoped | miss_down`, User-Agent `hxoad-relay/<版本>`。CF 把它记进入口计量, `hxaioa ctx cf --entry <关键词>` 里是 `· 回落 <原因>` 与 `· 副本`。`ctx await` (不要操作状态帧的 `streamWait`) 有副本时先长轮询副本, 副本答不了改开 CF 的 WS, 不变成 CF 长轮询。
 
-副本答不了时回落: 404 (这台没有副本接口, CLI 6 小时不再试), 409 (游标早于副本起点, 或 listen 带了 `max_chars`, 或流带过滤而 `matchCore` 不为真 `relay_cut`, 过滤参数副本判不了 `relay_filter`), 503 (上游 4 秒内连不上或断了), 401 (上游说令牌失效, 原样)。CLI 遇到 404/409/503/超时/连不上当次改走 CF 现有接口, 行为不变; 写操作一律走 CF。
+`ctx await` 用 `hxaioa ctx login` 存进本档的令牌 id 认 "自己发的", 不再每次问 ctx/me (环境变量 `AIOA_CTX_TOKEN` 换了令牌时照旧问); `ctx login` 本身直问 CF (新令牌或新服务地址, 本档旧的副本主机不一定对得上)。
+
+副本答不了时回落: 404 (不带副本头: 这台没有副本接口, CLI 6 小时不再试; 带副本头且 code 为 `relay_not_found`: 这台没有这一个接口, 只这一次回落), 409 (游标早于副本起点, 或 listen 带了 `max_chars`, 或流带过滤而 `matchCore` 不为真 `relay_cut`, 过滤参数副本判不了 `relay_filter`), 503 (上游 4 秒内连不上或断了), 401 (上游说令牌失效, 原样)。CLI 遇到 404/409/503/超时/连不上当次改走 CF 现有接口, 行为不变; 写操作一律走 CF。
 
 ## 边界
 

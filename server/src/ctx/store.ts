@@ -6,7 +6,7 @@ import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
-import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx } from "./store-schema";
+import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved } from "./store-schema";
 
 type BodyRow = { body: string };
 // 令牌常驻内存 (#1043): 按 id 存冻结的授权, hash 换 id; sorted 是按 id 排好的列表, 写时作废
@@ -107,8 +107,8 @@ export class CtxStore {
     return { rooms: [...new Set([...open.map((r) => r.room), ...caused.map((c) => c.room)])], until: ends.length ? Math.min(...ends) + CTX_BRIDGE_TIMEOUT_MS : 0 };
   }
 
-  /** 任务群可能变了 (转发行写入, 触发落库): CtxService 接到读副本作废 (#1529)。 */
-  onTasks?: (gid: string) => void;
+  onTasks?: (gid: string) => void; // 任务群可能变了 (转发行写入, 触发落库): CtxService 接到读副本作废 (#1529)
+  onMe?: (gid: string) => void; // ctx/me 取自令牌行的字段变了 (群议题 #22727), 读副本作废存的 ctx/me; 只改 used 这类不算
 
   noteRead(gid: string, task: string, room: string, what: string, denied: string, now = Date.now()): void {
     this.sql.exec("INSERT INTO ctx_read (gid, task, room, what, denied, at) VALUES (?, ?, ?, ?, ?, ?)", gid, task, room, what, denied, now);
@@ -338,6 +338,7 @@ export class CtxStore {
       for (const [h, id] of mem.byHash) if (id === g.id) mem.byHash.delete(h);
       mem.byHash.set(hash, g.id);
     }
+    if (meMoved(mem.byId.get(g.id), withRootPerms(g))) this.onMe?.(g.id);
     mem.byId.set(g.id, freeze(withRootPerms(structuredClone(g))));
     mem.sorted = null;
   }

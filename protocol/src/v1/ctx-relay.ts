@@ -14,7 +14,8 @@ export type CtxRelayReply = { hosts: CtxRelayHost[]; ttlS: number };
 export const CTX_RELAY_PREFIX = "/v1/aioa";
 export const ctxRelayPath = (hubPath: string): string => CTX_RELAY_PREFIX + hubPath.slice(API_V1.length);
 // 副本能答的只读接口 (GET); 其余 (写, 文件) 一律走 CF。搜索与单个议题 (#21337) 存 CF 的回应, 新消息不会改结果就一直命中
-export const CTX_RELAY_READS = ["/ctx/listen", "/ctx/stream", "/ctx/board", "/ctx/topics", "/ctx/topics/{n}", "/ctx/bridges", "/ctx/messages", "/ctx/search"] as const;
+// ctx/me (群议题 #22727): 存 CF 的回应, 命中时 head 补成副本见过的最新游标; 令牌, 直授工作区, 映射, 连接令牌被写时 CF 推 dirty me
+export const CTX_RELAY_READS = ["/ctx/listen", "/ctx/stream", "/ctx/board", "/ctx/topics", "/ctx/topics/{n}", "/ctx/bridges", "/ctx/messages", "/ctx/search", "/ctx/me"] as const;
 // 副本回应带这个头: hit 从副本答, miss 副本去 Hub 取了一次 (之后再读命中)
 export const CTX_RELAY_HEADER = "X-Aioa-Relay";
 // 副本答不了: 404 这台没有副本接口 (CLI 6 小时不再试), 409 游标早于副本起点或要截断的文本, 503 上游没连上; 都让 CLI 当次回落 CF
@@ -58,7 +59,8 @@ export const CTX_RELAY_CONNECT_MS = 4000;
 // 桥接状态按 ctx_op 帧作废, 不另发
 // tasks (#1529): 这把令牌的任务群可能多了 (转发或触发落库), 副本作废有任务群的搜索; scope: 令牌读得到的群变了, 副本全部作废
 // row (#1529): 读得到的群里多了一条令牌看不到的群消息 (不进流), 副本搜索按群计多读的行
-export type CtxRelayDirtyWhat = "pdata" | "topics" | "room" | "tasks" | "scope" | "row";
+// me (群议题 #22727): ctx/me 取自的表 (令牌行的名字, 范围, 权限, 触发, 到期; 直授工作区, 映射, 连接令牌) 写了, 副本作废存的 ctx/me
+export type CtxRelayDirtyWhat = "pdata" | "topics" | "room" | "tasks" | "scope" | "row" | "me";
 // 精确失效 (#1680, 可选, 旧副本不认照整群作废): room 带 seq (正文改了的那条) 与 topic (它所在的议题); topics 带 topic 表示只改了这个议题
 // 新字段不能和 hxoad 帧结构里已有的键 (text cursor what room ...) 同名换类型, 否则旧版整帧解析失败
 export type CtxRelayDirty = { t: "ctx_relay_dirty"; what: CtxRelayDirtyWhat; room?: string; seq?: number; topic?: number; ts: number };

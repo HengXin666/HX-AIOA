@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { manualProducts } from "@hx-aioa/protocol";
+import { manualProducts, type CtxGrant } from "@hx-aioa/protocol";
 import { ensureColumns, stable } from "../schema";
 
 // 外接令牌表的建表与一次性迁移 (拆自 store.ts, 行为不变): Hub 唤醒时 CtxStore 构造跑一次
@@ -95,3 +95,7 @@ export const freeze = <T>(v: T): T => {
   }
   return v;
 };
+
+// ctx/me 里取自令牌行的字段 (群议题 #22727): 这几样变了读副本才要作废, used joined 这类不算
+const meOf = (g: CtxGrant) => JSON.stringify([g.name, g.scope, g.perms, g.triggers, g.expires]);
+export const meMoved = (old: CtxGrant | undefined, next: CtxGrant): boolean => !!old && meOf(old) !== meOf(next);
