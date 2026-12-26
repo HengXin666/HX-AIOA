@@ -59,6 +59,7 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   } else {
     if (hub.live.tokenSeen(conn, msg, now) === "replay") return json({ ok: true, ignored: "replay" });
     hub.live.token(conn, msg);
+    hub.taken.event(conn, msg);
   }
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");

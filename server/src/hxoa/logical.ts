@@ -39,7 +39,7 @@ async function machinesOf(hub: HxoaHub, uid: string, waitConn?: string): Promise
     hub.order.rank(uid).map(async (m): Promise<Machine> => {
       const ms = m.id === waitConn ? timing.provisionMs : timing.stateMs;
       const r = await within(svc.state(m.id, ms), ms);
-      if ("ok" in r) return { ...m, state: r.ok };
+      if ("ok" in r) return (hub.taken.seed(m.id, r.ok), { ...m, state: r.ok });
       const beat = hub.live.beatWs(m.id, Date.now());
       return { ...m, state: null, why: r.why, ...(beat ? { beat } : {}) };
     }),
