@@ -8,6 +8,7 @@ import { forwardMention, revokeGrant } from "./grant-points";
 import { liveBridges, wsLanded } from "./pool";
 import { systemLine } from "./quota-watch";
 import type { Bridge } from "./store";
+import { markCtx } from "./store-schema";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 
 // 没开工自动换人 (#1853): 回合落定为没开工 / 开工后没动静, 或接入说明送达后过了报到时限没报到时, 按 ctx swap 同一套候选经切点 agent.dispatch.fail 选接手的,
@@ -32,8 +33,20 @@ type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
 export type SwapDue = { g: G; why: string; seq?: number };
 
 // 新桥接的接入说明要服务地址: 只在内存记最近一次外接令牌请求的地址, 回收后第一次请求前不换 (对账下一轮再试)
+// #1853 线上: 只放内存时 DO 回收后的那轮对账拿不到地址, 一条都没换; 现在同时记进 ctx_mark (地址变了才写一行), 内存没有时读回来
+const BASE_MARK = "auto_swap_base";
 let base: URL | null = null;
-export const noteBase = (url: URL): void => void (base = url);
+const storedBase = (core: Core): string | undefined => core.ctx.store.sql.exec<{ v: string }>("SELECT v FROM ctx_mark WHERE k = ?", BASE_MARK).toArray()[0]?.v;
+export function noteBase(core: Core, url: URL): void {
+  if (base?.origin === url.origin) return;
+  if (storedBase(core) !== url.origin) markCtx(core.ctx.store.sql, BASE_MARK, url.origin);
+  base = new URL(url.origin);
+}
+function baseOf(core: Core): URL | null {
+  if (base) return base;
+  const v = storedBase(core);
+  return v ? (base = new URL(v)) : null;
+}
 const swapping = new Set<string>();
 const idOf = (a: { gateway: string; agentId: string }) => `${a.gateway}/${a.agentId}`;
 
@@ -64,7 +77,8 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   const n = (g.handover?.n ?? 0) + 1;
   const seq = d.seq ?? g.handover?.seq ?? 0;
   if (n > AUTO_SWAP_MAX) return void (await note(core, d, swapNoneTail(SWAP_NONE.spent), false, now));
-  if (!base) return void console.warn(`自动换人跳过 ${g.name}: ${SWAP_NONE.base}`);
+  const at = baseOf(core);
+  if (!at) return void console.warn(`自动换人跳过 ${g.name}: ${SWAP_NONE.base}`);
   const by: CtxGrant = { ...g, perms: g.perms.includes(DISPATCH) ? g.perms : [...g.perms, DISPATCH] };
   const { agents } = await aop.run(core, "ctx.dispatch.agents", { grant: by, quota: true }, agentsCore(core));
   const bridged = new Set(liveBridges(core, g.uid, now).map((x) => idOf(x.g.target!)));
@@ -78,7 +92,7 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
     const name = handName(pick, g.name);
     const req: CtxDispatchBridgeReq = { gateway: pick.gateway, agentId: pick.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), name, ...(g.workspace ? { workspace: true } : {}) };
     const made = await core.ctx.store
-      .batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, base!)))
+      .batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, at)))
       .then((x) => wsLanded(core, req, x))
       .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
     if (typeof made !== "string") return done(core, d, made.grant.id, { seq, from: g.name, n }, pick.name, now);

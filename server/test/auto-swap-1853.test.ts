@@ -75,7 +75,7 @@ test("候选与切点 core 同 ctx swap: 不是它, 不忙, 不在别的桥接�
 
 test("没开工落定后马上换: 经切点选分最高的, 同群同名开桥接, 收回原令牌, 转发记录与群里写已自动换给谁; 接手的报到时原活转给它", async () => {
   const t = setup();
-  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  noteBase(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
   const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
   t.store.bridge({ gid: g.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m1", state: "failed", reason: BRIDGE_REASON.unstarted, at: NOW - 600_000, done: NOW - 10 });
   const to = await swapUnstarted(t.core, { gid: g.id, seq: 25783 }, BRIDGE_REASON.unstarted);
@@ -98,7 +98,7 @@ test("没开工落定后马上换: 经切点选分最高的, 同群同名开桥�
 
 test("没人可换或切点放弃: 不收回, 原因写明没有自动换人与为什么, 群里只说一次; 接手的也没开工最多换 2 次", async () => {
   const t = setup({ agents: [row({ agentId: "old", name: "服务端开发-小降" }), row({ agentId: "b3", name: "前端开发-衡昭", busy: true })] });
-  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  noteBase(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
   const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
   t.store.bridge({ gid: g.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m1", state: "failed", reason: BRIDGE_REASON.unstarted, at: NOW - 600_000, done: NOW - 10 });
   assert.equal(await swapUnstarted(t.core, { gid: g.id, seq: 25783 }, BRIDGE_REASON.unstarted), undefined);
@@ -108,7 +108,7 @@ test("没人可换或切点放弃: 不收回, 原因写明没有自动换人与�
   assert.equal(await swapLate(t.core, ISSUER, NOW + AUTO_SWAP_RETRY_MS + 1), 0);
   assert.equal(t.lines.length, 1, "结果没变不再在群里说");
   const s = setup({ skip: true });
-  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  noteBase(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
   const h = await s.issue("服务端开发-小统", "b1", { joined: NOW - 600_000, handover: { seq: 25783, from: "服务端开发-小降", n: AUTO_SWAP_MAX } });
   await swapUnstarted(s.core, { gid: h.id, seq: 25790 }, BRIDGE_REASON.unstarted);
   assert.equal(s.decided.length, 0, "换满次数不再选人");
@@ -122,7 +122,7 @@ test("没人可换或切点放弃: 不收回, 原因写明没有自动换人与�
 
 test("对账自动换: 送达后过了报到时限没报到的换掉, 接手的带上它最近那件活", async () => {
   const t = setup();
-  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  noteBase(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
   const late = await t.issue("前端开发-小界", "old", { delivered: NOW - 4 * 3600_000 });
   t.store.bridge({ gid: late.id, seq: 24921, room: ROOM, gateway: "gw", mid: "m2", state: "replied", reason: "", at: NOW - 4 * 3600_000, done: NOW - 4 * 3600_000 });
   assert.equal(await swapLate(t.core, ISSUER, NOW), 1);
@@ -139,7 +139,7 @@ test("候选按派活同一套规则 (#1853 线上曾选中仅本地使用的账
 
 test("开桥接被拒就换下一个候选, 都不成写明试了谁; 原因只留最新一次结果", async () => {
   const t = setup({ failFor: "b2" });
-  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  noteBase(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
   const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
   t.store.bridge({ gid: g.id, seq: 25790, room: ROOM, gateway: "gw", mid: "m9", state: "failed", reason: BRIDGE_REASON.unstarted, at: NOW - 600_000, done: NOW - 10 });
   const to = await swapUnstarted(t.core, { gid: g.id, seq: 25790 }, BRIDGE_REASON.unstarted);
@@ -154,4 +154,12 @@ test("接手名: 自己名字合规就用, 否则用原名角色加接手与账�
   assert.equal(handName({ name: "Hark usdvh1qse6bj56hbre", agentId: "bot_acc_hark_usdvh1qse6bj56hbre_loliko_top" }, "安卓开发-小冷"), "安卓开发-接手" + handName({ name: "x", agentId: "bot_acc_hark_usdvh1qse6bj56hbre_loliko_top" }, "z-y").split("接手")[1]);
   assert.notEqual(handName({ name: "Hark a", agentId: "bot_acc_hark_aaa_loliko_top" }, "安卓开发-小冷"), handName({ name: "Hark b", agentId: "bot_acc_hark_bbb_loliko_top" }, "安卓开发-小冷"), "尾部同域名也不撞");
   assert.match(handName({ name: "Hark a", agentId: "bot_acc_hark_aaa_loliko_top" }, "安卓开发-小冷"), /^安卓开发-接手[0-9a-z]{1,4}$/);
+});
+
+test("服务地址记进库 (#1853 线上 DO 回收后对账拿不到内存里的地址, 一条没换): 记一次, 地址没变不再写", () => {
+  const t = setup();
+  noteBase(t.core, new URL("https://swap.example.org/api/v1/ctx/me"));
+  noteBase(t.core, new URL("https://swap.example.org/api/v1/ctx/bridges"));
+  const rows = t.store.sql.exec<{ v: string }>("SELECT v FROM ctx_mark WHERE k = 'auto_swap_base'").toArray();
+  assert.deepEqual(rows.map((r) => r.v), ["https://swap.example.org"]);
 });

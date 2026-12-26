@@ -174,7 +174,7 @@ export async function handleCtx(core: Core, req: Request, url: URL): Promise<Res
   const grant = await grantOf(core, req, url);
   if (!grant) return (await keyRoute(core, req, url)) ?? fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
   core.meter?.as(`ctx:${grant.id}`, grant.name);
-  noteBase(url);
+  noteBase(core, url);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
   await firstUse(core, grant);
   const hit = TABLE.find(req.method, url.pathname);
