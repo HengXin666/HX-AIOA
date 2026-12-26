@@ -5,6 +5,8 @@ import type { CloudQuotaAccount, CloudQuotaMeter, CloudQuotaReport } from "./plu
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+/** 网关说这个 Agent 在忙: 侧栏状态 busy 或有实时动态; 人员池忙闲与桥接截止核对 (#25885) 共用 */
+export const cloudAgentBusy = (a: Pick<CloudAgent, "status" | "activity">): boolean => a.status === "busy" || !!a.activity;
 /** 账号的平台 (#906): BotArk 的账号与工作区接口给 platformId, 也收 platform; 小写 (如 hark) */
 export const platformOf = (raw: Obj): string => (str(raw.platform) || str(raw.platformId)).toLowerCase();
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);

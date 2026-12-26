@@ -4,13 +4,12 @@ import { quotaErrorLike, QUOTA_LOW_PERCENT, QUOTA_OUT_PERCENT } from "./agent-qu
 import { CTX_DISPATCH_NO_PLATFORM, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, type CtxBridgeRow, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "./ctx";
 import { ctxBridgeState } from "./ctx-bridges";
 import type { CtxAgentRefused } from "./dispatch-fail";
-import { isLocalLockedAgent } from "./cloud-agent-shape";
+import { cloudAgentBusy, isLocalLockedAgent } from "./cloud-agent-shape";
 import { CLOUD_AGENT_ROOT_GROUPS, type CloudAgentWorkspace, type CloudQuotaAccount } from "./plugin-cloud-agent";
 import { cloudQuotaLeft } from "./plugin-cloud-agent-account";
 
 type Groups = CloudAgentWorkspace["groups"];
 export type AgentsGroup = { gateway: string; id: string; name: string; parentId?: string; count: number };
-const BUSY = "busy";
 const FULL = 100;
 const [ATTACHED_ROOT, , IDLE_ROOT] = CLOUD_AGENT_ROOT_GROUPS;
 const norm = (v: string) => v.trim().toLowerCase();
@@ -60,7 +59,7 @@ export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWo
   const rows = ws.agents
     .filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOfAccount(ws, a.accountId) ?? "") === norm(platform)))
     .map((a): CtxGatewayAgent => {
-      const live = a.status === BUSY || !!a.activity;
+      const live = cloudAgentBusy(a);
       const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
       const attached = groupPath(ws.groups, a.groupId)[0] === ATTACHED_ROOT.name;
       const localOnly = isLocalLockedAgent(ws, a);
@@ -142,7 +141,7 @@ export function markRowsOf(rows: CtxGatewayAgent[], quotas: ReadonlyMap<string, 
 
 /** 移出待命池要移的这一个: 在 want 里, 不忙, 没有有效桥接指着, 不在跑, 在 AIOA使用中 或 未使用 下且还不在 未使用/<平台>/额度用完; 给它的平台名, 不移给 undefined。 */
 export function recycleFree(ws: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number], want: ReadonlySet<string>, bridged: ReadonlySet<string>, running: readonly { agentId?: string; accountId?: string }[]): string | undefined {
-  if (!want.has(a.id) || bridged.has(a.id) || a.status === BUSY || a.activity || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;
+  if (!want.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;
   const path = groupPath(groups, a.groupId);
   const platform = platformLabel(ws.accounts.find((x) => x.id === a.accountId)?.platform);
   if (path[0] !== ATTACHED_ROOT.name && path[0] !== IDLE_ROOT.name) return undefined;
