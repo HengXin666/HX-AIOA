@@ -1,4 +1,5 @@
 import { stable } from "../schema-ver";
+import { LABEL_TRIES, NAME_TAKEN, randomHex as hex, uniqueLabel } from "./label";
 import { HXOA_ACTIVITY_OLD, HXOA_KIND_ADMIN, HXOA_KIND_AGENT, HXOA_MAX_CONNS, hxoaFreeLabel, hxoadKbPath, kbRepoHits, hxoaParentDir, hxoaLazyClone, parseHxoaActivity, type HxoaActivity, type HxoaAgentActivity, type HxoaBrowse, type HxoaConn, type HxoaConnInput, type HxoaHello, type HxoaNewHome, type HxoaNewToken, type HxoaState, type HxoaWsInput, type HxoaWsPatch, type KbHit } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -15,19 +16,6 @@ export const HXOA_CODE = "hxoa";
 export const HXOA_OLD_CODE = "hxoa_old";
 const NO_CONN = "没有这条 hxoa 接入";
 const NO_SECRET = "hxoa 建了连接令牌却没回 id 或密钥";
-// hxoad 重名报错 (身份名, 文件夹名同一句式); 并发时别人刚占了同一个名, 换下一个再试的次数
-const NAME_TAKEN = "已经有叫";
-const LABEL_TRIES = 5;
-const LABEL_MAX = 32;
-/** 撞名兜底的唯一身份名 (#23186): 名字截短接 6 位随机十六进制, 避开已知的。 */
-function uniqueLabel(base: string, taken: Iterable<string>): string {
-  const used = new Set(taken);
-  for (;;) {
-    const tail = "-" + [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const s = base.slice(0, LABEL_MAX - tail.length) + tail;
-    if (!used.has(s)) return s;
-  }
-}
 export type HxoaIssued = { id: string; secret: string; base: string };
 
 /** 连不上 hxoa 本身 (网络错误, 隧道 5xx): 和 hxoa 回了错误区分开, 断线提醒只认它。code 仍是 hxoa。 */
@@ -62,7 +50,6 @@ type Row = { id: string; name: string; base: string; token: string; at: number; 
 export type HxoaConnRow = { id: string; name: string; kind: string; watch: boolean; down?: HxoaDownState };
 const COLS = "id, name, base, token, at, kind, watch, down_at, down_sent";
 
-const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const SECRET_KEY = "secret";
 
 /** hxoad 的 state 与建令牌回应带连接令牌密钥 (tokView 内嵌 Token); 收到就原地删掉, 之后的存, 记, 回都碰不到。 */
@@ -428,7 +415,6 @@ export class HxoaService {
   }
 
   /** 经工作区映射给云 Agent 建连接令牌 (#612): 密钥只在这次回应里, 交给调用方加密存放, 不进任何读接口; base 是这条接入的地址。 */
-  /** ms: 每次调 hxoad 的超时 (#1660 列清单路径传短的, 不让一台不回话的 vps 拖满 20 秒一步一步叠过 120 秒)。 */
   async issueToken(id: string, ws: string, label: string, ms?: number): Promise<HxoaIssued> {
     const t = obj((await this.mint(id, ws, label, true, ms)).token);
     if (!str(t, "id") || !str(t, "secret")) throw new ApiFail(502, HXOA_CODE, NO_SECRET);
