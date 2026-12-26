@@ -1,4 +1,4 @@
-import { CTX_RELAY_TTL_S, HXOA_PLUGIN, type CtxGrant, type CtxRelayHost, type CtxRelayReply } from "@hx-aioa/protocol";
+import { CTX_RELAY_TTL_S, CTX_STREAM_Q, HXOA_PLUGIN, HXOA_RELAY_RO_SINCE, hxoaAtLeast, type CtxGrant, type CtxRelayHost, type CtxRelayReply, type CtxStreamFilter } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import type { HxoaHub } from "../hxoa/plugin";
@@ -6,34 +6,43 @@ import { HXOA_WS_TAG_PREFIX } from "../hxoa/push-live";
 import type { Attachment } from "../sockets";
 import { ApiFail, json } from "../http";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
-import { CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { HEADER_UPGRADE, UPGRADE_WS, errCtxPermMissing } from "./constants";
 import { attachListen, listenSub, listenTag } from "./listen";
-import { serveStream, stream, subFor } from "./stream";
+import { serveStream, stream, subFor, type StreamOpen, type Via } from "./stream";
 import { CTX_RELAY_TAG } from "./stream-hub";
 import type { CtxReq } from "./route";
 
 // 直连谁 (#1409): CLI 启动问一次, 缓存 CTX_RELAY_TTL_S; 只读内存里的接入与推送登记, 不读行
 const POINT = "ctx.relay.hosts";
 
-/** 颁发人推送已登记总览公钥的 hxoad (同总览直连的主机口径); hxoa 插件没开给空。 */
-function issuerHosts(core: Core, g: CtxGrant): CtxRelayHost[] {
+// 没收到过心跳 (DO 刚起) 判不了版本时, 让 CLI 早点再问, 不按 CTX_RELAY_TTL_S 存一天空主机
+const RELAY_UNSURE_TTL_S = 600;
+
+/** 颁发人推送已登记总览公钥的 hxoad (同总览直连的主机口径), 带最近心跳报的版本; hxoa 插件没开给空。 */
+function issuerConns(core: Core, g: CtxGrant): (CtxRelayHost & { server: string })[] {
   if (!core.l2a?.on(HXOA_PLUGIN)) return [];
   const hub = core.l2a.get(HXOA_PLUGIN) as HxoaHub;
   return hub
     .of(g.uid)
     .bases()
     .filter((c) => hub.push.get(c.id)?.ov === 1)
-    .map((c) => ({ name: c.name, base: c.base.replace(/\/+$/, "") }));
+    .map((c) => ({ name: c.name, base: c.base.replace(/\/+$/, ""), server: hub.live.server(c.id) }));
 }
 
-/** 切点 ctx.relay.hosts 的 core: 颁发人的 hxoad 读副本主机。 */
-export const relayHosts = (core: Core, grant: CtxGrant) => aop.run(core, POINT, { grant, hosts: issuerHosts(core, grant) }, async (x) => ({ hosts: x.hosts }));
+/** 副本答不了的不给 (#1730): 没有 read 的令牌一个都不给; 没有 listen 的只给版本认 ro=1 的 (没收到心跳当不认)。 */
+function answerable(g: CtxGrant, server: string): boolean {
+  return g.perms.includes("read") && (g.perms.includes("listen") || hxoaAtLeast(server, HXOA_RELAY_RO_SINCE));
+}
 
-/** GET /ctx/relay: 任何权限的令牌都能问; 回空就是全走 CF。 */
+/** 切点 ctx.relay.hosts 的 core: 颁发人的 hxoad 读副本主机里能答这把令牌的。 */
+export const relayHosts = (core: Core, grant: CtxGrant) =>
+  aop.run(core, POINT, { grant, hosts: issuerConns(core, grant).filter((c) => answerable(grant, c.server)).map(({ name, base }) => ({ name, base })) }, async (x) => ({ hosts: x.hosts }));
+
+/** GET /ctx/relay: 任何权限的令牌都能问; 回空就是全走 CF。有主机因没收到心跳被筛掉时缓存期取短的。 */
 export async function relay(c: CtxReq): Promise<Response> {
   const out = await relayHosts(c.core, c.grant);
-  return json({ hosts: out.hosts, ttlS: CTX_RELAY_TTL_S } satisfies CtxRelayReply);
+  const unsure = c.grant.perms.includes("read") && issuerConns(c.core, c.grant).some((h) => !h.server && !answerable(c.grant, h.server));
+  return json({ hosts: out.hosts, ttlS: unsure ? RELAY_UNSURE_TTL_S : CTX_RELAY_TTL_S } satisfies CtxRelayReply);
 }
 
 const ERR_RELAY_WS = "relay 只走 WS";
@@ -48,21 +57,24 @@ export function relayHxoa(core: Core, g: CtxGrant, conn: string | null): { tags:
 
 /**
  * GET /ctx/stream: 带 relay=1 是 hxoad 读副本的连接 (#1409), 同一条休眠 WS 上除了流还收 listen 预设的触发 (带全文) 与 dirty 帧;
- * 要 read 与 listen 权限, 订阅与送达照旧过 ctx.stream.subscribe / ctx.stream.match / agent.trigger.fire; 不带就是原来的流。
+ * 要 read 权限, 订阅与送达照旧过 ctx.stream.subscribe / ctx.stream.match / agent.trigger.fire; 不带就是原来的流。
+ * 没有 listen 的令牌 (#1730) 只在 hxoad 带 ro=1 (认 hello 的 listen: false) 时放行, 只收流与 dirty 帧, 同普通流要的权限一样, 不打 listen 标签不收触发。
  */
 export async function streamRoute(c: CtxReq): Promise<Response> {
-  const q = c.url.searchParams.get(CTX_STREAM_Q.relay);
-  if (q !== "1") return stream(c);
-  for (const perm of ["read", "listen"] as const) if (!c.grant.perms.includes(perm)) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing(perm));
+  if (c.url.searchParams.get(CTX_STREAM_Q.relay) !== "1") return stream(c);
   if (c.req.headers.get(HEADER_UPGRADE) !== UPGRADE_WS) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_RELAY_WS);
-  const lsub = await listenSub(c.core, c.grant, "ws");
+  return serveStream(c.core, c.req, c.url, await relayOpen(c.core, c.grant, c.url));
+}
+
+/** relay=1 连接的开法: 打哪些标签, 要不要接上触发; 权限不够抛 403。 */
+export async function relayOpen(core: Core, g: CtxGrant, url: URL): Promise<StreamOpen> {
+  if (!g.perms.includes("read")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("read"));
+  const listen = g.perms.includes("listen");
+  if (!listen && url.searchParams.get(CTX_STREAM_Q.ro) !== "1") throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("listen"));
+  const hx = relayHxoa(core, g, url.searchParams.get(CTX_STREAM_Q.hxoa));
+  const base = { id: g.id, open: (f: CtxStreamFilter, via: Via) => subFor(core, g, f, via), ...(hx.att ? { att: hx.att } : {}) };
+  if (!listen) return { ...base, relay: { tags: [CTX_RELAY_TAG, ...hx.tags] } };
+  const lsub = await listenSub(core, g, "ws");
   if (typeof lsub === "string") throw new ApiFail(403, CODE_FORBIDDEN, lsub);
-  const core = c.core;
-  const hx = relayHxoa(core, c.grant, c.url.searchParams.get(CTX_STREAM_Q.hxoa));
-  return serveStream(core, c.req, c.url, {
-    id: c.grant.id,
-    open: (f, via) => subFor(core, c.grant, f, via),
-    ...(hx.att ? { att: hx.att } : {}),
-    relay: { tags: [listenTag(c.grant.id), CTX_RELAY_TAG, ...hx.tags], attach: (ws, cursor) => attachListen(core, ws, lsub, cursor, true) },
-  });
+  return { ...base, relay: { tags: [listenTag(g.id), CTX_RELAY_TAG, ...hx.tags], attach: (ws, cursor) => attachListen(core, ws, lsub, cursor, true) } };
 }

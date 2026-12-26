@@ -6,6 +6,7 @@ import { handleCtx } from "../src/ctx/route";
 import { attachListen, listenSub, listenTag } from "../src/ctx/listen";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, subFor } from "../src/ctx/stream";
 import { CTX_RELAY_TAG } from "../src/ctx/stream-hub";
+import { relayOpen } from "../src/ctx/relay";
 import { editMessage } from "../src/edit";
 import { pushPData } from "../src/plugins/notify";
 import { setReaction } from "../src/reactions";
@@ -24,7 +25,7 @@ const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as con
 const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
 type Fake = WebSocket & { frames: Record<string, any>[]; closed?: { code: number; reason: string } };
 
-function setup(hosts: { name: string; base: string }[] = []) {
+function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.31.16") {
   const t = chatCore(["u_in", "u_b"]);
   const socks = new Map<string, WebSocket[]>();
   const host = {
@@ -35,7 +36,7 @@ function setup(hosts: { name: string; base: string }[] = []) {
   };
   const ctx = new CtxService(t.sql, host as never, () => t.core);
   const typed: string[] = [];
-  const hub = { of: () => ({ bases: () => hosts.map((h, i) => ({ id: `c${i}`, name: h.name, base: `${h.base}/` })) }), push: { get: () => ({ ov: 1 }) } };
+  const hub = { of: () => ({ bases: () => hosts.map((h, i) => ({ id: `c${i}`, name: h.name, base: `${h.base}/` })) }), push: { get: () => ({ ov: 1 }) }, live: { server: () => server } };
   const l2a = { on: () => hosts.length > 0, get: () => hub, publish: () => undefined };
   Object.assign(t.core, { ctx, l2a, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed: (room: string) => void typed.push(room) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
@@ -61,20 +62,20 @@ function setup(hosts: { name: string; base: string }[] = []) {
     };
     return { ...r, at: ctxMention(r.grant.id), get, wget };
   };
-  /** 照 streamRoute 的 relay 分支接一条读副本连接 (测试里没有 WebSocketPair, 直接走同一组函数)。 */
-  const relayWs = async (g: Awaited<ReturnType<typeof grant>>, cursor: number): Promise<Fake> => {
+  /** 照 streamRoute 的 relay 分支接一条读副本连接 (测试里没有 WebSocketPair, 标签与触发照 relayOpen 给的接)。 */
+  const relayWs = async (g: Awaited<ReturnType<typeof grant>>, cursor: number, ro = false): Promise<Fake> => {
     const s = { frames: [] as Record<string, any>[] } as Fake;
     Object.assign(s, {
       send: (x: string) => void s.frames.push(JSON.parse(x)),
       close: (code: number, reason: string) => void (s.closed = { code, reason }),
       deserializeAttachment: () => ({ ctx: g.grant.id, stream: {}, relay: true }),
     });
-    host.acceptWebSocket(s, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + g.grant.id, listenTag(g.grant.id), CTX_RELAY_TAG]);
-    const sub = await subFor(t.core, g.grant, {}, "ws");
-    const lsub = await listenSub(t.core, g.grant, "ws");
-    assert.ok(typeof sub !== "string" && typeof lsub !== "string");
-    await ctx.stream.attach(s, sub, cursor, true);
-    attachListen(t.core, s, lsub, cursor, true);
+    const o = await relayOpen(t.core, g.grant, new URL(`${BASE}/api/v1/ctx/stream?relay=1${ro ? "&ro=1" : ""}`));
+    host.acceptWebSocket(s, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + g.grant.id, ...o.relay!.tags]);
+    const sub = await o.open({}, "ws");
+    assert.ok(typeof sub !== "string");
+    await ctx.stream.attach(s, sub, cursor, true, !!o.relay!.attach);
+    o.relay!.attach?.(s, cursor);
     return s;
   };
   return { ...t, ctx, say, grant, relayWs, typed };
@@ -157,12 +158,15 @@ test("#1680 精确失效: 改消息推 room 带 seq; 表情与回合临时帧不
   ]);
 });
 
-test("relay 只走 WS 且要 listen 权限; 普通流不受影响", async () => {
+test("relay 只走 WS; 没有 read 的不给, 没有 listen 的要副本带 ro=1; 普通流不受影响", async () => {
   const t = setup();
   const g = await t.grant();
   assert.equal((await g.get("/stream?relay=1&wait=0")).status, 400);
-  const ro = await t.grant(["read"]);
-  assert.equal((await ro.get("/stream?relay=1", { Upgrade: "websocket" })).status, 403);
+  const ro = await t.grant(["read", "send", "dispatch"]);
+  assert.equal((await ro.get("/stream?relay=1", { Upgrade: "websocket" })).status, 403, "旧副本不带 ro=1 照旧 403");
+  assert.equal((await (await t.grant(["listen", "send"])).get("/stream?relay=1&ro=1", { Upgrade: "websocket" })).status, 403, "没有 read 带 ro=1 也不给");
+  const open = await relayOpen(t.core, ro.grant, new URL(`${BASE}/api/v1/ctx/stream?relay=1&ro=1`));
+  assert.deepEqual(open.relay, { tags: [CTX_RELAY_TAG] }, "不打 listen 标签, 不接触发");
   const s = await g.get(`/stream?cursor=${(await t.core.store.head())}&wait=0`);
   assert.equal(s.status, 200);
   assert.deepEqual(s.body.events, []);
@@ -174,7 +178,39 @@ test("直连谁: 颁发人推送登记过的 hxoad, 去掉末尾斜杠, 带缓�
   const r = await g.get("/relay");
   assert.deepEqual(r.body, { hosts: [{ name: "vps", base: "https://hxoa.example" }], ttlS: CTX_RELAY_TTL_S });
   const off = setup();
-  assert.deepEqual((await (await off.grant(["send"])).get("/relay")).body, { hosts: [], ttlS: CTX_RELAY_TTL_S });
+  assert.deepEqual((await (await off.grant(["read", "listen"])).get("/relay")).body, { hosts: [], ttlS: CTX_RELAY_TTL_S });
+});
+
+test("#1730 直连谁按副本答不答得了: 没有 read 的给空; 没有 listen 的只给心跳报 ro 版本起的 hxoad, 没心跳当旧", async () => {
+  const VPS = [{ name: "vps", base: "https://hxoa.example" }];
+  const relay = async (server: string, perms: string[]) => (await (await setup(VPS, server).grant(perms)).get("/relay")).body;
+  assert.equal((await relay("hxoad/2.31.16", ["send", "listen"])).hosts.length, 0, "没有 read");
+  assert.equal((await relay("hxoad/2.31.15", ["read", "send", "dispatch"])).hosts.length, 0, "旧 hxoad 答不了无 listen");
+  assert.equal((await relay("hxoad/2.31.15", ["read", "send"])).ttlS, CTX_RELAY_TTL_S, "旧版照常存");
+  assert.deepEqual(await relay("", ["read", "send"]), { hosts: [], ttlS: 600 }, "没收到过心跳: 不给, 缓存期短");
+  assert.equal((await relay("hxoad/2.31.16", ["read", "send", "dispatch"])).hosts.length, 1);
+  assert.equal((await relay("hxoad/2.31.15", ["read", "listen"])).hosts.length, 1, "有 listen 的不看版本");
+});
+
+test("#1730 无 listen 的 relay 连接: hello 标 listen: false, 收流与 dirty 帧, 不收触发; 吊销照样断", async () => {
+  const t = setup();
+  const g = await t.grant(["read", "send", "dispatch"]);
+  const ws = await t.relayWs(g, await t.core.store.head(), true);
+  await flush();
+  assert.equal(ws.frames[0]!.t, "ctx_stream_hello");
+  assert.equal(ws.frames[0]!.listen, false);
+  const live = await t.say("u_in", "@Codex 有人叫你", { mentions: [g.at] } as never);
+  await flush();
+  assert.equal(ws.frames.filter((f) => f.t === "ctx_trigger").length, 0, "触发要 listen");
+  assert.ok(ws.frames.some((f) => f.t === "ctx_stream" && f.events.some((e: { seq: number }) => e.seq === live.seq)), "流同普通 ctx/stream, 只要 read");
+  t.ctx.store.update({ ...t.ctx.store.grant(g.grant.id)!, name: "Codex 二号" });
+  await flush();
+  assert.equal(ws.frames.filter((f) => f.t === "ctx_relay_dirty" && f.what === "me").length, 1);
+  const lws = await t.relayWs(await t.grant(), await t.core.store.head());
+  await flush();
+  assert.equal(lws.frames[0]!.listen, undefined, "有 listen 的 hello 不带");
+  t.ctx.revoked(g.grant.id);
+  assert.ok(ws.closed, "吊销关掉");
 });
 
 test("#21337 搜索回应带扫描记录 (凑满 limit / 扫到底, 读了几行, 最早命中), 单个议题带所在的群; 回落原因进计量入口", async () => {

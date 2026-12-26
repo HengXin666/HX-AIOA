@@ -47,6 +47,11 @@ export class PushLive {
     return "ok";
   }
 
+  /** 最近一次心跳报的 hxoad 版本 (如 hxoad/2.31.16); 这次服务启动后没收到过给空。 */
+  server(conn: string): string {
+    return this.conns.get(conn)?.beat.server ?? "";
+  }
+
   /** 读副本 WS 最后一条断了 (#1426): 记下时刻, 之后来心跳才算回来。 */
   wsDown(conn: string, now: number): void {
     this.downAt.set(conn, now);

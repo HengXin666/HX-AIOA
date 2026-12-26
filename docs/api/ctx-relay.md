@@ -4,14 +4,14 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 ## 直连谁
 
-- `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。
+- `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。副本答不了的不给 (#1730): 令牌没有 `read` 回空; 没有 `listen` 只给最近一次心跳报的版本不低于 `HXOA_RELAY_RO_SINCE` 的 hxoad; 这次服务启动后还没收到某台的心跳时那台不给, `ttlS` 回 600 让 CLI 早点再问。
 - CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 10 分钟内不试 (跨进程), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
 
 ## Hub → hxoad: relay 流连接
 
-- hxoad 对每把在用令牌开一条 `GET /api/v1/ctx/stream?relay=1[&cursor=n]` WS, 鉴权就是这把令牌 (`Authorization: Bearer hxc_...`), 要 `read` 与 `listen` 权限; 不带 Upgrade 回 400。休眠 API, 心跳发 `PING_TEXT` 由 auto-response 回, 不唤醒 DO。
+- hxoad 对每把在用令牌开一条 `GET /api/v1/ctx/stream?relay=1[&cursor=n]` WS, 鉴权就是这把令牌 (`Authorization: Bearer hxc_...`), 要 `read` 与 `listen` 权限; 不带 Upgrade 回 400。没有 `listen` 的令牌 (#1730) 在 hxoad 多带 `ro=1` 时也放行: 不打 listen 预设标签, 不收 `ctx_trigger`, hello 带 `listen: false`, 只收流 (同普通 `/ctx/stream`, 只要 `read`) 与 dirty 帧; 不带 `ro=1` 照旧 403 (旧 hxoad 不认 `listen: false`)。休眠 API, 心跳发 `PING_TEXT` 由 auto-response 回, 不唤醒 DO。
 - 帧 (都已按令牌范围, 读防护, 议题, `ctx.stream.match` / `agent.trigger.fire` 过滤):
-  - `ctx_stream_hello { cursor, head, filter, heartbeatS, ask, relay: true, matchCore }`: `matchCore` 为真时切点 `ctx.stream.match` 对这把令牌只有 core (协议 `ctxStreamMatches`), 副本可照它答带过滤的流 (#21337)
+  - `ctx_stream_hello { cursor, head, filter, heartbeatS, ask, relay: true, matchCore, listen? }`: `listen: false` 时副本的 `/ctx/listen` 回带副本头的 404 `relay_not_found`, CLI 当次回落 CF (由 CF 照旧回 403 缺少 listen 权限); `matchCore` 为真时切点 `ctx.stream.match` 对这把令牌只有 core (协议 `ctxStreamMatches`), 副本可照它答带过滤的流 (#21337)
   - `ctx_stream { events, cursor, head, gap?, more? }`: 令牌可读的所有群的新消息 (群尾巴), 连上先从 cursor 补发。
   - `ctx_trigger { packet, text }`: listen 预设的触发 (同 `/ctx/listen`), `text` 是服务端渲染好的全文文本触发包; 连上先补发 cursor 之后积压的 (最多 `CTX_WS_BACKLOG`)。
   - `ctx_op { event }`, `ctx_ask { event }`: 同普通流。
