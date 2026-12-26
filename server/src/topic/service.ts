@@ -4,7 +4,7 @@ import { refOf } from "../chat";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import type { TopicStatRow } from "../store";
+import { groupOf, type TopicStatRow } from "../store";
 import { textToEventData } from "../event-text";
 import { effectiveRepoUrl } from "../repo/points";
 import { collectAnchor, composeContext, conclusionCard, orderTopics, topicMessages } from "./points";
@@ -92,11 +92,15 @@ export async function anchorOf(core: Core, room: string, by: string, pick: Pick<
   return { anchor: r.anchor, seqs: [...new Set(r.seqs)].filter((s) => ok.has(s)).sort((a, b) => a - b).slice(-TOPIC_COLLECT_MAX) };
 }
 
+// 卡里的快照带上读时现算的参与者 (#864), 端上不用再按消息推 (推时会把卡这条系统消息算成一个人)
+function cardData(core: Core, t: Topic): EventData {
+  const { title, summary } = topicCardText(t);
+  return { ...textToEventData(`${title}\n${summary}`), ...(t.id ? { topic: fresh(core, t) } : {}) };
+}
+
 /** 群流里的议题卡: 同一个去重键原地更新 (改卡与状态变化不新增消息); 第一次没有去重键, 落库拿到根 seq。 */
 async function postCard(core: Core, t: Topic, id = "", fill = false): Promise<Envelope> {
-  const { title, summary } = topicCardText(t);
-  // 卡里的快照带上读时现算的参与者 (#864), 端上不用再按消息推 (推时会把卡这条系统消息算成一个人)
-  const data: EventData = { ...textToEventData(`${title}\n${summary}`), ...(t.id ? { topic: fresh(core, t) } : {}) };
+  const data = cardData(core, t);
   const draft = { id, seq: 0, ts: Date.now(), kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, ...(t.id ? { dedupeKey: topicCardKey(t.id) } : {}) } as Envelope;
   return core.pipeline.ingest(draft, null, undefined, { fill });
 }
@@ -126,13 +130,26 @@ export function topicPage(core: Core, t: Topic, before: number, limit: number, m
   return { topic: fresh(core, t, mention), messages: topicMessages(core, t, before, limit) };
 }
 
-// 改了就存议题, 记改卡记录, 群流里的卡原地更新
-async function save(core: Core, was: Topic, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }): Promise<TopicSaved> {
+/**
+ * 改了就存议题, 记改卡记录。群流里的卡留在原位 (#1622, 主人定: 改卡不再跳到群最底下): 卡的当前内容和议题同一条 UPDATE, 读时盖上 (不删插 ev),
+ * 在线的端收同 id 同 seq 的实时帧原地换, 读副本作废那个群; 结议题 (move) 照旧换到结单那一刻的 seq。
+ */
+async function save(core: Core, was: Topic, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }, move = false): Promise<TopicSaved> {
   if (!r.edits.length) return { topic: fresh(core, r.topic), edits: [] };
-  const edits = core.chats.topics.commit(r.topic, was.status, r.edits);
-  core.ctx?.stream?.dirty("topics", { room: r.topic.room });
-  await postCard(core, r.topic);
-  return { topic: fresh(core, r.topic), edits };
+  const t = r.topic;
+  const card = move ? null : core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
+  const over = card ? { seq: card.seq, data: cardData(core, t) } : null;
+  const edits = core.chats.topics.commit(t, was.status, r.edits, over);
+  core.ctx?.stream?.dirty("topics", { room: t.room });
+  if (card && over) {
+    core.store.cards.set(t.id, over, { id: card.id, grp: groupOf(card) ?? t.room }, core.store.head());
+    core.sockets.deliverEv({ ...card, data: over.data } as Envelope);
+    core.ctx?.stream?.dirty("room", { room: t.room });
+  } else {
+    core.store.cards.forget(t.id);
+    await postCard(core, t);
+  }
+  return { topic: fresh(core, t), edits };
 }
 
 export const patchTopic = (core: Core, t: Topic, patch: TopicPatch, who: TopicWho, now = Date.now()) => save(core, t, topicApply(t, patch, who, now));
@@ -153,7 +170,7 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   const card = core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
   const draft = { id: "", seq: 0, ts: now, kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, dedupeKey: topicEndKey(t.id), ...(card ? { reply: refOf(card) } : {}) } as Envelope;
   const end = await core.pipeline.ingest(draft, null);
-  const saved = await save(core, t, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits });
+  const saved = await save(core, t, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits }, true);
   return { ...saved, ...(end.seq ? { conclusion: end.seq } : {}) };
 }
 

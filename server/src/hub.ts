@@ -339,7 +339,7 @@ export class Hub extends DurableObject<Env> {
     if (att.member) {
       if (uid && Number.isFinite(since)) {
         const grps = this.core.rooms.roomsOf(uid).map((m) => m.grp);
-        const evs = resync ? this.core.store.recentIn(grps, HISTORY_MAX_LIMIT) : this.core.store.sinceIn(grps, since, HISTORY_MAX_LIMIT);
+        const evs = resync ? this.core.store.recentIn(grps, HISTORY_MAX_LIMIT) : this.core.store.withCards(this.core.store.sinceIn(grps, since, HISTORY_MAX_LIMIT), since, grps);
         for (const ev of evs) sendFrame(server, { t: "ev", ev });
       }
       if (v1 && uid) for (const space of await spacesOf(this.core, uid, false, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
@@ -353,7 +353,7 @@ export class Hub extends DurableObject<Env> {
     // 插件工作台按端给 (#156), 组件空间只给启用了的账号 (#200); 子号的在上面
     if (v1) for (const space of await spacesOf(this.core, uid ?? this.core.users.ownerId(), true, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
     if (Number.isFinite(since)) {
-      const evs = ownerFeed(this.core, resync ? await this.core.store.latest(HISTORY_MAX_LIMIT) : this.core.store.since(since, HISTORY_MAX_LIMIT));
+      const evs = ownerFeed(this.core, resync ? await this.core.store.latest(HISTORY_MAX_LIMIT) : this.core.store.withCards(this.core.store.since(since, HISTORY_MAX_LIMIT), since));
       for (const ev of evs) sendFrame(server, v1 ? { t: "ev", ev } : toMsgFrame(ev));
     }
     return new Response(null, { status: 101, webSocket: client });

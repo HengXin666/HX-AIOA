@@ -33,9 +33,15 @@ test("开议题只插一次卡, 第二步原地补上议题与去重键 (#1567);
   assert.deepEqual(frames.at(-1), { seq: tp.id, topic: tp.id }, "补好的那版按同 seq 推给端上原地替换");
 });
 
-test("改卡与结议题照旧换新 seq (#904 卡每次改动在最新位置)", async () => {
+test("改卡卡留原位 (#1622 主人定, 不再跳到群最底下), 内容读时盖上; 结议题照旧换到结单那一刻的 seq", async () => {
   const t = setup();
   const tp = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏" }));
+  const ops = evOps(t.sql);
   await t.api(ownerWho, "PATCH", `/api/v1/chats/${G}/topics/${tp.id}`, { title: "黑屏" });
+  assert.deepEqual(ops, { insert: 0, delete: 0, update: 0 }, "改卡不删不插不改 ev");
+  const card = t.cards(tp.id)[0]!;
+  assert.equal(card.seq, tp.id);
+  assert.equal(card.kind === "event" ? card.data.topic?.title : "", "黑屏");
+  await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics/${tp.id}/close`, { conclusion: "好了" });
   assert.ok(t.cards(tp.id)[0]!.seq > tp.id);
 });

@@ -1,4 +1,4 @@
-import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
+import { evCursor, TOPIC_END_SUFFIX, TOPIC_KEY_PREFIX, type Envelope, type EventData, type Kind } from "@hx-aioa/protocol";
 
 // 回合卡落定原地写与游标增量 (#1463, 拆自 store.ts): 落定时 seq 不变 (位置与引用不动), 从 ev 的自增序列取下一个号记进 rev;
 // 增量读并上 rev > 游标的旧行, 游标按 evCursor = max(seq, rev)。查询带上同一句条件 SQLite 才认 ev_rev 这个部分索引
@@ -230,5 +230,42 @@ export class ScanRuns {
 
   private out(list: Envelope[]): Envelope[] {
     return list.map((e) => structuredClone(e));
+  }
+}
+
+/** 议题卡的叠加内容 (#1622): 盖在 seq 这一行上; 记在议题行 card 列, 和改卡同一条 UPDATE。 */
+export type CardOver = { seq: number; data: EventData };
+const isTopicCard = (ev: Envelope): ev is Extract<Envelope, { kind: "event" }> => ev.kind === "event" && !!ev.dedupeKey?.startsWith(TOPIC_KEY_PREFIX) && !ev.dedupeKey.endsWith(TOPIC_END_SUFFIX);
+
+/**
+ * 议题卡读时叠加 (#1622, 主人定: 改卡不再跳到群最底下): 改卡与撤回改卡不删插群流里的卡, 卡留在原位, 内容读时从议题行盖上。
+ * 只盖 seq 对得上的那一行 (结议题照旧换新 seq, 之后不再盖); 议题行每个实例只读一次 (load), 改卡时 set 当场换。
+ * 断线重连补发 (since) 时按改卡那一刻的群流头号补上改过的卡; 这份只在内存, 实例回收后靠刷新 (刷新按页读, 读时照样盖上)。
+ */
+export class CardOverlay {
+  private readonly memo = new Map<number, CardOver | null>();
+  private readonly stamps = new Map<string, { head: number; grp: string }>();
+  load: (topic: number) => CardOver | null = () => null;
+
+  set(topic: number, over: CardOver, ev: { id: string; grp: string }, head: number): void {
+    this.memo.set(topic, over);
+    this.stamps.set(ev.id, { head, grp: ev.grp });
+  }
+
+  forget(topic: number): void {
+    this.memo.delete(topic);
+  }
+
+  apply(ev: Envelope): Envelope {
+    if (!isTopicCard(ev) || !ev.data.topic?.id) return ev;
+    const id = ev.data.topic.id;
+    let o = this.memo.get(id);
+    if (o === undefined) this.memo.set(id, (o = this.load(id)));
+    return o && o.seq === ev.seq ? ({ ...ev, data: o.data } as Envelope) : ev;
+  }
+
+  /** 改卡那一刻群流头号不早于 since 的卡 (重连补发, 头号相等也补: 改卡不占新号); grps 为空是全部群。 */
+  touched(since: number, grps?: ReadonlySet<string>): string[] {
+    return [...this.stamps].filter(([, s]) => s.head >= since && (!grps || grps.has(s.grp))).map(([id]) => id);
   }
 }

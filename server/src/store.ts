@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { maxRev, mergeCursor, REV_INDEX, RevLog, revRows, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince } from "./store-rev";
+import { CardOverlay, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince } from "./store-rev";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { migrateLegacy } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
@@ -47,6 +47,7 @@ export class EventStore {
   private saving = false;
   // 进行中的卡 (#1043 #1350): 没落库的最新版 (seq 仍是库里那版的), 按 id; 单条与补拉 (since, 群页, tail) 的读都先盖上 held
   private readonly held = new Map<string, Envelope>();
+  readonly cards = new CardOverlay(); // 议题卡读时叠加 (#1622), 内容在议题行
   // 本实例落过库的进行中卡 (#1350): 不在这里的是休眠前开的, 中间版可能已随内存丢了
   private readonly mine = new Set<string>();
   private readonly revs = new RevLog(); // 实例起点后的原地落定 (#1552), 增量读不再扫 ev_rev
@@ -59,6 +60,7 @@ export class EventStore {
     tx: (fn: () => void) => void,
     private readonly edge: TailEdge | null = null,
   ) {
+    this.cards.load = (id) => this.topicStat?.cardOf(id) ?? null;
     sql.exec(`CREATE TABLE IF NOT EXISTS ev (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       id TEXT NOT NULL UNIQUE,
@@ -127,12 +129,12 @@ export class EventStore {
   }
 
   private fresh(ev: Envelope | null): Envelope | null {
-    return ev ? (this.held.get(ev.id) ?? ev) : null;
+    return ev ? this.cards.apply(this.held.get(ev.id) ?? ev) : null;
   }
 
-  // 列表读盖上内存里的进行中版 (#1350): seq 不变, 顺序不变
+  // 列表读盖上内存里的进行中版 (#1350) 与议题卡的当前内容 (#1622): seq 不变, 顺序不变
   private over(list: Envelope[]): Envelope[] {
-    return this.held.size ? list.map((e) => this.held.get(e.id) ?? e) : list;
+    return list.map((e) => this.cards.apply(this.held.get(e.id) ?? e));
   }
 
   put(input: Envelope, now = Date.now()): Envelope {
@@ -300,6 +302,13 @@ export class EventStore {
 
   floor(): number {
     return this.sql.exec<{ v: number }>("SELECT v FROM ev_meta WHERE k = ?", META_FLOOR).toArray()[0]?.v ?? 0;
+  }
+
+  /** 重连补发 (#1622): since 之后改过内容的议题卡 (卡在原位, seq 早于 since) 一并补上; 没改过的不读库。 */
+  withCards(evs: Envelope[], since: number, grps?: readonly string[]): Envelope[] {
+    const have = new Set(evs.map((e) => e.id));
+    const more = this.cards.touched(since, grps && new Set(grps)).filter((id) => !have.has(id)).flatMap((id) => this.get(id) ?? []);
+    return more.length ? [...evs, ...more] : evs;
   }
 
   bySeq(seq: number): Envelope | null {

@@ -1,6 +1,7 @@
 import { CTX_MENTION_PREFIX, type Envelope, type Topic, type TopicEdit, type TopicStatus } from "@hx-aioa/protocol";
 import { ensureColumns, hasTable } from "../schema";
 import type { TopicStatRow } from "../store";
+import type { CardOver } from "../store-rev";
 
 // 议题与改卡记录 (#830), 与群资料同一个 DO SQLite; 表在第一次用到议题时才建, 唤醒不多读
 type TopicRow = { body: string };
@@ -104,9 +105,9 @@ export class TopicStore {
   private db(): SqlStorage {
     if (this.ready) return this.sql;
     if (!hasTable(this.sql, "topic")) {
-      this.sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT)");
+      this.sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT, card TEXT)");
       this.sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
-    } else ensureColumns(this.sql, "topic", [["edits", "TEXT"]]);
+    } else ensureColumns(this.sql, "topic", [["edits", "TEXT"], ["card", "TEXT"]]);
     this.legacy = hasTable(this.sql, "topic_edit");
     this.parts = hasTable(this.sql, "topic_log");
     this.ready = true;
@@ -347,8 +348,14 @@ export class TopicStore {
     return raw ? (JSON.parse(raw) as EditLog) : null;
   }
 
-  /** 改卡落库 (#1583): 议题与新记录同一条 UPDATE; status 只在真变了时进 SET, 不动 topic_room 索引。返回带 id 的记录。 */
-  commit(t: Topic, was: TopicStatus, edits: Omit<TopicEdit, "id">[]): TopicEdit[] {
+  /** 群流里议题卡的当前内容 (#1622): 改卡后读时盖在卡上; 没改过或结了 (卡换了新 seq) 为 null。 */
+  cardOf(topic: number): CardOver | null {
+    const raw = this.db().exec<{ card: string | null }>("SELECT card FROM topic WHERE id = ?", topic).toArray()[0]?.card;
+    return raw ? (JSON.parse(raw) as CardOver) : null;
+  }
+
+  /** 改卡落库 (#1583): 议题, 新记录与卡的当前内容 (#1622) 同一条 UPDATE; status 只在真变了时进 SET, 不动 topic_room 索引。返回带 id 的记录。 */
+  commit(t: Topic, was: TopicStatus, edits: Omit<TopicEdit, "id">[], card: CardOver | null = null): TopicEdit[] {
     this.forgetRoom(t.room);
     const db = this.db();
     const cur = this.logOf(t.id) ?? { n: this.legacyMax(t.id) + 1, p: 0, e: [] };
@@ -361,8 +368,9 @@ export class TopicStore {
       log = { n: log.n, p: cur.p + 1, e: added };
     }
     const s = JSON.stringify(log);
-    if (t.status === was) db.exec("UPDATE topic SET body = ?, edits = ? WHERE id = ?", bodyOf(t), s, t.id);
-    else db.exec("UPDATE topic SET status = ?, body = ?, edits = ? WHERE id = ?", t.status, bodyOf(t), s, t.id);
+    const c = card ? JSON.stringify(card) : null;
+    if (t.status === was) db.exec("UPDATE topic SET body = ?, edits = ?, card = ? WHERE id = ?", bodyOf(t), s, c, t.id);
+    else db.exec("UPDATE topic SET status = ?, body = ?, edits = ?, card = ? WHERE id = ?", t.status, bodyOf(t), s, c, t.id);
     return added;
   }
 
