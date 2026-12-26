@@ -162,6 +162,19 @@ export class SchemaVer {
     if (hit) later ? this.fill() : this.save();
   }
 
+  /** 表 t 记着 "不在" (判列 0 行) 的结果作废。 */
+  private forgetAbsent(t: string): void {
+    const snap = this.load();
+    let hit = false;
+    for (const [q, h] of Object.entries(snap)) {
+      if (!h.x && !h.d && !h.rows.length && h.t.toLowerCase() === t.toLowerCase()) {
+        delete snap[q];
+        hit ||= this.stored.has(q);
+      }
+    }
+    if (hit) this.save();
+  }
+
   /** 索引 i 的存在性记录作废。 */
   private forgetIndex(i: string): void {
     const snap = this.load();
@@ -203,6 +216,8 @@ export class SchemaVer {
     else this.forgetGone(index, name);
     const cur = raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
     if (!drop && cur.rowsWritten > 0) (index ? this.forgetIndex(name) : this.forget(name));
+    // 建表语句第一次进库: 写行数不可靠 (测试库报 0), 记着的 "表不在" 判列结果作废 (#1751); 表本来就在的判列结果照旧有效
+    else if (!drop && !index) this.forgetAbsent(name);
     this.load()[key] = { t, rows: [], x: 1, ...(index ? { i: name } : {}), ...(drop ? { g: 1 as const } : {}) };
     // init 之后第一次执行的也落库 (#1751): settled 只留内存时每次冷唤醒都要再进一次库 (ctx_fail_sum 一天 12 次的来源)
     if (this.mode === "settled") this.fill();
