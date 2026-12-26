@@ -202,8 +202,10 @@ async function settleLink(hub: HxoaHub, s: Source, l: LinkRow | undefined): Prom
     hub.mappings.dropLink(l.grant, l.conn, l.tok);
     return undefined;
   }
-  // 状态读不到 (大仓 worker 多时 hxoad 的 state 会超过 6 秒) 也补标, 每把只成功标一次
-  if (!t?.temp) await markTempOnce(hub, s.owner, l.conn, l.tok);
+  // 状态读不到 (大仓 worker 多时 hxoad 的 state 会超过 6 秒) 也补标, 每把只成功标一次; 但那台连推送心跳都没有就是离线,
+  // 补标必然连不上, 在 DO 里白等到超时 (#1653): 不发, 等它回来读到状态再判, 期间唤醒补标照旧兜底
+  const m = s.machines.find((c) => c.id === l.conn);
+  if (!t?.temp && (t || m?.beat)) await markTempOnce(hub, s.owner, l.conn, l.tok);
   return l;
 }
 
