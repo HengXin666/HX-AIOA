@@ -23,16 +23,34 @@ export class BridgeOpen {
   // 回执观测的长窗口 (#1541, 3 天内落定的): 头一次读一遍, 之后靠 put 跟上写入, 不再每次整窗读; 清理删行时一起作废
   private long: { from: number; rows: Map<string, Bridge> } | null = null;
 
-  constructor(private readonly sql: SqlStorage) {}
+  // over: 库里读出的行叠上桥接叠层 (#1648, 库里 forwarded 实际已落定的); held: 叠层里叠好的整行 (落定的不在 ctx_bridge_settled 里, 按它补)
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly over: (r: Bridge) => Bridge = (r) => r,
+    private readonly held: () => Bridge[] = () => [],
+    private readonly openRecent: () => Bridge[] | null = () => null,
+  ) {}
 
   private load(now: number): Map<string, Bridge> {
     if (this.open) return this.open;
     const open = new Map<string, Bridge>();
-    for (const r of this.sql.exec<Bridge>(OPEN_SQL).toArray()) open.set(keyOf(r), { ...r });
     this.from = now - SETTLED_KEEP_MS;
     this.settled = new Map(this.sql.exec<Bridge>(SETTLED_SQL, this.from).toArray().map((r) => [keyOf(r), { ...r }]));
+    // 叠层用着时只读近一段开着的 (recent), 更早的叠层行按叠层补上
+    const rows = this.openRecent()?.concat(this.held()) ?? this.sql.exec<Bridge>(OPEN_SQL).toArray();
+    for (const r of rows.map(this.over)) {
+      if (isOpen(r)) open.set(keyOf(r), { ...r });
+      else if (r.done > this.from) this.settled.set(keyOf(r), { ...r });
+    }
     this.open = open;
     return open;
+  }
+
+  // 落定晚于 since 的: 库里 ctx_bridge_settled 的加叠层里落定的
+  private settledSql(since: number): Bridge[] {
+    const rows = this.sql.exec<Bridge>(SETTLED_SQL, since).toArray();
+    for (const r of this.held()) if (!isOpen(r) && r.done > since) rows.push(r);
+    return rows;
   }
 
   /** 内存装着时, 落库后的行 (整行) 交进来; 没装着就不用管, 下次读时从库里装。 */
@@ -87,7 +105,7 @@ export class BridgeOpen {
 
   /** 落定时间晚于 since 的行 (回执观测, 窗口 3 天): 内存没覆盖到 since 时读一遍库, 之后靠写入跟上; 窗口外的顺手移出内存。 */
   settledLong(since: number): Bridge[] {
-    if (!this.long || since < this.long.from) this.long = { from: since, rows: new Map(this.sql.exec<Bridge>(SETTLED_SQL, since).toArray().map((r) => [keyOf(r), { ...r }])) };
+    if (!this.long || since < this.long.from) this.long = { from: since, rows: new Map(this.settledSql(since).map((r) => [keyOf(r), { ...r }])) };
     const long = this.long;
     if (since > long.from) {
       for (const [k, r] of long.rows) if (r.done <= since) long.rows.delete(k);
@@ -99,7 +117,7 @@ export class BridgeOpen {
   /** 工作状态的窗口 (bridgeRoom / bridgeRooms 同一套, 原 SQL 的条件): 开着的按 at 与盯梢动静筛, 加 min(at, done) 之后落定的, 按 at 排; 内存没覆盖到这么早的落定才回库里读。 */
   recent(at: number, done: number, now = Date.now()): Bridge[] {
     const opens = this.opens(now).filter((r) => r.at > at || r.done > done || ((r.state === "watching" || r.state === "forwarded") && r.done > at) || r.state === "queued");
-    const settled = this.settledSince(Math.min(at, done), now) ?? this.sql.exec<Bridge>(SETTLED_SQL, Math.min(at, done)).toArray();
+    const settled = this.settledSince(Math.min(at, done), now) ?? this.settledSql(Math.min(at, done));
     return [...opens, ...settled.filter((r) => r.at > at || r.done > done)].sort((a, b) => a.at - b.at);
   }
 

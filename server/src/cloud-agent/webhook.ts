@@ -4,6 +4,7 @@ import type { Core } from "../core";
 import { whoOfUid } from "../sql-meter-who";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
+import { syncBridge } from "../ctx/bridge-sync";
 import { quotaFailed } from "../ctx/quota-watch";
 import { pluginOff } from "../plugins/sdk/gate";
 import { bridgeWatching, nudgeBridge, preAcked, sessionLive, watchBridge } from "./bridge-watch";
@@ -178,6 +179,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
     throw e;
   } finally {
     core.ctx.store.flushHeld();
+    await syncBridge(core);
   }
 }
 
