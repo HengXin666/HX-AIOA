@@ -127,7 +127,7 @@ export class Hub extends DurableObject<Env> {
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
     const all = () => every().filter((ws) => !attOf(ws).member);
-    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString())), () => this.core); // 存储只经 store.ev.* 切点 (#1640)
+    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString())), () => this.core, env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString()); // 存储只经 store.ev.* 切点 (#1640); 实例名给换后端分库 (#1649)
     const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
     const rooms = new RoomStore(sql, () => this.core.users.ownerId());
@@ -157,7 +157,7 @@ export class Hub extends DurableObject<Env> {
     const chats = new ChatStore(sql, () => users.ownerId());
     store.topicStat = chats.topics; // 议题汇总随入库写 (#1435)
     const presence = new Presence(sockets, chats, rooms, () => this.core?.ctx);
-    const parts = pluginParts(sql, () => users.ownerId(), () => users.list().map((u) => u.id), { db: env.TEMP_MAIL_DB, hub: env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString() }); // #1438 声明存 D1 的插件数据按实例分
+    const parts = pluginParts(sql, () => users.ownerId(), () => users.list().map((u) => u.id), { db: env.TEMP_MAIL_DB, hub: env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString() }, !!(env.EV_STORE_URL && env.EV_STORE_TOKEN)); // #1438 声明存 D1 的插件数据按实例分; #1649 配了群消息存储服务才迁移 ev-vps
     const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId()); // Web Push 只发给没有前台长连接的浏览器设备
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);

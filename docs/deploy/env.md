@@ -58,6 +58,8 @@
 | `VAPID_PUBLIC_KEY` | `VAPID_PUBLIC_KEY` (variable) | 可选 | Web Push 公钥 (未压缩 P-256 点, base64url), 用 `node tools/gen-vapid.mjs` 生成, 三项一起配, 见 [web/push.md](web/push.md)。缺任一项 Web 端没有浏览器推送, `GET /api/v1/webpush/key` 返回 null |
 | `VAPID_PRIVATE_KEY` | `VAPID_PRIVATE_KEY` (secret) | 可选 | Web Push 私钥: base64url 的 `d`, 或整个 JWK。换了它所有浏览器订阅作废 |
 | `VAPID_SUBJECT` | `VAPID_SUBJECT` (variable) | 可选 | VAPID 联系方式, `mailto:` 或 `https:` 地址, 推送服务出问题时联系你 |
+| `EV_STORE_URL` | `EV_STORE_URL` (secret) | 可选 | 群消息存储服务 `services/ev-store` 的公网地址 (#1649, 插件 `hengxin666.ev-vps`), 如 `https://ev.example.com`, 一般是 cloudflared 隧道挂在 VPS 的 `127.0.0.1:18787` 上。和 `EV_STORE_TOKEN` 都配了 Worker 才把群消息写到 VPS (CF 不再写 ev 行, VPS 不通时落回 CF, 恢复后按原 seq 回灌); 缺任一项只存 CF, 部署照常 |
+| `EV_STORE_TOKEN` | `EV_STORE_TOKEN` (secret) | 可选 | 上面服务的令牌, 与 VPS 上 ev-store 容器的 `EV_STORE_TOKEN` 同一个值 (至少 32 字符)。换令牌两边一起换, 否则 Worker 当 VPS 不通, 全部落回 CF |
 | `WORKFLOW_HOOK_SECRET` | `WORKFLOW_HOOK_SECRET` (secret) | 可选 | 独立评审节点 (#769) 的验签密钥: 部署同步给 Worker, `review-node` workflow 用它签交接物。缺了 `POST /api/v1/workflow/review` 返回 503, Actions 跳过 |
 | — | `AIOA_REVIEW_GRANT` (variable) | 可选 | 评审者: 群里接入的某个桥接云 Agent 的令牌 id, 换评审者改它。缺了 `review-node` 直接跳过 (关掉评审节点) |
 | — | `AIOA_ALERT_CHANNEL` (variable) | 可选 | 同一 PR 第 3 次需改时告警的群号 (如 100011), 和 `AIOA_REVIEW_GRANT` 一起配 |

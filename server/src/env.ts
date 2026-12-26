@@ -54,4 +54,7 @@ export interface Env {
   TRANSLATE_PROVIDER?: string;
   // 可选, 独立评审节点 (#769): Actions 签交接物用的密钥, 与仓库 secret 同值; 没配时评审入口 503
   WORKFLOW_HOOK_SECRET?: string;
+  // 可选, 群消息存主人 VPS (#1649, 插件 hengxin666.ev-vps): ev-store 服务地址与令牌, 两项都配才接管 store.ev.*, 不配只存 CF
+  EV_STORE_URL?: string;
+  EV_STORE_TOKEN?: string;
 }

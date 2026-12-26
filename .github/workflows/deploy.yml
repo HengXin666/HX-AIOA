@@ -314,6 +314,19 @@ jobs:
           printf %s "$AIOA_VAPID_SUBJECT" | pnpm exec wrangler secret put VAPID_SUBJECT
           printf %s "$AIOA_VAPID_PRIVATE" | pnpm exec wrangler secret put VAPID_PRIVATE_KEY
 
+      # 可选: 群消息存主人 VPS (#1649, 插件 hengxin666.ev-vps): EV_STORE_URL 与 EV_STORE_TOKEN 两个 secret 都配才同步; 只配一项照样部署, Worker 不接管, ev 照旧只存 CF, 见 docs/deploy/env.md
+      - name: 同步群消息存储服务
+        env:
+          AIOA_EV_URL: ${{ secrets.EV_STORE_URL }}
+          AIOA_EV_TOKEN: ${{ secrets.EV_STORE_TOKEN }}
+        run: |
+          if [ -z "$AIOA_EV_URL" ] || [ -z "$AIOA_EV_TOKEN" ]; then
+            echo "EV_STORE_URL 与 EV_STORE_TOKEN 没有都配, 跳过, 群消息只存 CF"
+            exit 0
+          fi
+          printf '%s' "$AIOA_EV_URL" | pnpm exec wrangler secret put EV_STORE_URL
+          printf '%s' "$AIOA_EV_TOKEN" | pnpm exec wrangler secret put EV_STORE_TOKEN
+
       # 可选: 配置了 SETUP_CODE secret 时同步到 Worker, 首次 POST /api/v1/setup 建母号要用
       - name: 同步母号初始化口令
         env:
