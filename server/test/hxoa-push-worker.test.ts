@@ -31,14 +31,14 @@ async function rig() {
       }
     },
   };
-  const send = async (body: unknown, at: number, o: { secret?: string } = {}) => {
+  const send = async (body: unknown, at: number, o: { secret?: string; cache?: PushWorkerCache } = {}) => {
     clock = at;
     const raw = JSON.stringify(body);
     const sig = "sha256=" + createHmac("sha256", o.secret ?? t.f.push!.secret!).update(raw).digest("hex");
     const url = new URL(`${ORIGIN}/api/v1/hxoa/${t.conn}/push`);
     const req = new Request(url, { method: "POST", body: raw, headers: { "X-Hxoa-Signature": sig, "X-Hxoa-Event": (body as { type: string }).type } });
-    const res = (await hxoaPushViaWorker(hub, req, url, new Headers(req.headers), cache, at))!;
-    return { status: res.status, body: (await res.json()) as Record<string, unknown>, leaked: res.headers.has(HEADER_HXOA_NEXT) };
+    const res = (await hxoaPushViaWorker(hub, req, url, new Headers(req.headers), o.cache ?? cache, at))!;
+    return { status: res.status, body: (await res.json()) as Record<string, unknown>, leaked: res.headers.has(HEADER_HXOA_NEXT), retry: res.headers.get("Retry-After") };
   };
   const ws = t.connect({ uid: "u_in", member: true }) as unknown as { frames: { t: string }[] };
   const frames = () => ws.frames.filter((f) => f.t === "workspace_update").length;
@@ -59,7 +59,7 @@ test("没记着照原路进 Hub 并记下密钥 (回包头剥掉); 记着后指�
   assert.equal(r.hub.live.beatAt(r.conn), T0, "Hub 没收到被吞的心跳");
 });
 
-test("指纹变了 (换步, 步骤名, 在线集合) 当拍进 Hub, 进度与工作区帧立刻更新", async () => {
+test("指纹变了 (换步, 步骤名) 当拍进 Hub, 进度与工作区帧立刻更新; 只有在线集合变了缓一拍", async () => {
   const r = await rig();
   await r.send(kbeat(T0, [lane("1/3")]), T0);
   await r.send(kbeat(T0 + MIN, [lane("1/3")]), T0 + MIN);
@@ -70,8 +70,12 @@ test("指纹变了 (换步, 步骤名, 在线集合) 当拍进 Hub, 进度与工
   assert.equal(r.hub.live.lane(r.conn, "c3d4", T0 + 2 * MIN)?.lane.step?.done, 2);
   assert.equal(r.hub.live.lane(r.conn, "c3d4", T0 + 2 * MIN)?.title, "第 2/3 步");
   assert.equal(r.frames(), f + 1, "工作区帧当拍发");
-  await r.send(kbeat(T0 + 3 * MIN, [lane("2/3")], ["c3d4", "e5e6"]), T0 + 3 * MIN);
-  assert.equal(r.into.length, n + 2, "在线集合变了当拍进 Hub");
+  const held = await r.send(kbeat(T0 + 3 * MIN, [lane("2/3")], ["c3d4", "e5e6"]), T0 + 3 * MIN);
+  assert.deepEqual([held.status, held.body, held.retry], [429, { ok: false, deferred: "online" }, "60"], "只有在线集合变了缓一拍");
+  assert.equal(r.into.length, n + 1);
+  await r.send(kbeat(T0 + 4 * MIN, [lane("2/3")], ["c3d4", "e5e6"]), T0 + 4 * MIN);
+  assert.equal(r.into.length, n + 2, "下一拍在线集合还是新的, 进 Hub");
+  assert.deepEqual(r.hub.live.beatWs(r.conn, T0 + 4 * MIN), ["a1b2"]);
 });
 
 test("验签不过, 格式不对照原路进 Hub (Hub 回 401 / 400), 记着的作废", async () => {
@@ -118,9 +122,10 @@ test("令牌事件: connected / offline / bye 并进下一次心跳 (在线点�
   await r.send(tokenEv(T0 + 3000, "created", "a7a8", "claude"), T0 + 3000);
   await r.send(tokenEv(T0 + 4000, "deleted", "a7a8", "claude"), T0 + 4000);
   assert.equal(r.into.length, n + 2, "名单变化当拍进 Hub");
-  await r.send(kbeat(T0 + MIN, [], ["c3d4", "e5e6"]), T0 + MIN);
-  assert.equal(r.into.length, n + 3, "下一次心跳带上在线变化, 当拍进 Hub");
-  assert.deepEqual(r.hub.live.beatWs(r.conn, T0 + MIN), ["a1b2"]);
+  assert.equal((await r.send(kbeat(T0 + MIN, [], ["c3d4", "e5e6"]), T0 + MIN)).status, 429, "同一拍的心跳只有在线点变, 缓一拍");
+  await r.send(kbeat(T0 + 2 * MIN, [], ["c3d4", "e5e6"]), T0 + 2 * MIN);
+  assert.equal(r.into.length, n + 3, "下一拍带上在线变化进 Hub, 在线点最多晚约 60 秒");
+  assert.deepEqual(r.hub.live.beatWs(r.conn, T0 + 2 * MIN), ["a1b2"]);
 });
 
 test("Hub 只在 Worker 问时交密钥, 有节流攒下的进度卡时不交 (下一条照进 Hub 补发)", async () => {
@@ -133,4 +138,38 @@ test("Hub 只在 Worker 问时交密钥, 有节流攒下的进度卡时不交 (�
   await r.send(kbeat(T0 + MIN), T0 + MIN);
   await r.send(kbeat(T0 + 2 * MIN), T0 + 2 * MIN);
   assert.equal(r.into.length, 2, "dirty 时每条都进 Hub");
+});
+
+test("在线点缓一拍 (#1812): 变回去就吞, 期间换步当拍进, 不连缓两拍, 落到没看到上一拍的实例照原路进", async () => {
+  const r = await rig();
+  const two = ["c3d4", "e5e6"];
+  await r.send(kbeat(T0, [lane("1/3")]), T0);
+  assert.equal((await r.send(kbeat(T0 + MIN, [lane("1/3")], two), T0 + MIN)).status, 429);
+  assert.deepEqual((await r.send(kbeat(T0 + 2 * MIN, [lane("1/3")]), T0 + 2 * MIN)).body, { ok: true }, "在线点又变回去, 和 Hub 的一样, 吞掉");
+  assert.equal(r.into.length, 1, "一闪而过的在线点一次都没进 Hub");
+  assert.equal((await r.send(kbeat(T0 + 3 * MIN, [lane("1/3")], two), T0 + 3 * MIN)).status, 429);
+  const f = r.frames();
+  await r.send(kbeat(T0 + 3 * MIN + 20_000, [lane("2/3")], two), T0 + 3 * MIN + 20_000);
+  assert.equal(r.into.length, 2, "缓着的时候换步, 当拍进 Hub, 顺带在线点");
+  assert.equal(r.frames(), f + 1);
+  assert.equal((await r.send(kbeat(T0 + 4 * MIN, [lane("2/3")]), T0 + 4 * MIN)).status, 429, "进过 Hub 后又可以缓");
+  assert.equal((await r.send(kbeat(T0 + 5 * MIN, [lane("2/3")], ["e5e6"]), T0 + 5 * MIN)).status, 200, "上一拍缓过, 这一拍不再缓");
+  assert.equal(r.into.length, 3);
+  const other = new PushWorkerCache();
+  await r.send(kbeat(T0 + 6 * MIN, [lane("2/3")]), T0 + 6 * MIN, { cache: other });
+  assert.equal((await r.send(kbeat(T0 + 7 * MIN, [lane("2/3")], two), T0 + 7 * MIN)).status, 200, "本实例差满两拍没看到, 不缓, 照原路进");
+  assert.equal(r.into.length, 5);
+});
+
+test("缓一拍不碰旧 hxoad 与不新鲜的 Hub: 不带保活或 Hub 超过 180 秒没收到时只有在线点变也当拍进", async () => {
+  const old = await rig();
+  await old.send(beat(T0), T0);
+  assert.equal((await old.send(beat(T0 + MIN, [], ["c3d4", "e5e6"]), T0 + MIN)).status, 200);
+  assert.equal(old.into.length, 2);
+  const r = await rig();
+  for (let i = 0; i <= 3; i++) await r.send(kbeat(T0 + i * MIN), T0 + i * MIN);
+  assert.equal(r.into.length, 1, "180 秒内没变的心跳都吞");
+  const at = T0 + 3 * MIN + 40_000;
+  assert.equal((await r.send(kbeat(at, [], ["c3d4", "e5e6"]), at)).status, 200, "Hub 超过 180 秒没收到, 在线点变了当拍进");
+  assert.equal(r.into.length, 2);
 });
