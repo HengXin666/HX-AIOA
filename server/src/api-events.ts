@@ -216,7 +216,7 @@ function listEvents(c: ReqCtx): Response {
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT);
   const kind = c.url.searchParams.get(QUERY_KIND);
   if (kind && !(KINDS as readonly string[]).includes(kind)) return fail(400, "kind 取值错误");
-  const events = ownerPage(c.core, limit, since, (from) => c.core.store.since(from, limit, (kind as Kind | null) ?? undefined));
+  const events = ownerPage(c.core, limit, since, (from) => c.core.store.withCards(c.core.store.since(from, limit, (kind as Kind | null) ?? undefined), from));
   return json({ events, head: c.core.store.head() });
 }
 
