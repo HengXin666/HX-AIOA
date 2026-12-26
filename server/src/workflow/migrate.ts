@@ -20,9 +20,6 @@ const MOVES = [
   { from: "wf_run", to: WF_RUN_T, cols: ["key", "repo", "number", "state", "gateway", "account", "project", "verdict", "at", "body"] },
 ] as const;
 
-/** Hub 上还有没搬的旧工作流表 (#1751 启动迁移判完成用)。 */
-export const hubWorkflowLeft = (sql: SqlStorage): boolean => MOVES.some((m) => hasTable(sql, m.from));
-
 /** 有旧表就搬: 按主键 upsert 可重跑; 中途出错不删旧表, 记失败标记再抛出。重跑时旧表已删, 回 null。 */
 export async function migrateHubWorkflow(sql: SqlStorage, db: D1Database, now = Date.now()): Promise<WfMigrateReport | null> {
   const have = MOVES.filter((m) => hasTable(sql, m.from));
