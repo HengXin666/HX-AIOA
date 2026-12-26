@@ -1,4 +1,4 @@
-import { Bell, Bot, ChevronRight, Container, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
+import { Bell, ChevronRight, Container, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
 import { OP_PAGE_TITLE } from "@hx-aioa/protocol";
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
@@ -8,7 +8,7 @@ import { PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { KeyRound } from "lucide-react";
 import { PersonAvatar } from "../people/PersonAvatar";
-import { GithubIcon, KitQuiet } from "../kit";
+import { AgentIcon, GithubIcon, KitQuiet } from "../kit";
 
 // hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格); href: 进别的栏的整页 (Agent 能力 #/docs/agent, #1042)
 type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; href?: string; load?: ComponentType<{ owner: boolean; arg?: string }> };
@@ -26,7 +26,7 @@ const PAGES: Page[] = [
   { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
   { id: "workflows", label: "工作流", icon: <Workflow />, group: "数据", wide: true, load: lazy(() => import("./Workflows")) },
   { id: "ctx", label: "外接令牌", icon: <KeyRound />, group: "数据", load: lazy(() => import("./ctx/CtxPage")) },
-  { id: "agent-ops", label: OP_PAGE_TITLE, icon: <Bot />, group: "数据", href: link("docs", "agent") },
+  { id: "agent-ops", label: OP_PAGE_TITLE, icon: <AgentIcon />, group: "数据", href: link("docs", "agent") },
   { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazy(() => import("./Storage")) },
   { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
   { id: "prompts", label: "提示词", icon: <ScrollText />, group: "管理", owner: true, wide: true, load: lazy(() => import("./Prompts")) },

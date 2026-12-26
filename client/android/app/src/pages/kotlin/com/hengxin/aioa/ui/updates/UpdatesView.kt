@@ -71,7 +71,7 @@ const val POINT_UPDATE_VERSION = "ui.update.version"
 
 // 同 Web parts.tsx 的 AREA_ICON (lucide 名; 组件库没有的图标取近义)
 private val AREA_ICON = mapOf(
-    "群聊" to "message-square", "云 Agent" to "cloud", "本地 Agent" to "bot", "信息流" to "file-text", "总览" to "layout-dashboard",
+    "群聊" to "message-square", "云 Agent" to "cloud", "本地 Agent" to "agent", "信息流" to "file-text", "总览" to "layout-dashboard",
     "项目与待办" to "folder", "插件" to "puzzle", "主机与终端" to "square-terminal", "文件与网盘" to "hard-drive", "邮件" to "mail",
     "外观" to "palette", "账号与设置" to "user", "安卓" to "monitor",
 )

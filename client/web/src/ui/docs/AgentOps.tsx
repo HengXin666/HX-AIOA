@@ -1,10 +1,10 @@
 import { OP_MAP_LABELS, OP_PAGE_PURPOSE, OP_PAGE_TITLE, OP_WAITS, opAgentReady, type OpDef, type OpWait } from "@hx-aioa/protocol";
 import { CodeBlock } from "@hx/ui/agent";
 import { Input } from "@hx/ui/ui/input";
-import { Bot, Network, Search } from "lucide-react";
+import { Network, Search } from "lucide-react";
 import { useState } from "react";
 import { link } from "../../app/router";
-import { KitBlock, KitChips, KitFacts, KitPage, KitQuiet, KitRow, KitRowGroup, type KitBadge } from "../kit";
+import { AgentIcon, KitBlock, KitChips, KitFacts, KitPage, KitQuiet, KitRow, KitRowGroup, type KitBadge } from "../kit";
 import { OpsMap } from "./OpsMap";
 import { filtered, groupLines, LABEL, NO_FILTER, opDetail, opFacts, pickGroup, type OpAvail, type OpFilter } from "./ops-model";
 
@@ -57,7 +57,7 @@ export default function AgentOps({ seg }: { seg?: string }) {
   const ops = filtered(f).filter((o) => o.group === group);
   const all = filtered({ ...NO_FILTER, q: f.q });
   return (
-    <KitPage title={OP_PAGE_TITLE} sub={OP_PAGE_PURPOSE} icon={<Bot />}>
+    <KitPage title={OP_PAGE_TITLE} sub={OP_PAGE_PURPOSE} icon={<AgentIcon />}>
       <KitBlock title={OP_MAP_LABELS.title} icon={<Network />}>
         <OpsMap />
       </KitBlock>

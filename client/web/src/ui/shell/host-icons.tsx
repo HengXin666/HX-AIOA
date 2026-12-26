@@ -1,6 +1,6 @@
 import type { HostPageId } from "@hx-aioa/protocol";
-import { BellRing, Bot, ChartColumn, Cloud, Container, HardDrive, Monitor, SquareTerminal, UserX, type LucideIcon } from "lucide-react";
-import { GithubIcon } from "../kit/agent-icon";
+import { BellRing, ChartColumn, Cloud, Container, HardDrive, Monitor, SquareTerminal, UserX, type LucideIcon } from "lucide-react";
+import { AgentIcon, GithubIcon } from "../kit/agent-icon";
 import type { ResNavEntry } from "../../core/res-nav";
 
 // 宿主原生页的默认图标 (#1359), 漏登记某个原生页 tsc 报错; 插件挂载写了 icon 才换成它 (UI_ICONS 名)
@@ -11,7 +11,7 @@ export const HOST_PAGE_ICONS = {
   "res.drive": HardDrive,
   "res.term": SquareTerminal,
   "res.docker": Container,
-  "cloud-agent.space": Bot,
+  "cloud-agent.space": AgentIcon,
   "dispatch.stats": ChartColumn,
   "dispatch.fails": UserX,
   "receipt.stats": BellRing,

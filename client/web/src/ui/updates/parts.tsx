@@ -3,10 +3,10 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-card";
 import { useState } from "react";
-import { ArrowUpRight, Bot, Cloud, ImageIcon, FolderKanban, HardDrive, LayoutDashboard, Mail, MessageSquare, Palette, Puzzle, Rss, Smartphone, Sparkles, SquareTerminal, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Cloud, ImageIcon, FolderKanban, HardDrive, LayoutDashboard, Mail, MessageSquare, Palette, Puzzle, Rss, Smartphone, Sparkles, SquareTerminal, UserRound, type LucideIcon } from "lucide-react";
 import { EXTERNAL, LOCALE } from "../../core/constants";
 import { isHighlight, RELEASE_KIND_LABEL, releasePrUrl, type ReleaseItem, type ReleaseNote } from "../../core/release-notes-model";
-import { KIT_TEXT, KitBlock, KitImageViewer, type KitTone } from "../kit";
+import { AgentIcon, KIT_TEXT, KitBlock, KitImageViewer, type KitTone } from "../kit";
 
 // 更新页与弹窗共用的一版 (#787, #1498): 版本号 + 日期作块标题, 块内 功能区 → 子类 → 种类 → PR 号从小到大 (协议 releaseGrouped), 每条一句 "哪个功能 改了什么" 加 PR 号;
 // 亮点 (有图或跳转) 淡底加 ✦, 图悬停约 300 毫秒出预览 (这时才取图, 直连 GitHub 图床), 点了看大图; 跳转点 ↗
@@ -20,7 +20,7 @@ const KIND_TONE: Record<ReleaseKind, KitTone> = { feat: "success", fix: "warning
 const AREA_ICON: Record<string, LucideIcon> = {
   群聊: MessageSquare,
   "云 Agent": Cloud,
-  "本地 Agent": Bot,
+  "本地 Agent": AgentIcon,
   信息流: Rss,
   总览: LayoutDashboard,
   项目与待办: FolderKanban,
