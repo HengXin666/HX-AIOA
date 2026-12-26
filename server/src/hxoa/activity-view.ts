@@ -209,6 +209,13 @@ const cardId = (conn: string, a: HxoaAgentActivity) => `${conn}:${a.id}`;
 
 const watchAction = (c: HxoaConnRow) => ui.action("watch", c.watch ? "关闭提醒" : "开启提醒", { args: { conn: c.id, on: !c.watch }, icon: "bell" });
 
+/** hxoa 给的个别 Agent 不合契约被丢掉时写明几个与第一条原因, 其余照常画 (#1739)。 */
+function skippedNote(act: HxoaActivity): ViewNode[] {
+  const s = act.skipped ?? [];
+  if (!s.length) return [];
+  return [ui.banner("warning", clip(s[0]!), { title: `${s.length} 个 Agent 的数据格式不对, 没画; 升级那台 hxoa 后会恢复` })];
+}
+
 /** 一台 hxoa: 断线是红色提示带断了多久, 太老是黄色提示; 连得上就是它的工作区分组。multi 时套一段带名字的 section。 */
 export function connBlock(x: ConnAct, local: number, multi: boolean, b: Budget = FULL): ViewNode[] {
   const { c } = x;
@@ -219,8 +226,8 @@ export function connBlock(x: ConnAct, local: number, multi: boolean, b: Budget =
   if (!x.act) return [ui.section(c.name, [ui.banner("danger", x.err ?? "取不到活动"), acts])];
   const agents = x.act.agents;
   const doing = agents.filter((a) => cardState(a) === "doing").length;
-  const body = agents.length ? groups(x, local, b) : [ui.empty(NO_AGENTS)];
-  return wrap([acts, ...body], `${doing} 个在做 · ${agents.length} 个 Agent${c.watch ? "" : " · 提醒已关"}`);
+  const body = agents.length ? groups(x, local, b) : x.act.skipped?.length ? [] : [ui.empty(NO_AGENTS)];
+  return wrap([acts, ...skippedNote(x.act), ...body], `${doing} 个在做 · ${agents.length} 个 Agent${c.watch ? "" : " · 提醒已关"}`);
 }
 
 /** 需要你看: 每台 hxoa 每个 Agent 还开着的原因, 最早的在前; 点一行把那个 Agent 标为已看。 */
