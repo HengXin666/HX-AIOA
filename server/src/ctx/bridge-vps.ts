@@ -144,9 +144,9 @@ export class BridgeVps {
   }
 
   /** 开着的行从库里装进内存时 (近 floor 之后的), 对一遍叠层: 那一段里库里已不是叠层记下那一版 (forwarded, 同 done) 的移出。 */
-  check(db: readonly Bridge[], floor: number): void {
+  check(db: readonly Bridge[], floor: number, gid?: string): void {
     const m = new Map(db.map((r) => [rowKey(r.gid, r.seq), r]));
-    for (const rec of [...this.recs.values()]) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
+    for (const rec of [...this.recs.values()]) if (gid === undefined || rec.gid === gid) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
   }
 
   /** 叠层用着时开着的行只从库里读近 OPEN_WINDOW_MS 的 (按 (room, seq) 索引的范围, 不扫叠层里一周的 forwarded, 不逐把令牌探索引), 顺手对一遍叠层; 没有叠层返回 null (照改前整读)。 */
@@ -156,6 +156,15 @@ export class BridgeVps {
     const want = new Set(gids);
     const rows = this.sql.exec<Bridge>(OPEN_RECENT_SQL, floor).toArray().filter((r) => want.has(r.gid));
     this.check(rows, floor);
+    return rows;
+  }
+
+  /** 同 openRows 只取一把令牌 (#23965): 按主键 (gid, seq) 读 floor 之后开着的, 只对这把令牌的叠层对一遍; 没有叠层返回 null。 */
+  openRowsOf(gid: string, now = Date.now()): Bridge[] | null {
+    if (!this.bySeq.size) return null;
+    const floor = evSeqAt(this.sql, now - OPEN_WINDOW_MS);
+    const rows = this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq > ? AND state IN ('forwarded', 'watching', 'queued')", gid, floor).toArray();
+    this.check(rows, floor, gid);
     return rows;
   }
 

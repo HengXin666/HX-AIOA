@@ -22,6 +22,8 @@ export class BridgeOpen {
   private from = Infinity;
   // 回执观测的长窗口 (#1541, 3 天内落定的): 头一次读一遍, 之后靠 put 跟上写入, 不再每次整窗读; 清理删行时一起作废
   private long: { from: number; rows: Map<string, Bridge> } | null = null;
+  // 整表没装时按令牌装过的开着的行 (#23965), 同整表一样靠 put 跟上写入; 整表装上或清理时丢掉
+  private byGid = new Map<string, Map<string, Bridge>>();
 
   // over: 库里读出的行叠上桥接叠层 (#1648, 库里 forwarded 实际已落定的); held: 叠层里叠好的整行 (落定的不在 ctx_bridge_settled 里, 按它补)
   constructor(
@@ -29,10 +31,26 @@ export class BridgeOpen {
     private readonly over: (r: Bridge) => Bridge = (r) => r,
     private readonly held: () => Bridge[] = () => [],
     private readonly openRecent: () => Bridge[] | null = () => null,
+    private readonly openRecentOf: (gid: string) => Bridge[] | null = () => null,
   ) {}
+
+  /** 这把令牌开着的行, 按 at, seq 排 (#23965): 内存装着就筛; 没装着只读这把令牌的那几行, 读防护 (任务群) 不为一把令牌整表装; 结果同 opens() 里筛它。 */
+  opensOf(gid: string, now = Date.now()): Bridge[] {
+    if (this.open) return this.opens(now).filter((r) => r.gid === gid);
+    let open = this.byGid.get(gid);
+    if (!open) {
+      const recent = this.openRecentOf(gid);
+      const rows = recent?.concat(this.held().filter((r) => r.gid === gid)) ?? this.sql.exec<Bridge>(`${OPEN_SQL} AND gid = ?`, gid).toArray();
+      open = new Map<string, Bridge>();
+      for (const r of rows.map(this.over)) if (isOpen(r)) open.set(keyOf(r), { ...r }); // 同 load(): 落定的不进开着的表
+      this.byGid.set(gid, open);
+    }
+    return [...open.values()].sort(byAtSeq);
+  }
 
   private load(now: number): Map<string, Bridge> {
     if (this.open) return this.open;
+    this.byGid.clear();
     const open = new Map<string, Bridge>();
     this.from = now - SETTLED_KEEP_MS;
     this.settled = new Map(this.sql.exec<Bridge>(SETTLED_SQL, this.from).toArray().map((r) => [keyOf(r), { ...r }]));
@@ -55,6 +73,11 @@ export class BridgeOpen {
 
   /** 内存装着时, 落库后的行 (整行) 交进来; 没装着就不用管, 下次读时从库里装。 */
   put(rows: readonly Bridge[]): void {
+    for (const r of rows) {
+      const g = this.byGid.get(r.gid);
+      if (g && isOpen(r)) g.set(keyOf(r), { ...r });
+      else g?.delete(keyOf(r));
+    }
     if (this.long) for (const r of rows) if (isOpen(r) || r.done <= this.long.from) this.long.rows.delete(keyOf(r)); else this.long.rows.set(keyOf(r), { ...r });
     if (!this.open) return;
     for (const r of rows) {
@@ -72,6 +95,7 @@ export class BridgeOpen {
   /** 删过行 (清理): 整个作废, 下次读重装。 */
   reset(): void {
     this.open = null;
+    this.byGid.clear();
     this.long = null;
     this.settled.clear();
     this.from = Infinity;

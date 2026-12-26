@@ -50,7 +50,7 @@ export class CtxStore {
   constructor(readonly sql: SqlStorage) {
     const { marks, resnap } = ctxSchema(sql);
     this.vp = new BridgeVps(sql, marks.has(MARK_VPS));
-    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]))));
+    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid)))); // 读防护按令牌只读它的 (#23965)
     if (this.fixKinds(marks) || resnap) this.unsnap();
   }
 
@@ -89,13 +89,13 @@ export class CtxStore {
 
   /** 占着坑位的群 (#723): 有等回调且没过时限的转发。 */
   busyRooms(gid: string, now = Date.now()): string[] {
-    return [...new Set(this.bo.opens(now).filter((r) => r.gid === gid && r.state === "forwarded" && Math.max(r.at, r.done) > now - CTX_BRIDGE_TIMEOUT_MS).map((r) => r.room))];
+    return [...new Set(this.bo.opensOf(gid, now).filter((r) => r.gid === gid && r.state === "forwarded" && Math.max(r.at, r.done) > now - CTX_BRIDGE_TIMEOUT_MS).map((r) => r.room))];
   }
 
   /** 它此刻在跑的群 (#723, 跨群读的任务群): 等回调或盯梢中的桥接转发, 加上 timeout 内送达过触发的群 (读写模式)。 */
   async activeRooms(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<string[]> {
     const since = now - CTX_BRIDGE_TIMEOUT_MS;
-    const bridged = this.bo.opens(now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => r.room);
+    const bridged = this.bo.opensOf(gid, now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => r.room);
     const caused = (await Promise.all(this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().map(async (c) => ((await recent(c.seq)) > since ? [c.room] : [])))).flat();
     return [...new Set([...bridged, ...caused])];
   }
@@ -104,7 +104,7 @@ export class CtxStore {
   async activeUntil(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<number> {
     const since = now - CTX_BRIDGE_TIMEOUT_MS;
     const ends = [
-      ...this.bo.opens(now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done)),
+      ...this.bo.opensOf(gid, now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done)),
       ...(await Promise.all(this.sql.exec<{ seq: number }>("SELECT seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((c) => recent(c.seq)))).filter((t) => t > since),
     ];
     return ends.length ? Math.min(...ends) + CTX_BRIDGE_TIMEOUT_MS : 0;
