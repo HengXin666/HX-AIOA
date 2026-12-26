@@ -1,6 +1,7 @@
 // 监听与巡检读的 VPS 读副本 (#1409, #1405 P1): Hub 经一条 relay 模式的全局流 WS 把按令牌过滤后的帧推给 hxoad,
 // hxoad 存副本, 给 CLI 同形的只读接口; CLI 启动问一次 "直连谁" (本文件 PATH_CTX_RELAY), 缓存到过期, 不通回落 CF
 // 契约全文 docs/api/ctx-relay.md; 改动两边 (这里与 hxoa 仓库) 一起改
+import type { AgentsMirror, AgentsRead } from "./agents-mirror";
 import { API_V1 } from "./constants";
 import type { CtxMsg } from "./ctx";
 
@@ -74,3 +75,15 @@ export const CTX_RELAY_MODEL_Q = "relay_model";
 export type CtxRelayWin = { seq: number; m?: CtxMsg };
 // tz: 渲染用的时区偏移 (分钟), 不给是 renderCtx 默认的 CTX_TZ_OFFSET_MIN
 export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz?: number; prefix: string; text: string; cursor?: number };
+
+// 人员池镜像 (#1803): 连上与之后每次颁发人调度状态变了推一帧; mirror 为 null 是这把令牌此刻不能调度 (没 dispatch, 没开云 Agent 插件), 副本丢掉镜像;
+// gw 是每个网关的直连地址 (含 /v1 前缀) 与令牌, 只留在 hxoad 取网关用, 不给 CLI
+export type CtxRelayAgentsGw = { id: string; base: string; token: string };
+export type CtxRelayAgents = { t: "ctx_relay_agents"; mirror: AgentsMirror | null; gw?: CtxRelayAgentsGw[]; ts: number };
+// hxoad 给 CLI 的人员池副本包 (镜像 + 这次取的网关工作区 + 还没交回的补读, 见 agents-mirror.ts AgentsSrc)
+export const CTX_RELAY_AGENTS_SRC = `${CTX_RELAY_PREFIX}/ctx/agents/src`;
+// CLI 让 hxoad 补读单账号额度: ?wait=<毫秒>&id=<网关>:<账号> (可多个); 回 { reads: AgentsRead[] } (等到的), 晚到的 hxoad 记着
+export const CTX_RELAY_AGENTS_FILL = `${CTX_RELAY_PREFIX}/ctx/agents/fill`;
+// 读副本攒一批补读结果经 relay 连接交回主 DO (上行帧); 一帧最多这么多条
+export type CtxRelayQuota = { t: "ctx_relay_quota"; reads: AgentsRead[] };
+export const CTX_RELAY_QUOTA_MAX = 200;

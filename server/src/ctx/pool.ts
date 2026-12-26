@@ -1,4 +1,4 @@
-import { bridgeBlocked, bridgeBusy, ctxBridgeState, quotaErrorLike, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { agentBridgeOf, agentKey, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -9,7 +9,6 @@ import { revokeGrant } from "./grant-points";
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
 const BRIDGE_KIND = "cloud-user";
 const GATEWAY_BUSY = "busy";
-const keyOf = (gateway: string, agentId: string) => `${gateway}\u0000${agentId}`;
 type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
 export type Live = { g: CtxGrant; b: CtxAgentBridge };
 
@@ -18,23 +17,14 @@ export function liveBridges(core: Core, uid: string, now: number): Live[] {
   const mine = core.ctx.store.grants(uid).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.expires > now && g.scope.kind === "room");
   if (!mine.length) return [];
   const last = core.ctx.store.bridgeLatestMany(mine.map((g) => g.id));
-  return mine.map((g) => {
-    const s = g.scope as Room;
-    const l = last.get(g.id) ?? null;
-    const { state, reason } = ctxBridgeState(g, l, now);
-    const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-    return { g, b: { id: g.id, name: g.name, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), state, ...(reason ? { reason } : {}), lastActive } };
-  });
+  return mine.map((g) => ({ g, b: agentBridgeOf(bridgeGrantOf(g, last.get(g.id) ?? null), now) }));
 }
-
-/** 同一 Agent 多把令牌时: 在跑的优先, 其次最近活动的。 */
-const better = (x: Live, y: Live | undefined) => !y || (bridgeBusy(x.b) && !bridgeBusy(y.b)) || (bridgeBusy(x.b) === bridgeBusy(y.b) && x.b.lastActive > y.b.lastActive);
 
 function byAgent(list: Live[]): Map<string, Live> {
   const out = new Map<string, Live>();
   for (const x of list) {
-    const k = keyOf(x.g.target!.gateway, x.g.target!.agentId);
-    if (better(x, out.get(k))) out.set(k, x);
+    const k = agentKey(x.g.target!.gateway, x.g.target!.agentId);
+    if (betterBridge(x.b, out.get(k)?.b)) out.set(k, x);
   }
   return out;
 }
@@ -42,19 +32,9 @@ function byAgent(list: Live[]): Map<string, Live> {
 /** agents 行加 bridge; 桥接在跑或待报到算忙 (网关桌面没开时快照报不了忙)。 */
 export function withBridges(core: Core, uid: string, rows: CtxGatewayAgent[], now = Date.now()): void {
   if (!core.ctx?.store) return;
-  const map = byAgent(liveBridges(core, uid, now));
+  const map = new Map([...byAgent(liveBridges(core, uid, now))].map(([k, x]) => [k, x.b]));
   const refused = refusedOf(core, uid);
-  for (const a of rows) {
-    // 拒接过的 (#1294) 标出来, 不进可派, 令牌过期也不解除
-    const r = refusedAt(refused, a.gateway, a.agentId);
-    if (r) a.refused = r;
-    const x = map.get(keyOf(a.gateway, a.agentId));
-    if (!x) continue;
-    a.bridge = x.b;
-    if (bridgeBusy(x.b) && !a.busy) Object.assign(a, { busy: true, busySource: "bridge" as const });
-    // 上一回合因额度失败 (#1266, 转发记录存库, 换实例不丢): 当额度用完, 不进可派
-    if (x.b.state === "error" && quotaErrorLike(x.b.reason ?? "")) a.quotaOut = true;
-  }
+  withBridgesOf(rows, map, (gw, id) => refusedAt(refused, gw, id));
 }
 
 /**
@@ -88,7 +68,7 @@ export function agentGate(core: Core, uid: string, gateway: string, agentId: str
   if (a.status === GATEWAY_BUSY || a.activity) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_BUSY(a.name));
   const r = refusedAt(refusedOf(core, uid), gateway, agentId);
   if (r) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_REFUSED(a.name, r.kind, r.said));
-  const last = byAgent(mine).get(keyOf(gateway, agentId));
+  const last = byAgent(mine).get(agentKey(gateway, agentId));
   if (last && bridgeBlocked(last.b)) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_STUCK(last.b.name, last.b.reason));
 }
 

@@ -1,8 +1,9 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
 import { FALLBACK_HEADER, relayable } from "./relay.mjs";
+import { agentsRelayable, agentsViaRelay } from "./relay-agents.mjs";
 
-export const VERSION = "0.9.58";
+export const VERSION = "0.9.59";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
@@ -67,6 +68,12 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
   const extra = { ...skillHeader(cfg), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   const init = { method, headers: headers(cfg.key, extra) };
   // 监听与巡检读先读 VPS 副本 (#1409), 答不了当次照旧走 CF 并带上原因 (#21337); 副本回的 429 (搜索限速) 同 CF 一样退避再试
+  // 人员池 (#1803): 副本包加同一份合成代码答, 主 DO 这次要动状态或取不全就当次走 CF
+  if (cfg.relay && !raw && agentsRelayable(method, path)) {
+    const r = await agentsViaRelay(cfg.relay, path, init.headers, timeoutMs);
+    if (r.data) return r.data;
+    if (r.why) init.headers = { ...init.headers, [FALLBACK_HEADER]: r.why };
+  }
   if (cfg.relay && relayable(method, path)) {
     for (let i = 0; ; i++) {
       const r = await cfg.relay.get(path, init.headers, timeoutMs);

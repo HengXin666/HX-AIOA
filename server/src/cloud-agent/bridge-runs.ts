@@ -1,6 +1,7 @@
-import { CLOUD_AGENT_RUN_LIMIT, CLOUD_AGENT_RUN_TIMEOUT_MS, CLOUD_AGENT_RUN_WINDOW_MS, type CloudRun, type CloudRunStatus } from "@hx-aioa/protocol";
+import { type AgentsRun, CLOUD_AGENT_RUN_LIMIT, CLOUD_AGENT_RUN_TIMEOUT_MS, CLOUD_AGENT_RUN_WINDOW_MS, type CloudRun, type CloudRunStatus } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { Bridge } from "../ctx/store";
+import { agentsTouch } from "../ctx/agents-touch";
 import { eventText } from "../event-text";
 import { bareId } from "./render";
 import type { RunRow } from "./run-hub";
@@ -21,10 +22,12 @@ const key = (...p: string[]) => p.join("\n");
 export function notePending(gateway: string, mid: string, p: Pending, now = Date.now()): void {
   for (const [k, v] of pending) if (now - v.at > PENDING_MS) pending.delete(k);
   pending.set(key(gateway, mid), p);
+  agentsTouch();
 }
 
 export function noteStopped(uid: string, gateway: string, accountId: string, projectId: string, now = Date.now()): void {
   stopped.set(key(uid, gateway, accountId, projectId), now);
+  agentsTouch();
 }
 
 /** 单测用: 清掉内存, 相当于 DO 被回收。 */
@@ -71,10 +74,10 @@ export async function bridgedSent(core: Core, uid: string, gateway: string, mess
   return undefined;
 }
 
-/** 这个网关上颁发人此刻在跑的桥接发送 (原来是发送表里 running 且没超时的那几行)。 */
-export async function bridgedRunning(core: Core, uid: string, gateway: string, now = Date.now()): Promise<{ agentId: string; accountId?: string; projectId?: string }[]> {
+/** 这个网关上颁发人此刻在跑的桥接发送 (原来是发送表里 running 且没超时的那几行); until 是它还算在跑的最后一刻 (人员池读副本按它过期, #1803)。 */
+export async function bridgedRuns(core: Core, uid: string, gateway: string, now = Date.now()): Promise<{ agentId: string; accountId?: string; projectId?: string; until: number }[]> {
   if (!core.ctx) return [];
-  const out: { agentId: string; accountId?: string; projectId?: string }[] = [];
+  const out: { agentId: string; accountId?: string; projectId?: string; until: number }[] = [];
   const seen = new Set<string>();
   for (const b of core.ctx.store.openTurns()) {
     if (b.gateway !== gateway || b.state !== "forwarded" || !b.mid || now - b.at > CLOUD_AGENT_RUN_TIMEOUT_MS) continue;
@@ -82,7 +85,7 @@ export async function bridgedRunning(core: Core, uid: string, gateway: string, n
     if (!r) continue;
     if (r.accountId && r.projectId && (stopped.get(key(uid, gateway, r.accountId, r.projectId)) ?? 0) >= b.at) continue;
     seen.add(b.mid);
-    out.push({ agentId: r.agentId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}) });
+    out.push({ agentId: r.agentId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), until: b.at + CLOUD_AGENT_RUN_TIMEOUT_MS });
   }
   for (const [k, p] of pending) {
     const [gw, mid] = k.split("\n");
@@ -92,10 +95,18 @@ export async function bridgedRunning(core: Core, uid: string, gateway: string, n
       pending.delete(k);
       continue;
     }
-    out.push({ agentId: p.agentId, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.projectId ? { projectId: p.projectId } : {}) });
+    out.push({ agentId: p.agentId, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.projectId ? { projectId: p.projectId } : {}), until: p.at + PENDING_MS });
   }
   return out;
 }
+
+/** 经本服务发给它的活还在跑的 (发送表没超时的 running 加桥接等回调的, 每条带算在跑的最后一刻): 网关快照只在它的桌面界面开着时才报忙, 人员池据此兜底。 */
+export async function runsOf(core: Core, svc: CloudAgentService, gateway: string, now = Date.now()): Promise<AgentsRun[]> {
+  const own = (await svc.runs(gateway, now)).flatMap((r) => (r.status === "running" ? [{ ...(r.agentId ? { agentId: r.agentId } : {}), ...(r.accountId ? { accountId: r.accountId } : {}), until: r.at + CLOUD_AGENT_RUN_TIMEOUT_MS }] : []));
+  return [...own, ...(await bridgedRuns(core, svc.uid, gateway, now))];
+}
+
+export const bridgedRunning = async (core: Core, uid: string, gateway: string, now = Date.now()): Promise<{ agentId: string; accountId?: string; projectId?: string }[]> => (await bridgedRuns(core, uid, gateway, now)).map(({ until: _, ...r }) => r);
 
 /** 插件面板的发送记录 (GET runs): 发送表里的 (人手发的, 直连派活) 加上同窗口里的桥接转发, 新的在前, 条数上限同发送表。 */
 export async function withBridged(core: Core, svc: CloudAgentService, gateway: string, now = Date.now()): Promise<CloudRun[]> {
