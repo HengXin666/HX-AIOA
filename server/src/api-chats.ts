@@ -138,6 +138,7 @@ async function clearChat(c: ReqCtx): Promise<Response> {
   const head = await c.core.store.head();
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), head + 1, head + 1);
   const deleted = await c.core.store.clearGroup(channel, before);
+  c.core.ctx?.stream?.dirty("room", { room: channel }); // 读副本 (#1794): 清空的消息从页里没了
   c.core.chats.topics.dropRoom(channel, before);
   await dropTopicGrants(c.core, channel);
   await c.core.files.dropGroup(channel);

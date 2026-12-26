@@ -59,6 +59,7 @@ async function retract(core: Core, x: NoticeIn): Promise<NoticeOut> {
   const saved = await core.store.put(tombstoneOf(ev, "delete", Date.now()));
   await core.files.track(ev, saved);
   core.sockets.deliverEv(saved);
+  if (ev.channel) core.ctx?.stream?.dirty("room", { room: ev.channel! }); // 读副本 (#1794): 撤通知换墓碑不走 pipeline
   return { posted: true, id: ev.id };
 }
 

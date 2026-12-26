@@ -1,4 +1,5 @@
-import { evCursor, type Envelope } from "@hx-aioa/protocol";
+import { ctxFromEnvelope, evCursor, type Envelope } from "@hx-aioa/protocol";
+import { groupOf } from "./store-row";
 
 // 动态开张的回合卡只在内存 (#1631): 回调前因动态 (run.started 的 "上游已开始", 排队位次) 开张、还没有正文的卡不进 ev,
 // 只从 ev 的自增序列预留一个号 (sqlite_sequence 1 行写) 当它的 seq 发实时帧; 接上第一段正文时照旧换新 seq 落库 (#1350 主人定),
@@ -123,4 +124,21 @@ export function snapPatch(rows: readonly Envelope[], head: number, cap: number, 
   if (i >= 0) return rows.map((x, k) => (k === i ? ev : x));
   if (ev.seq > head || (rows.length >= cap && ev.seq < (rows[0]?.seq ?? 0))) return null;
   return [...rows, ev].sort((a, b) => a.seq - b.seq).slice(-cap);
+}
+
+// 读副本作废 (#1794 群尾巴收尾): 外接读 (群尾巴, 议题详情, 引用链, 回合结果, 合并转发, 搜索) 看到的一条消息都经 ctxFromEnvelope 归一,
+// 过滤规则另按 reply / 合并转发 refs 重算摘要, 议题范围按群与议题判; 这几样之外的字段 (路由, 表情, 投票, 钉) 不进外接读
+export function ctxView(ev: Envelope): string {
+  const refs = ev.kind === "event" ? ((ev.data as { bundle?: { refs?: number[] } }).bundle?.refs ?? null) : null;
+  return JSON.stringify([ev.deleted ? null : ctxFromEnvelope(ev), groupOf(ev), ev.topic ?? null, ev.reply?.seq ?? null, refs]);
+}
+
+/**
+ * 已有的一条换了样子, 而 relay 流不会再推它 (流按游标去重): 原地改 (进行中的卡走一步只留内存, 要持久的一步原地写, 补字段, 落定) seq 不变,
+ * 外接读到的 (时间, 正文, 卡片...) 不同就给这一条; 换了新 seq 的覆盖给旧的那条 (旧号从页里没了)。没有上一版, 不在群里, 外接读到的一样给 null。
+ */
+export function touchedOf(was: Envelope | null, now: Envelope): Envelope | null {
+  if (!was || !(was.seq > 0) || !groupOf(was)) return null;
+  if (now.seq !== was.seq) return was;
+  return ctxView(was) === ctxView(now) ? null : now;
 }

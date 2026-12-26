@@ -57,6 +57,7 @@ export function profileChanged(core: Core, uid: string): void {
   const peers = new Set<string>();
   for (const g of grps) {
     core.chats.patchChat(g, {});
+    core.ctx?.stream?.dirty("room", { room: g }); // 读副本 (#1794): 每条带发送者显示名
     syncChat(core, g, { roster: rosterOf(core, g, uid) });
     for (const m of core.rooms.members(g)) peers.add(m.member);
   }
