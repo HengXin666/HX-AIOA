@@ -133,10 +133,10 @@ test("其余 13 张表补插件前缀: 旧库原样改名, 数据逐行相等, �
   new HxoaHub(env, ref, OWNER);
   const schema = ref.exec<{ name: string; type: string; sql: string }>("SELECT name, type, sql FROM sqlite_master WHERE name LIKE 'p_hengxin666_hxoa_%' AND sql IS NOT NULL ORDER BY type DESC").toArray();
   const names = schema.filter((r) => r.type === "table").map((r) => r.name);
-  const eager = ["card", "conn", "conn_tok", "flag", "grant_ws", "links", "mapping", "nomap", "order", "push", "push_audit", "session", "unrevoked"].map((n) => `p_hengxin666_hxoa_${n}`);
+  const eager = ["card", "conn", "conn_tok", "flag", "grant_ws", "link_all", "links", "mapping", "nomap", "order", "push", "push_audit", "session", "unrevoked"].map((n) => `p_hengxin666_hxoa_${n}`);
   assert.deepEqual(names.sort(), eager, "唤醒时建的 13 张都按插件前缀 (ov_key 惰性, 下面单测)");
-  // #1555 新加的表与索引 (conn_tok, card_open) 补前缀之后才有, 旧库里没有
-  const legacy = (n: string) => !/_(conn_tok|card_open)$/.test(n);
+  // #1555 (conn_tok, card_open) 与 #1711 (link_all) 新加的表与索引补前缀之后才有, 旧库里没有
+  const legacy = (n: string) => !/_(conn_tok|card_open|link_all)$/.test(n);
   const old = memSql();
   for (const r of schema) if (legacy(r.name)) old.exec(OLD(r.sql));
   const oldNames = names.filter(legacy);

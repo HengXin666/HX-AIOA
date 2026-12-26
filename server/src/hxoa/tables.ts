@@ -13,6 +13,7 @@ export const HT = {
   linksTok: t("links_tok"),
   linksU: t("links_u"),
   connTok: t("conn_tok"),
+  linkAll: t("link_all"),
   unrevoked: t("unrevoked"),
   session: t("session"),
   flag: t("flag"),
