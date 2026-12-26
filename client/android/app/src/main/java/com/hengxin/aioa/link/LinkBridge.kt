@@ -162,7 +162,7 @@ internal class LinkHost(private val send: (String) -> Boolean, private val probe
  * 界面这一侧: 绑上 [LinkService] 就走它那条连接; 绑不上 (服务起不来) 才用自己的 [LinkSocket] 兜底。
  * 对 ChatModel 来说和 LinkSocket 一样: start / stop / send / restart, 回调走同一个 Listener, 都在主线程。
  */
-class UiLink(private val app: Application, private val listener: LinkSocket.Listener, private val own: LinkSocket) {
+class UiLink(private val app: Application, private val listener: LinkSocket.Listener, private val own: LinkSocket, private val online: () -> Boolean = { false }) {
     @Volatile
     var shared = false
         private set
@@ -179,6 +179,13 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
     private val ownIfSlow = Runnable {
         if (!bound || service != null) return@Runnable
         com.hengxin.aioa.data.StartTrace.mark("绑 :link 慢, 界面先自己连")
+        useOwn()
+    }
+    // 界面自己的连接在顶班: 绑上 :link 后也留着, 等 :link 报在线才收掉, 中间不掉线 (#1848)
+    private var ownOn = false
+
+    private fun useOwn() {
+        ownOn = true
         own.start()
     }
 
@@ -189,10 +196,7 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
             service = s
             shared = true
             com.hengxin.aioa.data.StartTrace.mark("界面绑上 :link")
-            main.post {
-                main.removeCallbacks(ownIfSlow)
-                own.stop()
-            }
+            main.post { main.removeCallbacks(ownIfSlow) }
             if (!LinkBridge.signal(s, LinkBridge.HELLO, replyTo = me)) main.post(::fallback)
         }
 
@@ -209,7 +213,7 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) app.bindService(intent, Context.BIND_AUTO_CREATE, binder, conn)
             else app.bindService(intent, conn, Context.BIND_AUTO_CREATE)
         }.getOrDefault(false)
-        if (!bound) own.start() else main.postDelayed(ownIfSlow, Constants.LINK_BIND_WAIT_MS)
+        if (!bound) useOwn() else main.postDelayed(ownIfSlow, Constants.LINK_BIND_WAIT_MS)
     }
 
     fun stop() {
@@ -221,16 +225,17 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
         }
         service = null
         shared = false
+        ownOn = false
         own.stop()
     }
 
     fun send(text: String): Boolean {
-        val s = service ?: return own.send(text)
+        val s = service?.takeIf { !ownOn } ?: return own.send(text)
         return LinkBridge.post(s, LinkBridge.SEND, text, me)
     }
 
     fun restart() {
-        val s = service ?: return own.restart()
+        val s = service?.takeIf { !ownOn } ?: return own.restart()
         LinkBridge.signal(s, LinkBridge.RESTART, replyTo = me)
     }
 
@@ -238,14 +243,24 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
         service = null
         shared = false
         listener.onStatus(false)
-        if (bound) own.start()
+        if (bound) useOwn()
+    }
+
+    // 自己的连接顶班时: :link 报离线不转 (界面仍在线), 报在线就收掉自己的, 界面本来在线不再重复上线
+    private fun status(on: Boolean) {
+        if (!ownOn) return listener.onStatus(on)
+        if (!on) return
+        ownOn = false
+        own.stop()
+        com.hengxin.aioa.data.StartTrace.mark("收掉界面自己的连接")
+        if (!online()) listener.onStatus(true)
     }
 
     private fun receive(m: Message) {
         when (m.what) {
             LinkBridge.STATUS -> {
                 com.hengxin.aioa.data.StartTrace.mark("界面收到在线=${m.arg1 == 1}")
-                listener.onStatus(m.arg1 == 1)
+                status(m.arg1 == 1)
             }
             LinkBridge.FRAME -> inbox.take(m)?.let { text ->
                 val t0 = android.os.SystemClock.uptimeMillis()

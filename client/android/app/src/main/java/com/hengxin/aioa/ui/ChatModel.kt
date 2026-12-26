@@ -65,7 +65,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     @Volatile
     private var lastSeq = 0L
     // 前后台共用 :link 那一条连接 (#1301); 绑不上才用界面自己的连接
-    private val socket = UiLink(app, this, LinkSocket(app, device, { lastSeq.takeIf { it > 0 } ?: db.maxSeq() }, this, forLink = true, ui = true))
+    private val socket = UiLink(app, this, LinkSocket(app, device, { lastSeq.takeIf { it > 0 } ?: db.maxSeq() }, this, forLink = true, ui = true)) { online }
     private val acks = AckBatch(ACK_WINDOW_MS, { ms, f -> viewModelScope.launch { kotlinx.coroutines.delay(ms); f() } }) { socket.send(Frames.ack(it)) }
     val metrics = MetricsState { socket.send(Frames.watch(it)) }
     val terms = TermHub(socket::send)
