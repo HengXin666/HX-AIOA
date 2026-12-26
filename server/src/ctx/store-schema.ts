@@ -34,6 +34,8 @@ export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap
   // 按 mid 找 (回调, 发送列表) 只要有 mid 的行 (#1591): 占坑时 mid 还是空串, 换成部分索引后占坑少写一个索引行
   sql.exec("DROP INDEX IF EXISTS ctx_bridge_mid");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_mid2 ON ctx_bridge (gateway, mid) WHERE mid != ''");
+  // 发送列表 (GET runs, #24969) 按网关取最近 50 条: (gateway, mid) 索引不按 at 排, 每次要读这个网关一周的转发再排序; (gateway, at) 倒着读到 50 条就停
+  sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_gat ON ctx_bridge (gateway, at) WHERE mid != ''");
   // 吊销了等每天清理的令牌 (#1043), 清理按它删, 不再 NOT IN 整表扫
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_gone (gid TEXT PRIMARY KEY) WITHOUT ROWID");
   // 按群开着的部分索引 (#21337): 读它的都改读内存 (bridge-open.ts), 删掉后每次转发, 改状态, 落定各少写一个索引行
