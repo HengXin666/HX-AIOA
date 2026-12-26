@@ -13,7 +13,7 @@ const NOW = Date.now();
 type G = CtxGrant & CtxGrantSwap;
 const row = (a: Partial<CtxGatewayAgent> & { agentId: string; name: string }): CtxGatewayAgent => ({ gateway: "gw", gatewayName: "VPS", busy: false, quotaLeft: 90, platform: "hark", ...a });
 
-function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean } = {}) {
+function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean; failFor?: string } = {}) {
   const store = new CtxStore(memSql());
   const lines: string[] = [];
   const forwarded: { grant: CtxGrant; seq: number; text: string }[] = [];
@@ -30,7 +30,7 @@ function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean } = {}) {
     if (p === "ctx.dispatch.agents") return [{ plugin: "t", run: async () => ({ agents }) }];
     if (p === "agent.dispatch.fail") return [{ plugin: "t", run: async (x: unknown, next: () => Promise<unknown>) => (decided.push(x), opt.skip ? { skip: true } : next()) }];
     if (p === "ctx.dispatch.bridge")
-      return [{ plugin: "t", run: async (x: { req: CtxDispatchBridgeReq }) => (asked.push(x.req), { grant: await issue(x.req.name, x.req.agentId, { delivered: NOW }), delivered: true }) }];
+      return [{ plugin: "t", run: async (x: { req: CtxDispatchBridgeReq }) => (asked.push(x.req), x.req.agentId === opt.failFor ? Promise.reject(new Error("账号已标记仅本地使用, 禁止桥接")) : { grant: await issue(x.req.name, x.req.agentId, { delivered: NOW }), delivered: true }) }];
     if (p === "ctx.dispatch.unplace") return [{ plugin: "t", run: async () => null }];
     if (p === "agent.mention.forward") return [{ plugin: "t", run: async (x: { grant: CtxGrant; seq: number; text: string }) => (forwarded.push(x), { handled: true }) }];
     return [];
@@ -130,4 +130,21 @@ test("对账自动换: 送达后过了报到时限没报到的换掉, 接手的�
   const next = t.store.grants(ISSUER).find((x) => x.name === "服务端开发-小寻") as G;
   assert.deepEqual(next.handover, { seq: 24921, from: "前端开发-小界", n: 1 });
   assert.match(t.lines[0]!, /前端开发-小界 接入说明送达后没报到; 已自动换给 服务端开发-小寻/);
+});
+
+test("候选按派活同一套规则 (#1853 线上曾选中仅本地使用的账号): 仅本地使用, 拒接过, 额度用完的都不进", () => {
+  const agents = [row({ agentId: "old", name: "甲" }), row({ agentId: "l1", name: "im全局", localOnly: true, quotaLeft: 100 }), row({ agentId: "r1", name: "乙", refused: { kind: "policy_refused", at: NOW, said: "不接" } }), row({ agentId: "q1", name: "丙", quotaOut: true }), row({ agentId: "ok", name: "丁", quotaLeft: 60 })];
+  assert.deepEqual(swapCandidates(agents, { gateway: "gw", agentId: "old" }, new Set()).map((x) => x.id), ["gw/ok"]);
+});
+
+test("开桥接被拒就换下一个候选, 都不成写明试了谁; 原因只留最新一次结果", async () => {
+  const t = setup({ failFor: "b2" });
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
+  t.store.bridge({ gid: g.id, seq: 25790, room: ROOM, gateway: "gw", mid: "m9", state: "failed", reason: BRIDGE_REASON.unstarted, at: NOW - 600_000, done: NOW - 10 });
+  const to = await swapUnstarted(t.core, { gid: g.id, seq: 25790 }, BRIDGE_REASON.unstarted);
+  assert.notEqual(to, undefined, "第一个候选被拒后换下一个接成");
+  assert.equal(t.asked[0]!.agentId, "b2");
+  assert.notEqual(t.asked[1]!.agentId, "b2");
+  assert.equal(t.store.grant(g.id), null);
 });
