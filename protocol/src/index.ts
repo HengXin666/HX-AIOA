@@ -122,6 +122,7 @@ export * from "./v1/agent-face";
 export * from "./v1/agent-connect";
 export * from "./v1/push-bot";
 export * from "./v1/connect-prompt";
+export * from "./v1/spec-model";
 export * from "./v1/trigger";
 export * from "./v1/agent-plan";
 export * from "./v1/compat";

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,7 +40,7 @@ private const val TXT_DEFAULT = "默认"
 private const val LANG = "markdown"
 
 /**
- * 提示词 (#489, 仅主账号, 对齐 Web #/me/prompts): 按服务端给的组名分组列出, 点一条看预览与正文; 只读, 改写在 Web。
+ * 提示词 (#489, 仅主账号, 对齐 Web #/me/prompts): 顶上特化模型 (#1780, 下拉, 预览, 设为生效, B 模型重写一步), 再按服务端给的组名分组列出, 点一条看预览与正文; 单份整份改写在 Web。
  * 收到 prompts 帧时 PromptsState 换掉那一条, 页面跟着变。
  */
 @Composable
@@ -47,17 +48,23 @@ fun PromptsPage(onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { PromptsState.load(context) }
+    LaunchedEffect(Unit) { PromptModelsState.load(context) }
+    // 特化模型一换 (#1780), 每份的生效正文都可能变: 重拉提示词表
+    LaunchedEffect(PromptModelsState.changed) { if (PromptModelsState.changed > 0) PromptsState.load(context) }
+    var modelView by rememberSaveable { mutableStateOf<String?>(null) }
+    var modelStep by rememberSaveable { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = open != null) { open = null }
     val list = PromptsState.list
     list?.items?.firstOrNull { it.def.id == open }?.let { return PromptDetail(it) { open = null } }
-    val refresh = PageAction(TEXT_REFRESH, ICON_REFRESH) { scope.launch { PromptsState.load(context) } }
+    val refresh = PageAction(TEXT_REFRESH, ICON_REFRESH) { scope.launch { PromptsState.load(context); PromptModelsState.load(context) } }
     SettingsPageFrame(SettingsPage.PROMPTS.title, onBack, refresh) {
         val err = PromptsState.error
         when {
             list == null && err != null -> KitNotice(err, KitTone.Danger, title = "拉不到提示词")
             list == null -> KitLoading(Modifier.padding(horizontal = 16.dp))
             else -> {
+                PromptModelsState.state?.let { st -> ModelsBlock(st, modelView, modelStep, { modelView = it; modelStep = "" }, { modelStep = it }) }
                 if (list.stale.isNotEmpty()) KitNotice(
                     list.stale.joinToString("\n") { "${it.id}: ${it.reason}" }, KitTone.Warning,
                     title = "已失效的改写 ${list.stale.size} 条",
@@ -65,7 +72,7 @@ fun PromptsPage(onBack: (() -> Unit)?) {
                 val groups = list.groups
                 groups.forEachIndexed { i, g ->
                     val head = g.name + (if (g.changed > 0) " · $TXT_CHANGED ${g.changed}" else "")
-                    SettingsGroup(head, footer = if (i == groups.lastIndex) "这里只能看; 改写与恢复默认在 Web 端 我 → 提示词。" else null) {
+                    SettingsGroup(head, footer = if (i == groups.lastIndex) "单份提示词这里只能看; 整份改写与恢复默认在 Web 端 我 → 提示词。特化模型 (选预设, 新增 B 模型, 重写一步) 两端都能改。" else null) {
                         g.items.forEach { p -> PromptRow(p) { open = p.def.id } }
                     }
                 }
@@ -73,6 +80,19 @@ fun PromptsPage(onBack: (() -> Unit)?) {
             }
         }
     }
+}
+
+/** 特化模型 (#1780): 预览按 (看的模型, 步, 表的版本) 取; 画法在 pages 的 PromptModelsSection。 */
+@Composable
+private fun ModelsBlock(st: com.hengxin.aioa.proto.SpecModelsState, view: String?, step: String, onView: (String) -> Unit, onStep: (String) -> Unit) {
+    val context = LocalContext.current
+    val id = st.viewOf(view).id
+    var got by remember { mutableStateOf<Pair<String, Result<com.hengxin.aioa.proto.SpecPreview>>?>(null) }
+    val key = "$id:$step:${PromptModelsState.rev}"
+    LaunchedEffect(key) { got = key to PromptModelsState.preview(context, id, step) }
+    val cur = got?.takeIf { it.first == key }?.second ?: got?.second?.takeIf { it.getOrNull()?.model == id }
+    val act = remember(context) { PromptModelsState.actions(context) }
+    PromptModelsSection(st, view, step, cur?.getOrNull(), cur?.exceptionOrNull()?.message, act, onView, onStep, Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable

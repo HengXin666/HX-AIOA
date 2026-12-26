@@ -170,6 +170,8 @@ object Constants {
     const val PROJECTS_PATH = ApiPaths.PATH_PROJECTS
     const val CLIENT_PROMPTS_PATH = ApiPaths.PATH_CLIENT_PROMPTS
     const val PROMPTS_PATH = ApiPaths.PATH_PROMPTS
+    const val PROMPT_MODELS_PATH = ApiPaths.PATH_PROMPT_MODELS
+    const val PROMPT_MODEL_ACTIVE_PATH = ApiPaths.PATH_PROMPT_MODEL_ACTIVE
     const val WORKSPACES_PATH = ApiPaths.PATH_WORKSPACES
     const val STARS_PATH = ApiPaths.PATH_PROJECT_STARS
     const val ME_NOTIFY_PATH = ApiPaths.PATH_ME_NOTIFY
