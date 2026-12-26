@@ -54,6 +54,7 @@ export const PEOPLE_OPS: readonly OpDef[] = [
 
   workspace("mapping", "把群, 域或项目映射到本机工作区", ADMIN, WEB("PUT /api/v1/mappings/{scope}"), SENSITIVE),
   workspace("agent-ws", "给云 Agent 账号开关逻辑工作区", MEMBER, WEB("PUT /api/v1/hxoa/agent-ws/{gateway}/{account}"), { sensitive: true, issue: "#749" }),
+  workspace("grant-ws", "给已接入的 Agent (一把外接令牌) 补授逻辑工作区", MEMBER, WEB("PUT /api/v1/hxoa/grant-ws/{id}"), { sensitive: true, issue: "#1692" }),
   workspace("machine-order", "排工作区连哪台机器的先后", MEMBER, WEB("PUT /api/v1/hxoa/order")),
   workspace("session-reset", "重置群里 Agent 的工作区会话", ADMIN, WEB("POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset"), SENSITIVE),
 

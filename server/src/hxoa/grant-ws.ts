@@ -1,5 +1,5 @@
-import { AGENT_KIND_CAPS, HXOA_PLUGIN, PATH_HXOA_AGENT_WS, parseHxoaAgentWsPut, type CtxGrant, type HxoaAgentWsItem, type HxoaAgentWsRead, type HxoaGrantWs, type WsBind } from "@hx-aioa/protocol";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PUT } from "../constants";
+import { AGENT_KIND_CAPS, HXOA_PLUGIN, PATH_HXOA_AGENT_WS, PATH_HXOA_GRANT_WS, parseHxoaAgentWsPut, type CtxGrant, type HxoaAgentWsItem, type HxoaAgentWsRead, type HxoaGrantWs, type WsBind } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PUT } from "../constants";
 import { type Core, type Handler, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { stable } from "../schema-ver";
@@ -10,6 +10,7 @@ import type { HxoaHub } from "./plugin";
 import { adoptLegacy, HT } from "./tables";
 
 const ERR_GONE = "这个工作区现在一台机器都没读到, 等它上线再勾";
+const ERR_NO_GRANT = "外接令牌不存在";
 const GUIDE = "agent-workspaces-guide";
 const GUIDE_LINE = (w: HxoaAgentWsItem) => `- ${w.name}${w.remote ? ` (${w.remote})` : ""}`;
 
@@ -113,24 +114,29 @@ const mine = (h: (c: ReqCtx, uid: string, grants: CtxGrant[]) => Promise<Respons
   return h(c, uid, grantsOf(c.core, uid, arg(c, 0), arg(c, 1)));
 };
 
-export const GRANT_WS_ROUTES: Route[] = [
-  route(GET, PATH_HXOA_AGENT_WS, ROOM, mine(async (c, uid, grants) => json(await read(c.core, hubOf(c), uid, grants)))),
-  route(
-    PUT,
-    PATH_HXOA_AGENT_WS,
-    ROOM,
-    mine(async (c, uid, grants) => {
-      const input = parseHxoaAgentWsPut(await readJson(c.req));
-      if (typeof input === "string") throw new ApiFail(400, CODE_BAD_REQUEST, input);
-      const hub = hubOf(c);
-      const items = await snapshot(hub, uid, grants, input.keys);
-      for (const g of grants) {
-        hub.grantWs.set(g.id, uid, items);
-        // 主人亲手勾了工作区: 这把令牌从此给登录 (同接入时选了同时接入工作区)
-        if (items.length && !g.workspace) c.core.ctx.store.update({ ...g, workspace: true });
-        await reclaim(c.core, hub, { ...g, workspace: g.workspace || items.length > 0 });
-      }
-      return json(await read(c.core, hub, uid, grants));
-    }),
-  ),
-];
+// 按一把令牌 (#1692): 同改权限 (PATCH /ctx-grants/{id}) 只认颁发人本人, 别人的与过期的一律当不存在; 种类要能接工作区
+const one = (h: (c: ReqCtx, uid: string, grants: CtxGrant[]) => Promise<Response>): Handler => (c) => {
+  const uid = personOf(c.core, c.who);
+  if (!uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+  const g = c.core.ctx.store.grant(arg(c, 0));
+  if (!g || g.uid !== uid || g.expires <= Date.now() || !AGENT_KIND_CAPS[g.kind].workspace) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_GRANT);
+  return h(c, uid, [g]);
+};
+
+const show = async (c: ReqCtx, uid: string, grants: CtxGrant[]) => json(await read(c.core, hubOf(c), uid, grants));
+
+async function save(c: ReqCtx, uid: string, grants: CtxGrant[]): Promise<Response> {
+  const input = parseHxoaAgentWsPut(await readJson(c.req));
+  if (typeof input === "string") throw new ApiFail(400, CODE_BAD_REQUEST, input);
+  const hub = hubOf(c);
+  const items = await snapshot(hub, uid, grants, input.keys);
+  for (const g of grants) {
+    hub.grantWs.set(g.id, uid, items);
+    // 主人亲手勾了工作区: 这把令牌从此给登录 (同接入时选了同时接入工作区)
+    if (items.length && !g.workspace) c.core.ctx.store.update({ ...g, workspace: true });
+    await reclaim(c.core, hub, { ...g, workspace: g.workspace || items.length > 0 });
+  }
+  return json(await read(c.core, hub, uid, grants));
+}
+
+export const GRANT_WS_ROUTES: Route[] = [route(GET, PATH_HXOA_AGENT_WS, ROOM, mine(show)), route(PUT, PATH_HXOA_AGENT_WS, ROOM, mine(save)), route(GET, PATH_HXOA_GRANT_WS, ROOM, one(show)), route(PUT, PATH_HXOA_GRANT_WS, ROOM, one(save))];

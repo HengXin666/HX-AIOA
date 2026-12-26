@@ -11,6 +11,7 @@ import { RELEASE_HINT, RELEASE_LABEL } from "../topic/CloseAgents";
 import { KIT_ENTITY_FACE, KitAvatarEdit, KitChips, KitConfirm, KitEntityHead, KitInlineEdit, KitNotice, KitOverlay, KitRow, KitRowGroup, KitSection, kitToast } from "../../kit";
 import { saveFace } from "../../../core/face-save";
 import { agentKitFace } from "../AgentFace";
+import { HxoaGrantSection } from "../../cloudagent/HxoaLink";
 import { scopeChoicesOf, scopePickOf, SCOPE_SAVED, type ScopePick, archiveOn, feedOn, PERM_PRESET_CHOICES, permChoicesOf, permsError, permsLogRows, permsPatch, PERMS_LOG_EMPTY, PERMS_ROOT_NOTE, PERMS_SAVED, presetDraft, samePermSet, tweakDraft, type PermsDraft, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
@@ -209,6 +210,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
         )}
       </KitRowGroup>
       {grant && <BotScope grant={grant} channel={channel} />}
+      {grant && AGENT_KIND_CAPS[grant.kind].workspace && <HxoaGrantSection grantId={grant.id} />}
       {grant && <BotPerms grant={grant} issuer={bot.issuer} />}
     </KitOverlay>
     <KitConfirm
