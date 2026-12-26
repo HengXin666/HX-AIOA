@@ -1,8 +1,8 @@
 import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
-import { TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
+import { TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
+import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
@@ -56,7 +56,13 @@ export default function Look() {
           set={(v) => appearance.set({ topicRef: v === TOPIC_REF_LOOK_DEFAULT ? null : (v as TopicRefLook) })}
           items={TOPIC_REF_LOOKS.map((k) => ({ value: k, label: TOPIC_REF_LOOK_TEXT[k] }))}
         />
-        <TopicRefPreview look={topicRefLookOf(user)} />
+        <span className="text-xs text-muted-foreground">悬浮卡里的内容</span>
+        <Choice
+          value={topicRefBodyOf(user)}
+          set={(v) => appearance.set({ topicRefBody: v === TOPIC_REF_BODY_DEFAULT ? null : (v as TopicRefBody) })}
+          items={TOPIC_REF_BODIES.map((k) => ({ value: k, label: TOPIC_REF_BODY_TEXT[k] }))}
+        />
+        <TopicRefPreview look={topicRefLookOf(user)} body={topicRefBodyOf(user)} />
       </Group>
       {/* 云 Agent 群消息版式 (#1835, 切点 ui.settings.turn-layout): 两种各带一张示意预览, 默认 顶到最新 */}
       <div className="contents" data-point={TURN_LAYOUT_PREF_POINT}>

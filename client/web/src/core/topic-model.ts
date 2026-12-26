@@ -178,7 +178,7 @@ export function participants(t: Topic, msgs: readonly Msg[], nameOf: (id: string
 export const topicCount = (people: number, count: number): string => [people ? `${people} 人参与` : "", `${count} 条`].filter(Boolean).join(" · ");
 
 // 改卡留痕 (切点 ui.chat.topic.view): "小明的助手 更新了议题卡: 现在", 回退写 "回退了"
-export const FIELD_TEXT: Record<TopicField, string> = { title: "标题", goal: "目标", now: "现在", story: "来龙去脉", conclusion: "结论", refs: "引用", links: "关联", status: "状态" };
+export const FIELD_TEXT: Record<TopicField, string> = { title: "标题", tag: "分类", goal: "目标", now: "现在", story: "来龙去脉", conclusion: "结论", refs: "引用", links: "关联", status: "状态" };
 export const topicEditLine = (e: TopicEdit): string => `${e.name} ${e.reverted ? "回退了" : "更新了"}议题卡: ${FIELD_TEXT[e.field]}`;
 
 /** 改前改后的一句话 (空写 "无")。 */

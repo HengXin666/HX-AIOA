@@ -109,7 +109,7 @@ async function postCard(core: Core, t: Topic, id = "", fill = false): Promise<En
 /** 开议题: 先落议题卡拿根 seq 当 id, 再按锚点收群流消息 (原消息不动, 群流里折进卡), 卡带上议题原地更新一次。 */
 export async function createTopic(core: Core, room: string, req: TopicCreate, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
   const collected = req.anchor || req.quote || req.seqs ? (await anchorOf(core, room, who.by, req)).seqs : [];
-  const draft: Topic = { id: 0, room, title: req.title, status: "open", card: { goal: req.goal ?? req.title, refs: [] }, links: req.links ?? [], by: who.by, at: now, last: now, count: 0, collected };
+  const draft: Topic = { id: 0, room, title: req.title, ...(req.tag ? { tag: req.tag } : {}), status: "open", card: { goal: req.goal ?? req.title, refs: [] }, links: req.links ?? [], by: who.by, at: now, last: now, count: 0, collected };
   const root = await postCard(core, draft);
   if (!root.seq) throw new ApiFail(409, CODE_CONFLICT, ERR_DROPPED);
   const t: Topic = { ...draft, id: root.seq };
