@@ -1,11 +1,11 @@
-import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_NONE, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_NONE, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
 import { agentsCore, bridgeCore, storedBase } from "./dispatch";
 import { forwardMention, revokeGrant } from "./grant-points";
-import { liveBridges, wsLanded } from "./pool";
+import { liveBridges, topicHeld, type Live, wsLanded } from "./pool";
 import { systemLine } from "./quota-watch";
 import type { Bridge } from "./store";
 import { homeTopic, topicReachStrict } from "./topic-scope";
@@ -26,6 +26,8 @@ const ERR_CLIP = 80;
 const ROLE_MAX = 20;
 const HAND_TAIL = 4;
 const HAND_ROLE = "云Agent";
+// #1853: 同议题有这些状态的别人就把原活转给它, 不开新桥接 (空闲优先)
+const PASS_TO = ["idle", "working"] as const;
 const UNSTARTED: readonly string[] = [BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
 const JOIN_WHY = "接入说明送达后没报到";
 type G = CtxGrant & CtxGrantSwap;
@@ -71,6 +73,8 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   const n = (g.handover?.n ?? 0) + 1;
   const seq = d.seq ?? g.handover?.seq ?? 0;
   if (n > AUTO_SWAP_MAX) return void (await note(core, d, swapNoneTail(SWAP_NONE.spent), false, now));
+  const mate = topicHeld(core, g.uid, { room: s.channel, ...(s.topic ? { topic: s.topic } : {}), gateway: t.gateway, agentId: t.agentId, ...(g.workspace ? { workspace: true } : {}) }, now, PASS_TO);
+  if (mate) return passOn(core, d, mate, seq, now);
   const at = baseOf(core);
   if (!at) return void console.warn(`自动换人跳过 ${g.name}: ${SWAP_NONE.base}`);
   const by: CtxGrant = { ...g, perms: g.perms.includes(DISPATCH) ? g.perms : [...g.perms, DISPATCH] };
@@ -89,7 +93,8 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
       .batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, at)))
       .then((x) => wsLanded(core, req, x))
       .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
-    if (typeof made !== "string") return done(core, d, made.grant.id, { seq, from: g.name, n }, pick.name, now);
+    // 开桥接时撞上议题里待报到的别人 (#1853 复用), 记给它, 它报到时转原活
+    if (typeof made !== "string") return done(core, d, made.grant.id, { seq, from: g.name, n }, made.reused?.name ?? pick.name, now);
     tried.push(`${pick.name} (${made.slice(0, ERR_CLIP)})`);
     candidates = candidates.filter((c) => c.id !== idOf(pick));
   }
@@ -116,6 +121,15 @@ async function done(core: Core, d: SwapDue, id: string, handover: NonNullable<Ct
   await handoverGrant(core, { from: d.g, ...(to ? { to: core.ctx.store.grant(id) ?? to } : {}) });
   await note(core, d, swapDoneTail(name), true, now);
   return name;
+}
+
+/** 同议题已有空闲 / 在干的别人 (#1853): 原派活那条转给它 (同 handOver 的标注), 收回原令牌, 写结果; 不开新桥接。 */
+async function passOn(core: Core, d: SwapDue, mate: Live, seq: number, now: number): Promise<string> {
+  const ev = seq ? await core.store.bySeq(seq) : null;
+  if (ev && !ev.deleted) await forwardMention(core, { grant: mate.g, channel: mate.b.room, seq, by: senderUid(core, ev) ?? "", text: `${eventText(ev)}\n${swapHandedNote(d.g.name)}` }).catch((e: unknown) => console.warn("转给议题里的接入失败:", e));
+  await revokeGrant(core, d.g, "revoke");
+  await note(core, d, swapPassTail(mate.b.name, mate.b.state === "working"), true, now);
+  return mate.b.name;
 }
 
 /** 自动换一把: 同一把同时只换一次 (落定与对账撞上时), 换成了原令牌已收回, 再来就找不到它; 出错只记日志。返回接手的名字。 */
