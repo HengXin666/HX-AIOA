@@ -99,6 +99,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private var settleJob: Job? = null
 
     fun resume() {
+        com.hengxin.aioa.data.StartTrace.mark("resume")
         stopJob?.cancel()
         visible = true
         settleJob?.cancel()
@@ -124,6 +125,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             if (configured) {
                 groups.loadSettings()
                 groups.directory.load()
+                com.hengxin.aioa.data.StartTrace.mark("resume 绑 :link")
                 socket.start()
             }
         }
@@ -258,10 +260,14 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         // 共用连接时 :link 已经入库并确认过, 不再重复确认 (每次确认都唤醒一次服务端)
         if (!socket.shared) acks.ack(frame.seq)
         merge(listOf(frame))
+        com.hengxin.aioa.data.StartTrace.mark("收到消息 ${frame.seq} ${frame.text.take(24)}")
         viewModelScope.launch(Dispatchers.IO) {
             db.insert(frame)
             if (visible) db.markRead(frame.seq)
-            withContext(Dispatchers.Main) { groups.onMessage(frame, visible) }
+            withContext(Dispatchers.Main) {
+                groups.onMessage(frame, visible)
+                com.hengxin.aioa.data.StartTrace.mark("消息进群 ${frame.seq}")
+            }
         }
     }
 

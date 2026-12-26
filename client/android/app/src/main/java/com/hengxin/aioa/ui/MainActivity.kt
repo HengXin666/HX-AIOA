@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.hengxin.aioa.data.StartTrace.mark("界面 onCreate")
         enableEdgeToEdge()
         guide = PushGuideStore.load(this)
         if (chat.configured) LinkService.start(this)
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
         val uriHandler = BrowserUriHandler(this)
         setContent {
             var prefs by remember { mutableStateOf(AppearanceStore.load(this)) }
+            LaunchedEffect(Unit) { com.hengxin.aioa.data.StartTrace.mark("首次组合完成") }
             // 插件扩展点 (主题, 命令, 消息渲染): 本地缓存先用, 连上或插件变化时重拉
             PluginContrib.load(this)
             val theme by PluginTheme.flow.collectAsState()

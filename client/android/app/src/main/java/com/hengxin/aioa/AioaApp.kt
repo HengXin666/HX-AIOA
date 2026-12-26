@@ -11,6 +11,8 @@ class AioaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.hengxin.aioa.data.StartTrace.init(this)
+        com.hengxin.aioa.data.StartTrace.mark("进程起来")
         CrashLog.install(this)
         com.hengxin.aioa.data.Me.load(this)
         Thread {

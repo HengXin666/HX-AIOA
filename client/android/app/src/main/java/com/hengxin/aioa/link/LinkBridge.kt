@@ -172,6 +172,7 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
             val s = Messenger(binder ?: return)
             service = s
             shared = true
+            com.hengxin.aioa.data.StartTrace.mark("界面绑上 :link")
             own.stop()
             if (!LinkBridge.signal(s, LinkBridge.HELLO, replyTo = me)) fallback()
         }
@@ -216,8 +217,15 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
 
     private fun receive(m: Message) {
         when (m.what) {
-            LinkBridge.STATUS -> listener.onStatus(m.arg1 == 1)
-            LinkBridge.FRAME -> inbox.take(m)?.let { text -> com.hengxin.aioa.proto.Frames.parse(text)?.let(listener::onFrame) }
+            LinkBridge.STATUS -> {
+                com.hengxin.aioa.data.StartTrace.mark("界面收到在线=${m.arg1 == 1}")
+                listener.onStatus(m.arg1 == 1)
+            }
+            LinkBridge.FRAME -> inbox.take(m)?.let { text ->
+                val t0 = android.os.SystemClock.uptimeMillis()
+                com.hengxin.aioa.proto.Frames.parse(text)?.let(listener::onFrame)
+                com.hengxin.aioa.data.StartTrace.mark("界面处理帧 ${LinkBridge.typeOf(text)} ${text.length}B ${android.os.SystemClock.uptimeMillis() - t0}ms")
+            }
         }
     }
 }

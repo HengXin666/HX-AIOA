@@ -207,6 +207,7 @@ class ChatGroups(
 
     fun openGroup(key: String) {
         if (open == key) return
+        com.hengxin.aioa.data.StartTrace.mark("进群 $key")
         visit += 1
         open = key
         page = ChatPage.CHAT
