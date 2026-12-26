@@ -272,7 +272,7 @@ export class CtxService {
     if (!b || !g) return false;
     // 令牌已结束: 不再以它的身份发, 回合直接落定
     if (g.expires <= Date.now()) {
-      this.store.bridgeDone(b, "replied", "");
+      this.store.bridgeDone(b, "replied", ""), await syncBridge(this.core(), this.store); // 落定也记叠层 (#1869), 当场存进 VPS
       this.told(b);
       this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
@@ -341,7 +341,7 @@ export class CtxService {
   async bridgeAlive(gateway: string, mid: string, live: string, now = Date.now()): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || g.expires <= now || (b.state !== "forwarded" && b.state !== "failed")) return false;
-    this.store.bridgeAlive(b, now);
+    this.store.bridgeAlive(b, now), await syncBridge(this.core(), this.store); // 叠层里出错的回合重开 (#1869) 当场存进 VPS
     this.told(b);
     if (!live || (b.live ?? "") === live || !(await this.bridgeDoing(gateway, mid, live))) await this.rework(b.room);
     return true;

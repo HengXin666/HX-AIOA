@@ -4,6 +4,7 @@ import { BridgeLast, bridgeLastEdge } from "./bridge-last";
 import { BridgeMem, CauseMem } from "./bridge-mem";
 import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
+import { drainGone, queueDrain } from "./bridge-drain";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved } from "./store-schema";
@@ -161,8 +162,8 @@ export class CtxStore {
 
   /** 回复落定: 这一次与同一令牌在同一群在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
   bridgeDone(b: Bridge, state: BridgeState, reason: string, now = Date.now(), hold = false): void {
-    // 进盯梢记叠层 (#1648): 同改前 UPDATE 命中的几行 (内存里开着的, 同令牌同网关同群, 等回调, 不晚于 b), 不写库
-    if (state === "watching" && this.vp.can(now)) return void (this.held(this.vp.hold(this.bo.opens(now).filter((r) => r.gid === b.gid && r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at), b, state, now)), this.bm.watched(b.gid, b.gateway, b.mid, now));
+    // 记叠层 (#1648 盯梢, #1869 落定与出错也记): 同改前 UPDATE 命中的几行 (内存里开着的, 同令牌同网关同群, 等回调, 不晚于 b), 不写库
+    if (this.vp.can(now)) return void (this.held(this.vp.hold(this.bo.opens(now).filter((r) => r.gid === b.gid && r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at), b, state, now, reason)), state === "watching" && this.bm.watched(b.gid, b.gateway, b.mid, now));
     if (hold && state === "watching") return void (this.hd.hold(b, state, now), this.bm.watched(b.gid, b.gateway, b.mid, now), this.onTasks?.(b.gid));
     this.wrote((this.flushHeld(), this.sql).exec<Bridge>(`UPDATE ${GOPEN} SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ?${this.vp.notIn(b.gid)} RETURNING *`, state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at, ...this.vp.notInArg(b.gid)));
     if (state === "watching") this.bm.watched(b.gid, b.gateway, b.mid, now);
@@ -170,6 +171,7 @@ export class CtxStore {
 
   /** 网关说会话还在跑 (#790): 这一回合 (等回调的这行, 或已判出错的几行) 回到等回调, 截止从 now 再算 (协议 ctxBridgeTurnOpen 看 done)。 */
   bridgeAlive(b: Bridge, now = Date.now()): void {
+    const rec = this.vp.move(b.gid, b.gateway, b.turn || b.mid, { state: "forwarded", done: now }, ["failed", "forwarded"]); if (rec) this.held(this.vp.rowsOf(rec)); // 叠层里判了出错 (或已重开) 的回合 (#1869) 在叠层里重开, 截止从 now 算
     this.wrote((this.flushHeld(), this.sql).exec<Bridge>(`UPDATE ctx_bridge SET state = 'forwarded', reason = '', done = ? WHERE gid = ? AND gateway = ? AND ((state = 'forwarded' AND mid = ?) OR (state = 'failed' AND turn = ?))${this.vp.notIn(b.gid)} RETURNING *`, now, b.gid, b.gateway, b.mid, b.turn || b.mid, ...this.vp.notInArg(b.gid)));
   }
 
@@ -191,7 +193,7 @@ export class CtxStore {
   flushHeld = (): void => this.hd.flush((cur) => this.wrote(cur)); // 记在内存的盯梢补写进库 (#22729)
   private ov = (r: Bridge | undefined): Bridge | null => this.vp.over(this.hd.over(r)); // 库里读出的行叠上内存的两层
   private held(rows: Bridge[]): void { this.bo.put(rows), this.lb.put(rows), rows.length && this.onTasks?.(rows[0]!.gid); } // 叠层改过的行 (没写库) 交给内存表, 同 wrote
-  private moved = (b: Bridge, patch: { state?: BridgeState; done: number }): boolean => { const rec = this.vp.move(b.gid, b.gateway, b.turn || b.mid, patch, true); return !!rec && (this.held(this.vp.rowsOf(rec)), true); }; // 叠层里盯梢中的这一回合
+  private moved = (b: Bridge, patch: { state?: BridgeState; done: number }): boolean => { const rec = this.vp.move(b.gid, b.gateway, b.turn || b.mid, patch, ["watching"]); return !!rec && (this.held(this.vp.rowsOf(rec)), true); }; // 叠层里盯梢中的这一回合
   memReset = (): void => this.bo.reset(); // 拉回叠层后开着的行重装; 叠层只改状态不改哪行 seq 最大, 最近一回合与它的边缘底照用 (读出时照旧叠上, #1741)
   wroteRows = (cur: SqlStorageCursor<Bridge>): void => this.wrote(cur);
   /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的); 开着的与刚落定的读内存 (#21337, bridge-open.ts)。 */
@@ -380,8 +382,7 @@ export class CtxStore {
     return this.all().filter((g) => g.expires <= now);
   }
 
-  /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
-  prune(now = Date.now()): number {
+  prune(now = Date.now()): number { // 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌
     this.flushHeld(), this.lb.stale(), this.bo.reset();
     const expired = this.expired(now).map((g) => g.id);
     // 过期的从内存里的令牌表 (快照) 挑出来按主键删, 不整表扫 json 过期时间
@@ -393,11 +394,8 @@ export class CtxStore {
     } else if (this.cache().usedDirty) this.snap(now);
     // 已不在的令牌 (#1043): 原来四张表各用 NOT IN 子查询整表扫; 改成只按这次过期的与吊销时记下的 gid 走主键前缀删
     const gone = new Set([...expired, ...this.sql.exec<{ gid: string }>("SELECT gid FROM ctx_gone").toArray().map((r) => r.gid)]);
-    for (const gid of gone) {
-      for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
-      this.cm.drop(gid);
-    }
-    this.sql.exec("DELETE FROM ctx_gone");
+    for (const gid of gone) { for (const t of ["ctx_cause", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid); this.cm.drop(gid); }
+    queueDrain(this.sql, gone), this.sql.exec("DELETE FROM ctx_gone"); // 转发行记进待删单, 每半小时删一份 (#1869, bridge-drain.ts)
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
     if (!stable(this.sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).length) {
       for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid NOT IN (SELECT id FROM ctx_grant)`);
@@ -406,12 +404,14 @@ export class CtxStore {
     }
     // 超过一周的转发: 落定的走 (done) 部分索引, 还开着的 (盯梢, 转发) 走开着的部分索引, 排队的不删; 同改前 max(at, done) < 切点
     const cut = now - BRIDGE_KEEP_MS;
-    this.vp.prune((r) => gone.has(r.gid) || Math.max(r.at, r.done) < cut);
+    this.vp.prune((r) => Math.max(r.at, r.done) < cut);
     this.sql.exec(`DELETE FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done < ? AND at < ?`, cut, cut);
     this.sql.exec(`DELETE FROM ${GOPEN} WHERE ${OPEN} AND state != 'queued' AND max(at, done) < ?`, cut);
     this.sql.exec("DELETE FROM ctx_read INDEXED BY ctx_read_at WHERE at < ?", now - READ_KEEP_MS);
     return n;
   }
+
+  drainGone = (): number => drainGone(this.sql, { vp: this.vp, bo: this.bo, lb: this.lb, flush: this.flushHeld }); // 每半小时删一份已不在的令牌的转发行 (#1869)
 
   /** 重置 (#811): 换令牌 hash 与授权体, 清掉每群对话, 下一句 @ 在各群重新开。 */
   rekey(g: CtxGrant, hash: string): void {
@@ -487,7 +487,7 @@ export class CtxStore {
       this.drop([id]);
       this.snap();
       this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.cm.drop(id);
-      // 转发, 对话, 跨群读照旧留到每天的清理再删 (执行记录当天还看得到), 记下 gid 免得清理整表找
+      // 对话, 跨群读照旧留到每天的清理再删, 转发行之后一天里摊开删 (执行记录当天还看得到, #1869), 记下 gid 免得清理整表找
       this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid) VALUES (?)", id);
     }
     return gone;

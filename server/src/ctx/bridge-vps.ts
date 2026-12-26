@@ -16,7 +16,8 @@ const PAGE = 500;
 const SEP = "\u001f";
 
 // 一回合的叠层: 同一次回调落定的几行 (同令牌同网关同群), rows 是每行库里的整行 (forwarded 那一版)
-export type VpsRec = { gid: string; gateway: string; room: string; turn: string; state: BridgeState; done: number; rows: Record<string, Bridge> };
+// reason (#1869): 落定成 failed 的原因 (回调出错, 超时), 只在非空时带
+export type VpsRec = { gid: string; gateway: string; room: string; turn: string; state: BridgeState; done: number; reason?: string; rows: Record<string, Bridge> };
 export type VpsCall = (req: VpsStoreReq) => Promise<VpsStoreRes>;
 
 // 近一段开着的 (#23573): 原来按令牌 gid IN (全部令牌, 线上约 880 把) 走 gopen, 每把令牌探一次索引即使没有行, 每次约读 1.9k 返 130;
@@ -38,6 +39,7 @@ export function evSeqAt(sql: SqlStorage, ts: number): number {
 }
 
 const rowKey = (gid: string, seq: number) => `${gid}|${seq}`;
+const setReason = (rec: VpsRec, reason: string) => void (reason ? (rec.reason = reason) : delete rec.reason);
 const recKey = (gid: string, gateway: string, turn: string) => [gid, gateway, turn].join(SEP);
 
 export class BridgeVps {
@@ -70,14 +72,19 @@ export class BridgeVps {
     return this.bySeq.size;
   }
 
-  /** b 那次回调把 rows (库里与内存都是 forwarded) 落定成 state, 只记叠层; 交回叠后的行。 */
-  hold(rows: readonly Bridge[], b: Pick<Bridge, "gid" | "gateway" | "room" | "mid">, state: BridgeState, now: number): Bridge[] {
+  /** b 那次回调把 rows (库里 forwarded, 内存里叠后也是 forwarded) 落定成 state (watching, replied, failed 带 reason, #1869), 只记叠层; 交回叠后的行。 */
+  hold(rows: readonly Bridge[], b: Pick<Bridge, "gid" | "gateway" | "room" | "mid">, state: BridgeState, now: number, reason = ""): Bridge[] {
     if (!rows.length) return [];
     const k = recKey(b.gid, b.gateway, b.mid);
+    // 已在叠层别的回合里的行 (重开后又落定) 先移过来, 一行只属于一个回合
+    const moved = this.take(rows.filter((r) => { const o = this.bySeq.get(rowKey(r.gid, r.seq)); return o !== undefined && o !== k; }));
     const rec: VpsRec = this.recs.get(k) ?? { gid: b.gid, gateway: b.gateway, room: b.room, turn: b.mid, state, done: now, rows: {} };
     rec.state = state;
     rec.done = now;
-    for (const r of rows) {
+    setReason(rec, reason);
+    this.gone.delete(k);
+    for (const x of rows) {
+      const r = moved.get(rowKey(x.gid, x.seq)) ?? rec.rows[x.seq] ?? x; // 存库里那一版
       rec.rows[r.seq] = { ...r };
       this.bySeq.set(rowKey(r.gid, r.seq), k);
     }
@@ -86,12 +93,12 @@ export class BridgeVps {
     return this.rowsOf(rec);
   }
 
-  /** 叠层里这一回合改成 state / done (onlyWatching: 只改盯梢中的); 不在叠层返回 null。 */
-  move(gid: string, gateway: string, turn: string, patch: { state?: BridgeState; done: number }, onlyWatching = false): VpsRec | null {
+  /** 叠层里这一回合改成 state / done (only: 只改处在这个状态的); 不在叠层返回 null。 */
+  move(gid: string, gateway: string, turn: string, patch: { state?: BridgeState; done: number }, only?: readonly BridgeState[]): VpsRec | null {
     const k = recKey(gid, gateway, turn);
     const rec = this.recs.get(k);
-    if (!rec || (onlyWatching && rec.state !== "watching")) return null;
-    if (patch.state) rec.state = patch.state;
+    if (!rec || (only && !only.includes(rec.state))) return null;
+    if (patch.state) (rec.state = patch.state), setReason(rec, "");
     rec.done = patch.done;
     this.dirty.add(k);
     return rec;
@@ -101,7 +108,7 @@ export class BridgeVps {
   over<T extends Bridge | null | undefined>(r: T): T {
     if (!r || !this.bySeq.size || r.state !== "forwarded") return r;
     const rec = this.recs.get(this.bySeq.get(rowKey(r.gid, r.seq)) ?? "");
-    return rec ? { ...r, state: rec.state, reason: "", done: rec.done, turn: rec.turn } : r;
+    return rec ? { ...r, state: rec.state, reason: rec.reason ?? "", done: rec.done, turn: rec.turn } : r;
   }
 
   /** 这把令牌在叠层里的行号。 */
@@ -209,7 +216,7 @@ export class BridgeVps {
         const seqs = Object.keys(rec.rows).map(Number);
         this.drop(k);
         this.gone.delete(k);
-        wrote(this.sql.exec<Bridge>("UPDATE ctx_bridge SET state = ?, reason = '', done = ?, turn = ? WHERE gid = ? AND seq IN (SELECT value FROM json_each(?)) AND state = 'forwarded' RETURNING *", rec.state, rec.done, rec.turn, rec.gid, JSON.stringify(seqs)));
+        wrote(this.sql.exec<Bridge>("UPDATE ctx_bridge SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND seq IN (SELECT value FROM json_each(?)) AND state = 'forwarded' RETURNING *", rec.state, rec.reason ?? "", rec.done, rec.turn, rec.gid, JSON.stringify(seqs)));
       }
       // 删不掉的下次再删 (拉回时对不上库里的行也会删)
       for (const k of gone) if (!this.recs.has(k)) this.gone.add(k);

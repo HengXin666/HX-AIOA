@@ -801,7 +801,8 @@
     "protocol/src/v1/aop-points-prompt.ts": "写死: #1780 切点 prompt.model 的契约登记 (同其它 aop-points-*.ts), 只是登记表本身, 不是行为",
     "server/src/prompts/spec-api.ts": "prompt.model",
     "client/web/src/core/prompt-models.ts": "写死: #1780 特化模型的取数与改动接口 (同 core/prompts.ts), 正文解析全在服务端切点 prompt.model, 端里不另算",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SpecModels.kt": "写死: #1780 特化模型接口与帧的解码 (同 proto/Prompts.kt), 正文解析全在服务端切点 prompt.model, 端里不另算"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SpecModels.kt": "写死: #1780 特化模型接口与帧的解码 (同 proto/Prompts.kt), 正文解析全在服务端切点 prompt.model, 端里不另算",
+    "server/src/ctx/bridge-drain.ts": "写死: #1869 已不在的令牌的转发行从每天清理挪到每半小时分批删 (待删单一行记在 ctx_mark), 是 CtxStore 删 ctx_bridge 的落库时机细节, 删什么与可见行为同改前 (只会更晚删), 不该给插件改"
   },
   "raise": {
     "路由常量": {
