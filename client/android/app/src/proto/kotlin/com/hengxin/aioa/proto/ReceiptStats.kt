@@ -7,7 +7,8 @@ data class ReceiptListener(val id: String, val name: String, val via: String, va
 data class ReceiptAgentStats(val agent: String, val name: String, val room: String, val roomName: String, val turns: Int, val receipts: Int, val missed: List<Long>, val savedMs: Long, val live: Int, val listeners: List<ReceiptListener>)
 // totals / quant (#1736): 服务端合计与可比结论, 两端与 CLI 同一口径; 老服务端没有时为 null / 空
 data class ReceiptStatsData(val since: Long, val now: Long, val windowMs: Long, val agents: List<ReceiptAgentStats>, val totals: ReceiptTotals? = null, val quant: List<QuantLine> = emptyList())
-data class ReceiptTotals(val receipts: Int, val turns: Int, val savedMs: Long, val live: Int, val listeners: Int)
+// unjudged (#1736 二期): 落定早于判定记录的回合, 不计入, 只在合计后写明
+data class ReceiptTotals(val receipts: Int, val turns: Int, val savedMs: Long, val live: Int, val listeners: Int, val unjudged: Int = 0)
 
 object ReceiptStats {
     // 同协议 PATH_RECEIPT_STATS (相对服务端根)
@@ -15,7 +16,7 @@ object ReceiptStats {
     const val TITLE = "回执监听"
     // 同 Web ReceiptStats.tsx EMPTY / NOTE
     const val EMPTY = "近 3 天没有应回执的桥接回合, 也没有挂着的订阅。"
-    const val NOTE = "桥接回合落定时, 服务端已 @ 回起回合的人; 下面是谁在听这些 Agent, 应回执的回合 (回执上线后落定, 回执自己引起的不算) 收了多少回执, 省下多少挂着订阅干等的时间。"
+    const val NOTE = "桥接回合落定时, 服务端已 @ 回起回合的人; 下面是谁在听这些 Agent, 应回执的回合 (落定那一刻判定并记下: 起回合的是 Agent 且它当时没挂订阅, 回执自己引起的不算; 之后订阅断开重连, 部署重启都不改) 收了多少回执, 省下多少挂着订阅干等的时间。"
     const val SUB = "sub"
     // 同协议 RECEIPT_STATS_COLUMNS
     val COLUMNS = listOf("listeners" to "谁在听", "receipts" to "回执", "turns" to "应回执", "savedMs" to "省下等待", "live" to "在线订阅")
@@ -38,7 +39,7 @@ object ReceiptStats {
                 ReceiptAgentStats(a.optString("agent"), a.optString("name"), a.optString("room"), a.optString("roomName"), a.optInt("turns"), a.optInt("receipts"), missed, a.optLong("savedMs"), a.optInt("live"), listeners)
             }
         }
-        val t = o.optJSONObject("totals")?.let { ReceiptTotals(it.optInt("receipts"), it.optInt("turns"), it.optLong("savedMs"), it.optInt("live"), it.optInt("listeners")) }
+        val t = o.optJSONObject("totals")?.let { ReceiptTotals(it.optInt("receipts"), it.optInt("turns"), it.optLong("savedMs"), it.optInt("live"), it.optInt("listeners"), it.optInt("unjudged")) }
         return ReceiptStatsData(o.optLong("since"), o.optLong("now"), o.optLong("windowMs"), agents, t, Quant.parse(o.optJSONArray("quant")))
     }
 
@@ -72,6 +73,9 @@ object ReceiptStats {
 
     fun totalText(agents: List<ReceiptAgentStats>, given: ReceiptTotals? = null): String {
         val t = given ?: totals(agents)
-        return "合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${savedText(t.savedMs)} · 在线订阅 ${t.live}"
+        return "合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${savedText(t.savedMs)} · 在线订阅 ${t.live}${unjudgedText(t.unjudged)}"
     }
+
+    /** 同协议 receiptUnjudgedText: 有落定早于判定记录的回合就写明不计。 */
+    fun unjudgedText(n: Int): String = if (n > 0) " · 另有 $n 回合落定早于判定记录, 不计" else ""
 }

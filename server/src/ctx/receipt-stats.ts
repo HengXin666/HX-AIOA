@@ -7,13 +7,14 @@ import { EventStore } from "../store";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { guardedReader } from "./read";
-import { RECEIPT_STATES, receiptKey, receiptTo, receiptWanted, subscribed } from "./receipt";
+import { RECEIPT_STATES, receiptKey, receiptTo, receiptWanted } from "./receipt";
+import { receiptDueOf } from "./receipt-due";
 import { TURN_KEY } from "./supplement";
 import type { CtxReq } from "./route";
 import { dayStartOf, hasQuantDay, putQuantDay, quantDays } from "./quant-day";
 
 // 回执监听观测 (#1209): 读时算, 窗口内落定的转发行 (部分索引 ctx_bridge_settled, 同 #1159 调度统计), 每个落定回合按去重键查回执 (每种状态一次), 在线订阅读 WS 附件; 不建表不加写入
-// 收件人此刻挂着派活状态订阅的回合不发回执 (#1522), 不算应回执也不算漏发
+// 收件人落定时挂着派活状态订阅的回合不发回执 (#1522), 不算应回执也不算漏发; 这个判定落定时记进 ctx_rcpt_due (receipt-due.ts), 读时不再查此刻的订阅 (#1736 二期)
 // 分母 (#1228): 窗口内落定的回合按回合归并 (网关把几条 @ 并成一回合时它们 turn 相同, 回执只引用回调那条), 再按 receiptTo 与 receiptWanted 判该不该回执 (人起的回合不回执, #1784); 落定早于窗口起点的不算 (起点由调用方取 3 天前与回执上线时刻较晚的)
 // 读行 (#1541): 窗口内落定的行常驻内存 (CtxStore.settledLong, 换实例头一次读一遍, 之后跟着写入), 找到的回执按去重键记在内存 (回执落库后不变, 改或撤回经 receiptSaved 换掉);
 // 没找到的照旧每次查 (查不到不读行), 所以每次只多读漏发回合的原消息
@@ -46,8 +47,9 @@ export function receiptSaved(core: Core, ev: Envelope): void {
   if (key && m?.has(key)) m.set(key, ev);
 }
 type Acc = ReceiptAgentStats & { who: Map<string, ReceiptListener> };
-type Loaded = ReceiptStats & { prevRooms?: Record<string, number[]> };
-// 每日汇总 (#1736): 过完的天 (昨天, 前天) 整天都在窗口里时记下, 收件人当时挂没挂订阅只有读时知道, 所以不往回补; 一天有两天的机会记, 不因某天没人看就断档
+// unjudgedRooms: 每群判定记录上线前落定, 没记该不该回执的回合数 (不计入分母), 出口按看得到的群合进 totals.unjudged
+type Loaded = ReceiptStats & { prevRooms?: Record<string, number[]>; unjudgedRooms?: Record<string, number> };
+// 每日汇总 (#1736): 过完的天 (昨天, 前天) 整天都在窗口里时记下, 该不该回执按落定时记下的判定 (二期), 不往回补; 一天有两天的机会记, 不因某天没人看就断档
 const SETTLE_DAYS = [1, 2] as const;
 
 /** 记下昨天与前天里还没记的; 那天不全在窗口里就不记。 */
@@ -102,16 +104,22 @@ function accOf(core: Core, by: Map<string, Acc>, g: TurnGrant, room: string): Ac
 export async function receiptStatsLoad(core: Core, x: { uid: string; since: number; now: number }): Promise<Loaded> {
   const by = new Map<string, Acc>();
   const day: ReceiptTurn[] = [];
+  const unjudged: Record<string, number> = {};
   // 内存窗口固定取 3 天前 (与派活没接成的近 3 天同一份), 再按 since 截, 两处交替读不来回重装
   const from = x.now - RECEIPT_STATS_WINDOW_MS;
   for (const t of turnsOf((core.ctx.store.settledLong(from) as Row[]).filter((r) => r.done > x.since))) {
     const r = t[0]!;
     const g: TurnGrant = core.ctx.store.grant(r.gid) ?? goneGrant(r.gid);
     const done = Math.max(...t.map((y) => y.done));
+    // 该不该回执按落定时记下的判定 (#1736 二期), 不看此刻的订阅; 判定记录上线前落定的单列不计, 之后落定却没记的 (漏走落定) 按回合本身判
+    const due = receiptDueOf(core.ctx.store.sql, t, done, x.now);
+    if (due === undefined) {
+      unjudged[r.room] = (unjudged[r.room] ?? 0) + 1;
+      continue;
+    }
     const ev = (await Promise.all(t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
-    const from = to ? null : receiptTo(core, g, await core.store.bySeq(r.seq), done);
-    if (!to && (!receiptWanted(from) || (await subscribed(core, from, g.id, r.room)))) continue;
+    if (!to && (due === false || (due === null && !receiptWanted(receiptTo(core, g, await core.store.bySeq(r.seq), done))))) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;
     const savedMs = Math.max(0, done - Math.min(...t.map((y) => y.at)));
@@ -141,14 +149,15 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
   agents.sort((p, q) => q.receipts - p.receipts || q.live - p.live || q.turns - p.turns || p.name.localeCompare(q.name));
   recordDay(core, day, Math.max(from, x.since), x.now);
   const prevRooms = prevOf(core, x);
-  return { since: x.since, now: x.now, windowMs: RECEIPT_STATS_WINDOW_MS, agents, ...(prevRooms ? { prevRooms } : {}) };
+  return { since: x.since, now: x.now, windowMs: RECEIPT_STATS_WINDOW_MS, agents, unjudgedRooms: unjudged, ...(prevRooms ? { prevRooms } : {}) };
 }
 
 /** 先过切点 (插件可改口径或加列), 再按看的人能看哪些群收窄; 窗口起点不早于回执上线时刻。 */
 async function statsFor(core: Core, uid: string, sees: (room: string) => boolean, now = Date.now()): Promise<ReceiptStats> {
-  const { prevRooms, ...out }: Loaded = await aop.run(core, "receipt.stats.read", { uid, since: Math.max(now - RECEIPT_STATS_WINDOW_MS, RECEIPT_SINCE), now }, (x) => receiptStatsLoad(core, x));
+  const { prevRooms, unjudgedRooms, ...out }: Loaded = await aop.run(core, "receipt.stats.read", { uid, since: Math.max(now - RECEIPT_STATS_WINDOW_MS, RECEIPT_SINCE), now }, (x) => receiptStatsLoad(core, x));
   const agents = out.agents.filter((a) => sees(a.room));
-  const totals = receiptTotals(agents);
+  const unjudged = Object.entries(unjudgedRooms ?? {}).reduce((n, [room, k]) => n + (sees(room) ? k : 0), 0);
+  const totals = { ...receiptTotals(agents), ...(unjudged ? { unjudged } : {}) };
   const prev = prevRooms ? receiptPrevOf(Object.entries(prevRooms).filter(([room]) => sees(room)).reduce((t, [, v]) => t.map((n, i) => n + (v[i] ?? 0)), new Array<number>(RECEIPT_DAY_WIDTH).fill(0))) : undefined;
   return { ...out, agents, totals, ...(prev ? { prev } : {}), quant: receiptQuant(totals, prev) };
 }

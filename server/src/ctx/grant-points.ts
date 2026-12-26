@@ -20,6 +20,8 @@ import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
 import type { IdlePoints } from "./idle-watch";
+import { pruneReceiptDue } from "./receipt-due";
+import { pruneGoneOwners } from "./grant-owner";
 
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
@@ -331,7 +333,10 @@ export async function revokeGrant(core: Core, grant: CtxGrant, cause: GrantCause
 export async function pruneGrants(core: Core, now = Date.now()): Promise<number> {
   let n = 0;
   for (const g of core.ctx.store.expired(now)) if ((await revokeGrant(core, g, "prune")).revoked) n++;
-  return n + core.ctx.store.prune(now);
+  n += core.ctx.store.prune(now);
+  // 落定时记下的回执判定与收回令牌的颁发人 (#1736 二期) 同转发行 7 天留存
+  pruneReceiptDue(core.ctx.store.sql, now), pruneGoneOwners(core.ctx.store.sql, now);
+  return n;
 }
 
 export const grantLogins = (core: Core, grant: CtxGrant, token: string) => aop.run(core, LOGIN, { grant, token }, async () => ({ logins: [] }));

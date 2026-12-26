@@ -16,6 +16,7 @@ import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
 import { noteFail } from "./dispatch-fail";
+import { noteReceiptDue } from "./receipt-due";
 
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 派活的 Agent 一次 (人起的回合不发, #1784), 并进回合卡尾部; 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一次已完成
 export const RECEIPT_KEY = "rcpt:";
@@ -112,7 +113,7 @@ function receiptTail(core: Core, to: string, state: ReceiptState): string {
 const sendReceipt = (core: Core, g: CtxGrant, ref: Envelope, room: string, state: ReceiptState, to: string, text: string): Promise<boolean> =>
   aop.run(core, "agent.turn.receipt.post", { grant: g, channel: room, seq: ref.seq, state, to, text }, async (y) => ({ posted: await postReceipt(core, y.grant, ref, y.channel, y.state, y.to, y.text) })).then((r) => r.posted);
 
-/** 收件的 Agent 此刻挂着收这个 Agent 派活状态的订阅 (ctx sub / watch --kind op_state, #1522): 落定帧已推到, 断线重连也按快照对账, 不再落一条回执消息。 */
+/** 收件的 Agent 此刻挂着收这个 Agent 派活状态的订阅 (ctx sub / watch --kind op_state, #1522): 落定帧已推到, 断线重连也按快照对账, 不再落一条回执消息; 只在落定时判, 观测读记下的结论 (#1736)。 */
 export async function subscribed(core: Core, from: TurnReceiptFrom | null, agent: string, room: string): Promise<boolean> {
   if (!from?.id.startsWith(CTX_MENTION_PREFIX)) return false;
   const gid = from.id.slice(CTX_MENTION_PREFIX.length);
@@ -155,11 +156,13 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const ref = await core.store.bySeq(b.seq);
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);
-    if (!g || !ref || !room || !from) return;
+    // 该不该回执在这里记下 (#1736 二期), 观测只认它, 不在读时按此刻订阅反推
+    if (!g || !ref || !room || !from) return noteReceiptDue(core.ctx.store.sql, b.gid, b.seq, false, now);
     const reason = failWhy;
     const reply = state === "done" ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
     const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board };
     const out = await aop.run(core, POINT, x, async (y) => ((await subscribed(core, y.from, y.grant.id, y.channel)) ? { text: "" } : coreReceipt(y)));
+    noteReceiptDue(core.ctx.store.sql, b.gid, b.seq, !!(out.to && out.text), now);
     if (out.to && out.text) await sendReceipt(core, g, ref, room, state, out.to, out.text);
   } catch (e) {
     console.warn("回合回执没发出去:", e);

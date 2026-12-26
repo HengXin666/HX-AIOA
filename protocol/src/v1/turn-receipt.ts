@@ -1,4 +1,4 @@
-// 回合回执 (#1209): 桥接回合落定时服务端以桥接 Agent 身份 @ 回起回合的人一次; 观测 "谁在听, 听了多少, 省了多少" 打开时现算, 不建表不轮询
+// 回合回执 (#1209): 桥接回合落定时服务端以桥接 Agent 身份 @ 回起回合的人一次; 观测 "谁在听, 听了多少, 省了多少" 打开时现算; 该不该回执落定时记下 (#1736 二期), 观测只认记下的
 import { API_V1 } from "./constants";
 import { PATH_CTX } from "./ctx";
 import { DISPATCH_PREV_LABEL, DISPATCH_STATS_WINDOW_MS } from "./dispatch-stats";
@@ -19,7 +19,8 @@ export type ReceiptListener = { id: string; name: string; via: "receipt" | "sub"
 // savedMs: 发了回执的回合从派出到落定的时长合计 (原本要挂订阅等这么久); live: 此刻在线订阅连接数
 export type ReceiptAgentStats = { agent: string; name: string; room: string; roomName: string; turns: number; receipts: number; missed: number[]; savedMs: number; live: number; listeners: ReceiptListener[] };
 // totals (#1736): 看得到的 Agent 合计, 两端与 CLI 都只显示它 (同一口径); prev 上一个 3 天 (每日汇总求和, 没记全不带); quant 可比的结论行
-export type ReceiptTotals = { receipts: number; turns: number; savedMs: number; live: number; listeners: number };
+// unjudged (#1736 二期): 窗口里落定早于 "落定时记下该不该回执" 上线的回合数, 没有判定, 不进 turns / receipts, 只单列; 窗口滚过 3 天后归零
+export type ReceiptTotals = { receipts: number; turns: number; savedMs: number; live: number; listeners: number; unjudged?: number };
 export type ReceiptPrev = Pick<ReceiptTotals, "receipts" | "turns" | "savedMs">;
 export type ReceiptStats = { since: number; now: number; windowMs: number; agents: ReceiptAgentStats[]; totals?: ReceiptTotals; prev?: ReceiptPrev; quant?: QuantLine[] };
 
@@ -53,8 +54,11 @@ export function receiptTotals(agents: readonly ReceiptAgentStats[]): ReceiptTota
 /** 合计一行 (#1736 单一口径): 用服务端给的 totals, 老服务端没有时才本地合计。 */
 export function receiptTotalText(s: Pick<ReceiptStats, "agents" | "totals">): string {
   const t = s.totals ?? receiptTotals(s.agents);
-  return `合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${receiptSavedText(t.savedMs)} · 在线订阅 ${t.live}`;
+  return `合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${receiptSavedText(t.savedMs)} · 在线订阅 ${t.live}${receiptUnjudgedText(t.unjudged)}`;
 }
+
+/** 没记判定的回合 (#1736 二期): 有就在合计后面写明不计, 没有不写。 */
+export const receiptUnjudgedText = (n?: number): string => (n ? ` · 另有 ${n} 回合落定早于判定记录, 不计` : "");
 
 // 每日汇总 (#1736) 一小时的计数数组: 应回执回合, 发了回执的, 省下等待 (分)
 export const RECEIPT_DAY_WIDTH = 3;

@@ -9,7 +9,7 @@ import { msgOf } from "./errors";
 
 // 回执监听 (#1209): 打开, 回到前台, 点刷新各读一次 GET /receipts/stats (服务端切点 receipt.stats.read 现算); 不设定时器
 const EMPTY = "近 3 天没有应回执的桥接回合, 也没有挂着的订阅。";
-const NOTE = "桥接回合落定时, 服务端已 @ 回起回合的人; 下面是谁在听这些 Agent, 应回执的回合 (回执上线后落定, 回执自己引起的不算) 收了多少回执, 省下多少挂着订阅干等的时间。";
+const NOTE = "桥接回合落定时, 服务端已 @ 回起回合的人; 下面是谁在听这些 Agent, 应回执的回合 (落定那一刻判定并记下: 起回合的是 Agent 且它当时没挂订阅, 回执自己引起的不算; 之后订阅断开重连, 部署重启都不改) 收了多少回执, 省下多少挂着订阅干等的时间。";
 
 function useReceiptStats(open: boolean) {
   const [data, setData] = useState<ReceiptStats | null>(null);
