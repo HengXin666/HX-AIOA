@@ -22,11 +22,15 @@ export type FakeWs = { id: string; name: string; path: string; remotes?: unknown
 /** 两台假 hxoad (按地址分): down 的连不上; 建连接令牌回一次密钥; withRemotes 为假时模拟老版本不返回 remotes; online 里的令牌在 state 里标在线。 */
 export function fakeHosts(spaces: Record<string, FakeWs[]>) {
   const live = new Map<string, { host: string; secret: string; ws: string; temp?: boolean }>();
-  const f = { down: new Set<string>(), stateFail: new Set<string>(), slow: new Set<string>(), slowMs: 80, online: new Set<string>(), dirs: new Set<string>(), gitDirs: new Set<string>(), execs: [] as { host: string; ws: string; cmd: string; secret: string }[], execCode: 0, commits: new Map<string, number>(), disk: new Map<string, string>(), helloStale: false, patched: [] as { ws: string; workers?: boolean }[], n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
+  const f = { down: new Set<string>(), hang: new Set<string>(), stateFail: new Set<string>(), slow: new Set<string>(), slowMs: 80, online: new Set<string>(), dirs: new Set<string>(), gitDirs: new Set<string>(), execs: [] as { host: string; ws: string; cmd: string; secret: string }[], execCode: 0, commits: new Map<string, number>(), disk: new Map<string, string>(), helloStale: false, patched: [] as { ws: string; workers?: boolean }[], n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
     const host = u.origin;
     if (f.down.has(host)) throw new TypeError("fetch failed");
+    // #1660 推送心跳在但 hxoad 不回话 (隧道挂住): 除读状态外的请求一直挂着, 直到调用方的超时掐断
+    if (f.hang.has(host) && !u.pathname.endsWith("/state")) {
+      await new Promise((_ok, no) => init?.signal?.addEventListener("abort", () => no(init.signal!.reason)));
+    }
     // #1212 开通建库: 临时连接令牌经 /v1/exec 在工作区根跑命令
     // hxoad 缓存 git remote, 只在 Agent hello 时重读 (hxoa internal/server/remotes.go): exec 改的是 disk, hello 才进状态
     if (u.pathname === "/v1/hello") {

@@ -13,7 +13,12 @@ import { labelOf, topping, wsGranted } from "./grant-link";
 
 // 读一台 hxoad 的状态最多等这么久, 不拖慢整张列表; 读不到时记下原因 (#1260), 心跳新鲜的那台仍认它活着
 // 开通工作区 (#1212) 是主动等的慢操作: 读状态等到这么久, 慢的机器 (vps 上 12 秒) 也读得到真状态, 不按快照猜在不在线
-export const timing = { stateMs: 6000, provisionMs: 45_000 };
+/**
+ * stateMs 读状态, provisionMs 开通目标机; issueMs 列清单时签发一次, sideMs 列清单时的补标 / 收回 / 取提示词 (#1660):
+ * 以前这几步都按调 hxoad 的默认 20 秒, 一台推送心跳在却不回话的 vps 上 补标 → 签发 → 收旧 → 提示词 → 收回 串着各等满, 整单过 120 秒, 签发失败的 note 也等不到。
+ * 收回失败照旧记待删由补删接着做, 补标失败下次再标, 可见行为不变。
+ */
+export const timing = { stateMs: 6000, provisionMs: 45_000, issueMs: 10_000, sideMs: 5000 };
 const NOT_FOUND = 404;
 const NOTES = "agent-workspace-notes";
 
@@ -155,7 +160,7 @@ const linkAt = (links: LinkRow[], c: Pick<WsCandidate, "conn" | "ws">, first: Ws
 async function revokeLink(hub: HxoaHub, l: Pick<LinkRow, "grant" | "conn" | "tok" | "owner">): Promise<void> {
   await hub
     .of(l.owner)
-    .deleteToken(l.conn, l.tok)
+    .deleteToken(l.conn, l.tok, timing.sideMs)
     .catch((e: unknown) => (e instanceof ApiFail && e.status === NOT_FOUND ? undefined : hub.mappings.markUnrevoked(l.conn, l.tok, l.owner)));
   hub.mappings.dropLink(l.grant, l.conn, l.tok);
 }
@@ -169,7 +174,8 @@ async function prune(hub: HxoaHub, s: Source, keep: Allowed[], keepLast: boolean
   const read = new Set(s.machines.filter((c) => c.state).map((c) => c.id));
   const used = (l: LinkRow) => s.binds.some((b) => b.conn === l.conn && b.ws === (l.ws || s.binds[0]!.ws)) || keep.some((a) => a.cands.some((c) => c.conn === l.conn && c.ws === l.ws));
   const gone = links.filter((l) => read.has(l.conn) && !used(l));
-  for (const l of keepLast && gone.length === links.length ? gone.slice(0, -1) : gone) await revokeLink(hub, l);
+  // 各收各的, 并行 (#1660): 串着收时每把连不上都等满一次超时
+  await Promise.all((keepLast && gone.length === links.length ? gone.slice(0, -1) : gone).map((l) => revokeLink(hub, l)));
 }
 
 /** 这把连接令牌 hxoad 现在看它在线 (Agent 正连着)。 */
@@ -223,7 +229,7 @@ async function markTempOnce(hub: HxoaHub, owner: string, conn: string, tok: stri
   if (hub.mappings.flagged(k)) return;
   await hub
     .of(owner)
-    .markTemp(conn, tok)
+    .markTemp(conn, tok, timing.sideMs)
     .then(
       () => hub.mappings.flag(k),
       (e: unknown) => (e instanceof ApiFail && e.status === NOT_FOUND ? hub.mappings.flag(k) : undefined),
@@ -261,7 +267,7 @@ async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
   if (!pick.online) return null;
   let t;
   try {
-    t = await hub.of(s.owner).issueToken(pick.conn, pick.ws, labelOf(x.grant));
+    t = await hub.of(s.owner).issueToken(pick.conn, pick.ws, labelOf(x.grant), timing.issueMs);
   } catch (e) {
     return { why: e instanceof HxoaDown ? "issuedown" : "issuefail", detail: e instanceof Error ? e.message : String(e) };
   }
@@ -298,7 +304,7 @@ const directOf = (s: Source, a: Allowed, uid: string) => s.owner === uid && s.di
  * 没封存的那把 (派活初始化时补发) 只在派活提示里给过一次, 不算暴露, 不动。
  */
 async function revokeExposed(hub: HxoaHub, s: Source, links: LinkRow[], shut: WsCandidate[]): Promise<void> {
-  for (const l of links) if (l.sealed && shut.some((c) => c.conn === l.conn && c.ws === (l.ws || s.binds[0]?.ws)) && tokOn(s.machines, l)) await revokeLink(hub, l);
+  await Promise.all(links.filter((l) => l.sealed && shut.some((c) => c.conn === l.conn && c.ws === (l.ws || s.binds[0]?.ws)) && tokOn(s.machines, l)).map((l) => revokeLink(hub, l)));
 }
 
 const EXPOSED_DONE = "exposed:swept:1327";
@@ -329,7 +335,7 @@ async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
       const direct = directOf(s, a, x.grant.uid);
       const got = granted && direct ? await loginAt(core, hub, s, x, links, pick) : null;
       const login = got && typeof got === "object" && !isMiss(got) ? got : null;
-      const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok).catch(() => null))?.prompt : undefined;
+      const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok, timing.sideMs).catch(() => null))?.prompt : undefined;
       const r = remote.get(a.key);
       // 在线没登录必有原因 (#23186): 签发失败带原话, 没直授 / 没开工作区也明说, 不再静默只有名称
       const why = isMiss(got) ? got.why : typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : granted && !direct ? "undirect" : !granted && direct ? "ungranted" : null;
@@ -365,8 +371,8 @@ export async function listFor(core: Core, hub: HxoaHub, x: { grant: CtxGrant; to
     const granted = wsGranted(core, x.grant, hub.mappings.linksByGrant(x.grant.id));
     const workspaces: AgentWsItem[] = [];
     const order: string[] = [];
-    for (const s of sources) {
-      const out = await itemsOf(core, hub, s, x, granted);
+    // 各账号 (机器主人) 互不相干, 并行列, 按原顺序合并 (#1660)
+    for (const out of await Promise.all(sources.map((s) => itemsOf(core, hub, s, x, granted)))) {
       workspaces.push(...out.items.filter((w) => !workspaces.some((y) => y.key === w.key)));
       order.push(...out.shown.filter((n) => !order.includes(n)));
     }

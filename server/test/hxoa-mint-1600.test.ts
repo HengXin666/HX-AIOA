@@ -63,12 +63,35 @@ test("#1600 名字被占: 被拒一次后读一次 /state, 按原规则挑出 �
   assert.equal(h.calls.filter((c) => c === "GET /state").length, 1);
 });
 
-test("#1600 撞名且读状态失败: 照原规则逐个加后缀; 一直撞名到上限照旧报错", async () => {
+test("#1600 撞名且读状态失败: 照原规则逐个加后缀; 一直撞名时最后换唯一名把登录发下来 (#23186)", async () => {
   const h = fakeHxoad(["x", "x-2"], { stateFail: true });
   const { svc, id } = await svcOf(h);
   await svc.issueToken(id, "w1", "x");
   assert.equal(h.labels.at(-1), "x-3");
   const all = fakeHxoad(["y", "y-2", "y-3", "y-4", "y-5", "y-6", "y-7"], { stateFail: true });
   const s2 = await svcOf(all);
-  await assert.rejects(s2.svc.issueToken(s2.id, "w1", "y"), /已经有叫/);
+  const t = await s2.svc.issueToken(s2.id, "w1", "y");
+  assert.ok(t.secret, "不再整单拒掉");
+  assert.match(all.labels.at(-1)!, /^y-[0-9a-f]{6}$/);
+});
+
+test("#23186 读到的 /state 里没有那个名字 (临时连接折叠) 却撞名: 读过一次后直接换唯一名, 不逐个猜到上限", async () => {
+  // agent-5 在 hxoad 里有, 但 state 列不出来 (只列 agent..agent-4)
+  const h = fakeHxoad(["agent", "agent-2", "agent-3", "agent-4"]);
+  const shown = h.labels.slice();
+  h.labels.push("agent-5");
+  const net0 = h.net;
+  const wrapped = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((init?.method ?? "GET") === "GET" && String(input).endsWith("/state")) {
+      const res = await net0(input, init);
+      const b = (await res.json()) as { workspaces: { tokens: { label: string }[] }[] };
+      b.workspaces[0]!.tokens = b.workspaces[0]!.tokens.filter((t) => shown.includes(t.label));
+      return Response.json(b);
+    }
+    return net0(input, init);
+  }) as typeof fetch;
+  const { svc, id } = await svcOf({ ...h, net: wrapped });
+  const t = await svc.issueToken(id, "w1", "agent");
+  assert.ok(t.secret);
+  assert.match(h.labels.at(-1)!, /^agent-[0-9a-f]{6}$/);
 });
