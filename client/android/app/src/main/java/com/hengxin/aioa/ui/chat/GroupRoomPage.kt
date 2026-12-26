@@ -130,11 +130,13 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 插件挂在消息下面的内容 (#1311 插槽 chat.message, 如消息生出来的待办): 每个群取一次
     val msgParts = com.hengxin.aioa.ui.pview.rememberMessageParts(model.views, open)
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数
-    LaunchedEffect(gr, roles, agentSids, owners) {
+    // 云 Agent 群消息版式 (#1835, 外观 → 云 Agent 消息): 换了就重排
+    val turnLayout = com.hengxin.aioa.kit.LocalTurnLayout.current
+    LaunchedEffect(gr, roles, agentSids, owners, turnLayout) {
         // 点开 / 收起群流的框 (#904), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
         // 进行中的回合卡 (#22166): 对上 ev 行的画在那一行的位置, 还没有 ev 行的画在最后 (liveMerge)
         snapshotFlow { Triple(liveMerge(g.messages.toList(), g.live.of(open)), g.pendingHere(), Triple(gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (merged, wait, x) ->
-            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third, tail = merged.tail)
+            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third, tail = merged.tail, layout = turnLayout)
             gr.topicSlots.values.forEach { s -> s.topic?.takeIf { !s.end }?.let(g.topics::upsert) }
         }
     }
@@ -376,7 +378,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             composerTop = {
                 val q = atQuery
-                if (q == null && picked == null && other == null) pill.takeIf { it.isNotEmpty() }?.let { WorkPill(it, { pillOpen = true }, photo = { a -> rememberAvatarBitmap(a) }) }
+                if (q == null && picked == null && other == null) pill.takeIf { it.isNotEmpty() }?.let { rows ->
+                    // 原位定位 (#1835): 胶囊写 "名字 工作中 · 跳到它的消息 ↓", 点了直接跳到它最近那张卡; 顶到最新照旧弹层
+                    val jump = if (turnLayout == com.hengxin.aioa.kit.TurnLayout.Locate) com.hengxin.aioa.kit.turnRailJump(com.hengxin.aioa.kit.TurnLayoutOut(emptyList(), emptyMap(), gr.turnLatest), rows.map { it.id to it.name }) { cs -> gr.idOfSeq(cs)?.let { gr.source[it] }?.let { m -> m.card?.let { c -> runCatching { com.hengxin.aioa.proto.MsgCards.parse(org.json.JSONObject(c)) }.getOrNull()?.face?.upd } ?: m.ts } ?: 0L } else null
+                    WorkPill(rows, { if (jump != null) g.jumpTo(jump.second) else pillOpen = true }, photo = { a -> rememberAvatarBitmap(a) }, label = jump?.let { com.hengxin.aioa.kit.TurnLayouts.pillLine(it.first) })
+                }
                 // 等你批准的任务 (归到本会话的): 卡在坞上方, 一次一张
                 if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

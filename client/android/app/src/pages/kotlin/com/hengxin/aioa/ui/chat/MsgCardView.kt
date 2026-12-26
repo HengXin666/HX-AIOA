@@ -59,12 +59,9 @@ import com.hengxin.aioa.proto.MsgCardMedia
 import com.hengxin.aioa.proto.MsgCardPart
 import com.hengxin.aioa.proto.MsgCardSeg
 import com.hengxin.aioa.proto.MsgCards
-import com.hengxin.aioa.proto.TurnRecord
+import com.hengxin.aioa.proto.MsgCardTail
 import com.hengxin.hxui.KitTagChip
 import com.hengxin.hxui.color
-import com.hengxin.hxui.Sheet
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画在气泡里: 正文, 折叠的操作, 图片与文件, 提示; 与 Web chat/MsgCard.tsx 同排法.
@@ -118,7 +115,6 @@ fun MsgCardView(
     modifier: Modifier = Modifier,
     file: @Composable (MsgCardFile) -> Unit = {},
     bitmap: @Composable (MsgCardMedia) -> ImageBitmap? = { null },
-    onRecord: (() -> Unit)? = null,
     now: Long? = null,
     // 分段卡片 (#861) 每段的头像与时间, 由调用方画 (我那段是账号头像, Agent 段是品牌)
     segAvatar: @Composable (MsgCardSeg) -> Unit = {},
@@ -126,9 +122,13 @@ fun MsgCardView(
 ) = Point(MsgCards.POINT) {
     val face = card.face
     if (face != null) {
-        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier, onRecord, now ?: rememberTick())
+        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier, now ?: rememberTick())
     } else if (card.segs.isNotEmpty()) {
-        ConvView(card.segs.map { g -> ConvSeg(g.id, g.who ?: if (g.user) "我" else "Agent", g.at?.let(segTime), g.user, { segAvatar(g) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { g.parts.forEach { Part(it, fg, text, media) } } } }, fg, modifier)
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ConvView(card.segs.map { g -> ConvSeg(g.id, g.who ?: if (g.user) "我" else "Agent", g.at?.let(segTime), g.user, { segAvatar(g) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { g.parts.forEach { Part(it, fg, text, media) } } } }, fg)
+            // 通知群的会话卡 (#1835): 一段段对话之后, 卡尾接并进来的通知小字 (同 Web SegTail)
+            if (card.tail.isNotEmpty()) Point(MsgCards.POINT_TAIL) { TailBox(fg) { TailNotes(card.tail, fg, now ?: rememberTick()) } }
+        }
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { card.parts.forEach { Part(it, fg, text, media) } }
     }
@@ -197,11 +197,10 @@ private fun TurnAlbum(run: List<MsgCardMedia>, slots: TurnSlots) {
 
 /**
  * 这一回合按网关原始顺序 (#15364): 说的话直接是正文 (气泡由消息行套, 同别的发言), 长正文不再折; 操作收成一行, 附件, 提示照旧, 主人补充靠右。
- * 进行中时下面一行写它此刻在做什么。字色跟气泡 (fg)。
+ * 此刻在做什么写在卡尾 (TurnTail)。字色跟气泡 (fg)。
  */
 @Composable
 private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, now: Long) {
-    val muted = fg.copy(alpha = MUTED_ALPHA)
     card.parts.forEach { p ->
         when {
             p is MsgCardPart.Note && p.ins != null -> TurnInsert(p, now)
@@ -211,26 +210,48 @@ private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, sl
             else -> Part(p, fg, slots.text, slots.media)
         }
     }
-    face.live?.let { live ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Spinner(ICON, muted)
-            Box(Modifier.weight(1f, fill = false)) { Text(live, muted, SMALL_SP) }
-            face.liveAt?.let { Text(MsgCards.timeText(it, now), muted, TIME_SP) }
+}
+
+/** 卡尾小字 (#1835): 原来单发的通知 (已回复 / 出错 / 收到补充) 一行一条, 前面是时间 (同 Web TailNotes)。 */
+@Composable
+private fun TailNotes(tail: List<MsgCardTail>, fg: Color, now: Long) {
+    val muted = fg.copy(alpha = MUTED_ALPHA)
+    tail.forEach { t ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(MsgCards.timeText(t.at, now), muted, TIME_SP)
+            Box(Modifier.weight(1f, fill = false)) { Text(t.text, if (t.tone == "danger") KitTone.Danger.color(muted) else muted, TIME_SP, maxLines = Int.MAX_VALUE) }
         }
     }
 }
 
-/** 正文下方一行淡色小字 (#712 的卡头搬到这里, #15364): 状态词, "更新于", 执行记录; 小事实另起一行。 */
+/** 卡尾那一块的框 (同 Web turn-tail: 细描边, 圆角, 淡色小字)。 */
 @Composable
-private fun TurnMeta(face: MsgCardFace, fg: Color, onRecord: (() -> Unit)?, now: Long) {
+private fun TailBox(fg: Color, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.border(1.dp, fg.copy(alpha = TAIL_BORDER_ALPHA), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp), content = content,
+    )
+}
+
+/**
+ * 卡尾一块 (#1835, 切点 ui.chat.turn.tail, 同 Web TurnCardView 的 turn-tail): 首行 状态 · 此刻在做什么 · 时间, 下面是并进来的通知小字与小事实;
+ * 执行记录已去掉。时间与动态都是服务端盖的字段, 这里只读。
+ */
+@Composable
+private fun TurnTail(card: MsgCard, face: MsgCardFace, fg: Color, now: Long) = Point(MsgCards.POINT_TAIL) {
     val muted = fg.copy(alpha = MUTED_ALPHA)
     val t = tone(face.tone)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val at = if (face.live != null) face.liveAt ?: face.upd ?: face.at else face.upd ?: face.at
+    TailBox(fg) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             KitTagChip(KitTag(face.label, t, live = face.live != null), t.color(muted))
-            Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", muted, TIME_SP)
-            if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
+            face.live?.let { live ->
+                Spinner(ICON, muted)
+                Box(Modifier.weight(1f, fill = false)) { Text(live, muted, TIME_SP) }
+            }
+            Text(MsgCards.timeText(at, now), muted, TIME_SP)
         }
+        TailNotes(card.tail, fg, now)
         if (face.facts.isNotEmpty()) Text(face.facts.joinToString("  ") { (l, v) -> "$l $v" }, muted, TIME_SP)
     }
 }
@@ -270,62 +291,17 @@ private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
  * 切点 ui.chat.turn.thread 包住整段 (同 Web TurnCardView)。
  */
 @Composable
-private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, onRecord: (() -> Unit)?, now: Long) =
+private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, now: Long) =
     Point(MsgCards.POINT_THREAD) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(BODY_GAP)) {
             TurnBody(card, face, fg, slots, now)
-            TurnMeta(face, fg, onRecord, now)
+            TurnTail(card, face, fg, now)
         }
     }
 
-private val RECORD_MAX_H = 560.dp
 // 回合里各段的间距, 同 Web gap-2
 private val BODY_GAP = 8.dp
 // 气泡里的淡色小字: 气泡字色压淡
 private const val MUTED_ALPHA = 0.62f
-
-/**
- * 执行记录弹层 (#712, 同 Web TurnRecordView 抽屉): 网关里这个对话的完整记录, 这一回合标出, 进行中的那一步工具名旁转圈;
- * rec 为 null 是在取, 失败写服务端的原话 (无权限时是 "只有接入它的人与能 @ 它的群成员能看执行记录")。取数在 App (CtxApi), 这里只画。
- */
-@Composable
-fun TurnRecordPanel(rec: Result<TurnRecord>?, now: Long, close: () -> Unit) = Sheet(close) { TurnRecordBody(rec, now) }
-
-/** 弹层里的内容 (截图测试把它摆进 ShotSheet, Dialog 窗口画不进场景)。 */
-@Composable
-fun TurnRecordBody(rec: Result<TurnRecord>?, now: Long) {
-    val c = Aioa.colors
-    run {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = RECORD_MAX_H).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(MsgCards.RECORD, c.text, 17)
-            when {
-                rec == null -> Spinner(16.dp, c.textSecondary)
-                rec.isFailure -> KitNotice(rec.exceptionOrNull()?.message.orEmpty(), KitTone.Danger)
-                rec.getOrThrow().items.isEmpty() -> KitNotice(rec.getOrThrow().note ?: MsgCards.RECORD_NONE, KitTone.Primary)
-                else -> {
-                    val t = rec.getOrThrow()
-                    Text("${t.agent} 在网关里的对话${if (t.owner.isNotEmpty()) ", ${t.owner} 接入" else ""}", c.textSecondary, 13)
-                    t.items.forEach {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(if (it.user) t.owner.ifEmpty { MsgCards.RECORD_OWNER } else t.agent, c.text, 13)
-                                if (it.at > 0) Text(MsgCards.timeText(it.at, now), c.textSecondary, 12)
-                                if (it.mine) KitTagChip(KitTag(MsgCards.RECORD_TURN, KitTone.Primary), c.accent)
-                            }
-                            if (it.text.isNotBlank()) Text(it.text, c.text, 14, maxLines = Int.MAX_VALUE)
-                            it.steps.forEach { s ->
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon("terminal", c.textSecondary, ICON)
-                                    Text(s.name, c.text, 12)
-                                    if (s.status == MsgCards.RUNNING) Spinner(12.dp, c.textSecondary)
-                                    s.summary?.let { x -> Text(x, c.textSecondary, 12) }
-                                }
-                            }
-                            it.live?.let { l -> Text(l, c.accent, 12) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+// 卡尾框的描边: 气泡字色更淡
+private const val TAIL_BORDER_ALPHA = 0.22f

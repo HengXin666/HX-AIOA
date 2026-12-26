@@ -30,6 +30,7 @@ export * from "./v1/chat";
 export * from "./v1/chat-ext";
 export * from "./v1/text-mentions";
 export * from "./v1/msg-conv";
+export * from "./v1/turn-layout";
 export * from "./v1/topic";
 export * from "./v1/topic-ref";
 export * from "./v1/aop";

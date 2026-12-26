@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.proto.TurnRecord
 import com.hengxin.aioa.ui.ctx.CtxApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -94,17 +93,28 @@ internal class GroupHandler(
     override fun actionable(msg: ChatMsg): Boolean = msg.id !in gr.live
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? {
         val status = gr.source[msg.id]?.let(below)
+        // 云 Agent 消息版式 原位定位 (#1835): 它之后的短回复带定位键, 点了跳到它最近那张卡并闪一下
+        val card = gr.turnLocate[msg.id]
+        val mine = gr.source[msg.id]?.mine == true
+        val head: (@Composable () -> Unit)? = if (status == null && card == null) null else ({
+            status?.invoke()
+            if (card != null) com.hengxin.aioa.kit.KitTurnLocateKey(mine, { g.jumpTo(card) })
+        })
         // 我 @ 桥接 Agent 的那条下面 "已回复 N 条" (#904), 点了跳到框
-        val roots = gr.rootRows[msg.id] ?: return status
-        return { status?.invoke(); RootReplyRow(roots) { g.jumpTo(it) } }
+        val roots = gr.rootRows[msg.id] ?: return head
+        return { head?.invoke(); RootReplyRow(roots) { g.jumpTo(it) } }
     }
     // 桥接线程 (#861) 里的各条缩进并画竖线, 与群流分开
     override fun inThread(msg: ChatMsg): Boolean = gr.threadMsgs.containsKey(msg.id)
     override fun threadGap(msg: ChatMsg): Boolean = gr.threadMsgs[msg.id] == true
     // 框的块头 (#904, 切点 ui.chat.thread.multi) 画在框里第一条露出的消息上方; 回合卡不再收进最新卡, 各在原位
     override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
-        val t = gr.threadRows[msg.id] ?: return null
-        return { ThreadFoldRow(t.label, t.open, t.toggle) { gr.toggleThread(t.key) } }
+        // 云 Agent 消息版式 顶到最新 (#1835): 卡原位置一行淡提示 "Hark 的消息已移到最新 ↓ (14:52 更新)", 点了跳过去闪一下
+        val h = gr.turnMoved[msg.id]
+        val name = h?.let { x -> gr.idOfSeq(x.card)?.let { gr.source[it] }?.let { Names.of(it) } ?: x.from }
+        val moved: (@Composable () -> Unit)? = if (h == null) null else ({ com.hengxin.aioa.kit.KitTurnMovedHint(name.orEmpty(), MsgCards.timeText(h.upd, rememberNow()), { g.jumpTo(h.card) }) })
+        val t = gr.threadRows[msg.id] ?: return moved
+        return { moved?.invoke(); ThreadFoldRow(t.label, t.open, t.toggle) { gr.toggleThread(t.key) } }
     }
 
     override suspend fun send(msg: ChatMsg): Boolean {
@@ -197,7 +207,6 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         // 回合卡 (#687, 带 face): #15364 起照普通发言套气泡, 不写标题行
         // 回调前因动态开张的回合卡 (#712) 还没有部件, 有 face 照画
         val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() || it.face != null }
-        var record by remember(m.seq) { mutableStateOf<Long?>(null) }
         val topic = remember(m.topicCard, m.topicEnd) { topicOf(m) }
         when {
             topic != null -> {
@@ -214,12 +223,10 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                     card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
                     file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), fg) },
                     bitmap = { x -> x.file?.let { f -> cardBitmap(FileRef(f.id, f.name, f.size, f.mime)) } },
-                    onRecord = card.face?.src?.let { src -> { record = src } },
                     // 分段卡片 (#861): 我那段是账号头像, Agent 段按名字认品牌
                     segAvatar = { s -> if (s.user) SelfAvatar(CONV_AVATAR) else com.hengxin.aioa.kit.KitAvatar(s.who.orEmpty(), CONV_AVATAR, com.hengxin.aioa.kit.Face.Agent(com.hengxin.aioa.kit.brandOf(s.who.orEmpty(), ""))) },
                     segTime = ::hhmm,
                 )
-                record?.let { TurnRecordSheet(group, it) { record = null } }
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m, group) {}; m.acts?.let { NoticeActs(it) } }
@@ -245,10 +252,3 @@ private fun cardBitmap(f: FileRef): ImageBitmap? {
     return b
 }
 
-/** 执行记录 (#712): 取 GET chats/{ch}/turns/{seq}/record (服务端判权限, 切点 agent.turn.record), 弹层是 pages 的 TurnRecordPanel。 */
-@Composable
-internal fun TurnRecordSheet(channel: String, seq: Long, close: () -> Unit) {
-    val context = LocalContext.current
-    val rec by produceState<Result<TurnRecord>?>(null, channel, seq) { value = CtxApi(context).turnRecord(channel, seq) }
-    TurnRecordPanel(rec, rememberNow(), close)
-}
