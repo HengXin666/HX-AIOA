@@ -49,7 +49,7 @@ type Waiters<T> = Map<string, Set<(v: T) => void>>;
 type Asker = { grant: string; id: string };
 // 一条触发交给了谁 (#1409): direct 是 CLI 自己的监听 (listen WS), relay 只有 hxoad 读副本的连接; Worker 代等长轮询的连接两样都不算 (它出回应时才记送达)
 export type PresetTo = { direct: boolean; relay: boolean };
-// hxoad 读副本的连接 (#1409) 都打这个标签, 也打 listen 预设标签收触发
+// hxoad 读副本的连接 (#1409) 都打这个标签; 令牌有 listen 的也打 listen 预设标签收触发
 export const CTX_RELAY_TAG = "ctxr";
 
 /** WS 推送与长轮询等待者 (都只在内存): 每个连接一条串行链, 保证先补发再实时, 按 seq 升序, 推过的不再推。 */
@@ -70,8 +70,8 @@ export class StreamHub {
     private readonly host: WsHost | null,
   ) {}
 
-  /** 新连接: 先 hello, 再从 cursor 补发到 head (一批一帧)。 */
-  async attach(ws: WebSocket, sub: StreamSub, cursor: number, relay = false): Promise<void> {
+  /** 新连接: 先 hello, 再从 cursor 补发到 head (一批一帧); listen 为 false 的 relay 连接不收触发 (#1730), hello 写明。 */
+  async attach(ws: WebSocket, sub: StreamSub, cursor: number, relay = false, listen = true): Promise<void> {
     this.subs.set(ws, { sub, at: Date.now() });
     this.marks.set(ws, cursor);
     const core = this.core();
@@ -82,7 +82,7 @@ export class StreamHub {
       filter: sub.filter,
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
       ask: true,
-      ...(relay ? { relay, matchCore: matchBare(core, sub) } : {}),
+      ...(relay ? { relay, matchCore: matchBare(core, sub), ...(listen ? {} : { listen: false as const }) } : {}),
     } satisfies CtxStreamHello);
     void this.chain(ws, async () => {
       await this.snap(ws, sub);

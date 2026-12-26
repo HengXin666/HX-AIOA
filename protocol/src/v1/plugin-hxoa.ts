@@ -16,6 +16,8 @@ export const HXOA_KIND_AGENT = "agent";
 export const HXOA_HOME_SINCE = "2.9.0";
 // 2.10.0 起 home 库要单独登记 (home_lib), 只有登记过的才能被关联, 面板里与项目工作区分开列
 export const HXOA_HOMELIB_SINCE = "2.10.0";
+// 读副本认 relay 连接 hello 的 listen: false, 拨号带 ro=1 (HX-AIOA #1730): 没有 listen 的令牌只给这个版本起的主机
+export const HXOA_RELAY_RO_SINCE = "2.31.16";
 
 export const PATH_HXOA = `${API_V1}/hxoa`;
 export const PATH_HXOA_ONE = `${API_V1}/hxoa/{id}`;

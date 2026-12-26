@@ -19,8 +19,10 @@ export const CTX_STREAM_Q = {
   mention: "mention",
   // #1117: 只要这些 Agent (令牌 id 或名字) 的操作状态; 只收窄操作状态, 不挡消息
   agent: "agent",
-  // #1409: hxoad 读副本的连接, 多收 listen 预设的触发帧 (带全文 text) 与 ctx_relay_dirty; 要 listen 权限
+  // #1409: hxoad 读副本的连接, 多收 listen 预设的触发帧 (带全文 text) 与 ctx_relay_dirty; 要 read 与 listen 权限
   relay: "relay",
+  // #1730: 读副本认 hello 的 listen: false; 带上时没有 listen 的令牌也能开 relay, 只收流与 dirty 帧
+  ro: "ro",
   // #1426: 读副本连接对应的 hxoa 推送接入 id, Hub 按这条 WS 开着判 hxoad 在线
   hxoa: "hxoa",
 } as const;
@@ -98,6 +100,8 @@ export type CtxStreamHello = {
   relay?: boolean;
   // relay 连接 (#21337): ctx.stream.match 此刻只有 core (协议 ctxStreamMatches), 副本可以照它答带过滤的流; 没有或 false 时带过滤的回落 CF
   matchCore?: boolean;
+  // relay 连接 (#1730): 令牌没有 listen, 这条连接不收触发帧, 副本的 listen 要回落 CF; 有 listen 时不带
+  listen?: false;
 };
 export type CtxStreamFrame = { t: "ctx_stream" } & CtxStreamBatch;
 

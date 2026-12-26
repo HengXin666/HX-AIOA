@@ -183,8 +183,8 @@ async function cursorOf(core: Core, url: URL): Promise<number> {
 }
 
 // 一个订阅者开流要的: 长轮询与吊销认的 id, 按过滤建订阅 (拒绝给原因), WS 附件里它自己的字段
-// relay (#1409): hxoad 读副本的连接多打的标签, 接上流之后再接上触发补发
-export type StreamOpen = { id: string; open: (filter: CtxStreamFilter, via: Via) => Promise<StreamSub | string>; att?: Partial<Attachment>; relay?: { tags: string[]; attach: (ws: WebSocket, cursor: number) => void } };
+// relay (#1409): hxoad 读副本的连接多打的标签, 接上流之后再接上触发补发; 没有 attach 是不收触发的 (#1730)
+export type StreamOpen = { id: string; open: (filter: CtxStreamFilter, via: Via) => Promise<StreamSub | string>; att?: Partial<Attachment>; relay?: { tags: string[]; attach?: (ws: WebSocket, cursor: number) => void } };
 
 /** GET /ctx/stream: 带 Upgrade 是 WS 推送, 否则长轮询 (有事件, gap 或还没扫完马上回, 否则等到 wait 秒, 期间吊销给 401); 外接令牌与群密钥同一个入口。 */
 export async function serveStream(core: Core, req: Request, url: URL, o: StreamOpen): Promise<Response> {
@@ -233,7 +233,7 @@ async function streamWs(core: Core, o: StreamOpen, sub: StreamSub, cursor: numbe
     stream: sub.filter,
     ...(o.relay ? { relay: true as const } : {}),
   } satisfies Attachment);
-  await core.ctx.stream.attach(server, sub, cursor, !!o.relay);
-  o.relay?.attach(server, cursor);
+  await core.ctx.stream.attach(server, sub, cursor, !!o.relay, !o.relay || !!o.relay.attach);
+  o.relay?.attach?.(server, cursor);
   return new Response(null, { status: SWITCHING, webSocket: client });
 }
