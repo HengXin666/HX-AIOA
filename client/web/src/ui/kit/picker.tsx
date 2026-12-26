@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 // KitSegment = 2 到 5 个互斥选项, 总有一个选中 (切换视图或一个值), 选中项主色实底 (同安卓 KitSegment 的 primaryContainer), 其余观感取 HX-UI 皮肤; KitChips = 筛选标签 (单选可回到 "全部", 或多选, 带计数), 观感同样取皮肤。
 export type KitChoice<V extends string = string> = { value: V; label: ReactNode; icon?: ReactNode; count?: number; disabled?: boolean };
 
-const COUNT_MAX = 99;
+// 标签上的计数显示真数 (#1736): 226 次就写 226, 不封顶成 "99+" (数要能和标题, 结论行对得上)
+const COUNT_MAX = Number.POSITIVE_INFINITY;
 // HX-UI ToggleGroup 选中只换 accent 底, 暗色皮肤下与没选的几乎一样 (#799); 选中项改主色实底, 悬停不褪
 const SEG_ON = "data-[state=on]:bg-sem-accent data-[state=on]:text-sem-on-accent data-[state=on]:hover:bg-sem-accent data-[state=on]:hover:text-sem-on-accent";
 

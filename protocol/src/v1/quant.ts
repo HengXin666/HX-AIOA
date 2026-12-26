@@ -5,7 +5,7 @@ export type QuantBetter = "up" | "down";
 // pct: 0..1 的比率, 差值按百分点写; count: 计数, 差值按相对百分比写
 export type QuantUnit = "pct" | "count";
 export type QuantVerdict = "good" | "bad" | "flat" | "none";
-// base: 和谁比; 没有可比的 (上一期没有记录) 时不带; abs: 计数的差写绝对值 (几个小时), 不写相对百分比
+// base: 和谁比; 没有可比的 (上一期没有同口径记录) 时不带; abs: 计数的差写绝对值 (几个小时), 不写相对百分比
 export type Quant = { key: string; label: string; value: number; unit: QuantUnit; better: QuantBetter; suffix?: string; abs?: boolean; base?: { label: string; value: number } };
 // 下发给端上的一行: text 是一句话 (现值 + 和谁比 + 差多少 + 好坏), verdict 给颜色
 export type QuantLine = { key: string; text: string; verdict: QuantVerdict };
@@ -43,8 +43,14 @@ export function quantDelta(q: Quant): string {
   return `${d >= 0 ? "多" : "少"} ${((Math.abs(d) / q.base.value) * PCT).toFixed(1)}%`;
 }
 
-/** 一句话: "完成率 82.6%, 上一个 3 天 79.1%, 高 3.5 个点, 变好"; 没有基准写 "上一期没有记录"。 */
-export function quantLine(q: Quant, noBase = "上一期没有记录, 先存着"): QuantLine {
+// 同口径每日汇总从这天 (UTC) 起记 (#1736): 之前的转发行在令牌吊销后的每天清理里整把删掉 (用完即收的临时令牌的派活, 超时, 拒接都没了), 回补出的天偏少, 不当基准
+export const QUANT_CLEAN_FROM = Date.UTC(2026, 11, 27);
+// 上一个 3 天整段落在同口径的天里的头一天: 起记那天再过两个 3 天 (本期 3 天, 上一期 3 天)
+export const QUANT_PREV_FROM = QUANT_CLEAN_FROM + 6 * 86_400_000;
+export const QUANT_NO_BASE = `上一期没有同口径记录 (每日汇总 ${new Date(QUANT_CLEAN_FROM).toISOString().slice(0, 10)} 起记), ${new Date(QUANT_PREV_FROM).toISOString().slice(0, 10)} 起有对照`;
+
+/** 一句话: "完成率 82.6%, 上一个 3 天 79.1%, 高 3.5 个点, 变好"; 没有基准写从哪天起有对照 (QUANT_NO_BASE)。 */
+export function quantLine(q: Quant, noBase = QUANT_NO_BASE): QuantLine {
   const verdict = quantVerdict(q);
   const head = `${q.label} ${valueText(q, q.value)}`;
   if (!q.base) return { key: q.key, text: `${head}, ${noBase}`, verdict };

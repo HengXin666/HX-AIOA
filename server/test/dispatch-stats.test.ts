@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { AOP_POINTS, BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, DISPATCH_STATS_WINDOW_MS, dispatchStatsCount, emptyFailCounts, type RoomDispatchStats } from "@hx-aioa/protocol";
+import { after, test } from "node:test";
+import { AOP_POINTS, BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, DISPATCH_STATS_WINDOW_MS, QUANT_NO_BASE, dispatchStatsCount, emptyFailCounts, type RoomDispatchStats } from "@hx-aioa/protocol";
 import type { Principal } from "../src/core";
 import { CtxService } from "../src/ctx/service";
 import { DISPATCH_STATS_ROUTES, ROWS_SQL } from "../src/ctx/dispatch-stats";
@@ -138,9 +138,17 @@ test("口径 (#1736): 落定原因是超时的算超时不算失败, 拒接与�
   assert.equal(c.kinds.policy_refused, 1);
 });
 
+// 钟拨到同口径起记日 (2026-12-27) 之后, 上一个 3 天整段落在同口径的天里
+function clockAt(t: number): number {
+  const real = Date.now;
+  Date.now = () => t;
+  after(() => void (Date.now = real));
+  return t;
+}
+
 test("每日汇总 (#1736): 读统计时补记 6 天前到前天, 给上一个 3 天与可比结论; 再读不重写", async () => {
   const s = setup();
-  const now = Date.now();
+  const now = clockAt(Date.UTC(2027, 0, 10, 12));
   // 上一个 3 天: 4 次派活 3 次完成; 近 3 天: 2 次派活 1 次完成 1 次超时
   for (let i = 0; i < 3; i++) s.put(G1, "a", "replied", now - 4 * DAY - i * 60 * MIN, now - 4 * DAY - i * 60 * MIN + MIN);
   s.put(G1, "a", "failed", now - 5 * DAY, now - 5 * DAY + MIN, "网络断了");
@@ -156,4 +164,34 @@ test("每日汇总 (#1736): 读统计时补记 6 天前到前天, 给上一个 3
   assert.equal(n, 5);
   await get(s.t.core, { owner: true });
   assert.equal(s.t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM quant_day").one().n, 5);
+});
+
+test("同口径 (#1736 二期): 起记日 2026-12-27 前的天不记不当基准, 结论写哪天起有对照", async () => {
+  const s = setup();
+  const now = clockAt(Date.UTC(2026, 11, 29, 12));
+  s.put(G1, "a", "replied", now - 4 * DAY, now - 4 * DAY + MIN);
+  s.put(G1, "a", "replied", now - DAY, now - DAY + MIN);
+  const out = await get(s.t.core, { owner: true });
+  assert.equal(out.prev, undefined);
+  assert.equal(out.quant![0]!.text, `完成率 100.0%, ${QUANT_NO_BASE}`);
+  assert.match(QUANT_NO_BASE, /每日汇总 2026-12-27 起记\), 2027-01-02 起有对照$/);
+  assert.equal(s.t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM quant_day").one().n, 1, "只记了 12-27");
+});
+
+test("吊销的令牌 (#1736 二期): 每天清理不删它的转发行, 近 3 天计数与每日汇总不缩水; 排队行落定成失败", async () => {
+  const s = setup();
+  const now = clockAt(Date.UTC(2027, 0, 10, 12));
+  s.ctx.store.prune(now); // 上线前孤儿行的一次性整表扫 (线上早已扫过) 先跑掉
+  s.put(G1, "tmp", "replied", now - 4 * DAY, now - 4 * DAY + MIN);
+  s.put(G1, "tmp", "failed", now - DAY, now - DAY + MIN, BRIDGE_REASON.stalled);
+  s.put(G1, "tmp", "queued", now - MIN, 0);
+  const before = await get(s.t.core, { owner: true });
+  s.t.sql.exec("INSERT INTO ctx_gone (gid) VALUES ('tmp')");
+  s.ctx.store.prune(now);
+  const out = await get(s.t.core, { owner: true });
+  assert.deepEqual({ ...out.totals, failed: 0 }, { ...before.totals, failed: 0 });
+  assert.equal(out.totals!.failed, 1, "排队行落定成失败");
+  assert.deepEqual(out.prev, before.prev);
+  assert.equal(out.totals!.timeout, 1);
+  assert.equal(s.t.sql.exec("SELECT 1 FROM ctx_bridge WHERE gid = 'tmp'").toArray().length, 3, "一行都不删");
 });

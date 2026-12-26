@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { link } from "../../app/router";
 import { api } from "../../core/auth";
 import { shortTime } from "../ChatList";
+import { QuantText } from "../QuantText";
 import { KitBlock, KitChips, KitError, KitLoading, KitOverlay, KitQuiet, KitRow, KitRowGroup, type KitTone } from "../kit";
 import { msgOf } from "./errors";
 
@@ -81,7 +82,7 @@ export function DispatchFailsBlock() {
         icon={<UserX />}
         count={total}
         danger={n > 0}
-        hint={quantDescription(n ? `${n} 人拒接过, 不再派` : "", s.data?.quant) || undefined}
+        hint={n || s.data?.quant?.length ? <QuantText lines={[n ? `${n} 人拒接过, 不再派` : "", ...(s.data?.quant ?? []).map((q) => q.text)]} /> : undefined}
         action={
           <Button size="icon-xs" variant="ghost" aria-label="刷新" onClick={s.load}>
             <RefreshCw />

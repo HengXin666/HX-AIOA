@@ -30,6 +30,7 @@ const READ_KEEP_MS = 7 * 86_400_000;
 export const BRIDGE_KEEP_MS = 7 * 86_400_000;
 // 还开着的转发 (等回调, 盯梢, 排队) 与落定的转发各一个部分索引 (#1043): 工作状态只读开着的与刚落定的, 不扫全群历史; 查询里写同一条件并用 INDEXED BY 钉住 (没有统计信息时规划器会挑按群的索引)
 const GOPEN = "ctx_bridge INDEXED BY ctx_bridge_gopen";
+const QUEUED_GONE = "令牌已收回, 排着队的这次没转出去";
 // 一次性迁移的标记 (#1043), 桥接那条在 store-schema.ts
 const MARK_ORPHANS = "orphans-1043";
 const MARK_KINDS = "fix-kinds-586";
@@ -392,9 +393,12 @@ export class CtxStore {
       this.snap(now);
     } else if (this.cache().usedDirty) this.snap(now);
     // 已不在的令牌 (#1043): 原来四张表各用 NOT IN 子查询整表扫; 改成只按这次过期的与吊销时记下的 gid 走主键前缀删
+    // 转发行 (#1736) 是调度统计, 派活没接成, 回执观测与每日汇总的计数源, 不随吊销删 (原来用完即收的临时令牌一吊销, 它近 3 天的派活, 超时, 拒接就从统计里没了), 照下面按 7 天留存删;
+    // 永远轮不到的排队行落定成失败 (不删, 派活数不缩水)
     const gone = new Set([...expired, ...this.sql.exec<{ gid: string }>("SELECT gid FROM ctx_gone").toArray().map((r) => r.gid)]);
     for (const gid of gone) {
-      for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
+      for (const t of ["ctx_cause", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
+      this.sql.exec(`UPDATE ${GOPEN} SET state = 'failed', reason = ?, done = ? WHERE gid = ? AND ${OPEN} AND state = 'queued'`, QUEUED_GONE, now, gid);
       this.cm.drop(gid);
     }
     this.sql.exec("DELETE FROM ctx_gone");
@@ -406,7 +410,7 @@ export class CtxStore {
     }
     // 超过一周的转发: 落定的走 (done) 部分索引, 还开着的 (盯梢, 转发) 走开着的部分索引, 排队的不删; 同改前 max(at, done) < 切点
     const cut = now - BRIDGE_KEEP_MS;
-    this.vp.prune((r) => gone.has(r.gid) || Math.max(r.at, r.done) < cut);
+    this.vp.prune((r) => Math.max(r.at, r.done) < cut);
     this.sql.exec(`DELETE FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done < ? AND at < ?`, cut, cut);
     this.sql.exec(`DELETE FROM ${GOPEN} WHERE ${OPEN} AND state != 'queued' AND max(at, done) < ?`, cut);
     this.sql.exec("DELETE FROM ctx_read INDEXED BY ctx_read_at WHERE at < ?", now - READ_KEEP_MS);

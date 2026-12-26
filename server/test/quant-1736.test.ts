@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { BRIDGE_REASON, dispatchFailQuant, quantLine, receiptDayBody, receiptQuant, quantSum, type DispatchFails } from "@hx-aioa/protocol";
+import { after, test } from "node:test";
+import { BRIDGE_REASON, QUANT_NO_BASE, dispatchFailQuant, quantLine, receiptDayBody, receiptQuant, quantSum, type DispatchFails } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { DISPATCH_FAIL_ROUTES } from "../src/ctx/dispatch-fail";
 import { BASE, chatCore } from "./chat-core";
@@ -9,11 +9,11 @@ import { BASE, chatCore } from "./chat-core";
 const DAY = 86_400_000;
 const MIN = 60_000;
 
-test("一句话: 比率按百分点, 计数按相对百分比, 小变化算持平, 没有基准说先存着", () => {
+test("一句话: 比率按百分点, 计数按相对百分比, 小变化算持平, 没有基准写哪天起有对照", () => {
   assert.deepEqual(quantLine({ key: "a", label: "完成率", value: 0.826, unit: "pct", better: "up", base: { label: "上一个 3 天", value: 0.791 } }), { key: "a", text: "完成率 82.6%, 上一个 3 天 79.1%, 高 3.5 个点, 变好", verdict: "good" });
   assert.equal(quantLine({ key: "b", label: "行读取", value: 351_277, unit: "count", better: "down", suffix: " 行", base: { label: "昨天同时段", value: 364_669 } }).verdict, "flat");
   assert.equal(quantLine({ key: "c", label: "行写入", value: 10_861, unit: "count", better: "down", suffix: " 行", base: { label: "昨天同时段", value: 9_059 } }).text, "行写入 10,861 行, 昨天同时段 9,059 行, 多 19.9%, 变差");
-  assert.deepEqual(quantLine({ key: "d", label: "没接成", value: 3, unit: "count", better: "down" }), { key: "d", text: "没接成 3, 上一期没有记录, 先存着", verdict: "none" });
+  assert.deepEqual(quantLine({ key: "d", label: "没接成", value: 3, unit: "count", better: "down" }), { key: "d", text: "没接成 3, 上一期没有同口径记录 (每日汇总 2026-12-27 起记), 2027-01-02 起有对照", verdict: "none" });
 });
 
 test("回执: 没有上一期时和 '应回执全收到' 比; 有上一期比上一个 3 天; 每日汇总按落定小时归", () => {
@@ -34,7 +34,10 @@ test("派活没接成: 近 3 天四类与调度统计同口径 (超时含落定�
   const ctx = new CtxService(t.sql, null, () => t.core);
   Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { aspects: () => [] } });
   t.chats.replaceChat({ channel: "g1", title: "群", updated: 1 });
-  const now = Date.now();
+  const real = Date.now;
+  const now = Date.UTC(2027, 0, 10, 12); // 同口径起记日之后
+  Date.now = () => now;
+  after(() => void (Date.now = real));
   let seq = 0;
   const put = (state: "replied" | "failed", at: number, reason = "") => ctx.store.bridge({ gid: "a", seq: ++seq, room: "g1", gateway: "gw", mid: `m${seq}`, state, reason, at, done: at + MIN });
   put("failed", now - DAY, BRIDGE_REASON.stalled);
@@ -51,4 +54,5 @@ test("派活没接成: 近 3 天四类与调度统计同口径 (超时含落定�
   assert.equal(out.win!.prev, 4);
   assert.equal(out.quant![0]!.text, "近 3 天没接成 3 次, 上一个 3 天 4 次, 少 25.0%, 变好");
   assert.deepEqual(dispatchFailQuant({ since: 0, windowMs: 0, total: 2, other: 0 })[0]!.verdict, "none");
+  assert.equal(dispatchFailQuant({ since: 0, windowMs: 0, total: 2, other: 0 })[0]!.text, `近 3 天没接成 2 次, ${QUANT_NO_BASE}`);
 });

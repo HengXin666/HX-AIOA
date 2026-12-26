@@ -6,6 +6,7 @@ import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { KitBlock, type KitCell, KitCombo, KitComboLegend, type KitComboSeries, KitFold, KitQuiet, KitSection, KitSegment, KitStats, KitLoading } from "../kit";
 import { sizeText } from "../MessageParts";
+import { QuantText } from "../QuantText";
 import { useOnce } from "./useOnce";
 
 // CF 额度按时段 (#215): 每个产品一段折叠; 存量类 (存储) 是顶上一排数字格, 累计类每项一张图:
@@ -79,16 +80,10 @@ function SeriesChart({ tl, s, bucket }: { tl: CfTimeline; s: CfSeries; bucket: C
   const p = seriesText(s);
   const fmt = (v: number) => (s.unit === BYTES ? sizeText(v) : formatCompact(v));
   const used = s.total ?? 0;
-  const text = s.unavailable ? p.text : `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}, ${pct(used, s.limit)}` : ""} · ${p.text}`;
+  // 头一行照旧 (用量 · 满载推算), 可比的每句各占一行换行显示全, 不再整段单行截断 (#1736 第二句曾被截成 "…")
+  const head = s.unavailable ? projectionText(s).text : `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}, ${pct(used, s.limit)}` : ""} · ${projectionText(s).text}`;
   return (
-    <KitSection
-      title={s.label}
-      summary={
-        <span title={text} className={`block truncate ${p.danger ? "text-destructive" : ""}`}>
-          {text}
-        </span>
-      }
-    >
+    <KitSection title={s.label} summary={<QuantText lines={[head, ...(s.quant ?? []).map((q) => q.text)]} className={p.danger ? "text-destructive" : ""} />}>
       {s.unavailable ? (
         <div className="flex flex-col" style={{ height: CHART_H }}>
           <KitQuiet icon={<ChartColumn />}>{s.unavailable}</KitQuiet>
@@ -128,7 +123,7 @@ function ProductFold({ p, list, tl, bucket }: { p: CfProduct; list: CfSeries[]; 
   const levels = list.filter((s) => s.kind === "level");
   const sums = list.filter((s) => s.kind !== "level");
   return (
-    <KitFold title={CF_PRODUCT_LABEL[p]} summary={summaryOf(list)} defaultOpen={p === "do"}>
+    <KitFold title={CF_PRODUCT_LABEL[p]} summary={<QuantText lines={[summaryOf(list)]} />} defaultOpen={p === "do"}>
       <div className="flex flex-col gap-5 pb-2">
         {levels.length > 0 && <KitStats items={levels.map(levelCell)} />}
         {sums.length > 0 && (
