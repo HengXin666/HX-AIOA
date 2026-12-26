@@ -113,7 +113,7 @@ function setup(sql: SqlStorage, opt: { plugin: boolean; store?: ReturnType<typeo
   return { ...t, ctx, hub, store, grant, say, pushes, evFrames, triggers, peerWs, roomMsgs };
 }
 
-/** 包住 exec 数 ev 的 INSERT, DELETE, UPDATE 语句 (del 是语句数, 不论删了几行; gone 是真删掉的行; upd 是 UPDATE ev 语句数, seq 是落定记 rev 时顺手改 sqlite_sequence 的次数)。 */
+/** 包住 exec 数 ev 的 INSERT, DELETE, UPDATE 语句 (del 是语句数, 不论删了几行; gone 是真删掉的行; upd 是 UPDATE ev 语句数, seq 是手抬 sqlite_sequence 的次数, #22729 起为 0)。 */
 function countEv(sql: SqlStorage) {
   const log: string[] = [];
   let gone = 0;
@@ -170,7 +170,7 @@ const atPeer = (evs: Envelope[]) => evs.filter((e) => e.mentions?.includes(PEER)
 test("core (没有 VPS): 一回合 INSERT 2, DELETE 语句 2 (删 0 行), UPDATE 1, 回执单发一条 @ 起回合的人 (开张卡只在内存, #1631)", async () => {
   const t = setup(memSql(), { plugin: false });
   const r = await fullTurn(t);
-  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone, upd: r.upd, seq: r.seq }, { ins: 2, del: 2, gone: 0, upd: 1, seq: 2 }, "开张只在内存 (预留自增号改 sqlite_sequence, #1631), 首段插 (先删 0 行), 回执插 (先删 0 行); 落定原地 UPDATE (记 rev 顺手改 sqlite_sequence)");
+  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone, upd: r.upd, seq: r.seq }, { ins: 2, del: 2, gone: 0, upd: 1, seq: 1 }, "开张只在内存 (预留自增号改 sqlite_sequence, #1631), 首段插 (先删 0 行), 回执插 (先删 0 行); 落定原地 UPDATE (记 rev, 不手抬序列 #22729)");
   console.log("core 每回合语句:", JSON.stringify({ open: r.open, first: r.first, total: { ins: r.ins, del: r.del, upd: r.upd, seqUpd: r.seq } }));
   const msgs = t.roomMsgs().filter((e) => e.seq > r.ask.seq);
   assert.equal(msgs.length, 2, "回合卡 + 回执");
@@ -187,7 +187,7 @@ test("插件 (VPS 在): 开张只发临时帧; 首段插 1 行定位置; 后续�
   assert.deepEqual(r.open, { ins: 0, del: 0, upd: 0 }, "开张 (首段之前): ev 一行不写");
   assert.deepEqual(r.first, { ins: 1, del: 0, upd: 0 }, "首段: 只插 1 行, 不发 DELETE");
   assert.deepEqual(r.mid.after, { ins: 0, del: 0, upd: 0 }, "后续段, 动态: ev 不动");
-  assert.deepEqual({ ins: r.ins, del: r.del, upd: r.upd, seq: r.seq }, { ins: 1, del: 0, upd: 1, seq: 1 }, "整回合: INSERT 1 DELETE 0, 落定 UPDATE ev 1 (+ sqlite_sequence 1)");
+  assert.deepEqual({ ins: r.ins, del: r.del, upd: r.upd, seq: r.seq }, { ins: 1, del: 0, upd: 1, seq: 0 }, "整回合: INSERT 1 DELETE 0, 落定 UPDATE ev 1 (不手抬序列 #22729)");
   console.log("插件每回合语句:", JSON.stringify({ open: r.open, first: r.first, total: { ins: r.ins, del: r.del, upd: r.upd, seqUpd: r.seq } }));
   const msgs = t.roomMsgs().filter((e) => e.seq > r.ask.seq);
   assert.equal(msgs.length, 1, "群里这一回合只有一条原生消息");

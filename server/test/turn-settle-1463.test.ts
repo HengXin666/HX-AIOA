@@ -31,7 +31,7 @@ const titleOf = (ev: Envelope | null | undefined) => (ev?.data as { title?: stri
 const stateOf = (ev: Envelope | null | undefined) => (ev?.data as { card?: { state?: string } } | undefined)?.card?.state;
 
 for (const topic of [undefined, 7]) {
-  test(`落定写行精确数 (${topic ? "议题" : "群流"}): 改前 put 删插 {ev: 2}, 改后原地 {ev: 1, sqlite_sequence: 1}`, async () => {
+  test(`落定写行精确数 (${topic ? "议题" : "群流"}): 改前 put 删插 {ev: 2}, 改后原地 {ev: 1} (#22729 不再手抬序列)`, async () => {
     const a = setup();
     await a.card("going", "x", { topic });
     await a.say("中间一条");
@@ -45,7 +45,7 @@ for (const topic of [undefined, 7]) {
     await b.say("中间一条");
     b.w.reset();
     const done = await b.card("done", "final", { settle: true, topic });
-    assert.deepEqual(b.w.by, { ev: 1, sqlite_sequence: 1 }, "改后: UPDATE ev 1 + 序列取号 1");
+    assert.deepEqual(b.w.by, { ev: 1 }, "改后: UPDATE ev 1; 序列不手抬 (#22729), 下一次插入显式取号");
     assert.equal(done.seq, opened.seq, "seq 不变");
     assert.equal(done.rev, 3, "rev 是序列的下一个号");
     assert.equal(b.store.since(0, 10).length, 2, "不多出一行");
@@ -137,4 +137,32 @@ test("合页截断: 一路取满时游标超过它末项的先不给, 不漏", (
   assert.deepEqual(mergeCursor(main, rev, 3).map((e) => e.seq), [11, 13], "main 满: 游标大于 13 的截掉, 下一页再给");
   assert.deepEqual(mergeCursor(main, { rows: rev.rows, full: false }, 10).map((e) => e.seq), [11, 13, 5, 6, 12]);
   assert.deepEqual(mergeCursor([mk(11)], { rows: [mk(5, 14), mk(6, 15)], full: true }, 2).map((e) => e.seq), [11, 5]);
+});
+
+test("#22729 不手抬序列: 落定后的新消息 seq 比 rev 大; 换实例 (内存丢了) 照样; 连着落定几张 rev 递增不撞号", async () => {
+  const t = setup();
+  const a = await t.card("going", "a");
+  await t.say("中间");
+  const done = await t.card("done", "a1", { settle: true });
+  assert.ok(done.rev! > a.seq);
+  assert.equal(t.sql.exec<{ seq: number }>("SELECT seq FROM sqlite_sequence WHERE name = 'ev'").one().seq, done.rev! - 1, "序列没被手抬");
+  const next = await t.say("落定后第一条");
+  assert.ok(next.seq > done.rev!, "新消息排在落定之后");
+  assert.ok(evCursor(next) > evCursor(done));
+  // 落定后立刻换实例 (rev 还没被序列盖住), 新实例的第一条照样排在后面
+  const b2 = await t.card("going", "b");
+  const d2 = await t.card("done", "b1", { settle: true });
+  const u = setup(t.sql);
+  const after = await u.say("换实例后第一条");
+  assert.ok(after.seq > d2.rev!, `冷实例 seq ${after.seq} > rev ${d2.rev}`);
+  assert.ok(b2.seq < d2.rev!);
+  // 同一实例连着落定两张, 中间不插入: rev 各不相同且都小于之后的新消息
+  const c1 = await u.card("going", "c");
+  const s1 = await u.card("done", "c1", { settle: true });
+  const c2 = await u.say("另一条");
+  void c1, void c2;
+  const x = await u.store.since(0, 100);
+  const cursors = x.map(evCursor);
+  assert.equal(new Set(cursors).size, cursors.length, "游标不撞号");
+  assert.ok(Math.max(...cursors) >= s1.rev!);
 });

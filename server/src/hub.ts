@@ -138,7 +138,7 @@ export class Hub extends DurableObject<Env> {
       },
       (grp) => ownerHides(this.core, grp),
     );
-    this.timers = new Timers(storage);
+    (this.timers = new Timers(storage)).run = (name) => runTimer(this.core, name).catch((e: unknown) => console.error("定时任务失败:", name, e)); // 当场处理 (#22729) 记在触发它的入口名下, 不改名
     const files = new FileStore(sql, env.FILES, Drive.from(env));
     const pipeline = new Pipeline(env, storage, store, config, metrics, sockets, this.timers, files, new SenderStore(sql));
     const spaces = new Spaces(storage);
@@ -502,11 +502,7 @@ export class Hub extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     await this.timers.drain(Date.now(), async (name) => {
       this.meter.relabel(`alarm ${name.split(":")[0]}`);
-      try {
-        await runTimer(this.core, name);
-      } catch (e) {
-        console.error("定时任务失败:", name, e);
-      }
+      await this.timers.run!(name);
     });
   }
 

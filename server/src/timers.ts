@@ -10,6 +10,10 @@ export class Timers {
   private draining = false;
   // 闹钟处理中 (#1610): 硬定时的设/清记在这份表上, 处理完只写一次 KV (到期名字的删除与 run 里重排合成一次)
   private batch: { map: Record<string, number>; changed: boolean } | null = null;
+  // 马上到期的软定时 (#22729): 不把闹钟设成现在 (1 行写 + 一次唤醒), 本实例当场排一次 drain, 等同闹钟立刻响; 没注册 run 时照旧设闹钟
+  run: ((name: string) => Promise<void>) | null = null;
+  private q: Promise<void> = Promise.resolve();
+  private kicked = false;
 
   constructor(private readonly storage: DurableObjectStorage) {}
 
@@ -57,7 +61,9 @@ export class Timers {
       const cur = this.soft.get(name);
       if (cur === due || (keepEarlier && cur !== undefined && cur <= due)) return;
       this.soft.set(name, due);
-      if (!this.draining) await this.sync(await this.load());
+      if (this.draining) return;
+      if (this.run && due <= Date.now() && (await this.storage.getAlarm()) !== null) return this.kick();
+      await this.sync(await this.load());
       return;
     }
     const map = await this.load();
@@ -83,7 +89,24 @@ export class Timers {
    * 闹钟到点: 取出全部到期的名字逐个交给 run, 处理完只写一次定时表 (到期的删掉, run 里重排的记上; 没变不写), 只设一次闹钟。
    * 本实例还没报到的软定时也交出去探一次 (回收后内存没了, 由它按源头推导到期任务)。
    */
-  async drain(now: number, run: (name: string) => Promise<void>): Promise<void> {
+  drain(now: number, run: (name: string) => Promise<void>): Promise<void> {
+    const out = this.q.then(() => this.drainNow(now, run));
+    this.q = out.catch(() => undefined);
+    return out;
+  }
+
+  // 闹钟本体还在 (实例回收了就由它兜底到点), 这里排在当前任务之后跑一次 drain; 同一刻多次只排一次
+  private kick(): void {
+    if (this.kicked) return;
+    this.kicked = true;
+    setTimeout(() => {
+      this.kicked = false;
+      const run = this.run;
+      if (run) void this.drain(Date.now(), run).catch((e: unknown) => console.error("软定时当场处理失败:", e));
+    }, 0);
+  }
+
+  private async drainNow(now: number, run: (name: string) => Promise<void>): Promise<void> {
     this.draining = true;
     const map = await this.load();
     const batch: { map: Record<string, number>; changed: boolean } = { map, changed: false };

@@ -6,8 +6,9 @@ import { evCursor, type Envelope } from "@hx-aioa/protocol";
 // DO 回收就丢, 同 #1350 的中间版: 卡 id 由去重键定 (stableId), 回收后再开张或首段落库还是客户端手里那张。
 
 /** 预留: 从 ev 的自增序列取下一个号并推进序列 (1 行写); 序列还没有 ev 这一行 (空库) 返回 null, 调用方照旧落库。 */
-export function reserveSeq(sql: SqlStorage): number | null {
-  return sql.exec<{ seq: number }>("UPDATE sqlite_sequence SET seq = seq + 1 WHERE name = 'ev' RETURNING seq").toArray()[0]?.seq ?? null;
+// hi (#22729): 已发出还没被序列盖住的最大 rev, 预留的号比它大
+export function reserveSeq(sql: SqlStorage, hi = 0): number | null {
+  return sql.exec<{ seq: number }>("UPDATE sqlite_sequence SET seq = MAX(seq, ?) + 1 WHERE name = 'ev' RETURNING seq", hi).toArray()[0]?.seq ?? null;
 }
 
 /** 卡的 id 由去重键定 (#1631): 没落库的开张卡回收后再开张, 或首段落库时, 仍是客户端手里那张 (按 id 原地换)。两路 FNV-1a 拼 96 位。 */
@@ -26,8 +27,8 @@ export function stableId(key: string): string {
 }
 
 /** 没正文就落定的开张卡: 按预留的 seq 插一行并记 rev (同 settleRow, 游标增量补得到), 位置与开张时相同; 序列取不到返回 null。 */
-export function settleAt(sql: SqlStorage, ev: Envelope, seq: number, dedupe: string | null, grp: string | null, strip: (ev: Envelope) => string): Envelope | null {
-  const rev = sql.exec<{ n: number }>("SELECT seq + 1 AS n FROM sqlite_sequence WHERE name = 'ev'").toArray()[0]?.n;
+export function settleAt(sql: SqlStorage, ev: Envelope, seq: number, dedupe: string | null, grp: string | null, strip: (ev: Envelope) => string, hi = 0): Envelope | null {
+  const rev = sql.exec<{ n: number }>("SELECT MAX(seq, ?) + 1 AS n FROM sqlite_sequence WHERE name = 'ev'", hi).toArray()[0]?.n;
   if (!rev) return null;
   const out = { ...ev, seq, rev } as Envelope;
   sql.exec("INSERT INTO ev (seq, id, ts, kind, dedupe, body, grp, gone, cid, topic, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", seq, ev.id, ev.ts, ev.kind, dedupe, strip(out), grp, null, ev.cid ?? null, ev.topic ?? null, rev);

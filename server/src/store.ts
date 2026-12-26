@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { CardOverlay, GRP_REV_INDEX, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore } from "./store-rev";
+import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore } from "./store-rev";
 import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt } from "./store-pending";
 import { first, parse, strip, type Row } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
@@ -57,6 +57,7 @@ export class EventStore {
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: TopicStore | null = null; // 议题汇总表 (#1435), Hub 接上
   private top: number | null = null; // 游标的头 (#22727): ctx/me 每次都要, 写入时跟着推, 删行才重读
+  private revHi: number | undefined; // 已发出还没被序列盖住的最大 rev (#22729), 冷实例第一次用时取库里最大的 rev
 
   constructor(
     private readonly sql: SqlStorage,
@@ -129,9 +130,9 @@ export class EventStore {
   /** 动态开张还没正文的回合卡只留内存 (#1631, 见 store-pending.ts): 预留自增号当 seq; 不是这种卡或预留不到返回 null, 调用方照常 put。 */
   pendOpen(ev: Envelope): Envelope | null {
     const key = EventStore.dedupeOf(ev);
-    const seq = key && !ev.deleted && cardState(ev) === "going" && !cardParts(ev) ? reserveSeq(this.sql) : null;
+    const seq = key && !ev.deleted && cardState(ev) === "going" && !cardParts(ev) ? reserveSeq(this.sql, (this.revHi ??= maxRev(this.sql))) : null;
     if (!key || seq === null) return null;
-    this.mine.add(ev.id);
+    this.mine.add(ev.id), (this.revHi = 0);
     if (this.top !== null) this.top = Math.max(this.top, seq); // 游标头跟着预留号推 (#22727), 增量读并得到这张卡
     return this.pending.set({ ...ev, seq }, key);
   }
@@ -159,20 +160,8 @@ export class EventStore {
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
     const old = fresh ? [] : this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
-    const row = this.sql
-      .exec<{ seq: number }>(
-        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
-        ev.id,
-        ev.ts,
-        ev.kind,
-        EventStore.dedupeOf(ev),
-        strip(ev),
-        groupOf(ev),
-        ev.deleted?.at ?? null,
-        ev.cid ?? null,
-        ev.topic ?? null,
-      )
-      .one();
+    const row = { seq: insertEv(this.sql, (this.revHi ??= maxRev(this.sql)), [ev.id, ev.ts, ev.kind, EventStore.dedupeOf(ev), strip(ev), groupOf(ev), ev.deleted?.at ?? null, ev.cid ?? null, ev.topic ?? null]) };
+    this.revHi = 0;
     const saved = { ...ev, seq: row.seq };
     if (this.top !== null) this.top = Math.max(this.top, row.seq);
     if (old[0]) this.runs.gone(old[0].seq);
@@ -217,10 +206,11 @@ export class EventStore {
   settleInPlace(ev: Envelope): Envelope | null {
     const was = this.pending.get(ev.id);
     if (was) return cardState(ev) === "going" ? null : this.settlePending(ev, was.seq);
-    const out = cardState(ev) === "going" ? null : settleRow(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), strip);
+    const out = cardState(ev) === "going" ? null : settleRow(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), strip, (this.revHi ??= maxRev(this.sql)));
     this.held.delete(ev.id);
     this.mine.delete(ev.id);
     if (!out) return null;
+    this.revHi = out.rev ?? this.revHi;
     if (this.top !== null) this.top = Math.max(this.top, out.rev ?? 0);
     this.topicStat?.forget(out.topic), this.revs.add(out, groupOf(out)); // 议题列表的最新一条缓存 (#1524); 原地落定记进内存 (#1552)
     if (this.tail) this.tail = this.tail.map((x) => (x.id === out.id ? out : x));
@@ -231,9 +221,9 @@ export class EventStore {
   // 没正文就落定的开张卡 (#1631): 按预留 seq 插一行记 rev, 位置不变; 尾巴按 seq 插进去, 快照作废
   private settlePending(ev: Envelope, seq: number): Envelope | null {
     this.pending.drop(ev.id), this.held.delete(ev.id), this.mine.delete(ev.id);
-    const out = settleAt(this.sql, ev, seq, EventStore.dedupeOf(ev), groupOf(ev), strip);
+    const out = settleAt(this.sql, ev, seq, EventStore.dedupeOf(ev), groupOf(ev), strip, (this.revHi ??= maxRev(this.sql)));
     if (!out) return null;
-    this.topicStat?.statMove(undefined, out), this.revs.add(out, groupOf(out));
+    this.topicStat?.statMove(undefined, out), this.revs.add(out, groupOf(out)), (this.revHi = 0);
     if (this.top !== null) this.top = Math.max(this.top, seq, out.rev ?? 0);
     if (this.tail?.length && seq >= this.tail[0]!.seq) this.tail = [...this.tail, out].sort((a, b) => a.seq - b.seq);
     this.dropEdge();
