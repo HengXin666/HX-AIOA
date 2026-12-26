@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { selfChannel, type Envelope } from "@hx-aioa/protocol";
-import { APPROVAL_ROOM } from "../src/projects/constants";
+import { NOTICE_SOURCE_ID, SYSTEM_CHANNEL, selfChannel, type Envelope } from "@hx-aioa/protocol";
 import { ownerFeed } from "../src/room-access";
 import { OWNER_UID } from "./chat-core";
 import { TEAM, projectCore } from "./project-kit";
 
+// 审批卡进审批人自己的收件箱 (#1743): 母号是 "系统通知" 群, 子号是 self:<uid>:system
+const box = (uid: string) => (uid === OWNER_UID ? SYSTEM_CHANNEL : selfChannel(uid, SYSTEM_CHANNEL));
 const card = (t: ReturnType<typeof projectCore>, uid: string): Envelope | undefined =>
   t.store
     .since(0, 100)
-    .filter((e) => e.channel === selfChannel(uid, APPROVAL_ROOM))
+    .filter((e) => e.channel === box(uid) && e.source.id === NOTICE_SOURCE_ID)
     .pop();
 const title = (e: Envelope | undefined) => (e && e.kind === "event" ? e.data.title : "");
 
@@ -28,7 +29,7 @@ test("成员发起待审批项目: 工作区管理员自己的通知群收到协
   assert.equal(c.by, "u_in", "卡算成员发起的, 归铃铛协作道");
   assert.ok(title(c).includes("前端重构"));
   assert.ok(!c.resolved);
-  assert.equal(t.rooms.member(selfChannel("u_wa", APPROVAL_ROOM), "u_wa")?.role, "member");
+  assert.equal(t.rooms.member(box("u_wa"), "u_wa")?.role, "member");
   assert.deepEqual(c.route?.channels, ["ws"], "子号只走长连");
   for (const u of ["u_in", "u_in2", "u_out", OWNER_UID]) assert.equal(card(t, u), undefined, `${u} 不收`);
 });
@@ -40,7 +41,7 @@ test("通过: 同一张卡原地改成已通过并闭环, 不再留在铃铛", a
   const after = t.store.get(before.id)!;
   assert.equal(after.resolved, true);
   assert.ok(title(after).includes("已通过"));
-  assert.equal(after.channel, selfChannel("u_wa", APPROVAL_ROOM));
+  assert.equal(after.channel, box("u_wa"));
 });
 
 test("驳回与发起人撤回: 卡闭环并写明结果", async () => {
@@ -76,6 +77,6 @@ test("直接建成的项目不发卡", async () => {
 test("母号的总览不含别的账号自己的通知群", async () => {
   const { t } = await pendingProject();
   const evs = t.store.since(0, 100);
-  assert.ok(evs.some((e) => e.channel === selfChannel("u_wa", APPROVAL_ROOM)));
-  assert.ok(!ownerFeed(t.core, evs).some((e) => e.channel === selfChannel("u_wa", APPROVAL_ROOM)));
+  assert.ok(evs.some((e) => e.channel === box("u_wa")));
+  assert.ok(!ownerFeed(t.core, evs).some((e) => e.channel === box("u_wa")));
 });

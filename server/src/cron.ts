@@ -4,7 +4,6 @@ import { capOn } from "./deploy-caps";
 import { budgetCheck, recordDay } from "./cf-budget";
 import { archiveMeter } from "./cf-meter-archive";
 import { flushActive } from "./api-presence";
-import { messageInput } from "./api-events";
 import type { Core } from "./core";
 import { systemNotice } from "./system-notice";
 import { trustSweep } from "./plugins/trust";
@@ -30,8 +29,7 @@ async function cfCheck(core: Core, storage: DurableObjectStorage): Promise<void>
   const hot = (u.items ?? []).filter((i) => i.used >= i.limit * CF_ALERT_RATIO);
   if (!hot.length || !u.day || (await storage.get<string>(KEY_CF_ALERT)) === u.day) return;
   await storage.put(KEY_CF_ALERT, u.day);
-  const input = messageInput({ text: cfAlertText(hot) });
-  if (typeof input !== "string") await systemNotice(core, input, { id: "system:cf", name: CF_SOURCE, icon: "cloud" });
+  await systemNotice(core, "need_me", { id: "system:cf", name: CF_SOURCE, icon: "cloud" }, cfAlertText(hot));
 }
 
 /** 每天的 cron: 记下前一天的 CF 用量 (#169), 再跑各服务端插件的 daily (如提交热力图累计 #134)。 */

@@ -2,7 +2,6 @@ import { majorBump, newerVersion, trustEscalations, type PluginEntry, type Plugi
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { messageInput } from "../api-events";
 import { systemNotice } from "../system-notice";
 import { CODE_TRUST_BLOCKED, applyAllow } from "./allow-apply";
 import type { AllowRow } from "./allow-store";
@@ -35,8 +34,8 @@ async function record(core: Core, t: TrustRow, name: string, e: PluginTrustLog):
   const { fail: _f, ...rest } = t;
   core.trust.put({ ...rest, seen: e.to });
   core.trust.log(e);
-  const input = messageInput({ text: noticeText(name, e) });
-  if (typeof input !== "string") await systemNotice(core, input, NOTICE).catch((err) => console.error("自动放行通知失败:", err));
+  // 放行成功只是记账 (插件详情里的放行记录就是存处), 没放行要主人去手动放行
+  await systemNotice(core, e.result === "allowed" ? "log" : "need_me", NOTICE, noticeText(name, e)).catch((err) => console.error("自动放行通知失败:", err));
   return e;
 }
 

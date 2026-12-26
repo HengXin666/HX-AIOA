@@ -7,12 +7,12 @@ const { HxoaHub } = await import("../src/hxoa/plugin");
 const { HxoaDown } = await import("../src/hxoa/service");
 const { renderActivity, sparkSum, cardState } = await import("../src/hxoa/activity-view");
 const { actHxoa } = await import("../src/hxoa/view-act");
-const { HxoaWatch, scanActivity, ckptKind, DOWN_AFTER_MS, WATCH_EVERY_MS, WATCH_IDLE_MS } = await import("../src/hxoa/watch");
+const { HxoaWatch, DOWN_AFTER_MS, WATCH_EVERY_MS } = await import("../src/hxoa/watch");
 const { expectView } = await import("./expect-view");
 const { ApiFail } = await import("../src/http");
 
 type Activity = Exclude<ReturnType<typeof parseHxoaActivity>, string>;
-type Notice = { title?: string; text: string; key?: string; open?: unknown };
+type Notice = { title?: string; text?: string; key: string; retract?: boolean };
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const OWNER = "u-owner";
@@ -97,22 +97,6 @@ test("活动校验 (hxoad 2.14.5): 留下 ckpts, fails, attention, last_err 与 
   assert.match(parseHxoaActivity(activity([agent({ recent: [{ id: "a", at: iso(T0), op: "read", target: "x" }] })])) as string, /recent\[0\]/);
 });
 
-test("触发规则: 新计划, 验证与交付检查点, 命令跨过 10 分钟; 窗口外与其他阶段不提醒", () => {
-  assert.equal(ckptKind("verify"), "verify");
-  assert.equal(ckptKind("端到端验证"), "verify");
-  assert.equal(ckptKind("ship"), "ship");
-  assert.equal(ckptKind("open-pr"), "ship");
-  assert.equal(ckptKind("prepare"), null, "pr 要是单独的词");
-  assert.equal(ckptKind("impl"), null);
-  const lo = T0 - WATCH_EVERY_MS;
-  const fresh = parsed(activity([agent({ plan: { steps: ["a", "b"], done: 0, at: iso(T0 - 5000) }, ckpt: { phase: "verify", decision: "npm test 通过", result: "ok", at: iso(T0 - 1000) }, current: { op: "exec", target: "go test ./...", since: iso(T0 - 10 * MIN - 10_000) } })]));
-  const ev = scanActivity(fresh, lo);
-  assert.deepEqual(ev.map((e) => e.kind).sort(), ["plan", "stuck", "verify"]);
-  assert.match(ev.find((e) => e.kind === "stuck")!.title, /10 分钟/);
-  assert.deepEqual(scanActivity(parsed(activity([agent()])), lo), [], "旧计划, impl 检查点, 刚开始的命令都不提醒");
-  const long = parsed(activity([agent({ current: { op: "exec", target: "x", since: iso(T0 - 30 * MIN) } })]));
-  assert.deepEqual(scanActivity(long, lo), [], "早就跨过 10 分钟的命令这一轮不再提醒");
-});
 
 /** 假的提醒依赖: 活动, 断线状态都在内存里, 记下发出的提醒。 */
 function rig() {
@@ -139,80 +123,41 @@ function rig() {
   return { w, sent, state };
 }
 
-test("提醒去重: 同一计划 / 检查点 / 卡住的命令只发一次, 跨轮窗口不重叠也不漏", async () => {
+test("执行日志不提醒 (#1743): 新计划, 验证, 交付, 命令跑了很久都不发消息, 只在活动页看", async () => {
   const { w, sent, state } = rig();
-  state.act = activity([agent({ plan: { steps: ["a"], done: 0, at: iso(T0 - 1000) } })]);
+  state.act = activity([agent({ plan: { steps: ["a"], done: 0, at: iso(T0 - 1000) }, ckpt: { phase: "ship", decision: "开 PR", at: iso(T0 - 500) }, current: { op: "exec", target: "npm test", since: iso(T0 - 30 * MIN) } })]);
   await w.tick(T0);
-  await w.tick(T0 + 1000);
-  assert.equal(sent.length, 1);
-  assert.match(sent[0]!.title!, /新计划/);
-  assert.deepEqual(sent[0]!.open, { to: "plugin", plugin: "hengxin666.hxoa", path: [HXOA_ACTIVITY_MOUNT] });
-  state.act = activity([agent({ plan: { steps: ["a"], done: 0, at: iso(T0 - 1000) }, ckpt: { phase: "ship", decision: "开 PR", at: iso(T0 + 20_000) } })], T0 + 30_000);
-  await w.tick(T0 + 30_000);
-  state.act = activity([agent({ plan: { steps: ["a"], done: 0, at: iso(T0 - 1000) }, ckpt: { phase: "ship", decision: "开 PR", at: iso(T0 + 20_000) } })], T0 + 60_000);
-  await w.tick(T0 + 60_000);
-  assert.deepEqual(sent.map((n) => n.title), ["hark/impl 定了新计划", "hark/impl 要交付"]);
+  await w.tick(T0 + WATCH_EVERY_MS);
+  assert.equal(sent.length, 0);
+  assert.equal(w.nextIn(), WATCH_EVERY_MS, "有事在做也不加快, 固定 5 分钟");
 });
 
-test("断线提醒: 连续两轮连不上才发一次, 恢复时发 已恢复 带断了多久, 回了错误不算断线", async () => {
+test("断线提醒 (#1743): 连不上满 10 分钟才发一次 (要我知道), 恢复时撤掉同一条不另发, 回了错误不算断线", async () => {
   const { w, sent, state } = rig();
   state.err = new HxoaDown("连不上 hxoa: 530");
   await w.tick(T0);
-  assert.equal(sent.length, 0, "第一轮不发");
   await w.tick(T0 + WATCH_EVERY_MS);
+  assert.equal(sent.length, 0, "断开不到 10 分钟不发");
+  await w.tick(T0 + DOWN_AFTER_MS);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0]!.title, "hxoa 家里 连不上了");
-  await w.tick(T0 + 2 * WATCH_EVERY_MS);
-  await w.tick(T0 + 3 * WATCH_EVERY_MS);
+  assert.equal(sent[0]!.title, "家里 连不上了");
+  await w.tick(T0 + DOWN_AFTER_MS + WATCH_EVERY_MS);
   assert.equal(sent.length, 1, "断着不重复发");
   state.err = null;
-  await w.tick(T0 + 15 * MIN);
-  assert.equal(sent.length, 2);
-  assert.equal(sent[1]!.title, "hxoa 家里 已恢复");
-  assert.equal(sent[1]!.text, "断开了 15 分钟");
-  assert.equal(sent[1]!.key, sent[0]!.key, "恢复覆盖断线那条");
-  await w.tick(T0 + 16 * MIN);
-  assert.equal(sent.length, 2, "恢复也只发一次");
-  state.err = new HxoaDown("x");
-  await w.tick(T0 + 20 * MIN);
-  state.err = null;
-  await w.tick(T0 + 20 * MIN + 10_000);
-  assert.equal(sent.length, 2, "一轮抖动不提醒, 也没有 已恢复");
-  state.err = new ApiFail(401, "hxoa", "hxoa 401: 管理令牌无效");
   await w.tick(T0 + 30 * MIN);
-  await w.tick(T0 + 30 * MIN + DOWN_AFTER_MS + 1000);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1], { key: sent[0]!.key, retract: true }, "恢复撤掉断线那条, 不发 已恢复");
+  await w.tick(T0 + 35 * MIN);
+  assert.equal(sent.length, 2, "恢复只撤一次");
+  state.err = new HxoaDown("x");
+  await w.tick(T0 + 40 * MIN);
+  state.err = null;
+  await w.tick(T0 + 45 * MIN);
+  assert.equal(sent.length, 2, "短暂断开不提醒, 也没有撤");
+  state.err = new ApiFail(401, "hxoa", "hxoa 401: 管理令牌无效");
+  await w.tick(T0 + 60 * MIN);
+  await w.tick(T0 + 60 * MIN + DOWN_AFTER_MS + 1000);
   assert.equal(sent.length, 2, "hxoa 回了错误说明连得上");
-});
-
-// #1043: 空闲时 5 分钟一轮, 有事在做 30 秒一轮; 空闲久了 (进程换过) 窗口按空闲间隔, 不漏期间的计划
-test("提醒节奏: 有命令在跑或刚定计划 30 秒一轮, 空闲 5 分钟一轮, 刚断线 30 秒后确认, 断着提醒过的按空闲", async () => {
-  const { w, sent, state } = rig();
-  await w.tick(T0);
-  assert.equal(w.nextIn(), WATCH_EVERY_MS, "有命令在跑");
-  const idle = agent({ current: undefined, state: "quiet", plan: { steps: ["a"], done: 1, at: iso(T0 - 40 * MIN) }, ckpt: { phase: "impl", decision: "x", at: iso(T0 - 30 * MIN) } });
-  state.act = activity([idle], T0 + 30_000);
-  await w.tick(T0 + 30_000);
-  assert.equal(w.nextIn(), WATCH_IDLE_MS, "没命令在跑, 计划检查点都旧了");
-  state.act = activity([{ ...idle, plan: { steps: ["b"], done: 0, at: iso(T0 + 30_000 + 4 * MIN) } }], T0 + 30_000 + WATCH_IDLE_MS);
-  await w.tick(T0 + 30_000 + WATCH_IDLE_MS);
-  assert.equal(sent.length, 1, "空闲那 5 分钟里定的计划照样提醒");
-  assert.equal(w.nextIn(), WATCH_EVERY_MS, "刚定计划回到 30 秒");
-  const fresh = rig();
-  fresh.state.act = activity([{ ...idle, plan: { steps: ["c"], done: 0, at: iso(T0 - 4 * MIN) } }]);
-  await fresh.w.tick(T0);
-  assert.equal(fresh.sent.length, 1, "进程换过 (没有上一轮): 窗口按空闲间隔, 不漏 4 分钟前的计划");
-  const d = rig();
-  d.state.err = new HxoaDown("530");
-  await d.w.tick(T0);
-  assert.equal(d.w.nextIn(), WATCH_EVERY_MS, "刚断线: 30 秒后确认");
-  await d.w.tick(T0 + WATCH_EVERY_MS);
-  assert.equal(d.sent.length, 1);
-  await d.w.tick(T0 + 2 * WATCH_EVERY_MS);
-  assert.equal(d.w.nextIn(), WATCH_IDLE_MS, "断着已提醒过: 按空闲, 不为长期离线一直 30 秒唤醒");
-  d.state.err = null;
-  d.state.act = activity([idle], T0 + 10 * MIN);
-  await d.w.tick(T0 + 10 * MIN);
-  assert.equal(d.sent.at(-1)!.title, "hxoa 家里 已恢复");
 });
 
 /** 假 hxoa: hello 与活动 (src.agents / src.now 随时可改); mode 切换老版本 (404) 与断线 (隧道 530)。 */

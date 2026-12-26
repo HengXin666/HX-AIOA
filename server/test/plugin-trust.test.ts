@@ -89,7 +89,7 @@ test("没有信任项时不拉市场", async () => {
   assert.equal(s.state.fetches, 0);
 });
 
-test("没提权的新版自动放行, 记审计发通知; 同一版本不再处理", async () => {
+test("没提权的新版自动放行, 记审计不发消息 (执行日志, #1743); 同一版本不再处理", async () => {
   const s = setup();
   s.trust.put({ id: ID, by: OWNER, at: 1 });
   await publish(s, { ...base, version: "1.1.0" });
@@ -97,8 +97,7 @@ test("没提权的新版自动放行, 记审计发通知; 同一版本不再处�
   assert.equal(r?.result, "allowed");
   assert.equal(s.kernel.get(ID)!.meta.version, "1.1.0");
   assert.equal(s.kernel.get(ID)!.meta.auto, true);
-  assert.equal(s.notices.length, 1);
-  assert.match(s.notices[0]!, /已自动放行 演示 v1.0.0 → v1.1.0/);
+  assert.equal(s.notices.length, 0, "放行成功只记审计");
   assert.deepEqual(await trustSweep(s.core), []);
   assert.equal(s.trust.logs(ID).length, 1);
 });

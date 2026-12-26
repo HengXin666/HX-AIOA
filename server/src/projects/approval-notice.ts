@@ -1,16 +1,13 @@
-import { selfChannel, type EventInput, type Project, type RouteInfo } from "@hx-aioa/protocol";
+import type { Project } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { hintRoute } from "../rules/engine";
-import { APPROVAL_ROOM, APPROVAL_TITLE, ROLE_ADMIN } from "./constants";
+import { currentNoticeEv, emitNotice } from "../notice/emit";
+import { APPROVAL_TITLE, ROLE_ADMIN } from "./constants";
 
 const SOURCE = { id: "system:project-approval", name: APPROVAL_TITLE, icon: "stamp" };
-// 结果出来后原地改卡, 静默
-const QUIET: RouteInfo = hintRoute("quiet", APPROVAL_TITLE);
 
 export type ApprovalOutcome = "approved" | "rejected" | "withdrawn";
 const OUTCOME_TEXT: Record<ApprovalOutcome, string> = { approved: "已通过", rejected: "已驳回", withdrawn: "发起人已撤回" };
 
-const keyPrefix = (project: string) => `${project}:`;
 const nameOf = (core: Core, uid: string) => {
   const u = core.users.get(uid);
   return u ? u.display || u.name : uid;
@@ -26,43 +23,21 @@ export function approvers(core: Core, p: Project): string[] {
   return list.filter((uid) => uid !== p.createdBy);
 }
 
-function noticeChannel(core: Core, uid: string): string {
-  const channel = selfChannel(uid, APPROVAL_ROOM);
-  if (!core.chats.chat(channel)) core.chats.patchChat(channel, { title: APPROVAL_TITLE });
-  if (uid !== core.users.ownerId() && !core.rooms.member(channel, uid)) core.rooms.add(channel, uid, "member");
-  return channel;
-}
-
-/** 项目进入待审批: 每个审批人自己的通知群收到一张 need_me 卡, 记成发起人发的, 归铃铛协作道 (#270)。 */
+/** 项目进入待审批: 要审批人拍板 (need_me), 经 notice.emit 进每个审批人的收件箱并响, 记成发起人发的, 归铃铛协作道 (#270, #1743)。 */
 export async function approvalRequested(core: Core, p: Project): Promise<void> {
   const ws = core.projects.workspace(p.workspace)?.name ?? p.workspace;
+  const text = `${nameOf(core, p.createdBy)} 申请在工作区「${ws}」新建项目「${p.name}」, 到工作区设置里审批`;
   for (const uid of approvers(core, p)) {
-    const input: EventInput = {
-      kind: "event",
-      channel: noticeChannel(core, uid),
-      priority: "need_me",
-      dedupeKey: `${keyPrefix(p.id)}${uid}`,
-      data: { title: `${APPROVAL_TITLE}: ${p.name}`, summary: `${nameOf(core, p.createdBy)} 申请在工作区「${ws}」新建项目「${p.name}」, 到工作区设置里审批`, severity: "normal" },
-    };
-    // 要审批人拍板, 响一下; 子号只走长连, 厂商推送与 Web Push 只发到母号的设备
-    const via = hintRoute(uid === core.users.ownerId() ? "loud" : "room", APPROVAL_TITLE);
-    await core.pipeline.fromInput(input, { source: SOURCE, sourceInfo: null, by: p.createdBy }, via);
+    await emitNotice(core, { uid, via: SOURCE, kind: SOURCE.id, level: "need_me", key: p.id, title: p.name, text, by: p.createdBy });
   }
 }
 
-/** 审批有了结果: 已发出的卡原地改成结果并闭环, 两端据此移出铃铛; 静默, 不再响。 */
+/** 审批有了结果: 已发出的那条原地改成结果并闭环, 两端据此移出铃铛; 静默, 不再响。 */
 export async function approvalSettled(core: Core, p: Project, outcome: ApprovalOutcome): Promise<void> {
-  for (const ev of await core.store.byDedupePrefix(`${SOURCE.id}|${keyPrefix(p.id)}`)) {
-    if (ev.deleted || ev.resolved || ev.kind !== "event" || !ev.dedupeKey) continue;
-    const input: EventInput = {
-      kind: "event",
-      channel: ev.channel,
-      priority: ev.priority,
-      dedupeKey: ev.dedupeKey,
-      resolved: true,
-      ts: ev.ts,
-      data: { ...ev.data, title: `${APPROVAL_TITLE}: ${p.name} (${OUTCOME_TEXT[outcome]})`, status: "resolved" },
-    };
-    await core.pipeline.fromInput(input, { source: SOURCE, sourceInfo: null, ...(ev.by ? { by: ev.by } : {}) }, QUIET);
+  for (const uid of approvers(core, p)) {
+    const ev = await currentNoticeEv(core, { kind: SOURCE.id, uid, key: p.id });
+    if (!ev || ev.resolved || ev.kind !== "event") continue;
+    const text = ev.data.summary ?? ev.data.title;
+    await emitNotice(core, { uid, via: SOURCE, kind: SOURCE.id, level: "need_me", key: p.id, title: `${p.name} (${OUTCOME_TEXT[outcome]})`, text, resolved: true, ...(ev.by ? { by: ev.by } : {}) });
   }
 }

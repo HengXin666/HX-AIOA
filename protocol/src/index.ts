@@ -341,3 +341,4 @@ function isPoints(v: unknown): v is MetricPoint[] {
 export function previewOf(body: Body): string {
   return body.text;
 }
+export * from "./v1/notice";

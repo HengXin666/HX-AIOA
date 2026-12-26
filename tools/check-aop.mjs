@@ -41,6 +41,10 @@ export const DIRECT = {
   CLOUD_AGENT_QUIET_ROUTE: "server/src/cloud-agent/notify.ts",
   notifyPluginGroup: "server/src/cloud-agent/notify.ts",
   PLUGIN_NOTICE_ROUTE: "server/src/plugins/sdk/notify.ts", // H23
+  // #1743: 系统提醒只经切点 notice.emit (server/src/notice/emit.ts emitNotice), 新的直发点一律拦
+  coreEmit: "server/src/notice/emit.ts",
+  systemNotice: "server/src/system-notice.ts",
+  notifyPlugin: "server/src/plugins/sdk/notify.ts",
   WATCH_EVERY_MS: "server/src/hxoa/watch.ts", // H13
   STUCK_MS: "server/src/hxoa/watch.ts",
   halfHourly: "server/src/cron.ts", // H9

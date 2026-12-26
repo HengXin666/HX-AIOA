@@ -31,7 +31,7 @@ function rig() {
   const now = { t: T0 };
   const synced: WatchItem[][] = [];
   const timers: string[] = [];
-  const notes: { u: string; title?: string }[] = [];
+  const notes: { u: string; title?: string; retract?: boolean }[] = [];
   const ns = { idFromName: (n: string) => n, get: () => ({ sync: async (l: WatchItem[]) => void synced.push(l) }) };
   const env = { TOKEN_SECRET: "s3cret", HXOA_WATCH: ns } as never;
   const ctx = {
@@ -42,6 +42,8 @@ function rig() {
   const sql = memSql();
   const f = net(mode, now) as typeof fetch;
   const hub = new HxoaHub(env, sql, OWNER, f, ctx);
+  // 断线提醒经 notice.emit (#1743): 这里只记 Hub 要发的那条
+  hub.notice = async (u: string, n: { title?: string; retract?: boolean }) => void notes.push({ u, ...(n.title ? { title: n.title } : {}), ...(n.retract ? { retract: true } : {}) });
   const core = new WatchCore((c) => new HxoaService(env, undefined as never, c.u, f).activityAt(c.base, c.token));
   return { hub, core, synced, timers, notes, mode, now };
 }
@@ -63,7 +65,7 @@ test("外包 (#1080): Hub 只把开着提醒的接入同步给 HxoaWatcher, 令�
   assert.deepEqual(synced[2], []);
 });
 
-test("外包 (#1080): 空闲轮次不叫 Hub 也不写库; 断线一分钟提醒, 恢复再提醒, 断线状态经 Hub 落接入表", async () => {
+test("外包 (#1080): 空闲轮次不叫 Hub 也不写库; 断线满 10 分钟提醒, 恢复撤掉那条 (#1743), 断线状态经 Hub 落接入表", async () => {
   const { hub, core, synced, notes, mode, now } = rig();
   const c = await hub.of(OWNER).add({ name: "家里", base: "https://h.example", token: TOKEN });
   await hub.arm();
@@ -81,6 +83,7 @@ test("外包 (#1080): 空闲轮次不叫 Hub 也不写库; 断线一分钟提醒
   assert.deepEqual(a.ops.map((o: WatchOp) => o.t), ["down"]);
   assert.equal(a.save, true);
   assert.ok(hub.of(OWNER).conns()[0]!.down, "界面看得到断线");
+  assert.deepEqual((await run(WATCH_EVERY_MS)).ops, [], "断开不到 10 分钟不提醒");
   const b = await run(WATCH_EVERY_MS);
   assert.deepEqual(b.ops.map((o: WatchOp) => o.t), ["sent", "notify"]);
   assert.match(notes[0]!.title ?? "", /连不上/);
@@ -88,7 +91,7 @@ test("外包 (#1080): 空闲轮次不叫 Hub 也不写库; 断线一分钟提醒
   mode.v = "ok";
   const d = await run(WATCH_EVERY_MS);
   assert.deepEqual(d.ops.map((o: WatchOp) => o.t), ["up", "notify"]);
-  assert.match(notes[1]!.title ?? "", /已恢复/);
+  assert.deepEqual(notes[1], { u: OWNER, retract: true }, "恢复撤掉断线那条, 不发 已恢复");
   assert.equal(hub.of(OWNER).conns()[0]!.down, undefined);
   // Hub 记着的断线状态 (外包前就断了) 接过来, 不重新计时
   hub.of(OWNER).markDown(c.id, T0);

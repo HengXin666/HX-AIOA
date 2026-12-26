@@ -1,4 +1,4 @@
-import { HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN, HXOA_PUSH_KEEPALIVE_S, staleMsOf } from "@hx-aioa/protocol";
+import { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN, HXOA_PUSH_KEEPALIVE_S, staleMsOf } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { watcher } from "../bus/hub-bus";
 import type { Env } from "../env";
@@ -34,7 +34,10 @@ import { HxoaDown, HxoaService, setupHxoa } from "./service";
 import { ARCHIVE_ASPECTS, SESSION_ASPECTS, Serial } from "./session";
 import { HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
-import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, type WatchConn, watchedConns } from "./watch";
+import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, type WatchConn, type WatchNotice, watchedConns } from "./watch";
+import { emitNotice } from "../notice/emit";
+
+const HXOA_VIA = { id: `system:${HXOA_PLUGIN}`, name: "hxoa", icon: "terminal" };
 import { type WatchItem, type WatchOp } from "./watch-core";
 import { HT } from "./tables";
 
@@ -101,7 +104,7 @@ export class HxoaHub {
       conns: () => this.polled(this.clock()),
       enabled: (uid) => ctx?.core().kernel.isEnabled(uid, HXOA_PLUGIN) ?? true,
       activity: (uid, conn) => this.of(uid).activity(conn),
-      notify: (uid, n) => ctx?.notify(uid, n) ?? Promise.resolve(),
+      notify: (uid, n) => this.notice(uid, n),
       isDown: (e) => e instanceof HxoaDown,
       down: (c, now) => svc(c).markDown(c.id, now),
       downSent: (c) => svc(c).markDownSent(c.id),
@@ -111,6 +114,14 @@ export class HxoaHub {
 
   core(): Core | null {
     return this.ctx?.core() ?? null;
+  }
+
+  /** 断线提醒经 notice.emit (#1743): 连不上 10 分钟是要我知道 (need_me), 恢复时撤掉同一条。 */
+  async notice(uid: string, n: WatchNotice): Promise<void> {
+    const core = this.core();
+    if (!core) return;
+    const base = { uid, via: HXOA_VIA, kind: HXOA_PLUGIN, level: "need_me" as const, key: n.key };
+    await emitNotice(core, n.retract ? { ...base, text: "", retract: true } : { ...base, title: n.title, text: n.text, open: { to: "plugin", plugin: HXOA_PLUGIN, path: [HXOA_ACTIVITY_MOUNT] } });
   }
 
   of(uid: string): HxoaService {
@@ -207,7 +218,7 @@ export class HxoaHub {
   /** HxoaWatcher 一轮攒下的事 (#1080): 断线状态落接入表 (界面要看), 提醒照旧发给账号本人。 */
   async applyWatch(ops: WatchOp[]): Promise<void> {
     for (const op of ops) {
-      if (op.t === "notify") await (this.ctx?.notify(op.u, op.n) ?? Promise.resolve()).catch(() => undefined);
+      if (op.t === "notify") await this.notice(op.u, op.n).catch(() => undefined);
       else if (op.t === "down") this.of(op.u).markDown(op.id, op.at);
       else if (op.t === "sent") this.of(op.u).markDownSent(op.id);
       else this.of(op.u).markUp(op.id);

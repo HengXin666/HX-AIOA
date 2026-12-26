@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { SHARE_INVITE_TTL_MS, TODO_COLL, TODO_PLUGIN, selfChannel, type ShareChange } from "@hx-aioa/protocol";
+import { SHARE_INVITE_TTL_MS, SYSTEM_CHANNEL, TODO_COLL, TODO_PLUGIN, selfChannel, type ShareChange } from "@hx-aioa/protocol";
 import { SHARE_ROUTES } from "../src/plugins/api-shares";
 import { PDATA_ROUTES } from "../src/plugins/api-pdata";
 import { AllowStore } from "../src/plugins/allow-store";
@@ -80,7 +80,7 @@ test("邀请 -> 接受 -> 访问: 邀请卡进被邀请人自己的通知群, �
   assert.deepEqual((sheet.body.people as { id: string }[]).map((p) => p.id).sort(), [BOB, CAROL], "可邀请的账号不含自己");
   const r = await share(w, OWNER_UID, BOB);
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  const card = w.store.since(0, 10).find((e) => e.channel === selfChannel(BOB, "share"));
+  const card = w.store.since(0, 10).find((e) => e.channel === selfChannel(BOB, SYSTEM_CHANNEL)); // 进被邀请人自己的收件箱 (#1743)
   assert.ok(card && /邀请你一起编辑 分区 "生活"/.test(String((card.data as { title?: string; text?: string }).text ?? (card.data as { title?: string }).title)), "邀请卡文案由内核生成");
   assert.ok(bobWs.frames.some((f) => f.t === "share_sync"), "被邀请人的界面收到 share_sync");
   const ctx = (w.host as unknown as { ctx(id: string): { access: (...a: string[]) => unknown; shared: (...a: string[]) => unknown[]; members: (...a: string[]) => { state: string }[] } }).ctx(P);

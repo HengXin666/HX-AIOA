@@ -56,7 +56,7 @@
       "server/src/ctx/view.ts": 1
     },
     "renderCtxPacket": {
-      "server/src/ctx/listen.ts": 1
+      "server/src/ctx/listen.ts": 2
     },
     "ctxLine": {
       "protocol/src/v1/ctx-render.ts": 1
@@ -73,16 +73,28 @@
       "server/src/cloud-agent/watch.ts": 1
     },
     "PLUGIN_NOTICE_ROUTE": {
+      "server/src/plugins/sdk/exports.ts": 1
+    },
+    "coreEmit": {
+      "server/src/notice/emit.ts": 1
+    },
+    "systemNotice": {
+      "server/src/cf-budget.ts": 1,
+      "server/src/cron.ts": 1,
+      "server/src/gh/expiry.ts": 1,
+      "server/src/plugins/trust.ts": 1
+    },
+    "notifyPlugin": {
+      "server/src/cloud-agent/notify.ts": 1,
       "server/src/plugins/sdk/exports.ts": 1,
-      "server/src/plugins/sdk/notify.ts": 1
+      "server/src/plugins/sdk/host.ts": 1
     },
     "WATCH_EVERY_MS": {
       "server/src/hxoa/plugin.ts": 1,
       "server/src/hxoa/watch.ts": 2
     },
     "STUCK_MS": {
-      "server/src/hxoa/activity-view.ts": 1,
-      "server/src/hxoa/watch.ts": 2
+      "server/src/hxoa/activity-view.ts": 1
     },
     "halfHourly": {
       "server/src/hub.ts": 2
@@ -746,7 +758,9 @@
     "client/web/src/ui/overview/gh/Repos.tsx": "写死: #1733 主人 #24355 要求 Web 端 GitHub 恢复原版 (外观, 占位, 悬浮读数照 #1243 前), 取回原手写组件; 数据仍读 /api/v1/github/*, 服务端插件 views 不动",
     "client/web/src/ui/overview/gh/Today.tsx": "写死: #1733 主人 #24355 要求 Web 端 GitHub 恢复原版 (外观, 占位, 悬浮读数照 #1243 前), 取回原手写组件; 数据仍读 /api/v1/github/*, 服务端插件 views 不动",
     "client/web/src/ui/overview/gh/parts.tsx": "写死: #1733 主人 #24355 要求 Web 端 GitHub 恢复原版 (外观, 占位, 悬浮读数照 #1243 前), 取回原手写组件; 数据仍读 /api/v1/github/*, 服务端插件 views 不动",
-    "client/web/src/ui/resources/GhQuota.tsx": "写死: #1733 主人 #24355 要求 Web 端 GitHub 恢复原版 (外观, 占位, 悬浮读数照 #1243 前), 取回原手写组件; 数据仍读 /api/v1/github/*, 服务端插件 views 不动"
+    "client/web/src/ui/resources/GhQuota.tsx": "写死: #1733 主人 #24355 要求 Web 端 GitHub 恢复原版 (外观, 占位, 悬浮读数照 #1243 前), 取回原手写组件; 数据仍读 /api/v1/github/*, 服务端插件 views 不动",
+    "protocol/src/v1/notice.ts": "notice.emit",
+    "server/src/notice/emit.ts": "notice.emit"
   },
   "raise": {
     "路由常量": {
@@ -795,6 +809,44 @@
       "server/src/ctx/listen.ts": {
         "to": 2,
         "理由": "relay 连接 (#1409) 的触发帧带服务端渲染好的全文, 同 /ctx/listen 文本回应同一个渲染, 副本按它答文本模式; 送不送仍过 agent.trigger.fire 与 ctx.stream.match"
+      }
+    },
+    "systemNotice": {
+      "server/src/cf-budget.ts": {
+        "to": 1,
+        "理由": "#1743 棘轮起点: 已有的系统提醒调用方, systemNotice 内部只经切点 notice.emit 定档 (need_me / log), 之后新增直调一律拦"
+      },
+      "server/src/cron.ts": {
+        "to": 1,
+        "理由": "#1743 棘轮起点: 已有的系统提醒调用方, systemNotice 内部只经切点 notice.emit 定档 (need_me / log), 之后新增直调一律拦"
+      },
+      "server/src/gh/expiry.ts": {
+        "to": 1,
+        "理由": "#1743 棘轮起点: 已有的系统提醒调用方, systemNotice 内部只经切点 notice.emit 定档 (need_me / log), 之后新增直调一律拦"
+      },
+      "server/src/plugins/trust.ts": {
+        "to": 1,
+        "理由": "#1743 棘轮起点: 已有的系统提醒调用方, systemNotice 内部只经切点 notice.emit 定档 (need_me / log), 之后新增直调一律拦"
+      }
+    },
+    "notifyPlugin": {
+      "server/src/cloud-agent/notify.ts": {
+        "to": 1,
+        "理由": "#1743 棘轮起点: 插件 ctx.notify 宿主接线与云 Agent 群, notifyPlugin 内部只经切点 notice.emit, 之后新增直调一律拦"
+      },
+      "server/src/plugins/sdk/exports.ts": {
+        "to": 1,
+        "理由": "#1743 棘轮起点: 插件 ctx.notify 宿主接线与云 Agent 群, notifyPlugin 内部只经切点 notice.emit, 之后新增直调一律拦"
+      },
+      "server/src/plugins/sdk/host.ts": {
+        "to": 1,
+        "理由": "#1743 棘轮起点: 插件 ctx.notify 宿主接线与云 Agent 群, notifyPlugin 内部只经切点 notice.emit, 之后新增直调一律拦"
+      }
+    },
+    "coreEmit": {
+      "server/src/notice/emit.ts": {
+        "to": 1,
+        "理由": "#1743 切点 notice.emit 的 core: 只在 emitNotice 里交给 aop.run 当最里层, 别处一律经 emitNotice"
       }
     }
   }

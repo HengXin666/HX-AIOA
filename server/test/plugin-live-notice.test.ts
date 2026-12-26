@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { METRO_PLUGIN, METRO_VIEW, parseEventInput, pluginChannel, type EventEnvelope, type RouteInfo } from "@hx-aioa/protocol";
+import { METRO_PLUGIN, METRO_VIEW, NOTICE_SOURCE_ID, SYSTEM_CHANNEL, parseEventInput, type EventEnvelope, type RouteInfo } from "@hx-aioa/protocol";
 import { metroPlugin } from "../src/metro/plugin";
 import { PluginHost } from "../src/plugins/sdk/host";
 import { notifyPlugin, unnotifyPlugin, type PluginNotice } from "../src/plugins/sdk/notify";
@@ -17,7 +17,7 @@ function world() {
   const real = t.core.pipeline.fromInput.bind(t.core.pipeline);
   t.core.pipeline.fromInput = (input, origin, fixed) => (fixed && routes.push(fixed), real(input, origin, fixed));
   const send = (n: PluginNotice) => notifyPlugin(t.core, METRO_PLUGIN, OWNER_UID, n);
-  const events = async () => await t.core.store.inChannel(pluginChannel(METRO_PLUGIN), 0, 100) as EventEnvelope[];
+  const events = async () => await t.core.store.inChannel(SYSTEM_CHANNEL, 0, 100) as EventEnvelope[];
   const unsend = (key: string) => unnotifyPlugin(t.core, METRO_PLUGIN, OWNER_UID, key);
   return { send, unsend, events, routes };
 }
@@ -32,7 +32,8 @@ test("实时通知: 同一个 key 原地覆盖, 带 live 与指向插件界面�
   const list = await w.events();
   assert.equal(list.length, 1);
   const ev = list[0]!;
-  assert.equal(ev.data.title, "还有 3 站");
+  assert.match(ev.data.title, /: 还有 3 站$/, "来源只作标签, 进主人的收件箱 (#1743)");
+  assert.equal(ev.source.id, NOTICE_SOURCE_ID, "发送者统一是 通知");
   assert.deepEqual(ev.data.live?.progress, { value: 2, max: 5 });
   assert.deepEqual(ev.actions, [{ id: "stop", label: "结束行程", style: "danger", act: { plugin: METRO_PLUGIN, view: METRO_VIEW } }]);
   assert.deepEqual(w.routes[0]!.channels, ["ws", "mipush", "wxpusher", "webpush"]);
