@@ -1,4 +1,5 @@
 // 唤醒量具的 Worker 入口 (#1401): 真 Hub 套计量, 多一个只读 init 计数的 RPC 和测试用的播种与直连 SQL
+import { snapshotOf } from "../src/sql-meter-tape";
 import { HUB_NAME } from "../src/constants";
 import { Hub } from "../src/hub";
 import { HxoaWatcher } from "../src/hxoa/watcher";
@@ -13,7 +14,9 @@ meterHub(Hub);
 const SKIP = /^(_cf_|sqlite_|schema_ver$|ev_meta$|mail_conf$|ctx_mark$|p_hengxin666_hxoa_flag$|plugin_flag$|pdata_at_v$|ev$|mail$|mail_facet$)/;
 const JSON_COL = /^(body|v|data|json|value|spec|conf|state)$/;
 
-type Snap = { snapshot(): SqlMeterRow[] };
+// 计量私有累计摊成语句行 (#1749 起 snapshot 挪到 sql-meter-tape 的 snapshotOf)
+type Snap = { acc: Parameters<typeof snapshotOf>[0] };
+const snapOf = (m: unknown): SqlMeterRow[] => snapshotOf((m as Snap).acc);
 type Raw = { ctx: DurableObjectState };
 export type D1Stat = { sql: string; read: number; written: number };
 
@@ -51,7 +54,7 @@ export class ProbeHub extends Hub {
   async mailProbe(input: MailInput): Promise<{ id: string; hub: SqlMeterRow[]; d1: D1Stat[] }> {
     // 入口跑完 (leave) 计数就并进当天那份并清空: 在 leave 前取一次, 与进来前相减
     const meter = this.meter as unknown as Snap & { leave: (now?: number) => Promise<void> };
-    const snap = () => meter.snapshot().filter((r) => r.entry === "rpc mailIn");
+    const snap = () => snapOf(meter).filter((r) => r.entry === "rpc mailIn");
     const before = new Map(snap().map((r) => [r.stmt, r]));
     let rows: SqlMeterRow[] = [];
     const leave = meter.leave.bind(meter);
@@ -68,7 +71,7 @@ export class ProbeHub extends Hub {
 
   /** 本实例到现在记在 init 入口下的语句 (还没有别的入口进来过)。 */
   probe(): SqlMeterRow[] {
-    return (this.meter as unknown as Snap).snapshot().filter((r) => r.entry === "init");
+    return snapOf(this.meter).filter((r) => r.entry === "init");
   }
 
   /** 绕过计量与缓存直接执行, 模拟别的版本或手工改库。 */
