@@ -7,7 +7,7 @@ import { replyArchive } from "../ctx/grant-points";
 import { syncBridge } from "../ctx/bridge-sync";
 import { quotaFailed } from "../ctx/quota-watch";
 import { pluginOff } from "../plugins/sdk/gate";
-import { bridgeWatching, nudgeBridge, preAcked, sessionLive, watchBridge } from "./bridge-watch";
+import { bridgeWatching, nudgeBridge, preAcked, sessionLive, watchBridge, type BridgeWatch } from "./bridge-watch";
 import { runEvent, sentFor } from "./hook-events";
 import { listId, normalizerOf, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
@@ -263,4 +263,14 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
     deliveries.delete(key);
     throw e;
   }
+}
+
+/**
+ * 迟到的回调 (#25885): 截止时会话里这条之后已有写完的回复, 网关却没对这一条回调 (追问被并进前一件的回合, 回调记在前一条上);
+ * 照网关回调 status=done 那条路接回群里: 已判没开工的重开, 首段开张回合卡, 接着盯梢到落定。对不上返回 false。
+ */
+export async function bridgeLate(hub: CloudAgentHub, core: Core, w: Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId">): Promise<boolean> {
+  const svc = hub.of(w.uid);
+  const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
+  return bridge(svc, hub, core, w.gateway, { status: "done", botId: w.agentId, ...scope }, { messageId: w.mid, agentId: w.agentId, ...scope, text: "" });
 }
