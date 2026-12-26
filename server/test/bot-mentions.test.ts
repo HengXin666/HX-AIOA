@@ -18,6 +18,13 @@ test("textMentions: 名字后紧跟中文正文, 补空格并认出人", () => {
   assert.deepEqual(textMentions("@张三，@Heng_Xin：好了", PEOPLE), { text: "@张三 ，@Heng_Xin ：好了", ids: ["u_zs", "u_hx"] });
 });
 
+test("textMentions: 上下文里的同名序号 #2 算名字的一部分, 后面紧跟中文照样补空格", () => {
+  assert.deepEqual(textMentions("@Heng_Xin#2验收", PEOPLE), { text: "@Heng_Xin#2 验收", ids: ["u_hx"] });
+  assert.deepEqual(textMentions("“@Heng_Xin#2”", PEOPLE), { text: "“@Heng_Xin#2 ”", ids: ["u_hx"] });
+  assert.deepEqual(textMentions("@Heng_Xin#2 好了", PEOPLE), { text: "@Heng_Xin#2 好了", ids: ["u_hx"] });
+  assert.deepEqual(textMentions("@Heng_Xin #1781 修好了", PEOPLE), { text: "@Heng_Xin #1781 修好了", ids: ["u_hx"] });
+});
+
 test("textMentions: 长名先比, 含空格的名字整段认; 英文名不吃更长的词", () => {
   assert.deepEqual(textMentions("@Hark 2 看下", PEOPLE).ids, ["u_h2"]);
   assert.deepEqual(textMentions("@Harkness 看下", PEOPLE).ids, []);
