@@ -1,5 +1,5 @@
 import { DISPATCH_DAY_WIDTH, DISPATCH_STATS_WINDOW_MS, dispatchFailQuant, dispatchStatsCount, dispatchTotalsOf, emptyFailCounts, quantHourFloor, quantSum, type DispatchFailWindow, type DispatchStatsRow } from "@hx-aioa/protocol";
-import { DISPATCH_DECLINE_RE, DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineMislabeled, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_DECLINE_RE, DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { json } from "../http";
@@ -33,16 +33,22 @@ function sqlOf(core: Core): SqlStorage {
   return sql;
 }
 
-// 存量复核 (#1328), 每个存储只跑一次 (ctx_mark 记号): 拒接类里原话只是报分类计数的误判删掉, 那次转发记录的 failed 改回 replied, 人员池与选人闸门随之不再标
-const RECHECK_MARK = "fail_recheck_1328";
+// 存量复核 (#1328, #1840 再跑一次), 每个存储每个记号只跑一次 (ctx_mark): 拒接类按现规则重判, 不再算拒接的删掉 (那次转发记录的 failed 改回 replied),
+// 类别记错的 (宿主策略不接记成工作区没开) 并到新类别; 人员池与选人闸门随之改
+const RECHECK_MARK = "fail_recheck_1840";
 function recheck(core: Core, sql: SqlStorage): void {
   if (stable(sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", RECHECK_MARK).length) return;
   const marks = DISPATCH_REFUSED_KINDS.map(() => "?").join(", ");
-  for (const r of sql.exec<{ uid: string; gateway: string; agent: string; kind: string; body: string }>(`SELECT uid, gateway, agent, kind, body FROM ctx_fail WHERE kind IN (${marks})`, ...DISPATCH_REFUSED_KINDS).toArray())
-    if (declineMislabeled(r.kind as DispatchFailKind, (JSON.parse(r.body) as DispatchFailRow).said ?? "")) sql.exec("DELETE FROM ctx_fail WHERE uid = ? AND gateway = ? AND agent = ? AND kind = ?", r.uid, r.gateway, r.agent, r.kind);
+  for (const r of sql.exec<{ uid: string; gateway: string; agent: string; kind: string; body: string }>(`SELECT uid, gateway, agent, kind, body FROM ctx_fail WHERE kind IN (${marks})`, ...DISPATCH_REFUSED_KINDS).toArray()) {
+    const body = JSON.parse(r.body) as DispatchFailRow;
+    const kind = declineRecheck(r.kind as DispatchFailKind, body.said ?? "");
+    if (kind === r.kind) continue;
+    sql.exec("DELETE FROM ctx_fail WHERE uid = ? AND gateway = ? AND agent = ? AND kind = ?", r.uid, r.gateway, r.agent, r.kind);
+    if (kind) sql.exec(UPSERT, r.uid, r.gateway, r.agent, kind, JSON.stringify({ ...body, kind }));
+  }
   for (const b of sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE state = 'failed' AND (reason LIKE '它回复工作区没开 (%' OR reason LIKE '它回复拒绝接活 (%')").toArray()) {
     const m = DISPATCH_DECLINE_RE.exec(b.reason);
-    if (m && declineMislabeled(m[1] === "工作区没开" ? "no_workspace" : "policy_refused", m[2]!)) core.ctx.store.bridge({ ...b, state: "replied", reason: "" });
+    if (m && !declineRecheck(m[1] === "工作区没开" ? "no_workspace" : "policy_refused", m[2]!)) core.ctx.store.bridge({ ...b, state: "replied", reason: "" });
   }
   sql.exec("INSERT INTO ctx_mark (k, v) VALUES (?, '1') ON CONFLICT (k) DO UPDATE SET v = excluded.v", RECHECK_MARK);
   sql.exec("DELETE FROM ctx_fail_sum");

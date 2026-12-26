@@ -38,7 +38,7 @@ test("派活没接成: 近 3 天四类与调度统计同口径 (超时含落定�
   let seq = 0;
   const put = (state: "replied" | "failed", at: number, reason = "") => ctx.store.bridge({ gid: "a", seq: ++seq, room: "g1", gateway: "gw", mid: `m${seq}`, state, reason, at, done: at + MIN });
   put("failed", now - DAY, BRIDGE_REASON.stalled);
-  put("failed", now - DAY, '它回复工作区没开 ("没开"), 接入时要开工作区授权, 请接入它的人检查后再用');
+  put("failed", now - DAY, '它回复工作区没开 ("工作区没开, 接不了"), 接入时要开工作区授权, 请接入它的人检查后再用');
   put("failed", now - DAY, "网络断了");
   put("replied", now - DAY);
   for (let i = 0; i < 4; i++) put("failed", now - 4 * DAY - i * 60 * MIN, "网络断了");
