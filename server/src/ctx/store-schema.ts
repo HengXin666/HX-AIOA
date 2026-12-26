@@ -21,7 +21,8 @@ export function markCtx(sql: SqlStorage, k: string, v: string): void {
 export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap: boolean } {
   bindQuotaBook(sql); // 额度读数簿 (#1808) 落在 Hub 的库里
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
-  sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
+  // (uid) 索引没有查询用到 (令牌按 id 与 hash 读, 删时 id 走主键), 每插删一把多写一个索引行 (#1887): 删掉
+  sql.exec("DROP INDEX IF EXISTS ctx_grant_uid");
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_snap (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
   const marks = new Map(stable<{ k: string; v: string }>(sql, "ctx_mark", "SELECT k, v FROM ctx_mark").map((r) => [r.k, r.v]));

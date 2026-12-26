@@ -90,10 +90,11 @@ export class ChatStore {
     return r ? { text: r.text, updated: r.updated } : { text: "", updated: 0 };
   }
 
+  /** 文字没变不写库 (#1887): updated 记的是文字最后一次变的时间, 原样返回。 */
   setMemory(who: string, text: string, now = Date.now()): AgentMemory {
-    if (!text) this.sql.exec("DELETE FROM agent_memory WHERE who = ?", who);
-    else this.sql.exec("INSERT INTO agent_memory (who, text, updated) VALUES (?, ?, ?) ON CONFLICT (who) DO UPDATE SET text = excluded.text, updated = excluded.updated", who, text, now);
-    return { text, updated: text ? now : 0 };
+    if (!text) return this.sql.exec("DELETE FROM agent_memory WHERE who = ?", who), { text, updated: 0 };
+    const q = "INSERT INTO agent_memory (who, text, updated) VALUES (?, ?, ?) ON CONFLICT (who) DO UPDATE SET text = excluded.text, updated = excluded.updated WHERE agent_memory.text IS NOT excluded.text RETURNING updated";
+    return this.sql.exec(q, who, text, now).toArray().length ? { text, updated: now } : this.memory(who);
   }
 
   // 每次重新解析: 调用方改了返回的对象也不会污染缓存
