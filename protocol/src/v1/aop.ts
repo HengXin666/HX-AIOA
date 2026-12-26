@@ -5,6 +5,7 @@ import { AOP_POINTS_FLOW } from "./aop-points-flow";
 import { AOP_POINTS_GRANT } from "./aop-points-grant";
 import { AOP_POINTS_MENTION } from "./aop-points-mention";
 import { AOP_POINTS_MSG } from "./aop-points-msg";
+import { AOP_POINTS_PROMPT } from "./aop-points-prompt";
 import { AOP_POINTS_REGISTER } from "./aop-points-register";
 import { AOP_POINTS_STORE } from "./aop-points-store";
 import type { AopPointDef } from "./aop-def";
@@ -18,6 +19,7 @@ export const AOP_POINTS = {
   ...AOP_POINTS_GRANT,
   ...AOP_POINTS_MENTION,
   ...AOP_POINTS_MSG,
+  ...AOP_POINTS_PROMPT,
   ...AOP_POINTS_REGISTER,
   ...AOP_POINTS_STORE,
 } as const satisfies Record<string, AopPointDef>;

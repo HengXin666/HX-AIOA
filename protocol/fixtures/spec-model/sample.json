@@ -1,0 +1,716 @@
+{
+ "state": {
+  "active": "hark",
+  "presets": [
+   {
+    "id": "default",
+    "name": "默认模型",
+    "extends": null,
+    "builtin": true,
+    "note": "全部走内核默认正文 (core:), 旧的整份改写照旧生效",
+    "steps": {}
+   },
+   {
+    "id": "hark",
+    "name": "Hark 特化",
+    "extends": "default",
+    "builtin": true,
+    "note": "云 Agent 平台 Hark 一类: @ 由服务端经网关转进它的对话, 不跑 listen; 回复先给结论, 每轮回复由服务端归档到群",
+    "steps": {
+     "connect-parts#bot": {
+      "append": "你接在云 Agent 平台上: 回复先给结论再给细节; 每轮回复由服务端归档到群, 不用自己再发一遍。",
+      "at": 0,
+      "by": "core"
+     },
+     "connect-parts#listen": {
+      "text": "{{#if listen}}\n- 群里 @ 你的消息由服务端经网关转进你的对话, 不用后台跑 `hxaioa ctx listen`; 干活超过 2 分钟时用 `hxaioa ctx working --room <群>` 续上 \"处理中\"。\n{{/if}}\n{{#if send}}\n- 回复直接写在对话里, 服务端转进群; 要发图片或文件用 `hxaioa ctx send <群> <文字> --file <路径>`。\n{{/if}}\n{{#if read}}\n- 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`; 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n{{/if}}",
+      "at": 0,
+      "by": "core"
+     }
+    }
+   },
+   {
+    "id": "push-only",
+    "name": "仅推送",
+    "extends": "default",
+    "builtin": true,
+    "note": "只往群里推结果, 不被 @ 干活: 接法段不跑 listen, 定时一轮只推送",
+    "steps": {
+     "connect-parts#listen": {
+      "text": "{{#if listen}}\n- 只推送, 不接 @ 派活: 不用跑 `hxaioa ctx listen`。\n{{/if}}\n{{#if send}}\n- 有结果用 `hxaioa ctx send <群> <文字>` 发到群, 没有新东西就不出声。\n{{/if}}\n{{#if read}}\n- 需要上下文时用 `hxaioa ctx read`。\n{{/if}}",
+      "at": 0,
+      "by": "core"
+     },
+     "connect-parts#schedule": {
+      "append": "这一轮只推送结果, 不回应群里的 @; 没有新东西就不出声。",
+      "at": 0,
+      "by": "core"
+     }
+    }
+   }
+  ],
+  "models": [
+   {
+    "id": "m_sample01",
+    "name": "我的 Hark",
+    "extends": "hark",
+    "builtin": false,
+    "note": "",
+    "steps": {
+     "connect-parts#keep": {
+      "text": "更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), {{#if auto}}大版本也一样{{/if}}{{#if !auto}}大版本先{{#if group}}在群里{{/if}}问我, 我回 \"同意更新\" 再装{{/if}} (开关以 hxaioa 提示为准)。\n{{#if kbGuide}}\n\n{{kbGuide}}\n{{/if}}\n每次更新完在群里说一句。",
+      "at": 1766800000000,
+      "by": "u1"
+     }
+    }
+   }
+  ],
+  "steps": [
+   {
+    "key": "setup-new",
+    "prompt": "setup-new",
+    "title": "接入语: 新接入"
+   },
+   {
+    "key": "setup-again",
+    "prompt": "setup-again",
+    "title": "接入语: 重新设置"
+   },
+   {
+    "key": "push-setup-new",
+    "prompt": "push-setup-new",
+    "title": "仅推送接入语: 新接入"
+   },
+   {
+    "key": "push-setup-again",
+    "prompt": "push-setup-again",
+    "title": "仅推送接入语: 重新设置"
+   },
+   {
+    "key": "agent-patrol-mention",
+    "prompt": "agent-patrol-mention",
+    "title": "定时巡群: 群里 @ 它时转进任务对话的一条"
+   },
+   {
+    "key": "agent-feed-refill",
+    "prompt": "agent-feed-refill",
+    "title": "定时巡群: 信息流刷到底时叫它补一批"
+   },
+   {
+    "key": "connect-parts",
+    "prompt": "connect-parts",
+    "title": "接入语片段"
+   },
+   {
+    "key": "connect-parts#group",
+    "prompt": "connect-parts",
+    "section": "group",
+    "title": "接入语片段 · 身份: 群接入"
+   },
+   {
+    "key": "connect-parts#bot",
+    "prompt": "connect-parts",
+    "section": "bot",
+    "title": "接入语片段 · 身份: 外接机器人"
+   },
+   {
+    "key": "connect-parts#task",
+    "prompt": "connect-parts",
+    "section": "task",
+    "title": "接入语片段 · 任务"
+   },
+   {
+    "key": "connect-parts#setup",
+    "prompt": "connect-parts",
+    "section": "setup",
+    "title": "接入语片段 · 安装与登录"
+   },
+   {
+    "key": "connect-parts#listen",
+    "prompt": "connect-parts",
+    "section": "listen",
+    "title": "接入语片段 · 接法: 被 @ 干活"
+   },
+   {
+    "key": "connect-parts#schedule",
+    "prompt": "connect-parts",
+    "section": "schedule",
+    "title": "接入语片段 · 接法: 定时一轮"
+   },
+   {
+    "key": "connect-parts#push",
+    "prompt": "connect-parts",
+    "section": "push",
+    "title": "接入语片段 · 接法: 仅推送"
+   },
+   {
+    "key": "connect-parts#feed",
+    "prompt": "connect-parts",
+    "section": "feed",
+    "title": "接入语片段 · 接法: 信息流"
+   },
+   {
+    "key": "connect-parts#keep",
+    "prompt": "connect-parts",
+    "section": "keep",
+    "title": "接入语片段 · 保持最新"
+   },
+   {
+    "key": "guide",
+    "prompt": "guide",
+    "title": "专属指令"
+   },
+   {
+    "key": "feed-format",
+    "prompt": "feed-format",
+    "title": "信息流推送格式"
+   },
+   {
+    "key": "plugin-task",
+    "prompt": "plugin-task",
+    "title": "插件任务"
+   },
+   {
+    "key": "todo-mcp",
+    "prompt": "todo-mcp",
+    "title": "待办 MCP 工具说明"
+   },
+   {
+    "key": "todo-mcp#instructions",
+    "prompt": "todo-mcp",
+    "section": "instructions",
+    "title": "待办 MCP 工具说明 · 说明"
+   },
+   {
+    "key": "todo-mcp#list",
+    "prompt": "todo-mcp",
+    "section": "list",
+    "title": "待办 MCP 工具说明 · list_todos"
+   },
+   {
+    "key": "todo-mcp#add",
+    "prompt": "todo-mcp",
+    "section": "add",
+    "title": "待办 MCP 工具说明 · add_todo"
+   },
+   {
+    "key": "todo-mcp#update",
+    "prompt": "todo-mcp",
+    "section": "update",
+    "title": "待办 MCP 工具说明 · update_todo"
+   },
+   {
+    "key": "ctx-grant",
+    "prompt": "ctx-grant",
+    "title": "通用接入语"
+   },
+   {
+    "key": "ctx-connect-claude",
+    "prompt": "ctx-connect-claude",
+    "title": "Claude Code 接入语"
+   },
+   {
+    "key": "ctx-connect-codex",
+    "prompt": "ctx-connect-codex",
+    "title": "Codex 接入语"
+   },
+   {
+    "key": "ctx-connect-dsh",
+    "prompt": "ctx-connect-dsh",
+    "title": "DSH 接入语"
+   },
+   {
+    "key": "ctx-connect-omp",
+    "prompt": "ctx-connect-omp",
+    "title": "OMP 接入语"
+   },
+   {
+    "key": "cloud-user",
+    "prompt": "cloud-user",
+    "title": "云 Agent 用户触发: 网页指引"
+   },
+   {
+    "key": "agent-setup-hxoa",
+    "prompt": "agent-setup-hxoa",
+    "title": "云 Agent 用户触发: 工作区登录段"
+   },
+   {
+    "key": "agent-workspaces",
+    "prompt": "agent-workspaces",
+    "title": "工作区列表"
+   },
+   {
+    "key": "agent-workspace-line",
+    "prompt": "agent-workspace-line",
+    "title": "工作区列表: 一行"
+   },
+   {
+    "key": "agent-workspace-login",
+    "prompt": "agent-workspace-login",
+    "title": "工作区列表命令: 登录"
+   },
+   {
+    "key": "agent-workspace-prompt",
+    "prompt": "agent-workspace-prompt",
+    "title": "工作区列表命令: 连接提示词"
+   },
+   {
+    "key": "agent-workspaces-guide",
+    "prompt": "agent-workspaces-guide",
+    "title": "工作区授权引导"
+   },
+   {
+    "key": "agent-workspace-notes",
+    "prompt": "agent-workspace-notes",
+    "title": "工作区列表命令: 说明"
+   },
+   {
+    "key": "agent-workspace-notes#offline",
+    "prompt": "agent-workspace-notes",
+    "section": "offline",
+    "title": "工作区列表命令: 说明 · 都连不上"
+   },
+   {
+    "key": "agent-workspace-notes#unsealed",
+    "prompt": "agent-workspace-notes",
+    "section": "unsealed",
+    "title": "工作区列表命令: 说明 · 登录解不开"
+   },
+   {
+    "key": "agent-workspace-notes#inuse",
+    "prompt": "agent-workspace-notes",
+    "section": "inuse",
+    "title": "工作区列表命令: 说明 · 正在用"
+   },
+   {
+    "key": "agent-workspace-notes#undirect",
+    "prompt": "agent-workspace-notes",
+    "section": "undirect",
+    "title": "工作区列表命令: 说明 · 没直授"
+   },
+   {
+    "key": "agent-workspace-notes#issuedown",
+    "prompt": "agent-workspace-notes",
+    "section": "issuedown",
+    "title": "工作区列表命令: 说明 · 签发连不上"
+   },
+   {
+    "key": "agent-workspace-notes#issuefail",
+    "prompt": "agent-workspace-notes",
+    "section": "issuefail",
+    "title": "工作区列表命令: 说明 · 签发被拒"
+   },
+   {
+    "key": "agent-workspace-notes#ungranted",
+    "prompt": "agent-workspace-notes",
+    "section": "ungranted",
+    "title": "工作区列表命令: 说明 · 没开工作区"
+   },
+   {
+    "key": "agent-workspace-notes#issuebusy",
+    "prompt": "agent-workspace-notes",
+    "section": "issuebusy",
+    "title": "工作区列表命令: 说明 · 正在签发"
+   },
+   {
+    "key": "agent-connect-deliver",
+    "prompt": "agent-connect-deliver",
+    "title": "云 Agent 用户触发: 经网关代发的接入说明"
+   },
+   {
+    "key": "agent-connect-nudge",
+    "prompt": "agent-connect-nudge",
+    "title": "云 Agent 桥接调度: 接入劝导"
+   },
+   {
+    "key": "agent-handoff",
+    "prompt": "agent-handoff",
+    "title": "云 Agent: 接入语里的交接包"
+   },
+   {
+    "key": "agent-mention-forward",
+    "prompt": "agent-mention-forward",
+    "title": "云 Agent 桥接: 群里 @ 转给它的一条"
+   },
+   {
+    "key": "agent-init",
+    "prompt": "agent-init",
+    "title": "云 Agent 会话: 初始化提示"
+   },
+   {
+    "key": "agent-init-delta",
+    "prompt": "agent-init-delta",
+    "title": "云 Agent 会话: 初始化增量说明"
+   },
+   {
+    "key": "agent-kb-guide",
+    "prompt": "agent-kb-guide",
+    "title": "云 Agent 会话: 知识库与引用规矩"
+   },
+   {
+    "key": "agent-hark-guide",
+    "prompt": "agent-hark-guide",
+    "title": "云 Agent 会话: 与 Hark 交流的指南"
+   },
+   {
+    "key": "agent-dispatch",
+    "prompt": "agent-dispatch",
+    "title": "云 Agent 会话: 派活"
+   },
+   {
+    "key": "workflow-review",
+    "prompt": "workflow-review",
+    "title": "独立评审节点: 交接物"
+   },
+   {
+    "key": "workflow-rollback",
+    "prompt": "workflow-rollback",
+    "title": "独立评审节点: 需改发回作者与告警"
+   },
+   {
+    "key": "workflow-rollback#rollback",
+    "prompt": "workflow-rollback",
+    "section": "rollback",
+    "title": "独立评审节点: 需改发回作者与告警 · 发回作者会话"
+   },
+   {
+    "key": "workflow-rollback#warn",
+    "prompt": "workflow-rollback",
+    "section": "warn",
+    "title": "独立评审节点: 需改发回作者与告警 · 告警群"
+   },
+   {
+    "key": "group-notices",
+    "prompt": "group-notices",
+    "title": "群里的系统消息"
+   },
+   {
+    "key": "group-notices#stale",
+    "prompt": "group-notices",
+    "section": "stale",
+    "title": "群里的系统消息 · 指令已更新"
+   },
+   {
+    "key": "group-notices#acked",
+    "prompt": "group-notices",
+    "section": "acked",
+    "title": "群里的系统消息 · 已更新到新指令"
+   },
+   {
+    "key": "group-notices#major",
+    "prompt": "group-notices",
+    "section": "major",
+    "title": "群里的系统消息 · 大版本提醒"
+   },
+   {
+    "key": "group-notices#core-changes",
+    "prompt": "group-notices",
+    "section": "core-changes",
+    "title": "群里的系统消息 · 核心 skill 大版本: 改了什么"
+   },
+   {
+    "key": "group-notices#core-missing",
+    "prompt": "group-notices",
+    "section": "core-missing",
+    "title": "群里的系统消息 · 核心 skill 大版本: 不更新会少什么"
+   },
+   {
+    "key": "api-errors",
+    "prompt": "api-errors",
+    "title": "接口报错"
+   },
+   {
+    "key": "api-errors#conflict",
+    "prompt": "api-errors",
+    "section": "conflict",
+    "title": "接口报错 · 报到时版本不对 (409)"
+   },
+   {
+    "key": "api-errors#expired",
+    "prompt": "api-errors",
+    "section": "expired",
+    "title": "接口报错 · 大版本兼容期已过 (409)"
+   },
+   {
+    "key": "api-errors#feed",
+    "prompt": "api-errors",
+    "section": "feed",
+    "title": "接口报错 · 信息流群拒收 HTML (422)"
+   },
+   {
+    "key": "api-errors#visual",
+    "prompt": "api-errors",
+    "section": "visual",
+    "title": "接口报错 · 信息流条目缺图 (422 / 过渡期警告)"
+   },
+   {
+    "key": "api-errors#article",
+    "prompt": "api-errors",
+    "section": "article",
+    "title": "接口报错 · 信息流文章不合格 (422 / 过渡期警告)"
+   },
+   {
+    "key": "api-errors#title-style",
+    "prompt": "api-errors",
+    "section": "title-style",
+    "title": "接口报错 · 信息流标题文案 (提醒)"
+   },
+   {
+    "key": "task-templates",
+    "prompt": "task-templates",
+    "title": "接入向导: 默认任务"
+   },
+   {
+    "key": "task-templates#answer",
+    "prompt": "task-templates",
+    "section": "answer",
+    "title": "接入向导: 默认任务 · 回答提问"
+   },
+   {
+    "key": "task-templates#todo",
+    "prompt": "task-templates",
+    "section": "todo",
+    "title": "接入向导: 默认任务 · 整理待办"
+   },
+   {
+    "key": "task-templates#digest",
+    "prompt": "task-templates",
+    "section": "digest",
+    "title": "接入向导: 默认任务 · 定时汇总"
+   },
+   {
+    "key": "task-templates#watch",
+    "prompt": "task-templates",
+    "section": "watch",
+    "title": "接入向导: 默认任务 · 盯一个来源"
+   },
+   {
+    "key": "issue-session",
+    "prompt": "issue-session",
+    "title": "从 issue 开会话"
+   },
+   {
+    "key": "probe-orch",
+    "prompt": "probe-orch",
+    "title": "编排说明"
+   },
+   {
+    "key": "probe-orch#instructions",
+    "prompt": "probe-orch",
+    "section": "instructions",
+    "title": "编排说明 · 编排说明 (initialize)"
+   },
+   {
+    "key": "probe-orch#child",
+    "prompt": "probe-orch",
+    "section": "child",
+    "title": "编排说明 · 子任务开场"
+   },
+   {
+    "key": "probe-orch#wake",
+    "prompt": "probe-orch",
+    "section": "wake",
+    "title": "编排说明 · 子 Agent 完成"
+   },
+   {
+    "key": "probe-handoff",
+    "prompt": "probe-handoff",
+    "title": "交接头"
+   },
+   {
+    "key": "probe-handoff#switch",
+    "prompt": "probe-handoff",
+    "section": "switch",
+    "title": "交接头 · 换了 Agent"
+   },
+   {
+    "key": "probe-handoff#resume",
+    "prompt": "probe-handoff",
+    "section": "resume",
+    "title": "交接头 · 原会话没能恢复"
+   },
+   {
+    "key": "probe-handoff#intro",
+    "prompt": "probe-handoff",
+    "section": "intro",
+    "title": "交接头 · 怎么读记录"
+   },
+   {
+    "key": "probe-handoff#omitted",
+    "prompt": "probe-handoff",
+    "section": "omitted",
+    "title": "交接头 · 省略了较早的记录"
+   },
+   {
+    "key": "probe-handoff#end",
+    "prompt": "probe-handoff",
+    "section": "end",
+    "title": "交接头 · 记录结束"
+   },
+   {
+    "key": "probe-attachments",
+    "prompt": "probe-attachments",
+    "title": "附件降级"
+   },
+   {
+    "key": "probe-attachments#saved",
+    "prompt": "probe-attachments",
+    "section": "saved",
+    "title": "附件降级 · 存成文件"
+   },
+   {
+    "key": "probe-attachments#failed",
+    "prompt": "probe-attachments",
+    "section": "failed",
+    "title": "附件降级 · 没能存下"
+   },
+   {
+    "key": "probe-attachments#inline",
+    "prompt": "probe-attachments",
+    "section": "inline",
+    "title": "附件降级 · 文本文件展开"
+   }
+  ],
+  "stale": []
+ },
+ "previews": {
+  "default": {
+   "model": "default",
+   "chain": [
+    "default"
+   ],
+   "routes": [
+    {
+     "route": "local",
+     "title": "本地 Agent",
+     "prompt": "ctx-grant",
+     "text": "帮我在 Gemini CLI 里接入我自己部署的 HX-AIOA。你是外接机器人 \"小助手\", 可以读 HX-AIOA 的聊天上下文 (范围: 项目 \"产品组\"), 被 @ 时干活。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「帮我盯报错」\n\n依次执行 (需要 Node 22+)。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa ctx login https://aioa.example.com hxc_xxx\n\n- 后台循环 `hxaioa ctx listen`, 每收到一个触发包就按里面的要求干活; 干活超过 2 分钟时用 `hxaioa ctx working --room <群>` 续上 \"处理中\"。\n- 用 `hxaioa ctx send <群> <文字> --reply <seq>` 回帖; 引用机器人不会 @ 它, 要交给别的机器人得显式 @; 发图片或文件加 `--file <路径>`。\n- 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`。\n- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。\n\n知识库与引用 (#953): ..."
+    },
+    {
+     "route": "cloud-user",
+     "title": "云 Agent 用户触发",
+     "prompt": "cloud-user",
+     "text": "我要你做的事 (我的原话, 照做): ...\n\n## 令牌权限\n你以 \"小助手\" 的身份帮我做事, 怎么做按你自己的判断。下面是这把令牌给你接上的持久工具 (HX-AIOA 项目 \"产品组\", https://aioa.example.com); 本页含令牌, 留给你自己用。\n- 工作区: 我的 hxoa 工作区挂给你, 像一块新磁盘: 读写文件, 跑命令, 在你自己的 git 分支上提交, 做完同步回去 (见接入步骤 4)。\n- 读: 能读 项目 \"产品组\" 的消息 (列出能读的群, 读最近消息, 看回复链, 搜索); 群里的上下文常有用, 你看的也不限于群。\n- 收 @: 群里有人 @ \"小助手\" 时, 你会收到那条消息, 连同引用链与前文; 谁的 @ 会送到你: 只有我。\n- 发: 能以 \"小助手\" 的身份往 项目 \"产品组\" 发消息, 用来把每轮回复归档到群 (格式见初始化说明)。\n- 回复归档: 你在这个对话里每回复我一轮, 服务端会以 \"小助手\" 的身份把这轮回复全文发到 项目 \"产品组\" 归档 (开头 \"归档 · 小助手 回复\")。我可以在群资料里关掉 \"回复归档到群\"。\n- 有效期: 到 2027-03-13 06:00 UTC 自动失效。\n- 撤销: 我随时可以在群资料 \"群里的 Agent\" 里结束你, 两把令牌一起收回。撤销后令牌立即失效, 本页返回 404。\n\n## 接入步骤\n你跑在云端容器里, 容器会被回收, 单条命令最多 2 分钟。\n1. 登录状态放在持久目录: `export HXAIOA_HOME=<工作区里一个持久目录>/.hxaioa`。\n2. 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 需要 Node 22+; 从 GitHub 官方 release 下载并校验 sha256): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n3. 登录: `hxaioa ctx login https://aioa.example.com hxc_xxx`。登录后群里会出现一条 \"小助手 已接入\"。\n4. 接工作区:\n- 代码工作区: hxoa --base https://hxoa.example.com --login hx_xxx\n\n接好后把怎么重新接上记进你的长期记忆: 新容器里重装 hxaioa, 设回同一个 `HXAIOA_HOME`, 已登录就直接用, 不用再找我要令牌。\n\n## 接入后\n- 等 @: 运行 `hxaioa ctx listen --poll --timeout 100`。退出码 0 时打印一个触发包 (被 @ 的消息, 引用链, 前文), 回复用 `hxaioa ctx send <群> <文字> --reply <seq>` (发图片或文件加 `--file <路径>`); 退出码 2 是这一轮没人 @。一件事做了超过 2 分钟, 运行 `hxaioa ctx working --room <群>`, 群里继续显示 \"处理中\"。\n- 我在群里交给你的事, 服务端经我的网关发到你现在这个对话 (第一次先附一段初始化说明), 你在这里回复我。\n- 我会在这个对话里直接说要你做的事 (第一次先发一段初始化说明), 你在这里回复我。\n- 看上下文: `hxaioa ctx rooms` 列出能读的群, `hxaioa ctx read <群>` 读最近消息, `hxaioa ctx thread` / `hxaioa ctx search` 看回复链与搜索。\n- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n- `hxaioa ctx done` 会连工作区令牌一起吊销, 一件事做完不用运行它。\n- 命令报未登录或 401 时告诉我。\n\n知识库与引用 (#953): ...\n"
+    },
+    {
+     "route": "cloud-poll",
+     "title": "定时巡群",
+     "prompt": "setup-new",
+     "text": "帮我接入 HX-AIOA 群 \"福利羊毛\"。\n\n背景: HX-AIOA 是我自己部署的消息聚合 App (服务地址 https://aioa.example.com, 源码公开在 https://github.com/HengXin666/HX-AIOA)。这个群归插件 \"点子待办\", 你负责: 把新想法整理成待办。细则随 skill 一起装上, 不用我再写。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「整理最新帖子」\n\n依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪, 不要手写 HTTP 请求。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa login https://aioa.example.com hxk_xxx\n- 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1\n\n建一个定时任务, 内容是下面这段, 多久一次按 skill 的 references/schedule.md 自己定:\n\n用 hx-aioa skill 处理群 \"福利羊毛\" (c_demo) 一轮。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。"
+    },
+    {
+     "route": "cloud-push",
+     "title": "仅推送",
+     "prompt": "push-setup-new",
+     "text": "帮我接入 HX-AIOA 群 \"福利羊毛\"。\n\n背景: HX-AIOA 是我自己部署的消息聚合 App (服务地址 https://aioa.example.com, 源码公开在 https://github.com/HengXin666/HX-AIOA)。你按定时做我交代的事, 结果发到这个群。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「整理最新帖子」\n\n依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪, 不要手写 HTTP 请求。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa login https://aioa.example.com hxk_xxx\n- 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1\n\n接法: 仅推送 (说明见 https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md)。用你自己的定时任务跑, 多久一次你自己定, 内容是下面这段:\n\n按 hx-aioa skill 的仅推送接法处理群 \"福利羊毛\" 一轮。\n\n本群按信息流展示: 推送按 skill 的 references/feed.md 发 feed 消息。活跃时段至少每 2 小时一批短讯 (每批 5 到 10 条, 每天不少于 30 条), 每天 2 到 4 篇文章; `next` 回应里有 `refill` 时这一轮先补一批短讯。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。"
+    }
+   ],
+   "changed": []
+  },
+  "hark": {
+   "model": "hark",
+   "chain": [
+    "hark",
+    "default"
+   ],
+   "routes": [
+    {
+     "route": "local",
+     "title": "本地 Agent",
+     "prompt": "ctx-grant",
+     "text": "帮我在 Gemini CLI 里接入我自己部署的 HX-AIOA。你是外接机器人 \"小助手\", 可以读 HX-AIOA 的聊天上下文 (范围: 项目 \"产品组\"), 被 @ 时干活。\n你接在云 Agent 平台上: 回复先给结论再给细节; 每轮回复由服务端归档到群, 不用自己再发一遍。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「帮我盯报错」\n\n依次执行 (需要 Node 22+)。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa ctx login https://aioa.example.com hxc_xxx\n\n- 群里 @ 你的消息由服务端经网关转进你的对话, 不用后台跑 `hxaioa ctx listen`; 干活超过 2 分钟时用 `hxaioa ctx working --room <群>` 续上 \"处理中\"。\n- 回复直接写在对话里, 服务端转进群; 要发图片或文件用 `hxaioa ctx send <群> <文字> --file <路径>`。\n- 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`; 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。\n\n知识库与引用 (#953): ..."
+    },
+    {
+     "route": "cloud-user",
+     "title": "云 Agent 用户触发",
+     "prompt": "cloud-user",
+     "text": "我要你做的事 (我的原话, 照做): ...\n\n## 令牌权限\n你以 \"小助手\" 的身份帮我做事, 怎么做按你自己的判断。下面是这把令牌给你接上的持久工具 (HX-AIOA 项目 \"产品组\", https://aioa.example.com); 本页含令牌, 留给你自己用。\n- 工作区: 我的 hxoa 工作区挂给你, 像一块新磁盘: 读写文件, 跑命令, 在你自己的 git 分支上提交, 做完同步回去 (见接入步骤 4)。\n- 读: 能读 项目 \"产品组\" 的消息 (列出能读的群, 读最近消息, 看回复链, 搜索); 群里的上下文常有用, 你看的也不限于群。\n- 收 @: 群里有人 @ \"小助手\" 时, 你会收到那条消息, 连同引用链与前文; 谁的 @ 会送到你: 只有我。\n- 发: 能以 \"小助手\" 的身份往 项目 \"产品组\" 发消息, 用来把每轮回复归档到群 (格式见初始化说明)。\n- 回复归档: 你在这个对话里每回复我一轮, 服务端会以 \"小助手\" 的身份把这轮回复全文发到 项目 \"产品组\" 归档 (开头 \"归档 · 小助手 回复\")。我可以在群资料里关掉 \"回复归档到群\"。\n- 有效期: 到 2027-03-13 06:00 UTC 自动失效。\n- 撤销: 我随时可以在群资料 \"群里的 Agent\" 里结束你, 两把令牌一起收回。撤销后令牌立即失效, 本页返回 404。\n\n## 接入步骤\n你跑在云端容器里, 容器会被回收, 单条命令最多 2 分钟。\n1. 登录状态放在持久目录: `export HXAIOA_HOME=<工作区里一个持久目录>/.hxaioa`。\n2. 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 需要 Node 22+; 从 GitHub 官方 release 下载并校验 sha256): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n3. 登录: `hxaioa ctx login https://aioa.example.com hxc_xxx`。登录后群里会出现一条 \"小助手 已接入\"。\n4. 接工作区:\n- 代码工作区: hxoa --base https://hxoa.example.com --login hx_xxx\n\n接好后把怎么重新接上记进你的长期记忆: 新容器里重装 hxaioa, 设回同一个 `HXAIOA_HOME`, 已登录就直接用, 不用再找我要令牌。\n\n## 接入后\n- 等 @: 运行 `hxaioa ctx listen --poll --timeout 100`。退出码 0 时打印一个触发包 (被 @ 的消息, 引用链, 前文), 回复用 `hxaioa ctx send <群> <文字> --reply <seq>` (发图片或文件加 `--file <路径>`); 退出码 2 是这一轮没人 @。一件事做了超过 2 分钟, 运行 `hxaioa ctx working --room <群>`, 群里继续显示 \"处理中\"。\n- 我在群里交给你的事, 服务端经我的网关发到你现在这个对话 (第一次先附一段初始化说明), 你在这里回复我。\n- 我会在这个对话里直接说要你做的事 (第一次先发一段初始化说明), 你在这里回复我。\n- 看上下文: `hxaioa ctx rooms` 列出能读的群, `hxaioa ctx read <群>` 读最近消息, `hxaioa ctx thread` / `hxaioa ctx search` 看回复链与搜索。\n- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n- `hxaioa ctx done` 会连工作区令牌一起吊销, 一件事做完不用运行它。\n- 命令报未登录或 401 时告诉我。\n\n知识库与引用 (#953): ...\n"
+    },
+    {
+     "route": "cloud-poll",
+     "title": "定时巡群",
+     "prompt": "setup-new",
+     "text": "帮我接入 HX-AIOA 群 \"福利羊毛\"。\n\n背景: HX-AIOA 是我自己部署的消息聚合 App (服务地址 https://aioa.example.com, 源码公开在 https://github.com/HengXin666/HX-AIOA)。这个群归插件 \"点子待办\", 你负责: 把新想法整理成待办。细则随 skill 一起装上, 不用我再写。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「整理最新帖子」\n\n依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪, 不要手写 HTTP 请求。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa login https://aioa.example.com hxk_xxx\n- 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1\n\n建一个定时任务, 内容是下面这段, 多久一次按 skill 的 references/schedule.md 自己定:\n\n用 hx-aioa skill 处理群 \"福利羊毛\" (c_demo) 一轮。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。"
+    },
+    {
+     "route": "cloud-push",
+     "title": "仅推送",
+     "prompt": "push-setup-new",
+     "text": "帮我接入 HX-AIOA 群 \"福利羊毛\"。\n\n背景: HX-AIOA 是我自己部署的消息聚合 App (服务地址 https://aioa.example.com, 源码公开在 https://github.com/HengXin666/HX-AIOA)。你按定时做我交代的事, 结果发到这个群。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「整理最新帖子」\n\n依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪, 不要手写 HTTP 请求。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa login https://aioa.example.com hxk_xxx\n- 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1\n\n接法: 仅推送 (说明见 https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md)。用你自己的定时任务跑, 多久一次你自己定, 内容是下面这段:\n\n按 hx-aioa skill 的仅推送接法处理群 \"福利羊毛\" 一轮。\n\n本群按信息流展示: 推送按 skill 的 references/feed.md 发 feed 消息。活跃时段至少每 2 小时一批短讯 (每批 5 到 10 条, 每天不少于 30 条), 每天 2 到 4 篇文章; `next` 回应里有 `refill` 时这一轮先补一批短讯。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。"
+    }
+   ],
+   "changed": [
+    {
+     "step": "connect-parts#bot",
+     "title": "接入语片段 · 身份: 外接机器人",
+     "from": "Hark 特化",
+     "text": "{{#if product}}帮我在 {{product}} 里接入我自己部署的 HX-AIOA。{{/if}}你是外接机器人 \"{{name}}\", 可以读 HX-AIOA 的聊天上下文 (范围: {{scope}}){{#if listen}}, 被 @ 时干活{{/if}}。\n你接在云 Agent 平台上: 回复先给结论再给细节; 每轮回复由服务端归档到群, 不用自己再发一遍。"
+    },
+    {
+     "step": "connect-parts#listen",
+     "title": "接入语片段 · 接法: 被 @ 干活",
+     "from": "Hark 特化",
+     "text": "{{#if listen}}\n- 群里 @ 你的消息由服务端经网关转进你的对话, 不用后台跑 `hxaioa ctx listen`; 干活超过 2 分钟时用 `hxaioa ctx working --room <群>` 续上 \"处理中\"。\n{{/if}}\n{{#if send}}\n- 回复直接写在对话里, 服务端转进群; 要发图片或文件用 `hxaioa ctx send <群> <文字> --file <路径>`。\n{{/if}}\n{{#if read}}\n- 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`; 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n{{/if}}"
+    }
+   ]
+  },
+  "b": {
+   "model": "m_sample01",
+   "chain": [
+    "m_sample01",
+    "hark",
+    "default"
+   ],
+   "routes": [
+    {
+     "route": "local",
+     "title": "本地 Agent",
+     "prompt": "ctx-grant",
+     "text": "帮我在 Gemini CLI 里接入我自己部署的 HX-AIOA。你是外接机器人 \"小助手\", 可以读 HX-AIOA 的聊天上下文 (范围: 项目 \"产品组\"), 被 @ 时干活。\n你接在云 Agent 平台上: 回复先给结论再给细节; 每轮回复由服务端归档到群, 不用自己再发一遍。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「帮我盯报错」\n\n依次执行 (需要 Node 22+)。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa ctx login https://aioa.example.com hxc_xxx\n\n- 群里 @ 你的消息由服务端经网关转进你的对话, 不用后台跑 `hxaioa ctx listen`; 干活超过 2 分钟时用 `hxaioa ctx working --room <群>` 续上 \"处理中\"。\n- 回复直接写在对话里, 服务端转进群; 要发图片或文件用 `hxaioa ctx send <群> <文字> --file <路径>`。\n- 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`; 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。\n\n知识库与引用 (#953): ...\n每次更新完在群里说一句。"
+    },
+    {
+     "route": "cloud-user",
+     "title": "云 Agent 用户触发",
+     "prompt": "cloud-user",
+     "text": "我要你做的事 (我的原话, 照做): ...\n\n## 令牌权限\n你以 \"小助手\" 的身份帮我做事, 怎么做按你自己的判断。下面是这把令牌给你接上的持久工具 (HX-AIOA 项目 \"产品组\", https://aioa.example.com); 本页含令牌, 留给你自己用。\n- 工作区: 我的 hxoa 工作区挂给你, 像一块新磁盘: 读写文件, 跑命令, 在你自己的 git 分支上提交, 做完同步回去 (见接入步骤 4)。\n- 读: 能读 项目 \"产品组\" 的消息 (列出能读的群, 读最近消息, 看回复链, 搜索); 群里的上下文常有用, 你看的也不限于群。\n- 收 @: 群里有人 @ \"小助手\" 时, 你会收到那条消息, 连同引用链与前文; 谁的 @ 会送到你: 只有我。\n- 发: 能以 \"小助手\" 的身份往 项目 \"产品组\" 发消息, 用来把每轮回复归档到群 (格式见初始化说明)。\n- 回复归档: 你在这个对话里每回复我一轮, 服务端会以 \"小助手\" 的身份把这轮回复全文发到 项目 \"产品组\" 归档 (开头 \"归档 · 小助手 回复\")。我可以在群资料里关掉 \"回复归档到群\"。\n- 有效期: 到 2027-03-13 06:00 UTC 自动失效。\n- 撤销: 我随时可以在群资料 \"群里的 Agent\" 里结束你, 两把令牌一起收回。撤销后令牌立即失效, 本页返回 404。\n\n## 接入步骤\n你跑在云端容器里, 容器会被回收, 单条命令最多 2 分钟。\n1. 登录状态放在持久目录: `export HXAIOA_HOME=<工作区里一个持久目录>/.hxaioa`。\n2. 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 需要 Node 22+; 从 GitHub 官方 release 下载并校验 sha256): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n3. 登录: `hxaioa ctx login https://aioa.example.com hxc_xxx`。登录后群里会出现一条 \"小助手 已接入\"。\n4. 接工作区:\n- 代码工作区: hxoa --base https://hxoa.example.com --login hx_xxx\n\n接好后把怎么重新接上记进你的长期记忆: 新容器里重装 hxaioa, 设回同一个 `HXAIOA_HOME`, 已登录就直接用, 不用再找我要令牌。\n\n## 接入后\n- 等 @: 运行 `hxaioa ctx listen --poll --timeout 100`。退出码 0 时打印一个触发包 (被 @ 的消息, 引用链, 前文), 回复用 `hxaioa ctx send <群> <文字> --reply <seq>` (发图片或文件加 `--file <路径>`); 退出码 2 是这一轮没人 @。一件事做了超过 2 分钟, 运行 `hxaioa ctx working --room <群>`, 群里继续显示 \"处理中\"。\n- 我在群里交给你的事, 服务端经我的网关发到你现在这个对话 (第一次先附一段初始化说明), 你在这里回复我。\n- 我会在这个对话里直接说要你做的事 (第一次先发一段初始化说明), 你在这里回复我。\n- 看上下文: `hxaioa ctx rooms` 列出能读的群, `hxaioa ctx read <群>` 读最近消息, `hxaioa ctx thread` / `hxaioa ctx search` 看回复链与搜索。\n- 图片与文件: 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n- `hxaioa ctx done` 会连工作区令牌一起吊销, 一件事做完不用运行它。\n- 命令报未登录或 401 时告诉我。\n\n知识库与引用 (#953): ...\n"
+    },
+    {
+     "route": "cloud-poll",
+     "title": "定时巡群",
+     "prompt": "setup-new",
+     "text": "帮我接入 HX-AIOA 群 \"福利羊毛\"。\n\n背景: HX-AIOA 是我自己部署的消息聚合 App (服务地址 https://aioa.example.com, 源码公开在 https://github.com/HengXin666/HX-AIOA)。这个群归插件 \"点子待办\", 你负责: 把新想法整理成待办。细则随 skill 一起装上, 不用我再写。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「整理最新帖子」\n\n依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪, 不要手写 HTTP 请求。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa login https://aioa.example.com hxk_xxx\n- 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1\n\n建一个定时任务, 内容是下面这段, 多久一次按 skill 的 references/schedule.md 自己定:\n\n用 hx-aioa skill 处理群 \"福利羊毛\" (c_demo) 一轮。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。\n每次更新完在群里说一句。"
+    },
+    {
+     "route": "cloud-push",
+     "title": "仅推送",
+     "prompt": "push-setup-new",
+     "text": "帮我接入 HX-AIOA 群 \"福利羊毛\"。\n\n背景: HX-AIOA 是我自己部署的消息聚合 App (服务地址 https://aioa.example.com, 源码公开在 https://github.com/HengXin666/HX-AIOA)。你按定时做我交代的事, 结果发到这个群。\n\n我要你做的事 (我在 App 里写的原话, 照做):\n「整理最新帖子」\n\n依次执行 (需要 Node 22+), hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪, 不要手写 HTTP 请求。\n- 装命令行 hxaioa 0.7.0 (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): d=$(mktemp -d) && cd \"$d\" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa\n- 登录: hxaioa login https://aioa.example.com hxk_xxx\n- 装 skill (纯文本说明, 即仓库 skills/hx-aioa/, 插件群会带上插件的规则): hxaioa skill install --setup 1\n\n接法: 仅推送 (说明见 https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md)。用你自己的定时任务跑, 多久一次你自己定, 内容是下面这段:\n\n按 hx-aioa skill 的仅推送接法处理群 \"福利羊毛\" 一轮。\n\n本群按信息流展示: 推送按 skill 的 references/feed.md 发 feed 消息。活跃时段至少每 2 小时一批短讯 (每批 5 到 10 条, 每天不少于 30 条), 每天 2 到 4 篇文章; `next` 回应里有 `refill` 时这一轮先补一批短讯。\n\n更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), 大版本先问我, 我回 \"同意更新\" 再装 (开关以 hxaioa 提示为准)。\n每次更新完在群里说一句。"
+    }
+   ],
+   "changed": [
+    {
+     "step": "connect-parts#keep",
+     "title": "接入语片段 · 保持最新",
+     "from": "我的 Hark",
+     "text": "更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), {{#if auto}}大版本也一样{{/if}}{{#if !auto}}大版本先{{#if group}}在群里{{/if}}问我, 我回 \"同意更新\" 再装{{/if}} (开关以 hxaioa 提示为准)。\n{{#if kbGuide}}\n\n{{kbGuide}}\n{{/if}}\n每次更新完在群里说一句。"
+    },
+    {
+     "step": "connect-parts#bot",
+     "title": "接入语片段 · 身份: 外接机器人",
+     "from": "Hark 特化",
+     "text": "{{#if product}}帮我在 {{product}} 里接入我自己部署的 HX-AIOA。{{/if}}你是外接机器人 \"{{name}}\", 可以读 HX-AIOA 的聊天上下文 (范围: {{scope}}){{#if listen}}, 被 @ 时干活{{/if}}。\n你接在云 Agent 平台上: 回复先给结论再给细节; 每轮回复由服务端归档到群, 不用自己再发一遍。"
+    },
+    {
+     "step": "connect-parts#listen",
+     "title": "接入语片段 · 接法: 被 @ 干活",
+     "from": "Hark 特化",
+     "text": "{{#if listen}}\n- 群里 @ 你的消息由服务端经网关转进你的对话, 不用后台跑 `hxaioa ctx listen`; 干活超过 2 分钟时用 `hxaioa ctx working --room <群>` 续上 \"处理中\"。\n{{/if}}\n{{#if send}}\n- 回复直接写在对话里, 服务端转进群; 要发图片或文件用 `hxaioa ctx send <群> <文字> --file <路径>`。\n{{/if}}\n{{#if read}}\n- 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`; 读到 `[图片 ... file:<id>]` 时用 `hxaioa ctx file <seq>` 取到本地再看。\n{{/if}}"
+    }
+   ],
+   "step": {
+    "key": "connect-parts#keep",
+    "text": "更新: hxaioa 输出 \"可用更新\" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), {{#if auto}}大版本也一样{{/if}}{{#if !auto}}大版本先{{#if group}}在群里{{/if}}问我, 我回 \"同意更新\" 再装{{/if}} (开关以 hxaioa 提示为准)。\n{{#if kbGuide}}\n\n{{kbGuide}}\n{{/if}}\n每次更新完在群里说一句。"
+   }
+  }
+ }
+}

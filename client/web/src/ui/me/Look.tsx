@@ -1,10 +1,12 @@
 import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, useAppearance, type ChatLook } from "../../core/appearance";
+import { TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, type TopicRefLook } from "@hx-aioa/protocol";
+import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefLookOf, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
+import { TopicRefPreview } from "./TopicRefPreview";
 
 const MODES: { value: ThemeMode; label: string }[] = [
   { value: "light", label: "浅色" },
@@ -46,6 +48,14 @@ export default function Look() {
           set={(v) => appearance.set({ chat: v === CHAT_LOOK_DEFAULT ? null : (v as ChatLook) })}
           items={CHAT_LOOKS.map((k) => ({ value: k, label: CHAT_LOOK_TEXT[k] }))}
         />
+      </Group>
+      <Group title="议题引用">
+        <Choice
+          value={topicRefLookOf(user)}
+          set={(v) => appearance.set({ topicRef: v === TOPIC_REF_LOOK_DEFAULT ? null : (v as TopicRefLook) })}
+          items={TOPIC_REF_LOOKS.map((k) => ({ value: k, label: TOPIC_REF_LOOK_TEXT[k] }))}
+        />
+        <TopicRefPreview look={topicRefLookOf(user)} />
       </Group>
       <Group title="强调色">
         <Choice

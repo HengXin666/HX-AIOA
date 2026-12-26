@@ -423,18 +423,34 @@ function presetFilter(ws: WebSocket): CtxStreamFilter {
 // 订阅读得到的群 (#1529): 重算前后不同才让副本作废
 const seen = (s: StreamSub): string => (isGrantSub(s) ? [...(s.rd.guard?.only ?? [])].sort().join(",") : "");
 const onlyOf = (s: StreamSub): ReadonlySet<string> | null => (isGrantSub(s) && s.rd.guard ? s.rd.guard.only : null);
+// 议题范围 (#844) 读得到的议题 (各收进来几条) 与能不能读群流 (#1794 第四片): 变了让副本作废那个群的群尾巴与议题页; 不是议题范围的为空
+const reachKey = (s: StreamSub): string => {
+  const r = isGrantSub(s) ? s.rd.reach : null;
+  return r ? `${r.stream ? 1 : 0}|${[...r.topics].map(([id, got]) => `${id}:${got.size}`).sort().join(",")}` : "";
+};
+const reachRoom = (s: StreamSub): string | null => (isGrantSub(s) && s.grant.scope.kind === "room" ? s.grant.scope.channel : null);
 
 /**
  * 读得到的群变了时给副本的作废帧 (#1794): 群尾巴, 议题页, 议题列表只随自己那个群看不看得到变, 只按变了的群推 room 与 topics
  * (副本据此作废那个群的页, 全部搜索与碰到它的单条回应); 读不出群集合或变得太多照旧推 scope 整份作废。
+ * 议题范围令牌读得到的议题变了 (第四片: 它的群尾巴页按议题补, 议题删了, 切点改了范围) 同样推那个群的 room 与 topics。
  */
 export function scopeDirty(was: StreamSub, now: StreamSub, ts = Date.now()): CtxRelayDirty[] {
-  if (seen(was) === seen(now)) return [];
-  const a = onlyOf(was);
-  const b = onlyOf(now);
-  const changed = a && b ? [...new Set([...a, ...b])].filter((r) => a.has(r) !== b.has(r)).sort() : null;
-  if (!changed || changed.length > SCOPE_ROOMS_MAX) return [{ t: "ctx_relay_dirty", what: "scope", ts }];
-  return changed.flatMap((room) => ROOM_DIRTY.map((what): CtxRelayDirty => ({ t: "ctx_relay_dirty", what, room, ts })));
+  const scope: CtxRelayDirty[] = [{ t: "ctx_relay_dirty", what: "scope", ts }];
+  let changed: string[] = [];
+  if (seen(was) !== seen(now)) {
+    const a = onlyOf(was);
+    const b = onlyOf(now);
+    if (!a || !b) return scope;
+    changed = [...new Set([...a, ...b])].filter((r) => a.has(r) !== b.has(r));
+  }
+  if (reachKey(was) !== reachKey(now)) {
+    const room = reachRoom(now) ?? reachRoom(was);
+    if (!room) return scope;
+    if (!changed.includes(room)) changed.push(room);
+  }
+  if (changed.length > SCOPE_ROOMS_MAX) return scope;
+  return changed.sort().flatMap((room) => ROOM_DIRTY.map((what): CtxRelayDirty => ({ t: "ctx_relay_dirty", what, room, ts })));
 }
 
 function isRelay(ws: WebSocket): boolean {

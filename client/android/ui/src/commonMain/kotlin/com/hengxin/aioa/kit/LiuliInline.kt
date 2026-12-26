@@ -179,7 +179,7 @@ private fun styleOf(mark: InlineMark, fg: Color, link: Color, c: LiuliChatColors
     InlineMark.Spoiler -> null
 }
 
-private fun build(doc: InlineDoc, fg: Color, link: Color, c: LiuliChatColors, tint: Color, padCode: TextUnit, padAt: TextUnit): Built {
+private fun build(doc: InlineDoc, fg: Color, link: Color, c: LiuliChatColors, tint: Color, padCode: TextUnit, padAt: TextUnit, refs: Map<Int, TopicRefHit> = emptyMap()): Built {
     fun AnnotatedString.Builder.pad(mark: InlineMark) = withStyle(SpanStyle(fontSize = PAD_FONT, letterSpacing = if (mark == InlineMark.Code) padCode else padAt)) { append(PAD) }
     val b = AnnotatedString.Builder()
     val chips = mutableListOf<Chip>()
@@ -212,6 +212,13 @@ private fun build(doc: InlineDoc, fg: Color, link: Color, c: LiuliChatColors, ti
             i = s.end
             continue
         }
+        // 议题#号 (#1782): 看得到的换成胶囊占位
+        val ref = refs[i]
+        if (ref != null) {
+            b.appendTopicRef(ref.id, doc.text.substring(ref.start, ref.end))
+            i = ref.end
+            continue
+        }
         doc.spans.forEachIndexed { k, s ->
             if (s.start == i && s.mark != InlineMark.Spoiler) {
                 if (s.mark in padded) {
@@ -235,10 +242,17 @@ private fun build(doc: InlineDoc, fg: Color, link: Color, c: LiuliChatColors, ti
 fun LiuliText(text: String, style: TextStyle, fg: Color, link: Color, tint: Color, me: String? = null, maxWidth: Dp = Dp.Infinity, at: List<String> = emptyList()) {
     val c = liuliChatColors()
     val doc = remember(text, me, at) { parseInline(text, me, at) }
-    if (doc.spans.isEmpty()) { BasicText(text, style = style); return }
+    val known = topicRefsOf(text)
+    // 行内代码与剧透里的号不认
+    val refs = remember(doc, known) {
+        if (known.isEmpty()) emptyMap()
+        else TopicRefs.find(doc.text).filter { h -> h.id in known && doc.spans.none { (it.mark == InlineMark.Code || it.mark == InlineMark.Spoiler) && h.start < it.end && it.start < h.end } }.associateBy { it.start }
+    }
+    val refInline = rememberTopicRefInline(known, style, fg)
+    if (doc.spans.isEmpty() && refs.isEmpty()) { BasicText(text, style = style); return }
     val d = LocalDensity.current
-    val built = remember(doc, fg, link, c, tint, d) {
-        with(d) { build(doc, fg, link, c, tint, (InlineSize.codeMargin + InlineSize.codePad).toSp(), InlineSize.atPad.toSp()) }
+    val built = remember(doc, fg, link, c, tint, d, refs) {
+        with(d) { build(doc, fg, link, c, tint, (InlineSize.codeMargin + InlineSize.codePad).toSp(), InlineSize.atPad.toSp(), refs) }
     }
     val measurer = rememberTextMeasurer()
     val inline = remember(built, style, d, maxWidth) {
@@ -255,7 +269,7 @@ fun LiuliText(text: String, style: TextStyle, fg: Color, link: Color, tint: Colo
         Modifier.drawBehind { layout?.let { l -> built.chips.forEach { chip -> drawChip(l, chip, style.fontSize.toPx()) } } },
         style = style,
         onTextLayout = { layout = it },
-        inlineContent = inline,
+        inlineContent = inline + refInline,
     )
 }
 

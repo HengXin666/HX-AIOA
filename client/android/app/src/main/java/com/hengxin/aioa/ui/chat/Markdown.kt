@@ -20,7 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -33,7 +35,12 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.TopicRefInfo
+import com.hengxin.aioa.kit.TopicRefs
+import com.hengxin.aioa.kit.appendTopicRef
 import com.hengxin.aioa.kit.isAt
+import com.hengxin.aioa.kit.rememberTopicRefInline
+import com.hengxin.aioa.kit.topicRefsOf
 import com.hengxin.aioa.kit.mentionAt
 import com.hengxin.aioa.proto.LinkRoute
 import com.hengxin.aioa.proto.plainLine
@@ -50,7 +57,8 @@ sealed interface MdBlock {
 
 /** 渲染用到的颜色, 由气泡决定。 */
 /** at: 要高亮的 @名字 (#131), 长的在前。 */
-data class MdColors(val text: Color, val muted: Color, val link: Color, val codeBg: Color, val at: List<String> = emptyList())
+/** refs: 正文里看得到的 议题#号 (#1782), 画成胶囊占位; 由 MarkdownText 按 LocalTopicRefs 填, 调用方不用给。 */
+data class MdColors(val text: Color, val muted: Color, val link: Color, val codeBg: Color, val at: List<String> = emptyList(), val refs: Map<Long, TopicRefInfo> = emptyMap())
 
 private const val FENCE = "```"
 private const val MAX_HEADING = 6
@@ -128,6 +136,8 @@ private fun linkStyles(c: MdColors) = TextLinkStyles(
 /** 行内: `代码`, **粗**, *斜*, ~~删除~~, [文字](链接), 裸链接 (http(s)://, www., github.com/, 到中文或全角标点为止)。 */
 fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedString {
     val links = linkStyles(c)
+    // 议题#号 (#1782, 切点 ui.chat.message.topicref): 看得到的换成胶囊占位, 其余原样; 代码与链接文字里不认
+    val refs = if (c.refs.isEmpty()) emptyMap() else TopicRefs.find(src).filter { it.id in c.refs }.associateBy { it.start }
     var i = 0
     while (i < src.length) {
         val ch = src[i]
@@ -140,7 +150,9 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
             return true
         }
         val bare = if (ch in BARE_HEADS) LinkRoute.bareAt(src, i) else null
+        val ref = refs[i]
         when {
+            ref != null -> { appendTopicRef(ref.id, src.substring(ref.start, ref.end)); i = ref.end }
             ch == '\\' && i + 1 < src.length -> { append(src[i + 1]); i += 2 }
             ch == '`' -> {
                 val end = src.indexOf('`', i + 1)
@@ -158,7 +170,7 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
                 val end = if (close > i) src.indexOf(')', close) else -1
                 if (close > i && end > close) {
                     val url = src.substring(close + 2, end).trim()
-                    withLink(LinkAnnotation.Url(url, links)) { append(inlineMarkdown(src.substring(i + 1, close), c)) }
+                    withLink(LinkAnnotation.Url(url, links)) { append(inlineMarkdown(src.substring(i + 1, close), c.copy(refs = emptyMap()))) }
                     i = end + 1
                 } else { append(ch); i++ }
             }
@@ -181,15 +193,18 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
 @Composable
 fun MarkdownText(text: String, colors: MdColors, modifier: Modifier = Modifier) {
     val blocks = remember(text) { parseMarkdown(text) }
+    val refs = topicRefsOf(text)
+    val c = if (refs.isEmpty()) colors else colors.copy(refs = refs)
+    val inline = rememberTopicRefInline(refs, TextStyle(fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp), colors.text)
     // 纯文本消息最常见, 直接一个 Text, 少一层布局
     val single = blocks.singleOrNull() as? MdBlock.Para
     if (single != null) {
-        val s = remember(text, colors) { inlineMarkdown(single.text, colors) }
-        Text(s, modifier, color = colors.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp)
+        val s = remember(text, c) { inlineMarkdown(single.text, c) }
+        Text(s, modifier, color = colors.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp, inlineContent = inline)
         return
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        blocks.forEach { Block(it, colors) }
+        blocks.forEach { Block(it, c, inline) }
     }
 }
 
@@ -197,26 +212,27 @@ private const val BODY_SP = 15
 private const val LINE_SP = 21
 
 @Composable
-private fun Block(b: MdBlock, c: MdColors) {
+private fun Block(b: MdBlock, c: MdColors, inline: Map<String, InlineTextContent>) {
     when (b) {
-        is MdBlock.Para -> Text(inlineMarkdown(b.text, c), color = c.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp)
+        is MdBlock.Para -> Text(inlineMarkdown(b.text, c), color = c.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp, inlineContent = inline)
         is MdBlock.Heading -> Text(
             inlineMarkdown(b.text, c),
             color = c.text,
             fontWeight = FontWeight.SemiBold,
             fontSize = (BODY_SP + (MAX_HEADING - b.level).coerceAtMost(4)).sp,
+            inlineContent = inline,
         )
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(c.link, CODE_SHAPE))
             Column(Modifier.padding(start = 8.dp)) {
-                MarkdownText(b.lines.joinToString("\n"), c.copy(text = c.muted))
+                MarkdownText(b.lines.joinToString("\n"), c.copy(text = c.muted, refs = emptyMap()))
             }
         }
         is MdBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             b.items.forEach { (mark, t) ->
                 Row {
                     Text(mark, Modifier.padding(end = 6.dp), color = c.muted, fontSize = BODY_SP.sp)
-                    Text(inlineMarkdown(t, c), color = c.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp)
+                    Text(inlineMarkdown(t, c), color = c.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp, inlineContent = inline)
                 }
             }
         }

@@ -1,4 +1,5 @@
 import { topicCardKey, topicEndKey, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { topicRefs } from "../../core/topic-refs";
 
 // 议题 (#832) 的截图假数据, 给 ?chatmock&topic=1..4 用 (同样图 docs/design/mockups/topic.html 四帧):
 // 群流里一张进行中的议题卡 (开议题时收进两条群消息, 折在卡底), 一个已结的议题 (原卡 + 结论卡); 议题里三条消息 (带 topic, 群流不显示) 与两条改卡记录
@@ -107,4 +108,21 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
 export function topicFlood(pages: number, ev: Ev, who: Who[]) {
   const n = pages * 50;
   return Array.from({ length: n }, (_, i) => (i % 10 ? ev(who[i % who.length]!, "议题里的讨论", 0.3 * (1 - i / n), { topic: 1 }) : ev(who[(i / 10) % who.length]!, `往前第 ${n / 10 - i / 10} 条群消息`, 0.3 * (1 - i / n))));
+}
+
+// &topicref: 正文里 议题#号 的胶囊 (#1782, 图例 B): 进行中, 已结, 放弃, 看不到的号原样文字, 代码里与下级编号不认; 我那条在自己的气泡里
+export function topicRefScenario({ ev, ch, me, lin, helper }: { ev: Ev; ch: string; me: Who; lin: Who; helper: Who }) {
+  topicRefs.prime(
+    [
+      { id: 24890, room: ch, title: "议题引用可点击跳转+状态图标·格式先图例", status: "open" },
+      { id: 24685, room: ch, title: "Agent 工作中控件统一", status: "done" },
+      { id: 24102, room: "g2", title: "旧版待办同步", status: "dropped" },
+    ],
+    [99999],
+  );
+  return [
+    ev(lin, "这个先看 议题#24890, 跟 议题#24685 是一类问题; 议题#24102 已经放弃了", 2.5),
+    ev(helper, "不认的: #24924 是消息号, `议题#24890` 在代码里, 议题#24890.3 是下级编号, 议题#99999 你看不到", 1.5),
+    ev(me, "收到, 议题#24890 图例今晚出", 0.5),
+  ];
 }
