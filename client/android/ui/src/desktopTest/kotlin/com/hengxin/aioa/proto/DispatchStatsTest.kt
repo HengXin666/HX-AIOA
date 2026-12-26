@@ -15,8 +15,16 @@ class DispatchStatsTest {
     @Test fun 解码与表格() {
         val s = DispatchStats.parse(sample)
         assertEquals(listOf("群", "派活", "完成", "失败", "超时", "在跑"), DispatchStats.HEADERS)
-        assertEquals(listOf(listOf("UI/UX产研大群", "12", "9", "1", "1", "1"), listOf("r2", "3", "1", "0", "0", "2 · 排队 1")), DispatchStats.rows(s), "没名字写群 id, 排队另写")
+        assertEquals(listOf(listOf("UI/UX产研大群", "12", "9 (75.0%)", "1", "1", "1"), listOf("r2", "3", "1 (33.3%)", "0", "0", "2 · 排队 1")), DispatchStats.rows(s), "没名字写群 id, 排队另写")
         assertEquals("0 · 排队 1", DispatchStats.rows(s, mapOf("r2" to 0))[1][5], "收到过推送的群用本地在跑数")
+    }
+
+    @Test fun 可比结论接在副标题后() {
+        val o = JSONObject(sample.toString()).put("quant", org.json.JSONArray("""[{"key":"doneRate","text":"完成率 66.7%, 上一个 3 天 75.0%, 低 8.3 个点, 变差","verdict":"bad"}]"""))
+        val s = DispatchStats.parse(o)
+        assertEquals("近 3 天 · 截至 12:20 · 完成率 66.7%, 上一个 3 天 75.0%, 低 8.3 个点, 变差", DispatchStats.description(s, TimeZone.getTimeZone("Asia/Shanghai")))
+        assertEquals(true, Quant.anyBad(s.quant))
+        assertEquals("近 3 天 · 截至 12:20", DispatchStats.description(DispatchStats.parse(sample), TimeZone.getTimeZone("Asia/Shanghai")), "老服务端没有结论照旧")
     }
 
     @Test fun 截至时刻() {

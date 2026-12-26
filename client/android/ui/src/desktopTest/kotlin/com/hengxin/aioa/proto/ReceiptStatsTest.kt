@@ -28,6 +28,8 @@ class ReceiptStatsTest {
     @Test fun 合计行听的人去重() {
         assertEquals("合计: 2 个在听 · 回执 6 / 应回执 7 · 省下等待 1 时 15 分 · 在线订阅 1", ReceiptStats.totalText(ReceiptStats.parse(sample).agents))
         assertEquals("合计: 0 个在听 · 回执 0 / 应回执 0 · 省下等待 0 分 · 在线订阅 0", ReceiptStats.totalText(emptyList()))
+        val given = ReceiptStats.parse(JSONObject(sample.toString()).put("totals", JSONObject("""{"receipts":166,"turns":166,"savedMs":0,"live":0,"listeners":3}""")))
+        assertEquals("合计: 3 个在听 · 回执 166 / 应回执 166 · 省下等待 0 分 · 在线订阅 0", ReceiptStats.totalText(given), "服务端给了合计就用它 (#1736 单一口径)")
     }
 
     @Test fun 省下等待同协议取整() {

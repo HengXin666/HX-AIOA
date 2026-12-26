@@ -42,7 +42,7 @@ test("额度总量: 小额度的可复用排在充足的新人后面, 末行与�
 test("派活没接成 (#1294): 次行四类次数, 拒接过的单列一段写原话, 不混进额度用完或卡住", () => {
   const bad = A("bad", { refused: { kind: "no_workspace", at: 1, said: "我不走工作区授权" } });
   const text = poolLines({ agents: [bad, A("f", { quotaLeft: 5 })], pick: [A("f", { quotaLeft: 5 })], fails: { policy_refused: 2, no_workspace: 1, no_quota: 0, timeout: 3 } });
-  assert.equal(text.split("\n")[1], "派活没接成: 策略拒接 2, 工作区没开 1, 没额度 0, 超时没回应 3");
+  assert.equal(text.split("\n")[1], "近 3 天派活没接成: 策略拒接 2, 工作区没开 1, 没额度 0, 超时没回应 3");
   assert.match(text, /拒接过 \(不再派\) 1:\n {2}原名-bad \(gw\/bad\) \| 工作区没开 \| 已拒接 · 不再派: "我不走工作区授权" \| 额度未知/);
   assert.doesNotMatch(text, /额度用完或卡住/);
 });
@@ -55,4 +55,14 @@ test("待报到不算在干活: 首行分开数, 单列待报到一段", () => {
   assert.match(text.split("\n")[0], /在干活 1, 待报到 1,/);
   assert.match(text, /在干活 1:\n {2}服务端-跑 /);
   assert.match(text, /待报到 \(没开工\) 1:\n {2}服务端-等 \(gw\/wait\) \| 议题 #24482 \| 待报到 \| 额度未知/);
+});
+
+// #1736: 首行的在干活 / 可复用 / 待报到取服务端 stats, 分段同一判据; 没经桥接却忙的不算在干活, 单列别处忙
+test("口径统一: 首行数取服务端 stats, 别处忙的不进在干活, 已接入但没桥接的不算可复用", () => {
+  const other = A("other", { busy: true, quotaLeft: 50 });
+  const att = A("att", { attached: true, quotaLeft: 90 });
+  const text = poolLines({ agents: [other, att], pick: [att], stats: { total: 2, working: 0, pending: 0, reusable: 0, quotaOut: 0 } });
+  assert.match(text.split("\n")[0], /在干活 0, 待报到 0, 可复用 0,/);
+  assert.match(text, /在干活 0:\n可复用 0:/);
+  assert.match(text, /别处忙 \(不经本群派活\) 1:\n {2}原名-other/);
 });

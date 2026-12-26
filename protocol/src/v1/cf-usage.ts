@@ -1,6 +1,7 @@
 // CF 额度 (#215): GET /api/v1/cf/usage 的返回; 带 ?bucket=1h|30m 时另给今天 (UTC 日) 的时段序列 timeline。
 // 见 docs/deploy/cf-usage.md "按时段"。
 import { PATH_CTX } from "./ctx";
+import { QUANT_HOUR_MS, quantLine, quantNum, type QuantLine } from "./quant";
 
 /** 时段桶: 1h (默认) 或 30m。 */
 export const CF_BUCKETS = ["1h", "30m"] as const;
@@ -36,6 +37,10 @@ export type CfSeries = {
   projected?: (number | null)[];
   projection?: CfProjection;
   unavailable?: string;
+  // #1736: prev 昨天 (UTC 日) 每桶的量, 与 points 同桶; red 每日红线 (免费额度 × 红线比例), 只有有预算的五项带; quant 可比的结论行 (服务端算好)
+  prev?: number[];
+  red?: number;
+  quant?: QuantLine[];
 };
 
 /** start: 今天 UTC 0 点 (毫秒); resetAt: 下次重置 (明天 UTC 0 点); count: 一天的桶数; at: 数据时间。 */
@@ -223,3 +228,21 @@ export type CfEndpoints = { day: string; at: number; since: number; days: CfEpDa
 export const isCfEpDays = (v: unknown): v is CfEpDays => (CF_EP_DAYS as readonly unknown[]).includes(v);
 // Web 按接口区块的界面切点 (#1504): 入参 CfEndpoints + 维度 + 账单, 结果排行 (core 是 Web cf-endpoints-model 的 rank)
 export const POINT_CF_EP_RANK = "ui.cf.endpoints.rank";
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const sumTo = (xs: readonly number[] | undefined, n: number) => (xs ?? []).slice(0, n).reduce((a, b) => a + b, 0);
+
+/** 时段序列的可比两行 (#1736): 今天已收完的桶对昨天同时段 (越少越好); 有红线的再比超红线的桶数 (红线按满载摊到每桶, 越少越好); 还没收完一桶或没有昨天的读数时不给。 */
+export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind" | "points" | "prev" | "red">, f: { bucketMs: number; count: number; elapsed: number }): QuantLine[] {
+  if (s.kind !== "sum" || !s.points || !s.prev) return [];
+  const n = f.elapsed - 1;
+  if (n < 1) return [];
+  const span = `${pad2(0)}–${pad2(Math.round((n * f.bucketMs) / QUANT_HOUR_MS))} 时`;
+  const out = [quantLine({ key: `${s.key}.span`, label: `${s.label} ${span}`, value: sumTo(s.points, n), unit: "count", better: "down", suffix: ` ${s.unit}`, base: { label: "昨天同时段", value: sumTo(s.prev, n) } })];
+  if (!s.red) return out;
+  const per = s.red / f.count;
+  const over = (xs: readonly number[]) => xs.slice(0, n).filter((v) => v > per).length;
+  const label = `超红线 (每${f.bucketMs >= QUANT_HOUR_MS ? "小时" : "桶"} ${quantNum(per)} ${s.unit}) 的时段`;
+  out.push(quantLine({ key: `${s.key}.red`, label, value: over(s.points), unit: "count", better: "down", suffix: " 个", abs: true, base: { label: "昨天同时段", value: over(s.prev) } }));
+  return out;
+}

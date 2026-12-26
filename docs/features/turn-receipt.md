@@ -36,3 +36,5 @@
 
 - `agent.turn.receipt` (服务端, 登记在协议 `AOP_POINTS`): 入参 `{ grant, channel, seq, state, from, reason, reply, ms }` (`from` 是起回合那条的发送者 `TurnReceiptFrom`, 认不出为 null), 结果 `{ to?, text }`; `core:turn-receipt` 见上。插件可改收件人, 改文案, 或短路不发 (不给 `to`)。
 - `receipt.stats.read` (服务端): 入参 `{ uid, since, now }`, 结果 `ReceiptStats`; `core:receipt-window` 即上面的查询。出口再按看的人收窄群。
+
+- 可比 (#1736): 响应带服务端合计 `totals` 与 `prev` / `quant`, 见 [quant-compare.md](quant-compare.md)。

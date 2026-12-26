@@ -36,7 +36,7 @@ fun DispatchStatsBody(v: DispatchStatsUi, onRefresh: () -> Unit = {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(DispatchStats.TITLE, c.text, 16, weight = FontWeight.SemiBold)
-                v.data?.let { Text(DispatchStats.asOf(it.now), c.textSecondary, 12) }
+                v.data?.let { Text(DispatchStats.description(it), c.textSecondary, 12) }
             }
             HxButton("刷新", onRefresh, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "refresh-cw")
         }

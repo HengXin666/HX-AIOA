@@ -1,4 +1,4 @@
-import { PATH_RECEIPT_STATS, RECEIPT_STATS_COLUMNS, RECEIPT_STATS_TITLE, dispatchStatsAsOf, navHref, receiptListenersText, receiptSavedText, receiptTotals, type ReceiptAgentStats, type ReceiptStats } from "@hx-aioa/protocol";
+import { PATH_RECEIPT_STATS, RECEIPT_STATS_COLUMNS, RECEIPT_STATS_TITLE, dispatchStatsAsOf, navHref, quantDescription, receiptListenersText, receiptSavedText, receiptTotalText, type ReceiptAgentStats, type ReceiptStats } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -31,11 +31,6 @@ function useReceiptStats(open: boolean) {
 
 const cellOf = (a: ReceiptAgentStats, key: (typeof RECEIPT_STATS_COLUMNS)[number]["key"]): string => (key === "listeners" ? receiptListenersText(a.listeners) : key === "savedMs" ? receiptSavedText(a.savedMs) : key === "receipts" && a.missed.length ? `${a.receipts} (漏 ${a.missed.length})` : String(a[key]));
 
-function totalText(agents: readonly ReceiptAgentStats[]): string {
-  const t = receiptTotals(agents);
-  return `合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${receiptSavedText(t.savedMs)} · 在线订阅 ${t.live}`;
-}
-
 /** 云 Agent 页的回执监听弹窗: 一行一个桥接 Agent, 群名点了进群。 */
 export function ReceiptStatsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data, fail, load } = useReceiptStats(open);
@@ -53,12 +48,12 @@ export function ReceiptStatsDialog({ open, onClose }: { open: boolean; onClose: 
     <div className="flex flex-col gap-3">
       <KitQuiet>{NOTE}</KitQuiet>
       <KitTable cols={["Agent", "群", ...RECEIPT_STATS_COLUMNS.map((c) => c.label)]} rows={rows} />
-      <KitQuiet>{totalText(agents)}</KitQuiet>
+      <KitQuiet>{data ? receiptTotalText(data) : ""}</KitQuiet>
     </div>
   );
   const body = fail && !data ? <KitError title="回执监听取不到" reason={fail} onRetry={load} /> : !data ? <KitLoading rows={4} /> : rows.length ? table : <KitQuiet>{EMPTY}</KitQuiet>;
   return (
-    <KitOverlay open={open} onClose={onClose} title={RECEIPT_STATS_TITLE} description={data ? dispatchStatsAsOf(data.now) : undefined} size="lg"
+    <KitOverlay open={open} onClose={onClose} title={RECEIPT_STATS_TITLE} description={data ? quantDescription(dispatchStatsAsOf(data.now), data.quant) : undefined} size="lg"
       footer={
         <Button variant="outline" onClick={load}>
           <RefreshCw />
