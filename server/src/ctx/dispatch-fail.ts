@@ -7,6 +7,7 @@ import { roleIn } from "../room-access";
 import { aop } from "../aop/run";
 import type { Bridge } from "./store";
 import { stable } from "../schema-ver";
+import { agentsTouch } from "./agents-touch";
 import { dispatchDaysFill } from "./dispatch-stats";
 import { quantDays } from "./quant-day";
 
@@ -91,6 +92,7 @@ export function clearNoWorkspace(core: Core, uid: string, gateway: string, agent
   const next = cur.filter((r) => !hit(r));
   sql.exec(SUM_PUT, uid, JSON.stringify(next));
   cacheOf(sql).set(uid, next);
+  agentsTouch(); // 拒接变了, 人员池镜像重算 (#1803)
   return true;
 }
 
@@ -112,6 +114,7 @@ export async function noteFail(core: Core, g: CtxGrant, x: FailNote, now = Date.
   const next = newestFirst([{ ...row, count: (cur.find(same)?.count ?? 0) + 1 }, ...cur.filter((r) => !same(r))]);
   sql.exec(SUM_PUT, g.uid, JSON.stringify(next));
   cacheOf(sql).set(g.uid, next);
+  agentsTouch();
   return out.kind;
 }
 

@@ -1,5 +1,6 @@
 import { PRUNE_BATCH } from "../constants";
 import { KEEP_MS, type HubRuns, type RunRow, type RunsVia } from "./run-hub";
+import { agentsTouch } from "../ctx/agents-touch";
 
 export type { RunRow } from "./run-hub";
 
@@ -28,6 +29,7 @@ export class RunStore {
   ) {}
 
   private keep(r: RunRow): RunRow {
+    agentsTouch();
     const k = rowKey(r);
     this.mem.delete(k);
     this.mem.set(k, r);

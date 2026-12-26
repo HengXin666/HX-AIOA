@@ -6,6 +6,10 @@ import {
   CTX_OP_KIND,
   CTX_RELAY_READ_Q_MAX,
   CTX_RELAY_READ_ROOMS_MAX,
+  CTX_RELAY_QUOTA_MAX,
+  CLOUD_AGENT_PLUGIN,
+  type AgentsRead,
+  type CtxRelayQuota,
   ctxOpSnapWanted,
   ctxStreamKeyId,
   type CtxAskFrame,
@@ -25,6 +29,9 @@ import {
 import { bareId } from "../cloud-agent/render";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
+import { AgentsMirrorPush } from "./agents-mirror";
+import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { applyRelayReads } from "./quota-fill";
 import { groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
@@ -69,10 +76,15 @@ export class StreamHub {
   // 每条 ask 最近一次有回复的时刻: 长轮询取回复途中 (等网关) 到的回调不漏醒
   private readonly askSeen = new Map<string, number>();
 
+  // 人员池镜像推给读副本 (#1803)
+  readonly agents: AgentsMirrorPush;
+
   constructor(
     private readonly core: () => Core,
     private readonly host: WsHost | null,
-  ) {}
+  ) {
+    this.agents = new AgentsMirrorPush(core, host);
+  }
 
   /** 新连接: 先 hello, 再从 cursor 补发到 head (一批一帧); listen 为 false 的 relay 连接不收触发 (#1730), hello 写明。 */
   async attach(ws: WebSocket, sub: StreamSub, cursor: number, relay = false, listen = true): Promise<void> {
@@ -370,6 +382,7 @@ export class StreamHub {
     } catch {
       return;
     }
+    if ((f as { t?: string }).t === "ctx_relay_quota") return this.relayQuota(ws, f as Partial<CtxRelayQuota>);
     const what = f.what === "search" && typeof f.q === "string" ? searchWhat(f.q) : f.what === "topic" ? WHAT_TOPIC : f.what === "messages" ? WHAT_READ : null;
     if (f.t !== "ctx_relay_read" || !what || (f.q?.length ?? 0) > CTX_RELAY_READ_Q_MAX || !Array.isArray(f.rooms)) return;
     const sub = await this.grantSubOf(ws);
@@ -381,6 +394,19 @@ export class StreamHub {
       if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;
       for (const t of tasks) core.ctx.store.noteRead(sub.grant.id, t, room, what, "");
     }
+  }
+
+  /** 读副本交回的补读结果 (#1803): 只认有 dispatch 的令牌, 只记颁发人自己的网关, 照 Worker 代取送回同样读进读数簿。 */
+  private async relayQuota(ws: WebSocket, f: Partial<CtxRelayQuota>): Promise<void> {
+    if (!Array.isArray(f.reads)) return;
+    const sub = await this.grantSubOf(ws);
+    const g = sub?.grant;
+    const core = this.core();
+    if (!g || !g.perms.includes("dispatch") || !core.l2a?.on(CLOUD_AGENT_PLUGIN, g.uid)) return;
+    const mine = new Set((await (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid).list()).map((x) => x.id));
+    const now = Date.now();
+    const reads = f.reads.slice(0, CTX_RELAY_QUOTA_MAX).filter((r): r is AgentsRead => !!r && typeof r.gateway === "string" && mine.has(r.gateway) && typeof r.accountId === "string" && !!r.accountId && typeof r.at === "number" && r.at <= now && (r.error === undefined || typeof r.error === "string"));
+    applyRelayReads(g.uid, reads);
   }
 }
 

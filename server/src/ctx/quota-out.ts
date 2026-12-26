@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, cloudQuotaLeft, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { bridgedRunning } from "../cloud-agent/bridge-runs";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -7,13 +7,13 @@ import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { type GrantPoints } from "./grant-points";
 import { aop } from "../aop/run";
+import { agentsTouch } from "./agents-touch";
 
 // 额度用完的记号与移出待命池 (#1158 P3): 读数剩 0 或派活收到 402 的 Agent 标 quotaOut, 不忙且没有有效桥接的移到 未使用/<平台>/额度用完
 // 记号只放内存 (同 quota-watch.ts 的 lastLeft): 全站一个 Hub DO, 换实例丢了, 下一次带额度查列表时读数补上
 const QUOTA_OUT = 402;
 const BRIDGE_KIND = "cloud-user";
-const BUSY = "busy";
-const [ATTACHED_ROOT, , IDLE_ROOT] = CLOUD_AGENT_ROOT_GROUPS;
+const IDLE_ROOT = CLOUD_AGENT_ROOT_GROUPS[2];
 
 // 颁发人 + 网关 + agentId → 恢复时刻 (毫秒)
 const marks = new Map<string, number>();
@@ -22,7 +22,15 @@ const keyOf = (uid: string, gateway: string, agentId: string) => `${uid}\n${gate
 /** 记一次额度用完; until 不给按 CTX_QUOTA_OUT_HOLD_MS 算。 */
 export function markQuotaOut(uid: string, gateway: string, agentId: string, until?: number, now = Date.now()): void {
   marks.set(keyOf(uid, gateway, agentId), until && until > now ? until : now + CTX_QUOTA_OUT_HOLD_MS);
+  agentsTouch();
 }
+
+/** 颁发人还没到恢复时刻的记号 (人员池镜像, #1803)。 */
+export const marksOf = (uid: string, now = Date.now()): { gateway: string; agentId: string; until: number }[] =>
+  [...marks].flatMap(([k, until]) => {
+    const [u, gateway, agentId] = k.split("\n");
+    return u === uid && until > now ? [{ gateway: gateway!, agentId: agentId!, until }] : [];
+  });
 
 /** 还没到恢复时刻的记号; 到点的顺手删掉。 */
 export function quotaOutUntil(uid: string, gateway: string, agentId: string, now = Date.now()): number | undefined {
@@ -34,37 +42,15 @@ export function quotaOutUntil(uid: string, gateway: string, agentId: string, now
   return undefined;
 }
 
-/** 读数用完 (剩 0) 时那几项里最晚的恢复时刻; 没用完或读不出给 undefined, 用完但没给时刻给 null。 */
-export function readingOut(q: CloudQuotaAccount | undefined): number | null | undefined {
-  if (!q || cloudQuotaLeft(q) !== 0) return undefined;
-  const at = q.meters.filter((m) => (m.unit === "percent" ? (m.percent ?? m.used) >= 100 : m.limit > 0 && m.used >= m.limit)).flatMap((m) => (m.resetAt ? [m.resetAt] : []));
-  return at.length ? Math.max(...at) : null;
+/** 给一个网关的列表行标 quotaOut / quotaResetAt (402 记号, 或这次读数剩 0); 返回要移出待命池的 (已移过的不再触发, 不多读不多写)。 */
+export function markRows(uid: string, rows: CtxGatewayAgent[], quotas: Map<string, CloudQuotaAccount>, now = Date.now()): string[] {
+  return markRowsOf(rows, quotas, (gw, id) => quotaOutUntil(uid, gw, id, now), now);
 }
 
-/** 给一个网关的列表行标 quotaOut / quotaResetAt (402 记号, 或这次读数剩 0); 返回要移出待命池的: 标了, 不忙, 还不在 额度用完 下的 (已移过的不再触发, 不多读不多写)。 */
-export function markRows(uid: string, rows: CtxGatewayAgent[], quotas: Map<string, CloudQuotaAccount>, now = Date.now()): string[] {
-  const out: string[] = [];
-  for (const a of rows) {
-    const read = a.accountId ? readingOut(quotas.get(a.accountId)) : undefined;
-    const until = quotaOutUntil(uid, a.gateway, a.agentId, now) ?? (read === undefined ? undefined : (read ?? now + CTX_QUOTA_OUT_HOLD_MS));
-    if (until === undefined) continue;
-    a.quotaOut = true;
-    a.quotaResetAt = until;
-    if (!a.busy && a.group !== CTX_QUOTA_OUT_LEAF) out.push(a.agentId);
-  }
-  return out;
-}
+export { readingOut };
 
 type P<K extends keyof GrantPoints> = GrantPoints[K];
 type Groups = CloudAgentWorkspace["groups"];
-
-const pathOf = (groups: Groups, id: string): string[] => {
-  const byId = new Map(groups.map((g) => [g.id, g]));
-  const names: string[] = [];
-  const seen = new Set<string>();
-  for (let g = byId.get(id); g && !seen.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) seen.add(g.id), names.unshift(g.name);
-  return names;
-};
 
 /**
  * ctx.dispatch.recycle 的 core: agentIds 里不忙, 没有有效桥接令牌指着, 在 AIOA使用中 或 未使用 下 (人手放到别处的不碰),
@@ -75,20 +61,14 @@ export const recycleCore =
   async ({ grant, gateway, agentIds }: P<"ctx.dispatch.recycle">["in"]): Promise<P<"ctx.dispatch.recycle">["out"]> => {
     if (!agentIds.length || !core.l2a.on(CLOUD_AGENT_PLUGIN, grant.uid)) return { moved: [] };
     const { placePatch } = await import("../cloud-agent/workspace");
-    const { platformLabel, newGroupId } = await import("./dispatch");
+    const { newGroupId } = await import("./dispatch");
     const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(grant.uid);
     const now = Date.now();
     const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));
     // 桥接转发不在发送表 (#1360): 在跑的并上 ctx_bridge 里等回调的
     const running = [...(await svc.runs(gateway)).filter((r) => r.status === "running"), ...await bridgedRunning(core, grant.uid, gateway, now)];
     const want = new Set(agentIds);
-    const free = (c: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number]): string | undefined => {
-      if (!want.has(a.id) || bridged.has(a.id) || a.status === BUSY || a.activity || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;
-      const path = pathOf(groups, a.groupId);
-      const platform = platformLabel(c.accounts.find((x) => x.id === a.accountId)?.platform);
-      if (path[0] !== ATTACHED_ROOT.name && path[0] !== IDLE_ROOT.name) return undefined;
-      return path.join("/") === [IDLE_ROOT.name, platform, CTX_QUOTA_OUT_LEAF].join("/") ? undefined : platform;
-    };
+    const free = (c: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number]): string | undefined => recycleFree(c, groups, a, want, bridged, running);
     // 先看一眼, 没有要移的就不发写请求 (每次带额度查列表都会走到这里)
     const ws = await svc.workspace(gateway);
     if (!ws.agents.some((a) => free(ws, ws.groups, a))) return { moved: [] };
