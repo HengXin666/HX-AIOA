@@ -133,13 +133,13 @@ fun CfTimelineSection() {
     }
 }
 
-/** 一个产品: 一行摘要 (KitRow, 点开 / 收起), 展开后每项一张数据卡。 */
+/** 一个产品: 一行 (KitRow, 点开 / 收起), 结论放不限行的次行 (标题单行会截成 "…", #1736 同 Web 折叠摘要), 展开后每项一张数据卡。 */
 @Composable
 private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineData, open0: Boolean, footer: String?) {
     var open by rememberSaveable(label) { mutableStateOf(open0) }
     SettingsGroup(label, footer = footer) {
         KitRow(
-            summaryOf(list), "${list.size} 项 · 按时段", status = if (open) "收起" else "展开", statusColor = Aioa.colors.accent,
+            "${list.size} 项 · 按时段", summaryOf(list), subLines = Int.MAX_VALUE, status = if (open) "收起" else "展开", statusColor = Aioa.colors.accent,
             lead = { GlassGlyph("gauge") }, onClick = { open = !open },
         )
     }
