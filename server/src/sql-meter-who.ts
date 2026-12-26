@@ -1,5 +1,6 @@
 import type { CfRW, CfSqlHour, CfSqlWho } from "@hx-aioa/protocol";
 import type { Principal } from "./core";
+import { meterCall } from "./sql-meter-day";
 import { WRITE_W } from "./sql-meter-hours";
 
 // SQL 计量按 "谁" 分账 (#1519): 鉴权那一刻定下是哪把外接令牌, 哪个 Agent key, 哪个子号或主人, 之后这个入口的读写同时记在它名下。
@@ -39,15 +40,23 @@ export class WhoTally {
     this.of(WHO_SYSTEM).n += 1;
   }
 
-  /** 鉴权到 who (name 是令牌名 / key 名, 有才记): 这次入口的次数与之后的读写都归它。 */
-  as(who: string, name: string | undefined, call: Call | null): void {
-    if (who === this.cur) return;
-    const from = this.of(this.cur);
+  /** 这次读写算谁的 (#1639): 跟着当前调用 (AsyncLocalStorage) 走, 并发入口交错不串; 不在调用里用最近一次鉴权。 */
+  now(): string {
+    const c = meterCall() as Call | undefined;
+    return c ? (c.who ?? WHO_SYSTEM) : this.cur;
+  }
+
+  /** 鉴权到 who (name 是令牌名 / key 名, 有才记): 这次调用的次数与之后的读写都归它; 在调用里时改的是当前调用, 不是最近进入的那个。 */
+  as(who: string, name: string | undefined, last: Call | null): void {
+    const call = (meterCall() as Call | undefined) ?? last;
+    if (name) this.names.set(who, name);
+    const was = call ? (call.who ?? WHO_SYSTEM) : this.cur;
+    this.cur = who;
+    if (call) call.who = who;
+    if (who === was) return;
+    const from = this.of(was);
     if (from.n > 0) from.n -= 1;
     this.of(who).n += 1;
-    this.cur = who;
-    if (name) this.names.set(who, name);
-    if (call) call.who = who;
   }
 
   add(who: string, entry: string, r: number, w: number): void {
@@ -101,6 +110,9 @@ function topWith(top: CfSqlWho["top"], ent: Map<string, CfRW>): CfSqlWho["top"] 
   }
   return [...m.values()].sort((a, b) => heavy(b) - heavy(a)).slice(0, TOP_KEEP);
 }
+
+/** 账号对应的 "谁" (云 Agent 回调与定时按接入所属账号): 主人 owner, 其余子号 user:id。 */
+export const whoOfUid = (uid: string, ownerId: string): string => (uid === ownerId ? WHO_OWNER : `user:${uid}`);
 
 /** HTTP 鉴权结果对应的 "谁": 子号按账号, Agent key 带 key 名, 主人会话里不是主人角色的按账号, 其余 owner。 */
 export function whoOfPrincipal(p: Principal): [string, string | undefined] {

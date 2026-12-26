@@ -245,7 +245,25 @@ export function whoLines(sql, top = TOP_DEFAULT) {
   return [
     `按令牌 / Agent (满载 = 最忙一小时 x 24; 今天合计读 ${fmt(sumR)} 行, 与计量合计一致):`,
     ...list.slice(0, top).map(({ k, x, fr, fw }) => `  满载读 ${fmt(fr)} 写 ${fmt(fw)}  今天读 ${fmt(x.r)} 写 ${fmt(x.w)} ×${fmt(x.n)}${x.ms ? ` 耗时 ${secs(x.ms)}` : ""}  ${whoName(k, x)}${ent(x)}`),
+    ...sysLines(by[""], sumR),
   ];
+}
+
+// #1639: 归不到令牌的「系统」单列剩多少与每个入口的原因, 不硬凑
+const SYS_WHY = [
+  [/^init$/, "冷启动载入共享状态, 谁唤醒都要读"],
+  [/^meter$/, "计量自身落库"],
+  [/^(cron |alarm(?! cloud-agent))/, "定时整理, 不属于某把令牌"],
+  [/^ws (close|error)/, "连接断开收尾"],
+  [/^alarm cloud-agent/, "闹钟里还没逐条对上回合的部分"],
+  [/^POST \/api\/v1\/cloud-agent\/hook/, "验签前 (还不知道是哪条接入)"],
+];
+const sysWhy = (entry) => SYS_WHY.find(([re]) => re.test(entry))?.[1] ?? "鉴权前或无主请求";
+export function sysLines(x, sumR) {
+  if (!x || !x.r) return [];
+  const pct = sumR ? ((x.r / sumR) * 100).toFixed(1) : "0";
+  const why = (x.top ?? []).map((t) => `${t.entry} 读 ${fmt(t.r)}${t.w ? ` 写 ${fmt(t.w)}` : ""} (${sysWhy(t.entry)})`).join(", ");
+  return [`  「系统」剩 读 ${fmt(x.r)} 写 ${fmt(x.w)}, 占今天读 ${pct}%; 归不到令牌: ${why}`];
 }
 
 // #1423 Q0: DO 请求按脚本 (账单) 与 Hub 入口次数 (计量) 对照; warden 只单列, 不进本部署小计

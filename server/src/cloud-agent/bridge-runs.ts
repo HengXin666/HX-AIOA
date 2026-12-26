@@ -50,11 +50,17 @@ function rowOf(core: Core, uid: string, b: Bridge): SentLike | undefined {
   return { gateway: b.gateway, messageId: b.mid, agentId: t.agentId, agentName: g.name, ...(accountId ? { accountId } : {}), ...(projectId ? { projectId } : {}), text: ev && !ev.deleted ? eventText(ev) : "", at: b.at, status, ...(doneAt ? { doneAt } : {}), ...(error ? { error } : {}) };
 }
 
+/** 计量 (#1639): 这次调用之后的读写归桥接回合的令牌; 令牌名取内存缓存, 不读库。 */
+export function meterAsGrant(core: Core, gid: string): void {
+  core.meter?.as(`ctx:${gid}`, core.ctx?.store.grant(gid)?.name);
+}
+
 /** 回调的 replyTo (或 ctx.dispatch.reply 的 messageId) 对上一次桥接转发: 原样找, 找不到去掉来源前缀再找; 回调体带的账号与对话优先。 */
 export function bridgedSent(core: Core, uid: string, gateway: string, messageId: string, scope: { accountId?: string; projectId?: string } = {}): SentLike | undefined {
   if (!messageId || !core.ctx) return undefined;
   for (const mid of bareId(messageId) !== messageId ? [messageId, bareId(messageId)] : [messageId]) {
     const b = core.ctx.store.bridgeByMid(gateway, mid);
+    if (b) meterAsGrant(core, b.gid);
     const row = b ? rowOf(core, uid, b) : undefined;
     if (row) return { ...row, ...(scope.accountId && scope.projectId ? { accountId: scope.accountId, projectId: scope.projectId } : {}) };
     const p = pending.get(key(gateway, mid));
