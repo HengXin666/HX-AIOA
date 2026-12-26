@@ -48,6 +48,9 @@ test("跨整点的入口两个小时各算一段, 冷唤醒只记起点那小时
   assert.equal(hours[T + H]!.cold ?? 0, 0);
 });
 
+let waiting: (() => void)[] = [];
+const arrive = () => new Promise<void>((r) => { waiting.push(r); if (waiting.length >= 2) (waiting.forEach((f) => f()), (waiting = [])); });
+
 class Fake {
   readonly meter: SqlMeter;
   store: DurableObjectStorage;
@@ -56,6 +59,8 @@ class Fake {
     this.store = this.meter.wrap(s);
   }
   async fetch(_req: Request) {
+    // 两个并发请求都进来后再一起等 30ms (栅栏): 冷唤醒恢复会让第二个晚进来几十毫秒, 不等齐就未必重叠
+    await arrive();
     await new Promise((r) => setTimeout(r, 30));
     return new Response("ok");
   }
@@ -76,8 +81,10 @@ test("经 meterHub: 并发入口活跃并集, 冷唤醒记触发者 (闹钟名),
   // 三次冷唤醒: 第 1 次闹钟触发, 第 2 次 HTTP 两个并发请求, 第 3 次又是闹钟
   const a = new Fake(counted, edge);
   await a.alarm();
+  const w0 = Date.now();
   const b = new Fake(counted, edge);
   await Promise.all([b.fetch(new Request("https://x/api/v1/ping", { headers: { "User-Agent": "Mozilla/5.0" } })), b.fetch(new Request("https://x/api/v1/ping", { headers: { "User-Agent": "Mozilla/5.0" } }))]);
+  const wall = Date.now() - w0;
   const c = new Fake(counted, edge);
   await c.alarm();
   const r = await c.meter.report();
@@ -92,9 +99,12 @@ test("经 meterHub: 并发入口活跃并集, 冷唤醒记触发者 (闹钟名),
   assert.equal(act("alarm cloud-agent"), 2);
   assert.equal(act("GET /api/v1/ping"), 1);
   // 两个并发 30ms 请求: 入口活跃按并集, 远小于两段相加 (墙钟 ms 合计仍是两段相加)
+  // 不用绝对上限 (原 < 55ms): 冷唤醒那段从实例出生算起 (#1406), 加上事件循环一卡定时器拖长, 绝对毫秒数不稳 (main 上单跑约一半会红);
+  // 要测的是并集不超过这两次请求实际经过的墙钟 (从建实例到都返回), 而两段相加 (两个都等满 30ms) 明显超过并集
   const ping = hours.reduce((n, h) => n + (h.act?.["GET /api/v1/ping"]?.ms ?? 0), 0);
-  assert.ok(ping >= 28 && ping < 55, `ping ${ping}`);
-  assert.ok((r.ms?.["GET /api/v1/ping"] ?? 0) >= 58);
+  const both = r.ms?.["GET /api/v1/ping"] ?? 0;
+  assert.ok(both >= 58, `两段相加 ${both}`);
+  assert.ok(ping >= 28 && ping <= wall + 1, `并集 ${ping}, 墙钟 ${wall}, 两段相加 ${both}`);
   assert.ok(sum((h) => h.actMs ?? 0) <= sum((h) => Object.values(h.act ?? {}).reduce((n, x) => n + x.ms, 0)));
   assert.equal(sum((h) => h.alarmW ?? 0), 2);
   // 时长字段跟着原来那行走: 3 次冷唤醒的入口都没到 20 分钟落库点, 一行 KV 都没多写 (只有首次那次落库)
