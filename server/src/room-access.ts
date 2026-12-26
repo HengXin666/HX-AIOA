@@ -76,10 +76,10 @@ export const ownerHides = (core: Core, grp: string): boolean => !ownerSeesRoom(c
 export const ownerFeed = (core: Core, evs: Envelope[]): Envelope[] => evs.filter((e) => ownerSeesEv(core, e));
 
 /** 母号翻页读事件: read(cursor) 每次读 limit 条, 跳过看不到的群后仍凑满 limit, 客户端 "不满一页就停" 的翻页不会提前停。 */
-export function ownerPage(core: Core, limit: number, cursor: number, read: (cursor: number) => Envelope[]): Envelope[] {
+export async function ownerPage(core: Core, limit: number, cursor: number, read: (cursor: number) => Promise<Envelope[]>): Promise<Envelope[]> {
   const out: Envelope[] = [];
   for (;;) {
-    const page = read(cursor);
+    const page = await read(cursor);
     for (const ev of page) {
       if (!ownerSeesEv(core, ev)) continue;
       out.push(ev);

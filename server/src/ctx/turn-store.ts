@@ -26,13 +26,13 @@ export type TurnPoints = {
 
 /** 切点 agent.turn.load: 一回合还在的卡 (key, key#2 ...); core: 按去重键从 ev 读。 */
 export const loadTurn = (core: Core, x: { grant: CtxGrant; room: string; sid: string; key: string }): Promise<TurnSlot[]> =>
-  aop.run(core, "agent.turn.load", x, async (y) => ({ cards: turnSlots(core, y.sid, y.key) })).then((r) => r.cards);
+  aop.run(core, "agent.turn.load", x, async (y) => ({ cards: await turnSlots(core, y.sid, y.key) })).then((r) => r.cards);
 
 /** 切点 agent.turn.store: 写这一步改了的卡; core: 经 pipeline 按去重键写 ev (开张插, 中间版只发实时帧, 落定原地写)。 */
 export const storeTurn = (core: Core, x: StoreIn): Promise<number> =>
   aop
     .run(core, "agent.turn.store", x, async (y) => {
-      await writeTurn(core, y.grant, y.room, y.key, y.source, y.writes, y.ref === null ? null : core.store.bySeq(y.ref), y.durable, y.settle);
+      await writeTurn(core, y.grant, y.room, y.key, y.source, y.writes, y.ref === null ? null : await core.store.bySeq(y.ref), y.durable, y.settle);
       return { stored: y.writes.length };
     })
     .then((r) => r.stored);
@@ -42,7 +42,7 @@ export const replayTurns = (core: Core, uid: string, room?: string): Promise<Liv
   aop.run(core, "agent.turn.replay", { uid, ...(room ? { room } : {}) }, async () => ({ turns: [] as LiveTurn[] })).then((r) => r.turns);
 
 /** 这张卡的中间版可能随休眠丢了: 存它的那层说了算, 没说按 ev 的 (不是本实例落过的, #1350)。 */
-export const turnLost = (core: Core, s: TurnSlot): boolean => s.lost ?? core.store.lost(s.ev.id);
+export const turnLost = async (core: Core, s: TurnSlot): Promise<boolean> => s.lost ?? await core.store.lost(s.ev.id);
 
 /** 一回合里去重键是 key 的那张 (存在哪都算)。 */
 export const turnCard = async (core: Core, grant: CtxGrant, room: string, sid: string, key: string): Promise<TurnSlot | null> => (await loadTurn(core, { grant, room, sid, key }))[0] ?? null;

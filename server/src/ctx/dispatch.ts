@@ -137,7 +137,7 @@ function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
 
 /** 经本服务发给它的活还在跑的 Agent (没超时的 running): 网关快照只在它的桌面界面开着时才报忙, 这里兜底。 */
 async function runningOf(core: Core, svc: CloudAgentService, gateway: string): Promise<Set<string>> {
-  const bridged = bridgedRunning(core, svc.uid, gateway).flatMap((r) => [r.agentId, r.accountId ?? ""]);
+  const bridged = (await bridgedRunning(core, svc.uid, gateway)).flatMap((r) => [r.agentId, r.accountId ?? ""]);
   return new Set([...(await svc.runs(gateway)).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])), ...bridged].filter(Boolean));
 }
 
@@ -279,7 +279,7 @@ export const replyCore =
     const svc = serviceOf(core, grant);
     for (const gw of await svc.list()) {
       // 桥接转发不记发送表 (#1360): 回落 ctx_bridge
-      const row = (await svc.sentOf(gw.id, messageId)) ?? (bareId(messageId) !== messageId ? await svc.sentOf(gw.id, bareId(messageId)) : undefined) ?? bridgedSent(core, svc.uid, gw.id, messageId);
+      const row = (await svc.sentOf(gw.id, messageId)) ?? (bareId(messageId) !== messageId ? await svc.sentOf(gw.id, bareId(messageId)) : undefined) ?? await bridgedSent(core, svc.uid, gw.id, messageId);
       if (!row) continue;
       const scope = row.accountId && row.projectId ? { accountId: row.accountId, projectId: row.projectId } : {};
       const r = await svc.replyRun(gw.id, row.agentId, row.messageId, scope);

@@ -52,7 +52,7 @@ export async function approvalRequested(core: Core, p: Project): Promise<void> {
 
 /** 审批有了结果: 已发出的卡原地改成结果并闭环, 两端据此移出铃铛; 静默, 不再响。 */
 export async function approvalSettled(core: Core, p: Project, outcome: ApprovalOutcome): Promise<void> {
-  for (const ev of core.store.byDedupePrefix(`${SOURCE.id}|${keyPrefix(p.id)}`)) {
+  for (const ev of await core.store.byDedupePrefix(`${SOURCE.id}|${keyPrefix(p.id)}`)) {
     if (ev.deleted || ev.resolved || ev.kind !== "event" || !ev.dedupeKey) continue;
     const input: EventInput = {
       kind: "event",

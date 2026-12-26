@@ -207,7 +207,7 @@ test("开张卡没正文就落定 (超时): 按预留 seq 插一行, 位置与�
   assert.equal(end[0]!.seq, open[0]!.seq, "位置不变");
   assert.equal((end[0]!.data.card as { state: string }).state, "error");
   assert.ok((end[0]!.rev ?? 0) > end[0]!.seq, "记 rev, 游标增量补得到");
-  const since = s.t.core.store.inChannelSince(G1, open[0]!.seq, 50);
+  const since = await s.t.core.store.inChannelSince(G1, open[0]!.seq, 50);
   assert.ok(since.some((e) => e.id === open[0]!.id), "游标在开张卡之后的端也补到落定版");
 });
 
@@ -226,5 +226,5 @@ test("开张卡只在内存时 DO 回收: 再开张与首段落库都是同一�
   const first = await post(b, [{ type: "markdown", text: "第一段" }]);
   assert.equal(first.id, open.id, "回收后首段落库还是那张卡");
   assert.ok(first.seq > open.seq, "首段换新 seq");
-  assert.equal(b.core.store.byDedupe("ctx:g1|turn:7")?.id, open.id);
+  assert.equal((await b.core.store.byDedupe("ctx:g1|turn:7"))?.id, open.id);
 });

@@ -17,7 +17,12 @@ export async function bridgeLost(core: Core, gateway: string, mid: string, any =
   if (!b || !g || b.state !== "watching") return null;
   const key = `${TURN_KEY}${await turnAnchor(core, g, b.seq, TURN_KEY)}`;
   const slots = await loadTurn(core, { grant: g, room: b.room, sid: ctxSourceId(g.id), key });
-  if (!slots.some((s) => s.card.state === "going" && (any || turnLost(core, s)))) return null;
+  let gone = false;
+  for (const s of slots) {
+    gone = s.card.state === "going" && (any || (await turnLost(core, s)));
+    if (gone) break;
+  }
+  if (!gone) return null;
   const turn = b.turn || b.mid;
   const rows = store.openTurns().filter((r) => r.gid === b.gid && r.gateway === gateway && (r.turn || r.mid) === turn && r.mid);
   const files: Record<string, FileRef> = {};

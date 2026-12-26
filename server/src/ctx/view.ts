@@ -94,38 +94,37 @@ export class CtxReader {
   }
 
   /** 归一 + 过滤; 引用摘要与合并转发摘要按原消息再过一遍 (快照里只有显示名, 认不出账号)。 */
-  msg(ev: Envelope): CtxMsg | null {
+  async msg(ev: Envelope): Promise<CtxMsg | null> {
     if (this.reach && !reachHas(this.reach, ev)) return null;
     const out = this.norm(ev);
     if (!out || out.masked || !this.filter?.rules.length) return out;
     if (ev.reply) {
-      const ref = this.core.store.bySeq(ev.reply.seq);
+      const ref = await this.core.store.bySeq(ev.reply.seq);
       const r = ref ? this.norm(ref) : undefined;
       if (r === null) delete out.quote;
       else if (r && out.quote) out.quote = { seq: r.seq, from: r.from, name: r.name, text: r.text || r.attach?.summary || "" };
     }
     const refs = ev.kind === "event" ? ev.data.bundle?.refs : undefined;
     if (out.bundle && refs) {
-      const kept = this.core.store.bySeqs(refs).filter(cardRefOk(this.core, ev)).map((x) => this.norm(x)).filter((x): x is CtxMsg => !!x);
+      const kept = (await this.core.store.bySeqs(refs)).filter(cardRefOk(this.core, ev)).map((x) => this.norm(x)).filter((x): x is CtxMsg => !!x);
       out.bundle = { ...out.bundle, count: kept.length, head: kept.slice(0, BUNDLE_HEAD).map((x) => ({ from: x.from, name: x.name, text: x.text || x.attach?.summary || "" })) };
     }
     return out;
   }
 
+  /** msg 给不给非 null: 引用与转发摘要只改内容不改有无, 同步路径 (触发判定) 不读库。 */
+  shows(ev: Envelope): boolean {
+    return !(this.reach && !reachHas(this.reach, ev)) && this.norm(ev) !== null;
+  }
+
   /** 只留令牌看得到的群里的。 */
-  visible(evs: Envelope[]): CtxMsg[] {
-    const out: CtxMsg[] = [];
-    for (const ev of evs) {
-      if (!this.sees(groupOf(ev) ?? undefined)) continue;
-      const m = this.msg(ev);
-      if (m) out.push(m);
-    }
-    return out;
+  async visible(evs: Envelope[]): Promise<CtxMsg[]> {
+    return this.all(evs.filter((ev) => this.sees(groupOf(ev) ?? undefined)));
   }
 
   /** 已确认群可见时用: 只归一与过滤。 */
-  all(evs: Envelope[]): CtxMsg[] {
-    return evs.map((ev) => this.msg(ev)).filter((m): m is CtxMsg => !!m);
+  async all(evs: Envelope[]): Promise<CtxMsg[]> {
+    return (await Promise.all(evs.map((ev) => this.msg(ev)))).filter((m): m is CtxMsg => !!m);
   }
 
   /** 一段消息: text 给渲染文本与续读头, json 给 CtxPage 加 extra。 */

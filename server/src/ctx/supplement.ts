@@ -31,8 +31,8 @@ export const titleOf = (ev?: Envelope | null): string => (ev && !ev.deleted ? ev
 export const dropSelfMention = (text: string, name: string, others = false): string => (others ? text : text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=$|[\\s,.!?，。:：])\\s*`, "g"), "").trim());
 
 /** 要随 @ 转过去的附件 (#691): 这条消息自带的, 加上它直接引用的同群那条带的 (客户端发图时不能同时 @, 引用图片再 @ 是带图的常见做法)。 */
-export function attachedFiles(core: Core, ev: Envelope): FileRef[] {
-  const quoted = ev.reply ? core.store.bySeq(ev.reply.seq) : null;
+export async function attachedFiles(core: Core, ev: Envelope): Promise<FileRef[]> {
+  const quoted = ev.reply ? await core.store.bySeq(ev.reply.seq) : null;
   const refs = [fileOf(ev), quoted && groupOf(quoted) === groupOf(ev) ? fileOf(quoted) : undefined];
   return refs.filter((f): f is FileRef => Boolean(f));
 }
@@ -40,7 +40,7 @@ export function attachedFiles(core: Core, ev: Envelope): FileRef[] {
 /** 落库后: 被引用那条里 @ 的与发它的外接令牌 (去掉这条已 @ 的 skip), 逐个问切点, 算补充且照 @ 的门槛听得到的交给 route。 */
 export async function routeSupplements(core: Core, ev: Envelope, skip: Set<string>, route: (rd: CtxReader) => Promise<void>): Promise<void> {
   if (!ev.reply || ev.deleted) return;
-  const ref = core.store.bySeq(ev.reply.seq);
+  const ref = await core.store.bySeq(ev.reply.seq);
   const room = groupOf(ev);
   if (!ref || !room || groupOf(ref) !== room) return;
   const ids = [...new Set([...(ref.mentions ?? []), ref.source?.id ?? ""].filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)))];
@@ -52,7 +52,7 @@ export async function routeSupplements(core: Core, ev: Envelope, skip: Set<strin
     try {
       if (!(await supplementMention(core, ask)).supplement) continue;
       const rd = new CtxReader(core, g);
-      if (ctxHearsMention(g) && mentionAllowed(core, g, ev) && rd.sees(room) && rd.msg(ev) !== null) await route(rd);
+      if (ctxHearsMention(g) && mentionAllowed(core, g, ev) && rd.sees(room) && await rd.msg(ev) !== null) await route(rd);
     } catch (e) {
       console.warn("补充转发出错:", e);
     }
@@ -60,8 +60,8 @@ export async function routeSupplements(core: Core, ev: Envelope, skip: Set<strin
 }
 
 /** 转给它的正文: "补充 (引用: 原话前 80 字): 这条说的"。 */
-export function supplementText(core: Core, ev: Envelope): string {
-  const ref = ev.reply ? core.store.bySeq(ev.reply.seq) : undefined;
+export async function supplementText(core: Core, ev: Envelope): Promise<string> {
+  const ref = ev.reply ? await core.store.bySeq(ev.reply.seq) : undefined;
   const quote = ref ? eventText(ref).replace(/\s+/g, " ").trim() : "";
   const cut = quote.length > QUOTE_MAX ? `${quote.slice(0, QUOTE_MAX)}…` : quote;
   return `${SUPPLEMENT_MARK}${cut ? ` (引用: ${cut})` : ""}: ${eventText(ev)}`;
@@ -82,14 +82,14 @@ async function turnCards(core: Core, g: CtxGrant, room: string, sid: string, key
 }
 
 /** 这一回合有没有卡 (存在哪都算, ev 里撤回的也算, 同改之前按去重键判)。 */
-const hasTurn = async (core: Core, g: CtxGrant, room: string, sid: string, key: string): Promise<boolean> => !!core.store.byDedupe(`${sid}|${key}`) || (await loadTurn(core, { grant: g, room, sid, key })).length > 0;
+const hasTurn = async (core: Core, g: CtxGrant, room: string, sid: string, key: string): Promise<boolean> => !!await core.store.byDedupe(`${sid}|${key}`) || (await loadTurn(core, { grant: g, room, sid, key })).length > 0;
 
 /** 引用链往上: 引用的是本 Agent 的回合卡取那回合, 引用的消息自己起了回合取它; 都不是就是自己。 */
 async function quoteAnchor(core: Core, g: CtxGrant, sid: string, seq: number, prefix: string): Promise<number> {
   let cur = seq;
   for (let i = 0; i < ANCHOR_HOPS; i++) {
-    const ev = core.store.bySeq(cur);
-    const ref = ev?.reply ? core.store.bySeq(ev.reply.seq) : undefined;
+    const ev = await core.store.bySeq(cur);
+    const ref = ev?.reply ? await core.store.bySeq(ev.reply.seq) : undefined;
     if (!ref || ref.deleted) break;
     if (ref.source?.id === sid && ref.dedupeKey?.startsWith(prefix)) {
       const n = Number(ref.dedupeKey.slice(prefix.length).split("#")[0]);
@@ -109,7 +109,7 @@ async function quoteAnchor(core: Core, g: CtxGrant, sid: string, seq: number, pr
 export async function turnAnchor(core: Core, g: CtxGrant, seq: number, prefix: string, depth = 0): Promise<number> {
   const sid = ctxSourceId(g.id);
   const quoted = await quoteAnchor(core, g, sid, seq, prefix);
-  const at = core.store.bySeq(seq);
+  const at = await core.store.bySeq(seq);
   const here = at ? groupOf(at) : null;
   if (quoted !== seq || depth >= MERGE_HOPS || (here && (await hasTurn(core, g, here, sid, `${prefix}${seq}`)))) return quoted;
   const ask = at;
@@ -126,14 +126,14 @@ export async function turnAnchor(core: Core, g: CtxGrant, seq: number, prefix: s
 }
 
 /** 回合卡写到哪: 并进原回合时卡头沿用原卡标题 (还没卡时取起回合那条的), 第一次先在时间线插这条补充 (已插过不再写, 省一次写库)。 */
-export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: number, title: (seq: number) => string, prefix: string): Promise<{ key: string; head: Omit<TurnHead, "at">; anchor: number }> {
+export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: number, title: (seq: number) => Promise<string>, prefix: string): Promise<{ key: string; head: Omit<TurnHead, "at">; anchor: number }> {
   const sid = ctxSourceId(g.id);
   const anchor = await turnAnchor(core, g, seq, prefix);
   const key = `${prefix}${anchor}`;
-  if (anchor === seq) return { key, head: { title: title(seq), who: sid, src: seq }, anchor };
+  if (anchor === seq) return { key, head: { title: await title(seq), who: sid, src: seq }, anchor };
   const cards = await turnCards(core, g, room, sid, key);
-  const head = { title: cards[0]?.face?.title || title(anchor), who: sid, src: anchor };
-  const ask = core.store.bySeq(seq);
+  const head = { title: cards[0]?.face?.title || (await title(anchor)), who: sid, src: anchor };
+  const ask = await core.store.bySeq(seq);
   const done = insOf(cards).includes(seq);
   if (ask && !ask.deleted && !done) {
     const uid = senderUid(core, ask);
@@ -155,7 +155,7 @@ async function othersOpen(core: Core, g: CtxGrant, room: string, sid: string, ke
 }
 
 /** 回合卡走一步, 写进它该并进的那一回合 (service.reply 用); 落定要等这一回合里别的几次也跑完 (#827), 免得卡先写完成。 */
-export async function postInTurn(core: Core, g: CtxGrant, room: string, seq: number, title: (seq: number) => string, prefix: string, step: TurnStep): Promise<boolean> {
+export async function postInTurn(core: Core, g: CtxGrant, room: string, seq: number, title: (seq: number) => Promise<string>, prefix: string, step: TurnStep): Promise<boolean> {
   const t = await turnTarget(core, g, room, seq, title, prefix);
   if (step.op === "settle" && (await othersOpen(core, g, room, t.head.who, t.key, t.anchor, seq, Date.now()))) return false;
   return postTurn(core, g, room, t.key, step, t.head, t.anchor);

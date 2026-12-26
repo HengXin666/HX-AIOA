@@ -220,11 +220,11 @@ export class ChatStore {
    * 账号自己的收藏, 按引用: 每次读时按 id 取原消息的当前版本 (更新过的显示新内容, HTML / 附件原样);
    * 原消息被清空时 gone=true, 用收藏时留的小摘要兜底。旧数据存的是整条快照, 照样能当兜底。resolve 返回 undefined 的 (读不到的群) 不列。
    */
-  favorites(account: string, resolve: (id: string, seq: number, channel?: string) => Envelope | null | undefined): Favorite[] {
+  async favorites(account: string, resolve: (id: string, seq: number, channel?: string) => Promise<Envelope | null | undefined>): Promise<Favorite[]> {
     const out: Favorite[] = [];
     for (const r of this.favs().exec<FavRow>("SELECT seq, saved, body FROM favorite WHERE account = ? ORDER BY saved DESC LIMIT ?", account, MAX_FAVORITES).toArray()) {
       const ref = JSON.parse(r.body) as Envelope | FavStub;
-      const live = resolve(ref.id, r.seq, ref.channel);
+      const live = await resolve(ref.id, r.seq, ref.channel);
       if (live === undefined) continue;
       if (live && !live.deleted) out.push({ seq: r.seq, saved: r.saved, ev: live });
       else out.push({ seq: r.seq, saved: r.saved, ev: "kind" in ref ? ref : stubEnvelope(ref, r.seq), gone: true });

@@ -64,7 +64,7 @@ function setup() {
   return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
 }
 
-const texts = (t: ReturnType<typeof setup>) => t.core.store.since(0, 200).filter((e) => e.reply && e.mentions?.length && e.source?.id.startsWith("ctx:") && !e.data?.card).map(eventText);
+const texts = async (t: ReturnType<typeof setup>) => (await t.core.store.since(0, 200)).filter((e) => e.reply && e.mentions?.length && e.source?.id.startsWith("ctx:") && !e.data?.card).map(eventText);
 
 test("@ 后没开工: 开工确认截止问一次会话, 上游不在跑就判失败, 原因进转发记录, 发事的人收到带原因的回执", async () => {
   const t = setup();
@@ -81,7 +81,7 @@ test("@ 后没开工: 开工确认截止问一次会话, 上游不在跑就判�
   const row = t.ctx.store.bridgeOf(hark, seq)!;
   assert.deepEqual([row.state, row.reason], ["failed", BRIDGE_REASON.unstarted]);
   assert.ok(t0 + CTX_BRIDGE_START_MS < t0 + CTX_BRIDGE_TIMEOUT_MS);
-  const receipt = texts(t).find((x) => x.includes("出错"));
+  const receipt = (await texts(t)).find((x) => x.includes("出错"));
   assert.ok(receipt, "发事的人收到回执");
   assert.match(receipt!, /原因: @ 后 5 分钟没开工/);
   assert.equal(t.wstore.list().length, 0, "盯梢行收掉, 不再醒");
@@ -99,7 +99,7 @@ test("开工确认时上游在跑: 按开工续等, 不判失败", async () => {
   await t.fire(t0 + CTX_BRIDGE_START_MS);
   assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "forwarded");
   assert.equal(t.wstore.list()[0]?.acked, true);
-  assert.ok(!texts(t).some((x) => x.includes("出错")));
+  assert.ok(!(await texts(t)).some((x) => x.includes("出错")));
 });
 
 test("明确拒绝接活: 回合按失败落定, 原因写拒绝接活, 回执是出错带原因", async () => {
@@ -114,7 +114,7 @@ test("明确拒绝接活: 回合按失败落定, 原因写拒绝接活, 回执�
   const row = t.ctx.store.bridgeOf(hark, seq)!;
   assert.equal(row.state, "failed");
   assert.match(row.reason, /拒绝接活/);
-  assert.match(texts(t).find((x) => x.includes("出错")) ?? "", /原因: 它回复拒绝接活/);
+  assert.match((await texts(t)).find((x) => x.includes("出错")) ?? "", /原因: 它回复拒绝接活/);
 });
 
 // #1294: 落定出错分四类记进派活没接成, 拒接的原话链到它的回合卡

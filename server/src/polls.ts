@@ -61,11 +61,11 @@ async function cast(c: CtxReq): Promise<Response> {
   const { core, grant: g } = c;
   const seq = seqOf(c);
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
-  const ev = core.store.bySeq(seq);
+  const ev = await core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
   if (!ev || !grp) throw gone();
   if (!rd.sees(grp)) throw roomDenied();
-  if (!rd.msg(ev)) throw gone();
+  if (!await rd.msg(ev)) throw gone();
   const poll = pollOf(ev);
   if (!poll) throw bad(ERR_NOT_POLL);
   const choices = pollChoices(await readJson(c.req), poll);
@@ -76,14 +76,14 @@ async function cast(c: CtxReq): Promise<Response> {
   const fin = out.choices ? pollChoices({ choices: out.choices }, poll) : choices;
   if (typeof fin === "string") throw bad(fin);
   const r = applyVote(poll, user, fin);
-  if (r.changed) save(core, ev, grp, r.poll);
+  if (r.changed) await save(core, ev, grp, r.poll);
   return json({ seq, poll: r.poll } satisfies PollReply);
 }
 
-function save(core: Core, ev: Envelope, grp: string, poll: Poll): void {
+async function save(core: Core, ev: Envelope, grp: string, poll: Poll): Promise<void> {
   if (ev.kind !== "event") return;
   const next: Envelope = { ...ev, data: { ...ev.data, poll } };
-  core.store.rewrite(next);
+  await core.store.rewrite(next);
   const frame: PollFrame = { t: FRAME_POLL, channel: grp, seq: ev.seq, poll };
   core.sockets.toEvAudience(next, frame);
 }
@@ -91,9 +91,9 @@ function save(core: Core, ev: Envelope, grp: string, poll: Poll): void {
 async function show(c: CtxReq): Promise<Response> {
   const seq = seqOf(c);
   const rd = await guardedReader(c);
-  const ev = c.core.store.bySeq(seq);
+  const ev = await c.core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
-  if (!ev || !grp || !rd.sees(grp) || !rd.msg(ev)) throw gone();
+  if (!ev || !grp || !rd.sees(grp) || !await rd.msg(ev)) throw gone();
   const poll = pollOf(ev);
   if (!poll) throw bad(ERR_NOT_POLL);
   return json({ seq, poll } satisfies PollReply);

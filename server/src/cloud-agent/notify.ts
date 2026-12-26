@@ -29,8 +29,8 @@ export async function notifyPluginGroup(core: Core, uid: string, text: string, r
 }
 
 /** 一次发送在通知群里那张卡片现在的正文与卡片 (没有为 undefined), 用来判断这次重画有没有变化。 */
-export function runShown(core: Core, uid: string, messageId: string): { text: string; card?: MsgCard; live?: LiveInfo } | undefined {
-  const ev = currentNotice(core, CLOUD_AGENT_PLUGIN, uid, runKey(messageId), { group: GROUP_TITLE, source: SOURCE });
+export async function runShown(core: Core, uid: string, messageId: string): Promise<{ text: string; card?: MsgCard; live?: LiveInfo } | undefined> {
+  const ev = await currentNotice(core, CLOUD_AGENT_PLUGIN, uid, runKey(messageId), { group: GROUP_TITLE, source: SOURCE });
   if (!ev || ev.kind !== "event") return undefined;
   return { text: ev.data.summary ?? ev.data.title, ...(ev.data.card ? { card: ev.data.card } : {}), ...(ev.data.live ? { live: ev.data.live } : {}) };
 }

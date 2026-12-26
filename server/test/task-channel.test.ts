@@ -40,17 +40,17 @@ test("任务归它的事件落进的群: 返回值, task 帧, 列表, 详情都�
   assert.equal(ingested[1]?.channel, AGENT_GROUP, "之后的任务事件留在同一个群");
   const taskFrames = frames.filter((f): f is { t: "task"; task: { channel?: string } } => (f as { t: string }).t === "task");
   assert.ok(taskFrames.length === 2 && taskFrames.every((f) => f.task.channel === AGENT_GROUP));
-  assert.equal(agents.list("waiting", 10)[0]?.channel, AGENT_GROUP);
-  assert.equal(agents.detail("t1", 10)?.task.channel, AGENT_GROUP);
+  assert.equal((await agents.list("waiting", 10))[0]?.channel, AGENT_GROUP);
+  assert.equal((await agents.detail("t1", 10))?.task.channel, AGENT_GROUP);
 });
 
-test("早先落库没记群的任务, 读出来时按任务事件所在的群补上", () => {
+test("早先落库没记群的任务, 读出来时按任务事件所在的群补上", async () => {
   const { agents, db, landed } = setup();
   db.saveTask({ id: "old", agent: "dev", title: "旧任务", state: "waiting", created: 1, updated: 2 });
-  assert.equal(agents.list("waiting", 10)[0]?.channel, undefined);
+  assert.equal((await agents.list("waiting", 10))[0]?.channel, undefined);
   landed.set(TASK_ENVELOPE_PREFIX + "old", { id: TASK_ENVELOPE_PREFIX + "old", channel: "100003" } as Envelope);
-  assert.equal(agents.list("waiting", 10)[0]?.channel, "100003");
-  assert.equal(agents.detail("old", 10)?.task.channel, "100003");
+  assert.equal((await agents.list("waiting", 10))[0]?.channel, "100003");
+  assert.equal((await agents.detail("old", 10))?.task.channel, "100003");
 });
 
 test("纯进度不入总线, 群照旧", async () => {

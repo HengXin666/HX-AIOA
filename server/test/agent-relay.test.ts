@@ -53,7 +53,7 @@ function setup(agent: Partial<ChatAgent>, o: { fail?: boolean; plugin?: boolean 
     return (ev as { seq: number }).seq;
   };
   const me = () => t.chats.chat(G1)!.agents!.find((a) => a.keyId === KEY)!;
-  const pending = () => pendingOf(t.core, G1, cursorOf(t.core, G1, me())).map((e) => e.seq);
+  const pending = async () => (await pendingOf(t.core, G1, await cursorOf(t.core, G1, me()))).map((e) => e.seq);
   const status = async (seq: number) => ((await call(t.core, CTX_GRANT_ROUTES, memberWho(PEER), "GET", `/api/v1/chats/${G1}/mentions/${seq}`)).body as MentionDeliveries).items;
   return { ...t, sent, say, pending, status };
 }
@@ -65,7 +65,7 @@ test("接了网关账号的定时巡群: @ 它马上以网关主人身份投进�
   assert.deepEqual([t.sent[0]!.uid, t.sent[0]!.accountId, t.sent[0]!.projectId], [OWNER_UID, "acc", "p_task"], "以网关主人身份进它建定时任务的那个对话");
   assert.equal(t.sent[0]!.text.split("\n")[0], "关于每 2 小时看 v2ex 酷工作的任务: u_two 在群「后端」说: 这个帖子还有效吗", "任务标题取任务首行, 去掉 @ 它自己");
   assert.match(t.sent[0]!.text, new RegExp(`hxaioa send "<回复>" --reply ${seq}`), "写明怎么回到群里");
-  assert.deepEqual(t.pending(), [], "记为已处理, 下一轮不重复");
+  assert.deepEqual(await t.pending(), [], "记为已处理, 下一轮不重复");
   assert.deepEqual((await t.status(seq)).map((d) => [d.id, d.name, d.state]), [[MENTION_AGENT_PREFIX + KEY, "巡群", "delivered"]]);
 });
 
@@ -73,19 +73,19 @@ test("没接网关账号的定时巡群照旧: 不投, 留给下一轮 next, 状
   const t = setup({});
   const seq = await t.say("@巡群 在吗");
   assert.equal(t.sent.length, 0);
-  assert.deepEqual(t.pending(), [seq]);
+  assert.deepEqual(await t.pending(), [seq]);
   assert.deepEqual((await t.status(seq)).map((d) => [d.state, d.reason]), [["waiting", MENTION_REASON.patrol]]);
 });
 
 test("网关发不出去, 或没有插件接: 不记已处理, 下一轮 next 照旧处理", async () => {
   const fail = setup({ target: TARGET }, { fail: true });
   const a = await fail.say("@巡群 在吗");
-  assert.deepEqual(fail.pending(), [a], "发失败退回下一轮");
+  assert.deepEqual(await fail.pending(), [a], "发失败退回下一轮");
   assert.deepEqual((await fail.status(a)).map((d) => [d.state, d.reason]), [["waiting", MENTION_REASON.relaying]], "刚发的写正在转");
   const bare = setup({ target: TARGET }, { plugin: false });
   const b = await bare.say("@巡群 在吗");
   assert.equal(bare.sent.length, 0, "core 不接");
-  assert.deepEqual(bare.pending(), [b]);
+  assert.deepEqual(await bare.pending(), [b]);
 });
 
 test("只投 @ 它的: 没 @ 的, @全体的, 只有账号没有对话的都不投", async () => {

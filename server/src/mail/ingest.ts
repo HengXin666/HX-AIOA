@@ -97,7 +97,7 @@ export const sameMail = (prev: Envelope | null, d: MailDraft, input: MailInput, 
 // 切点 ingest.mail 的 core:
 async function writeMail(core: Core, input: MailInput, via: MailVia, dedupe: string | null, who: Principal, seen: { warnings?: IngestResult["warnings"] }): Promise<{ id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean }> {
   // 已有的信重投只覆盖, 不再触发规则
-  const prev = dedupe ? core.store.byDedupe(dedupe) : null;
+  const prev = dedupe ? await core.store.byDedupe(dedupe) : null;
   const fresh = !prev;
   const d = await draftMail(core, input, via, prev);
   if (sameMail(prev, d, input, who)) return { id: prev.id, delivered: prev.route?.action === "drop" ? 0 : 1, ...(prev.channel ? { channel: prev.channel } : {}), fresh, same: true };

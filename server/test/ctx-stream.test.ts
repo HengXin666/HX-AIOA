@@ -127,7 +127,7 @@ async function drain(get: (q: string) => Promise<{ body: CtxStreamBatch }>, curs
 test("一条连接收可读范围内所有群, 分批续传不重不漏, 看不到的群不出现", async () => {
   const t = setup();
   const g = await t.grant("u_in", { kind: "workspace", id: WS });
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const want: number[] = [];
   for (let i = 0; i < 4; i++) {
     want.push((await t.say(G1, "u_b", `一 ${i}`)).seq);
@@ -137,7 +137,7 @@ test("一条连接收可读范围内所有群, 分批续传不重不漏, 看不�
   const a = await drain(g.get, start);
   assert.deepEqual(seqs(a.all), want, "按 seq 升序, 每条一次");
   assert.ok(a.all.every((e) => e.room !== G3));
-  assert.equal(a.cursor, t.core.store.head());
+  assert.equal(a.cursor, await t.core.store.head());
   const e = a.all[0]!;
   assert.deepEqual(Object.keys(e).sort(), ["cursor", "fromName", "from", "kind", "mentionsMe", "room", "roomTitle", "seq", "text", "ts"].sort());
   assert.equal(e.roomTitle, "后端开发");
@@ -159,18 +159,18 @@ test("不给 cursor 从现在开始; cursor 超过 head 拒绝", async () => {
   const r = await g.get("?wait=0");
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.events, []);
-  assert.equal(r.body.cursor, t.core.store.head());
-  assert.equal((await g.get(`?cursor=${t.core.store.head() + 5}&wait=0`)).status, 400);
+  assert.equal(r.body.cursor, await t.core.store.head());
+  assert.equal((await g.get(`?cursor=${await t.core.store.head() + 5}&wait=0`)).status, 400);
   assert.equal((await g.get("?cursor=abc&wait=0")).status, 400);
 });
 
 test("积压超过 CTX_STREAM_SCAN: 只补最近的并标 gap, gap 段之后不重不漏", async () => {
   const t = setup();
   const g = await t.grant("u_in", { kind: "workspace", id: WS });
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const total = CTX_STREAM_SCAN + 7;
   for (let i = 0; i < total; i++) await t.say(G1, "u_b", `第 ${i}`);
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   const first = (await g.get(`?cursor=${start}&wait=0`)).body;
   assert.deepEqual(first.gap, { from: start, to: head - CTX_STREAM_SCAN });
   assert.equal(first.events[0]!.seq, head - CTX_STREAM_SCAN + 1);
@@ -193,7 +193,7 @@ test("服务端过滤: 群, 作者, 类型, @我, 议题; 条件之间都要满�
   const t = setup();
   const g = await t.grant("u_in", { kind: "workspace", id: WS });
   const me = ctxMention(g.grant.id);
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const a = await t.say(G1, "u_b", "群一 u_b");
   const b = await t.say(G2, "u_b", "群二 u_b");
   const c = await t.say(G2, "u_in", "群二 u_in");
@@ -211,7 +211,7 @@ test("服务端过滤: 群, 作者, 类型, @我, 议题; 条件之间都要满�
   assert.equal(all.events.find((e) => e.seq === m.seq)!.mentionsMe, true);
   assert.equal(all.events.find((e) => e.seq === tp.seq)!.topicId, 77);
   // 被过滤掉的也算扫过: 游标照样走到 head
-  assert.equal((await g.get(`?cursor=${start}&wait=0&mention=1`)).body.cursor, t.core.store.head());
+  assert.equal((await g.get(`?cursor=${start}&wait=0&mention=1`)).body.cursor, await t.core.store.head());
   assert.equal((await g.get("?wait=0&kind=voice")).status, 400);
   assert.equal((await g.get("?wait=0&topic=x")).status, 400);
 });
@@ -226,7 +226,7 @@ test("越权拒绝: 范围外的群 403, 没有 read 权限 403, 单群令牌订
   const one = await t.grant("u_in", { kind: "room", channel: G1 });
   assert.equal((await one.get(`?room=${G2}&wait=0`)).status, 403);
   // 单群令牌只收它那个群
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const x = await t.say(G1, "u_b", "一");
   await t.say(G2, "u_b", "二");
   assert.deepEqual(seqs((await one.get(`?cursor=${start}&wait=0`)).body.events), [x.seq]);
@@ -237,7 +237,7 @@ test("越权拒绝: 范围外的群 403, 没有 read 权限 403, 单群令牌订
 test("长轮询: 新消息叫醒; 别的群的不算, 等到自己能看的; 吊销时 401", async () => {
   const t = setup();
   const g = await t.grant("u_in", { kind: "workspace", id: WS });
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const p = g.get(`?cursor=${start}&wait=5`);
   await flush();
   await t.say(G3, OWNER_UID, "看不到");
@@ -255,13 +255,13 @@ test("长轮询: 新消息叫醒; 别的群的不算, 等到自己能看的; 吊
 test("WS: 先补发再实时, 按 seq 升序不重复, 吊销即断", async () => {
   const t = setup();
   const g = await t.grant("u_in", { kind: "workspace", id: WS });
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const old = [(await t.say(G1, "u_b", "旧 1")).seq, (await t.say(G2, "u_b", "旧 2")).seq];
   const sub = await subFor(t.core, g.grant, {}, "ws");
   assert.ok(typeof sub !== "string");
   const ws = t.fakeWs({ ctx: g.grant.id, stream: {} });
   t.host.acceptWebSocket(ws, [CTX_STREAM_TAG, `${CTX_STREAM_TAG}:${g.grant.id}`]);
-  t.ctx.stream.attach(ws, sub, start);
+  await t.ctx.stream.attach(ws, sub, start);
   // 补发还没跑完就来了新消息: 也只推一次, 排在补发之后
   const live = [(await t.say(G2, "u_b", "实时 1")).seq];
   await t.say(G3, OWNER_UID, "看不到");

@@ -39,6 +39,13 @@ export function etagged(req: Request, tag: string, body: () => unknown): Respons
   return res;
 }
 
+/** 同 etagged, body 要读群消息存储 (异步) 时用。 */
+export async function etaggedAsync(req: Request, tag: string, body: () => Promise<unknown>): Promise<Response> {
+  if (req.headers.get(HEADER_IF_NONE_MATCH) === `W/"${tag}"`) return etagged(req, tag, () => null);
+  const b = await body();
+  return etagged(req, tag, () => b);
+}
+
 export async function readJson(req: Request): Promise<unknown> {
   return req.json().catch(() => undefined);
 }

@@ -392,7 +392,7 @@ export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) =>
   });
 
 /** @ 投递状态: id 带 agent: 的是定时巡群 (#752), core 按处理游标算 (api-agent-next pollStatus); 外接令牌 core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
-export const mentionStatus = (core: Core, x: In<typeof STATUS>) => aop.run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? pollStatus(core, y) : core.ctx.status(y)));
+export const mentionStatus = (core: Core, x: In<typeof STATUS>) => aop.run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? await pollStatus(core, y) : core.ctx.status(y)));
 
 /** Agent 模式 (#672): core 按接入方式推断 (协议 ctxAgentMode), 插件可按自己的通道改。 */
 /** 切点 agent.face (#711): core 是协议 agentFace (设的图 > 单独展示的产品 > 兜底)。 */

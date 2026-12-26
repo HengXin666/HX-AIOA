@@ -207,7 +207,7 @@ async function mentionDeliveriesAt(c: ReqCtx): Promise<Response> {
 }
 
 async function deliveriesOf(c: ReqCtx, channel: string, uid: string, seq: number): Promise<MentionDelivery[]> {
-  const ev = Number.isSafeInteger(seq) ? c.core.store.bySeq(seq) : null;
+  const ev = Number.isSafeInteger(seq) ? await c.core.store.bySeq(seq) : null;
   if (!ev || groupOf(ev) !== channel) throw new ApiFail(404, CODE_NOT_FOUND, "消息不存在");
   if (senderUid(c.core, ev) !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   // 外接令牌按令牌 id 问; 定时巡群 (#752) 带着 agent: 前缀问, core 按处理游标答

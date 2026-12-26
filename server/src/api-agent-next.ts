@@ -70,7 +70,7 @@ async function next(c: ReqCtx): Promise<Response> {
   const updating = q.get(QUERY_UPDATE) === FLAG_ON;
   if (dead && !updating) return fail(409, sayPart(c.core.prompts, "api-errors", "expired", { version: dead.version, until: dead.until }), CODE_SKILL_EXPIRED);
   notePoll(c.core, c.who, channel);
-  const cur = cursorOf(c.core, channel, agent);
+  const cur = await cursorOf(c.core, channel, agent);
   const start = q.get(QUERY_START) === FLAG_ON;
   // 游标第一次初始化, 本轮开始时间与重算后的触发次数合成一次写
   if (agent.handled === undefined || start) {
@@ -88,8 +88,8 @@ async function next(c: ReqCtx): Promise<Response> {
   // 补货 (#896) 按这一轮开始前的 lastRun 算
   const refill = dead ? undefined : refillFor(c.core, channel, agent);
   const body: AgentNext = {
-    pending: dead ? [] : pendingOf(c.core, channel, cur).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
-    head: c.core.store.head(),
+    pending: dead ? [] : (await pendingOf(c.core, channel, cur)).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
+    head: await c.core.store.head(),
     cursor: cur.handled,
     briefVersion: brief?.version ?? "",
     ...(brief && q.get(QUERY_BRIEF) !== brief.version ? { brief } : {}),
@@ -107,16 +107,16 @@ function parseSeqs(raw: unknown): number[] | string {
 }
 
 /** 记为已处理并推进游标; 游标与集合只在变化时写。超过当前 head 的 seq 不收。 */
-export function markDone(core: Core, channel: string, keyId: string, seqs: number[]): AgentDoneResult {
+export async function markDone(core: Core, channel: string, keyId: string, seqs: number[]): Promise<AgentDoneResult> {
   const agent = core.chats.chat(channel)?.agents?.find((a) => a.keyId === keyId);
   if (!agent) return { cursor: 0, left: 0 };
-  const head = core.store.head();
-  const from = cursorOf(core, channel, agent);
-  const to = advance(core, channel, from, seqs.filter((s) => s <= head));
+  const head = await core.store.head();
+  const from = await cursorOf(core, channel, agent);
+  const to = await advance(core, channel, from, seqs.filter((s) => s <= head));
   if (agent.handled === undefined || !sameCursor(from, to)) putAgent(core, channel, keyId, (a) => withCursor(a, to));
   // 被 @ 的那几条变成已送达 (#1169): 推给发 @ 的人, 两端不再定时问
   if (!sameCursor(from, to)) for (const s of seqs) void pushMention(core, MENTION_AGENT_PREFIX + keyId, channel, s);
-  return { cursor: to.handled, left: pendingOf(core, channel, to, LEFT_MAX).length };
+  return { cursor: to.handled, left: (await pendingOf(core, channel, to, LEFT_MAX)).length };
 }
 
 async function done(c: ReqCtx): Promise<Response> {
@@ -124,7 +124,7 @@ async function done(c: ReqCtx): Promise<Response> {
   const seqs = parseSeqs(((await readJson(c.req)) as { seqs?: unknown } | undefined)?.seqs);
   if (typeof seqs === "string") return fail(400, seqs);
   touchAgent(c.core, agent.keyId);
-  return json(markDone(c.core, channel, agent.keyId, seqs));
+  return json(await markDone(c.core, channel, agent.keyId, seqs));
 }
 
 async function trigger(c: ReqCtx): Promise<Response> {
@@ -167,7 +167,7 @@ export async function relayMentions(core: Core, ev: Envelope): Promise<void> {
     const title = pollTaskTitle(agent);
     const prompt = say(core.prompts, PATROL_PROMPT, { title, from, room: meta.title || channel, text, seq: String(ev.seq) });
     try {
-      if ((await deliverTrigger(core, { agent, channel, seq: ev.seq, by, text, title, prompt })).handled) markDone(core, channel, agent.keyId, [ev.seq]);
+      if ((await deliverTrigger(core, { agent, channel, seq: ev.seq, by, text, title, prompt })).handled) await markDone(core, channel, agent.keyId, [ev.seq]);
     } catch (e) {
       console.warn("定时巡群转发失败, 等下一轮:", e);
     }
@@ -175,14 +175,14 @@ export async function relayMentions(core: Core, ev: Envelope): Promise<void> {
 }
 
 /** 定时巡群的 @ 投递状态 (#752, 切点 agent.mention.status 的 core): 已记为已处理 (转进对话或某一轮处理过) 是已送达; 否则等它来取, 接了网关账号且刚发的写正在转, 其余写下一轮巡群。 */
-export function pollStatus(core: Core, x: { id: string; channel: string; seq: number }): MentionDelivery {
+export async function pollStatus(core: Core, x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
   const keyId = x.id.slice(MENTION_AGENT_PREFIX.length);
   const a = core.chats.chat(x.channel)?.agents?.find((y) => y.keyId === keyId);
   const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: x.id, name: a?.name ?? keyId, state, ...(reason ? { reason } : {}) });
   if (!a) return out("failed", MENTION_REASON.gone);
-  const cur = cursorOf(core, x.channel, a);
+  const cur = await cursorOf(core, x.channel, a);
   if (x.seq <= cur.handled || cur.handledSet.includes(x.seq)) return out("delivered");
-  const ev = core.store.bySeq(x.seq);
+  const ev = await core.store.bySeq(x.seq);
   return out("waiting", pollRelays(a) && ev && Date.now() - ev.ts < PATROL_RELAY_MS ? MENTION_REASON.relaying : MENTION_REASON.patrol);
 }
 

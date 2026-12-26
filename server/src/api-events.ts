@@ -188,7 +188,7 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   const reply = (body as Record<string, unknown>).reply;
   let ref: Envelope | null = null;
   if (reply !== undefined) {
-    ref = typeof reply === "number" ? c.core.store.bySeq(reply) : null;
+    ref = typeof reply === "number" ? await c.core.store.bySeq(reply) : null;
     const grp = ref ? groupOf(ref) : null;
     if (!ref || !grp || !canRead(c.core, c.who, grp)) return fail(400, "reply 必须是可读群里的消息 seq");
     input.reply = refOf(ref);
@@ -198,10 +198,10 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   if (typeof covers === "string") return fail(400, covers);
   // Agent 发的也带接力深度 (#330): 接着引用的与这次处理掉的消息
   const origin = originOf(c.core, c.who);
-  if (isBotSource(origin.source)) input.hop = hopAfter(ref, ...(covers ? c.core.store.bySeqs(covers.seqs) : []));
+  if (isBotSource(origin.source)) input.hop = hopAfter(ref, ...(covers ? await c.core.store.bySeqs(covers.seqs) : []));
   const out = await writeEvent(c.core, c.who, input, origin);
-  const sent = covers ? c.core.store.get(out.id)?.seq : undefined;
-  if (covers) markDone(c.core, covers.channel, covers.keyId, sent ? [...covers.seqs, sent] : covers.seqs);
+  const sent = covers ? (await c.core.store.get(out.id))?.seq : undefined;
+  if (covers) await markDone(c.core, covers.channel, covers.keyId, sent ? [...covers.seqs, sent] : covers.seqs);
   // Agent 发出回复就不再显示 "正在输入"
   if (!c.who.owner && out.channel) c.core.presence.sent(out.channel, c.who.key.id);
   if (!c.who.owner) {
@@ -211,29 +211,29 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   return json(out);
 }
 
-function listEvents(c: ReqCtx): Response {
+async function listEvents(c: ReqCtx): Promise<Response> {
   const since = clampInt(c.url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT);
   const kind = c.url.searchParams.get(QUERY_KIND);
   if (kind && !(KINDS as readonly string[]).includes(kind)) return fail(400, "kind 取值错误");
-  const events = ownerPage(c.core, limit, since, (from) => c.core.store.withCards(c.core.store.since(from, limit, (kind as Kind | null) ?? undefined), from));
-  return json({ events, head: c.core.store.head() });
+  const events = await ownerPage(c.core, limit, since, async (from) => c.core.store.withCards(await c.core.store.since(from, limit, (kind as Kind | null) ?? undefined), from));
+  return json({ events, head: await c.core.store.head() });
 }
 
 // 母号按 id 动的事件也只限它看得到的群, 看不到的当不存在
-function ownerEv(core: Core, id: string): Envelope {
-  const ev = core.store.get(id);
+async function ownerEv(core: Core, id: string): Promise<Envelope> {
+  const ev = await core.store.get(id);
   if (!ev || !ownerSeesEv(core, ev)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   return ev;
 }
 
 // 用户手动收起: 覆盖写一条 resolved, 其它设备按 id 替换
-export function resolveEvent(core: Core, id: string): Envelope {
-  const ev = core.store.get(id);
+export async function resolveEvent(core: Core, id: string): Promise<Envelope> {
+  const ev = await core.store.get(id);
   if (!ev) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   ev.resolved = true;
   if (ev.kind === "event") ev.data = { ...ev.data, status: "resolved" };
-  const saved = core.store.put(ev);
+  const saved = await core.store.put(ev);
   core.sockets.deliverEv(saved);
   return saved;
 }
@@ -243,9 +243,9 @@ async function eventAction(c: ReqCtx): Promise<Response> {
   const body = (await readJson(c.req)) as { actionId?: unknown } | undefined;
   const actionId = typeof body?.actionId === "string" ? body.actionId : "";
   if (!actionId) return fail(400, "需要 actionId");
-  const ev = ownerEv(c.core, id);
+  const ev = await ownerEv(c.core, id);
   if (actionId === "resolve") {
-    resolveEvent(c.core, id);
+    await resolveEvent(c.core, id);
     return json({ ok: true, forwarded: false });
   }
   const info = c.core.registry.source(ev.source.id);
@@ -258,10 +258,10 @@ async function eventAction(c: ReqCtx): Promise<Response> {
   return json({ ok: Boolean(res?.ok), forwarded: true });
 }
 
-function reports(c: ReqCtx): Response {
+async function reports(c: ReqCtx): Promise<Response> {
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), REPORT_LIST_LIMIT, HISTORY_DEFAULT_LIMIT);
-  const list = ownerPage(c.core, limit, before, (from) => c.core.store.before(from, limit, "report")).map((ev) => {
+  const list = (await ownerPage(c.core, limit, before, (from) => c.core.store.before(from, limit, "report"))).map((ev) => {
     if (ev.kind !== "report") return ev;
     const { markdown: _m, blocks: _b, html: _h, ...data } = ev.data;
     return { ...ev, data };
@@ -269,8 +269,8 @@ function reports(c: ReqCtx): Response {
   return json({ reports: list });
 }
 
-function report(c: ReqCtx): Response {
-  const ev = c.core.store.get(decodeURIComponent(c.params[0] ?? ""));
+async function report(c: ReqCtx): Promise<Response> {
+  const ev = await c.core.store.get(decodeURIComponent(c.params[0] ?? ""));
   return ev && ev.kind === "report" && ownerSeesEv(c.core, ev) ? json(ev) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 }
 
@@ -278,13 +278,13 @@ export const EVENT_ROUTES: Route[] = [
   route(GET, PATH_EVENTS, OWNER, listEvents),
   route(POST, PATH_EVENTS, "events:write", postEvents),
   route(POST, PATH_MESSAGES, "messages:send", postMessage),
-  route(POST, PATH_EVENT_RESOLVE, OWNER, (c) => {
-    resolveEvent(c.core, ownerEv(c.core, decodeURIComponent(c.params[0] ?? "")).id);
+  route(POST, PATH_EVENT_RESOLVE, OWNER, async (c) => {
+    await resolveEvent(c.core, (await ownerEv(c.core, decodeURIComponent(c.params[0] ?? ""))).id);
     return json({ ok: true });
   }),
   route(POST, PATH_EVENT_ACTIONS, OWNER, eventAction),
   route(GET, PATH_EVENT_GROUPS, OWNER, async (c) => json({ groups: buildGroups(ownerFeed(c.core, await c.core.store.latest(OVERVIEW_SCAN))) })),
-  route(GET, PATH_OVERVIEW, OWNER, async (c) => json(buildOverview(ownerFeed(c.core, await c.core.store.latest(OVERVIEW_SCAN)), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
+  route(GET, PATH_OVERVIEW, OWNER, async (c) => json(buildOverview(ownerFeed(c.core, await c.core.store.latest(OVERVIEW_SCAN)), await c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
   route(GET, PATH_METRICS_LATEST, OWNER, (c) => {
     const subjects = (c.url.searchParams.get(QUERY_SUBJECTS) ?? "").split(",").filter(Boolean);
     return json({ metrics: subjects.length ? c.core.metrics.latestOf(subjects) : c.core.metrics.latestAll() });

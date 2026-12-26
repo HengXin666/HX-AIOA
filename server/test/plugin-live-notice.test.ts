@@ -17,7 +17,7 @@ function world() {
   const real = t.core.pipeline.fromInput.bind(t.core.pipeline);
   t.core.pipeline.fromInput = (input, origin, fixed) => (fixed && routes.push(fixed), real(input, origin, fixed));
   const send = (n: PluginNotice) => notifyPlugin(t.core, METRO_PLUGIN, OWNER_UID, n);
-  const events = () => t.core.store.inChannel(pluginChannel(METRO_PLUGIN), 0, 100) as EventEnvelope[];
+  const events = async () => await t.core.store.inChannel(pluginChannel(METRO_PLUGIN), 0, 100) as EventEnvelope[];
   const unsend = (key: string) => unnotifyPlugin(t.core, METRO_PLUGIN, OWNER_UID, key);
   return { send, unsend, events, routes };
 }
@@ -29,7 +29,7 @@ test("实时通知: 同一个 key 原地覆盖, 带 live 与指向插件界面�
   const w = world();
   await w.send({ text: "还有 4 站", key: "trip:1", live, actions: [stop] });
   await w.send({ text: "还有 3 站", key: "trip:1", live: { ...live, progress: { value: 2, max: 5 }, silent: true }, actions: [stop] });
-  const list = w.events();
+  const list = await w.events();
   assert.equal(list.length, 1);
   const ev = list[0]!;
   assert.equal(ev.data.title, "还有 3 站");
@@ -46,7 +46,7 @@ test("实时通知: 宿主拒绝不合法的 live 与按钮", async () => {
   await assert.rejects(w.send({ text: "x", key: "k", actions: [{ ...stop, view: "别的界面" }] }), /没有界面 别的界面/);
   await assert.rejects(w.send({ text: "x", actions: [stop, stop, stop, stop] }), /最多 3 个/);
   await assert.rejects(w.send({ text: "x", actions: [{ ...stop, call: "1bad" }] }), /按钮 1bad/);
-  assert.equal(w.events().length, 0);
+  assert.equal((await w.events()).length, 0);
 });
 
 test("实时通知: 外部写入 /events 不能伪造 live 与按钮的 act", () => {
@@ -60,14 +60,14 @@ test("通知按钮可带输入, 定时本机提醒只走长连, unnotify 换成�
   const w = world();
   const at = Date.now() + 3_600_000;
   await w.send({ text: "8:30 出发", key: "remind:1", at, actions: [{ ...stop, call: "note", label: "备注", input: "写一句" }] });
-  const ev = w.events()[0]!;
+  const ev = (await w.events())[0]!;
   assert.deepEqual(ev.data.remind, { at });
   assert.equal(ev.actions![0]!.act!.input, "写一句");
   assert.deepEqual(w.routes[0]!.channels, ["ws"], "定时提醒发出时不走离线推送");
   await assert.rejects(w.send({ text: "x", at: Date.now() + 40 * 86_400_000 }), /30 天内/);
   await assert.rejects(w.send({ text: "x", actions: [{ ...stop, input: "" }] }), /input 提示/);
   assert.equal(await w.unsend("remind:1"), true);
-  assert.equal(w.events()[0]!.deleted?.mode, "delete");
+  assert.equal((await w.events())[0]!.deleted?.mode, "delete");
   assert.equal(await w.unsend("remind:1"), false);
   assert.equal(await w.unsend("没有"), false);
 });

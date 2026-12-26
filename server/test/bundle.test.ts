@@ -20,12 +20,12 @@ test("send 帧解析: mentions 去重, bundle 最多 100 条, file 也带上", (
   assert.equal(send({ bundle: { from: "x", seqs: Array.from({ length: MAX_BUNDLE + 1 }, (_, i) => i + 1) } }).bundle, undefined);
 });
 
-test("合并转发: 卡片带条数, refs, 前 4 条摘要 (截 60 字); 撤回的不算 (#132)", () => {
+test("合并转发: 卡片带条数, refs, 前 4 条摘要 (截 60 字); 撤回的不算 (#132)", async () => {
   const t = chatCore();
   const seqs = [1, 2, 3, 4, 5].map((i) => said(t.store, "g", `第 ${i} 条 ${"长".repeat(80)}`).seq);
   const gone = said(t.store, "g", "撤回了");
   t.store.put({ ...gone, seq: 0, deleted: { mode: "recall", at: 1, seq: gone.seq } } as Envelope);
-  const input = chatInput(t.store, send({ channel: "g2", bundle: { from: "家里", seqs: [...seqs, gone.seq] } }));
+  const input = await chatInput(t.store, send({ channel: "g2", bundle: { from: "家里", seqs: [...seqs, gone.seq] } }));
   assert.ok(typeof input !== "string" && input.kind === "event");
   const data = input.data as { title: string; bundle: { count: number; refs: number[]; head: { src: string; text: string }[] } };
   assert.equal(data.title, "[聊天记录] 家里");
@@ -36,17 +36,17 @@ test("合并转发: 卡片带条数, refs, 前 4 条摘要 (截 60 字); 撤回�
   assert.equal(data.bundle.head[0]?.text.length, 60);
 });
 
-test("子号只能合并 / 转发自己所在群的消息; 都看不到时报错", () => {
+test("子号只能合并 / 转发自己所在群的消息; 都看不到时报错", async () => {
   const t = chatCore(["u_a"]);
   t.rooms.add("g", "u_a", "member");
   const mine = said(t.store, "g", "群里的").seq;
   const secret = said(t.store, "私密", "主人自己的").seq;
   const canSee = (ev: Envelope) => !!t.rooms.member(ev.channel ?? "", "u_a");
-  const input = chatInput(t.store, send({ channel: "g", bundle: { from: "x", seqs: [mine, secret] } }), canSee);
+  const input = await chatInput(t.store, send({ channel: "g", bundle: { from: "x", seqs: [mine, secret] } }), canSee);
   assert.ok(typeof input !== "string");
   assert.deepEqual((input.data as { bundle: { refs: number[] } }).bundle.refs, [mine]);
-  assert.equal(chatInput(t.store, send({ channel: "g", bundle: { from: "x", seqs: [secret] } }), canSee), "合并转发的消息都不存在");
-  assert.equal(chatInput(t.store, send({ channel: "g", fwd: secret }), canSee), "被转发的消息不存在");
+  assert.equal(await chatInput(t.store, send({ channel: "g", bundle: { from: "x", seqs: [secret] } }), canSee), "合并转发的消息都不存在");
+  assert.equal(await chatInput(t.store, send({ channel: "g", fwd: secret }), canSee), "被转发的消息不存在");
 });
 
 test("批量取消息: 最多 100 条, 子号只拿得到自己群的, 撤回的不返回 (#132)", async () => {

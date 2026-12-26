@@ -37,7 +37,7 @@ const blockedText = (core: Core, channel: string, why: Blocked): string => wsDis
 async function reply(core: Core, g: CtxGrant, x: In, text: string): Promise<void> {
   const input = messageInput({ text }) as EventInput;
   input.channel = x.channel;
-  const ref = core.store.bySeq(x.seq);
+  const ref = await core.store.bySeq(x.seq);
   if (ref) input.reply = refOf(ref);
   await core.pipeline.fromInput(input, { source: await ctxSource(core, g, x.channel) });
 }

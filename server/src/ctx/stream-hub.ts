@@ -71,14 +71,14 @@ export class StreamHub {
   ) {}
 
   /** 新连接: 先 hello, 再从 cursor 补发到 head (一批一帧)。 */
-  attach(ws: WebSocket, sub: StreamSub, cursor: number, relay = false): void {
+  async attach(ws: WebSocket, sub: StreamSub, cursor: number, relay = false): Promise<void> {
     this.subs.set(ws, { sub, at: Date.now() });
     this.marks.set(ws, cursor);
     const core = this.core();
     sendFrame(ws, {
       t: "ctx_stream_hello",
       cursor,
-      head: core.store.head(),
+      head: await core.store.head(),
       filter: sub.filter,
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
       ask: true,
@@ -197,10 +197,10 @@ export class StreamHub {
   private readonly taskSets = new Map<string, string>();
 
   /** 任务群可能变了 (转发行写入, 触发落库): 和上次比, 变了才给这把令牌的副本推 tasks。到期由回应里的 until 兜住。 */
-  tasksMaybe(gid: string, now = Date.now()): void {
+  async tasksMaybe(gid: string, now = Date.now()): Promise<void> {
     if (!this.host?.getWebSockets(CTX_RELAY_TAG).length) return; // 没有副本连着, 不算
     const core = this.core();
-    const key = core.ctx.store.activeRooms(gid, now, (seq) => core.store.bySeq(seq)?.ts ?? 0).sort().join(",");
+    const key = (await core.ctx.store.activeRooms(gid, now, async (seq) => (await core.store.bySeq(seq))?.ts ?? 0)).sort().join(",");
     if (this.taskSets.get(gid) === key) return;
     this.taskSets.set(gid, key);
     this.dirty("tasks", { grant: gid });
@@ -358,7 +358,7 @@ export class StreamHub {
     const sub = await this.grantSubOf(ws);
     if (!sub) return;
     const core = this.core();
-    const tasks = core.ctx.store.activeRooms(sub.grant.id, Date.now(), (seq) => core.store.bySeq(seq)?.ts ?? 0);
+    const tasks = await core.ctx.store.activeRooms(sub.grant.id, Date.now(), async (seq) => (await core.store.bySeq(seq))?.ts ?? 0);
     const rooms = new Set(ctxRooms(core, sub.grant));
     for (const room of f.rooms.slice(0, CTX_RELAY_READ_ROOMS_MAX)) {
       if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;

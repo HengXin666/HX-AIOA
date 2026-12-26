@@ -93,19 +93,19 @@ export class CtxStore {
   }
 
   /** 它此刻在跑的群 (#723, 跨群读的任务群): 等回调或盯梢中的桥接转发, 加上 timeout 内送达过触发的群 (读写模式)。 */
-  activeRooms(gid: string, now: number, recent: (seq: number) => number): string[] {
+  async activeRooms(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<string[]> {
     const since = now - CTX_BRIDGE_TIMEOUT_MS;
     const bridged = this.bo.opens(now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => r.room);
-    const caused = this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().filter((c) => recent(c.seq) > since).map((c) => c.room);
+    const caused = (await Promise.all(this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().map(async (c) => ((await recent(c.seq)) > since ? [c.room] : [])))).flat();
     return [...new Set([...bridged, ...caused])];
   }
 
   /** activeRooms 里最早一个到期的时刻 (#1529 读副本按它让有任务群的搜索过期); 没有任务群给 0。 */
-  activeUntil(gid: string, now: number, recent: (seq: number) => number): number {
+  async activeUntil(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<number> {
     const since = now - CTX_BRIDGE_TIMEOUT_MS;
     const ends = [
       ...this.bo.opens(now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done)),
-      ...this.sql.exec<{ seq: number }>("SELECT seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((c) => recent(c.seq)).filter((t) => t > since),
+      ...(await Promise.all(this.sql.exec<{ seq: number }>("SELECT seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((c) => recent(c.seq)))).filter((t) => t > since),
     ];
     return ends.length ? Math.min(...ends) + CTX_BRIDGE_TIMEOUT_MS : 0;
   }

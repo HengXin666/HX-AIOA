@@ -131,7 +131,7 @@ const add = (env: Env, id: string, role: "user" | "assistant", raw: Record<strin
   env.raw.push(m);
   env.msgs.push(normalizeMessage(m, { gateway: "gw", base: BASE, accountId: "acc" }));
 };
-const cards = (x: ReturnType<typeof instance>, hark: string) => x.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e: Envelope) => e.source?.id === `ctx:${hark}` && e.kind === "event" && !!e.data.card);
+const cards = async (x: ReturnType<typeof instance>, hark: string) => (await x.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50)).filter((e: Envelope) => e.source?.id === `ctx:${hark}` && e.kind === "event" && !!e.data.card);
 const cardOf = (ev: Envelope | undefined): MsgCard => (ev?.kind === "event" ? ev.data.card! : ({ state: "going", parts: [] } as MsgCard));
 const texts = (c: MsgCard) => c.parts.flatMap((p) => (p.type === "markdown" ? [p.text] : []));
 const onC1: Vps = () => ({ by: "c1" });
@@ -158,8 +158,8 @@ test("VPS 离线 (切面交给下一层, core 不接): 同 1367 一回合, 20 �
   add(env, "u2", "user", { text: "下一句" });
   await a.alarm();
   assert.equal(env.storage.n.kv, 0);
-  assert.equal(cardOf(cards(a, hark)[0]).state, "done");
-  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), TEXTS);
+  assert.equal(cardOf((await cards(a, hark))[0]).state, "done");
+  assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), TEXTS);
   measured.offline = { setAlarm: env.storage.n.setAlarm, fires: env.fires };
 });
 
@@ -191,7 +191,7 @@ test("老网关 + VPS 在线: 交接 → 首条回调 → 8 次 hxoad 回调接�
     add(env, `r${i + 1}`, "assistant", { text: `段${2 * i - 1}` });
     const r = await a.post(T1 + i * 120_000);
     assert.deepEqual(r, { ok: true }, `第 ${i} 次回调: 还在盯`);
-    assert.deepEqual(texts(cardOf(cards(a, hark)[0])).length, i + 1, "当场接上");
+    assert.deepEqual(texts(cardOf((await cards(a, hark))[0])).length, i + 1, "当场接上");
   }
   assert.equal(env.storage.n.setAlarm, opened, "回调接段不挪闹钟");
   add(env, "u2", "user", { text: "下一句" });
@@ -202,7 +202,7 @@ test("老网关 + VPS 在线: 交接 → 首条回调 → 8 次 hxoad 回调接�
   assert.ok(env.storage.n.setAlarm <= 2, `一回合 setAlarm ${env.storage.n.setAlarm}`);
   assert.equal(env.storage.n.kv, 0);
   assert.equal(a.ctx.store.bridgeByMid("gw", "m1")?.state, "replied");
-  const done = cards(a, hark);
+  const done = await cards(a, hark);
   assert.equal(done.length, 1);
   assert.equal(cardOf(done[0]).state, "done");
   assert.deepEqual(texts(cardOf(done[0])), TEXTS, "卡与 1367 轮询的一致");
@@ -224,12 +224,12 @@ test("#1427 hxoad 回调带会话正文: 8 次回调接上 8 段, 取 BotArk 会
     for (let i = 1; i <= 8; i++) {
       add(env, `r${i + 1}`, "assistant", { text: `段${2 * i - 1}` });
       assert.deepEqual(await a.post(T1 + i * 120_000, carry ? { messages: structuredClone(env.raw) } : {}), { ok: true });
-      assert.equal(texts(cardOf(cards(a, hark)[0])).length, i + 1, "当场接上");
+      assert.equal(texts(cardOf((await cards(a, hark))[0])).length, i + 1, "当场接上");
     }
     add(env, "u2", "user", { text: "下一句" });
     assert.deepEqual(await a.post(T1 + 9 * 120_000, carry ? { messages: structuredClone(env.raw) } : {}), { ok: true, watching: false });
-    assert.equal(cardOf(cards(a, hark)[0]).state, "done");
-    assert.deepEqual(texts(cardOf(cards(a, hark)[0])), TEXTS, "卡与出网取的一致");
+    assert.equal(cardOf((await cards(a, hark))[0]).state, "done");
+    assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), TEXTS, "卡与出网取的一致");
     const n = env.fetched - before;
     if (carry) assert.equal(n, 0, "带正文: hxoad 回调取会话 0 次");
     else assert.ok(n >= 9, `不带正文: 每次回调照旧取 (${n} 次)`);
@@ -274,11 +274,11 @@ test("hxoad 报 lost: 回到 60 秒轮询马上取, 之后由闹钟接完落定"
   assert.equal(w.push, undefined, "hxoad 回调不当成网关逐条回调");
   assert.equal(env.storage.alarm(), T0 + 90_000, "马上取");
   await a.alarm();
-  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), ["段0", "段1", "段2"]);
+  assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), ["段0", "段1", "段2"]);
   assert.equal(env.storage.alarm(), T0 + 90_000 + 60_000, "回到老网关 60 秒节奏");
   add(env, "u2", "user", { text: "下一句" });
   await a.alarm();
-  assert.equal(cardOf(cards(a, hark)[0]).state, "done");
+  assert.equal(cardOf((await cards(a, hark))[0]).state, "done");
   assert.equal(a.store.list().length, 0);
 });
 
@@ -294,12 +294,12 @@ test("31 分钟兜底: 一直没有 hxoad 回调, 到点取一轮; 还没盯完�
   const opened = env.storage.n.setAlarm;
   add(env, "r2", "assistant", { text: "段1" });
   assert.equal(await a.alarm(), T1 + CTX_BRIDGE_TIMEOUT_MS);
-  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), ["段0", "段1"], "兜底取到新回复");
+  assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), ["段0", "段1"], "兜底取到新回复");
   assert.equal(env.storage.alarm(), T1 + 2 * CTX_BRIDGE_TIMEOUT_MS, "还没盯完再续 31 分钟");
   assert.equal(env.storage.n.setAlarm - opened, 1, "续一次只设一次");
   assert.equal(a.store.list()[0]?.vps, "c1");
   await a.alarm();
-  assert.equal(cardOf(cards(a, hark)[0]).state, "done", "30 分钟没新回复落定");
+  assert.equal(cardOf((await cards(a, hark))[0]).state, "done", "30 分钟没新回复落定");
   assert.equal(env.fires, 2);
 });
 

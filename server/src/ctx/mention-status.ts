@@ -12,17 +12,17 @@ import { CtxReader } from "./view";
 /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
 export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
   const g = store.grant(x.id);
-  const name = g ? await botName(core, g, x.channel) : endedName(core, x.id, x.channel, x.seq);
+  const name = g ? await botName(core, g, x.channel) : await endedName(core, x.id, x.channel, x.seq);
   const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: ctxMention(x.id), name, state, ...(reason ? { reason } : {}) });
-  const ev = core.store.bySeq(x.seq);
+  const ev = await core.store.bySeq(x.seq);
   if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
   if (!g.joined) return out("failed", MENTION_REASON.pending);
   if ((await grantMode(core, g)).mode === "readonly") return out("failed", (await adapterFor(core, g.product)).manual ? MENTION_REASON.owner : MENTION_REASON.readonly);
   if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
   // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
-  if (!ev.deleted && rd.topicsOnly && !rd.msg(ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", MENTION_REASON.topic);
-  if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
+  if (!ev.deleted && rd.topicsOnly && !await rd.msg(ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", MENTION_REASON.topic);
+  if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || await rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
   if (g.target) {
     const b = store.bridgeOf(g.id, x.seq);
     // 转发记录一周后清掉 (#1043): 更早的 @ 回合早已结束, 不再当转发中
@@ -53,7 +53,7 @@ export function pushMention(core: Core, id: string, channel: string, seq: number
 }
 
 async function sendMention(core: Core, id: string, channel: string, seq: number): Promise<void> {
-  const ev = core.store.bySeq(seq);
+  const ev = await core.store.bySeq(seq);
   const tag = id.startsWith(MENTION_AGENT_PREFIX) ? id : ctxMention(id);
   if (!ev || groupOf(ev) !== channel || !(ev.mentions ?? []).includes(tag) || parseDispatch(eventText(ev))) return;
   const uid = senderUid(core, ev);
@@ -65,10 +65,10 @@ async function sendMention(core: Core, id: string, channel: string, seq: number)
 
 // 令牌结束后 @ 投递状态行的名字 (#671): 令牌记录已删, 从本群这个 Agent 留下的发言 (报到 "已接入", 回帖) 的来源名取; 先看最新一段, 再看这条 @ 之前一段; 取不到给空, 两端显示 "已结束的 Agent" (协议 mentionName)
 const ENDED_NAME_SCAN = 300;
-function endedName(core: Core, id: string, channel: string, seq: number): string {
+async function endedName(core: Core, id: string, channel: string, seq: number): Promise<string> {
   const src = ctxSourceId(id);
   for (const before of [Number.MAX_SAFE_INTEGER, seq]) {
-    const evs = core.store.groupBefore(channel, before, ENDED_NAME_SCAN);
+    const evs = await core.store.groupBefore(channel, before, ENDED_NAME_SCAN);
     for (let i = evs.length - 1; i >= 0; i--) {
       const s = evs[i]!.source;
       if (s?.id === src && s.name && s.name !== id) return s.name;

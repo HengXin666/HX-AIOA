@@ -51,7 +51,7 @@ test("回复到: 只推给发起 ask 的令牌, 帧里是它拿到的 messageId;
   const sib = await t.issue("别的脚本", ["read", "dispatch"]);
   const ro = await t.issue("只读", ["read"]);
   const got = { me: t.watch(me, { kinds: [CTX_ASK_KIND] }), meText: t.watch(me, { kinds: ["text"] }), sib: t.watch(sib, {}), ro: t.watch(ro, {}) };
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   t.ctx.stream.asked("hark_m1", me);
   t.ctx.stream.ask(ISSUER, "gw", "m1", "done");
   await tick();
@@ -60,7 +60,7 @@ test("回复到: 只推给发起 ask 的令牌, 帧里是它拿到的 messageId;
     [[CTX_ASK_KIND, "hark_m1", "gw", "done"]],
   );
   assert.deepEqual([got.meText().length, got.sib().length, got.ro().length], [0, 0, 0]);
-  assert.equal(t.core.store.head(), head, "不落库");
+  assert.equal(await t.core.store.head(), head, "不落库");
 });
 
 test("记不得发起者 (DO 换实例): 同一颁发人有 dispatch 的令牌都给, 没 dispatch 的与别的账号不给; 桥接转发不推", async () => {

@@ -89,7 +89,7 @@ test("按令牌的桥接查询走开着的部分索引, 结果同改动前", asy
   assert.deepEqual(s.busyRooms("g1", NOW).sort(), old.busy);
   assert.deepEqual(s.queued("g1").map((r) => r.seq), old.queued);
   assert.deepEqual([s.bridgeFirst(b(1000, { state: "forwarded", at: NOW, done: 0 })).seq], old.first);
-  assert.deepEqual(s.activeRooms("g1", NOW, () => 0).sort(), ["r1", "r2"]);
+  assert.deepEqual((await s.activeRooms("g1", NOW, () => 0)).sort(), ["r1", "r2"]);
   const plans: string[] = [];
   for (const q of [
     "SELECT DISTINCT room FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE gid = 'g1' AND state IN ('forwarded', 'watching', 'queued') AND state = 'forwarded'",

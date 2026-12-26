@@ -22,7 +22,7 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   const member = att.member ? att.uid : undefined;
   // 母号只能引用 / 转发 / 合并它群列表看得到的消息 (#485)
   const canSee = member === undefined ? (ev: Envelope) => canReadEv(core, OWNER_WHO, ev) : (ev: Envelope) => !!member && !!core.rooms.member(groupOf(ev) ?? "", member);
-  const input = chatInput(core.store, frame, canSee, (card) => cardRefOk(core, card));
+  const input = await chatInput(core.store, frame, canSee, (card) => cardRefOk(core, card));
   if (typeof input === "string") throw new ApiFail(400, CODE_BAD_REQUEST, input);
   if (frame.file && !who) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   const grp = input.channel ?? "";
@@ -33,7 +33,7 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   const source = att.uid
     ? { id: USER_SOURCE_PREFIX + att.uid, name: user?.display || user?.name || OWNER_NAME, type: SOURCE_TYPE_USER }
     : { id: att.device, name: OWNER_NAME, type: SOURCE_TYPE_USER };
-  const dup = resent(core, grp, source.id, frame.cid);
+  const dup = await resent(core, grp, source.id, frame.cid);
   if (dup) {
     sendFrame(ws, { t: "sent", cid: frame.cid, seq: dup.seq, ts: dup.ts });
     return;

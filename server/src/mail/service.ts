@@ -93,7 +93,7 @@ export class MailService {
   private async card(core: Core, doc: MailEv, route: RouteInfo): Promise<void> {
     await this.restore();
     const now = this.now();
-    const { prev, fresh } = cardNow(core);
+    const { prev, fresh } = await cardNow(core);
     // 要新起一张时攒着的不再算: 它们已随帧上过旧卡, 主人读过那张
     const docs = fresh ? [doc] : [...(this.batch?.docs ?? []), doc];
     if (rings(route) || fresh || !prev || now - this.wrote >= CARD_BATCH_MS) return this.write(core, docs, route, now);
@@ -133,7 +133,7 @@ export class MailService {
   /** 列表与详情: 存在后端的信从 VPS 取, 改前进 ev 的旧信回 Hub 取; VPS 不在时新信当取不到。 */
   async fetch(core: Core, ids: string[]): Promise<Envelope[]> {
     const got = await this.docs.get(ids).catch(() => new Map<string, Envelope>());
-    return ids.flatMap((id) => (isDoc(id) ? (got.get(id) ?? []) : (core.store.get(id) ?? []))).filter((ev) => !ev.deleted);
+    return (await Promise.all(ids.map(async (id) => (isDoc(id) ? (got.get(id) ?? []) : ((await core.store.get(id)) ?? []))))).flat().filter((ev) => !ev.deleted);
   }
 
   /** 删一封存在后端的信: 正文引用减一, 去掉索引与 VPS 里的整封信。 */

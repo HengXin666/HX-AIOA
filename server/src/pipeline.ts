@@ -123,7 +123,7 @@ export class Pipeline {
       return draft;
     }
     const dk = EventStore.dedupeOf(draft);
-    const previous = draft.id ? this.store.get(draft.id) : dk ? this.store.byDedupe(dk) : null;
+    const previous = draft.id ? await this.store.get(draft.id) : dk ? await this.store.byDedupe(dk) : null;
     // 系统发送者与 Agent 来源自动登记, 主人改过名的按别名发 (#128 #121)
     // 回合卡等带去重键的卡 id 由去重键定 (#1631): 只在内存的开张卡回收后再开张或首段落库, 还是客户端手里那张
     const named: Envelope = { ...draft, id: draft.id || previous?.id || (dk && isCard(draft) ? stableId(dk) : randomId("e_")) };
@@ -141,11 +141,11 @@ export class Pipeline {
     else if (ev.groupKey) ev.root = previous?.root ?? ev.id;
     const sets = await this.ruleSets(ev, sourceInfo);
     ev.route = fixed ?? (await this.decideRoute(ev, sets, gc, previous, now));
-    const live = this.store.hold(ev, previous);
+    const live = await this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
     if (!live && opt.settle) return this.settle(ev, sets);
     // 动态开张还没正文的回合卡只在内存 (#1631): 不写 ev, 照常推帧与跑落库钩子; 插件回合存储 (fresh) 不走这里
-    const pend = !live && !previous && !opt.durable && !opt.fresh ? this.store.pendOpen(ev) : null;
+    const pend = !live && !previous && !opt.durable && !opt.fresh ? await this.store.pendOpen(ev) : null;
     if (pend) return this.publish(pend, sets);
     if (!live || opt.durable) return this.commit(ev, sets, now, !!live, opt.fill && previous && sameRow(previous, ev) ? previous : null, !!opt.fresh && !previous);
     // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
@@ -174,7 +174,7 @@ export class Pipeline {
   private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false, fill: Envelope | null = null, fresh = false): Promise<Envelope> {
     // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; fill 原地补字段; 其余 (新消息, 落定) 照常 put 换新 seq; fresh 库里没有上一版, 只插
     const at = fill ? ({ ...ev, seq: fill.seq, ts: fill.ts } as Envelope) : null;
-    const saved = (at && this.store.rewrite(at, true) ? at : null) ?? (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now, fresh);
+    const saved = (at && await this.store.rewrite(at, true) ? at : null) ?? (durable ? await this.store.rewriteGoing(ev) : null) ?? await this.store.put(ev, now, fresh);
     return this.publish(saved, sets);
   }
 
@@ -188,7 +188,7 @@ export class Pipeline {
 
   // 落定原地写 (#1463): 只有写库方式变, 之后的插件 saved, 落库钩子, 投递 (ws 帧与兜底推送判定) 同 commit
   private async settle(ev: Envelope, sets: RuleSets): Promise<Envelope> {
-    const saved = this.store.settleInPlace(ev);
+    const saved = await this.store.settleInPlace(ev);
     // 没落库 (seq 仍是 0), 不投递不进钩子
     if (!saved) return ev;
     return this.publish(saved, sets);
@@ -251,7 +251,7 @@ export class Pipeline {
     this.doneMem = to;
     this.lastPushAt = Date.now();
     const missed: Envelope[] = [];
-    for (const e of this.store.since(from, HISTORY_MAX_LIMIT)) if (evCursor(e) <= to && ringing(e.route) && !this.sockets.ownerHides(groupOf(e)) && (await this.notified(e))) missed.push(e);
+    for (const e of await this.store.since(from, HISTORY_MAX_LIMIT)) if (evCursor(e) <= to && ringing(e.route) && !this.sockets.ownerHides(groupOf(e)) && (await this.notified(e))) missed.push(e);
     const last = missed[missed.length - 1];
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));

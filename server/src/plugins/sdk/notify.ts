@@ -81,16 +81,16 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
 const sourceOf = (plugin: string, look: NoticeLook, name: string, icon?: string) => look.source ?? { id: `system:${plugin}`, name, ...(icon ? { icon } : {}) };
 
 /** key 对应的那条现在的样子 (没删的), 调用方据此判断内容变没变; 没有返回 undefined。 */
-export function currentNotice(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}) {
-  const ev = core.store.byDedupe(`${sourceOf(plugin, look, plugin).id}|${plugin}:${uid}:${key}`);
+export async function currentNotice(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}) {
+  const ev = await core.store.byDedupe(`${sourceOf(plugin, look, plugin).id}|${plugin}:${uid}:${key}`);
   return ev && !ev.deleted ? ev : undefined;
 }
 
 /** 撤掉 key 对应的那条 (ctx.unnotify): 换成删除墓碑, 各端删掉消息并撤掉系统通知与本机提醒; 没有就返回 false。 */
 export async function unnotifyPlugin(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}): Promise<boolean> {
-  const ev = core.store.byDedupe(`${sourceOf(plugin, look, plugin).id}|${plugin}:${uid}:${key}`);
+  const ev = await core.store.byDedupe(`${sourceOf(plugin, look, plugin).id}|${plugin}:${uid}:${key}`);
   if (!ev || ev.deleted) return false;
-  const saved = core.store.put(tombstoneOf(ev, "delete", Date.now()));
+  const saved = await core.store.put(tombstoneOf(ev, "delete", Date.now()));
   await core.files.track(ev, saved);
   core.sockets.deliverEv(saved);
   return true;

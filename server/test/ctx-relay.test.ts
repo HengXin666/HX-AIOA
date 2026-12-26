@@ -68,7 +68,7 @@ function setup(hosts: { name: string; base: string }[] = []) {
     const sub = await subFor(t.core, g.grant, {}, "ws");
     const lsub = await listenSub(t.core, g.grant, "ws");
     assert.ok(typeof sub !== "string" && typeof lsub !== "string");
-    ctx.stream.attach(s, sub, cursor, true);
+    await ctx.stream.attach(s, sub, cursor, true);
     attachListen(t.core, s, lsub, cursor, true);
     return s;
   };
@@ -81,7 +81,7 @@ const kinds = (s: Fake) => s.frames.map((f) => f.t);
 test("relay 连接: hello 标 relay, 先补发积压的流与触发 (触发带全文 text), 之后实时的各推一次", async () => {
   const t = setup();
   const g = await t.grant();
-  const start = t.core.store.head();
+  const start = (await t.core.store.head());
   const old = await t.say("u_in", "@Codex 早先的", { mentions: [g.at] } as never);
   const ws = await t.relayWs(g, start);
   await flush();
@@ -104,11 +104,11 @@ test("relay 连接: hello 标 relay, 先补发积压的流与触发 (触发带�
 test("只有读副本收下的触发: 记送达不亮处理中 (Agent 取走前); CLI 直接监听的照旧亮", async () => {
   const t = setup();
   const g = await t.grant();
-  await t.relayWs(g, t.core.store.head());
+  await t.relayWs(g, (await t.core.store.head()));
   await t.say("u_in", "@Codex 先放副本", { mentions: [g.at] } as never);
   await flush();
   assert.deepEqual(t.typed, []);
-  const pending = g.wget(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`);
+  const pending = g.wget(`/listen?cursor=${(await t.core.store.head())}&wait=5&format=json`);
   await flush();
   await t.say("u_in", "@Codex 有人在听", { mentions: [g.at] } as never);
   await pending;
@@ -120,8 +120,8 @@ test("dirty 帧: 插件数据只给同一颁发人, 议题与已有消息变了�
   const t = setup();
   const mine = await t.grant();
   const other = await t.grant(["read", "listen"], { kind: "room", channel: G2 }, "u_b");
-  const a = await t.relayWs(mine, t.core.store.head());
-  const b = await t.relayWs(other, t.core.store.head());
+  const a = await t.relayWs(mine, (await t.core.store.head()));
+  const b = await t.relayWs(other, (await t.core.store.head()));
   await flush();
   pushPData(t.core, "u_in", "todo", "items", 3);
   t.ctx.stream.dirty("topics", { room: G1 });
@@ -137,7 +137,7 @@ test("relay 只走 WS 且要 listen 权限; 普通流不受影响", async () => 
   assert.equal((await g.get("/stream?relay=1&wait=0")).status, 400);
   const ro = await t.grant(["read"]);
   assert.equal((await ro.get("/stream?relay=1", { Upgrade: "websocket" })).status, 403);
-  const s = await g.get(`/stream?cursor=${t.core.store.head()}&wait=0`);
+  const s = await g.get(`/stream?cursor=${(await t.core.store.head())}&wait=0`);
   assert.equal(s.status, 200);
   assert.deepEqual(s.body.events, []);
 });
@@ -177,7 +177,7 @@ test("#1529 有任务群的搜索也给副本: 每群明细, 任务群到期时�
   const t = setup();
   t.projects.place(G2, "j:a", 1);
   const g = await t.grant();
-  const ws = await t.relayWs(g, t.core.store.head());
+  const ws = await t.relayWs(g, (await t.core.store.head()));
   const a = await t.say("u_in", "部署 一");
   await t.say("u_b", "部署 二", {}, G2);
   await flush();
@@ -207,7 +207,7 @@ test("#1557 有任务群的单个议题与群尾巴也给副本: 群, 到期时�
   const t = setup();
   t.projects.place(G2, "j:a", 1);
   const g = await t.grant();
-  const ws = await t.relayWs(g, t.core.store.head());
+  const ws = await t.relayWs(g, (await t.core.store.head()));
   const a = await t.say("u_in", "任务");
   const card = await t.say("u_b", "议题卡", {}, G2);
   t.core.chats.topics.put({ id: card.seq, room: G2, status: "open", title: "读副本", card: { goal: "", refs: [] }, links: [], by: "user:u_b", at: 1, last: 1, count: 0, collected: [] });

@@ -102,7 +102,7 @@ async function testRule(c: ReqCtx): Promise<Response> {
   if (p.value.groupKey) ev.groupKey = p.value.groupKey;
   const settings = await c.core.config.settings();
   const sets = await c.core.pipeline.ruleSets(ev, origin.sourceInfo);
-  const gc = groupContext(ev, c.core.store.recent(RECENT_FOR_TEST), ev.ts);
+  const gc = groupContext(ev, await c.core.store.recent(RECENT_FOR_TEST), ev.ts);
   const ctx = { now: ev.ts, tz: await c.core.config.tz(), ...gc, ...(settings.quiet ? { quiet: settings.quiet } : {}) };
   return json({ route: decide(ev, sets, ctx) });
 }

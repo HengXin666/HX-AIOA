@@ -117,7 +117,7 @@ export async function dropE2eRoom(core: Core, channel: string): Promise<CtxE2eCl
     deleted,
     keysLeft: core.registry.keys().filter((k) => k.channels.includes(channel)).length,
     agentsLeft: core.chats.chat(channel)?.agents?.length ?? 0,
-    messagesLeft: core.store.inChannel(channel, 0, COUNT_CAP).length,
+    messagesLeft: (await core.store.inChannel(channel, 0, COUNT_CAP)).length,
     usersLeft,
   };
 }
@@ -169,7 +169,7 @@ export async function e2eCreate(c: CtxReq): Promise<Response> {
 }
 
 /** GET /ctx/e2e-rooms/{群}: 剩的 key (各自走旧入口的次数), 谁在监听, 消息数。 */
-export function e2eView(c: CtxReq): Response {
+export async function e2eView(c: CtxReq): Promise<Response> {
   const r = own(c);
   const core = c.core;
   const meta = core.chats.chat(r.channel);
@@ -179,7 +179,7 @@ export function e2eView(c: CtxReq): Response {
     return { keyId: a.keyId, name: a.name, expires: core.registry.key(a.keyId)?.expires ?? r.expires, ws: u?.hits.ws?.n ?? 0, next: u?.hits.next?.n ?? 0 };
   });
   const listening = core.presence.frame(r.channel).listening.map((l) => l.name ?? l.id);
-  return json({ channel: r.channel, title: meta?.title ?? r.channel, expires: r.expires, keys, listening, messages: core.store.inChannel(r.channel, 0, COUNT_CAP).length } satisfies CtxE2eRoomView);
+  return json({ channel: r.channel, title: meta?.title ?? r.channel, expires: r.expires, keys, listening, messages: (await core.store.inChannel(r.channel, 0, COUNT_CAP)).length } satisfies CtxE2eRoomView);
 }
 
 /** POST /ctx/e2e-rooms/{群}/keys: 颁一把只读写这个测试群的群密钥, 与群同时过期; 每群最多 E2E_KEYS_PER_ROOM 把。 */

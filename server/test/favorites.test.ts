@@ -63,20 +63,20 @@ test("撤回原消息: 所有账号的这条收藏都移除, 只通知收藏过�
   const wa = t.connect({ uid: "u_a", member: true });
   const wb = t.connect({ uid: "u_b", member: true });
   await removeMessage(t.core, ownerWho, t.seq, "recall");
-  assert.deepEqual(t.chats.favorites("u_a", () => null), []);
-  assert.deepEqual(t.chats.favorites(OWNER_UID, () => null), []);
+  assert.deepEqual(await t.chats.favorites("u_a", () => null), []);
+  assert.deepEqual(await t.chats.favorites(OWNER_UID, () => null), []);
   assert.deepEqual([favFrames(wa.frames), favFrames(wb.frames)], [1, 0]);
 });
 
-test("迁移: 旧的共用收藏表整表归主账号, 重开不重复", () => {
+test("迁移: 旧的共用收藏表整表归主账号, 重开不重复", async () => {
   const sql = memSql();
   sql.exec("CREATE TABLE fav (seq INTEGER PRIMARY KEY, saved INTEGER NOT NULL, body TEXT NOT NULL)");
   sql.exec("INSERT INTO fav (seq, saved, body) VALUES (7, 1, ?)", JSON.stringify({ id: "m7", ts: 1, src: "张三", text: "旧收藏" }));
   const first = new ChatStore(sql, () => OWNER_UID);
-  assert.deepEqual(first.favorites(OWNER_UID, () => null).map((f) => [f.seq, f.ev.data]), [[7, { title: "旧收藏", severity: "normal" }]]);
-  assert.deepEqual(first.favorites("u_a", () => null), []);
+  assert.deepEqual((await first.favorites(OWNER_UID, () => null)).map((f) => [f.seq, f.ev.data]), [[7, { title: "旧收藏", severity: "normal" }]]);
+  assert.deepEqual(await first.favorites("u_a", () => null), []);
   const again = new ChatStore(sql, () => OWNER_UID);
-  assert.equal(again.favorites(OWNER_UID, () => null).length, 1);
+  assert.equal((await again.favorites(OWNER_UID, () => null)).length, 1);
   assert.equal(sql.exec("SELECT name FROM sqlite_master WHERE name = 'fav'").toArray().length, 0);
 });
 
@@ -84,7 +84,7 @@ test("删号时清掉他的收藏", async () => {
   const t = room();
   await call(t.core, CHAT_ROUTES, memberWho("u_a"), "PUT", `/api/v1/favorites/${t.seq}`);
   t.chats.forgetFavorites("u_a");
-  assert.deepEqual(t.chats.favorites("u_a", () => null), []);
+  assert.deepEqual(await t.chats.favorites("u_a", () => null), []);
 });
 
 // 存网盘: 成员按主人的授权 (#188) 存进自己的文件夹

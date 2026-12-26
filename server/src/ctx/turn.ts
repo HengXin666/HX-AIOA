@@ -16,7 +16,7 @@ const WHAT_TURN = "回合结果";
  */
 export async function turnResult(c: CtxReq): Promise<Response> {
   const seq = Number(c.params[0]);
-  const ev = Number.isSafeInteger(seq) && seq > 0 ? c.core.store.bySeq(seq) : null;
+  const ev = Number.isSafeInteger(seq) && seq > 0 ? await c.core.store.bySeq(seq) : null;
   const room = ev ? groupOf(ev) : null;
   const rows = room ? c.core.ctx.store.bridgesAt(room, seq) : [];
   if (!room || !rows.length) throw gone();
@@ -33,6 +33,6 @@ export async function turnResult(c: CtxReq): Promise<Response> {
   noteRead(rd, room, WHAT_TURN);
   const open = new CtxReader(c.core, c.grant, rd.guard, null);
   const from = new Set(agents.map((a) => `ctx:${a.id}`));
-  const replies = open.all(c.core.store.inChannel(room, seq, CTX_REPLY_SCAN).filter((x) => x.reply?.seq === seq)).filter((m) => from.has(m.from));
+  const replies = (await open.all((await c.core.store.inChannel(room, seq, CTX_REPLY_SCAN)).filter((x) => x.reply?.seq === seq))).filter((m) => from.has(m.from));
   return json({ seq, room, agents, replies: ctxDisplay(replies, open.names) } satisfies CtxTurnResult);
 }

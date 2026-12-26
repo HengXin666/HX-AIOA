@@ -104,7 +104,7 @@ async function begin(env: Env, opt: { push?: boolean } = {}) {
 
 const fresh = (): Env => ({ sql: memSql(), storage: doStorage(), msgs: [], objs: new Map(), fetched: [] });
 const add = (env: Env, id: string, role: "user" | "assistant", raw: Record<string, unknown>) => env.msgs.push(normalizeMessage({ id, role, createdAt: env.msgs.length + 1, ...raw }, { gateway: "gw", base: BASE, accountId: "acc" }));
-const cards = (x: ReturnType<typeof instance>, hark: string) => x.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e: Envelope) => e.source?.id === `ctx:${hark}` && e.kind === "event" && !!e.data.card);
+const cards = async (x: ReturnType<typeof instance>, hark: string) => (await x.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50)).filter((e: Envelope) => e.source?.id === `ctx:${hark}` && e.kind === "event" && !!e.data.card);
 const cardOf = (ev: Envelope | undefined): MsgCard => (ev?.kind === "event" ? ev.data.card! : ({ state: "going", parts: [] } as MsgCard));
 // 正文段与附件说明 (带附件的一段正文写成图的说明)
 const texts = (c: MsgCard) => c.parts.flatMap((p) => (p.type === "markdown" ? [p.text] : p.type === "media" ? p.media.flatMap((m) => (m.caption ? [m.caption] : [])) : []));
@@ -136,7 +136,7 @@ test("老网关一回合 (预盯梢 → 回调 → 20 轮 60 秒轮询 8 段回�
   assert.deepEqual(watchTables(env.sql), [], "没有盯梢表");
   assert.deepEqual(Object.keys(w.by).filter((k) => /bridge|timer/.test(k) && k !== "ctx_bridge"), [], `盯梢写零 (改前一回合 ${BEFORE.watchPerTurn} 行, 按表 ${JSON.stringify(w.by)})`);
   assert.equal(a.ctx.store.bridgeByMid("gw", "m1")?.state, "replied");
-  const done = cards(a, hark);
+  const done = await cards(a, hark);
   assert.equal(done.length, 1);
   assert.equal(cardOf(done[0]).state, "done");
   assert.deepEqual(texts(cardOf(done[0])), ["段0", ...[1, 3, 5, 7, 9, 11, 13, 15].map((i) => `段${i}`)]);
@@ -153,26 +153,26 @@ test("半途回收 (闹钟到点在新实例): 软定时探一次, 按开着的�
   await a.hook(T0 + 1000);
   add(env, "r2", "assistant", { text: "第二段", media: [{ kind: "image", path: "harkatt://a/img1.png", name: "img1.png", mimeType: "image/png" }] });
   await a.alarm();
-  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), ["第一段", "第二段"], "回收前在内存里接上了");
+  assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), ["第一段", "第二段"], "回收前在内存里接上了");
   assert.equal(env.objs.size, 1, "附件存了一份");
   // 回收: 内存全丢 (盯梢行, 游标, 软定时, 卡的中间版), 库与闹钟本体还在
   const b = instance(env);
-  assert.deepEqual(texts(cardOf(cards(b, hark)[0])), ["第一段"], "库里只有开张那版");
+  assert.deepEqual(texts(cardOf((await cards(b, hark))[0])), ["第一段"], "库里只有开张那版");
   add(env, "r3", "assistant", { text: "第三段" });
   const kvBefore = env.storage.n.kv;
   const now = await b.alarm();
   assert.ok(now > T0, "回收后闹钟照常触发");
-  assert.deepEqual(texts(cardOf(cards(b, hark)[0])), ["第一段", "第二段", "第三段"], "新实例接着续: 重画已写完的, 再接新的, 不重复");
+  assert.deepEqual(texts(cardOf((await cards(b, hark))[0])), ["第一段", "第二段", "第三段"], "新实例接着续: 重画已写完的, 再接新的, 不重复");
   assert.equal(env.objs.size, 1, "重建按定死的文件 id 找回附件, 不再存一份");
   add(env, "r4", "assistant", { text: "第四段" });
   await b.alarm();
-  assert.deepEqual(texts(cardOf(cards(b, hark)[0])), ["第一段", "第二段", "第三段", "第四段"], "之后照常只接新的");
+  assert.deepEqual(texts(cardOf((await cards(b, hark))[0])), ["第一段", "第二段", "第三段", "第四段"], "之后照常只接新的");
   // 再回收一次, 这回由下一条用户消息落定
   const c = instance(env);
   add(env, "u2", "user", { text: "下一句" });
   await c.alarm();
   assert.equal(env.storage.n.kv, kvBefore, "回收前后都不写定时表 KV");
-  const done = cards(c, hark);
+  const done = await cards(c, hark);
   assert.equal(done.length, 1);
   assert.equal(cardOf(done[0]).state, "done");
   assert.deepEqual(texts(cardOf(done[0])), ["第一段", "第二段", "第三段", "第四段"], "落定的卡回复齐全不重复");
@@ -192,20 +192,20 @@ test("半途回收 (逐条回调的网关): 下一次回调在新实例里先推
   add(env, "r2", "assistant", { text: "二" });
   await a.hook(T0 + 2000, false);
   await a.alarm();
-  assert.deepEqual(texts(cardOf(cards(a, hark)[0])), ["一", "二"]);
+  assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), ["一", "二"]);
   const b = instance(env, { push: true });
   add(env, "r3", "assistant", { text: "三", createdAt: T0 + 59_000 });
   await b.hook(T0 + 60_000, false);
   assert.ok(env.storage.alarm()! <= T0 + 60_000, "回调叫醒: 闹钟马上到");
   await b.alarm();
-  assert.deepEqual(texts(cardOf(cards(b, hark)[0])), ["一", "二", "三"], "接着续, 不重复");
+  assert.deepEqual(texts(cardOf((await cards(b, hark))[0])), ["一", "二", "三"], "接着续, 不重复");
   assert.equal(b.store.list()[0]?.push, true, "逐条回调的网关按 5 分钟兜底, 不按 60 秒轮询");
   // 最近回复时间按会话里那条的时间重建 (库里的最多晚 10 分钟落一次), 安静 2 分钟才按上游不在跑落定
   assert.equal(env.storage.alarm()!, T0 + 59_000 + 2 * 60_000, "下一次按逐条回调网关的安静 2 分钟, 不是 60 秒轮询");
   add(env, "r4", "assistant", { text: "四", createdAt: T0 + 89_000 });
   await b.hook(T0 + 90_000, true);
   await b.alarm();
-  const done = cards(b, hark);
+  const done = await cards(b, hark);
   assert.equal(cardOf(done[0]).state, "done");
   assert.deepEqual(texts(cardOf(done[0])), ["一", "二", "三", "四"]);
   assert.equal(env.storage.n.kv, 0);

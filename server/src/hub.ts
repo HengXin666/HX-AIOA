@@ -143,7 +143,7 @@ export class Hub extends DurableObject<Env> {
     const files = new FileStore(sql, env.FILES, Drive.from(env));
     const pipeline = new Pipeline(env, storage, store, config, metrics, sockets, this.timers, files, new SenderStore(sql));
     const spaces = new Spaces(storage);
-    const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces, (id) => store.get(id)?.channel);
+    const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces, async (id) => (await store.get(id))?.channel);
     const registry = new Registry(sql, (id) => this.core.ctx.stream.keyGone(id));
     const terms = new Terminals(all, () => env.TOKEN_SECRET || env.AUTH_TOKEN, (text, loud) => termAudit(this.core, text, loud));
     const checkPassword = async (id: string, pw: string) => verifyPassword(pw, this.acct().dir.passOf(id) ?? "");
@@ -314,19 +314,19 @@ export class Hub extends DurableObject<Env> {
     server.serializeAttachment(att);
     this.core.sockets.reset();
 
-    const head = this.core.store.head();
+    const head = await this.core.store.head();
     const user = who.owner ? who.user : who.member?.user;
     const listen = role === "chat" ? chatConnected(this.core, server, att, who, req) : undefined;
     const me = { ...(user ? { user, session } : {}), ...(uid ? { uid } : {}), ...(listen ? { me: listen } : {}) };
     const since = Number(url.searchParams.get(QUERY_SINCE) ?? Number.NaN);
-    const floor = this.core.store.floor();
+    const floor = await this.core.store.floor();
     // 断线期间有墓碑被清理: 让客户端丢掉 floor 之前的缓存, 补拉改为最近一批
     const resync = Number.isFinite(since) && since > 0 && since < floor;
     const compat = role === "chat" ? chatCompat(url) : compatFor(url);
     if (v1) sendFrame(server, { t: "welcome", head, v: PROTOCOL_VERSION, now: Date.now(), role, ...me, ...(resync ? { resync, floor } : {}), ...(compat ? { compat } : {}) });
     else sendFrame(server, { t: "welcome", head });
     if (listen) {
-      chatBacklog(this.core, server, who, since);
+      await chatBacklog(this.core, server, who, since);
       this.core.presence.listenerChanged(listen.reads);
     }
     if (role !== "client") return new Response(null, { status: 101, webSocket: client });
@@ -340,7 +340,7 @@ export class Hub extends DurableObject<Env> {
     if (att.member) {
       if (uid && Number.isFinite(since)) {
         const grps = this.core.rooms.roomsOf(uid).map((m) => m.grp);
-        const evs = resync ? this.core.store.recentIn(grps, HISTORY_MAX_LIMIT) : this.core.store.withCards(this.core.store.sinceIn(grps, since, HISTORY_MAX_LIMIT), since, grps);
+        const evs = resync ? await this.core.store.recentIn(grps, HISTORY_MAX_LIMIT) : await this.core.store.withCards(await this.core.store.sinceIn(grps, since, HISTORY_MAX_LIMIT), since, grps);
         for (const ev of evs) sendFrame(server, { t: "ev", ev });
       }
       if (v1 && uid) for (const space of await spacesOf(this.core, uid, false, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
@@ -354,7 +354,7 @@ export class Hub extends DurableObject<Env> {
     // 插件工作台按端给 (#156), 组件空间只给启用了的账号 (#200); 子号的在上面
     if (v1) for (const space of await spacesOf(this.core, uid ?? this.core.users.ownerId(), true, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
     if (Number.isFinite(since)) {
-      const evs = ownerFeed(this.core, resync ? await this.core.store.latest(HISTORY_MAX_LIMIT) : this.core.store.withCards(this.core.store.since(since, HISTORY_MAX_LIMIT), since));
+      const evs = ownerFeed(this.core, resync ? await this.core.store.latest(HISTORY_MAX_LIMIT) : await this.core.store.withCards(await this.core.store.since(since, HISTORY_MAX_LIMIT), since));
       for (const ev of evs) sendFrame(server, v1 ? { t: "ev", ev } : toMsgFrame(ev));
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -419,7 +419,7 @@ export class Hub extends DurableObject<Env> {
         return;
       }
       case "overview": {
-        const overview = buildOverview(ownerFeed(this.core, await this.core.store.latest(OVERVIEW_SCAN)), agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now());
+        const overview = buildOverview(ownerFeed(this.core, await this.core.store.latest(OVERVIEW_SCAN)), await agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now());
         sendFrame(ws, { t: "overview", overview });
         return;
       }

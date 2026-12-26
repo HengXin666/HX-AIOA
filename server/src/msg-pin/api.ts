@@ -44,17 +44,17 @@ function previewOf(ev: Envelope): MsgPin["msg"] {
 }
 
 // 撤回 / 删除了的, 读不到的不列, 行留着 (恢复可见时照旧在)
-function pinsOf(core: Core, grp: string, visible: Visible): MsgPin[] {
+async function pinsOf(core: Core, grp: string, visible: Visible): Promise<MsgPin[]> {
   const out: MsgPin[] = [];
   for (const p of core.chats.msgPins.list(grp)) {
-    const ev = core.store.bySeq(p.seq);
+    const ev = await core.store.bySeq(p.seq);
     if (ev && !ev.deleted && groupOf(ev) === grp && visible(ev)) out.push({ ...p, msg: previewOf(ev) });
   }
   return out;
 }
 
 async function listReply(core: Core, room: string, viewer: string, visible: Visible): Promise<MsgPinsReply> {
-  const { pins } = await pinList(core, { room, viewer, pins: pinsOf(core, room, visible) });
+  const { pins } = await pinList(core, { room, viewer, pins: await pinsOf(core, room, visible) });
   return { room, pins };
 }
 
@@ -95,7 +95,7 @@ function userActor(c: ReqCtx, grp: string): Actor {
 
 async function userSet(c: ReqCtx, on: boolean): Promise<Response> {
   const grp = roomOf(c);
-  const ev = c.core.store.bySeq(seqOf(c.params[1]));
+  const ev = await c.core.store.bySeq(seqOf(c.params[1]));
   if (!ev || groupOf(ev) !== grp || !canReadEv(c.core, c.who, ev)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   return json(await setPin(c.core, ev, grp, userActor(c, grp), on, () => true));
 }
@@ -118,22 +118,22 @@ function issuerRole(core: Core, uid: string, grp: string): RoomRole | null {
 
 async function ctxSet(c: CtxReq, on: boolean): Promise<Response> {
   const { core, grant: g } = c;
-  const ev = core.store.bySeq(seqOf(c.params[0]));
+  const ev = await core.store.bySeq(seqOf(c.params[0]));
   const grp = ev ? groupOf(ev) : null;
   if (!ev || !grp) throw gone();
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
   if (!rd.sees(grp)) throw roomDenied();
-  if (!rd.msg(ev) && on) throw gone();
+  if (!await rd.msg(ev) && on) throw gone();
   const src = await ctxSource(core, g, grp);
   const actor: Actor = { actor: { id: src.id, name: src.name || src.id }, role: issuerRole(core, g.uid, grp), via: "ctx", perms: [...g.perms], viewer: ctxSourceId(g.id) };
-  return json(await setPin(core, ev, grp, actor, on, (x) => !!rd.msg(x)));
+  return json(await setPin(core, ev, grp, actor, on, (x) => rd.shows(x)));
 }
 
 async function ctxList(c: CtxReq): Promise<Response> {
   const rd = await guardedReader(c);
   const room = c.url.searchParams.get(QUERY_ROOM) ?? "";
   if (!rd.sees(room)) throw roomDenied();
-  return json(await listReply(c.core, room, ctxSourceId(c.grant.id), (ev) => !!rd.msg(ev)));
+  return json(await listReply(c.core, room, ctxSourceId(c.grant.id), (ev) => rd.shows(ev)));
 }
 
 export const CTX_MSG_PIN_ROUTES: { method: string; path: string; op: string; run: (c: CtxReq) => Promise<Response> }[] = [

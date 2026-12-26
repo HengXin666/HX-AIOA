@@ -47,26 +47,28 @@ export async function guardedReader(c: CtxReq): Promise<CtxReader> {
   const task = c.url.searchParams.get(CTX_Q.task);
   const all = ctxRooms(core, g);
   if (task && !all.includes(task)) throw bad(ERR_CTX_TASK_ROOM);
-  const tasks = task ? [task] : core.ctx.store.activeRooms(g.id, Date.now(), (seq) => core.store.bySeq(seq)?.ts ?? 0);
+  const tasks = task ? [task] : await core.ctx.store.activeRooms(g.id, Date.now(), async (seq) => (await core.store.bySeq(seq))?.ts ?? 0);
   const r = await readGuard(core, { grant: g, tasks, rooms: all });
   return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks }, await topicReach(core, g));
 }
 
 /** 只读议题的读者 (#844): 这些议题里 before 之前最近 limit 条, 升序。 */
-export function topicsBefore(rd: CtxReader, ids: readonly number[], before: number, limit: number): Envelope[] {
-  const evs = ids.flatMap((id) => {
-    const t = rd.core.chats.topics.get(id);
-    return t ? topicMessages(rd.core, t, before, limit) : [];
-  });
+export async function topicsBefore(rd: CtxReader, ids: readonly number[], before: number, limit: number): Promise<Envelope[]> {
+  const evs = (
+    await Promise.all(ids.map((id) => {
+      const t = rd.core.chats.topics.get(id);
+      return t ? topicMessages(rd.core, t, before, limit) : [];
+    }))
+  ).flat();
   return [...new Map(evs.map((e) => [e.seq, e])).values()].sort((a, b) => a.seq - b.seq).slice(-limit);
 }
 
 /** 跨群读进执行记录 (#723): 读的不是任务群时, 给每个任务群记一行 (被拦的带原因); 私下任务不记。 */
 /** 读副本 (#1557): 有任务群时给到期时刻; 读的群不是任务群时给它 (副本命中时让 CF 照记跨群读)。 */
-export function relayReadHeaders(rd: CtxReader, res: Response, room: string, now = Date.now()): Response {
+export async function relayReadHeaders(rd: CtxReader, res: Response, room: string, now = Date.now()): Promise<Response> {
   const tasks = rd.guard?.tasks ?? [];
   if (!tasks.length) return res;
-  res.headers.set(CTX_READ_UNTIL_HEADER, String(rd.core.ctx.store.activeUntil(rd.grant.id, now, (seq) => rd.core.store.bySeq(seq)?.ts ?? 0)));
+  res.headers.set(CTX_READ_UNTIL_HEADER, String(await rd.core.ctx.store.activeUntil(rd.grant.id, now, async (seq) => (await rd.core.store.bySeq(seq))?.ts ?? 0)));
   if (!tasks.includes(room)) res.headers.set(CTX_READ_NOTES_HEADER, encodeURIComponent(room));
   return res;
 }
@@ -94,35 +96,35 @@ export function timeOf(raw: string): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
-export function lastOf(store: EvStore, room: string): Envelope | undefined {
-  return store.groupBefore(room, MAX_SEQ, 1)[0];
+export async function lastOf(store: EvStore, room: string): Promise<Envelope | undefined> {
+  return (await store.groupBefore(room, MAX_SEQ, 1))[0];
 }
 
 /** 令牌自己的信息; 范围映射了工作区时带全部工作区 (#700, 不含令牌)。 */
 export async function me(c: CtxReq): Promise<Response> {
   const g = c.grant;
   const workspaces = (await workspaceContext(c.core, { grant: g })).list.map(({ token: _t, ...w }) => w);
-  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: c.core.store.head(), ...(workspaces.length ? { workspaces } : {}), cli: CLI_VERSION } satisfies CtxMe);
+  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: await c.core.store.head(), ...(workspaces.length ? { workspaces } : {}), cli: CLI_VERSION } satisfies CtxMe);
 }
 
 export async function rooms(c: CtxReq): Promise<Response> {
   const rd = await guardedReader(c);
   const denied = [...(rd.guard?.denied ?? [])].map(([room, reason]) => ({ room, name: rd.roomName(room), reason }));
-  const list: CtxRoom[] = ctxRooms(c.core, c.grant).filter((room) => rd.sees(room)).map((room) => {
-    const last = lastOf(c.core.store, room);
+  const list: CtxRoom[] = await Promise.all(ctxRooms(c.core, c.grant).filter((room) => rd.sees(room)).map(async (room) => {
+    const last = await lastOf(c.core.store, room);
     return { room, name: rd.roomName(room), members: c.core.rooms.count(room) + 1, active: last?.ts ?? c.core.chats.chat(room)?.updated ?? 0, head: last?.seq ?? 0 };
-  });
+  }));
   list.sort((a, b) => b.active - a.active);
   if (outOf(c.url).format === "json") return json({ rooms: list, ...(denied.length ? { denied } : {}) });
   const lines = list.map((r) => `${r.room} ${r.name} (${r.members} 人, 最近 ${new Date(r.active).toISOString()}, head ${r.head})`);
   return textRes([...lines, ...denied.map((d) => `不能读 ${d.room} ${d.name}: ${d.reason}`)].join("\n"));
 }
 
-function anchorSeq(store: EvStore, room: string, raw: string): number | null {
+async function anchorSeq(store: EvStore, room: string, raw: string): Promise<number | null> {
   if (SEQ_RE.test(raw) && Number(raw) < MS_FLOOR) return Number(raw);
   const t = timeOf(raw);
   if (t === null) throw bad(ERR_CTX_ANCHOR);
-  return store.inChannel(room, store.lastBefore(room, t) ?? 0, 1)[0]?.seq ?? null;
+  return (await store.inChannel(room, await store.lastBefore(room, t) ?? 0, 1))[0]?.seq ?? null;
 }
 
 export async function messages(c: CtxReq): Promise<Response> {
@@ -139,37 +141,37 @@ export async function messages(c: CtxReq): Promise<Response> {
   let evs: Envelope[];
   // 议题范围读的是它的议题, 不是群流 (#844)
   const only = rd.topicsOnly;
-  if (only) evs = topicsBefore(rd, only, raw === NEWEST ? MAX_SEQ : (anchorSeq(store, room, raw) ?? 0) + 1, before ?? limit);
-  else if (raw === NEWEST) evs = store.groupBefore(room, MAX_SEQ, before ?? limit, true);
+  if (only) evs = await topicsBefore(rd, only, raw === NEWEST ? MAX_SEQ : (await anchorSeq(store, room, raw) ?? 0) + 1, before ?? limit);
+  else if (raw === NEWEST) evs = await store.groupBefore(room, MAX_SEQ, before ?? limit, true);
   else {
-    const seq = anchorSeq(store, room, raw);
-    const a = seq ? store.bySeq(seq) : null;
-    if (!a || groupOf(a) !== room || !rd.msg(a)) throw gone();
+    const seq = await anchorSeq(store, room, raw);
+    const a = seq ? await store.bySeq(seq) : null;
+    if (!a || groupOf(a) !== room || !await rd.msg(a)) throw gone();
     const half = Math.floor(limit / 2);
     const [b, f] = before === undefined && after === undefined ? [half, limit - half - 1] : [before ?? 0, after ?? 0];
-    evs = [...store.groupBefore(room, a.seq, b, true), a, ...store.inChannel(room, a.seq, f, true)];
+    evs = [...await store.groupBefore(room, a.seq, b, true), a, ...await store.inChannel(room, a.seq, f, true)];
   }
-  return relayReadHeaders(rd, rd.page(rd.all(evs), outOf(c.url), { room, head: store.head() }), room);
+  return relayReadHeaders(rd, rd.page(await rd.all(evs), outOf(c.url), { room, head: await store.head() }), room);
 }
 
 /** 一条可见消息: 不存在, 不可见, 被 drop 一律 404。 */
-function visibleAt(rd: CtxReader, seq: number, what: string): { ev: Envelope; msg: CtxMsg; room: string } {
-  const ev = Number.isSafeInteger(seq) && seq > 0 ? rd.core.store.bySeq(seq) : null;
+async function visibleAt(rd: CtxReader, seq: number, what: string): Promise<{ ev: Envelope; msg: CtxMsg; room: string }> {
+  const ev = Number.isSafeInteger(seq) && seq > 0 ? await rd.core.store.bySeq(seq) : null;
   const room = ev ? groupOf(ev) : null;
   if (room && rd.guard?.denied.has(room)) throw deniedRoom(rd, room, what);
-  const msg = ev && room && rd.sees(room) ? rd.msg(ev) : null;
+  const msg = ev && room && rd.sees(room) ? await rd.msg(ev) : null;
   if (!ev || !room || !msg) throw gone();
   noteRead(rd, room, what);
   return { ev, msg, room };
 }
 
 /** 引用链往上, 只在同一群里, 遇到不可见的就停。 */
-export function chainOf(rd: CtxReader, ev: Envelope, room: string): CtxMsg[] {
+export async function chainOf(rd: CtxReader, ev: Envelope, room: string): Promise<CtxMsg[]> {
   const out: CtxMsg[] = [];
   let cur = ev;
   for (let i = 0; i < CTX_CHAIN_DEPTH && cur.reply; i++) {
-    const ref = rd.core.store.bySeq(cur.reply.seq);
-    const m = ref && groupOf(ref) === room ? rd.msg(ref) : null;
+    const ref = await rd.core.store.bySeq(cur.reply.seq);
+    const m = ref && groupOf(ref) === room ? await rd.msg(ref) : null;
     if (!ref || !m) break;
     out.push(m);
     cur = ref;
@@ -179,13 +181,13 @@ export function chainOf(rd: CtxReader, ev: Envelope, room: string): CtxMsg[] {
 
 export async function thread(c: CtxReq): Promise<Response> {
   const rd = await guardedReader(c);
-  const { ev, msg, room } = visibleAt(rd, Number(c.params[0]), WHAT_THREAD);
+  const { ev, msg, room } = await visibleAt(rd, Number(c.params[0]), WHAT_THREAD);
   const store = c.core.store;
   const out = outOf(c.url);
   const n = clampInt(c.url.searchParams.get("around"), CTX_AROUND_DEFAULT, CTX_AROUND_MAX);
-  const chain = chainOf(rd, ev, room);
-  const replies = rd.all(store.inChannel(room, ev.seq, CTX_REPLY_SCAN).filter((x) => x.reply?.seq === ev.seq));
-  const around = rd.all([...store.groupBefore(room, ev.seq, n, true), ...store.inChannel(room, ev.seq, n, true)]);
+  const chain = await chainOf(rd, ev, room);
+  const replies = await rd.all((await store.inChannel(room, ev.seq, CTX_REPLY_SCAN)).filter((x) => x.reply?.seq === ev.seq));
+  const around = await rd.all([...await store.groupBefore(room, ev.seq, n, true), ...await store.inChannel(room, ev.seq, n, true)]);
   if (out.format === "text") {
     const seen = new Map<number, CtxMsg>();
     for (const m of [...chain, msg, ...replies, ...around]) seen.set(m.seq, m);
@@ -199,11 +201,11 @@ export async function thread(c: CtxReq): Promise<Response> {
 export async function bundle(c: CtxReq): Promise<Response> {
   const rd = await guardedReader(c);
   const seq = Number(c.params[0]);
-  const { ev, room } = visibleAt(rd, seq, WHAT_BUNDLE);
+  const { ev, room } = await visibleAt(rd, seq, WHAT_BUNDLE);
   const refs = ev.kind === "event" ? ev.data.bundle?.refs : undefined;
   if (!refs) throw gone();
   // 转发来的原消息可能在范围外的群: 不透露那个群的名字
   const label = rd.roomName(room);
-  const items = rd.all(c.core.store.bySeqs(refs.slice(0, CTX_BUNDLE_MAX)).filter(cardRefOk(c.core, ev))).map((m) => (rd.sees(m.room) ? m : { ...m, roomName: label }));
+  const items = (await rd.all((await c.core.store.bySeqs(refs.slice(0, CTX_BUNDLE_MAX))).filter(cardRefOk(c.core, ev)))).map((m) => (rd.sees(m.room) ? m : { ...m, roomName: label }));
   return rd.page(items, outOf(c.url), { seq, count: items.length });
 }

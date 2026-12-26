@@ -1,4 +1,4 @@
-import type { AopSyncPointId, Envelope, Kind } from "@hx-aioa/protocol";
+import type { Envelope, Kind } from "@hx-aioa/protocol";
 import { aop } from "./aop/run";
 import type { Core } from "./core";
 import type { EventStore } from "./store";
@@ -46,23 +46,16 @@ export type EvPoints = {
   "store.ev.latest": { in: { n: number }; out: Evs };
   "store.ev.warmTail": { in: { gap?: number | undefined }; out: Record<string, never> };
 };
-type Sync = keyof EvPoints & AopSyncPointId;
-type Async = Exclude<keyof EvPoints, Sync>;
 const NONE: Record<string, never> = {};
 
-/** 群消息存储门面: 方法与签名同 EventStore, 每个都经 store.ev.* 切点; Hub 还没挂上 core (构造期) 与单测里没有 core 时直接跑 core:。 */
+/** 群消息存储门面: 方法与参数同 EventStore 但都异步 (切点可挂网络后端), 每个都经 store.ev.* 切点; Hub 还没挂上 core (构造期) 与单测里没有 core 时直接跑 core:。 */
 export class EvStore {
   constructor(
     private readonly raw: EventStore,
     private readonly core: () => Core | undefined,
   ) {}
 
-  private sync<P extends Sync>(point: P, input: EvPoints[P]["in"], inner: (x: EvPoints[P]["in"]) => EvPoints[P]["out"]): EvPoints[P]["out"] {
-    const c = this.core();
-    return c ? aop.runSync(c, point, input as never, inner as never) : inner(input);
-  }
-
-  private async<P extends Async>(point: P, input: EvPoints[P]["in"], inner: (x: EvPoints[P]["in"]) => Promise<EvPoints[P]["out"]>): Promise<EvPoints[P]["out"]> {
+  private async<P extends keyof EvPoints>(point: P, input: EvPoints[P]["in"], inner: (x: EvPoints[P]["in"]) => Promise<EvPoints[P]["out"]>): Promise<EvPoints[P]["out"]> {
     const c = this.core();
     return c ? aop.run(c, point, input as never, inner as never) : inner(input);
   }
@@ -81,98 +74,98 @@ export class EvStore {
     return this.raw.edgeIdle();
   }
 
-  put(ev: Envelope, now = Date.now(), fresh = false): Envelope {
-    return this.sync("store.ev.put", { ev, now, fresh }, (x) => ({ ev: this.raw.put(x.ev, x.now, x.fresh) })).ev;
+  async put(ev: Envelope, now = Date.now(), fresh = false): Promise<Envelope> {
+    return (await this.async("store.ev.put", { ev, now, fresh }, async (x) => ({ ev: this.raw.put(x.ev, x.now, x.fresh) }))).ev;
   }
-  hold(ev: Envelope, prev: Envelope | null): Envelope | null {
-    return this.sync("store.ev.hold", { ev, prev }, (x) => ({ ev: this.raw.hold(x.ev, x.prev) })).ev;
+  async hold(ev: Envelope, prev: Envelope | null): Promise<Envelope | null> {
+    return (await this.async("store.ev.hold", { ev, prev }, async (x) => ({ ev: this.raw.hold(x.ev, x.prev) }))).ev;
   }
-  pendOpen(ev: Envelope): Envelope | null {
-    return this.sync("store.ev.pendOpen", { ev }, (x) => ({ ev: this.raw.pendOpen(x.ev) })).ev;
+  async pendOpen(ev: Envelope): Promise<Envelope | null> {
+    return (await this.async("store.ev.pendOpen", { ev }, async (x) => ({ ev: this.raw.pendOpen(x.ev) }))).ev;
   }
-  rewriteGoing(ev: Envelope): Envelope | null {
-    return this.sync("store.ev.rewriteGoing", { ev }, (x) => ({ ev: this.raw.rewriteGoing(x.ev) })).ev;
+  async rewriteGoing(ev: Envelope): Promise<Envelope | null> {
+    return (await this.async("store.ev.rewriteGoing", { ev }, async (x) => ({ ev: this.raw.rewriteGoing(x.ev) }))).ev;
   }
-  settleInPlace(ev: Envelope): Envelope | null {
-    return this.sync("store.ev.settleInPlace", { ev }, (x) => ({ ev: this.raw.settleInPlace(x.ev) })).ev;
+  async settleInPlace(ev: Envelope): Promise<Envelope | null> {
+    return (await this.async("store.ev.settleInPlace", { ev }, async (x) => ({ ev: this.raw.settleInPlace(x.ev) }))).ev;
   }
-  rewrite(ev: Envelope, dedupe = false): boolean {
-    return this.sync("store.ev.rewrite", { ev, dedupe }, (x) => ({ ok: this.raw.rewrite(x.ev, x.dedupe) })).ok;
+  async rewrite(ev: Envelope, dedupe = false): Promise<boolean> {
+    return (await this.async("store.ev.rewrite", { ev, dedupe }, async (x) => ({ ok: this.raw.rewrite(x.ev, x.dedupe) }))).ok;
   }
-  clearGroup(key: string, before: number): number {
-    return this.sync("store.ev.clearGroup", { key, before }, (x) => ({ n: this.raw.clearGroup(x.key, x.before) })).n;
+  async clearGroup(key: string, before: number): Promise<number> {
+    return (await this.async("store.ev.clearGroup", { key, before }, async (x) => ({ n: this.raw.clearGroup(x.key, x.before) }))).n;
   }
-  pruneTombstones(cutoff: number): number {
-    return this.sync("store.ev.pruneTombstones", { cutoff }, (x) => ({ n: this.raw.pruneTombstones(x.cutoff) })).n;
+  async pruneTombstones(cutoff: number): Promise<number> {
+    return (await this.async("store.ev.pruneTombstones", { cutoff }, async (x) => ({ n: this.raw.pruneTombstones(x.cutoff) }))).n;
   }
-  lost(id: string): boolean {
-    return this.sync("store.ev.lost", { id }, (x) => ({ lost: this.raw.lost(x.id) })).lost;
+  async lost(id: string): Promise<boolean> {
+    return (await this.async("store.ev.lost", { id }, async (x) => ({ lost: this.raw.lost(x.id) }))).lost;
   }
-  get(id: string): Envelope | null {
-    return this.sync("store.ev.get", { id }, (x) => ({ ev: this.raw.get(x.id) })).ev;
+  async get(id: string): Promise<Envelope | null> {
+    return (await this.async("store.ev.get", { id }, async (x) => ({ ev: this.raw.get(x.id) }))).ev;
   }
-  inChannel(channel: string, since: number, limit: number, groupOnly = false): Envelope[] {
-    return this.sync("store.ev.inChannel", { channel, since, limit, groupOnly }, (x) => ({ evs: this.raw.inChannel(x.channel, x.since, x.limit, x.groupOnly) })).evs;
+  async inChannel(channel: string, since: number, limit: number, groupOnly = false): Promise<Envelope[]> {
+    return (await this.async("store.ev.inChannel", { channel, since, limit, groupOnly }, async (x) => ({ evs: this.raw.inChannel(x.channel, x.since, x.limit, x.groupOnly) }))).evs;
   }
-  inChannelSince(channel: string, cursor: number, limit: number, groupOnly = false): Envelope[] {
-    return this.sync("store.ev.inChannelSince", { channel, cursor, limit, groupOnly }, (x) => ({ evs: this.raw.inChannelSince(x.channel, x.cursor, x.limit, x.groupOnly) })).evs;
+  async inChannelSince(channel: string, cursor: number, limit: number, groupOnly = false): Promise<Envelope[]> {
+    return (await this.async("store.ev.inChannelSince", { channel, cursor, limit, groupOnly }, async (x) => ({ evs: this.raw.inChannelSince(x.channel, x.cursor, x.limit, x.groupOnly) }))).evs;
   }
-  lastBy(grp: string, sourceId: string): number | null {
-    return this.sync("store.ev.lastBy", { grp, sourceId }, (x) => ({ seq: this.raw.lastBy(x.grp, x.sourceId) })).seq;
+  async lastBy(grp: string, sourceId: string): Promise<number | null> {
+    return (await this.async("store.ev.lastBy", { grp, sourceId }, async (x) => ({ seq: this.raw.lastBy(x.grp, x.sourceId) }))).seq;
   }
-  lastBefore(grp: string, ts: number): number | null {
-    return this.sync("store.ev.lastBefore", { grp, ts }, (x) => ({ seq: this.raw.lastBefore(x.grp, x.ts) })).seq;
+  async lastBefore(grp: string, ts: number): Promise<number | null> {
+    return (await this.async("store.ev.lastBefore", { grp, ts }, async (x) => ({ seq: this.raw.lastBefore(x.grp, x.ts) }))).seq;
   }
-  topicBefore(topic: number, before: number, limit: number): Envelope[] {
-    return this.sync("store.ev.topicBefore", { topic, before, limit }, (x) => ({ evs: this.raw.topicBefore(x.topic, x.before, x.limit) })).evs;
+  async topicBefore(topic: number, before: number, limit: number): Promise<Envelope[]> {
+    return (await this.async("store.ev.topicBefore", { topic, before, limit }, async (x) => ({ evs: this.raw.topicBefore(x.topic, x.before, x.limit) }))).evs;
   }
-  groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
-    return this.sync("store.ev.groupBefore", { key, before, limit, groupOnly }, (x) => ({ evs: this.raw.groupBefore(x.key, x.before, x.limit, x.groupOnly) })).evs;
+  async groupBefore(key: string, before: number, limit: number, groupOnly = false): Promise<Envelope[]> {
+    return (await this.async("store.ev.groupBefore", { key, before, limit, groupOnly }, async (x) => ({ evs: this.raw.groupBefore(x.key, x.before, x.limit, x.groupOnly) }))).evs;
   }
-  scanBefore(key: string, before: number, limit: number): Envelope[] {
-    return this.sync("store.ev.scanBefore", { key, before, limit }, (x) => ({ evs: this.raw.scanBefore(x.key, x.before, x.limit) })).evs;
+  async scanBefore(key: string, before: number, limit: number): Promise<Envelope[]> {
+    return (await this.async("store.ev.scanBefore", { key, before, limit }, async (x) => ({ evs: this.raw.scanBefore(x.key, x.before, x.limit) }))).evs;
   }
-  unreadBetween(key: string, after: number, before: number, me: string, cap: number, groupOnly = false): number {
-    return this.sync("store.ev.unreadBetween", { key, after, before, me, cap, groupOnly }, (x) => ({ n: this.raw.unreadBetween(x.key, x.after, x.before, x.me, x.cap, x.groupOnly) })).n;
+  async unreadBetween(key: string, after: number, before: number, me: string, cap: number, groupOnly = false): Promise<number> {
+    return (await this.async("store.ev.unreadBetween", { key, after, before, me, cap, groupOnly }, async (x) => ({ n: this.raw.unreadBetween(x.key, x.after, x.before, x.me, x.cap, x.groupOnly) }))).n;
   }
-  floor(): number {
-    return this.sync("store.ev.floor", NONE, () => ({ seq: this.raw.floor() })).seq;
+  async floor(): Promise<number> {
+    return (await this.async("store.ev.floor", NONE, async () => ({ seq: this.raw.floor() }))).seq;
   }
-  withCards(evs: Envelope[], since: number, grps?: readonly string[]): Envelope[] {
-    return this.sync("store.ev.withCards", { evs, since, grps }, (x) => ({ evs: this.raw.withCards(x.evs, x.since, x.grps) })).evs;
+  async withCards(evs: Envelope[], since: number, grps?: readonly string[]): Promise<Envelope[]> {
+    return (await this.async("store.ev.withCards", { evs, since, grps }, async (x) => ({ evs: this.raw.withCards(x.evs, x.since, x.grps) }))).evs;
   }
-  bySeq(seq: number): Envelope | null {
-    return this.sync("store.ev.bySeq", { seq }, (x) => ({ ev: this.raw.bySeq(x.seq) })).ev;
+  async bySeq(seq: number): Promise<Envelope | null> {
+    return (await this.async("store.ev.bySeq", { seq }, async (x) => ({ ev: this.raw.bySeq(x.seq) }))).ev;
   }
-  bySeqs(seqs: number[]): Envelope[] {
-    return this.sync("store.ev.bySeqs", { seqs }, (x) => ({ evs: this.raw.bySeqs(x.seqs) })).evs;
+  async bySeqs(seqs: number[]): Promise<Envelope[]> {
+    return (await this.async("store.ev.bySeqs", { seqs }, async (x) => ({ evs: this.raw.bySeqs(x.seqs) }))).evs;
   }
-  byCid(cid: string, since: number): Envelope[] {
-    return this.sync("store.ev.byCid", { cid, since }, (x) => ({ evs: this.raw.byCid(x.cid, x.since) })).evs;
+  async byCid(cid: string, since: number): Promise<Envelope[]> {
+    return (await this.async("store.ev.byCid", { cid, since }, async (x) => ({ evs: this.raw.byCid(x.cid, x.since) }))).evs;
   }
-  byDedupe(key: string): Envelope | null {
-    return this.sync("store.ev.byDedupe", { key }, (x) => ({ ev: this.raw.byDedupe(x.key) })).ev;
+  async byDedupe(key: string): Promise<Envelope | null> {
+    return (await this.async("store.ev.byDedupe", { key }, async (x) => ({ ev: this.raw.byDedupe(x.key) }))).ev;
   }
-  byDedupePrefix(prefix: string): Envelope[] {
-    return this.sync("store.ev.byDedupePrefix", { prefix }, (x) => ({ evs: this.raw.byDedupePrefix(x.prefix) })).evs;
+  async byDedupePrefix(prefix: string): Promise<Envelope[]> {
+    return (await this.async("store.ev.byDedupePrefix", { prefix }, async (x) => ({ evs: this.raw.byDedupePrefix(x.prefix) }))).evs;
   }
-  since(seq: number, limit: number, kind?: Kind): Envelope[] {
-    return this.sync("store.ev.since", { seq, limit, kind }, (x) => ({ evs: this.raw.since(x.seq, x.limit, x.kind) })).evs;
+  async since(seq: number, limit: number, kind?: Kind): Promise<Envelope[]> {
+    return (await this.async("store.ev.since", { seq, limit, kind }, async (x) => ({ evs: this.raw.since(x.seq, x.limit, x.kind) }))).evs;
   }
-  sinceIn(grps: string[], seq: number, limit: number): Envelope[] {
-    return this.sync("store.ev.sinceIn", { grps, seq, limit }, (x) => ({ evs: this.raw.sinceIn(x.grps, x.seq, x.limit) })).evs;
+  async sinceIn(grps: string[], seq: number, limit: number): Promise<Envelope[]> {
+    return (await this.async("store.ev.sinceIn", { grps, seq, limit }, async (x) => ({ evs: this.raw.sinceIn(x.grps, x.seq, x.limit) }))).evs;
   }
-  recentIn(grps: string[], n: number): Envelope[] {
-    return this.sync("store.ev.recentIn", { grps, n }, (x) => ({ evs: this.raw.recentIn(x.grps, x.n) })).evs;
+  async recentIn(grps: string[], n: number): Promise<Envelope[]> {
+    return (await this.async("store.ev.recentIn", { grps, n }, async (x) => ({ evs: this.raw.recentIn(x.grps, x.n) }))).evs;
   }
-  before(seq: number, limit: number, kind: Kind): Envelope[] {
-    return this.sync("store.ev.before", { seq, limit, kind }, (x) => ({ evs: this.raw.before(x.seq, x.limit, x.kind) })).evs;
+  async before(seq: number, limit: number, kind: Kind): Promise<Envelope[]> {
+    return (await this.async("store.ev.before", { seq, limit, kind }, async (x) => ({ evs: this.raw.before(x.seq, x.limit, x.kind) }))).evs;
   }
-  recent(n: number): Envelope[] {
-    return this.sync("store.ev.recent", { n }, (x) => ({ evs: this.raw.recent(x.n) })).evs;
+  async recent(n: number): Promise<Envelope[]> {
+    return (await this.async("store.ev.recent", { n }, async (x) => ({ evs: this.raw.recent(x.n) }))).evs;
   }
-  head(): number {
-    return this.sync("store.ev.head", NONE, () => ({ seq: this.raw.head() })).seq;
+  async head(): Promise<number> {
+    return (await this.async("store.ev.head", NONE, async () => ({ seq: this.raw.head() }))).seq;
   }
   async latest(n: number): Promise<Envelope[]> {
     return (await this.async("store.ev.latest", { n }, async (x) => ({ evs: await this.raw.latest(x.n) }))).evs;

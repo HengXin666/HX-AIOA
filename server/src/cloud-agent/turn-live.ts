@@ -129,7 +129,7 @@ const pins = (x: StoreIn, w: TurnWrite, was: Live | undefined): boolean => w.key
  * 拆出的 #2 ... 进行中只在后端, 落定才写。
  */
 async function stepLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now: number): Promise<number | null> {
-  const ref = x.ref === null ? null : core.store.bySeq(x.ref);
+  const ref = x.ref === null ? null : await core.store.bySeq(x.ref);
   const list: Live[] = [];
   for (const w of x.writes) {
     const input = await turnInput(core, x.grant, x.room, x.key, w, ref);
@@ -161,7 +161,7 @@ async function stepLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now:
  * 还不在 ev 的 (没有正文就落定的第一张, 拆出的 #2 ...) 只插一行 (同 id, 同去重键)。再删后端副本并告诉客户端临时卡没了。整回合不发 DELETE。
  */
 async function settleLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now: number): Promise<number> {
-  const ref = x.ref === null ? null : core.store.bySeq(x.ref);
+  const ref = x.ref === null ? null : await core.store.bySeq(x.ref);
   const anchor = Number(x.key.slice(TURN_KEY.length));
   const rcpt = x.key.startsWith(TURN_KEY) && anchor > 0 ? await receiptTarget(core, x.grant, anchor, now) : null;
   if (!core.rooms.member(x.room, x.grant.uid)) joinOnSend(core, x.room, x.grant.uid);
@@ -204,7 +204,7 @@ export const TURN_LIVE_ASPECTS: GrantAdvices<Hub> = {
     if (await t.ready(core, now)) {
       const n = await stepLive(core, t, x, held, now);
       if (n !== null) return { stored: n };
-      pinned = x.writes.some((w) => w.key === x.key && core.store.byDedupe(`${x.source.id}|${w.key}`));
+      for (const w of x.writes) if (!pinned && w.key === x.key) pinned = !!(await core.store.byDedupe(`${x.source.id}|${w.key}`));
     }
     // 后端不通: 这一回合退回 ev (整回合写进去), 后端里的副本删掉, 告诉客户端临时卡没了; 首段插过的那一行原地写进最新版 (durable, 不删不插), 没插过的照 core 写
     if (!held.length) return next(pinned ? { ...x, durable: true } : x);
@@ -222,7 +222,7 @@ export const TURN_LIVE_ASPECTS: GrantAdvices<Hub> = {
   // 落定那条已带着同一收件人的 @ (data.rcpt): 回执已随它送到, 不再另发
   "agent.turn.receipt.post": async (_hub, jp, next, ctx) => {
     const x = jp.input;
-    const card = ctx.core().store.byDedupe(`${ctxSourceId(x.grant.id)}|${TURN_KEY}${x.seq}`);
+    const card = await ctx.core().store.byDedupe(`${ctxSourceId(x.grant.id)}|${TURN_KEY}${x.seq}`);
     const r = card?.kind === "event" && !card.deleted ? card.data.rcpt : undefined;
     return r && r.seq === x.seq && r.to === x.to ? { posted: true } : next();
   },
