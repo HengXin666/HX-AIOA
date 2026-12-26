@@ -44,7 +44,8 @@ test("令牌清理 (#1043): 第一次按老办法扫一次孤儿, 之后只按�
   assert.deepEqual([count("ctx_bridge"), count("ctx_session")], [2, 2], "吊销当天执行记录还在");
   out.length = 0;
   s.prune(NOW + 1);
-  assert.deepEqual([count("ctx_bridge"), count("ctx_session"), count("ctx_read")], [1, 1, 1]);
+  // 转发行 (#1736) 是统计的计数源, 不随吊销删, 照 7 天留存删
+  assert.deepEqual([count("ctx_bridge"), count("ctx_session"), count("ctx_read")], [2, 1, 1]);
   const bad = out.filter((o) => /NOT IN/.test(o.q) || ["ctx_bridge", "ctx_session", "ctx_cause", "ctx_read", "ctx_grant"].some((t) => fullScan(o.plan, t)));
   assert.deepEqual(bad.map((o) => `${o.q} => ${o.plan.join(" | ")}`), []);
 });

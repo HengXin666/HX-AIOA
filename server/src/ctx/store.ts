@@ -6,6 +6,7 @@ import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
+import { dropGone } from "./store-gone";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved } from "./store-schema";
 
 type BodyRow = { body: string };
@@ -30,7 +31,6 @@ const READ_KEEP_MS = 7 * 86_400_000;
 export const BRIDGE_KEEP_MS = 7 * 86_400_000;
 // 还开着的转发 (等回调, 盯梢, 排队) 与落定的转发各一个部分索引 (#1043): 工作状态只读开着的与刚落定的, 不扫全群历史; 查询里写同一条件并用 INDEXED BY 钉住 (没有统计信息时规划器会挑按群的索引)
 const GOPEN = "ctx_bridge INDEXED BY ctx_bridge_gopen";
-const QUEUED_GONE = "令牌已收回, 排着队的这次没转出去";
 // 一次性迁移的标记 (#1043), 桥接那条在 store-schema.ts
 const MARK_ORPHANS = "orphans-1043";
 const MARK_KINDS = "fix-kinds-586";
@@ -392,15 +392,9 @@ export class CtxStore {
       this.drop(expired);
       this.snap(now);
     } else if (this.cache().usedDirty) this.snap(now);
-    // 已不在的令牌 (#1043): 原来四张表各用 NOT IN 子查询整表扫; 改成只按这次过期的与吊销时记下的 gid 走主键前缀删
-    // 转发行 (#1736) 是调度统计, 派活没接成, 回执观测与每日汇总的计数源, 不随吊销删 (原来用完即收的临时令牌一吊销, 它近 3 天的派活, 超时, 拒接就从统计里没了), 照下面按 7 天留存删;
-    // 永远轮不到的排队行落定成失败 (不删, 派活数不缩水)
+    // 已不在的令牌 (#1043): 原来四张表各用 NOT IN 子查询整表扫; 改成只按 gid 走主键前缀删, 转发行不随吊销删 (#1736, 见 store-gone.ts)
     const gone = new Set([...expired, ...this.sql.exec<{ gid: string }>("SELECT gid FROM ctx_gone").toArray().map((r) => r.gid)]);
-    for (const gid of gone) {
-      for (const t of ["ctx_cause", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
-      this.sql.exec(`UPDATE ${GOPEN} SET state = 'failed', reason = ?, done = ? WHERE gid = ? AND ${OPEN} AND state = 'queued'`, QUEUED_GONE, now, gid);
-      this.cm.drop(gid);
-    }
+    dropGone(this.sql, gone, now, (gid) => this.cm.drop(gid));
     this.sql.exec("DELETE FROM ctx_gone");
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
     if (!stable(this.sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).length) {
