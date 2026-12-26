@@ -18,5 +18,5 @@ export async function overviewToken(c: CtxReq): Promise<Response> {
   const list = await agentWorkspaces(c.core, { grant: c.grant, token: bearerOf(c.req) });
   const rd = new CtxReader(c.core, c.grant);
   const rooms = ctxRooms(c.core, c.grant).filter((r) => rd.sees(r)).map((r) => rd.roomName(r));
-  return json(await overviewTokenForAgent(hub, c.grant.id, list, Date.now(), rooms));
+  return json(await overviewTokenForAgent(hub, c.grant.id, list, Date.now(), rooms, (g) => c.core.ctx.store.grant(g)?.name));
 }

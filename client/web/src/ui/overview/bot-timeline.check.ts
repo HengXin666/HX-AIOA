@@ -1,6 +1,6 @@
 import { anchoredScroll, clusters, clock, effective, partAt, probeLabel, ticks, windowFor, zoomStep } from "./bot-timeline";
 
-// #17938: Bot 看板时间轴 (范围, 刻度, 合并相邻, 拖到某刻读值, 锚点缩放), 口径同 Orca timeline.ts 与安卓 BotTimeline.kt
+// #17938: Agent 看板时间轴 (范围, 刻度, 合并相邻, 拖到某刻读值, 锚点缩放), 口径同 Orca timeline.ts 与安卓 BotTimeline.kt
 const same = (a: unknown, b: unknown, what: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`失败: ${what}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 };

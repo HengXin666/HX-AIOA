@@ -140,11 +140,11 @@ async function save(core: Core, was: Topic, r: { topic: Topic; edits: Omit<Topic
   const card = move ? null : await core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
   const over = card ? { seq: card.seq, data: cardData(core, t) } : null;
   const edits = core.chats.topics.commit(t, was.status, r.edits, over);
-  core.ctx?.stream?.dirty("topics", { room: t.room });
+  core.ctx?.stream?.dirty("topics", { room: t.room, topic: t.id });
   if (card && over) {
     core.store.cards.set(t.id, over, { id: card.id, grp: groupOf(card) ?? t.room }, await core.store.head());
     core.sockets.deliverEv({ ...card, data: over.data } as Envelope);
-    core.ctx?.stream?.dirty("room", { room: t.room });
+    core.ctx?.stream?.touched(t.room, card);
   } else {
     core.store.cards.forget(t.id);
     await postCard(core, t);

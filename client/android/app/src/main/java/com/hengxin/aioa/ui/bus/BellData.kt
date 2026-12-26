@@ -80,7 +80,7 @@ private fun openEvent(chat: ChatModel, d: BellData) {
 
 /**
  * 数据道: overview 为真 (不属于任何项目) 时是全局总览, 否则只列本项目的告警。
- * Bot 看板 (#1146) 在项目内外都排最上面: 手机外壳的日常总览就是会话首页, 这里是它在手机上唯一顺手的位置。
+ * Agent 看板 (#1146) 在项目内外都排最上面: 手机外壳的日常总览就是会话首页, 这里是它在手机上唯一顺手的位置。
  */
 @Composable
 fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (BusPage) -> Unit) {

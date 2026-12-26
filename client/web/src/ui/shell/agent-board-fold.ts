@@ -1,6 +1,6 @@
 import type { AgentBoardGroup } from "@hx-aioa/protocol";
 
-// Agent 状态列表哪些分段收起 (#1503): 目前只有空闲能收; 存本机, 刷新后照旧; 侧栏弹层与 Bot 看板整页共用, 一处改另一处跟着变
+// Agent 状态列表哪些分段收起 (#1503): 目前只有空闲能收; 存本机, 刷新后照旧; 侧栏弹层与 Agent 看板整页共用, 一处改另一处跟着变
 export const FOLDABLE: ReadonlySet<AgentBoardGroup> = new Set<AgentBoardGroup>(["idle"]);
 const KEY = "aioa.agentBoard.folded";
 const subs = new Set<() => void>();
