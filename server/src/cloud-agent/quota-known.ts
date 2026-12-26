@@ -9,13 +9,19 @@ export const QUOTA_REFRESH_MS = 3 * 3_600_000;
 export const QUOTA_FAIL_MS = 2 * 3_600_000;
 // 整份 /quota 失败或超时一次, 这么久内不再取整份 (BotArk 一次打全部账号的上游, ~700 个时 30/60 秒都回不来)
 export const QUOTA_WHOLE_OFF_MS = 30 * 60_000;
-export const QUOTA_FLUSH_MS = 10 * 60_000;
+// 有新读数时最多这么久写一行 (#1808 第三刀从 10 分钟改 1 分钟: 部署与回收会丢掉没落库的读数; 一本一分钟最多一次写)
+export const QUOTA_FLUSH_MS = 60_000;
 // 排进补读后这么久内不再排 (#1808 线上: 超时不记失败, 同一批每次都排在最前, 后面的永远轮不到), 让补读按队轮转
 export const QUOTA_RETRY_MS = 10 * 60_000;
 const KNOWN_MAX = 4096;
 const TABLE = "ctx_quota_book";
 
-type Book = { rows: Map<string, { q: CloudQuotaAccount; at: number }>; fails: Map<string, { error: string; at: number }>; tried: Map<string, number>; flushed: number; dirty: boolean };
+// 补读的每种结果 (#1808 第三刀, ctx pool 的 quotaFill 看): ok 读到; hard 网关明说的错或没读数 (退避 2 小时); soft 超时/连不上/408/429/502/504 (退避 QUOTA_RETRY_MS); late Worker 列表没等到, 后台送回
+export type FillOutcome = "ok" | "hard" | "soft" | "late";
+export type FillTally = Record<FillOutcome, number>;
+const zero = (): FillTally => ({ ok: 0, hard: 0, soft: 0, late: 0 });
+type Last = { at: number; tally: FillTally; msMax: number; reasons: Record<string, number> };
+type Book = { rows: Map<string, { q: CloudQuotaAccount; at: number }>; fails: Map<string, { error: string; at: number; until: number }>; tried: Map<string, number>; total: FillTally; last?: Last; flushed: number; dirty: boolean };
 const books = new Map<string, Book>();
 const wholeOff = new Map<string, number>();
 let sql: SqlStorage | null = null;
@@ -42,7 +48,7 @@ function load(k: string, now: number): Book["rows"] {
 function bookOf(uid: string, gw: string, now: number): Book {
   const k = keyOf(uid, gw);
   let b = books.get(k);
-  if (!b) books.set(k, (b = { rows: load(k, now), fails: new Map(), tried: new Map(), flushed: 0, dirty: false }));
+  if (!b) books.set(k, (b = { rows: load(k, now), fails: new Map(), tried: new Map(), total: zero(), flushed: 0, dirty: false }));
   return b;
 }
 
@@ -68,9 +74,43 @@ export function rememberQuota(uid: string, gw: string, list: Iterable<CloudQuota
   flush(uid, gw, b, now);
 }
 
-/** 补读失败: 记原因, QUOTA_FAIL_MS 内不再补读。 */
-export function quotaReadFailed(uid: string, gw: string, accountId: string, error: string, now = Date.now()): void {
-  bookOf(uid, gw, now).fails.set(accountId, { error, at: now });
+// 网关回这几种是上游慢或出口在切, 不是账号本身的问题 (#1808 第三刀): 短退避; 503 不算 (BotArk 用它说 Muse 要先开网页端这类账号问题)
+const SOFT_STATUS = /返回 (408|429|502|504)$/;
+
+/** 读失败归类: 超时, 连不上, 上游慢 (soft); 网关明说的错 (hard)。 */
+export function failKind(e: unknown): { soft: boolean; reason: string } {
+  const msg = e instanceof Error ? e.message : String(e);
+  return { soft: !!(e as { timedOut?: boolean }).timedOut || msg.startsWith("连不上云端") || SOFT_STATUS.test(msg), reason: msg };
+}
+
+/** 记一批补读结果 (只在内存): 累计与最近一批, 失败原因计数。 */
+export function noteFillBatch(uid: string, gw: string, list: Array<{ outcome: FillOutcome; ms?: number; reason?: string }>, now = Date.now()): void {
+  if (!list.length) return;
+  const b = bookOf(uid, gw, now);
+  const last: Last = { at: now, tally: zero(), msMax: 0, reasons: {} };
+  for (const x of list) {
+    last.tally[x.outcome]++;
+    b.total[x.outcome]++;
+    if (x.ms !== undefined) last.msMax = Math.max(last.msMax, x.ms);
+    const r = x.reason?.replace(/\/accounts\/[^/\s]+\//, "/accounts/*/").slice(0, 60);
+    if (r) last.reasons[r] = (last.reasons[r] ?? 0) + 1;
+  }
+  b.last = last;
+}
+
+export type QuotaFillView = { known: number; failing: number; softFailing: number; tried: number; oldestMin?: number; total: FillTally; last?: Last };
+/** 这本读数簿的补读概况: 读数数, 退避中的 (其中短退避的), 刚排过的, 最旧读数几分钟前, 累计与最近一批结果。 */
+export function quotaFillView(uid: string, gw: string, now = Date.now()): QuotaFillView {
+  const b = bookOf(uid, gw, now);
+  const rows = [...b.rows.values()].filter((r) => now - r.at < QUOTA_KNOWN_MS);
+  const fails = [...b.fails.values()].filter((f) => now < f.until);
+  const oldest = rows.reduce((m, r) => Math.min(m, r.at), now);
+  return { known: rows.length, failing: fails.length, softFailing: fails.filter((f) => f.until - f.at <= QUOTA_RETRY_MS).length, tried: [...b.tried.values()].filter((at) => now - at < QUOTA_RETRY_MS).length, ...(rows.length ? { oldestMin: Math.round((now - oldest) / 60_000) } : {}), total: { ...b.total }, ...(b.last ? { last: b.last } : {}) };
+}
+
+/** 补读失败: 记原因; soft (超时, 连不上, 上游慢) QUOTA_RETRY_MS 内不再补读, 其余 QUOTA_FAIL_MS。 */
+export function quotaReadFailed(uid: string, gw: string, accountId: string, error: string, soft = false, now = Date.now()): void {
+  bookOf(uid, gw, now).fails.set(accountId, { error, at: now, until: now + (soft ? QUOTA_RETRY_MS : QUOTA_FAIL_MS) });
 }
 
 /** 排进了补读 (结果可能晚到或超时): QUOTA_RETRY_MS 内不再排。 */
@@ -94,7 +134,7 @@ export function knownQuota(uid: string, gw: string, accountId: string, now = Dat
 /** 近期补读失败的原因; 没失败或已过退避给 undefined。 */
 export function quotaFailText(uid: string, gw: string, accountId: string, now = Date.now()): string | undefined {
   const f = bookOf(uid, gw, now).fails.get(accountId);
-  return f && now - f.at < QUOTA_FAIL_MS ? f.error : undefined;
+  return f && now < f.until ? f.error : undefined;
 }
 
 /** 该补读的时刻: 没读数或读数超过 QUOTA_REFRESH_MS, 且不在失败退避里, 也不是刚排过的; 不该补给 undefined, 越小越该先补。 */

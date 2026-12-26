@@ -12,7 +12,7 @@ import { failRows } from "./dispatch-fail";
 import { agentsCore, QUOTA_MS, QUOTA_TTL_MS, QUOTA_WAIT_MS, quotaMap, quotaSlots, serviceOf } from "./dispatch";
 import { laterStale, settleLater, workerLost } from "./quota-later";
 import { wholeQuotaOff } from "../cloud-agent/quota-known";
-import { fillPlan, readOne } from "./quota-fill";
+import { fillPlan, settleFills } from "./quota-fill";
 import type { GrantPoints } from "./grant-points";
 import type { CtxReq } from "./route";
 
@@ -137,14 +137,15 @@ async function agentsLater(c: CtxReq): Promise<Response> {
 function settleAll(c: CtxReq, list: GwHit[]): void {
   if (!list.length) return;
   const svc = serviceOf(c.core, c.grant);
+  // 晚到的单账号补读 (#1808): 逐条在它的作用域里照原路读一次进读数簿 (重放, 不出网); 超时与连不上记原因短退避 (第三刀), 结果计进 quotaFill
+  const fills = list.flatMap((h) => {
+    const id = accountQuotaId(h.url);
+    return id === undefined || !h.gw ? [] : [{ ...h, accountId: id }];
+  });
+  if (fills.length) void settleFills(svc.uid, fills, (h) => h.gw, (a) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q));
   for (const hit of list) {
     const gw = hit.gw;
-    // 晚到的单账号补读 (#1808): 在它的作用域里照原路读一次进读数簿 (重放, 不出网); 超时与连不上的不重放, 排过 10 分钟后再排
-    const acc = accountQuotaId(hit.url);
-    if (acc !== undefined) {
-      if (gw && hit.error === undefined) void withGwHits([hit], () => readOne(svc.uid, { gateway: gw, accountId: acc }, (a) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q)));
-      continue;
-    }
+    if (accountQuotaId(hit.url) !== undefined) continue;
     // Worker 那边连不上就不重放它的错, 在 Hub 照原路现取; 超时 (网关慢) 照样重放 (#23573): Hub 再取一遍只会在 DO 里再等满超时
     const ok = hit.error === undefined || hit.timeout === true;
     if (gw) settleLater(svc.uid, gw, (accounts) => withGwHits(ok ? [hit] : [], () => quotaMap(svc, gw, accounts)), ok);
