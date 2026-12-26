@@ -314,7 +314,7 @@ export class EventStore {
 
   /** 搜索用的 groupBefore(key, before, limit, true) (#1606): 尾巴不够时先问扫过的段, 只读段外缺的那截; 结果与读库相同。 */
   scanBefore(key: string, before: number, limit: number): Envelope[] {
-    return this.over(tailBefore(this.tail, key, before, limit, true, groupOf) ?? this.runs.read(key, before, limit, (g, from, to, n) => this.sql.exec<Row>(`SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq >= ? AND seq < ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ?`, g, from, to, n).toArray().map(parse).reverse()));
+    return this.over(tailBefore(this.tail, key, before, limit, true, groupOf) ?? this.runs.read(key, before, limit, (g, from, to, n, why) => this.sql.exec<Row>(`SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq >= ? AND seq < ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ? /* scan ${why} */`, g, from, to, n).toArray().map(parse).reverse()));
   }
 
   // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel
