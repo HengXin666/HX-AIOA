@@ -14,13 +14,15 @@ export async function botTextMentions(core: Core, ev: Envelope): Promise<Envelop
   const text = (ev.data.summary ?? ev.data.title)!;
   const mentions = ev.mentions ?? [];
   const people = roomPeople(core, ev.channel);
-  const out = await aop.run(core, "message.mention.text", { room: ev.channel, source: ev.source, text, mentions, people }, async (x) => {
-    const r = textMentions(x.text, x.people);
-    return { text: r.text, mentions: [...x.mentions, ...r.ids] };
-  });
-  // 回合卡与聚合卡两端按 card.parts 画 (MsgCard.tsx, 安卓 GroupRoomParts), 正文段同样补空格, 只认核心名单里的人
-  const card = ev.data.card && cardMentions(ev.data.card, people);
-  const all = card ? [...out.mentions, ...card.ids] : out.mentions;
+  const said = (t: string, at: string[]) =>
+    aop.run(core, "message.mention.text", { room: ev.channel, source: ev.source, text: t, mentions: at, people }, async (x) => {
+      const r = textMentions(x.text, x.people);
+      return { text: r.text, mentions: [...x.mentions, ...r.ids] };
+    });
+  const out = await said(text, mentions);
+  // 回合卡与聚合卡两端按 card.parts 画 (MsgCard.tsx, 安卓 GroupRoomParts): 每个正文段同样过切点
+  const card = ev.data.card && (await cardMentions(ev.data.card, out.mentions, said));
+  const all = card?.mentions ?? out.mentions;
   if (out.text === text && all.length === mentions.length && !card?.changed) return ev;
   const data = { ...ev.data, title: out.text.split("\n")[0]!.slice(0, MAX_TITLE_LENGTH) || ev.data.title, ...(card?.changed ? { card: card.card } : {}) };
   if (ev.data.summary !== undefined || out.text !== data.title) data.summary = out.text;
@@ -28,20 +30,30 @@ export async function botTextMentions(core: Core, ev: Envelope): Promise<Envelop
   return { ...ev, data, ...(ids.length ? { mentions: ids } : {}) };
 }
 
-function cardMentions(card: MsgCard, people: readonly MentionCandidate[]): { card: MsgCard; ids: string[]; changed: boolean } {
-  const ids: string[] = [];
+type Said = (text: string, mentions: string[]) => Promise<{ text: string; mentions: string[] }>;
+
+async function cardMentions(card: MsgCard, mentions: string[], said: Said): Promise<{ card: MsgCard; mentions: string[]; changed: boolean }> {
+  let at = mentions;
   let changed = false;
-  const fix = (parts: MsgCardPart[]): MsgCardPart[] =>
-    parts.map((p) => {
-      if (p.type !== "markdown") return p;
-      const r = textMentions(p.text, people);
-      ids.push(...r.ids);
-      if (r.text === p.text) return p;
-      changed = true;
-      return { ...p, text: r.text };
-    });
-  const next: MsgCard = { ...card, parts: fix(card.parts), ...(card.segs ? { segs: card.segs.map((s) => ({ ...s, parts: fix(s.parts) })) } : {}) };
-  return { card: next, ids, changed };
+  const fix = async (parts: MsgCardPart[]): Promise<MsgCardPart[]> => {
+    const next: MsgCardPart[] = [];
+    for (const p of parts) {
+      if (p.type !== "markdown" || !/[@＠]/.test(p.text)) {
+        next.push(p);
+        continue;
+      }
+      const r = await said(p.text, at);
+      at = r.mentions;
+      changed ||= r.text !== p.text;
+      next.push(r.text === p.text ? p : { ...p, text: r.text });
+    }
+    return next;
+  };
+  const parts = await fix(card.parts);
+  const segs: MsgCard["segs"] = card.segs ? [] : undefined;
+  for (const s of card.segs ?? []) segs!.push({ ...s, parts: await fix(s.parts) });
+  const next: MsgCard = { ...card, parts, ...(segs ? { segs } : {}) };
+  return { card: next, mentions: at, changed };
 }
 
 /** 同步预判 (入库路径不为每条消息多等一拍): 机器人发的, 不是 HTML 卡片, 正文里有 @ 才过切点。 */
