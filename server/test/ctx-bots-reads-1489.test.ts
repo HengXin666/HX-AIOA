@@ -89,7 +89,7 @@ test("hxoa 关联: 按令牌留结果 (空也留), 返回副本; link, unlink, d
     assert.deepEqual(m.linksByGrant("g1").map((l) => l.tok), ["t1"]);
     assert.deepEqual(m.linksByGrant("g2"), []);
   }
-  assert.equal(box.n, 2, "每把令牌一条 (空也留)");
+  assert.equal(box.n, 1, "整份关联读一次, 各令牌 (含空的) 都从内存取 (#1711)");
   m.linksByGrant("g1")[0]!.tok = "改了不影响";
   assert.equal(m.linksByGrant("g1")[0]?.tok, "t1", "返回的是副本");
   m.link({ grant: "g1", conn: "c", tok: "t2", ws: "w2", base: "b", sealed: "" }, "u1");
