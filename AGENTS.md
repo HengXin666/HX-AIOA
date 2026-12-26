@@ -103,6 +103,7 @@ pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main �
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/gen-docker-config.mjs --check  # 自托管配置 (#1480): server/wrangler.docker.json 与 wrangler.toml / env.ts 一致, .env.example 列全密钥; 改了它们后不带 --check 重新生成
 node tools/cf-gate.mjs --self-test  # CF 额度评审门禁 (#767) 的规则自测, 改 tools/cf-gate-rules.json 后跑; 评审草稿 node tools/cf-review.mjs --pr <N>
+node tools/release-ready.mjs [--wait 秒]  # 发版资产 (#1771): 协议钉死的 CLI_VERSION / CORE_SKILL_VERSION 对应的 cli-v<版本> 与 skill-hx-aioa-v<版本> 资产与 SHA256SUMS 齐; 服务端部署在 wrangler deploy 前跑, 免得 ctx/me 报一个 hxaioa update 下不到的版本; --self-test 规则自测
 node tools/probe-do-duration.mjs --out x.json  # Hub DO 时长满载探针 (#1635): 本地 wrangler dev, 25 条长连 + 掉线重连 + listen --poll Agent, 按挂起区间折算 GB-s/h; 改推送 / 长轮询 / 闹钟前后各跑一次
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
