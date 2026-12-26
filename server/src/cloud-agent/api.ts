@@ -59,9 +59,10 @@ import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { quotaSeen } from "../ctx/quota-watch";
-import { HEADER_GW_FILL, HEADER_GW_PLAN } from "../ctx/agents-route";
+import { HEADER_GW_FILL } from "../ctx/agents-route";
 import { withGwHits } from "./gw-prefetch";
-import { quotaHits, quotaPlan } from "./quota-worker";
+import { quotaHits, quotaNext } from "./quota-worker";
+import { HEADER_GW_NEXT } from "../ctx/agents-next";
 import { accountProxy, batchAccountQuota, cachedAccountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 import { proxyMedia } from "./media";
@@ -96,12 +97,6 @@ async function accountQuotas(c: ReqCtx): Promise<Response> {
   const svc = svcOf(c);
   const quotas = await batchAccountQuota(svc, id, ids, (q) => void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined));
   return json({ quotas } satisfies CloudAccountQuotas);
-}
-
-function planned(list: unknown[]): Response {
-  const res = json({ fetch: list });
-  res.headers.set(HEADER_GW_PLAN, ON);
-  return res;
 }
 
 function gw(c: ReqCtx): string {
@@ -199,13 +194,15 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     if (fresh) void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined);
     return json(q);
   }),
-  // Worker 代取 (#23241): 带 plan 头先回要取的清单 (全命中照原路回); Worker 等完网关带 fill 头 POST 交回, 在作用域里重放
+  // Worker 代取 (#23241): 记着前缀时 Worker 等完网关带 fill 头 POST 交回, 在作用域里重放; 没记着照原路 GET 一拍
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_QUOTAS, async (c) => {
-    if (c.req.headers.get(HEADER_GW_PLAN) === ON) {
-      const list = await quotaPlan(svcOf(c), gw(c), quotaIds(c));
-      if (list.length) return planned(list);
+    const res = await accountQuotas(c);
+    // Worker 没记着前缀时一拍进来 (#23241 第四刀): 照原路答完, 回包头交下次的出网前缀, Worker 剥掉不给调用方
+    if (c.req.headers.get(HEADER_GW_NEXT) === ON) {
+      const next = await quotaNext(svcOf(c), gw(c), quotaIds(c));
+      if (next.length) res.headers.set(HEADER_GW_NEXT, JSON.stringify(next));
     }
-    return accountQuotas(c);
+    return res;
   }),
   r(POST, PATH_CLOUD_AGENT_ACCOUNT_QUOTAS, async (c) => {
     if (c.req.headers.get(HEADER_GW_FILL) !== ON) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NOT_FOUND);
