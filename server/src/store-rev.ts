@@ -173,7 +173,9 @@ export function tailSince(t: readonly Envelope[] | null, seq: number, limit: num
  * 每群群流与每个议题最新一页的内存记忆 (#1741): 全局尾巴盖不住的群, 读副本作废后回落每次按页读库; 读库取到的最新一页 (按 seq 倒序 n 条, 不足 n 条就是全部) 记住,
  * 新入库的行 (seq 一定最大) 追加到所在那页尾; 覆盖删旧行, 原地改, 按预留号插旧位置只作废那一页, 清群与清墓碑全丢。答的与读库逐条相同, 给拷贝。
  */
+// 内存上限: 页数与总行数 (约全局尾巴的几倍), 超了整份清掉重记
 const PAGES_MAX = 256;
+const PAGE_ROWS_MAX = 2000;
 type Page = { rows: Envelope[]; n: number; all: boolean };
 type At = { grp: string | null; topic?: number | null | undefined };
 const pageKeys = (e: At): string[] => (e.topic != null ? [`t:${e.topic}`] : e.grp !== null ? [`g:${e.grp}`] : []);
@@ -182,6 +184,7 @@ export const pageTopic = (topic: number): string => `t:${topic}`;
 
 export class PageMemo {
   private readonly m = new Map<string, Page>();
+  private rows = 0;
 
   /** 记住的页里 before 之前最新的 limit 条 (升序); 不够且不是全部返回 null。 */
   before(key: string, before: number, limit: number): Envelope[] | null {
@@ -201,8 +204,10 @@ export class PageMemo {
   }
 
   private fill(key: string, rows: readonly Envelope[], n: number): void {
-    if (this.m.size >= PAGES_MAX) this.m.clear();
+    this.remove(key);
+    if (this.m.size >= PAGES_MAX || this.rows + rows.length > PAGE_ROWS_MAX) this.clear();
     this.m.set(key, { rows: rows.map((e) => structuredClone(e)), n, all: rows.length < n });
+    this.rows += rows.length;
   }
 
   /** 入库一行 (row 是读库会读出的那一版): 覆盖掉的旧行所在页作废, 新行追加到所在页尾。 */
@@ -213,16 +218,23 @@ export class PageMemo {
       if (!p) continue;
       p.rows.push(structuredClone(row));
       if (p.rows.length > p.n) (p.rows.shift(), (p.all = false));
+      else if (++this.rows > PAGE_ROWS_MAX) this.clear();
     }
   }
 
   /** 原地改或插到旧位置: 那一页作废。 */
   drop(e: At): void {
-    for (const k of pageKeys(e)) this.m.delete(k);
+    for (const k of pageKeys(e)) this.remove(k);
+  }
+
+  private remove(key: string): void {
+    this.rows -= this.m.get(key)?.rows.length ?? 0;
+    this.m.delete(key);
   }
 
   clear(): void {
     this.m.clear();
+    this.rows = 0;
   }
 }
 
