@@ -13,6 +13,7 @@ import {
 } from "@hx-aioa/protocol";
 import { typeInfo } from "./adapters";
 import { randomId } from "./auth";
+import { stableId } from "./store-pending";
 import type { Config } from "./config";
 import {
   FALLBACK_DELAY_MS,
@@ -123,7 +124,8 @@ export class Pipeline {
     const dk = EventStore.dedupeOf(draft);
     const previous = draft.id ? this.store.get(draft.id) : dk ? this.store.byDedupe(dk) : null;
     // 系统发送者与 Agent 来源自动登记, 主人改过名的按别名发 (#128 #121)
-    const named: Envelope = { ...draft, id: draft.id || previous?.id || randomId("e_") };
+    // 回合卡等带去重键的卡 id 由去重键定 (#1631): 只在内存的开张卡回收后再开张或首段落库, 还是客户端手里那张
+    const named: Envelope = { ...draft, id: draft.id || previous?.id || (dk && isCard(draft) ? stableId(dk) : randomId("e_")) };
     const grp = groupOf(named);
     const to = grp && this.channelOf?.(grp);
     if (to && to !== grp) named.channel = to;
@@ -141,6 +143,9 @@ export class Pipeline {
     const live = this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
     if (!live && opt.settle) return this.settle(ev, sets);
+    // 动态开张还没正文的回合卡只在内存 (#1631): 不写 ev, 照常推帧与跑落库钩子; 插件回合存储 (fresh) 不走这里
+    const pend = !live && !previous && !opt.durable && !opt.fresh ? this.store.pendOpen(ev) : null;
+    if (pend) return this.publish(pend, sets);
     if (!live || opt.durable) return this.commit(ev, sets, now, !!live, opt.fill && previous && sameRow(previous, ev) ? previous : null, !!opt.fresh && !previous);
     // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
@@ -169,6 +174,11 @@ export class Pipeline {
     // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; fill 原地补字段; 其余 (新消息, 落定) 照常 put 换新 seq; fresh 库里没有上一版, 只插
     const at = fill ? ({ ...ev, seq: fill.seq, ts: fill.ts } as Envelope) : null;
     const saved = (at && this.store.rewrite(at, true) ? at : null) ?? (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now, fresh);
+    return this.publish(saved, sets);
+  }
+
+  // 落库 (或开张卡入内存) 之后: 插件 saved, 落库钩子, 投递
+  private async publish(saved: Envelope, sets: RuleSets): Promise<Envelope> {
     this.ext?.saved(saved);
     this.onSaved?.(saved);
     await this.deliver(saved, sets);
@@ -180,10 +190,7 @@ export class Pipeline {
     const saved = this.store.settleInPlace(ev);
     // 没落库 (seq 仍是 0), 不投递不进钩子
     if (!saved) return ev;
-    this.ext?.saved(saved);
-    this.onSaved?.(saved);
-    await this.deliver(saved, sets);
-    return saved;
+    return this.publish(saved, sets);
   }
 
   async ruleSets(ev: Envelope, info: SourceInfo | null): Promise<RuleSets> {
@@ -321,3 +328,5 @@ export class Pipeline {
     await this.ingest(draft, null, route);
   }
 }
+
+const isCard = (ev: Envelope): boolean => ev.kind === "event" && !!(ev.data as { card?: unknown }).card;
