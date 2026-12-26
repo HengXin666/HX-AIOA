@@ -17,7 +17,7 @@ export const WRITE_W = 50;
 export const MAX_REST = 24;
 const REST_STMT = 100;
 
-// 每小时活跃入口封顶, 再多并进其他 (这一行 KV 每小时多约 1 KB)
+// 每小时活跃入口封顶, 超了把最轻的并进其他 (#1825; 这一行 KV 每小时多约 1 KB)
 const MAX_ACT = 48; // #23241: 24 个时满载小时一成多入口并进"其他", 成了时长最大的一项
 
 type Acc = { n: number; r: number; w: number; ret?: number };
@@ -175,10 +175,7 @@ export function intoActive(hours: Record<string, CfSqlHour>, spans: Span[]): Rec
     hour.actEnd = all.end;
     const act = (hour.act ??= {});
     const per = new Map<string, Span[]>();
-    for (const s of list) {
-      const e = act[s.entry] || Object.keys(act).length < MAX_ACT ? s.entry : OTHER;
-      (per.get(e) ?? per.set(e, []).get(e)!).push(s);
-    }
+    for (const s of list) (per.get(s.entry) ?? per.set(s.entry, []).get(s.entry)!).push(s);
     for (const [e, xs] of per) {
       const o: CfActEntry = (act[e] ??= { ms: 0, c: 0, e: 0 });
       const u = unionBeyond(xs, o.e);
@@ -188,6 +185,21 @@ export function intoActive(hours: Record<string, CfSqlHour>, spans: Span[]): Rec
       o.c += c;
       if (c) hour.cold = (hour.cold ?? 0) + c;
     }
+    capAct(act);
   }
   return hours;
+}
+
+/** 具名入口超过上限时把最轻的 (按活跃毫秒) 整份并进其他 (#1825): 先到的轻入口不再占位, 后到的重入口有名字。 */
+export function capAct(act: Record<string, CfActEntry>, max = MAX_ACT): void {
+  const named = Object.keys(act).filter((k) => k !== OTHER);
+  if (named.length <= max) return;
+  const o: CfActEntry = (act[OTHER] ??= { ms: 0, c: 0, e: 0 });
+  for (const k of named.sort((a, b) => act[a]!.ms - act[b]!.ms).slice(0, named.length - max)) {
+    const x = act[k]!;
+    o.ms += x.ms;
+    o.c += x.c;
+    o.e = Math.max(o.e, x.e);
+    delete act[k];
+  }
 }
