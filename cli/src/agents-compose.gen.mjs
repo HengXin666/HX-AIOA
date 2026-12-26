@@ -803,7 +803,7 @@ function swapCause(b) {
 }
 function swapCandidates(agents, origin, bridged) {
   const o = agents.find((a) => idOf(a) === idOf(origin));
-  return agents.filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN).map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
+  return agents.filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && pickTier({ busy: false, ...a }) !== void 0).map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
 }
 function dispatchFailCore(x) {
   if ((x.cause === "network" || x.cause === "502") && x.attempt <= SAME_RETRIES) return { retry: true };
