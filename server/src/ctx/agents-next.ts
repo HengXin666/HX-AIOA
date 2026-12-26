@@ -9,8 +9,9 @@ export const GW_NEXT_TTL_MS = 10 * 60_000;
 // 每个 Worker 实例最多记多少把令牌的, 超了整个丢掉重来
 const GW_NEXT_MAX = 200;
 
-// ws: 每条接入的工作区 (每次都取); quota: 每条接入的整份额度, Worker 在 until (Hub 额度缓存过期的毫秒) 之后且要额度时才取
-export type GwNext = { key: string; ws: GwFetch[]; quota: Array<GwFetch & { until: number }> };
+// ws: 每条接入的工作区 (每次都取); quota: 每条接入的整份额度, Worker 在 until (Hub 额度缓存过期的毫秒) 之后且要额度时才取;
+// fill: 要额度时顺带代取的单账号额度 (#1808), 每次随读数簿变, 不进 key (变了也不作废这次代取)
+export type GwNext = { key: string; ws: GwFetch[]; quota: Array<GwFetch & { until: number }>; fill?: GwFetch[] };
 
 /** 清单的指纹: 地址与令牌都进, 任何一条变了就对不上。 */
 export function gwNextKey(ws: GwFetch[], quota: GwFetch[]): string {
@@ -28,15 +29,16 @@ export function parseGwNext(raw: string | null): GwNext | null {
     const okF = (f: GwFetch) => !!f && typeof f.url === "string" && typeof f.token === "string" && typeof f.ms === "number";
     if (typeof v?.key !== "string" || !Array.isArray(v.ws) || !Array.isArray(v.quota)) return null;
     if (!v.ws.every(okF) || !v.quota.every((q) => okF(q) && typeof q.until === "number")) return null;
+    if (v.fill !== undefined && !(Array.isArray(v.fill) && v.fill.every(okF))) return null;
     return v;
   } catch {
     return null;
   }
 }
 
-/** 这一次要代取的: 工作区全取, 要额度时取已过期的额度。 */
+/** 这一次要代取的: 工作区全取, 要额度时取已过期的整份额度与要补读的单账号额度。 */
 export function gwNextFetches(n: GwNext, wantQuota: boolean, now = Date.now()): GwFetch[] {
-  return [...n.ws, ...(wantQuota ? n.quota.filter((q) => now >= q.until).map(({ until: _, ...f }) => f) : [])];
+  return [...n.ws, ...(wantQuota ? [...n.quota.filter((q) => now >= q.until).map(({ until: _, ...f }) => f), ...(n.fill ?? [])] : [])];
 }
 
 /** Worker 实例内存里按令牌记的清单 (只在内存, 实例换了就照两拍再问)。 */

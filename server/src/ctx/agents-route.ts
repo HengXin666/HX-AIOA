@@ -10,6 +10,8 @@ import { HEADER_UPGRADE } from "./constants";
 import { failRows } from "./dispatch-fail";
 import { agentsCore, QUOTA_MS, QUOTA_TTL_MS, QUOTA_WAIT_MS, quotaMap, quotaSlots, serviceOf } from "./dispatch";
 import { laterStale, settleLater, workerLost } from "./quota-later";
+import { wholeQuotaOff } from "../cloud-agent/quota-known";
+import { fillPlan } from "./quota-fill";
 import type { GrantPoints } from "./grant-points";
 import type { CtxReq } from "./route";
 
@@ -53,6 +55,7 @@ async function planParts(core: Core, input: AgentsIn, now = Date.now()): Promise
   const slots = quotaSlots.get(svc);
   const ws: GwFetch[] = [];
   const quota: GwNext["quota"] = [];
+  const fill: GwFetch[] = [];
   for (const gw of await svc.list()) {
     const d = await svc.direct(gw.id);
     ws.push({ url: d.base + PREFIX + WORKSPACE, token: d.token, ms: CLOUD_AGENT_TIMEOUT_MS });
@@ -60,9 +63,12 @@ async function planParts(core: Core, input: AgentsIn, now = Date.now()): Promise
     const flying = !!slot?.flight && !laterStale(svc.uid, gw.id, QUOTA_MS, now);
     const until = flying ? now + QUOTA_MS : slot?.map ? slot.at + QUOTA_TTL_MS : 0;
     // 只等列表的等待上限, 慢的在 Worker 后台按原超时取完送回
-    if (!workerLost(svc.uid, gw.id, now)) quota.push({ url: d.base + PREFIX + QUOTA, token: d.token, ms: QUOTA_LATER_MS, wait: QUOTA_WAIT_MS, gw: gw.id, until });
+    // 整份 /quota 熔断里 (#1808) Worker 也不取, 不再每次让网关对全部账号打一遍上游
+    if (!workerLost(svc.uid, gw.id, now) && !wholeQuotaOff(svc.uid, gw.id, now)) quota.push({ url: d.base + PREFIX + QUOTA, token: d.token, ms: QUOTA_LATER_MS, wait: QUOTA_WAIT_MS, gw: gw.id, until });
+    // 选人顺带补读 (#1808): 上次排下的单账号额度, Worker 最多等列表的等待上限, 没回的下次再排
+    for (const id of fillPlan(svc.uid, gw.id)) fill.push({ url: `${d.base}${PREFIX}/accounts/${encodeURIComponent(id)}/quota`, token: d.token, ms: QUOTA_WAIT_MS });
   }
-  return { ws, quota };
+  return { ws, quota, ...(fill.length ? { fill } : {}) };
 }
 
 /** 这次要从网关取的 GET: 每条接入的工作区, 要额度且缓存过期 (也没在取) 的再加整份额度; 不归颁发人或没开插件给空, 照原路走。 */

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { manualProducts, type CtxGrant } from "@hx-aioa/protocol";
 import { ensureColumns, stable } from "../schema";
+import { bindQuotaBook } from "../cloud-agent/quota-known";
 
 // 外接令牌表的建表与一次性迁移 (拆自 store.ts, 行为不变): Hub 唤醒时 CtxStore 构造跑一次
 export const PRODUCT = "json_extract(body, '$.product')";
@@ -18,6 +19,7 @@ export function markCtx(sql: SqlStorage, k: string, v: string): void {
 
 /** 建表, 改索引, 跑桥接迁移; 返回迁移标记 (store.ts 的种类重算接着用) 与令牌行是否被改过 (要删令牌快照)。 */
 export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap: boolean } {
+  bindQuotaBook(sql); // 额度读数簿 (#1808) 落在 Hub 的库里
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");

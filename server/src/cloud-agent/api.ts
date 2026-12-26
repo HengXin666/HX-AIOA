@@ -66,6 +66,7 @@ import { HEADER_GW_NEXT } from "../ctx/agents-next";
 import { accountProxy, batchAccountQuota, cachedAccountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 import { proxyMedia } from "./media";
+import { rememberQuota } from "./quota-known";
 import { notifyRunning } from "./notify";
 import type { CloudAgentHub } from "./plugin";
 import { repliedRuns } from "./render";
@@ -268,6 +269,7 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   r(GET, PATH_CLOUD_AGENT_QUOTA, async (c) => {
     const svc = svcOf(c);
     const report = await svc.quota(gw(c));
+    rememberQuota(svc.uid, gw(c), report.accounts);
     void quotaSeen(c.core, svc.uid, gw(c), report.accounts).catch(() => undefined);
     return json(report);
   }),
