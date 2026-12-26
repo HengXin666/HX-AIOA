@@ -1,4 +1,4 @@
-// VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, topics/<n>, bridges, messages, search, me) 先读 hxoad 的副本, 答不了当次回落 CF
+// VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, topics/<n>, bridges, messages, search, me; 回合结果, 引用链, 合并转发 #1744) 先读 hxoad 的副本, 答不了当次回落 CF
 // 回落时把原因带给 CF (#21337), hxaioa ctx cf 的入口里看得到 "· 回落 <原因>"
 // 契约 docs/api/ctx-relay.md; 直连谁 GET /ctx/relay 问一次存在本档 ctx.json 的 relay, 过期或全部主机都不通才再问
 import { PATH_CTX, PATH_CTX_RELAY } from "./paths.gen.mjs";
@@ -9,7 +9,7 @@ const PREFIX_RELAY = "/v1/aioa";
 const RELAY_HEADER = "X-Aioa-Relay";
 const DEFAULT_TTL_S = 86_400;
 const MISS_MS = 6 * 3_600_000;
-const READS = new RegExp(`^${PATH_CTX}/(listen|stream|board|topics(/\\d+)?|bridges|messages|search|me)(\\?|$)`);
+const READS = new RegExp(`^${PATH_CTX}/(listen|stream|board|topics(/\\d+)?|bridges|messages|search|me|(turn|thread|bundle)/\\d+)(\\?|$)`);
 // 来源 protocol/src/v1/ctx-relay.ts CTX_RELAY_FALLBACK_HEADER
 export const FALLBACK_HEADER = "X-Aioa-Relay-Fallback";
 const CODE_RE = /^[a-z_]{1,32}$/;

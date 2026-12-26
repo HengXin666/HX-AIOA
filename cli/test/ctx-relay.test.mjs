@@ -100,6 +100,31 @@ test("没有副本接口 (404 且不带副本头): 记下这台, 6 小时内直�
   }
 });
 
+// #1744: 回合结果, 引用链, 合并转发也先读副本; 旧 hxoad 没有这几个接口 (带副本头的 404 relay_not_found) 只这一次回落, 不拉黑
+test("副本在线: ctx thread / bundle 读副本, 旧副本 relay_not_found 当次回落 CF", async () => {
+  const thread = { root: msg(4510, "根"), chain: [], replies: [msg(4511, "回")], around: [] };
+  const relay = await fakeServer((r) => {
+    if (r.path === `${RELAY}/thread/4510`) return { json: thread, headers: HIT };
+    if (r.path === `${RELAY}/bundle/4600`) return { status: 404, json: { ok: false, code: "relay_not_found", error: "x" }, headers: { "X-Aioa-Relay": "miss" } };
+    return undefined;
+  });
+  const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/bundle/4600` ? { json: { seq: 4600, count: 0, messages: [] } } : undefined));
+  try {
+    const t = await run(dir, hub.base, ["ctx", "thread", "4510", "--json"]);
+    assert.equal(t.code, 0, t.stderr);
+    assert.equal(JSON.parse(t.stdout).replies[0].seq, 4511);
+    const b = await run(dir, hub.base, ["ctx", "bundle", "4600", "--json"]);
+    assert.equal(b.code, 0, b.stderr);
+    assert.deepEqual(hub.reqs.filter((r) => r.path === `${CTX}/thread/4510`), []);
+    const fb = hub.reqs.find((r) => r.path === `${CTX}/bundle/4600`);
+    assert.equal(fb?.headers["x-aioa-relay-fallback"], "relay_not_found");
+    assert.equal(readJsonFile(join(dir, "ctx.json")).profiles.default.relay.miss?.[relay.base], undefined);
+  } finally {
+    await relay.close();
+    await hub.close();
+  }
+});
+
 // #21337: 搜索, 单个议题, 带过滤的流 (ctx await) 也先读副本; 副本答不了回落 CF 时带上原因, CF 计量里看得到
 test("副本在线: 搜索, 单个议题与 ctx await 对 Hub 读路径 0 请求", async () => {
   const reply = { cursor: 4520, seq: 4520, ts: 1, room: "g1", from: "u:2", fromName: "乙", kind: "text", text: "好了" };

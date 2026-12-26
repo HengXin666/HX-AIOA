@@ -338,3 +338,24 @@ test("dirty me: 直授工作区与连接令牌按令牌回调, 映射与按工�
   maps.unlink("g3");
   assert.deepEqual(calls, ["g1", "g2", undefined, undefined, "g3", "g3"]);
 });
+
+// #1744: 引用链与回合结果给副本所在的群 (有任务群时不给, 副本不存); 一条回复推 dirty turn 带它回复的那条, 进不进流都推
+test("#1744 引用链回应带群, 有任务群时不带; 回复推 dirty turn", async () => {
+  const t = setup();
+  const g = await t.grant();
+  const ws = await t.relayWs(g, await t.core.store.head());
+  const root = await t.say("u_in", "根");
+  const th = await g.get(`/thread/${root.seq}?format=json`);
+  assert.equal(th.status, 200);
+  assert.equal(th.headers.get(CTX_TOPIC_ROOM_HEADER), G1);
+  const txt = await g.get(`/thread/${root.seq}`);
+  assert.equal(txt.headers.get(CTX_TOPIC_ROOM_HEADER), G1);
+  await t.say("u_b", "回复", { reply: { seq: root.seq, id: root.id, src: "user:u_in", text: "根" } });
+  await flush();
+  const dirty = ws.frames.filter((f) => f.t === "ctx_relay_dirty").map(({ ts: _ts, ...f }) => f);
+  assert.deepEqual(dirty, [{ t: "ctx_relay_dirty", what: "turn", room: G1, seq: root.seq }]);
+  t.ctx.store.noteCause(g.grant.id, G1, { seq: root.seq, hop: 0 });
+  const guarded = await g.get(`/thread/${root.seq}?format=json`);
+  assert.equal(guarded.status, 200);
+  assert.equal(guarded.headers.get(CTX_TOPIC_ROOM_HEADER), null, "有任务群: 读防护随任务群变, 副本不存");
+});

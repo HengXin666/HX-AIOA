@@ -3,7 +3,7 @@ import { json } from "../http";
 import { groupOf } from "../store";
 import { CTX_REPLY_SCAN } from "./constants";
 import { opOf } from "./op-state";
-import { gone, guardedReader, noteRead } from "./read";
+import { gone, guardedReader, noteRead, relayRoomHeader } from "./read";
 import type { CtxReq } from "./route";
 import { streamOp } from "./stream";
 import { CtxReader } from "./view";
@@ -34,5 +34,5 @@ export async function turnResult(c: CtxReq): Promise<Response> {
   const open = new CtxReader(c.core, c.grant, rd.guard, null);
   const from = new Set(agents.map((a) => `ctx:${a.id}`));
   const replies = (await open.all((await c.core.store.inChannel(room, seq, CTX_REPLY_SCAN)).filter((x) => x.reply?.seq === seq))).filter((m) => from.has(m.from));
-  return json({ seq, room, agents, replies: ctxDisplay(replies, open.names) } satisfies CtxTurnResult);
+  return relayRoomHeader(rd, json({ seq, room, agents, replies: ctxDisplay(replies, open.names) } satisfies CtxTurnResult), room);
 }
