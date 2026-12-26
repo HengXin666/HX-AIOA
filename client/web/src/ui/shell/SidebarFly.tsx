@@ -3,7 +3,7 @@ import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Activity, AtSign, BellRing, Bot, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
+import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
 import { link, nav } from "../../app/router";
@@ -18,6 +18,7 @@ import { choicesOf } from "../agent/task-opts";
 import { ago } from "../chat/agent-status";
 import { shortTime } from "../ChatList";
 import { KitAvatar, KitQuiet, KitRow, KitRowGroup } from "../kit";
+import { BOT_BOARD_TITLE, BoardIcon } from "../overview/BotBoard";
 import { railRows, useAgentTalk } from "../chat/agent-rail";
 import { cardsOf } from "../chat/AgentWork";
 import { AgentRailList } from "../chat-view";
@@ -258,14 +259,14 @@ export function useInbox(): Mail[] {
 }
 
 /** 工作台第一行: 收件箱 (角标 = 提醒数), 点开右侧弹层, 每行可单独标为已读。 */
-/** 工作台第二项 (#17938): Bot 看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
+/** 工作台第二项 (#17938): Agent 看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
 export function BotBoardItem({ active }: { active: boolean }) {
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip="Bot 看板">
+      <SidebarMenuButton asChild isActive={active} tooltip={BOT_BOARD_TITLE}>
         <a href={link("overview", "bots")} aria-current={active ? "page" : undefined}>
-          <Bot />
-          <span>Bot 看板</span>
+          <BoardIcon />
+          <span>{BOT_BOARD_TITLE}</span>
         </a>
       </SidebarMenuButton>
     </SidebarMenuItem>

@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Bot, Ellipsis } from "lucide-react";
+import { Ellipsis, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useChats, useUser } from "../../app/hooks";
 import { agentBus } from "../../core/agent-bus";
@@ -149,14 +149,14 @@ function FoldGroup({ board, g, done, menu }: { board: AgentBoard; g: AgentBoardG
   );
 }
 
-/** 按 工作中 / 异常 / 待命 / 空闲 分段列出; 侧栏弹层与 Bot 看板整页共用。 */
+/** 按 工作中 / 异常 / 待命 / 空闲 分段列出; 侧栏弹层与 Agent 看板整页共用。 */
 export function AgentBoardList({ board, done, menu }: { board: AgentBoard; done?: () => void; menu: BoardMenu }) {
   useChats();
   useTopics();
   useRoomsWarm(board);
   if (!board.rows.length)
     return (
-      <KitQuiet icon={<Bot />} hint="群里 @ 的 Agent 开工, 出错或在线待命时会出现在这里; 你接入的 Agent 没在干活时列为空闲">
+      <KitQuiet icon={<UsersRound />} hint="群里 @ 的 Agent 开工, 出错或在线待命时会出现在这里; 你接入的 Agent 没在干活时列为空闲">
         {AGENT_BOARD_EMPTY}
       </KitQuiet>
     );
@@ -183,14 +183,14 @@ function useGrantsWhen(on: boolean): void {
   }, [on, grants]);
 }
 
-/** Bot 看板整页上的 "群里的 Agent" (#1490): 经网关桥接与读写模式的 Agent 也在这里, 不再空白。 */
+/** Agent 看板整页上的 "群里的 Agent" (#1490): 经网关桥接与读写模式的 Agent 也在这里, 不再空白。 */
 export function AgentBoardBlock() {
   const board = useAgentBoard();
   const menu = useBoardMenu(() => undefined);
   useGrantsWhen(true);
   return (
     <div className="contents" data-point={POINT_AGENT_BOARD}>
-      <KitBlock title={AGENT_BOARD_BLOCK} icon={<Bot />} count={board.rows.length} hint={agentBoardSummary(board.count)}>
+      <KitBlock title={AGENT_BOARD_BLOCK} icon={<UsersRound />} count={board.rows.length} hint={agentBoardSummary(board.count)}>
         <AgentBoardList board={board} menu={menu} />
       </KitBlock>
       {menu.node}
@@ -219,7 +219,7 @@ export function AgentBoardItem() {
                     </KitOrbit>
                   ))
                 ) : (
-                  <Bot className="size-4 text-muted-foreground" />
+                  <UsersRound className="size-4 text-muted-foreground" />
                 )}
               </span>
               <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>

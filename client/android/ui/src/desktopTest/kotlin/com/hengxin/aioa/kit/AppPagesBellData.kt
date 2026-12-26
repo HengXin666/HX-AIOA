@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.*
 import com.hengxin.aioa.ui.pview.PvJson
 
-// 铃铛数据道 (#574) 的复刻, 同 App DataLane: 最上面 Bot 看板 (#1146, 画的是 App 同一个 BotBoardView), 未处理告警紧凑行 (有才出, 多于 2 条折叠) + 总览: 设备卡 + GitHub 今天 (插件卡) + CF 额度环
+// 铃铛数据道 (#574) 的复刻, 同 App DataLane: 最上面 Agent 看板 (#1146, 画的是 App 同一个 BotBoardView), 未处理告警紧凑行 (有才出, 多于 2 条折叠) + 总览: 设备卡 + GitHub 今天 (插件卡) + CF 额度环
 private const val ALERTS_SHOWN = 2
 
 private class AlertShot(val title: String, val sub: String, val caption: String, val tone: KitTone)
@@ -41,11 +41,11 @@ private fun AlertRowsShot() {
     }
 }
 
-// Bot 看板样例 (#1146): 北京时间 2026-12-24 10:00 时三个 Bot, 一个在干活一个歇着一个安静
+// Agent 看板样例 (#1146): 北京时间 2026-12-24 10:00 时三个 Bot, 一个在干活一个歇着一个安静
 internal const val BOT_NOW = 1798077600000L
 private const val MIN = 60_000L
 internal val BOT_ROWS = listOf(
-    BotRow("a68", "HX-AIOA · agent-68", "main", "插件开发", "working", 1, "2/4", "铃铛数据道放 Bot 看板", 0, true, BOT_NOW - 2 * MIN, 95 * MIN,
+    BotRow("a68", "HX-AIOA · agent-68", "main", "插件开发", "working", 1, "2/4", "铃铛数据道放 Agent 看板", 0, true, BOT_NOW - 2 * MIN, 95 * MIN,
         listOf(bjDayStart(BOT_NOW) + 8 * 60 * MIN to bjDayStart(BOT_NOW) + 9 * 60 * MIN, BOT_NOW - 35 * MIN to BOT_NOW - 2 * MIN)),
     BotRow("a61", "HX-AIOA · agent-61", "main", "安卓", "idle", 2, "", "", 1, false, BOT_NOW - 40 * MIN, 52 * MIN,
         listOf(bjDayStart(BOT_NOW) + 7 * 60 * MIN to bjDayStart(BOT_NOW) + 7 * 60 * MIN + 52 * MIN)),
@@ -56,7 +56,7 @@ internal val BOT_ROWS = listOf(
 @Composable
 internal fun BellBotBoard(s: DirectStatus = DirectStatus(DirectState.LIVE, "vps", BOT_NOW, rows = BOT_ROWS)) = BotBoardView(s, BOT_NOW)
 
-/** 同 App DataLane 在项目里 (只列本项目告警) 且没有告警时: Bot 看板 + 空态。 */
+/** 同 App DataLane 在项目里 (只列本项目告警) 且没有告警时: Agent 看板 + 空态。 */
 @Composable
 internal fun BellDataProjectEmpty() = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     BellBotBoard()

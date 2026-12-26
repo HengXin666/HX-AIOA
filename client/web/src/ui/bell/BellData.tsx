@@ -24,10 +24,10 @@ const caption = (s: string) => (s.length > CAPTION_MAX ? `${s.slice(0, CAPTION_M
 /** 数据道: lane.overview 为真时告警下面接全局总览, 否则只列本项目的告警, 没有就空态。 */
 export function BellData({ lane, onDone }: { lane: DataLane; onDone: () => void }) {
   const { alerts, overview } = lane;
-  // Bot 看板 (#1146) 项目内外都排最上面, 同安卓数据道
+  // Agent 看板 (#1146) 项目内外都排最上面, 同安卓数据道
   if (!overview && !alerts.length)
     return (
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 [&>*]:shrink-0 [&>.contents>*]:h-auto [&>.contents>*]:shrink-0">
         <BotBoard />
         <KitQuiet icon={<CircleCheck />} tone="success">
           本项目没有未处理的告警
@@ -35,7 +35,7 @@ export function BellData({ lane, onDone }: { lane: DataLane; onDone: () => void 
       </div>
     );
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 [&>*]:shrink-0 [&>.contents>*]:h-auto [&>.contents>*]:shrink-0">
       <BotBoard />
       {alerts.length > 0 && (
         <KitBlock title="未处理告警" icon={<AlertTriangle />} count={alerts.length} danger={lane.badge > 0}>
@@ -99,7 +99,7 @@ function Overview() {
       </KitQuiet>
     );
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 [&>*]:shrink-0 [&>.contents>*]:h-auto [&>.contents>*]:shrink-0">
       {hosts.length > 0 && <Devices hint={false} />}
       {gh && <PluginSlot slot={CARD_SLOT} plugin={GITHUB_PLUGIN} only={GITHUB_ONLY} more={{ label: "GitHub", href: href({ name: "res", tab: "gh" }) }} />}
       {owner && <CfToday />}

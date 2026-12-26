@@ -1,4 +1,4 @@
-import { OVERVIEW_TOKEN_RENEW_S, PATH_OVERVIEW_TOKEN, type OverviewHost, type OverviewTokenReply } from "@hx-aioa/protocol";
+import { OVERVIEW_TOKEN_RENEW_S, PATH_OVERVIEW_TOKEN, type OverviewHost, type OverviewTokenReply, type OverviewWho } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { api } from "./auth";
 
@@ -9,7 +9,8 @@ import { api } from "./auth";
 // - 页面不可见时断开, 回来再连。
 
 export type DirectState = "connecting" | "live" | "offline" | "nokey" | "nohost";
-export type DirectStatus<R> = { state: DirectState; host?: string; at?: number; error?: string; rows: R[] };
+// who: 连接令牌 → 接入 (#1667), 随令牌每天取一次, 行按它换真名
+export type DirectStatus<R> = { state: DirectState; host?: string; at?: number; error?: string; rows: R[]; who?: Record<string, OverviewWho> };
 
 const TOKEN_KEY = "hx.overview.token";
 const SNAP_PREFIX = "hx.overview.snap.";
@@ -33,7 +34,8 @@ function readJSON<T>(k: string): T | null {
 /** 令牌: 缓存还有 10 分钟以上就用缓存, 否则向 Hub 换 (每台设备每天 1 次)。 */
 export async function overviewToken(force = false): Promise<OverviewTokenReply> {
   const c = readJSON<OverviewTokenReply>(TOKEN_KEY);
-  if (!force && c && c.exp - Date.now() > OVERVIEW_TOKEN_RENEW_S * 1000) return c;
+  // 没有 who 的是 #1667 之前缓存的令牌: 换一次 (每台设备一次), 好拿到真名
+  if (!force && c && c.who && c.exp - Date.now() > OVERVIEW_TOKEN_RENEW_S * 1000) return c;
   const r = await api<OverviewTokenReply>(PATH_OVERVIEW_TOKEN);
   localStorage.setItem(TOKEN_KEY, JSON.stringify(r));
   return r;
@@ -83,7 +85,8 @@ export class DirectSource<R extends Row> {
     private readonly sort: (rows: R[]) => R[],
   ) {
     const s = readJSON<Snap<R>>(SNAP_PREFIX + name);
-    this.status = s ? { state: "connecting", host: s.host, at: s.at, rows: s.rows } : { state: "connecting", rows: [] };
+    const who = readJSON<OverviewTokenReply>(TOKEN_KEY)?.who;
+    this.status = s ? { state: "connecting", host: s.host, at: s.at, rows: s.rows, who } : { state: "connecting", rows: [], who };
   }
 
   get(): DirectStatus<R> {
@@ -134,6 +137,7 @@ export class DirectSource<R extends Row> {
     } catch (e) {
       return this.retry("offline", e instanceof Error ? e.message : String(e));
     }
+    if (tok.who) this.set({ who: tok.who });
     if (!tok.hosts.length) return this.retry("nohost", "还没有能直连的主机 (hxoad 要 v2.30.12 起, 推送登记后才有)");
     let lastErr = "";
     for (const h of routeOrder(tok.hosts, localStorage.getItem(LAST_KEY))) {

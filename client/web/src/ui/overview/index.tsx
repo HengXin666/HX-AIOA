@@ -8,7 +8,7 @@ import type { AreaProps } from "../Shell";
 
 const TodoBoardHost = lazy(() => import("../todo/TodoBoardHost").then((m) => ({ default: m.TodoBoardHost })));
 
-// 总览栏 (默认页, 侧栏树: 日常 #/overview, 服务器 #/overview/server); #/overview/todo 全屏待办看板 (待办插件的插件界面, #1309), #/overview/bots 整页 Bot 看板
+// 总览栏 (默认页, 侧栏树: 日常 #/overview, 服务器 #/overview/server); #/overview/todo 全屏待办看板 (待办插件的插件界面, #1309), #/overview/bots 整页 Agent 看板
 export default function OverviewArea({ loc }: AreaProps) {
   if (loc.path[0] === "todo") {
     return (
@@ -21,11 +21,12 @@ export default function OverviewArea({ loc }: AreaProps) {
     );
   }
   if (loc.path[0] === "bots") {
-    // Bot 看板整页 (#17938): 侧栏工作台第二项直达, 不用再翻总览找
+    // Agent 看板整页 (#17938): 侧栏工作台第二项直达, 不用再翻总览找
     return (
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
         <PageHeader title={BOT_BOARD_TITLE} back={link("overview")} />
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6">
+        {/* 块不收缩, 整页滚 (#1667: 可收缩时列表被压扁, 溢出盖到时间轴上); KitBlock 自带 h-full, 在定高的滚动列里会被钉成视口高; 块外面包着 display:contents 的切点层 */}
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6 [&>*]:shrink-0 [&>.contents>*]:h-auto [&>.contents>*]:shrink-0">
           <AgentBoardBlock />
           <BotBoard />
         </div>

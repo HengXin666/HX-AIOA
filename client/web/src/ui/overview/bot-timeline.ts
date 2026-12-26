@@ -1,4 +1,4 @@
-// Bot 看板时间轴的换算 (#17938, 照 Orca「Bot 工作面板」src/timeline.ts): 范围, 刻度, 合并相邻, 按时刻查值。纯函数, 自测见 bot-timeline.check.ts; 安卓同口径在 kit/BotTimeline.kt。
+// Agent 看板时间轴的换算 (#17938, 照 Orca「Bot 工作面板」src/timeline.ts): 范围, 刻度, 合并相邻, 按时刻查值。纯函数, 自测见 bot-timeline.check.ts; 安卓同口径在 kit/BotTimeline.kt。
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const BJ = 8 * HOUR;

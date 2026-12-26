@@ -5,7 +5,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-// Bot 看板时间轴的换算 (#17938, 照 Orca「Bot 工作面板」timeline.ts, 同 Web ui/overview/bot-timeline.ts): 范围, 刻度, 合并相邻, 按时刻查值。
+// Agent 看板时间轴的换算 (#17938, 照 Orca「Bot 工作面板」timeline.ts, 同 Web ui/overview/bot-timeline.ts): 范围, 刻度, 合并相邻, 按时刻查值。
 
 private const val HOUR = 3_600_000L
 
