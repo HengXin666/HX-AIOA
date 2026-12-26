@@ -11,7 +11,7 @@ const env = { TOKEN_SECRET: "s3cret" } as never;
 const [AIOA] = CLOUD_AGENT_ROOT_GROUPS.map((g) => g.id);
 const STALE = () => Response.json({ ok: false, error: { code: "stale_rev", message: "分组已被别处改过 (groupsRev 6)" } }, { status: 409 });
 
-/** 一份三级树快照; extra 是 "别人" 在我们读后新建的组 */
+/** 一份三级树快照; extra 是 "别人" 在我们读后新建的组, 各放进一个 Agent (#1098 起没成员的组同步即回收, 空组测不出覆盖) */
 const tree = (rev: number | undefined, extra: { id: string; name: string; parentId: string }[] = []) => ({
   groups: [
     ...CLOUD_AGENT_ROOT_GROUPS.map((g) => ({ id: g.id, name: g.name })),
@@ -20,8 +20,8 @@ const tree = (rev: number | undefined, extra: { id: string; name: string; parent
     { id: "g_run", name: "调度中", parentId: "g_hark" },
     ...extra,
   ],
-  bots: [{ id: "bot1", name: "甲", groupId: "g_wait", activeAccountId: "a1" }],
-  accounts: { a1: { id: "a1", handle: "me@x.com", platformId: "hark" } },
+  bots: [{ id: "bot1", name: "甲", groupId: "g_wait", activeAccountId: "a1" }, ...extra.map((g) => ({ id: `bot_${g.id}`, name: g.name, groupId: g.id, activeAccountId: `acc_${g.id}` }))],
+  accounts: { a1: { id: "a1", handle: "me@x.com", platformId: "hark" }, ...Object.fromEntries(extra.map((g) => [`acc_${g.id}`, { id: `acc_${g.id}`, handle: `${g.id}@x.com` }])) },
   ...(rev === undefined ? {} : { groupsRev: rev }),
 });
 

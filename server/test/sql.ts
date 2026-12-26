@@ -4,7 +4,9 @@ import { DatabaseSync } from "node:sqlite";
 export function memSql(): SqlStorage {
   const db = new DatabaseSync(":memory:");
   return {
-    exec(query: string, ...binds: unknown[]) {
+    exec(query: string, ...raw: unknown[]) {
+      // DO 的 SqlStorage 收 ArrayBuffer 当 BLOB (如 putAvatar), node:sqlite 只收 TypedArray, 这里转一下
+      const binds = raw.map((b) => (b instanceof ArrayBuffer ? new Uint8Array(b) : b));
       const st = db.prepare(query);
       const read = /^\s*(select|pragma|with|explain)/i.test(query) || /\sreturning\b/i.test(query);
       const rows = read ? (st.all(...(binds as never[])) as Record<string, unknown>[]) : [];

@@ -70,7 +70,7 @@ export class HxoaSeenStore {
     return true;
   }
 
-  private async fetch(conn: string): Promise<Map<string, HxoaSeen>> {
+  private async pull(conn: string): Promise<Map<string, HxoaSeen>> {
     const q = new URLSearchParams({ prefix: this.key(""), limit: String(PAGE) });
     const b = await this.go(conn, "GET", `${NS}?${q}`);
     const out = new Map<string, HxoaSeen>();
@@ -92,7 +92,7 @@ export class HxoaSeenStore {
   /** 和 hxoad 对一次: 拿 hxoad 的, 把内存里更新的与旧 Hub 行里 hxoad 没有的补上去, 旧行随后删掉。 */
   private async sync(conn: string): Promise<Map<string, HxoaSeen> | null> {
     try {
-      const remote = await this.fetch(conn);
+      const remote = await this.pull(conn);
       const old = this.legacy(conn);
       const mine = this.mem.get(conn) ?? new Map<string, HxoaSeen>();
       const up: [string, HxoaSeen][] = [...mine];

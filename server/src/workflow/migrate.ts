@@ -20,7 +20,7 @@ const MOVES = [
   { from: "wf_run", to: WF_RUN_T, cols: ["key", "repo", "number", "state", "gateway", "account", "project", "verdict", "at", "body"] },
 ] as const;
 
-/** 有旧表就搬: INSERT OR REPLACE 可重跑; 中途出错不删旧表, 记失败标记再抛出。重跑时旧表已删, 回 null。 */
+/** 有旧表就搬: 按主键 upsert 可重跑; 中途出错不删旧表, 记失败标记再抛出。重跑时旧表已删, 回 null。 */
 export async function migrateHubWorkflow(sql: SqlStorage, db: D1Database, now = Date.now()): Promise<WfMigrateReport | null> {
   const have = MOVES.filter((m) => hasTable(sql, m.from));
   if (!have.length) return null;
@@ -34,7 +34,9 @@ export async function migrateHubWorkflow(sql: SqlStorage, db: D1Database, now = 
     for (const m of have) {
       const rows = sql.exec<Record<string, D1Arg>>(`SELECT ${m.cols.join(", ")} FROM ${m.from}`).toArray();
       counts.set(m.from, rows.length);
-      const q = `INSERT OR REPLACE INTO ${m.to} (${m.cols.join(", ")}) VALUES (${m.cols.map(() => "?").join(", ")})`;
+      // 首列是主键, 其余列整行覆盖, 同原先的整行替换
+      const [pk, ...rest] = m.cols;
+      const q = `INSERT INTO ${m.to} (${m.cols.join(", ")}) VALUES (${m.cols.map(() => "?").join(", ")}) ON CONFLICT (${pk}) DO UPDATE SET ${rest.map((c) => `${c} = excluded.${c}`).join(", ")}`;
       for (const r of rows) {
         const args = m.cols.map((c) => r[c]!);
         stmts.push(db.prepare(q).bind(...args));

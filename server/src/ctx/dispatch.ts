@@ -5,7 +5,7 @@ import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
-import { assertNotLocalLocked, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch } from "../cloud-agent/workspace";
+import { assertNotLocalLocked, findAgent, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
 import { gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
 import { quotaSeen } from "./quota-watch";
@@ -466,7 +466,7 @@ export const bridgeCore =
     await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId });
     const pending = unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
-    const before = await svc.agent(req.gateway, req.agentId);
+    const was = await svc.workspace(req.gateway), before = findAgent(was, req.agentId) ?? (await svc.agent(req.gateway, req.agentId));
     // #1266: 复用与新接都先预检额度 (用完 402) 再过选人闸门 (忙, 叫不醒, 拒绝接活 409), 调度方据此换人
     await precheckQuota(core, grant, svc, req.gateway, before);
     agentGate(core, grant.uid, req.gateway, req.agentId, before);
@@ -474,7 +474,7 @@ export const bridgeCore =
     const reused = reuseBridge(core, grant.uid, req);
     if (reused) return reused;
     const accountId = before.accountId || undefined;
-    // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去, 不留半成品
+    // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去 (原组变空被回收 #1098 就补建), 不留半成品
     const placed = await aop.run(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
       throw new ApiFail(e instanceof ApiFail ? e.status : 502, CLOUD_AGENT_CODE, `${ERR_PLACE}: ${errText(e)}`);
     });
@@ -484,7 +484,7 @@ export const bridgeCore =
       const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: bridgePerms(grant, req.workspace), triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
       return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}) };
     } catch (e) {
-      await svc.patchAgent(req.gateway, req.agentId, { name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) }).catch(() => undefined);
+      await svc.updateWorkspace(req.gateway, (c) => restorePatch(c, was.groups, req.agentId, before.name, before.groupId || undefined)).catch(() => undefined);
       return onQuotaFail(core, grant, req.gateway, req.agentId)(e);
     }
   };

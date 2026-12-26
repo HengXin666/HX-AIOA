@@ -56,6 +56,12 @@ export class CardStore {
     this.mem.set(c.id, c);
   }
 
+  /** 这条接入有节流期攒下没发的卡 (dirty 只在内存): 内容没变的心跳据此仍跑一次进度卡把它补发出去。 */
+  dirtyIn(conn: string): boolean {
+    for (const c of this.mem.values()) if (c.conn === conn && c.dirty && !c.done) return true;
+    return false;
+  }
+
   put(c: CardRow): void {
     this.mem.delete(c.id);
     for (const [m, k] of [[this.openByGrant, c.grant], [this.openByTok, tokKey(c.conn, c.tok)]] as const) {

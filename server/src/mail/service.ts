@@ -131,7 +131,7 @@ export class MailService {
   }
 
   /** 列表与详情: 存在后端的信从 VPS 取, 改前进 ev 的旧信回 Hub 取; VPS 不在时新信当取不到。 */
-  async fetch(core: Core, ids: string[]): Promise<Envelope[]> {
+  async envelopes(core: Core, ids: string[]): Promise<Envelope[]> {
     const got = await this.docs.get(ids).catch(() => new Map<string, Envelope>());
     return (await Promise.all(ids.map(async (id) => (isDoc(id) ? (got.get(id) ?? []) : ((await core.store.get(id)) ?? []))))).flat().filter((ev) => !ev.deleted);
   }

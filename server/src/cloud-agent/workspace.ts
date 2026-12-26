@@ -257,3 +257,12 @@ export function placePatch(current: CloudAgentWorkspace, agentId: string, rootId
   const added = groups.length > current.groups.length;
   return { patch: { ...(added ? { groups } : {}), agents: [{ id: agentId, groupId: parent, name }] }, groupId: parent };
 }
+
+/** 桥接失败退回原组 (#906): 原组在移走后变空已被同步回收 (#1098) 时, 按移走前的分组连祖先补建回来再移回。 */
+export function restorePatch(current: CloudAgentWorkspace, was: CloudAgentGroup[], agentId: string, name: string, groupId?: string): CloudAgentGroupPatch {
+  const have = new Set(current.groups.map((g) => g.id));
+  const byId = new Map(was.map((g) => [g.id, g]));
+  const lost: CloudAgentGroup[] = [];
+  for (let g = groupId ? byId.get(groupId) : undefined; g && !have.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) lost.unshift(g);
+  return { ...(lost.length ? { groups: [...current.groups, ...lost] } : {}), agents: [{ id: agentId, name, ...(groupId ? { groupId } : {}) }] };
+}

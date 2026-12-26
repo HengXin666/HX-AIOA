@@ -70,9 +70,9 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   if (msg.type === "heartbeat" && row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
     await ensurePush(hub, row.u, conn, new URL(row.url).origin, now).catch((e: unknown) => console.error("补登记总览公钥失败:", e));
   }
-  // 进度卡跟着心跳走 (#612 P11), 只在内容变了时 (#1426); 出错不影响收推送
+  // 进度卡跟着心跳走 (#612 P11), 只在内容变了或有节流攒下没发的卡时 (#1426 不能吞掉 dirty 的补发); 出错不影响收推送
   if (msg.type === "heartbeat") {
-    if (changed) await observeAgents(core, hub, conn, beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) })), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
+    if (changed || hub.cards.dirtyIn(conn)) await observeAgents(core, hub, conn, beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) })), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
     // 推送在线的接入不轮询 (#1428): 在线集合变了才重同步盯梢清单 (指纹没变不发 RPC), 关键节点提醒跟着心跳走
     await hub.arm(true, now).catch((e: unknown) => console.error("同步盯梢清单失败:", e));
     const c = hub.parkedConn(conn, now);

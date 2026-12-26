@@ -35,7 +35,7 @@ function recheck(core: Core, sql: SqlStorage): void {
     const m = BRIDGE_DECLINE_RE.exec(b.reason);
     if (m && declineMislabeled(m[1] === "工作区没开" ? "no_workspace" : "policy_refused", m[2]!)) core.ctx.store.bridge({ ...b, state: "replied", reason: "" });
   }
-  sql.exec("INSERT OR REPLACE INTO ctx_mark (k, v) VALUES (?, '1')", RECHECK_MARK);
+  sql.exec("INSERT INTO ctx_mark (k, v) VALUES (?, '1') ON CONFLICT (k) DO UPDATE SET v = excluded.v", RECHECK_MARK);
   cache.delete(sql);
 }
 

@@ -77,7 +77,7 @@ test("D1 出错: Hub 旧表留着, 记失败标记, 6 小时内不重试, 过了
   const real = f.d1.batch.bind(f.d1) as (s: D1PreparedStatement[]) => Promise<D1Result[]>;
   let broken = true;
   let tries = 0;
-  const moving = (s: D1PreparedStatement[]) => s.some((x) => /INSERT OR REPLACE/.test((x as unknown as { _q: string })._q));
+  const moving = (s: D1PreparedStatement[]) => s.some((x) => /^INSERT INTO /.test((x as unknown as { _q: string })._q));
   // 建表的那一批放过, 搬数据的批次报错
   const batch = (s: D1PreparedStatement[]) => (moving(s) && (tries++, broken) ? Promise.reject(new Error("D1 挂了")) : real(s));
   const d1 = { prepare: f.d1.prepare.bind(f.d1), batch } as unknown as D1Database;

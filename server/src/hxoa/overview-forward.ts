@@ -1,6 +1,7 @@
 import { HXOA_PUSH_SIG_HEADER, OVERVIEW_EVENTS_PATH, OVERVIEW_FORWARD_MIN_MS, type OverviewEvent } from "@hx-aioa/protocol";
 import type { GrantAdvices } from "../ctx/grant-points";
 import type { HxoaHub } from "./plugin";
+import { hxoaNet } from "./net";
 import { pushSign } from "./push";
 
 const FORWARD_TIMEOUT_MS = 5_000;
@@ -31,7 +32,7 @@ export async function forwardOverview(hub: HxoaHub, events: OverviewEvent[], now
     const c = svc.bases().find((b) => b.id === row.conn);
     if (!c) continue;
     try {
-      const res = await fetch(c.base.replace(/\/+$/, "") + OVERVIEW_EVENTS_PATH, {
+      const res = await hxoaNet.fetch(c.base.replace(/\/+$/, "") + OVERVIEW_EVENTS_PATH, {
         method: "POST",
         headers: { "content-type": "application/json", [HXOA_PUSH_SIG_HEADER]: await pushSign(await svc.openText(row.secret), raw) },
         body: raw,

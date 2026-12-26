@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
+import { parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, bridgeSeed, fireBridge, nudgeBridge, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, bridgeSeed, fireBridge, nudgeBridge, preHeard, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { eventText } from "../src/event-text";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { liveOf, recordItems, repliesAfter, turnReplies, normalizeMessage } from "../src/cloud-agent/render";
 import { CtxService, dropSelfMention } from "../src/ctx/service";
-import { FileStore, mediaOf } from "../src/files/store";
+import { isReceipt } from "../src/ctx/receipt";
+import { mediaOf } from "../src/files/store";
+import { fakeFiles as filesIn } from "./ctx-bridge-files";
 import { groupOf } from "../src/store";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
@@ -24,6 +26,8 @@ const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as con
 const TARGET: CtxGrantTarget = { gateway: "gw", agentId: "a1", accountId: "acc", projectId: "p1" };
 const proj: Project = { id: "j:a", workspace: WS, name: "j:a", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
 const tick = () => new Promise((r) => setTimeout(r, 20));
+
+const fakeFiles = (t: { sql: SqlStorage; core: object }) => filesIn(t, G1, PEER);
 
 function setup(fail = false) {
   const t = chatCore([ISSUER, PEER]);
@@ -244,7 +248,9 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
   assert.equal(k.store.list()[0]!.poll, t0 + BRIDGE_POLL_MS, "第一次 60 秒后取回复");
   assert.equal(k.alarms[TIMER_BRIDGE], t0 + BRIDGE_POLL_MS, "闹钟只按取回复的节奏, 不另看动态");
-  const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
+  // 回合落定时另发的回执 (#1209) 不算回合卡, 单独断言
+  const all = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
+  const mine = () => all().filter((e) => !isReceipt(e));
   assert.equal(mine()[0]!.reply?.seq, seq, "首段引用原 @");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"], "首段发回即已回复");
   k.add("r2", "assistant", "找到了, 是配置"); k.add("r3", "assistant", "已改好");
@@ -268,6 +274,7 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   assert.equal(again.list().length, 0, "停了");
   assert.equal(k.alarms[TIMER_BRIDGE], undefined, "没有在盯的就清掉闹钟");
   assert.deepEqual(cold.workEntries(G1), [], "停了状态行不再有它");
+  assert.deepEqual(all().filter(isReceipt).map((e) => [e.reply?.seq, eventText(e).split("\n")[0]]), [[seq, "@u_two Hark 已完成 · 用时 1 分"]], "停了即落定, 回执 (#1209) 引用原 @ 回给发起人一次");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"]);
 });
 
@@ -320,23 +327,11 @@ test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束�
   assert.equal(t.ctx.store.bridgeByMid("gw", "m2")!.state, "replied");
   k.add("r1b", "assistant", "一的后续");
   await k.fire(k.store, t0 + BRIDGE_POLL_MS);
-  const mine = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`).map(eventText);
+  const own = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
+  const mine = own.filter((e) => !isReceipt(e)).map(eventText);
   assert.deepEqual(mine, ["一的首段\n\n@Hark 二\n\n二的首段\n\n一的后续"], "#827: 一还在跑时再 @ 并进同一张卡, 后续按顺序接上, 不漏");
+  assert.deepEqual(own.filter(isReceipt).map(eventText), ["@u_two Hark 已完成 · 用时 1 分"], "第二回合落定发回执 (#1209, 它并进了第一回合的卡, 没有自己的回复可摘), 第一回合还在盯不发");
 });
-
-// #691: R2 只实现 get; 行登记后按 size 造字节, keep=false 表示对象不在 (读不到)
-function fakeFiles(t: { sql: SqlStorage; core: object }) {
-  const objs = new Map<string, Uint8Array>();
-  const files = new FileStore(t.sql, { get: async (id: string) => (objs.has(id) ? { arrayBuffer: async () => objs.get(id)!.buffer } : null) } as never, undefined);
-  Object.assign(t.core, { files });
-  const put = (name: string, mime: string, size: number, keep = true): FileRef => {
-    const f = files.create(G1, name, size, mime, PEER);
-    if (keep) objs.set(f.id, new Uint8Array(size).fill(65));
-    files.done(f.id, size);
-    return files.ref(f.id)!;
-  };
-  return { files, put };
-}
 
 test("桥接带图 (#691): 引用图片再 @, 图片随 media 转给网关; 读不到, 超限与非图片不转, 正文留占位", async () => {
   const t = setup();
@@ -392,6 +387,8 @@ test("桥接回复是信息流 (#705): 代码块里的 FeedData 拆成一条 dat
   assert.deepEqual(card!.data?.feed, parseFeed(feed), "信息流按协议规整后落进 data.feed");
   assert.equal(card!.source?.id, `ctx:${hark}`, "以它的身份");
   assert.match(eventText(card as never), /新到 1 条/, "普通群看到摘要, 不是一大段 JSON");
+  // 先让第一回合落定, 否则第二次 @ 会按 #827 并进还在跑的第一回合卡, 不另起一回合
+  await t.ctx.bridgeEnd("gw", "m1");
   const seq2 = await t.say(PEER, [hark], "@Hark 再看看");
   assert.equal(await t.ctx.bridged("gw", "m2", md("```json\n{\"a\": 1}\n```"), true), true);
   const last = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).find((e) => e.seq > seq2)!;
@@ -431,7 +428,9 @@ test("上游动态 (#712, #729): 回调前不轮询只在时限醒; 回调后取
   const card = () => mine()[0]!.data.card as MsgCard;
   const t0 = Date.now();
   await preWatchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
-  assert.ok(alarms[TIMER_BRIDGE]! > t0 + CTX_BRIDGE_TIMEOUT_MS - BRIDGE_POLL_MS && alarms[TIMER_BRIDGE]! < t0 + CTX_BRIDGE_TIMEOUT_MS, "回调前不轮询, 只在客户端翻超时前醒一次问网关 (p9)");
+  assert.equal(alarms[TIMER_BRIDGE], t0 + CTX_BRIDGE_START_MS, "回调前不轮询, 先在开工确认截止醒一次 (#1266)");
+  assert.equal(await preHeard(store, pctx, "gw", "m1", { acked: false }), true);
+  assert.ok(alarms[TIMER_BRIDGE]! > t0 + CTX_BRIDGE_TIMEOUT_MS - BRIDGE_POLL_MS && alarms[TIMER_BRIDGE]! < t0 + CTX_BRIDGE_TIMEOUT_MS, "听到开工后只在客户端翻超时前醒一次问网关 (p9)");
   msgs.push(normalizeMessage({ id: "m1", role: "user", text: "转发", createdAt: 1 }), normalizeMessage({ id: "r1", role: "assistant", text: "先看日志", createdAt: 2 }));
   await t.ctx.bridged("gw", "m1", md("先看日志"), true);
   await watchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1", cur: "r1", seen: t0 }, t0);
