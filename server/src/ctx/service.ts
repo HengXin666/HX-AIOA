@@ -42,16 +42,16 @@ export function firesCore(rd: CtxReader, ev: Envelope): boolean {
   const core = rd.core;
   if (hopOf(ev) > CTX_HOP_MAX) return false;
   if (!mentionAllowed(core, g, ev)) return false;
-  return rd.sees(groupOf(ev) ?? undefined) && rd.msg(ev) !== null;
+  return rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
 }
 
 /** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致。 */
 export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promise<CtxTriggerPacket> {
   const room = groupOf(ev) ?? "";
-  const d = (list: ReturnType<CtxReader["all"]>) => ctxDisplay(list, rd.names);
-  const trigger = d(rd.all([ev]))[0]!;
+  const d = (list: Awaited<ReturnType<CtxReader["all"]>>) => ctxDisplay(list, rd.names);
+  const trigger = d(await rd.all([ev]))[0]!;
   const c = await packetContext(rd.core, rd.grant, ev, room, CTX_CONTEXT_COUNT);
-  return { trigger, chain: d(chainOf(rd, ev, room)), context: d(rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}) };
+  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}) };
 }
 
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
@@ -75,7 +75,7 @@ export class CtxService {
     this.store = new CtxStore(sql);
     this.stream = new StreamHub(core, host);
     // 读副本 (#1529): 任务群变了, 让这把令牌的副本作废有任务群的搜索
-    this.store.onTasks = (gid) => this.stream.tasksMaybe(gid);
+    this.store.onTasks = (gid) => void this.stream.tasksMaybe(gid).catch((e: unknown) => console.error("读副本任务群推送失败:", e));
   }
 
   /** 按分钟计数; key 是令牌 id, 单独定额的接口加前缀 (如 search)。 */
@@ -119,8 +119,8 @@ export class CtxService {
     const core = this.core();
     let handled = false;
     try {
-      const files = attachedFiles(core, ev);
-      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: supplement ? supplementText(core, ev) : eventText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) })).handled;
+      const files = await attachedFiles(core, ev);
+      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: supplement ? await supplementText(core, ev) : eventText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) })).handled;
     } catch (e) {
       console.error("桥接转发出错:", e);
     }
@@ -151,7 +151,7 @@ export class CtxService {
     const name = await botName(core, g, x.channel);
     const { media, marks } = await mediaOf(core.files, x.files ?? []);
     // 结构化 @ (mentions) 里除了它还有别人, 正文原样转 (谁 @ 了谁它要看得到)
-    const others = (core.store.bySeq(x.seq)?.mentions ?? []).some((m) => m !== ctxMention(g.id));
+    const others = ((await core.store.bySeq(x.seq))?.mentions ?? []).some((m) => m !== ctxMention(g.id));
     const said = dropSelfMention(x.text, name, others);
     const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
     // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段只在新开对话 (初始化) 时带, 不铸绑定 (#854): 之后 Agent 随时 hxaioa workspaces 查
@@ -164,7 +164,7 @@ export class CtxService {
     // 桥接转发只传信息, 不注入提示词 (#875, AGENTS.md 4.9): 议题只给一行 "在议题 #N「标题」里", 议题怎么用在初始化 (agent-init) 说
     // 结议题后回到群里的 (#881): 新开对话时说明它现在在群里, 跟着这句 @ 一起送 (送达只认群里 @)
     const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : "";
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: forwardTopic(core, x.seq) });
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) });
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
@@ -225,7 +225,7 @@ export class CtxService {
   // 排着的那条按原消息重走转发切点; 令牌结束或原消息没了就落定失败
   private async resend(g: CtxGrant, b: Bridge): Promise<void> {
     const core = this.core();
-    const ev = core.store.bySeq(b.seq);
+    const ev = await core.store.bySeq(b.seq);
     if (g.expires <= Date.now() || !ev || ev.deleted) {
       this.store.bridge({ ...b, state: "failed", reason: MENTION_REASON.gone, done: Date.now() });
       this.told(b);
@@ -234,7 +234,7 @@ export class CtxService {
       await turnSettled(this.core(), b, "error");
       return;
     }
-    const files = attachedFiles(core, ev);
+    const files = await attachedFiles(core, ev);
     await forwardMention(core, { grant: g, channel: b.room, seq: b.seq, by: senderUid(core, ev) ?? "", text: eventText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) });
   }
 
@@ -406,7 +406,7 @@ export class CtxService {
       const g = this.store.grant(gid);
       if (!g || g.expires <= now) continue;
       const w = await workMention(core, { grant: g, channel: room, rows, now });
-      if (w.work) out.push({ id: ctxSourceId(gid), name: await botName(core, g, room), ...(w.until ? { until: w.until } : {}), work: { at: bridgeLastAt(rows), ...w.work }, ...turnTopic(core, rows) });
+      if (w.work) out.push({ id: ctxSourceId(gid), name: await botName(core, g, room), ...(w.until ? { until: w.until } : {}), work: { at: bridgeLastAt(rows), ...w.work }, ...await turnTopic(core, rows) });
     }
     if (this.workGen.get(room) !== gen) return;
     if (out.length) this.works.set(room, out);
@@ -418,7 +418,7 @@ export class CtxService {
   async reply(x: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }): Promise<{ posted: boolean }> {
     if (!x.ok) return { posted: false };
     const core = this.core();
-    const title = (seq: number) => titleOf(core.store.bySeq(seq));
+    const title = async (seq: number) => titleOf(await core.store.bySeq(seq));
     // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文; 这个 Agent 关了 "回复按信息流展示" (#710) 就按原文
     const feeds: FeedData[] = [];
     const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {

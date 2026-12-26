@@ -11,12 +11,12 @@ function kindOf(k: KeyInfo): IntegrationKind {
 }
 
 // 接入总览: key, 来源, 群里的 Agent, 交互 Agent 的在线状态合成一张表; 最近活跃取最近事件或心跳
-export function integrations(core: Core): Integration[] {
+export async function integrations(core: Core): Promise<Integration[]> {
   const sources = new Map(core.registry.sources().map((s) => [s.id, s]));
   const groupOf = new Map<string, string>();
   for (const m of core.chats.chats()) for (const a of m.agents ?? []) groupOf.set(a.keyId, m.channel);
   const lastBySource = new Map<string, number>();
-  for (const ev of core.store.recent(OVERVIEW_SCAN)) lastBySource.set(ev.source.id, Math.max(lastBySource.get(ev.source.id) ?? 0, ev.ts));
+  for (const ev of await core.store.recent(OVERVIEW_SCAN)) lastBySource.set(ev.source.id, Math.max(lastBySource.get(ev.source.id) ?? 0, ev.ts));
   const agents = core.agents.byKey();
   return core.registry.keys().map((k) => {
     const src = k.sourceId ? sources.get(k.sourceId) : undefined;
@@ -39,4 +39,4 @@ export function integrations(core: Core): Integration[] {
   });
 }
 
-export const INTEGRATION_ROUTES: Route[] = [route(GET, PATH_INTEGRATIONS, OWNER, (c) => json({ integrations: integrations(c.core) }))];
+export const INTEGRATION_ROUTES: Route[] = [route(GET, PATH_INTEGRATIONS, OWNER, async (c) => json({ integrations: await integrations(c.core) }))];

@@ -19,18 +19,18 @@ function facade(aspects: (point: string) => ChainAspect[]) {
   return new EvStore(new EventStore(memSql(), (fn) => fn()), () => core);
 }
 
-/** 同一串读写打到一个存储上, 收集每一步的结果。 */
+/** 同一串读写打到一个存储上, 按先后一步步等结果, 收集每一步的结果 (直调 EventStore 是同步值, await 原样拿到)。 */
 async function script(s: EventStore | EvStore): Promise<unknown[]> {
   const out: unknown[] = [];
-  const a = s.put(msg("e1", "一"), 1);
-  out.push(a, s.put(msg("e2", "二", { cid: "c2", dedupeKey: "k2" }), 2), s.put(msg("e3", "三", { topic: 7 }), 3), s.put(msg("e4", "四", { by: "u2" } as Partial<Envelope>), 4));
-  out.push(s.pendOpen(msg("e5", "开张", { dedupeKey: "k5" })), s.hold(msg("e3", "三改"), s.get("e3")), s.rewriteGoing(msg("e1", "x")), s.settleInPlace(msg("e1", "x")), s.rewrite({ ...a, data: { title: "一改", severity: "normal" } } as Envelope));
-  out.push(s.lost("e1"), s.get("e2"), s.inChannel(G, 0, 10), s.inChannelSince(G, 0, 10, true), s.lastBy(G, "user:u1"), s.lastBefore(G, 1003));
-  out.push(s.topicBefore(7, 99, 5), s.groupBefore(G, 99, 5), s.scanBefore(G, 99, 5), s.unreadBetween(G, 0, 99, "u1", 10), s.floor());
-  out.push(s.withCards([], 0), s.bySeq(2), s.bySeqs([1, 2]), s.byCid("c2", 0), s.byDedupe("user:u1|k2"), s.byDedupePrefix("user:u1|"));
-  out.push(s.since(0, 10), s.since(0, 10, "event"), s.sinceIn([G], 0, 10), s.recentIn([G], 3), s.before(99, 10, "event"), s.recent(3), s.head());
+  const a = await s.put(msg("e1", "一"), 1);
+  out.push(a, await s.put(msg("e2", "二", { cid: "c2", dedupeKey: "k2" }), 2), await s.put(msg("e3", "三", { topic: 7 }), 3), await s.put(msg("e4", "四", { by: "u2" } as Partial<Envelope>), 4));
+  out.push(await s.pendOpen(msg("e5", "开张", { dedupeKey: "k5" })), await s.hold(msg("e3", "三改"), await s.get("e3")), await s.rewriteGoing(msg("e1", "x")), await s.settleInPlace(msg("e1", "x")), await s.rewrite({ ...a, data: { title: "一改", severity: "normal" } } as Envelope));
+  out.push(await s.lost("e1"), await s.get("e2"), await s.inChannel(G, 0, 10), await s.inChannelSince(G, 0, 10, true), await s.lastBy(G, "user:u1"), await s.lastBefore(G, 1003));
+  out.push(await s.topicBefore(7, 99, 5), await s.groupBefore(G, 99, 5), await s.scanBefore(G, 99, 5), await s.unreadBetween(G, 0, 99, "u1", 10), await s.floor());
+  out.push(await s.withCards([], 0), await s.bySeq(2), await s.bySeqs([1, 2]), await s.byCid("c2", 0), await s.byDedupe("user:u1|k2"), await s.byDedupePrefix("user:u1|"));
+  out.push(await s.since(0, 10), await s.since(0, 10, "event"), await s.sinceIn([G], 0, 10), await s.recentIn([G], 3), await s.before(99, 10, "event"), await s.recent(3), await s.head());
   out.push(await s.latest(2), await s.warmTail());
-  out.push(s.pruneTombstones(Date.now()), s.clearGroup(G, 3), s.head());
+  out.push(await s.pruneTombstones(Date.now()), await s.clearGroup(G, 3), await s.head());
   return out;
 }
 
@@ -51,19 +51,23 @@ test("store.ev.*: 每个存储方法都过它登记的切点, 登记表里没有
   for (const m of own(EventStore.prototype).filter((k) => !internal.includes(k))) assert.ok(facadeMethods.has(m), `EventStore.${m} 没经门面`);
 });
 
-test("store.ev.bySeq: replace 切面整段接管读, 写照常落 core:", () => {
+test("store.ev.bySeq: replace 切面整段接管读, 写照常落 core:", async () => {
   const far = { ...msg("v9", "来自别的后端"), seq: 42 };
   const s = facade((p) => (p === "store.ev.bySeq" ? [{ plugin: "x.vps", mode: "replace", run: (x: { seq: number }) => ({ ev: x.seq === 42 ? far : null }) }] : []));
-  const saved = s.put(msg("e1", "本地"), 1);
+  const saved = await s.put(msg("e1", "本地"), 1);
   assert.equal(saved.seq, 1);
-  assert.deepEqual(s.bySeq(42), far);
-  assert.equal(s.bySeq(1), null, "replace 不调 next, core: 不跑");
-  assert.equal(s.get("e1")?.seq, 1, "别的点仍是 core:");
+  assert.deepEqual(await s.bySeq(42), far);
+  assert.equal(await s.bySeq(1), null, "replace 不调 next, core: 不跑");
+  assert.equal((await s.get("e1"))?.seq, 1, "别的点仍是 core:");
 });
 
-test("store.ev.put: around 切面能改结果, 同步切点上返回 Promise 的切面按出错降级到 core:", () => {
-  const tag: ChainAspect = { plugin: "x.tag", mode: "around", writes: [{ field: "out.ev", set: true }], run: (_x, next) => ({ ev: { ...(next as () => { ev: Envelope })().ev, cid: "tagged" } }) };
-  assert.equal(facade((p) => (p === "store.ev.put" ? [tag] : [])).put(msg("e1", "一"), 1).cid, "tagged");
-  const slow: ChainAspect = { plugin: "x.slow", mode: "around", writes: [{ field: "out.ev", set: true }], run: async () => ({ ev: null }) };
-  assert.equal(facade((p) => (p === "store.ev.put" ? [slow] : [])).put(msg("e1", "一"), 1).seq, 1);
+test("store.ev.*: 切点异步, around 切面可以等 next 再改结果, replace 切面可以晚些回 (网络后端的挂法)", async () => {
+  const tag: ChainAspect = { plugin: "x.tag", mode: "around", writes: [{ field: "out.ev", set: true }], run: async (_x, next) => ({ ev: { ...((await next()) as { ev: Envelope }).ev, cid: "tagged" } }) };
+  const s = facade((p) => (p === "store.ev.put" ? [tag] : []));
+  assert.equal((await s.put(msg("e1", "一"), 1)).cid, "tagged");
+  assert.equal((await s.get("e1"))?.seq, 1, "next 照常落 core:");
+  const far = { ...msg("v9", "远端"), seq: 42 };
+  const late = (x: { seq: number }) => new Promise((ok) => setTimeout(() => ok({ ev: x.seq === 42 ? far : null }), 5));
+  const v = facade((p) => (p === "store.ev.bySeq" ? [{ plugin: "x.vps", mode: "replace", run: late }] : []));
+  assert.deepEqual(await v.bySeq(42), far);
 });

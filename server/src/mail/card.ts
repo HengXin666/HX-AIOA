@@ -31,8 +31,8 @@ export function cardData(doc: MailEv, n: number, lines: string[]): EventData {
 }
 
 /** 现在这张卡, 以及下一封信要不要新起一张 (还没有卡, 或主人读过它)。 */
-export function cardNow(core: Core): { prev: MailEv | null; fresh: boolean } {
-  const prev = core.store.byDedupe(`${MAIL_CARD_SOURCE}|${CARD_KEY}`);
+export async function cardNow(core: Core): Promise<{ prev: MailEv | null; fresh: boolean }> {
+  const prev = await core.store.byDedupe(`${MAIL_CARD_SOURCE}|${CARD_KEY}`);
   const ok = prev?.kind === "event" && !prev.deleted ? prev : null;
   const read = core.chats.reads.get(core.users.ownerId() ?? "", MAIL_CHANNEL);
   return { prev: ok, fresh: !ok || read >= ok.seq };
@@ -47,7 +47,7 @@ function nextData(prev: MailEv | null, fresh: boolean, docs: MailEv[]): EventDat
 
 /** 几封新信 (旧到新) 落到卡上: 要新起就插一张, 否则封数加上原地改; 推送按算好的路由走。 */
 export async function bumpCard(core: Core, docs: MailEv[], route: RouteInfo): Promise<Envelope> {
-  const { prev, fresh } = cardNow(core);
+  const { prev, fresh } = await cardNow(core);
   const input: EventInput = { kind: "event", channel: MAIL_CHANNEL, priority: docs[docs.length - 1]!.priority, dedupeKey: CARD_KEY, data: nextData(prev, fresh, docs) };
   return core.pipeline.fromInput(input, { source: CARD_SOURCE, sourceInfo: null }, route, { fill: !fresh });
 }

@@ -44,14 +44,14 @@ function feedTimes(ev: Envelope, since: number, seen: Set<string>): number[] {
 }
 
 /** 本群事件到达的时刻 (只看最近 PLAN_HISTORY_DAYS 天) 与实际覆盖的天数。 */
-export function arrivalTimes(core: Core, channel: string, now: number): { times: number[]; days: number } {
+export async function arrivalTimes(core: Core, channel: string, now: number): Promise<{ times: number[]; days: number }> {
   const since = now - PLAN_HISTORY_DAYS * DAY_MS;
   const times: number[] = [];
   const seen = new Set<string>();
-  let before = core.store.head() + 1;
+  let before = await core.store.head() + 1;
   let oldest = now;
   for (let page = 0; page < SCAN_PAGES; page++) {
-    const batch = core.store.groupBefore(channel, before, SCAN_BATCH);
+    const batch = await core.store.groupBefore(channel, before, SCAN_BATCH);
     for (const ev of batch) {
       oldest = Math.min(oldest, ev.ts);
       if (ev.ts >= since && isHuman(ev)) times.push(ev.ts);
@@ -93,7 +93,7 @@ export async function plan(c: ReqCtx): Promise<Response> {
   if (typeof input === "string") return fail(400, input);
   touchAgent(c.core, agent.keyId);
   const tz = agent.trigger?.tz && isTimeZone(agent.trigger.tz) ? agent.trigger.tz : PLAN_DEFAULT_TZ;
-  const { times, days } = arrivalTimes(c.core, channel, now);
+  const { times, days } = await arrivalTimes(c.core, channel, now);
   const { result, state } = planSchedule({
     hourly: hourlyOf(times, tz),
     days,

@@ -56,11 +56,11 @@ export async function presetFires(core: Core, sub: GrantSub, ev: Envelope): Prom
 /** cursor 之后最早的一条触发; 积压超过 CTX_LISTEN_SCAN 条只看最近的并标 gap。不写库。 */
 export async function findTrigger(core: Core, sub: GrantSub, cursor: number): Promise<Found> {
   const store = core.store;
-  const head = store.head();
+  const head = await store.head();
   const gap = head - cursor > CTX_LISTEN_SCAN;
   const start = gap ? head - CTX_LISTEN_SCAN : cursor;
   // 只扫令牌看得到的群 (#1043): 触发只会来自这些群, 别的群消息再多也不读
-  for (const ev of store.sinceIn(ctxRooms(core, sub.grant), start, CTX_LISTEN_SCAN)) if (await presetFires(core, sub, ev)) return { ev, gap, head };
+  for (const ev of await store.sinceIn(ctxRooms(core, sub.grant), start, CTX_LISTEN_SCAN)) if (await presetFires(core, sub, ev)) return { ev, gap, head };
   return { gap, head };
 }
 
@@ -94,9 +94,9 @@ function idleRes(c: CtxReq, cursor: number, gap: boolean): Response {
   return new Response(null, { status: NO_CONTENT, headers });
 }
 
-function cursorOf(c: CtxReq): number {
+async function cursorOf(c: CtxReq): Promise<number> {
   const raw = c.url.searchParams.get(CTX_Q.cursor);
-  return raw === null ? c.core.store.head() : clampInt(raw, 0, Number.MAX_SAFE_INTEGER);
+  return raw === null ? await c.core.store.head() : clampInt(raw, 0, Number.MAX_SAFE_INTEGER);
 }
 
 /** 预设连接接上 StreamHub: 先补发 start 之后积压的触发 (最多 CTX_WS_BACKLOG 条, 每条记送达; relay 连接只记因果不亮处理中; Worker 代等的只补一条, 不记), 之后实时交来的经同一条链推。 */
@@ -115,14 +115,14 @@ export function attachListen(core: Core, ws: WebSocket, sub: GrantSub, start: nu
 }
 
 /** WS 监听: 休眠 API, 附件带订阅条件 (休眠醒来照它判); held 是 Worker 代等长轮询的连接 (#DO 时长)。 */
-function listenWs(c: CtxReq, sub: GrantSub, held: boolean): Response {
+async function listenWs(c: CtxReq, sub: GrantSub, held: boolean): Promise<Response> {
   const host = c.core.ctx.host;
   if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, "不支持 WS");
   const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
   host.acceptWebSocket(server, [listenTag(c.grant.id)]);
   // 当成没有群的子号 chat 连接: 收不到任何主人帧, 发来的帧都被忽略
   server.serializeAttachment({ device: CTX_WS_DEVICE, proto: PROTO_V1, role: "chat", member: true, reads: [], ctx: c.grant.id, stream: sub.filter, ...(held ? { held: true as const } : {}) } satisfies Attachment);
-  attachListen(c.core, server, sub, cursorOf(c), false, held);
+  attachListen(c.core, server, sub, await cursorOf(c), false, held);
   return new Response(null, { status: SWITCHING, webSocket: client });
 }
 
@@ -134,11 +134,11 @@ export async function listen(c: CtxReq): Promise<Response> {
   const sub = await listenSub(c.core, c.grant, ws && !held?.ws ? "ws" : "poll", new CtxReader(c.core, c.grant, undefined, await topicReach(c.core, c.grant)));
   if (typeof sub === "string") throw new ApiFail(403, CODE_FORBIDDEN, sub);
   if (ws) return listenWs(c, sub, !!held?.ws);
-  const found = await findTrigger(c.core, sub, cursorOf(c));
+  const found = await findTrigger(c.core, sub, await cursorOf(c));
   const gap = found.gap || !!held?.gap;
   if (found.ev) {
     c.core.ctx.delivered(c.grant, found.ev);
     return packetRes(c, sub.rd, found.ev, gap);
   }
-  return idleRes(c, c.core.store.head(), gap);
+  return idleRes(c, await c.core.store.head(), gap);
 }

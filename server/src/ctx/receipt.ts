@@ -72,7 +72,7 @@ function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceip
 
 /** 切点 agent.turn.receipt.post 的 core: 发一条回执, 引用起回合那条, @ to, 接力深度沿用那条 (不加一层, 同 ctx sub), 同一回合同一状态只发一次。 */
 async function postReceipt(core: Core, g: CtxGrant, ref: Envelope, room: string, state: ReceiptState, to: string, text: string): Promise<boolean> {
-  if (core.store.byDedupe(receiptKey(g.id, ref.seq, state)) || !new CtxReader(core, g).sees(room)) return false;
+  if (await core.store.byDedupe(receiptKey(g.id, ref.seq, state)) || !new CtxReader(core, g).sees(room)) return false;
   const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
   if (typeof input === "string") return false;
   Object.assign(input, { channel: room, dedupeKey: keyOf(state, ref.seq), mentions: [to], hop: hopOf(ref), reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
@@ -89,7 +89,7 @@ const sendReceipt = (core: Core, g: CtxGrant, ref: Envelope, room: string, state
 
 /** 回执的收件人 (落定那一刻就定得下的部分, 插件把回执并进落定那条时用): 起回合的人, 且收件的 Agent 没挂着订阅; 不该发为 null。 */
 export async function receiptTarget(core: Core, g: CtxGrant, seq: number, at: number): Promise<{ to: TurnReceiptFrom; ref: Envelope } | null> {
-  const ref = core.store.bySeq(seq);
+  const ref = await core.store.bySeq(seq);
   const to = receiptTo(core, g, ref, at);
   const room = ref && groupOf(ref);
   if (!ref || !to || !room || (await subscribed(core, to, g.id, room))) return null;
@@ -119,7 +119,7 @@ async function noteTurnFail(core: Core, g: CtxGrant, b: Bridge, d: Decline | nul
   const slot = d ? await turnCard(core, g, b.room, ctxSourceId(g.id), `${TURN_KEY}${b.seq}`) : null;
   // 进行中的卡在插件后端时 seq 为 0, 链到派活那条 @
   const card = slot && slot.ev.seq > 0 ? slot.ev : null;
-  const at = card ?? core.store.bySeq(b.seq);
+  const at = card ?? await core.store.bySeq(b.seq);
   const topic = at?.topic;
   await noteFail(core, g, { room: b.room, seq: card?.seq ?? b.seq, ...(topic ? { topic } : {}), reason, ...(d ? { decline: d.kind } : {}), said: d?.said ?? reason }, now);
 }
@@ -136,7 +136,7 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     if (g && state === "error") await noteTurnFail(core, g, b, decline, failWhy, now).catch((e: unknown) => console.warn("派活没接成没记上:", e));
     // 插件跟着回合落定走 (#1358, 如待办插件改挂起任务面板上的活); 内核这层什么也不做, board 是要进回执的标题
     const board = g ? (await aop.run(core, "agent.turn.settled", { grant: g, state, reason: failWhy, now }, async () => ({ board: [] as string[] })).catch((e: unknown) => (console.warn("回合落定切点失败:", e), { board: [] as string[] }))).board : [];
-    const ref = core.store.bySeq(b.seq);
+    const ref = await core.store.bySeq(b.seq);
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);
     if (!g || !ref || !room || !from) return;

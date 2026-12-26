@@ -7,16 +7,16 @@ import { aop } from "../aop/run";
 type In<P extends keyof GrantPoints> = GrantPoints[P]["in"];
 
 /** 议题里 before 之前最近 limit 条: 发进议题的 (ev.topic) 与开议题时从群流收进来的, 按 seq 升序。 */
-export function topicMessages(core: Core, t: Topic, before: number, limit: number): Envelope[] {
-  const own = core.store.topicBefore(t.id, before, limit);
-  const got = core.store.bySeqs(t.collected.filter((s) => s < before).slice(-limit));
+export async function topicMessages(core: Core, t: Topic, before: number, limit: number): Promise<Envelope[]> {
+  const own = await core.store.topicBefore(t.id, before, limit);
+  const got = await core.store.bySeqs(t.collected.filter((s) => s < before).slice(-limit));
   return [...got, ...own].filter((e) => !e.deleted).sort((a, b) => a.seq - b.seq).slice(-limit);
 }
 
 /** 切点 agent.context.compose: core: 触发在议题里给议题内最近 count 条, 在群流里给群流前 count 条 (议题里的消息不算群流)。 */
 export const composeContext = (core: Core, x: In<"agent.context.compose">) =>
   aop.run(core, "agent.context.compose", x, async (y) => ({
-    context: y.topic ? topicMessages(core, y.topic, y.seq, y.count) : core.store.groupBefore(y.room, y.seq, y.count, true),
+    context: y.topic ? await topicMessages(core, y.topic, y.seq, y.count) : await core.store.groupBefore(y.room, y.seq, y.count, true),
     ...(y.topic ? { topic: y.topic } : {}),
     ...(y.repo ? { repo: y.repo } : {}),
   }));

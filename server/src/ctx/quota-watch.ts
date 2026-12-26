@@ -58,8 +58,8 @@ const RECOVER_MS = 24 * 60 * 60_000;
 const lineKey = (gid: string) => `q:${gid}:`;
 
 /** 回收后恢复一把令牌的越线状态: 它最近的额度系统行 (记着 low/out), 网关上已在 额度用完 分组的算用完; 都没有就是没越过线。 */
-function recover(core: Core, g: CtxGrant, now: number, outGroup: boolean): State {
-  const last = core.store.byDedupePrefix(`${SOURCE.id}|${lineKey(g.id)}`).at(-1);
+async function recover(core: Core, g: CtxGrant, now: number, outGroup: boolean): Promise<State> {
+  const last = (await core.store.byDedupePrefix(`${SOURCE.id}|${lineKey(g.id)}`)).at(-1);
   const kind = last?.kind === "event" && now - last.ts <= RECOVER_MS ? last.data.quota?.kind : undefined;
   if (outGroup || kind === "out") return { low: true, out: true };
   return kind ? { low: true } : {};
@@ -68,8 +68,8 @@ function recover(core: Core, g: CtxGrant, now: number, outGroup: boolean): State
 // 读数落在哪一档 (线下, 预警, 用完): 档没变且这把令牌的状态还在内存就不用再判 (#1495)
 const band = (percent: number) => (percent >= QUOTA_OUT_PERCENT ? 2 : percent >= QUOTA_LOW_PERCENT ? 1 : 0);
 
-function stateOf(core: Core, g: CtxGrant, now: number, outGroup = false): State {
-  const s = states.get(g.id) ?? recover(core, g, now, outGroup);
+async function stateOf(core: Core, g: CtxGrant, now: number, outGroup = false): Promise<State> {
+  const s = states.get(g.id) ?? await recover(core, g, now, outGroup);
   states.set(g.id, s);
   return s;
 }
@@ -167,7 +167,7 @@ async function onReading(core: Core, g: CtxGrant, r: QuotaReading, now: number, 
   const room = roomOf(g)!;
   // 线下不用知道之前的状态 (不读群, 不恢复), 直接清掉
   if (r.percent < QUOTA_LOW_PERCENT) return setState(g, {});
-  const s = stateOf(core, g, now, outGroup);
+  const s = await stateOf(core, g, now, outGroup);
   if (r.percent >= QUOTA_OUT_PERCENT) {
     if (s.out) return;
     setState(g, { low: true, out: true });
@@ -202,7 +202,7 @@ export async function quotaFailed(core: Core, b: { gid: string; seq: number; roo
   if (!g || g.expires <= now) return;
   // 像额度用完 (#1266): 记下, 人员池与派活不再选它
   if (g.target?.agentId && quotaErrorLike(error)) markQuotaOut(g.uid, g.target.gateway, g.target.agentId, undefined, now);
-  const ev = core.store.bySeq(b.seq);
+  const ev = await core.store.bySeq(b.seq);
   const stuck = ev && !ev.deleted ? { seq: b.seq, by: senderUid(core, ev) ?? "", text: eventText(ev) } : undefined;
   await exhausted(core, g, b.room, { kind: "error", error }, stuck, now);
 }

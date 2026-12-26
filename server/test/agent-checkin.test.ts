@@ -97,7 +97,7 @@ test("已接入由 Agent 自己的来源发出, 不进它的待处理", async ()
   t.chats.replaceChat({ channel: CH, title: "福利羊毛", updated: 1, agents: [{ keyId: "k1", sourceId: "s1", name: "agent1", reads: [CH], created: 1000, handled: 0 }] });
   await agentJoined(t.core, CH, OWNER_UID, "k1", { id: "s1", name: "agent1", type: "agent" });
   humanSaid(t.core.store, CH, "你好");
-  const pending = pendingOf(t.core, CH, { handled: 0, handledSet: [] });
+  const pending = await pendingOf(t.core, CH, { handled: 0, handledSet: [] });
   assert.deepEqual(pending.map((ev) => ev.source.id), ["user:张三"], "只收人的消息, 已接入不算");
 });
 

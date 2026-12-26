@@ -45,7 +45,7 @@ import { anchorOf, closeTopic, createTopic, listTopics, patchTopic, revertEdit, 
 
 // 议题接口 (#830, docs/api/topics.md): 每个接口一份处理, 两扇门只管鉴权与出参;
 // 人走群路径 (看得到群就读, 主人与子号能写), 外接令牌走 /ctx (读过 agent.read.guard, 写过 agent.topic.write, #862)
-type Shown = { viewer: string; mention?: string; list(r: TopicList): Response; page(p: { topic: Topic; messages: Envelope[] }): Promise<Response> | Response };
+type Shown = { viewer: string; mention?: string; list(r: TopicList): Promise<Response> | Response; page(p: { topic: Topic; messages: Envelope[] }): Promise<Response> | Response };
 type Door = {
   core: Core;
   req: Request;
@@ -85,7 +85,7 @@ async function get(d: Door): Promise<Response> {
   const s = await d.seeTopic(t);
   const sp = d.url.searchParams;
   const before = clampInt(sp.get(TOPIC_Q.before), Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER) || Number.MAX_SAFE_INTEGER;
-  return s.page(topicPage(d.core, t, before, clampInt(sp.get(TOPIC_Q.limit), TOPIC_PAGE_DEFAULT, TOPIC_PAGE_MAX) || TOPIC_PAGE_DEFAULT, s.mention));
+  return s.page(await topicPage(d.core, t, before, clampInt(sp.get(TOPIC_Q.limit), TOPIC_PAGE_DEFAULT, TOPIC_PAGE_MAX) || TOPIC_PAGE_DEFAULT, s.mention));
 }
 
 async function patch(d: Door): Promise<Response> {
@@ -139,7 +139,7 @@ function chatDoor(c: ReqCtx): Door {
     if (!uid) throw forbidden();
     return (w = { room, who: { by: uid, name: nameOf(c.core, uid) } });
   };
-  const shown: Shown = { viewer: ownAccount(c) ?? "", list: (r) => json(r), page: (p) => json({ ...p, head: c.core.store.head() }) };
+  const shown: Shown = { viewer: ownAccount(c) ?? "", list: (r) => json(r), page: async (p) => json({ ...p, head: await c.core.store.head() }) };
   return {
     core: c.core,
     req: c.req,
@@ -180,10 +180,10 @@ function ctxDoor(c: CtxReq): Door {
     },
     page: async (p) => {
       const out = outOf(c.url);
-      const res = rd.page(rd.all(p.messages), out, { topic: p.topic });
+      const res = rd.page(await rd.all(p.messages), out, { topic: p.topic });
       // 读副本 (#21337) 按群作废这一页; 有任务群时 (#1557) 另给到期时刻与要记跨群读的群, 读防护随任务群变由 until 与 tasks 帧兜住
       res.headers.set(CTX_TOPIC_ROOM_HEADER, p.topic.room);
-      relayReadHeaders(rd, res, p.topic.room);
+      await relayReadHeaders(rd, res, p.topic.room);
       if (out.format === "json") return res;
       return new Response(`${renderTopicCard(p.topic)}\n${await res.text()}`, { headers: res.headers });
     },
@@ -197,7 +197,7 @@ function ctxDoor(c: CtxReq): Door {
   // core 有 send 放行; 只读的只能改 @ 过它的议题 (mine) 的卡且不改状态
   const writer = async (room: string, op: TopicWriteOp, t?: Topic, patch?: TopicPatch): Promise<TopicWho> => {
     if (!new CtxReader(c.core, c.grant).sees(room)) throw roomDenied();
-    const mine = !!t && !!topicPage(c.core, t, Number.MAX_SAFE_INTEGER, 1, me).topic.mine;
+    const mine = !!t && !!(await topicPage(c.core, t, Number.MAX_SAFE_INTEGER, 1, me)).topic.mine;
     const x = { grant: c.grant, room, op, mine, ...(t ? { topic: t } : {}), ...(patch ? { patch } : {}) };
     const out = await aop.run(c.core, "agent.topic.write", x, async (y) => ({ allow: ctxTopicWriteCore({ perms: y.grant.perms, op: y.op, mine: y.mine, ...(y.patch ? { patch: y.patch } : {}) }) }));
     if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));

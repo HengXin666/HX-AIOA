@@ -47,7 +47,7 @@ async function editAs(core: Core, ev: Envelope, grp: string, raw: unknown, edito
   const final = textIn({ text: out.text ?? text });
   if (final === old) return ev;
   const next = { ...ev, data: withText(ev.data, final), edited: editedNext(ev.edited, old, now) } as Envelope;
-  core.store.rewrite(next);
+  await core.store.rewrite(next);
   core.sockets.toEvAudience(next, { t: "ev", ev: next });
   return next;
 }
@@ -77,7 +77,7 @@ const seqOf = (c: { params: string[] }): number => {
 
 /** 账号与群密钥: 读得到才算存在, 作者同撤回的口径。 */
 export async function editMessage(core: Core, who: Principal, seq: number, raw: unknown, now = Date.now()): Promise<Envelope> {
-  const ev = core.store.bySeq(seq);
+  const ev = await core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
   if (!ev || !grp || !sees(core, who, ev, grp)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   return editAs(core, ev, grp, raw, editorOf(core, who, ev), now);
@@ -95,11 +95,11 @@ async function ctxEdit(c: CtxReq): Promise<Response> {
   if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
   const seq = seqOf(c);
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
-  const ev = core.store.bySeq(seq);
+  const ev = await core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
   if (!ev || !grp) throw gone();
   if (!rd.sees(grp)) throw roomDenied();
-  if (!rd.msg(ev)) throw gone();
+  if (!await rd.msg(ev)) throw gone();
   const me = ctxSourceId(g.id);
   return json(await editAs(core, ev, grp, await readJson(c.req), { id: me, author: ev.source.id === me }, Date.now()));
 }

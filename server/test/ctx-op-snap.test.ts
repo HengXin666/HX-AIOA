@@ -42,7 +42,7 @@ function setup() {
   const connect = async (gid: string, filter: CtxStreamFilter) => {
     const frames: Snap[] = [];
     const ws = { send: (x: string) => void frames.push(JSON.parse(x)), close() {}, deserializeAttachment: () => ({ ctx: gid, stream: filter }) } as unknown as WebSocket;
-    ctx.stream.attach(ws, (await subFor(t.core, ctx.store.grant(gid)!, filter, "ws")) as StreamSub, t.core.store.head());
+    await ctx.stream.attach(ws, (await subFor(t.core, ctx.store.grant(gid)!, filter, "ws")) as StreamSub, await t.core.store.head());
     await tick();
     return frames.filter((f) => f.t === "ctx_op_snap");
   };
@@ -104,7 +104,7 @@ test("只订操作状态的连接收不到消息帧, 也照样收快照", async 
   const frames: { t: string }[] = [];
   const ws = { send: (x: string) => void frames.push(JSON.parse(x)), close() {}, deserializeAttachment: () => ({ ctx: me, stream: { kinds: ["op_state"] } }) } as unknown as WebSocket;
   Object.assign(t.ctx.stream, { host: { getWebSockets: () => [ws] } });
-  t.ctx.stream.attach(ws, (await subFor(t.core, t.ctx.store.grant(me)!, { kinds: ["op_state"] }, "ws")) as StreamSub, t.core.store.head());
+  await t.ctx.stream.attach(ws, (await subFor(t.core, t.ctx.store.grant(me)!, { kinds: ["op_state"] }, "ws")) as StreamSub, await t.core.store.head());
   await t.say([], "大家好");
   assert.deepEqual(frames.map((f) => f.t), ["ctx_stream_hello", "ctx_op_snap"]);
 });

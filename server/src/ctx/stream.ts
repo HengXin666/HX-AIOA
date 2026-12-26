@@ -123,7 +123,7 @@ export async function eventOf(core: Core, sub: StreamSub, ev: Envelope): Promise
   // 推送用的订阅才要先补这个群; 别的订阅不多等一轮 (listen 的触发包按同一轮判定结果发)
   if (isGrantSub(sub) && sub.widen) await sub.widen(room);
   if (!sub.rd.sees(room)) return null;
-  const m = sub.rd.msg(ev);
+  const m = await sub.rd.msg(ev);
   if (!m) return null;
   const event: CtxStreamEvent = {
     cursor: ev.seq,
@@ -149,9 +149,9 @@ export async function eventOf(core: Core, sub: StreamSub, ev: Envelope): Promise
 
 /** 从 cursor 之后扫一批: 积压超过 CTX_STREAM_SCAN 跳到最近的并标 gap; 批的 cursor 是扫到的最后一条, 扫到 head 时就是 head。 */
 export async function scan(core: Core, sub: StreamSub, cursor: number, limit = CTX_STREAM_BATCH): Promise<CtxStreamBatch> {
-  const head = core.store.head();
+  const head = await core.store.head();
   const from = head - cursor > CTX_STREAM_SCAN ? head - CTX_STREAM_SCAN : cursor;
-  const evs = core.store.since(from, limit);
+  const evs = await core.store.since(from, limit);
   // 这批涉及的群的群资料一次取齐 (#1531): 判群, 群名都只读这几行
   core.chats.preload(evs.map((ev) => groupOf(ev) ?? ""));
   const events: CtxStreamEvent[] = [];
@@ -171,8 +171,8 @@ export async function scan(core: Core, sub: StreamSub, cursor: number, limit = C
   };
 }
 
-function cursorOf(core: Core, url: URL): number {
-  const head = core.store.head();
+async function cursorOf(core: Core, url: URL): Promise<number> {
+  const head = await core.store.head();
   const raw = url.searchParams.get(CTX_STREAM_Q.cursor);
   if (raw === null || raw === "") return head;
   const n = clampInt(raw, -1, Number.MAX_SAFE_INTEGER);
@@ -192,7 +192,7 @@ export async function serveStream(core: Core, req: Request, url: URL, o: StreamO
   if (typeof filter === "string") throw new ApiFail(400, CODE_BAD_REQUEST, filter);
   const sub = await o.open(filter, ws ? "ws" : "poll");
   if (typeof sub === "string") throw new ApiFail(403, CODE_FORBIDDEN, sub);
-  const cursor = cursorOf(core, url);
+  const cursor = await cursorOf(core, url);
   if (ws) return streamWs(core, o, sub, cursor);
   const limit = clampInt(url.searchParams.get(CTX_STREAM_Q.limit), CTX_STREAM_BATCH, CTX_STREAM_BATCH) || CTX_STREAM_BATCH;
   const wait = clampInt(url.searchParams.get(CTX_STREAM_Q.wait), CTX_STREAM_DEFAULT_WAIT_S, CTX_STREAM_MAX_WAIT_S);
@@ -215,7 +215,7 @@ export function stream(c: CtxReq): Promise<Response> {
   return serveStream(c.core, c.req, c.url, { id: c.grant.id, open: (f, via) => subFor(c.core, c.grant, f, via) });
 }
 
-function streamWs(core: Core, o: StreamOpen, sub: StreamSub, cursor: number): Response {
+async function streamWs(core: Core, o: StreamOpen, sub: StreamSub, cursor: number): Promise<Response> {
   const host = core.ctx.host;
   if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_STREAM_WS);
   const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
@@ -232,7 +232,7 @@ function streamWs(core: Core, o: StreamOpen, sub: StreamSub, cursor: number): Re
     stream: sub.filter,
     ...(o.relay ? { relay: true as const } : {}),
   } satisfies Attachment);
-  core.ctx.stream.attach(server, sub, cursor, !!o.relay);
+  await core.ctx.stream.attach(server, sub, cursor, !!o.relay);
   o.relay?.attach(server, cursor);
   return new Response(null, { status: SWITCHING, webSocket: client });
 }

@@ -65,7 +65,7 @@ type Lane = { room: string; buf: Envelope[]; before: number; page: number; done:
 type Scanned = { read: number; budget: boolean; lanes: Lane[]; last?: Lane };
 
 /** 各群按 seq 从新往旧归并, 每群按 (grp, seq) 索引分页读, 页从小翻倍; 读满 CTX_SEARCH_SCAN 行或早于 floor 就停。 */
-function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): Generator<Envelope> {
+async function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): AsyncGenerator<Envelope> {
   const lanes: Lane[] = rooms.map((room) => ({ room, buf: [], before: Number.MAX_SAFE_INTEGER, page: CTX_SEARCH_PAGE_MIN, done: false, popped: 0, read: 0, exhausted: false, floor: false }));
   st.lanes = lanes;
   let read = 0;
@@ -78,7 +78,7 @@ function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): Genera
         st.budget = true;
         return;
       }
-      l.buf = c.core.store.scanBefore(l.room, l.before, want); // 扫过的段不重读 (#1606)
+      l.buf = await c.core.store.scanBefore(l.room, l.before, want); // 扫过的段不重读 (#1606)
       read += l.buf.length;
       st.read = read;
       l.read += l.buf.length;
@@ -119,10 +119,10 @@ export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
   // 议题范围只搜它的议题 (#844): 议题里的消息不在群流
   const only = rd.topicsOnly;
   const st: Scanned = { read: 0, budget: false, lanes: [] };
-  const scan = only ? (rooms.length ? topicsBefore(rd, only, Number.MAX_SAFE_INTEGER, CTX_SEARCH_SCAN).filter((e) => e.ts >= floor).reverse() : []) : newest(c, rooms, floor, st);
-  for (const ev of scan) {
+  const scan = only ? (rooms.length ? (await topicsBefore(rd, only, Number.MAX_SAFE_INTEGER, CTX_SEARCH_SCAN)).filter((e) => e.ts >= floor).reverse() : []) : newest(c, rooms, floor, st);
+  for await (const ev of scan) {
     if (before !== undefined && ev.ts >= before) continue;
-    const m = rd.msg(ev);
+    const m = await rd.msg(ev);
     if (!m) continue;
     const h = hay(m);
     const ok = pass(q, (t) => h.includes(t)) && (!q.pos.length || q.pos.every((t) => h.includes(t))) && pass(from, (v) => v === m.from || v === m.name) && pass(has, (v) => HAS[v]?.(m) ?? false);
@@ -140,7 +140,7 @@ export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
     read: st.read,
     oldest: hits.length ? Math.min(...hits.map((m) => m.ts)) : 0,
     scoped: !!only || !!sp.get(CTX_Q.task),
-    until: tasks.length ? c.core.ctx.store.activeUntil(c.grant.id, now, (seq) => c.core.store.bySeq(seq)?.ts ?? 0) : 0,
+    until: tasks.length ? await c.core.ctx.store.activeUntil(c.grant.id, now, async (seq) => (await c.core.store.bySeq(seq))?.ts ?? 0) : 0,
   };
   res.headers.set(CTX_SEARCH_SCAN_HEADER, ctxSearchScanText(meta));
   if (!only && st.lanes.length <= CTX_SEARCH_LANES_MAX) {

@@ -54,7 +54,7 @@ const flush = () => new Promise((r) => setTimeout(r, 20));
 
 test("群密钥长轮询: 只收读群白名单里的群, @ 它的标 mentionsMe, 新消息叫醒", async () => {
   const t = await setup();
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const a = await t.say(G1, "一");
   await t.say(G3, "不在白名单");
   const m = await t.say(G2, "@它", { mentions: [MENTION_AGENT_PREFIX + t.info.id] });
@@ -91,7 +91,7 @@ test("群密钥越界: 订白名单外的群 403; 没有读权限, 认不出的 
 
 test("群密钥 WS: 先补发再实时, 只推白名单里的群; 删 key 即断, 长轮询给 401", async () => {
   const t = await setup();
-  const start = t.core.store.head();
+  const start = await t.core.store.head();
   const old = (await t.say(G1, "旧")).seq;
   const k = keyMe(t.core, t.info.id)!;
   const sub = await subForKey(t.core, k.me, k.uid, {}, "ws");
@@ -99,7 +99,7 @@ test("群密钥 WS: 先补发再实时, 只推白名单里的群; 删 key 即断
   const id = ctxStreamKeyId(t.info.id);
   const ws = t.fakeWs({ ctx: id, keyId: t.info.id, role: "chat", reads: [G1, G2], stream: {} });
   t.host.acceptWebSocket(ws, [CTX_STREAM_TAG, `${CTX_STREAM_TAG}:${id}`]);
-  t.ctx.stream.attach(ws, sub, start);
+  await t.ctx.stream.attach(ws, sub, start);
   await t.say(G3, "看不到");
   const live = (await t.say(G2, "实时")).seq;
   await flush();

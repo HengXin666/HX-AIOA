@@ -190,7 +190,7 @@ test("群流读不含议题里的消息: ctx read, 搜索, 引用前后文, 群�
   assert.ok(p.context.some((m) => m.seq === before.seq), "前文条数不被议题消息占掉");
 
   const agent = t.chats.chat(G)!.agents![0]!;
-  const pending = pendingOf(t.core, G, cursorOf(t.core, G, agent)).map((e) => e.seq);
+  const pending = (await pendingOf(t.core, G, await cursorOf(t.core, G, agent))).map((e) => e.seq);
   assert.deepEqual(leaks(pending), [], "巡群不拿议题里的");
   assert.deepEqual(pending, [before.seq, after.seq, at.seq]);
 });

@@ -53,20 +53,20 @@ function setup(send: (n: number) => unknown = () => undefined) {
     await tick();
     return (ev as { seq: number }).seq;
   };
-  const receipts = (head: number): Envelope[] => t.core.store.since(head, 100).filter((e) => e.reply && e.mentions?.length && e.source?.id.startsWith("ctx:") && !e.data?.card);
+  const receipts = async (head: number): Promise<Envelope[]> => (await t.core.store.since(head, 100)).filter((e) => e.reply && e.mentions?.length && e.source?.id.startsWith("ctx:") && !e.data?.card);
   return { ...t, ctx, host, issue, say, receipts };
 }
 
 test("人 @ 桥接 Agent: 落定时收一条 @ 他的回执, 引用那条 @, 带状态与最后一段回复; 重复落定不重发", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   const seq = await t.say([hark], "@Hark 修一下");
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "改好了, 见 PR #1" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const got = t.receipts(head);
+  const got = await t.receipts(head);
   assert.equal(got.length, 1);
   assert.deepEqual(got[0]!.mentions, [ISSUER]);
   assert.equal(got[0]!.reply?.seq, seq);
@@ -80,12 +80,12 @@ test("读写 Agent 派的活: 回执 @ ctx:<它>, 它的 listen 被触发, 接�
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
   const pm = await t.issue("PM", ["read", "send", "listen"]);
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   await t.say([hark], "@Hark 做 A", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "A 完成" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const got = t.receipts(head);
+  const got = await t.receipts(head);
   assert.equal(got.length, 1);
   assert.deepEqual(got[0]!.mentions, [ctxMention(pm)]);
   assert.equal(got[0]!.hop, 1);
@@ -97,10 +97,10 @@ test("出错的回合也回执, 带原因", async () => {
     if (n === 1) throw new Error("socket hang up");
   });
   const hark = await t.issue("Hark", ["read"], TARGET);
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   await t.say([hark], "@Hark 一");
   await tick();
-  const failed = t.receipts(head);
+  const failed = await t.receipts(head);
   assert.equal(failed.length, 1);
   assert.match(eventText(failed[0]!), /Hark 出错/);
   assert.match(eventText(failed[0]!), /原因: /);
@@ -109,14 +109,14 @@ test("出错的回合也回执, 带原因", async () => {
 test("判出错后迟到成功 (#790): 先回一条出错, 落定时再补一条已完成; 同状态不重发", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   await t.say([hark], "@Hark 修一下");
   await t.ctx.bridged("gw", "m1", [], false, "超过 30 分钟仍未回完");
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "其实做完了" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const got = t.receipts(head).map(eventText);
+  const got = (await t.receipts(head)).map(eventText);
   assert.equal(got.length, 2);
   assert.match(got[0]!, /Hark 出错/);
   assert.match(got[1]!, /Hark 已完成[\s\S]*其实做完了/);
@@ -126,18 +126,18 @@ test("桥接 Agent 派的活: 回执 @ 它 (转进它的对话), 它因回执跑
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
   const pm = await t.issue("PM 桥接", ["read"], { ...TARGET, agentId: "a2" });
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   await t.say([hark], "@Hark 做 A", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "A 好了" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const first = t.receipts(head);
+  const first = await t.receipts(head);
   assert.deepEqual(first.map((e) => e.mentions), [[ctxMention(pm)]]);
   assert.ok(t.ctx.store.bridgeOf(pm, first[0]!.seq), "回执转给了 PM 的网关");
   await t.ctx.bridged("gw", "m2", [{ type: "markdown", text: "收到" }], true);
   await t.ctx.bridgeEnd("gw", "m2");
   await tick();
-  assert.equal(t.receipts(head).length, 1);
+  assert.equal((await t.receipts(head)).length, 1);
   // #1228: PM 因回执跑的那一回合不该回执, 不进它的分母
   const now = Date.now();
   const s = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });
@@ -196,12 +196,12 @@ test("#1228 分母: 窗口起点前落定的不算; 并成一回合的几条 @ �
 test("#1228 回执里的最后一段回复跳过只有链接的段", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   await t.say([hark], "@Hark 修一下");
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "修好了, 已合入部署" }, { type: "markdown", text: "[#1219](https://github.com/o/r/pull/1219)\n- [#1209](https://github.com/o/r/issues/1209)" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const text = eventText(t.receipts(head)[0]!);
+  const text = eventText((await t.receipts(head))[0]!);
   assert.match(text, /> 修好了, 已合入部署/);
   assert.doesNotMatch(text, /#1219/);
 });
@@ -213,20 +213,20 @@ test("收件的 Agent 挂着收这个 Agent 派活状态的订阅: 落定帧推�
   const frames: string[] = [];
   const sub = (agents?: string[]) => ({ send: (f: string) => frames.push(f), close() {}, deserializeAttachment: () => ({ ctx: pm, stream: { kinds: ["op_state"], ...(agents ? { agents } : {}) } }) }) as unknown as WebSocket;
   t.host.acceptWebSocket(sub(["别人"]), [CTX_STREAM_TAG]);
-  let head = t.core.store.head();
+  let head = await t.core.store.head();
   await t.say([hark], "@Hark 一", pm);
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "一完成" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  assert.equal(t.receipts(head).length, 1, "订阅不含 Hark: 照发回执");
+  assert.equal((await t.receipts(head)).length, 1, "订阅不含 Hark: 照发回执");
   t.host.acceptWebSocket(sub(), [CTX_STREAM_TAG]);
-  head = t.core.store.head();
+  head = await t.core.store.head();
   frames.length = 0;
   await t.say([hark], "@Hark 二", pm);
   await t.ctx.bridged("gw", "m2", [{ type: "markdown", text: "二完成" }], true);
   await t.ctx.bridgeEnd("gw", "m2");
   await tick();
-  assert.equal(t.receipts(head).length, 0, "挂着订阅: 不落回执");
+  assert.equal((await t.receipts(head)).length, 0, "挂着订阅: 不落回执");
   assert.ok(frames.some((f) => f.includes("op_state") && f.includes('"done"')), "落定帧推给了 PM 的订阅");
   const now = Date.now();
   const s: ReceiptStats = await receiptStatsLoad(t.core, { uid: OWNER_UID, since: now - 86_400_000, now });

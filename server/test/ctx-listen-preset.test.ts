@@ -71,7 +71,7 @@ const flush = () => new Promise((r) => setTimeout(r, 20));
 test("listen = stream 的 mention 预设: 同一条 @ 两边都有且游标相同, 普通消息与 @ 全体两边都没有; 触发包与空闲的旧形状不变", async () => {
   const t = setup();
   const g = await t.grant();
-  const start = t.core.store.head();
+  const start = (await t.core.store.head());
   await t.say("u_b", "普通消息");
   await t.say("u_b", "@全体", { mentions: ["all", "u_in"] } as never);
   const hit = await t.say("u_in", "@Codex 帮忙", { mentions: [g.at] } as never);
@@ -87,16 +87,16 @@ test("listen = stream 的 mention 预设: 同一条 @ 两边都有且游标相�
   assert.equal(txt.headers.get(HEADER_CTX_ROOM), G1);
   assert.match(txt.text, /^cursor=\d+/);
   const idle = await g.get(`/listen?cursor=${hit.seq}&wait=0&format=json`);
-  assert.deepEqual(idle.body, { idle: true, cursor: t.core.store.head() });
+  assert.deepEqual(idle.body, { idle: true, cursor: (await t.core.store.head()) });
   const none = await g.get(`/listen?cursor=${hit.seq}&wait=0`);
   assert.equal(none.status, 204);
-  assert.equal(none.headers.get(CTX_HEADER_CURSOR), String(t.core.store.head()));
+  assert.equal(none.headers.get(CTX_HEADER_CURSOR), String((await t.core.store.head())));
 });
 
 test("listen 长轮询在 Worker 里等 (DO 里一条可休眠 WS): @ 它才醒并带回那条, 吊销放掉给空闲", async () => {
   const t = setup();
   const g = await t.grant();
-  const pending = g.wget(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`);
+  const pending = g.wget(`/listen?cursor=${(await t.core.store.head())}&wait=5&format=json`);
   await flush();
   assert.equal(t.held(g.grant.id), 1);
   await t.say("u_b", "普通消息");
@@ -108,7 +108,7 @@ test("listen 长轮询在 Worker 里等 (DO 里一条可休眠 WS): @ 它才醒�
   const again = g.wget(`/listen?cursor=${hit.seq}&wait=5&format=json`);
   await flush();
   t.ctx.revoked(g.grant.id);
-  assert.deepEqual((await again).body, { idle: true, cursor: t.core.store.head() });
+  assert.deepEqual((await again).body, { idle: true, cursor: (await t.core.store.head()) });
 });
 
 test("经 Worker 的文本长轮询与原来同形: 游标与群头, 送达只记一次, Worker 问 Hub 都不等; 到点回 204 带等完时的游标", async () => {
@@ -118,7 +118,7 @@ test("经 Worker 的文本长轮询与原来同形: 游标与群头, 送达只�
   const was = t.ctx.delivered.bind(t.ctx);
   t.ctx.delivered = (gr, ev) => (delivered++, was(gr, ev));
   const calls: HubCalls = { urls: [], held: [] };
-  const pending = g.wget(`/listen?cursor=${t.core.store.head()}&wait=5`, calls);
+  const pending = g.wget(`/listen?cursor=${(await t.core.store.head())}&wait=5`, calls);
   await flush();
   await t.say("u_b", "普通消息");
   const hit = await t.say("u_in", "@Codex 帮忙", { mentions: [g.at] } as never);
@@ -136,14 +136,14 @@ test("经 Worker 的文本长轮询与原来同形: 游标与群头, 送达只�
   await t.say("u_b", "等的时候来的");
   const r = await idle;
   assert.equal(r.status, 204);
-  assert.equal(r.headers.get(CTX_HEADER_CURSOR), String(t.core.store.head()));
+  assert.equal(r.headers.get(CTX_HEADER_CURSOR), String((await t.core.store.head())));
   assert.equal(delivered, 1);
 });
 
 test("已有触发时 Worker 一问就回, 不开 WS; 首轮的 gap 由 Worker 带给出回应那一问", async () => {
   const t = setup();
   const g = await t.grant();
-  const start = t.core.store.head();
+  const start = (await t.core.store.head());
   const hit = await t.say("u_in", "@Codex 早到的", { mentions: [g.at] } as never);
   const calls: HubCalls = { urls: [], held: [] };
   assert.equal((await g.wget(`/listen?cursor=${start}&wait=5&format=json`, calls)).body.trigger.seq, hit.seq);
@@ -158,14 +158,14 @@ test("DO 里不再挂长轮询: 直接进 Hub 的 wait=5 马上回空闲", async
   const t = setup();
   const g = await t.grant();
   const at = Date.now();
-  assert.deepEqual((await g.get(`/listen?cursor=${t.core.store.head()}&wait=5&format=json`)).body, { idle: true, cursor: t.core.store.head() });
+  assert.deepEqual((await g.get(`/listen?cursor=${(await t.core.store.head())}&wait=5&format=json`)).body, { idle: true, cursor: (await t.core.store.head()) });
   assert.ok(Date.now() - at < 1000);
 });
 
 test("listen 的 WS 走 StreamHub 串行链: 先补发积压的触发, 实时的只推一次, 补过的不重推; 吊销关掉", async () => {
   const t = setup();
   const g = await t.grant();
-  const start = t.core.store.head();
+  const start = (await t.core.store.head());
   const old = await t.say("u_in", "@Codex 早先的", { mentions: [g.at] } as never);
   const ws = t.fakeWs(listenTag(g.grant.id));
   const sub = await listenSub(t.core, g.grant, "ws");
@@ -187,7 +187,7 @@ test("ctx.stream.match 的切面同样管 listen 预设: 拒了的 @ 长轮询�
   const g = await t.grant();
   const deny = { plugin: "p", run: async (x: { event: { text: string } }, next: (y?: unknown) => Promise<{ deliver: boolean }>) => ({ ...(await next(x)), ...(x.event.text.includes("秘密") ? { deliver: false } : {}) }) };
   Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "ctx.stream.match" ? [deny] : []) } });
-  const start = t.core.store.head();
+  const start = (await t.core.store.head());
   const ws = t.fakeWs(listenTag(g.grant.id));
   const sub = await listenSub(t.core, g.grant, "ws");
   assert.ok(typeof sub !== "string");

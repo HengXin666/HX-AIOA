@@ -19,10 +19,10 @@ const readable = (c: ReqCtx, ev: Envelope): boolean => canReadEv(c.core, c.who, 
 type RefOk = (ev: Envelope) => boolean;
 
 /** via 链: 第一张卡片要自己能读, 后面每张都在上一张能展开的 refs 里; 返回最后一张能展开的原消息, 不成立返回 null。 */
-function viaRefs(c: ReqCtx, chain: number[]): RefOk | null {
+async function viaRefs(c: ReqCtx, chain: number[]): Promise<RefOk | null> {
   let allowed: RefOk | null = null;
   for (const seq of chain) {
-    const ev = c.core.store.bySeq(seq);
+    const ev = await c.core.store.bySeq(seq);
     const refs = refsOf(ev);
     if (!ev || !refs) return null;
     if (allowed ? !allowed(ev) : !readable(c, ev)) return null;
@@ -37,7 +37,7 @@ function viaRefs(c: ReqCtx, chain: number[]): RefOk | null {
  * GET /events/seq?seqs=1,2,3[&via=卡片] (#132): 合并转发详情一次取全, 最多 MAX_BUNDLE 条。
  * 主人, 子号与 key 都只给自己能读的群里的 (主人按群列表, #485), 以及能读到的 via 卡片 refs 里的; 撤回 / 删除 / 不存在的不出现在结果里。
  */
-function bySeqs(c: ReqCtx): Response {
+async function bySeqs(c: ReqCtx): Promise<Response> {
   const seqs = parseSeqList(c.url.searchParams.get(QUERY_SEQS));
   if (!seqs) return fail(400, `seqs 需为逗号分隔的正整数, 最多 ${MAX_BUNDLE} 个`);
   const rawVia = c.url.searchParams.get(QUERY_VIA);
@@ -45,10 +45,10 @@ function bySeqs(c: ReqCtx): Response {
   if (rawVia !== null) {
     const chain = parseSeqList(rawVia);
     if (!chain || chain.length > BUNDLE_VIA_DEPTH) return fail(400, ERR_VIA);
-    via = viaRefs(c, chain);
+    via = await viaRefs(c, chain);
     if (!via) return fail(403, ERR_VIA_DENIED);
   }
-  const events = c.core.store.bySeqs(seqs).filter((ev) => !ev.deleted && (via?.(ev) || readable(c, ev)));
+  const events = (await c.core.store.bySeqs(seqs)).filter((ev) => !ev.deleted && (via?.(ev) || readable(c, ev)));
   return json({ events } satisfies EventsBySeqs);
 }
 

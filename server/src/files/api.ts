@@ -239,11 +239,11 @@ async function ctxCreate(c: CtxReq): Promise<Response> {
 export const readCore = async (): Promise<{ skip?: boolean; reason?: string }> => ({});
 
 /** 带文件的那条消息: 读得到 (同 ctx thread) 且附件是文件 (给了 id 时就是它), 否则 404; 群读不到 403。 */
-function carrier(rd: CtxReader, seq: number, id?: string): { room: string; id: string } {
-  const ev = Number.isSafeInteger(seq) && seq > 0 ? rd.core.store.bySeq(seq) : null;
+async function carrier(rd: CtxReader, seq: number, id?: string): Promise<{ room: string; id: string }> {
+  const ev = Number.isSafeInteger(seq) && seq > 0 ? await rd.core.store.bySeq(seq) : null;
   const room = ev ? groupOf(ev) : null;
   if (room && !rd.sees(room)) throw roomDenied();
-  const handle = ev && room ? rd.msg(ev)?.attach?.handle : undefined;
+  const handle = ev && room ? (await rd.msg(ev))?.attach?.handle : undefined;
   if (!room || !handle?.startsWith(FILE_HANDLE) || (id && handle !== `${FILE_HANDLE}${id}`)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_FILE_NOT_IN_MSG);
   return { room, id: handle.slice(FILE_HANDLE.length) };
 }
@@ -257,7 +257,7 @@ async function ctxLink(c: CtxReq): Promise<Response> {
   const raw = SEQ_RE.test(key) ? key : c.url.searchParams.get(CTX_FILE_Q_SEQ);
   const seq = raw === null ? undefined : Number(raw);
   const rd = await guardedReader(c);
-  const at = seq === undefined ? null : carrier(rd, seq, SEQ_RE.test(key) ? undefined : key);
+  const at = seq === undefined ? null : await carrier(rd, seq, SEQ_RE.test(key) ? undefined : key);
   const row = core.files.row(at?.id ?? key);
   if (!row?.done) return fail(404, ERR_FILE_GONE, CODE_NOT_FOUND);
   const room = at?.room ?? row.grp;

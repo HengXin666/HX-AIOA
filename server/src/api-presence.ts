@@ -85,9 +85,9 @@ export function chatConnected(core: Core, ws: WebSocket, att: Attachment, who: P
 export const chatCompat = (url: URL): Compat => deprecatedCompat(compatFor(url) ?? compatOf(undefined, PROTOCOL_VERSION), LEGACY_CHAT_MSG);
 
 /** welcome 之后补发 since 之后能读的群消息。 */
-export function chatBacklog(core: Core, ws: WebSocket, who: Principal, since: number): void {
+export async function chatBacklog(core: Core, ws: WebSocket, who: Principal, since: number): Promise<void> {
   if (!Number.isFinite(since)) return;
-  for (const ev of core.store.since(since, HISTORY_MAX_LIMIT)) {
+  for (const ev of await core.store.since(since, HISTORY_MAX_LIMIT)) {
     const ch = ev.channel;
     if (ch && canRead(core, who, ch)) sendFrame(ws, { t: "ev", ev });
   }

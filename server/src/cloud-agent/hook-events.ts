@@ -76,7 +76,7 @@ export async function registerHook(call: Call, url: string, mine: { hookId: stri
 /** 回调的 replyTo 对上发送登记 (原样找, 找不到去掉来源前缀再找); 桥接转发不记发送 (#1360), 回落 ctx_bridge。message.completed 与运行事件同一套。 */
 export async function sentFor(svc: CloudAgentService, gateway: string, replyTo: string, core?: Core, scope?: { accountId?: string; projectId?: string }): Promise<Sent | undefined> {
   if (!replyTo) return undefined;
-  return (await svc.sentOf(gateway, replyTo)) ?? (bareId(replyTo) !== replyTo ? await svc.sentOf(gateway, bareId(replyTo)) : undefined) ?? (core ? bridgedSent(core, svc.uid, gateway, replyTo, scope) : undefined);
+  return (await svc.sentOf(gateway, replyTo)) ?? (bareId(replyTo) !== replyTo ? await svc.sentOf(gateway, bareId(replyTo)) : undefined) ?? (core ? await bridgedSent(core, svc.uid, gateway, replyTo, scope) : undefined);
 }
 
 /** run.started: 等回调中的桥接转发推 delivered (via run) 并在回合卡写 "上游已开始", 记下已推 (首条回复不再推); 撤掉 unacked 那次唤醒。 */

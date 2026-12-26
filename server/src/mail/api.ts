@@ -52,7 +52,7 @@ export const mailSvc = (c: { core: ReqCtx["core"] }): MailService => (c.core.l2a
 /** 按 id 取信: 新信在插件后端, 旧信在 ev; 没有插件服务 (单测只挂了路由) 时只看 ev。 */
 export async function mailsOf(c: ReqCtx, ids: string[]): Promise<Envelope[]> {
   const svc = (c.core.l2a as { get?: (id: string) => unknown }).get?.(MAIL_PLUGIN) as MailService | undefined;
-  return svc ? svc.fetch(c.core, ids) : ids.flatMap((id) => c.core.store.get(id) ?? []).filter((ev) => !ev.deleted);
+  return svc ? svc.fetch(c.core, ids) : (await Promise.all(ids.map(async (id) => (await c.core.store.get(id)) ?? []))).flat().filter((ev) => !ev.deleted);
 }
 
 async function list(c: ReqCtx): Promise<Response> {

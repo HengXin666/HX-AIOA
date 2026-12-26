@@ -116,7 +116,7 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
     }
   }
   const run = collectRun(list, r.messageId, hook?.messageId);
-  const shown = runShown(core, svc.uid, r.messageId);
+  const shown = await runShown(core, svc.uid, r.messageId);
   const quote = r.text.slice(0, QUOTE_MAX);
   const base = { messages: run, who: r.agentName || r.agentId || "云端", quote, ask: r.text };
   const failed = hook && hook.status !== "done" ? hook : undefined;
@@ -152,7 +152,7 @@ export async function followAccount(svc: CloudAgentService, core: Core, rows: Ru
   const due: { r: RunRow; key: string; expired: boolean }[] = [];
   for (const r of rows) {
     const at = followNext(r, now);
-    const expired = at === undefined && r.status === "running" && runGoing(runShown(core, svc.uid, r.messageId));
+    const expired = at === undefined && r.status === "running" && runGoing(await runShown(core, svc.uid, r.messageId));
     if (at === undefined && !expired) continue;
     const key = `${r.gateway}|${r.accountId ?? ""}|${r.projectId ?? ""}|${r.agentId}`;
     if (!lists.has(key)) lists.set(key, runMessages(svc, r));

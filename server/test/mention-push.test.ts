@@ -89,7 +89,7 @@ test("定时巡群记为已处理时推已送达 (agent:<keyId>)", async () => {
   const id = MENTION_AGENT_PREFIX + KEY;
   const seq = await t.say(ISSUER, [id], "@巡群 看下价格");
   assert.deepEqual(t.pushed(me), []);
-  markDone(t.core, G1, KEY, [seq]);
+  await markDone(t.core, G1, KEY, [seq]);
   await tick();
   const f = t.pushed(me).at(-1);
   assert.deepEqual([f?.seq, f?.item.id, f?.item.state], [seq, id, "delivered"]);

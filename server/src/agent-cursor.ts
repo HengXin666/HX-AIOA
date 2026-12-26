@@ -17,12 +17,12 @@ export function isHuman(ev: Envelope): boolean {
 }
 
 /** 游标之后没处理过的人发消息, 按 seq 升序, 最多 limit 条。 */
-export function pendingOf(core: Core, channel: string, cur: Cursor, limit = NEXT_LIMIT): Envelope[] {
+export async function pendingOf(core: Core, channel: string, cur: Cursor, limit = NEXT_LIMIT): Promise<Envelope[]> {
   const skip = new Set(cur.handledSet);
   const out: Envelope[] = [];
   let after = cur.handled;
   for (;;) {
-    const batch = core.store.inChannel(channel, after, SCAN_BATCH, true);
+    const batch = await core.store.inChannel(channel, after, SCAN_BATCH, true);
     for (const ev of batch) {
       if (!isHuman(ev) || skip.has(ev.seq)) continue;
       out.push(ev);
@@ -35,19 +35,19 @@ export function pendingOf(core: Core, channel: string, cur: Cursor, limit = NEXT
 }
 
 /** 老 Agent 第一次用: 它在本群最后一条消息; 没发过就取接入前最后一条; 都没有为 0。 */
-export function initialHandled(core: Core, channel: string, agent: ChatAgent): number {
-  return core.store.lastBy(channel, agent.sourceId) ?? core.store.lastBefore(channel, agent.joined ?? agent.created) ?? 0;
+export async function initialHandled(core: Core, channel: string, agent: ChatAgent): Promise<number> {
+  return await core.store.lastBy(channel, agent.sourceId) ?? await core.store.lastBefore(channel, agent.joined ?? agent.created) ?? 0;
 }
 
-export function cursorOf(core: Core, channel: string, agent: ChatAgent): Cursor {
-  return { handled: agent.handled ?? initialHandled(core, channel, agent), handledSet: agent.handledSet ?? [] };
+export async function cursorOf(core: Core, channel: string, agent: ChatAgent): Promise<Cursor> {
+  return { handled: agent.handled ?? await initialHandled(core, channel, agent), handledSet: agent.handledSet ?? [] };
 }
 
 /**
  * 把 seqs 记为已处理再推进游标: 人发消息必须在集合里才能越过, Agent 与系统消息直接越过 (回复不会留在集合里);
  * 集合超过上限时直接推到其中最小那段连续值之后。
  */
-export function advance(core: Core, channel: string, cur: Cursor, seqs: number[]): Cursor {
+export async function advance(core: Core, channel: string, cur: Cursor, seqs: number[]): Promise<Cursor> {
   let handled = cur.handled;
   const set = new Set([...cur.handledSet, ...seqs].filter((s) => s > handled));
   while (set.size > HANDLED_SET_MAX) {
@@ -57,7 +57,7 @@ export function advance(core: Core, channel: string, cur: Cursor, seqs: number[]
     for (const s of set) if (s <= end) set.delete(s);
   }
   for (let more = true; more; ) {
-    const batch = core.store.inChannel(channel, handled, SCAN_BATCH, true);
+    const batch = await core.store.inChannel(channel, handled, SCAN_BATCH, true);
     more = batch.length === SCAN_BATCH;
     for (const ev of batch) {
       if (isHuman(ev) && !set.has(ev.seq)) {

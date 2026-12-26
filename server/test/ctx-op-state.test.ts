@@ -69,7 +69,7 @@ test("转发成功推 forwarded, 首条回复到推 delivered, 落定推 done; �
   const me = await t.issue("派活脚本", ["read", "send"]);
   const ops = t.watch(me, {});
   const seq = await t.say([hark], "@Hark 修一下");
-  const head = t.core.store.head();
+  const head = await t.core.store.head();
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await t.ctx.bridgeEnd("gw", "m1");
@@ -78,7 +78,7 @@ test("转发成功推 forwarded, 首条回复到推 delivered, 落定推 done; �
   assert.deepEqual(got.map((o) => o.state), ["forwarded", "delivered", "done"]);
   assert.deepEqual([got[0]!.kind, got[0]!.op, got[0]!.seq, got[0]!.room, got[0]!.agent, got[0]!.agentName], [CTX_OP_KIND, "dispatch", seq, G1, hark, "Hark"]);
   assert.equal(got[0]!.text, `[派活] Hark #${seq} 已转给它`);
-  assert.equal(t.core.store.since(head, 50).filter((e) => JSON.stringify(e).includes(CTX_OP_KIND)).length, 0, "操作状态不落成消息");
+  assert.equal((await t.core.store.since(head, 50)).filter((e) => JSON.stringify(e).includes(CTX_OP_KIND)).length, 0, "操作状态不落成消息");
 });
 
 test("网关 403 换 IP 用尽 / 像额度的报错 / 发送异常: 同一轮就推 failed 带原因", async () => {

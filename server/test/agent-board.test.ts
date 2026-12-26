@@ -46,12 +46,12 @@ test("桥接 Agent 被 @ 后, 群成员的连接收到带 work (含最后活动 
   assert.deepEqual(board.rows.map((x) => [x.name, x.label, x.channel]), [["Hark", "工作中", G1]], "工作中的不再重复算空闲");
 });
 
-test("桥接回合在议题里: 取最近一次转发那条 @ 的议题", () => {
+test("桥接回合在议题里: 取最近一次转发那条 @ 的议题", async () => {
   const t = chatCore([]);
   const put = (seq: number, topic?: number) => t.store.put({ id: `m${seq}`, seq, ts: 1, kind: "event", source: { id: "user:a", name: "a" }, channel: G1, priority: "happening", data: { title: "x", severity: "normal" }, ...(topic ? { topic } : {}) } as Envelope);
   const a = put(0), b = put(0, 7);
-  assert.deepEqual(turnTopic(t.core, [{ seq: a.seq, at: 1 }, { seq: b.seq, at: 2 }]), { topic: 7 });
-  assert.deepEqual(turnTopic(t.core, [{ seq: a.seq, at: 3 }, { seq: b.seq, at: 2 }]), {});
+  assert.deepEqual(await turnTopic(t.core, [{ seq: a.seq, at: 1 }, { seq: b.seq, at: 2 }]), { topic: 7 });
+  assert.deepEqual(await turnTopic(t.core, [{ seq: a.seq, at: 3 }, { seq: b.seq, at: 2 }]), {});
   assert.equal(bridgeLastAt([{ at: 5, done: 0 }, { at: 3, done: 9 }]), 9);
 });
 

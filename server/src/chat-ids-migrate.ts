@@ -92,6 +92,7 @@ function moveTodos(core: Core, m: Map1, now: number): number {
 export async function migrateGroupIds(core: Core, sql: SqlStorage, tx: <T>(fn: () => T) => T, now = Date.now()): Promise<number> {
   if (sql.exec("SELECT 1 FROM ev_meta WHERE k = ?", GRP_IDS_DONE_KEY).toArray().length) return 0;
   const m: Map1 = new Map();
+  const head = await core.store.head(); // 搬行只改群不改 seq, 事务外先取
   tx(() => {
     for (const from of legacyChannels(sql)) {
       const to = nextGroupId(core.chats);
@@ -103,7 +104,7 @@ export async function migrateGroupIds(core: Core, sql: SqlStorage, tx: <T>(fn: (
     moveForwards(sql, m);
     moveRefs(core, m);
     moveTodos(core, m, now);
-    sql.exec("INSERT INTO ev_meta (k, v) VALUES ('floor', ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", core.store.head() + 1);
+    sql.exec("INSERT INTO ev_meta (k, v) VALUES ('floor', ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", head + 1);
   });
   if (m.size) await core.config.mapChannels((c) => m.get(c), SETTINGS_CHAT_KEYS);
   markDone(sql, GRP_IDS_DONE_KEY, now);

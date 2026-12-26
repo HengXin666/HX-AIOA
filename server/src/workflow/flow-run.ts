@@ -33,7 +33,7 @@ function confirmOf(core: Core, flow: Flow, r: FlowRun, step: Pick<FlowStep, "nod
 /** 写下这次推进停在哪; 停在 Agent 步骤时再把那条 @ 交给桥接转发 (先记等待再转, 回合落定一定认领得到)。 */
 async function persist(core: Core, h: Halt): Promise<void> {
   await core.flows?.put(h.run, h.wait);
-  const ev = h.wait ? core.store.bySeq(h.wait) : null;
+  const ev = h.wait ? await core.store.bySeq(h.wait) : null;
   if (ev) core.ctx.onSaved(ev, true);
 }
 

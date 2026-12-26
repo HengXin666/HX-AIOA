@@ -59,18 +59,18 @@ async function call(core: Core, who: Principal, method: string, path: string, bo
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
-test("游标初始化: 老 Agent 用它在本群最后一条消息, 没发过取接入前最后一条", () => {
+test("游标初始化: 老 Agent 用它在本群最后一条消息, 没发过取接入前最后一条", async () => {
   const a = setup();
   a.say();
   const mine = a.say(BOT);
   a.say();
-  assert.equal(initialHandled(a.core, CH, a.me()), mine);
+  assert.equal(await initialHandled(a.core, CH, a.me()), mine);
   const b = setup({ joined: 5000 });
   const before = b.say(HUMAN, 4000);
   b.say(HUMAN, 6000);
-  assert.equal(initialHandled(b.core, CH, b.me()), before);
+  assert.equal(await initialHandled(b.core, CH, b.me()), before);
   const c = setup();
-  assert.equal(initialHandled(c.core, CH, c.me()), 0);
+  assert.equal(await initialHandled(c.core, CH, c.me()), 0);
 });
 
 test("next: 第一次把初始化的游标写下, 两条连发都返回, covers 后清空 (#114)", async () => {
@@ -82,25 +82,25 @@ test("next: 第一次把初始化的游标写下, 两条连发都返回, covers 
   assert.deepEqual((r.body.pending as Envelope[]).map((e) => e.seq), [s1, s2]);
   assert.ok(a.me().handled !== undefined && a.me().lastRun);
   const reply = a.say(BOT);
-  const done = markDone(a.core, CH, KEY, [s1, s2, reply]);
+  const done = await markDone(a.core, CH, KEY, [s1, s2, reply]);
   assert.deepEqual(done, { cursor: reply, left: 0 });
   assert.equal(a.me().handledSet, undefined);
   const again = await call(a.core, a.who, "GET", "/api/v1/chat-agent/next");
   assert.deepEqual(again.body.pending, []);
 });
 
-test("handledSet: 乱序 done 只在补齐后前移, 超上限推到最小连续段之后", () => {
+test("handledSet: 乱序 done 只在补齐后前移, 超上限推到最小连续段之后", async () => {
   const a = setup({ handled: 0 });
   const [h1, h2, h3] = [a.say(), a.say(), a.say()];
-  let cur = advance(a.core, CH, { handled: 0, handledSet: [] }, [h3]);
+  let cur = await advance(a.core, CH, { handled: 0, handledSet: [] }, [h3]);
   assert.deepEqual(cur, { handled: 0, handledSet: [h3] });
-  cur = advance(a.core, CH, cur, [h1]);
+  cur = await advance(a.core, CH, cur, [h1]);
   assert.deepEqual(cur, { handled: h1, handledSet: [h3] });
-  assert.deepEqual(pendingOf(a.core, CH, cur).map((e) => e.seq), [h2]);
-  cur = advance(a.core, CH, cur, [h2]);
+  assert.deepEqual((await pendingOf(a.core, CH, cur)).map((e) => e.seq), [h2]);
+  cur = await advance(a.core, CH, cur, [h2]);
   assert.deepEqual(cur, { handled: h3, handledSet: [] });
   const seqs = Array.from({ length: HANDLED_SET_MAX + 3 }, () => a.say());
-  const big = advance(a.core, CH, cur, seqs.slice(1));
+  const big = await advance(a.core, CH, cur, seqs.slice(1));
   assert.ok(big.handledSet.length <= HANDLED_SET_MAX);
   assert.equal(big.handled, seqs.at(-1));
 });
@@ -226,12 +226,12 @@ test("插件更新: skill 大号变了才让它的 Agent setup + 1", () => {
 
 test("next: @ 了本 Agent 或全体的条目带 mentioned (#131)", async () => {
   const a = setup({ handled: 0 });
-  const put = (id: string, mentions?: string[]) =>
-    a.core.store.put({ id, seq: 0, ts: 2000, kind: "event", source: HUMAN, channel: CH, priority: "happening", data: { title: id }, ...(mentions ? { mentions } : {}) } as unknown as Envelope).seq;
-  put("plain");
-  put("me", [`agent:${KEY}`]);
-  put("all", ["all"]);
-  put("other", ["agent:k9", "u_x"]);
+  const put = async (id: string, mentions?: string[]) =>
+    (await a.core.store.put({ id, seq: 0, ts: 2000, kind: "event", source: HUMAN, channel: CH, priority: "happening", data: { title: id }, ...(mentions ? { mentions } : {}) } as unknown as Envelope)).seq;
+  await put("plain");
+  await put("me", [`agent:${KEY}`]);
+  await put("all", ["all"]);
+  await put("other", ["agent:k9", "u_x"]);
   const r = await call(a.core, a.who, "GET", "/api/v1/chat-agent/next");
   const flags = (r.body.pending as (Envelope & { mentioned?: boolean })[]).map((e) => [e.id, e.mentioned ?? false]);
   assert.deepEqual(flags, [["plain", false], ["me", true], ["all", true], ["other", false]]);

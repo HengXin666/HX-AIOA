@@ -49,9 +49,9 @@ function parse(raw: unknown): CtxSendRequest {
 }
 
 /** 回帖默认进它回应的那条触发所在的议题 (#830): 原因取 cause, 没给取本令牌在本群最近一次送达的触发。 */
-function causeTopic(c: CtxReq, room: string, cause: number | undefined): number | undefined {
+async function causeTopic(c: CtxReq, room: string, cause: number | undefined): Promise<number | undefined> {
   const seq = cause ?? c.core.ctx.store.causeOf(c.grant.id, room)?.seq;
-  const t = seq ? c.core.store.bySeq(seq)?.topic : undefined;
+  const t = seq ? (await c.core.store.bySeq(seq))?.topic : undefined;
   return t && c.core.chats.topics.get(t)?.room === room ? t : undefined;
 }
 
@@ -59,10 +59,9 @@ function causeTopic(c: CtxReq, room: string, cause: number | undefined): number 
  * 这条回帖的接力深度 (#330): 原因是 cause (须是触发过本令牌, 看得见的消息) 或本令牌在本群最近一次送达的触发, 再与被引用的取深的 + 1。
  * 不对的 cause 当没给, 不报错: --exec 里转到别的群回帖也照常发。
  */
-function hopFor(c: CtxReq, room: string, cause: number | undefined, ref: Envelope | null): number {
+function hopFor(c: CtxReq, room: string, ev: Envelope | null, ref: Envelope | null): number {
   const rd = new CtxReader(c.core, c.grant);
-  const ev = cause === undefined ? null : c.core.store.bySeq(cause);
-  if (ev && !ev.deleted && ctxTriggered(ev, c.grant.id) && rd.msg(ev)) return hopAfter(ev, ref);
+  if (ev && !ev.deleted && ctxTriggered(ev, c.grant.id) && rd.shows(ev)) return hopAfter(ev, ref);
   const last = c.core.ctx.store.causeOf(c.grant.id, room);
   return Math.max(last?.hop ?? 0, hopOf(ref)) + 1;
 }
@@ -77,12 +76,12 @@ type ParseIn = GrantPoints["agent.mention.parse"]["in"];
 type ParseOut = GrantPoints["agent.mention.parse"]["out"];
 
 /** 切点 agent.mention.parse 的 core (H17): 机器人不能 @全体, 引用按 bots.ts 的规则补 @, 不 @ 自己; 接力深度见 hopFor。 */
-function parseCore(c: CtxReq, x: ParseIn): ParseOut {
+function parseCore(c: CtxReq, x: ParseIn, cause: Envelope | null): ParseOut {
   const mentions = new Set(x.mentions.filter((m) => m !== MENTION_ALL));
   const implicit = x.ref ? implicitOf(x.sender, x.ref) : undefined;
   if (implicit) mentions.add(implicit);
   mentions.delete(x.sender.id);
-  return { mentions: [...mentions], hop: hopFor(c, x.room, x.cause, x.ref) };
+  return { mentions: [...mentions], hop: hopFor(c, x.room, cause, x.ref) };
 }
 
 /** 以机器人身份回帖; 显式 mentions 照发, 引用按 bots.ts 的规则补 @; 发到公开项目的群时颁发账号按 #259 自动加入。 */
@@ -98,7 +97,7 @@ export async function sendAs(c: CtxReq, body: CtxSendRequest, extra?: Pick<Event
   const rd = new CtxReader(c.core, g, undefined, await topicReach(c.core, g));
   if (!rd.sees(body.room)) throw roomDenied();
   // 超时重发: 原样回原来那条, 不再落库, 触发与接力深度都不动
-  const dup = body.cid ? resent(c.core, body.room, ctxSourceId(g.id), body.cid) : undefined;
+  const dup = body.cid ? await resent(c.core, body.room, ctxSourceId(g.id), body.cid) : undefined;
   if (dup) return { seq: dup.seq, ts: dup.ts, dup: true };
   const input = messageInput({ text: body.text });
   if (typeof input === "string") throw bad(input);
@@ -111,16 +110,17 @@ export async function sendAs(c: CtxReq, body: CtxSendRequest, extra?: Pick<Event
   const source = await ctxSource(core, g, body.room);
   let ref: Envelope | null = null;
   if (body.reply !== undefined) {
-    ref = core.store.bySeq(body.reply);
-    if (!ref || groupOf(ref) !== body.room || !rd.msg(ref)) throw gone();
+    ref = await core.store.bySeq(body.reply);
+    if (!ref || groupOf(ref) !== body.room || !await rd.msg(ref)) throw gone();
     input.reply = refOf(ref);
   }
-  // 切点 agent.mention.parse (#1168): 这条 @ 了谁, 接力多深
-  const at = aop.runSync(core, "agent.mention.parse", { grant: g, room: body.room, sender: source, mentions: body.mentions ?? [], ref, ...(body.cause !== undefined ? { cause: body.cause } : {}) }, (x) => parseCore(c, x));
+  // 切点 agent.mention.parse (#1168): 这条 @ 了谁, 接力多深; cause 是只读入参, 它那条在同步切点外先读
+  const cause = body.cause === undefined ? null : await core.store.bySeq(body.cause);
+  const at = aop.runSync(core, "agent.mention.parse", { grant: g, room: body.room, sender: source, mentions: body.mentions ?? [], ref, ...(body.cause !== undefined ? { cause: body.cause } : {}) }, (x) => parseCore(c, x, cause));
   if (at.mentions.length) input.mentions = at.mentions;
   input.hop = at.hop;
   // 议题范围 (#844): 没写议题进它的议题, 写了别的议题或要发群流拒收
-  const topic = (body.topic ? topicForSend(core, body.room, body.topic) : causeTopic(c, body.room, body.cause)) ?? homeTopic(rd.reach, g);
+  const topic = (body.topic ? topicForSend(core, body.room, body.topic) : await causeTopic(c, body.room, body.cause)) ?? homeTopic(rd.reach, g);
   if (rd.topicsOnly && !(topic && rd.reach?.topics.has(topic))) throw new ApiFail(403, CODE_FORBIDDEN, ERR_TOPIC_OUT);
   if (topic) input.topic = topic;
   // 知识库引用 (#953): 正文里的 [kb:..] 按这把令牌核对后挂进 data.kb, 正文不改
@@ -139,7 +139,7 @@ export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room
   if (!new CtxReader(core, g).sees(room)) return false;
   const source = await ctxSource(core, g, room);
   const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX), ...(feed ? { feed } : {}) });
-  const ref = reply === undefined ? null : core.store.bySeq(reply);
+  const ref = reply === undefined ? null : await core.store.bySeq(reply);
   if (typeof input !== "string" && ref && groupOf(ref) === room && !ref.deleted) Object.assign(input, { reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
   if (typeof input === "string") return false;
   const home = homeTopic(topicReachStrict(core, g), g);
@@ -157,11 +157,11 @@ export type TurnOpt = { durable?: boolean };
 const ADDS = new Set<TurnStep["op"]>(["append", "insert", "media"]);
 
 /** 一回合的卡在 ev 里: key, key#2 ... 里还在的那几张 (一张装不下才有下一张); 切点 agent.turn.load 的 core。 */
-export function turnSlots(core: CtxReq["core"], sid: string, key: string): Slot[] {
+export async function turnSlots(core: CtxReq["core"], sid: string, key: string): Promise<Slot[]> {
   const out: Slot[] = [];
   for (let i = 1; i <= TURN_CARDS_MAX; i++) {
     const k = i === 1 ? key : `${key}#${i}`;
-    const ev = core.store.byDedupe(`${sid}|${k}`);
+    const ev = await core.store.byDedupe(`${sid}|${k}`);
     if (!ev || ev.deleted || ev.kind !== "event") break;
     const card = ev.data.card ? parseMsgCard(ev.data.card) : null;
     if (!card || typeof card === "string") break;

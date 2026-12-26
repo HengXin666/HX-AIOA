@@ -79,14 +79,14 @@ function withStats(core: Core, list: Topic[], mention?: string): Topic[] {
 const fresh = (core: Core, t: Topic, mention?: string) => withStats(core, [t], mention)[0]!;
 
 /** 锚点候选: 有起点从起点往后, 否则群流最近的; 撤回的不算。 */
-function candidates(core: Core, room: string, base?: number): TopicCandidate[] {
-  const evs = base ? core.store.inChannel(room, base - 1, TOPIC_COLLECT_MAX) : core.store.groupBefore(room, Number.MAX_SAFE_INTEGER, TOPIC_COLLECT_MAX);
+async function candidates(core: Core, room: string, base?: number): Promise<TopicCandidate[]> {
+  const evs = base ? await core.store.inChannel(room, base - 1, TOPIC_COLLECT_MAX) : await core.store.groupBefore(room, Number.MAX_SAFE_INTEGER, TOPIC_COLLECT_MAX);
   return evs.filter((e) => !e.deleted).map((e) => ({ seq: e.seq, ts: e.ts, ...(e.topic ? { topic: e.topic } : {}), ...(isCard(e) ? { card: true } : {}) }));
 }
 
 /** 切点 topic.anchor.collect: 默认起点与勾选; 切面给的也只收本群群流里的。 */
 export async function anchorOf(core: Core, room: string, by: string, pick: Pick<TopicCreate, "anchor" | "quote" | "seqs">): Promise<TopicAnchor> {
-  const msgs = candidates(core, room, pick.anchor ?? pick.quote ?? pick.seqs?.[0]);
+  const msgs = await candidates(core, room, pick.anchor ?? pick.quote ?? pick.seqs?.[0]);
   const r = await collectAnchor(core, { room, by, msgs, ...pick });
   const ok = new Set(msgs.filter((m) => !m.topic && !m.card).map((m) => m.seq));
   return { anchor: r.anchor, seqs: [...new Set(r.seqs)].filter((s) => ok.has(s)).sort((a, b) => a - b).slice(-TOPIC_COLLECT_MAX) };
@@ -126,8 +126,8 @@ export async function listTopics(core: Core, room: string, viewer: string, all: 
   return { topics, hidden: all ? 0 : core.chats.topics.countOther(room, OPEN) };
 }
 
-export function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): { topic: Topic; messages: Envelope[] } {
-  return { topic: fresh(core, t, mention), messages: topicMessages(core, t, before, limit) };
+export async function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): Promise<{ topic: Topic; messages: Envelope[] }> {
+  return { topic: fresh(core, t, mention), messages: await topicMessages(core, t, before, limit) };
 }
 
 /**
@@ -137,12 +137,12 @@ export function topicPage(core: Core, t: Topic, before: number, limit: number, m
 async function save(core: Core, was: Topic, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }, move = false): Promise<TopicSaved> {
   if (!r.edits.length) return { topic: fresh(core, r.topic), edits: [] };
   const t = r.topic;
-  const card = move ? null : core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
+  const card = move ? null : await core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
   const over = card ? { seq: card.seq, data: cardData(core, t) } : null;
   const edits = core.chats.topics.commit(t, was.status, r.edits, over);
   core.ctx?.stream?.dirty("topics", { room: t.room });
   if (card && over) {
-    core.store.cards.set(t.id, over, { id: card.id, grp: groupOf(card) ?? t.room }, core.store.head());
+    core.store.cards.set(t.id, over, { id: card.id, grp: groupOf(card) ?? t.room }, await core.store.head());
     core.sockets.deliverEv({ ...card, data: over.data } as Envelope);
     core.ctx?.stream?.dirty("room", { room: t.room });
   } else {
@@ -167,7 +167,7 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   const out = await conclusionCard(core, { topic: applied.topic, conclusion: req.conclusion, by: who.by });
   const refs = out.refs.filter((s) => s !== t.id);
   const data: EventData = { ...textToEventData([out.title, out.text, ...(refs.length ? [`引用 ${refs.map((s) => `#${s}`).join(" ")}`] : [])].join("\n")), topic: fresh(core, applied.topic) };
-  const card = core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
+  const card = await core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
   const draft = { id: "", seq: 0, ts: now, kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, dedupeKey: topicEndKey(t.id), ...(card ? { reply: refOf(card) } : {}) } as Envelope;
   const end = await core.pipeline.ingest(draft, null);
   const saved = await save(core, t, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits }, true);
@@ -184,13 +184,13 @@ export function packetContext(core: Core, grant: CtxGrant, ev: Envelope, room: s
 /** 桥接转发的议题段 (#862): 触发在本群议题里时, 同触发包经切点 agent.context.compose 取议题卡与仓库; 群流里为空。 */
 /** 桥接转发的议题段 (#875): 只一行事实 "在议题 #N「标题」里", 不带卡与用法 (桥接只传信息)。 */
 /** 桥接回合在哪个议题 (#1490): 最近一次转发的那条 @ 所在的议题, 群流里为空。 */
-export const turnTopic = (core: Core, rows: readonly { seq: number; at: number }[]): { topic?: number } => {
-  const id = core.store.bySeq(rows.reduce((a, r) => (r.at > a.at ? r : a)).seq)?.topic;
+export const turnTopic = async (core: Core, rows: readonly { seq: number; at: number }[]): Promise<{ topic?: number }> => {
+  const id = (await core.store.bySeq(rows.reduce((a, r) => (r.at > a.at ? r : a)).seq))?.topic;
   return id ? { topic: id } : {};
 };
 
-export function forwardTopic(core: Core, seq: number): string {
-  const id = core.store.bySeq(seq)?.topic;
+export async function forwardTopic(core: Core, seq: number): Promise<string> {
+  const id = (await core.store.bySeq(seq))?.topic;
   return id ? topicForwardLine(id, core.chats.topics.get(id)?.title) : "";
 }
 

@@ -27,7 +27,7 @@ async function spaceData(c: ReqCtx): Promise<Response> {
   const space = await c.core.spaces.get(id);
   if (!space) return notFound();
   if (!c.who.owner) return json({ id, generatedAt: Date.now(), values: [], events: [] });
-  return json(resolveSpaceData(space, c.core.metrics, ownerFeed(c.core, c.core.store.recent(RECENT_SCAN))));
+  return json(resolveSpaceData(space, c.core.metrics, ownerFeed(c.core, await c.core.store.recent(RECENT_SCAN))));
 }
 
 // 接受 Space 本体, 或 { space } 包一层 (to 字段待多账号落地)

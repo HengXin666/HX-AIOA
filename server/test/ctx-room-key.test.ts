@@ -34,12 +34,12 @@ function setup() {
   return { ...t, ctx, owner, peer };
 }
 
-test("记账写 100 次: 推给主人的帧键都没变, 按键要重读的是 0 次", () => {
+test("记账写 100 次: 推给主人的帧键都没变, 按键要重读的是 0 次", async () => {
   const t = setup();
   const cached = ctxRoomKey(t.chats.chat(G1));
   for (let i = 0; i < WRITES; i++) {
     said(t.store, G1, `消息${i}`);
-    if (i % 2) markDone(t.core, G1, poll.keyId, [t.store.head()]);
+    if (i % 2) await markDone(t.core, G1, poll.keyId, [t.store.head()]);
     else putAgent(t.core, G1, poll.keyId, (a) => ({ ...a, lastRun: i + 1, active: i + 1 }));
   }
   const frames = syncs(t.owner);

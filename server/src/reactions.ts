@@ -53,8 +53,8 @@ export function reactorOf(core: Core, who: Principal, grp: string): ReactionUser
 export const reactionCore = async (x: { emoji: string }): Promise<{ skip?: boolean; emoji?: string }> => ({ emoji: x.emoji });
 
 // 读得到的才算存在; 墓碑, 指标, 任务不能贴
-function target(core: Core, who: Principal, seq: number): { ev: Envelope; grp: string } {
-  const ev = core.store.bySeq(seq);
+async function target(core: Core, who: Principal, seq: number): Promise<{ ev: Envelope; grp: string }> {
+  const ev = await core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
   if (!ev || !grp || !canReadEv(core, who, ev)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   return { ev, grp };
@@ -62,7 +62,7 @@ function target(core: Core, who: Principal, seq: number): { ev: Envelope; grp: s
 
 /** 贴上或取消; 已是这个状态时不写库不推帧 (幂等)。 */
 export async function setReaction(core: Core, who: Principal, seq: number, raw: unknown, on: boolean): Promise<ReactionsReply> {
-  const { ev, grp } = target(core, who, seq);
+  const { ev, grp } = await target(core, who, seq);
   return applyAs(core, ev, grp, raw, on, () => reactorOf(core, who, grp));
 }
 
@@ -80,14 +80,14 @@ async function applyAs(core: Core, ev: Envelope, grp: string, raw: unknown, on: 
   if (on && reactionFull(ev.reactions, final)) throw new ApiFail(400, CODE_BAD_REQUEST, `一条消息最多 ${REACTION_KINDS_MAX} 种表情`);
   const r = applyReaction(ev.reactions, user, final, on);
   if (!r.changed) return { seq, reactions: r.reactions };
-  save(core, ev, grp, r.reactions);
+  await save(core, ev, grp, r.reactions);
   return { seq, reactions: r.reactions };
 }
 
-function save(core: Core, ev: Envelope, grp: string, reactions: Reaction[]): void {
+async function save(core: Core, ev: Envelope, grp: string, reactions: Reaction[]): Promise<void> {
   const { reactions: _old, ...rest } = ev;
   const next = (reactions.length ? { ...rest, reactions } : rest) as Envelope;
-  core.store.rewrite(next);
+  await core.store.rewrite(next);
   const frame: ReactionFrame = { t: FRAME_REACTION, channel: grp, seq: ev.seq, reactions };
   core.sockets.toEvAudience(next, frame);
 }
@@ -110,9 +110,9 @@ async function deleteReaction(c: ReqCtx): Promise<Response> {
   return json(await setReaction(c.core, c.who, seq, q ?? emojiIn(await readJson(c.req)), false));
 }
 
-function getReactions(c: ReqCtx): Response {
+async function getReactions(c: ReqCtx): Promise<Response> {
   const seq = seqOf(c);
-  const reply: ReactionsReply = { seq, reactions: target(c.core, c.who, seq).ev.reactions ?? [] };
+  const reply: ReactionsReply = { seq, reactions: (await target(c.core, c.who, seq)).ev.reactions ?? [] };
   return json(reply);
 }
 
@@ -128,11 +128,11 @@ async function ctxSet(c: CtxReq, raw: (seq: number) => Promise<unknown>, on: boo
   if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
   const seq = seqOf(c);
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
-  const ev = core.store.bySeq(seq);
+  const ev = await core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
   if (!ev || !grp) throw gone();
   if (!rd.sees(grp)) throw roomDenied();
-  if (!rd.msg(ev)) throw gone();
+  if (!await rd.msg(ev)) throw gone();
   const body = await raw(seq);
   return json(await applyAs(core, ev, grp, body, on, async () => {
     const src = await ctxSource(core, g, grp);
@@ -143,9 +143,9 @@ async function ctxSet(c: CtxReq, raw: (seq: number) => Promise<unknown>, on: boo
 async function ctxGet(c: CtxReq): Promise<Response> {
   const seq = seqOf(c);
   const rd = await guardedReader(c);
-  const ev = c.core.store.bySeq(seq);
+  const ev = await c.core.store.bySeq(seq);
   const grp = ev ? groupOf(ev) : null;
-  if (!ev || !grp || !rd.sees(grp) || !rd.msg(ev)) throw gone();
+  if (!ev || !grp || !rd.sees(grp) || !await rd.msg(ev)) throw gone();
   const reply: ReactionsReply = { seq, reactions: ev.reactions ?? [] };
   return json(reply);
 }

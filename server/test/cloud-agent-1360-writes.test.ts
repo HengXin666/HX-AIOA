@@ -153,20 +153,20 @@ test("忙碌与回复判定: 等首条回复时算在跑 (Agent 与账号), 回�
   const s = await setup();
   await s.say("@Hark 再跑一次");
   const mid = s.ctx.store.openTurns()[0]!.mid;
-  const busy = () => runs!.bridgedRunning(s.t.core, ISSUER, s.id).flatMap((r) => [r.agentId, r.accountId]);
-  assert.deepEqual(busy(), ["a1", "acc"], "首条回复前在跑");
+  const busy = async () => (await runs!.bridgedRunning(s.t.core, ISSUER, s.id)).flatMap((r) => [r.agentId, r.accountId]);
+  assert.deepEqual(await busy(), ["a1", "acc"], "首条回复前在跑");
   s.gw.reply("r1", "第一段");
   const out = await replyCore(s.t.core)({ grant: { ...s.grant(), perms: ["read", "dispatch"] }, messageId: mid } as never);
   assert.equal(out.status, "running");
   assert.equal(out.text, "第一段");
   await s.hook({ type: "message.completed", replyTo: mid, messageId: "r1", status: "done", final: false }, "d1");
-  assert.deepEqual(busy(), [], "首条回复后不算在跑 (同原来回调把发送记成 done)");
+  assert.deepEqual(await busy(), [], "首条回复后不算在跑 (同原来回调把发送记成 done)");
   assert.equal((await replyCore(s.t.core)({ grant: { ...s.grant(), perms: ["read", "dispatch"] }, messageId: mid } as never)).status, "done");
   assert.ok((await s.svc.list()).length === 1 && (await runs!.withBridged(s.t.core, s.svc, s.id)).some((r) => r.messageId === mid), "插件面板的发送记录列表照样列出桥接转发");
   await s.say("@Hark 第三次");
-  assert.deepEqual(busy(), ["a1", "acc"]);
+  assert.deepEqual(await busy(), ["a1", "acc"]);
   runs!.noteStopped(ISSUER, s.id, "acc", "p1", Date.now() + 1);
-  assert.deepEqual(busy(), [], "停止会话后不算在跑");
+  assert.deepEqual(await busy(), [], "停止会话后不算在跑");
 });
 
 test("非桥接发送 (插件面板人手发): 同一投递投两次, 中间回收, 只响一次, 落定状态不回退; 投递表与接入表不写", async () => {

@@ -39,14 +39,14 @@ async function topicHits(core: Core, g: CtxGrant, rooms: readonly string[], term
 }
 
 /** 群精选命中 (#971): 只在读得到的日报 / 周报群里; 议题范围令牌不查 (精选在群流, 不在议题里); 内容按 CtxReader 过滤 (mask / redact) 后再匹配。 */
-function pickHits(core: Core, rd: CtxReader, rooms: readonly string[], terms: readonly string[], reach: TopicReach | null): KbHit[] {
+async function pickHits(core: Core, rd: CtxReader, rooms: readonly string[], terms: readonly string[], reach: TopicReach | null): Promise<KbHit[]> {
   if (reach && !reach.stream) return [];
   const out: KbHit[] = [];
   for (const room of rooms) {
     if (!core.chats.chat(room)?.digest) continue;
-    for (const ev of core.store.groupBefore(room, Number.MAX_SAFE_INTEGER, KB_PICK_SCAN, true)) {
+    for (const ev of await core.store.groupBefore(room, Number.MAX_SAFE_INTEGER, KB_PICK_SCAN, true)) {
       if (!isPick(core, ev)) continue;
-      const m = rd.msg(ev);
+      const m = await rd.msg(ev);
       const text = m?.text || m?.attach?.summary || "";
       if (!m || m.masked || !text) continue;
       const title = kbPickTitle(text);
@@ -73,7 +73,7 @@ const searchCore = (core: Core, reach: TopicReach | null, rd: CtxReader) => asyn
   const hits = [
     ...(x.sources.includes("topic") ? await topicHits(core, x.grant, x.rooms, terms, reach) : []),
     ...(x.sources.includes("handoff") ? handoffHits(core, x.grant, terms) : []),
-    ...(x.sources.includes("pick") ? pickHits(core, rd, x.rooms, terms, reach) : []),
+    ...(x.sources.includes("pick") ? await pickHits(core, rd, x.rooms, terms, reach) : []),
   ];
   return { hits: kbRank(hits, x.limit) };
 };
@@ -95,7 +95,7 @@ export async function kbSearch(c: CtxReq): Promise<Response> {
 
 /** ws.knowledge.cite 的 core (#953 第二切片): 同群且这把令牌读得到的议题才 ok 带标题; 其余一律 ok: false, 不带任何内容。 */
 const citeCore = (core: Core, reach: TopicReach | null) => async (x: { grant: CtxGrant; room: string; cites: { source: string; ref: string }[] }): Promise<{ refs: KbRef[] }> => ({
-  refs: x.cites.map((c) => {
+  refs: await Promise.all(x.cites.map((c) => {
     const no: KbRef = { source: c.source, ref: c.ref, ok: false };
     if (c.source === "pick") return pickCite(core, x, reach, c.ref, no);
     if (c.source !== "topic" || !/^\d+$/.test(c.ref)) return no;
@@ -103,18 +103,18 @@ const citeCore = (core: Core, reach: TopicReach | null) => async (x: { grant: Ct
     if (!t || t.room !== x.room) return no;
     if (!new CtxReader(core, x.grant, undefined, reach).sees(t.room) || (reach && !reach.stream && !reach.topics.has(t.id))) return no;
     return { ...no, ok: true, title: t.title, room: t.room, topic: t.id };
-  }),
+  })),
 });
 
 /** 群精选引用 (#971): 精选就在发到的群, 令牌读得到且内容没被遮掉才 ok, 带摘要标题与 seq; 跨群引用本片一律 ok: false。 */
-function pickCite(core: Core, x: { grant: CtxGrant; room: string }, reach: TopicReach | null, ref: string, no: KbRef): KbRef {
+async function pickCite(core: Core, x: { grant: CtxGrant; room: string }, reach: TopicReach | null, ref: string, no: KbRef): Promise<KbRef> {
   const p = parseKbPickRef(ref);
   if (!p || p.room !== x.room || (reach && !reach.stream)) return no;
-  const ev = core.store.bySeq(p.seq);
+  const ev = await core.store.bySeq(p.seq);
   if (!ev || ev.channel !== p.room || !isPick(core, ev)) return no;
   const rd = new CtxReader(core, x.grant, undefined, reach);
   if (!rd.sees(p.room)) return no;
-  const m = rd.msg(ev);
+  const m = await rd.msg(ev);
   const text = m && !m.masked ? m.text || m.attach?.summary || "" : "";
   return text ? { ...no, ok: true, title: kbPickTitle(text), room: p.room, seq: p.seq } : no;
 }

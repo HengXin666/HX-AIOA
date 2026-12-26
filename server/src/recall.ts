@@ -78,7 +78,7 @@ export const RECALL_WINDOW_MS = 2 * 60_000;
 
 /** 撤回 (#139): 真人作者 2 分钟内, 主人 / 群管理员 / Agent 自己的随时; 删除: 主人删任何消息, 群管理员删本群的, Agent 删自己所在群的。墓碑换新 seq, 断线设备补拉时也能收到。 */
 export async function removeMessage(core: Core, who: Principal, seq: number, mode: DeleteMode, now = Date.now()): Promise<Envelope> {
-  const ev = core.store.bySeq(seq);
+  const ev = await core.store.bySeq(seq);
   // 母号看不到的群里的消息当不存在 (#485)
   if (!ev || (who.owner && !canReadEv(core, who, ev))) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   if (ev.deleted?.mode === mode || ev.deleted?.mode === "delete") return ev;
@@ -89,11 +89,11 @@ export async function removeMessage(core: Core, who: Principal, seq: number, mod
   const by = who.owner ? who.user?.id : who.member?.user.id;
   const { title } = await aop.run(core, "msg.recall", { ev, mode, ...(by ? { by } : {}), ...(ev.channel ? { channel: ev.channel } : {}) }, async (x) => ({ title: tombstoneText(x.mode) }));
   // 等切面的这一拍里别的请求可能已换过墓碑: 换过就回那条, 不再换一次
-  const cur = core.store.get(ev.id);
+  const cur = await core.store.get(ev.id);
   if (cur && (cur.deleted?.mode === mode || cur.deleted?.mode === "delete")) return cur;
-  const saved = core.store.put(tombstoneOf(ev, mode, now, title));
+  const saved = await core.store.put(tombstoneOf(ev, mode, now, title));
   await core.files.track(ev, saved);
-  core.store.pruneTombstones(now - TOMBSTONE_KEEP_MS);
+  await core.store.pruneTombstones(now - TOMBSTONE_KEEP_MS);
   syncFavorites(core, core.chats.dropFavorite(saved.deleted?.seq ?? seq));
   core.sockets.deliverEv(saved);
   return saved;

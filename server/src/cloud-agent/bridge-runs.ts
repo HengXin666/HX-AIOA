@@ -36,12 +36,12 @@ export function resetBridgeRuns(): void {
 // 原来发送行的状态: 首条回复回调前 running, 回调落定 done / error; 超过 30 分钟的 running 显示为超时
 const statusOf = (b: Bridge): string => (b.state === "forwarded" || b.state === "queued" ? "running" : b.state === "failed" ? "error" : "done");
 
-function rowOf(core: Core, uid: string, b: Bridge): SentLike | undefined {
+async function rowOf(core: Core, uid: string, b: Bridge): Promise<SentLike | undefined> {
   const g = core.ctx?.store.grant(b.gid);
   const t = g?.target;
   if (!g || !t || g.uid !== uid || t.gateway !== b.gateway) return undefined;
   const session = g.scope.kind === "room" ? core.ctx.store.session(g.id, b.room) : null;
-  const ev = core.store.bySeq(b.seq);
+  const ev = await core.store.bySeq(b.seq);
   const accountId = session?.accountId ?? t.accountId;
   const projectId = session?.projectId ?? t.projectId;
   const status = statusOf(b);
@@ -56,12 +56,12 @@ export function meterAsGrant(core: Core, gid: string): void {
 }
 
 /** 回调的 replyTo (或 ctx.dispatch.reply 的 messageId) 对上一次桥接转发: 原样找, 找不到去掉来源前缀再找; 回调体带的账号与对话优先。 */
-export function bridgedSent(core: Core, uid: string, gateway: string, messageId: string, scope: { accountId?: string; projectId?: string } = {}): SentLike | undefined {
+export async function bridgedSent(core: Core, uid: string, gateway: string, messageId: string, scope: { accountId?: string; projectId?: string } = {}): Promise<SentLike | undefined> {
   if (!messageId || !core.ctx) return undefined;
   for (const mid of bareId(messageId) !== messageId ? [messageId, bareId(messageId)] : [messageId]) {
     const b = core.ctx.store.bridgeByMid(gateway, mid);
     if (b) meterAsGrant(core, b.gid);
-    const row = b ? rowOf(core, uid, b) : undefined;
+    const row = b ? await rowOf(core, uid, b) : undefined;
     if (row) return { ...row, ...(scope.accountId && scope.projectId ? { accountId: scope.accountId, projectId: scope.projectId } : {}) };
     const p = pending.get(key(gateway, mid));
     const accountId = scope.accountId ?? p?.accountId;
@@ -72,13 +72,13 @@ export function bridgedSent(core: Core, uid: string, gateway: string, messageId:
 }
 
 /** 这个网关上颁发人此刻在跑的桥接发送 (原来是发送表里 running 且没超时的那几行)。 */
-export function bridgedRunning(core: Core, uid: string, gateway: string, now = Date.now()): { agentId: string; accountId?: string; projectId?: string }[] {
+export async function bridgedRunning(core: Core, uid: string, gateway: string, now = Date.now()): Promise<{ agentId: string; accountId?: string; projectId?: string }[]> {
   if (!core.ctx) return [];
   const out: { agentId: string; accountId?: string; projectId?: string }[] = [];
   const seen = new Set<string>();
   for (const b of core.ctx.store.openTurns()) {
     if (b.gateway !== gateway || b.state !== "forwarded" || !b.mid || now - b.at > CLOUD_AGENT_RUN_TIMEOUT_MS) continue;
-    const r = rowOf(core, uid, b);
+    const r = await rowOf(core, uid, b);
     if (!r) continue;
     if (r.accountId && r.projectId && (stopped.get(key(uid, gateway, r.accountId, r.projectId)) ?? 0) >= b.at) continue;
     seen.add(b.mid);
@@ -102,13 +102,11 @@ export async function withBridged(core: Core, svc: CloudAgentService, gateway: s
   const own = await svc.runs(gateway, now);
   if (!core.ctx) return own;
   const have = new Set(own.map((r) => r.messageId));
-  const extra = core.ctx.store
-    .bridgesOn(gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT)
-    .flatMap((b) => {
-      const r = have.has(b.mid) ? undefined : rowOf(core, svc.uid, b);
-      if (!r) return [];
-      const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as CloudRunStatus;
-      return [{ messageId: r.messageId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), agentId: r.agentId, text: r.text, at: r.at, status, ...(r.doneAt ? { doneAt: r.doneAt } : {}), ...(r.error ? { error: r.error } : {}) }];
-    });
+  const rows = await Promise.all(core.ctx.store.bridgesOn(gateway, now - CLOUD_AGENT_RUN_WINDOW_MS, CLOUD_AGENT_RUN_LIMIT).map((b) => (have.has(b.mid) ? undefined : rowOf(core, svc.uid, b))));
+  const extra = rows.flatMap((r) => {
+    if (!r) return [];
+    const status = (r.status === "running" && now - r.at > CLOUD_AGENT_RUN_TIMEOUT_MS ? "timeout" : r.status) as CloudRunStatus;
+    return [{ messageId: r.messageId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), agentId: r.agentId, text: r.text, at: r.at, status, ...(r.doneAt ? { doneAt: r.doneAt } : {}), ...(r.error ? { error: r.error } : {}) }];
+  });
   return [...own, ...extra].sort((a, b) => b.at - a.at).slice(0, CLOUD_AGENT_RUN_LIMIT);
 }

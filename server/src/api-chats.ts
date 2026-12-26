@@ -60,7 +60,7 @@ import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route 
 import { ownerSeesRoom } from "./perm";
 import { authorOf, closedRoom, roleIn, seenRoom } from "./room-access";
 import { notePoll } from "./api-presence";
-import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
+import { ApiFail, clampInt, etagged, etaggedAsync, fail, json, readJson } from "./http";
 import { roomNames } from "./ctx/mention";
 import { checkTarget } from "./ctx/access";
 import { deliverConnect, deliverFail } from "./ctx/grant-points";
@@ -105,7 +105,7 @@ function slimmed(ev: Envelope): Envelope {
   return { ...ev, data: { ...rest, htmlBytes: html.length } } as unknown as Envelope;
 }
 
-function chatMessages(c: ReqCtx): Response {
+async function chatMessages(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   if (!canRead(c.core, c.who, channel)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   const slim = c.url.searchParams.get(QUERY_SLIM) === "1";
@@ -117,16 +117,16 @@ function chatMessages(c: ReqCtx): Response {
     const bound = clampInt(before, 1, Number.MAX_SAFE_INTEGER);
     // stream=1: 只要群流, 走 ev_stream, 一页 limit 条都是群里能看到的 (#1326); 不带照旧 (Agent 统计页, hxaioa history 要议题内消息)
     const stream = c.url.searchParams.get(QUERY_STREAM) === "1";
-    const messages = c.core.store.groupBefore(channel, bound, limit, stream);
-    const page: ChatPage = { messages: out(messages), head: c.core.store.head() };
+    const messages = await c.core.store.groupBefore(channel, bound, limit, stream);
+    const page: ChatPage = { messages: out(messages), head: await c.core.store.head() };
     const after = c.url.searchParams.get(QUERY_UNREAD_AFTER);
-    if (after !== null) page.unreadBefore = c.core.store.unreadBetween(channel, clampInt(after, 0, Number.MAX_SAFE_INTEGER), messages[0]?.seq ?? bound, authorOf(c.core, c.who) ?? "", UNREAD_COUNT_MAX, stream);
+    if (after !== null) page.unreadBefore = await c.core.store.unreadBetween(channel, clampInt(after, 0, Number.MAX_SAFE_INTEGER), messages[0]?.seq ?? bound, authorOf(c.core, c.who) ?? "", UNREAD_COUNT_MAX, stream);
     return json(page);
   }
   const since = clampInt(c.url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);
   notePoll(c.core, c.who, channel);
   // 游标增量 (#1463): 带上原地落定过的, head 按 evCursor
-  const messages = c.core.store.inChannelSince(channel, since, limit);
+  const messages = await c.core.store.inChannelSince(channel, since, limit);
   const last = messages.at(-1);
   return json({ messages: out(messages), head: last ? evCursor(last) : since });
 }
@@ -135,9 +135,9 @@ function chatMessages(c: ReqCtx): Response {
 async function clearChat(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   if (!channel || channel.length > MAX_ID_LENGTH) return fail(400, "群名不合法");
-  const head = c.core.store.head();
+  const head = await c.core.store.head();
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), head + 1, head + 1);
-  const deleted = c.core.store.clearGroup(channel, before);
+  const deleted = await c.core.store.clearGroup(channel, before);
   c.core.chats.topics.dropRoom(channel, before);
   await dropTopicGrants(c.core, channel);
   await c.core.files.dropGroup(channel);
@@ -381,22 +381,22 @@ function seqParam(c: ReqCtx): number {
 export const ownAccount = (c: ReqCtx): string | undefined => (c.who.owner || c.who.member ? authorOf(c.core, c.who) : undefined);
 const forbidden = () => fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
 
-function listFavorites(c: ReqCtx): Response {
+async function listFavorites(c: ReqCtx): Promise<Response> {
   const account = ownAccount(c);
   if (!account) return forbidden();
-  return etagged(c.req, c.core.chats.favoritesTag(account, c.core.store.head()), () => ({
-    favorites: c.core.chats.favorites(account, (id, seq, channel) => {
-      const ev = c.core.store.get(id) ?? c.core.store.bySeq(seq);
+  return etaggedAsync(c.req, c.core.chats.favoritesTag(account, await c.core.store.head()), async () => ({
+    favorites: await c.core.chats.favorites(account, async (id, seq, channel) => {
+      const ev = (await c.core.store.get(id)) ?? (await c.core.store.bySeq(seq));
       // 退出了的群, 母号看不到的群, 收藏也看不到
       return canReadIn(c.core, c.who, ev ? groupOf(ev) : (channel ?? null)) ? ev : undefined;
     }),
   }));
 }
 
-function putFavorite(c: ReqCtx): Response {
+async function putFavorite(c: ReqCtx): Promise<Response> {
   const account = ownAccount(c);
   if (!account) return forbidden();
-  const ev = c.core.store.bySeq(seqParam(c));
+  const ev = await c.core.store.bySeq(seqParam(c));
   if (!ev) return notFound();
   // 母号看不到的当不存在 (#485), 子号读不到的群 403
   if (!canReadEv(c.core, c.who, ev)) return c.who.owner ? notFound() : forbidden();
@@ -451,8 +451,8 @@ export const CHAT_ROUTES: Route[] = [
   route(DELETE, PATH_FAVORITE, ROOM, deleteFavorite),
   route(PUT, PATH_AVATARS, ROOM, putAvatar),
   route(GET, PATH_AVATAR, ROOM, getAvatar),
-  route(GET, PATH_EVENT_BY_SEQ, OWNER, (c) => {
-    const ev = c.core.store.bySeq(seqParam(c));
+  route(GET, PATH_EVENT_BY_SEQ, OWNER, async (c) => {
+    const ev = await c.core.store.bySeq(seqParam(c));
     return ev && canReadEv(c.core, c.who, ev) ? json(ev) : notFound();
   }),
 ];

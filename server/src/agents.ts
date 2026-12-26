@@ -53,7 +53,7 @@ export class AgentService {
     private readonly pipeline: Pipeline,
     private readonly timers: Timers,
     private readonly spaces: Spaces,
-    private readonly landed: (envelopeId: string) => string | undefined,
+    private readonly landed: (envelopeId: string) => Promise<string | undefined>,
   ) {}
 
   register(info: AgentInfo, keyId: string | null, mode: "ws" | "http"): void {
@@ -122,20 +122,20 @@ export class AgentService {
     if (row?.keyId && row.keyId !== keyId) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   }
 
-  private load(id: string): Stored | null {
+  private async load(id: string): Promise<Stored | null> {
     const t = this.db.task(id);
-    return t && this.placed(t);
+    return t && await this.placed(t);
   }
 
   // 早先落库没记群的任务, 按它的任务事件落在哪个群补上
-  private placed(t: Stored): Stored {
-    const channel = t.channel ? undefined : this.landed(TASK_ENVELOPE_PREFIX + t.id);
+  private async placed(t: Stored): Promise<Stored> {
+    const channel = t.channel ? undefined : await this.landed(TASK_ENVELOPE_PREFIX + t.id);
     return channel ? { ...t, channel } : t;
   }
 
   async op(op: TaskOp, caller: Caller): Promise<TaskSnapshot> {
     const now = Date.now();
-    let t = this.load(op.taskId);
+    let t = await this.load(op.taskId);
     if (t && caller.keyId && t.keyId && t.keyId !== caller.keyId) throw new ApiFail(403, CODE_FORBIDDEN, "该任务属于其它 key");
     if (op.op === "create") {
       const agent = op.agent ?? caller.agent ?? t?.agent;
@@ -229,7 +229,7 @@ export class AgentService {
   async act(input: UserActionInput, user: string): Promise<ActResult> {
     if (this.db.action(input.aid)) return { aid: input.aid, state: "duplicate" };
     if (input.taskId.startsWith(BUTTON_TASK_PREFIX)) return this.press(input, user);
-    const t = this.load(input.taskId);
+    const t = await this.load(input.taskId);
     if (!t) throw new ApiFail(404, CODE_NOT_FOUND, "任务不存在");
     if (FINAL.includes(t.state)) throw new ApiFail(409, CODE_CONFLICT, "任务已结束");
     const now = Date.now();
@@ -274,7 +274,7 @@ export class AgentService {
     if (!b) throw new ApiFail(404, CODE_NOT_FOUND, "按钮不存在");
     if (b.danger && !input.confirm) throw new ApiFail(409, CODE_NEED_CONFIRM, "危险动作需要二次确认");
     const now = Date.now();
-    const prev = this.load(input.taskId);
+    const prev = await this.load(input.taskId);
     const t: Stored = { id: input.taskId, agent: b.agent, title: b.command, state: "running", created: prev?.created ?? now, updated: now };
     const action: UserAction = { ...input, kind: "reply", text: b.args ? `${b.command} ${JSON.stringify(b.args)}` : b.command, ts: now, user };
     const state = this.dispatch(b.agent, action);
@@ -294,7 +294,7 @@ export class AgentService {
 
   // 确认超时: 标记过期, 任务回到运行, 并替用户给 Agent 投递一次 "拒绝 (超时)"
   async expire(taskId: string): Promise<void> {
-    const t = this.load(taskId);
+    const t = await this.load(taskId);
     const p = t?.prompt;
     if (!t || !p || p.expired || t.state !== "waiting" || (p.expires ?? 0) > Date.now()) return;
     p.expired = true;
@@ -305,12 +305,12 @@ export class AgentService {
     await this.commit(t, { ts: t.updated, role: "system", kind: "timeout", text: "确认超时, 视为拒绝" }, true);
   }
 
-  list(state: string | null, limit: number): TaskSnapshot[] {
-    return this.db.tasks(state, limit).map((t) => publicTask(this.placed(t)));
+  async list(state: string | null, limit: number): Promise<TaskSnapshot[]> {
+    return Promise.all(this.db.tasks(state, limit).map(async (t) => publicTask(await this.placed(t))));
   }
 
-  detail(id: string, limit: number): { task: TaskSnapshot; log: TaskLogEntry[] } | null {
-    const t = this.load(id);
+  async detail(id: string, limit: number): Promise<{ task: TaskSnapshot; log: TaskLogEntry[] } | null> {
+    const t = await this.load(id);
     return t ? { task: publicTask(t), log: this.db.logs(id, limit) } : null;
   }
 }

@@ -100,7 +100,7 @@ test("开流 (长轮询一次请求) 不整表读: 范围 61 个群, 积压 3 �
   warm.projects.place(HIDDEN, "j:b", 0);
   warm.chats.patchChat(HIDDEN, { title: "机密" });
   const g = await warm.ctx.store.issue("u_in", { kind: "local", name: "监听", scope: { kind: "workspace", id: WS }, perms: ["read"], ttlMs: 86_400_000 });
-  const start = warm.core.store.head();
+  const start = await warm.core.store.head();
   const want = [(await warm.say(room(3), "一")).seq, (await warm.say(room(9), "二")).seq];
   await warm.say(HIDDEN, "看不到");
   want.push((await warm.say(room(3), "三")).seq);

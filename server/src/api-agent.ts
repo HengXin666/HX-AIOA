@@ -48,15 +48,15 @@ function ack(c: ReqCtx): Response {
   return json({ ok: true });
 }
 
-function listTasks(c: ReqCtx): Response {
+async function listTasks(c: ReqCtx): Promise<Response> {
   const state = c.url.searchParams.get(QUERY_STATE);
   if (state && !(TASK_STATES as readonly string[]).includes(state)) return fail(400, "state 取值错误");
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, TASK_LOG_LIMIT);
-  return json({ tasks: c.core.agents.list(state, limit) });
+  return json({ tasks: await c.core.agents.list(state, limit) });
 }
 
-function taskDetail(c: ReqCtx): Response {
-  const d = c.core.agents.detail(decodeURIComponent(c.params[0] ?? ""), TASK_LOG_LIMIT);
+async function taskDetail(c: ReqCtx): Promise<Response> {
+  const d = await c.core.agents.detail(decodeURIComponent(c.params[0] ?? ""), TASK_LOG_LIMIT);
   return d ? json(d) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 }
 

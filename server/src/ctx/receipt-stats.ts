@@ -23,18 +23,18 @@ const seenOf = (core: Core) => {
   if (!m) seen.set(core.store, (m = new Map()));
   return m;
 };
-function receiptOf(core: Core, key: string): Envelope | null {
+async function receiptOf(core: Core, key: string): Promise<Envelope | null> {
   const m = seenOf(core);
   const hit = m.get(key);
   if (hit) return hit;
-  const ev = core.store.byDedupe(key);
+  const ev = await core.store.byDedupe(key);
   if (ev) m.set(key, ev);
   return ev;
 }
 
 /** 回执并进了回合卡 (#22166, 插件把回执的 @ 带在落定那条上): 那张卡就是回执。 */
-function foldedOf(core: Core, gid: string, seq: number): Envelope | null {
-  const ev = receiptOf(core, `${CTX_MENTION_PREFIX}${gid}|${TURN_KEY}${seq}`);
+async function foldedOf(core: Core, gid: string, seq: number): Promise<Envelope | null> {
+  const ev = await receiptOf(core, `${CTX_MENTION_PREFIX}${gid}|${TURN_KEY}${seq}`);
   return ev?.kind === "event" && ev.data.rcpt?.seq === seq ? ev : null;
 }
 
@@ -77,9 +77,9 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     const g = core.ctx.store.grant(r.gid);
     if (!g) continue;
     const done = Math.max(...t.map((y) => y.done));
-    const ev = t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]).find((e) => e && !e.deleted);
+    const ev = (await Promise.all(t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
-    const from = to ? null : receiptTo(core, g, core.store.bySeq(r.seq), done);
+    const from = to ? null : receiptTo(core, g, await core.store.bySeq(r.seq), done);
     if (!to && (!from || (await subscribed(core, from, g.id, r.room)))) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;

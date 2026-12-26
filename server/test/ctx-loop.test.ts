@@ -16,6 +16,8 @@ const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as con
 const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
 
 type Fake = { frames: CtxTriggerFrame[]; send(t: string): void };
+// 触发是落库后另起的异步链 (store.ev.* 异步): 发完等它走完再看帧
+const tick = () => new Promise((r) => setImmediate(r));
 
 function setup() {
   const t = chatCore([BOT_A_ISSUER, BOT_B_ISSUER, HUMAN]);
@@ -43,12 +45,16 @@ function setup() {
     const send = async (b: Record<string, unknown>) => {
       const res = await ctxReq(r.token, "POST", "/send", { room: G1, text: "好的", ...b });
       assert.equal(res.status, 200, JSON.stringify(res.body));
+      await tick();
       return res.body.seq as number;
     };
     return { ...r, at: ctxMention(r.grant.id), ws, fired, send, req: (m: string, p: string, b?: unknown) => ctxReq(r.token, m, p, b) };
   };
-  const human = (mentions: string[]) =>
-    t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions, data: { title: "@机器人", severity: "normal" } } as never, { source: { id: `user:${HUMAN}`, name: HUMAN, type: "user" }, by: HUMAN } as never, ROUTE_ROOM);
+  const human = async (mentions: string[]) => {
+    const ev = await t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions, data: { title: "@机器人", severity: "normal" } } as never, { source: { id: `user:${HUMAN}`, name: HUMAN, type: "user" }, by: HUMAN } as never, ROUTE_ROOM);
+    await tick();
+    return ev;
+  };
   // 模拟 DO 卸载: 内存态全丢, 只剩 SQLite
   const reload = () => {
     ctx = new CtxService(t.sql, host, () => t.core);
@@ -206,7 +212,7 @@ test("群 Agent 发的消息同样受深度上限: 超限的不触发外接机�
   const t = setup();
   const a = await t.bot(BOT_A_ISSUER, "甲");
   const agent = (hop?: number) =>
-    t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions: [a.at], ...(hop ? { hop } : {}), data: { title: "@甲", severity: "normal" } } as never, { source: { id: "s_agent", name: "整理员", type: "agent" } } as never, ROUTE_ROOM);
+    t.core.pipeline.fromInput({ kind: "event", channel: G1, mentions: [a.at], ...(hop ? { hop } : {}), data: { title: "@甲", severity: "normal" } } as never, { source: { id: "s_agent", name: "整理员", type: "agent" } } as never, ROUTE_ROOM).then(tick);
   await agent(5);
   assert.equal(a.ws.frames.length, 0);
   await agent(2);

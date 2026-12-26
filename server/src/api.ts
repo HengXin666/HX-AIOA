@@ -138,14 +138,14 @@ async function legacy(core: Core, req: Request, url: URL, who: Principal): Promi
     const input = messageInput({ text: payload.body.text });
     if (typeof input === "string") return fail(400, input);
     const r = await writeEvent(core, who, input, originOf(core, who, payload.src || SRC_API_DEFAULT));
-    const ev = core.store.get(r.id);
+    const ev = await core.store.get(r.id);
     return json({ seq: ev?.seq ?? 0, ts: ev?.ts ?? Date.now() });
   }
   if (url.pathname === API_MESSAGES_PATH && req.method === GET) {
     if (!who.owner) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
     const since = clampInt(url.searchParams.get(QUERY_SINCE), 0, Number.MAX_SAFE_INTEGER);
     const limit = clampInt(url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT);
-    return json(ownerPage(core, limit, since, (from) => core.store.since(from, limit)).map(toMsgFrame));
+    return json((await ownerPage(core, limit, since, (from) => core.store.since(from, limit))).map(toMsgFrame));
   }
   return null;
 }
