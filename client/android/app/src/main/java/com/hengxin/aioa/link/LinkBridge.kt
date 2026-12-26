@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -12,6 +13,8 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
+import androidx.core.os.HandlerCompat
+import java.util.concurrent.Executors
 
 /**
  * 界面进程与 :link 进程共用一条长连接 (#1301)。:link 的 [LinkService] 持有唯一的 WebSocket,
@@ -162,28 +165,41 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
     @Volatile
     var shared = false
         private set
+    @Volatile
     private var bound = false
+    @Volatile
     private var service: Messenger? = null
     private val inbox = LinkBridge.Inbox()
-    private val me = Messenger(Handler(Looper.getMainLooper()) { m -> receive(m); true })
+    // 冷启动 (#1848): 主线程被首次组合占满几秒, 在线状态与帧用异步消息投递, 不排在帧同步屏障后面
+    private val main = HandlerCompat.createAsync(Looper.getMainLooper())
+    private val me = Messenger(HandlerCompat.createAsync(Looper.getMainLooper()) { m -> receive(m); true })
+    // 绑定回调在后台线程收 (Android 10+): :link 一就绪就打招呼开始转帧, 不等主线程空出来
+    private val binder = Executors.newSingleThreadExecutor()
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val s = Messenger(binder ?: return)
+            if (!bound) return
             service = s
             shared = true
             com.hengxin.aioa.data.StartTrace.mark("界面绑上 :link")
-            own.stop()
-            if (!LinkBridge.signal(s, LinkBridge.HELLO, replyTo = me)) fallback()
+            main.post { own.stop() }
+            if (!LinkBridge.signal(s, LinkBridge.HELLO, replyTo = me)) main.post(::fallback)
         }
 
         // :link 进程没了: 先自己连着, 系统重启服务后会再回调 onServiceConnected
-        override fun onServiceDisconnected(name: ComponentName?) = fallback()
+        override fun onServiceDisconnected(name: ComponentName?) {
+            main.post(::fallback)
+        }
     }
 
     fun start() {
         if (bound) return
-        bound = runCatching { app.bindService(Intent(app, LinkService::class.java), conn, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
+        val intent = Intent(app, LinkService::class.java)
+        bound = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) app.bindService(intent, Context.BIND_AUTO_CREATE, binder, conn)
+            else app.bindService(intent, conn, Context.BIND_AUTO_CREATE)
+        }.getOrDefault(false)
         if (!bound) own.start()
     }
 
