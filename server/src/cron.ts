@@ -8,6 +8,7 @@ import type { Core } from "./core";
 import { systemNotice } from "./system-notice";
 import { trustSweep } from "./plugins/trust";
 import { sweepShares } from "./plugins/share-svc";
+import { idleWatch } from "./ctx/idle-run";
 
 export { majorRemind } from "./agent-want";
 
@@ -39,7 +40,7 @@ export async function heatmapDaily(core: Core, storage?: DurableObjectStorage): 
 }
 
 /**
- * cron 每 30 分钟一次 RPC 做完: Agent 活跃与旧入口调用计量落库, CF 额度检查, 计量小时桶归档到 VPS (#1504, 切点 cf.meter.archive), 始终信任插件的自动放行, 各服务端插件的 halfHourly (按启用跳过)。
+ * cron 每 30 分钟一次 RPC 做完: Agent 活跃与旧入口调用计量落库, CF 额度检查, 无人干活对账 (#1783), 计量小时桶归档到 VPS (#1504, 切点 cf.meter.archive), 始终信任插件的自动放行, 各服务端插件的 halfHourly (按启用跳过)。
  * 不多一次 DO 请求; 返回各插件的结果, 只用于日志。
  */
 export async function halfHourly(core: Core, storage: DurableObjectStorage): Promise<Record<string, unknown>> {
@@ -65,6 +66,8 @@ export async function halfHourly(core: Core, storage: DurableObjectStorage): Pro
   }
   // 收完的计量小时桶交 VPS (#1504): 搭这一次 RPC, 0 行读写; 没有 VPS 时跳过, 不抛
   const arc = archiveMeter(core);
-  const [, r] = await Promise.all([cf, core.l2a.halfHourly(), trust, arc]);
+  // 无人干活对账 (#1783): 卡点静音 @ 调度方, 不推送主人
+  const idle = idleWatch(core, storage).catch((e) => console.error("无人干活对账失败:", e));
+  const [, r] = await Promise.all([cf, core.l2a.halfHourly(), trust, arc, idle]);
   return r;
 }

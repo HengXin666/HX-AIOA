@@ -32,7 +32,7 @@ function agentsInput(c: CtxReq): AgentsIn {
   const group = q.get(CTX_AGENTS_QUERY.group)?.trim();
   const platform = q.get(CTX_AGENTS_QUERY.platform)?.trim();
   const pick = q.get(CTX_AGENTS_QUERY.pick) === ON;
-  return { grant: c.grant, quota: pick || q.get(CTX_AGENTS_QUERY.quota) === ON, ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === ON ? { full: true } : {}), ...(platform ? { platform } : {}) };
+  return { grant: c.grant, quota: pick || q.get(CTX_AGENTS_QUERY.quota) === ON, ...(pick ? { pick } : {}), ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === ON ? { full: true } : {}), ...(platform ? { platform } : {}) };
 }
 
 /** GET /ctx/agents: 人员池, 经切点 ctx.dispatch.agents (带 pick 再过 ctx.dispatch.pick)。 */
