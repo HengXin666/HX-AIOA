@@ -45,11 +45,17 @@ test("#1590 代取: Worker 读各台 /state, Hub 两拍且不再自己读; 回�
   try {
     const a = await world();
     const direct = shape((await a.t.list(a.g.token)).body);
+    // 第一次 Worker 没记着清单: 照原路一拍 (#23241 第四刀), Hub 自己读, 回包头交清单
+    const first = await a.viaWorker();
+    assert.deepEqual(shape(first.body), direct);
+    assert.equal(a.hubMs.hits, 1, "没记着一拍");
+    assert.deepEqual(a.states, [], "第一次 Worker 不读");
+    a.hubMs.hits = 0;
     const via = await a.viaWorker();
     assert.equal(via.status, 200);
     assert.deepEqual(shape(via.body), direct);
     assert.deepEqual(a.states.sort(), [LOCAL, VPS].sort(), "Worker 读了两台");
-    assert.equal(a.hubMs.hits, 2, "Hub 两拍: 问清单, 交结果");
+    assert.equal(a.hubMs.hits, 1, "记着清单一拍交结果");
 
     a.t.f.down.add(LOCAL);
     const off = shape((await a.t.list(a.g.token)).body);
