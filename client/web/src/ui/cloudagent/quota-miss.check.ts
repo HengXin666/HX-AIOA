@@ -68,7 +68,7 @@ const ids = Array.from({ length: 20 }, (_, i) => `acc-${i}`);
   ok(Object.keys(readCache(gw)).length === 0, `失败不进共用缓存 (实际缓存了 ${Object.keys(readCache(gw)).length} 个账号)`);
   ok(ids.every((id) => v.mem[id] === undefined || v.mem[id]!.q === null), "没读到过的账号界面上是取不到");
 
-  // 服务恢复, 原有的 10 分钟定时到点: 全部账号照常算过期重取, 拿到读数
+  // 服务恢复, 原有的 20 分钟定时到点: 全部账号照常算过期重取, 拿到读数
   down = false;
   now += CLOUD_QUOTA_WATCH_MS;
   calls = 0;

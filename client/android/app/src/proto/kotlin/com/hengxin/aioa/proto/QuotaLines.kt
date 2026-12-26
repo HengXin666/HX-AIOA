@@ -55,8 +55,8 @@ object QuotaLines {
 
 /** 额度什么时候重取 (#861, #1495, 同协议 CLOUD_QUOTA_WATCH_MS / CLOUD_QUOTA_STALE_MS / CLOUD_QUOTA_SETTLE_MS / cloudQuotaDue / cloudQuotaSettleDelay / cloudQuotaStopped)。 */
 object QuotaRefresh {
-    // 有界面在看的账号 (选中的, 成员页我接入的) 每 10 分钟, 其余 30 分钟; 回合落定后至少 3 秒, 且离上次读数满 10 分钟再取 (上游记账有延迟)
-    const val WATCH_MS = 10 * 60_000L
+    // 有界面在看的账号 (选中的, 成员页我接入的) 每 20 分钟 (#23241), 其余 30 分钟; 回合落定后至少 3 秒, 且离上次读数满 20 分钟再取 (上游记账有延迟)
+    const val WATCH_MS = 20 * 60_000L
     const val STALE_MS = 30 * 60_000L
     const val SETTLE_MS = 3_000L
 

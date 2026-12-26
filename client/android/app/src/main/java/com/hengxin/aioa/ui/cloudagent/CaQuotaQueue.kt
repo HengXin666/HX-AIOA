@@ -11,7 +11,7 @@ import kotlin.coroutines.coroutineContext
 
 // 额度按账号逐个取 (#187, 对照 Web quotaQueue.ts): 账号列表先出, 额度再按列表顺序两个两个补, 不打汇总的 /quota。
 // 云端查一次额度要经该账号的代理打上游, 一次并发几十个既慢又容易被上游拒 (403)。取到的按接入放进程内存, 回到页面先显示旧值
-// 何时重取同协议 (#861, proto QuotaRefresh): 不在看的 10 分钟补, 在看的 (选中的, 成员页我接入的) 每 2 分钟; 发出与落定后经 invalidate 失效重取
+// 何时重取同协议 (#861, #23241, proto QuotaRefresh): 不在看的 30 分钟补, 在看的 (选中的, 成员页我接入的) 每 20 分钟; 发出与落定后经 invalidate 失效重取
 internal const val CA_QUOTA_TTL_MS = com.hengxin.aioa.proto.QuotaRefresh.STALE_MS
 internal const val CA_QUOTA_CONCURRENCY = 2
 internal const val CA_QUOTA_POLL_MS = com.hengxin.aioa.proto.QuotaRefresh.WATCH_MS

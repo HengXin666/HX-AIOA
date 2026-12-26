@@ -27,13 +27,13 @@ export function laterQuota(uid: string, gw: string, accounts: string[], maxMs: n
   return new Promise((resolve, reject) => void waiting.set(k, { at: now, accounts, resolve, reject }));
 }
 
-/** 等了 maxMs 还没送回 (Worker 中途没了) 就作废, 下次照常取; 返回是否作废。 */
+/** 等了 maxMs 还没送回就作废, 下次清单照常带上让 Worker 再取; 返回是否作废。 */
 export function laterStale(uid: string, gw: string, maxMs: number, now = Date.now()): boolean {
   const k = keyOf(uid, gw);
   const w = waiting.get(k);
   if (!w || now - w.at < maxMs) return false;
   waiting.delete(k);
-  lost.set(k, now);
+  // 慢额度并进下一次调用交回 (#23241): 没等到多半是下一次落在别的 Worker 实例, 不算 Worker 丢了, 下次清单照常带 /quota 让 Worker 再取, 不在 DO 里自取
   w.reject(new Error(ERR_LOST));
   return true;
 }
