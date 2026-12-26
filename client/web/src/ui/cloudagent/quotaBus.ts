@@ -1,4 +1,4 @@
-import { cloudQuotaOf, cloudQuotaSettleDelay, type CloudAccountQuota } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_BATCH_MAX, cloudQuotaOf, cloudQuotaSettleDelay, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { Emitter } from "../../core/emitter";
 
 // 额度的共用缓存与失效 (#187 #861): 插件侧栏, 接入窗口, 群右栏都读写这一份 (sessionStorage, 回到页面先显示旧值)
@@ -45,6 +45,40 @@ export function saveEntry(gw: string, id: string, q: CloudAccountQuota | null, w
   const e: QuotaEntry = { at: Date.now(), q, ...(q === null && why ? { why } : {}) };
   write(gw, { ...readCache(gw), [id]: e });
   return e;
+}
+
+type Got = Map<string, CloudAccountQuota | Error>;
+export type QuotaLoaded = { entries: Record<string, QuotaEntry>; missed: boolean };
+
+/** 取一批 (#1571): 每个账号的读数或取不到的原因写进共用缓存; 整批失败时每个账号都记这个原因。 */
+export async function loadBatch(gw: string, ids: readonly string[], fetch: (gw: string, ids: readonly string[]) => Promise<Got>, _prev: (id: string) => QuotaEntry | undefined): Promise<QuotaLoaded> {
+  let got: Got | null = null;
+  let all: string | undefined;
+  try {
+    got = await fetch(gw, ids);
+  } catch (e) {
+    all = reasonOf(e);
+  }
+  const entries: Record<string, QuotaEntry> = {};
+  for (const id of ids) {
+    const r = got?.get(id);
+    entries[id] = r && !(r instanceof Error) ? saveEntry(gw, id, r) : saveEntry(gw, id, null, all ?? reasonOf(r ?? new Error()));
+  }
+  return { entries, missed: false };
+}
+
+/** 取一个账号: 读数或取不到的原因写进共用缓存。 */
+export async function loadOne(gw: string, id: string, fetch: (gw: string, id: string) => Promise<CloudAccountQuota>, _prev: QuotaEntry | undefined): Promise<QuotaEntry> {
+  try {
+    return saveEntry(gw, id, await fetch(gw, id));
+  } catch (e) {
+    return saveEntry(gw, id, null, reasonOf(e));
+  }
+}
+
+/** 补齐过期的 (#1571): 每 CLOUD_QUOTA_BATCH_MAX 个一个请求, 一批一批来; run 取一批。 */
+export async function sweepBatches(ids: readonly string[], run: (batch: string[]) => Promise<boolean>, alive: () => boolean): Promise<void> {
+  for (let i = 0; alive() && i < ids.length; i += CLOUD_QUOTA_BATCH_MAX) await run(ids.slice(i, i + CLOUD_QUOTA_BATCH_MAX));
 }
 
 const stale = new Emitter<string>();
