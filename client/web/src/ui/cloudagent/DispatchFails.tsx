@@ -1,4 +1,4 @@
-import { DISPATCH_FAIL_KINDS, DISPATCH_FAIL_LABEL, DISPATCH_FAILS_TITLE, DISPATCH_REFUSED_MARK, PATH_DISPATCH_FAILS, dispatchRefused, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_FAIL_KINDS, DISPATCH_FAIL_LABEL, DISPATCH_FAILS_TITLE, DISPATCH_REFUSED_MARK, PATH_DISPATCH_FAILS, dispatchFailTotal, dispatchFailCountText, dispatchRefused, quantDescription, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -44,7 +44,7 @@ function FailRow({ r }: { r: DispatchFailRow }) {
   const refused = dispatchRefused(r.kind);
   const badges = [{ text: DISPATCH_FAIL_LABEL[r.kind], tone: TONE_OF[r.kind] }, ...(refused ? [{ text: DISPATCH_REFUSED_MARK, tone: "danger" as const }] : [])];
   const where = r.topic ? `议题 #${r.topic}` : "群里";
-  return <KitRow title={r.name} sub={`${saidOf(r)} · ${shortTime(r.at)} · ${where}`} value={`${r.count} 次`} tone={TONE_OF[r.kind]} badges={badges} href={hrefOf(r)} attrs={{ "data-fail": r.kind, ...(refused ? { "data-refused": "1" } : {}) }} />;
+  return <KitRow title={r.name} sub={`${saidOf(r)} · ${shortTime(r.at)} · ${where}`} value={dispatchFailCountText(r.count)} tone={TONE_OF[r.kind]} badges={badges} href={hrefOf(r)} attrs={{ "data-fail": r.kind, ...(refused ? { "data-refused": "1" } : {}) }} />;
 }
 
 /** 四类计数 (筛选标签) + 一人一类一行的名单, 点行跳到最后一次原话。 */
@@ -52,12 +52,12 @@ export function DispatchFailsView({ data, fail, load }: ReturnType<typeof useDis
   const [kind, setKind] = useState<DispatchFailKind | null>(null);
   if (fail && !data) return <KitError title="派活没接成的记录取不到" reason={fail} onRetry={load} />;
   if (!data) return <KitLoading rows={3} />;
-  const total = DISPATCH_FAIL_KINDS.reduce((n, k) => n + data.counts[k], 0);
+  const total = dispatchFailTotal(data);
   const rows = kind ? data.rows.filter((r) => r.kind === kind) : data.rows;
   const options = DISPATCH_FAIL_KINDS.map((k) => ({ value: k, label: DISPATCH_FAIL_LABEL[k], count: data.counts[k] }));
   return (
     <div className="flex flex-col gap-3">
-      <KitChips label="按原因筛选" options={options} all="全部" allCount={total} value={kind} onChange={setKind} />
+      <KitChips label="近 3 天按原因筛选" options={options} all="全部" allCount={total} value={kind} onChange={setKind} />
       <KitRowGroup empty={data.rows.length ? `「${kind ? DISPATCH_FAIL_LABEL[kind] : ""}」这一类没有记录` : <KitQuiet icon={<UserX />}>{EMPTY}</KitQuiet>}>
         {rows.map((r) => (
           <FailRow key={`${r.gateway}/${r.agentId}/${r.kind}`} r={r} />
@@ -73,7 +73,7 @@ const refusedCount = (d: DispatchFails | null) => new Set((d?.rows ?? []).filter
 export function DispatchFailsBlock() {
   const s = useDispatchFails();
   const n = refusedCount(s.data);
-  const total = s.data ? DISPATCH_FAIL_KINDS.reduce((x, k) => x + s.data!.counts[k], 0) : undefined;
+  const total = s.data ? dispatchFailTotal(s.data) : undefined;
   return (
     <div className="contents" data-point={POINT_FAILS_OVERVIEW}>
       <KitBlock
@@ -81,7 +81,7 @@ export function DispatchFailsBlock() {
         icon={<UserX />}
         count={total}
         danger={n > 0}
-        hint={n ? `${n} 人拒接过, 不再派` : undefined}
+        hint={quantDescription(n ? `${n} 人拒接过, 不再派` : "", s.data?.quant) || undefined}
         action={
           <Button size="icon-xs" variant="ghost" aria-label="刷新" onClick={s.load}>
             <RefreshCw />
@@ -97,7 +97,7 @@ export function DispatchFailsBlock() {
 /** 云 Agent 页 (人员池) 顶栏按钮打开的名单, 与账号行标记同一份数据。 */
 export function DispatchFailsDialog({ open, onClose, s }: { open: boolean; onClose: () => void; s: ReturnType<typeof useDispatchFails> }) {
   return (
-    <KitOverlay open={open} onClose={onClose} title={DISPATCH_FAILS_TITLE} description="活没接成时记的原因, 点一行看最后一次原话" size="lg" testId={POINT_FAILS_POOL}>
+    <KitOverlay open={open} onClose={onClose} title={DISPATCH_FAILS_TITLE} description={quantDescription("活没接成时记的原因, 点一行看最后一次原话", s.data?.quant)} size="lg" testId={POINT_FAILS_POOL}>
       <div className="contents" data-point={POINT_FAILS_POOL}>
         <DispatchFailsView {...s} />
       </div>

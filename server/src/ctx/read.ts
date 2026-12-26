@@ -26,7 +26,7 @@ import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CT
 import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
 import { topicReach } from "./topic-scope";
-import { topicMessages } from "../topic/points";
+import { topicRows } from "../topic/points";
 
 const MAX_SEQ = Number.MAX_SAFE_INTEGER;
 // 小于它的纯数字是 seq, 大于等于是毫秒时间戳
@@ -55,13 +55,13 @@ export async function guardedReader(c: CtxReq): Promise<CtxReader> {
 }
 
 /** 只读议题的读者 (#844): 这些议题里 before 之前最近 limit 条, 升序。 */
-export async function topicsBefore(rd: CtxReader, ids: readonly number[], before: number, limit: number): Promise<Envelope[]> {
-  const evs = (
-    await Promise.all(ids.map((id) => {
-      const t = rd.core.chats.topics.get(id);
-      return t ? topicMessages(rd.core, t, before, limit) : [];
-    }))
-  ).flat();
+export async function topicsBefore(rd: CtxReader, ids: readonly number[], before: number, limit: number, tomb?: { hit: boolean }): Promise<Envelope[]> {
+  const rows = await Promise.all(ids.map((id) => {
+    const t = rd.core.chats.topics.get(id);
+    return t ? topicRows(rd.core, t, before, limit) : { evs: [], tomb: false };
+  }));
+  if (tomb) tomb.hit = rows.some((r) => r.tomb);
+  const evs = rows.flatMap((r) => r.evs);
   return [...new Map(evs.map((e) => [e.seq, e])).values()].sort((a, b) => a.seq - b.seq).slice(-limit);
 }
 
@@ -149,7 +149,9 @@ export async function messages(c: CtxReq): Promise<Response> {
   let evs: Envelope[];
   // 议题范围读的是它的议题, 不是群流 (#844)
   const only = rd.topicsOnly;
-  if (only) evs = await topicsBefore(rd, only, raw === NEWEST ? MAX_SEQ : (await anchorSeq(store, room, raw) ?? 0) + 1, before ?? limit);
+  // 取到撤回行时不给页模型 (#1849)
+  const tomb = { hit: false };
+  if (only) evs = await topicsBefore(rd, only, raw === NEWEST ? MAX_SEQ : (await anchorSeq(store, room, raw) ?? 0) + 1, before ?? limit, tomb);
   else if (raw === NEWEST) evs = await store.groupBefore(room, MAX_SEQ, before ?? limit, true);
   else {
     const seq = await anchorSeq(store, room, raw);
@@ -162,7 +164,7 @@ export async function messages(c: CtxReq): Promise<Response> {
   const out = outOf(c.url);
   // 读副本按页增量 (#1794): 只给最新一页 (不带 anchor / before / after); 议题范围令牌的 (topicsBefore) 只给说了 relay_model=2 的副本,
   // 窗口是它读得到的议题里最近 limit 条, 副本只按这些议题补页 (第四片), 旧副本照旧拿文本
-  if (out.model && (!only || out.topics) && raw === NEWEST && before === undefined && after === undefined) {
+  if (out.model && (!only || (out.topics && !tomb.hit)) && raw === NEWEST && before === undefined && after === undefined) {
     const w = await rd.windowOf(evs);
     return relayReadHeaders(rd, rd.page(w.msgs, out, { room, head: await store.head() }, { win: w.win, limit, ...(only ? { topics: [...only].sort((a, b) => a - b) } : {}) }), room);
   }

@@ -1,4 +1,4 @@
-import { DISPATCH_STATS_COLUMNS, DISPATCH_STATS_TITLE, PATH_DISPATCH_STATS, ctxWorkOf, dispatchQueuedText, dispatchRunningOf, dispatchStatsAsOf, navHref, type RoomDispatchStats, type DispatchStatsRoom, type PresenceEntry } from "@hx-aioa/protocol";
+import { DISPATCH_STATS_COLUMNS, DISPATCH_STATS_TITLE, PATH_DISPATCH_STATS, ctxWorkOf, dispatchDoneText, dispatchQueuedText, dispatchRunningOf, dispatchStatsAsOf, navHref, quantDescription, type RoomDispatchStats, type DispatchStatsRoom, type PresenceEntry } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -46,7 +46,9 @@ function useDispatchStats(open: boolean) {
   return { data, fail, busy, load };
 }
 
+// 完成一格带本群完成率, 各群横着比 (#1736)
 const cellOf = (r: DispatchStatsRoom, key: (typeof DISPATCH_STATS_COLUMNS)[number]["key"], busy: Record<string, number>): string => {
+  if (key === "done") return dispatchDoneText(r);
   if (key !== "running") return String(r[key]);
   const n = busy[r.room] ?? r.running;
   const q = dispatchQueuedText(r.queued);
@@ -66,7 +68,7 @@ export function DispatchStatsDialog({ open, onClose }: { open: boolean; onClose:
   ]);
   const body = fail && !data ? <KitError title="调度统计取不到" reason={fail} onRetry={load} /> : !data ? <KitLoading rows={4} /> : rows.length ? <KitTable cols={["群", ...DISPATCH_STATS_COLUMNS.map((c) => c.label)]} rows={rows} /> : <KitQuiet>{EMPTY}</KitQuiet>;
   return (
-    <KitOverlay open={open} onClose={onClose} title={DISPATCH_STATS_TITLE} description={data ? dispatchStatsAsOf(data.now) : undefined} size="lg"
+    <KitOverlay open={open} onClose={onClose} title={DISPATCH_STATS_TITLE} description={data ? quantDescription(dispatchStatsAsOf(data.now), data.quant) : undefined} size="lg"
       footer={
         <Button variant="outline" onClick={load}>
           <RefreshCw />

@@ -27,3 +27,5 @@
 ## 切点
 
 - `dispatch.stats.read` (服务端, 登记在协议 `AOP_POINTS`): 入参 `{ uid, since, now }`, 结果 `RoomDispatchStats`; `core:bridge-window` 就是上面那条查询加协议 `dispatchStatsCount` 归总。插件可改口径或加群; 出口再按看的人收窄群, 切面放宽不了可见范围。
+
+- 可比 (#1736): 超时含落定原因是超时的, 响应带 `totals` / `prev` / `quant`, 见 [quant-compare.md](quant-compare.md)。

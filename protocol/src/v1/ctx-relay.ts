@@ -78,7 +78,8 @@ export const CTX_RELAY_MODEL_TOPICS = "2";
 export type CtxRelayWin = { seq: number; m?: CtxMsg };
 // tz: 渲染用的时区偏移 (分钟), 不给是 renderCtx 默认的 CTX_TZ_OFFSET_MIN
 // topics: 议题范围令牌读群尾巴 (#1794 第四片): 窗口是这些议题里最近 limit 条 (topicsBefore), 副本只按这些议题的流事件与 row 帧补页
-export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz?: number; prefix: string; text: string; cursor?: number; topics?: number[] };
+// snap: 引用与合并转发摘要是消息里的快照 (令牌没有过滤规则, 读时不按原消息重算), 原消息改了不改这一页; 副本据此只在窗口里有那条时才作废 (#1794)
+export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz?: number; prefix: string; text: string; cursor?: number; topics?: number[]; snap?: true };
 
 // 人员池镜像 (#1803): 连上与之后每次颁发人调度状态变了推一帧; mirror 为 null 是这把令牌此刻不能调度 (没 dispatch, 没开云 Agent 插件), 副本丢掉镜像;
 // gw 是每个网关的直连地址 (含 /v1 前缀) 与令牌, 只留在 hxoad 取网关用, 不给 CLI

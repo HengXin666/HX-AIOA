@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, MENTION_REASON, PATH_AVATAR, PATH_CHATS, PATH_CTX_GRANTS, PATH_SETTINGS, type ChatMeta, type CtxGrant, type ProjectsView } from "@hx-aioa/protocol";
+import { BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, MENTION_REASON, PATH_AVATAR, PATH_CHATS, PATH_CTX_GRANTS, PATH_SETTINGS, type ChatMeta, type CtxGrant, type ProjectsView } from "@hx-aioa/protocol";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 
 // ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
+// &board=25885: 线上 2026-12-26 19:50 UTC 那 5 个 "异常" (@ 后 5 分钟没开工, 网关其实在忙前一件); &board=25885fix: 同一幕修后, 截止核对网关忙闲, 5 个是工作中写排在后面
 // &board=busy: 侧栏 Agent 状态 (#1490) 有桥接工作中 (在议题里), 读写 Agent 自报处理中, 出错, 超时, 在线待命与空闲; &board=idle: 没人在跑, 只有空闲与一个出错; 加 &hash=%23/overview/bots 看 Agent 看板整页; 两种都给各群在读里我接入的那几个, 行右键 / ⋯ 菜单 (#1507) 是全的
 const params = new URLSearchParams(location.search);
 const CH = "1001";
@@ -90,7 +91,19 @@ async function boot(): Promise<void> {
   if (BOARD) {
     presence.attach();
     const now = Date.now();
-    if (BOARD === "busy") {
+    if (BOARD?.startsWith("25885")) {
+      const fixed = BOARD === "25885fix";
+      const five: [string, string, number, number][] = [["ctx_x1", "服务端开发-小寻", 23965, 95], ["ctx_x2", "量化开发-小比", 24450, 94], ["ctx_x3", "服务端开发-小统", 24429, 94], ["ctx_x4", "服务端开发-小降", 23241, 91], ["ctx_x5", "$议题优化", 22727, 5]];
+      const row = ([id, name, topic, ago]: (typeof five)[number]) =>
+        fixed
+          ? { id: `ctx:${id}`, name, topic, until: now + CTX_BRIDGE_TIMEOUT_MS, work: { state: "working" as const, due: now + CTX_BRIDGE_TIMEOUT_MS, live: BRIDGE_REASON.queued, at: now - ago * 1000 } }
+          : { id: `ctx:${id}`, name, topic, until: now + 120_000, work: { state: "failed" as const, reason: BRIDGE_REASON.unstarted, at: now - ago * 1000 } };
+      link.frames.emit({ t: "presence", channel: CH, listening: [], typing: [
+        { id: "ctx:ctx_w1", name: "架构开发-小选型", topic: 24789, until: now + CTX_BRIDGE_TIMEOUT_MS, work: { state: "working", due: now + CTX_BRIDGE_TIMEOUT_MS, live: "正在调用工具: run_subagent", at: now - 20_000 } },
+        { id: "ctx:ctx_w2", name: "开发-信息流UI优化", topic: 25810, until: now + CTX_BRIDGE_TIMEOUT_MS, work: { state: "working", due: now + CTX_BRIDGE_TIMEOUT_MS, live: "正在执行 pnpm run typecheck", at: now - 60_000 } },
+        ...five.map(row),
+      ] });
+    } else if (BOARD === "busy") {
       link.frames.emit({ t: "presence", channel: CH, listening: [], typing: [
         { id: "ctx:ctx_h1", name: "前端开发-衡汐", until: now + CTX_BRIDGE_TIMEOUT_MS, topic: 20295, work: { state: "working", due: now + CTX_BRIDGE_TIMEOUT_MS, live: "正在执行 pnpm run typecheck", at: now - 40_000 } },
         { id: "ctx:ctx_p1", name: "NeKo-PM", until: now + 120_000 },

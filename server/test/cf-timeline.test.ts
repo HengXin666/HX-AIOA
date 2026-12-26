@@ -108,3 +108,23 @@ test("数据集查不到: 只把它的序列标 unavailable, 其它照常", () =
   assert.deepEqual(by.d1StoredBytes!.points, [100, 100, 100]);
   assert.deepEqual(new Set(tl.series.map((s) => s.product)), new Set(["do", "d1", "worker"]));
 });
+
+test("昨天同时段 (#1736): 昨天的桶进 prev, 收完的桶比昨天, 超红线按每桶摊; 昨天没查到不带", () => {
+  const now = DAY + 3 * H + 1;
+  const row = (t: number, rowsWritten: number) => ({ dims: { datetimeHour: iso(t) }, val: { duration: 0, rowsRead: 0, rowsWritten } });
+  // 红线 10 万 × 10% / 24 = 416.7 行每小时: 今天 0-2 时 500, 500, 100 (超 2 个), 昨天同时段 100, 500, 100 (超 1 个)
+  const Y = DAY - 24 * H;
+  const doPer = [row(Y, 100), row(Y + H, 500), row(Y + 2 * H, 100), row(Y + 5 * H, 9999), row(DAY, 500), row(DAY + H, 500), row(DAY + 2 * H, 100), row(DAY + 3 * H, 50)];
+  const tl = buildTimeline("1h", now, { doPer });
+  const w = tl.series.find((s) => s.key === "doRowsWritten")!;
+  assert.equal(w.prev!.length, 24);
+  assert.deepEqual(w.prev!.slice(0, 3), [100, 500, 100]);
+  assert.equal(w.red, 10_000);
+  assert.equal(w.quant![0]!.text, "DO 行写入 00–03 时 1,100 行, 昨天同时段 700 行, 多 57.1%, 变差");
+  assert.equal(w.quant![0]!.verdict, "bad");
+  assert.equal(w.quant![1]!.text, "超红线 (每小时 416.7 行) 的时段 2 个, 昨天同时段 1 个, 多 1 个, 变差");
+  const solo = buildTimeline("1h", now, { doPer: doPer.filter((r) => Date.parse(r.dims.datetimeHour) >= DAY) });
+  const s2 = solo.series.find((s) => s.key === "doRowsWritten")!;
+  assert.equal(s2.prev, undefined);
+  assert.deepEqual(s2.quant, []);
+});

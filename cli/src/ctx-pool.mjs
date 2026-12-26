@@ -27,25 +27,27 @@ export function poolLine(a) {
   return `${b?.name ?? a.name} (${idOf(a)}) | ${b ? where(b) : "未接入"} | ${doing}${stale} |${quotaText(a) || " 额度未知"}`;
 }
 
-/** 分段: 在干活, 待报到, 可复用 (已接入空闲, 派活直接改议题), 未接入有额度 (前 5 个), 额度用完与卡住的, 拒接过的 (#1294); 首行总数, 次行派活没接成四类次数。 */
+/** 分段: 在干活, 待报到, 可复用 (已接入空闲, 派活直接改议题), 未接入有额度 (前 5 个), 别处忙的, 额度用完与卡住的, 拒接过的 (#1294); 首行总数, 次行近 3 天派活没接成四类次数。
+ * 口径 (#1736): 在干活, 待报到, 可复用的首行数取服务端 stats (协议 agent-pick.ts dispatchStats, 同一份判据), 分段按同样判据筛: 在干活只算本群桥接在跑的, 可复用只算桥接空闲且可派的 (同服务端 reuseBridge); 没经桥接却忙的单列 "别处忙" */
 export function poolLines(r) {
   const s = r.stats ?? {};
   const pickable = new Set((r.pick ?? []).map(idOf));
   const rows = r.agents ?? [];
-  const working = rows.filter((a) => WORKING.includes(a.bridge?.state) || (a.busy && !a.bridge));
+  const working = rows.filter((a) => WORKING.includes(a.bridge?.state));
+  const elsewhere = rows.filter((a) => a.busy && !a.bridge);
   // 待报到: 接入说明送到了还没报到, 忙但没开工, 不算在干活 (#1795)
   const pending = rows.filter((a) => a.bridge?.state === "pending");
-  const reusable = (r.pick ?? []).filter((a) => a.bridge?.state === "idle" || (a.attached && !a.bridge));
+  const reusable = (r.pick ?? []).filter((a) => a.bridge?.state === "idle");
   const fresh = (r.pick ?? []).filter((a) => !a.attached && !a.bridge);
   const refused = rows.filter((a) => a.refused && !working.includes(a));
-  const blocked = rows.filter((a) => !pickable.has(idOf(a)) && !working.includes(a) && !a.refused && (a.quotaOut || a.quotaLeft === 0 || STUCK.includes(a.bridge?.state)));
+  const blocked = rows.filter((a) => !pickable.has(idOf(a)) && !working.includes(a) && !elsewhere.includes(a) && !a.refused && (a.quotaOut || a.quotaLeft === 0 || STUCK.includes(a.bridge?.state)));
   const sec = (title, list, max = list.length) => [`${title} ${list.length}:`, ...list.slice(0, max).map((a) => `  ${poolLine(a)}`), ...(list.length > max ? [`  ... 另 ${list.length - max} 个 (hxaioa ctx agents --pick)`] : [])];
   const stale = rows.filter((a) => a.bridge?.noWorkspace).length;
-  const head = `共 ${s.total ?? rows.length} 个: 在干活 ${working.length}, 待报到 ${pending.length}, 可复用 ${reusable.length}${stale ? `, 旧接入没带工作区 ${stale} (hxaioa ctx reconnect --stale 一次重开)` : ""}, 未接入有额度 ${fresh.filter((a) => (a.quotaLeft ?? 0) > 0).length}, 额度用完 ${s.quotaOut ?? 0}, 可派里额度充足 ${(r.pick ?? []).filter(quotaAmple).length}`;
+  const head = `共 ${s.total ?? rows.length} 个: 在干活 ${s.working ?? working.length}, 待报到 ${s.pending ?? pending.length}, 可复用 ${s.reusable ?? reusable.length}${stale ? `, 旧接入没带工作区 ${stale} (hxaioa ctx reconnect --stale 一次重开)` : ""}, 未接入有额度 ${fresh.filter((a) => (a.quotaLeft ?? 0) > 0).length}, 额度用完 ${s.quotaOut ?? 0}, 可派里额度充足 ${(r.pick ?? []).filter(quotaAmple).length}`;
   const first = (r.pick ?? [])[0];
   const next = !first ? "没有可派的人" : reusable.includes(first) ? `下一个派活会复用 ${first.bridge?.name ?? first.name}${sizeTag(first)} (hxaioa ctx dispatch auto)` : `${reusable.length ? "可复用的额度小, 排在后面" : "没有可复用的"}, 下一个派活接新的 ${first.name}${sizeTag(first)}`;
-  const fails = r.fails ? [`派活没接成: ${Object.entries(FAIL_LABEL).map(([k, v]) => `${v} ${r.fails[k] ?? 0}`).join(", ")}`] : [];
-  return [head, ...fails, ...sec("在干活", working), ...(pending.length ? sec("待报到 (没开工)", pending) : []), ...sec("可复用", reusable), ...sec("未接入可派", fresh, FRESH_MAX), ...(blocked.length ? sec("额度用完或卡住", blocked) : []), ...(refused.length ? sec("拒接过 (不再派)", refused) : []), next].join("\n");
+  const fails = r.fails ? [`近 3 天派活没接成: ${Object.entries(FAIL_LABEL).map(([k, v]) => `${v} ${r.fails[k] ?? 0}`).join(", ")}`] : [];
+  return [head, ...fails, ...sec("在干活", working), ...(pending.length ? sec("待报到 (没开工)", pending) : []), ...sec("可复用", reusable), ...sec("未接入可派", fresh, FRESH_MAX), ...(elsewhere.length ? sec("别处忙 (不经本群派活)", elsewhere) : []), ...(blocked.length ? sec("额度用完或卡住", blocked) : []), ...(refused.length ? sec("拒接过 (不再派)", refused) : []), next].join("\n");
 }
 
 export const POOL_SUB = {

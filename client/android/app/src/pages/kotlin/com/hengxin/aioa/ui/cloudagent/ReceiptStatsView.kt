@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.DispatchStats
+import com.hengxin.aioa.proto.Quant
 import com.hengxin.aioa.proto.ReceiptStats
 import com.hengxin.aioa.proto.ReceiptStatsData
 import com.hengxin.hxui.Aioa
@@ -38,7 +39,7 @@ fun ReceiptStatsBody(v: ReceiptStatsUi, onRefresh: () -> Unit = {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(ReceiptStats.TITLE, c.text, 16, weight = FontWeight.SemiBold)
-                v.data?.let { Text(DispatchStats.asOf(it.now), c.textSecondary, 12) }
+                v.data?.let { Text(Quant.description(DispatchStats.asOf(it.now), it.quant), c.textSecondary, 12) }
             }
             HxButton("刷新", onRefresh, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "refresh-cw")
         }
@@ -51,7 +52,7 @@ fun ReceiptStatsBody(v: ReceiptStatsUi, onRefresh: () -> Unit = {}) {
                 // 说明与合计行是次要文字不是空态 (Web 借 KitQuiet 的灰字; 安卓 KitQuiet 带空态图标, 用 Paragraph 画灰字)
                 Paragraph(ReceiptStats.NOTE, c.textSecondary, 12)
                 KitTable(ReceiptStats.HEADERS, ReceiptStats.rows(d))
-                Paragraph(ReceiptStats.totalText(d.agents), c.textSecondary, 13)
+                Paragraph(ReceiptStats.totalText(d), c.textSecondary, 13)
             }
         }
     }

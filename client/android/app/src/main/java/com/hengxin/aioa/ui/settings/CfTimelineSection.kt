@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.proto.ApiPaths
+import com.hengxin.aioa.proto.Quant
+import com.hengxin.aioa.proto.QuantLine
 import com.hengxin.hxui.KitLoading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +47,7 @@ private class CfTlSeries(
     val product: String, val label: String, val unit: String, val level: Boolean, val limit: Double?, val total: Double,
     val points: List<Float>, val cumulative: List<Float>, val projected: List<Float?>,
     val ratio: Double?, val endOfDay: Double?, val overAt: Long?, val over: Boolean, val unavailable: String?,
+    val quant: List<QuantLine> = emptyList(),
 )
 
 private class CfTimelineData(val start: Long, val bucketMs: Long, val count: Int, val resetAt: Long, val at: Long, val series: List<CfTlSeries>)
@@ -59,6 +62,7 @@ private fun series(o: JSONObject): CfTlSeries {
         o.optString("product"), o.optString("label"), o.optString("unit"), o.optString("kind") == "level", o.optNum("limit"), o.optDouble("total", 0.0),
         o.optJSONArray("points").floats(), o.optJSONArray("cumulative").floats(), o.optJSONArray("projected").nullableFloats(),
         p?.optNum("ratio"), p?.optNum("endOfDay"), p?.optNum("overAt")?.toLong(), p?.optBoolean("over") == true, o.optString("unavailable").ifEmpty { null },
+        Quant.parse(o.optJSONArray("quant")),
     )
 }
 
@@ -90,7 +94,16 @@ private fun projectionText(s: CfTlSeries): Pair<String, Boolean> {
     }
 }
 
+/** 同 Web seriesText (#1736): 有可比行先说今天对昨天同时段与超红线的时段, 再接推算; 红只看可比行有没有变差。 */
+private fun seriesText(s: CfTlSeries): Pair<String, Boolean> {
+    val (p, danger) = projectionText(s)
+    if (s.quant.isEmpty()) return p to danger
+    return "${s.quant.joinToString("; ") { it.text }} · $p" to Quant.anyBad(s.quant)
+}
+
 private fun summaryOf(list: List<CfTlSeries>): String {
+    val lines = list.flatMap { it.quant }
+    (lines.firstOrNull { it.verdict == Quant.BAD } ?: lines.firstOrNull())?.let { return it.text }
     val top = list.filter { it.unavailable == null && it.limit != null }
         .maxByOrNull { if (it.level) it.total / it.limit!! else it.ratio ?: 0.0 }
     return top?.let { "${it.label}: ${projectionText(it).first}" } ?: list.firstNotNullOfOrNull { it.unavailable }.orEmpty()
@@ -143,7 +156,7 @@ private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineDa
 private fun SeriesCard(s: CfTlSeries, tl: CfTimelineData) {
     val c = Aioa.colors
     val pal = chartPalette()
-    val (text, danger) = projectionText(s)
+    val (text, danger) = seriesText(s)
     // 取不到的项 total 是默认 0, 大数字写 "-" 而不是假的 0.0 %
     val ratio = s.limit?.takeIf { it > 0 && s.unavailable == null }?.let { s.total / it }
     val value = if (s.unavailable != null) "-" else ratio?.let { String.format(Locale.US, "%.1f", it * PCT) } ?: amount(s.total, s.unit)
