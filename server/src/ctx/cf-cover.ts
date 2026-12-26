@@ -445,24 +445,25 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   const env = core.env;
   const others: Named[] = [];
   const watch = watcherOf(env);
-  let watched = false;
-  if (watch) {
-    const rep = await watch.meterReport(prev).catch(() => null);
-    if (rep) others.push({ name: WATCHER, rep });
-    watched = !!rep;
-  }
-  if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID) return { sql: mergeReports(own, others) };
+  const on = !!(env.CF_API_TOKEN && env.CF_ACCOUNT_ID);
   const end = prev ? Math.floor(now / DAY_MS) * DAY_MS : now;
   const start = prev ? end - DAY_MS : Math.floor(now / DAY_MS) * DAY_MS;
-  let bill: Billed;
-  try {
-    // #1394: 新键 + 取回后验形状, 部署前留下的老形状 (没有桶) 不用, 直接重取
-    const load = () => billedObjects(core, start, end);
-    const hit = await cfCached<unknown>(`do-objects-v2:${prev ? "prev" : "now"}:${new Date(start).toISOString().slice(0, 10)}`, CACHE_MS, now, load);
-    bill = validBilled(hit) ? hit : await load();
-  } catch (e) {
-    return { sql: mergeReports(own, others), coverError: e instanceof Error ? e.message : String(e) };
-  }
+  // #1906: HxoaWatcher 的计量与账单对象互不依赖, 一起等 (原来先等 Watcher 再查账单, 主 Hub 在两段网络等待里都算时长)
+  const billP: Promise<{ bill: Billed } | { error: string }> | null = on
+    ? (async () => {
+        // #1394: 新键 + 取回后验形状, 部署前留下的老形状 (没有桶) 不用, 直接重取
+        const load = () => billedObjects(core, start, end);
+        const hit = await cfCached<unknown>(`do-objects-v2:${prev ? "prev" : "now"}:${new Date(start).toISOString().slice(0, 10)}`, CACHE_MS, now, load);
+        return { bill: validBilled(hit) ? hit : await load() };
+      })().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }))
+    : null;
+  const wrep = watch ? await watch.meterReport(prev).catch(() => null) : null;
+  if (wrep) others.push({ name: WATCHER, rep: wrep });
+  const watched = !!wrep;
+  if (!billP) return { sql: mergeReports(own, others) };
+  const billed0 = await billP;
+  if ("error" in billed0) return { sql: mergeReports(own, others), coverError: billed0.error };
+  const bill = billed0.bill;
   const main = mainHubId(env).toString();
   const watcher = watcherId(env)?.toString();
   const subs = new Map((core.users.list?.() ?? []).filter((u) => u.role !== "owner").map((u) => [userHubId(env, u.id).toString(), u]));
@@ -475,11 +476,12 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   // 子号只取账单量最大的几个 (#1344): 不排序时取到谁看账单返回顺序, 大头可能被漏掉
   const active = named.filter((x) => x.u && (x.o.rowsRead > 0 || x.o.rowsWritten > 0)).sort((a, b) => b.o.rowsRead + b.o.rowsWritten - (a.o.rowsRead + a.o.rowsWritten)).slice(0, SUB_MAX);
   const got = new Set<string>();
-  for (const x of active) {
-    const rep = await userHub(env, x.u!.id).meterReport(prev).catch(() => null);
-    if (rep) others.push({ name: x.name, rep });
-    if (rep) got.add(x.o.id);
-  }
+  // #1906: 几个子号 Hub 的计量一起取, 按账单量的顺序并进来 (原来逐个等)
+  const reps = await Promise.all(active.map((x) => userHub(env, x.u!.id).meterReport(prev).catch(() => null)));
+  active.forEach((x, i) => {
+    const rep = reps[i];
+    if (rep) others.push({ name: x.name, rep }), got.add(x.o.id);
+  });
   const picked = new Set(active.map((x) => x.o.id));
   // #1387: 每个账单对象标状态, 没计量的也进分母
   const statusOf = (x: (typeof named)[number]): CfObjectStatus => {
