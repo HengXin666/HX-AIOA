@@ -42,7 +42,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 - 议题里的消息不在群流 (search 只扫 `topic IS NULL`), 不作废; 不在 Lanes 里的群 (room 条件外) 不作废。
 - 群消息: 一定不命中 (纯文本, `seq == cursor`, 正文缺 q 的某个正向词或发送者不在 from 里) 且照 search.ts 分页 (10 起翻倍到 200) 算出各群多读的行合计 ≤ 2,000 时保留, 否则作废。新消息都比原来的新, 归并时先取出, 每群取出 popped + k 条; 群读完的多读 k 行, 其余读到覆盖它的那一页 (不是最后一条命中所在、也没读到 30 天外的群, 恰好取完一页还会补下一页)。
 - `ctx_relay_dirty me` 只作废 ctx/me, 不动搜索。
-- `ctx_relay_dirty row` (读得到的群里一条不进流的群消息) 按群计入 k; `tasks` (这把令牌的任务群可能变了: 转发行写入, 触发落库) 作废全部搜索; `scope` (读得到的群变了) 作废全部缓存; `room` 作废全部搜索; until 到期、最早命中过了 30 天、10 分钟、重连都作废。
+- `ctx_relay_dirty row` (读得到的群里一条不进流的群消息) 按群计入 k; `tasks` (这把令牌的任务群可能变了: 转发行写入, 触发落库) 作废全部搜索; `scope` (读得到的群变了, 读不出群集合或一次变了超过 20 个群时才推) 作废全部缓存; 变的群不多时 Hub 改推每个变了的群一对 `room` + `topics` (不带 seq, #1794), 只作废那个群的群尾巴, 议题页, 议题列表, 碰到它的单条回应与全部搜索, 别的群的页与 ctx/me, bridges, 看板留着; `room` 作废全部搜索; until 到期、最早命中过了 30 天、10 分钟、重连都作废。
 - 有 Notes 的搜索命中时, 副本经 relay WS 上行 `{"t":"ctx_relay_read","what":"search","q","rooms"}`, CF 按此刻的任务群给每个任务群记一行跨群读 (同直接搜索的执行记录; 只认令牌读得到的群, 最多 50 个); 上行不了当 miss (`miss_down`) 去 CF。
 - 命中原样给回 Hub 回应的 `X-Ctx-Cursor` `X-Ctx-Gap` `X-Ctx-Room` 与上面三个头。
 
@@ -69,4 +69,4 @@ hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 
 - 流事件带 `msg` (只给读副本连接): 落在这一页的 (议题页按 topicId, 群尾巴按群且不在议题里) seq 比窗口新的补进页尾, 超出 limit 去掉最早一条, 重渲染; seq 不比窗口新 (原地改的旧条) 或没带 msg 的作废。
 - `ctx_relay_dirty row` 带 seq (议题里的另带 topic): 令牌看不到的一行也占窗口, 比窗口新的挪窗口, 否则作废; 带 topic 的不算搜索读行。
 - 改卡, 改消息, 表情 (`topics` / `room` dirty), 任务群变 (`tasks`), 到期 (`until`, 10 分钟) 照旧作废。
-
+- 读得到的群变了 (Hub 订阅重算时发现, 不是新消息): 只按变了的群推 `room` + `topics`, 其余群的页留着继续补页; 群集合读不出或一次变了超过 20 个群才推 `scope` 整份作废 (`server/src/ctx/stream-hub.ts` `scopeDirty`)。

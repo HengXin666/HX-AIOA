@@ -40,6 +40,10 @@ import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan
 // 全局消息流的投递核心 (#1033 片1): 外接令牌与群密钥 (#1195) 的订阅, listen 预设都经它推与等
 // 记住最近这么多条直连 ask 的发起令牌 (只在内存), 再早的按同一颁发人回退
 const ASK_KEEP = 500;
+// 读得到的群一次变了超过这么多个, 照旧整份作废 (scope)
+const SCOPE_ROOMS_MAX = 20;
+// 一个群看不看得到变了: 群尾巴与议题页 (room), 议题列表 (topics)
+const ROOM_DIRTY: readonly CtxRelayDirtyWhat[] = ["room", "topics"];
 // WS 订阅的读者 (范围, 议题, 读防护) 在内存里缓存多久再按当前令牌或 key 重算
 const SUB_TTL_MS = 60_000;
 const ERR_STREAM_SUB = "订阅已失效";
@@ -305,8 +309,8 @@ export class StreamHub {
       const sub = keyId ? await this.keySub(keyId, att.stream ?? {}) : await subFor(core, g!, att.stream ?? {}, "ws");
       if (sub === null) return (close(ws), null);
       if (typeof sub === "string") return (close(ws, ERR_STREAM_SUB), null);
-      // 读副本 (#1529): 令牌读得到的群变了 (改范围, 进出群, 群主关读), 副本的缓存全部作废
-      if (cached && att.relay && seen(cached.sub) !== seen(sub)) sendFrame(ws, { t: "ctx_relay_dirty", what: "scope", ts: Date.now() } satisfies CtxRelayDirty);
+      // 读副本 (#1529): 令牌读得到的群变了 (改范围, 进出群, 群主关读), 只让变了的群作废 (#1794)
+      if (cached && att.relay) for (const f of scopeDirty(cached.sub, sub)) sendFrame(ws, f);
       this.subs.set(ws, (cached = { sub, at: Date.now() }));
     }
     return cached.sub;
@@ -390,8 +394,22 @@ function presetFilter(ws: WebSocket): CtxStreamFilter {
   }
 }
 
-// 订阅读得到的群 (#1529): 重算前后不同就让副本全部作废
+// 订阅读得到的群 (#1529): 重算前后不同才让副本作废
 const seen = (s: StreamSub): string => (isGrantSub(s) ? [...(s.rd.guard?.only ?? [])].sort().join(",") : "");
+const onlyOf = (s: StreamSub): ReadonlySet<string> | null => (isGrantSub(s) && s.rd.guard ? s.rd.guard.only : null);
+
+/**
+ * 读得到的群变了时给副本的作废帧 (#1794): 群尾巴, 议题页, 议题列表只随自己那个群看不看得到变, 只按变了的群推 room 与 topics
+ * (副本据此作废那个群的页, 全部搜索与碰到它的单条回应); 读不出群集合或变得太多照旧推 scope 整份作废。
+ */
+export function scopeDirty(was: StreamSub, now: StreamSub, ts = Date.now()): CtxRelayDirty[] {
+  if (seen(was) === seen(now)) return [];
+  const a = onlyOf(was);
+  const b = onlyOf(now);
+  const changed = a && b ? [...new Set([...a, ...b])].filter((r) => a.has(r) !== b.has(r)).sort() : null;
+  if (!changed || changed.length > SCOPE_ROOMS_MAX) return [{ t: "ctx_relay_dirty", what: "scope", ts }];
+  return changed.flatMap((room) => ROOM_DIRTY.map((what): CtxRelayDirty => ({ t: "ctx_relay_dirty", what, room, ts })));
+}
 
 function isRelay(ws: WebSocket): boolean {
   try {
