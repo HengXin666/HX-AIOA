@@ -54,9 +54,11 @@ export const CTX_RELAY_READ_Q_MAX = 500;
 // 每次请求副本最多等多久建连 (超了 503)
 export const CTX_RELAY_CONNECT_MS = 4000;
 
-// relay 模式的流连接多推的帧: 插件数据 (看板在待办插件里), 议题, 已有消息 (改, 表情, 投票, 钉) 变了, 副本作废对应缓存 (不带内容, 下一次读再取)
+// relay 模式的流连接多推的帧: 插件数据 (看板在待办插件里), 议题, 已有消息的正文 (改消息, 议题卡) 变了, 副本作废对应缓存 (不带内容, 下一次读再取); 表情, 投票, 钉, 回合临时帧不推 (#1680)
 // 桥接状态按 ctx_op 帧作废, 不另发
 // tasks (#1529): 这把令牌的任务群可能多了 (转发或触发落库), 副本作废有任务群的搜索; scope: 令牌读得到的群变了, 副本全部作废
 // row (#1529): 读得到的群里多了一条令牌看不到的群消息 (不进流), 副本搜索按群计多读的行
 export type CtxRelayDirtyWhat = "pdata" | "topics" | "room" | "tasks" | "scope" | "row";
-export type CtxRelayDirty = { t: "ctx_relay_dirty"; what: CtxRelayDirtyWhat; room?: string; ts: number };
+// 精确失效 (#1680, 可选, 旧副本不认照整群作废): room 带 seq (正文改了的那条) 与 topic (它所在的议题); topics 带 topic 表示只改了这个议题
+// 新字段不能和 hxoad 帧结构里已有的键 (text cursor what room ...) 同名换类型, 否则旧版整帧解析失败
+export type CtxRelayDirty = { t: "ctx_relay_dirty"; what: CtxRelayDirtyWhat; room?: string; seq?: number; topic?: number; ts: number };
