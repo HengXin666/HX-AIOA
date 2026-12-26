@@ -422,7 +422,6 @@
     "protocol/src/v1/feed-refill.ts": "feed.refill.deliver",
     "server/src/api-feed-refill.ts": "feed.refill.deliver",
     "client/web/src/core/feed-refill.ts": "feed.refill.deliver",
-    "client/web/src/ui/chat/turn-record.ts": "ui.chat.turn.record",
     "client/web/src/core/release-notes-model.ts": "web.update.notes",
     "client/web/src/core/release-notes.ts": "web.update.notes",
     "protocol/src/v1/release-notes.ts": "web.update.notes",

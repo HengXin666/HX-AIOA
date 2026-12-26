@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { isEmptyWord, POINT_WORK_PILL, PROGRESS_STEP_UNNAMED, type AgentWork } from "@hx-aioa/protocol";
+import { isEmptyWord, POINT_TURN_LOCATE, POINT_WORK_PILL, PROGRESS_STEP_UNNAMED, TURN_JUMP, type AgentWork } from "@hx-aioa/protocol";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { KitGlow, KitOrbit, KitRow, KitRowGroup } from "../kit";
 import { AgentWorkDetail } from "../chat/AgentWork";
@@ -212,8 +212,8 @@ export function ChatStatusLine({ children, live }: { children?: ReactNode; live?
 }
 
 // work: 它在本群做的活 (切点 ui.chat.agent.work, #779); running: 头像光环转不转 (在线状态里在干活, 或卡在做)
-// where: 在哪个群 (侧栏全局入口跨群列, 写在名字后)
-export type ChatAgentRailItem = { id: string; name: string; text: string; face: ReactNode; work?: AgentWork | null; running?: boolean; where?: string; onOpen?: () => void };
+// where: 在哪个群 (侧栏全局入口跨群列, 写在名字后); onLocate: 跳到它在本群最近的回合 (#1859, 切点 ui.chat.turn.locate)
+export type ChatAgentRailItem = { id: string; name: string; text: string; face: ReactNode; work?: AgentWork | null; running?: boolean; where?: string; onOpen?: () => void; onLocate?: () => void };
 
 /** 没有进度的行写此刻动态; 只有空词 (工作中, 上游已开始) 时明说没上报步骤名 (#879), 不原样摆空词。 */
 const railSub = (x: ChatAgentRailItem): string => {
@@ -250,8 +250,10 @@ export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
   const label = items.length === 1 ? `${items[0]!.name} ${RAIL_WORKING}` : `${items.length} 个 Agent ${RAIL_WORKING}`;
+  // 胶囊旁的 跳到它的消息: 取在干活的那个, 没有取第一个有回合的
+  const jumpTo = items.find((x) => x.onLocate && x.running !== false) ?? items.find((x) => x.onLocate);
   return (
-    <div className={`flex px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
+    <div className={`flex items-center gap-1 px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="h-10 max-w-full gap-2.5 rounded-full pr-4 pl-2" data-agent-rail-pill="">
@@ -270,6 +272,12 @@ export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
           <AgentRailList items={items} onPicked={() => setOpen(false)} />
         </PopoverContent>
       </Popover>
+      {jumpTo && (
+        <Button variant="ghost" size="sm" className="h-10 shrink-0 gap-1.5 rounded-full text-xs" onClick={jumpTo.onLocate} data-slot="turn-locate" data-point={POINT_TURN_LOCATE}>
+          {items.length > 1 ? `${jumpTo.name} · ${TURN_JUMP}` : TURN_JUMP}
+          <ArrowDown />
+        </Button>
+      )}
     </div>
   );
 }

@@ -162,6 +162,8 @@ if (Q.has("card")) {
 // 回合卡 (#687 #22166): &turn [&live] [&chat] [&ins] [&wake], 假数据与假接口在 turn-mock.ts
 const TURNS = turnScenario({ q: Q, ev, now: NOW, lin });
 MESSAGES.push(...(TURNS.messages as typeof MESSAGES));
+// &layout=jump (#1859): 回合版式 B 一键定位; 不给是默认 A 顶到最新 (配 &turn&chat 看工作中那条被林刷上去后的位置)
+if (Q.get("layout") === "jump") appearance.set({ agentLayout: "jump" });
 // &conv (#861, 同安卓 BridgeThreadShotTest): 我 @ 桥接的 Grok (带一张截图), 中间林说了别的, Grok 分段回复 (一条带图), 林引用它的回复补充, 我引用林的补充再补充:
 // 根留在原位, 补充与回复挂在根下, 默认只露最新一条; &conv=open 展开, &conv=menu 展开后右键串里林那条, &conv=jump 点最新一条的引用跳到收着的那条;
 // &conv=multi 一条 @ Grok 和 Codex, 根只出现一次, 各挂一串

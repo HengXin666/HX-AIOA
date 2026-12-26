@@ -1,12 +1,13 @@
 import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
-import { TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, type TopicRefLook } from "@hx-aioa/protocol";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefLookOf, useAppearance, type ChatLook } from "../../core/appearance";
+import { AGENT_LAYOUT_DEFAULT, AGENT_LAYOUT_TITLE, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, type TopicRefLook } from "@hx-aioa/protocol";
+import { agentLayoutOf, appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefLookOf, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
 import { TopicRefPreview } from "./TopicRefPreview";
+import { AgentLayoutPick } from "./AgentLayoutPick";
 
 const MODES: { value: ThemeMode; label: string }[] = [
   { value: "light", label: "浅色" },
@@ -48,6 +49,9 @@ export default function Look() {
           set={(v) => appearance.set({ chat: v === CHAT_LOOK_DEFAULT ? null : (v as ChatLook) })}
           items={CHAT_LOOKS.map((k) => ({ value: k, label: CHAT_LOOK_TEXT[k] }))}
         />
+      </Group>
+      <Group title={AGENT_LAYOUT_TITLE}>
+        <AgentLayoutPick value={agentLayoutOf(user)} onChange={(v) => appearance.set({ agentLayout: v === AGENT_LAYOUT_DEFAULT ? null : v })} />
       </Group>
       <Group title="议题引用">
         <Choice

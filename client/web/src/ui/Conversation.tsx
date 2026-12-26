@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, chatRepo, parseMsgCard, type MsgCard } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, chatRepo, parseMsgCard, type MsgCard, turnLayoutRows } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
@@ -43,6 +43,8 @@ import { dropSpot, holdSpot, leaveStream, peekSpot } from "./chat-view/ChatScrol
 import { readersLine, typingLine, workRail } from "./chat/bot-presence";
 import { useThreadCards } from "./chat/AgentWork";
 import { railRows, useAgentTalk } from "./chat/agent-rail";
+import { TurnMovedRow } from "./chat/MsgCard";
+import { useAgentLayout } from "../core/appearance";
 import { agentTag, CONNECT_AGENT } from "./chat/agent-kinds";
 import { AgentConnect } from "./chat/connect/AgentConnect";
 import { isGroupChat } from "./chat/info/model";
@@ -188,7 +190,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const [withTalk, talkDialog] = useAgentTalk();
   // 每行带它在本群做的活 (#779, 切点 ui.chat.agent.work); 有在做或需要你看的进度卡, 在线状态里没它也列进来; 与议题, 侧栏全局入口同一份行 (#1064)
   const threadCards = useThreadCards(channel);
-  const agentRail = withTalk(railRows(channel, typing, bots, threadCards));
+  // 它在本群最近的一个回合 (#1859, 切点 ui.chat.turn.locate): 胶囊旁 跳到它的消息 滚过去并亮一下
+  const lastTurnOf = (id: string) => [...(thread?.items ?? [])].reverse().find((m) => m.source.id === id && turnCardOf(m)?.face)?.seq;
+  const agentRail = withTalk(railRows(channel, typing, bots, threadCards)).map((r) => {
+    const turn = lastTurnOf(r.id);
+    return turn === undefined ? r : { ...r, onLocate: () => goToMsg(turn) };
+  });
   const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots?.filter((b) => b.joined)), openCount ? `${openCount} 个议题进行中` : ""].filter(Boolean).join(" · ");
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
@@ -220,6 +227,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 议题 (#832): 群流排法 (切点 ui.chat.topic.stream), 开成议题 / 拉出议题的选择态 (起点与勾选取服务端 topic-anchor)
   const items = thread ? merged.items : undefined;
   const rows = useMemo(() => topicStream(items ?? []), [items]);
+  // 回合版式 (#1859, 切点 ui.chat.turn.layout, core: 协议 turnLayoutRows): A 有新内容的回合顶到最新, 原位留一行; B 原样
+  const layout = useAgentLayout();
+  const laid = useMemo(() => turnLayoutRows(rows.map((r) => ({ seq: r.m.seq, ts: r.m.ts, card: bridge.hidden.has(r.m.seq) ? null : turnCardOf(r.m), r })), layout), [rows, layout, bridge.hidden]);
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
   const pick = tray?.pick ?? null;
@@ -399,10 +409,13 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           {thread && (
             <MessageSlots channel={channel}>
             <div className="contents" data-point={TOPIC_POINT.stream}>
-              {rows.map(({ m, folded }, i) => {
+              {laid.map(({ kind, item }, i) => {
+                const { m, folded } = item.r;
+                if (kind === "moved") return <TurnMovedRow key={`moved-${m.id}`} who={nameOf(m)} onClick={() => goToMsg(m.seq)} />;
                 // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
                 if (bridge.hidden.has(m.seq)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
-                const prev = rows[i - 1]?.m;
+                const before = laid[i - 1];
+                const prev = before?.kind === "row" ? before.item.r.m : undefined;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
                 const box = bridge.threads.get(m.seq);

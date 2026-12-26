@@ -1,9 +1,9 @@
-import { POINT_TURN_THREAD, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, msgCardSegs, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep } from "@hx-aioa/protocol";
+import { POINT_TURN_LAYOUT, POINT_TURN_TAIL, POINT_TURN_THREAD, TURN_UPDATED, turnAgo, turnMovedLine, turnTail, msgCardSegs, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { Download, ScrollText, Loader2 } from "lucide-react";
+import { ArrowDown, Download, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
@@ -17,7 +17,6 @@ import { ConvView, type ConvSeg } from "./ConvView";
 import { CloudMediaView } from "../cloudagent/Messages";
 import { FileView, useMediaSrcs } from "../MessageParts";
 import { MessageText } from "./MessageText";
-import { TurnRecordView } from "./TurnRecord";
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画: 正文, 折叠的操作, 图片与文件, 提示; 与安卓 chat/MsgCardView.kt 同排法
 // 带 face 的是回合卡 (#687): 整块画成 Agent 卡 (色条, 卡头状态, 常驻正文, 进行中一行, 小事实); 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段
@@ -239,51 +238,39 @@ function TurnPart({ p }: { p: MsgCardPart }) {
 
 /**
  * 桥接回合 (#687, #15364 改): 群里 @ 桥接的 Agent 后它回的话和群里别的发言一样画进消息气泡 (QQ 排法是对方气泡, Multica 排法是正文, 由 MessageItem 的 ChatRow 给), 一眼看得见, 不收进卡;
- * 原来卡头的状态, "更新于" 与 执行记录 (#712) 收成正文下方一行淡色小字, 进行中时上面多一行它此刻在做什么。时间与动态都是服务端盖的字段, 这里只读。
+ * 正文下方是卡尾一行 (#1859, 切点 ui.chat.turn.tail, core: 协议 turnTail): 状态 · 此刻在做什么 (进行中) 或通知词 (回复了 / 回复出错) · 时间, 再跟小事实;
+ * 通知挂在这里, 不再另发一条; 执行记录 (#712) 去掉 (主人: 毫无用处)。时间与动态都是服务端盖的字段, 这里只读。
  */
-function TurnCardView({ card, face, channel }: { card: MsgCard; face: MsgCardFace; channel?: string }) {
+function TurnCardView({ card, face }: { card: MsgCard; face: MsgCardFace }) {
   const now = useNow(NOW_TICK_MS);
-  const [record, setRecord] = useState(false);
-  const upd = face.upd ?? face.at;
+  const tail = turnTail(card)!;
   return (
     <div className="flex min-w-0 max-w-full flex-col items-start gap-2" data-slot="turn-card" data-point={POINT_TURN_THREAD}>
       {card.parts.map((p, i) => (
         <TurnPart key={i} p={p} />
       ))}
-      {face.live && (
-        <p className="flex min-w-0 items-center gap-1.5 text-xs text-sem-text-muted" data-slot="turn-live">
-          <Loader2 aria-hidden className="size-3 shrink-0 animate-spin text-sem-info motion-reduce:animate-none" data-turn-spin="" />
-          <span className="min-w-0 truncate">{face.live}</span>
-          {face.liveAt ? <span className="shrink-0 tabular-nums">{turnTime(face.liveAt, now)}</span> : null}
-        </p>
-      )}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-sem-text-muted" data-slot="turn-meta">
-        <Badge variant="outline" dot={KIT_BADGE[face.state.tone]} live={!!face.live} className="shrink-0">
-          {face.state.label}
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-sem-text-muted" data-slot="turn-tail" data-point={POINT_TURN_TAIL} data-state={tail.state}>
+        <Badge variant="outline" dot={KIT_BADGE[face.state.tone]} live={tail.state === "going"} className="shrink-0">
+          {tail.label}
         </Badge>
-        <time dateTime={new Date(upd).toISOString()} className="tabular-nums" data-slot="turn-updated">
-          {TURN_UPDATED} {turnTime(upd, now)}
+        {tail.state === "going" && face.live && <Loader2 aria-hidden className="size-3 shrink-0 animate-spin text-sem-info motion-reduce:animate-none" data-turn-spin="" />}
+        <span className="min-w-0 truncate" data-slot="turn-tail-text">{tail.text}</span>
+        <time dateTime={new Date(tail.at).toISOString()} className="shrink-0 tabular-nums" data-slot="turn-updated" title={TURN_UPDATED}>
+          {turnTime(tail.at, now)}
         </time>
         {face.facts.map((f) => (
           <span key={f.label} className="tabular-nums">
             {f.label} {f.value}
           </span>
         ))}
-        {channel && face.src && (
-          <Button variant="ghost" size="xs" className="text-sem-text-muted" onClick={() => setRecord(true)}>
-            <ScrollText />
-            {TURN_RECORD_TITLE}
-          </Button>
-        )}
       </div>
-      {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} parts={card.parts} time={turnTime} onClose={() => setRecord(false)} />}
     </div>
   );
 }
 
-/** channel 给了才有 执行记录 键; 桥接回合的引用块由消息行画在气泡里 (#15364)。 */
-export function MsgCardView({ card, channel }: { card: MsgCard; channel?: string }) {
-  if (card.face) return <TurnCardView card={card} face={card.face} channel={channel} />;
+/** 桥接回合的引用块由消息行画在气泡里 (#15364)。 */
+export function MsgCardView({ card }: { card: MsgCard }) {
+  if (card.face) return <TurnCardView card={card} face={card.face} />;
   const segs = msgCardSegs(card);
   if (segs) return <SegCard segs={segs} />;
   if (!card.parts.length) return null;
@@ -296,3 +283,15 @@ export function MsgCardView({ card, channel }: { card: MsgCard; channel?: string
   );
 }
 
+
+/** A 版式里回合卡原来的位置 (#1859, 切点 ui.chat.turn.layout): 一行淡提示, 点了跳到最新的那条。 */
+export function TurnMovedRow({ who, onClick }: { who: string; onClick: () => void }) {
+  return (
+    <div className="flex min-w-0 justify-center px-4 py-1" data-slot="turn-moved" data-point={POINT_TURN_LAYOUT}>
+      <Button variant="ghost" size="xs" className="max-w-full min-w-0 text-sem-text-muted" onClick={onClick}>
+        <span className="truncate">{turnMovedLine(who)}</span>
+        <ArrowDown />
+      </Button>
+    </div>
+  );
+}
