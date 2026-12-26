@@ -110,8 +110,12 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         }
         NotifyKit.clearMessages(getApplication<Application>())
         // 先绑 :link 再读库 (#1848): 协程读完库要等主线程空出来 (冷启动首次组合要几秒), 绑定排在后面在线就晚到几秒, 期间的消息只能等重读;
-        // 实时帧可能比本地历史先到, 历史由 mergeHistory 按序号补在前面
-        if (configured) socket.start()
+        // 实时帧可能比本地历史先到, 历史由 mergeHistory 按序号补在前面; 群设置与群资料是网络拉取, 同理不排在读库之后
+        if (configured) {
+            socket.start()
+            groups.loadSettings()
+            groups.directory.load()
+        }
         viewModelScope.launch {
             val (history, readSeq) = withContext(Dispatchers.IO) { db.recent(Constants.HISTORY_PAGE) to db.readSeq() }
             mergeHistory(history)
@@ -125,10 +129,6 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             markRead()
             groups.reload()
             groups.refreshOpen()
-            if (configured) {
-                groups.loadSettings()
-                groups.directory.load()
-            }
         }
     }
 
