@@ -66,6 +66,8 @@ test("Agent 来源 (#121): 补登与改名换头像, 发言按别名, 来源删�
   assert.ok(p && typeof p !== "string");
   assert.equal(s.get("src_a")?.avatar, "c".repeat(24));
   assert.equal(s.see(ev("src_a", "小助手", 5), 5, true).source.name, "研发助理");
+  // 推送载荷带上设的图 (#1839): 手机系统推送照它画
+  assert.deepEqual(s.see(ev("src_a", "小助手", 5), 5, true).source.face, { avatar: "c".repeat(24) });
   assert.equal(s.get("src_a")?.last, 5);
   // 群里改了 Agent 名字: 默认名跟着走, 别名不动
   s.syncAgents([{ id: "src_a", name: "整理员" }], 6);
