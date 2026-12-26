@@ -69,7 +69,7 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
   const c0 = posted[0]!.input.data.card;
   assert.deepEqual({ state: c0.state, parts: c0.parts }, { state: "going", parts: [{ type: "markdown", text: "我先找找参考图" }] });
   // 段 (#861): 我发的那条一段, 它每条回复各一段 (带 id, 谁, 时间), 不再并成一段
-  assert.deepEqual(c0.segs.map((g: any) => [g.id, g.role, g.who.name]), [["ask", "user", "我"], [c0.segs[1].id, "assistant", c0.segs[1].who.name]]);
+  assert.deepEqual(c0.segs.map((g: any) => [g.id, g.role, g.who.name]), [["m1/ask", "user", "我"], [c0.segs[1].id, "assistant", c0.segs[1].who.name]]);
   assert.deepEqual(c0.segs[0].parts, [{ type: "markdown", text: "画一只猫" }]);
 
   cloud.msgs.push({ id: "r2", role: "assistant", text: "", createdAt: T0 + 2, toolCalls: [{ name: "web_search", status: "completed", summary: "3 条结果" }, { name: "generate_image", status: "running" }] });
@@ -92,8 +92,10 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
   assert.deepEqual(parts.map((p: any) => p.type), ["markdown", "steps", "markdown", "media"]);
   assert.equal(parts[3].media[0].url, P.cloudMediaProxyUrl(id, "a1", "harkatt://cat.png"));
   assert.equal(parts[3].media[0].kind, "image");
-  assert.deepEqual(done.input.data.card.segs.map((g: any) => [g.id, g.parts.map((p: any) => p.type)]), [["ask", ["markdown"]], ["r1", ["markdown"]], ["r2", ["steps"]], ["r3", ["markdown", "media"]]], "每条回复一段");
-  assert.match(done.input.data.summary, /^云 Agent 「云端」回复了 "画一只猫":\n我先找找参考图\n画好了, 橘猫\n\[图片\] cat.png · 2 步操作$/);
+  assert.deepEqual(done.input.data.card.segs.map((g: any) => [g.id, g.parts.map((p: any) => p.type)]), [["m1/ask", ["markdown"]], ["m1/r1", ["markdown"]], ["m1/r2", ["steps"]], ["m1/r3", ["markdown", "media"]]], "每条回复一段, 段 id 带这次发送 (#1835)");
+  // 通知并进卡尾 (#1835): 落定记一条 已回复, 不再另发
+  assert.deepEqual(done.input.data.card.tail.map((t: any) => [t.text, t.tone, t.run]), [['已回复 "画一只猫"', "success", "m1"]]);
+  assert.match(done.input.data.summary, /^云 Agent 「云端」已回复:\n我先找找参考图\n画好了, 橘猫\n\[图片\] cat.png · 2 步操作$/);
   assert.equal((await s.runs(id))[0]!.status, "done");
   assert.equal((await s.runs(id))[0]!.replyId, "r3");
 
@@ -162,7 +164,7 @@ test("收一轮与画卡片: 发出的是回复本身也往前找到用户消息
   const tool = (name: string) => ({ type: "tool", name, status: "done" });
   const out = runNotice({ who: "Hark", quote: "q", state: "done", messages: [m("a", "assistant", 1, { blocks: [tool("t1")] }), m("b", "assistant", 2, { blocks: [tool("t2")], media: [{ kind: "file", name: "a.pdf" }] })] });
   assert.deepEqual(out.card.parts, [{ type: "steps", steps: [{ name: "t1", status: "done" }, { name: "t2", status: "done" }] }, { type: "media", media: [{ kind: "file", name: "a.pdf" }] }]);
-  assert.equal(out.text, '云 Agent 「Hark」回复了 "q":\n[文件] a.pdf · 2 步操作');
+  assert.equal(out.text, '云 Agent 「Hark」已回复:\n[文件] a.pdf · 2 步操作');
   assert.deepEqual(P.parseMsgCard({ state: "done", parts: [{ type: "media", media: [{ kind: "image", url: "javascript:x" }, { kind: "image", url: "//evil/a.png" }, { url: "/api/v1/x" }] }, { type: "bogus" }, { type: "markdown", text: " " }] }), {
     state: "done",
     parts: [{ type: "media", media: [{ kind: "file", url: "/api/v1/x" }] }],
@@ -187,4 +189,18 @@ test("桥接盯梢的起始游标: 回调的 messageId 在会话里才用 (去�
   assert.equal(watchCursor(list, "hark_r9", "m1"), "m1");
   assert.equal(watchCursor(null, "r1", "m1"), "m1");
   assert.equal(watchCursor(list, "", "m1"), "m1");
+});
+
+test("同一会话再发一次 (#1835): 续在同一张卡上, 卡尾记 收到补充 与 已回复, 不再另起一条", async () => {
+  const { cloud, s, id, row, posted, core } = await setup();
+  cloud.msgs.push({ id: "r1", role: "assistant", text: "画好了", createdAt: T0 + 1 });
+  assert.equal(await syncRun(s, core, row(), { hook: { status: "done", messageId: "r1" } }, T0 + 10), "done");
+  s.recordSent(id, { messageId: "m2", accountId: "a1", projectId: "p1", text: "再画一只" }, T0 + 20);
+  cloud.msgs.push({ id: "m2", role: "user", text: "再画一只", createdAt: T0 + 20 }, { id: "r2", role: "assistant", text: "第二只也好了", createdAt: T0 + 21 });
+  const second = (s as any).store.cached(id, "m2");
+  assert.equal(await syncRun(s, core, second, { hook: { status: "done", messageId: "r2" } }, T0 + 30), "done");
+  const last = posted.at(-1)!;
+  assert.equal(new Set(posted.map((p) => p.input.dedupeKey)).size, 1, "一个会话只有一张卡");
+  assert.deepEqual(last.input.data.card.segs.map((g: any) => g.id), ["m1/ask", "m1/r1", "m2/ask", "m2/r2"]);
+  assert.deepEqual(last.input.data.card.tail.map((t: any) => [t.text, t.run]), [['已回复 "画一只猫"', "m1"], ["收到补充, 继续做", "m2"], ['已回复 "再画一只"', "m2"]]);
 });

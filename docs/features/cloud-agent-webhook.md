@@ -158,7 +158,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 **每段时间**: 协议 `turnApply` 给每个部件, 步骤, 附件盖 `at` (第一次出现在卡上) 与 `upd` (原地改动: 占位换成文件, 同一组接了新项), `face.upd` 是卡上内容最近一次变的时间 (动态变了不算)。写法协议 `turnAgo`: 1 分钟内 "刚刚", 1 小时内 "N 分钟前", 更久两端按本地时区写 HH:mm, 跨天 月/日 HH:mm (同消息时间); 两端每 30 秒重算。卡头右上 "更新于 X", 每段左上一行淡色时间, 改过且写法不同再加 " · 更新 X"。
 
-**执行记录**: 卡上 `face.src` 是发起这回合的那条 @ 的 seq; "执行记录" 键调 `GET /api/v1/chats/{channel}/turns/{seq}/record` → `TurnRecord { agent, owner, items[], note? }`, 条目是网关这个对话最近 100 条 (用户消息, 回复, 操作, 还在跑的动态), 这一回合的标 `mine`。
+**执行记录** (#1835 起两端已删卡上的键与抽屉, 主人 2026-12-26 "执行记录毫无用处", 下面的接口与切点 `agent.turn.record` 暂留, 删除另开): 卡上 `face.src` 是发起这回合的那条 @ 的 seq; "执行记录" 键调 `GET /api/v1/chats/{channel}/turns/{seq}/record` → `TurnRecord { agent, owner, items[], note? }`, 条目是网关这个对话最近 100 条 (用户消息, 回复, 操作, 还在跑的动态), 这一回合的标 `mine`。
 
 权限 (切点 `agent.turn.record`, 入参 `{ grant, channel, seq, by, mid, allowed, limit }`, 结果 `{ items?, note?, denied? }`):
 - 先要能读这个群 (同 `GET /chats/{channel}/ctx`)。
@@ -227,3 +227,12 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 **切点**: `cloud-agent.run.fail` (新, 入参 `{uid, gateway, replyTo, reason, error, quota?}`, 结果 `{reason, text}`); 送达与动态仍经 `ctx.stream.op` 与 `agent.mention.reply`。
 
 **CF 用量** (每次桥接派活): `run.started` 一次回调 = 1 次 Worker / DO 请求, 投递去重 2 行写, 盯梢行 1 行写, 转发记录 `live` 1 行写, 回合卡提前开张 1 条消息写 (之后首条回复变成改这条), 1 帧 WS, 闹钟改设 1 次, 不多醒; 没开始的多醒 1 次闹钟加 1 行写; `run.failed` 与原来 `message.completed` 出错的落定同量, 外加投递去重 2 行写。不新增轮询与出网。
+
+## 17. 通知并进卡尾, 一个会话一张卡, 两种版式 (#1835)
+
+主人 2026-12-26 (群「UI/UX产研大群」议题 #24761, 图例 #1777): "两种都实现，设置里可以切换、能预览效果，默认用推荐的那版。Web 和安卓一起改，全面扫同类入口和文案一起改，别只改一处。别改我没提过的其他界面样子。" "执行记录毫无用处，通知直接挂在消息尾部别单独发。"
+
+- 通知群: 去重键从每次发送一张 `run:<messageId>` 改成每个会话一张 `conv:<接入>|<账号>|<会话>` (`server/src/cloud-agent/conv-card.ts`), 每次发送续成新段, 已回复 / 回复出错 / 收到补充写进卡尾 `MsgCard.tail` (协议 `turn-layout.ts` 的 `MsgCardTail` / `parseCardTail` / `withTail`, 至多 8 条, 和最后一条同文只换时间); 仍是同一条原地覆盖, 写入次数不比改前多。
+- 群里回合卡: 卡尾一块 (切点 `ui.chat.turn.tail`) 写 状态 · 此刻在做什么 · 时间, 下面接通知小字与小事实; 执行记录按钮与抽屉两端都删。
+- 版式 (切点 `ui.chat.turn.layout`, core 协议 `turnLayout`, 样例 `protocol/fixtures/turn-layout/cases.json` 两端同一份): `latest` 顶到最新 (默认, 图例推荐) 卡有新内容整条画到最下面, 原位一行淡提示 "Hark 的消息已移到最新 ↓ (14:52 更新)"; `locate` 原位定位 卡留在这一回合开始的位置, 它之后的短回复带 "定位" 键, 输入框上方胶囊写 "Hark 工作中 · 跳到它的消息 ↓", 点了滚过去并高亮。
+- 设置: 存本机外观 `turn` (Web `core/appearance-model.ts`, 安卓 `AppearancePrefs.turn`, 切点 `ui.settings.turn-layout`), 我 → 外观 (安卓 设置 → 外观) "云 Agent 消息" 两个选项各带示意预览, 默认 顶到最新。版式是每个人自己的偏好, 只在端上排, 服务端不按版式改 seq。

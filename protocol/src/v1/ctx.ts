@@ -253,7 +253,6 @@ export const PATH_CHAT_MENTION_STATUS = `${API_V1}/chats/{channel}/mentions/{seq
 // 回合卡的完整执行记录 (#712, 切点 agent.turn.record): seq 是发起这回合的那条 @ (卡上 face.src); 接入人与能 @ 它的群成员可看
 export const PATH_CHAT_TURN_RECORD = `${API_V1}/chats/{channel}/turns/{seq}/record`;
 export const TURN_RECORD_LIMIT = 100;
-export const TURN_RECORD_TITLE = "执行记录";
 export const TURN_RECORD_DENIED = "只有接入它的人与能 @ 它的群成员能看执行记录";
 export const TURN_RECORD_NONE = "它没有经网关的对话, 没有执行记录";
 // 记录里每条: role 是谁说的, text 是正文 (Markdown), steps 是这条里的操作, media 是这条里的图片与文件 (生成的图, 附件), at 是时间; mine 是这一回合内的
@@ -370,7 +369,7 @@ export function agentWorkParts(bots: readonly { name: string; work?: CtxWork }[]
 // 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
 export const AGENT_CHAT_NOTE = {
   noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
-  gateway: "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 能 @ 它的群成员可在回合卡的执行记录里看网关里这个对话的完整记录。",
+  gateway: "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复续在本群它的那条消息里。",
   group: "它在群里回复, 没有单独的对话。",
   ask: "在群里 @ 它说事。",
 } as const;

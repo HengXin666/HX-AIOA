@@ -90,9 +90,16 @@ class MsgCardTest {
         assertEquals("12/15 21:46", MsgCards.timeText(at, at + 30 * 3_600_000, zone))
         assertEquals("21:46 · 更新 刚刚", MsgCards.partTime(MsgCardTimes(at, at + 2 * 3_600_000), at + 2 * 3_600_000 + 1, zone))
         assertEquals("刚刚", MsgCards.partTime(MsgCardTimes(at, at + 1000), at + 2000, zone), "写法一样不重复")
-        val rec = MsgCards.record(JSONObject("""{"agent":"Hark","owner":"HX","items":[{"id":"a","role":"user","text":"x","at":1,"mine":true},{"id":"b","role":"assistant","text":"","at":2,"steps":[{"name":"web_search","status":"running"}],"live":"正在执行 web_search"}]}"""))
-        assertEquals(listOf(true, false), rec.items.map { it.user })
-        assertEquals("正在执行 web_search", rec.items[1].live)
+    }
+
+    @Test
+    fun 卡尾小字同协议_丢认不出的_最多8条() {
+        val items = (1..10).joinToString(",") { """{"at":$it,"text":"t$it","tone":"${if (it == 10) "danger" else "x"}"}""" }
+        val c = MsgCards.parse(JSONObject("""{"state":"done","parts":[],"tail":[{"at":"bad","text":"x"},{"at":5,"text":""},$items]}"""))!!
+        assertEquals((3..10).map { "t$it" }, c.tail.map { it.text })
+        assertEquals("danger", c.tail.last().tone)
+        assertNull(c.tail.first().tone, "认不出的语气不留")
+        assertEquals(emptyList(), MsgCards.parse(JSONObject("""{"state":"done","parts":[]}"""))!!.tail)
     }
 
     @Test

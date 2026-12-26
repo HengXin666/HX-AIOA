@@ -1,4 +1,4 @@
-import { composeTheme, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOKS, type ThemeToken, type TopicRefLook } from "@hx-aioa/protocol";
+import { composeTheme, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, turnLayoutOf, type ThemeToken, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 /** 群聊消息行的排法 (安卓 AppearancePrefs.chat 同名同值): qq = 左右琉璃气泡 (#417, 默认, 主人要群聊氛围 #803), multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡, 可选)。 */
@@ -8,8 +8,9 @@ export const CHAT_LOOK_DEFAULT: ChatLook = "qq";
 
 /** 用户外观 (#230), 字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的; chat 为 null = 默认排法。 */
 // topicRef: 正文里 议题#号 的版式 (#1782), null = 默认胶囊
-export type Appearance = { accent: string | null; radius: number | null; compact: boolean; chat: ChatLook | null; topicRef: TopicRefLook | null };
-export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false, chat: null, topicRef: null };
+// turn: 云 Agent 群消息的版式 (#1835, 安卓 AppearancePrefs.turn 同名同值 latest / locate), null = 默认 顶到最新; 读写是切点 ui.settings.turn-layout 的 core
+export type Appearance = { accent: string | null; radius: number | null; compact: boolean; chat: ChatLook | null; topicRef: TopicRefLook | null; turn: TurnLayout | null };
+export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false, chat: null, topicRef: null, turn: null };
 /** 生效的主题插件 (core.theme.base): 亮暗各一份, 契约 1.0 令牌名 -> 颜色。 */
 export type ThemePlugin = { light?: Partial<Record<string, string>>; dark?: Partial<Record<string, string>> };
 
@@ -27,6 +28,7 @@ export function parseAppearance(raw: unknown): Appearance {
     compact: o.compact === true,
     chat: CHAT_LOOKS.includes(o.chat as ChatLook) ? (o.chat as ChatLook) : null,
     topicRef: TOPIC_REF_LOOKS.includes(o.topicRef as TopicRefLook) ? (o.topicRef as TopicRefLook) : null,
+    turn: turnLayoutOf(o.turn),
   };
 }
 
@@ -34,6 +36,8 @@ export function parseAppearance(raw: unknown): Appearance {
 export const chatLookOf = (a: Appearance): ChatLook => a.chat ?? CHAT_LOOK_DEFAULT;
 /** 生效的 议题#号 版式: 用户没选按默认胶囊。 */
 export const topicRefLookOf = (a: Appearance): TopicRefLook => a.topicRef ?? TOPIC_REF_LOOK_DEFAULT;
+/** 生效的云 Agent 消息版式: 用户没选按默认 (顶到最新, 图例推荐)。 */
+export const turnLayoutPref = (a: Appearance): TurnLayout => a.turn ?? TURN_LAYOUT_DEFAULT;
 
 /**
  * 写在根元素上的变量: 颜色按协议 composeTheme (与安卓同一个合成顺序与字色规则), 再加圆角与紧凑。
