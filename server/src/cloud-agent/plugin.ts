@@ -15,7 +15,7 @@ import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
 import { LiveTurns, TURN_LIVE_ASPECTS } from "./turn-live";
 import { whoOfUid } from "../sql-meter-who";
-import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, alignWake, followAccount, type RunRow } from "./watch";
+import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, alignWake, followAccount, followNext, type RunRow } from "./watch";
 
 type Tables = { gateway: string; sent: string; delivery: string; bridge?: string };
 
@@ -104,19 +104,10 @@ export class CloudAgentHub {
     return v;
   }
 
-  // 逐条回调的网关 (回调带 final, #756) 的发送: 后续回复都会回调, 落定后不再每分钟取会话 (#1676); 只在内存, 回收后照旧跟
-  private readonly pushed = new Map<string, number>();
-
-  /** 这次发送的回调带了 final 字段 (逐条回调的网关)。 */
-  markPushed(gateway: string, mid: string, now = Date.now()): void {
-    this.pushed.set(`${gateway}\n${mid}`, now);
-  }
-
   /** 在跟的发送 (#685): 30 分钟内发出, 接入开着后台提醒, 按账号分组; 内存里的 (含存在 hxoad 的, #1439) 加 Hub 表里的。 */
   private async following(now: number): Promise<Map<string, RunRow[]>> {
     this.of(this.owner);
     const since = now - FOLLOW_MAX_MS - 60_000;
-    for (const [k, at] of this.pushed) if (at < since) this.pushed.delete(k);
     const out = new Map<string, RunRow[]>();
     const seen = new Set<string>();
     const ctx = this.ctx?.core().ctx;
@@ -124,8 +115,8 @@ export class CloudAgentHub {
     const skip = (gateway: string, mid: string) => seen.has(`${gateway}\n${mid}`) || !!ctx?.store.bridgeByMid(gateway, mid);
     const add = (u: string, r: RunRow | undefined) => {
       if (!r) return;
-      // 逐条回调的落定了: 后续回复会回调, 不用跟 (还在跑的照旧 5 分钟兜底)
-      if (r.status !== "running" && this.pushed.has(`${r.gateway}\n${r.messageId}`)) return;
+      // 没有到期跟进的不算在跟 (#1700): 逐条回调的落定了 (后续回复会回调), 或落定超过 10 分钟; 还在跑的照旧 5 分钟兜底
+      if (followNext(r, now) === undefined && r.status !== "running") return;
       seen.add(`${r.gateway}\n${r.messageId}`);
       out.set(u, [...(out.get(u) ?? []), r]);
     };

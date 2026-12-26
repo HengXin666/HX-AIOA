@@ -16,6 +16,8 @@ export type RunRow = {
   error?: string;
   replyId?: string;
   archived?: string;
+  // 回调带 final 字段 (逐条回调的网关, #756) 的时刻: 后续回复都会回调, 落定后不用再取会话; 随回合行落后端, DO 回收后不丢
+  pushed?: number;
 };
 /** 切点 cloud-agent.runs.store 的入参: put 整行覆盖写, get 取一条, list 按接入取 since 以来新的在前, drop 删这些接入的全部。 */
 export type RunsIn = { uid: string } & ({ op: "put"; rows: RunRow[] } | { op: "get"; gateway: string; messageId: string } | { op: "list"; gateway: string; since: number; limit: number } | { op: "drop"; gateways: string[] });
@@ -28,7 +30,7 @@ export const KEEP_MS = 7 * 24 * 60 * 60_000;
 /** 发送表按 (接入, 时间) 的索引名 (#1043)。 */
 export const sentAtIndex = (sentTable: string) => `${sentTable}_gat`;
 
-type SqlRow = { gateway: string; message_id: string; agent_id: string; agent_name: string | null; account_id: string | null; project_id: string | null; text: string; at: number; status: string; done_at: number | null; error: string | null; reply_id: string | null; archived: string | null };
+type SqlRow = { gateway: string; message_id: string; agent_id: string; agent_name: string | null; account_id: string | null; project_id: string | null; text: string; at: number; status: string; done_at: number | null; error: string | null; reply_id: string | null; archived: string | null; pushed: number | null };
 // 发送登记表后加的列: 回调把完成情况写回来, 页面据此显示进行中
 const SENT_COLUMNS: Array<[string, string]> = [
   ["status", "TEXT NOT NULL DEFAULT 'running'"],
@@ -37,9 +39,11 @@ const SENT_COLUMNS: Array<[string, string]> = [
   ["reply_id", "TEXT"],
   // 归档过的回复 id (#1360, 回调去重不落库后防 DO 回收后重复归档)
   ["archived", "TEXT"],
+  // 逐条回调的网关的发送 (#1700): 落定后不再每分钟跟进
+  ["pushed", "INTEGER"],
 ];
 // 覆盖写时可变的列 (主键与 at 以外); at 在索引里, 单独只在变了时写, 免得每次落定都改两条索引
-const MUTABLE = ["agent_id", "agent_name", "account_id", "project_id", "text", "status", "done_at", "error", "reply_id", "archived"];
+const MUTABLE = ["agent_id", "agent_name", "account_id", "project_id", "text", "status", "done_at", "error", "reply_id", "archived", "pushed"];
 const COLS = `gateway, message_id, ${MUTABLE.slice(0, 5).join(", ")}, at, ${MUTABLE.slice(5).join(", ")}`;
 const SET = MUTABLE.map((c) => `${c} = excluded.${c}`).join(", ");
 // 内容没变不写 (迁移失败重放时同样的行写 0 行)
@@ -62,6 +66,7 @@ const toRow = (r: SqlRow): RunRow => ({
   ...opt("error", r.error),
   ...opt("replyId", r.reply_id),
   ...opt("archived", r.archived),
+  ...opt("pushed", r.pushed),
 });
 const s = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 const n = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -72,7 +77,7 @@ export function runRowOf(v: unknown): RunRow | null {
   const o = v as Record<string, unknown>;
   const [gateway, messageId, text, status, at] = [s(o.gateway), s(o.messageId), s(o.text), s(o.status), n(o.at)];
   if (!gateway || !messageId || text === undefined || !status || at === undefined) return null;
-  return { gateway, messageId, agentId: s(o.agentId) ?? "", ...opt("agentName", s(o.agentName)), ...opt("accountId", s(o.accountId)), ...opt("projectId", s(o.projectId)), text, at, status, ...opt("doneAt", n(o.doneAt)), ...opt("error", s(o.error)), ...opt("replyId", s(o.replyId)), ...opt("archived", s(o.archived)) };
+  return { gateway, messageId, agentId: s(o.agentId) ?? "", ...opt("agentName", s(o.agentName)), ...opt("accountId", s(o.accountId)), ...opt("projectId", s(o.projectId)), text, at, status, ...opt("doneAt", n(o.doneAt)), ...opt("error", s(o.error)), ...opt("replyId", s(o.replyId)), ...opt("archived", s(o.archived)), ...opt("pushed", n(o.pushed)) };
 }
 
 /**
@@ -106,7 +111,7 @@ export class HubRuns {
   };
 
   private put(r: RunRow): void {
-    const vals = [r.agentId, r.agentName ?? null, r.accountId ?? null, r.projectId ?? null, r.text, r.status, r.doneAt ?? null, r.error ?? null, r.replyId ?? null, r.archived ?? null];
+    const vals = [r.agentId, r.agentName ?? null, r.accountId ?? null, r.projectId ?? null, r.text, r.status, r.doneAt ?? null, r.error ?? null, r.replyId ?? null, r.archived ?? null, r.pushed ?? null];
     this.sql.exec(`INSERT INTO ${this.table} (${COLS}) VALUES (${marks(MUTABLE.length + 3)}) ON CONFLICT (gateway, message_id) DO UPDATE SET ${SET} WHERE ${CHANGED}`, r.gateway, r.messageId, ...vals.slice(0, 5), r.at, ...vals.slice(5));
     this.sql.exec(`UPDATE ${this.table} SET at = ? WHERE gateway = ? AND message_id = ? AND at != ?`, r.at, r.gateway, r.messageId, r.at);
   }
