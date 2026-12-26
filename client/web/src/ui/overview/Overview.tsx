@@ -66,7 +66,7 @@ function Daily() {
       <StaggerItem className="xl:col-span-7 3xl:col-span-5">
         <Pulse />
       </StaggerItem>
-      {/* Bot 看板 (#1146): 排在需要我与脉搏之后, 第一屏就看得到 */}
+      {/* Agent 看板 (#1146): 排在需要我与脉搏之后, 第一屏就看得到 */}
       <StaggerItem className="xl:col-span-12 3xl:col-span-8">
         <BotBoard />
       </StaggerItem>

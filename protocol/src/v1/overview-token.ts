@@ -28,7 +28,11 @@ export type OverviewClaims = {
 /** 一台可直连的 hxoad: name 是接入名, base 是它的地址 (浏览器连 base + /v1/overview)。 */
 export type OverviewHost = { conn: string; name: string; base: string };
 
-export type OverviewTokenReply = { token: string; exp: number; hosts: OverviewHost[] };
+/** 连接令牌是谁 (#1667): hxoad 行名只是连接令牌的身份名 (中文被去掉, 如 agent-23), 客户端按它换成接入名, 同一接入的几行并成一行。 */
+export type OverviewWho = { grant: string; name: string };
+
+/** who: hxoad 连接令牌 id (行 id 冒号前那段) → 接入; 只含经映射颁发的令牌。 */
+export type OverviewTokenReply = { token: string; exp: number; hosts: OverviewHost[]; who?: Record<string, OverviewWho> };
 
 // Hub 顺带推给 hxoad 的总览事件 (#1115 P3, hxoad POST /v1/overview/events, 推送密钥签名): 外接 Agent 等 hxoad 自己看不到的行
 export const OVERVIEW_EVENTS_PATH = "/v1/overview/events";

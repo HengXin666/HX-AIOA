@@ -11,7 +11,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
 
-// 铃铛数据道 (#574) 的总览, 最上面是 Bot 看板 (#1146): 有告警 / 无告警 / 项目内空态 x 两张差异很大的壁纸 (默认冷暗, 暖亮), 只有深色, 琉璃材质随壁纸变
+// 铃铛数据道 (#574) 的总览, 最上面是 Agent 看板 (#1146): 有告警 / 无告警 / 项目内空态 x 两张差异很大的壁纸 (默认冷暗, 暖亮), 只有深色, 琉璃材质随壁纸变
 private const val SETTLE_MS = 1600L
 private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"

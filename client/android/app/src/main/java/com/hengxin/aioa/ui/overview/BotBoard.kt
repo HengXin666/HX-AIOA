@@ -17,7 +17,7 @@ import com.hengxin.aioa.kit.BotBoardView
 import com.hengxin.aioa.kit.DirectState
 import kotlinx.coroutines.delay
 
-// Bot 看板 (#1115 P6, 同 Web ui/overview/BotBoard.tsx): 画法在组件库 kit/BotBoardKit.kt (桌面画廊用同一份截图对照),
+// Agent 看板 (#1115 P6, 同 Web ui/overview/BotBoard.tsx): 画法在组件库 kit/BotBoardKit.kt (桌面画廊用同一份截图对照),
 // 这里只接数据源: 前台连, 退后台断; 时钟每秒本地走, 不请求。
 
 private const val TICK_MS = 1_000L
