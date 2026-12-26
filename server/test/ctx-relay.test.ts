@@ -11,6 +11,9 @@ import { pushPData } from "../src/plugins/notify";
 import { setReaction } from "../src/reactions";
 import { routeKey } from "../src/sql-meter-day";
 import { viaWorker } from "./listen-held";
+import { memSql } from "./sql";
+import { GrantWsStore } from "../src/hxoa/grant-ws";
+import { MappingStore } from "../src/hxoa/mapping";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
 
 // #1409: hxoad 读副本的连接 (/ctx/stream?relay=1) 同一条 WS 收流, listen 预设的触发 (带全文) 与 dirty 帧; 范围与送达照旧在 CF 判
@@ -262,4 +265,40 @@ test("#1557 有任务群的单个议题与群尾巴也给副本: 群, 到期时�
   const p2 = await g2.get(`/topics/${c2.seq}`);
   assert.equal(p2.headers.get(CTX_TOPIC_ROOM_HEADER), G1);
   assert.equal(p2.headers.get(CTX_READ_UNTIL_HEADER), null);
+});
+
+// 群议题 #22727: ctx/me 取自的数据写了才推 dirty me; 令牌行只认进 ctx/me 的字段, 只给那把
+test("dirty me: 令牌名字 / 权限变了只推给那把的副本; 只改 used 不推; 映射这类算不清的推给全部", async () => {
+  const t = setup();
+  const mine = await t.grant();
+  const other = await t.grant(["read", "listen"], { kind: "room", channel: G2 }, "u_b");
+  const a = await t.relayWs(mine, await t.core.store.head());
+  const b = await t.relayWs(other, await t.core.store.head());
+  await flush();
+  const me = (s: Fake) => s.frames.filter((f) => f.t === "ctx_relay_dirty" && f.what === "me").length;
+  t.ctx.store.update({ ...t.ctx.store.grant(mine.grant.id)!, used: Date.now() + 1 });
+  await flush();
+  assert.deepEqual([me(a), me(b)], [0, 0], "只改 used 不推");
+  t.ctx.store.update({ ...t.ctx.store.grant(mine.grant.id)!, name: "Codex 二号" });
+  t.ctx.store.update({ ...t.ctx.store.grant(mine.grant.id)!, perms: ["read", "listen"] });
+  await flush();
+  assert.deepEqual([me(a), me(b)], [2, 0], "只给那把");
+  t.ctx.stream.dirty("me", {});
+  await flush();
+  assert.deepEqual([me(a), me(b)], [3, 1], "不带令牌的推给全部");
+});
+
+test("dirty me: 直授工作区与连接令牌按令牌回调, 映射与按工作区删的不带令牌", () => {
+  const calls: (string | undefined)[] = [];
+  const sql = memSql();
+  const ws = new GrantWsStore(sql);
+  const maps = new MappingStore(sql);
+  ws.onWrite = maps.onWrite = (g) => void calls.push(g);
+  ws.set("g1", "u1", []);
+  ws.drop("g2");
+  ws.dropWs("c1", "a");
+  maps.put({ id: "m1", scope: { kind: "room", channel: G1 }, owner: "u1", created: 1, binds: [{ conn: "c1", ws: "a" }] } as never);
+  maps.link({ grant: "g3", conn: "c1", tok: "t1" }, "u1");
+  maps.unlink("g3");
+  assert.deepEqual(calls, ["g1", "g2", undefined, undefined, "g3", "g3"]);
 });

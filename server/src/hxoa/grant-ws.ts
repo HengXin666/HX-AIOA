@@ -43,21 +43,28 @@ export class GrantWsStore {
     return new Set(this.sql.exec<{ grant: string }>(`SELECT DISTINCT grant FROM ${HT.grantWs}`).toArray().map((r) => r.grant));
   }
 
+  // ctx/me 取自直授工作区 (群议题 #22727): 写了就告诉读副本作废, 带 grant 只作废那一把
+  onWrite?: (grant?: string) => void;
+
   set(grant: string, uid: string, items: HxoaGrantWs[]): void {
+    this.onWrite?.(grant);
     this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant);
     items.forEach((w, i) => this.sql.exec(`INSERT INTO ${HT.grantWs} (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, grant, w.key, w.conn, w.ws, w.name, w.host, w.path, uid, i));
   }
 
   /** 指向某个工作区的直授全部去掉 (#1327 drop 清理), 回去掉几行。 */
   dropWs(conn: string, ws: string): number {
+    this.onWrite?.();
     return this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE conn = ? AND ws = ?`, conn, ws).rowsWritten;
   }
 
   drop(grant: string): void {
+    this.onWrite?.(grant);
     this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant);
   }
 
   purge(uid: string): number {
+    this.onWrite?.();
     return this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE u = ?`, uid).rowsWritten;
   }
 }

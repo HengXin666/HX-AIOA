@@ -89,6 +89,9 @@ export class HxoaHub {
     this.cards = new CardStore(sql);
     this.order = new HxoaOrderStore(sql);
     this.grantWs = new GrantWsStore(sql);
+    // ctx/me 的工作区段取自这两处 (群议题 #22727): 写了让这把 (不知道哪把时全部) 读副本作废存的 ctx/me
+    const me = (grant?: string) => ctx?.core().ctx?.stream?.dirty("me", grant ? { grant } : {});
+    this.mappings.onWrite = this.grantWs.onWrite = me;
     // 在线先看读副本 WS (#1426); 测试里没有宿主就一律 false
     this.live.wsUp = (conn) => PushLive.wsProbe(ctx?.core().ctx?.host)(conn);
     const socks = ctx?.core().sockets;

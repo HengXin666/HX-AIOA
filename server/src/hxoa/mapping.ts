@@ -96,11 +96,16 @@ export class MappingStore {
     return resolveMapping(this.candidates(place), place);
   }
 
+  // ctx/me 取自映射与连接令牌 (群议题 #22727): 写了就告诉读副本作废, 带 grant 只作废那一把
+  onWrite?: (grant?: string) => void;
+
   put(m: Mapping): void {
+    this.onWrite?.();
     this.sql.exec(`INSERT INTO ${HT.mapping} (skey, u, body) VALUES (?, ?, ?) ON CONFLICT (skey) DO UPDATE SET u = excluded.u, body = excluded.body`, mappingScopeKey(m.scope), m.owner, JSON.stringify(m));
   }
 
   clear(scope: MappingScope): boolean {
+    this.onWrite?.();
     return this.sql.exec(`DELETE FROM ${HT.mapping} WHERE skey = ?`, mappingScopeKey(scope)).rowsWritten > 0;
   }
 
@@ -111,6 +116,7 @@ export class MappingStore {
 
   /** 记一把连接令牌 (颁发时每个绑定一把, 连同用外接令牌明文封好的密钥)。 */
   link(l: AgentLink & Partial<HxoaLogin>, owner: string): void {
+    this.onWrite?.(l.grant);
     this.dropAll();
     this.byConn.delete(l.conn);
     this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn = ?`, l.conn);
@@ -181,6 +187,7 @@ export class MappingStore {
   }
 
   unlink(grant: string): void {
+    this.onWrite?.(grant);
     this.dropAll();
     this.byConn.clear();
     this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn IN (SELECT conn FROM ${HT.links} WHERE grant = ?)`, grant);
@@ -189,6 +196,7 @@ export class MappingStore {
 
   /** 只删一把关联 (#749 撤权限时收回的那台)。 */
   dropLink(grant: string, conn: string, tok: string): void {
+    this.onWrite?.(grant);
     this.dropAll();
     this.byConn.delete(conn);
     this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn = ?`, conn);
@@ -258,6 +266,7 @@ export class MappingStore {
 
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
+    this.onWrite?.();
     this.dropAll();
     this.byConn.clear();
     this.sql.exec(`DELETE FROM ${HT.connTok}`);

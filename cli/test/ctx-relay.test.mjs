@@ -107,6 +107,7 @@ test("副本在线: 搜索, 单个议题与 ctx await 对 Hub 读路径 0 请求
     if (r.path === `${RELAY}/search` && r.query.q === "部署") return { text: "# g1\n#4510 恒心: 部署完了", headers: HIT };
     if (r.path === `${RELAY}/topics/7`) return { json: { topic: TOPICS.topics[0], messages: [] }, headers: HIT };
     if (r.path === `${RELAY}/stream` && r.query.room === "g1" && r.query.cursor === "4512") return { json: { events: [reply], cursor: 4520, head: 4520 }, headers: HIT };
+    if (r.path === `${RELAY}/me`) return { json: ME, headers: HIT };
     return undefined;
   });
   const { hub, dir } = await hubWith(relay.base);
@@ -119,7 +120,7 @@ test("副本在线: 搜索, 单个议题与 ctx await 对 Hub 读路径 0 请求
     const a = await run(dir, hub.base, ["ctx", "await", "g1", "--after", "4512", "--timeout", "10"]);
     assert.equal(a.code, 0, a.stderr);
     assert.match(a.stdout, /#4520 乙: 好了/);
-    const cf = hub.reqs.filter((r) => r.method === "WS" || /\/ctx\/(search|topics\/7|stream)$/.test(r.path));
+    const cf = hub.reqs.filter((r) => r.method === "WS" || /\/ctx\/(search|topics\/7|stream)$/.test(r.path) || (r.path === `${CTX}/me` && r !== hub.reqs.find((x) => x.path === `${CTX}/me`)));
     assert.deepEqual(cf, []);
   } finally {
     await relay.close();
@@ -131,6 +132,7 @@ test("副本答不了: 回落 CF 带原因 (副本的 code / 连不上); ctx awa
   const relay = await fakeServer((r) => {
     if (r.path === `${RELAY}/stream`) return { status: 409, json: { ok: false, code: "relay_cut", error: "有切面" } };
     if (r.path === `${RELAY}/search`) return { status: 409, json: { ok: false, code: "relay_stale", error: "x" } };
+    if (r.path === `${RELAY}/me`) return { json: ME, headers: HIT };
     return undefined;
   });
   const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/search` ? { text: "# g1\n#1 a: b" } : undefined));
@@ -162,5 +164,51 @@ test("副本答 relay_down / relay_unauthorized: 跨进程 10 分钟内不再撞
       await relay.close();
       await hub.close();
     }
+  }
+});
+
+// 群议题 #22727: ctx/me 也先读副本 (ctx await 用存档 id 不问 me 归 #1722); 旧副本没有 ctx/me 只当次回落
+const hubMe = (hub) => hub.reqs.filter((r) => r.method === "GET" && r.path === `${CTX}/me`);
+
+test("副本命中 ctx/me: login 之后 ctx me 两次, Hub 上 0 次 ctx/me", async () => {
+  const relay = await fakeServer((r) => (r.path === `${RELAY}/me` ? { json: { ...ME, head: 4600 }, headers: HIT } : undefined));
+  const { hub, dir } = await hubWith(relay.base);
+  try {
+    const login = hubMe(hub).length;
+    for (let i = 0; i < 2; i++) {
+      const m = await run(dir, hub.base, ["ctx", "me", "--json"]);
+      assert.equal(m.code, 0, m.stderr);
+      assert.equal(JSON.parse(m.stdout).head, 4600);
+    }
+    assert.equal(login, 1, "login 直问 CF 一次");
+    assert.equal(hubMe(hub).length, login);
+    assert.equal(relay.reqs.filter((r) => r.path === `${RELAY}/me`).length, 2);
+  } finally {
+    await relay.close();
+    await hub.close();
+  }
+});
+
+test("旧副本没有 ctx/me (带副本头的 404 relay_not_found): 当次回落 CF 带原因, 不拉黑这台, 看板照读副本", async () => {
+  const relay = await fakeServer((r) => {
+    if (r.path === `${RELAY}/me`) return { status: 404, json: { ok: false, code: "relay_not_found", error: "这个接口没有读副本" }, headers: { "X-Aioa-Relay": "miss" } };
+    if (r.path === `${RELAY}/board`) return { json: BOARD, headers: HIT };
+    return undefined;
+  });
+  const { hub, dir } = await hubWith(relay.base);
+  try {
+    const m = await run(dir, hub.base, ["ctx", "me", "--json"]);
+    assert.equal(m.code, 0, m.stderr);
+    assert.equal(JSON.parse(m.stdout).id, ME.id);
+    assert.equal(hubMe(hub).at(-1).headers["x-aioa-relay-fallback"], "relay_not_found");
+    const b = await run(dir, hub.base, ["ctx", "board", "--json"]);
+    assert.equal(b.code, 0, b.stderr);
+    assert.equal(hubReads(hub).length, 0, "看板照读副本");
+    const relayState = readJsonFile(join(dir, "ctx.json")).profiles.default.relay;
+    assert.equal(relayState.miss?.[relay.base], undefined);
+    assert.equal(relayState.skip?.[relay.base], undefined);
+  } finally {
+    await relay.close();
+    await hub.close();
   }
 });

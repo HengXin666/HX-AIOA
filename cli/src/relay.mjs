@@ -1,4 +1,4 @@
-// VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, topics/<n>, bridges, messages, search) 先读 hxoad 的副本, 答不了当次回落 CF
+// VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, topics/<n>, bridges, messages, search, me) 先读 hxoad 的副本, 答不了当次回落 CF
 // 回落时把原因带给 CF (#21337), hxaioa ctx cf 的入口里看得到 "· 回落 <原因>"
 // 契约 docs/api/ctx-relay.md; 直连谁 GET /ctx/relay 问一次存在本档 ctx.json 的 relay, 过期或全部主机都不通才再问
 import { PATH_CTX, PATH_CTX_RELAY } from "./paths.gen.mjs";
@@ -9,7 +9,7 @@ const PREFIX_RELAY = "/v1/aioa";
 const RELAY_HEADER = "X-Aioa-Relay";
 const DEFAULT_TTL_S = 86_400;
 const MISS_MS = 6 * 3_600_000;
-const READS = new RegExp(`^${PATH_CTX}/(listen|stream|board|topics(/\\d+)?|bridges|messages|search)(\\?|$)`);
+const READS = new RegExp(`^${PATH_CTX}/(listen|stream|board|topics(/\\d+)?|bridges|messages|search|me)(\\?|$)`);
 // 来源 protocol/src/v1/ctx-relay.ts CTX_RELAY_FALLBACK_HEADER
 export const FALLBACK_HEADER = "X-Aioa-Relay-Fallback";
 const CODE_RE = /^[a-z_]{1,32}$/;
@@ -21,6 +21,8 @@ const FALLBACK = new Set([401, 409, 503]);
 // 副本连上了但答不了 (上游没连上, 不认这把令牌, #1678): 主机没变, 不重问直连谁; 这台记进本档多久内不试, 跨进程生效 (每分钟一跑的巡检不每次都撞再问)
 const SKIP_MS = 10 * 60_000;
 const SKIP = new Set(["relay_down", "relay_unauthorized"]);
+// 副本自己说这个接口没有 (带副本头的 404, 旧 hxoad 没有 ctx/me): 只这一次回落, 不拉黑这台, 别的接口照读副本
+const NO_PATH = "relay_not_found";
 
 export const relayable = (method, path) => method === "GET" && READS.test(path);
 export const relayPath = (path) => PREFIX_RELAY + path.slice(PREFIX_HUB.length);
@@ -78,9 +80,10 @@ export function relayState(store, ask, now = () => Date.now()) {
         }
         if (res.status === 404 && !res.headers.get(RELAY_HEADER)) {
           markMiss(h.base);
-          why = "relay_not_found";
+          why = NO_PATH;
           continue;
         }
+        if (res.status === 404 && (await res.clone().json().catch(() => ({})))?.code === NO_PATH) return { why: NO_PATH };
         if (FALLBACK.has(res.status) || res.status >= 500) {
           const code = (await res.json().catch(() => ({})))?.code;
           why = CODE_RE.test(code ?? "") ? code : res.status === 409 ? "relay_stale" : "relay_down";

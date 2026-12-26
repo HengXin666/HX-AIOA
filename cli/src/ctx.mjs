@@ -329,7 +329,9 @@ const SUB = {
   async login(p, v, [server, token]) {
     need(server, "服务地址");
     need(token, "令牌");
-    const next = { ...p, server: server.replace(/\/+$/, ""), key: token };
+    // 登录验证直问 CF: 新令牌或新服务地址, 本档旧的副本主机不一定对得上
+    const { relay: _relay, ...base } = p;
+    const next = { ...base, server: server.replace(/\/+$/, ""), key: token };
     const me = await call(next, "GET", `${PATH_CTX}/me`);
     // 新容器里用同一个 HXAIOA_HOME 重登同一把令牌 (#659): 令牌照用, 游标留在上次读到的位置, 离开期间的 @ 不丢
     const again = p.server === next.server && p.key === token && Number.isInteger(p.cursor);
