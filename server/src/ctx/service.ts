@@ -141,12 +141,12 @@ export class CtxService {
     const admit = await this.serial(g.id, async () => {
       const queue = [...new Set(this.store.queued(g.id).map((b) => b.room))];
       const ok = (await bridgeAdmit(core, { grant: g, channel: x.channel, busy: this.store.busyRooms(g.id, row.at), queue, slots: own || g.scope.kind === "room" ? CTX_BRIDGE_SLOTS : 1 })).admit;
-      this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) });
+      this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) }, ok && was === undefined); // 新登记的占坑 (#1869): 拿到 mid 前只在内存, 登记行不插入后马上回填
       return ok;
     });
     this.told(row);
     if (!admit) {
-      await this.requeue(g);
+      await this.requeue(g); await syncBridge(core, this.store); // 排队的登记行 (#1869) 存进 VPS
       return { handled: true };
     }
     const u = core.users.get(x.by);
@@ -188,7 +188,7 @@ export class CtxService {
       await turnSettled(this.core(), row, "error");
       return { handled: true };
     } finally {
-      off();
+      off(); await syncBridge(core, this.store); // 登记行 (#1869) 拿到 mid 或落定失败后存进 VPS, 存不进当场进库
       await this.rework(x.channel);
     }
   }
@@ -272,7 +272,7 @@ export class CtxService {
     if (!b || !g) return false;
     // 令牌已结束: 不再以它的身份发, 回合直接落定
     if (g.expires <= Date.now()) {
-      this.store.bridgeDone(b, "replied", "");
+      this.store.bridgeDone(b, "replied", ""), await syncBridge(this.core(), this.store); // 落定也记叠层 (#1869), 当场存进 VPS
       this.told(b);
       this.stream.op(opOf(g, b, "failed", { reason: "gone" }));
       await this.rework(b.room);
@@ -341,7 +341,7 @@ export class CtxService {
   async bridgeAlive(gateway: string, mid: string, live: string, now = Date.now()): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || g.expires <= now || (b.state !== "forwarded" && b.state !== "failed")) return false;
-    this.store.bridgeAlive(b, now);
+    this.store.bridgeAlive(b, now), await syncBridge(this.core(), this.store); // 叠层里出错的回合重开 (#1869) 当场存进 VPS
     this.told(b);
     if (!live || (b.live ?? "") === live || !(await this.bridgeDoing(gateway, mid, live))) await this.rework(b.room);
     return true;

@@ -151,6 +151,9 @@ async function turn(env: Env, a: ReturnType<typeof instance>, gid: string, i: nu
 
 const fresh = (): Env => ({ sql: memSql(), storage: doStorage(), msgs: [], vps: pstore() });
 const dbState = (env: Env, mid: string) => ({ ...env.sql.exec<{ state: string; turn: string }>("SELECT state, turn FROM ctx_bridge WHERE mid = ?", mid).one() });
+// #1869: 登记行整行也在叠层 + VPS, 库里没有这一行; VPS 里回合记录与登记行记录分开数
+const inDb = (env: Env, mid: string) => env.sql.exec("SELECT 1 FROM ctx_bridge WHERE mid = ?", mid).toArray().length;
+const turnRecs = (env: Env) => [...env.vps.recs.keys()].filter((k) => !k.startsWith("\u0001f"));
 
 test("#1648 VPS 通: 三种回合 hook 与闹钟里 ctx_bridge 写 0 行, 内存与读出的行同改前 (replied, turn), 库里停在 forwarded, VPS 各一条", async () => {
   const real = Date.now;
@@ -167,13 +170,14 @@ test("#1648 VPS 通: 三种回合 hook 与闹钟里 ctx_bridge 写 0 行, 内存
       const r = await turn(env, a, gid, i, kind, T);
       const b = a.ctx.store.bridgeByMid("gw", r.mid)!;
       assert.deepEqual({ state: b.state, turn: b.turn }, { state: "replied", turn: r.mid }, `${kind} 第 ${i} 回合落定 (读出的行)`);
-      assert.equal(dbState(env, r.mid).state, "forwarded", "库里不再改");
+      assert.equal(inDb(env, r.mid), 0, "登记行不进库 (#1869)");
       assert.equal(r.bridge, 0, `${kind} 第 ${i} 回合 ctx_bridge 写 0 行`);
     }
-    assert.equal(env.vps.recs.size, 4, "一回合一条");
-    assert.ok([...env.vps.recs.keys()].every((k) => k.startsWith(gid)));
+    assert.equal(turnRecs(env).length, 4, "一回合一条");
+    assert.ok(turnRecs(env).every((k) => k.startsWith(gid)));
+    assert.equal(env.vps.recs.size, 8, "登记行各一条 (#1869)");
     assert.equal(a.ctx.store.openTurns().length, 0, "没有开着的回合");
-    const stats = env.sql.exec<never>(ROWS_SQL, 0, 0).toArray().map((r) => a.ctx.store.vp.over(r) as { state: string });
+    const stats = [...env.sql.exec<never>(ROWS_SQL, 0, 0).toArray(), ...a.ctx.store.vp.freshBase()].map((r) => a.ctx.store.vp.over(r as never) as { state: string });
     assert.ok(stats.length === 4 && stats.every((r) => r.state === "replied"), "调度统计读出的也是叠后的");
   }
 });
@@ -191,7 +195,7 @@ test("#1648 换实例: 从 VPS 拉回叠层, 落定的不再当开着 (不推盯
   T += 10 * 60_000;
   const w = await turn(env, a, gid, 3, "push3", T, "watching");
   assert.equal(a.ctx.store.bridgeByMid("gw", w.mid)!.state, "watching");
-  assert.equal(dbState(env, w.mid).state, "forwarded");
+  assert.equal(inDb(env, w.mid), 0);
   // 换实例: 同一个库, 内存清空
   const b = instance(env, true, true);
   await warmBridge(b.core as never, b.ctx.store);
@@ -223,12 +227,12 @@ test("#1648 VPS 不通: 存不进当场照改前写库 (replied); 用过叠层�
   await turn(env, a, gid, 1, "final1", T);
   T += 10 * 60_000;
   await turn(env, a, gid, 2, "final1", T);
-  assert.equal(dbState(env, "m2").state, "forwarded");
+  assert.equal(inDb(env, "m2"), 0);
   env.vps.down = true;
   T += 10 * 60_000;
   const r = await turn(env, a, gid, 3, "final1", T);
   assert.deepEqual(dbState(env, r.mid), { state: "replied", turn: r.mid }, "存不进: 库里同改前");
-  assert.ok(r.bridge >= 1 && r.bridge <= 2, `存不进时写库同改前 (${r.bridge})`);
+  assert.ok(r.bridge >= 1 && r.bridge <= 8, `存不进时登记行整行进库再改状态 (${r.bridge})`);
   // 换实例时 VPS 还不通: m2 库里 forwarded, 叠层不明
   const b = instance(env, true, true);
   await warmBridge(b.core as never, b.ctx.store);
@@ -251,7 +255,7 @@ test("#1648 清理: 一周前的落定行按库里的值删, 叠层与 VPS 记�
   const T = clock.t;
   await turn(env, a, gid, 1, "final1", T);
   await turn(env, a, gid, 2, "final1", T + 600_000);
-  assert.equal(env.vps.recs.size, 2);
+  assert.equal(turnRecs(env).length, 2);
   clock.t = T + 8 * 86_400_000;
   a.ctx.store.prune(clock.t);
   await syncBridge(a.core as never, a.ctx.store);
