@@ -366,7 +366,9 @@ class ConnectProgressTest {
         assertTrue("只剩 8%" in ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(92.0))))
         assertEquals(ConnectWs.QUOTA_ERROR, ConnectWs.quotaWarn(ConnectQuota.of("403", emptyList())))
         assertEquals("", ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(28.0, 41.0))))
-        assertEquals("", ConnectWs.quotaWarn(ConnectQuota.MISSING))
+        assertEquals(ConnectWs.QUOTA_UNKNOWN, ConnectWs.quotaWarn(ConnectQuota.MISSING))
+        assertEquals(ConnectWs.QUOTA_UNKNOWN, ConnectWs.quotaWarn(ConnectQuota.of(null, emptyList())))
+        assertEquals("", ConnectWs.quotaWarn(ConnectQuota.LOADING))
         assertEquals("", ConnectWs.quotaWarn(null))
     }
 

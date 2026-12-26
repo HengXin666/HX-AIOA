@@ -1,4 +1,4 @@
-import { BOARD_GROUP, BOARD_STALE_REASON, BRIDGE_REASON, CTX_BRIDGE_START_MS, MAX_TODO_NOTE, TODO_PLUGIN, boardFollowNote, boardItemOf, boardWhoIs, bridgeWorking, type BoardItem, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
+import { BOARD_GROUP, BOARD_STALE_REASON, BRIDGE_REASON, CTX_BRIDGE_START_MS, MAX_TODO_NOTE, TODO_PLUGIN, boardFollowNote, boardItemOf, boardWhoIs, bridgeBusy, type BoardItem, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { aop } from "../aop/run";
 import { liveBridges } from "../ctx/pool";
@@ -37,7 +37,7 @@ function staleGroups(core: Core, uid: string, rows: TodoItem[], now: number, ski
     const mine = names.map((n) => ({ n, gs: bridges.filter((g) => g.name === n) }));
     if (!mine.length || mine.some((x) => !x.gs.length)) continue;
     const ls = live.filter((x) => names.includes(x.g.name));
-    if (ls.some((x) => bridgeWorking(x.b))) continue;
+    if (ls.some((x) => bridgeBusy(x.b))) continue;
     const last = ls.sort((a, b) => b.b.lastActive - a.b.lastActive)[0];
     const grant = last?.g ?? mine[0]!.gs.sort((a, b) => b.expires - a.expires)[0]!;
     const v = !last ? { state: "error" as const, reason: BOARD_STALE_REASON.expired } : last.b.state === "error" ? { state: "error" as const, reason: last.b.reason || BOARD_STALE_REASON.failed } : last.b.state === "timeout" ? { state: "error" as const, reason: BRIDGE_REASON.stalled } : { state: "done" as const, reason: BOARD_STALE_REASON.idle };

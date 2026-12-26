@@ -299,11 +299,11 @@ object ConnectWs {
     const val TARGET_GO = "去接入网关"
     // 选了网关账号 (#645, 同协议 connectSendLabel / connectTargetName): 主按钮写明发到哪个产品的账号, 名称默认跟账号名 (群里重名加序号)
     fun sendLabel(product: String): String = "发送到 $product"
-    // 选中账号额度偏低或出错时的提醒 (同协议 connectQuotaWarn): 只提醒不拦
+    const val QUOTA_UNKNOWN = "这个账号额度读不出, 不算可用; 换一个读得到额度的账号, 或先去云 Agent 里看看"
     const val QUOTA_ERROR = "这个账号额度出错, 可能发不出去或干到一半停下; 换一个账号, 或先去云 Agent 里看看"
-    fun quotaWarn(q: ConnectQuota?): String = when {
-        q == null -> ""
-        q.state == ConnectQuota.State.ERROR -> QUOTA_ERROR
+    fun quotaWarn(q: ConnectQuota?): String = if (q == null) "" else when {
+        q.state == ConnectQuota.State.ERROR -> QUOTA_ERROR // 同协议 connectQuotaWarn: 出错, 读不出 (不当可用, #1795), 偏低时提醒, 只提醒不拦
+        q.state == ConnectQuota.State.MISSING || q.state == ConnectQuota.State.EMPTY -> QUOTA_UNKNOWN
         q.state == ConnectQuota.State.OK && q.left != null && q.left <= ConnectQuota.WARN -> "这个账号额度只剩 ${q.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看"
         else -> ""
     }

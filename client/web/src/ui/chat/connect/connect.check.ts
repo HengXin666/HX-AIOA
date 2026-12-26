@@ -2,7 +2,7 @@
 import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf, connectChoiceText, connectScopeHint, connectTopicValues } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, connectWsDegraded, connectWsReportText, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
-import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel, connectRoute, connectTaskOf } from "@hx-aioa/protocol";
+import { CONNECT_QUOTA_ERROR, CONNECT_QUOTA_UNKNOWN, connectQuotaWarn, connectSendLabel, connectRoute, connectTaskOf } from "@hx-aioa/protocol";
 import { CLOUD_QUOTA_TEXT, CONNECT_PROGRESS_STATUS, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine, connectProgressStatus } from "@hx-aioa/protocol";
 import { targetQuota } from "../info/model";
 import { credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred } from "./connect-model";
@@ -138,7 +138,7 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   const used = (p: number) => cloudQuotaChip({ accountId: "a", meters: [{ id: "d", label: "今日额度", used: p, limit: 100, unit: "token", percent: p }] });
   ok(connectSendLabel("Hark") === "发送到 Hark", "直接发送的按钮写明发到哪个产品");
   ok(connectQuotaWarn(used(92)).includes("只剩 8%") && connectQuotaWarn(used(41)) === "", "额度低于 30% 才提醒");
-  ok(connectQuotaWarn(cloudQuotaChip({ accountId: "a", meters: [], error: "403" })) === CONNECT_QUOTA_ERROR && connectQuotaWarn(cloudQuotaChip(null)) === "" && connectQuotaWarn(cloudQuotaChip(undefined)) === "", "额度出错提醒, 取不到与读中不提醒");
+  ok(connectQuotaWarn(cloudQuotaChip({ accountId: "a", meters: [], error: "403" })) === CONNECT_QUOTA_ERROR && connectQuotaWarn(cloudQuotaChip(null)) === CONNECT_QUOTA_UNKNOWN && connectQuotaWarn(cloudQuotaChip({ accountId: "a", meters: [] })) === CONNECT_QUOTA_UNKNOWN && connectQuotaWarn(cloudQuotaChip(undefined)) === "", "额度出错与读不出提醒 (不当可用, #1795), 读中不提醒");
   ok(connectSummary("cloud-poll", {}) === "干活方式 读群并发言" && connectSummary("cloud-poll", { mode: ["push"] }) === "干活方式 仅推送", "定时巡群的高级设置摘要用面向主人的说法");
 }
 {

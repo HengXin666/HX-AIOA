@@ -40,8 +40,8 @@ test("忙的和额度用完 (剩 0) 的不进; 统计分开数", () => {
   const list = [R("busy", { attached: true, busy: true, quotaLeft: 99 }), R("out", { attached: true, quotaLeft: 0 }), R("ok", { quotaLeft: 40 }), R("low", { attached: true, quotaLeft: 14 }), R("unknown")];
   const r = dispatchPickCore(list);
   assert.deepEqual(r.pick.map((a) => a.agentId), ["ok"], "已用超过 85% 与额度未知的不自动选");
-  assert.deepEqual(r.stats, { total: 5, attached: 3, idle: 4, idleWithQuota: 1, quotaOut: 1, quotaLow: 1, quotaUnknown: 1, busy: 1, working: 0, reusable: 0 });
-  assert.deepEqual(dispatchStats([]), { total: 0, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 0, working: 0, reusable: 0 });
+  assert.deepEqual(r.stats, { total: 5, attached: 3, idle: 4, idleWithQuota: 1, quotaOut: 1, quotaLow: 1, quotaUnknown: 1, busy: 1, working: 0, pending: 0, reusable: 0 });
+  assert.deepEqual(dispatchStats([]), { total: 0, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 0, working: 0, pending: 0, reusable: 0 });
 });
 
 test("名字不参与: 换名字排序不变", () => {
@@ -56,5 +56,5 @@ test("桥接状态: 空闲可复用, 在跑与卡住的不进", () => {
   const list = [R("fresh", { quotaLeft: 99 }), R("reuse", { attached: true, quotaLeft: 20, bridge: b("idle") }), R("run", { attached: true, quotaLeft: 90, bridge: b("working") }), R("wait", { attached: true, bridge: b("pending") }), R("hang", { attached: true, bridge: b("timeout") })];
   const r = dispatchPickCore(list);
   assert.deepEqual(r.pick.map((a) => a.agentId), ["reuse", "fresh"]);
-  assert.deepEqual([r.stats.working, r.stats.reusable], [2, 1]);
+  assert.deepEqual([r.stats.working, r.stats.pending, r.stats.reusable], [1, 1, 1]);
 });

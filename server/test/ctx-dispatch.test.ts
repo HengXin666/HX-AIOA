@@ -335,7 +335,7 @@ test("#1158 ?pick=1: 已接入 (AIOA使用中 下) 空闲有额度的排前, 忙
   const g = t.grant(["read", "dispatch"]);
   Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: storeWith() } });
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
-  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 1, working: 0, reusable: 0 });
+  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 1, working: 0, pending: 0, reusable: 0 });
   assert.deepEqual(r.pick?.map((a) => [a.agentId, a.attached]), [["bot2", true]], "bot1 忙不进; bot2 在 AIOA使用中/待命 下算已接入");
   assert.equal(r.agents.length, 2, "原列表照给");
   const plain = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));
