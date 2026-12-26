@@ -1,7 +1,7 @@
 // 人员池读副本 (#1803): 主 DO 把颁发人的调度状态与额度读数簿镜像推给 hxoad, hxoad 照 Worker 的方式直取网关 /workspace 与单账号额度;
 // CLI 用与主 DO 同一份拼行与读数簿代码合成 GET /ctx/agents 的回应。主 DO 这次要做副本做不了的事 (取整份 /quota, 移出待命池, 有切面) 或取不全时回落 CF 原路。
-import { dispatchPickCore } from "./agent-pick";
-import { FILL_MAX, PICK_FILL_MS, QUOTA_WHOLE_OFF, backfillRows, dueRows, pickFillRows, type QuotaBook } from "./agents-book";
+import { dispatchPickCore, type CtxQuotaFill } from "./agent-pick";
+import { FILL_MAX, PICK_FILL_MS, QUOTA_WHOLE_OFF, backfillRows, bookFillView, dueRows, failUntil, pickFillRows, type QuotaBook } from "./agents-book";
 import { agentBridgeOf, agentKey, betterBridge, gatewayRowsOf, markRowsOf, recycleFree, runningSet, withBridgesOf, type AgentsBridgeGrant, type AgentsGroup, type AgentsRun } from "./agents-rows";
 import { normalizeQuotaAccount, normalizeWorkspace } from "./cloud-agent-shape";
 import type { CtxAgents, CtxGatewayAgent } from "./ctx";
@@ -13,8 +13,8 @@ import { cloudQuotaLeft } from "./plugin-cloud-agent-account";
 // 补读与单查一次最多等网关这么久 (主 DO 经 Worker 代取同值 QUOTA_WAIT_MS)
 export const AGENTS_FILL_WAIT_MS = 8_000;
 
-/** 一个网关的读数簿镜像: rows [账号, 读的时刻, 读数], fails [账号, 原因, 时刻], tried [账号, 排过的时刻]; off 是整份 /quota 熔断到哪一刻; next 是主 DO 排下、Worker 下一次要代取的。 */
-export type AgentsBook = { gateway: string; rows: [string, number, CloudQuotaAccount][]; fails: [string, string, number][]; tried: [string, number][]; off: number; next: string[] };
+/** 一个网关的读数簿镜像: rows [账号, 读的时刻, 读数], fails [账号, 原因, 时刻, 退避到], tried [账号, 排过的时刻]; off 是整份 /quota 熔断到哪一刻; next 是主 DO 排下、Worker 下一次要代取的; total / last 是补读结果累计与最近一批 (quotaFill)。 */
+export type AgentsBook = { gateway: string; rows: [string, number, CloudQuotaAccount][]; fails: [string, string, number, number][]; tried: [string, number][]; off: number; next: string[]; total: CtxQuotaFill["total"]; last?: CtxQuotaFill["last"] };
 
 /** 主 DO 推给读副本的颁发人调度状态; 时间相关的都带时刻, 合成时按此刻判。 */
 export type AgentsMirror = {
@@ -31,8 +31,8 @@ export type AgentsMirror = {
   core: boolean;
 };
 
-/** 读副本这边补读或单查到的一个账号 (hxoad 记着, 攒一批交回主 DO): q 是网关原样回的读数, error 是网关回的错; 都没有是超时或连不上 (只算排过)。 */
-export type AgentsRead = { gateway: string; accountId: string; q?: unknown; error?: string; at: number };
+/** 读副本这边补读或单查到的一个账号 (hxoad 记着, 攒一批交回主 DO): q 是网关原样回的读数, error 是失败原因, soft 是超时, 连不上或上游慢 (短退避, 同主 DO failKind)。 */
+export type AgentsRead = { gateway: string; accountId: string; q?: unknown; error?: string; soft?: boolean; at: number };
 /** hxoad 给 CLI 的副本包: 镜像, 每个网关这次取到的工作区 (原样 JSON), 与还没交回主 DO 的补读结果。 */
 export type AgentsSrcGw = { ws?: unknown; wsError?: string };
 export type AgentsSrc = { mirror: AgentsMirror; gw: Record<string, AgentsSrcGw>; reads?: AgentsRead[] };
@@ -58,26 +58,27 @@ const markOf = (m: AgentsMirror, now: number) => (gateway: string, agentId: stri
 };
 
 /** 镜像里的读数簿并上副本还没交回的补读 (新的盖旧的): 读到的进读数, 网关回错的进失败, 都算排过。 */
-export function booksOf(m: AgentsMirror, reads: readonly AgentsRead[] = []): Map<string, QuotaBook & { off: number; next: string[] }> {
-  const out = new Map<string, QuotaBook & { off: number; next: string[] }>();
+type Book = QuotaBook & Pick<AgentsBook, "off" | "next" | "total" | "last">;
+export function booksOf(m: AgentsMirror, reads: readonly AgentsRead[] = []): Map<string, Book> {
+  const out = new Map<string, Book>();
   for (const b of m.books) {
     const rows = new Map(b.rows.map(([id, at, q]) => [id, { q, at }]));
-    const fails = new Map(b.fails.map(([id, error, at]) => [id, { error, at }]));
-    out.set(b.gateway, { rows, fails, tried: new Map(b.tried), off: b.off, next: b.next });
+    const fails = new Map(b.fails.map(([id, error, at, until]) => [id, { error, at, until }]));
+    out.set(b.gateway, { rows, fails, tried: new Map(b.tried), off: b.off, next: b.next, total: b.total, ...(b.last ? { last: b.last } : {}) });
   }
   for (const r of reads) {
     const b = out.get(r.gateway);
     if (!b) continue;
     const rows = b.rows as Map<string, { q: CloudQuotaAccount; at: number }>;
-    const fails = b.fails as Map<string, { error: string; at: number }>;
+    const fails = b.fails as Map<string, { error: string; at: number; until: number }>;
     const tried = b.tried as Map<string, number>;
     if (r.q !== undefined) {
       const q = normalizeQuotaAccount(r.q);
       if (!q.accountId) q.accountId = r.accountId;
       const ok = !q.error && cloudQuotaLeft(q) !== undefined;
       if (ok && (rows.get(r.accountId)?.at ?? -1) < r.at) rows.set(r.accountId, { q, at: r.at }), fails.delete(r.accountId);
-      if (!ok) fails.set(r.accountId, { error: q.error || NO_READING, at: r.at });
-    } else if (r.error !== undefined) fails.set(r.accountId, { error: r.error, at: r.at });
+      if (!ok) fails.set(r.accountId, { error: q.error || NO_READING, at: r.at, until: failUntil(r.at, false) });
+    } else if (r.error !== undefined) fails.set(r.accountId, { error: r.error, at: r.at, until: failUntil(r.at, r.soft === true) });
     if ((tried.get(r.accountId) ?? -1) < r.at) tried.set(r.accountId, r.at);
     b.next = b.next.filter((id) => id !== r.accountId);
   }
@@ -85,7 +86,7 @@ export function booksOf(m: AgentsMirror, reads: readonly AgentsRead[] = []): Map
 }
 
 const NO_READING = "网关没给额度读数";
-const EMPTY: QuotaBook & { off: number; next: string[] } = { rows: new Map(), fails: new Map(), tried: new Map(), off: 0, next: [] };
+const EMPTY: Book = { rows: new Map(), fails: new Map(), tried: new Map(), off: 0, next: [], total: { ok: 0, hard: 0, soft: 0, late: 0 } };
 
 /**
  * 同主 DO 的 ctx.dispatch.agents core (+ pick 时 ctx.dispatch.pick core 与失败计数)。done 是这次已经让副本读过的轮次:
@@ -147,6 +148,8 @@ export function composeAgents(src: AgentsSrc, q: AgentsQuery, now: number, done:
     lists.forEach((rows, i) => markRowsOf(rows, new Map([...used[i]!, ...backfillRows(rows, new Map(), bookOf, now, false)]), marked, now));
   }
   const agents = all.filter((a) => !q.full || a.quotaFull === true);
-  const reply: CtxAgents = { agents, ...(groups.length ? { groups } : {}), ...(errors.length ? { errors } : {}) };
+  // 补读概况 (#1808 第三刀): 同主 DO, 每个有行的网关读数簿几条, 退避与刚排过几个, 累计与最近一批
+  const quotaFill: CtxQuotaFill[] = withQuota ? [...new Set(all.map((a) => a.gateway))].map((gateway) => { const b = bookOf(gateway); return { gateway, ...bookFillView(b, now), total: { ...b.total }, ...(b.last ? { last: b.last } : {}) }; }) : [];
+  const reply: CtxAgents = { agents, ...(groups.length ? { groups } : {}), ...(errors.length ? { errors } : {}), ...(quotaFill.length ? { quotaFill } : {}) };
   return { reply: q.pick ? { ...reply, ...dispatchPickCore(reply.agents), fails: m.fails } : reply };
 }

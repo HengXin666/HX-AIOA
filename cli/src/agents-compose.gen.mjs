@@ -626,7 +626,14 @@ function bookKnown(b, accountId, now) {
 }
 function bookFail(b, accountId, now) {
   const f = b.fails.get(accountId);
-  return f && now - f.at < QUOTA_FAIL_MS ? f.error : void 0;
+  return f && now < f.until ? f.error : void 0;
+}
+var failUntil = (at, soft) => at + (soft ? QUOTA_RETRY_MS : QUOTA_FAIL_MS);
+function bookFillView(b, now) {
+  const rows2 = [...b.rows.values()].filter((r) => now - r.at < QUOTA_KNOWN_MS);
+  const fails = [...b.fails.values()].filter((f) => now < f.until);
+  const oldest = rows2.reduce((m, r) => Math.min(m, r.at), now);
+  return { known: rows2.length, failing: fails.length, softFailing: fails.filter((f) => f.until - f.at <= QUOTA_RETRY_MS).length, tried: [...b.tried.values()].filter((at) => now - at < QUOTA_RETRY_MS).length, ...rows2.length ? { oldestMin: Math.round((now - oldest) / 6e4) } : {} };
 }
 function bookDueAt(b, accountId, now) {
   if (bookFail(b, accountId, now) !== void 0) return void 0;
@@ -686,8 +693,8 @@ function booksOf(m, reads = []) {
   const out = /* @__PURE__ */ new Map();
   for (const b of m.books) {
     const rows2 = new Map(b.rows.map(([id, at, q]) => [id, { q, at }]));
-    const fails = new Map(b.fails.map(([id, error, at]) => [id, { error, at }]));
-    out.set(b.gateway, { rows: rows2, fails, tried: new Map(b.tried), off: b.off, next: b.next });
+    const fails = new Map(b.fails.map(([id, error, at, until]) => [id, { error, at, until }]));
+    out.set(b.gateway, { rows: rows2, fails, tried: new Map(b.tried), off: b.off, next: b.next, total: b.total, ...b.last ? { last: b.last } : {} });
   }
   for (const r of reads) {
     const b = out.get(r.gateway);
@@ -700,15 +707,15 @@ function booksOf(m, reads = []) {
       if (!q.accountId) q.accountId = r.accountId;
       const ok = !q.error && cloudQuotaLeft(q) !== void 0;
       if (ok && (rows2.get(r.accountId)?.at ?? -1) < r.at) rows2.set(r.accountId, { q, at: r.at }), fails.delete(r.accountId);
-      if (!ok) fails.set(r.accountId, { error: q.error || NO_READING, at: r.at });
-    } else if (r.error !== void 0) fails.set(r.accountId, { error: r.error, at: r.at });
+      if (!ok) fails.set(r.accountId, { error: q.error || NO_READING, at: r.at, until: failUntil(r.at, false) });
+    } else if (r.error !== void 0) fails.set(r.accountId, { error: r.error, at: r.at, until: failUntil(r.at, r.soft === true) });
     if ((tried.get(r.accountId) ?? -1) < r.at) tried.set(r.accountId, r.at);
     b.next = b.next.filter((id) => id !== r.accountId);
   }
   return out;
 }
 var NO_READING = "网关没给额度读数";
-var EMPTY = { rows: /* @__PURE__ */ new Map(), fails: /* @__PURE__ */ new Map(), tried: /* @__PURE__ */ new Map(), off: 0, next: [] };
+var EMPTY = { rows: /* @__PURE__ */ new Map(), fails: /* @__PURE__ */ new Map(), tried: /* @__PURE__ */ new Map(), off: 0, next: [], total: { ok: 0, hard: 0, soft: 0, late: 0 } };
 function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
   const m = src.mirror;
   if (!m.core) return { fallback: "aop" };
@@ -763,7 +770,11 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
     lists.forEach((rows2, i) => markRowsOf(rows2, new Map([...used[i], ...backfillRows(rows2, /* @__PURE__ */ new Map(), bookOf, now, false)]), marked, now));
   }
   const agents = all.filter((a) => !q.full || a.quotaFull === true);
-  const reply = { agents, ...groups.length ? { groups } : {}, ...errors.length ? { errors } : {} };
+  const quotaFill = withQuota ? [...new Set(all.map((a) => a.gateway))].map((gateway) => {
+    const b = bookOf(gateway);
+    return { gateway, ...bookFillView(b, now), total: { ...b.total }, ...b.last ? { last: b.last } : {} };
+  }) : [];
+  const reply = { agents, ...groups.length ? { groups } : {}, ...errors.length ? { errors } : {}, ...quotaFill.length ? { quotaFill } : {} };
   return { reply: q.pick ? { ...reply, ...dispatchPickCore(reply.agents), fails: m.fails } : reply };
 }
 export {

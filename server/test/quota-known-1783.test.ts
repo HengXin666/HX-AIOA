@@ -103,7 +103,8 @@ test("#1808 逐个补读: 没经 Worker 时一批最多 FILL_MAX 个, 已接入�
   assert.equal(knownQuota("u", "g", "a40")?.accountId, "a40");
   const { fillPlan } = await import("../src/ctx/quota-fill");
   const viaWorker: string[] = [];
-  await fillQuota("u", rows, async (a) => (viaWorker.push(a.accountId), ok(a.accountId)), new Set(["a30", "a39"]));
+  const hit = (id: string) => ({ url: `https://gw/api/v1/accounts/${id}/quota`, status: 200, text: "{}", gw: "g", accountId: id });
+  await fillQuota("u", rows, async (a) => (viaWorker.push(a.accountId), ok(a.accountId)), [hit("a30"), hit("a39")]);
   assert.deepEqual(viaWorker.sort(), ["a30", "a39"], "经 Worker 只读代取到的, Hub 不出网");
   assert.equal(fillPlan("u", "g").length, 41 - FILL_MAX - 2 > FILL_MAX ? FILL_MAX : 41 - FILL_MAX - 2, "其余排进下一次代取");
   assert.ok(!fillPlan("u", "g").includes("a30"));

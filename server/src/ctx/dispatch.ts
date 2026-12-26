@@ -10,8 +10,8 @@ import { assertNotLocalLocked, findAgent, localLockedError, placePatch, restoreP
 import { gwJobUndo, gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
 import { backfill, eachLimit, fillQuota, pickFill, rememberQuota } from "./quota-fill";
-import { gwQuotaIds } from "../cloud-agent/gw-prefetch";
-import { noteWholeQuota, wholeQuotaOff } from "../cloud-agent/quota-known";
+import { gwQuotaHits } from "../cloud-agent/gw-prefetch";
+import { noteWholeQuota, quotaFillView, wholeQuotaOff } from "../cloud-agent/quota-known";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, bridgeWs, reuseBridge, wsLanded, withBridges } from "./pool";
@@ -162,12 +162,14 @@ export const agentsCore =
     // 选人顺带逐个补读 (#1808): Worker 这次代取到的单账号额度当场读进读数簿, 该补的排进下一次代取; pick 回填后仍无人可派再单查几个 (#1783); 读完从读数簿回填
     if (quota || full) {
       const read = (a: { gateway: string; accountId: string }) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q);
-      await fillQuota(grant.uid, all, read, gwQuotaIds());
+      await fillQuota(grant.uid, all, read, gwQuotaHits());
       if (pick) await pickFill(grant.uid, all, read);
       for (const rows of lists) markRows(grant.uid, rows, backfill(grant.uid, rows, new Map(), false));
     }
     const agents = all.filter((a) => !full || a.quotaFull === true);
-    return { agents, ...(groups.length ? { groups } : {}), ...(errors.length ? { errors } : {}) };
+    // 补读概况 (#1808 第三刀): 每个网关读数簿几条, 退避/刚排过几个, 最近一批各种结果, ctx pool --json 可见
+    const quotaFill = quota || full ? [...new Set(all.map((a) => a.gateway))].map((gateway) => ({ gateway, ...quotaFillView(grant.uid, gateway) })) : [];
+    return { agents, ...(groups.length ? { groups } : {}), ...(errors.length ? { errors } : {}), ...(quotaFill.length ? { quotaFill } : {}) };
   };
 
 /** ctx.dispatch.patch 的 core: 分组按 id 或名字找, create 时没有就建; 经网关工作区元数据接口改名字与分组。 */

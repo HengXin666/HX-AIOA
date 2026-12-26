@@ -125,7 +125,7 @@ test("#1803 桥接在跑与报到, 额度记号, 拒接并进行里, 仍逐字�
   }
 });
 
-test("#1803 该补读的由副本照 Worker 取法读, 交回主 DO 后两边逐字一致; 网关回错记失败, 超时只算排过", async () => {
+test("#1803 该补读的由副本照 Worker 取法读, 交回主 DO 后两边逐字一致; 网关回错记失败, 超时短退避", async () => {
   const t = await setup();
   t.seed(["a1", "a2", "a4"]);
   const first = await t.replica({ quota: true });
@@ -142,9 +142,9 @@ test("#1803 该补读的由副本照 Worker 取法读, 交回主 DO 后两边逐
   const ask = await t.replica({ quota: true });
   assert.ok("ask" in ask, JSON.stringify(ask));
   const at = Date.now();
-  applyRelayReads(ISSUER, [{ gateway: t.id, accountId: "a3", error: "额度接口 403", at }, { gateway: t.id, accountId: "a4", at }]);
+  applyRelayReads(ISSUER, [{ gateway: t.id, accountId: "a3", error: "额度接口 403", at }, { gateway: t.id, accountId: "a4", error: "云端 GET /accounts/a4/quota 30 秒没回 (超时), 网关可能已经收下", soft: true, at }]);
   assert.equal(quotaFailText(ISSUER, t.id, "a3"), "额度接口 403");
-  assert.equal(quotaFailText(ISSUER, t.id, "a4"), undefined);
+  assert.equal(quotaFailText(ISSUER, t.id, "a4", at + 11 * 60_000), undefined, "超时短退避 10 分钟");
   const after = reply(await t.replica({ quota: true }), "失败与超时后不再排");
   same(await t.do_("?quota=1"), after);
   assert.equal(after.agents.find((a) => a.accountId === "a3")?.quotaError, "额度接口 403");
@@ -163,9 +163,10 @@ test("#1803 主 DO 这次会做副本做不了的: 整份没熔断要取整份, 
   t.seed();
   t.gw.ws.bots.push({ id: "bot5", name: "新人", groupId: "g2", activeAccountId: "a5" });
   t.gw.ws.accounts.a5 = { id: "a5", handle: "five@x.com" };
-  applyRelayReads(ISSUER, [{ gateway: t.id, accountId: "a5", at: Date.now() }]);
-  const pick = await t.replica({ quota: true, pick: true });
-  assert.ok("ask" in pick && pick.ask.stage === "pick", `没有可派且有额度未知的空闲候选: 先单查 ${JSON.stringify(pick)}`);
+  const fill = await t.replica({ quota: true, pick: true });
+  assert.ok("ask" in fill && fill.ask.stage === "fill", `a5 没读数先补读: ${JSON.stringify(fill)}`);
+  const pick = composeAgents(await t.srcOf(), { quota: true, pick: true }, Date.now(), new Set(["fill"]));
+  assert.ok("ask" in pick && pick.ask.stage === "pick" && pick.ask.reads[0]?.accountId === "a5", `补读没等到, 没有可派且有额度未知的空闲候选: 再单查 ${JSON.stringify(pick)}`);
   const aop = { ...(t.core as { l2a: object }).l2a, aspects: (p: string) => (p === "ctx.dispatch.agents" ? [{ plugin: "x", run: (x: never, n: (y: never) => unknown) => n(x) }] : []) };
   Object.assign(t.core as object, { l2a: aop });
   const f = await agentsMirrorOf(t.core, t.grant);

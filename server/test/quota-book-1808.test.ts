@@ -26,14 +26,14 @@ function counting() {
   return { sql, writes: () => writes };
 }
 
-test("#1808 读数簿: Hub 回收后从 SQLite 读回; 10 分钟内多次读数只写一行; 6 小时外的不读回", () => {
+test("#1808 读数簿: Hub 回收后从 SQLite 读回; 1 分钟内多次读数只写一行; 6 小时外的不读回", () => {
   const c = counting();
   bindQuotaBook(c.sql);
   const t0 = 1_000_000;
   rememberQuota("u", "g", [{ ...q(10), accountId: "a" }], t0);
-  rememberQuota("u", "g", [{ ...q(20), accountId: "b" }], t0 + 60_000);
+  rememberQuota("u", "g", [{ ...q(20), accountId: "b" }], t0 + QUOTA_FLUSH_MS / 2);
   rememberQuota("u", "g", [{ ...q(30), accountId: "c" }], t0 + QUOTA_FLUSH_MS - 1);
-  assert.equal(c.writes(), 1, "第一份立即写, 10 分钟内的不再写");
+  assert.equal(c.writes(), 1, "第一份立即写, 1 分钟内的不再写");
   rememberQuota("u", "g", [{ ...q(40), accountId: "c" }], t0 + QUOTA_FLUSH_MS);
   assert.equal(c.writes(), 2);
   resetKnownQuota();
@@ -151,13 +151,13 @@ test("#1808 补读轮转: 排过的 10 分钟内不再排, 超时的不堵在队
   resetFill();
   const rows = Array.from({ length: 30 }, (_, i) => ({ gateway: "g", gatewayName: "VPS", agentId: `b${i}`, name: `人${i}`, accountId: `a${i}`, busy: false }));
   const never = () => new Promise<undefined>(() => undefined);
-  await fillQuota("u", rows, never, new Set());
+  await fillQuota("u", rows, never, []);
   const first = fillPlan("u", "g");
   assert.equal(first.length, 24);
   // 这 24 个全超时 (Worker 没交回): 下一次排剩下的 6 个, 不再是同一批
-  await fillQuota("u", rows, never, new Set());
+  await fillQuota("u", rows, never, []);
   assert.deepEqual(fillPlan("u", "g"), rows.slice(24).map((r) => r.accountId));
-  await fillQuota("u", rows, never, new Set());
+  await fillQuota("u", rows, never, []);
   assert.deepEqual(fillPlan("u", "g"), [], "都排过且都还在 10 分钟内: 清单清空, 不反复取同一批");
   assert.equal(quotaDueAt("u", "g", "a0", Date.now() + QUOTA_RETRY_MS), 0, "10 分钟后再排");
 });

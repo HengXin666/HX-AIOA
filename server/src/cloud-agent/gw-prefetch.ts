@@ -4,7 +4,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 // wait: 只等这么久就先交回 (记 late), 请求在 Worker 后台按 ms 跑完再单独送回; gw: late 时 Hub 按接入认
 export type GwFetch = { url: string; token: string; ms: number; wait?: number; gw?: string };
 // 取到的: 状态与原文; 超时与连不上记原因, 重放成同样的错
-export type GwHit = { url: string; status?: number; text?: string; error?: string; timeout?: true; late?: true; gw?: string };
+// ms: 单账号补读项 Worker 那边从发出到回来的用时 (#1808 第三刀, quotaFill 看)
+export type GwHit = { url: string; status?: number; text?: string; error?: string; timeout?: true; late?: true; gw?: string; ms?: number };
 // 代做 (#1673): 回包用不上结果的写 (收回, 补标) 在作用域里只记成清单, Worker 后台做完把结果按 tag 送回 Hub 记账
 export type GwCall = { url: string; token: string; method: string; body?: string; ms: number; tag: string };
 // ok: 2xx 且 hxoad 没回 ok:false; status 没有就是连不上或超时
@@ -12,7 +13,8 @@ export type GwDone = { tag: string; ok: boolean; status?: number; error?: string
 // 新开对话投递 (#1681): 调度接入的接入语交 Worker 投 (建对话, 发第一条, 请网关盯动态), Hub 拿回原文按顺序重放这几把写, DO 不陪等网关
 export type GwJob = { base: string; token: string; accountId: string; title: string; text: string; ms: number; watch: boolean };
 type JobSlot = { job?: GwJob; undo?: unknown };
-type Scope = { hits: Map<string, GwHit>; late: Set<string>; defer?: GwCall[]; slot?: JobSlot; posts?: GwHit[] };
+// fills: 进作用域时的单账号额度代取结果快照 (#1808 第三刀): 不随写请求清空; 人员池里回收移组的写会清 hits, 之前在时限内回来的补读因此整批丢掉
+type Scope = { hits: Map<string, GwHit>; late: Set<string>; defer?: GwCall[]; slot?: JobSlot; posts?: GwHit[]; fills?: GwHit[] };
 
 const TIMEOUT_ERROR = "TimeoutError";
 // 单账号额度地址 (#1808 选人顺带补读): 作用域里代取到的这些账号, Hub 当场重放读进读数簿; 晚到的由 Worker 一批送回
@@ -29,7 +31,8 @@ const urlOf = (input: RequestInfo | URL): string => (typeof input === "string" ?
 export function withGwHits<T>(list: GwHit[], fn: () => T, defer?: GwCall[]): T {
   const hits = new Map(list.filter((h) => !h.late).map((h) => [h.url, h]));
   // 晚到的单账号补读不算整份额度晚到 (整份照常等)
-  return scope.run({ hits, late: new Set(list.flatMap((h) => (h.late && h.gw && accountQuotaId(h.url) === undefined ? [h.gw] : []))), ...(defer ? { defer } : {}) }, fn);
+  const fills = list.filter((h) => accountQuotaId(h.url) !== undefined);
+  return scope.run({ hits, late: new Set(list.flatMap((h) => (h.late && h.gw && accountQuotaId(h.url) === undefined ? [h.gw] : []))), fills, ...(defer ? { defer } : {}) }, fn);
 }
 
 /** 这次请求在收代做清单 (Worker 交回的 fill)。 */
@@ -74,14 +77,14 @@ export function gwJobUndo(undo: unknown): void {
 export const withGwPosts = <T>(posts: GwHit[], fn: () => T): T => scope.run({ hits: new Map(), late: new Set(), posts: [...posts] }, fn);
 
 
-/** 这次请求 Worker 代取到单账号额度的账号; 不在代取作用域 (没经 Worker) 给 null。 */
-export function gwQuotaIds(): Set<string> | null {
+/** 这次请求 Worker 交回的单账号额度结果 (进作用域时的快照, 含超时/连不上/晚到); 不在代取作用域 (没经 Worker) 给 null。 */
+export function gwQuotaHits(): Array<GwHit & { accountId: string }> | null {
   const s = scope.getStore();
   if (!s) return null;
-  return new Set([...s.hits.keys()].flatMap((u) => {
-    const id = accountQuotaId(u);
-    return id === undefined ? [] : [id];
-  }));
+  return (s.fills ?? []).flatMap((h) => {
+    const id = accountQuotaId(h.url);
+    return id === undefined ? [] : [{ ...h, accountId: id }];
+  });
 }
 
 /** 这个接入的 wait 项在 Worker 那边没等到, 结果会由 Worker 后台送回。 */
@@ -103,12 +106,14 @@ export function gwReplay(net: typeof fetch): typeof fetch {
 }
 
 async function fetchOne(f: GwFetch, net: typeof fetch): Promise<GwHit> {
+  const t0 = Date.now();
+  const ms = () => (accountQuotaId(f.url) !== undefined ? { ms: Date.now() - t0 } : {});
   try {
     const res = await net(f.url, { headers: { Authorization: `Bearer ${f.token}` }, signal: AbortSignal.timeout(f.ms) });
-    return { url: f.url, status: res.status, text: await res.text(), ...(f.gw ? { gw: f.gw } : {}) };
+    return { url: f.url, status: res.status, text: await res.text(), ...(f.gw ? { gw: f.gw } : {}), ...ms() };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    return { url: f.url, error, ...(e instanceof Error && e.name === TIMEOUT_ERROR ? { timeout: true as const } : {}), ...(f.gw ? { gw: f.gw } : {}) };
+    return { url: f.url, error, ...(e instanceof Error && e.name === TIMEOUT_ERROR ? { timeout: true as const } : {}), ...(f.gw ? { gw: f.gw } : {}), ...ms() };
   }
 }
 
@@ -140,7 +145,7 @@ export function parseGwHits(body: unknown): GwHit[] {
   return list.flatMap((h): GwHit[] => {
     if (!h || typeof h !== "object" || typeof (h as GwHit).url !== "string") return [];
     const x = h as GwHit;
-    const gw = typeof x.gw === "string" ? { gw: x.gw } : {};
+    const gw = { ...(typeof x.gw === "string" ? { gw: x.gw } : {}), ...(typeof x.ms === "number" && x.ms >= 0 ? { ms: x.ms } : {}) };
     if (x.late === true) return gw.gw ? [{ url: x.url, late: true, ...gw }] : [];
     if (typeof x.error === "string") return [{ url: x.url, error: x.error, ...(x.timeout === true ? { timeout: true as const } : {}), ...gw }];
     return typeof x.status === "number" && x.status >= 200 && x.status <= 599 && typeof x.text === "string" ? [{ url: x.url, status: x.status, text: x.text, ...gw }] : [];

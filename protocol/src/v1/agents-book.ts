@@ -24,10 +24,10 @@ export const PICK_FILL_MS = 6_000;
 export const QUOTA_FILLING = "额度还没读到 (逐个补读中), 稍后再查";
 export const QUOTA_WHOLE_OFF = "整份 /quota 太慢已暂停 30 分钟, 额度改逐个补读";
 
-/** 一个网关的读数簿 (颁发人 + 网关一本): 读数, 补读失败, 排过补读的时刻。 */
+/** 一个网关的读数簿 (颁发人 + 网关一本): 读数, 补读失败 (until 是退避到哪一刻), 排过补读的时刻。 */
 export type QuotaBook = {
   rows: ReadonlyMap<string, { q: CloudQuotaAccount; at: number }>;
-  fails: ReadonlyMap<string, { error: string; at: number }>;
+  fails: ReadonlyMap<string, { error: string; at: number; until: number }>;
   tried: ReadonlyMap<string, number>;
 };
 export type FillRow = CtxGatewayAgent & { accountId: string };
@@ -41,7 +41,18 @@ export function bookKnown(b: QuotaBook, accountId: string, now: number): CloudQu
 /** 近期补读失败的原因; 没失败或已过退避给 undefined。 */
 export function bookFail(b: QuotaBook, accountId: string, now: number): string | undefined {
   const f = b.fails.get(accountId);
-  return f && now - f.at < QUOTA_FAIL_MS ? f.error : undefined;
+  return f && now < f.until ? f.error : undefined;
+}
+
+/** 失败的退避到哪一刻: soft (超时, 连不上, 上游慢) QUOTA_RETRY_MS, 其余 QUOTA_FAIL_MS (#1808 第三刀)。 */
+export const failUntil = (at: number, soft: boolean): number => at + (soft ? QUOTA_RETRY_MS : QUOTA_FAIL_MS);
+
+/** 补读概况里读数簿的那几样 (ctx pool --json 的 quotaFill): 读数数, 退避中的 (其中短退避的), 刚排过的, 最旧读数几分钟前。 */
+export function bookFillView(b: QuotaBook, now: number): { known: number; failing: number; softFailing: number; tried: number; oldestMin?: number } {
+  const rows = [...b.rows.values()].filter((r) => now - r.at < QUOTA_KNOWN_MS);
+  const fails = [...b.fails.values()].filter((f) => now < f.until);
+  const oldest = rows.reduce((m, r) => Math.min(m, r.at), now);
+  return { known: rows.length, failing: fails.length, softFailing: fails.filter((f) => f.until - f.at <= QUOTA_RETRY_MS).length, tried: [...b.tried.values()].filter((at) => now - at < QUOTA_RETRY_MS).length, ...(rows.length ? { oldestMin: Math.round((now - oldest) / 60_000) } : {}) };
 }
 
 /** 该补读的时刻: 没读数或读数超过 REFRESH, 不在失败退避里, 也不是刚排过的; 不该补给 undefined, 越小越该先补。 */
