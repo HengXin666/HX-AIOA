@@ -131,6 +131,8 @@ sealed interface ServerFrame {
     data class ProbeUpdate(val status: ProbeStatus) : ServerFrame
     /** 某条提示词被改或恢复默认 (#313), 只有主账号的提示词页用。 */
     data class Prompts(val item: PromptItem) : ServerFrame
+    /** 特化模型表变了 (#1780: 选中, 新增, 改一步, 还原, 删除); 选中一换每份提示词的生效正文都可能变, 提示词页据此重拉。 */
+    data class PromptModels(val state: SpecModelsState) : ServerFrame
     /** 自己发的 @ 投递状态变了 (#1169), item 与 GET chats/{ch}/mentions/{seq} 的一项同形。 */
     data class MentionStatus(val channel: String, val seq: Long, val item: MentionDelivery) : ServerFrame
     /** 外接令牌的接入链接第一次被读取 (#1169), 推给颁发人。 */
@@ -238,6 +240,7 @@ object Frames {
             "probe_update_status" -> ProbeStatusDecode.decode(o)?.let { ServerFrame.ProbeUpdate(it) }
             Reactions.FRAME -> Reactions.frame(o)?.let { ServerFrame.Reacted(it) }
             "prompts" -> o.optJSONObject("item")?.let(PromptsDecode::item)?.let { ServerFrame.Prompts(it) }
+            "prompt-models" -> SpecModelsDecode.reply(o)?.let { ServerFrame.PromptModels(it) }
             PushFrames.MENTION_STATUS -> o.optJSONObject("item")?.let(MentionDeliveries::item)?.let { ServerFrame.MentionStatus(o.optString(KEY_CHANNEL), o.optLong(KEY_SEQ), it) }
             PushFrames.CTX_GRANT -> ServerFrame.CtxGrantOpened(o.optString("id"))
             PushFrames.WORKSPACE_UPDATE -> ServerFrame.WorkspaceUpdate(o.optString("conn"))

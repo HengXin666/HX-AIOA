@@ -10,6 +10,7 @@ import { errText } from "./parts";
 import { PromptEditor } from "./PromptEditor";
 import { fullSel, PromptFull } from "./PromptFull";
 import { FULL_SEG, PromptMap } from "./PromptMap";
+import { PromptModels } from "./PromptModels";
 import { RepoPrompt } from "./RepoPrompt";
 import { REPO_FILES, REPO_GROUPS, REPO_HOW, REPO_SEG, repoFilesOf, repoName } from "./repo-prompts";
 
@@ -45,6 +46,7 @@ function Landing({ items, stale }: { items: PromptItem[]; stale: PromptStale[] }
   const changed = items.filter((i) => i.override).length;
   return (
     <>
+      <PromptModels />
       <KitBlock title="提示词地图" icon={<Workflow />} count={items.length} hint={`谁在哪个时刻收到哪份提示词; 点提示词进去改, 后退回到这里。${changed ? `改过 ${changed} 份 (橙点)` : "全部是默认正文"}`}>
         <PromptMap items={items} />
       </KitBlock>

@@ -1,0 +1,32 @@
+name: assoc-gate
+
+# 关联面门禁 (#1780, 规范 docs/process/assoc-review.md): 按 tools/assoc-rules.json 从改动算关联面候选, PR 正文 "## 关联面" 逐条表态 (已跟 / 不跟, 理由: ...) 才过
+# main 的必需检查 (job 名 assoc-gate); 改 PR 正文 (edited) 会重跑
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assoc-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  assoc-gate:
+    name: assoc-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 规则自测 (规则表里的正则都还对得上文件)
+        run: node tools/assoc-gate.mjs --self-test
+      - name: 核对 PR 正文的关联面表态
+        run: node tools/assoc-gate.mjs --event
