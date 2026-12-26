@@ -3,6 +3,7 @@ import { canReadEv } from "./api-chats";
 import { originOf } from "./api-events";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NO_RESOURCE, ERR_TOO_LONG, MAX_TEXT_LENGTH, PUT } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
+import { botTextMentions, wantsTextMentions } from "./bot-mentions";
 import { aop } from "./aop/run";
 import { errCtxPermMissing } from "./ctx/constants";
 import { gone, roomDenied } from "./ctx/read";
@@ -46,7 +47,9 @@ async function editAs(core: Core, ev: Envelope, grp: string, raw: unknown, edito
   if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, ERR_EDIT_DENIED);
   const final = textIn({ text: out.text ?? text });
   if (final === old) return ev;
-  const next = { ...ev, data: withText(ev.data, final), edited: editedNext(ev.edited, old, now) } as Envelope;
+  const changed = { ...ev, data: withText(ev.data, final), edited: editedNext(ev.edited, old, now) } as Envelope;
+  // Agent 改出的 "@名字" 同发送那一路认成真 @ (#1781, 切点 message.mention.text)
+  const next = wantsTextMentions(changed) ? await botTextMentions(core, changed) : changed;
   await core.store.rewrite(next);
   core.sockets.toEvAudience(next, { t: "ev", ev: next }, true);
   return next;

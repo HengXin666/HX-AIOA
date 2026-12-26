@@ -164,11 +164,11 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
                 withLink(LinkAnnotation.Url(bare, links)) { append(bare) }
                 i += bare.length
             }
-            ch == '@' && c.at.isNotEmpty() -> {
-                val n = c.at.firstOrNull { src.startsWith("@$it", i) }
-                if (n != null) {
-                    withStyle(SpanStyle(color = c.link, fontWeight = FontWeight.SemiBold)) { append("@$n") }
-                    i += n.length + 1
+            (ch == '@' || ch == '＠') && c.at.isNotEmpty() -> {
+                val n = MentionOps.matchAt(src, i, c.at)
+                if (n > 0) {
+                    withStyle(SpanStyle(color = c.link, fontWeight = FontWeight.SemiBold)) { append(src.substring(i, i + n)) }
+                    i += n
                 } else { append(ch); i++ }
             }
             else -> { append(ch); i++ }

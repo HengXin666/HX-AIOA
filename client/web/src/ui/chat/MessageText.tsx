@@ -1,6 +1,6 @@
-import { POINT_MESSAGE_MENTION } from "@hx-aioa/protocol";
+import { MENTION_SEQ_SUFFIX, POINT_MESSAGE_MENTION } from "@hx-aioa/protocol";
 import { Markdown } from "@hx/ui/agent";
-import { memo, useMemo, type ComponentProps } from "react";
+import { createContext, memo, useContext, useMemo, type ComponentProps } from "react";
 import { MENTION_RE } from "../MessageParts";
 
 // 群消息正文按 Markdown 画 (对照安卓 chat/Markdown.kt MarkdownText); @ 提及加粗着色, 代码与链接里的不算
@@ -15,10 +15,15 @@ type MdNode = {
 const SKIP = new Set(["link", "linkReference", "inlineCode", "code", "html"]);
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const WORD = /[A-Za-z0-9_]/;
 // 切点 ui.chat.message.mention 的 core: @ 到的名字 (#661) 整段算一个提及, 含空格也认 ("@Hark 2"), 长的先比; 其余照 MENTION_RE
+// 名字后紧跟的同名序号 "#2" 算名字的一部分; 英文名后面还接着英文字母数字是另一个词, 其余 (中文, 标点) 照认, 同服务端 textMentions 与安卓 Markdown.kt (#1781); 全角 ＠ 同 @
 export function mentionRe(names: readonly string[] = []): RegExp {
-  const known = names.filter((n) => n.trim()).sort((a, b) => b.length - a.length).map((n) => escape(`@${n}`));
-  return known.length ? new RegExp(`(${known.join("|")}(?=$|[\\s,.!?，。])|${MENTION_RE.source.slice(1, -1)})`, "g") : MENTION_RE;
+  const known = names
+    .filter((n) => n.trim())
+    .sort((a, b) => b.length - a.length)
+    .map((n) => `[@＠]${escape(n)}(?:${MENTION_SEQ_SUFFIX})?${WORD.test(n.at(-1)!) ? "(?![A-Za-z0-9_])" : ""}`);
+  return known.length ? new RegExp(`(${known.join("|")}|${MENTION_RE.source.slice(1, -1)})`, "gi") : MENTION_RE;
 }
 
 export function splitMentions(text: string, re: RegExp = MENTION_RE): MdNode[] {
@@ -38,21 +43,25 @@ export function splitMentions(text: string, re: RegExp = MENTION_RE): MdNode[] {
 
 function walk(node: MdNode, re: RegExp): void {
   if (!node.children || SKIP.has(node.type)) return;
-  node.children = node.children.flatMap((c) => (c.type === "text" && c.value?.includes("@") ? splitMentions(c.value, re) : (walk(c, re), [c])));
+  node.children = node.children.flatMap((c) => (c.type === "text" && c.value && /[@＠]/.test(c.value) ? splitMentions(c.value, re) : (walk(c, re), [c])));
 }
 
 // remark 插件: 把文字里的 @名字 包成 span; HX-UI Markdown 的白名单会去掉 class, 样式在 span 组件上按 @ 开头补
 export const remarkMentions = (names?: readonly string[]) => (tree: MdNode) => walk(tree, mentionRe(names));
 const PLUGINS = [() => remarkMentions()];
 function Span({ node: _node, ...p }: ComponentProps<"span"> & { node?: unknown }) {
-  const mention = typeof p.children === "string" && p.children.startsWith("@");
+  const mention = typeof p.children === "string" && /^[@＠]/.test(p.children);
   return mention ? <span {...p} className={MENTION_CLASS} data-point={POINT_MESSAGE_MENTION} /> : <span {...p} />;
 }
 const COMPONENTS = { span: Span };
 
-// names: 这条消息 @ 到的名字 (按 mentions 查), 让含空格的名字整段高亮
+/** 一条消息 @ 到的名字, MessageItem 给它下面的卡片 (回合卡, 聚合卡) 里的正文段用 (#1781)。 */
+export const MentionNames = createContext<readonly string[] | undefined>(undefined);
+
+// names: 这条消息 @ 到的名字 (按 mentions 查), 让含空格的名字整段高亮; 不给就用外层 MentionNames
 export const MessageText = memo(function MessageText({ text, names }: { text: string; names?: readonly string[] }) {
-  const key = names?.join("\n") ?? "";
+  const outer = useContext(MentionNames);
+  const key = (names ?? outer)?.join("\n") ?? "";
   const plugins = useMemo(() => (key ? [() => remarkMentions(key.split("\n"))] : PLUGINS), [key]);
   return (
     <Markdown size="sm" codeTheme="auto" remarkPlugins={plugins} components={COMPONENTS} className="aioa-msg-md min-w-0 [.bg-primary_&]:text-current">

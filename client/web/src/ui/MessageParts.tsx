@@ -1,4 +1,4 @@
-import { BUNDLE_VIA_DEPTH, fileSizeText, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
+import { BUNDLE_VIA_DEPTH, fileSizeText, isCloudMediaHubUrl, MENTION_STOP_CHARS, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Download, ExternalLink, File as FileIcon, Layers, Maximize2 } from "lucide-react";
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
@@ -11,7 +11,10 @@ import { KitImageViewer, KitOverlay, type KitViewerAction } from "./kit";
 const BundleView = lazy(() => import("./chat/BundleView"));
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
-export const MENTION_RE = /(@[^\s@,.!?，。!?]+)/g;
+/** 方括号里要转义的字 (MENTION_STOP_CHARS 进字符类用)。 */
+export const classEscape = (s: string): string => s.replace(/[\]\\^-]/g, "\\$&");
+// @ 到空白或标点为止 (同服务端 textMentions 的 MENTION_STOP_CHARS, #1781); 全角 ＠ 同 @
+export const MENTION_RE = new RegExp(`([@＠][^\\s@＠${classEscape(MENTION_STOP_CHARS)}]+)`, "g");
 
 // 站内一律新标签页打开, 不内嵌浏览器 (见 docs/design/web-arch.md 第 5 节); @ 提及加粗着色
 export function richText(text: string): ReactNode[] {

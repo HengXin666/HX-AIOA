@@ -1,4 +1,4 @@
-import { MAX_TITLE_LENGTH, textMentions, type Envelope, type MentionCandidate } from "@hx-aioa/protocol";
+import { MAX_TITLE_LENGTH, textMentions, type Envelope, type MentionCandidate, type MsgCard, type MsgCardPart } from "@hx-aioa/protocol";
 import { aop } from "./aop/run";
 import { isBotSource } from "./bots";
 import { roomMentions } from "./chat";
@@ -13,15 +13,35 @@ export async function botTextMentions(core: Core, ev: Envelope): Promise<Envelop
   if (!wantsTextMentions(ev)) return ev;
   const text = (ev.data.summary ?? ev.data.title)!;
   const mentions = ev.mentions ?? [];
-  const out = await aop.run(core, "message.mention.text", { room: ev.channel, source: ev.source, text, mentions, people: roomPeople(core, ev.channel) }, async (x) => {
+  const people = roomPeople(core, ev.channel);
+  const out = await aop.run(core, "message.mention.text", { room: ev.channel, source: ev.source, text, mentions, people }, async (x) => {
     const r = textMentions(x.text, x.people);
     return { text: r.text, mentions: [...x.mentions, ...r.ids] };
   });
-  if (out.text === text && out.mentions.length === mentions.length) return ev;
-  const data = { ...ev.data, title: out.text.split("\n")[0]!.slice(0, MAX_TITLE_LENGTH) || ev.data.title };
+  // 回合卡与聚合卡两端按 card.parts 画 (MsgCard.tsx, 安卓 GroupRoomParts), 正文段同样补空格, 只认核心名单里的人
+  const card = ev.data.card && cardMentions(ev.data.card, people);
+  const all = card ? [...out.mentions, ...card.ids] : out.mentions;
+  if (out.text === text && all.length === mentions.length && !card?.changed) return ev;
+  const data = { ...ev.data, title: out.text.split("\n")[0]!.slice(0, MAX_TITLE_LENGTH) || ev.data.title, ...(card?.changed ? { card: card.card } : {}) };
   if (ev.data.summary !== undefined || out.text !== data.title) data.summary = out.text;
-  const ids = roomMentions(out.mentions, () => true);
+  const ids = roomMentions(all, () => true);
   return { ...ev, data, ...(ids.length ? { mentions: ids } : {}) };
+}
+
+function cardMentions(card: MsgCard, people: readonly MentionCandidate[]): { card: MsgCard; ids: string[]; changed: boolean } {
+  const ids: string[] = [];
+  let changed = false;
+  const fix = (parts: MsgCardPart[]): MsgCardPart[] =>
+    parts.map((p) => {
+      if (p.type !== "markdown") return p;
+      const r = textMentions(p.text, people);
+      ids.push(...r.ids);
+      if (r.text === p.text) return p;
+      changed = true;
+      return { ...p, text: r.text };
+    });
+  const next: MsgCard = { ...card, parts: fix(card.parts), ...(card.segs ? { segs: card.segs.map((s) => ({ ...s, parts: fix(s.parts) })) } : {}) };
+  return { card: next, ids, changed };
 }
 
 /** 同步预判 (入库路径不为每条消息多等一拍): 机器人发的, 不是 HTML 卡片, 正文里有 @ 才过切点。 */

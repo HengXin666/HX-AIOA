@@ -131,4 +131,21 @@ class MentionOpsTest {
         assertEquals(emptyList<String>(), t["工作"])
         assertNull(TagOps.add(t, "工作"))
     }
+
+    @Test
+    fun 正文at只亮名字那段_紧跟中文_序号_全角_标点_英文词界() {
+        val names = listOf("Hark 2", "Heng_Xin", "Hark", "小明")
+        fun at(s: String) = s.take(MentionOps.matchAt(s, 0, names))
+        assertEquals("@Heng_Xin", at("@Heng_Xin验收"))
+        assertEquals("@Heng_Xin#2", at("@Heng_Xin#2验收"))
+        assertEquals("@Heng_Xin#2", at("@Heng_Xin#2 验收"))
+        assertEquals("@Heng_Xin", at("@Heng_Xin #1781"))
+        assertEquals("@Heng_Xin", at("@Heng_Xin#1781"))
+        assertEquals("＠Heng_Xin", at("＠Heng_Xin 看下"))
+        assertEquals("@heng_xin", at("@heng_xin，好"))
+        assertEquals("@Hark 2", at("@Hark 2看下"))
+        assertEquals("@小明", at("@小明做完了"))
+        assertEquals("", at("@Heng_Xinabc"))
+        assertEquals("", at("@李四"))
+    }
 }
