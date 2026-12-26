@@ -25,6 +25,7 @@ import {
 import { bareId } from "../cloud-agent/render";
 import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
+import { AgentsMirrorPush } from "./agents-mirror";
 import { groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
@@ -65,10 +66,15 @@ export class StreamHub {
   // 每条 ask 最近一次有回复的时刻: 长轮询取回复途中 (等网关) 到的回调不漏醒
   private readonly askSeen = new Map<string, number>();
 
+  // 人员池镜像推给读副本 (#1803)
+  readonly agents: AgentsMirrorPush;
+
   constructor(
     private readonly core: () => Core,
     private readonly host: WsHost | null,
-  ) {}
+  ) {
+    this.agents = new AgentsMirrorPush(core, host);
+  }
 
   /** 新连接: 先 hello, 再从 cursor 补发到 head (一批一帧); listen 为 false 的 relay 连接不收触发 (#1730), hello 写明。 */
   async attach(ws: WebSocket, sub: StreamSub, cursor: number, relay = false, listen = true): Promise<void> {

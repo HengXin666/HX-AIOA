@@ -35,12 +35,12 @@ import {
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
-import { normalizeQuotaReport } from "./quota";
 import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } from "./rotate";
 import { registerHook, upgradeHook } from "./hook-events";
 import { retryStale, STALE_REV, withBase } from "./meta-rev";
-import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
+import { normalizeQuotaReport, normalizeWorkspace } from "@hx-aioa/protocol";
+import { addGroupPatch, applyPatch, findAgent, metaBody, removeGroupPatch, renameGroupPatch } from "./workspace";
 import { ensureColumns } from "../schema";
 import { HubRuns, type RunRow, type RunsVia } from "./run-hub";
 import { RunStore } from "./run-store";

@@ -1,51 +1,14 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_GROUP_DEPTH_MAX, CLOUD_AGENT_LOCAL_LOCK_LEAF, CLOUD_AGENT_ROOT_GROUPS, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_GROUP_DEPTH_MAX, CLOUD_AGENT_LOCAL_LOCK_LEAF, CLOUD_AGENT_ROOT_IDS as ROOT_IDS, isLocalLockedAgent, migrateGroups, type CloudAgent, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 
 type Obj = Record<string, unknown>;
 type MetaBot = { matchHandle: string; name: string; groupId: string; pinned?: boolean };
 export type MetaBody = { groups: CloudAgentGroup[]; bots: MetaBot[]; removeEmptyGroups: boolean };
 
-const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
-/** 账号的平台 (#906): BotArk 的账号与工作区接口给 platformId, 也收 platform; 小写 (如 hark) */
-export const platformOf = (raw: Obj): string => (str(raw.platform) || str(raw.platformId)).toLowerCase();
-const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-const rows = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 const conflict = (text: string) => new ApiFail(409, CLOUD_AGENT_CODE, text);
-
-function account(raw: Obj): CloudAgentAccount {
-  const id = str(raw.id);
-  return { id, name: str(raw.displayName) || str(raw.handle) || id, handle: str(raw.handle), status: str(raw.status) || "offline", ...(platformOf(raw) ? { platform: platformOf(raw) } : {}), ...(raw.localLocked === true ? { localLocked: true } : {}) };
-}
-
-function group(raw: Obj): CloudAgentGroup {
-  const order = num(raw.order);
-  return { id: str(raw.id), name: str(raw.name), ...(typeof raw.collapsed === "boolean" ? { collapsed: raw.collapsed } : {}), ...(str(raw.parentId) ? { parentId: str(raw.parentId) } : {}), ...(order !== undefined ? { order } : {}), ...(raw.localLocked === true ? { localLocked: true } : {}), ...(raw.localUsage === true ? { localUsage: true } : {}) };
-}
 
 /** 分组的远端写法: 只带有值的字段。 */
 export const groupBody = (g: CloudAgentGroup): CloudAgentGroup => ({ id: g.id, name: g.name, ...(g.collapsed !== undefined ? { collapsed: g.collapsed } : {}), ...(g.parentId ? { parentId: g.parentId } : {}), ...(g.order !== undefined ? { order: g.order } : {}), ...(g.localLocked ? { localLocked: true } : {}), ...(g.localUsage ? { localUsage: true } : {}) });
-
-/** 分组本身或祖先链上有 localLocked / 「本地锁定」组 (含「本地锁定」叶子与其下子组)。 */
-export function groupLocalLocked(groups: CloudAgentGroup[], groupId: string | undefined): boolean {
-  const byId = new Map(groups.map((g) => [g.id, g]));
-  const seen = new Set<string>();
-  for (let g = groupId ? byId.get(groupId) : undefined; g && !seen.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) {
-    seen.add(g.id);
-    if (g.localLocked === true || g.name === CLOUD_AGENT_LOCAL_LOCK_LEAF) return true;
-  }
-  return false;
-}
-
-/** 命中任一锁定信号即本地锁定: 账号/Agent localLocked、分组链 localLocked 或「本地锁定」、handle ∈ workspace.localLocks。 */
-export function isLocalLockedAgent(ws: CloudAgentWorkspace, target: { groupId?: string; accountId?: string; localLocked?: boolean }): boolean {
-  if (target.localLocked === true) return true;
-  if (groupLocalLocked(ws.groups, target.groupId)) return true;
-  const acc = ws.accounts.find((x) => x.id === target.accountId);
-  if (acc?.localLocked === true) return true;
-  const handle = (acc?.handle ?? "").trim().toLowerCase();
-  return !!handle && (ws.localLocks ?? []).some((h) => h.trim().toLowerCase() === handle);
-}
 
 export const CODE_ACCOUNT_LOCKED_LOCAL_ONLY = "account_locked_local_only";
 
@@ -71,29 +34,6 @@ export function localLockKeepGroupIds(groups: CloudAgentGroup[]): string[] {
   return groups.filter((g) => g.name === CLOUD_AGENT_LOCAL_LOCK_LEAF || g.localLocked === true || g.localUsage === true).map((g) => g.id);
 }
 
-const [AIOA, , IDLE] = CLOUD_AGENT_ROOT_GROUPS;
-const ROOT_IDS: ReadonlySet<string> = new Set(CLOUD_AGENT_ROOT_GROUPS.map((g) => g.id));
-// 扁平分组按名迁到哪个一级根下, 改成什么名; 新名也收, 远端没存下 parentId 时重读仍落在同一处
-const FLAT_MOVES: Record<string, { parentId: string; name: string }> = {
-  "[工作区]": { parentId: IDLE.id, name: "满额度" },
-  满额度: { parentId: IDLE.id, name: "满额度" },
-  AIOA: { parentId: AIOA.id, name: "待命" },
-  待命: { parentId: AIOA.id, name: "待命" },
-  额度0: { parentId: IDLE.id, name: "额度0" },
-};
-
-/** 扁平分组迁成树 (#906): 补三个一级根, 其余一级分组按名挂到根下 (认不出的归 "未使用"); 只改 parentId 与名, id 和成员不动; 已是树就原样返回。 */
-export function migrateGroups(groups: CloudAgentGroup[]): CloudAgentGroup[] {
-  const flat = groups.filter((g) => !g.parentId && !ROOT_IDS.has(g.id));
-  const roots = CLOUD_AGENT_ROOT_GROUPS.filter((r) => !groups.some((g) => g.id === r.id));
-  if (!flat.length && !roots.length) return groups;
-  const moved = groups.map((g) => {
-    if (g.parentId || ROOT_IDS.has(g.id)) return g;
-    const to = FLAT_MOVES[g.name] ?? { parentId: IDLE.id, name: g.name };
-    return { ...g, parentId: to.parentId, name: to.name };
-  });
-  return [...roots.map((r, i) => ({ id: r.id, name: r.name, order: i })), ...moved];
-}
 
 const levelKey = (g: CloudAgentGroup): string => `${g.parentId ?? ""}/${g.name}`;
 const sameLevel = (groups: CloudAgentGroup[]): Map<string, number> => {
@@ -121,36 +61,6 @@ function checkTree(groups: CloudAgentGroup[], before: CloudAgentGroup[] = []): v
 // 不能直接放 Agent 的分组: 有子分组的, 和一级根 (一级只分使用归属, Agent 要落到下面的叶子)
 const parents = (groups: CloudAgentGroup[]): Set<string> => new Set([...ROOT_IDS, ...groups.flatMap((g) => (g.parentId ? [g.parentId] : []))]);
 
-function agent(raw: Obj): CloudAgent {
-  return {
-    id: str(raw.id),
-    name: str(raw.name) || str(raw.id),
-    groupId: str(raw.groupId),
-    accountId: str(raw.activeAccountId),
-    ...(raw.localLocked === true ? { localLocked: true } : {}),
-    ...(str(raw.activeSessionId) ? { sessionId: str(raw.activeSessionId) } : {}),
-    ...(str(raw.activeSessionTitle) ? { sessionTitle: str(raw.activeSessionTitle) } : {}),
-    ...(raw.activityBusy === true ? { status: "busy" } : {}),
-    ...(str(raw.activityText) ? { activity: str(raw.activityText) } : {}),
-    ...(str(raw.avatarShape) ? { avatarShape: str(raw.avatarShape) } : {}),
-    ...(str(raw.avatarColor) ? { avatarColor: str(raw.avatarColor) } : {}),
-    ...(typeof raw.pinned === "boolean" ? { pinned: raw.pinned } : {}),
-    ...(num(raw.lastActivityAt) !== undefined ? { lastActivityAt: num(raw.lastActivityAt) } : {}),
-  };
-}
-
-/** 把远端工作区收敛成通用结构: 去掉平台字段, 只保留分组, Agent 与账号。 */
-export function normalizeWorkspace(raw: unknown): CloudAgentWorkspace {
-  const root = obj(obj(raw).workspace ?? raw);
-  return {
-    groups: migrateGroups(rows(root.groups).map(group).filter((g) => g.id && g.name)),
-    agents: rows(root.bots).map(agent).filter((a) => a.id),
-    accounts: Object.entries(obj(root.accounts)).map(([k, v]) => { const o = obj(v); return account(o.id ? o : { ...o, id: k }); }),
-    ...(Array.isArray(root.localLocks) ? { localLocks: root.localLocks.map((h) => str(h)).filter(Boolean) } : {}),
-    ...(num(root.updatedAtMs) !== undefined ? { updatedAt: num(root.updatedAtMs) } : {}),
-    ...(num(root.groupsRev) !== undefined ? { rev: num(root.groupsRev) } : {}),
-  };
-}
 
 export const findAgent = (ws: CloudAgentWorkspace, id: string): CloudAgent | undefined => ws.agents.find((a) => a.id === id);
 const handleOf = (ws: CloudAgentWorkspace, a: CloudAgent): string => ws.accounts.find((x) => x.id === a.accountId)?.handle ?? "";

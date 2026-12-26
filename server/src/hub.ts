@@ -78,6 +78,7 @@ import { chatSend } from "./chat-send";
 import type { Env } from "./env";
 import { halfHourly, heatmapDaily, majorRemind } from "./cron";
 import { onlineChanged, onlineSnapshot } from "./online";
+import { agentsAfter, releaseWs } from "./hub-release";
 import { buildOverview } from "./group";
 import { ChatStore } from "./chat-store";
 import { ApiFail, fail } from "./http";
@@ -275,7 +276,15 @@ export class Hub extends DurableObject<Env> {
     return { owner: true, user: s.user, session: s.session };
   }
 
-  override async fetch(req: Request): Promise<Response> {
+  // 每次事件末重算人员池镜像, 变了才推给读副本 (#1803)
+  override fetch(req: Request): Promise<Response> {
+    return this.serve(req).finally(() => agentsAfter(this.core));
+  }
+  override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    return this.onMessage(ws, data).finally(() => agentsAfter(this.core));
+  }
+
+  private async serve(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const page = await publicPage(this.core, req, url);
     if (page) return page;
@@ -379,7 +388,7 @@ export class Hub extends DurableObject<Env> {
     return who.owner || !who.key.subject || device === `${PROBE_DEVICE_PREFIX}-${who.key.subject}`;
   }
 
-  override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+  private async onMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     if (isCtxSocket(ws)) return void (typeof data === "string" && (await this.core.ctx.stream.relayIn(ws, data))); // 外接令牌的连接只认读副本的上行帧 (#1529), 其余不理
     if (typeof data !== "string") return void this.err(ws, CODE_BAD_REQUEST, ERR_BAD_FRAME);
     const att = attOf(ws);
@@ -472,7 +481,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    this.release(ws);
+    releaseWs(this.core, ws);
     // 1005 / 1006 是保留码, 不能用于主动关闭
     try {
       ws.close(code === ABNORMAL_CLOSE || code === NO_STATUS_CLOSE ? NORMAL_CLOSE : code, reason);
@@ -482,22 +491,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
-    this.release(ws);
-  }
-
-  private release(ws: WebSocket): void {
-    const att = attOf(ws);
-    this.core.sockets.reset(ws);
-    // 这个人最后一条前台连接断了才算下线
-    if (att.role === "client" && !att.bg && att.uid && !this.core.sockets.onlineUids(this.core.users.ownerId()).has(att.uid)) onlineChanged(this.core, att.uid, false);
-    ws.serializeAttachment({ ...att, watch: [], offer: [], agents: [], host: undefined, terms: [] } satisfies Attachment);
-    this.core.terms.release(ws, att);
-    if (att.host) this.core.metrics.offline(att.host);
-    this.core.metrics.rebalance();
-    if (att.host) this.core.metrics.broadcastHosts();
-    this.core.agentGui.probeGone(att);
-    if (att.role === "agent") this.core.agents.broadcastAgents();
-    if (att.role === "chat") this.core.presence.listenerChanged(att.reads ?? [], ws);
+    releaseWs(this.core, ws);
   }
 
   override async alarm(): Promise<void> {
@@ -505,6 +499,7 @@ export class Hub extends DurableObject<Env> {
       this.meter.relabel(`alarm ${this.timers.labelOf(name)}`);
       await this.timers.run!(name);
     });
+    await agentsAfter(this.core);
   }
 
   private err(ws: WebSocket, code: string, text: string, aid?: string): void {

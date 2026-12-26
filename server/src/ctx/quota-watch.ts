@@ -33,6 +33,7 @@ import { eventText } from "../event-text";
 import { ctxRooms } from "./access";
 import { type GrantPoints, forwardMention } from "./grant-points";
 import { aop } from "../aop/run";
+import { agentsTouch } from "./agents-touch";
 import { handoffOf, saveCore } from "./register";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 
@@ -71,12 +72,22 @@ const band = (percent: number) => (percent >= QUOTA_OUT_PERCENT ? 2 : percent >=
 async function stateOf(core: Core, g: CtxGrant, now: number, outGroup = false): Promise<State> {
   const s = states.get(g.id) ?? await recover(core, g, now, outGroup);
   states.set(g.id, s);
+  agentsTouch();
   return s;
 }
 
 function setState(g: CtxGrant, s: State): void {
   states.set(g.id, s.low || s.out ? s : {});
+  agentsTouch();
 }
+
+/** 人员池镜像 (#1803): 这把令牌的越线状态在不在内存; 颁发人各账号上次读数剩余。 */
+export const quotaStateKnown = (gid: string): boolean => states.has(gid);
+export const lastLeftOf = (uid: string): { gateway: string; accountId: string; left: number }[] =>
+  [...lastLeft].flatMap(([k, v]) => {
+    const [u, gateway, accountId] = k.split("\n");
+    return u === uid ? [{ gateway: gateway!, accountId: accountId!, left: v.left }] : [];
+  });
 
 /** 群里一行系统提示 (两端居中灰字); 响不响铃不写死, 照常走规则引擎与推送切点; 议题范围的令牌说在它的议题里。 */
 export async function systemLine(core: Core, room: string, text: string, topic?: number, quota?: EventData["quota"]): Promise<void> {
@@ -117,6 +128,7 @@ async function leftOf(core: Core, g: CtxGrant, now: number, fresh: boolean): Pro
   const r = quotaReading(q);
   if (!r) return hit?.left;
   lastLeft.set(key, { left: FULL - r.percent, at: now });
+  agentsTouch();
   return FULL - r.percent;
 }
 
@@ -190,6 +202,7 @@ export async function quotaSeen(core: Core, uid: string, gateway: string, accoun
     const key = acctKey(uid, gateway, q.accountId);
     const prev = lastLeft.get(key);
     lastLeft.set(key, { left: FULL - r.percent, at: now });
+    agentsTouch();
     const same = prev !== undefined && band(FULL - prev.left) === band(r.percent);
     const mine = onGateway.filter((g) => g.target!.accountId === q.accountId && !(same && states.has(g.id)));
     for (const g of mine) await onReading(core, g, r, now, !!g.target!.agentId && outAgents.has(g.target!.agentId)).catch((e: unknown) => console.warn("额度预警失败:", e));

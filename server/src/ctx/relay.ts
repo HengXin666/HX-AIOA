@@ -11,6 +11,7 @@ import { attachListen, listenSub, listenTag } from "./listen";
 import { serveStream, stream, subFor, type StreamOpen, type Via } from "./stream";
 import { CTX_RELAY_TAG } from "./stream-hub";
 import type { CtxReq } from "./route";
+import { CTX_AGENTS_TAG } from "./agents-mirror";
 
 // 直连谁 (#1409): CLI 启动问一次, 缓存 CTX_RELAY_TTL_S; 只读内存里的接入与推送登记, 不读行
 const POINT = "ctx.relay.hosts";
@@ -72,6 +73,8 @@ export async function relayOpen(core: Core, g: CtxGrant, url: URL): Promise<Stre
   const listen = g.perms.includes("listen");
   if (!listen && url.searchParams.get(CTX_STREAM_Q.ro) !== "1") throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("listen"));
   const hx = relayHxoa(core, g, url.searchParams.get(CTX_STREAM_Q.hxoa));
+  // 人员池镜像 (#1803): 只给有 dispatch 的令牌打标签
+  if (url.searchParams.get(CTX_STREAM_Q.agents) === "1" && g.perms.includes("dispatch")) hx.tags.push(CTX_AGENTS_TAG);
   const base = { id: g.id, open: (f: CtxStreamFilter, via: Via) => subFor(core, g, f, via), ...(hx.att ? { att: hx.att } : {}) };
   if (!listen) return { ...base, relay: { tags: [CTX_RELAY_TAG, ...hx.tags] } };
   const lsub = await listenSub(core, g, "ws");

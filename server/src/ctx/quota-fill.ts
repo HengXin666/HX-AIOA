@@ -1,4 +1,4 @@
-import { dispatchPickCore, type CloudQuotaAccount, type CtxGatewayAgent } from "@hx-aioa/protocol";
+import { dispatchPickCore, pickFillCandidate as candidate, type CloudQuotaAccount, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { markRows } from "./quota-out";
 
 export { knownQuota, rememberQuota } from "../cloud-agent/quota-known";
@@ -10,7 +10,6 @@ export const PICK_FILL_MS = 6_000;
 type Read = (a: CtxGatewayAgent & { accountId: string }) => Promise<CloudQuotaAccount | undefined>;
 type Apply = (a: CtxGatewayAgent, q: CloudQuotaAccount | undefined) => void;
 
-const candidate = (a: CtxGatewayAgent): a is CtxGatewayAgent & { accountId: string } => !!a.accountId && !a.busy && !a.quotaOut && !a.refused && !a.localOnly && a.quotaLeft === undefined;
 
 /** 可派的一个都没有时, 已接入的在前, 单查前 PICK_FILL_MAX 个额度未知的空闲候选; 到点没回的照旧未知, 晚到的不再改行。 */
 export async function fillPick(uid: string, rows: CtxGatewayAgent[], read: Read, apply: Apply, waitMs = PICK_FILL_MS): Promise<CtxGatewayAgent[]> {

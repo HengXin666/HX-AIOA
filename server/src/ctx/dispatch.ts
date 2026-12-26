@@ -1,11 +1,12 @@
 import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
-import { bridgedRunning, bridgedSent } from "../cloud-agent/bridge-runs";
+import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
-import { normalizeQuotaReport } from "../cloud-agent/quota";
+import { QUOTA_FANOUT_MAX, QUOTA_PENDING, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
+export { QUOTA_PENDING, groupPath, matchGroups, platformLabel };
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
-import { assertNotLocalLocked, findAgent, groupLocalLocked, isLocalLockedAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
+import { assertNotLocalLocked, findAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
 import { gwJobUndo, gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
 import { eachLimit, fillPick, knownQuota, rememberQuota } from "./quota-fill";
@@ -54,21 +55,12 @@ async function mineOf(svc: CloudAgentService, gateway: string): Promise<void> {
 type P<K extends keyof GrantPoints> = GrantPoints[K];
 
 export const QUOTA_MS = 60_000;
-// 网关没有整份 GET /quota 时才逐个账号查, 超过这么多个不查 (Worker 子请求有上限, #877 主人 619 个 Agent 时额度全空就是逐个查超限)
-const QUOTA_FANOUT_MAX = 20;
 // 逐个查时同时在飞的上限 (#1033 片5)
 const QUOTA_CONCURRENCY = 4;
 // 列表最多等额度这么久 (#1033 片5): 网关 /quota 慢时先回不带额度的列表, 额度在后台取完进缓存, 下次查直接用
 export const QUOTA_WAIT_MS = 8_000;
 // 额度缓存多久内直接用, 不再打网关 (CLI 重试与连查不重复触发网关 /quota)
 export const QUOTA_TTL_MS = 30_000;
-export const QUOTA_PENDING = "额度还在取 (网关 /quota 慢), 稍后再查";
-const FULL = 100;
-const norm = (v: string) => v.trim().toLowerCase();
-
-function meters(q: CloudQuotaAccount): CtxQuotaMeter[] {
-  return q.meters.map((m) => ({ label: m.label, used: m.unit === "percent" ? (m.percent ?? m.used) : m.used, limit: m.unit === "percent" ? FULL : m.limit, unit: m.unit }));
-}
 
 /** 一个网关的额度: 一次 GET /quota 取全部账号; 网关不给整份时账号少才逐个查。 */
 export async function quotaMap(svc: CloudAgentService, gateway: string, accounts: string[]): Promise<Map<string, CloudQuotaAccount>> {
@@ -118,73 +110,13 @@ export async function cachedQuota(svc: CloudAgentService, gateway: string, accou
   }
 }
 
-function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
-  if (!q) return;
-  if (q.error) a.quotaError = q.error;
-  const left = cloudQuotaLeft(q);
-  if (left === undefined) return;
-  a.quotaLeft = left;
-  a.quotaFull = left >= FULL;
-  a.quotaMeters = meters(q);
-}
-
-/** 经本服务发给它的活还在跑的 Agent (没超时的 running): 网关快照只在它的桌面界面开着时才报忙, 这里兜底。 */
-async function runningOf(core: Core, svc: CloudAgentService, gateway: string): Promise<Set<string>> {
-  const bridged = (await bridgedRunning(core, svc.uid, gateway)).flatMap((r) => [r.agentId, r.accountId ?? ""]);
-  return new Set([...(await svc.runs(gateway)).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])), ...bridged].filter(Boolean));
-}
-
 const platformOf = (ws: CloudAgentWorkspace, accountId: string): string | undefined => ws.accounts.find((x) => x.id === accountId)?.platform;
-
-type Groups = CloudAgentWorkspace["groups"];
-/** 分组的全路径名 (一级/二级/三级), 断链或成环时停在已走到的那段。 */
-export function groupPath(groups: Groups, id: string): string[] {
-  const byId = new Map(groups.map((g) => [g.id, g]));
-  const names: string[] = [];
-  const seen = new Set<string>();
-  for (let g = byId.get(id); g && !seen.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) {
-    seen.add(g.id);
-    names.unshift(g.name);
-  }
-  return names;
-}
-
-/** --group 的写法 (#906): 分组 id, 单个名字, 或 A/B 路径 (从一级写起, 也可只写末几级); 不分大小写。 */
-export function matchGroups(groups: Groups, q: string): string[] {
-  const parts = q.split("/").map(norm).filter(Boolean);
-  if (!parts.length) return [];
-  return groups.filter((g) => g.id === q.trim() || groupPath(groups, g.id).map(norm).slice(-parts.length).join("/") === parts.join("/")).map((g) => g.id);
-}
-
-/** 命中的分组连同所有子孙分组。 */
-function withChildren(groups: Groups, ids: string[]): Set<string> {
-  const out = new Set(ids);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const g of groups) if (g.parentId && out.has(g.parentId) && !out.has(g.id)) grew = !!out.add(g.id);
-  }
-  return out;
-}
-
-const pathList = (groups: Groups): string => groups.map((g) => groupPath(groups, g.id).join("/")).join(", ");
+const pathList = (groups: CloudAgentWorkspace["groups"]): string => groups.map((g) => groupPath(groups, g.id).join("/")).join(", ");
 
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
-async function gatewayRows(core: Core, svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
+async function gatewayRows(core: Core, svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string, now = Date.now()) {
   const ws = await svc.workspace(gw.id);
-  const names = new Map(ws.groups.map((g) => [g.id, g.name]));
-  const running = await runningOf(core, svc, gw.id);
-  const want = group ? withChildren(ws.groups, matchGroups(ws.groups, group)) : null;
-  const rows = ws.agents
-    .filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOf(ws, a.accountId) ?? "") === norm(platform)))
-    .map((a): CtxGatewayAgent => {
-      const live = a.status === BUSY || !!a.activity;
-      const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
-      const attached = groupPath(ws.groups, a.groupId)[0] === CLOUD_AGENT_ROOT_GROUPS[0].name;
-      const localOnly = isLocalLockedAgent(ws, a);
-      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(attached ? { attached } : {}), ...(localOnly ? { localOnly } : {}) };
-    });
-  const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...(g.parentId ? { parentId: g.parentId } : {}), count: ws.agents.filter((a) => a.groupId === g.id).length }));
-  return { rows, groups };
+  return gatewayRowsOf(gw, ws, runningSet(await runsOf(core, svc, gw.id, now), now), group, platform);
 }
 
 /** ctx.dispatch.agents 的 core: 颁发人每条网关的 Agent (分组名, 忙闲), 取不到的网关记进 errors; quota / full 时每个网关一次 GET /quota; full 只留额度满的。 */
@@ -207,7 +139,7 @@ export const agentsCore =
           const seen = (m: Map<string, CloudQuotaAccount>) => void (rememberQuota(grant.uid, gw.id, m.values()), quotaSeen(core, grant.uid, gw.id, [...m.values()], Date.now(), outAgents).catch(() => undefined));
           const q = await cachedQuota(svc, gw.id, accounts, seen).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), { map: new Map<string, CloudQuotaAccount>(), pending: false }));
           if (q.pending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
-          for (const a of r.rows) withQuota(a, a.accountId ? (q.map.get(a.accountId) ?? knownQuota(grant.uid, gw.id, a.accountId) ?? (q.pending ? { accountId: a.accountId, meters: [], error: QUOTA_PENDING } : undefined)) : undefined);
+          for (const a of r.rows) withAgentQuota(a, a.accountId ? (q.map.get(a.accountId) ?? knownQuota(grant.uid, gw.id, a.accountId) ?? (q.pending ? { accountId: a.accountId, meters: [], error: QUOTA_PENDING } : undefined)) : undefined);
           // #1158 P3: 额度用完的标出来, 不忙没在干活的移出待命池
           await recycle(core, grant, gw.id, markRows(grant.uid, r.rows, q.map));
           return r.rows;
@@ -217,7 +149,7 @@ export const agentsCore =
         }
       }),
     );
-    const agents = (pick ? await fillPick(grant.uid, lists.flat(), (a) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q), withQuota) : lists.flat()).filter((a) => !full || a.quotaFull === true);
+    const agents = (pick ? await fillPick(grant.uid, lists.flat(), (a) => cachedAccountQuota(svc, a.gateway, a.accountId).then((r) => r.q), withAgentQuota) : lists.flat()).filter((a) => !full || a.quotaFull === true);
     return { agents, ...(groups.length ? { groups } : {}), ...(errors.length ? { errors } : {}) };
   };
 
@@ -411,7 +343,6 @@ async function nudge(core: Core, g: CtxGrant, now: number): Promise<number> {
 
 const ERR_PLACE = "移组改名失败, 没有桥接";
 export const newGroupId = () => "g_" + [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("");
-export const platformLabel = (p: string | undefined) => (p ? p[0]!.toUpperCase() + p.slice(1) : CTX_DISPATCH_NO_PLATFORM);
 
 /** ctx.dispatch.place 的 core (#906): 调度接入前把 Agent 放进 AIOA使用中/<平台>/调度中 (缺的分组现建) 并改成调度给的名字, 一次提交。 */
 export const placeCore =

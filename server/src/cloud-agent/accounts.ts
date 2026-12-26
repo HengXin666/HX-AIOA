@@ -10,7 +10,8 @@ import {
   type CloudProxy,
 } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
-import { groupBody, localLockKeepGroupIds, type MetaBody, platformOf, pruneEmptyGroups } from "./workspace";
+import { platformOf } from "@hx-aioa/protocol";
+import { groupBody, localLockKeepGroupIds, type MetaBody, pruneEmptyGroups } from "./workspace";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
