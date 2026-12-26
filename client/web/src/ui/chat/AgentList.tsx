@@ -1,7 +1,7 @@
 import { agentAccess, agentLine, AGENT_ME_WHO, AGENT_NOT_JOINED, AGENT_OWNER_WHO, AGENT_QUOTA_LINES, botTrigger, CTX_MENTION_PREFIX, ctxBotMentionable, ctxSourceId, ctxWorkOf, ctxOnlineOf, pollListening, pollTrigger, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
-import { Copy, Ellipsis, ExternalLink, MessageCircle, Pencil, Settings2, UserMinus } from "lucide-react";
+import { Copy, Ellipsis, ExternalLink, MessageCircle, Pencil, RefreshCw, Settings2, UserMinus } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { agentBus } from "../../core/agent-bus";
@@ -28,6 +28,9 @@ const RAIL_MANAGE = "管理";
 const RAIL_FACE = "改名与头像";
 const RAIL_END = "移出群";
 const RAIL_END_VERB = "移出";
+// 取消重开 (#1821): 我经网关接进来的 (有网关账号) 才有, 议题开着, 群里待命都行
+const RAIL_RECONNECT = "取消并重新接入";
+const RAIL_RECONNECT_VERB = "重新接入";
 const SEP = "sep";
 
 /** 本群全部 Agent (切点 ui.chat.agents.list 的入参): 定时巡群共享名单, 外接 Agent, 群主才有的管理名单, 外接读取开关。 */
@@ -51,10 +54,16 @@ export function useAgentMenu() {
   const owner = user?.role === "owner";
   const [talking, setTalking] = useState<InRoom<Open> | null>(null);
   const [ending, setEnding] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
+  const [redoing, setRedoing] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
   const [managing, setManaging] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
   const [facing, setFacing] = useState<string | null>(null);
   const talk = (channel: string, o: Open) => setTalking({ ...o, channel });
   const end = (x: InRoom<{ bot: CtxChatBot }>) => ctx.dropBot(x.channel, x.bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
+  const redo = (x: InRoom<{ bot: CtxChatBot }>) =>
+    ctx
+      .reconnectBot(x.channel, x.bot.id.slice(CTX_MENTION_PREFIX.length))
+      .then((r) => void (r.workspace ? kitToast.success(`${r.grant.name} 已重新接入, 带上了工作区`) : kitToast.error(`${r.grant.name} 已重新接入, 但没带上工作区${r.workspaceReport?.[0]?.reason ? `: ${r.workspaceReport[0].reason}` : ""}`)))
+      .catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
   const items = (x: AgentMenuIn): KitMenuItem[] => {
     const mine = x.bot && x.bot.issuer.id === user?.id ? x.bot : undefined;
     const manage = x.manage ?? (mine ? () => setManaging({ channel: x.channel, bot: mine }) : undefined);
@@ -68,6 +77,7 @@ export function useAgentMenu() {
       SEP,
       { label: RAIL_FACE, icon: Pencil, hidden: !owner, onSelect: () => setFacing(x.sid) },
       SEP,
+      { label: RAIL_RECONNECT, icon: RefreshCw, hidden: !mine?.target, onSelect: () => mine && setRedoing({ channel: x.channel, bot: mine }) },
       { label: RAIL_END, icon: UserMinus, danger: true, hidden: !mine, onSelect: () => mine && setEnding({ channel: x.channel, bot: mine }) },
     ];
   };
@@ -82,6 +92,16 @@ export function useAgentMenu() {
           action={RAIL_END_VERB}
           danger
           onConfirm={() => end(ending)}
+        />
+      )}
+      {redoing && (
+        <KitConfirm
+          open
+          onOpenChange={(v) => !v && setRedoing(null)}
+          title={`${RAIL_RECONNECT_VERB} ${redoing.bot.name}?`}
+          description="收回它现在的令牌, 同一个 Agent 按原群或议题, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开"
+          action={RAIL_RECONNECT_VERB}
+          onConfirm={() => redo(redoing)}
         />
       )}
       {talking && <AgentChat channel={talking.channel} bot={talking.bot} poll={talking.poll} name={talking.name} onClose={() => setTalking(null)} />}

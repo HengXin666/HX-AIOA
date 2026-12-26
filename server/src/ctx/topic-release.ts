@@ -8,7 +8,7 @@ import { roleIn } from "../room-access";
 import { topicNote } from "../topic/service";
 import { revokeGrant } from "./grant-points";
 import { aop } from "../aop/run";
-import { errCtxPermMissing, ERR_CTX_RELEASE_ACTION, ERR_CTX_RELEASE_OPEN, ERR_CTX_RELEASE_SCOPE, ERR_CTX_RELEASE_WHO } from "./constants";
+import { errCtxPermMissing, ERR_CTX_RELEASE_ACTION, ERR_CTX_RELEASE_SCOPE, ERR_CTX_RELEASE_WHO } from "./constants";
 
 const DISPATCH = "dispatch";
 const ACTION_TEXT: Record<TopicAgentRelease, string> = { revoke: "删除了", room: "让它回到群里待命:" };
@@ -33,13 +33,13 @@ async function releaseAs(core: Core, uid: string, g: CtxGrant | undefined, act: 
   if (!g || !s || s.kind !== "room") throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
   const action = act as TopicAgentRelease;
   if (!TOPIC_AGENT_RELEASES.includes(action)) throw bad(ERR_CTX_RELEASE_ACTION);
-  if (s.topic === undefined) throw new ApiFail(409, CODE_CONFLICT, ERR_CTX_RELEASE_SCOPE);
-  const t = core.chats.topics.get(s.topic);
-  if (t?.status === "open") throw new ApiFail(409, CODE_CONFLICT, ERR_CTX_RELEASE_OPEN);
-  const x = { grant: g, by: uid, topic: s.topic, action, issuer: g.uid === uid, owner };
+  // #1821: 删除不看状态, 议题开着, 群里待命 (没议题) 都能收回; 回到群里只对接在议题里的有意义
+  if (s.topic === undefined && action === "room") throw new ApiFail(409, CODE_CONFLICT, ERR_CTX_RELEASE_SCOPE);
+  const t = s.topic !== undefined ? core.chats.topics.get(s.topic) : undefined;
+  const x = { grant: g, by: uid, topic: s.topic ?? 0, action, issuer: g.uid === uid, owner };
   const out = await aop.run(core, "agent.topic.release", x, async (y) => ({ allow: topicReleaseCore(y) }));
   if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, out.reason || ERR_CTX_RELEASE_WHO);
-  const revoked = action === "revoke" ? (await revokeGrant(core, g, "topic")).revoked : (backToRoom(core, g, uid), undefined);
+  const revoked = action === "revoke" ? (await revokeGrant(core, g, s.topic !== undefined ? "topic" : "revoke")).revoked : (backToRoom(core, g, uid), undefined);
   const who = core.users.get(uid);
   if (t) await topicNote(core, t, `${who?.display || who?.name || uid} ${ACTION_TEXT[action]} ${g.name}`).catch(() => undefined);
   return { action, ...(revoked !== undefined ? { revoked } : {}) };

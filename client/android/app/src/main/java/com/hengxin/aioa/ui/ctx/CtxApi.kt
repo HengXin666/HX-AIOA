@@ -108,6 +108,10 @@ class CtxApi(private val context: Context) {
     suspend fun reset(id: String): Result<CtxGrant> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reset"), org.json.JSONObject()).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 
+    /** 取消重开 (#1821): 收回旧令牌, 同一网关 Agent 按原群 / 议题 / 名字带工作区重新接; 议题开着, 群里待命都行。回新令牌与带没带上工作区。 */
+    suspend fun reconnect(id: String): Result<Pair<CtxGrant, Boolean>> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "reconnect"), org.json.JSONObject()).toResult { b -> (b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY)) to b.optBoolean("workspace") }
+
     /** 结议题时议题里的 Agent (#881): action 是 room (回到群里) 或 revoke (一起删除)。 */
     suspend fun release(id: String, action: String): Result<Unit> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "release"), org.json.JSONObject().put("action", action)).toResult { }
