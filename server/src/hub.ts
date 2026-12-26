@@ -3,7 +3,6 @@ import { Drive } from "./files/drive";
 import { Migrator } from "./files/migrate";
 import { storageOf } from "./files/storage";
 import { FileStore } from "./files/store";
-import type { UpMeta } from "./files/ticket";
 import { mailIn } from "./mail/ingest";
 import { Market, marketToken } from "./plugins/market";
 import { attachPlugins } from "./plugins/sdk/attach";
@@ -13,7 +12,7 @@ import { TranslateStore } from "./translate/store";
 import { applyDefaultOn, forgetAccount, pluginParts, retireDev } from "./plugins/seed";
 import { runTimer } from "./timer-jobs";
 import { DurableObject } from "cloudflare:workers";
-import { type FileStoreKind, HXOA_PLUGIN } from "@hx-aioa/protocol";
+import { HXOA_PLUGIN } from "@hx-aioa/protocol";
 import type { HxoaHub } from "./hxoa/plugin";
 import type { WatchOp } from "./hxoa/watch-core";
 import {
@@ -185,7 +184,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   // RPC (Worker): R2 写完后回报实际大小; 登记已被删掉时返回 false, Worker 会删掉刚写的对象
-  async fileDone(id: string, size: number, ext?: string, meta?: UpMeta & { store: FileStoreKind }): Promise<boolean> {
+  async fileDone(id: string, size: number, ext?: string, meta?: Parameters<FileStore["done"]>[3]): Promise<boolean> {
     return this.core.files.done(id, size, ext, meta);
   }
 
