@@ -7,7 +7,7 @@ import { ApiFail } from "../http";
 import { groupOf, type TopicStatRow } from "../store";
 import { textToEventData } from "../event-text";
 import { effectiveRepoUrl } from "../repo/points";
-import { collectAnchor, composeContext, conclusionCard, orderTopics, topicMessages } from "./points";
+import { collectAnchor, composeContext, conclusionCard, orderTopics, topicRows } from "./points";
 
 // 议题的读写 (#830, 设计 docs/design/product/topic.md): 人与外接令牌共用, 权限由两边的入口先判
 export type TopicWho = { by: string; name: string };
@@ -128,9 +128,10 @@ export async function listTopics(core: Core, room: string, viewer: string, all: 
   return { topics, hidden: all ? 0 : core.chats.topics.countOther(room, OPEN) };
 }
 
-export async function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): Promise<{ topic: Topic; messages: Envelope[] }> {
+export async function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): Promise<{ topic: Topic; messages: Envelope[]; tomb: boolean }> {
   await core.chats.topics.warm(t.room);
-  return { topic: fresh(core, t, mention), messages: await topicMessages(core, t, before, limit) };
+  const r = await topicRows(core, t, before, limit);
+  return { topic: fresh(core, t, mention), messages: r.evs, tomb: r.tomb };
 }
 
 /**
