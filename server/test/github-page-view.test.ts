@@ -162,7 +162,7 @@ test("今天: 提交 / 推送 / 开放 PR / 最新 CI 一排, 今天的动态至
   assert.equal(todayStart("UTC", NOW), Date.UTC(2026, 11, 24));
 });
 
-test("清单: 新界面挂 res.detail / app.page / overview.card, 铃铛用的挂载 id 与协议一致; 能力表去掉手写登记, 安卓最低构建号 = 用到的插槽里最晚登记的", () => {
+test("清单: 新界面挂 res.detail / app.page / overview.card, 铃铛用的挂载 id 与协议一致; 安卓 GitHub 手写页恢复原版 (#1776): 能力表手写登记与手写卡片回来, 安卓最低构建号回到 201", () => {
   const mounts = manifest.contributes.mounts;
   const at = (id: string) => mounts.find((m) => m.id === id);
   assert.deepEqual([at(`hengxin666.github.repos`)?.view, at(`hengxin666.github.repos`)?.slot], [REPOS_VIEW, "res.detail"]);
@@ -170,15 +170,15 @@ test("清单: 新界面挂 res.detail / app.page / overview.card, 铃铛用的�
   assert.deepEqual([at(PICK_MOUNT)?.view, at(PICK_MOUNT)?.slot], [PICK_VIEW, "app.page"]);
   assert.deepEqual([at(GITHUB_TODAY_MOUNT)?.view, at(GITHUB_TODAY_MOUNT)?.slot], [TODAY_VIEW, "overview.card"]);
   for (const slot of ["res.detail", "overview.card"] as const) assert.ok(mounts.filter((m) => m.slot === slot).length <= SLOTS[slot].limit);
-  assert.ok(!("widgets" in manifest.contributes), "铃铛总览卡改走 overview.card, 不再有手写卡片");
-  assert.deepEqual(CLIENT_CAPS.android.native, {});
-  assert.deepEqual(NATIVE_FROZEN.android, []);
+  assert.deepEqual(manifest.contributes.widgets, [{ id: "hengxin666.github.card", title: "GitHub 卡", clients: ["android"] }], "安卓铃铛与 GitHub 页是手写卡片 (#1776)");
+  assert.deepEqual(CLIENT_CAPS.android.native, { "hengxin666.github": 121 });
+  assert.deepEqual(NATIVE_FROZEN.android, ["hengxin666.github"]);
   const pm = manifest as unknown as PluginManifest;
   const need = (k: "android" | "web") => Math.max(...mounts.filter((m) => !("host" in m)).map((m) => (CLIENT_CAPS[k].slots as Record<string, number>)[m.slot] ?? 0));
-  assert.equal(manifest.engines.android, `>=${need("android")}`);
-  assert.deepEqual(missingCaps(pm, "android", need("android")), []);
+  assert.equal(manifest.engines.android, ">=201");
+  assert.deepEqual(missingCaps(pm, "android", 201), [], "安卓手写版顶着插槽");
   assert.deepEqual(missingCaps(pm, "web", need("web")), []);
-  assert.ok(missingCaps(pm, "android", need("android") - 1).length > 0, "旧安卓不再靠手写版顶着");
+  assert.ok(missingCaps(pm, "android", 120).length > 0, "手写版之前的安卓不支持");
 });
 
 test("样例 JSON 与单测同出 (GH_FX=1 重新生成)", () => {
