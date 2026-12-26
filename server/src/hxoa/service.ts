@@ -302,10 +302,10 @@ export class HxoaService {
     return this.sql.exec(`DELETE FROM ${HT.conn} WHERE u = ?`, this.uid).rowsWritten;
   }
 
-  /** 读状态那一下的地址与令牌 (#1590): 和 state 走的 call 同一个地址, Worker 代取后按地址重放。 */
-  async stateFetch(id: string): Promise<{ url: string; token: string }> {
+  /** 管理接口某条路径的地址与令牌: 读状态由 Worker 代取后按地址重放 (#1590), 收回 / 补标由 Worker 代做 (#1673)。 */
+  async adminFetch(id: string, path = STATE): Promise<{ url: string; token: string }> {
     const r = this.row(id);
-    return { url: r.base + ADMIN + STATE, token: await unseal(this.secret, r.token) };
+    return { url: r.base + ADMIN + path, token: await unseal(this.secret, r.token) };
   }
 
   async state(id: string, ms?: number): Promise<HxoaState> {

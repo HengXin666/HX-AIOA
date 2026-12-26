@@ -245,13 +245,13 @@ export const AOP_POINTS_GRANT = {
     core: "core:none (server/src/ctx/grant-points.ts agentWorkspaces)",
     issue: "#749",
   },
-  // 列工作区前要读的各台状态 (#1590): Worker 先问这张清单替 Hub 等, Hub 再按地址重放, DO 不按墙钟等 hxoad
+  // 列工作区前要读的各台状态 (#1590): Worker 先问这张清单替 Hub 等, Hub 再按地址重放, DO 不按墙钟等 hxoad; 带 done 时是 Worker 代做完的收回 / 补标结果, 切面只记账 (#1673)
   "agent.workspaces.prefetch": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
-    input: { grant: ctx("CtxGrant") },
+    input: { grant: ctx("CtxGrant"), done: list("GwDone[]?") },
     output: { fetch: list("GwFetch[]") },
     core: "core:none (server/src/ctx/grant-points.ts agentWorkspacesPrefetch)",
     issue: "#1590",
