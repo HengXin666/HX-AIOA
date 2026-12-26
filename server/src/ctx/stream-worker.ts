@@ -3,7 +3,7 @@ import { GET } from "../constants";
 import { clampInt, json } from "../http";
 import type { HubStub } from "./agents-route";
 import { CTX_REVOKED_CODE, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS } from "./constants";
-import type { HeldSocket } from "./listen-worker";
+import { openHeld, type HeldSocket } from "./listen-worker";
 
 // /ctx/stream 与 /ctx/dispatch/{id} 带 wait 的长轮询在 Worker 里等 (#1837, 照 listen-worker.ts): 先问一次不等的, 没有就开一条可休眠 WS 到 DO 等第一帧, 再问一次不等的出回应; DO 全程可休眠
 const CLOSE_NORMAL = 1000;
@@ -55,9 +55,8 @@ function hubReq(url: URL, headers: Headers, q: Record<string, string | null>, up
 
 /** 开一条到 DO 的可休眠 WS 等 hit 的第一帧; 连不上就睡到点 (不在 DO 里等)。 */
 async function hold(hub: HubStub, req: Request, ms: number, hit: (f: Frame) => boolean): Promise<Woke> {
-  const ws = await hub.fetch(req).then((r) => r.webSocket ?? null, () => null);
+  const ws = await openHeld(hub, req);
   if (!ws) return sleep(ms).then(() => "timeout");
-  ws.accept();
   return wake(ws, ms, hit);
 }
 
@@ -95,9 +94,8 @@ async function replyOf(hub: HubStub, req: () => Request): Promise<{ res: Respons
  * 连不上就睡到点再取一次 (不在 DO 里等)。返回最后一次取到的。
  */
 async function holdAsk(hub: HubStub, wsReq: Request, ms: number, id: string, get: () => Promise<{ res: Response } | { r: Reply }>): Promise<{ res: Response } | { r: Reply }> {
-  const ws = await hub.fetch(wsReq).then((r) => r.webSocket ?? null, () => null);
+  const ws = await openHeld(hub, wsReq);
   if (!ws) return sleep(ms).then(get);
-  ws.accept();
   return new Promise((resolve) => {
     let last: { res: Response } | { r: Reply } | null = null;
     let chain: Promise<void> = Promise.resolve();
