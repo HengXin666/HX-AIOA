@@ -203,7 +203,8 @@ test("Agent 派的活 (#1784): core 与插件都把回执并进卡, 卡换一次
     assert.equal(t.triggers.filter((e) => e.mentions?.includes(ctxMention(r.pm!))).length, 1, `${name}: 派活的 Agent 被触发一次`);
     assert.equal(atPeer(t.triggers).length, 0, `${name}: 人不被 @`);
     assert.deepEqual(t.pushes, []);
-    assert.deepEqual({ ins: r.ins, del: r.del, upd: r.upd }, plugin ? { ins: 2, del: 1, upd: 1 } : { ins: 2, del: 2, upd: 1 }, `${name}: 并进卡多一次删旧插新`);
+    // #1861: 定稿到回执一段里定稿只记内存, 回执并进卡整条覆盖, 定稿那次原地 UPDATE 不再进库 (改前 upd 1)
+    assert.deepEqual({ ins: r.ins, del: r.del, upd: r.upd }, plugin ? { ins: 2, del: 1, upd: 0 } : { ins: 2, del: 2, upd: 0 }, `${name}: 并进卡多一次删旧插新, 定稿不另写`);
   }
 });
 

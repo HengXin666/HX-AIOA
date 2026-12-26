@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore, PageMemo, pageRoom, pageTopic } from "./store-rev";
+import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, LateSettles, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore, PageMemo, pageRoom, pageTopic } from "./store-rev";
 import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt, snapPatch } from "./store-pending";
 import { first, groupOf, olderRows, parse, strip, type Row } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP } from "./constants";
@@ -58,6 +58,7 @@ export class EventStore {
   private readonly pages = new PageMemo(); // 每群群流与每议题最新一页 (#1741): 读副本回落不再按页重读, 入库追加, 改删按页作废
   private readonly scan: EdgeRuns; // 段跨冷唤醒存边缘 (#1687)
   private readonly pending = new PendingCards(); // 动态开张还没正文的回合卡只在内存 (#1631)
+  private readonly late = new LateSettles(); // 段里推迟的原地落定 (#1861)
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: StatSink | null = null; // 议题汇总表 (#1435), Hub 接上; 别的后端 (#1649) 接只记不做的
   private top: number | null = null; // 游标的头 (#22727): ctx/me 每次都要, 写入时跟着推, 删行才重读
@@ -161,8 +162,7 @@ export class EventStore {
   put(input: Envelope, now = Date.now(), fresh = false): Envelope {
     // 换新 seq 的覆盖不再带原地落定的版本号 (#1463)
     const ev = input.rev === undefined ? input : ({ ...input, rev: undefined } as Envelope);
-    this.held.delete(ev.id);
-    this.pending.drop(ev.id);
+    this.held.delete(ev.id), this.late.drop(ev.id), this.pending.drop(ev.id);
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
     const old = fresh ? [] : this.sql.exec<StatOld & { grp: string | null }>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, grp, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
@@ -185,18 +185,8 @@ export class EventStore {
   // 不删不插, 1 行写, seq 不变。库里已不是 going (落定, 撤回, 换群) 回 null, 调用方照常 put。
   rewriteGoing(ev: Envelope): Envelope | null {
     if (cardState(ev) !== "going") return null;
-    const hit = this.sql
-      .exec<{ seq: number; topic: number | null }>(
-        `UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic`,
-        strip(ev),
-        ev.ts,
-        ev.id,
-        groupOf(ev),
-        ev.topic ?? null,
-        EventStore.dedupeOf(ev),
-        ev.cid ?? null,
-      )
-      .toArray();
+    const q = `UPDATE ev SET body = ?, ts = ? WHERE id = ? AND grp IS ? AND topic IS ? AND dedupe IS ? AND cid IS ? AND gone IS NULL AND json_extract(body, '$.data.card.state') = 'going' RETURNING seq, topic`;
+    const hit = (this.flushLate(), this.sql).exec<{ seq: number; topic: number | null }>(q, strip(ev), ev.ts, ev.id, groupOf(ev), ev.topic ?? null, EventStore.dedupeOf(ev), ev.cid ?? null).toArray();
     if (!hit.length) return null;
     const saved = { ...ev, seq: hit[0]!.seq };
     this.held.delete(ev.id);
@@ -212,10 +202,11 @@ export class EventStore {
   settleInPlace(ev: Envelope): Envelope | null {
     const was = this.pending.get(ev.id);
     if (was) return cardState(ev) === "going" ? null : this.settlePending(ev, was.seq);
-    const out = cardState(ev) === "going" ? null : settleRow(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), strip, (this.revHi ??= maxRev(this.sql)));
-    this.held.delete(ev.id);
-    this.mine.delete(ev.id);
+    const hi = (this.revHi ??= maxRev(this.sql));
+    const out = cardState(ev) === "going" ? null : this.late.on ? this.late.probe(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), hi) : settleRow(this.sql, ev, groupOf(ev), EventStore.dedupeOf(ev), strip, hi);
+    this.held.delete(ev.id), this.mine.delete(ev.id);
     if (!out) return null;
+    if (this.late.on) this.held.set(ev.id, out); // 推迟写的落定版 (#1861): 段内读盖上它, 同 held
     this.revHi = out.rev ?? this.revHi;
     if (this.top !== null) this.top = Math.max(this.top, out.rev ?? 0);
     this.topicStat?.inPlace(out), this.revs.add(out, groupOf(out)); // 议题汇总跟着改 ts; 原地落定记进内存 (#1552)
@@ -223,6 +214,9 @@ export class EventStore {
     this.inPlace(out);
     return out;
   }
+
+  settleBatch = <T>(fn: () => Promise<T>): Promise<T> => this.late.run(fn, this.flushLate); // 段里的原地落定推迟到段末 (#1861, 见 store-rev.ts LateSettles)
+  private flushLate = (): void => this.late.flush(this.sql, strip).forEach((id) => this.held.delete(id));
 
   // 没正文就落定的开张卡 (#1631): 按预留 seq 插一行记 rev, 位置不变; 尾巴按 seq 插进去, 快照作废
   private settlePending(ev: Envelope, seq: number): Envelope | null {
@@ -240,6 +234,7 @@ export class EventStore {
 
   /** 原地改正文, seq 与索引列不变 (表情反应 #999 用); dedupe 为真时连去重键一起写 (议题卡开张补键, #1567); 没这行回 false。 */
   rewrite(ev: Envelope, dedupe = false): boolean {
+    this.flushLate();
     const n = (dedupe ? this.sql.exec("UPDATE ev SET body = ?, dedupe = ? WHERE seq = ? RETURNING seq", strip(ev), EventStore.dedupeOf(ev), ev.seq) : this.sql.exec("UPDATE ev SET body = ? WHERE seq = ? RETURNING seq", strip(ev), ev.seq)).toArray().length;
     if (n) this.topicStat?.inPlace(ev);
     if (n && this.tail) this.tail = this.tail.map((x) => (x.seq === ev.seq ? ev : x));
@@ -291,6 +286,7 @@ export class EventStore {
 
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
+    this.flushLate();
     (this.tail = null), this.pages.clear();
     this.top = null;
     // 内存里的进行中版跟着清 (#1463): 清掉的卡落定时不再盖回读里
@@ -327,6 +323,7 @@ export class EventStore {
 
   // 清掉过期墓碑; floor 记下被清掉的最大 seq, since 早于它的设备需要整体重拉
   pruneTombstones(cutoff: number): number {
+    this.flushLate();
     const m = this.scan.pruned(this.sql, cutoff); // 搜索段只摘掉被清的行 (#1794), 太多才换代
     if (!m) return 0;
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;

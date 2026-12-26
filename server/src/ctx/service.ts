@@ -286,10 +286,10 @@ export class CtxService {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
       const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok;
       if (lost) this.store.bridgeEnd(b);
-      // 出错: 回调前因动态开张的回合卡 (#712) 落定成出错, 没有卡什么也不发
-      if (!ok) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } });
-      // 首段没发出或出错, 这一回合就此落定 (工作流 #819 跟着推进)
-      if (lost || !ok) await turnSettled(this.core(), b, "error");
+      // 出错: 回调前因动态开张的回合卡 (#712) 落定成出错, 没有卡什么也不发; 定稿到回执一段 (#1861)
+      if (!ok) await this.core().store.settleBatch(async () => (await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } }), await turnSettled(this.core(), b, "error")));
+      // 首段没发出, 这一回合就此落定 (工作流 #819 跟着推进)
+      else if (lost) await turnSettled(this.core(), b, "error");
     } finally {
       if (!opt.hold) await syncBridge(this.core(), this.store);
       await this.rework(b.room);
@@ -359,16 +359,16 @@ export class CtxService {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b) return;
     if (state === "error" && b.state === "forwarded") this.store.bridgeDone(b, "failed", why || MENTION_REASON.timeout);
-    // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
-    if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e));
-    // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
-    if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : (fail ?? { reason: b.state === "forwarded" ? "timeout" : "network" })));
-    this.store.bridgeEnd(b);
-    await syncBridge(this.core(), this.store);
-    this.told(b);
-    await this.rework(b.room);
-    void this.pump(b.gid);
-    await turnSettled(this.core(), b, state);
+    await this.core().store.settleBatch(async () => { // 定稿到回执一段 (#1861): 回执并进卡换新 seq 时, 定稿那次原地 UPDATE 不再进库
+      if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e)); // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
+      // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
+      if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : (fail ?? { reason: b.state === "forwarded" ? "timeout" : "network" })));
+      this.store.bridgeEnd(b), await syncBridge(this.core(), this.store);
+      this.told(b);
+      await this.rework(b.room);
+      void this.pump(b.gid);
+      await turnSettled(this.core(), b, state);
+    });
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
