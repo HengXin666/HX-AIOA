@@ -31,6 +31,7 @@ import {
   CLOUD_AGENT_RUN_TIMEOUT_MS,
   CLOUD_AGENT_RUN_WINDOW_MS,
   QUOTA_STATUSES,
+  normalizeQuotaReport, normalizeWorkspace,
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -39,15 +40,13 @@ import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } from "./rotate";
 import { registerHook, upgradeHook } from "./hook-events";
 import { retryStale, STALE_REV, withBase } from "./meta-rev";
-import { normalizeQuotaReport, normalizeWorkspace } from "@hx-aioa/protocol";
 import { addGroupPatch, applyPatch, findAgent, metaBody, removeGroupPatch, renameGroupPatch } from "./workspace";
 import { ensureColumns } from "../schema";
 import { HubRuns, type RunRow, type RunsVia } from "./run-hub";
 import { RunStore } from "./run-store";
 import { agentsTouch } from "../ctx/agents-touch";
 
-// AbortSignal.timeout 到点时 fetch 抛的错名
-const TIMEOUT_ERROR = "TimeoutError";
+const TIMEOUT_ERROR = "TimeoutError"; // AbortSignal.timeout 到点时 fetch 抛的错名
 
 type Row = {
   id: string;
@@ -148,9 +147,7 @@ export class CloudAgentService {
   private memo: { all?: Row[]; one: Map<string, Row | null> } = { one: new Map() };
 
   private write(q: string, ...b: SqlStorageValue[]): SqlStorageCursor<Record<string, SqlStorageValue>> {
-    // 接入表变了 (增删, 改名, 令牌): 人员池镜像带网关清单与直连 (#1803)
-    agentsTouch();
-    this.memo = { one: new Map() };
+    this.memo = { one: new Map() }, agentsTouch(); // 接入表变了 (增删, 改名, 令牌): 人员池镜像带网关清单与直连 (#1803)
     return this.sql.exec(q, ...b);
   }
 

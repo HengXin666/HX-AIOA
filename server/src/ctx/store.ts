@@ -67,8 +67,7 @@ export class CtxStore {
 
   // 写过转发行, 落库后的整行交给内存表 (开着的 #21337, 各令牌最近一回合 #1535); opens 读内存里开着的, 按 at, seq 排, 盖上瞬时字段
   private wrote(cur: SqlStorageCursor<Bridge>): void {
-    agentsTouch();
-    const rows = cur.toArray();
+    const rows = (agentsTouch(), cur.toArray());
     this.bo.put(rows), this.lb.put(rows);
     if (this.onTasks) for (const gid of new Set(rows.map((r) => r.gid))) this.onTasks(gid);
   }
@@ -335,8 +334,7 @@ export class CtxStore {
   }
 
   private put(g: CtxGrant, hash?: string): void {
-    agentsTouch();
-    const mem = this.cache();
+    const mem = (agentsTouch(), this.cache());
     if (hash !== undefined) {
       for (const [h, id] of mem.byHash) if (id === g.id) mem.byHash.delete(h);
       mem.byHash.set(hash, g.id);
