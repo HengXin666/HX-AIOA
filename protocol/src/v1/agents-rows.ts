@@ -3,6 +3,7 @@ import { bridgeBusy, type CtxAgentBridge } from "./agent-pool";
 import { quotaErrorLike, QUOTA_LOW_PERCENT, QUOTA_OUT_PERCENT } from "./agent-quota";
 import { CTX_DISPATCH_NO_PLATFORM, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, type CtxBridgeRow, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "./ctx";
 import { ctxBridgeState } from "./ctx-bridges";
+import type { CtxGrantSwap } from "./agent-swap";
 import type { CtxAgentRefused } from "./dispatch-fail";
 import { isLocalLockedAgent } from "./cloud-agent-shape";
 import { CLOUD_AGENT_ROOT_GROUPS, type CloudAgentWorkspace, type CloudQuotaAccount } from "./plugin-cloud-agent";
@@ -72,12 +73,12 @@ export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWo
 }
 
 /** 桥接令牌合成人员池要的那几样: 报到, 送达, 最近使用, 所在群与议题, 最近一回合。 */
-export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; noWorkspace?: true; last: CtxBridgeRow | null };
+export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; noWorkspace?: true; autoSwap?: { at: number; why: string }; last: CtxBridgeRow | null };
 
 /** 人员池合成要的令牌字段 (主 DO 与读副本镜像同一份); 要有接入目标且是单群范围。 */
-export function bridgeGrantOf(g: CtxGrant, last: CtxBridgeRow | null): AgentsBridgeGrant {
+export function bridgeGrantOf(g: CtxGrant & CtxGrantSwap, last: CtxBridgeRow | null): AgentsBridgeGrant {
   const s = g.scope as Extract<CtxGrant["scope"], { kind: "room" }>;
-  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...(g.workspace ? {} : { noWorkspace: true as const }), last };
+  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...(g.workspace ? {} : { noWorkspace: true as const }), ...(g.autoSwap ? { autoSwap: g.autoSwap } : {}), last };
 }
 
 /** 一把桥接令牌此刻的状态 (人员池的 bridge 字段)。 */

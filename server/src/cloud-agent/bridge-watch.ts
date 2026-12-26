@@ -3,6 +3,7 @@ import type { Bridge } from "../ctx/store";
 import { bridgeWatch } from "../ctx/grant-points";
 import { opUnacked } from "../ctx/op-state";
 import { bridgeUnsure, syncBridge } from "../ctx/bridge-sync";
+import { swapUnstarted } from "../ctx/auto-swap";
 import { bridgeLost, bridgeRebuild, type TurnLost } from "./turn-rebuild";
 import type { Core } from "../core";
 import { whoOfUid } from "../sql-meter-who";
@@ -185,7 +186,10 @@ async function stepBridge(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, 
   const end = async (state: "done" | "error" = "done", why?: { reason: "timeout" | "unstarted"; text: string }) => {
     store.remove(w.id);
     if (state === "done") await rebuildLost(svc, core, w, scope).catch((e: unknown) => console.warn("回合卡重建失败:", e));
+    const row = why ? core.ctx.store.bridgeByMid(w.gateway, w.mid) : null;
     await core.ctx.bridgeEnd(w.gateway, w.mid, state, why && { reason: why.reason }, why?.text);
+    // 没开工 / 开工后没动静 (#1853): 落定后马上自动换人, 换没换成写进转发记录原因与群里一行
+    if (row && why) await swapUnstarted(core, row, why.text);
   };
   let cur = w;
   let pending: PendingMedia[] = w.media ?? [];

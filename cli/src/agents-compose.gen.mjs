@@ -1,4 +1,4 @@
-// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池是同一份代码 (#1803)
+// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池, 服务端自动换人是同一份代码 (#1803, #1853)
 // protocol/src/v1/constants.ts
 var API_V1 = "/api/v1";
 
@@ -341,14 +341,24 @@ var CLOUD_QUOTA_STALE_MS = 30 * 6e4;
 // protocol/src/v1/agent-quota.ts
 var QUOTA_ERROR_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
 var quotaErrorLike = (err) => QUOTA_ERROR_RE.test(err);
+var quotaPick = (list) => list.filter((c) => c.left >= PICK_LEFT_MIN).reduce((best, c) => !best || c.left > best.left ? c : best, void 0);
 
 // protocol/src/v1/ctx-bridges.ts
 var PATH_CTX_BRIDGES = `${PATH_CTX}/bridges`;
 var WAIT_JOIN = "接入说明已送达, 还没报到";
 var WAIT_DELIVER = "接入说明还在送";
 var QUEUED = "排队中";
+var MINUTE_MS = 6e4;
+var CTX_BRIDGE_JOIN_MS = 15 * MINUTE_MS;
+var JOIN_LATE_HEAD = "接入说明送达";
+var joinLate = (min) => `${JOIN_LATE_HEAD} ${min} 分钟没报到, 不算忙, 可换人 (hxaioa ctx swap)`;
 function ctxBridgeState(g, last, now) {
-  if (!g.joined) return { state: "pending", reason: g.delivered ? WAIT_JOIN : WAIT_DELIVER };
+  if (!g.joined) {
+    if (!g.delivered || now - g.delivered < CTX_BRIDGE_JOIN_MS) return { state: "pending", reason: g.delivered ? WAIT_JOIN : WAIT_DELIVER };
+    if (last?.state === "queued" || last && ctxBridgeTurnOpen(last, now)) return { state: "working", ...last.live ? { reason: last.live } : last.state === "queued" ? { reason: QUEUED } : {} };
+    const late = joinLate(Math.floor((now - g.delivered) / MINUTE_MS));
+    return { state: "timeout", reason: g.autoSwap ? `${late}; ${g.autoSwap.why}` : late };
+  }
   if (!last) return { state: "idle" };
   if (last.state === "queued") return { state: "working", reason: last.live || QUEUED };
   if (last.state === "failed") return { state: "error", ...last.reason ? { reason: last.reason } : {} };
@@ -777,6 +787,31 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
   const reply = { agents, ...groups.length ? { groups } : {}, ...errors.length ? { errors } : {}, ...quotaFill.length ? { quotaFill } : {} };
   return { reply: q.pick ? { ...reply, ...dispatchPickCore(reply.agents), fails: m.fails } : reply };
 }
+
+// protocol/src/v1/agent-swap.ts
+var SAME_RETRIES = 1;
+var AMPLE_BONUS = 2e3;
+var SAME_PLATFORM_BONUS = 1e3;
+var AUTO_SWAP_MAX = 2;
+var idOf = (a) => `${a.gateway}/${a.agentId}`;
+function swapCause(b) {
+  if (b.state === "timeout") return "unconfirmed";
+  if (b.state !== "error") return void 0;
+  return b.quotaLeft === 0 || quotaErrorLike(b.reason ?? "") ? "quota" : "502";
+}
+function swapCandidates(agents, origin, bridged) {
+  const o = agents.find((a) => idOf(a) === idOf(origin));
+  return agents.filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN).map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
+}
+function dispatchFailCore(x) {
+  if ((x.cause === "network" || x.cause === "502") && x.attempt <= SAME_RETRIES) return { retry: true };
+  const to = quotaPick(x.candidates);
+  return to ? { to: to.id } : { skip: true };
+}
+var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换" };
 export {
-  composeAgents
+  composeAgents,
+  dispatchFailCore,
+  swapCandidates,
+  swapCause
 };

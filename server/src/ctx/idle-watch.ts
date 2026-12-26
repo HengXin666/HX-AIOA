@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, DISPATCH_FAIL_LABEL, IDLE_AFTER_MS, IDLE_ALL_TEXT, IDLE_FAIL_RECENT_MS, IDLE_REPEAT_MS, IDLE_SOURCE, ctxMention, type BoardItem, type CtxAgentBridge, type CtxIdleItem, type CtxIdleScan, type DispatchFailRow, type TopicLink } from "@hx-aioa/protocol";
+import { bridgeJoinLate, CTX_MENTION_PREFIX, DISPATCH_FAIL_LABEL, IDLE_AFTER_MS, IDLE_ALL_TEXT, IDLE_FAIL_RECENT_MS, IDLE_REPEAT_MS, IDLE_SOURCE, ctxMention, type BoardItem, type CtxAgentBridge, type CtxIdleItem, type CtxIdleScan, type DispatchFailRow, type TopicLink } from "@hx-aioa/protocol";
 
 // 无人干活与假状态的判定 (#1783, 切点 ctx.idle.scan 的 core 用它): 只读事实, 不碰网关与库, 单测直接喂
 export type IdleTopic = { id: number; room: string; title: string; by: string; last: number; links: TopicLink[] };
@@ -24,6 +24,7 @@ export function ghKey(url: string): string | null {
 const ago = (now: number, at: number) => `${Math.max(1, Math.round((now - at) / MINUTE))} 分钟`;
 
 function stateText(b: CtxAgentBridge): string {
+  if (bridgeJoinLate(b)) return `${b.name} ${b.reason}`;
   if (b.state === "timeout") return `${b.name} 叫不醒 (上一回合超时没回)`;
   if (b.state === "error") return `${b.name} 出错${b.reason ? `: ${b.reason}` : ""}`;
   if (b.state === "pending") return `${b.name} 待报到`;
@@ -43,7 +44,7 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
       continue;
     }
     const mine = f.bridges.filter((b) => b.room === t.room && b.topic === t.id);
-    const stuck = mine.filter((b) => b.state === "pending" && f.now - b.lastActive >= IDLE_AFTER_MS);
+    const stuck = mine.filter((b) => (b.state === "pending" && f.now - b.lastActive >= IDLE_AFTER_MS) || bridgeJoinLate(b));
     for (const b of stuck) items.push({ key: `pending:${t.id}:${b.id}`, kind: "pending", ...at, text: `${head} ${b.name} 待报到已 ${ago(f.now, b.lastActive)} (${b.reason ?? NO_JOIN})` });
     const live = mine.some((b) => b.state === "working" || (b.state === "pending" && f.now - b.lastActive < IDLE_AFTER_MS));
     const last = Math.max(t.last, ...mine.map((b) => b.lastActive));

@@ -1,4 +1,4 @@
-import type { CtxAgentPatchReq, CtxAgentPlaced, CtxAgents, CtxDispatchBridgeReq, CtxDispatchBridged, CtxDispatchReply, CtxDispatchReq, CtxDispatched, CtxGatewayAgent, CtxGrant, DispatchStats } from "@hx-aioa/protocol";
+import type { CtxDispatchAgent, DispatchFailCause, QuotaCandidate, CtxAgentPatchReq, CtxAgentPlaced, CtxAgents, CtxDispatchBridgeReq, CtxDispatchBridged, CtxDispatchReply, CtxDispatchReq, CtxDispatched, CtxGatewayAgent, CtxGrant, DispatchStats } from "@hx-aioa/protocol";
 
 // 调度网关 Agent 的切点类型 (并进 GrantPoints, 契约在协议 AOP_POINTS)
 export type DispatchPoints = {
@@ -17,4 +17,6 @@ export type DispatchPoints = {
   "ctx.dispatch.recycle": { in: { grant: CtxGrant; gateway: string; agentIds: string[] }; out: { moved: string[] } };
   // 改网关 Agent 的名字与分组 (#877): core 经网关工作区元数据接口改, 只碰颁发人自己的网关
   "ctx.dispatch.patch": { in: { grant: CtxGrant; gateway: string; agentId: string; patch: CtxAgentPatchReq }; out: CtxGatewayAgent };
+  // 派活失败换人 (#998, #1853 服务端自动换人也过它, 契约在协议 AOP_POINTS): core 是协议 dispatchFailCore
+  "agent.dispatch.fail": { in: { agent: CtxDispatchAgent; cause: DispatchFailCause; attempt: number; candidates: QuotaCandidate[] }; out: { retry?: boolean; to?: string; skip?: boolean } };
 };

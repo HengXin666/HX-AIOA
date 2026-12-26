@@ -1,4 +1,4 @@
-import { DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailCounts, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailCounts, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { json } from "../http";
@@ -30,9 +30,9 @@ function sqlOf(core: Core): SqlStorage {
   return sql;
 }
 
-// 存量复核 (#1328, #1840 再跑一次), 每个存储每个记号只跑一次 (ctx_mark): 拒接类按现规则重判, 不再算拒接的删掉 (那次转发记录的 failed 改回 replied),
-// 类别记错的 (宿主策略不接记成工作区没开) 并到新类别; 人员池与选人闸门随之改
-const RECHECK_MARK = "fail_recheck_1840";
+// 存量复核 (#1328, #1840, #1853 再跑一次), 每个存储每个记号只跑一次 (ctx_mark): 拒接类按现规则重判, 不再算拒接的删掉 (那次转发记录的 failed 改回 replied),
+// 类别记错的 (宿主策略不接记成工作区没开) 并到新类别, 转发记录的原因按新类别重写 (declineOf 的 why); 人员池与选人闸门随之改
+const RECHECK_MARK = "fail_recheck_1853";
 const BRIDGE_DECLINE_RE = /^它回复(工作区没开|拒绝接活) \("([\s\S]*?)…?"\)/;
 function recheck(core: Core, sql: SqlStorage): void {
   if (stable(sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", RECHECK_MARK).length) return;
@@ -46,7 +46,11 @@ function recheck(core: Core, sql: SqlStorage): void {
   }
   for (const b of sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE state = 'failed' AND (reason LIKE '它回复工作区没开 (%' OR reason LIKE '它回复拒绝接活 (%')").toArray()) {
     const m = BRIDGE_DECLINE_RE.exec(b.reason);
-    if (m && !declineRecheck(m[1] === "工作区没开" ? "no_workspace" : "policy_refused", m[2]!)) core.ctx.store.bridge({ ...b, state: "replied", reason: "" });
+    if (!m) continue;
+    const was: DispatchFailKind = m[1] === "工作区没开" ? "no_workspace" : "policy_refused";
+    const d = declineOf(m[2]!);
+    if (!d) core.ctx.store.bridge({ ...b, state: "replied", reason: "" });
+    else if (d.kind !== was) core.ctx.store.bridge({ ...b, reason: d.why });
   }
   sql.exec("INSERT INTO ctx_mark (k, v) VALUES (?, '1') ON CONFLICT (k) DO UPDATE SET v = excluded.v", RECHECK_MARK);
   sql.exec("DELETE FROM ctx_fail_sum");

@@ -83,3 +83,10 @@ test("#1783 cron: 经切点判与送, 每群一条静音消息只 @ 调度方, �
   quiet = true;
   assert.equal(await idleWatch(core, storage, NOW + IDLE_REPEAT_MS + 1), 0, "切面把送达改成静默");
 });
+
+test("#1853 送达后没报到超时 (人员池超时未回复, 不算忙) 照样单列卡点, 写的是没报到不是叫不醒", () => {
+  const r = idleJudge(facts({ topics: [topic(9)], bridges: [bridge("b9", 9, "timeout", NOW - 60_000, "接入说明送达 16 分钟没报到, 不算忙, 可换人 (hxaioa ctx swap)")] }));
+  assert.deepEqual(r.items.map((i) => [i.kind, i.topic]), [["pending", 9]]);
+  assert.match(r.items[0]!.text, /人b9 待报到已 .*接入说明送达 16 分钟没报到/);
+  assert.doesNotMatch(r.items[0]!.text, /叫不醒/);
+});

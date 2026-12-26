@@ -5,32 +5,14 @@ import { PATH_AGENTS } from "./ctx-dispatch.mjs";
 import { PATH_BRIDGES, merge } from "./ctx-bridges.mjs";
 import { CAUSES, runFailPoint } from "./ctx-failover.mjs";
 import { call, enc, quotaOpts } from "./http.mjs";
-import { PICK_LEFT_MIN, quotaAmple } from "./proto.mjs";
+import { swapCandidates, swapCause } from "./agents-compose.gen.mjs";
 
-// 来源 protocol/src/v1/agent-quota.ts QUOTA_ERROR_RE
-const QUOTA_RE = /额度|配额|余额不足|quota|insufficient|credit|usage limit|limit reached|exhausted/i;
-// 走到换人这步不再原样重试 (failCore 网络 / 502 只在第 1 次重试)
+// 该不该换与候选和服务端自动换人 (#1853) 同一份协议代码 (protocol/src/v1/agent-swap.ts, 打进生成物)
+export { swapCandidates, swapCause };
+// 走到换人这步不再原样重试 (来源 protocol/src/v1/agent-swap.ts SWAP_ATTEMPT)
 const SWAP_ATTEMPT = 2;
-// 候选加分 (折进 left): 额度充足的 (#1589) 压过同平台, 同平台再压过剩余百分比
-const AMPLE_BONUS = 2000;
-const SAME_PLATFORM_BONUS = 1000;
 const idOf = (a) => `${a.gateway}/${a.agentId}`;
 const out = (s) => process.stdout.write(`${s}\n`);
-
-/** 该不该换: 超时未回复算 未确认; 异常里额度用完 (quotaLeft 为 0) 或原因像额度的算 无额度, 其余 (投递 / 回复失败) 算 502; 进行中 / 空闲 / 待确认不换。quotaFull 是满额未用, 不算。 */
-export function swapCause(b) {
-  if (b.state === "timeout") return "unconfirmed";
-  if (b.state !== "error") return undefined;
-  return b.quotaLeft === 0 || QUOTA_RE.test(b.reason ?? "") ? "quota" : "502";
-}
-
-/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且已用不超过 85% (#1495, 满额未用的 quotaFull 也算); 额度充足的排前 (#1589), 同平台次之。 */
-export function swapCandidates(agents, origin, bridged) {
-  const o = agents.find((a) => idOf(a) === idOf(origin));
-  return agents
-    .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN)
-    .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
-}
 
 const redispatch = (b, to) => `hxaioa ctx dispatch ${to} --room ${b.room}${b.topic ? ` --topic ${b.topic}` : ""} --name ${b.name}`;
 

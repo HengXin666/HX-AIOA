@@ -1,0 +1,118 @@
+import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_NONE, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { aop } from "../aop/run";
+import { senderUid } from "../bots";
+import type { Core } from "../core";
+import { eventText } from "../event-text";
+import { agentsCore, bridgeCore } from "./dispatch";
+import { forwardMention, revokeGrant } from "./grant-points";
+import { liveBridges, wsLanded } from "./pool";
+import { systemLine } from "./quota-watch";
+import type { Bridge } from "./store";
+import { homeTopic, topicReachStrict } from "./topic-scope";
+
+// 没开工自动换人 (#1853): 回合落定为没开工 / 开工后没动静, 或接入说明送达后过了报到时限没报到时, 按 ctx swap 同一套候选经切点 agent.dispatch.fail 选接手的,
+// 给它在同一群 / 议题开桥接, 收回原令牌, 它报到时把原派活那条转给它; 换没换成都写进原转发记录的原因与群里一行系统提示
+const BRIDGE_KIND = "cloud-user";
+const DISPATCH = "dispatch";
+// 失败或送达超过这么久的不再自动换: 那件活多半已有人接手或过时
+export const AUTO_SWAP_WINDOW_MS = 12 * 3600_000;
+// 没换成的过这么久, 对账时再试一次 (期间可能有人空出来)
+export const AUTO_SWAP_RETRY_MS = 3 * 3600_000;
+const UNSTARTED: readonly string[] = [BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
+const JOIN_WHY = "接入说明送达后没报到";
+type G = CtxGrant & CtxGrantSwap;
+type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
+export type SwapDue = { g: G; why: string; seq?: number };
+
+// 新桥接的接入说明要服务地址: 只在内存记最近一次外接令牌请求的地址, 回收后第一次请求前不换 (对账下一轮再试)
+let base: URL | null = null;
+export const noteBase = (url: URL): void => void (base = url);
+const swapping = new Set<string>();
+const idOf = (a: { gateway: string; agentId: string }) => `${a.gateway}/${a.agentId}`;
+
+/** 一把桥接令牌该不该自动换: 没报到超时或没开工 / 没动静的异常, 还在时间窗里, 上次没换成已过重试间隔。 */
+export function swapDue(g: G, b: CtxAgentBridge, last: Bridge | null, now: number): SwapDue | null {
+  if (g.autoSwap && now - g.autoSwap.at < AUTO_SWAP_RETRY_MS) return null;
+  if (bridgeJoinLate(b)) return now - (g.delivered ?? 0) < AUTO_SWAP_WINDOW_MS ? { g, why: JOIN_WHY, ...(last ? { seq: last.seq } : {}) } : null;
+  const why = b.state === "error" ? UNSTARTED.find((r) => b.reason?.startsWith(r)) : undefined;
+  return why && last && now - (last.done || last.at) < AUTO_SWAP_WINDOW_MS ? { g, why, seq: last.seq } : null;
+}
+
+/** 落定或换人的结果写下来: 原转发记录 (异常的那条) 原因接上结果; 没换成记在令牌上 (到时再试, 人员池原因带上); 结果变了才在群里说一行。 */
+async function note(core: Core, d: SwapDue, tail: string, swapped: boolean, now: number): Promise<void> {
+  const row = d.seq ? core.ctx.store.bridgeOf(d.g.id, d.seq) : null;
+  if (row?.state === "failed" && !row.reason.includes(tail)) core.ctx.store.bridge({ ...row, reason: `${row.reason}; ${tail}` });
+  const same = d.g.autoSwap?.why === tail;
+  const cur = swapped ? null : core.ctx.store.grant(d.g.id);
+  if (cur) core.ctx.store.update({ ...cur, autoSwap: { at: now, why: tail } } as G);
+  if (!same) await systemLine(core, (d.g.scope as Room).channel, `${d.g.name} ${d.why}; ${tail}`, homeTopic(topicReachStrict(core, d.g), d.g));
+}
+
+async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | undefined> {
+  const { g } = d;
+  const t = g.target!;
+  const s = g.scope as Room;
+  const n = (g.handover?.n ?? 0) + 1;
+  const seq = d.seq ?? g.handover?.seq ?? 0;
+  if (n > AUTO_SWAP_MAX) return void (await note(core, d, swapNoneTail(SWAP_NONE.spent), false, now));
+  if (!base) return void console.warn(`自动换人跳过 ${g.name}: ${SWAP_NONE.base}`);
+  const by: CtxGrant = { ...g, perms: g.perms.includes(DISPATCH) ? g.perms : [...g.perms, DISPATCH] };
+  const { agents } = await aop.run(core, "ctx.dispatch.agents", { grant: by, quota: true }, agentsCore(core));
+  const bridged = new Set(liveBridges(core, g.uid, now).map((x) => idOf(x.g.target!)));
+  const candidates = swapCandidates(agents, t, bridged);
+  const out = await aop.run(core, "agent.dispatch.fail", { agent: { gateway: t.gateway, agentId: t.agentId, name: g.name }, cause: "unconfirmed", attempt: SWAP_ATTEMPT, candidates }, async (x) => dispatchFailCore(x));
+  const pick = out.to && !out.skip ? agents.find((a) => idOf(a) === out.to) : undefined;
+  if (!pick) return void (await note(core, d, swapNoneTail(candidates.length ? SWAP_NONE.skip : SWAP_NONE.candidate), false, now));
+  const name = CTX_AGENT_NAME_RE.test(pick.name) ? pick.name : g.name;
+  const req: CtxDispatchBridgeReq = { gateway: pick.gateway, agentId: pick.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), name, ...(g.workspace ? { workspace: true } : {}) };
+  const made = await core.ctx.store
+    .batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, base!)))
+    .then((x) => wsLanded(core, req, x))
+    .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+  if (typeof made === "string") return void (await note(core, d, swapNoneTail(`换给 ${name} 没接成: ${made}`), false, now));
+  const to = core.ctx.store.grant(made.grant.id);
+  if (to) core.ctx.store.update({ ...to, handover: { seq, from: g.name, n } } as G);
+  await revokeGrant(core, g, "revoke");
+  await note(core, d, swapDoneTail(name), true, now);
+  return name;
+}
+
+/** 自动换一把: 同一把同时只换一次 (落定与对账撞上时), 换成了原令牌已收回, 再来就找不到它; 出错只记日志。返回接手的名字。 */
+export async function autoSwap(core: Core, d: SwapDue, now = Date.now()): Promise<string | undefined> {
+  const g = d.g;
+  if (swapping.has(g.id) || g.kind !== BRIDGE_KIND || !g.target || g.scope.kind !== "room" || g.expires <= now) return undefined;
+  swapping.add(g.id);
+  try {
+    return await swapOnce(core, d, now);
+  } catch (e) {
+    console.warn("自动换人失败:", e);
+    return undefined;
+  } finally {
+    swapping.delete(g.id);
+  }
+}
+
+/** 盯梢判没开工 / 开工后没动静落定后马上换 (b 是那条转发记录)。 */
+export async function swapUnstarted(core: Core, b: Pick<Bridge, "gid" | "seq">, why: string): Promise<string | undefined> {
+  const g = core.ctx.store.grant(b.gid) as G | null;
+  return g ? autoSwap(core, { g, why, seq: b.seq }) : undefined;
+}
+
+/** 半小时对账时: 颁发人名下该换的桥接 (送达后没报到超时, 没开工的异常) 逐个换; 返回换成了几个。 */
+export async function swapLate(core: Core, uid: string, now = Date.now()): Promise<number> {
+  let n = 0;
+  for (const x of liveBridges(core, uid, now)) {
+    const d = swapDue(x.g as G, x.b, x.last, now);
+    if (d && (await autoSwap(core, d, now))) n++;
+  }
+  return n;
+}
+
+/** 接手的第一次报到: 把原派活那条原样转给它, 只加一句事实标注 (桥接只传信息, AGENTS.md 4.9)。 */
+export async function handOver(core: Core, g: G): Promise<void> {
+  const h = g.handover;
+  if (!h?.seq || g.scope.kind !== "room") return;
+  const ev = await core.store.bySeq(h.seq);
+  if (!ev || ev.deleted) return;
+  await forwardMention(core, { grant: g, channel: g.scope.channel, seq: h.seq, by: senderUid(core, ev) ?? "", text: `${eventText(ev)}\n${swapHandedNote(h.from)}` }).catch((e: unknown) => console.warn("接手的报到后转派原活失败:", e));
+}
