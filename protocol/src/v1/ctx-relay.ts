@@ -4,6 +4,7 @@
 import type { AgentsMirror, AgentsRead } from "./agents-mirror";
 import { API_V1 } from "./constants";
 import type { CtxMsg } from "./ctx";
+import type { CtxOpState } from "./ctx-stream";
 
 export const PATH_CTX_RELAY = `${API_V1}/ctx/relay`;
 // 直连谁的缓存期: 过期或所有主机都不通才再问
@@ -91,3 +92,19 @@ export const CTX_RELAY_AGENTS_FILL = `${CTX_RELAY_PREFIX}/ctx/agents/fill`;
 // 读副本攒一批补读结果经 relay 连接交回主 DO (上行帧); 一帧最多这么多条
 export type CtxRelayQuota = { t: "ctx_relay_quota"; reads: AgentsRead[] };
 export const CTX_RELAY_QUOTA_MAX = 200;
+
+// 等待挂在副本上 (#1837): CLI 的 ctx sub / dispatch --confirm 等操作状态, ask --wait 等回复到, 先长轮询 hxoad, 不再每次开 CF 的流 WS
+// hxoad 只用 relay 连接已收的帧 (连上时的 ctx_op_snap, 之后的 ctx_op 与 ctx_ask) 维护在跑回合表, 短环与回复到计数, 只在内存, 不存消息
+// ops: ?cursor=<代号>.<序号>&wait&agent&room; 不带 cursor 回此刻在跑的回合 (snap) 与 cursor, 马上回; 带了等 cursor 之后的帧 (过滤后) 到 wait 秒;
+// relay 连接重连过 (代号变了) 时回重连时的快照与重连前还没交出的帧, CLI 照 SubBook 对账 (同 WS 断线语义, 断线期间的帧不补)
+export const CTX_RELAY_OPS = `${CTX_RELAY_PREFIX}/ctx/ops`;
+export type CtxRelayOpsReply = { snap?: CtxOpState[]; ops: CtxOpState[]; cursor: string };
+// dispatch/<messageId>?wait&n&gen: 这条 ask 的回复到帧数 (按 bareId 认) 大于 n 时回 asked: true, 到点回 asked: false; gen 和此刻的连接代号不同 (重连过) 也回 asked: true 让 CLI 去 CF 对账一次
+// 回复正文仍由 CLI 去 CF 取 (GET /api/v1/ctx/dispatch/<id>), Hub 是真源
+export const CTX_RELAY_DISPATCH = `${CTX_RELAY_PREFIX}/ctx/dispatch`;
+export type CtxRelayAskReply = { asked: boolean; n: number; gen: number };
+// 副本答不了等待时的回落码 (409): relay_filter (带过滤而 ctx.stream.op / ctx.stream.ask 有非 core 切面), relay_stale (cursor 早于短环)
+// 等待的调用方 (#1837 第 0 步): CLI 开 CF 流 WS 或取回复时带, CF 计量入口名多一段 " · <调用方>", 认不出的不记
+export const CTX_WAIT_CALLER_HEADER = "X-Aioa-Caller";
+export const CTX_WAIT_CALLERS = ["sub", "confirm", "ask", "await", "watch"] as const;
+export type CtxWaitCaller = (typeof CTX_WAIT_CALLERS)[number];

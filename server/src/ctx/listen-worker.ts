@@ -14,6 +14,13 @@ type Idle = { cursor: number; gap: boolean };
 type Woke = { kind: "trigger"; seq: number } | { kind: "revoked" } | { kind: "timeout" };
 export type HeldSocket = Pick<WebSocket, "accept" | "addEventListener" | "close">;
 
+/** Worker 侧开一条到 DO 的可休眠 WS 并收下客户端那头 (#1837 与 stream-worker 共用): 不休眠的 accept() 只许在这个文件 (check-do-bus ACCEPT_OK); 连不上给 null。 */
+export async function openHeld(hub: HubStub, req: Request): Promise<WebSocket | null> {
+  const ws = await hub.fetch(req).then((r) => r.webSocket ?? null, () => null);
+  ws?.accept();
+  return ws;
+}
+
 /** 不等的那一问回的是空闲吗: 文本 204 (游标在头里), json {idle}; 触发包与报错给 null。 */
 async function idleOf(res: Response): Promise<Idle | null> {
   if (res.status === NO_CONTENT) return { cursor: Number(res.headers.get(CTX_HEADER_CURSOR) ?? 0), gap: res.headers.has(HEADER_CTX_GAP) };
@@ -74,10 +81,9 @@ export async function listenViaWorker(hub: HubStub, req: Request, url: URL, head
   const idle = await idleOf(first);
   if (!idle) return first;
   const ms = wait * SECOND_MS;
-  const ws = await hub.fetch(ask(idle.cursor, { ws: true }, true)).then((r) => r.webSocket ?? null, () => null);
+  const ws = await openHeld(hub, ask(idle.cursor, { ws: true }, true));
   let woke: Woke = { kind: "timeout" };
   if (ws) {
-    ws.accept();
     woke = await wake(ws, ms);
   } else await sleep(ms); // 连不上 WS 也不在 DO 里等: 按原节奏到点再问
   if (woke.kind === "revoked") return first;
