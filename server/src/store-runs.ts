@@ -13,6 +13,7 @@ export type RunsEdge = {
 };
 
 const RUN_V = 1;
+const PRUNE_EXACT = 200; // 清墓碑时逐行摘出段的上限 (#1794)
 const newGen = (): string => crypto.randomUUID();
 
 export class EdgeRuns {
@@ -66,6 +67,17 @@ export class EdgeRuns {
   patch(ev: Envelope, room: string | null): void {
     this.runs.patch(ev);
     if (room !== null && ev.topic == null) this.cold(room, ev.seq, (rows, i) => void (rows[i] = ev));
+  }
+
+  /** 清墓碑前 (#1794): 经 ev_gone 索引取被清的行, 段里只摘掉它们 (原来整份换代, 下一次搜索各群重扫), 超过上限才换代; 回被清的最大 seq, 没有回 0。 */
+  pruned(sql: SqlStorage, cutoff: number): number {
+    const gone = sql.exec<{ seq: number; grp: string | null; topic: number | null }>("SELECT seq, grp, topic FROM ev WHERE gone < ? LIMIT ?", cutoff, PRUNE_EXACT + 1).toArray();
+    if (gone.length > PRUNE_EXACT) {
+      this.drop();
+      return sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE gone < ?", cutoff).one().m ?? 0;
+    }
+    for (const g of gone) this.gone(g.seq, g.topic == null ? g.grp : null);
+    return gone.reduce((a, g) => Math.max(a, g.seq), 0);
   }
 
   /** 这个群的段整份作废 (清群, 段中间插了行)。 */

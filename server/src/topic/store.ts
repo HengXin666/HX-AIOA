@@ -48,7 +48,7 @@ export function topicSchema(sql: SqlStorage): void {
     sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT, card TEXT)");
     sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
   } else ensureColumns(sql, "topic", [["edits", "TEXT"], ["card", "TEXT"]]);
-  sql.exec(CARD_INDEX); // 改过卡的议题 (#1794): 议题卡叠加一次读全, 不再逐张查
+  sql.exec(CARD_INDEX); // 改过卡的议题 (#1794): 议题卡叠加只查到改过的
   sql.exec(LOG_DDL);
   ensureSum(sql);
 }
@@ -386,15 +386,9 @@ export class TopicStore {
 
   /** 群流里议题卡的当前内容 (#1622): 改卡后读时盖在卡上; 没改过或结了 (卡换了新 seq) 为 null。 */
   cardOf(topic: number): CardOver | null {
-    const raw = this.db().exec<{ card: string | null }>("SELECT card FROM topic WHERE id = ?", topic).toArray()[0]?.card;
+    // 只查改过卡的议题 (#1794): 走 topic_card 部分索引, 没改过的卡 (大多数) 查不到行, 不再每张卡读一行议题
+    const raw = this.db().exec<{ card: string | null }>("SELECT card FROM topic INDEXED BY topic_card WHERE card IS NOT NULL AND id = ?", topic).toArray()[0]?.card;
     return raw ? (JSON.parse(raw) as CardOver) : null;
-  }
-
-  /** 改过卡的议题一次读全 (#1794, 走 topic_card 部分索引, 只读这几行); 超过 cap 张回 null, 调用方照旧逐张 cardOf。 */
-  cardsAll(cap: number): Map<number, CardOver> | null {
-    const rows = this.db().exec<{ id: number; card: string }>("SELECT id, card FROM topic WHERE card IS NOT NULL LIMIT ?", cap + 1).toArray();
-    if (rows.length > cap) return null;
-    return new Map(rows.map((r) => [r.id, JSON.parse(r.card) as CardOver]));
   }
 
   /** 改卡落库 (#1583): 议题, 新记录与卡的当前内容 (#1622) 同一条 UPDATE; status 只在真变了时进 SET, 不动 topic_room 索引。返回带 id 的记录。 */

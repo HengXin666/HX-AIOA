@@ -381,8 +381,6 @@ export class ScanRuns {
   }
 }
 
-const CARDS_ALL = 256; // 改过卡的议题一次读全的上限, 超了照旧逐张读
-
 /** 议题卡的叠加内容 (#1622): 盖在 seq 这一行上; 记在议题行 card 列, 和改卡同一条 UPDATE。 */
 export type CardOver = { seq: number; data: EventData };
 const isTopicCard = (ev: Envelope): ev is Extract<Envelope, { kind: "event" }> => ev.kind === "event" && !!ev.dedupeKey?.startsWith(TOPIC_KEY_PREFIX) && !ev.dedupeKey.endsWith(TOPIC_END_SUFFIX);
@@ -396,9 +394,6 @@ export class CardOverlay {
   private readonly memo = new Map<number, CardOver | null>();
   private readonly stamps = new Map<string, { head: number; grp: string }>();
   load: (topic: number) => CardOver | null = () => null;
-  // 改过的卡一次读全 (#1794): 搜索一次扫过几十张卡, 原来每张一条 SELECT card; 限量读到 cap 张以内就算全, 之后没有的都是没改过
-  loadAll: (cap: number) => Map<number, CardOver> | null | undefined = () => undefined; // undefined: 还没接上议题表, 下次再试
-  private all: "no" | "yes" | "tried" = "no";
 
   set(topic: number, over: CardOver, ev: { id: string; grp: string }, head: number): void {
     this.memo.set(topic, over);
@@ -413,16 +408,7 @@ export class CardOverlay {
     if (!isTopicCard(ev) || ev.deleted || !ev.data.topic?.id) return ev;
     const id = ev.data.topic.id;
     let o = this.memo.get(id);
-    if (o === undefined && this.all === "no") {
-      const got = this.loadAll(CARDS_ALL);
-      if (got !== undefined) this.all = "tried";
-      if (got) {
-        this.all = "yes";
-        for (const [k, v] of got) if (!this.memo.has(k)) this.memo.set(k, v);
-        o = this.memo.get(id);
-      }
-    }
-    if (o === undefined) this.memo.set(id, (o = this.all === "yes" ? null : this.load(id)));
+    if (o === undefined) this.memo.set(id, (o = this.load(id)));
     return o && o.seq === ev.seq ? ({ ...ev, data: o.data } as Envelope) : ev;
   }
 

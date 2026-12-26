@@ -118,52 +118,37 @@ function topicCards(k: number) {
   const sql = memSql();
   const w = world(null, sql);
   topicSchema(sql);
-  const topics = new TopicStore(sql);
-  let one = 0;
-  let all = 0;
-  const raw = sql.exec.bind(sql);
-  Object.assign(sql, {
-    exec: (q: string, ...b: unknown[]) => {
-      if (/^\s*SELECT card FROM topic WHERE id/i.test(q)) one++;
-      if (/^\s*SELECT id, card FROM topic WHERE card IS NOT NULL/i.test(q)) all++;
-      return raw(q, ...b);
-    },
-  });
-  w.store.topicStat = topics;
+  w.store.topicStat = new TopicStore(sql);
   const seqs: number[] = [];
   for (let i = 0; i < k; i++) {
     const ev = w.store.put({ id: `c${i}`, seq: 0, ts: 1_000 + i, kind: "event", channel: G, source: SRC, dedupeKey: `topic:${100 + i}`, priority: "happening", data: { title: `议题 ${i}`, severity: "info", topic: { id: 100 + i } } } as unknown as Envelope);
     seqs.push(ev.seq);
     sql.exec("INSERT INTO topic (id, room, status, body) VALUES (?, ?, 'open', '{}')", 100 + i, G);
   }
-  return { sql, w, seqs, counts: () => ({ one, all }) };
+  return { sql, w, seqs };
 }
 
-test("议题卡叠加: 改过的卡一次读全, 扫过几十张卡只一条语句, 盖卡结果不变", () => {
+test("议题卡叠加只查改过的卡: 盖卡结果不变, 没改过的照原样", () => {
   const t = topicCards(40);
   const over: CardOver = { seq: t.seqs[7]!, data: { title: "改过的卡", severity: "info", topic: { id: 107 } } as never };
   t.sql.exec("UPDATE topic SET card = ? WHERE id = 107", JSON.stringify(over));
+  t.sql.exec("UPDATE topic SET card = ? WHERE id = 109", JSON.stringify({ seq: 1, data: { title: "旧号的卡" } })); // 结过换了 seq, 不盖
   const got = scan(t.w.store);
-  assert.deepEqual(t.counts(), { one: 0, all: 1 });
   assert.equal(got.find((e) => e.id === "c7")!.data.title, "改过的卡");
   assert.equal(got.find((e) => e.id === "c8")!.data.title, "议题 8");
+  assert.equal(got.find((e) => e.id === "c9")!.data.title, "议题 9");
 });
 
-test("改过的卡超过上限: 照旧逐张读, 结果相同", () => {
-  const t = topicCards(300);
-  for (let i = 0; i < 260; i++) t.sql.exec("UPDATE topic SET card = ? WHERE id = ?", JSON.stringify({ seq: t.seqs[i], data: { title: `改${i}`, severity: "info", topic: { id: 100 + i } } }), 100 + i);
-  const got = scan(t.w.store);
-  const c = t.counts();
-  assert.equal(c.all, 1);
-  assert.ok(c.one > 0);
-  assert.equal(got.find((e) => e.id === "c3")!.data.title, "改3");
-  assert.equal(got.find((e) => e.id === "c299")!.data.title, "议题 299");
-});
-
-test("topic_card 部分索引: 一次读全只走索引", () => {
+test("topic_card 部分索引: 按议题查卡只走索引, 没改过的卡查不到行", () => {
   const sql = memSql();
   new EventStore(sql, (fn) => fn());
   topicSchema(sql);
-  const plan = sql.exec("EXPLAIN QUERY PLAN SELECT id, card FROM topic WHERE card IS NOT NULL LIMIT 257").toArray();
-  assert.ok(plan.some((r) => String(r.detail).includes("topic_card")), JSON.stringify(plan));
+  sql.exec("INSERT INTO topic (id, room, status, body) VALUES (1, 'g', 'open', '{}'), (2, 'g', 'open', '{}')");
+  sql.exec("UPDATE topic SET card = '{\"seq\":5}' WHERE id = 2");
+  const q = "SELECT card FROM topic INDEXED BY topic_card WHERE card IS NOT NULL AND id = ?";
+  const plan = sql.exec(`EXPLAIN QUERY PLAN ${q}`, 1).toArray();
+  assert.ok(plan.some((r) => String(r.detail).includes("USING INDEX topic_card")), JSON.stringify(plan));
+  assert.deepEqual(sql.exec(q, 1).toArray(), []);
+  assert.equal(new TopicStore(sql).cardOf(2)?.seq, 5);
+  assert.equal(new TopicStore(sql).cardOf(1), null);
 });
