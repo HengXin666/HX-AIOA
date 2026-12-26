@@ -25,6 +25,7 @@ export const AOP_POINTS_STORE = {
   "store.ev.lost": point(false, { id: ctx("string") }, { lost: scalar("boolean") }, "ev-lost"),
   "store.ev.get": point(false, { id: ctx("string") }, EV, "ev-get"),
   "store.ev.inChannel": point(false, { channel: ctx("string"), since: ctx("number"), limit: ctx("number"), groupOnly: ctx("boolean") }, EVS, "ev-in-channel"),
+  "store.ev.repliesTo": point(false, { room: ctx("string"), seq: ctx("number"), scan: ctx("number") }, EVS, "ev-replies-to"),
   "store.ev.inChannelSince": point(false, { channel: ctx("string"), cursor: ctx("number"), limit: ctx("number"), groupOnly: ctx("boolean") }, EVS, "ev-in-channel-since"),
   "store.ev.lastBy": point(false, { grp: ctx("string"), sourceId: ctx("string") }, SEQ, "ev-last-by"),
   "store.ev.lastBefore": point(false, { grp: ctx("string"), ts: ctx("number") }, SEQ, "ev-last-before"),

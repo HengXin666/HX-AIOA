@@ -29,7 +29,8 @@ export function dispatchDaysFill(core: Core, now = Date.now()): void {
     const d = today - i * QUANT_DAY_MS;
     if (hasQuantDay(sql, "dispatch", d)) continue;
     const e = d + QUANT_DAY_MS;
-    const rows = sql.exec<DispatchStatsRow>(DAY_SQL, d, d, e, d, e).toArray().map((r) => core.ctx.store.vp.over(r as never) as DispatchStatsRow);
+    const vp = core.ctx.store.vp; // 库里没有的登记行 (#1869) 按同样的条件并上
+    const rows = [...sql.exec<DispatchStatsRow>(DAY_SQL, d, d, e, d, e).toArray(), ...vp.freshBase().filter((r) => r.at >= d && r.at < e && (OPEN.has(r.state) || ((r.state === "replied" || r.state === "failed") && r.done >= d)))].map((r) => vp.over(r as never) as DispatchStatsRow);
     putQuantDay(sql, "dispatch", d, dispatchDayBody(rows, d, now));
   }
 }
@@ -47,7 +48,7 @@ function prevOf(core: Core, since: number): Record<string, number[]> | undefined
 /** 切点 dispatch.stats.read 的 core:bridge-window: 上面一条 SQL, 按群归总 (协议 dispatchStatsCount); 名字取群标题。 */
 async function load(core: Core, x: { uid: string; since: number; now: number }): Promise<Loaded> {
   // 叠上桥接叠层 (#1648): 库里 forwarded 实际已落定的按落定算, 窗口同上面 SQL
-  const rows = core.ctx.store.sql.exec<DispatchStatsRow & { gid: string; seq: number }>(ROWS_SQL, x.since, x.since).toArray().map((r) => core.ctx.store.vp.over(r as never) as DispatchStatsRow).filter((r) => OPEN.has(r.state) || (r.done > x.since && r.at > x.since));
+  const rows = [...core.ctx.store.sql.exec<DispatchStatsRow & { gid: string; seq: number }>(ROWS_SQL, x.since, x.since).toArray(), ...core.ctx.store.vp.freshBase().filter((r) => OPEN.has(r.state) || (r.done > x.since && r.at > x.since))].map((r) => core.ctx.store.vp.over(r as never) as DispatchStatsRow).filter((r) => OPEN.has(r.state) || (r.done > x.since && r.at > x.since));
   const rooms = [...dispatchStatsCount(rows, x.since, x.now)].map(([room, c]) => ({ room, name: core.chats.chat(room)?.title || room, ...c }));
   rooms.sort((a, b) => b.sent - a.sent || b.running - a.running || a.name.localeCompare(b.name));
   dispatchDaysFill(core, x.now);

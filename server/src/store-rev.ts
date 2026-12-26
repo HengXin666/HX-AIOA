@@ -211,6 +211,17 @@ export function tailSince(t: readonly Envelope[] | null, seq: number, limit: num
   return out;
 }
 
+/** 群 grp 里 seq 在 since 之后最早的 limit 条 (升序, 同 inChannel 读库), 尾巴盖得住 since 才答 (#1794 第四片); streamOnly 只要群流。给拷贝。 */
+export function tailSinceIn(t: readonly Envelope[] | null, grp: string, since: number, limit: number, streamOnly: boolean, groupOf: (e: Envelope) => string | null): Envelope[] | null {
+  if (!t?.length || limit <= 0 || since < t[0]!.seq - 1) return null;
+  const out: Envelope[] = [];
+  for (const e of t) {
+    if (out.length >= limit) break;
+    if (e.seq > since && groupOf(e) === grp && (!streamOnly || e.topic == null)) out.push(structuredClone(e));
+  }
+  return out;
+}
+
 /**
  * 每群群流与每个议题最新一页的内存记忆 (#1741): 全局尾巴盖不住的群, 读副本作废后回落每次按页读库; 读库取到的最新一页 (按 seq 倒序 n 条, 不足 n 条就是全部) 记住,
  * 新入库的行 (seq 一定最大) 追加到所在那页尾; 覆盖删旧行, 原地改, 按预留号插旧位置只作废那一页, 清群与清墓碑全丢。答的与读库逐条相同, 给拷贝。
@@ -284,7 +295,9 @@ export class PageMemo {
 // 新消息的 seq 都比库里最大的大, 落在 hi 之外, 不影响已记的段; 改过的行 (删旧插新, 原地改) 由 EventStore 写入时同步, 清群与清墓碑整份作废。
 export type Run = { lo: number; hi: number; rows: Envelope[]; start: boolean };
 /** 读库: 群 room 群流里 from <= seq < before 最新的 limit 行, 升序。 */
-export type RangeRead = (room: string, from: number, before: number, limit: number) => Envelope[];
+export type RangeRead = (room: string, from: number, before: number, limit: number, why: ScanWhy) => Envelope[];
+/** 读库的原因 (#1794 第五片, 语句尾注明, 计量里分得开): new 段外新行, old 段下往旧补, cold 本实例第一次扫这个群 (内存与边缘都没有), evict / forget / drop 段被淘汰 / 作废后重扫, past 比段还旧的一页。 */
+export type ScanWhy = "new" | "old" | "cold" | "evict" | "forget" | "drop" | "past";
 
 /** 按 seq 插进升序的行; 同号已在就换成新版。 */
 export function insertBySeq(rows: Envelope[], ev: Envelope): void {
@@ -301,6 +314,8 @@ const ROOMS_MAX = 32;
 export class ScanRuns {
   private readonly runs = new Map<string, Run>();
   private total = 0;
+  private readonly lost = new Map<string, ScanWhy>(); // 段为什么不在了 (#1794 第五片 计量)
+  private dropped = false;
   onChange: (room: string, run: Run) => void = () => undefined; // 段的内容变了 (#1687 回存边缘)
   onEvict: (room: string) => void = () => undefined;
 
@@ -316,7 +331,7 @@ export class ScanRuns {
 
   forget(room: string): void {
     const r = this.runs.get(room);
-    if (r) (this.runs.delete(room), (this.total -= r.rows.length));
+    if (r) (this.runs.delete(room), (this.total -= r.rows.length), this.lost.set(room, "forget"));
   }
 
   /** 同 groupBefore(room, before, limit, true): 段里够数直接答, 不够只读段外缺的那一截 (比段新的, 比段旧的), 读到的并进段。给拷贝。 */
@@ -326,12 +341,13 @@ export class ScanRuns {
     let changed = false;
     let head = false; // 段已接到群里最新一条: before 是 MAX 也算在段内
     if (r && before > r.hi) {
-      // 段之后到 before 之间的行 (一般只有几条新消息); 少于 limit 条说明这一截读全了, 接到段上
-      const newer = db(room, r.hi, before, limit);
-      if (newer.length >= limit) return this.out(newer);
+      // 段之后到 before 之间的行一次读全并进段 (#1794 第五片): 原来只读一页, 页满就不并, 段顶停在原处, 之后每次搜索都把这截新行重读一遍;
+      // 这截不少于 ROOM_ROWS_MAX 行说明段太旧 (一次搜索每群最多扫 2000 行, 碰不到它), 这截换成新段
+      const newer = db(room, r.hi, before, ROOM_ROWS_MAX, "new");
+      const hi = before === Number.MAX_SAFE_INTEGER ? Math.max(r.hi, (newer.at(-1)?.seq ?? r.hi - 1) + 1) : before;
+      if (newer.length >= ROOM_ROWS_MAX) (this.total -= r.rows.length), (r = { lo: newer[0]!.seq, hi, rows: [], start: false }), this.runs.set(room, r);
       r.rows.push(...newer);
       this.total += newer.length;
-      const hi = before === Number.MAX_SAFE_INTEGER ? Math.max(r.hi, (newer.at(-1)?.seq ?? r.hi - 1) + 1) : before;
       changed = newer.length > 0 || hi !== r.hi;
       r.hi = hi;
       head = true;
@@ -342,7 +358,7 @@ export class ScanRuns {
       if (below < limit && !r.start) {
         // 段里不够: 只读段之下缺的那几行, 少于要的说明到群头了
         const need = limit - below;
-        const older = db(room, 0, r.lo, need);
+        const older = db(room, 0, r.lo, need, "old");
         r.rows.unshift(...older);
         this.total += older.length;
         below += older.length;
@@ -354,7 +370,7 @@ export class ScanRuns {
       if (this.touch(room, r) || changed) this.onChange(room, r);
       return this.out(hit);
     }
-    const got = db(room, 0, before, limit);
+    const got = db(room, 0, before, limit, r ? "past" : (this.lost.get(room) ?? (this.dropped ? "drop" : "cold")));
     if (r) return this.out(got); // 比段还旧的一页 (搜索不会这样翻): 照读, 不并
     const start = got.length < limit;
     r = { lo: start ? 0 : got[0]!.seq, hi: before === Number.MAX_SAFE_INTEGER ? (got.at(-1)?.seq ?? 0) + 1 : before, rows: [...got], start };
@@ -394,7 +410,7 @@ export class ScanRuns {
 
   drop(): void {
     this.runs.clear();
-    this.total = 0;
+    (this.total = 0), this.lost.clear(), (this.dropped = true);
   }
 
   /** 记为最近用过, 超量淘汰别的群; 这个群的段被截短时回真。 */
@@ -413,7 +429,7 @@ export class ScanRuns {
       if (k === room) continue;
       this.runs.delete(k);
       this.total -= v.rows.length;
-      this.onEvict(k);
+      this.lost.set(k, "evict"), this.onEvict(k);
     }
     return cut > 0;
   }

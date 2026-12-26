@@ -25,6 +25,7 @@ export type EvPoints = {
   "store.ev.lost": { in: { id: string }; out: { lost: boolean } };
   "store.ev.get": { in: { id: string }; out: One };
   "store.ev.inChannel": { in: { channel: string; since: number; limit: number; groupOnly: boolean }; out: Evs };
+  "store.ev.repliesTo": { in: { room: string; seq: number; scan: number }; out: Evs };
   "store.ev.inChannelSince": { in: { channel: string; cursor: number; limit: number; groupOnly: boolean }; out: Evs };
   "store.ev.lastBy": { in: { grp: string; sourceId: string }; out: At };
   "store.ev.lastBefore": { in: { grp: string; ts: number }; out: At };
@@ -164,6 +165,10 @@ export class EvStore {
   }
   async inChannel(channel: string, since: number, limit: number, groupOnly = false): Promise<Envelope[]> {
     return (await this.run("store.ev.inChannel", { channel, since, limit, groupOnly })).evs;
+  }
+  /** inChannel(room, seq, scan) 里回复 seq 的行 (#1794 第四片): 同一条只第一次读库。 */
+  async repliesTo(room: string, seq: number, scan: number): Promise<Envelope[]> {
+    return (await this.run("store.ev.repliesTo", { room, seq, scan })).evs;
   }
   async inChannelSince(channel: string, cursor: number, limit: number, groupOnly = false): Promise<Envelope[]> {
     return (await this.run("store.ev.inChannelSince", { channel, cursor, limit, groupOnly })).evs;

@@ -46,8 +46,8 @@ test("同一实例: 建, 完成, 删, 覆盖同 id 之后, 快满判定与重新
   assert.equal(t.fits(301), false);
 
   // 给定 id 覆盖旧行: 减旧加新
-  t.files.create("g", "fixed", 100, "x", "o", "r2", Date.now(), "f_fixed");
-  t.files.create("g", "fixed", 40, "x", "o", "r2", Date.now(), "f_fixed");
+  await t.files.save("g", "fixed", "x".repeat(100), "x", "o", S, "f_fixed");
+  await t.files.save("g", "fixed", "x".repeat(40), "x", "o", S, "f_fixed");
   assert.equal(t.fits(260), true);
   assert.equal(t.fits(261), false);
 

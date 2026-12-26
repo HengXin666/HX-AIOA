@@ -15,7 +15,7 @@ export async function warmBridge(core: Core, store: CtxStore = core.ctx.store): 
 export async function syncBridge(core: Core, store: CtxStore = core.ctx.store): Promise<void> {
   const call = callOf(core);
   if (store.vp.unsure && (await store.vp.retry(call))) store.memReset();
-  await store.vp.sync(call, (cur) => store.wroteRows(cur));
+  await store.vp.sync(call, (cur) => store.wroteRows(cur), Date.now(), (b) => store.landRow(b));
 }
 
 /** 存进过 VPS 却拉不到: 库里 forwarded 的行可能其实已落定, 不判超时出错。 */

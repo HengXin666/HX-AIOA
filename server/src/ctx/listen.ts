@@ -57,6 +57,7 @@ export async function presetFires(core: Core, sub: GrantSub, ev: Envelope): Prom
 /** cursor 之后最早的一条触发; 积压超过 CTX_LISTEN_SCAN 条只看最近的并标 gap。不写库。 */
 export async function findTrigger(core: Core, sub: GrantSub, cursor: number): Promise<Found> {
   const store = core.store;
+  await store.warmTail(); // 冷实例接上边缘快照的尾巴 (#1794 第五片): 游标在最近几百条里时 sinceIn 从尾巴答, 不按群读库
   const head = await store.head();
   const gap = head - cursor > CTX_LISTEN_SCAN;
   const start = gap ? head - CTX_LISTEN_SCAN : cursor;

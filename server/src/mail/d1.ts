@@ -174,6 +174,12 @@ export class MailD1 {
     return this.drop((await this.all<{ ev: string }>(`SELECT ev FROM ${MAIL_T}`)).map((r) => r.ev).filter((ev) => !alive.has(ev) && !keep(ev)), fwdBefore);
   }
 
+  /** 自举对账翻页 (#23111): 索引里 ev 大于 after 的前 limit 个, 按 ev 排序; 整对改成每天一页, 扫的是 D1 不是 Hub 的 ev。 */
+  async page(after: string, limit: number): Promise<string[]> {
+    if (!this.db) return [];
+    return (await this.all<{ ev: string }>(`SELECT ev FROM ${MAIL_T} WHERE ev > ? ORDER BY ev LIMIT ?`, after, limit)).map((r) => r.ev);
+  }
+
   /** 增量对账 (#1544): 这些消息已撤回, 索引里有的删掉; 其余同 reconcile (删过期转发记录, 有删就重算计数)。返回删掉的索引行数。 */
   async dropGone(ids: string[], fwdBefore: number): Promise<number> {
     if (!this.db) return 0;

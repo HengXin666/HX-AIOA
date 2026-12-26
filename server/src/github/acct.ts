@@ -45,6 +45,8 @@ const HEAT_SCAN_MS = 31 * 24 * 3600_000;
 const HEAT_LIVE_MS = 2 * 24 * 3600_000;
 // 一个本地日最长 25 小时 (夏令时), 从最早新动态往前退 26 小时一定盖住它所在的那一整天
 const DAY_PAD_MS = 26 * 3600_000;
+/** 热力图自举每次扫多长一段 (#23111): 31 天保留期分 4 次扫完, 不在一次 cron 里整扫。 */
+const HEAT_BOOT_MS = 8 * 24 * 3600_000;
 // 每次回填最多拉几页 (一页一次 GitHub 调用): 每天 cron 一次; 同步每 30 分钟一次, 只用同步剩下的子请求额度
 export const HEAT_CRON_PAGES = 30;
 const HEAT_SYNC_PAGES = 5;
@@ -263,9 +265,10 @@ export class GithubAcct {
       const state = (await this.storage.get<HeatState>(KV_HEAT_STATE)) ?? emptyState(now);
       const from = this.scanFrom(state, tz, now);
       state.tz = tz;
+      const boot = this.bootWindow(state, now);
       const years = new HeatYears(this.storage);
       const legacy = await this.storage.get<LegacyHeat>(KV_GITHUB_HEATMAP);
-      const events = [...commitsByDate(from === null ? [] : this.activityStore.pushes(from), tz), ...Object.entries(legacy?.days ?? {})];
+      const events = [...commitsByDate([...new Map([...(from === null ? [] : this.activityStore.pushes(from)), ...(boot ? this.activityStore.pushes(boot[0], boot[1]) : [])].map((i) => [i.id, i])).values()], tz), ...Object.entries(legacy?.days ?? {})];
       await years.load(events.map(([d]) => yearOf(d)));
       for (const [d, n] of events) {
         years.add("e", d, n);
@@ -291,9 +294,22 @@ export class GithubAcct {
     const was = state.rid;
     const top = this.activityStore.top();
     state.rid = top;
-    if (was === undefined || state.tz !== tz || top < was) return full;
+    // 整扫改自举 (#23111): 这次只扫最近 HEAT_BOOT_MS, 更早的记进 boot, 之后每天往前扫一段
+    if (was === undefined || state.tz !== tz || top < was) return (state.boot = now - HEAT_BOOT_MS), Math.max(full, state.boot - DAY_PAD_MS);
     const ts = this.activityStore.since(was);
     return ts === null ? null : Math.max(full, ts - DAY_PAD_MS);
+  }
+
+  /** 自举的这一段 [lo, hi): hi 是上次扫到的下沿, lo 往前 HEAT_BOOT_MS 再垫一天 (按天取最大, 跨段的那天整天落在后扫的这段里); 扫到保留期就结束。刚开自举的这一次不扫。 */
+  private bootWindow(state: HeatState, now: number): [number, number] | null {
+    const hi = state.boot;
+    if (hi === undefined) return null;
+    const full = now - HEAT_SCAN_MS;
+    if (hi <= full) return (delete state.boot), null;
+    if (hi >= now - HEAT_BOOT_MS) return null;
+    const lo = hi - HEAT_BOOT_MS;
+    state.boot = lo;
+    return [Math.max(full, lo - DAY_PAD_MS), hi];
   }
 
   private async backfill(state: HeatState, years: HeatYears, budget: number, now: number): Promise<void> {
