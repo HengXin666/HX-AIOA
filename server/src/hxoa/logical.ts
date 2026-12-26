@@ -8,6 +8,7 @@ import { say, sayPart } from "../prompts/book";
 import { grantPlace, withSnapshot } from "./mapping-api";
 import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
+import { HxoaDown } from "./service";
 import { labelOf, topping, wsGranted } from "./grant-link";
 
 // 读一台 hxoad 的状态最多等这么久, 不拖慢整张列表; 读不到时记下原因 (#1260), 心跳新鲜的那台仍认它活着
@@ -244,7 +245,11 @@ export async function backfillTemp(hub: HxoaHub, now = Date.now()): Promise<void
   for (const l of todo.slice(0, TEMP_BATCH)) await markTempOnce(hub, l.u, l.conn, l.tok);
 }
 
-async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate): Promise<Login | "unsealed" | "inuse" | null> {
+/** 签发登录失败 (#23186): issuedown 连不上 hxoad, 下次再查会再试; issuefail hxoad 回了错误。detail 是原话。 */
+type IssueMiss = { why: "issuedown" | "issuefail"; detail: string };
+const isMiss = (g: unknown): g is IssueMiss => !!g && typeof g === "object" && "why" in g;
+
+async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate): Promise<Login | "unsealed" | "inuse" | IssueMiss | null> {
   const l = await settleLink(hub, s, linkAt(links, pick, s.binds[0]));
   if (l?.sealed) {
     const secret = await unseal(x.token, l.sealed).catch(() => null);
@@ -254,8 +259,12 @@ async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
   }
   if (l && inUse(s.machines, l)) return "inuse";
   if (!pick.online) return null;
-  const t = await hub.of(s.owner).issueToken(pick.conn, pick.ws, labelOf(x.grant)).catch(() => null);
-  if (!t) return null;
+  let t;
+  try {
+    t = await hub.of(s.owner).issueToken(pick.conn, pick.ws, labelOf(x.grant));
+  } catch (e) {
+    return { why: e instanceof HxoaDown ? "issuedown" : "issuefail", detail: e instanceof Error ? e.message : String(e) };
+  }
   const row = { grant: x.grant.id, conn: pick.conn, tok: t.id, ws: pick.ws, owner: s.owner };
   hub.mappings.link({ ...row, base: t.base, sealed: await seal(x.token, t.secret) }, s.owner);
   // 建令牌那几秒里外接令牌被吊销了: 吊销读关联时还没有这一行, 这里收回
@@ -319,11 +328,12 @@ async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
       // 登录串只给直授的项 (#1316): 映射解析来的只列名称与状态, 只读接入拿不到可写的工作区登录
       const direct = directOf(s, a, x.grant.uid);
       const got = granted && direct ? await loginAt(core, hub, s, x, links, pick) : null;
-      const login = typeof got === "object" ? got : null;
+      const login = got && typeof got === "object" && !isMiss(got) ? got : null;
       const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok).catch(() => null))?.prompt : undefined;
       const r = remote.get(a.key);
-      const why = typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : granted && !direct ? "undirect" : null;
-      const detail = why === "offline" ? machineWhy(s.machines, new Set(candidates.map((c) => c.conn))) : "";
+      // 在线没登录必有原因 (#23186): 签发失败带原话, 没直授 / 没开工作区也明说, 不再静默只有名称
+      const why = isMiss(got) ? got.why : typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : granted && !direct ? "undirect" : !granted && direct ? "ungranted" : null;
+      const detail = isMiss(got) ? got.detail : why === "offline" ? machineWhy(s.machines, new Set(candidates.map((c) => c.conn))) : "";
       const note = [a.bind.note, why && sayPart(core.prompts, NOTES, why).trim() + (detail ? ` (${detail})` : "")].filter(Boolean).join("; ");
       return {
         key: a.key,

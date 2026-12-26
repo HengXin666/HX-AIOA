@@ -11,6 +11,7 @@ import { ApiFail } from "../src/http";
 import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
 import { MappingStore } from "../src/hxoa/mapping";
 import { HxoaHub } from "../src/hxoa/plugin";
+import { listFor } from "../src/hxoa/logical";
 import { BASE as HUB, OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 import { hxoaHost } from "./hxoa-aspects";
 
@@ -29,7 +30,7 @@ const WS_GUIDE = "- 工作区会变 (主人加或撤权限, 机器上下线): �
 /** 假 hxoad: 管理接口只认 ADMIN; 建连接令牌回一次密钥; 连接令牌调 /v1/hello, 删了回 401; down 时连不上。 */
 function fakeHxoad() {
   const live = new Map<string, string>();
-  const f = { down: false, n: 0, live, labels: [] as string[], failWs: "" };
+  const f = { down: false, n: 0, live, labels: [] as string[], failWs: "", tokDown: false };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (f.down) throw new TypeError("fetch failed");
     const u = new URL(String(input));
@@ -40,6 +41,8 @@ function fakeHxoad() {
     const k = `${method} ${u.pathname.replace("/v1/admin", "")}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
     if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: f.labels.map((label, i) => ({ id: `l${i}`, label })) }, { id: WS2, name: "HX-Home", path: "/h", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
+    // 读状态通, 建令牌那一步隧道 502 空回 (vps hxoad 超时的样子) → HxoaDown
+    if (f.tokDown && k.startsWith("POST /workspaces/")) return new Response("", { status: 502 });
     if (f.failWs && k === `POST /workspaces/${f.failWs}/tokens`) return Response.json({ ok: false, error: "工作区不在了" }, { status: 404 });
     if (k === `POST /workspaces/${WS_ID}/tokens` || k === `POST /workspaces/${WS2}/tokens`) {
       const label = (JSON.parse(String(init?.body)) as { label: string }).label;
@@ -189,9 +192,9 @@ test("接不上工作区不整单失败: hxoad 连不上 / 工作区层 / 没映
   const d = issued(down);
   assert.equal(d.workspace, undefined);
   assert.deepEqual(d.workspaceReport?.map((i) => [i.name, i.state]), [["HX-AIOA", "skipped"]]);
-  assert.match(d.workspaceReport?.[0]?.reason ?? "", /建不了连接令牌/);
+  assert.match(d.workspaceReport?.[0]?.reason ?? "", /暂时连不上 hxoad/);
   const kept = t.ctx.store.grants("u_pa").find((g) => g.id === d.grant.id);
-  assert.ok(kept && !kept.revokedAt && !kept.workspace, "外接令牌留着, 去掉工作区标记");
+  assert.ok(kept && !kept.revokedAt && kept.workspace, "连不上不放弃 (#23186): 外接令牌与工作区标记都留着, 下次查清单补签");
   assert.equal(t.hub.mappings.linksByGrant(d.grant.id).length, 0);
   t.f.down = false;
   assert.equal((await t.issue({ kind: "local", product: "codex" })).status, 400);
@@ -205,6 +208,28 @@ test("接不上工作区不整单失败: hxoad 连不上 / 工作区层 / 没映
   assert.match(nb.workspaceReport?.[0]?.reason ?? "", /没有工作区映射/);
   assert.equal(bare.ctx.store.grants("u_pa").filter((g) => !g.revokedAt).length, 1, "照发");
   assert.equal(t.f.live.size, 0);
+});
+
+test("接入时签发连不上 (#23186): 保留标记与直授, 查清单补签拿到登录; 明确被拒才去掉标记; 在线没登录必有原因", async () => {
+  const t = await setup();
+  t.f.tokDown = true;
+  const b = issued(await t.issue({ perms: ["read", "send", "dispatch"] }));
+  assert.equal(b.workspace, undefined);
+  assert.match(b.workspaceReport?.[0]?.reason ?? "", /暂时连不上 hxoad.*自动补签/);
+  assert.ok(t.ctx.store.grants("u_pa").find((g) => g.id === b.grant.id)?.workspace, "标记留着");
+  const miss = await listFor(t.core, t.hub, { grant: b.grant, token: b.token });
+  assert.match(miss.workspaces[0]?.note ?? "", /签发登录时连不上 hxoad/, "在线没登录说清原因, 不静默");
+  assert.equal(miss.workspaces[0]?.login, undefined);
+  t.f.tokDown = false;
+  const got = await listFor(t.core, t.hub, { grant: b.grant, token: b.token });
+  assert.match(got.workspaces[0]?.login ?? "", /--login hx_conn_/, "下次查清单补签拿到登录");
+  assert.equal(t.hub.mappings.linksByGrant(b.grant.id).length, 1);
+  // 明确被拒: 去掉标记, 原因带原话
+  const t2 = await setup();
+  t2.f.failWs = WS_ID;
+  const r = issued(await t2.issue({ perms: ["read", "send", "dispatch"] }));
+  assert.match(r.workspaceReport?.[0]?.reason ?? "", /hxoad 拒绝建连接令牌: .*工作区不在了/);
+  assert.ok(!t2.ctx.store.grants("u_pa").find((g) => g.id === r.grant.id)?.workspace, "被拒才去掉标记");
 });
 
 test("没有切面接上 workspace (没有账号启用 hxoa): 照发, 逐项写这里接不了工作区", async () => {
