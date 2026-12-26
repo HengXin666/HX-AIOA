@@ -111,9 +111,10 @@ export class TopicStore {
   constructor(private readonly sql: SqlStorage) {}
 
   /** Hub 接上边缘缓存 (#23965); 单测给假的。 */
-  useEdge(edge: TopicEdgeIO<Cached> | null): void {
+  useEdge(edge: TopicEdgeIO<Cached> | null): this {
     this.edge = edge;
     this.eq = edge ? new EdgeQueue(edge) : null;
+    return this;
   }
 
   edgeIdle(): Promise<unknown> {

@@ -14,24 +14,6 @@ export type TopicEdgeIO<C> = {
 
 export const TOPIC_SNAP_V = 1;
 
-// 实现同 store-edge.ts: 按 Hub 实例分键, 每群一键, 另一键存代号; node 单测里没有 caches
-const HOST = "https://topic-stat.aioa.internal/";
-export function topicEdge<C>(instance: string): TopicEdgeIO<C> | null {
-  if (typeof caches === "undefined") return null;
-  const c = (caches as unknown as { default: Cache }).default;
-  const base = HOST + encodeURIComponent(instance) + "/";
-  const at = (room: string) => base + "r/" + encodeURIComponent(room);
-  const json = async <T>(url: string): Promise<T | null> => ((await c.match(url))?.json() ?? null) as Promise<T | null>;
-  const put = (url: string, body: unknown) => c.put(url, new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "max-age=86400" } }));
-  return {
-    gen: async () => (await json<{ gen: string }>(base + "gen"))?.gen ?? null,
-    setGen: (gen) => put(base + "gen", { gen }),
-    get: (room) => json<TopicSnap<C>>(at(room)),
-    put: (room, snap) => put(at(room), snap),
-    drop: async (room) => void (await c.delete(at(room))),
-  };
-}
-
 /** 群里待接上时作废的东西: 这些议题的汇总, 群级议题表。 */
 export type Stale = { topics: Set<number>; lists: boolean };
 
