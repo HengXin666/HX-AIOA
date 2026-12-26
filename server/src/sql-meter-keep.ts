@@ -1,4 +1,5 @@
 import { CF_SQL_OTHER, type CfSqlHour } from "@hx-aioa/protocol";
+import { ChainTally } from "./sql-meter-chain";
 import { holds as defaultHolds, type HoldTally } from "./sql-meter-hold";
 // 续命归因 (#23241): CF 按 DO 在内存里的墙钟计时长, 入口之间实例没被回收的空档也计; 计量原先只记入口自身耗时, 空档 (约八成) 无主。
 // 同一实例里, 没有入口在跑时到下一个入口开始的空档记到空档前最后结束的入口名下 (是它让 DO 撑到下一个); 实例回收后内存清零, 跨实例的不计。
@@ -16,6 +17,8 @@ export class KeepTally {
   private readonly byHour = new Map<number, Map<string, number>>();
   // 同一段空档按持有者 (#1789): 当时挂着的定时器 / 出站 I/O, 没有挂起的记 idle
   private readonly holdHour = new Map<number, Map<string, number>>();
+  // 链式空档与边际可省 (#1800)
+  private readonly chain = new ChainTally();
 
   constructor(private readonly holds: Pick<HoldTally, "split"> = defaultHolds) {}
 
@@ -28,7 +31,8 @@ export class KeepTally {
   }
 
   /** 一个入口跑完 (名字按改名后的)。 */
-  leave(entry: string, t1: number): void {
+  leave(entry: string, t1: number, t0 = t1): void {
+    this.chain.add(entry, t0, t1);
     this.inflight = Math.max(0, this.inflight - 1);
     if (t1 >= this.lastEnd) [this.lastEnd, this.lastEntry] = [t1, entry];
   }
@@ -44,7 +48,8 @@ export class KeepTally {
   }
 
   /** 并进小时桶: keep 按入口 (毫秒, 超过 MAX_KEEP 个入口的并进"其他"), keepMs 是这小时的续命合计; 并完清零。 */
-  into(hours: Record<string, CfSqlHour>): void {
+  into(hours: Record<string, CfSqlHour>, now = Date.now()): void {
+    this.chain.into(hours, now);
     for (const [at, m] of this.byHour) {
       const hour = (hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] });
       const keep = (hour.keep ??= {});

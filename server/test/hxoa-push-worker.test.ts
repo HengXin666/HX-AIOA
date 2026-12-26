@@ -109,7 +109,21 @@ test("跨实例: 与本实例上一条心跳差满两拍 (中间可能落到别�
   assert.equal(r.into.length, 2, "差 120 秒照原路进 Hub");
   const old = await rig();
   for (let i = 0; i < 4; i++) await old.send(beat(T0 + i * MIN), T0 + i * MIN);
-  assert.equal(old.into.length, 4, "判离线只宽限 3 分钟的旧 hxoad 全进 Hub");
+  assert.equal(old.into.length, 4, "判离线只宽限 3 分钟的旧 hxoad 心跳全进 Hub");
+});
+
+test("不带保活的 hxoad (每分钟推心跳): connected / offline 照样并进下一次心跳, 在线不受影响; Hub 3 分钟没收过就照原路进", async () => {
+  const r = await rig();
+  await r.send(beat(T0), T0);
+  await r.send(tokenEv(T0 + 1000, "offline", "c3d4"), T0 + 1000);
+  await r.send(tokenEv(T0 + 2000, "connected", "e5e6", "codex"), T0 + 2000);
+  assert.equal(r.into.length, 1, "只动在线点的令牌事件不进 Hub");
+  assert.equal((await r.send(beat(T0 + MIN, [], ["e5e6"]), T0 + MIN)).status, 429, "同一拍的心跳只有在线点变, 缓一拍 (#1812)");
+  await r.send(beat(T0 + 2 * MIN, [], ["e5e6"]), T0 + 2 * MIN);
+  assert.equal(r.into.length, 2, "下一拍带上在线变化进 Hub");
+  assert.equal(r.hub.live.presence(r.conn, T0 + 2 * MIN + 1000), "online");
+  await r.send(tokenEv(T0 + 2 * MIN + 181_000, "offline", "e5e6", "codex"), T0 + 2 * MIN + 181_000);
+  assert.equal(r.into.length, 3, "Hub 超过 3 分钟没收过这台, 令牌事件照原路进 Hub");
 });
 
 test("令牌事件: connected / offline / bye 并进下一次心跳 (在线点最多晚约 60 秒); created / deleted 当拍进 Hub; 同一条重放去重", async () => {
@@ -152,24 +166,29 @@ test("在线点缓一拍 (#1812): 变回去就吞, 期间换步当拍进, 不连
   await r.send(kbeat(T0 + 3 * MIN + 20_000, [lane("2/3")], two), T0 + 3 * MIN + 20_000);
   assert.equal(r.into.length, 2, "缓着的时候换步, 当拍进 Hub, 顺带在线点");
   assert.equal(r.frames(), f + 1);
-  assert.equal((await r.send(kbeat(T0 + 4 * MIN, [lane("2/3")]), T0 + 4 * MIN)).status, 429, "进过 Hub 后又可以缓");
-  assert.equal((await r.send(kbeat(T0 + 5 * MIN, [lane("2/3")], ["e5e6"]), T0 + 5 * MIN)).status, 200, "上一拍缓过, 这一拍不再缓");
+  const t = T0 + 4 * MIN + 20_000;
+  assert.equal((await r.send(kbeat(t, [lane("2/3")]), t)).status, 429, "进过 Hub 后又可以缓");
+  assert.equal((await r.send(kbeat(t + MIN, [lane("2/3")], ["e5e6"]), t + MIN)).status, 200, "上一拍缓过, 这一拍不再缓");
   assert.equal(r.into.length, 3);
   const other = new PushWorkerCache();
-  await r.send(kbeat(T0 + 6 * MIN, [lane("2/3")]), T0 + 6 * MIN, { cache: other });
-  assert.equal((await r.send(kbeat(T0 + 7 * MIN, [lane("2/3")], two), T0 + 7 * MIN)).status, 200, "本实例差满两拍没看到, 不缓, 照原路进");
+  await r.send(kbeat(t + 2 * MIN, [lane("2/3")]), t + 2 * MIN, { cache: other });
+  assert.equal((await r.send(kbeat(t + 3 * MIN, [lane("2/3")], two), t + 3 * MIN)).status, 200, "本实例差满两拍没看到, 不缓, 照原路进");
   assert.equal(r.into.length, 5);
 });
 
-test("缓一拍不碰旧 hxoad 与不新鲜的 Hub: 不带保活或 Hub 超过 180 秒没收到时只有在线点变也当拍进", async () => {
+test("不带保活的 hxoad 也缓一拍: Hub 两次收到之间不超过约 150 秒, 一直在线; Hub 不新鲜时只有在线点变也当拍进", async () => {
   const old = await rig();
+  const two = ["c3d4", "e5e6"];
   await old.send(beat(T0), T0);
-  assert.equal((await old.send(beat(T0 + MIN, [], ["c3d4", "e5e6"]), T0 + MIN)).status, 200);
-  assert.equal(old.into.length, 2);
+  assert.equal((await old.send(beat(T0 + MIN, [], two), T0 + MIN)).status, 429);
+  assert.equal(old.hub.live.presence(old.conn, T0 + 2 * MIN - 1), "online");
+  assert.equal((await old.send(beat(T0 + 2 * MIN, [], two), T0 + 2 * MIN)).status, 200);
+  assert.equal((await old.send(beat(T0 + 3 * MIN, [], two), T0 + 3 * MIN)).status, 200, "不带保活的没变心跳照旧进 Hub");
+  assert.equal(old.into.length, 3);
   const r = await rig();
   for (let i = 0; i <= 3; i++) await r.send(kbeat(T0 + i * MIN), T0 + i * MIN);
   assert.equal(r.into.length, 1, "180 秒内没变的心跳都吞");
   const at = T0 + 3 * MIN + 40_000;
-  assert.equal((await r.send(kbeat(at, [], ["c3d4", "e5e6"]), at)).status, 200, "Hub 超过 180 秒没收到, 在线点变了当拍进");
+  assert.equal((await r.send(kbeat(at, [], ["c3d4", "e5e6"]), at)).status, 200, "带保活的 Hub 超过 180 秒没收到, 在线点变了当拍进");
   assert.equal(r.into.length, 2);
 });

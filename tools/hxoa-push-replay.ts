@@ -1,5 +1,5 @@
 // hxoad 推送回放 (#1812): 用 hxoad 令牌审计与事件日志重建每一拍的心跳, 按 hxoad 的发送规则推给 Worker 侧 push-worker, 数进主 DO 次数
-// 用法 (仓库根目录): node --import tsx tools/hxoa-push-replay.ts --audit a.jsonl --ops o.jsonl --from <ISO> [--hours 1] [--worker <push-worker 模块>] [--json]
+// 用法 (仓库根目录): node --import tsx tools/hxoa-push-replay.ts --audit a.jsonl --ops o.jsonl --from <ISO> [--hours 1] [--keepalive 600] [--worker <push-worker 模块>] [--json]
 // 输入: a.jsonl 每行取 hxoad token-audit.jsonl 的 at, event, tok, label, ws, ws_name; o.jsonl 每行取 hxoad 事件日志的 at (毫秒), tok, label, agent, ws (名字), ckpt ("阶段: 决定")
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -17,7 +17,8 @@ subtle.timingSafeEqual ??= (a, b) => timingSafeEqual(a, b);
 
 const MIN = 60_000;
 const TICK_MS = MIN;
-const KEEPALIVE_S = 600;
+// hxoad 的保活秒数; 0 = 推送登记早于保活 (#1426) 的 hxoad, 每拍都推且心跳不带 keepalive
+const KEEPALIVE_DEF = "600";
 const WORKING_MS = 2 * MIN;
 const QUIET_MS = 30 * MIN;
 const LANE_KEEP_MS = 180 * MIN;
@@ -84,7 +85,7 @@ class State {
     }
     return fired;
   }
-  beat(t: number) {
+  beat(t: number, keepalive: number) {
     const ws = [...this.wsName].map(([id, name]) => {
       const toks = [...this.roster].filter(([, r]) => r.ws === id).map(([tok]) => tok);
       return { id, name, tokens: toks.length, online_tokens: toks.filter((x) => this.online.has(x)).sort() };
@@ -93,7 +94,7 @@ class State {
       .filter((l) => t - l.last <= LANE_KEEP_MS)
       .map((l) => ({ tok: l.tok, label: l.label, agent: l.agent, ws: l.ws, state: t - l.last < WORKING_MS ? "working" : t - l.last < QUIET_MS ? "idle" : "quiet", last: iso(l.last), ...(l.ckpt ? { ckpt: l.ckpt } : {}) }))
       .sort((a, b) => (a.tok + a.ws < b.tok + b.ws ? -1 : 1));
-    return { type: "heartbeat", at: iso(t), server: "hxoad/replay", public_url: ORIGIN, keepalive: KEEPALIVE_S, workspaces: ws, activity: { lanes } };
+    return { type: "heartbeat", at: iso(t), server: "hxoad/replay", public_url: ORIGIN, ...(keepalive ? { keepalive } : {}), workspaces: ws, activity: { lanes } };
   }
 }
 
@@ -112,7 +113,7 @@ function residency(at: number[], activeMs: number): number {
   return Math.round(total / 1000);
 }
 
-async function run(audit: Audit[], ops: Op[], from: number, to: number, worker: Worker | null, activeMs: number) {
+async function run(audit: Audit[], ops: Op[], from: number, to: number, worker: Worker | null, activeMs: number, keepalive: number) {
   const cache = worker ? new worker.PushWorkerCache() : null;
   let clock = 0;
   const hubAt: number[] = [];
@@ -152,10 +153,10 @@ async function run(audit: Audit[], ops: Op[], from: number, to: number, worker: 
       stat.tokens++;
       await post(body, a.at);
     }
-    const b = st.beat(t);
+    const b = st.beat(t, keepalive);
     const f = hxoadFp(b);
     const flips = fired.some((a) => ONLINE_EVENTS.has(a.event));
-    if (!flips && f === fp && t - fpAt < KEEPALIVE_S * 1000) continue;
+    if (keepalive && !flips && f === fp && t - fpAt < keepalive * 1000) continue;
     fp = f;
     fpAt = t;
     if (!live) continue;
@@ -187,7 +188,8 @@ async function main() {
   const path = resolve(arg("worker", DEFAULT_WORKER)!);
   const worker = (await import(pathToFileURL(path).href)) as Worker;
   const activeMs = Number(arg("active-ms", ACTIVE_MS_DEF));
-  const out = { window: [iso(from), iso(to)], worker: arg("worker", DEFAULT_WORKER), noWorker: await run(audit, ops, from, to, null, activeMs), viaWorker: await run(audit, ops, from, to, worker, activeMs) };
+  const keepalive = Number(arg("keepalive", KEEPALIVE_DEF));
+  const out = { window: [iso(from), iso(to)], worker: arg("worker", DEFAULT_WORKER), keepalive, noWorker: await run(audit, ops, from, to, null, activeMs, keepalive), viaWorker: await run(audit, ops, from, to, worker, activeMs, keepalive) };
   console.log(process.argv.includes("--json") ? JSON.stringify(out) : JSON.stringify(out, null, 2));
 }
 
