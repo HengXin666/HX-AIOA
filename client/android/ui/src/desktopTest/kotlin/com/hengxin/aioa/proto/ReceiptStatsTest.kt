@@ -34,6 +34,12 @@ class ReceiptStatsTest {
         assertEquals("合计: 3 个在听 · 回执 40 / 应回执 41 · 省下等待 0 分 · 在线订阅 0 · 另有 125 回合落定早于判定记录, 不计", ReceiptStats.totalText(unjudged), "落定早于判定记录的回合只在合计后写明, 不进分母 (#1736 二期)")
     }
 
+    @Test fun 只剩没判定的回合时空态写明不计() {
+        val only = ReceiptStats.parse(JSONObject("""{"since":0,"now":0,"windowMs":259200000,"agents":[],"totals":{"receipts":0,"turns":0,"savedMs":0,"live":0,"listeners":0,"unjudged":888}}"""))
+        assertEquals("近 3 天的 888 个桥接回合都落定在判定记录上线前, 不计入回执覆盖率; 之后落定的回合才起算。", ReceiptStats.emptyText(only), "部署判定后窗口里全是老回合, 不能说成没有回合 (#1736 二期)")
+        assertEquals(ReceiptStats.EMPTY, ReceiptStats.emptyText(ReceiptStats.parse(JSONObject("""{"since":0,"now":0,"windowMs":259200000,"agents":[]}"""))))
+    }
+
     @Test fun 省下等待同协议取整() {
         assertEquals("0 分", ReceiptStats.savedText(29_999))
         assertEquals("1 分", ReceiptStats.savedText(30_000), "半分进一, 同 JS Math.round")
@@ -58,6 +64,8 @@ class ReceiptStatsTest {
         assert(ts.contains("`合计: \${t.listeners} 个在听 · 回执 \${t.receipts} / 应回执 \${t.turns} · 省下等待 \${receiptSavedText(t.savedMs)} · 在线订阅 \${t.live}\${receiptUnjudgedText(t.unjudged)}`"))
         assert(ts.contains("(n ? ` · 另有 \${n} 回合落定早于判定记录, 不计` : \"\")") && ReceiptStats.unjudgedText(2) == " · 另有 2 回合落定早于判定记录, 不计") { "unjudged 文案与协议 receiptUnjudgedText 不一致" }
         assert(web.contains("receiptTotalText(data)"))
+        assert(ts.contains("`近 3 天的 \${n} 个桥接回合都落定在判定记录上线前, 不计入回执覆盖率; 之后落定的回合才起算。`")) { "协议里没有 unjudged 空态文案" }
+        assert(web.contains("receiptUnjudgedEmptyText(data.totals.unjudged) : EMPTY"))
         assert(web.contains("title=\"回执监听取不到\""))
     }
 }

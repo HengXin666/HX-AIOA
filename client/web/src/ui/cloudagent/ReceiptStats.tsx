@@ -1,4 +1,4 @@
-import { PATH_RECEIPT_STATS, RECEIPT_STATS_COLUMNS, RECEIPT_STATS_TITLE, dispatchStatsAsOf, navHref, quantDescription, receiptListenersText, receiptSavedText, receiptTotalText, type ReceiptAgentStats, type ReceiptStats } from "@hx-aioa/protocol";
+import { PATH_RECEIPT_STATS, RECEIPT_STATS_COLUMNS, RECEIPT_STATS_TITLE, dispatchStatsAsOf, navHref, quantDescription, receiptListenersText, receiptSavedText, receiptTotalText, receiptUnjudgedEmptyText, type ReceiptAgentStats, type ReceiptStats } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -51,7 +51,7 @@ export function ReceiptStatsDialog({ open, onClose }: { open: boolean; onClose: 
       <KitQuiet>{data ? receiptTotalText(data) : ""}</KitQuiet>
     </div>
   );
-  const body = fail && !data ? <KitError title="回执监听取不到" reason={fail} onRetry={load} /> : !data ? <KitLoading rows={4} /> : rows.length ? table : <KitQuiet>{EMPTY}</KitQuiet>;
+  const body = fail && !data ? <KitError title="回执监听取不到" reason={fail} onRetry={load} /> : !data ? <KitLoading rows={4} /> : rows.length ? table : <KitQuiet>{data.totals?.unjudged ? receiptUnjudgedEmptyText(data.totals.unjudged) : EMPTY}</KitQuiet>;
   return (
     <KitOverlay open={open} onClose={onClose} title={RECEIPT_STATS_TITLE} description={data ? quantDescription(dispatchStatsAsOf(data.now), data.quant) : undefined} size="lg"
       footer={
