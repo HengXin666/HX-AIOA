@@ -169,7 +169,9 @@ export function ctxProfile(v) {
   const name = v.profile || process.env.HXAIOA_CTX_PROFILE || "default";
   const p = loadCtx().profiles?.[name] ?? {};
   const server = (process.env.AIOA_CTX_SERVER || p.server || "").replace(/\/+$/, "");
-  const cfg = { name, server, key: process.env.AIOA_CTX_TOKEN || p.token || "", cursor: p.cursor, trigger: p.trigger };
+  const envKey = process.env.AIOA_CTX_TOKEN;
+  // 登录时存下的令牌 id (#1719): 环境变量换了令牌就不用, 免得 await 认错自己
+  const cfg = { name, server, key: envKey || p.token || "", cursor: p.cursor, trigger: p.trigger, ...(p.id && (!envKey || envKey === p.token) ? { id: p.id } : {}) };
   // VPS 读副本 (#1409): --no-relay 或 HXAIOA_RELAY=0 全走 CF; 直连谁第一次用到时才问
   if (v["no-relay"] || process.env.HXAIOA_RELAY === "0" || !cfg.server || !cfg.key) return cfg;
   return { ...cfg, relay: profileRelay(name, { loadCtx, saveCtx }, () => call(cfg, "GET", PATH_CTX_RELAY)) };
