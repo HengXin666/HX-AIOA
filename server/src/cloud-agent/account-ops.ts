@@ -4,7 +4,7 @@ import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
 import { retryStale, withBase } from "./meta-rev";
 import { normalizeQuotaAccount } from "./quota";
-import { rememberQuota } from "./quota-known";
+import { failKind, quotaReadFailed, rememberQuota } from "./quota-known";
 import { withRotate } from "./rotate";
 import type { CloudAgentService } from "./service";
 
@@ -59,10 +59,18 @@ export async function cachedAccountQuota(svc: CloudAgentService, id: string, acc
   if (hit && now - hit.at < CLOUD_QUOTA_SERVE_MS) return { q: hit.q, fresh: false };
   const going = quotaFlights.get(key);
   if (going) return { q: await going, fresh: false };
-  const flight = accountQuota(svc, id, accountId).finally(() => quotaFlights.delete(key));
+  // 所有单账号入口 (网页单个/成批, 派前预检, 选人补读, pick 单查) 的失败都记进读数簿 (#1808 第三刀): 人员池行里写原因, 补读按类退避
+  const flight = accountQuota(svc, id, accountId)
+    .catch((e: unknown) => {
+      const k = failKind(e);
+      quotaReadFailed(svc.uid, id, accountId, k.reason, k.soft);
+      throw e;
+    })
+    .finally(() => quotaFlights.delete(key));
   quotaFlights.set(key, flight);
   const q = await flight;
   if (!q.error) (quotaHits.set(key, { q, at: Date.now() }), rememberQuota(svc.uid, id, [q]));
+  else quotaReadFailed(svc.uid, id, accountId, q.error);
   return { q, fresh: true };
 }
 
