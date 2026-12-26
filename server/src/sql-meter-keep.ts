@@ -1,4 +1,5 @@
 import { CF_SQL_OTHER, type CfSqlHour } from "@hx-aioa/protocol";
+import { holds as defaultHolds, type HoldTally } from "./sql-meter-hold";
 // 续命归因 (#23241): CF 按 DO 在内存里的墙钟计时长, 入口之间实例没被回收的空档也计; 计量原先只记入口自身耗时, 空档 (约八成) 无主。
 // 同一实例里, 没有入口在跑时到下一个入口开始的空档记到空档前最后结束的入口名下 (是它让 DO 撑到下一个); 实例回收后内存清零, 跨实例的不计。
 // 实例最后一个入口之后到回收的尾巴运行时看不到, 报表按 账单 − 活跃 − 续命 ÷ 冷唤醒 估每次回收前尾巴。
@@ -13,10 +14,17 @@ export class KeepTally {
   private lastEnd = 0;
   private lastEntry = "";
   private readonly byHour = new Map<number, Map<string, number>>();
+  // 同一段空档按持有者 (#1789): 当时挂着的定时器 / 出站 I/O, 没有挂起的记 idle
+  private readonly holdHour = new Map<number, Map<string, number>>();
+
+  constructor(private readonly holds: Pick<HoldTally, "split"> = defaultHolds) {}
 
   /** 一个入口开始: 此前没有入口在跑就把空档记给上一个结束的入口。 */
   enter(t0: number): void {
-    if (this.inflight++ === 0 && this.lastEnd && t0 > this.lastEnd) this.add(this.lastEntry, this.lastEnd, Math.min(t0, this.lastEnd + KEEP_CAP_MS));
+    if (this.inflight++ !== 0 || !this.lastEnd || t0 <= this.lastEnd) return;
+    const end = Math.min(t0, this.lastEnd + KEEP_CAP_MS);
+    this.add(this.byHour, this.lastEntry, this.lastEnd, end);
+    for (const s of this.holds.split(this.lastEnd, end)) this.add(this.holdHour, s.label, s.t0, s.t1);
   }
 
   /** 一个入口跑完 (名字按改名后的)。 */
@@ -25,11 +33,11 @@ export class KeepTally {
     if (t1 >= this.lastEnd) [this.lastEnd, this.lastEntry] = [t1, entry];
   }
 
-  private add(entry: string, a: number, b: number): void {
+  private add(into: Map<number, Map<string, number>>, entry: string, a: number, b: number): void {
     for (let t = a; t < b; ) {
       const h = Math.floor(t / HOUR_MS) * HOUR_MS;
       const e = Math.min(b, h + HOUR_MS);
-      const m = this.byHour.get(h) ?? this.byHour.set(h, new Map()).get(h)!;
+      const m = into.get(h) ?? into.set(h, new Map()).get(h)!;
       m.set(entry, (m.get(entry) ?? 0) + (e - t));
       t = e;
     }
@@ -46,6 +54,14 @@ export class KeepTally {
         hour.keepMs = (hour.keepMs ?? 0) + n;
       }
     }
+    for (const [at, m] of this.holdHour) {
+      const hold = ((hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] }).hold ??= {});
+      for (const [e0, n] of m) {
+        const e = hold[e0] !== undefined || Object.keys(hold).length < MAX_KEEP ? e0 : CF_SQL_OTHER;
+        hold[e] = (hold[e] ?? 0) + n;
+      }
+    }
     this.byHour.clear();
+    this.holdHour.clear();
   }
 }

@@ -51,6 +51,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
   const cover = new Map(hourly.map((h) => [h.at, h]));
   const day = new Map<string, { ms: number; c: number }>();
   const dayKeep = new Map<string, { ms: number; c: number }>();
+  const dayHold = new Map<string, { ms: number; c: number }>();
   const out: CfDurHour[] = [];
   for (const t of [...new Set([...bill.keys(), ...meter.keys()])].sort((a, b) => a - b)) {
     const m = meter.get(t);
@@ -63,6 +64,8 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     }
     const keep = new Map(Object.entries(m?.keep ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
     for (const [k, x] of keep) dayKeep.set(k, { ms: (dayKeep.get(k)?.ms ?? 0) + x.ms, c: 0 });
+    const hold = new Map(Object.entries(m?.hold ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
+    for (const [k, x] of hold) dayHold.set(k, { ms: (dayHold.get(k)?.ms ?? 0) + x.ms, c: 0 });
     const keepSec = (m?.keepMs ?? 0) / 1000;
     const billedGbs = bill.get(t) ?? 0;
     const activeSec = (m?.actMs ?? 0) / 1000;
@@ -79,7 +82,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
       cold,
       wakes: m?.wakes ?? 0,
       ...(cold ? { idlePerCold: round(idleSec / cold) } : {}),
-      ...(m?.keepMs !== undefined ? { keepSec: round(keepSec), keepTop: topOf(keep, TOP_HOUR), ...(cold ? { tailPerCold: round((idleSec - keepSec) / cold) } : {}) } : {}),
+      ...(m?.keepMs !== undefined ? { keepSec: round(keepSec), keepTop: topOf(keep, TOP_HOUR), ...(hold.size ? { holdTop: topOf(hold, TOP_KEEP) } : {}), ...(cold ? { tailPerCold: round((idleSec - keepSec) / cold) } : {}) } : {}),
       alarmW: m?.alarmW ?? 0,
       alarmFires: Object.entries(m?.entries ?? {}).filter(([k]) => isAlarm(k)).reduce((n, [, v]) => n + v, 0),
       blindW: c && c.settled && c.comparable ? c.billedWritten - c.meteredWritten : 0,
@@ -106,6 +109,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     hours: out,
     top: topOf(day, TOP_DAY),
     ...(dayKeep.size ? { keepSec: round(sum((h) => h.keepSec ?? 0)), keepTop: topOf(dayKeep, TOP_KEEP) } : {}),
+    ...(dayHold.size ? { holdTop: topOf(dayHold, TOP_KEEP) } : {}),
     alarm: { w: sum((h) => h.alarmW), fires: sum((h) => h.alarmFires), blindW: sum((h) => h.blindW) },
   };
 }

@@ -1,5 +1,6 @@
 import type { SqlMeter } from "./sql-meter";
 import { fetchKey, frameKey, inCall } from "./sql-meter-day";
+import { holds, installHolds } from "./sql-meter-hold";
 
 type Fn = (...args: never[]) => unknown;
 type Hosted = { meter: SqlMeter };
@@ -25,6 +26,7 @@ export function meterHub(cls: { prototype: object }, methods: string[] = HUB_MET
     if (typeof orig !== "function") continue;
     const entry = label[name] ?? (() => `rpc ${name}`);
     proto[name] = async function (this: Hosted, ...args: never[]) {
+      installHolds();
       const call = this.meter.enter(entry(args));
       if (name === "halfHourly") this.meter.hold = true;
       try {
@@ -33,7 +35,10 @@ export function meterHub(cls: { prototype: object }, methods: string[] = HUB_MET
         return out;
       } finally {
         this.meter.span(call);
+        // 计量自己写边缘缓存在入口区间之外, 记成持有者 (#1789)
+        const own = holds.open("计量落边缘缓存");
         await this.meter.leave().catch((e: unknown) => console.error("SQL 计量落库失败:", e));
+        holds.close(own);
         if (name === "halfHourly") this.meter.hold = false;
       }
     } as Fn;
