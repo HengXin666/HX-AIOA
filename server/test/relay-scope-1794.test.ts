@@ -31,3 +31,17 @@ test("#1794 读不出群集合或变得太多照旧整份作废", () => {
   assert.deepEqual(scopeDirty(sub([]), sub(many), TS), scope);
   assert.equal(scopeDirty(sub([]), sub(many.slice(0, 20)), TS).length, 40);
 });
+
+// 第四片: 议题范围令牌读得到的议题变了 (议题删了, 切点改了范围, 收进来的条数变了), 推它那个群的 room 与 topics
+const reached = (topics: [number, number][], stream = false, rooms = ["a"]): StreamSub =>
+  ({ grant: { scope: { kind: "room", channel: "a", topic: topics[0]?.[0] } }, rd: { guard: { only: new Set(rooms) }, reach: { topics: new Map(topics.map(([id, n]) => [id, new Set(Array.from({ length: n }, (_, i) => i))])), stream } }, filter: {} }) as never;
+
+test("#1794 第四片 议题范围没变不推, 变了推它的群", () => {
+  assert.deepEqual(scopeDirty(reached([[7, 2]]), reached([[7, 2]]), TS), []);
+  assert.deepEqual(scopeDirty(reached([[7, 2]]), reached([]), TS), frames("a"));
+  assert.deepEqual(scopeDirty(reached([[7, 2]]), reached([[7, 2], [9, 0]]), TS), frames("a"));
+  assert.deepEqual(scopeDirty(reached([[7, 2]]), reached([[7, 3]]), TS), frames("a"));
+  assert.deepEqual(scopeDirty(reached([[7, 2]]), reached([[7, 2]], true), TS), frames("a"));
+  // 群也变了: 同一个群只推一次
+  assert.deepEqual(scopeDirty(reached([[7, 2]], false, ["a", "b"]), reached([], false, ["a"]), TS), [...frames("a"), ...frames("b")]);
+});

@@ -160,10 +160,11 @@ export async function messages(c: CtxReq): Promise<Response> {
     evs = [...await store.groupBefore(room, a.seq, b, true), a, ...await store.inChannel(room, a.seq, f, true)];
   }
   const out = outOf(c.url);
-  // 读副本按页增量 (#1794): 只给群流最新一页 (不带 anchor / before / after)
-  if (out.model && !only && raw === NEWEST && before === undefined && after === undefined) {
+  // 读副本按页增量 (#1794): 只给最新一页 (不带 anchor / before / after); 议题范围令牌的 (topicsBefore) 只给说了 relay_model=2 的副本,
+  // 窗口是它读得到的议题里最近 limit 条, 副本只按这些议题补页 (第四片), 旧副本照旧拿文本
+  if (out.model && (!only || out.topics) && raw === NEWEST && before === undefined && after === undefined) {
     const w = await rd.windowOf(evs);
-    return relayReadHeaders(rd, rd.page(w.msgs, out, { room, head: await store.head() }, { win: w.win, limit }), room);
+    return relayReadHeaders(rd, rd.page(w.msgs, out, { room, head: await store.head() }, { win: w.win, limit, ...(only ? { topics: [...only].sort((a, b) => a - b) } : {}) }), room);
   }
   return relayReadHeaders(rd, rd.page(await rd.all(evs), out, { room, head: await store.head() }), room);
 }
