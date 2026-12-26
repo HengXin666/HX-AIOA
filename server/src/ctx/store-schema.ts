@@ -48,7 +48,8 @@ export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap
   // 跨群读 (#723): 为 task 群的任务读了 room 群 (或被拦, denied 是原因), 进那一回合的执行记录; 只记跨群的
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_read (gid TEXT NOT NULL, task TEXT NOT NULL, room TEXT NOT NULL, what TEXT NOT NULL, denied TEXT NOT NULL, at INTEGER NOT NULL)");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_task ON ctx_read (gid, task, at)");
-  sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_at ON ctx_read (at)");
+  // 原 (at) 索引只给每天清理用, 每记一条要多写一个索引行 (#1868): 清理改按 rowid 切点 (pruneReads), 删掉它
+  sql.exec("DROP INDEX IF EXISTS ctx_read_at");
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_session (gid TEXT NOT NULL, room TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
   // #816 的已带段指纹表, #854 改成只在新开对话时带后不再用
   sql.exec("DROP TABLE IF EXISTS ctx_said");
@@ -103,3 +104,17 @@ export const freeze = <T>(v: T): T => {
 // ctx/me 里取自令牌行的字段 (群议题 #22727): 这几样变了读副本才要作废, used joined 这类不算
 const meOf = (g: CtxGrant) => JSON.stringify([g.name, g.scope, g.perms, g.triggers, g.expires]);
 export const meMoved = (old: CtxGrant | undefined, next: CtxGrant): boolean => !!old && meOf(old) !== meOf(next);
+
+// 跨群读记录的清理切点 (#1868): 每次清理记下此刻最大 rowid, 记过一周的切点之前的行都超期 (rowid 随写入单增, at 同序); 多留不到一天, 读执行记录按时间窗不受影响
+const MARK_READ_CUTS = "read-cuts-1868";
+
+export function pruneReads(sql: SqlStorage, now: number, keepMs: number): void {
+  const raw = sql.exec<{ v: string }>("SELECT v FROM ctx_mark WHERE k = ?", MARK_READ_CUTS).toArray()[0]?.v;
+  let cuts: [number, number][] = raw ? (JSON.parse(raw) as [number, number][]) : [];
+  const old = cuts.filter(([at]) => at <= now - keepMs);
+  const cut = old.length ? Math.max(...old.map(([, id]) => id)) : 0;
+  if (cut) sql.exec("DELETE FROM ctx_read WHERE rowid <= ?", cut);
+  const top = sql.exec<{ id: number | null }>("SELECT MAX(rowid) AS id FROM ctx_read").one().id ?? 0;
+  cuts = [...cuts.filter(([at]) => at > now - keepMs), ...(top > cut ? [[now, top] as [number, number]] : [])];
+  markCtx(sql, MARK_READ_CUTS, JSON.stringify(cuts));
+}
