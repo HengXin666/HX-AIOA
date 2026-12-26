@@ -68,7 +68,7 @@ export const TODO_VIEWS = [
 export const TODO_MOUNTS: MountDecl[] = [
   { id: "hengxin666.todo.ext", slot: "plugin.detail", view: TODO_EXT_VIEW, title: "外部接入", icon: "key-round", summary: "让 Hark, Claude, Cursor 等直接读写待办的密钥" },
   { id: "hengxin666.todo.shared", slot: "space.panel", view: TODO_SHARED_VIEW, title: "共享给我的", icon: "users", summary: "别人共享给你的待办分区" },
-  { id: TODO_BOARD_PAGE, slot: "app.page", view: TODO_BOARD_VIEW, title: "待办看板", icon: "list-checks", summary: "按看法, 筛选与来源看全部待办" },
+  { id: TODO_BOARD_PAGE, slot: "app.page", view: TODO_BOARD_VIEW, title: "待办看板", icon: "list-checks", summary: "按看法, 筛选与来源看全部待办", entry: false },
   { id: TODO_BOARD_PANEL, slot: "space.panel", view: TODO_BOARD_VIEW, title: "待办看板", icon: "list-checks", summary: "待办空间的整页看板" },
   { id: TODO_LIST_VIEW, slot: "space.panel", view: TODO_LIST_VIEW, title: "待办", icon: "list-checks", summary: "没完成的待办, 截止近的在前" },
   { id: TODO_FOCUS_VIEW, slot: "overview.card", view: TODO_FOCUS_VIEW, title: "重点待办", icon: "star", summary: "星标, 急, 24 小时内到期与已逾期", pin: true },

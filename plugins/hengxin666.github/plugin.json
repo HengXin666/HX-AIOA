@@ -2,7 +2,7 @@
   "id": "hengxin666.github",
   "name": "GitHub 接入",
   "summary": "关注仓库的 PR, Issue, CI 与本人动态: webhook 实时入库, 有 GITHUB_TOKEN 时每 30 分钟回填; 云 Agent 也能用 events:read 的 key 读。",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "icon": "github",
   "iconImage": "assets/icon.png",
   "category": [
@@ -186,7 +186,8 @@
         "view": "hengxin666.github.pick",
         "title": "选择仓库",
         "icon": "list-checks",
-        "summary": "勾选要在 GitHub 页显示的仓库"
+        "summary": "勾选要在 GitHub 页显示的仓库",
+        "entry": false
       },
       {
         "id": "hengxin666.github.nav",

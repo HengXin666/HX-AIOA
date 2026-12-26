@@ -34,6 +34,18 @@ class PluginSlotTest {
         assertEquals(listOf("cards"), mountsIn(mounts, SLOT_OVERVIEW_CARD).map { it.id })
     }
 
+    // entry (#1738): 只作子页的 app.page 不列入口, 跳转用的挂载清单里照样有
+    @Test
+    fun subPagesStayOutOfEntries() {
+        val all = SlotJson.mounts(JSONArray("""
+          [{"id":"board","slot":"app.page","view":"board","title":"看板","plugin":"a.todo","entry":false},
+           {"id":"logs","slot":"app.page","view":"logs","title":"日志","plugin":"a.mon"}]
+        """.trimIndent()))
+        val pages = mountsIn(all, SLOT_APP_PAGE)
+        assertEquals(listOf("board", "logs"), pages.map { it.id })
+        assertEquals(listOf("logs"), pageEntries(pages).map { it.id })
+    }
+
     @Test
     fun batchQuery() {
         val base = mapOf(Constants.QUERY_CLIENT to Constants.CLIENT_ANDROID, Constants.QUERY_CLIENT_BUILD to "300")
