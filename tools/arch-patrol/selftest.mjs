@@ -1,6 +1,6 @@
 // arch-patrol 的规则自测: node tools/arch-patrol.mjs --self-test 调用; 每条规则一个小样本, 改规则先改这里看它失败
 import { agentMetrics, productHits } from "./agent.mjs";
-import { aopMetrics, corePoints, opPoints, topKeys } from "./aop.mjs";
+import { aopMetrics, corePoints, grantKeys, opPoints, topKeys } from "./aop.mjs";
 import { dupMetrics, ownedBy } from "./dup.mjs";
 import { pluginMatrix, sizeMetrics } from "./plugins.mjs";
 import { pollMetrics, webPollAt } from "./poll.mjs";
@@ -89,6 +89,7 @@ export function selfTest() {
     ["种类分支: 本机删除的 local 不算, 看得到种类的文件算, 安卓 main 算", agent.kindBranches.value === 2 && agent.kindBranches.byPart.android === 1],
     ["没有 AgentAdapter 时为 0", agent.adapterRegistry.value === 0],
     ["登记表只认第一层键, 嵌套与注释不算", topKeys(AOP_SRC).join() === "agent.a.b,push.decide"],
+    ["GrantPoints 并进来的具名类型按 import 找到定义文件, 键都算", ((f) => grantKeys((p) => f[p]).join() === "agent.a.b,agent.turn.load,store.ev.get")({ "server/src/ctx/grant-points.ts": 'import type { TurnPoints } from "./turn-store";\nimport type { EvPoints } from "../store-ev";\nexport type GrantPoints = TurnPoints & EvPoints & {\n  "agent.a.b": { in: {}; out: {} };\n};\n', "server/src/ctx/turn-store.ts": 'export type TurnPoints = {\n  "agent.turn.load": { in: {}; out: {} };\n};\n', "server/src/store-ev.ts": 'export type EvPoints = {\n  "store.ev.get": { in: {}; out: {} };\n};\n' })],
     ["拆出去的登记表块也算契约", ((m) => m.points.value === 2 && m.contracted.value === 2 && !m.contracted.missing.length)(aopMetrics(parts).metrics)],
     ["op 模板切点: AOP_OP_POINTS 的 op.*.run 算契约, GrantPoints 的模板索引算服务端", ((m) => opPoints(OP_PARTS).server && m.points.value === 2 && m.contracted.value === 2 && m.points.server === 2)(aopMetrics(OP_PARTS).metrics)],
     ["Agent 路由: 带 op id (字面量或同文件常量) 且有 runOp 的不算, 没带的算, 人用的路由不算", ((m) => m.value === 1 && m.agentRoutes === 3 && m.items[0].startsWith("POST /api/v1/ctx/send"))(agentRouteMetric(opTree(true), opRoutes))],

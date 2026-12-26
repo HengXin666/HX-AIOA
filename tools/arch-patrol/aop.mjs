@@ -20,6 +20,20 @@ export function topKeys(block) {
   return [...block.matchAll(/^ {2}"([^"]+)"\s*:/gm)].map((m) => m[1]).filter((k) => POINT_ID.test(k));
 }
 
+/** GrantPoints 的全部键: 本块第一层的键, 加并进来的具名类型 (`export type GrantPoints = TurnPoints & EvPoints & {`, 按 import 找定义文件) 的第一层键 (#1599)。code 按仓库相对路径读源码。 */
+export function grantKeys(code, from = GRANT_FILE) {
+  const src = code(from);
+  const head = src.match(/export type GrantPoints\s*=\s*([^{]*)\{/)?.[1] ?? "";
+  const merged = [...head.matchAll(/(\w+)\s*&/g)].flatMap(([, name]) => {
+    const spec = src.match(new RegExp(`import type \\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*"(\\.{1,2}/[^"]+)"`))?.[1];
+    if (!spec) return [];
+    const parts = from.split("/").slice(0, -1);
+    for (const seg of spec.split("/")) seg === ".." ? parts.pop() : seg !== "." && parts.push(seg);
+    return topKeys(blockAfter(code(`${parts.join("/")}.ts`), `export type ${name}`)?.text);
+  });
+  return [...topKeys(blockAfter(src, "export type GrantPoints")?.text), ...merged];
+}
+
 /** 设计第 4 节表里 "期" 为 P1-P4 的切点, 加第 8 节 P1-P4 行里的 UI 切点 (ui.*)。 */
 export function corePoints(md) {
   const sec = (n) => md.split(/^## /m).find((s) => s.startsWith(`${n}.`)) ?? "";
@@ -57,7 +71,7 @@ export function aopMetrics(repo) {
   const op = opPoints(repo);
   const contract = [...new Set([...topKeys(blockAfter(repo.code(AOP_FILE), "export const AOP_POINTS =")?.text), ...contractParts(repo), ...op.keys])];
   // 服务端有模板索引却没有契约时记一个 op.*.? 缺口
-  const grant = [...topKeys(blockAfter(repo.code(GRANT_FILE), "export type GrantPoints")?.text), ...(op.server ? (op.keys.length ? op.keys : ["op.*.?"]) : [])];
+  const grant = [...grantKeys((f) => repo.code(f)), ...(op.server ? (op.keys.length ? op.keys : ["op.*.?"]) : [])];
   const cliHits = repo.grep(repo.files("cli/src/"), /\bconst\s+POINT_\w+\s*=\s*"[a-z][\w.-]+"/);
   const cli = cliHits.map((h) => h.text.match(/"([^"]+)"/)[1]);
   if (!contract.length) notes.push(`aop: ${AOP_FILE} 里没读到 AOP_POINTS`);

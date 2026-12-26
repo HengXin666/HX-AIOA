@@ -3,18 +3,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { AOP_OP_POINTS, AOP_POINTS, aopOpDef, type AopPointDef } from "@hx-aioa/protocol";
 // @ts-expect-error 巡检尺子是无类型的 .mjs
-import { topKeys } from "../../tools/arch-patrol/aop.mjs";
-// @ts-expect-error 同上
-import { blockAfter } from "../../tools/arch-patrol/repo.mjs";
+import { grantKeys } from "../../tools/arch-patrol/aop.mjs";
 
-// 切点登记表 (#1168): AOP_POINTS 的键与运行时登记的切点 (服务端 GrantPoints 键 + CLI 的 POINT_* 常量) 是同一套, 每个切点契约齐全
+// 切点登记表 (#1168): AOP_POINTS 的键与运行时登记的切点 (服务端 GrantPoints 键, 含并进来的 TurnPoints / EvPoints (#1599), + CLI 的 POINT_* 常量) 是同一套, 每个切点契约齐全
 const ROOT = new URL("../../", import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, ROOT), "utf8");
 const cliFiles = (dir: string): string[] =>
   readdirSync(new URL(dir, ROOT), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? cliFiles(`${dir}${d.name}/`) : /\.m?js$/.test(d.name) ? [`${dir}${d.name}`] : []));
 
 test("AOP_POINTS 键集合 == GrantPoints 键 + CLI 切点", () => {
-  const server: string[] = topKeys(blockAfter(read("server/src/ctx/grant-points.ts"), "export type GrantPoints")?.text);
+  const server: string[] = grantKeys(read);
   const cli = cliFiles("cli/src/").flatMap((f) => [...read(f).matchAll(/\bconst\s+POINT_\w+\s*=\s*"([a-z][\w.-]+)"/g)].map((m) => m[1]!));
   assert.ok(server.length > 50 && cli.length > 0);
   assert.deepEqual(Object.keys(AOP_POINTS).sort(), [...new Set([...server, ...cli])].sort());
