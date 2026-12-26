@@ -41,9 +41,11 @@ export function fullLoadOf(tl: CfTimeline, settledTo: number, cover?: CfCover): 
 }
 
 /** 当天按取数时刻减滞后余量往前的整点结算; 前一天取那天整天, 结算到日末。 */
-export async function fullLoad(env: Env, prev: boolean, now: number, cover?: CfCover): Promise<CfFullLoad> {
-  const dayStart = Math.floor(now / DAY_MS) * DAY_MS;
-  const tl = await cfTimeline(env, "1h", prev ? dayStart - 1 : now);
+/** 满载推算要的小时账单曲线 (#1906): 与计量无关, 可以和计量并行先取。 */
+export const fullTimeline = (env: Env, prev: boolean, now: number): Promise<CfTimeline> => cfTimeline(env, "1h", prev ? Math.floor(now / DAY_MS) * DAY_MS - 1 : now);
+
+export async function fullLoad(env: Env, prev: boolean, now: number, cover?: CfCover, timeline?: Promise<CfTimeline>): Promise<CfFullLoad> {
+  const tl = await (timeline ?? fullTimeline(env, prev, now));
   const settledTo = prev ? tl.start + DAY_MS : Math.floor((tl.at - LAG_MS) / HOUR_MS) * HOUR_MS;
   return fullLoadOf(tl, settledTo, cover);
 }
