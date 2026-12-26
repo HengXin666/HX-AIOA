@@ -1,5 +1,6 @@
 import { HXOA_ACTIVITY_VIEW, HXOA_KIND_ADMIN, HXOA_PLUGIN, HXOA_PUSH_KEEPALIVE_S, staleMsOf } from "@hx-aioa/protocol";
 import type { Core } from "../core";
+import { watcher } from "../bus/hub-bus";
 import type { Env } from "../env";
 import manifest from "./manifest.json";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
@@ -34,7 +35,7 @@ import { ARCHIVE_ASPECTS, SESSION_ASPECTS, Serial } from "./session";
 import { HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
 import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, type WatchConn, watchedConns } from "./watch";
-import { WATCHER_NAME, type WatchItem, type WatchOp } from "./watch-core";
+import { type WatchItem, type WatchOp } from "./watch-core";
 import { HT } from "./tables";
 
 /** 每个账号一份 HxoaService (#200), 第一次用到才建; 建表与迁移只跑一次。 */
@@ -124,14 +125,14 @@ export class HxoaHub {
    */
   async arm(ifMissing = false, now = this.clock()): Promise<void> {
     if (!this.ctx) return;
-    const ns = this.env.HXOA_WATCH;
-    if (ns) {
+    const w = watcher(this.env);
+    if (w) {
       // 清单指纹没变 (#1401): HxoaWatcher 存着同一份, 唤醒不再整份同步; 指纹只读缓存的接入行, 接入表被改就重算
       // 推送在线的接入不进清单 (#1428), 在线集合进指纹: 心跳来了或断了才重同步一次
       const park = this.parked(now);
       const sig = this.watchSig(park);
       if (ifMissing && this.mappings.flagged(sig)) return;
-      await ns.get(ns.idFromName(WATCHER_NAME)).sync(this.watchList(park));
+      await w.sync(this.watchList(park));
       await this.ctx.timers.clear(WATCH_TIMER);
       if (!this.mappings.flagged(sig)) (this.mappings.unflag(WATCH_SYNCED, sig), this.mappings.flag(sig));
       this.notePark(park);

@@ -1,6 +1,5 @@
 import { HEALTH_PATH, PROTOCOL_VERSION } from "@hx-aioa/protocol";
 import { HEADER_INTERNAL_USER } from "./accounts/constants";
-import { HUB_NAME } from "./constants";
 import { HEADER_GW_NEXT, HEADER_GW_USED } from "./ctx/agents-next";
 import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN } from "./ctx/agents-route";
 import { HEADER_CTX_HELD } from "./ctx/listen";
@@ -11,7 +10,8 @@ import { driveWorker } from "./drive/worker";
 import { cleanupTempMail, MAIL_CLEANUP_CRON } from "./mail-cleanup";
 import { handleEmail } from "./mail/email";
 import { Hub } from "./hub";
-import { toHub } from "./hub-stub";
+import { mainHub } from "./bus/hub-bus";
+import { toHub } from "./bus/worker-hub";
 import { HxoaWatcher } from "./hxoa/watcher";
 import { meterHub } from "./sql-meter";
 import { settleHub } from "./hub-settle";
@@ -42,17 +42,17 @@ export default {
   },
   // CF 邮件路由投到本 Worker 的信: 解析后交给 Hub 进邮件群
   async email(msg: ForwardableEmailMessage, env: Env): Promise<void> {
-    const hub = env.HUB.get(env.HUB.idFromName(HUB_NAME));
+    const hub = mainHub(env);
     await handleEmail(msg, async (input) => void (await hub.mailIn(input)));
   },
   async scheduled(ctrl: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (ctrl.cron === MAIL_CLEANUP_CRON) {
       ctx.waitUntil(cleanupTempMail(env).then((n) => console.log("临时邮箱清理:", n)).catch((e) => console.error("临时邮箱清理失败:", e)));
-      ctx.waitUntil(env.HUB.get(env.HUB.idFromName(HUB_NAME)).mailPrune().then(() => console.log("每日清理完成")));
-      if (env.FILES || env.DRIVE) ctx.waitUntil(env.HUB.get(env.HUB.idFromName(HUB_NAME)).fileSweep().then((n) => console.log("文件清理:", n)));
+      ctx.waitUntil(mainHub(env).mailPrune().then(() => console.log("每日清理完成")));
+      if (env.FILES || env.DRIVE) ctx.waitUntil(mainHub(env).fileSweep().then((n) => console.log("文件清理:", n)));
       return;
     }
-    const hub = env.HUB.get(env.HUB.idFromName(HUB_NAME));
+    const hub = mainHub(env);
     // GitHub 回填, 待办 issue 同步, CF 额度检查合成一次 RPC, 每天省 96 次 DO 请求; 各项在 Hub 里按配置与启用状态跳过
     ctx.waitUntil(hub.halfHourly().then((r) => r && console.log("插件定时任务:", r)).catch((e) => console.error("定时任务失败:", e)));
   },

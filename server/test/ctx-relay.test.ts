@@ -6,7 +6,9 @@ import { handleCtx } from "../src/ctx/route";
 import { attachListen, listenSub, listenTag } from "../src/ctx/listen";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, subFor } from "../src/ctx/stream";
 import { CTX_RELAY_TAG } from "../src/ctx/stream-hub";
+import { editMessage } from "../src/edit";
 import { pushPData } from "../src/plugins/notify";
+import { setReaction } from "../src/reactions";
 import { routeKey } from "../src/sql-meter-day";
 import { viaWorker } from "./listen-held";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
@@ -129,6 +131,27 @@ test("dirty 帧: 插件数据只给同一颁发人, 议题与已有消息变了�
   await flush();
   assert.deepEqual(a.frames.filter((f) => f.t === "ctx_relay_dirty").map((f) => [f.what, f.room]), [["pdata", undefined], ["topics", G1], ["room", G1]]);
   assert.deepEqual(kinds(b).filter((k) => k === "ctx_relay_dirty"), []);
+});
+
+test("#1680 精确失效: 改消息推 room 带 seq; 表情与回合临时帧不改外接读到的内容, 不推; dirty 帧带议题", async () => {
+  const t = setup();
+  t.core.sockets.onTouched = (room, ev) => t.ctx.stream.touched(room, ev);
+  const g = await t.grant();
+  const ws = await t.relayWs(g, await t.core.store.head());
+  const m = await t.say(OWNER_UID, "原文");
+  await flush();
+  const dirty = () => ws.frames.filter((f) => f.t === "ctx_relay_dirty").map(({ ts: _ts, ...f }) => f);
+  await setReaction(t.core, { owner: true }, m.seq, "👍", true);
+  t.core.sockets.toEvAudience(m, { t: "turn", channel: G1, turns: [] });
+  await flush();
+  assert.deepEqual(dirty(), [], "表情与回合临时帧不作废");
+  await editMessage(t.core, { owner: true }, m.seq, { text: "改后" });
+  t.ctx.stream.dirty("topics", { room: G1, topic: 42 });
+  await flush();
+  assert.deepEqual(dirty(), [
+    { t: "ctx_relay_dirty", what: "room", room: G1, seq: m.seq },
+    { t: "ctx_relay_dirty", what: "topics", room: G1, topic: 42 },
+  ]);
 });
 
 test("relay 只走 WS 且要 listen 权限; 普通流不受影响", async () => {

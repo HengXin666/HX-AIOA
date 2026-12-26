@@ -4,6 +4,7 @@ import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt
 import { first, parse, strip, type Row } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { migrateLegacy } from "./event-text";
+import { EdgeRuns, type RunsEdge } from "./store-runs";
 import { ensureColumns, hasTable } from "./schema";
 import type { StatOld } from "./topic/store";
 import type { StatSink } from "./store-stat";
@@ -54,6 +55,7 @@ export class EventStore {
   private readonly mine = new Set<string>();
   private readonly revs = new RevLog(); // 实例起点后的原地落定 (#1552), 增量读不再扫 ev_rev
   private readonly runs = new ScanRuns(); // 搜索扫过的群流段 (#1606), 再搜只读段外新来的几行
+  private readonly scan: EdgeRuns; // 段跨冷唤醒存边缘 (#1687)
   private readonly pending = new PendingCards(); // 动态开张还没正文的回合卡只在内存 (#1631)
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: StatSink | null = null; // 议题汇总表 (#1435), Hub 接上; 别的后端 (#1649) 接只记不做的
@@ -64,7 +66,9 @@ export class EventStore {
     private readonly sql: SqlStorage,
     tx: (fn: () => void) => void,
     private readonly edge: TailEdge | null = null,
+    runsEdge: RunsEdge | null = null,
   ) {
+    this.scan = new EdgeRuns(this.runs, runsEdge);
     this.cards.load = (id) => this.topicStat?.cardOf(id) ?? null;
     sql.exec(`CREATE TABLE IF NOT EXISTS ev (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -160,12 +164,12 @@ export class EventStore {
     this.pending.drop(ev.id);
     if (cardState(ev) === "going") this.mine.add(ev.id);
     else this.mine.delete(ev.id);
-    const old = fresh ? [] : this.sql.exec<StatOld>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
+    const old = fresh ? [] : this.sql.exec<StatOld & { grp: string | null }>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, grp, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
     const row = { seq: insertEv(this.sql, (this.revHi ??= maxRev(this.sql)), [ev.id, ev.ts, ev.kind, EventStore.dedupeOf(ev), strip(ev), groupOf(ev), ev.deleted?.at ?? null, ev.cid ?? null, ev.topic ?? null]) };
     this.revHi = 0;
     const saved = { ...ev, seq: row.seq };
     if (this.top !== null) this.top = Math.max(this.top, row.seq);
-    if (old[0]) this.runs.gone(old[0].seq);
+    if (old[0]) this.scan.gone(old[0].seq, old[0].grp);
     this.topicStat?.statMove(old[0], saved);
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
@@ -227,7 +231,7 @@ export class EventStore {
     this.topicStat?.statMove(undefined, out), this.revs.add(out, groupOf(out)), (this.revHi = 0);
     if (this.top !== null) this.top = Math.max(this.top, seq, out.rev ?? 0);
     if (this.tail?.length && seq >= this.tail[0]!.seq) this.tail = [...this.tail, out].sort((a, b) => a.seq - b.seq);
-    this.dropEdge();
+    this.dropEdge(out.topic == null ? groupOf(out) : null);
     return out;
   }
 
@@ -289,7 +293,7 @@ export class EventStore {
     // 内存里的进行中版跟着清 (#1463): 清掉的卡落定时不再盖回读里
     for (const [id, e] of this.held) if (groupOf(e) === key && e.seq < before) this.held.delete(id);
     this.pending.dropGroup((e) => groupOf(e) === key && e.seq < before);
-    this.dropEdge();
+    this.dropEdge(key);
     this.topicStat?.forget(null);
     const route = (topic: string) => this.sql.exec(`DELETE FROM ev WHERE grp = ? AND seq < ? AND topic ${topic}`, key, before).rowsWritten;
     return route("IS NULL") + route("IS NOT NULL");
@@ -302,6 +306,9 @@ export class EventStore {
     const rows = this.over(hit ?? this.sql.exec<Row>(q, key, before, limit).toArray().map(parse).reverse());
     return this.pending.before(rows, this.inGroup(key, groupOnly), before, limit);
   }
+
+  warmRuns = (key: string): Promise<void> => this.scan.load(key); // 冷实例搜这个群前接上边缘存的段 (#1687)
+  runsIdle = (): Promise<unknown> => this.scan.idle();
 
   /** 搜索用的 groupBefore(key, before, limit, true) (#1606): 尾巴不够时先问扫过的段, 只读段外缺的那截; 结果与读库相同。 */
   scanBefore(key: string, before: number, limit: number): Envelope[] {
@@ -440,7 +447,7 @@ export class EventStore {
 
   // 原地改了某行 (seq 不变, 增量补不到): tail 在内存就写回快照; 冷实例只把快照里那一行换成新版 (#1534), 不再删快照逼下次整读; 不在窗口里的不用管
   private inPlace(ev: Envelope): void {
-    this.runs.patch(ev);
+    this.scan.patch(ev, groupOf(ev));
     const edge = this.edge;
     if (this.tail || !edge) return this.saveEdge();
     this.edgeQ = this.edgeQ.then(async () => {
@@ -461,8 +468,10 @@ export class EventStore {
     });
   }
 
-  private dropEdge(): void {
-    this.runs.drop(); // 清群, 清墓碑, 快照对不上: 段一并作废
+  // 搜索段 (#1687): 不给群是全部作废 (清墓碑, 快照对不上), 给群只作废那个群 (清群, 段中间插了行), null 不动
+  private dropEdge(room?: string | null): void {
+    if (room === undefined) this.scan.drop();
+    else if (room !== null) this.scan.forget(room);
     if (this.edge) this.edgeQ = this.edgeQ.then(() => this.edge!.drop().catch(() => undefined));
   }
 
@@ -485,4 +494,4 @@ export function groupOf(ev: Envelope): string | null {
   return ev.source.name || ev.source.id;
 }
 
-export { tailEdge } from "./store-edge";
+export { runsEdge, tailEdge } from "./store-edge";

@@ -5,7 +5,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 ## 直连谁
 
 - `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。
-- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都不通才再问; 空主机就全走 CF。
+- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 10 分钟内不试 (跨进程), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
 
 ## Hub → hxoad: relay 流连接
 
@@ -15,7 +15,9 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
   - `ctx_stream { events, cursor, head, gap?, more? }`: 令牌可读的所有群的新消息 (群尾巴), 连上先从 cursor 补发。
   - `ctx_trigger { packet, text }`: listen 预设的触发 (同 `/ctx/listen`), `text` 是服务端渲染好的全文文本触发包; 连上先补发 cursor 之后积压的 (最多 `CTX_WS_BACKLOG`)。
   - `ctx_op { event }`, `ctx_ask { event }`: 同普通流。
-  - `ctx_relay_dirty { what: "pdata" | "topics" | "room", room?, ts }`: 插件数据 (看板在待办插件里) / 议题 / 已有消息 (改, 表情, 投票, 钉) 变了。
+  - `ctx_relay_dirty { what: "pdata" | "topics" | "room", room?, seq?, topic?, ts }`: 插件数据 (看板在待办插件里) / 议题 / 已有消息的正文 (改消息, 议题卡原地换内容) 变了。表情, 投票, 钉与回合临时帧不改外接读到的内容 (`CtxMsg` 与议题页里没有它们), 不推 (#1680)。
+  - 精确失效字段 (#1680, 可选; 旧副本不认, 照整群作废): `room` 带 `seq` (正文改了的那条), `topic` (它所在的议题, 群流里的没有; 新字段不能和 hxoad 帧里已有的键同名换类型, 如 `text` 是触发帧的字符串, 否则旧版整帧解析失败); `topics` 带 `topic` 表示只改了这一个议题 (改卡, 改状态), 不带是群里多了或少了议题 (开议题)。
+- 副本按精确失效字段作废 (#1680, hxoad 开关 `HXOAD_RELAY_PRECISE=0` 回到整群作废): `room` 带 `seq` 时, 议题里的消息 (带 `topic`) 只作废那个议题的页 (群尾巴与搜索都不扫议题里的消息); 群流里的作废那个群的群尾巴, seq 等于议题 id 的议题页 (议题卡), 以及扫描里有这个群的搜索 (Lanes 里没有这个群的不动, 没有 Lanes 的照旧作废)。不带 `seq` 照旧 (群尾巴, 群内全部议题页, 全部搜索)。`topics` 带 `topic` 只作废那个群的议题列表与这个议题的页; 不带照旧。重连照旧全部作废 (断线期间的 dirty 帧不补发)。
 - 关闭码 4401: 令牌吊销或过期, hxoad 丢掉这把令牌的全部副本。
 - 只交给读副本的触发: Hub 记因果与已送达, 不亮 "处理中" (Agent 取走后 `--exec` 自己报)。
 
@@ -27,7 +29,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 | --- | --- |
 | `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (触发一到即回), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
 | `GET /v1/aioa/ctx/stream?cursor&wait[&room&topic&from&kind&mention&limit]` | 消息环里 cursor 之后的批 `{events, cursor, head}`; 没有就挂起。带过滤 (#21337) 只在 hello 的 `matchCore` 为真时照 `ctxStreamMatches` 答, 过滤掉的也算扫过, 批游标跟上; `agent` 只收窄操作状态, 不影响消息 |
-| `GET /v1/aioa/ctx/board` `topics?room=` `bridges` `messages?room=` | 第一次去 Hub 取 (miss) 存起, 之后命中; `room` 的消息 (流里那个群有新消息), `ctx_relay_dirty` 与 `ctx_op` (bridges) 作废; 最长存 10 分钟 |
+| `GET /v1/aioa/ctx/board` `topics?room=` `bridges` `messages?room=` | 第一次去 Hub 取 (miss) 存起, 之后命中; `room` 的消息 (流里那个群有新消息), `ctx_relay_dirty` 与 `ctx_op` (bridges) 作废 (带 seq / topic 时只作废装着它的, #1680); 最长存 10 分钟 |
 | `GET /v1/aioa/ctx/topics/<n>` (#21337) | 同上存 Hub 的回应; Hub 回应头 `X-Ctx-Room` 给议题所在的群 (有任务群时不给, 副本不存)。这个议题自己的新消息, 那个群的 `ctx_relay_dirty` topics / room 作废; 群流里别的消息不作废 |
 | `GET /v1/aioa/ctx/search?q&room&from&has&after&before&limit` (#21337) | 先按令牌每分钟 10 次限速 (同 CF `ctx.allow`, 命中也计, 超了回同样的 429); 再同上存 Hub 的回应。Hub 回应头 `X-Ctx-Search-Scan: end=limit\|floor\|budget; read=n; oldest=ms; scoped=0\|1`, scoped=1 (有任务群或只读议题, 读防护与执行记录随任务变) 不存。新消息作废规则见下 |
 
@@ -49,3 +51,4 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 - 不在 VPS 做鉴权决定, 副本只存这把令牌范围内的帧; 不改消息存储; 不改 Web/安卓长连接; 不新增 CF 轮询 (副本的取数只在 CLI 读且缓存已作废时发生)。
 - 推送延迟: Hub 落库即推帧, hxoad 长轮询即醒, 仍 ≤3 秒。
+- 回落的搜索在 CF 的读行 (#1606, #1687): Hub 记着每群扫过的群流段 (`server/src/store-rev.ts` `ScanRuns`), 再搜只读段外新来的行; 段按群存进边缘缓存 (`server/src/store-runs.ts`, Cache API, 同 ev 尾巴快照, 不占 DO 行读写), 冷实例搜一个群前先接上。段在内存时写入在段上改并回存; 不在内存时经同一条队列改边缘那份 (接段期间有这种改写就不接); 清群, 段中间插行只作废那个群; 清墓碑与尾巴快照对不上换代号, 旧段全部不认。回应与不用段时逐条相同, 读副本的缓存与作废规则不变。

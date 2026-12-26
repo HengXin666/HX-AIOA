@@ -7,6 +7,7 @@ import com.hengxin.aioa.kit.BotRow
 import com.hengxin.aioa.kit.DirectState
 import com.hengxin.aioa.kit.DirectStatus
 import com.hengxin.aioa.kit.OvHost
+import com.hengxin.aioa.kit.OvWho
 import com.hengxin.aioa.kit.applyDiff
 import com.hengxin.aioa.kit.routeOrder
 import com.hengxin.aioa.kit.sortRows
@@ -31,7 +32,7 @@ import kotlin.random.Random
 // 令牌每台设备每天向 Hub 换一次 (缓存到过期前 10 分钟); 路线 上次成功 → 令牌顺序; 失败抖动退避 2 秒到 60 秒; 70 秒没字节当断;
 // 打开先画缓存的上次快照; 连不上显示离线与快照时刻, 绝不自动退回 Hub 轮询; 页面不在前台时断开。
 
-data class OvToken(val token: String, val exp: Long, val hosts: List<OvHost>)
+data class OvToken(val token: String, val exp: Long, val hosts: List<OvHost>, val who: Map<String, OvWho>? = null)
 
 private const val PREFS = "overview"
 private const val KEY_TOKEN = "token"
@@ -75,7 +76,8 @@ class DirectSource(private val context: Context) {
 
     private fun cached(): DirectStatus = runCatching {
         val o = JSONObject(prefs.getString(KEY_SNAP, null) ?: return DirectStatus(DirectState.CONNECTING))
-        DirectStatus(DirectState.CONNECTING, o.optString("host"), o.optLong("at"), rows = rowsOf(o.optJSONArray("rows")))
+        val who = prefs.getString(KEY_TOKEN, null)?.let { t -> runCatching { tokenOf(JSONObject(t)).who }.getOrNull() } ?: emptyMap()
+        DirectStatus(DirectState.CONNECTING, o.optString("host"), o.optLong("at"), rows = rowsOf(o.optJSONArray("rows")), who = who)
     }.getOrDefault(DirectStatus(DirectState.CONNECTING))
 
     fun start() {
@@ -91,7 +93,8 @@ class DirectSource(private val context: Context) {
 
     private fun token(force: Boolean): OvToken? {
         val c = prefs.getString(KEY_TOKEN, null)?.let { runCatching { tokenOf(JSONObject(it)) }.getOrNull() }
-        if (!force && c != null && c.exp - System.currentTimeMillis() > RENEW_MS) return c
+        // 没有 who 的是 #1667 之前缓存的令牌: 换一次, 好拿到真名
+        if (!force && c != null && c.who != null && c.exp - System.currentTimeMillis() > RENEW_MS) return c
         val r = Api.call(context, "GET", listOf(PATH_OVERVIEW_TOKEN))
         val body = r.body ?: return null
         if (r.error != null) return null
@@ -101,7 +104,9 @@ class DirectSource(private val context: Context) {
 
     private fun tokenOf(o: JSONObject): OvToken {
         val hs = o.optJSONArray("hosts") ?: JSONArray()
-        return OvToken(o.getString("token"), o.getLong("exp"), (0 until hs.length()).map { hs.getJSONObject(it).let { h -> OvHost(h.getString("conn"), h.getString("name"), h.getString("base").trimEnd('/')) } })
+        val w = o.optJSONObject("who")
+        val who = w?.keys()?.asSequence()?.associateWith { k -> w.getJSONObject(k).let { OvWho(it.optString("grant"), it.optString("name")) } }
+        return OvToken(o.getString("token"), o.getLong("exp"), (0 until hs.length()).map { hs.getJSONObject(it).let { h -> OvHost(h.getString("conn"), h.getString("name"), h.getString("base").trimEnd('/')) } }, who)
     }
 
     private suspend fun loop() {
@@ -109,6 +114,7 @@ class DirectSource(private val context: Context) {
         while (scope.isActive) {
             val tok = runCatching { token(false) }.getOrNull()
             var err = "换不到只读令牌"
+            tok?.who?.let { _status.value = _status.value.copy(who = it) }
             if (tok != null && tok.hosts.isEmpty()) {
                 _status.value = _status.value.copy(state = DirectState.NOHOST, error = "还没有能直连的主机")
             } else if (tok != null) {
@@ -147,7 +153,7 @@ class DirectSource(private val context: Context) {
                         got = true
                         val at = System.currentTimeMillis()
                         val sorted = sortRows(rows)
-                        _status.value = DirectStatus(DirectState.LIVE, h.name, at, rows = sorted)
+                        _status.value = DirectStatus(DirectState.LIVE, h.name, at, rows = sorted, who = _status.value.who)
                         prefs.edit().putString(KEY_LAST, h.conn).putString(KEY_SNAP, JSONObject().put("at", at).put("host", h.name).put("rows", JSONArray(sorted.map(::rowJson))).toString()).apply()
                     }
                 }

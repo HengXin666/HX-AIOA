@@ -1,9 +1,10 @@
 import { ACCESS_PREFIX, REFRESH_PREFIX, type DeviceInput, type TokenPair, type UserPublic } from "@hx-aioa/protocol";
 import { randomSecret } from "../auth";
 import { CODE_NOT_CONFIGURED, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NEED_SECRET } from "../constants";
+import { userHub } from "../bus/hub-bus";
 import type { Env } from "../env";
 import { ApiFail } from "../http";
-import { ACCESS_TTL_SEC, ERR_BAD_REFRESH, ERR_TOO_MANY, USER_HUB_PREFIX } from "./constants";
+import { ACCESS_TTL_SEC, ERR_BAD_REFRESH, ERR_TOO_MANY } from "./constants";
 import { signAccess, verifyAccess } from "./crypto";
 import { Directory } from "./directory";
 import { LoginThrottle } from "./throttle";
@@ -111,6 +112,6 @@ export class Accounts {
   }
 
   userHub(user: UserPublic): DurableObjectStub<import("../hub").Hub> {
-    return this.env.HUB.get(this.env.HUB.idFromName(USER_HUB_PREFIX + user.id));
+    return userHub(this.env, user.id);
   }
 }

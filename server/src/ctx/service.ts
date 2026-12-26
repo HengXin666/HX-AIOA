@@ -27,7 +27,8 @@ import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
 import type { RotateSwitch } from "../cloud-agent/rotate";
 
-export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
+export type { WsHost } from "../bus/hub-bus";
+import type { WsHost } from "../bus/hub-bus";
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
