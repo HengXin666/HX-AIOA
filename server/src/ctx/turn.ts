@@ -33,6 +33,6 @@ export async function turnResult(c: CtxReq): Promise<Response> {
   noteRead(rd, room, WHAT_TURN);
   const open = new CtxReader(c.core, c.grant, rd.guard, null);
   const from = new Set(agents.map((a) => `ctx:${a.id}`));
-  const replies = (await open.all((await c.core.store.inChannel(room, seq, CTX_REPLY_SCAN)).filter((x) => x.reply?.seq === seq))).filter((m) => from.has(m.from));
+  const replies = (await open.all(await c.core.store.repliesTo(room, seq, CTX_REPLY_SCAN))).filter((m) => from.has(m.from));
   return relayRoomHeader(rd, json({ seq, room, agents, replies: ctxDisplay(replies, open.names) } satisfies CtxTurnResult), room);
 }

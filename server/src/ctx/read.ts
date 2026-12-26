@@ -203,7 +203,7 @@ export async function thread(c: CtxReq): Promise<Response> {
   const out = outOf(c.url);
   const n = clampInt(c.url.searchParams.get("around"), CTX_AROUND_DEFAULT, CTX_AROUND_MAX);
   const chain = await chainOf(rd, ev, room);
-  const replies = await rd.all((await store.inChannel(room, ev.seq, CTX_REPLY_SCAN)).filter((x) => x.reply?.seq === ev.seq));
+  const replies = await rd.all(await store.repliesTo(room, ev.seq, CTX_REPLY_SCAN));
   const around = await rd.all([...await store.groupBefore(room, ev.seq, n, true), ...await store.inChannel(room, ev.seq, n, true)]);
   if (out.format === "text") {
     const seen = new Map<number, CtxMsg>();
