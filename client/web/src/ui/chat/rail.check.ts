@@ -29,11 +29,11 @@ ok(onlineBadge(botOnline(down, none, now)).text === "离线" && onlineNote(botOn
 ok(onlineNote(botOnline(hark, none, now)) === "", "在线不写原因");
 
 ok(cloudQuotaDue(undefined, now, false), "没取过的要取");
-ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS + 1, now, true) && cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, true), "在看的每 10 分钟");
+ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS + 1, now, true) && cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, true), "在看的每 20 分钟");
 ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, false) && cloudQuotaDue(now - CLOUD_QUOTA_STALE_MS, now, false), "不在看的 30 分钟");
-ok(CLOUD_QUOTA_WATCH_MS === 600_000 && CLOUD_QUOTA_STALE_MS === 1_800_000, "#1495 降频: 10 分钟 / 30 分钟");
+ok(CLOUD_QUOTA_WATCH_MS === 1_200_000 && CLOUD_QUOTA_STALE_MS === 1_800_000, "#1495 #23241 降频: 20 分钟 / 30 分钟");
 ok(cloudQuotaSettleDelay(undefined, now) === CLOUD_QUOTA_SETTLE_MS && cloudQuotaSettleDelay(now - CLOUD_QUOTA_WATCH_MS - 1, now) === CLOUD_QUOTA_SETTLE_MS, "很久没读过: 落定后 3 秒");
-ok(cloudQuotaSettleDelay(now - 60_000, now) === CLOUD_QUOTA_WATCH_MS - 60_000, "1 分钟前刚读过: 顺延到满 10 分钟");
+ok(cloudQuotaSettleDelay(now - 60_000, now) === CLOUD_QUOTA_WATCH_MS - 60_000, "1 分钟前刚读过: 顺延到满 20 分钟");
 ok(JSON.stringify(cloudQuotaStopped(["a", "b"], ["b", "c"])) === '["a"]', "只有停下的算, 刚开始的不算");
 
 ok(JSON.stringify(workingIds(busy.typing, now)) === '["ctx:h"]', "在干活的 id");

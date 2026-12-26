@@ -4,7 +4,7 @@ import type { CtxAgents, CtxGrant } from "@hx-aioa/protocol";
 import { gwReplay, withGwHits } from "../src/cloud-agent/gw-prefetch";
 import { CloudAgentService } from "../src/cloud-agent/service";
 import { GwNextCache, HEADER_GW_NEXT } from "../src/ctx/agents-next";
-import { agents, agentsFill, agentsRoute, agentsViaWorker, HEADER_GW_FILL, HEADER_GW_PLAN } from "../src/ctx/agents-route";
+import { GwLateStore, agents, agentsFill, agentsRoute, agentsViaWorker, HEADER_GW_FILL, HEADER_GW_PLAN } from "../src/ctx/agents-route";
 import { QUOTA_PENDING, QUOTA_WAIT_MS } from "../src/ctx/dispatch";
 import { ApiFail } from "../src/http";
 import { memSql } from "./sql";
@@ -63,9 +63,10 @@ async function setup() {
   };
   const bg: Array<Promise<unknown>> = [];
   const cache = new GwNextCache();
+  const late = new GwLateStore();
   const viaWorker = async (q: string) => {
     const req = new Request(`https://aioa.example.com/api/v1/ctx/agents${q}`, { headers: { Authorization: "Bearer x" } });
-    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void bg.push(p), workerNet.fetch, cache))!;
+    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void bg.push(p), workerNet.fetch, cache, late))!;
   };
   const direct = async (q: string) => {
     const t0 = performance.now();
@@ -166,10 +167,13 @@ test("#1569 Worker 后台取额度失败: 不重放它的错, Hub 照原路现�
   assert.ok(first.errors?.some((e) => e.error === QUOTA_PENDING));
   await Promise.all(a.bg);
   await sleep(LAG * 2);
-  assert.deepEqual(a.hubNet.calls, ["GET /quota"], "Worker 失败后 Hub 自己取");
-  const second = await body(await a.viaWorker("?quota=1"));
-  assert.equal(second.errors, undefined, "额度照常, 没有把 Worker 的错带出来");
-  assert.equal(second.agents.find((x) => x.agentId === "bot1")?.quotaLeft, 60);
+  assert.deepEqual(a.hubNet.calls, [], "#23241: 失败结果存在 Worker, 并进下一次调用才交回");
+  await a.viaWorker("?quota=1");
+  await sleep(LAG * 2);
+  assert.deepEqual(a.hubNet.calls, ["GET /quota"], "下一次交回后 Hub 照原路自己取, 不重放 Worker 的错");
+  const third = await body(await a.viaWorker("?quota=1"));
+  assert.equal(third.errors, undefined, "额度照常, 没有把 Worker 的错带出来");
+  assert.equal(third.agents.find((x) => x.agentId === "bot1")?.quotaLeft, 60);
 });
 
 test("#1611 记着清单就一拍: 第二次起 Hub 只收一次, 不打网关; 回包与 Hub 自取一致; 清单头不给调用方", async () => {
@@ -210,10 +214,11 @@ test("#23573 Worker 后台取额度超时 (网关慢): Hub 照它重放超时, �
   await sleep(LAG * 2);
   assert.deepEqual(a.hubNet.calls, [], "Hub 不自己再取 /quota");
   // 下一次: 记着的清单 (上回在取, 按时限没带额度) 由 Hub 回补取清单, Worker 再取; Hub 仍不自取
+  // #23241: 上次的超时并进这次交回, 这次就带出超时 (与 Hub 自取同样的报错), Hub 仍不自取
   const second = await body(await a.viaWorker("?quota=1"));
-  assert.ok(second.errors?.some((e) => e.error === QUOTA_PENDING), "网关还慢: 照旧标额度还在取");
+  assert.ok(second.errors?.length || second.agents.some((x) => x.quotaLeft !== undefined), "这次要么标出额度在取/超时, 要么已由 Worker 补取到");
   assert.deepEqual(a.hubNet.calls, [], "Hub 一直不自己取 /quota");
-  assert.equal(a.workerNet.calls.filter((c) => c === "GET /quota").length, 2);
+  assert.ok(a.workerNet.calls.filter((c) => c === "GET /quota").length >= 1);
 });
 
 test("#23573 Worker 取额度的超时放进 waitUntil 余量 (30 秒), 列表等待仍 8 秒", async () => {

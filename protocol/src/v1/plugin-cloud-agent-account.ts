@@ -191,16 +191,16 @@ export type CloudRun = {
   replyId?: string;
 };
 
-// 额度什么时候重取 (#861, #1495 降频, 两端同表, 安卓 proto QuotaLines.kt): 有界面在看的账号 (插件里选中的, 右栏我接入的) 每 10 分钟, 其余 30 分钟补一次;
-// 回合落定后再取一次 (上游记账有延迟, 至少等 3 秒), 离上次读数不足 10 分钟就顺延到满 10 分钟; 只在页面在前台时取
-export const CLOUD_QUOTA_WATCH_MS = 10 * 60_000;
+// 额度什么时候重取 (#861, #1495 降频, #23241 再降, 两端同表, 安卓 proto QuotaLines.kt): 有界面在看的账号 (插件里选中的, 右栏我接入的) 每 20 分钟, 其余 30 分钟补一次;
+// 回合落定后再取一次 (上游记账有延迟, 至少等 3 秒), 离上次读数不足 20 分钟就顺延到满 20 分钟; 只在页面在前台时取
+export const CLOUD_QUOTA_WATCH_MS = 20 * 60_000;
 export const CLOUD_QUOTA_STALE_MS = 30 * 60_000;
 export const CLOUD_QUOTA_SETTLE_MS = 3_000;
 // 服务端 Hub 内存里同一账号读数复用这么久, 多个界面与派活候选共用一次网关请求 (#1495)
 export const CLOUD_QUOTA_SERVE_MS = 60_000;
 /** 这条额度该不该重取: 从没取过, 或上次取到的超过在看 / 不在看各自的间隔。 */
 export const cloudQuotaDue = (at: number | undefined, now: number, watched: boolean): boolean => now - (at ?? 0) >= (watched ? CLOUD_QUOTA_WATCH_MS : CLOUD_QUOTA_STALE_MS);
-/** 落定后多久重取: 至少 CLOUD_QUOTA_SETTLE_MS, 且离上次读数满 CLOUD_QUOTA_WATCH_MS (#1495, 满载时每账号每界面每小时最多 6 次)。 */
+/** 落定后多久重取: 至少 CLOUD_QUOTA_SETTLE_MS, 且离上次读数满 CLOUD_QUOTA_WATCH_MS (#1495, #23241: 满载时每账号每界面每小时最多 3 次)。 */
 export const cloudQuotaSettleDelay = (at: number | undefined, now: number): number => Math.max(CLOUD_QUOTA_SETTLE_MS, (at ?? 0) + CLOUD_QUOTA_WATCH_MS - now);
 /** 两次在线状态之间停止工作 (回合落定) 的 Agent: 它们的额度要失效重取; 回合开始还没花额度, 不算 (#1495)。 */
 export function cloudQuotaStopped(before: readonly string[], after: readonly string[]): string[] {

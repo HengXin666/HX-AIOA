@@ -103,7 +103,7 @@ const stale = new Emitter<string>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /**
- * 额度失效 (#861, #1495): 发出消息或回合落定时调; 按协议 cloudQuotaSettleDelay 等 (至少 3 秒, 离上次读数满 10 分钟) 再通知在看的界面重取,
+ * 额度失效 (#861, #1495): 发出消息或回合落定时调; 按协议 cloudQuotaSettleDelay 等 (至少 3 秒, 离上次读数满 20 分钟) 再通知在看的界面重取,
  * 这期间同一账号再失效只算一次, 不改存着的读数时刻, 满载时每账号每界面每小时最多取 6 次。
  */
 export function invalidateQuota(gw: string, id: string, delay = cloudQuotaSettleDelay(readCache(gw)[id]?.at, Date.now())): void {
