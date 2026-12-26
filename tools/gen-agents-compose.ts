@@ -4,10 +4,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 export const OUT = "cli/src/agents-compose.gen.mjs";
-const HEAD = "// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池是同一份代码 (#1803)\n";
+const HEAD = "// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池, 服务端自动换人是同一份代码 (#1803, #1853)\n";
 
 export async function render(): Promise<string> {
-  const r = await build({ stdin: { contents: 'export { composeAgents } from "./protocol/src/v1/agents-mirror";', resolveDir: ".", loader: "ts" }, bundle: true, format: "esm", platform: "neutral", target: "es2022", write: false, legalComments: "none", charset: "utf8" });
+  const r = await build({ stdin: { contents: 'export { composeAgents } from "./protocol/src/v1/agents-mirror";\nexport { dispatchFailCore, swapCandidates, swapCause } from "./protocol/src/v1/agent-swap";', resolveDir: ".", loader: "ts" }, bundle: true, format: "esm", platform: "neutral", target: "es2022", write: false, legalComments: "none", charset: "utf8" });
   return HEAD + r.outputFiles[0]!.text;
 }
 

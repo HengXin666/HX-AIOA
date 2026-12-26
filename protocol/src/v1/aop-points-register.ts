@@ -107,14 +107,14 @@ export const AOP_POINTS_REGISTER = {
     core: "core:pick-most-left-in-group (server/src/ctx/quota-watch.ts, 协议 quotaPick / quotaSwitchText / quotaStuckText)",
     issue: "#894",
   },
-  // CLI 派活失败 (#998 片2): 按原因 (无额度 / 网络 / 502 / 未确认) 定重试同一个, 换给谁, 还是放弃; core: 在 cli/src/ctx-failover.mjs
+  // 派活失败 (#998 片2, #1853): 按原因 (无额度 / 网络 / 502 / 未确认) 定重试同一个, 换给谁, 还是放弃; CLI ctx dispatch / swap 与服务端自动换人 (没开工, 送达后没报到) 都过它
   "agent.dispatch.fail": {
-    run: "client",
+    run: "both",
     sync: false,
     subject: "issuer",
     input: { agent: ctx("CtxDispatchAgent"), cause: ctx("DispatchFailCause"), attempt: ctx("number"), candidates: list("QuotaCandidate[]") },
     output: { retry: scalar("boolean?"), to: scalar("string?"), skip: scalar("boolean?") },
-    core: "core:retry-then-next-in-group (cli/src/ctx-failover.mjs, 协议 quotaPick)",
+    core: "core:retry-then-next-in-group (cli/src/ctx-failover.mjs; 服务端 server/src/ctx/auto-swap.ts 用协议 dispatchFailCore, 候选 swapCandidates)",
     issue: "#998",
   },
   // 网关投 run.failed (#1055): 收下后转上游失败; core: 原因映成派活状态 reason (upstream_unreachable network, 原话带 hark_forbidden / 403 时 ip; quota_limit no_quota, auth auth, other send_fail) 与回合卡那一行 (协议 cloudRunFailOf), 切面可改说法或原因

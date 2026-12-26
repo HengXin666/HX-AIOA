@@ -139,6 +139,7 @@ export * from "./v1/kb";
 export * from "./v1/agent-quota";
 export * from "./v1/agent-pick";
 export * from "./v1/agent-pool";
+export * from "./v1/agent-swap";
 export * from "./v1/dispatch-fail";
 export * from "./v1/idle-watch";
 export * from "./v1/reaction";

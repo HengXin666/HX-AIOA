@@ -16,6 +16,7 @@ import { ctxReceiptStats } from "./receipt-stats";
 import { ctxLegacyUse } from "../legacy-use";
 import { releaseRouteByCtx } from "./topic-release";
 import { reconnectByCtx } from "./reconnect";
+import { handOver, noteBase } from "./auto-swap";
 import { generateFace, revokeGrant } from "./grant-points";
 import { listen } from "./listen";
 import { keyStream } from "./key-stream";
@@ -128,6 +129,8 @@ async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   // 议题范围 (#844) 的 "已接入" 说在它的议题里
   if (channel) await agentJoined(core, channel, g.uid, g.id, source, homeTopic(topicReachStrict(core, g), g));
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
+  // 自动换人接手的 (#1853): 报到这一刻把原派活那条转给它
+  await handOver(core, g);
 }
 
 /** 切点 agent.face.generate: 用户设过图或已生成过的不再生成; 切面出错不挡接入。只改 g, 由 firstUse 一并写库。 */
@@ -171,6 +174,7 @@ export async function handleCtx(core: Core, req: Request, url: URL): Promise<Res
   const grant = await grantOf(core, req, url);
   if (!grant) return (await keyRoute(core, req, url)) ?? fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
   core.meter?.as(`ctx:${grant.id}`, grant.name);
+  noteBase(url);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
   await firstUse(core, grant);
   const hit = TABLE.find(req.method, url.pathname);
