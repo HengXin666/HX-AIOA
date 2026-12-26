@@ -17,6 +17,11 @@ export class Timers {
 
   constructor(private readonly storage: DurableObjectStorage) {}
 
+  /** 计量入口名 (#1676): 声明过的软定时名字有限, 记全名 (分得清同一插件的几个闹钟); 其余带 id 的只记前缀。 */
+  labelOf(name: string): string {
+    return this.softNames.has(name) ? name : name.split(":")[0]!;
+  }
+
   /** 声明哪些名字是软定时 (插件宿主建起时调)。 */
   declareSoft(names: readonly string[]): void {
     for (const n of names) this.softNames.add(n);

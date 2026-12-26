@@ -502,7 +502,7 @@ export class Hub extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     await this.timers.drain(Date.now(), async (name) => {
-      this.meter.relabel(`alarm ${name.split(":")[0]}`);
+      this.meter.relabel(`alarm ${this.timers.labelOf(name)}`);
       await this.timers.run!(name);
     });
   }

@@ -92,3 +92,12 @@ test("run 抛错: 到期的仍删掉 (同改前), 闹钟照常设", async () => 
   assert.deepEqual(d.kv.get("timers"), { b: 9_000 });
   assert.equal(d.alarm(), 9_000);
 });
+
+test("闹钟计量入口名 (#1676): 声明过的软定时记全名, 分得清同一插件的几个闹钟; 带 id 的只记前缀, 种类有界", () => {
+  const t = new Timers({} as DurableObjectStorage);
+  t.declareSoft([TIMER_FOLLOW, "cloud-agent:bridge"]);
+  assert.equal(t.labelOf(TIMER_FOLLOW), "cloud-agent:follow");
+  assert.equal(t.labelOf("cloud-agent:bridge"), "cloud-agent:bridge");
+  assert.equal(t.labelOf("card:abc123"), "card");
+  assert.equal(t.labelOf("fallback"), "fallback");
+});
