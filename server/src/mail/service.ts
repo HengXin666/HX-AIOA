@@ -28,8 +28,8 @@ const RECENT_DOCS = 50;
 // 卡的落库改动按窗口合并 (#1608): 距上次落库超过窗口的第一封立刻落库, 窗口内后来的到点一次落库; 要响铃的不排队
 export const CARD_BATCH_MS = 60_000;
 export const CARD_TIMER = "mail-card";
-const RINGING = new Set(["alert", "push"]);
 type MailEv = Envelope & { kind: "event" };
+const rings = (r: RouteInfo): boolean => r.action === "alert" || r.action === "push";
 
 export type DocIn = { input: MailInput; via: MailVia; dedupe: string | null; who: Principal };
 export type DocOut = { id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean };
@@ -93,7 +93,7 @@ export class MailService {
     const { prev, fresh } = cardNow(core);
     // 要新起一张时攒着的不再算: 它们已随帧上过旧卡, 主人读过那张
     const docs = fresh ? [doc] : [...(this.batch?.docs ?? []), doc];
-    if (RINGING.has(route.action) || fresh || !prev || now - this.wrote >= CARD_BATCH_MS) return this.write(core, docs, route, now);
+    if (rings(route) || fresh || !prev || now - this.wrote >= CARD_BATCH_MS) return this.write(core, docs, route, now);
     this.batch = { docs, route };
     previewCard(core, prev, docs);
     await this.timers?.set(CARD_TIMER, this.wrote + CARD_BATCH_MS, true);
