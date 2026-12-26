@@ -111,6 +111,12 @@ export class PendingCards {
     return [...list, ...add.filter((e) => e.seq <= ceil)].sort((x, y) => evCursor(x) - evCursor(y)).slice(0, limit);
   }
 
+  /** 内存里有没有满足 ok 的卡 (#1794 第四片: 回复段只在这个群没有没落库的卡时答)。 */
+  any(ok: (e: Envelope) => boolean): boolean {
+    for (const e of this.byId.values()) if (ok(e)) return true;
+    return false;
+  }
+
   private pick(list: Envelope[], ok: (e: Envelope) => boolean): Envelope[] {
     if (!this.byId.size) return [];
     const ids = new Set(list.map((e) => e.id));

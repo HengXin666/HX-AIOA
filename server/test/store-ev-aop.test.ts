@@ -25,7 +25,7 @@ async function script(s: EventStore | EvStore): Promise<unknown[]> {
   const a = await s.put(msg("e1", "一"), 1);
   out.push(a, await s.put(msg("e2", "二", { cid: "c2", dedupeKey: "k2" }), 2), await s.put(msg("e3", "三", { topic: 7 }), 3), await s.put(msg("e4", "四", { by: "u2" } as Partial<Envelope>), 4));
   out.push(await s.pendOpen(msg("e5", "开张", { dedupeKey: "k5" })), await s.hold(msg("e3", "三改"), await s.get("e3")), await s.rewriteGoing(msg("e1", "x")), await s.settleInPlace(msg("e1", "x")), await s.rewrite({ ...a, data: { title: "一改", severity: "normal" } } as Envelope));
-  out.push(await s.lost("e1"), await s.get("e2"), await s.inChannel(G, 0, 10), await s.inChannelSince(G, 0, 10, true), await s.lastBy(G, "user:u1"), await s.lastBefore(G, 1003));
+  out.push(await s.lost("e1"), await s.get("e2"), await s.inChannel(G, 0, 10), await s.inChannelSince(G, 0, 10, true), await s.repliesTo(G, 1, 10), await s.lastBy(G, "user:u1"), await s.lastBefore(G, 1003));
   out.push(await s.topicBefore(7, 99, 5), await s.groupBefore(G, 99, 5), await s.scanBefore(G, 99, 5), await s.unreadBetween(G, 0, 99, "u1", 10), await s.floor());
   out.push(await s.withCards([], 0), await s.bySeq(2), await s.bySeqs([1, 2]), await s.byCid("c2", 0), await s.byDedupe("user:u1|k2"), await s.byDedupePrefix("user:u1|"));
   out.push(await s.since(0, 10), await s.since(0, 10, "event"), await s.sinceIn([G], 0, 10), await s.recentIn([G], 3), await s.before(99, 10, "event"), await s.recent(3), await s.head());
