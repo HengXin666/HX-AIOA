@@ -167,10 +167,10 @@ async function fullTurn(t: ReturnType<typeof setup>, o: { chat?: boolean } = {})
 
 const atPeer = (evs: Envelope[]) => evs.filter((e) => e.mentions?.includes(PEER));
 
-test("core (没有 VPS): 一回合 INSERT 3, DELETE 语句 3 (删掉 1 行), UPDATE 1, 回执单发一条 @ 起回合的人 (改前的数)", async () => {
+test("core (没有 VPS): 一回合 INSERT 2, DELETE 语句 2 (删 0 行), UPDATE 1, 回执单发一条 @ 起回合的人 (开张卡只在内存, #1631)", async () => {
   const t = setup(memSql(), { plugin: false });
   const r = await fullTurn(t);
-  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone, upd: r.upd, seq: r.seq }, { ins: 3, del: 3, gone: 1, upd: 1, seq: 1 }, "开张插 (先删 0 行), 首段删旧插新, 回执插 (先删 0 行); 落定原地 UPDATE (记 rev 顺手改 sqlite_sequence)");
+  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone, upd: r.upd, seq: r.seq }, { ins: 2, del: 2, gone: 0, upd: 1, seq: 2 }, "开张只在内存 (预留自增号改 sqlite_sequence, #1631), 首段插 (先删 0 行), 回执插 (先删 0 行); 落定原地 UPDATE (记 rev 顺手改 sqlite_sequence)");
   console.log("core 每回合语句:", JSON.stringify({ open: r.open, first: r.first, total: { ins: r.ins, del: r.del, upd: r.upd, seqUpd: r.seq } }));
   const msgs = t.roomMsgs().filter((e) => e.seq > r.ask.seq);
   assert.equal(msgs.length, 2, "回合卡 + 回执");
@@ -281,7 +281,7 @@ test("VPS 不通: 新回合照 core 写 ev; 进行中掉线的回合整回合退
   vps.st.down = true;
   const t = setup(memSql(), { plugin: true, store: vps });
   const r = await fullTurn(t);
-  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone }, { ins: 3, del: 3, gone: 1 }, "同 core");
+  assert.deepEqual({ ins: r.ins, del: r.del, gone: r.gone }, { ins: 2, del: 2, gone: 0 }, "同 core (开张卡只在内存, #1631)");
   assert.equal(t.peerWs.frames.filter((f) => f.t === "turn").length, 0, "不发临时帧");
   // 回合中途掉线 (首段之后)
   const vps2 = fakePstore();
