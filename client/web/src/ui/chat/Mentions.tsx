@@ -52,6 +52,8 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
 export function useMentionNames(channel: string, mentions: readonly string[] | undefined): string[] | undefined {
   const bots = useChatBots(channel);
   const polls = useChatPolls(channel);
+  // @ 到人 (#1781 Agent 正文认出的也算) 按本地成员名单取显示名, 名字含空格或带 "#2" 序号时也只亮名字那段 (同安卓按成员名比)
+  const people = useRoster(channel, !!mentions?.some((id) => id !== MENTION_ALL && !id.includes(":")));
   if (!mentions?.length || !channel) return undefined;
   const agents = chats.meta(channel)?.agents;
   // 成员没有 keyId 对不上 "agent:<keyId>" 时, 退回本群定时巡群的名字; 高亮只认正文里真有的 "@名字"
@@ -60,7 +62,8 @@ export function useMentionNames(channel: string, mentions: readonly string[] | u
     if (agents) return [agents.find((a) => MENTION_AGENT_PREFIX + a.keyId === id)?.name ?? ""];
     return (polls ?? []).map((p) => p.name);
   };
-  const names = [...new Set(mentions.flatMap((id) => { const b = bots?.find((x) => x.id === id)?.name; return b ? [b] : agentName(id); }))].filter((n): n is string => !!n);
+  const person = (id: string): string[] => { const m = people?.find((x) => x.id === id); return m ? [m.display || m.name] : []; };
+  const names = [...new Set(mentions.flatMap((id) => { const b = bots?.find((x) => x.id === id)?.name; return b ? [b] : [...agentName(id), ...person(id)]; }))].filter((n): n is string => !!n);
   return names.length ? names : undefined;
 }
 

@@ -380,7 +380,7 @@ const SUB = {
     if (files.length) return sendFiles(ready(p), v, body, files);
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
     if (v.json) return json({ ...r, cid: body.cid });
-    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}${receipt({ ...r, cid: body.cid }, "发")}`);
+    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}${r.at?.length ? ` 正文认出 ${r.at.map((n) => `@${n}`).join(" ")}` : ""}${receipt({ ...r, cid: body.cid }, "发")}`);
   },
   async working(p, v) {
     const room = need(v.room, " --room 群");
@@ -437,7 +437,7 @@ async function sendFiles(cfg, v, body, files) {
   const post = (text, file, i) => call(cfg, "POST", `${PATH_CTX}/send`, { ...body, text, cid: i ? `${body.cid}#${i}`.slice(-CID_MAX) : body.cid, ...(file ? { file } : {}) });
   const r = await sendWithFiles({ files, text: body.text.trim() ? body.text : "", upload, post });
   if (v.json) json(r);
-  else for (const m of r.sent) out(`已发送 #${m.seq}${m.file ? ` 附件 ${m.file.name} (${m.file.mime})` : ""}${m.dup ? " (重发, 回原来那条)" : ""}`);
+  else for (const m of r.sent) out(`已发送 #${m.seq}${m.file ? ` 附件 ${m.file.name} (${m.file.mime})` : ""}${m.dup ? " (重发, 回原来那条)" : ""}${m.at?.length ? ` 正文认出 ${m.at.map((n) => `@${n}`).join(" ")}` : ""}`);
   return reportFailed(r.failed);
 }
 

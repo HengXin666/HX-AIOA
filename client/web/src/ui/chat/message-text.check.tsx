@@ -1,6 +1,6 @@
 // 群消息 Markdown 正文自测 (#416): node --import tsx client/web/src/ui/chat/message-text.check.tsx (不进应用包)
 import { renderToStaticMarkup } from "react-dom/server";
-import { MessageText } from "./MessageText";
+import { MentionNames, MessageText } from "./MessageText";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -26,5 +26,17 @@ const named = renderToStaticMarkup(<MessageText text="@Hark 2 @Claude Code 看�
 ok(mention("@Hark 2").test(named) && mention("@Claude Code").test(named), "含空格的名字整段着色");
 ok(!mention("@Hark").test(named), "不只亮前半截");
 ok(mention("@Hark").test(html("@Hark 2 看下")), "没给名字时照旧按空白切");
+
+// #1781: Agent 正文 @ 到人, 两端只亮名字那段 (同安卓 Markdown.kt): 紧跟中文, 带同名序号 #2, 全角 ＠, 紧跟标点
+const hx = (t: string) => renderToStaticMarkup(<MessageText text={t} names={["Heng_Xin"]} />);
+ok(mention("@Heng_Xin").test(hx("@Heng_Xin验收")) && hx("@Heng_Xin验收").includes("</span>验收"), "名字后紧跟中文只亮名字");
+ok(mention("@Heng_Xin#2").test(hx("@Heng_Xin#2 验收")), "同名序号 #2 跟名字一起亮");
+ok(mention("@Heng_Xin#2").test(hx("@Heng_Xin#2验收")), "#2 后紧跟中文也只亮到序号");
+ok(mention("＠Heng_Xin").test(hx("＠Heng_Xin 看下")), "全角 ＠ 认得的名字");
+ok(mention("＠小明").test(html("＠小明 看下")), "全角 ＠ 没给名字也按空白切");
+ok(mention("@Heng_Xin").test(hx("@Heng_Xin：好了")) && mention("@小明").test(html("@小明、看下")), "名字后紧跟中文标点只亮名字");
+ok(!mention("@Heng_Xin").test(hx("@Heng_Xinabc")), "英文名后接着字母是另一个词");
+const ctx = renderToStaticMarkup(<MentionNames.Provider value={["Hark 2"]}><MessageText text="@Hark 2看下" /></MentionNames.Provider>);
+ok(mention("@Hark 2").test(ctx), "卡片里的正文段用外层 MentionNames");
 
 console.log(`message-text.check: ${n} 项通过`);

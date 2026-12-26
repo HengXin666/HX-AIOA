@@ -163,6 +163,18 @@ test("ctx listen --exec (text): 群 id 取 X-Ctx-Room 头给 AIOA_CTX_ROOM, 成�
   }
 });
 
+test("ctx send: 正文手写 @ 认出的人回显出来 (#1781)", async () => {
+  const srv = await fakeServer(({ path }) => (path === `${CTX}/send` ? { json: { seq: 4520, ts: 1, at: ["Heng_Xin"] } } : undefined));
+  const env = { AIOA_CTX_SERVER: srv.base, AIOA_CTX_TOKEN: "hxc_env" };
+  try {
+    const s = await run(home(), srv.base, ["ctx", "send", "g1", "@Heng_Xin做完了"], env);
+    assert.equal(s.code, 0, s.stderr);
+    assert.equal(s.stdout, "已发送 #4520 正文认出 @Heng_Xin\n");
+  } finally {
+    await srv.close();
+  }
+});
+
 test("ctx send: 请求体 {room, text, reply}; 环境变量令牌优先", async () => {
   const srv = await fakeServer(({ path }) => (path === `${CTX}/send` ? { json: { seq: 4516, ts: 1 } } : undefined));
   const env = { AIOA_CTX_SERVER: srv.base, AIOA_CTX_TOKEN: "hxc_env" };

@@ -44,6 +44,10 @@ class LinkShotActivity : ComponentActivity() {
                             val md = MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt)
                             MESSAGES.forEach { MarkdownText(it, md) }
                             KitRepoChip("HengXin666/HX-AIOA", { openRepo(this@LinkShotActivity, REPO) })
+                            // @ 只亮名字那段 (#1781): 这条消息 @ 到 Heng_Xin, 紧跟中文, 同名序号, 全角, 紧跟标点各一条
+                            Text("@ 实测 #1781", color = c.text)
+                            val at = md.copy(at = listOf("Heng_Xin"))
+                            MENTIONS.forEach { MarkdownText(it, at) }
                         }
                     }
                 }
@@ -55,6 +59,7 @@ class LinkShotActivity : ComponentActivity() {
         const val REPO = "https://github.com/HengXin666/HX-AIOA"
         // 各占一行不折行, 脚本按节点位置点; 一条中文紧跟, 一条没写协议
         val MESSAGES = listOf("https://github.com/HengXin666/HX-AIOA，看一下", "仓库 github.com/HengXin666/HX-AIOA 也能点")
+        val MENTIONS = listOf("@Heng_Xin做完了 (回合卡正文)", "@Heng_Xin#2验收 (同名序号)", "＠Heng_Xin看下 (全角)", "@Heng_Xin，改好了 (紧跟标点)")
     }
 }
 

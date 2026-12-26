@@ -1,5 +1,6 @@
 import { TURN_FRAME, TURN_GONE_FRAME, defaultPriority, parseMsgCard, type Envelope, type LiveTurn, type MsgCard, type TurnFrame, type TurnGoneFrame } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
+import { botTextMentions, wantsTextMentions } from "../bot-mentions";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { turnInput, turnRoute } from "../ctx/send";
@@ -142,7 +143,9 @@ async function stepLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now:
         continue;
       }
     }
-    const ev = { id, seq: was?.ev.seq ?? 0, ts: was?.ev.ts ?? now, kind: "event", source: x.source, priority: defaultPriority("event", input.data), channel: x.room, dedupeKey: w.key, data: input.data, route: turnRoute(core, x.room), ...(input.topic ? { topic: input.topic } : {}), ...(input.reply ? { reply: input.reply } : {}) } as Envelope;
+    const raw = { id, seq: was?.ev.seq ?? 0, ts: was?.ev.ts ?? now, kind: "event", source: x.source, priority: defaultPriority("event", input.data), channel: x.room, dedupeKey: w.key, data: input.data, route: turnRoute(core, x.room), ...(input.topic ? { topic: input.topic } : {}), ...(input.reply ? { reply: input.reply } : {}) } as Envelope;
+    // 进行中这段不过 pipeline, 正文 @名字 同落库那一路认 (#1781), 临时帧里两端就只亮名字
+    const ev = wantsTextMentions(raw) ? await botTextMentions(core, raw) : raw;
     list.push({ room: x.room, ev, card: w.card, mine: true, at: now });
   }
   if (!list.length) return 0;

@@ -15,7 +15,7 @@ import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
-import { MessageText } from "./chat/MessageText";
+import { MentionNames, MessageText } from "./chat/MessageText";
 import { agentMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
 import { KbRefLine } from "./chat/KbRefs";
 import { useMentionNames } from "./chat/Mentions";
@@ -201,7 +201,11 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         </span>
       )}
       {topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : asked ? <FlowConfirmCardView run={asked.run} confirm={asked.confirm} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
-      {card && <MsgCardView card={card} channel={m.channel} />}
+      {card && (
+        <MentionNames.Provider value={mentionNames}>
+          <MsgCardView card={card} channel={m.channel} />
+        </MentionNames.Provider>
+      )}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

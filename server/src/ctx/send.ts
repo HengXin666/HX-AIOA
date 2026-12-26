@@ -131,7 +131,8 @@ export async function sendAs(c: CtxReq, body: CtxSendRequest, extra?: Pick<Event
   const shared = core.rooms.shared(body.room);
   const ev = await core.pipeline.fromInput(input, { source, ...(body.cid ? { cid: body.cid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
   core.presence.sent(body.room, source.id);
-  return { seq: ev.seq, ts: ev.ts };
+  const heard = (ev.mentions ?? []).filter((id) => !at.mentions.includes(id)).map((id) => core.users.get(id)?.display || id);
+  return { seq: ev.seq, ts: ev.ts, ...(heard.length ? { at: heard } : {}) };
 }
 
 /** 以授权的身份往群里发一条 (#641 网关回复归档, hxoa 会话转发, feed 是桥接回复里拆出的信息流 #705, reply 是引用的那条): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */

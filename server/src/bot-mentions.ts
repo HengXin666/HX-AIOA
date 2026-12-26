@@ -1,4 +1,4 @@
-import { MAX_TITLE_LENGTH, textMentions, type Envelope, type MentionCandidate } from "@hx-aioa/protocol";
+import { MAX_TITLE_LENGTH, textMentions, type Envelope, type MentionCandidate, type MsgCard, type MsgCardPart } from "@hx-aioa/protocol";
 import { aop } from "./aop/run";
 import { isBotSource } from "./bots";
 import { roomMentions } from "./chat";
@@ -13,15 +13,47 @@ export async function botTextMentions(core: Core, ev: Envelope): Promise<Envelop
   if (!wantsTextMentions(ev)) return ev;
   const text = (ev.data.summary ?? ev.data.title)!;
   const mentions = ev.mentions ?? [];
-  const out = await aop.run(core, "message.mention.text", { room: ev.channel, source: ev.source, text, mentions, people: roomPeople(core, ev.channel) }, async (x) => {
-    const r = textMentions(x.text, x.people);
-    return { text: r.text, mentions: [...x.mentions, ...r.ids] };
-  });
-  if (out.text === text && out.mentions.length === mentions.length) return ev;
-  const data = { ...ev.data, title: out.text.split("\n")[0]!.slice(0, MAX_TITLE_LENGTH) || ev.data.title };
+  const people = roomPeople(core, ev.channel);
+  const said = (t: string, at: string[]) =>
+    aop.run(core, "message.mention.text", { room: ev.channel, source: ev.source, text: t, mentions: at, people }, async (x) => {
+      const r = textMentions(x.text, x.people);
+      return { text: r.text, mentions: [...x.mentions, ...r.ids] };
+    });
+  const out = await said(text, mentions);
+  // 回合卡与聚合卡两端按 card.parts 画 (MsgCard.tsx, 安卓 GroupRoomParts): 每个正文段同样过切点
+  const card = ev.data.card && (await cardMentions(ev.data.card, out.mentions, said));
+  const all = card?.mentions ?? out.mentions;
+  if (out.text === text && all.length === mentions.length && !card?.changed) return ev;
+  const data = { ...ev.data, title: out.text.split("\n")[0]!.slice(0, MAX_TITLE_LENGTH) || ev.data.title, ...(card?.changed ? { card: card.card } : {}) };
   if (ev.data.summary !== undefined || out.text !== data.title) data.summary = out.text;
-  const ids = roomMentions(out.mentions, () => true);
+  const ids = roomMentions(all, () => true);
   return { ...ev, data, ...(ids.length ? { mentions: ids } : {}) };
+}
+
+type Said = (text: string, mentions: string[]) => Promise<{ text: string; mentions: string[] }>;
+
+async function cardMentions(card: MsgCard, mentions: string[], said: Said): Promise<{ card: MsgCard; mentions: string[]; changed: boolean }> {
+  let at = mentions;
+  let changed = false;
+  const fix = async (parts: MsgCardPart[]): Promise<MsgCardPart[]> => {
+    const next: MsgCardPart[] = [];
+    for (const p of parts) {
+      if (p.type !== "markdown" || !/[@＠]/.test(p.text)) {
+        next.push(p);
+        continue;
+      }
+      const r = await said(p.text, at);
+      at = r.mentions;
+      changed ||= r.text !== p.text;
+      next.push(r.text === p.text ? p : { ...p, text: r.text });
+    }
+    return next;
+  };
+  const parts = await fix(card.parts);
+  const segs: MsgCard["segs"] = card.segs ? [] : undefined;
+  for (const s of card.segs ?? []) segs!.push({ ...s, parts: await fix(s.parts) });
+  const next: MsgCard = { ...card, parts, ...(segs ? { segs } : {}) };
+  return { card: next, mentions: at, changed };
 }
 
 /** 同步预判 (入库路径不为每条消息多等一拍): 机器人发的, 不是 HTML 卡片, 正文里有 @ 才过切点。 */
