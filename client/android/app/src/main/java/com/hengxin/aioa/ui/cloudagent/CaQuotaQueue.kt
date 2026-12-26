@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 
@@ -15,7 +16,7 @@ internal const val CA_QUOTA_TTL_MS = com.hengxin.aioa.proto.QuotaRefresh.STALE_M
 internal const val CA_QUOTA_CONCURRENCY = 2
 internal const val CA_QUOTA_POLL_MS = com.hengxin.aioa.proto.QuotaRefresh.WATCH_MS
 
-/** 一个账号的额度条目: q 为 null 是取不到。 */
+/** 一个账号的额度条目: q 为 null 是取不到; at 为 0 是请求本身没成, 没按账号记 (#1637)。 */
 data class CaQuotaEntry(val at: Long, val q: CaQuotaAccount?)
 
 internal class CaQuotaQueue(
@@ -28,34 +29,40 @@ internal class CaQuotaQueue(
     val entries = mutableStateMapOf<String, CaQuotaEntry>().apply { putAll(initial) }
     private val inflight = mutableSetOf<String>()
 
-    /** 取一个账号; 同一个账号同时只取一次。 */
-    suspend fun fetchOne(id: String) {
-        if (id.isEmpty() || !inflight.add(id)) return
+    /** 取一个账号; 同一个账号同时只取一次。回 false 是请求本身没成 (#1637), 这次不按账号记。 */
+    suspend fun fetchOne(id: String): Boolean {
+        if (id.isEmpty() || !inflight.add(id)) return true
         try {
             val q = try {
                 fetch(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (quotaMissed(e)) {
+                    entries.getOrPut(id) { CaQuotaEntry(0L, null) }
+                    return false
+                }
                 null
             }
             entries[id] = CaQuotaEntry(now(), q)
+            return true
         } finally {
             inflight.remove(id)
         }
     }
 
-    /** 按列表顺序补齐过期的 (watched: 在看的按 2 分钟算), 同时最多 [concurrency] 个。 */
+    /** 按列表顺序补齐过期的 (watched: 在看的按 2 分钟算), 同时最多 [concurrency] 个; 有一个请求本身没成就停这一轮, 剩下的等下次到点。 */
     suspend fun sweep(order: List<String>, watched: Boolean = false) {
         val stale = staleIds(order, entries.mapValues { it.value.at }, now(), if (watched) CA_QUOTA_POLL_MS else CA_QUOTA_TTL_MS)
         val next = AtomicInteger(0)
+        val missed = AtomicBoolean(false)
         coroutineScope {
             repeat(concurrency) {
                 launch {
-                    while (coroutineContext.isActive) {
+                    while (coroutineContext.isActive && !missed.get()) {
                         val i = next.getAndIncrement()
                         if (i >= stale.size) break
-                        fetchOne(stale[i])
+                        if (!fetchOne(stale[i])) missed.set(true)
                     }
                 }
             }
@@ -67,7 +74,7 @@ internal class CaQuotaQueue(
         private val cache = HashMap<String, Map<String, CaQuotaEntry>>()
         fun restore(gateway: String) = cache[gateway].orEmpty()
         fun keep(gateway: String, q: CaQuotaQueue) {
-            cache[gateway] = HashMap(q.entries)
+            cache[gateway] = q.entries.filterValues { it.at > 0L }
         }
 
         private val bus = kotlinx.coroutines.flow.MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16)
@@ -93,4 +100,18 @@ internal suspend fun followQuotaStale(pick: (String, String) -> CaQuotaQueue?): 
             q.fetchOne(k.second)
         }
     }
+}
+
+private const val HTTP_TOO_MANY = 429
+private const val HTTP_SERVER_ERROR = 500
+// 同协议 CLOUD_AGENT_CODE: 网关回的这个账号自己的错
+private const val CLOUD_AGENT_CODE = "cloud_agent"
+
+/**
+ * 请求本身没成 (#1637, 同 Web quotaBus.quotaMissed): 断网, 限流, 不是网关回的 5xx (部署时 Hub 回的 503, Worker 500)。
+ * 和账号无关, 不按账号缓存, 服务恢复后下次到点重取; 网关回的账号自己的错 (cloud_agent, 4xx) 和读不出的回包照旧按账号记。
+ */
+internal fun quotaMissed(e: Throwable): Boolean {
+    val c = (e as? CloudAgentApi.CaError)?.code ?: return false
+    return c == 0 || c == HTTP_TOO_MANY || (c >= HTTP_SERVER_ERROR && e.apiCode != CLOUD_AGENT_CODE)
 }

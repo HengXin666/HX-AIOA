@@ -63,5 +63,10 @@ class CaQuotaMissTest {
         assertNull(q.entries["x"]!!.q)
         assertEquals(clock, q.entries["x"]!!.at)
         assertNotNull(q.entries["y"]!!.q)
+        // 网关回 5xx 且带 cloud_agent 码: 是这个账号的错, 照旧缓存
+        val g = queue { CloudAgentApi.CaError("云端接口返回 403", 502, "cloud_agent") }
+        g.fetchOne("z")
+        assertNull(g.entries["z"]!!.q)
+        assertEquals(clock, g.entries["z"]!!.at)
     }
 }
