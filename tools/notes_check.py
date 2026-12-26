@@ -14,6 +14,8 @@ import sys
 HEAD = re.compile(r"^##\s*更新说明\s*$")
 NEXT = re.compile(r"^##\s")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
+# cubic 等评审机器人把自动摘要追加在正文末尾, 会落进最后一段 (#1697); 从它的起始标记截掉
+BOT_TAIL = "<!-- This is an auto-generated description by cubic. -->"
 SCOPE = re.compile(r"^(安卓|Web)[:：]\s*", re.I)
 NONE = {"无", "- 无"}
 MIN_LEN = 6
@@ -48,7 +50,7 @@ JARGON = [
 
 def section(body: str) -> list[str] | None:
     """更新说明段的非空行; 没有这段返回 None。"""
-    lines = COMMENT.sub("", body or "").splitlines()
+    lines = COMMENT.sub("", (body or "").split(BOT_TAIL)[0]).splitlines()
     for i, line in enumerate(lines):
         if HEAD.match(line.strip()):
             out = []
@@ -115,6 +117,7 @@ def self_test() -> None:
     ok = "## 更新说明\n- 云 Agent 做很久的活, 写完的回复也会进群\n- 安卓: 更新后弹窗更醒目\n\n## 测试方式\n- x"
     assert check(ok) == [], check(ok)
     assert check("## 更新说明\n无\n") == []
+    assert check("## 更新说明\n无\n\n" + BOT_TAIL + "\n---\n## Summary by cubic\nMoves x.\n") == []
     assert check("## 改动说明\n- x") and "缺" in check("## 改动说明\n- x")[0]
     assert check("## 更新说明\n<!-- 写这里 -->\n")
     assert check("## 更新说明\n- fix(ctx): 修好 `bridge-watch.ts` 的门限")
