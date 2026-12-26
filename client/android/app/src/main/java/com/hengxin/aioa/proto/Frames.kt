@@ -76,6 +76,9 @@ sealed interface ServerFrame {
         val kb: String? = null,
         // 表情反应 (#999): reactions 原文, 气泡下一行按 proto/Reactions.kt 画
         val reactions: String? = null,
+        // 原地落定的版本号 (#1463) 与去重键 (#22166): 只在内存里 (帧来的), 进行中回合卡的临时帧按它们对上这一行; 本机库不存, 读出来是 0 / null
+        val rev: Long = 0,
+        val dedupe: String? = null,
     ) : ServerFrame
     /** 表情反应变了 (#999): 整条消息的 reactions 一起下发, 以它为准覆盖本地。 */
     data class Reacted(val frame: ReactionFrame) : ServerFrame
@@ -136,6 +139,10 @@ sealed interface ServerFrame {
     data class WorkspaceUpdate(val conn: String) : ServerFrame
     /** 云 Agent 网关回调到达 (#1169), 推给该接入的主人。 */
     data class CaReply(val gateway: String, val messageId: String, val status: String) : ServerFrame
+    /** 进行中的回合卡 (#22166, 协议 live-turn.ts): 这些卡新出现或改了 (同 key 整张换); full 为真是这个群此刻的全部。没有 seq, 不落库, 不推进游标, 不响铃 (:link 不理)。 */
+    data class Turn(val channel: String, val turns: List<LiveCard<Envelope>>, val full: Boolean) : ServerFrame
+    /** 这些卡不再进行中 (落定或退回 ev), 删掉临时卡。 */
+    data class TurnGone(val channel: String, val keys: List<String>) : ServerFrame
 }
 
 data class MetricPoint(val ts: Long, val values: Map<String, Double>)
@@ -235,6 +242,10 @@ object Frames {
             PushFrames.CTX_GRANT -> ServerFrame.CtxGrantOpened(o.optString("id"))
             PushFrames.WORKSPACE_UPDATE -> ServerFrame.WorkspaceUpdate(o.optString("conn"))
             PushFrames.CA_REPLY -> ServerFrame.CaReply(o.optString("gateway"), o.optString("messageId"), o.optString("status"))
+            LiveTurns.FRAME -> turnFrame(o)
+            LiveTurns.GONE_FRAME -> o.optString(KEY_CHANNEL).ifEmpty { null }?.let { ch ->
+                o.optJSONArray(LiveTurns.KEY_KEYS)?.let { a -> ServerFrame.TurnGone(ch, (0 until a.length()).mapNotNull { a.opt(it) as? String }) }
+            }
             // 终端文件侧栏 (#206): fs_res / fs_data / fs_ack / fs_done / fs_cancel 原样交给 TermFs; dk_* 交给 TermDocker
             else -> when {
                 !o.has(KEY_SID) -> null
@@ -243,6 +254,21 @@ object Frames {
                 else -> null
             }
         }
+    }
+
+    /** turn 帧 (同协议 parseTurnFrame): 没有群或 turns 不是数组整帧不认; 坏的一项丢掉。 */
+    private fun turnFrame(o: JSONObject): ServerFrame.Turn? {
+        val ch = o.optString(KEY_CHANNEL).ifEmpty { null } ?: return null
+        val arr = o.optJSONArray(LiveTurns.KEY_TURNS) ?: return null
+        return ServerFrame.Turn(ch, liveTurns(arr), o.optBoolean(LiveTurns.KEY_FULL))
+    }
+
+    /** GET chats/{channel}/turns 回包与 turn 帧里的 turns 同形: [{ key, ev }]。 */
+    fun liveTurns(arr: JSONArray?): List<LiveCard<Envelope>> = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+        val t = arr?.optJSONObject(i) ?: return@mapNotNull null
+        val key = t.opt("key") as? String ?: return@mapNotNull null
+        val ev = t.optJSONObject(T_EV)?.let { runCatching { V1Decode.envelope(it) }.getOrNull() } ?: return@mapNotNull null
+        LiveCard(key, ev.id, ev.ts, ev.rev, ev.topic, ev.kind == com.hengxin.aioa.Constants.KIND_METRIC, ev)
     }
 
     private fun presence(arr: JSONArray?): List<PresenceEntry> = (0 until (arr?.length() ?: 0)).mapNotNull { i ->

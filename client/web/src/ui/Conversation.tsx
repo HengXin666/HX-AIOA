@@ -7,7 +7,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useM
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, useLiveTurns, usePresence, useUser, useVisible } from "../app/hooks";
 import { liveTurns } from "../core/live-turns";
-import { liveShown } from "../core/live-turns-model";
+import { liveMerge } from "../core/live-turns-model";
 import { NavLink } from "../app/nav-link";
 import { link } from "../app/router";
 import { chats, textOf, titleOf, type Message } from "../core/chats";
@@ -97,9 +97,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     if (room) faces.room(channel, meta?.updated);
   }, [channel, room, meta?.updated]);
 
-  // 进行中的回合卡 (#22166, 同一个 MessageItem 照常画, 切点 ui.message.card): 画在群流最后, 同 key 的消息到了就以消息为准
+  // 进行中的回合卡 (#22166, 同一个 MessageItem 照常画, 切点 ui.message.card): 首段插进 ev 的那一行原地换成临时卡此刻的样子 (位置不变),
+  // 还没有那一行的 (首段之前) 画在群流最后; 那一行落定或撤回了以它为准
   const liveList = useLiveTurns(channel);
-  const live = useMemo(() => liveShown(liveList, thread?.items ?? []) as Message[], [liveList, thread?.items]);
+  const merged = useMemo(() => liveMerge(liveList, thread?.items ?? []), [liveList, thread?.items]);
+  const live = merged.tail;
   // 新消息到达时, 只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶取更早的一页 (临时卡出现也算)
   const count = (thread?.items.length ?? 0) + pending.length + live.length;
   const { box, stick, onScroll, away, measure, toBottom } = useChatScroll(count, () => (thread?.more && thread.synced ? chats.loadThread(channel) : undefined));
@@ -195,8 +197,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 待办 (点子待办插件): 顶栏进本群看板; 消息下挂的待办由插件经插槽 chat.message 给 (#1311); 按账号独享 (#200), 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
   // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复收成框, 框锚在首条的位置; 非桥接 (CLI 直发) 不进框 (#1059)
-  const bridge = useBridge(thread?.items, me?.id, bots);
-  const bySeq = useMemo(() => new Map((thread?.items ?? []).map((m) => [m.seq, m])), [thread?.items]);
+  const bridge = useBridge(thread ? merged.items : undefined, me?.id, bots);
+  const bySeq = useMemo(() => new Map(merged.items.map((m) => [m.seq, m])), [merged.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
   // 本群的 Agent 任务 (#416 P0-5, 对照安卓 ChatWorkRail / TaskApproval): 页头工作轨, 输入框上方等你确认的卡
   const snap = useFeed();
@@ -216,9 +218,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const [connect, setConnect] = useState(false);
   const canConnect = Boolean(who && isGroupChat(who));
   // 议题 (#832): 群流排法 (切点 ui.chat.topic.stream), 开成议题 / 拉出议题的选择态 (起点与勾选取服务端 topic-anchor)
-  const items = thread?.items;
+  const items = thread ? merged.items : undefined;
   const rows = useMemo(() => topicStream(items ?? []), [items]);
-
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
   const pick = tray?.pick ?? null;

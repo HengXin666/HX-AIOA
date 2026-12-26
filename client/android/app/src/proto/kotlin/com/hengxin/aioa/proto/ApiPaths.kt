@@ -68,6 +68,7 @@ object ApiPaths {
     const val PATH_CHAT_TOPIC_CLOSE = "api/v1/chats/{channel}/topics/{id}/close"
     const val PATH_CHAT_TOPIC_EDITS = "api/v1/chats/{channel}/topics/{id}/edits"
     const val PATH_CHAT_TOPIC_REVERT = "api/v1/chats/{channel}/topics/{id}/edits/{edit}/revert"
+    const val PATH_CHAT_TURNS = "api/v1/chats/{channel}/turns"
     const val PATH_CHAT_TURN_RECORD = "api/v1/chats/{channel}/turns/{seq}/record"
     const val PATH_CHAT_TYPING = "api/v1/chats/{channel}/typing"
     const val PATH_CHAT_WORKSPACE = "api/v1/chats/{channel}/workspace"

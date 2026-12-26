@@ -36,7 +36,7 @@
 | [cli-direct.md](features/cli-direct.md) | CLI 直连 BotArk (#1348): `hxaioa direct` 看人员池, 查额度, 发任务等回复, 听终局事件, 对 CF 0 个请求; 密钥来源, 本地缓存与失效, 省额度估算 |
 | [dispatch-stats.md](features/dispatch-stats.md) | 按群调度统计 (#1159): 云 Agent 页近 3 天每群派活, 完成, 失败, 超时, 在跑; 读时算一条 SQL 走两个部分索引, 不轮询 |
 | [dispatch-fails.md](features/dispatch-fails.md) | 派活没接成 (#1294): 落定出错按策略拒接 / 工作区没开 / 没额度 / 超时没回应四类记, 总览与云 Agent 页给计数与名单 (原话链接), 拒接过的不再派 |
-| [turn-offload.md](features/turn-offload.md) | 回合过程状态存插件后端 (#22166): 进行中的回合卡存主人 VPS, 实时走临时帧 `turn`, 刷新与 DO 醒来补回「正在…」卡, 落定才写一行 ev (回执的 @ 并进它); 切点 `agent.turn.load` / `store` / `replay` / `receipt.post`, 前后行数 |
+| [turn-offload.md](features/turn-offload.md) | 回合过程状态存插件后端 (#22166): 进行中的回合卡存主人 VPS, 实时走临时帧 `turn`, 刷新与 DO 醒来补回「正在…」卡 (原地盖在首段那一行上), 首段插一行 ev 定位置, 落定原地写它 (回执的 @ 并进它); 切点 `agent.turn.load` / `store` / `replay` / `receipt.post`, 前后行数 |
 | [turn-receipt.md](features/turn-receipt.md) | 回合回执与回执监听 (#1209): 桥接回合落定时服务端 @ 回发起人一次; 云 Agent 页 "回执监听" 与 `hxaioa ctx receipts` 看谁在听, 回执数, 省下的等待; 读时算, 不轮询 |
 | [scope-agent.md](features/scope-agent.md) | 范围 Agent: 一次接入在工作区 / 项目 / 域内各群通用, 桥接每群一个对话, 3 个坑位与排队 (#723) |
 | [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |

@@ -182,7 +182,7 @@ export const AOP_POINTS_MENTION = {
     issue: "#22166",
   },
   // 回合存储 (#22166): 写回合卡这一步改了的几张 (writes, 第一张引用 ref); durable 是进行中这一步也要落 (补充), settle 是落定
-  // core: 每张经 pipeline 按去重键写 ev (开张插, 首段删旧插新, 中间版只发实时帧, 落定原地写记 rev, 即 #1350 #1463 的写法); 云 Agent 插件: 进行中的存插件后端 + DO 内存 + 临时帧 turn, 落定才写一行 ev (不删), 后端不通交给 core
+  // core: 每张经 pipeline 按去重键写 ev (开张插, 首段删旧插新, 中间版只发实时帧, 落定原地写记 rev, 即 #1350 #1463 的写法); 云 Agent 插件: 进行中的存插件后端 + DO 内存 + 临时帧 turn, 首段插一行 ev 定位置 (不删), 落定原地写它 (记 rev), 后端不通交给 core
   "agent.turn.store": {
     run: "server",
     sync: false,

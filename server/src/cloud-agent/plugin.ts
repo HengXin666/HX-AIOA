@@ -197,7 +197,7 @@ export const cloudAgentPlugin = defineServerPlugin({
   create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery"), bridge: ctx.table("bridge") }, ctx.fetch, ctx.core().users.ownerId(), ctx),
   routes: (ctx) => cloudAgentRoutes(ctx),
   // 云 Agent 会话 (#612 P12): 派活经切点 agent.session.send 发到本插件登记的网关; 第一次派活经 agent.session.target 找它在哪 (P11)
-  // 回合过程状态 (#22166): 进行中的卡存插件后端 (主人 VPS), 落定才写一行 ev; 没有 VPS 时交给 core
+  // 回合过程状态 (#22166): 进行中的卡存插件后端 (主人 VPS), 首段插一行 ev 定位置, 落定原地写它; 没有 VPS 时交给 core
   aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS, ...GATEWAY_ONLINE_ASPECTS, ...TURN_LIVE_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
   boot: (hub) => void hub.resume(),

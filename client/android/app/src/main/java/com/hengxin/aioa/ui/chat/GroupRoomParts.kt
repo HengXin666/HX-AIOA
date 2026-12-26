@@ -90,6 +90,8 @@ internal class GroupHandler(
     private val reactTop: (ServerFrame.Msg, () -> Unit) -> (@Composable () -> Unit)? = { _, _ -> null },
 ) : ChatRoomHandler {
     override fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = gr.source[msg.id]?.let { reactTop(it, close) }
+    // 进行中还没落定的回合卡 (#22166) 没有 seq: 不出长按菜单 (回复, 转发, 多选, 删除...), 不能勾选, 不能左滑引用
+    override fun actionable(msg: ChatMsg): Boolean = msg.id !in gr.live
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? {
         val status = gr.source[msg.id]?.let(below)
         // 我 @ 桥接 Agent 的那条下面 "已回复 N 条" (#904), 点了跳到框
@@ -139,7 +141,7 @@ internal class GroupHandler(
     override fun onAvatar(who: Who) = onFace(who)
     override val onAvatarLong: ((Who) -> Unit) get() = onFaceLong
     // 切点 ui.chat.message.swipe 的 core (#689, 对标 QQ 左滑引用): 引用这条, @ 由引用即 @ 带上 (GroupRoomPage 的 replyTo 监听)
-    override val onSwipe: ((ChatMsg) -> Unit) get() = { m -> if (gr.source[m.id]?.deleted == null) gr.room.replyTo = m }
+    override val onSwipe: ((ChatMsg) -> Unit) get() = { m -> if (m.id !in gr.live && gr.source[m.id]?.deleted == null) gr.room.replyTo = m }
     override fun onBack() { if (gr.room.picked != null) gr.room.picked = null else g.close() }
     // ⋯ 是会话菜单 (布局 v2 S03), 点标题 = 资料
     override fun onMore() = onMoreMenu()
@@ -169,7 +171,8 @@ internal class GroupHandler(
                 }
             }
         }
-        val m = gr.source[msg.id] ?: return null
+        // 进行中的回合卡 (#22166) 与消息同一个正文 (GroupBody → MsgCardView, 切点 ui.message.card)
+        val m = gr.source[msg.id] ?: gr.live[msg.id] ?: return null
         return { fg: Color -> body(m, fg) }
     }
 }

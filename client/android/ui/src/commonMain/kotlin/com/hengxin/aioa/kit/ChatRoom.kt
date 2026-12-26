@@ -122,6 +122,8 @@ interface ChatRoomHandler {
     fun actions(msg: ChatMsg): List<ChatAction> = emptyList()
     /** 长按菜单顶上的一排 (群聊是快捷表情, #999); close 收起菜单; null 不画。 */
     fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = null
+    /** 这条能不能长按出菜单与多选勾选 (#22166: 还没落定成消息的进行中回合卡不能); 默认都能。 */
+    fun actionable(msg: ChatMsg): Boolean = true
     fun onAvatar(who: Who) {}
     fun onBack() {}
     fun onMore() {}
@@ -241,7 +243,7 @@ fun ChatRoom(
                     state.messages, list,
                     fresh = state.fresh.toSet(), typing = state.typing, agents = state.status, flash = state.flash,
                     contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
-                    menuFor = state.menuFor, onMenu = { state.menuFor = it },
+                    menuFor = state.menuFor, onMenu = { id -> state.menuFor = id?.takeIf { i -> state.messages.firstOrNull { it.id == i }?.let(handler::actionable) != false } },
                     actions = { m ->
                         listOf(
                             ChatAction("copy", "复制") { copy(m.text) },
@@ -259,7 +261,7 @@ fun ChatRoom(
                     inThread = handler::inThread,
                     threadGap = handler::threadGap,
                     picked = state.picked,
-                    onPick = { state.pick(it.id) },
+                    onPick = { if (handler.actionable(it)) state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,
                     onSwipe = handler.onSwipe,
                     avatar = handler::avatar,

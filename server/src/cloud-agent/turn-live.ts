@@ -12,7 +12,7 @@ import { joinOnSend } from "../projects/sync";
 
 // 回合过程状态存插件后端 (#22166, 主人: "回合的过程状态 (开张卡, 段落, 盯梢, 回执) 存插件自己的后端 (VPS), 实时显示走 WS 临时帧不落库"):
 // 进行中的回合卡存主人 VPS 的插件派生态存储 (切点 store.vps.call, 同 #1439 #1441 的 hxoad pstore) + 本 DO 内存, 经临时帧 turn 推给群里的人;
-// 落定才把这一回合写进 ev (一张卡一行, 只插不删, 同去重键, 同 id), 回执的 @ 带在第一张上 (data.rcpt), 不再另发一条。VPS 存不了 (没接或连不上) 时交给 core: (照旧写 ev)
+// 首段插 ev 一行把位置定住 (只插不删, 同去重键), 之后只改后端与临时帧, 落定原地写那一行 (记 rev), 回执的 @ 带在它上面 (data.rcpt), 不再另发一条。VPS 存不了 (没接或连不上) 时交给 core: (照旧写 ev)
 export const NS_TURNS = "cloud-agent.turns";
 // DO 醒来拉不到后端, 这么久内不再试 (期间新回合照 core 写 ev)
 const RETRY_MS = 30_000;
@@ -120,7 +120,14 @@ function merged(held: Live[], writes: TurnWrite[]): TurnWrite[] {
   return [...out, ...writes.filter((w) => !held.some((h) => h.ev.dedupeKey === w.key))];
 }
 
-/** 进行中的一步: 卡的消息此刻的样子 (seq 0, 同 core 写进 ev 的那条), 存后端与内存, 推临时帧; 后端写不进返回 null。 */
+/** 这张卡这一步要不要插进 ev 定位置: 回合的第一张 (去重键就是回合键), 还不在 ev, 这一步有了正文 (同 core 首段删旧插新换 seq 的那一刻)。 */
+const pins = (x: StoreIn, w: TurnWrite, was: Live | undefined): boolean => w.key === x.key && !((was?.ev.seq ?? 0) > 0) && w.card.parts.length > 0;
+
+/**
+ * 进行中的一步: 卡的消息此刻的样子存后端与内存, 推临时帧; 后端写不进返回 null。
+ * 首段 (#22166 主人定 "首段插 1 行把位置定住"): 第一张刚有正文时插进 ev 一行 (只 INSERT, 不发 DELETE, 同 id), seq 就是 core 首段重插后卡的位置; 之后的段, 动态, 附件只改后端与临时帧, 这一行不动。
+ * 拆出的 #2 ... 进行中只在后端, 落定才写。
+ */
 async function stepLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now: number): Promise<number | null> {
   const ref = x.ref === null ? null : core.store.bySeq(x.ref);
   const list: Live[] = [];
@@ -128,7 +135,17 @@ async function stepLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now:
     const input = await turnInput(core, x.grant, x.room, x.key, w, ref);
     if (!input || input.kind !== "event") continue;
     const was = held.find((h) => h.ev.dedupeKey === w.key);
-    const ev = { id: was?.ev.id ?? randomId("e_"), seq: 0, ts: was?.ev.ts ?? now, kind: "event", source: x.source, priority: defaultPriority("event", input.data), channel: x.room, dedupeKey: w.key, data: input.data, route: turnRoute(core, x.room), ...(input.topic ? { topic: input.topic } : {}), ...(input.reply ? { reply: input.reply } : {}) } as Envelope;
+    const id = was?.ev.id ?? randomId("e_");
+    if (pins(x, w, was)) {
+      if (!core.rooms.member(x.room, x.grant.uid)) joinOnSend(core, x.room, x.grant.uid);
+      // 同 core 首段那一下的写法: 经 pipeline 落库 (ev 帧, @ 钩子, 路由同), 库里没有这条只插
+      const saved = await core.pipeline.fromInput(input, { source: x.source }, turnRoute(core, x.room), { fresh: true, id });
+      if (saved.seq > 0) {
+        list.push({ room: x.room, ev: saved, card: w.card, mine: true, at: now });
+        continue;
+      }
+    }
+    const ev = { id, seq: was?.ev.seq ?? 0, ts: was?.ev.ts ?? now, kind: "event", source: x.source, priority: defaultPriority("event", input.data), channel: x.room, dedupeKey: w.key, data: input.data, route: turnRoute(core, x.room), ...(input.topic ? { topic: input.topic } : {}), ...(input.reply ? { reply: input.reply } : {}) } as Envelope;
     list.push({ room: x.room, ev, card: w.card, mine: true, at: now });
   }
   if (!list.length) return 0;
@@ -139,7 +156,10 @@ async function stepLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now:
   return list.length;
 }
 
-/** 落定: 整回合写进 ev, 一张一行只插 (同 id, 同去重键); 回执的 @ 带在第一张上 (收件人落定这一刻就定了, 同 core 发回执的判据), 再删后端副本并告诉客户端临时卡没了。 */
+/**
+ * 落定: 首段插过的那一行原地写 (同 core 落定, 经 settleInPlace 记 rev, seq 不变), 回执的 @ 带在它上面 (收件人落定这一刻就定了, 同 core 发回执的判据);
+ * 还不在 ev 的 (没有正文就落定的第一张, 拆出的 #2 ...) 只插一行 (同 id, 同去重键)。再删后端副本并告诉客户端临时卡没了。整回合不发 DELETE。
+ */
 async function settleLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], now: number): Promise<number> {
   const ref = x.ref === null ? null : core.store.bySeq(x.ref);
   const anchor = Number(x.key.slice(TURN_KEY.length));
@@ -151,8 +171,10 @@ async function settleLive(core: Core, t: LiveTurns, x: StoreIn, held: Live[], no
     if (!input || input.kind !== "event") continue;
     if (w.key === x.key && rcpt) Object.assign(input, { mentions: [rcpt.to.id], hop: hopOf(rcpt.ref), data: { ...input.data, rcpt: { seq: anchor, to: rcpt.to.id } } });
     const was = held.find((h) => h.ev.dedupeKey === w.key);
-    await core.pipeline.fromInput(input, { source: x.source }, turnRoute(core, x.room), { fresh: true, ...(was ? { id: was.ev.id } : {}) });
-    n += 1;
+    // 已在 ev (首段插的): 原地落定, 库里已不是进行中 (撤回, 清群) 就丢弃, 同 core; 不在: 只插
+    const opt = was && was.ev.seq > 0 ? { settle: true, id: was.ev.id } : { fresh: true, ...(was ? { id: was.ev.id } : {}) };
+    const saved = await core.pipeline.fromInput(input, { source: x.source }, turnRoute(core, x.room), opt);
+    if (saved.seq > 0) n += 1;
   }
   core.presence.sent(x.room, x.source.id);
   await t.drop(core, held);
@@ -178,13 +200,15 @@ export const TURN_LIVE_ASPECTS: GrantAdvices<Hub> = {
     if (!held.length && (x.settle || x.writes.some((w) => (w.prev?.seq ?? 0) > 0))) return next();
     const now = Date.now();
     if (x.settle) return { stored: await settleLive(core, t, x, held, now) };
+    let pinned = false;
     if (await t.ready(core, now)) {
       const n = await stepLive(core, t, x, held, now);
       if (n !== null) return { stored: n };
+      pinned = x.writes.some((w) => w.key === x.key && core.store.byDedupe(`${x.source.id}|${w.key}`));
     }
-    // 后端不通: 这一回合退回 ev (整回合写进去), 后端里的副本删掉, 告诉客户端临时卡没了
-    if (!held.length) return next();
-    const out = await next({ ...x, writes: merged(held, x.writes) });
+    // 后端不通: 这一回合退回 ev (整回合写进去), 后端里的副本删掉, 告诉客户端临时卡没了; 首段插过的那一行原地写进最新版 (durable, 不删不插), 没插过的照 core 写
+    if (!held.length) return next(pinned ? { ...x, durable: true } : x);
+    const out = await next({ ...x, writes: merged(held, x.writes), durable: true });
     await t.drop(core, held);
     tell(core, held[0]!.ev, { t: TURN_GONE_FRAME, channel: x.room, keys: held.map((h) => `${h.ev.source.id}|${h.ev.dedupeKey}`) });
     return out;

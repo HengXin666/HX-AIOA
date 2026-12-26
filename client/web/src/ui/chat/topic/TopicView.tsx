@@ -6,7 +6,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Undo2 } from "lucide
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useChats, useFaces, useLiveTurns, usePresence, useUser } from "../../../app/hooks";
 import { liveTurns } from "../../../core/live-turns";
-import { liveShown } from "../../../core/live-turns-model";
+import { liveMerge } from "../../../core/live-turns-model";
 import { NavLink } from "../../../app/nav-link";
 import { link } from "../../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../../core/chats";
@@ -67,12 +67,14 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channel, id]);
 
-  const msgs = d?.messages ?? [];
+  // 这个议题里进行中的回合卡 (#22166): 首段插进 ev 的那一行原地换成临时卡此刻的样子, 还没有那一行的画在最后; 那一行落定或撤回了以它为准
+  const liveList = useLiveTurns(channel);
+  const raw = d?.messages;
+  const merged = useMemo(() => liveMerge(liveList, raw ?? [], id), [liveList, raw, id]);
+  const msgs = merged.items;
+  const live = merged.tail;
   const pending = chats.outbox.of(channel).filter((p) => p.topic === id);
   const first = msgs[0]?.seq;
-  // 这个议题里进行中的回合卡 (#22166): 画在最后, 同 key 的消息到了以消息为准
-  const liveList = useLiveTurns(channel);
-  const live = useMemo(() => liveShown(liveList, msgs, id) as Message[], [liveList, msgs, id]);
   const { box, onScroll } = useChatScroll(msgs.length + pending.length + live.length, () => (d?.more && first ? topics.open(channel, id, first) : undefined));
   const [reply, setReply] = useState<Message | null>(null);
   const [selected, setSelected] = useState<Set<number> | null>(null);

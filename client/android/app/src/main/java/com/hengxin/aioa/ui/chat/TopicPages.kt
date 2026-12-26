@@ -102,6 +102,8 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
         tps.edits(group, id).onSuccess { edits = it }
     }
     LaunchedEffect(id) { reload() }
+    // 进行中的回合卡在插件后端时不在消息里 (#22166): 打开议题时取一次这个群的, 之后跟长连接的临时帧
+    LaunchedEffect(group, id) { g.live.load(group) }
     // reaction 帧 (#999): 群流那份由 GroupReactions 换, 议题自己拉的 loaded 在这里换
     LaunchedEffect(id) { GroupReactions.frames.collect { f -> loaded = GroupReactions.withReactions(loaded, f.seq, f.raw) } }
     val rxOf: (Long) -> String? = { seq -> (loaded + g.messages).firstOrNull { it.seq == seq }?.reactions }
@@ -126,8 +128,9 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
     val look = GroupLook(emptyMap(), meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty(), owners) { colorOf(it) }
     LaunchedEffect(gr, owners) {
-        snapshotFlow { (loaded + g.messages.filter { it.topic == id }) to g.pendingHere(id) }.collect { (msgs, wait) ->
-            gr.sync(msgs.distinctBy { it.seq }.sortedBy { it.seq }, wait, me, look, System.currentTimeMillis(), stream = false)
+        // 这个议题里进行中的回合卡 (#22166): 按 ev.topic 筛, 对上 ev 行的原地画, 其余画在最后
+        snapshotFlow { liveMerge((loaded + g.messages.filter { it.topic == id }).distinctBy { it.seq }.sortedBy { it.seq }, g.live.of(group), id) to g.pendingHere(id) }.collect { (merged, wait) ->
+            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), stream = false, tail = merged.tail)
         }
     }
     val base = GroupHandler(

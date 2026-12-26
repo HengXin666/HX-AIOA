@@ -241,7 +241,7 @@ export type GrantPoints = {
   // 回合回执与回执监听观测 (#1209, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/receipt.ts 与 receipt-stats.ts)
   "agent.turn.receipt": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[] }; out: { to?: string; text: string } };
   "agent.turn.settled": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; now: number }; out: { board: string[] } };
-  // 回合存储与回放 (#22166, 类型在 turn-store.ts): core 是 ev; 云 Agent 插件把进行中的卡放插件后端, 落定才写一行 ev
+  // 回合存储与回放 (#22166, 类型在 turn-store.ts): core 是 ev; 云 Agent 插件把进行中的卡放插件后端, 首段插一行 ev 定位置, 落定原地写它
   "agent.turn.load": { in: { grant: CtxGrant; room: string; sid: string; key: string }; out: { cards: TurnSlot[] } };
   "agent.turn.store": { in: { grant: CtxGrant; room: string; key: string; source: SourceRef; writes: TurnWrite[]; ref: number | null; durable: boolean; settle: boolean }; out: { stored: number } };
   "agent.turn.replay": { in: { uid: string; room?: string }; out: { turns: LiveTurn[] } };

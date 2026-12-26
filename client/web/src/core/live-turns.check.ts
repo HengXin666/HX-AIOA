@@ -1,6 +1,6 @@
 // 进行中的回合卡 (#22166) 自测: node --import tsx client/web/src/core/live-turns.check.ts (不进应用包)
 import type { Envelope, LiveTurn } from "@hx-aioa/protocol";
-import { liveFrame, liveShown, type LiveMap } from "./live-turns-model";
+import { liveFrame, liveMerge, liveShown, type LiveMap } from "./live-turns-model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -45,6 +45,33 @@ ok(!map.has(G), "空的整份清掉这个群");
 // 发进议题的回合卡不在群流画
 step({ t: "turn", channel: G, turns: [turn(ev("e4", "bridge:12", 300, { topic: 7 }))] });
 ok(liveShown(map.get(G), []).length === 0, "议题里的不进群流");
+// 首段插进 ev 的那一行 (#22166 主人定 "首段插 1 行把位置定住"): 临时卡原地盖在它上面, 不画在最后
+map = new Map();
+const before = ev("u1", "plain", 400, { seq: 60 });
+const pinned = ev("e5", "bridge:13", 401, { seq: 61 });
+const after = ev("u2", "plain2", 402, { seq: 62 });
+const loaded = [before, { ...pinned, data: { ...(pinned as { data: object }).data, card: card("going", "第一段") } } as unknown as Envelope, after];
+step({ t: "turn", channel: G, turns: [turn({ ...ev("e5", "bridge:13", 401, { seq: 61 }), data: { title: "x", severity: "normal", card: card("going", "第一段 第二段 第三段") } } as unknown as Envelope)] });
+const m1 = liveMerge(map.get(G), loaded);
+ok(m1.tail.length === 0, "有那一行: 不画在最后");
+ok(m1.items.map((m) => m.seq).join() === "60,61,62", "原地: 位置与 seq 不变");
+ok(JSON.stringify(m1.items[1]).includes("第一段 第二段 第三段"), "那一行画的是临时卡此刻的内容");
+ok(m1.items[0] === before && m1.items[2] === after, "别的消息不动");
+// 只认同 id 也盖 (去重键没带的老消息)
+ok(JSON.stringify(liveMerge(map.get(G), [{ ...loaded[1]!, dedupeKey: undefined }]).items[0]).includes("第三段"), "同 id 也盖");
+// 那一行原地落定 (带 rev) 到了: 以它为准, 临时卡 (turn_gone 晚到或丢了) 不盖也不画在最后
+const done = { ...ev("e5", "bridge:13", 401, { seq: 61, state: "done" }), rev: 70 } as Envelope;
+const m2 = liveMerge(map.get(G), [before, done, after]);
+ok(m2.items[1] === done && m2.tail.length === 0, "落定那版为准");
+ok(liveMerge(map.get(G), [before, { ...loaded[1]!, deleted: { at: 1, by: "u" } } as unknown as Envelope]).items[1]!.deleted, "撤回为准");
+// 首段之前 (开张卡还不在 ev): 画在最后; 首段那一行的 ev 帧到了就挪进那一行
+step({ t: "turn", channel: G, turns: [turn(ev("e6", "bridge:14", 500))] });
+ok(liveMerge(map.get(G), loaded).tail.map((m) => m.id).join() === "e6", "开张卡画在最后");
+ok(liveMerge(map.get(G), [...loaded, ev("e6", "bridge:14", 501, { seq: 63 })]).tail.length === 0, "首段插进 ev 后不再画在最后");
+// 刷新 / 休眠醒来: GET turns 整份回来, 同样盖在那一行上
+map = new Map();
+step({ t: "turn", channel: G, turns: [turn({ ...ev("e5", "bridge:13", 401, { seq: 61 }), data: { title: "x", severity: "normal", card: card("going", "醒来拉回的版本") } } as unknown as Envelope)], full: true });
+ok(JSON.stringify(liveMerge(map.get(G), loaded).items[1]).includes("醒来拉回的版本"), "刷新后原地盖上");
 // 别的帧不认
 ok(liveFrame(map, { t: "presence", channel: G, listening: [], typing: [] }) === null, "别的帧返回 null");
 ok(liveFrame(map, { t: "turn", turns: [] }) === null, "没有群的帧不认");

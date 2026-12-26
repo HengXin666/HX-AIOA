@@ -164,6 +164,8 @@ class LinkService : Service(), LinkSocket.Listener {
             is ServerFrame.Reacted -> io.execute { db.setReactions(frame.frame.seq, frame.frame.raw) }
             // 有人换了头像 (#468): 记下的成员头像跟着改, 之后的通知用新图
             is ServerFrame.ChatSync -> if (frame.faces.isNotEmpty()) io.execute { AvatarIndex.addMembers(this, frame.faces) }
+            // 进行中的回合卡 (#22166): 临时帧没有 seq, 只给界面进程画, 这里不入库, 不确认, 不推进游标, 不响铃
+            is ServerFrame.Turn, is ServerFrame.TurnGone -> Unit
             else -> Unit
         }
     }

@@ -6,9 +6,9 @@ import type { CtxGrant } from "@hx-aioa/protocol";
 import { turnSlots, writeTurn } from "./send";
 
 // 回合存储与回放的切点 (#22166): 回合卡从哪读 (agent.turn.load), 写到哪 (agent.turn.store), 刷新与连上时补哪些进行中的卡 (agent.turn.replay)。
-// core: 都是 ev (同 #1350 #1463 的写法, 纯 CF 部署不变); 云 Agent 插件 (server/src/cloud-agent/turn-live.ts) 把进行中的卡放插件后端, 落定才写一行 ev
+// core: 都是 ev (同 #1350 #1463 的写法, 纯 CF 部署不变); 云 Agent 插件 (server/src/cloud-agent/turn-live.ts) 把进行中的卡放插件后端, 首段插一行 ev 定位置, 落定原地写它
 
-/** 一回合的一张卡: ev 是它此刻的消息 (在 ev 里的 seq > 0; 插件后端里进行中的 seq 为 0), lost 由存它的那层给 (休眠前开的, 中间版可能丢了)。 */
+/** 一回合的一张卡: ev 是它此刻的消息 (在 ev 里的 seq > 0; 插件后端里还没插进 ev 的 seq 为 0), lost 由存它的那层给 (休眠前开的, 中间版可能丢了)。 */
 export type TurnSlot = { key: string; ev: Envelope; card: MsgCard; lost?: boolean };
 /** 这一步要写的一张卡: prev 是它上一版 (议题与引用沿用它)。 */
 export type TurnWrite = { key: string; card: MsgCard; prev?: Envelope };
