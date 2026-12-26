@@ -1,14 +1,61 @@
-import { HUB_NAME } from "./constants";
-import { agentsViaWorker, type HubStub } from "./ctx/agents-route";
+import { GET, HUB_NAME } from "./constants";
+import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_LATER, type HubStub } from "./ctx/agents-route";
 import { workspacesViaWorker } from "./ctx/workspaces";
+import { fail } from "./http";
 
 export type HubNs = { idFromName(name: string): DurableObjectId; get(id: DurableObjectId): HubStub };
 
-export function hubStub(ns: HubNs): HubStub {
-  return ns.get(ns.idFromName(HUB_NAME));
+// #1612: 部署时 CF 重启 Hub, 旧存根抛 retryable 的错; 按 CF 推荐换存根抖动重试一次, 仍不行回 503 让客户端稍后再来
+const HEAD = "HEAD";
+const ON = "1";
+const RETRY_MIN_MS = 50;
+const RETRY_SPAN_MS = 200;
+const RETRY_AFTER_S = "2";
+const CODE_HUB_BUSY = "hub_busy";
+const ERR_HUB_BUSY = "服务正在更新, 请稍后重试";
+
+type DoError = { retryable?: unknown; overloaded?: unknown; message?: unknown };
+const flags = (e: unknown) => {
+  const x = (typeof e === "object" && e !== null ? e : {}) as DoError;
+  return { retryable: x.retryable === true, overloaded: x.overloaded === true };
+};
+// 外部写请求可能已在旧实例上生效, 不重放; Worker 自己交回的代取结果可以 (外部带来的这两个头在入口已剥掉)
+const replayable = (req: Request) => req.method === GET || req.method === HEAD || req.headers.get(HEADER_GW_FILL) === ON || req.headers.get(HEADER_GW_LATER) === ON;
+
+function busy(e: unknown, retried: boolean): Response {
+  console.error("Hub 调用失败:", e instanceof Error ? e.message : String(e), { ...flags(e), retried });
+  const res = fail(503, ERR_HUB_BUSY, CODE_HUB_BUSY);
+  res.headers.set("Retry-After", RETRY_AFTER_S);
+  return res;
 }
 
-/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, 其余原样转。 */
+/** 主 Hub 的存根: 撞上可重试的错 (不含过载) 换新存根, 能重放的请求抖动后重试一次。 */
+export function hubStub(ns: HubNs): HubStub {
+  let stub = ns.get(ns.idFromName(HUB_NAME));
+  return {
+    async fetch(req: Request): Promise<Response> {
+      const again = replayable(req) ? req.clone() : null;
+      try {
+        return await stub.fetch(req);
+      } catch (e) {
+        const f = flags(e);
+        if (!f.retryable && !f.overloaded) throw e;
+        if (f.overloaded || !again) return busy(e, false);
+        stub = ns.get(ns.idFromName(HUB_NAME));
+        await new Promise((r) => setTimeout(r, RETRY_MIN_MS + Math.random() * RETRY_SPAN_MS));
+        try {
+          return await stub.fetch(again);
+        } catch (e2) {
+          const f2 = flags(e2);
+          if (!f2.retryable && !f2.overloaded) throw e2;
+          return busy(e2, true);
+        }
+      }
+    },
+  };
+}
+
+/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, 其余原样转; 每一拍都经 hubStub。 */
 export async function toHub(ns: HubNs, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void): Promise<Response> {
   const hub = hubStub(ns);
   return (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
