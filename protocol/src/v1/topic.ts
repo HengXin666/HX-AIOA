@@ -31,14 +31,18 @@ export type Topic = {
   people?: TopicPerson[];
   peopleMore?: number;
   mine?: true;
+  // 主分类 (#1838, 议题 #25914): 一个短词, 预设 新增 / 改进 / 修复 / 调研, 也可自己写; 没有时两端按标题前缀推断 (topic-ref.ts topicTagOf)
+  tag?: string;
 };
-export const TOPIC_FIELDS = ["title", "goal", "now", "story", "conclusion", "refs", "links", "status"] as const;
+export const TOPIC_FIELDS = ["title", "tag", "goal", "now", "story", "conclusion", "refs", "links", "status"] as const;
 export type TopicField = (typeof TOPIC_FIELDS)[number];
 export type TopicValue = string | number[] | TopicLink[] | null;
 // 改卡留痕: 每次改一个字段一行, 可回退 (回退本身也是一行, reverted 指向被回退的那行)
 export type TopicEdit = { id: number; topic: number; by: string; name: string; at: number; field: TopicField; before: TopicValue; after: TopicValue; reverted?: number };
 
 export const TOPIC_TITLE_MAX = 200;
+// 主分类最多几个字 (#1838)
+export const TOPIC_TAG_MAX = 8;
 export const TOPIC_TEXT_MAX = 4000;
 // 关联 issue / PR / 链接 (#1558): 长议题会挂很多号, 20 不够; 200 项一份议题仍是一行, 列表与详情照读一行
 export const TOPIC_LINKS_MAX = 200;
@@ -73,9 +77,9 @@ export const PATH_CTX_TOPIC_ANCHOR = `${API_V1}/ctx/topic-anchor`;
 export const TOPIC_Q = { room: "room", all: "all", before: "before", limit: "limit", quote: "quote" } as const;
 
 // 请求: 新建 (人用时 room 取路径); anchor / quote / seqs 任一给了就从群流收消息 (切点 topic.anchor.collect)
-export type TopicCreate = { room?: string; title: string; goal?: string; links?: TopicLink[]; anchor?: number; quote?: number; seqs?: number[] };
+export type TopicCreate = { room?: string; title: string; tag?: string; goal?: string; links?: TopicLink[]; anchor?: number; quote?: number; seqs?: number[] };
 // 改卡: 给了哪些字段改哪些; now / story / conclusion 给 null 或空串是清掉; status 只能 open (重开) 或 dropped (放弃)
-export type TopicPatch = { title?: string; goal?: string; now?: string | null; story?: string | null; conclusion?: string | null; refs?: number[]; links?: TopicLink[]; status?: "open" | "dropped" };
+export type TopicPatch = { title?: string; tag?: string | null; goal?: string; now?: string | null; story?: string | null; conclusion?: string | null; refs?: number[]; links?: TopicLink[]; status?: "open" | "dropped" };
 export type TopicClose = { conclusion: string; status: "done" | "dropped" };
 // 服务端内部的改动 (改卡, 结议题, 回退都经它): 比 TopicPatch 多了任意状态
 export type TopicChange = Omit<TopicPatch, "status"> & { status?: TopicStatus };
@@ -126,6 +130,11 @@ export function parseTopicCreate(raw: unknown, needRoom = false): Parsed<TopicCr
   }
   if (!textOk(raw.title, TOPIC_TITLE_MAX)) return fail(`title 必填, 最多 ${TOPIC_TITLE_MAX} 字`);
   out.title = raw.title.trim();
+  if (raw.tag !== undefined && raw.tag !== null) {
+    const t = parseTag(raw.tag);
+    if (!t.ok) return t;
+    if (t.value) out.tag = t.value;
+  }
   if (raw.goal !== undefined) {
     if (!(typeof raw.goal === "string" && raw.goal.length <= TOPIC_TEXT_MAX)) return fail(`goal 最多 ${TOPIC_TEXT_MAX} 字`);
     if (raw.goal.trim()) out.goal = raw.goal.trim();
@@ -150,6 +159,14 @@ export function parseTopicCreate(raw: unknown, needRoom = false): Parsed<TopicCr
 
 const CLEARABLE = ["now", "story", "conclusion"] as const;
 
+/** 主分类 (#1838): 字符串, 去掉首尾空白后最多 TOPIC_TAG_MAX 个字; 空串是去掉 (回到按标题推断)。 */
+function parseTag(v: unknown): Parsed<string> {
+  if (typeof v !== "string") return fail("tag 须是字符串");
+  const t = v.trim();
+  if ([...t].length > TOPIC_TAG_MAX) return fail(`tag 最多 ${TOPIC_TAG_MAX} 个字`);
+  return { ok: true, value: t };
+}
+
 /** 改卡请求体: 至少改一项。 */
 export function parseTopicPatch(raw: unknown): Parsed<TopicPatch> {
   if (!isObj(raw)) return fail("请求体须是对象");
@@ -157,6 +174,14 @@ export function parseTopicPatch(raw: unknown): Parsed<TopicPatch> {
   if (raw.title !== undefined) {
     if (!textOk(raw.title, TOPIC_TITLE_MAX)) return fail(`title 不能为空, 最多 ${TOPIC_TITLE_MAX} 字`);
     out.title = raw.title.trim();
+  }
+  if (raw.tag !== undefined) {
+    if (raw.tag === null) out.tag = null;
+    else {
+      const t = parseTag(raw.tag);
+      if (!t.ok) return t;
+      out.tag = t.value || null;
+    }
   }
   if (raw.goal !== undefined) {
     if (!textOk(raw.goal, TOPIC_TEXT_MAX)) return fail(`goal 不能为空, 最多 ${TOPIC_TEXT_MAX} 字`);
@@ -201,6 +226,7 @@ export function parseRepo(v: unknown): Parsed<string> {
 
 const valueOf = (t: Topic, f: TopicField): TopicValue => {
   if (f === "title" || f === "status") return t[f];
+  if (f === "tag") return t.tag ?? null;
   if (f === "links") return t.links;
   return t.card[f] ?? null;
 };
@@ -208,6 +234,10 @@ const valueOf = (t: Topic, f: TopicField): TopicValue => {
 function withValue(t: Topic, f: TopicField, v: TopicValue): Topic {
   if (f === "title") return { ...t, title: v as string };
   if (f === "status") return { ...t, status: v as TopicStatus };
+  if (f === "tag") {
+    const { tag: _old, ...rest } = t;
+    return v ? { ...rest, tag: v as string } : rest;
+  }
   if (f === "links") return { ...t, links: (v as TopicLink[] | null) ?? [] };
   if (f === "refs") return { ...t, card: { ...t.card, refs: (v as number[] | null) ?? [] } };
   const card = { ...t.card };
@@ -287,7 +317,7 @@ export function topicCardText(t: Topic): { title: string; summary: string } {
 
 /** 议题卡的纯文本 (触发包头部, ctx 文本格式): 标题, 状态, 目标, 现在, 来龙去脉, 结论, 关联。 */
 export function renderTopicCard(t: Topic): string {
-  const lines = [`## 议题 #${t.id} [${TOPIC_STATUS_TEXT[t.status]}] ${t.title}`, `目标: ${t.card.goal}`];
+  const lines = [`## 议题 #${t.id} [${TOPIC_STATUS_TEXT[t.status]}]${t.tag ? ` [${t.tag}]` : ""} ${t.title}`, `目标: ${t.card.goal}`];
   if (t.card.now) lines.push(`现在: ${t.card.now}`);
   if (t.card.story) lines.push(`来龙去脉: ${t.card.story}`);
   if (t.card.conclusion) lines.push(`结论: ${t.card.conclusion}`);

@@ -133,13 +133,13 @@ fun CfTimelineSection() {
     }
 }
 
-/** 一个产品: 一行摘要 (KitRow, 点开 / 收起), 展开后每项一张数据卡。 */
+/** 一个产品: 一行 (KitRow, 点开 / 收起), 结论放不限行的次行 (标题单行会截成 "…", #1736 同 Web 折叠摘要), 展开后每项一张数据卡。 */
 @Composable
 private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineData, open0: Boolean, footer: String?) {
     var open by rememberSaveable(label) { mutableStateOf(open0) }
     SettingsGroup(label, footer = footer) {
         KitRow(
-            summaryOf(list), "${list.size} 项 · 按时段", status = if (open) "收起" else "展开", statusColor = Aioa.colors.accent,
+            "${list.size} 项 · 按时段", summaryOf(list), subLines = Int.MAX_VALUE, status = if (open) "收起" else "展开", statusColor = Aioa.colors.accent,
             lead = { GlassGlyph("gauge") }, onClick = { open = !open },
         )
     }
@@ -156,24 +156,28 @@ private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineDa
 private fun SeriesCard(s: CfTlSeries, tl: CfTimelineData) {
     val c = Aioa.colors
     val pal = chartPalette()
-    val (text, danger) = seriesText(s)
+    val (_, danger) = seriesText(s)
     // 取不到的项 total 是默认 0, 大数字写 "-" 而不是假的 0.0 %
     val ratio = s.limit?.takeIf { it > 0 && s.unavailable == null }?.let { s.total / it }
     val value = if (s.unavailable != null) "-" else ratio?.let { String.format(Locale.US, "%.1f", it * PCT) } ?: amount(s.total, s.unit)
     val accent = if (danger) c.danger else pal.teal
-    DataCard(
-        "gauge", s.label, value, unit = if (ratio != null) "%" else "", meta = if (s.level) "当前" else "今天",
-        delta = if (danger) "注意" else null, deltaTone = c.danger, caption = text, accent = accent,
-    ) { tint ->
-        if (s.unavailable != null || s.points.isEmpty()) return@DataCard
-        val cur = (s.points.size - 1).coerceAtLeast(0)
-        val now = if (tl.count > 1) cur.toFloat() / (tl.count - 1) else 1f
-        val ticks = listOf(ChartTick(0f, hm(tl.start)), ChartTick(now, "现在", now = true), ChartTick(1f, hm(tl.resetAt)))
-        if (s.level) TrendChart(s.points, tint, lo = 0f, target = s.limit?.toFloat(), ticks = ticks, fmt = ::short)
-        else TrendChart(
-            s.cumulative.take(cur + 1), tint, now = now, plan = s.projected.drop(cur + 1).map { it ?: 0f }.takeIf { p -> p.isNotEmpty() && p.any { it > 0f } }.orEmpty(),
-            target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = ::short,
-        )
+    // 卡里的 caption 最多两行 (DataCard): 照旧只放满载推算; 可比的每句接在卡下一句一行, 换行显示全, 不截成 "…" (#1736)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DataCard(
+            "gauge", s.label, value, unit = if (ratio != null) "%" else "", meta = if (s.level) "当前" else "今天",
+            delta = if (danger) "注意" else null, deltaTone = c.danger, caption = projectionText(s).first, accent = accent,
+        ) { tint ->
+            if (s.unavailable != null || s.points.isEmpty()) return@DataCard
+            val cur = (s.points.size - 1).coerceAtLeast(0)
+            val now = if (tl.count > 1) cur.toFloat() / (tl.count - 1) else 1f
+            val ticks = listOf(ChartTick(0f, hm(tl.start)), ChartTick(now, "现在", now = true), ChartTick(1f, hm(tl.resetAt)))
+            if (s.level) TrendChart(s.points, tint, lo = 0f, target = s.limit?.toFloat(), ticks = ticks, fmt = ::short)
+            else TrendChart(
+                s.cumulative.take(cur + 1), tint, now = now, plan = s.projected.drop(cur + 1).map { it ?: 0f }.takeIf { p -> p.isNotEmpty() && p.any { it > 0f } }.orEmpty(),
+                target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = ::short,
+            )
+        }
+        s.quant.forEach { Text(it.text, if (it.verdict == Quant.BAD) c.danger else c.textSecondary, 12, Modifier.padding(horizontal = 18.dp)) }
     }
 }
 

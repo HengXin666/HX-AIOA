@@ -50,7 +50,7 @@ const LINK_LINE = new RegExp(String.raw`^(?:[-*+]\s+|\d+\.\s+)?${LINK}(?:[\s,，
 export const receiptProse = (text: string): boolean => text.split("\n").some((l) => !!l.trim() && !LINK_LINE.test(l.trim()));
 
 /** 这一回合落定时该收回执的人, 落定发回执与观测的分母同一判据: 令牌在 at 时已结束, 原消息没了或不在群里, 原消息就是回执 (回执起的回合, 两个桥接 Agent 互派不来回 @), 认不出起回合的人或就是它自己, 都给 null。 */
-export function receiptTo(core: Core, g: CtxGrant, ref: Envelope | null | undefined, at: number): TurnReceiptFrom | null {
+export function receiptTo(core: Core, g: Pick<CtxGrant, "id" | "expires">, ref: Envelope | null | undefined, at: number): TurnReceiptFrom | null {
   if (g.expires <= at || !ref || ref.deleted || !groupOf(ref) || isReceipt(ref)) return null;
   const f = receiptFrom(core, ref);
   return f && f.id !== `${CTX_MENTION_PREFIX}${g.id}` ? f : null;

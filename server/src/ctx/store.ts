@@ -392,11 +392,11 @@ export class CtxStore {
       this.drop(expired);
       this.snap(now);
     } else if (this.cache().usedDirty) this.snap(now);
-    // 已不在的令牌 (#1043): 原来四张表各用 NOT IN 子查询整表扫; 改成只按这次过期的与吊销时记下的 gid 走主键前缀删
+    // 已不在的令牌 (#1043): 只按这次过期的与吊销时记下的 gid 走主键前缀删; 转发行是调度统计, 派活没接成, 回执观测与每日汇总的计数源, 不随吊销删, 照 7 天留存删, 永远轮不到的排队行落定成失败 (#1736)
     const gone = new Set([...expired, ...this.sql.exec<{ gid: string }>("SELECT gid FROM ctx_gone").toArray().map((r) => r.gid)]);
     for (const gid of gone) {
-      for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
-      this.cm.drop(gid);
+      for (const t of ["ctx_cause", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
+      this.cm.drop(gid), this.sql.exec(`UPDATE ${GOPEN} SET state = 'failed', reason = '令牌已收回, 排着队的这次没转出去', done = ? WHERE gid = ? AND ${OPEN} AND state = 'queued'`, now, gid);
     }
     this.sql.exec("DELETE FROM ctx_gone");
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
@@ -407,7 +407,7 @@ export class CtxStore {
     }
     // 超过一周的转发: 落定的走 (done) 部分索引, 还开着的 (盯梢, 转发) 走开着的部分索引, 排队的不删; 同改前 max(at, done) < 切点
     const cut = now - BRIDGE_KEEP_MS;
-    this.vp.prune((r) => gone.has(r.gid) || Math.max(r.at, r.done) < cut);
+    this.vp.prune((r) => Math.max(r.at, r.done) < cut);
     this.sql.exec(`DELETE FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done < ? AND at < ?`, cut, cut);
     this.sql.exec(`DELETE FROM ${GOPEN} WHERE ${OPEN} AND state != 'queued' AND max(at, done) < ?`, cut);
     this.sql.exec("DELETE FROM ctx_read INDEXED BY ctx_read_at WHERE at < ?", now - READ_KEEP_MS);

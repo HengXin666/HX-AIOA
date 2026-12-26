@@ -1,4 +1,4 @@
-import { QUANT_DAY_MS, quantDayOf, type QuantDayBody } from "@hx-aioa/protocol";
+import { QUANT_CLEAN_FROM, QUANT_DAY_MS, quantDayOf, type QuantDayBody } from "@hx-aioa/protocol";
 
 // 每日汇总 (#1736): 调度与回执各一天一行 (群 -> 第几小时 -> 计数), 让 "比上一个 3 天" 成立; 一行只写一次, 头一次用到时读留存天数内的行后常驻内存
 const TABLE = "CREATE TABLE IF NOT EXISTS quant_day (day TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (day, kind)) WITHOUT ROWID";
@@ -33,8 +33,9 @@ function daysOf(sql: SqlStorage, kind: QuantKind): Map<string, QuantDayBody> {
 /** 某天 (UTC) 的起点。 */
 export const dayStartOf = (t: number): number => Math.floor(t / QUANT_DAY_MS) * QUANT_DAY_MS;
 
-/** 记下一天; 已有就不动 (幂等, 并发两次也只留先到的那份)。 */
+/** 记下一天; 已有就不动 (幂等, 并发两次也只留先到的那份); 同口径起记日 (QUANT_CLEAN_FROM) 之前的天不记。 */
 export function putQuantDay(sql: SqlStorage, kind: QuantKind, dayStart: number, body: QuantDayBody): void {
+  if (dayStart < QUANT_CLEAN_FROM) return;
   const m = daysOf(sql, kind);
   const day = quantDayOf(dayStart);
   if (m.has(day)) return;
@@ -45,16 +46,16 @@ export function putQuantDay(sql: SqlStorage, kind: QuantKind, dayStart: number, 
   sql.exec(DROP, kind, cut);
 }
 
-export const hasQuantDay = (sql: SqlStorage, kind: QuantKind, dayStart: number): boolean => daysOf(sql, kind).has(quantDayOf(dayStart));
+export const hasQuantDay = (sql: SqlStorage, kind: QuantKind, dayStart: number): boolean => dayStart < QUANT_CLEAN_FROM || daysOf(sql, kind).has(quantDayOf(dayStart));
 
-/** [from, to) 涉及的天里已记下的; 缺的天由调用方判断能不能比。 */
+/** [from, to) 涉及的天里已记下的; 缺的天由调用方判断能不能比; 起记日之前的天 (库里旧口径回补的行, 留存到期自删) 当缺。 */
 export function quantDays(sql: SqlStorage, kind: QuantKind, from: number, to: number): { days: QuantDay[]; complete: boolean } {
   const m = daysOf(sql, kind);
   const days: QuantDay[] = [];
   let complete = true;
   for (let t = dayStartOf(from); t < to; t += QUANT_DAY_MS) {
     const day = quantDayOf(t);
-    const body = m.get(day);
+    const body = t < QUANT_CLEAN_FROM ? undefined : m.get(day);
     if (body) days.push({ day, body });
     else complete = false;
   }

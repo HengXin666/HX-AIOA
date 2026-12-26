@@ -240,11 +240,11 @@ function ctxDoor(c: CtxReq): Door {
   };
 }
 
-/** 聊天里 议题#号 的胶囊 (#1782): 按号批量查, 切点 topic.ref.resolve 的 core 只留读得到的群里的; 不存在与看不到一样不返回, 不露有没有。 */
+/** 聊天里 议题#号 的胶囊 (#1782; #1838 带上主分类 tag): 按号批量查, 切点 topic.ref.resolve 的 core 只留读得到的群里的; 不存在与看不到一样不返回, 不露有没有。 */
 async function refs(c: ReqCtx): Promise<Response> {
   const topics = topicRefIds(c.url.searchParams.get(TOPIC_REFS_Q)).flatMap((id) => c.core.chats.topics.get(id) ?? []);
   const out = await aop.run(c.core, "topic.ref.resolve", { viewer: ownAccount(c) ?? "", topics }, async (y) => ({
-    refs: y.topics.filter((t) => canRead(c.core, c.who, t.room)).map((t) => ({ id: t.id, room: t.room, title: t.title, status: t.status })),
+    refs: y.topics.filter((t) => canRead(c.core, c.who, t.room)).map((t) => ({ id: t.id, room: t.room, title: t.title, status: t.status, ...(t.tag ? { tag: t.tag } : {}) })),
   }));
   return json({ refs: out.refs } satisfies TopicRefs);
 }

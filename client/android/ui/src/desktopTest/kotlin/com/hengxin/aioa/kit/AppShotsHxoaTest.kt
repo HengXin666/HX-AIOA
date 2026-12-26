@@ -20,6 +20,7 @@ import com.hengxin.aioa.ui.cloudagent.GatewaysBody
 import com.hengxin.aioa.ui.cloudagent.DispatchStatsBody
 import com.hengxin.aioa.ui.cloudagent.DispatchStatsUi
 import com.hengxin.aioa.proto.DispatchStatsRoom
+import com.hengxin.aioa.proto.QuantLine
 import com.hengxin.aioa.proto.RoomDispatchStats
 import com.hengxin.aioa.proto.ReceiptAgentStats
 import com.hengxin.aioa.proto.ReceiptListener
@@ -112,6 +113,10 @@ private val STATS = RoomDispatchStats(0L, 1798086000000L, 259_200_000L, listOf(
     DispatchStatsRoom("r1", "UI/UX产研大群", 41, 33, 3, 2, 3, 0),
     DispatchStatsRoom("r2", "HX-AIOA 开发", 17, 15, 1, 0, 1, 1),
     DispatchStatsRoom("r3", "羊毛情报", 6, 6, 0, 0, 0, 0),
+), quant = listOf(
+    // 可比结论 (#1736): 服务端按样例算好的两句 (上一期还没有同口径汇总, 写明哪天起有对照)
+    QuantLine("doneRate", "完成率 84.4%, 上一期没有同口径记录 (每日汇总 2026-12-27 起记), 2027-01-02 起有对照", "none"),
+    QuantLine("missRate", "没接成率 9.4%, 上一期没有同口径记录 (每日汇总 2026-12-27 起记), 2027-01-02 起有对照", "none"),
 ))
 
 @Composable
@@ -123,6 +128,9 @@ private val RECEIPTS = ReceiptStatsData(1798093481000L, 1798095000000L, 259_200_
         listOf(ReceiptListener("u1", "衡笙", "receipt", 4), ReceiptListener("ctx:pm", "PM", "sub", 0))),
     ReceiptAgentStats("ctx:b", "Claude 桥", "r1", "UI/UX产研大群", 3, 3, emptyList(), 1_260_000L, 0, listOf(ReceiptListener("u1", "衡笙", "receipt", 3))),
     ReceiptAgentStats("ctx:c", "羊毛巡群", "r3", "羊毛情报", 0, 0, emptyList(), 0L, 0, emptyList()),
+), quant = listOf(
+    QuantLine("coverage", "回执覆盖率 87.5%, 应回执全收到 100.0%, 低 12.5 个点, 变差", "bad"),
+    QuantLine("saved", "省下等待 1.6 小时, 上一期没有同口径记录 (每日汇总 2026-12-27 起记), 2027-01-02 起有对照", "none"),
 ))
 
 @Composable

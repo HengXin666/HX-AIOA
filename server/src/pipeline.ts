@@ -13,7 +13,7 @@ import {
 } from "@hx-aioa/protocol";
 import { typeInfo } from "./adapters";
 import { randomId } from "./auth";
-import { stableId } from "./store-pending";
+import { stableId, touchedOf } from "./store-pending";
 import type { Config } from "./config";
 import {
   FALLBACK_DELAY_MS,
@@ -147,14 +147,21 @@ export class Pipeline {
     ev.route = fixed ?? (await this.decideRoute(ev, sets, gc, previous, now));
     const live = await this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
-    if (!live && opt.settle) return this.settle(ev, sets);
+    if (!live && opt.settle) return this.relayTouch(previous, await this.settle(ev, sets));
     // 动态开张还没正文的回合卡只在内存 (#1631): 不写 ev, 照常推帧与跑落库钩子; 插件回合存储 (fresh) 不走这里
     const pend = !live && !previous && !opt.durable && !opt.fresh ? await this.store.pendOpen(ev) : null;
     if (pend) return this.publish(pend, sets);
-    if (!live || opt.durable) return this.commit(ev, sets, now, !!live, opt.fill && previous && sameRow(previous, ev) ? previous : null, !!opt.fresh && !previous);
+    if (!live || opt.durable) return this.relayTouch(previous, await this.commit(ev, sets, now, !!live, opt.fill && previous && sameRow(previous, ev) ? previous : null, !!opt.fresh && !previous));
     // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
-    return live;
+    return this.relayTouch(previous, live);
+  }
+
+  // 读副本 (#1794): 读时盖上的内存版, 原地写, 落定 (流按游标去重不再推这一条) 或换新 seq (旧号没了) 让外接读到的变了, 推 room+seq 作废装着它的页; 出站帧, 不读行
+  private relayTouch(previous: Envelope | null, saved: Envelope): Envelope {
+    const hit = saved.seq > 0 ? touchedOf(previous, saved) : null;
+    if (hit) this.sockets.onTouched?.(groupOf(hit)!, hit);
+    return saved;
   }
 
   // 切点 push.decide (#1168): core 是规则引擎加旧扩展点 push.route 的插件 pipeline; 固定路由 (fixed) 不走这里

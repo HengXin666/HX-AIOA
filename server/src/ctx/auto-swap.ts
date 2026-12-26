@@ -16,8 +16,11 @@ const BRIDGE_KIND = "cloud-user";
 const DISPATCH = "dispatch";
 // 失败或送达超过这么久的不再自动换: 那件活多半已有人接手或过时
 export const AUTO_SWAP_WINDOW_MS = 12 * 3600_000;
-// 没换成的过这么久, 对账时再试一次 (期间可能有人空出来)
-export const AUTO_SWAP_RETRY_MS = 3 * 3600_000;
+// 没换成的过这么久再试: 比对账间隔 (30 分钟) 略短, 每轮对账都再试一次 (期间可能有人空出来); 系统行只在结果变了才发
+export const AUTO_SWAP_RETRY_MS = 25 * 60_000;
+// 一轮里开桥接失败就换下一个候选, 最多试这么多个
+const SWAP_TRIES = 3;
+const ERR_CLIP = 80;
 const UNSTARTED: readonly string[] = [BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
 const JOIN_WHY = "接入说明送达后没报到";
 type G = CtxGrant & CtxGrantSwap;
@@ -41,7 +44,9 @@ export function swapDue(g: G, b: CtxAgentBridge, last: Bridge | null, now: numbe
 /** 落定或换人的结果写下来: 原转发记录 (异常的那条) 原因接上结果; 没换成记在令牌上 (到时再试, 人员池原因带上); 结果变了才在群里说一行。 */
 async function note(core: Core, d: SwapDue, tail: string, swapped: boolean, now: number): Promise<void> {
   const row = d.seq ? core.ctx.store.bridgeOf(d.g.id, d.seq) : null;
-  if (row?.state === "failed" && !row.reason.includes(tail)) core.ctx.store.bridge({ ...row, reason: `${row.reason}; ${tail}` });
+  // 每轮重试只留最新一次结果, 不往原因后面越接越长
+  const head = row?.reason.split(`; ${swapNoneTail("")}`)[0];
+  if (row?.state === "failed" && head !== undefined && !row.reason.endsWith(tail)) core.ctx.store.bridge({ ...row, reason: `${head}; ${tail}` });
   const same = d.g.autoSwap?.why === tail;
   const cur = swapped ? null : core.ctx.store.grant(d.g.id);
   if (cur) core.ctx.store.update({ ...cur, autoSwap: { at: now, why: tail } } as G);
@@ -59,20 +64,32 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   const by: CtxGrant = { ...g, perms: g.perms.includes(DISPATCH) ? g.perms : [...g.perms, DISPATCH] };
   const { agents } = await aop.run(core, "ctx.dispatch.agents", { grant: by, quota: true }, agentsCore(core));
   const bridged = new Set(liveBridges(core, g.uid, now).map((x) => idOf(x.g.target!)));
-  const candidates = swapCandidates(agents, t, bridged);
-  const out = await aop.run(core, "agent.dispatch.fail", { agent: { gateway: t.gateway, agentId: t.agentId, name: g.name }, cause: "unconfirmed", attempt: SWAP_ATTEMPT, candidates }, async (x) => dispatchFailCore(x));
-  const pick = out.to && !out.skip ? agents.find((a) => idOf(a) === out.to) : undefined;
-  if (!pick) return void (await note(core, d, swapNoneTail(candidates.length ? SWAP_NONE.skip : SWAP_NONE.candidate), false, now));
-  const name = CTX_AGENT_NAME_RE.test(pick.name) ? pick.name : g.name;
-  const req: CtxDispatchBridgeReq = { gateway: pick.gateway, agentId: pick.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), name, ...(g.workspace ? { workspace: true } : {}) };
-  const made = await core.ctx.store
-    .batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, base!)))
-    .then((x) => wsLanded(core, req, x))
-    .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
-  if (typeof made === "string") return void (await note(core, d, swapNoneTail(`换给 ${name} 没接成: ${made}`), false, now));
-  const to = core.ctx.store.grant(made.grant.id);
-  if (to) core.ctx.store.update({ ...to, handover: { seq, from: g.name, n } } as G);
-  await revokeGrant(core, g, "revoke");
+  let candidates = swapCandidates(agents, t, bridged);
+  const had = candidates.length;
+  const tried: string[] = [];
+  for (let i = 0; i < SWAP_TRIES; i++) {
+    const out = await aop.run(core, "agent.dispatch.fail", { agent: { gateway: t.gateway, agentId: t.agentId, name: g.name }, cause: "unconfirmed", attempt: SWAP_ATTEMPT, candidates }, async (x) => dispatchFailCore(x));
+    const pick = out.to && !out.skip ? agents.find((a) => idOf(a) === out.to) : undefined;
+    if (!pick) break;
+    const name = CTX_AGENT_NAME_RE.test(pick.name) ? pick.name : g.name;
+    const req: CtxDispatchBridgeReq = { gateway: pick.gateway, agentId: pick.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), name, ...(g.workspace ? { workspace: true } : {}) };
+    const made = await core.ctx.store
+      .batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, base!)))
+      .then((x) => wsLanded(core, req, x))
+      .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+    if (typeof made !== "string") return done(core, d, made.grant.id, { seq, from: g.name, n }, pick.name, now);
+    tried.push(`${pick.name} (${made.slice(0, ERR_CLIP)})`);
+    candidates = candidates.filter((c) => c.id !== idOf(pick));
+  }
+  const none = tried.length ? `试了 ${tried.join("; ")} 都没接成` : had ? SWAP_NONE.skip : SWAP_NONE.candidate;
+  return void (await note(core, d, swapNoneTail(none), false, now));
+}
+
+/** 接手的桥接开成了: 记下它接手的那件活, 收回原令牌, 写结果。 */
+async function done(core: Core, d: SwapDue, id: string, handover: NonNullable<CtxGrantSwap["handover"]>, name: string, now: number): Promise<string> {
+  const to = core.ctx.store.grant(id);
+  if (to) core.ctx.store.update({ ...to, handover } as G);
+  await revokeGrant(core, d.g, "revoke");
   await note(core, d, swapDoneTail(name), true, now);
   return name;
 }

@@ -3,6 +3,7 @@
 - 工具: `hxaioa ctx rooms` / `read <群>` / `thread` / `search` 读上下文{{#if send}}, `hxaioa ctx send <群> <文字> --reply <seq>` 回帖{{/if}}。
 - 议题: 群消息在议题里时, 转给你的那条末尾有一行 `(这句话在议题 #N「标题」里)`; 议题卡与议题里的消息用 `hxaioa ctx topic N` 读{{#if send}}, 回帖进议题加 `--topic N`{{/if}}; 交回结果时 `hxaioa ctx topic N --set-now "<现在到哪一步>"` 更新卡, 开了 issue / PR 用 `--link <链接>` 挂上, 拿不准的不写。
 - 引用议题: 在群里提到议题写 `议题#N` ("议题" 紧跟 #, 可隔一个空格), 两端会画成带状态的可点胶囊; 光写 `#N` 是消息号或 GitHub 号, 不会被当成议题。
+- 议题标题: 开议题或改标题时把对象写在前 (12 字内说清是什么), 冒号后写做什么; 新增 / 改进 / 修复 / 调研 这类类型不写进标题, 交给议题卡的 分类 (没填时按 feat / fix / perf 这类前缀推断), 群里引用时显示 分类 + 短标题。
 {{#if workspaces}}
 {{workspaces}}
 - 代码: `hxoa status` 看你的工作树与分支, `hxoa cat` / `grep` / `replace` / `exec` 读写与跑命令 (用法见 `hxoa guide`)。只在自己的分支上提交, 不碰主线, 合并由我决定。

@@ -9,7 +9,7 @@ import { topics } from "./topics";
 // 消息正文里 议题#号 的胶囊数据 (#1782): 本地已有的议题 (列表, 打开过的) 直接用; 没有的号在画出来时攒一批查一次 (GET topic-refs) 并记住,
 // 查不到 (不存在或看不到的群) 记 null, 原样显示文字; 状态随议题卡的 ev 帧变, 不轮询
 const BATCH_MS = 40;
-const refOf = (t: Topic): TopicRef => ({ id: t.id, room: t.room, title: t.title, status: t.status });
+const refOf = (t: Topic): TopicRef => ({ id: t.id, room: t.room, title: t.title, status: t.status, ...(t.tag ? { tag: t.tag } : {}) });
 
 class TopicRefStore {
   readonly changed = new Emitter<void>();
@@ -77,6 +77,9 @@ class TopicRefStore {
 }
 
 export const topicRefs = new TopicRefStore();
+
+/** 悬浮卡的内容段 (#1838): 只读本地已有的议题 (列表里有, 打开过), 不发请求; 没有返回 undefined。 */
+export const topicLocal = (id: number): Topic | undefined => topics.find(id);
 
 /** 一个号的胶囊数据; 画出来时顺手要一次。 */
 export function useTopicRef(id: number): TopicRef | null | undefined {

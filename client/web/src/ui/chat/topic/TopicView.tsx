@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, type CtxChatBot, type Topic, type TopicAgentRelease, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, TOPIC_TAG_MAX, TOPIC_TAG_PRESETS, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, topicTagOf, type CtxChatBot, type Topic, type TopicAgentRelease, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -17,7 +17,7 @@ import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
 import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type RowAction } from "../../chat-view";
-import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
+import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitTopicTag, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
 import { enterTopic } from "../../chat-view/ChatScroll";
 import { agentTag, CONNECT_AGENT } from "../agent-kinds";
@@ -305,6 +305,30 @@ function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typ
   );
 }
 
+/** 主分类 (#1838): 当前分类块 + 预设一点就换, 也能就地写自己的分类; 清空回到按标题推断 (标 "自动")。 */
+function TagLine({ topic: t, save }: { topic: Topic; save: (p: TopicPatch) => Promise<void> }) {
+  const tag = topicTagOf(t.title, t.tag);
+  return (
+    <Line label="分类">
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5" data-topic-tag={tag.name}>
+        <KitTopicTag tag={tag} className="rounded py-0.5" />
+        {tag.auto && <span className="text-xs text-muted-foreground">自动</span>}
+        {TOPIC_TAG_PRESETS.filter((p) => p.name !== t.tag).map((p) => (
+          <Button key={p.name} size="xs" variant="ghost" onClick={() => void save({ tag: p.name })}>
+            {p.name}
+          </Button>
+        ))}
+        <KitInlineEdit label="自定义分类" value={t.tag && !TOPIC_TAG_PRESETS.some((p) => p.name === t.tag) ? t.tag : ""} placeholder="自定义" allowEmpty maxLength={TOPIC_TAG_MAX} onSave={(x) => save({ tag: x.trim() || null })} optimistic className="text-xs" />
+        {t.tag && (
+          <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => void save({ tag: null })}>
+            改回自动
+          </Button>
+        )}
+      </span>
+    </Line>
+  );
+}
+
 /** 钉在议题内页顶上的议题卡: 每项点了就地改 (KitInlineEdit), 改卡记录折在卡底, 每条可回退。 */
 function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; edits?: TopicEdit[]; people: ReturnType<typeof topicPeople>; channel: string; save: (p: TopicPatch) => Promise<void> }) {
   const thread = chats.thread(channel)?.items ?? [];
@@ -336,6 +360,7 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
         </span>
       }>
       <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2" data-topic-pin={t.id}>
+        <TagLine topic={t} save={save} />
         {text("目标", t.card.goal, "goal", true)}
         {text("现在", t.card.now, "now")}
         {text("来龙去脉", t.card.story, "story")}

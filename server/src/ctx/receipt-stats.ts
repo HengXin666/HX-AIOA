@@ -47,14 +47,16 @@ export function receiptSaved(core: Core, ev: Envelope): void {
 }
 type Acc = ReceiptAgentStats & { who: Map<string, ReceiptListener> };
 type Loaded = ReceiptStats & { prevRooms?: Record<string, number[]> };
-// 每日汇总 (#1736): 过完一天以上 (今天往前第 2 天) 且整天都在窗口里时记下, 收件人当时挂没挂订阅只有读时知道, 所以不往回补
-const SETTLE_DAYS = 2;
+// 每日汇总 (#1736): 过完的天 (昨天, 前天) 整天都在窗口里时记下, 收件人当时挂没挂订阅只有读时知道, 所以不往回补; 一天有两天的机会记, 不因某天没人看就断档
+const SETTLE_DAYS = [1, 2] as const;
 
-/** 记下今天往前第 2 天; 已有或那天不全在窗口里就不记。 */
+/** 记下昨天与前天里还没记的; 那天不全在窗口里就不记。 */
 function recordDay(core: Core, turns: readonly ReceiptTurn[], from: number, now: number): void {
-  const d = dayStartOf(now) - SETTLE_DAYS * QUANT_DAY_MS;
-  if (d < from || hasQuantDay(core.ctx.store.sql, "receipt", d)) return;
-  putQuantDay(core.ctx.store.sql, "receipt", d, receiptDayBody(turns, d));
+  for (const n of SETTLE_DAYS) {
+    const d = dayStartOf(now) - n * QUANT_DAY_MS;
+    if (d < from || hasQuantDay(core.ctx.store.sql, "receipt", d)) continue;
+    putQuantDay(core.ctx.store.sql, "receipt", d, receiptDayBody(turns, d));
+  }
 }
 
 /** 上一个 3 天 (按整点): 窗口被回执上线时刻截短, 或涉及的天没记全, 就不给。 */
@@ -86,7 +88,11 @@ function nameOf(core: Core, id: string): string {
   return u ? u.display || u.name : id;
 }
 
-function accOf(core: Core, by: Map<string, Acc>, g: CtxGrant, room: string): Acc {
+// 已收回的令牌 (#1736): 转发行留到 7 天, 它的回合照算进窗口与每日汇总, 名字只剩令牌 id 尾巴
+type TurnGrant = Pick<CtxGrant, "id" | "name" | "expires">;
+const goneGrant = (gid: string): TurnGrant => ({ id: gid, name: `已收回的令牌 ${gid.slice(-6)}`, expires: Number.POSITIVE_INFINITY });
+
+function accOf(core: Core, by: Map<string, Acc>, g: TurnGrant, room: string): Acc {
   let a = by.get(g.id);
   if (!a) by.set(g.id, (a = { agent: g.id, name: g.name, room, roomName: core.chats.chat(room)?.title || room, turns: 0, receipts: 0, missed: [], savedMs: 0, live: 0, listeners: [], who: new Map() }));
   return a;
@@ -100,8 +106,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
   const from = x.now - RECEIPT_STATS_WINDOW_MS;
   for (const t of turnsOf((core.ctx.store.settledLong(from) as Row[]).filter((r) => r.done > x.since))) {
     const r = t[0]!;
-    const g = core.ctx.store.grant(r.gid);
-    if (!g) continue;
+    const g: TurnGrant = core.ctx.store.grant(r.gid) ?? goneGrant(r.gid);
     const done = Math.max(...t.map((y) => y.done));
     const ev = (await Promise.all(t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];

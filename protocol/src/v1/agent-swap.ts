@@ -1,5 +1,5 @@
 // 换人 (#998 换人闭环, #1853 服务端自动换): 该不该换, 候选与切点 agent.dispatch.fail 的 core; CLI ctx swap 与服务端自动换人用同一份
-import { PICK_LEFT_MIN, quotaAmple } from "./agent-pick";
+import { pickTier, quotaAmple, type PickRow } from "./agent-pick";
 import { quotaErrorLike, quotaPick, type QuotaCandidate } from "./agent-quota";
 import type { CtxQuotaMeter } from "./ctx";
 import type { CtxBridgeState } from "./ctx-bridges";
@@ -20,7 +20,7 @@ export const AUTO_SWAP_MAX = 2;
 // 桥接令牌上自动换人的记号 (令牌 JSON 里的可选字段): handover 是它接手的那件活 (原派活那条 seq, 原来是谁, 第几次自动换), 报到时转给它; autoSwap 是没换成的原因与时刻
 export type CtxGrantSwap = { handover?: { seq: number; from: string; n: number }; autoSwap?: { at: number; why: string } };
 type SwapBridge = { state: CtxBridgeState; reason?: string; quotaLeft?: number };
-export type SwapAgent = { gateway: string; agentId: string; name: string; busy?: boolean; quotaLeft?: number; platform?: string; quotaMeters?: CtxQuotaMeter[] };
+export type SwapAgent = Partial<PickRow> & { gateway: string; agentId: string; name: string; platform?: string; quotaMeters?: CtxQuotaMeter[] };
 const idOf = (a: { gateway: string; agentId: string }) => `${a.gateway}/${a.agentId}`;
 
 /** 该不该换: 超时未回复算未确认; 异常里额度用完 (quotaLeft 为 0) 或原因像额度的算无额度, 其余 (投递 / 回复失败, 没开工) 算 502; 进行中 / 空闲 / 待确认不换。 */
@@ -30,11 +30,11 @@ export function swapCause(b: SwapBridge): DispatchFailCause | undefined {
   return b.quotaLeft === 0 || quotaErrorLike(b.reason ?? "") ? "quota" : "502";
 }
 
-/** 候选: 不是它, 不在别的桥接里, 不忙, 额度读得出且已用不超过 85% (#1495); 额度充足的排前 (#1589), 同平台次之。 */
+/** 候选: 不是它, 不在别的桥接里, 且按派活同一套规则可派 (pickTier: 不忙, 额度够, 不是仅本地使用, 没拒接过, #1853 线上曾选中仅本地使用的账号); 额度充足的排前 (#1589), 同平台次之。 */
 export function swapCandidates(agents: readonly SwapAgent[], origin: { gateway: string; agentId: string }, bridged: ReadonlySet<string>): QuotaCandidate[] {
   const o = agents.find((a) => idOf(a) === idOf(origin));
   return agents
-    .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && !a.busy && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN)
+    .filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && pickTier({ busy: false, ...a }) !== undefined)
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft! + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
 }
 

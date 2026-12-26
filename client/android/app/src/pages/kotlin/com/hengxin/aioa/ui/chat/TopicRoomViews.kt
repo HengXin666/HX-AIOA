@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.Card
 import com.hengxin.hxui.Field
@@ -77,6 +78,7 @@ fun TopicPanelView(
                 }
                 if (!open) Text("${if (t.open) "现在" else "结论"}: ${Topics.line(t)}", c.textSecondary, 13)
                 else {
+                    PanelTag(t, canEdit) { onSave(TopicField.Tag, it) }
                     PanelEdit("目标", t.card.goal, canEdit, false) { onSave(TopicField.Goal, it) }
                     PanelEdit("现在", t.card.now.orEmpty(), canEdit && t.open, true) { onSave(TopicField.Now, it) }
                     PanelEdit("来龙去脉", t.card.story.orEmpty(), canEdit, true) { onSave(TopicField.Story, it) }
@@ -112,6 +114,23 @@ private fun PanelRow(label: String, body: @Composable () -> Unit) = Row(vertical
 @Composable
 private fun PanelEdit(label: String, value: String, enabled: Boolean, clearable: Boolean, onSave: suspend (String) -> Unit) = PanelRow(label) {
     KitInlineEdit(value, onSave, Modifier.fillMaxWidth(), allowEmpty = clearable, singleLine = false, placeholder = if (enabled) PLACEHOLDER else "", label = label, enabled = enabled, sizeSp = 13)
+}
+
+/** 主分类 (#1838, 同 Web TopicView 的 TagLine): 当前分类块 (没打的标 自动), 预设点一下就换, 也能就地写自己的; 清空回到按标题推断。 */
+@Composable
+private fun PanelTag(t: Topic, enabled: Boolean, onSave: suspend (String) -> Unit) = PanelRow("分类") {
+    val scope = rememberCoroutineScope()
+    val tag = com.hengxin.aioa.kit.TopicTags.of(t.title, t.tag)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.hengxin.aioa.kit.KitTopicTag(tag, androidx.compose.ui.text.TextStyle(fontSize = 13.sp))
+            if (tag.auto) Text("自动", Aioa.colors.textSecondary, 12)
+            if (enabled) com.hengxin.aioa.kit.TopicTags.presets.filter { it != t.tag }.forEach { name ->
+                Text(name, Aioa.colors.accent, 13, Modifier.pointerTap { scope.launch { runCatching { onSave(name) } } })
+            }
+        }
+        if (enabled) KitInlineEdit(t.tag?.takeIf { it !in com.hengxin.aioa.kit.TopicTags.presets }.orEmpty(), onSave, Modifier.fillMaxWidth(), allowEmpty = true, singleLine = true, placeholder = "自定义分类", label = "自定义分类", sizeSp = 13)
+    }
 }
 
 /** 改动记录: 新的在上, 每行 "谁 改了 哪项", 次行改前 → 改后; 没被回退过的行尾 "回退"。 */
