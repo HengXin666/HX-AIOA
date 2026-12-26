@@ -342,7 +342,8 @@ export const DISPATCH_SUB = {
     const done = [];
     for (const b of pick) {
       try {
-        done.push(await call(p, "POST", pathReconnect(b.id), {}));
+        // 一次重开要等网关新开对话并送达接入说明 (同 dispatch 的 SEND_TIMEOUT_MS), 不自动重试: 旧令牌第一次就收回了, 重试只会撞 404
+        done.push(await call(p, "POST", pathReconnect(b.id), {}, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false, retries: 0 }));
         if (!v.json) out(reconnectLine(done.at(-1)));
       } catch (e) {
         done.push({ old: b.id, name: b.name, error: e.message });
