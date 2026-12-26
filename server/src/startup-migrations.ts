@@ -5,6 +5,7 @@ import type { Core } from "./core";
 import { dispatchFailSchema } from "./ctx/dispatch-fail";
 import { quantDaySchema } from "./ctx/quant-day";
 import { READ_DONE_KEY } from "./feed-signals";
+import { FILE_REBUILT_KEY, rebuildFileTable } from "./files/store";
 import { dropSeenLegacy } from "./hxoa/seen-store";
 import { markDone, type Migration } from "./migrations";
 import { NOTIFY_DONE_KEY, PROJECTS_DONE_KEY } from "./projects/constants";
@@ -33,6 +34,8 @@ export function MIGRATIONS(core: Core, sql: SqlStorage, tx: Tx, acct: () => Acct
     { keys: [TOPIC_STAT_DONE_KEY], run: () => tx(() => (dropStatTriggers(sql), markDone(sql, TOPIC_STAT_DONE_KEY))) },
     { keys: [TOPIC_STAT_V2_DONE_KEY], run: () => tx(() => (migrateStatV2(sql), markDone(sql, TOPIC_STAT_V2_DONE_KEY))) },
     { keys: [TOPIC_SUM_DONE_KEY], run: () => tx(() => (packStat(sql), markDone(sql, TOPIC_SUM_DONE_KEY))) },
+    // file 表改 WITHOUT ROWID (#1893): 每行搬一次 (一次性约等于行数的写), 之后每个附件登记少写主键自动索引那 1 行
+    { keys: [FILE_REBUILT_KEY], run: () => tx(() => (rebuildFileTable(sql), markDone(sql, FILE_REBUILT_KEY))) },
   ];
 }
 
