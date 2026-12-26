@@ -1,0 +1,109 @@
+import { BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleScan } from "@hx-aioa/protocol";
+import { messageInput } from "../api-events";
+import { aop } from "../aop/run";
+import type { Core } from "../core";
+import { graphql } from "../gh/client";
+import { ghOf as ghHub, ghUsers } from "../gh/gate";
+import { todoSvc } from "../plugins/todo-svc";
+import { hintRoute } from "../rules/engine";
+import { listTopics } from "../topic/service";
+import { failRows } from "./dispatch-fail";
+import type { GrantPoints } from "./grant-points";
+import { ghKey, idleDue, idleJudge, idleText, type IdleBoard, type IdleTopic } from "./idle-watch";
+import { liveBridges } from "./pool";
+
+// 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
+const KEY_SENT = "idle_watch_sent";
+const PERM = "dispatch";
+const BRIDGE_KIND = "cloud-user";
+const GH_CHUNK = 40;
+const ROUTE = hintRoute("quiet", IDLE_SOURCE.name);
+type P<K extends keyof GrantPoints> = GrantPoints[K];
+
+const lit = (v: string) => JSON.stringify(v);
+
+/** 已关闭或已合入的 GitHub issue / PR: 主人优先的授权账号, 每批 40 个一次 GraphQL; 没授权或出错的当作没关, 不提示结单。 */
+export async function ghClosed(core: Core, keys: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const uid = ghUsers(core)[0];
+  if (!uid || !keys.length) return out;
+  for (let i = 0; i < keys.length; i += GH_CHUNK) {
+    const byRepo = new Map<string, number[]>();
+    for (const k of keys.slice(i, i + GH_CHUNK)) {
+      const [repo, n] = k.split("#") as [string, string];
+      byRepo.set(repo, [...(byRepo.get(repo) ?? []), Number(n)]);
+    }
+    const q = [...byRepo].map(([repo, nums], ri) => {
+      const [owner, name] = repo.split("/") as [string, string];
+      return `r${ri}: repository(owner: ${lit(owner)}, name: ${lit(name)}) { nameWithOwner ${nums.map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { state } ... on PullRequest { state } }`).join(" ")} }`;
+    });
+    const data = await ghHub(core)
+      .of(uid)
+      .withToken((t) => graphql(t, `query { ${q.join(" ")} }`))
+      .catch((e: unknown) => (console.error("议题关联状态查不到:", e), {} as Record<string, unknown>));
+    for (const r of Object.values(data)) {
+      if (!r || typeof r !== "object") continue;
+      const repo = String((r as { nameWithOwner?: unknown }).nameWithOwner ?? "").toLowerCase();
+      for (const [k, v] of Object.entries(r)) if (k.startsWith("n") && v && typeof v === "object" && (v as { state?: unknown }).state !== undefined && (v as { state?: unknown }).state !== "OPEN") out.add(`${repo}#${k.slice(1)}`);
+    }
+  }
+  return out;
+}
+
+/** ctx.idle.scan 的 core: 主人的桥接, 调度令牌所在群的进行中议题, 派活失败记录, 看板, 议题关联的 GitHub 状态, 交给 idleJudge 判。 */
+export const scanCore =
+  (core: Core) =>
+  async ({ uid, now }: P<"ctx.idle.scan">["in"]): Promise<CtxIdleScan> => {
+    const live = core.ctx.store.grants(uid).filter((g) => g.expires > now);
+    const grants = live.filter((g) => g.scope.kind === "room");
+    // 议题是还在的调度令牌开的才 @ 它; 令牌过期或开的是桥接干活的, 改 @ 本群调度令牌
+    const opener = new Set(live.filter((g) => g.kind !== BRIDGE_KIND).map((g) => ctxMention(g.id)));
+    const bridges = liveBridges(core, uid, now).map((x) => x.b);
+    const dispatchers = new Map<string, string[]>();
+    const leadRoom = new Map<string, string>();
+    for (const g of grants) {
+      const room = (g.scope as { channel: string }).channel;
+      leadRoom.set(g.id, room);
+      if (g.kind !== BRIDGE_KIND && g.perms.includes(PERM)) dispatchers.set(room, [...(dispatchers.get(room) ?? []), g.id]);
+    }
+    const rooms = [...new Set([...bridges.map((b) => b.room), ...dispatchers.keys()])];
+    const topics: IdleTopic[] = [];
+    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by.startsWith(CTX_MENTION_PREFIX) && !opener.has(t.by) ? "" : t.by, last: t.last, links: t.links });
+    let board: IdleBoard[] = [];
+    if (core.kernel.isEnabled(uid, TODO_PLUGIN)) {
+      const rows = todoSvc(core).todos.list(BOARD_GROUP, uid);
+      const byId = new Map(rows.map((t) => [t.id, t]));
+      board = rows.flatMap((t) => boardItemOf(t, "", byId) ?? []);
+    }
+    const keys = [...new Set(topics.flatMap((t) => t.links.flatMap((l) => ghKey(l.url) ?? [])))];
+    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom });
+  };
+
+/** ctx.idle.alert 的 core: 以 "调度提醒" 的身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人)。 */
+export const alertCore =
+  (core: Core) =>
+  async ({ uid, room, to, text }: P<"ctx.idle.alert">["in"]): Promise<P<"ctx.idle.alert">["out"]> => {
+    const input = messageInput({ text });
+    if (typeof input === "string") return { sent: false };
+    await core.pipeline.fromInput({ ...input, channel: room, mentions: to }, { source: { ...IDLE_SOURCE }, sourceInfo: null, by: uid }, ROUTE);
+    return { sent: true };
+  };
+
+/** cron 调: 判卡点, 去重, 按群各送一条; 返回送了几个群。 */
+export async function idleWatch(core: Core, storage: DurableObjectStorage, now = Date.now()): Promise<number> {
+  const uid = core.users.ownerId();
+  const scan = await aop.run(core, "ctx.idle.scan", { uid, now }, scanCore(core));
+  const { due, sent } = idleDue(scan.items, (await storage.get<Record<string, number>>(KEY_SENT)) ?? {}, now);
+  if (!due.length) return 0;
+  const byRoom = new Map<string, CtxIdleItem[]>();
+  for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
+  let n = 0;
+  for (const [room, items] of byRoom) {
+    const to = [...new Set(items.flatMap((i) => i.to))];
+    const names = to.map((m) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m);
+    const out = await aop.run(core, "ctx.idle.alert", { uid, room, to, items, text: idleText(names, items, scan.idleAll) }, alertCore(core));
+    if (out.sent) n++;
+  }
+  await storage.put(KEY_SENT, sent);
+  return n;
+}

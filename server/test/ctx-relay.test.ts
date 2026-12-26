@@ -324,19 +324,31 @@ test("dirty me: 令牌名字 / 权限变了只推给那把的副本; 只改 used
   assert.deepEqual([me(a), me(b)], [3, 1], "不带令牌的推给全部");
 });
 
-test("dirty me: 直授工作区与连接令牌按令牌回调, 映射与按工作区删的不带令牌", () => {
+test("dirty me: 直授工作区与连接令牌按令牌回调; 内容没变不推, 按工作区删只推被删的那几把 (#1794)", () => {
   const calls: (string | undefined)[] = [];
   const sql = memSql();
   const ws = new GrantWsStore(sql);
   const maps = new MappingStore(sql);
   ws.onWrite = maps.onWrite = (g) => void calls.push(g);
+  const item = { key: "k1", conn: "c1", ws: "a", name: "A", host: "h", path: "/a" };
   ws.set("g1", "u1", []);
+  ws.set("g1", "u1", [item]);
+  ws.set("g1", "u1", [item]);
+  ws.set("g4", "u1", [item]);
   ws.drop("g2");
   ws.dropWs("c1", "a");
-  maps.put({ id: "m1", scope: { kind: "room", channel: G1 }, owner: "u1", created: 1, binds: [{ conn: "c1", ws: "a" }] } as never);
+  ws.dropWs("c1", "a");
+  const m = { id: "m1", scope: { kind: "room", channel: G1 }, owner: "u1", created: 1, binds: [{ conn: "c1", ws: "a" }] } as never;
+  maps.put(m);
+  maps.put(m);
+  maps.put({ ...(m as object), binds: [{ conn: "c1", ws: "b" }] } as never);
+  assert.equal(maps.clear({ kind: "room", channel: "nope" }), false);
   maps.link({ grant: "g3", conn: "c1", tok: "t1" }, "u1");
   maps.unlink("g3");
-  assert.deepEqual(calls, ["g1", "g2", undefined, undefined, "g3", "g3"]);
+  assert.deepEqual(calls.slice(0, 2), ["g1", "g4"]);
+  assert.deepEqual(calls.slice(2, 4).sort(), ["g1", "g4"]);
+  assert.deepEqual(calls.slice(4), [undefined, undefined, "g3", "g3"]);
+  assert.equal(maps.get({ kind: "room", channel: G1 })?.binds[0]?.ws, "b");
 });
 
 // #1744: 引用链与回合结果给副本所在的群 (有任务群时不给, 副本不存); 一条回复推 dirty turn 带它回复的那条, 进不进流都推

@@ -4,6 +4,7 @@ import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
 import { retryStale, withBase } from "./meta-rev";
 import { normalizeQuotaAccount } from "./quota";
+import { rememberQuota } from "./quota-known";
 import { withRotate } from "./rotate";
 import type { CloudAgentService } from "./service";
 
@@ -61,7 +62,7 @@ export async function cachedAccountQuota(svc: CloudAgentService, id: string, acc
   const flight = accountQuota(svc, id, accountId).finally(() => quotaFlights.delete(key));
   quotaFlights.set(key, flight);
   const q = await flight;
-  if (!q.error) quotaHits.set(key, { q, at: Date.now() });
+  if (!q.error) (quotaHits.set(key, { q, at: Date.now() }), rememberQuota(svc.uid, id, [q]));
   return { q, fresh: true };
 }
 
