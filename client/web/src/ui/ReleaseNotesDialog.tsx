@@ -15,6 +15,7 @@ const POP_VERSIONS = 3;
 /**
  * 有没看过的更新时打开就弹 (#787, 切点 web.update.notes 的弹窗, 对照 Multica 的 What's new): 没看过的每个版本一块
  * (版本号 + 日期, 块内按功能区), 底部 查看全部更新 (进 #/updates) 与 知道了; 任何一种关法都算看过, 侧栏 更新动态 随时再看。vite dev 里不自己查 (截图入口手动查)。
+ * 打开时焦点给弹层本身 (#1709): 否则落到第一个亮点的 图 按钮上, 它的悬停预览遇焦点就开, 一开窗就挡住正文
  */
 export function ReleaseNotesDialog({ check = !import.meta.env.DEV }: { check?: boolean }) {
   const { unread, popup } = useNotesState();
@@ -35,7 +36,7 @@ export function ReleaseNotesDialog({ check = !import.meta.env.DEV }: { check?: b
     </>
   );
   return (
-    <KitOverlay open onClose={see} size="lg" title={TITLE} description={`已更新到 ${buildText()}`} footer={footer} bodyClass="max-h-[65vh] overflow-y-auto" testId="release-notes">
+    <KitOverlay open onClose={see} size="lg" title={TITLE} description={`已更新到 ${buildText()}`} footer={footer} focusBody bodyClass="max-h-[65vh] overflow-y-auto" testId="release-notes">
       <div className="flex min-w-0 flex-col gap-8">
         {unread.slice(0, POP_VERSIONS).map((n, i) => (
           <VersionBlock key={n.day} note={n} current={i === 0} fresh />
