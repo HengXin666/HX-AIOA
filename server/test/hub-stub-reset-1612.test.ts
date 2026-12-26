@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PATH_CTX_AGENTS } from "@hx-aioa/protocol";
 import { HEADER_GW_FILL, HEADER_GW_PLAN, type HubStub } from "../src/ctx/agents-route";
-import { toHub, type HubNs } from "../src/hub-stub";
+import { toHub, type HubNs } from "../src/bus/worker-hub";
 
 // #1612: 部署时 Cloudflare 重启 Hub, 旧存根抛带 retryable 的错; Worker 要换存根重试, 写请求不重放, 失败回 503 而不是未捕获异常
 const BASE = "https://aioa.test";

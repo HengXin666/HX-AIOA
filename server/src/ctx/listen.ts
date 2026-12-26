@@ -1,4 +1,5 @@
 import { CTX_HEADER_CURSOR, CTX_LISTEN_PRESET, CTX_Q, renderCtxPacket, type CtxGrant, type CtxListenIdle, type CtxStreamFilter, type CtxTriggerFrame, type Envelope } from "@hx-aioa/protocol";
+import { acceptWs } from "../bus/hub-bus";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, PROTO_V1 } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, clampInt, json } from "../http";
@@ -119,7 +120,7 @@ async function listenWs(c: CtxReq, sub: GrantSub, held: boolean): Promise<Respon
   const host = c.core.ctx.host;
   if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, "不支持 WS");
   const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
-  host.acceptWebSocket(server, [listenTag(c.grant.id)]);
+  acceptWs(host, server, [listenTag(c.grant.id)]);
   // 当成没有群的子号 chat 连接: 收不到任何主人帧, 发来的帧都被忽略
   server.serializeAttachment({ device: CTX_WS_DEVICE, proto: PROTO_V1, role: "chat", member: true, reads: [], ctx: c.grant.id, stream: sub.filter, ...(held ? { held: true as const } : {}) } satisfies Attachment);
   attachListen(c.core, server, sub, await cursorOf(c), false, held);

@@ -1,5 +1,5 @@
 import { PATH_FILE_CHUNK, PATH_FILE_DATA } from "@hx-aioa/protocol";
-import { HUB_NAME } from "../constants";
+import { mainHub } from "../bus/hub-bus";
 import type { Env } from "../env";
 import { json } from "../http";
 import { Drive, DriveError } from "./drive";
@@ -43,7 +43,7 @@ async function upload(req: Request, env: Env, url: URL, id: string): Promise<Res
   if (t.store === "cfd") return toDrive(req.body, env, url, id, len, type);
   if (!env.FILES) return err(503, "服务端还没绑定 R2 文件桶");
   const obj = await (env.FILES as R2Bucket).put(id, req.body, type ? { httpMetadata: { contentType: type } } : {});
-  const hub = env.HUB.get(env.HUB.idFromName(HUB_NAME));
+  const hub = mainHub(env);
   if (!(await hub.fileDone(id, obj.size))) {
     await (env.FILES as R2Bucket).delete(id);
     return err(410, "文件已被删除");
@@ -91,7 +91,7 @@ async function toDrive(body: ReadableStream, env: Env, url: URL, id: string, len
     if (!(e instanceof DriveError)) throw e;
     return driveErr(e);
   }
-  const hub = env.HUB.get(env.HUB.idFromName(HUB_NAME));
+  const hub = mainHub(env);
   if (!(await hub.fileDone(id, node.size, node.id))) {
     await drive.remove(node.id);
     return err(410, "文件已被删除");
