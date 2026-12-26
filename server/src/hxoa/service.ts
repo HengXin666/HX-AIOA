@@ -1,4 +1,5 @@
 import { stable } from "../schema-ver";
+import { LABEL_TRIES, NAME_TAKEN, randomHex as hex, uniqueLabel } from "./label";
 import { HXOA_ACTIVITY_OLD, HXOA_KIND_ADMIN, HXOA_KIND_AGENT, HXOA_MAX_CONNS, hxoaFreeLabel, hxoadKbPath, kbRepoHits, hxoaParentDir, hxoaLazyClone, parseHxoaActivity, type HxoaActivity, type HxoaAgentActivity, type HxoaBrowse, type HxoaConn, type HxoaConnInput, type HxoaHello, type HxoaNewHome, type HxoaNewToken, type HxoaState, type HxoaWsInput, type HxoaWsPatch, type KbHit } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -15,9 +16,6 @@ export const HXOA_CODE = "hxoa";
 export const HXOA_OLD_CODE = "hxoa_old";
 const NO_CONN = "没有这条 hxoa 接入";
 const NO_SECRET = "hxoa 建了连接令牌却没回 id 或密钥";
-// hxoad 重名报错 (身份名, 文件夹名同一句式); 并发时别人刚占了同一个名, 换下一个再试的次数
-const NAME_TAKEN = "已经有叫";
-const LABEL_TRIES = 5;
 export type HxoaIssued = { id: string; secret: string; base: string };
 
 /** 连不上 hxoa 本身 (网络错误, 隧道 5xx): 和 hxoa 回了错误区分开, 断线提醒只认它。code 仍是 hxoa。 */
@@ -52,7 +50,6 @@ type Row = { id: string; name: string; base: string; token: string; at: number; 
 export type HxoaConnRow = { id: string; name: string; kind: string; watch: boolean; down?: HxoaDownState };
 const COLS = "id, name, base, token, at, kind, watch, down_at, down_sent";
 
-const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const SECRET_KEY = "secret";
 
 /** hxoad 的 state 与建令牌回应带连接令牌密钥 (tokView 内嵌 Token); 收到就原地删掉, 之后的存, 记, 回都碰不到。 */
@@ -418,8 +415,8 @@ export class HxoaService {
   }
 
   /** 经工作区映射给云 Agent 建连接令牌 (#612): 密钥只在这次回应里, 交给调用方加密存放, 不进任何读接口; base 是这条接入的地址。 */
-  async issueToken(id: string, ws: string, label: string): Promise<HxoaIssued> {
-    const t = obj((await this.mint(id, ws, label, true)).token);
+  async issueToken(id: string, ws: string, label: string, ms?: number): Promise<HxoaIssued> {
+    const t = obj((await this.mint(id, ws, label, true, ms)).token);
     if (!str(t, "id") || !str(t, "secret")) throw new ApiFail(502, HXOA_CODE, NO_SECRET);
     return { id: str(t, "id"), secret: str(t, "secret"), base: this.row(id).base };
   }
@@ -429,25 +426,28 @@ export class HxoaService {
    * 建连接令牌: 一个工作区能有无限多连接, 重名不挡人, 避开已有身份名, 并发撞上再换下一个。
    * 先不读整份状态 (#1600): 名字没人用时挑中的就是它本身, 直接建; hxoad 回撞名才读一次 /state 拿已有身份名, 再按同一规则挑, 挑出的名字与先读再建逐字相同。
    */
-  private async mint(id: string, ws: string, base: string, secret: boolean): Promise<Obj> {
+  private async mint(id: string, ws: string, base: string, secret: boolean, ms?: number): Promise<Obj> {
     const r = this.row(id);
     const tok = await unseal(this.secret, r.token);
     // 已有身份名先用内存名单 (#1613, VPS 推来与列工作区读到的); 没有名单, 或名单下还撞第二次, 才读一次整份 /state
     let taken = this.labels?.get(id, ws) ?? null;
-    let [read, hits] = [false, 0];
+    let [read, seen, hits, blind] = [false, false, 0, false];
     for (let i = 1; ; i++) {
-      const label = hxoaFreeLabel(base, taken ?? []);
+      // #23186 小穗: 读过 /state 还撞名 (折叠的临时连接名单里看不见, 或别处并发在建) 就别再按 名字-n 逐个猜到上限整单拒掉, 换一个带随机尾巴的唯一名
+      // 只对 Agent 的临时连接 (secret); 主人在插件里加的照旧按 名字-n, 到上限报原错
+      const label = secret && (blind || i === LABEL_TRIES) ? uniqueLabel(base, taken ?? []) : hxoaFreeLabel(base, taken ?? []);
       try {
         // 映射颁发的 (要密钥的) 是 Agent 的临时连接: hxoad 列表折叠, 闲置过交接期回收 (hxoa#87, #1063); 主人在插件里加的不带, 永不回收
-        const out = await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label, ...(secret ? { temp: true } : {}) }, secret });
+        const out = await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label, ...(secret ? { temp: true } : {}) }, secret, ...(ms ? { ms } : {}) });
         this.labels?.add(id, ws, label);
         return out;
       } catch (e) {
         if (i >= LABEL_TRIES || !(e instanceof ApiFail) || !e.message.includes(NAME_TAKEN)) throw e;
-        if (!read && (!taken || ++hits > 1)) {
+        if (seen) blind = true;
+        else if (!read && (!taken || ++hits > 1)) {
           read = true;
-          const st = await this.call(r.base, tok, "GET", STATE).then(toState, () => null);
-          if (st) this.labels?.seed(id, st);
+          const st = await this.call(r.base, tok, "GET", STATE, ms ? { ms } : {}).then(toState, () => null);
+          if (st) (this.labels?.seed(id, st), (seen = true));
           taken = new Set([...(taken ?? []), ...(st?.workspaces.find((w) => w.id === ws)?.tokens.map((t) => t.label) ?? [])]);
         }
         (taken ??= new Set()).add(label);
@@ -455,19 +455,19 @@ export class HxoaService {
     }
   }
 
-  async prompt(id: string, tok: string): Promise<{ prompt: string; url?: string }> {
-    const b = await this.go(id, "GET", `/tokens/${tok}/prompt`);
+  async prompt(id: string, tok: string, ms?: number): Promise<{ prompt: string; url?: string }> {
+    const b = await this.go(id, "GET", `/tokens/${tok}/prompt`, ms ? { ms } : undefined);
     const url = toReach(b.reach)?.url;
     return { prompt: str(b, "prompt"), ...(url ? { url } : {}) };
   }
 
   /** 把映射颁发的老令牌补标成临时连接 (hxoa#87 之前建的没标); 老 hxoad 不认这个字段, 照样回 200。 */
-  async markTemp(id: string, tok: string): Promise<void> {
-    await this.go(id, "PATCH", `/tokens/${tok}`, { body: { temp: true } });
+  async markTemp(id: string, tok: string, ms?: number): Promise<void> {
+    await this.go(id, "PATCH", `/tokens/${tok}`, { body: { temp: true }, ...(ms ? { ms } : {}) });
   }
 
-  async deleteToken(id: string, tok: string): Promise<void> {
-    await this.go(id, "DELETE", `/tokens/${tok}`);
+  async deleteToken(id: string, tok: string, ms?: number): Promise<void> {
+    await this.go(id, "DELETE", `/tokens/${tok}`, ms ? { ms } : undefined);
   }
 
   /** 用加密管理令牌的同一把服务端密钥加解密 (推送签名密钥落库用)。 */
