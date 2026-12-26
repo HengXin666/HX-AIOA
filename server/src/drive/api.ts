@@ -2,7 +2,7 @@ import { DRIVE_MODES, DRIVE_NEED_UPLOAD, DRIVE_ROOT_DIR, DRIVE_SAVE_DIR, type Dr
 import { HEADER_INTERNAL_USER } from "../accounts/constants";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, MEMO_GROUP, POST, PUT } from "../constants";
 import { OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
-import { type FileRow, type FileStore, driveName } from "../files/store";
+import { type FileRow, type FileStore } from "../files/store";
 import { canRead } from "../api-chats";
 import { fail, json, readJson } from "../http";
 import { authorOf, mustSee } from "../room-access";
@@ -141,11 +141,8 @@ const attach = (c: ReqCtx) =>
     const root = fs.unscoped();
     const dir = root.attachDir();
     if (!dir) return needUpload("附件目录不在网盘令牌范围内, 需要从手机上传");
-    const ref = c.core.files.create(grp, node.name, node.size, node.mime || FALLBACK_MIME, authorOf(c.core, c.who) ?? "owner", "cfd");
-    const copied = await copyInto(root, node.id, dir, driveName(ref.id, node.name));
-    // 没登记完的行由每天的清理删掉
-    if (!copied) return needUpload("附件目录不在网盘令牌范围内, 需要从手机上传");
-    c.core.files.done(ref.id, node.size, copied.id);
+    const ref = await c.core.files.attach(grp, node.name, node.size, node.mime || FALLBACK_MIME, authorOf(c.core, c.who) ?? "owner", async (n) => (await copyInto(root, node.id, dir, n))?.id ?? null);
+    if (!ref) return needUpload("附件目录不在网盘令牌范围内, 需要从手机上传");
     return json({ file: ref });
   });
 

@@ -22,6 +22,7 @@ import { htmlToText, writeEvent } from "../api-events";
 import { aop } from "../aop/run";
 import type { Core, Principal } from "../core";
 import { storageOf } from "../files/storage";
+import { claimFiles } from "../files/store";
 import { EventStore } from "../store";
 import { syncChat } from "../chat-sync";
 
@@ -46,7 +47,8 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
   const by = core.users.ownerId();
   // 入库提示 (feed 守卫) 不在切点契约里, 另外带出来
   const seen: { warnings?: IngestResult["warnings"] } = {};
-  const r = await aop.run(core, "ingest.mail", { input, via, dedupe, by, owner: !!who.owner }, (x) => writeMail(core, x.input, x.via, x.dedupe, who, seen));
+  // 正文文件建行时预记引用, 入库认领 (#1884): 每封带正文文件的信少写一次 refs + 1
+  const r = await claimFiles(core.files, () => aop.run(core, "ingest.mail", { input, via, dedupe, by, owner: !!who.owner }, (x) => writeMail(core, x.input, x.via, x.dedupe, who, seen)));
   return { id: r.id, delivered: r.delivered, ...(r.channel ? { channel: r.channel } : {}), ...(r.id && seen.warnings ? { warnings: seen.warnings } : {}) };
 }
 
