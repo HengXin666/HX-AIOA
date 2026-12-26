@@ -313,6 +313,8 @@
     "client/android/app/src/main/java/com/hengxin/aioa/link/AckBatch.kt": "写死: #1592 安卓给服务端的 ack 只报更大的 seq 并在 250 ms 内并成一次, 服务端只取最大值, 判定与推送不变, 是连接层传输细节, 不该给插件改",
     "server/src/ctx/quota-later.ts": "写死: #1569 网关慢额度由 Worker 后台送回时 Hub 侧挂起与交付, 只换取数位置, 额度缓存与 pending 语义不变, 不该给插件改",
     "server/src/ctx/agents-route.ts": "ctx.dispatch.agents",
+    "server/src/cloud-agent/hook-worker.ts": "写死: #1882 hxoad 已在盯的回合 (切点 cloud-agent.bridge.watch 交接之后), 网关首条之后的非 final 完成回调在 Worker 原样转给盯它的 hxoad 叫醒取一轮, 2 秒内 2xx 才不进 Hub, 其余照原路进 handleCloudAgentHook; 只换收回调的位置省 DO 时长, 不改回调处理与任何写, 是平台传输层细节, 不该给插件改",
+    "server/src/cloud-agent/hook-kind.ts": "写死: #1882 云 Agent 回调入口出口的计量后缀 (按回调种类) 与给 Worker 的内部告知头 (只读盯梢内存表与接入地址), 不改 handleCloudAgentHook 的处理与写, 只给 ctx cf 报表与 hook-worker 用, 不该给插件改",
     "server/src/hxoa/push-worker.ts": "写死: #1806 hxoad 推送在 Worker 先验签, 内容没变的心跳与只动在线点的令牌事件 Worker 答 200, 其余原样进 Hub 走切点 ingest.adapt 的 core: (handleHxoaPush); 指纹与重放同 Hub 一套函数, 只换收推送的位置省 DO 时长, 是平台传输层细节, 不该给插件改",
     "server/src/cloud-agent/quota-worker.ts": "写死: #23241 一批账号额度的网关 GET 由 Worker 代取后在 Hub 的请求作用域里按地址重放, 同 gw-prefetch 只换取数位置, 缓存, 解析, 报错与越线判定仍是原代码, 不改行为, 不该给插件改",
     "server/src/sql-meter-tape.ts": "写死: #1749 计量内部的流水 (每次并入的增量另写 WAE, ctx cf 按丢段时间窗补回), 只给 hxaioa ctx cf 报表用, 对外只有既有 agent.cf.read 切点, 不碰业务读写与可见行为",
