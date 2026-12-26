@@ -44,3 +44,11 @@ test("跨整点的空档按小时拆; 超过上限的只算到上限; 新实例 
   fresh.into(h2);
   assert.deepEqual(h2, {}, "冷唤醒的第一个入口前没有空档");
 });
+
+test("小时桶合并带上续命 (主 Hub 与别的实例相加), 报表不丢", async () => {
+  const { mergeHours } = await import("../src/ctx/cf-cover");
+  const base = { wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] };
+  const out = mergeHours([{ at: T, ...base, keep: { a: 1_000 }, keepMs: 1_000 }], [{ at: T, ...base, keep: { a: 500, b: 200 }, keepMs: 700 }]);
+  assert.deepEqual(out[0]!.keep, { a: 1_500, b: 200 });
+  assert.equal(out[0]!.keepMs, 1_700);
+});

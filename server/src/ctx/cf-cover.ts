@@ -126,6 +126,9 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     if (h.actMs !== undefined) o.actMs = (o.actMs ?? 0) + h.actMs;
     if (h.cold) o.cold = (o.cold ?? 0) + h.cold;
     if (h.alarmW) o.alarmW = (o.alarmW ?? 0) + h.alarmW;
+    // 续命 (#23241): 各实例各自计, 直接相加
+    if (h.keepMs !== undefined) o.keepMs = (o.keepMs ?? 0) + h.keepMs;
+    for (const [k, n] of Object.entries(h.keep ?? {})) (o.keep ??= {})[k] = (o.keep[k] ?? 0) + n;
     for (const [k, x] of Object.entries(h.act ?? {})) {
       const a = ((o.act ??= {})[k] ??= { ms: 0, c: 0, e: 0 });
       a.ms += x.ms;
