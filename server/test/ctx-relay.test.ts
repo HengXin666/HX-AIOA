@@ -438,3 +438,32 @@ test("#1794 议题页的页模型带卡片前缀; 按流补页逐条与 Hub 文�
   assert.ok(steps.every((s) => s.msg));
   if (process.env.RELAY_FIXTURE) (await import("node:fs")).writeFileSync(process.env.RELAY_FIXTURE, JSON.stringify({ topic: model.body.relay, topicId: id, messages: msgModel.body.relay, full: fullModel.body.relay, room: G1, steps }, null, 1));
 });
+
+test("#1837 relay 连接收等待要的帧: hello 带 ops 与 opCore, 连上先收在跑回合快照, 之后 ctx_op 与发起令牌的 ctx_ask; 切点有切面时 opCore 为假", async () => {
+  const t = setup();
+  const g = await t.grant(["read", "listen", "send", "dispatch"]);
+  const ws = await t.relayWs(g, await t.core.store.head());
+  await flush();
+  assert.equal(ws.frames[0]!.ops, true);
+  assert.equal(ws.frames[0]!.opCore, true);
+  assert.equal(ws.frames[1]!.t, "ctx_op_snap", "快照紧跟 hello, 早于补发");
+  assert.deepEqual(ws.frames[1]!.ops, []);
+  const op = { kind: "op_state", op: "dispatch", seq: 7, room: G1, agent: "a1", agentName: "小A", state: "forwarded", ts: 1, text: "[派活] 小A #7 已转给它" } as const;
+  t.ctx.stream.op(op);
+  t.ctx.stream.asked("hark_m9", g.grant.id);
+  t.ctx.stream.ask("u_in", "gw", "m9", "done");
+  await flush();
+  assert.deepEqual(ws.frames.find((f) => f.t === "ctx_op")?.event, op);
+  assert.equal(ws.frames.find((f) => f.t === "ctx_ask")?.event.messageId, "hark_m9");
+  const other = await t.grant(["read", "listen", "dispatch"]);
+  const ws2 = await t.relayWs(other, await t.core.store.head());
+  t.ctx.stream.asked("hark_m10", g.grant.id);
+  t.ctx.stream.ask("u_in", "gw", "m10", "done");
+  await flush();
+  assert.equal(ws2.frames.some((f) => f.t === "ctx_ask"), false, "ask 只推给发起令牌的副本");
+  (t.core.l2a as unknown as Record<string, unknown>).aspects = (p: string) => (p === "ctx.stream.op" ? [{ plugin: "x" }] : []);
+  const ws3 = await t.relayWs(g, await t.core.store.head());
+  await flush();
+  assert.equal(ws3.frames[0]!.opCore, false);
+  assert.equal(ws3.frames[0]!.matchCore, true, "只看 ctx.stream.op / ask, 不影响消息过滤");
+});

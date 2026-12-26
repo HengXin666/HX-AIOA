@@ -23,6 +23,8 @@ const SKIP_MS = 10 * 60_000;
 const SKIP = new Set(["relay_down", "relay_unauthorized"]);
 // 副本自己说这个接口没有 (带副本头的 404, 旧 hxoad 没有 ctx/me): 只这一次回落, 不拉黑这台, 别的接口照读副本
 const NO_PATH = "relay_not_found";
+// 调用方中止了在途的长轮询 (#1837)
+export const STOPPED = "stop";
 
 export const relayable = (method, path) => method === "GET" && READS.test(path);
 export const relayPath = (path) => PREFIX_RELAY + path.slice(PREFIX_HUB.length);
@@ -64,7 +66,8 @@ export function relayState(store, ask, now = () => Date.now()) {
     async usable() {
       return now() >= down && (await hosts()).length > 0;
     },
-    async get(path, headers, timeoutMs, fetchImpl = fetch) {
+    // signal (#1837): 调用方不等了 (等到了, 换另一路) 就中止在途的长轮询, 回 { why: "stop" }, 不记这台不通
+    async get(path, headers, timeoutMs, fetchImpl = fetch, signal) {
       if (now() < down) return { why: "backoff" };
       const list = await hosts();
       if (!list.length) return { why: skipped() ? "backoff" : store.load()?.hosts?.length ? "relay_not_found" : undefined };
@@ -73,8 +76,10 @@ export function relayState(store, ask, now = () => Date.now()) {
       for (const h of list) {
         let res;
         try {
-          res = await fetchImpl(h.base + relayPath(path), { headers, signal: AbortSignal.timeout(Math.max(timeoutMs ?? 0, READ_TIMEOUT_MS)) });
+          const t = AbortSignal.timeout(Math.max(timeoutMs ?? 0, READ_TIMEOUT_MS));
+          res = await fetchImpl(h.base + relayPath(path), { headers, signal: signal ? AbortSignal.any([t, signal]) : t });
         } catch (e) {
+          if (signal?.aborted) return { why: STOPPED };
           why = e?.name === "TimeoutError" ? "timeout" : "unreachable";
           continue;
         }

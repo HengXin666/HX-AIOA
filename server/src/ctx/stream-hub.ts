@@ -42,7 +42,7 @@ import { receiptSaved } from "./receipt-stats";
 import { searchWhat } from "./search";
 import { WHAT_TOPIC } from "../topic/api";
 import type { WsHost } from "./service";
-import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
+import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, opBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
 
 // 全局消息流的投递核心 (#1033 片1): 外接令牌与群密钥 (#1195) 的订阅, listen 预设都经它推与等
 // 记住最近这么多条直连 ask 的发起令牌 (只在内存), 再早的按同一颁发人回退
@@ -98,7 +98,7 @@ export class StreamHub {
       filter: sub.filter,
       heartbeatS: CTX_STREAM_HEARTBEAT_S,
       ask: true,
-      ...(relay ? { relay, matchCore: matchBare(core, sub), ...(listen ? {} : { listen: false as const }), model: true as const } : {}),
+      ...(relay ? { relay, matchCore: matchBare(core, sub), ...(listen ? {} : { listen: false as const }), model: true as const, ...this.opsHello(sub) } : {}),
     } satisfies CtxStreamHello);
     void this.chain(ws, async () => {
       await this.snap(ws, sub);
@@ -111,6 +111,11 @@ export class StreamHub {
         if (!b.more) break;
       }
     });
+  }
+
+  /** 读副本等待 (#1837): 收快照的 relay 连接告诉副本可答 ctx/ops 与 ask 等待, opCore 说两个切点是不是只有 core。 */
+  private opsHello(sub: StreamSub): { ops?: true; opCore?: boolean } {
+    return isGrantSub(sub) && ctxOpSnapWanted(sub.filter) ? { ops: true, opCore: opBare(this.core(), sub) } : {};
   }
 
   /** 落库后: 叫醒所有长轮询, 每个 WS 连接排一条判定。 */

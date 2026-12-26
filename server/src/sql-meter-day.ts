@@ -1,4 +1,4 @@
-import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, type CfSqlWho, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, type CfSqlWho, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE, CTX_WAIT_CALLER_HEADER, CTX_WAIT_CALLERS } from "@hx-aioa/protocol";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 // SQL 计量的当天那份与纯函数 (#1387 从 sql-meter.ts 拆出): 存的形状, 跨天入口记录, 插件合计, 恢复来源, 丢段, 其他按入口拆, 边缘缓存
@@ -57,7 +57,10 @@ export function routeKey(key: string, req: Request): string {
   const tag = clientTag(req.headers.get("User-Agent"));
   // 读副本答不了改走 CF 的 (#21337) 再带上原因, 按原因看回落了多少
   const why = req.headers.get(CTX_RELAY_FALLBACK_HEADER) ?? "";
-  const out = tag ? `${key} · ${tag}` : key;
+  const caller = req.headers.get(CTX_WAIT_CALLER_HEADER) ?? "";
+  // 等待的调用方 (#1837): 只认协议里那几种, 入口种类有界
+  const base = tag ? `${key} · ${tag}` : key;
+  const out = (CTX_WAIT_CALLERS as readonly string[]).includes(caller) ? `${base} · ${caller}` : base;
   return CTX_RELAY_FALLBACK_RE.test(why) ? `${out} · 回落 ${why}` : out;
 }
 
