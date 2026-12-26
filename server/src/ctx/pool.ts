@@ -2,7 +2,7 @@ import { bridgeBlocked, bridgeBusy, ctxBridgeState, quotaErrorLike, POOL_ERR_STU
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { refusedAt, refusedOf } from "./dispatch-fail";
+import { clearNoWorkspace, refusedAt, refusedOf } from "./dispatch-fail";
 import { ERR_BRIDGE_NO_WS, ERR_BRIDGE_READONLY } from "./constants";
 import { revokeGrant } from "./grant-points";
 
@@ -33,6 +33,8 @@ export function liveBridges(core: Core, uid: string, now: number): Live[] {
  */
 export async function dropStale(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<number> {
   if (!req.workspace) return 0;
+  // 以前因 工作区没开 记的拒接不再拦 (这次接入带着工作区), 别的拒接类照留
+  clearNoWorkspace(core, uid, req.gateway, req.agentId);
   let n = 0;
   for (const x of liveBridges(core, uid, now))
     if (x.b.noWorkspace && x.b.state !== "working" && x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && (await revokeGrant(core, x.g, "revoke")).revoked) n++;

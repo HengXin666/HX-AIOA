@@ -13,7 +13,6 @@ import { gwQuotaHits } from "../cloud-agent/gw-prefetch";
 import { noteWholeQuota, quotaFillView, wholeQuotaOff } from "../cloud-agent/quota-known";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
-import { clearNoWorkspace } from "./dispatch-fail";
 import { agentGate, bridgeWs, dropStale, reuseBridge, wsLanded, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
@@ -464,10 +463,8 @@ export const bridgeCore =
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
     await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId });
-    // #1821: 取消重开的旧令牌已收回, 直接照新接的走; 普通派活先把没带工作区的旧接入收回 (存量自动补好), 免得劝导或复用一把连不上工作区的
-    if (!req.reconnect) await dropStale(core, grant.uid, req);
-    // 带工作区接: 以前因 工作区没开 记的拒接不再拦 (这次接入带着工作区), 别的拒接类照留
-    if (req.workspace) clearNoWorkspace(core, grant.uid, req.gateway, req.agentId);
+    // #1821: 带工作区接先收回没带工作区的旧接入并清 工作区没开 拒接; 取消重开 (reconnect) 照新接走, 不劝导不复用不过闸门
+    await dropStale(core, grant.uid, req);
     const pending = req.reconnect ? undefined : unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
     const was = await svc.workspace(req.gateway), before = findAgent(was, req.agentId) ?? (await svc.agent(req.gateway, req.agentId));
