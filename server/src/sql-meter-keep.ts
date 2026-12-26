@@ -47,17 +47,17 @@ export class KeepTally {
     }
   }
 
-  /** 并进小时桶: keep 按入口 (毫秒, 超过 MAX_KEEP 个入口的并进"其他"), keepMs 是这小时的续命合计; 并完清零。 */
+  /** 并进小时桶: keep 按入口 (毫秒, 超过 MAX_KEEP 个入口时最轻的并进"其他", #1825), keepMs 是这小时的续命合计; 并完清零。 */
   into(hours: Record<string, CfSqlHour>, now = Date.now()): void {
     this.chain.into(hours, now);
     for (const [at, m] of this.byHour) {
       const hour = (hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] });
       const keep = (hour.keep ??= {});
-      for (const [e0, n] of m) {
-        const e = keep[e0] !== undefined || Object.keys(keep).length < MAX_KEEP ? e0 : CF_SQL_OTHER;
+      for (const [e, n] of m) {
         keep[e] = (keep[e] ?? 0) + n;
         hour.keepMs = (hour.keepMs ?? 0) + n;
       }
+      capKeep(keep);
     }
     for (const [at, m] of this.holdHour) {
       const hold = ((hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] }).hold ??= {});
@@ -68,5 +68,15 @@ export class KeepTally {
     }
     this.byHour.clear();
     this.holdHour.clear();
+  }
+}
+
+/** 具名入口超过上限时把续命最少的整份并进其他 (#1825), 同活跃的 capAct。 */
+export function capKeep(keep: Record<string, number>, max = MAX_KEEP): void {
+  const named = Object.keys(keep).filter((k) => k !== CF_SQL_OTHER);
+  if (named.length <= max) return;
+  for (const k of named.sort((a, b) => keep[a]! - keep[b]!).slice(0, named.length - max)) {
+    keep[CF_SQL_OTHER] = (keep[CF_SQL_OTHER] ?? 0) + keep[k]!;
+    delete keep[k];
   }
 }
