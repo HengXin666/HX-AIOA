@@ -494,7 +494,7 @@ export async function dispatchBridge(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
   // 调度令牌自己读不到的群不能往里接人 (同读接口过 agent.read.guard)
   if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
-  // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明
+  // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明; 一次接入里改令牌只改内存, 末了每把写一次行 (#1626)
   const key = cid ? `${c.grant.id}\nbridge\n${cid}` : undefined;
-  return json(await dedupeSend<CtxDispatchBridged>(key, () => aop.run(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url))));
+  return json(await dedupeSend<CtxDispatchBridged>(key, () => c.core.ctx.store.batchGrants(() => aop.run(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url)))));
 }
