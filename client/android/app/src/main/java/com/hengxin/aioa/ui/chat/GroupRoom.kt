@@ -1,6 +1,9 @@
 package com.hengxin.aioa.ui.chat
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.proto.MsgCard
@@ -116,6 +119,11 @@ internal class GroupRoom(val room: ChatRoomState) {
     // cid -> 本地气泡 id, 与反查
     private val alias = mutableMapOf<String, String>()
     private val claimed = mutableMapOf<String, String>()
+    // 云 Agent 群消息版式 (#1835, 切点 ui.chat.turn.layout, core kit turnLayout): A 原位的淡提示画在它后面那条上方 (显示 id -> 提示), B 带定位键的短回复 (显示 id -> 卡 seq), 每个发送者最近那张卡 (胶囊跳到它)
+    val turnMoved = mutableStateMapOf<String, com.hengxin.aioa.kit.TurnSlot.Moved>()
+    val turnLocate = mutableStateMapOf<String, Long>()
+    var turnLatest by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
     // 这次打开已按哪个已读位置定位过 (UnreadLanding): 进议题再回来不再跳到未读线
     var landedAt: Pair<Long, Boolean>? = null
     fun toggleThread(key: String) { if (threadOpen.remove(key) == null) threadOpen[key] = true }
@@ -138,9 +146,13 @@ internal class GroupRoom(val room: ChatRoomState) {
      * 为假是议题内页, 消息已是这个议题的。anchor 是开成议题选择态的起点, 那条上方画 "从这里开始"。
      * tail 是还没有 ev 行的进行中回合卡 (#22166, liveMerge 算好), 排在消息之后, 待发之前 (同 Web Conversation)。
      */
-    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList()) {
+    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList(), layout: com.hengxin.aioa.kit.TurnLayout = com.hengxin.aioa.kit.TurnLayout.DEFAULT) {
         val uniq = messages.distinctBy { it.seq }
-        val slots = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
+        val arranged = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
+        // 云 Agent 群消息版式 (#1835): 群流照 turnLayout 排, A 的淡提示记在它后面那条上 (排好后换成显示 id)
+        val laid = if (stream) layTurns(arranged, layout) else null
+        val slots = laid?.first ?: arranged
+        val movedBefore = laid?.second.orEmpty()
         val list = slots.map { it.item }
         val out = ArrayList<ChatMsg>(list.size + pending.size)
         var prev: Long? = null
@@ -185,6 +197,14 @@ internal class GroupRoom(val room: ChatRoomState) {
             }
             prev = m.ts
         }
+        val seqId = next.entries.associate { (k, v) -> v.seq to k }
+        val moved = movedBefore.entries.mapNotNull { (seq, h) -> seqId[seq]?.let { it to h } }.toMap()
+        turnMoved.keys.filter { it !in moved }.forEach { turnMoved.remove(it) }
+        moved.forEach { (k, v) -> if (turnMoved[k] != v) turnMoved[k] = v }
+        val loc = laid?.third?.locate.orEmpty().entries.mapNotNull { (seq, card) -> seqId[seq]?.let { it to card } }.toMap().takeIf { layout == com.hengxin.aioa.kit.TurnLayout.Locate }.orEmpty()
+        turnLocate.keys.filter { it !in loc }.forEach { turnLocate.remove(it) }
+        loc.forEach { (k, v) -> if (turnLocate[k] != v) turnLocate[k] = v }
+        laid?.third?.latest.orEmpty().let { if (it != turnLatest) turnLatest = it }
         val lives = HashMap<String, ServerFrame.Msg>()
         tail.forEach { t ->
             val id = liveId(t)
@@ -225,6 +245,39 @@ internal class GroupRoom(val room: ChatRoomState) {
         pendingOf.keys.filter { it !in waiting }.forEach { pendingOf.remove(it) }
         waiting.forEach { (k, v) -> if (pendingOf[k] != v) pendingOf[k] = v }
         apply(out)
+    }
+
+    /**
+     * 群流按版式排 (#1835, 同 Web useTurnRows): 回合卡带 face 的按 (开始, 最近一次变, 起它的 @) 进 turnLayout; 收在议题卡下的 (under) 跟着它的议题卡不动。
+     * 返回排好的格, A 版式淡提示 (它后面那条的 seq -> 提示; 后面没有消息时挂在卡上), 与 turnLayout 的结果。没有回合卡时原样。
+     */
+    private fun layTurns(slots: List<TopicSlot<ServerFrame.Msg>>, layout: com.hengxin.aioa.kit.TurnLayout): Triple<List<TopicSlot<ServerFrame.Msg>>, Map<Long, com.hengxin.aioa.kit.TurnSlot.Moved>, com.hengxin.aioa.kit.TurnLayoutOut>? {
+        val faces = slots.associate { it.item.seq to (if (it.under == null) cardOf(it.item)?.face else null) }
+        if (faces.values.none { it != null }) return null
+        val rows = slots.filter { it.under == null }.map { s ->
+            val m = s.item
+            val f = faces[m.seq]
+            com.hengxin.aioa.kit.TurnRowIn(m.seq, m.ts, m.sid ?: m.src, f?.let { com.hengxin.aioa.kit.TurnSpan(it.at, it.upd ?: m.ts, it.src) })
+        }
+        val out = com.hengxin.aioa.kit.turnLayout(rows, layout)
+        // 收在议题卡下的那几格紧跟它的议题卡
+        val under = slots.filter { it.under != null }.groupBy { it.under }
+        val bySeq = slots.filter { it.under == null }.associateBy { it.item.seq }
+        val ordered = ArrayList<TopicSlot<ServerFrame.Msg>>(slots.size)
+        val moved = HashMap<Long, com.hengxin.aioa.kit.TurnSlot.Moved>()
+        var hint: com.hengxin.aioa.kit.TurnSlot.Moved? = null
+        for (x in out.slots) when (x) {
+            is com.hengxin.aioa.kit.TurnSlot.Moved -> hint = x
+            is com.hengxin.aioa.kit.TurnSlot.Msg -> bySeq[x.seq]?.let { s ->
+                hint?.let { moved[s.item.seq] = it; hint = null }
+                ordered += s
+                s.topic?.takeIf { !s.end }?.let { t -> under[t.id]?.let { ordered.addAll(it) } }
+            }
+        }
+        // 没排进去的 (认不出的) 照原样接在后面, 一条不丢
+        val seen = ordered.mapTo(HashSet()) { it.item.seq }
+        slots.filter { it.item.seq !in seen }.forEach { ordered += it }
+        return Triple(ordered, moved, out)
     }
 
     private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String): ChatMsg {

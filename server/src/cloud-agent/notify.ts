@@ -2,6 +2,10 @@ import { CLOUD_AGENT_PLUGIN, FN_ICON, type LiveInfo, type MsgCard, type MsgCardS
 import type { Core } from "../core";
 import { currentNotice, notifyPlugin, pluginNoticeChannel } from "../plugins/sdk/notify";
 import { hintRoute } from "../rules/engine";
+import { convKey, mergeRun, runPart } from "./conv-card";
+import { runNotice } from "./render";
+
+type ConvRef = Parameters<typeof convKey>[0];
 
 const GROUP_TITLE = "云 Agent";
 const SOURCE = { id: "system:cloud-agent", name: GROUP_TITLE, icon: FN_ICON.agent };
@@ -28,9 +32,9 @@ export async function notifyPluginGroup(core: Core, uid: string, text: string, r
   await notifyPlugin(core, CLOUD_AGENT_PLUGIN, uid, { text, route, ...(link ? { open: cloudAgentOpen(link) } : {}), ...(live ?? {}) }, { group: GROUP_TITLE, source: SOURCE });
 }
 
-/** 一次发送在通知群里那张卡片现在的正文与卡片 (没有为 undefined), 用来判断这次重画有没有变化。 */
-export async function runShown(core: Core, uid: string, messageId: string): Promise<{ text: string; card?: MsgCard; live?: LiveInfo } | undefined> {
-  const ev = await currentNotice(core, CLOUD_AGENT_PLUGIN, uid, runKey(messageId));
+/** 一次发送所在会话那张卡现在的正文与卡片 (没有为 undefined), 用来判断这次重画有没有变化 (#1835: 一个会话一张卡)。 */
+export async function convShown(core: Core, uid: string, r: ConvRef): Promise<{ text: string; card?: MsgCard; live?: LiveInfo } | undefined> {
+  const ev = await currentNotice(core, CLOUD_AGENT_PLUGIN, uid, convKey(r));
   if (!ev || ev.kind !== "event") return undefined;
   return { text: ev.data.summary ?? ev.data.title, ...(ev.data.card ? { card: ev.data.card } : {}), ...(ev.data.live ? { live: ev.data.live } : {}) };
 }
@@ -41,17 +45,18 @@ export function runDelivery(state: MsgCardState, first: boolean): { route?: Rout
   return { live: first ? RUN_DONE : RUN_LATE };
 }
 
-// 一条发送的实时通知 key: 发出与回复落定 (回调的 replyTo) 都按 messageId 找到同一条
-export const runKey = (messageId: string) => `run:${messageId}`;
 export const RUN_DONE: LiveInfo = { ongoing: false };
 // 进行中只经长连原地更新卡片, 不在通知栏常驻 (#1149: "正在回复" 是过程噪音)
 const RUN_GOING: LiveInfo = { ongoing: false, silent: true };
 const RUN_LATE: LiveInfo = { ongoing: false, silent: true };
 
-/** 卡片是否还在进行中: 看卡片自己的状态; 发出时那条 (notifyRunning) 还没有卡片, 也算进行中。 */
-export const runGoing = (shown: { card?: MsgCard } | undefined): boolean => shown !== undefined && (shown.card?.state ?? "going") === "going";
+/** 这次发送在会话卡上是否还在进行中: 卡上有它的段, 卡尾还没记它落定。 */
+export const runGoing = (shown: { card?: MsgCard } | undefined, messageId: string): boolean => runPart(shown?.card, messageId)?.state === "going";
 
-/** 发出去了: 通知群里一条 "正在回复" (不响不常驻), 等回调落定时原地换成结果。 */
-export async function notifyRunning(core: Core, uid: string, messageId: string, who: string, text: string, link: CloudAgentLink): Promise<void> {
-  await notifyPluginGroup(core, uid, `云 Agent 「${who}」正在回复 "${text}"`, CLOUD_AGENT_ROUTE, link, { key: runKey(messageId), live: RUN_GOING });
+/** 发出去了: 会话卡上接一段我发的那条 (不响不常驻), 前面有别的发送时卡尾记 "收到补充"; 等回调落定时原地换成结果。 */
+export async function notifyRunning(core: Core, uid: string, run: ConvRef & { messageId: string }, who: string, text: string, link: CloudAgentLink): Promise<void> {
+  const prev = (await convShown(core, uid, run))?.card;
+  const out = runNotice({ messages: [], state: "going", who, quote: text, ask: text });
+  const card = mergeRun(prev, run.messageId, out.card, { quote: text, now: Date.now() });
+  await notifyPluginGroup(core, uid, out.text, CLOUD_AGENT_ROUTE, link, { key: convKey(run), live: RUN_GOING, card });
 }

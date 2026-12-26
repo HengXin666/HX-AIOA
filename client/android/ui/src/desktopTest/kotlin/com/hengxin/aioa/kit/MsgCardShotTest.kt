@@ -34,9 +34,7 @@ import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.MsgCard
 import com.hengxin.aioa.proto.MsgCardStep
 import com.hengxin.aioa.proto.PresenceLine
-import com.hengxin.aioa.proto.TurnRecord
-import com.hengxin.aioa.proto.TurnRecordItem
-import com.hengxin.aioa.ui.chat.TurnRecordBody
+import com.hengxin.aioa.proto.MsgCardTail
 import com.hengxin.aioa.proto.MsgCardPart
 import com.hengxin.aioa.proto.MsgCardTimes
 import androidx.compose.ui.test.onAllNodesWithText
@@ -96,7 +94,7 @@ private val SEG_AVATAR = 24.dp
 // 卡开张 = 消息时间, 已完成 40 分钟前, 出错 20 分钟前, 工作中 8.5 分钟前 (动态落在 "刚刚", 每段 "N 分钟前")
 private const val TURN_STRETCH = 6
 private val TURN_STAMPS = setOf("at", "upd", "liveAt")
-private val TURN_AGO = mapOf("done" to 40.0, "error" to 20.0, "going" to 8.5)
+private val TURN_AGO = mapOf("done" to 40.0, "error" to 20.0, "going" to 8.5, "tailed" to 8.5)
 private const val MIN_MS = 60_000L
 private val ZONE: ZoneId = ZoneId.systemDefault()
 private val TURN_NOW: Long = ZonedDateTime.of(2026, 12, 15, 15, 40, 0, 0, ZONE).toInstant().toEpochMilli()
@@ -115,18 +113,8 @@ private val TURNS: Map<String, MsgCard> = JSONArray(File("$FX_DIR/turns.json").r
     }
 }
 private val TURN_ASK = TURNS.getValue("done").face!!.title
-// 执行记录 (同 Web &turn 的 TURN_RECORD): 接入人私下说的在前, 这一回合标出, 最后一条还在跑; 时间与工作中那张卡同一个钟
-private val RECORD = TurnRecord(
-    "Hark", "HX",
-    listOf(
-        TurnRecordItem("r0", true, "先帮我把 NAS 调研的大纲列一下", TURN_NOW - 40 * MIN_MS, emptyList(), null, false),
-        TurnRecordItem("r1", false, "大纲: 1. 首页布局 2. 应用管理 3. 存储视图", TURN_NOW - 39 * MIN_MS, emptyList(), null, false),
-        TurnRecordItem("r2", true, "HX 在群「AIOA 开发群」说: 调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局", TURN_NOW - 9 * MIN_MS, emptyList(), null, true),
-        TurnRecordItem("r3", false, "收到, 开始做。", TURN_NOW - 13 * MIN_MS / 2, listOf(MsgCardStep("web_search", "done", "群晖 DSM 7 桌面 · 8 条结果")), null, true),
-        TurnRecordItem("r4", false, "", TURN_NOW - MIN_MS / 2, listOf(MsgCardStep("generate_image", MsgCards.RUNNING)), "正在执行 generate_image", true),
-    ),
-    null,
-)
+// 卡尾小字 (#1835): 原来单发的通知并进卡尾, 时间与工作中那张卡同一个钟
+private val TAILED = TURNS + ("tailed" to TURNS.getValue("going").copy(tail = listOf(MsgCardTail(TURN_NOW - 3 * MIN_MS, "已回复 \"首页调研\"", "success"), MsgCardTail(TURN_NOW - MIN_MS / 2, "收到补充, 继续做", "info"))))
 // 工作中时输入框上方的工作轨 (#712, 同 App GroupRoomPage 的 workRail): 协议 agentWorkRail 的安卓版 PresenceLine.rail
 private val HARK_SID = "ctx:ctx_hark"
 private fun workRail(live: String?): ChatRail? = PresenceLine.rail(listOf(HARK_SID to "Hark"), mapOf(HARK_SID to CtxWork(CtxWork.WORKING, live = live)), TURN_NOW)
@@ -140,10 +128,10 @@ private fun GroupFile(f: MsgCardFile) {
     else KitRowGroup { KitRow(f.name, fileSizeText(f.size), lead = { Icon("file", c.textSecondary, 18.dp) }, end = { Icon("download", c.textSecondary, 16.dp) }) }
 }
 
-// 群里先有一条人说的话 (林), 再是我 @Hark 的那句, 后面是回合卡: 卡总画头像与名字, 引用 (回复 HX) 在卡顶, 卡头次行有 "更新于" 与 执行记录;
-// 时间都取同一个钟 (消息头 = 卡开张, @ 早半分钟); 工作中时输入框上方是工作轨; record 给了是点开的执行记录弹层
+// 群里先有一条人说的话 (林), 再是我 @Hark 的那句, 后面是回合卡: 卡总画头像与名字, 引用 (回复 HX) 在卡顶, 卡尾一块写 状态 · 此刻在做什么 · 时间 与并进来的通知 (#1835);
+// 时间都取同一个钟 (消息头 = 卡开张, @ 早半分钟); 工作中时输入框上方是工作轨
 @Composable
-private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, record: Result<TurnRecord>? = null, open: Boolean = false, turns: Map<String, MsgCard> = TURNS, above: (ChatMsg) -> (@Composable () -> Unit)? = { null }) {
+private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<String, MsgCard> = TURNS, above: (ChatMsg) -> (@Composable () -> Unit)? = { null }) {
     val first = turnOpen(cards.first())
     val room = remember {
         ChatRoomState(ME) { hm(TURN_NOW) }.apply {
@@ -160,14 +148,12 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, record: Result
             override fun before(msg: ChatMsg): (@Composable () -> Unit)? = above(msg)
             override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = turns[msg.id.removePrefix("t-")]?.let { card ->
                 { fg: Color ->
-                    MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) }, bitmap = { m -> CAT.takeIf { m.file != null } }, onRecord = {}, now = TURN_NOW)
+                    MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) }, bitmap = { m -> CAT.takeIf { m.file != null } }, now = TURN_NOW)
                 }
             }
         }
     }
-    val page: @Composable () -> Unit = { ChatRoom(room, handler, "AIOA 开发群", count = 3, composerTop = { rail?.let { ChatWorkRail(it, {}) } }) }
-    // 弹层同 App TurnRecordPanel (Sheet), 截图同窗口摆 (ShotSheet)
-    if (open) ShotSheet(page) { TurnRecordBody(record, TURN_NOW) } else page()
+    ChatRoom(room, handler, "AIOA 开发群", count = 3, composerTop = { rail?.let { ChatWorkRail(it, {}) } })
 }
 
 // 引用照普通回复画在气泡里 (#15364): @ 那句在原消息和引用里各一次
@@ -259,32 +245,22 @@ class MsgCardShotTest {
 
     // 回合卡截图画布加高, 整张卡 (头像名字, 引用, 卡头, 正文, 宫格, 小事实) 都在图里, 不从中段截起
     // 工作中: 首段, 两张带说明的图聚成宫格 (一张已存成群文件, 一张还在取)
-    // 卡头次行: 状态词, "更新于", 执行记录键 (两端同位置); 每段 "N 分钟前", 动态 "刚刚"; 输入框上方工作轨写 "Hark: 正在执行 generate_image"
+    // 卡尾一块 (#1835, 两端同位置): 状态词, 此刻在做什么 (转圈), 时间 "刚刚"; 没有执行记录; 输入框上方工作轨写 "Hark: 正在执行 generate_image"
     @Test fun 回合卡_进行中_暗色() = shot(true, "11-turn-going-dark", { TurnRoom(listOf("going"), workRail(TURNS.getValue("going").face!!.live)) }, TURN_H) {
         onNodeWithText("工作中").assertExists()
         onNodeWithText(MsgCards.MEDIA_WAIT).assertExists()
         quoteShown()
-        onNodeWithText(MsgCards.RECORD).assertExists()
-        onNodeWithText("${MsgCards.UPDATED} 2 分钟前").assertExists()
+        onNodeWithText("执行记录").assertDoesNotExist()
         onNodeWithText(MsgCards.JUST).assertExists()
         onNodeWithText("Hark: 正在执行 generate_image").assertExists()
     }
 
-    // 执行记录弹层 (#712, 同 Web 抽屉): 网关里这个对话, 这一回合标出, 进行中那步工具名旁转圈
-    @Test fun 执行记录_暗色() = shot(true, "11-turn-record-dark", { TurnRoom(listOf("going"), workRail(TURNS.getValue("going").face!!.live), Result.success(RECORD), open = true) }, TURN_H) {
-        onNodeWithText("Hark 在网关里的对话, HX 接入").assertExists()
-        onAllNodesWithText(MsgCards.RECORD_TURN).assertCountEquals(3)
-        onNodeWithText("generate_image").assertExists()
-        onNodeWithText("群晖 DSM 7 桌面 · 8 条结果").assertExists()
-    }
-
-    @Test fun 执行记录_亮色() = shot(false, "11-turn-record-light", { TurnRoom(listOf("going"), workRail(TURNS.getValue("going").face!!.live), Result.success(RECORD), open = true) }, TURN_H) {
-        onNodeWithText("先帮我把 NAS 调研的大纲列一下").assertExists()
-    }
-
-    // 没权限 (403): 写服务端原话 "只有接入它的人与能 @ 它的群成员能看执行记录"
-    @Test fun 执行记录_无权限() = shot(true, "11-turn-record-denied", { TurnRoom(listOf("going"), workRail(TURNS.getValue("going").face!!.live), Result.failure(IllegalStateException(MsgCards.RECORD_DENIED)), open = true) }, TURN_H) {
-        onNodeWithText(MsgCards.RECORD_DENIED).assertExists()
+    // 卡尾小字 (#1835): 已回复 / 收到补充 续在卡尾, 前面是时间, 不再单发一条
+    @Test fun 回合卡_卡尾小字_暗色() = shot(true, "11-turn-tail-dark", { TurnRoom(listOf("tailed"), workRail(TURNS.getValue("going").face!!.live), turns = TAILED) }, TURN_H) {
+        onNodeWithText("已回复 \"首页调研\"").assertExists()
+        onNodeWithText("收到补充, 继续做").assertExists()
+        onNodeWithText("3 分钟前").assertExists()
+        onNodeWithText("执行记录").assertDoesNotExist()
     }
 
     // 出错: 取不到的图写明, 底部提示, 引用块在卡顶
@@ -307,8 +283,8 @@ class MsgCardShotTest {
     @Test fun 回合卡_已完成_亮色() = shot(false, "11-turn-done-light", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
         onNodeWithText("做完了", substring = true).assertExists()
         onNodeWithText("已完成").assertExists()
-        onNodeWithText(MsgCards.RECORD).assertExists()
-        onNodeWithText("${MsgCards.UPDATED} 28 分钟前").assertExists()
+        onNodeWithText("执行记录").assertDoesNotExist()
+        onNodeWithText("28 分钟前").assertExists()
     }
 
     // 中途补充靠右 (#827): 头行右对齐, 原话是自己发言同色的气泡; 暗色与亮色

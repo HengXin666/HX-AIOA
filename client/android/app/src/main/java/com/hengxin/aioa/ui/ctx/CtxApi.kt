@@ -53,10 +53,6 @@ class CtxApi(private val context: Context) {
     suspend fun mentionStatuses(channel: String, seqs: List<Long>): Result<Map<Long, List<com.hengxin.aioa.proto.MentionDelivery>>> =
         call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MentionDeliveries.SEG), query = mapOf(com.hengxin.aioa.proto.MentionDeliveries.SEQS to seqs.joinToString(","))).toResult { com.hengxin.aioa.proto.MentionDeliveries.parseAt(it) }
 
-    /** 回合卡的执行记录 (#712, GET chats/{ch}/turns/{seq}/record): 接入人与能 @ 它的群成员可看, 其余是服务端的原话。 */
-    suspend fun turnRecord(channel: String, seq: Long): Result<com.hengxin.aioa.proto.TurnRecord> =
-        call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MsgCards.SEG_TURNS, seq.toString(), com.hengxin.aioa.proto.MsgCards.SEG_RECORD)).toResult { com.hengxin.aioa.proto.MsgCards.record(it) }
-
     suspend fun grants(): Result<List<CtxGrant>> = call(GET, listOf(Ctx.SEG_GRANTS)).toResult { CtxJson.grants(it) }
 
     suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> {

@@ -8,6 +8,7 @@ import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, useLiveTurns, usePresence, useUser, useVisible } from "../app/hooks";
 import { liveTurns } from "../core/live-turns";
 import { liveMerge } from "../core/live-turns-model";
+import { useTurnLayout } from "../core/appearance";
 import { NavLink } from "../app/nav-link";
 import { link } from "../app/router";
 import { chats, textOf, titleOf, type Message } from "../core/chats";
@@ -34,6 +35,7 @@ import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { useAnswer } from "./agent/useAnswer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { BridgeReplies, goToMsg, RootReplies, useBridge } from "./chat/BridgeConv";
+import { LocateKey, MovedHint, railJump, turnUpd, useTurnRows } from "./chat/TurnLayout";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodosIf } from "./todo/actions";
@@ -220,6 +222,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 议题 (#832): 群流排法 (切点 ui.chat.topic.stream), 开成议题 / 拉出议题的选择态 (起点与勾选取服务端 topic-anchor)
   const items = thread ? merged.items : undefined;
   const rows = useMemo(() => topicStream(items ?? []), [items]);
+  // 云 Agent 群消息版式 (#1835, 切点 ui.chat.turn.layout): A 顶到最新留淡提示, B 卡在原位, 短回复与胶囊一点就跳过去
+  const turnMode = useTurnLayout();
+  const { laid, out: turnOut } = useTurnRows(rows, turnMode);
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
   const pick = tray?.pick ?? null;
@@ -399,10 +404,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           {thread && (
             <MessageSlots channel={channel}>
             <div className="contents" data-point={TOPIC_POINT.stream}>
-              {rows.map(({ m, folded }, i) => {
+              {laid.map((x, i) => {
+                if (x.moved) return <MovedHint key={`mv-${x.moved.card}`} name={(bySeq.get(x.moved.card) && nameOf(bySeq.get(x.moved.card)!)) || x.moved.from} card={x.moved.card} upd={x.moved.upd} />;
+                const { m, folded } = x.row;
                 // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
                 if (bridge.hidden.has(m.seq)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
-                const prev = rows[i - 1]?.m;
+                const prev = laid[i - 1]?.row?.m;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
                 const box = bridge.threads.get(m.seq);
@@ -412,6 +419,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                     {m.seq === jump.line && <UnreadLine />}
                     {pick && m.seq === pick.anchor && <AnchorLine cands={cands} anchor={pick.anchor} onMove={(a) => setTray((t) => (t?.pick ? { ...t, pick: { ...t.pick, anchor: a } } : t))} />}
                     {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
+                    {turnOut.locate.has(m.seq) && <LocateKey card={turnOut.locate.get(m.seq)!} mine={mineOf(m)} />}
                     {!m.deleted && <MessageSlot seq={m.seq} mine={mineOf(m)} />}
                     {replied && <RootReplies list={replied} nameOf={(id) => bots?.find((b) => b.id === id)?.name ?? id} />}
                   </Fragment>
@@ -426,7 +434,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           ))}
       </ChatScroll>
       </ChatImages.Provider>
-      <ChatAgentRail items={agentRail} />
+      <ChatAgentRail items={agentRail} jump={turnMode === "locate" ? railJump(turnOut, agentRail, (q) => turnUpd(bySeq.get(q))) : undefined} />
       <ChatStatusLine>{typingLine(typing, Date.now(), true)}</ChatStatusLine>
       {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
       {!selected && tray && (
