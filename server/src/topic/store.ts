@@ -35,7 +35,6 @@ const NEXT_OF = (dir: "ASC" | "DESC", col: string) =>
   `(SELECT e.${col} FROM ev e WHERE e.topic = ?${dir === "ASC" ? " AND e.seq > ?" : ""} AND e.gone IS NULL AND ${WHO("e")} = ? ORDER BY e.seq ${dir} LIMIT 1)`;
 const FIRST_NEXT = `UPDATE topic_stat SET first = ${NEXT_OF("ASC", "seq")} WHERE ${OWN} AND first = ?`;
 const STAT_DDL = "CREATE TABLE IF NOT EXISTS topic_stat (topic INTEGER NOT NULL, src INTEGER NOT NULL, who TEXT NOT NULL, name TEXT, type TEXT, n INTEGER NOT NULL, last INTEGER NOT NULL, first INTEGER NOT NULL, PRIMARY KEY (topic, src, who)) WITHOUT ROWID";
-const STAT_ADD = "INSERT INTO topic_stat VALUES (?, 0, ?, ?, ?, 1, ?, ?) ON CONFLICT (topic, src, who) DO UPDATE SET n = n + 1, last = MAX(last, excluded.last), first = MIN(first, excluded.first), name = excluded.name, type = excluded.type";
 const MENTION_ADD = `INSERT OR IGNORE INTO topic_stat VALUES (?, ${SRC_MENTION}, ?, NULL, NULL, 1, 0, ?)`;
 // 一个外接令牌在这些议题里不再被任何活消息 (发进来的与收进来的) @ 时删掉; 只在撤回或换走时跑, 扫这个议题可以接受
 const MENTION_DROP = (topics: string) =>
@@ -52,6 +51,14 @@ const FIRST_REPAIR = `UPDATE topic_stat SET first = m.f FROM (SELECT topic, ${WH
 // 每个列出的议题取最新一条活消息 (沿 ev_topic 倒着取 1 行): 覆盖会把消息挪到最新 seq, 用它补那个发送者的 last / name / type
 const TIP = `SELECT j.value AS topic, e.ts, ${WHO("e")} AS who, ${NAME("e")} AS name, ${TYPE("e")} AS type FROM json_each(?) j JOIN ev e ON e.seq = (SELECT seq FROM ev WHERE topic = j.value AND gone IS NULL ORDER BY seq DESC LIMIT 1)`;
 const IDS = "topic IN (SELECT value FROM json_each(?))";
+// 发进议题的条数攒着写 (#1616): 汇总行 (src 0) 只算到水位 W (议题里 seq <= W 的活消息), 之后的 "待并" 不写库, 读时沿 ev_topic 现算并上;
+// 攒满 FLUSH_N 条按发送者合成一句写, 水位推到最后一条。水位存在 src 9 一行 (n = W); 没有这行的议题 (老数据) 全部已算, 第一次攒时记 W = 新消息 seq - 1
+const SRC_MARK = 9;
+const FLUSH_N = 16;
+const MARK_PUT = `INSERT INTO topic_stat VALUES (?, ${SRC_MARK}, '', NULL, NULL, ?, 0, 0) ON CONFLICT (topic, src, who) DO UPDATE SET n = excluded.n`;
+const STAT_FOLD = "INSERT INTO topic_stat VALUES (?, 0, ?, ?, ?, ?, ?, ?) ON CONFLICT (topic, src, who) DO UPDATE SET n = n + excluded.n, last = MAX(last, excluded.last), first = MIN(first, excluded.first), name = excluded.name, type = excluded.type";
+const PENDING = `SELECT seq, ts, ${WHO("ev")} AS who, ${NAME("ev")} AS name, ${TYPE("ev")} AS type FROM ev WHERE topic = ? AND seq > ? AND gone IS NULL ORDER BY seq`;
+type Pend = { seq: number; ts: number; who: string; name: string | null; type: string | null };
 // 读缓存 (#1524): Hub 内存, 不落库; 按议题记汇总行 (含 src 2) 与最新一条, 写路径按议题作废; 太多时整个丢掉重来
 const CACHE_TOPICS_MAX = 2_000;
 type Cached = { rows: StatRow[]; tip?: TipRow };
@@ -88,6 +95,9 @@ export class TopicStore {
   // 读缓存 (#1524): Web 打开会话就列一次议题, 大多数议题没动也整段重读; 群级议题表与按议题的汇总分开作废
   private readonly lists = new Map<string, { room: string; v: Topic[] | number }>();
   private readonly per = new Map<number, Cached>();
+  // 水位 (#1616): 议题 -> W, null 是没有水位行 (全部已算); 待并的行只在内存, 没装着的读时从 ev 装
+  private readonly marks = new Map<number, number | null>();
+  private readonly pend = new Map<number, Pend[]>();
 
   constructor(private readonly sql: SqlStorage) {}
 
@@ -154,12 +164,14 @@ export class TopicStore {
     const was = o && o.topic != null && o.gone == null && o.who != null ? { ...o, topic: o.topic, who: o.who } : null;
     const who = n.by ?? n.source?.id ?? null;
     const live = n.topic != null && (n.deleted?.at ?? null) === null && who != null;
-    // 覆盖把这条挪到最新 seq: 它是这人首条时 first 沿 ev_topic 改到下一条 (命中主键, 一般 1 行读 0 行写)
-    if (was && live && was.topic === n.topic && was.who === who) this.sql.exec(FIRST_NEXT, was.topic, was.seq, was.who, was.topic, was.who, was.seq);
-    else {
-      if (was) this.statDrop(was.topic, was.who, was.seq, was.ts);
-      if (live) this.statAdd(n.topic!, who, n.source?.name ?? null, n.source?.type ?? null, n.ts, n.seq);
+    // 新消息先进待并 (不写库); 旧行在水位内 (已算进汇总) 才减, 在水位外从待并里拿掉
+    if (live && this.markOf(n.topic!) === null) this.setMark(n.topic!, n.seq - 1);
+    if (was) {
+      const w = this.markOf(was.topic);
+      if (w === null || was.seq <= w) this.statDrop(was.topic, was.who, was.seq, was.ts);
+      else this.unpend(was.topic, was.seq);
     }
+    if (live) this.addPend(n.topic!, { seq: n.seq, ts: n.ts, who: who!, name: n.source?.name ?? null, type: n.source?.type ?? null });
     const now = live ? ctxOf(n.mentions) : [];
     if (live) for (const m of now) this.sql.exec(MENTION_ADD, n.topic!, m, n.seq);
     if (!o || o.gone != null) return;
@@ -180,9 +192,62 @@ export class TopicStore {
     for (const m of ctxOf(ev.mentions)) this.sql.exec(MENTION_ADD, topic, m, seq);
   }
 
-  // 一条新消息 (含撤回后恢复, 换进来的) 进议题: 这个发送者条数 +1
-  private statAdd(topic: number, who: string, name: string | null, type: string | null, ts: number, seq: number): void {
-    this.sql.exec(STAT_ADD, topic, who, name, type, ts, seq);
+  // 水位: 内存有就用, 没有读一行 (主键); 没有水位行记 null
+  private markOf(topic: number): number | null {
+    if (!this.marks.has(topic)) this.marks.set(topic, this.sql.exec<{ n: number }>(`SELECT n FROM topic_stat WHERE topic = ? AND src = ${SRC_MARK} AND who = ''`, topic).toArray()[0]?.n ?? null);
+    return this.marks.get(topic)!;
+  }
+
+  private setMark(topic: number, w: number): void {
+    this.sql.exec(MARK_PUT, topic, w);
+    this.marks.set(topic, w);
+  }
+
+  // 待并的行: 内存没装着就沿 ev_topic 读水位之后的活消息 (最多 FLUSH_N - 1 行)
+  private pendOf(topic: number, w: number): Pend[] {
+    let p = this.pend.get(topic);
+    if (!p) {
+      p = this.sql.exec<Pend>(PENDING, topic, w).toArray().filter((r) => r.who != null).map((r) => ({ ...r }));
+      this.pend.set(topic, p);
+    }
+    return p;
+  }
+
+  private unpend(topic: number, seq: number): void {
+    const p = this.pend.get(topic);
+    if (p) this.pend.set(topic, p.filter((r) => r.seq !== seq));
+  }
+
+  // 一条新消息进议题: 记进待并 (装着时 ev 里已有这行, 不重复记); 攒满按发送者合成一句写, 水位推到最后一条
+  private addPend(topic: number, r: Pend): void {
+    const p = this.pendOf(topic, this.markOf(topic)!);
+    if (!p.some((x) => x.seq === r.seq)) p.push(r);
+    if (p.length >= FLUSH_N) this.flush(topic, p);
+  }
+
+  private flush(topic: number, p: Pend[]): void {
+    const by = new Map<string, Pend[]>();
+    for (const r of p) by.set(r.who, [...(by.get(r.who) ?? []), r]);
+    for (const [who, rs] of by) {
+      const top = rs.reduce((a, r) => (r.seq > a.seq ? r : a));
+      this.sql.exec(STAT_FOLD, topic, who, top.name, top.type, rs.length, Math.max(...rs.map((r) => r.ts)), Math.min(...rs.map((r) => r.seq)));
+    }
+    this.setMark(topic, Math.max(...p.map((r) => r.seq)));
+    this.pend.set(topic, []);
+  }
+
+  /** 汇总行并上待并的 (读时现算, #1616): 同一发送者条数加上, last / first 取大小, 名字类型取最新一条。 */
+  private withPend(topic: number, rows: StatRow[]): StatRow[] {
+    const mark = rows.find((r) => r.src === SRC_MARK);
+    if (!mark) return rows;
+    this.marks.set(topic, mark.n);
+    const out = rows.filter((r) => r.src !== SRC_MARK).map((r) => ({ ...r }));
+    for (const r of this.pendOf(topic, mark.n)) {
+      const cur = out.find((x) => x.src === 0 && x.who === r.who);
+      if (!cur) out.push({ topic, src: 0, who: r.who, name: r.name, type: r.type, n: 1, last: r.ts, first: r.seq });
+      else Object.assign(cur, { n: cur.n + 1, last: Math.max(cur.last, r.ts), first: Math.min(cur.first, r.seq), name: r.name, type: r.type });
+    }
+    return out;
   }
 
   // 议题里这个发送者的一条没了 (撤回, 换走): 条数 -1, 删到首条或末条沿 ev_topic 补上相邻的
@@ -210,7 +275,7 @@ export class TopicStore {
         const c = got.get(t.topic);
         if (c) c.tip = t;
       }
-      for (const [id, c] of got) this.per.set(id, c);
+      for (const [id, c] of got) this.per.set(id, { ...c, rows: this.withPend(id, c.rows) });
     }
     const out: { id: number; row: TopicStatRow }[] = [];
     for (const id of ids) {
@@ -273,6 +338,7 @@ export class TopicStore {
     if (this.parts) db.exec(`DELETE FROM topic_log WHERE ${of}`, room, before);
     // 发进来的 (src 0) 原来靠 ev 删除触发器减, #1435 去了触发器, 连议题一起删
     if (this.statOn()) db.exec(`DELETE FROM topic_stat WHERE ${of}`, room, before);
+    this.marks.clear(), this.pend.clear();
     return db.exec("DELETE FROM topic WHERE room = ? AND id < ?", room, before).rowsWritten;
   }
 
