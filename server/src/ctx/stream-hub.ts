@@ -345,6 +345,12 @@ export class StreamHub {
       const room = groupOf(ev);
       if (room && sub.rd.sees(room)) sendFrame(ws, { t: "ctx_relay_dirty", what: "row", room, ts: Date.now() } satisfies CtxRelayDirty);
     }
+    // 读副本 (#1744): 一条回复 (进不进流都推) 让它回复的那条的回合结果与引用链作废; 出站帧, 不读行
+    const to = ev.reply?.seq;
+    if (to && isRelay(ws)) {
+      const room = groupOf(ev);
+      if (room && sub.rd.sees(room)) sendFrame(ws, { t: "ctx_relay_dirty", what: "turn", room, seq: to, ts: Date.now() } satisfies CtxRelayDirty);
+    }
   }
 
   /**

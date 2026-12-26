@@ -5,6 +5,7 @@ import {
   CTX_Q,
   CTX_READ_NOTES_HEADER,
   CTX_READ_UNTIL_HEADER,
+  CTX_TOPIC_ROOM_HEADER,
   ctxDisplay,
   renderCtx,
   type CtxMe,
@@ -71,6 +72,12 @@ export async function relayReadHeaders(rd: CtxReader, res: Response, room: strin
   if (!tasks.length) return res;
   res.headers.set(CTX_READ_UNTIL_HEADER, String(rd.guard?.until ?? (await rd.core.ctx.store.activeUntil(rd.grant.id, now, (seq) => rd.core.store.tsAt(seq)))));
   if (!tasks.includes(room)) res.headers.set(CTX_READ_NOTES_HEADER, encodeURIComponent(room));
+  return res;
+}
+
+/** 读副本 (#1744): 回合结果, 引用链, 合并转发给所在的群, 副本按群作废; 有任务群时不给 (读防护随任务群变, 命中还要记跨群读), 副本不存。 */
+export function relayRoomHeader(rd: CtxReader, res: Response, room: string): Response {
+  if (!rd.guard?.tasks.length) res.headers.set(CTX_TOPIC_ROOM_HEADER, room);
   return res;
 }
 
@@ -193,10 +200,10 @@ export async function thread(c: CtxReq): Promise<Response> {
     const seen = new Map<number, CtxMsg>();
     for (const m of [...chain, msg, ...replies, ...around]) seen.set(m.seq, m);
     const r = renderCtx([...seen.values()], { maxChars: out.maxChars, names: rd.names });
-    return textRes(r.text, r.cursor);
+    return relayRoomHeader(rd, textRes(r.text, r.cursor), room);
   }
   const d = (list: CtxMsg[]) => ctxDisplay(list, rd.names);
-  return json({ root: d([msg])[0]!, chain: d(chain), replies: d(replies), around: d(around) } satisfies CtxThread);
+  return relayRoomHeader(rd, json({ root: d([msg])[0]!, chain: d(chain), replies: d(replies), around: d(around) } satisfies CtxThread), room);
 }
 
 export async function bundle(c: CtxReq): Promise<Response> {
@@ -208,5 +215,5 @@ export async function bundle(c: CtxReq): Promise<Response> {
   // 转发来的原消息可能在范围外的群: 不透露那个群的名字
   const label = rd.roomName(room);
   const items = (await rd.all((await c.core.store.bySeqs(refs.slice(0, CTX_BUNDLE_MAX))).filter(cardRefOk(c.core, ev)))).map((m) => (rd.sees(m.room) ? m : { ...m, roomName: label }));
-  return rd.page(items, outOf(c.url), { seq, count: items.length });
+  return relayRoomHeader(rd, rd.page(items, outOf(c.url), { seq, count: items.length }), room);
 }
