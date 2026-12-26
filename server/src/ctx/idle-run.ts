@@ -1,4 +1,4 @@
-import { BOARD_GROUP, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, type CtxIdleItem, type CtxIdleScan } from "@hx-aioa/protocol";
+import { BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleScan } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
@@ -54,7 +54,10 @@ export async function ghClosed(core: Core, keys: string[]): Promise<Set<string>>
 export const scanCore =
   (core: Core) =>
   async ({ uid, now }: P<"ctx.idle.scan">["in"]): Promise<CtxIdleScan> => {
-    const grants = core.ctx.store.grants(uid).filter((g) => g.expires > now && g.scope.kind === "room");
+    const live = core.ctx.store.grants(uid).filter((g) => g.expires > now);
+    const grants = live.filter((g) => g.scope.kind === "room");
+    // 议题是还在的调度令牌开的才 @ 它; 令牌过期或开的是桥接干活的, 改 @ 本群调度令牌
+    const opener = new Set(live.filter((g) => g.kind !== BRIDGE_KIND).map((g) => ctxMention(g.id)));
     const bridges = liveBridges(core, uid, now).map((x) => x.b);
     const dispatchers = new Map<string, string[]>();
     const leadRoom = new Map<string, string>();
@@ -65,7 +68,7 @@ export const scanCore =
     }
     const rooms = [...new Set([...bridges.map((b) => b.room), ...dispatchers.keys()])];
     const topics: IdleTopic[] = [];
-    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by, last: t.last, links: t.links });
+    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by.startsWith(CTX_MENTION_PREFIX) && !opener.has(t.by) ? "" : t.by, last: t.last, links: t.links });
     let board: IdleBoard[] = [];
     if (core.kernel.isEnabled(uid, TODO_PLUGIN)) {
       const rows = todoSvc(core).todos.list(BOARD_GROUP, uid);
