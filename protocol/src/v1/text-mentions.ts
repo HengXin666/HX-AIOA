@@ -8,6 +8,7 @@ export type TextMentions = { text: string; ids: string[] };
 const BEFORE_BLOCK = /[A-Za-z0-9._%+-]/;
 const WORD = /[A-Za-z0-9_]/;
 const FENCE = "```";
+const SEQ_SUFFIX = /^#\d{1,3}(?!\d)/;
 
 /** 正文里 @ 到的候选: 返回补好空格的正文与按出现顺序去重的 id; 没认出任何人时正文原样返回。 */
 export function textMentions(text: string, candidates: readonly MentionCandidate[]): TextMentions {
@@ -35,7 +36,8 @@ export function textMentions(text: string, candidates: readonly MentionCandidate
       i += 1;
       continue;
     }
-    const end = i + 1 + hit.name.length;
+    // Agent 读的上下文里同名的人带 "#2" 这类序号 (ctx-render CtxNames), 照抄过来的序号算名字的一部分
+    const end = i + 1 + hit.name.length + (SEQ_SUFFIX.exec(text.slice(i + 1 + hit.name.length))?.[0].length ?? 0);
     out += text.slice(i, end);
     if (!ids.includes(hit.id)) ids.push(hit.id);
     const next = text[end];
@@ -49,7 +51,7 @@ function matchAt(text: string, from: number, names: readonly MentionCandidate[])
   for (const c of names) {
     const seg = text.slice(from, from + c.name.length);
     if (seg.length !== c.name.length || seg.toLowerCase() !== c.name.toLowerCase()) continue;
-    // 英文名后面还接着英文字母数字是另一个词 ("@Hark" 不吃 "@Harkness")
+    // 英文名后面还接着英文字母数字是另一个词 ("@Hark" 不吃 "@Harkness"); 跟着 "#2" 序号的照认
     const next = text[from + c.name.length];
     if (next !== undefined && WORD.test(c.name.at(-1)!) && WORD.test(next)) continue;
     return c;
