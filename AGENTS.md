@@ -116,7 +116,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 ## 6. 性能约束 (修改推送链路时必读)
 
 - 服务端只用 WebSocket Hibernation API (`ctx.acceptWebSocket`), 禁止 `ws.accept()`, 否则全程计费。
-- 寻址 DO 与接 WS 只经 `server/src/bus/hub-bus.ts`, 新 WS / 新 DO 类先改 `docs/design/do-single-bus.md` 的白名单; CI `DO 总线守门` (`tools/check-do-bus.mjs`) 拦总线外寻址, 白名单外 DO 类, 不休眠的 `accept()`, 以及 HxoaWatcher 越出定时器约束 (#1672)。
+- 寻址 DO 与接 WS 只经 `server/src/bus/hub-bus.ts`, 新 WS / 新 DO 类先改 `docs/design/do-single-bus.md` 的白名单; CI `DO 总线守门` (`tools/check-do-bus.mjs`) 拦总线外寻址 (含对 DO 绑定直接 `.get` 取存根), 白名单外 DO 类 (含改名导入与继承白名单类), 仓库里任何 wrangler 配置的新绑定与迁移, 不休眠的 `accept()`, 以及 HxoaWatcher 越出定时器约束 (#1672 #1712)。
 - 心跳用 `setWebSocketAutoResponse` 或 WebSocket 协议 ping, 不唤醒 Durable Object。
 - 带等待的 HTTP 长轮询不在 DO 里挂 (挂起的请求与 `setTimeout` 让 Hub 不能休眠, 全程计时长): `/ctx/listen` 由 Worker 代等 (`server/src/ctx/listen-worker.ts`, DO 里只开一条可休眠 WS), 新加的等待照此做, 不在 DO 里 `await` 定时器。
 - 免费额度瓶颈是 SQLite 每天 10 万行写入: 只持久化真正的消息, 在线状态与输入中等瞬时状态不落库。
