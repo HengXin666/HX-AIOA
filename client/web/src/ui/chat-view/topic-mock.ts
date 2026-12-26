@@ -110,19 +110,24 @@ export function topicFlood(pages: number, ev: Ev, who: Who[]) {
   return Array.from({ length: n }, (_, i) => (i % 10 ? ev(who[i % who.length]!, "议题里的讨论", 0.3 * (1 - i / n), { topic: 1 }) : ev(who[(i / 10) % who.length]!, `往前第 ${n / 10 - i / 10} 条群消息`, 0.3 * (1 - i / n))));
 }
 
-// &topicref: 正文里 议题#号 的胶囊 (#1782, 图例 B): 进行中, 已结, 放弃, 看不到的号原样文字, 代码里与下级编号不认; 我那条在自己的气泡里
+// &topicref: 正文里 议题#号 (#1782; #1838 用效果图同一批真实标题): 新增 / 改进 / 修复 / 调研 / 未分类 / 放弃, 看不到的号原样文字, 代码里与下级编号不认; 我那条在自己的气泡里
 export function topicRefScenario({ ev, ch, me, lin, helper }: { ev: Ev; ch: string; me: Who; lin: Who; helper: Who }) {
   topicRefs.prime(
     [
-      { id: 24890, room: ch, title: "议题引用可点击跳转+状态图标·格式先图例", status: "open" },
-      { id: 24685, room: ch, title: "Agent 工作中控件统一", status: "done" },
-      { id: 24102, room: "g2", title: "旧版待办同步", status: "dropped" },
+      { id: 25914, room: ch, title: "议题引用胶囊优化·悬浮看标题状态·分类Tag自定义·不悬浮加载", status: "open" },
+      { id: 24890, room: ch, title: "feat(topic): 议题引用聊天里可点击跳转+状态图标, 输入格式防冲突先出图例", status: "done" },
+      { id: 23241, room: ch, title: "perf(ctx): 命令行等回复移到 VPS 读副本等, 不再每次连断主 DO", status: "open" },
+      { id: 25102, room: ch, title: "fix(web): 群聊与云 Agent 消息单个换行被吞, 长消息挤成一段", status: "done" },
+      { id: 25407, room: ch, title: "约束规章共享沉淀: 群绑定活规章 skill, 更新必重载, 版本回执 (调研+图例, 待点头实现)", status: "open" },
+      { id: 25311, room: ch, title: "连不上工作区: 取消重开不再被议题/待命状态拦, 存量没带工作区的旧接入自动补接并标出", status: "done", tag: "体验" },
+      { id: 25702, room: "g2", title: "hxoad 推送移出主 Hub: 推送效果都落在主 Hub, 方案待定", status: "dropped" },
     ],
     [99999],
   );
   return [
-    ev(lin, "这个先看 议题#24890, 跟 议题#24685 是一类问题; 议题#24102 已经放弃了", 2.5),
-    ev(helper, "不认的: #24924 是消息号, `议题#24890` 在代码里, 议题#24890.3 是下级编号, 议题#99999 你看不到", 1.5),
-    ev(me, "收到, 议题#24890 图例今晚出", 0.5),
+    ev(lin, "这个跟 议题#24890 是一回事, 先看完 议题#25914 的图再说", 3),
+    ev(lin, "后端那边 议题#23241 还没合, 议题#25702 已经放弃了; 换行问题 议题#25102 修好了", 2.5),
+    ev(helper, "不认的: #24924 是消息号, `议题#24890` 在代码里, 议题#24890.3 是下级编号, 议题#99999 你看不到; 议题#25311 已结", 1.5),
+    ev(me, "收到, 我先接 议题#25407, 再看 议题#25914", 0.5),
   ];
 }

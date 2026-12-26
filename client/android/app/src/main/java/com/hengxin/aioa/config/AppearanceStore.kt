@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Appearance
+import com.hengxin.aioa.kit.TopicRefBody
 import com.hengxin.aioa.kit.TopicRefLook
 import com.hengxin.hxui.ChatLook
 import com.hengxin.hxui.DEFAULT_RADIUS
@@ -32,8 +33,10 @@ data class AppearancePrefs(
     val wallBlur: Int = 0,
     // 聊天消息行排法 (#797, 与 Web 外观的 chat 同名同值 qq / multica); null = 默认 (QQ, #803)
     val chat: String? = null,
-    // 正文里 议题#号 的版式 (#1782, 与 Web 外观的 topicRef 同名同值 pill / compact / link); null = 默认胶囊
+    // 正文里 议题#号 的版式 (#1782, 与 Web 外观的 topicRef 同名同值 tag / dot / pill / compact / link); null = 默认 (#1838 起 分类 + 短标题)
     val topicRef: String? = null,
+    // 长按议题卡显不显示内容 (#1838, 与 Web 外观的 topicRefBody 同名同值 off / local); null = 默认只看标题与状态
+    val topicRefBody: String? = null,
 ) {
     // 只有深色一套 (#230)
     fun resolve() = Appearance(
@@ -63,6 +66,7 @@ object AppearanceStore {
     private const val KEY_WALL_BLUR = "wallBlur"
     private const val KEY_CHAT = "chat"
     private const val KEY_TOPIC_REF = "topicRef"
+    private const val KEY_TOPIC_REF_BODY = "topicRefBody"
     // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
     private const val KEY_HXKT = "hxkt"
 
@@ -79,6 +83,7 @@ object AppearanceStore {
             wallBlur = o.optInt(KEY_WALL_BLUR, d.wallBlur),
             chat = o.optString(KEY_CHAT).takeIf { k -> ChatLook.entries.any { it.key == k } },
             topicRef = o.optString(KEY_TOPIC_REF).takeIf { k -> TopicRefLook.entries.any { it.key == k } },
+            topicRefBody = o.optString(KEY_TOPIC_REF_BODY).takeIf { k -> TopicRefBody.entries.any { it.key == k } },
         )
     }
 
@@ -88,6 +93,7 @@ object AppearanceStore {
         p.accent?.let { o.put(KEY_ACCENT, it) }
         p.chat?.let { o.put(KEY_CHAT, it) }
         p.topicRef?.let { o.put(KEY_TOPIC_REF, it) }
+        p.topicRefBody?.let { o.put(KEY_TOPIC_REF_BODY, it) }
         JsonFile.write(file(context), o)
     }
 

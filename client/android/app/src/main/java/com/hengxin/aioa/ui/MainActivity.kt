@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
             val wall = rememberWallpaper(prefs)
             val appearance = prefs.resolve().copy(theme = theme, dynamic = rememberMonet(), liuli = rememberLiuli(wall))
-            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), com.hengxin.aioa.kit.LocalTopicRefLook provides com.hengxin.aioa.kit.TopicRefLook.of(prefs.topicRef)) { WallpaperHost(wall) {
+            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), com.hengxin.aioa.kit.LocalTopicRefLook provides com.hengxin.aioa.kit.TopicRefLook.of(prefs.topicRef), com.hengxin.aioa.kit.LocalTopicRefBody provides com.hengxin.aioa.kit.TopicRefBody.of(prefs.topicRefBody)) { WallpaperHost(wall) {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器; 选图 (#535) 根上挂一次

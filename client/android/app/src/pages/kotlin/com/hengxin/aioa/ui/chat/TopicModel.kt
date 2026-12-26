@@ -42,6 +42,8 @@ data class Topic(
     val collected: List<Long> = emptyList(),
     val people: List<TopicPerson> = emptyList(),
     val peopleMore: Int = 0,
+    // 主分类 (#1838): 议题自己打的; 没打为 null, 显示时按标题推断 (kit TopicTags)
+    val tag: String? = null,
 ) {
     val open: Boolean get() = status == TopicStatus.Open
     /** 参与人数: 列出的加没列出的。 */
@@ -49,7 +51,7 @@ data class Topic(
 }
 
 enum class TopicField(val wire: String, val text: String) {
-    Title("title", "标题"), Goal("goal", "目标"), Now("now", "现在"), Story("story", "来龙去脉"),
+    Title("title", "标题"), Tag("tag", "分类"), Goal("goal", "目标"), Now("now", "现在"), Story("story", "来龙去脉"),
     Conclusion("conclusion", "结论"), Refs("refs", "引用"), Links("links", "关联"), Status("status", "状态");
 
     companion object { fun of(s: String?): TopicField? = entries.firstOrNull { it.wire == s } }
@@ -111,6 +113,7 @@ object Topics {
             collected = seqs(o.optJSONArray("collected")),
             people = people(o.optJSONArray("people")),
             peopleMore = o.optInt("peopleMore"),
+            tag = str(o, "tag"),
         )
     }
 

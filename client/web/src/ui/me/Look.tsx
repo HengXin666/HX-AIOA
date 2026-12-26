@@ -1,8 +1,8 @@
 import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
-import { TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, type TopicRefLook } from "@hx-aioa/protocol";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefLookOf, useAppearance, type ChatLook } from "../../core/appearance";
+import { TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, type TopicRefBody, type TopicRefLook } from "@hx-aioa/protocol";
+import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefBodyOf, topicRefLookOf, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
@@ -55,7 +55,13 @@ export default function Look() {
           set={(v) => appearance.set({ topicRef: v === TOPIC_REF_LOOK_DEFAULT ? null : (v as TopicRefLook) })}
           items={TOPIC_REF_LOOKS.map((k) => ({ value: k, label: TOPIC_REF_LOOK_TEXT[k] }))}
         />
-        <TopicRefPreview look={topicRefLookOf(user)} />
+        <span className="text-xs text-muted-foreground">悬浮卡里的内容</span>
+        <Choice
+          value={topicRefBodyOf(user)}
+          set={(v) => appearance.set({ topicRefBody: v === TOPIC_REF_BODY_DEFAULT ? null : (v as TopicRefBody) })}
+          items={TOPIC_REF_BODIES.map((k) => ({ value: k, label: TOPIC_REF_BODY_TEXT[k] }))}
+        />
+        <TopicRefPreview look={topicRefLookOf(user)} body={topicRefBodyOf(user)} />
       </Group>
       <Group title="强调色">
         <Choice

@@ -82,14 +82,18 @@ fun AboutPage(onBack: (() -> Unit)?) {
     }
 }
 
-/** 外观 → 议题引用 (#1782, 同 Web 外观): 三种版式选一个, 下面按选中的预览; 默认胶囊, 选回默认就不存。 */
+/** 外观 → 议题引用 (#1782; #1838 同 Web 外观): 版式选一个 (默认 分类 + 短标题), 长按卡内容选一个 (默认只看标题与状态), 下面按选中的预览; 选回默认就不存。 */
 @Composable
 private fun TopicRefLookSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
     val now = com.hengxin.aioa.kit.TopicRefLook.of(prefs.topicRef)
-    SettingsGroup("议题引用", "聊天里写 议题#号 时的样子, 点了进议题。") {
+    SettingsGroup("议题引用", "聊天里写 议题#号 时的样子, 点了进议题, 长按看议题卡 (不发请求)。") {
         com.hengxin.aioa.kit.TopicRefLook.entries.forEach { l ->
             ChoiceRow("topic", l.label, l == now) { setPrefs(prefs.copy(topicRef = l.key.takeIf { l != com.hengxin.aioa.kit.TopicRefLook.DEFAULT })) }
         }
-        com.hengxin.aioa.kit.KitTopicRefPreview(now, Modifier.fillMaxWidth().padding(16.dp))
+        val body = com.hengxin.aioa.kit.TopicRefBody.of(prefs.topicRefBody)
+        com.hengxin.aioa.kit.TopicRefBody.entries.forEach { b ->
+            ChoiceRow("topic-body", "长按卡: ${b.label}", b == body) { setPrefs(prefs.copy(topicRefBody = b.key.takeIf { b != com.hengxin.aioa.kit.TopicRefBody.DEFAULT })) }
+        }
+        com.hengxin.aioa.kit.KitTopicRefPreview(now, Modifier.fillMaxWidth().padding(16.dp), body)
     }
 }

@@ -481,3 +481,8 @@ body {
 .bg-primary .aioa-topicref-title {
   opacity: 0.8;
 }
+/* 自己的气泡里的分类块 / 分类名 (#1838): 跟气泡字色, 淡底按字色调, 盖掉分类色 (内联样式要 !important) */
+.bg-primary .aioa-topicref-tag {
+  color: inherit !important;
+  background: color-mix(in oklab, currentColor 20%, transparent) !important;
+}

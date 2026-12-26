@@ -33,5 +33,5 @@ export { KitCopy, kitCopy, kitShare, kitToast, KitToaster, type KitToastOptions 
 export { KitGlow, type KitGlowLook, type KitGlowTrigger } from "./glow";
 export { KitWorkingRing } from "./working-ring";
 export { inlineCommit, NAME_MAX } from "./inline-edit-model";
-export { KitTopicRef } from "./topic-ref";
+export { KitTopicRef, KitTopicRefCard, KitTopicTag, topicTagColor } from "./topic-ref";
 export { AgentIcon, GithubIcon, TopicDoneIcon, TopicIcon, TopicNewIcon, TopicPutIcon } from "./agent-icon";
