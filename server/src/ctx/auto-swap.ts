@@ -3,12 +3,11 @@ import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
-import { agentsCore, bridgeCore } from "./dispatch";
+import { agentsCore, bridgeCore, storedBase } from "./dispatch";
 import { forwardMention, revokeGrant } from "./grant-points";
 import { liveBridges, wsLanded } from "./pool";
 import { systemLine } from "./quota-watch";
 import type { Bridge } from "./store";
-import { markCtx } from "./store-schema";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 
 // 没开工自动换人 (#1853): 回合落定为没开工 / 开工后没动静, 或接入说明送达后过了报到时限没报到时, 按 ctx swap 同一套候选经切点 agent.dispatch.fail 选接手的,
@@ -33,18 +32,12 @@ type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
 export type SwapDue = { g: G; why: string; seq?: number };
 
 // 新桥接的接入说明要服务地址: 只在内存记最近一次外接令牌请求的地址, 回收后第一次请求前不换 (对账下一轮再试)
-// #1853 线上: 只放内存时 DO 回收后的那轮对账拿不到地址, 一条都没换; 现在同时记进 ctx_mark (地址变了才写一行), 内存没有时读回来
-const BASE_MARK = "auto_swap_base";
+// 服务地址: 外接令牌请求只改内存 (读路径不碰库); 内存没有 (DO 回收后) 读开桥接时记进库的那份 (dispatch keepBase, #1853)
 let base: URL | null = null;
-const storedBase = (core: Core): string | undefined => core.ctx.store.sql.exec<{ v: string }>("SELECT v FROM ctx_mark WHERE k = ?", BASE_MARK).toArray()[0]?.v;
-export function noteBase(core: Core, url: URL): void {
-  if (base?.origin === url.origin) return;
-  if (storedBase(core) !== url.origin) markCtx(core.ctx.store.sql, BASE_MARK, url.origin);
-  base = new URL(url.origin);
-}
+export const noteBase = (url: URL): void => void (base = new URL(url.origin));
 function baseOf(core: Core): URL | null {
   if (base) return base;
-  const v = storedBase(core);
+  const v = storedBase(core.ctx.store.sql);
   return v ? (base = new URL(v)) : null;
 }
 const swapping = new Set<string>();
