@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # 只要提交历史, 文件内容按需取: 全量 292MB 偶发卡满超时 (#1697)
+          filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
