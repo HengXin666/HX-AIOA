@@ -203,3 +203,36 @@ export function beatAgents(live: PushLive, conn: string, b: HxoaHeartbeat): (Map
     };
   });
 }
+
+/**
+ * 各台各工作区已有的身份名 (#1613): 建连接令牌挑空名用, 不必每建一把都在 DO 里读整份 /state (hxoad 忙时 6 到 20 秒)。
+ * 来源都是 VPS 算好的: 列工作区读到的状态 (Worker 代取), hxoad 推来的令牌事件, 本实例建成的; 只在内存, 实例回收后第一次照旧读 /state。
+ */
+export class TakenLabels {
+  private readonly byConn = new Map<string, Map<string, Set<string>>>();
+
+  /** 读到这台的整份状态: 名单整份换成它。 */
+  seed(conn: string, s: Pick<HxoaState, "workspaces">): void {
+    this.byConn.set(conn, new Map(s.workspaces.map((w) => [w.id, new Set(w.tokens.map((t) => t.label))])));
+  }
+
+  /** 令牌事件: 建了加, 删了减 (hxoad 回收临时连接同样推 deleted); 没读到过这台的不记。 */
+  event(conn: string, e: HxoaTokenEvent): void {
+    const ws = e.workspace?.id ?? e.token.workspace;
+    if (e.event === "created") this.add(conn, ws, e.token.label);
+    if (e.event === "deleted") this.byConn.get(conn)?.get(ws)?.delete(e.token.label);
+  }
+
+  add(conn: string, ws: string, label: string): void {
+    const m = this.byConn.get(conn);
+    if (!m) return;
+    const set = m.get(ws) ?? new Set<string>();
+    m.set(ws, set.add(label));
+  }
+
+  /** 这个工作区已有的身份名 (拷贝); 没读到过这台或这个工作区回 null, 调用方照旧读 /state。 */
+  get(conn: string, ws: string): Set<string> | null {
+    const set = this.byConn.get(conn)?.get(ws);
+    return set ? new Set(set) : null;
+  }
+}

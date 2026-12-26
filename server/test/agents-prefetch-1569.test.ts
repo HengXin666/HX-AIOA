@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { CtxAgents, CtxGrant } from "@hx-aioa/protocol";
 import { gwReplay, withGwHits } from "../src/cloud-agent/gw-prefetch";
 import { CloudAgentService } from "../src/cloud-agent/service";
+import { GwNextCache, HEADER_GW_NEXT } from "../src/ctx/agents-next";
 import { agents, agentsFill, agentsRoute, agentsViaWorker, HEADER_GW_FILL, HEADER_GW_PLAN } from "../src/ctx/agents-route";
 import { QUOTA_PENDING, QUOTA_WAIT_MS } from "../src/ctx/dispatch";
 import { ApiFail } from "../src/http";
@@ -60,9 +61,10 @@ async function setup() {
     },
   };
   const bg: Array<Promise<unknown>> = [];
+  const cache = new GwNextCache();
   const viaWorker = async (q: string) => {
     const req = new Request(`https://aioa.example.com/api/v1/ctx/agents${q}`, { headers: { Authorization: "Bearer x" } });
-    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void bg.push(p), workerNet.fetch))!;
+    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void bg.push(p), workerNet.fetch, cache))!;
   };
   const direct = async (q: string) => {
     const t0 = performance.now();
@@ -71,7 +73,7 @@ async function setup() {
   };
   // 接入 id 每次随机, 比回包时换成同一个
   const norm = (x: CtxAgents) => JSON.parse(JSON.stringify(x).replaceAll(gw, "GW")) as CtxAgents;
-  return { hubNet, workerNet, svc, hubMs, viaWorker, direct, norm, bg };
+  return { hubNet, workerNet, svc, hubMs, viaWorker, direct, norm, bg, cache };
 }
 
 const body = async (r: Response) => (await r.json()) as CtxAgents;
@@ -167,4 +169,33 @@ test("#1569 Worker 后台取额度失败: 不重放它的错, Hub 照原路现�
   const second = await body(await a.viaWorker("?quota=1"));
   assert.equal(second.errors, undefined, "额度照常, 没有把 Worker 的错带出来");
   assert.equal(second.agents.find((x) => x.agentId === "bot1")?.quotaLeft, 60);
+});
+
+test("#1611 记着清单就一拍: 第二次起 Hub 只收一次, 不打网关; 回包与 Hub 自取一致; 清单头不给调用方", async () => {
+  const a = await setup();
+  const first = await a.viaWorker("?quota=1");
+  assert.equal(first.headers.get(HEADER_GW_NEXT), null, "下一次清单只在 Worker 与 Hub 之间");
+  assert.equal(a.hubMs.hits, 2, "第一次照两拍");
+  const before = a.hubMs.hits;
+  const calls = 5;
+  for (let i = 0; i < calls; i++) assert.equal((await a.viaWorker(i % 2 ? "?quota=1" : "")).status, 200);
+  assert.equal(a.hubMs.hits - before, calls, "之后每次一拍");
+  assert.deepEqual(a.hubNet.calls, [], "Hub 仍不自己打网关");
+  const b = await setup();
+  assert.deepEqual(a.norm(await body(await a.viaWorker("?quota=1"))), b.norm(await body((await b.direct("?quota=1")).r)), "与 Hub 自取一致");
+  console.log(`一拍: 人员池 ${calls + 2} 次读, Hub 请求 ${a.hubMs.hits} 次 (改前 ${(calls + 2) * 2} 次)`);
+});
+
+test("#1611 接入变了 (加了一条网关): 记着的清单对不上, 这次结果不用, Hub 照原路现取; 回包含新网关; 下次按新清单一拍", async () => {
+  const a = await setup();
+  await a.viaWorker("");
+  await a.svc.add({ name: "VPS2", base: "https://gw2.example.com", token: "tok2" }, 2);
+  a.hubNet.calls.length = 0;
+  const r = await body(await a.viaWorker(""));
+  assert.equal(r.agents.length, 4, "两条网关的 Agent 都在");
+  assert.ok(a.hubNet.calls.length > 0, "对不上时 Hub 自己取");
+  a.hubNet.calls.length = 0;
+  const hits = a.hubMs.hits;
+  assert.equal((await body(await a.viaWorker(""))).agents.length, 4);
+  assert.deepEqual([a.hubMs.hits - hits, a.hubNet.calls], [1, []], "换上新清单后一拍, Hub 不打网关");
 });

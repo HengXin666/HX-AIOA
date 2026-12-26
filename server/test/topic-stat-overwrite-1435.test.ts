@@ -52,8 +52,9 @@ test("回合卡四次落库 (开张, 首段, 落定, 回执): 首条覆盖当场
   assert.equal(t.store.since(0, 100).filter((e) => e.id === open.id).length, 1, "库里只剩最新一版");
   const stored = () => t.sql.exec<{ first: number; last: number }>("SELECT first, last FROM topic_stat WHERE topic = ? AND src = 0 AND who = ?", id, BOT.id).one();
   // 这张卡是 BOT 在议题里的首条: 三次覆盖各把 first 改到新的一版 (#1450), last 不写, 列表时由议题最新一条补
-  assert.equal(w.by.topic_stat ?? 0, 4, "开张 1 行 + 三次覆盖各改 first 1 行");
-  assert.deepEqual({ ...stored() }, { first: receipt.seq, last: T0 + MIN }, "first 当场改对, last 不随覆盖写库");
+  // #1616: 新消息进待并不写 (议题第一次攒时已记水位), 覆盖待并的那版也不写
+  assert.equal(w.by.topic_stat ?? 0, 0, "待并不写");
+  void stored;
   assert.deepEqual(kept(t, id), scan(t, id), "与整段扫一致");
   await listMatches(t, id, "热实例");
 
@@ -62,7 +63,7 @@ test("回合卡四次落库 (开张, 首段, 落定, 回执): 首条覆盖当场
   await card(t, id, T0 + 6 * MIN, { card: { state: "going", parts: [] } }, false, "turn:1435b");
   await card(t, id, T0 + 7 * MIN, { card: { state: "going", parts: [{ type: "markdown", text: "第一段" }] } }, false, "turn:1435b");
   await card(t, id, T0 + 8 * MIN, { card: { state: "done", parts: [{ type: "markdown", text: "答完" }] } }, false, "turn:1435b");
-  assert.equal(w.by.topic_stat ?? 0, 1, "不是首条: 只有开张那条新消息写");
+  assert.equal(w.by.topic_stat ?? 0, 0, "待并不写 (#1616)");
   assert.deepEqual(kept(t, id), scan(t, id), "第二张卡后一致");
 
   // 冷实例: 没有内存汇总要重攒, 列表语句数不变, 不写
@@ -87,7 +88,7 @@ test("回合卡四次落库 (开张, 首段, 落定, 回执): 首条覆盖当场
   // 撤回: 这个发送者的两张卡都撤回, 汇总行删掉
   w.reset();
   await card(t, id, T0 + 9 * MIN, { card: { state: "done", parts: [] } }, true);
-  assert.ok((w.by.topic_stat ?? 0) > 0, "撤回照减");
+  assert.equal(w.by.topic_stat ?? 0, 0, "撤回待并的一条不写 (#1616), 读时照减");
   assert.deepEqual(kept(t, id), scan(t, id), "撤回一张后一致");
   await card(t, id, T0 + 10 * MIN, { card: { state: "done", parts: [] } }, true, "turn:1435b");
   assert.deepEqual(kept(t, id), scan(t, id), "撤回后一致");
