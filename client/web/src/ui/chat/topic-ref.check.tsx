@@ -33,7 +33,7 @@ for (const s of ["#24890", "PR #1615", "议题#24890.3", "议题#24890-2", "议�
 ok(pills("@小明 看议题#24890") === 1 && html("@小明 看议题#24890").includes("aioa-mention"), "和 @ 同一段各认各的");
 ok(pills("**议题#24890**") === 1, "粗体里也认");
 // 版式 (外观 → 议题引用): 默认 分类 + 短标题; 分类点; 胶囊带号与标题, 紧凑只有图标与号, 文字链写 议题#号 不画框 (后三种照 #1782)
-const R = { id: 24890, room: "100008", title: "议题引用可点击跳转", status: "open" } as const;
+const R = { id: 24890, room: "100008", title: "议题引用可点击跳转" as string, status: "open" as const };
 const look = (l: "tag" | "dot" | "pill" | "compact" | "link", v: typeof R | (typeof R & { tag: string }) = R) => renderToStaticMarkup(<KitTopicRef value={v} href="#/x" look={l} />);
 ok(b.includes('data-ref-look="tag"'), "正文默认用 分类 + 短标题");
 ok(look("tag", { ...R, title: "fix(web): 群聊换行被吞, 长消息挤成一段" }).includes('data-tag="修复"') && look("tag", { ...R, title: "fix(web): 群聊换行被吞, 长消息挤成一段" }).includes(">群聊换行被吞<"), "分类按前缀推断, 短标题去掉前缀");
