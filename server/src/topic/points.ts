@@ -8,9 +8,15 @@ type In<P extends keyof GrantPoints> = GrantPoints[P]["in"];
 
 /** 议题里 before 之前最近 limit 条: 发进议题的 (ev.topic) 与开议题时从群流收进来的, 按 seq 升序。 */
 export async function topicMessages(core: Core, t: Topic, before: number, limit: number): Promise<Envelope[]> {
+  return (await topicRows(core, t, before, limit)).evs;
+}
+
+/** 同 topicMessages, 另说取到的行里有没有撤回的: 撤回的占了取数名额, 读副本按页补时条数对不上, 这时不给页模型 (#1794 第四片)。 */
+export async function topicRows(core: Core, t: Topic, before: number, limit: number): Promise<{ evs: Envelope[]; tomb: boolean }> {
   const own = await core.store.topicBefore(t.id, before, limit);
   const got = await core.store.bySeqs(t.collected.filter((s) => s < before).slice(-limit));
-  return [...got, ...own].filter((e) => !e.deleted).sort((a, b) => a.seq - b.seq).slice(-limit);
+  const all = [...got, ...own];
+  return { evs: all.filter((e) => !e.deleted).sort((a, b) => a.seq - b.seq).slice(-limit), tomb: all.some((e) => e.deleted) };
 }
 
 /** 切点 agent.context.compose: core: 触发在议题里给议题内最近 count 条, 在群流里给群流前 count 条 (议题里的消息不算群流)。 */

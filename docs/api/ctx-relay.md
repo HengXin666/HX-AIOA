@@ -63,7 +63,9 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 ## 按页增量 (#1794)
 
-议题详情 (`/ctx/topics/:n` 不带 before) 与群尾巴 (`/ctx/messages` 最新一页, 不带 anchor / before / after) 的文本读, hxoad 去 Hub 取时改带 `format=json&relay_model=1` (只在 hello 带 `model: true` 且 `matchCore` 时)。Hub 回应多带 `relay` (`CtxRelayModel`): `window` (这一页取到的每条 envelope 的 seq, 看得到的带原始消息 `m`, 同读接口归一, 未去重名未截断), `limit`, `maxChars`, `budget`, `tz` (不给是默认 480), `prefix` (议题页的卡片加换行, 群尾巴为空), `text` (与文本格式逐字节相同的正文), `cursor` (省略更早时的续读游标)。给不了页模型 (带 anchor, 议题范围令牌) 时照文本格式回。
+议题详情 (`/ctx/topics/:n` 不带 before) 与群尾巴 (`/ctx/messages` 最新一页, 不带 anchor / before / after) 的文本读, hxoad 去 Hub 取时改带 `format=json&relay_model=1` (只在 hello 带 `model: true` 且 `matchCore` 时)。Hub 回应多带 `relay` (`CtxRelayModel`): `window` (这一页取到的每条 envelope 的 seq, 看得到的带原始消息 `m`, 同读接口归一, 未去重名未截断), `limit`, `maxChars`, `budget`, `tz` (不给是默认 480), `prefix` (议题页的卡片加换行, 群尾巴为空), `text` (与文本格式逐字节相同的正文), `cursor` (省略更早时的续读游标)。给不了页模型 (带 anchor, 议题范围令牌读别的群或副本只认 `relay_model=1`, 取到的行里有撤回的) 时照文本格式回。
+
+议题范围令牌 (#844) 读范围所在群的群尾巴 (第四片): hxoad 带 `relay_model=2` (认得 `topics`) 时 Hub 也给页模型, 窗口是 `topicsBefore` 的结果 (它读得到的议题里的消息与收进来的, 看不到的只记 seq), 多带 `topics` (读得到的议题 id, 升序)。hxoad 按议题补页: 流事件与 `row` 帧带 topic 且在 `topics` 里的才补进页尾或挪窗口, 群流与别的议题的不占窗口; 只切最新一页且窗口够 n 条才切, 带 anchor 回 Hub (议题里的前 n 条, 语义不同); `room` 精确作废按窗口 (`touches`)。读得到的议题或各自收进的消息变了 (切点 `agent.topic.reach` 结果变, 议题删了), 订阅重算时 (`scopeDirty`) 给范围所在群推 `room` + `topics` 作废。议题页与这种页取到的行里有撤回的 (撤回占了取数名额, 补页条数会对不上) 不给页模型。`relay_model=1` 的旧 hxoad 照旧收文本, 只认 `1` 的旧 Hub 对 `2` 照文本回 (先部署 Hub 再换 hxoad)。
 
 hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 `renderCtx` 渲染与 `text` 逐字节相同才存页模型, 否则照旧整份存。之后:
 - 流事件带 `msg` (只给读副本连接): 落在这一页的 (议题页按 topicId, 群尾巴按群且不在议题里) seq 比窗口新的补进页尾, 超出 limit 去掉最早一条, 重渲染; seq 不比窗口新 (原地改的旧条) 或没带 msg 的作废。

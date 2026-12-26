@@ -438,3 +438,82 @@ test("#1794 议题页的页模型带卡片前缀; 按流补页逐条与 Hub 文�
   assert.ok(steps.every((s) => s.msg));
   if (process.env.RELAY_FIXTURE) (await import("node:fs")).writeFileSync(process.env.RELAY_FIXTURE, JSON.stringify({ topic: model.body.relay, topicId: id, messages: msgModel.body.relay, full: fullModel.body.relay, room: G1, steps }, null, 1));
 });
+
+// #1794 第四片: 议题范围令牌读范围所在群的群尾巴, relay_model=2 时也给页模型 (窗口是它的议题), 带 topics; 旧副本 (relay_model=1) 照旧收文本
+test("#1794 议题范围令牌的群尾巴给页模型, 只认 relay_model=2, 有撤回的不给", async () => {
+  const t = setup();
+  const card = await t.say("u_in", "议题卡");
+  const id = card.seq;
+  t.core.chats.topics.put({ id, room: G1, status: "open", title: "范围", card: { goal: "压回落", refs: [] }, links: [], by: "user:u_in", at: 1, last: 1, count: 0, collected: [] });
+  const g = await t.grant(["read", "listen", "send"], { kind: "room", channel: G1, topic: id });
+  const ws = await t.relayWs(g, await t.core.store.head());
+  await t.say("u_b", "群里的, 范围外");
+  const inTopic = (uid: string, text: string) => t.say(uid, text, { topic: id } as never);
+  await inTopic("u_b", "议题第一条");
+  await inTopic("u_in", "议题第二条\n两行");
+  const text = await g.get(`/messages?room=${G1}&limit=3`);
+  assert.equal(text.status, 200);
+  assert.ok(!text.text.includes("范围外"));
+  const old = await g.get(`/messages?room=${G1}&limit=3&format=json&relay_model=1`);
+  assert.equal(old.text, text.text, "旧副本照旧收文本");
+  const model = await g.get(`/messages?room=${G1}&limit=3&format=json&relay_model=2`);
+  assert.equal(model.body.relay.text, text.text);
+  assert.deepEqual(model.body.relay.topics, [id]);
+  assert.equal(model.body.relay.limit, 3);
+  assert.deepEqual(model.body.relay.window.map((w: { seq: number }) => w.seq), model.body.relay.window.map((w: { seq: number }) => w.seq).sort((a: number, b: number) => a - b));
+  // 普通令牌 relay_model=2 同 1, 不带 topics
+  const plain = await (await t.grant()).get(`/messages?room=${G1}&limit=3&format=json&relay_model=2`);
+  assert.equal(plain.body.relay.topics, undefined);
+  // 流里议题新消息带 msg (副本据此按议题补页)
+  ws.frames.length = 0;
+  const live = await inTopic("u_b", "议题第三条");
+  await flush();
+  const ev = ws.frames.find((f) => f.t === "ctx_stream")!.events[0];
+  assert.equal(ev.msg.seq, live.seq);
+  assert.equal(ev.topicId ?? ev.topic, id);
+  // 窗口里取到撤回的行: 不给页模型, 照文本
+  await t.core.store.put({ ...live, seq: 0, deleted: { at: Date.now(), seq: live.seq, mode: "recall" } } as Envelope);
+  const after = await g.get(`/messages?room=${G1}&limit=3`);
+  assert.ok(!after.text.includes("议题第三条"));
+  assert.equal((await g.get(`/messages?room=${G1}&limit=3&format=json&relay_model=2`)).text, after.text);
+});
+
+// #1794 第四片 对拍样本: 议题范围令牌的群尾巴页模型 (limit=6 全文, limit=3), 之后每来一条 (本议题, 群流, 别的议题) 记流里的 msg / row 帧与 Hub 此刻的群尾巴文本
+test("#1794 议题范围令牌的群尾巴按流补页逐条与 Hub 文本相同 (副本对拍样本)", async () => {
+  const t = setup();
+  const mk = async (title: string) => {
+    const card = await t.say("u_in", title);
+    t.core.chats.topics.put({ id: card.seq, room: G1, status: "open", title, card: { goal: title, refs: [] }, links: [], by: "user:u_in", at: 1, last: 1, count: 0, collected: [] });
+    return card.seq;
+  };
+  const id = await mk("范围议题");
+  const other = await mk("别的议题");
+  const g = await t.grant(["read", "listen", "send"], { kind: "room", channel: G1, topic: id });
+  const ws = await t.relayWs(g, await t.core.store.head());
+  const first = await t.say("u_b", "议题第一条", { topic: id } as never);
+  await t.say("u_in", "议题第二条 " + "长".repeat(30), { topic: id } as never);
+  const full = await g.get(`/messages?room=${G1}&limit=6&max_chars=0&format=json&relay_model=2`);
+  const small = await g.get(`/messages?room=${G1}&limit=3&format=json&relay_model=2`);
+  assert.deepEqual(full.body.relay.topics, [id]);
+  const steps: { msg?: unknown; row?: unknown; room: string; topic?: number; small: string; full: string }[] = [];
+  const sends: [string, string, Partial<Envelope>, number | undefined][] = [
+    ["u_b", "第三条", {}, id],
+    ["u_in", "群流里的", {}, undefined],
+    ["u_b", "别的议题里", {}, other],
+    ["u_in", "回复第一条\n两行", { reply: { seq: first.seq, id: first.id, src: "user:u_b", text: "议题第一条" } }, id],
+    ["u_b", "超长 " + "满".repeat(13_000), {}, id],
+    ["u_in", "第六条", {}, id],
+    ["u_b", "收尾", {}, id],
+  ];
+  for (const [uid, txt, extra, topic] of sends) {
+    ws.frames.length = 0;
+    await t.say(uid, txt, { ...extra, ...(topic ? { topic } : {}) } as never);
+    await flush();
+    const ev = ws.frames.find((f) => f.t === "ctx_stream")?.events[0];
+    const row = ws.frames.find((f) => f.t === "ctx_relay_dirty" && f.what === "row");
+    steps.push({ msg: ev?.msg, row, room: G1, ...(topic ? { topic } : {}), small: (await g.get(`/messages?room=${G1}&limit=3`)).text, full: (await g.get(`/messages?room=${G1}&limit=6&max_chars=0`)).text });
+  }
+  assert.ok(steps.filter((s) => s.topic === id).every((s) => s.msg), "本议题的进流且带 msg");
+  assert.ok(steps.filter((s) => s.topic !== id).every((s) => !s.msg), "群流与别的议题不进流");
+  if (process.env.RELAY_FIXTURE_SCOPED) (await import("node:fs")).writeFileSync(process.env.RELAY_FIXTURE_SCOPED, JSON.stringify({ full: full.body.relay, small: small.body.relay, room: G1, topicId: id, steps }, null, 1));
+});

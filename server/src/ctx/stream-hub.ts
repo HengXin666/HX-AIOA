@@ -423,18 +423,27 @@ function presetFilter(ws: WebSocket): CtxStreamFilter {
 // 订阅读得到的群 (#1529): 重算前后不同才让副本作废
 const seen = (s: StreamSub): string => (isGrantSub(s) ? [...(s.rd.guard?.only ?? [])].sort().join(",") : "");
 const onlyOf = (s: StreamSub): ReadonlySet<string> | null => (isGrantSub(s) && s.rd.guard ? s.rd.guard.only : null);
+// 议题范围令牌 (#844) 读得到的议题与各自收进的消息, 和它们所在的群 (范围的群)
+const reachSig = (s: StreamSub): string => {
+  const r = isGrantSub(s) ? s.rd.reach : null;
+  return r ? `${r.stream ? 1 : 0}|${[...r.topics].sort((x, y) => x[0] - y[0]).map(([id, got]) => `${id}:${[...got].sort((x, y) => x - y).join(".")}`).join(",")}` : "";
+};
+const reachRoom = (s: StreamSub): string | null => (isGrantSub(s) && s.grant.scope.kind === "room" ? s.grant.scope.channel : null);
 
 /**
  * 读得到的群变了时给副本的作废帧 (#1794): 群尾巴, 议题页, 议题列表只随自己那个群看不看得到变, 只按变了的群推 room 与 topics
  * (副本据此作废那个群的页, 全部搜索与碰到它的单条回应); 读不出群集合或变得太多照旧推 scope 整份作废。
  */
 export function scopeDirty(was: StreamSub, now: StreamSub, ts = Date.now()): CtxRelayDirty[] {
-  if (seen(was) === seen(now)) return [];
+  // 议题范围 (#1794 第四片): 读得到的议题或收进的消息变了, 范围所在群的群尾巴页模型 (窗口是这些议题) 与议题页一起作废
+  const moved = reachSig(was) !== reachSig(now) ? reachRoom(now) : null;
+  const dirty = (rooms: string[]) => rooms.flatMap((room) => ROOM_DIRTY.map((what): CtxRelayDirty => ({ t: "ctx_relay_dirty", what, room, ts })));
+  if (seen(was) === seen(now)) return moved ? dirty([moved]) : [];
   const a = onlyOf(was);
   const b = onlyOf(now);
   const changed = a && b ? [...new Set([...a, ...b])].filter((r) => a.has(r) !== b.has(r)).sort() : null;
   if (!changed || changed.length > SCOPE_ROOMS_MAX) return [{ t: "ctx_relay_dirty", what: "scope", ts }];
-  return changed.flatMap((room) => ROOM_DIRTY.map((what): CtxRelayDirty => ({ t: "ctx_relay_dirty", what, room, ts })));
+  return dirty(moved && !changed.includes(moved) ? [...changed, moved].sort() : changed);
 }
 
 function isRelay(ws: WebSocket): boolean {
