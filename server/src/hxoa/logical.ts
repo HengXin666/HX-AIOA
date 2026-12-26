@@ -1,4 +1,4 @@
-import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaState, type HxoaToken, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
+import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaGrantWs, type HxoaState, type HxoaToken, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
 import { gwDefer, gwDeferring, type GwDone, type GwFetch } from "../cloud-agent/gw-prefetch";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
@@ -317,6 +317,15 @@ function picksOf(s: Source) {
     return p ? [{ a, ...p }] : [];
   });
   return { list, picks, remote };
+}
+
+/** 转授用 (#1767): 这把外接令牌清单里每一项的来源 (机器主人), profile 与选中的那台, 和 listFor 同一套分组选机; 只读, 不签发不收回, 不另读机器。 */
+export async function grantPicks(core: Core, hub: HxoaHub, grant: CtxGrant): Promise<{ owner: string; profile: string; snap: HxoaGrantWs }[]> {
+  const sources = await sourcesOf(core, hub, grant);
+  return sources.flatMap((s) => {
+    const profiles = hxoaBindProfiles(s.binds);
+    return picksOf(s).picks.map(({ a, pick }) => ({ owner: s.owner, profile: profiles[s.binds.indexOf(a.bind)]!, snap: { key: a.key, conn: pick.conn, ws: pick.ws, name: pick.name, host: pick.host, path: pick.path } }));
+  });
 }
 
 /** 这一项是颁发人本人直授给这把外接令牌的 (#1316 #1383): 记在别人名下 (机器主人不是颁发人) 的不算; 远端键相同, 或同接入同工作区。只有它给登录。 */

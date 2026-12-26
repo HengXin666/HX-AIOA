@@ -6,7 +6,7 @@ import { ApiFail, json, readJson } from "../http";
 import { stable } from "../schema-ver";
 import { personOf } from "../plugins/who";
 import { say } from "../prompts/book";
-import { listFor, logicalOf, mappedKeys, reclaim } from "./logical";
+import { grantPicks, logicalOf, mappedKeys, reclaim } from "./logical";
 import type { HxoaHub } from "./plugin";
 import { adoptLegacy, HT } from "./tables";
 
@@ -152,7 +152,7 @@ export const GRANT_WS_ROUTES: Route[] = [route(GET, PATH_HXOA_AGENT_WS, ROOM, mi
 const ERR_TO_NONE = (to: string) => `没有叫 ${to} 的已接入令牌 (要同一颁发人颁发, 没过期, 能接工作区, 不是你自己)`;
 const ERR_TO_MANY = (to: string) => `叫 ${to} 的令牌不止一把, 改用令牌 id`;
 const ERR_NOT_MINE = (w: string) => `你自己的清单里没有 ${w}; 只能转授你能用的工作区`;
-const ERR_NOT_OWNER = (w: string) => `${w} 不在颁发人自己的机器上, 转授不了 (只有那台的主人能授)`;
+const ERR_NOT_OWNER = (w: string) => `${w} 在你清单里, 但来自别人的机器 (不是颁发人的), 转授不了; 只有那台的主人能授`;
 const lower = (s: string) => s.toLowerCase();
 
 /** 转授的目标: 同颁发人, 没过期, 种类能接工作区, 不是调度方自己; 按 id 或名字, 名字要唯一。 */
@@ -168,26 +168,39 @@ function targetOf(core: Core, caller: CtxGrant, to: string): CtxGrant {
 }
 
 /**
- * 调度方转授 (#1726): 读调度方自己的清单, add 的每项必须在里面 (不扩权), 还要在颁发人自己的机器上 (别人的机器只有主人能授);
- * 和那把令牌已有的直授取并集减去 drop, 写回直授表, 开它的工作区标记, 当场收回 drop 掉的连接令牌。重跑幂等。
+ * 调度方转授 (#1726): add 的每项必须在调度方自己的清单里 (不扩权), 且那一项来自颁发人自己的机器 (别人的机器只有主人能授);
+ * 归属与快照都取清单本身的来源 (#1767: 不再另读颁发人机器, 读不到 /state 或键对不上会误报 403);
+ * 和那把令牌已有的直授取并集减去 drop, 写回直授表 (记在颁发人名下), 开它的工作区标记, 当场收回 drop 掉的连接令牌。重跑幂等。
  */
 async function grantOn(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; req: CtxWsGrantReq }): Promise<CtxWsGranted> {
   const { grant: caller, req } = x;
   const target = targetOf(core, caller, req.to);
   const uid = caller.uid;
-  const mine = await listFor(core, hub, { grant: caller, token: x.token });
-  const { items: owned } = await logicalOf(hub, uid);
+  const mine = await grantPicks(core, hub, caller);
   const old = hub.grantWs.rows(target.id);
-  const hit = (s: string) => mine.workspaces.find((w) => w.key === s || w.profile === s || lower(w.name) === lower(s));
-  const addKeys = req.add.map((s) => {
-    const w = hit(s);
-    if (!w) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_NOT_MINE(s));
-    if (!owned.some((o) => o.key === w.key) && !old.some((r) => r.key === w.key)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_NOT_OWNER(s));
-    return w.key;
+  // 同一逻辑键可能来自几个主人: 先认颁发人那份; 按键, profile, 名字依次找
+  const hits = (s: string) => {
+    for (const f of [(w: (typeof mine)[number]) => w.snap.key === s, (w: (typeof mine)[number]) => w.profile === s, (w: (typeof mine)[number]) => lower(w.snap.name) === lower(s)]) {
+      const got = mine.filter(f);
+      if (got.length) return got.filter((w) => w.snap.key === got[0]!.snap.key);
+    }
+    return [];
+  };
+  const adds = req.add.map((s) => {
+    const got = hits(s);
+    if (!got.length) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_NOT_MINE(s));
+    const own = got.find((w) => w.owner === uid);
+    if (own) return own.snap;
+    const r = old.find((o) => o.key === got[0]!.snap.key);
+    if (!r) throw new ApiFail(403, CODE_FORBIDDEN, ERR_NOT_OWNER(s));
+    return { key: r.key, conn: r.conn, ws: r.ws, name: r.name, host: r.host, path: r.path };
   });
-  const dropKeys = req.drop.flatMap((s) => old.filter((r) => r.key === s || lower(r.name) === lower(s) || hit(s)?.key === r.key).map((r) => r.key));
-  const keys = [...new Set([...old.map((r) => r.key).filter((k) => !dropKeys.includes(k)), ...addKeys])];
-  const items = await snapshot(hub, uid, [target], keys);
+  const addKeys = adds.map((w) => w.key);
+  const dropKeys = req.drop.flatMap((s) => old.filter((r) => r.key === s || lower(r.name) === lower(s) || hits(s).some((w) => w.snap.key === r.key)).map((r) => r.key));
+  // 原有的留在原位 (再授的换上这次的快照), 新的接在后面
+  const fresh = (k: string) => adds.find((w) => w.key === k);
+  const kept = old.filter((r) => !dropKeys.includes(r.key)).map((r) => fresh(r.key) ?? { key: r.key, conn: r.conn, ws: r.ws, name: r.name, host: r.host, path: r.path });
+  const items = [...kept, ...adds.filter((w, i) => addKeys.indexOf(w.key) === i && !kept.some((k) => k.key === w.key))];
   hub.grantWs.set(target.id, uid, items);
   const on = target.workspace || items.length > 0;
   if (on && !target.workspace) core.ctx.store.update({ ...target, workspace: true });
@@ -195,7 +208,7 @@ async function grantOn(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: st
   const was = new Set(old.map((r) => r.key));
   return {
     to: { id: target.id, name: target.name },
-    added: addKeys.filter((k) => !was.has(k)),
+    added: [...new Set(addKeys)].filter((k) => !was.has(k)),
     dropped: [...new Set(dropKeys)],
     workspaces: items.map((w) => ({ key: w.key, name: w.name })),
   };
