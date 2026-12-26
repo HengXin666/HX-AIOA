@@ -23,7 +23,8 @@ import type { IdlePoints } from "./idle-watch";
 
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
-export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic";
+// handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
+export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover";
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
 export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
@@ -158,6 +159,8 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   // 开通工作区 (#1212): 每个切面先 next 再补自己的核验项, core: 空; 转授 (#1726): hxoa 写直授表, core: 409 (两个 core 在 workspaces.ts)
   "agent.workspace.provision": { in: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }; out: CtxProvisioned };
   "agent.workspace.grant": { in: { grant: CtxGrant; token: string; req: CtxWsGrantReq }; out: CtxWsGranted };
+  // 换令牌 (#1899): 旧令牌的授权跟到新令牌, 没有 to 只清旧的; core: 不搬 (workspaces.ts)
+  "agent.grant.handover": { in: { from: CtxGrant; to?: CtxGrant }; out: { carried: string[] } };
   // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core: 空, hxoa 插件推给交过总览公钥的 hxoad
   "overview.event.forward": { in: { events: OverviewEvent[] }; out: void };
   // 议题 (#830, 入参与结果契约登记在协议 aop.ts 的 AOP_POINTS, core: 在 server/src/topic/points.ts)

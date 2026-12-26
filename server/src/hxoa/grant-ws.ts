@@ -59,6 +59,21 @@ export class GrantWsStore {
     unstableBy(this.sql, HT.grantWs, grant);
   }
 
+  /** 换令牌 (#1899): from 的直授行并进 to (同远端键或同接入同工作区的不重复, 勾选人照旧, 接在 to 原有的后面), 再删 from 的行; 回搬过去的远端键。 */
+  carry(from: string, to: string): string[] {
+    const src = this.rows(from);
+    if (!src.length) return [];
+    const cur = this.rows(to);
+    const add = src.filter((r, i) => !cur.some((c) => c.key === r.key || (c.conn === r.conn && c.ws === r.ws)) && src.findIndex((x) => x.key === r.key) === i);
+    if (add.length) {
+      this.onWrite?.(to);
+      add.forEach((w, i) => this.sql.exec(`INSERT INTO ${HT.grantWs} (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, to, w.key, w.conn, w.ws, w.name, w.host, w.path, w.u, cur.length + i));
+      unstableBy(this.sql, HT.grantWs, to);
+    }
+    this.drop(from);
+    return add.map((w) => w.key);
+  }
+
   /** 指向某个工作区的直授全部去掉 (#1327 drop 清理), 回去掉几行。 */
   dropWs(conn: string, ws: string): number {
     // 只让真被删了直授的那几把作废 ctx/me (#1794)

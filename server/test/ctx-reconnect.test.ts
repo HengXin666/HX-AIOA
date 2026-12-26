@@ -49,7 +49,10 @@ async function setup() {
   // 切点 ctx.dispatch.bridge 记下派的什么; 走到移组改名 (新接才有, 劝导与复用都在它前面返回) 就停住
   const asked: CtxDispatchBridgeReq[] = [];
   const store = new CtxStore(memSql());
+  const handed: { from: string; to?: string; cause?: string }[] = [];
   const aspects = (p: string) =>
+    p === "agent.grant.revoke" ? [{ plugin: "t", run: (x: { grant: CtxGrant; cause: string }, next: () => unknown) => (handed.push({ from: x.grant.id, cause: x.cause }), next()) }] :
+    p === "agent.grant.handover" ? [{ plugin: "t", run: (x: { from: CtxGrant; to?: CtxGrant }, next: () => unknown) => (handed.push({ from: x.from.id, ...(x.to ? { to: x.to.id } : {}) }), next()) }] :
     p === "ctx.dispatch.bridge" ? [{ plugin: "t", run: (x: { req: CtxDispatchBridgeReq }, next: () => unknown) => (asked.push(x.req), next()) }] : p === "ctx.dispatch.place" ? [{ plugin: "t", run: () => Promise.reject(new Error(ISSUED)) }] : [];
   const core = { l2a: { on: () => true, get: () => hub, aspects }, ctx: { store, revoked: () => undefined } } as never;
   const grant = (perms: CtxPerm[], uid = ISSUER): CtxGrant => ({ id: `ctx_disp_${uid}`, name: "调度", uid, kind: "local", scope: { kind: "room", channel: "1" }, perms, triggers: ["mention"], prefix: "", created: 1, expires: 9e15 });
@@ -60,7 +63,7 @@ async function setup() {
     store.update(g);
     return g;
   };
-  return { core, store, asked, grant, old, mine };
+  return { core, store, asked, grant, old, mine, handed };
 }
 
 const URL0 = new URL("https://aioa.example.com");
@@ -74,6 +77,7 @@ test("取消重开: 进行中议题里在跑的人 (网关报忙, 没报到) 照
   assert.equal(t.store.grant(g.id), null, "旧令牌已收回");
   assert.equal(t.asked.length, 1, "走到新接 (移组改名)");
   assert.deepEqual(t.asked[0], { gateway: t.mine, agentId: "bot1", room: "1", topic: 25402, name: "服务端-甲", workspace: true, reconnect: true });
+  assert.deepEqual(t.handed, [{ from: g.id, cause: "handover" }, { from: g.id }], "#1899 按 handover 吊销, 新令牌没接成就清掉旧令牌的补授");
 });
 
 test("取消重开: 群里待命 (没议题, 已报到) 的也能重开; 别人的 404, 不是经网关接的 409, 没 dispatch 403", async () => {

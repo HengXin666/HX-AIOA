@@ -21,6 +21,7 @@ const ERR_WS_SCOPE = "范围是整个工作区, 里面看得到的群都没有�
 const ERR_NOT_OWNER = "这里的工作区映射不在调度令牌颁发人名下";
 const UNPROCESSABLE = 422;
 const NOT_FOUND = 404;
+const HANDOVER = "handover";
 const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
 const MAPPED_KIND: TokenAgentKind = "cloud-user";
@@ -209,7 +210,8 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
   },
   "agent.grant.revoke": async (hub, jp, next) => {
     const out = await next();
-    hub.grantWs.drop(jp.input.grant.id);
+    // 换令牌 (#1899) 时直授行留给 agent.grant.handover 搬到新令牌, 连接令牌照收
+    if (jp.input.cause !== HANDOVER) hub.grantWs.drop(jp.input.grant.id);
     const links = hub.mappings.linksByGrant(jp.input.grant.id);
     if (!links.length) return out;
     let pending = false;
@@ -217,6 +219,17 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     hub.mappings.unlink(jp.input.grant.id);
     hub.mappings.endSession(jp.input.grant.id, Date.now());
     return pending ? { ...out, pending } : out;
+  },
+  // 换令牌 (#1899): 同一颁发人时旧令牌的直授并给新令牌并开工作区标记, 新令牌下次查清单按直授当场签发自己的连接令牌; 没有新令牌或颁发人不同只清旧行
+  "agent.grant.handover": async (hub, jp, next, ctx) => {
+    const out = await next();
+    const { from, to } = jp.input;
+    if (!to || to.uid !== from.uid || to.id === from.id) return (hub.grantWs.drop(from.id), out);
+    const carried = hub.grantWs.carry(from.id, to.id);
+    const core = ctx.core();
+    const g = carried.length ? core.ctx.store.grant(to.id) : null;
+    if (g && !g.workspace) core.ctx.store.update({ ...g, workspace: true });
+    return { carried: [...out.carried, ...carried] };
   },
   // 全部工作区一段 (各自的登录), 密钥用外接令牌明文解; 一把都解不开 (令牌对不上) 就不给这一段
   "agent.grant.login": async (hub, jp, next, ctx) => {
