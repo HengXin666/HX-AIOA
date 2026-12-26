@@ -173,8 +173,7 @@ export class EventStore {
     const saved = { ...ev, seq: ins.seq };
     if (this.top !== null) this.top = Math.max(this.top, ins.seq);
     if (old[0]) this.scan.gone(old[0].seq, old[0].grp), this.replies.touch(old[0].seq, old[0].grp);
-    const row = parse({ seq: saved.seq, body: strip(saved) });
-    this.topicStat?.statMove(old[0], saved), this.pages.put(row, groupOf(saved), old[0]), this.replies.put(row, groupOf(saved));
+    this.topicStat?.statMove(old[0], saved), this.pages.put(parse({ seq: saved.seq, body: strip(saved) }), groupOf(saved), old[0]), this.replies.put(parse({ seq: saved.seq, body: strip(saved) }), groupOf(saved));
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
       next.push(saved);
@@ -192,9 +191,7 @@ export class EventStore {
     const hit = (this.flushLate(), this.sql).exec<{ seq: number; topic: number | null }>(q, strip(ev), ev.ts, ev.id, groupOf(ev), ev.topic ?? null, EventStore.dedupeOf(ev), ev.cid ?? null).toArray();
     if (!hit.length) return null;
     const saved = { ...ev, seq: hit[0]!.seq };
-    this.held.delete(ev.id);
-    this.mine.add(ev.id);
-    this.durable += 1;
+    this.held.delete(ev.id), this.mine.add(ev.id), (this.durable += 1);
     if (hit[0]!.topic != null) this.topicStat?.mentionAdd(hit[0]!.topic, ev, saved.seq);
     if (this.tail) this.tail = this.tail.map((x) => (x.seq === saved.seq ? saved : x));
     this.inPlace(saved);
@@ -226,10 +223,9 @@ export class EventStore {
     this.pending.drop(ev.id), this.held.delete(ev.id), this.mine.delete(ev.id);
     const out = settleAt(this.sql, ev, seq, EventStore.dedupeOf(ev), groupOf(ev), strip, (this.revHi ??= maxRev(this.sql)));
     if (!out) return null;
-    this.topicStat?.statMove(undefined, out), this.revs.add(out, groupOf(out)), (this.revHi = 0);
+    this.topicStat?.statMove(undefined, out), this.revs.add(out, groupOf(out)), this.replies.touch(seq, groupOf(out)), (this.revHi = 0); // 回复段里按旧号插了一行, 段的行数变了
     if (this.top !== null) this.top = Math.max(this.top, seq, out.rev ?? 0);
     if (this.tail?.length && seq >= this.tail[0]!.seq) this.tail = [...this.tail, out].sort((a, b) => a.seq - b.seq);
-    this.replies.touch(seq, groupOf(out)); // 回复段里按旧号插了一行, 段的行数变了
     const room = out.topic == null ? groupOf(out) : null;
     if (room !== null) this.scan.insert(parse({ seq, body: strip(out) }), room); // 搜索段按号插进这一行 (#1794, 原来整群作废重扫); 尾巴快照补这一行, 不删 (#1696)
     this.inPlace(out, false);
@@ -256,17 +252,13 @@ export class EventStore {
   // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息; groupOnly 只要群流 (不含发进议题的)
   inChannel(channel: string, since: number, limit: number, groupOnly = false): Envelope[] {
     const q = groupOnly ? `SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq > ?${STREAM_ONLY} ORDER BY seq LIMIT ?` : `${bothRoutes(COLS, " AND seq > ?2")} LIMIT ?3`;
-    // 尾巴盖得住 since 就从尾巴挑 (#1794 第四片): 监听, 回合结果, 回复链的群尾巴扫描多在最近几百条里, 不再按两路索引读库
-    const rows = tailSinceIn(this.tail, channel, since, limit, groupOnly, groupOf) ?? this.sql.exec<Row>(q, channel, since, limit).toArray().map(parse);
+    const rows = tailSinceIn(this.tail, channel, since, limit, groupOnly, groupOf) ?? this.sql.exec<Row>(q, channel, since, limit).toArray().map(parse); // 尾巴盖得住 since 从尾巴挑 (#1794)
     return this.pending.since(this.over(rows), this.inGroup(channel, groupOnly), since, limit);
   }
 
-  /** inChannel(room, seq, scan) 里回复 seq 的行 (#1794 第四片, ctx turn / thread): 尾巴盖得住从尾巴挑; 否则问记住的回复段, 同一条只第一次读库。有没落库的开张卡或进行中卡在内存时照旧整读。 */
-  repliesTo(room: string, seq: number, scan: number): Envelope[] {
-    const mine = (e: Envelope) => e.reply?.seq === seq;
-    const tailOk = !!this.tail?.length && seq >= this.tail[0]!.seq - 1;
-    const here = (e: Envelope) => groupOf(e) === room;
-    if (tailOk || this.pending.any(here) || [...this.held.values()].some(here)) return this.inChannel(room, seq, scan).filter(mine);
+  repliesTo(room: string, seq: number, scan: number): Envelope[] { // inChannel(room, seq, scan) 里回复 seq 的行 (#1794, turn / thread): 尾巴盖得住从尾巴挑, 否则问回复段, 同一条只首读; 这个群有没落库或进行中的卡时照旧整读
+    const [mine, here] = [(e: Envelope) => e.reply?.seq === seq, (e: Envelope) => groupOf(e) === room];
+    if ((this.tail?.length && seq >= this.tail[0]!.seq - 1) || this.pending.any(here) || [...this.held.values()].some(here)) return this.inChannel(room, seq, scan).filter(mine);
     return this.over(this.replies.read(room, seq, scan, () => this.sql.exec<Row>(`${bothRoutes(COLS, " AND seq > ?2")} LIMIT ?3`, room, seq, scan).toArray().map(parse))).filter(mine);
   }
 
@@ -299,8 +291,7 @@ export class EventStore {
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
     this.flushLate();
-    (this.tail = null), this.pages.clear(), this.replies.clear();
-    this.top = null;
+    (this.tail = null), this.pages.clear(), this.replies.clear(), (this.top = null);
     // 内存里的进行中版跟着清 (#1463): 清掉的卡落定时不再盖回读里
     for (const [id, e] of this.held) if (groupOf(e) === key && e.seq < before) this.held.delete(id);
     this.pending.dropGroup((e) => groupOf(e) === key && e.seq < before);
