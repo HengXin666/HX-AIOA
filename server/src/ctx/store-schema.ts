@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { manualProducts } from "@hx-aioa/protocol";
 import { ensureColumns, stable } from "../schema";
 
@@ -61,3 +62,36 @@ function bridgeOld(sql: SqlStorage, marks: Map<string, string>): boolean {
   markCtx(sql, MARK_BRIDGED, "1");
   return true;
 }
+
+// 一次颁发 (#1626): 作用域里改令牌只记下 id, 结束时 (成败都算) 交给 flush 每把写一次行
+const batchScope = new AsyncLocalStorage<Set<string>>();
+export const grantBatch = {
+  held: (): Set<string> | undefined => batchScope.getStore(),
+  // 套在外层的一次里 (dispatch-bridge 套 issueAs) 就并进外层, 外层结束才写
+  run: <T>(fn: () => Promise<T>, flush: (ids: Set<string>) => void): Promise<T> => {
+    if (batchScope.getStore()) return fn();
+    const ids = new Set<string>();
+    return batchScope.run(ids, () => fn().finally(() => batchScope.run(undefined as unknown as Set<string>, () => flush(ids))));
+  },
+};
+
+export type CtxCause = { seq: number; hop: number };
+// 桥接 (#672): 群里 @ 经网关以接入人身份转给它的一次; mid 是网关消息 id, 回调的 replyTo 按它对上
+// watching (#681 方案 A): 网关回调只说明第一条回复写完, 首段发回后接着盯会话, 停了才 replied
+// queued (#723): 坑满排着队, 还没转; 轮到时改成 forwarded
+export type BridgeState = "forwarded" | "watching" | "replied" | "failed" | "queued";
+// 范围令牌在某群的上游对话 (#723): 第一次在该群转发时新开, 之后该群都进它
+export type BridgeSession = { accountId: string; projectId: string };
+// done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
+// turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
+// live: 盯梢最近取到的上游动态 (#712), 进工作状态
+export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
+
+// 授权与转发行冻结后放进内存, 调用方改不到
+export const freeze = <T>(v: T): T => {
+  if (v && typeof v === "object" && !Object.isFrozen(v)) {
+    for (const x of Object.values(v)) freeze(x);
+    Object.freeze(v);
+  }
+  return v;
+};

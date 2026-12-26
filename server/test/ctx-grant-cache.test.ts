@@ -73,7 +73,7 @@ test("读令牌不查库: 唤醒后读快照一行, 之后 live / grant / bySecr
   const s = new CtxStore(sql);
   assert.deepEqual(reads, [], "开库不扫令牌表");
   s.live();
-  assert.equal(reads.length, 0, "有快照时唤醒不读令牌表");
+  assert.equal(reads.length, 1, "有快照时唤醒只按行号补读快照之后新颁的 (#1626)");
   const a = await s.issue("u1", req("A"));
   s.live();
   s.grants("u1");
@@ -81,7 +81,9 @@ test("读令牌不查库: 唤醒后读快照一行, 之后 live / grant / bySecr
   s.grant(a.grant.id);
   await s.bySecret(a.token, "cli");
   s.update({ ...s.grant(a.grant.id)!, name: "A2" });
-  assert.equal(reads.length, 0);
+  // #1626: 唤醒时按行号补读快照之后新颁的 (没有就 0 行), 新颁的改了不重写快照, 也就不读 MAX(rowid)
+  assert.deepEqual(reads.filter((q) => !/rowid > \?/.test(q)), []);
+  assert.equal(reads.length, 1);
 });
 
 // 每条读语句碰到的表 (#1043 片6): 令牌表与快照
@@ -106,7 +108,7 @@ test("令牌快照: 每次唤醒只读快照一行, 颁发, 改名, 吊销, 清�
   };
   const w1 = wake();
   assert.deepEqual(w1.s.live(now), s.live(now), "新唤醒读回同样的令牌");
-  assert.deepEqual(w1.seen, ["snap"], "51 把令牌只读快照一行");
+  assert.deepEqual(w1.seen, ["snap", "grant"], "51 把令牌读快照一行, 再按行号补读快照之后新颁的 (#1626)");
   assert.equal((await w1.s.bySecret(b.token, null, now))?.name, "B");
   assert.equal(w1.s.prune(now + 2 * DAY), 1);
   const w2 = wake();
@@ -153,10 +155,10 @@ test("令牌快照: 没有快照的老库第一次唤醒整表读一次并写快
   base.exec("DELETE FROM ctx_snap");
   const t1 = tables(base);
   assert.equal(new CtxStore(t1.sql).grant(a.grant.id)?.name, "A");
-  assert.deepEqual(t1.seen, ["snap", "grant"]);
+  assert.deepEqual(t1.seen, ["snap", "grant", "grant"], "整表读, 写快照时取一次 MAX(rowid) (#1626)");
   const t2 = tables(base);
   assert.equal(new CtxStore(t2.sql).grant(a.grant.id)?.name, "A");
-  assert.deepEqual(t2.seen, ["snap"]);
+  assert.deepEqual(t2.seen, ["snap", "grant"], "快照一行 + 按行号补读 (#1626, 0 行)");
 });
 
 test("一次性迁移: 第二次开库不再跑", () => {

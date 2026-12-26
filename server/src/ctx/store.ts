@@ -5,29 +5,22 @@ import { BridgeMem } from "./bridge-mem";
 import { BridgeOpen, writeBridge } from "./bridge-open";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
-import { OPEN, PRODUCT, SETTLED, ctxSchema, markCtx } from "./store-schema";
+import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx } from "./store-schema";
 
 type BodyRow = { body: string };
 // 令牌常驻内存 (#1043): 按 id 存冻结的授权, hash 换 id; sorted 是按 id 排好的列表, 写时作废
 // fresh: 本次唤醒里 used 已对过库的令牌 (快照里的 used 可能旧); snapAt: 快照上次写的时刻; usedDirty: 内存的 used 还没进快照; rowUsed: 令牌行里存的 used (#1400)
-type Grants = { byId: Map<string, CtxGrant>; byHash: Map<string, string>; sorted: CtxGrant[] | null; fresh: Set<string>; snapAt: number; usedDirty: boolean; rowUsed: Map<string, number> };
+// newer (#1626): 快照之后新颁的 (行号大于快照的 max), 唤醒时按行号补读, 改它们不重写快照, 攒到 NEWER_MAX 把才并进快照
+type Grants = { byId: Map<string, CtxGrant>; byHash: Map<string, string>; sorted: CtxGrant[] | null; fresh: Set<string>; snapAt: number; usedDirty: boolean; rowUsed: Map<string, number>; newer: Set<string> };
 // 令牌快照 (#1043 片6): 整张令牌表 (含 hash) 存成一行, 唤醒后读 1 行而不是 G 行; 颁发, 改, 吊销, 清理时重写, 只改 used 时最多每小时并进一次
-type Snap = { at: number; rows: [string, CtxGrant][] };
+type Snap = { at: number; rows: [string, CtxGrant][]; max?: number };
+const NEWER_MAX = 16;
 const SNAP_KEY = "grants";
 const SNAP_USED_MS = 3_600_000;
 // 一行太大 (DO 单行上限 2 MB) 就不存快照, 退回每次唤醒整表读
 const SNAP_MAX_BYTES = 1_500_000;
-export type CtxCause = { seq: number; hop: number };
-// 桥接 (#672): 群里 @ 经网关以接入人身份转给它的一次; mid 是网关消息 id, 回调的 replyTo 按它对上
-// watching (#681 方案 A): 网关回调只说明第一条回复写完, 首段发回后接着盯会话, 停了才 replied
-// queued (#723): 坑满排着队, 还没转; 轮到时改成 forwarded
-export type BridgeState = "forwarded" | "watching" | "replied" | "failed" | "queued";
-// 范围令牌在某群的上游对话 (#723): 第一次在该群转发时新开, 之后该群都进它
-export type BridgeSession = { accountId: string; projectId: string };
-// done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
-// turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
-// live: 盯梢最近取到的上游动态 (#712), 进工作状态
-export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
+export type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
+import type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;
@@ -42,14 +35,6 @@ const KIND = "json_extract(body, '$.kind')";
 const ALL_PRODUCTS = [...new Set<string>([...CTX_PRODUCTS, ...CLOUD_PRODUCTS])];
 // #534 之前只有本机命令行颁发的令牌, 没种类也没产品的就是本地 Agent
 const LEGACY_KIND: TokenAgentKind = "local";
-
-const freeze = <T>(v: T): T => {
-  if (v && typeof v === "object" && !Object.isFrozen(v)) {
-    for (const x of Object.values(v)) freeze(x);
-    Object.freeze(v);
-  }
-  return v;
-};
 
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
@@ -259,10 +244,11 @@ export class CtxStore {
     if (req.mention) grant.mention = req.mention;
     if (req.task) grant.task = req.task;
     if (req.workspace) grant.workspace = true;
+    const mem = this.cache(); // 先装内存 (没有快照时整表读并写快照), 新颁的这把才在快照之后
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
     this.put(grant, hash);
-    this.cache().fresh.add(grant.id), this.saved(grant);
-    this.snap();
+    mem.fresh.add(grant.id), this.saved(grant), mem.newer.add(grant.id);
+    if (mem.newer.size >= NEWER_MAX) this.snap();
     return { grant, token };
   }
 
@@ -296,21 +282,22 @@ export class CtxStore {
   /** 唤醒后第一次用到时读快照一行 (没有快照才整表读一次并写快照), 之后读令牌不再查库; 写令牌的每条路径同步改它。 */
   private cache(): Grants {
     if (this.mem) return this.mem;
-    const mem: Grants = { byId: new Map(), byHash: new Map(), sorted: null, fresh: new Set(), snapAt: 0, usedDirty: false, rowUsed: new Map() };
+    const mem: Grants = { byId: new Map(), byHash: new Map(), sorted: null, fresh: new Set(), snapAt: 0, usedDirty: false, rowUsed: new Map(), newer: new Set() };
     const raw = this.sql.exec<{ v: string }>("SELECT v FROM ctx_snap WHERE k = ?", SNAP_KEY).toArray()[0]?.v;
-    if (raw) {
-      const snap = JSON.parse(raw) as Snap;
+    const snap = raw ? (JSON.parse(raw) as Snap) : null;
+    // 快照没记 max (#1626 前写的) 当没有快照, 整表读一次重写
+    if (snap?.max !== undefined) {
       for (const [hash, g] of snap.rows) {
         mem.byId.set(g.id, freeze(withRootPerms(g)));
         mem.byHash.set(hash, g.id);
       }
       mem.snapAt = snap.at;
-      return (this.mem = mem);
     }
-    for (const r of this.sql.exec<{ id: string; hash: string; body: string }>("SELECT id, hash, body FROM ctx_grant").toArray()) {
+    for (const r of this.sql.exec<{ id: string; hash: string; body: string }>(`SELECT id, hash, body FROM ctx_grant${snap?.max !== undefined ? " WHERE rowid > ?" : ""}`, ...(snap?.max !== undefined ? [snap.max] : [])).toArray()) {
       const g = freeze(withRootPerms(JSON.parse(r.body) as CtxGrant));
-      mem.byId.set(r.id, g), mem.byHash.set(r.hash, r.id), mem.fresh.add(r.id), mem.rowUsed.set(r.id, g.used ?? 0);
+      mem.byId.set(r.id, g), mem.byHash.set(r.hash, r.id), mem.fresh.add(r.id), mem.rowUsed.set(r.id, g.used ?? 0), snap?.max !== undefined && mem.newer.add(r.id);
     }
+    if (snap?.max !== undefined) return (this.mem = mem);
     this.mem = mem;
     this.snap();
     return mem;
@@ -321,11 +308,13 @@ export class CtxStore {
     const mem = this.cache();
     const hashOf = new Map([...mem.byHash].map(([h, id]) => [id, h]));
     const rows: [string, CtxGrant][] = [...mem.byId.values()].map((g) => [hashOf.get(g.id) ?? "", g]);
-    const v = JSON.stringify({ at: now, rows } satisfies Snap);
+    const max = this.sql.exec<{ m: number | null }>("SELECT MAX(rowid) AS m FROM ctx_grant").one().m ?? 0;
+    const v = JSON.stringify({ at: now, rows, max } satisfies Snap);
     if (v.length > SNAP_MAX_BYTES) return this.unsnap();
     this.sql.exec("INSERT INTO ctx_snap (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", SNAP_KEY, v);
     mem.snapAt = now;
     mem.usedDirty = false;
+    mem.newer.clear();
   }
 
   private unsnap(): void {
@@ -427,12 +416,22 @@ export class CtxStore {
     return this.all().filter((g) => g.scope.kind === "room" && g.scope.channel === room);
   }
 
+  // 一次颁发里 (#1626, grantBatch) 只改内存, 结束时 flushGrants 每把写一次行; 快照之后新颁的改了不重写快照 (唤醒按行号补读)
   update(g: CtxGrant): void {
+    const held = grantBatch.held();
+    if (held) return void (this.cache().byId.has(g.id) && (this.put(g), held.add(g.id)));
     if (this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) {
       this.put(g), this.saved(g);
-      this.snap();
+      if (!this.cache().newer.has(g.id)) this.snap();
     }
   }
+
+  batchGrants = <T>(fn: () => Promise<T>): Promise<T> => grantBatch.run(fn, (ids) => {
+    const mem = this.cache();
+    const done = [...ids].flatMap((id) => { const g = mem.byId.get(id); return g && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), id).rowsWritten > 0 ? [g] : []; });
+    for (const g of done) this.saved(g);
+    if (done.some((g) => !mem.newer.has(g.id))) this.snap();
+  });
 
   /** 第一次用上 (#1545 接口用): 先在内存记下 joined, 并发进来的同一把不会再接入一次; 已接入过返回 false。写库交给 joinedSave。 */
   claim(g: CtxGrant, now = Date.now()): boolean {
@@ -447,7 +446,7 @@ export class CtxStore {
     if (this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten === 0) return;
     const mem = this.cache();
     this.put(g), this.saved(g), (mem.usedDirty = true);
-    if (mem.snapAt >= (g.used ?? 0)) this.snap();
+    if (mem.snapAt >= (g.used ?? 0) && !mem.newer.has(g.id)) this.snap();
   }
 
   /** 第一次用上: 记下时间, 只有第一次返回 true (重复调用不再写)。 */
