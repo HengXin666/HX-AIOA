@@ -135,7 +135,7 @@ test("邮件原样重投: 0 条写语句; 带验证码的重投与改了内容�
   f.reset();
   const a = await mailIn(t.core, html(1), "cf");
   const perNew = m.statements(WRITE).length;
-  assert.equal(perNew, 5, "邮件群已在时一封新 HTML 信 5 条写");
+  assert.equal(perNew, 3, "邮件群已在时一封新 HTML 信 3 条写 (#1884: 正文文件建行, 传完, 引用合成一条)");
   assert.equal(m.statements(/\bmail(_facet|_conf|_fwd)?\b/).length, 0, "Hub 不再碰邮件表");
   assert.equal(f.written(), 8, "D1: 索引 1 行 + 4 个索引 + 3 格计数");
   assert.equal(r2.size, 2);

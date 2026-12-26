@@ -1,4 +1,5 @@
 import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomId } from "../auth";
 import type { Drive } from "./drive";
 import { ensureColumns } from "../schema";
@@ -81,6 +82,12 @@ export const driveName = (id: string, name: string) => `${id}_${name}`;
 // 冷迁移候选的部分索引 (#1562): 查询与建索引写同一段, SQLite 才认得
 const IN_R2 = "done = 1 AND store = 'r2'";
 const COLD_AT = "COALESCE(last_dl, created)";
+const UPSERT = "INSERT INTO file (id, grp, name, size, mime, by, created, store, ext, done, refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET grp = excluded.grp, name = excluded.name, size = excluded.size, mime = excluded.mime, by = excluded.by, created = excluded.created, store = excluded.store, ext = excluded.ext, done = excluded.done, refs = refs + excluded.refs";
+// 预记引用 (#1884): 作用域里存的文件建行时 refs 先记 1, 消息入库的 track 认领就不再 +1; 作用域结束没被认领的退回 (成败都算)
+const claimScope = new AsyncLocalStorage<Map<string, number>>();
+/** 套一个预记引用的作用域 (#1884); 没挂文件库的 (单测的精简内核) 照常跑。 */
+export const claimFiles = <T>(files: FileStore | undefined, fn: () => Promise<T>): Promise<T> => (files ? files.claiming(fn) : fn());
+
 export class FileStore {
   private readonly links = new Map<string, { url: string; at: number }>();
   // R2 上的总字节 (#1454): 每个实例第一次要时 SUM 一次, 之后文件增删改按已知大小当场加减; null 为没算或已作废
@@ -164,14 +171,44 @@ export class FileStore {
     this.r2Total = null;
   }
 
-  // id 给了就用它 (#1367 按来源定死的 id); 同 id 上次没存完的那行原地重用
-  create(grp: string, name: string, size: number, mime: string, by: string, store: FileStoreKind = "r2", now = Date.now(), given?: string): FileRef {
-    // 随机 id 不会撞上旧行; 给定 id 可能覆盖旧行, 先拿旧行的大小
-    const id = given ?? randomId(FILE_ID_PREFIX);
-    const old = given ? this.sized(id) : null;
-    this.sql.exec("INSERT INTO file (id, grp, name, size, mime, by, created, store) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET grp = excluded.grp, name = excluded.name, size = excluded.size, mime = excluded.mime, by = excluded.by, created = excluded.created, store = excluded.store, done = 0", id, grp, name, size, mime, by, now, store);
+  /** 客户端上传前登记 (还没传完): 随机 id 不会撞上旧行。 */
+  create(grp: string, name: string, size: number, mime: string, by: string, store: FileStoreKind = "r2", now = Date.now()): FileRef {
+    const id = randomId(FILE_ID_PREFIX);
+    this.sql.exec(UPSERT, id, grp, name, size, mime, by, now, store, null, 0, 0);
+    this.shift(null, { size, store });
+    return { id, name, size, mime };
+  }
+
+  /** 字节已写好的文件一条 INSERT 登记 (#1884): 建行, 传完与作用域里预记的引用合写; 原来建行, 回报传完, 入库 +1 三次写。 */
+  private settled(grp: string, name: string, size: number, mime: string, by: string, store: FileStoreKind, id: string, ext: string | null, fresh: boolean): FileRef {
+    const old = fresh ? null : this.sized(id);
+    const claims = claimScope.getStore();
+    this.sql.exec(UPSERT, id, grp, name, size, mime, by, Date.now(), store, ext, 1, claims ? 1 : 0);
+    if (claims) claims.set(id, (claims.get(id) ?? 0) + 1);
     this.shift(old, { size, store });
     return { id, name, size, mime };
+  }
+
+  /** 网盘文件发到群 (#1884): 先拿 id 起文件名复制, 复制好一条 INSERT 登记成传完的 cfd 文件; 复制不成返回 null, 不留行。 */
+  async attach(grp: string, name: string, size: number, mime: string, by: string, copy: (driveName: string) => Promise<string | null>): Promise<FileRef | null> {
+    const id = randomId(FILE_ID_PREFIX);
+    const ext = await copy(driveName(id, name));
+    return ext ? this.settled(grp, name, size, mime, by, "cfd", id, ext, true) : null;
+  }
+
+  /**
+   * 作用域里 save 的文件预记一次引用, 同一作用域里消息入库的 track 认领它, 不再单写 refs + 1 (#1884);
+   * 结束时 (成败都算) 没被认领的退回, 和改前一样留给每天的 sweep。套在外层作用域里就并进外层。
+   */
+  async claiming<T>(fn: () => Promise<T>): Promise<T> {
+    if (claimScope.getStore()) return fn();
+    const claims = new Map<string, number>();
+    try {
+      return await claimScope.run(claims, fn);
+    } finally {
+      for (const [id, n] of claims) this.sql.exec("UPDATE file SET refs = refs - ? WHERE id = ?", n, id);
+      claims.clear();
+    }
   }
 
   row(id: string): FileRow | null {
@@ -188,15 +225,25 @@ export class FileStore {
     const size = typeof body === "string" ? new TextEncoder().encode(body).length : body.byteLength;
     const k = this.pick(size, storage);
     if (Array.isArray(k)) return null;
-    const ref = this.create(grp, name, size, mime, by, k, Date.now(), id);
+    // 先写字节再一条 INSERT 建好传完的行 (#1884); 建行失败把刚写的字节删掉, 不留没有行的字节
+    const fid = id ?? randomId(FILE_ID_PREFIX);
     if (k === "cfd") {
-      const n = await (this.drive as Drive).upload(await (this.drive as Drive).dir(), driveName(ref.id, name), size, mime, typeof body === "string" ? body : new Response(body).body!);
-      this.done(ref.id, n.size, n.id, { size, store: k });
-      return { ...ref, size: n.size };
+      const drive = this.drive as Drive;
+      const n = await drive.upload(await drive.dir(), driveName(fid, name), size, mime, typeof body === "string" ? body : new Response(body).body!);
+      return this.keep(() => this.settled(grp, name, n.size, mime, by, k, fid, n.id, !id), () => drive.remove(n.id));
     }
-    const obj = await (this.bucket as R2Bucket).put(ref.id, body, { httpMetadata: { contentType: mime } });
-    this.done(ref.id, obj.size, undefined, { size, store: k });
-    return { ...ref, size: obj.size };
+    const bucket = this.bucket as R2Bucket;
+    const obj = await bucket.put(fid, body, { httpMetadata: { contentType: mime } });
+    return this.keep(() => this.settled(grp, name, obj.size, mime, by, k, fid, null, !id), () => bucket.delete(fid));
+  }
+
+  private async keep(row: () => FileRef, undo: () => Promise<unknown>): Promise<FileRef> {
+    try {
+      return row();
+    } catch (e) {
+      await undo().catch(() => undefined);
+      throw e;
+    }
   }
 
   /** R2 上的字节 (存到网盘时服务端直接转给 Drive, #157); 没有返回 null。 */
@@ -332,9 +379,8 @@ export class FileStore {
   }
 
   /** 字节写完后回报: 以后端实际大小为准; cfd 同时记下 Drive 节点 id。行已被删返回 false。 */
-  /** prev: 调用方刚写下的大小与后端 (save 里), 给了就不再读行。 */
-  done(id: string, size: number, ext?: string, prev?: Sized): boolean {
-    const old = this.r2Total === null ? null : (prev ?? this.sized(id));
+  done(id: string, size: number, ext?: string): boolean {
+    const old = this.sized(id);
     const ok = this.sql.exec("UPDATE file SET done = 1, size = ?, ext = COALESCE(?, ext) WHERE id = ?", size, ext ?? null, id).rowsWritten > 0;
     if (ok && old) this.shift(old, { size, store: old.store });
     return ok;
@@ -344,7 +390,13 @@ export class FileStore {
   async track(prev: Envelope | null | undefined, next: Envelope): Promise<void> {
     const before = fileIdsOf(prev);
     const after = fileIdsOf(next);
-    for (const b of after) if (!before.has(b)) this.sql.exec("UPDATE file SET refs = refs + 1 WHERE id = ?", b);
+    const claims = claimScope.getStore();
+    for (const b of after) {
+      if (before.has(b)) continue;
+      const n = claims?.get(b);
+      if (n) n > 1 ? claims!.set(b, n - 1) : claims!.delete(b);
+      else this.sql.exec("UPDATE file SET refs = refs + 1 WHERE id = ?", b);
+    }
     for (const a of before) {
       if (after.has(a)) continue;
       this.sql.exec("UPDATE file SET refs = refs - 1 WHERE id = ?", a);

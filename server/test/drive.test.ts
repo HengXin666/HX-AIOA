@@ -213,7 +213,7 @@ test("只配 CFD_TOKEN 但根改成了 /: 网盘根 /drive; 发到群先在网�
   const owner = { owner: true, user: { id: "u_owner", role: "owner" } };
   const p = await (await passRoute.handler(ctx(env, owner))).json<{ root: string; whole: boolean }>();
   assert.deepEqual([p.root, p.whole], ["/drive", true]);
-  const files = { drive: {}, create: () => ({ id: "f_x", name: "a.txt", size: 1, mime: "text/plain" }), done: () => true };
+  const files = { drive: {}, attach: async (_g: string, name: string, size: number, mime: string, _by: string, copy: (n: string) => Promise<string | null>) => ((await copy(`f_x_${name}`)) ? { id: "f_x", name, size, mime } : null) };
   const attach = DRIVE_ROUTES.find((r) => r.re.test("/api/v1/drive/attach"))!;
   const mk = (id: string) => ({ req: new Request(new URL("/api/v1/drive/attach", BASE), { method: "POST", body: JSON.stringify({ id }) }), url: new URL("/api/v1/drive/attach", BASE), params: [], who: owner, core: { env, files } }) as never;
   calls.length = 0;

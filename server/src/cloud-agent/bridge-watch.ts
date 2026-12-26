@@ -1,5 +1,6 @@
 import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, cloudAgentBusy, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import type { Bridge } from "../ctx/store";
+import { claimFiles } from "../files/store";
 import { bridgeWatch } from "../ctx/grant-points";
 import { opUnacked } from "../ctx/op-state";
 import { bridgeUnsure, syncBridge } from "../ctx/bridge-sync";
@@ -210,8 +211,10 @@ function sharedList(svc: Svc): Svc {
   return { messages, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now), ...wsOf(svc) };
 }
 
-/** 一行盯梢走一步 (闹钟到点, 或 hxoad 盯着的回合被回调叫醒); 不重设闹钟。 */
-async function stepBridge(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w: BridgeWatch, now: number, late?: BridgeLate): Promise<void> {
+/** 一行盯梢走一步 (闹钟到点, 或 hxoad 盯着的回合被回调叫醒); 不重设闹钟。存下的附件建行时预记引用, 接上卡时认领 (#1884)。 */
+const stepBridge = (svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w: BridgeWatch, now: number, late?: BridgeLate): Promise<void> => claimFiles(core.files, () => stepTurn(svc, store, core, w, now, late));
+
+async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w: BridgeWatch, now: number, late?: BridgeLate): Promise<void> {
   // 计量 (#1639): 一次闹钟逐条走, 这一条的读写归它的令牌; 还没对上令牌 (等回调的 pre 行) 归接入所属账号
   if (w.gid) meterAsGrant(core, w.gid);
   else core.meter?.as(whoOfUid(w.uid, core.users.ownerId()));
