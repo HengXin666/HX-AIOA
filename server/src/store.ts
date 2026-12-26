@@ -1,8 +1,8 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
 import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, LateSettles, type RevPage, tailAt, tailBefore, tailSince, tailSinceIn, tailTopicBefore, PageMemo, pageRoom, pageTopic } from "./store-rev";
 import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt, snapPatch } from "./store-pending";
-import { first, groupOf, olderRows, parse, strip, type Row } from "./store-row";
-import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP } from "./constants";
+import { cidHits, first, groupOf, olderRows, parse, strip, type Row } from "./store-row";
+import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, RECENT_SCAN } from "./constants";
 import { migrateLegacy } from "./event-text";
 import { EdgeRuns, type RunsEdge } from "./store-runs";
 import { ReplyMemo } from "./store-reply";
@@ -106,7 +106,7 @@ export class EventStore {
     if (added.has("rev")) {
       this.sql.exec(REV_INDEX);
     }
-    this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");
+    this.sql.exec("DROP INDEX IF EXISTS ev_cid"); // #23241: 重发去重从内存尾巴答 (byCid), 每条带 cid 的消息少写一个索引行
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
     this.sql.exec("DROP INDEX IF EXISTS ev_kind");
     this.sql.exec(`CREATE INDEX IF NOT EXISTS ev_kind_rare ON ev (kind, seq) WHERE ${RARE_KIND}`);
@@ -370,9 +370,9 @@ export class EventStore {
     return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq IN (${marks}) ORDER BY seq`, ...seqs).toArray().map(parse));
   }
 
-  /** 按 cid 找 ts 不早于 since 的消息 (走 ev_cid 索引, 通常 0 或 1 行), 发送重发去重用。 */
-  byCid(cid: string, since: number): Envelope[] {
-    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE cid = ? AND ts >= ?`, cid, since).toArray().map(parse));
+  /** 按 cid 找 ts 不早于 since 的消息, 发送重发去重用 (#23241 不建 ev_cid 索引): 先接上内存尾巴 (入库合并本就要读), 见 cidHits。 */
+  async byCid(cid: string, since: number): Promise<Envelope[]> {
+    return cidHits(this.sql, await this.latest(RECENT_SCAN), cid, since, (l) => this.over(l));
   }
 
   byDedupe(key: string): Envelope | null {

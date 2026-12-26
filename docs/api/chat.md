@@ -82,7 +82,7 @@
 
 `{ t: "send", cid, body: { kind: "text", text }, reply?: seq, fwd?: seq, channel?: 群, file?: 文件 id, mentions?: [..], bundle?: { from, seqs } }`
 
-- `cid`: 发送超时重发沿用原 `cid` (#321): 同一来源同一群 10 分钟内 (`CID_DEDUPE_MS`) 已落库的同 `cid` 不再存, 直接回原消息的 `sent`。`cid` 随消息存在 `ev.cid` 列 (部分索引 `ev_cid`, 只有带 cid 的行进索引), 去重是一次索引查询, DO 休眠后也认得 (#330); 旧库补列时回填最近 1000 条 (`CID_BACKFILL`)。
+- `cid`: 发送超时重发沿用原 `cid` (#321): 同一来源同一群 10 分钟内 (`CID_DEDUPE_MS`) 已落库的同 `cid` 不再存, 直接回原消息的 `sent`。`cid` 随消息存在 `ev.cid` 列, 不建索引 (#1895): 去重从内存尾巴 (最近 300 条, 冷实例从边缘快照接上) 挑, 尾巴盖不住 10 分钟才按 seq 往前读到窗口外, DO 休眠后也认得 (#330); 旧库补列时回填最近 1000 条 (`CID_BACKFILL`)。
 - `reply`: 新消息带 `reply: { seq, id, src, text }` 快照 (摘要 200 字)。
 - `fwd`: 正文取原消息全文, 带 `fwd: { src, ts, channel? }`。
 - `channel`: 发到哪个群, 不写为备忘。
