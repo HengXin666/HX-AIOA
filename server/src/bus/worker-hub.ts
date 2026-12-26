@@ -1,10 +1,11 @@
-import { GET, HUB_NAME } from "./constants";
-import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_LATER, type HubStub } from "./ctx/agents-route";
-import { listenViaWorker } from "./ctx/listen-worker";
-import { workspacesViaWorker } from "./ctx/workspaces";
-import { fail } from "./http";
+import { GET } from "../constants";
+import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_LATER, type HubStub } from "../ctx/agents-route";
+import { listenViaWorker } from "../ctx/listen-worker";
+import { workspacesViaWorker } from "../ctx/workspaces";
+import { fail } from "../http";
+import { mainStub, type HubNs } from "./hub-bus";
 
-export type HubNs = { idFromName(name: string): DurableObjectId; get(id: DurableObjectId): HubStub };
+export type { HubNs };
 
 // #1612: 部署时 CF 重启 Hub, 旧存根抛 retryable 的错; 按 CF 推荐换存根抖动重试一次, 仍不行回 503 让客户端稍后再来
 const HEAD = "HEAD";
@@ -32,7 +33,7 @@ function busy(e: unknown, retried: boolean): Response {
 
 /** 主 Hub 的存根: 撞上可重试的错 (不含过载) 换新存根, 能重放的请求抖动后重试一次。 */
 export function hubStub(ns: HubNs): HubStub {
-  let stub = ns.get(ns.idFromName(HUB_NAME));
+  let stub = mainStub(ns);
   return {
     async fetch(req: Request): Promise<Response> {
       const again = replayable(req) ? req.clone() : null;
@@ -42,7 +43,7 @@ export function hubStub(ns: HubNs): HubStub {
         const f = flags(e);
         if (!f.retryable && !f.overloaded) throw e;
         if (f.overloaded || !again) return busy(e, false);
-        stub = ns.get(ns.idFromName(HUB_NAME));
+        stub = mainStub(ns);
         await new Promise((r) => setTimeout(r, RETRY_MIN_MS + Math.random() * RETRY_SPAN_MS));
         try {
           return await stub.fetch(again);

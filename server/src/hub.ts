@@ -1,3 +1,4 @@
+import { acceptWs, isMainHub } from "./bus/hub-bus";
 import { Drive } from "./files/drive";
 import { Migrator } from "./files/migrate";
 import { storageOf } from "./files/storage";
@@ -69,7 +70,6 @@ import {
   PROTO_V1,
   UNKNOWN_DEVICE,
   BG_DEVICE_PREFIX,
-  HUB_NAME,
 } from "./constants";
 import { type Core, type Principal, allowed } from "./core";
 import { publicPage } from "./join-page";
@@ -122,7 +122,7 @@ export class Hub extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // #1174 判列缓存存 schema_ver, 稳定结果按部署版本作废 (#1401); 子号 Hub 计量边缘缓存按实例分开 (#1165)
-    const storage = (this.storage = schemaVer(this.meter.wrap(ctx.storage, env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString()), env.CF_VERSION_METADATA?.id, true));
+    const storage = (this.storage = schemaVer(this.meter.wrap(ctx.storage, isMainHub(ctx, env) ? "" : ctx.id.toString()), env.CF_VERSION_METADATA?.id, true));
     const sql = storage.sql;
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
@@ -157,12 +157,12 @@ export class Hub extends DurableObject<Env> {
     const chats = new ChatStore(sql, () => users.ownerId());
     store.topicStat = chats.topics; // 议题汇总随入库写 (#1435)
     const presence = new Presence(sockets, chats, rooms, () => this.core?.ctx);
-    const parts = pluginParts(sql, () => users.ownerId(), () => users.list().map((u) => u.id), { db: env.TEMP_MAIL_DB, hub: env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? "" : ctx.id.toString() }); // #1438 声明存 D1 的插件数据按实例分
+    const parts = pluginParts(sql, () => users.ownerId(), () => users.list().map((u) => u.id), { db: env.TEMP_MAIL_DB, hub: isMainHub(ctx, env) ? "" : ctx.id.toString() }); // #1438 声明存 D1 的插件数据按实例分
     const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId()); // Web Push 只发给没有前台长连接的浏览器设备
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), pipeline, metrics);
-    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct(), env.HUB.idFromName(HUB_NAME).equals(ctx.id) ? env.WORKFLOW_DB : undefined), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core, parts.pdata.booting()), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct(), isMainHub(ctx, env) ? env.WORKFLOW_DB : undefined), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core, parts.pdata.booting()), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     sockets.onTouched = (room, ev) => this.core.ctx.stream.touched(room, ev); // hxoad 读副本 (#1409, #1680): 已有消息的正文改了, 按 seq 与议题作废
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
@@ -301,7 +301,7 @@ export class Hub extends DurableObject<Env> {
 
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     const session = who.owner ? who.session : who.member?.session;
-    this.ctx.acceptWebSocket(server, session ? [device, SESSION_TAG_PREFIX + session] : [device]);
+    acceptWs(this.ctx, server, session ? [device, SESSION_TAG_PREFIX + session] : [device]);
     const att: Attachment = { device, proto: v1 ? PROTO_V1 : PROTO_LEGACY, role };
     if (!who.owner) att.keyId = who.key.id;
     if (role === "probe") att.shell = allowed(who, "probe:shell");

@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { HUB_NAME } from "../constants";
+import { mainHub } from "../bus/hub-bus";
 import type { Env } from "../env";
 import { SqlMeter, type SqlMeterReport } from "../sql-meter";
 import { HxoaService } from "./service";
@@ -9,7 +9,7 @@ const KEY = "s";
 // 计量落库与主 Hub 对齐 20 分钟 (#1342): 一天 ≤ 72 行写, 小时桶增量不滞后超过 20 分钟
 const METER_PERSIST_MS = 20 * 60_000;
 
-/** 只有一个实例 (idFromName(WATCHER_NAME)); 存储里只有一行 (清单 + 断线状态), 每次闹钟唤醒读这一行。 */
+/** 只有一个实例 (经 bus/hub-bus 的 watcher(env) 寻址); 存储里只有一行 (清单 + 断线状态), 每次闹钟唤醒读这一行。 */
 export class HxoaWatcher extends DurableObject<Env> {
   private core: WatchCore | null = null;
   readonly meter = new SqlMeter(METER_PERSIST_MS);
@@ -52,7 +52,7 @@ export class HxoaWatcher extends DurableObject<Env> {
     const { ops, save } = await core.tick();
     if (save) await this.save(core);
     if (ops.length) {
-      const hub = this.env.HUB.get(this.env.HUB.idFromName(HUB_NAME));
+      const hub = mainHub(this.env);
       await hub.hxoaWatch(ops).catch((e: unknown) => console.error("hxoa 提醒交给 Hub 失败:", e));
     }
     // 节奏同 Hub 里的轮询 (#1043 片7): 有事在做 30 秒, 空闲 5 分钟

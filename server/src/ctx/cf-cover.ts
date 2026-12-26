@@ -1,11 +1,9 @@
 import type { CfCover, CfCoverHour, CfCoverPart, CfExplain, CfExplainHour, CfObjectStatus, CfObjectUse, CfRW, CfSqlHour, CfSqlPart, CfSqlReport } from "@hx-aioa/protocol";
-import { USER_HUB_PREFIX } from "../accounts/constants";
 import { gql } from "../api-cf";
 import { rest } from "../api-cf-storage";
 import { cfCached } from "../cf-cache";
-import { HUB_NAME } from "../constants";
+import { mainHubId, userHub, userHubId, watcher as watcherOf, watcherId } from "../bus/hub-bus";
 import type { Core } from "../core";
-import { WATCHER_NAME } from "../hxoa/watch-core";
 import { mergeSeen, pluginUse } from "../sql-meter";
 import { mergeRest, sumInto } from "../sql-meter-hours";
 import { durationOf } from "./cf-duration";
@@ -79,7 +77,7 @@ async function billedObjects(core: Core, start: number, end: number): Promise<Bi
     rest<Namespace[]>(env, `/accounts/${env.CF_ACCOUNT_ID}/workers/durable_objects/namespaces?per_page=100`).catch(() => [] as Namespace[]),
   ]);
   const fetchedAt = Date.now();
-  const { objects, granular } = objectsOf(data.viewer?.accounts?.[0]?.durableObjectsPeriodicGroups ?? [], env.HUB.idFromName(HUB_NAME).toString(), nss, start);
+  const { objects, granular } = objectsOf(data.viewer?.accounts?.[0]?.durableObjectsPeriodicGroups ?? [], mainHubId(env).toString(), nss, start);
   return { v: 2, fetchedAt, granular, objects };
 }
 
@@ -425,10 +423,10 @@ export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour
 export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now: number): Promise<{ sql: CfSqlReport; cover?: CfCover; coverError?: string }> {
   const env = core.env;
   const others: Named[] = [];
-  const watch = env.HXOA_WATCH;
+  const watch = watcherOf(env);
   let watched = false;
   if (watch) {
-    const rep = await watch.get(watch.idFromName(WATCHER_NAME)).meterReport(prev).catch(() => null);
+    const rep = await watch.meterReport(prev).catch(() => null);
     if (rep) others.push({ name: WATCHER, rep });
     watched = !!rep;
   }
@@ -444,9 +442,9 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   } catch (e) {
     return { sql: mergeReports(own, others), coverError: e instanceof Error ? e.message : String(e) };
   }
-  const main = env.HUB.idFromName(HUB_NAME).toString();
-  const watcher = watch?.idFromName(WATCHER_NAME).toString();
-  const subs = new Map((core.users.list?.() ?? []).filter((u) => u.role !== "owner").map((u) => [env.HUB.idFromName(USER_HUB_PREFIX + u.id).toString(), u]));
+  const main = mainHubId(env).toString();
+  const watcher = watcherId(env)?.toString();
+  const subs = new Map((core.users.list?.() ?? []).filter((u) => u.role !== "owner").map((u) => [userHubId(env, u.id).toString(), u]));
   const billed = bill.objects;
   const named = billed.map((o) => {
     const u = subs.get(o.id);
@@ -457,7 +455,7 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   const active = named.filter((x) => x.u && (x.o.rowsRead > 0 || x.o.rowsWritten > 0)).sort((a, b) => b.o.rowsRead + b.o.rowsWritten - (a.o.rowsRead + a.o.rowsWritten)).slice(0, SUB_MAX);
   const got = new Set<string>();
   for (const x of active) {
-    const rep = await env.HUB.get(env.HUB.idFromName(USER_HUB_PREFIX + x.u!.id)).meterReport(prev).catch(() => null);
+    const rep = await userHub(env, x.u!.id).meterReport(prev).catch(() => null);
     if (rep) others.push({ name: x.name, rep });
     if (rep) got.add(x.o.id);
   }
