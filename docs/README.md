@@ -112,6 +112,7 @@
 | [product/positioning.md](design/product/positioning.md) | 产品定位: 一句话, 插件三类 (看 / 输出 / 自动化), 核心 / Plus / 非目标, 竞品缺口 (企业微信, Slack, Telegram Bot, Discord), 设计原则 (收件箱优先, 一切皆消息, Agent 一等参与者, 上下文操作); 方向以它为准 |
 | [product/ia.md](design/product/ia.md) | 信息架构: 安卓与 Web 现有导航盘点, 目标四个一级入口 (消息, 联系人, 资源, 我), 手机与平板导航模型, 关键流程, 现有页面去留, 总线已支持的能力与协议缺口 (G1-G14), 待定 (D1-D5) |
 | [im-plan.md](design/im-plan.md) | 消息 (IM) 改造计划 |
+| [do-single-bus.md](design/do-single-bus.md) | DO 全局单例与总线: 寻址与接 WS 只在 `server/src/bus/hub-bus.ts`, DO 白名单 (Hub, HxoaWatcher), HxoaWatcher 例外理由, 闹钟口径与退役条件, CI `do-bus` 守门规则与扫过的出入口 (#1672 #1712) |
 | [cf-load.md](design/cf-load.md) | ev 写入满载模型: 每入口乘数, 可改满载参数 (并行数, 回合, 在线端, 消息), 复算与 #1567 对数 (#1582) |
 | [multi-account-draft.md](design/multi-account-draft.md) | 多账号早期草案, 已被单库方案取代 |
 | [push-experiment.md](design/push-experiment.md) | 推送延迟与耗电实验手册 |
