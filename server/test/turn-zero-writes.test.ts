@@ -57,7 +57,8 @@ function setup(sql: SqlStorage, msgs: CloudMessage[]) {
   const wstore = new WatchStore<BridgeWatch>(() => bridgeSeed(ctx.store.openTurns(), () => ({ uid: ISSUER, agentId: "a1", accountId: "acc", projectId: "p1" })));
   const pctx = { core: () => t.core, timers: { set: async () => undefined, clear: async () => undefined } } as never;
   const asked = { n: 0 };
-  const svc = { uid: ISSUER, messages: async () => (asked.n++, msgs), direct: async () => { throw new Error("不该取附件"); }, fetch: async () => { throw new Error("不该取附件"); } };
+  // #1407 起回调后先试交 VPS (要 direct 与 hookSecrets): 没配回调地址就留在 CF 轮询, 本测只看轮询; 取附件走 fetch, 仍不该发生
+  const svc = { uid: ISSUER, messages: async () => (asked.n++, msgs), direct: async () => ({ base: "https://cloud.test", token: "tk" }), hookSecrets: async () => null, fetch: async () => { throw new Error("不该取附件"); } };
   const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
   const hook = () => bridgeHook(svc as never, { bridges: wstore, ctx: pctx } as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", status: "done" }, sent);
   const cards = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);

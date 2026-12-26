@@ -134,7 +134,7 @@ export class MappingStore {
     const m = new Map<string, string>();
     for (const r of this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ? ORDER BY tok, grant`, conn).toArray()) if (!m.has(r.tok)) m.set(r.tok, r.grant);
     const pairs = [...m];
-    this.sql.exec(`INSERT OR REPLACE INTO ${HT.connTok} (conn, map) VALUES (?, ?)`, conn, JSON.stringify(pairs));
+    this.sql.exec(`INSERT INTO ${HT.connTok} (conn, map) VALUES (?, ?) ON CONFLICT (conn) DO UPDATE SET map = excluded.map`, conn, JSON.stringify(pairs));
     return pairs;
   }
 

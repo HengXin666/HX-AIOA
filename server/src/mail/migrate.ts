@@ -54,8 +54,8 @@ export async function migrateHubMail(sql: SqlStorage, d1: MailD1, now = Date.now
     const conf = columnsOf(sql, "mail_conf").size ? sql.exec<{ k: string; v: string }>("SELECT k, v FROM mail_conf").toArray().filter((r) => !OLD_FLAGS.has(r.k)) : [];
     const fwd = columnsOf(sql, "mail_fwd").size ? sql.exec<{ dedupe: string; ts: number }>("SELECT dedupe, ts FROM mail_fwd").toArray() : [];
     const side = [
-      ...inserts(`INSERT OR REPLACE INTO ${CONF_T} (k, v) VALUES`, conf.map((r) => `(${lit(r.k)}, ${lit(r.v)})`)),
-      ...inserts(`INSERT OR REPLACE INTO ${FWD_T} (dedupe, ts) VALUES`, fwd.map((r) => `(${lit(r.dedupe)}, ${lit(r.ts)})`)),
+      ...inserts(`INSERT INTO ${CONF_T} (k, v) VALUES`, conf.map((r) => `(${lit(r.k)}, ${lit(r.v)})`)).map((q) => `${q} ON CONFLICT (k) DO UPDATE SET v = excluded.v`),
+      ...inserts(`INSERT INTO ${FWD_T} (dedupe, ts) VALUES`, fwd.map((r) => `(${lit(r.dedupe)}, ${lit(r.ts)})`)).map((q) => `${q} ON CONFLICT (dedupe) DO UPDATE SET ts = excluded.ts`),
     ].map((q) => ({ sql: q, args: [] }));
     for (let i = 0; i < side.length; i += BATCH) await d1.run(side.slice(i, i + BATCH));
     // 设置与转发记录已在 D1, 信搬失败也不留旧表
@@ -65,9 +65,10 @@ export async function migrateHubMail(sql: SqlStorage, d1: MailD1, now = Date.now
     const cat = cols.has("cat") ? "cat" : "NULL AS cat";
     const mails = sql.exec<OldMail>(`SELECT ev, ts, account, vendor, frm, ${subj}, ${cat} FROM mail`).toArray();
     const tuple = (m: OldMail) => `(${[m.ev, m.ts, m.account, m.vendor, m.frm, (m.subj ?? "").toLowerCase(), m.cat ?? categoryOf(m.frm)].map(lit).join(", ")})`;
-    const body = [...inserts(`INSERT OR REPLACE INTO ${MAIL_T} (ev, ts, account, vendor, frm, subj, cat) VALUES`, mails.map(tuple)).map((q) => ({ sql: q, args: [] })), ...rebuildFacetStmts()];
+    const upd = "ON CONFLICT (ev) DO UPDATE SET ts = excluded.ts, account = excluded.account, vendor = excluded.vendor, frm = excluded.frm, subj = excluded.subj, cat = excluded.cat";
+    const body = [...inserts(`INSERT INTO ${MAIL_T} (ev, ts, account, vendor, frm, subj, cat) VALUES`, mails.map(tuple)).map((q) => ({ sql: `${q} ${upd}`, args: [] })), ...rebuildFacetStmts()];
     for (let i = 0; i < body.length; i += BATCH) await d1.run(body.slice(i, i + BATCH));
-    // 中途出错就不删旧表, 6 小时后整份重搬 (INSERT OR REPLACE 与重算计数都可重跑)
+    // 中途出错就不删旧表, 6 小时后整份重搬 (按主键 upsert 与重算计数都可重跑)
     for (const t of OLD_TRIGGERS) sql.exec(`DROP TRIGGER IF EXISTS ${t}`);
     for (const t of OLD_TABLES) sql.exec(`DROP TABLE IF EXISTS ${t}`);
     if (failed) sql.exec("DELETE FROM ev_meta WHERE k = ?", FAIL_KEY);

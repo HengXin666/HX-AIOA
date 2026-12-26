@@ -44,7 +44,8 @@ test("外接令牌路由表: 每条都登记了 Agent 能力, ops-agent 里 /ctx
     if (!m) continue;
     const route = CTX_ROUTE_OPS.find((r) => r.method === m[1] && norm(r.path) === norm(m[2]!));
     assert.ok(route, `${o.id} 的 ${o.surfaces.http} 没有路由`);
-    const same = AGENT_OPS.filter((x) => x.surfaces.http === o.surfaces.http).map((x) => x.id);
+    // 同一路由的 op 按方法 + 路径认, 不看查询串: ctx pool 是 GET /ctx/agents?pick=1 (#1251, 8b74c05c9), 与 ctx agents 共用 gateway.agents 路由
+    const same = AGENT_OPS.filter((x) => (x.surfaces.http ?? "").split("?")[0] === o.surfaces.http!.split("?")[0]).map((x) => x.id);
     assert.ok(same.includes(route.op), `${route.method} ${route.path} 记成 ${route.op}, 应是 ${same.join(" / ")} 之一`);
   }
 });

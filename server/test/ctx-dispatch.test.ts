@@ -5,6 +5,7 @@ import { CloudAgentService } from "../src/cloud-agent/service";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
 import { dispatch, dispatchReply, patchAgent } from "../src/ctx/dispatch";
 import { agents } from "../src/ctx/agents-route";
+import { CtxStore } from "../src/ctx/store";
 import { ApiFail } from "../src/http";
 import { memSql } from "./sql";
 
@@ -50,7 +51,7 @@ function fakeGateway() {
     return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
   };
   const seed = async (groups: Array<Record<string, unknown>>) => void (ws.groups = groups as never);
-  return { sent, messages, calls, state, seed, fetch: fetch as typeof globalThis.fetch };
+  return { sent, messages, calls, state, seed, ws, fetch: fetch as typeof globalThis.fetch };
 }
 
 async function setup() {
@@ -77,6 +78,8 @@ async function setup() {
   return { gw, mine: mine.id, theirs: theirs.id, grant, req, of };
 }
 
+// 人员池与选人读没接成记录 (#1299) 和开着的回合 (#1350): 各用例只换自己关心的几样方法, 其余走真 CtxStore (空库)
+const storeWith = (over: Record<string, unknown> = {}) => Object.assign(new CtxStore(memSql()), over);
 const forbidden = (e: unknown) => e instanceof ApiFail && e.status === 403;
 const read = async <T>(r: Response): Promise<T> => (await r.json()) as T;
 
@@ -248,7 +251,10 @@ test("#906 调度接入落组: 按平台建 二级/调度中 再改名, 第二�
   assert.deepEqual(two.path, ["AIOA使用中", "其他平台", "调度中"]);
   const again = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot2", name: "写手-丙" });
   assert.equal(again.groupId, two.groupId, "同一路径复用分组");
-  assert.equal((await t.of(ISSUER).workspace(t.mine)).groups.length, ws.groups.length + 2, "只多建了 其他平台 与它下面的 调度中");
+  // 同步时回收空分组 (#1098, 613d9d52b): bot2 移走后原组 [工作区] 变空被回收, 所以净增 2 - 1
+  const groups = (await t.of(ISSUER).workspace(t.mine)).groups;
+  assert.ok(ws.groups.some((x) => x.id === "g2") && !groups.some((x) => x.id === "g2"), "bot2 原来的 [工作区] 变空后回收");
+  assert.equal(groups.length, ws.groups.length + 2 - 1, "只多建了 其他平台 与它下面的 调度中");
 });
 
 test("#906 调度接入: 移组失败报错不桥接, 名字不动; 桥接失败把组和名改回去", async () => {
@@ -257,7 +263,9 @@ test("#906 调度接入: 移组失败报错不桥接, 名字不动; 桥接失败
   const g = t.grant(["read", "dispatch"]);
   const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
   let issued = 0;
-  Object.assign(core, { ctx: { store: { grants: () => [], add: () => { issued++; throw new Error("铸令牌坏了"); } } } });
+  Object.assign(core, { ctx: { store: storeWith({ grants: () => [], add: () => { issued++; throw new Error("铸令牌坏了"); } }) } });
+  // 选人闸门 (#1266, 78275d8fa) 拦网关报忙的, 这里要测的是移组失败, bot1 先改成空闲
+  Object.assign(t.gw.ws.bots[0]!, { activityBusy: false, activityText: "" });
   const svc = t.of(ISSUER);
   // AIOA使用中/Hark 先当叶子放个 Agent, 再往下建 调度中 就违反 "Agent 只挂叶子", 落组必失败
   await svc.updateWorkspace(t.mine, (c) => ({ groups: [...c.groups, { id: "g_h", name: "Hark", parentId: "g_root_aioa" }] }));
@@ -325,6 +333,7 @@ test("#1158 ?pick=1: 已接入 (AIOA使用中 下) 空闲有额度的排前, 忙
   const t = await setup();
   await t.gw.seed([{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g_run", name: "调度中", parentId: "g_root_aioa" }, { id: "g2", name: "待命", parentId: "g_root_aioa" }, { id: "g_root_idle", name: "未使用" }]);
   const g = t.grant(["read", "dispatch"]);
+  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: storeWith() } });
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
   assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 1, working: 0, reusable: 0 });
   assert.deepEqual(r.pick?.map((a) => [a.agentId, a.attached]), [["bot2", true]], "bot1 忙不进; bot2 在 AIOA使用中/待命 下算已接入");
@@ -345,7 +354,7 @@ test("#1158 P3 读数剩 0: 标额度用完, 空闲的移到 未使用/平台/�
   await t.gw.seed(P3_GROUPS);
   Object.assign(t.gw.state.used, { a1: 100, a2: 100 });
   const g = t.grant(["read", "dispatch"]);
-  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: { grants: () => [] } } });
+  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: storeWith({ grants: () => [] }) } });
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
   assert.deepEqual(r.agents.map((a) => [a.agentId, a.quotaOut]), [["bot1", true], ["bot2", true]]);
   assert.deepEqual([r.pick, r.stats?.quotaOut, r.stats?.idleWithQuota], [[], 2, 0]);
@@ -362,7 +371,7 @@ test("#1158 P3 派活收到 402: 原样回 402, 记号让列表标额度用完 (
   await t.gw.seed(P3_GROUPS);
   t.gw.state.fail402 = true;
   const g = t.grant(["read", "dispatch"]);
-  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: { grants: () => [] } } });
+  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: storeWith({ grants: () => [] }) } });
   await assert.rejects(dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot2", text: "做 B" })), (e: unknown) => e instanceof ApiFail && e.status === 402);
   assert.equal(await pathIn(t.of(ISSUER), t.mine, "bot2"), "未使用/其他平台/额度用完");
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents")));
@@ -391,7 +400,7 @@ test("#1251 复用空闲的已接入 Agent: 令牌与名字不变, 范围改到�
   const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
   const old: CtxGrant = { ...t.grant(["read", "send"]), id: "ctx_r", name: "服务端-甲", kind: "cloud-user", scope: { kind: "room", channel: "1", topic: 5 }, delivered: 1, joined: 2, target: { gateway: t.mine, agentId: "bot2", accountId: "a2", projectId: "p_old" } };
   const { store, calls } = poolStore([old], { ctx_r: { seq: 9, gid: "ctx_r", state: "replied", at: 3, done: 4, reason: "" } });
-  Object.assign(core, { ctx: { store } });
+  Object.assign(core, { ctx: { store: storeWith(store) } });
   const metaBefore = t.gw.calls.meta;
   const r = await bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot2", room: "1", topic: 7, name: "别的职位-乙" } });
   assert.deepEqual([r.grant.id, r.grant.name, r.grant.scope, r.reused], ["ctx_r", "服务端-甲", { kind: "room", channel: "1", topic: 7 }, { from: 5 }]);
@@ -408,7 +417,7 @@ test("#1251 在干活的不复用也不再接 (409); 列表行带 bridge, 在跑
   const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
   const busy: CtxGrant = { ...t.grant(["read", "send"]), id: "ctx_w", name: "服务端-甲", kind: "cloud-user", scope: { kind: "room", channel: "1", topic: 5 }, delivered: 1, joined: 2, target: { gateway: t.mine, agentId: "bot2" } };
   const { store } = poolStore([busy], { ctx_w: { seq: 9, gid: "ctx_w", state: "forwarded", at: Date.now(), done: 0, reason: "" } });
-  Object.assign(core, { ctx: { store } });
+  Object.assign(core, { ctx: { store: storeWith(store) } });
   await assert.rejects(bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot2", room: "1", topic: 7, name: "别的职位-乙" } }), (e: ApiFail) => e.status === 409 && /议题 #5/.test(e.message));
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
   const row = r.agents.find((a) => a.agentId === "bot2")!;

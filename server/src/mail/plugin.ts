@@ -30,7 +30,7 @@ export const mailPlugin = defineServerPlugin({
       const out = kept ?? (await next());
       // 原样重投 (#1400) 一行没写, 索引也不动
       if (out.same || !out.id) return out;
-      const saved = kept ? (await svc.fetch(core, [out.id]))[0] : await core.store.get(out.id);
+      const saved = kept ? (await svc.envelopes(core, [out.id]))[0] : await core.store.get(out.id);
       if (!saved) return out;
       if (!kept) await svc.index(saved);
       if (out.fresh && (await applyRules(core, svc, saved)) && dedupe) await svc.markForwarded(dedupe);

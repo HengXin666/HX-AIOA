@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import { PERSIST_MS, type Saved, SqlMeter } from "../src/sql-meter";
 import { meterHub } from "../src/sql-meter-hub";
 import { memSql } from "./sql";
@@ -7,6 +7,9 @@ import { memSql } from "./sql";
 // #1528: 丢段全落在 cron halfHourly 冷唤醒 (:00/:30), 那时边缘缓存读不到或读到旧份; cron 冷唤醒不再从库接, 累计留内存, 下一个入口从边缘缓存接上, 不丢数不记丢段
 
 const NOW = Date.parse("Fri 2026-12-25 8:30 AM UTC (UTC+00:00)");
+// 入口包装里 leave 用 Date.now(), 不冻住时钟则过了 12-25 当天就和 NOW 不在同一天 (计量按 UTC 日换份)
+beforeEach(() => mock.timers.enable({ apis: ["Date"], now: NOW }));
+afterEach(() => mock.timers.reset());
 const DAY = "2026-12-25";
 const M = 60_000;
 const copy = (at: number, putAt: number, wakes: number, r: number): Saved => ({ day: DAY, since: NOW - 8 * 60 * M, wakes, entries: { x: wakes }, rows: [{ entry: "x", stmt: "s", n: wakes, r, w: 0 }], at, putAt, restores: { edge: 0, store: 0, fresh: 1 } });

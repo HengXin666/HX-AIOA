@@ -166,7 +166,7 @@ export class Hub extends DurableObject<Env> {
     wireHomes(this.core);
     sockets.onTouched = (room) => this.core.ctx.stream.dirty("room", { room }); // hxoad 读副本 (#1409): 已有消息变了 (改, 表情, 投票, 钉) 也作废那个群的尾巴
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => Promise.all([parts.pdata.load().then(() => runMigrations(sql, MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct()))).then(() => this.core.prompts.load()).then(() => warmBridge(this.core)), this.core.ctx.store.warmLast(ctx.id.toString())]).then(() => settleSchema(storage))); // 插件数据先从 D1 装进内存 (#1438), 迁移与插件启动都在它之后, 桥接叠层 (#1648) 经插件从 VPS 拉回; init 跑完一次落库 schema_ver (#1598)
+    void ctx.blockConcurrencyWhile(() => Promise.all([parts.pdata.load().then(() => runMigrations(sql, MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct()))).then(() => this.core.prompts.load()).then(() => warmBridge(this.core)).then(() => this.core.kernel.warm()), this.core.ctx.store.warmLast(ctx.id.toString())]).then(() => settleSchema(storage))); // 插件数据先从 D1 装进内存 (#1438), 迁移与插件启动都在它之后, 桥接叠层 (#1648) 经插件从 VPS 拉回; init 跑完一次落库 schema_ver (#1598); 内核也在 init 里装好, 结果随这次落库, 冷唤醒不再懒加载读库 (#1656)
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员
