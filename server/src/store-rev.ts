@@ -257,7 +257,7 @@ export class CardOverlay {
   }
 
   apply(ev: Envelope): Envelope {
-    if (!isTopicCard(ev) || !ev.data.topic?.id) return ev;
+    if (!isTopicCard(ev) || ev.deleted || !ev.data.topic?.id) return ev;
     const id = ev.data.topic.id;
     let o = this.memo.get(id);
     if (o === undefined) this.memo.set(id, (o = this.load(id)));

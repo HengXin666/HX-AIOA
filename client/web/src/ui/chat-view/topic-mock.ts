@@ -88,6 +88,18 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
     }
     return { topic: t, messages: t.id === open.id ? inside : [], head: end.seq };
   }
+  // 改卡后刷新 (#1622): &topicedit=before 改前服务端删插换新 seq, 卡跳到群流最底下; &topicedit=after 卡留原位, 内容读时叠上改后的
+  const mode = q.get("topicedit");
+  if (mode && !fresh) {
+    const t2: Topic = { ...open, title: "登录页白屏: SW 缓存旧 index.html" };
+    const data = { title: `议题: ${t2.title}`, severity: "info", topic: t2 };
+    topics.set(t2.id, t2);
+    if (mode === "before") {
+      const moved = Object.assign(ev(xm, "", 0.1), { dedupeKey: topicCardKey(open.id), data, ...(sys ? { source: card.source } : {}) });
+      return { messages: [doneCard, r1, r2, chit, ...inside, after, end, moved], route, open: open.id, issue };
+    }
+    Object.assign(card, { data });
+  }
   return { messages: fresh ? [doneCard, r1, r2, chit, after, end] : [doneCard, r1, r2, chit, card, ...inside, after, end], route, open: open.id, issue };
 }
 

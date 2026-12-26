@@ -59,3 +59,11 @@ test("#1622 断线重连补发: since 之后改过的卡一并补上 (seq 早于
   assert.deepEqual(got.map((e) => [e.seq, titleOf(e)]), [[tp.id, "黑屏"]]);
   assert.deepEqual(t.store.withCards([], m.seq, ["别的群"]), []);
 });
+
+test("#1622 卡被撤回 (删了) 不再叠内容", async () => {
+  const t = setup();
+  const tp = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏" }));
+  await t.api(ownerWho, "PATCH", `/api/v1/chats/${G}/topics/${tp.id}`, { title: "黑屏" });
+  const gone = { ...t.store.bySeq(tp.id)!, data: { title: "", severity: "info", topic: { id: tp.id } }, deleted: { by: "u1", at: 1, mode: "delete" } } as unknown as Envelope;
+  assert.equal(t.store.cards.apply(gone), gone, "撤回的卡原样返回, 不叠内容");
+});
