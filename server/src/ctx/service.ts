@@ -141,12 +141,12 @@ export class CtxService {
     const admit = await this.serial(g.id, async () => {
       const queue = [...new Set(this.store.queued(g.id).map((b) => b.room))];
       const ok = (await bridgeAdmit(core, { grant: g, channel: x.channel, busy: this.store.busyRooms(g.id, row.at), queue, slots: own || g.scope.kind === "room" ? CTX_BRIDGE_SLOTS : 1 })).admit;
-      this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) });
+      this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) }, ok && was === undefined); // 新登记的占坑 (#1869): 拿到 mid 前只在内存, 登记行不插入后马上回填
       return ok;
     });
     this.told(row);
     if (!admit) {
-      await this.requeue(g);
+      await this.requeue(g); await syncBridge(core, this.store); // 排队的登记行 (#1869) 存进 VPS
       return { handled: true };
     }
     const u = core.users.get(x.by);
@@ -188,7 +188,7 @@ export class CtxService {
       await turnSettled(this.core(), row, "error");
       return { handled: true };
     } finally {
-      off();
+      off(); await syncBridge(core, this.store); // 登记行 (#1869) 拿到 mid 或落定失败后存进 VPS, 存不进当场进库
       await this.rework(x.channel);
     }
   }

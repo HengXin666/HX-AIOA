@@ -14,6 +14,8 @@ export const OPEN_WINDOW_MS = 7 * 3_600_000;
 const RETRY_MS = 30_000;
 const PAGE = 500;
 const SEP = "\u001f";
+// 登记行在 VPS 的键前缀 (#1869), 回合键是 gid 开头, 不会撞
+const FRESH = "\u0001f" + SEP;
 
 // 一回合的叠层: 同一次回调落定的几行 (同令牌同网关同群), rows 是每行库里的整行 (forwarded 那一版)
 // reason (#1869): 落定成 failed 的原因 (回调出错, 超时), 只在非空时带
@@ -47,6 +49,10 @@ export class BridgeVps {
   private readonly bySeq = new Map<string, string>();
   private readonly dirty = new Set<string>();
   private readonly gone = new Set<string>();
+  // 登记行 (#1869): 派活转发那一行整行只在内存 + VPS (库里没有), 读写都把它当库里的行; pinned 是叠层不可用时的占坑, 只在内存, 拿到 mid 一次插入库
+  private readonly fresh = new Map<string, Bridge>();
+  private readonly freshDirty = new Set<string>();
+  private readonly pinned = new Set<string>();
   private failedAt = Number.NEGATIVE_INFINITY;
   private loaded = false;
   private unsure_ = false;
@@ -61,6 +67,49 @@ export class BridgeVps {
   /** 能把新的迁移记进叠层: 拉回过 (或从没存过, 无可拉), 最近没存失败。 */
   can(now = Date.now()): boolean {
     return this.armed && this.loaded && !this.unsure_ && now - this.failedAt >= RETRY_MS;
+  }
+
+  /** 内存里的登记行 (库里那一版的样子, 没叠状态)。 */
+  freshOf(gid: string, seq: number): Bridge | undefined {
+    return this.fresh.get(rowKey(gid, seq));
+  }
+
+  /** 全部登记行, 库里那一版的样子。 */
+  freshBase(): Bridge[] {
+    return [...this.fresh.values()];
+  }
+
+  /** 全部登记行, 叠好状态。 */
+  freshRows(): Bridge[] {
+    return [...this.fresh.values()].map((r) => this.over(r));
+  }
+
+  /** 写登记行 (同整行 upsert 的结果, turn 与 live 清空): 叠层里有这行先移出 (同写库); pin 是只在内存的占坑。交回写后的行。 */
+  keep(b: Bridge, pin = false): Bridge {
+    const rk = rowKey(b.gid, b.seq);
+    this.take([b]);
+    const row: Bridge = { gid: b.gid, seq: b.seq, room: b.room, gateway: b.gateway, mid: b.mid, state: b.state, reason: b.reason, at: b.at, done: b.done, turn: "", live: "" };
+    this.fresh.set(rk, row);
+    if (pin) this.pinned.add(rk);
+    else (this.pinned.delete(rk), this.freshDirty.add(rk));
+    return row;
+  }
+
+  /** 登记行写进库 (叠层不可用时, 或 VPS 存不进): upsert 给 put, 移出内存; only 筛哪几行 (默认全部)。交回写了的行。 */
+  land(put: (b: Bridge) => void, only: (b: Bridge) => boolean = () => true): void {
+    for (const [rk, b] of [...this.fresh]) {
+      if (!only(b)) continue;
+      put(b);
+      this.fresh.delete(rk), this.pinned.delete(rk), this.freshDirty.delete(rk);
+      this.gone.add(FRESH + rk);
+    }
+  }
+
+  /** 改登记行 (没在叠层回合里的): 命中 pick 的按 patch 改, 交回改后的行。 */
+  patchFresh(pick: (b: Bridge) => boolean, patch: Partial<Pick<Bridge, "state" | "reason" | "done">>): Bridge[] {
+    const out: Bridge[] = [];
+    for (const [rk, b] of this.fresh) if (!this.bySeq.has(rk) && pick(b)) (this.fresh.set(rk, { ...b, ...patch }), this.pinned.has(rk) || this.freshDirty.add(rk), out.push(this.fresh.get(rk)!));
+    return out;
   }
 
   /** 存进过 VPS 却没拉到: 库里 forwarded 的行可能其实已落定。 */
@@ -84,7 +133,7 @@ export class BridgeVps {
     setReason(rec, reason);
     this.gone.delete(k);
     for (const x of rows) {
-      const r = moved.get(rowKey(x.gid, x.seq)) ?? rec.rows[x.seq] ?? x; // 存库里那一版
+      const r = moved.get(rowKey(x.gid, x.seq)) ?? rec.rows[x.seq] ?? this.fresh.get(rowKey(x.gid, x.seq)) ?? x; // 存库里那一版 (登记行是内存里那一版)
       rec.rows[r.seq] = { ...r };
       this.bySeq.set(rowKey(r.gid, r.seq), k);
     }
@@ -147,18 +196,20 @@ export class BridgeVps {
 
   /** 库里的行没了 (清理按库里的值删了, dead 按库里的整行判): 叠层与 VPS 里一起删。 */
   prune(dead: (r: Bridge) => boolean): void {
-    for (const rec of [...this.recs.values()]) this.take(Object.values(rec.rows).filter(dead));
+    for (const rec of [...this.recs.values()]) this.take(Object.values(rec.rows).filter((b) => !this.fresh.has(rowKey(b.gid, b.seq)) && dead(b)));
+    // 登记行照库里的删法: 排队的不删; 删的连同叠层
+    for (const [rk, b] of [...this.fresh]) if (b.state !== "queued" && dead(b)) (this.take([b]), this.fresh.delete(rk), this.pinned.delete(rk), this.freshDirty.delete(rk), this.gone.add(FRESH + rk));
   }
 
   /** 开着的行从库里装进内存时 (近 floor 之后的), 对一遍叠层: 那一段里库里已不是叠层记下那一版 (forwarded, 同 done) 的移出。 */
   check(db: readonly Bridge[], floor: number, gid?: string): void {
     const m = new Map(db.map((r) => [rowKey(r.gid, r.seq), r]));
-    for (const rec of [...this.recs.values()]) if (gid === undefined || rec.gid === gid) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
+    for (const rec of [...this.recs.values()]) if (gid === undefined || rec.gid === gid) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; if (this.fresh.has(rowKey(b.gid, b.seq))) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
   }
 
   /** 叠层用着时开着的行只从库里读近 OPEN_WINDOW_MS 的 (按 (room, seq) 索引的范围, 不扫叠层里一周的 forwarded, 不逐把令牌探索引), 顺手对一遍叠层; 没有叠层返回 null (照改前整读)。 */
   openRows(gids: readonly string[], now = Date.now()): Bridge[] | null {
-    if (!this.bySeq.size) return null;
+    if (!this.bySeq.size && !this.fresh.size) return null;
     const floor = evSeqAt(this.sql, now - OPEN_WINDOW_MS);
     const want = new Set(gids);
     const rows = this.sql.exec<Bridge>(OPEN_RECENT_SQL, floor).toArray().filter((r) => want.has(r.gid));
@@ -168,7 +219,7 @@ export class BridgeVps {
 
   /** 同 openRows 只取一把令牌 (#23965): 按主键 (gid, seq) 读 floor 之后开着的, 只对这把令牌的叠层对一遍; 没有叠层返回 null。 */
   openRowsOf(gid: string, now = Date.now()): Bridge[] | null {
-    if (!this.bySeq.size) return null;
+    if (!this.bySeq.size && !this.fresh.size) return null;
     const floor = evSeqAt(this.sql, now - OPEN_WINDOW_MS);
     const rows = this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq > ? AND state IN ('forwarded', 'watching', 'queued')", gid, floor).toArray();
     this.check(rows, floor, gid);
@@ -182,7 +233,7 @@ export class BridgeVps {
 
   /** 叠层里的全部行, 叠好的整行。 */
   heldRows(): Bridge[] {
-    return [...this.recs.values()].flatMap((rec) => this.rowsOf(rec));
+    return [...this.recs.values()].flatMap((rec) => this.rowsOf(rec)).concat([...this.fresh].filter(([rk]) => !this.bySeq.has(rk)).map(([, b]) => b));
   }
 
   private drop(k: string): void {
@@ -194,22 +245,28 @@ export class BridgeVps {
   }
 
   /** 记下的改动存进 VPS; 存不进的回合当场写库 (wrote 拿落库后的行), 移出叠层, 之后 RETRY_MS 内照改前写库。 */
-  async sync(call: VpsCall, wrote: (cur: SqlStorageCursor<Bridge>) => void, now = Date.now()): Promise<void> {
+  // land: 登记行写进库 (upsert, 存不进 VPS 时), 叠层里的行随后照改前 UPDATE
+  async sync(call: VpsCall, wrote: (cur: SqlStorageCursor<Bridge>) => void, now = Date.now(), land: (b: Bridge) => void = () => undefined): Promise<void> {
     this.armed = true;
     if (!this.marked) this.loaded = true;
-    if (!this.dirty.size && !this.gone.size) return;
+    if (!this.dirty.size && !this.gone.size && !this.freshDirty.size) return;
     const keys = [...this.dirty];
     const gone = [...this.gone];
+    const fresh = [...this.freshDirty];
     this.dirty.clear();
     this.gone.clear();
+    this.freshDirty.clear();
     try {
-      if (keys.length) await call({ op: "put", records: keys.flatMap((k) => { const v = this.recs.get(k); return v ? [{ key: k, value: v }] : []; }) });
+      const records = [...keys.flatMap((k) => { const v = this.recs.get(k); return v ? [{ key: k, value: v as unknown }] : []; }), ...fresh.flatMap((rk) => { const v = this.fresh.get(rk); return v ? [{ key: FRESH + rk, value: { fresh: v } as unknown }] : []; })];
+      if (records.length) await call({ op: "put", records });
       // 头一次存进 VPS 后记个标 (一次性 1 行), 之后醒来才去拉
-      if (keys.length && !this.marked) (this.sql.exec("INSERT INTO ctx_mark (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING", MARK_VPS, String(now)), (this.marked = true));
+      if (records.length && !this.marked) (this.sql.exec("INSERT INTO ctx_mark (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING", MARK_VPS, String(now)), (this.marked = true));
       for (const k of gone) await call({ op: "delete", seg: k });
     } catch (e) {
       this.failedAt = now;
       console.warn("桥接回合状态存 VPS 失败, 照改前写库:", e instanceof Error ? e.message : String(e));
+      // 登记行先进库 (整行, 库里那一版), 之后 RETRY_MS 内照改前写库; 叠层回合与没改的登记行若在 VPS 上, 下次拉回时对上库里的行
+      this.land(land);
       for (const k of keys) {
         const rec = this.recs.get(k);
         if (!rec) continue;
@@ -230,12 +287,15 @@ export class BridgeVps {
     if (this.loaded) return true;
     try {
       const got: VpsRec[] = [];
+      const kept: Bridge[] = [];
       for (let since = 0, more = true; more; ) {
         const r = await call({ op: "list", seg: "", since, limit: PAGE });
         for (const x of r.records ?? []) {
           since = Math.max(since, x.rev);
           const v = x.value as VpsRec | null;
-          if (v?.gid && v.turn && v.rows && Object.keys(v.rows).length) got.push(v);
+          const f = (x.value as { fresh?: Bridge } | null)?.fresh;
+          if (x.key.startsWith(FRESH) && f?.gid) kept.push(f);
+          else if (v?.gid && v.turn && v.rows && Object.keys(v.rows).length) got.push(v);
         }
         more = !!r.more && !!r.records?.length;
       }
@@ -244,6 +304,7 @@ export class BridgeVps {
         this.recs.set(k, v);
         for (const s of Object.keys(v.rows)) this.bySeq.set(rowKey(v.gid, Number(s)), k);
       }
+      for (const f of kept) this.fresh.set(rowKey(f.gid, f.seq), f);
       this.loaded = true;
       this.unsure_ = false;
       return true;

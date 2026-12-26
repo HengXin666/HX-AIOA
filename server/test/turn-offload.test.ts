@@ -283,8 +283,9 @@ test("刷新 (GET turns) 与休眠 (DO 醒来): 进行中的卡从 VPS 拉回, �
   assert.equal(got[0]!.ev.seq, row.seq, "同那一行的 seq (客户端原地盖上)");
   assert.equal(got[0]!.ev.id, row.id);
   assert.deepEqual(texts(cardOf(got[0]!.ev)), ["第一段", "第二段"]);
-  // 休眠: 内存全丢, 库与 VPS 照旧
+  // 休眠: 内存全丢, 库与 VPS 照旧; 醒来同 Hub 构造先拉回桥接叠层 (#1869 起登记行也在里面)
   const b = setup(sql, { plugin: true, store: vps });
+  await (await import("../src/ctx/bridge-sync")).warmBridge(b.core as never, b.ctx.store);
   const woke = await replayTurns(b.core, PEER, G1);
   assert.equal(woke.length, 1, "醒来从 VPS 拉回");
   assert.equal(cardOf(woke[0]!.ev)?.state, "going", "「正在…」卡还在");

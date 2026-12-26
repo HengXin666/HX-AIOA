@@ -12,8 +12,9 @@ const ROW: Bridge = { gid: "g", seq: 1, room: "r", gateway: "gw", mid: "m1", sta
 
 function logged() {
   const raw = memSql();
+  raw.exec("CREATE TABLE ev (seq INTEGER PRIMARY KEY, ts INTEGER)"); // 叠层读近一段开着的按 ev 找起点
   const log: string[] = [];
-  const sql = { exec: (q: string, ...b: unknown[]) => (/ctx_bridge/.test(q) && !/^\s*(select|with)/i.test(q) && log.push(q), raw.exec(q, ...b)) } as unknown as SqlStorage;
+  const sql = { exec: (q: string, ...b: unknown[]) => (/ctx_bridge/.test(q) && !/^\s*(select|with|create|alter|drop)/i.test(q) && log.push(q), raw.exec(q, ...b)) } as unknown as SqlStorage;
   return { raw, sql, log };
 }
 
@@ -37,8 +38,8 @@ async function armed() {
   const { raw, sql, log } = logged();
   const s = new CtxStore(sql);
   const v = vps();
+  s.bridge(ROW); // 库里已有的行 (叠层接上之前写的)
   await s.vp.sync(v.call, (c) => s.wroteRows(c));
-  s.bridge(ROW);
   s.openTurns();
   log.length = 0;
   return { raw, s, v, log };
@@ -103,3 +104,91 @@ test("没接 VPS (叠层不可用) 照改前一条 UPDATE", () => {
   assert.equal(s.bridgeByMid("gw", "m1")?.reason, "x");
 });
 
+
+// 登记行 (#1869): 派活判坑位后占坑 (claim) 再记 mid, 原来插入 3 行 + 回填 mid 约 2.2 行; 叠层可用时整行只在内存 + VPS, 叠层不可用时拿到 mid 一次插入
+async function fresh() {
+  const { raw, sql, log } = logged();
+  const s = new CtxStore(sql);
+  const v = vps();
+  await s.vp.sync(v.call, (c) => s.wroteRows(c));
+  s.openTurns();
+  return { raw, sql, s, v, log };
+}
+const N1: Bridge = { ...ROW, mid: "" };
+
+test("登记行: 占坑与记 mid 不写 ctx_bridge, 存进 VPS 一条; 各处读都看得到, 同库里那一行", async () => {
+  const { raw, s, v, log } = await fresh();
+  s.bridge(N1, true);
+  assert.equal(s.openTurns().length, 1, "占坑立刻占着坑位");
+  assert.equal(s.bridgeOf("g", 1)?.mid, "");
+  s.bridge({ ...N1, mid: "m1" });
+  await s.vp.sync(v.call, (c) => s.wroteRows(c), NOW, (b) => s.landRow(b));
+  assert.deepEqual(log, []);
+  assert.equal(raw.exec<{ n: number }>("SELECT count(*) AS n FROM ctx_bridge").one().n, 0);
+  assert.equal([...v.st.recs.keys()].length, 1);
+  assert.equal(s.bridgeByMid("gw", "m1")?.seq, 1);
+  assert.equal(s.bridgeAt("r", 1)?.mid, "m1");
+  assert.equal(s.bridgesAt("r", 1).length, 1);
+  assert.equal(s.bridgesOn("gw", NOW - MIN, 10)[0]?.mid, "m1");
+  assert.equal(s.bridgeBefore("g", "r", 2)?.seq, 1);
+  assert.equal(s.bridgeLatestMany(["g"]).get("g")?.seq, 1);
+  assert.deepEqual(s.busyRooms("g", NOW + MIN), ["r"]);
+  // 回调落定成盯梢, 再停: 一直不写库
+  s.bridgeDone(s.bridgeByMid("gw", "m1")!, "watching", "", NOW + MIN);
+  s.bridgeEnd(s.bridgeByMid("gw", "m1")!, NOW + 2 * MIN);
+  assert.equal(s.bridgeByMid("gw", "m1")?.state, "replied");
+  assert.equal(s.bridgeOf("g", 1)?.state, "replied");
+  assert.deepEqual(log, []);
+});
+
+test("登记行: 换实例从 VPS 拉回, 读到的同改前", async () => {
+  const { sql, s, v } = await fresh();
+  s.bridge(N1, true);
+  s.bridge({ ...N1, mid: "m1" });
+  s.bridgeDone(s.bridgeByMid("gw", "m1")!, "failed", "回复出错", NOW + MIN);
+  await s.vp.sync(v.call, (c) => s.wroteRows(c));
+  const s2 = new CtxStore(sql);
+  const list = async (req: VpsStoreReq) => (req.op === "list" ? { records: [...v.st.recs].map(([key, value], i) => ({ key, value, rev: i + 1 })), more: false } : v.call(req));
+  assert.ok(await s2.vp.load(list));
+  s2.memReset();
+  const b = s2.bridgeByMid("gw", "m1")!;
+  assert.deepEqual([b.state, b.reason, b.done, b.mid], ["failed", "回复出错", NOW + MIN, "m1"]);
+  assert.equal(s2.bridgeOf("g", 1)?.state, "failed");
+});
+
+test("登记行: VPS 存不进时整行进库 (一次 upsert), 叠层回合照改前 UPDATE", async () => {
+  const { raw, s, v, log } = await fresh();
+  s.bridge(N1, true);
+  s.bridge({ ...N1, mid: "m1" });
+  s.bridgeDone(s.bridgeByMid("gw", "m1")!, "failed", "x", NOW + MIN);
+  v.st.down = true;
+  await s.vp.sync(v.call, (c) => s.wroteRows(c), NOW, (b) => s.landRow(b));
+  const r = raw.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = 'g' AND seq = 1").one();
+  assert.deepEqual([r.mid, r.state, r.reason], ["m1", "failed", "x"]);
+  assert.equal(log.filter((q) => /^INSERT/.test(q)).length, 1);
+  assert.equal(s.bridgeByMid("gw", "m1")?.state, "failed");
+});
+
+test("没接 VPS: 占坑只在内存, 拿到 mid 一次插入 (不再插入后回填 mid)", () => {
+  const { raw, sql, log } = logged();
+  const s = new CtxStore(sql);
+  s.openTurns();
+  s.bridge(N1, true);
+  assert.deepEqual(log, []);
+  assert.deepEqual(s.busyRooms("g", NOW + MIN), ["r"]);
+  s.bridge({ ...N1, mid: "m1" });
+  assert.equal(log.length, 1);
+  assert.match(log[0]!, /^INSERT INTO ctx_bridge/);
+  assert.equal(raw.exec<Bridge>("SELECT * FROM ctx_bridge").one().mid, "m1");
+  assert.equal(s.bridgeByMid("gw", "m1")?.seq, 1);
+});
+
+test("没接 VPS: 别的回合按状态落定前, 只在内存的占坑先进库, 同改前一起命中", () => {
+  const { raw, sql } = logged();
+  const s = new CtxStore(sql);
+  s.bridge({ ...ROW, seq: 2, at: NOW + 1000 });
+  s.bridge({ ...N1, seq: 1 }, true);
+  s.bridgeDone(s.bridgeByMid("gw", "m1")!, "failed", "x", NOW + MIN);
+  const rows = raw.exec<Bridge>("SELECT seq, state FROM ctx_bridge ORDER BY seq").toArray();
+  assert.deepEqual(rows.map((r) => [r.seq, r.state]), [[1, "failed"], [2, "failed"]]);
+});

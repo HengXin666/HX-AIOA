@@ -34,6 +34,7 @@ export class BridgeLast {
   constructor(
     private readonly sql: SqlStorage,
     private readonly recent: RecentOf = () => null,
+    private readonly fresh: (gid: string) => Bridge[] = () => [], // 库里没有的登记行 (#1869), 冷读时并上
   ) {}
 
   /** 冷唤醒 (Hub 构造的 blockConcurrencyWhile 里) 装边缘那份当底; 没有, 过期或版本不对就不用。 */
@@ -80,7 +81,7 @@ export class BridgeLast {
     }
     if (cold.length) {
       const got = this.read(cold);
-      for (const g of cold) this.last.set(g, got.has(g) ? Object.freeze(got.get(g)!) : null);
+      for (const g of cold) this.last.set(g, freezeOrNull(newest([got.get(g), ...this.fresh(g)])));
     }
     if (miss.length || now - this.savedAt > SAVE_MS) this.save(now);
     return new Map(gids.flatMap((g) => { const b = this.last.get(g); return b ? [[g, b as Bridge] as const] : []; }));
