@@ -9,7 +9,8 @@
     "_来源": "#1567 现状表与结论 (峰值小时 2026-12-25 19:00 UTC × 24)",
     "beforeHour": 1699,
     "beforeDay": 40776,
-    "afterDay": 39936
+    "afterDay": 39936,
+    "afterChanges": ["#1568"]
   },
   "drivers": {
     "turns": { "label": "回合/小时 = 并行数 P × 每人每小时回合数 R", "from": { "entry": "cloud-agent/hook", "stmt": "^DELETE FROM ev WHERE id", "field": "w" }, "why": "每个桥接回合在首段正文时删掉开张卡重插一次 (#1350), 删掉的行数就是到首段的回合数" },
@@ -31,6 +32,7 @@
     { "id": "other", "label": "其他", "match": ".*", "driver": "turns", "code": "标定小时里零散的入口, 跟回合同涨" }
   ],
   "changes": [
-    { "ref": "#1568", "entry": "topicCreate", "insertsPerUnit": 1, "why": "开议题第二步原地补卡, 每次只插 1 次 (test/topic-create-rows.test.ts)" }
+    { "ref": "#1568", "entry": "topicCreate", "insertsPerUnit": 1, "why": "开议题第二步原地补卡, 每次只插 1 次 (test/topic-create-rows.test.ts)" },
+    { "ref": "#1631", "entry": "hook", "insertsPerUnit": 1.2, "why": "开张卡只留内存, 每回合少插 1 次: 标定小时 90 次插入 / 41 回合 = 2.2, 改后 1.2 (首段 + 回执与其他, test/hook-writes-1631.test.ts); 之后首段不再删行, 换快照标定时回合驱动要改用落定次数" }
   ]
 }

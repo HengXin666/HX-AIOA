@@ -51,14 +51,14 @@ export function drivers(model, hour) {
 }
 
 // 乘数: 每个驱动单位每小时写几行; changes 里的改动 (如 #1568) 按 每单位插几次 × 标定的每次插入行数 换算
-export function calibrate(model, hour, { after = true } = {}) {
+export function calibrate(model, hour, { after = true, only = null } = {}) {
   const b = bucket(model, hour);
   const d = drivers(model, hour);
   const per = {};
   for (const e of model.entries) {
     const units = d[e.driver];
     if (!units) throw new Error(`标定小时里驱动 ${e.driver} 为 0, 换一个小时 (--hour)`);
-    const ch = after ? model.changes.find((c) => c.entry === e.id) : null;
+    const ch = after ? model.changes.find((c) => c.entry === e.id && (!only || only.includes(c.ref))) : null;
     const rowsPerInsert = b[e.id].n ? b[e.id].w / b[e.id].n : 0;
     per[e.id] = ch ? (ch.insertsPerUnit * rowsPerInsert) : b[e.id].w / units;
   }
@@ -94,7 +94,7 @@ function parseSet(s) {
 function check(model, snap) {
   const hour = snap.hours[model.calib.hour];
   const before = calibrate(model, hour, { after: false });
-  const after = calibrate(model, hour);
+  const after = calibrate(model, hour, { only: model.refs.afterChanges });
   const sum = (c) => Object.entries(c.per).reduce((s, [id, x]) => s + x * c.drivers[model.entries.find((e) => e.id === id).driver], 0);
   const cases = [
     ["改前峰值小时", sum(before), model.refs.beforeHour],
