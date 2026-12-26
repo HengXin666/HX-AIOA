@@ -62,3 +62,36 @@ export class BridgeMem {
     return !this.live.size && !this.seen.size ? rows : rows.map((r) => this.over(r));
   }
 }
+
+// 各令牌送达过触发的群 (ctx_cause) 留内存 (#1718): 读防护 (任务群, 到期时刻) 每次外接读都要, 原来每次按令牌读表再逐条读 ev;
+// 写点只有 CtxStore.noteCause (同一条 upsert 的规则) 与按令牌删; 没装的令牌第一次用时按主键前缀读一次
+type Room = { room: string; seq: number };
+const byRoom = (a: Room, b: Room) => (a.room < b.room ? -1 : a.room > b.room ? 1 : 0);
+
+export class CauseMem {
+  private readonly m = new Map<string, Room[]>();
+
+  constructor(private readonly sql: () => SqlStorage) {}
+
+  /** 这把令牌的 ctx_cause 行, 按主键 (群) 排, 同读表。 */
+  of(gid: string): readonly Room[] {
+    let rows = this.m.get(gid);
+    if (!rows) this.m.set(gid, (rows = this.sql().exec<Room>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((r) => ({ room: r.room, seq: r.seq }))));
+    return rows;
+  }
+
+  /** 同 noteCause 的 upsert: 没有就加, 新 seq 更大才换; 没装的令牌不动 (下次读表就是新的)。 */
+  note(gid: string, room: string, seq: number): void {
+    const rows = this.m.get(gid);
+    if (!rows) return;
+    const cur = rows.find((r) => r.room === room);
+    if (!cur) (rows.push({ room, seq }), rows.sort(byRoom));
+    else if (seq > cur.seq) cur.seq = seq;
+  }
+
+  /** 删了这把令牌的行; 不给 gid 是不知道删了哪些, 全丢。 */
+  drop(gid?: string): void {
+    if (gid === undefined) this.m.clear();
+    else this.m.delete(gid);
+  }
+}
