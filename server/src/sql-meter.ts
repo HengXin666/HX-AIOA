@@ -5,6 +5,7 @@ export { meterHub } from "./sql-meter-hub";
 export { pruneBatch } from "./sql-meter-prune";
 export { whoOfAttachment } from "./sql-meter-who";
 import { TableOwners } from "./sql-meter-owner";
+import { Tape, type TapeSink, snapshotOf, tapeIndex } from "./sql-meter-tape";
 import { WhoTally } from "./sql-meter-who";
 import { KeepTally } from "./sql-meter-keep";
 import { SEP, type Span, foldRest, intoActive, intoHour, legacyHour, legacyRows, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
@@ -65,6 +66,7 @@ export class SqlMeter {
   private readonly ms = new Map<string, number>();
   readonly keep = new KeepTally(); // 续命归因 (#23241)
   private edgeUrl = EDGE_URL;
+  private tape: Tape | null = null; // 计量流水 (#1749): 每次并入的增量另写进 WAE, 两格边缘缓存都丢的丢段出报表时按入口补回
   private readonly seen = new WeakMap<object, { r: number; w: number; key: string; who: string }>();
   private wakes = 1;
   // #1406: 实例构造时刻 (冷唤醒的区间从这里算, 含建表与迁移检查), 还没进过入口, 当前调用, 这一批入口区间
@@ -224,9 +226,10 @@ export class SqlMeter {
     });
   }
 
-  /** 包一层存储: sql 逐语句计行数; KV 接口按键数估 (SQLite 后端一个键一行)。 */
-  wrap(storage: DurableObjectStorage, instance = ""): DurableObjectStorage {
+  /** 包一层存储: sql 逐语句计行数; KV 接口按键数估 (SQLite 后端一个键一行); tape 为 WAE 绑定时记计量流水 (#1749)。 */
+  wrap(storage: DurableObjectStorage, instance = "", tape?: TapeSink): DurableObjectStorage {
     this.storage = storage;
+    this.tape = tape ? new Tape(tape, tapeIndex(instance)) : null;
     // 主 Hub 沿用原来的键 (部署时接上当天的累计), 其他实例各用自己的
     if (instance) this.edgeUrl = `${EDGE_URL}/${encodeURIComponent(instance)}`;
     const sql = this.sql(storage.sql);
@@ -299,20 +302,15 @@ export class SqlMeter {
     const saved = await this.merged(now);
     // 先落库再写边缘缓存 (#1342): putAt 跟着缓存走, 旧顺序缓存里是上次的 putAt, DO 被回收后误判超期再落一次
     if (due(saved, now, this.persistMs, this.persistRows)) await this.put(saved, now);
+    else this.tape?.maybe();
     await this.save(saved);
   }
 
   private async put(saved: Saved, now: number): Promise<void> {
+    this.tape?.flush(); // #1749: 落库前写掉流水, 流水时刻都不晚于库里那份的 at, 补回丢段时不重复算
     Object.assign(saved, { putAt: now, putP: progress(saved) });
     this.selfIO(`kv.put ${KEY_DAY}`, 0, 1);
     await this.storage?.put(KEY_DAY, saved);
-  }
-
-  private snapshot(): SqlMeterRow[] {
-    return [...this.acc].map(([k, a]) => {
-      const [entry = "", stmt = "", plugin = ""] = k.split(SEP);
-      return { entry, stmt, n: a.n, r: a.r, w: a.w, ret: a.ret, ...(plugin ? { plugin } : {}) };
-    });
   }
 
   // 当天那份: 内存 > 边缘缓存 (DO 被回收后接着记) > 库里 (每 20 分钟最多落一次); 换天时旧的留作前一天
@@ -390,7 +388,7 @@ export class SqlMeter {
     const saved = await this.state(now);
     this.entry = prev;
     const map = new Map(saved.rows.map((r) => [rowKey(r.entry, r.stmt, r.plugin), r]));
-    const snapRows = this.snapshot();
+    const snapRows = snapshotOf(this.acc);
     for (const r of snapRows) {
       const k = rowKey(r.entry, r.stmt, r.plugin);
       const o = map.get(k);
@@ -420,6 +418,7 @@ export class SqlMeter {
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;
     if (this.ms.size) for (const [e, n] of this.ms) (saved.ms ??= {})[e] = (saved.ms[e] ?? 0) + n;
+    if (this.tape) saved.tapeP = (saved.tapeP ?? 0) + this.tape.merge(snapRows, this.hits, this.ms, now);
     [this.acc, this.hits, this.ms].forEach((m) => m.clear());
     this.wakes = 0;
     return saved;
@@ -434,6 +433,7 @@ export class SqlMeter {
     if (this.hold && !this.day) return;
     const saved = await this.merged(now);
     if (now - (saved.putAt ?? 0) >= this.persistMs) await this.put(saved, now);
+    else this.tape?.maybe();
     await this.save(saved);
   }
 
@@ -493,6 +493,7 @@ export class SqlMeter {
       ...(saved?.byWho ? { byWho: saved.byWho } : {}),
       ...(saved?.restores ? { restores: saved.restores } : {}),
       ...(saved?.gaps ? { gaps: saved.gaps } : {}),
+      ...(this.tape ? { tape: this.tape.index, tapePoints: saved?.tapeP ?? 0 } : {}),
       ...(seen ? { seen: await this.seenNow(saved) } : {}),
     };
   }

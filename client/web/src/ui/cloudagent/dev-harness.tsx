@@ -138,6 +138,13 @@ const CA_MOUNTS = [
   { id: "hengxin666.cloud-agent.receipt-stats", slot: "space.action", host: "receipt.stats", title: "回执监听", order: 30 },
 ].map((m) => ({ ...m, plugin: "hengxin666.cloud-agent" }));
 
+// &many=N: 三个统计弹窗各撑到 N 行, 看列表在弹窗里自己滚 (#1735)
+const MANY = Number(new URLSearchParams(location.search).get("many")) || 0;
+function many<T extends object>(rows: T[], key: keyof T): T[] {
+  if (rows.length >= MANY) return rows;
+  return Array.from({ length: MANY }, (_, i) => ({ ...rows[i % rows.length]!, [key]: `${String(rows[i % rows.length]![key])}_${i}` }));
+}
+
 function route(path: string, method: string, body?: unknown): unknown {
   if (path.endsWith("/plugin-contrib/mounts")) return { point: "mounts", card: "multiple", items: CA_MOUNTS };
   if (path.includes("/hxoa/agent-ws/")) return agentWs(method, body);
@@ -145,11 +152,11 @@ function route(path: string, method: string, body?: unknown): unknown {
   // 有一台在线的 hxoa 接入, 浮窗才出 "工作区" 按钮
   if (path.includes("/hxoa")) return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };
   // 调度统计 (#1159) 的假数据: 三个群, 一个有排队
-  if (path.endsWith("/dispatch/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, rooms: STATS };
+  if (path.endsWith("/dispatch/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, rooms: many(STATS, "room") };
   // 回执监听 (#1209) 的假数据: 两个桥接 Agent, 一个有挂着的订阅
   // 派活没接成 (#1294): 写作 (acc_2) 策略拒接, 备用号 (acc_4) 工作区没开, 账号行标拒接
-  if (path.endsWith("/dispatch/fails")) return FAILS_MOCK;
-  if (path.endsWith("/receipts/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, agents: RECEIPTS };
+  if (path.endsWith("/dispatch/fails")) return { ...FAILS_MOCK, rows: many(FAILS_MOCK.rows, "agentId") };
+  if (path.endsWith("/receipts/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, agents: many(RECEIPTS, "agent") };
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)
   if (p.includes("/accounts/acc_3/projects")) throw Object.assign(new Error("Hark API error 403"), { status: 403 });

@@ -120,7 +120,8 @@ export function KitOverlay({ open, onClose, title, description, kind = "dialog",
   const desc = description ? {} : { "aria-describedby": undefined };
   const inner = (
     <>
-      <div className={`flex min-h-0 flex-col gap-3 ${drawer ? "flex-1 overflow-y-auto px-4" : ""} ${bodyClass}`}>{children}</div>
+      {/* 内容区自己滚 (#1735): 对话框限高 90vh, 列表长了在这里滚, 不溢出弹窗; -m-1 p-1 给焦点环留出被裁的那圈, 占位不变 */}
+      <div className={`flex min-h-0 flex-col gap-3 overflow-y-auto ${drawer ? "flex-1 px-4" : "-m-1 p-1"} ${bodyClass}`}>{children}</div>
       <Foot action={action} footer={footer} onClose={onClose} submit={submit} xOnly={xOnly} drawer={drawer} />
     </>
   );

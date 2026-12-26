@@ -168,10 +168,13 @@ class AppShotsHxoaTest {
     @Test fun 调度统计空() = shot("49-ca-dispatch-stats-empty") { StatsShot(DispatchStatsUi(STATS.copy(rooms = emptyList()))) }
     @Test fun 调度统计读失败() = shot("49-ca-dispatch-stats-error") { StatsShot(DispatchStatsUi(null, "服务端没有回应 (502)")) }
     @Test fun 调度统计在读() = shot("49-ca-dispatch-stats-loading") { StatsShot(DispatchStatsUi(null)) }
+    // 多行 (#1735): 列表在弹层自身区域里滚, 不撑出屏幕
+    @Test fun 调度统计多行() = shot("49-ca-dispatch-stats-many") { StatsShot(DispatchStatsUi(STATS.copy(rooms = List(30) { i -> STATS.rooms[i % STATS.rooms.size].copy(room = "r$i") }))) }
 
     // 回执监听 (#1222): 云 Agent 页右上 铃 打开; 表 (订阅中, 漏发, 没人听, 合计行), 空, 读失败, 在读; 深浅两套
     @Test fun 回执监听() { for (d in listOf(true, false)) shot("50-ca-receipt-stats", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS)) } }
     @Test fun 回执监听空() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-empty", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = emptyList()))) } }
     @Test fun 回执监听读失败() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-error", d) { ReceiptShot(ReceiptStatsUi(null, "服务端没有回应 (502)")) } }
     @Test fun 回执监听在读() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-loading", d) { ReceiptShot(ReceiptStatsUi(null)) } }
+    @Test fun 回执监听多行() = shot("50-ca-receipt-stats-many") { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = List(30) { i -> RECEIPTS.agents[i % RECEIPTS.agents.size].copy(agent = "ctx:$i") }))) }
 }
