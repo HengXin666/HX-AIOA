@@ -116,3 +116,11 @@ export class PendingCards {
     return [...this.byId.values()].filter((e) => ok(e) && !ids.has(e.id)).map((e) => structuredClone(e));
   }
 }
+
+/** ev 尾巴快照换上或补进一行 (#1696): 同 id 换新版; 没有且 seq 落在窗口里 (不超过快照头, 窗口没满或不早于第一行) 按 seq 插进去; 别的不用改 (快照头之后的冷唤醒会补读) 回 null。 */
+export function snapPatch(rows: readonly Envelope[], head: number, cap: number, ev: Envelope): Envelope[] | null {
+  const i = rows.findIndex((x) => x.id === ev.id);
+  if (i >= 0) return rows.map((x, k) => (k === i ? ev : x));
+  if (ev.seq > head || (rows.length >= cap && ev.seq < (rows[0]?.seq ?? 0))) return null;
+  return [...rows, ev].sort((a, b) => a.seq - b.seq).slice(-cap);
+}
