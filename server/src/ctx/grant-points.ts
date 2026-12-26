@@ -4,7 +4,7 @@ import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_WS_GRANT_NO_HXOA, ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, ERR_CTX_SCOPE, ERR_RECONFIGURE_ISSUER, connectDeliverTitle } from "./constants";
+import { ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, ERR_CTX_SCOPE, ERR_RECONFIGURE_ISSUER, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
 import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
@@ -149,7 +149,7 @@ export type GrantPoints = TurnPoints & EvPoints & {
   "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
   // 列工作区前要读的各台状态 (#1590): Worker 代取后交回 Hub 重放; 带 done 时是 Worker 代做完的收回 / 补标结果 (#1673), 只记账; core: 空, hxoa 插件按来源列各台 /state
   "agent.workspaces.prefetch": { in: { grant: CtxGrant; done?: GwDone[] }; out: { fetch: GwFetch[] } };
-  // 开通工作区 (#1212): 每个切面先 next 再补自己的核验项; core: 空
+  // 开通工作区 (#1212): 每个切面先 next 再补自己的核验项, core: 空; 转授 (#1726): hxoa 写直授表, core: 409 (两个 core 在 workspaces.ts)
   "agent.workspace.provision": { in: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }; out: CtxProvisioned };
   "agent.workspace.grant": { in: { grant: CtxGrant; token: string; req: CtxWsGrantReq }; out: CtxWsGranted };
   // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core: 空, hxoa 插件推给交过总览公钥的 hxoad
@@ -303,8 +303,6 @@ const RUNS_STORE = "cloud-agent.runs.store";
 const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
 const AGENT_WS_PREFETCH = "agent.workspaces.prefetch";
-const PROVISION = "agent.workspace.provision";
-const WS_GRANT = "agent.workspace.grant";
 const OV_FWD = "overview.event.forward";
 const FACE = "agent.face";
 const FACE_GEN = "agent.face.generate";
@@ -477,11 +475,6 @@ export const agentWorkspaces = (core: Core, x: In<typeof AGENT_WS>) => aop.run(c
 /** 切点 agent.workspaces.prefetch (#1590): core 不读任何一台, 清单空时照原路 Hub 自取。 */
 export const agentWorkspacesPrefetch = (core: Core, x: In<typeof AGENT_WS_PREFETCH>) => aop.run(core, AGENT_WS_PREFETCH, x, async () => ({ fetch: [] as GwFetch[] }));
 
-/** 切点 agent.workspace.provision (#1212): core 不开通任何东西, 只回请求的名字; 缺的项由调用方补成未配。 */
-export const provisionWorkspace = (core: Core, x: In<typeof PROVISION>) => aop.run(core, PROVISION, x, async (y) => ({ name: y.req.name, steps: [] }));
-
-/** 切点 agent.workspace.grant (#1726): core 不认识工作区, 409; hxoa 切面按直授表转授。 */
-export const grantWorkspace = (core: Core, x: In<typeof WS_GRANT>) => aop.run(core, WS_GRANT, x, conflict(ERR_WS_GRANT_NO_HXOA));
 
 /** 工作区列表渲染成一段 (提示词 agent-workspaces, 每行 agent-workspace-line), 不替 Agent 选; 没有工作区回空串。 */
 export function workspacesText(book: PromptBook, list: readonly WsContext[]): string {

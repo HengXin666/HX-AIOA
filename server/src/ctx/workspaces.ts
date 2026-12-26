@@ -1,10 +1,11 @@
 import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, parseCtxWsGrant, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
 import { bearerOf } from "../auth";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
-import { ERR_PROVISION_PERM, errCtxPermMissing } from "./constants";
+import { ERR_PROVISION_PERM, ERR_WS_GRANT_NO_HXOA, errCtxPermMissing } from "./constants";
 import { gwCallAll, gwFetchAll, parseGwCalls, parseGwDone, parseGwHits, withGwHits, type GwCall, type GwFetch } from "../cloud-agent/gw-prefetch";
-import { agentWorkspaces, agentWorkspacesPrefetch, grantWorkspace, provisionWorkspace } from "./grant-points";
+import { agentWorkspaces, agentWorkspacesPrefetch, type GrantPoints } from "./grant-points";
+import { aop } from "../aop/run";
 import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from "./agents-route";
 import { HEADER_UPGRADE } from "./constants";
 import type { CtxReq } from "./route";
@@ -99,6 +100,17 @@ export function provisionSteps(out: CtxProvisioned, need: { repo: boolean; proje
     return { id, ok: false, note: MISSING[id] };
   });
 }
+
+type PointIn<P extends keyof GrantPoints> = GrantPoints[P]["in"];
+
+/** 切点 agent.workspace.provision (#1212): core 不开通任何东西, 只回请求的名字; 缺的项由调用方补成未配。 */
+export const provisionWorkspace = (core: CtxReq["core"], x: PointIn<"agent.workspace.provision">) => aop.run(core, "agent.workspace.provision", x, async (y) => ({ name: y.req.name, steps: [] }));
+
+/** 切点 agent.workspace.grant (#1726): core 不认识工作区, 409; hxoa 切面按直授表转授。 */
+export const grantWorkspace = (core: CtxReq["core"], x: PointIn<"agent.workspace.grant">) =>
+  aop.run(core, "agent.workspace.grant", x, async () => {
+    throw new ApiFail(409, CODE_CONFLICT, ERR_WS_GRANT_NO_HXOA);
+  });
 
 /** POST /ctx/workspaces (#1212): 要 provision; 开通与核验都在切点 agent.workspace.provision, 这里只校验入参与补齐结果。 */
 export async function provision(c: CtxReq): Promise<Response> {

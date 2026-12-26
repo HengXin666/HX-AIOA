@@ -72,12 +72,11 @@ export function parseCtxWsGrant(raw: unknown): CtxWsGrantReq | string {
     if (!Array.isArray(v) || v.length > WS_GRANT_MAX || !v.every((x) => typeof x === "string" && x.trim().length > 0 && x.length <= 300)) return `${k} 是工作区名列表, 最多 ${WS_GRANT_MAX} 个`;
     return [...new Set((v as string[]).map((x) => x.trim()))];
   };
-  const add = names("add");
-  if (typeof add === "string") return add;
-  const drop = names("drop");
-  if (typeof drop === "string") return drop;
-  if (!add.length && !drop.length) return "add 与 drop 至少给一个";
-  return { to, add, drop };
+  const got = { add: names("add"), drop: names("drop") };
+  if (typeof got.add === "string") return got.add;
+  if (typeof got.drop === "string") return got.drop;
+  if (!got.add.length && !got.drop.length) return "add 与 drop 至少给一个";
+  return { to, add: got.add, drop: got.drop };
 }
 
 /** 解析开通请求 (边界校验; 服务端与命令行共用)。 */
