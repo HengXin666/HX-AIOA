@@ -146,7 +146,7 @@ export const AOP_POINTS_MENTION = {
     issue: "#612",
   },
   // 回合回执 (#1209): 桥接回合落定 (完成或出错) 时给起回合的人发什么; from 是起回合那条的发送者 (认不出为 null), reply 是回合最后一段回复, ms 是派出到落定的时长
-  // core: 起回合的人 (人, 读写 / 桥接 / 只读 Agent) 收一条 @ (Agent 名, 状态, 用时, 最后一段回复或出错原因), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
+  // core: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @ (Agent 名, 状态, 用时, 最后一段回复或出错原因), 起回合的是人时不发 (#1784, 人看回合卡本身), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
   "agent.turn.receipt": {
     run: "server",
     sync: false,
@@ -205,8 +205,8 @@ export const AOP_POINTS_MENTION = {
     core: "core:turn-replay-none (server/src/ctx/turn-store.ts)",
     issue: "#22166",
   },
-  // 回执发出 (#22166): agent.turn.receipt 定了发给谁, 写什么之后, 这一条怎么到收件人; ref 是起回合那条的 seq
-  // core: 以桥接 Agent 身份发一条引用它, @ 收件人的消息 (去重键 rcpt:<状态>:<seq>, 即 #1209 的写法); 云 Agent 插件: 落定那条已带着同一收件人的 @ (data.rcpt) 就不再另发
+  // 回执发出 (#22166 #1784): agent.turn.receipt 定了发给谁, 写什么之后, 这一条怎么到收件人; ref 是起回合那条的 seq
+  // core: 有落定的回合卡就并进它的尾部 (卡 @ 收件人, data.rcpt, 正文末尾接回执, 换新 seq 顶到群里最新), 没有才以桥接 Agent 身份单发一条引用它, @ 收件人的消息 (去重键 rcpt:<状态>:<seq>)
   "agent.turn.receipt.post": {
     run: "server",
     sync: false,

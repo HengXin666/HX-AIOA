@@ -40,10 +40,17 @@ function setup() {
     ctx.store.join(ctx.store.grant(r.grant.id)!);
     return r.grant.id;
   };
-  const say = async (id: string, text: string) => {
+  // 派活的 Agent (#1784): 回执只给它
+  const agent = async () => {
+    const r = await ctx.store.issue(ISSUER, { kind: "local", name: "PM", scope: { kind: "room", channel: G1 }, perms: ["read", "send", "listen"], mention: { mode: "all" }, ttlMs: 86_400_000 } as never);
+    ctx.store.join(ctx.store.grant(r.grant.id)!);
+    return r.grant.id;
+  };
+  const say = async (id: string, text: string, from?: string) => {
     const input = messageInput({ text }) as EventInput;
-    Object.assign(input, { channel: G1, mentions: [ctxMention(id)] });
-    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
+    Object.assign(input, { channel: G1, mentions: [ctxMention(id)] }, from ? { hop: 1 } : {});
+    const src = from ? { source: { id: ctxMention(from), name: "PM", type: "ctx" } } : { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER };
+    const ev = await t.core.pipeline.fromInput(input, src as never, ROUTE_ROOM);
     await tick();
     return (ev as { seq: number }).seq;
   };
@@ -60,16 +67,17 @@ function setup() {
   // 回合卡; 落定时另发的回执 (#1209) 不算
   const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
   const work = (now = Date.now()) => ctx.workEntries(G1).map((e) => ctxWorkOf(e, now));
-  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
-  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
+  return { ...t, agent, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
 }
 
-const texts = async (t: ReturnType<typeof setup>) => (await t.core.store.since(0, 200)).filter((e) => e.reply && e.mentions?.length && e.source?.id.startsWith("ctx:") && !e.data?.card).map(eventText);
+// 回执: 单发的一条, 或并进回合卡的 (#1784, data.rcpt)
+const texts = async (t: ReturnType<typeof setup>) => (await t.core.store.since(0, 200)).filter((e) => e.mentions?.length && e.source?.id.startsWith("ctx:") && (e.data?.rcpt || (e.reply && !e.data?.card))).map(eventText);
 
 test("@ 后没开工: 开工确认截止问一次会话, 上游不在跑就判失败, 原因进转发记录, 发事的人收到带原因的回执", async () => {
   const t = setup();
   const hark = await t.grant();
-  const seq = await t.say(hark, "@Hark 帮我修个 bug");
+  const pm = await t.agent();
+  const seq = await t.say(hark, "@Hark 帮我修个 bug", pm);
   const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
   await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1", runEvents: true }, t0);
   t.add("m1", "user", "转发");
@@ -82,7 +90,7 @@ test("@ 后没开工: 开工确认截止问一次会话, 上游不在跑就判�
   assert.deepEqual([row.state, row.reason], ["failed", BRIDGE_REASON.unstarted]);
   assert.ok(t0 + CTX_BRIDGE_START_MS < t0 + CTX_BRIDGE_TIMEOUT_MS);
   const receipt = (await texts(t)).find((x) => x.includes("出错"));
-  assert.ok(receipt, "发事的人收到回执");
+  assert.ok(receipt, "派活的 Agent 收到回执");
   assert.match(receipt!, /原因: @ 后 5 分钟没开工/);
   assert.equal(t.wstore.list().length, 0, "盯梢行收掉, 不再醒");
 });
@@ -105,7 +113,8 @@ test("开工确认时上游在跑: 按开工续等, 不判失败", async () => {
 test("明确拒绝接活: 回合按失败落定, 原因写拒绝接活, 回执是出错带原因", async () => {
   const t = setup();
   const hark = await t.grant();
-  const seq = await t.say(hark, "@Hark 帮我修个 bug");
+  const pm = await t.agent();
+  const seq = await t.say(hark, "@Hark 帮我修个 bug", pm);
   await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, Date.now());
   t.add("m1", "user", "转发");
   t.add("r1", "assistant", "抱歉, 接不了外部派下来的活");
