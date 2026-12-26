@@ -122,7 +122,7 @@ export class Hub extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // #1174 判列缓存存 schema_ver, 稳定结果按部署版本作废 (#1401); 子号 Hub 计量边缘缓存按实例分开 (#1165)
-    const storage = (this.storage = schemaVer(this.meter.wrap(ctx.storage, isMainHub(ctx, env) ? "" : ctx.id.toString()), env.CF_VERSION_METADATA?.id, true));
+    const storage = (this.storage = schemaVer(this.meter.wrap(ctx.storage, isMainHub(ctx, env) ? "" : ctx.id.toString(), env.METER_TAPE), env.CF_VERSION_METADATA?.id, true));
     const sql = storage.sql;
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到

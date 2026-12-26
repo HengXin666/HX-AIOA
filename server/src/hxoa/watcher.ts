@@ -17,7 +17,7 @@ export class HxoaWatcher extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.store = this.meter.wrap(ctx.storage, "hxoa-watch");
+    this.store = this.meter.wrap(ctx.storage, "hxoa-watch", env.METER_TAPE);
   }
 
   /** RPC (主 Hub 的 ctx cf, #1165): 本实例的计量。 */
