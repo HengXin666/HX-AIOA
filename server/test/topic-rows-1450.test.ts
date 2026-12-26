@@ -37,7 +37,11 @@ async function build(topics: number, per: number) {
 }
 
 // 唤醒只丢内存: 汇总表建没建过要重判
-const wake = (t: T) => ((t.chats.topics as unknown as { statReady: boolean }).statReady = false);
+const wake = (t: T) => {
+  const ts = t.chats.topics as unknown as { statReady: boolean; marks: Map<number, unknown>; pend: Map<number, unknown> };
+  ts.statReady = false;
+  ts.marks.clear(), ts.pend.clear(); // 待并与水位只在内存 (#1616)
+};
 
 async function record(t: T, fn: () => Promise<unknown>): Promise<Q[]> {
   const log: Q[] = [];
@@ -84,7 +88,8 @@ test("列表唤醒后第一次: 语句数与每句读出的行数不随消息数
   const b = await lists(large.t, large.g);
   for (const k of ["human", "token"] as const) {
     assert.equal(a[k].length, b[k].length, `${k}: 语句数 ${a[k].length} 对 ${b[k].length}`);
-    assert.deepEqual(a[k].map((x) => x.rows), b[k].map((x) => x.rows), `${k}: 每句读出的行数一样`);
+    // #1616: 汇总行与待并的行各有上限 (每议题发送者数 + 水位行, 待并不到 16 条), 不随消息数涨
+    for (const [i, x] of b[k].entries()) assert.ok(x.rows <= Math.max(a[k][i]!.rows, 4 * 16), `${k}: 第 ${i} 句读 ${x.rows} 行, 少的那份 ${a[k][i]!.rows}`);
     const scans = b[k].filter((x) => /FROM ev\b/.test(x.q) && /GROUP BY/.test(x.q));
     assert.equal(scans.length, 0, `${k}: 不该分组扫 ev: ${scans.map((x) => x.q).join(" ; ")}`);
   }
