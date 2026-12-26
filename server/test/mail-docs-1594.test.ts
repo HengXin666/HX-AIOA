@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MAIL_CARD_SOURCE, MAIL_CHANNEL, PATH_MAIL, PATH_MAIL_BODY, PATH_MAIL_ITEM, type Envelope, type MailInput } from "@hx-aioa/protocol";
 import { FileStore } from "../src/files/store";
-import { NS_MAIL } from "../src/mail/docs";
+import { NS_MAIL, isDoc } from "../src/mail/docs";
 import { mailIn } from "../src/mail/ingest";
 import { Pipeline } from "../src/pipeline";
 import { SenderStore } from "../src/senders";
@@ -56,7 +56,7 @@ test("10 封信: INSERT INTO ev 只 1 次 (聚合卡开张), 其余窗口到点�
   assert.equal(card.data.mailCard?.n, 10);
   assert.equal(card.data.mailCard?.latest, ids[9]);
   assert.match(card.data.title, /新邮件 10 封: 周报 10/);
-  assert.equal(h.vps.rows(NS_MAIL).length, 10);
+  assert.equal(h.vps.rows(NS_MAIL).filter((r) => isDoc(r.key)).length, 10);
   assert.ok(ids.every((id) => id.startsWith("ml_") && !h.t.store.get(id)), "信不进 ev");
   assert.equal(h.t.store.groupBefore(MAIL_CHANNEL, Number.MAX_SAFE_INTEGER, 50).length, 1, "邮件群里只有一张卡");
 });
@@ -102,7 +102,7 @@ test("列表, 正文, 删信走插件后端; 同一封信原样重投不写", as
   assert.equal(h.m.statements(INSERT_EV).length, 0);
   const del = await call(h.t.core, h.routes, ownerWho, "DELETE", PATH_MAIL_ITEM.replace("{id}", a.id));
   assert.equal(del.status, 200);
-  assert.equal(h.vps.rows(NS_MAIL).length, 0);
+  assert.equal(h.vps.rows(NS_MAIL).filter((r) => isDoc(r.key)).length, 0);
   assert.equal(((await call(h.t.core, h.routes, ownerWho, "GET", PATH_MAIL)).body as unknown as { messages: Envelope[] }).messages.length, 0);
 });
 

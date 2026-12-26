@@ -26,7 +26,8 @@ const KEY_RECONCILE_SEQ = "reconcile_seq";
 // 推送 "短时间同类合并" 要看近期同类: 信不在 ev 里, 本实例记最近几封 (#1594)
 const RECENT_DOCS = 50;
 // 卡的落库改动按窗口合并 (#1608): 距上次落库超过窗口的第一封立刻落库, 窗口内后来的到点一次落库; 要响铃的不排队
-export const CARD_BATCH_MS = 60_000;
+// 窗口 15 分钟 (主人定, 满载稳在约 300 行/天); 窗口内在线端照样立刻收到帧
+export const CARD_BATCH_MS = 15 * 60_000;
 export const CARD_TIMER = "mail-card";
 type MailEv = Envelope & { kind: "event" };
 const rings = (r: RouteInfo): boolean => r.action === "alert" || r.action === "push";
@@ -38,9 +39,10 @@ export class MailService {
   readonly d1: MailD1;
   readonly docs: MailDocs;
   private readonly recent: Envelope[] = [];
-  // 窗口内攒着还没落到卡上的信 (旧到新) 与上次落库时间; 只在内存, 实例回收就丢, 下一封落库时补上
+  // 窗口内攒着还没落到卡上的信 (旧到新) 与上次落库时间; 内存一份, VPS 一份 (实例回收后从 VPS 接上)
   private batch: { docs: MailEv[]; route: RouteInfo } | null = null;
   private wrote = 0;
+  private restored = false;
   now = () => Date.now();
   private conf = new Map<string, unknown>();
   private ready: Promise<void> | null = null;
@@ -89,6 +91,7 @@ export class MailService {
 
   /** 一封信落到卡上: 要响铃, 要新起一张, 或距上次落库已过窗口就连同攒着的立刻落库; 否则攒起来, 发一帧, 排窗口到点。 */
   private async card(core: Core, doc: MailEv, route: RouteInfo): Promise<void> {
+    await this.restore();
     const now = this.now();
     const { prev, fresh } = cardNow(core);
     // 要新起一张时攒着的不再算: 它们已随帧上过旧卡, 主人读过那张
@@ -96,6 +99,7 @@ export class MailService {
     if (rings(route) || fresh || !prev || now - this.wrote >= CARD_BATCH_MS) return this.write(core, docs, route, now);
     this.batch = { docs, route };
     previewCard(core, prev, docs);
+    await this.docs.saveBatch({ ids: docs.map((d) => d.id), route, wrote: this.wrote }).catch(() => undefined);
     await this.timers?.set(CARD_TIMER, this.wrote + CARD_BATCH_MS, true);
   }
 
@@ -104,10 +108,25 @@ export class MailService {
     this.wrote = now;
     await this.timers?.clear(CARD_TIMER);
     await bumpCard(core, docs, route);
+    await this.docs.saveBatch({ ids: [], route, wrote: now }).catch(() => undefined);
   }
 
-  /** 窗口到点 (软定时): 攒着的信一次落到卡上; 没有 (已随响铃的落了, 或实例回收过) 就什么都不做。 */
+  // 冷实例第一次: 从 VPS 接上次落库时间与攒着的信
+  private async restore(): Promise<void> {
+    if (this.restored) return;
+    this.restored = true;
+    const b = await this.docs.batch().catch(() => null);
+    if (!b) return;
+    this.wrote = Math.max(this.wrote, b.wrote);
+    if (this.batch || !b.ids.length) return;
+    const got = await this.docs.get(b.ids).catch(() => new Map<string, Envelope>());
+    const docs = b.ids.flatMap((id) => got.get(id) ?? []) as MailEv[];
+    if (docs.length) this.batch = { docs, route: b.route as RouteInfo };
+  }
+
+  /** 窗口到点 (软定时, 回收后也会探一次): 攒着的信一次落到卡上; 没有就什么都不做。 */
   async flushCard(core: Core): Promise<void> {
+    await this.restore();
     if (this.batch) await this.write(core, this.batch.docs, this.batch.route, this.now());
   }
 
