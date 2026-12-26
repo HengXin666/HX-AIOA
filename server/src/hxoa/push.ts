@@ -1,4 +1,4 @@
-import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_KEEPALIVE_S, WORKSPACE_UPDATE_FRAME, staleMsOf, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
+import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_KEEPALIVE_S, WORKSPACE_UPDATE_FRAME, staleMsOf, type HxoaHeartbeat, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
@@ -10,7 +10,7 @@ import { ACTIVITY_COLL } from "./activity-view";
 import { observeAgents } from "./cards";
 import type { HxoaHub } from "./plugin";
 import { HxoaDown } from "./service";
-import { beatAgents, HXOA_WS_TAG_PREFIX, WS_OPEN } from "./push-live";
+import { beatAgents, HEADER_HXOA_NEXT, HXOA_WS_TAG_PREFIX, WS_OPEN } from "./push-live";
 import type { Attachment } from "../sockets";
 
 const MAX_BODY = 256_000;
@@ -19,6 +19,7 @@ const SECRET_BYTES = 32;
 const RETRY_ERROR_MS = 600_000;
 const RETRY_OLD_MS = 86_400_000;
 const NOT_FOUND = 404;
+const ON = "1";
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
@@ -44,7 +45,8 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   const raw = new Uint8Array(await req.arrayBuffer());
   if (raw.byteLength > MAX_BODY) throw new ApiFail(413, "too_large", "请求体过大");
   const sig = (req.headers.get(HXOA_PUSH_SIG_HEADER) ?? "").trim().toLowerCase();
-  if (!sig || !safeEqual(sig, await pushSign(await hub.of(row.u).openText(row.secret), raw))) throw unauthorized("推送签名不正确");
+  const secret = await hub.of(row.u).openText(row.secret);
+  if (!sig || !safeEqual(sig, await pushSign(secret, raw))) throw unauthorized("推送签名不正确");
   let parsed: unknown;
   try {
     parsed = JSON.parse(new TextDecoder().decode(raw));
@@ -59,6 +61,7 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   } else {
     if (hub.live.tokenSeen(conn, msg, now) === "replay") return json({ ok: true, ignored: "replay" });
     hub.live.token(conn, msg);
+    hub.live.touch(conn, now);
     hub.taken.event(conn, msg);
   }
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
@@ -78,7 +81,15 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
     const c = hub.parkedConn(conn, now);
     if (c) await hub.watch.pushed(c, now, changed, c.down).catch((e: unknown) => console.error("心跳提醒失败:", e));
   }
-  return json({ ok: true });
+  const res = json({ ok: true });
+  if (req.headers.get(HEADER_HXOA_NEXT) === ON && workerMay(hub, conn, now)) res.headers.set(HEADER_HXOA_NEXT, JSON.stringify({ s: secret }));
+  return res;
+}
+
+/** Worker 能不能替 Hub 收这台的推送 (#1806): 登记好且交过总览公钥, 没有节流攒下的进度卡, 不在断线待恢复; 否则不交密钥, 下一条照原路进 Hub。 */
+function workerMay(hub: HxoaHub, conn: string, now: number): boolean {
+  const row = hub.push.get(conn);
+  return row?.state === "on" && row.ov === 1 && !hub.cards.dirtyIn(conn) && !hub.parkedConn(conn, now)?.down;
 }
 
 /** 接入的在线或内容变了: 群信息 "工作区" 段与活动页 (refresh.data, 代替每 5 秒轮询, #1189) 跟着重取; 只发帧, 不落库。 */
@@ -116,10 +127,13 @@ type Relay = { readyState: number; deserializeAttachment(): unknown; serializeAt
 const relaysOf = (core: Core | undefined, conn: string): Relay[] =>
   ((core?.ctx?.host?.getWebSockets(HXOA_WS_TAG_PREFIX + conn) ?? []) as unknown as Relay[]).filter((w) => w.readyState === WS_OPEN && (w.deserializeAttachment() as Attachment | null)?.hxoa === conn);
 
-/** 群信息 "工作区" 段与进度卡要不要更新 (#1169 #1426): 令牌事件总要; 心跳内容变了, 或隔了够判离线的时间又来了 (离线变在线) 才要。 */
+/** 心跳的可见指纹 (Hub 判变没变, Worker 判吞不吞同一个, #1806): 去掉 at 与各条的 last。 */
+export const beatSig = (msg: HxoaHeartbeat): string => fnv(JSON.stringify({ ...msg, at: 0, lanes: msg.lanes.map(({ last: _, ...l }) => l) }));
+
+/** 群信息 "工作区" 段与进度卡要不要更新 (#1169 #1426): 名单变了 (created / deleted) 要, 只动在线点的令牌事件并进下一次心跳 (#1806); 心跳内容变了, 或隔了够判离线的时间又来了 (离线变在线) 才要。 */
 export function beatChanged(conn: string, msg: HxoaPushMsg, now: number, core?: Core): boolean {
-  if (msg.type !== "heartbeat") return true;
-  const sig = fnv(JSON.stringify({ ...msg, at: 0, lanes: msg.lanes.map(({ last: _, ...l }) => l) }));
+  if (msg.type !== "heartbeat") return msg.event === "created" || msg.event === "deleted";
+  const sig = beatSig(msg);
   const relays = relaysOf(core, conn);
   const was = beats.get(conn) ?? relays.map((w) => (w.deserializeAttachment() as Attachment).hxoaBeat).find((b) => b);
   const mark = { sig, at: now };

@@ -55,7 +55,7 @@ test("重放: 同一心跳再来, 更早的, 离服务端时间超过 5 分钟�
   assert.equal((await t.audit("u_pa")).body.events.length, 0);
 });
 
-test("推送新鲜时读状态用推送, 不打 hxoad; 名单取最近一次轮询; 令牌事件改名单与在线", async () => {
+test("推送新鲜时读状态用推送, 不打 hxoad; 名单取最近一次轮询; 令牌事件改名单, 在线点跟下一次心跳", async () => {
   const t = await setup();
   await t.send(beat(T0, [{ tok: "c3d4", label: "hark", agent: "impl", ws: "a1b2", state: "idle", last: goTime(T0 - 5000), step: "3/3", ckpt: "ship: PR 开了" }]));
   const first = await t.read(T0 + 1000);
@@ -75,7 +75,10 @@ test("推送新鲜时读状态用推送, 不打 hxoad; 名单取最近一次轮�
   await t.send(tokenEv(T0 + 3000, "created", "a7a8", "claude"), T0 + 3000);
   await t.send(tokenEv(T0 + 3000, "deleted", "c3d4"), T0 + 3000);
   const after = await t.read(T0 + 4000);
-  assert.deepEqual(after.agents.map((a) => [a.tok, a.name, a.online]), [["e5e6", "codex", true], ["a7a8", "claude", false]]);
+  assert.deepEqual(after.agents.map((a) => [a.tok, a.name, a.online]), [["e5e6", "codex", false], ["a7a8", "claude", false]], "connected / bye 只动在线点, 等下一次心跳 (#1806)");
+  await t.send(beat(T0 + 60_000, [], ["e5e6"]), T0 + 60_000);
+  const next = await t.read(T0 + 61_000);
+  assert.deepEqual(next.agents.map((a) => [a.tok, a.online]), [["e5e6", true], ["a7a8", false]], "下一次心跳带上在线变化");
   assert.equal(t.f.calls.length, before);
 });
 
@@ -266,7 +269,7 @@ test("总览转发 (#1115 P3): 推给交过公钥的 hxoad, 带推送密钥签�
 });
 
 // #1169: 群信息 "工作区" 段不再每 8 秒问, hxoad 推来的在线与进度有变化时 Hub 推 workspace_update 帧
-test("心跳内容变了, 令牌事件, 离线后又来心跳才推 workspace_update; 同样的心跳不推", async () => {
+test("心跳内容变了, 名单变了的令牌事件, 离线后又来心跳才推 workspace_update; 同样的心跳不推", async () => {
   const t = await setup();
   const ws = t.connect({ uid: "u_in", member: true }) as unknown as { frames: { t: string; conn?: string }[] };
   const n = () => ws.frames.filter((f) => f.t === "workspace_update").length;
@@ -281,7 +284,9 @@ test("心跳内容变了, 令牌事件, 离线后又来心跳才推 workspace_up
   await t.send(beat(T0 + 120_000, [], ["c3d4"]), T0 + 120_000);
   assert.equal(n(), 2, "在线的令牌变了");
   await t.send(tokenEv(T0 + 130_000, "connected", "e5f6"), T0 + 130_000);
-  assert.equal(n(), 3, "令牌事件");
+  assert.equal(n(), 2, "只动在线点的令牌事件并进下一次心跳 (#1806), 当拍不推");
+  await t.send(tokenEv(T0 + 131_000, "created", "a7a8", "claude"), T0 + 131_000);
+  assert.equal(n(), 3, "名单变了的令牌事件当拍推");
   const late = T0 + 120_000 + HXOA_PUSH_OFFLINE_MS + 1000;
   await t.send(beat(late, [], ["c3d4"]), late);
   assert.equal(n(), 4, "隔了够判离线的时间又来心跳");
