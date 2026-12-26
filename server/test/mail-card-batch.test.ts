@@ -13,7 +13,7 @@ import { meteredSql } from "./metered";
 import { memSql } from "./sql";
 import { fakeVps } from "./vps-fake";
 
-// #1608: 聚合卡的落库改动按窗口合并; 第一封立刻落库, 窗口内的只发实时帧, 到点一次改; 要响铃的不排队
+// #1608: 聚合卡的落库改动按窗口 (15 分钟) 合并; 第一封立刻落库, 窗口内的只发实时帧, 到点一次改; 要响铃的不排队
 const TS = 1_800_000_000_000;
 const CARD = `${MAIL_CARD_SOURCE}|inbox`;
 const INSERT_EV = /^\s*INSERT INTO ev \(/;
@@ -75,6 +75,21 @@ test("窗口内来了验证码信: 不排队, 连同攒着的立刻落库并响�
   h.m.reset();
   await h.svc().flushCard(h.t.core);
   assert.equal(h.m.statements(UPDATE_EV).length, 0);
+});
+
+test("实例在窗口里被回收: 攒着的信存在 VPS, 窗口到点的那一探照样一次落库, 封数不丢", async () => {
+  const h = harness();
+  for (let i = 1; i <= 4; i++) await mailIn(h.t.core, news(i), "cf");
+  Object.assign(h.svc(), { batch: null, wrote: 0, restored: false });
+  h.clock.now += CARD_BATCH_MS;
+  h.m.reset();
+  await h.svc().flushCard(h.t.core);
+  assert.equal(h.m.statements(UPDATE_EV).length, 1);
+  assert.equal(card(h).data.mailCard?.n, 4);
+  h.m.reset();
+  Object.assign(h.svc(), { batch: null, wrote: 0, restored: false });
+  await h.svc().flushCard(h.t.core);
+  assert.equal(h.m.statements(UPDATE_EV).length, 0, "落过的不再落");
 });
 
 test("距上次落库超过窗口的第一封立刻落库", async () => {
