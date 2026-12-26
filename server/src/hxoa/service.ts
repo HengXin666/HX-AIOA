@@ -1,3 +1,4 @@
+import { stable } from "../schema-ver";
 import { HXOA_ACTIVITY_OLD, HXOA_KIND_ADMIN, HXOA_KIND_AGENT, HXOA_MAX_CONNS, hxoaFreeLabel, hxoadKbPath, kbRepoHits, hxoaParentDir, hxoaLazyClone, parseHxoaActivity, type HxoaActivity, type HxoaAgentActivity, type HxoaBrowse, type HxoaConn, type HxoaConnInput, type HxoaHello, type HxoaNewHome, type HxoaNewToken, type HxoaState, type HxoaWsInput, type HxoaWsPatch, type KbHit } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -126,12 +127,12 @@ export class HxoaService {
     return this.env.TOKEN_SECRET || this.env.AUTH_TOKEN;
   }
 
-  private rows(): Row[] {
-    return this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.conn} WHERE u = ? ORDER BY at`, this.uid).toArray();
+  private rows(): Row[] { // 接入行几乎不改, 云 Agent 每条回调都要读 (#1623): 走稳定结果缓存, 本 DO 增删改这张表就作废
+    return stable<Row>(this.sql, HT.conn, `SELECT ${COLS} FROM ${HT.conn} WHERE u = ? ORDER BY at`, this.uid);
   }
 
   private row(id: string): Row {
-    const r = this.sql.exec<Row>(`SELECT ${COLS} FROM ${HT.conn} WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
+    const r = stable<Row>(this.sql, HT.conn, `SELECT ${COLS} FROM ${HT.conn} WHERE id = ? AND u = ?`, id, this.uid)[0];
     if (!r) throw new ApiFail(404, "not_found", NO_CONN);
     if (r.kind !== HXOA_KIND_ADMIN) throw new ApiFail(409, HXOA_CODE, LEGACY);
     return r;
