@@ -1,23 +1,31 @@
 import { CLOUD_AGENT_TIMEOUT_MS, CLOUD_QUOTA_BATCH_CONCURRENCY, CLOUD_QUOTA_SERVE_MS, PATH_CLOUD_AGENT_ACCOUNT_QUOTAS, QUERY_CLOUD_AGENT_ACCOUNT_IDS } from "@hx-aioa/protocol";
 import { GET, POST } from "../constants";
-import { HEADER_GW_FILL, HEADER_GW_PLAN, type HubStub } from "../ctx/agents-route";
-import { GW_NEXT_TTL_MS, gwNextWho } from "../ctx/agents-next";
+import { HEADER_GW_FILL, type HubStub } from "../ctx/agents-route";
+import { GW_NEXT_TTL_MS, HEADER_GW_NEXT, gwNextWho } from "../ctx/agents-next";
 import { HEADER_UPGRADE } from "../ctx/constants";
 import { compilePath } from "../route-table";
-import { quotaStale } from "./account-ops";
 import { gwFetchAll, parseGwHits, type GwFetch, type GwHit } from "./gw-prefetch";
 import { PREFIX, type CloudAgentService } from "./service";
 
-// 一批账号额度的网关等待移出 DO (#23241): Worker 先问要取哪些, 自己等网关, 再把原文交回 Hub 在作用域里重放; 外部带来的两个头在 Worker 入口已剥掉
+// 一批账号额度的网关等待移出 DO (#23241): Worker 记着出网前缀时自己等网关, 再把原文交回 Hub 在作用域里重放; 没记着照原路一拍进 Hub; 外部带来的这些头在 Worker 入口已剥掉
 const ON = "1";
 const RE = compilePath(PATH_CLOUD_AGENT_ACCOUNT_QUOTAS);
 
-/** Hub 侧: 这批里缓存不新鲜也没在取的账号, 各一条要代取的额度 GET (地址与单个接口出网的完全一样); 全命中给空, 照原路回。 */
-export async function quotaPlan(svc: CloudAgentService, id: string, ids: readonly string[], now = Date.now()): Promise<GwFetch[]> {
-  const stale = quotaStale(svc, id, ids, now);
-  if (!stale.length) return [];
-  const d = await svc.direct(id);
-  return stale.map((a) => ({ url: `${d.base}${PREFIX}/accounts/${encodeURIComponent(a)}/quota`, token: d.token, ms: CLOUD_AGENT_TIMEOUT_MS }));
+/** Hub 侧: 一拍答完后交 Worker 记的出网前缀 (#23241 第四刀): 拿这批第一个账号的额度地址当样子, 接入不在线等取不到就不给, Worker 下次照一拍 Hub 现取。 */
+export async function quotaNext(svc: CloudAgentService, id: string, ids: readonly string[]): Promise<GwFetch[]> {
+  if (!ids.length) return [];
+  const d = await svc.direct(id).catch(() => null);
+  return d ? [{ url: `${d.base}${PREFIX}/accounts/${encodeURIComponent(ids[0]!)}/quota`, token: d.token, ms: CLOUD_AGENT_TIMEOUT_MS }] : [];
+}
+
+/** Worker 侧: Hub 回包头里交的前缀清单, 形状不对当没有。 */
+function parseNext(raw: string | null): GwFetch[] | null {
+  try {
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    return Array.isArray(v) && v.length && v.every((f) => !!f && typeof f.url === "string" && typeof f.token === "string" && typeof f.ms === "number") ? (v as GwFetch[]) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Hub 侧: Worker 交回的结果里能重放的 (成功, 网关回错, 超时); Worker 连不上的不重放, 由 Hub 照原路现取。 */
@@ -56,8 +64,8 @@ async function fetchPaced(list: GwFetch[], net: typeof fetch): Promise<GwHit[]> 
 }
 
 /**
- * Worker 侧: 记着这把令牌在这个网关的出网前缀就一拍: Worker 自己按 Hub 缓存时限跳过刚取过的账号, 其余按并发 2 代取, 带 fill 头一次交回 (Hub 缓存没命中又没代取到的照原路现取);
- * 没记着照两拍先问清单。清单空或 Hub 没给清单时原样回它的答复。
+ * Worker 侧 (#23241 第四刀): 记着这把令牌在这个网关的出网前缀就一拍: Worker 自己按 Hub 缓存时限跳过刚取过的账号, 其余按并发 2 代取, 带 fill 头一次交回 (Hub 缓存没命中又没代取到的照原路现取);
+ * 没记着也只一拍: 照原路 GET 进 Hub, 在 Hub 里等网关 (预警与同组切换照原路判), 回包头带下次的出网前缀, Worker 记下并剥掉; 不再先问清单再交回 (实例内记不住时请求翻倍)。
  */
 export async function quotasViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch, cache: QuotaPlanCache = plans, now = Date.now()): Promise<Response | null> {
   const m = req.method === GET && !req.headers.has(HEADER_UPGRADE) ? RE.exec(url.pathname) : null;
@@ -65,23 +73,28 @@ export async function quotasViaWorker(hub: HubStub, req: Request, url: URL, head
   const who = await gwNextWho(req.headers.get("Authorization"));
   const key = who ? `${who}\n${m[1]}` : null;
   const known = key ? cache.get(key, now) : null;
-  let list: GwFetch[];
-  if (known) {
-    const ids = [...new Set((url.searchParams.get(QUERY_CLOUD_AGENT_ACCOUNT_IDS) ?? "").split(",").filter(Boolean))];
-    list = ids.filter((a) => now - (known.got.get(a) ?? 0) >= CLOUD_QUOTA_SERVE_MS).map((a) => ({ url: known.prefix + encodeURIComponent(a) + "/quota", token: known.token, ms: known.ms }));
-  } else {
+  const ids = [...new Set((url.searchParams.get(QUERY_CLOUD_AGENT_ACCOUNT_IDS) ?? "").split(",").filter(Boolean))];
+  if (!known) {
     const ask = new Headers(headers);
-    ask.set(HEADER_GW_PLAN, ON);
-    const first = await hub.fetch(new Request(req, { headers: ask }));
-    if (first.headers.get(HEADER_GW_PLAN) !== ON) return first;
-    list = ((await first.json()) as { fetch: GwFetch[] }).fetch;
-    if (key) cache.set(key, list, now);
+    if (key) ask.set(HEADER_GW_NEXT, ON);
+    const res = await hub.fetch(new Request(req, { headers: ask }));
+    if (!res.headers.has(HEADER_GW_NEXT)) return res;
+    const next = res.ok && key ? parseNext(res.headers.get(HEADER_GW_NEXT)) : null;
+    if (next && key) {
+      cache.set(key, next, now);
+      // Hub 刚答完这批, 它的缓存时限内 Worker 不再代取它们
+      const k = cache.get(key, now);
+      if (k) for (const a of ids) k.got.set(a, now);
+    }
+    const out = new Response(res.body, res);
+    out.headers.delete(HEADER_GW_NEXT);
+    return out;
   }
+  const list = ids.filter((a) => now - (known.got.get(a) ?? 0) >= CLOUD_QUOTA_SERVE_MS).map((a) => ({ url: known.prefix + encodeURIComponent(a) + "/quota", token: known.token, ms: known.ms }));
   const all = await fetchPaced(list, net);
   const hits = all.filter((h) => h.status === undefined || !AUTH_FAIL.has(h.status));
-  const k = key ? cache.get(key, now) : null;
   if (key && hits.length < all.length) cache.drop(key);
-  else if (k) for (const h of hits) if (h.status !== undefined && h.status < 400) k.got.set(decodeURIComponent(h.url.slice(k.prefix.length).replace(/\/quota$/, "")), now);
+  else for (const h of hits) if (h.status !== undefined && h.status < 400) known.got.set(decodeURIComponent(h.url.slice(known.prefix.length).replace(/\/quota$/, "")), now);
   const h = new Headers(headers);
   h.set(HEADER_GW_FILL, ON);
   h.set("Content-Type", "application/json");
