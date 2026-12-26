@@ -90,6 +90,18 @@ export const AOP_POINTS_MSG = {
     core: "core:pin-list-pass (server/src/msg-pin/points.ts)",
     issue: "#1033",
   },
+  // 系统提醒 (#1743): 所有服务发给人的提醒都过这里, 定档 need_me / result / log 与去处; uid 是收件账号; core: log 不生成消息, need_me 进收件箱并推送, result 静默进所属群;
+  // retract 撤掉同 key 的那条 (处理完, 恢复了); 插件与主人可改档, 改去处, 改正文或短路
+  "notice.emit": {
+    run: "server",
+    sync: false,
+    subject: "recipient",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), via: ctx("SourceRef"), kind: ctx("string"), level: scalar("NoticeLevel"), text: scalar("string"), title: scalar("string?"), room: scalar("string?"), key: ctx("string?"), retract: scalar("boolean?") },
+    output: { posted: scalar("boolean"), id: scalar("string?") },
+    core: "core:notice-levels (server/src/notice/emit.ts)",
+    issue: "#1743",
+  },
   // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
   "bot.send": {
     run: "server",

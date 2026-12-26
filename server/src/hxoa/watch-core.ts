@@ -1,5 +1,5 @@
 import type { HxoaActivity } from "@hx-aioa/protocol";
-import type { PluginNotice } from "../plugins/sdk/notify";
+import type { WatchNotice } from "./watch";
 import { HxoaDown, type HxoaDownState } from "./service";
 import { HxoaWatch, type WatchConn } from "./watch";
 
@@ -12,7 +12,7 @@ export type WatchItem = WatchConn & { base: string; token: string; down?: HxoaDo
 
 /** 一轮里要 Hub 做的事, 攒成一次 RPC; 空闲时一轮什么都没有, 不叫 Hub。 */
 export type WatchOp =
-  | { t: "notify"; u: string; n: PluginNotice }
+  | { t: "notify"; u: string; n: WatchNotice }
   | { t: "down"; u: string; id: string; at: number }
   | { t: "sent"; u: string; id: string }
   | { t: "up"; u: string; id: string };

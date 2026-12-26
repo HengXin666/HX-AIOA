@@ -1,23 +1,13 @@
-import { SHARE_NOTICE_ROOM, SHARE_NOTICE_TITLE, selfChannel, shareInviteText, type RouteInfo, type ShareView } from "@hx-aioa/protocol";
-import { messageInput } from "../api-events";
+import { SHARE_NOTICE_TITLE, shareInviteText, type ShareView } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { hintRoute } from "../rules/engine";
+import { emitNotice } from "../notice/emit";
 
 const SOURCE = { id: "system:share", name: SHARE_NOTICE_TITLE, icon: "share-2" };
 
 /**
- * 共享邀请通知 (#204): 内核发的唯一一种, 进被邀请人自己的通知群 self:<uid>:share (只有他看得到),
- * 文案统一由内核生成; 插件不能发通知。
+ * 共享邀请通知 (#204): 另一个真人邀请我, 要我知道 (need_me), 经 notice.emit 进被邀请人自己的收件箱 (#1743);
+ * 文案统一由内核生成; 插件不能发通知。子号只走长连, 厂商推送与 Web Push 只发到主人的设备 (core: 按收件人定)。
  */
 export async function inviteNotice(core: Core, v: ShareView): Promise<void> {
-  const uid = v.member;
-  const channel = selfChannel(uid, SHARE_NOTICE_ROOM);
-  if (!core.chats.chat(channel)) core.chats.patchChat(channel, { title: SHARE_NOTICE_TITLE });
-  const owner = uid === core.users.ownerId();
-  if (!owner && !core.rooms.member(channel, uid)) core.rooms.add(channel, uid, "member");
-  const input = messageInput({ text: shareInviteText(v.ownerName, v.role, v.label, v.title, v.pluginName) });
-  if (typeof input === "string") return;
-  // 邀请要响一下 (另一个真人发起的); 子号只走长连 (它在线的设备会响), 厂商推送与 Web Push 只发到主人的设备
-  const via: RouteInfo = hintRoute(owner ? "loud" : "room", "共享邀请");
-  await core.pipeline.fromInput({ ...input, channel }, { source: SOURCE, sourceInfo: null }, via);
+  await emitNotice(core, { uid: v.member, via: SOURCE, kind: SOURCE.id, level: "need_me", text: shareInviteText(v.ownerName, v.role, v.label, v.title, v.pluginName) });
 }

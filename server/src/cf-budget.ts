@@ -3,7 +3,6 @@ import { capOn } from "./deploy-caps";
 import { CF_LIMITS, cfUsageBetween } from "./api-cf";
 import { GET, POST } from "./constants";
 import { type Core, OWNER, type Route, route } from "./core";
-import { messageInput } from "./api-events";
 import { clampInt, fail, json } from "./http";
 import { systemNotice } from "./system-notice";
 
@@ -54,8 +53,7 @@ function noticeText(title: string, d: Pick<CfDay, "items" | "over" | "top">): st
 }
 
 async function notify(core: Core, text: string): Promise<void> {
-  const input = messageInput({ text });
-  if (typeof input !== "string") await systemNotice(core, input, SOURCE);
+  await systemNotice(core, "need_me", SOURCE, text);
 }
 
 /** 前一天 (UTC) Hub 计量按入口汇总, 读写从大到小。 */

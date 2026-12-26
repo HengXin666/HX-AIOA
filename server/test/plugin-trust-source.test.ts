@@ -75,7 +75,7 @@ async function setup() {
   return { market, kernel, trust, notices, publish, core: core as never };
 }
 
-test("整源信任: 私有源的新版没提权就自动放行, 记审计发通知", async () => {
+test("整源信任: 私有源的新版没提权就自动放行, 记审计不发消息 (#1743)", async () => {
   const s = await setup();
   assert.ok(s.market.isPrivate(SRC));
   s.trust.putSource(SRC, { by: OWNER, at: 1 });
@@ -85,7 +85,7 @@ test("整源信任: 私有源的新版没提权就自动放行, 记审计发通�
   assert.equal(s.kernel.get(ID)!.meta.version, "1.1.0");
   assert.equal(s.trust.get(ID)?.via, SRC);
   assert.equal(s.trust.get(OTHER)?.via, SRC);
-  assert.equal(s.notices.length, 1);
+  assert.equal(s.notices.length, 0, "放行成功只记审计");
   assert.deepEqual(await trustSweep(s.core), []);
 });
 

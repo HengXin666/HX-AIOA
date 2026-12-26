@@ -1,11 +1,10 @@
-import { FN_ICON, type RouteInfo, type TodoGh, type TodoItem, type TodoState } from "@hx-aioa/protocol";
-import { messageInput } from "../api-events";
+import { FN_ICON, type TodoGh, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { emitNotice } from "../notice/emit";
 import type { Core } from "../core";
 import { syncTodos } from "../plugins/api-todos";
 import { graphql } from "./client";
 import { ghOf as ghHub, ghUsers } from "./gate";
 import { seesRoom } from "../perm";
-import { hintRoute } from "../rules/engine";
 import { todoSvc } from "../plugins/todo-svc";
 import type { HookFresh } from "../github/hook-fresh";
 import type { TodoLinked } from "../plugins/todos";
@@ -14,7 +13,6 @@ import type { TodoLinked } from "../plugins/todos";
 const CHUNK = 40;
 const SYNC_GAP = 5 * 60_000;
 const NOTICE_SOURCE = { id: "system:gh", name: "GitHub 同步", icon: FN_ICON.github };
-const NOTICE_ROUTE: RouteInfo = hintRoute("quiet", "GitHub 同步");
 const FIELDS = "state title comments { totalCount } parent { number } subIssuesSummary { total }";
 const FIELDS_LITE = "state title comments { totalCount }";
 
@@ -73,11 +71,9 @@ async function fetchChunk(token: string, hits: Hit[]): Promise<Map<string, Issue
   return out;
 }
 
+// 待办自动完成是执行日志 (#1743): 待办本身的完成状态就是记录, 不往群里发消息
 async function notice(core: Core, channel: string, text: string): Promise<void> {
-  const input = messageInput({ text });
-  if (typeof input === "string") return;
-  input.channel = channel;
-  await core.pipeline.fromInput(input, { source: NOTICE_SOURCE }, NOTICE_ROUTE);
+  await emitNotice(core, { uid: core.users.ownerId(), via: NOTICE_SOURCE, kind: NOTICE_SOURCE.id, level: "log", room: channel, text });
 }
 
 const keyOf = (h: Hit) => `${h.item.repo!.toLowerCase()}#${h.item.issue}`;

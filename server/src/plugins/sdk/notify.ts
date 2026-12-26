@@ -1,7 +1,6 @@
-import { MAX_LIVE_ACTIONS, MAX_LIVE_LABEL, MAX_REMIND_AHEAD_MS, checkLive, checkViewAct, navHref, parseMsgCard, parseNavTarget, pluginChannel, selfChannel, type EventAction, type LiveInfo, type MsgCard, type NavTarget, type RouteInfo, type ViewScalar } from "@hx-aioa/protocol";
-import { messageInput } from "../../api-events";
+import { MAX_LIVE_ACTIONS, MAX_LIVE_LABEL, MAX_REMIND_AHEAD_MS, checkLive, checkViewAct, parseMsgCard, parseNavTarget, pluginChannel, selfChannel, type EventAction, type NoticeLevel, type LiveInfo, type MsgCard, type NavTarget, type RouteInfo, type ViewScalar } from "@hx-aioa/protocol";
 import type { Core } from "../../core";
-import { tombstoneOf } from "../../recall";
+import { currentNoticeEv, emitNotice } from "../../notice/emit";
 import { hintRoute } from "../../rules/engine";
 
 /**
@@ -14,12 +13,11 @@ import { hintRoute } from "../../rules/engine";
  * at (#223): 定时本机提醒 (毫秒时刻), 手机先收下排本机闹钟, 到点才弹 (断网也弹); 发出时不响, 只走长连。
  * card (#685): 聚合卡片 (正文, 折叠的操作, 图片与文件), 两端在气泡里画, 系统通知仍用 text; 和 key 一起给就能原地长内容。
  */
-export type PluginNotice = { text: string; title?: string; open?: NavTarget; route?: RouteInfo; key?: string; live?: LiveInfo; actions?: NoticeAction[]; at?: number; card?: MsgCard };
+export type PluginNotice = { level?: NoticeLevel; text: string; title?: string; open?: NavTarget; route?: RouteInfo; key?: string; live?: LiveInfo; actions?: NoticeAction[]; at?: number; card?: MsgCard };
 export type NoticeAction = { call: string; label: string; view: string; style?: "primary" | "danger"; args?: Record<string, ViewScalar>; input?: string };
 // 群标题与发送者; 不给就用插件清单里的名字
 export type NoticeLook = { group?: string; source?: { id: string; name: string; icon?: string } };
 
-const WS = "ws";
 // 插件清单没给图标时插件通知的发送者图形 (#859, 协议 SENDER_GLYPH_PREFIX)
 const PLUGIN_ICON = "puzzle";
 export const PLUGIN_NOTICE_ROUTE: RouteInfo = hintRoute("loud", "插件提醒");
@@ -57,41 +55,42 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
   const card = n.card === undefined ? undefined : parseMsgCard(n.card);
   if (typeof card === "string") throw new Error(card);
   if (n.at !== undefined && !(Number.isInteger(n.at) && n.at > 0 && n.at <= Date.now() + MAX_REMIND_AHEAD_MS)) throw new Error("at 要是 30 天内的毫秒时刻");
-  const owner = uid === core.users.ownerId();
-  const channel = pluginNoticeChannel(core, plugin, uid);
   const name = look.group ?? core.kernel?.get(plugin)?.manifest.name ?? plugin;
-  if (!core.chats.chat(channel)) core.chats.patchChat(channel, { title: name });
-  if (!owner && !core.rooms.member(channel, uid)) core.rooms.add(channel, uid, "member");
-  const input = messageInput({ text: n.text, ...(n.title ? { title: n.title } : {}) });
-  if (typeof input === "string") return;
-  if (open && input.kind === "event") input.data = { ...input.data, open, url: navHref(open) };
-  if (n.live && input.kind === "event") input.data = { ...input.data, live: n.live };
-  if (card && input.kind === "event") input.data = { ...input.data, card };
-  if (n.at !== undefined && input.kind === "event") input.data = { ...input.data, remind: { at: n.at } };
-  if (actions) input.actions = actions;
-  if (n.key) input.dedupeKey = `${plugin}:${uid}:${n.key}`;
-  const route = n.route ?? PLUGIN_NOTICE_ROUTE;
-  // 子号只走长连; 静默的实时更新与定时提醒也只走长连, 免得离线推送现在就响
-  const quiet = !owner || n.live?.silent || n.at !== undefined;
-  const via: RouteInfo = quiet ? { ...route, channels: route.channels.filter((c) => c === WS) } : route;
+  // 自带会话的 (云 Agent) 留在自己的群; 其余插件提醒进收件人的收件箱, 发送者统一是 "通知" (#1743)
+  const room = look.group ? groupOf(core, plugin, uid, name) : undefined;
   const icon = core.kernel?.get(plugin)?.manifest.icon ?? PLUGIN_ICON;
-  await core.pipeline.fromInput({ ...input, channel }, { source: sourceOf(plugin, look, name, icon), sourceInfo: null }, via);
+  await emitNotice(core, {
+    uid,
+    via: sourceOf(plugin, look, name, icon),
+    kind: plugin,
+    level: n.level ?? (look.group ? "result" : "need_me"),
+    text: n.text,
+    ...(n.title ? { title: n.title } : {}),
+    ...(room ? { room } : {}),
+    ...(n.key ? { key: n.key } : {}),
+    ...(n.route ? { route: n.route } : {}),
+    ...(open ? { open } : {}),
+    ...(actions ? { actions } : {}),
+    ...(n.live ? { live: n.live } : {}),
+    ...(card ? { card } : {}),
+    ...(n.at !== undefined ? { at: n.at } : {}),
+  });
+}
+
+function groupOf(core: Core, plugin: string, uid: string, name: string): string {
+  const channel = pluginNoticeChannel(core, plugin, uid);
+  if (!core.chats.chat(channel)) core.chats.patchChat(channel, { title: name });
+  if (uid !== core.users.ownerId() && !core.rooms.member(channel, uid)) core.rooms.add(channel, uid, "member");
+  return channel;
 }
 
 const sourceOf = (plugin: string, look: NoticeLook, name: string, icon?: string) => look.source ?? { id: `system:${plugin}`, name, ...(icon ? { icon } : {}) };
 
 /** key 对应的那条现在的样子 (没删的), 调用方据此判断内容变没变; 没有返回 undefined。 */
-export async function currentNotice(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}) {
-  const ev = await core.store.byDedupe(`${sourceOf(plugin, look, plugin).id}|${plugin}:${uid}:${key}`);
-  return ev && !ev.deleted ? ev : undefined;
-}
+export const currentNotice = (core: Core, plugin: string, uid: string, key: string) => currentNoticeEv(core, { kind: plugin, uid, key });
 
-/** 撤掉 key 对应的那条 (ctx.unnotify): 换成删除墓碑, 各端删掉消息并撤掉系统通知与本机提醒; 没有就返回 false。 */
-export async function unnotifyPlugin(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}): Promise<boolean> {
-  const ev = await core.store.byDedupe(`${sourceOf(plugin, look, plugin).id}|${plugin}:${uid}:${key}`);
-  if (!ev || ev.deleted) return false;
-  const saved = await core.store.put(tombstoneOf(ev, "delete", Date.now()));
-  await core.files.track(ev, saved);
-  core.sockets.deliverEv(saved);
-  return true;
+/** 撤掉 key 对应的那条 (ctx.unnotify): 经 notice.emit 撤掉, 各端删掉消息并撤掉系统通知与本机提醒; 没有就返回 false。 */
+export async function unnotifyPlugin(core: Core, plugin: string, uid: string, key: string): Promise<boolean> {
+  const name = core.kernel?.get(plugin)?.manifest.name ?? plugin;
+  return (await emitNotice(core, { uid, via: { id: `system:${plugin}`, name }, kind: plugin, level: "log", text: "", key, retract: true })).posted;
 }

@@ -10,7 +10,6 @@ subtle.timingSafeEqual ??= (a, b) => timingSafeEqual(a, b);
 const { HxoaHub, hxoaPlugin } = await import("../src/hxoa/plugin");
 const { HxoaService } = await import("../src/hxoa/service");
 const { WatchCore } = await import("../src/hxoa/watch-core");
-const { HxoaWatch } = await import("../src/hxoa/watch");
 const { handleHxoaPush, pushSign } = await import("../src/hxoa/push");
 
 type WatchItem = import("../src/hxoa/watch-core").WatchItem;
@@ -148,37 +147,18 @@ test("推送断了 (#1428): 3 分钟没心跳, 半小时 cron 把接入放回清
   assert.equal(t.box.hub.mappings.flagged(`watch_park:${t.c.id}`), false, "标记清掉");
 });
 
-test("心跳驱动提醒 (#1428): 命令跨过 10 分钟只提醒一次; 心跳变了拉活动, 新计划提醒与轮询同键同文", async () => {
+test("心跳不拉活动 (#1743): 命令跑了半小时, 中途定了新计划, 都是执行日志, 不拉活动也不发消息", async () => {
   const since = T0 + 30_000;
   let plan = { steps: ["协议", "服务端", "界面"], done: 1, at: iso(T0 - 60 * MIN) };
   const t = await rig((now) => [agent(now, { current: { op: "exec", target: "npm test", since: iso(since) }, plan })]);
   for (let i = 0; i < 30; i++) (t.now.t += MIN, await t.beat());
-  const stuck = t.notes.filter((n) => /一条命令跑了/.test(n.title ?? ""));
-  assert.equal(stuck.length, 1, JSON.stringify(t.notes));
-  assert.match(stuck[0]!.title ?? "", /一条命令跑了 1[01] 分钟/);
-  assert.equal(t.st.acts, 2, "首个心跳一次, 卡住时刻一次");
-  assert.equal(t.notes.length, 1);
-  // 定了新计划: 心跳内容跟着变
   t.now.t += MIN;
   plan = { steps: ["a", "b"], done: 0, at: iso(t.now.t - 20_000) };
   await t.beat({ online: [] });
-  const got = t.notes.filter((n) => /定了新计划/.test(n.title ?? ""));
-  assert.equal(got.length, 1);
-  // 同一份活动走轮询那条路
-  const polled: Notice[] = [];
-  const w = new HxoaWatch({
-    conns: () => [{ u: OWNER, id: t.c.id, name: "家里" }],
-    enabled: () => true,
-    activity: () => t.box.hub.of(OWNER).activity(t.c.id),
-    notify: async (_u, n) => void polled.push(n),
-    isDown: () => false,
-    down: () => ({ since: 0, sent: false }),
-    downSent: () => undefined,
-    up: () => null,
-  });
-  await w.tick(t.now.t);
-  assert.deepEqual(got[0], polled.find((n) => /定了新计划/.test(n.title ?? "")));
+  assert.equal(t.notes.length, 0, JSON.stringify(t.notes));
+  assert.equal(t.st.acts, 0, "推送在线的接入心跳就是在线, 不再为提醒拉活动");
 });
+
 
 test("Hub 重启 (#1428): 标记还在, 3 分钟内还没心跳也不重同步; 过了 3 分钟没心跳放回轮询", async () => {
   const t = await rig();
