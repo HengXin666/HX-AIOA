@@ -48,7 +48,7 @@ internal object V1Decode {
             rev = o.optLong("rev"),
             ts = o.optLong("ts"),
             kind = kind,
-            source = SourceRef(src.optString(KEY_ID), src.optString(KEY_NAME).ifEmpty { src.optString(KEY_ID) }, opt(src, "icon"), opt(src, "type"), opt(src, KEY_KIND), opt(src, KEY_MODE)),
+            source = SourceRef(src.optString(KEY_ID), src.optString(KEY_NAME).ifEmpty { src.optString(KEY_ID) }, opt(src, "icon"), opt(src, "type"), opt(src, KEY_KIND), opt(src, KEY_MODE), CtxJson.face(src).takeIf { it != AgentFace() }),
             subject = opt(o, KEY_SUBJECT),
             channel = opt(o, KEY_CHANNEL),
             priority = o.optString("priority", Constants.PRIORITY_HAPPENING),
