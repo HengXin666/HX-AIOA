@@ -2,6 +2,7 @@ import { CTX_MENTION_PREFIX, type Envelope, type Topic, type TopicEdit, type Top
 import { ensureColumns, hasTable } from "../schema";
 import type { TopicStatRow } from "../store";
 import type { CardOver } from "../store-rev";
+import { EdgeQueue, TOPIC_SNAP_V, type Stale, type TopicEdgeIO, type TopicSnap } from "./edge";
 
 // 议题与改卡记录 (#830), 与群资料同一个 DO SQLite; 表在第一次用到议题时才建, 唤醒不多读
 type TopicRow = { body: string };
@@ -99,8 +100,97 @@ export class TopicStore {
   // 水位 (#1616): 议题 -> W, null 是没有水位行 (全部已算); 待并的行只在内存, 没装着的读时从 ev 装
   private readonly marks = new Map<number, number | null>();
   private readonly pend = new Map<number, Pend[]>();
+  // 跨冷唤醒 (#23965): 议题 -> 群 (存边缘按群分), 本实例接过边缘的群, 接上前作废的, 排着回存的群
+  private edge: TopicEdgeIO<Cached> | null = null;
+  private eq: EdgeQueue | null = null;
+  private readonly roomOf = new Map<number, string>();
+  private readonly tried = new Set<string>();
+  private readonly stale = new Map<string, Stale>();
+  private readonly saving = new Set<string>();
 
   constructor(private readonly sql: SqlStorage) {}
+
+  /** Hub 接上边缘缓存 (#23965); 单测给假的。 */
+  useEdge(edge: TopicEdgeIO<Cached> | null): void {
+    this.edge = edge;
+    this.eq = edge ? new EdgeQueue(edge) : null;
+  }
+
+  edgeIdle(): Promise<unknown> {
+    return this.eq?.idle() ?? Promise.resolve();
+  }
+
+  /** 列议题或读议题前 (#23965): 内存里没接过这个群就从边缘接上, 内存已有的不盖, 接上前作废的跳过; 每个实例每群一次。 */
+  async warm(room: string): Promise<void> {
+    if (!this.statReady) (this.per.clear(), this.lists.clear(), this.tried.clear()); // 唤醒后的第一次: 内存都不信 (单测模拟唤醒只改 statReady)
+    this.stat();
+    const edge = this.edge;
+    const eq = this.eq;
+    if (!edge || !eq || this.tried.has(room)) return;
+    this.tried.add(room);
+    const epoch = eq.epoch;
+    await eq
+      .run(async () => {
+        const gen = await eq.current();
+        const s = await edge.get(room);
+        const st = this.stale.get(room);
+        this.stale.delete(room);
+        if (epoch !== eq.epoch || !s || s.v !== TOPIC_SNAP_V || s.gen !== gen) return;
+        if (!st?.lists) for (const [k, v] of s.lists) if (!this.lists.has(k)) this.lists.set(k, { room, v });
+        for (const [id, c] of s.per) {
+          if (st?.topics.has(id) || this.per.has(id)) continue;
+          if (this.per.size >= CACHE_TOPICS_MAX) break;
+          this.per.set(id, c);
+          this.roomOf.set(id, room);
+        }
+        // 接上前作废过的: 同一步把边缘那份改掉, 不等下一次回存 (换实例也不会再接到旧的)
+        if (st && (st.lists || s.per.some(([id]) => st.topics.has(id)))) await edge.put(room, this.snapOf(room, gen));
+      })
+      .catch(() => edge.drop(room).catch(() => undefined));
+  }
+
+  private snapOf(room: string, gen: string): TopicSnap<Cached> {
+    const lists = [...this.lists].filter(([, x]) => x.room === room).map(([k, x]) => [k, x.v] as [string, Topic[] | number]);
+    const per = [...this.per].filter(([id]) => this.roomOf.get(id) === room);
+    return { v: TOPIC_SNAP_V, gen, lists, per };
+  }
+
+  // 群 room 的内存一份排队回存边缘 (只在接过边缘之后, 免得半份盖掉整份); 排着的合成一次
+  private save(room: string): void {
+    const edge = this.edge;
+    const eq = this.eq;
+    if (!edge || !eq || !this.tried.has(room) || this.stale.has(room) || this.saving.has(room)) return;
+    this.saving.add(room);
+    const epoch = eq.epoch;
+    void eq
+      .run(async () => {
+        this.saving.delete(room);
+        const gen = await eq.current();
+        if (epoch !== eq.epoch || this.stale.has(room)) return;
+        await edge.put(room, this.snapOf(room, gen));
+      })
+      .catch(() => edge.drop(room).catch(() => undefined));
+  }
+
+  // 这个群在边缘的那份有东西作废了: 接过的改内存后回存; 没接过的先记下再接上 (接上时跳过它们)
+  private touch(room: string, what: { topic?: number; lists?: boolean }): void {
+    if (!this.edge || !this.statOn()) return;
+    if (this.tried.has(room) && !this.stale.has(room)) return this.save(room);
+    const st = this.stale.get(room) ?? { topics: new Set<number>(), lists: false };
+    if (what.topic !== undefined) st.topics.add(what.topic);
+    if (what.lists) st.lists = true;
+    this.stale.set(room, st);
+    if (!this.tried.has(room)) void this.warm(room);
+  }
+
+  // 议题在哪个群: 内存记着的, 否则读一行议题表
+  private roomOfTopic(topic: number): string | null {
+    const hit = this.roomOf.get(topic);
+    if (hit !== undefined) return hit;
+    const r = this.db().exec<{ room: string }>("SELECT room FROM topic WHERE id = ?", topic).toArray()[0]?.room ?? null;
+    if (r !== null) this.roomOf.set(topic, r);
+    return r;
+  }
 
   private db(): SqlStorage {
     if (this.ready) return this.sql;
@@ -131,14 +221,23 @@ export class TopicStore {
 
   /** 议题的汇总或最新一条可能变了 (#1524): null 是不知道哪些议题, 全部作废。 */
   forget(topic: number | null | undefined): void {
-    if (topic === null) this.per.clear();
-    else if (topic !== undefined) this.per.delete(topic);
+    if (topic === null) {
+      this.per.clear();
+      // 边缘里全部作废 (#23965): 换代号, 接过的群重新接 (新代里没有, 等于冷读)
+      if (this.eq) (this.eq.renew(), this.tried.clear(), this.stale.clear());
+    } else if (topic !== undefined) {
+      this.per.delete(topic);
+      if (!this.edge) return;
+      const room = this.roomOfTopic(topic);
+      if (room !== null) this.touch(room, { topic });
+    }
   }
 
   // 议题表这个群变了: 群级缓存作废 (room 不给是全部)
   private forgetRoom(room?: string): void {
     if (room === undefined) this.lists.clear();
     else for (const [k, x] of this.lists) if (x.room === room) this.lists.delete(k);
+    if (room !== undefined) this.touch(room, { lists: true });
   }
 
   // 唤醒后的第一次 (statReady 还没置) 不信内存, 测试模拟唤醒也只改它
@@ -148,6 +247,7 @@ export class TopicStore {
     if (hit) return hit.v as T;
     const v = load();
     this.lists.set(key, { room, v });
+    this.save(room);
     return v;
   }
 
@@ -261,7 +361,7 @@ export class TopicStore {
   }
 
   /** 列出的议题的汇总行 (#1450): 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空); 语句数不随议题数与消息数变。mention 给了 (外接令牌读) 标 mine。 */
-  stats(ids: number[], mention?: string): { id: number; row: TopicStatRow }[] {
+  stats(ids: number[], mention?: string, room?: string): { id: number; row: TopicStatRow }[] {
     if (!ids.length) return [];
     if (!this.statReady) this.per.clear();
     const db = this.stat();
@@ -277,6 +377,7 @@ export class TopicStore {
         if (c) c.tip = t;
       }
       for (const [id, c] of got) this.per.set(id, { ...c, rows: this.withPend(id, c.rows) });
+      if (room !== undefined) (miss.forEach((id) => this.roomOf.set(id, room)), this.save(room));
     }
     const out: { id: number; row: TopicStatRow }[] = [];
     for (const id of ids) {
