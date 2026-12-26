@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HOOK_SEEN, KV_GITHUB_PICKS, KV_GITHUB_REPO_IDX } from "../src/constants";
 import { ACT_SYNCED_PERSIST_MS, TREND_SNAP_MS } from "../src/github/acct";
-import { ActivityStore } from "../src/github/activity";
+import { ActivityStore, activitySchema } from "../src/github/activity";
 import { GithubService } from "../src/github/service";
 import { MarketStore } from "../src/plugins/market-store";
 import { meteredKv, meteredSql } from "./metered";
@@ -44,6 +44,7 @@ function oldAdd(sql: SqlStorage, items: { id: string; ts: number; body: string }
 test("动态: 同一批 100 条第二轮 0 条写语句, 超期的不插, 30 分钟这轮不跑过期删除 (#1388)", () => {
   const now = Date.now();
   const m = meteredSql();
+  activitySchema(m.sql);
   const a = new ActivityStore(m.sql);
   const items = events(now).map((e) => ({ id: e.id, ts: Date.parse(e.created_at), repo: "o/r", kind: "push" as const, title: "t", url: "u" }));
   assert.equal(a.add(items, now), 46, "第一次只插 30 天内的 46 条");

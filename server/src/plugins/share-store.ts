@@ -13,12 +13,23 @@ const keyArgs = (k: ShareKey) => [k.plugin, k.type, k.rid, k.owner, k.member];
  * 共享授权 (#204): 每条 (插件, 类型, 资源, 所有者, 成员) 一行, 外加审计。授权表小, 第一次用到时建表并整表读进内存,
  * ctx.access 只查内存; 没用过共享的部署唤醒时零开销。pending 过期的在读时当作不存在, cron 再真正删掉。
  */
+const SHARE_DDL = [
+  "CREATE TABLE IF NOT EXISTS share (plugin TEXT NOT NULL, type TEXT NOT NULL, rid TEXT NOT NULL, owner TEXT NOT NULL, member TEXT NOT NULL, role TEXT NOT NULL, state TEXT NOT NULL, inviter TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER, PRIMARY KEY (plugin, type, rid, owner, member))",
+  "CREATE TABLE IF NOT EXISTS share_log (at INTEGER NOT NULL, action TEXT NOT NULL, owner TEXT NOT NULL, member TEXT NOT NULL, actor TEXT NOT NULL, body TEXT NOT NULL)",
+];
+
 export class ShareStore {
   private rows: Share[] | null = null;
   // 查过表不存在: 之后只读时不再每次查 (写入建表后自然清掉)
   private absent = false;
 
   constructor(private readonly sql: SqlStorage) {}
+
+  /** 用过共享的部署 (表已在) 在 Hub 的 init 里把建表语句跑掉 (#1751); 没用过的仍等第一次写。 */
+  schema(): void {
+    if (this.rows || this.absent || !hasTable(this.sql, "share")) return;
+    for (const q of SHARE_DDL) this.sql.exec(q);
+  }
 
   // create: 写入时才建表; 只读时表还没有就当作空 (没用过共享的部署不建表)
   private all(create = false): Share[] {
@@ -28,8 +39,7 @@ export class ShareStore {
       return [];
     }
     this.absent = false;
-    this.sql.exec("CREATE TABLE IF NOT EXISTS share (plugin TEXT NOT NULL, type TEXT NOT NULL, rid TEXT NOT NULL, owner TEXT NOT NULL, member TEXT NOT NULL, role TEXT NOT NULL, state TEXT NOT NULL, inviter TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER, PRIMARY KEY (plugin, type, rid, owner, member))");
-    this.sql.exec("CREATE TABLE IF NOT EXISTS share_log (at INTEGER NOT NULL, action TEXT NOT NULL, owner TEXT NOT NULL, member TEXT NOT NULL, actor TEXT NOT NULL, body TEXT NOT NULL)");
+    for (const q of SHARE_DDL) this.sql.exec(q);
     this.rows = this.sql.exec<Row>("SELECT * FROM share").toArray().map(toShare);
     return this.rows;
   }

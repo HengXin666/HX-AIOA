@@ -27,6 +27,11 @@ const READ_ONLY = /^\s*(?:SELECT|PRAGMA|EXPLAIN)\b/i;
 const RETURNING = /\bRETURNING\b/i;
 const STABLE = Symbol("stable");
 const SETTLE = Symbol("settle");
+const LATE = Symbol("late");
+// init 之后真进库的结构变更 (#1751): 建删改表, 索引, 触发器都算; 读 pragma 与记过的跳过不算
+const ANY_DDL = /^\s*(?:CREATE|ALTER|DROP)\b/i;
+// 只留最近这么多条给单测看, 长寿的实例不越攒越多
+const LATE_MAX = 64;
 // 这一份记录是哪次部署写的: 换了部署 (含回滚再上线) 就丢掉稳定结果重查一次, 旧版本期间对这些表的改动不会被缓存盖住
 const EPOCH = "\u0000epoch";
 
@@ -59,10 +64,21 @@ export class SchemaVer {
   // 新查到的结果攒到这一轮同步代码跑完再写一次 (#1416): 换部署后首唤醒原来一条缓存一次写; 作废仍当场写, 不会让旧结果留到下次唤醒
   private pending = false;
 
+  // init 跑完后真执行了的结构变更语句 (#1751): 守门, 单测断言它为空
+  readonly late: string[] = [];
+
   constructor(
     private readonly sql: SqlStorage,
     private readonly epoch = "",
+    private readonly entry: () => string = () => "",
   ) {}
+
+  /** 请求路径里真执行结构变更 (#1751): 照常执行, 只记一行日志; 建表建索引应在 Hub 的 init 里第一次跑。 */
+  private guard(query: string): void {
+    if (this.mode !== "settled" || !ANY_DDL.test(query)) return;
+    if (this.late.length < LATE_MAX) this.late.push(query);
+    console.error("SQL 计量: 请求里执行了结构变更", this.entry(), query.replace(/\s+/g, " ").slice(0, 160));
+  }
 
   private load(): Snap {
     if (this.snap) return this.snap;
@@ -134,11 +150,11 @@ export class SchemaVer {
   }
 
   /** 表 t 的记录作废 (dataOnly 时只作废稳定结果); 有记录被删才写库。later: 并进这一轮的那次写 (同一轮里重查补回的结果一起写, 一次而不是两次)。 */
-  private forget(t: string, dataOnly = false, later = false): void {
+  private forget(t: string, dataOnly = false, later = false, keepExist = false): void {
     const snap = this.load();
     let hit = false;
     for (const [q, h] of Object.entries(snap)) {
-      if (h.t.toLowerCase() === t.toLowerCase() && (!dataOnly || h.d)) {
+      if (h.t.toLowerCase() === t.toLowerCase() && (!dataOnly || h.d) && !(keepExist && h.x)) {
         delete snap[q];
         hit ||= this.stored.has(q);
       }
@@ -182,12 +198,15 @@ export class SchemaVer {
     const index = (m[2] ?? m[6])!.toUpperCase() === "INDEX";
     const name = (m[3] ?? m[7])!;
     const t = index ? (m[4] ?? "") : name;
+    this.guard(query);
     if (drop) (index ? this.forgetIndex(name) : this.forget(name));
     else this.forgetGone(index, name);
     const cur = raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
     if (!drop && cur.rowsWritten > 0) (index ? this.forgetIndex(name) : this.forget(name));
     this.load()[key] = { t, rows: [], x: 1, ...(index ? { i: name } : {}), ...(drop ? { g: 1 as const } : {}) };
-    this.learned();
+    // init 之后第一次执行的也落库 (#1751): settled 只留内存时每次冷唤醒都要再进一次库 (ctx_fail_sum 一天 12 次的来源)
+    if (this.mode === "settled") this.fill();
+    else this.learned();
     return cur;
   }
 
@@ -236,6 +255,7 @@ export class SchemaVer {
     }
     const e = single(query) ? ENSURE.exec(query) : null;
     if (e) return this.ensure(raw, query, binds, e);
+    this.guard(query);
     const di = DROP_INDEX.exec(query);
     if (di) {
       this.forgetIndex(di[1]!);
@@ -261,22 +281,24 @@ export class SchemaVer {
       if (cur.rowsWritten > 0 || !/\bIF\s+NOT\s+EXISTS\b/i.test(query)) this.forget(t);
       return cur;
     }
-    this.forget(t);
     const to = RENAME.exec(query)?.[1];
+    // 补列不改表与索引在不在 (#1751): 建表建索引的记录留着, 同一次唤醒里别处再跑那条建表不进库
+    this.forget(t, false, false, d[1]!.toUpperCase().startsWith("ALTER") && !to && !/\bDROP\b/i.test(query));
     if (to) this.forget(to);
     return raw.call(this.sql, query, ...(binds as SqlStorageValue[]));
   }
 }
 
 /** 包一层存储: sql.exec 经 SchemaVer, deleteAll 后作废缓存; 其余原样。 */
-export function schemaVer(storage: DurableObjectStorage, epoch = "", hold = false): DurableObjectStorage {
+export function schemaVer(storage: DurableObjectStorage, epoch = "", hold = false, entry?: () => string): DurableObjectStorage {
   const raw = storage.sql;
-  const ver = new SchemaVer(raw, epoch);
+  const ver = new SchemaVer(raw, epoch, entry);
   if (hold) ver.hold();
   const sql = new Proxy(raw, {
     get(t, p) {
       if (p === STABLE) return (table: string, query: string, binds: unknown[]) => ver.stable(t.exec, table, query, binds);
       if (p === SETTLE) return () => ver.settle();
+      if (p === LATE) return ver.late;
       const v = Reflect.get(t, p, t) as unknown;
       if (p === "exec") return (query: string, ...binds: unknown[]) => ver.exec(v as SqlStorage["exec"], query, binds);
       return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
@@ -319,4 +341,10 @@ const call = (storage: DurableObjectStorage, k: symbol) => (storage.sql as unkno
 /** init 跑完 (Hub 的 blockConcurrencyWhile 之后) 调: 攒的一次写掉; 之后新查到的不单独落库, 随下一次作废的写带上。 */
 export function settleSchema(storage: DurableObjectStorage): void {
   call(storage, SETTLE);
+}
+
+/** init 跑完之后真进库的结构变更语句 (#1751); 没经 schemaVer 包过的存储为空。 */
+export function lateDdl(storage: DurableObjectStorage | SqlStorage): readonly string[] {
+  const sql = "sql" in storage ? storage.sql : storage;
+  return (sql as unknown as Record<symbol, string[] | undefined>)[LATE] ?? [];
 }

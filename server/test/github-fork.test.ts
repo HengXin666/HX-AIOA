@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyGithubEvent } from "../src/github/apply";
 import { forkOf } from "../src/github/map";
-import { GithubStore, emptyMeta } from "../src/github/store";
+import { GithubStore, emptyMeta, githubSchema } from "../src/github/store";
 import { setFork } from "../src/github/sync";
 import { footprintOf } from "../src/github/trend";
 import { parseTrend } from "../src/github/trend-fetch";
@@ -39,7 +39,9 @@ test("新建仓库足迹: 账号仓库列表含私有, fork 带上游 (#144)", (
 });
 
 test("仓库列表 fork 标识: 同步按 GitHub 覆盖, webhook 只改布尔值不丢上游 (#144)", () => {
-  const store = new GithubStore(memSql(), memKv().storage);
+  const sql = memSql();
+  githubSchema(sql);
+  const store = new GithubStore(sql, memKv().storage);
   const meta = emptyMeta("me/t3code", NOW);
   setFork(meta, forkOf({ fork: true, parent: { full_name: "pingdotgg/t3code" } }));
   store.saveMeta(meta);

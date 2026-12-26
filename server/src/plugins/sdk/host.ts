@@ -108,6 +108,12 @@ export class PluginHost<D extends Defs> {
     return this.svc.get(id) as ServiceOf<D[K]>;
   }
 
+  /** Hub 唤醒的 init 调 (#1751): 有账号启用的插件, 表结构在这里第一次执行 (没启用的照旧零开销); 一个插件出错只记日志。 */
+  schema(): void {
+    // 判启用也在 guard 里: 白名单坏行让内核装不起来时 (旧库), init 照样跑完, 插件表留给内核能装时的请求 (#1751)
+    for (const [id, d] of Object.entries(this.defs)) if (d.schema) guard(`插件 ${id} 建表失败:`, () => this.on(id) && d.schema!(this.ctx(id), () => this.get(id)));
+  }
+
   /** 给了 uid 看这个账号有没有启用; 不给看有没有任何账号启用 (定时任务, webhook 要不要跑)。只查内核内存。 */
   on(id: string, uid?: string): boolean {
     if (!this.has(id)) return false;

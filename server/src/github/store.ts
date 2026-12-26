@@ -9,6 +9,7 @@ import type {
   GithubTimelineItem,
 } from "@hx-aioa/protocol";
 import { GITHUB_KEEP, GITHUB_WEB, KV_GITHUB_REPO_IDX } from "../constants";
+import { activitySchema } from "./activity";
 import type { Kv } from "./ns";
 
 // 仓库行只存 webhook / 同步得到的元信息, openPrs 与 ci 读取时由子表算出
@@ -47,6 +48,23 @@ const RUN_TRIM_SLACK = 10;
 
 export const GH_TABLES = ["gh_repo", PR, ISSUE, "gh_run", "gh_tl"];
 
+/**
+ * 一个账号的全部 GitHub 表与索引 (#1751): Hub 的 init 给主人与建过表的账号跑, 新账号第一次用 GitHub 时跑; 都是 IF NOT EXISTS,
+ * 跑过的由 SchemaVer 跳过。新加索引只加在这里, 第一次建在唤醒的 init 里, 不落到请求上。
+ */
+export function githubSchema(sql: SqlStorage, sfx = ""): void {
+  const tb = (n: string) => n + sfx;
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${tb("gh_repo")} (k TEXT PRIMARY KEY, body TEXT NOT NULL)`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${tb(PR)} (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${tb(ISSUE)} (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${tb("gh_run")} (k TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, rid))`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${tb("gh_tl")} (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS ${tb("gh_tl_k")} ON ${tb("gh_tl")} (k, ts)`);
+  // 按仓库取最新的 run 走索引, 不必读完这个仓库的全部 run 再排序
+  sql.exec(`CREATE INDEX IF NOT EXISTS ${tb("gh_run_k_at")} ON ${tb("gh_run")} (k, at)`);
+  activitySchema(sql, sfx);
+}
+
 // 写入少: 仓库按行覆盖, PR / Issue 按 number upsert 且内容不变时不写, runs 与 timeline 各留最近 30 条
 // 表按账号分开 (#200): 主人用原来的表名 (旧数据原地归主人, 不搬), 其余账号的表名带账号后缀 (见 ns.ts)
 export class GithubStore {
@@ -59,20 +77,12 @@ export class GithubStore {
   private held = 0;
   private dirty = false;
 
+  // 表由 githubSchema 建 (#1751), 构造不碰表结构
   constructor(
     private readonly sql: SqlStorage,
     private readonly kv: Kv,
     private readonly sfx = "",
-  ) {
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_repo")} (k TEXT PRIMARY KEY, body TEXT NOT NULL)`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_pr")} (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_issue")} (k TEXT NOT NULL, num INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, num))`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_run")} (k TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (k, rid))`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_tl")} (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_tl_k")} ON ${this.tb("gh_tl")} (k, ts)`);
-    // 按仓库取最新的 run 走索引, 不必读完这个仓库的全部 run 再排序
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_run_k_at")} ON ${this.tb("gh_run")} (k, at)`);
-  }
+  ) {}
 
   /** 停用并清除数据时用: 清空全部 GitHub 表与目录, 返回删掉的行数。 */
   clear(): number {

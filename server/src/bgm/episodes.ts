@@ -36,7 +36,8 @@ export class BgmEpisodes {
     private readonly now: () => number,
   ) {}
 
-  private init(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  init(): void {
     if (this.ready) return;
     this.ready = true;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (u TEXT NOT NULL, subject INTEGER NOT NULL, ep INTEGER NOT NULL, type INTEGER NOT NULL, at INTEGER NOT NULL, error TEXT NOT NULL, PRIMARY KEY (u, ep))`);

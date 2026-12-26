@@ -32,7 +32,8 @@ export class LegacyUseStore {
 
   constructor(private readonly sql: SqlStorage) {}
 
-  private table(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  table(): void {
     if (this.ready) return;
     this.sql.exec("CREATE TABLE IF NOT EXISTS legacy_use (key_id TEXT PRIMARY KEY, last INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID");
     this.sql.exec("CREATE TABLE IF NOT EXISTS legacy_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL) WITHOUT ROWID");

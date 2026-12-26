@@ -92,18 +92,23 @@ export function statsOf(items: GithubActivityItem[]): GithubActivityStats {
 }
 
 
+/** 动态表与索引; sfx 是账号后缀 (#200, 主人为空)。 */
+export function activitySchema(sql: SqlStorage, sfx = ""): void {
+  const t = `gh_activity${sfx}`;
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${t} (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS gh_activity_ts${sfx} ON ${t} (ts)`);
+  // 只含推送的部分索引 (#1574): 热力图只要推送, 按 ts 扫会把窗口内全部动态读一遍
+  sql.exec(`CREATE INDEX IF NOT EXISTS gh_activity_push${sfx} ON ${t} (ts) WHERE ${PUSH_ONLY}`);
+}
+
 // 一行一个事件, 按 id 去重, 内容没变的不重写
 export class ActivityStore {
   // sfx: 账号后缀 (#200, 主人为空)
+  // 表由 githubSchema 在 Hub 的 init (或账号第一次用 GitHub 时) 建好 (#1751), 构造不碰表结构
   constructor(
     private readonly sql: SqlStorage,
     private readonly sfx = "",
-  ) {
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tb("gh_activity")} (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, body TEXT NOT NULL)`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_activity_ts")} ON ${this.tb("gh_activity")} (ts)`);
-    // 只含推送的部分索引 (#1574): 热力图只要推送, 按 ts 扫会把窗口内全部动态读一遍
-    sql.exec(`CREATE INDEX IF NOT EXISTS ${this.tb("gh_activity_push")} ON ${this.tb("gh_activity")} (ts) WHERE ${PUSH_ONLY}`);
-  }
+  ) {}
 
   /**
    * 一次拉到的动态: 一条语句读回这批 id 已存的内容, 只写新增和变了的 (#1388); 早于保留期的不插 (插了也会被删)。

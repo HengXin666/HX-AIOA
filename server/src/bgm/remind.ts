@@ -26,7 +26,8 @@ export class BgmRemind {
     private readonly table: string,
   ) {}
 
-  private init(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  init(): void {
     if (this.ready) return;
     this.ready = true;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (u TEXT PRIMARY KEY, off INTEGER NOT NULL)`);
