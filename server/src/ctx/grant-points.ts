@@ -18,13 +18,14 @@ import type { GwDone, GwFetch } from "../cloud-agent/gw-prefetch";
 import type { TurnPoints } from "./turn-store";
 import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
+import type { DispatchPoints } from "./dispatch-points";
 import type { IdlePoints } from "./idle-watch";
 
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic";
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = TurnPoints & EvPoints & NoticePoints & IdlePoints & {
+export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
@@ -181,21 +182,6 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & IdlePoints & {
   "cloud-agent.bridge.watch": { in: { uid: string; id: string; url: string; token: string; until: number; hook: { url: string; id: string; secret: string }; body: Record<string, unknown> }; out: { by?: string } };
   // 回合派生态存哪 (#1439): op 为 put / get / list / drop; by 是存下的连接, core 是 Hub 发送表, hxoa 插件交给在线的 hxoad
   "cloud-agent.runs.store": { in: RunsIn; out: RunsOut };
-  // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
-  // group: 只列这个分组 (名或 id); full: 只列额度满的 (#877)
-  "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean; platform?: string; pick?: boolean }; out: CtxAgents };
-  // 派活选人 (#1158): agents 是带额度的列表; core 按协议 dispatchPickCore 分档 (已接入空闲有额度的在前, 名字不参与) 并给统计
-  "ctx.dispatch.pick": { in: { grant: CtxGrant; agents: CtxGatewayAgent[] }; out: { pick: CtxGatewayAgent[]; stats: DispatchStats } };
-  "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
-  "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
-  "ctx.dispatch.bridge": { in: { grant: CtxGrant; req: CtxDispatchBridgeReq }; out: CtxDispatchBridged };
-  "ctx.dispatch.place": { in: { grant: CtxGrant; gateway: string; agentId: string; name: string }; out: CtxAgentPlaced };
-  // 桥接令牌释放后把 Agent 移回 未使用/<平台>/空闲 (#906); null 是不用移 (不是桥接, 还有别的有效桥接, 已被人手移出 AIOA使用中)
-  "ctx.dispatch.unplace": { in: { grant: CtxGrant }; out: CtxAgentPlaced | null };
-  // 额度用完移出待命池 (#1158 P3): agentIds 是标了 quotaOut 的; core 把不忙, 没有有效桥接指着的移到 未使用/<平台>/额度用完, 插件可改成只标不移
-  "ctx.dispatch.recycle": { in: { grant: CtxGrant; gateway: string; agentIds: string[] }; out: { moved: string[] } };
-  // 改网关 Agent 的名字与分组 (#877): core 经网关工作区元数据接口改, 只碰颁发人自己的网关
-  "ctx.dispatch.patch": { in: { grant: CtxGrant; gateway: string; agentId: string; patch: CtxAgentPatchReq }; out: CtxGatewayAgent };
   // 自助接入与交接包 (#877, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/register.ts)
   "agent.register.allow": { in: { parent: CtxGrant; req: CtxRegisterReq; now: number }; out: { allow: boolean; reason?: string; scope: CtxScope; perms: CtxPerm[]; mention?: CtxMention } };
   "agent.register.group": { in: { parent: CtxGrant; req: CtxRegisterReq }; out: { group: CtxAgentGroup } };
