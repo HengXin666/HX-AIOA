@@ -140,7 +140,7 @@ export class SqlMeter {
     return rowKey(this.entry === ENTRY_METER ? ENTRY_METER : (meterCall()?.entry ?? this.entry), stmt, this.owners.of(stmt) || this.scoped || this.plugin);
   }
 
-  private add(key: string, n: number, r: number, w: number, ret = 0, who = this.who.cur): void {
+  private add(key: string, n: number, r: number, w: number, ret = 0, who = this.who.now()): void {
     this.who.add(who, key.slice(0, key.indexOf(SEP)), r, w);
     const k = this.acc.has(key) || this.acc.size < MAX_ROWS ? key : `${key.slice(0, key.indexOf(SEP))}${SEP}${OTHER}`;
     const a = this.acc.get(k) ?? { n: 0, r: 0, w: 0, ret: 0 };
@@ -177,7 +177,7 @@ export class SqlMeter {
   }
 
   private wrapCursor(cur: Cursor, key: string): Cursor {
-    this.seen.set(cur, { r: 0, w: 0, key, who: this.who.cur });
+    this.seen.set(cur, { r: 0, w: 0, key, who: this.who.now() });
     this.add(key, 1, 0, 0);
     this.tally(cur);
     const meter = this;

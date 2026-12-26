@@ -14,6 +14,7 @@ import { CloudAgentService } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
 import { LiveTurns, TURN_LIVE_ASPECTS } from "./turn-live";
+import { whoOfUid } from "../sql-meter-who";
 import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, followAccount, type RunRow } from "./watch";
 
 type Tables = { gateway: string; sent: string; delivery: string; bridge?: string };
@@ -179,6 +180,8 @@ export class CloudAgentHub {
     await this.warmUp(now);
     for (const [uid, rows] of await this.following(now)) {
       if (!core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) continue;
+      // 计量 (#1639): 跟进逐个账号走, 读写归这个账号
+      core.meter?.as(whoOfUid(uid, core.users.ownerId()));
       const at = await followAccount(this.of(uid), core, rows, now);
       if (at !== undefined) next = next === undefined ? at : Math.min(next, at);
     }

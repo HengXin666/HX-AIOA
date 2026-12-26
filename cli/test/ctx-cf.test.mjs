@@ -231,3 +231,16 @@ test("按令牌 / Agent (#1519): 按满载 (最忙一小时 x 24) 排, 带名字
   assert.match(lines[i + 3], /系统$/);
   assert.doesNotMatch(cfText({ prev: false, sql: SQL }), /按令牌/);
 });
+
+test("「系统」剩多少与原因 (#1639): 占比按今天合计读, 每个入口写为什么归不到令牌", () => {
+  const byWho = {
+    "ctx:ctx_a": { name: "衡钰", n: 3, r: 750, w: 0, ms: 0, top: [] },
+    "": { n: 9, r: 250, w: 4, ms: 0, top: [{ entry: "init", r: 200, w: 0 }, { entry: "meter", r: 30, w: 4 }, { entry: "GET /x", r: 20, w: 0 }] },
+  };
+  const lines = cfText({ prev: false, sql: { ...SQL, byWho, hours: [] } }).split("\n");
+  const s = lines.find((l) => l.includes("「系统」剩"));
+  assert.match(s, /「系统」剩 读 250 写 4, 占今天读 25\.0%/);
+  assert.match(s, /init 读 200 \(冷启动载入共享状态, 谁唤醒都要读\)/);
+  assert.match(s, /meter 读 30 写 4 \(计量自身落库\)/);
+  assert.match(s, /GET \/x 读 20 \(鉴权前或无主请求\)/);
+});

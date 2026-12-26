@@ -7,7 +7,7 @@ import { ApiFail } from "../http";
 import { dropBridge, preAcked, preHeard } from "./bridge-watch";
 import type { CloudAgentHub } from "./plugin";
 import { bareId } from "./render";
-import { bridgedSent } from "./bridge-runs";
+import { bridgedSent, meterAsGrant } from "./bridge-runs";
 import type { RunRow } from "./run-hub";
 import type { CloudAgentService } from "./service";
 import { syncRun } from "./watch";
@@ -96,6 +96,7 @@ async function failed(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   const quota = cloudRunQuotaOf(body.quota);
   const out = await runFail(core, { uid: svc.uid, gateway, replyTo: mid, reason: cloudRunFailReasonOf(body.reason), error: str(body.error), ...(quota ? { quota } : {}) });
   const b = core.ctx?.store.bridgeByMid(gateway, mid);
+  if (b) meterAsGrant(core, b.gid);
   // 已回过首段 (盯梢中) 的回合, 网关 30 分钟等不及的 interrupted 之类不是真失败 (#1266): 按已回复落定, 不再挂一个超时出错
   const late = b?.state === "watching" && (out.reason === "send_fail" || out.reason === "timeout");
   if (b && core.ctx) {

@@ -1,6 +1,7 @@
 import { CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_STALE_MS, CLOUD_AGENT_MAX_MESSAGE_LIMIT, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
+import { whoOfUid } from "../sql-meter-who";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { quotaFailed } from "../ctx/quota-watch";
@@ -168,7 +169,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
     if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, mid)) return hit;
     if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, mid);
-    else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid, agentId: str(body.botId) || sent.agentId, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) }, Date.now(), svc);
+    else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gid: row.gid, gateway, mid, agentId: str(body.botId) || sent.agentId, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) }, Date.now(), svc);
     else await core.ctx.bridgeEnd(gateway, mid);
     return true;
   } catch (e) {
@@ -218,6 +219,8 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
   const uid = hub.ownerOf(gateway);
   if (!uid || !core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) return pluginOff(req);
   const svc = hub.of(uid);
+  // 计量 (#1639): 回调不带 bearer, 先归接入所属账号, 对上桥接回合后再归那把令牌 (bridgedSent)
+  core.meter?.as(whoOfUid(uid, core.users.ownerId()));
   const raw = await req.text();
   const now = Date.now();
   const target = await svc.hookSecrets(gateway, now);

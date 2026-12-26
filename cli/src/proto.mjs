@@ -13,7 +13,7 @@ export const TOPIC_STATUS_TEXT = { open: "进行中", done: "已结", dropped: "
 export const TOPIC_FIELD_TEXT = { title: "标题", goal: "目标", now: "现在", story: "来龙去脉", conclusion: "结论", refs: "引用", links: "关联", status: "状态" };
 export const SKILL_GIT_BASE = "https://raw.githubusercontent.com";
 // 官方 release (#166): 只从 GitHub 下载, 校验和也只从 GitHub 拿
-export const CLI_VERSION = "0.9.52";
+export const CLI_VERSION = "0.9.53";
 // 外接令牌读接口 max_chars=0 是全文, 与协议 CTX_FULL_CHARS 一致 (#872)
 export const CTX_FULL_CHARS = 0;
 // 来源 protocol/src/v1/agent-pick.ts PICK_USED_MAX (#1495): 已用超过 85% 不自动派, 额度读不出的也不当有额度

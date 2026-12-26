@@ -4,6 +4,8 @@ import { bridgeWatch } from "../ctx/grant-points";
 import { opUnacked } from "../ctx/op-state";
 import { bridgeLost, bridgeRebuild, type TurnLost } from "./turn-rebuild";
 import type { Core } from "../core";
+import { whoOfUid } from "../sql-meter-who";
+import { meterAsGrant } from "./bridge-runs";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
 import { listId, liveOf, mediaKey, repliesAfter, stillRunning, turnParts, turnReplies } from "./render";
@@ -39,7 +41,7 @@ const VPS_UNTIL_MS = Math.min(CTX_BRIDGE_PUSH_QUIET_MS, 6 * 60 * 60_000);
 // cold (#1367): 回收后从 ctx_bridge 推出来的盯梢行, 游标还不知道: 下一轮取会话时按本回合已写完的回复重画卡并定游标
 // vps (#1407): 接手盯会话的 hxoad 连接, 有变化才回调叫醒; vpsUntil 是 CF 自己的兜底取一次的时刻 (31 分钟), 回收后推出的行没有它, 回到轮询
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number };
+export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number };
 export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil">;
 // 回收后推盯梢行要的发送信息: 归哪个账号, 哪个网关 Agent, 会话在哪; push 是这条接入逐条回调 (推断: 订了运行事件的新网关)
 export type BridgeOrigin = Pick<BridgeWatch, "uid" | "agentId" | "accountId" | "projectId" | "push">;
@@ -70,11 +72,13 @@ async function handOff(svc: Svc, core: Core, w: BridgeWatch, now: number): Promi
 /** 回调首段发回后登记: 一回合一行 (同一次转发再登记覆盖, 转发时登记的 pre 行升成盯梢), 只在登记, 发回新回复, 退避, 结束时写; 给了 svc 且还没盯完时先试着交给 VPS (#1407)。 */
 export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, w: BridgeWatchInput, now = Date.now(), svc?: Svc): Promise<void> {
   const id = idOf(w.gateway, w.mid);
-  const doing = store.list().find((x) => x.id === id)?.doing;
+  const prev = store.list().find((x) => x.id === id);
+  const doing = prev?.doing;
+  const gid = w.gid ?? prev?.gid;
   // 逐条回调的网关第一次 2 分钟就取: final 丢了时上游不在跑就能落定, 不等 5 分钟兜底
   const soon = now + (w.media?.length ? MEDIA_SOON_MS : w.push ? CTX_BRIDGE_IDLE_MS : stepOf(0, stepsOf(w)));
   const poll = w.done ? undefined : soon;
-  const row: BridgeWatch = { ...w, id, poll, next: soon, tries: 0, errors: 0, ...(doing ? { doing } : {}) };
+  const row: BridgeWatch = { ...w, id, poll, next: soon, tries: 0, errors: 0, ...(doing ? { doing } : {}), ...(gid ? { gid } : {}) };
   store.put(row);
   const by = svc && !w.done ? await handOff(svc, ctx.core() as Core, row, now) : undefined;
   const cur = store.list().find((x) => x.id === id);
@@ -157,6 +161,9 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
 
 /** 一行盯梢走一步 (闹钟到点, 或 hxoad 盯着的回合被回调叫醒); 不重设闹钟。 */
 async function stepBridge(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w: BridgeWatch, now: number): Promise<void> {
+  // 计量 (#1639): 一次闹钟逐条走, 这一条的读写归它的令牌; 还没对上令牌 (等回调的 pre 行) 归接入所属账号
+  if (w.gid) meterAsGrant(core, w.gid);
+  else core.meter?.as(whoOfUid(w.uid, core.users.ownerId()));
   const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
   const end = async (state: "done" | "error" = "done", why?: { reason: "timeout" | "unstarted"; text: string }) => {
     store.remove(w.id);
@@ -323,14 +330,14 @@ export function bridgeSeed(rows: Bridge[], origin: (gateway: string, mid: string
     if (!o) continue;
     if (b.state === "watching") {
       const seen = Math.max(b.done, out.get(id)?.seen ?? 0);
-      out.set(id, { ...o, id, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, cold: true, poll: now, next: now });
+      out.set(id, { ...o, id, gid: b.gid, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, cold: true, poll: now, next: now });
       continue;
     }
     const seen = Math.max(b.at, b.done);
     // 开工确认截止过了还在等回调, 说明那次确认问到在跑或已听到 run.started (否则已判没开工): 按已开工推, 超时原因同改前
     const start = b.at + CTX_BRIDGE_START_MS;
     const ask = start + BRIDGE_POLL_MS > now ? start : undefined;
-    out.set(id, { ...o, id, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, pre: true, ...(ask ? { start: ask } : { acked: true }), next: Math.min(ask ?? Infinity, seen + PRE_ASK_MS) });
+    out.set(id, { ...o, id, gid: b.gid, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, pre: true, ...(ask ? { start: ask } : { acked: true }), next: Math.min(ask ?? Infinity, seen + PRE_ASK_MS) });
   }
   return [...out.values()];
 }
