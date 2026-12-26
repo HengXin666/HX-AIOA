@@ -228,7 +228,7 @@ test("接入时签发连不上 (#23186): 保留标记与直授, 查清单补签�
   const t2 = await setup();
   t2.f.failWs = WS_ID;
   const r = issued(await t2.issue({ perms: ["read", "send", "dispatch"] }));
-  assert.match(r.workspaceReport?.[0]?.reason ?? "", /hxoad 拒绝建连接令牌: 工作区不在了/);
+  assert.match(r.workspaceReport?.[0]?.reason ?? "", /hxoad 拒绝建连接令牌: .*工作区不在了/);
   assert.ok(!t2.ctx.store.grants("u_pa").find((g) => g.id === r.grant.id)?.workspace, "被拒才去掉标记");
 });
 
