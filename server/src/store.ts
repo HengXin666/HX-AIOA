@@ -5,7 +5,8 @@ import { first, parse, strip, type Row } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { migrateLegacy } from "./event-text";
 import { ensureColumns, hasTable } from "./schema";
-import type { StatOld, TopicStore } from "./topic/store";
+import type { StatOld } from "./topic/store";
+import type { StatSink } from "./store-stat";
 
 const COLS = "seq, body";
 const META_FLOOR = "floor";
@@ -55,7 +56,7 @@ export class EventStore {
   private readonly runs = new ScanRuns(); // 搜索扫过的群流段 (#1606), 再搜只读段外新来的几行
   private readonly pending = new PendingCards(); // 动态开张还没正文的回合卡只在内存 (#1631)
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
-  topicStat: TopicStore | null = null; // 议题汇总表 (#1435), Hub 接上
+  topicStat: StatSink | null = null; // 议题汇总表 (#1435), Hub 接上; 别的后端 (#1649) 接只记不做的
   private top: number | null = null; // 游标的头 (#22727): ctx/me 每次都要, 写入时跟着推, 删行才重读
   private revHi: number | undefined; // 已发出还没被序列盖住的最大 rev (#22729), 冷实例第一次用时取库里最大的 rev
 
@@ -325,6 +326,12 @@ export class EventStore {
     this.dropEdge();
     this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);
     return n;
+  }
+
+  /** 新号一定大于 min (#1649 换后端): 只改内存里的取号下界, 序列还没有这一行 (空库) 时补一行。 */
+  raise(min: number): void {
+    if (!this.sql.exec("SELECT 1 FROM sqlite_sequence WHERE name = 'ev'").toArray().length) this.sql.exec("INSERT INTO sqlite_sequence (name, seq) VALUES ('ev', ?)", min);
+    this.revHi = Math.max((this.revHi ||= maxRev(this.sql)), min);
   }
 
   floor(): number {
