@@ -43,6 +43,18 @@ export class WatchStore<R extends { id: string; next: number }> {
   }
 }
 
+// 盯梢与跟进的唤醒对齐到同一个 60 秒刻度 (DO 时长): 同一分钟到期的回合共用一次唤醒, 两个闹钟名也落在同一刻
+export const WAKE_GRID_MS = 60_000;
+// 刻度后这么短内的时刻算进这个刻度: 闹钟晚到几秒时按 now 加步长算出的下一次不被推到再下一分钟
+const WAKE_SLACK_MS = 5_000;
+
+/** 下次唤醒对齐到刻度: 向上取整 (最多晚 60 秒), 刚过刻度不到 WAKE_SLACK_MS 且仍在 now 之后的取这个刻度。 */
+export function alignWake(t: number, now: number): number {
+  const floor = Math.floor(t / WAKE_GRID_MS) * WAKE_GRID_MS;
+  if (floor === t) return t;
+  return t - floor <= WAKE_SLACK_MS && floor > now ? floor : floor + WAKE_GRID_MS;
+}
+
 /** 第 tries 次之后隔多久再查 (退避, 封顶在最后一档)。 */
 export const stepOf = (tries: number, steps: readonly number[] = CLOUD_AGENT_WATCH_STEPS_S) => steps[Math.min(tries, steps.length - 1)]! * SEC;
 
@@ -133,22 +145,28 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
   return state;
 }
 
-/** 跟进一个账号在跟的发送: 同一会话只取一次消息; 返回下次最早的跟进时刻。 */
+/** 跟进一个账号在跟的发送: 同一会话只取一次消息, 各会话同时取 (一次唤醒的墙钟约等于最慢的那次); 返回下次最早的跟进时刻。 */
 export async function followAccount(svc: CloudAgentService, core: Core, rows: RunRow[], now = Date.now()): Promise<number | undefined> {
   const lists = new Map<string, Promise<CloudMessage[]>>();
   let next: number | undefined;
+  const due: { r: RunRow; key: string; expired: boolean }[] = [];
   for (const r of rows) {
     const at = followNext(r, now);
     const expired = at === undefined && r.status === "running" && runGoing(runShown(core, svc.uid, r.messageId));
     if (at === undefined && !expired) continue;
     const key = `${r.gateway}|${r.accountId ?? ""}|${r.projectId ?? ""}|${r.agentId}`;
     if (!lists.has(key)) lists.set(key, runMessages(svc, r));
+    due.push({ r, key, expired });
+    if (at !== undefined) next = next === undefined ? at : Math.min(next, at);
+  }
+  // 先全部发出再逐条落卡; 取不到的在落卡那步报
+  for (const l of lists.values()) l.catch(() => undefined);
+  for (const { r, key, expired } of due) {
     try {
       await syncRun(svc, core, r, { list: await lists.get(key)!, expired }, now);
     } catch (e) {
       console.error("云 Agent 跟进回复失败:", e);
     }
-    if (at !== undefined) next = next === undefined ? at : Math.min(next, at);
   }
   return next;
 }

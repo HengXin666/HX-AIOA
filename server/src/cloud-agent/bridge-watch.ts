@@ -10,7 +10,7 @@ import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
 import { listId, liveOf, mediaKey, repliesAfter, stillRunning, turnParts, turnReplies } from "./render";
 import { PREFIX, type CloudAgentService } from "./service";
-import { WatchStore, rearm, stepOf } from "./watch";
+import { WatchStore, alignWake, rearm, stepOf } from "./watch";
 
 // 盯梢闹钟是软定时 (#1367): 盯梢行, 游标, 排程都只在内存, 回收后从开着的回合 (ctx_bridge) 与网关会话重建
 export const TIMER_BRIDGE = "cloud-agent:bridge";
@@ -51,6 +51,8 @@ type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecret
 const withList = (svc: Svc, list: CloudMessage[]): Svc => ({ messages: async () => list, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now) });
 
 const idOf = (gateway: string, mid: string) => `${gateway}:${mid}`;
+// 还有别的回合在盯时取会话的时刻对齐到 60 秒刻度 (DO 时长): 几个回合共用一次唤醒并同时取; 只有一个回合时对齐省不了什么, 照原节奏
+const gridded = (store: WatchStore<BridgeWatch>, id: string, t: number, now: number) => (store.list().some((x) => x.id !== id) ? alignWake(t, now) : t);
 
 /** 交给账号在线的 VPS 盯会话 (#1407, 切点 cloud-agent.bridge.watch): 返回接手的连接; 没人接或出错留在 CF 轮询。 */
 async function handOff(svc: Svc, core: Core, w: BridgeWatch, now: number): Promise<string | undefined> {
@@ -75,8 +77,8 @@ export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
   const prev = store.list().find((x) => x.id === id);
   const doing = prev?.doing;
   const gid = w.gid ?? prev?.gid;
-  // 逐条回调的网关第一次 2 分钟就取: final 丢了时上游不在跑就能落定, 不等 5 分钟兜底
-  const soon = now + (w.media?.length ? MEDIA_SOON_MS : w.push ? CTX_BRIDGE_IDLE_MS : stepOf(0, stepsOf(w)));
+  // 逐条回调的网关第一次 2 分钟就取: final 丢了时上游不在跑就能落定, 不等 5 分钟兜底; 取会话的时刻按 gridded 对齐, 附件照原节奏
+  const soon = w.media?.length ? now + MEDIA_SOON_MS : gridded(store, id, now + (w.push ? CTX_BRIDGE_IDLE_MS : stepOf(0, stepsOf(w))), now);
   const poll = w.done ? undefined : soon;
   const row: BridgeWatch = { ...w, id, poll, next: soon, tries: 0, errors: 0, ...(doing ? { doing } : {}), ...(gid ? { gid } : {}) };
   store.put(row);
@@ -155,8 +157,22 @@ export async function dropBridge(store: WatchStore<BridgeWatch>, ctx: PluginCont
  */
 export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<BridgeWatch>, ctx: PluginContext, now = Date.now()): Promise<void> {
   const core = ctx.core() as Core;
-  for (const w of store.list().filter((x) => x.next <= now)) await stepBridge(svcOf(w.uid), store, core, w, now);
+  // 到期的回合在同一次唤醒里逐条走 (计量按条归属, #1639); 同一会话这次只取一次
+  const svcs = new Map<string, Svc>();
+  const svcFor = (uid: string) => svcs.get(uid) ?? (svcs.set(uid, sharedList(svcOf(uid))), svcs.get(uid)!);
+  for (const w of store.list().filter((x) => x.next <= now)) await stepBridge(svcFor(w.uid), store, core, w, now);
   await rearm(store, ctx, TIMER_BRIDGE);
+}
+
+/** 一次唤醒里同一会话的消息只取一次 (几个回合在同一对话里时)。 */
+function sharedList(svc: Svc): Svc {
+  const got = new Map<string, Promise<CloudMessage[]>>();
+  const messages: Svc["messages"] = (id, agentId, scope = {}, limit) => {
+    const k = JSON.stringify([id, agentId, scope.accountId ?? "", scope.projectId ?? "", limit ?? 0]);
+    if (!got.has(k)) got.set(k, svc.messages(id, agentId, scope, limit));
+    return got.get(k)!;
+  };
+  return { messages, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now) };
 }
 
 /** 一行盯梢走一步 (闹钟到点, 或 hxoad 盯着的回合被回调叫醒); 不重设闹钟。 */
@@ -265,7 +281,7 @@ async function stepBridge(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, 
     } else mediaAt ??= now + stepOf(mediaTries, MEDIA_STEPS_S);
     // hxoad 盯着的不按节奏取, 只留兜底时刻: 被叫醒取完不挪闹钟, 兜底到点还没盯完再续 31 分钟
     const vpsUntil = w.vps ? (w.vpsUntil! > now ? w.vpsUntil! : now + CTX_BRIDGE_TIMEOUT_MS) : undefined;
-    const poll = done ? undefined : pollDue ? (vpsUntil ?? Math.min(now + stepOf(tries, stepsOf(w)), idleAt ?? Infinity)) : (w.poll ?? w.next);
+    const poll = done ? undefined : pollDue ? (vpsUntil ?? gridded(store, w.id, Math.min(now + stepOf(tries, stepsOf(w)), idleAt ?? Infinity), now)) : (w.poll ?? w.next);
     const next = Math.min(poll ?? Infinity, mediaAt ?? Infinity);
     store.put({ ...cur, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(vpsUntil ? { vpsUntil } : {}) });
   } catch (e) {
@@ -275,7 +291,7 @@ async function stepBridge(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, 
       await end();
     } else {
       // final 已到只差取最后几条: 按 1 分钟重取, 连续取不到就落定, 不按 5 分钟退避让卡转半小时
-      const at = w.vps && w.vpsUntil! > now ? w.vpsUntil! : now + stepOf(w.tries + 1, w.final ? STEPS_S : stepsOf(w));
+      const at = w.vps && w.vpsUntil! > now ? w.vpsUntil! : gridded(store, w.id, now + stepOf(w.tries + 1, w.final ? STEPS_S : stepsOf(w)), now);
       const poll = w.done ? undefined : at;
       store.put({ ...cur, media: pending, errors, tries: w.tries + 1, poll, next: Math.min(poll ?? at, pending.length ? (cur.mediaAt ?? at) : at) });
     }

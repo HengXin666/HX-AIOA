@@ -102,6 +102,7 @@ pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main �
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/gen-docker-config.mjs --check  # 自托管配置 (#1480): server/wrangler.docker.json 与 wrangler.toml / env.ts 一致, .env.example 列全密钥; 改了它们后不带 --check 重新生成
 node tools/cf-gate.mjs --self-test  # CF 额度评审门禁 (#767) 的规则自测, 改 tools/cf-gate-rules.json 后跑; 评审草稿 node tools/cf-review.mjs --pr <N>
+node tools/probe-do-duration.mjs --out x.json  # Hub DO 时长满载探针 (#1635): 本地 wrangler dev, 25 条长连 + 掉线重连 + listen --poll Agent, 按挂起区间折算 GB-s/h; 改推送 / 长轮询 / 闹钟前后各跑一次
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节
@@ -115,6 +116,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 
 - 服务端只用 WebSocket Hibernation API (`ctx.acceptWebSocket`), 禁止 `ws.accept()`, 否则全程计费。
 - 心跳用 `setWebSocketAutoResponse` 或 WebSocket 协议 ping, 不唤醒 Durable Object。
+- 带等待的 HTTP 长轮询不在 DO 里挂 (挂起的请求与 `setTimeout` 让 Hub 不能休眠, 全程计时长): `/ctx/listen` 由 Worker 代等 (`server/src/ctx/listen-worker.ts`, DO 里只开一条可休眠 WS), 新加的等待照此做, 不在 DO 里 `await` 定时器。
 - 免费额度瓶颈是 SQLite 每天 10 万行写入: 只持久化真正的消息, 在线状态与输入中等瞬时状态不落库。
 - 安卓长连接运行在独立的 `:link` 进程, 该进程不得加载任何 UI 或 Compose 类。
 - 消息带递增序号 `seq`, 断线重连按游标补拉; 游标是协议 `evCursor` = max(`seq`, `rev`): 回合卡落定原地写 (#1463), seq 不变 (位置与引用不动), 另从同一序列取号记 `rev`, 增量读 (`since` / `inChannelSince` / `sinceIn`) 并上 `rev > 游标`; 记 "见过的最大游标" 一律用 evCursor, 排序仍按 seq。推送只负责唤醒, 消息以服务端为准。

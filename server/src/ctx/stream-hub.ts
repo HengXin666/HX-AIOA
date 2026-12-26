@@ -47,7 +47,7 @@ const ERR_STREAM_SUB = "订阅已失效";
 type Wake = "event" | "revoked" | "timeout";
 type Waiters<T> = Map<string, Set<(v: T) => void>>;
 type Asker = { grant: string; id: string };
-// 一条触发交给了谁 (#1409): direct 是 CLI 自己的监听 (长轮询或 listen WS), relay 只有 hxoad 读副本的连接
+// 一条触发交给了谁 (#1409): direct 是 CLI 自己的监听 (listen WS), relay 只有 hxoad 读副本的连接; Worker 代等长轮询的连接两样都不算 (它出回应时才记送达)
 export type PresetTo = { direct: boolean; relay: boolean };
 // hxoad 读副本的连接 (#1409) 都打这个标签, 也打 listen 预设标签收触发
 export const CTX_RELAY_TAG = "ctxr";
@@ -61,8 +61,6 @@ export class StreamHub {
   private readonly chains = new WeakMap<WebSocket, Promise<void>>();
   private readonly waiters: Waiters<Wake> = new Map();
   private readonly askWaiters: Waiters<Wake> = new Map();
-  // 预设连接的长轮询 (#1195, /ctx/listen): 醒来时直接带上那条消息
-  private readonly presetWaiters: Waiters<Envelope | Wake> = new Map();
   private readonly askers = new Map<string, Asker>();
   // 每条 ask 最近一次有回复的时刻: 长轮询取回复途中 (等网关) 到的回调不漏醒
   private readonly askSeen = new Map<string, number>();
@@ -168,18 +166,17 @@ export class StreamHub {
     void this.chain(ws, () => replay((seq) => this.pmarks.set(ws, Math.max(this.pmarks.get(ws) ?? 0, seq))));
   }
 
-  /** 交给一把令牌的预设订阅: 叫醒它的长轮询 (带上这条), 给打了 tag 的 WS 各排一帧 (frame 按连接的订阅条件算, 同条件只算一次, 给 null 不发; relay 连接的帧带全文); 返回交给了谁。 */
-  preset(tag: string, id: string, ev: Envelope, frame: (filter: CtxStreamFilter, relay: boolean) => Promise<object | null>): PresetTo {
-    const woke = this.wake(id, ev, this.presetWaiters);
+  /** 交给一把令牌的预设订阅: 给打了 tag 的 WS 各排一帧 (frame 按连接的订阅条件算, 同条件只算一次, 给 null 不发; relay 连接的帧带全文); 返回交给了谁。 */
+  preset(tag: string, ev: Envelope, frame: (filter: CtxStreamFilter, relay: boolean) => Promise<object | null>): PresetTo {
     const socks = this.host?.getWebSockets(tag) ?? [];
     // 触发包马上开算 (不等链轮到), 同条件的连接共用一份
     const memo = new Map<string, Promise<object | null>>();
-    let direct = woke;
+    let direct = false;
     let relay = false;
     for (const ws of socks) {
       const r = isRelay(ws);
       if (r) relay = true;
-      else direct = true;
+      else if (!isHeld(ws)) direct = true;
       const filter = presetFilter(ws);
       const key = JSON.stringify([filter, r]);
       if (!memo.has(key)) memo.set(key, frame(filter, r));
@@ -221,17 +218,6 @@ export class StreamHub {
       });
   }
 
-  /** 预设订阅的长轮询: 交来一条给那条消息, 超时或吊销给 null。 */
-  async waitPreset(id: string, ms: number): Promise<Envelope | null> {
-    const v = await this.park(this.presetWaiters, id, ms, "timeout");
-    return typeof v === "string" ? null : v;
-  }
-
-  /** 正挂着的预设长轮询个数。 */
-  presetWaiting(id: string): number {
-    return this.presetWaiters.get(id)?.size ?? 0;
-  }
-
   /** 在跑回合快照 (#1117): 收操作状态的连接一连上就知道此刻谁在跑, 重连靠它对账断线期间落定的回合; 和实时帧同一套读防护与切点。 */
   private async snap(ws: WebSocket, sub: StreamSub): Promise<void> {
     if (!isGrantSub(sub) || !ctxOpSnapWanted(sub.filter)) return;
@@ -245,10 +231,9 @@ export class StreamHub {
     sendFrame(ws, { t: "ctx_op_snap", ops, ts: Date.now() } satisfies CtxOpSnapFrame);
   }
 
-  /** 吊销: 长轮询给 401 (预设的给空闲), WS 关掉 (含打了 presetTag 的预设连接)。 */
+  /** 吊销: 长轮询给 401, WS 关掉 (含打了 presetTag 的预设连接, Worker 代等的据关闭码回空闲)。 */
   revoked(id: string, presetTag?: string): void {
     this.wake(id, "revoked", this.waiters);
-    this.wake(id, "revoked", this.presetWaiters);
     for (const ws of this.host?.getWebSockets(STREAM_TAG_PREFIX + id) ?? []) close(ws);
     for (const ws of presetTag ? (this.host?.getWebSockets(presetTag) ?? []) : []) close(ws);
   }
@@ -398,6 +383,14 @@ const seen = (s: StreamSub): string => (isGrantSub(s) ? [...(s.rd.guard?.only ??
 function isRelay(ws: WebSocket): boolean {
   try {
     return attOf(ws).relay === true;
+  } catch {
+    return false;
+  }
+}
+
+function isHeld(ws: WebSocket): boolean {
+  try {
+    return attOf(ws).held === true;
   } catch {
     return false;
   }

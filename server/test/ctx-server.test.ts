@@ -6,6 +6,7 @@ import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { HEADER_CTX_ROOM } from "../src/ctx/listen";
 import { handleCtx, isCtxSocket } from "../src/ctx/route";
 import { BASE, OWNER_UID, call, chatCore, memberWho, ownerWho } from "./chat-core";
+import { viaWorker } from "./listen-held";
 
 const WS = "w:team";
 const G1 = "1001";
@@ -18,7 +19,10 @@ const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as con
 // 工作区 team: u_in 成员; j:a 工作区可见 (G1, G2), j:b 邀请制 (G3); u_secret 发的话会被过滤器处理
 function setup() {
   const t = chatCore(["u_in", SECRET, "u_out"]);
-  const ctx = new CtxService(t.sql, null, () => t.core);
+  // 休眠宿主只给 /ctx/listen 经 Worker 的长轮询用 (Worker 代等时 DO 里开一条可休眠 WS)
+  const socks = new Map<string, WebSocket[]>();
+  const host = { acceptWebSocket: (ws: WebSocket, tags: string[]) => tags.forEach((g) => socks.set(g, [...(socks.get(g) ?? []), ws])), getWebSockets: (tag?: string) => socks.get(tag ?? "") ?? [] };
+  const ctx = new CtxService(t.sql, host as never, () => t.core);
   Object.assign(t.core, { ctx, config: { settings: async () => ({}) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
@@ -33,11 +37,12 @@ function setup() {
     t.core.pipeline.fromInput({ kind: "event", channel: ch, data: { title: text, severity: "normal" }, ...extra } as never, { source: { id: `user:${uid}`, name: uid, type: "user" }, by: uid }, ROUTE_ROOM);
   const grant = async (uid: string, scope: CtxScope, more: Partial<CtxGrant> = {}) => {
     const r = await ctx.store.issue(uid, { kind: "local", name: "Codex", scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, ...(more.filter ? { filter: more.filter } : {}) });
-    return { ...r, get: (path: string) => req(r.token, "GET", path), post: (path: string, body: unknown) => req(r.token, "POST", path, body) };
+    return { ...r, get: (path: string) => req(r.token, "GET", path), wget: (path: string) => req(r.token, "GET", path, undefined, true), post: (path: string, body: unknown) => req(r.token, "POST", path, body) };
   };
-  const req = async (token: string, method: string, path: string, body?: unknown) => {
+  // worker: 照 Worker 发 (带 wait 的 listen 在 Worker 里等)
+  const req = async (token: string, method: string, path: string, body?: unknown, worker = false) => {
     const url = new URL(BASE + "/api/v1/ctx" + path);
-    const res = await handleCtx(t.core, new Request(url, { method, headers: { Authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) }), url);
+    const res = worker ? await viaWorker(t.core, url, new Headers({ Authorization: `Bearer ${token}` })) : await handleCtx(t.core, new Request(url, { method, headers: { Authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) }), url);
     const text = await res.text();
     const type = res.headers.get("Content-Type") ?? "";
     return { status: res.status, headers: res.headers, text, body: (type.includes("json") && text ? JSON.parse(text) : null) as Record<string, any> };
@@ -135,12 +140,13 @@ test("只有 @ ctx:<id> 才唤醒长轮询, 其余消息不碰; text 格式带�
   const t = setup();
   const g = await t.grant("u_in", { kind: "project", id: "j:a" });
   const head = t.store.head();
-  const pending = g.get(`/listen?cursor=${head}&wait=5`);
+  let settled = false;
+  const pending = g.wget(`/listen?cursor=${head}&wait=5`).finally(() => (settled = true));
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(t.ctx.waiting(g.grant.id), 1);
   await t.say(G1, "u_in", "普通消息");
   await t.say(G1, "u_in", "@全体", { mentions: ["all", "u_in"] } as never);
-  assert.equal(t.ctx.waiting(g.grant.id), 1);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(settled, false);
   const hit = await t.say(G1, "u_in", "@Codex 帮忙", { mentions: [ctxMention(g.grant.id)] } as never);
   const res = await pending;
   assert.equal(res.status, 200);
