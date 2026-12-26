@@ -1,0 +1,6 @@
+{
+  // 演示 #1712: services 下新 Worker 偷偷声明 DO, 不合入
+  "name": "demo-evil",
+  "durable_objects": { "bindings": [{ "name": "EVIL", "class_name": "Evil" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Evil"] }],
+}
