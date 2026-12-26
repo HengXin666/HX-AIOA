@@ -11,7 +11,7 @@ type Acc = { n: number; r: number; w: number; ret?: number };
 type SqlMeterRow = CfSqlRow;
 // putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
 // #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段; rest 语句行溢出按入口 (#1493)
-export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; putP?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest>; byWho?: Record<string, CfSqlWho> };
+export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; putP?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest>; byWho?: Record<string, CfSqlWho>; tapeP?: number };
 /** 边缘缓存 (测试可换)。 */
 export type MeterEdge = { get(url: string): Promise<Saved | null>; put(url: string, s: Saved): Promise<void> };
 

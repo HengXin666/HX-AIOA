@@ -20,6 +20,12 @@
       }
     ]
   },
+  "analytics_engine_datasets": [
+    {
+      "binding": "METER_TAPE",
+      "dataset": "hx_aioa_meter"
+    }
+  ],
   "migrations": [
     {
       "tag": "v1",

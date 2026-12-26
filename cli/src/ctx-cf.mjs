@@ -62,8 +62,18 @@ function modeLines(r, c) {
     ...inc,
     ...(r.prev ? [] : [unsettledLine(c)]),
     `  回收丢段 ${rwText(c.lost)}${c.lostIn ? ` (同桶里另有 ${rwText(c.lostIn)} 已进入口, 不算丢段)` : ""}`,
+    ...backLines(c),
     ...(c.perWake ? [`  唤醒底噪 每次唤醒约 ${rwText(c.perWake)}`] : []),
     ...explainLines(c.explain),
+  ];
+}
+// #1749: 丢段里从计量流水按入口补回的 (不再算丢段), 流水查不到时写原因
+const backTop = 5;
+function backLines(c) {
+  const by = (c.lostBy ?? []).slice(0, backTop).map((x) => `${x.entry} ${rwText(x)}`).join(", ");
+  return [
+    ...(c.lostBack ? [`  流水补回 ${rwText(c.lostBack)} (丢段按入口从计量流水补回, 上面回收丢段只剩没写进流水的尾巴)${by ? `; 入口: ${by}` : ""}`] : []),
+    ...(c.tapeError ? [`  计量流水查不到: ${c.tapeError}`] : []),
   ];
 }
 // 非主 Hub 实例的账单与计量 (#1399), 有量才打
@@ -74,7 +84,7 @@ function explainLines(x) {
   const top = (h) => (h.top?.length ? `; 大头 ${h.top.map((t) => `${t.entry} ${rwText(t)}`).join(", ")}` : "");
   const parts = (h) => (partsText(h.parts) ? `; ${partsText(h.parts)}` : "");
   return [
-    `  解释率 (计量 + 估算) 读 ${share(x.read)} 写 ${share(x.write)}: 估算 唤醒底噪 ${rwText(x.estimate)}; 剩余盲区 ${rwText(x.blind)} (其中未计量对象 ${rwText(x.unmetered)})`,
+    `  解释率 (计量${x.back ? " + 流水补回" : ""} + 估算) 读 ${share(x.read)} 写 ${share(x.write)}: ${x.back ? `流水补回 ${rwText(x.back)}; ` : ""}估算 唤醒底噪 ${rwText(x.estimate)}; 剩余盲区 ${rwText(x.blind)} (其中未计量对象 ${rwText(x.unmetered)})`,
     `  估算依据: ${x.basis}`,
     ...(x.scan ? [`  计量里的扫描: 游标读 ${fmt(x.scan.read)} 行, 返回 ${fmt(x.scan.returned)} 行, 扫描多读 ${fmt(x.scan.read - x.scan.returned)} 行 (已在计量内, 不是残差)`] : []),
     ...(partsText(x.parts) ? [`  按实例 (可比已结算合计): ${partsText(x.parts)}`] : []),

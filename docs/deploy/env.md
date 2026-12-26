@@ -30,6 +30,7 @@
 | `SETUP_CODE` | `SETUP_CODE` (secret) | 多账号必填 | 一次性母号初始化口令 (`POST /api/v1/setup`)。缺了不能初始化母号 |
 | `HUB` | wrangler.toml 绑定 | 必填 | Durable Object, 全部数据都在这里 |
 | `CF_VERSION_METADATA` | wrangler.toml 绑定 (version_metadata) | 可选 | 本次部署的版本 id (#1401): Hub 的 schema_ver 稳定结果缓存换部署就作废重查一次 (回滚再上线也算); 没有就不分部署 |
+| `METER_TAPE` | wrangler.toml 绑定 (analytics_engine_datasets, 数据集 `hx_aioa_meter`) | 可选 | SQL 计量流水 (#1749): 每次并入的增量另写进 Workers Analytics Engine (不占 DO 行读写), `ctx cf` 按丢段时间窗用 `CF_API_TOKEN` 查 WAE SQL 把丢段按入口补回 (令牌要 Account Analytics 读); 没绑就不记, 丢段照旧全算 lost |
 | `HXOA_WATCH` | wrangler.toml 绑定 | 可选 | Durable Object `HxoaWatcher`, hxoa 关键节点与断线提醒的 30 秒轮询外包到这里 (#1080), 存储只有一行; 没有就照旧由 Hub 的闹钟轮询 |
 | `FILES` | wrangler.toml 绑定 (R2) | 可选 | 文件桶。部署建不了桶时自动去掉, 文件接口返回 503 |
 | `TEMP_MAIL_DB` | wrangler.toml 绑定 (D1) | 可选 | 临时邮箱库, 每天清理超期邮件; 邮件插件 (`hengxin666.mail`) 的列表索引, 筛选计数, 设置与转发记录也存这里 (表名 `aioa_mail*`); 声明 `pdata.store = "d1"` 的插件数据 (待办 `hengxin666.todo`, #1438) 也在这里 (表名 `aioa_pdata*`)。没有就不清理, 邮件页没有列表与筛选 (收信照常), 待办照旧存 Hub |

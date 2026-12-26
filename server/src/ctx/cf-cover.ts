@@ -1,4 +1,5 @@
 import type { CfCover, CfCoverHour, CfCoverPart, CfExplain, CfExplainHour, CfObjectStatus, CfObjectUse, CfRW, CfSqlHour, CfSqlPart, CfSqlReport } from "@hx-aioa/protocol";
+import { backBy, tapeBack, waeQuery } from "../sql-meter-tape";
 import { gql } from "../api-cf";
 import { rest } from "../api-cf-storage";
 import { cfCached } from "../cf-cache";
@@ -110,7 +111,7 @@ export function mergeReports(main: CfSqlReport, others: Named[]): CfSqlReport {
 
 /** 一个实例的合计, 带计量起点, 丢段, 来源 (#1387)。 */
 function partOf(name: string, r: CfSqlReport): CfSqlPart {
-  return { name, wakes: r.wakes, rowsRead: r.rowsRead, rowsWritten: r.rowsWritten, since: r.since, ...(r.gaps ? { gaps: r.gaps } : {}), ...(r.restores ? { restores: r.restores } : {}) };
+  return { name, wakes: r.wakes, rowsRead: r.rowsRead, rowsWritten: r.rowsWritten, since: r.since, ...(r.gaps ? { gaps: r.gaps } : {}), ...(r.restores ? { restores: r.restores } : {}), ...(r.tape ? { tape: r.tape, tapePoints: r.tapePoints ?? 0 } : {}) };
 }
 
 /** 小时桶合并 (#1342): 同一小时相加, 入口与语句行并列 (非主 Hub 的已带 [实例] 前缀)。 */
@@ -275,19 +276,26 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   // #1663: 丢段只认该小时该对象的残差, 整桶里已进入口的那份记 lostIn (不算没归属)
   const lostIn = rw();
   const inHour = new Map<number, CfRW>();
+  // #1749: 残差里能从计量流水补回的 (丢段时间窗里写进 WAE 的增量) 记 lostBack, 只剩尾巴进 lost
+  const lostBack = rw();
+  const backHour = new Map<number, CfRW>();
   const meterParted = new Map<number, Map<string, CfRW>>();
   for (const use of objs) {
     for (const [h, raw] of goneAt.get(use.name) ?? []) {
       const parts = meterParted.get(h) ?? meterParted.set(h, meterParts(meterHours.get(h), names, mainName)).get(h)!;
       const bill = byHour.get(h)?.get(use.name) ?? rw();
       const met = parts.get(use.name) ?? rw();
-      const g = { r: Math.min(raw.r, Math.max(0, bill.r - met.r)), w: Math.min(raw.w, Math.max(0, bill.w - met.w)) };
+      const cap = { r: Math.min(raw.r, Math.max(0, bill.r - met.r)), w: Math.min(raw.w, Math.max(0, bill.w - met.w)) };
+      const tape = metered.get(use.name)?.tapeBack?.hours[String(h)];
+      const back = { r: Math.min(cap.r, tape?.r ?? 0), w: Math.min(cap.w, tape?.w ?? 0) };
+      const g = { r: cap.r - back.r, w: cap.w - back.w };
+      if (back.r || back.w) (add(lostBack, back.r, back.w), add(backHour.get(h) ?? backHour.set(h, rw()).get(h)!, back.r, back.w));
       use.lostRead = (use.lostRead ?? 0) + g.r;
       use.lostWritten = (use.lostWritten ?? 0) + g.w;
       add(lost, g.r, g.w);
       add(lostHour.get(h) ?? lostHour.set(h, rw()).get(h)!, g.r, g.w);
-      add(lostIn, raw.r - g.r, raw.w - g.w);
-      add(inHour.get(h) ?? inHour.set(h, rw()).get(h)!, raw.r - g.r, raw.w - g.w);
+      add(lostIn, raw.r - cap.r, raw.w - cap.w);
+      add(inHour.get(h) ?? inHour.set(h, rw()).get(h)!, raw.r - cap.r, raw.w - cap.w);
     }
   }
   for (const use of objs) {
@@ -299,7 +307,8 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   const objects = [...objs]
     .sort((a, b) => b.rowsRead - a.rowsRead)
     .filter((x, i) => i < SHOW || (x.status !== "metered" && (x.rowsRead > 0 || x.rowsWritten > 0)));
-  const base = { window: { since: mainSince, at }, billAt, comparableFrom, objects, outside: ledger.outside, unmetered, lost, ...(lostIn.r || lostIn.w ? { lostIn } : {}) };
+  const lostBy = backBy(parts, comparableFrom, settledAt, mainName);
+  const base = { window: { since: mainSince, at }, billAt, comparableFrom, objects, outside: ledger.outside, unmetered, lost, ...(lostIn.r || lostIn.w ? { lostIn } : {}), ...(lostBack.r || lostBack.w ? { lostBack, ...(lostBy.length ? { lostBy } : {}) } : {}) };
   const none = { read: 0, write: 0, billedRead: 0, billedWritten: 0 };
   if (!fine) {
     const reason = "账单没有 15 分钟桶 (旧缓存或接口不给), 拆不出时段, 不报覆盖率";
@@ -328,6 +337,7 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
       parts: partsOf(names, b, meterParts(m, names, mainName)),
       ...(lostHour.has(h) ? { lost: { ...lostHour.get(h)! } } : {}),
       ...(inHour.has(h) ? { lostIn: { ...inHour.get(h)! } } : {}),
+      ...(backHour.has(h) ? { lostBack: { ...backHour.get(h)! } } : {}),
     });
   }
   // 唤醒底噪与解释只拿可比已结算的小时, 至少两个有唤醒的小时才给底噪
@@ -373,7 +383,9 @@ export function topOf(h: CfSqlHour | undefined): { entry: string; r: number; w: 
  */
 export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour>, billed: CfRW, metered: CfRW, unmetered: CfRW): CfExplain {
   const woke = done.filter((h) => h.wakes > 0);
-  const gap = (h: CfCoverHour): CfRW => ({ r: h.billedRead - h.meteredRead, w: h.billedWritten - h.meteredWritten });
+  // #1749: 从流水补回的丢段先扣掉, 剩下的才估唤醒底噪与盲区
+  const gap = (h: CfCoverHour): CfRW => ({ r: h.billedRead - h.meteredRead - (h.lostBack?.r ?? 0), w: h.billedWritten - h.meteredWritten - (h.lostBack?.w ?? 0) });
+  const back = sumRW(done.map((h) => h.lostBack ?? rw()));
   const estimate = rw();
   let guessed = false;
   const hours: CfExplainHour[] = done.map((h) => {
@@ -405,12 +417,13 @@ export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour
     ? `唤醒底噪按留一法估: 每小时用其他 ${woke.length - 1} 个已结算小时的每唤醒残差率 × 本小时唤醒, 封顶到本小时残差`
     : `有唤醒的已结算小时少于 ${LOO_MIN + 1} 个, 唤醒底噪不估, 残差全列剩余盲区`;
   return {
-    read: ratio(metered.r + estimate.r, billed.r),
-    write: ratio(metered.w + estimate.w, billed.w),
+    read: ratio(metered.r + back.r + estimate.r, billed.r),
+    write: ratio(metered.w + back.w + estimate.w, billed.w),
     billed: { ...billed },
     metered: { ...metered },
+    ...(back.r || back.w ? { back } : {}),
     estimate,
-    blind: { r: billed.r - metered.r - estimate.r, w: billed.w - metered.w - estimate.w },
+    blind: { r: billed.r - metered.r - back.r - estimate.r, w: billed.w - metered.w - back.w - estimate.w },
     unmetered: { ...unmetered },
     ...(scan.read ? { scan } : {}),
     basis,
@@ -468,7 +481,11 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
     if (!picked.has(x.o.id)) return "capped";
     return got.has(x.o.id) ? "metered" : "failed";
   };
-  const sql = mergeReports(own, others);
+  const merged = mergeReports(own, others);
+  // #1749: 有丢段的实例按丢段时间窗查一次计量流水, 按入口补回 (只在有人跑 ctx cf 时查, 每次 1 个 WAE 查询)
+  const back = await tapeBack(merged.parts ?? [], waeQuery(env));
+  const sql = { ...merged, parts: back.parts };
   const billedIn = named.map((x) => ({ name: x.name, o: x.o, status: statusOf(x) }));
-  return { sql, cover: coverOf({ billed: billedIn, parts: sql.parts ?? [], hours: sql.hours ?? [], at: prev ? end : now, billAt: bill.fetchedAt, granular: bill.granular, prev, dayEnd: prev ? end : start + DAY_MS }) };
+  const cover = coverOf({ billed: billedIn, parts: sql.parts, hours: sql.hours ?? [], at: prev ? end : now, billAt: bill.fetchedAt, granular: bill.granular, prev, dayEnd: prev ? end : start + DAY_MS });
+  return { sql, cover: back.error ? { ...cover, tapeError: back.error } : cover };
 }

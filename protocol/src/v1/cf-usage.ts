@@ -81,7 +81,11 @@ export type CfSqlGap = { from: number; to: number };
 // stale: 边缘副本比库旧, 改从库接的次数 (#1396)
 // edgeNone / edgeBad (#1528): 从库接时边缘缓存两格都没有 / 有但读不出 (解析失败) 的次数
 export type CfSqlRestores = { edge: number; store: number; fresh: number; stale?: number; edgeNone?: number; edgeBad?: number };
-export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWritten: number; since?: number; gaps?: CfSqlGap[]; restores?: CfSqlRestores };
+// 计量流水 (#1749): 丢段时间窗里从 WAE 流水按入口补回的增量; hours 按整点 (毫秒字符串) 的读写, by 按入口从大到小
+export type CfTapeEntry = { entry: string; n: number; r: number; w: number; ms: number };
+export type CfTapeBack = { points: number; r: number; w: number; ms: number; hours: Record<string, CfRW>; by: CfTapeEntry[] };
+// tape 该实例写流水用的名字 (没开流水时没有), tapePoints 当天写了几点 (计量自己的 WAE 成本), tapeBack 丢段补回
+export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWritten: number; since?: number; gaps?: CfSqlGap[]; restores?: CfSqlRestores; tape?: string; tapePoints?: number; tapeBack?: CfTapeBack };
 // 小时桶 (#1342): at 是该小时起点 (UTC, 毫秒); rows 是这一小时的入口+语句增量 (语句行数封顶, 超出的并进其他), entries 是入口次数。
 // 每 3 小时检查点拿它算间隔增量与按速率推算全天, 不用靠两次快照相减。只留最近 26 小时。
 // 时长 (#1406): act 每个入口这一小时的活跃 (ms 毫秒, 同一入口并发按区间并集; c 由它触发的冷唤醒, 冷唤醒的区间从实例构造算起; e 已并入的最晚结束时刻, 跨批去重);
@@ -106,12 +110,16 @@ export type CfSqlReport = { day: string; since: number; at: number; wakes: numbe
   rest?: Record<string, CfSqlRest>;
   restores?: CfSqlRestores;
   gaps?: CfSqlGap[];
+  // #1749: 本实例写计量流水用的名字与当天写了几点
+  tape?: string;
+  tapePoints?: number;
 };
 // 解释率 = (计量 + 估算) / 可比已结算账单, 估算单列不进 read/write (#1396); blind 剩余盲区 = 账单 - 计量 - 估算 (可为负), top 该小时计量大头
 // scan: 可比已结算小时里带 ret 的计量行, read 游标读行 (含扫描), returned 返回给调用方的行; 索引写行游标拆不出, 不报
 // #1399: parts 按实例拆的账单与计量 (只算已计量对象), 看得出子号 Hub / HxoaWatcher 各自的残差
 export type CfExplainHour = { at: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; top: { entry: string; r: number; w: number }[]; parts: CfCoverPart[] };
-export type CfExplain = { read: number; write: number; billed: CfRW; metered: CfRW; estimate: CfRW; blind: CfRW; unmetered: CfRW; scan?: { read: number; returned: number }; basis: string; hours: CfExplainHour[]; parts: CfCoverPart[] };
+// back (#1749): 丢段里从计量流水补回的, 进解释率分子, 不再算盲区
+export type CfExplain = { read: number; write: number; billed: CfRW; metered: CfRW; back?: CfRW; estimate: CfRW; blind: CfRW; unmetered: CfRW; scan?: { read: number; returned: number }; basis: string; hours: CfExplainHour[]; parts: CfCoverPart[] };
 // 计量对账 (#1165): 账单按 DO 对象拆 (只算本 Worker 的命名空间), metered 是同一实例的计量
 // #1387: status 已计量 / 子号超上限没取 / 账单对象对不上账号 / 取计量失败; lost* 落在回收丢段里的账单 (15 分钟桶)
 // #1399: windowRead/Written 该对象在可比已结算小时里的账单 (进覆盖率分母的那部分)
@@ -124,7 +132,7 @@ export type CfCoverPart = { name: string; billed: CfRW; metered: CfRW };
 // #1399: comparable 该小时在修后可比段 (>= comparableFrom); parts 按实例拆, 只列有量的, 相加等于该小时合计
 // #1511: lost 该小时可比已结算段里落在回收丢段的账单 (不进任何入口), 没有就不带
 // #1662: lost 封顶到该小时各对象的残差 (账单 - 计量); lostIn 丢段所在 15 分钟桶里丢段外已进入口的那份 (原来混在 lost 里)
-export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean; comparable: boolean; parts: CfCoverPart[]; lost?: CfRW; lostIn?: CfRW };
+export type CfCoverHour = { at: number; billedRead: number; billedWritten: number; meteredRead: number; meteredWritten: number; wakes: number; settled: boolean; comparable: boolean; parts: CfCoverPart[]; lost?: CfRW; lostIn?: CfRW; lostBack?: CfRW };
 // #1394: window 有可比已结算小时; day 账单没有 15 分钟桶, 不报覆盖率 (read/write 为 0, 只给 ledger.day);
 // pending 还没有可比已结算小时 (还没结算到整点, 或已结算的都是修前小时), read/write 为 0
 export type CfCoverMode = "window" | "day" | "pending";
@@ -168,6 +176,10 @@ export type CfCover = {
   unmetered: CfRW;
   lost: CfRW;
   lostIn?: CfRW;
+  // #1749: 丢段里从流水补回的 (已封顶到残差, 不再算 lost), lostBy 补回按入口 (流水原值, 前几名), tapeError 流水查不到的原因
+  lostBack?: CfRW;
+  lostBy?: CfTapeEntry[];
+  tapeError?: string;
   hourly: CfCoverHour[];
   perWake?: CfRW;
   objects: CfObjectUse[];

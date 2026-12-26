@@ -32,6 +32,8 @@ export interface Env {
   // CF 额度页: 只读 Account Analytics token 与账号 id
   CF_API_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
+  // 可选, 计量流水 (#1749): Workers Analytics Engine 数据集, SQL 计量每次并入的增量另写一份, ctx cf 按丢段补回; 没绑时不记
+  METER_TAPE?: AnalyticsEngineDataset;
   // 可选, 临时邮箱库, 每天清理超期邮件
   TEMP_MAIL_DB?: D1Database;
   // 可选, 工作流插件自己的库 (#1440): 用户工作流与评审节点的运行记录; 没绑定时工作流接口返回 409
