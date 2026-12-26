@@ -37,11 +37,16 @@ export function pathKey(method: string, path: string): string {
 // hxoad 读副本自己去 Hub 取数 (#21337) 标 "副本"
 const CLIENT_TAGS: readonly [RegExp, string][] = [[/hxaioa-cli\//, "cli"], [/hxoad-relay\//, "副本"], [/okhttp/i, "安卓"], [/Mozilla\//, ""]];
 const API_TAG = "接口";
+// 认不出的客户端再带 UA 首个产品名 (#1669): 定频轮询能按程序认出来; 不带版本, 限长, 入口种类有界
+const UA_NAME_MAX = 24;
+const NO_UA = "无UA";
 
-/** User-Agent 归到客户端标记; 浏览器为空串。 */
+const uaName = (ua: string | null): string => (ua ?? "").trim().split(/[\s/;(]/, 1)[0]!.replace(/[^\w.-]/g, "").slice(0, UA_NAME_MAX) || NO_UA;
+
+/** User-Agent 归到客户端标记; 浏览器为空串, 认不出的记 "接口 <产品名>"。 */
 export function clientTag(ua: string | null): string {
   for (const [re, tag] of CLIENT_TAGS) if (re.test(ua ?? "")) return tag;
-  return API_TAG;
+  return `${API_TAG} ${uaName(ua)}`;
 }
 
 /** HTTP 入口名: 归一后的路径, 非浏览器加 " · 客户端"。 */
