@@ -4,7 +4,8 @@ import type { CtxBridgeState } from "./ctx-bridges";
 // 人员池 (#1251): Agent 都是通用的, 派活先复用已接入且桥接空闲的; 一行同时看清它在哪个议题, 在干什么, 额度
 
 /** 一个网关 Agent 现有的桥接令牌 (同一 Agent 有多把时取在跑的, 否则最近活动的)。 */
-export type CtxAgentBridge = { id: string; name: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; lastActive: number };
+// noWorkspace (#1821): 旧接入没带工作区 (连不上工作区); 派活时自动收回重接, 人员池标出, 也可 hxaioa ctx reconnect 一句话重开
+export type CtxAgentBridge = { id: string; name: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; lastActive: number; noWorkspace?: true };
 /** 复用回执: 原来在哪个议题 (在群里待命时没有)。 */
 export type CtxBridgeReused = { from?: number };
 

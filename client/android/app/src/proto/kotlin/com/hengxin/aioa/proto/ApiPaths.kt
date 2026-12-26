@@ -139,6 +139,8 @@ object ApiPaths {
     const val PATH_CTX_FILTERS = "api/v1/ctx-filters"
     const val PATH_CTX_GRANT = "api/v1/ctx-grants/{id}"
     const val PATH_CTX_GRANTS = "api/v1/ctx-grants"
+    const val PATH_CTX_GRANT_RECONNECT = "api/v1/ctx-grants/{id}/reconnect"
+    const val PATH_CTX_GRANT_RECONNECT_BY_CTX = "api/v1/ctx/grants/{id}/reconnect"
     const val PATH_CTX_GRANT_RELEASE = "api/v1/ctx-grants/{id}/release"
     const val PATH_CTX_GRANT_RELEASE_BY_CTX = "api/v1/ctx/grants/{id}/release"
     const val PATH_CTX_GRANT_RESET = "api/v1/ctx-grants/{id}/reset"

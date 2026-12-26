@@ -47,7 +47,7 @@ test("接口: 没 dispatch 403 且说明缺 dispatch 与怎么拿; 只列没过�
   const r = (await (await bridges(req(["read", "dispatch"]))).json()) as CtxBridges;
   assert.deepEqual(r.bridges.map((b) => b.id), ["ctx_a", "ctx_b"]);
   const [a, b] = r.bridges;
-  assert.deepEqual({ ...a, expires: 0 }, { id: "ctx_a", name: "网关开发-白泽", gateway: "gw1", agentId: "ctx_a", room: "1", topic: 7, state: "error", reason: "投递失败", task: { seq: 4520, at: 400 }, lastActive: 450, expires: 0 });
+  assert.deepEqual({ ...a, expires: 0 }, { id: "ctx_a", name: "网关开发-白泽", gateway: "gw1", agentId: "ctx_a", room: "1", topic: 7, state: "error", reason: "投递失败", task: { seq: 4520, at: 400 }, lastActive: 450, expires: 0, noWorkspace: true });
   assert.equal(b!.state, "pending");
   assert.equal(b!.task, undefined);
   assert.deepEqual(asked.at(-1), ["ctx_a", "ctx_b"], "#1199: 只为在看的令牌一次批量取, 过期的与本地的不查");

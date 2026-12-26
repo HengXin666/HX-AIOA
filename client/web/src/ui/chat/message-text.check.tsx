@@ -39,4 +39,10 @@ ok(!mention("@Heng_Xin").test(hx("@Heng_Xinabc")), "英文名后接着字母是�
 const ctx = renderToStaticMarkup(<MentionNames.Provider value={["Hark 2"]}><MessageText text="@Hark 2看下" /></MentionNames.Provider>);
 ok(mention("@Hark 2").test(ctx), "卡片里的正文段用外层 MentionNames");
 
+// #1822: 段内单个换行照写的分行, 不并成一段; 代码块里的换行不动
+const lines = html("第一行\n第二行\n第三行");
+ok(/第一行<br\/?>\s*第二行<br\/?>\s*第三行/.test(lines), "单个换行显示成换行");
+ok(/<p[^>]*>一<\/p>[\s\S]*<p[^>]*>二<\/p>/.test(html("一\n\n二")), "空行照旧分段");
+ok(!html("```\na\nb\n```").includes("<br"), "代码块里不加 <br>");
+
 console.log(`message-text.check: ${n} 项通过`);

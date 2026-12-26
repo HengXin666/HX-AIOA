@@ -9,7 +9,7 @@ import {
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
   PATH_CTX_GRANT_RELEASE,
-  PATH_CTX_GRANT_RESET,
+  PATH_CTX_GRANT_RESET, PATH_CTX_GRANT_RECONNECT, type CtxGrantReconnected,
   PATH_CTX_GRANTS,
   type CtxGrantReleased,
   type TopicAgentRelease,
@@ -118,6 +118,15 @@ class CtxStore {
       });
     }
     this.set({});
+  }
+
+  /** 取消重开 (#1821): 连不上工作区的桥接 Agent 收回旧令牌, 同一网关 Agent 按原群 / 议题 / 名字带工作区重新接; 议题开着, 群里待命都行。 */
+  async reconnectBot(channel: string, id: string): Promise<CtxGrantReconnected> {
+    const r = await api<CtxGrantReconnected>(fill(PATH_CTX_GRANT_RECONNECT, id), body("POST", {}));
+    this.set({ grants: [...(this.snap.grants ?? []).filter((g) => g.id !== id), r.grant] });
+    this.rooms.delete(channel);
+    void this.loadBots(channel, true);
+    return r;
   }
 
   async revoke(id: string): Promise<void> {

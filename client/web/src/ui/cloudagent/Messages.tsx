@@ -11,10 +11,13 @@ import { chatAvatarPx, ChatRow, type RowAction } from "../chat-view";
 import { useChatLook } from "../../core/appearance";
 import { MediaLink, MediaViewer, richText, sizeText } from "../MessageParts";
 import { PersonAvatar } from "../people/PersonAvatar";
+import { remarkSoftBreaks } from "../../agentgui/softbreaks";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
 import { TXT_CA_WORKING } from "./constants";
 
+// 回复里段内单个换行照写的分行 (#1822), 同群聊 MessageText
+const MD = { remarkPlugins: [remarkSoftBreaks] };
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
 // 回复块 -> HX-UI Agent 部件, 交给 DSH 行画: 工作中的状态 (思考 / 搜索 / 写作) 是一段思考, 其他状态与错误是提示行
@@ -153,7 +156,7 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
       ) : r.mine ? (
         richText(r.text)
       ) : (
-        <AgentProvider>
+        <AgentProvider markdown={MD}>
           <AgentParts parts={caParts(r.blocks, r.id, r.temp)} streaming={r.temp} grouped={!r.temp} className="min-w-0" />
         </AgentProvider>
       )}

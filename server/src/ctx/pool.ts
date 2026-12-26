@@ -2,7 +2,7 @@ import { bridgeBlocked, bridgeBusy, ctxBridgeState, quotaErrorLike, POOL_ERR_STU
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { refusedAt, refusedOf } from "./dispatch-fail";
+import { clearNoWorkspace, refusedAt, refusedOf } from "./dispatch-fail";
 import { ERR_BRIDGE_NO_WS, ERR_BRIDGE_READONLY } from "./constants";
 import { revokeGrant } from "./grant-points";
 
@@ -23,8 +23,22 @@ export function liveBridges(core: Core, uid: string, now: number): Live[] {
     const l = last.get(g.id) ?? null;
     const { state, reason } = ctxBridgeState(g, l, now);
     const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-    return { g, b: { id: g.id, name: g.name, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), state, ...(reason ? { reason } : {}), lastActive } };
+    return { g, b: { id: g.id, name: g.name, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), state, ...(reason ? { reason } : {}), lastActive, ...(g.workspace ? {} : { noWorkspace: true as const }) } };
   });
+}
+
+/**
+ * 存量旧接入自动补好 (#1821): 要带工作区接某个网关 Agent 时, 颁发人名下指着它的没带工作区的旧令牌 (报到没报到都算) 先收回,
+ * 后面照新接的走 (铸新令牌, 带工作区, 接入说明直送); 回合真在跑的不动, 交给选人闸门 409。返回收回了几把。
+ */
+export async function dropStale(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<number> {
+  if (!req.workspace) return 0;
+  // 以前因 工作区没开 记的拒接不再拦 (这次接入带着工作区), 别的拒接类照留
+  clearNoWorkspace(core, uid, req.gateway, req.agentId);
+  let n = 0;
+  for (const x of liveBridges(core, uid, now))
+    if (x.b.noWorkspace && x.b.state !== "working" && x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && (await revokeGrant(core, x.g, "revoke")).revoked) n++;
+  return n;
 }
 
 /** 同一 Agent 多把令牌时: 在跑的优先, 其次最近活动的。 */
