@@ -32,15 +32,18 @@ import { api, fill } from "../../core/auth";
 import { ghApi } from "../../core/gh-direct";
 import { EXTERNAL, TXT_LOAD_MORE } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { KitBlock, KitLoading, KitQuiet, type Tone, TONE, KitSegment } from "../kit";
-import { useSlotMounts } from "../../core/slots";
+import { KitBlock, KitLoading, type Tone, TONE, KitSegment } from "../kit";
 import { useOnce } from "./useOnce";
-import { PluginSlot } from "../pview/Slot";
+import { DevBoard } from "../overview/Dev";
+import { GH_QUOTA_SEG, GhQuotaBrief, GhQuotaPage } from "./GhQuota";
+import { Trend } from "../overview/DevTrend";
+import { CI_COLOR } from "../overview/gh/parts";
 import {
-  GITHUB_PLUGIN,
+  localTimeZone,
   PATH_GITHUB_BRANCHES,
-  SLOT_CTX_REPO,
+  PATH_GITHUB_TREND,
   type GithubBranchesResult,
+  type GithubTrendResult,
 } from "@hx-aioa/protocol";
 import { NavLink } from "../../app/nav-link";
 
@@ -50,13 +53,6 @@ const CI_TEXT: Record<GithubCiStatus, string> = {
   running: "运行中",
   cancelled: "取消",
   unknown: "未知",
-};
-const CI_COLOR: Record<GithubCiStatus, string> = {
-  success: TONE.success,
-  failure: TONE.danger,
-  running: TONE.info,
-  cancelled: TONE.muted,
-  unknown: TONE.muted,
 };
 const KIND_TEXT: Record<GithubHistoryKind, string> = {
   commit: "提交",
@@ -68,28 +64,18 @@ const KIND_TEXT: Record<GithubHistoryKind, string> = {
 export function GithubPage({ repo }: { repo?: string }) {
   return (
     <div className="h-full overflow-y-auto">
-      {repo ? <RepoDetail key={repo} repo={repo} /> : <GithubBoard />}
+      {repo === GH_QUOTA_SEG ? <GhQuotaPage /> : repo ? <RepoDetail key={repo} repo={repo} /> : <RepoList />}
     </div>
   );
 }
 
-// GitHub 页 (#1361): 整页由 GitHub 接入插件的界面拼成, 宿主只画两个插槽: 左栏 res.detail (Actions 额度, 仓库与 CI, 足迹), 右栏 overview.card (今天, 未合入分支, 每日动态);
-// 插件没启用时两个插槽都空, 给一句空态
-function GithubBoard() {
-  const { items, ready } = useSlotMounts("res.detail");
-  const off = ready && !items.some((m) => m.plugin === GITHUB_PLUGIN);
+// 仓库列表 (#155): 提交热力格在上, 仓库卡片按宽度自动多列; 配色同总览 (每个仓库一个序列色)
+// GitHub 页 (#167): 与开发看板同一套卡 (今天, 热力, 全景, 走势, 分支, 仓库与选择仓库, 足迹), 不含 harness 任务; 顶部是 Actions 额度条 (#780)
+function RepoList() {
   return (
-    <div className="grid w-full grid-cols-1 items-start gap-4 p-4 md:p-6 lg:grid-cols-12 3xl:px-8">
-      {off ? (
-        <div className="lg:col-span-12">
-          <KitQuiet icon={<FolderGit2 />}>GitHub 插件没有启用, 在 我的 → 插件 里启用后这里显示仓库, CI 与额度</KitQuiet>
-        </div>
-      ) : (
-        <>
-          <PluginSlot slot="res.detail" plugin={GITHUB_PLUGIN} className="flex min-w-0 flex-col gap-4 lg:col-span-7" />
-          <PluginSlot slot="overview.card" plugin={GITHUB_PLUGIN} className="flex min-w-0 flex-col gap-4 lg:col-span-5" />
-        </>
-      )}
+    <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
+      <GhQuotaBrief />
+      <DevBoard />
     </div>
   );
 }
@@ -100,6 +86,12 @@ function RepoDetail({ repo }: { repo: string }) {
     ghApi<GithubRepoDetail>(fill(PATH_GITHUB_REPO, owner ?? "", name ?? "")),
   );
   const r = d.data?.repo;
+  const tz = encodeURIComponent(localTimeZone());
+  const trend = useOnce(`trend-${repo}`, () =>
+    api<GithubTrendResult>(
+      `${PATH_GITHUB_TREND}?tz=${tz}&repo=${encodeURIComponent(repo)}`,
+    ),
+  );
   const br = useOnce("branches", () =>
     api<GithubBranchesResult>(PATH_GITHUB_BRANCHES),
   );
@@ -170,8 +162,7 @@ function RepoDetail({ repo }: { repo: string }) {
           </div>
         </KitBlock>
       )}
-      {/* 单仓库走势 (#1291): github 插件挂在 repo.detail, 服务端出界面 */}
-      <PluginSlot slot="repo.detail" ctx={{ [SLOT_CTX_REPO]: repo }} />
+      <Trend data={trend.data} className="" />
       {d.data && (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-5">
           <Links

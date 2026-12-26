@@ -109,3 +109,74 @@ export const GResources = glyph(
     <circle cx="11.5" cy="11.25" r="0.9" />
   </>,
 );
+
+/** 提交全景: 斜看的三根柱子 */
+export const GPanorama = glyph(
+  <>
+    <path d="M1.5 13.5h13" />
+    <path d="M3 13.5V9l1.5-1L6 9v4.5M4.5 8v5.5" />
+    <path d="M7 13.5V5l1.5-1L10 5v8.5" />
+    <path d="M11 13.5V7.5l1.5-1 1.5 1v6" />
+    <path d="M8.5 4v9.5" opacity={0.45} />
+  </>,
+);
+
+/** 走势: 一条折线, 终点一个点 */
+export const GTrend = glyph(
+  <>
+    <path d="M1.5 12.5 5 8.5l3 2L12.3 5" />
+    <circle cx="13.2" cy="4" r="1.3" {...DOT} />
+    <path d="M1.5 14.5h13" opacity={0.35} />
+  </>,
+);
+
+/** 未合入分支: 主干与一条叉出去还没回来的线 */
+export const GBranch = glyph(
+  <>
+    <path d="M4.5 2v12" />
+    <path d="M4.5 10c0-3 6.5-2 6.5-5.5" />
+    <circle cx="11" cy="3.3" r="1.6" {...DOT} />
+  </>,
+);
+
+/** 仓库: 一本书, 书脊一个提交点 */
+export const GRepo = glyph(
+  <>
+    <path d="M3 13V3.5A1.5 1.5 0 0 1 4.5 2H13v9.5H4.5A1.5 1.5 0 0 0 3 13a1.5 1.5 0 0 0 1.5 1.5H13" />
+    <circle cx="8" cy="6.5" r="1.4" {...DOT} />
+  </>,
+);
+
+/** 提交热力: 3×3 小格, 一格实心 */
+export const GHeat = glyph(
+  <>
+    {[2, 6.5, 11].flatMap((y) =>
+      [2, 6.5, 11].map((x) =>
+        x === 11 && y === 6.5 ? null : (
+          <rect
+            key={`${x}-${y}`}
+            x={x}
+            y={y}
+            width="3"
+            height="3"
+            rx="0.6"
+            opacity={x + y < 9 ? 0.45 : 1}
+          />
+        ),
+      ),
+    )}
+    <rect x="11" y="6.5" width="3" height="3" rx="0.6" {...DOT} />
+  </>,
+);
+
+/** 足迹: 一串虚点走到终点 */
+export const GFootprint = glyph(
+  <>
+    <path
+      d="M2 13c2.5 0 2.5-4 5-4s2.5-4 5-4"
+      strokeDasharray="0.1 2.6"
+      strokeWidth={1.8}
+    />
+    <circle cx="13" cy="4" r="1.6" {...DOT} />
+  </>,
+);
