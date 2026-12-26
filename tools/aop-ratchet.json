@@ -731,7 +731,8 @@
     "server/src/store-ev-core.ts": "store.ev.put",
     "server/src/store-stat.ts": "store.ev.put",
     "server/src/store-fill.ts": "写死: #1649 降级期 CF ev 行整行取出与删除, 只给 ev-store 回灌用, 无行为分支",
-    "server/src/ev-vps/wire.ts": "写死: #1649 Hub 与 ev-store 服务的 HTTP 路径与报文类型, 只是契约常量"
+    "server/src/ev-vps/wire.ts": "写死: #1649 Hub 与 ev-store 服务的 HTTP 路径与报文类型, 只是契约常量",
+    "server/src/ctx/bridge-worker.ts": "写死: #1681 调度接入 (切点 ctx.dispatch.bridge, 投递经 agent.connect.deliver / agent.session.send) 的 Worker 两拍接线: Worker 等网关, Hub 短读写记账; 行为与切点不变, 只是请求在 Worker 与 Hub 之间怎么分拍, 不该给插件改"
   },
   "raise": {
     "路由常量": {

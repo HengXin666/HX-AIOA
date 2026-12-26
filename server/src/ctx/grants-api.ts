@@ -62,6 +62,7 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
 import { sayConnect, tidy } from "../prompts/connect";
 import { checkTarget, issuerSeesScope, scopeArg, scopeText } from "./access";
+import { gwJobQueued } from "../cloud-agent/gw-prefetch";
 import { adapterFor, grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, deliverFail, resetBridge } from "./grant-points";
 import type { GrantReq } from "./store";
 import { handoffForPrompt } from "./register";
@@ -234,9 +235,11 @@ async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCa
 }
 
 /** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
-async function deliver(c: Site, g: CtxGrant, prompt: string): Promise<CtxGrant> {
+export async function deliver(c: Site, g: CtxGrant, prompt: string): Promise<CtxGrant> {
   try {
     const at = await deliverConnect(c.core, { uid: g.uid, name: g.name, target: g.target!, prompt, grant: g });
+    // 交给 Worker 投了 (#1681): 投完再记送达, 送不到也由那一拍收回
+    if (gwJobQueued()) return { ...g, target: { ...g.target!, ...at } };
     const next = { ...g, target: { ...g.target!, ...at }, delivered: Date.now() };
     c.core.ctx.store.update(next);
     return next;
