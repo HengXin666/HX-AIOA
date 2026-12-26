@@ -80,6 +80,16 @@ export function dropStatTriggers(sql: SqlStorage): void {
   for (const t of ["topic_stat_add", "topic_stat_drop", "topic_stat_edit"]) sql.exec(`DROP TRIGGER IF EXISTS ${t}`);
 }
 
+/** 议题表 (#1751): Hub 的 init 里第一次建表, 补列, 建汇总表并回填一次; 请求里的 db() 照旧调, 跑过的由 SchemaVer 跳过。 */
+export function topicSchema(sql: SqlStorage): void {
+  if (!hasTable(sql, "topic")) {
+    sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT, card TEXT)");
+    sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
+  } else ensureColumns(sql, "topic", [["edits", "TEXT"], ["card", "TEXT"]]);
+  sql.exec(LOG_DDL);
+  if (!hasTable(sql, "topic_stat")) for (const q of [STAT_DDL, OWN_FILL, COLLECT("topic t"), MENTION_FILL, MENTION_COLLECT("topic t")]) sql.exec(q);
+}
+
 /** 已有汇总表的库补一次 (#1450): src 2 的被 @ 记录与悬空的 first; 表还没建的等第一次列议题时整体回填。 */
 export function migrateStatV2(sql: SqlStorage): void {
   if (!hasTable(sql, "topic_stat") || !hasTable(sql, "topic")) return;
@@ -195,27 +205,17 @@ export class TopicStore {
 
   private db(): SqlStorage {
     if (this.ready) return this.sql;
-    if (!hasTable(this.sql, "topic")) {
-      this.sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT, card TEXT)");
-      this.sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
-    } else ensureColumns(this.sql, "topic", [["edits", "TEXT"], ["card", "TEXT"]]);
+    topicSchema(this.sql);
     this.legacy = hasTable(this.sql, "topic_edit");
     this.parts = hasTable(this.sql, "topic_log");
     this.ready = true;
     return this.sql;
   }
 
-  // 汇总表第一次列议题时才建, 并回填一次; 不在唤醒路径上
+  // 汇总表由 topicSchema 在 init 里建好并回填 (#1751); 这里只兜底表被删了的情况
   private stat(): SqlStorage {
     const db = this.db();
-    if (this.statReady) return db;
-    if (!hasTable(db, "topic_stat")) {
-      db.exec(STAT_DDL);
-      db.exec(OWN_FILL);
-      db.exec(COLLECT("topic t"));
-      db.exec(MENTION_FILL);
-      db.exec(MENTION_COLLECT("topic t"));
-    }
+    if (!this.statReady && !hasTable(db, "topic_stat")) topicSchema(db);
     this.statReady = true;
     return db;
   }

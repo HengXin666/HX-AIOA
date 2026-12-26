@@ -4,6 +4,7 @@ import type { Core } from "./core";
 import { ApiFail } from "./http";
 import { markDone } from "./migrations";
 import { hasTable } from "./schema";
+import { stable } from "./schema-ver";
 
 // 插件数据交主人 VPS 存 (#1441, 切点 store.vps.call): 信息流已读信号与标签不再写 Hub 库, Hub 只留内存缓存
 export type VpsStoreRow = { key: string; value: unknown; rev: number };
@@ -56,7 +57,7 @@ export class FeedVps {
 
   /** 存量搬完了没有 (完成标记本实例读一次)。 */
   moved(): boolean {
-    this.done ??= hasTable(this.sql, "ev_meta") && this.sql.exec("SELECT 1 FROM ev_meta WHERE k = ?", MOVED_KEY).toArray().length > 0;
+    this.done ??= hasTable(this.sql, "ev_meta") && stable(this.sql, "ev_meta", "SELECT 1 FROM ev_meta WHERE k = ?", MOVED_KEY).length > 0; // 记进 schema_ver, 每次唤醒 init 都问一次也不读库 (#1751)
     return this.done;
   }
 

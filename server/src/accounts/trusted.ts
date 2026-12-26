@@ -9,7 +9,8 @@ export class TrustedIps {
 
   constructor(private readonly sql: SqlStorage) {}
 
-  private table(): void {
+  /** 建表 (#1751): Hub 的 init 里先调一次, 之后的懒调由 SchemaVer 跳过。 */
+  table(): void {
     if (this.ready) return;
     this.sql.exec("CREATE TABLE IF NOT EXISTS acct_login_ip (k TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID");
     this.ready = true;

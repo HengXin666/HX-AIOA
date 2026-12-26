@@ -20,6 +20,9 @@ const cache = new WeakMap<SqlStorage, Map<string, readonly DispatchFailRow[]>>()
 const cacheOf = (sql: SqlStorage) => cache.get(sql) ?? (cache.set(sql, new Map()), cache.get(sql)!);
 const keyOf = (gateway: string, agentId: string) => `${gateway}\u0000${agentId}`;
 
+/** 建表与存量复核 (#1751): Hub 的 init 里先跑一次, 请求里的 sqlOf 只剩内存判断。 */
+export const dispatchFailSchema = (core: Core): void => void sqlOf(core);
+
 function sqlOf(core: Core): SqlStorage {
   const sql = core.ctx.store.sql;
   if (!ready.has(sql)) (sql.exec(TABLE), sql.exec(SUM), recheck(core, sql), ready.add(sql));

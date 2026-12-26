@@ -1,11 +1,14 @@
 import { adoptSettingsAvatar, type Acct } from "./accounts/adopt-avatar";
+import { TrustedIps } from "./accounts/trusted";
 import { GRP_IDS_DONE_KEY, migrateGroupIds } from "./chat-ids-migrate";
 import type { Core } from "./core";
+import { dispatchFailSchema } from "./ctx/dispatch-fail";
 import { READ_DONE_KEY } from "./feed-signals";
+import { dropSeenLegacy } from "./hxoa/seen-store";
 import { markDone, type Migration } from "./migrations";
 import { NOTIFY_DONE_KEY, PROJECTS_DONE_KEY } from "./projects/constants";
 import { migrateProjects } from "./projects/migrate";
-import { dropStatTriggers, migrateStatV2 } from "./topic/store";
+import { dropStatTriggers, migrateStatV2, topicSchema } from "./topic/store";
 
 const AVATAR_DONE_KEY = "avatar_v1";
 // 议题汇总改由入库写 (#1435), 旧库上的 ev 触发器删一次
@@ -26,4 +29,33 @@ export function MIGRATIONS(core: Core, sql: SqlStorage, tx: Tx, acct: () => Acct
     { keys: [TOPIC_STAT_DONE_KEY], run: () => tx(() => (dropStatTriggers(sql), markDone(sql, TOPIC_STAT_DONE_KEY))) },
     { keys: [TOPIC_STAT_V2_DONE_KEY], run: () => tx(() => (migrateStatV2(sql), markDone(sql, TOPIC_STAT_V2_DONE_KEY))) },
   ];
+}
+
+/** init 里的一步出错只记日志 (#1751): 旧库或坏数据上 init 不抛, 否则整个 Hub 起不来; 没建成的表留给请求时的懒建 (守门会记一行)。 */
+async function step(label: string, fn: () => unknown): Promise<void> {
+  try {
+    await fn();
+  } catch (e) {
+    console.error(`init 表结构 ${label} 失败:`, e);
+  }
+}
+
+/**
+ * Hub 唤醒 init 里的表结构 (#1751): 原来第一次用到才建的表, 补的列, 回填, 旧表搬迁与删除都在这里第一次执行, 请求与插件入口里不再有;
+ * 建表都是 IF NOT EXISTS, 判旧表都用 pragma_table_info, 跑过的由 SchemaVer 记在 schema_ver 那一行, 搬完以后唤醒 0 读 0 写 (不进迁移账本: 账本每多一个键每次唤醒多读两行)。
+ * 有意不挪的例外: 邮件 (mail, mail_conf, mail_fwd) 与工作流 (wf_*) 旧表搬进 D1, 信息流旧表 (feed_signal) 搬到 VPS, 仍在第一次用到时跑 (收第一封信 / 第一次用工作流 / 第一次读会话列表),
+ * 它们是线上早已跑完的一次性数据搬迁, 挪进 init 只会让每个旧库的唤醒多等一次 D1 或 VPS (搬不动时每次冷唤醒都重试); 真碰上旧库时守门记一次日志。
+ */
+export async function initSchema(core: Core, sql: SqlStorage, tx: Tx): Promise<void> {
+  await step("议题", () => topicSchema(sql));
+  await step("派发失败", () => dispatchFailSchema(core));
+  await step("测试群", () => core.e2e?.table());
+  await step("登录 IP", () => new TrustedIps(sql).table());
+  await step("旧令牌计量", () => core.chats.legacy.table());
+  await step("感知", () => core.l2a.sense.init());
+  await step("插件设置", () => core.psettings.init());
+  await step("共享", () => core.shares.schema());
+  await step("插件", () => core.l2a.schema());
+  await step("收藏", () => tx(() => core.chats.favs()));
+  await step("hxoa 旧表", () => dropSeenLegacy(sql));
 }

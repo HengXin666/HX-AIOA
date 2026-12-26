@@ -6,7 +6,7 @@ import { obj } from "./map";
 import { type Kv, acctSuffix, nsKv } from "./ns";
 import { fetchProfile } from "./profile-fetch";
 import { UserSecrets } from "./secrets";
-import { GH_TABLES } from "./store";
+import { GH_TABLES, githubSchema } from "./store";
 import { hasTable } from "../schema";
 
 const MIN_MS = 60_000;
@@ -25,6 +25,8 @@ export class GithubService {
   readonly secrets: UserSecrets;
   private readonly profiles = new Map<string, { at: number; p: GithubProfile | null }>();
   private readonly accts = new Map<string, GithubAcct>();
+  // 本实例已确认建好表的账号 (#1751): Hub 的 init 里确认, 之后构造 GithubAcct 不再碰表结构
+  private readonly ready = new Set<string>();
 
   constructor(
     private readonly env: Env,
@@ -36,10 +38,23 @@ export class GithubService {
     this.secrets = new UserSecrets(sql, () => env.TOKEN_SECRET || env.AUTH_TOKEN);
   }
 
+  /** Hub 的 init 调 (#1751): 建过表的账号与启用了的账号把表与索引补齐, 新加的索引在这里第一次建; 空闲账号不建。 */
+  schema(all: string[], enabled: string[]): void {
+    for (const uid of new Set([this.ownerId(), ...all])) if (enabled.includes(uid) || this.has(uid)) this.prepare(uid);
+  }
+
+  // 建表只在 init 与账号第一次用 GitHub 时 (启用后第一次打开); 跑过的由 SchemaVer 跳过
+  private prepare(uid: string): void {
+    if (this.ready.has(uid)) return;
+    githubSchema(this.sql, acctSuffix(uid, this.ownerId()));
+    this.ready.add(uid);
+  }
+
   /** 这个账号自己的 GitHub 数据。 */
   of(uid: string): GithubAcct {
     let a = this.accts.get(uid);
     if (a) return a;
+    this.prepare(uid);
     const owner = uid === this.ownerId();
     const sfx = acctSuffix(uid, this.ownerId());
     a = new GithubAcct(this.sql, nsKv(this.storage, sfx), owner ? this.registry : null, uid, () => this.tokenOf(uid), sfx, () => (this.secrets.binding(uid).set ? "bound" : "deploy"));
@@ -163,6 +178,7 @@ export class GithubService {
     const sfx = acctSuffix(uid, this.ownerId());
     if (sfx) for (const t of ACCT_TABLES) this.sql.exec(`DROP TABLE IF EXISTS ${t}${sfx}`);
     this.accts.delete(uid);
+    this.ready.delete(uid);
     return n;
   }
 }

@@ -117,6 +117,8 @@ export type ServerPluginDef<S = unknown> = {
   manifest?: { permissions?: string[]; provides?: Record<string, string>; listens?: string[]; contributes?: Record<string, { id: string }[]>; budget?: PluginBudget };
   /** 第一次用到才建 (建表, 读配置); 没启用的插件唤醒时零开销。 */
   create: (ctx: PluginContext) => S;
+  /** 表结构 (#1751): Hub 唤醒的 init 里调, 建表, 建索引, 补列在这里第一次执行, 请求与插件入口里不再有; 要服务实例时调 svc() 取。 */
+  schema?: (ctx: PluginContext, svc: () => S) => void;
   routes?: (ctx: PluginContext) => PluginRoute[];
   cron?: { halfHourly?: Job<S>; daily?: Job<S> };
   /** webhook: owns 为真时, 插件没启用就整个 adapter 404 (不入库)。 */

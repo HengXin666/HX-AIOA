@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { GITHUB_KEEP } from "../src/constants";
 import { applyGithubEvent } from "../src/github/apply";
-import { GithubStore } from "../src/github/store";
+import { GithubStore, githubSchema } from "../src/github/store";
 import { syncGithub, trackedRepos } from "../src/github/sync";
 import { meteredKv, meteredSql } from "./metered";
 import { FX_REPOS, ghFixture } from "./github-sync-fixture";
@@ -21,6 +21,7 @@ async function warmed() {
   const m = meteredSql();
   const kv = meteredKv();
   const fx = ghFixture();
+  githubSchema(m.sql);
   const store = new GithubStore(m.sql, kv.storage);
   fx.seed(store);
   globalThis.fetch = fx.fetch as typeof fetch;
