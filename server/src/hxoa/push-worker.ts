@@ -1,4 +1,4 @@
-import { HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_OFFLINE_MS, HXOA_PUSH_SIG_HEADER, PATH_HXOA_PUSH, parseHxoaPush, type HxoaPushMsg } from "@hx-aioa/protocol";
+import { HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_OFFLINE_MS, HXOA_PUSH_SIG_HEADER, PATH_HXOA_PUSH, parseHxoaPush, type HxoaHeartbeat, type HxoaPushMsg } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import { POST } from "../constants";
 import type { HubStub } from "../ctx/agents-route";
@@ -16,8 +16,12 @@ const MAX_BODY = 256_000;
 const BEAT_CHAIN_MS = HXOA_PUSH_EVERY_S * 1500;
 // 只动在线点的令牌事件: 并进下一次心跳的 online_tokens, 不当拍进 Hub (主人认可在线点最多晚约 60 秒)
 const ONLINE_ONLY = new Set(["connected", "offline", "bye"]);
+// 只有在线点变了的心跳缓一拍 (#1812): 回 429, hxoad 对没收下的心跳清空本地指纹, 下一拍一定重推当时的完整心跳
+const HOLD_STATUS = 429;
+const HEADER_RETRY_AFTER = "Retry-After";
 
-type Known = { secret: string; sig?: string; beatAt?: number; keepaliveS?: number; hubAt: number; seen: Set<string> };
+// base: 去掉在线点的指纹, 和 sig 一起比出 "只有在线点变了"; held: 本实例看到的上一拍是缓过的, 这一拍不再缓
+type Known = { secret: string; sig?: string; base?: string; held?: boolean; beatAt?: number; keepaliveS?: number; hubAt: number; seen: Set<string> };
 
 export class PushWorkerCache {
   private readonly m = new Map<string, Known>();
@@ -54,19 +58,29 @@ const parse = (raw: Uint8Array): HxoaPushMsg | null => {
   }
 };
 
+const baseSig = (msg: HxoaHeartbeat): string => beatSig({ ...msg, workspaces: msg.workspaces.map((w) => ({ ...w, online: [] })) });
+const beatMark = (msg: HxoaHeartbeat) => ({ sig: beatSig(msg), base: baseSig(msg), beatAt: msg.at, ...(msg.keepaliveS !== undefined ? { keepaliveS: msg.keepaliveS } : {}) });
+
 // Hub 3 分钟内收过这台: 心跳还在往 Hub 走, 只动在线点的令牌事件能并进下一次心跳 (令牌事件本来就不刷新判在线的时刻, 吞掉不影响在线)
 const hubFresh = (k: Known, now: number) => now - k.hubAt <= HXOA_PUSH_OFFLINE_MS;
 // 吞心跳还要离判离线远: 带保活的 hxoad 判离线要保活 + 3 分钟, Worker 至少每 3 分钟放一条进 Hub; 不带保活的 (登记早于 #1426 或旧版) 只宽限 3 分钟, 心跳一条不吞
 const fresh = (k: Known, now: number) => k.keepaliveS !== undefined && hubFresh(k, now);
+// 缓一拍要 Hub 近期收过这台, 缓过的下一拍一定放行: 带保活的同吞心跳 (3 分钟内); 不带保活的判离线只宽限 3 分钟, 要不到两拍前收过, Hub 两次收到之间不超过约 150 秒
+const holdFresh = (k: Known, now: number) => now - k.hubAt <= (k.keepaliveS !== undefined ? HXOA_PUSH_OFFLINE_MS : BEAT_CHAIN_MS);
 
-/** Worker 能不能替 Hub 答: true 吞掉回 200, "replay" 回重放, false 照原路进 Hub。和 Hub 的 handleHxoaPush 判 "没变" 是同一个指纹, 同一套重放。 */
-function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "replay" {
+/**
+ * Worker 能不能替 Hub 答: true 吞掉回 200, "hold" 缓一拍回 429, "replay" 回重放, false 照原路进 Hub。和 Hub 的 handleHxoaPush 判 "没变" 是同一个指纹, 同一套重放。
+ * 只有在线点变了且上一拍没缓过才缓: 下一拍落回本实例就放进 Hub, 落到别的实例时那边没看到上一拍 (差满两拍), 也照原路进, 在线点最多晚一拍。
+ */
+function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "hold" | "replay" {
   if (Math.abs(now - msg.at) > PUSH_SKEW_MS) return "replay";
   if (msg.type === "heartbeat") {
     if (k.beatAt !== undefined && msg.at <= k.beatAt) return "replay";
-    const ok = fresh(k, now) && k.sig !== undefined && k.sig === beatSig(msg) && k.beatAt !== undefined && msg.at - k.beatAt < BEAT_CHAIN_MS;
-    if (ok) k.beatAt = msg.at;
-    return ok;
+    const chained = k.sig !== undefined && k.beatAt !== undefined && msg.at - k.beatAt < BEAT_CHAIN_MS;
+    const held = k.held === true;
+    const r = !chained ? false : k.sig === beatSig(msg) ? fresh(k, now) : !held && holdFresh(k, now) && k.base === baseSig(msg) ? "hold" : false;
+    if (r) Object.assign(k, { beatAt: msg.at, held: r === "hold" });
+    return r;
   }
   const key = `${msg.at}|${msg.event}|${msg.token.id}`;
   if (k.seen.has(key)) return "replay";
@@ -76,9 +90,15 @@ function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "replay" {
   return true;
 }
 
+const hold = (): Response => {
+  const res = json({ ok: false, deferred: "online" }, HOLD_STATUS);
+  res.headers.set(HEADER_RETRY_AFTER, String(HXOA_PUSH_EVERY_S));
+  return res;
+};
+
 /**
  * Worker 侧 POST /api/v1/hxoa/{id}/push (#1806, 切点 ingest.adapt 来源 hxoa 前面的传输层): 记着这台时自己验签 (pushSign), 解析, 挡重放,
- * 心跳可见指纹没变且 Hub 新鲜, connected / offline / bye 只动在线点的, 直接回 200 不进主 DO; 验签不过, 格式不对, 指纹变了, 名单变了, 不新鲜照原路进 Hub。
+ * 心跳可见指纹没变且 Hub 新鲜, connected / offline / bye 只动在线点的, 直接回 200 不进主 DO; 心跳只有在线点变了缓一拍回 429 (#1812); 验签不过, 格式不对, 指纹变了, 名单变了, 不新鲜照原路进 Hub。
  */
 export async function hxoaPushViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, cache: PushWorkerCache = known, now = Date.now()): Promise<Response | null> {
   const m = req.method === POST && !req.headers.has(HEADER_UPGRADE) ? RE.exec(url.pathname) : null;
@@ -92,6 +112,7 @@ export async function hxoaPushViaWorker(hub: HubStub, req: Request, url: URL, he
     if (sig && safeEqual(sig, await pushSign(k.secret, raw))) {
       const r = absorb(k, msg, now);
       if (r === "replay") return json({ ok: true, ignored: "replay" });
+      if (r === "hold") return hold();
       if (r) return json({ ok: true });
     } else cache.drop(conn);
   }
@@ -102,7 +123,7 @@ export async function hxoaPushViaWorker(hub: HubStub, req: Request, url: URL, he
   if (!secret) cache.drop(conn);
   else {
     const prev = cache.get(conn);
-    const beat = msg?.type === "heartbeat" ? { sig: beatSig(msg), beatAt: msg.at, ...(msg.keepaliveS !== undefined ? { keepaliveS: msg.keepaliveS } : {}) } : prev && prev.secret === secret ? { sig: prev.sig, beatAt: prev.beatAt, keepaliveS: prev.keepaliveS } : {};
+    const beat = msg?.type === "heartbeat" ? beatMark(msg) : prev && prev.secret === secret ? { sig: prev.sig, base: prev.base, held: prev.held, beatAt: prev.beatAt, keepaliveS: prev.keepaliveS } : {};
     cache.set(conn, { secret, hubAt: now, seen: prev?.seen ?? new Set(), ...beat } as Known);
   }
   if (!res.headers.has(HEADER_HXOA_NEXT)) return res;

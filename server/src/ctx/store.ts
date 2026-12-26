@@ -6,7 +6,7 @@ import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
-import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved } from "./store-schema";
+import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved, pruneReads } from "./store-schema";
 
 type BodyRow = { body: string };
 // 令牌常驻内存 (#1043): 按 id 存冻结的授权, hash 换 id; sorted 是按 id 排好的列表, 写时作废
@@ -400,7 +400,7 @@ export class CtxStore {
     this.vp.prune((r) => Math.max(r.at, r.done) < cut);
     this.sql.exec(`DELETE FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE ${SETTLED} AND done < ? AND at < ?`, cut, cut);
     this.sql.exec(`DELETE FROM ${GOPEN} WHERE ${OPEN} AND state != 'queued' AND max(at, done) < ?`, cut);
-    this.sql.exec("DELETE FROM ctx_read INDEXED BY ctx_read_at WHERE at < ?", now - READ_KEEP_MS);
+    pruneReads(this.sql, now, READ_KEEP_MS); // 按每天记下的 rowid 切点删 (#1868), 不再为它多维护一个 (at) 索引
     return n;
   }
 

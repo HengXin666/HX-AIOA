@@ -16,6 +16,7 @@ export const EV_CORE: Core = {
   "store.ev.lost": (s, x) => ({ lost: s.lost(x.id) }),
   "store.ev.get": (s, x) => ({ ev: s.get(x.id) }),
   "store.ev.inChannel": (s, x) => ({ evs: s.inChannel(x.channel, x.since, x.limit, x.groupOnly) }),
+  "store.ev.repliesTo": (s, x) => ({ evs: s.repliesTo(x.room, x.seq, x.scan) }),
   "store.ev.inChannelSince": (s, x) => ({ evs: s.inChannelSince(x.channel, x.cursor, x.limit, x.groupOnly) }),
   "store.ev.lastBy": (s, x) => ({ seq: s.lastBy(x.grp, x.sourceId) }),
   "store.ev.lastBefore": (s, x) => ({ seq: s.lastBefore(x.grp, x.ts) }),

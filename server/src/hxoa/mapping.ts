@@ -15,10 +15,12 @@ const LINK_COLS = "grant, conn, tok, ws, base, sealed, u AS owner";
  * 云 Agent 会话 (P12) 每轮一行, 主键 (外接令牌, gen), 重置只插新行, 旧行不改不删, 记录归颁发人。
  */
 export class MappingStore {
-  // 每把外接令牌的 hxoa 关联 (#1489): 群里的 Agent 列表每把令牌都问, 返回副本; link / unlink / dropLink / purge 作废
-  // #1711: 原来按令牌逐个读, 每次冷唤醒每把令牌一条语句; 改成整份关联存 link_all 一行, 冷唤醒读 1 行按令牌分组留内存, 关联一变就删那行, 下次读时重算写回
+  // 每把外接令牌的 hxoa 关联 (#1489): 群里的 Agent 列表每把令牌都问, 返回副本
+  // #1711: 整份关联存 link_all 一行, 冷唤醒读 1 行按令牌分组留内存
+  // #1873: link / unlink / dropLink / purge 只按主键重读改到的那几把授权, 就地改内存与 link_all (原来删了那行, 下一次吊销 / release 整读关联表重算); 只有那行从没算过或坏了才整读一次
   private byGrant: Map<string, LinkRow[]> | null = null;
-  // 每条接入上连接令牌到授权的关联 (#1518): hxoa 每次推心跳逐令牌都问, 按接入一次读齐 (每令牌取 grant 最小的一条, 与单查同序), 有写就整份作废
+  // 每条接入上连接令牌到授权的关联 (#1518): hxoa 每次推心跳逐令牌都问, 按接入一次读齐 (每令牌取 grant 最小的一条, 与单查同序)
+  // #1873: 有写只按 (conn, tok) 索引重算改到的令牌, 就地改 conn_tok 那一行 (原来删了整份, 下次心跳整读这条接入的全部关联)
   private readonly byConn = new Map<string, Map<string, AgentLink>>();
 
   constructor(private readonly sql: SqlStorage) {
@@ -119,13 +121,11 @@ export class MappingStore {
   /** 记一把连接令牌 (颁发时每个绑定一把, 连同用外接令牌明文封好的密钥)。 */
   link(l: AgentLink & Partial<HxoaLogin>, owner: string): void {
     this.onWrite?.(l.grant);
-    this.dropAll();
-    this.byConn.delete(l.conn);
-    this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn = ?`, l.conn);
     this.sql.exec(
       `INSERT INTO ${HT.links} (grant, conn, tok, ws, base, sealed, u) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grant, conn, tok) DO UPDATE SET ws = excluded.ws, base = excluded.base, sealed = excluded.sealed, u = excluded.u`,
       l.grant, l.conn, l.tok, l.ws ?? "", l.base ?? "", l.sealed ?? "", owner,
     );
+    this.patch([l]);
   }
 
   /** 这条 hxoa 接入上某个连接令牌对应的授权; 不是经映射接入的返回 null。 */
@@ -133,7 +133,7 @@ export class MappingStore {
     let m = this.byConn.get(conn);
     if (!m) {
       const saved = this.sql.exec<{ map: string }>(`SELECT map FROM ${HT.connTok} WHERE conn = ?`, conn).toArray()[0];
-      m = new Map((saved ? (JSON.parse(saved.map) as [string, string][]) : this.tokGrants(conn)).map(([tok, grant]) => [tok, { grant, conn, tok }]));
+      m = toMap(conn, saved ? (JSON.parse(saved.map) as [string, string][]) : this.tokGrants(conn));
       this.byConn.set(conn, m);
     }
     const r = m.get(tok);
@@ -158,29 +158,77 @@ export class MappingStore {
     return (this.grouped().get(grant) ?? []).map((r) => ({ ...r }));
   }
 
-  /** 整份关联按令牌分组 (#1711): 内存有用内存; 没有读 link_all 那一行; 那行也没有 (关联变过) 整读关联表重算写回。 */
+  /** 整份关联按令牌分组 (#1711): 内存有用内存; 没有读 link_all 那一行; 那行也没有 (从没算过或坏了) 整读关联表重算写回。 */
   private grouped(): Map<string, LinkRow[]> {
+    const m = this.saved();
+    if (m) return m;
+    const rows = this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} ORDER BY grant, conn, tok`).toArray().map((r) => ({ ...r }));
+    const all = new Map<string, LinkRow[]>();
+    for (const r of rows) (all.get(r.grant) ?? all.set(r.grant, []).get(r.grant)!).push(r);
+    return this.saveAll(all);
+  }
+
+  /** 内存或 link_all 那一行里的整份关联; 都没有 (或那行坏了) 返回 null, 不整读关联表。 */
+  private saved(): Map<string, LinkRow[]> | null {
     if (this.byGrant) return this.byGrant;
-    const saved = this.sql.exec<{ body: string }>(`SELECT body FROM ${HT.linkAll} WHERE k = 0`).toArray()[0];
-    let rows: LinkRow[] | null = null;
+    const row = this.sql.exec<{ body: string }>(`SELECT body FROM ${HT.linkAll} WHERE k = 0`).toArray()[0];
     try {
-      rows = saved ? (JSON.parse(saved.body) as LinkRow[]) : null;
+      const rows = row ? (JSON.parse(row.body) as LinkRow[]) : null;
+      if (!rows) return null;
+      const m = new Map<string, LinkRow[]>();
+      for (const r of rows) (m.get(r.grant) ?? m.set(r.grant, []).get(r.grant)!).push(r);
+      return (this.byGrant = m);
     } catch {
-      rows = null; // 坏了就重算
+      return null; // 坏了下次读时重算
     }
-    if (!rows) {
-      rows = this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} ORDER BY grant, conn, tok`).toArray().map((r) => ({ ...r }));
-      this.sql.exec(`INSERT INTO ${HT.linkAll} (k, body) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET body = excluded.body`, JSON.stringify(rows));
-    }
-    const m = new Map<string, LinkRow[]>();
-    for (const r of rows) (m.get(r.grant) ?? m.set(r.grant, []).get(r.grant)!).push(r);
+  }
+
+  private saveAll(m: Map<string, LinkRow[]>): Map<string, LinkRow[]> {
+    this.sql.exec(`INSERT INTO ${HT.linkAll} (k, body) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET body = excluded.body`, JSON.stringify([...m.values()].flat()));
     return (this.byGrant = m);
   }
 
-  /** 关联表要变: 内存与 link_all 那一行都作废 (没有那行时删 0 行不写)。 */
+  /**
+   * 关联表改了这些 (授权, 接入, 令牌) (#1873): 整份关联只按主键重读改到的授权, conn_tok 只按 (conn, tok) 索引重算改到的令牌, 就地写回各自那一行。
+   * 读的行数只跟改到的几把有关, 不跟关联总数走; 整份或那条接入从没算过 (没那行) 就不补, 留给下次读时算。
+   */
+  private patch(changed: readonly AgentLink[]): void {
+    const all = this.saved();
+    if (all) {
+      for (const grant of new Set(changed.map((c) => c.grant))) {
+        const rows = this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE grant = ? ORDER BY conn, tok`, grant).toArray().map((r) => ({ ...r }));
+        if (rows.length) all.set(grant, rows);
+        else all.delete(grant);
+      }
+      this.saveAll(all);
+    }
+    const byConn = new Map<string, Set<string>>();
+    for (const c of changed) (byConn.get(c.conn) ?? byConn.set(c.conn, new Set()).get(c.conn)!).add(c.tok);
+    for (const [conn, toks] of byConn) this.patchConn(conn, toks);
+  }
+
+  private patchConn(conn: string, toks: Set<string>): void {
+    let m = this.byConn.get(conn);
+    if (!m) {
+      const saved = this.sql.exec<{ map: string }>(`SELECT map FROM ${HT.connTok} WHERE conn = ?`, conn).toArray()[0];
+      if (!saved) return;
+      m = toMap(conn, JSON.parse(saved.map) as [string, string][]);
+    }
+    for (const tok of toks) {
+      const first = this.sql.exec<{ grant: string }>(`SELECT grant FROM ${HT.links} WHERE conn = ? AND tok = ? ORDER BY grant LIMIT 1`, conn, tok).toArray()[0];
+      if (first) m.set(tok, { grant: first.grant, conn, tok });
+      else m.delete(tok);
+    }
+    this.byConn.set(conn, m);
+    this.sql.exec(`INSERT INTO ${HT.connTok} (conn, map) VALUES (?, ?) ON CONFLICT (conn) DO UPDATE SET map = excluded.map`, conn, JSON.stringify([...m.values()].sort((a, b) => (a.tok < b.tok ? -1 : a.tok > b.tok ? 1 : 0)).map((r) => [r.tok, r.grant])));
+  }
+
+  /** 旧数据迁移 (#700 前): 整份与每条接入的结果都作废, 下次读时重算。 */
   private dropAll(): void {
     this.byGrant = null;
+    this.byConn.clear();
     this.sql.exec(`DELETE FROM ${HT.linkAll} WHERE k = 0`);
+    this.sql.exec(`DELETE FROM ${HT.connTok}`);
   }
 
   /** 经映射接入的授权才有; 派活与会话只看有没有, 取第一把。 */
@@ -190,19 +238,14 @@ export class MappingStore {
 
   unlink(grant: string): void {
     this.onWrite?.(grant);
-    this.dropAll();
-    this.byConn.clear();
-    this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn IN (SELECT conn FROM ${HT.links} WHERE grant = ?)`, grant);
-    this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ?`, grant);
+    const gone = this.sql.exec<AgentLink>(`DELETE FROM ${HT.links} WHERE grant = ? RETURNING grant, conn, tok`, grant).toArray().map((r) => ({ ...r }));
+    if (gone.length) this.patch(gone);
   }
 
   /** 只删一把关联 (#749 撤权限时收回的那台)。 */
   dropLink(grant: string, conn: string, tok: string): void {
     this.onWrite?.(grant);
-    this.dropAll();
-    this.byConn.delete(conn);
-    this.sql.exec(`DELETE FROM ${HT.connTok} WHERE conn = ?`, conn);
-    this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ? AND conn = ? AND tok = ?`, grant, conn, tok);
+    if (this.sql.exec(`DELETE FROM ${HT.links} WHERE grant = ? AND conn = ? AND tok = ?`, grant, conn, tok).rowsWritten > 0) this.patch([{ grant, conn, tok }]);
   }
 
   markUnrevoked(conn: string, tok: string, owner: string): void {
@@ -249,7 +292,8 @@ export class MappingStore {
   /** 全部经映射颁发的连接令牌 (hxoa#87 前颁发的补标临时用)。 */
   /** 落在某个工作区上的全部关联 (#1327 drop 清理用; ws 空的旧关联不算, 它跟映射第一个绑定走)。 */
   linksOnWs(conn: string, ws: string): LinkRow[] {
-    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE conn = ? AND ws = ?`, conn, ws).toArray().map((r) => ({ ...r }));
+    // #1873: 从整份关联里挑 (冷唤醒读 1 行), 不再按 conn 读这条接入的全部关联再筛 ws
+    return [...this.grouped().values()].flat().filter((r) => r.conn === conn && r.ws === ws).map((r) => ({ ...r }));
   }
 
   /** 封存过的关联 (清单或网页指引能解出明文的那些, #1327 唤醒扫已暴露令牌用)。 */
@@ -268,11 +312,11 @@ export class MappingStore {
 
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
-    this.dropAll();
-    this.byConn.clear();
-    this.sql.exec(`DELETE FROM ${HT.connTok}`);
-    let n = 0;
-    for (const t of [`${HT.mapping}`, `${HT.links}`, `${HT.unrevoked}`, `${HT.session}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    // #1873: 只按 u 索引删他的关联, 整份与 conn_tok 只改到他那几把 (原来清空 conn_tok 全部接入, 各自下次心跳整读重算)
+    const gone = this.sql.exec<AgentLink>(`DELETE FROM ${HT.links} WHERE u = ? RETURNING grant, conn, tok`, uid).toArray().map((r) => ({ ...r }));
+    if (gone.length) this.patch(gone);
+    let n = gone.length;
+    for (const t of [`${HT.mapping}`, `${HT.unrevoked}`, `${HT.session}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     if (n > 0) this.onWrite?.();
     return n;
   }
@@ -289,3 +333,5 @@ export class MappingStore {
     });
   }
 }
+
+const toMap = (conn: string, pairs: [string, string][]): Map<string, AgentLink> => new Map(pairs.map(([tok, grant]) => [tok, { grant, conn, tok }]));

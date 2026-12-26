@@ -211,6 +211,17 @@ export function tailSince(t: readonly Envelope[] | null, seq: number, limit: num
   return out;
 }
 
+/** 群 grp 里 seq 在 since 之后最早的 limit 条 (升序, 同 inChannel 读库), 尾巴盖得住 since 才答 (#1794 第四片); streamOnly 只要群流。给拷贝。 */
+export function tailSinceIn(t: readonly Envelope[] | null, grp: string, since: number, limit: number, streamOnly: boolean, groupOf: (e: Envelope) => string | null): Envelope[] | null {
+  if (!t?.length || limit <= 0 || since < t[0]!.seq - 1) return null;
+  const out: Envelope[] = [];
+  for (const e of t) {
+    if (out.length >= limit) break;
+    if (e.seq > since && groupOf(e) === grp && (!streamOnly || e.topic == null)) out.push(structuredClone(e));
+  }
+  return out;
+}
+
 /**
  * 每群群流与每个议题最新一页的内存记忆 (#1741): 全局尾巴盖不住的群, 读副本作废后回落每次按页读库; 读库取到的最新一页 (按 seq 倒序 n 条, 不足 n 条就是全部) 记住,
  * 新入库的行 (seq 一定最大) 追加到所在那页尾; 覆盖删旧行, 原地改, 按预留号插旧位置只作废那一页, 清群与清墓碑全丢。答的与读库逐条相同, 给拷贝。

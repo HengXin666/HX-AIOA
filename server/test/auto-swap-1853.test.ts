@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_BRIDGE_JOIN_MS, agentBridgeOf, bridgeGrantOf, dispatchFailCore, swapCandidates, type CtxDispatchBridgeReq, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
-import { AUTO_SWAP_RETRY_MS, AUTO_SWAP_WINDOW_MS, handOver, noteBase, swapDue, swapLate, swapUnstarted } from "../src/ctx/auto-swap";
+import { AUTO_SWAP_RETRY_MS, AUTO_SWAP_WINDOW_MS, handName, handOver, noteBase, swapDue, swapLate, swapUnstarted } from "../src/ctx/auto-swap";
 import { CtxStore } from "../src/ctx/store";
 import { memSql } from "./sql";
 
@@ -147,4 +147,11 @@ test("开桥接被拒就换下一个候选, 都不成写明试了谁; 原因只�
   assert.equal(t.asked[0]!.agentId, "b2");
   assert.notEqual(t.asked[1]!.agentId, "b2");
   assert.equal(t.store.grant(g.id), null);
+});
+
+test("接手名: 自己名字合规就用, 否则用原名角色加接手与账号尾, 不沿用原名 (原令牌还在, 会撞同名)", () => {
+  assert.equal(handName({ name: "服务端开发-小寻", agentId: "bot_x" }, "安卓开发-小冷"), "服务端开发-小寻");
+  assert.equal(handName({ name: "Hark usdvh1qse6bj56hbre", agentId: "bot_acc_hark_usdvh1qse6bj56hbre_loliko_top" }, "安卓开发-小冷"), "安卓开发-接手" + handName({ name: "x", agentId: "bot_acc_hark_usdvh1qse6bj56hbre_loliko_top" }, "z-y").split("接手")[1]);
+  assert.notEqual(handName({ name: "Hark a", agentId: "bot_acc_hark_aaa_loliko_top" }, "安卓开发-小冷"), handName({ name: "Hark b", agentId: "bot_acc_hark_bbb_loliko_top" }, "安卓开发-小冷"), "尾部同域名也不撞");
+  assert.match(handName({ name: "Hark a", agentId: "bot_acc_hark_aaa_loliko_top" }, "安卓开发-小冷"), /^安卓开发-接手[0-9a-z]{1,4}$/);
 });

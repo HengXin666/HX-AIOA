@@ -21,6 +21,10 @@ export const AUTO_SWAP_RETRY_MS = 25 * 60_000;
 // 一轮里开桥接失败就换下一个候选, 最多试这么多个
 const SWAP_TRIES = 3;
 const ERR_CLIP = 80;
+// 接手名: 角色段最长字数, 账号记号几位, 原名没有角色段时的角色
+const ROLE_MAX = 20;
+const HAND_TAIL = 4;
+const HAND_ROLE = "云Agent";
 const UNSTARTED: readonly string[] = [BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
 const JOIN_WHY = "接入说明送达后没报到";
 type G = CtxGrant & CtxGrantSwap;
@@ -71,7 +75,7 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
     const out = await aop.run(core, "agent.dispatch.fail", { agent: { gateway: t.gateway, agentId: t.agentId, name: g.name }, cause: "unconfirmed", attempt: SWAP_ATTEMPT, candidates }, async (x) => dispatchFailCore(x));
     const pick = out.to && !out.skip ? agents.find((a) => idOf(a) === out.to) : undefined;
     if (!pick) break;
-    const name = CTX_AGENT_NAME_RE.test(pick.name) ? pick.name : g.name;
+    const name = handName(pick, g.name);
     const req: CtxDispatchBridgeReq = { gateway: pick.gateway, agentId: pick.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), name, ...(g.workspace ? { workspace: true } : {}) };
     const made = await core.ctx.store
       .batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, base!)))
@@ -83,6 +87,16 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   }
   const none = tried.length ? `试了 ${tried.join("; ")} 都没接成` : had ? SWAP_NONE.skip : SWAP_NONE.candidate;
   return void (await note(core, d, swapNoneTail(none), false, now));
+}
+
+// 账号短记号: agentId 的 djb2 取 36 进制末几位 (agentId 尾部常是同一个域名, 直接截尾会撞)
+const tagOf = (id: string): string => [...id].reduce((h, c) => (h * 33 + c.charCodeAt(0)) >>> 0, 5381).toString(36).slice(-HAND_TAIL);
+
+/** 接手人在群里的名字: 它自己的名字合规就用; 否则 "原名角色-接手<账号尾>" (#1853 线上沿用原名撞了 "群里已有同名", 原令牌换成前还在)。 */
+export function handName(pick: { name: string; agentId: string }, from: string): string {
+  if (CTX_AGENT_NAME_RE.test(pick.name)) return pick.name;
+  const role = from.split("-")[0]!.slice(0, ROLE_MAX) || HAND_ROLE;
+  return `${role}-接手${tagOf(pick.agentId)}`;
 }
 
 /** 接手的桥接开成了: 记下它接手的那件活, 收回原令牌, 写结果。 */
