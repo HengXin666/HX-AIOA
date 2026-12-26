@@ -1,7 +1,7 @@
 import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
-import { QUOTA_PENDING, QUOTA_WHOLE_OFF, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
+import { QUOTA_PENDING, QUOTA_WHOLE_OFF, cloudAgentBusy, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
 export { QUOTA_PENDING, QUOTA_WHOLE_OFF, groupPath, matchGroups, platformLabel };
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
@@ -28,7 +28,6 @@ import type { CtxReq } from "./route";
 
 // 调度网关 Agent (#861): 外接令牌经颁发人的网关给云 Agent 发活, 相当于给颁发人加一个队友; 权限由颁发人勾 dispatch 控制
 const PERM = "dispatch";
-const BUSY = "busy";
 const ID_MAX = 128;
 const ERR_NO_GATEWAY = "颁发人没有云 Agent 网关";
 const ERR_NOT_MINE = "网关不属于颁发人";
@@ -192,7 +191,7 @@ export const patchCore =
     const a = await svc.patchAgent(gateway, agentId, { ...(patch.name ? { name: patch.name } : {}), ...(groupId ? { groupId } : {}) });
     const gwName = (await svc.list()).find((g) => g.id === gateway)?.name ?? gateway;
     const group = groupId ? (ws.groups.find((g) => g.id === groupId)?.name ?? patch.group!.trim()) : ws.groups.find((g) => g.id === a.groupId)?.name;
-    return { gateway, gatewayName: gwName, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(group ? { group } : {}), busy: a.status === BUSY || !!a.activity };
+    return { gateway, gatewayName: gwName, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(group ? { group } : {}), busy: cloudAgentBusy(a) };
   };
 
 /** ctx.dispatch.send 的 core: 经 agent.session.send 发 (被拒自动换 IP, #861 a1); 给 projectId 或 fresh 时按 Agent 的账号发。 */

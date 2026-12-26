@@ -166,3 +166,61 @@ test("派活没接成: 超时没开工归超时, 网络失败不计, 同一人�
   assert.deepEqual(rows.map((r) => [r.kind, r.count]), [["timeout", 2]]);
   assert.equal(rows[0]!.said, BRIDGE_REASON.stalled, "原话是最后一次");
 });
+
+// #25885: 截止时这条没开始, 但网关还忙着前一件 (Hark 账号一次跑一件, 新 @ 排在后面): 照工作中续等, 不判没开工; 前一件忙完还是没开始才判
+const busyWs = (status: string, activity?: string) => async () => ({ groups: [], accounts: [], agents: [{ id: "a1", name: "a1", groupId: "", accountId: "acc", status, ...(activity ? { activity } : {}) }] });
+
+test("开工确认时网关说它在忙前一件: 不判没开工, 状态行是工作中写排在后面; 下个截止网关闲了还没开始才判没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const pm = await t.agent();
+  const seq = await t.say(hark, "@Hark 做完了吗", pm);
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  Object.assign(t.svc, { workspace: busyWs("busy", "正在调用工具: run_subagent") });
+  const start = t0 + CTX_BRIDGE_START_MS;
+  await t.fire(start);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.equal(row.state, "forwarded", "不判没开工");
+  assert.match(row.live ?? "", new RegExp(BRIDGE_REASON.queued));
+  assert.deepEqual(t.work(start).map((w) => w.state), ["working"]);
+  assert.match(t.work(start)[0]?.live ?? "", /排在后面 \(网关: 正在调用工具: run_subagent\)/);
+  assert.notEqual(t.wstore.list()[0]?.acked, true, "排队不算开工");
+  assert.ok(!(await texts(t)).some((x) => x.includes("出错")));
+  // 前一件忙完了, 这条还是没开始: 照旧判没开工
+  Object.assign(t.svc, { workspace: busyWs("online") });
+  const next = t.wstore.list()[0]!.next;
+  await t.fire(next);
+  await t.fire(t.wstore.list()[0]?.next ?? next);
+  const after = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.deepEqual([after.state, after.reason], ["failed", BRIDGE_REASON.unstarted]);
+});
+
+test("开工确认时同会话更早的回复还在生成: 排在后面, 不判没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 能不能快点");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  t.add("m0", "user", "上一件");
+  t.add("r0", "assistant", "", true);
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.equal(row.state, "forwarded");
+  assert.equal(row.live, BRIDGE_REASON.queued);
+});
+
+test("开工确认时网关闲且会话里没在跑: 真异常照报没开工", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 修个 bug");
+  const t0 = t.ctx.store.bridgeOf(hark, seq)!.at;
+  await preWatchBridge(t.wstore, t.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  t.add("m1", "user", "转发");
+  Object.assign(t.svc, { workspace: busyWs("online") });
+  await t.fire(t0 + CTX_BRIDGE_START_MS);
+  const row = t.ctx.store.bridgeOf(hark, seq)!;
+  assert.deepEqual([row.state, row.reason], ["failed", BRIDGE_REASON.unstarted]);
+});
