@@ -28,6 +28,7 @@ import {
 import type { Core } from "./core";
 import type { Env } from "./env";
 import { aop } from "./aop/run";
+import { botTextMentions } from "./bot-mentions";
 import { groupContext, titleOf } from "./group";
 import type { MetricRouter } from "./metrics";
 import { hasFallback, messageNote, sendFallback, type PushNote } from "./notify";
@@ -130,7 +131,10 @@ export class Pipeline {
     const grp = groupOf(named);
     const to = grp && this.channelOf?.(grp);
     if (to && to !== grp) named.channel = to;
-    const seen: Envelope = this.senders?.see(named, now, sourceInfo?.type === "agent") ?? named;
+    // 机器人正文里手写的 @名字 认成真 @ (#1781, 切点 message.mention.text); 单测没挂 core 时原样
+    const c = this.core?.();
+    const said = c ? await botTextMentions(c, named) : named;
+    const seen: Envelope = this.senders?.see(said, now, sourceInfo?.type === "agent") ?? said;
     // 切点 message.beforeSave (#1168): core 是旧扩展点 message.beforeSend 的插件 pipeline (改清单声明的字段), 结果 null 表示丢弃 (不入库, 不推送)
     const ev = this.sync("message.beforeSave", { ev: seen, ...(seen.by ? { uid: seen.by } : {}), ...(groupOf(seen) ? { channel: groupOf(seen)! } : {}) }, (x) => ({ ev: this.ext ? this.ext.before(x.ev) : x.ev })).ev;
     if (!ev) return { ...seen, route: { action: "drop", channels: [], reason: "插件丢弃" } };

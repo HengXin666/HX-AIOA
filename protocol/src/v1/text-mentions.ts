@@ -1,0 +1,58 @@
+// Agent 正文里手写的 "@名字" 认成真 @ (#1781): 名字后面紧跟正文时 ("@Heng_Xin做完了") 补一个空格,
+// 否则各端按 "@ 到空白为止" 画, 整行被当成一个 @ 名, 也没人收到。只认给定的候选名, 长的先比, 代码里的不算。
+
+export type MentionCandidate = { id: string; name: string };
+export type TextMentions = { text: string; ids: string[] };
+
+// @ 前面是英文字母数字与邮箱符号时不算 (a@b.com), 同输入框 typedQuery (#801); 全角 ＠ 同 @
+const BEFORE_BLOCK = /[A-Za-z0-9._%+-]/;
+const WORD = /[A-Za-z0-9_]/;
+const FENCE = "```";
+
+/** 正文里 @ 到的候选: 返回补好空格的正文与按出现顺序去重的 id; 没认出任何人时正文原样返回。 */
+export function textMentions(text: string, candidates: readonly MentionCandidate[]): TextMentions {
+  const names = candidates.filter((c) => c.name.trim()).sort((a, b) => b.name.length - a.name.length);
+  const ids: string[] = [];
+  if (!names.length || !/[@＠]/.test(text)) return { text, ids };
+  let out = "";
+  let i = 0;
+  let inFence = false;
+  let inCode = false;
+  while (i < text.length) {
+    if (text.startsWith(FENCE, i)) {
+      inFence = !inFence;
+      out += FENCE;
+      i += FENCE.length;
+      continue;
+    }
+    const ch = text[i]!;
+    if (!inFence && ch === "`") inCode = !inCode;
+    if (ch === "\n") inCode = false;
+    const at = (ch === "@" || ch === "＠") && !inFence && !inCode && !(i > 0 && BEFORE_BLOCK.test(text[i - 1]!));
+    const hit = at ? matchAt(text, i + 1, names) : undefined;
+    if (!hit) {
+      out += ch;
+      i += 1;
+      continue;
+    }
+    const end = i + 1 + hit.name.length;
+    out += text.slice(i, end);
+    if (!ids.includes(hit.id)) ids.push(hit.id);
+    const next = text[end];
+    if (next !== undefined && !/\s/.test(next)) out += " ";
+    i = end;
+  }
+  return { text: ids.length ? out : text, ids };
+}
+
+function matchAt(text: string, from: number, names: readonly MentionCandidate[]): MentionCandidate | undefined {
+  for (const c of names) {
+    const seg = text.slice(from, from + c.name.length);
+    if (seg.length !== c.name.length || seg.toLowerCase() !== c.name.toLowerCase()) continue;
+    // 英文名后面还接着英文字母数字是另一个词 ("@Hark" 不吃 "@Harkness")
+    const next = text[from + c.name.length];
+    if (next !== undefined && WORD.test(c.name.at(-1)!) && WORD.test(next)) continue;
+    return c;
+  }
+  return undefined;
+}
