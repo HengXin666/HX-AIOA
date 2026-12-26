@@ -4,6 +4,9 @@ import { evCursor, TOPIC_END_SUFFIX, TOPIC_KEY_PREFIX, type Envelope, type Event
 // 增量读并上 rev > 游标的旧行, 游标按 evCursor = max(seq, rev)。查询带上同一句条件 SQLite 才认 ev_rev 这个部分索引
 const HAS_REV = "rev IS NOT NULL";
 export const REV_INDEX = `CREATE INDEX IF NOT EXISTS ev_rev ON ev (rev) WHERE ${HAS_REV}`;
+// 按群的原地落定 (#1630): 按游标增量读一个群原来走 ev_rev 读 "rev 在游标之后" 的全部群的行再回表看群, 冷实例 (内存落定记录起点之前的游标) 一次扫几千行只回十几行;
+// 这里按 (grp, rev, seq) 只扫本群 rev 在游标之后的, seq 条件在索引里判, 命中才回表取正文。部分索引只含落定过的行, 建一次扫一遍 ev
+export const GRP_REV_INDEX = `CREATE INDEX IF NOT EXISTS ev_grp_rev ON ev (grp, rev, seq) WHERE ${HAS_REV} AND grp IS NOT NULL`;
 
 type Row = { seq: number; body: string };
 export type RevPage = { rows: Envelope[]; full: boolean };
@@ -36,6 +39,12 @@ export function settleRow(sql: SqlStorage, ev: Envelope, grp: string | null, ded
 /** rev 在游标之后且 seq 不在之后的 (seq 之后的已在主查询里), 走 ev_rev。 */
 export function revRows(sql: SqlStorage, since: number, limit: number, more: string, binds: unknown[], parse: (r: Row) => Envelope): RevPage {
   const rows = sql.exec<Row>(`SELECT seq, body FROM ev INDEXED BY ev_rev WHERE ${HAS_REV} AND rev > ? AND seq <= ?${more} ORDER BY rev LIMIT ?`, since, since, ...binds, limit).toArray();
+  return { rows: rows.map(parse), full: rows.length >= limit };
+}
+
+/** 同 revRows 限一个群 (#1630): 走 ev_grp_rev, 只扫本群; more 只能是群流条件 (topic IS NULL)。 */
+export function revRowsIn(sql: SqlStorage, grp: string, since: number, limit: number, more: string, parse: (r: Row) => Envelope): RevPage {
+  const rows = sql.exec<Row>(`SELECT seq, body FROM ev INDEXED BY ev_grp_rev WHERE ${HAS_REV} AND grp = ? AND rev > ? AND seq <= ?${more} ORDER BY rev LIMIT ?`, grp, since, since, limit).toArray();
   return { rows: rows.map(parse), full: rows.length >= limit };
 }
 
@@ -119,6 +128,21 @@ export function tailBefore(t: readonly Envelope[] | null, grp: string, before: n
     if (e.seq < before && groupOf(e) === grp && (!streamOnly || e.topic == null)) out.push(e);
   }
   return out.length < limit ? null : out.reverse().map((e) => structuredClone(e));
+}
+
+/**
+ * 议题里 before 之前最新的 limit 条 (升序), 尾巴答得了才答 (#1630): 尾巴里够 limit 条就是库里按 seq 倒序取的那些;
+ * 不够时尾巴起点不晚于议题根 (议题号就是根卡的 seq, 议题里的行 seq 都比它大) 说明议题的行全在尾巴里, 也照答; 否则返回 null, 调用方读库。给拷贝。
+ */
+export function tailTopicBefore(t: readonly Envelope[] | null, topic: number, before: number, limit: number): Envelope[] | null {
+  if (!t?.length || limit <= 0) return null;
+  const out: Envelope[] = [];
+  for (let i = t.length - 1; i >= 0 && out.length < limit; i--) {
+    const e = t[i]!;
+    if (e.seq < before && e.topic === topic) out.push(e);
+  }
+  if (out.length < limit && t[0]!.seq > topic + 1) return null;
+  return out.reverse().map((e) => structuredClone(e));
 }
 
 /**
