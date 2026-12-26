@@ -31,10 +31,8 @@ async function world() {
   return { t, sent, id, gid, release, close };
 }
 
-test("议题还在进行中不能处理; 结了之后别的成员 403, 接入人与群主可以", async () => {
-  const { release, close } = await world();
-  assert.equal((await release(memberWho(STRANGER), "room")).status, 409, "进行中");
-  await close();
+test("议题进行中也能处理 (#1821 不再被状态拦); 别的成员 403, 接入人与群主可以", async () => {
+  const { release } = await world();
   assert.equal((await release(memberWho(PEER), "room")).status, 403, "别的成员不行");
   assert.equal((await release(memberWho(STRANGER), "bogus")).status, 400);
   assert.equal((await release(ownerWho, "room")).status, 200, "群主可以");
@@ -108,4 +106,16 @@ test("外接令牌回收调度的 Agent: 没 dispatch 403, 别人接入的 404, 
   assert.equal(await by(PEER, ["read", "dispatch"]), 404, "不是它颁发人接入的");
   assert.equal(await by(STRANGER, ["read", "dispatch"]), 200);
   assert.deepEqual(t.ctx.store.grant(gid)!.scope, { kind: "room", channel: G }, "回到群里");
+});
+
+// #1821: 删除不看状态: 议题开着能删, 群里待命 (没议题) 的也能删; 回到群里只对接在议题里的
+test("议题开着直接删除; 群里待命的能删不能回群", async () => {
+  const { t, gid, release } = await world();
+  assert.equal((await release(memberWho(STRANGER), "revoke")).status, 200, "议题开着也删");
+  assert.equal(t.ctx.store.grant(gid), null);
+  const r = await t.ctx.store.issue(STRANGER, { kind: "local", name: "待命", scope: { kind: "room", channel: G }, perms: ["read", "send"], ttlMs: 86_400_000 });
+  const drop = (action: string) => call(t.core, CTX_GRANT_ROUTES, memberWho(STRANGER), "POST", `/api/v1/ctx-grants/${r.grant.id}/release`, { action }).catch((e: ApiFail) => ({ status: e.status }));
+  assert.equal((await drop("room")).status, 409, "没议题回不了群");
+  assert.equal((await drop("revoke")).status, 200, "群里待命的能删");
+  assert.equal(t.ctx.store.grant(r.grant.id), null);
 });

@@ -2,7 +2,7 @@ import { agentBridgeOf, agentKey, bridgeGrantOf, betterBridge, bridgeBlocked, br
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { refusedAt, refusedOf } from "./dispatch-fail";
+import { clearNoWorkspace, refusedAt, refusedOf } from "./dispatch-fail";
 import { ERR_BRIDGE_NO_WS, ERR_BRIDGE_READONLY } from "./constants";
 import { revokeGrant } from "./grant-points";
 
@@ -18,6 +18,20 @@ export function liveBridges(core: Core, uid: string, now: number): Live[] {
   if (!mine.length) return [];
   const last = core.ctx.store.bridgeLatestMany(mine.map((g) => g.id));
   return mine.map((g) => ({ g, b: agentBridgeOf(bridgeGrantOf(g, last.get(g.id) ?? null), now) }));
+}
+
+/**
+ * 存量旧接入自动补好 (#1821): 要带工作区接某个网关 Agent 时, 颁发人名下指着它的没带工作区的旧令牌 (报到没报到都算) 先收回,
+ * 后面照新接的走 (铸新令牌, 带工作区, 接入说明直送); 回合真在跑的不动, 交给选人闸门 409。返回收回了几把。
+ */
+export async function dropStale(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<number> {
+  if (!req.workspace) return 0;
+  // 以前因 工作区没开 记的拒接不再拦 (这次接入带着工作区), 别的拒接类照留
+  clearNoWorkspace(core, uid, req.gateway, req.agentId);
+  let n = 0;
+  for (const x of liveBridges(core, uid, now))
+    if (x.b.noWorkspace && x.b.state !== "working" && x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && (await revokeGrant(core, x.g, "revoke")).revoked) n++;
+  return n;
 }
 
 function byAgent(list: Live[]): Map<string, Live> {

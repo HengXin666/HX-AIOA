@@ -9,7 +9,8 @@ const WAIT_JOIN = "接入说明已送达, 还没报到";
 const WAIT_DELIVER = "接入说明还在送";
 const QUEUED = "排队中";
 // task: 当前 (或最近一次) 派给它的那条 @ 的 seq 与转发时间; lastActive: 令牌最近一次使用, 报到, 转发或落定里最晚的
-export type CtxBridgeInfo = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; task?: { seq: number; at: number }; lastActive: number; expires: number };
+// noWorkspace (#1821): 没带工作区的旧接入, 连不上工作区; hxaioa ctx reconnect <id> 或 --stale 取消重开
+export type CtxBridgeInfo = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; task?: { seq: number; at: number }; lastActive: number; expires: number; noWorkspace?: true };
 export type CtxBridges = { bridges: CtxBridgeInfo[]; now: number };
 
 /** 一个桥接 Agent 的状态: 没报到是待确认; 否则看最近一回合 (还在进行是进行中, 等回调过点是超时, 失败是异常, 回完或没活是空闲)。 */

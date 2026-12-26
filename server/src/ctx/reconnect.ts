@@ -1,0 +1,63 @@
+import { PATH_CTX_GRANT_RECONNECT, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantReconnected } from "@hx-aioa/protocol";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, POST } from "../constants";
+import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
+import { ApiFail, json } from "../http";
+import { idParam, uidOf } from "../projects/access";
+import { topicNote } from "../topic/service";
+import { aop } from "../aop/run";
+import { errCtxPermMissing } from "./constants";
+import { bridgeCore } from "./dispatch";
+import { revokeGrant } from "./grant-points";
+import { wsLanded } from "./pool";
+import type { CtxReq } from "./route";
+
+// 取消重开 (#1821): 连不上工作区的桥接 Agent (多是没带工作区的存量旧接入), 一句话收回旧令牌, 同一网关 Agent 按原群 / 议题 / 名字带工作区重新接。
+// 不看议题开没开, 不看它在群里待命还是在跑: 旧令牌先收回 (它马上读不到群), 新令牌照新接的走 (移组改名, 铸令牌, 签工作区登录, 接入说明直送它本人)。
+const DISPATCH = "dispatch";
+const BRIDGE_KIND = "cloud-user";
+const ERR_GONE = "外接令牌不存在";
+const ERR_NOT_BRIDGE = "它不是经网关调度接进来的 Agent (没有网关账号), 没法自动重新接; 结束后按原方式重新接入";
+const ERR_NOT_ROOM = "它不是接在群或议题里的 Agent";
+const ERR_WHO = "只有接入它的人能取消重开";
+const ERR_AGAIN = "旧接入已取消, 重新接入没成";
+
+type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
+
+/** 取消重开: by 是调度身份 (要有 dispatch; 网页 / 安卓入口用接入人自己的身份现给), 只碰 by.uid 自己接入的。 */
+export async function reconnect(core: Core, url: URL, by: CtxGrant, old: CtxGrant | undefined): Promise<CtxGrantReconnected> {
+  if (!old || old.uid !== by.uid) throw new ApiFail(404, CODE_NOT_FOUND, ERR_GONE);
+  if (old.kind !== BRIDGE_KIND || !old.target?.gateway || !old.target.agentId) throw new ApiFail(409, CODE_CONFLICT, ERR_NOT_BRIDGE);
+  if (old.scope.kind !== "room") throw new ApiFail(409, CODE_CONFLICT, ERR_NOT_ROOM);
+  const s = old.scope as Room;
+  const t = old.target;
+  const req: CtxDispatchBridgeReq = { gateway: t.gateway, agentId: t.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), name: old.name, workspace: true, reconnect: true };
+  await revokeGrant(core, old, "revoke");
+  let out;
+  try {
+    out = await core.ctx.store.batchGrants(() => aop.run(core, "ctx.dispatch.bridge", { grant: by, req }, bridgeCore(core, url))).then((x) => wsLanded(core, req, x));
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new ApiFail(e instanceof ApiFail ? e.status : 502, e instanceof ApiFail ? e.code : CODE_CONFLICT, `${ERR_AGAIN}: ${msg}`);
+  }
+  const topic = s.topic !== undefined ? core.chats.topics.get(s.topic) : undefined;
+  if (topic) await topicNote(core, topic, `${old.name} 取消接入并重新接入 (带工作区)`).catch(() => undefined);
+  return { old: old.id, grant: out.grant, workspace: !!out.grant.workspace, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}) };
+}
+
+/** POST /ctx/grants/{id}/reconnect: 调度令牌 (有 dispatch) 取消重开自己颁发人名下的桥接 Agent。 */
+export async function reconnectByCtx(c: CtxReq): Promise<Response> {
+  if (!c.grant.perms.includes(DISPATCH)) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing(DISPATCH));
+  const old = c.core.ctx.store.grant(decodeURIComponent(c.params[0] ?? "")) ?? undefined;
+  return json(await reconnect(c.core, c.url, c.grant, old));
+}
+
+/** POST /ctx-grants/{id}/reconnect: 网页 / 安卓群资料里, 接入人自己取消重开; 调度身份用旧令牌现给 dispatch (接入人本人就有调度自己 Agent 的权)。 */
+async function reconnectBySite(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const old = c.core.ctx.store.grant(idParam(c)) ?? undefined;
+  if (old && old.uid !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_WHO);
+  const by: CtxGrant | undefined = old ? { ...old, perms: old.perms.includes(DISPATCH) ? old.perms : [...old.perms, DISPATCH] } : undefined;
+  return json(await reconnect(c.core, c.url, by ?? ({ uid } as CtxGrant), old));
+}
+
+export const CTX_RECONNECT_ROUTES: Route[] = [route(POST, PATH_CTX_GRANT_RECONNECT, ROOM, reconnectBySite)];

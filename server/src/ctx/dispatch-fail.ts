@@ -6,6 +6,7 @@ import { roleIn } from "../room-access";
 import { aop } from "../aop/run";
 import type { Bridge } from "./store";
 import { stable } from "../schema-ver";
+import { agentsTouch } from "./agents-touch";
 
 // 派活没接成 (#1294): 回合落定出错时经切点分四类, 一人一类一行记次数与最后一次原话; 一次失败写 1 行, 读按颁发人走主键前缀
 const POINT = "dispatch.fail.classify";
@@ -79,6 +80,20 @@ export function refusedOf(core: Core, uid: string): Map<string, CtxAgentRefused>
 }
 export const refusedAt = (map: Map<string, CtxAgentRefused>, gateway: string, agentId: string) => map.get(keyOf(gateway, agentId));
 
+/** 取消重开 (#1821): 这人记过的 工作区没开 清掉 (重新接时已带工作区), 别的拒接类照留; 返回清了没有。 */
+export function clearNoWorkspace(core: Core, uid: string, gateway: string, agentId: string): boolean {
+  const sql = sqlOf(core);
+  const cur = rowsOf(sql, uid);
+  const hit = (r: DispatchFailRow) => r.gateway === gateway && r.agentId === agentId && r.kind === "no_workspace";
+  if (!cur.some(hit)) return false;
+  sql.exec("DELETE FROM ctx_fail WHERE uid = ? AND gateway = ? AND agent = ? AND kind = 'no_workspace'", uid, gateway, agentId);
+  const next = cur.filter((r) => !hit(r));
+  sql.exec(SUM_PUT, uid, JSON.stringify(next));
+  cacheOf(sql).set(uid, next);
+  agentsTouch(); // 拒接变了, 人员池镜像重算 (#1803)
+  return true;
+}
+
 export type FailNote = { room: string; seq: number; topic?: number; reason: string; decline?: DispatchFailKind; said: string };
 
 /** 回合落定出错时调: 过切点分类, 四类之一才写; seq / topic 是原话那条消息 (超时没有原话就是派活那条 @)。 */
@@ -97,6 +112,7 @@ export async function noteFail(core: Core, g: CtxGrant, x: FailNote, now = Date.
   const next = newestFirst([{ ...row, count: (cur.find(same)?.count ?? 0) + 1 }, ...cur.filter((r) => !same(r))]);
   sql.exec(SUM_PUT, g.uid, JSON.stringify(next));
   cacheOf(sql).set(g.uid, next);
+  agentsTouch();
   return out.kind;
 }
 

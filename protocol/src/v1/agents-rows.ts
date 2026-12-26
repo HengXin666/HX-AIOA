@@ -72,12 +72,12 @@ export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWo
 }
 
 /** 桥接令牌合成人员池要的那几样: 报到, 送达, 最近使用, 所在群与议题, 最近一回合。 */
-export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; last: CtxBridgeRow | null };
+export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; noWorkspace?: true; last: CtxBridgeRow | null };
 
 /** 人员池合成要的令牌字段 (主 DO 与读副本镜像同一份); 要有接入目标且是单群范围。 */
 export function bridgeGrantOf(g: CtxGrant, last: CtxBridgeRow | null): AgentsBridgeGrant {
   const s = g.scope as Extract<CtxGrant["scope"], { kind: "room" }>;
-  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, last };
+  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...(g.workspace ? {} : { noWorkspace: true as const }), last };
 }
 
 /** 一把桥接令牌此刻的状态 (人员池的 bridge 字段)。 */
@@ -85,7 +85,7 @@ export function agentBridgeOf(g: Omit<AgentsBridgeGrant, "gateway" | "agentId" |
   const l = g.last;
   const { state, reason } = ctxBridgeState(g, l, now);
   const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-  return { id: g.id, name: g.name, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), lastActive };
+  return { id: g.id, name: g.name, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), lastActive, ...(g.noWorkspace ? { noWorkspace: true as const } : {}) };
 }
 
 /** 同一 Agent 多把令牌时: 在跑的优先, 其次最近活动的。 */

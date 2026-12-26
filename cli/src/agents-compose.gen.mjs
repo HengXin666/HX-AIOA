@@ -556,7 +556,7 @@ function agentBridgeOf(g, now) {
   const l = g.last;
   const { state, reason } = ctxBridgeState(g, l, now);
   const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-  return { id: g.id, name: g.name, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, lastActive };
+  return { id: g.id, name: g.name, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, lastActive, ...g.noWorkspace ? { noWorkspace: true } : {} };
 }
 var betterBridge = (x, y) => !y || bridgeBusy(x) && !bridgeBusy(y) || bridgeBusy(x) === bridgeBusy(y) && x.lastActive > y.lastActive;
 function withBridgesOf(rows2, bridges, refused) {
