@@ -710,6 +710,7 @@
     "server/src/store-pending.ts": "写死: #1631 回调前因动态开张还没正文的回合卡只留 DO 内存 (预留 ev 自增号当 seq, 读时按 seq 并入), 是 EventStore 存储层的写法, 卡内容与投递仍走 message.beforeSave / push.decide, 回合写仍经 agent.turn.store, 不该给插件改",
     "server/src/store-edge.ts": "写死: #1631 ev 尾巴快照的边缘缓存实现从 store.ts 原样挪出 (行数门禁), 不改行为",
     "server/src/store-row.ts": "写死: #1631 ev 行与信封互转的纯函数从 store.ts 原样挪出 (行数门禁), 不改行为",
+    "server/src/topic/edge.ts": "写死: #23965 议题读缓存 (#1524) 按群存边缘缓存跨冷唤醒 (同 store-runs.ts / store-edge.ts), 只是 topic.list / topic.read 读汇总少读库, 结果与读库逐字段相同, 没有用户可见或插件可改的判定",
     "server/src/store-runs.ts": "写死: #1687 搜索扫过的群流段存边缘缓存跨冷唤醒 (同 store-edge.ts 尾巴快照), 只是 store.ev.scanBefore 的 core 少读库, 结果与读库逐条相同, 没有用户可见或插件可改的判定",
     "server/src/store-rev.ts": "写死: 存储层原地落定的 SQL 与游标合页 (#1463), 拆自 store.ts 控行数, 无行为分支; 落定前的卡内容与投递仍走 message.beforeSave / push.decide",
     "protocol/src/v1/deploy.ts": "deploy.caps",

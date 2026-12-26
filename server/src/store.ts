@@ -496,4 +496,4 @@ export function groupOf(ev: Envelope): string | null {
   return ev.source.name || ev.source.id;
 }
 
-export { runsEdge, tailEdge } from "./store-edge";
+export { runsEdge, tailEdge, topicEdge } from "./store-edge";

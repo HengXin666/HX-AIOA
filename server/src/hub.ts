@@ -88,7 +88,7 @@ import { Pipeline } from "./pipeline";
 import { Registry } from "./registry";
 import { SenderStore } from "./senders";
 import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame, toMsgFrame } from "./sockets";
-import { EventStore, groupOf, runsEdge, tailEdge } from "./store";
+import { EventStore, groupOf, runsEdge, tailEdge, topicEdge } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
 import { chatBacklog, chatCompat, chatConnected, liveSnapshot, mayListen, typingFrom } from "./api-presence";
@@ -155,7 +155,7 @@ export class Hub extends DurableObject<Env> {
       seen: (id: string) => this.acct().dir.lastSeen(id), list: () => this.acct().dir.users(),
     };
     const chats = new ChatStore(sql, () => users.ownerId());
-    store.topicStat = chats.topics; // 议题汇总随入库写 (#1435)
+    store.topicStat = chats.topics.useEdge(topicEdge(ctx.id.toString())); // 议题汇总随入库写 (#1435), 读缓存跨冷唤醒存边缘 (#23965)
     const presence = new Presence(sockets, chats, rooms, () => this.core?.ctx);
     const parts = pluginParts(sql, () => users.ownerId(), () => users.list().map((u) => u.id), { db: env.TEMP_MAIL_DB, hub: isMainHub(ctx, env) ? "" : ctx.id.toString() }); // #1438 声明存 D1 的插件数据按实例分
     const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId()); // Web Push 只发给没有前台长连接的浏览器设备

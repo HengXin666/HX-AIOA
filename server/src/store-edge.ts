@@ -1,5 +1,6 @@
 import type { TailEdge, TailSnap } from "./store";
 import type { RunSnap, RunsEdge } from "./store-runs";
+import type { TopicEdgeIO, TopicSnap } from "./topic/edge";
 
 // 边缘缓存实现 (#1389): 同 cf-cache.ts, Cache API 跨实例回收还在, 不占 DO 行写; 按 Hub 实例分键, 子号各一份; node 单测里没有 caches
 const TAIL_HOST = "https://ev-tail.aioa.internal/";
@@ -27,6 +28,24 @@ export function runsEdge(instance: string): RunsEdge | null {
     gen: async () => (await json<{ gen: string }>(base + "gen"))?.gen ?? null,
     setGen: (gen) => put(base + "gen", { gen }),
     get: (room) => json<RunSnap>(at(room)),
+    put: (room, snap) => put(at(room), snap),
+    drop: async (room) => void (await c.delete(at(room))),
+  };
+}
+
+// 议题读缓存 (#23965): 同上, 按 Hub 实例分键, 每群一键, 另一键存代号; node 单测里没有 caches
+const TOPIC_HOST = "https://topic-stat.aioa.internal/";
+export function topicEdge<C>(instance: string): TopicEdgeIO<C> | null {
+  if (typeof caches === "undefined") return null;
+  const c = (caches as unknown as { default: Cache }).default;
+  const base = TOPIC_HOST + encodeURIComponent(instance) + "/";
+  const at = (room: string) => base + "r/" + encodeURIComponent(room);
+  const json = async <T>(url: string): Promise<T | null> => ((await c.match(url))?.json() ?? null) as Promise<T | null>;
+  const put = (url: string, body: unknown) => c.put(url, new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "max-age=86400" } }));
+  return {
+    gen: async () => (await json<{ gen: string }>(base + "gen"))?.gen ?? null,
+    setGen: (gen) => put(base + "gen", { gen }),
+    get: (room) => json<TopicSnap<C>>(at(room)),
     put: (room, snap) => put(at(room), snap),
     drop: async (room) => void (await c.delete(at(room))),
   };
