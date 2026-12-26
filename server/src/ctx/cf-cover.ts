@@ -236,7 +236,7 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
   const byHour = new Map<number, Map<string, CfRW>>();
   // #1511: 每小时的回收丢段账单, 满载推算单列峰值小时的 lost
   const lostHour = new Map<number, CfRW>();
-  // #1662: 丢段落在的 15 分钟桶里也有丢段外、已进入口的计量; 先按对象按小时记整桶账单, 出了小时对账再封顶到该对象该小时的残差 (账单 - 计量)
+  // #1663: 丢段落在的 15 分钟桶里也有丢段外、已进入口的计量; 先按对象按小时记整桶账单, 出了小时对账再封顶到该对象该小时的残差 (账单 - 计量)
   const goneAt = new Map<string, Map<number, CfRW>>();
   const objs = billed.map(({ name, o, status }) => {
     const p = status === "metered" ? metered.get(name) : undefined;
@@ -274,7 +274,7 @@ export function coverOf({ billed, parts, hours, at, billAt, granular, prev = fal
     };
     return use;
   });
-  // #1662: 丢段只认该小时该对象的残差, 整桶里已进入口的那份记 lostIn (不算没归属)
+  // #1663: 丢段只认该小时该对象的残差, 整桶里已进入口的那份记 lostIn (不算没归属)
   const lostIn = rw();
   const inHour = new Map<number, CfRW>();
   const meterParted = new Map<number, Map<string, CfRW>>();

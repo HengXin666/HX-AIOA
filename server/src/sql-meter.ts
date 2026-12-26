@@ -1,6 +1,6 @@
 import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
-import { EDGE_URL, edgePair, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
-export { stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
+import { EDGE_URL, PERSIST_ROWS, due, edgePair, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
+export { PERSIST_ROWS, stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
 export { pruneBatch } from "./sql-meter-prune";
 export { whoOfAttachment } from "./sql-meter-who";
@@ -35,12 +35,8 @@ type Acc = { n: number; r: number; w: number; ret: number };
 export type SqlMeterRow = CfSqlRow;
 export type SqlMeterHour = CfSqlHour;
 export type SqlMeterReport = CfSqlReport;
-// putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
-// 主 Hub 每 20 分钟最多落一次 (加 cron 一天不超过 72 行写, 基线 48 的 1.5 倍)
+// 主 Hub 每 20 分钟最多落一次 (putAt 见 sql-meter-day) (加 cron 一天不超过 72 行写, 基线 48 的 1.5 倍)
 export const PERSIST_MS = 20 * 60_000;
-// #1662: 离上次落库累计行读写 (progress) 涨了这么多也落一次: 边缘缓存两格都丢时只能从库里接, 丢的是上次落库后这段;
-// 按时间落时一段大读 (13 时一段 9.7 分钟) 整段丢进 lost, 按量封顶后每段丢段最多约这么多行。满载约 1.4M 行读/天, 多落 <= 175 次 = 175 行写/天
-export const PERSIST_ROWS = 8_000;
 
 const dayOf = (ms: number) => new Date(Math.floor(ms / DAY_MS) * DAY_MS).toISOString().slice(0, 10);
 
@@ -84,17 +80,12 @@ export class SqlMeter {
   // 包过的存储, wrap 之后可用
   store!: DurableObjectStorage;
 
-  /** persistMs: 离上次落库多久后入口结束时再落一次。 */
+  /** persistMs / persistRows (#1663): 离上次落库多久, 或累计行读写涨多少后, 入口结束时再落一次。 */
   constructor(
     private readonly persistMs = PERSIST_MS,
     private readonly edge: MeterEdge = edgePair({ get: edgeGet, put: edgePut }),
     private readonly persistRows = PERSIST_ROWS,
   ) {}
-
-  /** 该落库了: 离上次落库够久, 或累计行读写涨够了 (#1662)。 */
-  private due(saved: Saved, now: number): boolean {
-    return now - (saved.putAt ?? 0) >= this.persistMs || progress(saved) - (saved.putP ?? 0) >= this.persistRows;
-  }
 
   /** 当前入口名 (relabel 之后的)。 */
   current(): string {
@@ -304,13 +295,12 @@ export class SqlMeter {
     if ((!this.acc.size && !this.hits.size && !this.ms.size && !this.spans.length) || (this.hold && !this.day)) return;
     const saved = await this.merged(now);
     // 先落库再写边缘缓存 (#1342): putAt 跟着缓存走, 旧顺序缓存里是上次的 putAt, DO 被回收后误判超期再落一次
-    if (this.due(saved, now)) await this.put(saved, now);
+    if (due(saved, now, this.persistMs, this.persistRows)) await this.put(saved, now);
     await this.save(saved);
   }
 
   private async put(saved: Saved, now: number): Promise<void> {
-    saved.putAt = now;
-    saved.putP = progress(saved);
+    Object.assign(saved, { putAt: now, putP: progress(saved) });
     this.selfIO(`kv.put ${KEY_DAY}`, 0, 1);
     await this.storage?.put(KEY_DAY, saved);
   }
