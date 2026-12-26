@@ -129,8 +129,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val now = rememberNow()
     // 插件挂在消息下面的内容 (#1311 插槽 chat.message, 如消息生出来的待办): 每个群取一次
     val msgParts = com.hengxin.aioa.ui.pview.rememberMessageParts(model.views, open)
-    // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数
-    // 云 Agent 群消息版式 (#1835, 外观 → 云 Agent 消息): 换了就重排
+    // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数; 云 Agent 消息版式 (#1835) 换了也重排
     val turnLayout = com.hengxin.aioa.kit.LocalTurnLayout.current
     LaunchedEffect(gr, roles, agentSids, owners, turnLayout) {
         // 点开 / 收起群流的框 (#904), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
