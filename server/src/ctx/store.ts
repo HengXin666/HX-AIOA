@@ -22,6 +22,7 @@ const SNAP_USED_MS = 3_600_000;
 const SNAP_MAX_BYTES = 1_500_000;
 export type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 import type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
+import { agentsTouch } from "./agents-touch";
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;
@@ -66,7 +67,7 @@ export class CtxStore {
 
   // 写过转发行, 落库后的整行交给内存表 (开着的 #21337, 各令牌最近一回合 #1535); opens 读内存里开着的, 按 at, seq 排, 盖上瞬时字段
   private wrote(cur: SqlStorageCursor<Bridge>): void {
-    const rows = cur.toArray();
+    const rows = (agentsTouch(), cur.toArray());
     this.bo.put(rows), this.lb.put(rows);
     if (this.onTasks) for (const gid of new Set(rows.map((r) => r.gid))) this.onTasks(gid);
   }
@@ -147,7 +148,7 @@ export class CtxStore {
   }
 
   /** 记下这一次转发的上游动态 (#712): 只在内存 (#1350), 读转发行时盖上。 */
-  bridgeDoing(b: Bridge, live: string): void { this.bm.doing(b, live); }
+  bridgeDoing(b: Bridge, live: string): void { this.bm.doing(b, live), agentsTouch(); }
 
   bridgeByMid(gateway: string, mid: string): Bridge | null {
     return mid ? this.bm.over(this.bo.byMid(gateway, mid) ?? this.ov(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ? AND mid != ''", gateway, mid).toArray()[0])) : null;
@@ -333,7 +334,7 @@ export class CtxStore {
   }
 
   private put(g: CtxGrant, hash?: string): void {
-    const mem = this.cache();
+    const mem = (agentsTouch(), this.cache());
     if (hash !== undefined) {
       for (const [h, id] of mem.byHash) if (id === g.id) mem.byHash.delete(h);
       mem.byHash.set(hash, g.id);

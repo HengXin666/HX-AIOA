@@ -1,16 +1,15 @@
-import { cloudQuotaLeft, dispatchPickCore, type CloudQuotaAccount, type CtxGatewayAgent, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { FILL_MAX, backfillRows, cloudQuotaLeft, dueRows, normalizeQuotaAccount, pickFillRows, type AgentsRead, type CloudQuotaAccount, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { withGwHits, type GwHit } from "../cloud-agent/gw-prefetch";
-import { failKind, knownQuota, noteFillBatch, quotaDueAt, quotaFailText, quotaReadFailed, quotaTried, quotaTriedAt, rememberQuota, type FillOutcome } from "../cloud-agent/quota-known";
+import { failKind, noteFillBatch, quotaBookOf, quotaReadFailed, quotaTried, rememberQuota, type FillOutcome } from "../cloud-agent/quota-known";
+import { agentsTouch } from "./agents-touch";
 
 export { knownQuota, quotaFailText, rememberQuota } from "../cloud-agent/quota-known";
+export { FILL_MAX, PICK_FILL_MAX, PICK_FILL_MS, QUOTA_FILLING } from "@hx-aioa/protocol";
+import { PICK_FILL_MS } from "@hx-aioa/protocol";
 
 // 选人顺带逐个补读 (#1808): 每次带额度的人员池调用, 从空闲候选里挑没读数或读数旧了的, 排进下一次 Worker 的代取清单 (单账号额度),
 // 下一次交回时当场读进读数簿; Hub 不为它等网关 (#1569)。没经 Worker 的调用才在 Hub 后台补一批。不新增轮询
-export const FILL_MAX = 24;
 export const FILL_CONCURRENCY = 4;
-// pick 回填后一个可派的都没有时 (#1783): 在 Hub 单查前几个, 最多等这么久
-export const PICK_FILL_MAX = 3;
-export const PICK_FILL_MS = 6_000;
 
 type Row = CtxGatewayAgent & { accountId: string };
 type Acc = Pick<Row, "gateway" | "accountId">;
@@ -20,11 +19,45 @@ type Read = (a: Acc) => Promise<CloudQuotaAccount | undefined>;
 const nextFill = new Map<string, string[]>();
 const batches = new Map<string, Promise<void>>();
 const NO_READING = "网关没给额度读数";
-// 没读数的行的说明 (#1808)
-export const QUOTA_FILLING = "额度还没读到 (逐个补读中), 稍后再查";
-const FULL = 100;
 const keyOf = (uid: string, gw: string) => `${uid}\n${gw}`;
-const candidate = (a: CtxGatewayAgent): a is Row => !!a.accountId && !a.busy && !a.quotaOut && !a.refused && !a.localOnly;
+const bookOf = (uid: string, now: number) => (gw: string) => quotaBookOf(uid, gw, now);
+
+/** 设下一次的代取清单, 变了叫一声 (人员池镜像带它, #1803)。 */
+function setNext(k: string, ids: string[] | null): void {
+  const was = nextFill.get(k)?.join(",") ?? "";
+  if (ids?.length) nextFill.set(k, ids);
+  else nextFill.delete(k);
+  if (was !== (ids ?? []).join(",")) agentsTouch();
+}
+
+/**
+ * 读副本补读的结果 (#1803): hxoad 照 Worker 的取法直取单账号额度, 攒一批经 relay 连接交回; 同 Worker 交回的读进读数簿 (读到记读数,
+ * 网关回错记失败, 超时连不上上游慢短退避), 都算排过, 计进 quotaFill; 交回的账号从下一次代取清单里去掉 (已经读过)。
+ */
+export function applyRelayReads(uid: string, reads: readonly AgentsRead[]): void {
+  const done = new Map<string, Array<{ outcome: FillOutcome; reason?: string }>>();
+  for (const r of reads) {
+    let d: { outcome: FillOutcome; reason?: string };
+    if (r.q !== undefined) {
+      const q = normalizeQuotaAccount(r.q);
+      if (!q.accountId) q.accountId = r.accountId;
+      if (!q.error && cloudQuotaLeft(q) !== undefined) (rememberQuota(uid, r.gateway, [q], r.at), (d = { outcome: "ok" }));
+      else (quotaReadFailed(uid, r.gateway, r.accountId, q.error || NO_READING, false, r.at), (d = { outcome: "hard", reason: q.error || NO_READING }));
+    } else {
+      const reason = r.error ?? NO_READING;
+      quotaReadFailed(uid, r.gateway, r.accountId, reason, r.soft === true, r.at);
+      d = { outcome: r.soft ? "soft" : "hard", reason };
+    }
+    quotaTried(uid, r.gateway, r.accountId, r.at);
+    (done.get(r.gateway) ?? (done.set(r.gateway, []), done.get(r.gateway)!)).push(d);
+  }
+  for (const [gw, list] of done) {
+    noteFillBatch(uid, gw, list);
+    const k = keyOf(uid, gw);
+    const ids = new Set(reads.filter((r) => r.gateway === gw).map((r) => r.accountId));
+    setNext(k, (nextFill.get(k) ?? []).filter((id) => !ids.has(id)));
+  }
+}
 
 /** 下一次 Worker 要代取单账号额度的账号 (agents-route.ts planParts 读)。 */
 export const fillPlan = (uid: string, gw: string): string[] => nextFill.get(keyOf(uid, gw)) ?? [];
@@ -57,17 +90,8 @@ export async function settleFills(uid: string, hits: Array<GwHit & { accountId: 
   for (const [gw, list] of done) noteFillBatch(uid, gw, list);
 }
 
-/** 每个网关该补读的空闲候选: 已接入在前, 没读数的在前, 再按读数从旧到新。 */
-function dueOf(uid: string, rows: CtxGatewayAgent[]): Map<string, Row[]> {
-  const byGw = new Map<string, { a: Row; due: number }[]>();
-  for (const a of rows) {
-    const due = candidate(a) ? quotaDueAt(uid, a.gateway, a.accountId) : undefined;
-    if (due === undefined) continue;
-    const list = byGw.get(a.gateway) ?? (byGw.set(a.gateway, []), byGw.get(a.gateway)!);
-    list.push({ a: a as Row, due });
-  }
-  return new Map([...byGw].map(([gw, l]) => [gw, l.sort((x, y) => Number(!!y.a.attached) - Number(!!x.a.attached) || x.due - y.due).map((x) => x.a)]));
-}
+/** 每个网关该补读的空闲候选 (协议 dueRows)。 */
+const dueOf = (uid: string, rows: CtxGatewayAgent[], now = Date.now()) => dueRows(rows, bookOf(uid, now), now);
 
 /**
  * 带额度的人员池调用: got 是这次 Worker 代取到的账号 (null = 没经 Worker)。代取到的当场读进读数簿 (重放, 不出网);
@@ -78,14 +102,15 @@ export async function fillQuota(uid: string, rows: CtxGatewayAgent[], read: Read
   const got = hits ? new Set(hits.map((h) => h.accountId)) : null;
   const gwOf = (h: GwHit & { accountId: string }) => h.gw ?? rows.find((a) => a.accountId === h.accountId)?.gateway;
   const now = hits ? settleFills(uid, hits, gwOf, read) : Promise.resolve();
-  if (got) for (const gw of new Set(rows.map((a) => a.gateway))) nextFill.delete(keyOf(uid, gw));
-  for (const [gw, list] of dueOf(uid, rows)) {
+  const due = dueOf(uid, rows);
+  if (got) for (const gw of new Set(rows.map((a) => a.gateway))) if (!due.has(gw)) setNext(keyOf(uid, gw), null);
+  for (const [gw, list] of due) {
     const k = keyOf(uid, gw);
     if (got) {
       const next = list.filter((a) => !got.has(a.accountId)).slice(0, FILL_MAX);
       // 排过的 QUOTA_RETRY_MS 内不再排: 超时或晚到的不堵在队首, 下一次排后面的
       for (const a of next) quotaTried(uid, gw, a.accountId);
-      nextFill.set(k, next.map((a) => a.accountId));
+      setNext(k, next.map((a) => a.accountId));
     } else if (!batches.has(k)) {
       const batch = list.slice(0, FILL_MAX);
       for (const a of batch) quotaTried(uid, gw, a.accountId);
@@ -97,10 +122,9 @@ export async function fillQuota(uid: string, rows: CtxGatewayAgent[], read: Read
 
 /** pick 回填后一个可派的都没有 (#1783): 在 Hub 单查前 PICK_FILL_MAX 个额度未知且没在失败退避里的空闲候选 (没排过或排得最早的先) (已接入在前), 最多等 waitMs。 */
 export async function pickFill(uid: string, rows: CtxGatewayAgent[], read: Read, waitMs = PICK_FILL_MS): Promise<void> {
-  if (dispatchPickCore(rows).pick.length) return;
-  // 没排过的在前, 再按上次排的从早到晚 (#1808): 上回单查超时的不再次次占住这几个名额; 同一账号在飞的读会合并, 不重复打网关
-  const tried = (a: Row) => quotaTriedAt(uid, a.gateway, a.accountId);
-  const list = rows.filter((a): a is Row => candidate(a) && a.quotaLeft === undefined && quotaFailText(uid, a.gateway, a.accountId) === undefined).sort((x, y) => Number(!!y.attached) - Number(!!x.attached) || tried(x) - tried(y)).slice(0, PICK_FILL_MAX);
+  // 没排过的在前, 再按上次排的从早到晚 (#1808): 上回单查超时的不再次次占住这几个名额; 同一账号在飞的读会合并, 不重复打网关 (协议 pickFillRows)
+  const at = Date.now();
+  const list = pickFillRows(rows, bookOf(uid, at), at);
   if (!list.length) return;
   for (const a of list) quotaTried(uid, a.gateway, a.accountId);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -121,31 +145,5 @@ export const fillIdle = () => Promise.all([...batches.values()]).then(() => unde
 /** 单测用: 清掉代取清单与批记录。 */
 export const resetFill = () => (nextFill.clear(), batches.clear());
 
-function meters(q: CloudQuotaAccount): CtxQuotaMeter[] {
-  return q.meters.map((m) => ({ label: m.label, used: m.unit === "percent" ? (m.percent ?? m.used) : m.used, limit: m.unit === "percent" ? FULL : m.limit, unit: m.unit }));
-}
-
-/** 把一份读数写到列表行上 (剩余, 满额, 各项用量); 出错写原因。 */
-export function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
-  if (!q) return;
-  if (q.error) a.quotaError = q.error;
-  const left = cloudQuotaLeft(q);
-  if (left === undefined) return;
-  a.quotaLeft = left;
-  a.quotaFull = left >= FULL;
-  a.quotaMeters = meters(q);
-}
-
-/** 行的额度: 这次整份读数, 否则读数簿; 都没有时 note 为真写原因 (补读失败的原因或还在补读)。返回用到的读数 (判额度用完用)。 */
-export function backfill(uid: string, rows: CtxGatewayAgent[], whole: Map<string, CloudQuotaAccount>, note: boolean): Map<string, CloudQuotaAccount> {
-  const used = new Map<string, CloudQuotaAccount>();
-  for (const a of rows) {
-    if (!a.accountId || a.quotaLeft !== undefined) continue;
-    const w = whole.get(a.accountId);
-    const q = (w && cloudQuotaLeft(w) !== undefined ? w : undefined) ?? knownQuota(uid, a.gateway, a.accountId) ?? w;
-    if (q && cloudQuotaLeft(q) !== undefined) delete a.quotaError;
-    if (q) used.set(a.accountId, q);
-    withQuota(a, q ?? (note ? { accountId: a.accountId, meters: [], error: quotaFailText(uid, a.gateway, a.accountId) ?? QUOTA_FILLING } : undefined));
-  }
-  return used;
-}
+/** 行的额度 (协议 backfillRows): 这次整份读数, 否则读数簿; 都没有时 note 为真写原因。返回用到的读数 (判额度用完用)。 */
+export const backfill = (uid: string, rows: CtxGatewayAgent[], whole: Map<string, CloudQuotaAccount>, note: boolean, now = Date.now()): Map<string, CloudQuotaAccount> => backfillRows(rows, whole, bookOf(uid, now), now, note);

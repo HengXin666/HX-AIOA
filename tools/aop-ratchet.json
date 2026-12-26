@@ -776,7 +776,17 @@
     "server/src/ctx/quota-fill.ts": "ctx.dispatch.agents",
     "server/src/ctx/idle-watch.ts": "ctx.idle.scan",
     "server/src/ctx/idle-run.ts": "ctx.idle.alert",
-    "server/src/ctx/dispatch-points.ts": "ctx.dispatch.agents"
+    "server/src/ctx/dispatch-points.ts": "ctx.dispatch.agents",
+    "cli/src/agents-compose.gen.mjs": "ctx.dispatch.agents",
+    "cli/src/relay-agents.mjs": "ctx.dispatch.agents",
+    "protocol/src/v1/agents-book.ts": "ctx.dispatch.agents",
+    "protocol/src/v1/agents-mirror.ts": "ctx.dispatch.agents",
+    "protocol/src/v1/agents-rows.ts": "ctx.dispatch.agents",
+    "protocol/src/v1/cloud-agent-shape.ts": "ctx.dispatch.agents",
+    "server/src/ctx/agents-mirror-of.ts": "ctx.dispatch.agents",
+    "server/src/ctx/agents-mirror.ts": "ctx.dispatch.agents",
+    "server/src/ctx/agents-touch.ts": "ctx.dispatch.agents",
+    "server/src/hub-release.ts": "写死: 从 hub.ts 拆出的连接断开收尾 (hub.ts 行数), 行为同原 hub.ts webSocketClose, 不是可切行为"
   },
   "raise": {
     "路由常量": {

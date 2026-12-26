@@ -3,7 +3,7 @@ import { noteStopped } from "./bridge-runs";
 import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
 import { retryStale, withBase } from "./meta-rev";
-import { normalizeQuotaAccount } from "./quota";
+import { normalizeQuotaAccount } from "@hx-aioa/protocol";
 import { failKind, quotaReadFailed, rememberQuota } from "./quota-known";
 import { withRotate } from "./rotate";
 import type { CloudAgentService } from "./service";

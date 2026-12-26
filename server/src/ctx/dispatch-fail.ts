@@ -6,6 +6,7 @@ import { roleIn } from "../room-access";
 import { aop } from "../aop/run";
 import type { Bridge } from "./store";
 import { stable } from "../schema-ver";
+import { agentsTouch } from "./agents-touch";
 
 // 派活没接成 (#1294): 回合落定出错时经切点分四类, 一人一类一行记次数与最后一次原话; 一次失败写 1 行, 读按颁发人走主键前缀
 const POINT = "dispatch.fail.classify";
@@ -89,6 +90,7 @@ export function clearNoWorkspace(core: Core, uid: string, gateway: string, agent
   const next = cur.filter((r) => !hit(r));
   sql.exec(SUM_PUT, uid, JSON.stringify(next));
   cacheOf(sql).set(uid, next);
+  agentsTouch(); // 拒接变了, 人员池镜像重算 (#1803)
   return true;
 }
 
@@ -110,6 +112,7 @@ export async function noteFail(core: Core, g: CtxGrant, x: FailNote, now = Date.
   const next = newestFirst([{ ...row, count: (cur.find(same)?.count ?? 0) + 1 }, ...cur.filter((r) => !same(r))]);
   sql.exec(SUM_PUT, g.uid, JSON.stringify(next));
   cacheOf(sql).set(g.uid, next);
+  agentsTouch();
   return out.kind;
 }
 

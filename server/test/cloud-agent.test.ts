@@ -13,7 +13,7 @@ const { CloudAgentService, matchReply } = await import("../src/cloud-agent/servi
 const { cloudAgentPlugin } = await import("../src/cloud-agent/plugin");
 const { handleCloudAgentHook, resetDeliveries } = await import("../src/cloud-agent/webhook");
 const { hmac } = await import("../src/auth");
-const { normalizeQuotaReport } = await import("../src/cloud-agent/quota");
+const { normalizeQuotaReport } = await import("@hx-aioa/protocol");
 const { normalizeMessage } = await import("../src/cloud-agent/render");
 const { ApiFail } = await import("../src/http");
 

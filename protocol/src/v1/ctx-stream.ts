@@ -25,6 +25,8 @@ export const CTX_STREAM_Q = {
   ro: "ro",
   // #1426: 读副本连接对应的 hxoa 推送接入 id, Hub 按这条 WS 开着判 hxoad 在线
   hxoa: "hxoa",
+  // #1803: 读副本要人员池镜像 (ctx_relay_agents); 只给有 dispatch 的令牌推
+  agents: "agents",
 } as const;
 
 // 补发最多回看多少条; 超过的标 gap

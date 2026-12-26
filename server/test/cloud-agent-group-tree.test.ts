@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const { CLOUD_AGENT_ROOT_GROUPS, CLOUD_AGENT_UNGROUPED, parseCloudAgentGroup, parseCloudAgentWorkspacePatch } = await import("@hx-aioa/protocol");
-const { addGroupPatch, applyPatch, metaBody, migrateGroups, normalizeWorkspace, removeGroupPatch, renameGroupPatch } = await import("../src/cloud-agent/workspace");
+const { addGroupPatch, applyPatch, metaBody, removeGroupPatch, renameGroupPatch } = await import("../src/cloud-agent/workspace");
+const { migrateGroups, normalizeWorkspace } = await import("@hx-aioa/protocol");
 const { normalizeAccounts } = await import("../src/cloud-agent/accounts");
 const { ApiFail } = await import("../src/http");
 
