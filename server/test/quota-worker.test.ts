@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { batchAccountQuota, cachedAccountQuota, resetAccountQuotaCache } from "../src/cloud-agent/account-ops";
 import { gwReplay, withGwHits } from "../src/cloud-agent/gw-prefetch";
-import { quotaHits, quotaPlan, quotasViaWorker } from "../src/cloud-agent/quota-worker";
+import { QuotaPlanCache, quotaHits, quotaPlan, quotasViaWorker } from "../src/cloud-agent/quota-worker";
 import { PREFIX, type CloudAgentService } from "../src/cloud-agent/service";
 import { HEADER_GW_FILL, HEADER_GW_PLAN } from "../src/ctx/agents-route";
 
@@ -69,7 +69,7 @@ test("Worker 两拍: 先问清单, 按并发 2 等网关, 带 fill 头 POST 交�
     },
   };
   const req = new Request(URL_Q, { headers: { Authorization: "Bearer s" } });
-  const res = await quotasViaWorker(hub, req, new URL(URL_Q), new Headers(req.headers), net);
+  const res = await quotasViaWorker(hub, req, new URL(URL_Q), new Headers(req.headers), net, new QuotaPlanCache());
   assert.equal(seen[0]!.headers.get(HEADER_GW_PLAN), "1");
   assert.equal(seen[1]!.method, "POST");
   assert.equal(seen[1]!.headers.get(HEADER_GW_FILL), "1");
@@ -77,7 +77,48 @@ test("Worker 两拍: 先问清单, 按并发 2 等网关, 带 fill 头 POST 交�
   assert.equal(((await res!.json()) as { hits: unknown[] }).hits.length, 3);
   assert.equal(peak, 2, "同 Hub 一样最多 2 个同时打网关");
   const empty = { fetch: async () => Response.json({ quotas: [] }) };
-  const direct = await quotasViaWorker(empty, req, new URL(URL_Q), new Headers(), net);
+  const direct = await quotasViaWorker(empty, req, new URL(URL_Q), new Headers(), net, new QuotaPlanCache());
   assert.deepEqual(await direct!.json(), { quotas: [] });
   assert.equal(await quotasViaWorker(empty, new Request("https://aioa.example.com/api/v1/ctx/me"), new URL("https://aioa.example.com/api/v1/ctx/me"), new Headers(), net), null, "别的路径不接");
+});
+
+test("记着前缀就一拍: 不再问清单, 60 秒内取过的账号跳过; 网关回 401 不交回并作废记着的", async () => {
+  const cache = new QuotaPlanCache();
+  const seen: Request[] = [];
+  let status = 200;
+  const fetched: string[] = [];
+  const net = (async (i: RequestInfo | URL) => (fetched.push(String(i)), new Response("{}", { status }))) as typeof fetch;
+  const plan = ["a1", "a2", "a3"].map((a) => ({ url: `${BASE}/api/v1/accounts/${a}/quota`, token: "tok", ms: 1000 }));
+  const hub = {
+    fetch: async (r: Request) => {
+      seen.push(r);
+      if (r.method === "GET") {
+        const res = Response.json({ fetch: plan });
+        res.headers.set(HEADER_GW_PLAN, "1");
+        return res;
+      }
+      return Response.json(await r.json());
+    },
+  };
+  const call = async (u: string, now: number) => {
+    const req = new Request(u, { headers: { Authorization: "Bearer s" } });
+    return (await (await quotasViaWorker(hub, req, new URL(u), new Headers(req.headers), net, cache, now))!.json()) as { hits: { url: string }[] };
+  };
+  const t = 1_000_000;
+  await call(URL_Q, t);
+  assert.equal(seen.length, 2, "第一次两拍");
+  seen.length = 0;
+  fetched.length = 0;
+  const u2 = "https://aioa.example.com/api/v1/cloud-agent/gateways/g1/account-quotas?ids=a1,a4";
+  const b = await call(u2, t + 5_000);
+  assert.equal(seen.length, 1, "记着就一拍");
+  assert.equal(seen[0]!.method, "POST");
+  assert.deepEqual(fetched, [`${BASE}/api/v1/accounts/a4/quota`], "a1 刚取过跳过, a4 照前缀代取");
+  assert.equal(b.hits.length, 1);
+  status = 401;
+  const c = await call("https://aioa.example.com/api/v1/cloud-agent/gateways/g1/account-quotas?ids=a5", t + 6_000);
+  assert.equal(c.hits.length, 0, "令牌不认的不交回, Hub 照原路现取");
+  seen.length = 0;
+  await call("https://aioa.example.com/api/v1/cloud-agent/gateways/g1/account-quotas?ids=a6", t + 7_000);
+  assert.equal(seen.length, 2, "作废后回到两拍");
 });

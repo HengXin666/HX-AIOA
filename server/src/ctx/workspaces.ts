@@ -8,6 +8,7 @@ import { agentWorkspaces, agentWorkspacesPrefetch, type GrantPoints } from "./gr
 import { aop } from "../aop/run";
 import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from "./agents-route";
 import { HEADER_UPGRADE } from "./constants";
+import { GW_NEXT_TTL_MS, HEADER_GW_NEXT, gwNextWho } from "./agents-next";
 import type { CtxReq } from "./route";
 
 // 读各台状态的等待移出 DO (#1590): Worker 交回代取结果走这条内部路径, 外部带来的 fill 头在 Worker 剥掉, 没有就 404
@@ -51,32 +52,62 @@ export async function workspacesFill(c: CtxReq): Promise<Response> {
   const side: GwCall[] = [];
   const res = await withGwHits(hits, () => workspaces(c), side);
   if (side.length) res.headers.set(HEADER_GW_SIDE, JSON.stringify(side));
+  // 下一次的清单随回包交 Worker 记着 (#23241), 下次一拍; 清单变了而 Worker 没代取到的, 这里照原路现取
+  if (c.req.headers.get(HEADER_GW_NEXT) === ON) res.headers.set(HEADER_GW_NEXT, JSON.stringify((await agentWorkspacesPrefetch(c.core, { grant: c.grant })).fetch));
   return res;
 }
 
-/** Worker 侧: 先问清单, 自己等各台 /state, 再把原文交回内部路径; 回包带的代做清单在后台做完送回; 不是这个接口或清单空时原样回 Hub 的答复。 */
-export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch, waitUntil: (p: Promise<unknown>) => void = () => undefined): Promise<Response | null> {
+// Worker 实例里按 Authorization 摘要记的 /state 清单 (#23241): 记着就一拍直接代取交回, 没记着两拍先问清单; 清单由 Hub 在回包头里给
+const plans = new Map<string, { list: GwFetch[]; at: number }>();
+const PLANS_MAX = 256;
+
+function remember(cache: Map<string, { list: GwFetch[]; at: number }>, who: string | null, raw: string | null, now: number): void {
+  if (!who) return;
+  let list: GwFetch[] | null = null;
+  try {
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    list = Array.isArray(v) && v.every((f) => !!f && typeof f.url === "string" && typeof f.token === "string" && typeof f.ms === "number") ? (v as GwFetch[]) : null;
+  } catch {
+    list = null;
+  }
+  if (!list?.length) return void cache.delete(who);
+  if (cache.size >= PLANS_MAX && !cache.has(who)) cache.delete(cache.keys().next().value as string);
+  cache.set(who, { list, at: now });
+}
+
+/** Worker 侧: 记着清单就一拍, 否则先问清单; 自己等各台 /state, 再把原文交回内部路径; 回包带的代做清单在后台做完送回, 下一次的清单记下 (不给调用方); 不是这个接口或清单空时原样回 Hub 的答复。 */
+export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch, waitUntil: (p: Promise<unknown>) => void = () => undefined, cache = plans, now = Date.now()): Promise<Response | null> {
   if (req.method !== GET || url.pathname !== PATH_CTX_WORKSPACES || req.headers.has(HEADER_UPGRADE)) return null;
-  const ask = new Headers(headers);
-  ask.set(HEADER_GW_PLAN, ON);
-  const first = await hub.fetch(new Request(req, { headers: ask }));
-  if (first.headers.get(HEADER_GW_PLAN) !== ON) return first;
-  const plan = (await first.json()) as { fetch: GwFetch[] };
-  const { hits } = await gwFetchAll(plan.fetch, net);
+  const who = await gwNextWho(req.headers.get("Authorization"));
+  const hit = who ? cache.get(who) : undefined;
+  const known = hit && now - hit.at <= GW_NEXT_TTL_MS ? hit.list : null;
+  let list: GwFetch[];
+  if (known) list = known;
+  else {
+    const ask = new Headers(headers);
+    ask.set(HEADER_GW_PLAN, ON);
+    const first = await hub.fetch(new Request(req, { headers: ask }));
+    if (first.headers.get(HEADER_GW_PLAN) !== ON) return (who && cache.delete(who), first);
+    list = ((await first.json()) as { fetch: GwFetch[] }).fetch;
+  }
+  const { hits } = await gwFetchAll(list, net);
   const to = new URL(url);
   to.pathname = PATH_CTX_WORKSPACES_FILL;
   const post = (head: string, body: unknown) => {
     const h = new Headers(headers);
     h.set(head, ON);
+    if (head === HEADER_GW_FILL && who) h.set(HEADER_GW_NEXT, ON);
     h.set("Content-Type", JSON_TYPE);
     return hub.fetch(new Request(to, { method: POST, headers: h, body: JSON.stringify(body) }));
   };
   const res = await post(HEADER_GW_FILL, { hits });
-  if (!res.headers.has(HEADER_GW_SIDE)) return res;
+  remember(cache, who, res.ok ? res.headers.get(HEADER_GW_NEXT) : null, now);
   const calls = parseGwCalls(res.headers.get(HEADER_GW_SIDE));
   if (calls.length) waitUntil(gwCallAll(calls, net).then((done) => post(HEADER_GW_LATER, { done })).catch(() => undefined));
+  if (!res.headers.has(HEADER_GW_SIDE) && !res.headers.has(HEADER_GW_NEXT)) return res;
   const out = new Response(res.body, res);
   out.headers.delete(HEADER_GW_SIDE);
+  out.headers.delete(HEADER_GW_NEXT);
   return out;
 }
 
