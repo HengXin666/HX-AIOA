@@ -14,6 +14,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
 import androidx.core.os.HandlerCompat
+import com.hengxin.aioa.Constants
 import java.util.concurrent.Executors
 
 /**
@@ -175,6 +176,11 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
     private val me = Messenger(HandlerCompat.createAsync(Looper.getMainLooper()) { m -> receive(m); true })
     // 绑定回调在后台线程收 (Android 10+): :link 一就绪就打招呼开始转帧, 不等主线程空出来
     private val binder = Executors.newSingleThreadExecutor()
+    private val ownIfSlow = Runnable {
+        if (!bound || service != null) return@Runnable
+        com.hengxin.aioa.data.StartTrace.mark("绑 :link 慢, 界面先自己连")
+        own.start()
+    }
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -183,7 +189,10 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
             service = s
             shared = true
             com.hengxin.aioa.data.StartTrace.mark("界面绑上 :link")
-            main.post { own.stop() }
+            main.post {
+                main.removeCallbacks(ownIfSlow)
+                own.stop()
+            }
             if (!LinkBridge.signal(s, LinkBridge.HELLO, replyTo = me)) main.post(::fallback)
         }
 
@@ -200,10 +209,11 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) app.bindService(intent, Context.BIND_AUTO_CREATE, binder, conn)
             else app.bindService(intent, conn, Context.BIND_AUTO_CREATE)
         }.getOrDefault(false)
-        if (!bound) own.start()
+        if (!bound) own.start() else main.postDelayed(ownIfSlow, Constants.LINK_BIND_WAIT_MS)
     }
 
     fun stop() {
+        main.removeCallbacks(ownIfSlow)
         if (bound) {
             service?.let { LinkBridge.signal(it, LinkBridge.BYE, replyTo = me) }
             runCatching { app.unbindService(conn) }
