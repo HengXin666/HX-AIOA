@@ -478,10 +478,7 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   const got = new Set<string>();
   // #1906: 几个子号 Hub 的计量一起取, 按账单量的顺序并进来 (原来逐个等)
   const reps = await Promise.all(active.map((x) => userHub(env, x.u!.id).meterReport(prev).catch(() => null)));
-  active.forEach((x, i) => {
-    const rep = reps[i];
-    if (rep) others.push({ name: x.name, rep }), got.add(x.o.id);
-  });
+  active.forEach((x, i) => void (reps[i] && (others.push({ name: x.name, rep: reps[i] }), got.add(x.o.id))));
   const picked = new Set(active.map((x) => x.o.id));
   // #1387: 每个账单对象标状态, 没计量的也进分母
   const statusOf = (x: (typeof named)[number]): CfObjectStatus => {
