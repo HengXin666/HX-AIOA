@@ -100,13 +100,15 @@ export class MappingStore {
   onWrite?: (grant?: string) => void;
 
   put(m: Mapping): void {
-    this.onWrite?.();
-    this.sql.exec(`INSERT INTO ${HT.mapping} (skey, u, body) VALUES (?, ?, ?) ON CONFLICT (skey) DO UPDATE SET u = excluded.u, body = excluded.body`, mappingScopeKey(m.scope), m.owner, JSON.stringify(m));
+    // 内容没变不算写 (#1794): 不让全部读副本白作废 ctx/me
+    const w = this.sql.exec(`INSERT INTO ${HT.mapping} (skey, u, body) VALUES (?, ?, ?) ON CONFLICT (skey) DO UPDATE SET u = excluded.u, body = excluded.body WHERE u IS NOT excluded.u OR body IS NOT excluded.body`, mappingScopeKey(m.scope), m.owner, JSON.stringify(m)).rowsWritten;
+    if (w > 0) this.onWrite?.();
   }
 
   clear(scope: MappingScope): boolean {
-    this.onWrite?.();
-    return this.sql.exec(`DELETE FROM ${HT.mapping} WHERE skey = ?`, mappingScopeKey(scope)).rowsWritten > 0;
+    const ok = this.sql.exec(`DELETE FROM ${HT.mapping} WHERE skey = ?`, mappingScopeKey(scope)).rowsWritten > 0;
+    if (ok) this.onWrite?.();
+    return ok;
   }
 
   /** 还有映射用这条接入吗 (最后一条删掉时关推送)。 */
@@ -266,12 +268,12 @@ export class MappingStore {
 
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
-    this.onWrite?.();
     this.dropAll();
     this.byConn.clear();
     this.sql.exec(`DELETE FROM ${HT.connTok}`);
     let n = 0;
     for (const t of [`${HT.mapping}`, `${HT.links}`, `${HT.unrevoked}`, `${HT.session}`]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    if (n > 0) this.onWrite?.();
     return n;
   }
 

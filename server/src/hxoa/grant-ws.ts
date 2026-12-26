@@ -48,6 +48,10 @@ export class GrantWsStore {
   onWrite?: (grant?: string) => void;
 
   set(grant: string, uid: string, items: HxoaGrantWs[]): void {
+    // 同样的直授再写一遍不算变 (#1794): 不写库也不让副本作废 ctx/me
+    const cur = this.rows(grant);
+    const same = cur.length === items.length && cur.every((r, i) => { const w = items[i]!; return r.u === uid && r.key === w.key && r.conn === w.conn && r.ws === w.ws && r.name === w.name && r.host === w.host && r.path === w.path; });
+    if (same) return;
     this.onWrite?.(grant);
     this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant);
     items.forEach((w, i) => this.sql.exec(`INSERT INTO ${HT.grantWs} (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, grant, w.key, w.conn, w.ws, w.name, w.host, w.path, uid, i));
@@ -55,18 +59,20 @@ export class GrantWsStore {
 
   /** 指向某个工作区的直授全部去掉 (#1327 drop 清理), 回去掉几行。 */
   dropWs(conn: string, ws: string): number {
-    this.onWrite?.();
-    return this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE conn = ? AND ws = ?`, conn, ws).rowsWritten;
+    // 只让真被删了直授的那几把作废 ctx/me (#1794)
+    const hit = this.sql.exec<{ grant: string }>(`DELETE FROM ${HT.grantWs} WHERE conn = ? AND ws = ? RETURNING grant`, conn, ws).toArray();
+    for (const g of new Set(hit.map((r) => r.grant))) this.onWrite?.(g);
+    return hit.length;
   }
 
   drop(grant: string): void {
-    this.onWrite?.(grant);
-    this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant);
+    if (this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant).rowsWritten > 0) this.onWrite?.(grant);
   }
 
   purge(uid: string): number {
-    this.onWrite?.();
-    return this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE u = ?`, uid).rowsWritten;
+    const n = this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE u = ?`, uid).rowsWritten;
+    if (n > 0) this.onWrite?.();
+    return n;
   }
 }
 
