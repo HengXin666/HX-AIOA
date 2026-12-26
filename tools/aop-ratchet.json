@@ -301,6 +301,7 @@
     "server/src/ctx/quota-later.ts": "写死: #1569 网关慢额度由 Worker 后台送回时 Hub 侧挂起与交付, 只换取数位置, 额度缓存与 pending 语义不变, 不该给插件改",
     "server/src/ctx/agents-route.ts": "ctx.dispatch.agents",
     "server/src/cloud-agent/quota-worker.ts": "写死: #23241 一批账号额度的网关 GET 由 Worker 代取后在 Hub 的请求作用域里按地址重放, 同 gw-prefetch 只换取数位置, 缓存, 解析, 报错与越线判定仍是原代码, 不改行为, 不该给插件改",
+    "server/src/sql-meter-keep.ts": "写死: #23241 计量内部的续命归因 (入口之间实例没回收的空档按空档前的入口记进小时桶), 只给 hxaioa ctx cf 报表用, 不碰业务读写与可见行为, 同 sql-meter 不该给插件改",
     "server/src/cloud-agent/gw-prefetch.ts": "写死: #1569 人员池网关 GET 由 Worker 代取后在 Hub 的请求作用域里按地址重放, 只换取数位置, 解析与报错仍是原代码, 不改行为, 不该给插件改",
     "client/web/src/core/mention-deliveries.ts": "ui.chat.mention.status",
     "protocol/src/v1/mention-batch.ts": "agent.mention.status",

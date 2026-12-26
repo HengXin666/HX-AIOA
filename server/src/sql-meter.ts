@@ -6,6 +6,7 @@ export { pruneBatch } from "./sql-meter-prune";
 export { whoOfAttachment } from "./sql-meter-who";
 import { TableOwners } from "./sql-meter-owner";
 import { WhoTally } from "./sql-meter-who";
+import { KeepTally } from "./sql-meter-keep";
 import { SEP, type Span, foldRest, intoActive, intoHour, legacyHour, legacyRows, rowKey, smallest, sumInto, weight } from "./sql-meter-hours";
 // SQL 计量 (#169): 按 "入口 + 语句" 累计 DO SQLite 的行读写, 对上 CF 账单的 rowsRead / rowsWritten。
 // 每个入口跑完累计进当天那份并写边缘缓存 (DO 休眠回收后接着记, 不占写入额度);
@@ -62,6 +63,7 @@ export class SqlMeter {
   private readonly acc = new Map<string, Acc>();
   private readonly hits = new Map<string, number>();
   private readonly ms = new Map<string, number>();
+  readonly keep = new KeepTally(); // 续命归因 (#23241)
   private edgeUrl = EDGE_URL;
   private readonly seen = new WeakMap<object, { r: number; w: number; key: string; who: string }>();
   private wakes = 1;
@@ -100,6 +102,7 @@ export class SqlMeter {
     const ms = t1 - call.t0;
     if (ms > 0) this.ms.set(call.entry, (this.ms.get(call.entry) ?? 0) + ms);
     this.who.ms(call, ms);
+    this.keep.leave(call.entry, t1);
     this.spans.push({ entry: call.entry, t0: call.cold ? Math.min(this.born, call.t0) : call.t0, t1, cold: call.cold });
   }
 
@@ -116,10 +119,10 @@ export class SqlMeter {
   /** 进入一个入口 (请求路由, 长连接帧, 闹钟, RPC); 之后的读写记到它名下。 */
   enter(entry: string, t0 = Date.now()): EntryCall {
     this.entry = entry;
-    this.plugin = "";
-    this.eventRead = 0;
+    [this.plugin, this.eventRead] = ["", 0];
     this.hits.set(entry, (this.hits.get(entry) ?? 0) + 1);
     this.who.enter();
+    this.keep.enter(t0);
     this.call = { entry, t0, cold: this.cold };
     this.cold = false;
     return this.call;
@@ -412,16 +415,12 @@ export class SqlMeter {
     }
     saved.at = now;
     saved.hours = intoActive(intoHour(saved.hours ?? {}, snapRows, this.hits, this.wakes, now), this.spans.splice(0));
+    this.keep.into(saved.hours);
     saved.byWho = this.who.into(saved.byWho ?? {}, saved.hours, now);
     saved.wakes += this.wakes;
     for (const [e, n] of this.hits) saved.entries[e] = (saved.entries[e] ?? 0) + n;
-    if (this.ms.size) {
-      saved.ms ??= {};
-      for (const [e, n] of this.ms) saved.ms[e] = (saved.ms[e] ?? 0) + n;
-    }
-    this.acc.clear();
-    this.hits.clear();
-    this.ms.clear();
+    if (this.ms.size) for (const [e, n] of this.ms) (saved.ms ??= {})[e] = (saved.ms[e] ?? 0) + n;
+    [this.acc, this.hits, this.ms].forEach((m) => m.clear());
     this.wakes = 0;
     return saved;
   }
