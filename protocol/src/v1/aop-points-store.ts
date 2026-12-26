@@ -12,9 +12,10 @@ const N = { n: scalar("number") };
 const SEQ = { seq: scalar("number | null") };
 
 export const AOP_POINTS_STORE = {
-  // 写: 入库 (同 id 删旧插新换新 seq), 进行中卡只记内存, 中间版原地落库, 回合卡原地落定 (rev), 原地改正文, 清群, 清墓碑 (推 floor)
+  // 写: 入库 (同 id 删旧插新换新 seq), 进行中卡只记内存, 没正文的开张卡预留 seq 只在内存, 中间版原地落库, 回合卡原地落定 (rev), 原地改正文, 清群, 清墓碑 (推 floor)
   "store.ev.put": point(true, { ev: ctx("Envelope"), now: ctx("number"), fresh: ctx("boolean") }, { ev: scalar("Envelope") }, "ev-put"),
   "store.ev.hold": point(true, { ev: ctx("Envelope"), prev: ctx("Envelope | null") }, EV, "ev-hold"),
+  "store.ev.pendOpen": point(true, { ev: ctx("Envelope") }, EV, "ev-pend-open"),
   "store.ev.rewriteGoing": point(true, { ev: ctx("Envelope") }, EV, "ev-rewrite-going"),
   "store.ev.settleInPlace": point(true, { ev: ctx("Envelope") }, EV, "ev-settle-in-place"),
   "store.ev.rewrite": point(true, { ev: ctx("Envelope"), dedupe: ctx("boolean") }, { ok: scalar("boolean") }, "ev-rewrite"),

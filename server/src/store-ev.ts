@@ -14,6 +14,7 @@ type At = { seq: number | null };
 export type EvPoints = {
   "store.ev.put": { in: { ev: Envelope; now: number; fresh: boolean }; out: { ev: Envelope } };
   "store.ev.hold": { in: { ev: Envelope; prev: Envelope | null }; out: One };
+  "store.ev.pendOpen": { in: { ev: Envelope }; out: One };
   "store.ev.rewriteGoing": { in: { ev: Envelope }; out: One };
   "store.ev.settleInPlace": { in: { ev: Envelope }; out: One };
   "store.ev.rewrite": { in: { ev: Envelope; dedupe: boolean }; out: { ok: boolean } };
@@ -85,6 +86,9 @@ export class EvStore {
   }
   hold(ev: Envelope, prev: Envelope | null): Envelope | null {
     return this.sync("store.ev.hold", { ev, prev }, (x) => ({ ev: this.raw.hold(x.ev, x.prev) })).ev;
+  }
+  pendOpen(ev: Envelope): Envelope | null {
+    return this.sync("store.ev.pendOpen", { ev }, (x) => ({ ev: this.raw.pendOpen(x.ev) })).ev;
   }
   rewriteGoing(ev: Envelope): Envelope | null {
     return this.sync("store.ev.rewriteGoing", { ev }, (x) => ({ ev: this.raw.rewriteGoing(x.ev) })).ev;

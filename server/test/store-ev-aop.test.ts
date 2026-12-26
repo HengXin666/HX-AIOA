@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { AOP_POINTS, type Envelope } from "@hx-aioa/protocol";
 import type { ChainAspect } from "../src/aop/run";
@@ -23,7 +24,7 @@ async function script(s: EventStore | EvStore): Promise<unknown[]> {
   const out: unknown[] = [];
   const a = s.put(msg("e1", "一"), 1);
   out.push(a, s.put(msg("e2", "二", { cid: "c2", dedupeKey: "k2" }), 2), s.put(msg("e3", "三", { topic: 7 }), 3), s.put(msg("e4", "四", { by: "u2" } as Partial<Envelope>), 4));
-  out.push(s.hold(msg("e3", "三改"), s.get("e3")), s.rewriteGoing(msg("e1", "x")), s.settleInPlace(msg("e1", "x")), s.rewrite({ ...a, data: { title: "一改", severity: "normal" } } as Envelope));
+  out.push(s.pendOpen(msg("e5", "开张", { dedupeKey: "k5" })), s.hold(msg("e3", "三改"), s.get("e3")), s.rewriteGoing(msg("e1", "x")), s.settleInPlace(msg("e1", "x")), s.rewrite({ ...a, data: { title: "一改", severity: "normal" } } as Envelope));
   out.push(s.lost("e1"), s.get("e2"), s.inChannel(G, 0, 10), s.inChannelSince(G, 0, 10, true), s.lastBy(G, "user:u1"), s.lastBefore(G, 1003));
   out.push(s.topicBefore(7, 99, 5), s.groupBefore(G, 99, 5), s.scanBefore(G, 99, 5), s.unreadBetween(G, 0, 99, "u1", 10), s.floor());
   out.push(s.withCards([], 0), s.bySeq(2), s.bySeqs([1, 2]), s.byCid("c2", 0), s.byDedupe("user:u1|k2"), s.byDedupePrefix("user:u1|"));
@@ -46,7 +47,7 @@ test("store.ev.*: 每个存储方法都过它登记的切点, 登记表里没有
   assert.deepEqual([...hit].sort(), [...STORE_POINTS].sort());
   const own = (o: object) => Object.getOwnPropertyNames(o).filter((k) => k !== "constructor" && typeof Object.getOwnPropertyDescriptor(o, k)?.value === "function");
   const facadeMethods = new Set(own(EvStore.prototype));
-  const internal = ["fresh", "over", "revSince", "addColumns", "warm", "inPlace", "saveEdge", "dropEdge", "maxSeq"];
+  const internal = [...readFileSync(new URL("../src/store.ts", import.meta.url), "utf8").matchAll(/^\s+private (?:async )?(\w+)\(/gm)].map((m) => m[1]!);
   for (const m of own(EventStore.prototype).filter((k) => !internal.includes(k))) assert.ok(facadeMethods.has(m), `EventStore.${m} 没经门面`);
 });
 
