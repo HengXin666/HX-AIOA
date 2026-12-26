@@ -1,7 +1,7 @@
 import { agentWorkOf, topicAgentCount, type CtxChatBot, type TopicAgent, type TopicNode } from "@hx-aioa/protocol";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { SidebarMenuButton, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from "@hx/ui/ui/sidebar";
-import { Bot, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { usePresence } from "../../app/hooks";
 import { href, link } from "../../app/router";
@@ -11,7 +11,7 @@ import { useChatBots } from "../../core/ctx";
 import { AgentChat } from "../chat/MentionDelivery";
 import { AgentFaceView } from "../chat/AgentFace";
 import { ToneBar } from "../chat/AgentWork";
-import { KIT_DOT, KIT_TEXT } from "../kit";
+import { AgentIcon, KIT_DOT, KIT_TEXT } from "../kit";
 import { agentGlance, cardWork, type AgentGlance } from "./agent-glance";
 import { topicStore } from "./topic-tree";
 
@@ -40,7 +40,7 @@ export function TopicTree({ channel, nodes, open, onToggle }: { channel: string;
           <CollapsibleTrigger asChild>
             <SidebarMenuButton size="sm" className="h-6 text-[11px] text-muted-foreground" aria-label={`${n} 个 Agent 在跑, ${open ? "收起" : "展开"}`}>
               <ChevronRight className={`size-3! transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
-              <Bot className="size-3!" />
+              <AgentIcon className="size-3!" />
               <span>{n} 个 Agent 在跑</span>
             </SidebarMenuButton>
           </CollapsibleTrigger>

@@ -60,7 +60,7 @@ export function MentionField({ value, onChange, error }: { value: MentionValue; 
       <KitPeoplePicker
         open={picking}
         onOpenChange={setPicking}
-        title="谁能 @ 这个机器人"
+        title="谁能 @ 这个 Agent"
         people={people}
         scope={scope}
         initialPicked={value.users}
