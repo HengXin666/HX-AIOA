@@ -4,7 +4,7 @@ import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { MAIL_ROUTES } from "./api";
 import { mailNet } from "./icon";
 import { applyRules, MAIL_RULE_ROUTES } from "./rules";
-import { MailService } from "./service";
+import { CARD_TIMER, MailService } from "./service";
 
 const channelOf = (p: unknown) => (p && typeof p === "object" ? (p as { channel?: unknown }).channel : undefined);
 const SKIP = { id: "", delivered: 0, fresh: false };
@@ -17,7 +17,7 @@ const OWNER_WHO = { owner: true } as const;
 export const mailPlugin = defineServerPlugin({
   id: MAIL_PLUGIN,
   manifest,
-  create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql, ctx.core)),
+  create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql, ctx.core, ctx.timers)),
   routes: (): PluginRoute[] => [...MAIL_ROUTES, ...MAIL_RULE_ROUTES],
   aspects: {
     "ingest.mail": async (svc, jp, next, ctx) => {
@@ -57,6 +57,8 @@ export const mailPlugin = defineServerPlugin({
     },
   },
   cron: { daily: (svc) => svc.reconcileDaily() },
+  // 聚合卡并批落库的窗口到点 (#1608): 软定时只记内存, 回收后探一次时没有攒着的就什么都不做
+  timer: { names: [CARD_TIMER], soft: [CARD_TIMER], fire: (svc, _name, ctx) => svc.flushCard(ctx.core()) },
   // 邮件群归部署主人: 只有主人停用并清除时清空索引, 计数, 设置与转发记录
   purge: (svc, uid, ctx) => (uid === ctx.core().users.ownerId() ? svc.purge() : 0),
 });

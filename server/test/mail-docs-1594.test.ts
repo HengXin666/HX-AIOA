@@ -43,13 +43,14 @@ const news = (i: number, extra: Partial<MailInput> = {}): MailInput => ({ from: 
 const otp = (i: number): MailInput => news(i, { subject: "Your verification code", text: `Your verification code is 48291${i}` });
 const cardOf = (h: ReturnType<typeof harness>) => h.t.store.byDedupe(CARD) as (Envelope & { kind: "event" }) | null;
 
-test("10 封信: INSERT INTO ev 只 1 次 (聚合卡开张), 其余原地改; 卡上封数与最新一封对; 整封信在 VPS", async () => {
+test("10 封信: INSERT INTO ev 只 1 次 (聚合卡开张), 其余窗口到点并成 1 次原地改; 卡上封数与最新一封对; 整封信在 VPS", async () => {
   const h = harness();
   h.m.reset();
   const ids: string[] = [];
   for (let i = 1; i <= 10; i++) ids.push((await mailIn(h.t.core, news(i), "cf")).id);
+  await h.svc().flushCard(h.t.core);
   assert.equal(h.m.statements(INSERT_EV).length, 1);
-  assert.equal(h.m.statements(/^\s*UPDATE ev /).length, 9, "其余 9 封各原地改 1 次");
+  assert.equal(h.m.statements(/^\s*UPDATE ev /).length, 1, "其余 9 封在窗口里并成 1 次原地改 (#1608)");
   assert.equal(h.m.statements(/^\s*DELETE FROM ev/).filter((s) => s.written > 0).length, 0);
   const card = cardOf(h)!;
   assert.equal(card.data.mailCard?.n, 10);

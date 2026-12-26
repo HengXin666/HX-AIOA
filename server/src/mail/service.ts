@@ -1,6 +1,7 @@
-import { MAIL_CHANNEL, categoryOf, type Envelope, type IngestResult, type MailInput, type MailVia } from "@hx-aioa/protocol";
+import { MAIL_CHANNEL, categoryOf, type Envelope, type MailInput, type MailVia, type RouteInfo } from "@hx-aioa/protocol";
+import type { Timers } from "../timers";
 import type { Core, Principal } from "../core";
-import { bumpCard } from "./card";
+import { bumpCard, cardNow, previewCard } from "./card";
 import { MailD1, type MailQuery } from "./d1";
 import { MailDocs, docIdOf, isDoc } from "./docs";
 import { draftMail, ensureMailChat, sameMail } from "./ingest";
@@ -24,6 +25,11 @@ export function rowOf(ev: Envelope) {
 const KEY_RECONCILE_SEQ = "reconcile_seq";
 // 推送 "短时间同类合并" 要看近期同类: 信不在 ev 里, 本实例记最近几封 (#1594)
 const RECENT_DOCS = 50;
+// 卡的落库改动按窗口合并 (#1608): 距上次落库超过窗口的第一封立刻落库, 窗口内后来的到点一次落库; 要响铃的不排队
+export const CARD_BATCH_MS = 60_000;
+export const CARD_TIMER = "mail-card";
+const RINGING = new Set(["alert", "push"]);
+type MailEv = Envelope & { kind: "event" };
 
 export type DocIn = { input: MailInput; via: MailVia; dedupe: string | null; who: Principal };
 export type DocOut = { id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean };
@@ -32,6 +38,10 @@ export class MailService {
   readonly d1: MailD1;
   readonly docs: MailDocs;
   private readonly recent: Envelope[] = [];
+  // 窗口内攒着还没落到卡上的信 (旧到新) 与上次落库时间; 只在内存, 实例回收就丢, 下一封落库时补上
+  private batch: { docs: MailEv[]; route: RouteInfo } | null = null;
+  private wrote = 0;
+  now = () => Date.now();
   private conf = new Map<string, unknown>();
   private ready: Promise<void> | null = null;
   migrated: MigrateReport | null = null;
@@ -40,6 +50,7 @@ export class MailService {
     db: D1Database | null | undefined,
     private readonly sql: SqlStorage,
     core: () => Core,
+    private readonly timers: Pick<Timers, "set" | "clear"> | null = null,
   ) {
     this.d1 = new MailD1(db ?? null);
     this.docs = new MailDocs(core);
@@ -59,7 +70,7 @@ export class MailService {
     }
     const d = await draftMail(core, x.input, x.via, prev);
     if (sameMail(prev, d, x.input, x.who)) return { id, delivered: 1, channel: MAIL_CHANNEL, fresh: false, same: true };
-    const doc = { id, seq: 0, ts: d.ts ?? Date.now(), kind: "event", source: d.source, priority: d.priority, channel: MAIL_CHANNEL, data: d.data } as Envelope & { kind: "event" };
+    const doc = { id, seq: 0, ts: d.ts ?? Date.now(), kind: "event", source: d.source, priority: d.priority, channel: MAIL_CHANNEL, data: d.data } as MailEv;
     if (d.key) doc.dedupeKey = d.key;
     try {
       await this.docs.put(doc);
@@ -72,8 +83,32 @@ export class MailService {
     const route = await core.pipeline.routeOf(doc, null, this.recent);
     this.recent.push(doc);
     if (this.recent.length > RECENT_DOCS) this.recent.shift();
-    await bumpCard(core, doc, route);
+    await this.card(core, doc, route);
     return { id, delivered: route.action === "drop" ? 0 : 1, channel: MAIL_CHANNEL, fresh: !prev };
+  }
+
+  /** 一封信落到卡上: 要响铃, 要新起一张, 或距上次落库已过窗口就连同攒着的立刻落库; 否则攒起来, 发一帧, 排窗口到点。 */
+  private async card(core: Core, doc: MailEv, route: RouteInfo): Promise<void> {
+    const now = this.now();
+    const { prev, fresh } = cardNow(core);
+    // 要新起一张时攒着的不再算: 它们已随帧上过旧卡, 主人读过那张
+    const docs = fresh ? [doc] : [...(this.batch?.docs ?? []), doc];
+    if (RINGING.has(route.action) || fresh || !prev || now - this.wrote >= CARD_BATCH_MS) return this.write(core, docs, route, now);
+    this.batch = { docs, route };
+    previewCard(core, prev, docs);
+    await this.timers?.set(CARD_TIMER, this.wrote + CARD_BATCH_MS, true);
+  }
+
+  private async write(core: Core, docs: MailEv[], route: RouteInfo, now: number): Promise<void> {
+    this.batch = null;
+    this.wrote = now;
+    await this.timers?.clear(CARD_TIMER);
+    await bumpCard(core, docs, route);
+  }
+
+  /** 窗口到点 (软定时): 攒着的信一次落到卡上; 没有 (已随响铃的落了, 或实例回收过) 就什么都不做。 */
+  async flushCard(core: Core): Promise<void> {
+    if (this.batch) await this.write(core, this.batch.docs, this.batch.route, this.now());
   }
 
   /** 列表与详情: 存在后端的信从 VPS 取, 改前进 ev 的旧信回 Hub 取; VPS 不在时新信当取不到。 */
