@@ -1,7 +1,7 @@
 import { ctxSourceId, turnApply, turnFits, type FileRef, type MsgCard, type MsgCardPart, type TurnHead } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { ctxSource } from "../ctx/mention";
-import { turnSlots, writeTurn, type TurnWrite } from "../ctx/send";
+import { loadTurn, storeTurn, turnLost, type TurnWrite } from "../ctx/turn-store";
 import { TURN_KEY, turnAnchor } from "../ctx/supplement";
 import { CtxReader } from "../ctx/view";
 
@@ -16,8 +16,8 @@ export async function bridgeLost(core: Core, gateway: string, mid: string, any =
   const b = store.bridgeByMid(gateway, mid), g = b && store.grant(b.gid);
   if (!b || !g || b.state !== "watching") return null;
   const key = `${TURN_KEY}${await turnAnchor(core, g, b.seq, TURN_KEY)}`;
-  const slots = turnSlots(core, ctxSourceId(g.id), key);
-  if (!slots.some((s) => s.card.state === "going" && (any || core.store.lost(s.ev.id)))) return null;
+  const slots = await loadTurn(core, { grant: g, room: b.room, sid: ctxSourceId(g.id), key });
+  if (!slots.some((s) => s.card.state === "going" && (any || turnLost(core, s)))) return null;
   const turn = b.turn || b.mid;
   const rows = store.openTurns().filter((r) => r.gid === b.gid && r.gateway === gateway && (r.turn || r.mid) === turn && r.mid);
   const files: Record<string, FileRef> = {};
@@ -32,7 +32,7 @@ export async function bridgeRebuild(core: Core, gateway: string, mid: string, re
   if (!b || !g || !replies.length || !new CtxReader(core, g).sees(b.room)) return false;
   const source = await ctxSource(core, g, b.room);
   const key = `${TURN_KEY}${await turnAnchor(core, g, b.seq, TURN_KEY)}`;
-  const slots = turnSlots(core, source.id, key);
+  const slots = await loadTurn(core, { grant: g, room: b.room, sid: source.id, key });
   const first = slots[0];
   if (!first || first.card.state !== "going") return false;
   const face = first.card.face;
@@ -47,6 +47,6 @@ export async function bridgeRebuild(core: Core, gateway: string, mid: string, re
   const writes: TurnWrite[] = cards.map((card, i) => ({ key: i ? `${key}#${i + 1}` : key, card, ...(slots[i] ? { prev: slots[i]!.ev } : {}) }));
   // 重建后用不着的旧卡清空 (删也是写库, 落定时照常定稿)
   for (const s of slots.slice(cards.length)) writes.push({ key: s.key, card: turnApply({ ...s.card, parts: [] }, { op: "live", text: "" }, head, now), prev: s.ev });
-  await writeTurn(core, g, b.room, key, source, writes, face?.src ? core.store.bySeq(face.src) : null);
+  await storeTurn(core, { grant: g, room: b.room, key, source, writes, ref: face?.src ?? null, durable: false, settle: false });
   return true;
 }

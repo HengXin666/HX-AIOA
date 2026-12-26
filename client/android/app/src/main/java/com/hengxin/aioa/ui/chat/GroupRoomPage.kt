@@ -132,8 +132,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数
     LaunchedEffect(gr, roles, agentSids, owners) {
         // 点开 / 收起群流的框 (#904), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
-        snapshotFlow { Triple(g.messages.toList(), g.pendingHere(), Triple(gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (msgs, wait, x) ->
-            gr.sync(msgs, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third)
+        // 进行中的回合卡 (#22166): 对上 ev 行的画在那一行的位置, 还没有 ev 行的画在最后 (liveMerge)
+        snapshotFlow { Triple(liveMerge(g.messages.toList(), g.live.of(open)), g.pendingHere(), Triple(gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (merged, wait, x) ->
+            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third, tail = merged.tail)
             gr.topicSlots.values.forEach { s -> s.topic?.takeIf { !s.end }?.let(g.topics::upsert) }
         }
     }

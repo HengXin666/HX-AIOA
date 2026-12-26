@@ -147,18 +147,18 @@ export const dispatchStep = (core: Core, x: In<typeof FLOW_STEP_DISPATCH>) =>
 export const doneStep = (core: Core, x: In<typeof FLOW_STEP_DONE>) => aop.run(core, FLOW_STEP_DONE, x, async ({ state, text }) => ({ ok: state === "done" && !!text.trim(), output: text.slice(0, FLOW_OUTPUT_MAX) }));
 
 /** 桥接回合落定 (CtxService 定稿, 出错, 转发失败) 时调: 群里第 seq 条是哪次运行在等的 Agent 步骤, 认领后推进; 重复的落定认领不到, 什么也不做; 出错不往外抛。 */
-export async function flowSettled(core: Core, b: { gid: string; seq: number }, state: "done" | "error"): Promise<void> {
-  await settleTurn(core, { seq: b.seq, state, text: () => (state === "done" ? turnOutput(core, b.gid, b.seq, TURN_KEY) : "") }).catch((e: unknown) => console.warn("工作流推进出错:", e));
+export async function flowSettled(core: Core, b: { gid: string; seq: number; room: string }, state: "done" | "error"): Promise<void> {
+  await settleTurn(core, { seq: b.seq, state, text: async () => (state === "done" ? turnOutput(core, b, TURN_KEY) : "") }).catch((e: unknown) => console.warn("工作流推进出错:", e));
 }
 
-async function settleTurn(core: Core, x: { seq: number; state: "done" | "error"; text: () => string }): Promise<void> {
+async function settleTurn(core: Core, x: { seq: number; state: "done" | "error"; text: () => Promise<string> }): Promise<void> {
   const store = core.flows;
   const r = await store?.waiting(x.seq);
   if (!store || !r || r.state !== "running") return;
   const i = r.steps.findIndex((s) => s.seq === x.seq && s.state === "running");
   const step = r.steps[i];
   if (!step) return;
-  const out = await doneStep(core, { run: r, node: step.node, state: x.state, text: x.text() });
+  const out = await doneStep(core, { run: r, node: step.node, state: x.state, text: await x.text() });
   const steps = r.steps.slice();
   steps[i] = { ...step, state: out.ok ? "done" : "failed", end: Date.now(), exit: FLOW_THEN, output: out.output, ...(out.ok ? {} : { note: FLOW_NOTE_TURN }) };
   const next: FlowRun = { ...r, steps };

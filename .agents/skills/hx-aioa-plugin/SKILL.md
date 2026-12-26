@@ -75,6 +75,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 - 清单在运行时强制: 代码里实现的服务, 事件, pipeline, 通道都必须在清单声明, 出网只放行 `net:` 声明的主机。
 - 启用缺依赖, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关。
 - 热路径 (门控, pipeline, 事件分发) 不查库, 不新增 DO 跳转, 不在 Hub DO 上挂长连接; 细节见 `references/budget.md`。
+- 插件带来的过程状态与派生态不进 Hub 的 `ev` 与表 (根 `AGENTS.md` 第 3 节 CF 红线): 存插件后端, 经已有的切点 `store.vps.call` (主人 VPS 的 hxoad pstore, 没有时 core 回 503, 插件退回 core 的写法), DO 内存留副本, 实时只发临时帧; 样板是云 Agent 的回合卡 (#22166, `server/src/cloud-agent/turn-live.ts`, 切点 `agent.turn.load` / `store` / `replay` / `receipt.post`, 说明 `docs/features/turn-offload.md`): 进行中的存后端, 首段插一行原生消息把位置定住 (只插不删), 落定原地写它 (记 rev), 刷新与 DO 醒来经回放切点补回, 客户端把临时卡原地盖在那一行上
 - 插件目录有任何改动就升 `version`, 与 `index.json` 一起改并跑 `pnpm run build:index`。
 - 改界面相关能力要两端对齐, 能力表只登记已发布的构建号。
 - 共享只给真正按资源协作的场景 (几个人一起维护同一份清单, 看板, 分区); 个人数据, 设置, 令牌, 整个插件都不共享。插件不发邀请, 不发通知, 不自己授权, 不自建成员表; 内核共享面板是唯一入口, 细节见 `references/runtime.md` 的 "共享" 一节。

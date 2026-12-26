@@ -13,6 +13,7 @@ import { KEEP_MS } from "./run-hub";
 import { CloudAgentService } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
+import { LiveTurns, TURN_LIVE_ASPECTS } from "./turn-live";
 import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, followAccount, type RunRow } from "./watch";
 
 type Tables = { gateway: string; sent: string; delivery: string; bridge?: string };
@@ -24,6 +25,8 @@ export class CloudAgentHub {
   readonly bridges: WatchStore<BridgeWatch> | null;
   // 网关连通 (#861): 出网都经它记下拿没拿到回应
   readonly reach = new GatewayReach();
+  // 进行中的回合卡 (#22166): DO 内存副本, 真源在插件后端
+  readonly turns = new LiveTurns();
   private readonly netOf: typeof fetch;
   // 接入归属与地址 (#1489): 群里的 Agent 列表每把令牌都问, 按接入 id 留一份 (没有也留), 增删清时作废; 改名不影响这两项
   private readonly gws = new Map<string, { u: string; base: string } | null>();
@@ -194,7 +197,8 @@ export const cloudAgentPlugin = defineServerPlugin({
   create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery"), bridge: ctx.table("bridge") }, ctx.fetch, ctx.core().users.ownerId(), ctx),
   routes: (ctx) => cloudAgentRoutes(ctx),
   // 云 Agent 会话 (#612 P12): 派活经切点 agent.session.send 发到本插件登记的网关; 第一次派活经 agent.session.target 找它在哪 (P11)
-  aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS, ...GATEWAY_ONLINE_ASPECTS },
+  // 回合过程状态 (#22166): 进行中的卡存插件后端 (主人 VPS), 首段插一行 ev 定位置, 落定原地写它; 没有 VPS 时交给 core
+  aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS, ...GATEWAY_ONLINE_ASPECTS, ...TURN_LIVE_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
   boot: (hub) => void hub.resume(),
   cron: { halfHourly: (hub) => hub.halfHourly() },

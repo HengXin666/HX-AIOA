@@ -52,7 +52,8 @@ type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string;
 // durable (#1350): 进行中的卡这一步也要落库 (原地 UPDATE 1 行); 只给没有源头可重建又加了内容的一步, 默认只发实时帧
 // settle (#1463): 回合卡落定这一步原地写 (seq 不变, 记 rev), 库里已不是进行中 (撤回, 清群, 已落定) 就丢弃, 不退回 put
 // fill (#1567 议题卡开张): 刚落库的这条补上字段与去重键, 原地写不换 seq (省一删一插); 群, 议题, cid 变了照常 put
-export type IngestOpt = { durable?: boolean; settle?: boolean; fill?: boolean };
+// fresh (#22166 回合存储的插件实现落定): 库里没有这条 (同 id, 同去重键都没有) 时只 INSERT, 不发 DELETE; 有上一版照常 put。id 是插件给的消息 id (临时卡与落定那条同 id)
+export type IngestOpt = { durable?: boolean; settle?: boolean; fill?: boolean; fresh?: boolean; id?: string };
 
 const FALLBACK: DeliveryChannel[] = ["mipush", "wxpusher", "webpush"];
 const VENDOR: DeliveryChannel[] = ["mipush", "wxpusher"];
@@ -94,7 +95,7 @@ export class Pipeline {
   async fromInput(input: EventInput, origin: Origin, fixed?: RouteInfo, opt: IngestOpt = {}): Promise<Envelope> {
     const info = origin.sourceInfo;
     const draft = {
-      id: "",
+      id: opt.id ?? "",
       seq: 0,
       ts: input.ts ?? Date.now(),
       kind: input.kind,
@@ -140,7 +141,7 @@ export class Pipeline {
     const live = this.store.hold(ev, previous);
     await this.files?.track(previous, live ?? ev);
     if (!live && opt.settle) return this.settle(ev, sets);
-    if (!live || opt.durable) return this.commit(ev, sets, now, !!live, opt.fill && previous && sameRow(previous, ev) ? previous : null);
+    if (!live || opt.durable) return this.commit(ev, sets, now, !!live, opt.fill && previous && sameRow(previous, ev) ? previous : null, !!opt.fresh && !previous);
     // 进度只发实时帧 (#1043 #1350): 不写库, 不排闹钟, 不进插件与外接令牌的落库钩子, 不排兜底推送; 只有开张与落定落库
     if (live.route?.channels.includes("ws")) this.sockets.deliverEv(live);
     return live;
@@ -164,10 +165,10 @@ export class Pipeline {
     return this.decideRoute(ev, await this.ruleSets(ev, sourceInfo), gc, null, now);
   }
 
-  private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false, fill: Envelope | null = null): Promise<Envelope> {
-    // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; fill 原地补字段; 其余 (新消息, 落定) 照常 put 换新 seq
+  private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false, fill: Envelope | null = null, fresh = false): Promise<Envelope> {
+    // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; fill 原地补字段; 其余 (新消息, 落定) 照常 put 换新 seq; fresh 库里没有上一版, 只插
     const at = fill ? ({ ...ev, seq: fill.seq, ts: fill.ts } as Envelope) : null;
-    const saved = (at && this.store.rewrite(at, true) ? at : null) ?? (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now);
+    const saved = (at && this.store.rewrite(at, true) ? at : null) ?? (durable ? this.store.rewriteGoing(ev) : null) ?? this.store.put(ev, now, fresh);
     this.ext?.saved(saved);
     this.onSaved?.(saved);
     await this.deliver(saved, sets);

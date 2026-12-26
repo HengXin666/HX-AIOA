@@ -76,4 +76,4 @@
 
 本地挂载私有源用 shell 环境变量 `AIOA_PRIVATE_PLUGINS` (私有源仓库目录, 逗号分隔, 相对仓库根; 不设就扫 `private/` 下的每个目录), 只给 `pnpm run gen:private` 用, 不进 Worker。私有源里的服务端插件需要的变量写在私有源自己的 README。
 
-`hengxin666.todo` (点子待办), `hengxin666.hxoa` (hxoa 管理) 和 `hengxin666.cloud-agent` (云 Agent 网关) 不需要服务端变量; hxoa 的管理令牌与云 Agent 网关的访问令牌都在插件里配置, 用 `TOKEN_SECRET` 派生的密钥加密存服务端。
+`hengxin666.todo` (点子待办), `hengxin666.hxoa` (hxoa 管理) 和 `hengxin666.cloud-agent` (云 Agent 网关) 不需要服务端变量; hxoa 的管理令牌与云 Agent 网关的访问令牌都在插件里配置, 用 `TOKEN_SECRET` 派生的密钥加密存服务端。 云 Agent 进行中的回合卡存插件后端 (#22166) 也不加变量: 走已有的 `store.vps.call` (启用 hxoa 插件, 接入一台推送已登记的 hxoad, 它的 pstore 命名空间 `cloud-agent.turns`), 没有时自动照旧写 `ev` (`docs/features/turn-offload.md`)。

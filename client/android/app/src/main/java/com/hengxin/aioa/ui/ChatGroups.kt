@@ -10,7 +10,6 @@ import com.hengxin.aioa.data.GroupSummary
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.data.groupKey
-import com.hengxin.aioa.data.replaceLive
 import com.hengxin.aioa.data.replacedBy
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.Frames
@@ -24,6 +23,7 @@ import com.hengxin.aioa.ui.chat.GroupRoom
 import com.hengxin.aioa.ui.chat.OpenRead
 import com.hengxin.aioa.ui.chat.pageUnread
 import com.hengxin.aioa.ui.chat.plainPreview
+import com.hengxin.aioa.ui.chat.takeIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -53,6 +53,8 @@ class ChatGroups(
     val presence = com.hengxin.aioa.ui.chat.ChatPresence()
     val tags = com.hengxin.aioa.ui.chat.ChatTags(context, scope)
     val topics = com.hengxin.aioa.ui.chat.TopicState(context)
+    /** 进行中的回合卡 (#22166): 临时帧按群收在内存, 打开 / 刷新群时取一次整份。 */
+    val live = com.hengxin.aioa.ui.chat.LiveTurnState(context, scope)
     private var typedAt = 0L
     var summaries by mutableStateOf<List<GroupSummary>>(emptyList())
         private set
@@ -215,11 +217,12 @@ class ChatGroups(
         opened = null
         deep = false
         fromDb(key, first = true)
+        live.load(key)
     }
 
     /** 回到前台时重读正在看的群: 后台期间 :link 进程收进库的消息, 界面连接不会再补发。 */
     fun refreshOpen() {
-        open?.let { fromDb(it, first = false) }
+        open?.let { fromDb(it, first = false); live.load(it) }
     }
 
     private fun fromDb(key: String, first: Boolean) = scope.launch {
@@ -446,10 +449,7 @@ class ChatGroups(
     fun onMessage(msg: ServerFrame.Msg, read: Boolean = true) {
         val key = msg.groupKey()
         msg.cid?.let { cid -> pending.removeAll { it.cid == cid } }
-        if (open == key) {
-            messages.removeAll { it.replacedBy(msg) }
-            messages.replaceLive(msg)
-        }
+        if (open == key) messages.takeIn(msg)
         if (replyTo?.replacedBy(msg) == true) replyTo = null
         if (open == key && msg.deleted != MessageDb.DELETE_MODE && messages.none { it.seq == msg.seq }) {
             messages.add(msg)

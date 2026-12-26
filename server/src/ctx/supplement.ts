@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, ctxBridgeTurnOpen, ctxHearsMention, ctxMention, ctxSourceId, parseMsgCard, type CtxGrant, type Envelope, type FileRef, type MsgCard, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxBridgeTurnOpen, ctxHearsMention, ctxMention, ctxSourceId, type CtxGrant, type Envelope, type FileRef, type MsgCard, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { fileOf } from "../files/store";
 import { hopOf, senderUid } from "../bots";
 import type { Core } from "../core";
@@ -7,6 +7,7 @@ import { groupOf } from "../store";
 import { mergeTurn, supplementMention } from "./grant-points";
 import { mentionAllowed } from "./mention";
 import { postTurn } from "./send";
+import { loadTurn } from "./turn-store";
 import { CtxReader } from "./view";
 
 // 补充 (#778): 人引用了一条 @ 外接 Agent 的消息 (或它自己的回复), 没再 @ 它, 也转给它; 算不算过切点 agent.mention.supplement,
@@ -75,16 +76,16 @@ const MERGE_HOPS = 20;
 /** 卡的时间线上插过的那几条 (补充与并进来的 @) 的 seq。 */
 const insOf = (cards: MsgCard[]): number[] => cards.flatMap((c) => c.parts.flatMap((p) => (p.type === "note" && p.ins ? [p.ins] : [])));
 
-/** 一回合还在的卡: key, key#2 ... */
-function turnCards(core: Core, sid: string, key: string): MsgCard[] {
-  return Array.from({ length: CARD_SLOTS }, (_, i) => core.store.byDedupe(`${sid}|${i ? `${key}#${i + 1}` : key}`)).flatMap((ev) => {
-    const c = ev && !ev.deleted && ev.kind === "event" && ev.data.card ? parseMsgCard(ev.data.card) : null;
-    return c && typeof c !== "string" ? [c] : [];
-  });
+/** 一回合还在的卡: key, key#2 ... (经切点 agent.turn.load, 进行中的可能在插件后端)。 */
+async function turnCards(core: Core, g: CtxGrant, room: string, sid: string, key: string): Promise<MsgCard[]> {
+  return (await loadTurn(core, { grant: g, room, sid, key })).slice(0, CARD_SLOTS).map((s) => s.card);
 }
 
+/** 这一回合有没有卡 (存在哪都算, ev 里撤回的也算, 同改之前按去重键判)。 */
+const hasTurn = async (core: Core, g: CtxGrant, room: string, sid: string, key: string): Promise<boolean> => !!core.store.byDedupe(`${sid}|${key}`) || (await loadTurn(core, { grant: g, room, sid, key })).length > 0;
+
 /** 引用链往上: 引用的是本 Agent 的回合卡取那回合, 引用的消息自己起了回合取它; 都不是就是自己。 */
-function quoteAnchor(core: Core, sid: string, seq: number, prefix: string): number {
+async function quoteAnchor(core: Core, g: CtxGrant, sid: string, seq: number, prefix: string): Promise<number> {
   let cur = seq;
   for (let i = 0; i < ANCHOR_HOPS; i++) {
     const ev = core.store.bySeq(cur);
@@ -94,7 +95,8 @@ function quoteAnchor(core: Core, sid: string, seq: number, prefix: string): numb
       const n = Number(ref.dedupeKey.slice(prefix.length).split("#")[0]);
       return n > 0 ? n : seq;
     }
-    if (core.store.byDedupe(`${sid}|${prefix}${ref.seq}`)) return ref.seq;
+    const room = groupOf(ref);
+    if (room && (await hasTurn(core, g, room, sid, `${prefix}${ref.seq}`))) return ref.seq;
     cur = ref.seq;
   }
   return seq;
@@ -106,14 +108,16 @@ function quoteAnchor(core: Core, sid: string, seq: number, prefix: string): numb
  */
 export async function turnAnchor(core: Core, g: CtxGrant, seq: number, prefix: string, depth = 0): Promise<number> {
   const sid = ctxSourceId(g.id);
-  const quoted = quoteAnchor(core, sid, seq, prefix);
-  if (quoted !== seq || depth >= MERGE_HOPS || core.store.byDedupe(`${sid}|${prefix}${seq}`)) return quoted;
-  const ask = core.store.bySeq(seq);
+  const quoted = await quoteAnchor(core, g, sid, seq, prefix);
+  const at = core.store.bySeq(seq);
+  const here = at ? groupOf(at) : null;
+  if (quoted !== seq || depth >= MERGE_HOPS || (here && (await hasTurn(core, g, here, sid, `${prefix}${seq}`)))) return quoted;
+  const ask = at;
   const room = ask && !ask.deleted ? groupOf(ask) : null;
   const prev = ask && room ? core.ctx.store.bridgeBefore(g.id, room, seq) : null;
   if (!ask || !room || !prev) return seq;
   const turn = await turnAnchor(core, g, prev.seq, prefix, depth + 1);
-  const cards = turnCards(core, sid, `${prefix}${turn}`);
+  const cards = await turnCards(core, g, room, sid, `${prefix}${turn}`);
   if (insOf(cards).includes(seq)) return turn;
   const running = cards.length ? cards.some((c) => c.state === "going" || (c.face?.end ?? 0) > ask.ts) : prev.state === "queued" || ctxBridgeTurnOpen(prev, ask.ts);
   const reset = (g.delivered ?? 0) > prev.at && (g.delivered ?? 0) <= ask.ts;
@@ -127,7 +131,7 @@ export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: num
   const anchor = await turnAnchor(core, g, seq, prefix);
   const key = `${prefix}${anchor}`;
   if (anchor === seq) return { key, head: { title: title(seq), who: sid, src: seq }, anchor };
-  const cards = turnCards(core, sid, key);
+  const cards = await turnCards(core, g, room, sid, key);
   const head = { title: cards[0]?.face?.title || title(anchor), who: sid, src: anchor };
   const ask = core.store.bySeq(seq);
   const done = insOf(cards).includes(seq);
@@ -141,10 +145,10 @@ export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: num
 }
 
 /** 同一回合里别的几次转发 (起回合的那条与并进来的补充, 新 @) 还有没在跑完的: 与 seq 那次同一回调落定的不算。 */
-function othersOpen(core: Core, g: CtxGrant, sid: string, key: string, anchor: number, seq: number, now: number): boolean {
+async function othersOpen(core: Core, g: CtxGrant, room: string, sid: string, key: string, anchor: number, seq: number, now: number): Promise<boolean> {
   const cur = core.ctx.store.bridgeOf(g.id, seq);
   if (!cur) return false;
-  return [...new Set([anchor, ...insOf(turnCards(core, sid, key))])].some((s) => {
+  return [...new Set([anchor, ...insOf(await turnCards(core, g, room, sid, key))])].some((s) => {
     const b = s === seq ? null : core.ctx.store.bridgeOf(g.id, s);
     return !!b && (b.turn || b.mid) !== (cur.turn || cur.mid) && (b.state === "queued" || ctxBridgeTurnOpen(b, now));
   });
@@ -153,18 +157,18 @@ function othersOpen(core: Core, g: CtxGrant, sid: string, key: string, anchor: n
 /** 回合卡走一步, 写进它该并进的那一回合 (service.reply 用); 落定要等这一回合里别的几次也跑完 (#827), 免得卡先写完成。 */
 export async function postInTurn(core: Core, g: CtxGrant, room: string, seq: number, title: (seq: number) => string, prefix: string, step: TurnStep): Promise<boolean> {
   const t = await turnTarget(core, g, room, seq, title, prefix);
-  if (step.op === "settle" && othersOpen(core, g, t.head.who, t.key, t.anchor, seq, Date.now())) return false;
+  if (step.op === "settle" && (await othersOpen(core, g, room, t.head.who, t.key, t.anchor, seq, Date.now()))) return false;
   return postTurn(core, g, room, t.key, step, t.head, t.anchor);
 }
 
-/** 一回合的最后一条回复: 回合卡 (含拆出的几张) 里最后一段正文; keep 给了只取它认的段。 */
-export function turnOutput(core: Core, gid: string, seq: number, prefix: string, keep: (text: string) => boolean = () => true): string {
-  const key = `${ctxSourceId(gid)}|${prefix}${seq}`;
+/** 一回合的最后一条回复: 回合卡 (含拆出的几张, 经切点 agent.turn.load) 里最后一段正文; keep 给了只取它认的段。 */
+export async function turnOutput(core: Core, b: { gid: string; seq: number; room: string }, prefix: string, keep: (text: string) => boolean = () => true): Promise<string> {
+  const g = core.ctx.store.grant(b.gid);
+  if (!g) return "";
   let last = "";
-  for (let i = 0; i < CARD_SLOTS; i++) {
-    const ev = core.store.byDedupe(i ? `${key}#${i + 1}` : key);
-    const card = ev && !ev.deleted && ev.kind === "event" ? ev.data.card : undefined;
-    for (const p of card?.parts ?? []) if (p.type === "markdown" && p.text.trim() && keep(p.text)) last = p.text;
+  for (const s of (await loadTurn(core, { grant: g, room: b.room, sid: ctxSourceId(b.gid), key: `${prefix}${b.seq}` })).slice(0, CARD_SLOTS)) {
+    if (s.ev.deleted) continue;
+    for (const p of s.card.parts) if (p.type === "markdown" && p.text.trim() && keep(p.text)) last = p.text;
   }
   return last;
 }

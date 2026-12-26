@@ -90,7 +90,7 @@ import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame } from 
 import { EventStore, groupOf, tailEdge } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
-import { chatBacklog, chatCompat, chatConnected, mayListen, typingFrom } from "./api-presence";
+import { chatBacklog, chatCompat, chatConnected, liveSnapshot, mayListen, typingFrom } from "./api-presence";
 import { Presence } from "./presence";
 import { memberKey } from "./member";
 import { Spaces } from "./spaces";
@@ -330,7 +330,7 @@ export class Hub extends DurableObject<Env> {
     }
     if (role !== "client") return new Response(null, { status: 101, webSocket: client });
     if (v1 && uid && !att.bg) await this.core.projectFeed.sendFull(server, uid);
-    if (!att.bg) this.core.presence.snapshot((f) => sendFrame(server, f), att.member ? (ch) => !!uid && !!this.core.rooms.member(ch, uid) : undefined);
+    if (!att.bg) liveSnapshot(this.core, server, uid, att.member ? (ch) => !!uid && !!this.core.rooms.member(ch, uid) : undefined);
     // 真人在线只走长连接帧 (#139): 先给自己一帧全量, 再告诉同群的人我上线了
     if (!att.bg && uid && v1) {
       sendFrame(server, onlineSnapshot(this.core, uid));

@@ -11,6 +11,7 @@ import { shares } from "../core/shares";
 import { faces } from "../core/faces";
 import { link } from "../core/link";
 import { presence } from "../core/presence";
+import { liveTurns } from "../core/live-turns";
 import { resources } from "../core/resources";
 import { probeUpdates } from "../core/probe-updates";
 import { projects } from "../core/projects";
@@ -53,7 +54,7 @@ export function App() {
 
   useEffect(() => {
     if (!user || narrow) return;
-    const offs = [chats.attach(), topics.attach(), projects.attach(), presence.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), shares.attach(), agHub.attach(user.role === "owner"), probeUpdates.attach()];
+    const offs = [chats.attach(), topics.attach(), projects.attach(), presence.attach(), liveTurns.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), shares.attach(), agHub.attach(user.role === "owner"), probeUpdates.attach()];
     // 列表先读本地缓存, 再走 HTTP (带 ETag) 校验, 不等长连接; 连上后 welcome 再校验一次
     void chats.loadChats().catch(() => undefined);
     link.start();

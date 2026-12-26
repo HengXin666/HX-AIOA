@@ -9,6 +9,8 @@ import { ownerSeesRoom } from "./perm";
 import { type Attachment, sendFrame } from "./sockets";
 import { viaOp } from "./aop/op";
 import { legacyList, legacyWs } from "./legacy-use";
+// 连上时的临时状态快照: 在线状态与进行中的回合卡 (#22166)
+export { liveSnapshot } from "./ctx/turn-store";
 
 const READ_SCOPE = "events:read";
 

@@ -169,4 +169,52 @@ export const AOP_POINTS_MENTION = {
     core: "core:turn-settled (server/src/ctx/receipt.ts, 空)",
     issue: "#1358",
   },
+  // 回合存储 (#22166): 一回合的卡 (key, key#2 ...) 从哪读; sid 是来源 id, key 是 bridge:<起回合那条的 seq>; 结果每张带 ev (在 ev 里的 seq 大于 0, 插件后端里进行中的 seq 为 0) 与 lost (休眠前开的, 中间版可能丢了)
+  // core: 按去重键从 ev 读 (server/src/ctx/send.ts turnSlots); 云 Agent 插件: DO 内存 (醒来先从插件后端拉回) 里有这一回合就给它, 没有交给 core
+  "agent.turn.load": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), sid: ctx("string"), key: ctx("string") },
+    output: { cards: list("TurnSlot[]") },
+    core: "core:turn-load-ev (server/src/ctx/turn-store.ts)",
+    issue: "#22166",
+  },
+  // 回合存储 (#22166): 写回合卡这一步改了的几张 (writes, 第一张引用 ref); durable 是进行中这一步也要落 (补充), settle 是落定
+  // core: 每张经 pipeline 按去重键写 ev (开张插, 首段删旧插新, 中间版只发实时帧, 落定原地写记 rev, 即 #1350 #1463 的写法); 云 Agent 插件: 进行中的存插件后端 + DO 内存 + 临时帧 turn, 首段插一行 ev 定位置 (不删), 落定原地写它 (记 rev), 后端不通交给 core
+  "agent.turn.store": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), key: ctx("string"), source: ctx("SourceRef"), writes: list("TurnWrite[]"), ref: scalar("number | null"), durable: scalar("boolean"), settle: scalar("boolean") },
+    output: { stored: scalar("number") },
+    core: "core:turn-store-ev (server/src/ctx/turn-store.ts)",
+    issue: "#22166",
+  },
+  // 回合回放 (#22166): 刷新 (GET /chats/{channel}/turns) 与长连接连上时补回进行中的卡; room 不给是这个人看得到的全部群
+  // core: 空 (进行中的卡就是 ev 消息, 客户端照常补拉); 云 Agent 插件: DO 内存里的, 醒来先从插件后端拉回
+  "agent.turn.replay": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), room: ctx("string?") },
+    output: { turns: list("LiveTurn[]") },
+    core: "core:turn-replay-none (server/src/ctx/turn-store.ts)",
+    issue: "#22166",
+  },
+  // 回执发出 (#22166): agent.turn.receipt 定了发给谁, 写什么之后, 这一条怎么到收件人; ref 是起回合那条的 seq
+  // core: 以桥接 Agent 身份发一条引用它, @ 收件人的消息 (去重键 rcpt:<状态>:<seq>, 即 #1209 的写法); 云 Agent 插件: 落定那条已带着同一收件人的 @ (data.rcpt) 就不再另发
+  "agent.turn.receipt.post": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), state: scalar("'done' | 'error'"), to: scalar("string"), text: scalar("string") },
+    output: { posted: scalar("boolean") },
+    core: "core:receipt-message (server/src/ctx/receipt.ts postReceipt)",
+    issue: "#22166",
+  },
 } as const satisfies Record<string, AopPointDef>;

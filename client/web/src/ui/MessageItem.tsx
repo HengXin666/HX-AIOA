@@ -44,6 +44,9 @@ export type MessageActions = {
   onPull?: (m: Message) => void;
   onPutInto?: (m: Message) => void;
 };
+// 进行中的回合卡 (#22166) 还没有 seq: 引用, 转发, 多选, 删除要等它落定成消息
+const NOOP = () => undefined;
+export const LIVE_ACT: MessageActions = { onReply: NOOP, onForward: NOOP, onSelect: NOOP, onDelete: NOOP };
 // head: 同一发送者连续几条里的第一条, 才画头像与名字; tag: Agent 身份标 (agent-kinds.agentTag)
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)

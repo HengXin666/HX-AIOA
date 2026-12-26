@@ -66,6 +66,7 @@ export const PATH_CHAT_TOPIC_ANCHOR = "/api/v1/chats/{channel}/topic-anchor";
 export const PATH_CHAT_TOPIC_CLOSE = "/api/v1/chats/{channel}/topics/{id}/close";
 export const PATH_CHAT_TOPIC_EDITS = "/api/v1/chats/{channel}/topics/{id}/edits";
 export const PATH_CHAT_TOPIC_REVERT = "/api/v1/chats/{channel}/topics/{id}/edits/{edit}/revert";
+export const PATH_CHAT_TURNS = "/api/v1/chats/{channel}/turns";
 export const PATH_CHAT_TURN_RECORD = "/api/v1/chats/{channel}/turns/{seq}/record";
 export const PATH_CHAT_TYPING = "/api/v1/chats/{channel}/typing";
 export const PATH_CHAT_WORKSPACE = "/api/v1/chats/{channel}/workspace";

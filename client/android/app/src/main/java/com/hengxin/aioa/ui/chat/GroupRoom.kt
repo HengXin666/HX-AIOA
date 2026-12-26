@@ -111,6 +111,8 @@ internal class GroupRoom(val room: ChatRoomState) {
     val rootRows = mutableStateMapOf<String, List<Pair<String, Long>>>()
     // 议题卡与展开在卡下的被收进消息 (#833): 显示 id -> 群流里那一格
     val topicSlots = mutableStateMapOf<String, TopicSlot<ServerFrame.Msg>>()
+    // 进行中的回合卡 (#22166) 还没有 ev 行的那几张 (首段之前的开张卡): 显示 id -> 卡, 画在群流 (议题) 最后; 没有 seq, 不给消息操作
+    val live = mutableStateMapOf<String, ServerFrame.Msg>()
     // cid -> 本地气泡 id, 与反查
     private val alias = mutableMapOf<String, String>()
     private val claimed = mutableMapOf<String, String>()
@@ -134,8 +136,9 @@ internal class GroupRoom(val room: ChatRoomState) {
     /**
      * stream 为真是群流: 照切点 ui.chat.topic.stream 的 core 排 (发进议题的不出现, 议题卡放在根 seq, 收进的折在卡下);
      * 为假是议题内页, 消息已是这个议题的。anchor 是开成议题选择态的起点, 那条上方画 "从这里开始"。
+     * tail 是还没有 ev 行的进行中回合卡 (#22166, liveMerge 算好), 排在消息之后, 待发之前 (同 Web Conversation)。
      */
-    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null) {
+    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList()) {
         val uniq = messages.distinctBy { it.seq }
         val slots = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
         val list = slots.map { it.item }
@@ -182,6 +185,16 @@ internal class GroupRoom(val room: ChatRoomState) {
             }
             prev = m.ts
         }
+        val lives = HashMap<String, ServerFrame.Msg>()
+        tail.forEach { t ->
+            val id = liveId(t)
+            if (id in lives) return@forEach
+            lives[id] = t
+            out += toMsg(t, id, me, look, dividerOf(t.ts, prev, now))
+            prev = t.ts
+        }
+        live.keys.filter { it !in lives }.forEach { live.remove(it) }
+        lives.forEach { (k, v) -> if (live[k] != v) live[k] = v }
         threadOf = hiddenIn
         threadMsgs.keys.filter { it !in inThreads }.forEach { threadMsgs.remove(it) }
         inThreads.forEach { (k, v) -> if (threadMsgs[k] != v) threadMsgs[k] = v }

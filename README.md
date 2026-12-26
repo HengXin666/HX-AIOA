@@ -110,7 +110,7 @@ pnpm run patrol:arch    # 架构巡检的静态指标
 | 附件, 邮件原文 | 原生 | R2 |
 | 邮件索引, 待办, 工作流 | 插件 | D1 |
 | GitHub 走势 | 插件 | KV |
-| 信息流信号, 云 Agent 回合派生态, hxoa 上次查看, 推送审计 | 插件 | VPS hxoad 的 pstore |
+| 信息流信号, 云 Agent 回合派生态 (含进行中的回合卡, #22166), hxoa 上次查看, 推送审计 | 插件 | VPS hxoad 的 pstore |
 | 在线, 心跳, 兜底推送账本 | 原生瞬时态 | 只在内存 |
 
 CF 上只有两个 Durable Object: Hub (唯一主库) 和 HxoaWatcher (只轮询离线的 hxoad)。数据搬家时现状以 [#1459](https://github.com/HengXin666/HX-AIOA/issues/1459) 为准, 那里有逐项的 PR 和还在路上的清单。

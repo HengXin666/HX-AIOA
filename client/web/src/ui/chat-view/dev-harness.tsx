@@ -13,6 +13,7 @@ import { feed } from "../../core/feed";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
+import { liveTurns } from "../../core/live-turns";
 import { projects } from "../../core/projects";
 import { MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
@@ -21,6 +22,7 @@ import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
 import { TOPIC_AGENT, topicFlood, topicScenario } from "./topic-mock";
+import { turnScenario } from "./turn-mock";
 import { topics } from "../../core/topics";
 import { topicOpenKey } from "../../core/topic-model";
 import { setRailTab } from "../chat/topic/parts";
@@ -30,7 +32,6 @@ import { KitImagePicker } from "../kit/image-picker";
 import PROGRESS_FX from "../../../../../protocol/fixtures/progress-card/faces.json";
 import CARD_FX from "../../../../../protocol/fixtures/msg-card/cards.json";
 import CARD_IMG from "../../../../../protocol/fixtures/msg-card/orange-cat.png?url";
-import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
@@ -43,7 +44,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 全局入口 (#1064): &global 左边侧栏左下角的 "N 个 Agent 工作中", 点开与输入框左上胶囊同一个弹层
 // 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行; &hxoa (#807) 没有卡, 只有 hxoa 心跳拼的此刻进度
 // 聚合卡片 (#685): &card 云 Agent 通知群里三张完成推送卡片 (正在回复, 回完, 分段的一段对话 #861), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
-// 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
+// 回合卡 (#687, #22166 进行中的卡与 DO 醒来): &turn, &turn&live, &chat, &wake, 见 turn-mock.ts
 // 议题 (#832, 样图 docs/design/mockups/topic.html): &topic=1 群流里的议题卡 (收进的两条折在卡底) 与结论卡, &topic=2 加右栏 议题 页签,
 //   &flood=<页数> 再来几页大多发进议题的消息 (#16995 往上翻); &topic=3 议题内页 (钉着的议题卡, 改卡记录, 发到议题), &topic=4 输入框里 @小明的助手 且记住了开成议题 (起点线与勾选, 去掉一条闲聊); 假接口在 topic-mock.ts
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
@@ -157,40 +158,9 @@ if (Q.has("card")) {
   const open = { to: "plugin", plugin: "hengxin666.cloud-agent", path: ["gw1", "a1", "p1"] };
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
-const TURN_STRETCH = 6;
-const TURN_STAMPS = new Set(["at", "upd", "liveAt"]);
-const TURN_AGO: [string, number][] = [["done", 40], ["error", 20], ["going", 8.5]];
-if (Q.has("turn")) {
-  // 来源带服务端盖上的种类, 身份标写 "云 Agent"
-  const hark = { ...src("ctx:ctx_hark", "Hark", "ctx"), kind: "cloud-user" };
-  // 样例的时间是一次真实回合 (秒级), 截图前搬到 "现在" 附近并拉开 TURN_STRETCH 倍, 让消息头, 卡里每段, 抽屉同一个钟 (同安卓 MsgCardShotTest turnAt):
-  // 卡开张 = 消息时间, 已完成 40 分钟前, 出错 20 分钟前, 工作中 8.5 分钟前 (它的动态落在 "刚刚", 每段是 "N 分钟前")
-  const fx = TURN_FX as { name: string; quote: string; card: { face: { title: string; at: number } } }[];
-  for (const [name, ago] of TURN_AGO) {
-    const x = fx.find((f) => f.name === name)!;
-    const open = NOW - ago * MIN;
-    const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
-    // &ins: 工作中那张卡在第一段回复后插一条主人的补充 (#805)
-    if (name === "going" && Q.has("ins")) card.parts.splice(1, 0, { type: "note", tone: "info", text: "顺便把飞牛那张换成深色模式的截图", ins: 99, by: "HX", at: open + 2 * MIN });
-    MESSAGES.push(ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
-  }
-}
-// &turn 的执行记录 (#712): 网关里这个对话, 接入人私下说的在前 (抽屉只看这一回合, 它们不显示), 最后一条还在跑
-const REC_MEDIA = "/api/v1/cloud-agent/gateways/gw1/media?accountId=acc_h&ref=harkatt%3A%2F%2F";
-const TURN_RECORD = {
-  agent: "Hark",
-  owner: "HX",
-  items: [
-    { id: "r0", role: "user", text: "先帮我把 NAS 调研的大纲列一下", at: NOW - 40 * MIN },
-    { id: "r1", role: "assistant", text: "大纲: 1. 首页布局 2. 应用管理 3. 存储视图", at: NOW - 39 * MIN, media: [{ kind: "image", name: "outline.png", url: `${REC_MEDIA}outline` }] },
-    // 与工作中那张卡同一个钟: @ 在卡开张前半分钟, 首段 6.5 分钟前, 动态 30 秒前
-    { id: "r2", role: "user", text: "HX 在群「AIOA 开发群」说: 调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局", at: NOW - 9 * MIN, mine: true },
-    { id: "r3", role: "assistant", text: "收到, 开始做。", at: NOW - 6.5 * MIN, mine: true, steps: [{ name: "web_search", status: "done", summary: "群晖 DSM 7 桌面 · 8 条结果" }] },
-    // 记录里的图 (生成的截图) 与附件: 卡上已存成群文件的认名字用群文件, 其余走网关代理地址
-    { id: "r3b", role: "assistant", text: "先放两张桌面截图, 草稿附上。", at: NOW - 3 * MIN, mine: true, media: [{ kind: "image", name: "nas3-dsm.jpg", url: `${REC_MEDIA}dsm` }, { kind: "image", name: "nas3-fnos.jpg", url: `${REC_MEDIA}fnos` }, { kind: "file", name: "NAS 首页调研草稿.md", url: `${REC_MEDIA}draft`, mime: "text/markdown", size: 5120 }] },
-    { id: "r4", role: "assistant", text: "", at: NOW - 0.5 * MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
-  ],
-};
+// 回合卡 (#687 #22166): &turn [&live] [&chat] [&ins] [&wake], 假数据与假接口在 turn-mock.ts
+const TURNS = turnScenario({ q: Q, ev, now: NOW, lin });
+MESSAGES.push(...(TURNS.messages as typeof MESSAGES));
 // &conv (#861, 同安卓 BridgeThreadShotTest): 我 @ 桥接的 Grok (带一张截图), 中间林说了别的, Grok 分段回复 (一条带图), 林引用它的回复补充, 我引用林的补充再补充:
 // 根留在原位, 补充与回复挂在根下, 默认只露最新一条; &conv=open 展开, &conv=menu 展开后右键串里林那条, &conv=jump 点最新一条的引用跳到收着的那条;
 // &conv=multi 一条 @ Grok 和 Codex, 根只出现一次, 各挂一串
@@ -387,7 +357,8 @@ function route(url: URL, init?: RequestInit): unknown {
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
-  if (path.includes("/turns/")) return TURN_RECORD;
+  const turn = TURNS.route(path);
+  if (turn) return turn;
   // &mention 同安卓 MentionShotTest: 在线的是我, 林, 小红; 小明 5 分钟前, 张宇 昨天
   if (path.endsWith("/presence")) return MENTION ? { online: ["u1", "u2", "u_xh"], seen: { u_xm: NOW - 5 * MIN, u_zy: NOW - 24 * 60 * MIN } } : { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
@@ -467,6 +438,7 @@ export default function ChatHarness() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const off = presence.attach();
+    const offLive = liveTurns.attach();
     const offFeed = feed.attach();
     const offFaces = faces.attach();
     let offChats = () => undefined as void;
@@ -491,10 +463,12 @@ export default function ChatHarness() {
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
+        TURNS.wake((turns) => link.frames.emit({ t: "turn", channel: CH, turns, full: true }));
         if (CONV) setTimeout(convShot, 1000);
       });
     return () => {
       off();
+      offLive();
       offFeed();
       offFaces();
       offChats();

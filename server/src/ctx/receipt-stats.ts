@@ -8,6 +8,7 @@ import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { guardedReader } from "./read";
 import { RECEIPT_STATES, receiptKey, receiptTo, subscribed } from "./receipt";
+import { TURN_KEY } from "./supplement";
 import type { CtxReq } from "./route";
 
 // 回执监听观测 (#1209): 读时算, 窗口内落定的转发行 (部分索引 ctx_bridge_settled, 同 #1159 调度统计), 每个落定回合按去重键查回执 (每种状态一次), 在线订阅读 WS 附件; 不建表不加写入
@@ -29,6 +30,12 @@ function receiptOf(core: Core, key: string): Envelope | null {
   const ev = core.store.byDedupe(key);
   if (ev) m.set(key, ev);
   return ev;
+}
+
+/** 回执并进了回合卡 (#22166, 插件把回执的 @ 带在落定那条上): 那张卡就是回执。 */
+function foldedOf(core: Core, gid: string, seq: number): Envelope | null {
+  const ev = receiptOf(core, `${CTX_MENTION_PREFIX}${gid}|${TURN_KEY}${seq}`);
+  return ev?.kind === "event" && ev.data.rcpt?.seq === seq ? ev : null;
 }
 
 /** 落库后调用 (#1541): 记着的回执被改或撤回, 换成落库后的版本。 */
@@ -70,7 +77,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     const g = core.ctx.store.grant(r.gid);
     if (!g) continue;
     const done = Math.max(...t.map((y) => y.done));
-    const ev = t.flatMap((y) => RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st)))).find((e) => e && !e.deleted);
+    const ev = t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
     const from = to ? null : receiptTo(core, g, core.store.bySeq(r.seq), done);
     if (!to && (!from || (await subscribed(core, from, g.id, r.room)))) continue;
