@@ -118,6 +118,13 @@ export async function cachedQuota(svc: CloudAgentService, gateway: string, accou
   }
 }
 
+/** 这次读数有剩余就用; 没有 (缺席, 单个账号出错如 quota_timeout, #1810) 先回落最近可信读数, 再用这次的错, 都没有且还在取时标 还在取。 */
+function readingOf(q: QuotaRead, known: CloudQuotaAccount | undefined, accountId: string): CloudQuotaAccount | undefined {
+  const got = q.map.get(accountId);
+  if (got && cloudQuotaLeft(got) !== undefined) return got;
+  return known ?? got ?? (q.pending ? { accountId, meters: [], error: QUOTA_PENDING } : undefined);
+}
+
 function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
   if (!q) return;
   if (q.error) a.quotaError = q.error;
@@ -207,7 +214,7 @@ export const agentsCore =
           const seen = (m: Map<string, CloudQuotaAccount>) => void (rememberQuota(grant.uid, gw.id, m.values()), quotaSeen(core, grant.uid, gw.id, [...m.values()], Date.now(), outAgents).catch(() => undefined));
           const q = await cachedQuota(svc, gw.id, accounts, seen).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), { map: new Map<string, CloudQuotaAccount>(), pending: false }));
           if (q.pending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
-          for (const a of r.rows) withQuota(a, a.accountId ? (q.map.get(a.accountId) ?? knownQuota(grant.uid, gw.id, a.accountId) ?? (q.pending ? { accountId: a.accountId, meters: [], error: QUOTA_PENDING } : undefined)) : undefined);
+          for (const a of r.rows) withQuota(a, a.accountId ? readingOf(q, knownQuota(grant.uid, gw.id, a.accountId), a.accountId) : undefined);
           // #1158 P3: 额度用完的标出来, 不忙没在干活的移出待命池
           await recycle(core, grant, gw.id, markRows(grant.uid, r.rows, q.map));
           return r.rows;

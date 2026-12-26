@@ -52,6 +52,7 @@ import {
   parseCloudAgentWorkspacePatch,
 } from "@hx-aioa/protocol";
 import { withBridged } from "./bridge-runs";
+import { rememberQuota } from "./quota-known";
 import { baseOf } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NOT_FOUND, GET, PATCH, POST } from "../constants";
 import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
@@ -268,6 +269,8 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   r(GET, PATH_CLOUD_AGENT_QUOTA, async (c) => {
     const svc = svcOf(c);
     const report = await svc.quota(gw(c));
+    // 网页整份额度也记成最近可信读数 (#1810), 人员池整份取不到时回填
+    rememberQuota(svc.uid, gw(c), report.accounts);
     void quotaSeen(c.core, svc.uid, gw(c), report.accounts).catch(() => undefined);
     return json(report);
   }),
