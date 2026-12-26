@@ -47,9 +47,10 @@ export async function guardedReader(c: CtxReq): Promise<CtxReader> {
   const task = c.url.searchParams.get(CTX_Q.task);
   const all = ctxRooms(core, g);
   if (task && !all.includes(task)) throw bad(ERR_CTX_TASK_ROOM);
-  const tasks = task ? [task] : await core.ctx.store.activeRooms(g.id, Date.now(), async (seq) => (await core.store.bySeq(seq))?.ts ?? 0);
+  const win = task ? null : await core.ctx.store.tasksOf(g.id, Date.now(), async (seq) => (await core.store.bySeq(seq))?.ts ?? 0);
+  const tasks = win ? win.rooms : [task!];
   const r = await readGuard(core, { grant: g, tasks, rooms: all });
-  return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks }, await topicReach(core, g));
+  return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks, ...(win ? { until: win.until } : {}) }, await topicReach(core, g));
 }
 
 /** 只读议题的读者 (#844): 这些议题里 before 之前最近 limit 条, 升序。 */
@@ -68,7 +69,7 @@ export async function topicsBefore(rd: CtxReader, ids: readonly number[], before
 export async function relayReadHeaders(rd: CtxReader, res: Response, room: string, now = Date.now()): Promise<Response> {
   const tasks = rd.guard?.tasks ?? [];
   if (!tasks.length) return res;
-  res.headers.set(CTX_READ_UNTIL_HEADER, String(await rd.core.ctx.store.activeUntil(rd.grant.id, now, async (seq) => (await rd.core.store.bySeq(seq))?.ts ?? 0)));
+  res.headers.set(CTX_READ_UNTIL_HEADER, String(rd.guard?.until ?? (await rd.core.ctx.store.activeUntil(rd.grant.id, now, async (seq) => (await rd.core.store.bySeq(seq))?.ts ?? 0))));
   if (!tasks.includes(room)) res.headers.set(CTX_READ_NOTES_HEADER, encodeURIComponent(room));
   return res;
 }

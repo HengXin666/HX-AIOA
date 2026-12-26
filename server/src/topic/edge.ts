@@ -1,4 +1,4 @@
-import type { Topic } from "@hx-aioa/protocol";
+import type { Topic, TopicStatus } from "@hx-aioa/protocol";
 
 // 议题读缓存跨冷唤醒 (#23965): Hub 每次唤醒都冷, #1524 的按议题汇总与群级议题表只在内存, 每次冷读整群重算 (topic_stat 千行级);
 // 按群存一份进边缘缓存 (同 #1687 store-runs.ts 的段, Cache API 不占 DO 行读写), 冷实例列议题或读议题前接上。
@@ -53,4 +53,19 @@ export class EdgeQueue {
     const gen = (this.gen = crypto.randomUUID());
     void this.run(() => this.io.setGen(gen)).catch(() => undefined);
   }
+}
+
+const byIndex = (a: Topic, b: Topic) => (a.status < b.status ? -1 : a.status > b.status ? 1 : a.id - b.id);
+
+/**
+ * 群级缓存现算 (#1718): 写一条议题 (row, 写前状态 was, 新开的为 null) 之后, 键 key 那份缓存该是什么样; 键同 TopicStore.cachedList:
+ * l<NUL>群<NUL>状态,...|* 是议题表 (库里走 topic_room 索引, 按状态再 id 排), c<NUL>群<NUL>状态,... 是不在这些状态里的个数。
+ */
+export function patchCached(key: string, v: Topic[] | number, row: Topic, was: TopicStatus | null): Topic[] | number {
+  const [kind, , raw = ""] = key.split("\u0000");
+  const set = raw === "*" ? null : raw.split(",");
+  if (kind === "c") return (v as number) + (set!.includes(row.status) ? 0 : 1) - (was === null || set!.includes(was) ? 0 : 1);
+  const out = (v as Topic[]).filter((t) => t.id !== row.id);
+  if (!set || set.includes(row.status)) (out.push(row), out.sort(byIndex));
+  return out;
 }

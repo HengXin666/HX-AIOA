@@ -1,7 +1,7 @@
 import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, TOKEN_AGENT_KINDS, tokenKindOf, CTX_TOKEN_PREFIX, withRootPerms, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast, bridgeLastEdge } from "./bridge-last";
-import { BridgeMem } from "./bridge-mem";
+import { BridgeMem, CauseMem } from "./bridge-mem";
 import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
@@ -44,6 +44,7 @@ export class CtxStore {
   private readonly bo: BridgeOpen; // 开着的与刚落定的转发行常驻内存 (#21337), 写完交进来
   private readonly hd: BridgeHold; // 回调即落定时盯梢只记内存 (#22729)
   readonly vp: BridgeVps; // 回调与盯梢的迁移记叠层 + VPS, 库里停在 forwarded (#1648, 存取在 bridge-sync.ts)
+  private readonly cm = new CauseMem(() => this.sql); // 各令牌送达过触发的群 (#1718), 读防护不再每次读表
   private lb_?: BridgeLast; // 各令牌最近一回合 (#1303), 冷唤醒从边缘那份接上 (#1603)
   get lb(): BridgeLast { return (this.lb_ ??= new BridgeLast(this.sql, (gid, since, now) => this.bo.ofGid(gid, since, now))); }
 
@@ -93,21 +94,17 @@ export class CtxStore {
   }
 
   /** 它此刻在跑的群 (#723, 跨群读的任务群): 等回调或盯梢中的桥接转发, 加上 timeout 内送达过触发的群 (读写模式)。 */
-  async activeRooms(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<string[]> {
-    const since = now - CTX_BRIDGE_TIMEOUT_MS;
-    const bridged = this.bo.opensOf(gid, now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => r.room);
-    const caused = (await Promise.all(this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().map(async (c) => ((await recent(c.seq)) > since ? [c.room] : [])))).flat();
-    return [...new Set([...bridged, ...caused])];
-  }
-
+  async activeRooms(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<string[]> { return (await this.tasksOf(gid, now, recent)).rooms; }
   /** activeRooms 里最早一个到期的时刻 (#1529 读副本按它让有任务群的搜索过期); 没有任务群给 0。 */
-  async activeUntil(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<number> {
+  async activeUntil(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<number> { return (await this.tasksOf(gid, now, recent)).until; }
+
+  /** 任务群与最早到期一次算出 (#1718): 读防护与回应头共用, 送达过触发的群读内存, 每条只问一次 recent。 */
+  async tasksOf(gid: string, now: number, recent: (seq: number) => Promise<number>): Promise<{ rooms: string[]; until: number }> {
     const since = now - CTX_BRIDGE_TIMEOUT_MS;
-    const ends = [
-      ...this.bo.opensOf(gid, now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since))).map((r) => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done)),
-      ...(await Promise.all(this.sql.exec<{ seq: number }>("SELECT seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((c) => recent(c.seq)))).filter((t) => t > since),
-    ];
-    return ends.length ? Math.min(...ends) + CTX_BRIDGE_TIMEOUT_MS : 0;
+    const open = this.bo.opensOf(gid, now).filter((r) => r.gid === gid && ((r.state === "forwarded" && Math.max(r.at, r.done) > since) || (r.state === "watching" && r.done > since)));
+    const caused = (await Promise.all(this.cm.of(gid).map(async (c) => ({ room: c.room, t: await recent(c.seq) })))).filter((c) => c.t > since);
+    const ends = [...open.map((r) => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done)), ...caused.map((c) => c.t)];
+    return { rooms: [...new Set([...open.map((r) => r.room), ...caused.map((c) => c.room)])], until: ends.length ? Math.min(...ends) + CTX_BRIDGE_TIMEOUT_MS : 0 };
   }
 
   /** 任务群可能变了 (转发行写入, 触发落库): CtxService 接到读副本作废 (#1529)。 */
@@ -216,7 +213,7 @@ export class CtxStore {
       c.seq,
       c.hop,
     );
-    this.onTasks?.(gid);
+    this.cm.note(gid, room, c.seq), this.onTasks?.(gid);
   }
 
   /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行; 清单没变不再扫 (新颁发的令牌自带种类)。 */
@@ -396,11 +393,13 @@ export class CtxStore {
     const gone = new Set([...expired, ...this.sql.exec<{ gid: string }>("SELECT gid FROM ctx_gone").toArray().map((r) => r.gid)]);
     for (const gid of gone) {
       for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
+      this.cm.drop(gid);
     }
     this.sql.exec("DELETE FROM ctx_gone");
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
     if (!stable(this.sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).length) {
       for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid NOT IN (SELECT id FROM ctx_grant)`);
+      this.cm.drop();
       this.mark(MARK_ORPHANS, "1");
     }
     // 超过一周的转发: 落定的走 (done) 部分索引, 还开着的 (盯梢, 转发) 走开着的部分索引, 排队的不删; 同改前 max(at, done) < 切点
@@ -485,7 +484,7 @@ export class CtxStore {
     if (gone) {
       this.drop([id]);
       this.snap();
-      this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id);
+      this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.cm.drop(id);
       // 转发, 对话, 跨群读照旧留到每天的清理再删 (执行记录当天还看得到), 记下 gid 免得清理整表找
       this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid) VALUES (?)", id);
     }

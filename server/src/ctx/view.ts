@@ -27,7 +27,8 @@ import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
 
 export type CtxOut = { format: CtxFormat; maxChars: number };
 // 跨群读防泄漏 (#723): 这次读能读哪些群, 拦下的原因, 为哪些群的任务读
-export type CtxGuard = { only: Set<string>; denied: Map<string, string>; tasks: string[] };
+// until: 算任务群时一起算出的最早到期 (#1718), 回应头直接用; 指定了 --task 时没有
+export type CtxGuard = { only: Set<string>; denied: Map<string, string>; tasks: string[]; until?: number };
 
 export function outOf(url: URL): CtxOut {
   const n = Number.parseInt(url.searchParams.get(CTX_Q.maxChars) ?? "", 10);

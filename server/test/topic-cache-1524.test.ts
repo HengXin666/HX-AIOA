@@ -64,10 +64,10 @@ test("热实例重复列 0 行读; 一个议题来新消息只重读它, 议题�
   const one = await reads(t, () => t.api(ownerWho, "GET", ALL));
   assert.ok(one.rows > 0 && one.rows * 2 < cold.rows, `只重读一个议题: ${one.rows} / 冷读 ${cold.rows}`);
   assert.ok(!one.qs.some((q) => q.startsWith("SELECT body FROM topic WHERE room")), "消息不动议题表");
-  // 改卡 (议题表写) 只让议题表重读, 汇总还在缓存里
+  // 改卡 (议题表写) 在缓存的议题表里现算 (#1718), 议题表与汇总都不重读
   await t.api(ownerWho, "PATCH", `/api/v1/chats/${G}/topics/${ids[0]}`, { title: "改了名" });
   const patched = await reads(t, () => t.api(ownerWho, "GET", ALL));
-  assert.ok(patched.qs.some((q) => q.startsWith("SELECT body FROM topic WHERE room")), "改卡后议题表重读");
+  assert.ok(!patched.qs.some((q) => q.startsWith("SELECT body FROM topic WHERE room")), "改卡后议题表不重读");
   assert.equal(topicOf({ body: { topic: ((await t.api(ownerWho, "GET", ALL)).body as { topics: { id: number; title: string }[] }).topics.find((x) => x.id === ids[0]) } }).title, "改了名");
 });
 

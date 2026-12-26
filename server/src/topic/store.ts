@@ -2,7 +2,7 @@ import { CTX_MENTION_PREFIX, type Envelope, type Topic, type TopicEdit, type Top
 import { ensureColumns, hasTable } from "../schema";
 import type { TopicStatRow } from "../store";
 import type { CardOver } from "../store-rev";
-import { EdgeQueue, TOPIC_SNAP_V, type Stale, type TopicEdgeIO, type TopicSnap } from "./edge";
+import { EdgeQueue, TOPIC_SNAP_V, patchCached, type Stale, type TopicEdgeIO, type TopicSnap } from "./edge";
 
 // 议题与改卡记录 (#830), 与群资料同一个 DO SQLite; 表在第一次用到议题时才建, 唤醒不多读
 type TopicRow = { body: string };
@@ -234,11 +234,16 @@ export class TopicStore {
     }
   }
 
-  // 议题表这个群变了: 群级缓存作废 (room 不给是全部)
-  private forgetRoom(room?: string): void {
-    if (room === undefined) this.lists.clear();
-    else for (const [k, x] of this.lists) if (x.room === room) this.lists.delete(k);
-    if (room !== undefined) this.touch(room, { lists: true });
+  // 议题表这个群整份变了 (删群, 清空): 群级缓存作废
+  private forgetRoom(room: string): void {
+    for (const [k, x] of this.lists) if (x.room === room) this.lists.delete(k);
+    this.touch(room, { lists: true });
+  }
+
+  // 写了一条议题 (#1718): 已缓存的群级议题表与计数在内存里现算 (不再整份丢了重读), 再照旧回存边缘
+  private patchRoom(t: Topic, was: TopicStatus | null): void {
+    for (const [k, x] of this.lists) if (x.room === t.room) x.v = patchCached(k, x.v, JSON.parse(bodyOf(t)) as Topic, was);
+    this.touch(t.room, { lists: true });
   }
 
   // 唤醒后的第一次 (statReady 还没置) 不信内存, 测试模拟唤醒也只改它
@@ -427,7 +432,7 @@ export class TopicStore {
 
   /** 存议题; count, last, 参与者与 mine 是读时现算的, 存的 last 只记改卡时间。 */
   put(t: Topic): void {
-    this.forgetRoom(t.room);
+    this.patchRoom(t, null);
     this.db().exec("INSERT INTO topic (id, room, status, body) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, body = excluded.body", t.id, t.room, t.status, bodyOf(t));
   }
 
@@ -458,7 +463,7 @@ export class TopicStore {
 
   /** 改卡落库 (#1583): 议题, 新记录与卡的当前内容 (#1622) 同一条 UPDATE; status 只在真变了时进 SET, 不动 topic_room 索引。返回带 id 的记录。 */
   commit(t: Topic, was: TopicStatus, edits: Omit<TopicEdit, "id">[], card: CardOver | null = null): TopicEdit[] {
-    this.forgetRoom(t.room);
+    this.patchRoom(t, was);
     const db = this.db();
     const cur = this.logOf(t.id) ?? { n: this.legacyMax(t.id) + 1, p: 0, e: [] };
     const added = edits.map((e, i) => ({ ...e, id: cur.n + i }));
