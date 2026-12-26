@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.link.NavTarget
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.ui.hxoa.HXOA_LOAD_FAIL
 import com.hengxin.aioa.ui.hxoa.HXOA_PATH
 import com.hengxin.aioa.ui.hxoa.HxoaAgentWs
@@ -67,14 +68,23 @@ internal fun rememberHxoaConns(): List<HxoaConn> {
 }
 
 @Composable
-internal fun HxoaSheet(gateway: String, accountId: String, agent: String, onClose: () -> Unit, onPrompt: (String) -> Unit) {
+internal fun HxoaSheet(gateway: String, accountId: String, agent: String, onClose: () -> Unit, onPrompt: (String) -> Unit) =
+    HxoaSheetAt(listOf(HXOA_PATH, AGENT_WS, gateway, accountId), agent, onClose, onPrompt)
+
+/** 按一把令牌补授 (#1692 #1726, 同 Web HxoaGrantSection): 群资料 Agent 管理弹层里颁发人打开; 不带引导 (Agent 自己 hxaioa workspaces 就取到)。 */
+@Composable
+fun HxoaGrantSheet(grantId: String, agent: String, onClose: () -> Unit) =
+    HxoaSheetAt(listOf(ApiPaths.PATH_HXOA_GRANT_WS.substringBefore("/{"), grantId), agent, onClose, onPrompt = null)
+
+@Composable
+private fun HxoaSheetAt(segs: List<String>, agent: String, onClose: () -> Unit, onPrompt: ((String) -> Unit)?) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf(HxoaGrantView(agent)) }
-    val segs = listOf(HXOA_PATH, AGENT_WS, gateway, accountId)
     suspend fun call(method: String, body: JSONObject? = null): HxoaAgentWsRead {
         val r = withContext(Dispatchers.IO) { Api.call(context, method, segs, body) }
-        return r.body?.takeIf { r.error == null }?.let(::parseAgentWs) ?: error(r.error ?: HXOA_LOAD_FAIL)
+        val read = r.body?.takeIf { r.error == null }?.let(::parseAgentWs) ?: error(r.error ?: HXOA_LOAD_FAIL)
+        return if (onPrompt == null) read.copy(guide = "") else read
     }
     suspend fun load() {
         view = runCatching { call("GET") }.fold({ view.copy(data = it, loadErr = null) }, { view.copy(data = null, loadErr = it.message) })
@@ -90,7 +100,7 @@ internal fun HxoaSheet(gateway: String, accountId: String, agent: String, onClos
                 .onFailure { view = view.copy(data = before, busy = ""); toastOf(context, it.message) }
         }
     }
-    LaunchedEffect(gateway, accountId) { load() }
+    LaunchedEffect(segs) { load() }
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             HxoaGrantBody(
@@ -98,7 +108,7 @@ internal fun HxoaSheet(gateway: String, accountId: String, agent: String, onClos
                 onRetry = { scope.launch { view = view.copy(loadErr = null); load() } },
                 onToggle = ::toggle,
                 onOrder = { onClose(); NavRouter.open(NavTarget.Plugin(HXOA_PLUGIN, listOf(HXOA_PAGE_MOUNT))) },
-                onPrompt = onPrompt,
+                onPrompt = onPrompt ?: {},
                 write = { copyText(context, it) },
             )
         }

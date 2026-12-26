@@ -1,10 +1,10 @@
-import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
+import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, parseCtxWsGrant, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
 import { bearerOf } from "../auth";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
 import { ERR_PROVISION_PERM, errCtxPermMissing } from "./constants";
 import { gwCallAll, gwFetchAll, parseGwCalls, parseGwDone, parseGwHits, withGwHits, type GwCall, type GwFetch } from "../cloud-agent/gw-prefetch";
-import { agentWorkspaces, agentWorkspacesPrefetch, provisionWorkspace } from "./grant-points";
+import { agentWorkspaces, agentWorkspacesPrefetch, grantWorkspace, provisionWorkspace } from "./grant-points";
 import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from "./agents-route";
 import { HEADER_UPGRADE } from "./constants";
 import type { CtxReq } from "./route";
@@ -107,4 +107,12 @@ export async function provision(c: CtxReq): Promise<Response> {
   if (typeof req === "string") throw new ApiFail(400, CODE_BAD_REQUEST, req);
   const out = await provisionWorkspace(c.core, { grant: c.grant, token: bearerOf(c.req), req, base: c.url.origin });
   return json({ ...out, steps: provisionSteps(out, { repo: !!req.repo, project: !!req.project, ...(req.drop ? { drop: true } : {}) }) } satisfies CtxProvisioned);
+}
+
+/** POST /ctx/workspaces/grant (#1726): 要 provision (同开通, 接入人亲手给的调度权限); 转授在切点 agent.workspace.grant, 这里只校验入参。 */
+export async function grantWs(c: CtxReq): Promise<Response> {
+  if (!c.grant.perms.includes("provision")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_PROVISION_PERM);
+  const req = parseCtxWsGrant(await readJson(c.req));
+  if (typeof req === "string") throw new ApiFail(400, CODE_BAD_REQUEST, req);
+  return json(await grantWorkspace(c.core, { grant: c.grant, token: bearerOf(c.req), req }));
 }

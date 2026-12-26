@@ -43,6 +43,9 @@ object HxoaGrantText {
     const val ORDER_SUB = "同一仓库在几台上时连在线里最靠前的; 在 hxoa 页调整"
     const val GUIDE_TITLE = "发给 Agent 的引导"
     const val PUT = "放进输入框"
+    // 群资料 Agent 管理弹层的补授段 (#1692 #1726, 同协议 HXOA_GRANT_TEXT.sectionTitle / sectionSub)
+    const val SECTION_TITLE = "工作区"
+    const val SECTION_SUB = "给这个 Agent 补授你机器上的工作区, 不用重新接入; 它下一次 hxaioa workspaces 就能连上"
 }
 const val HXOA_LOAD_FAIL = "读不到工作区授权"
 const val HXOA_LOAD_FIX = "确认各台机器的 hxoad 在运行, 再点重试"

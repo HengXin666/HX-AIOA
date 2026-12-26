@@ -41,7 +41,7 @@
 | `hxaioa plan` | 按群事件时段与额度给定时建议 |
 | `hxaioa update` | 更新 skill 与命令行 (只装官方 release); `hxaioa upgrade` 是旧名 |
 | `hxaioa api` | 直接调服务端接口 |
-| `hxaioa workspaces` | 外接令牌能用的工作区 (同 `ctx workspaces`); `workspaces new <名字>` 开通工作区, `workspaces check <名字>` 只核验 (要 provision, 0.9.31 起, #1212) |
+| `hxaioa workspaces` | 外接令牌能用的工作区 (同 `ctx workspaces`); `workspaces new <名字>` 开通工作区, `workspaces check <名字>` 只核验 (要 provision, 0.9.31 起, #1212); `workspaces grant|ungrant <令牌> <工作区...>` 把自己能用的工作区转授给同一颁发人的另一把令牌 / 收回 (要 provision, #1726) |
 | `hxaioa direct` | 直连 BotArk 网关 REST v1, 对 CF 零请求: `direct login` / `logout` 存删本地管理密钥 (600), `direct pool` 人员池 (本地锁定标出不选), `direct quota` 单账号额度, `direct send` 发任务 (`--wait` 等回复落定), `direct listen` 听终局事件, `direct cache` 看或清本地缓存 (工作区 10 分钟, 额度 5 分钟) |
 | `hxaioa ctx` | 外接令牌子命令, 见下一节 |
 | `hxaioa version` | 纯版本号, 同 `--version` / `-v` |
@@ -120,6 +120,8 @@ mkdir -p ~/.local/bin && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa
 hxoa 计划待修订 (0.8.2 起, #734): `next` 交出人发的新消息时, 本机有已登录的 `hxoa` 就跑一次 `hxoa plan input "aioa #<seq>: <前 80 字>"`, 让这个 Agent 的 hxoa 会话记一条计划待修订 (pstack 强制时修订计划前写不了文件); 同一条只通知一次 (记在 state.json 的 `hxoa`), 没装, 没登录或失败都静默, 不改输出与退出码。环境变量 `HXAIOA_HXOA` 换 hxoa 路径, 设为空则关掉。
 
 能用的工作区 (0.8.3 起, #749): `hxaioa workspaces` (同 `hxaioa ctx workspaces`) 用外接令牌读 `GET /api/v1/ctx/workspaces`, 每项一行 `HXOA_PROFILE 名  工作区 · 现在该连的机器 · 路径  备用: 其他机器 (离线)`, 下一行登录命令 `HXOA_PROFILE=<名> hxoa --base <地址> --login <令牌>`; 同一仓库在几台 hxoad 上的合成一项, 由服务端按主人设的全局机器顺序与在线挑好; 接入时没开工作区的令牌只列不给登录。`--prompt <名>` 只打印那一项那台 hxoad 生成的连接提示词, `--json` 原样输出。
+
+转授工作区 (#1726): 令牌有 `provision` 权限时, `hxaioa workspaces grant <令牌 id 或名字> <工作区...>` 调 `POST /api/v1/ctx/workspaces/grant` (`{to, add}`), 把自己清单里有, 颁发人机器上的工作区直授给同一颁发人颁发的另一把已接入令牌, 不等颁发人点浮窗; 对方下一次 `hxaioa workspaces` 当场带登录。`ungrant` 收回 (`{to, drop}`), 当场收回那台上的连接令牌。不能授给自己, 别人颁发的令牌当不存在 (404), 自己清单里没有的 400, 不在颁发人机器上的 403。
 
 开通工作区 (0.9.32 起, #1212): 令牌有 `provision` 权限 (接入人在群资料 → 管理 → 权限里勾 "开通工作区") 时, `hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]` 调 `POST /api/v1/ctx/workspaces`: 在接入人的机器上, near 那个工作区的同级建目录并登记成工作区, 直授给自己, 点名项目时并进项目映射, 给了仓库时放行 GitHub 授权插件的允许仓库; 每项打印一行 ✓ / ✗ / - (跳过) 与说明, 最后一行下一步 (clone 命令)。已开通的再跑只核验; `hxaioa workspaces check <名字>` 只核验不写。 清掉开通留下的 (工作区登记与目录, 直授, 项目映射绑定, 连接令牌, 开通放行的仓库; 只收开通自己建的, #1327): 同一接口传 `{"name": "<名字>", "repo": "owner/name", "drop": true}`, `tools/e2e-ctx-provision.mjs` 收尾就这样清。名字只许字母数字与 `. _ -`, 已有同名目录或别人的同名工作区不收编。
 

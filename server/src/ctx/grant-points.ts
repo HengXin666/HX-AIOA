@@ -1,10 +1,10 @@
-import { agentAdapterOf, type AgentAdapter, type DispatchFailKind, type CtxProvisionReq, type CtxProvisioned, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type ChatAgentMe, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type TodoItem, type CtxCfReport, type CfEndpoints, type CfEpDays, type CfEpHour, type DispatchStats, type CtxAskReply, type RoomDispatchStats, type AgentFeatured, type AgentKind, type AgentKindInfo, type AopOpPoint, type AopSyncPointId, type DeleteMode, type DeliveryChannel, type MailInput, type MailVia, type RuleAction, type SourceRef, type ReceiptStats, type CtxRelayHost, type DeployCaps, type DeployHas, type DeployTarget } from "@hx-aioa/protocol";
+import { agentAdapterOf, type AgentAdapter, type DispatchFailKind, type CtxProvisionReq, type CtxProvisioned, type CtxWsGrantReq, type CtxWsGranted, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type ChatAgentMe, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type TodoItem, type CtxCfReport, type CfEndpoints, type CfEpDays, type CfEpHour, type DispatchStats, type CtxAskReply, type RoomDispatchStats, type AgentFeatured, type AgentKind, type AgentKindInfo, type AopOpPoint, type AopSyncPointId, type DeleteMode, type DeliveryChannel, type MailInput, type MailVia, type RuleAction, type SourceRef, type ReceiptStats, type CtxRelayHost, type DeployCaps, type DeployHas, type DeployTarget } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, ERR_CTX_SCOPE, ERR_RECONFIGURE_ISSUER, connectDeliverTitle } from "./constants";
+import { ERR_WS_GRANT_NO_HXOA, ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, ERR_CTX_SCOPE, ERR_RECONFIGURE_ISSUER, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
 import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
@@ -151,6 +151,7 @@ export type GrantPoints = TurnPoints & EvPoints & {
   "agent.workspaces.prefetch": { in: { grant: CtxGrant; done?: GwDone[] }; out: { fetch: GwFetch[] } };
   // 开通工作区 (#1212): 每个切面先 next 再补自己的核验项; core: 空
   "agent.workspace.provision": { in: { grant: CtxGrant; token: string; req: CtxProvisionReq; base: string }; out: CtxProvisioned };
+  "agent.workspace.grant": { in: { grant: CtxGrant; token: string; req: CtxWsGrantReq }; out: CtxWsGranted };
   // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core: 空, hxoa 插件推给交过总览公钥的 hxoad
   "overview.event.forward": { in: { events: OverviewEvent[] }; out: void };
   // 议题 (#830, 入参与结果契约登记在协议 aop.ts 的 AOP_POINTS, core: 在 server/src/topic/points.ts)
@@ -303,6 +304,7 @@ const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
 const AGENT_WS_PREFETCH = "agent.workspaces.prefetch";
 const PROVISION = "agent.workspace.provision";
+const WS_GRANT = "agent.workspace.grant";
 const OV_FWD = "overview.event.forward";
 const FACE = "agent.face";
 const FACE_GEN = "agent.face.generate";
@@ -477,6 +479,9 @@ export const agentWorkspacesPrefetch = (core: Core, x: In<typeof AGENT_WS_PREFET
 
 /** 切点 agent.workspace.provision (#1212): core 不开通任何东西, 只回请求的名字; 缺的项由调用方补成未配。 */
 export const provisionWorkspace = (core: Core, x: In<typeof PROVISION>) => aop.run(core, PROVISION, x, async (y) => ({ name: y.req.name, steps: [] }));
+
+/** 切点 agent.workspace.grant (#1726): core 不认识工作区, 409; hxoa 切面按直授表转授。 */
+export const grantWorkspace = (core: Core, x: In<typeof WS_GRANT>) => aop.run(core, WS_GRANT, x, conflict(ERR_WS_GRANT_NO_HXOA));
 
 /** 工作区列表渲染成一段 (提示词 agent-workspaces, 每行 agent-workspace-line), 不替 Agent 选; 没有工作区回空串。 */
 export function workspacesText(book: PromptBook, list: readonly WsContext[]): string {
