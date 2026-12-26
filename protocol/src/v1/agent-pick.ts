@@ -46,18 +46,19 @@ export function rankDispatch<T extends PickRow>(list: readonly T[]): T[] {
   return rows.sort((x, y) => x.tier - y.tier || y.room - x.room || y.left - x.left || x.i - y.i).map((r) => r.a);
 }
 
-// working: 桥接有回合在跑或待报到; reusable: 已接入且桥接空闲可直接复用 (#1251, 不铸新令牌); quotaLow: 没用完但已用超过 PICK_USED_MAX; quotaUnknown: 额度读不出 (#1495)
-export type DispatchStats = { total: number; attached: number; idle: number; idleWithQuota: number; quotaOut: number; quotaLow: number; quotaUnknown: number; busy: number; working: number; reusable: number };
+// working: 桥接有回合在跑; pending: 待报到, 没开工 (#1795); reusable: 已接入且桥接空闲可直接复用 (#1251, 不铸新令牌); quotaLow: 没用完但已用超过 PICK_USED_MAX; quotaUnknown: 额度读不出 (#1495)
+export type DispatchStats = { total: number; attached: number; idle: number; idleWithQuota: number; quotaOut: number; quotaLow: number; quotaUnknown: number; busy: number; working: number; pending: number; reusable: number };
 
 /** 现场的数 (#1158 前后对比): 总数, 已接入, 空闲, 空闲有额度 (已用不超过 PICK_USED_MAX), 额度用完, 快用完, 读不出, 忙。 */
 export function dispatchStats(list: readonly PickRow[]): DispatchStats {
-  const s: DispatchStats = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 0, working: 0, reusable: 0 };
+  const s: DispatchStats = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
   for (const a of list) {
     if (a.attached) s.attached++;
     if (quotaOutOf(a)) s.quotaOut++;
     else if (typeof a.quotaLeft !== "number") s.quotaUnknown++;
     else if (a.quotaLeft < PICK_LEFT_MIN) s.quotaLow++;
     if (bridgeWorking(a.bridge)) s.working++;
+    else if (a.bridge?.state === "pending") s.pending++;
     if (a.bridge?.state === "idle" && pickTier(a) !== undefined) s.reusable++;
     if (a.busy) s.busy++;
     else {

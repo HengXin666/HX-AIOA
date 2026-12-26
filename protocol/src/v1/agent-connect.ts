@@ -239,8 +239,10 @@ export const CONNECT_TARGET_POLL_NOTE = "整段接入语发到这个账号的新
 /** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
 // 选中账号额度偏低或出错时的提醒, 照 cloudQuotaChip; 只提醒不拦
 export const CONNECT_QUOTA_ERROR = "这个账号额度出错, 可能发不出去或干到一半停下; 换一个账号, 或先去云 Agent 里看看";
+// 额度读不出 (取不到 / 无数据) 不当可用 (#1795, 同 dispatch auto #1495); 还在读不提醒
+export const CONNECT_QUOTA_UNKNOWN = "这个账号额度读不出, 不算可用; 换一个读得到额度的账号, 或先去云 Agent 里看看";
 export const connectQuotaWarn = (chip: Pick<CloudQuotaChip, "state" | "left">): string =>
-  chip.state === "error" ? CONNECT_QUOTA_ERROR : chip.state === "ok" && chip.left !== undefined && chip.left <= CLOUD_QUOTA_WARN ? `这个账号额度只剩 ${chip.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看` : "";
+  chip.state === "error" ? CONNECT_QUOTA_ERROR : chip.state === "missing" || chip.state === "empty" ? CONNECT_QUOTA_UNKNOWN : chip.state === "ok" && chip.left !== undefined && chip.left <= CLOUD_QUOTA_WARN ? `这个账号额度只剩 ${chip.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看` : "";
 export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
 // groupName: 云 Agent 插件里账号所在的分组 (#647), 候选列表按它分段; 没分组的放最后 (CONNECT_TARGET_UNGROUPED)
 export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string };

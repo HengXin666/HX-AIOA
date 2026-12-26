@@ -139,7 +139,7 @@ const AUTO = "auto";
 /** --pick 的输出 (#1158): 排好的可派列表 (第一行就是 dispatch auto 会选的), 末尾一行统计。 */
 export function pickLines(r) {
   const s = r.stats;
-  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}${s.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${s.quotaLow}, 额度未知 ${s.quotaUnknown}` : ""}, 忙 ${s.busy}${s.reusable !== undefined ? `, 可复用 ${s.reusable}, 在干活 ${s.working}` : ""}` : "";
+  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}${s.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${s.quotaLow}, 额度未知 ${s.quotaUnknown}` : ""}, 忙 ${s.busy}${s.reusable !== undefined ? `, 可复用 ${s.reusable}, 在干活 ${s.working}${s.pending !== undefined ? `, 待报到 ${s.pending}` : ""}` : ""}` : "";
   const pick = r.pick ?? [];
   const rows = pick.map((a, i) => `${i + 1}. [${TIER_TEXT[tierOf(a)]}] ${agentLine(a)}`);
   const ample = pick.filter(quotaAmple).length;

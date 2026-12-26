@@ -10,11 +10,14 @@ export type CtxBridgeReused = { from?: number };
 
 /** 桥接上这些状态的不能派: 在跑, 待报到, 超时没回, 异常 (后两种交给 ctx swap)。 */
 export const POOL_BLOCKED: readonly CtxBridgeState[] = ["working", "pending", "timeout", "error"];
-/** 在干活: 有回合在跑或待报到, 算忙。 */
-export const POOL_WORKING: readonly CtxBridgeState[] = ["working", "pending"];
+/** 忙: 有回合在跑或待报到, 不派第二件。 */
+export const POOL_BUSY: readonly CtxBridgeState[] = ["working", "pending"];
+/** 在干活: 只算回合真在跑的; 待报到 (接入说明送到了还没报到) 是忙, 但没开工, 不算在干活 (#1795)。 */
+export const POOL_WORKING: readonly CtxBridgeState[] = ["working"];
 
 export const bridgeBlocked = (b: CtxAgentBridge | undefined): boolean => !!b && POOL_BLOCKED.includes(b.state);
 export const bridgeWorking = (b: CtxAgentBridge | undefined): boolean => !!b && POOL_WORKING.includes(b.state);
+export const bridgeBusy = (b: CtxAgentBridge | undefined): boolean => !!b && POOL_BUSY.includes(b.state);
 
 /** 复用不铸新令牌时, 令牌至少还要剩这么久, 否则照旧接新的。 */
 export const POOL_REUSE_MIN_LEFT_MS = 3_600_000;

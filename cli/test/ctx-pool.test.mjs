@@ -13,7 +13,7 @@ test("分段与总数: 在干活写议题与动态, 可复用的排在未接入�
   const out = A("out", { quotaOut: true });
   const text = poolLines({ agents: [run, reuse, fresh, out], pick: [reuse, fresh], stats: { total: 4, quotaOut: 1 } });
   const lines = text.split("\n");
-  assert.equal(lines[0], "共 4 个: 在干活 1, 可复用 1, 未接入有额度 1, 额度用完 1, 可派里额度充足 0");
+  assert.equal(lines[0], "共 4 个: 在干活 1, 待报到 0, 可复用 1, 未接入有额度 1, 额度用完 1, 可派里额度充足 0");
   assert.match(text, /在干活 1:\n {2}服务端-衡鉴 \(gw\/run\) \| 议题 #16307 \| 进行中: 跑单测 \| 已用 40%/);
   assert.match(text, /可复用 1:\n {2}服务端-衡曜 \(gw\/reuse\) \| 议题 #1194 \| 空闲 \| 已用 60%/);
   assert.match(text, /未接入可派 1:\n {2}原名-fresh \(gw\/fresh\) \| 未接入 \| 空闲 \| 已用 10%/);
@@ -45,4 +45,14 @@ test("派活没接成 (#1294): 次行四类次数, 拒接过的单列一段写�
   assert.equal(text.split("\n")[1], "派活没接成: 策略拒接 2, 工作区没开 1, 没额度 0, 超时没回应 3");
   assert.match(text, /拒接过 \(不再派\) 1:\n {2}原名-bad \(gw\/bad\) \| 工作区没开 \| 已拒接 · 不再派: "我不走工作区授权" \| 额度未知/);
   assert.doesNotMatch(text, /额度用完或卡住/);
+});
+
+// #1795: 待报到 (接入说明送到了还没报到) 忙但没开工, 单列一段, 不算在干活
+test("待报到不算在干活: 首行分开数, 单列待报到一段", () => {
+  const wait = A("wait", { attached: true, busy: true, busySource: "bridge", bridge: B("pending", 24482, "服务端-等") });
+  const run = A("run", { attached: true, busy: true, quotaLeft: 60, bridge: B("working", 16307, "服务端-跑") });
+  const text = poolLines({ agents: [wait, run], pick: [] });
+  assert.match(text.split("\n")[0], /在干活 1, 待报到 1,/);
+  assert.match(text, /在干活 1:\n {2}服务端-跑 /);
+  assert.match(text, /待报到 \(没开工\) 1:\n {2}服务端-等 \(gw\/wait\) \| 议题 #24482 \| 待报到 \| 额度未知/);
 });
