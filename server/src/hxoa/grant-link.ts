@@ -9,7 +9,7 @@ import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { HxoaDown } from "./service";
 import { say } from "../prompts/book";
-import { grantPlace, roomPlace, withSnapshot } from "./mapping-api";
+import { grantPlace, roomPlace, scopeMappings, withSnapshot } from "./mapping-api";
 import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
 import { Serial, timing } from "./session";
@@ -17,7 +17,7 @@ import { Serial, timing } from "./session";
 
 const ERR_KIND = "只有用户触发的云 Agent 经映射接入工作区; 本地 Agent 本来就在本机目录里";
 const ERR_NO_MAPPING = "这里没有工作区映射, 先在项目, 域或群的设置里建一条";
-const ERR_WS_SCOPE = "范围是整个工作区 (多个项目), 不经项目映射接工作区";
+const ERR_WS_SCOPE = "范围是整个工作区, 里面看得到的群都没有颁发人名下的工作区映射";
 const ERR_NOT_OWNER = "这里的工作区映射不在调度令牌颁发人名下";
 const UNPROCESSABLE = 422;
 const NOT_FOUND = 404;
@@ -141,6 +141,15 @@ function bridgeWorks(core: Core, hub: HxoaHub, by: CtxGrant, id: string): CtxGra
   return next;
 }
 
+/** 同一主人的几条映射并成一条签发 (#1774 w: 范围): 绑定按顺序去重 (同接入同工作区算一个); 没有回 undefined。 */
+export function mergeMappings(ms: readonly Mapping[]): Mapping | undefined {
+  const [first] = ms;
+  if (!first) return undefined;
+  const binds: WsBind[] = [];
+  for (const b of ms.flatMap((y) => y.binds)) if (!binds.some((x) => x.conn === b.conn && x.ws === b.ws)) binds.push(b);
+  return { ...first, binds };
+}
+
 /** 一条授权 = 外接令牌 + 映射每个绑定一把 hxoa 连接令牌 (#612 P7, #700): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
 export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
   // 只认要了 workspace 的请求, 其余原样交给下一层 (#926): 接不上工作区不整单失败, 授权照发只接消息, 逐项回结果
@@ -149,11 +158,13 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     if (!x.workspace) return next();
     if (x.req.kind !== MAPPED_KIND) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_KIND);
     const core = ctx.core();
-    const place = grantPlace(core, x.req.scope);
-    const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
+    // #1774 w: 范围自己不挂映射: 按它看得到各群的映射接, 只接颁发人名下的 (不替它接别人的机器); 群, 域, 项目照旧一条
+    const whole = !grantPlace(core, x.req.scope);
+    const ms = scopeMappings(core, hub, { uid: x.uid, scope: x.req.scope }).filter((y) => !whole || y.owner === x.uid);
+    const m = mergeMappings(ms);
     if (!m) {
       const out = await next({ ...x, workspace: false });
-      return { ...out, workspaceReport: [{ name: scopeText(core, x.req.scope), state: "skipped", reason: place ? ERR_NO_MAPPING : ERR_WS_SCOPE }] };
+      return { ...out, workspaceReport: [{ name: scopeText(core, x.req.scope), state: "skipped", reason: whole ? ERR_WS_SCOPE : ERR_NO_MAPPING }] };
     }
     const out = await next({ ...x, req: { ...x.req, workspace: true, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
     const svc = hub.of(m.owner);
@@ -181,7 +192,7 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     // 其余只读只发的接入 (桥接只读, 没派活的) 仍按 #1316 #1327 只列不给登录
     // 连不上的那几项一并记直授 (#23186), 否则补签时会被当成没直授
     if (m.owner === out.grant.uid && (await worksIn(core, out.grant))) directAtIssue(hub, out.grant, [...issued.map((t) => t.b), ...later]);
-    hub.status.drop(m);
+    for (const y of ms) hub.status.drop(y);
     return { ...out, ...(issued.length ? { workspace: { tok: issued[0]!.id } } : {}), workspaceReport: report };
   },
   // #1636 接人前先核: 这里有工作区映射且在颁发人名下才接, 否则不移组不改名不发令牌, 当场说清
@@ -224,25 +235,29 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const out = await next();
     const x = jp.input;
     const core = ctx.core();
-    const place = x.channel ? roomPlace(core, x.channel) : x.grant ? grantPlace(core, x.grant.scope) : null;
-    const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
-    if (!hit) return out;
-    const m = await withSnapshot(hub, hit);
-    // 只补它授权范围解析到的那条映射 (群覆盖了别的工作区时不替它扩权)
-    const own = x.mint && x.grant ? grantPlace(core, x.grant.scope) : null;
-    const fresh = own && x.grant && hub.mappings.resolve(own)?.mapping.id === m.id ? await topUp(core, hub, m, x.grant, x.token) : new Map<string, string>();
-    const links = x.grant ? hub.mappings.linksByGrant(x.grant.id) : [];
-    const profiles = hxoaBindProfiles(m.binds);
-    const list = await Promise.all(
-      m.binds.map(async (b, i): Promise<WsContext> => {
-        const l = linkFor(links, b, m.binds[0]!);
-        // 网页指引, 接入说明与派活初始化都经这里, 和清单同一条规则 (#1327 #1383): 只有颁发人本人直授的绑定带登录
-        const direct = !!x.grant && m.owner === x.grant.uid && hub.grantWs.has(x.grant.id, x.grant.uid, b);
-        const token = !direct ? null : (fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null));
-        const p = profiles[i]!;
-        return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), profile: p, ...(token ? { token } : {}) };
-      }),
-    );
-    return { list: [...out.list, ...list] };
+    // #1774 w: 范围的令牌没给群时按它看得到各群的映射列 (和接入时签发同一来源), 不再一项都不列
+    const hits = x.channel ? [hub.mappings.resolve(roomPlace(core, x.channel))?.mapping].filter((y): y is Mapping => !!y) : x.grant ? scopeMappings(core, hub, x.grant) : [];
+    const lists = await Promise.all(hits.map((hit) => contextOf(core, hub, hit, x)));
+    return { list: [...out.list, ...lists.flat()] };
   },
 };
+
+/** 一条映射的工作区段: 只补它授权范围解析到的映射 (群覆盖了别的工作区时不替它扩权); 只有颁发人本人直授的绑定带登录。 */
+async function contextOf(core: Core, hub: HxoaHub, hit: Mapping, x: { grant?: CtxGrant; token?: string; mint?: boolean }): Promise<WsContext[]> {
+  const m = await withSnapshot(hub, hit);
+  const own = x.mint && x.grant ? scopeMappings(core, hub, x.grant).some((y) => y.id === m.id) : false;
+  const fresh = own && x.grant ? await topUp(core, hub, m, x.grant, x.token) : new Map<string, string>();
+  const links = x.grant ? hub.mappings.linksByGrant(x.grant.id) : [];
+  const profiles = hxoaBindProfiles(m.binds);
+  const list = await Promise.all(
+    m.binds.map(async (b, i): Promise<WsContext> => {
+      const l = linkFor(links, b, m.binds[0]!);
+      // 网页指引, 接入说明与派活初始化都经这里, 和清单同一条规则 (#1327 #1383): 只有颁发人本人直授的绑定带登录
+      const direct = !!x.grant && m.owner === x.grant.uid && hub.grantWs.has(x.grant.id, x.grant.uid, b);
+      const token = !direct ? null : (fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null));
+      const p = profiles[i]!;
+      return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), profile: p, ...(token ? { token } : {}) };
+    }),
+  );
+  return list;
+}

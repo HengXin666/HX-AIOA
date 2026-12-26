@@ -199,15 +199,18 @@ test("接不上工作区不整单失败: hxoad 连不上 / 工作区层 / 没映
   t.f.down = false;
   assert.equal((await t.issue({ kind: "local", product: "codex" })).status, 400);
   assert.equal((await t.issue({ workspace: "yes" })).status, 400);
+  assert.equal(t.f.live.size, 0);
+  // #1774 工作区层按它看得到各群的映射接 (颁发人名下的), 不再整段跳过
   const wide = issued(await t.issue({ scope: { kind: "workspace", id: WS }, name: "全工作区" }));
-  assert.deepEqual(wide.workspaceReport?.map((i) => i.state), ["skipped"]);
-  assert.match(wide.workspaceReport?.[0]?.reason ?? "", /整个工作区/);
+  assert.deepEqual(wide.workspaceReport?.map((i) => i.state), ["linked"]);
   const bare = await setup({ mapped: false });
   const nb = issued(await bare.issue());
   assert.equal(nb.workspace, undefined);
   assert.match(nb.workspaceReport?.[0]?.reason ?? "", /没有工作区映射/);
-  assert.equal(bare.ctx.store.grants("u_pa").filter((g) => !g.revokedAt).length, 1, "照发");
-  assert.equal(t.f.live.size, 0);
+  const nw = issued(await bare.issue({ scope: { kind: "workspace", id: WS }, name: "全工作区" }));
+  assert.deepEqual(nw.workspaceReport?.map((i) => i.state), ["skipped"]);
+  assert.match(nw.workspaceReport?.[0]?.reason ?? "", /整个工作区/);
+  assert.equal(bare.ctx.store.grants("u_pa").filter((g) => !g.revokedAt).length, 2, "照发");
 });
 
 test("接入时签发连不上 (#23186): 保留标记与直授, 查清单补签拿到登录; 明确被拒才去掉标记; 在线没登录必有原因", async () => {
