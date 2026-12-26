@@ -32,7 +32,7 @@ export const MENTION_COLLECT = `INSERT OR IGNORE INTO topic_stat SELECT t.id, ${
 export const FIRST_REPAIR = `UPDATE topic_stat SET first = m.f FROM (SELECT topic, ${WHO("ev")} AS w, MIN(seq) AS f FROM ev WHERE topic IS NOT NULL AND gone IS NULL GROUP BY topic, w) m WHERE topic_stat.topic = m.topic AND topic_stat.src = 0 AND topic_stat.who = m.w AND topic_stat.first != m.f`;
 
 const SUM_DDL = "CREATE TABLE IF NOT EXISTS topic_sum (topic INTEGER PRIMARY KEY, body TEXT NOT NULL)";
-const PACK = `INSERT OR REPLACE INTO topic_sum (topic, body) SELECT topic, json_object('w', MAX(CASE WHEN src = ${SRC_MARK} THEN n END), 'o', json(json_group_array(json_array(who, name, type, n, last, first)) FILTER (WHERE src = 0)), 'c', json(json_group_array(json_array(who, name, type, first)) FILTER (WHERE src = 1)), 'm', json(json_group_array(who) FILTER (WHERE src = ${SRC_MENTION}))) FROM topic_stat GROUP BY topic`;
+const PACK = `INSERT INTO topic_sum (topic, body) SELECT topic, json_object('w', MAX(CASE WHEN src = ${SRC_MARK} THEN n END), 'o', json(json_group_array(json_array(who, name, type, n, last, first)) FILTER (WHERE src = 0)), 'c', json(json_group_array(json_array(who, name, type, first)) FILTER (WHERE src = 1)), 'm', json(json_group_array(who) FILTER (WHERE src = ${SRC_MENTION}))) FROM topic_stat WHERE true GROUP BY topic ON CONFLICT (topic) DO UPDATE SET body = excluded.body`;
 const SUM_PUT = "INSERT INTO topic_sum (topic, body) VALUES (?, ?) ON CONFLICT (topic) DO UPDATE SET body = excluded.body";
 // 按主键逐个取: IN (...) 与 json_each 都给每个 id 多算 1 行读, 逐个取每议题正好 1 行 (语句在 DO 进程内, 不另计次)
 const SUM_GET = "SELECT body FROM topic_sum WHERE topic = ?";
