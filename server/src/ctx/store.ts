@@ -6,6 +6,7 @@ import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
+import { GONE_REASON, GoneSweep } from "./store-gone";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved, pruneReads } from "./store-schema";
 
 type BodyRow = { body: string };
@@ -52,11 +53,13 @@ export class CtxStore {
   constructor(readonly sql: SqlStorage) {
     const { marks, resnap } = ctxSchema(sql);
     this.vp = new BridgeVps(sql, marks.has(MARK_VPS));
+    this.gs = new GoneSweep(() => this.sql, marks, (gids, now) => { for (const g of gids) this.cm.drop(g); this.held(this.vp.patchFresh((r) => gids.has(r.gid) && r.state === "queued", { state: "failed", reason: GONE_REASON, done: now })); }); // 登记行同库里 (#1869)
     this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid)))); // 读防护按令牌只读它的 (#23965)
     if (this.fixKinds(marks) || resnap) this.unsnap();
   }
 
   private mark = (k: string, v: string): void => markCtx(this.sql, k, v);
+  private readonly gs: GoneSweep; // 已不在令牌的收尾分批 (#23111)
 
   // 写转发行 (#1591): 内存里有这一行时只 SET 变了的列, 没有照旧整行 upsert (bridge-open.ts writeBridge); 一列没变不写库
   // 登记行 (#1869): 库里没有的新行 (与已在内存的登记行) 叠层可用时整行只记内存 + VPS, 不进库; claim 是派活判坑位后的占坑 (还没 mid), 叠层不可用时只在内存, 拿到 mid 一次插入
@@ -382,13 +385,7 @@ export class CtxStore {
       this.drop(expired);
       this.snap(now);
     } else if (this.cache().usedDirty) this.snap(now);
-    // 已不在的令牌 (#1043): 只按这次过期的与吊销时记下的 gid 走主键前缀删; 转发行是调度统计, 派活没接成, 回执观测与每日汇总的计数源, 不随吊销删, 照 7 天留存删, 永远轮不到的排队行落定成失败 (#1736)
-    const gone = new Set([...expired, ...this.sql.exec<{ gid: string }>("SELECT gid FROM ctx_gone").toArray().map((r) => r.gid)]);
-    for (const gid of gone) {
-      for (const t of ["ctx_cause", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid = ?`, gid);
-      this.cm.drop(gid), this.sql.exec(`UPDATE ${GOPEN} SET state = 'failed', reason = '令牌已收回, 排着队的这次没转出去', done = ? WHERE gid = ? AND ${OPEN} AND state = 'queued'`, now, gid);
-    }
-    this.held(this.vp.patchFresh((r) => gone.has(r.gid) && r.state === "queued", { state: "failed", reason: "令牌已收回, 排着队的这次没转出去", done: now })), this.sql.exec("DELETE FROM ctx_gone"); // 登记行同上 (#1869)
+    this.gs.daily(expired, now); // 已不在的令牌: 划到期线只收一批, 其余摊进半小时清理 (#23111, store-gone.ts)
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
     if (!stable(this.sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).length) {
       for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid NOT IN (SELECT id FROM ctx_grant)`);
@@ -403,6 +400,9 @@ export class CtxStore {
     pruneReads(this.sql, now, READ_KEEP_MS); // 按每天记下的 rowid 切点删 (#1868), 不再为它多维护一个 (at) 索引
     return n;
   }
+
+  /** 半小时清理: 到期的已不在令牌接着收一批 (#23111)。 */
+  sweepGone(limit?: number): number { return this.gs.sweep(limit); }
 
   /** 重置 (#811): 换令牌 hash 与授权体, 清掉每群对话, 下一句 @ 在各群重新开。 */
   rekey(g: CtxGrant, hash: string): void {
@@ -479,7 +479,7 @@ export class CtxStore {
       this.snap();
       this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.cm.drop(id);
       // 转发, 对话, 跨群读照旧留到每天的清理再删 (执行记录当天还看得到), 记下 gid 免得清理整表找
-      this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid) VALUES (?)", id);
+      this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid, at) VALUES (?, ?)", id, Date.now());
     }
     return gone;
   }

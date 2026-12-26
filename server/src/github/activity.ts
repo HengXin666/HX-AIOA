@@ -157,8 +157,8 @@ export class ActivityStore {
   }
 
   /** since 之后的推送 (热力图用), 不截条数。 */
-  pushes(since: number): GithubActivityItem[] {
-    return this.sql.exec<Row>(`SELECT body FROM ${this.tb("gh_activity")} INDEXED BY ${this.tb("gh_activity_push")} WHERE ts >= ? AND ${PUSH_ONLY}`, since).toArray().map((r) => JSON.parse(r.body) as GithubActivityItem);
+  pushes(since: number, until = Number.MAX_SAFE_INTEGER): GithubActivityItem[] {
+    return this.sql.exec<Row>(`SELECT body FROM ${this.tb("gh_activity")} INDEXED BY ${this.tb("gh_activity_push")} WHERE ts >= ? AND ts < ? AND ${PUSH_ONLY}`, since, until).toArray().map((r) => JSON.parse(r.body) as GithubActivityItem);
   }
 
   range(since: number, until: number): GithubActivityItem[] {

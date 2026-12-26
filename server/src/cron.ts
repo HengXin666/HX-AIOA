@@ -56,6 +56,12 @@ export async function halfHourly(core: Core, storage: DurableObjectStorage): Pro
   } catch (e) {
     console.error("旧入口调用计量落库失败:", e);
   }
+  // 已不在的令牌的关联行 (#23111): 每天清理划了到期线, 这里每轮接着删一批, 摊开不压在 cron 那一小时
+  try {
+    core.ctx.store.sweepGone();
+  } catch (e) {
+    console.error("已不在令牌清理失败:", e);
+  }
   try {
     core.agentGui.sweep();
   } catch (e) {

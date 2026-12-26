@@ -40,6 +40,9 @@ export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_gat ON ctx_bridge (gateway, at) WHERE mid != ''");
   // 吊销了等每天清理的令牌 (#1043), 清理按它删, 不再 NOT IN 整表扫
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_gone (gid TEXT PRIMARY KEY) WITHOUT ROWID");
+  // 吊销时刻 (#23111): 每天的清理只划一道 "到期" 线, 到期的分批摊进半小时清理删, 不在一次 cron 里逐把删完; 老行没有时刻按 0 (已到期)
+  ensureColumns(sql, "ctx_gone", [["at", "INTEGER NOT NULL DEFAULT 0"]]);
+  sql.exec("CREATE INDEX IF NOT EXISTS ctx_gone_at ON ctx_gone (at)");
   // 按群开着的部分索引 (#21337): 读它的都改读内存 (bridge-open.ts), 删掉后每次转发, 改状态, 落定各少写一个索引行
   sql.exec("DROP INDEX IF EXISTS ctx_bridge_open");
   sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_settled ON ctx_bridge (done) WHERE ${SETTLED}`);
