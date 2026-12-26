@@ -1,40 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
-import { CtxService } from "../src/ctx/service";
-import { handleCtx } from "../src/ctx/route";
-import { BASE, OWNER_UID, chatCore } from "./chat-core";
-
-const WS = "w:team";
-const G1 = "1001";
-const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as const;
-const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
-
-function setup() {
-  const t = chatCore(["u_in", "u_b"]);
-  const host = { acceptWebSocket() {}, getWebSockets: () => [] };
-  const ctx = new CtxService(t.sql, host as never, () => t.core);
-  const hub = { of: () => ({ bases: () => [] }), push: { get: () => ({ ov: 1 }) }, live: { server: () => "hxoad/2.31.26" } };
-  Object.assign(t.core, { ctx, l2a: { on: () => false, get: () => hub, publish: () => undefined }, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed() {} } });
-  t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
-  t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
-  for (const u of ["u_in", "u_b"]) t.projects.joinWorkspace(WS, u, "member");
-  t.projects.ensureProject(proj("j:a"));
-  t.projects.place(G1, "j:a", 0);
-  const say = (uid: string, text: string, extra: Partial<Envelope> = {}) =>
-    t.core.pipeline.fromInput({ kind: "event", channel: G1, data: { title: text, severity: "normal" }, ...extra } as never, { source: { id: `user:${uid}`, name: uid, type: "user" }, by: uid }, ROUTE_ROOM);
-  const grant = async (perms = ["read", "listen", "send"], scope: CtxScope = { kind: "project", id: "j:a" }, uid = "u_in") => {
-    const r = await ctx.store.issue(uid, { kind: "local", name: "Codex", scope, perms: perms as never, ttlMs: 90 * 86_400_000 });
-    const get = async (path: string) => {
-      const url = new URL(`${BASE}/api/v1/ctx${path}`);
-      const res = await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${r.token}` } }), url);
-      const text = await res.text();
-      return { status: res.status, text, body: (text.startsWith("{") ? JSON.parse(text) : null) as Record<string, any> };
-    };
-    return { ...r, get };
-  };
-  return { ...t, say, grant };
-}
+import { type Envelope } from "@hx-aioa/protocol";
+import { G1, setup } from "./relay-core";
 // #1849: 取到的行里有撤回的 (撤回占了取数名额), 副本按页补时窗口条数对不上 Hub; 这时不给页模型, 副本照旧整份存
 test("#1849 议题页与议题范围群尾巴取到撤回行时不给页模型", async () => {
   const t = setup();

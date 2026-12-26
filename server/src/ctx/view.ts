@@ -152,7 +152,7 @@ export class CtxReader {
     if (out.format === "text" || (out.model && !model)) return textRes(r.text, r.cursor);
     const messages = r.shown.map((m) => (m.text ? { ...m, text: ctxClip(m.text, out.maxChars) } : m));
     const relay: CtxRelayModel | undefined = out.model && model
-      ? { window: model.win, limit: model.limit, maxChars: out.maxChars, budget: CTX_BUDGET_CHARS, prefix: model.prefix ?? "", text: r.text, ...(r.cursor !== undefined ? { cursor: r.cursor } : {}), ...(model.topics ? { topics: model.topics } : {}) }
+      ? { window: model.win, limit: model.limit, maxChars: out.maxChars, budget: CTX_BUDGET_CHARS, prefix: model.prefix ?? "", text: r.text, ...(r.cursor !== undefined ? { cursor: r.cursor } : {}), ...(model.topics ? { topics: model.topics } : {}), ...(this.filter?.rules.length ? {} : { snap: true as const }) }
       : undefined;
     return json({ ...extra, messages, ...(r.cursor !== undefined ? { cursor: r.cursor, omitted: r.omitted } : {}), ...(relay ? { relay } : {}) });
   }
