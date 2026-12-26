@@ -62,14 +62,14 @@ export class CtxStore {
   // 登记行 (#1869): 库里没有的新行 (与已在内存的登记行) 叠层可用时整行只记内存 + VPS, 不进库; claim 是派活判坑位后的占坑 (还没 mid), 叠层不可用时只在内存, 拿到 mid 一次插入
   bridge(b: Bridge, claim = false): void {
     this.bm.reset(b);
-    const can = this.vp.can(), had = this.vp.freshOf(b.gid, b.seq);
-    if (had || claim || (can && !this.bo.row(b.gid, b.seq) && !this.sql.exec("SELECT 1 FROM ctx_bridge WHERE gid = ? AND seq = ?", b.gid, b.seq).toArray().length)) {
+    const can = this.vp.can(), had = this.vp.freshOf(b.gid, b.seq), db = had || claim ? undefined : (this.bo.row(b.gid, b.seq) ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", b.gid, b.seq).toArray()[0]); // 内存不知道的行按主键读一次: 库里有就只改变了的列 (原来整行 upsert 重写各索引)
+    if (had || claim || (can && !db)) {
       if (can || claim) return void (agentsTouch(), this.held([this.vp.keep(b, !can)]));
       this.vp.land(() => undefined, (r) => r.gid === b.gid && r.seq === b.seq);
       return void this.wrote(writeBridge(this.sql, undefined, b)!);
     }
     this.flushHeld();
-    const cur = writeBridge(this.sql, this.vp.take([b]).get(`${b.gid}|${b.seq}`) ?? this.bo.row(b.gid, b.seq), b); // 叠层里的行按库里那一版比 (#1648)
+    const cur = writeBridge(this.sql, this.vp.take([b]).get(`${b.gid}|${b.seq}`) ?? db, b); // 叠层里的行按库里那一版比 (#1648)
     if (cur) this.wrote(cur); else this.onTasks?.(b.gid);
   }
 
