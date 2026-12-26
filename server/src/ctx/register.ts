@@ -144,8 +144,8 @@ export const saveCore =
     const n = handoffSize(next);
     if (n > HANDOFF_MAX) throw bad(errHandoffSize(n));
     const { updated: _u, ...body } = next;
-    core.chats.setMemory(handoffWho(grant), handoffBlank(next) ? "" : JSON.stringify(body), now);
-    return { handoff: next };
+    const saved = core.chats.setMemory(handoffWho(grant), handoffBlank(next) ? "" : JSON.stringify(body), now);
+    return { handoff: { ...next, updated: saved.updated || now } };
   };
 
 /** agent.handoff.inject 的 core: 有内容时渲染提示词 agent-handoff, 空包给空。 */
