@@ -127,5 +127,5 @@ test("没接成记录: 人员池与闸门多次合并只读一次 ctx_fail, 新�
   const r = row();
   withBridges(t.core, OWNER_UID, [r]);
   assert.equal(r.refused?.kind, "policy_refused");
-  assert.equal(t.n.fail, 1);
+  assert.equal(t.n.fail, 0, "写失败时汇总就地改, 不回读 ctx_fail (#1696)");
 });

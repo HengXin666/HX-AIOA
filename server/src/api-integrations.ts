@@ -16,7 +16,7 @@ export async function integrations(core: Core): Promise<Integration[]> {
   const groupOf = new Map<string, string>();
   for (const m of core.chats.chats()) for (const a of m.agents ?? []) groupOf.set(a.keyId, m.channel);
   const lastBySource = new Map<string, number>();
-  for (const ev of await core.store.recent(OVERVIEW_SCAN)) lastBySource.set(ev.source.id, Math.max(lastBySource.get(ev.source.id) ?? 0, ev.ts));
+  for (const ev of await core.store.latest(OVERVIEW_SCAN)) lastBySource.set(ev.source.id, Math.max(lastBySource.get(ev.source.id) ?? 0, ev.ts));
   const agents = core.agents.byKey();
   return core.registry.keys().map((k) => {
     const src = k.sourceId ? sources.get(k.sourceId) : undefined;

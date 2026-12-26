@@ -1,6 +1,6 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
 import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, type RevPage, tailAt, tailBefore, tailSince, tailTopicBefore } from "./store-rev";
-import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt } from "./store-pending";
+import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt, snapPatch } from "./store-pending";
 import { first, parse, strip, type Row } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 import { migrateLegacy } from "./event-text";
@@ -231,7 +231,9 @@ export class EventStore {
     this.topicStat?.statMove(undefined, out), this.revs.add(out, groupOf(out)), (this.revHi = 0);
     if (this.top !== null) this.top = Math.max(this.top, seq, out.rev ?? 0);
     if (this.tail?.length && seq >= this.tail[0]!.seq) this.tail = [...this.tail, out].sort((a, b) => a.seq - b.seq);
-    this.dropEdge(out.topic == null ? groupOf(out) : null);
+    const room = out.topic == null ? groupOf(out) : null;
+    if (room !== null) this.scan.forget(room); // 搜索段中间插了行 (#1687); 尾巴快照补这一行, 不删 (#1696)
+    this.inPlace(out, false);
     return out;
   }
 
@@ -445,15 +447,15 @@ export class EventStore {
     return this.edgeQ;
   }
 
-  // 原地改了某行 (seq 不变, 增量补不到): tail 在内存就写回快照; 冷实例只把快照里那一行换成新版 (#1534), 不再删快照逼下次整读; 不在窗口里的不用管
-  private inPlace(ev: Envelope): void {
-    this.scan.patch(ev, groupOf(ev));
+  // 改了或补进 seq 不超过快照头的行 (增量补不到): tail 在内存就写回快照; 冷实例只改快照里那一行 (#1534) 或按 seq 插进去 (#1696), 不再删快照逼下次整读
+  private inPlace(ev: Envelope, scan = true): void {
+    if (scan) this.scan.patch(ev, groupOf(ev));
     const edge = this.edge;
     if (this.tail || !edge) return this.saveEdge();
     this.edgeQ = this.edgeQ.then(async () => {
       const snap = await edge.get().catch(() => null);
-      const i = snap && snap.v === TAIL_V ? snap.rows.findIndex((x) => x.id === ev.id) : -1;
-      if (snap && i >= 0) await edge.put({ ...snap, rows: snap.rows.map((x, k) => (k === i ? ev : x)) }).catch(() => edge.drop().catch(() => undefined));
+      const rows = snap && snap.v === TAIL_V ? snapPatch(snap.rows, snap.head, snap.cap, ev) : null;
+      if (snap && rows) await edge.put({ ...snap, rows }).catch(() => edge.drop().catch(() => undefined));
     });
   }
 
