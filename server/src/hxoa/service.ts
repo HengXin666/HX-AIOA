@@ -5,6 +5,7 @@ import { ApiFail } from "../http";
 import { hxoaNet } from "./net";
 import { obj, str, toReach, toState, toToken, type Obj } from "./wire";
 import { ensureColumns } from "../schema";
+import type { TakenLabels } from "./push-live";
 import { HxoaSeenStore, type HxoaSeen } from "./seen-store";
 import { adoptLegacy, HT } from "./tables";
 
@@ -422,6 +423,7 @@ export class HxoaService {
     return { id: str(t, "id"), secret: str(t, "secret"), base: this.row(id).base };
   }
 
+  labels: TakenLabels | null = null; // 各台已有身份名的内存名单 (#1613), HxoaHub 接上; 没接时照旧读 /state
   /**
    * 建连接令牌: 一个工作区能有无限多连接, 重名不挡人, 避开已有身份名, 并发撞上再换下一个。
    * 先不读整份状态 (#1600): 名字没人用时挑中的就是它本身, 直接建; hxoad 回撞名才读一次 /state 拿已有身份名, 再按同一规则挑, 挑出的名字与先读再建逐字相同。
@@ -429,16 +431,25 @@ export class HxoaService {
   private async mint(id: string, ws: string, base: string, secret: boolean): Promise<Obj> {
     const r = this.row(id);
     const tok = await unseal(this.secret, r.token);
-    let taken: Set<string> | null = null;
+    // 已有身份名先用内存名单 (#1613, VPS 推来与列工作区读到的); 没有名单, 或名单下还撞第二次, 才读一次整份 /state
+    let taken = this.labels?.get(id, ws) ?? null;
+    let [read, hits] = [false, 0];
     for (let i = 1; ; i++) {
       const label = hxoaFreeLabel(base, taken ?? []);
       try {
         // 映射颁发的 (要密钥的) 是 Agent 的临时连接: hxoad 列表折叠, 闲置过交接期回收 (hxoa#87, #1063); 主人在插件里加的不带, 永不回收
-        return await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label, ...(secret ? { temp: true } : {}) }, secret });
+        const out = await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label, ...(secret ? { temp: true } : {}) }, secret });
+        this.labels?.add(id, ws, label);
+        return out;
       } catch (e) {
         if (i >= LABEL_TRIES || !(e instanceof ApiFail) || !e.message.includes(NAME_TAKEN)) throw e;
-        if (!taken) taken = new Set((await this.call(r.base, tok, "GET", STATE).then(toState, () => null))?.workspaces.find((w) => w.id === ws)?.tokens.map((t) => t.label));
-        taken.add(label);
+        if (!read && (!taken || ++hits > 1)) {
+          read = true;
+          const st = await this.call(r.base, tok, "GET", STATE).then(toState, () => null);
+          if (st) this.labels?.seed(id, st);
+          taken = new Set([...(taken ?? []), ...(st?.workspaces.find((w) => w.id === ws)?.tokens.map((t) => t.label) ?? [])]);
+        }
+        (taken ??= new Set()).add(label);
       }
     }
   }

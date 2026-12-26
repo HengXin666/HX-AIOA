@@ -26,7 +26,7 @@ import { RUNS_ASPECTS } from "./run-store";
 import { OverviewKeys, OVERVIEW_TOKEN_ROUTES } from "./overview-token";
 import { PROVISION_ASPECTS } from "./provision";
 import { REPO_ASPECTS, backfillRepos } from "./repo";
-import { PushLive } from "./push-live";
+import { PushLive, TakenLabels } from "./push-live";
 import { stable } from "../schema-ver";
 import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
@@ -58,6 +58,7 @@ export class HxoaHub {
   // hxoad 推送 (#612 P10): 登记与令牌事件审计落库, 心跳与在线只在内存
   readonly push: PushStore;
   readonly live = new PushLive();
+  readonly taken = new TakenLabels(); // 各台已有身份名 (#1613), 建连接令牌挑空名不读整份 /state
   // 总览只读令牌的签名密钥 (#1115 P2)
   readonly ovKeys: OverviewKeys;
   readonly ovGate = new ForwardGate();
@@ -112,6 +113,7 @@ export class HxoaHub {
     let s = this.accts.get(uid);
     // 出网经 gwReplay (#1590): Worker 代取过的 GET 在那次请求的作用域里按地址重放, 作用域外照常出网
     if (!s) this.accts.set(uid, (s = new HxoaService(this.env, this.sql, uid, gwReplay(this.net ?? hxoaNet.fetch))));
+    s.labels = this.taken;
     return s;
   }
 
