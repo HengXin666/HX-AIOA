@@ -10,7 +10,7 @@
     {
       "id": "spec-model",
       "when": ["^protocol/src/v1/spec-model\\.ts$", "^server/src/prompts/(store|spec-api)\\.ts$"],
-      "then": ["client/web/src/core/prompt-models.ts", "client/web/src/ui/me/PromptModels.tsx", "client/web/src/ui/me/prompts-mock.ts", "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SpecModels.kt", "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/settings/PromptModelsView.kt", "protocol/fixtures/spec-model/sample.json (tools/gen-spec-model.ts)", "docs/api/prompts.md 第 4 节"],
+      "then": ["client/web/src/core/prompt-models.ts", "client/web/src/ui/me/PromptModels.tsx", "client/web/src/ui/me/prompts-mock.ts", "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SpecModels.kt", "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/settings/PromptModelsView.kt", "protocol/fixtures/spec-model/sample.json (tools/gen-spec-model.ts)", "docs/api/prompts.md 第 5 节"],
       "why": "特化模型的形状或解析变了: Web, 安卓与样例要一起跟"
     },
     {
