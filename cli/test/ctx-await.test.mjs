@@ -39,6 +39,8 @@ test("ctx await 一条 WS: 服务端按群过滤, 跳过自己的, 别人一回�
     assert.equal(ws.length, 1);
     assert.deepEqual(ws[0].query, { cursor: "5001", room: "g1" });
     assert.deepEqual(reads(srv), []);
+    // 令牌 id 登录时已存 (#1719): 只有 login 那一次问 ctx/me
+    assert.equal(srv.reqs.filter((q) => q.method === "GET" && q.path === `${CTX}/me`).length, 1);
   } finally {
     await srv.close();
   }

@@ -36,7 +36,8 @@ export async function awaitReply(p, v, [room], io = { call, wait: streamWait, ou
   const after = posInt(v.after, "--after ");
   const topic = v.topic === undefined ? undefined : posInt(v.topic, "--topic ");
   const deadline = v.timeout === undefined ? Infinity : Date.now() + posInt(v.timeout, "--timeout ") * 1000;
-  const me = (await io.call(p, "GET", `${PATH_CTX}/me`)).id;
+  // 自己的令牌 id 登录时已存 (#1719), 每次挂起不再为它叫醒 Hub; 没存 (旧配置, 环境变量令牌) 才问 ctx/me
+  const me = p.id || (await io.call(p, "GET", `${PATH_CTX}/me`)).id;
   io.note(`挂起等 ${topic ? `议题 #${topic}` : room} 里 #${after} 之后的回复${v.from ? ` (只认 ${v.from})` : ""}`);
   const filters = { room, ...(topic ? { topic: String(topic) } : {}) };
   let r;
