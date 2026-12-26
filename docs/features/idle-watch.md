@@ -7,6 +7,7 @@
 - 时机: 搭半小时 cron (`server/src/cron.ts` `halfHourly`), 不新增定时器。
 - 扫什么 (切点 `ctx.idle.scan`, core `server/src/ctx/idle-run.ts` `scanCore`, 判定 `server/src/ctx/idle-watch.ts` `idleJudge`): 主人有桥接或调度令牌 (有 `dispatch` 权限的外接令牌) 的群里的进行中议题。
   - 议题里没人在干活且 30 分钟 (`IDLE_AFTER_MS`) 没动静: 卡点, 原因按已有记录写 (叫不醒, 出错原因, 空闲, 派活失败四类 策略拒接 / 工作区没开 / 没额度 / 超时没回应, 都没有就写 "议题里没有接入的 Agent")。
+  - 后面接 "空闲可点名: A (议题 #x), B (群里待命)" (#1853): 同群空闲的接入, 本议题的在前, 有回合在跑的不列, 最多 `IDLE_SPARE_MAX` (5) 个; 只摆清谁空闲, 由派活的人在议题里 @ 它, 系统不自动派; 名单不进去重键。
   - 桥接待报到超时 (送达后 15 分钟没报到, 人员池记超时未回复, 不算忙, #1853): 这里单列成卡点; 判卡点前先自动换人 (`server/src/ctx/auto-swap.ts`), 提醒里是换过之后的样子。
   - 看板 (#1062) 进行中, 负责人是桥接 Agent 且已空闲 30 分钟。
   - 议题关联链接里的 GitHub issue / PR 全部已关闭或合入: 提示可结单 (主人的 GitHub 授权, 每批 40 个一次 GraphQL), 不自动结。
