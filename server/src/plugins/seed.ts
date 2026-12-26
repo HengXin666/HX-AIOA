@@ -54,13 +54,13 @@ function safeList(members?: () => string[]): string[] {
   }
 }
 
-/** Hub 装配插件相关的三件: 安装记录, 内核 (带升级迁移种子), 插件数据 (d1 给了: 声明存 D1 的插件存那里, #1438)。 */
-export function pluginParts(sql: SqlStorage, ownerId: () => string, members?: () => string[], d1?: Omit<PDataD1Opts, "plugins">): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
+/** Hub 装配插件相关的三件: 安装记录, 内核 (带升级迁移种子), 插件数据 (d1 给了: 声明存 D1 的插件存那里, #1438); ev: 部署配了群消息存储服务 (#1649)。 */
+export function pluginParts(sql: SqlStorage, ownerId: () => string, members?: () => string[], d1?: Omit<PDataD1Opts, "plugins">, ev = false): { plugins: PluginStore; kernel: PluginKernel; pdata: PDataStore; psettings: PluginSettings; trust: TrustStore; shares: ShareStore } {
   const plugins = new PluginStore(sql);
   const allow = new AllowStore(sql);
   const kernel = new PluginKernel(allow, () => legacySeed(plugins, ownerId()), (rows) => {
     // 先迁移再升快照: 迁移写了白名单就按新白名单升, 两件都做 (#1460)
-    const seeded = seedBuiltins(allow, ownerId, Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) });
+    const seeded = seedBuiltins(allow, ownerId, Date.now(), { has: (id) => !!plugins.get(id), remove: (id) => plugins.remove(id), hasTodos: () => hasTodos(sql), members: () => safeList(members) }, ev);
     return refreshBuiltins(allow, seeded ? allow.allows() : rows) || seeded;
   });
   return { plugins, kernel, pdata: new PDataStore(sql, pdataAts(), d1 && { ...d1, plugins: pdataD1Plugins() }), psettings: new PluginSettings(sql), trust: new TrustStore(sql), shares: new ShareStore(sql) };
