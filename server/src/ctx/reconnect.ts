@@ -15,7 +15,7 @@ import type { CtxReq } from "./route";
 // 不看议题开没开, 不看它在群里待命还是在跑: 旧令牌先收回 (它马上读不到群), 新令牌照新接的走 (移组改名, 铸令牌, 签工作区登录, 接入说明直送它本人)。
 const DISPATCH = "dispatch";
 const BRIDGE_KIND = "cloud-user";
-const ERR_GONE = "外接令牌不存在";
+const ERR_GONE = "外接令牌不存在 (已取消或已重开过; hxaioa ctx bridges 看它现在的令牌)";
 const ERR_NOT_BRIDGE = "它不是经网关调度接进来的 Agent (没有网关账号), 没法自动重新接; 结束后按原方式重新接入";
 const ERR_NOT_ROOM = "它不是接在群或议题里的 Agent";
 const ERR_WHO = "只有接入它的人能取消重开";
