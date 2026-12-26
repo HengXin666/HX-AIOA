@@ -112,6 +112,9 @@ test("在读列表带令牌名与产品; 发的消息来源盖上种类, 令牌�
   const ev = t.store.bySeq(seq)!;
   assert.equal(ev.source.type, CTX_SOURCE_TYPE);
   assert.equal(ev.source.kind, "cloud-user");
+  // 头像随信封走 (#1839): 与在读列表同一个, 手机系统推送照它画
+  assert.ok(ev.source.face && Object.keys(ev.source.face).length);
+  assert.deepEqual(ev.source.face, bot!.face);
 });
 
 test("开库时按数据改正种类: #534 补成本地的 Hark 令牌变成用户触发, 其余不动", () => {
