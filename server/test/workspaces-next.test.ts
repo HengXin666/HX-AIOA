@@ -8,19 +8,15 @@ import { workspacesViaWorker } from "../src/ctx/workspaces";
 const U = "https://aioa.example.com/api/v1/ctx/workspaces";
 const plan = [{ url: "https://h1.example.com/state", token: "t", ms: 1000 }];
 
-test("第一次两拍, 回包头带下一次清单且不给调用方; 记着后一拍; Hub 不再给清单就忘掉", async () => {
+test("第一次照原路一拍 (带 next 头, 不带 plan 头), 回包头带下一次清单且不给调用方; 记着后一拍代取; Hub 不再给清单就忘掉", async () => {
   const seen: Request[] = [];
   let next: unknown = plan;
   const hub = {
     fetch: async (r: Request) => {
       seen.push(r);
-      if (r.method === "GET") {
-        const res = Response.json({ fetch: plan });
-        res.headers.set(HEADER_GW_PLAN, "1");
-        return res;
-      }
       const res = Response.json({ workspaces: [] });
-      if (r.headers.get(HEADER_GW_FILL) === "1" && r.headers.get(HEADER_GW_NEXT) === "1") res.headers.set(HEADER_GW_NEXT, JSON.stringify(next));
+      if (r.method === "GET") assert.equal(r.headers.get(HEADER_GW_PLAN), null, "不再先问清单");
+      if ((r.method === "GET" || r.headers.get(HEADER_GW_FILL) === "1") && r.headers.get(HEADER_GW_NEXT) === "1") res.headers.set(HEADER_GW_NEXT, JSON.stringify(next));
       return res;
     },
   };
@@ -31,7 +27,7 @@ test("第一次两拍, 回包头带下一次清单且不给调用方; 记着后�
     return (await workspacesViaWorker(hub, req, new URL(U), new Headers(req.headers), net, () => undefined, cache, now))!;
   };
   const a = await call(1_000);
-  assert.deepEqual(seen.map((r) => r.method), ["GET", "POST"]);
+  assert.deepEqual(seen.map((r) => r.method), ["GET"], "没记着一拍");
   assert.equal(a.headers.get(HEADER_GW_NEXT), null, "下一次清单不给调用方");
   seen.length = 0;
   await call(2_000);
@@ -41,5 +37,5 @@ test("第一次两拍, 回包头带下一次清单且不给调用方; 记着后�
   await call(3_000);
   seen.length = 0;
   await call(4_000);
-  assert.deepEqual(seen.map((r) => r.method), ["GET", "POST"], "清单空了就回到先问");
+  assert.deepEqual(seen.map((r) => r.method), ["GET"], "清单空了就回到照原路一拍");
 });

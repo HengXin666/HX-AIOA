@@ -29,9 +29,13 @@ export async function workspaces(c: CtxReq): Promise<Response> {
   return json(await agentWorkspaces(c.core, { grant: c.grant, token: bearerOf(c.req), ...(prompt ? { prompt } : {}) }));
 }
 
-/** GET 路由: Worker 带 plan 头时回要代取的 /state 清单 (切点 agent.workspaces.prefetch); 清单空或没带头照原路。 */
+/** GET 路由: Worker 没记着清单时带 next 头一拍进来 (#23241 第四刀), 照原路列完, 回包头交下次的 /state 清单; 旧 Worker 带 plan 头仍回清单 (部署交替期)。 */
 export async function workspacesRoute(c: CtxReq): Promise<Response> {
-  if (c.req.headers.get(HEADER_GW_PLAN) !== ON) return workspaces(c);
+  if (c.req.headers.get(HEADER_GW_PLAN) !== ON) {
+    const res = await workspaces(c);
+    if (c.req.headers.get(HEADER_GW_NEXT) === ON && res.ok) res.headers.set(HEADER_GW_NEXT, JSON.stringify((await agentWorkspacesPrefetch(c.core, { grant: c.grant })).fetch));
+    return res;
+  }
   needRead(c);
   const { fetch: list } = await agentWorkspacesPrefetch(c.core, { grant: c.grant });
   if (!list.length) return workspaces(c);
@@ -75,21 +79,24 @@ function remember(cache: Map<string, { list: GwFetch[]; at: number }>, who: stri
   cache.set(who, { list, at: now });
 }
 
-/** Worker 侧: 记着清单就一拍, 否则先问清单; 自己等各台 /state, 再把原文交回内部路径; 回包带的代做清单在后台做完送回, 下一次的清单记下 (不给调用方); 不是这个接口或清单空时原样回 Hub 的答复。 */
+/** Worker 侧: 记着清单就一拍代取, 没记着照原路一拍进 Hub; 自己等各台 /state, 再把原文交回内部路径; 回包带的代做清单在后台做完送回, 下一次的清单记下 (不给调用方); 不是这个接口或清单空时原样回 Hub 的答复。 */
 export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch, waitUntil: (p: Promise<unknown>) => void = () => undefined, cache = plans, now = Date.now()): Promise<Response | null> {
   if (req.method !== GET || url.pathname !== PATH_CTX_WORKSPACES || req.headers.has(HEADER_UPGRADE)) return null;
   const who = await gwNextWho(req.headers.get("Authorization"));
   const hit = who ? cache.get(who) : undefined;
   const known = hit && now - hit.at <= GW_NEXT_TTL_MS ? hit.list : null;
-  let list: GwFetch[];
-  if (known) list = known;
-  else {
+  // 没记着清单也只一拍 (#23241 第四刀): 照原路 GET, 在 Hub 里等各台 /state, 回包头带下次的清单, 记下并剥掉; 不再先问清单再交回
+  if (!known) {
     const ask = new Headers(headers);
-    ask.set(HEADER_GW_PLAN, ON);
-    const first = await hub.fetch(new Request(req, { headers: ask }));
-    if (first.headers.get(HEADER_GW_PLAN) !== ON) return (who && cache.delete(who), first);
-    list = ((await first.json()) as { fetch: GwFetch[] }).fetch;
+    if (who) ask.set(HEADER_GW_NEXT, ON);
+    const res = await hub.fetch(new Request(req, { headers: ask }));
+    remember(cache, who, res.ok ? res.headers.get(HEADER_GW_NEXT) : null, now);
+    if (!res.headers.has(HEADER_GW_NEXT)) return res;
+    const out = new Response(res.body, res);
+    out.headers.delete(HEADER_GW_NEXT);
+    return out;
   }
+  const list: GwFetch[] = known;
   const { hits } = await gwFetchAll(list, net);
   const to = new URL(url);
   to.pathname = PATH_CTX_WORKSPACES_FILL;
