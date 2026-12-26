@@ -3,7 +3,7 @@ import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FO
 import type { GrantAdvices } from "../ctx/grant-points";
 import { type Core, type Handler, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
-import { stable } from "../schema-ver";
+import { stableBy, unstableBy } from "../schema-ver";
 import { personOf } from "../plugins/who";
 import { say } from "../prompts/book";
 import { grantPicks, logicalOf, mappedKeys, reclaim } from "./logical";
@@ -25,8 +25,9 @@ export class GrantWsStore {
   }
 
   rows(grant: string): Row[] {
-    // ctx/me 每次要读三遍 (#22727): 只有本 DO 写这张表, 按稳定结果读, 勾选或收回才作废
-    return stable<Row>(this.sql, HT.grantWs, `SELECT grant, key, conn, ws, name, host, path, u FROM ${HT.grantWs} WHERE grant = ? ORDER BY ord`, grant);
+    // ctx/me 每次要读三遍 (#22727): 只有本 DO 写这张表, 按稳定结果读;
+    // #1886: 按外接令牌记, 勾选或收回只作废那一把 (原来表上任何一把的写都作废全部令牌, 下一次各自整份重读)
+    return stableBy<Row>(this.sql, HT.grantWs, grant, `SELECT grant, key, conn, ws, name, host, path, u FROM ${HT.grantWs} WHERE grant = ? ORDER BY ord`, grant);
   }
 
   /** 直授的换成映射绑定的形状 (带远端键), 交给 agent.workspaces 的并集。 */
@@ -55,23 +56,24 @@ export class GrantWsStore {
     this.onWrite?.(grant);
     this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant);
     items.forEach((w, i) => this.sql.exec(`INSERT INTO ${HT.grantWs} (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, grant, w.key, w.conn, w.ws, w.name, w.host, w.path, uid, i));
+    unstableBy(this.sql, HT.grantWs, grant);
   }
 
   /** 指向某个工作区的直授全部去掉 (#1327 drop 清理), 回去掉几行。 */
   dropWs(conn: string, ws: string): number {
     // 只让真被删了直授的那几把作废 ctx/me (#1794)
     const hit = this.sql.exec<{ grant: string }>(`DELETE FROM ${HT.grantWs} WHERE conn = ? AND ws = ? RETURNING grant`, conn, ws).toArray();
-    for (const g of new Set(hit.map((r) => r.grant))) this.onWrite?.(g);
+    for (const g of new Set(hit.map((r) => r.grant))) (this.onWrite?.(g), unstableBy(this.sql, HT.grantWs, g));
     return hit.length;
   }
 
   drop(grant: string): void {
-    if (this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant).rowsWritten > 0) this.onWrite?.(grant);
+    if (this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE grant = ?`, grant).rowsWritten > 0) (this.onWrite?.(grant), unstableBy(this.sql, HT.grantWs, grant));
   }
 
   purge(uid: string): number {
     const n = this.sql.exec(`DELETE FROM ${HT.grantWs} WHERE u = ?`, uid).rowsWritten;
-    if (n > 0) this.onWrite?.();
+    if (n > 0) (this.onWrite?.(), unstableBy(this.sql, HT.grantWs));
     return n;
   }
 }
