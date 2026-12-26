@@ -8,9 +8,17 @@ export type CtxReach = { ok: boolean; at: number; reason?: string };
 export type CtxOnlineState = "working" | "standby" | "offline";
 export type CtxOnline = { state: CtxOnlineState; label: string; reason?: string };
 export const CTX_ONLINE_LABEL: Record<CtxOnlineState, string> = { working: "工作中", standby: "在线 · 待命", offline: "离线" };
-// 连通结论这么久内算数; 服务端过了一半就重新探测, 右栏开着时客户端隔 CTX_REACH_POLL_MS 重读一次
+// 连通结论这么久内算数; 服务端过了一半就重新探测
 export const CTX_REACH_FRESH_MS = 5 * 60_000;
-export const CTX_REACH_POLL_MS = 60_000;
+// 连通变了 (通断, 原因) 或结论比上次推的新了半个新鲜期, 服务端推给看得到这个 Agent 的群成员 (#1719 第三刀), 右栏不再每分钟重读
+export const CTX_REACH_FRAME = "ctx_reach";
+export const CTX_REACH_PUSH_MS = CTX_REACH_FRESH_MS / 2;
+export type CtxReachFrame = { t: typeof CTX_REACH_FRAME; channel: string; bot: string; reach: CtxReach };
+/** 右栏下一次要重读在读 (让服务端补探) 的时刻: 最早一个连通结论过半个新鲜期时; 一个结论都没有给 null (等推送, 不空转)。 */
+export function reachDueAt(reaches: readonly (CtxReach | undefined)[]): number | null {
+  const ats = reaches.flatMap((r) => (r ? [r.at + CTX_REACH_PUSH_MS] : []));
+  return ats.length ? Math.min(...ats) : null;
+}
 export const REACH_REASON = { net: "连不上网关", auth: "网关拒绝了访问令牌", blocked: "出口被上游拦了", down: "网关出错", stale: "很久没连上网关" } as const;
 const REASON_MAX = 80;
 
