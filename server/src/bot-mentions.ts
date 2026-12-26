@@ -10,9 +10,8 @@ import type { Core } from "./core";
  * 只认人: 机器人之间仍只靠显式 --mention 交接 (#330), 免得正文提一句就互相触发。人发的与 HTML 卡片不过这个切点。
  */
 export async function botTextMentions(core: Core, ev: Envelope): Promise<Envelope> {
-  if (!isBotSource(ev.source) || ev.kind !== "event" || !ev.channel || ev.data.html) return ev;
-  const text = ev.data.summary ?? ev.data.title;
-  if (!text || !/[@＠]/.test(text)) return ev;
+  if (!wantsTextMentions(ev)) return ev;
+  const text = (ev.data.summary ?? ev.data.title)!;
   const mentions = ev.mentions ?? [];
   const out = await aop.run(core, "message.mention.text", { room: ev.channel, source: ev.source, text, mentions, people: roomPeople(core, ev.channel) }, async (x) => {
     const r = textMentions(x.text, x.people);
@@ -23,6 +22,13 @@ export async function botTextMentions(core: Core, ev: Envelope): Promise<Envelop
   if (ev.data.summary !== undefined || out.text !== data.title) data.summary = out.text;
   const ids = roomMentions(out.mentions, () => true);
   return { ...ev, data, ...(ids.length ? { mentions: ids } : {}) };
+}
+
+/** 同步预判 (入库路径不为每条消息多等一拍): 机器人发的, 不是 HTML 卡片, 正文里有 @ 才过切点。 */
+export function wantsTextMentions(ev: Envelope): ev is Envelope & { kind: "event"; channel: string } {
+  if (!isBotSource(ev.source) || ev.kind !== "event" || !ev.channel || ev.data.html) return false;
+  const text = ev.data.summary ?? ev.data.title;
+  return !!text && /[@＠]/.test(text);
 }
 
 /** 本群的人: 群主与成员, 显示名与账号名都认。 */
