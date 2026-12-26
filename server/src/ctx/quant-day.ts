@@ -1,24 +1,27 @@
 import { QUANT_DAY_MS, quantDayOf, type QuantDayBody } from "@hx-aioa/protocol";
 
-// 每日汇总 (#1736): 调度与回执各一天一行 (群 -> 第几小时 -> 计数), 让 "比上一个 3 天" 成立; 一行只写一次, 读一遍后常驻内存
+// 每日汇总 (#1736): 调度与回执各一天一行 (群 -> 第几小时 -> 计数), 让 "比上一个 3 天" 成立; 一行只写一次, 头一次用到时读留存天数内的行后常驻内存
 const TABLE = "CREATE TABLE IF NOT EXISTS quant_day (day TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (day, kind)) WITHOUT ROWID";
 const PUT = "INSERT INTO quant_day (day, kind, body) VALUES (?, ?, ?) ON CONFLICT (day, kind) DO NOTHING";
-// 留 30 天, 比上一期只用到 6 天前
-const KEEP_DAYS = 30;
+// 比上一期只用到 6 天前, 留 8 天: 换实例后头一次读最多 16 行
+const KEEP_DAYS = 8;
+const LOAD = "SELECT day, kind, body FROM quant_day WHERE day >= ?";
+const DROP = "DELETE FROM quant_day WHERE kind = ? AND day < ?";
+const cutOf = (dayStart: number): string => quantDayOf(dayStart - KEEP_DAYS * QUANT_DAY_MS);
 export type QuantKind = "dispatch" | "receipt";
 export type QuantDay = { day: string; body: QuantDayBody };
 
 const mem = new WeakMap<SqlStorage, Map<QuantKind, Map<string, QuantDayBody>>>();
 
-/** 建表并读进内存: Hub 的 init 里先跑一次 (#1751), 请求里只剩内存判断。 */
-export const quantDaySchema = (sql: SqlStorage): void => void daysOf(sql, "dispatch");
+/** 建表: Hub 的 init 里先跑一次 (#1751); 行不在 init 里读, 免得每次冷唤醒都读 (只有看统计, 人员池的那次唤醒才读)。 */
+export const quantDaySchema = (sql: SqlStorage): void => void sql.exec(TABLE);
 
 function daysOf(sql: SqlStorage, kind: QuantKind): Map<string, QuantDayBody> {
   let by = mem.get(sql);
   if (!by) {
     sql.exec(TABLE);
     by = new Map();
-    for (const r of sql.exec<{ day: string; kind: string; body: string }>("SELECT day, kind, body FROM quant_day").toArray()) {
+    for (const r of sql.exec<{ day: string; kind: string; body: string }>(LOAD, cutOf(dayStartOf(Date.now()))).toArray()) {
       const m = by.get(r.kind as QuantKind) ?? by.set(r.kind as QuantKind, new Map()).get(r.kind as QuantKind)!;
       m.set(r.day, JSON.parse(r.body) as QuantDayBody);
     }
@@ -37,8 +40,9 @@ export function putQuantDay(sql: SqlStorage, kind: QuantKind, dayStart: number, 
   if (m.has(day)) return;
   sql.exec(PUT, day, kind, JSON.stringify(body));
   m.set(day, body);
-  const cut = quantDayOf(dayStart - KEEP_DAYS * QUANT_DAY_MS);
-  for (const d of m.keys()) if (d < cut) (m.delete(d), sql.exec("DELETE FROM quant_day WHERE day = ? AND kind = ?", d, kind));
+  const cut = cutOf(dayStart);
+  for (const d of m.keys()) if (d < cut) m.delete(d);
+  sql.exec(DROP, kind, cut);
 }
 
 export const hasQuantDay = (sql: SqlStorage, kind: QuantKind, dayStart: number): boolean => daysOf(sql, kind).has(quantDayOf(dayStart));
