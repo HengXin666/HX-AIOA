@@ -763,7 +763,12 @@
     "client/web/src/ui/overview/gh/parts.tsx": "写死: #1733 主人 #24355 要求 Web 端 GitHub 恢复原版 (外观, 占位, 悬浮读数照 #1243 前), 取回原手写组件; 数据仍读 /api/v1/github/*, 服务端插件 views 不动",
     "client/web/src/ui/resources/GhQuota.tsx": "写死: #1733 主人 #24355 要求 Web 端 GitHub 恢复原版 (外观, 占位, 悬浮读数照 #1243 前), 取回原手写组件; 数据仍读 /api/v1/github/*, 服务端插件 views 不动",
     "protocol/src/v1/notice.ts": "notice.emit",
-    "server/src/notice/emit.ts": "notice.emit"
+    "server/src/notice/emit.ts": "notice.emit",
+    "protocol/src/v1/idle-watch.ts": "ctx.idle.scan",
+    "server/src/cloud-agent/quota-known.ts": "ctx.dispatch.agents",
+    "server/src/ctx/quota-fill.ts": "ctx.dispatch.agents",
+    "server/src/ctx/idle-watch.ts": "ctx.idle.scan",
+    "server/src/ctx/idle-run.ts": "ctx.idle.alert"
   },
   "raise": {
     "路由常量": {
