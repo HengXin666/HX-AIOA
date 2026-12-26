@@ -10,7 +10,7 @@ import { gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
-import { agentGate, reuseBridge, withBridges } from "./pool";
+import { agentGate, bridgeWs, reuseBridge, wsLanded, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -391,7 +391,7 @@ function parseBridge(raw: unknown): CtxDispatchBridgeReq {
   const name = typeof b.name === "string" ? b.name.trim() : "";
   if (!CTX_AGENT_NAME_RE.test(name)) throw bad(`name 必填: ${CTX_AGENT_NAME_HINT}`);
   if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
-  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), name, ...(b.workspace === true ? { workspace: true } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
+  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), name, ...bridgeWs(b), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
 }
 
 /** ctx.dispatch.bridge 的 core: 以颁发人名义给网关 Agent 颁桥接令牌 (范围 = 群或议题), 接入说明 (含它自己的 ctx 令牌与工作区登录) 由服务端直送到它账号的新对话; 调度方拿不到令牌明文。送不到收回令牌, 502。 */
@@ -496,5 +496,5 @@ export async function dispatchBridge(c: CtxReq): Promise<Response> {
   if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
   // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明; 一次接入里改令牌只改内存, 末了每把写一次行 (#1626)
   const key = cid ? `${c.grant.id}\nbridge\n${cid}` : undefined;
-  return json(await dedupeSend<CtxDispatchBridged>(key, () => c.core.ctx.store.batchGrants(() => aop.run(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url)))));
+  return json(await dedupeSend<CtxDispatchBridged>(key, () => c.core.ctx.store.batchGrants(() => aop.run(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url))).then((out) => wsLanded(c.core, req, out))));
 }

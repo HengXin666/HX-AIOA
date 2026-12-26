@@ -209,6 +209,15 @@ test("ctx dispatch 走桥接接进议题; release 让它回群; ask 提醒不用
     assert.deepEqual(sentBody, { gateway: "gw1", agentId: "bot1", room: "1", topic: 7, name: "助理-甲", workspace: true });
     assert.ok(typeof cid === "string" && cid.length > 0, "#998 自动带 cid");
     assert.match(d.stdout, /^已移到 AIOA使用中\/Hark\/调度中, 改名 助理-甲\n.*ctx:ctx_new.*议题 #7, /);
+    // #1636 不写 --workspace 也默认带; --readonly 明说只读; 两个都写报错
+    const bare = await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--name", "助理-乙"]);
+    assert.equal(bare.code, 0, bare.stderr);
+    const { cid: _c1, ...bareBody } = srv.reqs.filter((r) => r.path === `${CTX}/dispatch-bridge`).at(-1).body;
+    assert.deepEqual(bareBody, { gateway: "gw1", agentId: "bot1", room: "1", name: "助理-乙", workspace: true });
+    assert.equal((await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--name", "助理-丙", "--readonly"])).code, 0);
+    const { cid: _c2, ...roBody } = srv.reqs.filter((r) => r.path === `${CTX}/dispatch-bridge`).at(-1).body;
+    assert.deepEqual(roBody, { gateway: "gw1", agentId: "bot1", room: "1", name: "助理-丙", workspace: false, readonly: true });
+    assert.equal((await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--name", "助理-丁", "--readonly", "--workspace"])).code, 1);
     const rel = await run(dir, srv.base, ["ctx", "release", "ctx_new", "room"]);
     assert.equal(rel.code, 0, rel.stderr);
     assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/grants/ctx_new/release`).body, { action: "room" });
@@ -331,7 +340,7 @@ test("ctx agents --pick 带 pick=1, 列出档与统计; dispatch auto 选第一�
     assert.match(d.stderr, /auto 选了 前端-甲 \(gw1\/bot7\) \[已接入 额度充足\]/);
     assert.doesNotMatch(d.stderr, /只剩小额度/);
     const { cid: _c, ...body } = srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body;
-    assert.deepEqual(body, { gateway: "gw1", agentId: "bot7", room: "1", name: "后端-乙" });
+    assert.deepEqual(body, { gateway: "gw1", agentId: "bot7", room: "1", name: "后端-乙", workspace: true });
   } finally {
     await srv.close();
   }

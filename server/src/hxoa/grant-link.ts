@@ -2,6 +2,7 @@ import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, ty
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
+import { ERR_BRIDGE_NO_WS } from "../ctx/constants";
 import { kindPermsOk } from "../perm";
 import { adapterFor, workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -15,6 +16,8 @@ import { Serial } from "./session";
 const ERR_KIND = "只有用户触发的云 Agent 经映射接入工作区; 本地 Agent 本来就在本机目录里";
 const ERR_NO_MAPPING = "这里没有工作区映射, 先在项目, 域或群的设置里建一条";
 const ERR_WS_SCOPE = "范围是整个工作区 (多个项目), 不经项目映射接工作区";
+const ERR_NOT_OWNER = "这里的工作区映射不在调度令牌颁发人名下";
+const UNPROCESSABLE = 422;
 const NOT_FOUND = 404;
 const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
@@ -158,10 +161,16 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     hub.status.drop(m);
     return { ...out, workspace: { tok: issued[0]!.id }, workspaceReport: report };
   },
+  // #1636 接人前先核: 这里有工作区映射且在颁发人名下才接, 否则不移组不改名不发令牌, 当场说清
   "ctx.dispatch.bridge": async (hub, jp, next, ctx) => {
+    const { req, grant: by } = jp.input;
+    if (!req.workspace) return next();
+    const core = ctx.core();
+    const place = grantPlace(core, { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) });
+    const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
+    if (!m || m.owner !== by.uid) throw new ApiFail(UNPROCESSABLE, CODE_BAD_REQUEST, `${ERR_BRIDGE_NO_WS}: ${m ? ERR_NOT_OWNER : ERR_NO_MAPPING}; 只想让它只读看看就加 --readonly`);
     const out = await next();
-    if (!jp.input.req.workspace) return out;
-    const grant = bridgeWorks(ctx.core(), hub, jp.input.grant, out.grant.id);
+    const grant = bridgeWorks(core, hub, by, out.grant.id);
     return grant ? { ...out, grant } : out;
   },
   "agent.grant.revoke": async (hub, jp, next) => {

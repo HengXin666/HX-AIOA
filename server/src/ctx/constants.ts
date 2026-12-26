@@ -83,3 +83,6 @@ export const ERR_TARGET_KIND = "这种 Agent 不能经网关直送, 只能复制
 export const connectDeliverTitle = (name: string) => `接入 ${name}`;
 export const ERR_CTX_NO_GATEWAY = "没有可用的云 Agent 网关: 先在云 Agent 页接入它所在的网关";
 export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用不了。先注册主人账号再颁发";
+// #1636 调度接人默认带工作区: 只读要明说, 带不上当场拦
+export const ERR_BRIDGE_READONLY = "不带工作区接进来的人连不上工作区, 开不了单也推不了分支; 只想让它只读看看, 请求体写 readonly: true (命令行 --readonly) 明确确认";
+export const ERR_BRIDGE_NO_WS = "工作区没接上, 没接人: 接进来的人连不上工作区, 开不了单也推不了分支";
