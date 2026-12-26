@@ -16,6 +16,11 @@ export { PATH_DISPATCH };
 export { PATH_DISPATCH_BRIDGE };
 const pathRelease = (id) => `${PATH_CTX}/grants/${enc(id)}/release`;
 const RELEASE_ACTIONS = ["room", "revoke"];
+// 取消重开 (#1821): 来源 protocol/src/v1/ctx.ts PATH_CTX_GRANT_RECONNECT_BY_CTX
+const pathReconnect = (id) => `${PATH_CTX}/grants/${enc(id)}/reconnect`;
+const RECONNECT_USAGE = "用法: hxaioa ctx reconnect <令牌id|名字> | --stale  (--stale 把没带工作区的旧接入都取消重开)";
+const wsNote = (r) => (r.workspace ? "带上了工作区, 它查 hxaioa workspaces 就有登录" : `没带上工作区${r.workspaceReport?.length ? ` (${r.workspaceReport.map((w) => `${w.name}: ${w.reason ?? w.state}`).join("; ")})` : ""}`);
+const reconnectLine = (r) => `${r.grant.name}: 旧接入 ctx:${r.old} 已取消, 重新接入为 ctx:${r.grant.id}, ${wsNote(r)}; 接入说明已直送它本人`;
 const ASK_NOT_DISPATCH = "提醒: ask 只用于探活 / 问额度, 派活用 hxaioa ctx dispatch <Agent> --room <群> [--topic id], 接好后在群里 @ 它 (#893)";
 // 等回复走推送 (#1169): 订全局流的 ctx_ask 帧 (来源 protocol/src/v1/ctx-stream.ts CTX_ASK_KIND), WS 不通用 ?wait= 长轮询 (上限同 CTX_STREAM_MAX_WAIT_S)
 const ASK_KIND = "ask_reply";
@@ -327,7 +332,24 @@ export const DISPATCH_SUB = {
     if (!id || !RELEASE_ACTIONS.includes(action)) throw new ApiError(0, "用法: hxaioa ctx release <令牌id> room|revoke");
     const r = await call(p, "POST", pathRelease(id), { action });
     if (v.json) return out(JSON.stringify(r, null, 2));
-    out(action === "room" ? `${id} 已回到群里待命, 下次群里 @ 它时新开对话` : `${id} 已删除`);
+    out(action === "room" ? `${id} 已回到群里待命, 下次群里 @ 它时新开对话` : `${id} 已删除 (连不上工作区想重新接, 用 hxaioa ctx reconnect ${id})`);
+  },
+  async reconnect(p, v, [ref]) {
+    if (!ref && !v.stale) throw new ApiError(0, RECONNECT_USAGE);
+    const { bridges } = await call(p, "GET", `${PATH_CTX}/bridges`);
+    const pick = v.stale ? bridges.filter((b) => b.noWorkspace) : bridges.filter((b) => b.id === ref || same(b.name, ref));
+    if (!pick.length) return out(v.stale ? "没有没带工作区的旧接入" : `找不到 ${ref}; hxaioa ctx bridges 看令牌 id`);
+    const done = [];
+    for (const b of pick) {
+      try {
+        done.push(await call(p, "POST", pathReconnect(b.id), {}));
+        if (!v.json) out(reconnectLine(done.at(-1)));
+      } catch (e) {
+        done.push({ old: b.id, name: b.name, error: e.message });
+        if (!v.json) note(`${b.name} (ctx:${b.id}): ${e.message}`);
+      }
+    }
+    if (v.json) out(JSON.stringify({ reconnected: done }, null, 2));
   },
   async ask(p, v, [ref, text]) {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);

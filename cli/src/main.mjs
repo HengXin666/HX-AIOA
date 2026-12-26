@@ -88,7 +88,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx ... --proxy 出口1,出口2 | --profiles 账号1,账号2   失败分类 (#998): 网络 (断网 / 超时 / 5xx) 换下一个出口重跑, 额度 (429 / 余额) 换下一个账号重跑; 用尽退出码 6 网络, 7 额度, --json 多一行 {ok:false,kind,action,hint}
   hxaioa ctx pool [--json]   人员池一处看清 (#1251): 谁在干活 (哪个议题), 谁可复用, 额度; dispatch 命中同群空闲的已接入 Agent 时复用原令牌不接新人
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
-  hxaioa ctx agent rename|move ... | bridges [--json] | receipts [--json] | swap [--apply] | release <令牌id> room|revoke   改网关 Agent, 桥接监控, 换人, 议题结了收回
+  hxaioa ctx agent rename|move ... | bridges [--json] | receipts [--json] | swap [--apply] | release <令牌id> room|revoke | reconnect <令牌id|名字>|--stale   改网关 Agent, 桥接监控, 换人, 收回, 连不上工作区的取消重开
   hxaioa ctx react <seq> [表情] [--off] | reactions <seq>   贴 / 取消表情, 看谁贴了
   hxaioa ctx vote create <群> <问题> <选项...> [--multi] | cast <seq> <选项号> [--off] | show <seq>   投票
   hxaioa ctx edit <seq> <文字|-> [--json]   改自己发过的消息 (同 hxaioa edit, 外接令牌身份)
@@ -116,7 +116,7 @@ const OPTIONS = {
   output: { ...STR, short: "o" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "dedupe"].map((k) => [k, STR])),
   ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry", "seq", "near", "scope", "perms"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "readonly", "flat", "pick", "apply", "mention-only", "multi", "force", "prev", "follow", "refresh", "clear"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "readonly", "flat", "pick", "apply", "mention-only", "multi", "force", "prev", "follow", "refresh", "clear", "stale"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   // send / ctx send 可多个; report 取最后一个
   file: { ...STR, multiple: true },

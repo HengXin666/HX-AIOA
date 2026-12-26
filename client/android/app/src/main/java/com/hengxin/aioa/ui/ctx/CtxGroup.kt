@@ -59,6 +59,8 @@ fun rememberConnectTargets(need: Boolean, key: Any? = null): Map<String, Connect
  * 群资料里群里的 Agent (同 Web AgentsPage, #399 #534 #591): 定时巡群的行 (群主 polls 个, 成员按服务端的只读名单 #601, 都由 pollRows 画) 在前, 外接令牌的本地 Agent 与用户触发的云 Agent 按种类写在后, 我接入的可以就地结束 (吊销);
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
+private const val RECONNECT = "重新接入"
+
 @Composable
 // heard / busy: 本群在听与在干活的 id (presence), 行尾状态胶囊与额度同成员栏 (#877 盲审)
 fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, onFace: ((String, String) -> Unit)? = null, heard: Set<String> = emptySet(), busy: Set<String> = emptySet(), pollRows: @Composable (List<CtxPollAgent>) -> Unit = {}) {
@@ -66,6 +68,8 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
     val api = remember { CtxApi(context.applicationContext) }
     var ended by remember { mutableIntStateOf(0) }
     var ending by remember { mutableStateOf<CtxChatBot?>(null) }
+    // 取消重开 (#1821, 同 Web 行菜单 取消并重新接入): 我经网关接进来的才有
+    var redoing by remember { mutableStateOf<CtxChatBot?>(null) }
     var managing by remember { mutableStateOf<CtxChatBot?>(null) }
     var changed by remember { mutableIntStateOf(0) }
     var folded by remember { mutableStateOf(emptySet<String>()) }
@@ -98,7 +102,12 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
                 tags = listOf(com.hengxin.aioa.ui.chat.railStateTag(r?.state ?: if (b.joined) com.hengxin.aioa.proto.RailState.OFFLINE else com.hengxin.aioa.proto.RailState.NOT_JOINED)),
                 facts = quota(b).take(AgentLine.QUOTA_LINES),
                 lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(b.id, b.face, FACE) },
-                end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
+                end = if (mine) ({
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                        if (b.target != null) HxButton(RECONNECT, { redoing = b }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
+                        HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm)
+                    }
+                }) else null,
                 onClick = if (mine) ({ managing = b }) else null,
                 // 切点 ui.agent.face (#745 #747, 同 Web 群资料行右键): 群主长按 改名与头像, 存服务端发送者资料
                 onLong = onFace?.let { f -> { f(com.hengxin.aioa.proto.Ctx.sourceId(b.id), b.name) } },
@@ -120,6 +129,12 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
             api.revoke(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
             ended++
         }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", action = "结束", danger = true)
+    }
+    redoing?.let { b ->
+        KitConfirm(true, "$RECONNECT ${b.name}?", {
+            api.reconnect(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
+            ended++
+        }, { redoing = null }, description = "收回它现在的令牌, 同一个 Agent 按原群或议题, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开", action = RECONNECT)
     }
     // 改完 (如换头像, #711) 用重读后的那一行, 弹层里跟着换
     managing?.let { m ->

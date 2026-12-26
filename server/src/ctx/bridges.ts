@@ -15,7 +15,7 @@ function bridgeInfo(g: CtxGrant, last: (CtxBridgeRow & { seq: number }) | null, 
   if (!g.target || g.scope.kind !== "room") return null;
   const { state, reason } = ctxBridgeState(g, last, now);
   const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, last?.at ?? 0, last?.done ?? 0);
-  return { id: g.id, name: g.name, gateway: g.target.gateway, agentId: g.target.agentId, room: g.scope.channel, ...(g.scope.topic ? { topic: g.scope.topic } : {}), state, ...(reason ? { reason } : {}), ...(last ? { task: { seq: last.seq, at: last.at } } : {}), lastActive, expires: g.expires };
+  return { id: g.id, name: g.name, gateway: g.target.gateway, agentId: g.target.agentId, room: g.scope.channel, ...(g.scope.topic ? { topic: g.scope.topic } : {}), state, ...(reason ? { reason } : {}), ...(last ? { task: { seq: last.seq, at: last.at } } : {}), lastActive, expires: g.expires, ...(g.workspace ? {} : { noWorkspace: true as const }) };
 }
 
 export async function bridges(c: CtxReq): Promise<Response> {
