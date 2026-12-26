@@ -1,8 +1,7 @@
 import { HEALTH_PATH, PROTOCOL_VERSION } from "@hx-aioa/protocol";
 import { HEADER_INTERNAL_USER } from "./accounts/constants";
 import { HUB_NAME } from "./constants";
-import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN } from "./ctx/agents-route";
-import { workspacesViaWorker } from "./ctx/workspaces";
+import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN } from "./ctx/agents-route";
 import type { Env } from "./env";
 import { json, preflight } from "./http";
 import { fileData } from "./files/data";
@@ -10,6 +9,7 @@ import { driveWorker } from "./drive/worker";
 import { cleanupTempMail, MAIL_CLEANUP_CRON } from "./mail-cleanup";
 import { handleEmail } from "./mail/email";
 import { Hub } from "./hub";
+import { toHub } from "./hub-stub";
 import { HxoaWatcher } from "./hxoa/watcher";
 import { meterHub } from "./sql-meter";
 import { settleHub } from "./hub-settle";
@@ -35,9 +35,8 @@ export default {
     // 内部转发头只能由主 Hub 加, 外部传入的一律剥掉
     const headers = new Headers(req.headers);
     for (const h of [HEADER_INTERNAL_USER, HEADER_GW_PLAN, HEADER_GW_FILL, HEADER_GW_LATER]) headers.delete(h);
-    const hub = env.HUB.get(env.HUB.idFromName(HUB_NAME));
     // 人员池的网关等待 (#1569) 与列工作区读各台状态 (#1590) 在 Worker 里等, 不算 DO 时长
-    return (await agentsViaWorker(hub, req, url, headers, (p) => ctx.waitUntil(p))) ?? (await workspacesViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
+    return toHub(env.HUB, req, url, headers, (p) => ctx.waitUntil(p));
   },
   // CF 邮件路由投到本 Worker 的信: 解析后交给 Hub 进邮件群
   async email(msg: ForwardableEmailMessage, env: Env): Promise<void> {
