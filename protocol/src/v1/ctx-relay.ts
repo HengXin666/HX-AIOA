@@ -73,9 +73,12 @@ export type CtxRelayDirty = { t: "ctx_relay_dirty"; what: CtxRelayDirtyWhat; roo
 // 读副本按页增量 (#1794): 议题详情与群尾巴的最新一页, 副本带 relay_model=1 且 format=json 时回应多带 relay;
 // 副本存窗口 (每条 envelope 的 seq, 看得到的带原始消息), 新消息按流里的 msg 补进页尾, 超出 limit 去掉最早的一条, 照 renderCtx 渲染, 与 text 逐字节核对过才用
 export const CTX_RELAY_MODEL_Q = "relay_model";
+// relay_model=2 (#1794 第四片): 副本也认议题范围令牌的群尾巴页 (relay 带 topics, 只按这些议题里的消息补页); 1 只给群流与议题详情的页
+export const CTX_RELAY_MODEL_TOPICS = "2";
 export type CtxRelayWin = { seq: number; m?: CtxMsg };
 // tz: 渲染用的时区偏移 (分钟), 不给是 renderCtx 默认的 CTX_TZ_OFFSET_MIN
-export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz?: number; prefix: string; text: string; cursor?: number };
+// topics: 议题范围令牌读群尾巴 (#1794 第四片): 窗口是这些议题里最近 limit 条 (topicsBefore), 副本只按这些议题的流事件与 row 帧补页
+export type CtxRelayModel = { window: CtxRelayWin[]; limit: number; maxChars: number; budget: number; tz?: number; prefix: string; text: string; cursor?: number; topics?: number[] };
 
 // 人员池镜像 (#1803): 连上与之后每次颁发人调度状态变了推一帧; mirror 为 null 是这把令牌此刻不能调度 (没 dispatch, 没开云 Agent 插件), 副本丢掉镜像;
 // gw 是每个网关的直连地址 (含 /v1 前缀) 与令牌, 只留在 hxoad 取网关用, 不给 CLI

@@ -38,18 +38,26 @@ const DECLINE_MAX = 400;
 const SAID_CLIP = 60;
 // 不走工作区授权: 短回复里提工作区 / workspace, 且带否定或 "要先" 的口气
 const WS_RE = /工作区|workspace/i;
-const WS_NEG_RE = /没开|未开|没有开|没授权|未授权|没有授权|不走|不在|需要|要先|得先|请先|先(开|授权|接入)|无法|不能|not (?:enabled|authorized|granted)|isn't (?:enabled|authorized)|without/i;
+const WS_NEG_RE = /没开|未开|没有开|连不上|没直授|勾上|没授权|未授权|没有授权|不走|不在|需要|要先|得先|请先|先(开|授权|接入)|无法|不能|not (?:enabled|authorized|granted)|isn't (?:enabled|authorized)|without/i;
 const clipSaid = (t: string) => t.replace(/\s+/g, " ").slice(0, DISPATCH_SAID_MAX);
 // 提到分类名或报计数 (#1328) 不是本人拒接, 认之前先去掉: 分类名后跟次数 ("工作区没开 1", "策略拒接: 3 次") 加了引号 (「工作区没开」) 或说的是那一类 ("工作区没开那栏"); 光说 "工作区没开, 接不了" 照记
 const LABELS = Object.values(DISPATCH_FAIL_LABEL).join("|");
 const LABEL_RE = new RegExp(`(?:${LABELS})\\s*[:：=]?\\s*\\d+|["'“‘「『【《(（\\[](?:${LABELS})["'”’」』】》)）\\]]|(?:${LABELS})(?=\\s*[这那]?一?(?:类|栏|项|列|块|分类|计数|名单))`, "g");
 
-/** 回复是拒接就给类别, 落定原因与原话; 工作区没开先认 (它也常带 "接不了"), 否则按 refusalOf 认策略拒接。 */
+// 网关对账 (#1840 线上实测 29 条拒接里 10 条是误判): 交付, 停手回执, 回问拍板, 正在做的进度都不是拒接, 不该进 "不再派"
+const DONE_RE = /做完了|已经做完|已做完|已完成|门禁全绿|已停|全停|待命|拍板|可以吗[?？]?/;
+const WORKING_RE = /刚开工|开工了|已开工|已经开工|刚开始|现在开始|开始修|正在(?!等)|已经接上/;
+// 宿主策略不接外部派活 (Hark 等): 是策略拒接, 不是工作区没开, 开了工作区也不接 (#1840 线上实测 6 条记错类)
+const POLICY_RE = /不支持(?:从|当|把)|(?:没法|不能|无法)从(?:群|外部|议题)|不(?:经|接)(?:群|议题)|不接(?:议题板|外部)|can(?:'|no)t take (?:tasks|work) from/i;
+
+/** 回复是拒接就给类别, 落定原因与原话: 交付 / 回执 / 进度不算; 宿主策略不接先认策略拒接; 工作区没开再认 (它也常带 "接不了"), 否则按 refusalOf 认策略拒接。 */
 export function declineOf(reply: string): { kind: DispatchFailKind; why: string; said: string } | undefined {
   const raw = reply.trim();
   if (!raw || raw.length > DECLINE_MAX) return undefined;
   const said = clipSaid(raw);
   const t = raw.replace(LABEL_RE, " ");
+  if (POLICY_RE.test(t)) return { kind: "policy_refused", why: refusalOf(t) ?? policyWhy(said), said };
+  if (DONE_RE.test(t) || WORKING_RE.test(t)) return undefined;
   if (WS_RE.test(t) && WS_NEG_RE.test(t)) {
     const head = said.slice(0, SAID_CLIP);
     return { kind: "no_workspace", why: `它回复工作区没开 ("${head}${said.length > SAID_CLIP ? "…" : ""}"), 接入时要开工作区授权, 请接入它的人检查后再用`, said };
@@ -57,6 +65,11 @@ export function declineOf(reply: string): { kind: DispatchFailKind; why: string;
   const why = refusalOf(t);
   return why ? { kind: "policy_refused", why, said } : undefined;
 }
+
+const policyWhy = (said: string) => `它回复拒绝接活 ("${said.slice(0, SAID_CLIP)}${said.length > SAID_CLIP ? "…" : ""}"), 宿主不接外部派活, 请接入它的人检查后再用`;
+
+/** 存量复核 (#1840): 按现规则重判一条拒接记录, 给新类别 (不再算拒接给 undefined); 与 declineMislabeled 不同, 交付 / 进度 / 策略记错类也改。 */
+export const declineRecheck = (kind: DispatchFailKind, said: string): DispatchFailKind | undefined => (dispatchRefused(kind) ? declineOf(said)?.kind : kind);
 
 /** 存量复核 (#1328): 记成拒接类的原话只是提到分类名或报计数, 按现规则已不算这一类, 该清掉。 */
 export const declineMislabeled = (kind: DispatchFailKind, said: string): boolean => dispatchRefused(kind) && new RegExp(LABEL_RE.source).test(said) && declineOf(said)?.kind !== kind;

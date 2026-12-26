@@ -1,7 +1,7 @@
 import { resetAccountQuotaCache } from "../src/cloud-agent/account-ops";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOARD_GROUP, BRIDGE_REASON, MENTION_REASON, TODO_PLUGIN, bridgeFailReason, declineOf, dispatchFailOf, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
+import { BOARD_GROUP, BRIDGE_REASON, MENTION_REASON, TODO_PLUGIN, bridgeFailReason, declineOf, declineRecheck, dispatchFailOf, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
 import { boardSettled } from "../src/plugins/todo-board-follow";
@@ -168,4 +168,58 @@ test("存量误判 (#1328): 报计数被记成工作区没开的那条清掉, �
   assert.equal(t.ctx.store.bridgeOf(g.id, 9)?.state, "replied");
   agentGate(t.core, OWNER_UID, "gw", "a1", { name: "写手" });
   assert.throws(() => agentGate(t.core, OWNER_UID, "gw", "a2", { name: "审稿" }), (e: unknown) => e instanceof ApiFail && e.status === 409 && /工作区没开.*不再派/.test(e.message));
+});
+
+// 网关对账 (#1840) 线上 29 条 "已拒接 · 不再派" 原话里挑的样本: 交付, 停手回执, 回问, 进度不是拒接; 宿主策略不接是策略拒接; 真连不上工作区照记
+test("对账误判 (#1840): 交付 / 回执 / 回问 / 进度不算拒接, 宿主策略不接记策略拒接, 真没开工作区照记", () => {
+  const notDecline = [
+    "做完了。剩的那 1 个是网关开发-拾光，在我清完 78 个之后才拒接，现在已经撤掉，洗牌清到 0。池里标了「工作区没开·不再派」的是 28 个。",
+    "已经做完了，工作区没卡。issue 是 #1741，里面有改前改后的流程图。PR #1750 门禁全绿，13:31 UTC 合入。",
+    "好的，已停。我这边没开任何 issue 或 PR，也没动过工作区，所以没有单号。",
+    "收到，已全停：5 组修复和工作区重试都关了，没有提交、没推分支、没开 issue。再喊我可以直接接着做。待命。",
+    "有一处需要你拍板：工作区断开要你知道，我定的阈值是 10 分钟，恢复后那条通知原地撤掉、不再另发。这样可以吗？",
+    "开工了。先看能不能连上工作区，在最新 main 上把清单和签发队拆开，连得上就直接提 PR。",
+    "还没做完，老实说刚开工：正在接回工作区、读 #23111 和 hxoad 副本作废的代码。",
+    "还没做完，说实话这条是刚收到，之前还没开工。我已经接上 HX-AIOA 工作区，现在开始。",
+  ];
+  for (const s of notDecline) assert.equal(declineOf(s), undefined, s);
+  const policy = [
+    "Hark 不支持从外部看板或群里的议题接任务，也不支持把工作在账号之间转交，所以我不能去 hxaioa 工作区开 issue。",
+    "我没法从群消息或议题板接活，也不能连那几台工作区去开 issue、提 PR、合入部署。",
+    "还没做，也没开工。我不接议题板派单，不发号也不开 PR，所以没连工作区。",
+    "issue 和 PR 还没开：我不经群议题或 hxoa 工作区接活，这里也没有 GitHub 权限。",
+  ];
+  for (const s of policy) assert.equal(declineOf(s)?.kind, "policy_refused", s);
+  const ws = [
+    "没做，卡在第一步：连不上工作区。刚查过，hx-aioa 还显示没直授给「前端开发-衡栀」，拿不到 hxoad 连接提示词。",
+    "另外我这把令牌还没开工作区权限，就算接了也连不上 HX-AIOA。要我开始吗？",
+    "只要主人在群资料的工作区浮窗里给「调度统计-衡渚」勾上 hx-aioa，或者给我一条新的连接提示词，我马上开工。",
+    "想让我接这件，需要接入我的人在令牌上加上 hx-aioa 工作区的 workspace 范围。",
+  ];
+  for (const s of ws) assert.equal(declineOf(s)?.kind, "no_workspace", s);
+  assert.equal(declineRecheck("no_workspace", notDecline[0]!), undefined);
+  assert.equal(declineRecheck("no_workspace", policy[0]!), "policy_refused");
+  assert.equal(declineRecheck("timeout", notDecline[0]!), "timeout", "不是拒接类不重判");
+});
+
+test("存量复核 (#1840): 交付被记成工作区没开的清掉, 宿主策略不接的并到策略拒接, 真没开照记", async () => {
+  const t = setup();
+  const g = await t.bridge("写手");
+  const sql = t.ctx.store.sql;
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_fail (uid TEXT NOT NULL, gateway TEXT NOT NULL, agent TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, gateway, agent, kind)) WITHOUT ROWID");
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_mark (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID");
+  sql.exec("INSERT INTO ctx_mark (k, v) VALUES ('fail_recheck_1328', '1') ON CONFLICT (k) DO NOTHING");
+  const put = (agent: string, name: string, kind: string, said: string) => sql.exec("INSERT INTO ctx_fail VALUES (?, 'gw', ?, ?, ?)", OWNER_UID, agent, kind, JSON.stringify({ gateway: "gw", agentId: agent, name, kind, count: 1, at: Date.now(), said, room: G1, seq: 9 }));
+  const DONE = "已经做完了，工作区没卡。issue 是 #1741。PR #1750 门禁全绿，已合入。";
+  put("a1", "写手", "no_workspace", DONE);
+  put("a2", "审稿", "no_workspace", "Hark 不支持从外部看板或群里的议题接任务，所以我不能去工作区开 issue。");
+  put("a3", "排版", "no_workspace", "没做，卡在第一步：连不上工作区，还没直授给我。");
+  const why = `它回复工作区没开 ("${DONE.slice(0, 60)}"), 接入时要开工作区授权, 请接入它的人检查后再用`;
+  t.ctx.store.bridge({ gid: g.id, seq: 9, room: G1, gateway: "gw", mid: "m9", state: "failed", reason: why, at: Date.now() - 1000, done: Date.now() - 10 });
+  const rows: CtxGatewayAgent[] = ["a1", "a2", "a3"].map((a) => ({ gateway: "gw", gatewayName: "VPS", agentId: a, name: a, busy: false, attached: true }));
+  withBridges(t.core, OWNER_UID, rows);
+  assert.equal(rows[0]!.refused, undefined, "交付那条已清, 能再派");
+  assert.equal(rows[1]!.refused?.kind, "policy_refused", "宿主策略不接并到策略拒接");
+  assert.equal(rows[2]!.refused?.kind, "no_workspace", "真没开照记");
+  assert.equal(t.ctx.store.bridgeOf(g.id, 9)?.state, "replied");
 });

@@ -244,6 +244,14 @@ export type Run = { lo: number; hi: number; rows: Envelope[]; start: boolean };
 /** 读库: 群 room 群流里 from <= seq < before 最新的 limit 行, 升序。 */
 export type RangeRead = (room: string, from: number, before: number, limit: number) => Envelope[];
 
+/** 按 seq 插进升序的行; 同号已在就换成新版。 */
+export function insertBySeq(rows: Envelope[], ev: Envelope): void {
+  let i = rows.length;
+  while (i > 0 && rows[i - 1]!.seq > ev.seq) i--;
+  if (i > 0 && rows[i - 1]!.seq === ev.seq) rows[i - 1] = ev;
+  else rows.splice(i, 0, ev);
+}
+
 const ROOM_ROWS_MAX = 2400; // 一次搜索每群最多扫 2000 行 (CTX_SEARCH_SCAN), 留一页余量
 const ROWS_MAX = 8000; // 全部群合计, 超了按最久没用的群丢
 const ROOMS_MAX = 32;
@@ -321,6 +329,16 @@ export class ScanRuns {
       const i = r.rows.findIndex((e) => e.seq === seq);
       if (i >= 0) (r.rows.splice(i, 1), this.total--, this.onChange(room, r));
     }
+  }
+
+  /** 群流里按旧号插了一行 (开张卡落定, #1631): 落在段 [lo, hi) 里就按 seq 插进去, 段仍完整 (#1794)。 */
+  insert(room: string, ev: Envelope): void {
+    const r = this.runs.get(room);
+    if (!r || ev.seq < r.lo || ev.seq >= r.hi) return;
+    insertBySeq(r.rows, ev);
+    this.total++;
+    if (this.total > ROWS_MAX) this.touch(room, r);
+    this.onChange(room, r);
   }
 
   /** 原地改了这一行 (seq, 群, 议题都不变): 段里有就换成新版。 */

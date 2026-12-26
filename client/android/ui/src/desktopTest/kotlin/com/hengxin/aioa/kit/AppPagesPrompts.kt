@@ -91,3 +91,27 @@ fun PromptDetailShot() = AdminFrame(DETAIL.def.title) {
 private fun VarRowsShot(vars: List<PromptVar>) = vars.forEach { v ->
     KitRow("{{${v.name}}}", v.desc, indent = 1, tags = if (v.required) listOf(KitTag("必填", KitTone.Warning)) else emptyList(), facts = listOf(KitFact("示例", v.sample.ifEmpty { "(空)" })))
 }
+
+// 特化模型 (#1780): 画 pages 的真页面 PromptModelsSection, 数据是服务端 PromptStore 算出的样例 (protocol/fixtures/spec-model/sample.json, tools/gen-spec-model.ts)
+private val SPEC_FX = org.json.JSONObject(java.io.File("../../../protocol/fixtures/spec-model/sample.json").readText())
+private val SPEC_STATE = com.hengxin.aioa.proto.SpecModelsDecode.state(SPEC_FX.getJSONObject("state"))!!
+private fun specPreview(k: String) = com.hengxin.aioa.proto.SpecModelsDecode.preview(SPEC_FX.getJSONObject("previews").getJSONObject(k))!!
+private object NoSpecActions : com.hengxin.aioa.ui.settings.SpecActions {
+    override suspend fun activate(id: String): String? = null
+    override suspend fun create(name: String, parent: String) = Result.success("m_sample01")
+    override suspend fun putStep(model: String, step: String, text: String): String? = null
+    override suspend fun resetStep(model: String, step: String): String? = null
+    override suspend fun remove(model: String): String? = null
+    override fun toast(text: String) = Unit
+}
+
+/** which: default (默认模型, 当前生效是 Hark 特化, 可设为生效), hark (生效中, 本地 Agent 预览换成经网关), b (我的 B 模型: 只改 keep 一节, 其余继承 Hark 特化, 正在重写这一步)。 */
+@Composable
+fun PromptModelsShot(which: String) = AdminFrame("提示词", PageAction("刷新", "refresh-cw") {}) {
+    val (view, key, step) = when (which) {
+        "default" -> Triple("default", "default", "")
+        "hark" -> Triple("hark", "hark", "")
+        else -> Triple("m_sample01", "b", "connect-parts#keep")
+    }
+    com.hengxin.aioa.ui.settings.PromptModelsSection(SPEC_STATE, view, step, specPreview(key), null, NoSpecActions, {}, {}, Modifier.padding(horizontal = 16.dp), initialRoute = "local")
+}

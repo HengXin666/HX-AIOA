@@ -1,4 +1,41 @@
-import { checkPrompt, PATH_PROMPT_ASSEMBLED, PATH_PROMPTS, promptDef, promptPreview, PROMPT_DEFS, renderPrompt, type AssembledPrompt, type PromptDef, type PromptItem, type PromptOverride } from "@hx-aioa/protocol";
+import {
+  allModels,
+  checkPrompt,
+  checkSpecCreate,
+  checkSpecStep,
+  CONNECT_PARTS_PROMPT,
+  CONNECT_SPECS,
+  connectRouteOfPrompt,
+  modelChain,
+  PATH_PROMPT_ASSEMBLED,
+  PATH_PROMPT_MODEL_ACTIVE,
+  PATH_PROMPT_MODELS,
+  PATH_PROMPTS,
+  promptDef,
+  promptPreview,
+  PROMPT_DEFS,
+  renderPrompt,
+  renderSection,
+  resolveSpec,
+  sectionBody,
+  SPEC_DEFAULT,
+  SPEC_PRESETS,
+  SPEC_PREVIEW_ROUTES,
+  SPEC_ROUTE_TITLES,
+  SPEC_STEPS,
+  specRoutePrompt,
+  specStale,
+  specStep,
+  type AssembledPrompt,
+  type ConnectRoute,
+  type PromptDef,
+  type PromptId,
+  type PromptItem,
+  type PromptOverride,
+  type SpecModelsState,
+  type SpecPreview,
+  type SpecSaved,
+} from "@hx-aioa/protocol";
 import type { MockRoute } from "../dev/harness";
 
 // 提示词页的假服务端 (?prmock 与 ?mock=settings 共用, 生产包里没有): 仓库里的默认正文加两条假覆盖 (#313)
@@ -25,15 +62,90 @@ function assembled(plugin: boolean): AssembledPrompt {
   return { label: plugin ? "示例群 + 插件 点子待办" : "示例群 福利羊毛 (信息流)", sample: true, guide, setup, parts, targets, plugins: [{ id: "alice.todo", name: "点子待办" }] };
 }
 
+// 特化模型 (#1780) 的假服务端: 与 server/src/prompts/store.ts 同一套协议函数, 接入语骨架照 connect.ts 拼五段
+const spec: SpecSaved = { active: SPEC_DEFAULT, models: [] };
+const base = (id: PromptId) => overrides.get(id)?.text ?? DEFAULTS[id] ?? "";
+const textIn = (model: string, id: PromptId) => resolveSpec(modelChain(allModels(spec), model), id, base(id));
+const samples = (def: PromptDef) => Object.fromEntries(def.vars.map((v) => [v.name, v.sample]));
+const tidy = (s: string) => s.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+function connectText(text: (id: PromptId) => string, id: PromptId, route: ConnectRoute, vars: Record<string, string>): string {
+  const sp = CONNECT_SPECS[route];
+  const part = (k: string) => renderSection(text(CONNECT_PARTS_PROMPT), k, vars).trim();
+  const parts = { identity: part(sp.identity), taskPart: vars.task?.trim() ? part("task") : "", setupPart: part("setup"), modePart: sp.modes.map(part).filter(Boolean).join("\n\n"), keepPart: part("keep") };
+  return tidy(renderPrompt(text(id), { ...vars, ...parts }));
+}
+function previewOf(model: string, def: PromptDef): string {
+  const route = connectRouteOfPrompt(def.id);
+  return route ? connectText((x) => textIn(model, x), def.id, route, samples(def)) : promptPreview(textIn(model, def.id), def);
+}
+const modelsState = (): SpecModelsState => ({ active: spec.active, presets: [...SPEC_PRESETS], models: spec.models, steps: [...SPEC_STEPS], stale: specStale(spec, base) });
+function modelPreview(id: string, asked: string | null): SpecPreview {
+  const chain = modelChain(allModels(spec), id);
+  const routes = SPEC_PREVIEW_ROUTES.map((route) => {
+    const prompt = specRoutePrompt(route);
+    return { route, title: SPEC_ROUTE_TITLES[route], prompt, text: previewOf(id, promptDef(prompt)!) };
+  });
+  const keys = [...new Set(chain.flatMap((c) => Object.keys(c.steps)))];
+  const changed = keys.flatMap((key) => {
+    const s = specStep(key);
+    if (!s) return [];
+    const full = textIn(id, s.prompt);
+    return [{ step: key, title: s.title, from: chain.find((c) => c.steps[key])!.name, text: s.section ? sectionBody(full, s.section) : full }];
+  });
+  const st = asked ? specStep(asked) : undefined;
+  return { model: id, chain: chain.map((c) => c.id), routes, changed, ...(st ? { step: { key: st.key, text: st.section ? sectionBody(textIn(id, st.prompt), st.section) : textIn(id, st.prompt) } } : {}) };
+}
+const bad = (error: string) => Response.json({ error, code: /^没有/.test(error) ? "not_found" : "bad_request" }, { status: /^没有/.test(error) ? 404 : 400 });
+const body = <T>(init?: RequestInit) => JSON.parse(String(init?.body ?? "{}")) as T;
+
+function modelsRoute(path: string, init: RequestInit | undefined, url: URL): unknown {
+  const method = init?.method ?? "GET";
+  if (path === PATH_PROMPT_MODEL_ACTIVE) {
+    const { id } = body<{ id: string }>(init);
+    if (!allModels(spec).some((m) => m.id === id)) return bad(`没有模型 ${id}`);
+    spec.active = id;
+    return { state: modelsState() };
+  }
+  if (path === PATH_PROMPT_MODELS) {
+    if (method === "GET") return modelsState();
+    const b = body<{ name: string; extends?: string }>(init);
+    const err = checkSpecCreate(spec, b);
+    if (err) return bad(err);
+    const model = { id: `m_${Math.random().toString(36).slice(2, 10)}`, name: b.name.trim(), extends: b.extends ?? spec.active, builtin: false, note: "", steps: {} };
+    spec.models.push(model);
+    return { model, state: modelsState() };
+  }
+  const seg = path.slice(PATH_PROMPT_MODELS.length + 1).split("/").map(decodeURIComponent);
+  const id = seg[0]!;
+  if (seg[1] === "preview") return modelPreview(id, url.searchParams.get("step"));
+  const m = spec.models.find((x) => x.id === id);
+  if (!m) return bad(allModels(spec).some((x) => x.id === id) ? "内置预设只读; 先新增一个继承它的模型再改" : `没有模型 ${id}`);
+  if (seg[1] === "steps" && seg[2]) {
+    const step = seg[2];
+    if (method === "DELETE") delete m.steps[step];
+    else {
+      const { text } = body<{ text: string }>(init);
+      const err = checkSpecStep(allModels(spec), m, step, text, base);
+      if (err) return bad(err);
+      m.steps[step] = { text, at: Date.now(), by: "u1" };
+    }
+    return { model: m, state: modelsState() };
+  }
+  spec.models = spec.models.filter((x) => x !== m).map((x) => (x.extends === id ? { ...x, extends: m.extends } : x));
+  if (spec.active === id) spec.active = m.extends ?? SPEC_DEFAULT;
+  return { state: modelsState() };
+}
+
 function itemOf(def: PromptDef): PromptItem {
   const o = overrides.get(def.id);
-  const effective = o?.text ?? DEFAULTS[def.id] ?? "";
-  return { def, default: DEFAULTS[def.id] ?? "", ...(o ? { override: o } : {}), effective, preview: promptPreview(effective, def) };
+  const effective = textIn(spec.active, def.id);
+  return { def, default: DEFAULTS[def.id] ?? "", ...(o ? { override: o } : {}), effective, preview: previewOf(spec.active, def) };
 }
 
 
 /** 只接提示词接口, 其余返回 undefined 交给别的假路由。 */
 export const promptsRoute: MockRoute = (path, init, url) => {
+  if (path === PATH_PROMPT_MODEL_ACTIVE || path === PATH_PROMPT_MODELS || path.startsWith(`${PATH_PROMPT_MODELS}/`)) return modelsRoute(path, init, url);
   if (path === PATH_PROMPTS) return { prompts: (PROMPT_DEFS as readonly PromptDef[]).map(itemOf), stale: STALE };
   if (path === PATH_PROMPT_ASSEMBLED) return assembled(url.searchParams.has("plugin"));
   if (!path.startsWith(`${PATH_PROMPTS}/`)) return undefined;

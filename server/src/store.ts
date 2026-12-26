@@ -233,7 +233,7 @@ export class EventStore {
     if (this.top !== null) this.top = Math.max(this.top, seq, out.rev ?? 0);
     if (this.tail?.length && seq >= this.tail[0]!.seq) this.tail = [...this.tail, out].sort((a, b) => a.seq - b.seq);
     const room = out.topic == null ? groupOf(out) : null;
-    if (room !== null) this.scan.forget(room); // 搜索段中间插了行 (#1687); 尾巴快照补这一行, 不删 (#1696)
+    if (room !== null) this.scan.insert(parse({ seq, body: strip(out) }), room); // 搜索段按号插进这一行 (#1794, 原来整群作废重扫); 尾巴快照补这一行, 不删 (#1696)
     this.inPlace(out, false);
     return out;
   }
@@ -327,16 +327,16 @@ export class EventStore {
 
   // 清掉过期墓碑; floor 记下被清掉的最大 seq, since 早于它的设备需要整体重拉
   pruneTombstones(cutoff: number): number {
-    const r = this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE gone < ?", cutoff).one();
-    if (!r.m) return 0;
+    const m = this.scan.pruned(this.sql, cutoff); // 搜索段只摘掉被清的行 (#1794), 太多才换代
+    if (!m) return 0;
     const n = this.sql.exec("DELETE FROM ev WHERE gone < ?", cutoff).rowsWritten;
-    (this.top = null), this.pages.clear(), this.scan.drop();
+    (this.top = null), this.pages.clear();
     // 清的是撤回已久的墓碑, 一般不在尾巴里: 尾巴只去掉清掉的并补齐, 快照里没有就不删; 议题汇总只算活消息, 不用作废
     const old = (x: Envelope) => x.deleted != null && x.deleted.at < cutoff;
     if (this.tail?.some(old)) (this.tail = this.tail.filter((x) => !old(x))), this.extend(this.tailCap);
     else if (this.tail || !this.edge) this.saveEdge();
     else this.edgeQ = this.edgeQ.then(async () => ((await this.edge!.get().catch(() => null))?.rows.some(old) ? this.edge!.drop().catch(() => undefined) : undefined));
-    this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, r.m);
+    this.sql.exec("INSERT INTO ev_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = MAX(v, excluded.v)", META_FLOOR, m);
     return n;
   }
 

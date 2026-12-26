@@ -26,6 +26,9 @@ private const val GROUP_INFO_H = 1720
 private const val CLOUD_BOARD_H = 1180
 // 待办新建表单 (#1310) 有十几个字段, 比一屏高
 private const val TODO_EDIT_H = 1400
+// 特化模型 (#1780): 下拉, 预览与改了的步一屏放不下
+private const val SPEC_H = 1500
+private const val SPEC_B_H = 2000
 
 /**
  * 非资源类内部页截图 (#230 布局 v2): Agent, 云 Agent, 待办, 邮件, 群设置, CF 额度与调试图表, 搜索, 系统事件。
@@ -84,4 +87,8 @@ class AppShotsInnerTest {
     @Test fun 系统事件() = shot("32-event-sheet") { EventSheetShot() }
     @Test fun 提示词列表() = liuliShot("35-prompts") { PromptsListShot() }
     @Test fun 提示词详情() = liuliShot("36-prompt-detail") { PromptDetailShot() }
+    // 特化模型 (#1780): 下拉看模型 + 按接法预览; 默认 / Hark 特化 (生效中) / 我的 B 模型重写一步, 拉长看全
+    @Test fun 特化模型_默认() = shot("37-prompt-models-default", SPEC_H) { PromptModelsShot("default") }
+    @Test fun 特化模型_hark() = shot("37-prompt-models-hark", SPEC_H) { PromptModelsShot("hark") }
+    @Test fun 特化模型_b模型() = shot("37-prompt-models-b", SPEC_B_H) { PromptModelsShot("b") }
 }

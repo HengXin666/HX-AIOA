@@ -35,6 +35,8 @@ const parseMents = (raw: string | null): string[] => {
   }
 };
 
+const CARD_INDEX = "CREATE INDEX IF NOT EXISTS topic_card ON topic (id) WHERE card IS NOT NULL";
+
 /** 上线前建的库还挂着旧 ev 触发器, Hub 启动迁移删一次 (#1435)。 */
 export function dropStatTriggers(sql: SqlStorage): void {
   for (const t of ["topic_stat_add", "topic_stat_drop", "topic_stat_edit"]) sql.exec(`DROP TRIGGER IF EXISTS ${t}`);
@@ -46,6 +48,7 @@ export function topicSchema(sql: SqlStorage): void {
     sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT, card TEXT)");
     sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
   } else ensureColumns(sql, "topic", [["edits", "TEXT"], ["card", "TEXT"]]);
+  sql.exec(CARD_INDEX); // 改过卡的议题 (#1794): 议题卡叠加只查到改过的
   sql.exec(LOG_DDL);
   ensureSum(sql);
 }
@@ -383,7 +386,8 @@ export class TopicStore {
 
   /** 群流里议题卡的当前内容 (#1622): 改卡后读时盖在卡上; 没改过或结了 (卡换了新 seq) 为 null。 */
   cardOf(topic: number): CardOver | null {
-    const raw = this.db().exec<{ card: string | null }>("SELECT card FROM topic WHERE id = ?", topic).toArray()[0]?.card;
+    // 只查改过卡的议题 (#1794): 走 topic_card 部分索引, 没改过的卡 (大多数) 查不到行, 不再每张卡读一行议题
+    const raw = this.db().exec<{ card: string | null }>("SELECT card FROM topic INDEXED BY topic_card WHERE card IS NOT NULL AND id = ?", topic).toArray()[0]?.card;
     return raw ? (JSON.parse(raw) as CardOver) : null;
   }
 

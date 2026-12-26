@@ -1,0 +1,74 @@
+{
+  "说明": "关联面规则表 (#1780, 规范 docs/process/assoc-review.md): 改到 when 里任一文件 (正则, 相对仓库根), 就把 then 列成这个 PR 的关联面候选, PR 正文 ## 关联面 要逐条表态 (已跟 / 不跟, 理由: ...)。pairs 是同类特化入口两端成对: Web 与安卓各一组文件, 只动了一边时另一边就是候选。静态扫描只能扫出这些写得出来的关联, 语义关联靠表态与评审 (assoc-gate 不承诺扫得全)",
+  "rules": [
+    {
+      "id": "prompt-defaults",
+      "when": ["^server/src/prompts/[\\w-]+\\.md$", "^protocol/src/v1/prompt-defs\\.ts$"],
+      "then": ["server/src/prompts/defaults.ts (pnpm run gen:prompts)", "client/web/src/ui/me/prompts-mock.ts", "protocol/fixtures/spec-model/sample.json (tools/gen-spec-model.ts)", "docs/api/prompts.md", "特化预设 protocol/src/v1/spec-model.ts SPEC_PRESETS 改的节是否还对得上"],
+      "why": "提示词正文或注册表变了: 生成物, 两端样例, 文档, 特化预设的分节改写都可能对不上"
+    },
+    {
+      "id": "spec-model",
+      "when": ["^protocol/src/v1/spec-model\\.ts$", "^server/src/prompts/(store|spec-api)\\.ts$"],
+      "then": ["client/web/src/core/prompt-models.ts", "client/web/src/ui/me/PromptModels.tsx", "client/web/src/ui/me/prompts-mock.ts", "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SpecModels.kt", "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/settings/PromptModelsView.kt", "protocol/fixtures/spec-model/sample.json (tools/gen-spec-model.ts)", "docs/api/prompts.md 第 5 节"],
+      "why": "特化模型的形状或解析变了: Web, 安卓与样例要一起跟"
+    },
+    {
+      "id": "connect-specs",
+      "when": ["^protocol/src/v1/connect-prompt\\.ts$", "^protocol/src/v1/agent-connect\\.ts$"],
+      "then": ["client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentConnect.kt (ConnectRoutes 照协议移植, AgentConnectTest 逐字核对)", "client/web/src/ui/chat/connect/connect-model.ts", "server/src/prompts/connect.ts", "protocol/src/v1/spec-model.ts SPEC_PREVIEW_ROUTES 与预设"],
+      "why": "接入语接法表是两端移植的同一张表, 新接法要进特化模型的预览"
+    },
+    {
+      "id": "aop-points",
+      "when": ["^protocol/src/v1/aop-points-[\\w-]+\\.ts$", "^protocol/src/v1/aop\\.ts$"],
+      "then": ["server/src/ctx/grant-points.ts (GrantPoints 同一套键)", "docs/design/aop.md 第 4 节", "tools/aop-ratchet.json"],
+      "why": "切点登记表与服务端切点类型, 设计表要同步"
+    },
+    {
+      "id": "api-paths",
+      "when": ["^protocol/src/v1/[\\w-]+\\.ts$"],
+      "match": "PATH_[A-Z0-9_]+\\s*=",
+      "then": ["cli/src/paths.gen.mjs 与安卓 ApiPaths.kt (pnpm run gen:paths)", "docs/api/ 对应接口文档"],
+      "why": "协议路径常量是 CLI 与安卓生成物的唯一来源"
+    },
+    {
+      "id": "frames",
+      "when": ["^protocol/src/v1/frames\\.ts$"],
+      "then": ["client/android/app/src/main/java/com/hengxin/aioa/proto/Frames.kt", "client/web/src/core/link.ts 的帧分发"],
+      "why": "新帧两端都要认"
+    }
+  ],
+  "pairs": [
+    {
+      "id": "pair-prompt-settings",
+      "title": "提示词页与特化模型设置",
+      "web": ["^client/web/src/ui/me/(Prompts|PromptModels|PromptEditor)\\.tsx$", "^client/web/src/core/(prompts|prompt-models)\\.ts$"],
+      "android": ["^client/android/app/src/main/java/com/hengxin/aioa/ui/settings/(PromptsPage|PromptsState|PromptModelsState)\\.kt$", "^client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/settings/PromptModelsView\\.kt$", "^client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/(Prompts|SpecModels)\\.kt$"]
+    },
+    {
+      "id": "pair-connect",
+      "title": "接入 Agent 面板 (接法, 任务框, 怎么交给它)",
+      "web": ["^client/web/src/ui/chat/connect/(AgentConnect|ConnectSettings|ConnectTargets|ConnectTemplates|connect-model)\\.tsx?$"],
+      "android": ["^client/android/app/src/main/java/com/hengxin/aioa/ui/groupinfo/(AgentConnect|ConnectEdit|ConnectLive)\\.kt$", "^client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/groupinfo/(AgentConnectView|ConnectTargetsView|ConnectTemplatesView|ConnectLiveView)\\.kt$", "^client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentConnect\\.kt$"]
+    },
+    {
+      "id": "pair-brand",
+      "title": "产品品牌与特化 (Hark 等产品适配)",
+      "web": ["^client/web/src/agentgui/(brands|limits)\\.ts$", "^client/web/src/ui/chat/agent-kinds\\.ts$"],
+      "android": ["^client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/AgentBrand\\.kt$", "^client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentKinds\\.kt$"]
+    },
+    {
+      "id": "pair-progress",
+      "title": "派活进度卡 (Hark 卡的特化说明)",
+      "web": ["^client/web/src/ui/chat/(ProgressCard|AgentWork)\\.tsx$"],
+      "android": ["^client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/(ProgressCard|AgentWork)\\.kt$", "^client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/chat/(ProgressCardView|AgentWorkView)\\.kt$"]
+    },
+    {
+      "id": "pair-task-templates",
+      "title": "接入向导默认任务 (task-templates 提示词)",
+      "web": ["^client/web/src/core/client-prompts\\.ts$"],
+      "android": ["^client/android/app/src/main/java/com/hengxin/aioa/ui/agents/ClientPromptsState\\.kt$", "^client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ClientPrompts\\.kt$"]
+    }
+  ]
+}
