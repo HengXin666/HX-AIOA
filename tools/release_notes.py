@@ -2,7 +2,7 @@
 """更新说明 (#787): 只取合入 PR 正文里写给用户看的 "## 更新说明" (写法与门禁见 notes_check.py), 不再用提交标题。
 
 安卓: release_notes.py --since 上个标签或提交 [--max 30] --out changes.json
-      上个标签到 HEAD 间碰了安卓的合入 PR (merge 或 squash 的 "(#N)"), 取说明里给两端与 "安卓:" 的条目, 供 release.py 写进 update.json
+      上个标签到 HEAD 间碰了安卓的合入 PR (merge 或 squash 的 "(#N)"), 取说明里给两端与 "安卓:" 的条目 (带功能区与种类, 种类按 squash 提交标题), 供 release.py 写进 update.json
 Web:  release_notes.py --web --out release-notes.json
       全部合入的 PR (#1150 全量, 不截版数), 取全部条目; 按合入日 (UTC+8) 一天一版, 版本号是日期 (2026.12.19), 新到旧;
       每条带功能区 ("- <功能区> | <一句话>", 没写或认不出的归 "其他"), 种类 (按 PR 标题), PR 号与合入时间,
@@ -137,7 +137,7 @@ def changes(since: str, limit: int) -> list[dict]:
         for line in for_side(note_items(pr_body(n) or "") or [], "安卓"):
             area, title = area_of(line)
             if all(x["title"] != title for x in result):
-                result.append({"title": title, "area": area, "sha": sha, "pr": n})
+                result.append({"title": title, "area": area, "kind": kind_of(subject), "sha": sha, "pr": n})
         if len(result) >= limit:
             break
     return result[:limit]

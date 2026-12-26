@@ -20,7 +20,7 @@ data class UpdatePatch(val fromSha256: String, val file: UpdateFile)
 data class UpdateManifest(
     val versionCode: Long,
     val versionName: String,
-    val notes: List<String>,
+    val notes: List<NoteLine>,
     val apk: UpdateFile,
     val patches: List<UpdatePatch>,
 )

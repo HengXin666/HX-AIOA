@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
@@ -44,12 +43,14 @@ import com.hengxin.hxui.KitFold
 import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.KitQuiet
 import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitTag
+import com.hengxin.hxui.KitTagChip
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.Paragraph
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.Text
+import com.hengxin.hxui.color
 import com.hengxin.hxui.kitClickable
-import com.hengxin.hxui.textColor
 import kotlinx.coroutines.launch
 
 // 更新动态页的画法 (#1150, 对照 Web 更新页 #/updates 与 parts.tsx): 无状态, 拉取与缓存在 App 的 UpdatesPage.kt; :ui 截图测试也编这个文件
@@ -64,8 +65,13 @@ private const val STAR_BG_ALPHA = 0.06f
 private const val INDEX = "全部版本"
 private const val EMPTY = "还没有更新记录"
 private const val AREA_FALLBACK_ICON = "sparkles"
-// 种类一列等宽 (最长 新功能), 每条的正文左缘对齐
-private val KIND_W = 40.dp
+// 四级字号逐级拉开: 功能区 > 子类 > 正文 > 种类标签与编号 (同 Web parts.tsx)
+private const val AREA_SP = 17
+private const val TOPIC_SP = 14
+private const val BODY_SP = 15
+private val AREA_ICON_SIZE = 20.dp
+// 功能区图标 + 间距, 子类与正文的左缘与功能区名字对齐
+private val AREA_INDENT = 28.dp
 // 版本的一块是插件与内部源码都能包皮的部位 (#578)
 const val POINT_UPDATE_VERSION = "ui.update.version"
 
@@ -76,6 +82,15 @@ private val AREA_ICON = mapOf(
     "外观" to "palette", "账号与设置" to "user", "安卓" to "monitor",
 )
 private val KIND_TONE = mapOf(ReleaseKind.Feat to KitTone.Success, ReleaseKind.Fix to KitTone.Warning, ReleaseKind.Perf to KitTone.Primary, ReleaseKind.Other to KitTone.Muted)
+
+/** 种类标签 (新功能 / 优化 / 修复 / 改进): 描边胶囊 + 语义色点, 同 Web Badge; 更新动态页与新版公告共用。 */
+fun releaseKindTag(kind: ReleaseKind): KitTag = KitTag(kind.label, KIND_TONE.getValue(kind))
+
+@Composable
+private fun KindChip(kind: ReleaseKind) {
+    val t = releaseKindTag(kind)
+    KitTagChip(t, t.tone.color(Aioa.colors.textSecondary))
+}
 
 /** 页面的三态: 读着, 读不到 (没有缓存时), 有数据。 */
 sealed interface UpdatesState {
@@ -154,30 +169,30 @@ private fun FilterBar(all: List<ReleaseVersion>, f: ReleaseFilter, onChange: (Re
     }
 }
 
-/** 一版 (#1498): 功能区一段 (图标 + 名字 + 条数), 段内子类小标题, 子类内种类一列只写一次, 同种类按 PR 号从小到大。 */
+/** 一版 (#1498): 功能区一段 (图标 + 粗体名字 + 条数), 段内子类小标题, 子类内种类标签成组, 同种类每条独立成段, 按 PR 号从小到大。 */
 @Composable
 private fun VersionBlock(v: ReleaseVersion, current: Boolean, modifier: Modifier, onOpen: (String) -> Unit, onImage: (ReleaseItem) -> Unit) {
     val c = Aioa.colors
     KitBlock(v.label, modifier, icon = "megaphone", count = v.items.size) {
         Text(if (current) "${releaseDay(v)} · 当前版本" else releaseDay(v), c.textSecondary, 12)
         releaseGrouped(v.items).forEach { g ->
-            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(AREA_ICON[g.area] ?: AREA_FALLBACK_ICON, c.textSecondary, 16.dp)
-                    Text(g.area, c.text, 14, weight = FontWeight.SemiBold)
-                    Text(g.count.toString(), c.textSecondary, 12)
+                    Icon(AREA_ICON[g.area] ?: AREA_FALLBACK_ICON, c.text, AREA_ICON_SIZE)
+                    Text(g.area, c.text, AREA_SP, weight = FontWeight.Bold)
+                    Text(g.count.toString(), c.textSecondary, 13)
                 }
                 val sub = RELEASE_TOPICS[g.area].orEmpty().isNotEmpty()
                 g.topics.forEach { t ->
-                    Column(Modifier.padding(start = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (sub) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(t.topic, c.text, 12, weight = FontWeight.Medium)
+                    Column(Modifier.padding(start = AREA_INDENT), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (sub) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(t.topic, c.text, TOPIC_SP, weight = FontWeight.SemiBold)
                             Text(t.count.toString(), c.textSecondary, 12)
                         }
                         t.kinds.forEach { run ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(run.kind.label, KIND_TONE.getValue(run.kind).textColor(c.textSecondary), 12, Modifier.widthIn(min = KIND_W).padding(top = 2.dp), FontWeight.Medium)
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                KindChip(run.kind)
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     run.items.forEach { ReleaseLine(it, onOpen, onImage) }
                                 }
                             }
@@ -195,8 +210,8 @@ private fun ReleaseLine(x: ReleaseItem, onOpen: (String) -> Unit, onImage: (Rele
     val box = if (x.star) Modifier.clip(RoundedCornerShape(6.dp)).background(c.accent.copy(alpha = STAR_BG_ALPHA)).padding(horizontal = 6.dp, vertical = 4.dp) else Modifier
     Column(Modifier.fillMaxWidth().then(box), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            Paragraph(if (x.star) "${x.text} $STAR" else x.text, c.text, 13, modifier = Modifier.weight(1f))
-            Text("#${x.pr}", c.textSecondary, 12, Modifier.padding(top = 2.dp).kitClickable { onOpen(x.url) })
+            Paragraph(if (x.star) "${x.text} $STAR" else x.text, c.text, BODY_SP, modifier = Modifier.weight(1f))
+            Text("#${x.pr}", c.textSecondary, 12, Modifier.padding(top = 3.dp).kitClickable { onOpen(x.url) })
         }
         if (x.img != null || x.openUrl != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (x.img != null) KitLink(SEE_IMG, { onImage(x) })

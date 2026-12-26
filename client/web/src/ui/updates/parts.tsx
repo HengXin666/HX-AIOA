@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ArrowUpRight, Cloud, ImageIcon, FolderKanban, HardDrive, LayoutDashboard, Mail, MessageSquare, Palette, Puzzle, Rss, Smartphone, Sparkles, SquareTerminal, UserRound, type LucideIcon } from "lucide-react";
 import { EXTERNAL, LOCALE } from "../../core/constants";
 import { isHighlight, RELEASE_KIND_LABEL, releasePrUrl, type ReleaseItem, type ReleaseNote } from "../../core/release-notes-model";
-import { AgentIcon, KIT_TEXT, KitBlock, KitImageViewer, type KitTone } from "../kit";
+import { AgentIcon, KIT_BADGE, KitBlock, KitImageViewer, type KitTone } from "../kit";
 
 // 更新页与弹窗共用的一版 (#787, #1498): 版本号 + 日期作块标题, 块内 功能区 → 子类 → 种类 → PR 号从小到大 (协议 releaseGrouped), 每条一句 "哪个功能 改了什么" 加 PR 号;
 // 亮点 (有图或跳转) 淡底加 ✦, 图悬停约 300 毫秒出预览 (这时才取图, 直连 GitHub 图床), 点了看大图; 跳转点 ↗
@@ -48,12 +48,12 @@ export function AreaIcon({ area, className }: { area: string; className?: string
 
 function AreaHead({ area, n }: { area: string; n: number }) {
   return (
-    <h4 className="flex items-center gap-2 text-sm font-semibold text-sem-text">
-      <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-md bg-sem-muted text-sem-text-muted [&>svg]:size-4">
+    <h4 className="flex items-center gap-2.5 text-base font-bold text-sem-text">
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-sem-muted text-sem-text-muted [&>svg]:size-4">
         <AreaIcon area={area} />
       </span>
       {area}
-      <span className="text-xs font-normal text-sem-text-muted tabular-nums">{n}</span>
+      <span className="text-sm font-normal text-sem-text-muted tabular-nums">{n}</span>
     </h4>
   );
 }
@@ -88,7 +88,7 @@ function Item({ x }: { x: ReleaseItem }) {
   const inner = x.href?.startsWith("#/");
   return (
     <li className={`min-w-0 ${star ? "-mx-2 rounded-md bg-sem-muted/70 px-2 py-1" : ""}`} data-release={x.pr} data-star={star ? "" : undefined}>
-      <p className="text-sm leading-6 text-sem-text">
+      <p className="text-sm leading-7 text-sem-text">
         {x.text}
         {star && (
           <span className="ml-1.5 inline-flex items-center gap-1 align-[1px]">
@@ -111,12 +111,16 @@ function Item({ x }: { x: ReleaseItem }) {
   );
 }
 
-/** 一种 (新功能 / 优化 / 修复 / 改进): 左边一列种类名只写一次, 右边按 PR 号从小到大。 */
+/** 一种 (新功能 / 优化 / 修复 / 改进): 左边一列种类标签只写一次, 右边每条独立成段, 按 PR 号从小到大。 */
 function KindRun({ kind, items }: { kind: ReleaseKind; items: ReleaseItem[] }) {
   return (
-    <div className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3" data-kind={kind}>
-      <span className={`pt-0.5 text-xs leading-5 font-medium ${KIT_TEXT[KIND_TONE[kind]] || "text-sem-text-muted"}`}>{RELEASE_KIND_LABEL[kind]}</span>
-      <ul className="flex min-w-0 flex-col gap-1.5">
+    <div className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3" data-kind={kind}>
+      <span className="pt-1">
+        <Badge variant="outline" dot={KIT_BADGE[KIND_TONE[kind]]}>
+          {RELEASE_KIND_LABEL[kind]}
+        </Badge>
+      </span>
+      <ul className="flex min-w-0 flex-col gap-2">
         {items.map((x) => (
           <Item key={`${x.pr}:${x.text}`} x={x} />
         ))}
@@ -125,13 +129,13 @@ function KindRun({ kind, items }: { kind: ReleaseKind; items: ReleaseItem[] }) {
   );
 }
 
-/** 一版: 块标题是版本号与日期 (当前版本 / 新 标在右上); 块内一段一个功能区, 段内子类小标题, 子类内按种类分行, 其他 在最后。 */
+/** 一版: 块标题是版本号与日期 (当前版本 / 新 标在右上); 块内一段一个功能区, 段内子类小标题, 子类内按种类标签成组, 其他 在最后; 四级字号逐级拉开。 */
 export function VersionBlock({ note, current, fresh }: { note: ReleaseNote; current?: boolean; fresh?: boolean }) {
   const groups = releaseGrouped(note.items);
   return (
     <section id={versionAnchor(note)} className="scroll-mt-4" data-version={note.version}>
       <KitBlock
-        title={<span className="text-base font-semibold tabular-nums">{versionLabel(note)}</span>}
+        title={<span className="text-xl font-bold tracking-tight tabular-nums">{versionLabel(note)}</span>}
         hint={current ? `${releaseDate(note)} · ${buildText()}` : releaseDate(note)}
         count={note.items.length}
         action={
@@ -151,13 +155,13 @@ export function VersionBlock({ note, current, fresh }: { note: ReleaseNote; curr
           {groups.map((g) => {
             const sub = (RELEASE_TOPICS[g.area]?.length ?? 0) > 0;
             return (
-              <section key={g.area} className="flex min-w-0 flex-col gap-3 py-5 first:pt-0 last:pb-0" data-area={g.area === RELEASE_AREA_OTHER ? "other" : g.area}>
+              <section key={g.area} className="flex min-w-0 flex-col gap-4 py-6 first:pt-1 last:pb-0" data-area={g.area === RELEASE_AREA_OTHER ? "other" : g.area}>
                 <AreaHead area={g.area} n={g.count} />
-                <div className="flex min-w-0 flex-col gap-4 pl-9">
+                <div className="flex min-w-0 flex-col gap-5 pl-10.5">
                   {g.topics.map((t) => (
-                    <div key={t.topic} className="flex min-w-0 flex-col gap-2" data-topic={t.topic}>
+                    <div key={t.topic} className="flex min-w-0 flex-col gap-3" data-topic={t.topic}>
                       {sub && (
-                        <h5 className="flex items-center gap-1.5 text-xs font-medium text-sem-text-muted">
+                        <h5 className="flex items-center gap-1.5 text-sm font-semibold text-sem-text-muted">
                           <span className="text-sem-text">{t.topic}</span>
                           <span className="tabular-nums">{t.count}</span>
                         </h5>

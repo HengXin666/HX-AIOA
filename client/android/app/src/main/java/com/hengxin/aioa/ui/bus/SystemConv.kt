@@ -49,7 +49,7 @@ fun rememberSystemItems(chat: ChatModel, actions: SystemActions, openAgent: (gro
     val whitelisted by produceState(ignoresBattery(context)) { while (true) { delay(POWER_TICK_MS); value = ignoresBattery(context) } }
     val now = rememberNow()
     val out = ArrayList<SystemItem>()
-    ready?.let { r -> out += SystemItem("update", "新版本 ${r.versionName} 已下载", r.lines.firstOrNull().orEmpty(), KitTone.Primary, "更新") { AutoUpdate.install(context) } }
+    ready?.let { r -> out += SystemItem("update", "新版本 ${r.versionName} 已下载", r.lines.firstOrNull()?.text.orEmpty(), KitTone.Primary, "更新") { AutoUpdate.install(context) } }
     if (!whitelisted) out += SystemItem("battery", "电池优化没关", "后台推送可能被系统推迟, 关掉后才能做到 3 秒内到达。", KitTone.Warning, "去设置", actions.battery)
     chat.feed.notice?.let { n -> out += SystemItem("notice", "提示", n, KitTone.Warning, "知道了") { chat.feed.dismissNotice() } }
     val g = chat.groups

@@ -13,7 +13,7 @@
 
 主人原话 (群议题 #20998): "新增, 优化这种都堆在一起... 分类先细分清楚, 按功能域再拆一层也行... 同一类里面按 #数字从小到大, 从上到下排; 部分比较惊艳的内容支持一键跳转, 或者直接放图, 图走 GitHub 图床, 悬浮可见...; 手机上点按也要能看到"; "图片别塞进服务端存储, 走图床, 懒加载, 满载情况下也别增加服务端消耗"。
 
-- 层次 (两端同一规则, 协议 `releaseGrouped` / 安卓 `releaseGrouped`): 版本 → 功能区 (`release-areas.json` 顺序) → 子类 (`release-topics.json` 顺序, 没子类的归 `综合` 在最后; 表里没列子类的功能区不画子类标题) → 种类 (新功能, 优化, 修复, 改进; 左边一列每种只写一次) → PR 号从小到大。同一版同 PR 同功能区同一句去重。
+- 层次 (两端同一规则, 协议 `releaseGrouped` / 安卓 `releaseGrouped`): 版本 → 功能区 (`release-areas.json` 顺序) → 子类 (`release-topics.json` 顺序, 没子类的归 `综合` 在最后; 表里没列子类的功能区不画子类标题) → 种类 (新功能, 优化, 修复, 改进; 每种一个标签只写一次, 同种类的条目挂在它下面: Web 是左边一列 HX-UI `Badge`, 安卓是条目上方的 `KitTagChip`) → PR 号从小到大。同一版同 PR 同功能区同一句去重。
 - 子类: 部署脚本 `topic_of` 按 `protocol/src/v1/release-topics.json` 关键词 (同功能区内按顺序取第一个命中的, 大小写不敏感) 算好写进条目的 `topic`; 加子类或调关键词改这张表, 安卓 `RELEASE_TOPICS` 由 `ReleaseFileTest` 逐项核对。
 - 筛选: 更新页顶部 种类 / 只看亮点 / 功能区 三排 `KitChips` (各带条数, 条数按另外两项筛过之后算, 再点回到全部), Web 吸顶; 筛空时写 "这样筛没有更新"。
 - 亮点: `protocol/src/v1/release-highlights.json` (PR 号 → `img` GitHub 图床链接 / `href` 站内 `#/` 或 https 演示页, 可带 `match` 只给正文含它的那条) 由部署脚本写进条目。图只认 `raw.githubusercontent.com/HengXin666/hxoa-assets/` 与 `github.com/user-attachments/assets/` (协议 `releaseImgOk`, 脚本与安卓同规则)。Web: 淡底 + ✦, `图` 悬停约 300 毫秒出 `HoverCard` 预览 (打开时才挂 `img loading=lazy`), 点了 `KitImageViewer` 大图, `去看` 跳转; 安卓: 淡底 + ✦, 行下 `看图` (点了才由 App 直连取图, 全屏 `KitImageViewer`) 与 `打开` (只给 https 的跳转)。图从不经服务端, 也不多一次 Worker 请求。
@@ -25,7 +25,19 @@
 
 - 我 → 更新 → **更新动态** 进整页 (`ui/settings/UpdatesPage.kt`, 画法 `app/src/pages/.../ui/updates/UpdatesView.kt`, 截图 `UpdatesShotTest`): 顶上当前安装的版本; **全部版本** 折叠目录 (按月一行, 列出各日, 点了滚到那月最新一版, 同 Web 左侧目录); 每版一块 (版本号, 条数, 日期), 块内按功能区分段 (图标 + 名字 + 条数), 每条 种类 + 一句话 + PR 号 (点开 GitHub); 一直往下到最早一版, 底部写明 "已经到最早的版本"。每版一块是具名切点 `ui.update.version` (#578)。
 - 数据就是 Web 那份 `/release-notes.json` (服务端静态资源, 不进 Worker): 进页面先画本机缓存, 再拉新的; 拉不到又没缓存时出错可重试。解析 `proto/ReleaseFile.kt` 同协议 `parseReleaseFile` (单测 `ReleaseFileTest`, 功能区表逐项核对 `release-areas.json`)。
-- 新版首启弹出的 这次更新了什么 照旧: `tools/release_notes.py --since` 取给安卓的条目经 `tools/release.py` 写进 update.json (`update/ReleaseNotes.kt`); 原来 更新说明 → 历史公告 只存最近 20 版的抽屉去掉, 由更新动态代替。
+- 新版首启弹出的 这次更新了什么: `tools/release_notes.py --since` 取给安卓的条目 (带种类 `kind`, 按 squash 提交标题) 经 `tools/release.py` 写进 update.json (`update/ReleaseNotes.kt` 存一句话与种类); 抽屉 (`NotesSheet.kt`, 画法 kit `ReleaseNotesView`, 切点 `ui.update.notes`) 大标题只出一次, 每版版本号作小标题, 条目按种类标签成组, 旧 update.json 没有种类时不出标签; 原来 更新说明 → 历史公告 只存最近 20 版的抽屉去掉, 由更新动态代替。
+
+## 层级 (#1705)
+
+两端同一套四级字号, 主人原话: "title 明显加粗放大并与正文拉开间距, 新增/修复用清晰标签或分组, 每条描述独立成行成段、行高段距别黏连"。
+
+| 层级 | Web (`parts.tsx`) | 安卓 (`UpdatesView.kt`, `ReleaseNotesView.kt`) |
+| --- | --- | --- |
+| 版本号 | 20 粗体 | `KitBlock` 标题; 公告里 17 半粗 (大标题 22 粗体只出一次) |
+| 功能区 | 16 粗体, 图标块 32, 与下文隔 16, 段间分隔线 | 17 粗体, 图标 20, 与下文隔 12 |
+| 子类 | 14 半粗 | 14 半粗 |
+| 种类 | `Badge` 描边 + 语义色点 | `KitTagChip` |
+| 正文 | 14, 行高 28, 条距 8 | 15 (行高 21), 条距 10 |
 
 ## 怎么写 (每个 PR)
 
