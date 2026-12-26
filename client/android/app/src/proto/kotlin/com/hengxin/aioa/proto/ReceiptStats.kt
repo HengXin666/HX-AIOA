@@ -5,7 +5,8 @@ import org.json.JSONObject
 // 回执监听 (#1222, 同协议 turn-receipt.ts 与 Web ReceiptStats.tsx): 解码与表格文字; 口径与能看哪些 Agent 都在服务端切点 receipt.stats.read, 这里只照协议排字
 data class ReceiptListener(val id: String, val name: String, val via: String, val receipts: Int)
 data class ReceiptAgentStats(val agent: String, val name: String, val room: String, val roomName: String, val turns: Int, val receipts: Int, val missed: List<Long>, val savedMs: Long, val live: Int, val listeners: List<ReceiptListener>)
-data class ReceiptStatsData(val since: Long, val now: Long, val windowMs: Long, val agents: List<ReceiptAgentStats>)
+// totals / quant (#1736): 服务端合计与可比结论, 两端与 CLI 同一口径; 老服务端没有时为 null / 空
+data class ReceiptStatsData(val since: Long, val now: Long, val windowMs: Long, val agents: List<ReceiptAgentStats>, val totals: ReceiptTotals? = null, val quant: List<QuantLine> = emptyList())
 data class ReceiptTotals(val receipts: Int, val turns: Int, val savedMs: Long, val live: Int, val listeners: Int)
 
 object ReceiptStats {
@@ -37,7 +38,8 @@ object ReceiptStats {
                 ReceiptAgentStats(a.optString("agent"), a.optString("name"), a.optString("room"), a.optString("roomName"), a.optInt("turns"), a.optInt("receipts"), missed, a.optLong("savedMs"), a.optInt("live"), listeners)
             }
         }
-        return ReceiptStatsData(o.optLong("since"), o.optLong("now"), o.optLong("windowMs"), agents)
+        val t = o.optJSONObject("totals")?.let { ReceiptTotals(it.optInt("receipts"), it.optInt("turns"), it.optLong("savedMs"), it.optInt("live"), it.optInt("listeners")) }
+        return ReceiptStatsData(o.optLong("since"), o.optLong("now"), o.optLong("windowMs"), agents, t, Quant.parse(o.optJSONArray("quant")))
     }
 
     /** 同协议 receiptSavedText: 不到 1 小时写分, 否则写 X 时 Y 分 (四舍五入到分, 同 JS Math.round)。 */
@@ -65,9 +67,11 @@ object ReceiptStats {
 
     fun rows(s: ReceiptStatsData): List<List<String>> = s.agents.map { a -> listOf(a.name, a.roomName) + COLUMNS.map { cell(a, it.first) } }
 
-    /** 同 Web totalText。 */
-    fun totalText(agents: List<ReceiptAgentStats>): String {
-        val t = totals(agents)
+    /** 同协议 receiptTotalText: 用服务端给的 totals, 老服务端没有时才本地合计。 */
+    fun totalText(s: ReceiptStatsData): String = totalText(s.agents, s.totals)
+
+    fun totalText(agents: List<ReceiptAgentStats>, given: ReceiptTotals? = null): String {
+        val t = given ?: totals(agents)
         return "合计: ${t.listeners} 个在听 · 回执 ${t.receipts} / 应回执 ${t.turns} · 省下等待 ${savedText(t.savedMs)} · 在线订阅 ${t.live}"
     }
 }

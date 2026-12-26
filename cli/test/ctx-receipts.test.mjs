@@ -14,3 +14,8 @@ test("一行写谁在听, 回执 / 应回执, 漏发, 省下等待, 在线订阅
 test("合计按人去重", () => {
   assert.equal(totalLine([A, { ...A, agent: "c2", listeners: [A.listeners[0]] }]), "合计 (近 3 天, 回执上线起): 3 个在听, 回执 8 / 应回执 10, 省下等待 3 时 10 分, 在线订阅 2");
 });
+
+// #1736: 合计用服务端 totals, 与 Web / 安卓同一份
+test("合计用服务端 totals; 没有时才本地加", () => {
+  assert.equal(totalLine([], { listeners: 3, receipts: 166, turns: 166, savedMs: 0, live: 0 }), "合计 (近 3 天, 回执上线起): 3 个在听, 回执 166 / 应回执 166, 省下等待 0 分, 在线订阅 0");
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AOP_POINTS, CTX_BRIDGE_TIMEOUT_MS, DISPATCH_STATS_WINDOW_MS, dispatchStatsCount, type RoomDispatchStats } from "@hx-aioa/protocol";
+import { AOP_POINTS, BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, DISPATCH_STATS_WINDOW_MS, dispatchStatsCount, emptyFailCounts, type RoomDispatchStats } from "@hx-aioa/protocol";
 import type { Principal } from "../src/core";
 import { CtxService } from "../src/ctx/service";
 import { DISPATCH_STATS_ROUTES, ROWS_SQL } from "../src/ctx/dispatch-stats";
@@ -22,7 +22,7 @@ function setup(aspects: Record<string, unknown[]> = {}) {
   t.chats.replaceChat({ channel: G2, title: "后端群", updated: 1 });
   t.rooms.add(G2, BOB, "member");
   let seq = 0;
-  const put = (room: string, gid: string, state: "forwarded" | "watching" | "replied" | "failed" | "queued", at: number, done = 0) => ctx.store.bridge({ gid, seq: ++seq, room, gateway: "gw", mid: `m${seq}`, state, reason: "", at, done });
+  const put = (room: string, gid: string, state: "forwarded" | "watching" | "replied" | "failed" | "queued", at: number, done = 0, reason = "") => ctx.store.bridge({ gid, seq: ++seq, room, gateway: "gw", mid: `m${seq}`, state, reason, at, done });
   return { t, ctx, put };
 }
 
@@ -62,9 +62,10 @@ test("归总: 派活, 完成, 失败, 超时按窗口; 在跑按 Agent 去重含
     since,
     NOW,
   );
-  assert.deepEqual(m.get(G1), { sent: 6, done: 1, failed: 1, timeout: 1, running: 2, queued: 1 });
+  const kinds = { ...emptyFailCounts(), timeout: 1 };
+  assert.deepEqual(m.get(G1), { sent: 6, done: 1, failed: 1, timeout: 1, running: 2, queued: 1, kinds });
   // 窗口前派出但此刻还在跑: 只进在跑
-  assert.deepEqual(m.get(G2), { sent: 0, done: 0, failed: 0, timeout: 0, running: 1, queued: 0 });
+  assert.deepEqual(m.get(G2), { sent: 0, done: 0, failed: 0, timeout: 0, running: 1, queued: 0, kinds: emptyFailCounts() });
 });
 
 test("接口: 主人看全部群, 名字取群标题, 按派活多少排", async () => {
@@ -72,7 +73,7 @@ test("接口: 主人看全部群, 名字取群标题, 按派活多少排", async
   seed(s.put);
   const out = await get(s.t.core, { owner: true });
   assert.equal(out.windowMs, DISPATCH_STATS_WINDOW_MS);
-  assert.deepEqual(out.rooms[0], { room: G1, name: "UI/UX产研大群", sent: 7, done: 2, failed: 1, timeout: 1, running: 2, queued: 1 });
+  assert.deepEqual(out.rooms[0], { room: G1, name: "UI/UX产研大群", sent: 7, done: 2, failed: 1, timeout: 1, running: 2, queued: 1, kinds: { ...emptyFailCounts(), timeout: 1 } });
   assert.deepEqual(out.rooms.map((r) => r.room).sort(), [G1, G2, G3]);
   assert.equal(out.rooms.find((r) => r.room === G3)!.name, G3);
 });
@@ -116,4 +117,43 @@ test("查询计划: 只走 ctx_bridge_settled 与 ctx_bridge_gopen 两个部分�
   assert.match(plan, /ctx_bridge_settled/);
   assert.match(plan, /ctx_bridge_gopen/);
   assert.doesNotMatch(plan, /SCAN ctx_bridge(?! USING)/);
+});
+
+test("口径 (#1736): 落定原因是超时的算超时不算失败, 拒接与没额度进四类, 与派活没接成同一分类", () => {
+  const since = NOW - DISPATCH_STATS_WINDOW_MS;
+  const m = dispatchStatsCount(
+    [
+      { room: G1, gid: "a", state: "failed", at: NOW - DAY, done: NOW - DAY + MIN, reason: BRIDGE_REASON.stalled },
+      { room: G1, gid: "b", state: "failed", at: NOW - DAY, done: NOW - DAY + MIN, reason: '它回复拒绝接活 ("不接"), 接入方式不对, 请接入它的人检查后再用' },
+      { room: G1, gid: "c", state: "failed", at: NOW - DAY, done: NOW - DAY + MIN, reason: "上游 402 额度用完" },
+      { room: G1, gid: "d", state: "failed", at: NOW - DAY, done: NOW - DAY + MIN, reason: "网络断了" },
+    ],
+    since,
+    NOW,
+  );
+  const c = m.get(G1)!;
+  assert.equal(c.timeout, 1);
+  assert.equal(c.failed, 3);
+  assert.equal(c.kinds.timeout, 1);
+  assert.equal(c.kinds.policy_refused, 1);
+});
+
+test("每日汇总 (#1736): 读统计时补记 6 天前到前天, 给上一个 3 天与可比结论; 再读不重写", async () => {
+  const s = setup();
+  const now = Date.now();
+  // 上一个 3 天: 4 次派活 3 次完成; 近 3 天: 2 次派活 1 次完成 1 次超时
+  for (let i = 0; i < 3; i++) s.put(G1, "a", "replied", now - 4 * DAY - i * 60 * MIN, now - 4 * DAY - i * 60 * MIN + MIN);
+  s.put(G1, "a", "failed", now - 5 * DAY, now - 5 * DAY + MIN, "网络断了");
+  s.put(G1, "a", "replied", now - DAY, now - DAY + MIN);
+  s.put(G1, "a", "failed", now - 2 * MIN, now - MIN, BRIDGE_REASON.stalled);
+  const out = await get(s.t.core, { owner: true });
+  assert.deepEqual(out.totals && { sent: out.totals.sent, done: out.totals.done, timeout: out.totals.timeout }, { sent: 2, done: 1, timeout: 1 });
+  assert.deepEqual(out.prev && { sent: out.prev.sent, done: out.prev.done, failed: out.prev.failed }, { sent: 4, done: 3, failed: 1 });
+  assert.equal(out.quant?.[0]?.key, "doneRate");
+  assert.match(out.quant![0]!.text, /^完成率 50\.0%, 上一个 3 天 75\.0%, 低 25\.0 个点, 变差$/);
+  assert.equal(out.quant![0]!.verdict, "bad");
+  const n = s.t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM quant_day").one().n;
+  assert.equal(n, 5);
+  await get(s.t.core, { owner: true });
+  assert.equal(s.t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM quant_day").one().n, 5);
 });

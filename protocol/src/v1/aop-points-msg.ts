@@ -169,13 +169,14 @@ export const AOP_POINTS_MSG = {
     issue: "#1169",
   },
   // 按群调度统计 (#1159): 近 3 天群里 @ 网关 Agent 的派活, 完成, 失败, 超时, 在跑; core: 一条只走两个部分索引的 SQL 读时算, 插件可改口径或加列
+  // prevRooms (#1736): 上一个 3 天每群的计数数组 (每日汇总求和), 出口按看的人收窄后算合计与可比的结论行
   "dispatch.stats.read": {
     run: "server",
     sync: false,
     subject: "viewer",
     subjectAt: "uid", reach: REACH_DEPLOY,
     input: { uid: ctx("string"), since: scalar("number"), now: scalar("number") },
-    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), rooms: list("DispatchStatsRoom[]") },
+    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), rooms: list("DispatchStatsRoom[]"), prevRooms: scalar("Record<string, number[]>?") },
     core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
     issue: "#1159",
   },
@@ -191,13 +192,14 @@ export const AOP_POINTS_MSG = {
     issue: "#1294",
   },
   // 回执监听观测 (#1209): 近 3 天每个桥接 Agent 谁在听 (收过回执的人, 此刻挂着订阅的连接), 回执数, 省下的等待; core: 一条走 ctx_bridge_settled 的 SQL 读时算, 出口按看的人收窄群
+  // prevRooms (#1736): 上一个 3 天每群的 [应回执, 回执, 省下分钟] (每日汇总求和), 出口收窄后算合计与可比的结论行
   "receipt.stats.read": {
     run: "server",
     sync: false,
     subject: "viewer",
     subjectAt: "uid", reach: REACH_DEPLOY,
     input: { uid: ctx("string"), since: scalar("number"), now: scalar("number") },
-    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), agents: list("ReceiptAgentStats[]") },
+    output: { since: scalar("number"), now: scalar("number"), windowMs: scalar("number"), agents: list("ReceiptAgentStats[]"), prevRooms: scalar("Record<string, number[]>?") },
     core: "core:receipt-window (server/src/ctx/receipt-stats.ts)",
     issue: "#1209",
   },

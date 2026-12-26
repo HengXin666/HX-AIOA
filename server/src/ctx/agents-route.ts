@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_TIMEOUT_MS, CTX_AGENTS_QUERY, PATH_CTX_AGENTS, dispatchFailCounts, dispatchPickCore } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_TIMEOUT_MS, CTX_AGENTS_QUERY, PATH_CTX_AGENTS, dispatchPickCore } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { accountQuotaId, gwFetchAll, parseGwHits, withGwHits, type GwFetch, type GwHit, type GwLater } from "../cloud-agent/gw-prefetch";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
@@ -8,7 +8,7 @@ import { CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { HEADER_UPGRADE } from "./constants";
-import { failRows } from "./dispatch-fail";
+import { failWindow } from "./dispatch-fail";
 import { agentsCore, QUOTA_MS, QUOTA_TTL_MS, QUOTA_WAIT_MS, quotaMap, quotaSlots, serviceOf } from "./dispatch";
 import { laterStale, settleLater, workerLost } from "./quota-later";
 import { wholeQuotaOff } from "../cloud-agent/quota-known";
@@ -42,7 +42,7 @@ function agentsInput(c: CtxReq): AgentsIn {
 export function agents(c: CtxReq): Promise<Response> {
   const input = agentsInput(c);
   const pick = c.url.searchParams.get(CTX_AGENTS_QUERY.pick) === ON;
-  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: dispatchFailCounts(failRows(c.core, c.grant.uid)) } : r));
+  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: failWindow(c.core, () => true, Date.now(), (gid) => c.core.ctx.store.grant(gid)?.uid === c.grant.uid).counts } : r));
 }
 
 /** 每条接入要从网关取的: 工作区每次都取; 整份额度带 until (Hub 额度缓存到这一刻都还新鲜, 在取的按取完的时限算), Worker 回送丢过的不列 (Hub 自己取); 不归颁发人或没开插件给 null, 照原路走。 */

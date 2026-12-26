@@ -44,6 +44,13 @@ export function projectionText(s: CfSeries): { text: string; danger: boolean } {
   return { text: `按满载, 预计全天 ${amount(p.endOfDay, s.unit)}`, danger: false };
 }
 
+/** 一张图的一句话 (#1736): 服务端给了可比行就先说 今天对昨天同时段 与 超红线的时段, 再接满载推算; 红只看可比行有没有变差, 不再因满载超红线一直亮。 */
+export function seriesText(s: CfSeries): { text: string; danger: boolean } {
+  const p = projectionText(s);
+  if (!s.quant?.length) return p;
+  return { text: `${s.quant.map((q) => q.text).join("; ")} · ${p.text}`, danger: s.quant.some((q) => q.verdict === "bad") };
+}
+
 type Row = Record<string, string | number | null>;
 
 function rowsOf(tl: CfTimeline, s: CfSeries): Row[] {
@@ -69,7 +76,7 @@ function levelCell(s: CfSeries): KitCell {
 }
 
 function SeriesChart({ tl, s, bucket }: { tl: CfTimeline; s: CfSeries; bucket: CfBucket }) {
-  const p = projectionText(s);
+  const p = seriesText(s);
   const fmt = (v: number) => (s.unit === BYTES ? sizeText(v) : formatCompact(v));
   const used = s.total ?? 0;
   const text = s.unavailable ? p.text : `${amount(used, s.unit)}${s.limit ? ` / ${amount(s.limit, s.unit)}, ${pct(used, s.limit)}` : ""} · ${p.text}`;
@@ -109,6 +116,8 @@ function SeriesChart({ tl, s, bucket }: { tl: CfTimeline; s: CfSeries; bucket: C
 }
 
 function summaryOf(list: CfSeries[]): string {
+  const worse = list.flatMap((s) => (s.quant ?? []).filter((q) => q.verdict === "bad"))[0] ?? list.flatMap((s) => s.quant ?? [])[0];
+  if (worse) return worse.text;
   const ranked = list.filter((s) => !s.unavailable && s.limit).map((s) => ({ s, r: s.kind === "sum" ? (s.projection?.ratio ?? 0) : (s.total ?? 0) / s.limit! }));
   const top = ranked.sort((a, b) => b.r - a.r)[0];
   if (!top) return list.find((s) => s.unavailable)?.unavailable ?? "";
