@@ -12,7 +12,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 - hxoad 对每把在用令牌开一条 `GET /api/v1/ctx/stream?relay=1[&cursor=n]` WS, 鉴权就是这把令牌 (`Authorization: Bearer hxc_...`), 要 `read` 与 `listen` 权限; 不带 Upgrade 回 400。没有 `listen` 的令牌 (#1730) 在 hxoad 多带 `ro=1` 时也放行: 不打 listen 预设标签, 不收 `ctx_trigger`, hello 带 `listen: false`, 只收流 (同普通 `/ctx/stream`, 只要 `read`) 与 dirty 帧; 不带 `ro=1` 照旧 403 (旧 hxoad 不认 `listen: false`)。休眠 API, 心跳发 `PING_TEXT` 由 auto-response 回, 不唤醒 DO。
 - 帧 (都已按令牌范围, 读防护, 议题, `ctx.stream.match` / `agent.trigger.fire` 过滤):
   - `ctx_stream_hello { cursor, head, filter, heartbeatS, ask, relay: true, matchCore, listen? }`: `listen: false` 时副本的 `/ctx/listen` 回带副本头的 404 `relay_not_found`, CLI 当次回落 CF (由 CF 照旧回 403 缺少 listen 权限); `matchCore` 为真时切点 `ctx.stream.match` 对这把令牌只有 core (协议 `ctxStreamMatches`), 副本可照它答带过滤的流 (#21337)
-  - `ctx_stream { events, cursor, head, gap?, more? }`: 令牌可读的所有群的新消息 (群尾巴), 连上先从 cursor 补发。
+  - `ctx_stream { events, cursor, head, gap?, more? }`: 令牌可读的所有群的新消息 (群尾巴), 连上先从 cursor 补发。不进这把令牌流的一条 (别的群, 看不到的议题) 推空批 `events: []`, `cursor` 是这一条的游标 (#1897): 副本流游标因此等于 Hub 全局头, `ctx/me` 与群尾巴 json 命中时 `head` 补成它, 与直读相同; 旧副本只推进流游标。
   - `ctx_trigger { packet, text }`: listen 预设的触发 (同 `/ctx/listen`), `text` 是服务端渲染好的全文文本触发包; 连上先补发 cursor 之后积压的 (最多 `CTX_WS_BACKLOG`)。
   - `ctx_op { event }`, `ctx_ask { event }`: 同普通流。
   - `ctx_relay_dirty { what: "pdata" | "topics" | "room", room?, seq?, topic?, ts }`: 插件数据 (看板在待办插件里) / 议题 / 已有消息的正文 (改消息, 议题卡原地换内容) 变了。表情, 投票, 钉与回合临时帧不改外接读到的内容 (`CtxMsg` 与议题页里没有它们), 不推 (#1680)。
@@ -68,7 +68,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 议题范围令牌 (#844, 范围是单群加议题) 读群尾巴, Hub 读的是它读得到的议题里最近 limit 条 (`topicsBefore`), 不是群流。第四片起 hxoad 带 `relay_model=2` (只带 1 的旧 hxoad 照旧拿文本): 这种页也给 `relay`, 另带 `topics` (读得到的议题 id); hxoad 只按这些议题的流事件补页, 不带 topic 的 row 帧 (群流里的) 不占窗口; 议题范围变了 (议题删了, 切点 `agent.topic.reach` 改了, 收进来的条数变了) 由订阅重算时推那个群的 `room` + `topics` 作废。议题范围的 anchor 读 (anchor 及之前最近 `before ?? limit` 条) 也从窗口切。
 
-议题详情的 json 读 (`--json`, 最新一页) 也带 `relay_model=2` 去取: 回应去掉最后一个键 `relay` 就是同形状的 json 回应 (`server/test/ctx-relay.test.ts` 断言), hxoad 原样回给 CLI 并留着页模型; 文本读与 json 读互相答, 但 json 只在页没补过时 (议题里没来新消息; 条数, 最近时刻与参与者副本算不了) 且同 limit 同 max_chars 时答, 补过页后 json 读回 Hub。
+议题详情的 json 读 (`--json`, 最新一页) 也带 `relay_model=2` 去取: 回应去掉最后一个键 `relay` 就是同形状的 json 回应 (`server/test/ctx-relay.test.ts` 断言), hxoad 原样回给 CLI 并留着页模型; 文本读与 json 读互相答, 但 json 只在页没补过时 (议题里没来新消息; 条数, 最近时刻与参与者副本算不了) 且同 limit 同 max_chars 时答, 补过页后 json 读回 Hub。群尾巴的 json 读 (最新一页) 同样带 `relay_model=2` 去取并存页模型 (#1897): 议题里一条原地改 (`room` 带 seq 与 topic) 只在窗口里有它时作废, 补页与 row 挪窗口后 json 读回 Hub, 命中时 `head` 补成 max(存的, 流游标, 触发游标); Hub 不给页模型 (窗口里有撤回行 #1849) 时照原样存, 议题里的改动与 row 同群作废。
 
 hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 `renderCtx` 渲染与 `text` 逐字节相同才存页模型, 否则照旧整份存。之后:
 - 流事件带 `msg` (只给读副本连接): 落在这一页的 (议题页按 topicId, 群尾巴按群且不在议题里) seq 比窗口新的补进页尾, 超出 limit 去掉最早一条, 重渲染; seq 不比窗口新 (原地改的旧条) 或没带 msg 的作废。

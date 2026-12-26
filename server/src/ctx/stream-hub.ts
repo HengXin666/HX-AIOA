@@ -364,6 +364,9 @@ export class StreamHub {
     // 读副本 (#1529): 读得到的群里一条不进流的群消息也占搜索的读行, 告诉副本哪个群多了一行 (出站帧, 不读行)
     // #1794: 带 seq, 议题里的也推 (带 topic): 它也占议题页 / 群尾巴的窗口, 副本按页增量时据此挪窗口或作废
     else if (isRelay(ws)) {
+      // #1794 群尾巴 json 的 head: 群尾巴 json 与 ctx/me 的 head 是全局头, 不进这把令牌流的一条 (别的群, 看不到的议题) 也推高它;
+      // 给副本一个空批把流游标推到这一条 (同长轮询扫过滤掉的也算扫过), 副本命中时 head 补成流游标, 与直读相同。出站帧, 不读行
+      sendFrame(ws, { t: "ctx_stream", events: [], cursor: at, head: at } satisfies CtxStreamFrame);
       const room = groupOf(ev);
       if (room && sub.rd.sees(room)) sendFrame(ws, { t: "ctx_relay_dirty", what: "row", room, seq: ev.seq, ...(ev.topic !== undefined ? { topic: ev.topic } : {}), ts: Date.now() } satisfies CtxRelayDirty);
     }
