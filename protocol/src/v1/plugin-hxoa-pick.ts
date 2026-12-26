@@ -173,6 +173,9 @@ export function parseHxoaOrder(raw: unknown): HxoaOrder | string {
 // 按 Agent 单独授权 (#749 切片 2): 主人在云 Agent 对话页给这个网关账号接入的外接令牌直接勾选逻辑工作区 (远端键), 与映射解析出的取并集; 取消勾选即收回各机器上的连接令牌
 export const PATH_HXOA_AGENT_WS = `${API_V1}/hxoa/agent-ws/{gateway}/{account}`;
 export const hxoaAgentWsPath = (gateway: string, account: string): string => PATH_HXOA_AGENT_WS.replace("{gateway}", encodeURIComponent(gateway)).replace("{account}", encodeURIComponent(account));
+// 按一把外接令牌补授 (#1692): 已接入的 Agent (含调度方桥接进来, 没接网关账号的) 由颁发人在群资料的 Agent 管理弹层勾选, 读写同上一条
+export const PATH_HXOA_GRANT_WS = `${API_V1}/hxoa/grant-ws/{id}`;
+export const hxoaGrantWsPath = (id: string): string => PATH_HXOA_GRANT_WS.replace("{id}", encodeURIComponent(id));
 export const HXOA_AGENT_WS_MAX = 32;
 const KEY_MAX = 300;
 // 直授的一项: 远端键 + 勾选时挑中那台的快照 (那台离线时补一个离线候选, 起 HXOA_PROFILE 名)
@@ -200,6 +203,8 @@ export const hxoaCandLine = (cands: readonly WsCandidate[]): string => cands.map
 export const HXOA_GRANT_TEXT = {
   button: "工作区",
   title: (agent: string) => `给 ${agent} 授权工作区`,
+  sectionTitle: "工作区",
+  sectionSub: "给这个 Agent 补授你机器上的工作区, 不用重新接入; 它下一次 hxaioa workspaces 就能连上",
   noGrantTitle: "这个账号还没有接入",
   noGrant: "先在群里点 + → 接入 Agent, 选这个账号接入一次, 再回来勾工作区。",
   empty: "在线的机器上没有工作区",

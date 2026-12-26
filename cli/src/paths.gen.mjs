@@ -235,6 +235,7 @@ export const PATH_HXOA_ACTIVITY = "/api/v1/hxoa/{id}/activity";
 export const PATH_HXOA_AGENT_WS = "/api/v1/hxoa/agent-ws/{gateway}/{account}";
 export const PATH_HXOA_AUDIT = "/api/v1/hxoa/{id}/audit";
 export const PATH_HXOA_BROWSE = "/api/v1/hxoa/{id}/browse";
+export const PATH_HXOA_GRANT_WS = "/api/v1/hxoa/grant-ws/{id}";
 export const PATH_HXOA_MKDIR = "/api/v1/hxoa/{id}/mkdir";
 export const PATH_HXOA_ONE = "/api/v1/hxoa/{id}";
 export const PATH_HXOA_ORDER = "/api/v1/hxoa/order";

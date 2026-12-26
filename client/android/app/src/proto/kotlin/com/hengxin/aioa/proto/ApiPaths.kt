@@ -237,6 +237,7 @@ object ApiPaths {
     const val PATH_HXOA_AGENT_WS = "api/v1/hxoa/agent-ws/{gateway}/{account}"
     const val PATH_HXOA_AUDIT = "api/v1/hxoa/{id}/audit"
     const val PATH_HXOA_BROWSE = "api/v1/hxoa/{id}/browse"
+    const val PATH_HXOA_GRANT_WS = "api/v1/hxoa/grant-ws/{id}"
     const val PATH_HXOA_MKDIR = "api/v1/hxoa/{id}/mkdir"
     const val PATH_HXOA_ONE = "api/v1/hxoa/{id}"
     const val PATH_HXOA_ORDER = "api/v1/hxoa/order"

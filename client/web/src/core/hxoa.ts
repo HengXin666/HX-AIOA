@@ -15,6 +15,7 @@ import {
   PATH_HXOA_WS_TOKENS,
   PATH_MAPPING,
   hxoaAgentWsPath,
+  hxoaGrantWsPath,
   type HxoaAgentWsRead,
   mappingScopeKey,
   type AgentSessionReset,
@@ -61,6 +62,8 @@ const scopePath = (s: MappingScope) => fill(PATH_MAPPING, mappingScopeKey(s));
 // 按 Agent 单独授权 (#749 切片 2): 这个网关账号的外接令牌直授哪些逻辑工作区
 export const agentWsRead = (gateway: string, account: string) => api<HxoaAgentWsRead>(hxoaAgentWsPath(gateway, account));
 export const agentWsSet = (gateway: string, account: string, keys: string[]) => api<HxoaAgentWsRead>(hxoaAgentWsPath(gateway, account), json("PUT", { keys }));
+export const grantWsRead = (id: string) => api<HxoaAgentWsRead>(hxoaGrantWsPath(id));
+export const grantWsSet = (id: string, keys: string[]) => api<HxoaAgentWsRead>(hxoaGrantWsPath(id), json("PUT", { keys }));
 export const mappingRead = (s: MappingScope) => api<MappingRead>(scopePath(s));
 export const mappingSet = async (s: MappingScope, input: MappingSetInput) => (await api<{ mapping: Mapping }>(scopePath(s), json("PUT", input))).mapping;
 export const mappingClear = (s: MappingScope) => api<{ ok: boolean }>(scopePath(s), json("DELETE"));
