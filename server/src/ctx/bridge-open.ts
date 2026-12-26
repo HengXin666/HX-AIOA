@@ -101,13 +101,6 @@ export class BridgeOpen {
     this.from = Infinity;
   }
 
-  /** 这几把令牌的行都删了 (#1869 摊开删已不在的令牌): 只从内存里去掉它们, 别的照用, 不整个作废。 */
-  drop(gids: ReadonlySet<string>): void {
-    const out = (m: Map<string, Bridge> | undefined) => { if (m) for (const [k, r] of m) if (gids.has(r.gid)) m.delete(k); };
-    out(this.open ?? undefined), out(this.settled), out(this.long?.rows);
-    for (const g of gids) this.byGid.delete(g);
-  }
-
   /** 内存里的这一行 (落库后的整行); 没装着或不在内存 (冷的旧行) 返回 undefined, 调用方当作不知道。 */
   row(gid: string, seq: number): Bridge | undefined {
     const k = keyOf({ gid, seq });

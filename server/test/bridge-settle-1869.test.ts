@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CtxStore, type Bridge } from "../src/ctx/store";
-import { MARK_DRAIN } from "../src/ctx/bridge-drain";
 import type { VpsStoreReq } from "../src/feed-store";
 import { memSql } from "./sql";
 
@@ -104,47 +103,3 @@ test("没接 VPS (叠层不可用) 照改前一条 UPDATE", () => {
   assert.equal(s.bridgeByMid("gw", "m1")?.reason, "x");
 });
 
-test("已不在的令牌: 每天的清理不删转发行, 记待删单; 每半小时删一份, 一天内删完, 别的令牌不动", () => {
-  const { raw, sql } = logged();
-  const s = new CtxStore(sql);
-  skipOrphans(raw);
-  const gone = Array.from({ length: 141 }, (_, i) => `x${i}`);
-  for (const [i, gid] of gone.entries()) s.bridge({ ...ROW, gid, seq: i + 10, mid: `mx${i}`, state: "replied", done: NOW });
-  s.bridge({ ...ROW, gid: "keep", seq: 999, mid: "mk" });
-  for (const gid of gone) raw.exec("INSERT INTO ctx_gone (gid) VALUES (?)", gid);
-  const count = (gid?: string) => raw.exec<{ n: number }>(`SELECT count(*) AS n FROM ctx_bridge${gid ? " WHERE gid = ?" : ""}`, ...(gid ? [gid] : [])).one().n;
-  assert.equal(s.openTurns().length, 1);
-  s.prune(NOW + MIN);
-  assert.equal(count(), 142, "清理那一下不删转发行");
-  assert.equal(raw.exec("SELECT gid FROM ctx_gone").toArray().length, 0);
-  assert.ok(raw.exec("SELECT v FROM ctx_mark WHERE k = ?", MARK_DRAIN).toArray().length === 1);
-  const per: number[] = [];
-  for (let i = 0; i < 46 && count() > 1; i++) {
-    const before = count();
-    s.drainGone();
-    per.push(before - count());
-  }
-  assert.equal(count(), 1, "46 次内删完");
-  assert.equal(count("keep"), 1);
-  assert.ok(Math.max(...per) <= 4, `每次删的不超过 4 把: ${per}`);
-  assert.equal(raw.exec("SELECT v FROM ctx_mark WHERE k = ?", MARK_DRAIN).toArray().length, 0, "删完待删单也去掉");
-  assert.deepEqual(s.openTurns().map((b) => b.gid), ["keep"]);
-  assert.equal(s.drainGone(), 0, "没有待删的不写");
-});
-
-test("摊开删时内存表只去掉删掉的令牌, 开着的行不重读", () => {
-  const raw = memSql();
-  let reads = 0;
-  const sql = { exec: (q: string, ...b: unknown[]) => (/^\s*(select|with)\b[\s\S]*from ctx_bridge/i.test(q) && reads++, raw.exec(q, ...b)) } as unknown as SqlStorage;
-  const s = new CtxStore(sql);
-  skipOrphans(raw);
-  s.bridge({ ...ROW, gid: "dead", seq: 5, mid: "md" });
-  s.bridge({ ...ROW, gid: "keep", seq: 6, mid: "mk" });
-  raw.exec("INSERT INTO ctx_gone (gid) VALUES ('dead')");
-  s.prune(NOW + MIN);
-  assert.equal(s.openTurns().length, 2, "待删期间行还在");
-  reads = 0;
-  s.drainGone();
-  assert.deepEqual(s.openTurns().map((b) => b.gid), ["keep"]);
-  assert.equal(reads, 0);
-});

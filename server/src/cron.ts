@@ -61,12 +61,6 @@ export async function halfHourly(core: Core, storage: DurableObjectStorage): Pro
   } catch (e) {
     console.error("Agent GUI 审批清理失败:", e);
   }
-  // 已不在的令牌的转发行每半小时删一份 (#1869), 不再挤在每天清理那一小时
-  try {
-    core.ctx.store.drainGone();
-  } catch (e) {
-    console.error("转发行摊开清理失败:", e);
-  }
   const cf = (await capOn(core, CAP_CF_QUOTA)) ? cfCheck(core, storage).catch((e) => console.error("CF 额度检查失败:", e)) : null;
   // 始终信任的插件有新版就自动放行 (#202); 没有信任项时不拉市场
   const trust = trustSweep(core).catch((e) => console.error("自动放行失败:", e));
