@@ -1,4 +1,4 @@
-import { acceptWs, isMainHub } from "./bus/hub-bus";
+import { acceptWs, ERR_WS_NOT_MAIN, isMainHub } from "./bus/hub-bus";
 import { Drive } from "./files/drive";
 import { Migrator } from "./files/migrate";
 import { storageOf } from "./files/storage";
@@ -301,7 +301,7 @@ export class Hub extends DurableObject<Env> {
 
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     const session = who.owner ? who.session : who.member?.session;
-    acceptWs(this.ctx, server, session ? [device, SESSION_TAG_PREFIX + session] : [device]);
+    if (!acceptWs(this.ctx, server, session ? [device, SESSION_TAG_PREFIX + session] : [device])) return fail(403, ERR_WS_NOT_MAIN, CODE_FORBIDDEN);
     const att: Attachment = { device, proto: v1 ? PROTO_V1 : PROTO_LEGACY, role };
     if (!who.owner) att.keyId = who.key.id;
     if (role === "probe") att.shell = allowed(who, "probe:shell");

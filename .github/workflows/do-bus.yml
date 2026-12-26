@@ -1,0 +1,30 @@
+name: DO 总线守门
+
+# #1672: 寻址 DO 与接 WS 只许在 server/src/bus/hub-bus.ts, DO 类与迁移只许 Hub 和 HxoaWatcher (tools/check-do-bus.mjs)
+# PR 上用 base 分支的脚本核 PR 的树, PR 改松脚本绕不过; base 还没有脚本时 (引入它的那个 PR) 用 PR 自带的
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  do-bus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 规则自测
+        run: node tools/check-do-bus.mjs --self-test
+      - name: 取 base 分支的守门脚本
+        if: github.event_name == 'pull_request'
+        run: git show "origin/${{ github.base_ref }}:tools/check-do-bus.mjs" > tools/.check-do-bus-base.mjs 2>/dev/null || rm -f tools/.check-do-bus-base.mjs
+      - name: 核对
+        run: |
+          if [ -f tools/.check-do-bus-base.mjs ]; then node tools/.check-do-bus-base.mjs --self-test && node tools/.check-do-bus-base.mjs; else node tools/check-do-bus.mjs; fi
