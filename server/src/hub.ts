@@ -88,7 +88,7 @@ import { Pipeline } from "./pipeline";
 import { Registry } from "./registry";
 import { SenderStore } from "./senders";
 import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame, toMsgFrame } from "./sockets";
-import { EventStore, groupOf, tailEdge } from "./store";
+import { EventStore, groupOf, runsEdge, tailEdge } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
 import { chatBacklog, chatCompat, chatConnected, liveSnapshot, mayListen, typingFrom } from "./api-presence";
@@ -127,7 +127,7 @@ export class Hub extends DurableObject<Env> {
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
     const all = () => every().filter((ws) => !attOf(ws).member);
-    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString())), () => this.core); // 存储只经 store.ev.* 切点 (#1640)
+    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString()), runsEdge(ctx.id.toString())), () => this.core); // 存储只经 store.ev.* 切点 (#1640)
     const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
     const rooms = new RoomStore(sql, () => this.core.users.ownerId());
