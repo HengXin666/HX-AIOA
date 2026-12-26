@@ -9,6 +9,19 @@ import { postAsGrant } from "../ctx/send";
 import { mappingAllowed } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
 
+// 读一台 hxoad 的状态最多等这么久, 不拖慢整张列表; 读不到时记下原因 (#1260), 心跳新鲜的那台仍认它活着
+// 开通工作区 (#1212) 是主动等的慢操作: 读状态等到这么久, 慢的机器 (vps 上 12 秒) 也读得到真状态, 不按快照猜在不在线
+/**
+ * stateMs 读状态, provisionMs 开通目标机; issueMs 列清单时签发一次, sideMs 列清单时的补标 / 收回 / 取提示词 (#1660):
+ * 以前这几步都按调 hxoad 的默认 20 秒, 一台推送心跳在却不回话的 vps 上 补标 → 签发 → 收旧 → 提示词 → 收回 串着各等满, 整单过 120 秒, 签发失败的 note 也等不到。
+ * 收回失败照旧记待删由补删接着做, 补标失败下次再标, 可见行为不变。
+ */
+/**
+ * queueMs (#1660 续): 同一把令牌的签发队 (topping) 前面有人没做完时, 查清单与补签最多等这么久, 到点先回不排队的结果。
+ * listMs: 读完状态起清单 (排队 + 签发 + 提示词) 最多等这么久, 到点先回不签发的清单; 读状态 6 秒 + 20 秒, 最坏约 30 秒内回来。
+ */
+export const timing = { stateMs: 6000, provisionMs: 45_000, issueMs: 10_000, sideMs: 5000, queueMs: 5000, listMs: 20_000 };
+
 const ERR_ENDED = "这个 Agent 已吊销, 会话已结束";
 const ERR_NO_TARGET = "第一次给这个云 Agent 派活要给它所在的网关与 Agent (gateway, agentId)";
 const ERR_NOTHING = "还没派过活, 不用重置: 第一次派活会自动发初始化提示";
@@ -33,6 +46,28 @@ export class Serial {
     this.tails.set(key, tail);
     void tail.then(() => this.tails.get(key) === tail && this.tails.delete(key));
     return out;
+  }
+
+  /**
+   * 排队最多等 wait 毫秒 (#1660 续): 前面那次 (topUp 串着签发, 或另一次查清单) 到点还没做完就不进队, 回 null,
+   * 调用方当场给不排队的结果; 等到了就照 run 进队。
+   */
+  async within<T>(key: string, wait: number, f: () => Promise<T>): Promise<{ ok: T } | null> {
+    const end = Date.now() + wait;
+    // 等到队尾空了才进: 等的那一下被别人插了队就接着等它, 总共不超过 wait
+    for (let prev = this.tails.get(key); prev; prev = this.tails.get(key)) {
+      const left = end - Date.now();
+      if (left <= 0) return null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<false>((ok) => (timer = setTimeout(() => ok(false), left)));
+      const done = await Promise.race([prev.then(() => true as const), late]);
+      if (timer) clearTimeout(timer);
+      if (!done) return null;
+      // tail 收尾是在 then 里删的, 让它先跑完
+      await Promise.resolve();
+      if (this.tails.get(key) === prev) break;
+    }
+    return { ok: await this.run(key, f) };
   }
 }
 

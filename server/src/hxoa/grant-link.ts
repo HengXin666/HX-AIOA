@@ -12,7 +12,8 @@ import { say } from "../prompts/book";
 import { grantPlace, roomPlace, withSnapshot } from "./mapping-api";
 import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
-import { Serial } from "./session";
+import { Serial, timing } from "./session";
+
 
 const ERR_KIND = "只有用户触发的云 Agent 经映射接入工作区; 本地 Agent 本来就在本机目录里";
 const ERR_NO_MAPPING = "这里没有工作区映射, 先在项目, 域或群的设置里建一条";
@@ -80,22 +81,32 @@ export const topping = new Serial();
  * 有外接令牌明文 (网页指引) 时照颁发一样封好, 之后网页指引里也有; 没有 (派活初始化提示) 时不封, 明文只在这次给出。返回新令牌 绑定键 → 密钥。
  */
 async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, token?: string): Promise<Map<string, string>> {
-  return topping.run(grant.id, async () => {
+  // #1660 续: 同一把令牌已有人在签发 (另一次 topUp 或查清单) 时最多等 queueMs, 不再无限排队把清单堵过 CLI 的 120 秒;
+  // 等不到就这次不补, 那边签发成了会落下关联, 下次 (清单或转发) 直接用
+  const got = await topping.within(grant.id, timing.queueMs, async () => {
     const out = new Map<string, string>();
     const links = hub.mappings.linksByGrant(grant.id);
     if (!wsGranted(core, grant, links)) return out;
     const svc = hub.of(m.owner);
     // 只补颁发人本人直授的 (#1327 #1383): 映射解析来的与记在别人名下的不给登录, 补了也给不出去
-    for (const b of m.binds) {
-      if (linkFor(links, b, m.binds[0]!) || m.owner !== grant.uid || !hub.grantWs.has(grant.id, grant.uid, b)) continue;
-      const t = await svc.issueToken(b.conn, b.ws, labelOf(grant)).catch(() => null);
-      if (!t) continue;
-      hub.mappings.link({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" }, m.owner);
-      out.set(bindKey(b), t.secret);
-    }
+    const todo = m.binds.filter((b) => !linkFor(links, b, m.binds[0]!) && m.owner === grant.uid && hub.grantWs.has(grant.id, grant.uid, b));
+    // 各绑定并行签发, 每次按 issueMs (#1660 续): 以前逐个串着各等默认 20 秒, 两个绑定都挂住就是 40 秒起
+    await Promise.all(
+      todo.map(async (b) => {
+        const t = await svc.issueToken(b.conn, b.ws, labelOf(grant), timing.issueMs).catch((e: unknown) => {
+          console.warn(`hxoa: 授权 ${grant.id} 补签 ${b.conn}/${b.ws} 失败: ${e instanceof Error ? e.message : String(e)}`);
+          return null;
+        });
+        if (!t) return;
+        hub.mappings.link({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" }, m.owner);
+        out.set(bindKey(b), t.secret);
+      }),
+    );
     if (out.size) hub.status.drop(m);
     return out;
   });
+  if (!got) console.warn(`hxoa: 授权 ${grant.id} 补签时前面的签发 ${timing.queueMs / 1000} 秒没做完, 这次不补`);
+  return got?.ok ?? new Map<string, string>();
 }
 const bindKey = (b: Pick<WsBind, "conn" | "ws">) => `${b.conn}\n${b.ws}`;
 
@@ -151,15 +162,17 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const report: CtxWsItem[] = [];
     // #23186 连不上 (HxoaDown: 超时, 网络, 隧道 5xx) 的绑定不算放弃: 留着工作区标记与直授, 下次查清单时 loginAt 补签; 只有 hxoad 明确拒绝的才算没接上
     const later: WsBind[] = [];
-    for (const b of m.binds) {
-      try {
-        issued.push({ b, ...(await svc.issueToken(b.conn, b.ws, labelOf(out.grant))) });
-        report.push({ name: bindName(b), state: "linked" });
-      } catch (e) {
-        const text = e instanceof Error ? e.message : String(e);
-        if (e instanceof HxoaDown) later.push(b);
-        report.push({ name: bindName(b), state: "skipped", reason: e instanceof HxoaDown ? `${ERR_ISSUE_DOWN}: ${text}` : `${ERR_ISSUE_REFUSED}: ${text}` });
+    // 各绑定并行签发, 每次按 issueMs (#1660 续): 以前逐个串着各等默认 20 秒, 两台挂住接入就要 40 秒起; 结果按绑定原顺序记
+    const tries = await Promise.all(m.binds.map((b) => svc.issueToken(b.conn, b.ws, labelOf(out.grant), timing.issueMs).then((t) => ({ b, t }), (e: unknown) => ({ b, e }))));
+    for (const r of tries) {
+      if ("t" in r) {
+        issued.push({ b: r.b, ...r.t });
+        report.push({ name: bindName(r.b), state: "linked" });
+        continue;
       }
+      const text = r.e instanceof Error ? r.e.message : String(r.e);
+      if (r.e instanceof HxoaDown) later.push(r.b);
+      report.push({ name: bindName(r.b), state: "skipped", reason: r.e instanceof HxoaDown ? `${ERR_ISSUE_DOWN}: ${text}` : `${ERR_ISSUE_REFUSED}: ${text}` });
     }
     for (const t of issued) hub.mappings.link({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }, m.owner);
     if (!issued.length && !later.length) return { ...out, grant: dropWsMark(core, out.grant), workspaceReport: report };

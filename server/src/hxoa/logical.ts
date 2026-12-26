@@ -11,14 +11,8 @@ import type { HxoaHub } from "./plugin";
 import { HxoaDown } from "./service";
 import { labelOf, topping, wsGranted } from "./grant-link";
 
-// 读一台 hxoad 的状态最多等这么久, 不拖慢整张列表; 读不到时记下原因 (#1260), 心跳新鲜的那台仍认它活着
-// 开通工作区 (#1212) 是主动等的慢操作: 读状态等到这么久, 慢的机器 (vps 上 12 秒) 也读得到真状态, 不按快照猜在不在线
-/**
- * stateMs 读状态, provisionMs 开通目标机; issueMs 列清单时签发一次, sideMs 列清单时的补标 / 收回 / 取提示词 (#1660):
- * 以前这几步都按调 hxoad 的默认 20 秒, 一台推送心跳在却不回话的 vps 上 补标 → 签发 → 收旧 → 提示词 → 收回 串着各等满, 整单过 120 秒, 签发失败的 note 也等不到。
- * 收回失败照旧记待删由补删接着做, 补标失败下次再标, 可见行为不变。
- */
-export const timing = { stateMs: 6000, provisionMs: 45_000, issueMs: 10_000, sideMs: 5000 };
+import { timing } from "./session";
+export { timing };
 const NOT_FOUND = 404;
 const NOTES = "agent-workspace-notes";
 
@@ -279,10 +273,11 @@ export async function backfillTemp(hub: HxoaHub, now = Date.now()): Promise<void
 }
 
 /** 签发登录失败 (#23186): issuedown 连不上 hxoad, 下次再查会再试; issuefail hxoad 回了错误。detail 是原话。 */
-type IssueMiss = { why: "issuedown" | "issuefail"; detail: string };
+type IssueMiss = { why: "issuedown" | "issuefail" | "issuebusy"; detail: string };
 const isMiss = (g: unknown): g is IssueMiss => !!g && typeof g === "object" && "why" in g;
 
-async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate): Promise<Login | "unsealed" | "inuse" | IssueMiss | null> {
+/** mint: 这次拿到了签发队 (topping), 可以签发与收旧; 没拿到 (#1660 续) 只给已封存的, 缺的明说正在签发, 不碰 hxoad 写接口。 */
+async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate, mint: Mint): Promise<Login | "unsealed" | "inuse" | IssueMiss | null> {
   const l = await settleLink(hub, s, linkAt(links, pick, s.binds[0]));
   if (l?.sealed) {
     const secret = await unseal(x.token, l.sealed).catch(() => null);
@@ -292,6 +287,7 @@ async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
   }
   if (l && inUse(s.machines, l)) return "inuse";
   if (!pick.online) return null;
+  if (mint !== true) return { why: "issuebusy", detail: mint.busy };
   let t;
   try {
     t = await hub.of(s.owner).issueToken(pick.conn, pick.ws, labelOf(x.grant), timing.issueMs);
@@ -348,19 +344,24 @@ export async function sweepExposed(hub: HxoaHub): Promise<void> {
   if (todo.length <= TEMP_BATCH) hub.mappings.flag(EXPOSED_DONE);
 }
 
-async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string; prompt?: string }, granted: boolean): Promise<{ items: AgentWsItem[]; shown: string[] }> {
+/** true: 拿到签发队; { busy }: 没拿到, busy 是给 note 的原话。 */
+type Mint = true | { busy: string };
+
+async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string; prompt?: string }, granted: boolean, mint: Mint = true): Promise<{ items: AgentWsItem[]; shown: string[] }> {
   const { list, picks, remote } = picksOf(s);
   const links = hub.mappings.linksByGrant(x.grant.id).filter((l) => l.owner === s.owner);
   const profiles = hxoaBindProfiles(s.binds);
   const shut = picks.filter((p) => !directOf(s, p.a, x.grant.uid)).flatMap((p) => p.a.cands);
-  if (granted) await revokeExposed(hub, s, links, shut);
+  // 收回与 prune 只在拿到签发队时做: 和正在跑的那次签发并发收旧, 可能收掉它刚落下的
+  const own = granted && mint === true;
+  if (own) await revokeExposed(hub, s, links, shut);
   const items = await Promise.all(
     picks.map(async ({ a, pick, candidates }): Promise<AgentWsItem> => {
       // 和接入说明同一规则 (hxoaBindProfiles), 按这一项的第一个绑定取
       const profile = profiles[s.binds.indexOf(a.bind)]!;
       // 登录串只给直授的项 (#1316): 映射解析来的只列名称与状态, 只读接入拿不到可写的工作区登录
       const direct = directOf(s, a, x.grant.uid);
-      const got = granted && direct ? await loginAt(core, hub, s, x, links, pick) : null;
+      const got = granted && direct ? await loginAt(core, hub, s, x, links, pick, mint) : null;
       const login = got && typeof got === "object" && !isMiss(got) ? got : null;
       const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok, timing.sideMs).catch(() => null))?.prompt : undefined;
       const r = remote.get(a.key);
@@ -382,8 +383,8 @@ async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
     }),
   );
   // 新令牌落下之后再收旧的; 一把都没给出时 prune 留最后一把
-  if (granted) await prune(hub, s, list, !items.some((w) => w.login), x.grant.id);
-  if (granted && s.mapping) hub.status.drop(s.mapping);
+  if (own) await prune(hub, s, list, !items.some((w) => w.login), x.grant.id);
+  if (own && s.mapping) hub.status.drop(s.mapping);
   const shown = new Set(picks.flatMap((p) => p.candidates.map((c) => c.conn)));
   return { items, shown: s.machines.filter((c) => shown.has(c.id)).map((c) => c.name) };
 }
@@ -391,20 +392,45 @@ async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant
 /** 一把外接令牌能用的逻辑工作区 (#749): 范围解析到的映射与主人直授的取并集, 同仓跨机器合一, 按全局机器顺序与在线挑一台; 有工作区权限的给登录, 点名的给 hxoad 提示词。 */
 /** waitConn: 开通时传目标机, 只等它读完真状态。 */
 export async function listFor(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; prompt?: string; waitConn?: string }): Promise<AgentWsList> {
+  const t0 = Date.now();
   const sources = await sourcesOf(core, hub, x.grant, x.waitConn);
   if (!sources.length) return { workspaces: [], order: [], granted: false };
-  // 和映射补发令牌同一条队: 同一把外接令牌同时查两次, 或查时正好在补发, 都不重复建令牌
-  return topping.run(x.grant.id, async () => {
+  const t1 = Date.now();
+  const build = async (mint: Mint, tq: number): Promise<AgentWsList> => {
     const granted = wsGranted(core, x.grant, hub.mappings.linksByGrant(x.grant.id));
     const workspaces: AgentWsItem[] = [];
     const order: string[] = [];
     // 各账号 (机器主人) 互不相干, 并行列, 按原顺序合并 (#1660)
-    for (const out of await Promise.all(sources.map((s) => itemsOf(core, hub, s, x, granted)))) {
+    for (const out of await Promise.all(sources.map((s) => itemsOf(core, hub, s, x, granted, mint)))) {
       workspaces.push(...out.items.filter((w) => !workspaces.some((y) => y.key === w.key)));
       order.push(...out.shown.filter((n) => !order.includes(n)));
     }
+    spent(x.grant.id, { state: t1 - t0, queue: tq - t1, items: Date.now() - tq, mint: mint === true, logins: workspaces.filter((w) => w.login).length });
     return { workspaces, order, granted };
-  });
+  };
+  // 和映射补发令牌同一条队: 同一把外接令牌同时查两次, 或查时正好在补发, 都不重复建令牌。
+  // 排队有上限 (#1660 续): 前面 (topUp 串着签发, 或另一次清单) 到 queueMs 还没完就不等, 先回清单, 缺登录的项 note 写明正在签发
+  const run = topping.within(x.grant.id, timing.queueMs, () => build(true, Date.now()));
+  // 总时长有上限 (#1660 续): 排上队后签发 / 收旧 / 提示词串起来最坏也可能过 CLI 的 120 秒; 读完状态起到 listMs 还没完就先回
+  // 不签发的清单, 那次签发在队里接着做完 (成了落下登录, 下次查直接给)
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((ok) => (timer = setTimeout(() => ok("late"), Math.max(0, t1 + timing.listMs - Date.now()))));
+  const got = await Promise.race([run, late]);
+  if (timer) clearTimeout(timer);
+  if (got === "late") {
+    void run.catch((e: unknown) => console.warn(`hxoa: 授权 ${x.grant.id} 超时后接着做的签发失败: ${e instanceof Error ? e.message : String(e)}`));
+    return build({ busy: `这次签发 ${timing.listMs / 1000} 秒还没做完, 先回清单` }, Date.now());
+  }
+  if (got) return got.ok;
+  return build({ busy: `前面还有一次签发 ${timing.queueMs / 1000} 秒没做完, 这次先不排队` }, Date.now());
+}
+
+/** 清单分段计时 (#1660 续): 超过 slowMs 记一行, 线上看卡在读状态, 排队还是签发; 只写日志, 不进回包。 */
+export const listLog = { slowMs: 3000, last: null as null | Record<string, number | boolean> };
+function spent(grant: string, t: { state: number; queue: number; items: number; mint: boolean; logins: number }): void {
+  listLog.last = t;
+  const total = t.state + t.queue + t.items;
+  if (total >= listLog.slowMs) console.warn(`hxoa: 授权 ${grant} 清单 ${total}ms (读状态 ${t.state}, 排签发队 ${t.queue}${t.mint ? "" : " 没排上"}, 列项与签发 ${t.items}), login ${t.logins} 条`);
 }
 
 /** 主人改了直授 (#749 切片 2): 不等 Agent 再查, 当场收回不再能用的连接令牌 (读不到状态的那台留着, 等下次)。 */
