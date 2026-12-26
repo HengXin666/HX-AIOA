@@ -13,7 +13,8 @@ const snap = (ops) => ({ t: "ctx_op_snap", ops, ts: 1 });
 const frame = (event) => ({ t: "ctx_op", event });
 const THREAD = { seq: 7001, room: "g1", agents: [{ id: "ctx_bz", name: "白泽" }], replies: [{ seq: 7002, from: "ctx:ctx_bz", name: "白泽", kind: "text", text: "做完了, PR #9" }, { seq: 7003, from: "u:人", name: "人", kind: "text", text: "好" }] };
 const wsReqs = (srv) => srv.reqs.filter((q) => q.method === "WS" && q.path === STREAM);
-const gets = (srv) => srv.reqs.filter((q) => q.method === "GET" && q.path !== `${CTX}/me`);
+// 直连谁 (#1744 起回合结果先读副本, 这里没有副本主机) 不算取结果
+const gets = (srv) => srv.reqs.filter((q) => q.method === "GET" && q.path !== `${CTX}/me` && q.path !== `${CTX}/relay`);
 
 async function logged(onWs) {
   const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/turn/7001` ? { json: THREAD } : undefined), { ws: true });
