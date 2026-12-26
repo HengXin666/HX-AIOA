@@ -371,3 +371,70 @@ test("#1744 引用链回应带群, 有任务群时不带; 回复推 dirty turn",
   assert.equal(guarded.status, 200);
   assert.equal(guarded.headers.get(CTX_TOPIC_ROOM_HEADER), null, "有任务群: 读防护随任务群变, 副本不存");
 });
+
+// #1794: 读副本按页增量: relay_model=1 的 json 回应带窗口与同文本格式逐字节相同的 text; 流事件带原始消息, 不进流的 row 帧带 seq
+test("#1794 议题页与群尾巴给副本页模型, 流事件带 msg, row 帧带 seq", async () => {
+  const t = setup();
+  const g = await t.grant();
+  const ws = await t.relayWs(g, await t.core.store.head());
+  await flush();
+  assert.equal(ws.frames[0]!.model, true);
+  for (let i = 0; i < 4; i++) await t.say(i % 2 ? "u_in" : "u_b", `第 ${i} 条\n多行 ${"长".repeat(i * 3)}`);
+  const text = await g.get(`/messages?room=${G1}&limit=3`);
+  const model = await g.get(`/messages?room=${G1}&limit=3&format=json&relay_model=1`);
+  assert.equal(model.body.relay.text, text.text);
+  assert.equal(model.body.relay.limit, 3);
+  assert.equal(model.body.relay.window.length, 3);
+  assert.ok(model.body.relay.window.every((w: { seq: number; m?: { seq: number } }) => w.m?.seq === w.seq));
+  const plain = await g.get(`/messages?room=${G1}&limit=3&format=json`);
+  assert.equal(plain.body.relay, undefined);
+  // 给不了页模型的 (带 before) 照文本格式回, 副本照旧整份存
+  const anchored = await g.get(`/messages?room=${G1}&limit=3&before=2&format=json&relay_model=1`);
+  assert.equal(anchored.text, (await g.get(`/messages?room=${G1}&limit=3&before=2`)).text);
+  ws.frames.length = 0;
+  const live = await t.say("u_b", "新来的");
+  await flush();
+  const ev = ws.frames.find((f) => f.t === "ctx_stream")!.events[0];
+  assert.equal(ev.seq, live.seq);
+  assert.equal(ev.msg.seq, live.seq);
+  assert.equal(ev.msg.text, "新来的");
+});
+
+test("#1794 议题页的页模型带卡片前缀; 按流补页逐条与 Hub 文本相同 (副本对拍样本)", async () => {
+  const t = setup();
+  const g = await t.grant();
+  const ws = await t.relayWs(g, await t.core.store.head());
+  const card = await t.say("u_in", "议题卡");
+  const id = card.seq;
+  t.core.chats.topics.put({ id, room: G1, status: "open", title: "页模型", card: { goal: "压回落", refs: [] }, links: [], by: "user:u_in", at: 1, last: 1, count: 0, collected: [] });
+  const inTopic = (uid: string, text: string, extra: Partial<Envelope> = {}) => t.say(uid, text, { topic: id, ...extra } as never);
+  const first = await inTopic("u_b", "第一条");
+  await inTopic("u_in", "第二条 " + "很长".repeat(40));
+  const text = await g.get(`/topics/${id}?limit=3`);
+  const model = await g.get(`/topics/${id}?limit=3&format=json&relay_model=1`);
+  assert.equal(text.status, 200);
+  assert.equal(model.body.relay.prefix + model.body.relay.text, text.text);
+  // 对拍样本: 之后每来一条 (含回复引用, 群流里的, 多行), 记流里的 msg 与 Hub 此刻的议题页 / 群尾巴文本
+  const msgModel = await g.get(`/messages?room=${G1}&limit=4&format=json&relay_model=1`);
+  const fullModel = await g.get(`/messages?room=${G1}&limit=6&max_chars=0&format=json&relay_model=1`);
+  const steps: { msg?: unknown; inTopic: boolean; topic: string; messages: string; full: string }[] = [];
+  const sends: [string, string, Partial<Envelope>, boolean][] = [
+    ["u_b", "第三条", {}, true],
+    ["u_in", "回复第一条", { reply: { seq: first.seq, id: first.id, src: "user:u_b", text: "第一条" } }, true],
+    ["u_b", "群里的\n两行", {}, false],
+    ["u_in", "第五条 " + "字".repeat(30), {}, true],
+    ["u_b", "群里又一条", {}, false],
+    ["u_in", "超长 " + "满".repeat(13_000), {}, false],
+    ["u_b", "再超长 " + "溢".repeat(12_000), {}, false],
+    ["u_in", "收尾", {}, false],
+  ];
+  for (const [uid, txt, extra, topic] of sends) {
+    ws.frames.length = 0;
+    await (topic ? inTopic(uid, txt, extra) : t.say(uid, txt, extra));
+    await flush();
+    const ev = ws.frames.find((f) => f.t === "ctx_stream")?.events[0];
+    steps.push({ msg: ev?.msg, inTopic: topic, topic: (await g.get(`/topics/${id}?limit=3`)).text, messages: (await g.get(`/messages?room=${G1}&limit=4`)).text, full: (await g.get(`/messages?room=${G1}&limit=6&max_chars=0`)).text });
+  }
+  assert.ok(steps.every((s) => s.msg));
+  if (process.env.RELAY_FIXTURE) (await import("node:fs")).writeFileSync(process.env.RELAY_FIXTURE, JSON.stringify({ topic: model.body.relay, topicId: id, messages: msgModel.body.relay, full: fullModel.body.relay, room: G1, steps }, null, 1));
+});

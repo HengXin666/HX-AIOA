@@ -45,7 +45,7 @@ import { anchorOf, closeTopic, createTopic, listTopics, patchTopic, revertEdit, 
 
 // 议题接口 (#830, docs/api/topics.md): 每个接口一份处理, 两扇门只管鉴权与出参;
 // 人走群路径 (看得到群就读, 主人与子号能写), 外接令牌走 /ctx (读过 agent.read.guard, 写过 agent.topic.write, #862)
-type Shown = { viewer: string; mention?: string; list(r: TopicList): Promise<Response> | Response; page(p: { topic: Topic; messages: Envelope[] }): Promise<Response> | Response };
+type Shown = { viewer: string; mention?: string; list(r: TopicList): Promise<Response> | Response; page(p: { topic: Topic; messages: Envelope[] }, w?: { limit: number; newest: boolean }): Promise<Response> | Response };
 type Door = {
   core: Core;
   req: Request;
@@ -85,7 +85,8 @@ async function get(d: Door): Promise<Response> {
   const s = await d.seeTopic(t);
   const sp = d.url.searchParams;
   const before = clampInt(sp.get(TOPIC_Q.before), Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER) || Number.MAX_SAFE_INTEGER;
-  return s.page(await topicPage(d.core, t, before, clampInt(sp.get(TOPIC_Q.limit), TOPIC_PAGE_DEFAULT, TOPIC_PAGE_MAX) || TOPIC_PAGE_DEFAULT, s.mention));
+  const limit = clampInt(sp.get(TOPIC_Q.limit), TOPIC_PAGE_DEFAULT, TOPIC_PAGE_MAX) || TOPIC_PAGE_DEFAULT;
+  return s.page(await topicPage(d.core, t, before, limit, s.mention), { limit, newest: before === Number.MAX_SAFE_INTEGER });
 }
 
 async function patch(d: Door): Promise<Response> {
@@ -178,13 +179,15 @@ function ctxDoor(c: CtxReq): Door {
       if (outOf(c.url).format === "json") return relayReadHeaders(rd, json(r), room);
       return relayReadHeaders(rd, textRes([...r.topics.map(topicLine), ...(r.hidden ? [HIDDEN_HINT(r.hidden)] : [])].join("\n")), room);
     },
-    page: async (p) => {
+    page: async (p, w) => {
       const out = outOf(c.url);
-      const res = rd.page(await rd.all(p.messages), out, { topic: p.topic });
+      // 读副本按页增量 (#1794): 最新一页给窗口, 卡片前缀照文本格式
+      const m = out.model && w?.newest ? await rd.windowOf(p.messages) : null;
+      const res = m ? rd.page(m.msgs, out, { topic: p.topic }, { win: m.win, limit: w!.limit, prefix: `${renderTopicCard(p.topic)}\n` }) : rd.page(await rd.all(p.messages), out, { topic: p.topic });
       // 读副本 (#21337) 按群作废这一页; 有任务群时 (#1557) 另给到期时刻与要记跨群读的群, 读防护随任务群变由 until 与 tasks 帧兜住
       res.headers.set(CTX_TOPIC_ROOM_HEADER, p.topic.room);
       await relayReadHeaders(rd, res, p.topic.room);
-      if (out.format === "json") return res;
+      if (out.format === "json" && !(out.model && !m)) return res;
       return new Response(`${renderTopicCard(p.topic)}\n${await res.text()}`, { headers: res.headers });
     },
   });

@@ -60,3 +60,13 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 - 推送延迟: Hub 落库即推帧, hxoad 长轮询即醒, 仍 ≤3 秒。
 - 回落的搜索在 CF 的读行 (#1606, #1687): Hub 记着每群扫过的群流段 (`server/src/store-rev.ts` `ScanRuns`), 再搜只读段外新来的行; 段按群存进边缘缓存 (`server/src/store-runs.ts`, Cache API, 同 ev 尾巴快照, 不占 DO 行读写), 冷实例搜一个群前先接上。段在内存时写入在段上改并回存; 不在内存时经同一条队列改边缘那份 (接段期间有这种改写就不接); 清群, 段中间插行只作废那个群; 清墓碑与尾巴快照对不上换代号, 旧段全部不认。回应与不用段时逐条相同, 读副本的缓存与作废规则不变。
 - 回落的单个议题, 议题列表, 群尾巴与 bridges 在 CF 的读行 (#1741): 读防护按令牌触发 seq 取的时刻经 `EvStore.tsAt` 记住 (普通消息, 同 id 的写作废, 清群与清墓碑全丢); 群流与议题最新一页记在 `EventStore` 内存 (`store-rev.ts` `PageMemo`, 新入库追加, 覆盖, 原地改, 插旧号只作废那一页); 冷唤醒拉回桥接叠层不再作废各令牌最近一回合与它的边缘底, 改旧落定行只换那一把令牌。回应与不记时逐条相同, 读副本作废规则不变。
+
+## 按页增量 (#1794)
+
+议题详情 (`/ctx/topics/:n` 不带 before) 与群尾巴 (`/ctx/messages` 最新一页, 不带 anchor / before / after) 的文本读, hxoad 去 Hub 取时改带 `format=json&relay_model=1` (只在 hello 带 `model: true` 且 `matchCore` 时)。Hub 回应多带 `relay` (`CtxRelayModel`): `window` (这一页取到的每条 envelope 的 seq, 看得到的带原始消息 `m`, 同读接口归一, 未去重名未截断), `limit`, `maxChars`, `budget`, `tz` (不给是默认 480), `prefix` (议题页的卡片加换行, 群尾巴为空), `text` (与文本格式逐字节相同的正文), `cursor` (省略更早时的续读游标)。给不了页模型 (带 anchor, 议题范围令牌) 时照文本格式回。
+
+hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 `renderCtx` 渲染与 `text` 逐字节相同才存页模型, 否则照旧整份存。之后:
+- 流事件带 `msg` (只给读副本连接): 落在这一页的 (议题页按 topicId, 群尾巴按群且不在议题里) seq 比窗口新的补进页尾, 超出 limit 去掉最早一条, 重渲染; seq 不比窗口新 (原地改的旧条) 或没带 msg 的作废。
+- `ctx_relay_dirty row` 带 seq (议题里的另带 topic): 令牌看不到的一行也占窗口, 比窗口新的挪窗口, 否则作废; 带 topic 的不算搜索读行。
+- 改卡, 改消息, 表情 (`topics` / `room` dirty), 任务群变 (`tasks`), 到期 (`until`, 10 分钟) 照旧作废。
+

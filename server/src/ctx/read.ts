@@ -159,7 +159,13 @@ export async function messages(c: CtxReq): Promise<Response> {
     const [b, f] = before === undefined && after === undefined ? [half, limit - half - 1] : [before ?? 0, after ?? 0];
     evs = [...await store.groupBefore(room, a.seq, b, true), a, ...await store.inChannel(room, a.seq, f, true)];
   }
-  return relayReadHeaders(rd, rd.page(await rd.all(evs), outOf(c.url), { room, head: await store.head() }), room);
+  const out = outOf(c.url);
+  // 读副本按页增量 (#1794): 只给群流最新一页 (不带 anchor / before / after)
+  if (out.model && !only && raw === NEWEST && before === undefined && after === undefined) {
+    const w = await rd.windowOf(evs);
+    return relayReadHeaders(rd, rd.page(w.msgs, out, { room, head: await store.head() }, { win: w.win, limit }), room);
+  }
+  return relayReadHeaders(rd, rd.page(await rd.all(evs), out, { room, head: await store.head() }), room);
 }
 
 /** 一条可见消息: 不存在, 不可见, 被 drop 一律 404。 */

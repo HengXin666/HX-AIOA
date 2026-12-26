@@ -1,7 +1,9 @@
 import {
   BUNDLE_HEAD,
+  CTX_BUDGET_CHARS,
   CTX_DEFAULT_MAX_CHARS,
   CTX_FULL_CHARS,
+  CTX_RELAY_MODEL_Q,
   CTX_HEADER_CURSOR,
   CTX_Q,
   CtxNames,
@@ -15,6 +17,8 @@ import {
   type CtxFormat,
   type CtxGrant,
   type CtxMsg,
+  type CtxRelayModel,
+  type CtxRelayWin,
   type Envelope,
 } from "@hx-aioa/protocol";
 import type { Core } from "../core";
@@ -25,7 +29,9 @@ import { ctxCanSee } from "../perm";
 import { reachHas, topicReachStrict, type TopicReach } from "./topic-scope";
 import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
 
-export type CtxOut = { format: CtxFormat; maxChars: number };
+export type CtxOut = { format: CtxFormat; maxChars: number; model?: boolean };
+// 读副本按页增量 (#1794): 最新一页的窗口与页长, 议题页另给卡片前缀
+export type CtxPageModel = { win: CtxRelayWin[]; limit: number; prefix?: string };
 // 跨群读防泄漏 (#723): 这次读能读哪些群, 拦下的原因, 为哪些群的任务读
 // until: 算任务群时一起算出的最早到期 (#1718), 回应头直接用; 指定了 --task 时没有
 export type CtxGuard = { only: Set<string>; denied: Map<string, string>; tasks: string[]; until?: number };
@@ -34,7 +40,8 @@ export function outOf(url: URL): CtxOut {
   const n = Number.parseInt(url.searchParams.get(CTX_Q.maxChars) ?? "", 10);
   // 0 是全文 (#872), 正数截到它 (上限 CTX_MAX_CHARS_CAP), 不给或乱写按默认
   const maxChars = n === CTX_FULL_CHARS ? CTX_FULL_CHARS : Number.isFinite(n) && n > 0 ? Math.min(n, CTX_MAX_CHARS_CAP) : CTX_DEFAULT_MAX_CHARS;
-  return { format: url.searchParams.get(CTX_Q.format) === "json" ? "json" : "text", maxChars };
+  const format: CtxFormat = url.searchParams.get(CTX_Q.format) === "json" ? "json" : "text";
+  return { format, maxChars, ...(format === "json" && url.searchParams.get(CTX_RELAY_MODEL_Q) === "1" ? { model: true } : {}) };
 }
 
 export function textRes(text: string, cursor?: number, status = 200): Response {
@@ -128,11 +135,22 @@ export class CtxReader {
     return (await Promise.all(evs.map((ev) => this.msg(ev)))).filter((m): m is CtxMsg => !!m);
   }
 
-  /** 一段消息: text 给渲染文本与续读头, json 给 CtxPage 加 extra。 */
-  page(msgs: CtxMsg[], out: CtxOut, extra: Record<string, unknown> = {}): Response {
+  /** 读副本按页增量 (#1794): 一段 envelope 按原顺序归一 (同 all), 窗口按 seq 记每条, 看不到的只记 seq。 */
+  async windowOf(evs: Envelope[]): Promise<{ msgs: CtxMsg[]; win: CtxRelayWin[] }> {
+    const ms = await Promise.all(evs.map((ev) => this.msg(ev)));
+    const win = evs.map((ev, i) => (ms[i] ? { seq: ev.seq, m: ms[i]! } : { seq: ev.seq })).sort((a, b) => a.seq - b.seq);
+    return { msgs: ms.filter((m): m is CtxMsg => !!m), win };
+  }
+
+  /** 一段消息: text 给渲染文本与续读头, json 给 CtxPage 加 extra; 副本要页模型时 (#1794) 另带 relay。 */
+  page(msgs: CtxMsg[], out: CtxOut, extra: Record<string, unknown> = {}, model?: CtxPageModel): Response {
     const r = renderCtx(msgs, { maxChars: out.maxChars, names: this.names });
-    if (out.format === "text") return textRes(r.text, r.cursor);
+    // 副本要页模型但这一页给不了 (带 anchor 等, 议题范围令牌) 时照文本格式回, 副本照旧整份存 (#1794)
+    if (out.format === "text" || (out.model && !model)) return textRes(r.text, r.cursor);
     const messages = r.shown.map((m) => (m.text ? { ...m, text: ctxClip(m.text, out.maxChars) } : m));
-    return json({ ...extra, messages, ...(r.cursor !== undefined ? { cursor: r.cursor, omitted: r.omitted } : {}) });
+    const relay: CtxRelayModel | undefined = out.model && model
+      ? { window: model.win, limit: model.limit, maxChars: out.maxChars, budget: CTX_BUDGET_CHARS, prefix: model.prefix ?? "", text: r.text, ...(r.cursor !== undefined ? { cursor: r.cursor } : {}) }
+      : undefined;
+    return json({ ...extra, messages, ...(r.cursor !== undefined ? { cursor: r.cursor, omitted: r.omitted } : {}), ...(relay ? { relay } : {}) });
   }
 }

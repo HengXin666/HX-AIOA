@@ -3,7 +3,7 @@
 // 积压超过 CTX_STREAM_SCAN 条只补最近的, gap 写明跳过的游标段; 过滤在服务端执行 (切点 ctx.stream.subscribe / ctx.stream.match)
 import { QUOTA_STATUSES, quotaErrorLike } from "./agent-quota";
 import { API_V1 } from "./constants";
-import type { CtxMsgKind } from "./ctx";
+import type { CtxMsg, CtxMsgKind } from "./ctx";
 
 export const PATH_CTX_STREAM = `${API_V1}/ctx/stream`;
 
@@ -74,6 +74,8 @@ export type CtxStreamEvent = {
   kind: CtxMsgKind;
   ts: number;
   bot?: boolean;
+  // 只给读副本的连接 (#1794): 这条的原始消息 (同读接口归一, 未去重名未截断), 副本据此补页
+  msg?: CtxMsg;
 };
 
 // gap: 游标 (from, to] 之间的消息没补发 (积压太多), 要全量就按群用 ctx read 翻
@@ -102,6 +104,8 @@ export type CtxStreamHello = {
   matchCore?: boolean;
   // relay 连接 (#1730): 令牌没有 listen, 这条连接不收触发帧, 副本的 listen 要回落 CF; 有 listen 时不带
   listen?: false;
+  // relay 连接 (#1794): 流事件带 msg, 读接口认 relay_model=1, row 帧带 seq, 副本可按页增量
+  model?: true;
 };
 export type CtxStreamFrame = { t: "ctx_stream" } & CtxStreamBatch;
 
