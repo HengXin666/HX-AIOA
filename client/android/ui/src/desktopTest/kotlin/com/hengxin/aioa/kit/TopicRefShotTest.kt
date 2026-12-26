@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.longClick
@@ -151,7 +153,8 @@ class TopicRefShotTest {
         mainClock.advanceTimeBy(SETTLE_MS)
         assertEquals(1, onAllNodesWithTag(TOPIC_REF_CARD_TAG, useUnmergedTree = true).fetchSemanticsNodes().size, "长按出议题卡")
         assertEquals(emptyList(), refs.opened, "长按不打开")
-        onRoot().captureRoboImage("$OUT/$name.png")
+        // 卡在 KitOverlay 弹层里, 是第二个根; 截弹层那一层 (遮罩 + 底部卡)
+        onAllNodes(isRoot()).onLast().captureRoboImage("$OUT/$name.png")
     }
 
     @Test fun 长按卡_只看标题() = peek(TopicRefBody.Off, 25914, "05-peek-off")

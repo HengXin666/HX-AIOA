@@ -218,7 +218,7 @@ private object RefSize {
     // 胶囊最宽多少: 气泡窄时标题省略, 不撑出气泡
     val maxW = 200.dp
     // 分类 + 短标题 (#1838) 多一个分类块, 放宽一些
-    val tagMaxW = 260.dp
+    val tagMaxW = 220.dp
     val blockRadius = 6.dp
     val dot = 6.dp
     const val TAG_EM = 0.86f
