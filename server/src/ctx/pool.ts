@@ -1,8 +1,10 @@
 import { bridgeBlocked, bridgeWorking, ctxBridgeState, quotaErrorLike, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
-import { CODE_CONFLICT } from "../constants";
+import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { refusedAt, refusedOf } from "./dispatch-fail";
+import { ERR_BRIDGE_NO_WS, ERR_BRIDGE_READONLY } from "./constants";
+import { revokeGrant } from "./grant-points";
 
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
 const BRIDGE_KIND = "cloud-user";
@@ -88,4 +90,22 @@ export function agentGate(core: Core, uid: string, gateway: string, agentId: str
   if (r) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_REFUSED(a.name, r.kind, r.said));
   const last = byAgent(mine).get(keyOf(gateway, agentId));
   if (last && bridgeBlocked(last.b)) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_STUCK(last.b.name, last.b.reason));
+}
+
+const UNPROCESSABLE = 422;
+
+/** 接人默认带工作区 (#1636): 没写就带; 只读看看要 workspace: false 加 readonly: true 明说, 只写 false 拦下。 */
+export function bridgeWs(b: Record<string, unknown>): { workspace: true } | { readonly: true } {
+  if (b.workspace !== false) return { workspace: true };
+  if (b.readonly === true) return { readonly: true };
+  throw new ApiFail(400, CODE_BAD_REQUEST, ERR_BRIDGE_READONLY);
+}
+
+/** 要了工作区却没接上 (#1636 兜底, 正常由 hxoa 切面接人前拦): 新接的当场收回, 复用与待报到的不原样放过, 都 422 说清。 */
+export async function wsLanded(core: Core, req: CtxDispatchBridgeReq, out: CtxDispatchBridged): Promise<CtxDispatchBridged> {
+  if (!req.workspace || out.grant.workspace) return out;
+  const fresh = !out.reused && out.nudged === undefined && !out.dup;
+  if (fresh) await revokeGrant(core, out.grant, "revoke").catch(() => undefined);
+  const why = out.workspaceReport?.map((w) => w.reason).find(Boolean);
+  throw new ApiFail(UNPROCESSABLE, CODE_BAD_REQUEST, `${ERR_BRIDGE_NO_WS}${why ? `: ${why}` : ""}${fresh ? "; 已收回刚发的令牌" : `; ${out.grant.name} 是没带工作区的老接入, 没原样复用`}`);
 }

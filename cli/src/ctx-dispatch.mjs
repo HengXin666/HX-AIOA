@@ -168,7 +168,9 @@ export function bridgeBody(a, v) {
   // 来源 protocol/src/v1/ctx.ts CTX_AGENT_NAME_RE (#906 调度强制改名)
   const name = String(v.name ?? "").trim();
   if (!/^[^\s-][^-]{0,30}-[^\s-].{0,30}$/.test(name)) throw new ApiError(0, "缺少 --name 业务职位-小名 (如 网关开发-白泽): 调度会把它改成这个名字并移到 AIOA使用中/<平台>/调度中");
-  return { gateway: a.gateway, agentId: a.agentId, room: String(v.room), ...(topic ? { topic } : {}), name, ...(v.workspace ? { workspace: true } : {}) };
+  // #1636 默认带工作区 (--workspace 留作兼容); 只读看看要 --readonly 明说, 服务端只认 workspace: false 加 readonly: true
+  if (v.readonly && v.workspace) throw new ApiError(0, "--readonly 与 --workspace 只能选一个");
+  return { gateway: a.gateway, agentId: a.agentId, room: String(v.room), ...(topic ? { topic } : {}), name, ...(v.readonly ? { workspace: false, readonly: true } : { workspace: true }) };
 }
 
 export async function patchAgent(p, ref, body) {
