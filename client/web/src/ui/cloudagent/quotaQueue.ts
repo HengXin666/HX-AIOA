@@ -1,8 +1,8 @@
-import { CLOUD_QUOTA_BATCH_MAX, cloudQuotaDue, type CloudAccountQuota } from "@hx-aioa/protocol";
+import { cloudQuotaDue, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState } from "react";
 import * as ca from "../../core/cloud-agent";
 import { CA_QUOTA_POLL_MS } from "./constants";
-import { onQuotaStale, quotaKey, readCache, reasonOf, saveEntry, type QuotaEntry } from "./quotaBus";
+import { loadBatch, loadOne, onQuotaStale, quotaKey, readCache, sweepBatches, type QuotaEntry } from "./quotaBus";
 
 export { cleanQuotaCache, quotaWhy } from "./quotaBus";
 
@@ -37,18 +37,12 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   orderRef.current = order;
   const inflight = useRef(new Set<string>());
 
-  const put = (id: string, q: CloudAccountQuota | null, why?: string) => {
-    const e = saveEntry(gw, id, q, why);
-    setCache((m) => ({ ...m, [id]: e }));
-  };
-
   const fetchOne = async (id: string): Promise<void> => {
     if (!gw || !id || inflight.current.has(id)) return;
     inflight.current.add(id);
     try {
-      put(id, await ca.caAccountQuota(gw, id));
-    } catch (e) {
-      put(id, null, reasonOf(e));
+      const e = await loadOne(gw, id, ca.caAccountQuota, cacheRef.current[id]);
+      setCache((m) => ({ ...m, [id]: e }));
     } finally {
       inflight.current.delete(id);
     }
@@ -57,21 +51,16 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   // 按侧栏顺序补齐过期的 (#1571): 每 CLOUD_QUOTA_BATCH_MAX 个一个请求, 一批一批来; 服务端同时最多 CLOUD_QUOTA_BATCH_CONCURRENCY 个打网关, 同原来
   const sweep = async (alive: () => boolean) => {
     const stale = orderRef.current.filter((id) => cloudQuotaDue(cacheRef.current[id]?.at, Date.now(), false));
-    for (let i = 0; alive() && i < stale.length; i += CLOUD_QUOTA_BATCH_MAX) await fetchBatch(stale.slice(i, i + CLOUD_QUOTA_BATCH_MAX));
+    await sweepBatches(stale, fetchBatch, alive);
   };
-  const fetchBatch = async (ids: string[]): Promise<void> => {
+  const fetchBatch = async (ids: string[]): Promise<boolean> => {
     const todo = ids.filter((id) => gw && id && !inflight.current.has(id));
-    if (!todo.length) return;
+    if (!todo.length) return true;
     for (const id of todo) inflight.current.add(id);
     try {
-      const got = await ca.caAccountQuotas(gw, todo);
-      for (const id of todo) {
-        const r = got.get(id);
-        if (r instanceof Error || !r) put(id, null, reasonOf(r ?? new Error()));
-        else put(id, r);
-      }
-    } catch (e) {
-      for (const id of todo) put(id, null, reasonOf(e));
+      const { entries, missed } = await loadBatch(gw, todo, ca.caAccountQuotas, (id) => cacheRef.current[id]);
+      setCache((m) => ({ ...m, ...entries }));
+      return !missed;
     } finally {
       for (const id of todo) inflight.current.delete(id);
     }
@@ -142,47 +131,33 @@ export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey, w
     const key = keyOf(k);
     if (inflight.current.has(key)) return;
     inflight.current.add(key);
-    let q: CloudAccountQuota | null = null;
-    let why: string | undefined;
     try {
-      q = await ca.caAccountQuota(k.gw, k.id);
-    } catch (err) {
-      q = null;
-      why = reasonOf(err);
+      const e = await loadOne(k.gw, k.id, ca.caAccountQuota, cacheRef.current[key]);
+      if (mounted.current) setCache((m) => ({ ...m, [key]: e }));
     } finally {
       inflight.current.delete(key);
     }
-    const e = saveEntry(k.gw, k.id, q, why);
-    if (mounted.current) setCache((m) => ({ ...m, [key]: e }));
   };
   const on = useRef(true);
   // 补齐过期的 (#1571): 按网关分组, 每 CLOUD_QUOTA_BATCH_MAX 个一个请求, 一批一批来 (服务端同时最多 CLOUD_QUOTA_BATCH_CONCURRENCY 个打网关)
-  const fetchBatch = async (gw: string, ids: string[]): Promise<void> => {
+  const fetchBatch = async (gw: string, ids: string[]): Promise<boolean> => {
     const todo = ids.filter((id) => !inflight.current.has(quotaKey(gw, id)));
-    if (!todo.length) return;
+    if (!todo.length) return true;
     for (const id of todo) inflight.current.add(quotaKey(gw, id));
-    let got: Map<string, CloudAccountQuota | Error> | null = null;
-    let all: string | undefined;
     try {
-      got = await ca.caAccountQuotas(gw, todo);
-    } catch (err) {
-      all = reasonOf(err);
+      const { entries, missed } = await loadBatch(gw, todo, ca.caAccountQuotas, (id) => cacheRef.current[quotaKey(gw, id)]);
+      const next = Object.fromEntries(Object.entries(entries).map(([id, e]) => [quotaKey(gw, id), e]));
+      if (mounted.current) setCache((m) => ({ ...m, ...next }));
+      return !missed;
     } finally {
       for (const id of todo) inflight.current.delete(quotaKey(gw, id));
     }
-    const next: Record<string, Entry> = {};
-    for (const id of todo) {
-      const r = got?.get(id);
-      const e = r && !(r instanceof Error) ? saveEntry(gw, id, r) : saveEntry(gw, id, null, all ?? reasonOf(r ?? new Error()));
-      next[keyOf({ gw, id })] = e;
-    }
-    if (mounted.current) setCache((m) => ({ ...m, ...next }));
   };
   const sweep = async () => {
     const stale = keysRef.current.filter((k) => cloudQuotaDue(cacheRef.current[keyOf(k)]?.at, Date.now(), watch));
     const byGw = new Map<string, string[]>();
     for (const k of stale) byGw.set(k.gw, [...(byGw.get(k.gw) ?? []), k.id]);
-    for (const [gw, ids] of byGw) for (let i = 0; on.current && i < ids.length; i += CLOUD_QUOTA_BATCH_MAX) await fetchBatch(gw, ids.slice(i, i + CLOUD_QUOTA_BATCH_MAX));
+    for (const [gw, ids] of byGw) await sweepBatches(ids, (batch) => fetchBatch(gw, batch), () => on.current);
   };
   useEffect(() => {
     on.current = true;
