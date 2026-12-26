@@ -171,7 +171,7 @@ export function tailSince(t: readonly Envelope[] | null, seq: number, limit: num
 
 // 搜索扫过的群流段 (#1606): 一个群 [lo, hi) 之间的群流行 (不含议题行) 全在 rows (升序); start 为真时 lo 之下再没有行。
 // 新消息的 seq 都比库里最大的大, 落在 hi 之外, 不影响已记的段; 改过的行 (删旧插新, 原地改) 由 EventStore 写入时同步, 清群与清墓碑整份作废。
-type Run = { lo: number; hi: number; rows: Envelope[]; start: boolean };
+export type Run = { lo: number; hi: number; rows: Envelope[]; start: boolean };
 /** 读库: 群 room 群流里 from <= seq < before 最新的 limit 行, 升序。 */
 export type RangeRead = (room: string, from: number, before: number, limit: number) => Envelope[];
 
@@ -182,20 +182,42 @@ const ROOMS_MAX = 32;
 export class ScanRuns {
   private readonly runs = new Map<string, Run>();
   private total = 0;
+  onChange: (room: string, run: Run) => void = () => undefined; // 段的内容变了 (#1687 回存边缘)
+  onEvict: (room: string) => void = () => undefined;
+
+  has(room: string): boolean {
+    return this.runs.has(room);
+  }
+
+  /** 接上边缘存的段 (#1687), 内容同读库, 不回存。 */
+  install(room: string, run: Run): void {
+    this.total += run.rows.length;
+    this.touch(room, run);
+  }
+
+  forget(room: string): void {
+    const r = this.runs.get(room);
+    if (r) (this.runs.delete(room), (this.total -= r.rows.length));
+  }
 
   /** 同 groupBefore(room, before, limit, true): 段里够数直接答, 不够只读段外缺的那一截 (比段新的, 比段旧的), 读到的并进段。给拷贝。 */
   read(room: string, before: number, limit: number, db: RangeRead): Envelope[] {
     if (limit <= 0) return [];
     let r = this.runs.get(room);
+    let changed = false;
+    let head = false; // 段已接到群里最新一条: before 是 MAX 也算在段内
     if (r && before > r.hi) {
       // 段之后到 before 之间的行 (一般只有几条新消息); 少于 limit 条说明这一截读全了, 接到段上
       const newer = db(room, r.hi, before, limit);
       if (newer.length >= limit) return this.out(newer);
       r.rows.push(...newer);
       this.total += newer.length;
-      r.hi = before === Number.MAX_SAFE_INTEGER ? Math.max(r.hi, (newer.at(-1)?.seq ?? r.hi - 1) + 1) : before;
+      const hi = before === Number.MAX_SAFE_INTEGER ? Math.max(r.hi, (newer.at(-1)?.seq ?? r.hi - 1) + 1) : before;
+      changed = newer.length > 0 || hi !== r.hi;
+      r.hi = hi;
+      head = true;
     }
-    if (r && before >= r.lo && before <= r.hi) {
+    if (r && before >= r.lo && (before <= r.hi || head)) {
       let below = r.rows.findIndex((e) => e.seq >= before);
       if (below < 0) below = r.rows.length;
       if (below < limit && !r.start) {
@@ -207,9 +229,10 @@ export class ScanRuns {
         below += older.length;
         r.start = older.length < need;
         r.lo = r.start ? 0 : older[0]!.seq;
+        changed = true;
       }
       const hit = r.rows.slice(Math.max(0, below - limit), below);
-      this.touch(room, r);
+      if (this.touch(room, r) || changed) this.onChange(room, r);
       return this.out(hit);
     }
     const got = db(room, 0, before, limit);
@@ -218,24 +241,25 @@ export class ScanRuns {
     r = { lo: start ? 0 : got[0]!.seq, hi: before === Number.MAX_SAFE_INTEGER ? (got.at(-1)?.seq ?? 0) + 1 : before, rows: [...got], start };
     this.total += got.length;
     this.touch(room, r);
+    this.onChange(room, r);
     return this.out(got);
   }
 
   /** 删掉了这一行 (覆盖写删旧插新, 挪进议题, 撤回换新号): 段里有就拿掉, 段仍完整。 */
   gone(seq: number): void {
-    for (const r of this.runs.values()) {
+    for (const [room, r] of this.runs) {
       if (seq < r.lo || seq >= r.hi) continue;
       const i = r.rows.findIndex((e) => e.seq === seq);
-      if (i >= 0) (r.rows.splice(i, 1), this.total--);
+      if (i >= 0) (r.rows.splice(i, 1), this.total--, this.onChange(room, r));
     }
   }
 
   /** 原地改了这一行 (seq, 群, 议题都不变): 段里有就换成新版。 */
   patch(ev: Envelope): void {
-    for (const r of this.runs.values()) {
+    for (const [room, r] of this.runs) {
       if (ev.seq < r.lo || ev.seq >= r.hi) continue;
       const i = r.rows.findIndex((e) => e.seq === ev.seq);
-      if (i >= 0) r.rows[i] = ev;
+      if (i >= 0) ((r.rows[i] = ev), this.onChange(room, r));
     }
   }
 
@@ -244,9 +268,10 @@ export class ScanRuns {
     this.total = 0;
   }
 
-  private touch(room: string, r: Run): void {
-    if (r.rows.length > ROOM_ROWS_MAX) {
-      const cut = r.rows.length - ROOM_ROWS_MAX;
+  /** 记为最近用过, 超量淘汰别的群; 这个群的段被截短时回真。 */
+  private touch(room: string, r: Run): boolean {
+    const cut = r.rows.length - ROOM_ROWS_MAX;
+    if (cut > 0) {
       r.rows.splice(0, cut);
       this.total -= cut;
       r.lo = r.rows[0]!.seq;
@@ -259,7 +284,9 @@ export class ScanRuns {
       if (k === room) continue;
       this.runs.delete(k);
       this.total -= v.rows.length;
+      this.onEvict(k);
     }
+    return cut > 0;
   }
 
   private out(list: Envelope[]): Envelope[] {
