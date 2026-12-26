@@ -19,7 +19,11 @@ const SEP = "\u001f";
 export type VpsRec = { gid: string; gateway: string; room: string; turn: string; state: BridgeState; done: number; rows: Record<string, Bridge> };
 export type VpsCall = (req: VpsStoreReq) => Promise<VpsStoreRes>;
 
-const OPEN_RECENT_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE gid IN (SELECT value FROM json_each(?)) AND seq > ? AND state IN ('forwarded', 'watching', 'queued')";
+// 近一段开着的 (#23573): 原来按令牌 gid IN (全部令牌, 线上约 880 把) 走 gopen, 每把令牌探一次索引即使没有行, 每次约读 1.9k 返 130;
+// 改按 (room, seq) 索引: 先跳读出有转发的群 (每群 1 行), 每群只读 seq 之后那一段 (叠层下库里这段几乎全是 forwarded), 令牌在内存里筛, 结果同改前
+export const OPEN_RECENT_SQL = `WITH RECURSIVE r(room) AS (SELECT (SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_rseq ORDER BY room LIMIT 1)
+  UNION ALL SELECT (SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_rseq WHERE room > r.room ORDER BY room LIMIT 1) FROM r WHERE r.room IS NOT NULL)
+  SELECT b.* FROM r CROSS JOIN ctx_bridge AS b INDEXED BY ctx_bridge_rseq ON b.room = r.room WHERE b.seq > ? AND b.state IN ('forwarded', 'watching', 'queued')`;
 
 /** ts 那一刻起的第一条消息的 seq (ev 主键二分, 约 20 行读); 转发行的 seq 是那条 @ 的 seq。 */
 export function evSeqAt(sql: SqlStorage, ts: number): number {
@@ -145,11 +149,12 @@ export class BridgeVps {
     for (const rec of [...this.recs.values()]) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
   }
 
-  /** 叠层用着时开着的行只从库里读近 OPEN_WINDOW_MS 的 (按 gopen 部分索引的 (gid, seq) 范围, 不扫叠层里一周的 forwarded), 顺手对一遍叠层; 没有叠层返回 null (照改前整读)。 */
+  /** 叠层用着时开着的行只从库里读近 OPEN_WINDOW_MS 的 (按 (room, seq) 索引的范围, 不扫叠层里一周的 forwarded, 不逐把令牌探索引), 顺手对一遍叠层; 没有叠层返回 null (照改前整读)。 */
   openRows(gids: readonly string[], now = Date.now()): Bridge[] | null {
     if (!this.bySeq.size) return null;
     const floor = evSeqAt(this.sql, now - OPEN_WINDOW_MS);
-    const rows = this.sql.exec<Bridge>(OPEN_RECENT_SQL, JSON.stringify(gids), floor).toArray();
+    const want = new Set(gids);
+    const rows = this.sql.exec<Bridge>(OPEN_RECENT_SQL, floor).toArray().filter((r) => want.has(r.gid));
     this.check(rows, floor);
     return rows;
   }
