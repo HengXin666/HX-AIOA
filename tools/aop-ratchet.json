@@ -464,6 +464,8 @@
     "server/src/topic/api.ts": "topic.anchor.collect",
     "client/web/src/core/topic-model.ts": "ui.chat.topic.stream",
     "client/web/src/core/topics.ts": "ui.chat.topic.rail",
+    "client/web/src/core/topic-refs.ts": "ui.chat.message.topicref",
+    "protocol/src/v1/topic-ref.ts": "ui.chat.message.topicref",
     "client/web/src/ui/chat/topic/parts.tsx": "ui.chat.topic.card",
     "client/web/src/ui/chat/topic/TopicCard.tsx": "ui.chat.topic.card",
     "client/web/src/ui/chat/topic/TopicRail.tsx": "ui.chat.topic.rail",

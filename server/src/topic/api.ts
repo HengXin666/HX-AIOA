@@ -11,7 +11,9 @@ import {
   PATH_CTX_TOPIC_EDITS,
   PATH_CTX_TOPIC_REVERT,
   PATH_CTX_TOPICS,
+  PATH_TOPIC_REFS,
   TOPIC_PAGE_DEFAULT,
+  TOPIC_REFS_Q,
   TOPIC_PAGE_MAX,
   TOPIC_Q,
   CTX_TOPIC_ROOM_HEADER,
@@ -29,7 +31,9 @@ import {
   type TopicEdits,
   type TopicList,
   type TopicPatch,
+  type TopicRefs,
   type TopicWriteOp,
+  topicRefIds,
 } from "@hx-aioa/protocol";
 import { canRead, ownAccount } from "../api-chats";
 import { aop } from "../aop/run";
@@ -236,6 +240,15 @@ function ctxDoor(c: CtxReq): Door {
   };
 }
 
+/** 聊天里 议题#号 的胶囊 (#1782): 按号批量查, 切点 topic.ref.resolve 的 core 只留读得到的群里的; 不存在与看不到一样不返回, 不露有没有。 */
+async function refs(c: ReqCtx): Promise<Response> {
+  const topics = topicRefIds(c.url.searchParams.get(TOPIC_REFS_Q)).flatMap((id) => c.core.chats.topics.get(id) ?? []);
+  const out = await aop.run(c.core, "topic.ref.resolve", { viewer: ownAccount(c) ?? "", topics }, async (y) => ({
+    refs: y.topics.filter((t) => canRead(c.core, c.who, t.room)).map((t) => ({ id: t.id, room: t.room, title: t.title, status: t.status })),
+  }));
+  return json({ refs: out.refs } satisfies TopicRefs);
+}
+
 const viaChat = (h: Handler) => (c: ReqCtx) => h(chatDoor(c));
 const viaCtx = (h: Handler) => (c: CtxReq) => h(ctxDoor(c));
 
@@ -248,6 +261,7 @@ export const TOPIC_ROUTES: Route[] = [
   route(GET, PATH_CHAT_TOPIC_EDITS, ROOM, viaChat(edits)),
   route(POST, PATH_CHAT_TOPIC_REVERT, ROOM, viaChat(revert)),
   route(GET, PATH_CHAT_TOPIC_ANCHOR, ROOM, viaChat(anchor)),
+  route(GET, PATH_TOPIC_REFS, ROOM, refs),
 ];
 
 export const CTX_TOPIC_ROUTES: CtxRouteDef[] = [

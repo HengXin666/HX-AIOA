@@ -50,7 +50,13 @@ class TopicState(private val context: Context) {
     fun setSwitch(group: String, on: Boolean) { switches[group] = on; prefs().edit().putBoolean(switchKey(group), on).apply() }
 
     /** 群流里收到新版议题卡时顺手更新列表, 计数跟着变。 */
-    fun upsert(t: Topic) { lists[t.room]?.let { l -> if (t !in l) lists[t.room] = Topics.order(l.filter { it.id != t.id } + t) } }
+    fun upsert(t: Topic) {
+        lists[t.room]?.let { l -> if (t !in l) lists[t.room] = Topics.order(l.filter { it.id != t.id } + t) }
+        onTopic?.invoke(t)
+    }
+
+    /** 议题卡新版的旁听者 (正文里 议题#号 的胶囊跟着换状态, #1782)。 */
+    var onTopic: ((Topic) -> Unit)? = null
 
     suspend fun load(group: String): Result<List<Topic>> = call(GET, group, listOf(TOPICS), query = mapOf("all" to "1")) { Topics.list(it).first }
         .onSuccess { lists[group] = it }

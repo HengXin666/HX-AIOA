@@ -37,6 +37,7 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitQuiet", use: "空态: 图标 + 一句话说清为什么空, 可带次行说明与一个动作 (三态之一, patterns/states.md)", avoid: "灰色 text 当空态; 空白; 写 暂无数据 不说为什么", nodes: ["empty"] },
   { name: "KitLoading", use: "加载: 与内容同形的骨架行, 不留白 (#537)", avoid: "空白, 一行 加载中 文字, 整页转圈", nodes: [] },
   { name: "KitError", use: "读取失败: 红色图标, 标题, 原因原样, 重试", avoid: "红色 text, 只弹 toast, 失败后留白或当空态显示", nodes: [] },
+  { name: "KitTopicRef", use: "消息正文里 议题#号 的胶囊 (#1782): 状态图标 (进行中 topic accent, 已结 topic-done success, 放弃 topic 弱色加删除线) + #号 + 标题 (约 14 字省略), 点了进议题页; 看不到或不存在的号原样文字", avoid: "认光秃 #数字; 看不到的议题画胶囊或露出标题; 为它轮询", nodes: [] },
   { name: "KitSteps", use: "第 i / n 项的进度", avoid: "文字写百分比", nodes: ["progress"] },
   { name: "KitAgentCard", use: "一个干活的 Agent 一眼看全 (#612): 左侧色条 (series 取第几号系列色, 同一个对象用 viewSeriesOf(它的 id) 各处同色, 两端同一张 THEME_SERIES), 名字, 状态词 (在做 / 等待 / 空闲 / 已结束, 同一张表 VIEW_CARD_STATE), 新变化, 计划一行 \"第 n 步 标题\" + i/n 与细进度条, 检查点一行, 正在做, 最后错误, 小事实, 收起的原始时间线; 多张排成网格", avoid: "用 section 套 list 拼 Agent 状态; 状态只靠颜色不写字; 时间线常驻展开", nodes: ["cards"] },
   { name: "KitGroup", use: "分组头 (#612): 图标, 组名, 标签, 一条细线, 右侧计数; 下面是这一组的内容, 不套卡片 (如按工作区分组的 Agent 卡片)", avoid: "section (卡片) 里再放卡片; 用大号 text 当组名", nodes: ["group"] },
