@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { memKv } from "./github-kv";
 import { memSql } from "./sql";
 
-const { BGM_PLUGIN, DRIVE_PLUGIN, GITHUB_PLUGIN, HOSTS_PLUGIN, dailyRequests, parseManifest } = await import("@hx-aioa/protocol");
+const { BGM_PLUGIN, DRIVE_PLUGIN, GITHUB_PLUGIN, HOSTS_PLUGIN, MAIL_PLUGIN, dailyRequests, parseManifest } = await import("@hx-aioa/protocol");
 const { AllowStore } = await import("../src/plugins/allow-store");
 const { PluginKernel } = await import("../src/plugins/kernel");
 const { seedBuiltins, builtinRow } = await import("../src/plugins/builtins");
@@ -52,7 +52,7 @@ test("升级迁移: 旧插件种子照常跑, 已放行的不被覆盖", () => {
   const allow = new AllowStore(sql);
   const legacy = { ...builtinRow({ ...raw, id: "todo", api: undefined, engines: undefined, permissions: undefined, contributes: undefined, budget: undefined, server: undefined, clients: undefined, builtWith: undefined, tenancy: undefined, agent: { name: "a" } }, 1) };
   const k = new PluginKernel(allow, () => ({ rows: [legacy], uid: OWNER }), () => seedBuiltins(allow, OWNER, 1));
-  assert.deepEqual(k.enabledOf(OWNER).sort(), [GITHUB_PLUGIN, BGM_PLUGIN, DRIVE_PLUGIN, HOSTS_PLUGIN, "todo"].sort(), "番剧记录 (#1069), 主机与网盘 (#1359) 默认放行并启用");
+  assert.deepEqual(k.enabledOf(OWNER).sort(), [GITHUB_PLUGIN, BGM_PLUGIN, DRIVE_PLUGIN, HOSTS_PLUGIN, MAIL_PLUGIN, "todo"].sort(), "番剧记录 (#1069), 主机与网盘 (#1359), 邮件 (#1408) 默认放行并启用");
 
   const sql2 = memSql();
   const a2 = new AllowStore(sql2);

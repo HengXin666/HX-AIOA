@@ -8,6 +8,7 @@ import { metaBody, normalizeWorkspace } from "../src/cloud-agent/workspace";
 import { bridgeCore, patchCore, placeCore, sendCore } from "../src/ctx/dispatch";
 import { agents } from "../src/ctx/agents-route";
 import { sendSession } from "../src/ctx/grant-points";
+import { CtxStore } from "../src/ctx/store";
 import { ApiFail } from "../src/http";
 import { memSql } from "./sql";
 
@@ -88,9 +89,9 @@ function fakeGateway(ws: ReturnType<typeof baseTree>) {
   return { sent, calls, fetch: fetch as typeof globalThis.fetch };
 }
 
+// 人员池要读没接成记录 (#1299) 与开着的回合 (#1350), 手搓的几样方法跟不上, 用真 CtxStore (空库) 做存储
 function mockStore() {
-  const sql = memSql();
-  return { sql, grants: () => [] as CtxGrant[], bridgeLatestMany: () => new Map(), update: () => undefined, dropSessions: () => undefined };
+  return new CtxStore(memSql());
 }
 
 async function setup(ws = baseTree()) {
@@ -141,7 +142,8 @@ test("a) 锁定账号不进 pick/rankDispatch, ctx send / bridge / place / patch
   }
   // 「本地使用中/Hark/使用中」(localUsage=true, 未锁定) 不是锁定: 可进选人, 但不标 attached
   assert.ok(!data.agents.find((a) => a.agentId === "bot_local")?.localOnly);
-  assert.deepEqual(rankDispatch([{ gateway: t.mine, agentId: "x", busy: false, localOnly: true }, { gateway: t.mine, agentId: "y", busy: false }]).map((a) => a.agentId), ["y"]);
+  // 额度读不出的也不派 (#1495, 38fd2d7ba), 两个都给同样有额度的读数, 只差 localOnly
+  assert.deepEqual(rankDispatch([{ gateway: t.mine, agentId: "x", busy: false, localOnly: true, quotaLeft: 90 }, { gateway: t.mine, agentId: "y", busy: false, quotaLeft: 90 }]).map((a) => a.agentId), ["y"]);
 
   for (const id of ["bot_lock_grp", "bot_lock_leaf", "bot_acc_flag", "bot_bot_flag", "bot_in_locks"]) {
     const before = [t.gw.sent.length, t.gw.calls.meta];

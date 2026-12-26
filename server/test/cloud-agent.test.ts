@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hub, OWNER, row } from "./sdk-fixture";
 import { memSql } from "./sql";
+import { fakeCloud, TOKEN } from "./cloud-agent-fake";
 
 // Workers 才有 timingSafeEqual, 测试里补一个
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
@@ -17,96 +18,11 @@ const { normalizeMessage } = await import("../src/cloud-agent/render");
 const { ApiFail } = await import("../src/http");
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
-const TOKEN = "cloud_token_123";
 const BASE = "https://cloud.example.com";
 const AIOA = "https://aioa.example.com";
 const TABLE = "p_hengxin666_cloud_agent_gateway";
 const SENT = "p_hengxin666_cloud_agent_sent";
 const DELIVERY = "p_hengxin666_cloud_agent_delivery";
-type Call = { method: string; path: string; auth: string | null; body?: any };
-type Msg = { id: string; role: string; text: string; createdAt: number; jobStatus?: string };
-
-/** 假远端: 只认 TOKEN; metadata 写入会改快照; 记下每次调用。 */
-function fakeCloud() {
-  const calls: Call[] = [];
-  const ws = {
-    updatedAtMs: 10,
-    groups: [{ id: "g1", name: "工作", collapsed: false }, { id: "g2", name: "生活", collapsed: true }] as any[],
-    bots: [
-      { id: "bot1", name: "助理", groupId: "g1", activeAccountId: "a1", activeSessionId: "p1", activityBusy: true, pinned: true, platformId: "vendor-x" },
-      { id: "bot2", name: "写手", groupId: "g2", activeAccountId: "a2" },
-    ] as any[],
-    accounts: { a1: { id: "a1", displayName: "主账号", handle: "me@example.com", status: "online", platformId: "vendor-x" }, a2: { id: "a2", handle: "two@example.com" } },
-  };
-  const messages: Msg[] = [
-    { id: "m1", role: "user", text: "上一个问题", createdAt: 1 },
-    { id: "m2", role: "assistant", text: "上一个回答", createdAt: 2 },
-  ];
-  const hooks: { id: string; url: string; events: string[]; secret: string; createdAt?: number }[] = [];
-  let hookSeq = 0;
-  const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const u = new URL(String(input));
-    const auth = new Headers(init?.headers).get("Authorization");
-    const method = init?.method ?? "GET";
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    const path = u.pathname.replace("/api/v1", "");
-    calls.push({ method, path: path + u.search, auth, body });
-    if (path === "/health") return Response.json({ ok: true, version: "1.0.0" });
-    if (auth !== `Bearer ${TOKEN}`) return Response.json({ ok: false, error: { message: "令牌无效" } }, { status: 401 });
-    const k = `${method} ${path}`;
-    if (k === "GET /webhooks") return Response.json({ ok: true, webhooks: hooks.map(({ secret: _secret, ...h }) => h) });
-    if (k === "POST /webhooks") {
-      hookSeq += 1;
-      const hook = { id: `wh_${hookSeq}`, url: String(body?.url ?? ""), events: Array.isArray(body?.events) ? body.events : [], secret: `hook_secret_${hookSeq}`, createdAt: 1 };
-      hooks.push(hook);
-      return Response.json({ ok: true, ...hook });
-    }
-    if (method === "PATCH" && path.startsWith("/webhooks/")) {
-      const hook = hooks.find((h) => h.id === path.slice("/webhooks/".length));
-      if (!hook) return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
-      if (body?.rotateSecret === true) {
-        hookSeq += 1;
-        hook.secret = `hook_secret_${hookSeq}`;
-      }
-      return Response.json({ ok: true, id: hook.id, url: hook.url, events: hook.events, secret: hook.secret });
-    }
-    if (method === "DELETE" && path.startsWith("/webhooks/")) {
-      const at = hooks.findIndex((h) => h.id === path.slice("/webhooks/".length));
-      if (at >= 0) hooks.splice(at, 1);
-      return Response.json({ ok: true });
-    }
-    if (k === "GET /workspace") return Response.json({ ok: true, workspace: ws });
-    if (k === "POST /workspace/metadata") {
-      ws.groups = body.groups;
-      for (const b of body.bots) {
-        const bot = ws.bots.find((x) => (ws.accounts as any)[x.activeAccountId]?.handle === b.matchHandle);
-        if (bot) Object.assign(bot, { name: b.name, groupId: b.groupId, ...(b.pinned !== undefined ? { pinned: b.pinned } : {}) });
-      }
-      return Response.json({ ok: true });
-    }
-    if (k === "GET /accounts") return Response.json({ ok: true, accounts: [{ id: "a1", handle: "me@example.com", displayName: "主账号", status: "online", botId: "bot1" }, { id: "a3", handle: "new@example.com", status: "offline" }] });
-    if (k === "GET /accounts/a1/quota") return Response.json({ ok: true, accountId: "a1", quota: { dailyUsed: 30, dailyLimit: 100 } });
-    if (k === "GET /accounts/a1/proxy") return Response.json({ ok: true, proxy: { mode: "socks5", host: "10.0.0.1", port: 1080 } });
-    if (k === "POST /accounts/a1/proxy/rotate") return Response.json({ ok: true, proxy: { mode: "http", host: "10.0.0.2", port: 8080 }, probed: 4, removed: 1 });
-    if (k === "GET /accounts/a1/projects")
-      return Response.json({ ok: true, projects: [{ id: "p2", kind: "project", title: "B", status: "Working", activityMs: 2000 }, { id: "p1", kind: "main", title: null, activityAt: "2026-11-28T00:00:00Z" }] });
-    if (k === "DELETE /accounts/a1/projects/p2") return Response.json({ ok: true, deleted: true });
-    if (k === "POST /accounts/a1/watch") return Response.json({ ok: true, watching: true, projectId: body?.projectId ?? "p2" });
-    if (k === "POST /accounts/a1/projects") return Response.json({ ok: true, project: { id: "p7", title: body?.title ?? null, kind: "project" } });
-    if (k === "GET /quota") return Response.json({ ok: true, quotas: [{ accountId: "a1", quota: { dailyUsed: 10, dailyLimit: 100 } }, { error: { message: "暂无额度" } }] });
-    if (k === "GET /accounts/a1/projects/p1/messages" || k === "GET /bots/bot1/messages") return Response.json({ ok: true, messages });
-    if (k === "POST /bots/bot1/messages") {
-      messages.push({ id: "m3", role: "user", text: body.text, createdAt: 3 });
-      return Response.json({ ok: true, accepted: true, accountId: "a1", projectId: "p1", messageId: "m3" });
-    }
-    if (k === "POST /accounts/a1/projects/p1/messages") {
-      messages.push({ id: "m9", role: "user", text: body.text, createdAt: 9 });
-      return Response.json({ ok: true, accepted: true, messageId: "m9" });
-    }
-    return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
-  };
-  return { calls, ws, messages, hooks, fetch: fetch as typeof globalThis.fetch };
-}
 
 async function setup() {
   const cloud = fakeCloud();
@@ -182,14 +98,17 @@ test("工作区: 去掉平台字段, 带 pinned; 改分组 / Agent 只打两次�
   assert.equal(meta.bots.find((b: any) => b.matchHandle === "me@example.com").pinned, true);
   await assert.rejects(s.addGroup(id, "工作"), status(409));
   await assert.rejects(s.renameGroup(id, "g2", "工作"), status(409));
-  await s.renameGroup(id, "g2", "生活改名");
-  assert.equal(cloud.ws.groups.find((x) => x.id === "g2").name, "生活改名");
   await assert.rejects(s.removeGroup(id, "g1"), status(409));
+  // #1098: 新建的空组只在当次同步保留, 所以紧接着放 Agent; g1 被移空后这次同步即回收
   const moved = await s.patchAgent(id, "bot1", { name: "新助理", groupId: g.id });
   assert.equal(moved.groupId, g.id);
   assert.equal(moved.pinned, true);
-  await s.removeGroup(id, "g1");
   assert.ok(!cloud.ws.groups.some((x) => x.id === "g1"));
+  await s.renameGroup(id, "g2", "生活改名");
+  assert.equal(cloud.ws.groups.find((x) => x.id === "g2").name, "生活改名");
+  const empty = await s.addGroup(id, "空组");
+  await s.removeGroup(id, empty.id);
+  assert.ok(!cloud.ws.groups.some((x) => x.id === empty.id));
   await assert.rejects(s.removeGroup(id, "nope"), status(404));
   await assert.rejects(s.patchAgent(id, "bot1", { groupId: "nope" }), status(409));
   await assert.rejects(s.updateWorkspace(id, { groups: [{ id: "g2", name: "生活" }] }), status(409));
@@ -471,10 +390,13 @@ test("账号: 邮箱区分, 名称分组取云端, 缺的归未分组; 改名分
     ["a2", "two@example.com", "写手", "g2"],
   ]);
   assert.ok(list.groups.some((g) => g.id === "ungrouped" && g.name === "未分组"));
+  await patchAccount(s, id, "a3", { name: "新号" });
+  const metas = () => cloud.calls.filter((c) => c.path === "/workspace/metadata").map((c) => c.body);
+  assert.ok(metas()[0].groups.some((g: any) => g.id === "ungrouped"), "未分组还有账号时随提交在云端建上");
   const moved = await patchAccount(s, id, "a3", { name: "新号", groupId: "g2" });
   assert.equal(moved.name, "新号");
-  const meta = cloud.calls.find((c) => c.path === "/workspace/metadata")!.body;
-  assert.ok(meta.groups.some((g: any) => g.id === "ungrouped"), "未分组随提交在云端建上");
+  const meta = metas()[1];
+  assert.ok(!meta.groups.some((g: any) => g.id === "ungrouped"), "未分组移空后随提交回收 (#1098)");
   assert.deepEqual(meta.bots.find((b: any) => b.matchHandle === "new@example.com"), { matchHandle: "new@example.com", name: "新号", groupId: "g2" });
   await assert.rejects(patchAccount(s, id, "a1", { groupId: "nope" }), status(409));
   assert.equal((await accountQuota(s, id, "a1")).meters[0]?.percent, 30);

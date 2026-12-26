@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import { PERSIST_MS, SqlMeter } from "../src/sql-meter";
 import { meterHub } from "../src/sql-meter-hub";
 import { memSql } from "./sql";
@@ -8,6 +8,9 @@ import { memSql } from "./sql";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const NOW = Date.parse("Fri 2026-12-25 7:30 PM UTC (UTC+00:00)");
+// 入口包装里 leave 用 Date.now(), 不冻住时钟则过了 12-25 当天就和 NOW 不在同一天 (计量按 UTC 日换份)
+beforeEach(() => mock.timers.enable({ apis: ["Date"], now: NOW }));
+afterEach(() => mock.timers.reset());
 
 function setup() {
   const kv = new Map<string, unknown>();

@@ -67,6 +67,16 @@ export class PluginKernel {
     for (const c of this.store.choices()) this.choicesOf(c.uid).set(c.point, c.plugin);
   }
 
+  /** Hub init 里预热 (#1656): 读到的结果随 init 一次落库, 冷唤醒不再在请求里懒加载读库; 旧库的行装不上时不挡 init, 留给请求照旧加载 */
+  warm(): void {
+    try {
+      this.load();
+    } catch (e) {
+      this.loaded = false;
+      console.warn("插件内核预热失败, 留给请求加载", e);
+    }
+  }
+
   private setOf(uid: string): Set<string> {
     let s = this.enabled.get(uid);
     if (!s) this.enabled.set(uid, (s = new Set()));
