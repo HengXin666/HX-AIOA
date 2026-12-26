@@ -146,3 +146,21 @@ test("副本答不了: 回落 CF 带原因 (副本的 code / 连不上); ctx awa
     await hub.close();
   }
 });
+
+// #1678: 副本连得上但答不了 (上游没连上 / 不认这把令牌): 不再每次启动都重问直连谁, 这台 10 分钟内不试, 读直接走 Hub 并记回落原因 backoff
+test("副本答 relay_down / relay_unauthorized: 跨进程 10 分钟内不再撞副本, 直连谁不重问; 回落带 backoff", async () => {
+  for (const [status, code] of [[503, "relay_down"], [401, "relay_unauthorized"]]) {
+    const relay = await fakeServer(() => ({ status, json: { ok: false, code, error: "x" }, headers: HIT }));
+    const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
+    try {
+      for (let i = 0; i < 3; i++) assert.equal((await run(dir, hub.base, ["ctx", "board", "--json"])).code, 0);
+      assert.equal(relay.reqs.length, 1, `${code}: 只撞一次副本`);
+      assert.equal(hub.reqs.filter((r) => r.path === `${CTX}/relay`).length, 1, `${code}: 直连谁只问一次`);
+      const whys = hub.reqs.filter((r) => r.path === `${CTX}/board`).map((r) => r.headers["x-aioa-relay-fallback"]);
+      assert.deepEqual(whys, [code, "backoff", "backoff"]);
+    } finally {
+      await relay.close();
+      await hub.close();
+    }
+  }
+});

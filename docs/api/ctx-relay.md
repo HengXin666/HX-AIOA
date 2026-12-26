@@ -5,7 +5,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 ## 直连谁
 
 - `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。
-- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都不通才再问; 空主机就全走 CF。
+- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 10 分钟内不试 (跨进程), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
 
 ## Hub → hxoad: relay 流连接
 

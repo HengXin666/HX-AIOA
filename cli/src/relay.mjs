@@ -18,6 +18,9 @@ const READ_TIMEOUT_MS = 15_000;
 // 本进程里全部主机都不通后, 隔多久再试 (常驻的 listen --follow 不每轮都撞)
 const DOWN_MS = 60_000;
 const FALLBACK = new Set([401, 409, 503]);
+// 副本连上了但答不了 (上游没连上, 不认这把令牌, #1678): 主机没变, 不重问直连谁; 这台记进本档多久内不试, 跨进程生效 (每分钟一跑的巡检不每次都撞再问)
+const SKIP_MS = 10 * 60_000;
+const SKIP = new Set(["relay_down", "relay_unauthorized"]);
 
 export const relayable = (method, path) => method === "GET" && READS.test(path);
 export const relayPath = (path) => PREFIX_RELAY + path.slice(PREFIX_HUB.length);
@@ -41,12 +44,15 @@ export function relayState(store, ask, now = () => Date.now()) {
       pending = null;
     }
     const miss = r.miss ?? {};
-    return r.hosts.filter((h) => h?.base && !(now() - (miss[h.base] ?? 0) < MISS_MS));
+    const skip = r.skip ?? {};
+    return r.hosts.filter((h) => h?.base && !(now() - (miss[h.base] ?? 0) < MISS_MS) && !(now() < (skip[h.base] ?? 0)));
   }
-  const markMiss = (base) => {
+  const mark = (k, base, at) => {
     const r = store.load() ?? {};
-    store.save({ ...r, miss: { ...(r.miss ?? {}), [base]: now() } });
+    store.save({ ...r, [k]: { ...(r[k] ?? {}), [base]: at } });
   };
+  const markMiss = (base) => mark("miss", base, now());
+  const skipped = () => Object.values(store.load()?.skip ?? {}).some((t) => now() < t);
   // 全部主机都不通: 下次启动重问直连谁 (失效才刷新)
   const expire = () => {
     const r = store.load();
@@ -59,8 +65,9 @@ export function relayState(store, ask, now = () => Date.now()) {
     async get(path, headers, timeoutMs, fetchImpl = fetch) {
       if (now() < down) return { why: "backoff" };
       const list = await hosts();
-      if (!list.length) return { why: store.load()?.hosts?.length ? "relay_not_found" : undefined };
+      if (!list.length) return { why: skipped() ? "backoff" : store.load()?.hosts?.length ? "relay_not_found" : undefined };
       let why = "unreachable";
+      let reached = false;
       for (const h of list) {
         let res;
         try {
@@ -78,12 +85,16 @@ export function relayState(store, ask, now = () => Date.now()) {
           const code = (await res.json().catch(() => ({})))?.code;
           why = CODE_RE.test(code ?? "") ? code : res.status === 409 ? "relay_stale" : "relay_down";
           if (res.status === 409) return { why };
+          if (SKIP.has(why)) {
+            reached = true;
+            mark("skip", h.base, now() + SKIP_MS);
+          }
           continue;
         }
         return { res };
       }
       down = now() + DOWN_MS;
-      expire();
+      if (!reached) expire();
       return { why };
     },
   };
