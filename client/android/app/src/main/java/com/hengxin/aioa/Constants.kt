@@ -141,6 +141,10 @@ object Constants {
     // 更新检查与订阅刷新合并为一次维护, 搭看门狗或亮屏的唤醒执行, 不单独设闹钟
     const val UPDATE_INTERVAL_MS = 6 * 60 * 60_000L
     const val MAINTENANCE_FIRST_DELAY_MS = 60_000L
+    // 打开 App 后过这么久才做自动更新检查, 先让冷启动建连与首屏 (#1848)
+    const val UPDATE_START_DELAY_MS = 8_000L
+    // 打开后这么久还没绑上 :link (冷启动时它的进程要先起来) 就先用界面自己的连接, 绑上后再收掉 (#1848)
+    const val LINK_BIND_WAIT_MS = 1_500L
     const val UPDATE_DIR = "update"
 
     // 协议 v1 词汇, 与 protocol/src/v1/constants.ts 一致

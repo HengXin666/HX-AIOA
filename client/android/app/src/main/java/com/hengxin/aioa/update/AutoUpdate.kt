@@ -26,9 +26,20 @@ object AutoUpdate {
     @Volatile
     private var dismissed = 0L
 
+    // 打开后先让出 [Constants.UPDATE_START_DELAY_MS] (#1848): 查 GitHub 与下整包不和冷启动建连, 首屏抢网络与 CPU, 也不在刚点开的群上弹 "新版本已就绪"
+    private val main = Handler(Looper.getMainLooper())
+    private var pending: Runnable? = null
+
     fun onStart(context: Context) {
         foreground = true
         val app = context.applicationContext
+        // 从授权页回来继续安装是用户在等的, 不让
+        if (Updater.awaitingPermission(app)) return check(app)
+        if (pending != null) return
+        pending = Runnable { pending = null; if (foreground) check(app) }.also { main.postDelayed(it, Constants.UPDATE_START_DELAY_MS) }
+    }
+
+    private fun check(app: Context) {
         if (!busy.compareAndSet(false, true)) return
         Thread {
             try {
@@ -43,6 +54,8 @@ object AutoUpdate {
 
     fun onStop() {
         foreground = false
+        pending?.let(main::removeCallbacks)
+        pending = null
     }
 
     fun dismiss() {

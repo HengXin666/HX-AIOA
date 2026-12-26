@@ -65,7 +65,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     @Volatile
     private var lastSeq = 0L
     // 前后台共用 :link 那一条连接 (#1301); 绑不上才用界面自己的连接
-    private val socket = UiLink(app, this, LinkSocket(app, device, { lastSeq }, this, forLink = true, ui = true))
+    private val socket = UiLink(app, this, LinkSocket(app, device, { lastSeq.takeIf { it > 0 } ?: db.maxSeq() }, this, forLink = true, ui = true)) { online }
     private val acks = AckBatch(ACK_WINDOW_MS, { ms, f -> viewModelScope.launch { kotlinx.coroutines.delay(ms); f() } }) { socket.send(Frames.ack(it)) }
     val metrics = MetricsState { socket.send(Frames.watch(it)) }
     val terms = TermHub(socket::send)
@@ -99,6 +99,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private var settleJob: Job? = null
 
     fun resume() {
+        com.hengxin.aioa.data.StartTrace.mark("resume")
         stopJob?.cancel()
         visible = true
         settleJob?.cancel()
@@ -108,9 +109,12 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             settled = true
         }
         NotifyKit.clearMessages(getApplication<Application>())
+        // 先绑 :link 再读库 (#1848): 协程读完库要等主线程空出来 (冷启动首次组合要几秒), 绑定排在后面在线就晚到几秒, 期间的消息只能等重读;
+        // 实时帧可能比本地历史先到, 历史由 mergeHistory 按序号补在前面
+        if (configured) socket.start()
         viewModelScope.launch {
             val (history, readSeq) = withContext(Dispatchers.IO) { db.recent(Constants.HISTORY_PAGE) to db.readSeq() }
-            merge(history)
+            mergeHistory(history)
             if (!feed.loaded) {
                 withContext(Dispatchers.IO) { ApiCache.read(getApplication(), CACHE_OVERVIEW)?.let { runCatching { V1Decode.overview(it) }.getOrNull() } }?.let(feed::restore)
             }
@@ -121,10 +125,10 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             markRead()
             groups.reload()
             groups.refreshOpen()
+            // 群设置与群资料回主线程要套用 (标签, 提醒, 群资料), 留在首次组合之后, 不和首屏抢主线程 (#1848)
             if (configured) {
                 groups.loadSettings()
                 groups.directory.load()
-                socket.start()
             }
         }
     }
@@ -258,10 +262,14 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         // 共用连接时 :link 已经入库并确认过, 不再重复确认 (每次确认都唤醒一次服务端)
         if (!socket.shared) acks.ack(frame.seq)
         merge(listOf(frame))
+        com.hengxin.aioa.data.StartTrace.mark("收到消息 ${frame.seq} ${frame.text.take(24)}")
         viewModelScope.launch(Dispatchers.IO) {
             db.insert(frame)
             if (visible) db.markRead(frame.seq)
-            withContext(Dispatchers.Main) { groups.onMessage(frame, visible) }
+            withContext(Dispatchers.Main) {
+                groups.onMessage(frame, visible)
+                com.hengxin.aioa.data.StartTrace.mark("消息进群 ${frame.seq}")
+            }
         }
     }
 
@@ -274,6 +282,15 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         fresh.forEach { m -> messages.removeAll { it.replacedBy(m) } }
         messages.addAll(fresh.filter { it.deleted != MessageDb.DELETE_MODE })
         lastSeq = fresh.last().seq
+    }
+
+    // 本地历史: 比已有的新的照常合并; 比已有最早一条还旧, 且没被已有新版本替代的, 按序补到前面
+    private fun mergeHistory(history: List<ServerFrame.Msg>) {
+        val first = messages.firstOrNull()?.seq ?: Long.MAX_VALUE
+        val older = history.filter { h -> h.seq < first && h.deleted != MessageDb.DELETE_MODE && messages.none { h.replacedBy(it) } }
+        merge(history.filter { it.seq >= first })
+        if (messages.isEmpty()) return merge(older)
+        messages.addAll(0, older)
     }
 
     private fun markRead() {

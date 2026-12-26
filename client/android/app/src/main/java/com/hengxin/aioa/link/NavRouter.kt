@@ -21,7 +21,7 @@ object NavRouter {
         if (t != null) _pending.value = t
     }
 
-    fun take(): NavTarget? = _pending.getAndUpdate { null }
+    fun take(): NavTarget? = _pending.getAndUpdate { null }.also { if (it != null) com.hengxin.aioa.data.StartTrace.mark("跳转接走 $it") }
 
     /** 插件界面注册 path 处理器; 有挂着的 path 立即交给它。返回注销函数 (只注销自己)。 */
     fun register(plugin: String, handler: (List<String>) -> Unit): () -> Unit {

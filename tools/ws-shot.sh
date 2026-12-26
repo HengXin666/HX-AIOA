@@ -19,7 +19,7 @@ ui() {
 for n in re.findall(r"<node [^>]*>",sys.stdin.read()):
     if re.search(r"text=\"(Wait|等待|稍后)\"",n):
         b=list(map(int,re.findall(r"\d+",re.search(r"bounds=\"([^\"]*)\"",n).group(1))));print((b[0]+b[2])//2,(b[1]+b[3])//2);break' <<< "$x")
-    [ -n "$xy" ] && adb shell input tap $xy && echo "  点掉弹层" >&2 && sleep 1 && x=$(dump)
+    [ -n "$xy" ] && adb shell input tap $xy && echo "  点掉弹层: $(grep -oE "isn.t responding|新版本已就绪" <<< "$x" | head -1)" >&2 && adb shell log -t WsShot "点掉弹层" >/dev/null && sleep 1 && x=$(dump)
   fi
   printf '%s' "$x"
 }
@@ -38,10 +38,12 @@ watch_offline() {
 live() {
   local text="$1" t0
   t0=$(now)
+  adb shell log -t WsShot "发消息 $text"
   curl -sf -X POST "$SERVER/api/v1/messages" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
     -d "{\"text\":\"$text\",\"channel\":\"$CH\"}" >/dev/null || { echo "发消息失败" >&2; return; }
   while [ $(($(now) - t0)) -lt $GIVE_UP_MS ]; do
     if ui | grep -qF "$text"; then echo $(($(now) - t0)); return; fi
+    echo "  $(($(now) - t0))ms 读界面, 还没出现" >&2
   done
 }
 
@@ -50,6 +52,7 @@ scene() {
   local id=$1 label=$2 t0 off ms
   shift 2
   t0=$(now)
+  adb shell log -t WsShot "打开 $label"
   adb shell am start -W -n $MAIN "$@" >/dev/null 2>&1
   echo "$label: 打开用了 $(($(now) - t0))ms"
   off=$(watch_offline "$t0")
@@ -83,6 +86,8 @@ adb shell input keyevent KEYCODE_HOME
 sleep $AWAY_S
 scene resume 切回前台
 adb logcat -d > "$OUT/logcat.txt"
+# 冷启动分段打点 (#1848): App 的 AioaStart 与本脚本的 WsShot 排成一条时间线
+grep -E ' (AioaStart|WsShot) *:' "$OUT/logcat.txt" > "$OUT/timeline.txt"
 
 {
   echo "## 安卓连接实测 (#1381)"

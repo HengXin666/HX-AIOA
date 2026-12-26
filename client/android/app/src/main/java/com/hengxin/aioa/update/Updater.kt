@@ -237,9 +237,14 @@ class Updater(private val context: Context) {
 
         private fun partOf(target: File) = File(target.path + PART_SUFFIX)
 
+        private fun permissionMark(context: Context) = File(File(context.cacheDir, Constants.UPDATE_DIR), PERMISSION_MARK)
+
+        /** 因缺 "安装未知应用" 权限中断过, 正等用户从授权页回来。 */
+        fun awaitingPermission(context: Context): Boolean = permissionMark(context).exists()
+
         // 只有因为缺权限而中断过, 回到前台拿到权限后才自动继续, 避免每次回前台都弹安装界面
         fun takePermissionResume(context: Context): Boolean {
-            val mark = File(File(context.cacheDir, Constants.UPDATE_DIR), PERMISSION_MARK)
+            val mark = permissionMark(context)
             if (!mark.exists() || !context.packageManager.canRequestPackageInstalls()) return false
             mark.delete()
             return pendingApk(context) != null
