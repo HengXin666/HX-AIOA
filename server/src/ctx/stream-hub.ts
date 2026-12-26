@@ -206,8 +206,14 @@ export class StreamHub {
     this.dirty("tasks", { grant: gid });
   }
 
-  dirty(what: CtxRelayDirtyWhat, x: { uid?: string; room?: string; grant?: string }): void {
-    const frame: CtxRelayDirty = { t: "ctx_relay_dirty", what, ...(x.room ? { room: x.room } : {}), ts: Date.now() };
+  /** 已有消息的正文改了 (#1680): 带 seq 与议题, 副本只作废装着它的缓存。 */
+  touched(room: string, ev: Envelope): void {
+    this.dirty("room", { room, seq: ev.seq, ...(ev.topic !== undefined ? { topic: ev.topic } : {}) });
+  }
+
+  dirty(what: CtxRelayDirtyWhat, x: { uid?: string; room?: string; grant?: string; seq?: number; topic?: number }): void {
+    const exact = { ...(x.seq ? { seq: x.seq } : {}), ...(x.topic !== undefined ? { topic: x.topic } : {}) };
+    const frame: CtxRelayDirty = { t: "ctx_relay_dirty", what, ...(x.room ? { room: x.room } : {}), ...exact, ts: Date.now() };
     for (const ws of this.host?.getWebSockets(CTX_RELAY_TAG) ?? [])
       void this.chain(ws, async () => {
         // 只给这把令牌的 (#1529 tasks): 先比附件, 不为别的令牌重算订阅

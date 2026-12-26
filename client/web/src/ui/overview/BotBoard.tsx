@@ -1,10 +1,12 @@
-import { Bot, WifiOff } from "lucide-react";
+import { ChartGantt, WifiOff } from "lucide-react";
+import { useMemo } from "react";
 import { DirectSource, useDirect, useTick } from "../../core/direct-source";
 import { LOCALE } from "../../core/constants";
 import { KitBlock, TONE } from "../kit";
 import { BotChart } from "./BotChart";
+import { byPerson } from "./bot-who";
 
-// Bot 看板 (#1115 P5, 入口 #1146, 对齐原作 #17938; 呈现照 Orca「Bot 工作面板」): 一 Agent 一条紧凑轨道, 相邻时段连成可点的块, 拖动读值, 范围与缩放可调 (BotChart)。
+// Agent 看板 (#1667 由 "Bot 看板" 改名; #1115 P5, 入口 #1146, 对齐原作 #17938; 呈现照 Orca「Bot 工作面板」): 一 Agent 一条紧凑轨道, 相邻时段连成可点的块, 拖动读值, 范围与缩放可调 (BotChart)。
 // 数据直连 VPS 上的 hxoad (P4 直连数据源), 打开和挂着都不请求 Hub; 时钟与时长每秒本地走。
 // VPS 连不上时写 "VPS 离线 · 显示 hh:mm 的快照", 行置灰, 时长停在快照时刻; 绝不自动经 Hub 取。
 
@@ -55,14 +57,16 @@ export function dur(ms: number): string {
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** 主人叫它 "Bot 看板" (#1146), 两端同名。 */
-export const BOT_BOARD_TITLE = "Bot 看板";
+/** 两端同名; #1667 起叫 "Agent 看板", 不再叫 Bot。 */
+export const BOT_BOARD_TITLE = "Agent 看板";
+/** 看板入口与块的图标 (#1667): 时间轴, 不用机器人。 */
+export const BoardIcon = ChartGantt;
 /** 看板这一块的切点 (#1146): 总览与铃铛数据道都挂它, 插件的皮按 id 包住或换掉。 */
 export const POINT_BOT_BOARD = "ui.overview.bots";
 
 /** 不在线时的一行; 没主机 / 没公钥也写出来, 不整块消失 (#1146: 消失等于找不到入口)。同安卓 kit botBoardNote。 */
 function note(state: string, rows: number, at: number | undefined, error: string | undefined): string {
-  if (state === "nohost" && !rows) return error || "还没有能直连的主机 · 接上 hxoad 后这里列出每个 Bot";
+  if (state === "nohost" && !rows) return error || "还没有能直连的主机 · 接上 hxoad 后这里列出每个 Agent";
   if (state === "nokey" && !rows) return "hxoad 还没登记总览公钥, 暂时读不到";
   if (at) return `VPS 离线 · 显示 ${hhmm(at)} 的快照${error ? ` · ${error}` : ""}`;
   if (state === "connecting") return "正在连 VPS…";
@@ -74,13 +78,15 @@ export function BotBoard() {
   const tick = useTick();
   const live = s.state === "live";
   const now = live ? tick : (s.at ?? tick);
-  const doing = s.rows.filter((r) => r.state === "working").length;
+  // 行名换真名, 同一人一行 (#1667)
+  const rows = useMemo(() => sortRows(byPerson(s.rows, s.who)), [s.rows, s.who]);
+  const doing = rows.filter((r) => r.state === "working").length;
   return (
     <div className="contents" data-point={POINT_BOT_BOARD}>
       <KitBlock
         title={BOT_BOARD_TITLE}
-        icon={<Bot />}
-        count={s.rows.length}
+        icon={<BoardIcon />}
+        count={rows.length}
         hint={live ? (doing ? `≥${doing} 进行中 · 北京时间` : "都歇着 · 北京时间") : undefined}
       >
         {!live && (
@@ -89,9 +95,9 @@ export function BotBoard() {
             {note(s.state, s.rows.length, s.at, s.error)}
           </p>
         )}
-        {s.rows.length > 0 && (
+        {rows.length > 0 && (
           <div className={live ? "" : "opacity-60"}>
-            <BotChart rows={s.rows} now={now} todayOf={(r) => dur(todayMs(r, now))} />
+            <BotChart rows={rows} now={now} todayOf={(r) => dur(todayMs(r, now))} />
           </div>
         )}
       </KitBlock>

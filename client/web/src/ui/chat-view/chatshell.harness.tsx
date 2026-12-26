@@ -11,7 +11,7 @@ import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 
 // ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
-// &board=busy: 侧栏 Agent 状态 (#1490) 有桥接工作中 (在议题里), 读写 Agent 自报处理中, 出错, 超时, 在线待命与空闲; &board=idle: 没人在跑, 只有空闲与一个出错; 加 &hash=%23/overview/bots 看 Bot 看板整页; 两种都给各群在读里我接入的那几个, 行右键 / ⋯ 菜单 (#1507) 是全的
+// &board=busy: 侧栏 Agent 状态 (#1490) 有桥接工作中 (在议题里), 读写 Agent 自报处理中, 出错, 超时, 在线待命与空闲; &board=idle: 没人在跑, 只有空闲与一个出错; 加 &hash=%23/overview/bots 看 Agent 看板整页; 两种都给各群在读里我接入的那几个, 行右键 / ⋯ 菜单 (#1507) 是全的
 const params = new URLSearchParams(location.search);
 const CH = "1001";
 const MIN = 60_000;

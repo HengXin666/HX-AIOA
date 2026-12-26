@@ -52,7 +52,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
 
-// Bot 看板的时间轴 (#17938, 照 Orca「Bot 工作面板」, 同 Web BotChart.tsx): 左列成员, 右边一人一条紧凑轨道, 顶上刻度尺;
+// Agent 看板的时间轴 (#17938, 照 Orca「Bot 工作面板」, 同 Web BotChart.tsx): 左列成员, 右边一人一条紧凑轨道, 顶上刻度尺;
 // 相邻时段在屏上连成一块, 点哪块就在下面列出那块的明细; 手指横拖出一条竖线, 刻度尺上读时刻, 手指下那一行读值 (在干活哪段 / 空闲), 松手留着, 轻点空白收起;
 // 范围 4 档 + 缩放 (按钮 1/2/4×, 双指 1 到 8×), 放大后横拖刻度尺平移。
 

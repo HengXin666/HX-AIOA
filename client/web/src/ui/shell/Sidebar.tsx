@@ -54,7 +54,7 @@ const LINK_TEXT: Record<string, string> = {
   offline: "未连接, 正在重连",
 };
 
-// 电脑侧栏 (#736, 定稿原型 v6, multica 式): 工作区切换 → 需要我 / 进行中 → 工作台 (收件箱, Bot 看板 #17938, 资源, 插件; GitHub 额度在 资源 → GitHub 里, #780) → 项目 → 最近会话 → 头像行。
+// 电脑侧栏 (#736, 定稿原型 v6, multica 式): 工作区切换 → 需要我 / 进行中 → 工作台 (收件箱, Agent 看板 #17938, 资源, 插件; GitHub 额度在 资源 → GitHub 里, #780) → 项目 → 最近会话 → 头像行。
 // HX-UI Sidebar (inset, Ctrl+B 收成图标栏); 宽度可拖 (右缘, 200 到 400, 双击复原 240, 存本机)。
 // 切点 (#578 P4 落地时按 id 包 withPoint): ui.shell.sidebar (整栏与分段顺序), ui.shell.nav (工作台各项与子项), ui.shell.account (头像行与菜单), ui.shell.resize (拖宽)
 type Save = (icon: string | null) => Promise<void>;

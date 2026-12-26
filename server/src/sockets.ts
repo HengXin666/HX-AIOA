@@ -86,8 +86,8 @@ export function foregroundOn(list: WebSocket[], device: string): boolean {
 
 export class Sockets {
   private index: Index | null = null;
-  // 已有消息变了 (改, 表情, 投票, 钉) 的群 (#1409): hxoad 读副本据此作废群尾巴; 新消息走全局流, 不经这里
-  onTouched?: (room: string) => void;
+  // 已有消息的正文变了 (改消息) 的群与那条消息 (#1409, #1680): hxoad 读副本据此作废; 表情, 投票, 钉, 回合临时帧不改外接读到的内容, 不经这里; 新消息走全局流
+  onTouched?: (room: string, ev: Envelope) => void;
 
   constructor(
     private readonly all: () => WebSocket[],
@@ -212,13 +212,13 @@ export class Sockets {
     return n;
   }
 
-  /** 跟着某条消息的轻量帧 (表情反应 #999): 收的人同这条的 ev 帧, 只给 v1 连接。 */
-  toEvAudience(ev: Envelope, frame: unknown): void {
+  /** 跟着某条消息的轻量帧 (表情反应 #999): 收的人同这条的 ev 帧, 只给 v1 连接; textChanged: 正文变了 (改消息), 读副本要作废。 */
+  toEvAudience(ev: Envelope, frame: unknown, textChanged = false): void {
     const text = JSON.stringify(frame);
     const grp = groupOf(ev);
     for (const { ws, a } of this.evConns(ev)) if (a.proto === PROTO_V1) trySend(ws, text);
     if (grp) for (const ws of this.evListeners(grp)) trySend(ws, text);
-    if (grp) this.onTouched?.(grp);
+    if (grp && textChanged) this.onTouched?.(grp, ev);
   }
 
   // 一条消息的收件连接: 主人 (群对主人不隐藏时) 加群成员的; 子号只查本群成员
