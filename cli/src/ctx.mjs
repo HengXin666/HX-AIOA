@@ -95,9 +95,7 @@ const USAGE = `用法:
 ${FILE_USAGE}\n${REACT_USAGE}
 ${VOTE_USAGE}\n${EDIT_USAGE}
 ${PIN_USAGE}\n${CONTEXT_USAGE}
-${BOARD_USAGE}
-${TODOS_USAGE}
-${CF_USAGE}
+${BOARD_USAGE}\n${TODOS_USAGE}\n${CF_USAGE}
 ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
@@ -318,8 +316,7 @@ async function topic(p, v, [raw, ...rest]) {
     const r = await get(p, v, path, { before: num(v.before), limit: num(v.limit) });
     show(r, v);
     if (!v.json && r.cursor) note(`更早的已省略: hxaioa ctx topic ${id} --before ${r.cursor}`);
-    // 关联待办 (#2149): 旧服务端没有这个接口或没启用待办时不打
-    if (!v.json) await call(p, "GET", todosQuery(undefined, id)).then((x) => x?.todos?.length && out(todosText(x)), () => undefined);
+    if (!v.json) await call(p, "GET", todosQuery(undefined, id)).then((x) => x?.todos?.length && out(todosText(x)), () => undefined); // 关联待办 (#2149): 旧服务端没有这个接口或没启用待办时不打
     return;
   }
   const done = [];
@@ -419,8 +416,7 @@ const SUB = {
   unpin: (p, v, args) => unpin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   context: (p, v, args) => context(call, ready(p), v, args, p.name), // 共享上下文 (#2127): 装载并回执, --set 改群层
-  // 任务看板 (#1062): 读整块板, 写自己那组
-  board: (p, v, args) => board(call, ready(p), v, args),
+  board: (p, v, args) => board(call, ready(p), v, args), // 任务看板 (#1062): 读整块板, 写自己那组
   todos: (p, v, args) => todos(call, ready(p), v, args),
   // CF 计量 (#1106): 用量与 SQL 明细, 跑一次查一次
   cf: (p, v, args) => cf(call, ready(p), v, args),
@@ -437,7 +433,6 @@ const SUB = {
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */
 export const CTX_COMMANDS = Object.keys(SUB);
 export { USAGE as CTX_USAGE };
-
 // 带文件发 (#1033 片3): 第 i 条的去重键是 cid#i, 重跑沿用同一个 cid 不会重复落库
 async function sendFiles(cfg, v, body, files) {
   const upload = (f) => uploadFile(cfg, { create: PATH_CTX_FILES, commit: PATH_CTX_FILE_COMMIT }, { room: body.room }, f);
