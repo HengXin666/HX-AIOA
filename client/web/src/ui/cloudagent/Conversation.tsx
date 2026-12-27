@@ -21,7 +21,8 @@ import type { ForwardMode } from "../chat/ForwardDialog";
 import { CaComposer } from "./CaComposer";
 import { splitQuote, toRows, withQuote, type CaQuote, type CaRow } from "./chatRows";
 import * as ca from "../../core/cloud-agent";
-import { KitNameDialog } from "../kit";
+import { KitNameDialog, KitNotice } from "../kit";
+import { useConvFocus, type ConvFocus } from "./conv-focus";
 import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING, TXT_CA_WORKING } from "./constants";
 import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
 import { isWorking, pickDefault } from "./SessionPicker";
@@ -64,6 +65,7 @@ export function Conversation({
   onSettled,
   onRotate,
   headless = false,
+  focus,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -81,6 +83,7 @@ export function Conversation({
   onRotate: () => Promise<void>;
   // 嵌在接入窗口里 (#654): 页头由外面的账号条画, 这里不出会话下拉, 提醒铃与连接状态
   headless?: boolean;
+  focus?: ConvFocus | null; // 从回合卡 打开对话 进来要定位的那条 (#2153)
 }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[] | null>(null);
@@ -386,6 +389,7 @@ export function Conversation({
   // 逐字变长也贴底 (只在本来就在底部时)
   const tick = `${live?.text.length ?? 0}|${live?.tools?.length ?? 0}`;
   const { box, stick, onScroll, away, toBottom } = useChatScroll(count, older, tick);
+  const gone = useConvFocus(focus, projects, session, count);
   const myName = me?.display || me?.name || "我";
   const act = useMemo<CaRowActions>(
     () => ({
@@ -423,6 +427,7 @@ export function Conversation({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {!headless && <ConvoHeader {...{ gateway, account, quota, stream, projects, session, liveText, onSession, back, onInfo }} busy={busyHere} onDelete={remove} onNew={() => setCreating(true)} />}
+      {gone && <KitNotice tone="warning">{gone}</KitNotice>}
       {forbidden ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <ForbiddenNotice rotating={rotating} onRotate={() => void rotate()} onRetry={() => (setLoadErr(""), setProjErr(""), void loadProjects(), void load())} />

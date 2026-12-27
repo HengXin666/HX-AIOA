@@ -1,4 +1,7 @@
 import {
+  PATH_CTX_GRANT_REPLACE,
+  type CtxReplaced,
+  type ReplaceReq,
   CTX_MENTION_PREFIX,
   CTX_BOTS_FRAME,
   CTX_REACH_FRAME,
@@ -93,6 +96,14 @@ class CtxStore {
     this.set({ grants: (this.snap.grants ?? []).map((g) => (g.id === id ? grant : g)) });
     this.rooms.delete(channel);
     return grant;
+  }
+
+  /** 无损替换 (#2153): 每一步都回进度; 切换了, 撤回了或收尾了重读本群在读名单 (目标与产品跟着换)。 */
+  async replaceBot(channel: string, id: string, req: ReplaceReq): Promise<CtxReplaced> {
+    const out = await api<CtxReplaced>(fill(PATH_CTX_GRANT_REPLACE, id), body("POST", req));
+    if (out.grant) this.set({ grants: (this.snap.grants ?? []).map((g) => (g.id === id ? out.grant! : g)) });
+    if (out.replace && out.replace.phase !== "joining" && out.replace.phase !== "holding") this.rooms.delete(channel), this.chatBots(channel);
+    return out;
   }
 
   /** 结议题时议题里的 Agent (#881): 一起删除, 或回到群里 (同一令牌, 范围放宽到群); 本群在读名单重读。 */

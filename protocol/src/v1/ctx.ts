@@ -119,7 +119,7 @@ export type CtxGrant = {
   group?: CtxAgentGroup;
   parent?: string;
   root?: boolean; // #1488: 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
-  permsLog?: CtxPermsChange[]; // 颁发人在线改权限的审计 (#882): 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条
+  permsLog?: CtxPermsChange[]; replace?: import("./agent-replace").CtxReplace; shadowOf?: string; // permsLog: 颁发人在线改权限的审计 (#882), 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条; replace / shadowOf: 无损替换 (#2153) 原授权记进度与换前换后, 影子行 (先拿新令牌, 切换后拿旧令牌) 记它替的是谁, 不进名单不收 @
 };
 // by: 改的人 uid; from / to: 改前改后的 perms
 export type CtxPermsChange = { by: string; at: number; from: CtxPerm[]; to: CtxPerm[] };
@@ -257,7 +257,7 @@ export const TURN_RECORD_DENIED = "只有接入它的人与能 @ 它的群成员
 export const TURN_RECORD_NONE = "它没有经网关的对话, 没有执行记录";
 // 记录里每条: role 是谁说的, text 是正文 (Markdown), steps 是这条里的操作, media 是这条里的图片与文件 (生成的图, 附件), at 是时间; mine 是这一回合内的
 export type TurnRecordItem = { id: string; role: "user" | "assistant"; text: string; at: number; steps?: { name: string; status: "running" | "done" | "error"; summary?: string }[]; media?: import("./plugin-cloud-agent").CloudMedia[]; live?: string; mine?: boolean };
-export type TurnRecord = { agent: string; owner: string; items: TurnRecordItem[]; note?: string };
+export type TurnRecord = { agent: string; owner: string; items: TurnRecordItem[]; note?: string; link?: import("./agent-replace").TurnConvLink }; // link (#2153): 只给接入人
 // forwarded / replied (#672): 经网关接入的, 服务端以接入人身份转给它, 它的回复发回本群
 // 桥接 Agent 的工作状态 (#681): 它不上报, 服务端按转发记录替它算, 并进在线状态 typing 的 work; 读写模式 Agent 的 typing 没有 work, 当工作中
 export type CtxWorkState = "working" | "failed" | "timeout";

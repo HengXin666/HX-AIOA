@@ -90,14 +90,14 @@ export const AOP_POINTS_MENTION = {
     core: "core:unknown (server/src/ctx/grant-points.ts gatewayOnline)",
     issue: "#861",
   },
-  // 回合卡的完整执行记录 (#712): by 是要看的人, allowed 是 core 算的能不能看; denied 为真时 403; session 是这个群的上游对话
+  // 回合卡的完整执行记录 (#712): by 是要看的人, allowed 是 core 算的能不能看; denied 为真时 403; session 是这个群的上游对话; link (#2153) 打开对话, 只给接入人, limit 0 只要 link
   "agent.turn.record": {
     run: "server",
     sync: false,
     subject: "viewer",
     subjectAt: "by", reach: REACH_ROOM,
     input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), by: ctx("string"), mid: ctx("string"), allowed: scalar("boolean"), limit: scalar("number"), session: ctx("{ accountId: string; projectId: string }?") },
-    output: { items: list("TurnRecordItem[]?"), note: scalar("string?"), denied: scalar("boolean?") },
+    output: { items: list("TurnRecordItem[]?"), note: scalar("string?"), denied: scalar("boolean?"), link: scalar("TurnConvLink?") },
     core: "core:allowed-or-denied (server/src/ctx/grant-points.ts turnRecord)",
     issue: "#712",
   },

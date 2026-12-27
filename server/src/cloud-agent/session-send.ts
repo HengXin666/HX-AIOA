@@ -73,7 +73,10 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     if (!x.allowed || !t || owner === null || owner !== x.grant.uid) return next();
     // 范围令牌每群一个对话 (#723): 有本群的对话取它
     const s = x.session ?? (t.accountId && t.projectId ? { accountId: t.accountId, projectId: t.projectId } : null);
+    // 打开对话 (#2153): 真对话的链接只给接入人自己; limit 0 只要链接
+    const link = x.by === x.grant.uid && s?.accountId && s.projectId ? { link: { gateway: t.gateway, accountId: s.accountId, projectId: s.projectId, ...(x.mid ? { mid: x.mid } : {}) } } : {};
+    if (x.limit === 0) return { items: [], ...link };
     const list = await hub.of(owner).messages(t.gateway, t.agentId, s ?? {}, x.limit);
-    return { items: recordItems(list, x.mid) };
+    return { items: recordItems(list, x.mid), ...link };
   },
 };
