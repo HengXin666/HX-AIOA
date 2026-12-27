@@ -68,18 +68,21 @@ function absorb(o: CfSqlRest, x: { n: number; r: number; w: number; stmt: string
 
 const emptyRest = (): CfSqlRest => ({ n: 0, r: 0, w: 0, stmt: "", sr: 0, sw: 0 });
 
+const add3 = (a: readonly number[], b: readonly number[]): number[] => [0, 1, 2].map((i) => (a[i] ?? 0) + (b[i] ?? 0));
+
 /** 并进 "其他" 的入口按名记 [次数, 读, 写] (#1983); 满 OTHER_BY_MAX 个时比最轻的, 更重就顶掉它 (它的数仍在 "其他" 合计里), 否则只进合计。 */
 function addBy(o: CfSqlRest, entry: string, x: { n: number; r: number; w: number }, max = OTHER_BY_MAX): void {
   const by = (o.by ??= {});
   const cur = by[entry];
   if (cur) {
-    (cur[0] += x.n), (cur[1] += x.r), (cur[2] += x.w);
+    by[entry] = add3(cur, [x.n, x.r, x.w]);
     return;
   }
   const keys = Object.keys(by);
   if (keys.length >= max) {
-    const light = keys.reduce((a, b) => (weight({ r: by[b]![1], w: by[b]![2] }) < weight({ r: by[a]![1], w: by[a]![2] }) ? b : a));
-    if (weight(x) <= weight({ r: by[light]![1], w: by[light]![2] })) return;
+    const wOf = (k: string) => weight({ r: by[k]?.[1] ?? 0, w: by[k]?.[2] ?? 0 });
+    const light = keys.reduce((a, b) => (wOf(b) < wOf(a) ? b : a));
+    if (weight(x) <= wOf(light)) return;
     delete by[light];
   }
   by[entry] = [x.n, x.r, x.w];
@@ -116,13 +119,13 @@ export function mergeRest(into: Record<string, CfSqlRest>, from: Record<string, 
   for (const [e, x] of Object.entries(from)) {
     const k = key(e);
     const o = into[k];
-    if (!o) into[k] = { ...x, ...(x.by ? { by: Object.fromEntries(Object.entries(x.by).map(([e, v]) => [key(e), [...v] as [number, number, number]])) } : {}) };
+    if (!o) into[k] = { ...x, ...(x.by ? { by: Object.fromEntries(Object.entries(x.by).map(([e, v]) => [key(e), [...v]])) } : {}) };
     else {
       const heavier = weight({ r: x.sr, w: x.sw }) > weight({ r: o.sr, w: o.sw }) ? x : o;
       const by = o.by || x.by ? { ...o.by } : undefined; // 报表合并不封顶 (#1983)
       for (const [e, v] of Object.entries(x.by ?? {})) {
         const c = by![key(e)];
-        by![key(e)] = c ? [c[0] + v[0], c[1] + v[1], c[2] + v[2]] : [...v];
+        by![key(e)] = c ? add3(c, v) : [...v];
       }
       into[k] = { ...heavier, n: o.n + x.n, r: o.r + x.r, w: o.w + x.w, ...(by ? { by } : {}) };
     }
