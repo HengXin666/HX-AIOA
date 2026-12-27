@@ -59,7 +59,7 @@ export function clientTag(ua: string | null): string {
 /** HTTP 入口名: 归一后的路径, 非浏览器加 " · 客户端"。 */
 export const fetchKey = (req: Request): string => routeKey(pathKey(req.method, new URL(req.url).pathname), req);
 
-// /ctx/stream 分开怎么连的 (#2198): hxoad 读副本 (relay=1, 带接入前 8 位), 别的 WS, 长轮询; 种类有界
+// /ctx/stream 分开怎么连的 (#2198), 只给认不出的程序 (命令行已按等待的调用方分开): hxoad 读副本 (relay=1, 带接入前 8 位), 别的 WS, 长轮询; 种类有界
 const CONN8_RE = /^[\w-]{1,8}/;
 
 /** /ctx/stream 的连法后缀, 别的路径空串。 */
@@ -80,7 +80,7 @@ export function routeKey(key: string, req: Request): string {
   const why = req.headers.get(CTX_RELAY_FALLBACK_HEADER) ?? "";
   const caller = req.headers.get(CTX_WAIT_CALLER_HEADER) ?? "";
   // 等待的调用方 (#1837): 只认协议里那几种, 入口种类有界
-  const base = (tag ? `${key} · ${tag}` : key) + streamMode(req);
+  const base = (tag ? `${key} · ${tag}` : key) + (tag.startsWith(API_TAG) ? streamMode(req) : "");
   const out = (CTX_WAIT_CALLERS as readonly string[]).includes(caller) ? `${base} · ${caller}` : base;
   if (!CTX_RELAY_FALLBACK_RE.test(why)) return out;
   // 人员池回落 (#2019) 再带命令行版本: agents_whole 多是旧命令行 / 旧 hxoad 没直取整份, 按版本认出该升级谁; 版本只取数字点号, 入口种类有界
