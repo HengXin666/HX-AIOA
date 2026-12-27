@@ -1,7 +1,8 @@
 import { DOMAIN_TARGET_PREFIX, checkPlace, projectOfChat, selfOwnerOf, type ChatPlace, type Domain, type NotifyMode } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "../auth";
 import { PROJECT_INVITE_PREFIX } from "./constants";
-import { placeChanged, placeGen, projectTables } from "./schema";
+import { snapGet, snapPut } from "../schema";
+import { PLACE_SNAP, placeChanged, placeGen, projectTables } from "./schema";
 
 type DomainRow = { id: string; project: string; name: string; ord: number; icon: string | null };
 type PlaceRow = { channel: string; project: string; domain: string | null; ord: number };
@@ -23,7 +24,11 @@ export class PlaceStore {
 
   private all(): ChatPlace[] {
     const gen = placeGen(this.sql);
-    if (this.rows?.gen !== gen) this.rows = { gen, all: this.sql.exec<PlaceRow>("SELECT * FROM chat_place ORDER BY ord, channel").toArray().map(toPlace) };
+    if (this.rows?.gen === gen) return this.rows.all;
+    // 冷唤醒 (#1995): 先读整份快照 1 行; 没有 (从没算过, 或群位置结构写过已作废) 才整表读, 读完写回
+    let rows = snapGet(this.sql, PLACE_SNAP, Array.isArray) as PlaceRow[] | null;
+    if (!rows) snapPut(this.sql, PLACE_SNAP, (rows = this.sql.exec<PlaceRow>("SELECT * FROM chat_place ORDER BY ord, channel").toArray().map((r) => ({ ...r }))));
+    this.rows = { gen, all: rows.map(toPlace) };
     return this.rows.all;
   }
 

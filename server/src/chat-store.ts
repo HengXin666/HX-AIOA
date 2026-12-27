@@ -5,7 +5,7 @@ import { FeedVps } from "./feed-store";
 import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
 import { MsgPinStore } from "./msg-pin/store";
-import { ensureColumns, hasTable } from "./schema";
+import { SNAP_TABLE, ensureColumns, hasTable, snapGet, snapPut } from "./schema";
 import { LegacyUseStore } from "./legacy-use";
 
 type MetaRow = { channel: string; body: string };
@@ -40,6 +40,11 @@ type KeyHit = { meta: ChatMeta; agent: ChatAgent };
 // 关掉要留 false 的开关: 外接 (#266), 范围 Agent 读本群 (#723)
 const KEEP_FALSE: readonly string[] = ["ctx", "scopeRead"];
 
+// 群资料整份快照 (#1995): [channel, body] 按库里顺序与版本
+export const META_SNAP = "chat_meta";
+type MetaSnap = { rev: number; rows: [string, string][] };
+const isMetaSnap = (v: unknown): v is MetaSnap => typeof v === "object" && v !== null && typeof (v as MetaSnap).rev === "number" && Array.isArray((v as MetaSnap).rows);
+
 export class ChatStore {
   readonly reads: ChatReads;
   // 信息流反馈信号 (#678), 与已读一样按账号存
@@ -73,6 +78,7 @@ export class ChatStore {
   ) {
     sql.exec("CREATE TABLE IF NOT EXISTS chat_meta (channel TEXT PRIMARY KEY, body TEXT NOT NULL)");
     ensureColumns(sql, "chat_meta", [["rev", "INTEGER NOT NULL DEFAULT 0"]]);
+    sql.exec(SNAP_TABLE);
     this.reads = new ChatReads(sql);
     this.signals = new FeedSignals(sql);
     this.feed = new FeedVps(sql);
@@ -139,11 +145,24 @@ export class ChatStore {
   // 唤醒后第一次要版本或全表时读一次, 版本与群资料一起拿 (#1000): 原来 MAX(rev) 与全表各扫一遍, 每次唤醒 2C 行
   private load(): Map<string, string> {
     if (this.metas) return this.metas;
+    // 冷唤醒 (#1995): 先读整份快照 1 行 (版本与各群资料, 库里顺序); 没有或坏了才整表读, 读完写回; 之后每次写资料就地更新快照
+    const snap = snapGet(this.sql, META_SNAP, isMetaSnap);
+    if (snap) {
+      this.metas = new Map(snap.rows);
+      this.one.clear();
+      this.revCache ??= snap.rev;
+      return this.metas;
+    }
     const rows = this.sql.exec<MetaRevRow>("SELECT channel, body, rev FROM chat_meta").toArray();
     this.metas = new Map(rows.map((r) => [r.channel, r.body]));
     this.one.clear();
     this.revCache ??= rows.reduce((n, r) => Math.max(n, r.rev), 0);
+    this.saveSnap();
     return this.metas;
+  }
+
+  private saveSnap(): void {
+    if (this.metas) snapPut(this.sql, META_SNAP, { rev: this.revCache ?? 0, rows: [...this.metas] } satisfies MetaSnap);
   }
 
   /** 单个群的资料版本 (成员列表的 ETag 用), 没有资料行为 0。 */
@@ -170,6 +189,7 @@ export class ChatStore {
     this.revCache = rev;
     // 原地更新 (#H1) 不换 rowid, 行留在原位; Map.set 同样留在原位, 全表读的顺序与库里一致
     this.metas?.set(meta.channel, body);
+    this.saveSnap();
     if (!this.keys) return;
     for (const [k, ch] of this.keys) if (ch === meta.channel) this.keys.delete(k);
     for (const a of meta.agents ?? []) this.keys.set(a.keyId, meta.channel);
@@ -203,6 +223,7 @@ export class ChatStore {
     this.msgPins.dropChannel(channel);
     this.revCache = rev;
     this.metas?.delete(channel);
+    this.saveSnap();
     this.keys = null;
   }
 

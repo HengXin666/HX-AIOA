@@ -1,4 +1,4 @@
-import { ensureColumns } from "../schema";
+import { SNAP_TABLE, ensureColumns, snapDrop } from "../schema";
 // 项目模型的主库表 (#259); RoomStore 合并成员时也要用, 两边建表都走这里
 const TABLES = [
   "CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, name TEXT NOT NULL, create_project TEXT NOT NULL, builtin INTEGER NOT NULL, created INTEGER NOT NULL, ord INTEGER NOT NULL)",
@@ -14,6 +14,7 @@ const TABLES = [
   "CREATE INDEX IF NOT EXISTS chat_place_by_project ON chat_place (project)",
   // 只经项目进群的人的置顶与免打扰; 不进 room_member, 免得变成直接成员
   "CREATE TABLE IF NOT EXISTS chat_pref (grp TEXT NOT NULL, uid TEXT NOT NULL, prefs TEXT NOT NULL, PRIMARY KEY (grp, uid)) WITHOUT ROWID",
+  SNAP_TABLE,
   "CREATE TABLE IF NOT EXISTS notify_pref (uid TEXT NOT NULL, target TEXT NOT NULL, mode TEXT NOT NULL, PRIMARY KEY (uid, target)) WITHOUT ROWID",
 ];
 
@@ -25,10 +26,12 @@ const ADDED_COLUMNS = [
 ] as const;
 
 // 群成员与群位置的写入版本 (#1281): room_member, chat_pref, chat_place, project_member 结构变了就 +1, RoomStore 与 PlaceStore 的内存副本按它作废
+export const PLACE_SNAP = "chat_place";
 const gens = new WeakMap<SqlStorage, number>();
 export const placeGen = (sql: SqlStorage): number => gens.get(sql) ?? 0;
 export function placeChanged(sql: SqlStorage): void {
   gens.set(sql, placeGen(sql) + 1);
+  snapDrop(sql, PLACE_SNAP); // 群位置整份快照 (#1995) 跟着作废, 下次整表读重算
 }
 
 export function projectTables(sql: SqlStorage): void {

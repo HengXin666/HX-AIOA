@@ -45,6 +45,7 @@ function renameIds(sql: SqlStorage, has: Set<string>): void {
     const meta = JSON.parse(r.body) as { agents?: { plugin?: string }[] };
     for (const a of meta.agents ?? []) if (a.plugin === TODO_LEGACY_ID) a.plugin = TODO_PLUGIN;
     sql.exec("UPDATE chat_meta SET body = ? WHERE channel = ?", JSON.stringify(meta), r.channel);
+    if (has.has("cold_snap")) sql.exec("DELETE FROM cold_snap WHERE k = 'chat_meta'"); // 绕过 ChatStore 改了资料, 整份快照作废 (#1995)
   }
 }
 

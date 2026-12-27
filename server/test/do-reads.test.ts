@@ -139,8 +139,8 @@ test("群成员与群位置: 读走内存, 结构写入 (加人, 进项目, 挪�
     projects.placeOf("g1");
     projects.places(["j:p"]);
   }
-  // 群位置: placeOf 在整表副本装上前按群单查 1 行 (#1521), places 读一遍整表, 之后都走内存; 成员按人 (roomsOf) 合并一次 (#1563)
-  assert.equal(reads(), 3, "之后成员只走内存 (按人一次), 群位置单查一次加整表一次");
+  // 群位置: placeOf 在整表副本装上前按群单查 1 行 (#1521), places 先读整份快照 (刚写过已作废, 查无, #1995) 再读一遍整表, 之后都走内存; 成员按人 (roomsOf) 合并一次 (#1563)
+  assert.equal(reads(), 4, "之后成员只走内存 (按人一次), 群位置单查一次加快照一次加整表一次");
   rooms.patchPrefs("g1", "u_b", { read: 9 });
   assert.equal(rooms.member("g1", "u_b")?.prefs.read, 9);
   rooms.member("g1", "u_b")!.prefs.read = 1;

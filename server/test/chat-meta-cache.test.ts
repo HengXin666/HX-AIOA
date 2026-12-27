@@ -3,10 +3,18 @@ import { test } from "node:test";
 import { ChatStore } from "../src/chat-store";
 import { memSql } from "./sql";
 
-// 数整表读 chat_meta 的次数 (#1000, 含 MAX(rev)): 每次是 C 行 DO 行读取
+// 数装整份群资料的次数 (#1000, 含 MAX(rev)): 整表读 C 行, 或 #1995 起读整份快照 1 行, 都算一次
 function counted(sql: SqlStorage = memSql()) {
   let scans = 0;
-  const wrapped = { exec: (q: string, ...b: unknown[]) => (/^SELECT .* FROM chat_meta$/.test(q.trim()) && scans++, sql.exec(q, ...b)) } as unknown as SqlStorage;
+  const wrapped = {
+    exec: (q: string, ...b: unknown[]) => {
+      if (/^SELECT .* FROM chat_meta$/.test(q.trim())) scans++;
+      if (!/^SELECT body FROM cold_snap WHERE k = \?$/.test(q.trim())) return sql.exec(q, ...b);
+      const rows = sql.exec(q, ...b).toArray(); // 快照命中才算一次 (没有快照接着整表读, 那次算)
+      if (rows.length) scans++;
+      return { toArray: () => rows } as unknown as SqlStorageCursor<Record<string, SqlStorageValue>>;
+    },
+  } as unknown as SqlStorage;
   return { sql, store: new ChatStore(wrapped), scans: () => scans };
 }
 
