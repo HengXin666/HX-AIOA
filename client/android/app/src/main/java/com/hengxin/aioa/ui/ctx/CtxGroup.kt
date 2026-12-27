@@ -62,6 +62,7 @@ fun rememberConnectTargets(need: Boolean, key: Any? = null): Map<String, Connect
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
 private const val RECONNECT = "重新接入"
+private const val RECONNECT_NO_WS = "已重新接入, 但没带上工作区, 不会被派活"
 // 报到帧后等服务端推在读 (#1913) 的时长, 同 Web
 private const val PUSH_WAIT_MS = 1_500L
 
@@ -147,8 +148,10 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
     }
     redoing?.let { b ->
         KitConfirm(true, "$RECONNECT ${b.name}?", {
-            api.reconnect(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
+            val (_, ws) = api.reconnect(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
             ended++
+            // 同 Web (#27878, 协议 WS_RECONNECT_NO_WS): 没带上工作区当场说, 不当成已修好
+            if (!ws) error("${b.name} $RECONNECT_NO_WS")
         }, { redoing = null }, description = "收回它现在的令牌, 同一个 Agent 按原群或议题, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开", action = RECONNECT)
     }
     // 改完 (如换头像, #711) 用重读后的那一行, 弹层里跟着换

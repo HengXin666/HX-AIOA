@@ -66,3 +66,51 @@
 2. 原因是自检没过: 按原因修 (没直授就在群资料工作区浮窗勾上; 登录解不开或没带工作区就 `hxaioa ctx reconnect <令牌 id>`; 机器离线等上线)。
 3. 让它再跑 `hxaioa workspaces selfcheck`, 过了自动恢复可派。
 4. 一批旧接入: `hxaioa ctx reconnect --stale` 把工作区不通的一次取消重开。
+
+## 固化: 接入到干活的 5 道关 (#27878 收尾)
+
+每道关一个判据, 一个守它的测试; 改其中任何一道, 同一个 PR 改这张表。
+
+| 关 | 判据 (唯一出处) | 不过时 | 守它的测试 |
+| --- | --- | --- | --- |
+| 1 接入 | 默认带工作区 (`CONNECT_OPTIONS`), 没接上回 422 并逐项汇报 | 弹窗与 CLI 当场说原因 | `server/test/ws-ready-2024.test.ts` |
+| 2 报到自检 | `hxaioa ctx login` 后自动 `workspaces selfcheck`: 真登录, 读一行 AGENTS.md, `git ls-remote origin`; 结果进令牌 `wsCheck` | 桥接转 "异常" 带一键修复 `取消并重新接入` | `cli/test/workspaces.test.mjs`, `ws-ready-2024` |
+| 3 给活前 | `pickBlock` (选人闸门, 自动派, 自动换人, CLI 换人) 与议题内转活 `topicHeldAll` 都只看 `wsBlock` | 不可派, 换下一个; 422 / 403 / 非额度 409 如实写 | `server/test/ws-held-27878.test.ts`, `ws-ready-2024` |
+| 4 算不算在干 | `bridgeWorking`: `wsBlock` 有值就不算 | 不进在干活计数, 看板不挂 "进行中" | `ws-ready-2024` |
+| 5 显示 | 服务端按 `wsBlockOf` 下发 `CtxChatBot.ws`; Web `ctxOnlineOf`, 安卓 `GatewayOnline.of` 画离线带原因 | 两端同一句 | `rail.check.ts`, `GatewayOnlineTest`, 共用样例 `protocol/fixtures/gateway-online/cases.json` |
+
+门禁 (`server/test/ws-held-27878.test.ts` 最后一条, 随 server 单测每个 PR 跑): 扫 `server/src`, `protocol/src`, `client/web/src`, `cli/src`, `client/android/app/src/main`,
+
+- `noWorkspace` 出现就红 (已由 `wsBlockOf` 取代, 不许回来);
+- `wsCheck` 只许在登记的 7 个文件里出现 (写入, 判据, 回执, 字眼兜底); 别处要用就调 `wsBlockOf`, 真要读就登记并在 PR 里写理由;
+- 人员池, 选人, 桥接状态, 右栏这几个判据文件里, 拿令牌 `workspace` 勾选判能用 (`!!x.workspace`, `x.g.workspace`) 就红。
+
+## 同类入口扫描 (2026-12-27, Web / 安卓 / CLI / 服务端)
+
+| 入口 | 端 | 现在读什么 | 结论 |
+| --- | --- | --- | --- |
+| 右栏 Agent 在线点与原因 | Web `rail-model.ts` / 安卓 `GatewayOnline.kt` | 服务端 `ws` (wsBlockOf) | 一致, 共用样例 |
+| 群资料 Agent 行 取消并重新接入 | Web `AgentList.tsx` / 安卓 `CtxGroup.kt` | 回应的 `workspace` (只是令牌字段) | 本次改: Web 原先报 "带上了工作区" 像已修好, 改成 "等它报到自检过了才算能干活"; 安卓原先什么都不说, 没带上工作区时当场在确认框里写明。两端同一句 (协议 `WS_RECONNECT_PENDING` / `WS_RECONNECT_NO_WS`) |
+| 人员池 / `ctx pool` / `ctx bridges` | 服务端 / CLI | `wsBlock` | 一致 |
+| 选人闸门, 自动派, 自动换人, CLI 换人 | 服务端 / CLI | `pickBlock` → `wsBlock` | 一致 |
+| 议题里已有的人转活 (`topicHeldAll`, 自动派与自动换人先走它) | 服务端 | 原先看令牌 `workspace` 勾选 | 本次改成看 `wsBlock`; 自检没过的本来就因 "异常" 被状态筛掉, 改后判据只剩一处 |
+| 存量旧接入自动补 (`dropStale`) | 服务端 | `wsBlock` | 一致 |
+| 回执字眼 (`receipt.ts` `declineOf`) | 服务端 | 只记统计; 自检过的不记失败 | 一致, 不进不再派 |
+
+## 新增入口检查清单 (加任何接人 / 换令牌 / 复用 / 转活 / 显示可用的地方)
+
+1. 判工作区只调 `wsBlockOf` 或读已算好的 `wsBlock`, 不读 `grant.workspace` / `wsCheck` / 回复字眼。
+2. 不补 "挂工作区" 特判: 接进来的人报到自检, 不过自然不可派。
+3. 界面上的 "已接入 / 能用" 只在自检过了以后说; 自检前写 "等它报到自检"。
+4. Web 与安卓同一句, 放协议常量; 状态类的加进 `protocol/fixtures/gateway-online/cases.json`。
+5. 跑 `server` 单测, 门禁那条红了就照提示改, 不要往白名单里硬塞。
+
+## 实证与前后数字 (2026-12-27 09:20 UTC, 群 100008)
+
+| 口径 | 修前 (06:30 UTC) | 修后 (09:20 UTC) |
+| --- | --- | --- |
+| 不再派名单 | 27 人, 其中工作区没开 12 (全靠回复字眼) | 18 人, 全是策略拒接, 工作区没开 0 |
+| 桥接里工作区不通 (`wsBlock`) | 没有这个判据, 显示不出 | 65 个桥接里 0 个 |
+| 近 3 天调度统计 (全群) | 派出 1428, 没接成率 24.9%, 工作区没开 8 | 派出 1499, 没接成率 24.0%, 工作区没开 9 (字眼照记次数; 3 天窗口还含修前) |
+
+取消重开实证: 被回复字眼误判本人的那位接入 (议题 #27878) 用 `hxaioa ctx reconnect` 真取消重开, 新令牌带工作区, 等它报到自检; 新接入 (工作区开发-小彻) 走同一条路: 报到自检过 (能登录, 能读代码, 能拉代码) → 在 hxoa worker 分支改代码 → 推分支 → 开本 PR。
