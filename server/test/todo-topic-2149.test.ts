@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { AOP_POINTS, BOARD_GROUP, parseBoardInput, parseTodoInput } from "@hx-aioa/protocol";
 import { PDataStore } from "../src/plugins/pdata";
 import { TodoStore } from "../src/plugins/todos";
-import { followTopic, linksTopic, topicFollowCore } from "../src/plugins/todo-topic";
+import { followTopic, linksTopic, resetReadGap, topicFollowCore, topicReconcile } from "../src/plugins/todo-topic";
 import { OWNER_UID, ownerWho } from "./chat-core";
 import { todoL2a } from "./todo-board-l2a";
 import { G, OTHER, setup, topicOf } from "./topic-core";
@@ -92,3 +92,54 @@ test("外接令牌读本群待办: 要 read, 看得到群才给, topic 只给关
   assert.equal((await nr.req("GET", `/todos?room=${G}`)).status, 403);
 });
 
+
+// #30355: 切点上线前就结掉的议题与点过的头不会再触发, 存量按现状补跟
+test("存量对账: 已结单 / 已放弃议题的关联待办与看板行补成已完成 / 放弃, 开着的议题与已完成的不动, 再跑不重复改", async () => {
+  const w = world();
+  const done = await w.open("早结了");
+  const gone = await w.open("早放弃了");
+  const open = await w.open("还开着");
+  const now = Date.now();
+  w.todos.upsert(G, [{ id: "a", title: "跟着结", state: "hold", topic: done.id }, { id: "b", title: "开着的", topic: open.id }, { id: "c", title: "跟着放弃", topic: gone.id }], now, OWNER_UID);
+  w.todos.upsert(BOARD_GROUP, [{ id: "b.ctx_1.seal", title: `议题#${done.id} 封死·待结单`, state: "hold", lead: "4B", leadId: "ctx_1" }], now, OWNER_UID);
+  // 模拟切点上线前结单: 先结, 再把行改回挂着 (结单那一刻没跟)
+  await w.api(ownerWho, "POST", `${LIST}/${done.id}/close`, { status: "done", conclusion: "修齐了" });
+  await w.api(ownerWho, "POST", `${LIST}/${gone.id}/close`, { status: "dropped", conclusion: "不做" });
+  w.todos.upsert(G, [{ id: "a", state: "hold", note: "" }, { id: "c", state: "open", note: "" }], now, OWNER_UID);
+  w.todos.upsert(BOARD_GROUP, [{ id: "b.ctx_1.seal", state: "hold", note: "" }], now, OWNER_UID);
+  const fixed = await topicReconcile(w.core, w.svc);
+  assert.deepEqual(fixed.map((t) => t.id).sort(), ["a", "b.ctx_1.seal", "c"]);
+  assert.equal(w.todos.get(G, "a", OWNER_UID)!.state, "done");
+  assert.match(w.todos.get(G, "a", OWNER_UID)!.note ?? "", new RegExp(`议题已结单 \\(议题#${done.id}\\)`));
+  assert.equal(w.todos.get(G, "c", OWNER_UID)!.state, "dropped");
+  assert.equal(w.todos.get(BOARD_GROUP, "b.ctx_1.seal", OWNER_UID)!.state, "done");
+  assert.equal(w.todos.get(G, "b", OWNER_UID)!.state, "open");
+  assert.deepEqual(await topicReconcile(w.core, w.svc), []);
+});
+
+test("存量对账: 已点头的议题还开着, 点头前就挂着的改进行中, 点头后被改回挂起的不拉回", async () => {
+  const w = world();
+  const tp = await w.open("评审过了");
+  const t0 = Date.now() - 60_000;
+  w.todos.upsert(G, [{ id: "rv", title: "评审件", topic: tp.id }, { id: "old", title: "点头前挂着", state: "hold", topic: tp.id }], t0, OWNER_UID);
+  const rv = { st: "approved", lv: 1, ver: 1, art: [], opts: [], from: [], log: [{ at: t0 + 1_000, by: OWNER_UID, call: "approve", to: "approved", ver: 1 }] } as never;
+  assert.notEqual(typeof w.todos.setReview(G, "rv", rv, { who: null }, OWNER_UID, t0 + 1_000), "string");
+  w.todos.upsert(G, [{ id: "later", title: "点头后改回挂起", state: "hold", topic: tp.id }], t0 + 2_000, OWNER_UID);
+  const fixed = await topicReconcile(w.core, w.svc);
+  assert.deepEqual(fixed.map((t) => t.id), ["old"]);
+  assert.equal(w.todos.get(G, "old", OWNER_UID)!.state, "doing");
+  assert.equal(w.todos.get(G, "later", OWNER_UID)!.state, "hold");
+  assert.equal(w.todos.get(G, "rv", OWNER_UID)!.review?.st, "approved");
+});
+
+test("存量对账: 外接令牌读看板与读本群待办前先跟上已结的议题", async () => {
+  const w = world();
+  const tp = await w.open("读时跟上");
+  await w.api(ownerWho, "POST", `${LIST}/${tp.id}/close`, { status: "done", conclusion: "结了" });
+  w.todos.upsert(BOARD_GROUP, [{ id: "b.ctx_1.k", title: "还挂着", state: "hold", topic: tp.id, lead: "4B", leadId: "ctx_1" }], Date.now(), OWNER_UID);
+  const g = await w.grant({ kind: "room", channel: G }, ["read"]);
+  resetReadGap();
+  const r = await g.req("GET", `/todos?topic=${tp.id}`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.todos[0].state, "done");
+});
