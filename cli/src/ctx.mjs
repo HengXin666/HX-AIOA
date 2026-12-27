@@ -1,7 +1,7 @@
 // hxaioa ctx: 外接令牌 (#266), 给外部编程 Agent 查过滤后的聊天上下文, 阻塞等 @, 回帖
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ctxPath, loadCtx, loadCtxState, saveCtxProfile, saveCtxState } from "./config.mjs";
+import { ctxPath, healLogin, loadCtx, progressOf, saveCtxProfile, saveCtxState, saveSplit } from "./config.mjs";
 import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { awaitReply } from "./ctx-await.mjs";
 import { subscribe } from "./ctx-sub.mjs";
@@ -180,35 +180,7 @@ export function ctxProfile(v) {
   return { ...cfg, relay: profileRelay(store, () => call(cfg, "GET", PATH_CTX_RELAY)) };
 }
 
-const PROGRESS = ["cursor", "trigger", "watchCursor", "relay"];
-
-/** 本档进度 (#30999): 先读 ctx-state.json, 没有的字段回落 0.9.83 及以前存在 ctx.json 里的。 */
-function progressOf(name, login = loadCtx().profiles?.[name] ?? {}) {
-  const old = Object.fromEntries(PROGRESS.filter((k) => login[k] !== undefined).map((k) => [k, login[k]]));
-  return { ...old, ...(loadCtxState().profiles?.[name] ?? {}) };
-}
-
 const saveProfile = saveCtxProfile;
-
-/** 整档换新 (register): 登录字段进 ctx.json, 进度字段进 ctx-state.json; 清掉的进度两边都清, 免得回落到旧游标。 */
-function saveSplit(name, patch) {
-  const prog = Object.fromEntries(Object.entries(patch).filter(([k]) => PROGRESS.includes(k)));
-  const login = Object.fromEntries(Object.entries(patch).filter(([k]) => !PROGRESS.includes(k)));
-  saveProfile(name, { ...login, ...Object.fromEntries(Object.keys(prog).map((k) => [k, undefined])) });
-  if (Object.keys(prog).length) saveCtxState(name, prog);
-}
-
-/**
- * 登录自检 (#30999): ctx.json 里本档还在, 令牌字段却没了 (不是 done 清成空串), 就是被别的进程整份写回冲掉的
- * (比如同一 HXAIOA_HOME 下还在跑 0.9.81 及以前的 CLI)。用本进程启动时读到的令牌写回, 别人换了新令牌就不动。
- */
-function healLogin(p) {
-  if (process.env.AIOA_CTX_TOKEN || !p.key) return;
-  const cur = loadCtx().profiles?.[p.name] ?? {};
-  if (cur.token !== undefined) return;
-  saveProfile(p.name, { server: p.server, token: p.key, ...(p.id ? { id: p.id } : {}) });
-  note(`自检 (#30999): ${ctxPath} 档 ${p.name} 的令牌被冲掉了, 已用本次启动时的令牌写回`);
-}
 
 function query(params) {
   const q = Object.entries(params).filter(([, x]) => x !== undefined && x !== "");
@@ -216,8 +188,7 @@ function query(params) {
 }
 
 function ready(p) {
-  if (p.lost) throw new ApiError(0, `${ctxPath} 档 ${p.name} 还有服务地址却没有令牌, 像是被别的进程冲掉了 (#30999, 同一 HXAIOA_HOME 里别跑 0.9.81 及以前的 CLI): 用原令牌 hxaioa ctx login <服务地址> <hxc_令牌> 重登, 游标保留`);
-  if (!p.server || !p.key) throw new ApiError(0, NOT_LOGGED);
+  if (!p.server || !p.key) throw new ApiError(0, p.lost ? `${ctxPath} 档 ${p.name} 有服务地址没令牌, 像是被别的进程冲掉了 (#30999, 同一 HXAIOA_HOME 别跑 0.9.81 及以前的 CLI): 用原令牌 ctx login 重登, 游标保留` : NOT_LOGGED);
   return p;
 }
 
@@ -455,10 +426,7 @@ const SUB = {
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),
   watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => progressOf(p.name).watchCursor, save: (watchCursor) => saveCtxState(p.name, { watchCursor }) }),
-  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => {
-      saveCtxState(p.name, { cursor, ...(trigger ? { trigger } : {}) });
-      healLogin(p);
-    }, context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp) }),
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => (saveCtxState(p.name, { cursor, ...(trigger ? { trigger } : {}) }), healLogin(p) && note(`自检 (#30999): ${ctxPath} 档 ${p.name} 的令牌被冲掉了, 已用本次启动时的令牌写回`)), context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp) }),
 };
 
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */
