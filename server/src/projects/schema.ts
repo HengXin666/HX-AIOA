@@ -27,11 +27,13 @@ const ADDED_COLUMNS = [
 
 // 群成员与群位置的写入版本 (#1281): room_member, chat_pref, chat_place, project_member 结构变了就 +1, RoomStore 与 PlaceStore 的内存副本按它作废
 export const PLACE_SNAP = "chat_place";
+export const MEMBER_SNAP = "room_member"; // 合并后的群成员整份快照 (#2010), 同样跟结构写作废
 const gens = new WeakMap<SqlStorage, number>();
 export const placeGen = (sql: SqlStorage): number => gens.get(sql) ?? 0;
 export function placeChanged(sql: SqlStorage): void {
   gens.set(sql, placeGen(sql) + 1);
   snapDrop(sql, PLACE_SNAP); // 群位置整份快照 (#1995) 跟着作废, 下次整表读重算
+  snapDrop(sql, MEMBER_SNAP);
 }
 
 export function projectTables(sql: SqlStorage): void {
