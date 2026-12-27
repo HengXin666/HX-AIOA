@@ -3,7 +3,7 @@ import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast, bridgeLastEdge } from "./bridge-last";
 import { BridgeMem, CauseMem } from "./bridge-mem";
 import { BridgeHold, BridgeOpen, bridgeOpenEdge, writeBridge } from "./bridge-open";
-import { BridgeVps, MARK_VPS } from "./bridge-vps";
+import { BridgeVps, CAUSE_PUT, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
 import { GONE_REASON, GoneSweep, noteGoneOwner } from "./store-gone";
@@ -45,14 +45,14 @@ export class CtxStore {
   private readonly bo: BridgeOpen; // 开着的与刚落定的转发行常驻内存 (#21337), 写完交进来
   private readonly hd: BridgeHold; // 回调即落定时盯梢只记内存 (#22729)
   readonly vp: BridgeVps; // 回调与盯梢的迁移记叠层 + VPS, 库里停在 forwarded (#1648, 存取在 bridge-sync.ts)
-  private readonly cm = new CauseMem(() => this.sql); // 各令牌送达过触发的群 (#1718), 读防护不再每次读表
+  private readonly cm = new CauseMem(() => this.sql, (gid) => this.vp.causesOf(gid)); // 各令牌送达过触发的群 (#1718), 读防护不再每次读表; 回执送达的因果在叠层 (#23241)
   private lb_?: BridgeLast; // 各令牌最近一回合 (#1303), 冷唤醒从边缘那份接上 (#1603)
   get lb(): BridgeLast { return (this.lb_ ??= new BridgeLast(this.sql, (gid, since, now) => this.bo.ofGid(gid, since, now), (gid) => this.fr((r) => r.gid === gid))); }
 
   constructor(readonly sql: SqlStorage) {
     const { marks, resnap } = ctxSchema(sql);
     this.vp = new BridgeVps(sql, marks.has(MARK_VPS));
-    this.gs = new GoneSweep(() => this.sql, marks, (gids, now) => { for (const g of gids) this.cm.drop(g); this.held(this.vp.patchFresh((r) => gids.has(r.gid) && r.state === "queued", { state: "failed", reason: GONE_REASON, done: now })); }); // 登记行同库里 (#1869)
+    this.gs = new GoneSweep(() => this.sql, marks, (gids, now) => { for (const g of gids) this.vp.dropCauses(g), this.cm.drop(g); this.held(this.vp.patchFresh((r) => gids.has(r.gid) && r.state === "queued", { state: "failed", reason: GONE_REASON, done: now })); }); // 登记行同库里 (#1869)
     this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid), (floor) => this.vp.openSince([...this.cache().byId.keys()], floor)))); // 读防护按令牌只读它的 (#23965); 冷唤醒从边缘的底只补新的 (#23111)
     if (this.fixKinds(marks) || resnap) this.unsnap();
   }
@@ -200,16 +200,12 @@ export class CtxStore {
   settledLong(since: number): Bridge[] { return this.bo.settledLong(since); } // 回执观测 (#1541)
   bridgeRooms(at: number, done: number): string[] { return [...new Set(this.bo.recent(at, done).map((r) => r.room))]; }
 
-  /** 记下送达的触发; 重连补发的旧触发不回写。 */
-  noteCause(gid: string, room: string, c: CtxCause): void {
-    this.sql.exec(
-      "INSERT INTO ctx_cause (gid, room, seq, hop) VALUES (?, ?, ?, ?) ON CONFLICT (gid, room) DO UPDATE SET seq = excluded.seq, hop = excluded.hop WHERE excluded.seq > ctx_cause.seq",
-      gid,
-      room,
-      c.seq,
-      c.hop,
-    );
+  /** 记下送达的触发; 重连补发的旧触发不回写。soft (#23241, 回执送达): 叠层能记就只记叠层 + VPS (调用方随后 syncBridge), 返回 true; 否则照写库返回 false。 */
+  noteCause(gid: string, room: string, c: CtxCause, soft = false): boolean {
+    const vps = soft && this.vp.noteCause({ gid, room, seq: c.seq, hop: c.hop });
+    if (!vps) this.sql.exec(CAUSE_PUT, gid, room, c.seq, c.hop);
     this.cm.note(gid, room, c.seq), this.onTasks?.(gid);
+    return vps;
   }
 
   /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行; 清单没变不再扫 (新颁发的令牌自带种类)。 */
@@ -224,7 +220,11 @@ export class CtxStore {
     return true;
   }
 
-  causeOf(gid: string, room: string): CtxCause | null { return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null; }
+  causeOf(gid: string, room: string): CtxCause | null {
+    const db = this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
+    const v = this.vp.causeOf(gid, room); // 回执送达只记在叠层的 (#23241), 同群取 seq 大的
+    return v && (!db || v.seq > db.seq) ? { seq: v.seq, hop: v.hop } : db;
+  }
 
   async issue(uid: string, req: GrantReq, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
     return this.add(uid, req, await mintSecret(CTX_TOKEN_PREFIX), now);
@@ -388,6 +388,7 @@ export class CtxStore {
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
     if (!stable(this.sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).length) {
       for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid NOT IN (SELECT id FROM ctx_grant)`);
+      this.vp.dropCauses(undefined, (gid) => this.cache().byId.has(gid));
       this.cm.drop();
       this.mark(MARK_ORPHANS, "1");
     }
@@ -476,7 +477,7 @@ export class CtxStore {
     if (gone) {
       this.drop([id]);
       this.snap();
-      this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.cm.drop(id);
+      this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.vp.dropCauses(id), this.cm.drop(id);
       // 转发, 对话, 跨群读照旧留到每天的清理再删 (执行记录当天还看得到), 记下 gid 免得清理整表找
       this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid, at) VALUES (?, ?)", id, Date.now()), noteGoneOwner(this.sql, id, uid);
     }

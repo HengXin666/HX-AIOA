@@ -111,7 +111,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     const g: TurnGrant = core.ctx.store.grant(r.gid) ?? goneGrant(r.gid);
     const done = Math.max(...t.map((y) => y.done));
     // 该不该回执按落定时记下的判定 (#1736 二期), 不看此刻的订阅; 判定记录上线前落定的单列不计, 之后落定却没记的 (漏走落定) 按回合本身判
-    const due = receiptDueOf(core.ctx.store.sql, t, done, x.now);
+    const due = receiptDueOf(core.ctx.store.sql, t, done, x.now, core.ctx.store.vp);
     if (due === undefined) {
       unjudged[r.room] = (unjudged[r.room] ?? 0) + 1;
       continue;
