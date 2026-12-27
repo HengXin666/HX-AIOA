@@ -13,7 +13,6 @@ import { Timers } from "../src/timers";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 import { ApiFail } from "../src/http";
-import { ROWS_SQL } from "../src/ctx/dispatch-stats";
 import { bridgeUnsure, syncBridge, warmBridge } from "../src/ctx/bridge-sync";
 import type { VpsStoreReq } from "../src/feed-store";
 import { meterWrites } from "./write-meter";
@@ -177,7 +176,7 @@ test("#1648 VPS 通: 三种回合 hook 与闹钟里 ctx_bridge 写 0 行, 内存
     assert.ok(turnRecs(env).every((k) => k.startsWith(gid)));
     assert.equal(env.vps.recs.size, 8, "登记行各一条 (#1869)");
     assert.equal(a.ctx.store.openTurns().length, 0, "没有开着的回合");
-    const stats = [...env.sql.exec<never>(ROWS_SQL, 0, 0).toArray(), ...a.ctx.store.vp.freshBase()].map((r) => a.ctx.store.vp.over(r as never) as { state: string });
+    const stats = [...a.ctx.store.settledLong(0), ...a.ctx.store.openTurns()]; // 调度统计读的那份 (#2065)
     assert.ok(stats.length === 4 && stats.every((r) => r.state === "replied"), "调度统计读出的也是叠后的");
   }
 });

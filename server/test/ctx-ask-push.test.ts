@@ -100,7 +100,7 @@ test("GET /ctx/dispatch/{id}?wait=: 还没回复时挂起, 回调一到醒来再
   const stub = { plugin: "test", run: async (x: { messageId: string }) => (state.calls++, { messageId: x.messageId, pending: state.pending, ...(state.pending ? {} : { text: "额度剩 60%" }), status: state.pending ? "running" : "done" }) };
   const core = { ctx: t.ctx, l2a: { aspects: (p: string) => (p === "ctx.dispatch.reply" ? [stub] : []) } };
   const grant = { id: "ctx_1", uid: ISSUER, perms: ["dispatch"] } as unknown as CtxGrant;
-  const req = (q: string) => ({ core, grant, url: new URL(`https://aioa.example.com/api/v1/ctx/dispatch/hark_m4${q}`), params: ["hark_m4"], req: new Request("https://aioa.example.com") }) as never;
+  const req = (q: string, id = "hark_m4") => ({ core, grant, url: new URL(`https://aioa.example.com/api/v1/ctx/dispatch/${id}${q}`), params: [id], req: new Request("https://aioa.example.com") }) as never;
   const read = async (r: Response) => (await r.json()) as CtxDispatchReply;
 
   const bare = await read(await dispatchReply(req("")));
@@ -118,9 +118,10 @@ test("GET /ctx/dispatch/{id}?wait=: 还没回复时挂起, 回调一到醒来再
   assert.equal(state.calls, 2, "挂起期间不再取, 醒来取一次");
   assert.ok(Date.now() - t0 < 2000);
 
+  // 换一条从没回复过的: m4 刚到的回复若与这次请求同一毫秒, 会被当成 since 之后到过而马上醒 (CI 偶发红)
   state.pending = true;
   state.calls = 0;
-  const late = await read(await dispatchReply(req("?wait=1")));
+  const late = await read(await dispatchReply(req("?wait=1", "hark_m5")));
   assert.equal(late.pending, true);
   assert.equal(state.calls, 1, "到点没回调: 只取过开头那一次");
 });

@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import { AOP_POINTS, BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, DISPATCH_STATS_WINDOW_MS, QUANT_NO_BASE, dispatchStatsCount, emptyFailCounts, type RoomDispatchStats } from "@hx-aioa/protocol";
 import type { Principal } from "../src/core";
 import { CtxService } from "../src/ctx/service";
-import { DISPATCH_STATS_ROUTES, ROWS_SQL } from "../src/ctx/dispatch-stats";
+import { DAY_SQL, DISPATCH_STATS_ROUTES } from "../src/ctx/dispatch-stats";
 import { handleCtx } from "../src/ctx/route";
 import { failWindow } from "../src/ctx/dispatch-fail";
 import { grantOwnerOf } from "../src/ctx/store-gone";
@@ -113,9 +113,9 @@ test("外接令牌: 要 read, 只给它读得到的群", async () => {
   assert.equal(r2.status, 403);
 });
 
-test("查询计划: 只走 ctx_bridge_settled 与 ctx_bridge_gopen 两个部分索引, 不整表扫 (#21337 删了 ctx_bridge_open)", () => {
+test("查询计划: 每日汇总只走 ctx_bridge_settled 与 ctx_bridge_gopen 两个部分索引, 不整表扫 (#21337 删了 ctx_bridge_open)", () => {
   const s = setup();
-  const plan = s.t.sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${ROWS_SQL}`, 0, 0).toArray().map((r) => r.detail).join("\n");
+  const plan = s.t.sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${DAY_SQL}`, 0, 0, 0, 0, 0).toArray().map((r) => r.detail).join("\n");
   assert.match(plan, /ctx_bridge_settled/);
   assert.match(plan, /ctx_bridge_gopen/);
   assert.doesNotMatch(plan, /SCAN ctx_bridge(?! USING)/);
