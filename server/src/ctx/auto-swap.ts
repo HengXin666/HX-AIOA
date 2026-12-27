@@ -5,6 +5,7 @@ import type { Core } from "../core";
 import { eventText } from "../event-text";
 import { agentsCore, bridgeCore, serviceOf, storedBase } from "./dispatch";
 import { forwardMention, revokeGrant } from "./grant-points";
+import { topicWaitOf } from "./idle-watch";
 import { liveBridges, topicHeldUsable, type Live, wsLanded } from "./pool";
 import { systemLine } from "./quota-watch";
 import type { Bridge } from "./store";
@@ -151,15 +152,17 @@ export async function autoSwap(core: Core, d: SwapDue, now = Date.now()): Promis
 /** 盯梢判没开工 / 开工后没动静落定后马上换 (b 是那条转发记录)。 */
 export async function swapUnstarted(core: Core, b: Pick<Bridge, "gid" | "seq">, why: string): Promise<string | undefined> {
   const g = core.ctx.store.grant(b.gid) as G | null;
-  return g ? autoSwap(core, { g, why, seq: b.seq }) : undefined;
+  // 卡上写明等主人评审 / 本人动作的议题不换人 (#27783)
+  if (!g || (g.scope.kind === "room" && topicWaitOf(core, g.scope.topic))) return undefined;
+  return autoSwap(core, { g, why, seq: b.seq });
 }
 
-/** 半小时对账时: 颁发人名下该换的桥接 (送达后没报到超时, 没开工的异常) 逐个换; 返回换成了几个。 */
-export async function swapLate(core: Core, uid: string, now = Date.now()): Promise<number> {
+/** 半小时对账时: 颁发人名下该换的桥接 (送达后没报到超时, 没开工的异常) 逐个换; hold 为真的议题 (等主人评审 / 本人动作, #27783) 不换; 返回换成了几个。 */
+export async function swapLate(core: Core, uid: string, now = Date.now(), hold: (topic?: number) => boolean = () => false): Promise<number> {
   let n = 0;
   for (const x of liveBridges(core, uid, now)) {
     const d = swapDue(x.g as G, x.b, x.last, now);
-    if (d && (await autoSwap(core, d, now))) n++;
+    if (d && !hold(x.b.topic) && (await autoSwap(core, d, now))) n++;
   }
   return n;
 }

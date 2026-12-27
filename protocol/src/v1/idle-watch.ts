@@ -1,5 +1,6 @@
 // 无人干活与假状态对账 (#1783): 半小时 cron 扫进行中议题, 桥接与看板, 卡点只静音 @ 调度方 (切点 ctx.idle.scan / ctx.idle.alert)
-export const IDLE_KINDS = ["idle", "pending", "board", "close"] as const;
+// wait (#27783): 议题卡 "现在" 明写在等主人评审 / 决策 / 本人外部动作, 单列, 不算卡点, 不 @ 人, 不列可点名
+export const IDLE_KINDS = ["idle", "pending", "board", "close", "wait"] as const;
 export type CtxIdleKind = (typeof IDLE_KINDS)[number];
 // key: 去重键 (同一卡点同一原因); to: 要 @ 的调度方 (ctx:<令牌 id>), 空的不送
 export type CtxIdleItem = { key: string; kind: CtxIdleKind; room: string; topic?: number; to: string[]; text: string };
@@ -21,3 +22,9 @@ export const IDLE_REPEAT_MS = 3 * 3_600_000;
 export const IDLE_FAIL_RECENT_MS = 24 * 3_600_000;
 export const IDLE_SOURCE = { id: "system:idle", name: "调度提醒" } as const;
 export const IDLE_ALL_TEXT = "现在没有任何 Agent 在干活。";
+/** 等主人的两类 (#27783): review 评审 / 决策 / 点头; external 主人本人的外部动作 (如注册 OAuth 应用)。 */
+export const IDLE_WAIT_KINDS = ["review", "external"] as const;
+export type CtxIdleWait = (typeof IDLE_WAIT_KINDS)[number];
+export const IDLE_WAIT_LABEL: Record<CtxIdleWait, string> = { review: "评审", external: "本人动作" };
+/** 提醒里等主人那一段的标题。 */
+export const idleWaitHead = (owner: string): string => `等 ${owner} 评审或本人动作 (不算停滞, 不用派活):`;

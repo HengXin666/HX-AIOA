@@ -271,7 +271,7 @@ export const AOP_POINTS_REGISTER = {
     core: "core:recycle (server/src/ctx/quota-out.ts recycleCore)",
     issue: "#1158",
   },
-  // 无人干活对账 (#1783): 半小时 cron 判卡点 (无人干活, 待报到超时, 看板假进行中, 关联全关可结单); 插件可加减条目或改去重键
+  // 无人干活对账 (#1783): 半小时 cron 判卡点 (无人干活, 待报到超时, 看板假进行中, 关联全关可结单; 卡上写明等主人的单列 wait, #27783); 插件可加减条目或改去重键
   "ctx.idle.scan": {
     run: "server",
     sync: false,
