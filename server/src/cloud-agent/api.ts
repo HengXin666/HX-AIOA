@@ -51,6 +51,7 @@ import {
   parseCloudAgentRename,
   parseCloudAgentText,
   parseCloudAgentWorkspacePatch,
+  QUERY_CLOUD_AGENT_RAW,
 } from "@hx-aioa/protocol";
 import { withBridged } from "./bridge-runs";
 import { baseOf } from "../api-chats";
@@ -363,7 +364,8 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     const before = c.url.searchParams.get(QUERY_CLOUD_AGENT_BEFORE) || undefined;
     if (before !== undefined && !isCloudAgentCursor(before)) throw bad("before 不合法");
     const svc = svcOf(c);
-    const page = await svc.projectMessages(id, accountId, projectId, limitOf(c), before);
+    const raw = c.url.searchParams.get(QUERY_CLOUD_AGENT_RAW) === "1";
+    const page = await svc.projectMessages(id, accountId, projectId, limitOf(c), before, raw);
     // 回调没到的运行: 最新一页里已有完整回复就标成完成, 不然 "运行中" 一直挂到超时
     if (!before) await reconcile(c, id, page.messages, accountId, projectId);
     return json(page);

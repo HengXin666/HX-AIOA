@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, runsMerge, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RAW_SEGMENT, navHref, runsMerge, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -58,6 +58,14 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const events = useMemo(caEvents, []);
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
+  // 原始记录抽屉 (#2120 三): 状态进地址第 4 段, 可分享, 刷新不丢; 只换地址不触发路由
+  const [raw, setRaw] = useState(false);
+  const openRaw = (on: boolean) => {
+    setRaw(on);
+    if (!account || !session) return;
+    const href = navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: [gw, account.id, session, ...(on ? [CLOUD_AGENT_RAW_SEGMENT] : [])] });
+    if (href) history.replaceState(history.state, "", href);
+  };
   const fails = useDispatchFails();
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -172,9 +180,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   // 跳转目标 (core/nav.ts): 提醒点开 #/plugins/hengxin666.cloud-agent/<接入>/<账号>/<会话>, 直达那个会话
   useEffect(
     () =>
-      onNavPath(CLOUD_AGENT_PLUGIN, ([g, acc, proj]) => {
+      onNavPath(CLOUD_AGENT_PLUGIN, ([g, acc, proj, view]) => {
         if (g) pickGw(g);
         if (acc) pick(acc, proj ?? "");
+        setRaw(view === CLOUD_AGENT_RAW_SEGMENT);
       }),
     [],
   );
@@ -377,6 +386,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
                 onSent={() => (stream === "live" ? showLocal() : loadRuns(), invalidateQuota(gw, account.id))}
                 onSettled={() => (stream === "live" ? showLocal() : loadRuns(), invalidateQuota(gw, account.id))}
                 onRotate={() => rotateIp(account)}
+                raw={raw}
+                onRaw={openRaw}
               />
             </CaBoundary>
           ) : (
