@@ -114,7 +114,7 @@ export const bridgeWatching = (store: WatchStore<BridgeWatch>, gateway: string, 
  * 首条之后的回调 (#756): 叫醒这一回合的盯梢马上取会话接上卡, final 时取完就停; 没在盯 (pre 或已停) 返回 false。
  * hxoad 盯着的 (#1407) 当场取一轮; hxoad 自己的回调 (有变化 / 安静) 说明它还在盯, 兜底顺延到此刻后 31 分钟 (#1974), 网关的回调不挪兜底;
  * via 是 hxoad 的不算网关逐条回调; lost 是 hxoad 不盯了, 回到轮询马上取。
- * list 是回调带来的会话 (#1427): 当场这一轮就用它, 不再出网取。
+ * list 是回调带来的会话 (#1427): 当场这一轮就用它, 不再出网取; 冷行 (回收后还没重建) 也当场用它重建 (#23111)。
  */
 export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, final: boolean, now = Date.now(), opt: { svc?: Svc; via?: string; lost?: boolean; list?: CloudMessage[] } = {}): Promise<boolean> {
   const was = store.list().find((x) => x.id === idOf(gateway, mid));
@@ -123,7 +123,8 @@ export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
   const alive = opt.via === "hxoad" && !opt.lost && !!was.vps;
   const w = opt.lost ? polled : alive ? { ...was, vpsUntil: now + CTX_BRIDGE_TIMEOUT_MS } : was;
   const row: BridgeWatch = { ...w, ...(opt.via === "hxoad" ? {} : { push: true }), ...(final ? { final: true } : {}), tries: 0, ...(w.done ? {} : { poll: now }) };
-  if (row.vps && opt.svc) await stepBridge(opt.list ? withList(opt.svc, opt.list) : opt.svc, store, ctx.core() as Core, row, now);
+  // 冷行碰上 hxoad 带来的会话 (#23111): 当场用它重建并重交, 不另起一次闹钟去取
+  if ((row.vps || (row.cold && opt.list)) && opt.svc) await stepBridge(opt.list ? withList(opt.svc, opt.list) : opt.svc, store, ctx.core() as Core, row, now);
   else store.put({ ...row, next: w.done ? w.next : now, ...(w.done ? {} : { kick: true }) });
   await rearm(store, ctx, TIMER_BRIDGE);
   return true;
@@ -438,7 +439,9 @@ export function bridgeSeed(rows: Bridge[], origin: (gateway: string, mid: string
     if (!o) continue;
     if (b.state === "watching") {
       const seen = Math.max(b.done, out.get(id)?.seen ?? 0);
-      out.set(id, { ...o, id, gid: b.gid, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, cold: true, poll: now, next: now });
+      // 逐条回调的网关 (#23111): 回调 (hxoad 的带着会话) 会叫醒并就地重建, 冷行只留最近回音后 5 分钟的兜底, 不再每次冷唤醒都马上取
+      const at = o.push ? Math.max(now, seen + BRIDGE_PUSH_POLL_MS) : now;
+      out.set(id, { ...o, id, gid: b.gid, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, cold: true, poll: at, next: at });
       continue;
     }
     const seen = Math.max(b.at, b.done);
