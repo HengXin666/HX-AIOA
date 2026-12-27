@@ -1,10 +1,13 @@
 import { Button } from "@hx/ui/ui/button";
 import { ImageCropper, type ImageCropperHandle } from "@hx/ui/ui/image-cropper";
 import { Slider } from "@hx/ui/ui/slider";
-import { Crop, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Switch } from "@hx/ui/ui/switch";
+import { POINT_AVATAR_CROP } from "@hx-aioa/protocol";
+import { Crop, Film, X, ZoomIn, ZoomOut } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { avatarCropCore, gifFrameCount } from "./avatar-crop";
 import { KitOverlay } from "./overlay";
-import { allowMultiple, aspectOf, CROP_SPEC, CROP_ZOOM, cropBehavior, cropViewStyle, fitWithin, isPickable, outputType, type KitCrop, type KitPicked, type KitPickOptions } from "./image-pick-model";
+import { allowMultiple, aspectOf, CROP_SPEC, CROP_ZOOM, cropBehavior, cropViewStyle, fitWithin, isPickable, keepsMotion, outputType, type KitCrop, type KitPicked, type KitPickOptions } from "./image-pick-model";
 
 export type { KitCrop, KitPicked, KitPickOptions } from "./image-pick-model";
 
@@ -80,7 +83,8 @@ export function KitImagePicker({ children }: { children: ReactNode }) {
     if (spec.crop === "must") {
       const blob = await cropOne(list[0]!, o.crop, aspectOf(o.crop, { width: window.innerWidth, height: window.innerHeight }));
       if (!blob) return [];
-      const out = await encode(blob, o.crop, list[0]!.name, list[0]!.type);
+      // 动图头像 (#2129) 已在裁剪弹窗里裁成定长方形 GIF, 不再过画布
+      const out = blob.type === "image/gif" ? picked(blob, blob.type, list[0]!.name, ...(await sizeOf(blob))) : await encode(blob, o.crop, list[0]!.name, list[0]!.type);
       return [{ ...out, name: renamed(list[0]!.name, out.mime) }];
     }
     const out = await Promise.all(
@@ -135,7 +139,18 @@ function CropDialog({ ask, close }: { ask: CropAsk; close: () => void }) {
   const cropper = useRef<ImageCropperHandle>(null);
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState<number>(CROP_ZOOM.min);
+  const [frames, setFrames] = useState(0);
+  const [motion, setMotion] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const spec = CROP_SPEC[ask.crop];
+  const animated = keepsMotion(ask.crop, ask.src.type, frames);
+  useEffect(() => {
+    let live = true;
+    void gifFrameCount(ask.src).then((n) => live && setFrames(n), () => {});
+    return () => {
+      live = false;
+    };
+  }, [ask.src]);
   const how = cropBehavior(ask.aspect);
   const view = cropViewStyle(ask.aspect);
   const finish = (b: Blob | null) => {
@@ -144,10 +159,18 @@ function CropDialog({ ask, close }: { ask: CropAsk; close: () => void }) {
   };
   const ok = async () => {
     setBusy(true);
+    setError(null);
     const size = spec.aspect === 1 ? spec.edge : undefined;
-    const blob = await cropper.current?.getBlob({ size, type: "image/png", round: false }).catch(() => null);
-    setBusy(false);
-    finish(blob ?? null);
+    const area = cropper.current?.getArea();
+    try {
+      const gif = area ? await avatarCropCore(ask.src, area, spec.edge, animated && motion) : null;
+      const blob = gif ?? (await cropper.current?.getBlob({ size, type: "image/png", round: false }).catch(() => null));
+      finish(blob ?? null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <KitOverlay open onClose={() => !busy && finish(null)} title={TITLE[ask.crop]} description={HINT[ask.crop]} action={{ label: busy ? "处理中…" : "确定", disabled: busy, onClick: () => void ok() }} testId="image-cropper">
@@ -165,6 +188,17 @@ function CropDialog({ ask, close }: { ask: CropAsk; close: () => void }) {
         className={view ? "mx-auto" : "h-72"}
         style={view ?? undefined}
       />
+      {animated && (
+        <div className="flex items-center gap-3 rounded-lg border border-sem-border px-3 py-2" data-point={POINT_AVATAR_CROP} data-testid="gif-motion">
+          <Film className="size-4 shrink-0 text-sem-text-muted" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm">保留动画</div>
+            <div className="text-xs text-sem-text-muted">{motion ? `动图 ${frames} 帧, 裁好仍会动; 太大时自动缩小或隔帧` : "只取第一帧, 存成静态头像"}</div>
+          </div>
+          <Switch aria-label="保留动画" checked={motion} onCheckedChange={setMotion} disabled={busy} />
+        </div>
+      )}
+      {error && <div className="text-sm text-sem-danger" role="alert">{error}</div>}
       {how.zoomSlider && (
         <div className="flex items-center gap-3 text-sem-text-muted">
           <ZoomOut className="size-4 shrink-0" aria-hidden />

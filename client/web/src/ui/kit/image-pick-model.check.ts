@@ -1,6 +1,6 @@
 // 选图管线规格与头像手势自测 (#535): node --import tsx client/web/src/ui/kit/image-pick-model.check.ts (不进应用包)
 import { clampOffset, cropArea } from "@hx/ui/ui/image-cropper-model";
-import { allowMultiple, aspectOf, CROP_SPEC, CROP_ZOOM, cropBehavior, cropViewStyle, faceAction, fitWithin, outputType } from "./image-pick-model";
+import { allowMultiple, aspectOf, CROP_SPEC, CROP_ZOOM, cropBehavior, cropViewStyle, faceAction, fitWithin, keepsMotion, outputType } from "./image-pick-model";
 
 let n = 0;
 function eq(got: unknown, want: unknown, what: string): void {
@@ -39,4 +39,8 @@ const moved = cropArea({ x: 60, y: 40, zoom: 2, rotation: 0 }, geom);
 eq(centered, { x: 250, y: 250, width: 500, height: 500 }, "不拖时裁居中");
 eq(moved, { x: 125, y: 167, width: 500, height: 500 }, "拖动后裁剪区域跟着偏移, 宽高不变");
 eq(cropArea(clampOffset({ x: 999, y: 0, zoom: CROP_ZOOM.max, rotation: 0 }, geom), geom), { x: 0, y: 375, width: 250, height: 250 }, "拖过头停在原图左边缘, 不出空角");
+eq(keepsMotion("avatar", "image/gif", 12), true, "头像选多帧 GIF: 保留动画 (#2129)");
+eq(keepsMotion("avatar", "image/gif", 1), false, "单帧 GIF 当静态图");
+eq(keepsMotion("avatar", "image/png", 0), false, "非 GIF 不走动图");
+eq(keepsMotion("screen", "image/gif", 12), false, "壁纸不做动图");
 console.log(`选图管线与头像手势自测通过 (${n} 项)`);

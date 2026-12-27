@@ -1,5 +1,6 @@
 import {
   MAX_AVATAR_BYTES,
+  MAX_AVATAR_GIF_BYTES,
   PATH_AVATARS,
   PATH_INVITES,
   PATH_ME,
@@ -35,7 +36,8 @@ export const dropDevice = (id: string) => api(fill(PATH_ME_DEVICE, id), { method
 
 // 头像与自选图标: 收 KitImagePicker 裁好压好的图 (#535), 只管上传换 id; 服务端不收 SVG, 也不收超过上限的图
 export async function putAvatar(blob: Blob): Promise<string> {
-  if (blob.size > MAX_AVATAR_BYTES) throw new Error(`图片超过 ${MAX_AVATAR_BYTES / 1024}KB, 换一张试试`);
+  const max = blob.type === "image/gif" ? MAX_AVATAR_GIF_BYTES : MAX_AVATAR_BYTES;
+  if (blob.size > max) throw new Error(`图片超过 ${max / 1024}KB, 换一张试试`);
   const token = await accessToken();
   const res = await fetch(PATH_AVATARS, { method: "PUT", headers: { "content-type": blob.type, authorization: `Bearer ${token}` }, body: blob });
   const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
