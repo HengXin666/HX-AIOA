@@ -18,5 +18,16 @@
     { "url": "https://aioa.woa.qzz.io/#/chat/100008/topic/25978", "kind": "site-topic", "short": "议题#25978" },
     { "url": "https://other.example.org/#/chat/100008", "kind": "web", "short": "other.example.org" }
   ],
-  "none": ["mailto:a@b.com", "ftp://x.org/a", "javascript:alert(1)", "不是链接"]
+  "none": ["mailto:a@b.com", "ftp://x.org/a", "javascript:alert(1)", "不是链接"],
+  "hints": [
+    { "href": "https://evil.example/login", "label": "HX-AIOA #1836", "hint": "evil.example" },
+    { "href": "https://www.evil.example/a", "label": "官方文档", "hint": "evil.example" },
+    { "href": "https://github.com/HengXin666/HX-AIOA/pull/1836", "label": "看这个 PR", "hint": "github.com" },
+    { "href": "https://evil.example/docs/login", "hint": "evil.example" },
+    { "href": "https://deepwiki.com/HengXin666/HX-AIOA" },
+    { "href": "https://github.com/HengXin666/HX-AIOA/pull/1836" },
+    { "href": "https://aioa.woa.qzz.io/#/chat/100008", "label": "开发群" },
+    { "href": "https://aioa.woa.qzz.io/#/chat/100008/topic/25978", "label": "这个议题" }
+  ],
+  "raw": ["HTTPS://GitHub.com/HengXin666/HX-AIOA/pull/1836", "https://example.com/路径/文件", "https://user@example.com/x"]
 }

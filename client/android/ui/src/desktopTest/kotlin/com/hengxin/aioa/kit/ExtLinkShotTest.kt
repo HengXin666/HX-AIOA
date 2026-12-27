@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -52,11 +53,11 @@ private const val PR = "https://github.com/HengXin666/HX-AIOA/pull/1836"
 private val MSGS = listOf(
     "Heng_Xin" to "需求在 https://github.com/HengXin666/HX-AIOA/issues/1782 , 实现合进了 $PR",
     "服务端开发-小跨仓" to "正则看 https://github.com/HengXin666/HX-AIOA/blob/main/protocol/src/v1/topic-ref.ts#L7 , CI https://github.com/HengXin666/HX-AIOA/actions/runs/52004526258 已过, hxoa 用 https://github.com/HengXin666/hxoa/releases/tag/v2.31.25",
-    "NeKo-PM" to "DO 看 https://developers.cloudflare.com/durable-objects/ , 概览 https://deepwiki.com/HengXin666/HX-AIOA",
+    "NeKo-PM" to "DO 看 https://developers.cloudflare.com/durable-objects/ , 概览 https://deepwiki.com/HengXin666/HX-AIOA , 别点 [HX-AIOA #1836](https://evil.example/login)",
 )
 private const val MINE = "收到, https://github.com/HengXin666/HX-AIOA/issues/1852 我补图, 读副本见 https://github.com/HengXin666/HX-AIOA/pull/1854 , 讨论挪到 https://aioa.woa.qzz.io/#/chat/100008 了"
-// 别人三条 7 个, 我那条 3 个
-private const val LINKS = 10
+// 别人三条 8 个 (含一个用链接文字伪装的未知站点, #1991 要露出 evil.example), 我那条 3 个
+private const val LINKS = 11
 
 private class FakeLinks : ExtLinkSource {
     override val self = listOf(SELF)
@@ -91,6 +92,17 @@ class ExtLinkShotTest {
             assertEquals(field(line, "key"), x.key, url)
         }
         for (s in listOf("mailto:a@b.com", "ftp://x.org/a", "javascript:alert(1)", "不是链接")) assertNull(ExtLinks.of(s, listOf(SELF)), s)
+        // #1991: 带链接文字或文档站才给灰字真实域名, 本站群与议题不给; url 留原文
+        val hints = json.lines().filter { "\"href\":" in it }
+        assertTrue(hints.size >= 6)
+        for (line in hints) {
+            val href = field(line, "href")!!
+            val x = ExtLinks.of(href, listOf(SELF))
+            assertTrue(x != null, href)
+            assertEquals(field(line, "hint"), ExtLinks.hostHint(x, field(line, "label")), "$href [${field(line, "label")}]")
+        }
+        val raw = Regex("\"raw\": \\[(.*)]").find(json)!!.groupValues[1].split(", ").map { it.trim('"') }
+        for (r in raw) assertEquals(r, ExtLinks.of(r, listOf(SELF))?.url, r)
         assertEquals("设置里可选特化模型, B 模型只重…", ExtLinks.title("feat(prompts): 设置里可选特化模型, B 模型只重写一步, 加关联面门禁"))
         // 与协议同名同值: 切点, 版式
         val proto = File("../../../protocol/src/v1/ext-link.ts").readText()
@@ -128,6 +140,8 @@ class ExtLinkShotTest {
         assertEquals(links, onAllNodesWithTag(EXT_LINK_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
         onRoot().captureRoboImage("$OUT/$name.png")
         if (links > 0) {
+            // #1991: 链接文字伪装不了站点, 名字后面画出真实域名
+            assertEquals(1, onAllNodes(hasText("evil.example"), useUnmergedTree = true).fetchSemanticsNodes().size, "带链接文字的未知站点露出 evil.example")
             onAllNodes(hasTestTag(EXT_LINK_TAG) and hasContentDescription("HX-AIOA #1836", substring = true), useUnmergedTree = true)[0].performClick()
             assertEquals(listOf(PR), uri.opened, "点胶囊打开原 URL (照旧走 LocalUriHandler)")
         }

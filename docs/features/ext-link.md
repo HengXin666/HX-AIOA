@@ -33,12 +33,14 @@
 
 ## 画法 (切点 `ui.chat.message.link`, 详情卡 `ui.chat.message.link.card`)
 
-两端同名件 `KitExtLink` / `KitExtLinkCard`。点开去哪不变: Web 仍是原 href (新标签页, 中键 / Ctrl 照旧), 安卓仍走 `LocalUriHandler` (`ui.link.open` → 内置浏览器)。复制 / 转发 / 引用 / 通知 / Agent 读到的都是原文。截图: Web `/?chatmock&extlink[&extlook=compact|link|raw][&theme=light]`, 设置 `/?mock=settings&hash=%23/me/look`; 安卓 `ExtLinkShotTest`。
+两端同名件 `KitExtLink` / `KitExtLinkCard`。点开去哪不变: Web 仍是原 href (新标签页, 中键 / Ctrl 照旧), 安卓仍走 `LocalUriHandler` (`ui.link.open` → 内置浏览器)。复制 / 转发 / 引用 / 通知 / Agent 读到的都是原文; 胶囊的 `url` 也是消息里的原文 (#1991), 详情卡 "复制链接" 与打开都用它, 规范化只用来拆字段。
+
+真实域名 (#1991, 协议 `extLinkHostHint`, 安卓 `ExtLinks.hostHint`): 作者写了链接文字 (本站群 / 议题除外), 或文档站 (短名由路径拼出) 时, 胶囊 / 紧凑 / 文字链都在名字后面跟一段不省略的灰字域名, 链接文字伪装不了站点; 裸链接的短名已含域名, 不重复。截图: Web `/?chatmock&extlink[&extlook=compact|link|raw][&theme=light]`, 设置 `/?mock=settings&hash=%23/me/look`; 安卓 `ExtLinkShotTest`。
 
 ## 入口与分期
 
-第一期 (本次): Web `MessageText` (群聊 / 私聊正文, 议题内页, 回合卡与聚合卡正文段) 与合并转发 `BundleView` (原来是纯文本, 改走 `MessageText`); 安卓 `MarkdownText` 的全部第一期入口 (群聊, 议题内页, 收藏, 合并转发 `Bundle.kt`, 事件详情 `EventSheet.kt` 等)。
+第一期 (本次): Web `MessageText` (群聊 / 私聊正文, 议题内页, 回合卡与聚合卡正文段) 与合并转发 `BundleView` (原来是纯文本, 改走 `MessageText`); 安卓 `MarkdownText` 的全部第一期入口 (群聊, 议题内页, 收藏, 合并转发 `Bundle.kt`, 事件详情 `EventSheet.kt` 等); Web 收藏 (#1991, 改走 `MessageText`, 定位挪到 "来源 · 时间" 那行, 与安卓一致)。议题内页 "关联" 按钮带标题时同样跟灰字域名 (#1991)。
 
 第二期 (照旧画原文): 云 Agent 对话 (Web `MessageParts.richText`, 安卓 `CaMessages.kt` 传 `extLinks = false`), Agent GUI 其他 Markdown, 信息流文章正文 (`ArticleView.tsx`, `FeedView.kt`), 插件详情 readme (`Detail.tsx`, `PluginDetailPage.kt`)。
 
-不改: GitHub 资源页 / KitRepoChip (已结构化, 作为标题来源), 信息流卡片, 文件 / 媒体卡, 个人页仓库行, 邮件 HTML, 通知栏, 代码里的网址; Web 收藏列表整行是跳转链接 (不能嵌套链接) 与群公告摘要行也不改。
+不改: GitHub 资源页 / KitRepoChip (已结构化, 作为标题来源), 信息流卡片, 文件 / 媒体卡, 个人页仓库行, 邮件 HTML, 通知栏, 代码里的网址; 群公告摘要行也不改。

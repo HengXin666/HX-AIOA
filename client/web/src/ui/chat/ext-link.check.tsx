@@ -40,6 +40,18 @@ ok(pills(`看 ${PR}`) === 0 && html(`看 ${PR}`).includes(`>${PR}<`), "原样网
 appearance.set({ extLink: null, extLinkTitle: false });
 ok(!html(`看 ${PR}`).includes("设置里可选特化模型"), "关掉 胶囊带标题 后不带");
 appearance.reset();
+// #1991: 作者写的链接文字伪装不了站点, 三种版式都跟灰字真实域名; 裸链接与本站链接不多出域名
+const FAKE = "看 [HX-AIOA #1836](https://evil.example/login)";
+const host = (t: string) => html(t).includes('data-extlink-host="">evil.example<');
+for (const look of ["pill", "compact", "link"] as const) {
+  appearance.set({ extLink: look });
+  ok(host(FAKE), `${look}: 带链接文字的未知站点露出 evil.example`);
+}
+appearance.reset();
+ok(!html(`看 ${PR}`).includes("data-extlink-host"), "裸链接不多出域名");
+ok(html("看 [这个 PR](https://github.com/HengXin666/HX-AIOA/pull/1836)").includes('data-extlink-host="">github.com<'), "已知站点带文字也露域名");
+const RAW = "HTTPS://GitHub.com/HengXin666/HX-AIOA/pull/1836";
+ok(extLinkOf(RAW)!.url === RAW, "url 是消息里的原文 (复制与打开用它)");
 const v = extLinkOf("https://deepwiki.com/HengXin666/HX-AIOA")!;
 const card = renderToStaticMarkup(<KitExtLinkCard value={v} />);
 ok(card.includes("未知站点: 只有域名与路径") && card.includes("deepwiki.com") && !card.includes("标题"), "详情卡: 未知站点只有域名与路径");

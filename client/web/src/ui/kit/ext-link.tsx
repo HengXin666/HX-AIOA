@@ -1,5 +1,5 @@
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-card";
-import { EXT_LINK_KIND_TEXT, extLinkTitle, type ExtLink, type ExtLinkKind, type ExtLinkLook } from "@hx-aioa/protocol";
+import { EXT_LINK_KIND_TEXT, extLinkHostHint, extLinkTitle, type ExtLink, type ExtLinkKind, type ExtLinkLook } from "@hx-aioa/protocol";
 import { BookOpen, CircleDot, FileCode, GitCommitHorizontal, GitPullRequest, Globe, MessagesSquare, PlayCircle, Tag, User, FolderGit2, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { TopicIcon } from "./agent-icon";
@@ -40,18 +40,24 @@ function KindIcon({ kind, state, className = "" }: { kind: ExtLinkKind; state?: 
 /** 一条外部链接的胶囊; label 是作者写的链接文字 (有就代替短名), title 是本机标题 (有才给), state 是本机缓存的 PR / issue 状态。 */
 export function KitExtLink({ value, label, title, state, look = "pill", onOpen, point, card }: ExtLinkFace & { look?: Exclude<ExtLinkLook, "raw">; onOpen?: (e: MouseEvent<HTMLAnchorElement>) => void; point?: string; card?: ReactNode }) {
   const name = label ?? value.short;
+  // 作者写了链接文字 (或文档站) 时名字后跟灰字真实域名 (#1991), 三种版式都画, 文字伪装不了站点
+  const host = extLinkHostHint(value, label);
+  const sub = title ? extLinkTitle(title) : value.sub !== host ? value.sub : undefined;
+  const hostTag = host && <span className="aioa-extlink-host shrink-0 text-[0.88em] font-normal text-sem-text-muted [.bg-primary_&]:opacity-80" data-extlink-host="">{host}</span>;
   const common = { href: value.url, target: "_blank", rel: "noreferrer", onClick: onOpen, "data-point": point, "data-link-look": look, "data-link-kind": value.kind, ...(card ? {} : { title: value.url }) };
   const face =
     look === "link" ? (
       <a {...common} className={LINK}>
         <KindIcon kind={value.kind} state={state} />
         {name}
+        {hostTag}
       </a>
     ) : (
       <a {...common} className={PILL}>
         <KindIcon kind={value.kind} state={state} />
         <span className="aioa-extlink-name truncate font-medium">{name}</span>
-        {look === "pill" && (title ? <span className="aioa-extlink-sub truncate text-sem-text-muted">{extLinkTitle(title)}</span> : value.sub && <span className="aioa-extlink-sub truncate text-[0.88em] text-sem-text-muted">{value.sub}</span>)}
+        {hostTag}
+        {look === "pill" && sub && <span className={`aioa-extlink-sub truncate text-sem-text-muted ${title ? "" : "text-[0.88em]"}`}>{sub}</span>}
       </a>
     );
   if (!card) return face;

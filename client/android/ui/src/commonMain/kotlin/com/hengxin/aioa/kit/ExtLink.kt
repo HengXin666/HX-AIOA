@@ -173,8 +173,8 @@ object ExtLinks {
         val host = if (auth.startsWith("[")) auth.substringBefore("]") + "]" else auth.substringBefore(':')
         val hostPort = auth.removeSuffix(":443").removeSuffix(":80")
         val rawPath = m.groupValues[3].ifEmpty { "/" }
-        val href = "${m.groupValues[1].lowercase()}://$auth$rawPath${m.groupValues[4]}${m.groupValues[5]}"
-        return ExtUrl(href, host, hostPort, decode(rawPath), rawPath, m.groupValues[5])
+        // href 留消息里的原文 (打开与复制都用它, #1991), 拆出来的字段才规范化
+        return ExtUrl(src, host, hostPort, decode(rawPath), rawPath, m.groupValues[5])
     }
 
     private fun base(u: ExtUrl, kind: ExtLinkKind, short: String, sub: String? = null, key: String? = null, repo: String? = null, room: String? = null, topic: Long? = null) =
@@ -239,6 +239,13 @@ object ExtLinks {
     }
 
     /** 胶囊里的标题: 去掉约定式前缀, 最多 TITLE_MAX 字。 */
+    /** 名字后面要跟的灰字真实域名 (#1991, 同协议 extLinkHostHint): 作者写了链接文字 (本站群 / 议题除外), 或文档站, 防止文字伪装站点。 */
+    fun hostHint(info: ExtLinkInfo, label: String?): String? = when {
+        info.kind == ExtLinkKind.SiteChat || info.kind == ExtLinkKind.SiteTopic -> null
+        label != null || info.kind == ExtLinkKind.Doc -> info.host
+        else -> null
+    }
+
     fun title(t: String): String = clip(t.trim().replace(PREFIX, ""), TITLE_MAX)
 }
 
@@ -277,7 +284,8 @@ fun KitExtLink(hit: ExtLinkHit, title: ExtLinkTitle?, style: TextStyle, fg: Colo
     val iconDp = with(LocalDensity.current) { (size * LinkSize.ICON_EM).toDp() }
     val tone = if (mine) fg else stateTone(title?.state, if (look == ExtLinkLook.Link) Aioa.colors.accent else fg)
     val name = hit.label ?: info.short
-    val desc = "链接 $name ${info.kind.text} ${title?.title ?: ""} ${info.url}"
+    val host = ExtLinks.hostHint(info, hit.label)
+    val desc = "链接 $name ${host ?: ""} ${info.kind.text} ${title?.title ?: ""} ${info.url}"
     val gestures = Modifier.pointerInput(onClick, card) { detectTapGestures(onLongPress = { if (card) peek = true }) { onClick() } }
     if (peek) KitExtLinkSheet(info, title, onOpen = { peek = false; onClick() }, onClose = { peek = false })
     if (look == ExtLinkLook.Link) {
@@ -288,11 +296,12 @@ fun KitExtLink(hit: ExtLinkHit, title: ExtLinkTitle?, style: TextStyle, fg: Colo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(info.kind.icon, if (mine) fg else tone.takeIf { title?.state != null } ?: color, iconDp)
-            BasicText(name, style = style.copy(color = color, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(name, Modifier.weight(1f, fill = false), style = style.copy(color = color, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (host != null) BasicText(host, style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * LinkSize.SUB_EM), maxLines = 1)
         }
         return
     }
-    val sub = if (look == ExtLinkLook.Pill) title?.title?.let { ExtLinks.title(it) } ?: info.sub else null
+    val sub = subOf(look, title, info, host)
     Row(
         modifier.fillMaxSize()
             .clip(RoundedCornerShape(50))
@@ -307,9 +316,15 @@ fun KitExtLink(hit: ExtLinkHit, title: ExtLinkTitle?, style: TextStyle, fg: Colo
     ) {
         Icon(info.kind.icon, tone, iconDp)
         BasicText(name, if (sub == null) Modifier.weight(1f, fill = false) else Modifier, style = small.copy(color = fg, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // 真实域名不省略 (#1991): 名字与标题让位给它
+        if (host != null) BasicText(host, style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * LinkSize.SUB_EM), maxLines = 1)
         if (sub != null) BasicText(sub, Modifier.weight(1f, fill = false), style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * (if (title != null) LinkSize.TEXT_EM else LinkSize.SUB_EM)), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** 胶囊里名字后面的补充: 本机标题, 没有就 URL 里的补充 (与灰字域名相同时不重复); 只有胶囊版式有。 */
+private fun subOf(look: ExtLinkLook, title: ExtLinkTitle?, info: ExtLinkInfo, host: String?): String? =
+    if (look != ExtLinkLook.Pill) null else title?.title?.let { ExtLinks.title(it) } ?: info.sub?.takeIf { it != host }
 
 /** 长按卡 (切点 ui.chat.message.link.card, 同 Web 悬浮卡): 底部弹层里画 [KitExtLinkCard]。 */
 @Composable
@@ -388,11 +403,13 @@ fun rememberExtLinkInline(hits: List<ExtLinkHit>, style: TextStyle, fg: Color, m
             val (h, title) = titles[raw]!!
             val icon = with(d) { (size * LinkSize.ICON_EM).toPx() }
             val name = h.label ?: h.info.short
+            val host = ExtLinks.hostHint(h.info, h.label)
+            val hw = with(d) { host?.let { measurer.measure(it, small.copy(fontSize = size * LinkSize.SUB_EM), maxLines = 1).size.width + LinkSize.gap.toPx() } ?: 0f }
             val w = with(d) {
-                if (prefs.look == ExtLinkLook.Link) icon + LinkSize.linkGap.toPx() + measurer.measure(name, style.copy(fontWeight = FontWeight.Medium), maxLines = 1).size.width
+                if (prefs.look == ExtLinkLook.Link) icon + LinkSize.linkGap.toPx() + measurer.measure(name, style.copy(fontWeight = FontWeight.Medium), maxLines = 1).size.width + hw
                 else {
-                    val nw = measurer.measure(name, small.copy(fontWeight = FontWeight.Medium), maxLines = 1).size.width
-                    val sub = if (prefs.look == ExtLinkLook.Pill) title?.title?.let { ExtLinks.title(it) } ?: h.info.sub else null
+                    val nw = measurer.measure(name, small.copy(fontWeight = FontWeight.Medium), maxLines = 1).size.width + hw
+                    val sub = subOf(prefs.look, title, h.info, host)
                     val sw = sub?.let { measurer.measure(it, small.copy(fontSize = size * (if (title != null) LinkSize.TEXT_EM else LinkSize.SUB_EM)), maxLines = 1).size.width + LinkSize.gap.toPx() } ?: 0f
                     (LinkSize.padH * 2 + LinkSize.gap + LinkSize.border * 2).toPx() + icon + nw + sw
                 }.coerceAtMost(LinkSize.maxW.toPx()) + 2f
