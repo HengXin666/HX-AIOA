@@ -2,7 +2,7 @@ import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, TOK
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast, bridgeLastEdge } from "./bridge-last";
 import { BridgeMem, CauseMem } from "./bridge-mem";
-import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
+import { BridgeHold, BridgeOpen, bridgeOpenEdge, writeBridge } from "./bridge-open";
 import { BridgeVps, MARK_VPS } from "./bridge-vps";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
 import { stable } from "../schema";
@@ -53,7 +53,7 @@ export class CtxStore {
     const { marks, resnap } = ctxSchema(sql);
     this.vp = new BridgeVps(sql, marks.has(MARK_VPS));
     this.gs = new GoneSweep(() => this.sql, marks, (gids, now) => { for (const g of gids) this.cm.drop(g); this.held(this.vp.patchFresh((r) => gids.has(r.gid) && r.state === "queued", { state: "failed", reason: GONE_REASON, done: now })); }); // 登记行同库里 (#1869)
-    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid)))); // 读防护按令牌只读它的 (#23965)
+    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid), (floor) => this.vp.openSince([...this.cache().byId.keys()], floor)))); // 读防护按令牌只读它的 (#23965); 冷唤醒从边缘的底只补新的 (#23111)
     if (this.fixKinds(marks) || resnap) this.unsnap();
   }
 
@@ -133,7 +133,7 @@ export class CtxStore {
   bridgeBefore(gid: string, room: string, seq: number): Bridge | null { return this.bm.over(this.ov([...this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND room = ? AND seq < ? ORDER BY seq DESC LIMIT 1", gid, room, seq).toArray(), ...this.fr((r) => r.gid === gid && r.room === room && r.seq < seq)].sort((a, b) => b.seq - a.seq)[0])); }
 
   /** 这些令牌各自最近一回合 (#998 片5, #1199): 记住过的不再读表 (#1303, 见 bridge-last.ts)。 */
-  warmLast = (instance: string): Promise<void> => this.lb.warm(bridgeLastEdge(instance)); // 冷唤醒装回各令牌最近一回合的底 (#1603), Hub 构造里等它
+  warmLast = (instance: string): Promise<void> => Promise.all([this.lb.warm(bridgeLastEdge(instance)), this.bo.warm(bridgeOpenEdge(instance))]).then(() => undefined); // 冷唤醒装回各令牌最近一回合 (#1603) 与开着/刚落定的转发行 (#23111) 的底, Hub 构造里等它
   bridgeLatestMany(gids: readonly string[]): Map<string, Bridge> { return new Map([...this.lb.many(gids)].map(([g, b]) => [g, this.bm.over(this.vp.over(b))])); }
 
   bridgeOf(gid: string, seq: number): Bridge | null { return this.bm.over(this.ov(this.vp.freshOf(gid, seq) ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", gid, seq).toArray()[0])); }

@@ -1,5 +1,6 @@
 import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS } from "@hx-aioa/protocol";
 import type { Bridge } from "./store";
+import { OPEN_WINDOW_MS } from "./bridge-vps";
 export { BridgeHold } from "./bridge-hold";
 
 // 开着的与刚落定的转发行常驻内存 (#21337 P6): 回调与盯梢每次改回合卡都要重算本群工作状态 (bridgeRoom), 原来每次按 ctx_bridge_open 读本群全部开着的行 (线上约 31 行/次);
@@ -8,8 +9,16 @@ export { BridgeHold } from "./bridge-hold";
 const OPEN_STATES = new Set(["forwarded", "watching", "queued"]);
 // 落定的留多久: 工作状态最多看 timeout + show 之前 (refreshWork 与 warm 的窗口), 多留一个 show 防时钟边界
 export const SETTLED_KEEP_MS = CTX_BRIDGE_TIMEOUT_MS + 2 * CTX_WORK_SHOW_MS;
+const SNAP_SKEW_MS = 5_000; // 补落定时往前多读一点, 盖住存下那一刻同毫秒落定的
 const OPEN_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE state IN ('forwarded', 'watching', 'queued')";
 const SETTLED_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ?";
+
+// 冷唤醒的底 (#23111): 内存里开着的与刚落定的行存一份到边缘缓存 (Cache API, 不占 DO 行), 每次落库后跟着存;
+// 换实例时先装回来, 只补存下之后的变化: 落定晚于存下时刻的 (ctx_bridge_settled 范围读) 与 seq 大于底里最大 seq 的新行 (按群序索引, 每群一跳),
+// 不再整窗读 35 分钟落定与 7 小时开着的行。底过期 (超过落定窗口), 版本不对, 没有叠层或清理删过行时照旧整读。
+const SNAP_V = 1;
+export type OpenSnap = { v: number; at: number; from: number; top: number; open: Bridge[]; settled: Bridge[] };
+export type OpenEdge = { get(): Promise<OpenSnap | null>; put(s: OpenSnap): Promise<void>; drop(): Promise<void> };
 
 export const isOpen = (b: Pick<Bridge, "state">): boolean => OPEN_STATES.has(b.state);
 const keyOf = (b: Pick<Bridge, "gid" | "seq">) => `${b.gid}|${b.seq}`;
@@ -24,6 +33,11 @@ export class BridgeOpen {
   private long: { from: number; rows: Map<string, Bridge> } | null = null;
   // 整表没装时按令牌装过的开着的行 (#23965), 同整表一样靠 put 跟上写入; 整表装上或清理时丢掉
   private byGid = new Map<string, Map<string, Bridge>>();
+  private edge: OpenEdge | null = null;
+  private seed: OpenSnap | null = null;
+  private top = 0; // 内存里见过的最大 seq, 存进底: 换实例时只补比它新的行
+  private q: Promise<void> = Promise.resolve();
+  private dirty = false;
 
   // over: 库里读出的行叠上桥接叠层 (#1648, 库里 forwarded 实际已落定的); held: 叠层里叠好的整行 (落定的不在 ctx_bridge_settled 里, 按它补)
   constructor(
@@ -32,7 +46,21 @@ export class BridgeOpen {
     private readonly held: () => Bridge[] = () => [],
     private readonly openRecent: () => Bridge[] | null = () => null,
     private readonly openRecentOf: (gid: string) => Bridge[] | null = () => null,
+    private readonly openSince: (floor: number) => Bridge[] | null = () => null,
   ) {}
+
+  /** 冷唤醒 (Hub 构造里) 装边缘那份当底; 没有, 过期或版本不对就不用, 头一次读照旧整读。 */
+  async warm(edge: OpenEdge | null, now = Date.now()): Promise<void> {
+    this.edge = edge;
+    if (!edge || this.open) return;
+    const s = await edge.get().catch(() => null);
+    if (s?.v === SNAP_V && now - s.at < SETTLED_KEEP_MS && !this.open) this.seed = s;
+  }
+
+  /** 等边缘那份写完 (单测用)。 */
+  idle(): Promise<void> {
+    return this.q;
+  }
 
   /** 这把令牌开着的行, 按 at, seq 排 (#23965): 内存装着就筛; 没装着只读这把令牌的那几行, 读防护 (任务群) 不为一把令牌整表装; 结果同 opens() 里筛它。 */
   opensOf(gid: string, now = Date.now()): Bridge[] {
@@ -50,6 +78,9 @@ export class BridgeOpen {
 
   private load(now: number): Map<string, Bridge> {
     if (this.open) return this.open;
+    const seed = this.seed;
+    this.seed = null;
+    if (seed && now - seed.at < SETTLED_KEEP_MS && this.fromSeed(seed, now)) return this.save(), this.open!;
     this.byGid.clear();
     const open = new Map<string, Bridge>();
     this.from = now - SETTLED_KEEP_MS;
@@ -61,7 +92,42 @@ export class BridgeOpen {
       else if (r.done > this.from) this.settled.set(keyOf(r), { ...r });
     }
     this.open = open;
+    this.top = Math.max(0, ...[...open.values(), ...this.settled.values()].map((r) => r.seq));
+    this.save();
     return open;
+  }
+
+  /** 从底装 (#23111): 底里的行 + 存下之后落定的 + seq 比底新的; 结果同整读 (开着的仍按 7 小时窗口与在的令牌筛)。没有叠层 (补不了新行) 返回 false。 */
+  private fromSeed(seed: OpenSnap, now: number): boolean {
+    const fresh = this.openSince(seed.top);
+    if (!fresh) return false;
+    this.byGid.clear();
+    this.from = seed.from;
+    const open = new Map<string, Bridge>();
+    const settled = new Map(seed.settled.map((r) => [keyOf(r), { ...r }]));
+    const cut = now - OPEN_WINDOW_MS;
+    const lay = (r: Bridge) => (isOpen(r) ? (open.set(keyOf(r), { ...r }), settled.delete(keyOf(r))) : (open.delete(keyOf(r)), r.done > this.from && settled.set(keyOf(r), { ...r })));
+    // 排队的按主键再读一次 (几行): 放行时只改 at 与状态, 补落定与补新行都盖不到; 只在内存的登记行随叠层 (held) 补上
+    for (const r of seed.open) if (r.at > cut) for (const b of r.state === "queued" ? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", r.gid, r.seq).toArray() : [r]) lay(this.over(b));
+    for (const r of this.sql.exec<Bridge>(SETTLED_SQL, seed.at - SNAP_SKEW_MS).toArray()) lay(r);
+    for (const r of fresh.concat(this.held()).map(this.over)) lay(r);
+    this.settled = settled;
+    this.open = open;
+    this.top = Math.max(seed.top, ...fresh.map((r) => r.seq));
+    this.trim(now);
+    return true;
+  }
+
+  /** 内存表存一份到边缘: 排成一队, 写的时候取最新的一版, 连着几次落库只多存一次。 */
+  private save(): void {
+    const edge = this.edge;
+    if (!edge || !this.open || this.dirty) return;
+    this.dirty = true;
+    this.q = this.q.then(() => {
+      this.dirty = false;
+      if (!this.open) return;
+      return edge.put({ v: SNAP_V, at: Date.now(), from: this.from, top: this.top, open: [...this.open.values()], settled: [...this.settled.values()] });
+    }).catch(() => undefined);
   }
 
   // 落定晚于 since 的: 库里 ctx_bridge_settled 的加叠层里落定的
@@ -80,6 +146,8 @@ export class BridgeOpen {
     }
     if (this.long) for (const r of rows) if (isOpen(r) || r.done <= this.long.from) this.long.rows.delete(keyOf(r)); else this.long.rows.set(keyOf(r), { ...r });
     if (!this.open) return;
+    for (const r of rows) this.top = Math.max(this.top, r.seq);
+    this.save();
     for (const r of rows) {
       const k = keyOf(r);
       if (isOpen(r)) {
@@ -94,6 +162,9 @@ export class BridgeOpen {
 
   /** 删过行 (清理): 整个作废, 下次读重装。 */
   reset(): void {
+    this.seed = null;
+    const edge = this.edge;
+    if (edge) this.q = this.q.then(() => edge.drop()).catch(() => undefined);
     this.open = null;
     this.byGid.clear();
     this.long = null;
@@ -172,4 +243,17 @@ export function writeBridge(sql: SqlStorage, cur: Bridge | undefined, b: Bridge)
   for (const k of ["turn", "live"] as const) if (cur[k]) set.push([k, ""]);
   if (!set.length) return null;
   return sql.exec<Bridge>(`UPDATE ctx_bridge SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE gid = ? AND seq = ? RETURNING *`, ...set.map(([, v]) => v), b.gid, b.seq);
+}
+
+// 边缘缓存实现: 同 bridge-last.ts, 按 Hub 实例分键; node 单测里没有 caches
+const OPEN_HOST = "https://ctx-bridge-open.aioa.internal/";
+export function bridgeOpenEdge(instance: string): OpenEdge | null {
+  if (typeof caches === "undefined") return null;
+  const c = (caches as unknown as { default: Cache }).default;
+  const url = OPEN_HOST + encodeURIComponent(instance);
+  return {
+    get: async () => ((await c.match(url))?.json() ?? null) as Promise<OpenSnap | null>,
+    put: async (s) => void (await c.put(url, new Response(JSON.stringify(s), { headers: { "content-type": "application/json", "cache-control": "max-age=86400" } }))),
+    drop: async () => void (await c.delete(url)),
+  };
 }
