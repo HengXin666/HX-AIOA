@@ -131,13 +131,14 @@ private fun GroupFile(f: MsgCardFile) {
 // 群里先有一条人说的话 (林), 再是我 @Hark 的那句, 后面是回合卡: 卡总画头像与名字, 引用 (回复 HX) 在卡顶, 卡尾一块写 状态 · 此刻在做什么 · 时间 与并进来的通知 (#1835);
 // 时间都取同一个钟 (消息头 = 卡开张, @ 早半分钟); 工作中时输入框上方是工作轨
 @Composable
-private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<String, MsgCard> = TURNS, above: (ChatMsg) -> (@Composable () -> Unit)? = { null }) {
+private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<String, MsgCard> = TURNS, above: (ChatMsg) -> (@Composable () -> Unit)? = { null }, ask: String = "@Hark $TURN_ASK", folded: Boolean = false) {
     val first = turnOpen(cards.first())
     val room = remember {
         ChatRoomState(ME) { hm(TURN_NOW) }.apply {
             append(ChatMsg("t-lin", LIN, "NAS 首页先调研一下再定稿", hm(first - 2 * MIN_MS), divider = "今天 ${hm(first - 2 * MIN_MS)}"), animate = false)
-            append(ChatMsg("t0", ME, "@Hark $TURN_ASK", hm(first - MIN_MS / 2)), animate = false)
-            cards.forEach { append(ChatMsg("t-$it", HARK, "回合卡", hm(turnOpen(it)), replyTo = "t0", quote = ChatQuote("HX", "@Hark $TURN_ASK")), animate = false) }
+            // 收进回合卡卡顶 (#28146) 时那条不在群流里, 卡的引用照兜底画整句 (同 App GroupRoom.askQuote)
+            if (!folded) append(ChatMsg("t0", ME, ask, hm(first - MIN_MS / 2)), animate = false)
+            cards.forEach { append(ChatMsg("t-$it", HARK, "回合卡", hm(turnOpen(it)), replyTo = "t0", quote = ChatQuote(if (folded) "HX ${hm(first - MIN_MS / 2)} · $ASK_FOLDED" else "HX", ask, whole = folded)), animate = false) }
             names = true; subtitle = "3 人在线"
         }
     }
@@ -155,6 +156,12 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<Str
     }
     ChatRoom(room, handler, "AIOA 开发群", count = 3, composerTop = { rail?.let { ChatWorkRail(it, {}) } })
 }
+
+// 我那条收进回合卡 (#28146): 收不收由协议 chatConvs 定 (只 @ 一个 Agent 才收, 多 @ 留气泡)
+private const val ASK_FOLDED = "收进回合卡"
+private const val GROK_SID = "ctx:ctx_grok"
+private fun askFolded(mentions: List<String>): Boolean =
+    com.hengxin.aioa.proto.MsgConv.chatConvs(listOf(com.hengxin.aioa.proto.ConvMsg(1, 0, true, "user:me", mentions), com.hengxin.aioa.proto.ConvMsg(2, 1, false, HARK_SID, replySeq = 1, turn = true))) { true }.asks[2] == 1L
 
 // 引用照普通回复画在气泡里 (#15364): @ 那句在原消息和引用里各一次
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
@@ -309,6 +316,19 @@ class MsgCardShotTest {
     }
 
     @Test fun 回合卡_已完成_Multica亮色() = shot(false, "11-turn-done-multica-light", { TurnRoom(listOf("done")) }, TURN_DONE_H, ChatLook.Multica)
+
+    // 我那条收进回合卡 (#28146): 改前 (那条单独一行, 卡顶只写 回复 HX) / 只 @ Hark 收进卡顶 / @ 两个 Agent 留气泡
+    @Test fun 回合卡_单艾特_改前() = shot(true, "12-ask-before", { TurnRoom(listOf("done")) }, TURN_DONE_H)
+
+    @Test fun 回合卡_单艾特收进卡顶() = shot(true, "12-ask-folded", { TurnRoom(listOf("done"), folded = askFolded(listOf(HARK_SID))) }, TURN_DONE_H) {
+        onNodeWithText("· $ASK_FOLDED", substring = true).assertExists()
+        onAllNodesWithText("@Hark", substring = true).assertCountEquals(1)
+    }
+
+    @Test fun 回合卡_多艾特留气泡() = shot(true, "12-ask-multi", { TurnRoom(listOf("done"), ask = "@Hark @Grok $TURN_ASK", folded = askFolded(listOf(HARK_SID, GROK_SID))) }, TURN_DONE_H) {
+        onAllNodesWithText(ASK_FOLDED, substring = true).assertCountEquals(0)
+        quoteShown()
+    }
 
     // 分段卡片 (#861): 默认只露最新一段, 点 "展开前面 3 条" 看全部 (我那段在最前)
     @Test fun 分段卡片_折叠_暗色() = shot(true, "11-conv-dark", room = { CardRoom(CONV_MSGS, CONV_OF) }) {

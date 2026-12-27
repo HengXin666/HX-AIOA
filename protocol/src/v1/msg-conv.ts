@@ -43,7 +43,8 @@ export function chainAgent(seq: number, get: (seq: number) => ChainMsg | undefin
   return null;
 }
 
-export type ConvMsg = ChainMsg & { seq: number; ts: number; mine: boolean; deleted?: boolean };
+// turn: 这条是桥接回合卡 (带 face, #687)
+export type ConvMsg = ChainMsg & { seq: number; ts: number; mine: boolean; deleted?: boolean; turn?: boolean };
 // 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
 export type BridgeThread = { root: number; agent: string; replies: number[] };
 type Turn = { agent: string; seqs: number[]; last: number; replied: boolean };
@@ -93,14 +94,34 @@ function turnsOf(list: readonly ConvMsg[], isAgent: (id: string) => boolean): So
 // 群流顺序 (#904): 主流严格按 seq, 消息不离开自己的时间位置, 折叠只在原地
 // roots: 我 @ 桥接 Agent 的那条 -> 各 Agent 回了几条与框的位置 (根留原位, 画 "已回复 N 条", 点了跳到框)
 export type RootReply = { agent: string; anchor: number; n: number };
-export type ChatConvs = { threads: Map<number, BridgeThread[]>; hidden: Set<number>; roots: Map<number, RootReply[]> };
+// asks: 回合卡 -> 收进卡顶的那条 (#28146)
+export type ChatConvs = { threads: Map<number, BridgeThread[]>; hidden: Set<number>; roots: Map<number, RootReply[]>; asks: Map<number, number> };
 export const rootReplyLine = (name: string, n: number, multi: boolean): string => `${multi ? `${name} ` : ""}已回复 ${n} 条`;
+
+/**
+ * 我那条收进回合卡 (#28146): 回合卡引用的那条是人发的, 且只 @ 了这一个 Agent (mentions 去重后只剩它) 时, 不再单独占一行, 画在卡顶;
+ * 多 @ 或还 @ 了人照旧留气泡。只是画法, 消息照常在 ev 里, 接口与 CLI 照常读到。返回 卡 -> 那条, 一条只收进最早引用它的那张卡。
+ */
+export function turnAsks(list: readonly ConvMsg[]): Map<number, number> {
+  const { sorted, get } = sortedOf(list);
+  const out = new Map<number, number>();
+  const taken = new Set<number>();
+  for (const c of sorted) {
+    if (!c.turn || c.replySeq === undefined || taken.has(c.replySeq)) continue;
+    const a = get(c.replySeq);
+    const at = [...new Set(a?.mentions ?? [])];
+    if (!a || a.turn || isCtx(a.from) || at.length !== 1 || at[0] !== c.from) continue;
+    out.set(c.seq, a.seq);
+    taken.add(a.seq);
+  }
+  return out;
+}
 
 /**
  * 切点 ui.chat.message.fold-into-card 的 core (#904 定版, 主人原话见 issue): 按发送者分三档
  * - 桥接云 Agent (isBridge): 一回合的回复收成一个内嵌框, 框锚在首条回复的时间位置 (threads 的键与 root 都是它), 其余回复只在框里画 (hidden); 根与补充留在原位
  * - 非桥接 Agent (CLI 直发): 不进框, 每条在自己的时间位置是普通消息 (#1056 #1059: 连发套框会画出框左边的贴边竖线), 同人连发靠消息行自己的头像分组
- * - 人: 不动
+ * - 人: 不动; 只 @ 一个 Agent 的那条被它的回合卡引用时收进卡顶 (turnAsks, #28146)
  */
 export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => boolean): ChatConvs {
   const bridged = (id: string) => isCtx(id) && isBridge(id);
@@ -118,5 +139,7 @@ export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => bo
     threads.set(anchor, [...(threads.get(anchor) ?? []), { root: anchor, agent: t.agent, replies }]);
     roots.set(root, [...(roots.get(root) ?? []), { agent: t.agent, anchor, n: replies.length }]);
   }
-  return { threads, hidden, roots };
+  const asks = turnAsks(list);
+  for (const s of asks.values()) (hidden.add(s), roots.delete(s));
+  return { threads, hidden, roots, asks };
 }

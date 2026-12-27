@@ -39,7 +39,7 @@ function signalPlan(list) {
 }
 
 function pendingText(list) {
-  return [`== 待处理 ${list.length} 条`, ...list.map(block)];
+  return [`== 待处理 ${list.length} 条`, ...list.map((ev) => block(ev))];
 }
 
 function nextCmd(wait) {

@@ -124,7 +124,7 @@ internal fun FlatMessage(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (head) FlatHead(msg.who, msg.time)
-            if (!msg.card) quote?.let { FlatQuote(it, onQuote, onLongPress) }
+            if (!msg.card) quote?.let { FlatQuote(it, onQuote, onLongPress, if (msg.quote?.whole == true) Int.MAX_VALUE else 1) }
             val body = content != null || msg.text.isNotEmpty()
             if (agent && !body && status != null) AgentStatusLine(phase, status.batch, fg)
             Box(Modifier.fillMaxWidth()) {
@@ -158,7 +158,7 @@ private fun FlatHead(who: Who, time: String) {
 
 /** 引用收成一行 (同 Web multica .aioa-msg-quote): ↩ 回复 谁: 原文, 次要色, 左边一条边框色细线; 点按跳回原消息, 长按同正文出菜单。text 为空只写 "回复 谁"。 */
 @Composable
-internal fun FlatQuote(q: ChatMsg, onClick: () -> Unit, onLongPress: () -> Unit) {
+internal fun FlatQuote(q: ChatMsg, onClick: () -> Unit, onLongPress: () -> Unit, lines: Int = 1) {
     val c = Aioa.colors
     val line = c.border
     val text = if (q.text.isEmpty()) "$REPLY_TO ${q.who.name}" else "$REPLY_TO ${q.who.name}: ${q.text.replace('\n', ' ')}"
@@ -169,7 +169,7 @@ internal fun FlatQuote(q: ChatMsg, onClick: () -> Unit, onLongPress: () -> Unit)
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon("corner-up-left", c.textSecondary, 12.dp)
-        Text(text, c.textSecondary, QUOTE_SP)
+        Text(text, c.textSecondary, QUOTE_SP, maxLines = lines)
     }
 }
 

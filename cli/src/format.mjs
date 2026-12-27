@@ -6,16 +6,48 @@ export function textOf(ev) {
   return [d.title, d.summary].filter(Boolean).join("\n").trim();
 }
 
-export function line(ev) {
+// card: 这条在 Web 与安卓上收进了哪张回合卡的卡顶 (#28146, 见 turnAsks); 消息照常在, 只多一个标记
+export function line(ev, card) {
   if (ev.deleted) return `#${ev.seq} [${ev.deleted.mode === "recall" ? "撤回" : "删除"}] 原消息 #${ev.deleted.seq}`;
   const who = ev.source?.name || ev.source?.id || "?";
   const reply = ev.reply ? ` (回复 #${ev.reply.seq})` : "";
+  const folded = card ? ` [${ASK_FOLDED} #${card}]` : "";
   const time = new Date(ev.ts).toLocaleString("zh-CN", { hour12: false });
-  return `#${ev.seq} ${time} ${who}${reply}: ${textOf(ev)}`;
+  return `#${ev.seq} ${time} ${who}${reply}${folded}: ${textOf(ev)}`;
 }
 
 // 多行正文缩进两格, 一条消息的首行总以 #seq 开头, 方便 grep -n "^#123"
-export const block = (ev) => line(ev).replace(/\n/g, "\n  ");
+export const block = (ev, card) => line(ev, card).replace(/\n/g, "\n  ");
+
+export const ASK_FOLDED = "收进回合卡";
+const CTX_PREFIX = "ctx:";
+// 来源 protocol/src/v1/msg-conv.ts turnAsks (#28146), 改协议时两边一起改, 样例同 protocol/fixtures/msg-card/turn-asks.json:
+// 回合卡 (带 face) 引用的那条是人发的, 且只 @ 了这一个 Agent 时, 两端把它画进卡顶; 返回 卡 seq -> 那条 seq
+export function turnAsks(list) {
+  const sorted = list.filter((m) => !m.deleted).sort((a, b) => a.seq - b.seq);
+  const bySeq = new Map(sorted.map((m) => [m.seq, m]));
+  const out = new Map();
+  const taken = new Set();
+  for (const c of sorted) {
+    if (!c.turn || c.replySeq === undefined || taken.has(c.replySeq)) continue;
+    const a = bySeq.get(c.replySeq);
+    const at = [...new Set(a?.mentions ?? [])];
+    if (!a || a.turn || a.from.startsWith(CTX_PREFIX) || at.length !== 1 || at[0] !== c.from) continue;
+    out.set(c.seq, a.seq);
+    taken.add(a.seq);
+  }
+  return out;
+}
+
+/** 消息 -> turnAsks 读的样子。 */
+export const convOf = (ev) => ({ seq: ev.seq, from: ev.source?.id ?? "", ...(ev.mentions ? { mentions: ev.mentions } : {}), ...(ev.reply ? { replySeq: ev.reply.seq } : {}), ...(ev.deleted ? { deleted: true } : {}), ...(ev.data?.card?.face ? { turn: true } : {}) });
+
+/** 每条收进了哪张回合卡: 那条 seq -> 卡 seq。 */
+export function foldedInto(list) {
+  const out = new Map();
+  for (const [card, ask] of turnAsks(list.map(convOf))) out.set(ask, card);
+  return out;
+}
 
 export function print(ev, json) {
   process.stdout.write(`${json ? JSON.stringify(ev) : line(ev)}\n`);
