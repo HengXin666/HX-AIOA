@@ -33,12 +33,12 @@ function world(edge: RepliesEdge | null) {
   });
   const w = {
     sql,
-    store: new EventStore(sql, (fn) => fn(), null, null, edge),
+    store: new EventStore(sql, (fn) => fn(), null, null, edge && { replies: edge, pages: null }),
     reads: () => read,
     zero: () => (read = 0),
     cold: async () => {
       await w.store.runsIdle();
-      w.store = new EventStore(sql, (fn) => fn(), null, null, edge);
+      w.store = new EventStore(sql, (fn) => fn(), null, null, edge && { replies: edge, pages: null });
     },
   };
   return w;
