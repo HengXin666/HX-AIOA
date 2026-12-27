@@ -176,7 +176,7 @@ export async function turnSlots(core: CtxReq["core"], sid: string, key: string):
 }
 
 /** 回合卡盖上送进的网关会话 (#2120 一, 同 service.forward 选会话): 已盖的照旧, 只在同账号下补上后来才开的会话; 没接网关账号不盖。 */
-function turnConv(core: CtxReq["core"], g: CtxReq["grant"], room: string, had?: MsgCardConv): { conv?: MsgCardConv } {
+export function turnConv(core: CtxReq["core"], g: CtxReq["grant"], room: string, had?: MsgCardConv): { conv?: MsgCardConv } {
   if (had?.projectId) return { conv: had };
   const t = g.target;
   if (!t?.accountId) return had ? { conv: had } : {};
