@@ -32,13 +32,13 @@ async function rig() {
       }
     },
   };
-  const send = async (body: unknown, at: number, o: { secret?: string; cache?: PushWorkerCache } = {}) => {
+  const send = async (body: unknown, at: number, o: { secret?: string; cache?: PushWorkerCache; key?: string } = {}) => {
     clock = at;
     const raw = JSON.stringify(body);
     const sig = "sha256=" + createHmac("sha256", o.secret ?? t.f.push!.secret!).update(raw).digest("hex");
     const url = new URL(`${ORIGIN}/api/v1/hxoa/${t.conn}/push`);
     const req = new Request(url, { method: "POST", body: raw, headers: { "X-Hxoa-Signature": sig, "X-Hxoa-Event": (body as { type: string }).type } });
-    const res = (await hxoaPushViaWorker(hub, req, url, new Headers(req.headers), o.cache ?? cache, at))!;
+    const res = (await hxoaPushViaWorker(hub, req, url, new Headers(req.headers), o.cache ?? cache, at, o.key))!;
     return { status: res.status, body: (await res.json()) as Record<string, unknown>, leaked: res.headers.has(HEADER_HXOA_NEXT), retry: res.headers.get("Retry-After") };
   };
   const ws = t.connect({ uid: "u_in", member: true }) as unknown as { frames: { t: string }[] };
@@ -214,4 +214,35 @@ test("进 Hub 的推送按原因与连接记计量入口 (#23241): 冷实例 mis
   assert.deepEqual(why(), ["push_nokeep", conn]);
   await r.send(kbeat(T0 + 9 * MIN), T0 + 9 * MIN, { secret: "x".repeat(64) });
   assert.deepEqual(why(), ["push_sig", conn]);
+});
+
+/** 假边缘缓存: 同机房实例共用的一份。 */
+function fakeEdge() {
+  const m = new Map<string, string>();
+  const edge = {
+    match: async (u: RequestInfo | URL) => (m.has(String(u)) ? new Response(m.get(String(u))) : undefined),
+    put: async (u: RequestInfo | URL, r: Response) => void m.set(String(u), await r.text()),
+    delete: async (u: RequestInfo | URL) => m.delete(String(u)),
+  } as unknown as Pick<Cache, "match" | "put" | "delete">;
+  return { m, edge: () => edge };
+}
+
+test("跨实例 (#23241): 密钥与上一拍指纹存边缘 (密钥封存), 换了实例的心跳不再 push_miss 进 Hub; 签名不对连边缘一起作废", async () => {
+  const r = await rig();
+  const e = fakeEdge();
+  const KEY = "k".repeat(32);
+  const a = new PushWorkerCache(256, e.edge);
+  await r.send(kbeat(T0), T0, { cache: a, key: KEY });
+  assert.equal(r.into.length, 1);
+  const row = [...e.m.values()][0]!;
+  assert.ok(!row.includes(r.f.push!.secret!), "边缘里的密钥是封存过的");
+  const b = new PushWorkerCache(256, e.edge);
+  const got = await r.send(kbeat(T0 + MIN), T0 + MIN, { cache: b, key: KEY });
+  assert.deepEqual([got.status, got.body], [200, { ok: true }]);
+  assert.equal(r.into.length, 1, "新实例从边缘取到密钥与指纹, 没变的心跳在 Worker 答");
+  const c = new PushWorkerCache(256, e.edge);
+  await r.send(kbeat(T0 + 2 * MIN), T0 + 2 * MIN, { cache: c });
+  assert.equal(r.into.length, 2, "没有 secret 的不碰边缘, 照原路");
+  await r.send(kbeat(T0 + 3 * MIN), T0 + 3 * MIN, { cache: b, key: KEY, secret: "x".repeat(64) });
+  assert.equal(e.m.size, 0, "签名不对边缘那份也删");
 });
