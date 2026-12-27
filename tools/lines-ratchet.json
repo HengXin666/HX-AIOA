@@ -2,7 +2,7 @@
   "note": "超 500 行的存量文件只许变短, near 是 451-500 行的文件个数只减不增 (tools/check-lines.mjs)",
   "near": 41,
   "files": {
-    "client/android/app/src/main/java/com/hengxin/aioa/ui/ChatGroups.kt": 512,
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/ChatGroups.kt": 506,
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentConnect.kt": 535,
     "client/web/src/ui/chat-view/dev-harness.tsx": 503,
     "protocol/src/v1/ctx.ts": 616,
