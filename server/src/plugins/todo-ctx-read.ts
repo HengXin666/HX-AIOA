@@ -6,7 +6,7 @@ import { bad, gone, guardedReader, noteRead, roomDenied } from "../ctx/read";
 import type { CtxReq } from "../ctx/route";
 import { topicReach } from "../ctx/topic-scope";
 import { todoSvc } from "./todo-svc";
-import { linksTopic, topicReconcile } from "./todo-topic";
+import { linksTopic, topicReconcileOnRead } from "./todo-topic";
 
 const READ = "read";
 const WHAT = "读本群待办";
@@ -35,7 +35,7 @@ export async function todosRead(c: CtxReq): Promise<Response> {
   noteRead(rd, room, WHAT);
   if (!c.core.kernel.isEnabled(g.uid, TODO_PLUGIN)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_TODO_OFF);
   const svc = todoSvc(c.core);
-  await topicReconcile(c.core, svc).catch((e: unknown) => console.warn("待办跟议题存量对账失败:", e)); // 读前先把已结 / 已点头的存量跟上 (#30355)
+  await topicReconcileOnRead(c.core, svc).catch((e: unknown) => console.warn("待办跟议题存量对账失败:", e)); // 读前先把已结 / 已点头的存量跟上 (#30355)
   const store = svc.todos;
   const inRoom = (t: TodoItem) => !!t.topic && c.core.chats.topics.get(t.topic)?.room === room;
   const own = store.list(room, g.uid);

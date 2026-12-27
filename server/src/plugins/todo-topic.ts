@@ -99,6 +99,18 @@ export async function topicReconcile(core: Core, svc: TodoSvc, now = Date.now())
   return out;
 }
 
+// 读时对账最多 5 分钟一次 (同 GitHub 待办同步的节奏): 每次都扫主人全部待办在读看板频繁时太费行读取; cron 不受限
+const READ_GAP = 5 * 60_000;
+let lastRead = 0;
+/** 读看板与读本群待办前调: 距上次超过 5 分钟才跑一次存量对账。 */
+export async function topicReconcileOnRead(core: Core, svc: TodoSvc, now = Date.now()): Promise<TodoItem[]> {
+  if (now - lastRead < READ_GAP) return [];
+  lastRead = now;
+  return topicReconcile(core, svc, now);
+}
+/** 单测用: 清掉读时节流。 */
+export const resetReadGap = () => void (lastRead = 0);
+
 /** 待办插件挂在内核切点 topic.settled 上: 结单之后关联的待办与看板行跟着改, 改了的标题并进 todos。 */
 export const TODO_TOPIC_ASPECTS: GrantAdvices<TodoSvc> = {
   "topic.settled": async (svc, jp, next, ctx) => {

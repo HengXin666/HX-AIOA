@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { AOP_POINTS, BOARD_GROUP, parseBoardInput, parseTodoInput } from "@hx-aioa/protocol";
 import { PDataStore } from "../src/plugins/pdata";
 import { TodoStore } from "../src/plugins/todos";
-import { followTopic, linksTopic, topicFollowCore, topicReconcile } from "../src/plugins/todo-topic";
+import { followTopic, linksTopic, resetReadGap, topicFollowCore, topicReconcile } from "../src/plugins/todo-topic";
 import { OWNER_UID, ownerWho } from "./chat-core";
 import { todoL2a } from "./todo-board-l2a";
 import { G, OTHER, setup, topicOf } from "./topic-core";
@@ -138,6 +138,7 @@ test("存量对账: 外接令牌读看板与读本群待办前先跟上已结的
   await w.api(ownerWho, "POST", `${LIST}/${tp.id}/close`, { status: "done", conclusion: "结了" });
   w.todos.upsert(BOARD_GROUP, [{ id: "b.ctx_1.k", title: "还挂着", state: "hold", topic: tp.id, lead: "4B", leadId: "ctx_1" }], Date.now(), OWNER_UID);
   const g = await w.grant({ kind: "room", channel: G }, ["read"]);
+  resetReadGap();
   const r = await g.req("GET", `/todos?topic=${tp.id}`);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.todos[0].state, "done");
