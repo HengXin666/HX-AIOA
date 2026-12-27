@@ -28,6 +28,7 @@ import { OverviewKeys, OVERVIEW_TOKEN_ROUTES } from "./overview-token";
 import { PROVISION_ASPECTS } from "./provision";
 import { REPO_ASPECTS, backfillRepos } from "./repo";
 import { PushLive, TakenLabels } from "./push-live";
+import { StateDown } from "./state-down";
 import { stable } from "../schema-ver";
 import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
@@ -62,6 +63,8 @@ export class HxoaHub {
   // hxoad 推送 (#612 P10): 登记与令牌事件审计落库, 心跳与在线只在内存
   readonly push: PushStore;
   readonly live = new PushLive();
+  // 上次读 /state 没读到的机器 (#1980), 只在内存: 不在线时列工作区只短探, 不在 DO 里干等
+  readonly down = new StateDown();
   readonly taken = new TakenLabels(); // 各台已有身份名 (#1613), 建连接令牌挑空名不读整份 /state
   // 总览只读令牌的签名密钥 (#1115 P2)
   readonly ovKeys: OverviewKeys;
