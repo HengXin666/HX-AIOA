@@ -29,6 +29,7 @@ import type { RotateSwitch } from "../cloud-agent/rotate";
 
 export type { WsHost } from "../bus/hub-bus";
 import type { WsHost } from "../bus/hub-bus";
+import { ReadLog } from "./read-log";
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
@@ -60,6 +61,7 @@ export class CtxService {
   readonly store: CtxStore;
   // 全局消息流 (#1033 片1): 每条落库的消息都过它, 不只 @ 到的
   readonly stream: StreamHub;
+  readonly readLog = new ReadLog(() => this.core()); // 跨群读记录存 VPS (#1971)
   private readonly rate = new Map<string, { minute: number; count: number }>();
   // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
   private readonly works = new Map<string, PresenceEntry[]>();

@@ -261,7 +261,7 @@ async function turnRecordOf(c: ReqCtx): Promise<Response> {
   const u = c.core.users.get(g.uid);
   // 这一回合里读别的群 (#723) 并进记录, 按时间排
   const end = b.state === "replied" || b.state === "failed" ? b.done : Date.now();
-  const reads = c.core.ctx.store.reads(g.id, channel, b.at, end).map((r): TurnRecordItem => {
+  const reads = (await c.core.ctx.readLog.reads(g.id, channel, b.at, end)).map((r): TurnRecordItem => {
     const name = c.core.chats.chat(r.room)?.title || r.room;
     return { id: `read:${r.at}:${r.room}`, role: "assistant", at: r.at, mine: true, text: r.denied ? `想读群「${name}」被拦: ${r.denied}` : `读了群「${name}」 (${r.what})`, steps: [{ name: READ_STEP, status: r.denied ? "error" : "done", summary: name }] };
   });
