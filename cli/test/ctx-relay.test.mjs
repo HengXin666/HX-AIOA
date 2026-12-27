@@ -176,7 +176,7 @@ test("副本答不了: 回落 CF 带原因 (副本的 code / 连不上); ctx awa
 });
 
 // #1678: 副本连得上但答不了 (上游没连上 / 不认这把令牌): 不再每次启动都重问直连谁, 这台 10 分钟内不试, 读直接走 Hub 并记回落原因 backoff
-test("副本答 relay_down / relay_unauthorized: 跨进程 10 分钟内不再撞副本, 直连谁不重问; 回落带 backoff", async () => {
+test("副本答 relay_down / relay_unauthorized: 跨进程跳过期间不再撞副本 (relay_down 60 秒, unauthorized 10 分钟), 直连谁不重问; 回落带 backoff", async () => {
   for (const [status, code] of [[503, "relay_down"], [401, "relay_unauthorized"]]) {
     const relay = await fakeServer(() => ({ status, json: { ok: false, code, error: "x" }, headers: HIT }));
     const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
@@ -193,8 +193,8 @@ test("副本答 relay_down / relay_unauthorized: 跨进程 10 分钟内不再撞
   }
 });
 
-// #1922: 答成过的副本又答 relay_down (Hub 部署重连) 只跳 60 秒; 没答成过的照旧 10 分钟, relay_unauthorized 不变
-test("副本答成过又答 relay_down: 只跳 60 秒, 跳过期后再试副本; 没答成过的仍 10 分钟", async () => {
+// #1922: 答成过的副本又答 relay_down (Hub 部署重连) 只跳 60 秒; #2054 起没答成过的也只跳 60 秒, relay_unauthorized 不变
+test("副本答 relay_down: 只跳 60 秒, 跳过期后再试副本; relay_unauthorized 仍 10 分钟", async () => {
   let down = false;
   const relay = await fakeServer(() => (down ? { status: 503, json: { ok: false, code: "relay_down", error: "x" }, headers: HIT } : { json: BOARD, headers: HIT }));
   const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
@@ -228,7 +228,9 @@ test("副本答成过又答 relay_down: 只跳 60 秒, 跳过期后再试副本;
     try {
       assert.equal((await run(h.dir, h.hub.base, ["ctx", "board", "--json"])).code, 0);
       const left = readJsonFile(join(h.dir, "ctx.json")).profiles.default.relay.skip[never.base] - Date.now();
-      assert.ok(left > 9 * 60_000, `${code}: 没答成过仍 10 分钟, 剩 ${left}`);
+      // #2054: relay_down 没答成过也只跳 60 秒 (原 10 分钟, 其间读全进主 Hub); relay_unauthorized 仍 10 分钟
+      if (code === "relay_down") assert.ok(left > 0 && left <= 60_000, `${code}: 没答成过也只跳 60 秒, 剩 ${left}`);
+      else assert.ok(left > 9 * 60_000, `${code}: 仍 10 分钟, 剩 ${left}`);
     } finally {
       await never.close();
       await h.hub.close();
