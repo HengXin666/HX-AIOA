@@ -78,9 +78,10 @@ export class BridgeOpen {
 
   private load(now: number): Map<string, Bridge> {
     if (this.open) return this.open;
+    // 底只在装成了才用掉 (#1943): 叠层还没拉回时 fromSeed 补不了, 底留着, 拉回后 memReset 重装照用它; 过期的丢掉
     const seed = this.seed;
-    this.seed = null;
-    if (seed && now - seed.at < SETTLED_KEEP_MS && this.fromSeed(seed, now)) return this.save(), this.open!;
+    if (seed && now - seed.at >= SETTLED_KEEP_MS) this.seed = null;
+    if (seed && this.seed && this.fromSeed(seed, now)) return (this.seed = null), this.save(), this.open!;
     this.byGid.clear();
     const open = new Map<string, Bridge>();
     this.from = now - SETTLED_KEEP_MS;
@@ -161,10 +162,13 @@ export class BridgeOpen {
   }
 
   /** 删过行 (清理): 整个作废, 下次读重装。 */
-  reset(): void {
-    this.seed = null;
-    const edge = this.edge;
-    if (edge) this.q = this.q.then(() => edge.drop()).catch(() => undefined);
+  reset(keepEdge = false): void {
+    // 拉回叠层后重装 (keepEdge, #1943): 库里的行没删, 边缘的底与手里的底照用 (fromSeed 读出时重新叠上叠层); 原来每次冷唤醒拉回叠层都把底丢了, 次次整读近 35 分钟落定的
+    if (!keepEdge) {
+      this.seed = null;
+      const edge = this.edge;
+      if (edge) this.q = this.q.then(() => edge.drop()).catch(() => undefined);
+    }
     this.open = null;
     this.byGid.clear();
     this.long = null;
