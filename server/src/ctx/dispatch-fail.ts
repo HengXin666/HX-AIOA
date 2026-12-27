@@ -1,5 +1,5 @@
 import { DISPATCH_DAY_WIDTH, DISPATCH_STATS_WINDOW_MS, dispatchFailQuant, dispatchStatsCount, dispatchTotalsOf, emptyFailCounts, quantHourFloor, quantSum, type DispatchFailWindow, type DispatchStatsRow } from "@hx-aioa/protocol";
-import { DISPATCH_DECLINE_RE, DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_DECLINE_KINDS, DISPATCH_DECLINE_RE, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { json } from "../http";
@@ -38,8 +38,8 @@ function sqlOf(core: Core): SqlStorage {
 const RECHECK_MARK = "fail_recheck_1853";
 function recheck(core: Core, sql: SqlStorage): void {
   if (stable(sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", RECHECK_MARK).length) return;
-  const marks = DISPATCH_REFUSED_KINDS.map(() => "?").join(", ");
-  for (const r of sql.exec<{ uid: string; gateway: string; agent: string; kind: string; body: string }>(`SELECT uid, gateway, agent, kind, body FROM ctx_fail WHERE kind IN (${marks})`, ...DISPATCH_REFUSED_KINDS).toArray()) {
+  const marks = DISPATCH_DECLINE_KINDS.map(() => "?").join(", ");
+  for (const r of sql.exec<{ uid: string; gateway: string; agent: string; kind: string; body: string }>(`SELECT uid, gateway, agent, kind, body FROM ctx_fail WHERE kind IN (${marks})`, ...DISPATCH_DECLINE_KINDS).toArray()) {
     const body = JSON.parse(r.body) as DispatchFailRow;
     const kind = declineRecheck(r.kind as DispatchFailKind, body.said ?? "");
     if (kind === r.kind) continue;

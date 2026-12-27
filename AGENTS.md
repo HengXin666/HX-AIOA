@@ -87,6 +87,8 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 8. 文档放进 `docs/` 对应子目录 (api, features, deploy, client, design), 新增时在 `docs/README.md` 登记一行; `docs/agent-guide.md` 地址已写进各 Agent, 不得移动。
 9. 桥接转发只传信息, 永远不注入提示词 (硬性, #875, 主人 2026-12-20: "这个要固化为规则, 桥接模式, 永远禁止任何的注入提示词, 只能穿信息."): 经网关转给桥接 Agent 的每一条 (`agent-mention-forward`) 只能是谁在哪说了什么, 加事实性的标注 (如 `(这句话在议题 #N「标题」里)`); 不得附议题卡, 用法, 命令示例, "顺手做某事" 一类指示。要 Agent 知道怎么做, 写进初始化提示 `agent-init` (新开对话发一次; 已初始化的会话升 `AGENT_INIT_VERSION` 经 `agent-init-delta` 补一次) 或核心 skill。测试 `server/test/topic-bridge.test.ts` 守着议题转发。
 
+10. 工作区能不能干活只有一处判据 (硬性, #2024, 复盘 `docs/features/workspace-ready.md`, 主人 2026-12-27: "我说过很多次, 这个事情为什么还会出现?"): 人员池, 选人, 换人, 桥接状态, 在干活, 两端右栏的工作区部分只调协议 `wsBlockOf` (自检 `wsCheck` 优先, 没自检时没带工作区算不通); 不许再从 `grant.workspace` 或回复字眼另推一份, 回复字眼只当统计不进 "不再派"; 新增接人 / 换令牌 / 复用入口不用补挂工作区的特判, 报到自检兜住。
+
 ## 5. 验证命令
 
 包管理只用 pnpm (版本见根 `package.json` 的 `packageManager`), 禁止 `npm install` / `npm ci` / `npx`: pnpm 全局 store 硬链, 多个 worktree 不重复占内存与磁盘; 依赖用 `pnpm add` 加进真正用它的包, 不靠提升, 锁文件只有 `pnpm-lock.yaml`

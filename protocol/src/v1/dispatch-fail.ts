@@ -9,9 +9,15 @@ import { quantLine, type QuantLine } from "./quant";
 export const DISPATCH_FAIL_KINDS = ["policy_refused", "no_workspace", "no_quota", "timeout"] as const;
 export type DispatchFailKind = (typeof DISPATCH_FAIL_KINDS)[number];
 export const DISPATCH_FAIL_LABEL: Record<DispatchFailKind, string> = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
-/** 拒接类: 它自己说不接, 标出来且选人闸门不再选, 不随令牌过期解除。 */
-export const DISPATCH_REFUSED_KINDS: readonly DispatchFailKind[] = ["policy_refused", "no_workspace"];
+/**
+ * 拒接类: 它自己说不接, 标出来且选人闸门不再选, 不随令牌过期解除。
+ * 工作区没开不在里面 (#2024): 那是回复字眼, 不是连通的证据 (#27878 一份报告里写了 "工作区没开" 就把本人判成拒接); 照记次数, 能不能派只看自检 (wsBlockOf)。
+ */
+export const DISPATCH_REFUSED_KINDS: readonly DispatchFailKind[] = ["policy_refused"];
 export const dispatchRefused = (k: DispatchFailKind): boolean => DISPATCH_REFUSED_KINDS.includes(k);
+/** 从回复字眼认出的两类 (declineOf 给的): 存量复核按现规则重判它们。 */
+export const DISPATCH_DECLINE_KINDS: readonly DispatchFailKind[] = ["policy_refused", "no_workspace"];
+const fromDecline = (k: DispatchFailKind): boolean => DISPATCH_DECLINE_KINDS.includes(k);
 export const DISPATCH_REFUSED_MARK = "已拒接 · 不再派";
 export const DISPATCH_REFUSED_TAG = "拒接";
 export const DISPATCH_FAILS_TITLE = "派活没接成";
@@ -73,10 +79,10 @@ export function declineOf(reply: string): { kind: DispatchFailKind; why: string;
 const policyWhy = (said: string) => `它回复拒绝接活 ("${said.slice(0, SAID_CLIP)}${said.length > SAID_CLIP ? "…" : ""}"), 宿主不接外部派活, 请接入它的人检查后再用`;
 
 /** 存量复核 (#1840): 按现规则重判一条拒接记录, 给新类别 (不再算拒接给 undefined); 与 declineMislabeled 不同, 交付 / 进度 / 策略记错类也改。 */
-export const declineRecheck = (kind: DispatchFailKind, said: string): DispatchFailKind | undefined => (dispatchRefused(kind) ? declineOf(said)?.kind : kind);
+export const declineRecheck = (kind: DispatchFailKind, said: string): DispatchFailKind | undefined => (fromDecline(kind) ? declineOf(said)?.kind : kind);
 
 /** 存量复核 (#1328): 记成拒接类的原话只是提到分类名或报计数, 按现规则已不算这一类, 该清掉。 */
-export const declineMislabeled = (kind: DispatchFailKind, said: string): boolean => dispatchRefused(kind) && new RegExp(LABEL_RE.source).test(said) && declineOf(said)?.kind !== kind;
+export const declineMislabeled = (kind: DispatchFailKind, said: string): boolean => fromDecline(kind) && new RegExp(LABEL_RE.source).test(said) && declineOf(said)?.kind !== kind;
 
 const TIMEOUT_REASONS: readonly string[] = [MENTION_REASON.timeout, BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
 

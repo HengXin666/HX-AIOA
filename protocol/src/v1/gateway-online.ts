@@ -39,9 +39,11 @@ export function reachOf(status: number | null, at: number, cause = ""): CtxReach
 /**
  * 一个 Agent 现在算哪种 (#861): typing 是它在在线状态 typing 里的条目 (没有 work 的是读写 Agent 自报的处理中), 还在干活就是工作中;
  * 长连或拉取在听, 或 reach 在新鲜期内连得上, 是在线 · 待命; 连不上带原因离线, 连通结论过期写很久没连上, 什么都不知道就是离线。
+ * ws (#2024): 工作区不通的整句 (wsBlockLine, 服务端按 wsBlockOf 给), 有它就离线带原因, 哪怕回合在跑, 不显示成能干活。
  */
-export function ctxOnlineOf(x: { typing?: { work?: CtxWork } | null; listening?: boolean; reach?: CtxReach | null }, now: number): CtxOnline {
+export function ctxOnlineOf(x: { typing?: { work?: CtxWork } | null; listening?: boolean; reach?: CtxReach | null; ws?: string | null }, now: number): CtxOnline {
   const at = (state: CtxOnlineState, reason?: string): CtxOnline => ({ state, label: CTX_ONLINE_LABEL[state], ...(reason ? { reason } : {}) });
+  if (x.ws) return at("offline", x.ws);
   if (x.typing && ctxWorkOf(x.typing, now).state === "working") return at("working");
   if (x.listening) return at("standby");
   const r = x.reach;

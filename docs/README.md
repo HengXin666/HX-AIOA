@@ -32,6 +32,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [workspace-ready.md](features/workspace-ready.md) | 工作区能不能干活 (#2024, 议题 #27878): 复盘定论, 主人提过多次的逐条对照, 唯一判据 wsBlockOf, 报到自检, 硬规则与排障 runbook |
 | [topic-ref.md](features/topic-ref.md) | 聊天里引用议题 (#1782): `议题#号` 格式与不认的写法, 三种版式 (胶囊 / 紧凑 / 文字链, 外观里选, 默认胶囊), 点了进议题页, 看不到的原样文字, 两端入口与切点 |
 | [ext-link.md](features/ext-link.md) | 聊天里的外部链接胶囊 (#1852): 本机拆短名与本机标题, 不发请求, 存的仍是原 URL; 四种版式 (胶囊 / 紧凑 / 文字链 / 原样网址, 默认胶囊) 与三个开关, 两端入口分期与切点 |
 | [release-notes.md](features/release-notes.md) | 更新说明与更新页 (#787): PR 正文的 `## 更新说明` 段 (- 功能区 \| 一句话), notes-gate, 部署时生成 release-notes.json, 侧栏 更新动态, 更新页与新版本弹窗, 对照 Multica |
