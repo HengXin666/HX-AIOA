@@ -11,7 +11,7 @@ import type { HxoaHub } from "./plugin";
 import { HxoaDown } from "./service";
 import { directAtIssue, labelOf, topping, worksIn, wsGranted } from "./grant-link";
 
-import { within } from "./state-down";
+import { within } from "./push-live";
 import { timing } from "./session";
 export { timing };
 const NOT_FOUND = 404;

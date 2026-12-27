@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { timing } from "../src/hxoa/logical";
-import { STATE_DOWN_HOLD_MS, StateDown } from "../src/hxoa/state-down";
+import { STATE_DOWN_HOLD_MS, StateDown } from "../src/hxoa/push-live";
 import { BINDS, LOCAL, SPACES, VPS, setup } from "./hxoa-logical-setup";
 
 // #1980: 账号里一台长期离线 (线上 hx-arch), 列工作区每次在主 Hub 干等满 stateMs 再答离线;
