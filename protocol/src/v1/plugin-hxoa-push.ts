@@ -19,6 +19,11 @@ export const HXOA_PUSH_OFFLINE_MS = 180_000;
 // 心跳无变化时最长多久保活一次, 登记推送时下发给 hxoad, 两边同一个数 (#1426)
 export const HXOA_PUSH_KEEPALIVE_S = 600;
 const KEEPALIVE_MAX_S = 3600;
+// 合批 (#1994): 登记推送时下发 batch 秒数, hxoad 发送端把几秒内的令牌事件与同拍心跳合成一个 POST (心跳不等); 体 type "batch", msgs 按队列顺序, 整体签名
+export const HXOA_PUSH_BATCH = "batch";
+export const HXOA_PUSH_BATCH_S = 3;
+export const HXOA_PUSH_BATCH_MAX = 64;
+const BATCH_S_MAX = 10;
 export const HXOA_TOKEN_EVENTS = ["created", "deleted", "connected", "bye", "offline"] as const;
 export type HxoaTokenEventKind = (typeof HXOA_TOKEN_EVENTS)[number];
 export const HXOA_TOKEN_EVENT_LABEL: Record<HxoaTokenEventKind, string> = { created: "新建", deleted: "删除", connected: "连上", bye: "结束", offline: "掉线" };
@@ -26,11 +31,13 @@ export const HXOA_TOKEN_EVENT_LABEL: Record<HxoaTokenEventKind, string> = { crea
 export type HxoaPushWs = { id: string; name: string; homeLib?: boolean; tokens: number; online: string[] };
 // stepTitle: 正在做的那步叫什么 (#879, hxoad 心跳 step_title, 旧 hxoad 不带)
 export type HxoaPushLane = { tok: string; label: string; agent?: string; ws: string; state: string; last?: number; step?: { done: number; total: number }; stepTitle?: string; ckpt?: { phase: string; decision: string } };
-// keepaliveS: 这台 hxoad 无变化时多久保活一次 (#1426), 旧 hxoad 不带即每分钟一次
-export type HxoaHeartbeat = { type: "heartbeat"; at: number; server: string; publicUrl: string; workspaces: HxoaPushWs[]; lanes: HxoaPushLane[]; keepaliveS?: number };
+// keepaliveS: 这台 hxoad 无变化时多久保活一次 (#1426), 旧 hxoad 不带即每分钟一次; batchS: 这台在合批 (#1994), 不带即没登记上或不认
+export type HxoaHeartbeat = { type: "heartbeat"; at: number; server: string; publicUrl: string; workspaces: HxoaPushWs[]; lanes: HxoaPushLane[]; keepaliveS?: number; batchS?: number };
 export type HxoaPushToken = { id: string; workspace: string; label: string; lastIp?: string; ops?: number };
 export type HxoaTokenEvent = { type: "token"; at: number; server: string; event: HxoaTokenEventKind; token: HxoaPushToken; workspace?: { id: string; name: string } };
 export type HxoaPushMsg = HxoaHeartbeat | HxoaTokenEvent;
+// 一个推送体 (#1994): type 是体自己的 (与 X-Hxoa-Event 比), msgs 是要按顺序处理的条目, 单条体即一条
+export type HxoaPushBody = { type: HxoaPushMsg["type"] | typeof HXOA_PUSH_BATCH; msgs: HxoaPushMsg[] };
 
 // 推送登记的状态: on 已登记; pending 正在登记; old hxoad 没有推送接口 (照旧轮询); error 登记失败; 没有行即没开
 export const HXOA_PUSH_STATES = ["on", "pending", "old", "error"] as const;
@@ -73,6 +80,8 @@ const text = (o: Obj, k: string): string => (typeof o[k] === "string" ? (o[k] as
 // Go 的时间是 RFC 3339 (带纳秒), 零值 0001-01-01 当作没有
 // 保活秒数: 正整数, 夹到 [HXOA_PUSH_EVERY_S, KEEPALIVE_MAX_S], 别的当没带
 const keepalive = (v: unknown): { keepaliveS?: number } => (typeof v === "number" && Number.isInteger(v) && v > 0 ? { keepaliveS: Math.min(Math.max(v, HXOA_PUSH_EVERY_S), KEEPALIVE_MAX_S) } : {});
+// 合批秒数: 1..BATCH_S_MAX 的整数, 别的当没带
+const batch = (v: unknown): { batchS?: number } => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= BATCH_S_MAX ? { batchS: v } : {});
 const time = (v: unknown): number | undefined => {
   const t = typeof v === "string" && !v.startsWith("0001") ? Date.parse(v) : NaN;
   return Number.isFinite(t) ? t : undefined;
@@ -123,7 +132,7 @@ export function parseHxoaPush(raw: unknown): HxoaPushMsg | string {
     if (o.type === "heartbeat") {
       const ws = Array.isArray(o.workspaces) ? o.workspaces : [];
       const act = isObj(o.activity) && Array.isArray(o.activity.lanes) ? o.activity.lanes : [];
-      return { type: "heartbeat", ...base, publicUrl: text(o, "public_url"), workspaces: ws.map((w, i) => wsOf(w, `workspaces[${i}]`)), lanes: act.map((l, i) => laneOf(l, `activity.lanes[${i}]`)), ...keepalive(o.keepalive) };
+      return { type: "heartbeat", ...base, publicUrl: text(o, "public_url"), workspaces: ws.map((w, i) => wsOf(w, `workspaces[${i}]`)), lanes: act.map((l, i) => laneOf(l, `activity.lanes[${i}]`)), ...keepalive(o.keepalive), ...batch(o.batch) };
     }
     need(o.type === "token", "type", "只能是 heartbeat / token");
     need((HXOA_TOKEN_EVENTS as readonly unknown[]).includes(o.event), "event", `只能是 ${HXOA_TOKEN_EVENTS.join(" / ")}`);
@@ -133,4 +142,21 @@ export function parseHxoaPush(raw: unknown): HxoaPushMsg | string {
     if (e instanceof Bad) return e.message;
     throw e;
   }
+}
+
+/** 校验一个推送体 (#1994): 单条照 parseHxoaPush; type "batch" 的 msgs 逐条校验, 保持顺序, 1..HXOA_PUSH_BATCH_MAX 条, 不嵌套。不合格返回指明位置的错误文字。 */
+export function parseHxoaPushBody(raw: unknown): HxoaPushBody | string {
+  if (!isObj(raw) || raw.type !== HXOA_PUSH_BATCH) {
+    const m = parseHxoaPush(raw);
+    return typeof m === "string" ? m : { type: m.type, msgs: [m] };
+  }
+  const list = raw.msgs;
+  if (!Array.isArray(list) || list.length === 0 || list.length > HXOA_PUSH_BATCH_MAX) return `msgs: 要是 1 到 ${HXOA_PUSH_BATCH_MAX} 条的数组`;
+  const msgs: HxoaPushMsg[] = [];
+  for (const [i, v] of list.entries()) {
+    const m = parseHxoaPush(v);
+    if (typeof m === "string") return `msgs[${i}].${m}`;
+    msgs.push(m);
+  }
+  return { type: HXOA_PUSH_BATCH, msgs };
 }
