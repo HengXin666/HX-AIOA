@@ -76,19 +76,25 @@ private fun UpdatesShot(state: UpdatesState, bottom: Boolean) {
 
 class UpdatesShotTest {
     private fun shot(name: String, page: @Composable () -> Unit) {
+        render(name, true, page)
+        render(name, false, page)
+    }
+
+    /** 亮 / 暗各一张 (#2076: 更新绿字修改橙字在两种底上都要看得清)。 */
+    private fun render(name: String, dark: Boolean, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
         val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
         val palette = liuliPalette(liuliSource(wall))
         val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
             CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                AioaTheme(Appearance(dark = true, liuli = palette)) {
+                AioaTheme(Appearance(dark = dark, liuli = palette)) {
                     WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { LiuliPage { page() } } }
                 }
             }
         }
         var t = 0L
         while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
-        File(out, "$name-dark.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        File(out, "$name-${if (dark) "dark" else "light"}.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
     }
 

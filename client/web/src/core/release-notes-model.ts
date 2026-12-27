@@ -1,4 +1,4 @@
-import type { ReleaseFile, ReleaseKind } from "@hx-aioa/protocol";
+import { releaseClassOf, type ReleaseClass, type ReleaseFile, type ReleaseKind } from "@hx-aioa/protocol";
 
 // 更新说明 (#787, 切点 web.update.notes): 数据是部署时 tools/release_notes.py 读合入 PR 正文的 "## 更新说明" 段生成的 /release-notes.json
 // (协议 ReleaseFile: 合入日 (UTC+8) 一天一版, 版本号是日期, 每条带功能区, 种类, PR 号与合入时间)。本文件只放纯逻辑: 转成页面用的形状, 什么时候弹, 哪些标 新
@@ -11,7 +11,9 @@ export type ReleaseNotes = { notes: ReleaseNote[] };
 // 已看到的 (存本机): at 是看过的最晚合入时间, prev 是再上一次 (更新页据此标 新)
 export type ReleaseSeen = { at: number; prev?: number };
 
-export const RELEASE_KIND_LABEL: Record<ReleaseKind, string> = { feat: "新功能", fix: "修复", perf: "优化", other: "改进" };
+// 小标签写种类, 文字色写大类 (#2076): 更新 = 新增, 修改 = 优化 / 修复 / 改进
+export const RELEASE_KIND_LABEL: Record<ReleaseKind, string> = { feat: "新增", fix: "修复", perf: "优化", other: "改进" };
+export const RELEASE_CLASS_LABEL: Record<ReleaseClass, string> = { update: "更新", change: "修改" };
 
 /** 每条更新的 PR 号点开去哪 (#918): 本仓库的 GitHub PR 页。 */
 export const releasePrUrl = (pr: number): string => `https://github.com/HengXin666/HX-AIOA/pull/${pr}`;
@@ -36,11 +38,11 @@ export function releaseNotes(file: ReleaseFile): ReleaseNotes {
 /** 是不是亮点 (#1498): 有图或有跳转。 */
 export const isHighlight = (x: ReleaseItem): boolean => !!(x.img || x.href);
 
-// 更新页筛选 (#1498): 种类, 功能区 (null 为全部), 只看亮点
-export type ReleaseFilter = { kind: ReleaseKind | null; area: string | null; star: boolean };
-export const NO_FILTER: ReleaseFilter = { kind: null, area: null, star: false };
+// 更新页筛选 (#1498 #2076): 大类 (更新 / 修改, null 为全部), 功能区 (null 为全部), 只看亮点
+export type ReleaseFilter = { cls: ReleaseClass | null; area: string | null; star: boolean };
+export const NO_FILTER: ReleaseFilter = { cls: null, area: null, star: false };
 
-const pass = (f: ReleaseFilter, x: ReleaseItem): boolean => (!f.kind || x.kind === f.kind) && (!f.area || x.area === f.area) && (!f.star || isHighlight(x));
+const pass = (f: ReleaseFilter, x: ReleaseItem): boolean => (!f.cls || releaseClassOf(x.kind) === f.cls) && (!f.area || x.area === f.area) && (!f.star || isHighlight(x));
 
 /** 筛过的版本 (只留命中的条目, 空版本去掉)。 */
 export function filterNotes(notes: readonly ReleaseNote[], f: ReleaseFilter): ReleaseNote[] {
@@ -50,19 +52,20 @@ export function filterNotes(notes: readonly ReleaseNote[], f: ReleaseFilter): Re
   });
 }
 
-/** 筛选标签上的条数: 每个种类与功能区在 "另外两项筛选" 下各有几条 (选了种类时功能区按它算, 反之亦然)。 */
-export function filterCounts(notes: readonly ReleaseNote[], f: ReleaseFilter): { kind: Map<ReleaseKind, number>; area: Map<string, number>; star: number; all: number } {
-  const kind = new Map<ReleaseKind, number>();
+/** 筛选标签上的条数: 每个大类与功能区在 "另外两项筛选" 下各有几条 (选了大类时功能区按它算, 反之亦然)。 */
+export function filterCounts(notes: readonly ReleaseNote[], f: ReleaseFilter): { cls: Map<ReleaseClass, number>; area: Map<string, number>; star: number; all: number } {
+  const cls = new Map<ReleaseClass, number>();
   const area = new Map<string, number>();
   let star = 0;
   let all = 0;
   for (const x of notes.flatMap((n) => n.items)) {
-    if (pass({ ...f, kind: null }, x)) kind.set(x.kind, (kind.get(x.kind) ?? 0) + 1);
+    const c = releaseClassOf(x.kind);
+    if (pass({ ...f, cls: null }, x)) cls.set(c, (cls.get(c) ?? 0) + 1);
     if (pass({ ...f, area: null }, x)) area.set(x.area, (area.get(x.area) ?? 0) + 1);
     if (pass({ ...f, star: false }, x) && isHighlight(x)) star++;
-    if (pass({ ...f, kind: null }, x)) all++;
+    if (pass({ ...f, cls: null }, x)) all++;
   }
-  return { kind, area, star, all };
+  return { cls, area, star, all };
 }
 
 /** 最晚合入的时间 (没有数据为 0)。 */

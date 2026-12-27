@@ -82,9 +82,10 @@ class ReleaseFileTest {
         val g = releaseGrouped(v.items)
         assertEquals(listOf("群聊", "插件"), g.map { it.area })
         assertEquals(listOf("番剧记录", "GitHub", RELEASE_TOPIC_FALLBACK), g[1].topics.map { it.topic })
-        assertEquals(listOf(ReleaseKind.Feat to listOf(912, 919), ReleaseKind.Fix to listOf(930)), g[1].topics[0].kinds.map { it.kind to it.items.map { i -> i.pr } })
-        assertEquals(listOf(930), filterVersions(listOf(v), ReleaseFilter(kind = ReleaseKind.Fix)).single().items.map { it.pr })
+        assertEquals(listOf(912, 919, 930), g[1].topics[0].items.map { it.pr }, "子类内先更新再修改, 同大类 PR 号从小到大")
+        assertEquals(ReleaseTally(2, 1), g[1].topics[0].tally)
+        assertEquals(setOf(930, 900), filterVersions(listOf(v), ReleaseFilter(cls = ReleaseClass.Change)).single().items.map { it.pr }.toSet())
         assertEquals(setOf(912, 1276), filterVersions(listOf(v), ReleaseFilter(star = true)).single().items.map { it.pr }.toSet())
-        assertTrue(filterVersions(listOf(v), ReleaseFilter(kind = ReleaseKind.Fix, area = "群聊")).isEmpty())
+        assertTrue(filterVersions(listOf(v), ReleaseFilter(cls = ReleaseClass.Change, area = "群聊")).isEmpty())
     }
 }
