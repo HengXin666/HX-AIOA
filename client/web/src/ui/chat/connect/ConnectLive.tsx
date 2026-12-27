@@ -218,7 +218,7 @@ export function ConnectLive({ grant, reload, pick, joinedAt }: { grant: LiveGran
  * 切点 ui.chat.agent.chat (#661): 与一个接了网关账号的云 Agent 的直接对话, 内嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框), 不画它自己的页头;
  * 群里点 @ 的投递状态或侧栏的 Agent 成员时弹出, 与接入后的 ConnectLive 同一个组件。
  */
-export function TargetChat({ target, onAccount }: { target: NonNullable<CtxGrant["target"]>; onAccount?: (a: CloudAccount | null) => void }) {
+export function TargetChat({ target, onAccount, focusAt }: { target: NonNullable<CtxGrant["target"]>; onAccount?: (a: CloudAccount | null) => void; focusAt?: number }) {
   const [account, setAccount] = useState<CloudAccount | null | undefined>(undefined);
   const [runs, setRuns] = useState<CloudRun[]>([]);
   const [session, setSession] = useState(target.projectId ?? "");
@@ -243,6 +243,7 @@ export function TargetChat({ target, onAccount }: { target: NonNullable<CtxGrant
   return (
     <Conversation
       headless
+      focusAt={focusAt}
       gateway={target.gateway}
       account={account}
       quota={key ? quotas[`${key.gw}/${key.id}`] : null}

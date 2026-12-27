@@ -4,6 +4,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 //   &turn&live (#22166) 工作中那张在消息里只有首段 (首段插的那一行), 之后的段由 GET .../turns 补回原地盖上 (插件后端的进行中卡, 刷新与休眠后应看到同一张);
 //   &chat 首段之后林插一句 (卡停在它前面), &wake[=毫秒] 打开时还没拉回, 过一会 (默认 1.5 秒) 连上补的 turn 帧到 (DO 醒来); &ins 工作中那张第一段后插一条主人的补充 (#805);
 //   &ins=moved (#29821) 那条补充也是群流里的一条我的消息 (卡 ins 指向它): 只在卡里画, 原位不留, 气泡带头像; &near 工作中那张 2.8 分钟前开张, 配 &chat (林那句挪到 2 分钟前) 看卡移到近处的虚线
+//   &mine (#2120 一) 卡上盖的是我接入的 Grok 那段 (配 &mention 出 Grok), 看对话 嵌那段并定位到这一回合送进的那句, 网关里的消息是 turnConvMsgs
 //   &ask (#28146) 每张卡前是我 @Hark 的那条 (卡引用它): 只 @ 一个收进卡顶; &ask=multi 那条 @Hark @Grok, 留气泡
 type Who = { id: string; name: string };
 type Ev = (who: Who, title: string, at: number, extra?: Record<string, unknown>) => { id: string; seq: number; ts: number; [k: string]: unknown };
@@ -14,6 +15,22 @@ const TURN_STAMPS = new Set(["at", "upd", "liveAt"]);
 const TURN_AGO: [string, number][] = [["done", 40], ["error", 20], ["going", 8.5]];
 const NEAR_AGO = 2.8;
 const NEAR_CHAT_AGO = 2;
+
+const MINE_CONV = { grant: "ctx_grok", gateway: "abcd1234", accountId: "acc_g", projectId: "p_g" };
+
+/** &mine: 假网关里这段对话, 每张卡开张前 1.5 分钟是群里转进来的那句, 之后几段回复; 卡越早排越前, 打开最早那张要往上翻很远 */
+export function turnConvMsgs(now: number) {
+  const fx = TURN_FX as { name: string; quote: string }[];
+  return TURN_AGO.flatMap(([name, ago], n) => {
+    const t = now - ago * MIN;
+    const quote = `第 ${n + 1} 件, ${fx.find((f) => f.name === name)!.quote}`;
+    const say = (i: number, text: string) => ({ id: `${name}-${i}`, role: "assistant", text, blocks: [], createdAt: t + i * MIN });
+    return [
+      { id: `${name}-q`, role: "user", text: `HX 在群「AIOA 开发群」说: @Hark ${quote}`, blocks: [], createdAt: t - 1.5 * MIN },
+      ...[0, 1, 2, 3].map((i) => say(i, `${["收到, 开始做", "先读相关代码与契约", "改完跑自测", "做完了, 结论和链接发回群"][i]}: ${quote}`)),
+    ];
+  });
+}
 
 export function turnScenario({ q, ev, now, lin, me }: { q: URLSearchParams; ev: Ev; now: number; lin: Who; me?: Who }) {
   const messages: ReturnType<Ev>[] = [];
@@ -30,7 +47,7 @@ export function turnScenario({ q, ev, now, lin, me }: { q: URLSearchParams; ev: 
       const open = now - ago * MIN;
       const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
       // 服务端盖的会话 (#2120 一): 卡尾首行右端出 看对话
-      card.face.conv = { grant: "ctx_hark", gateway: "gw", accountId: "acc", projectId: "p1" };
+      card.face.conv = q.has("mine") ? MINE_CONV : { grant: "ctx_hark", gateway: "gw", accountId: "acc", projectId: "p1" };
       if (name === "going" && q.has("ins")) {
         const text = "顺便把飞牛那张换成深色模式的截图";
         const sup = q.get("ins") === "moved" && me ? ev(me, text, ago * 0.8, { mentions: [hark.id] }) : null;

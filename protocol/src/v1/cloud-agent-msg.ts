@@ -164,3 +164,14 @@ export function listId(list: CloudMessage[] | null, id: string): string {
 
 /** 去掉来源前缀的 id (发送记录按它再找一次); 没有前缀原样。 */
 export const bareId = (id: string): string => id.replace(ID_PREFIX, "");
+
+// 回合卡 看对话 定位 (#2120 一): 卡在第一段回复转回群时才开 (face.at), 这一回合送进网关的那句在它之前; 取 at 之前 (宽 TURN_FOCUS_SLACK_MS) 最后一条用户消息
+export const TURN_FOCUS_SLACK_MS = 5_000;
+export const TURN_FOCUS_PAGES = 10;
+export type TurnFocus = { kind: "row"; id: string } | { kind: "older" } | { kind: "none" };
+/** 已加载的行里找这一回合的起点: 更早的页只会更早, 所以命中就是它; 没命中还能往前翻要 older, 翻到头 (或还没落库) 给 none, 停在底部 */
+export function turnFocus(rows: readonly { id: string; ts: number; mine: boolean }[], at: number, more: boolean): TurnFocus {
+  const hit = rows.filter((r) => r.mine && r.ts <= at + TURN_FOCUS_SLACK_MS).pop();
+  if (hit) return { kind: "row", id: hit.id };
+  return more ? { kind: "older" } : { kind: "none" };
+}
