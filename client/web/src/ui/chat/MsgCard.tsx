@@ -10,6 +10,7 @@ import { openFile } from "../../core/files";
 import { useNow } from "../agent/gui/parts";
 import { KIT_ALBUM_MAX, KIT_BADGE, KitAvatar, KitAlbum, KitChevron, KitFold, KitImageViewer, KitNotice, kitToast, type KitAlbumTile } from "../kit";
 import { useUser } from "../../app/hooks";
+import { currentUser } from "../../core/auth";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { CONV_AVATAR_PX } from "../chat-view";
 import { shortTime } from "../ChatList";
@@ -210,17 +211,26 @@ export function turnFoldSummary(parts: readonly MsgCardPart[]): string {
   return out.filter(Boolean).join(" · ");
 }
 
-// 主人在回合中途的补充 (#805 #827): 靠右画成和自己发言同色的气泡, 头行 "名字 补充"
+// 主人在回合中途的补充 (#805 #827): 靠右画成和自己发言同色的气泡, 头行 "名字 补充"; 气泡旁画补充人头像 (#29821, 同群里自己发言), 旧卡没 uid 时按主人 (补充多是主人发的)
 function TurnInsert({ p }: { p: Extract<MsgCardPart, { type: "note" }> }) {
+  const name = p.by || TURN_INSERT_WHO;
+  const uid = p.uid ?? currentUser()?.id;
   return (
-    <div className="flex min-w-0 flex-col items-end gap-1 self-stretch" data-slot="turn-insert">
-      <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
-        <span className="font-medium text-sem-text">{p.by || TURN_INSERT_WHO}</span>
-        <span>{TURN_INSERT}</span>
-      </span>
-      <p data-mine="" className="aioa-msg-bubble max-w-[85%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words">
-        {p.text}
-      </p>
+    <div className="flex min-w-0 items-start justify-end gap-2 self-stretch" data-slot="turn-insert">
+      <div className="flex min-w-0 flex-1 flex-col items-end gap-1">
+        <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
+          <span className="font-medium text-sem-text">{name}</span>
+          <span>{TURN_INSERT}</span>
+        </span>
+        <p data-mine="" className="aioa-msg-bubble max-w-[85%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words">
+          {p.text}
+        </p>
+      </div>
+      {uid && (
+        <span className="shrink-0" data-slot="turn-insert-avatar">
+          <PersonAvatar uid={uid} name={name} size={CONV_AVATAR_PX} />
+        </span>
+      )}
     </div>
   );
 }

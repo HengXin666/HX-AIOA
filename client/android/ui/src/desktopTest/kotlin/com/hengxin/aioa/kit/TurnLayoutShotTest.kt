@@ -57,11 +57,13 @@ class TurnLayoutShotTest {
             for (l in TurnLayout.entries) {
                 val want = c.getJSONObject(l.key)
                 val out = turnLayout(rows, l)
-                val slots = out.slots.map { s -> when (s) { is TurnSlot.Msg -> s.seq.toString(); is TurnSlot.Moved -> "moved:${s.card}" } }
+                val slots = out.slots.map { s -> when (s) { is TurnSlot.Msg -> s.seq.toString(); is TurnSlot.Moved -> "${if (s.near) "near" else "moved"}:${s.card}" } }
                 val ws = want.getJSONArray("slots").let { a -> (0 until a.length()).map { a.get(it).toString() } }
                 assertEquals(ws, slots, "${c.getString("name")} · ${l.key}")
                 val wl = want.getJSONArray("locate").let { a -> (0 until a.length()).associate { a.getJSONArray(it).getLong(0) to a.getJSONArray(it).getLong(1) } }
                 assertEquals(wl, out.locate, "${c.getString("name")} · ${l.key} 定位")
+                val wk = want.optJSONArray("link")?.let { a -> (0 until a.length()).associate { a.getJSONArray(it).getLong(0) to a.getJSONArray(it).getLong(1) } }.orEmpty()
+                assertEquals(wk, out.link, "${c.getString("name")} · ${l.key} 虚线")
             }
         }
     }
@@ -77,6 +79,7 @@ class TurnLayoutShotTest {
         assertTrue("TURN_LOCATE = \"${TurnLayouts.LOCATE}\"" in proto)
         assertTrue("TURN_LAYOUT_RECOMMENDED = \"${TurnLayouts.RECOMMENDED}\"" in proto)
         assertTrue("TAIL_REPLIED = \"${TurnLayouts.REPLIED}\"" in proto)
+        assertTrue("TURN_NEAR_ROWS = ${TurnLayouts.NEAR_ROWS};" in proto)
         assertTrue("`\${name} 的消息已移到最新 ↓ (\${time} 更新)`" in proto)
         assertTrue("`\${name} 工作中 · 跳到它的消息 ↓`" in proto)
         assertEquals("Hark 的消息已移到最新 ↓ (14:52 更新)", TurnLayouts.movedLine("Hark", "14:52"))

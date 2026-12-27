@@ -94,6 +94,9 @@ internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>
 // toggle: 块头能点开合 (只 @ 了几个且各一条时块头只写 "N 个 Agent 回复", 不能点)
 internal data class ThreadRowData(val key: String, val label: String, val open: Boolean, val toggle: Boolean = true)
 
+// 回合卡时间线上插过的补充 (#805 note.ins): MsgConv.turnMoved 据此把补充只画在卡里 (#29821, 同 Web BridgeConv insOf)
+private fun insOf(card: MsgCard?): List<Long> = if (card?.face == null) emptyList() else card.parts.mapNotNull { (it as? com.hengxin.aioa.proto.MsgCardPart.Note)?.ins }
+
 private fun cardOf(m: ServerFrame.Msg): MsgCard? =
     if (m.deleted != null) null else m.card?.let { runCatching { MsgCards.parse(org.json.JSONObject(it)) }.getOrNull() }
 
@@ -121,6 +124,8 @@ internal class GroupRoom(val room: ChatRoomState) {
     private val claimed = mutableMapOf<String, String>()
     // 云 Agent 群消息版式 (#1835, 切点 ui.chat.turn.layout, core kit turnLayout): A 原位的淡提示画在它后面那条上方 (显示 id -> 提示), B 带定位键的短回复 (显示 id -> 卡 seq), 每个发送者最近那张卡 (胶囊跳到它)
     val turnMoved = mutableStateMapOf<String, com.hengxin.aioa.kit.TurnSlot.Moved>()
+    // A 版式离得近 (#29821): 原位与卡之间串虚线的那几条 (显示 id)
+    val turnLink = mutableStateMapOf<String, Long>()
     val turnLocate = mutableStateMapOf<String, Long>()
     var turnLatest by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
@@ -164,7 +169,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         // 桥接与否看服务端盖在消息来源上的 mode (#904), 旧消息再看在读名单的 mode; 都没有按非桥接
         val bridged = list.filter { it.agentMode == BRIDGE_MODE }.mapNotNullTo(HashSet()) { it.sid } + look.owners.filterValues { it.mode == BRIDGE_MODE }.keys
         val cards = list.associate { it.seq to cardOf(it) }
-        val folded = com.hengxin.aioa.proto.MsgConv.chatConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null, cards[it.seq]?.face != null) }) { it in bridged }
+        val folded = com.hengxin.aioa.proto.MsgConv.chatConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null, cards[it.seq]?.face != null, insOf(cards[it.seq])) }) { it in bridged }
         val bySeq = list.associateBy { it.seq }
         // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146, 同 Web MessageItem AskQuote): 群流不再单画, 卡的引用画整句; 跳到那条时落到卡上
         val askOf = folded.asks.mapNotNull { (card, a) -> bySeq[a]?.let { card to it } }.toMap()
@@ -211,6 +216,9 @@ internal class GroupRoom(val room: ChatRoomState) {
         val loc = laid?.third?.locate.orEmpty().entries.mapNotNull { (seq, card) -> seqId[seq]?.let { it to card } }.toMap().takeIf { layout == com.hengxin.aioa.kit.TurnLayout.Locate }.orEmpty()
         turnLocate.keys.filter { it !in loc }.forEach { turnLocate.remove(it) }
         loc.forEach { (k, v) -> if (turnLocate[k] != v) turnLocate[k] = v }
+        val link = laid?.third?.link.orEmpty().entries.mapNotNull { (seq, card) -> seqId[seq]?.let { it to card } }.toMap().takeIf { layout == com.hengxin.aioa.kit.TurnLayout.Latest }.orEmpty()
+        turnLink.keys.filter { it !in link }.forEach { turnLink.remove(it) }
+        link.forEach { (k, v) -> if (turnLink[k] != v) turnLink[k] = v }
         laid?.third?.latest.orEmpty().let { if (it != turnLatest) turnLatest = it }
         val lives = HashMap<String, ServerFrame.Msg>()
         tail.forEach { t ->

@@ -1,36 +1,233 @@
 {
-  "note": "群流两种版式 (#1835, 协议 turnLayout): rows 按 seq; 期望 slots 里数字是画哪条, \"moved:N\" 是 A 版式原位的淡提示指向卡 N; locate 是 [短消息 seq, 卡 seq]",
+  "note": "群流两种版式 (#1835, 协议 turnLayout): rows 按 seq; 期望 slots 里数字是画哪条, \"moved:N\" 是 A 版式原位的淡提示指向卡 N, \"near:N\" 是卡离得近 (隔着不超过 3 条) 时原位的虚线起点, link 是虚线经过的 [普通消息 seq, 卡 seq] (#29821); locate 是 [短消息 seq, 卡 seq]",
   "cases": [
     {
       "name": "进行中的卡有新内容: A 画到最下面, 原位留提示",
       "rows": [
-        { "seq": 1, "ts": 1000, "from": "u:lin" },
-        { "seq": 2, "ts": 1100, "from": "ctx:hark", "turn": { "start": 1100, "upd": 5200, "src": 1 } },
-        { "seq": 3, "ts": 2000, "from": "u:ze" },
-        { "seq": 4, "ts": 3000, "from": "u:lin" }
+        {
+          "seq": 1,
+          "ts": 1000,
+          "from": "u:lin"
+        },
+        {
+          "seq": 2,
+          "ts": 1100,
+          "from": "ctx:hark",
+          "turn": {
+            "start": 1100,
+            "upd": 5200,
+            "src": 1
+          }
+        },
+        {
+          "seq": 3,
+          "ts": 2000,
+          "from": "u:ze"
+        },
+        {
+          "seq": 4,
+          "ts": 3000,
+          "from": "u:lin"
+        }
       ],
-      "latest": { "slots": [1, "moved:2", 3, 4, 2], "locate": [] },
-      "locate": { "slots": [1, 2, 3, 4], "locate": [] }
+      "latest": {
+        "slots": [
+          1,
+          "near:2",
+          3,
+          4,
+          2
+        ],
+        "locate": [],
+        "link": [
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            2
+          ]
+        ]
+      },
+      "locate": {
+        "slots": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "locate": []
+      }
     },
     {
       "name": "落定换了新 seq 的卡: B 放回起它的那条 @ 后面, 它之后的短回复带定位",
       "rows": [
-        { "seq": 1, "ts": 1000, "from": "u:me" },
-        { "seq": 3, "ts": 2000, "from": "u:lin" },
-        { "seq": 4, "ts": 2500, "from": "ctx:hark" },
-        { "seq": 5, "ts": 3000, "from": "ctx:hark", "turn": { "start": 1050, "upd": 3000, "src": 1 } }
+        {
+          "seq": 1,
+          "ts": 1000,
+          "from": "u:me"
+        },
+        {
+          "seq": 3,
+          "ts": 2000,
+          "from": "u:lin"
+        },
+        {
+          "seq": 4,
+          "ts": 2500,
+          "from": "ctx:hark"
+        },
+        {
+          "seq": 5,
+          "ts": 3000,
+          "from": "ctx:hark",
+          "turn": {
+            "start": 1050,
+            "upd": 3000,
+            "src": 1
+          }
+        }
       ],
-      "latest": { "slots": [1, "moved:5", 3, 4, 5], "locate": [] },
-      "locate": { "slots": [1, 5, 3, 4], "locate": [[4, 5]] }
+      "latest": {
+        "slots": [
+          1,
+          "near:5",
+          3,
+          4,
+          5
+        ],
+        "locate": [],
+        "link": [
+          [
+            3,
+            5
+          ],
+          [
+            4,
+            5
+          ]
+        ]
+      },
+      "locate": {
+        "slots": [
+          1,
+          5,
+          3,
+          4
+        ],
+        "locate": [
+          [
+            4,
+            5
+          ]
+        ]
+      }
     },
     {
       "name": "卡在原位就是最新: 两种版式都不留提示",
       "rows": [
-        { "seq": 1, "ts": 1000, "from": "u:me" },
-        { "seq": 2, "ts": 1100, "from": "ctx:hark", "turn": { "start": 1100, "upd": 1900, "src": 1 } }
+        {
+          "seq": 1,
+          "ts": 1000,
+          "from": "u:me"
+        },
+        {
+          "seq": 2,
+          "ts": 1100,
+          "from": "ctx:hark",
+          "turn": {
+            "start": 1100,
+            "upd": 1900,
+            "src": 1
+          }
+        }
       ],
-      "latest": { "slots": [1, 2], "locate": [] },
-      "locate": { "slots": [1, 2], "locate": [] }
+      "latest": {
+        "slots": [
+          1,
+          2
+        ],
+        "locate": []
+      },
+      "locate": {
+        "slots": [
+          1,
+          2
+        ],
+        "locate": []
+      }
+    },
+    {
+      "name": "卡移得远 (隔着 5 条): A 原位留一行字, 不画虚线",
+      "rows": [
+        {
+          "seq": 1,
+          "ts": 1000,
+          "from": "u:me"
+        },
+        {
+          "seq": 2,
+          "ts": 1100,
+          "from": "ctx:hark",
+          "turn": {
+            "start": 1100,
+            "upd": 9000,
+            "src": 1
+          }
+        },
+        {
+          "seq": 3,
+          "ts": 2000,
+          "from": "u:lin"
+        },
+        {
+          "seq": 4,
+          "ts": 3000,
+          "from": "u:ze"
+        },
+        {
+          "seq": 5,
+          "ts": 4000,
+          "from": "u:lin"
+        },
+        {
+          "seq": 6,
+          "ts": 5000,
+          "from": "u:ze"
+        },
+        {
+          "seq": 7,
+          "ts": 6000,
+          "from": "u:lin"
+        }
+      ],
+      "latest": {
+        "slots": [
+          1,
+          "moved:2",
+          3,
+          4,
+          5,
+          6,
+          7,
+          2
+        ],
+        "locate": [],
+        "link": []
+      },
+      "locate": {
+        "slots": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "locate": []
+      }
     }
   ]
 }

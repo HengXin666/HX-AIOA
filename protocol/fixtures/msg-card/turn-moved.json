@@ -1,0 +1,138 @@
+[
+  {
+    "name": "补充插进了回合卡: 只在卡里画, 原位不留, 根不画已回复",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ],
+        "replySeq": 1
+      },
+      {
+        "seq": 3,
+        "ts": 3,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true,
+        "ins": [
+          2
+        ]
+      }
+    ],
+    "moved": [
+      [
+        2,
+        3
+      ]
+    ],
+    "hidden": [
+      1,
+      2
+    ]
+  },
+  {
+    "name": "卡还没插这条补充: 照常留在原位",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true,
+        "ins": []
+      },
+      {
+        "seq": 3,
+        "ts": 3,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ],
+        "replySeq": 2
+      }
+    ],
+    "moved": [],
+    "hidden": [
+      1
+    ]
+  },
+  {
+    "name": "别人的补充插进卡: 同样只在卡里; 不是卡的消息带 ins 不算",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk",
+          "u:lin"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "u:lin",
+        "mine": false,
+        "mentions": [
+          "ctx:hk"
+        ],
+        "replySeq": 1
+      },
+      {
+        "seq": 3,
+        "ts": 3,
+        "from": "u:ze",
+        "mine": false,
+        "ins": [
+          1
+        ]
+      },
+      {
+        "seq": 4,
+        "ts": 4,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true,
+        "ins": [
+          2
+        ]
+      }
+    ],
+    "moved": [
+      [
+        2,
+        4
+      ]
+    ],
+    "hidden": [
+      2
+    ]
+  }
+]

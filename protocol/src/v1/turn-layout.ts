@@ -60,9 +60,12 @@ export function withTail(card: MsgCard, t: MsgCardTail): MsgCard {
 // ---- 群流排版 (切点 ui.chat.turn.layout 的 core) ----
 // 一行群消息: 回合卡带 turn (开始时间, 最近一次变的时间, 起这回合那条 @ 的 seq); short 是它别的短消息 (B 版式带定位键)
 export type TurnRowIn = { seq: number; ts: number; from: string; turn?: { start: number; upd: number; src?: number } };
-// 排好的一项: 画这条消息, 或 (A 版式) 原位置的淡提示 (指向移走的那张卡)
-export type TurnSlot = { seq: number } | { moved: number; from: string; upd: number };
-export type TurnLayoutOut = { slots: TurnSlot[]; locate: Map<number, number>; latest: Map<string, number> };
+// 排好的一项: 画这条消息, 或 (A 版式) 原位置的淡提示 (指向移走的那张卡); near: 卡离原位近, 原位画虚线起点而不是一行字 (#29821)
+export type TurnSlot = { seq: number } | { moved: number; from: string; upd: number; near?: true };
+// link: A 版式离得近时, 原位与卡之间的普通消息 -> 卡, 左侧画一条虚线把原位连到卡 (#29821)
+export type TurnLayoutOut = { slots: TurnSlot[]; locate: Map<number, number>; latest: Map<string, number>; link: Map<number, number> };
+// 卡移走后与原位隔着不超过这么多条普通消息算 "离得近": 画虚线连接, 不写 "已移到最新" (#29821, 主人: "消息移到最新且离得近时显示虚线连接、不要只写已移到最新")
+export const TURN_NEAR_ROWS = 3;
 
 type Placed = { seq: number; gap: number; key: number };
 
@@ -78,7 +81,7 @@ function gapOf(plain: readonly TurnRowIn[], at: number, src?: number): number {
 }
 
 /**
- * 两种版式排群流 (#1835): 普通消息按 seq 不动; latest 时每张回合卡放到它最近一次变的时间位置, 不在开始位置时原位留一行淡提示;
+ * 两种版式排群流 (#1835): 普通消息按 seq 不动; latest 时每张回合卡放到它最近一次变的时间位置, 不在开始位置时原位留一行淡提示 (隔着不超过 TURN_NEAR_ROWS 条时改成虚线连到卡, link 是虚线经过的那几条);
  * locate 时卡放回这一回合开始的位置 (紧跟起它的那条 @), 它之后同一发送者的普通消息带定位键指向它最近那张卡。latest 记每个发送者最近那张卡 (胶囊跳到它)。
  */
 export function turnLayout(rows: readonly TurnRowIn[], layout: TurnLayout): TurnLayoutOut {
@@ -93,6 +96,7 @@ export function turnLayout(rows: readonly TurnRowIn[], layout: TurnLayout): Turn
   }
   const placed: Placed[] = [];
   const hints: { gap: number; key: number; slot: TurnSlot }[] = [];
+  const link = new Map<number, number>();
   for (const c of cards) {
     const origin = gapOf(plain, c.turn.start, c.turn.src);
     if (layout === "locate") {
@@ -101,7 +105,10 @@ export function turnLayout(rows: readonly TurnRowIn[], layout: TurnLayout): Turn
     }
     const gap = Math.max(origin, gapOf(plain, c.turn.upd));
     placed.push({ seq: c.seq, gap, key: c.turn.upd });
-    if (gap !== origin) hints.push({ gap: origin, key: c.turn.start, slot: { moved: c.seq, from: c.from, upd: c.turn.upd } });
+    if (gap === origin) continue;
+    const near = gap - origin <= TURN_NEAR_ROWS;
+    hints.push({ gap: origin, key: c.turn.start, slot: { moved: c.seq, from: c.from, upd: c.turn.upd, ...(near ? { near: true as const } : {}) } });
+    if (near) for (const r of plain.slice(origin, gap)) if (!link.has(r.seq)) link.set(r.seq, c.seq);
   }
   const extra = [...placed.map((p) => ({ gap: p.gap, key: p.key, slot: { seq: p.seq } as TurnSlot })), ...hints].sort((a, b) => a.gap - b.gap || a.key - b.key);
   const slots: TurnSlot[] = [];
@@ -118,5 +125,5 @@ export function turnLayout(rows: readonly TurnRowIn[], layout: TurnLayout): Turn
       if (card !== undefined && (at.get(r.seq) ?? 0) > (at.get(card) ?? Infinity)) locate.set(r.seq, card);
     }
   }
-  return { slots, locate, latest };
+  return { slots, locate, latest, link };
 }

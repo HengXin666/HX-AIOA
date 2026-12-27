@@ -10,12 +10,16 @@ const FIND_FRAMES = 8;
 
 const BRIDGE_MODE = "bridge";
 // 回合卡 (#687): 卡上带 face
-const isTurn = (m: Message): boolean => m.kind === "event" && Boolean((m.data?.card as { face?: unknown } | undefined)?.face);
+type TurnCardLike = { face?: unknown; parts?: { type?: string; ins?: number }[] };
+const cardOf = (m: Message): TurnCardLike | undefined => (m.kind === "event" ? (m.data?.card as TurnCardLike | undefined) : undefined);
+const isTurn = (m: Message): boolean => Boolean(cardOf(m)?.face);
+// 卡时间线上插过的补充 (#805 note.ins): 协议 turnMoved 据此把补充只画在卡里 (#29821)
+const insOf = (m: Message): number[] => (isTurn(m) ? (cardOf(m)?.parts ?? []).flatMap((p) => (p.type === "note" && typeof p.ins === "number" ? [p.ins] : [])) : []);
 /** 本群已加载消息的群流框 (#904, 协议 chatConvs): 桥接与否看服务端盖在消息来源上的 mode, 旧消息再看在读名单的 mode; 都没有按非桥接。 */
 export function threadConvs(items: readonly Message[], me: string | undefined, bots?: readonly CtxChatBot[]): ChatConvs {
   const bridged = new Set([...(bots ?? []).filter((b) => b.mode === BRIDGE_MODE).map((b) => b.id), ...items.filter((m) => m.source.mode === BRIDGE_MODE).map((m) => m.source.id)]);
   return chatConvs(
-    items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}), ...(isTurn(m) ? { turn: true } : {}) })),
+    items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}), ...(isTurn(m) ? { turn: true, ins: insOf(m) } : {}) })),
     (id) => bridged.has(id),
   );
 }

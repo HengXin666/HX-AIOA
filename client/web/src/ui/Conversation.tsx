@@ -36,7 +36,7 @@ import { useAnswer } from "./agent/useAnswer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { BridgeReplies, RootReplies, useBridge } from "./chat/BridgeConv";
 import { useRevealFocus } from "./chat/reveal";
-import { LocateKey, MovedHint, railJump, turnUpd, useTurnRows } from "./chat/TurnLayout";
+import { LinkPass, LocateKey, MovedHint, railJump, turnUpd, useTurnRows } from "./chat/TurnLayout";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodosIf } from "./todo/actions";
@@ -404,7 +404,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             <MessageSlots channel={channel}>
             <div className="contents" data-point={TOPIC_POINT.stream}>
               {laid.map((x, i) => {
-                if (x.moved) return <MovedHint key={`mv-${x.moved.card}`} name={(bySeq.get(x.moved.card) && nameOf(bySeq.get(x.moved.card)!)) || x.moved.from} card={x.moved.card} upd={x.moved.upd} />;
+                if (x.moved) return <MovedHint key={`mv-${x.moved.card}`} name={(bySeq.get(x.moved.card) && nameOf(bySeq.get(x.moved.card)!)) || x.moved.from} card={x.moved.card} upd={x.moved.upd} near={x.moved.near} />;
                 const { m, folded } = x.row;
                 // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
                 if (bridge.hidden.has(m.seq)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
@@ -413,16 +413,18 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
                 const box = bridge.threads.get(m.seq);
                 const replied = bridge.roots.get(m.seq);
-                return (
-                  <Fragment key={m.id}>
+                const body = (
+                  <>
                     {m.seq === jump.line && <UnreadLine />}
                     {pick && m.seq === pick.anchor && <AnchorLine cands={cands} anchor={pick.anchor} onMove={(a) => setTray((t) => (t?.pick ? { ...t, pick: { ...t.pick, anchor: a } } : t))} />}
                     {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
                     {turnOut.locate.has(m.seq) && <LocateKey card={turnOut.locate.get(m.seq)!} mine={mineOf(m)} />}
                     {!m.deleted && <MessageSlot seq={m.seq} mine={mineOf(m)} />}
                     {replied && <RootReplies list={replied} nameOf={(id) => bots?.find((b) => b.id === id)?.name ?? id} />}
-                  </Fragment>
+                  </>
                 );
+                // A 版式离得近 (#29821): 原位到卡之间的几条左侧串一条虚线
+                return turnOut.link.has(m.seq) ? <LinkPass key={m.id}>{body}</LinkPass> : <Fragment key={m.id}>{body}</Fragment>;
               })}
             </div>
             </MessageSlots>

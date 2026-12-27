@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.*
@@ -44,6 +51,8 @@ object TurnLayouts {
     const val RECOMMENDED = "推荐"
     const val LOCATE = "定位"
     const val REPLIED = "已回复"
+    // 卡移走后与原位隔着不超过这么多条算离得近: 画虚线连接, 不写 "已移到最新" (#29821, 同协议 TURN_NEAR_ROWS)
+    const val NEAR_ROWS = 3
 
     /** A 版式原位置那一行淡提示 (同协议 turnMovedLine)。 */
     fun movedLine(name: String, time: String) = "$name 的消息已移到最新 ↓ ($time 更新)"
@@ -62,12 +71,13 @@ data class TurnSpan(val start: Long, val upd: Long, val src: Long? = null)
 /** 排好的一项 (同协议 TurnSlot): 画这条消息, 或 (A 版式) 原位置的淡提示 (指向移走的那张卡)。 */
 sealed interface TurnSlot {
     data class Msg(val seq: Long) : TurnSlot
-    data class Moved(val card: Long, val from: String, val upd: Long) : TurnSlot
+    // near: 卡离原位近 (隔着不超过 TurnLayouts.NEAR_ROWS 条), 原位画虚线起点而不是一行字 (#29821)
+    data class Moved(val card: Long, val from: String, val upd: Long, val near: Boolean = false) : TurnSlot
 }
 
-/** locate: B 版式带定位键的短消息 seq -> 卡的 seq; latest: 每个发送者最近那张卡 (胶囊跳到它)。 */
+/** locate: B 版式带定位键的短消息 seq -> 卡的 seq; latest: 每个发送者最近那张卡 (胶囊跳到它); link: A 版式离得近时虚线经过的普通消息 -> 卡 (#29821)。 */
 @Immutable
-data class TurnLayoutOut(val slots: List<TurnSlot>, val locate: Map<Long, Long>, val latest: Map<String, Long>)
+data class TurnLayoutOut(val slots: List<TurnSlot>, val locate: Map<Long, Long>, val latest: Map<String, Long>, val link: Map<Long, Long> = emptyMap())
 
 private data class Extra(val gap: Int, val key: Long, val slot: TurnSlot)
 
@@ -100,6 +110,7 @@ fun turnLayout(rows: List<TurnRowIn>, layout: TurnLayout): TurnLayoutOut {
     }
     val extra = mutableListOf<Extra>()
     val hints = mutableListOf<Extra>()
+    val link = LinkedHashMap<Long, Long>()
     for (c in cards) {
         val t = c.turn!!
         val origin = gapOf(plain, t.start, t.src)
@@ -109,7 +120,10 @@ fun turnLayout(rows: List<TurnRowIn>, layout: TurnLayout): TurnLayoutOut {
         }
         val gap = maxOf(origin, gapOf(plain, t.upd))
         extra.add(Extra(gap, t.upd, TurnSlot.Msg(c.seq)))
-        if (gap != origin) hints.add(Extra(origin, t.start, TurnSlot.Moved(c.seq, c.from, t.upd)))
+        if (gap == origin) continue
+        val near = gap - origin <= TurnLayouts.NEAR_ROWS
+        hints.add(Extra(origin, t.start, TurnSlot.Moved(c.seq, c.from, t.upd, near)))
+        if (near) plain.subList(origin, gap).forEach { r -> link.putIfAbsent(r.seq, c.seq) }
     }
     // 稳定排序, 同协议 Array.sort (先卡后提示, 同 gap 同 key 保持这个先后)
     val sorted = (extra + hints).sortedWith(compareBy<Extra> { it.gap }.thenBy { it.key })
@@ -128,7 +142,7 @@ fun turnLayout(rows: List<TurnRowIn>, layout: TurnLayout): TurnLayoutOut {
             if ((at[r.seq] ?: 0) > (at[card] ?: Int.MAX_VALUE)) locate[r.seq] = card
         }
     }
-    return TurnLayoutOut(slots, locate, latest)
+    return TurnLayoutOut(slots, locate, latest, link)
 }
 
 /** B 版式胶囊的跳转目标: 正在工作的 Agent 里最近变过的那张卡 (同 Web railJump); 没有为 null。first 是名字, second 是卡的 seq。 */
@@ -142,12 +156,39 @@ fun turnRailJump(out: TurnLayoutOut, working: List<Pair<String, String>>, updOf:
     return best?.let { it.first to it.second }
 }
 
-/** A 版式原位那一行: "Hark 的消息已移到最新 ↓ (14:52 更新)", 点了跳过去亮一下。 */
+/** A 版式原位那一行: 远时一行字 "Hark 的消息已移到最新 ↓ (14:52 更新)"; 近时 (near, #29821) 只画虚线起点 (空心点 + 往下的虚线), 文字给读屏; 点了都跳过去亮一下。 */
 @Composable
-fun KitTurnMovedHint(name: String, time: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Point(TurnLayouts.POINT) {
+fun KitTurnMovedHint(name: String, time: String, onClick: () -> Unit, modifier: Modifier = Modifier, near: Boolean = false) = Point(TurnLayouts.POINT) {
+    if (near) {
+        val line = TurnLayouts.movedLine(name, time)
+        val c = Aioa.colors.textSecondary.copy(alpha = LINK_ALPHA)
+        Box(modifier.fillMaxWidth().height(LINK_HEAD).semantics { contentDescription = line }.pointerTap(onClick).testTag(TURN_LINK_TAG).drawBehind {
+            val x = LINK_X.toPx()
+            val r = LINK_DOT.toPx() / 2
+            drawCircle(c, r, Offset(x, r + 2f), style = Stroke(LINK_W.toPx()))
+            drawLine(c, Offset(x, r * 2 + 4f), Offset(x, size.height), LINK_W.toPx(), pathEffect = LINK_DASH)
+        })
+        return@Point
+    }
     Row(modifier.fillMaxWidth().padding(vertical = 2.dp).testTag(TURN_MOVED_TAG), horizontalArrangement = Arrangement.Center) {
         HxButton(TurnLayouts.movedLine(name, time), onClick, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
     }
+}
+
+// 虚线连接 (#29821): 线在消息左边的头像栏, 不挤动消息
+private val LINK_X = 20.dp
+private val LINK_W = 1.5.dp
+private val LINK_DOT = 9.dp
+private val LINK_HEAD = 16.dp
+private const val LINK_ALPHA = 0.55f
+private val LINK_DASH = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+const val TURN_LINK_TAG = "turn-moved-link"
+
+/** 虚线经过的那条消息 (协议 turnLayout 的 link): 左侧头像栏画一段虚线, 上下接起来, 不改排版。 */
+@Composable
+fun Modifier.turnLinkRail(): Modifier {
+    val c = Aioa.colors.textSecondary.copy(alpha = LINK_ALPHA)
+    return drawBehind { drawLine(c, Offset(LINK_X.toPx(), 0f), Offset(LINK_X.toPx(), size.height), LINK_W.toPx(), pathEffect = LINK_DASH) }
 }
 
 /** B 版式它的短回复上的定位键: 跳到它最近那张卡并亮一下。 */
