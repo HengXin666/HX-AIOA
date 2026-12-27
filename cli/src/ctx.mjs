@@ -198,7 +198,7 @@ function ready(p) {
 const json = (r) => out(JSON.stringify(r, null, 2));
 
 /** text 格式响应体是纯文本, 游标在头里; json 格式原样解析。返回 { body, cursor, gap }。 */
-async function get(p, v, path, params = {}) {
+async function get(p, v, path, params = {}, more = undefined) {
   ready(p);
   // 范围 Agent 读别的群要说明为哪个群的任务 (#723): --task, --exec 里默认触发的群
   const task = v.task ?? process.env.AIOA_CTX_ROOM;
@@ -207,7 +207,7 @@ async function get(p, v, path, params = {}) {
   if (!Number.isInteger(maxChars) || maxChars < 0) throw new ApiError(0, "--max-chars 要是非负整数, 0 是全文");
   const url = `${PATH_CTX}${path}${query({ max_chars: maxChars, ...params, ...(task ? { task } : {}), format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
   // 带 wait 的是长轮询, 超时按服务端挂起时长加余量
-  const opt = params.wait === undefined ? {} : { timeoutMs: longPollTimeout(params.wait) };
+  const opt = { ...(params.wait === undefined ? {} : { timeoutMs: longPollTimeout(params.wait) }), ...(more ? { headers: more } : {}) };
   if (v.json) {
     const body = await call(p, "GET", url, undefined, opt);
     return { body, cursor: body.cursor, gap: !!body.gap };

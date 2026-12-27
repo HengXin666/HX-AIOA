@@ -22,6 +22,12 @@ const FRAME_ASK = "ctx_ask";
 const MAX_WAIT_S = 55;
 // ctx watch 回落到 CF WS 后隔多久看一次副本能不能用 (#1922), 能用就按游标换回
 const RELAY_BACK_MS = 10 * 60_000;
+// WS 连不上改长轮询后隔多久回去再试 WS (#2130): 部署 / Hub 重启时握手失败一次, 常驻的 watch 原来就一直长轮询, 每轮进主 DO 2~3 次
+export const WS_RETRY_MS = Number(process.env.HXAIOA_WS_RETRY_MS) > 0 ? Number(process.env.HXAIOA_WS_RETRY_MS) : 5 * 60_000;
+const WS_AGAIN = Symbol("ws again");
+// 长轮询带上回落原因 (#2130, 协议 CTX_RELAY_FALLBACK_RE): WS 连不上回落的记 ws_down, 显式 --poll 记 poll; 计量入口按原因与调用方分开
+const WHY_WS_DOWN = "ws_down";
+const WHY_POLL = "poll";
 // 心跳周期以 hello 的 heartbeatS 为准, 没给时用契约默认 30 秒; 2 个周期一帧都没收到 (含 pong) 就当断线
 export const HEARTBEAT_S = 30;
 export const DEAD_BEATS = 2;
@@ -98,13 +104,18 @@ export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, on
   return r.how;
 }
 
-/** WS 连不上时同一接口长轮询; 401 / 403 / 404 停下, 别的错退避再试。 */
-function pollStream(p, v, st, filters, onBatch, signal, io) {
+/**
+ * WS 连不上时同一接口长轮询; 401 / 403 / 404 停下, 别的错退避再试。
+ * until (#2130): 到这个时刻返回 WS_AGAIN, 调用方回去再试 WS; why / caller 作请求头带给 CF 计量。
+ */
+function pollStream(p, v, st, filters, onBatch, signal, io, { until = Infinity, why = WHY_WS_DOWN, caller } = {}) {
   const wait = Number.parseInt(v.wait ?? MAX_WAIT_S, 10);
+  const more = { [FALLBACK_HEADER]: why, ...(caller ? { [CALLER_HEADER]: caller } : {}) };
   return pollLoop({
     signal,
     step: async () => {
-      const r = await io.get(p, { ...v, json: true }, "/stream", { ...filters, cursor: st.cursor, wait });
+      if (Date.now() >= until) return { done: WS_AGAIN };
+      const r = await io.get(p, { ...v, json: true }, "/stream", { ...filters, cursor: st.cursor, wait }, more);
       if (!signal.aborted) await onBatch(r.body ?? {});
     },
     onError: (e, fails) => {
@@ -174,14 +185,17 @@ export async function streamWait(p, { cursor, filters = {}, pick, deadline = Inf
   };
   const onHello = (h) => st.cursor === undefined && (st.cursor = h.cursor);
   const left = () => Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
-  const get = async (pp, _v, _path, q) => {
+  const get = async (pp, _v, _path, q, more) => {
     const qs = new URLSearchParams(Object.entries({ ...q, wait: Math.min(q.wait, left()) }).filter(([, x]) => x !== undefined));
-    return { body: await call(pp, "GET", `${PATH_STREAM}?${qs}`, undefined, { timeoutMs: longPollTimeout(q.wait) }) };
+    return { body: await call(pp, "GET", `${PATH_STREAM}?${qs}`, undefined, { timeoutMs: longPollTimeout(q.wait), headers: more }) };
   };
   try {
     const ops = onOp ? { onOp: (o) => onOp(o, { stop, extend }) } : {};
     const why = (await p.relay?.usable()) ? await relayWait(p, st, filters, onBatch, ops.onOp, ctl.signal, left) : undefined;
-    if (why !== "stop" && (await viaWs(p, st, filters, { onHello, onBatch, ...ops, why, caller }, ctl.signal)) === "fallback") await pollStream(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get });
+    // 回落长轮询每 WS_RETRY_MS 回去试一次 WS (#2130), 连上就留在 WS
+    while (why !== "stop" && !ctl.signal.aborted && (await viaWs(p, st, filters, { onHello, onBatch, ...ops, why, caller }, ctl.signal)) === "fallback") {
+      if ((await pollStream(p, { wait: MAX_WAIT_S }, st, filters, onBatch, ctl.signal, { get }, { until: Date.now() + WS_RETRY_MS, caller })) !== WS_AGAIN) break;
+    }
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", stop);
@@ -293,14 +307,18 @@ export async function streamWatch(p, v, io) {
   try {
     let how = v.poll ? "fallback" : undefined;
     if (!how) await relayStart(p, st, filters, onBatch, ctl.signal);
-    while (!how && !ctl.signal.aborted) {
-      const why = (await p.relay?.usable()) ? await relayWait(p, st, filters, onBatch, onOp, ctl.signal, left) : undefined;
-      if (ctl.signal.aborted) break;
-      how = await wsUntilRelay(p, st, filters, { onHello, onBatch, onOp, why, caller: "watch" }, ctl.signal);
-    }
-    if (how === "fallback") {
-      if (!v.poll) note("WS 连不上, 改用长轮询");
-      await pollStream(p, v, st, filters, onBatch, ctl.signal, io);
+    for (;;) {
+      while (!how && !ctl.signal.aborted) {
+        const why = (await p.relay?.usable()) ? await relayWait(p, st, filters, onBatch, onOp, ctl.signal, left) : undefined;
+        if (ctl.signal.aborted) break;
+        how = await wsUntilRelay(p, st, filters, { onHello, onBatch, onOp, why, caller: "watch" }, ctl.signal);
+      }
+      if (how !== "fallback" || ctl.signal.aborted) break;
+      // 显式 --poll 一直长轮询; WS 连不上回落的每 WS_RETRY_MS 回去试一次 WS (#2130)
+      if (!v.poll) note(`WS 连不上, 改用长轮询, ${WS_RETRY_MS / 60_000} 分钟后再试 WS`);
+      const opt = v.poll ? { why: WHY_POLL, caller: "watch" } : { until: Date.now() + WS_RETRY_MS, caller: "watch" };
+      if ((await pollStream(p, v, st, filters, onBatch, ctl.signal, io, opt)) !== WS_AGAIN) break;
+      how = undefined;
     }
   } catch (e) {
     ctl.abort();

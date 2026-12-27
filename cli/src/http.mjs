@@ -3,7 +3,7 @@ import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs"
 import { FALLBACK_HEADER, relayable } from "./relay.mjs";
 import { agentsRelayable, agentsViaRelay, bridgesRelayable, bridgesViaRelay } from "./relay-agents.mjs";
 
-export const VERSION = "0.9.77";
+export const VERSION = "0.9.78";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
@@ -63,9 +63,10 @@ function skillHeader(cfg) {
  * retry5xx=false 给服务端已经动手的非幂等请求 (发活, #880): 5xx 不再重发, 只重试断网与 429。
  * retries 覆盖重试次数: 重试只会再等一轮同样慢的请求时传 0 (#1033 片5 额度列表)。
  */
-export async function call(cfg, method, path, body, { raw = false, timeoutMs = REQUEST_TIMEOUT_MS, retry5xx = true, retries = RETRIES } = {}) {
+// more: 调用方多带的请求头 (如长轮询的回落原因与调用方, #2130); 读副本答不了时它给的原因照旧盖过
+export async function call(cfg, method, path, body, { raw = false, timeoutMs = REQUEST_TIMEOUT_MS, retry5xx = true, retries = RETRIES, headers: more = {} } = {}) {
   if (!cfg.server || !cfg.key) throw new ApiError(0, "还没登录: 先运行 hxaioa login <服务地址> <密钥>");
-  const extra = { ...skillHeader(cfg), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
+  const extra = { ...skillHeader(cfg), ...more, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   const init = { method, headers: headers(cfg.key, extra) };
   // 监听与巡检读先读 VPS 副本 (#1409), 答不了当次照旧走 CF 并带上原因 (#21337); 副本回的 429 (搜索限速) 同 CF 一样退避再试
   // 人员池 (#1803): 副本包加同一份合成代码答, 主 DO 这次要动状态或取不全就当次走 CF
