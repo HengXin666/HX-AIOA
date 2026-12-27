@@ -430,8 +430,7 @@ test("过期回合卡 (实例崩在落定前, 超过 24 小时): 醒来先把 VP
   assert.equal(woke.length, 0, "过期的不再当进行中拉回");
   assert.equal(vps.live().length, 0, "VPS 副本删了");
   const back = b.roomMsgs().filter((e) => e.dedupeKey === `bridge:${ask.seq}`);
-  assert.equal(back.length, 1, "还是那一行");
-  assert.equal(back[0]!.seq, row.seq, "seq 不变");
+  assert.deepEqual(back.map((e) => e.seq), [row.seq], "还是那一行, seq 不变");
   assert.deepEqual(texts(cardOf(back[0])), ["第一段", "第二段"], "最新版写回 ev, 不丢段");
 });
 
