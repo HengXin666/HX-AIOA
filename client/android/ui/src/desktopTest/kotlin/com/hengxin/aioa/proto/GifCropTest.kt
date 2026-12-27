@@ -23,7 +23,7 @@ class GifCropTest {
             val src = File(dir, c.getString("src")).readBytes()
             val crop = c.getJSONObject("crop").let { GifCropRect(it.getDouble("x"), it.getDouble("y"), it.getDouble("side")) }
             val name = c.getString("name")
-            assertEquals(c.getInt("frames"), GifCrop.countFrames(src), name)
+            assertEquals(c.getInt("frames"), GifDecode.countFrames(src), name)
             if (c.has("error")) {
                 val e = assertFailsWith<GifTooLarge>(name) { GifCrop.crop(src, crop, c.getInt("edge"), c.getInt("maxBytes")) }
                 assertEquals(c.getString("error"), e.message, name)
@@ -32,15 +32,15 @@ class GifCropTest {
             val out = GifCrop.crop(src, crop, c.getInt("edge"), c.getInt("maxBytes"))
             val want = c.getJSONObject("out")
             assertEquals(want.getInt("size"), out.size, name)
-            assertEquals(want.getInt("frames"), GifCrop.countFrames(out), name)
+            assertEquals(want.getInt("frames"), GifDecode.countFrames(out), name)
             assertEquals(want.getString("sha256"), sha(out), name)
         }
     }
 
     @Test
     fun stillImagesAndJunkAreNotAnimated() {
-        assertEquals(1, GifCrop.countFrames(File(dir, "c.gif").readBytes()))
-        assertEquals(0, GifCrop.countFrames(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0, 0, 0)))
-        assertEquals(0, GifCrop.countFrames("GIF89a".toByteArray() + ByteArray(3)))
+        assertEquals(1, GifDecode.countFrames(File(dir, "c.gif").readBytes()))
+        assertEquals(0, GifDecode.countFrames(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0, 0, 0)))
+        assertEquals(0, GifDecode.countFrames("GIF89a".toByteArray() + ByteArray(3)))
     }
 }
