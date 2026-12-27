@@ -285,6 +285,8 @@ fun KitExtLink(hit: ExtLinkHit, title: ExtLinkTitle?, style: TextStyle, fg: Colo
     val tone = if (mine) fg else stateTone(title?.state, if (look == ExtLinkLook.Link) Aioa.colors.accent else fg)
     val name = hit.label ?: info.short
     val host = ExtLinks.hostHint(info, hit.label)
+    // 作者写了文字时域名一个字都不省 (防伪装); 文档站只是补充, 放不下可以省略 (RowScope 里取 weight)
+    val shrinkHost = hit.label == null
     val desc = "链接 $name ${host ?: ""} ${info.kind.text} ${title?.title ?: ""} ${info.url}"
     val gestures = Modifier.pointerInput(onClick, card) { detectTapGestures(onLongPress = { if (card) peek = true }) { onClick() } }
     if (peek) KitExtLinkSheet(info, title, onOpen = { peek = false; onClick() }, onClose = { peek = false })
@@ -297,11 +299,13 @@ fun KitExtLink(hit: ExtLinkHit, title: ExtLinkTitle?, style: TextStyle, fg: Colo
         ) {
             Icon(info.kind.icon, if (mine) fg else tone.takeIf { title?.state != null } ?: color, iconDp)
             BasicText(name, Modifier.weight(1f, fill = false), style = style.copy(color = color, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (host != null) BasicText(host, style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * LinkSize.SUB_EM), maxLines = 1)
+            if (host != null) BasicText(host, if (shrinkHost) Modifier.weight(1f, fill = false) else Modifier, style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * LinkSize.SUB_EM), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         return
     }
-    val sub = subOf(look, title, info, host)
+    // 胶囊里文档站的域名就是原来的补充, 照旧画在补充位 (可省略), 不另起一段
+    val pillHost = host?.takeUnless { look == ExtLinkLook.Pill && hit.label == null && it == info.sub }
+    val sub = subOf(look, title, info, pillHost)
     Row(
         modifier.fillMaxSize()
             .clip(RoundedCornerShape(50))
@@ -317,7 +321,7 @@ fun KitExtLink(hit: ExtLinkHit, title: ExtLinkTitle?, style: TextStyle, fg: Colo
         Icon(info.kind.icon, tone, iconDp)
         BasicText(name, if (sub == null) Modifier.weight(1f, fill = false) else Modifier, style = small.copy(color = fg, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // 真实域名不省略 (#1991): 名字与标题让位给它
-        if (host != null) BasicText(host, style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * LinkSize.SUB_EM), maxLines = 1)
+        if (pillHost != null) BasicText(pillHost, if (shrinkHost) Modifier.weight(1f, fill = false) else Modifier, style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * LinkSize.SUB_EM), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (sub != null) BasicText(sub, Modifier.weight(1f, fill = false), style = small.copy(color = fg.copy(alpha = if (mine) 0.78f else 0.62f), fontSize = size * (if (title != null) LinkSize.TEXT_EM else LinkSize.SUB_EM)), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -403,7 +407,7 @@ fun rememberExtLinkInline(hits: List<ExtLinkHit>, style: TextStyle, fg: Color, m
             val (h, title) = titles[raw]!!
             val icon = with(d) { (size * LinkSize.ICON_EM).toPx() }
             val name = h.label ?: h.info.short
-            val host = ExtLinks.hostHint(h.info, h.label)
+            val host = ExtLinks.hostHint(h.info, h.label)?.takeUnless { prefs.look == ExtLinkLook.Pill && h.label == null && it == h.info.sub }
             val hw = with(d) { host?.let { measurer.measure(it, small.copy(fontSize = size * LinkSize.SUB_EM), maxLines = 1).size.width + LinkSize.gap.toPx() } ?: 0f }
             val w = with(d) {
                 if (prefs.look == ExtLinkLook.Link) icon + LinkSize.linkGap.toPx() + measurer.measure(name, style.copy(fontWeight = FontWeight.Medium), maxLines = 1).size.width + hw

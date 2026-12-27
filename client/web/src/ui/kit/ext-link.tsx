@@ -41,9 +41,11 @@ function KindIcon({ kind, state, className = "" }: { kind: ExtLinkKind; state?: 
 export function KitExtLink({ value, label, title, state, look = "pill", onOpen, point, card }: ExtLinkFace & { look?: Exclude<ExtLinkLook, "raw">; onOpen?: (e: MouseEvent<HTMLAnchorElement>) => void; point?: string; card?: ReactNode }) {
   const name = label ?? value.short;
   // 作者写了链接文字 (或文档站) 时名字后跟灰字真实域名 (#1991), 三种版式都画, 文字伪装不了站点
-  const host = extLinkHostHint(value, label);
+  // 作者写了文字时域名一个字都不省 (防伪装); 胶囊里文档站的域名就是原来的补充, 照旧画在补充位
+  const hint = extLinkHostHint(value, label);
+  const host = look === "pill" && !label && hint === value.sub ? undefined : hint;
   const sub = title ? extLinkTitle(title) : value.sub !== host ? value.sub : undefined;
-  const hostTag = host && <span className="aioa-extlink-host shrink-0 text-[0.88em] font-normal text-sem-text-muted [.bg-primary_&]:opacity-80" data-extlink-host="">{host}</span>;
+  const hostTag = host && <span className={`aioa-extlink-host ${label ? "shrink-0" : "truncate"} text-[0.88em] font-normal text-sem-text-muted [.bg-primary_&]:opacity-80`} data-extlink-host="">{host}</span>;
   const common = { href: value.url, target: "_blank", rel: "noreferrer", onClick: onOpen, "data-point": point, "data-link-look": look, "data-link-kind": value.kind, ...(card ? {} : { title: value.url }) };
   const face =
     look === "link" ? (
