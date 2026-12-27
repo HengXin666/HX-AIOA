@@ -300,4 +300,15 @@ export const AOP_POINTS_GRANT = {
     core: "core:none (server/src/ctx/workspaces.ts handoverGrant: 什么都不搬)",
     issue: "#1899",
   },
+  // 工作区自检回报 (#2024, POST /ctx/workspaces/check, 要 read): Agent 报到后真连工作区的结果记进它自己的令牌 wsCheck, 能不能干活只看 wsBlockOf; 过了清掉以前因回复字眼记的工作区没开
+  "agent.workspace.check": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), check: ctx("CtxWsCheck") },
+    output: { grant: ctx("CtxGrant") },
+    core: "core:store (server/src/ctx/workspaces.ts checkWorkspace: 写调用者令牌的 wsCheck)",
+    issue: "#2024",
+  },
 } as const satisfies Record<string, AopPointDef>;

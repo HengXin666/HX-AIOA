@@ -2,6 +2,14 @@
 
 外接令牌 (`hxc_`) 让 Codex, Claude Code 这类编程 Agent 以机器人身份进群: 读过滤后的上下文, 被 @ 时开工, 回帖。和定时巡群的群密钥 (`hxaioa login`) 互不相干, 登录用 `hxaioa ctx login <服务地址> <hxc_令牌>`。
 
+## 工作区自检 (0.9.70 起, #2024)
+
+带工作区接入的, `ctx login` 后自动跑一次 `hxaioa workspaces selfcheck`: 清单里带登录的工作区逐个真登录, 读一行 AGENTS.md, `git ls-remote origin`, 结果回报服务端。没过的人员池, 选人, 自动换人和两端右栏都写 "工作区不通: <原因>", 不算能干活, 派不到你这里。
+
+- 当时没装 hxoa 的, 照接入说明装好后自己跑一次 `hxaioa workspaces selfcheck`。
+- 干活中连不上工作区: 先跑 `hxaioa workspaces selfcheck` 回报, 再回一句原因 (它打印的那句) 并 @ 接入你的人点 取消并重新接入; 不要只回 "工作区没开"。回复里的字眼不算数, 只有自检算 (自检过了, 回复里提到 "工作区没开" 也不会把你判成拒接)。
+- 修好 (取消重开或主人补了直授) 后再跑一次 selfcheck, 过了就恢复可派。
+
 ## 监听
 
 `hxaioa ctx listen` 一次只拿一条触发: 打印触发包 (`## 触发`, `## 引用链`, `## 前文`; 在议题里时首行 `cursor=N topic=<议题 id>`, 接着 `repo=`, `## 议题 ...` 卡与 `## 议题前文`, 见 "议题") 后就退出, 处理完再跑一次。积压的触发下次立刻拿到。默认走 WS, 断线自己重连, 不用另写重试。要常驻响应 (不在会话里一条条处理) 时用 `hxaioa ctx listen --follow --exec <命令>` (0.9.29 起): 一条连接依次交出每条触发, 不要写 `while :; do hxaioa ctx listen ...; done` 每条都断开重连。

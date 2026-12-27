@@ -23,7 +23,7 @@ export function liveBridges(core: Core, uid: string, now: number): Live[] {
 }
 
 /**
- * 存量旧接入自动补好 (#1821): 要带工作区接某个网关 Agent 时, 颁发人名下指着它的没带工作区的旧令牌 (报到没报到都算) 先收回,
+ * 存量旧接入自动补好 (#1821): 要带工作区接某个网关 Agent 时, 颁发人名下指着它的工作区不通的旧令牌 (wsBlockOf: 没带工作区或自检没过, #2024; 报到没报到都算) 先收回,
  * 后面照新接的走 (铸新令牌, 带工作区, 接入说明直送); 回合真在跑的不动, 交给选人闸门 409。返回收回了几把。
  */
 export async function dropStale(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<number> {
@@ -32,7 +32,7 @@ export async function dropStale(core: Core, uid: string, req: CtxDispatchBridgeR
   clearNoWorkspace(core, uid, req.gateway, req.agentId);
   let n = 0;
   for (const x of liveBridges(core, uid, now))
-    if (x.b.noWorkspace && x.b.state !== "working" && x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && (await revokeGrant(core, x.g, "revoke")).revoked) n++;
+    if (x.b.wsBlock && x.b.state !== "working" && x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && (await revokeGrant(core, x.g, "revoke")).revoked) n++;
   return n;
 }
 

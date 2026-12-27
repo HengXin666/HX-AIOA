@@ -93,6 +93,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   workspace("handoff-set", "更新交接包, 换对话或换人时带给下一位", SEND, { cli: "hxaioa ctx handoff set --progress 文字 --conclusions 文字 --todos 文字", http: "PUT /api/v1/ctx/handoff" }),
   workspace("provision", "开通工作区: 建在已能用的工作区旁边, 直授给自己, 并进项目映射, 放行 GitHub 仓库, 逐项核验", "provision", { cli: "hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]", http: "POST /api/v1/ctx/workspaces" }, { ...SENSITIVE, issue: "#1212" }),
   workspace("grant", "转授工作区: 把自己清单里, 颁发人机器上的工作区直授给同一颁发人颁发的另一把令牌 (或收回), 它再查清单当场带登录", "provision", { cli: "hxaioa workspaces grant|ungrant <令牌 id 或名字> <工作区...>", http: "POST /api/v1/ctx/workspaces/grant" }, { ...SENSITIVE, issue: "#1726" }),
+  workspace("check", "工作区自检: 清单里每个带登录的工作区真登录, 读一行代码, git ls-remote origin, 结果回报; 不过的人员池与两端写原因, 不可派", READ, { cli: "hxaioa workspaces selfcheck", http: "POST /api/v1/ctx/workspaces/check" }, { issue: "#2024" }),
   workspace("provision-check", "只核验开通的工作区各项配好没有, 不写", "provision", { cli: "hxaioa workspaces check <名字> [--repo owner/name] [--project 项目]", http: "POST /api/v1/ctx/workspaces" }, { issue: "#1212" }),
 
   patrol("login", "保存服务地址与群密钥并验证", KEY, { cli: "hxaioa login <服务地址> <密钥>", http: "GET /api/v1/chat-agent/me" }),
