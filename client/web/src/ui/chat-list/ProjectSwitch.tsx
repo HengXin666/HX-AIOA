@@ -52,8 +52,8 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
       <span className="flex min-w-0 items-center gap-2 px-2 py-1" data-project-title>
         {face}
         <span className="flex min-w-0 flex-col items-start leading-tight">
-          <span className="max-w-52 truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
-          <span className="max-w-52 truncate text-[11px] text-muted-foreground">{ws?.name ?? "单聊"}</span>
+          <span className="max-w-[min(13rem,100%)] truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
+          <span className="max-w-[min(13rem,100%)] truncate text-[11px] text-muted-foreground">{ws?.name ?? "单聊"}</span>
         </span>
       </span>
     );
@@ -63,10 +63,10 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
       {face}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" className="h-auto min-w-0 justify-start gap-1.5 px-2 py-1" aria-label="切换项目" title="切换项目">
+          <Button variant="ghost" className="h-auto min-w-0 shrink justify-start gap-1.5 px-2 py-1" aria-label="切换项目" title="切换项目">
             <span className="flex min-w-0 flex-col items-start leading-tight">
-              <span className="max-w-44 truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
-              <span className="max-w-44 truncate text-[11px] font-normal text-muted-foreground">{ws?.name ?? "单聊"}</span>
+              <span className="max-w-[min(11rem,100%)] truncate text-base font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
+              <span className="max-w-[min(11rem,100%)] truncate text-[11px] font-normal text-muted-foreground">{ws?.name ?? "单聊"}</span>
             </span>
             <ChevronsUpDown className="text-muted-foreground" />
             {elsewhere && <span className="size-2 shrink-0 rounded-full bg-brand" aria-label="别的项目有提醒" />}
