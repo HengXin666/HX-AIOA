@@ -43,6 +43,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   read("bundle", "取一条消息的打包上下文", READ, { cli: "hxaioa ctx bundle <seq>", http: "GET /api/v1/ctx/bundle/{seq}" }),
   read("search", "按词, 群, 作者, 时间搜消息", READ, { cli: "hxaioa ctx search <关键词> [--room 群] [--from 名字]", http: "GET /api/v1/ctx/search", web: true }),
   read("context", "装载群的共享上下文 (约束规章 skill): 第一次全文, 之后只给增删行, 没变一行沿用; 装完自动回执", READ, { cli: "hxaioa ctx context <群>", http: "GET /api/v1/ctx/context", web: true }, { issue: "#2127" }),
+  read("context-skill", "把群的共享上下文导出成标准 skill 包 (SKILL.md 与 manifest.json), 放进任意 Agent 的 skills 目录就能装", READ, { cli: "hxaioa ctx context <群> --export <目录>", http: "GET /api/v1/ctx/context/skill" }, { issue: "#2191" }),
   read("context-ack", "交回共享上下文的装载回执 (版本与方式), 群里看得到谁还没重载", READ, { cli: "hxaioa ctx context <群>", http: "POST /api/v1/ctx/context/ack" }, { issue: "#2127" }),
   msg("context-set", "改本群的共享上下文 (群层), 写明理由, 留修订记录", SEND, { cli: "hxaioa ctx context <群> --set <文件> --reason <理由>", http: "PUT /api/v1/ctx/context" }, { issue: "#2127" }),
   read("kb", "查工作区知识库", READ, { cli: 'hxaioa ctx kb "<问句>" [--source topic,handoff,pick]', http: "GET /api/v1/ctx/kb" }),
