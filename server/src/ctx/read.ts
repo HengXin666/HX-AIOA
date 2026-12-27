@@ -27,6 +27,7 @@ import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
 import { topicReach } from "./topic-scope";
 import { relayReply } from "./relay";
+import { markShare } from "./relay-share-mark";
 import { topicRows } from "../topic/points";
 
 const MAX_SEQ = Number.MAX_SAFE_INTEGER;
@@ -52,7 +53,9 @@ export async function guardedReader(c: CtxReq): Promise<CtxReader> {
   const win = task ? null : await core.ctx.store.tasksOf(g.id, Date.now(), (seq) => core.store.tsAt(seq));
   const tasks = win ? win.rooms : [task!];
   const r = await readGuard(core, { grant: g, tasks, rooms: all });
-  return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks, ...(win ? { until: win.until } : {}) }, await topicReach(core, g));
+  const reach = await topicReach(core, g);
+  markShare(core, c.req, c.url, g, tasks, reach); // 读副本回落能不能跨令牌共用, 先量 (#2101)
+  return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks, ...(win ? { until: win.until } : {}) }, reach);
 }
 
 /** 只读议题的读者 (#844): 这些议题里 before 之前最近 limit 条, 升序。 */
