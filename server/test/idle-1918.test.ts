@@ -68,3 +68,25 @@ test("#1918 GET /ctx/idle 读送达簿; 没 dispatch 或不是主人颁发的令
   await assert.rejects(idleLog(c({ uid: "u_owner", perms: ["read"], name: "x" })), /dispatch/);
   await assert.rejects(idleLog(c({ uid: "u_other", perms: ["dispatch"], name: "x" })), /主人/);
 });
+
+test("#1918 派活方是桥接进来的云 Agent (没有房间级调度令牌): @ 这个议题里真派活的人, 没有就 @ 群里派过活的人", async () => {
+  const { leadKey } = await import("../src/ctx/idle-watch");
+  const leads = new Map([[leadKey("r1", 4), ["ctx:neko"]], [leadKey("r1"), ["ctx:neko", "ctx:muse"]]]);
+  const r = idleJudge(facts({ topics: [topic(4, { by: "" }), topic(5, { by: "u_owner" })], leads }));
+  assert.deepEqual(r.items.map((i) => [i.topic, i.to]), [[4, ["ctx:neko"]], [5, ["ctx:neko", "ctx:muse"]]]);
+  assert.deepEqual(r.noTo, []);
+  const own = idleJudge(facts({ topics: [topic(5, { by: "" })], leads, dispatchers: new Map([["r1", ["pm2"]]]) }));
+  assert.deepEqual(own.items.map((i) => i.to), [["ctx:pm2"]], "本群有调度令牌时先 @ 它");
+});
+
+test("#1918 leadsOf: 取桥接最近一回合那条 @ 的发送者; 自己发的, 已不在的令牌, 不是外接令牌的不算", async () => {
+  const { leadsOf } = await import("../src/ctx/idle-run");
+  const b = (id: string, room: string, topicId: number | undefined, seq: number) => ({ g: { id }, b: { id, name: id, room, ...(topicId ? { topic: topicId } : {}), state: "idle", lastActive: 0 }, last: { seq } });
+  const src: Record<number, string> = { 1: "ctx:neko", 2: "ctx:b2", 3: "ctx:gone", 4: "user:u_owner", 5: "ctx:muse" };
+  const core = {
+    store: { bySeqs: async (seqs: number[]) => seqs.map((seq) => ({ seq, source: { id: src[seq] } })) },
+    ctx: { store: { grant: (id: string) => (id === "gone" ? null : { id, expires: NOW + 1 }) } },
+  } as never;
+  const out = await leadsOf(core, [b("b1", "r1", 4, 1), b("b2", "r1", 4, 2), b("b3", "r1", 4, 3), b("b4", "r1", 6, 4), b("b5", "r1", undefined, 5)] as never, NOW);
+  assert.deepEqual(Object.fromEntries(out), { "r1#4": ["ctx:neko"], "r1#": ["ctx:neko", "ctx:muse"] });
+});

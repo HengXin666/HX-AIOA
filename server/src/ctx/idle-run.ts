@@ -10,7 +10,7 @@ import { listTopics } from "../topic/service";
 import { swapLate } from "./auto-swap";
 import { failRows } from "./dispatch-fail";
 import type { GrantPoints } from "./grant-points";
-import { ghKey, idleDue, idleJudge, idleText, type IdleBoard, type IdleTopic } from "./idle-watch";
+import { ghKey, idleDue, idleJudge, idleText, leadKey, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
@@ -54,6 +54,23 @@ export async function ghClosed(core: Core, keys: string[]): Promise<Set<string>>
   return out;
 }
 
+/** 真派活的人 (#1918): 每个桥接最近一回合那条 @ 的发送者, 是还在的外接令牌且不是它自己; 按 "群#议题" 与 "群#" 归。 */
+export async function leadsOf(core: Core, list: ReturnType<typeof liveBridges>, now: number): Promise<Map<string, string[]>> {
+  const seqs = [...new Set(list.flatMap((x) => (x.last?.seq ? [x.last.seq] : [])))];
+  const from = new Map((seqs.length ? await core.store.bySeqs(seqs) : []).map((e) => [e.seq, e.source?.id ?? ""]));
+  const out = new Map<string, string[]>();
+  const add = (k: string, v: string) => out.set(k, [...new Set([...(out.get(k) ?? []), v])]);
+  for (const x of list) {
+    const by = x.last?.seq ? from.get(x.last.seq) : undefined;
+    if (!by?.startsWith(CTX_MENTION_PREFIX) || by === ctxMention(x.g.id)) continue;
+    const g = core.ctx.store.grant(by.slice(CTX_MENTION_PREFIX.length));
+    if (!g || g.expires <= now) continue;
+    add(leadKey(x.b.room, x.b.topic), by);
+    add(leadKey(x.b.room), by);
+  }
+  return out;
+}
+
 /** ctx.idle.scan 的 core: 主人的桥接, 调度令牌所在群的进行中议题, 派活失败记录, 看板, 议题关联的 GitHub 状态, 交给 idleJudge 判。 */
 export const scanCore =
   (core: Core) =>
@@ -62,7 +79,9 @@ export const scanCore =
     const grants = live.filter((g) => g.scope.kind === "room");
     // 议题是还在的调度令牌开的才 @ 它; 令牌过期或开的是桥接干活的, 改 @ 本群调度令牌
     const opener = new Set(live.filter((g) => g.kind !== BRIDGE_KIND).map((g) => ctxMention(g.id)));
-    const bridges = liveBridges(core, uid, now).map((x) => x.b);
+    const live2 = liveBridges(core, uid, now);
+    const bridges = live2.map((x) => x.b);
+    const leads = await leadsOf(core, live2, now);
     const dispatchers = new Map<string, string[]>();
     const leadRoom = new Map<string, string>();
     for (const g of grants) {
@@ -80,7 +99,7 @@ export const scanCore =
       board = rows.flatMap((t) => boardItemOf(t, "", byId) ?? []);
     }
     const keys = [...new Set(topics.flatMap((t) => t.links.flatMap((l) => ghKey(l.url) ?? [])))];
-    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom });
+    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads });
   };
 
 /** ctx.idle.alert 的 core: 以 "调度提醒" 的身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 回消息 seq 进送达簿。 */
