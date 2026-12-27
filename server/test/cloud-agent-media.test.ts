@@ -164,3 +164,18 @@ test("代理: 跳到对象存储的签名地址时不带令牌, 跳到 http 拒�
   const e = (await proxyMedia(plain.s, plain.id, "a1", "harkatt://k").catch((x) => x)) as { status: number };
   assert.equal(e.status, 502);
 });
+
+test("原始记录 (#2120 三): raw=1 才回上游原样, 与 messages 同序, 密钥类键隐藏; 不带时回包不变", async () => {
+  const up = [
+    { id: "m1", role: "assistant", text: "", createdAt: 1, blocks: [{ type: "weird_block", x: 1 }], accessToken: "t0", meta: { apiKey: "k", note: "n" } },
+    { id: "m2", role: "user", text: "hi", createdAt: 2 },
+  ];
+  const { s, id } = await setup(() => Response.json({ ok: true, messages: up }));
+  const plain = await s.projectMessages(id, "a1", "p1");
+  assert.equal("raw" in plain, false);
+  const page = await s.projectMessages(id, "a1", "p1", 10, undefined, true);
+  assert.equal(page.raw!.length, page.messages.length);
+  assert.deepEqual(page.raw![0], { ...up[0], accessToken: P.CLOUD_RAW_HIDDEN, meta: { apiKey: P.CLOUD_RAW_HIDDEN, note: "n" } });
+  assert.deepEqual(page.raw![1], up[1]);
+  assert.deepEqual(P.cloudRawScrub({ signedUrl: "https://s3/x?sig=1", token: "" }), { signedUrl: "https://s3/x?sig=1", token: "" });
+});
