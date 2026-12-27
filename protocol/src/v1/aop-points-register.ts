@@ -49,7 +49,7 @@ export const AOP_POINTS_REGISTER = {
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
-    input: { grant: ctx("CtxGrant"), handoff: ctx("CtxHandoff?"), cause: ctx("HandoffCause") },
+    input: { grant: ctx("CtxGrant"), handoff: ctx("CtxHandoff?"), cause: ctx("HandoffCause"), turns: list("string[]?") },
     output: { text: scalar("string") },
     core: "core:prompt-agent-handoff (server/src/ctx/register.ts)",
     issue: "#877",

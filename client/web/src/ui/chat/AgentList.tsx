@@ -1,7 +1,7 @@
-import { agentAccess, agentLine, AGENT_ME_WHO, AGENT_NOT_JOINED, AGENT_OWNER_WHO, AGENT_QUOTA_LINES, botTrigger, CTX_MENTION_PREFIX, ctxBotMentionable, ctxSourceId, ctxWorkOf, ctxOnlineOf, pollListening, pollTrigger, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, WS_RECONNECT_NO_WS, WS_RECONNECT_PENDING, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
+import { agentAccess, agentLine, AGENT_ME_WHO, AGENT_NOT_JOINED, AGENT_OWNER_WHO, AGENT_QUOTA_LINES, botTrigger, CTX_MENTION_PREFIX, ctxBotMentionable, ctxSourceId, ctxWorkOf, ctxOnlineOf, pollListening, pollTrigger, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, REPLACE_MENU_LABEL, WS_RECONNECT_NO_WS, WS_RECONNECT_PENDING, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
-import { Copy, Ellipsis, ExternalLink, MessageCircle, Pencil, RefreshCw, Settings2, UserMinus } from "lucide-react";
+import { ArrowLeftRight, Copy, Ellipsis, ExternalLink, MessageCircle, Pencil, RefreshCw, Settings2, UserMinus } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { agentBus } from "../../core/agent-bus";
@@ -16,6 +16,7 @@ import { botOnline, onlineBadge, onlineNote } from "./rail-model";
 import { useReachPoll } from "./rail-online";
 import { AGENT_PAGE, AGENT_ROW_GAP, AGENT_ROW_PX, AGENT_VIEW_PX, agentEntries, agentPage, agentRows, agentsEndLine, type AgentEntry, type AgentHead, type AgentListVariant } from "./agent-list-model";
 import { BotManage } from "./info/BotManage";
+import { AgentReplace } from "./AgentReplace";
 import { canManageAgents, type InfoWho } from "./info/model";
 import { keepWords } from "./Mentions";
 import { AgentChat } from "./MentionDelivery";
@@ -56,6 +57,7 @@ export function useAgentMenu() {
   const [ending, setEnding] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
   const [redoing, setRedoing] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
   const [managing, setManaging] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
+  const [replacing, setReplacing] = useState<InRoom<{ bot: CtxChatBot }> | null>(null);
   const [facing, setFacing] = useState<string | null>(null);
   const talk = (channel: string, o: Open) => setTalking({ ...o, channel });
   const end = (x: InRoom<{ bot: CtxChatBot }>) => ctx.dropBot(x.channel, x.bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
@@ -72,6 +74,8 @@ export function useAgentMenu() {
       { label: x.open?.label ?? "", icon: ExternalLink, hidden: !x.open, onSelect: () => x.open?.go() },
       { label: RAIL_TALK, icon: MessageCircle, hidden: !x.bot && !x.poll, onSelect: () => talk(x.channel, who) },
       { label: RAIL_MANAGE, icon: Settings2, hidden: !manage, onSelect: () => manage?.() },
+      // 无损替换 (#2153): 只给接入人, 接了网关账号的才能换
+      { label: REPLACE_MENU_LABEL, icon: ArrowLeftRight, hidden: !mine?.target, onSelect: () => mine && setReplacing({ channel: x.channel, bot: mine }) },
       SEP,
       { label: "复制名字", icon: Copy, onSelect: () => void copyText(x.name, "名字") },
       SEP,
@@ -105,7 +109,8 @@ export function useAgentMenu() {
         />
       )}
       {talking && <AgentChat channel={talking.channel} bot={talking.bot} poll={talking.poll} name={talking.name} onClose={() => setTalking(null)} />}
-      {managing && <BotManage channel={managing.channel} bot={managing.bot} onClose={() => setManaging(null)} />}
+      {managing && <BotManage channel={managing.channel} bot={managing.bot} onClose={() => setManaging(null)} onReplace={() => setReplacing(managing)} />}
+      {replacing && <AgentReplace channel={replacing.channel} bot={replacing.bot} onClose={() => setReplacing(null)} />}
       <SenderEditDialog sid={facing} onClose={() => setFacing(null)} />
     </>
   );
