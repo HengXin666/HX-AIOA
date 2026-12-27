@@ -3,7 +3,7 @@
   "near": 41,
   "files": {
     "client/android/app/src/main/java/com/hengxin/aioa/ui/ChatGroups.kt": 512,
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentConnect.kt": 539,
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentConnect.kt": 535,
     "client/web/src/ui/chat-view/dev-harness.tsx": 503,
     "protocol/src/v1/ctx.ts": 616,
     "protocol/src/v1/feed.ts": 557,

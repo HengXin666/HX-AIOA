@@ -4,9 +4,10 @@ package com.hengxin.aioa.proto
 enum class MentionKind { All, Cloud, Local, Agent, Member }
 
 // 三种 Agent (#534), 照 protocol/src/v1/agent-kinds.ts 的 AGENT_KINDS 一张表移植; 改说法或加种类只动这里, 单测逐字核对协议
-enum class AgentFamily(val wire: String, val label: String, val line: String) {
-    LOCAL("local", AgentKinds.LOCAL, "你电脑上的 Claude Code, Codex 等"),
-    CLOUD("cloud", AgentKinds.CLOUD, "云端容器里的个人助理, 发消息指挥它"),
+// mention: 这一边的机器人在 @ 选择里进哪一组
+enum class AgentFamily(val wire: String, val label: String, val line: String, val mention: MentionKind) {
+    LOCAL("local", AgentKinds.LOCAL, "你电脑上的 Claude Code, Codex 等", MentionKind.Local),
+    CLOUD("cloud", AgentKinds.CLOUD, "云端容器里的个人助理, 发消息指挥它", MentionKind.Cloud),
 }
 
 enum class CloudMode(val wire: String, val tab: String) {
@@ -14,11 +15,17 @@ enum class CloudMode(val wire: String, val tab: String) {
     POLL("poll", "定时巡群"),
 }
 
-/** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire)。 */
-enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>) {
-    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision")),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision")),
-    CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"));
+/**
+ * token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire);
+ * workspace: 能经映射接工作区 (同协议 AGENT_KIND_CAPS, #1144): 页面与接入表读这些字段, 不按种类名写分支。
+ */
+enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>, val workspace: Boolean) {
+    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), false),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), true),
+    CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"), false);
+
+    /** 拿群密钥 (定时巡群, 同协议 keyKind): 接入走 /chat/agents, 有推送 / 全量两种接法, 接入后有任务框。 */
+    val key: Boolean get() = !token
 
     /** 接网关账号, 群里交给它的事转到那个账号的对话 (同协议 AGENT_KINDS 的 bridged, #1167): 管理里才有 接的账号 / 归档 / 信息流。 */
     val bridged: Boolean get() = mode == CloudMode.USER
@@ -28,7 +35,9 @@ enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudM
 
     companion object {
         fun of(wire: String?): AgentKind? = entries.firstOrNull { it.wire == wire }
-        fun cloud(m: CloudMode): AgentKind = if (m == CloudMode.USER) CLOUD_USER else CLOUD_POLL
+        fun cloud(m: CloudMode): AgentKind = of(AgentFamily.CLOUD, m)
+        /** 哪一边 + 云端模式 -> 种类 (同协议 kindOfFamily): 本地不看模式。 */
+        fun of(f: AgentFamily, m: CloudMode): AgentKind = entries.first { it.family == f && (it.mode ?: m) == m }
     }
 }
 
@@ -101,7 +110,10 @@ enum class CloudProduct(override val wire: String, override val title: String) :
 }
 
 /** 这一类 Agent 的全部产品 (协议 FAMILY_PRODUCTS): 分类推导与旧记录靠它, 不删 id。 */
-val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
+val AgentFamily.products: List<AgentProduct> get() = when (this) {
+    AgentFamily.LOCAL -> CtxProduct.entries
+    AgentFamily.CLOUD -> CloudProduct.entries
+}
 
 /**
  * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发; 回应里缺这个字段时按协议默认 DEFAULT (#603)。
@@ -111,7 +123,10 @@ val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOC
 data class AgentFace(val avatar: String? = null, val product: String? = null, val seed: String? = null)
 
 data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
-    fun wires(f: AgentFamily): List<String> = if (f == AgentFamily.LOCAL) local else cloud
+    fun wires(f: AgentFamily): List<String> = when (f) {
+        AgentFamily.LOCAL -> local
+        AgentFamily.CLOUD -> cloud
+    }
     fun of(f: AgentFamily): List<AgentProduct> = f.products.featured(wires(f))
 
     companion object {
@@ -207,11 +222,7 @@ object AgentKinds {
     }
 
     /** 外接机器人在 @ 选择里的组: 按种类分云 Agent / 本地 Agent, 认不出的进 Agent 组。 */
-    fun mentionKind(kind: AgentKind?): MentionKind = when (kind?.family) {
-        AgentFamily.CLOUD -> MentionKind.Cloud
-        AgentFamily.LOCAL -> MentionKind.Local
-        null -> MentionKind.Agent
-    }
+    fun mentionKind(kind: AgentKind?): MentionKind = kind?.family?.mention ?: MentionKind.Agent
 
     /** @ 候选与在读行的备注: 组头已写种类, 只写谁接入 (#711, 同 Web 候选与消息头的 "X 接入")。 */
     fun issuedBy(issuer: String): String = "$issuer 接入"
