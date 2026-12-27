@@ -28,6 +28,16 @@ import {
   type SpecModelsState,
   type SpecPreview,
   type SpecSaved,
+  FEATURED_PRODUCTS,
+  MAX_SPEC_MODELS,
+  parseVendor,
+  vendorList,
+  vendorModel,
+  vendorName,
+  agentVendor,
+  vendorSteps,
+  type AgentKind,
+  type AgentProduct,
 } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
@@ -128,6 +138,12 @@ export class PromptStore implements PromptBook {
     return this.textIn(this.active(), id);
   }
 
+  /** 发给某个 Agent 的提示词按它的厂商取 (#2049): 厂商绑的模型 > 预设绑定 > 旧的全局选中。 */
+  forAgent(g: { kind: AgentKind; product?: AgentProduct | undefined }): PromptBook {
+    const model = vendorModel(this.spec, agentVendor(g));
+    return { text: (id) => this.textIn(model, id) };
+  }
+
   item(def: PromptDef): PromptItem {
     const override = this.live(def.id);
     const effective = this.text(def.id);
@@ -168,7 +184,7 @@ export class PromptStore implements PromptBook {
   }
 
   private async save(next: Overrides, spec: SpecSaved): Promise<void> {
-    const stored: Stored = spec.models.length || spec.active !== SPEC_DEFAULT ? { ...next, [SPEC_KEY]: spec } : next;
+    const stored: Stored = spec.models.length || spec.active !== SPEC_DEFAULT || Object.keys(spec.vendors ?? {}).length ? { ...next, [SPEC_KEY]: spec } : next;
     this.use(stored);
     await this.storage.put(KV_PROMPT_OVERRIDES, stored);
   }
@@ -176,7 +192,9 @@ export class PromptStore implements PromptBook {
   // ---- 特化模型 (#1780) ----
 
   modelsState(): SpecModelsState {
-    return { active: this.active(), presets: [...SPEC_PRESETS], models: this.spec.models, steps: [...SPEC_STEPS], stale: specStale(this.spec, (id) => this.base(id)) };
+    const keys = vendorList(FEATURED_PRODUCTS, Object.keys(this.spec.vendors ?? {})).flatMap((g) => g.keys);
+    const vendors = Object.fromEntries(keys.map((k) => [k, vendorModel(this.spec, k)]));
+    return { active: this.active(), presets: [...SPEC_PRESETS], models: this.spec.models, steps: [...SPEC_STEPS], stale: specStale(this.spec, (id) => this.base(id)), vendors };
   }
 
   model(id: string): SpecModel | undefined {
@@ -246,8 +264,40 @@ export class PromptStore implements PromptBook {
     if (typeof m === "string") return m;
     const up = m.extends ?? SPEC_DEFAULT;
     const models = this.spec.models.filter((x) => x.id !== id).map((x) => (x.extends === id ? { ...x, extends: up } : x));
-    await this.save(this.cache, { active: this.spec.active === id ? up : this.spec.active, models });
+    const vendors = Object.fromEntries(Object.entries(this.spec.vendors ?? {}).filter(([, v]) => v !== id));
+    await this.save(this.cache, { active: this.spec.active === id ? up : this.spec.active, models, vendors });
     return null;
+  }
+
+  // ---- 按厂商改 (#2049) ----
+
+  /** 这个厂商自己的模型 (第一次按厂商改时建的, 只有它用); 还没有为 undefined。 */
+  private vendorOwn(key: string): SpecModel | undefined {
+    const id = this.spec.vendors?.[key];
+    return this.spec.models.find((m) => m.id === id && m.vendor === key);
+  }
+
+  /** 只对这个厂商改一步: 第一次改时建一个继承它当前模型的自有模型并绑上, 之后只存 diff; 改不进去就把新建的撤掉。 */
+  async putVendorStep(key: string, step: string, text: string, by: string, check: (book: PromptBook, prompt: PromptId, full: string) => string | null, at = Date.now()): Promise<SpecModel | string> {
+    if (!parseVendor(key)) return `没有厂商 ${key}`;
+    if (!vendorSteps(key).includes(step)) return `${vendorName(key)} 收不到这一步 ${step}`;
+    const own = this.vendorOwn(key);
+    if (own) return this.putStep(own.id, step, text, by, check, at);
+    if (this.spec.models.length >= MAX_SPEC_MODELS) return `最多 ${MAX_SPEC_MODELS} 个自己的模型, 先删掉不用的`;
+    const before = this.spec;
+    let id = newId();
+    while (this.model(id)) id = newId();
+    const m: SpecModel = { id, name: `${vendorName(key)} · 我改的`, extends: vendorModel(before, key), builtin: false, note: `只给 ${vendorName(key)} 用 (提示词页按厂商改时建的)`, steps: {}, vendor: key };
+    await this.save(this.cache, { ...before, models: [...before.models, m], vendors: { ...before.vendors, [key]: id } });
+    const out = await this.putStep(id, step, text, by, check, at);
+    if (typeof out === "string" || !Object.keys(out.steps).length) await this.save(this.cache, before);
+    return out;
+  }
+
+  /** 这个厂商的一步回到它继承的正文; 没改过返回 false。 */
+  async resetVendorStep(key: string, step: string): Promise<SpecModel | string | false> {
+    const own = this.vendorOwn(key);
+    return own ? this.resetStep(own.id, step) : false;
   }
 
   /** 预览: 这个模型下每种接法拼好的接入语, 加它链上改了的每一步。 */

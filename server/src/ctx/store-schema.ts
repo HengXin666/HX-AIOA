@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { manualProducts, type CtxGrant } from "@hx-aioa/protocol";
 import { ensureColumns, stable } from "../schema";
 import { bindQuotaBook } from "../cloud-agent/quota-known";
+import { renewSchema } from "./renew-audit";
 
 // 外接令牌表的建表与一次性迁移 (拆自 store.ts, 行为不变): Hub 唤醒时 CtxStore 构造跑一次
 export const PRODUCT = "json_extract(body, '$.product')";
@@ -59,6 +60,7 @@ export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_session (gid TEXT NOT NULL, room TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
   // #816 的已带段指纹表, #854 改成只在新开对话时带后不再用
   sql.exec("DROP TABLE IF EXISTS ctx_said");
+  renewSchema(sql); // 自动重接审计 (#2142)
   return { marks, resnap: bridgeOld(sql, marks) };
 }
 
