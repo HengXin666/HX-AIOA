@@ -4,7 +4,8 @@ import { BRIDGE_REASON, IDLE_AFTER_MS, type CtxAgentBridge, type CtxDispatchBrid
 import { noteBase, swapUnstarted } from "../src/ctx/auto-swap";
 import { bridgeCore } from "../src/ctx/dispatch";
 import { idleJudge, IDLE_SPARE_MAX, type IdleFacts, type IdleTopic } from "../src/ctx/idle-watch";
-import { topicHeld } from "../src/ctx/pool";
+import { rememberQuota } from "../src/cloud-agent/quota-known";
+import { topicHeldAll } from "../src/ctx/pool";
 import { CtxStore } from "../src/ctx/store";
 import { memSql } from "./sql";
 
@@ -25,7 +26,7 @@ function setup() {
   const lines: string[] = [];
   const issue = async (name: string, agentId: string, topic: number | undefined, extra: Partial<G> = {}) => {
     const r = await store.issue(ISSUER, { kind: "cloud-user", name, scope: { kind: "room", channel: ROOM, ...(topic ? { topic } : {}) }, perms: ["read", "send", "dispatch"], ttlMs: DAY_MS });
-    const g = { ...store.grant(r.grant.id)!, target: { gateway: "gw", agentId }, workspace: true, ...extra } as G;
+    const g = { ...store.grant(r.grant.id)!, target: { gateway: "gw", agentId, accountId: `acc_${agentId}` }, workspace: true, ...extra } as G;
     store.update(g);
     return store.grant(g.id)! as G;
   };
@@ -36,7 +37,7 @@ function setup() {
     if (p === "agent.mention.forward") return [{ plugin: "t", run: async (x: { grant: CtxGrant; seq: number; text: string }) => (forwarded.push(x), { handled: true }) }];
     return [];
   };
-  const svc = { list: async () => [{ id: "gw" }] };
+  const svc = { uid: ISSUER, list: async () => [{ id: "gw" }] };
   const core = {
     l2a: { on: () => true, get: () => ({ of: () => svc }), aspects },
     ctx: { store, revoked: () => undefined },
@@ -47,11 +48,14 @@ function setup() {
   return { core, store, forwarded, asked, lines, issue };
 }
 
-const req = (agentId: string, over: Partial<CtxDispatchBridgeReq> = {}): CtxDispatchBridgeReq => ({ gateway: "gw", agentId, room: ROOM, topic: TOPIC, name: "服务端开发-新人", workspace: true, ...over });
+const req = (agentId: string, over: Partial<CtxDispatchBridgeReq> = {}): CtxDispatchBridgeReq => ({ gateway: "gw", agentId, room: ROOM, topic: TOPIC, name: "服务端开发-新人", workspace: true, auto: true, ...over });
+// 人员池读数簿里的读数: 已用 used / 8M token
+const reading = (agentId: string, used: number) => rememberQuota(ISSUER, "gw", [{ accountId: `acc_${agentId}`, meters: [{ id: "d", label: "今日额度", used, limit: 8_000_000, unit: "token" }] }]);
 
 test("#1853 同议题已有空闲的别人: 再派新人回 reused 带它的名字与状态, 不铸新令牌; 别的议题与没议题的不算", async () => {
   const t = setup();
   const idle = await t.issue("服务端开发-小统", "b1", TOPIC, { joined: NOW - 600_000 });
+  reading("b1", 1_000_000);
   const before = t.store.grants(ISSUER).length;
   const run = bridgeCore(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
   const by = t.store.grant(idle.id)!;
@@ -64,22 +68,38 @@ test("#1853 同议题已有空闲的别人: 再派新人回 reused 带它的名�
   await assert.rejects(run({ grant: by, req: req("b1") }), new RegExp(MINTED), "同一 Agent 重派交给原来的逻辑");
 });
 
+// #1929 主人原话: 指定谁就该是谁, 额度见底的人更不该被选中
+test("#1929 点名不让给议题里的别人; 自动挑人时议题里的人已用超过 85%, 用完, 读不出额度的不转给它", async () => {
+  const t = setup();
+  const by = await t.issue("服务端开发-小统", "b1", TOPIC, { joined: NOW - 600_000 });
+  reading("b1", 1_000_000);
+  const run = bridgeCore(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
+  await assert.rejects(run({ grant: by, req: req("b9", { auto: undefined }) }), new RegExp(MINTED), "点名照接点名的人");
+  reading("b1", 7_280_000);
+  await assert.rejects(run({ grant: by, req: req("b9") }), new RegExp(MINTED), "已用 91% 的不转");
+  reading("b1", 8_000_000);
+  await assert.rejects(run({ grant: by, req: req("b9") }), new RegExp(MINTED), "用完的不转");
+  const u = setup();
+  const nobook = await u.issue("服务端开发-小量", "b5", TOPIC, { joined: NOW - 600_000 });
+  await assert.rejects(bridgeCore(u.core, new URL("https://aioa.example.com/api/v1/ctx/me"))({ grant: nobook, req: req("b9") }), new RegExp(MINTED), "读不出额度的不转");
+});
+
 test("#1853 取消重开 (reconnect) 不复用; 在干与报到时限内待报到的也算, 空闲优先; 要工作区时没带工作区的老接入不算", async () => {
   const t = setup();
   const work = await t.issue("服务端开发-小寻", "b2", TOPIC, { joined: NOW - 600_000 });
   t.store.bridge({ gid: work.id, seq: 9, room: ROOM, gateway: "gw", mid: "m", state: "queued", reason: "", at: NOW - 60_000, done: 0 });
   const run = bridgeCore(t.core, new URL("https://aioa.example.com/api/v1/ctx/me"));
   await assert.rejects(run({ grant: work, req: req("b9", { reconnect: true }) }), new RegExp(MINTED));
-  assert.equal(topicHeld(t.core, ISSUER, req("b9"))?.b.state, "working");
+  assert.equal(topicHeldAll(t.core, ISSUER, req("b9"))[0]?.b.state, "working");
   await t.issue("服务端开发-小统", "b1", TOPIC, { joined: NOW - 600_000 });
-  assert.equal(topicHeld(t.core, ISSUER, req("b9"))?.b.name, "服务端开发-小统", "空闲优先");
+  assert.equal(topicHeldAll(t.core, ISSUER, req("b9"))[0]?.b.name, "服务端开发-小统", "空闲优先");
   const u = setup();
   await u.issue("前端开发-小界", "b3", TOPIC, { delivered: NOW - 60_000 });
-  assert.equal(topicHeld(u.core, ISSUER, req("b9"))?.b.state, "pending");
+  assert.equal(topicHeldAll(u.core, ISSUER, req("b9"))[0]?.b.state, "pending");
   const v = setup();
   await v.issue("前端开发-老接", "b4", TOPIC, { joined: NOW - 600_000, workspace: undefined });
-  assert.equal(topicHeld(v.core, ISSUER, req("b9")), undefined);
-  assert.ok(topicHeld(v.core, ISSUER, req("b9", { workspace: undefined, readonly: true })));
+  assert.equal(topicHeldAll(v.core, ISSUER, req("b9"))[0], undefined);
+  assert.ok(topicHeldAll(v.core, ISSUER, req("b9", { workspace: undefined, readonly: true }))[0]);
 });
 
 test("#1853 没开工自动换人: 议题里有空闲的别人就把原活转给它, 收回原令牌, 不开新桥接", async () => {
@@ -88,6 +108,7 @@ test("#1853 没开工自动换人: 议题里有空闲的别人就把原活转给
   const g = await t.issue("服务端开发-小降", "old", TOPIC, { joined: NOW - 3600_000 });
   t.store.bridge({ gid: g.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m1", state: "failed", reason: BRIDGE_REASON.unstarted, at: NOW - 600_000, done: NOW - 10 });
   const mate = await t.issue("服务端开发-小统", "b1", TOPIC, { joined: NOW - 600_000 });
+  reading("b1", 1_000_000);
   assert.equal(await swapUnstarted(t.core, { gid: g.id, seq: 25783 }, BRIDGE_REASON.unstarted), "服务端开发-小统");
   assert.equal(t.asked.length, 0, "没开新桥接");
   assert.equal(t.store.grant(g.id), null, "原令牌已收回");

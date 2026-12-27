@@ -3,7 +3,7 @@ import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs"
 import { FALLBACK_HEADER, relayable } from "./relay.mjs";
 import { agentsRelayable, agentsViaRelay } from "./relay-agents.mjs";
 
-export const VERSION = "0.9.66";
+export const VERSION = "0.9.67";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;

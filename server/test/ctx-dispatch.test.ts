@@ -24,7 +24,7 @@ function fakeGateway() {
   };
   const calls = { accountQuota: 0, meta: 0 };
   // #1158 P3: 各账号当天已用 (满 100), 与 bot2 发活回 402
-  const state = { used: { a1: 40, a2: 0 } as Record<string, number>, fail402: false };
+  const state = { used: { a1: 40, a2: 0 } as Record<string, number>, fail402: false, limit: 100 };
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = new URL(String(input)).pathname.replace("/api/v1", "");
     const k = `${init?.method ?? "GET"} ${path}`;
@@ -32,7 +32,7 @@ function fakeGateway() {
     if (k === "GET /health") return Response.json({ ok: true });
     if (k === "GET /workspace") return Response.json({ ok: true, workspace: ws });
     if (k === "GET /accounts/a1/quota") return (calls.accountQuota++, Response.json({ ok: true, accountId: "a1", quota: { dailyUsed: 40, dailyLimit: 100 } }));
-    if (k === "GET /quota") return Response.json({ ok: true, quotas: Object.entries(state.used).map(([accountId, dailyUsed]) => ({ accountId, quota: { dailyUsed, dailyLimit: 100 } })) });
+    if (k === "GET /quota") return Response.json({ ok: true, quotas: Object.entries(state.used).map(([accountId, dailyUsed]) => ({ accountId, quota: { dailyUsed: (dailyUsed * state.limit) / 100, dailyLimit: state.limit } })) });
     if (k === "POST /workspace/metadata") {
       calls.meta++;
       ws.groups = body.groups;
@@ -331,11 +331,13 @@ test("#998 调度接入: 同一级已有重名分组 Hark 时, 复用已有路�
 
 test("#1158 ?pick=1: 已接入 (AIOA使用中 下) 空闲有额度的排前, 忙的不进, 给统计; 名字不参与", async () => {
   const t = await setup();
+  // #1929: 可派要按量剩余够 1M, 这里每个账号每天 8M
+  t.gw.state.limit = 8_000_000;
   await t.gw.seed([{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g_run", name: "调度中", parentId: "g_root_aioa" }, { id: "g2", name: "待命", parentId: "g_root_aioa" }, { id: "g_root_idle", name: "未使用" }]);
   const g = t.grant(["read", "dispatch"]);
   Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: storeWith() } });
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?pick=1")));
-  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 1, working: 0, pending: 0, reusable: 0 });
+  assert.deepEqual(r.stats, { total: 2, attached: 1, idle: 1, idleWithQuota: 1, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 1, working: 0, pending: 0, reusable: 0 });
   assert.deepEqual(r.pick?.map((a) => [a.agentId, a.attached]), [["bot2", true]], "bot1 忙不进; bot2 在 AIOA使用中/待命 下算已接入");
   assert.equal(r.agents.length, 2, "原列表照给");
   const plain = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));

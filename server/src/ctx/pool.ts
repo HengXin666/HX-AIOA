@@ -1,4 +1,4 @@
-import { agentBridgeOf, agentKey, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_HELD, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxBridgeState, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { agentBridgeOf, agentKey, quotaBlock, withAgentQuota, type CloudQuotaAccount, type CtxGatewayAgent as Row, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_HELD, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxBridgeState, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -6,6 +6,8 @@ import { clearNoWorkspace, refusedAt, refusedOf } from "./dispatch-fail";
 import { ERR_BRIDGE_NO_WS, ERR_BRIDGE_READONLY } from "./constants";
 import { revokeGrant } from "./grant-points";
 import type { Bridge } from "./store";
+import type { CloudAgentService } from "../cloud-agent/service";
+import { accountReading } from "./quota-out";
 
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
 const BRIDGE_KIND = "cloud-user";
@@ -46,14 +48,37 @@ function byAgent(list: Live[]): Map<string, Live> {
 
 type Held = { room: string; topic?: number; gateway: string; agentId: string; workspace?: boolean };
 /**
- * 同议题已有接入 (#1853): 颁发人在同一群同一议题 (都没议题也算) 已有空闲, 在干, 待报到的别的 Agent 就给它 (空闲优先, 再在干, 再待报到, 同档取最近活动);
+ * 同议题已有接入 (#1853): 颁发人在同一群同一议题 (都没议题也算) 已有空闲, 在干, 待报到的别的 Agent, 空闲优先, 再在干, 再待报到, 同档取最近活动;
  * 同一 Agent 的重接交给 unjoined / dropStale / reuseBridge; 要工作区时没带工作区的老接入不算; 自动换人没换成记过的 (autoSwap, 本身卡着) 不算。
  */
-export function topicHeld(core: Core, uid: string, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Live | undefined {
+export function topicHeldAll(core: Core, uid: string, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Live[] {
   const rank = (x: Live) => states.indexOf(x.b.state);
   return liveBridges(core, uid, now)
     .filter((x) => x.b.room === req.room && x.b.topic === req.topic && states.includes(x.b.state) && !(x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId) && (!req.workspace || !!x.g.workspace) && !(x.g as CtxGrantSwap).autoSwap)
-    .sort((a, b) => rank(a) - rank(b) || b.b.lastActive - a.b.lastActive)[0];
+    .sort((a, b) => rank(a) - rank(b) || b.b.lastActive - a.b.lastActive);
+}
+
+/** 读数折成判据要的额度字段 (同人员池行, withAgentQuota)。 */
+export function readingRow(q: CloudQuotaAccount | undefined): Pick<Row, "quotaLeft" | "quotaOut" | "quotaMeters"> {
+  const r = { gateway: "", agentId: "", name: "", gatewayName: "", busy: false } as Row;
+  withAgentQuota(r, q);
+  return r;
+}
+
+/** 系统自己挑人 (#1929): 议题里已有的人也要额度可派 (pickBlock 的额度部分, 单查读数) 才转给它; 一个都不行给 undefined, 照旧接这次挑的人。 */
+export async function topicHeldUsable(core: Core, grant: CtxGrant, svc: () => CloudAgentService, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Promise<Live | undefined> {
+  for (const x of topicHeldAll(core, grant.uid, req, now, states)) {
+    const t = x.g.target!;
+    if (!quotaBlock(readingRow(await accountReading(svc(), t.gateway, t.accountId)))) return x;
+  }
+  return undefined;
+}
+
+export const POOL_ERR_AUTO = (name: string, why: string) => `${name} 不可自动派: ${why}, 换一位 (hxaioa ctx agents --pick)`;
+/** 系统自己挑的人接前再核额度 (#1929): 读不出, 已用超过 85%, 总量太小或未知都 409, 调度方换下一位。 */
+export function autoGate(name: string, q: CloudQuotaAccount | undefined): void {
+  const why = quotaBlock(readingRow(q));
+  if (why) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_AUTO(name, why));
 }
 
 /** agents 行加 bridge; 桥接在跑或待报到算忙 (网关桌面没开时快照报不了忙)。 */

@@ -3,7 +3,8 @@ import { PATH_CTX } from "./ctx-listen.mjs";
 import { PATH_CTX_AGENTS } from "./paths.gen.mjs";
 import { streamWait } from "./ctx-watch.mjs";
 import { ApiError, call, enc, quotaOpts } from "./http.mjs";
-import { PICK_LEFT_MIN, quotaAmple } from "./proto.mjs";
+import { quotaAmple } from "./proto.mjs";
+import { pickTier } from "./agents-compose.gen.mjs";
 
 export const POINT_DISPATCH_FAIL = "agent.dispatch.fail";
 // 失败原因, 与 protocol/src/v1/aop.ts agent.dispatch.fail 的 DispatchFailCause 一致
@@ -57,12 +58,12 @@ const AMPLE_BONUS = 4000;
 const ATTACHED_BONUS = 2000;
 const SAME_GROUP_BONUS = 1000;
 
-/** 候选: 不忙, 没试过, 读得出剩余额度且已用不超过 85% 的 (#1495); 额度充足的在前 (#1589), 已接入次之, 同组再次, 别组也给 (#1158, 模型都一样, 名字和分组对不上不是卡住的理由)。 */
+/** 候选: 没试过, 且按协议同一判据可派 (pickTier, #1929: 不忙, 不卡, 没拒接, 不是仅本地, 额度读得出, 已用不超过 85%, 总量不小); 额度充足的在前, 已接入次之, 同组再次, 别组也给 (#1158)。 */
 export function candidatesOf(list, origin, tried) {
   const o = list.find((a) => idOf(a) === idOf(origin)) ?? origin;
   const group = o.groupId ?? o.group;
   return list
-    .filter((a) => !a.busy && !a.quotaOut && !tried.has(idOf(a)) && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN)
+    .filter((a) => !tried.has(idOf(a)) && pickTier(a) !== undefined)
     .map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (a.attached ? ATTACHED_BONUS : 0) + (group !== undefined && (a.groupId ?? a.group) === group ? SAME_GROUP_BONUS : 0) }));
 }
 
@@ -91,11 +92,14 @@ export async function confirmed(p, body, grant, seconds, since, wait = streamWai
   return got.events.length > 0 ? { ok: true } : { ok: false, ...(failed ? { op: failed } : {}) };
 }
 
+// 点名派活 (#1929): 只认点名的人, 没接成就原样报, 不换别人
+export const namedStuck = (name, why) => `派活没成: 点名的 ${name} ${why}; 点名不换人, 要系统挑可派的人用 hxaioa ctx dispatch auto`;
+
 /**
  * 派活带换人: send(agent) 发一次; 失败或 confirm 秒内没报到就经切点定下一步, 打印 "已换 X, 原因: Y"。
- * 返回 {r, agent, attempts}; 用尽时抛错, 正文是卡点。
+ * named (#1929): 点名的只原样重试同一个 (网络 / 502), 要换人时停下报原因。返回 {r, agent, attempts}; 用尽时抛错, 正文是卡点。
  */
-export async function dispatchWithFailover(p, origin, { send, confirm = 0, log = () => {}, list }) {
+export async function dispatchWithFailover(p, origin, { send, confirm = 0, log = () => {}, list, named = false }) {
   const tried = new Set([idOf(origin)]);
   const loadList = list ?? (async () => (await call(p, "GET", `${PATH_CTX_AGENTS}?quota=1`, undefined, quotaOpts)).agents ?? []);
   let agent = origin;
@@ -126,6 +130,7 @@ export async function dispatchWithFailover(p, origin, { send, confirm = 0, log =
       log(`${nameOf(agent)} ${CAUSES[cause]}, 原样重试第 ${attempt} 次`);
       continue;
     }
+    if (named) throw new ApiError(0, `${namedStuck(nameOf(agent), CAUSES[cause])}\n${trail.join("\n")}`);
     if (out.skip || !out.to) throw new ApiError(0, `派活卡住: ${nameOf(agent)} ${CAUSES[cause]}, 没有空闲且有额度的可换\n${trail.join("\n")}`);
     const next = all.find((a) => idOf(a) === out.to);
     if (!next) throw new ApiError(0, `派活卡住: 切点给的 ${out.to} 不在可调度列表里\n${trail.join("\n")}`);
