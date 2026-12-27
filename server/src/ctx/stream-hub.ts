@@ -328,7 +328,11 @@ export class StreamHub {
       if (sub === null) return (close(ws), null);
       if (typeof sub === "string") return (close(ws, ERR_STREAM_SUB), null);
       // 读副本 (#1529): 令牌读得到的群变了 (改范围, 进出群, 群主关读), 只让变了的群作废 (#1794)
-      if (cached && att.relay) for (const f of scopeDirty(cached.sub, sub)) sendFrame(ws, f);
+      // 新订阅的读防护按需补群 (widen): 先把旧订阅判过的群补进来再比, 否则每次重算都把推过的群当成读不到了
+      if (cached && att.relay) {
+        await rewiden(cached.sub, sub);
+        for (const f of scopeDirty(cached.sub, sub)) sendFrame(ws, f);
+      }
       this.subs.set(ws, (cached = { sub, at: Date.now() }));
     }
     return cached.sub;
@@ -436,6 +440,11 @@ const reachKey = (s: StreamSub): string => {
   const r = isGrantSub(s) ? s.rd.reach : null;
   return r ? `${r.stream ? 1 : 0}|${[...r.topics].map(([id, got]) => `${id}:${got.size}`).sort().join(",")}` : "";
 };
+// 旧订阅判过的群 (读得到的与被读防护拒的) 在新订阅里重判一遍; 全量建的订阅没有 widen, 不用补
+async function rewiden(was: StreamSub, now: StreamSub): Promise<void> {
+  if (!isGrantSub(was) || !isGrantSub(now) || !now.widen || !was.rd.guard) return;
+  for (const room of new Set([...was.rd.guard.only, ...was.rd.guard.denied.keys()])) await now.widen(room);
+}
 const reachRoom = (s: StreamSub): string | null => (isGrantSub(s) && s.grant.scope.kind === "room" ? s.grant.scope.channel : null);
 
 /**
