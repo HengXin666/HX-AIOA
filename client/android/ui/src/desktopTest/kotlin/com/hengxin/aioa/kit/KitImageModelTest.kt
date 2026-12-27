@@ -119,7 +119,7 @@ class KitImageModelTest {
         while (state.ask == null) yield()
         val ask = state.ask!!
         assertEquals(1f, ask.aspect)
-        ask.done.complete(ImageBitmap(400, 400))
+        ask.done.complete(KitCut(ImageBitmap(400, 400), IntRect(0, 0, 400, 400), animate = false))
         val out = job.await()
         assertEquals(1, out.size)
         assertEquals(256, out[0].width)
@@ -149,9 +149,57 @@ class KitImageModelTest {
         assertEquals("image/jpeg", out[1].mime)
     }
 
-    private class FakeSource(val list: List<KitSourceImage>) : KitImageSource {
+    @Test
+    fun 选图管线_头像选GIF保留动画() = runBlocking {
+        val gif = byteArrayOf(0x47, 0x49, 0x46, 0x38)
+        val host = FakeSource(listOf(KitSourceImage(ImageBitmap(800, 400), "image/gif", "a.gif", gif)), animatedOut = byteArrayOf(9))
+        val state = KitImagePickerState(host)
+        val job = async { state.pick(KitPickOptions(KitCrop.Avatar, animated = true)) }
+        while (state.ask == null) yield()
+        assertTrue(state.ask!!.animated)
+        state.ask!!.done.complete(KitCut(ImageBitmap(400, 400), IntRect(100, 0, 500, 400), animate = true))
+        val out = job.await().single()
+        assertEquals("image/gif", out.mime)
+        assertEquals("a.gif", out.name)
+        assertEquals(256, out.width)
+        assertEquals(Triple(IntRect(100, 0, 500, 400), IntSize(800, 400), 256), host.cropped.single())
+        assertTrue(host.encoded.isEmpty())
+    }
+
+    @Test
+    fun 选图管线_关掉保留动画或没开动画存静图() = runBlocking {
+        val gif = byteArrayOf(0x47, 0x49, 0x46, 0x38)
+        for (opts in listOf(KitPickOptions(KitCrop.Avatar, animated = true) to false, KitPickOptions(KitCrop.Avatar) to true)) {
+            val host = FakeSource(listOf(KitSourceImage(ImageBitmap(800, 400), "image/gif", "a.gif", gif)), animatedOut = byteArrayOf(9))
+            val state = KitImagePickerState(host)
+            val job = async { state.pick(opts.first) }
+            while (state.ask == null) yield()
+            assertEquals(opts.first.animated, state.ask!!.animated)
+            state.ask!!.done.complete(KitCut(ImageBitmap(400, 400), IntRect(0, 0, 400, 400), animate = opts.second))
+            assertEquals("image/webp", job.await().single().mime)
+            assertTrue(host.cropped.isEmpty())
+        }
+    }
+
+    @Test
+    fun 选图管线_平台裁不了退回静图() = runBlocking {
+        val host = FakeSource(listOf(KitSourceImage(ImageBitmap(800, 400), "image/gif", "a.gif", byteArrayOf(1))), animatedOut = null)
+        val state = KitImagePickerState(host)
+        val job = async { state.pick(KitPickOptions(KitCrop.Avatar, animated = true)) }
+        while (state.ask == null) yield()
+        state.ask!!.done.complete(KitCut(ImageBitmap(400, 400), IntRect(0, 0, 400, 400), animate = true))
+        assertEquals("image/webp", job.await().single().mime)
+        assertEquals(1, host.cropped.size)
+    }
+
+    private class FakeSource(val list: List<KitSourceImage>, val animatedOut: ByteArray? = null) : KitImageSource {
         val encoded = mutableListOf<Pair<KitImageFormat, Int>>()
+        val cropped = mutableListOf<Triple<IntRect, IntSize, Int>>()
         override suspend fun pick(multiple: Boolean) = list
+        override suspend fun cropAnimated(raw: ByteArray, rect: IntRect, size: IntSize, edge: Int): ByteArray? {
+            cropped += Triple(rect, size, edge)
+            return animatedOut
+        }
         override suspend fun encode(bitmap: ImageBitmap, format: KitImageFormat, quality: Int): ByteArray {
             encoded += format to quality
             return ByteArray(1)
