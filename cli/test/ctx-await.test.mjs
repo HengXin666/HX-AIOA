@@ -11,8 +11,8 @@ const SELF = (seq) => evt(seq, "调度", "@白泽 做 A", "ctx:ctx_ab12");
 const hello = (cursor) => ({ t: "ctx_stream_hello", cursor, head: cursor, filter: {}, heartbeatS: 30 });
 const batch = (events, cursor = events.at(-1).cursor) => ({ t: "ctx_stream", events, cursor, head: cursor });
 const wsReqs = (srv) => srv.reqs.filter((q) => q.method === "WS" && q.path === STREAM);
-// 直连谁 (/ctx/relay, #1409) 问一次不算流的读
-const reads = (srv) => srv.reqs.filter((q) => q.method === "GET" && q.path !== `${CTX}/me` && q.path !== `${CTX}/relay`);
+// 直连谁 (/ctx/relay, #1409) 问一次不算流的读; ctx login 后的工作区自检 (#2024) 读一次清单也不算
+const reads = (srv) => srv.reqs.filter((q) => q.method === "GET" && q.path !== `${CTX}/me` && q.path !== `${CTX}/relay` && q.path !== `${CTX}/workspaces`);
 
 async function logged(handler = () => undefined, onWs = null) {
   const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : handler(r)), { ws: !!onWs });
