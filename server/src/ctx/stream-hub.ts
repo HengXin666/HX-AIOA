@@ -34,7 +34,7 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
 import { applyRelayReads, applyRelayWhole } from "./quota-fill";
 import { groupOf } from "../store";
-import { ctxRooms } from "./access";
+import { ctxRooms, guardIgnoresTasks } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
@@ -225,6 +225,9 @@ export class StreamHub {
     const key = (await core.ctx.store.activeRooms(gid, now, (seq) => core.store.tsAt(seq))).sort().join(",");
     if (this.taskSets.get(gid) === key) return;
     this.taskSets.set(gid, key);
+    // 单群令牌读防护只有 core 时原样放行 (readGuardCore), 任务群变了读得到的不变, 不让副本作废 (#2004)
+    const g = core.ctx.store.grant(gid);
+    if (g && guardIgnoresTasks(core, g)) return;
     this.dirty("tasks", { grant: gid });
   }
 
