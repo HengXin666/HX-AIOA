@@ -119,10 +119,12 @@ fun MsgCardView(
     // 分段卡片 (#861) 每段的头像与时间, 由调用方画 (我那段是账号头像, Agent 段是品牌)
     segAvatar: @Composable (MsgCardSeg) -> Unit = {},
     segTime: (Long) -> String? = { null },
+    // 回合卡里补充气泡的头像 (#29821): uid 是补充人 (旧卡没有为 null, 调用方按主人画), 由调用方画账号头像
+    insAvatar: @Composable (uid: String?, name: String) -> Unit = { _, _ -> },
 ) = Point(MsgCards.POINT) {
     val face = card.face
     if (face != null) {
-        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier, now ?: rememberTick())
+        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap, insAvatar), modifier, now ?: rememberTick())
     } else if (card.segs.isNotEmpty()) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ConvView(card.segs.map { g -> ConvSeg(g.id, g.who ?: if (g.user) "我" else "Agent", g.at?.let(segTime), g.user, { segAvatar(g) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { g.parts.forEach { Part(it, fg, text, media) } } } }, fg)
@@ -165,6 +167,7 @@ private class TurnSlots(
     val media: @Composable (List<MsgCardMedia>) -> Unit,
     val file: @Composable (MsgCardFile) -> Unit,
     val bitmap: @Composable (MsgCardMedia) -> ImageBitmap?,
+    val insAvatar: @Composable (String?, String) -> Unit,
 )
 
 /** 单个附件: 群文件照文件卡画, 按地址的照附件列表, 还在取 / 取不到的占位; 图的说明写在下面。 */
@@ -203,7 +206,7 @@ private fun TurnAlbum(run: List<MsgCardMedia>, slots: TurnSlots) {
 private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, now: Long) {
     card.parts.forEach { p ->
         when {
-            p is MsgCardPart.Note && p.ins != null -> TurnInsert(p, now)
+            p is MsgCardPart.Note && p.ins != null -> TurnInsert(p, now, slots.insAvatar)
             p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
             }
@@ -264,25 +267,29 @@ private const val INSERT_SP = 14
 
 /**
  * 主人在回合中途的补充 (#805): 整段靠右 (#827, 同 Web TurnInsert), 头行 "名字 补充 时间" 右对齐,
- * 原话画成和自己发言同一种气泡 (kit liuliBubbleMaterial(mine) + 气泡外形), 最宽约 85%, 一直展开。
+ * 原话画成和自己发言同一种气泡 (kit liuliBubbleMaterial(mine) + 气泡外形), 最宽约 85%, 一直展开; 气泡右边画补充人头像 (#29821, 同群里自己发言)。
  */
 @Composable
-private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
+private fun TurnInsert(p: MsgCardPart.Note, now: Long, avatar: @Composable (String?, String) -> Unit) {
     val c = Aioa.colors
     val mat = liuliBubbleMaterial(mine = true)
     val clip = remember { LiuliBubbleClip(ChatGroup.Last, mine = true) }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(p.by ?: INSERT_WHO, c.text, TIME_SP, weight = FontWeight.Medium)
-            Text(INSERT, c.textSecondary, TIME_SP)
-            MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Spacer(Modifier.weight(1f - INSERT_MAX))
-            Box(Modifier.weight(INSERT_MAX, fill = false).background(mat.bg, clip).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) {
-                Text(p.text, mat.fg, INSERT_SP, maxLines = Int.MAX_VALUE)
+    val name = p.by ?: INSERT_WHO
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, c.text, TIME_SP, weight = FontWeight.Medium)
+                Text(INSERT, c.textSecondary, TIME_SP)
+                MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Spacer(Modifier.weight(1f - INSERT_MAX))
+                Box(Modifier.weight(INSERT_MAX, fill = false).background(mat.bg, clip).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) {
+                    Text(p.text, mat.fg, INSERT_SP, maxLines = Int.MAX_VALUE)
+                }
             }
         }
+        avatar(p.uid, name)
     }
 }
 

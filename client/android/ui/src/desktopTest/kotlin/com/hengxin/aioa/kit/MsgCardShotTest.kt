@@ -149,7 +149,7 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<Str
             override fun before(msg: ChatMsg): (@Composable () -> Unit)? = above(msg)
             override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = turns[msg.id.removePrefix("t-")]?.let { card ->
                 { fg: Color ->
-                    MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) }, bitmap = { m -> CAT.takeIf { m.file != null } }, now = TURN_NOW)
+                    MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) }, bitmap = { m -> CAT.takeIf { m.file != null } }, now = TURN_NOW, insAvatar = { _, n -> KitAvatar(n, SEG_AVATAR, Face.Person(null)) })
                 }
             }
         }

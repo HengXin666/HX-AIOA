@@ -25,6 +25,8 @@ export const QUERY_SEQS = "seqs";
 // ?via=<卡片 seq>: 能读到这张卡片的人就能读它 refs 里的消息; 卡片里套的卡片用 via=外层,内层, 最多 BUNDLE_VIA_DEPTH 层
 export const QUERY_VIA = "via";
 export const BUNDLE_VIA_DEPTH = 2;
+// &id=<事件 id> (#2143): 卡落定, 回执并卡, 撤回都是同 id 换新 seq, 旧 seq 查不到; 引用快照带 id, 按 id 兜底取当前版 (同样按读权限过滤)
+export const QUERY_ID = "id";
 export type EventsBySeqs = { events: Envelope[] };
 
 // 单聊 (#133): 群名由双方账号 id 字典序拼成, 两人都是普通成员
@@ -98,7 +100,7 @@ export type MsgCardPart = (
   | { type: "markdown"; text: string; fold?: boolean }
   | { type: "steps"; steps: MsgCardStep[] }
   | { type: "media"; media: MsgCardMedia[] }
-  | { type: "note"; tone: "info" | "danger"; text: string; ins?: number; by?: string }
+  | { type: "note"; tone: "info" | "danger"; text: string; ins?: number; by?: string; uid?: string }
 ) & MsgCardTimes;
 // 回合卡的显示模型 (#687): 服务端每次改卡时按 turnFace 算好写进卡里, 两端只读字段画, 不再自己推
 // upd 是卡上内容最近一次变的时间 (卡头 "更新于"), live 是上游此刻在做什么 (#712, 思考 / 正在执行 X), liveAt 是 live 最近一次变的时间
@@ -172,9 +174,10 @@ function partOf(p: Record<string, unknown>): MsgCardPart | null {
   if (p.type === "markdown") return typeof p.text === "string" && p.text.trim() ? { type: "markdown", text: p.text.slice(0, MAX_CARD_TEXT), ...(p.fold === true ? { fold: true } : {}) } : null;
   if (p.type === "note") {
     if (!short(p.text)) return null;
-    // ins / by (#805): 主人在回合进行中的补充, 插在时间线上; ins 是那条补充消息的 seq
+    // ins / by (#805): 主人在回合进行中的补充, 插在时间线上; ins 是那条补充消息的 seq; uid 是补充人, 卡里气泡画他的头像 (#29821)
     const by = short(p.by);
-    return { type: "note", tone: p.tone === "danger" ? "danger" : "info", text: short(p.text)!, ...(typeof p.ins === "number" && p.ins > 0 ? { ins: p.ins } : {}), ...(by ? { by } : {}) };
+    const uid = short(p.uid);
+    return { type: "note", tone: p.tone === "danger" ? "danger" : "info", text: short(p.text)!, ...(typeof p.ins === "number" && p.ins > 0 ? { ins: p.ins } : {}), ...(by ? { by } : {}), ...(uid ? { uid } : {}) };
   }
   const list = Array.isArray(p.steps) ? p.steps : Array.isArray(p.media) ? p.media : [];
   if (p.type === "steps") {
@@ -230,7 +233,7 @@ const TURN_STATE_TONE: Record<MsgCardState, ViewTone> = { going: "primary", done
 // 上游此刻在做什么 (#712) 最多这么长; 落定后不再显示
 export const TURN_LIVE_MAX = 120;
 /** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
-export type TurnStep = { op: "append"; parts: MsgCardPart[] } | { op: "insert"; seq: number; by: string; text: string; at: number } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
+export type TurnStep = { op: "append"; parts: MsgCardPart[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
 /** 卡头: 标题 (这回合回的是哪句), 谁 (色条按它), 开始时间; src 是发起这回合的那条 @ 的 seq (#712, 两端按它取完整执行记录)。 */
 export type TurnHead = { title: string; who: string; at: number; src?: number };
 
@@ -349,7 +352,7 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
   } else if (step.op === "insert") {
     // 补充插在时间线上 (#805): 同一条补充只插一次; 已落定的回合因补充接着做, 回到进行中
     if (!parts.some((p) => p.type === "note" && p.ins === step.seq)) {
-      parts.push({ type: "note", tone: "info", text: step.text.replace(/\s+/g, " ").trim().slice(0, MAX_CARD_SHORT), ins: step.seq, by: step.by.slice(0, MAX_CARD_SHORT), at: step.at });
+      parts.push({ type: "note", tone: "info", text: step.text.replace(/\s+/g, " ").trim().slice(0, MAX_CARD_SHORT), ins: step.seq, by: step.by.slice(0, MAX_CARD_SHORT), ...(step.uid ? { uid: step.uid.slice(0, MAX_CARD_SHORT) } : {}), at: step.at });
       live.upd = now;
       if (state !== "going") [state, end] = ["going", undefined];
     }

@@ -107,12 +107,14 @@ internal class GroupHandler(
     // 桥接线程 (#861) 里的各条缩进并画竖线, 与群流分开
     override fun inThread(msg: ChatMsg): Boolean = gr.threadMsgs.containsKey(msg.id)
     override fun threadGap(msg: ChatMsg): Boolean = gr.threadMsgs[msg.id] == true
+    override fun turnLink(msg: ChatMsg): Boolean = gr.turnLink.containsKey(msg.id)
     // 框的块头 (#904, 切点 ui.chat.thread.multi) 画在框里第一条露出的消息上方; 回合卡不再收进最新卡, 各在原位
     override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
         // 云 Agent 消息版式 顶到最新 (#1835): 卡原位置一行淡提示 "Hark 的消息已移到最新 ↓ (14:52 更新)", 点了跳过去闪一下
         val h = gr.turnMoved[msg.id]
         val name = h?.let { x -> gr.idOfSeq(x.card)?.let { gr.source[it] }?.let { Names.of(it) } ?: x.from }
-        val moved: (@Composable () -> Unit)? = if (h == null) null else ({ com.hengxin.aioa.kit.KitTurnMovedHint(name.orEmpty(), MsgCards.timeText(h.upd, rememberNow()), { g.jumpTo(h.card) }) })
+        // 离得近 (#29821): 不写那行字, 画虚线起点, 中间几条由 turnLink 接着画到卡
+        val moved: (@Composable () -> Unit)? = if (h == null) null else ({ com.hengxin.aioa.kit.KitTurnMovedHint(name.orEmpty(), MsgCards.timeText(h.upd, rememberNow()), { g.jumpTo(h.card) }, near = h.near) })
         val t = gr.threadRows[msg.id] ?: return moved
         return { moved?.invoke(); ThreadFoldRow(t.label, t.open, t.toggle) { gr.toggleThread(t.key) } }
     }
@@ -160,7 +162,7 @@ internal class GroupHandler(
     override fun extras(): List<ChatAction> = extras
     override fun onReachTop() = g.loadOlder()
     override fun onUnreadAbove() = unreadAbove()
-    override fun onQuote(id: String) { seqOf(id)?.let(g::jumpTo) }
+    override fun onQuote(id: String) { seqOf(id)?.let { s -> g.jumpTo(s, g.replyIdOf(s)) } }
 
     // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认
     override fun avatar(who: Who): (@Composable (Dp) -> Unit) =
@@ -226,6 +228,8 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                     // 分段卡片 (#861): 我那段是账号头像, Agent 段按名字认品牌
                     segAvatar = { s -> if (s.user) SelfAvatar(CONV_AVATAR) else com.hengxin.aioa.kit.KitAvatar(s.who.orEmpty(), CONV_AVATAR, com.hengxin.aioa.kit.Face.Agent(com.hengxin.aioa.kit.brandOf(s.who.orEmpty(), ""))) },
                     segTime = ::hhmm,
+                    // 回合卡里的补充气泡带补充人头像 (#29821); 旧卡没记 uid 时按主人画
+                    insAvatar = { uid, name -> if (uid != null) PersonFace(uid, name, CONV_AVATAR) else SelfAvatar(CONV_AVATAR) },
                 )
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }

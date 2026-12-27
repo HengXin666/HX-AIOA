@@ -18,6 +18,7 @@ import { usePlaceLine } from "../ProfileParts";
 import { AddMenu } from "../connect/AddMenu";
 import { AgentsPage } from "./agents";
 import { AlbumPage, FilesPage, useGroupFiles } from "./files";
+import { ContextPage } from "./context";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
 import { MembersPage, useMembers } from "./members";
@@ -151,13 +152,15 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
     case "invite":
       return <InvitePage channel={meta.channel} />;
     case "files":
-      return <FilesPage channel={meta.channel} />;
+      return <FilesPage channel={meta.channel} context={infoRows(who).includes("context")} />;
     case "album":
       return <AlbumPage channel={meta.channel} />;
     case "search":
       return <SearchPage channel={meta.channel} />;
     case "mail":
       return <MailPrefsPage />;
+    case "context":
+      return <ContextPage channel={meta.channel} />;
   }
 }
 

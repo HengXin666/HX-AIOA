@@ -51,7 +51,7 @@ fun ReleaseNotesView(versionName: String, lines: List<NoteItem>, onClose: (() ->
                 KitTagChip(it, it.tone.color(c.textSecondary))
                 Spacer(Modifier.height(10.dp))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { items.forEach { NoteBlock(it.text) } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { items.forEach { NoteBlock(it.text, it.tag?.tone?.color(c.text) ?: c.text) } }
         }
         if (lines.size > MAX_LINES_SHOWN) {
             Spacer(Modifier.height(12.dp))
@@ -66,13 +66,13 @@ fun ReleaseNotesView(versionName: String, lines: List<NoteItem>, onClose: (() ->
 
 /** 画廊与截图的样例: 两条新功能, 一条修复。 */
 val RELEASE_NOTES_SAMPLE = listOf(
-    NoteItem("群聊里长按消息可以贴表情, 气泡下显示表情和人数", KitTag("新功能", KitTone.Success)),
-    NoteItem("我 → 更新 → 更新动态 能看全部版本, 与网页同一份", KitTag("新功能", KitTone.Success)),
+    NoteItem("群聊里长按消息可以贴表情, 气泡下显示表情和人数", KitTag("新增", KitTone.Success)),
+    NoteItem("我 → 更新 → 更新动态 能看全部版本, 与网页同一份", KitTag("新增", KitTone.Success)),
     NoteItem("回合卡收起后头像不再错位", KitTag("修复", KitTone.Warning)),
 )
 
 @Composable
-private fun NoteBlock(text: String) {
+private fun NoteBlock(text: String, color: androidx.compose.ui.graphics.Color) {
     val c = Aioa.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.accent.copy(alpha = ITEM_BG_ALPHA)).padding(horizontal = 14.dp, vertical = 12.dp),
@@ -80,6 +80,7 @@ private fun NoteBlock(text: String) {
     ) {
         Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(c.accent))
         Spacer(Modifier.width(10.dp))
-        Paragraph(text, c.text, BODY_SP)
+        // 文字色跟大类走 (#2076): 更新绿, 修改橙
+        Paragraph(text, color, BODY_SP)
     }
 }

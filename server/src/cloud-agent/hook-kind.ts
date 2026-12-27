@@ -1,8 +1,8 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_VPS_HEADER, CLOUD_AGENT_MESSAGE_LIMIT, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_EVENTS, HXOA_PLUGIN, type CloudAgentHookVps } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_VPS_HEADER, CLOUD_AGENT_MESSAGE_LIMIT, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_EVENTS, CLOUD_AGENT_RUN_STARTED, HXOA_PLUGIN, type CloudAgentHookVps } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { BridgeWatch } from "./bridge-watch";
 import { gwHitsDone, parseGwHits, withGwHits, type GwHit } from "./gw-prefetch";
-import { HEADER_HOOK_FETCH, HEADER_HOOK_HITS, HOOK_FETCH_MS, type HookFetch } from "./hook-worker";
+import { HEADER_HOOK_FETCH, HEADER_HOOK_HITS, HEADER_HOOK_QUIET, HOOK_FETCH_MS, HOOK_QUIET_MS, type HookFetch, type HookQuiet } from "./hook-worker";
 import { PREFIX } from "./service";
 import type { CloudAgentHub } from "./plugin";
 import { bareId } from "./render";
@@ -61,6 +61,22 @@ export function hookVps(core: Core, gateway: string, replyTo: string, now = Date
   return base ? { replyTo, watch: w.id, base, until: w.vpsUntil } : null;
 }
 
+/**
+ * 安静会话 (#2145, 处理后读): 网关自己的 run.started 带着会话, 这一条没对上转发, 会话也不是桥接会话 (没过期的接入目标指着它, 也没有群记着它),
+ * 它的 run.started 进主 Hub 什么都不做; 给 Worker 一段时限, 同会话的 run.started 在 Worker 当场回 200。别的种类, 对上转发的, 认不出会话的给 null。
+ */
+export function hookQuiet(core: Core, gateway: string, body: Body | null, now = Date.now()): HookQuiet | null {
+  const accountId = str(body?.accountId), projectId = str(body?.projectId), replyTo = str(body?.replyTo);
+  const hub = hubOf(core), store = core.ctx?.store;
+  const uid = hub && store && accountId && projectId && str(body?.type) === CLOUD_AGENT_RUN_STARTED && str(body?.via) !== "hxoad" ? hub.ownerOf(gateway) : null;
+  if (!uid || !store || (replyTo && (store.bridgeByMid(gateway, replyTo) || store.bridgeByMid(gateway, bareId(replyTo))))) return null;
+  const mine = store.grants(uid).filter((g) => g.target?.gateway === gateway && g.expires > now);
+  if (mine.some((g) => g.target?.projectId === projectId)) return null;
+  const ids = new Set(mine.map((g) => g.id));
+  if (store.sql.exec<{ gid: string }>("SELECT gid FROM ctx_session WHERE account = ? AND project = ?", accountId, projectId).toArray().some((r) => ids.has(r.gid))) return null;
+  return { accountId, projectId, until: now + HOOK_QUIET_MS };
+}
+
 /** 这次回调所在会话的取会话地址 (#23241): 网关自己的回调带着 accountId / projectId 时给 Worker 记下, 同会话下一次回调由它先取; 认不出会话或接入不在给 null。 */
 export async function hookFetchOf(core: Core, gateway: string, body: Body | null): Promise<HookFetch | null> {
   const accountId = str(body?.accountId), projectId = str(body?.projectId);
@@ -99,9 +115,11 @@ export async function hookRoute(core: Core, req: Request, gateway: string, run: 
   if (req.headers.get(CLOUD_AGENT_HOOK_VPS_HEADER) !== ON || !res.ok || !body || str(body.via) === "hxoad") return res;
   const vps = hookVps(core, gateway, str(body.replyTo));
   const fetch = req.headers.get(HEADER_HOOK_FETCH) === ON ? await hookFetchOf(core, gateway, body) : null;
-  if (!vps && !fetch) return res;
+  const quiet = hookQuiet(core, gateway, body);
+  if (!vps && !fetch && !quiet) return res;
   const out = new Response(res.body, res);
   if (vps) out.headers.set(CLOUD_AGENT_HOOK_VPS_HEADER, JSON.stringify(vps));
   if (fetch) out.headers.set(HEADER_HOOK_FETCH, JSON.stringify(fetch));
+  if (quiet) out.headers.set(HEADER_HOOK_QUIET, JSON.stringify(quiet));
   return out;
 }

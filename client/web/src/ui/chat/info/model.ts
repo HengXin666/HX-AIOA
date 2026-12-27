@@ -3,7 +3,7 @@ import { CONNECT_OPTIONS, CONNECT_SCOPE_CHOICE, CTX_PERM_LABEL, CTX_PERM_PRESET_
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "workspace", "workflows", "settings", "invite", "files", "album", "search", "mail"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "workspace", "workflows", "settings", "invite", "files", "album", "search", "mail", "context"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
@@ -17,6 +17,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   album: "群相册",
   search: "查找记录",
   mail: "邮件设置",
+  context: "共享上下文",
 };
 export const INFO_ROOT_TITLE = "群信息";
 export const INFO_DM_TITLE = "聊天信息";
@@ -40,7 +41,8 @@ export function parseInfo(path: readonly string[]): { channel: string; page: Inf
 /** 群信息页与子页的路径段 (给 nav("chat", ...) 用)。 */
 export const infoPath = (channel: string, page?: InfoPage | null): string[] => (page ? [channel, INFO_SEG, page] : [channel, INFO_SEG]);
 /** 返回: 子页回群信息页, 群信息页回会话。 */
-export const infoBack = (channel: string, page: InfoPage | null): string[] => (page ? [channel, INFO_SEG] : [channel]);
+/** 返回: 共享上下文回群文件 (入口在那里, #2127)。 */
+export const infoBack = (channel: string, page: InfoPage | null): string[] => (page === "context" ? [channel, INFO_SEG, "files"] : page ? [channel, INFO_SEG] : [channel]);
 
 export type ChatRole = "owner" | "admin" | "member";
 /** 看这一页的人: 主人 (母号), 在本群的身份, 会话形态。 */
@@ -72,7 +74,7 @@ export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm 
 /** 群主 (主人算) 与群管理员能改本群的工作区映射, 同服务端 perm.check mapping.set (#612 P5)。 */
 export const canEditMapping = (w: InfoWho): boolean => admin(w) && isGroupChat(w);
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "album" | "agents" | "workspace" | "workflows" | "notify" | "pinned" | "settings" | "mail";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "album" | "agents" | "workspace" | "workflows" | "notify" | "pinned" | "settings" | "mail" | "context";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -90,6 +92,8 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   pinned: () => true,
   settings: (w) => settingItems(w).length > 0,
   mail: (w) => w.mail && w.accountOwner,
+  // 共享上下文 (#2127): 入口在群文件页顶部, 群聊都有
+  context: (w) => isGroupChat(w),
 };
 /** 群信息页的行 (按身份); 提醒与置顶就地改 (同微信 "消息免打扰" "置顶聊天"), 其余点开对应子页。 */
 export const infoRows = (w: InfoWho): InfoRow[] => (Object.keys(ROWS) as InfoRow[]).filter((r) => ROWS[r](w));
@@ -108,6 +112,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   pinned: null,
   settings: "settings",
   mail: "mail",
+  context: "context",
 };
 /** 子页能不能打开: 有一行通向它才行 (直接打开别人看不到的子页时回群信息页)。 */
 export const pageAllowed = (w: InfoWho, page: InfoPage): boolean => infoRows(w).some((r) => ROW_PAGE[r] === page);
