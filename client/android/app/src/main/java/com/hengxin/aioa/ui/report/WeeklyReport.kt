@@ -12,7 +12,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,7 +41,6 @@ import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.CardState
 import com.hengxin.hxui.Chip
 import com.hengxin.hxui.CountUp
-import com.hengxin.hxui.Panel
 import com.hengxin.hxui.SoftTag
 import com.hengxin.hxui.StateBody
 import com.hengxin.hxui.Text
@@ -51,7 +48,6 @@ import com.hengxin.hxui.enter
 import com.hengxin.hxui.hxPalette
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.hxui.PageFrame
-import com.hengxin.hxui.StackBars
 import com.hengxin.aioa.ui.chat.Names
 import com.hengxin.aioa.ui.chat.Senders
 import kotlinx.coroutines.Dispatchers
@@ -94,9 +90,12 @@ fun WeeklyReport(chat: ChatModel, onBack: () -> Unit) {
         val today = LocalDate.now()
         val cur = daysCounted(first, report.days, today)
         val prevFirst = span.first(first, 1)
-        Hero(report, state, perDayText("前台时长", "分", DayAvg(report.usage.totalMs / MIN_MS, cur), DayAvg(report.prevUsageMs / MIN_MS, recordedDays(prevFirst, report.usageSince, zone))), Modifier.enter(0))
+        val kpis = listOf(WeekKpi(report.usage.opens, "打开次数"), WeekKpi(report.msgs.total, "条消息"), WeekKpi(report.msgs.peers.size, "个交流对象"), WeekKpi(report.sum(Tally.REQ).toInt(), "次请求"))
+        val usagePerDay = perDayText("前台时长", "分", DayAvg(report.usage.totalMs / MIN_MS, cur), DayAvg(report.prevUsageMs / MIN_MS, recordedDays(prevFirst, report.usageSince, zone)))
+        WeekHero((report.usage.totalMs / MIN_MS).toInt(), usagePerDay, kpis, report.usage.minutes, state.takeIf { it != UsageState.READY }?.let(::emptyUsage), Modifier.enter(0))
         Usage(report, state, Modifier.enter(1))
-        Messages(report, perDayText("消息", "条", DayAvg(report.msgs.total.toLong(), cur), DayAvg(report.prevMsgs.toLong(), span.days(prevFirst))), Modifier.enter(2))
+        val m = report.msgs
+        WeekMessages(WeekMsgCounts(m.mine, m.agent, m.human, m.viewed, m.groups, m.perDay), perDayText("消息", "条", DayAvg(m.total.toLong(), cur), DayAvg(report.prevMsgs.toLong(), span.days(prevFirst))), Modifier.enter(2))
         People(report, Modifier.enter(3))
         Configs(counts, Modifier.enter(4))
         Local(report, Modifier.enter(5))
@@ -122,40 +121,6 @@ private fun Header(first: LocalDate, back: Int, pick: (Int) -> Unit) {
 }
 
 @Composable
-private fun Hero(r: WeekReport, state: UsageState, perDay: String, modifier: Modifier) {
-    val c = Aioa.colors
-    val pal = hxPalette()
-    val mins = (r.usage.totalMs / MIN_MS).toInt()
-    Section("这一周, 你在 HX-AIOA 上", modifier) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            CountUp(mins / 60, 44, c.text)
-            Text("小时", c.textSecondary, 15, Modifier.padding(bottom = 8.dp))
-            CountUp(mins % 60, 44, c.text, delayMs = 100)
-            Text("分", c.textSecondary, 15, Modifier.padding(bottom = 8.dp))
-        }
-        Text("前台时长", c.textSecondary, 13)
-        // 总量随计入天数变, 不对上周总量算涨跌着色 (#2041 收尾), 归一到每天并写明分子分母
-        Text(perDay, c.textSecondary, 12, maxLines = 3)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Kpi(r.usage.opens, "打开次数", c.text, Modifier.weight(1f))
-            Kpi(r.msgs.total, "条消息", c.text, Modifier.weight(1f))
-            Kpi(r.msgs.peers.size, "个交流对象", c.text, Modifier.weight(1f))
-            Kpi(r.sum(Tally.REQ).toInt(), "次请求", c.text, Modifier.weight(1f))
-        }
-        if (state != UsageState.READY) return@Section Text(emptyUsage(state), c.textSecondary, 13, maxLines = 3)
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            WeekClock(r.usage.minutes, pal.chart2, pal.chart5, pal.chart4, Modifier.size(260.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CountUp(mins, 20, c.text, delayMs = 200)
-                    Text("分钟", c.textSecondary, 11)
-                }
-            }
-        }
-        Text("每一圈是一天 (内圈周一), 每一格是一小时, 越亮用得越久", c.textSecondary, 11, maxLines = 2)
-    }
-}
-
-@Composable
 private fun Usage(r: WeekReport, state: UsageState, modifier: Modifier) {
     val c = Aioa.colors
     val pal = hxPalette()
@@ -176,41 +141,6 @@ private fun Usage(r: WeekReport, state: UsageState, modifier: Modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { listOf("0 点", "6 点", "12 点", "18 点", "23 点").forEach { Text(it, c.textSecondary, 11) } }
     }
 }
-
-@Composable
-private fun Messages(r: WeekReport, perDay: String, modifier: Modifier) {
-    val c = Aioa.colors
-    val pal = hxPalette()
-    val m = r.msgs
-    val incoming = m.agent + m.human
-    val colors = listOf(pal.chart5, pal.chart2, pal.chart3)
-    Section("02 消息", modifier) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Donut(listOf(m.mine to colors[0], m.agent to colors[1], m.human to colors[2]), Modifier.size(200.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CountUp(m.total, 30, c.text)
-                    Text("条消息", c.textSecondary, 11)
-                }
-            }
-        }
-        Text(perDay, c.textSecondary, 12, maxLines = 3)
-        Legend(listOf("我发出 ${m.mine}" to colors[0], "Agent 发来 ${m.agent}" to colors[1], "真人发来 ${m.human}" to colors[2]))
-        StackBars(
-            m.perDay.map { d -> d.map(Int::toFloat) }, colors, current = -1, labels = DAYS.map { "周$it" },
-            line = List(r.days) { d -> viewedOf(m.perDay[d], m.viewed, incoming).toFloat() }, height = WEEK_BARS_H,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("$incoming → ${m.viewed}", "别人发来 → 我看过" + if (incoming > 0) " (${m.viewed * PCT / incoming}%)" else "", Modifier.weight(1.4f))
-            Stat(if (m.total > 0) "${m.agent * PCT / m.total}%" else "-", "由 Agent 发出", Modifier.weight(1f))
-            Stat("${m.groups}", "个群有动静", Modifier.weight(1f))
-        }
-        Text("白线按每天别人发来的比例摊开 \"我看过的\", 只是示意", c.textSecondary, 11, maxLines = 2)
-    }
-}
-
-/** 每天 "我看过的" 没有逐天记录, 按当天别人发来的占比把一周总数摊开。 */
-private fun viewedOf(day: IntArray, viewed: Int, incoming: Int): Int =
-    if (incoming <= 0) 0 else (day[1] + day[2]) * viewed / incoming
 
 @Composable
 private fun People(r: WeekReport, modifier: Modifier) {
@@ -332,45 +262,6 @@ private fun Github(chat: ChatModel, r: WeekReport, modifier: Modifier) {
 }
 
 private const val HEAT_LEVELS = 4
-
-@Composable
-internal fun Section(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    // 小节标题放在卡片外, 与卡片里的字同一条竖线 (16), 同设置分组 (#230)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, Aioa.colors.textSecondary, 13, Modifier.padding(start = 16.dp), weight = FontWeight.Medium)
-        Panel(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-        }
-    }
-}
-
-@Composable
-private fun Kpi(n: Int, label: String, tone: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(AioaShape.control)).background(Aioa.colors.surfaceAlt).padding(12.dp)) {
-        CountUp(n, 18, tone)
-        Text(label, Aioa.colors.textSecondary, 11)
-    }
-}
-
-@Composable
-internal fun Stat(value: String, label: String, modifier: Modifier) {
-    Column(modifier) {
-        Text(value, Aioa.colors.text, 18, weight = FontWeight.SemiBold)
-        Text(label, Aioa.colors.textSecondary, 11, maxLines = 2)
-    }
-}
-
-@Composable
-internal fun Legend(items: List<Pair<String, Color>>) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items.forEach { (label, color) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(AioaShape.tag / 3)).background(color))
-                Text(label, Aioa.colors.textSecondary, 12)
-            }
-        }
-    }
-}
 
 internal fun bytes(n: Long): String = when {
     n >= 1L shl 30 -> "%.1f GB".format(n / (1L shl 30).toDouble())

@@ -102,7 +102,7 @@ private fun Overview() {
                 Tile.MEM -> StatCard("memory-stick", "内存", mem, "%", delta = host, source = src)
                 Tile.TEMP -> TempCard(temp)
                 Tile.DISK -> StatCard("hard-drive", "存储", 72f, "%", delta = "5.8 / 8 TB", source = "Beszel")
-                Tile.NET -> StatCard("activity", "今日消息", 18f, "条", delta = "比昨天 +3", source = "HX-AIOA")
+                Tile.NET -> StatCard("activity", "今日消息", 18f, "条", delta = "18 条 / 6 个群", source = "HX-AIOA")
             }
         }
         Section("需要我")

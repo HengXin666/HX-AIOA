@@ -78,7 +78,7 @@ svg text{font-family:inherit}
       <div>
         <div class="kicker">这一周, 你在 HX-AIOA 上<i></i></div>
         <div class="big num"><span id="fgH" data-n="0">0</span><small>小时</small><span id="fgM" data-n="0">0</span><small>分</small></div>
-        <div class="sub" style="margin-top:8px">前台时长 <span class="delta">比上周 +18%</span></div>
+        <div class="sub" style="margin-top:8px">前台时长 <span class="delta">平均每天 104 分 (312 分 / 3 天)</span></div>
         <div class="kpis">
           <div class="kpi"><div class="v num" data-n="63">0</div><div class="l">打开次数</div></div>
           <div class="kpi"><div class="v num" data-n="1284">0</div><div class="l">条消息往来</div></div>
@@ -221,7 +221,7 @@ parts.forEach(([v,c],i)=>{const len=2*Math.PI*r,seg=v/tot*len-4,c1=el(s,"circle"
 c1.style.transition=`stroke-dasharray 1.2s ease ${i*200}ms`;requestAnimationFrame(()=>requestAnimationFrame(()=>c1.setAttribute("stroke-dasharray",`${seg} ${len}`)));a+=v/tot*Math.PI*2});
 el(s,"circle",{cx,cy,r:r-34,fill:"none",stroke:C.line,"stroke-dasharray":"2 6"});
 el(s,"text",{x:cx,y:cy+6,"text-anchor":"middle",fill:"#eef2f7","font-size":42,"font-weight":700,class:"num"},"1,284");
-el(s,"text",{x:cx,y:cy+30,"text-anchor":"middle",fill:C.t2,"font-size":12},"条消息 · 比上周 +9%")})();
+el(s,"text",{x:cx,y:cy+30,"text-anchor":"middle",fill:C.t2,"font-size":12},"条消息 · 平均每天 62 条")})();
 // 每天堆叠柱 + 我看过的折线
 (function(){const s=document.getElementById("stack"),W=560,H=175,data=D.map(()=>[30+rnd()*30|0,70+rnd()*60|0,25+rnd()*30|0]),tot=data.map(d=>d[0]+d[1]+d[2]),mx=Math.max(...tot),bw=40,gap=(W-bw*7)/7,cols=[C.c5,C.c1,C.c2];
 data.forEach((d,i)=>{let y=H;const x=gap/2+i*(bw+gap);d.forEach((v,k)=>{const h=v/mx*(H-20);y-=h;const r=el(s,"rect",{x,y,width:bw,height:Math.max(0,h-2),rx:5,fill:cols[k],opacity:0});r.style.transition=`opacity .6s ${i*90+k*60}ms`;requestAnimationFrame(()=>requestAnimationFrame(()=>r.setAttribute("opacity",.9)))});

@@ -179,7 +179,56 @@ export function fullLines(r) {
   return lines;
 }
 
-// 小时桶 (#1342): 最近几小时的行读/行写, 最新一小时比上一小时哪个入口写涨了, 按最近完整小时速率推算全天行写占比
+// 每次调用的行写 (#2041 第二刀): 同一入口两小时的写入总量随调用次数变, 不比总量; 归一到每次调用 (行写 / hours[].entries 的调用次数), 分子分母同屏
+// 来源 protocol/src/v1/quant.ts QUANT_MIN_DEN / QUANT_SAME_LOAD: 调用不到 20 次样本太少, 两小时调用次数小的不到大的 80% 不可比
+export const QUANT_MIN_DEN = 20;
+export const QUANT_SAME_LOAD = 0.8;
+const FLAT_REL = 0.05;
+const PER_TOP = 3;
+const perNum = (n) => (n > 0 && n < 1 ? Number(n.toPrecision(2)).toString() : n.toLocaleString("en-US", { maximumFractionDigits: 1 }));
+const perText = (w, n) => `${perNum(w / n)} 行写/次 (${fmt(w)} 行写 / ${fmt(n)} 次调用)`;
+/** 一个入口两小时每次调用的行写: ok 能比 (rel 为相对变化), sample 调用太少, load 两小时调用次数差得多, one 只有一个小时有调用, none 两小时都没记到调用次数 (计量自耗, 其他)。 */
+export function perCall(cur, base) {
+  if (!cur.n && !base.n) return { cmp: "none" };
+  if (!cur.n || !base.n) return { cmp: "one" };
+  if (cur.n < QUANT_MIN_DEN || base.n < QUANT_MIN_DEN) return { cmp: "sample" };
+  if (Math.min(cur.n, base.n) / Math.max(cur.n, base.n) < QUANT_SAME_LOAD) return { cmp: "load" };
+  const a = cur.w / cur.n;
+  const b = base.w / base.n;
+  return { cmp: "ok", rel: b ? (a - b) / b : a ? Infinity : 0 };
+}
+function perCallLines(last, prev, byEntry, which) {
+  const a = byEntry(last);
+  const b = byEntry(prev);
+  const calls = (h, k) => h.entries?.[k] ?? 0;
+  const rows = [...new Set([...a.keys(), ...b.keys()])].map((k) => {
+    const cur = { w: a.get(k) ?? 0, n: calls(last, k) };
+    const base = { w: b.get(k) ?? 0, n: calls(prev, k) };
+    return { k, cur, base, ...perCall(cur, base) };
+  }).filter((x) => x.cur.w || x.base.w);
+  const head = `  每次调用的行写, 同一入口 ${hhmm(last.at)} 对 ${hhmm(prev.at)} UTC (${which}; 调用次数差 20% 以上不可比, 不到 ${QUANT_MIN_DEN} 次样本太少):`;
+  const up = rows.filter((x) => x.cmp === "ok" && x.rel >= FLAT_REL).sort((x, y) => y.rel - x.rel).slice(0, PER_TOP);
+  const pctText = (r) => (Number.isFinite(r) ? `多 ${(r * 100).toFixed(1)}%, 变差` : "原来每次 0 行写, 变差");
+  const out = up.map((x) => `    ${x.k} ${perText(x.cur.w, x.cur.n)}, ${hhmm(prev.at)} ${perText(x.base.w, x.base.n)}, ${pctText(x.rel)}`);
+  const count = (c) => rows.filter((x) => x.cmp === c).length;
+  const ok = count("ok");
+  // 写量最大的不可比入口点名一个, 免得读的人以为它没变
+  const big = (c) => rows.filter((x) => x.cmp === c).sort((x, y) => y.cur.w - x.cur.w)[0];
+  const load = big("load");
+  const sample = big("sample");
+  const one = big("one");
+  const none = big("none");
+  const tail = [
+    `${ok} 个入口能比, ${up.length ? `每次调用写涨 5% 以上的前 ${up.length} 个在上面` : "每次调用的行写都没涨 5% 以上"}`,
+    ...(load ? [`${count("load")} 个调用次数不同, 不可比 (如 ${load.k} ${fmt(load.cur.n)} 对 ${fmt(load.base.n)} 次调用)`] : []),
+    ...(sample ? [`${count("sample")} 个样本太少, 不下结论 (如 ${sample.k} ${fmt(sample.cur.n)} 对 ${fmt(sample.base.n)} 次调用)`] : []),
+    ...(one ? [`${count("one")} 个只在一个小时有调用, 不比 (如 ${one.k} ${fmt(one.cur.n)} 对 ${fmt(one.base.n)} 次调用)`] : []),
+    ...(none ? [`${count("none")} 个没记到调用次数, 不归一 (如 ${restName(none.k)})`] : []),
+  ];
+  return [head, ...out, `    ${tail.join("; ")}`];
+}
+
+// 小时桶 (#1342): 最近几小时的行读/行写, 每入口每次调用的行写两小时对照 (#2041 第二刀), 按计量峰值小时推算全天行写占比
 const WRITE_LIMIT = 100_000;
 function hourLines(sql) {
   const hours = sql?.hours ?? [];
@@ -214,10 +263,9 @@ function hourLines(sql) {
   const last = hours.at(-1);
   const prev = hours.at(-2);
   if (prev) {
-    const a = byEntry(last);
-    const b = byEntry(prev);
-    const up = [...a].map(([k, w]) => [k, w - (b.get(k) ?? 0)]).filter(([, d]) => d > 0).sort((x, y) => y[1] - x[1]).slice(0, 3);
-    if (up.length) lines.push(`  最新一小时比上一小时写涨得多的入口: ${up.map(([k, d]) => `${k} +${fmt(d)}`).join(", ")}`);
+    // 最新一小时还在走, 有两个完整小时就比完整的
+    const full = hours.length >= 3;
+    lines.push(...perCallLines(full ? prev : last, full ? hours.at(-3) : prev, byEntry, full ? "最近两个完整小时" : "最新一小时没收完"));
     // #1511: 满载口径, 取完整小时 (最后一小时还在走) 里写最多的一小时 × 24, 不拿闲时摊平
     const peak = hours.slice(0, -1).reduce((a, h) => (h.rowsWritten > a.rowsWritten ? h : a));
     const perDay = peak.rowsWritten * 24;
