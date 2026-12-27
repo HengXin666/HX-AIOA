@@ -50,23 +50,51 @@ export class HookVpsCache {
 }
 const known = new HookVpsCache();
 
-/** (网关, 会话) → 取会话地址, 实例内存, 按插入序丢最老的。 */
+// 会话地址也存同机房边缘 (#23241 首条不陪等): 实例内存只在同一 isolate 有用, 网关的运行事件与首条常落到不同实例, 首条就没记着地址, 主 Hub 陪等取会话;
+// 边缘一层让同机房任一实例都先取。键在内部主机名下, 只本 zone 的 Worker 读得到 (同 cf-cache.ts, #2105 推送密钥的做法)
+const FETCH_EDGE = "https://hook-fetch.aioa.internal/";
+type EdgeCache = Pick<Cache, "match" | "put" | "delete">;
+const edgeOf = (): EdgeCache | null => (typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default);
+
+/** (网关, 会话) → 取会话地址: 实例内存 (按插入序丢最老的) + 同机房边缘一层。 */
 export class HookFetchCache {
   private readonly m = new Map<string, { f: GwFetch; at: number }>();
-  constructor(private readonly max = 512) {}
+  constructor(
+    private readonly max = 512,
+    private readonly edge: () => EdgeCache | null = edgeOf,
+  ) {}
   private key = (gw: string, acc: string, proj: string) => `${gw}\n${acc}\n${proj}`;
+  private url = (gw: string, acc: string, proj: string) => FETCH_EDGE + [gw, acc, proj].map(encodeURIComponent).join("/");
   get(gw: string, acc: string, proj: string, now: number): GwFetch | undefined {
     const x = this.m.get(this.key(gw, acc, proj));
     return x && now - x.at < FETCH_TTL_MS ? x.f : undefined;
   }
-  set(gw: string, h: HookFetch, now: number): void {
-    const key = this.key(gw, h.accountId, h.projectId);
+  /** 内存没有再看边缘; 边缘命中回填内存。 */
+  async find(gw: string, acc: string, proj: string, now: number): Promise<GwFetch | undefined> {
+    const hit = this.get(gw, acc, proj, now);
+    if (hit) return hit;
+    const res = await this.edge()?.match(this.url(gw, acc, proj)).catch(() => undefined);
+    const v = res ? ((await res.json().catch(() => null)) as { f?: GwFetch; at?: number } | null) : null;
+    if (!v?.f || typeof v.at !== "number" || now - v.at >= FETCH_TTL_MS || typeof v.f.url !== "string" || typeof v.f.token !== "string") return undefined;
+    this.remember(gw, acc, proj, v.f, v.at);
+    return v.f;
+  }
+  private remember(gw: string, acc: string, proj: string, f: GwFetch, at: number): void {
+    const key = this.key(gw, acc, proj);
     this.m.delete(key);
     if (this.m.size >= this.max) this.m.delete(this.m.keys().next().value as string);
-    this.m.set(key, { f: h.f, at: now });
+    this.m.set(key, { f, at });
+  }
+  set(gw: string, h: HookFetch, now: number): void {
+    this.remember(gw, h.accountId, h.projectId, h.f, now);
+    const body = JSON.stringify({ f: h.f, at: now });
+    void this.edge()
+      ?.put(this.url(gw, h.accountId, h.projectId), new Response(body, { headers: { "content-type": "application/json", "cache-control": `max-age=${FETCH_TTL_MS / 1000}` } }))
+      .catch(() => undefined);
   }
   drop(gw: string, acc: string, proj: string): void {
     this.m.delete(this.key(gw, acc, proj));
+    void this.edge()?.delete(this.url(gw, acc, proj)).catch(() => undefined);
   }
 }
 const fetches = new HookFetchCache();
@@ -131,7 +159,7 @@ const scoped = (b: Body | null): b is Body => !!b && str(b.via) !== "hxoad" && !
 /** Worker 先取这次回调所在会话: 只先取完成回调 (首条, 后续, 定稿, 出错都要取会话; 运行事件不取), 记着地址才取, 取到 2xx 才交, 别的不交让 Hub 自己取; need 是要 Hub 给地址。 */
 async function prefetch(cache: HookFetchCache, gw: string, b: Body | null, net: typeof fetch, now: number): Promise<{ need: boolean; hits: GwHit[] }> {
   if (!scoped(b)) return { need: false, hits: [] };
-  const f = cache.get(gw, str(b.accountId), str(b.projectId), now);
+  const f = await cache.find(gw, str(b.accountId), str(b.projectId), now);
   if (!f) return { need: true, hits: [] };
   if (str(b.type) !== CLOUD_AGENT_HOOK_EVENT) return { need: false, hits: [] };
   const { hits } = await gwFetchAll([f], net);
