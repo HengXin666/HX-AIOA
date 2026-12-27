@@ -142,8 +142,8 @@ export function Conversation({
     setProjects(null);
     void loadProjects().then((l) => {
       if (!alive) return;
-      // 正在工作且最新的优先, 其次上次看的, 再次最近更新的
-      const next = pickDefault(l, session);
+      // 从回合卡 打开对话 进来 (#2153) 定的那段会话还在就用它; 否则正在工作且最新的优先, 其次上次看的, 再次最近更新的
+      const next = focus && l.some((p) => p.id === focus.project) ? focus.project : pickDefault(l, session);
       if (next && next !== session) onSession(next);
     });
     return () => {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { PATH_CTX_GRANT_REPLACE, REPLACE_GRACE_MS, REPLACE_HANDOFF_TURNS, REPLACE_JOIN_TIMEOUT_MS, ctxMention, type CtxGrant, type CtxGrantTarget, type CtxReplaced, type EventInput } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { ApiFail } from "../src/http";
-import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { CTX_REPLACE_ROUTES } from "../src/ctx/replace";
 import { handoffForPrompt } from "../src/ctx/register";
 import { shadowGate, tick as replaceTick } from "../src/ctx/replace";
 import { CtxService } from "../src/ctx/service";
@@ -46,7 +46,7 @@ function setup(opt: { down?: boolean } = {}) {
     ctx.store.saveSession(r.grant.id, G1, { accountId: "acc", projectId: "p_room" });
     return { id: r.grant.id, token: r.token };
   };
-  const replace = (who: string, id: string, b: Record<string, unknown>) => call(t.core, CTX_GRANT_ROUTES, memberWho(who), "POST", PATH_CTX_GRANT_REPLACE.replace("{id}", id), b);
+  const replace = (who: string, id: string, b: Record<string, unknown>) => call(t.core, CTX_REPLACE_ROUTES, memberWho(who), "POST", PATH_CTX_GRANT_REPLACE.replace("{id}", id), b);
   const start = (id: string, more: Record<string, unknown> = {}) => replace(ISSUER, id, { action: "start", target: NEW, ...more });
   const say = async (id: string, text: string) => {
     const input = messageInput({ text }) as EventInput;

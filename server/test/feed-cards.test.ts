@@ -205,8 +205,10 @@ test("raw-off 样例与 feedAsRaw 一致", () => {
 
 test("feed-cards: 缺图的条目过渡期照收并带 visual_missing 警告, 到期后 422 (#874)", async () => {
   const { post } = feedHub();
-  const r = await post({ feed: { items: [{ title: "没有图的一条", kind: PRICE.kind }] } });
-  if (Date.now() >= FEED_VISUAL_UNTIL) return void assert.equal(r.status, 422);
+  const one = { feed: { items: [{ title: "没有图的一条", kind: PRICE.kind }] } };
+  // 到期后拒收是抛出 ApiFail (同上面的 422 用例), 不是回 422 的响应
+  if (Date.now() >= FEED_VISUAL_UNTIL) return void (await assert.rejects(post(one), (e: ApiFail) => e.status === 422));
+  const r = await post(one);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(((r.body.warnings ?? []) as { code: string }[]).map((x) => x.code), ["visual_missing"]);
 });

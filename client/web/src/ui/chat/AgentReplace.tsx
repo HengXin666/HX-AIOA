@@ -1,4 +1,4 @@
-import { AGENT_KINDS, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, POINT_AGENT_REPLACE, REPLACE_CHANGE_TITLE, REPLACE_KEEP, REPLACE_KEEP_TITLE, REPLACE_POLL_MS, REPLACE_RUNNING_TITLE, REPLACE_STEPS, REPLACE_STEP_COUNT, REPLACE_SUBTITLE, REPLACE_UNDO, REPLACE_WAITS, REPLACE_WAIT_LABEL, connectTargetPath, navHref, productName, replaceChanges, replaceGraceLeft, replaceLive, replaceTitle, type AgentProduct, type CtxChatBot, type CtxReplace, type ReplaceReq, type ReplaceWait } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, POINT_AGENT_REPLACE, REPLACE_CHANGE_TITLE, REPLACE_KEEP, REPLACE_KEEP_TITLE, REPLACE_POLL_MS, REPLACE_RUNNING_TITLE, REPLACE_STEPS, REPLACE_STEP_COUNT, REPLACE_SUBTITLE, REPLACE_UNDO, REPLACE_WAITS, REPLACE_WAIT_LABEL, connectTargetPath, navHref, productName, replaceChanges, replaceGraceLeft, replaceLive, replaceTitle, type AgentProduct, type CtxChatBot, type CtxReplace, type ReplaceReq, type ReplaceWait } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -11,7 +11,6 @@ import { TargetPick, useCloudTargets } from "./connect/ConnectTargets";
 const REPLACE = "替换";
 const DONE = "完成";
 const PRODUCT_PICK = "你用的是哪个";
-const ACCOUNT_PICK = "接哪个账号";
 const NOW_TICK_MS = 30_000;
 const errOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const going = (r: CtxReplace | null) => !!r && (r.phase === "joining" || r.phase === "holding");
@@ -51,7 +50,7 @@ export function AgentReplace({ channel, bot, onClose }: { channel: string; bot: 
     const a = setInterval(() => void run({ action: "tick" }, true), REPLACE_POLL_MS);
     return () => clearInterval(a);
   }, [st?.phase]);
-  const family = AGENT_KINDS[bot.kind].family;
+  const family = AGENT_KIND_CAPS[bot.kind].family;
   const list = (targets ?? []).filter((t) => !(t.target.gateway === bot.target?.gateway && t.target.agentId === bot.target?.agentId));
   const target = list.find((t) => t.value === pick);
   const from = `${productName(bot.kind, bot.product ?? "other")} · ${bot.name}`;
@@ -73,9 +72,7 @@ export function AgentReplace({ channel, bot, onClose }: { channel: string; bot: 
         {picking ? (
           <>
             {featured && <KitChips label={PRODUCT_PICK} wrap options={tagsOf(family, featured)} value={product ?? null} onChange={(p) => p && setProduct(p)} />}
-            <KitSection title={ACCOUNT_PICK}>
-              <TargetPick fill list={list} value={pick} disabled={busy} edit={edit} loading={targets === null} goHref={(t) => navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) })} onChange={(v) => (setPick(v), setErr(""))} />
-            </KitSection>
+            <TargetPick fill list={list} value={pick} disabled={busy} edit={edit} loading={targets === null} goHref={(t) => navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) })} onChange={(v) => (setPick(v), setErr(""))} />
             <KitNotice tone="success" title={REPLACE_KEEP_TITLE} icon={<Check />}>
               <ul className="flex flex-col gap-1" data-replace="keep">
                 {REPLACE_KEEP.map((k) => (

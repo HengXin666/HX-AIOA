@@ -166,8 +166,7 @@ export const injectCore =
     if (blank && !turns.length && cause !== "replace") return { text: "" };
     const updated = blank ? "" : `${new Date(handoff.updated).toISOString().slice(0, 16).replace("T", " ")} UTC`;
     // 替换 (#2153): 续接摘要带最近几回合要点, 交接包是空的也给
-    return { text: say(agentBook(core.prompts, grant), HANDOFF_PROMPT, { name: grant.name, updated, body: blank ? "" : handoffText(handoff), reset: cause === "reset" ? "1" : "", replace: cause === "replace" ? "1" : "", turns: turns.join("
-") }).trim() };
+    return { text: say(agentBook(core.prompts, grant), HANDOFF_PROMPT, { name: grant.name, updated, body: blank ? "" : handoffText(handoff), reset: cause === "reset" ? "1" : "", replace: cause === "replace" ? "1" : "", turns: turns.join("\n") }).trim() };
   };
 
 /** 接入语里拼的交接包一段 (代发接入说明与桥接重置都走这里); 切面出错不挡接入。 */

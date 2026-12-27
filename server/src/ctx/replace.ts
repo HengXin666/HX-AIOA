@@ -43,7 +43,9 @@ import { homeTopic, topicReachStrict } from "./topic-scope";
 
 // 无损替换 (#2153, 设计见 issue #2153 图例 3): 换的是钥匙和后面接的账号, 授权 id 不变, 所以名字, @ 句柄, 议题成员, 待办指派, 工作区直授, 排队的 @ 都原样留着
 // 影子行先拿新令牌 (范围是空群: 不进名单, 不收 @), 切换时两行对调 hash, 影子行改拿旧令牌直到宽限结束吊销
-export type ReplacePoints = { "agent.replace.apply": { in: { grant: CtxGrant; by: string; req: ReplaceReq; base: string; now: number }; out: CtxReplaced } };
+export type ReplacePoints = {
+  "agent.replace.apply": { in: { grant: CtxGrant; by: string; req: ReplaceReq; base: string; now: number }; out: CtxReplaced };
+};
 type In = ReplacePoints["agent.replace.apply"]["in"];
 const POINT = "agent.replace.apply";
 const SHADOW_SCOPE: CtxScope = { kind: "room", channel: "" };

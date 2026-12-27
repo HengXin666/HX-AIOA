@@ -1,4 +1,4 @@
-import { AGENT_KINDS, type AgentKind, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_REGISTRY, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_CTX_GRANTS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { AGENT_KINDS, type AgentKind, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_REGISTRY, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_CTX_GRANTS, PATH_CTX_GRANT_REPLACE, REPLACE_GRACE_MS, type CtxReplace, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
@@ -10,6 +10,7 @@ import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "./info/InfoPage";
 import { BotManage } from "./info/BotManage";
+import { AgentReplace } from "./AgentReplace";
 import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { AGENT_CHAT_SESSION, agentChatMock } from "./agent-chat-mock";
@@ -41,6 +42,9 @@ const NOFACE = q.has("noface");
 const USER_FACE = "av_u";
 // chat=busy: 恒心的 Hark 的网关账号在干活, 点右栏它那一行看临时对话里输入框上方的工作状态行 (agent-chat-mock.ts)
 const CHAT_BUSY = q.get("chat") === "busy";
+// #2153: turn 的回合卡卡尾有 打开对话 (接入人能点, as=member 置灰); menu 打开恒心的 Hark 那一行的菜单 (替换为…); replace[=progress|grace] 直接打开替换弹窗 (选账号 / 第 4 步等报到 / 宽限可撤回)
+const MENU = q.has("menu");
+const REPLACE = q.get("replace");
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -73,7 +77,13 @@ for (let i = 1; i <= MANY; i++) {
 }
 // 网关与工作区 (#641): 管理弹层按 target.gateway / agentId 解析 "接的账号"; 改归档开关时回 grant
 const GATEWAYS = [{ id: "gw_hark", name: "家里", base: "https://hark.example", at: MOCK_NOW }];
-const WORKSPACE = { groups: [], agents: [{ id: "agent_hark", name: "Hark", groupId: "g_hark", accountId: "acc_hark", status: "working" }], accounts: [] };
+const WORKSPACE = { groups: [], agents: [{ id: "agent_hark", name: "Hark", groupId: "g_hark", accountId: "acc_hark", status: "working" }, ...(REPLACE !== null ? [{ id: "agent_spare", name: "备用号", groupId: "g_hark", accountId: "acc_spare", status: "idle" }, { id: "agent_lab", name: "实验号", groupId: "g_hark", accountId: "acc_lab", status: "working" }] : [])], accounts: [] };
+const REPLACE_AT = MOCK_NOW - 2 * MIN;
+const REPLACE_SIDE = { from: { target: { gateway: "gw_hark", agentId: "agent_hark", accountId: "acc_hark" }, product: "hark" as const }, to: { target: { gateway: "gw_hark", agentId: "agent_spare", accountId: "acc_spare" }, product: "hark" as const } };
+const REPLACE_ST: Record<string, CtxReplace> = {
+  progress: { phase: "joining", step: 4, at: REPLACE_AT, deadline: REPLACE_AT + 3 * MIN, shadow: "ctx_shadow", wait: "turn", ...REPLACE_SIDE },
+  grace: { phase: "grace", step: 6, at: REPLACE_AT, deadline: Date.now() + REPLACE_GRACE_MS - MIN, shadow: "ctx_shadow", wait: "turn", switched: Date.now() - MIN, ...REPLACE_SIDE },
+};
 const GRANT = {
   id: BOTS[0]!.id.slice("ctx:".length),
   name: BOTS[0]!.label,
@@ -154,7 +164,7 @@ if (RAW) {
   MESSAGES.push({ ...p, data: { ...p.data, summary: RAW_FX.poll } } as typeof p);
 }
 
-mockApi(ME, (path, init) => {
+mockApi(ME, (path, init, url) => {
   if (path === PATH_CHATS) return { chats: CHATS };
   if (path === PATH_PROJECTS) return MOCK_PROJECTS;
   if (path === PATH_SETTINGS) return { settings: {} };
@@ -169,7 +179,13 @@ mockApi(ME, (path, init) => {
   if (path.startsWith(PATH_CTX_GRANT.replace("{id}", "")) && init?.method === "DELETE") return {};
   // 桥接 Agent 重置 (#811): 等一会儿再回, 看得到确认键转圈
   if (path === `${PATH_CTX_GRANT.replace("{id}", GRANT.id)}/reset` && init?.method === "POST") return new Promise((r) => setTimeout(() => r({ grant: { ...GRANT, target: { ...GRANT.target, projectId: "p_new" } } }), 1500));
+  // 替换弹窗的候选 (#2153) 行上的额度 (批量读, 同接入面板)
+  const quotaOf = (accountId: string) => ({ accountId, meters: [{ id: "daily", label: "今日额度", used: accountId === "acc_lab" ? 85 : 30, limit: 100, unit: "token", percent: accountId === "acc_lab" ? 85 : 30 }] });
+  if (path.endsWith("/account-quotas")) return { quotas: (url.searchParams.get("ids") ?? "").split(",").map(quotaOf) };
+  const acct = /\/gw_hark\/accounts\/(acc_\w+)\/quota$/.exec(path)?.[1];
+  if (acct) return quotaOf(acct);
   if (path === PATH_CTX_GRANTS) return { grants: [GRANT] };
+  if (path === PATH_CTX_GRANT_REPLACE.replace("{id}", GRANT.id)) return { replace: REPLACE_ST[REPLACE ?? ""] ?? null };
   if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
     const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean; perms?: string[]; root?: boolean };
     // root (#1488): 全给按种类允许集现算; 关掉保留当前权限
@@ -192,6 +208,7 @@ mockApi(ME, (path, init) => {
   if (tail === "presence") return { online: [MOCK_USERS[1]!.id], seen: {} };
   if (tail === "ctx") return { bots: BOTS, polls: [{ name: POLL.name, sourceId: POLL.sourceId }] };
   if (tail === "messages") return { messages: MESSAGES, head: seq };
+  if (/^turns\/\d+\/record$/.test(tail)) return { agent: BOTS[0]!.name, owner: "恒心", items: [], ...(MEMBER ? {} : { link: { gateway: "gw_hark", accountId: "acc_hark", projectId: "p_hark", mid: "m2" } }) };
   return undefined;
 });
 
@@ -212,6 +229,7 @@ function Page() {
         <InspectorPane channel={CH} onClose={() => undefined} />
       )}
       {page === "agents" && manage && <BotManage channel={CH} bot={BOTS[0]!} onClose={() => setManage(false)} />}
+      {REPLACE !== null && <AgentReplace channel={CH} bot={BOTS[0]!} onClose={() => undefined} />}
       {POLL_SETTINGS && <AgentPage channel={CH} sourceId={POLL.sourceId} tab="settings" onClose={() => undefined} />}
     </div>
   );
@@ -248,6 +266,7 @@ export default function AgentsHarness() {
       if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: workTyping() });
       setReady(true);
       if (AT) setTimeout(typeAt, 1200);
+      if (MENU) setTimeout(() => document.querySelector<HTMLElement>('[data-rail-agent="bridge"] [data-rail-agent-more]')?.click(), 1200);
     });
   }, []);
   return <div className="h-screen w-full bg-background">{ready && <Page />}</div>;

@@ -71,7 +71,6 @@ import { handoffForPrompt } from "./register";
 import { CTX_MENTION_ROUTES, agentKinds, mentionArg, roomNames, scopeNames } from "./mention";
 import { kindPermsOk } from "../perm";
 import { CTX_RELEASE_ROUTES } from "./topic-release";
-import { CTX_REPLACE_ROUTES } from "./replace";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
 
 const ID_MAX = 64;
@@ -344,7 +343,6 @@ export const CTX_GRANT_ROUTES: Route[] = [
   route(POST, PATH_CTX_GRANTS, ROOM, issue),
   route(DELETE, PATH_CTX_GRANT, ROOM, revoke),
   route(POST, PATH_CTX_GRANT_RESET, ROOM, reset),
-  ...CTX_REPLACE_ROUTES,
   ...CTX_RELEASE_ROUTES,
   route(GET, PATH_CTX_FILTERS, ROOM, (c) => json({ filters: c.core.ctx.store.filters(uidOf(c)) })),
   route(PUT, PATH_CTX_FILTER, ROOM, putFilter),
