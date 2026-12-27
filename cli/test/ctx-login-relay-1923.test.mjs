@@ -33,7 +33,7 @@ test("登录顺带回直连谁: 新配置档之后读看板直连副本, 不再�
     assert.equal(hub.reqs.filter((r) => r.path === `${CTX}/relay`).length, 0);
     assert.equal(hub.reqs.filter((r) => r.path === `${CTX}/me`).length, 1, "只有登录那一次");
     assert.deepEqual(relay.reqs.map((r) => r.path), [`${RELAY}/board`]);
-    assert.equal(readJsonFile(join(dir, "ctx.json")).profiles.default.relay.hosts[0].base, relay.base);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.relay.hosts[0].base, relay.base);
   } finally {
     await relay.close();
     await hub.close();

@@ -1,6 +1,6 @@
 // VPS 读副本 (#1409): 监听与巡检读 (listen, stream, board, topics, topics/<n>, bridges, messages, search, me; 回合结果, 引用链, 合并转发 #1744) 先读 hxoad 的副本, 答不了当次回落 CF
 // 回落时把原因带给 CF (#21337), hxaioa ctx cf 的入口里看得到 "· 回落 <原因>"
-// 契约 docs/api/ctx-relay.md; 直连谁 GET /ctx/relay 问一次存在本档 ctx.json 的 relay, 过期或全部主机都不通才再问
+// 契约 docs/api/ctx-relay.md; 直连谁 GET /ctx/relay 问一次存在本档 ctx-state.json 的 relay, 过期或全部主机都不通才再问
 import { PATH_CTX, PATH_CTX_RELAY } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/ctx-relay.ts
@@ -34,7 +34,7 @@ export const relayable = (method, path) => method === "GET" && READS.test(path);
 export const relayPath = (path) => PREFIX_RELAY + path.slice(PREFIX_HUB.length);
 
 /**
- * 一个配置档的副本状态: store 读写本档 ctx.json 的 relay ({ hosts, at, ttlS, miss: { base: 时刻 } }); ask 去 CF 问直连谁。
+ * 一个配置档的副本状态: store 读写本档进度 (ctx-state.json) 的 relay ({ hosts, at, ttlS, miss: { base: 时刻 } }); ask 去 CF 问直连谁。
  * get 返回 { res } (2xx 或副本转来的 Hub 错误) 或 { why } (当次回落 CF 的原因; 没配副本主机时没有 why)。
  */
 export function relayState(store, ask, now = () => Date.now()) {
@@ -116,13 +116,7 @@ export function relayState(store, ask, now = () => Date.now()) {
   };
 }
 
-/** 本档的副本: ctx.json profiles[name].relay; 问直连谁走 CF 一次 (旧服务端 404 就 6 小时不再问)。 */
-export function profileRelay(name, { loadCtx, saveCtxProfile }, ask) {
-  const store = {
-    load: () => loadCtx().profiles?.[name]?.relay,
-    save: (relay) => saveCtxProfile(name, { relay }),
-  };
-  return relayState(store, ask);
-}
+/** 本档的副本: store 读写本档进度里的 relay (ctx-state.json, #30999); 问直连谁走 CF 一次 (旧服务端 404 就 6 小时不再问)。 */
+export const profileRelay = (store, ask) => relayState(store, ask);
 
 export { PATH_CTX_RELAY };

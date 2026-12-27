@@ -8,6 +8,7 @@ const CONFIG = join(DIR, "config.json");
 const STATE = join(DIR, "state.json");
 const BRIEF = join(DIR, "brief.json");
 const CTX = join(DIR, "ctx.json");
+const CTX_STATE = join(DIR, "ctx-state.json");
 const PRIVATE = 0o600;
 
 export function readJson(path) {
@@ -134,12 +135,25 @@ export function saveHead(channel, seq) {
   });
 }
 
-/** 外接令牌 (#266): { profiles: { 名字: { server, token, id, name, cursor } } }, 和定时巡群云 Agent 的群密钥分开存。 */
+const mergeProfile = (name, patch) => (c) => ({ ...c, profiles: { ...(c.profiles ?? {}), [name]: { ...(c.profiles?.[name] ?? {}), ...patch } } });
+
+/**
+ * 外接令牌 (#266): ctx.json 只放登录 { profiles: { 名字: { server, token, id, name } } }, 只有 login / done / 自检写它,
+ * 和定时巡群云 Agent 的群密钥分开存。
+ */
 export const loadCtx = () => readJson(CTX);
-/** 改一个配置档 (#30999): 只合并 patch, 锁内重读整份文件, 别的档和本档其他字段 (令牌) 原样保留。 */
-export const saveCtxProfile = (name, patch) =>
-  updateJson(CTX, (c) => ({ ...c, profiles: { ...(c.profiles ?? {}), [name]: { ...(c.profiles?.[name] ?? {}), ...patch } } }));
+/** 改一个配置档的登录 (#30999): 只合并 patch, 锁内重读整份文件, 别的档和本档其他字段原样保留。 */
+export const saveCtxProfile = (name, patch) => updateJson(CTX, mergeProfile(name, patch));
 export const ctxPath = CTX;
+
+/**
+ * 外接令牌的进度 (#30999 隔离): ctx-state.json { profiles: { 名字: { cursor, trigger, watchCursor, relay } } }。
+ * 监听写游标, watch 写游标, 读副本写主机状态都只写这份, 不再碰存令牌的 ctx.json, 怎么并发也冲不掉登录。
+ * 0.9.83 及以前这些字段在 ctx.json 里, 读的时候这份没有就回落读那边。
+ */
+export const loadCtxState = () => readJson(CTX_STATE);
+export const saveCtxState = (name, patch) => updateJson(CTX_STATE, mergeProfile(name, patch));
+export const ctxStatePath = CTX_STATE;
 
 /** 简报缓存: next 按版本只在变化时拿全文。 */
 export const loadBrief = () => readJson(BRIEF);
