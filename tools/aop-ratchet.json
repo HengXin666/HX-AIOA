@@ -320,6 +320,7 @@
     "server/src/cloud-agent/hook-kind.ts": "写死: #1882 云 Agent 回调入口出口的计量后缀 (按回调种类) 与给 Worker 的内部告知头 (只读盯梢内存表与接入地址), 不改 handleCloudAgentHook 的处理与写, 只给 ctx cf 报表与 hook-worker 用, 不该给插件改",
     "server/src/hxoa/push-worker.ts": "写死: #1806 hxoad 推送在 Worker 先验签, 内容没变的心跳与只动在线点的令牌事件 Worker 答 200, 其余原样进 Hub 走切点 ingest.adapt 的 core: (handleHxoaPush); 指纹与重放同 Hub 一套函数, 只换收推送的位置省 DO 时长, 是平台传输层细节, 不该给插件改",
     "server/src/cloud-agent/quota-worker.ts": "写死: #23241 一批账号额度的网关 GET 由 Worker 代取后在 Hub 的请求作用域里按地址重放, 同 gw-prefetch 只换取数位置, 缓存, 解析, 报错与越线判定仍是原代码, 不改行为, 不该给插件改",
+    "server/src/bus/edge-read.ts": "写死: #2140 Web 启动读 (设置, 贡献点, 成员, 头像, 文件直链) 在 Worker 按 部署+用户+会话+写版本+路径 复用 Hub 给过本会话的 200 回应, 命中不进 Hub, 没有照原路进 Hub 由原路由鉴权判权限出结果; 只换取数位置省 DO 请求, 不改任何回应内容与权限, 是平台传输层细节, 不该给插件改",
     "server/src/sql-meter-tape.ts": "写死: #1749 计量内部的流水 (每次并入的增量另写 WAE, ctx cf 按丢段时间窗补回), 只给 hxaioa ctx cf 报表用, 对外只有既有 agent.cf.read 切点, 不碰业务读写与可见行为",
     "server/src/sql-meter-chain.ts": "写死: #1800 计量内部的链式空档 (入口区间加 10 秒尾巴的覆盖, 空档分桶, 每类入口独占覆盖), 只给 hxaioa ctx cf 报表用, 不碰业务读写与可见行为, 同 sql-meter 不该给插件改",
     "server/src/sql-meter-hold.ts": "写死: #1789 计量内部的空档持有者 (DO 里挂着的定时器与出站 fetch 起止), 只给 hxaioa ctx cf 报表用, 包装不改调用行为与可见行为, 同 sql-meter 不该给插件改",

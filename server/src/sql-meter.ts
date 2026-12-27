@@ -62,7 +62,7 @@ export class SqlMeter {
   readonly who = new WhoTally();
   private readonly tagged_ = new Map<string, DurableObjectStorage>();
   private readonly acc = new Map<string, Acc>();
-  private readonly hits = new Map<string, number>();
+  readonly hits = new Map<string, number>(); // 入口次数; Worker 捎来的边缘命中数也记这里 (#2140)
   private readonly ms = new Map<string, number>();
   readonly keep = new KeepTally(); // 续命归因 (#23241)
   private edgeUrl = EDGE_URL;
