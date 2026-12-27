@@ -144,8 +144,8 @@ data class BundleLine(val src: String, val text: String)
 /** 发合并转发时帧里带的: 来源群名与被转发消息的 seq。 */
 data class BundleSend(val from: String, val seqs: List<Long>)
 
-/** 引用的快照: 原消息的序号, 来源与摘要。 */
-data class MsgRef(val seq: Long, val src: String, val text: String)
+/** 引用的快照: 原消息的序号, 来源与摘要; id 在原消息换了新 seq (卡落定, 回执并卡) 时用来找它 (#2143)。 */
+data class MsgRef(val seq: Long, val src: String, val text: String, val id: String? = null)
 
 /** 转发: 原消息的来源与时间。 */
 data class FwdInfo(val src: String, val ts: Long)

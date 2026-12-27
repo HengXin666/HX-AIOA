@@ -16,15 +16,22 @@ sealed interface RevealEnd {
     object Here : RevealEnd
     data class Elsewhere(val to: RevealPlace) : RevealEnd
     data class Miss(val text: String, val retry: Boolean) : RevealEnd
+    /** 原消息换了新 seq (#2143): 按 seq 再定位一次 */
+    data class Moved(val seq: Long) : RevealEnd
 }
+
+/** 服务端找到的原消息: 在哪, 现在的 seq。 */
+data class RevealHit(val at: RevealPlace, val seq: Long)
 
 /**
  * 切点 ui.chat.message.reveal 的执行 (#2126, 同 Web ui/chat/reveal.ts): 每一步问 MsgReveal.step; 本地有直接返回, 否则先探原消息在哪,
  * 在这里就从最早一条往前取 (fetch 取完才返回) 直到它到本地; 连取到上限或取不到给原因。
  */
-suspend fun runReveal(here: RevealPlace, target: Long, local: () -> RevealLocal, probe: suspend () -> Result<RevealPlace?>, fetch: suspend (Int) -> Unit): RevealEnd {
+suspend fun runReveal(here: RevealPlace, target: Long, local: () -> RevealLocal, probe: suspend () -> Result<RevealHit?>, fetch: suspend (Int) -> Unit): RevealEnd {
     if (local().has) return RevealEnd.Here
-    val at = probe().getOrElse { return RevealEnd.Miss("${MsgReveal.FAILED}: ${it.message}", true) }
+    val hit = probe().getOrElse { return RevealEnd.Miss("${MsgReveal.FAILED}: ${it.message}", true) }
+    if (hit != null && hit.seq != target) return RevealEnd.Moved(hit.seq)
+    val at = hit?.at
     var pages = 0
     while (true) {
         when (val s = MsgReveal.step(here, at, local(), target, pages)) {
@@ -42,9 +49,9 @@ suspend fun runReveal(here: RevealPlace, target: Long, local: () -> RevealLocal,
 }
 
 /** 群流里跳到 seq (ChatGroups.jumpTo): 本地有就交给会话页滚过去高亮 (jump), 没加载就往前取, 在别处换过去, 取不到给原因。 */
-internal suspend fun ChatGroups.revealIn(key: String, seq: Long) {
+internal suspend fun ChatGroups.revealIn(key: String, seq: Long, id: String? = null) {
     val local = { RevealLocal(messages.any { it.seq == seq }, hasMore, messages.firstOrNull()?.seq, directory.metas[key]?.cleared?.takeIf { it > 0 }) }
-    val end = runReveal(RevealPlace(key), seq, local, { withContext(Dispatchers.IO) { history.probe(seq) } }) { limit ->
+    val end = runReveal(RevealPlace(key), seq, local, { withContext(Dispatchers.IO) { history.probe(seq, id) } }) { limit ->
         loadOlder(limit)
         while (loadingOlder) delay(POLL_MS)
     }
@@ -52,7 +59,8 @@ internal suspend fun ChatGroups.revealIn(key: String, seq: Long) {
     when (end) {
         RevealEnd.Here -> jump = seq
         is RevealEnd.Elsewhere -> revealAt(end.to, seq)
-        is RevealEnd.Miss -> revealMiss(end) { jumpTo(seq) }
+        is RevealEnd.Miss -> revealMiss(end) { jumpTo(seq, id) }
+        is RevealEnd.Moved -> revealIn(key, end.seq)
     }
 }
 

@@ -323,10 +323,13 @@ class ChatGroups(
     }
 
     /** 点引用与各处定位跳到原消息 (#2126, 切点 ui.chat.message.reveal, 同 Web): 见 chat/RevealJump.kt 的 revealIn。 */
-    fun jumpTo(seq: Long) {
+    fun jumpTo(seq: Long, id: String? = null) {
         val key = open ?: return
-        scope.launch { revealIn(key, seq) }
+        scope.launch { revealIn(key, seq, id) }
     }
+
+    /** 点引用时那条引用快照里原消息的 id (#2143), 原消息换了新 seq 时靠它找。 */
+    fun replyIdOf(seq: Long): String? = messages.firstNotNullOfOrNull { m -> m.reply?.takeIf { it.seq == seq }?.id }
 
     /** 往前翻页直到已读位置之后的第一条在本地 (或翻完), 最多 pages 页。 */
     suspend fun reach(read: Long, pages: Int) {
