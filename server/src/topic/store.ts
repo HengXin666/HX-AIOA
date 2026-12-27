@@ -333,6 +333,7 @@ export class TopicStore {
       // 冷读才会装出待并; room 给了时下面整群回存边缘, 没给就按议题回存
       if (cold && c.p!.length && settled?.has(id)) (fold(c.s, c.p!), (c.p = []), writeSum(db, id, c.s), room === undefined && this.touchTopic(id));
     }
+    if (room !== undefined && loaded) (miss.forEach((id) => this.roomOf.set(id, room)), this.save(room)); // 冷读装出的记上群并整群回存边缘, 换实例不再重读 (#2064)
     return out;
   }
 
