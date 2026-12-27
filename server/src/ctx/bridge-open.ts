@@ -19,6 +19,11 @@ const SETTLED_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_settled WHER
 const SNAP_V = 1;
 export type OpenSnap = { v: number; at: number; from: number; top: number; open: Bridge[]; settled: Bridge[] };
 export type OpenEdge = { get(): Promise<OpenSnap | null>; put(s: OpenSnap): Promise<void>; drop(): Promise<void> };
+// 回执观测 3 天落定窗口的底 (#1972): 原来每次冷唤醒头一次整读 3 天内落定的 (线上约 426 行), 拉回叠层 (memReset) 后再整读一遍;
+// 存一份到边缘, 换实例时装回来只补存下之后落定的 (ctx_bridge_settled 范围读) 与叠层里落定的; 清理删行时丢掉
+const LONG_V = 1;
+export type LongSnap = { v: number; at: number; from: number; rows: Bridge[] };
+export type LongEdge = { get(): Promise<LongSnap | null>; put(s: LongSnap): Promise<void>; drop(): Promise<void> };
 
 export const isOpen = (b: Pick<Bridge, "state">): boolean => OPEN_STATES.has(b.state);
 const keyOf = (b: Pick<Bridge, "gid" | "seq">) => `${b.gid}|${b.seq}`;
@@ -31,6 +36,11 @@ export class BridgeOpen {
   private from = Infinity;
   // 回执观测的长窗口 (#1541, 3 天内落定的): 头一次读一遍, 之后靠 put 跟上写入, 不再每次整窗读; 清理删行时一起作废
   private long: { from: number; rows: Map<string, Bridge> } | null = null;
+  private longEdge: LongEdge | null = null;
+  private longSeed: LongSnap | null = null;
+  private longHeld = false; // 拉回叠层后还没补上叠层里落定的
+  private longDirty = false;
+  private longEpoch = 0; // 清理删行的次数: 排队存时记下, 轮到时变了就不存
   // 整表没装时按令牌装过的开着的行 (#23965), 同整表一样靠 put 跟上写入; 整表装上或清理时丢掉
   private byGid = new Map<string, Map<string, Bridge>>();
   private edge: OpenEdge | null = null;
@@ -62,6 +72,14 @@ export class BridgeOpen {
     if (!edge || this.open) return;
     const s = await edge.get().catch(() => null);
     if (s?.v === SNAP_V && now - s.at < SETTLED_KEEP_MS && !this.open) this.seed = s;
+  }
+
+  /** 冷唤醒装回 3 天落定窗口的底 (#1972); 没有或版本不对就不用, 头一次读照旧整读。 */
+  async warmLong(edge: LongEdge | null): Promise<void> {
+    this.longEdge = edge;
+    if (!edge || this.long) return;
+    const s = await edge.get().catch(() => null);
+    if (s?.v === LONG_V && !this.long) this.longSeed = s;
   }
 
   /** 等边缘那份写完 (单测用)。 */
@@ -172,7 +190,10 @@ export class BridgeOpen {
       if (m && isOpen(r)) (m.open.set(keyOf(r), { ...r }), m.settled.delete(keyOf(r)));
       else if (m) (m.open.delete(keyOf(r)), m.settled.set(keyOf(r), { ...r }));
     }
-    if (this.long) for (const r of rows) if (isOpen(r) || r.done <= this.long.from) this.long.rows.delete(keyOf(r)); else this.long.rows.set(keyOf(r), { ...r });
+    if (this.long) {
+      for (const r of rows) if (isOpen(r) || r.done <= this.long.from) this.long.rows.delete(keyOf(r)); else this.long.rows.set(keyOf(r), { ...r });
+      this.saveLong();
+    }
     if (this.prev) for (const r of rows) if (isOpen(r)) this.prev.rows.delete(keyOf(r)); else this.prev.rows.set(keyOf(r), { ...r });
     if (!this.open) return;
     for (const r of rows) this.top = Math.max(this.top, r.seq);
@@ -202,7 +223,12 @@ export class BridgeOpen {
     this.byGid.clear();
     this.byRoom.clear();
     this.overSettled = [];
-    this.long = null;
+    if (keepEdge) this.longHeld = !!this.long; // 拉回叠层 (#1972): 库里的行没变, 3 天那份留着, 下次读补上叠层里落定的
+    else {
+      (this.long = null), (this.longSeed = null), this.longEpoch++;
+      const edge = this.longEdge;
+      if (edge) this.q = this.q.then(() => edge.drop()).catch(() => undefined);
+    }
     this.settled = new Map();
     this.from = Infinity;
   }
@@ -236,13 +262,45 @@ export class BridgeOpen {
 
   /** 落定时间晚于 since 的行 (回执观测, 窗口 3 天): 内存没覆盖到 since 时读一遍库, 之后靠写入跟上; 窗口外的顺手移出内存。 */
   settledLong(since: number): Bridge[] {
-    if (!this.long || since < this.long.from) this.long = { from: since, rows: new Map(this.settledSql(since).map((r) => [keyOf(r), { ...r }])) };
+    if (!this.long || since < this.long.from) {
+      this.long = this.longFromSeed(since) ?? { from: since, rows: new Map(this.settledSql(since).map((r) => [keyOf(r), { ...r }])) };
+      this.longHeld = false;
+      this.saveLong();
+    } else if (this.longHeld) {
+      for (const r of this.held()) if (!isOpen(r) && r.done > this.long.from) this.long.rows.set(keyOf(r), { ...r });
+      this.longHeld = false;
+      this.saveLong();
+    }
     const long = this.long;
     if (since > long.from) {
       for (const [k, r] of long.rows) if (r.done <= since) long.rows.delete(k);
       long.from = since;
     }
     return [...long.rows.values()];
+  }
+
+  // 从边缘的底装 (#1972): 底里 since 之后落定的, 补存下之后落定的 (库里与叠层里), 去掉现在开着的; 结果同整读。底盖不住 since 返回 null
+  private longFromSeed(since: number): { from: number; rows: Map<string, Bridge> } | null {
+    const s = this.longSeed;
+    this.longSeed = null;
+    if (!s || since < s.from) return null;
+    const rows = new Map(s.rows.filter((r) => r.done > since).map((r) => [keyOf(r), { ...r }]));
+    for (const r of this.settledSql(s.at - SNAP_SKEW_MS)) if (r.done > since) rows.set(keyOf(r), { ...r });
+    for (const r of this.opens()) rows.delete(keyOf(r)); // 存下之后又开着的 (落定后再盯梢)
+    return { from: since, rows };
+  }
+
+  private saveLong(): void {
+    const edge = this.longEdge;
+    if (!edge || !this.long || this.longDirty) return;
+    this.longDirty = true;
+    const epoch = this.longEpoch;
+    this.q = this.q.then(() => {
+      this.longDirty = false;
+      const long = this.long;
+      if (!long || epoch !== this.longEpoch) return;
+      return edge.put({ v: LONG_V, at: Date.now(), from: long.from, rows: [...long.rows.values()] });
+    }).catch(() => undefined);
   }
 
   /** 工作状态的窗口 (bridgeRoom / bridgeRooms 同一套, 原 SQL 的条件): 开着的按 at 与盯梢动静筛, 加 min(at, done) 之后落定的, 按 at 排; 内存没覆盖到这么早的落定才回库里读。 */
@@ -301,6 +359,19 @@ export function writeBridge(sql: SqlStorage, cur: Bridge | undefined, b: Bridge)
   for (const k of ["turn", "live"] as const) if (cur[k]) set.push([k, ""]);
   if (!set.length) return null;
   return sql.exec<Bridge>(`UPDATE ctx_bridge SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE gid = ? AND seq = ? RETURNING *`, ...set.map(([, v]) => v), b.gid, b.seq);
+}
+
+// 3 天落定窗口的底 (#1972), 同下
+const LONG_HOST = "https://ctx-bridge-long.aioa.internal/";
+export function bridgeLongEdge(instance: string): LongEdge | null {
+  if (typeof caches === "undefined") return null;
+  const c = (caches as unknown as { default: Cache }).default;
+  const url = LONG_HOST + encodeURIComponent(instance);
+  return {
+    get: async () => ((await c.match(url))?.json() ?? null) as Promise<LongSnap | null>,
+    put: async (s) => void (await c.put(url, new Response(JSON.stringify(s), { headers: { "content-type": "application/json", "cache-control": "max-age=86400" } }))),
+    drop: async () => void (await c.delete(url)),
+  };
 }
 
 // 边缘缓存实现: 同 bridge-last.ts, 按 Hub 实例分键; node 单测里没有 caches
