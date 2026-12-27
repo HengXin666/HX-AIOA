@@ -78,7 +78,7 @@ private fun sizeText(n: Long): String = fileSizeText(n)
 
 /** 查找记录 (files = false) 或群文件 (= 群历史里带非图片附件的消息, 切点 ui.chat.info.files; 图片在群相册, #691)。点一条回群里定位。 */
 @Composable
-internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, onBack: () -> Unit) {
+internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, onBack: () -> Unit, onContext: (() -> Unit)? = null) {
     val db = MessageDb.get(LocalContext.current)
     var q by remember { mutableStateOf("") }
     val all by produceState<List<ServerFrame.Msg>?>(null, group, files) {
@@ -90,6 +90,8 @@ internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, on
     }
     val title = if (files) "群文件" else "查找记录"
     GiPage(title, model.groups.directory.title(group), onBack) {
+        // 共享上下文 (#2127) 置顶在群文件最上面, 同 Web
+        if (files && onContext != null) ContextDirRow(group, onContext)
         SearchBox(q, if (files) "搜索文件名" else "搜索本群消息") { q = it }
         if (!files && q.isBlank()) {
             GiNote("输入关键字, 在本机已有的本群消息里查找")
