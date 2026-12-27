@@ -14,6 +14,8 @@ export const INIT_GAP = "\n\n";
 // 只给了 Agent 没有账号与对话时 (发到它当前的对话) 记成这个键
 export const CURRENT_SESSION = "@current";
 const INITS_MAX = 64;
+// AIOA 的对外地址: 最近一次 /ctx/* 或接入请求的地址, 补发初始化说明里的服务地址 (只在内存)
+export const initOrigin = { base: "" };
 
 /**
  * 初始化说明原文 (提示词 agent-init, 提示词页可改): hxoa 会话派活与经网关送活共用这一份渲染, 两条路发出去的字一样。
@@ -29,7 +31,7 @@ export async function agentInitText(core: Core, g: CtxGrant, base: string, works
 }
 
 /** 经网关送活前补的初始化说明: 服务地址取最近一次 /ctx/* 或接入请求的地址。 */
-export const initText = async (core: Core, g: CtxGrant, channel?: string): Promise<string> => agentInitText(core, g, core.ctx.base, await workspacesFor(core, { grant: g, ...(channel ? { channel } : {}) }));
+export const initText = async (core: Core, g: CtxGrant, channel?: string): Promise<string> => agentInitText(core, g, initOrigin.base, await workspacesFor(core, { grant: g, ...(channel ? { channel } : {}) }));
 
 /** 这个上游对话收过初始化没有: 记在 inits; 还没有 inits 的老令牌, 接入说明直送到的那个对话 (delivered + 接入目标) 算收过。 */
 export function inited(g: CtxGrant, key: string): boolean {
@@ -42,4 +44,23 @@ export function markInited(core: Core, gid: string, key: string): void {
   const cur = core.ctx.store.grant(gid);
   if (!cur || cur.inits?.includes(key)) return;
   core.ctx.store.update({ ...cur, inits: [...(cur.inits ?? []), key].slice(-INITS_MAX) });
+}
+
+type To = { accountId?: string; projectId?: string };
+/** 上游对话的键: 有对话用它, 只给账号是新开 (空), 都没有是 Agent 当前对话。 */
+const keyOf = (to: To): string => to.projectId ?? (to.accountId ? "" : CURRENT_SESSION);
+
+/** 送活前要不要先带初始化说明: 新开的对话, 或这个对话没收过; 要就给原文, 不要给空。 */
+export const initLead = async (core: Core, g: CtxGrant, to: To, channel?: string): Promise<string> => {
+  const key = keyOf(to);
+  return !key || !inited(g, key) ? initText(core, g, channel) : "";
+};
+
+/** 初始化说明原文 + 空行 + 这句活; 没有初始化说明时只有这句。 */
+export const withInit = (lead: string, text: string): string => (lead ? `${lead}${INIT_GAP}${text}` : text);
+
+/** 带过初始化说明发出去之后, 记下送到的对话。 */
+export function noteInited(core: Core, gid: string, lead: string, projectId: string | undefined, accountId?: string): void {
+  const key = projectId ?? (accountId ? "" : CURRENT_SESSION);
+  if (lead && key) markInited(core, gid, key);
 }

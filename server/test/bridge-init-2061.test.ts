@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { ctxMention, type CtxGrant, type CtxGrantTarget, type EventInput } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { CtxService } from "../src/ctx/service";
-import { agentInitText, inited, CURRENT_SESSION } from "../src/ctx/bridge-init";
+import { agentInitText, inited, initOrigin, CURRENT_SESSION } from "../src/ctx/bridge-init";
 import { OWNER_UID, chatCore } from "./chat-core";
 
 // #2061 (议题 #28376 P0): 上游对话没收过初始化说明就只收到一句转述, 新接入的同事把正常工作当外部派单拒了
@@ -18,7 +18,7 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
 function setup() {
   const t = chatCore([ISSUER, PEER]);
   const ctx = new CtxService(t.sql, null, () => t.core);
-  ctx.base = "https://aioa.example.com";
+  initOrigin.base = "https://aioa.example.com";
   const sent: { projectId?: string; accountId?: string; text: string }[] = [];
   let n = 0;
   const gateway = { plugin: "test", run: async (x: { projectId?: string; accountId?: string; text: string }) => (sent.push(x), { accountId: x.accountId ?? "acc", projectId: x.projectId ?? `p_new${n + 1}`, messageId: `m${++n}` }) };

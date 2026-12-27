@@ -56,7 +56,7 @@ import {
 import { CLI_INSTALL } from "../agent-prompt";
 import { mintSecret } from "../auth";
 import { baseOf } from "../api-chats";
-import { CURRENT_SESSION } from "./bridge-init";
+import { CURRENT_SESSION, initOrigin } from "./bridge-init";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -221,7 +221,7 @@ export async function issueAs(c: Site, uid: string, b: Record<string, unknown>):
 
 /** 代发的接入说明 (#659): 工作区的登录变量来自切点 agent.grant.login (hxoa 插件给 hxoaBase / hxoaToken), 归档照令牌现算。 */
 async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCause = "connect"): Promise<string> {
-  c.core.ctx.base = baseOf(c.url);
+  initOrigin.base = baseOf(c.url);
   const { logins, vars = {} } = await grantLogins(c.core, g, token);
   const workspace = logins.length > 0;
   const roomId = g.scope.kind === "room" ? g.scope.channel : "";
