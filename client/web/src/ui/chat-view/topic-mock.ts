@@ -111,7 +111,8 @@ export function topicFlood(pages: number, ev: Ev, who: Who[]) {
 }
 
 // &topicref: 正文里 议题#号 (#1782; #1838 用效果图同一批真实标题): 新增 / 改进 / 修复 / 调研 / 未分类 / 放弃, 看不到的号原样文字, 代码里与下级编号不认; 我那条在自己的气泡里
-export function topicRefScenario({ ev, ch, me, lin, helper }: { ev: Ev; ch: string; me: Who; lin: Who; helper: Who }) {
+// &topicref=list (#2063, 议题 #28147): 等主人定清单改前 (光秃 #号 / 只写名称, 原样文字) 与改后 (名称 议题#N + 同行链接, 议题胶囊 + 外链胶囊)
+export function topicRefScenario({ ev, ch, me, lin, helper, list }: { ev: Ev; ch: string; me: Who; lin: Who; helper: Who; list?: boolean }) {
   topicRefs.prime(
     [
       { id: 25914, room: ch, title: "议题引用胶囊优化·悬浮看标题状态·分类Tag自定义·不悬浮加载", status: "open" },
@@ -124,6 +125,13 @@ export function topicRefScenario({ ev, ch, me, lin, helper }: { ev: Ev; ch: stri
     ],
     [99999],
   );
+  if (list) {
+    topicRefs.prime([{ id: 25784, room: ch, title: "更新页·查看更新动态设计图 (待点头)", status: "open" }, { id: 8710, room: ch, title: "bgm OAuth 注册", status: "open" }], []);
+    return [
+      ev(helper, "改前 · 等Heng_Xin不占人: 更新页设计图 #25784、bgm OAuth #8710、外链胶囊验收 https://github.com/HengXin666/HX-AIOA/pull/1992 、插件共享P4/P5", 2),
+      ev(helper, "改后 · 等 Heng_Xin 定:\n- 更新页设计图 议题#25784 https://github.com/HengXin666/HX-AIOA/issues/2046\n- bgm OAuth 注册 议题#8710\n- 外链胶囊验收 议题#25914 https://github.com/HengXin666/HX-AIOA/pull/1992", 1),
+    ];
+  }
   return [
     ev(lin, "这个跟 议题#24890 是一回事, 先看完 议题#25914 的图再说", 3),
     ev(lin, "后端那边 议题#23241 还没合, 议题#25702 已经放弃了; 换行问题 议题#25102 修好了", 2.5),
