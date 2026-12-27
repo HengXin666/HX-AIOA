@@ -46,3 +46,12 @@ export function snapPut(sql: SqlStorage, k: string, v: unknown): void {
 export function snapDrop(sql: SqlStorage, k: string): void {
   sql.exec("DELETE FROM cold_snap WHERE k = ?", k);
 }
+
+/** 绕过各 Store 直接改表的迁移调: 整份快照全部作废 (表还没建时不报错)。 */
+export function dropSnaps(sql: SqlStorage): void {
+  try {
+    sql.exec("DELETE FROM cold_snap");
+  } catch {
+    // 还没建 cold_snap: 没有快照可作废
+  }
+}

@@ -130,7 +130,7 @@ test("群成员与群位置: 读走内存, 结构写入 (加人, 进项目, 挪�
   projects.joinProject("j:p", "u_b", "member", 2);
   reads();
   assert.deepEqual(rooms.members("g1").map((m) => [m.member, m.role]), [["u_a", "admin"], ["u_b", "member"]]);
-  assert.equal(reads(), 1, "第一次按群合并 (#1563, 原来整张合并表)");
+  assert.equal(reads(), 2, "第一次先查成员整份快照 (刚写过已作废, 查无, #2010) 再按群合并 (#1563, 原来整张合并表)");
   for (let i = 0; i < 10; i++) {
     rooms.member("g1", "u_b");
     rooms.count("g1");

@@ -5,6 +5,7 @@ import { markDone } from "../migrations";
 import { homeOrphans } from "./home";
 import { NOVICE } from "./store";
 import { placeChanged } from "./schema";
+import { dropSnaps } from "../schema";
 
 // 旧 chatFolders: [{ name, groups }]; 只取群 id, 按出现顺序去重
 function folderGroups(raw: unknown): string[] {
@@ -34,6 +35,7 @@ export function migrateMuted(chats: Core["chats"], sql: SqlStorage, tx: <T>(fn: 
         const { muted, ...rest } = JSON.parse(r.prefs) as { muted?: boolean };
         if (muted === true) moved += mute(r.uid, r.grp);
         sql.exec(t.update, JSON.stringify(rest), r.grp, r.uid);
+        dropSnaps(sql); // 绕过 RoomStore 改了成员 prefs, 成员整份快照作废 (#2010)
       }
     }
     for (const { muted, ...meta } of (chats.chats() as LegacyMeta[]).filter((m) => m.muted !== undefined)) {
