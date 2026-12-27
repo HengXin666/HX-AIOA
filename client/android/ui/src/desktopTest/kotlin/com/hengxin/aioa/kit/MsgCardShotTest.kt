@@ -241,11 +241,29 @@ class MsgCardShotTest {
         onRoot().captureRoboImage("$OUT/$name.png")
     }
 
-    // 暗色点开第一张卡片的操作组, 看到每一步
+    // 暗色点开第一张卡片的操作组, 看到每一步; 每一步的摘要默认收起 (#30230, 同 Web ToolCall), 只露 名字 + 状态
     @Test fun 聚合卡片_暗色() = shot(true, "10-card-dark") {
         onNodeWithText("3 步操作").performClick()
         onNodeWithText("web_search", substring = true).assertExists()
+        onAllNodesWithText("橘猫 性格 · 5 条结果").assertCountEquals(0)
         onNodeWithText("1 步进行中").assertExists()
+    }
+
+    // 点一步展开它的摘要, 再点收起
+    @Test fun 聚合卡片_工具摘要展开_暗色() = shot(true, "10-card-tool-open-dark") {
+        onNodeWithText("3 步操作").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("web_search").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("橘猫 性格 · 5 条结果").assertExists()
+        onAllNodesWithText("1 张图").assertCountEquals(0)
+    }
+
+    // Multica 排法 (Web 默认) 下同一张卡点开操作组: 工具调用卡与 QQ 排法一样默认收起 (#30230)
+    @Test fun 聚合卡片_Multica_暗色() = shot(true, "10-card-multica-dark", look = ChatLook.Multica) {
+        onNodeWithText("3 步操作").performClick()
+        onNodeWithText("web_search", substring = true).assertExists()
+        onAllNodesWithText("橘猫 性格 · 5 条结果").assertCountEquals(0)
     }
 
     @Test fun 聚合卡片_长正文收起_暗色() = shot(true, "10-card-long-dark", { CardRoom(listOf(ChatMsg("l1", HARK, "卡片", "15:31", divider = "今天 15:31")), mapOf("l1" to "long")) }) {
