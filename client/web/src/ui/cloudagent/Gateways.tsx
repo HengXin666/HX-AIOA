@@ -1,4 +1,4 @@
-import type { CloudAgentGateway } from "@hx-aioa/protocol";
+import type { CloudRegistryGateway } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
@@ -6,7 +6,7 @@ import { Input } from "@hx/ui/ui/input";
 import { HeartPulse, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
-import * as ca from "../../core/cloud-agent";
+import { type CaGatewayHealth, caGatewayHealth, caRegistry, caRegistryAdd, caRegistryRemove, caRegistryRename } from "../../core/ca-registry";
 import { TXT_CA_ADD, TXT_CA_MANAGE } from "./constants";
 import { err } from "./util";
 import { KitConfirm, KitError, KitInlineEdit, KitLoading, KitOverlay } from "../kit";
@@ -14,15 +14,15 @@ import { msgOf } from "./errors";
 
 const NAME_MAX = 40;
 
-// 接入管理: 新增 (先验证健康与令牌), 改名, 删除, 健康检查; 令牌只提交不回显
+// 接入管理: 新增 (先验证健康与令牌), 改名, 删除, 健康检查; 令牌只提交不回显; 列表读本机清单, 健康直探网关 (#1737 P1)
 export function Gateways({ onClose, onChanged, adding: startAdding = false }: { onClose: () => void; onChanged: () => void; adding?: boolean }) {
-  const [list, setList] = useState<CloudAgentGateway[] | null>(null);
+  const [list, setList] = useState<CloudRegistryGateway[] | null>(null);
   const [fail, setFail] = useState("");
   const [adding, setAdding] = useState(startAdding);
   // 取失败不再停在 "检查中" (p12): 画出错块, 原因原样, 可重试
   const load = () => {
     setFail("");
-    void ca.caGateways(true).then(setList, (e) => setFail(msgOf(e)));
+    void caRegistry().then(setList, (e) => setFail(msgOf(e)));
   };
   useEffect(load, []);
   const changed = () => {
@@ -48,21 +48,30 @@ export function Gateways({ onClose, onChanged, adding: startAdding = false }: { 
   );
 }
 
-function Row({ g, onChanged }: { g: CloudAgentGateway; onChanged: () => void }) {
-  const ok = !g.error;
+function Row({ g, onChanged }: { g: CloudRegistryGateway; onChanged: () => void }) {
+  const [h, setH] = useState<CaGatewayHealth | null>(null);
+  useEffect(() => {
+    let live = true;
+    void caGatewayHealth(g).then((r) => live && setH(r));
+    return () => {
+      live = false;
+    };
+  }, [g.id, g.base]);
+  const ok = h?.ok !== false;
   const check = () =>
-    void ca.caHealth(g.id).then(
-      (r) => (r.ok ? kitToast.success(`${g.name} 连通${r.version ? ` · ${r.version}` : ""}`) : kitToast.error(`${g.name} 连不上`)),
-      err,
-    );
+    void caGatewayHealth(g).then((r) => {
+      setH(r);
+      if (r.ok) kitToast.success(`${g.name} 连通${r.version ? ` · ${r.version}` : ""}`);
+      else kitToast.error(`${g.name} 连不上`);
+    }, err);
   return (
     <div className="flex items-center gap-2 rounded-lg bg-muted/50 p-2">
       <span className="min-w-0 flex-1">
-        <KitInlineEdit label="接入名称" value={g.name} maxLength={NAME_MAX} onSave={(v) => ca.caRenameGateway(g.id, v).then(onChanged)} className="block truncate text-sm font-medium text-foreground" />
-        <span className="block truncate font-mono text-xs text-muted-foreground">{g.error ?? g.base}</span>
+        <KitInlineEdit label="接入名称" value={g.name} maxLength={NAME_MAX} onSave={(v) => caRegistryRename(g.id, v).then(onChanged)} className="block truncate text-sm font-medium text-foreground" />
+        <span className="block truncate font-mono text-xs text-muted-foreground">{h?.error ?? g.base}</span>
       </span>
-      <Badge variant="outline" dot={ok ? "success" : "destructive"}>
-        {ok ? (g.health?.version ?? "在线") : "连不上"}
+      <Badge variant="outline" dot={h === null ? undefined : ok ? "success" : "destructive"}>
+        {h === null ? "检查中" : ok ? (h.version ?? "在线") : "连不上"}
       </Badge>
       <Button size="icon-xs" variant="ghost" aria-label="健康检查" onClick={check}>
         <HeartPulse />
@@ -77,7 +86,7 @@ function Row({ g, onChanged }: { g: CloudAgentGateway; onChanged: () => void }) 
         description="只删除这里保存的地址与令牌, 远端服务不受影响。"
         action="删除"
         danger
-        onConfirm={() => ca.caDropGateway(g.id).then(onChanged)}
+        onConfirm={() => caRegistryRemove(g.id).then(onChanged)}
       />
     </div>
   );
@@ -91,7 +100,7 @@ function Add({ onDone, onCancel }: { onDone: () => void; onCancel: () => void })
   const submit = async () => {
     setBusy(true);
     try {
-      await ca.caAddGateway({ name: name.trim(), base: base.trim(), token: token.trim() });
+      await caRegistryAdd({ name: name.trim(), base: base.trim(), token: token.trim() });
       kitToast.success("已接入");
       onDone();
     } catch (e) {

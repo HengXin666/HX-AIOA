@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -21,6 +21,7 @@ import { refusedAccounts, useDispatchFails } from "./DispatchFails";
 import { DispatchFailsShared, SpaceActions } from "../space/SpaceActions";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
+import { caRegistry } from "../../core/ca-registry";
 import { useQuotaQueue } from "./quotaQueue";
 import { invalidateQuota } from "./quotaBus";
 import { useCloudStream } from "./stream";
@@ -42,7 +43,7 @@ const RUNS_GAP_MS = 3_000;
 export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?: () => void }) {
   const layout = useLayout();
   const visible = useVisible();
-  const [gws, setGws] = useState<CloudAgentGateway[] | null>(null);
+  const [gws, setGws] = useState<CloudRegistryGateway[] | null>(null);
   const [off, setOff] = useState(false);
   const [gw, setGw] = useState(() => localStorage.getItem(STORAGE_CA_GATEWAY) ?? "");
   const [list, setList] = useState<CloudAccountList | null>(null);
@@ -76,8 +77,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     setSession(projectId);
     localStorage.setItem(STORAGE_CA_ACCOUNT, id);
   };
-  const loadGws = () =>
-    void ca.caGateways().then(
+  // 接入清单读本机缓存 (#1737 P1): 24 小时内不发请求; 点刷新或重试带 rev 验一次
+  const loadGws = (force = false) =>
+    void caRegistry(force).then(
       (l) => {
         setGwFail("");
         setGws(l);
@@ -160,7 +162,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     for (const id of done) invalidateQuota(gw, id);
   }, [runs]);
 
-  useEffect(loadGws, []);
+  useEffect(() => loadGws(), []);
   // 跳转目标 (core/nav.ts): 提醒点开 #/plugins/hengxin666.cloud-agent/<接入>/<账号>/<会话>, 直达那个会话
   useEffect(
     () =>
@@ -251,7 +253,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   );
   const actions = (
     <>
-      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(), loadList(), loadRuns(), account && loadQuota(account.id))}>
+      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(true), loadList(), loadRuns(), account && loadQuota(account.id))}>
         <RefreshCw />
       </Button>
       {/* 调度统计, 派活没接成, 回执监听: 插件在 space.action 挂的页头动作 (#1359) */}
@@ -314,7 +316,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     gws === null ? (
       <KitLoading />
     ) : gwFail && gws.length === 0 ? (
-      <KitError title="云 Agent 接入取不到" reason={gwFail} onRetry={loadGws} />
+      <KitError title="云 Agent 接入取不到" reason={gwFail} onRetry={() => loadGws(true)} />
     ) : gws.length === 0 ? (
       <KitQuiet
         action={
@@ -373,7 +375,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       <div className="flex min-h-0 flex-1">{body}</div>
       {manage && (
         <CaBoundary title="接入管理画不出来">
-          <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />
+          <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={() => loadGws()} />
         </CaBoundary>
       )}
       {!wide && (

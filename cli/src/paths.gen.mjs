@@ -3,6 +3,7 @@
 export const API_MESSAGES_PATH = "/api/messages";
 export const API_SEND_PATH = "/api/send";
 export const API_V1 = "/api/v1";
+export const CA_GATEWAY_HEALTH_PATH = "/api/v1/health";
 export const CLOUD_AGENT_EVENTS = "/api/v1/events";
 export const PATH_AGENTS = "/api/v1/agents";
 export const PATH_AGENT_ACTIONS = "/api/v1/agent/actions";
@@ -99,6 +100,7 @@ export const PATH_CLOUD_AGENT_NOTIFY = "/api/v1/cloud-agent/gateways/{id}/notify
 export const PATH_CLOUD_AGENT_PROJECTS = "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects";
 export const PATH_CLOUD_AGENT_PROJECT_MESSAGES = "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/messages";
 export const PATH_CLOUD_AGENT_QUOTA = "/api/v1/cloud-agent/gateways/{id}/quota";
+export const PATH_CLOUD_AGENT_REGISTRY = "/api/v1/cloud-agent/registry";
 export const PATH_CLOUD_AGENT_REPLY = "/api/v1/cloud-agent/gateways/{id}/agents/{agentId}/reply";
 export const PATH_CLOUD_AGENT_RUNS = "/api/v1/cloud-agent/gateways/{id}/runs";
 export const PATH_CLOUD_AGENT_STOP = "/api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/stop";

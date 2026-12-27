@@ -6,13 +6,23 @@
 
 插件不在 Hub 里挂长连接, 也不长等: 每个接口最多打一到两次远端 (单次 20 秒超时, 探测 5 秒), 发送只等远端受理, 回复由调用方轮询; 打开后台提醒后由远端在回复落定时回调, 服务端推一条到接入所属账号的通知群 (主人是插件群; 子号是它自己的 "云 Agent" 通知群 `self:<账号>:plugin-hengxin666.cloud-agent`, 只有它是成员, 主人的群列表, 推送与兜底推送里都没有; 子号只走长连提醒, 厂商推送与 Web Push 只到主人的设备), 不再定时去问。
 
+## 登记清单 (#1737 P1)
+
+CF 只回答 "我有哪些网关"; 客户端缓存后 24 小时内不再问, 网关的健康由客户端直探网关自己的公开接口 `<base>/api/v1/health` (跨域不通时才退回下面的 `health` 代理)。协议在 `protocol/src/v1/plugin-cloud-agent-registry.ts`。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/cloud-agent/registry` | `{rev, ttl, gateways: [{id, name, base, role: "owner", notify?}]}`; 不带令牌, 不探健康, 不打网关 (只有接入还没订上回调时补注册一次, 同下面的 `ensureNotify`); 回包带 `ETag: W/"<rev>"`, 带同值 `If-None-Match` 回 304 空包。`rev` 是清单内容的摘要 (FNV-1a), 接入增删改名, 后台提醒开关一变就变, 不另记计数行; `ttl` 秒 (86400); 只给账号本人, Agent 的 key 403 |
+
+缓存规则 (切点 `cloud-agent.registry.cache`, 入参 `{uid, cached?: {rev, at}, now}`, 结果 `hit | revalidate | fetch`, `core:` 是协议 `caRegistryDecide`): 没缓存去取; 距上次拿到或验过不到 `ttl` 命中, 零请求; 过期带 `If-None-Match` 验一次 (多半 304)。存在 Web `localStorage["ca.registry.<uid>"]`, 安卓本机偏好 `cloud-agent` 同名键。自己增删改与开关提醒先作废再取; 用户点刷新带 rev 验; CF 连不上或 5xx 时一直用旧缓存。CLI 不读它: CLI 拿的是 Agent 的 key (云 Agent 接口一律只给账号本人), `hxaioa direct` 的网关地址来自 `direct login`。
+
 ## 接入
 
 | 方法 路径 | 说明 |
 | --- | --- |
-| `GET /api/v1/cloud-agent/gateways` | `{gateways: Gateway[]}`; 不带参数时不探健康, 但会给还没注册回调 (或 #1055 前注册, 没问过运行事件) 的接入补注册一次后台提醒 (`ensureNotify`, 失败的隔一段再试); `?health=1` 时每条并行探一次 `/health`, 连上的带 `health`, 连不上的带 `error` |
+| `GET /api/v1/cloud-agent/gateways` | 旧接口, 新客户端改读上面的登记清单; `{gateways: Gateway[]}`; 不带参数时不探健康, 但会给还没注册回调 (或 #1055 前注册, 没问过运行事件) 的接入补注册一次后台提醒 (`ensureNotify`, 失败的隔一段再试); `?health=1` 时每条并行探一次 `/health`, 连上的带 `health`, 连不上的带 `error` |
 | `POST /api/v1/cloud-agent/gateways` | `{name, base, token}` 新接入; 先验证 `/health` 与 `/workspace` (令牌有效); 最多 20 条; 回新接入并带 `notify` (随即补注册后台提醒) |
-| `PATCH /api/v1/cloud-agent/gateways/{id}` | `{name}` 改名 |
+| `PATCH /api/v1/cloud-agent/gateways/{id}` | `{name}` 改名; 顺带补注册还没订上的回调 (同 `ensureNotify`) |
 | `DELETE /api/v1/cloud-agent/gateways/{id}` | 删接入 |
 | `GET /api/v1/cloud-agent/gateways/{id}/health` | `{ok, version?}` |
 

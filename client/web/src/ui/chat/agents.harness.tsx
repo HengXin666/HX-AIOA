@@ -1,4 +1,4 @@
-import { AGENT_KINDS, type AgentKind, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_CTX_GRANTS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { AGENT_KINDS, type AgentKind, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_REGISTRY, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_CTX_GRANTS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
@@ -160,6 +160,7 @@ mockApi(ME, (path, init) => {
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path === PATH_FAVORITES) return { favorites: [] };
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
+  if (path === PATH_CLOUD_AGENT_REGISTRY) return { rev: "r1", ttl: 86_400, gateways: GATEWAYS.map((g) => ({ ...g, role: "owner" })) };
   const busy = CHAT_BUSY ? agentChatMock(path) : undefined;
   if (busy) return busy;
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_hark")) return WORKSPACE;
