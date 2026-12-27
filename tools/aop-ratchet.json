@@ -355,6 +355,7 @@
     "protocol/src/v1/agent-adapter-hark.ts": "agent.adapter.resolve",
     "protocol/src/v1/agent-adapters.ts": "agent.adapter.resolve",
     "server/src/ctx/quota-out.ts": "ctx.dispatch.recycle",
+    "server/src/ctx/handoff-vps.ts": "写死: #23241 交接包存主人 VPS pstore 的落库与 Worker 直连细节; 存取经切点 store.vps.call, 直连地址经新切点 store.vps.reach, 合并照协议 handoffMerge, 两个存交接包切点 (agent.handoff.save, op.workspace.handoff-set.run) 有切面时照原路进 Hub 跑切面, 可见行为不变",
     "server/src/ctx/read-log.ts": "写死: #1971 跨群读记录 (ctx_read) 存主人 VPS pstore 的落库细节, 存不进照改前写库, 回合执行记录读出同改前; 存取经已有切点 store.vps.call, 读出经 agent.turn.record, 不新增行为",
     "server/src/ctx/bridge-open.ts": "写死: 开着与刚落定的 ctx_bridge 行的内存表 (#1513) 是 CtxStore 读转发行的取数细节, 结果与改前 SQL 逐条相同, 没有新的用户可见行为",
     "server/src/ctx/bridge-last.ts": "写死: ctx_bridge 最近回合的内存表 (#1303) 是 CtxStore.bridgeLatestMany 的取数细节, 结果与改前逐把查相同, 没有新的用户可见行为",
