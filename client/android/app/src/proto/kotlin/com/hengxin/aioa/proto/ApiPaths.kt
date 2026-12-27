@@ -69,6 +69,7 @@ object ApiPaths {
     const val PATH_CHAT_TOPIC = "api/v1/chats/{channel}/topics/{id}"
     const val PATH_CHAT_TOPICS = "api/v1/chats/{channel}/topics"
     const val PATH_CHAT_TOPIC_ANCHOR = "api/v1/chats/{channel}/topic-anchor"
+    const val PATH_CHAT_TOPIC_BINDINGS = "api/v1/chats/{channel}/topics/{id}/bindings"
     const val PATH_CHAT_TOPIC_CLOSE = "api/v1/chats/{channel}/topics/{id}/close"
     const val PATH_CHAT_TOPIC_EDITS = "api/v1/chats/{channel}/topics/{id}/edits"
     const val PATH_CHAT_TOPIC_REVERT = "api/v1/chats/{channel}/topics/{id}/edits/{edit}/revert"

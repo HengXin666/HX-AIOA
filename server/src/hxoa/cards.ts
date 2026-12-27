@@ -73,6 +73,7 @@ export async function applyCard(core: Core, hub: HxoaHub, row: CardRow, event: P
   const changed = !sameCard(row.card, next);
   if (!changed && !row.dirty) return false;
   const sameState = next.state === row.card.state;
+  if (row.card.state === "queued" && !sameState) core.chats.bindings.applyIssue(row.issue, { kind: "start", agent: row.card.agent, at: now }, row.channel);
   if (event.kind === "agent" && sameState && now - row.wrote < PROGRESS_THROTTLE_MS) {
     if (changed) hub.cards.hold({ ...row, card: next, dirty: true });
     return false;

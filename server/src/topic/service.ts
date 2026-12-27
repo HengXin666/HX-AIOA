@@ -116,6 +116,7 @@ export async function createTopic(core: Core, room: string, req: TopicCreate, wh
   const t: Topic = { ...draft, id: root.seq };
   core.chats.topics.put(t);
   if (collected.length) core.chats.topics.collect(t.id);
+  for (const seq of collected) core.chats.bindings.apply(room, seq, { kind: "collect", topic: t.id, at: now });
   core.ctx?.stream?.dirty("topics", { room });
   await postCard(core, t, root.id, true);
   return { topic: fresh(core, t) };

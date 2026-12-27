@@ -305,6 +305,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
+    "server/src/topic/binding-store.ts": "写死: #2169 原话绑定的建表与主键 upsert, 只在已有入口里记事实 (开议题收原话, 切点 workspace.dispatch 的 hxoa 层, 切点 workspace.card.update 之后状态离开排队, 切点 vcs.pr.event 之后); 读经议题接口 GET .../topics/{id}/bindings; 记录本身不该给插件改写或短路",
     "protocol/src/v1/ctx-renew.ts": "写死: #2142 自动重接审计的路径常量与类型 CtxRenewAudit / CtxRenewList, 纯数据没有行为 (不放 ctx.ts 是 check-lines 棘轮)",
     "server/src/ctx/renew-audit.ts": "写死: #2142 自动重接 (renewed) 审计行的建表, 写一行与查询, 只在切点 ctx.dispatch.bridge 的 core (bridgeCore) 里写, 查询经 op.gateway.agents 切点 (runOp) 的 GET /ctx/agents/renewed; 审计是事后核对的事实记录, 不该给插件改写或短路",
     "server/src/ctx/bridge-anchor.ts": "写死: #2107 群范围桥接只进接入说明送到的对话的判定 (anchor, 需重接标记, 批量体检), 只在切点 agent.mention.forward / ctx.dispatch.send / ctx.dispatch.bridge 的 core 里用; 插件要改送活或调度整条可在这三个切点叠切面, 判定本身是防拒接的硬规矩不该给插件改",

@@ -30,6 +30,7 @@ export async function deleteGroup(core: Core, channel: string, now = Date.now())
   const deleted = await core.store.clearGroup(channel, head + 1);
   core.ctx?.stream?.dirty("room", { room: channel }); // 读副本 (#1794)
   core.chats.topics.dropRoom(channel);
+  core.chats.bindings.dropRoom(channel);
   await dropTopicGrants(core, channel);
   await core.files.dropGroup(channel);
   const cleared = Math.max(meta?.cleared ?? 0, head);

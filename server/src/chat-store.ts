@@ -3,6 +3,7 @@ import { ChatReads } from "./chat-read";
 import { FeedSignals } from "./feed-signals";
 import { FeedVps } from "./feed-store";
 import { OWNER_ID } from "./constants";
+import { BindingStore } from "./topic/binding-store";
 import { TopicStore } from "./topic/store";
 import { MsgPinStore } from "./msg-pin/store";
 import { ContextStore } from "./context/store";
@@ -54,6 +55,8 @@ export class ChatStore {
   readonly feed: FeedVps;
   // 群下的议题 (#830)
   readonly topics: TopicStore;
+  // 原话绑定 (#2169)
+  readonly bindings: BindingStore;
   // 群内消息置顶 (#1033), 不是群置顶偏好 pinned
   readonly msgPins: MsgPinStore;
   readonly context: ContextStore;
@@ -85,6 +88,7 @@ export class ChatStore {
     this.signals = new FeedSignals(sql);
     this.feed = new FeedVps(sql);
     this.topics = new TopicStore(sql);
+    this.bindings = new BindingStore(sql);
     this.msgPins = new MsgPinStore(sql);
     this.context = new ContextStore(sql);
     this.legacy = new LegacyUseStore(sql);

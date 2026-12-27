@@ -1,0 +1,77 @@
+import { applyBindingEvent, closesIssues, issueOfBranchTail, type Binding, type BindingEvent } from "@hx-aioa/protocol";
+
+// 原话绑定 (#2169): 每句原话一行, 主键 (room, seq); issue -> 原话的反查另一张表, 只在绑定新增 issue 时插
+type Row = { body: string };
+type Key = { room: string; seq: number };
+const DDL = [
+  "CREATE TABLE IF NOT EXISTS topic_bind (room TEXT NOT NULL, seq INTEGER NOT NULL, topic INTEGER, body TEXT NOT NULL, PRIMARY KEY (room, seq)) WITHOUT ROWID",
+  "CREATE INDEX IF NOT EXISTS topic_bind_topic ON topic_bind (topic) WHERE topic IS NOT NULL",
+  "CREATE TABLE IF NOT EXISTS topic_bind_issue (issue INTEGER NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (issue, room, seq)) WITHOUT ROWID",
+];
+
+/** 绑定表 (#1751): Hub 的 init 里第一次建; 请求里的兜底由 SchemaVer 跳过。 */
+export function bindingSchema(sql: SqlStorage): void {
+  for (const d of DDL) sql.exec(d);
+}
+
+// PR 事件过切点 vcs.pr.event 的那几项
+export type PrFact = { action: "opened" | "merged" | "closed"; number: number; url: string; body: string; branch: string; at: number };
+
+export class BindingStore {
+  private ready = false;
+
+  constructor(private readonly sql: SqlStorage) {}
+
+  private db(): SqlStorage {
+    if (!this.ready) (bindingSchema(this.sql), (this.ready = true));
+    return this.sql;
+  }
+
+  get(room: string, seq: number): Binding | undefined {
+    const r = this.db().exec<Row>("SELECT body FROM topic_bind WHERE room = ? AND seq = ?", room, seq).toArray()[0];
+    return r ? (JSON.parse(r.body) as Binding) : undefined;
+  }
+
+  /** 一个事件并进这句原话的绑定; 没变不写, 变了一次主键 upsert, 新认的 issue 各插一行反查。 */
+  apply(room: string, seq: number, ev: BindingEvent): Binding {
+    const was = this.get(room, seq);
+    const b = applyBindingEvent(was, { room, seq }, ev);
+    if (b === was) return b;
+    const db = this.db();
+    db.exec("INSERT INTO topic_bind (room, seq, topic, body) VALUES (?, ?, ?, ?) ON CONFLICT (room, seq) DO UPDATE SET topic = excluded.topic, body = excluded.body", room, seq, b.topic ?? null, JSON.stringify(b));
+    for (const n of b.issues) if (!was?.issues.includes(n)) db.exec("INSERT OR IGNORE INTO topic_bind_issue (issue, room, seq) VALUES (?, ?, ?)", n, room, seq);
+    return b;
+  }
+
+  /** 跟这个 issue 的原话; room 给了只取这个群的。 */
+  keysOf(issue: number, room?: string): Key[] {
+    const rows = this.db().exec<Key>("SELECT room, seq FROM topic_bind_issue WHERE issue = ?", issue).toArray();
+    return room === undefined ? rows : rows.filter((k) => k.room === room);
+  }
+
+  /** 事件并进跟这个 issue 的每句原话。 */
+  applyIssue(issue: number, ev: BindingEvent, room?: string): Binding[] {
+    return this.keysOf(issue, room).map((k) => this.apply(k.room, k.seq, ev));
+  }
+
+  /** PR 打开 / 合入: 正文 Closes #N 与分支名末尾 -iN 认 issue; 没合就关的不推进。 */
+  applyPr(x: PrFact): Binding[] {
+    if (x.action === "closed") return [];
+    const tail = issueOfBranchTail(x.branch);
+    const issues = [...new Set([...closesIssues(x.body), ...(tail ? [tail] : [])])];
+    const keys = new Map(issues.flatMap((n) => this.keysOf(n)).map((k) => [`${k.room}\u0000${k.seq}`, k]));
+    return [...keys.values()].map((k) => this.apply(k.room, k.seq, { kind: "pr", action: x.action as "opened" | "merged", pr: x.number, url: x.url, at: x.at }));
+  }
+
+  /** 议题下的绑定, 按原话 seq 排。 */
+  ofTopic(topic: number): Binding[] {
+    return this.db().exec<Row>("SELECT body FROM topic_bind WHERE topic = ? ORDER BY seq", topic).toArray().map((r) => JSON.parse(r.body) as Binding);
+  }
+
+  /** 删群或清空 (before 之前) 时跟着删。 */
+  dropRoom(room: string, before = Number.MAX_SAFE_INTEGER): void {
+    const db = this.db();
+    db.exec("DELETE FROM topic_bind WHERE room = ? AND seq < ?", room, before);
+    db.exec("DELETE FROM topic_bind_issue WHERE room = ? AND seq < ?", room, before);
+  }
+}

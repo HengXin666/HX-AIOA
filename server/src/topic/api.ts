@@ -1,6 +1,7 @@
 import {
   PATH_CHAT_TOPIC,
   PATH_CHAT_TOPIC_ANCHOR,
+  PATH_CHAT_TOPIC_BINDINGS,
   PATH_CHAT_TOPIC_CLOSE,
   PATH_CHAT_TOPIC_EDITS,
   PATH_CHAT_TOPIC_REVERT,
@@ -24,6 +25,7 @@ import {
   parseTopicPatch,
   renderTopicCard,
   topicLine,
+  type BindingList,
   type Envelope,
   type Parsed,
   type Topic,
@@ -107,6 +109,13 @@ async function close(d: Door): Promise<Response> {
 async function edits(d: Door): Promise<Response> {
   const t = await d.topic(false);
   return json({ edits: d.core.chats.topics.edits(t.id) } satisfies TopicEdits);
+}
+
+/** 议题下的原话绑定 (#2169), 给落实 tab 读。 */
+async function bindings(d: Door): Promise<Response> {
+  const t = await d.topic(false);
+  await d.seeTopic(t);
+  return json({ bindings: d.core.chats.bindings.ofTopic(t.id) } satisfies BindingList);
 }
 
 async function revert(d: Door): Promise<Response> {
@@ -261,6 +270,7 @@ export const TOPIC_ROUTES: Route[] = [
   route(GET, PATH_CHAT_TOPIC_EDITS, ROOM, viaChat(edits)),
   route(POST, PATH_CHAT_TOPIC_REVERT, ROOM, viaChat(revert)),
   route(GET, PATH_CHAT_TOPIC_ANCHOR, ROOM, viaChat(anchor)),
+  route(GET, PATH_CHAT_TOPIC_BINDINGS, ROOM, viaChat(bindings)),
   route(GET, PATH_TOPIC_REFS, ROOM, refs),
 ];
 

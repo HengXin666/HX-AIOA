@@ -45,7 +45,9 @@ export function prInput(kind: string, body: unknown, users: string[], now: numbe
 /** webhook 落进 GitHub 页面之后, PR 事件过切点 vcs.pr.event (#612 P11): 谁接 (如工作区映射的进度卡) GitHub 插件不知道。 */
 export async function emitPr(core: Core, kind: string, body: unknown, users: string[], now = Date.now()): Promise<void> {
   const x = prInput(kind, body, users, now);
-  if (x) await prEvent(core, x);
+  if (!x) return;
+  await prEvent(core, x);
+  core.chats.bindings.applyPr(x);
 }
 
 /** 切点 vcs.issue.read 上 GitHub 插件的一层: 在这个账号关注的仓库里找这个号的 issue, 正好一个仓库有才给。 */

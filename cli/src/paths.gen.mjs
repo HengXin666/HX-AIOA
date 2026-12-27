@@ -67,6 +67,7 @@ export const PATH_CHAT_PRESENCE = "/api/v1/chats/{channel}/presence";
 export const PATH_CHAT_TOPIC = "/api/v1/chats/{channel}/topics/{id}";
 export const PATH_CHAT_TOPICS = "/api/v1/chats/{channel}/topics";
 export const PATH_CHAT_TOPIC_ANCHOR = "/api/v1/chats/{channel}/topic-anchor";
+export const PATH_CHAT_TOPIC_BINDINGS = "/api/v1/chats/{channel}/topics/{id}/bindings";
 export const PATH_CHAT_TOPIC_CLOSE = "/api/v1/chats/{channel}/topics/{id}/close";
 export const PATH_CHAT_TOPIC_EDITS = "/api/v1/chats/{channel}/topics/{id}/edits";
 export const PATH_CHAT_TOPIC_REVERT = "/api/v1/chats/{channel}/topics/{id}/edits/{edit}/revert";

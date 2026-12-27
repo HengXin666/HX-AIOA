@@ -10,6 +10,7 @@ import { dropSeenLegacy } from "./hxoa/seen-store";
 import { markDone, type Migration } from "./migrations";
 import { NOTIFY_DONE_KEY, PROJECTS_DONE_KEY } from "./projects/constants";
 import { migrateProjects } from "./projects/migrate";
+import { bindingSchema } from "./topic/binding-store";
 import { dropStatTriggers, migrateStatV2, topicSchema } from "./topic/store";
 import { packStat } from "./topic/sum";
 
@@ -56,6 +57,7 @@ async function step(label: string, fn: () => unknown): Promise<void> {
  */
 export async function initSchema(core: Core, sql: SqlStorage, tx: Tx): Promise<void> {
   await step("议题", () => topicSchema(sql));
+  await step("原话绑定", () => bindingSchema(sql));
   await step("派发失败", () => dispatchFailSchema(core));
   await step("每日汇总", () => quantDaySchema(core.ctx.store.sql));
   await step("测试群", () => core.e2e?.table());
