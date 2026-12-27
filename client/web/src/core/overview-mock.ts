@@ -15,6 +15,8 @@ import {
   PATH_GITHUB_HEATMAP,
   PATH_GITHUB_REPOS,
   PATH_GITHUB_QUOTA,
+  PATH_GITHUB_SYNC,
+  PATH_GITHUB_TREND,
   githubAuthHelp,
   githubQuotaOf,
   type GithubUsageItem,
@@ -23,6 +25,7 @@ import {
   type PluginView,
   type SlotItem,
 } from "@hx-aioa/protocol";
+import { trendMock } from "./trend-mock";
 import GH_PAGE_FX from "../../../../protocol/fixtures/plugin-view/github-page.json";
 
 // 总览件 (设备, GitHub 今天, CF, 插件卡片) 的假数据: 铃铛与外壳截图 harness 共用 (#582); GitHub 今天是 github 插件的 overview.card (#1361), 界面取服务端单测出的样例
@@ -146,6 +149,8 @@ export function overviewRoute(path: string, only?: string | null): unknown {
   if (path.endsWith(PATH_GITHUB_REPOS)) return { repos: [repo("HX-AIOA", 3), repo("HX-UI", 1), repo("HX-Home", 0)], synced: true };
   if (path.endsWith(PATH_GITHUB_HEATMAP)) return { days: heatDays, updated: NOW, backfill: { done: true, repos: 3, pending: 0, oldest: "2021-03-02" } };
   if (path.endsWith(PATH_GITHUB_DAILY)) return { login: "HengXin666", days: dailyCommits.map((c, i) => day(i, c)), openPrs: 4, openIssues: 9, streak: STREAK, syncedAt: NOW };
+  if (path.split("?")[0]!.endsWith(PATH_GITHUB_TREND)) return trendMock(new URLSearchParams(location.search).get("ghsync"));
+  if (path.endsWith(PATH_GITHUB_SYNC)) return { ok: true, repos: 3 };
   if (path.endsWith(PATH_GITHUB_BRANCHES)) return { at: NOW, days: 30, repos: [] };
   if (path.split("?")[0]!.endsWith(PATH_GITHUB_QUOTA)) return location.search.includes("ghscope") ? scopeless() : mockQuota();
   if (path.endsWith(PATH_GITHUB_ACTIVITY))

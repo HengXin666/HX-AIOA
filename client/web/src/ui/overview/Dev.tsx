@@ -36,6 +36,8 @@ const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 export function DevBoard() {
   // 选了仓库后整体重取
   const [rev, setRev] = useState(0);
+  // 走势单独重取: 立即同步 / 重试之后 (#2074)
+  const [trendRev, setTrendRev] = useState(0);
   const tz = encodeURIComponent(localTimeZone());
   const repos = useOnce(`gh-repos-${rev}`, () =>
     ghApi<GithubReposResult>(PATH_GITHUB_REPOS),
@@ -46,8 +48,9 @@ export function DevBoard() {
   const heat = useOnce(`gh-heat-${rev}`, () =>
     api<GithubHeatmap>(`${PATH_GITHUB_HEATMAP}?tz=${tz}`),
   );
-  const trend = useOnce(`gh-trend-${rev}`, () =>
-    api<GithubTrendResult>(`${PATH_GITHUB_TREND}?tz=${tz}`),
+  // 走势先直连 hxoad, 不行读 Hub 快照 (#2074)
+  const trend = useOnce(`gh-trend-${rev}-${trendRev}`, () =>
+    ghApi<GithubTrendResult>(`${PATH_GITHUB_TREND}?tz=${tz}`),
   );
   const act = useOnce("gh-act", () =>
     ghApi<GithubActivityResult>(
@@ -76,7 +79,11 @@ export function DevBoard() {
           />
           <Heat first={heat.data} className="lg:col-span-7" />
           <RepoBars repos={repos.data?.repos ?? []} className="lg:col-span-6" />
-          <Trend data={trend.data} className="lg:col-span-6" />
+          <Trend
+            data={trend.data}
+            className="lg:col-span-6"
+            onSynced={() => setTrendRev((n) => n + 1)}
+          />
           <Branches
             data={branches.data}
             error={branches.error}
