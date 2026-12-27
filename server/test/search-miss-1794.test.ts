@@ -131,23 +131,23 @@ function topicCards(k: number) {
 test("议题卡叠加只查改过的卡: 盖卡结果不变, 没改过的照原样", () => {
   const t = topicCards(40);
   const over: CardOver = { seq: t.seqs[7]!, data: { title: "改过的卡", severity: "info", topic: { id: 107 } } as never };
-  t.sql.exec("UPDATE topic SET card = ? WHERE id = 107", JSON.stringify(over));
-  t.sql.exec("UPDATE topic SET card = ? WHERE id = 109", JSON.stringify({ seq: 1, data: { title: "旧号的卡" } })); // 结过换了 seq, 不盖
+  t.sql.exec("UPDATE topic SET card = ?, hc = 1 WHERE id = 107", JSON.stringify(over));
+  t.sql.exec("UPDATE topic SET card = ?, hc = 1 WHERE id = 109", JSON.stringify({ seq: 1, data: { title: "旧号的卡" } })); // 结过换了 seq, 不盖
   const got = scan(t.w.store);
   assert.equal(got.find((e) => e.id === "c7")!.data.title, "改过的卡");
   assert.equal(got.find((e) => e.id === "c8")!.data.title, "议题 8");
   assert.equal(got.find((e) => e.id === "c9")!.data.title, "议题 9");
 });
 
-test("topic_card 部分索引: 按议题查卡只走索引, 没改过的卡查不到行", () => {
+test("topic_hc 部分索引 (#1989, 原 topic_card): 按议题查卡只走索引, 没改过的卡查不到行", () => {
   const sql = memSql();
   new EventStore(sql, (fn) => fn());
   topicSchema(sql);
   sql.exec("INSERT INTO topic (id, room, status, body) VALUES (1, 'g', 'open', '{}'), (2, 'g', 'open', '{}')");
-  sql.exec("UPDATE topic SET card = '{\"seq\":5}' WHERE id = 2");
-  const q = "SELECT card FROM topic INDEXED BY topic_card WHERE card IS NOT NULL AND id = ?";
+  sql.exec("UPDATE topic SET card = '{\"seq\":5}', hc = 1 WHERE id = 2");
+  const q = "SELECT card FROM topic INDEXED BY topic_hc WHERE hc IS NOT NULL AND id = ?";
   const plan = sql.exec(`EXPLAIN QUERY PLAN ${q}`, 1).toArray();
-  assert.ok(plan.some((r) => String(r.detail).includes("USING INDEX topic_card")), JSON.stringify(plan));
+  assert.ok(plan.some((r) => String(r.detail).includes("USING INDEX topic_hc")), JSON.stringify(plan));
   assert.deepEqual(sql.exec(q, 1).toArray(), []);
   assert.equal(new TopicStore(sql).cardOf(2)?.seq, 5);
   assert.equal(new TopicStore(sql).cardOf(1), null);
