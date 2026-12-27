@@ -61,7 +61,8 @@ function peopleOf(core: Core, t: Topic, rows: TopicStatRow[], joined: readonly C
 // 人读与外接令牌读都取写时累计的汇总 (#1418 #1450); mention 给了再按汇总标 mine
 function statsOf(core: Core, list: Topic[], mention?: string): { id: number; row: TopicStatRow }[] {
   const room = list[0]?.room;
-  return core.chats.topics.stats(list.map((t) => t.id), mention, room !== undefined && list.every((t) => t.room === room) ? room : undefined);
+  const settled = new Set(list.filter((t) => !OPEN.includes(t.status)).map((t) => t.id)); // 不在进行中的议题待并冷读时并进汇总 (#21337)
+  return core.chats.topics.stats(list.map((t) => t.id), mention, room !== undefined && list.every((t) => t.room === room) ? room : undefined, settled);
 }
 
 /** 补上读时现算的 count (发进来的 + 收进来的), last (最近一条消息或改卡) 与参与者; mention 给了 (外接令牌读) 再标 mine。 */

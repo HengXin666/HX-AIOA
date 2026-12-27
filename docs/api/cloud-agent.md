@@ -55,6 +55,7 @@ CF 只回答 "我有哪些网关"; 客户端缓存后 24 小时内不再问, 网
 | `DELETE /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}` | 删会话 → `{deleted: true}` |
 | `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/watch` | `{projectId?}` 转云端 `/watch` → `{watching, projectId?}` |
 | `GET /api/v1/cloud-agent/gateways/{id}/runs` | `{runs}` 发出去的消息与完成情况 (由云端回调更新, 并上同窗口的桥接转发 `ctx_bridge` 行, #1360), 页面拿它显示 "进行中" |
+| `POST /api/v1/cloud-agent/gateways/{id}/runs` | `{runs: [{messageId, accountId?, projectId?, agentId?, text, at?}]}` (1 到 `CLOUD_AGENT_RUNS_REGISTER_MAX` 条) 交登记还在跑的直连发送 (#1737 P3, 页面隐藏 / 应用退后台时), 已登记的跳过; 开着后台提醒的照发送时一样接进行中卡片, 回调照旧落定提醒; 回 `{ok, registered}` |
 
 Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pinned?, lastActivityAt?}`。改动先取一次工作区快照, 在本地叠上改动并校验 (分组存在, 不新造成空引用, 被改的 Agent 有可匹配的账号, 否则 404 / 409), 再整份提交给远端的 metadata 接口一次; 原有的 `collapsed` 与 `pinned` 原样带上, 不回读。`pinned` 必须是布尔值, 批量与单个改动用同一套长度上限。
 
@@ -129,6 +130,42 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 | `GET /api/v1/cloud-agent/gateways/{id}/media?accountId=&ref=` | 附件代理, 只给接入所属账号本人: 带接入令牌转 `<base>/api/v1/accounts/{accountId}/artifacts?ref=` (云端接口需求见 [features/cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 8 节), 流式回传; `ref` 只收 Hark 内部引用, 相对路径或同 base 的地址 (否则 400), 只回传图片 / 音视频 / pdf / 纯文本 / 压缩包 / Office (否则 415, 不回传 html / svg), 不超过 20 MB (否则 413), 跳转只跟 https 且到别处不带令牌; 云端 404 原样 404 |
 
 Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin` 与 `Authorization` 头); 没放行时 Web 退回轮询, 安卓不受影响。
+
+## 主人读直连 (#1737 v2 P2)
+
+主人自己的页面读网关不再经 CF: 管理密钥经 `GET .../gateways/{id}/direct` 取一次后缓存在本机 (Web: IndexedDB, 用浏览器生成的不可导出 AES-GCM 密钥包一层, `client/web/src/core/ca-key.ts`; 安卓: Android Keystore 加密写 App 私有目录, `ui/cloudagent/CaKeys.kt`), 网关回 401 才丢掉重取, 删接入与退出登录时清掉; 事件流用同一把。读都按 BotArk REST v1 原路径直调 `<base>/api/v1/...` (Bearer), 回的形状与上面 CF 代理的对应接口一致, 归一函数在协议 (`cloud-agent-msg.ts` 消息, `cloud-agent-meta.ts` 账号与分组改法, `cloud-agent-direct.ts` 操作表 `cloudDirectOps`), 服务端代理也用同一套:
+
+| 页面要的 | 直连的网关路径 |
+| --- | --- |
+| 工作区 / 健康 | `GET /workspace`, `GET /health` |
+| 账号列表 | `GET /accounts` + `GET /workspace` (协议 `normalizeAccounts`) |
+| 单账号额度, 一批账号额度 (原 `account-quotas`), 右栏 / 成员页额度 | `GET /accounts/{id}/quota`, 一批时客户端同时最多 `CLOUD_QUOTA_BATCH_CONCURRENCY` 个 |
+| 整体额度 | `GET /quota` |
+| 会话列表, 会话消息 (翻页), Agent 消息, 回复 | `GET /accounts/{id}/projects`, `GET /accounts/{id}/projects/{pid}/messages?limit=&before=`, `GET /bots/{id}/messages?limit=`; 回复在本机按协议 `replyTurn` 对 |
+| 出口 | `GET /accounts/{id}/proxy` |
+
+路由经切点 `cloud-agent.direct.route` (入参 `{gateway, role, method, path}`, 结果 `{base, auth}` 或 `null`; core: 主人用管理密钥, `null` 才走旧 CF 代理)。只有直连连不上 (网关没放行本站跨域, 网络) 时这条接入记住 1 小时走旧代理, 之后再试; 网关自己的 4xx 照代理同样的状态与说法报给页面, 不回落。旧代理路由保留到 P7。
+
+直连读不再经过服务端, 所以页面读到的额度不再记进服务端额度读数簿, 也不再顺带判额度预警与同组切换 (#894); 读数簿与预警由派活读数 (`ctx.dispatch.agents`) 与 hxoad 交回的整份额度 (`applyRelayWhole`, #1766) 照常喂。打开会话不再顺带对账 "回调没到的运行" (原 `reconcile`), 进行中仍以回调为准。
+
+## 主人写直连 (#1737 v2 P3)
+
+写操作同样经切点 `cloud-agent.direct.route` 直调网关, 连不上才走上面的 CF 代理:
+
+| 页面要的 | 直连的网关路径 |
+| --- | --- |
+| 发送 / 运行中插话 | `POST /accounts/{id}/projects/{pid}/messages` (或 `POST /bots/{id}/messages`); 上游 403 换出口重试最多 `CLOUD_AGENT_ROTATE_MAX` 次 (协议 `withDirectRotate`) |
+| 停止 | `POST /accounts/{id}/projects/{pid}/stop` (404 记不支持, 只停本地) |
+| 新开 / 删除会话 | `POST /accounts/{id}/projects` (403 换出口重试), `DELETE /accounts/{id}/projects/{pid}` |
+| 账号改名 / 移分组 / 置顶, Agent 改名, 分组增删改 / 折叠 / 移动 | `GET /workspace` + `POST /workspace/metadata` (带 `baseRev`, `stale_rev` 重放一次; 协议 `patchAccountVia` / `mutateWorkspace`); "未分组" 折叠只存本机 |
+| 盯会话动态 | `POST /accounts/{id}/watch` |
+| 换出口 | `POST /accounts/{id}/proxy/rotate` |
+| 消息附件 | `GET /accounts/{id}/artifacts?ref=` (Bearer 管理密钥; Web 取成 blob, 只收代理同样的类型, 不放 html / svg; 安卓先直取, 不成再走 Hub 代理) |
+
+安卓这一版的账号与分组元数据写 (改名, 移分组, 置顶, 分组增删改) 仍走 CF 代理, 其余同 Web。
+
+"进行中" 改由客户端推导 (规则在协议 `cloud-agent-runs.ts`, Web `core/ca-runs.ts`, 安卓 `CaRuns.kt`): 直连发出的本机记一条; 事件流里 Agent 的整条消息或逐字最后一帧落定那个账号 / 会话的发送, 停止记被中断, 发出 30 分钟没落定记超时。服务端 `GET .../runs` 只在打开, 手动刷新, 事件流断开 (之后 30 秒一次), 或落定的账号还有服务端在跑的行 (桥接转发) 时取, 与本机的合并; 事件流连着时不再轮询。页面隐藏 / 应用退后台时把还在跑的用一次 `POST .../runs` 交服务端登记, 后台提醒照旧由网关回调 (`run.started`, `message.completed`) 发; 页面开着时每条消息客户端不再打 CF。
+
 
 ## 后台提醒 (Webhook)
 

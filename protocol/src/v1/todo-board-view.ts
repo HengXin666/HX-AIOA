@@ -28,6 +28,7 @@ import {
   type BoardRow,
   type TodoBoardState,
 } from "./todo-board-model";
+import { REVIEW_AXIS, reviewBanner, reviewMeta, reviewQueueNodes } from "./todo-review-view";
 
 // 待办看板 (#1309) 拼成插件界面: 顶上一个自动提交的表单切 看法 / 范围 / 来源, 折起的 筛选, 完成进度, 再按看法画
 // 接下来与列表类看法是依赖流节点 (行首勾选圈, 点行打开), 看板 (按状态) 是 kanban 节点; 两端只按通用节点画
@@ -90,6 +91,7 @@ function metaOf(c: Ctx, r: BoardRow, o: LineOpt): [string, ViewTone | undefined]
   const t = r.t;
   const done = boardEnded(t);
   const parts: string[] = [];
+  if (t.review) parts.push(reviewMeta(t.review));
   const up = o.above ?? (o.depth ? c.idx.parentOf(r) : undefined);
   if (up) parts.push(`↳ ${up.t.title}`);
   if (o.doing !== false && t.state === "doing" && !done) parts.push("进行中");
@@ -246,6 +248,8 @@ export function todoBoardView(inp: BoardInput): PluginView {
     top.push({ t: "progress", i: done, n: mine.length, label: `完成 ${done} / ${mine.length}`, tone: "success" });
   }
   const view = (nodes: ViewNode[]): PluginView => ({ v: 1, nodes: [...top, ...nodes], refresh: { data: true } });
+  if (st.axis === REVIEW_AXIS) return view(reviewQueueNodes(mine, now));
+  top.push(...reviewBanner(mine, act(BOARD_CALL.pick, "看待我评审", { axis: REVIEW_AXIS })));
   if (!mine.length) return view([{ t: "empty", text: "还没有待办。点新建, 或在群里丢个想法。" }]);
   if (!shown.length) return view([{ t: "empty", text: "筛选后没有待办。" }, ...(boardFiltered(st.f) ? [{ t: "actions" as const, items: [act(BOARD_CALL.clear, "清除筛选")] }] : [])]);
   const o: LineOpt = { area: st.axis !== "area", repo: st.axis !== "repo", lead: true };

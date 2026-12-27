@@ -1,14 +1,17 @@
-import { ITEM_CALL, TODO_SHARE_AREA, boardEnded, itemDueText, itemKey, itemPatchOf, todoAreaOf, todoEditView, todoItemOf, todoItemView, type BoardRow, type PluginView, type TodoInput, type TodoItem, type TodoItemRef, type ViewReply } from "@hx-aioa/protocol";
+import { ITEM_CALL, TODO_SHARE_AREA, boardEnded, itemDueText, itemKey, itemPatchOf, todoAreaOf, todoEditView, todoItemOf, todoItemView, type BoardRow, type PluginView, type TodoInput, type TodoItem, type TodoItemRef, type ViewReply, REVIEW_VIEW_CALL, reviewDetailNodes } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
 import { ApiFail } from "../http";
 import { syncTodos } from "./api-todos";
 import type { PluginContext, ViewArgs, ViewAt } from "./sdk/types";
-import { rowsOf } from "./todo-board-view";
+import { REVIEW_NOT_CHECK, rowsOf } from "./todo-board-view";
+import { move, reviewInputOf, reviewIsMain, type ReviewMove } from "./todo-review";
 import type { TodoSvc } from "./todo-svc";
 
 // 待办详情与编辑 (#1310): 借看板挂在 app.page 的那一项, ctx.path = todo/<群>/<id>; 界面在协议 todo-item-view.ts,
 // 这里取数据, 判共享权限, 接动作; 写入走 TodoStore 与 syncTodos, 两端的本地副本经 pdata_sync 跟上
 const ROLE_RO = "read";
+// 详情里评审段的动作 -> 状态表上的一步
+const REVIEW_CALLS_OF = new Map<string, ReviewMove>([REVIEW_VIEW_CALL.submit, REVIEW_VIEW_CALL.resubmit, REVIEW_VIEW_CALL.approve, REVIEW_VIEW_CALL.reject, REVIEW_VIEW_CALL.retract].map((c) => [c, c.slice(3) as ReviewMove]));
 const bad = (msg: string) => new ApiFail(400, CODE_BAD_REQUEST, msg);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const quote = (s: string) => `\u2018${s}\u2019`;
@@ -47,7 +50,10 @@ function draw(svc: TodoSvc, uid: string, ctx: PluginContext, ref: TodoItemRef, n
   const src = sourceOf(svc, uid, ctx, ref);
   const r = src.rows.find((x) => x.key === itemKey(ref));
   const role = roleOf(uid, ctx, src.owner, r ? todoAreaOf(r.t) : todoAreaOf({ area: ref.area }));
-  return todoItemView({ rows: src.rows, ref, now, ro: role !== "owner" && role !== "write" });
+  const ro = role !== "owner" && role !== "write";
+  const v = todoItemView({ rows: src.rows, ref, now, ro });
+  // 评审件 (#2025): 原话, 图, 链接, 选项, 流转与点头 / 驳回放在详情最上面
+  return r?.t.review ? { ...v, nodes: [...reviewDetailNodes(r.t.review, now, reviewIsMain(ctx.core(), uid) && src.owner === uid, ro), ...v.nodes] } : v;
 }
 
 export function renderItem(svc: TodoSvc, uid: string, ctx: PluginContext, ref: TodoItemRef, now = Date.now()): PluginView {
@@ -70,6 +76,17 @@ export async function actItem(svc: TodoSvc, uid: string, call: string, args: Vie
     return self;
   };
   const edit = (r: BoardRow) => guard(uid, ctx, src.owner, [todoAreaOf(r.t)]);
+  const rv = REVIEW_CALLS_OF.get(call);
+  if (rv) {
+    const r = need();
+    edit(r);
+    const inp = reviewInputOf(args);
+    if (typeof inp === "string") throw bad(inp);
+    const core = ctx.core();
+    const main = reviewIsMain(core, uid) && src.owner === uid;
+    const out = await move(svc, core, src.owner, r.grp, r.t, rv, inp, core.users.get(uid)?.display || core.users.get(uid)?.name || uid, main, now);
+    return redraw(out.toast);
+  }
   switch (call) {
     case ITEM_CALL.open: {
       const r = src.rows.find((x) => x.key === str(args.id));
@@ -79,6 +96,7 @@ export async function actItem(svc: TodoSvc, uid: string, call: string, args: Vie
     case ITEM_CALL.check: {
       const r = src.rows.find((x) => x.key === str(args.id));
       if (!r) throw bad("这条待办已经不在了");
+      if (r.t.review) throw bad(REVIEW_NOT_CHECK);
       edit(r);
       const reopen = boardEnded(r.t);
       const out = put(svc, ctx, src.owner, r.grp, { id: r.t.id, state: reopen ? "open" : "done" }, now);

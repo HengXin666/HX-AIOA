@@ -40,6 +40,24 @@ export const isCloudMediaHubUrl = (url: string): boolean => url.startsWith("/") 
 export const cloudMediaProxyUrl = (gateway: string, accountId: string, ref: string): string =>
   `${PATH_CLOUD_AGENT_MEDIA.replace("{id}", encodeURIComponent(gateway))}?${QUERY_CLOUD_AGENT_MEDIA_ACCOUNT}=${encodeURIComponent(accountId)}&${QUERY_CLOUD_AGENT_MEDIA_REF}=${encodeURIComponent(ref)}`;
 
+/** Hub 代理地址拆回 {gateway, accountId, ref} (主人直取附件用, #1737 P3); 不是代理地址 null。 */
+export function parseCloudMediaProxyUrl(url: string): { gateway: string; accountId: string; ref: string } | null {
+  const [head, tail] = PATH_CLOUD_AGENT_MEDIA.split("{id}");
+  if (!url.startsWith(head!)) return null;
+  let u: URL;
+  try {
+    u = new URL(url, "http://hub.invalid");
+  } catch {
+    return null;
+  }
+  const rest = u.pathname.slice(head!.length);
+  if (!rest.endsWith(tail!)) return null;
+  const gateway = decodeURIComponent(rest.slice(0, rest.length - tail!.length));
+  const accountId = u.searchParams.get(QUERY_CLOUD_AGENT_MEDIA_ACCOUNT) ?? "";
+  const ref = u.searchParams.get(QUERY_CLOUD_AGENT_MEDIA_REF) ?? "";
+  return gateway && !gateway.includes("/") && accountId && ref ? { gateway, accountId, ref } : null;
+}
+
 /** u 是否是 base 这台云端下的地址: 同 origin, 不带账号, 路径落在 base 的前缀里。 */
 export function underCloudBase(u: string, base: string): boolean {
   let a: URL;

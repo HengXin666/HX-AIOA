@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, runsMerge, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -22,6 +22,7 @@ import { DispatchFailsShared, SpaceActions } from "../space/SpaceActions";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
 import { caRegistry } from "../../core/ca-registry";
+import { caLocalRuns, caRunEvent, caRunsHandOff, onLocalRuns } from "../../core/ca-runs";
 import { useQuotaQueue } from "./quotaQueue";
 import { invalidateQuota } from "./quotaBus";
 import { useCloudStream } from "./stream";
@@ -95,8 +96,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         (e) => (setList((l) => l ?? { groups: [], accounts: [] }), setListFail(msgOf(e))),
       )
     );
-  // 一阵 message 事件只重取一两次进行中
-  const runsNow = useGated(() => (gw ? ca.caRuns(gw).then(setRuns, () => undefined) : Promise.resolve()), RUNS_GAP_MS, gw);
+  // 进行中 (#1737 P3): 直连发送本机记 (core/ca-runs), 事件流推导落定; 服务端的 (经代理的发送, 桥接行) 只在打开, 手动刷新, 事件流断开, 或落定的账号有服务端在跑的行时取
+  const serverRuns = useRef<CloudRun[]>([]);
+  const showLocal = () => gw && setRuns(runsMerge(caLocalRuns(gw), serverRuns.current));
+  const runsNow = useGated(() => (gw ? ca.caServerRuns(gw).then((r) => ((serverRuns.current = r), setRuns(runsMerge(caLocalRuns(gw), r))), () => undefined) : Promise.resolve()), RUNS_GAP_MS, gw);
   const loadRuns = () => void runsNow();
 
   // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新侧栏; 一条消息落定就重取进行中
@@ -139,7 +142,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     // 落定后上游记账有延迟, 隔一会儿再取一次额度 (#861)
     if (owner && gw) invalidateQuota(gw, owner);
     events.emit(e);
-    if (e.type === "message") loadRuns();
+    if (owner && gw) {
+      caRunEvent(gw, e, (agentId) => list?.accounts.find((a) => a.botId === agentId)?.id);
+      if (serverRuns.current.some((r) => r.status === "running" && r.accountId === owner)) loadRuns();
+    }
   });
 
   // 在忙但没有具体动态的账号: 请云端盯它正在工作的会话, 侧栏就能显示 "思考 / 调用工具" 这类实时动态, 而不是只有 "正在工作"
@@ -178,13 +184,25 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     setLive({});
     liveSig.current = "";
     prevRuns.current = [];
+    serverRuns.current = [];
     loadList();
     loadRuns();
   }, [gw]);
+  useEffect(() => onLocalRuns((g) => g === gw && showLocal()), [gw]);
+  // 事件流连着时不轮询服务端; 断开时取一次再按 30 秒轮询 (回调写回的落定)
   useEffect(() => {
-    if (!visible || !gw) return;
+    if (!visible || !gw || stream === "live") return;
+    if (stream === "off") loadRuns();
     const a = setInterval(loadRuns, CA_RUNS_POLL_MS);
     return () => clearInterval(a);
+  }, [visible, gw, stream]);
+  // 页面隐藏 / 关闭: 还在跑的直连发送交服务端登记一次, 后台提醒照旧由网关回调发
+  useEffect(() => {
+    if (!gw) return;
+    if (!visible) void caRunsHandOff(gw);
+    const hide = () => void caRunsHandOff(gw);
+    window.addEventListener("pagehide", hide);
+    return () => window.removeEventListener("pagehide", hide);
   }, [visible, gw]);
 
   const write = async (p: Promise<unknown>) => {
@@ -356,8 +374,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
                 onSession={setSession}
                 back={layout === "narrow" ? () => pick("") : undefined}
                 onInfo={wide ? undefined : () => setInfo(true)}
-                onSent={() => (loadRuns(), invalidateQuota(gw, account.id))}
-                onSettled={() => (loadRuns(), invalidateQuota(gw, account.id))}
+                onSent={() => (stream === "live" ? showLocal() : loadRuns(), invalidateQuota(gw, account.id))}
+                onSettled={() => (stream === "live" ? showLocal() : loadRuns(), invalidateQuota(gw, account.id))}
                 onRotate={() => rotateIp(account)}
               />
             </CaBoundary>

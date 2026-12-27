@@ -13,6 +13,13 @@ export type MailHub = {
 type Net = typeof fetch;
 type Reach = MailReach & { at: number };
 
+/**
+ * 合批总开关 (#2021 止血): 关着时 email() 照改前逐封 rpc mailIn, 不碰 hxoad, 不问直连地址, 不读写 D1。
+ * 线上 Worker 经 CF → VPS 上的 WAF 连 hxoad, 挂着的请求 3 s 内拿不到回头, 每封白晚 3 s 再回落;
+ * 换上能早回头的通路并实测 (头 < 1 s, 计量出现 rpc mailBatch) 之前保持关。
+ */
+export const MAIL_HOLD_ON = false;
+
 /** 直连地址存邮件 D1 设置表的键 (冷 isolate 也能直接合批, 不必先进 Hub 一次)。 */
 export const REACH_KEY = "vps_reach";
 const REACH_TTL_MS = 6 * 3_600_000;
@@ -33,7 +40,7 @@ export class MailHoldCache {
 }
 const cache = new MailHoldCache();
 
-export type HoldDeps = { db?: D1Database; secret?: string; net?: Net; cache?: MailHoldCache; now?: number; key?: string; headMs?: number; totalMs?: number };
+export type HoldDeps = { on?: boolean; db?: D1Database; secret?: string; net?: Net; cache?: MailHoldCache; now?: number; key?: string; headMs?: number; totalMs?: number };
 
 /** 改前要响铃的那类 (认出验证码且不是冒充): 不等窗口, hxoad 当场封批。 */
 export function urgentMail(input: MailInput): boolean {
@@ -105,6 +112,10 @@ async function lead(hub: MailHub, r: { lead: string; items: MailHoldItem[] }, ke
 
 /** Worker 的 email 入口 (#2021): 经 hxoad 合批进 Hub, 不成照原路 rpc mailIn; 这封确认进了 Hub 才返回。 */
 export async function mailViaHold(hub: MailHub, input: MailInput, deps: HoldDeps = {}): Promise<void> {
+  if (!(deps.on ?? MAIL_HOLD_ON)) {
+    await hub.mailIn(input);
+    return;
+  }
   const c = deps.cache ?? cache;
   const now = deps.now ?? Date.now();
   const key = deps.key ?? crypto.randomUUID();

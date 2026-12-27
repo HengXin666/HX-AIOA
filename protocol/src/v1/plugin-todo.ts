@@ -4,6 +4,7 @@ import type { PDataItem } from "./plugin-api";
 import { PERM_DATA_OWN, PLUGIN_API, type FieldType, type PluginExtras } from "./plugin-v2";
 import { MAX_BOARD_ID } from "./todo-board";
 import { TODO_ACTIONS } from "./plugin-todo-actions";
+import { reviewOf, type TodoReview } from "./todo-review";
 import type { MountDecl } from "./ui-slots";
 
 // 待办插件 (#101): 旧 id todo 改成 hengxin666.todo, 数据从专用 todo 表搬进 pdata 的 items 集合
@@ -53,7 +54,9 @@ export const TODO_FIELDS: Record<string, FieldType> = { channel: STR, title: STR
   // 任务看板 (#1062): 派活方名字与令牌 id (服务端盖), 在做的人, 关联地址
   lead: STR, leadId: STR, who: STR, link: STR,
   // 先后依赖 (#1100): 前置待办 id; bid 是并进来的看板活 id (服务端写)
-  after: ARR, bid: STR };
+  after: ARR, bid: STR,
+  // 评审件 (#2025): 服务端经评审切点写
+  review: OBJ };
 // 共享我的分区 (#204, #1362): 原来安卓看板顶上手写的 "共享" 片, 改成命令 run.share 打开内核共享面板
 export const TODO_COMMANDS = [{ id: "hengxin666.todo.share", title: "共享我的待办分区", icon: "users", run: { share: "area" } }];
 export const TODO_VIEWS = [
@@ -88,7 +91,7 @@ export const TODO_V2: PluginExtras = {
 // pdata 里的一行待办: id = <群>:<待办 id>, 更新时间用行自带的 updated
 export type TodoBody = { channel: string; title: string; note?: string; state: TodoState; prio: TodoPriority; src?: number; created: number; repo?: string; issue?: number; parent?: string; gh?: TodoGh; doneAt?: number;
   area?: string; due?: number; remind?: number; alarm?: boolean; star?: boolean; every?: TodoEvery; runs?: number; lastDone?: number; prevDue?: number;
-  lead?: string; leadId?: string; who?: string; link?: string; after?: string[]; bid?: string };
+  lead?: string; leadId?: string; who?: string; link?: string; after?: string[]; bid?: string; review?: TodoReview };
 export const todoRowId = (channel: string, id: string): string => `${channel}:${id}`;
 
 /** pdata 行转回旧接口的 TodoItem; 墓碑或不属于该群的返回 null。 */
@@ -136,6 +139,7 @@ export function checkTodoBody(id: string, raw: unknown): string | null {
     if (err) return err;
   }
   if (b.bid != null && !(typeof b.bid === "string" && b.bid && b.bid.length <= MAX_BOARD_ID)) return "bid 是派活方的活 id";
+  if (b.review != null && !reviewOf(b.review)) return "review 形状不对 (评审件只由服务端写)";
   return null;
 }
 
