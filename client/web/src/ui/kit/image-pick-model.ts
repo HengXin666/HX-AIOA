@@ -38,6 +38,9 @@ export function outputType(crop: KitCrop, mime: string): "image/jpeg" | "image/w
   return mime === "image/png" || mime === "image/webp" || mime === "image/gif" ? "image/webp" : "image/jpeg";
 }
 
+/** 动图头像 (#2129, 切点 ui.avatar.crop): 头像取景里的多帧 GIF 默认裁成仍会动的方形 GIF, 不转静态。 */
+export const keepsMotion = (crop: KitCrop, mime: string, frames: number): boolean => crop === "avatar" && mime === "image/gif" && frames > 1;
+
 export const isPickable = (f: { type: string }): boolean => f.type.startsWith("image/");
 
 /** 取景比例换成数字; screen 按当前视口。 */
