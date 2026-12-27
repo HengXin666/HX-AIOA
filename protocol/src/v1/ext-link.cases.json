@@ -1,0 +1,22 @@
+{
+  "self": ["aioa.woa.qzz.io"],
+  "cases": [
+    { "url": "https://github.com/HengXin666/HX-AIOA/pull/1836", "kind": "gh-pr", "short": "HX-AIOA #1836", "key": "gh:HengXin666/HX-AIOA#1836" },
+    { "url": "https://github.com/HengXin666/HX-AIOA/issues/1782", "kind": "gh-issue", "short": "HX-AIOA #1782", "key": "gh:HengXin666/HX-AIOA#1782" },
+    { "url": "https://github.com/HengXin666/HX-AIOA/blob/main/protocol/src/v1/topic-ref.ts#L7", "kind": "gh-file", "short": "topic-ref.ts:7", "sub": "HX-AIOA · main" },
+    { "url": "https://github.com/HengXin666/HX-AIOA/tree/main/client/web", "kind": "gh-file", "short": "web/", "sub": "HX-AIOA · main" },
+    { "url": "https://github.com/HengXin666/HX-AIOA/commit/0b27b12b3b56a1208a9fc1690278aea8b2721c79", "kind": "gh-commit", "short": "HX-AIOA@0b27b12", "key": "gh:HengXin666/HX-AIOA@0b27b12" },
+    { "url": "https://github.com/HengXin666/HX-AIOA/actions/runs/52004526258", "kind": "gh-run", "short": "HX-AIOA 运行", "sub": "#52004526258", "key": "gh:HengXin666/HX-AIOA/runs/52004526258" },
+    { "url": "https://github.com/HengXin666/hxoa/releases/tag/v2.31.25", "kind": "gh-release", "short": "hxoa v2.31.25" },
+    { "url": "https://github.com/HengXin666/HX-AIOA", "kind": "gh-repo", "short": "HengXin666/HX-AIOA" },
+    { "url": "https://github.com/HengXin666/HX-AIOA/issues", "kind": "gh-repo", "short": "HX-AIOA Issue" },
+    { "url": "https://github.com/HengXin666", "kind": "gh-user", "short": "@HengXin666" },
+    { "url": "https://developers.cloudflare.com/durable-objects/", "kind": "doc", "short": "Durable Objects 文档", "sub": "developers.cloudflare.com" },
+    { "url": "https://deepwiki.com/HengXin666/HX-AIOA", "kind": "web", "short": "deepwiki.com/HengXin666/HX-AIOA" },
+    { "url": "https://www.example.com/", "kind": "web", "short": "example.com" },
+    { "url": "https://aioa.woa.qzz.io/#/chat/100008", "kind": "site-chat", "short": "群 100008", "key": "chat:100008" },
+    { "url": "https://aioa.woa.qzz.io/#/chat/100008/topic/25978", "kind": "site-topic", "short": "议题#25978" },
+    { "url": "https://other.example.org/#/chat/100008", "kind": "web", "short": "other.example.org" }
+  ],
+  "none": ["mailto:a@b.com", "ftp://x.org/a", "javascript:alert(1)", "不是链接"]
+}
