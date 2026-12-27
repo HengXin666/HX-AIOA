@@ -159,6 +159,16 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
         if (x.channel !== channel) return;
         const el = box.current;
         const cur = el?.value ?? "";
+        el?.focus();
+        if (x.pick) {
+          const pos = el?.selectionStart ?? cur.length;
+          const pre = cur.slice(0, pos);
+          const ins = `${pre && !/\s$/.test(pre) ? " " : ""}@`;
+          apply({ text: pre + ins + cur.slice(pos), caret: pos + ins.length });
+          setAt("");
+          setIndex(0);
+          return;
+        }
         picked.current.set(tagOf(x.name), x.id);
         apply(insertMention(cur, el?.selectionStart ?? cur.length, x.name));
       }),
