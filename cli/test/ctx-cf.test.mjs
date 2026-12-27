@@ -209,7 +209,7 @@ test("cfText (#1511): 满载推算五项对红线差额, lost 单列; 小时行�
   assert.match(t, /16:00 读 100 写 1,380 唤醒 1 #1496 前遗留 写 1,190/);
   assert.match(t, /18:00 读 100 写 1,867 唤醒 1 其他 写 40 \(2\.1%\)/);
   assert.match(t, /「其他」拆 \(最新一小时 18:00\): hook 读 1 写 500 \(最重 INSERT 写 500\), 其他 \(淘汰的轻入口\) 读 8 写 40/);
-  assert.match(t, /计量峰值小时 \(17:00\) 写 2,452 × 24 = 全天行写约 58,848 \(免费额度 58\.8%\)/);
+  assert.match(t, /计量峰值小时 \(12-24 17:00 UTC, 当天 3 个完整小时里\) 写 2,452 × 24 = 全天行写约 58,848 \(免费额度 58\.8%\)/);
   assert.match(cfText({ prev: false, fullError: "HTTP 502", sql: SQL }), /满载推算: 查不到 \(HTTP 502\)/);
   assert.match(cfText({ prev: false, full: { ...full, hours: 0 }, sql: SQL }), /还没有已结算的整点/);
 });
