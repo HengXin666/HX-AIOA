@@ -746,6 +746,8 @@
     "server/src/topic/sum.ts": "写死: #1761 议题汇总 (#1418) 的存法从每议题每发送者一行改成每议题一行, 只是 topic.list / topic.read 读汇总少读库与写时少写, 结果与整段扫 ev 逐字段相同, 没有用户可见或插件可改的判定",
     "server/src/topic/edge.ts": "写死: #23965 议题读缓存 (#1524) 按群存边缘缓存跨冷唤醒 (同 store-runs.ts / store-edge.ts), 只是 topic.list / topic.read 读汇总少读库, 结果与读库逐字段相同, 没有用户可见或插件可改的判定",
     "server/src/store-reply.ts": "store.ev.repliesTo",
+    "server/src/store-reply-edge.ts": "写死: #1957 回复段存边缘缓存跨冷唤醒 (同 store-runs.ts 搜索段), 只是 store.ev.repliesTo 的 core 少读库, 结果与读库逐条相同, 没有用户可见或插件可改的判定",
+    "server/src/ctx/search-topic.ts": "写死: #1957 议题范围搜索按页从新往旧读 (原 topicsBefore 整读), 读行经 store.ev.topicBefore / store.ev.bySeqs, 出的序列与整读逐条相同, 没有用户可见或插件可改的判定",
     "server/src/store-dedupe.ts": "store.ev.byDedupe",
     "server/src/store-runs.ts": "写死: #1687 搜索扫过的群流段存边缘缓存跨冷唤醒 (同 store-edge.ts 尾巴快照), 只是 store.ev.scanBefore 的 core 少读库, 结果与读库逐条相同, 没有用户可见或插件可改的判定",
     "server/src/store-rev.ts": "写死: 存储层原地落定的 SQL 与游标合页 (#1463), 拆自 store.ts 控行数, 无行为分支; 落定前的卡内容与投递仍走 message.beforeSave / push.decide",
