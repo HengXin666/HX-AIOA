@@ -59,7 +59,8 @@ export function withTail(card: MsgCard, t: MsgCardTail): MsgCard {
 
 // ---- 群流排版 (切点 ui.chat.turn.layout 的 core) ----
 // 一行群消息: 回合卡带 turn (开始时间, 最近一次变的时间, 起这回合那条 @ 的 seq); short 是它别的短消息 (B 版式带定位键)
-export type TurnRowIn = { seq: number; ts: number; from: string; turn?: { start: number; upd: number; src?: number } };
+// hidden: 这条不在群流里画 (收进框或卡的), 算 "离得近" 时不数它, 虚线也不经过它 (#29821)
+export type TurnRowIn = { seq: number; ts: number; from: string; turn?: { start: number; upd: number; src?: number }; hidden?: boolean };
 // 排好的一项: 画这条消息, 或 (A 版式) 原位置的淡提示 (指向移走的那张卡); near: 卡离原位近, 原位画虚线起点而不是一行字 (#29821)
 export type TurnSlot = { seq: number } | { moved: number; from: string; upd: number; near?: true };
 // link: A 版式离得近时, 原位与卡之间的普通消息 -> 卡, 左侧画一条虚线把原位连到卡 (#29821)
@@ -106,9 +107,10 @@ export function turnLayout(rows: readonly TurnRowIn[], layout: TurnLayout): Turn
     const gap = Math.max(origin, gapOf(plain, c.turn.upd));
     placed.push({ seq: c.seq, gap, key: c.turn.upd });
     if (gap === origin) continue;
-    const near = gap - origin <= TURN_NEAR_ROWS;
+    const between = plain.slice(origin, gap).filter((r) => !r.hidden);
+    const near = between.length <= TURN_NEAR_ROWS;
     hints.push({ gap: origin, key: c.turn.start, slot: { moved: c.seq, from: c.from, upd: c.turn.upd, ...(near ? { near: true as const } : {}) } });
-    if (near) for (const r of plain.slice(origin, gap)) if (!link.has(r.seq)) link.set(r.seq, c.seq);
+    if (near) for (const r of between) if (!link.has(r.seq)) link.set(r.seq, c.seq);
   }
   const extra = [...placed.map((p) => ({ gap: p.gap, key: p.key, slot: { seq: p.seq } as TurnSlot })), ...hints].sort((a, b) => a.gap - b.gap || a.key - b.key);
   const slots: TurnSlot[] = [];

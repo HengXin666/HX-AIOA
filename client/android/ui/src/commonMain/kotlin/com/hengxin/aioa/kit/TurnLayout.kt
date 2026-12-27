@@ -63,7 +63,7 @@ object TurnLayouts {
 
 /** 一行群消息 (同协议 TurnRowIn): 回合卡带 turn (开始时间, 最近一次变的时间, 起这回合那条 @ 的 seq)。 */
 @Immutable
-data class TurnRowIn(val seq: Long, val ts: Long, val from: String, val turn: TurnSpan? = null)
+data class TurnRowIn(val seq: Long, val ts: Long, val from: String, val turn: TurnSpan? = null, val hidden: Boolean = false)
 
 @Immutable
 data class TurnSpan(val start: Long, val upd: Long, val src: Long? = null)
@@ -121,9 +121,11 @@ fun turnLayout(rows: List<TurnRowIn>, layout: TurnLayout): TurnLayoutOut {
         val gap = maxOf(origin, gapOf(plain, t.upd))
         extra.add(Extra(gap, t.upd, TurnSlot.Msg(c.seq)))
         if (gap == origin) continue
-        val near = gap - origin <= TurnLayouts.NEAR_ROWS
+        // 收进框或卡的 (hidden) 不数, 虚线也不经过它 (同协议)
+        val between = plain.subList(origin, gap).filterNot { it.hidden }
+        val near = between.size <= TurnLayouts.NEAR_ROWS
         hints.add(Extra(origin, t.start, TurnSlot.Moved(c.seq, c.from, t.upd, near)))
-        if (near) plain.subList(origin, gap).forEach { r -> link.putIfAbsent(r.seq, c.seq) }
+        if (near) between.forEach { r -> link.putIfAbsent(r.seq, c.seq) }
     }
     // 稳定排序, 同协议 Array.sort (先卡后提示, 同 gap 同 key 保持这个先后)
     val sorted = (extra + hints).sortedWith(compareBy<Extra> { it.gap }.thenBy { it.key })
@@ -176,7 +178,8 @@ fun KitTurnMovedHint(name: String, time: String, onClick: () -> Unit, modifier: 
 }
 
 // 虚线连接 (#29821): 线在消息左边的头像栏, 不挤动消息
-private val LINK_X = 20.dp
+// 在头像栏左边 (行有 12dp 水平内边距), 不压头像
+private val LINK_X = (-6).dp
 private val LINK_W = 1.5.dp
 private val LINK_DOT = 9.dp
 private val LINK_HEAD = 16.dp

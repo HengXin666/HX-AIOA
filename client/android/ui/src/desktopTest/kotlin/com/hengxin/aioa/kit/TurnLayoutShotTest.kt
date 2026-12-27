@@ -51,7 +51,7 @@ class TurnLayoutShotTest {
                 (0 until a.length()).map { j ->
                     val r = a.getJSONObject(j)
                     val t = r.optJSONObject("turn")
-                    TurnRowIn(r.getLong("seq"), r.getLong("ts"), r.getString("from"), t?.let { TurnSpan(it.getLong("start"), it.getLong("upd"), if (it.has("src")) it.getLong("src") else null) })
+                    TurnRowIn(r.getLong("seq"), r.getLong("ts"), r.getString("from"), t?.let { TurnSpan(it.getLong("start"), it.getLong("upd"), if (it.has("src")) it.getLong("src") else null) }, r.optBoolean("hidden"))
                 }
             }
             for (l in TurnLayout.entries) {

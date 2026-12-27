@@ -222,7 +222,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const rows = useMemo(() => topicStream(items ?? []), [items]);
   // 云 Agent 群消息版式 (#1835, 切点 ui.chat.turn.layout): A 顶到最新留淡提示, B 卡在原位, 短回复与胶囊一点就跳过去
   const turnMode = useTurnLayout();
-  const { laid, out: turnOut } = useTurnRows(rows, turnMode);
+  const { laid, out: turnOut } = useTurnRows(rows, turnMode, bridge.hidden);
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
   const pick = tray?.pick ?? null;
