@@ -81,6 +81,8 @@ export const AGENT_OPS: readonly OpDef[] = [
   gateway("reconnect", "连不上工作区的 Agent 取消接入并带工作区重新接 (议题开着, 群里待命, 在跑都行)", DISPATCH, { cli: "hxaioa ctx reconnect <令牌id|名字> | --stale", http: "POST /api/v1/ctx/grants/{id}/reconnect", web: true }, { issue: "#1821", since: "0.9.59" }),
   gateway("bridges", "桥接 Agent 监控: 状态, 派活, 最后活动, 忙闲与额度", DISPATCH, { cli: "hxaioa ctx bridges [--json]", http: "GET /api/v1/ctx/bridges" }, { issue: I998 }),
   gateway("pool", "人员池一处看清: 谁在干活 (哪个议题), 谁可复用, 未接入可派, 额度", DISPATCH, { cli: "hxaioa ctx pool [--json]", http: "GET /api/v1/ctx/agents?pick=1" }, { issue: "#1251", since: "0.9.39" }),
+  gateway("idle", "无人干活对账送达簿: 最近几轮送了哪个群, 消息 seq, @ 了谁, 没送的原因", DISPATCH, { cli: "hxaioa ctx idle [--json]", http: "GET /api/v1/ctx/idle" }, { issue: "#1918", since: "0.9.66" }),
+  gateway("idle-run", "当场跑一轮无人干活对账 (--force 跳过 3 小时去重), 回这一轮送达与跳过", DISPATCH, { cli: "hxaioa ctx idle --run [--force]", http: "POST /api/v1/ctx/idle" }, { issue: "#1918", since: "0.9.66" }),
   gateway("receipts", "回执监听观测: 每个桥接 Agent 谁在听, 回执数, 省下的等待, 在线订阅", READ, { cli: "hxaioa ctx receipts [--json]", http: "GET /api/v1/ctx/receipts/stats" }, { issue: "#1209", since: "0.9.33" }),
   gateway("swap", "超时或异常时选接手人, --apply 收回原令牌", DISPATCH, { cli: "hxaioa ctx swap [--apply]", http: "GET /api/v1/ctx/bridges" }, { cost: { requests: 2 }, issue: I998 }),
   gateway("ask", "探活或问额度, 不用来派活", DISPATCH, { cli: "hxaioa ctx ask <Agent> <文字|-> [--project 对话id | --new] [--wait 秒]", http: "POST /api/v1/ctx/dispatch" }, { mode: WAIT, cost: COST_PUSH, issue: I1169 }),
