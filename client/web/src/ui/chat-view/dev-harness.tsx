@@ -22,7 +22,7 @@ import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
 import { extLinkScenario, TOPIC_AGENT, topicFlood, topicRefScenario, topicScenario } from "./topic-mock";
-import { turnScenario } from "./turn-mock";
+import { turnConvMsgs, turnScenario } from "./turn-mock";
 import { topics } from "../../core/topics";
 import { topicOpenKey } from "../../core/topic-model";
 import { setRailTab } from "../chat/topic/parts";
@@ -212,7 +212,7 @@ const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
 const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
 // &global (#1064): 左边画侧栏左下角的全局 "N 个 Agent 工作中" 入口, 在线状态里的 Agent 带工作状态, 对照输入框左上胶囊
 const GLOBAL = Q.has("global");
-const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!, { id: "ctx:ctx_neko", name: "NeKo-PM", label: "NeKo-PM", kind: "local", face: {}, issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite" }] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
+const BOTS = [...(MENTION || Q.has("mine") ? [...CLOUD_BOTS, MOCK_BOTS[0]!, { id: "ctx:ctx_neko", name: "NeKo-PM", label: "NeKo-PM", kind: "local", face: {}, issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite" }] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
@@ -252,7 +252,7 @@ function caRoute(path: string): unknown {
   if (p.endsWith("/quota")) return { accountId: "acc_g", meters: [{ id: "daily", label: "今日额度", used: 300_000, limit: 1_000_000, unit: "token", percent: 30, resetAt: new Date(new Date(NOW).setHours(24, 0, 0, 0)).getTime() }, { id: "pool", label: "周期额度", used: 7_400_000, limit: 10_000_000, unit: "token", percent: 74, resetAt: NOW + 17 * 86_400_000 }] };
   if (p.endsWith("/runs")) return { runs: [] };
   if (p.endsWith("/projects")) return { projects: [{ id: "p_g", kind: "project", title: "接入 Grok", activityAt: NOW - 29 * MIN }] };
-  if (p.includes("/messages")) return { messages: GROK_MSGS };
+  if (p.includes("/messages")) return { messages: Q.has("mine") ? turnConvMsgs(NOW) : GROK_MSGS };
   return { ok: true };
 }
 // 表情反应 (#999 片2): &react 几条消息下带表情条 (我贴过的高亮, 人多的写 "等 n 人"), 贴 / 取消走假接口; 加 &react=live 打开后 2 秒 "别人" 推送贴了一个

@@ -1,4 +1,4 @@
-import { MAX_TODO_NOTE, type Topic, type TodoInput, type TodoState } from "@hx-aioa/protocol";
+import { MAX_TODO_NOTE, type Topic, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { aop } from "../aop/run";
 import type { GrantAdvices, GrantPoints } from "../ctx/grant-points";
@@ -40,15 +40,16 @@ export const topicFollowCore = async (x: In<"todo.topic.follow">): Promise<Out<"
   }),
 });
 
-/** 过切点 todo.topic.follow, 按群一批 upsert, 每群推一次同步; 返回改了的标题。 */
-export async function followTopic(core: Core, svc: TodoSvc, topic: TodoTopicRef, cause: TodoTopicCause, by: string, now = Date.now()): Promise<string[]> {
+/** 过切点 todo.topic.follow, 按群一批 upsert, 每群推一次同步; pick 只让这些行参与 (存量对账用); 返回改了的行。 */
+export async function followTopicRows(core: Core, svc: TodoSvc, topic: TodoTopicRef, cause: TodoTopicCause, by: string, now = Date.now(), pick?: (t: TodoItem) => boolean): Promise<TodoItem[]> {
   const uid = core.users.ownerId();
   if (!uid) return [];
-  const items = svc.todos.all(uid);
+  const items = pick ? svc.todos.all(uid).filter((x) => pick(x.item)) : svc.todos.all(uid);
+  if (!items.length) return [];
   const out = await aop.run(core, "todo.topic.follow", { uid, topic, cause, by, items, now }, topicFollowCore);
   const byGrp = new Map<string, TodoInput[]>();
   for (const w of out.inputs) byGrp.set(w.grp, [...(byGrp.get(w.grp) ?? []), w.input]);
-  const titles: string[] = [];
+  const rows: TodoItem[] = [];
   for (const [grp, inputs] of byGrp) {
     const w = svc.todos.upsert(grp, inputs, now, uid);
     if (typeof w === "string") {
@@ -56,10 +57,59 @@ export async function followTopic(core: Core, svc: TodoSvc, topic: TodoTopicRef,
       continue;
     }
     if (w.rev) syncTodos(core, grp, w.rev, uid);
-    titles.push(...w.todos.map((t) => t.title));
+    rows.push(...w.todos);
   }
-  return titles;
+  return rows;
 }
+
+/** 同上, 返回改了的标题 (结单回执与点头用)。 */
+export const followTopic = async (core: Core, svc: TodoSvc, topic: TodoTopicRef, cause: TodoTopicCause, by: string, now = Date.now()): Promise<string[]> =>
+  (await followTopicRows(core, svc, topic, cause, by, now)).map((t) => t.title);
+
+const TOPIC_IN_TITLE = /议题#(\d+)(?!\d)/g;
+/** 一行关联的议题: 写了 topic 就是它, 没写认标题里的每个 议题#N (同 linksTopic)。 */
+const topicsOf = (t: TodoItem): number[] => (t.topic !== undefined ? [t.topic] : [...t.title.matchAll(TOPIC_IN_TITLE)].map((m) => Number(m[1])));
+const approvedAt = (t: TodoItem): number | undefined => (t.review?.st === "approved" ? t.review.log.reduce<number | undefined>((m, l) => (l.call === "approve" ? Math.max(m ?? 0, l.at) : m), undefined) : undefined);
+
+/**
+ * 存量对账 (#30355): 切点上线前就结掉的议题与点过的头不会再触发, 这里按现状补跟, 幂等。
+ * 议题已结单 / 已放弃而关联待办还没完成的, 走同一条 todo.topic.follow 改已完成 / 放弃;
+ * 评审件已点头的议题还开着, 同议题待进行与挂起且点头之后没人再改过的改进行中 (之后被改回挂起的是有意的, 不再拉回)。
+ * 返回改了的行。
+ */
+export async function topicReconcile(core: Core, svc: TodoSvc, now = Date.now()): Promise<TodoItem[]> {
+  const uid = core.users.ownerId();
+  if (!uid) return [];
+  const all = svc.todos.all(uid).map((x) => x.item);
+  const live = all.filter((t) => !FINAL.includes(t.state) && !t.every && !t.review);
+  const ids = new Set(live.flatMap(topicsOf));
+  const nods = new Map<number, number>();
+  for (const t of all) {
+    const at = approvedAt(t);
+    if (at !== undefined && t.topic !== undefined) nods.set(t.topic, Math.max(nods.get(t.topic) ?? 0, at));
+  }
+  const out: TodoItem[] = [];
+  for (const id of ids) {
+    const tp = core.chats.topics.get(id);
+    if (!tp) continue;
+    const ref = { id: tp.id, room: tp.room, title: tp.title };
+    if (tp.status === "done" || tp.status === "dropped") out.push(...(await followTopicRows(core, svc, ref, tp.status, uid, now)));
+    else if (nods.has(id)) out.push(...(await followTopicRows(core, svc, ref, "approved", uid, now, (t) => (t.updated ?? 0) < nods.get(id)!)));
+  }
+  return out;
+}
+
+// 读时对账最多 5 分钟一次 (同 GitHub 待办同步的节奏): 每次都扫主人全部待办在读看板频繁时太费行读取; cron 不受限
+const READ_GAP = 5 * 60_000;
+let lastRead = 0;
+/** 读看板与读本群待办前调: 距上次超过 5 分钟才跑一次存量对账。 */
+export async function topicReconcileOnRead(core: Core, svc: TodoSvc, now = Date.now()): Promise<TodoItem[]> {
+  if (now - lastRead < READ_GAP) return [];
+  lastRead = now;
+  return topicReconcile(core, svc, now);
+}
+/** 单测用: 清掉读时节流。 */
+export const resetReadGap = () => void (lastRead = 0);
 
 /** 待办插件挂在内核切点 topic.settled 上: 结单之后关联的待办与看板行跟着改, 改了的标题并进 todos。 */
 export const TODO_TOPIC_ASPECTS: GrantAdvices<TodoSvc> = {

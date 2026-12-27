@@ -17,7 +17,7 @@ import { actItem, itemAt, renderItem } from "./todo-item-view";
 import { actList, groupOf, renderChips, renderFocus, renderList } from "./todo-list-view";
 import { TODO_ACTIONS } from "./todo-actions";
 import { TODO_BOARD_ASPECTS } from "./todo-board-follow";
-import { TODO_TOPIC_ASPECTS } from "./todo-topic";
+import { TODO_TOPIC_ASPECTS, topicReconcile } from "./todo-topic";
 import type { TodoSvc } from "./todo-svc";
 import { reviewOnMessage } from "./todo-review";
 import { seedReviews } from "./todo-review-seed";
@@ -97,6 +97,8 @@ export const todoPlugin = defineServerPlugin({
   actions: TODO_ACTIONS,
   // 任务面板的跟随与对账 (#1358): 挂在通用切点回合落定与读面板上; 议题结单 (#2149) 关联的待办跟着改; 读写自己的 pdata 集合
   aspects: { ...TODO_BOARD_ASPECTS, ...TODO_TOPIC_ASPECTS },
+  // 议题已结 / 已点头而待办还挂着的存量 (#30355): 每 30 分钟按现状补跟一次, 没人读看板的群待办也跟上
+  cron: { halfHourly: async (svc, ctx) => (await topicReconcile(ctx.core(), svc)).length },
   changed: (svc) => svc.remind.kick(),
   routes: () => [...TODO_ROUTES.map((r) => ({ ...r, gate: "none" as const })), ...EXT_ROUTES],
 });

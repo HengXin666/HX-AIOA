@@ -79,3 +79,30 @@ test("群路由: 读群资料的生效版, 本地比指纹判沿用, 回执走�
   assert.match(await contextPrefix(route, "群 A", "key", null), /沿用/);
   assert.deepEqual(calls.filter(([m]) => m === "POST").map(([, p, b]) => [p, b.mode]), [["/api/v1/chats/%E7%BE%A4%20A/context/ack", "full"]], "沿用不再回执");
 });
+
+// 导出 skill 包 (#2191): 写到 <目录>/<名>/, 同一版再导出不重写, 每次回执
+test("--export: 首次写两份, 没变不重写, 回执 full 再 same", async () => {
+  const { readFileSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "hxaioa-skill-"));
+  const bundle = { name: "aioa-ctx-e", room: "e", rev: 1, sha: "e1", files: [{ path: "SKILL.md", text: "---\nname: aioa-ctx-e\n---\n- 读\n" }, { path: "manifest.json", text: "{}\n" }] };
+  const acks = [];
+  const call = async (_cfg, method, path, body) => {
+    if (method === "POST") return acks.push(body.mode), { ok: true };
+    if (path.includes("/skill")) return bundle;
+    const have = new URL(path, "http://x").searchParams.get("have");
+    return have === "e1" ? { room: "e", rev: 1, sha: "e1", same: true } : { room: "e", rev: 1, sha: "e1", text: "- 读\n", same: false };
+  };
+  const logs = [];
+  const write = process.stdout.write;
+  process.stdout.write = (s) => (logs.push(String(s)), true);
+  try {
+    await context(call, {}, { export: dir }, ["e"], "exp");
+    await context(call, {}, { export: dir }, ["e"], "exp");
+  } finally {
+    process.stdout.write = write;
+  }
+  assert.equal(readFileSync(join(dir, "aioa-ctx-e", "SKILL.md"), "utf8"), bundle.files[0].text);
+  assert.match(logs[0], /全量, 写了 SKILL.md, manifest.json/);
+  assert.match(logs[1], /沿用, 文件没变, 没重写/);
+  assert.deepEqual(acks, ["full", "same"]);
+});

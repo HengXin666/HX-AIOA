@@ -28,6 +28,7 @@ import { isWorking, pickDefault } from "./SessionPicker";
 import { ConvoHeader } from "./ConvoHeader";
 import { RawLog } from "./RawLog";
 import { CaMessageRow, type CaRowActions } from "./Messages";
+import { useTurnFocus } from "./turn-focus";
 import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
@@ -47,8 +48,7 @@ const DONE_RETRY_MS = 3_000;
 
 const LOCAL = "local-";
 
-// 一个账号的对话: 聊天对话 (kind main) 与项目对话, 全部读云端实时会话。
-// 页面开着时直连事件流逐字显示; 完成情况以云端回调写回的 runs 为准, 直连不可用才按 3 秒取一次回复
+// 一个账号的对话: 聊天对话 (kind main) 与项目对话, 全部读云端实时会话; 页面开着时直连事件流逐字显示; 完成情况以云端回调写回的 runs 为准, 直连不可用才按 3 秒取一次回复
 export function Conversation({
   gateway,
   account,
@@ -67,6 +67,7 @@ export function Conversation({
   headless = false,
   raw = false,
   onRaw,
+  focusAt,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -86,6 +87,7 @@ export function Conversation({
   headless?: boolean;
   raw?: boolean; // 原始记录抽屉开着 (地址第 4 段 raw, #2120 三); onRaw 开关它
   onRaw?: (open: boolean) => void;
+  focusAt?: number; // 回合卡 看对话 (#2120 一): 这一回合开卡的时刻, 打开时定位到它送进的那句, 不自动换会话
 }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[] | null>(null);
@@ -146,7 +148,7 @@ export function Conversation({
       if (!alive) return;
       // 正在工作且最新的优先, 其次上次看的, 再次最近更新的
       const next = pickDefault(l, session);
-      if (next && next !== session) onSession(next);
+      if (next && next !== session && !(focusAt && session)) onSession(next);
     });
     return () => {
       alive = false;
@@ -220,8 +222,7 @@ export function Conversation({
     void finish(r.status === "done" ? undefined : { text: `${RUN_TEXT[r.status]}${r.error ? `: ${r.error}` : ""}` });
   }, [runs, wait]);
 
-  // 一条落定后节流重取; 重取到最新发出的那条已有回复就结束等待
-  // 节流期间又来新的落定: 这一轮取完再取一次, 不漏后到的那条
+  // 一条落定后节流重取; 重取到最新发出的那条已有回复就结束等待; 节流期间又来新的落定: 这一轮取完再取一次, 不漏后到的那条
   const reloadSoon = () => {
     if (reloadAt.current) return void (again.current = true);
     reloadAt.current = setTimeout(() => {
@@ -234,8 +235,7 @@ export function Conversation({
     }, RELOAD_THROTTLE_MS);
   };
 
-  // 逐字的最后一帧 (别处发起的回复没有 message 事件): 重取到这条就把临时气泡换成正式消息;
-  // 列表里还没有就稍后再取一次, 之后不管有没有都收起临时气泡 (以列表为准, 不让 "生成中" 挂着)
+  // 逐字的最后一帧 (别处发起的回复没有 message 事件): 重取到这条就把临时气泡换成正式消息; 列表里还没有就稍后再取一次, 之后不管有没有都收起临时气泡 (以列表为准, 不让 "生成中" 挂着)
   const settleLive = async (id: string) => {
     const at = keyRef.current;
     for (const pause of [0, DONE_RETRY_MS]) {
@@ -251,8 +251,7 @@ export function Conversation({
     }
   };
 
-  // 直连事件流: 属于本账号且是当前会话 (事件没给会话时按账号) 的逐字都拼进临时气泡, 别处发起的回复也看得到;
-  // typing / busy 直接驱动忙闲与 "正在…" 那一行; message 先并进列表再节流重取
+  // 直连事件流: 属于本账号且是当前会话 (事件没给会话时按账号) 的逐字都拼进临时气泡, 别处发起的回复也看得到; typing / busy 直接驱动忙闲与 "正在…" 那一行; message 先并进列表再节流重取
   useCaEvents(events, (evt: CloudAgentStreamEvent) => {
     if (evt.type === "activity") return;
     if (evt.type === "busy") {
@@ -391,6 +390,7 @@ export function Conversation({
   // 逐字变长也贴底 (只在本来就在底部时)
   const tick = `${live?.text.length ?? 0}|${live?.tools?.length ?? 0}`;
   const { box, stick, onScroll, away, toBottom } = useChatScroll(count, older, tick);
+  useTurnFocus(focusAt, rows, Boolean(hist.older.more), older, stick);
   const myName = me?.display || me?.name || "我";
   const act = useMemo<CaRowActions>(
     () => ({

@@ -7,6 +7,8 @@ type Body = { body: string };
 // 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解; 一条授权每个绑定一行, ws 空是 #700 前迁来的 (映射的第一个绑定)
 export type HxoaLogin = { base: string; sealed: string };
 export type LinkRow = AgentLink & HxoaLogin & { ws: string; owner: string };
+/** 记关联时给的一把 (#2217 成批记): 登录信息可缺 */
+export type LinkInput = AgentLink & Partial<HxoaLogin>;
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0); // 同 SQLite 默认 BINARY 排序
 const LINK_COLS = "grant, conn, tok, ws, base, sealed, u AS owner";
 
@@ -120,13 +122,21 @@ export class MappingStore {
   }
 
   /** 记一把连接令牌 (颁发时每个绑定一把, 连同用外接令牌明文封好的密钥)。 */
-  link(l: AgentLink & Partial<HxoaLogin>, owner: string): void {
-    this.onWrite?.(l.grant);
-    this.sql.exec(
-      `INSERT INTO ${HT.links} (grant, conn, tok, ws, base, sealed, u) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grant, conn, tok) DO UPDATE SET ws = excluded.ws, base = excluded.base, sealed = excluded.sealed, u = excluded.u`,
-      l.grant, l.conn, l.tok, l.ws ?? "", l.base ?? "", l.sealed ?? "", owner,
-    );
-    this.patch([l]);
+  link(l: LinkInput, owner: string): void {
+    this.linkMany([l], owner);
+  }
+
+  /** 一次记几把 (#2217): 一把授权的各绑定令牌先全写进关联表, link_all 与各接入的 conn_tok 只重算写回一次, 不再每把各写一遍。 */
+  linkMany(ls: readonly LinkInput[], owner: string): void {
+    if (!ls.length) return;
+    for (const grant of new Set(ls.map((l) => l.grant))) this.onWrite?.(grant);
+    for (const l of ls) {
+      this.sql.exec(
+        `INSERT INTO ${HT.links} (grant, conn, tok, ws, base, sealed, u) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grant, conn, tok) DO UPDATE SET ws = excluded.ws, base = excluded.base, sealed = excluded.sealed, u = excluded.u`,
+        l.grant, l.conn, l.tok, l.ws ?? "", l.base ?? "", l.sealed ?? "", owner,
+      );
+    }
+    this.patch(ls);
   }
 
   /** 这条 hxoa 接入上某个连接令牌对应的授权; 不是经映射接入的返回 null。 */

@@ -5,19 +5,23 @@ import {
   CONTEXT_REASON_MAX,
   INHERIT_LEVEL_LABEL,
   PATH_CHAT_CONTEXT,
+  PATH_CHAT_CONTEXT_SKILL,
+  contextReloadCmd,
+  contextSkillName,
   POINT_INFO_CONTEXT,
   type ContextLevel,
   type ContextSaveReply,
+  type ContextSkillBundle,
   type ContextView,
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { FolderLock, GitCompare, History, ScrollText, Users } from "lucide-react";
+import { Download, FolderLock, GitCompare, History, PackageOpen, ScrollText, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, fill } from "../../../core/auth";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitError, KitLoading, KitQuiet, KitRow, KitRowGroup, KitSegment, KitStats, KitTable, kitToast } from "../../kit";
+import { KitBlock, KitError, KitLoading, KitQuiet, KitRow, KitRowGroup, KitSegment, KitStats, KitTable, KitCopy, kitToast } from "../../kit";
 
 // 共享上下文子页 (#2127, 切点 ui.chat.info.context): 群文件顶部的 "共享上下文/" 点进来; 生效内容逐节看出处, 最近一次变更的增删行与影响, 谁装了哪一版, 修订历史, 编辑 (必须写理由)
 const SAVE = "保存新版";
@@ -92,6 +96,42 @@ function Editor({ channel, view, onSaved }: { channel: string; view: ContextView
   );
 }
 
+// 导出 skill 包 (#2191): 取服务端合好的两份文件, 各存一份到本机; 放进 <skills 目录>/<名>/ 就能装
+function save(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function SkillExport({ channel, view }: { channel: string; view: ContextView }) {
+  const [busy, setBusy] = useState(false);
+  const name = contextSkillName(channel);
+  const pull = () => {
+    setBusy(true);
+    void api<ContextSkillBundle>(fill(PATH_CHAT_CONTEXT_SKILL, channel))
+      .then((b) => {
+        for (const f of b.files) save(f.path, f.text);
+        kitToast.success(`已导出 ${b.name} v${b.rev}: ${b.files.map((f) => f.path).join(", ")}`);
+      })
+      .catch((e: Error) => kitToast.error(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <KitBlock title="给其他 Agent 复用" icon={<PackageOpen />} hint={`skill 名 ${name}`}>
+      <p className="text-xs text-muted-foreground">{`导出成标准 skill 包 (SKILL.md 与 manifest.json), 放进 Claude Code, Codex 等任意 Agent 的 skills 目录 ${name}/ 下就能装; 规章变了重新导出, 同一版导出的文件逐字节相同。`}</p>
+      <div className="flex flex-wrap items-center gap-2" data-context-skill="1">
+        <Button size="sm" variant="outline" disabled={busy || !view.sha} onClick={pull}>
+          <Download /> 导出 skill 包
+        </Button>
+        <KitCopy value={contextReloadCmd(channel).replace("<本目录的上一级>", ".claude/skills")} label="复制命令" mono field />
+      </div>
+    </KitBlock>
+  );
+}
+
 /** 子页 context: 共享上下文/SKILL.md 的预览, 变更与影响, 装载回执, 修订历史与编辑。 */
 export function ContextPage({ channel }: { channel: string }) {
   const { view, setView, err, load } = useContextView(channel);
@@ -125,6 +165,7 @@ export function ContextPage({ channel }: { channel: string }) {
           <KitQuiet icon={<ScrollText />}>还没有共享上下文, 在下面写第一版</KitQuiet>
         )}
       </KitBlock>
+      <SkillExport channel={channel} view={view} />
       {last && (
         <KitBlock title="最近变更与影响" icon={<GitCompare />} hint={`${lvl(last.level)}层 第 ${last.rev} 版 · ${last.by.name} · ${shortTime(last.at)}`}>
           <p className="text-sm">{last.reason}</p>
