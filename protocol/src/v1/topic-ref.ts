@@ -95,21 +95,34 @@ export function topicRefs(text: string): TopicRefHit[] {
   return [...text.matchAll(TOPIC_REF_RE)].map((m) => ({ start: m.index, end: m.index + m[0].length, id: Number(m[1]) }));
 }
 
-// 光秃 #号 (#2063, 议题 #28147): 发消息时提示 "这个号是本群议题, 写 议题#N 才画胶囊"; 只是候选, 服务端按本群议题表再筛 (切点 topic.ref.lint)
-// 不算: 跟在 议题 后的 (已认), 跟在字母数字 / 斜杠 / & 后的 (仓库#号, 网址), PR #号 / issue #号 (GitHub); 代码与网址先去掉
+// 光秃 #号 (#2063 / #2104, 议题 #28147): 机器人正文落库前, 光秃 #号 正好是本群议题的改写成 议题#N (切点 topic.ref.fix), 群里只出现一条对的
+// 不算: 跟在 议题 后的 (已认), 跟在字母数字 / 斜杠 / & / # 后的 (仓库#号, 网址), PR #号 / issue #号 (GitHub); 代码与网址原样跳过
 const BARE_RE = /(?<![A-Za-z0-9_/&#]|议题 ?|(?:PR|pr|issue|Issue) ?)#([1-9]\d{0,8})(?![A-Za-z0-9_]|[.-]\d)/g;
 const BARE_SKIP_RE = /```[\s\S]*?```|`[^`\n]*`|https?:\/\/\S+/g;
 export const TOPIC_BARE_MAX = 20;
 
-/** 正文里光秃的 #号 候选 (去重, 按出现顺序, 最多 TOPIC_BARE_MAX 个)。 */
-export function bareTopicNums(text: string): number[] {
-  if (!text.includes("#")) return [];
-  const out = new Set<number>();
-  for (const m of text.replace(BARE_SKIP_RE, " ").matchAll(BARE_RE)) {
-    out.add(Number(m[1]));
-    if (out.size >= TOPIC_BARE_MAX) break;
+/** 正文里光秃 #号 候选 (去重, 按出现顺序, 最多 TOPIC_BARE_MAX 个)。 */
+export const bareTopicNums = (text: string): number[] => fixBareTopics(text, () => true).fixed;
+
+/** 把 isTopic 认的光秃 #号 改写成 议题#号 (代码, 网址里的不动); fixed 是改了的号 (去重, 最多 TOPIC_BARE_MAX 个)。 */
+export function fixBareTopics(text: string, isTopic: (id: number) => boolean): { text: string; fixed: number[] } {
+  if (!text.includes("#")) return { text, fixed: [] };
+  const fixed = new Set<number>();
+  const fix = (seg: string) =>
+    seg.replace(BARE_RE, (m, n: string) => {
+      const id = Number(n);
+      if ((!fixed.has(id) && fixed.size >= TOPIC_BARE_MAX) || !isTopic(id)) return m;
+      fixed.add(id);
+      return `${TOPIC_REF_WORD}${m}`;
+    });
+  let out = "";
+  let at = 0;
+  for (const k of text.matchAll(BARE_SKIP_RE)) {
+    out += fix(text.slice(at, k.index)) + k[0];
+    at = k.index + k[0].length;
   }
-  return [...out];
+  out += fix(text.slice(at));
+  return { text: out, fixed: [...fixed] };
 }
 
 /** 查询串里的号: 去重, 只留合法号, 最多 TOPIC_REF_IDS_MAX 个。 */

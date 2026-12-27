@@ -177,9 +177,9 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   "topic.anchor.collect": { in: { room: string; by: string; msgs: TopicCandidate[]; anchor?: number; quote?: number; seqs?: number[] }; out: TopicAnchor };
   "topic.conclusion.card": { in: { topic: Topic; conclusion: string; by: string }; out: { title: string; text: string; refs: number[] } };
   "topic.list.order": { in: { room: string; viewer: string; all: boolean; topics: Topic[] }; out: { topics: Topic[] } };
-  // 议题#号 引用 (#1782): topics 是按号查到的, core 只留看的人读得到的群里的; lint (#2063): 发消息时正文光秃 #号 的候选, core 只留本群议题号
+  // 议题#号 引用 (#1782): topics 是按号查到的, core 只留看的人读得到的群里的; fix (#2104): 机器人正文光秃 #号 是本群议题的落库前改写成 议题#N
   "topic.ref.resolve": { in: { viewer: string; topics: Topic[] }; out: { refs: TopicRef[] } };
-  "topic.ref.lint": { in: { grant: CtxGrant; room: string; text: string; bare: number[] }; out: { bare: number[] } };
+  "topic.ref.fix": { in: { room: string; source: SourceRef; text: string }; out: { text: string; fixed: number[] } };
   // 群 / 项目继承的 Git 仓库 (#845, 契约登记在协议 AOP_POINTS, core: 在 server/src/repo/points.ts): core: 不给, hxoa 插件按映射给
   "repo.inherit": { in: { place: MappingPlace }; out: { repo?: RepoRef } };
   // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, error 是换 IP 自己失败的原因
