@@ -311,7 +311,6 @@ const RECONFIGURE = "agent.grant.reconfigure";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
-
 /** 按产品选 Agent 适配器 (#1167): core: 查协议内置登记表 (agentAdapterOf), 没登记的给 Base; 插件 around 认领自己的产品 (p === mine ? 我的 : next()) 或包住已有的实现。 */
 export const adapterFor = async (core: Core, product: AgentProduct | undefined): Promise<AgentAdapter> => (await aop.run(core, ADAPTER, { product }, async (y) => ({ adapter: agentAdapterOf(y.product) }))).adapter;
 

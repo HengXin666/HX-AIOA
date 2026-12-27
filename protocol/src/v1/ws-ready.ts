@@ -27,7 +27,7 @@ export function wsBlockOf(g: { workspace?: boolean; wsCheck?: CtxWsCheck | null 
   return g.workspace ? undefined : `${WS_BLOCK_HEAD}: ${WS_BLOCK_UNBOUND}`;
 }
 
-/** 不通时带一键修复的整句 (桥接状态原因, 右栏 ws 原因, CLI 一行)。 */
+/** 不通时带一键修复的整句: 桥接状态原因, CLI 一行, 在读名单 CtxChatBot.ws (两端右栏照 ctxOnlineOf 画成离线带原因, 能用时不给)。 */
 export const wsBlockLine = (block: string, grantId?: string) => `${block}; 一键修复: ${WS_FIX_LABEL}${grantId ? ` (${wsFixCmd(grantId)})` : ""}`;
 
 type Obj = Record<string, unknown>;
