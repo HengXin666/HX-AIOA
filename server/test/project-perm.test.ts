@@ -6,6 +6,7 @@ import { PROTO_V1 } from "../src/constants";
 import { MY_PROJECT_ID, SETTING_CHAT_FOLDERS } from "../src/projects/constants";
 import { homeOrphans } from "../src/projects/home";
 import { migrateProjects } from "../src/projects/migrate";
+import { joinOnSend } from "../src/projects/sync";
 import { roleIn } from "../src/room-access";
 import type { Attachment } from "../src/sockets";
 import { OWNER_UID, chatCore, memberWho } from "./chat-core";
@@ -149,4 +150,25 @@ test("迁移都做完后的唤醒 (#1000): 不读账号表, 不扫群资料回�
   assert.equal(t.projects.placeOf("loose"), null);
   assert.deepEqual(homeOrphans({ chats: t.chats, projects: t.projects }), ["loose"]);
   assert.equal(t.projects.projectOf("loose"), MY_PROJECT_ID);
+});
+
+// #1977: 已在项目里的人再发言什么都不变, 不排项目帧定时器 (改前主人颁的令牌每条 ctx send / 回调 / 回执都走 joinOnSend: 主人不是群成员行, 每次排 400 毫秒定时器撑醒主 Hub, 再给主人发一帧一样的项目)
+test("已在项目里再发言: 不排项目帧定时器, 不重发项目帧; 第一次发言照旧加入并推增量", async () => {
+  const t = setup("workspace");
+  const feed = t.core.projectFeed as unknown as { timer: unknown; flush(): Promise<void> };
+  const ws = t.connect({ uid: "u_in", member: true });
+  const own = t.connect({ uid: OWNER_UID });
+  const frames = (w: typeof ws) => w.frames.filter((f) => f.t === "projects").length;
+  await t.post("u_in");
+  assert.ok(feed.timer, "第一次发言加入项目, 排增量");
+  await feed.flush();
+  assert.equal(frames(ws), 1, "加入时推一帧");
+  t.projects.joinProject("j:p", OWNER_UID, "member");
+  const before = frames(own);
+  for (let i = 0; i < 5; i++) joinOnSend(t.core, GRP, OWNER_UID);
+  for (let i = 0; i < 5; i++) joinOnSend(t.core, GRP, "u_in");
+  assert.equal(feed.timer, null, "已在项目里: 不排定时器");
+  await feed.flush();
+  assert.equal(frames(own), before, "不重发一样的项目帧");
+  assert.equal(frames(ws), 1);
 });
