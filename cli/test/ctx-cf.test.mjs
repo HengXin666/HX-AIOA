@@ -267,6 +267,30 @@ test("cfText (#2041 第二刀): 每入口每次调用的行写, 分子分母同�
   assert.doesNotMatch(t, /999 行写/);
 });
 
+test("cfText (#2151): 计量窗口跨 UTC 零点时, 峰值只取当天完整小时并写日期, 跨天对照两边带日期", () => {
+  const H = 3_600_000;
+  const at = Date.UTC(2026, 11, 26, 22);
+  const row = (entry, w) => ({ entry, stmt: "s", n: 1, r: 0, w });
+  const hour = (a, w, n) => ({ at: a, wakes: 1, rowsRead: 0, rowsWritten: w, entries: { "ws save": n }, rows: [row("ws save", w)] });
+  // 12-26 23:00 写最多 (前一天), 12-27 00:00 / 01:00 完整, 02:00 还在走
+  const hours = [hour(at, 100, 50), hour(at + H, 7_230, 50), hour(at + 2 * H, 1_296, 50), hour(at + 3 * H, 2_394, 50), hour(at + 4 * H, 9_999, 3)];
+  const t = cfText({ prev: false, sql: { ...SQL, hours } });
+  assert.match(t, /计量峰值小时 \(12-27 01:00 UTC, 当天 2 个完整小时里\) 写 2,394 × 24 = 全天行写约 57,456 \(免费额度 57\.5%\)/);
+  assert.doesNotMatch(t, /7,230 × 24/);
+  // 对照两小时同在 12-27: 只写时刻
+  assert.match(t, /每次调用的行写, 同一入口 01:00 对 00:00 UTC \(最近两个完整小时;/);
+  // 对照两小时跨零点: 两边都带日期
+  const cross = cfText({ prev: false, sql: { ...SQL, hours: hours.slice(0, 3) } });
+  assert.match(cross, /每次调用的行写, 同一入口 12-26 23:00 对 12-26 22:00 UTC/);
+  const cross2 = cfText({ prev: false, sql: { ...SQL, hours: [...hours.slice(0, 2), hour(at + 2 * H, 9_000, 50), hour(at + 3 * H, 10, 3)] } });
+  assert.match(cross2, /每次调用的行写, 同一入口 12-27 00:00 对 12-26 23:00 UTC/);
+  assert.match(cross2, /ws save 180 行写\/次 \(9,000 行写 \/ 50 次调用\), 12-26 23:00 144\.6 行写\/次 \(7,230 行写 \/ 50 次调用\), 多 24\.5%, 变差/);
+  // 当天还没有完整小时 (最新一小时是 00:00): 不拿前一天的峰值推算全天
+  const fresh = cfText({ prev: false, sql: { ...SQL, hours: hours.slice(0, 3) } });
+  assert.match(fresh, /计量峰值小时: 12-27 UTC 还没有过完的整点, 不推算全天/);
+  assert.doesNotMatch(fresh, /× 24 = 全天行写/);
+});
+
 test("perCall: 阈值与协议 quant.ts 同值", async () => {
   const { readFile } = await import("node:fs/promises");
   const q = await readFile(new URL("../../protocol/src/v1/quant.ts", import.meta.url), "utf8");
