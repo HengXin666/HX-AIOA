@@ -217,6 +217,15 @@ export class BridgeVps {
     return rows;
   }
 
+  /** 冷唤醒从边缘的底装时只补 seq 大于 floor 的开着的行 (#23111, 每群一跳); 只对这一段的叠层对一遍; 没有叠层返回 null。 */
+  openSince(gids: readonly string[], floor: number): Bridge[] | null {
+    if (!this.bySeq.size && !this.fresh.size) return null;
+    const want = new Set(gids);
+    const rows = this.sql.exec<Bridge>(OPEN_RECENT_SQL, floor).toArray().filter((r) => want.has(r.gid));
+    this.check(rows, floor);
+    return rows;
+  }
+
   /** 同 openRows 只取一把令牌 (#23965): 按主键 (gid, seq) 读 floor 之后开着的, 只对这把令牌的叠层对一遍; 没有叠层返回 null。 */
   openRowsOf(gid: string, now = Date.now()): Bridge[] | null {
     if (!this.bySeq.size && !this.fresh.size) return null;
