@@ -57,6 +57,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
   const dayKeep = new Map<string, { ms: number; c: number }>();
   const dayHold = new Map<string, { ms: number; c: number }>();
   const daySolo = new Map<string, { ms: number; c: number }>();
+  const dayBatch = new Map<string, { ms: number; c: number }>();
   const out: CfDurHour[] = [];
   for (const t of [...new Set([...bill.keys(), ...meter.keys()])].sort((a, b) => a - b)) {
     const m = meter.get(t);
@@ -73,6 +74,8 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     for (const [k, x] of hold) dayHold.set(k, { ms: (dayHold.get(k)?.ms ?? 0) + x.ms, c: 0 });
     const solo = new Map(Object.entries(m?.solo ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
     for (const [k, x] of solo) daySolo.set(k, { ms: (daySolo.get(k)?.ms ?? 0) + x.ms, c: 0 });
+    const batch = new Map(Object.entries(m?.batch ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
+    for (const [k, x] of batch) dayBatch.set(k, { ms: (dayBatch.get(k)?.ms ?? 0) + x.ms, c: 0 });
     const keepSec = (m?.keepMs ?? 0) / 1000;
     const billedGbs = bill.get(t) ?? 0;
     const activeSec = (m?.actMs ?? 0) / 1000;
@@ -90,7 +93,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
       wakes: m?.wakes ?? 0,
       ...(cold ? { idlePerCold: round(idleSec / cold) } : {}),
       ...(m?.keepMs !== undefined ? { keepSec: round(keepSec), keepTop: topOf(keep, TOP_HOUR), ...(hold.size ? { holdTop: topOf(hold, TOP_KEEP) } : {}), ...(cold ? { tailPerCold: round((idleSec - keepSec) / cold) } : {}) } : {}),
-      ...(m?.chainMs !== undefined ? { chainSec: round(m.chainMs / 1000), ...(m.gaps ? { gaps: m.gaps } : {}), saveTop: topOf(solo, TOP_KEEP) } : {}),
+      ...(m?.chainMs !== undefined ? { chainSec: round(m.chainMs / 1000), ...(m.gaps ? { gaps: m.gaps } : {}), saveTop: topOf(solo, TOP_KEEP), ...(batch.size ? { batchTop: topOf(batch, TOP_KEEP) } : {}) } : {}),
       ...(m?.restMs !== undefined ? { clsSec: secOf(m.soloCls ?? {}), restSec: round(m.restMs / 1000) } : {}),
       alarmW: m?.alarmW ?? 0,
       alarmFires: Object.entries(m?.entries ?? {}).filter(([k]) => isAlarm(k)).reduce((n, [, v]) => n + v, 0),
@@ -119,7 +122,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     top: topOf(day, TOP_DAY),
     ...(dayKeep.size ? { keepSec: round(sum((h) => h.keepSec ?? 0)), keepTop: topOf(dayKeep, TOP_KEEP) } : {}),
     ...(dayHold.size ? { holdTop: topOf(dayHold, TOP_KEEP) } : {}),
-    ...(daySolo.size ? { chainSec: round(sum((h) => h.chainSec ?? 0)), saveTop: topOf(daySolo, TOP_KEEP) } : {}),
+    ...(daySolo.size ? { chainSec: round(sum((h) => h.chainSec ?? 0)), saveTop: topOf(daySolo, TOP_KEEP), ...(dayBatch.size ? { batchTop: topOf(dayBatch, TOP_KEEP) } : {}) } : {}),
     ...(done.some((h) => h.restSec !== undefined) ? { clsSec: secOf(done.reduce<Record<string, number>>((o, h) => { for (const [k, v] of Object.entries(h.clsSec ?? {})) o[k] = (o[k] ?? 0) + v * 1000; return o; }, {})), restSec: round(sum((h) => h.restSec ?? 0)) } : {}),
     alarm: { w: sum((h) => h.alarmW), fires: sum((h) => h.alarmFires), blindW: sum((h) => h.blindW) },
   };
