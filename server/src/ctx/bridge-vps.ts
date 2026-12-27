@@ -23,10 +23,9 @@ export type VpsRec = { gid: string; gateway: string; room: string; turn: string;
 export type VpsCall = (req: VpsStoreReq) => Promise<VpsStoreRes>;
 
 // 近一段开着的 (#23573): 原来按令牌 gid IN (全部令牌, 线上约 880 把) 走 gopen, 每把令牌探一次索引即使没有行, 每次约读 1.9k 返 130;
-// 改按 (room, seq) 索引: 先跳读出有转发的群 (每群 1 行), 每群只读 seq 之后那一段 (叠层下库里这段几乎全是 forwarded), 令牌在内存里筛, 结果同改前
-export const OPEN_RECENT_SQL = `WITH RECURSIVE r(room) AS (SELECT (SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_rseq ORDER BY room LIMIT 1)
-  UNION ALL SELECT (SELECT room FROM ctx_bridge INDEXED BY ctx_bridge_rseq WHERE room > r.room ORDER BY room LIMIT 1) FROM r WHERE r.room IS NOT NULL)
-  SELECT b.* FROM r CROSS JOIN ctx_bridge AS b INDEXED BY ctx_bridge_rseq ON b.room = r.room WHERE b.seq > ? AND b.state IN ('forwarded', 'watching', 'queued')`;
+// #23573 改成递归跳读出有转发的群 (每群 1 行) 再按 (room, seq) 读 seq 之后那段; #1875 后登记行只在叠层 + VPS, 库里近一段几乎没有行, 每次读的几乎全是群枚举 (线上约 300 行/次)。
+// #1925 改走开着的行按 seq 的部分索引 (ctx_bridge_oseq), 只读 seq 之后开着的那几行; 令牌在内存里筛, 结果同改前
+export const OPEN_RECENT_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_oseq WHERE seq > ? AND state IN ('forwarded', 'watching', 'queued')";
 
 /** ts 那一刻起的第一条消息的 seq (ev 主键二分, 约 20 行读); 转发行的 seq 是那条 @ 的 seq。 */
 export function evSeqAt(sql: SqlStorage, ts: number): number {

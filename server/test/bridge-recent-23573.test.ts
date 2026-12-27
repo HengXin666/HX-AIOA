@@ -44,11 +44,11 @@ test("#23573 叠层下装近一段开着的行: 结果同改前 gid IN 那条", 
   assert.ok(!got.some((r) => r.gid === "ctx_gone"));
 });
 
-test("#23573 新 SQL 走 (room, seq) 范围, 不扫 gopen 也不按令牌逐个探", () => {
+test("#23573/#1925 新 SQL 走开着的行按 seq 的范围, 不枚举群, 不扫 gopen 也不按令牌逐个探", () => {
   const { sql } = seed(10, 50);
   const plan = sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${OPEN_RECENT_SQL}`, 0).toArray().map((r) => r.detail);
-  assert.ok(plan.some((d) => /SEARCH b USING INDEX ctx_bridge_rseq \(room=\? AND seq>\?\)/.test(d)), plan.join("\n"));
-  assert.ok(!plan.some((d) => /gopen|json_each/.test(d)), plan.join("\n"));
+  assert.ok(plan.some((d) => /SEARCH ctx_bridge USING INDEX ctx_bridge_oseq \(seq>\?\)/.test(d)), plan.join("\n"));
+  assert.ok(!plan.some((d) => /gopen|json_each|rseq|RECURSIVE|SCAN/.test(d)), plan.join("\n"));
 });
 
 test("#23573 没有叠层时照改前整读 (返回 null)", () => {
