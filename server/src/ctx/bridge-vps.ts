@@ -218,9 +218,9 @@ export class BridgeVps {
   }
 
   /** 开着的行从库里装进内存时 (近 floor 之后的), 对一遍叠层: 那一段里库里已不是叠层记下那一版 (forwarded, 同 done) 的移出。 */
-  check(db: readonly Bridge[], floor: number, gid?: string): void {
+  check(db: readonly Bridge[], floor: number, gid?: string, room?: string): void {
     const m = new Map(db.map((r) => [rowKey(r.gid, r.seq), r]));
-    for (const rec of [...this.recs.values()]) if (gid === undefined || rec.gid === gid) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; if (this.fresh.has(rowKey(b.gid, b.seq))) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
+    for (const rec of [...this.recs.values()]) if ((gid === undefined || rec.gid === gid) && (room === undefined || rec.room === room)) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; if (this.fresh.has(rowKey(b.gid, b.seq))) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
   }
 
   /** 叠层用着时开着的行只从库里读近 OPEN_WINDOW_MS 的 (按 (room, seq) 索引的范围, 不扫叠层里一周的 forwarded, 不逐把令牌探索引), 顺手对一遍叠层; 没有叠层返回 null (照改前整读)。 */
@@ -239,6 +239,16 @@ export class BridgeVps {
     const want = new Set(gids);
     const rows = this.sql.exec<Bridge>(OPEN_RECENT_SQL, floor).toArray().filter((r) => want.has(r.gid));
     this.check(rows, floor);
+    return rows;
+  }
+
+  /** 一个群近 OPEN_WINDOW_MS 的行 (#1943 二): 按 (room, seq) 只读这个群 (开着的与落定的, 工作状态两样都看), 只对这个群的叠层对一遍; 没有叠层返回 null。 */
+  roomRows(room: string, gids: readonly string[], now = Date.now()): Bridge[] | null {
+    if (!this.bySeq.size && !this.fresh.size) return null;
+    const floor = evSeqAt(this.sql, now - OPEN_WINDOW_MS);
+    const want = new Set(gids);
+    const rows = this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_rseq WHERE room = ? AND seq > ?", room, floor).toArray().filter((r) => want.has(r.gid));
+    this.check(rows.filter((r) => r.state === "forwarded" || r.state === "watching" || r.state === "queued"), floor, undefined, room);
     return rows;
   }
 

@@ -64,7 +64,7 @@ export class CtxService {
   // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
   private readonly works = new Map<string, PresenceEntry[]>();
   private readonly workGen = new Map<string, number>();
-  private warmed = false;
+  private warmed = false; private pumped = false; private readonly warmRooms = new Set<string>();
   // 桥接调度 (#723): 每把令牌判坑位串行, 放行排队同时只跑一个
   private readonly gates = new Map<string, Promise<unknown>>();
   private readonly pumping = new Set<string>();
@@ -372,22 +372,16 @@ export class CtxService {
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
-  workEntries(room: string): PresenceEntry[] {
-    this.warm();
-    return this.works.get(room) ?? [];
-  }
+  workEntries(room: string): PresenceEntry[] { return (this.warm(room), this.works.get(room) ?? []); }
 
-  workRooms(): string[] {
-    this.warm();
-    return [...this.works.keys()];
-  }
+  workRooms(): string[] { return (this.warm(), [...this.works.keys()]); }
 
-  private warm(now = Date.now()): void {
-    if (this.warmed) return;
-    this.warmed = true;
-    for (const room of this.store.bridgeRooms(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS)) void this.refreshWork(room, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e));
-    // 重启时坑位可能已因超时空出来
-    for (const gid of this.store.queuedGrants()) void this.pump(gid);
+  // 按表重建 (#1943 二): 只问一个群 (在线状态帧, 重算本群) 只重建这个群, 不为它整扫全部群落定的; 全部群 (新连上的客户端) 才整份; 排队照放 (只读开着的)
+  private warm(room?: string, now = Date.now()): void {
+    if (this.warmed || (room !== undefined && this.warmRooms.has(room))) return;
+    if (room !== undefined) this.warmRooms.add(room), void this.refreshWork(room, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e));
+    else (this.warmed = true), this.store.bridgeRooms(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS).forEach((r) => void this.refreshWork(r, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e)));
+    if (!this.pumped) for (const gid of ((this.pumped = true), this.store.queuedGrants())) void this.pump(gid); // 重启时坑位可能已因超时空出来
   }
 
   // 状态显示出错不影响转发与回发本身
@@ -397,7 +391,7 @@ export class CtxService {
 
   /** 按转发记录经切点 agent.mention.work 重算本群桥接 Agent 的状态, 推一帧在线状态; 令牌没了的不显示。 */
   async refreshWork(room: string, now = Date.now()): Promise<void> {
-    this.warm(now);
+    if (!this.warmed) this.warmRooms.add(room);
     const gen = (this.workGen.get(room) ?? 0) + 1;
     this.workGen.set(room, gen);
     const core = this.core();
