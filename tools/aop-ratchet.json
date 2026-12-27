@@ -305,6 +305,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/ctx/bridge-init.ts": "写死: #2061 送活前补初始化说明的判定 (哪个上游对话收过 agent-init) 与渲染, 只在切点 agent.mention.forward / ctx.dispatch.send 的 core 里用, 正文走提示词 agent-init (提示词页与 prompt.render 可改); 插件要改送活整条可在这两个切点叠切面, 判定本身不该给插件改",
     "server/src/ctx/bridge-vps.ts": "写死: #1648 桥接回合 watching / replied 记内存叠层 + 主人 VPS pstore, 库里停在 forwarded, 存不进照改前写库; 是 CtxStore 写 ctx_bridge 的落库细节, 回合状态与可见行为同改前, 存取经已有切点 store.vps.call, 不该给插件改",
     "server/src/ctx/bridge-sync.ts": "写死: #1648 桥接叠层经已有切点 store.vps.call 存取 (醒来拉回, 改后存进, 存不进写库), 只是 bridge-vps.ts 的存取接线, 不该给插件改",
     "server/src/ctx/store-gone.ts": "写死: #1880 已不在令牌的收尾 (删对话, 触发, 跨群读, 排队行落定失败) 按到期线分批, 每天清理收一批, 半小时清理接着收; 是 CtxStore 每日清理的落库细节, 收尾结果与可见行为同改前, 不该给插件改",

@@ -22,7 +22,7 @@ async function world() {
 
 test("议题里 @ 桥接 Agent: 转发只传信息 (#875, AGENTS.md 4.9), 末尾一行在哪个议题, 不带卡与用法; 群流里 @ 不带", async () => {
   const { t, sent, id, g } = await world();
-  t.ctx.store.update({ ...t.ctx.store.grant(g.id)!, target: TARGET });
+  t.ctx.store.update({ ...t.ctx.store.grant(g.id)!, target: TARGET, delivered: 1 }); // 接入说明直送到这个对话, 收过初始化 (#2061)
   for (const n of [1, 2]) {
     await t.post("@助手 看下这个议题", { topic: id, mentions: [ctxMention(g.id)] });
     await tick();
