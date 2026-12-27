@@ -12,14 +12,19 @@ const PERCENT = 100;
 const GRID = { gridTemplateColumns: "repeat(auto-fill, minmax(min(8rem, calc((100% - 1rem) / 3)), 1fr))" } as const;
 
 export type KitPosterBadge = { text: string; tone?: KitTone; live?: boolean };
-export type KitPosterProgress = { i: number; n?: number; label?: string };
+/** at "cover" (#2204): 只在封面底边画 2px 主色细条, 卡下不写进度字。 */
+export type KitPosterProgress = { i: number; n?: number; label?: string; at?: "cover" };
+/** 左上状态标签 (#2204, 对齐博客 PosterCard 第三版): 统一深灰底白字, on 时字用主色。 */
+export type KitPosterTag = { text: string; on?: boolean };
 /** 卡片底部常显的全宽快捷按钮 (#1069): 点它只跑 onQuick, 不触发 onOpen; busy 时转圈禁用。 */
 export type KitPosterQuick = { label: string; tone?: KitTone; busy?: boolean; disabled?: boolean; onQuick: () => void };
 
 /** 进度文字: "看到 9/13"; 不知道总数时 "读到 42"。 */
 export const posterProgressText = (p: KitPosterProgress) => `${p.label ? `${p.label} ` : ""}${p.i}${p.n ? `/${p.n}` : ""}`;
 
-function Cover({ src, alt, badge }: { src?: string; alt: string; badge?: KitPosterBadge }) {
+const pct = (p: KitPosterProgress) => (p.n ? Math.min(PERCENT, (p.i / p.n) * PERCENT) : 0);
+
+function Cover({ src, alt, badge, tag, corner, bar }: { src?: string; alt: string; badge?: KitPosterBadge; tag?: KitPosterTag; corner?: string; bar?: KitPosterProgress }) {
   const [failed, setFailed] = useState(false);
   return (
     <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-md border border-sem-border bg-sem-muted">
@@ -30,7 +35,18 @@ function Cover({ src, alt, badge }: { src?: string; alt: string; badge?: KitPost
           <ImageIcon className="size-6" />
         </span>
       )}
-      {badge && (
+      {tag && (
+        <span data-on={tag.on || undefined} className="absolute top-1.5 left-1.5 max-w-[calc(100%-4rem)] truncate rounded-sm bg-black/70 px-1.5 py-0.5 text-[11px] leading-4 font-medium text-white data-[on]:text-sem-accent">
+          {tag.text}
+        </span>
+      )}
+      {corner && <span className="absolute top-1.5 right-1.5 rounded-sm bg-black/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-white tabular-nums">{corner}</span>}
+      {bar && !!bar.n && (
+        <span role="progressbar" aria-valuenow={Math.round(pct(bar))} aria-valuemin={0} aria-valuemax={PERCENT} aria-label={posterProgressText(bar)} className="absolute inset-x-0 bottom-0 h-[2px] bg-black/40">
+          <span className="block h-full bg-sem-accent" style={{ width: `${pct(bar)}%` }} />
+        </span>
+      )}
+      {badge && !tag && (
         <Badge variant="outline" dot={KIT_BADGE[badge.tone ?? "default"]} live={badge.live} className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate bg-sem-background/85 backdrop-blur-sm">
           {badge.text}
         </Badge>
@@ -58,19 +74,29 @@ function QuickButton({ q }: { q: KitPosterQuick }) {
   );
 }
 
-/** 一张海报: 2:3 封面 (取不到画占位, 高度不变), 左上角标, 标题两行截断, 次行, 底部进度 (有总数才画细条); onOpen 给了整张可点; quick 给了最下面常显一个全宽快捷按钮。 */
-export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen, quick }: { title: string; cover?: string; sub?: ReactNode; badge?: KitPosterBadge; progress?: KitPosterProgress; dim?: boolean; onOpen?: () => void; quick?: KitPosterQuick }) {
+/**
+ * 一张海报: 2:3 封面 (取不到画占位, 高度不变), 左上角标, 标题两行截断, 次行, 底部进度 (有总数才画细条); onOpen 给了整张可点; quick 给了最下面常显一个全宽快捷按钮。
+ * 第二版 (#2204): tag 左上状态标签 (有 tag 时不画 badge), corner 右上等宽角标, tags 卡下 #标签, hint 卡下带色点的一行提示, progress.at "cover" 画在封面底边。
+ */
+export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen, quick, tag, corner, tags, hint }: { title: string; cover?: string; sub?: ReactNode; badge?: KitPosterBadge; progress?: KitPosterProgress; dim?: boolean; onOpen?: () => void; quick?: KitPosterQuick; tag?: KitPosterTag; corner?: string; tags?: string[]; hint?: KitPosterBadge }) {
+  const onCover = progress?.at === "cover";
   const body = (
     <>
-      <Cover src={cover} alt={title} badge={badge} />
+      <Cover src={cover} alt={title} badge={badge} tag={tag} corner={corner} bar={onCover ? progress : undefined} />
       <span className="line-clamp-2 min-h-[2lh] text-sm leading-snug font-medium break-words text-sem-text" title={title}>
         {title}
       </span>
-      {sub && <span className="truncate text-xs text-sem-text-muted">{sub}</span>}
-      {progress && (
+      {sub && <span className="truncate text-xs text-sem-text-muted tabular-nums">{sub}</span>}
+      {!!tags?.length && <span className="truncate text-xs text-sem-text-muted">{tags.map((t) => `#${t}`).join(" ")}</span>}
+      {hint && (
+        <Badge variant="outline" dot={KIT_BADGE[hint.tone ?? "default"]} live={hint.live} className="max-w-full self-start truncate">
+          {hint.text}
+        </Badge>
+      )}
+      {progress && !onCover && (
         <span className="flex flex-col gap-1">
           <span className="text-xs text-sem-text-muted tabular-nums">{posterProgressText(progress)}</span>
-          {!!progress.n && <Progress value={Math.min(PERCENT, (progress.i / progress.n) * PERCENT)} size="sm" aria-label={posterProgressText(progress)} />}
+          {!!progress.n && <Progress value={pct(progress)} size="sm" aria-label={posterProgressText(progress)} />}
         </span>
       )}
     </>

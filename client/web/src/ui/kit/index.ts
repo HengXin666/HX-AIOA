@@ -20,7 +20,7 @@ export { KitBars, type KitBarSeries } from "./bars";
 export { KitHeat } from "./heat";
 export { KitKanban, type KitKanbanCard, type KitKanbanColumn } from "./kanban";
 export { KitFlow, type KitFlowItem, type KitFlowProps, type KitFlowShow } from "./flow";
-export { KitPoster, KitPosterGrid, posterProgressText, type KitPosterBadge, type KitPosterProgress, type KitPosterQuick } from "./poster";
+export { KitPoster, KitPosterGrid, posterProgressText, type KitPosterBadge, type KitPosterProgress, type KitPosterQuick, type KitPosterTag } from "./poster";
 export { KitAlbum, KIT_ALBUM_MAX, kitAlbumCols, type KitAlbumTile } from "./album";
 export { KitChips, KitSegment, type KitChoice } from "./picker";
 export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";

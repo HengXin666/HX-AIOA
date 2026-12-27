@@ -20,6 +20,7 @@ import com.hengxin.aioa.kit.PvBarSeries
 import com.hengxin.aioa.kit.PvKanbanCard
 import com.hengxin.aioa.kit.PvKanbanColumn
 import com.hengxin.aioa.kit.PvPosterProgress
+import com.hengxin.aioa.kit.PvPosterTag
 import com.hengxin.aioa.kit.PvRailItem
 import com.hengxin.aioa.kit.PvRow
 import com.hengxin.aioa.kit.PvTab
@@ -37,6 +38,8 @@ private const val K_ITEMS = "items"
 private const val K_ROWS = "rows"
 private const val K_EMPTY = "empty"
 private const val K_TEXT = "text"
+// 同协议 MAX_POSTER_TAGS (#2204)
+private const val MAX_POSTER_TAGS = 3
 private const val K_VALUE = "value"
 private const val K_URL = "url"
 private const val K_TIME = "time"
@@ -110,8 +113,10 @@ object PvJson {
 
     private fun poster(o: JSONObject) = PvPoster(
         o.optString("id"), o.optString(K_TITLE), o.str("cover"), o.str("sub"), o.optJSONObject("badge")?.let(::badge),
-        o.optJSONObject("progress")?.let { PvPosterProgress(it.optInt("i"), if (it.has("n")) it.optInt("n") else null, it.str(K_LABEL)) },
+        o.optJSONObject("progress")?.let { PvPosterProgress(it.optInt("i"), if (it.has("n")) it.optInt("n") else null, it.str(K_LABEL), it.str("at") == "cover") },
         o.optBoolean("dim"), action(o.optJSONObject(K_ACTION)), action(o.optJSONObject("quick")),
+        o.optJSONObject("tag")?.let { PvPosterTag(it.optString(K_TEXT), it.optBoolean("on")) }, o.str("corner"),
+        strings(o.optJSONArray("tags")).take(MAX_POSTER_TAGS), o.optJSONObject("hint")?.let(::badge),
     )
 
     private fun gridCell(o: JSONObject) = PvGridCell(o.optString("id"), o.optString(K_LABEL), o.optBoolean("on"), o.str(K_TONE), o.optBoolean("dim"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))

@@ -1,5 +1,5 @@
 import type { BgmCast, BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
-import { BGM_COLLECTION_TYPES } from "@hx-aioa/protocol";
+import { BGM_COLLECTION_TYPES, BGM_SUBJECT_TAGS } from "@hx-aioa/protocol";
 import { COVER_HOST } from "./constants";
 
 // bgm 回包在边界解析成自己的类型: 缺字段, 类型不对的丢掉, 不让一条坏数据弄坏整页
@@ -37,6 +37,11 @@ export function subjectOf(v: unknown): BgmSubject | null {
   if (score) out.score = score;
   const eps = num(s.eps) ?? num(s.total_episodes);
   if (eps) out.eps = eps;
+  const tags = arr(s.tags)
+    .map((t) => (typeof t === "string" ? t : str(obj(t)?.name)))
+    .filter(Boolean)
+    .slice(0, BGM_SUBJECT_TAGS);
+  if (tags.length) out.tags = tags;
   return out;
 }
 
@@ -109,7 +114,8 @@ export function collectionsOf(v: unknown): BgmPage<BgmCollection> {
     const c = obj(x);
     const subject = subjectOf(c?.subject);
     if (!c || !subject || !isType(c.type)) return [];
-    return [{ subject, type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, updatedAt: str(c.updated_at) }];
+    const mine = arr(c.tags).filter((t): t is string => typeof t === "string" && t.length > 0);
+    return [{ subject, type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, updatedAt: str(c.updated_at), ...(mine.length ? { tags: mine } : {}) }];
   });
   return { total: num(b?.total) ?? 0, items };
 }

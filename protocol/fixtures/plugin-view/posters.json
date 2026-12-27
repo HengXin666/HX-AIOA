@@ -164,6 +164,117 @@
             "empty": "搜索没有结果"
           }
         ]
+      },
+      {
+        "t": "section",
+        "title": "在看 · 第二版 (#2204)",
+        "nodes": [
+          {
+            "t": "posters",
+            "items": [
+              {
+                "id": "443106",
+                "title": "黄金神威 最终章",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                "tag": {
+                  "text": "在看",
+                  "on": true
+                },
+                "corner": "★ 7.6",
+                "sub": "9 / 13 话 · 2026",
+                "tags": [
+                  "历史",
+                  "冒险"
+                ],
+                "hint": {
+                  "text": "有新话",
+                  "tone": "primary"
+                },
+                "progress": {
+                  "i": 9,
+                  "n": 13,
+                  "label": "看到",
+                  "at": "cover"
+                },
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "443106"
+                  }
+                },
+                "quick": {
+                  "call": "watched",
+                  "label": "✓ 看完第 10 话",
+                  "tone": "primary",
+                  "args": {
+                    "id": "443106",
+                    "ep": 10
+                  }
+                }
+              },
+              {
+                "id": "400602",
+                "title": "葬送的芙莉莲",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+                "tag": {
+                  "text": "在看",
+                  "on": true
+                },
+                "corner": "★ 8.5",
+                "sub": "28 / 28 话 · 2023",
+                "tags": [
+                  "奇幻",
+                  "治愈"
+                ],
+                "hint": {
+                  "text": "看完了",
+                  "tone": "success"
+                },
+                "progress": {
+                  "i": 28,
+                  "n": 28,
+                  "label": "看到",
+                  "at": "cover"
+                },
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "400602"
+                  }
+                }
+              },
+              {
+                "id": "376703",
+                "title": "无职转生",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/0f/3a/376703_g5559.jpg",
+                "tag": {
+                  "text": "搁置"
+                },
+                "corner": "★ 7.9",
+                "sub": "5 / 12 话 · 2024",
+                "tags": [
+                  "异世界"
+                ],
+                "progress": {
+                  "i": 5,
+                  "n": 12,
+                  "label": "看到",
+                  "at": "cover"
+                },
+                "dim": true,
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "376703"
+                  }
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
   }

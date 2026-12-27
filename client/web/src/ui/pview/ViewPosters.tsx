@@ -30,6 +30,10 @@ function Poster({ p }: { p: ViewPoster }) {
         badge={p.badge}
         progress={p.progress}
         dim={p.dim}
+        tag={p.tag}
+        corner={p.corner}
+        tags={p.tags}
+        hint={p.hint}
         onOpen={a ? () => tap(a) : undefined}
         quick={q ? { label: q.label, tone: q.tone, busy, onQuick: () => tap(q) } : undefined}
       />

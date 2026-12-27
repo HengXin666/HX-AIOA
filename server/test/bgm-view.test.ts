@@ -16,7 +16,8 @@ const PAT = "pat-secret-123";
 const APP = { id: "bgm-app", secret: "bgm-app-secret", redirect: "https://aioa.example/bgm/callback" };
 // 2026-12-21 是周一 (东八区), 番 1 周一更新
 const NOW = Date.UTC(2026, 11, 21, 4);
-const subject = (id: number, eps?: number) => ({ id, name: `n${id}`, name_cn: `中${id}`, images: { common: `https://lain.bgm.tv/pic/${id}.jpg` }, rating: { score: id === 2 ? 0 : 8.25 }, date: "2026-10-03", ...(eps ? { eps } : {}) });
+// 番 1 带 bgm 热门标签 (#2204), 番 3 的标签是我打的
+const subject = (id: number, eps?: number) => ({ id, name: `n${id}`, name_cn: `中${id}`, images: { common: `https://lain.bgm.tv/pic/${id}.jpg` }, rating: { score: id === 2 ? 0 : 8.25 }, date: "2026-10-03", ...(eps ? { eps } : {}), ...(id === 1 ? { tags: [{ name: "治愈", count: 9 }, { name: "奇幻", count: 5 }] } : {}) });
 
 /** 假 bgm: 在看 3 部 (今日更新, 看完了, 没评分), mode 切换空列表, 网络不通, 令牌失效。 */
 function fakeBgm() {
@@ -32,7 +33,7 @@ function fakeBgm() {
     if (url.pathname === "/v0/me") return ok({ username: "loli" });
     if (url.pathname === "/v0/users/loli/collections") {
       if (state.mode === "empty") return ok({ total: 0, data: [] });
-      const row = (s: object, ep: number) => ({ subject: s, type: 3, ep_status: ep, rate: 0, updated_at: "2026-12-01" });
+      const row = (s: { id: number }, ep: number) => ({ subject: s, type: 3, ep_status: ep, rate: 0, updated_at: "2026-12-01", ...(s.id === 3 ? { tags: ["治愈"] } : {}) });
       return ok({ total: 3, data: [row(subject(1, 12), 4), row(subject(3, 12), 12), row(subject(2), 5)] });
     }
     return new Response("{}", { status: 404 });
@@ -149,7 +150,7 @@ test("bgm 主页: 更换令牌给不预填的粘贴框, 换错了旧连接不动
   assert.ok(svc.status(U).linked, "换错了旧连接还在");
 });
 
-test("bgm 界面: 在看海报墙, 封面, 评分或放送日, 看到 x/y, 今日更新与看完了角标", async () => {
+test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 / 12 话 · 年份, #标签, 有新话与看完了, 今日更新写落后几话", async () => {
   const { svc } = setup();
   await actPage(svc, U, "pat", { token: PAT });
   const v = await renderPage(svc, U, NOW);
@@ -160,21 +161,57 @@ test("bgm 界面: 在看海报墙, 封面, 评分或放送日, 看到 x/y, 今�
   const chase = tabOf(v, "追番");
   const upd = chase[0]!;
   assert.ok(upd.t === "group" && upd.title === "今日更新" && upd.count === "1 部更新 · 1 部待看", "首屏先今日更新 / 待看");
+  assert.match(JSON.stringify(upd), /"subtitle":"播到第 12 话 · 落后 8 话"/, "今日更新写播到第几话, 落后几话");
   assert.match(JSON.stringify(upd), /"call":"next","label":"看完第 5 集","args":\{"subject":1,"ep":5\}/);
   const group = chase.find((n) => n.t === "group" && n.title === "在看");
   assert.ok(group && group.t === "group");
   assert.equal(group.count, "3 部");
-  const wall = group.nodes[0]!;
+  const filter = group.nodes[0]!;
+  assert.ok(filter.t === "actions", "在看墙上方是 #标签 筛选");
+  assert.deepEqual(filter.items.map((a) => a.label), ["全部", "#治愈", "#奇幻"]);
+  const wall = group.nodes[1]!;
   assert.ok(wall.t === "posters");
   const [a, b, c] = wall.items;
-  assert.deepEqual(a, { id: "1", title: "中1", cover: "https://lain.bgm.tv/pic/1.jpg", sub: "★ 8.3", progress: { i: 4, n: 12, label: "看到" }, badge: { text: "今日更新", tone: "primary" }, action: { call: "detail", label: "看详情", args: { subject: 1 } }, quick: { call: "next", label: "看完第 5 集", tone: "primary", args: { subject: 1, ep: 5 } } });
-  assert.equal(b!.badge?.text, "看完了");
+  assert.deepEqual(a, {
+    id: "1",
+    title: "中1",
+    tag: { text: "在看", on: true },
+    cover: "https://lain.bgm.tv/pic/1.jpg",
+    corner: "★ 8.3",
+    sub: "4 / 12 话 · 2026",
+    tags: ["治愈", "奇幻"],
+    progress: { i: 4, n: 12, label: "看到", at: "cover" },
+    hint: { text: "有新话", tone: "primary", live: true },
+    action: { call: "detail", label: "看详情", args: { subject: 1 } },
+    quick: { call: "next", label: "✓ 看完第 5 话", tone: "primary", args: { subject: 1, ep: 5 } },
+  });
+  assert.equal(b!.hint?.text, "看完了", "集数看满还在在看写看完了");
+  assert.deepEqual(b!.tags, ["治愈"], "我打的标签优先");
   assert.equal(b!.quick, undefined, "看完了的卡不给 +1");
-  assert.equal(c!.quick?.label, "看完第 6 集", "不知道总集数也给");
+  assert.equal(c!.quick?.label, "✓ 看完第 6 话", "不知道总集数也给");
+  assert.equal(c!.corner, undefined, "没评分不画右上角标");
+  assert.equal(c!.hint, undefined, "不在播的不写有新话");
   assert.equal(b!.action?.call, "detail", "在看卡都点进详情 (收尾 #8710), 看完下一集在详情里");
-  assert.equal(c!.sub, "2026-10-03");
-  assert.deepEqual(c!.progress, { i: 5, label: "看到" });
+  assert.equal(c!.sub, "看到 5 话 · 2026");
+  assert.equal(c!.progress, undefined, "不知道总集数不画进度条");
   assert.equal(weekdayCn(Date.UTC(2026, 11, 20, 17)), 1);
+});
+
+test("bgm 界面 (#2204): 点 #标签 只留带这个标签的在看, 再点回到全部", async () => {
+  const { svc } = setup();
+  await actPage(svc, U, "pat", { token: PAT });
+  const r = await actPage(svc, U, "wall.tag", { tag: "奇幻" });
+  const group = tabOf(r!.view!, "追番").find((n) => n.t === "group" && n.title === "在看");
+  assert.ok(group && group.t === "group");
+  assert.equal(group.count, "#奇幻 1 / 3 部");
+  const wall = group.nodes[1]!;
+  assert.ok(wall.t === "posters");
+  assert.deepEqual(wall.items.map((p) => p.id), ["1"]);
+  const filter = group.nodes[0]!;
+  assert.ok(filter.t === "actions");
+  const on = filter.items.find((a) => a.label === "#奇幻")!;
+  assert.equal(on.tone, "primary");
+  assert.deepEqual(on.args, { tag: "" }, "选中的再点回到全部");
 });
 
 test("bgm 界面: 没有在看是说清原因的空态; bgm 连不上有旧数据就提示, 没有就是错误条与重试", async () => {
@@ -245,4 +282,16 @@ test("bgm 实时: 写类动作成功后推 pdata_sync (WebSocket 唤醒重取), 
   const home = await renderPage(svc, U, NOW);
   assert.equal(home.refresh?.everySec, undefined);
   assert.equal(home.refresh?.data, true);
+});
+
+test("估计已播 (#2204): 首播日起每周一话, 有总集数封顶, 没到首播是 0, 没首播日不估", async () => {
+  const { airedOf, behindText } = await import("../src/bgm/home");
+  const s = { id: 1, name: "", nameCn: "", date: "2026-10-03" };
+  assert.equal(airedOf(s, Date.parse("2026-10-03T12:00:00+08:00")), 1);
+  assert.equal(airedOf(s, Date.parse("2026-10-10T00:00:00+08:00")), 2);
+  assert.equal(airedOf({ ...s, eps: 12 }, NOW), 12);
+  assert.equal(airedOf(s, Date.parse("2026-10-02T00:00:00+08:00")), 0);
+  assert.equal(airedOf({ id: 1, name: "", nameCn: "" }, NOW), undefined);
+  assert.equal(behindText(9, 9), "播到第 9 话 · 已追上");
+  assert.equal(behindText(4, undefined, 12), "看到 4/12 话");
 });
