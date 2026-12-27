@@ -28,16 +28,23 @@ export function receiptLine(a) {
 export function totalLine(agents, totals) {
   const sum = (k) => agents.reduce((t, a) => t + a[k], 0);
   const t = totals ?? { listeners: new Set(agents.flatMap((a) => a.listeners.map((l) => l.id))).size, receipts: sum("receipts"), turns: sum("turns"), savedMs: sum("savedMs"), live: sum("live") };
-  return `合计 (近 3 天, 回执上线起): ${t.listeners} 个在听, 回执 ${t.receipts} / 应回执 ${t.turns}, 省下等待 ${savedText(t.savedMs)}, 在线订阅 ${t.live}`;
+  return `合计 (近 3 天, 回执上线起): ${t.listeners} 个在听, 回执 ${t.receipts} / 应回执 ${t.turns}, 省下等待 ${savedText(t.savedMs)}, 在线订阅 ${t.live}${unjudgedText(t.unjudged)}`;
 }
+
+// 没记判定的回合 (#1919, 同协议 receiptUnjudgedText / receiptUnjudgedEmptyText): 合计后写明不计; 窗口里只剩它们时空态也写明, 不说 "没有回合"
+export const unjudgedText = (n) => (n ? `, 另有 ${n} 回合落定早于判定记录, 不计` : "");
+export const unjudgedEmptyText = (n) => `近 3 天的 ${n} 个桥接回合都落定在判定记录上线前, 不计入回执覆盖率; 之后落定的回合才起算。`;
+export const EMPTY = "(近 3 天读得到的群里没有应回执的桥接回合, 也没有挂着的订阅)";
 
 // 可比的结论行 (#1736): 服务端算好的 quant 原样打, 一行一条
 export const quantLines = (r) => (r.quant ?? []).map((q) => `对照: ${q.text}`);
+
+export const receiptsText = (r) => (r.agents.length ? [...r.agents.map(receiptLine), totalLine(r.agents, r.totals), ...quantLines(r)].join("\n") : r.totals?.unjudged ? unjudgedEmptyText(r.totals.unjudged) : EMPTY);
 
 export const RECEIPTS_SUB = {
   async receipts(p, v) {
     const r = await call(p, "GET", PATH_RECEIPTS);
     if (v.json) return out(JSON.stringify(r, null, 2));
-    out(r.agents.length ? [...r.agents.map(receiptLine), totalLine(r.agents, r.totals), ...quantLines(r)].join("\n") : "(近 3 天读得到的群里没有应回执的桥接回合, 也没有挂着的订阅)");
+    out(receiptsText(r));
   },
 };
