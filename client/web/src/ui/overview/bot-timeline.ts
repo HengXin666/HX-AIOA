@@ -87,6 +87,31 @@ export function effective(parts: Part[]): number {
   return sum;
 }
 
+/** 叠了几层 (#2181, 照 v1.5.6 并发深浅): 扫一遍起止, 给出同时在跑 >= min 段的各个区间与层数 n; 并发层用 min=2, 等我确认轨用 min=1。 */
+export function depth(parts: Part[], min = 1): (Part & { n: number })[] {
+  const edges = parts.flatMap((s) => (s.b > s.a ? [[s.a, 1] as const, [s.b, -1] as const] : [])).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const out: (Part & { n: number })[] = [];
+  let n = 0;
+  let from = 0;
+  for (const [t, d] of edges) {
+    if (n >= min && t > from) {
+      const last = out[out.length - 1];
+      if (last && last.b === from && last.n === n) last.b = t;
+      else out.push({ a: from, b: t, n });
+    }
+    n += d;
+    from = t;
+  }
+  return out;
+}
+
+/** 一块里的账 (#2181 分段卡): 跨度, 有效 (重叠算一次), 空档 (跨度减有效), 并发 (两段以上同时在跑的时长)。 */
+export function ledger(c: Cluster): { span: number; work: number; idle: number; multi: number } {
+  const work = effective(c.parts);
+  const multi = depth(c.parts, 2).reduce((n, l) => n + l.b - l.a, 0);
+  return { span: c.b - c.a, work, idle: Math.max(0, c.b - c.a - work), multi };
+}
+
 /** 某一时刻落在哪段 (拖到那里读的值); 没有就是空闲。 */
 export const partAt = (parts: Part[], t: number): Part | undefined => parts.find((s) => s.a <= t && t <= s.b);
 
