@@ -85,7 +85,7 @@ export const recycleCore =
     for (const [k, until] of recycled) if (until <= now) recycled.delete(k);
     for (const id of ids) recycled.set(keyOf(grant.uid, gateway, id), now + CTX_RECYCLE_RETRY_MS);
     agentsTouch();
-    const { placePatch } = await import("../cloud-agent/workspace");
+    const { placePatch } = await import("@hx-aioa/protocol");
     const { newGroupId } = await import("./dispatch");
     const svc = hub.of(grant.uid);
     const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));

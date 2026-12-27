@@ -130,6 +130,24 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin` 与 `Authorization` 头); 没放行时 Web 退回轮询, 安卓不受影响。
 
+## 主人读直连 (#1737 v2 P2)
+
+主人自己的页面读网关不再经 CF: 管理密钥经 `GET .../gateways/{id}/direct` 取一次后缓存在本机 (Web: IndexedDB, 用浏览器生成的不可导出 AES-GCM 密钥包一层, `client/web/src/core/ca-key.ts`; 安卓: Android Keystore 加密写 App 私有目录, `ui/cloudagent/CaKeys.kt`), 网关回 401 才丢掉重取, 删接入与退出登录时清掉; 事件流用同一把。读都按 BotArk REST v1 原路径直调 `<base>/api/v1/...` (Bearer), 回的形状与上面 CF 代理的对应接口一致, 归一函数在协议 (`cloud-agent-msg.ts` 消息, `cloud-agent-meta.ts` 账号与分组改法, `cloud-agent-direct.ts` 操作表 `cloudDirectOps`), 服务端代理也用同一套:
+
+| 页面要的 | 直连的网关路径 |
+| --- | --- |
+| 工作区 / 健康 | `GET /workspace`, `GET /health` |
+| 账号列表 | `GET /accounts` + `GET /workspace` (协议 `normalizeAccounts`) |
+| 单账号额度, 一批账号额度 (原 `account-quotas`), 右栏 / 成员页额度 | `GET /accounts/{id}/quota`, 一批时客户端同时最多 `CLOUD_QUOTA_BATCH_CONCURRENCY` 个 |
+| 整体额度 | `GET /quota` |
+| 会话列表, 会话消息 (翻页), Agent 消息, 回复 | `GET /accounts/{id}/projects`, `GET /accounts/{id}/projects/{pid}/messages?limit=&before=`, `GET /bots/{id}/messages?limit=`; 回复在本机按协议 `replyTurn` 对 |
+| 出口 | `GET /accounts/{id}/proxy` |
+
+路由经切点 `cloud-agent.direct.route` (入参 `{gateway, role, method, path}`, 结果 `{base, auth}` 或 `null`; core: 主人用管理密钥, `null` 才走旧 CF 代理)。只有直连连不上 (网关没放行本站跨域, 网络) 时这条接入记住 1 小时走旧代理, 之后再试; 网关自己的 4xx 照代理同样的状态与说法报给页面, 不回落。旧代理路由保留到 P7。
+
+直连读不再经过服务端, 所以页面读到的额度不再记进服务端额度读数簿, 也不再顺带判额度预警与同组切换 (#894); 读数簿与预警由派活读数 (`ctx.dispatch.agents`) 与 hxoad 交回的整份额度 (`applyRelayWhole`, #1766) 照常喂。打开会话不再顺带对账 "回调没到的运行" (原 `reconcile`), 进行中仍以回调为准。
+
+
 ## 后台提醒 (Webhook)
 
 离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端)。现状 (#187 常开): 列表与新接入时服务端给没开的接入自动打开 (`ensureNotify`), 手动关掉后过 10 分钟 (`HOOK_RETRY_MS`) 下一次列表会再打开。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed", "run.started", "run.failed"]}` (旧网关回 400 `invalid_events` 时退回只订 `message.completed`, 已有回调补订 `PATCH {events}`, #1055), 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。

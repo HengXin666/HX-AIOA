@@ -8,7 +8,7 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
-import { assertNotLocalLocked, findAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
+import { assertNotLocalLocked, findAgent, localLockedError, placePatch, restorePatch } from "@hx-aioa/protocol";
 import { gwJobUndo, gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
 import { backfill, eachLimit, fillQuota, pickFill, rememberQuota } from "./quota-fill";

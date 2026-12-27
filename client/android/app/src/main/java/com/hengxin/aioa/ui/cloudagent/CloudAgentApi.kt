@@ -5,6 +5,8 @@ import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.ConnectQuota
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,6 +48,11 @@ private const val K_SESSION_TITLE = "sessionTitle"
 private const val ACCOUNTS = "accounts"
 private const val GROUPS = "groups"
 private const val PROJECTS = "projects"
+private const val MESSAGES = "messages"
+private const val QUOTA = "quota"
+private const val PROXY = "proxy"
+private const val WS_PATH = "/workspace"
+private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
 // CaGateway 在 app/src/pages 的 CaGatewaysView.kt (#630)
 // parentId 空是一级; order 同级排序 (#906 分组树)
@@ -168,12 +175,24 @@ internal class CloudAgentApi(private val context: Context) {
         r.body ?: throw CaError(r.error ?: "请求失败", r.code, r.apiCode)
     }
     private fun gw(id: String, vararg tail: String) = listOf(CA_GATEWAYS, id) + tail
+    private val http = CaDirectHttp(context) { rawDirect(it) }
+
+    // 先直连网关 (#1737), 连不上才走旧代理 (P7 删代理前); c 是带管理密钥调网关一次, d 是这条接入的地址与密钥
+    private suspend fun <T> via(id: String, direct: suspend (c: suspend (String, String) -> JSONObject, d: CaDirect) -> T, proxy: suspend () -> T): T {
+        val d = http.route(id) ?: return proxy()
+        return try {
+            direct({ m, path -> http.call(id, d, m, path) }, d)
+        } catch (e: CaDirectHttp.Off) {
+            proxy()
+        }
+    }
+    private fun accPath(accountId: String, vararg tail: String) = (listOf("", ACCOUNTS, accountId) + tail).joinToString("/") { enc(it) }
     private fun acc(id: String, accountId: String, vararg tail: String) = gw(id, ACCOUNTS, accountId) + tail
 
     /** 接入清单读本机缓存 (#1737 P1, [CaRegistry]): 24 小时内不发请求; force 是点了刷新。 */
     suspend fun gateways(force: Boolean = false) = CaRegistry.gateways(context, force)
     /** 网关工作区里的 Agent (#640): 接入窗口与群资料管理弹层的 "接哪个账号" 候选。 */
-    suspend fun workspaceAgents(id: String): Result<List<CaWorkspaceAgent>> = runCatching { parseWorkspaceAgents(call(GET, gw(id, "workspace"))) }
+    suspend fun workspaceAgents(id: String): Result<List<CaWorkspaceAgent>> = runCatching { via(id, { c, _ -> wsAgents(wsOf(c(GET, WS_PATH))) }) { parseWorkspaceAgents(call(GET, gw(id, "workspace"))) } }
     suspend fun add(name: String, base: String, token: String) {
         try { call(POST, listOf(CA_GATEWAYS), JSONObject().put(K_NAME, name).put("base", base).put("token", token)) } finally { CaRegistry.drop(context) }
     }
@@ -187,11 +206,21 @@ internal class CloudAgentApi(private val context: Context) {
     suspend fun setNotify(id: String, enabled: Boolean) {
         try { call(POST, gw(id, "notify"), JSONObject().put("enabled", enabled)) } finally { CaRegistry.drop(context) }
     }
-    suspend fun health(id: String): String? = call(GET, gw(id, "health")).let { if (it.optBoolean("ok")) it.optString("version").ifEmpty { "在线" } else null }
-    /** 直连远端事件流用的地址与令牌 (#187), 只放内存。 */
-    suspend fun direct(id: String): CaDirect = call(GET, gw(id, "direct")).let { CaDirect(it.optString("events"), it.optString("token"), it.optString("base").ifEmpty { null }) }
+    suspend fun health(id: String): String? = via(id, { c, _ -> c(GET, "/health") }) { call(GET, gw(id, "health")) }.let { if (it.optBoolean("ok")) it.optString("version").ifEmpty { "在线" } else null }
+    private suspend fun rawDirect(id: String): CaDirect = call(GET, gw(id, "direct")).let { CaDirect(it.optString("events"), it.optString("token"), it.optString("base").ifEmpty { null }) }
+    /** 网关地址与管理密钥 (#187 #1737): 直连读写与事件流同一把, 加密缓存在本机 ([CaKeys]); force 是网关回了 401, 丢掉重取。 */
+    suspend fun direct(id: String, force: Boolean = false): CaDirect {
+        if (force) CaKeys.drop(context, id)
+        return CaKeys.get(context, id) ?: rawDirect(id).also { CaKeys.put(context, id, it) }
+    }
 
-    suspend fun accounts(id: String) = parseAccounts(call(GET, gw(id, ACCOUNTS)))
+    suspend fun accounts(id: String): CaAccountList = via(id, { c, _ ->
+        coroutineScope {
+            val raw = async { c(GET, "/$ACCOUNTS") }
+            val ws = async { wsOf(c(GET, WS_PATH)) }
+            accountsOf(raw.await(), ws.await())
+        }
+    }) { parseAccounts(call(GET, gw(id, ACCOUNTS))) }
     /** 改名 / 移分组 / 置顶, 写回云端。 */
     suspend fun patchAccount(id: String, accountId: String, name: String? = null, groupId: String? = null, pinned: Boolean? = null) {
         val b = JSONObject()
@@ -201,10 +230,10 @@ internal class CloudAgentApi(private val context: Context) {
         call(PATCH, acc(id, accountId), b)
     }
     /** 单个账号的额度; 不要在进页面时打汇总的 /quota。 */
-    suspend fun quota(id: String, accountId: String) = parseQuotaAccount(call(GET, acc(id, accountId, "quota")))
-    suspend fun proxy(id: String, accountId: String) = parseProxy(call(GET, acc(id, accountId, "proxy")).optJSONObject("proxy"))
-    suspend fun rotateProxy(id: String, accountId: String) = call(POST, acc(id, accountId, "proxy", "rotate")).let { CaRotated(parseProxy(it.optJSONObject("proxy")), it.optInt("removed")) }
-    suspend fun projects(id: String, accountId: String) = parseProjects(call(GET, acc(id, accountId, PROJECTS)))
+    suspend fun quota(id: String, accountId: String): CaQuotaAccount = via(id, { c, _ -> quotaOf(c(GET, accPath(accountId, QUOTA)), accountId) }) { parseQuotaAccount(call(GET, acc(id, accountId, QUOTA))) }
+    suspend fun proxy(id: String, accountId: String) = parseProxy(via(id, { c, _ -> c(GET, accPath(accountId, PROXY)) }) { call(GET, acc(id, accountId, PROXY)) }.optJSONObject(PROXY))
+    suspend fun rotateProxy(id: String, accountId: String) = call(POST, acc(id, accountId, PROXY, "rotate")).let { CaRotated(parseProxy(it.optJSONObject(PROXY)), it.optInt("removed")) }
+    suspend fun projects(id: String, accountId: String): List<CaProject> = via(id, { c, _ -> projectsOf(c(GET, accPath(accountId, PROJECTS))) }) { parseProjects(call(GET, acc(id, accountId, PROJECTS))) }
     suspend fun newProject(id: String, accountId: String, title: String) = parseProject(call(POST, acc(id, accountId, PROJECTS), JSONObject().put(K_TITLE, title)))
     /** 删除一个项目对话 (云端不可恢复)。 */
     suspend fun deleteProject(id: String, accountId: String, projectId: String) {
@@ -239,13 +268,15 @@ internal class CloudAgentApi(private val context: Context) {
     /** 一页会话消息; before 是上一页的 nextBefore (往前翻), 不给就是最新一页。 */
     suspend fun page(t: CaChat, before: String? = null): CaPage {
         val q = mapOf("limit" to CA_HISTORY.toString()) + (before?.let { mapOf(Q_BEFORE to it) } ?: emptyMap())
-        val o = call(GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), query = q)
-        return pageOf(o, o.optJSONArray("messages").map(::parseMessage))
+        return via(t.gateway, { c, d -> pageOfRaw(c(GET, accPath(t.accountId, PROJECTS, t.projectId, MESSAGES) + "?" + q.entries.joinToString("&") { "${it.key}=${enc(it.value)}" }), CaMediaAt(t.gateway, d.base, t.accountId)) }) {
+            val o = call(GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, MESSAGES), query = q)
+            pageOf(o, o.optJSONArray(MESSAGES).map(::parseMessage))
+        }
     }
 
     /** 发送; 完成情况看 runs (云端回调写回), 直连不可用时调用方拿 messageId 轮询 reply。 */
     suspend fun send(t: CaChat, text: String): CaSent =
-        CaSent(call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), JSONObject().put(K_TEXT, text)).s(K_MESSAGE))
+        CaSent(call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, MESSAGES), JSONObject().put(K_TEXT, text)).s(K_MESSAGE))
 
     /** 停止一个会话正在跑的回复; 云端不支持时服务端回 unsupported。 */
     suspend fun stop(t: CaChat): CaStop =
@@ -253,6 +284,8 @@ internal class CloudAgentApi(private val context: Context) {
 
     suspend fun reply(t: CaChat, messageId: String): CaReply {
         val q = mapOf(K_MESSAGE to messageId, K_ACCOUNT to t.accountId, K_PROJECT to t.projectId)
+        // 直连时取最新一页在本机按协议 replyTurn 对 (page 自己连不上会回落代理)
+        if (http.route(t.gateway) != null) return replyOf(page(t).messages, messageId)
         val b = call(GET, gw(t.gateway, "agents", NO_AGENT, "reply"), query = q)
         return CaReply(b.optBoolean("pending", true), b.optJSONObject("reply")?.let(::parseMessage))
     }
