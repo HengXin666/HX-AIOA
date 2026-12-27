@@ -34,6 +34,7 @@ test("厂商收哪些步: 云 Agent 是网页指引一套, 本地专用写法只
   // 只列这个厂商真会收到的: Hark 适配器不给「与 Hark 交流的指南」(#1167), 别的云 Agent 给
   assert.ok(!vendorSteps(HARK).includes("agent-hark-guide"));
   assert.ok(vendorSteps(vendorKey("cloud", "grok")).includes("agent-hark-guide"));
+  assert.ok(vendorSteps(HARK).includes("agent-setup-hxoa") && vendorSteps(HARK).includes("agent-workspaces"));
   assert.ok(vendorSteps(vendorKey("local", "opencode")).includes("ctx-grant"));
   assert.deepEqual(vendorSteps("bad"), []);
 });

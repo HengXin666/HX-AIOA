@@ -237,7 +237,7 @@ export function vendorSteps(key: string): SpecStepKey[] {
   const v = parseVendor(key);
   if (!v) return [];
   const own = CTX_PRODUCT_PROMPT[v.product as CtxProduct] ?? CTX_PRODUCT_PROMPT.other;
-  const cloud = CLOUD_STEPS.filter((k) => k !== "agent-hark-guide" || getsGuide(v.product));
+  const cloud = [...CLOUD_STEPS.filter((k) => k !== "agent-hark-guide" || getsGuide(v.product)), "agent-setup-hxoa"];
   const keys = v.family === "cloud" ? cloud : own === CONNECT_SPECS.local.prompts.new ? [own, ...BOT_PARTS, "agent-kb-guide"] : [own, stepKey(PARTS, "task"), "agent-kb-guide"];
   return [...keys, ...WS_STEPS].filter((k) => !!specStep(k));
 }
