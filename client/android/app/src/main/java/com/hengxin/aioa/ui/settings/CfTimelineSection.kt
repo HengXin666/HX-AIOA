@@ -94,7 +94,7 @@ private fun projectionText(s: CfTlSeries): Pair<String, Boolean> {
     }
 }
 
-/** 同 Web seriesText (#1736): 有可比行先说今天对昨天同时段与超红线的时段, 再接推算; 红只看可比行有没有变差。 */
+/** 同 Web seriesText (#1736, #2041): 有结论行先说今天每次操作的归一量 (不和昨天比) 与超红线的时段, 再接推算; 红只看结论行有没有变差。 */
 private fun seriesText(s: CfTlSeries): Pair<String, Boolean> {
     val (p, danger) = projectionText(s)
     if (s.quant.isEmpty()) return p to danger

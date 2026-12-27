@@ -91,9 +91,12 @@ fun WeeklyReport(chat: ChatModel, onBack: () -> Unit) {
         val report = result.getOrElse { e -> return@PageFrame ListGroup { Box(Modifier.padding(16.dp)) { StateBody(CardState.Error("周报读取失败: ${e.javaClass.simpleName} ${e.message.orEmpty()}")) {} } } }
         val to = first.plusDays(report.days.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
         val state = report.usageState(to)
-        Hero(report, state, Modifier.enter(0))
+        val today = LocalDate.now()
+        val cur = daysCounted(first, report.days, today)
+        val prevFirst = span.first(first, 1)
+        Hero(report, state, perDayText("前台时长", "分", DayAvg(report.usage.totalMs / MIN_MS, cur), DayAvg(report.prevUsageMs / MIN_MS, recordedDays(prevFirst, report.usageSince, zone))), Modifier.enter(0))
         Usage(report, state, Modifier.enter(1))
-        Messages(report, Modifier.enter(2))
+        Messages(report, perDayText("消息", "条", DayAvg(report.msgs.total.toLong(), cur), DayAvg(report.prevMsgs.toLong(), span.days(prevFirst))), Modifier.enter(2))
         People(report, Modifier.enter(3))
         Configs(counts, Modifier.enter(4))
         Local(report, Modifier.enter(5))
@@ -119,7 +122,7 @@ private fun Header(first: LocalDate, back: Int, pick: (Int) -> Unit) {
 }
 
 @Composable
-private fun Hero(r: WeekReport, state: UsageState, modifier: Modifier) {
+private fun Hero(r: WeekReport, state: UsageState, perDay: String, modifier: Modifier) {
     val c = Aioa.colors
     val pal = hxPalette()
     val mins = (r.usage.totalMs / MIN_MS).toInt()
@@ -130,10 +133,9 @@ private fun Hero(r: WeekReport, state: UsageState, modifier: Modifier) {
             CountUp(mins % 60, 44, c.text, delayMs = 100)
             Text("分", c.textSecondary, 15, Modifier.padding(bottom = 8.dp))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("前台时长", c.textSecondary, 13)
-            delta(r.usage.totalMs, r.prevUsageMs)?.let { SoftTag(it, if (it.startsWith("+")) c.success else c.danger) }
-        }
+        Text("前台时长", c.textSecondary, 13)
+        // 总量随计入天数变, 不对上周总量算涨跌着色 (#2041 收尾), 归一到每天并写明分子分母
+        Text(perDay, c.textSecondary, 12, maxLines = 3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Kpi(r.usage.opens, "打开次数", c.text, Modifier.weight(1f))
             Kpi(r.msgs.total, "条消息", c.text, Modifier.weight(1f))
@@ -176,7 +178,7 @@ private fun Usage(r: WeekReport, state: UsageState, modifier: Modifier) {
 }
 
 @Composable
-private fun Messages(r: WeekReport, modifier: Modifier) {
+private fun Messages(r: WeekReport, perDay: String, modifier: Modifier) {
     val c = Aioa.colors
     val pal = hxPalette()
     val m = r.msgs
@@ -187,10 +189,11 @@ private fun Messages(r: WeekReport, modifier: Modifier) {
             Donut(listOf(m.mine to colors[0], m.agent to colors[1], m.human to colors[2]), Modifier.size(200.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CountUp(m.total, 30, c.text)
-                    Text(delta(m.total.toLong(), r.prevMsgs.toLong())?.let { "比上周 $it" } ?: "条消息", c.textSecondary, 11)
+                    Text("条消息", c.textSecondary, 11)
                 }
             }
         }
+        Text(perDay, c.textSecondary, 12, maxLines = 3)
         Legend(listOf("我发出 ${m.mine}" to colors[0], "Agent 发来 ${m.agent}" to colors[1], "真人发来 ${m.human}" to colors[2]))
         StackBars(
             m.perDay.map { d -> d.map(Int::toFloat) }, colors, current = -1, labels = DAYS.map { "周$it" },
@@ -367,13 +370,6 @@ internal fun Legend(items: List<Pair<String, Color>>) {
             }
         }
     }
-}
-
-/** 与上一段比的变化, 如 "+18%"; 上一段为 0 时不比。 */
-internal fun delta(now: Long, prev: Long): String? {
-    if (prev <= 0) return null
-    val d = ((now - prev) * PCT / prev).toInt()
-    return if (d >= 0) "+$d%" else "$d%"
 }
 
 internal fun bytes(n: Long): String = when {
