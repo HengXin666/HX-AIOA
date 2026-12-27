@@ -1,7 +1,7 @@
 // hxaioa ctx: 外接令牌 (#266), 给外部编程 Agent 查过滤后的聊天上下文, 阻塞等 @, 回帖
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ctxPath, loadCtx, saveCtxProfile } from "./config.mjs";
+import { ctxPath, healLogin, loadCtx, progressOf, saveCtxProfile, saveCtxState, saveSplit } from "./config.mjs";
 import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { awaitReply } from "./ctx-await.mjs";
 import { subscribe } from "./ctx-sub.mjs";
@@ -169,13 +169,15 @@ function cidOf(v) {
 export function ctxProfile(v) {
   const name = v.profile || process.env.HXAIOA_CTX_PROFILE || "default";
   const p = loadCtx().profiles?.[name] ?? {};
+  const s = progressOf(name, p);
   const server = (process.env.AIOA_CTX_SERVER || p.server || "").replace(/\/+$/, "");
   const envKey = process.env.AIOA_CTX_TOKEN;
   // 登录时存下的令牌 id (#1719): 环境变量换了令牌就不用, 免得 await 认错自己
-  const cfg = { name, server, key: envKey || p.token || "", cursor: p.cursor, trigger: p.trigger, ...(p.id && (!envKey || envKey === p.token) ? { id: p.id } : {}) };
+  const cfg = { name, server, key: envKey || p.token || "", cursor: s.cursor, trigger: s.trigger, lost: !envKey && p.server !== undefined && p.token === undefined, ...(p.id && (!envKey || envKey === p.token) ? { id: p.id } : {}) };
   // VPS 读副本 (#1409): --no-relay 或 HXAIOA_RELAY=0 全走 CF; 直连谁第一次用到时才问
   if (v["no-relay"] || process.env.HXAIOA_RELAY === "0" || !cfg.server || !cfg.key) return cfg;
-  return { ...cfg, relay: profileRelay(name, { loadCtx, saveCtxProfile }, () => call(cfg, "GET", PATH_CTX_RELAY)) };
+  const store = { load: () => progressOf(name).relay, save: (relay) => saveCtxState(name, { relay }) };
+  return { ...cfg, relay: profileRelay(store, () => call(cfg, "GET", PATH_CTX_RELAY)) };
 }
 
 const saveProfile = saveCtxProfile;
@@ -186,7 +188,7 @@ function query(params) {
 }
 
 function ready(p) {
-  if (!p.server || !p.key) throw new ApiError(0, NOT_LOGGED);
+  if (!p.server || !p.key) throw new ApiError(0, p.lost ? `${ctxPath} 档 ${p.name} 有服务地址没令牌, 像是被别的进程冲掉了 (#30999, 同一 HXAIOA_HOME 别跑 0.9.81 及以前的 CLI): 用原令牌 ctx login 重登, 游标保留` : NOT_LOGGED);
   return p;
 }
 
@@ -334,7 +336,8 @@ const SUB = {
     const again = p.server === next.server && p.key === token && Number.isInteger(p.cursor);
     const cursor = again ? p.cursor : me.head;
     // relay=1 (#1923): 登录顺带回直连谁存进本档, 之后读不再单独问 /ctx/relay; 旧服务端不带照旧第一次读时问
-    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor, ...(Array.isArray(me.relay?.hosts) ? { relay: { hosts: me.relay.hosts, ttlS: me.relay.ttlS, at: Date.now(), miss: {} } } : {}) });
+    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name });
+    saveCtxState(p.name, { cursor, ...(Array.isArray(me.relay?.hosts) ? { relay: { hosts: me.relay.hosts, ttlS: me.relay.ttlS, at: Date.now(), miss: {} } } : {}) });
     out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始${me.workspaces?.length ? await autoSelfcheck(call, { ...next, name: p.name }) : ""}`);
   },
   async me(p, v) {
@@ -396,7 +399,7 @@ const SUB = {
   },
   topic,
   workspaces: async (p, v, args) => out(await workspaces(call, ready(p), v, args)),
-  ...handoffSub(ready, saveProfile),
+  ...handoffSub(ready, saveSplit),
   ...kbSub(ready),
   // 接入人管子接入 (#1241): 列出 / 改名字, 范围, 权限
   grant: (p, v, args) => grant(ready(p), v, args),
@@ -422,8 +425,8 @@ const SUB = {
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),
-  watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => loadCtx().profiles?.[p.name]?.watchCursor, save: (watchCursor) => saveProfile(p.name, { watchCursor }) }),
-  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }), context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp) }),
+  watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => progressOf(p.name).watchCursor, save: (watchCursor) => saveCtxState(p.name, { watchCursor }) }),
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => (saveCtxState(p.name, { cursor, ...(trigger ? { trigger } : {}) }), healLogin(p) && note(`自检 (#30999): ${ctxPath} 档 ${p.name} 的令牌被冲掉了, 已用本次启动时的令牌写回`)), context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp) }),
 };
 
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */

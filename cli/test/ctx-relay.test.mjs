@@ -62,7 +62,7 @@ test("副本在线: 巡检一轮 (listen + 看板 + 议题) 对 Hub 读路径 0 
     assert.equal(hubReads(hub).length, 0);
     assert.equal(hub.reqs.filter((r) => r.path === `${CTX}/relay`).length, 1);
     assert.deepEqual(relay.reqs.map((r) => r.path), [`${RELAY}/listen`, `${RELAY}/board`, `${RELAY}/topics`, `${RELAY}/listen`, `${RELAY}/board`, `${RELAY}/topics`]);
-    assert.equal(readJsonFile(join(dir, "ctx.json")).profiles.default.cursor, 4512);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4512);
   } finally {
     await relay.close();
     await hub.close();
@@ -94,7 +94,7 @@ test("没有副本接口 (404 且不带副本头): 记下这台, 6 小时内直�
     for (let i = 0; i < 2; i++) assert.equal((await run(dir, hub.base, ["ctx", "board", "--json"])).code, 0);
     assert.equal(bare.reqs.length, 1);
     assert.equal(hubReads(hub).length, 2);
-    assert.ok(readJsonFile(join(dir, "ctx.json")).profiles.default.relay.miss[bare.base] > 0);
+    assert.ok(readJsonFile(join(dir, "ctx-state.json")).profiles.default.relay.miss[bare.base] > 0);
   } finally {
     await bare.close();
     await hub.close();
@@ -119,7 +119,7 @@ test("副本在线: ctx thread / bundle 读副本, 旧副本 relay_not_found 当
     assert.deepEqual(hub.reqs.filter((r) => r.path === `${CTX}/thread/4510`), []);
     const fb = hub.reqs.find((r) => r.path === `${CTX}/bundle/4600`);
     assert.equal(fb?.headers["x-aioa-relay-fallback"], "relay_not_found");
-    assert.equal(readJsonFile(join(dir, "ctx.json")).profiles.default.relay.miss?.[relay.base], undefined);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.relay.miss?.[relay.base], undefined);
   } finally {
     await relay.close();
     await hub.close();
@@ -198,7 +198,7 @@ test("副本答 relay_down: 只跳 60 秒, 跳过期后再试副本; relay_unaut
   let down = false;
   const relay = await fakeServer(() => (down ? { status: 503, json: { ok: false, code: "relay_down", error: "x" }, headers: HIT } : { json: BOARD, headers: HIT }));
   const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
-  const file = join(dir, "ctx.json");
+  const file = join(dir, "ctx-state.json");
   const skipLeft = () => readJsonFile(file).profiles.default.relay.skip[relay.base] - Date.now();
   try {
     assert.equal((await run(dir, hub.base, ["ctx", "board", "--json"])).code, 0);
@@ -227,7 +227,7 @@ test("副本答 relay_down: 只跳 60 秒, 跳过期后再试副本; relay_unaut
     const h = await hubWith(never.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
     try {
       assert.equal((await run(h.dir, h.hub.base, ["ctx", "board", "--json"])).code, 0);
-      const left = readJsonFile(join(h.dir, "ctx.json")).profiles.default.relay.skip[never.base] - Date.now();
+      const left = readJsonFile(join(h.dir, "ctx-state.json")).profiles.default.relay.skip[never.base] - Date.now();
       // #2054: relay_down 没答成过也只跳 60 秒 (原 10 分钟, 其间读全进主 Hub); relay_unauthorized 仍 10 分钟
       if (code === "relay_down") assert.ok(left > 0 && left <= 60_000, `${code}: 没答成过也只跳 60 秒, 剩 ${left}`);
       else assert.ok(left > 9 * 60_000, `${code}: 仍 10 分钟, 剩 ${left}`);
@@ -275,7 +275,7 @@ test("旧副本没有 ctx/me (带副本头的 404 relay_not_found): 当次回落
     const b = await run(dir, hub.base, ["ctx", "board", "--json"]);
     assert.equal(b.code, 0, b.stderr);
     assert.equal(hubReads(hub).length, 0, "看板照读副本");
-    const relayState = readJsonFile(join(dir, "ctx.json")).profiles.default.relay;
+    const relayState = readJsonFile(join(dir, "ctx-state.json")).profiles.default.relay;
     assert.equal(relayState.miss?.[relay.base], undefined);
     assert.equal(relayState.skip?.[relay.base], undefined);
   } finally {

@@ -8,6 +8,7 @@ const CONFIG = join(DIR, "config.json");
 const STATE = join(DIR, "state.json");
 const BRIEF = join(DIR, "brief.json");
 const CTX = join(DIR, "ctx.json");
+const CTX_STATE = join(DIR, "ctx-state.json");
 const PRIVATE = 0o600;
 
 export function readJson(path) {
@@ -134,12 +135,52 @@ export function saveHead(channel, seq) {
   });
 }
 
-/** 外接令牌 (#266): { profiles: { 名字: { server, token, id, name, cursor } } }, 和定时巡群云 Agent 的群密钥分开存。 */
+const mergeProfile = (name, patch) => (c) => ({ ...c, profiles: { ...(c.profiles ?? {}), [name]: { ...(c.profiles?.[name] ?? {}), ...patch } } });
+
+/**
+ * 外接令牌 (#266): ctx.json 只放登录 { profiles: { 名字: { server, token, id, name } } }, 只有 login / done / 自检写它,
+ * 和定时巡群云 Agent 的群密钥分开存。
+ */
 export const loadCtx = () => readJson(CTX);
-/** 改一个配置档 (#30999): 只合并 patch, 锁内重读整份文件, 别的档和本档其他字段 (令牌) 原样保留。 */
-export const saveCtxProfile = (name, patch) =>
-  updateJson(CTX, (c) => ({ ...c, profiles: { ...(c.profiles ?? {}), [name]: { ...(c.profiles?.[name] ?? {}), ...patch } } }));
+/** 改一个配置档的登录 (#30999): 只合并 patch, 锁内重读整份文件, 别的档和本档其他字段原样保留。 */
+export const saveCtxProfile = (name, patch) => updateJson(CTX, mergeProfile(name, patch));
 export const ctxPath = CTX;
+
+/**
+ * 外接令牌的进度 (#30999 隔离): ctx-state.json { profiles: { 名字: { cursor, trigger, watchCursor, relay } } }。
+ * 监听写游标, watch 写游标, 读副本写主机状态都只写这份, 不再碰存令牌的 ctx.json, 怎么并发也冲不掉登录。
+ * 0.9.83 及以前这些字段在 ctx.json 里, 读的时候这份没有就回落读那边。
+ */
+export const loadCtxState = () => readJson(CTX_STATE);
+export const saveCtxState = (name, patch) => updateJson(CTX_STATE, mergeProfile(name, patch));
+export const ctxStatePath = CTX_STATE;
+
+const PROGRESS = ["cursor", "trigger", "watchCursor", "relay"];
+
+/** 本档进度 (#30999): 先读 ctx-state.json, 没有的字段回落 0.9.83 及以前存在 ctx.json 里的。 */
+export function progressOf(name, login = loadCtx().profiles?.[name] ?? {}) {
+  const old = Object.fromEntries(PROGRESS.filter((k) => login[k] !== undefined).map((k) => [k, login[k]]));
+  return { ...old, ...(loadCtxState().profiles?.[name] ?? {}) };
+}
+
+/** 整档换新 (register): 登录字段进 ctx.json, 进度字段进 ctx-state.json; 清掉的进度两边都清, 免得回落到旧游标。 */
+export function saveSplit(name, patch) {
+  const prog = Object.fromEntries(Object.entries(patch).filter(([k]) => PROGRESS.includes(k)));
+  const login = Object.fromEntries(Object.entries(patch).filter(([k]) => !PROGRESS.includes(k)));
+  saveCtxProfile(name, { ...login, ...Object.fromEntries(Object.keys(prog).map((k) => [k, undefined])) });
+  if (Object.keys(prog).length) saveCtxState(name, prog);
+}
+
+/**
+ * 登录自检 (#30999): ctx.json 里本档还在, 令牌字段却没了 (不是 done 清成空串), 就是被别的进程整份写回冲掉的
+ * (比如同一 HXAIOA_HOME 下还在跑 0.9.81 及以前的 CLI)。用本进程启动时读到的令牌写回, 别人换了新令牌就不动。返回是否写回了。
+ */
+export function healLogin(p) {
+  if (process.env.AIOA_CTX_TOKEN || !p.key) return false;
+  if ((loadCtx().profiles?.[p.name] ?? {}).token !== undefined) return false;
+  saveCtxProfile(p.name, { server: p.server, token: p.key, ...(p.id ? { id: p.id } : {}) });
+  return true;
+}
 
 /** 简报缓存: next 按版本只在变化时拿全文。 */
 export const loadBrief = () => readJson(BRIEF);

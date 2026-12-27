@@ -31,7 +31,8 @@ test("ctx login: 校验令牌, 按档存服务地址与令牌, 游标从 head �
     assert.equal(srv.reqs[0].headers.authorization, `Bearer ${TOKEN}`);
     assert.equal(srv.reqs[0].query.format, undefined);
     const c = readJsonFile(ctxFile(dir));
-    assert.deepEqual(c.profiles.default, { server: srv.base, token: TOKEN, id: "ctx_ab12", name: "Codex", cursor: 4500 });
+    assert.deepEqual(c.profiles.default, { server: srv.base, token: TOKEN, id: "ctx_ab12", name: "Codex" }, "ctx.json 只存登录 (#30999)");
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4500);
     assert.equal(statSync(ctxFile(dir)).mode & 0o777, 0o600);
     assert.deepEqual(readJsonFile(join(dir, "config.json")), {});
     const me = await run(dir, srv.base, ["ctx", "me"]);
@@ -48,16 +49,17 @@ test("ctx login: 校验令牌, 按档存服务地址与令牌, 游标从 head �
 test("ctx login 重登同一把令牌 (#659): 游标留在上次的位置; 换令牌从 head 开始", async () => {
   const { srv, dir } = await logged(() => undefined);
   try {
-    const c = readJsonFile(ctxFile(dir));
+    const st = join(dir, "ctx-state.json");
+    const c = readJsonFile(st);
     c.profiles.default.cursor = 4300;
-    writeFileSync(ctxFile(dir), JSON.stringify(c));
+    writeFileSync(st, JSON.stringify(c));
     const again = await run(dir, srv.base, ["ctx", "login", srv.base, TOKEN]);
     assert.equal(again.code, 0, again.stderr);
     assert.match(again.stdout, /已登录过, 沿用.*\n.*监听从 #4300 之后开始/s);
-    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4300);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4300);
     const other = await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_other"]);
     assert.equal(other.code, 0, other.stderr);
-    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4500);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4500);
   } finally {
     await srv.close();
   }
@@ -117,7 +119,7 @@ test("ctx listen: 204 空等推进游标 (头里), 触发后打印触发包并�
     assert.deepEqual(qs, [{ cursor: "4500", wait: "1", format: "text" }, { cursor: "4505", wait: "1", format: "text" }]);
     assert.match(l.stderr, /离线期间消息太多/);
     assert.match(l.stdout, /^注意: 离线期间.*\n\n# 后端开发 · 2026-12-04\n#4512 01:02 恒心: @Codex 你来看看\n/);
-    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4512);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4512);
   } finally {
     await srv.close();
   }
@@ -138,13 +140,13 @@ test("ctx listen --json --exec: 触发包 JSON 走 stdin, 退出码跟命令且�
     assert.match(e.stderr, /离线期间消息太多/);
     assert.match(e.stderr, /命令退出码 5, 游标不推进/);
     assert.equal(srv.reqs.filter((r) => r.method === "GET").at(-1).query.format, "json");
-    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4500);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4500);
 
     fire = false;
     const t = await run(dir, srv.base, ["ctx", "listen", "--json", "--timeout", "1", "--wait", "1"]);
     assert.equal(t.code, 2, t.stderr);
     assert.equal(t.stdout, "");
-    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4514);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4514);
   } finally {
     await srv.close();
   }
@@ -157,7 +159,7 @@ test("ctx listen --exec (text): 群 id 取 X-Ctx-Room 头给 AIOA_CTX_ROOM, 成�
     const e = await run(dir, srv.base, ["ctx", "listen", "--exec", cmd]);
     assert.equal(e.code, 0, e.stderr);
     assert.equal(e.stdout, "4512 g1");
-    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4512);
+    assert.equal(readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor, 4512);
   } finally {
     await srv.close();
   }

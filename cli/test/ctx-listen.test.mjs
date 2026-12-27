@@ -15,7 +15,7 @@ const PACKET = { trigger: msg(4512, "@Codex 你来看看"), chain: [], context: 
 const trigger = (packet) => ({ t: "ctx_trigger", packet });
 // 关闭帧: 状态码两字节
 const closeFrame = (code) => Buffer.from([0x88, 2, code >> 8, code & 0xff]);
-const cursorOf = (dir) => readJsonFile(join(dir, "ctx.json")).profiles.default.cursor;
+const cursorOf = (dir) => readJsonFile(join(dir, "ctx-state.json")).profiles.default.cursor;
 const wsReqs = (srv) => srv.reqs.filter((r) => r.method === "WS");
 
 async function setup(handler, onWs) {
