@@ -28,6 +28,7 @@ import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT, SECOND_MS }
 import { type GrantPoints, sendSession } from "./grant-points";
 import { aop } from "../aop/run";
 import { issueAs } from "./grants-api";
+import { noteRenew } from "./renew-audit";
 import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 
@@ -460,9 +461,13 @@ export const bridgeCore =
     if (reused && "grant" in reused) return reused;
     const renewed = reused?.renew;
     const accountId = before.accountId || undefined;
+    // #2142: 自动重接 (renewed) 新接成败都落一行审计
+    const audit = (newGid: string, error?: string) =>
+      renewed && noteRenew(core.ctx.store.sql, { at: Date.now(), uid: grant.uid, oldGid: renewed.from, newGid, gateway: req.gateway, agentId: req.agentId, accountId: accountId ?? "", name: req.name, room: req.room, ...(req.topic ? { topic: req.topic } : {}), ...(renewed.fromTopic ? { fromTopic: renewed.fromTopic } : {}), why: renewed.why, ok: !error, ...(error ? { error } : {}) });
     // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去 (原组变空被回收 #1098 就补建), 不留半成品
     seedWorkspace(svc, req.gateway, was);
     const placed = await aop.run(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
+      audit("", `${ERR_PLACE}: ${errText(e)}`);
       throw new ApiFail(e instanceof ApiFail ? e.status : 502, CLOUD_AGENT_CODE, `${ERR_PLACE}: ${errText(e)}`);
     });
     const undo: BridgeUndo = { groups: was.groups, name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) };
@@ -471,8 +476,10 @@ export const bridgeCore =
     const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
     try {
       const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: bridgePerms(grant, req.workspace), triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
-      return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}), ...(renewed ? { renewed } : {}) };
+      audit(out.grant.id);
+      return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}), ...(renewed ? { renewed: { from: renewed.from, why: renewed.why } } : {}) };
     } catch (e) {
+      audit("", errText(e));
       return bridgeUndo(core, grant, req, undo)(e);
     }
   };

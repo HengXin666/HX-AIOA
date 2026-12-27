@@ -114,6 +114,7 @@ export const PATH_COMPAT = "/api/v1/compat";
 export const PATH_CTX = "/api/v1/ctx";
 export const PATH_CTX_AGENT = "/api/v1/ctx/agents/{gateway}/{agentId}";
 export const PATH_CTX_AGENTS = "/api/v1/ctx/agents";
+export const PATH_CTX_AGENTS_RENEWED = "/api/v1/ctx/agents/renewed";
 export const PATH_CTX_AGENTS_STALE = "/api/v1/ctx/agents/stale";
 export const PATH_CTX_BOARD = "/api/v1/ctx/board";
 export const PATH_CTX_BRIDGES = "/api/v1/ctx/bridges";
