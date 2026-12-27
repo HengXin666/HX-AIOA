@@ -104,6 +104,10 @@ class CtxApi(private val context: Context) {
     suspend fun reset(id: String): Result<CtxGrant> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reset"), org.json.JSONObject()).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 
+    /** 无损替换 (#2153, 同协议 PATH_CTX_GRANT_REPLACE): start / tick / undo / finish; 回替换进度, 没有时为空。 */
+    suspend fun replaceBot(id: String, req: com.hengxin.aioa.proto.ReplaceReq): Result<com.hengxin.aioa.proto.CtxReplace?> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "replace"), req.toJson()).toResult { b -> com.hengxin.aioa.proto.AgentReplaces.parse(b.optJSONObject("replace")) }
+
     /** 取消重开 (#1821): 收回旧令牌, 同一网关 Agent 按原范围 / 名字带工作区重新接; 议题开着, 群里待命都行。回新令牌与带没带上工作区。 */
     suspend fun reconnect(id: String): Result<Pair<CtxGrant, Boolean>> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reconnect"), org.json.JSONObject()).toResult { b -> (b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY)) to b.optBoolean("workspace") }

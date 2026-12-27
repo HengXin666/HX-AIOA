@@ -885,7 +885,11 @@
     "server/src/plugins/todo-ctx-read.ts": "op.read.todos.run",
     "cli/src/ctx-todos.mjs": "op.read.todos.run",
     "client/web/src/ui/chat/ui25810/look.ts": "写死: #25810 群聊信息版式只读外观里的 chatInfo (卡片 / 紧凑 / 完整), dev 截图对照才认 ?look=now, 没有可换的行为",
-    "client/web/src/ui/chat/ui25810/refs.ts": "写死: #25810 从议题结论文字取重点一句与 issue/PR/议题号的纯文本规则, 结构化 links 优先, 不该给插件改"
+    "client/web/src/ui/chat/ui25810/refs.ts": "写死: #25810 从议题结论文字取重点一句与 issue/PR/议题号的纯文本规则, 结构化 links 优先, 不该给插件改",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentReplace.kt": "ui.chat.agent.replace",
+    "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/groupinfo/AgentReplaceView.kt": "ui.chat.agent.replace",
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/ctx/AgentReplace.kt": "ui.chat.agent.replace",
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomCtxSheets.kt": "ui.chat.agent.replace"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

@@ -22,10 +22,17 @@ import com.hengxin.aioa.proto.CloudProduct
 import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.protocolFeatured
 import com.hengxin.aioa.ui.groupinfo.AgentConnectView
+import com.hengxin.aioa.ui.groupinfo.AgentReplaceData
+import com.hengxin.aioa.ui.groupinfo.AgentReplaceTarget
+import com.hengxin.aioa.ui.groupinfo.AgentReplaceView
 import com.hengxin.aioa.ui.groupinfo.ConnectView
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageData
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
 import com.hengxin.aioa.ui.groupinfo.CtxPermsData
+import com.hengxin.aioa.proto.CtxReplace
+import com.hengxin.aioa.proto.ReplacePhase
+import com.hengxin.aioa.proto.ReplaceSide
+import com.hengxin.aioa.proto.ReplaceWait
 import com.hengxin.aioa.proto.PermsLogRow
 import com.hengxin.aioa.ui.groupinfo.FeedReplyRow
 import com.hengxin.aioa.proto.ConnectAgent
@@ -179,6 +186,14 @@ private val PERMS = CtxPermsData(
 )
 private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户触发", "恒心", true, TARGETS, TARGETS[0].target, true)
 
+// 无损替换 (#2153): 选账号 / 第 4 步等报到 / 宽限可撤回
+private val REPLACE_TARGETS = TARGETS.filter { it.target.agentId != "a_hark" }.map { AgentReplaceTarget(it.value, "${it.gatewayName} / ${it.label}", it.target) }
+private val REPLACE_SIDE = ReplaceSide(CtxGrantTarget("gw_home", "a_hark", "acc_hark", "p1"), "hark")
+private val REPLACE_TO = ReplaceSide(CtxGrantTarget("gw_home", "a_spare", "acc_spare"), "hark")
+private val REPLACE_PICK = AgentReplaceData("恒心的 Hark", "Hark · 恒心的 Hark", REPLACE_TARGETS, products = CloudProduct.entries.take(3), product = "hark", pick = REPLACE_TARGETS.firstOrNull()?.value.orEmpty())
+private val REPLACE_JOINING = REPLACE_PICK.copy(st = CtxReplace(ReplacePhase.JOINING, 4, 1_766_000_000_000L, 1_766_000_180_000L, "ctx_shadow", ReplaceWait.TURN, REPLACE_SIDE, REPLACE_TO))
+private val REPLACE_GRACE = REPLACE_PICK.copy(st = CtxReplace(ReplacePhase.GRACE, 6, 1_766_000_000_000L, 1_766_000_600_000L, "ctx_shadow", ReplaceWait.TURN, REPLACE_SIDE, REPLACE_TO, switched = 1_766_000_000_000L), now = 1_766_000_060_000L)
+
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
 @Composable
 fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE), copyModifier = copy)
@@ -287,6 +302,10 @@ class AppShotsCtxTest {
     @Test fun 点头像进设置() = shot("41-ctx-bot-manage-avatar") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}, onRename = {}) }
     @Test fun 点头像进设置浅色() = shot("41-ctx-bot-manage-avatar", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}, onRename = {}) }
     @Test fun 群资料Agent管理浅色() = shot("41-ctx-bot-manage", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}) }
+    // #2153: 替换为… 弹窗 (选账号 / 第 4 步等报到 / 宽限可撤回)
+    @Test fun 替换为() = shot("42-agent-replace", h = SCOPE_H) { AgentReplaceView(REPLACE_PICK, onClose = {}) }
+    @Test fun 替换为等报到() = shot("42-agent-replace-joining", h = TALL) { AgentReplaceView(REPLACE_JOINING, onClose = {}) }
+    @Test fun 替换为宽限() = shot("42-agent-replace-grace", h = TALL) { AgentReplaceView(REPLACE_GRACE, onClose = {}) }
     @Test fun 群资料Agent管理权限() = shot("41-ctx-bot-manage-perms", h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS) }
     @Test fun 群资料Agent管理权限浅色() = shot("41-ctx-bot-manage-perms", dark = false, h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS) }
     @Test fun 群资料Agent管理权限全取消() = shot("41-ctx-bot-manage-perms-empty", h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS.copy(picked = emptyList(), log = emptyList())) }

@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
  * 结束不在这里 (行尾那个按钮). 画法在 pages 的 CtxBotManageView, 这里只接状态与接口.
  */
 @Composable
-fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> Unit, onChanged: () -> Unit) {
+fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, featured: com.hengxin.aioa.proto.AgentFeatured = com.hengxin.aioa.proto.AgentFeatured.DEFAULT, onReplace: (() -> Unit)? = null, onClose: () -> Unit, onChanged: () -> Unit) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -163,6 +163,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
                 }
             }
         },
+        onReplace = onReplace?.takeIf { bot.target != null },
     )
     if (wsOpen) com.hengxin.aioa.ui.cloudagent.HxoaGrantSheet(id, bot.name) { wsOpen = false }
     // 桥接 Agent 重置 (#811): 确认后转圈等服务端新开对话发接入语, 失败原因留在框里可重试
