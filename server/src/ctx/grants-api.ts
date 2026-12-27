@@ -61,7 +61,7 @@ import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT }
 import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
-import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
+import { agentBook, DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
 import { sayConnect, tidy } from "../prompts/connect";
 import { checkTarget, issuerSeesScope, scopeArg, scopeText } from "./access";
 import { gwJobQueued } from "../cloud-agent/gw-prefetch";
@@ -169,7 +169,7 @@ function namePeers(c: Site, uid: string, scope: CtxScope, now: number): { rooms:
 const issue = async (c: ReqCtx): Promise<Response> => json(await issueAs(c, uidOf(c), await body(c)));
 
 // 颁发与代发只用到 core 与请求地址: 账号接口与外接令牌的桥接调度 (#893) 共用
-type Site = { core: Core; url: URL };
+export type Site = { core: Core; url: URL };
 
 /** 以 uid 的名义颁发 (#893 调度经桥接也走这里): 校验, 落库, 选了网关账号就代发接入说明。 */
 export async function issueAs(c: Site, uid: string, b: Record<string, unknown>): Promise<CtxGrantIssued> {
@@ -220,7 +220,8 @@ export async function issueAs(c: Site, uid: string, b: Record<string, unknown>):
 }
 
 /** 代发的接入说明 (#659): 工作区的登录变量来自切点 agent.grant.login (hxoa 插件给 hxoaBase / hxoaToken), 归档照令牌现算。 */
-async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCause = "connect"): Promise<string> {
+// handoffOf (#2153): 替换时影子令牌代原授权接手, 交接包与续接摘要按原授权取
+export async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCause = "connect", handoffOf: CtxGrant = g): Promise<string> {
   initOrigin.base = baseOf(c.url);
   const { logins, vars = {} } = await grantLogins(c.core, g, token);
   const workspace = logins.length > 0;
@@ -229,12 +230,13 @@ async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCa
   const gv = grantVars(g, workspace, await adapterFor(c.core, g.product));
   const listen = g.perms.includes("listen") && g.triggers.includes("mention");
   const others = ctxHearsMention(g) && (g.mention ?? CTX_MENTION_DEFAULT).mode !== "self";
-  const taskPart = g.task ? sayPart(c.core.prompts, CONNECT_PARTS_PROMPT, "task", { task: g.task }) : "";
+  const book = agentBook(c.core.prompts, g); // 按厂商取 (#2049)
+  const taskPart = g.task ? sayPart(book, CONNECT_PARTS_PROMPT, "task", { task: g.task }) : "";
   // 交接包 (#877, 切点 agent.handoff.inject): 新开对话的接入语里带一次, 不进桥接转发 (第 4 节第 9 条)
-  const handoff = await handoffForPrompt(c.core, g, cause);
+  const handoff = await handoffForPrompt(c.core, handoffOf, cause);
   // 知识库与引用规矩 (#972): 能读群的才给 (没有 read 查不了 hxaioa ctx kb); 桥接 (dispatch-bridge) 与自动接入, 重置都经这里
-  const kbGuide = g.perms.includes("read") ? say(c.core.prompts, KB_GUIDE_PROMPT) : "";
-  return tidy(say(c.core.prompts, DELIVER_PROMPT, { ...vars, handoff, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart, kbGuide }));
+  const kbGuide = g.perms.includes("read") ? say(book, KB_GUIDE_PROMPT) : "";
+  return tidy(say(book, DELIVER_PROMPT, { ...vars, handoff, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart, kbGuide }));
 }
 
 /** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
@@ -285,7 +287,7 @@ async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: 
 }
 
 function list(c: ReqCtx): Response {
-  return json({ grants: c.core.ctx.store.grants(uidOf(c)) });
+  return json({ grants: c.core.ctx.store.grants(uidOf(c)).filter((g) => !g.shadowOf) }); // 替换中的影子令牌 (#2153) 不进令牌页
 }
 
 /** 令牌页吊销: 走吊销切点, 关联的 hxoa 连接令牌一起收回; pending 时代码权限等 hxoad 在线补删。 */

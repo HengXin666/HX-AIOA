@@ -177,6 +177,12 @@
 | [ui-spec/hx-ui-kt.md](design/ui-spec/hx-ui-kt.md) | HX-UI-KT: 安卓的 HX-UI 设计规范, 只定视觉与动效 (#1107) |
 | [ui-spec/motion-audit.md](design/ui-spec/motion-audit.md) | 安卓动效与一致性盘点: 现状哪里不对, 改了什么, 还剩什么 (#1107) |
 
+## 调研沉淀 `research/`
+
+| 文档 | 内容 |
+|---|---|
+| [research/README.md](research/README.md) | 常驻调研沉淀 (议题 #31332): 放哪, 怎么加载复用, 更新怎么通知, 条目目录与批次; 条目在 `research/entries/`, 每条 = 来源链接 + 做法 + 落点 |
+
 ## 新增文档
 
 放进上面对应的目录, 并在本页登记一行。

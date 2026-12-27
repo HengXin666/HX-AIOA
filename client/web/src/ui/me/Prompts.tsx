@@ -1,29 +1,61 @@
-import { PROMPT_GROUPS, type PromptItem, type PromptStale } from "@hx-aioa/protocol";
+import {
+  AGENT_FAMILY_LABEL,
+  FEATURED_PRODUCTS,
+  parseVendor,
+  promptDef,
+  PROMPT_GROUPS,
+  SPEC_DEFAULT,
+  specStep,
+  vendorChanged,
+  vendorKey,
+  vendorList,
+  vendorModel,
+  vendorName,
+  vendorSteps,
+  type PromptItem,
+  type PromptStale,
+  type SpecModelsState,
+  type SpecSaved,
+} from "@hx-aioa/protocol";
+import { countDiff, diffLines } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
+import { CodeEditor } from "@hx/ui/ui/code-editor";
 import { ArrowLeft, FolderGit2, Workflow } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { kitToast } from "../kit/feedback";
 import { link, useLoc } from "../../app/router";
+import { promptModels, useModelPreview, usePromptModels } from "../../core/prompt-models";
 import { prompts, usePrompts } from "../../core/prompts";
-import { KitBlock, KitLoading, KitNotice, KitQuiet, KitRow, KitRowGroup, KitTree, type KitTreeGroup } from "../kit";
+import { agentKitFace } from "../chat/connect/connect-model";
+import { KitActions, KitAvatar, KitBlock, KitConfirm, KitError, KitFold, KitLoading, KitNotice, KitQuiet, KitRow, KitRowGroup, KitTree, type KitTreeGroup } from "../kit";
 import { errText } from "./parts";
 import { PromptEditor } from "./PromptEditor";
 import { fullSel, PromptFull } from "./PromptFull";
 import { FULL_SEG, PromptMap } from "./PromptMap";
 import { PromptModels } from "./PromptModels";
+import { PROMPT_DECOR, PROMPT_LANG } from "./PromptText";
 import { RepoPrompt } from "./RepoPrompt";
 import { REPO_FILES, REPO_GROUPS, REPO_HOW, REPO_SEG, repoFilesOf, repoName } from "./repo-prompts";
 
-// 提示词 (#313, 仅主账号): #/me/prompts 是地图, #/me/prompts/<id> 改一份, #/me/prompts/_full/... 看拼好的全文, #/me/prompts/_repo/<仓库路径> 只读看随仓库发布的文件; 都在地址里, 后退回到地图
+// 提示词 (#313, 仅主账号): #/me/prompts 是按厂商的两栏 (#2049 方案 C: 左边选厂商, 右边只列这个厂商会收到的提示词, 改过的排最前; #/me/prompts/_vendor/<厂商>/<步> 只对它改一步),
+// #/me/prompts/_all 是原来的地图与全部提示词 (不分厂商), #/me/prompts/<id> 改一份, #/me/prompts/_full/... 看拼好的全文, #/me/prompts/_repo/<仓库路径> 只读看随仓库发布的文件; 都在地址里, 后退回到地图
 const TXT_CHANGED = "已改";
 const changedBadge = (n: number) => (n ? [{ text: `${TXT_CHANGED} ${n}`, tone: "warning" as const }] : []);
+
+const VENDOR_SEG = "_vendor";
+const ALL_SEG = "_all";
+const DEFAULT_VENDOR = vendorKey("cloud", "hark");
+const EDIT_LINES = { min: 10, max: 30 };
+const DIFF_CONTEXT = 3;
 
 export default function Prompts() {
   const seg = useLoc().path.slice(1);
   const state = usePrompts();
-  if (!state) return <KitLoading />;
+  const st = usePromptModels();
+  if (!state || !st) return <KitLoading />;
   const { items, stale } = state;
-  if (!seg[0]) return <Landing items={items} stale={stale} />;
+  if (!seg[0] || seg[0] === VENDOR_SEG) return <Vendors st={st} vendor={seg[1] && parseVendor(seg[1]) ? seg[1] : DEFAULT_VENDOR} step={seg[2] ?? ""} />;
+  if (seg[0] === ALL_SEG) return <Landing items={items} stale={stale} />;
   if (seg[0] === FULL_SEG)
     return (
       <Frame items={items} sel={FULL_SEG}>
@@ -84,9 +116,9 @@ function Frame({ items, sel, children }: { items: PromptItem[]; sel: string; chi
     <div className="flex flex-col gap-3">
       <span>
         <Button size="sm" variant="ghost" asChild>
-          <a href={link("me", "prompts")}>
+          <a href={link("me", "prompts", ALL_SEG)}>
             <ArrowLeft />
-            回到地图
+            回到全部提示词
           </a>
         </Button>
       </span>
@@ -161,4 +193,137 @@ function RepoNav({ sel, wide }: { sel: string; wide?: boolean }) {
     };
   });
   return <KitTree groups={groups} />;
+}
+
+// ---- 按厂商 (#2049 方案 C) ----
+
+const savedOf = (st: SpecModelsState): SpecSaved => ({ active: st.active, models: st.models, vendors: st.vendors });
+const ownOf = (st: SpecModelsState, vendor: string) => st.models.find((m) => m.vendor === vendor && st.vendors[vendor] === m.id);
+const vendorHref = (vendor: string, ...rest: string[]) => link("me", "prompts", VENDOR_SEG, vendor, ...rest);
+
+function VendorIcon({ vendor }: { vendor: string }) {
+  return <KitAvatar face={agentKitFace({ product: parseVendor(vendor)!.product }, vendor)} name={vendorName(vendor)} size={18} />;
+}
+
+function Vendors({ st, vendor, step }: { st: SpecModelsState; vendor: string; step: string }) {
+  const saved = savedOf(st);
+  const groups = vendorList(FEATURED_PRODUCTS, Object.keys(st.vendors));
+  const label = (text: string) => <span className="px-2 text-xs text-muted-foreground">{text}</span>;
+  return (
+    <div className="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-4">
+      <KitBlock title="厂商">
+        {groups.map((g) => (
+          <div key={g.family} className="flex flex-col gap-1">
+            {label(AGENT_FAMILY_LABEL[g.family])}
+            <KitRowGroup inset={false} empty={false}>
+              {g.keys.map((k) => {
+                const n = vendorChanged(saved, k).filter((c) => vendorSteps(k).includes(c.step)).length;
+                return <KitRow key={k} size="sm" title={vendorName(k)} media={<VendorIcon vendor={k} />} href={vendorHref(k)} active={k === vendor} arrow={false} badges={n ? [{ text: `已改 ${n}`, tone: "warning" }] : undefined} />;
+              })}
+            </KitRowGroup>
+          </div>
+        ))}
+        <div className="flex flex-col gap-1">
+          {label("不分厂商")}
+          <KitRowGroup inset={false} empty={false}>
+            <KitRow size="sm" title="全部提示词与地图" media={<Workflow className="size-4" />} href={link("me", "prompts", ALL_SEG)} arrow={false} />
+          </KitRowGroup>
+        </div>
+      </KitBlock>
+      {step && vendorSteps(vendor).includes(step) ? <VendorStep st={st} vendor={vendor} step={step} /> : <VendorPrompts st={st} vendor={vendor} />}
+    </div>
+  );
+}
+
+function VendorPrompts({ st, vendor }: { st: SpecModelsState; vendor: string }) {
+  const steps = vendorSteps(vendor);
+  const changed = new Map(vendorChanged(savedOf(st), vendor).map((c) => [c.step, c.from]));
+  const rows = [...steps.filter((s) => changed.has(s)), ...steps.filter((s) => !changed.has(s))];
+  const name = vendorName(vendor);
+  return (
+    <KitBlock title={name} count={rows.length} hint={`${name} 会收到的提示词; 改了只对 ${name} 生效, 改过的排最前`}>
+      <KitRowGroup inset={false} empty={false}>
+        {rows.map((s) => {
+          return (
+            <KitRow
+              key={s}
+              size="sm"
+              title={specStep(s)?.title ?? s}
+              sub={<span className="font-mono">{s}</span>}
+              lines={1}
+              href={vendorHref(vendor, s)}
+              badges={changed.has(s) ? [{ text: TXT_CHANGED, tone: "warning" }] : undefined}
+            />
+          );
+        })}
+      </KitRowGroup>
+    </KitBlock>
+  );
+}
+
+/** 只对这个厂商改一步: 起始是它现在收到的正文, 差异对照默认; 还原回到它继承的 (预设或默认)。 */
+function VendorStep({ st, vendor, step }: { st: SpecModelsState; vendor: string; step: string }) {
+  const model = vendorModel(savedOf(st), vendor);
+  const cur = useModelPreview(model, step);
+  const base = useModelPreview(SPEC_DEFAULT, step);
+  const now = cur.data?.step?.key === step ? cur.data.step.text : undefined;
+  const orig = base.data?.step?.key === step ? base.data.step.text : undefined;
+  if (cur.error || base.error) return <KitError reason={cur.error || base.error} />;
+  if (now === undefined || orig === undefined) return <KitLoading />;
+  return <VendorStepEdit key={`${model}:${now}`} vendor={vendor} step={step} now={now} orig={orig} mine={!!ownOf(st, vendor)?.steps[step]} />;
+}
+
+function VendorStepEdit({ vendor, step, now, orig, mine }: { vendor: string; step: string; now: string; orig: string; mine: boolean }) {
+  const [draft, setDraft] = useState(now);
+  const [busy, setBusy] = useState(false);
+  const name = vendorName(vendor);
+  const s = specStep(step);
+  const dirty = draft !== now;
+  const { added, removed } = countDiff(diffLines(orig, draft));
+  const run = async (p: Promise<unknown>, ok: string) => {
+    setBusy(true);
+    await p.then(() => kitToast.success(ok), (e) => kitToast.error(errText(e)));
+    setBusy(false);
+  };
+  return (
+    <KitBlock
+      title={s?.title ?? step}
+      hint={`只改 ${name} 收到的这一份, 别的厂商不变。${promptDef(s?.prompt ?? "")?.reader ?? ""}`}
+      action={
+        <Button size="sm" variant="ghost" asChild>
+          <a href={vendorHref(vendor)}>
+            <ArrowLeft />
+            {name} 的提示词
+          </a>
+        </Button>
+      }
+    >
+      <CodeEditor value={draft} onValueChange={setDraft} language={PROMPT_LANG} decorations={PROMPT_DECOR} wrap minLines={EDIT_LINES.min} maxLines={EDIT_LINES.max} aria-label="正文" />
+      <KitActions>
+        <Button size="sm" disabled={!dirty || busy || !draft.trim()} onClick={() => void run(promptModels.putVendorStep(vendor, step, draft), `已保存, 只对 ${name} 生效`)}>
+          保存
+        </Button>
+        {dirty && (
+          <Button size="sm" variant="ghost" onClick={() => setDraft(now)}>
+            撤销修改
+          </Button>
+        )}
+        <KitConfirm
+          trigger={
+            <Button size="sm" variant="outline" disabled={!mine || busy}>
+              还原
+            </Button>
+          }
+          title={`还原 ${name} 的这一份?`}
+          description="去掉你给这个厂商的改写, 回到它继承的正文 (预设或默认)。"
+          action="还原"
+          danger
+          onConfirm={() => run(promptModels.resetVendorStep(vendor, step), "已还原")}
+        />
+      </KitActions>
+      <KitFold title="与默认的差异" summary={added || removed ? `+${added} -${removed} 行` : "与默认一致"}>
+        <CodeEditor original={orig} value={draft} language={PROMPT_LANG} decorations={PROMPT_DECOR} wrap diffContext={DIFF_CONTEXT} diffEmptyText="与默认一致" maxLines={EDIT_LINES.max} aria-label="与默认的差异" />
+      </KitFold>
+    </KitBlock>
+  );
 }

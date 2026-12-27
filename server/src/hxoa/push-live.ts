@@ -253,6 +253,8 @@ export type StateRead = { ok: HxoaState } | { why: string };
 
 // 记号最多管这么久 (#1980), 过了照原路等满一次: 回来了但 /state 慢过短探的那台, 最多晚这么久才认出
 export const STATE_DOWN_HOLD_MS = 10 * 60_000;
+// 在线 (WS 开着或心跳新鲜) 却等满超时的那台 (#2183): 记号只管这么久, 一台慢机每 5 分钟至多让主 Hub 等满一次
+export const STATE_SLOW_HOLD_MS = 5 * 60_000;
 
 export async function within<T>(p: Promise<T>, ms: number, why = `读状态超过 ${ms / 1000} 秒没回`): Promise<{ ok: T } | { why: string }> {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -265,20 +267,23 @@ export async function within<T>(p: Promise<T>, ms: number, why = `读状态超�
 }
 
 /**
- * 读 /state 没读到的机器 (#1980): 接入 id → 时刻与原因, 只在 Hub 内存 (重启清空, 第一次照原路等)。
+ * 读 /state 没读到的机器 (#1980): 接入 id → 时刻, 原因, 是不是等满超时 (slow), 只在 Hub 内存 (重启清空, 第一次照原路等)。
  * 线上一台长期离线时, 列工作区每次在 DO 里干等满 stateMs; 记着它就只短探 probeMs, 没回时提示文字与超时那次一样。
+ * 心跳在但 /state 一直超时的那台 (#2183) 等满也只得到 "心跳在按在线算", 和短探没回一样, 所以也短探, 记号只管 STATE_SLOW_HOLD_MS。
  */
 export class StateDown {
-  private readonly at = new Map<string, { at: number; why: string }>();
+  private readonly at = new Map<string, { at: number; why: string; slow: boolean }>();
 
-  /** 记着没读到, 这台不在线 (读副本 WS 没开, 心跳不新鲜), 记号没过期: 只等 probe; 其余照等 ms。读到清掉记号; 等满 ms 没读到记下, 短探没回不顺延。 */
+  /** 记号没过期就只等 probe: 不在线的管 STATE_DOWN_HOLD_MS, 在线的只在上次等满超时 (slow) 时管 STATE_SLOW_HOLD_MS; 其余照等 ms。读到清掉记号; 等满 ms 没读到记下, 短探没回不顺延。 */
   async read(conn: string, t: { ms: number; probe: number }, state: (ms: number) => Promise<HxoaState>, online: boolean, now = Date.now()): Promise<StateRead> {
     const d = this.at.get(conn);
-    const held = d && !online && now - d.at < STATE_DOWN_HOLD_MS && t.probe < t.ms ? d : undefined;
+    const hold = !d ? 0 : !online ? STATE_DOWN_HOLD_MS : d.slow ? STATE_SLOW_HOLD_MS : 0;
+    const held = d && now - d.at < hold && t.probe < t.ms ? d : undefined;
     if (d && !held) this.at.delete(conn);
+    const t0 = Date.now();
     const r = held ? await within(state(t.probe), t.probe, held.why) : await within(state(t.ms), t.ms);
     if ("ok" in r) this.at.delete(conn);
-    else if (!held) this.at.set(conn, { at: now, why: r.why });
+    else if (!held) this.at.set(conn, { at: now, why: r.why, slow: Date.now() - t0 >= t.ms * 0.9 });
     return r;
   }
 }

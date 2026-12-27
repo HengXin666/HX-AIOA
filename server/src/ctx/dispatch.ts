@@ -22,12 +22,13 @@ import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, autoGate, bridgeWs, dropStale, reuseBridge, topicHeldUsable, wsLanded, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { ApiFail, clampInt, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT, SECOND_MS } from "./constants";
 import { type GrantPoints, sendSession } from "./grant-points";
 import { aop } from "../aop/run";
 import { issueAs } from "./grants-api";
+import { noteRenew } from "./renew-audit";
 import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 
@@ -368,7 +369,7 @@ async function nudge(core: Core, g: CtxGrant, now: number): Promise<number> {
   if (g.nudged && now - g.nudged.at < CTX_NUDGE_GAP_MS) return n;
   if (n >= CTX_NUDGE_MAX) throw new ApiFail(409, CODE_CONFLICT, ERR_NUDGE_SPENT);
   const t = g.target!;
-  const text = say(core.prompts, NUDGE_PROMPT, { name: g.name, roomId: g.scope.kind === "room" ? g.scope.channel : "" });
+  const text = say(agentBook(core.prompts, g), NUDGE_PROMPT, { name: g.name, roomId: g.scope.kind === "room" ? g.scope.channel : "" });
   await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text });
   core.ctx.store.update({ ...g, nudged: { n: n + 1, at: now } });
   return n + 1;
@@ -460,9 +461,13 @@ export const bridgeCore =
     if (reused && "grant" in reused) return reused;
     const renewed = reused?.renew;
     const accountId = before.accountId || undefined;
+    // #2142: 自动重接 (renewed) 新接成败都落一行审计
+    const audit = (newGid: string, error?: string) =>
+      renewed && noteRenew(core.ctx.store.sql, { at: Date.now(), uid: grant.uid, oldGid: renewed.from, newGid, gateway: req.gateway, agentId: req.agentId, accountId: accountId ?? "", name: req.name, room: req.room, ...(req.topic ? { topic: req.topic } : {}), ...(renewed.fromTopic ? { fromTopic: renewed.fromTopic } : {}), why: renewed.why, ok: !error, ...(error ? { error } : {}) });
     // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去 (原组变空被回收 #1098 就补建), 不留半成品
     seedWorkspace(svc, req.gateway, was);
     const placed = await aop.run(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
+      audit("", `${ERR_PLACE}: ${errText(e)}`);
       throw new ApiFail(e instanceof ApiFail ? e.status : 502, CLOUD_AGENT_CODE, `${ERR_PLACE}: ${errText(e)}`);
     });
     const undo: BridgeUndo = { groups: was.groups, name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) };
@@ -471,8 +476,10 @@ export const bridgeCore =
     const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
     try {
       const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: bridgePerms(grant, req.workspace), triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
-      return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}), ...(renewed ? { renewed } : {}) };
+      audit(out.grant.id);
+      return { grant: out.grant, delivered: true, placed, ...(out.workspaceReport ? { workspaceReport: out.workspaceReport } : {}), ...(renewed ? { renewed: { from: renewed.from, why: renewed.why } } : {}) };
     } catch (e) {
+      audit("", errText(e));
       return bridgeUndo(core, grant, req, undo)(e);
     }
   };

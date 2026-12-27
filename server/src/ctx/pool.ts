@@ -94,7 +94,7 @@ export function withBridges(core: Core, uid: string, rows: CtxGatewayAgent[], no
  * 要进别的议题, 或这把接入需重接 (#2107: 接入说明的对话丢了, 拒接过, 标过), 就收回它回 renew, 调用方照新接的走 (新开会话直送接入说明);
  * 在干活时 409; 没有可复用的回 null, 照旧接新的。
  */
-export async function reuseBridge(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<CtxDispatchBridged | { renew: { from: string; why: string } } | null> {
+export async function reuseBridge(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<CtxDispatchBridged | { renew: { from: string; why: string; fromTopic?: number } } | null> {
   const same = liveBridges(core, uid, now).filter((x) => x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && x.b.room === req.room && !!x.g.joined);
   const busy = same.find((x) => bridgeBusy(x.b));
   if (busy) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_BUSY(busy.b.name, busy.b.topic));
@@ -106,7 +106,7 @@ export async function reuseBridge(core: Core, uid: string, req: CtxDispatchBridg
   if (!why) return { grant: g, delivered: true, reused: { from } };
   markStale(core, g.id, why, now);
   await revokeGrant(core, g, "revoke");
-  return { renew: { from: g.id, why } };
+  return { renew: { from: g.id, why, ...(from ? { fromTopic: from } : {}) } };
 }
 
 /** 桥接令牌改到群里的另一个议题 (不写是群流): 直送过接入说明的留在那个对话 (#2107, 新对话没有接入说明会被拒接), 其余上游对话按议题开, 旧的作废。 */

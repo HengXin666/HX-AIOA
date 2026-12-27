@@ -1,6 +1,6 @@
 import type { CloudAccount, CloudAccountQuota, CloudAgentProject } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Info } from "lucide-react";
+import { Braces, Info } from "lucide-react";
 import { PageHeader } from "../kit/Panes";
 import { AccountAvatar } from "./Avatar";
 import { NotifyToggle } from "./NotifyToggle";
@@ -24,6 +24,7 @@ export function ConvoHeader({
   onNew,
   back,
   onInfo,
+  onRaw,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -38,6 +39,8 @@ export function ConvoHeader({
   onNew: () => void;
   back?: () => void;
   onInfo?: () => void;
+  /** 打开原始记录抽屉 (#2120 三); 没有会话时不给 */
+  onRaw?: () => void;
 }) {
   return (
     <PageHeader
@@ -61,6 +64,11 @@ export function ConvoHeader({
         <>
           <NotifyToggle gateway={gateway} />
           <SessionPicker projects={projects} session={session} liveText={liveText} onSession={onSession} onDelete={onDelete} onNew={onNew} />
+          {onRaw && (
+            <Button size="icon-sm" variant="ghost" aria-label="原始记录" title="原始记录 (网关原文)" onClick={onRaw}>
+              <Braces />
+            </Button>
+          )}
           {onInfo && (
             <Button size="icon-sm" variant="ghost" aria-label="账号信息" onClick={onInfo}>
               <Info />

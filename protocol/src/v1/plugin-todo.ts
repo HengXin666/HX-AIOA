@@ -1,5 +1,5 @@
 import { GH_LEGACY_ID, GH_PLUGIN_ID, GH_SERVICE } from "./gh";
-import { MAX_TODO_NOTE, TODO_BOARD_KEYS, afterShapeError, boardError, PLUGIN_CHANNEL_PREFIX, PLUGIN_SPACE_PREFIX, TODO_PLAN_KEYS, TODO_PRIORITIES, TODO_STATES, isRepoName, planError, type TodoEvery, type TodoGh, type TodoItem, type TodoPriority, type TodoState } from "./plugin";
+import { MAX_TODO_NOTE, TODO_BOARD_KEYS, afterShapeError, boardError, PLUGIN_CHANNEL_PREFIX, PLUGIN_SPACE_PREFIX, TODO_PLAN_KEYS, TODO_PRIORITIES, TODO_STATES, ERR_TODO_TOPIC, isRepoName, isTopicId, planError, type TodoEvery, type TodoGh, type TodoItem, type TodoPriority, type TodoState } from "./plugin";
 import type { PDataItem } from "./plugin-api";
 import { PERM_DATA_OWN, PLUGIN_API, type FieldType, type PluginExtras } from "./plugin-v2";
 import { MAX_BOARD_ID } from "./todo-board";
@@ -56,7 +56,9 @@ export const TODO_FIELDS: Record<string, FieldType> = { channel: STR, title: STR
   // 先后依赖 (#1100): 前置待办 id; bid 是并进来的看板活 id (服务端写)
   after: ARR, bid: STR,
   // 评审件 (#2025): 服务端经评审切点写
-  review: OBJ };
+  review: OBJ,
+  // 关联的议题 id (#2149)
+  topic: NUM };
 // 共享我的分区 (#204, #1362): 原来安卓看板顶上手写的 "共享" 片, 改成命令 run.share 打开内核共享面板
 export const TODO_COMMANDS = [{ id: "hengxin666.todo.share", title: "共享我的待办分区", icon: "users", run: { share: "area" } }];
 export const TODO_VIEWS = [
@@ -91,7 +93,7 @@ export const TODO_V2: PluginExtras = {
 // pdata 里的一行待办: id = <群>:<待办 id>, 更新时间用行自带的 updated
 export type TodoBody = { channel: string; title: string; note?: string; state: TodoState; prio: TodoPriority; src?: number; created: number; repo?: string; issue?: number; parent?: string; gh?: TodoGh; doneAt?: number;
   area?: string; due?: number; remind?: number; alarm?: boolean; star?: boolean; every?: TodoEvery; runs?: number; lastDone?: number; prevDue?: number;
-  lead?: string; leadId?: string; who?: string; link?: string; after?: string[]; bid?: string; review?: TodoReview };
+  lead?: string; leadId?: string; who?: string; link?: string; after?: string[]; bid?: string; review?: TodoReview; topic?: number };
 export const todoRowId = (channel: string, id: string): string => `${channel}:${id}`;
 
 /** pdata 行转回旧接口的 TodoItem; 墓碑或不属于该群的返回 null。 */
@@ -140,6 +142,7 @@ export function checkTodoBody(id: string, raw: unknown): string | null {
   }
   if (b.bid != null && !(typeof b.bid === "string" && b.bid && b.bid.length <= MAX_BOARD_ID)) return "bid 是派活方的活 id";
   if (b.review != null && !reviewOf(b.review)) return "review 形状不对 (评审件只由服务端写)";
+  if (b.topic != null && !isTopicId(b.topic)) return ERR_TODO_TOPIC;
   return null;
 }
 

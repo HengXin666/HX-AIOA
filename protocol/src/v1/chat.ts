@@ -151,6 +151,9 @@ export const SYSTEM_CHANNEL_TITLE = "系统通知";
 export const DIGEST_KINDS = ["daily", "weekly"] as const;
 export const MAX_BRIEF_LENGTH = 8000;
 export const MAX_AVATAR_BYTES = 64 * 1024;
+// 动图头像 (#2129) 单独上限: 方形 256 的几十帧 GIF 放不进 64KB; 裁剪端先降边长再隔帧压到这以内
+export const MAX_AVATAR_GIF_BYTES = 512 * 1024;
+export const AVATAR_EDGE = 256;
 export const MAX_CHAT_AGENTS = 8;
 export const MAX_AGENT_READS = 32;
 

@@ -1,4 +1,4 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_AGENTS_STALE, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_GRANT_RECONNECT_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_WORKSPACES_GRANT, PATH_CTX_WS_CHECK, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY, PATH_CTX_E2E_MEMBERS, PATH_CTX_E2E_SESSION, PATH_CTX_RELAY, PATH_CTX_IDLE } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_AGENTS_STALE, PATH_CTX_AGENTS_RENEWED, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_GRANT_RECONNECT_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_WORKSPACES_GRANT, PATH_CTX_WS_CHECK, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_TODOS, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY, PATH_CTX_E2E_MEMBERS, PATH_CTX_E2E_SESSION, PATH_CTX_RELAY, PATH_CTX_IDLE } from "@hx-aioa/protocol";
 import { baseOf } from "../api-chats";
 import { initOrigin } from "./bridge-init";
 import { bearerOf, credentialOf } from "../auth";
@@ -10,10 +10,11 @@ import { ApiFail, fail, json } from "../http";
 import { runOp } from "../aop/op";
 import { attOf } from "../sockets";
 import { ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
+import { shadowGate } from "./replace";
 import { dispatch, dispatchReply, patchAgent } from "./dispatch";
 import { dispatchBridge } from "./bridge-worker";
 import { agentsFill, agentsRoute } from "./agents-route";
-import { staleList, staleSweep } from "./stale-route";
+import { renewedRoute, staleList, staleSweep } from "./stale-route";
 import { bridges } from "./bridges";
 import { idleLog, idleRun } from "./idle-route";
 import { ctxDispatchStats } from "./dispatch-stats";
@@ -38,6 +39,7 @@ import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 import { PATH_CTX_WORKSPACES_FILL, checkWs, grantWs, provision, workspacesFill, workspacesRoute } from "./workspaces";
 import { boardRead, boardWrite } from "./board";
+import { todosRead } from "../plugins/todo-ctx-read";
 import { PATH_CTX_CF_FILL, cfFill, cfRead } from "./cf";
 import { ctxActionRun, ctxActions } from "./plugin-actions";
 import { overviewToken } from "./overview-token";
@@ -81,6 +83,7 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_WS_CHECK, "workspace.check", checkWs),
   r(GET, PATH_CTX_BOARD, "read.board", boardRead),
   r(POST, PATH_CTX_BOARD, "read.board", boardWrite),
+  r(GET, PATH_CTX_TODOS, "read.todos", todosRead),
   r(GET, PATH_CTX_CF, "read.cf", cfRead),
   r(POST, PATH_CTX_CF_FILL, "read.cf", cfFill),
   r(GET, PATH_CTX_PLUGIN_ACTIONS, "patrol.plugin", ctxActions),
@@ -91,6 +94,7 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_AGENTS, "gateway.agents", agentsRoute),
   r(GET, PATH_CTX_AGENTS_STALE, "gateway.agents", staleList),
   r(POST, PATH_CTX_AGENTS_STALE, "gateway.dispatch", staleSweep),
+  r(GET, PATH_CTX_AGENTS_RENEWED, "gateway.agents", renewedRoute),
   r(POST, PATH_CTX_AGENTS, "gateway.agents", agentsFill),
   r(GET, PATH_CTX_BRIDGES, "gateway.bridges", bridges),
   r(GET, PATH_CTX_IDLE, "gateway.idle", idleLog),
@@ -184,8 +188,14 @@ export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGr
 
 /** /api/v1/ctx/* 入口: 只认外接令牌 (hxc_), 不走接入 key 与账号登录。 */
 export async function handleCtx(core: Core, req: Request, url: URL): Promise<Response> {
-  const grant = await grantOf(core, req, url);
+  let grant = await grantOf(core, req, url);
   if (!grant) return (await keyRoute(core, req, url)) ?? fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
+  // 替换中的影子行 (#2153): 新令牌报到推进替换, 切成了按原授权接着跑; 旧令牌不再收 @
+  if (grant.shadowOf) {
+    const g = await shadowGate(core, grant);
+    if (g instanceof ApiFail) return fail(g.status, g.message, g.code);
+    grant = g;
+  }
   core.meter?.as(`ctx:${grant.id}`, grant.name);
   noteBase(url);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);

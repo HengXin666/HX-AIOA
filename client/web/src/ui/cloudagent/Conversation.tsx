@@ -26,6 +26,7 @@ import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING
 import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
 import { isWorking, pickDefault } from "./SessionPicker";
 import { ConvoHeader } from "./ConvoHeader";
+import { RawLog } from "./RawLog";
 import { CaMessageRow, type CaRowActions } from "./Messages";
 import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
@@ -64,6 +65,8 @@ export function Conversation({
   onSettled,
   onRotate,
   headless = false,
+  raw = false,
+  onRaw,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -81,6 +84,8 @@ export function Conversation({
   onRotate: () => Promise<void>;
   // 嵌在接入窗口里 (#654): 页头由外面的账号条画, 这里不出会话下拉, 提醒铃与连接状态
   headless?: boolean;
+  raw?: boolean; // 原始记录抽屉开着 (地址第 4 段 raw, #2120 三); onRaw 开关它
+  onRaw?: (open: boolean) => void;
 }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[] | null>(null);
@@ -422,7 +427,7 @@ export function Conversation({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {!headless && <ConvoHeader {...{ gateway, account, quota, stream, projects, session, liveText, onSession, back, onInfo }} busy={busyHere} onDelete={remove} onNew={() => setCreating(true)} />}
+      {!headless && <ConvoHeader {...{ gateway, account, quota, stream, projects, session, liveText, onSession, back, onInfo }} onRaw={onRaw && session ? () => onRaw(true) : undefined} busy={busyHere} onDelete={remove} onNew={() => setCreating(true)} />}
       {forbidden ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <ForbiddenNotice rotating={rotating} onRotate={() => void rotate()} onRetry={() => (setLoadErr(""), setProjErr(""), void loadProjects(), void load())} />
@@ -488,6 +493,7 @@ export function Conversation({
           />
         </Suspense>
       )}
+      {onRaw && session && <RawLog open={raw} target={target} onClose={() => onRaw(false)} />}
       <KitNameDialog open={creating} title="新建项目对话" placeholder="项目名称" maxLength={CA_LABEL_MAX} onSubmit={createProject} onClose={() => setCreating(false)} />
     </div>
   );

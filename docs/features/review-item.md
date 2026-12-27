@@ -52,8 +52,11 @@
 | `review.register.match` | 群, seq, 主人 uid, 是不是主人本人, 原文, @ 到的 Agent | 命中与否, 关键词, 等级, 负责人, issue 号 | `matchCore` (关键词表与等级口径) |
 | `review.gate.check` | uid, 标题, 合并后的 review | 缺的项 | `reviewMissing` |
 | `review.transition` | 谁, 是不是主人, 动作, review, 缺的项, 理由 / diff / 原话 | 新 review 或拒绝原因 | `reviewStep` (状态表 `REVIEW_MOVES`) |
+| `todo.topic.follow` (#2149) | uid, 议题 (id, 群, 标题), 原因 (点头 / 结单 / 放弃), 谁, 颁发人账号全部待办 | 要改的行 (群 + 待办输入) | 关联 = `topic` 等于议题或标题写着 `议题#N`; 点头把同议题待进行与挂起的改进行中, 结单改已完成, 放弃改放弃; 评审件行与周期待办不动 |
 
 协议 `protocol/src/v1/todo-review.ts` (状态表, 门禁, 口径), `todo-review-view.ts` (界面拼法), `aop-points-review.ts` (切点登记); 服务端 `server/src/plugins/todo-review.ts` (登记与流转), `todo-points.ts` (切点类型), `todos.ts` 的 `setReview` (唯一写 review 的地方)。
+
+评审件登记时原话在议题里就记下 `topic` (议题 id); 主人点头后同议题的待办与看板活经 `todo.topic.follow` 跟着动, 议题结单时经内核切点 `topic.settled` 再走一次 (#2149)。
 
 ## 6. 界面
 

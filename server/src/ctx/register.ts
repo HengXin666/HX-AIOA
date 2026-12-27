@@ -1,4 +1,5 @@
 import {
+  REPLACE_HANDOFF_TURNS,
   AGENT_GROUP_NONE,
   AGENT_NAME_EMPTY,
   AGENT_NAME_TAKEN,
@@ -32,7 +33,7 @@ import { bearerOf, mintSecret, sha256 } from "../auth";
 import { CODE_CONFLICT, CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { ctxRooms, scopeText } from "./access";
 import { ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 import { type GrantPoints, issueGrant } from "./grant-points";
@@ -43,6 +44,7 @@ import { HEADER_HANDOFF_ASK, handoffLatest, handoffMirror, withHandoffReach } fr
 import type { CtxReq } from "./route";
 import type { GrantReq } from "./store";
 import { homeTopic, topicReachStrict } from "./topic-scope";
+import { recentTurns } from "./replace-side";
 
 // 云 Agent 自助接入与交接包 (#877): 子令牌一律是用户触发的云 Agent, 颁发人记父令牌的颁发人, 权限不沿链扩散
 const KIND = "cloud-user";
@@ -159,16 +161,19 @@ export const saveCore =
 /** agent.handoff.inject 的 core: 有内容时渲染提示词 agent-handoff, 空包给空。 */
 export const injectCore =
   (core: Core) =>
-  async ({ grant, handoff, cause }: P<"agent.handoff.inject">["in"]): Promise<P<"agent.handoff.inject">["out"]> => {
-    if (!handoff || handoffBlank(handoff)) return { text: "" };
-    const updated = new Date(handoff.updated).toISOString().slice(0, 16).replace("T", " ");
-    return { text: say(core.prompts, HANDOFF_PROMPT, { name: grant.name, updated: `${updated} UTC`, body: handoffText(handoff), reset: cause === "reset" ? "1" : "" }).trim() };
+  async ({ grant, handoff, cause, turns = [] }: P<"agent.handoff.inject">["in"]): Promise<P<"agent.handoff.inject">["out"]> => {
+    const blank = !handoff || handoffBlank(handoff);
+    if (blank && !turns.length && cause !== "replace") return { text: "" };
+    const updated = blank ? "" : `${new Date(handoff.updated).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    // 替换 (#2153): 续接摘要带最近几回合要点, 交接包是空的也给
+    return { text: say(agentBook(core.prompts, grant), HANDOFF_PROMPT, { name: grant.name, updated, body: blank ? "" : handoffText(handoff), reset: cause === "reset" ? "1" : "", replace: cause === "replace" ? "1" : "", turns: turns.join("\n") }).trim() };
   };
 
 /** 接入语里拼的交接包一段 (代发接入说明与桥接重置都走这里); 切面出错不挡接入。 */
 export async function handoffForPrompt(core: Core, g: CtxGrant, cause: HandoffCause): Promise<string> {
   const handoff = (await handoffNow(core, g)) ?? undefined;
-  const out = await aop.run(core, "agent.handoff.inject", { grant: g, ...(handoff ? { handoff } : {}), cause }, injectCore(core)).catch(() => ({ text: "" }));
+  const turns = cause === "replace" ? await recentTurns(core, g.id, REPLACE_HANDOFF_TURNS) : [];
+  const out = await aop.run(core, "agent.handoff.inject", { grant: g, ...(handoff ? { handoff } : {}), cause, ...(turns.length ? { turns } : {}) }, injectCore(core)).catch(() => ({ text: "" }));
   return out.text;
 }
 

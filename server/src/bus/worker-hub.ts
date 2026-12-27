@@ -3,7 +3,7 @@ import { agentsViaWorker, HEADER_GW_FILL, HEADER_GW_LATER, type HubStub } from "
 import { bridgeViaWorker } from "../ctx/bridge-worker";
 import { listenViaWorker } from "../ctx/listen-worker";
 import { dispatchViaWorker, streamViaWorker } from "../ctx/stream-worker";
-import { workspacesViaWorker } from "../ctx/workspaces";
+import { planEdge, workspacesViaWorker } from "../ctx/workspaces";
 import { quotasViaWorker } from "../cloud-agent/quota-worker";
 import { hxoaPushViaWorker } from "../hxoa/push-worker";
 import { hookViaWorker } from "../cloud-agent/hook-worker";
@@ -80,5 +80,5 @@ export async function toHub(ns: HubNs, req: Request, url: URL, headers: Headers,
 
 async function toHubRest(hub: HubStub, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void, secret?: string, env?: Env): Promise<Response> {
   // 交接包 (#23241): 认得出的令牌在 Worker 直接读改写主人 VPS 那份, 不进 Hub
-  return (await handoffViaWorker(hub, req, url, headers, secret)) ?? (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers, fetch, waitUntil)) ?? (await bridgeViaWorker(hub, req, url, headers)) ?? (await listenViaWorker(hub, req, url, headers)) ?? (await streamViaWorker(hub, req, url, headers)) ?? (await dispatchViaWorker(hub, req, url, headers)) ?? (await quotasViaWorker(hub, req, url, headers)) ?? (await hxoaPushViaWorker(hub, req, url, headers, undefined, undefined, secret)) ?? (await hookViaWorker(hub, req, url, headers)) ?? (await cfViaWorker(hub, req, url, headers, env)) ?? hub.fetch(new Request(req, { headers }));
+  return (await handoffViaWorker(hub, req, url, headers, secret)) ?? (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers, fetch, waitUntil, undefined, undefined, planEdge(secret))) ?? (await bridgeViaWorker(hub, req, url, headers)) ?? (await listenViaWorker(hub, req, url, headers)) ?? (await streamViaWorker(hub, req, url, headers)) ?? (await dispatchViaWorker(hub, req, url, headers)) ?? (await quotasViaWorker(hub, req, url, headers)) ?? (await hxoaPushViaWorker(hub, req, url, headers, undefined, undefined, secret)) ?? (await hookViaWorker(hub, req, url, headers)) ?? (await cfViaWorker(hub, req, url, headers, env)) ?? hub.fetch(new Request(req, { headers }));
 }

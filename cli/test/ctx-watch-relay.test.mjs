@@ -57,7 +57,7 @@ test("ctx watch 走副本: 第一次从现在开始先不等拿起点, 消息与
     const streams = s.relay.reqs.filter((q) => q.path === `${RELAY}/stream`);
     assert.deepEqual(streams[0].query, { wait: "0" });
     assert.deepEqual(streams[1].query, { cursor: "5", wait: "55" });
-    assert.equal(readJsonFile(join(s.dir, "ctx.json")).profiles.default.watchCursor, 6);
+    assert.equal(readJsonFile(join(s.dir, "ctx-state.json")).profiles.default.watchCursor, 6);
     assert.match(r.stderr, /\[派活\] 白泽 #7001 done/);
   } finally {
     await s.close();
@@ -118,7 +118,7 @@ test("ctx watch --exec 走副本: 命令非 0 停下以它退出, 游标不越�
   try {
     const r = await run(s.dir, s.hub.base, ["ctx", "watch", "--cursor", "3", "--timeout", "10", "--exec", 'read l; case "$l" in *二*) exit 7;; esac']);
     assert.equal(r.code, 7, r.stderr);
-    assert.equal(readJsonFile(join(s.dir, "ctx.json")).profiles.default.watchCursor, 4);
+    assert.equal(readJsonFile(join(s.dir, "ctx-state.json")).profiles.default.watchCursor, 4);
     assert.equal(hubWs(s.hub).length, 0);
   } finally {
     await s.close();

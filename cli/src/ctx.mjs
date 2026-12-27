@@ -1,7 +1,7 @@
 // hxaioa ctx: 外接令牌 (#266), 给外部编程 Agent 查过滤后的聊天上下文, 阻塞等 @, 回帖
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
+import { ctxPath, healLogin, loadCtx, progressOf, saveCtxProfile, saveCtxState, saveSplit } from "./config.mjs";
 import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { awaitReply } from "./ctx-await.mjs";
 import { subscribe } from "./ctx-sub.mjs";
@@ -18,8 +18,9 @@ import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
-import { CONTEXT_USAGE, context } from "./ctx-context.mjs";
+import { CONTEXT_USAGE, context, contextPrefix, ctxRoute } from "./ctx-context.mjs";
 import { BOARD_USAGE, board } from "./ctx-board.mjs";
+import { TODOS_USAGE, todos, todosQuery, todosText } from "./ctx-todos.mjs";
 import { CF_USAGE, cf } from "./ctx-cf.mjs";
 import { FILE_USAGE, file } from "./ctx-file.mjs";
 import { mcp } from "./ctx-mcp.mjs";
@@ -68,7 +69,8 @@ const USAGE = `用法:
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
-  hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
+  hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]] [--no-context]
+                                   触发包首部有 shared= (群里写过共享上下文, #2172) 时交出前自动装载并回执, 装载结果前置在包前; --no-context 关掉
                                    --follow (0.9.29 起, #1166): 常驻, 一条连接依次交出每条触发 (打印或 --exec, 命令非 0 只记一行接着等), 不用 while 循环反复建连
   hxaioa ctx watch [--mention-only] [--room 群[,群]] [--topic id[,id]] [--from 名字[,名字]] [--kind text[,file,op_state]] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]
                                    全局消息流 (#1033): 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
@@ -94,13 +96,12 @@ const USAGE = `用法:
 ${FILE_USAGE}\n${REACT_USAGE}
 ${VOTE_USAGE}\n${EDIT_USAGE}
 ${PIN_USAGE}\n${CONTEXT_USAGE}
-${BOARD_USAGE}
-${CF_USAGE}
+${BOARD_USAGE}\n${TODOS_USAGE}\n${CF_USAGE}
 ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); --tag 主分类 (新增 / 改进 / 修复 / 调研, 或自定义最多 8 字), 每次都带; 给了 anchor / quote / seqs 就从群流收消息进议题
-  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条
+  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条, 末尾列关联待办
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--set-tag 分类|-] [--link url] [--close 结论]   改卡, 写 - 清掉该项
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
@@ -168,21 +169,18 @@ function cidOf(v) {
 export function ctxProfile(v) {
   const name = v.profile || process.env.HXAIOA_CTX_PROFILE || "default";
   const p = loadCtx().profiles?.[name] ?? {};
+  const s = progressOf(name, p);
   const server = (process.env.AIOA_CTX_SERVER || p.server || "").replace(/\/+$/, "");
   const envKey = process.env.AIOA_CTX_TOKEN;
   // 登录时存下的令牌 id (#1719): 环境变量换了令牌就不用, 免得 await 认错自己
-  const cfg = { name, server, key: envKey || p.token || "", cursor: p.cursor, trigger: p.trigger, ...(p.id && (!envKey || envKey === p.token) ? { id: p.id } : {}) };
+  const cfg = { name, server, key: envKey || p.token || "", cursor: s.cursor, trigger: s.trigger, lost: !envKey && p.server !== undefined && p.token === undefined, ...(p.id && (!envKey || envKey === p.token) ? { id: p.id } : {}) };
   // VPS 读副本 (#1409): --no-relay 或 HXAIOA_RELAY=0 全走 CF; 直连谁第一次用到时才问
   if (v["no-relay"] || process.env.HXAIOA_RELAY === "0" || !cfg.server || !cfg.key) return cfg;
-  return { ...cfg, relay: profileRelay(name, { loadCtx, saveCtx }, () => call(cfg, "GET", PATH_CTX_RELAY)) };
+  const store = { load: () => progressOf(name).relay, save: (relay) => saveCtxState(name, { relay }) };
+  return { ...cfg, relay: profileRelay(store, () => call(cfg, "GET", PATH_CTX_RELAY)) };
 }
 
-function saveProfile(name, patch) {
-  const c = loadCtx();
-  const profiles = { ...(c.profiles ?? {}) };
-  profiles[name] = { ...(profiles[name] ?? {}), ...patch };
-  saveCtx({ ...c, profiles });
-}
+const saveProfile = saveCtxProfile;
 
 function query(params) {
   const q = Object.entries(params).filter(([, x]) => x !== undefined && x !== "");
@@ -190,7 +188,7 @@ function query(params) {
 }
 
 function ready(p) {
-  if (!p.server || !p.key) throw new ApiError(0, NOT_LOGGED);
+  if (!p.server || !p.key) throw new ApiError(0, p.lost ? `${ctxPath} 档 ${p.name} 有服务地址没令牌, 像是被别的进程冲掉了 (#30999, 同一 HXAIOA_HOME 别跑 0.9.81 及以前的 CLI): 用原令牌 ctx login 重登, 游标保留` : NOT_LOGGED);
   return p;
 }
 
@@ -316,6 +314,7 @@ async function topic(p, v, [raw, ...rest]) {
     const r = await get(p, v, path, { before: num(v.before), limit: num(v.limit) });
     show(r, v);
     if (!v.json && r.cursor) note(`更早的已省略: hxaioa ctx topic ${id} --before ${r.cursor}`);
+    if (!v.json) await call(p, "GET", todosQuery(undefined, id)).then((x) => x?.todos?.length && out(todosText(x)), () => undefined); // 关联待办 (#2149): 旧服务端没有这个接口或没启用待办时不打
     return;
   }
   const done = [];
@@ -337,7 +336,8 @@ const SUB = {
     const again = p.server === next.server && p.key === token && Number.isInteger(p.cursor);
     const cursor = again ? p.cursor : me.head;
     // relay=1 (#1923): 登录顺带回直连谁存进本档, 之后读不再单独问 /ctx/relay; 旧服务端不带照旧第一次读时问
-    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor, ...(Array.isArray(me.relay?.hosts) ? { relay: { hosts: me.relay.hosts, ttlS: me.relay.ttlS, at: Date.now(), miss: {} } } : {}) });
+    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name });
+    saveCtxState(p.name, { cursor, ...(Array.isArray(me.relay?.hosts) ? { relay: { hosts: me.relay.hosts, ttlS: me.relay.ttlS, at: Date.now(), miss: {} } } : {}) });
     out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始${me.workspaces?.length ? await autoSelfcheck(call, { ...next, name: p.name }) : ""}`);
   },
   async me(p, v) {
@@ -399,7 +399,7 @@ const SUB = {
   },
   topic,
   workspaces: async (p, v, args) => out(await workspaces(call, ready(p), v, args)),
-  ...handoffSub(ready, saveProfile),
+  ...handoffSub(ready, saveSplit),
   ...kbSub(ready),
   // 接入人管子接入 (#1241): 列出 / 改名字, 范围, 权限
   grant: (p, v, args) => grant(ready(p), v, args),
@@ -415,8 +415,8 @@ const SUB = {
   unpin: (p, v, args) => unpin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   context: (p, v, args) => context(call, ready(p), v, args, p.name), // 共享上下文 (#2127): 装载并回执, --set 改群层
-  // 任务看板 (#1062): 读整块板, 写自己那组
-  board: (p, v, args) => board(call, ready(p), v, args),
+  board: (p, v, args) => board(call, ready(p), v, args), // 任务看板 (#1062): 读整块板, 写自己那组
+  todos: (p, v, args) => todos(call, ready(p), v, args),
   // CF 计量 (#1106): 用量与 SQL 明细, 跑一次查一次
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
@@ -425,14 +425,13 @@ const SUB = {
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),
-  watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => loadCtx().profiles?.[p.name]?.watchCursor, save: (watchCursor) => saveProfile(p.name, { watchCursor }) }),
-  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
+  watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => progressOf(p.name).watchCursor, save: (watchCursor) => saveCtxState(p.name, { watchCursor }) }),
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => (saveCtxState(p.name, { cursor, ...(trigger ? { trigger } : {}) }), healLogin(p) && note(`自检 (#30999): ${ctxPath} 档 ${p.name} 的令牌被冲掉了, 已用本次启动时的令牌写回`)), context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp) }),
 };
 
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */
 export const CTX_COMMANDS = Object.keys(SUB);
 export { USAGE as CTX_USAGE };
-
 // 带文件发 (#1033 片3): 第 i 条的去重键是 cid#i, 重跑沿用同一个 cid 不会重复落库
 async function sendFiles(cfg, v, body, files) {
   const upload = (f) => uploadFile(cfg, { create: PATH_CTX_FILES, commit: PATH_CTX_FILE_COMMIT }, { room: body.room }, f);

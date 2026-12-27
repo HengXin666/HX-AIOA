@@ -13,6 +13,10 @@ export const BOARD_STATES: readonly TodoState[] = TODO_STATES.filter((s) => s !=
 export const BOARD_MINE_Q = "mine";
 // 默认只列顶层, all 连挂在父项下的一起列 (各带 parent / after)
 export const BOARD_ALL_Q = "all";
+// 外接令牌读本群待办 (#2149): room 是群, topic 只要关联这个议题的; 回本群待办加关联到本群议题的看板行
+export const PATH_CTX_TODOS = `${PATH_CTX}/todos`;
+export const CTX_TODOS_Q = { room: "room", topic: "topic" } as const;
+export type CtxTodoList = { room: string; topic?: number; todos: TodoItem[] };
 
 export const boardTodoId = (leadId: string, id: string): string => `${BOARD_ROW_PREFIX}${leadId}.${id}`;
 /** 看板行的活 id (去掉派活方前缀; 并进整理员 / App 那条的认 bid); 不是看板行返回 null。 */
@@ -23,11 +27,11 @@ export function boardLocalId(t: Pick<TodoItem, "id" | "leadId" | "bid">): string
 }
 
 // 读到的一条: mine 是这条归读的这把令牌
-export type BoardItem = Pick<TodoItem, "title" | "state" | "note" | "repo" | "issue" | "who" | "link" | "updated" | "doneAt" | "after"> & { id: string; lead: string; leadId: string; mine: boolean; parent?: string };
+export type BoardItem = Pick<TodoItem, "title" | "state" | "note" | "repo" | "issue" | "who" | "link" | "updated" | "doneAt" | "after" | "topic"> & { id: string; lead: string; leadId: string; mine: boolean; parent?: string };
 export type BoardList = { items: BoardItem[] };
 export type BoardWrite = { items: unknown[] };
 
-const BOARD_KEYS = ["id", "title", "state", "note", "repo", "issue", "who", "link", "after", "parent"] as const;
+const BOARD_KEYS = ["id", "title", "state", "note", "repo", "issue", "who", "link", "after", "parent", "topic"] as const;
 const ID_RE = new RegExp(`^[\\w-]{1,${MAX_BOARD_ID}}$`);
 
 /** Agent 写的一条: 只收看板认的字段, 状态不能是放弃; id 是派活方自己的活 id, 落库前由服务端加前缀。 */
@@ -56,11 +60,11 @@ export function boardRefOf(ref: string, leadId: string, rows?: ReadonlyMap<strin
 export function boardItemOf(t: TodoItem, reader: string, rows?: ReadonlyMap<string, TodoItem>): BoardItem | null {
   const id = boardLocalId(t);
   if (id === null || !t.lead || !t.leadId) return null;
-  const { title, state, note, repo, issue, who, link, updated, doneAt } = t;
+  const { title, state, note, repo, issue, who, link, updated, doneAt, topic } = t;
   const lead = t.leadId;
   const after = t.after?.map((x) => boardRefOf(x, lead, rows));
   const parent = t.parent ? boardRefOf(t.parent, lead, rows) : undefined;
-  return { id, title, state, lead: t.lead, leadId: lead, mine: lead === reader, updated, ...(note ? { note } : {}), ...(repo ? { repo } : {}), ...(issue ? { issue } : {}), ...(who ? { who } : {}), ...(link ? { link } : {}), ...(doneAt ? { doneAt } : {}), ...(after?.length ? { after } : {}), ...(parent ? { parent } : {}) };
+  return { id, title, state, lead: t.lead, leadId: lead, mine: lead === reader, updated, ...(note ? { note } : {}), ...(repo ? { repo } : {}), ...(issue ? { issue } : {}), ...(who ? { who } : {}), ...(link ? { link } : {}), ...(doneAt ? { doneAt } : {}), ...(topic ? { topic } : {}), ...(after?.length ? { after } : {}), ...(parent ? { parent } : {}) };
 }
 
 /** 默认只列顶层: 父项也在这份列表里 (同一派活方) 的不列。 */

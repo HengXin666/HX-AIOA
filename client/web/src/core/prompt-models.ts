@@ -1,4 +1,4 @@
-import { PATH_PROMPT_MODEL, PATH_PROMPT_MODEL_ACTIVE, PATH_PROMPT_MODEL_PREVIEW, PATH_PROMPT_MODEL_STEP, PATH_PROMPT_MODELS, type SpecModel, type SpecModelsFrame, type SpecModelsState, type SpecPreview } from "@hx-aioa/protocol";
+import { PATH_PROMPT_MODEL, PATH_PROMPT_MODEL_ACTIVE, PATH_PROMPT_MODEL_PREVIEW, PATH_PROMPT_MODEL_STEP, PATH_PROMPT_MODELS, PATH_PROMPT_VENDOR_STEP, type SpecModel, type SpecModelsFrame, type SpecModelsState, type SpecPreview } from "@hx-aioa/protocol";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, fill } from "./auth";
 import { Emitter } from "./emitter";
@@ -52,6 +52,15 @@ class PromptModels {
 
   resetStep(model: string, step: string) {
     return this.send(fill(PATH_PROMPT_MODEL_STEP, model, step), { method: "DELETE" });
+  }
+
+  /** 只对这个厂商改一步 (#2049): 第一次改时服务端建它自己的模型并绑上。 */
+  putVendorStep(vendor: string, step: string, text: string) {
+    return this.send(fill(PATH_PROMPT_VENDOR_STEP, vendor, step), { method: "PUT", body: JSON.stringify({ text }) });
+  }
+
+  resetVendorStep(vendor: string, step: string) {
+    return this.send(fill(PATH_PROMPT_VENDOR_STEP, vendor, step), { method: "DELETE" });
   }
 
   remove(model: string) {

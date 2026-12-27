@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, bareTopicNums, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type EventData, type EventInput, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, bareTopicNums, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type EventData, type EventInput, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type MsgCardConv, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
@@ -175,6 +175,17 @@ export async function turnSlots(core: CtxReq["core"], sid: string, key: string):
   return out;
 }
 
+/** 回合卡盖上送进的网关会话 (#2120 一, 同 service.forward 选会话): 已盖的照旧, 只在同账号下补上后来才开的会话; 没接网关账号不盖。 */
+export function turnConv(core: CtxReq["core"], g: CtxReq["grant"], room: string, had?: MsgCardConv): { conv?: MsgCardConv } {
+  if (had?.projectId) return { conv: had };
+  const t = g.target;
+  if (!t?.accountId) return had ? { conv: had } : {};
+  // 范围令牌以外的每群自开会话 (同 supplement.ownSessions)
+  const projectId = g.scope.kind !== "room" ? core.ctx.store.session(g.id, room)?.projectId : t.projectId;
+  if (had && had.accountId !== t.accountId) return { conv: had };
+  return { conv: { grant: g.id, gateway: t.gateway, accountId: t.accountId, ...(projectId ? { projectId } : {}) } };
+}
+
 /**
  * 回合卡走一步 (#687, 切点 agent.mention.reply 的 core 调它): 卡按协议 turnApply 改, 同一个去重键原地更新 (保留引用); append 接在最后一张, 装不下另起下一张;
  * media 改装着那个附件的那张; settle 落定每张还在进行中的。reply 给了且是第一张时引用它。没有可改的返回 false。
@@ -185,7 +196,7 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
   const source = await ctxSource(core, g, room);
   const slots = await loadTurn(core, { grant: g, room, sid: source.id, key });
   const at = slots[0]?.card.face?.at ?? now;
-  const h: TurnHead = { ...head, at };
+  const h: TurnHead = { ...head, at, ...turnConv(core, g, room, slots[0]?.card.face?.conv) };
   const writes: TurnWrite[] = [];
   // 动态 (#712): 写在最后一张; 还没有卡时开张 (回调前就看得到它在做什么), 清空动态不开张
   if (step.op === "live" && !slots.length && !step.text) return false;

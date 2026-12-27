@@ -38,7 +38,7 @@ function frame(socket, obj) {
 const closeFrame = (code) => Buffer.from([0x88, 2, code >> 8, code & 0xff]);
 const lines = (s) => s.split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const wsReqs = (srv) => srv.reqs.filter((r) => r.method === "WS" && r.path === STREAM);
-const savedCursor = (dir) => readJsonFile(join(dir, "ctx.json")).profiles.default.watchCursor;
+const savedCursor = (dir) => readJsonFile(join(dir, "ctx-state.json")).profiles.default.watchCursor;
 
 async function setup(handler = () => undefined, onWs = null) {
   const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : handler(r)), { ws: !!onWs });

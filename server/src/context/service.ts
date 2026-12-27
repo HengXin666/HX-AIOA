@@ -22,6 +22,7 @@ import {
   type ContextView,
   type ContextWriteAllowIn,
   type CtxGrant,
+  type CtxSharedStamp,
 } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
@@ -66,6 +67,19 @@ const headText = (core: Core, s: Slot) => (s.head ? textOf(core, s.head.file) : 
 
 export const shaOf = (slots: readonly Slot[]) => contextSha(slots.map((s) => ({ level: s.level, rev: s.head?.rev ?? 0, sha: s.head?.sha ?? "" })));
 export const revOf = (slots: readonly Slot[]) => contextRev(slots.map((s) => ({ rev: s.head?.rev ?? 0 })));
+
+/** 共享上下文戳 (#2172, 触发包带它): 只读各层修订表头, 不读正文; 群里没写过就是 null。 */
+export function stampOf(core: Core, room: string): CtxSharedStamp | null {
+  const slots = slotsOf(core, room);
+  const sha = shaOf(slots);
+  return sha ? { rev: revOf(slots), sha } : null;
+}
+
+/** 触发包里的那一段: 有戳给 { shared }, 没有给空对象 (packetOf 直接展开)。 */
+export function stampPart(core: Core, room: string): { shared?: CtxSharedStamp } {
+  const shared = room ? stampOf(core, room) : null;
+  return shared ? { shared } : {};
+}
 
 /** 生效版正文与每节出处。 */
 export async function composeOf(core: Core, slots: readonly Slot[]): Promise<{ text: string; sections: ContextResolved[]; bodies: string[] }> {

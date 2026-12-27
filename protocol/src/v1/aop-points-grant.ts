@@ -311,4 +311,15 @@ export const AOP_POINTS_GRANT = {
     core: "core:store (server/src/ctx/workspaces.ts checkWorkspace: 写调用者令牌的 wsCheck)",
     issue: "#2024",
   },
+  // 无损替换 (#2153): action start 做预检, 影子颁发, 送达接入语 + 续接摘要; tick 推进 (超时回滚, 等完这一回合切换, 宽限到点收尾); undo 宽限内撤回; finish 提前收尾
+  "agent.replace.apply": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), by: ctx("string"), req: scalar("ReplaceReq"), base: ctx("string"), now: ctx("number") },
+    output: { replace: scalar("CtxReplace | null"), grant: ctx("CtxGrant?") },
+    core: "core:seven-steps (server/src/ctx/replace.ts replaceCore)",
+    issue: "#2153",
+  },
 } as const satisfies Record<string, AopPointDef>;

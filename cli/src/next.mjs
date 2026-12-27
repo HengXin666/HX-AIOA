@@ -1,12 +1,13 @@
-// next: 一轮的入口。打印简报 (变了才有全文), 记忆 (本轮第一次), 待处理消息; 没有就用长连等人发的消息
+// next: 一轮的入口。打印简报 (变了才有全文), 记忆 (本轮第一次), 有待处理消息时先装载群的共享上下文 (#2172, 全文 / 增删行 / 沿用, 自动回执), 再列待处理消息; 没有就用长连等人发的消息
 // 退出码: 0 有消息, 10 本次到点但窗口没满 (原样再跑), 2 idle 本轮结束, 11 idle 且服务端建议今天重算定时, 1 出错; 最后一行总是 "下一步: ..."
 // 有可用更新时在 "下一步" 之前多一行信息 (不安装, 见 updates.mjs)
 // 交出人发的新消息时顺带让本机 hxoa 会话记一条计划待修订 (#734), 尽力而为, 不影响输出与退出码
 import { spawnSync } from "node:child_process";
 import { formatBrief, getNext } from "./brief.mjs";
 import { loadConfig, loadState, saveHxoaSeq, saveRound } from "./config.mjs";
+import { chatRoute, contextPrefix } from "./ctx-context.mjs";
 import { block, textOf } from "./format.mjs";
-import { ApiError } from "./http.mjs";
+import { ApiError, call } from "./http.mjs";
 import { updateNotice } from "./updates.mjs";
 import { watch } from "./watch.mjs";
 
@@ -23,6 +24,9 @@ const ROUND_STALE_MS = 60 * 60 * 1000;
 const EXPIRED = "skill_major_expired";
 const HXOA_MSG_CHARS = 80;
 const HXOA_TIMEOUT_MS = 5000;
+
+// 群密钥装载的共享上下文缓存档名 (#2172), 与外接令牌的档分开
+const KEY_PROFILE = "key";
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(v, 10));
 
@@ -73,8 +77,10 @@ export async function next(cfg, v) {
     process.stdout.write(`${out.join("\n")}\n`);
     return code;
   };
-  const gotMsgs = (list) => {
+  const gotMsgs = async (list, channel) => {
     signalPlan(list);
+    const shared = channel ? await contextPrefix(chatRoute(call, cfg, channel), channel, KEY_PROFILE, null) : "";
+    if (shared) out.push("== 共享上下文", shared);
     out.push(...pendingText(list));
     return emit(EXIT_GOT, `按 skill 逐条处理; 回复用 hxaioa send <文字> --reply <seq> --covers <这条回复一并处理掉的其它 seq>, 不用回复的用 hxaioa done <seq...>; 全部处理完再跑 ${nextCmd(wait)}`);
   };
@@ -89,16 +95,16 @@ export async function next(cfg, v) {
     };
     if (r.brief) out.push(formatBrief(r.brief));
     if (first) out.push("== 长期记忆", r.memory?.trim() || "(还没有记忆)");
+    const channelOf = () => r.current?.channel || cfg.channel || cfg.me?.channel;
     if (r.pending.length) {
       saveRound({ ...round, until: 0 });
-      return await gotMsgs(r.pending);
+      return await gotMsgs(r.pending, channelOf());
     }
     if (!wait) return await idle("没有待处理的消息, 结束本轮, 什么都不用发");
     // 窗口从本轮第一次空等开始算, 之后的调用接着等, 不重新计时
     const until = round.until || now + wait * 1000;
     saveRound({ ...round, until });
-    const brief = r.current;
-    const channel = brief?.channel || cfg.channel || cfg.me?.channel;
+    const channel = channelOf();
     const me = { ...(cfg.me ?? {}), channel };
     const stop = Math.min(now + cap, until);
     let since = r.head ?? 0;
@@ -108,7 +114,7 @@ export async function next(cfg, v) {
       if (r.brief) out.push(formatBrief(r.brief));
       if (r.pending.length) {
         saveRound({ ...round, until: 0, at: Date.now() });
-        return await gotMsgs(r.pending);
+        return await gotMsgs(r.pending, channel);
       }
       since = Math.max(since, r.head ?? 0);
     }

@@ -146,3 +146,4 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
   - `cli/AGENTS.md`: Agent 命令行 (@ 送达的 Agent 端: 长连监听, 巡群 next, skill 安装)。
   - `skills/AGENTS.md`: 随 CLI 下发给 Agent 的核心 skill (`skills/hx-aioa`, 提示词)。
   - `templates/plugin-index/AGENTS.md`: 第三方插件源模板 (复制到别的仓库后的根规范)。
+  - `docs/research/AGENTS.md`: 常驻调研沉淀 (议题 #31332): 条目格式, 编号与落点写法, 批次与通知。

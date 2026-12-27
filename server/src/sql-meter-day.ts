@@ -1,4 +1,4 @@
-import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, type CfSqlWho, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE, CTX_WAIT_CALLER_HEADER, CTX_WAIT_CALLERS } from "@hx-aioa/protocol";
+import { type CfPluginUse, type CfSeen, type CfSeenEntry, type CfSqlGap, type CfSqlHour, type CfSqlRest, type CfSqlRestores, type CfSqlRow, type CfSqlWho, PLUGIN_WRITE_QUOTA, CTX_RELAY_FALLBACK_HEADER, CTX_RELAY_FALLBACK_RE, CTX_WAIT_CALLER_HEADER, CTX_WAIT_CALLERS, CTX_STREAM_Q, PATH_CTX_STREAM } from "@hx-aioa/protocol";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 // SQL 计量的当天那份与纯函数 (#1387 从 sql-meter.ts 拆出): 存的形状, 跨天入口记录, 插件合计, 恢复来源, 丢段, 其他按入口拆, 边缘缓存
@@ -59,6 +59,20 @@ export function clientTag(ua: string | null): string {
 /** HTTP 入口名: 归一后的路径, 非浏览器加 " · 客户端"。 */
 export const fetchKey = (req: Request): string => routeKey(pathKey(req.method, new URL(req.url).pathname), req);
 
+// /ctx/stream 分开怎么连的 (#2198), 只给认不出的程序 (命令行已按等待的调用方分开): hxoad 读副本 (relay=1, 带接入前 8 位), 别的 WS, 长轮询; 种类有界
+const CONN8_RE = /^[\w-]{1,8}/;
+
+/** /ctx/stream 的连法后缀, 别的路径空串。 */
+export function streamMode(req: Request): string {
+  const url = new URL(req.url);
+  if (url.pathname !== PATH_CTX_STREAM) return "";
+  if (url.searchParams.get(CTX_STREAM_Q.relay) === "1") {
+    const conn = (url.searchParams.get(CTX_STREAM_Q.hxoa) ?? "").match(CONN8_RE)?.[0];
+    return ` · relay${conn ? ` · ${conn}` : ""}`;
+  }
+  return req.headers.get("Upgrade")?.toLowerCase() === "websocket" ? " · ws" : " · poll";
+}
+
 /** 入口名带上客户端标记 (路由匹配后改名时也带, 免得标记丢掉)。 */
 export function routeKey(key: string, req: Request): string {
   const tag = clientTag(req.headers.get("User-Agent"));
@@ -66,7 +80,7 @@ export function routeKey(key: string, req: Request): string {
   const why = req.headers.get(CTX_RELAY_FALLBACK_HEADER) ?? "";
   const caller = req.headers.get(CTX_WAIT_CALLER_HEADER) ?? "";
   // 等待的调用方 (#1837): 只认协议里那几种, 入口种类有界
-  const base = tag ? `${key} · ${tag}` : key;
+  const base = (tag ? `${key} · ${tag}` : key) + (tag.startsWith(API_TAG) ? streamMode(req) : "");
   const out = (CTX_WAIT_CALLERS as readonly string[]).includes(caller) ? `${base} · ${caller}` : base;
   if (!CTX_RELAY_FALLBACK_RE.test(why)) return out;
   // 人员池回落 (#2019) 再带命令行版本: agents_whole 多是旧命令行 / 旧 hxoad 没直取整份, 按版本认出该升级谁; 版本只取数字点号, 入口种类有界

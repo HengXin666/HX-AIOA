@@ -6,7 +6,7 @@ import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, ERR_CTX_SCOPE, ERR_RECONFIGURE_ISSUER, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
-import { say, type PromptBook } from "../prompts/book";
+import { agentBook, say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
 import { issuerSeesScope, readGuardCore } from "./access";
 import { reviewArchive } from "../workflow/points";
@@ -16,21 +16,22 @@ import type { RunsIn, RunsOut } from "../cloud-agent/run-hub";
 import type { VpsReachPoints, VpsStoreReq, VpsStoreRes } from "../feed-store";
 import type { GwDone, GwFetch } from "../cloud-agent/gw-prefetch";
 import type { TurnPoints } from "./turn-store";
+import type { ReplacePoints } from "./replace";
 import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
 import type { IdlePoints } from "./idle-watch";
 import type { TodoPoints } from "../plugins/todo-points";
+import type { TopicPoints } from "../topic/points";
 import type { GithubPoints } from "../github/vcs-points";
 import type { ContextPoints } from "../context/points";
 import { pruneReceiptDue } from "./receipt";
 import { pruneGoneOwners } from "./store-gone";
 import { pushBots } from "./mention";
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面; 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
-// handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
-export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover";
+export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover"; // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & VpsReachPoints & GithubPoints & ContextPoints & {
+export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
@@ -104,8 +105,7 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   "agent.mention.work": { in: { grant: CtxGrant; channel: string; rows: CtxBridgeRow[]; now: number }; out: { work?: CtxWork; until?: number } };
   // 网关接入的 Agent 连不连得上 (#861): 右栏与成员页按协议 ctxOnlineOf 判在线 · 待命 / 离线带原因; core 不认识网关, 给空 (离线)
   "agent.gateway.online": { in: { grant: CtxGrant; channel: string; now: number }; out: { reach?: CtxReach } };
-  // 回合卡的完整执行记录 (#712): by 是要看的人, mid 是这回合转发的网关消息 id, allowed 是 core 按 "接入人或能 @ 它" 算的; 插件可改 allowed (放宽或收紧) 或给 items; denied 为真时 403
-  // session (#723): 这个群的上游对话 (范围令牌每群一个), 没有时按 grant.target
+  // 回合卡的完整执行记录 (#712): by 是要看的人, mid 是这回合转发的网关消息 id, allowed 是 core 按 "接入人或能 @ 它" 算的; 插件可改 allowed (放宽或收紧) 或给 items; denied 为真时 403; session (#723): 这个群的上游对话 (范围令牌每群一个), 没有时按 grant.target
   "agent.turn.record": { in: { grant: CtxGrant; channel: string; seq: number; by: string; mid: string; allowed: boolean; limit: number; session?: { accountId: string; projectId: string } }; out: { items?: TurnRecordItem[]; note?: string; denied?: boolean } };
   // 桥接调度 (#723): 这条 @ 现在转不转; busy 是占着坑位的群 (有等回调的转发), queue 是排着队的群 (先来先到), slots 是坑位数; 不放行就排队, 坑位空出来再问
   // 跨群读防泄漏 (#723): tasks 是这次读为哪些群的任务 (空 = 颁发人的私下任务), rooms 是范围内候选群; 结果放行的群与拦下的原因
@@ -203,7 +203,7 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   // 自助接入后在目标群 room 说的一句 (#892 盲审): text 改文案, skip 为真不发
   "agent.register.notice": { in: { parent: CtxGrant; child: CtxGrant; group: CtxAgentGroup; room: string }; out: { text?: string; skip?: boolean } };
   "agent.handoff.save": { in: { grant: CtxGrant; patch: CtxHandoffPatch; now: number }; out: { handoff: CtxHandoff } };
-  "agent.handoff.inject": { in: { grant: CtxGrant; handoff?: CtxHandoff; cause: HandoffCause }; out: { text: string } };
+  "agent.handoff.inject": { in: { grant: CtxGrant; handoff?: CtxHandoff; cause: HandoffCause; turns?: string[] }; out: { text: string } }; // turns (#2153): 替换时最近几回合要点
   // 工作区知识库 (#953): 来源列表与检索, core 在 ctx/kb.ts; rooms 是过了 agent.read.guard 后这把令牌能读的群
   "ws.knowledge.sources": { in: { grant: CtxGrant }; out: { sources: KbSourceInfo[] } };
   "ws.knowledge.search": { in: { grant: CtxGrant; q: string; sources: string[]; rooms: string[]; limit: number }; out: { hits: KbHit[]; repoOffline?: boolean } };
@@ -486,10 +486,10 @@ export function workspacesText(book: PromptBook, list: readonly WsContext[]): st
 }
 
 /** 派活会话初始化提示里的工作区一段 (#700): 补发授权颁发后才加的绑定, 只有这次新建的带登录; 外接令牌明文不在手上, 旧的解不出也不带。 */
-export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, { ...x, mint: true })).list);
+export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(agentBook(core.prompts, x.grant), (await workspaceContext(core, { ...x, mint: true })).list);
 
 /** 某个 Agent 或群看到的工作区一段, 不带令牌。 */
-export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
+export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(x.grant ? agentBook(core.prompts, x.grant) : core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
 
 /** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
 export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => aop.run(core, RETRY, x, inner);
