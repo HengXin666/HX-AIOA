@@ -85,12 +85,10 @@ internal fun CfCards(open: () -> Unit) {
         if (bars.size >= 2) {
             val first = top.points.size - bars.size
             val last = bars.last()
-            val prev = bars[bars.lastIndex - 1]
-            val delta = if (prev > 0f) ((last - prev) / prev * PCT.toFloat()).roundToInt() else null
+            // 每小时总量随调度量变, 这一小时也没收完, 不和上一小时比涨跌 (#2041 收尾)
             DataCard(
                 "activity", top.label, short(last), unit = top.unit, meta = "每小时",
-                delta = delta?.let { if (it >= 0) "↑ $it%" else "↓ ${-it}%" }, deltaTone = c.textSecondary,
-                caption = "这一小时 · 上一小时 ${short(prev)}", accent = pal.teal, onClick = open,
+                caption = "这一小时 (没收完) · 总量随调度量变, 不比上一小时", accent = pal.teal, onClick = open,
             ) {
                 FocusBars(bars, it, labels = bars.indices.map { i -> if (i % 2 == bars.lastIndex % 2) hh(day.start + (first + i) * day.bucketMs) else "" }, fmt = ::short)
             }

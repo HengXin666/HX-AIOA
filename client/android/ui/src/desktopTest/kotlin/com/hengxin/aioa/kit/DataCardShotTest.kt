@@ -36,7 +36,7 @@ class DataCardShotTest {
                             DataCard("cpu", "nas-01 CPU", "36", unit = "%", meta = "最近 · %", delta = "↑ 57%", tone = DataTone.Ok, caption = "高于均值 21", accent = p.teal) {
                                 TrendChart(listOf(12f, 10f, 9f, 9f, 11f, 18f, 24f, 22f, 19f, 21f, 26f, 30f, 28f, 33f, 36f), it, avg = 21f, band = ChartBand(0f, 0.28f, "空闲"), step = true, lo = 0f, hi = 40f)
                             }
-                            DataCard("activity", "DO 请求", "3.2k", unit = "次", meta = "每小时", delta = "↑ 6%", deltaTone = c.success, caption = "这一小时比上一小时多 180 次", accent = p.green) {
+                            DataCard("activity", "DO 请求", "3.2k", unit = "次", meta = "每小时", caption = "这一小时 (没收完) · 总量随调度量变, 不比上一小时", accent = p.green) {
                                 FocusBars(listOf(2.1f, 2.6f, 1.8f, 3.0f, 2.9f, 2.4f, 3.2f), it, labels = listOf("10", "", "12", "", "14", "", "16"), target = 2.5f)
                             }
                             Card {

@@ -3,7 +3,7 @@ import { CF_LIMITS, CF_STORAGE_LIMIT, gql } from "./api-cf";
 import { CF_BUDGET } from "./cf-budget";
 import { STORAGE_LIMITS } from "./api-cf-storage";
 import { cfCached } from "./cf-cache";
-import { DAY_MS, frameOf, levelSeries, type Row, type SeriesMeta, sumBuckets, sumSeries, timelineOf } from "./cf-timeline";
+import { frameOf, levelSeries, type Row, type SeriesMeta, sumSeries, timelineOf } from "./cf-timeline";
 import type { Env } from "./env";
 
 // CF 额度按时段 (#215): 每个数据集单独查, 某个查不到 (计划不支持, 权限不够) 只把它的序列标 unavailable。
@@ -65,10 +65,9 @@ async function load(env: Env, set: DataSet, bucket: CfBucket, vars: Record<strin
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 由各数据集的结果 (或失败原因) 拼出时段序列; 纯函数, 单测直接喂。行里昨天的桶 (#1736) 进 prev, 增量类再带红线与归一后的结论行 (每次 DO 请求 / D1 查询 / Worker 请求)。 */
+/** 由各数据集的结果 (或失败原因) 拼出时段序列; 纯函数, 单测直接喂。增量类带红线与今天归一后的结论行 (每次 DO 请求 / D1 查询 / Worker 请求, #1736; 不和昨天比, #2041 收尾)。 */
 export function buildTimeline(bucket: CfBucket, now: number, got: Partial<Record<DataSet, Raw[] | string>>): CfTimeline {
   const f = frameOf(bucket, now);
-  const y = { ...f, start: f.start - DAY_MS, resetAt: f.start, now: f.start - 1, elapsed: f.count };
   const series: CfSeries[] = defs().map(({ set, level, value, budget, ...m }) => {
     const raw = got[set];
     if (raw === undefined || typeof raw === "string") return { ...m, kind: level ? "level" : "sum", unavailable: raw ?? "没有查询" };
@@ -76,10 +75,7 @@ export function buildTimeline(bucket: CfBucket, now: number, got: Partial<Record
     const rows: Row[] = raw.map((r) => ({ t: r.dims[DIM[bucket]] ?? "", v: value(r.val), ...(group ? { id: r.dims[group] } : {}) }));
     if (level) return levelSeries(m, rows, f, NO_STORAGE);
     const ratio = budget ? CF_BUDGET[budget]?.red : undefined;
-    // 昨天那次没查到 (没有落在昨天的行) 就不带 prev, 不当昨天是 0
-    const had = rows.some((r) => Date.parse(r.t) < f.start);
-    const s: CfSeries = { ...sumSeries(m, rows, f), ...(had ? { prev: sumBuckets(rows, y) } : {}), ...(ratio && m.limit ? { red: m.limit * ratio } : {}) };
-    return s;
+    return { ...sumSeries(m, rows, f), ...(ratio && m.limit ? { red: m.limit * ratio } : {}) } satisfies CfSeries;
   });
   // 结论行要同一张表里的分母那一项 (#1736 重做, CF_SERIES_PER), 所以等各项都拼好再算
   const byKey = new Map(series.map((s) => [s.key, s]));
@@ -87,16 +83,14 @@ export function buildTimeline(bucket: CfBucket, now: number, got: Partial<Record
   return timelineOf(bucket, f, series.map((s) => (s.kind === "sum" && s.points ? { ...s, quant: cfSeriesQuant(s, f, den(s.key)) } : s)));
 }
 
-/** now 落在哪个 UTC 日就取那天 (前一天传那天日末前 1 毫秒, #1511), 缓存键带日子; 昨天整天另查一次 (#1736, 单次查询不跨 24 小时), 查不到只少昨天的对照。 */
+/** now 落在哪个 UTC 日就取那天 (前一天传那天日末前 1 毫秒, #1511), 缓存键带日子; 不再另查昨天 (#2041 收尾: 调度量每天不同, 不和昨天比)。 */
 export async function cfTimeline(env: Env, bucket: CfBucket, now = Date.now()): Promise<CfTimeline> {
   return cfCached(`timeline-${bucket}-${new Date(now).toISOString().slice(0, 10)}`, CACHE_MS, now, async () => {
     const f = frameOf(bucket, now);
     const iso = (t: number) => new Date(t).toISOString();
     const today = { a: env.CF_ACCOUNT_ID!, s: iso(f.start), e: iso(now) };
-    const prev = { a: env.CF_ACCOUNT_ID!, s: iso(f.start - DAY_MS), e: iso(f.start - 1) };
     const sets = Object.keys(SPECS) as DataSet[];
     const res = await Promise.all(sets.map((s) => load(env, s, bucket, today).catch((e) => `查不到 ${SPECS[s].dataset}: ${errText(e)}`)));
-    const old = await Promise.all(sets.map((s) => (SPECS[s].agg === "sum" ? load(env, s, bucket, prev).catch(() => []) : Promise.resolve([]))));
-    return buildTimeline(bucket, now, Object.fromEntries(sets.map((s, i) => [s, typeof res[i] === "string" ? res[i] : [...old[i]!, ...res[i]!]])));
+    return buildTimeline(bucket, now, Object.fromEntries(sets.map((s, i) => [s, res[i]!])));
   });
 }

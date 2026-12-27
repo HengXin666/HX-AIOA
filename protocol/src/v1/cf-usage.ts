@@ -37,8 +37,7 @@ export type CfSeries = {
   projected?: (number | null)[];
   projection?: CfProjection;
   unavailable?: string;
-  // #1736: prev 昨天 (UTC 日) 每桶的量, 与 points 同桶; red 每日红线 (免费额度 × 红线比例), 只有有预算的五项带; quant 可比的结论行 (服务端算好)
-  prev?: number[];
+  // red 每日红线 (免费额度 × 红线比例), 只有有预算的五项带; quant 今天的归一结论行 (服务端算好, #1736, 不和昨天比 #2041 收尾)
   red?: number;
   quant?: QuantLine[];
 };
@@ -232,6 +231,8 @@ export const isCfEpDays = (v: unknown): v is CfEpDays => (CF_EP_DAYS as readonly
 export const POINT_CF_EP_RANK = "ui.cf.endpoints.rank";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
+// 结论行的尾巴 (#2041 收尾): 两天的调度量不同, 只摆今天的归一值
+export const CF_NOT_YESTERDAY = "调度量每天不同, 不和昨天比";
 const sumTo = (xs: readonly number[] | undefined, n: number) => (xs ?? []).slice(0, n).reduce((a, b) => a + b, 0);
 
 // 每项用量摊到哪个操作上 (#1736 重做): 分母是同一张时段表里的另一项, 同一操作的每次花费才能跨天比; Worker 请求是最外层的入口, 没有分母
@@ -246,11 +247,11 @@ export const CF_SERIES_PER: Record<string, { den: string; per: string; denUnit: 
 };
 
 /**
- * 时段序列的结论行 (#1736 重做): 今天已收完的桶的总量随调度量变, 不和昨天比; 归一成 "每次 <分母操作>" 的量 (分子 / 分母同屏),
- * 昨天同时段的分母差不多时才比 (QUANT_SAME_LOAD), 差得多写不可比; 没有分母的 (Worker 请求, 分母查不到) 只写总量与 "不和昨天比";
- * 有红线的再写超红线 (按满载摊到每桶) 的桶数, 是对固定红线的事实, 不和昨天比。还没收完一桶时不给。
+ * 时段序列的结论行 (#1736 重做, #2041 收尾): 只摆今天已收完的桶, 归一成 "每次 <分母操作>" 的量, 分子 / 分母同屏;
+ * 每天的调度量不同, 不和昨天同时段比, 也不下好坏 (同一入口按改动点前后比要有可靠的部署时刻, 现在没有);
+ * 没有分母的 (Worker 请求, 分母查不到) 只写总量; 有红线的再写超红线 (按满载摊到每桶) 的桶数, 是对固定红线的事实。还没收完一桶时不给。
  */
-export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind" | "points" | "prev" | "red">, f: { bucketMs: number; count: number; elapsed: number }, den?: Pick<CfSeries, "points" | "prev">): QuantLine[] {
+export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind" | "points" | "red">, f: { bucketMs: number; count: number; elapsed: number }, den?: Pick<CfSeries, "points">): QuantLine[] {
   if (s.kind !== "sum" || !s.points) return [];
   const n = f.elapsed - 1;
   if (n < 1) return [];
@@ -258,11 +259,10 @@ export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind
   const per = CF_SERIES_PER[s.key];
   const out: QuantLine[] = [];
   if (per && den?.points) {
-    const base = s.prev && den.prev ? { base: { label: "昨天同时段", frac: { num: sumTo(s.prev, n), den: sumTo(den.prev, n) } } } : {};
-    out.push(quantLine({ key: `${s.key}.per`, label: `${s.label} ${span}`, kind: "per", better: "down", numUnit: s.unit, perUnit: per.per, denUnit: per.denUnit, denName: `${per.denUnit.replace(/^次 /, "")}量`, cur: { num: sumTo(s.points, n), den: sumTo(den.points, n) }, ...base }));
+    out.push(quantLine({ key: `${s.key}.per`, label: `${s.label} ${span}`, kind: "per", better: "down", numUnit: s.unit, perUnit: per.per, denUnit: per.denUnit, cur: { num: sumTo(s.points, n), den: sumTo(den.points, n) } }, CF_NOT_YESTERDAY));
   } else {
     const why = per ? `查不到${per.denUnit.replace(/^次/, "")}当分母, 不归一` : "是最外层入口, 没有分母";
-    out.push({ key: `${s.key}.span`, text: `${s.label} ${span} ${quantNum(sumTo(s.points, n))} ${s.unit} (${why}); 总量随调度量变, 不和昨天比`, verdict: "none" });
+    out.push({ key: `${s.key}.span`, text: `${s.label} ${span} ${quantNum(sumTo(s.points, n))} ${s.unit} (${why}); ${CF_NOT_YESTERDAY}`, verdict: "none" });
   }
   if (!s.red) return out;
   const cap = s.red / f.count;
