@@ -48,3 +48,23 @@ export function groupOf(ev: Envelope): string | null {
   if (ev.source.id.startsWith(DEVICE_PREFIX) || ev.source.id.startsWith(USER_SOURCE_PREFIX)) return MEMO_GROUP;
   return ev.source.name || ev.source.id;
 }
+
+// 换过 seq 的消息 (#29530 同类入口): 覆盖 put 同 id 删旧行换新 seq, 只记 seq 的定位 (待办来源, 知识库引用, 议题进度, @ 投递链接, 合并转发 refs) 按旧号就找不到了。
+// 每次换号记一行 旧 seq -> id (rowid 表, 1 行写, 不建别的索引); 按 seq 取时缺的再查这张表按 id 取当前版。换过多次的每个旧号都指向同一个 id, 不用追链;
+// 原消息真删 (清墓碑, 清群) 后旧号按 id 查不到, 照常当不存在。
+export const MOVED_SCHEMA = "CREATE TABLE IF NOT EXISTS ev_moved (seq INTEGER PRIMARY KEY, id TEXT NOT NULL)";
+
+/** 记下旧号指向的消息 id; 同一个旧号不会再被分出去, 重放时覆盖即可。 */
+export function noteMoved(sql: SqlStorage, seq: number, id: string): void {
+  sql.exec("INSERT INTO ev_moved (seq, id) VALUES (?, ?) ON CONFLICT(seq) DO UPDATE SET id = excluded.id", seq, id);
+}
+
+/** rows 是按 seq 查到的行; 没查到的号按 ev_moved 找到它现在那一行补上, 同一条只出现一次, 按 seq 升序。 */
+export function withMoved(sql: SqlStorage, seqs: number[], rows: Row[], cols: string): Row[] {
+  const hit = new Set(rows.map((r) => r.seq));
+  const miss = seqs.filter((s) => !hit.has(s));
+  if (!miss.length) return rows;
+  const marks = miss.map(() => "?").join(", ");
+  const moved = sql.exec<Row>(`SELECT ${cols} FROM ev WHERE id IN (SELECT id FROM ev_moved WHERE seq IN (${marks}))`, ...miss).toArray();
+  return moved.length ? [...rows, ...moved.filter((r) => !hit.has(r.seq))].sort((a, b) => a.seq - b.seq) : rows;
+}

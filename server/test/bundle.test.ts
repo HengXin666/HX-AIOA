@@ -63,14 +63,14 @@ test("批量取消息: 最多 100 条, 子号只拿得到自己群的, 撤回的
   assert.equal((await call(t.core, BUNDLE_ROUTES, ownerWho, "GET", `/api/v1/events/seq?seqs=${many}`)).status, 400);
 });
 
-test("引用的卡换了新 seq (落定 / 回执并卡): 旧 seq 查不到, 带 id 取到当前版; 别的群的 id 照样按读权限过滤 (#2143)", async () => {
+test("引用的卡换了新 seq (落定 / 回执并卡): 按旧 seq 与带 id 都取到当前版; 别的群的 id 照样按读权限过滤 (#2143)", async () => {
   const t = chatCore(["u_a"]);
   t.rooms.add("g", "u_a", "member");
   const card = said(t.store, "g", "进行中");
   const now = t.store.put({ ...card, seq: 0, data: { title: "落定了", severity: "normal" } } as Envelope);
   assert.ok(now.seq > card.seq);
   const old = await call(t.core, BUNDLE_ROUTES, memberWho("u_a"), "GET", `/api/v1/events/seq?seqs=${card.seq}`);
-  assert.deepEqual(old.body.events, []);
+  assert.deepEqual((old.body.events as Envelope[]).map((e) => [e.id, e.seq]), [[card.id, now.seq]], "换号后按旧号也给当前版 (#29530)");
   const byId = await call(t.core, BUNDLE_ROUTES, memberWho("u_a"), "GET", `/api/v1/events/seq?seqs=${card.seq}&id=${encodeURIComponent(card.id)}`);
   assert.deepEqual((byId.body.events as Envelope[]).map((e) => [e.id, e.seq, (e.data as { title: string }).title]), [[card.id, now.seq, "落定了"]]);
   const secret = said(t.store, "私密", "主人自己的");
@@ -79,6 +79,21 @@ test("引用的卡换了新 seq (落定 / 回执并卡): 旧 seq 查不到, 带 
   const gone = t.store.put({ ...now, seq: 0, deleted: { mode: "recall", at: 1, seq: now.seq } } as Envelope);
   const recalled = await call(t.core, BUNDLE_ROUTES, memberWho("u_a"), "GET", `/api/v1/events/seq?seqs=${card.seq}&id=${encodeURIComponent(gone.id)}`);
   assert.deepEqual(recalled.body.events, []);
+});
+
+test("只记 seq 的定位 (待办来源, 知识库引用, 带 seq 的地址): 换过几次号按任一旧号取到当前版, 同一条只给一次, 撤回的照样不给 (#29530)", async () => {
+  const t = chatCore(["u_a"]);
+  t.rooms.add("g", "u_a", "member");
+  const card = said(t.store, "g", "开张");
+  const mid = t.store.put({ ...card, seq: 0, data: { title: "落定", severity: "normal" } } as Envelope);
+  const last = t.store.put({ ...mid, seq: 0, data: { title: "回执并卡", severity: "normal" } } as Envelope);
+  const other = said(t.store, "g", "旁边一条");
+  const got = await call(t.core, BUNDLE_ROUTES, memberWho("u_a"), "GET", `/api/v1/events/seq?seqs=${card.seq},${mid.seq},${last.seq},${other.seq}`);
+  assert.deepEqual((got.body.events as Envelope[]).map((e) => [e.id, e.seq]), [[card.id, last.seq], [other.id, other.seq]]);
+  assert.deepEqual(t.store.bySeqs([card.seq]).map((e) => (e.data as { title: string }).title), ["回执并卡"]);
+  t.store.put({ ...last, seq: 0, deleted: { mode: "recall", at: 1, seq: last.seq } } as Envelope);
+  const gone = await call(t.core, BUNDLE_ROUTES, memberWho("u_a"), "GET", `/api/v1/events/seq?seqs=${card.seq}`);
+  assert.deepEqual(gone.body.events, []);
 });
 
 test("@ 提醒: 发出的消息带 mentions, 群里人收到的 ev 里也有 (#131)", async () => {

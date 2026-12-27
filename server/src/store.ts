@@ -1,7 +1,7 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
 import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, LateSettles, type RevPage, tailAt, tailBefore, tailSince, tailSinceIn, tailTopicBefore, EdgePages, PageMemo, pageRoom, pageTopic, type PagesEdge } from "./store-rev";
 import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt, snapPatch } from "./store-pending";
-import { cidHits, first, groupOf, olderRows, parse, strip, type Row } from "./store-row";
+import { cidHits, first, groupOf, MOVED_SCHEMA, noteMoved, olderRows, parse, strip, withMoved, type Row } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, RECENT_SCAN } from "./constants";
 import { migrateLegacy } from "./event-text";
 import { EdgeRuns, type RunsEdge } from "./store-runs";
@@ -86,7 +86,7 @@ export class EventStore {
       dedupe TEXT,
       body TEXT NOT NULL
     )`);
-    sql.exec("CREATE TABLE IF NOT EXISTS ev_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS ev_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)"), sql.exec(MOVED_SCHEMA);
     sql.exec("CREATE INDEX IF NOT EXISTS ev_dedupe ON ev (dedupe) WHERE dedupe IS NOT NULL");
     tx(() => this.addColumns());
     if (hasTable(sql, "msg")) tx(() => migrateLegacy(sql, strip, groupOf));
@@ -176,7 +176,7 @@ export class EventStore {
     const saved = { ...ev, seq: ins.seq }, dk = EventStore.dedupeOf(ev);
     (this.revHi = 0), dk && this.dk.set(dk, { seq: ins.seq, body: strip(ev) }); // 刚插的这行就是这个键 seq 最大的一行
     if (this.top !== null) this.top = Math.max(this.top, ins.seq);
-    if (old[0]) this.scan.gone(old[0].seq, old[0].grp), this.rep.remove(old[0].seq, old[0].grp);
+    if (old[0]) this.scan.gone(old[0].seq, old[0].grp), this.rep.remove(old[0].seq, old[0].grp), noteMoved(this.sql, old[0].seq, ev.id); // 旧号记下指向 (只记 seq 的定位用)
     this.topicStat?.statMove(old[0], saved), this.pages.put(parse({ seq: saved.seq, body: strip(saved) }), groupOf(saved), old[0]), this.replies.put(parse({ seq: saved.seq, body: strip(saved) }), groupOf(saved));
     if (this.tail) {
       const next = this.tail.filter((x) => x.id !== ev.id);
@@ -362,11 +362,11 @@ export class EventStore {
   bySeq(seq: number): Envelope | null {
     return this.fresh(this.tail?.length && seq >= this.tail[0]!.seq ? tailAt(this.tail, seq) : first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq = ?`, seq).toArray())) ?? this.pending.bySeq(seq); // 尾巴里的先查尾巴 (#1546)
   }
-  /** 按 seq 批量取 (合并转发详情), 升序; 不存在的不返回。 */
+  /** 按 seq 批量取 (合并转发详情), 升序; 换过号的给当前版 (seq 是新号), 不存在的不返回。 */
   bySeqs(seqs: number[]): Envelope[] {
     if (!seqs.length) return [];
     const marks = seqs.map(() => "?").join(", ");
-    return this.over(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq IN (${marks}) ORDER BY seq`, ...seqs).toArray().map(parse));
+    return this.over(withMoved(this.sql, seqs, this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq IN (${marks}) ORDER BY seq`, ...seqs).toArray(), COLS).map(parse));
   }
 
   /** 按 cid 找 ts 不早于 since 的消息, 发送重发去重用 (#23241 不建 ev_cid 索引): 先接上内存尾巴 (入库合并本就要读), 见 cidHits。 */

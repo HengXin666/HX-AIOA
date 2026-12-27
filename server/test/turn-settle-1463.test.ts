@@ -31,13 +31,13 @@ const titleOf = (ev: Envelope | null | undefined) => (ev?.data as { title?: stri
 const stateOf = (ev: Envelope | null | undefined) => (ev?.data as { card?: { state?: string } } | undefined)?.card?.state;
 
 for (const topic of [undefined, 7]) {
-  test(`落定写行精确数 (${topic ? "议题" : "群流"}): 改前 put 删插 {ev: 2}, 改后原地 {ev: 1} (#22729 不再手抬序列)`, async () => {
+  test(`落定写行精确数 (${topic ? "议题" : "群流"}): 改前 put 删插 {ev: 2, ev_moved: 1}, 改后原地 {ev: 1} (#22729 不再手抬序列)`, async () => {
     const a = setup();
     await a.card("going", "x", { topic });
     await a.say("中间一条");
     a.w.reset();
     const old = await a.card("done", "final", { topic });
-    assert.deepEqual(a.w.by, { ev: 2 }, "改前: DELETE 1 + INSERT 1 (按表数, 不含索引与序号表)");
+    assert.deepEqual(a.w.by, { ev: 2, ev_moved: 1 }, "改前: DELETE 1 + INSERT 1, 旧号指向 1 (#29530) (按表数, 不含索引与序号表)");
     assert.ok(old.seq > 2, "改前换新 seq");
 
     const b = setup();

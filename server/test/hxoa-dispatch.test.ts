@@ -390,11 +390,11 @@ test("进度卡同状态的进度只发实时帧: 20 次 ev 与 p_hengxin666_hxo
   const raw = (sql: SqlStorage, q: string, ...b: unknown[]) => JSON.parse(sql.exec<{ body: string }>(q, ...b).toArray()[0]!.body);
   assert.equal(raw(t.sql, "SELECT body FROM ev WHERE id = ?", id).data.progress.step.done, 1, "库里还是上一次状态变化那版");
 
-  // 状态变化 1 次: ev 删 1 插 1 (连 5 个索引与序号表约 11 行, ≤12), p_hengxin666_hxoa_card 改 1 行
+  // 状态变化 1 次: ev 删 1 插 1 (连 5 个索引与序号表约 11 行, ≤12), 旧号指向记 1 行 (#29530), p_hengxin666_hxoa_card 改 1 行
   w.reset();
   const T2 = T + 22 * 45_000;
   await t.beat(T2, [t.lane(link.tok, T2, "21/30", "block: 等你定配色")]);
-  assert.deepEqual(w.by, { ev: 2, p_hengxin666_hxoa_card: 1 }, "状态变化落库: ev 表 2 行, 卡片表 1 行");
+  assert.deepEqual(w.by, { ev: 2, ev_moved: 1, p_hengxin666_hxoa_card: 1 }, "状态变化落库: ev 表 2 行, 旧号指向 1 行, 卡片表 1 行");
   const blocked = t.cardMsg(g.id, row.id)!;
   assert.equal(blocked.data.progress?.state, "blocked");
   assert.ok(blocked.seq > working.seq, "状态变化换新 seq, 群里历史只留状态变化的版本");
