@@ -5,7 +5,7 @@ import { rankDispatch } from "../../protocol/src/v1/agent-pick";
 import { CloudAgentService } from "../src/cloud-agent/service";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
 import { normalizeWorkspace } from "@hx-aioa/protocol";
-import { metaBody } from "../src/cloud-agent/workspace";
+import { metaBody } from "@hx-aioa/protocol";
 import { bridgeCore, patchCore, placeCore, sendCore } from "../src/ctx/dispatch";
 import { agents } from "../src/ctx/agents-route";
 import { sendSession } from "../src/ctx/grant-points";

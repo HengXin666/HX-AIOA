@@ -1,8 +1,7 @@
 import { CLOUD_QUOTA_BATCH_CONCURRENCY, CLOUD_QUOTA_SERVE_MS, type CloudAccount, type CloudAccountQuotaItem, type CloudAccountList, type CloudAccountQuota, type CloudAgentAgentPatch, type CloudAgentProject, type CloudAgentStopped, type CloudProxy, type CloudProxyRotated } from "@hx-aioa/protocol";
 import { noteStopped } from "./bridge-runs";
 import { ApiFail } from "../http";
-import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
-import { retryStale, withBase } from "./meta-rev";
+import { normalizeAccounts, normalizeNewProject, normalizeProxy, patchAccountVia } from "@hx-aioa/protocol";
 import { normalizeQuotaAccount } from "@hx-aioa/protocol";
 import { failKind, quotaReadFailed, rememberQuota } from "./quota-known";
 import { withRotate } from "./rotate";
@@ -21,17 +20,7 @@ export async function listAccounts(svc: CloudAgentService, id: string): Promise<
   return normalizeAccounts(raw, ws);
 }
 
-export async function patchAccount(svc: CloudAgentService, id: string, accountId: string, change: CloudAgentAgentPatch): Promise<CloudAccount> {
-  // 带基线 rev 写, 落后重读重放一次 (#975)
-  const list = await retryStale(async () => {
-    const [raw, ws] = await Promise.all([svc.call(id, "GET", "/accounts"), svc.workspace(id)]);
-    const fresh = normalizeAccounts(raw, ws);
-    await svc.call(id, "POST", "/workspace/metadata", withBase(accountMetaBody(fresh, accountId, change), ws.rev));
-    return fresh;
-  });
-  const before = list.accounts.find((a) => a.id === accountId)!;
-  return { ...before, ...(change.name ? { name: change.name } : {}), ...(change.groupId ? { groupId: change.groupId } : {}), ...(change.pinned !== undefined ? { pinned: change.pinned } : {}) };
-}
+export const patchAccount = (svc: CloudAgentService, id: string, accountId: string, change: CloudAgentAgentPatch): Promise<CloudAccount> => patchAccountVia((m, p, b) => svc.call(id, m, p, b), accountId, change);
 
 export async function accountQuota(svc: CloudAgentService, id: string, accountId: string): Promise<CloudAccountQuota> {
   const q = normalizeQuotaAccount(await svc.call(id, "GET", `${accountPath(accountId)}/quota`));
@@ -134,6 +123,5 @@ export async function watchAccount(svc: CloudAgentService, id: string, accountId
 
 export async function createProject(svc: CloudAgentService, id: string, accountId: string, title?: string, ms?: number): Promise<CloudAgentProject> {
   const body = await withRotate(svc, id, accountId, () => svc.call(id, "POST", `${accountPath(accountId)}/projects`, title ? { title } : {}, ms));
-  const p = typeof body.project === "object" && body.project !== null ? (body.project as Record<string, unknown>) : {};
-  return { id: str(p.id), kind: str(p.kind) || "project", title: str(p.title) || title || "" };
+  return normalizeNewProject(body, title);
 }
