@@ -18,6 +18,7 @@ export const HXOA_SPARK_LEN = 30;
 export const HXOA_STEPS_MAX = 20;
 // Todo 含计划项与没挂计划的检查点步, 留宽一些
 export const HXOA_TODO_MAX = 60;
+export const HXOA_LINKS_MAX = 20;
 
 export type HxoaRun = { op: string; target: string; since: string };
 export type HxoaPlan = { steps: string[]; done: number; at: string };
@@ -32,6 +33,12 @@ export type HxoaAttn = { kind: HxoaAttnKind; at: string; text: string };
 export const HXOA_STEP_STATES = ["done", "current", "pending", "blocked"] as const;
 export type HxoaStepState = (typeof HXOA_STEP_STATES)[number];
 export type HxoaStep = { id?: string; title?: string; note?: string; state: HxoaStepState; src: string; summary?: string };
+// 提到的 issue / PR (hxoad 2.20+ links): title 与 state 等 GitHub 答复后才有
+export type HxoaLink = { repo: string; num: number; kind?: string; title?: string; state?: string; url: string; at: string };
+// 总览把它放哪段 (hxoad fate): 在做, 做完 (hidden 是做完超过阈值), 久没动归档, 主人移除
+export const HXOA_FATES = ["active", "done", "archived", "dismissed"] as const;
+export type HxoaFateStatus = (typeof HXOA_FATES)[number];
+export type HxoaFate = { status: HxoaFateStatus; hidden?: boolean };
 export type HxoaAgentActivity = {
   id: string;
   ws: string;
@@ -59,6 +66,11 @@ export type HxoaAgentActivity = {
   last_err?: HxoaAttn;
   // 老 hxoad 不给时为空
   steps?: HxoaStep[];
+  // 以下老 hxoad 不给: 登录会话名, 提到的 issue / PR, 结构化计划声明的 issue 地址, 总览分段
+  session?: string;
+  links?: HxoaLink[];
+  issue?: string;
+  fate?: HxoaFate;
 };
 // skipped: 不合契约被丢掉的 Agent, 每个一句指明字段的原因 (#1739); 一个 Agent 坏了不让整份活动作废
 export type HxoaActivity = { now: string; agents: HxoaAgentActivity[]; skipped?: string[] };
@@ -138,6 +150,19 @@ function step(v: unknown): HxoaStep | null {
   return { ...s("id"), ...s("title"), ...s("note"), state: v.state as HxoaStepState, src: v.src as string, ...s("summary") };
 }
 
+/** 一条 issue / PR; 缺字段的丢掉, 不让整份活动作废。 */
+function link(v: unknown): HxoaLink | null {
+  if (!isObj(v) || !isText(v.repo) || !isCount(v.num) || !isText(v.url) || !/^https:\/\//.test(v.url) || !isTime(v.at)) return null;
+  const s = (k: string) => (isText(v[k]) && v[k] ? { [k]: v[k] as string } : {});
+  return { repo: v.repo, num: v.num, ...s("kind"), ...s("title"), ...s("state"), url: v.url, at: v.at };
+}
+
+/** 认不出的分段 (更新的 hxoad) 当没给。 */
+function fateOf(v: unknown): HxoaFate | null {
+  if (!isObj(v) || !(HXOA_FATES as readonly unknown[]).includes(v.status)) return null;
+  return { status: v.status as HxoaFateStatus, ...(v.hidden === true ? { hidden: true } : {}) };
+}
+
 const count = (o: Obj, k: string, at: string): number => {
   if (!opt(o, k)) return 0;
   need(isCount(o[k]), `${at}.${k}`, "要是非负整数");
@@ -147,7 +172,7 @@ const count = (o: Obj, k: string, at: string): number => {
 function agent(v: unknown, at: string): HxoaAgentActivity {
   need(isObj(v), at, OBJ);
   const o: Obj = { ...(v as Obj) };
-  for (const k of ["files", "repos", "recent", "spark", "attention", "steps"]) o[k] = arr(o[k]);
+  for (const k of ["files", "repos", "recent", "spark", "attention", "steps", "links"]) o[k] = arr(o[k]);
   for (const k of ["id", "ws", "tok", "label", "agent"]) need(isText(o[k]), `${at}.${k}`, "要是字符串");
   need(Boolean(o.id), `${at}.id`, "不能为空");
   need(typeof o.home === "boolean", `${at}.home`, "要是布尔");
@@ -160,6 +185,9 @@ function agent(v: unknown, at: string): HxoaAgentActivity {
   need(!opt(o, "attention") || Array.isArray(o.attention), `${at}.attention`, "要是数组");
   const attention = opt(o, "attention") ? (o.attention as unknown[]).map((x, i) => attn(x, `${at}.attention[${i}]`)).filter((x): x is HxoaAttn => x !== null) : [];
   const lastErr = opt(o, "last_err") ? attn(o.last_err, `${at}.last_err`) : null;
+  const links = Array.isArray(o.links) ? (o.links as unknown[]).slice(0, HXOA_LINKS_MAX).map(link).filter((x): x is HxoaLink => x !== null) : [];
+  const issue = isObj(o.spec) && isText(o.spec.issue) && /^https:\/\//.test(o.spec.issue) ? o.spec.issue : "";
+  const fate = fateOf(o.fate);
   return {
     id: o.id as string,
     ws: o.ws as string,
@@ -184,6 +212,10 @@ function agent(v: unknown, at: string): HxoaAgentActivity {
     attention: attention.slice(0, HXOA_ATTN_KINDS.length),
     ...(lastErr ? { last_err: lastErr } : {}),
     ...(Array.isArray(o.steps) ? { steps: (o.steps as unknown[]).slice(0, HXOA_TODO_MAX).map(step).filter((x): x is HxoaStep => x !== null) } : {}),
+    ...(isText(o.session) && o.session ? { session: o.session } : {}),
+    ...(links.length ? { links } : {}),
+    ...(issue ? { issue } : {}),
+    ...(fate ? { fate } : {}),
   };
 }
 

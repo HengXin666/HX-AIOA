@@ -1,7 +1,7 @@
 {
   "name": "hx-aioa",
-  "version": "13.70",
-  "cli": "0.9.81",
+  "version": "13.71",
+  "cli": "0.9.82",
   "files": [
     "SKILL.md",
     "entries/weekly.md",

@@ -1,5 +1,5 @@
 // 配置与进度: ~/.hxaioa/config.json (服务地址 + 密钥, 权限 600) 与 state.json (每个群读到的位置, next 的本轮窗口)
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -19,10 +19,60 @@ export function readJson(path) {
   }
 }
 
+// 写入先落临时文件再 rename (#30999): 别的进程任何时候读到的都是整份旧文件或整份新文件, 不会读到截断一半的
 export function writeJson(path, value) {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(value, null, 2), { mode: PRIVATE });
-  chmodSync(path, PRIVATE);
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: PRIVATE });
+  chmodSync(tmp, PRIVATE);
+  renameSync(tmp, path);
+}
+
+const LOCK_STALE_MS = 10_000;
+const LOCK_WAIT_MS = 5_000;
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+function withLock(path, fn) {
+  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  const lock = `${path}.lock`;
+  const until = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      closeSync(openSync(lock, "wx", PRIVATE));
+      break;
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      const age = (() => { try { return Date.now() - statSync(lock).mtimeMs; } catch { return 0; } })();
+      if (age > LOCK_STALE_MS || Date.now() > until) rmSync(lock, { force: true });
+      else sleep(5 + Math.random() * 20);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+/**
+ * 读改写一份 JSON (#30999): 加锁串行, 读不出 (文件坏了) 就报错而不是当成空对象写回去,
+ * 否则监听写游标这类小改动会把同一文件里的登录令牌整个冲掉。
+ */
+export function updateJson(path, fn) {
+  return withLock(path, () => {
+    let cur = {};
+    if (existsSync(path)) {
+      const raw = readFileSync(path, "utf8");
+      try {
+        cur = JSON.parse(raw);
+      } catch {
+        throw new Error(`${path} 不是合法 JSON, 没有改动它 (免得覆盖里面的登录); 检查后修好或删掉重登`);
+      }
+    }
+    const next = fn(cur);
+    writeJson(path, next);
+    return next;
+  });
 }
 
 /** 环境变量优先 (AIOA_SERVER / AIOA_KEY / AIOA_CHANNEL), 其次配置文件。skill 为已装的 { setup, skills, dir }。 */
@@ -34,7 +84,7 @@ export function loadConfig() {
 }
 
 export function saveConfig(cfg) {
-  writeJson(CONFIG, { ...readJson(CONFIG), ...cfg });
+  updateJson(CONFIG, (c) => ({ ...c, ...cfg }));
 }
 
 export const configPath = CONFIG;
@@ -47,45 +97,48 @@ export function loadState() {
 
 /** watch --window 的截止时间 (ms): 跨多次调用累计等待, 0 清掉。 */
 export function saveUntil(until) {
-  const s = { ...readJson(STATE) };
-  if (until) s.until = until;
-  else delete s.until;
-  writeJson(STATE, s);
+  updateJson(STATE, (s) => {
+    if (until) s.until = until;
+    else delete s.until;
+    return s;
+  });
 }
 
 /** next 的本轮: { started, at, until }; null 清掉 (本轮结束)。 */
 export function saveRound(round) {
-  const s = { ...readJson(STATE) };
-  if (round) s.round = round;
-  else delete s.round;
-  writeJson(STATE, s);
+  updateJson(STATE, (s) => {
+    if (round) s.round = round;
+    else delete s.round;
+    return s;
+  });
 }
 
 /** feedback --new 的游标: 按 服务地址|群 存, 只在打印之后前进。 */
 export function saveFeedbackCursor(key, cursor) {
-  const s = readJson(STATE);
-  s.feedback = { ...(s.feedback ?? {}), [key]: String(cursor) };
-  writeJson(STATE, s);
+  updateJson(STATE, (s) => ({ ...s, feedback: { ...(s.feedback ?? {}), [key]: String(cursor) } }));
 }
 
 /** 已通知过 hxoa 的最大 seq (#734), 同一条重复交付不再通知。 */
 export function saveHxoaSeq(seq) {
-  writeJson(STATE, { ...readJson(STATE), hxoa: seq });
+  updateJson(STATE, (s) => ({ ...s, hxoa: seq }));
 }
 
 /** 记下读到的位置: 每个群一个 head, last 为见过的最大 seq (长连补发用)。 */
 export function saveHead(channel, seq) {
-  const s = readJson(STATE);
-  s.heads = s.heads ?? {};
-  s.last = s.last ?? 0;
-  if (channel) s.heads[channel] = Math.max(s.heads[channel] ?? 0, seq);
-  s.last = Math.max(s.last, seq);
-  writeJson(STATE, s);
+  updateJson(STATE, (s) => {
+    s.heads = s.heads ?? {};
+    s.last = s.last ?? 0;
+    if (channel) s.heads[channel] = Math.max(s.heads[channel] ?? 0, seq);
+    s.last = Math.max(s.last, seq);
+    return s;
+  });
 }
 
 /** 外接令牌 (#266): { profiles: { 名字: { server, token, id, name, cursor } } }, 和定时巡群云 Agent 的群密钥分开存。 */
 export const loadCtx = () => readJson(CTX);
-export const saveCtx = (c) => writeJson(CTX, c);
+/** 改一个配置档 (#30999): 只合并 patch, 锁内重读整份文件, 别的档和本档其他字段 (令牌) 原样保留。 */
+export const saveCtxProfile = (name, patch) =>
+  updateJson(CTX, (c) => ({ ...c, profiles: { ...(c.profiles ?? {}), [name]: { ...(c.profiles?.[name] ?? {}), ...patch } } }));
 export const ctxPath = CTX;
 
 /** 简报缓存: next 按版本只在变化时拿全文。 */

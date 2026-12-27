@@ -148,7 +148,7 @@ private val TOPIC_RX = mapOf(
 
 /** 议题内页: 顶上议题卡 (展开, 带改动记录), 议题里的消息, 输入框上方 "发到议题"。 */
 @Composable
-private fun TopicRoom(plus: Boolean = false, react: Boolean = false) {
+private fun TopicRoom(plus: Boolean = false, react: Boolean = false, open: Boolean = false) {
     val room = remember {
         ChatRoomState(ME) { "12:40" }.apply {
             listOf(
@@ -178,7 +178,7 @@ private fun TopicRoom(plus: Boolean = false, react: Boolean = false) {
     }
     ChatRoom(
         room, handler, WHITE.title,
-        banner = { TopicPanelView(WHITE, true, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
+        banner = { TopicPanelView(WHITE, open, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
         composerTop = { TopicSendLabel(WHITE.title) },
         actions = { HxButton("结议题", {}, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done") },
     )
@@ -277,10 +277,18 @@ class TopicShotTest {
 
     @Test fun 议题列表_全部_亮色() = shot("05-list-all-light", dark = false) { ListPage(TopicFilter.All) }
 
+    // 议题卡默认收成一行 (#30230, 同 Web PinnedLine): 只写 现在: ..., 改动记录跟着收
     @Test fun 议题内页_暗色() = shot("06-room-dark", test = {
         onNodeWithText(Topics.SEND_LABEL).assertExists()
-        onNodeWithText("改动记录").assertExists()
+        onAllNodesWithText("改动记录").assertCountEquals(0)
+        onAllNodesWithText("目标").assertCountEquals(0)
     }) { TopicRoom() }
+
+    // 点开议题卡: 分类, 目标, 现在, 来龙去脉, 引用, 关联, 参与, 下面改动记录
+    @Test fun 议题内页_展开_暗色() = shot("06-room-open-dark", test = {
+        onNodeWithText("改动记录").assertExists()
+        onNodeWithText("目标").assertExists()
+    }) { TopicRoom(open = true) }
 
     @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }
 

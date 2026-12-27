@@ -11,7 +11,7 @@ export type KitOverlaySize = "sm" | "md" | "lg" | "desk" | "full";
 export type KitOverlayAction = { label: string; onClick?: () => void; disabled?: boolean; danger?: boolean };
 
 const DIALOG_W: Record<KitOverlaySize, string> = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", desk: "h-[min(88vh,56rem)] w-[min(92vw,72rem)] max-w-[min(92vw,72rem)] sm:max-w-[min(92vw,72rem)]", full: "h-[90vh] w-[92vw] max-w-[92vw] sm:max-w-[92vw]" };
-const DRAWER_W: Record<KitOverlaySize, string> = { sm: "w-[320px] sm:max-w-[320px]", md: "w-[28rem] sm:max-w-[28rem]", lg: "w-[44rem] sm:max-w-[44rem]", desk: "w-[min(92vw,60rem)] sm:max-w-none", full: "w-[min(92vw,1100px)] sm:max-w-none" };
+const DRAWER_W: Record<KitOverlaySize, string> = { sm: "w-[320px] max-w-full sm:max-w-[320px]", md: "w-[28rem] max-w-full sm:max-w-[28rem]", lg: "w-[44rem] max-w-full sm:max-w-[44rem]", desk: "w-[min(92vw,60rem)] sm:max-w-none", full: "w-[min(92vw,1100px)] sm:max-w-none" };
 const CANCEL = "取消";
 const EDGE_PX = 16;
 // 换尺寸的放大: 短, 末尾略冲过一点再落定; 只动 transform
