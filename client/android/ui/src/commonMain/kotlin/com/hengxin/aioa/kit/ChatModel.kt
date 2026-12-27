@@ -54,9 +54,9 @@ data class ChatMsg(
     val at: List<String> = emptyList(),
 )
 
-/** 引用兜底: 被回复的那条没加载时显示的名字与摘要。 */
+/** 引用兜底: 被回复的那条没加载时显示的名字与摘要; whole 整句画出不省略 (收进回合卡卡顶的那条, #28146)。 */
 @Immutable
-data class ChatQuote(val name: String, val text: String)
+data class ChatQuote(val name: String, val text: String, val whole: Boolean = false)
 
 /** 对方 (人) 当前在做什么: 标题栏副标题与线程底部的小泡都读它。 */
 enum class PeerActivity { Away, Viewing, Typing }

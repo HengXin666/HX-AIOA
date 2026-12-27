@@ -138,7 +138,7 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<Str
             append(ChatMsg("t-lin", LIN, "NAS 首页先调研一下再定稿", hm(first - 2 * MIN_MS), divider = "今天 ${hm(first - 2 * MIN_MS)}"), animate = false)
             // 收进回合卡卡顶 (#28146) 时那条不在群流里, 卡的引用照兜底画整句 (同 App GroupRoom.askQuote)
             if (!folded) append(ChatMsg("t0", ME, ask, hm(first - MIN_MS / 2)), animate = false)
-            cards.forEach { append(ChatMsg("t-$it", HARK, "回合卡", hm(turnOpen(it)), replyTo = "t0", quote = ChatQuote(if (folded) "HX · $ASK_FOLDED" else "HX", ask)), animate = false) }
+            cards.forEach { append(ChatMsg("t-$it", HARK, "回合卡", hm(turnOpen(it)), replyTo = "t0", quote = ChatQuote(if (folded) "HX ${hm(first - MIN_MS / 2)} · $ASK_FOLDED" else "HX", ask, whole = folded)), animate = false) }
             names = true; subtitle = "3 人在线"
         }
     }
@@ -321,7 +321,7 @@ class MsgCardShotTest {
     @Test fun 回合卡_单艾特_改前() = shot(true, "12-ask-before", { TurnRoom(listOf("done")) }, TURN_DONE_H)
 
     @Test fun 回合卡_单艾特收进卡顶() = shot(true, "12-ask-folded", { TurnRoom(listOf("done"), folded = askFolded(listOf(HARK_SID))) }, TURN_DONE_H) {
-        onNodeWithText("HX · $ASK_FOLDED").assertExists()
+        onNodeWithText("· $ASK_FOLDED", substring = true).assertExists()
         onAllNodesWithText("@Hark", substring = true).assertCountEquals(1)
     }
 

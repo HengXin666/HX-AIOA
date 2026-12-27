@@ -333,8 +333,8 @@ internal class GroupRoom(val room: ChatRoomState) {
 
 internal const val ASK_FOLDED = "收进回合卡"
 
-/** 卡顶的那句 (#28146): 发言人 · 收进回合卡, 下面是整句 (引用兜底按它画, 那条不在列表里)。 */
-internal fun askQuote(m: ServerFrame.Msg): ChatQuote = ChatQuote("${Names.of(m)} · $ASK_FOLDED", m.text)
+/** 卡顶的那句 (#28146): 发言人 时间 · 收进回合卡, 下面是整句不省略 (引用兜底按它画, 那条不在列表里)。 */
+internal fun askQuote(m: ServerFrame.Msg): ChatQuote = ChatQuote("${Names.of(m)} ${hhmm(m.ts)} · $ASK_FOLDED", m.text, whole = true)
 
 /** 群流里一条消息是不是议题卡 / 结论卡: (议题, 是不是结论卡)。 */
 internal fun topicOf(m: ServerFrame.Msg): Pair<Topic, Boolean>? =
