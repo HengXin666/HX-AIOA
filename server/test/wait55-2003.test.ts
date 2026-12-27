@@ -122,22 +122,27 @@ timed("listen: 客户端给的 wait 照旧 (老 CLI 25 秒不被拉长), 超上�
   }
 });
 
-timed("stream: 不带 wait 挂满 55 秒回首问的空批; 有事件的帧马上回", async () => {
+timed("stream: 不带 wait 挂满 55 秒回空批 (cursor = hello 的 head, 不再进 DO); 有事件的帧马上回", async () => {
   const f = fakeHub(() => emptyBatch());
   const url = new URL(`${BASE}/api/v1/ctx/stream?cursor=3`);
   const p = streamViaWorker(f.hub, new Request(url, { headers: H }), url, H);
+  await flush();
+  f.socks[0]!.frame({ t: "ctx_stream_hello", cursor: 3, head: 9 });
   assert.equal(await settledAt(p, 54.9), false);
   assert.equal(await settledAt(p, 0.1), true);
   assert.equal((await (await p)!.json()).cursor, 9);
-  assert.equal(plain(f.calls), 1);
+  assert.equal(plain(f.calls), 0, "空等一轮 DO 只进 WS 一次 (#23241)");
 
-  const g = fakeHub((_u, n) => (n === 0 ? emptyBatch() : json({ events: [{ cursor: 10 }], cursor: 10, head: 10 })));
+  const g = fakeHub(() => json({ events: [{ cursor: 10 }], cursor: 10, head: 10 }));
   const q = streamViaWorker(g.hub, new Request(url, { headers: H }), url, H);
+  await flush();
+  g.socks[0]!.frame({ t: "ctx_stream_hello", cursor: 3, head: 9 });
   assert.equal(await settledAt(q, 2), false);
   g.socks[0]!.frame({ t: "ctx_stream", events: [{ cursor: 10 }], cursor: 10 });
   await flush();
   assert.equal(await settledAt(q, 0), true);
   assert.deepEqual((await (await q)!.json()).events, [{ cursor: 10 }]);
+  assert.equal(plain(g.calls), 1);
 });
 
 timed("stream: 连不上 DO 的 WS 时睡 25 秒回空批, 不跟着 55 秒", async () => {
