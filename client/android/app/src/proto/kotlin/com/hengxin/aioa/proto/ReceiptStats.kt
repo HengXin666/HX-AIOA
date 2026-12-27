@@ -78,4 +78,7 @@ object ReceiptStats {
 
     /** 同协议 receiptUnjudgedText: 有落定早于判定记录的回合就写明不计。 */
     fun unjudgedText(n: Int): String = if (n > 0) " · 另有 $n 回合落定早于判定记录, 不计" else ""
+
+    /** 同协议 receiptUnjudgedEmptyText: 窗口里只剩没记判定的回合时的空态, 不说 "没有回合"。 */
+    fun emptyText(d: ReceiptStatsData): String = d.totals?.unjudged?.takeIf { it > 0 }?.let { "近 3 天的 $it 个桥接回合都落定在判定记录上线前, 不计入回执覆盖率; 之后落定的回合才起算。" } ?: EMPTY
 }

@@ -60,6 +60,9 @@ export function receiptTotalText(s: Pick<ReceiptStats, "agents" | "totals">): st
 /** 没记判定的回合 (#1736 二期): 有就在合计后面写明不计, 没有不写。 */
 export const receiptUnjudgedText = (n?: number): string => (n ? ` · 另有 ${n} 回合落定早于判定记录, 不计` : "");
 
+/** 窗口里只剩没记判定的回合 (#1736 二期): 空态写明几个不计, 不说 "没有回合"。 */
+export const receiptUnjudgedEmptyText = (n: number): string => `近 3 天的 ${n} 个桥接回合都落定在判定记录上线前, 不计入回执覆盖率; 之后落定的回合才起算。`;
+
 // 每日汇总 (#1736) 一小时的计数数组: 应回执回合, 发了回执的, 省下等待 (分)
 export const RECEIPT_DAY_WIDTH = 3;
 export type ReceiptTurn = { room: string; done: number; got: boolean; savedMs: number };
