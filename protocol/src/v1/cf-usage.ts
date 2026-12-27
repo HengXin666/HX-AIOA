@@ -97,7 +97,8 @@ export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWri
 // actMs 全部入口区间并集 (该实例这一小时 DO 在跑入口的毫秒), actEnd 同 e; cold 冷唤醒次数 (= 各入口 c 之和); alarmW 这一小时 setAlarm 计的行写 (alarm.set 语句)
 export type CfActEntry = { ms: number; c: number; e: number };
 // 溢出按入口 (#1493): 语句行封顶后挤出去的, 按入口合计 (键为入口, 超 24 个入口并进 "其他"); stmt/plugin 是并进来的最重 (r + 50w) 一条, sr/sw 它自己的读写
-export type CfSqlRest = { n: number; r: number; w: number; stmt: string; plugin?: string; sr: number; sw: number };
+// by (#1983, 只在 "其他" 上): 并进来的每个入口的 [次数, 读, 写], 封顶 64 个入口 (满了淘汰最轻), 拆得开 "其他" 是哪些入口
+export type CfSqlRest = { n: number; r: number; w: number; stmt: string; plugin?: string; sr: number; sw: number; by?: Record<string, number[]> };
 // #1511: rest 满 24 个入口时淘汰最轻 (r + 50w) 的入口进 "其他", 所以 "其他" 只剩被淘汰的轻入口;
 // #1496 前的老格式 "其他 | 其他" 行读出时入口名换成 CF_SQL_LEGACY (存的不动), 与新的溢出分开
 export const CF_SQL_OTHER = "其他";
