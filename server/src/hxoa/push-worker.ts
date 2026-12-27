@@ -23,10 +23,10 @@ const HEADER_RETRY_AFTER = "Retry-After";
 // 进 Hub 的原因与连接 (#23241): 计量入口按 "回落 <原因> · <连接>" 拆, 看是哪台 hxoad 因为什么撑醒主 Hub
 const CONN_LABEL_MAX = 8;
 /** Worker 不能替 Hub 答的原因; 计量入口名的一段, 取值有界。 */
-export type PushWhy = "push_miss" | "push_sig" | "push_body" | "push_unchained" | "push_changed" | "push_nokeep" | "push_stale" | "push_event";
+export type PushWhy = "push_miss" | "push_sig" | "push_body" | "push_unchained" | "push_step" | "push_lane" | "push_ws" | "push_nokeep" | "push_stale" | "push_event";
 
 // base: 去掉在线点的指纹, 和 sig 一起比出 "只有在线点变了"; held: 本实例看到的上一拍是缓过的, 这一拍不再缓
-type Known = { secret: string; sig?: string; base?: string; held?: boolean; beatAt?: number; keepaliveS?: number; hubAt: number; seen: Set<string> };
+type Known = { secret: string; sig?: string; base?: string; wsSig?: string; laneSig?: string; held?: boolean; beatAt?: number; keepaliveS?: number; hubAt: number; seen: Set<string> };
 
 export class PushWorkerCache {
   private readonly m = new Map<string, Known>();
@@ -64,7 +64,11 @@ const parse = (raw: Uint8Array): HxoaPushBody | null => {
 };
 
 const baseSig = (msg: HxoaHeartbeat): string => beatSig({ ...msg, workspaces: msg.workspaces.map((w) => ({ ...w, online: [] })) });
-const beatMark = (msg: HxoaHeartbeat) => ({ sig: beatSig(msg), base: baseSig(msg), beatAt: msg.at, ...(msg.keepaliveS !== undefined ? { keepaliveS: msg.keepaliveS } : {}) });
+// 可见内容变了的哪一类 (#23241 方案 C 定账): 工作区名单 (不含在线点), 代理的生命周期 (有哪些, 状态), 剩下的只是步骤进度
+const wsSig = (msg: HxoaHeartbeat): string => beatSig({ ...msg, lanes: [], workspaces: msg.workspaces.map((w) => ({ ...w, online: [] })) });
+const laneSig = (msg: HxoaHeartbeat): string => beatSig({ ...msg, workspaces: [], lanes: msg.lanes.map(({ step: _s, stepTitle: _t, ckpt: _c, ...l }) => l) });
+const beatMark = (msg: HxoaHeartbeat) => ({ sig: beatSig(msg), base: baseSig(msg), wsSig: wsSig(msg), laneSig: laneSig(msg), beatAt: msg.at, ...(msg.keepaliveS !== undefined ? { keepaliveS: msg.keepaliveS } : {}) });
+const changedWhy = (k: Known, msg: HxoaHeartbeat): PushWhy => (k.wsSig !== wsSig(msg) ? "push_ws" : k.laneSig !== laneSig(msg) ? "push_lane" : "push_step");
 
 // Hub 3 分钟内收过这台: 心跳还在往 Hub 走, 只动在线点的令牌事件能并进下一次心跳 (令牌事件本来就不刷新判在线的时刻, 吞掉不影响在线)
 const hubFresh = (k: Known, now: number) => now - k.hubAt <= HXOA_PUSH_OFFLINE_MS;
@@ -84,7 +88,7 @@ function absorb(k: Known, msg: HxoaPushMsg, now: number): true | "hold" | "repla
     const chained = k.sig !== undefined && k.beatAt !== undefined && msg.at - k.beatAt < BEAT_CHAIN_MS;
     if (!chained) return "push_unchained";
     const same = k.sig === beatSig(msg);
-    const r: true | "hold" | PushWhy = same ? (fresh(k, now) ? true : k.keepaliveS === undefined ? "push_nokeep" : "push_stale") : k.held !== true && holdFresh(k, now) && k.base === baseSig(msg) ? "hold" : "push_changed";
+    const r: true | "hold" | PushWhy = same ? (fresh(k, now) ? true : k.keepaliveS === undefined ? "push_nokeep" : "push_stale") : k.held !== true && holdFresh(k, now) && k.base === baseSig(msg) ? "hold" : changedWhy(k, msg);
     if (r === true || r === "hold") Object.assign(k, { beatAt: msg.at, held: r === "hold" });
     return r;
   }
@@ -151,7 +155,7 @@ export async function hxoaPushViaWorker(hub: HubStub, req: Request, url: URL, he
   else {
     const prev = cache.get(conn);
     const msg = body?.msgs.filter((m): m is HxoaHeartbeat => m.type === "heartbeat").at(-1);
-    const beat = msg ? beatMark(msg) : prev && prev.secret === secret ? { sig: prev.sig, base: prev.base, held: prev.held, beatAt: prev.beatAt, keepaliveS: prev.keepaliveS } : {};
+    const beat = msg ? beatMark(msg) : prev && prev.secret === secret ? { sig: prev.sig, base: prev.base, wsSig: prev.wsSig, laneSig: prev.laneSig, held: prev.held, beatAt: prev.beatAt, keepaliveS: prev.keepaliveS } : {};
     cache.set(conn, { secret, hubAt: now, seen: prev?.seen ?? new Set(), ...beat } as Known);
   }
   if (!res.headers.has(HEADER_HXOA_NEXT)) return res;
