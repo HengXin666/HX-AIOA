@@ -6,7 +6,7 @@ import { noteWholeQuota, quotaBookOf, quotaFailText, rememberQuota, resetKnownQu
 import { applyRelayReads, applyRelayWhole, resetFill } from "../src/ctx/quota-fill";
 import { agents } from "../src/ctx/agents-route";
 import { agentsMirrorOf } from "../src/ctx/agents-mirror-of";
-import { markQuotaOut } from "../src/ctx/quota-out";
+import { markQuotaOut, resetRecycled } from "../src/ctx/quota-out";
 import { resetQuotaReadings } from "../src/ctx/quota-watch";
 import { CtxStore } from "../src/ctx/store";
 import { memSql } from "./sql";
@@ -36,20 +36,22 @@ function gateway() {
   };
   const used: Record<string, number> = { a1: 40, a2: 10, a3: 95, a4: 20 };
   const quota = () => ({ ok: true, quotas: Object.entries(used).map(([accountId, dailyUsed]) => ({ accountId, quota: { dailyUsed: dailyUsed * 100_000, dailyLimit: 10_000_000 } })) });
+  const calls: string[] = [];
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname.replace("/api/v1", "");
     const k = `${init?.method ?? "GET"} ${path}`;
+    calls.push(k);
     if (k === "GET /health") return Response.json({ ok: true });
     if (k === "GET /workspace") return Response.json({ ok: true, workspace: ws });
     if (k === "GET /quota") return Response.json(quota());
     if (k === "POST /workspace/metadata") return Response.json({ ok: true });
     return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
   }) as typeof globalThis.fetch;
-  return { ws, used, quota, fetch };
+  return { ws, used, quota, fetch, calls };
 }
 
 async function setup() {
-  resetKnownQuota(), resetQuotaReadings(), resetFill();
+  resetKnownQuota(), resetQuotaReadings(), resetFill(), resetRecycled();
   const gw = gateway();
   const sql = memSql();
   const svc = new CloudAgentService(env, sql, "t_gateway", gw.fetch, "t_sent", "t_delivery", ISSUER);
@@ -205,4 +207,24 @@ test("#1766 整份没熔断时 hxoad 直取整份: 读副本照主 DO 合成逐�
   await applyRelayWhole(t.core, ISSUER, [{ gateway: t.id, accounts: t.gw.quota(), at, out: [] }, { gateway: "别人的", accounts: t.gw.quota(), at }], new Set([t.id]), Date.now());
   assert.equal(wholeQuotaOff(ISSUER, t.id), false, "整份取成解除熔断");
   assert.equal(quotaBookOf(ISSUER, t.id).rows.get("a2")?.at, at, "读数照取到的时刻记");
+});
+
+test("#2009 网关收了移组提交仍留原组: 30 分钟内主 DO 不再重写分组, 读副本不再回落且与主 DO 逐字一致, 到点再移一次", async () => {
+  const t = await setup();
+  t.gw.used.a4 = 100;
+  t.seed();
+  assert.deepEqual(await t.replica({ quota: true }), { fallback: "recycle" }, "没提交过: 主 DO 会移组");
+  const meta = () => t.gw.calls.filter((k) => k === "POST /workspace/metadata").length;
+  const first = await t.do_("?quota=1");
+  assert.equal(meta(), 1, "第一次照旧提交移组");
+  assert.equal(t.gw.ws.bots[3]!.groupId, "g2", "假网关收下提交但没改 (线上 BotArk 现状)");
+  const calls = t.gw.calls.length;
+  same(await t.do_("?quota=1"), first);
+  assert.equal(meta(), 1, "提交过的 30 分钟内不再重写整份分组");
+  assert.ok(!t.gw.calls.slice(calls).some((k) => k.endsWith("/runs") || k === "POST /workspace/metadata"), "也不再为它查在跑与工作区");
+  same(await t.do_("?quota=1"), reply(await t.replica({ quota: true }), "提交过的不回落"));
+  const src = await t.srcOf();
+  assert.ok(src.mirror.recycled?.some((x) => x.agentId === "bot4" && x.until > Date.now()), "镜像带上提交记录");
+  src.mirror.recycled = src.mirror.recycled!.map((x) => ({ ...x, until: Date.now() - 1 }));
+  assert.deepEqual(composeAgents(src, { quota: true }, Date.now()), { fallback: "recycle" }, "过了 30 分钟副本照旧回落, 主 DO 再移一次");
 });

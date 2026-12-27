@@ -8,7 +8,7 @@ import type { Core } from "../core";
 import { runsOf } from "../cloud-agent/bridge-runs";
 import { failWindow, refusedOf } from "./dispatch-fail";
 import { fillPlan } from "./quota-fill";
-import { marksOf } from "./quota-out";
+import { marksOf, recycledOf } from "./quota-out";
 import { grantOwnerOf } from "./store-gone";
 
 // 人员池读副本 (#1803): 颁发人调度状态与额度读数簿的镜像 (读副本合成用), 推送见 agents-mirror.ts
@@ -42,6 +42,7 @@ export async function agentsMirrorOf(core: Core, g: CtxGrant, now = Date.now()):
     }),
     runs,
     marks: marksOf(g.uid, now),
+    recycled: recycledOf(g.uid, now),
     books: list.map((x) => bookMirror(g.uid, x.id, fillPlan(g.uid, x.id), now)),
     // 近 3 天, 与 ctx agents?pick=1 和调度统计同一口径 (#1736)
     fails: failWindow(core, () => true, now, (gid) => grantOwnerOf(core, gid) === g.uid).counts,

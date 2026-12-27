@@ -25,6 +25,8 @@ export type AgentsMirror = {
   refused: { gateway: string; agentId: string; r: CtxAgentRefused }[];
   runs: Record<string, AgentsRun[]>;
   marks: { gateway: string; agentId: string; until: number }[];
+  // 移出待命池近期提交过的 (#2009), 到 until 前主 DO 不重移, 副本也不为它回落; 旧主 DO 不带
+  recycled?: { gateway: string; agentId: string; until: number }[];
   books: AgentsBook[];
   fails: Record<DispatchFailKind, number>;
   // ctx.dispatch.agents / pick / recycle 对这把令牌只有 core
@@ -142,7 +144,8 @@ export function composeAgents(src: AgentsSrc, q: AgentsQuery, now: number, done:
       const want = new Set(out);
       const bridged = new Set(m.targets.filter((g) => g.gateway === gw.id && g.expires > now).map((g) => g.agentId));
       const running = (m.runs[gw.id] ?? []).filter((x) => now <= x.until);
-      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running))) return { fallback: "recycle" };
+      const held = new Set((m.recycled ?? []).filter((x) => x.gateway === gw.id && x.until > now).map((x) => x.agentId));
+      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running, held))) return { fallback: "recycle" };
     }
   }
   const all = lists.flat();
