@@ -11,7 +11,7 @@ export function filesUnder(repo, dir, exts) {
   return repo.all.filter((f) => f.startsWith(`${dir}/`) && exts.some((e) => f.endsWith(e)) && !f.split("/").some((p) => SKIP.includes(p)));
 }
 
-const CONST_RE = /(?:export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[^=]+)?=\s*(`[^`]*`|"[^"\n]*"|'[^'\n]*'|[A-Z_][A-Z0-9_]*\s*\+\s*"[^"\n]*")\s*(?:as const)?\s*;?/g;
+const CONST_RE = /(?:export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[^=]+)?=\s*(`[^`]*`|"[^"\n]*"|'[^'\n]*'|[A-Z_][A-Z0-9_]*\s*\+\s*"[^"\n]*"|[A-Z_][A-Z0-9_]*(?=\s*;))\s*(?:as const)?\s*;?/g;
 
 // 从生成的路径常量 (cli/src/paths.gen.mjs, gen:paths) 引入时的别名: import { A as B, C } from "./paths.gen.mjs"
 const GEN_IMPORT_RE = /import\s*\{([^}]*)\}\s*from\s*["'][^"']*paths\.gen\.mjs["']/g;
@@ -115,6 +115,8 @@ export function scanRoutes(repo, serverFiles, VAL) {
     ["*", v("PATH_DRIVE", "/{sub}"), "server/src/drive/worker.ts", "driveWorker"],
     ["GET", v("PATH_JOIN_PAGE"), "server/src/join-page.ts", "publicPage"],
     ["GET", v("PATH_AGENT_SETUP"), "server/src/agent-setup-page.ts", "publicPage"],
+    // 公开入口表 PUBLIC_ROUTES 里唯一的 GET (#1376): 同路径的 PUT 在插件路由表, 这条在表外
+    ["GET", v("PATH_GITHUB_TRACKED"), "server/src/api.ts", "PUBLIC_ROUTES"],
   ];
   for (const [method, path, file, expr] of special) routes.push({ method, path, expr, file, line: 0, special: true });
   return routes;
@@ -271,7 +273,15 @@ export function androidCallerPaths(repo) {
 }
 
 /** 全部采集: 常量, 路由, 五端调用方。 */
+// 同一个 Repo 只扫一次: 路由对照与文档对照两组共用
+const COLLECTED = new WeakMap();
+
 export function collect(repo) {
+  if (!COLLECTED.has(repo)) COLLECTED.set(repo, collectOnce(repo));
+  return COLLECTED.get(repo);
+}
+
+function collectOnce(repo) {
   const proto = filesUnder(repo, "protocol/src", [".ts"]);
   const server = filesUnder(repo, "server/src", [".ts"]);
   const cli = filesUnder(repo, "cli/src", [".mjs", ".js"]);

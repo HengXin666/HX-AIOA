@@ -54,6 +54,11 @@ curl -fsSL -A hx-aioa-agent/1 https://你的域名/install.sh | sh -s -- --serve
 - 本期只有本机直连: 其它设备打开时显示 "只能审批"。局域网 (`--agent-listen 0.0.0.0:7841`) 从 https 页面连不了 `ws://`, 要等隧道。
 - 设置 → 已配对设备 可以删掉某台设备。
 
+配对与补拉的接口 (只给主账号, `server/src/api-agent-gui.ts`, 类型 `protocol/src/v1/agent-gui.ts`):
+
+- `POST /api/agent-gui/pair` `{ subject, password, device: { id, name, pub } }` → `AgPairResponse` `{ host, pub, routes, device }`: 复核主账号密码 (同终端票据的错锁), 设备公钥经探针长连转给这台主机, 最多等 10 秒主机回话。缺 `subject` 或设备字段不对 400, 主机不在线或没开 Agent 409, 主机没回 504。
+- `GET /api/agent-gui/inbox` → `AgInboxResponse` `{ cards, hosts }`: 没答的卡片 (按收到时间升序) 与主机列表, 离线回来补拉用。
+
 ## 4. 新会话
 
 新会话页: 选主机, 项目目录, Agent 实例 (首次启动探针写入 Claude Code / Codex / DSH 三个预设, 设置里可加自定义 ACP 命令与环境变量), 可选模型与权限模式, 发第一条消息就开始。

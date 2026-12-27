@@ -22,7 +22,7 @@
 | `--root <目录>` | 扫别的副本 (默认当前目录) |
 | `--self-test` | 每条规则一个小样本断言 (`tools/arch-patrol/selftest.mjs`) |
 
-JSON 顶层: `meta` (`schema: 2`, 生成时间, git HEAD, 列文件方式), `metrics` (分组固定), `notes` (算不出的项写原因, 该项为 `null`)。文件列表用 `git ls-files --cached --others --exclude-standard`, 拿不到时遍历目录, 都跳过 `node_modules` `dist`; "产品代码" 不含测试, 自测, mock, harness 与生成物 (`.gen.` 等, 是别处的副本, #1911)。
+JSON 顶层: `meta` (`schema: 3`, 生成时间, git HEAD, 列文件方式), `metrics` (分组固定), `notes` (算不出的项写原因, 该项为 `null`)。文件列表用 `git ls-files --cached --others --exclude-standard`, 拿不到时遍历目录, 都跳过 `node_modules` `dist`; "产品代码" 不含测试, 自测, mock, harness 与生成物 (`.gen.` 等, 是别处的副本, #1911)。
 
 ## 指标与测法
 
@@ -43,6 +43,8 @@ JSON 顶层: `meta` (`schema: 2`, 生成时间, git HEAD, 列文件方式), `met
 | `routes.broken` 的 `relay` | hxoad 读副本的调用 (#1911) | CLI 发给 hxoad 的 `/api/v1/...`, 对得上协议 `CTX_RELAY_*` (`/v1/aioa` 换成 `/api/v1`) 的单列 `relay`, 不计入断链 |
 | `routes.dead` 的 `external` | 仓外入口 | `routes.mjs` 的 `EXTERNAL`: 线上计量有调用而调用方在仓外 (curl, 旧版客户端, 服务端内部改写路径), 每条写出处与日期; 安卓 `listOf(API) + segs` 包装, 全限定对象常量, `"/$X/..?q"` 字面量算调用方 |
 | `routes.*` | 路由可达性 | 移植自 `routes-audit.py`: 路由表 × 五端 (web, android, cli, tools, agent 文档) 模板匹配; `dead` 去掉写死分发入口与人工核过的漏判, `e2eOnly` 只有 `tools/e2e-*`, `broken` 调用方有服务端无, `mechanisms` 自编正则的助手 + 手写分发, `twins` ctx 与群侧同后缀成对; `agentNotRunOp` (#1168 第 2 块) Agent 专用路由 (`/ctx/` `/chat-agent/`) 里对得上 `ops-agent.ts` 某行 http, 条目却没带 op id 或仓里没有 `runOp` 的条数 (`tools/arch-patrol/routes-op.mjs`) |
+| `docs.apiStale` | 文档写了服务端没有的接口 | 讲现状的文档 (docs/api, features, deploy, client, agent 指引, skills, 插件与提示词 md; 不含 docs/design 与 docs/process) 里写成 `方法 /api/...` 的, 服务端没有同方法同路径的路由; 占位 `{x}` `{中文}` `<x>`, 查询参数 `[?a=1]`, 可选段 `[/{id}]` 与末尾 `/...` 前缀都认; 标题含 "未实现" 或 "草案" 的小节不算; 开头有 `<!-- arch-patrol: upstream -->` 的上游接口文档不判 (`tools/arch-patrol/docs.mjs`) |
+| `docs.apiUndocumented` | 没有任何文档提到的接口 | 服务端 `/api` 路由 (不含 WS 升级) 在上面这些文档里一次都没被提到: 完整路径, docs/api 里省前缀的反引号短路径, 以及接着上一个完整路径写的 `.../x` 简写都算提到 |
 | `dup.cliWebSockets` | CLI 各写一套长连 | `cli/src` 含 `new WebSocket(` 的文件 |
 | `dup.legacyFiles` | 旧协议与一次性迁移 | src 下文件名含 legacy / compat / migrate |
 | `dup.pathConstCopies` | 手抄路径常量 | CLI 解析为 `/api` 的常量 + 安卓 `const val X = "api/v1…"`; 另记同协议值与安卓内部重复 |
@@ -50,6 +52,10 @@ JSON 顶层: `meta` (`schema: 2`, 生成时间, git HEAD, 列文件方式), `met
 | `dup.kernelPluginIdFiles` | 内核点名插件 | 引用协议 `*PLUGIN*` id 常量的 server/src 文件, 排除插件自有目录 |
 | `size.over500` `size.near500` | 规范 4.1 行数 | 代码文件换行数 >500 / 451-500; 门禁 `tools/check-lines.mjs` 同口径, >500 按文件棘轮, 451-500 的个数记 `lines-ratchet.json` 的 `near` 只减不增 (#1911) |
 | `plugins.matrix` | 官方插件逐个 | views 数, 客户端点名文件数, 专属界面目录文件数, everySec, `INSERT OR REPLACE`, 共享, CLI, 清单 actions |
+
+## schema 变更
+
+- schema 3 (#1144 文档面, 2026-12-27): 加 `docs` 组 (`apiStale` `apiUndocumented`); `routes.total` 多认公开入口表 `PUBLIC_ROUTES` 里的 `GET /github/tracked` (写死分发 14 → 15 条), 路径常量认 `export const A = B;` 别名 (原来解析不出的 `PATH_CLOUD_AGENT_ACCOUNT_PROJECTS` 现在能解析)。
 
 ## 每轮怎么比
 

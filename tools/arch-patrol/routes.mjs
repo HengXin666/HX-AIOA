@@ -152,7 +152,7 @@ export function routeMetrics(repo) {
   const unresolved = routes.filter((r) => r.path.startsWith("?"));
   return {
     metrics: {
-      total: { value: routes.length, how: "server/src 里 route()/r()/gh() 与 {method, path} 路由表条目, 加 14 条写死分发 (钩子正则, 旧接口, WS 升级, 健康检查, 文件直传, 网盘, 公开页); 路径按协议与服务端常量解析", files: new Set(routes.map((r) => r.file)).size, unresolved: unresolved.map(at), coverage, oneSide },
+      total: { value: routes.length, how: "server/src 里 route()/r()/gh() 与 {method, path} 路由表条目, 加 15 条写死分发 (钩子正则, 旧接口, WS 升级, 健康检查, 文件直传, 网盘, 公开页, 公开入口表的 GET); 路径按协议与服务端常量解析", files: new Set(routes.map((r) => r.file)).size, unresolved: unresolved.map(at), coverage, oneSide },
       dead: { value: dead.length, how: "web/android/cli/tools/agent 文档 五端都匹配不到调用方的路由 (模板匹配, 不分方法), 减去仓外与服务端签发入口 (写死分发与插件资源) 和人工核过的漏判", raw: raw.length, external: external.map(at), knownCallers: known.map(at), items: dead.map(at) },
       e2eOnly: { value: e2eOnly.length, how: "调用方只有 tools/e2e-*.mjs 的路由 (只有 tools 调用的总数另记 toolsOnly, 含探针 probe.mjs 这类产品脚本)", toolsOnly: toolsOnly.length, items: e2eOnly.map(at) },
       broken: { value: broken.out.length, how: "调用方有, 服务端无: 调用方路径 (不算相对拼接) 匹配不到任何路由, 也不是 {sub} 或某路由前缀; 对得上协议 CTX_RELAY_* (hxoad 读副本, /v1/aioa 换成 /api/v1) 的由 hxoad 答, 单列 relay 不计入", relay: broken.relay, items: broken.out },
