@@ -39,7 +39,7 @@ import { ApiFail } from "../http";
 import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } from "./rotate";
 import { registerHook, upgradeHook } from "./hook-events";
-import { retryStale, STALE_REV, withBase } from "./meta-rev";
+import { retryStale, STALE_REV, withBase } from "./meta-rev"; import { takeSeed } from "./ws-seed";
 import { addGroupPatch, applyPatch, findAgent, metaBody, removeGroupPatch, renameGroupPatch } from "./workspace";
 import { ensureColumns } from "../schema";
 import { HubRuns, type RunRow, type RunsVia } from "./run-hub";
@@ -410,7 +410,7 @@ export class CloudAgentService {
   /** 改分组 / Agent: 取快照叠改动并校验, 带基线 rev 提交; 落后重读重放一次 (#975); 返回叠好的快照, 不再回读。 */
   private mutate(id: string, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
     return retryStale(async () => {
-      const current = await this.workspace(id);
+      const current = takeSeed(this, id) ?? (await this.workspace(id));
       const patch = build(current);
       const next = applyPatch(current, patch);
       // 本次新建或改动的分组这次保留 (#1098), 没动的空分组同步时回收
