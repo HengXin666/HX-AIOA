@@ -351,6 +351,31 @@ test("#1974 兜底按 hxoad 最后回音顺延: 20 分钟时回调一次, 31 分
   assert.equal(env.fires, 1);
 });
 
+test("#23111 冷行接回 hxoad 带会话的回调: 当场重建并重交, 不起闹钟, 不出网取", async () => {
+  const env = fresh();
+  const { a, hark } = await begin(env, onC1);
+  const T0 = Date.now();
+  await pre(a, T0 + 100);
+  add(env, "m1", "user", { text: "转发" });
+  add(env, "r1", "assistant", { text: "段0" });
+  const T1 = T0 + 30_000;
+  await a.hook(T1);
+  const b = instance(env, onC1);
+  add(env, "r2", "assistant", { text: "段1" });
+  const T2 = T1 + 5 * 60_000;
+  const fetched = env.fetched;
+  const fires = env.fires;
+  await b.post(T2, { messages: env.raw });
+  const w = b.store.list()[0]!;
+  assert.equal(w.cold, undefined, "冷行当场重建");
+  assert.equal(w.vps, "c1", "重交给 hxoad");
+  assert.equal(env.handed.length, 2);
+  assert.deepEqual(texts(cardOf((await cards(b, hark))[0])), ["段0", "段1"], "用带来的会话接上");
+  assert.equal(env.fetched, fetched, "不出网取会话");
+  assert.equal(env.fires, fires);
+  assert.equal(w.next, T2 + CTX_BRIDGE_TIMEOUT_MS, "只留兜底");
+});
+
 test("#1974 冷行接回 hxoad: 回收后 hxoad 回调叫醒一次重建卡并重交, 之后的回调当场接, 只留 31 分钟兜底; hxoad 离线照旧 60 秒轮询", async () => {
   for (const online of [true, false]) {
     const env = fresh();
