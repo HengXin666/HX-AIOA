@@ -64,3 +64,54 @@ test("续命小时桶带上持有者, 合计等于续命", () => {
   assert.deepEqual(hours[T]!.hold, { 计量落边缘缓存: 300, [HOLD_IDLE]: 3_700 });
   assert.equal(hours[T]!.keepMs, 4_000);
 });
+
+// #1985: 出站 I/O 只记主机分不出谁发的, holdSite 再按调用链拆; hold 照旧, holdSite 是 hold 里带调用链那几项的拆分
+test("出站 I/O 按调用链细分进 holdSite: hold 不变, 同主机不同调用处分开记, 合计等于 hold 里那一项", () => {
+  const c = clock();
+  const h = new HoldTally(c.now);
+  const k = new KeepTally(h);
+  k.enter(T);
+  k.leave("a", T + 1_000);
+  c.at(1_000);
+  const a = h.open("fetch:botark", "accountQuota<cachedAccountQuota<pickFill");
+  c.at(1_400);
+  h.close(a);
+  const b = h.open("fetch:botark", "quotaMap<cachedQuota");
+  c.at(2_000);
+  h.close(b);
+  const t = h.open("timer:ProjectFeed.schedule");
+  c.at(2_100);
+  h.close(t);
+  k.enter(T + 3_000);
+  const hours: Record<string, CfSqlHour> = {};
+  k.into(hours);
+  assert.deepEqual(hours[T]!.hold, { "fetch:botark": 1_000, "timer:ProjectFeed.schedule": 100, [HOLD_IDLE]: 900 });
+  assert.deepEqual(hours[T]!.holdSite, { "fetch:botark @ accountQuota<cachedAccountQuota<pickFill": 400, "fetch:botark @ quotaMap<cachedQuota": 600 });
+});
+
+test("真 fetch 经装好的计量: 挂起带上调用链 (由近到远, 去掉计量自己的帧)", async () => {
+  const { installHolds, holds } = await import("../src/sql-meter-hold");
+  const g = globalThis as { fetch: typeof fetch };
+  const real = g.fetch;
+  g.fetch = (async () => new Response("ok")) as typeof fetch;
+  try {
+    installHolds();
+    async function gatewayCall() {
+      return fetch("https://botark.example/quota");
+    }
+    async function pickFillLike() {
+      return gatewayCall();
+    }
+    const spy = holds as unknown as { open: (l: string, s?: string) => number };
+    const seen: Array<[string, string | undefined]> = [];
+    const open = spy.open.bind(holds);
+    spy.open = (l, s) => (seen.push([l, s]), open(l, s));
+    await pickFillLike();
+    spy.open = open;
+    const hit = seen.find(([l]) => l === "fetch:botark.example");
+    assert.ok(hit, "记到了 fetch:主机");
+    assert.match(hit![1] ?? "", /^gatewayCall<pickFillLike/);
+  } finally {
+    g.fetch = real;
+  }
+});
