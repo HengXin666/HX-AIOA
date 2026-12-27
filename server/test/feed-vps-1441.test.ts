@@ -65,6 +65,7 @@ test("迁移后各路径 Hub 写 0 行: 一批已读, 本人读, Agent 增量, �
   const clock = { now: T0 };
   const { t, vps } = room(clock);
   assert.equal(await t.chats.feed.ready(t.core), true);
+  t.core.rooms.sharedGroups(); // 成员整份快照 (#2010) 部署后头一次写回 1 行, 跟信息流写法无关, 先建好
   const w = meterWrites(t.sql);
   const a = memberWho("u_a");
   const wrote = await call(t.core, FEED_SIGNAL_ROUTES, a, "POST", PATH, { patches: [{ group: CH, item: "x", state: "fav" }, { group: CH, item: "y", label: "noise" }] });

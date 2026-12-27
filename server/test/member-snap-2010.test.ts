@@ -40,3 +40,22 @@ test("#2010 群成员: 冷实例只读快照 1 行, 结果同直接合并; 加�
   }
   assert.equal(new RoomStore(raw, OWNER).member("g0", "u1")?.prefs.read, 42);
 });
+
+test("#2010 续 群成员: 快照没有时只按群问的冷实例也整张合并一次写回, 下一个冷实例只读 1 行", () => {
+  const raw = memSql();
+  const rooms = new RoomStore(raw, OWNER);
+  for (let g = 0; g < 7; g++) for (let u = 0; u < 8; u++) rooms.add(`g${g}`, `u${u}`, "member", g * 10 + u);
+  raw.exec("DELETE FROM cold_snap"); // 部署后头一次: 还没有快照
+  const a = meteredSql(raw);
+  const first = new RoomStore(a.sql, OWNER);
+  a.reset();
+  assert.equal(first.members("g2").length, 8);
+  assert.equal(first.members("g5").length, 8);
+  assert.equal(a.rowsRead(/room_member/), 56, "整张合并一次");
+  const b = meteredSql(raw);
+  const next = new RoomStore(b.sql, OWNER);
+  b.reset();
+  assert.deepEqual(next.members("g3"), new RoomStore(raw, OWNER).members("g3"));
+  assert.equal(b.rowsRead(/room_member/), 0);
+  assert.equal(b.rowsRead(/FROM cold_snap/), 1);
+});
