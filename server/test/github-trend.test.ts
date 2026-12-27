@@ -105,7 +105,8 @@ test("走势同步: 第一页带全部, 评论与我开的 Issue / PR 往前补�
   assert.ok(st.at);
   // 100 个 + 最近更新列表里的 PR_2 PR_3; 8 月的 PR_x 超出保留期不写
   assert.equal((await store.since(0)).filter((r) => r.kind === "pr").length, 102);
-  // 补完之后只要一页; 内容没变不写
+  // 补完之后只要一页 (缺口回补到上次拉取前 1 小时, 第一页就翻过了); 内容没变不写
+  st.gf = 1;
   asked.length = 0;
   const again = await trendStep(store, "t", st, NOW, 4, async (_t, v) => (asked.push(v), FULL));
   assert.equal(asked.length, 1);

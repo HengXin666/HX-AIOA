@@ -11,6 +11,9 @@ import { hasTable } from "../src/schema";
 import { meteredKv, meteredSql } from "./metered";
 import { FX_TREND_ROWS, trendFixture, trendPage } from "./github-trend-fixture";
 
+// 走势回应: 回补与评论都到底 (#2074 后续的缺口回补一页就收)
+const TREND_END = { data: { viewer: { back: { issueContributions: { pageInfo: { hasNextPage: false }, nodes: [] }, pullRequestContributions: { pageInfo: { hasNextPage: false }, nodes: [] } }, recent: { pageInfo: { hasPreviousPage: false }, nodes: [] } } } };
+
 // 走势搬进按周分块的 KV 快照: 改前每次唤醒 since() 读 ~4,100 行 gh_trend, 每 30 分钟同步一次读 ~380 行; 改后见下面各条
 const NOW = Date.now();
 const TZ = "Asia/Shanghai";
@@ -121,7 +124,7 @@ test("走势低频刷新: 定时同步 3 小时内不拉走势也不写快照; �
     const url = new URL(input);
     if (url.pathname === "/graphql") {
       if (String(init?.body ?? "").includes("starredRepositories")) trendCalls++;
-      return Response.json({ data: {} });
+      return Response.json(TREND_END);
     }
     if (url.pathname === "/user") return Response.json({ login: "me" });
     return Response.json([]);

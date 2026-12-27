@@ -12,8 +12,26 @@ const KEEP_MS = TREND_KEEP_MS;
 
 // ia / pa: 贡献集合里我开的 Issue / PR 往前翻的游标; 旧状态没有 iDone / pDone, 读到 undefined 就当没翻完 (#145)
 // errs (#2074): 上一次拉取里没拿到的部分, 全拿到时不写; 整轮失败时也记 (at 不动)
-export type TrendState = { at?: number; before?: string; cmtDone: boolean; ia?: string; pa?: string; iDone?: boolean; pDone?: boolean; errs?: GithubTrendError[] };
+// gap (#2074 后续): 历史补完后每次拉取都从最新一页往前翻, 翻到这个时刻为止 (上次拉取前 1 小时), 补上最近更新列表 (前 50 个) 盖不住的部分;
+// gf: 开过缺口回补的标记, 没有它的旧状态第一次往前补 TREND_REPAIR_MS (补 #2074 停更那两天)
+export type TrendState = { at?: number; before?: string; cmtDone: boolean; ia?: string; pa?: string; iDone?: boolean; pDone?: boolean; errs?: GithubTrendError[]; gap?: number; gf?: 1 };
 export const emptyTrend = (): TrendState => ({ cmtDone: false });
+
+// 缺口回补往前多翻的余量, 与旧状态第一次补多少天
+const GAP_MARGIN_MS = 3600_000;
+export const TREND_REPAIR_MS = 3 * DAY_MS;
+
+/** 开一次缺口回补: 三个游标从最新一页重来, 翻到 gap 为止 (旧状态没有 gf 时往前补 TREND_REPAIR_MS)。 */
+function openGap(state: TrendState, now: number): void {
+  state.gap = state.gf && state.at ? state.at - GAP_MARGIN_MS : now - TREND_REPAIR_MS;
+  state.gf = 1;
+  state.cmtDone = false;
+  state.iDone = false;
+  state.pDone = false;
+  delete state.before;
+  delete state.ia;
+  delete state.pa;
+}
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -28,6 +46,7 @@ const WHOLE: [GithubTrendPart, TrendKind][] = [["created", "repo"], ["starred", 
 export async function trendStep(store: TrendStore, token: string, state: TrendState, now: number, pages: number, fetcher: TrendFetcher = fetchTrend): Promise<number> {
   let wrote = 0;
   const errs: GithubTrendError[] = [];
+  if (state.at && state.gap === undefined && flagsDone(state)) openGap(state, now);
   for (let i = 0; i < Math.max(1, pages); i++) {
     const full = i === 0;
     const older = !state.cmtDone && Boolean(state.before);
@@ -56,6 +75,7 @@ export async function trendStep(store: TrendStore, token: string, state: TrendSt
     }
   }
   state.at = now;
+  if (state.gap !== undefined && flagsDone(state)) delete state.gap;
   if (errs.length) state.errs = errs;
   else delete state.errs;
   return wrote;
@@ -66,21 +86,29 @@ function advance(state: TrendState, page: TrendPage, now: number, failed: Set<Gi
   const c = page.cmt;
   if (!c || state.cmtDone || failed.has("comments")) return;
   if (c.before) state.before = c.before;
-  if (!c.more || (c.oldest !== undefined && c.oldest < now - TREND_HORIZON_MS)) state.cmtDone = true;
+  if (!c.more || (c.oldest !== undefined && c.oldest < floorOf(state, now))) state.cmtDone = true;
 }
 
 /** 贡献集合往前翻: 没有游标时从最新一页起, 到底或翻过 HORIZON 就停; 没拿到的部分不动。 */
 function advanceBack(state: TrendState, page: TrendPage, now: number, failed: Set<GithubTrendPart>): void {
   const step = (b: TrendPage["ic"], done: boolean | undefined, set: (after: string | undefined, done: boolean) => void) => {
     if (!b || done) return;
-    set(b.after, !b.more || !b.after || (b.oldest !== undefined && b.oldest < now - TREND_HORIZON_MS));
+    set(b.after, !b.more || !b.after || (b.oldest !== undefined && b.oldest < floorOf(state, now)));
   };
   if (!failed.has("issues")) step(page.ic, state.iDone, (a, d) => ((state.ia = a ?? state.ia), (state.iDone = d)));
   if (!failed.has("prs")) step(page.pc, state.pDone, (a, d) => ((state.pa = a ?? state.pa), (state.pDone = d)));
 }
 
-/** 历史是否补完: 评论与我开的 Issue / PR 都翻到底。 */
-export const trendDone = (st: TrendState | undefined): boolean => Boolean(st?.cmtDone && st.iDone && st.pDone);
+/** 往前翻到哪里为止: 缺口回补时到 gap, 否则到 HORIZON。 */
+const floorOf = (state: TrendState, now: number): number => state.gap ?? now - TREND_HORIZON_MS;
+
+const flagsDone = (st: TrendState | undefined): boolean => Boolean(st?.cmtDone && st.iDone && st.pDone);
+
+/** 历史是否补完 (给页面的 backfill.done): 评论与我开的 Issue / PR 都翻到底; 缺口回补中算补完 (98 天历史早就补过)。 */
+export const trendDone = (st: TrendState | undefined): boolean => st?.gap !== undefined || flagsDone(st);
+
+/** 还有没翻完的页 (补历史或缺口回补中): 定时同步每轮都拉, 不等 3 小时。 */
+export const trendPending = (st: TrendState | undefined): boolean => !flagsDone(st);
 
 const FIELDS = ["commits", "prOpened", "prMerged", "prClosed", "issueOpened", "issueClosed", "issueDropped", "prComments", "issueComments", "reviews"] as const;
 type Field = (typeof FIELDS)[number];

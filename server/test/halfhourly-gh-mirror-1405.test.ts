@@ -19,6 +19,9 @@ import { aspectHost } from "./hxoa-aspects";
 import { meteredKv, meteredSql } from "./metered";
 import { memSql } from "./sql";
 
+// 走势回应: 回补与评论都到底 (#2074 后续的缺口回补一页就收)
+const TREND_END = { data: { viewer: { back: { issueContributions: { pageInfo: { hasNextPage: false }, nodes: [] }, pullRequestContributions: { pageInfo: { hasNextPage: false }, nodes: [] } }, recent: { pageInfo: { hasPreviousPage: false }, nodes: [] } } } };
+
 // #1405 P3: halfHourly 在 hxoad GitHub 直连新鲜的账号上不碰 gh_* 表也不调 GitHub; 待办对账 rev 没变不整组读 pdata
 const OWNER = OWNER_UID;
 const HXOAD = "https://vps.example";
@@ -49,7 +52,7 @@ function fakeNet(h: Hxoad): void {
     }
     h.github++;
     h.paths.push(url.pathname);
-    if (url.pathname === "/graphql") return Response.json({ data: {} });
+    if (url.pathname === "/graphql") return Response.json(TREND_END);
     if (url.pathname === "/user") return Response.json({ login: "me" });
     if (url.pathname === "/repos/o/r") return Response.json({ full_name: "o/r", html_url: "https://github.com/o/r", stargazers_count: 1, default_branch: "main" });
     if (url.pathname.endsWith("/actions/runs")) return Response.json({ workflow_runs: [] });
