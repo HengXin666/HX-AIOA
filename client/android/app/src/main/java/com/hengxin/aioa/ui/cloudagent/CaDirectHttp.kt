@@ -57,6 +57,7 @@ internal class CaDirectHttp(private val context: Context, private val fetchKey: 
         var r = try { once(d, method, path, body) } catch (e: IOException) { throw markOff(gateway, e) }
         if (r.first == HTTP_UNAUTHORIZED) {
             CaKeys.drop(context, gateway)
+            CaRegistry.drop(context) // 主人密钥失效: 登记清单也作废 (#1737 P1), 下次重取
             d = fetchKey(gateway).also { CaKeys.put(context, gateway, it) }
             r = try { once(d, method, path, body) } catch (e: IOException) { throw markOff(gateway, e) }
         }

@@ -1,6 +1,11 @@
 import {
   ApiFail,
+  CLOUD_AGENT_MEDIA_MAX_BYTES,
+  CLOUD_AGENT_MEDIA_TIMEOUT_MS,
   CLOUD_AGENT_TIMEOUT_MS,
+  CLOUD_AGENT_UPSTREAM_ARTIFACTS,
+  cloudMediaTypeOk,
+  isCloudMediaRef,
   PATH_CLOUD_AGENT_DIRECT,
   cloudDirectFail,
   cloudDirectOps,
@@ -13,6 +18,7 @@ import {
 } from "@hx-aioa/protocol";
 import { api, ApiError, authChanged, currentUser, fill } from "./auth";
 import { caAdminKey, caAdminKeyDrop } from "./ca-key";
+import { caRegistryDrop } from "./ca-registry";
 
 // 主人读写直连网关 (#1737 v2 P2 P3): 经切点 cloud-agent.direct.route 定走哪台网关, 带缓存的管理密钥直调 <base>/api/v1/..., 不经 CF;
 // 只有直连连不上 (网关没放行本站跨域, 网络) 才回落旧 CF 代理, 这条接入记住 OFF_MS 内都走代理, 之后再试一次
@@ -89,6 +95,7 @@ function callOf(gateway: string, first: CloudAgentDirect): CloudDirectCall {
   return async (method, path, body, signal) => {
     let res = await once(method, path, body, signal);
     if (res.status === 401) {
+      caRegistryDrop(); // 主人密钥失效: 登记清单也作废 (#1737 P1), 下次重取
       key = await caKey(gateway, true);
       res = await once(method, path, body, signal);
     }
@@ -125,4 +132,31 @@ export async function via<T>(gateway: string, method: string, path: string, dire
     if (e instanceof ApiFail) throw new ApiError(e.status, e.message, e.code);
     throw e;
   }
+}
+
+/**
+ * 附件直取 (#1737 P3): 带管理密钥 GET <base>/api/v1/accounts/{id}/artifacts?ref=, 不经 Hub 代理; 401 重取密钥一次。
+ * 类型照代理只收 cloudMediaTypeOk 的 (blob 地址与本站同源, 不放 html / svg), 大小同代理上限;
+ * 拿不到路由, 引用不收, 连不上时 null (调用方走 Hub 代理); 网关回错 (404 等) 回 false。
+ */
+export async function directMedia(gateway: string, accountId: string, ref: string): Promise<Blob | null | false> {
+  const r = await directRoute({ gateway, role: "owner", method: "GET", path: CLOUD_AGENT_UPSTREAM_ARTIFACTS });
+  if (!r || !isCloudMediaRef(ref, r.key.base)) return null;
+  const url = (base: string) => `${base}${PREFIX}${CLOUD_AGENT_UPSTREAM_ARTIFACTS.replace("{accountId}", encodeURIComponent(accountId))}?ref=${encodeURIComponent(ref)}`;
+  const get = (k: CloudAgentDirect) => fetch(url(k.base), { headers: { Authorization: `Bearer ${k.token}` }, signal: AbortSignal.timeout(CLOUD_AGENT_MEDIA_TIMEOUT_MS) });
+  let res: Response;
+  try {
+    res = await get(r.key);
+    if (res.status === 401) {
+      caRegistryDrop();
+      res = await get(await caKey(gateway, true));
+    }
+  } catch (e) {
+    if (!(e instanceof Error && e.name === TIMEOUT)) markOff(gateway);
+    return null;
+  }
+  markOn(gateway);
+  if (!res.ok || !cloudMediaTypeOk(res.headers.get("content-type") ?? "")) return false;
+  const blob = await res.blob();
+  return blob.size <= CLOUD_AGENT_MEDIA_MAX_BYTES ? blob : false;
 }

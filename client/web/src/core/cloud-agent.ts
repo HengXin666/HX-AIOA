@@ -20,6 +20,7 @@ import {
   type CloudAccountList,
   type CloudAccountQuota,
   type CloudAgentGroup,
+  type CloudAgentGroupChange,
   type CloudProxy,
   type CloudProxyRotated,
   type CloudRun,
@@ -57,9 +58,11 @@ import {
   CLOUD_AGENT_UNGROUPED_NAME,
   CLOUD_AGENT_GROUP_DEPTH_MAX,
   CLOUD_AGENT_ROOT_GROUPS,
+  runsMerge,
 } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
 import { caKey, caKeyDrop, DirectOff, directOps, via } from "./ca-direct";
+import { caLocalRuns, caRunSent, caRunStopped } from "./ca-runs";
 
 // 云 Agent 网关 (插件 hengxin666.cloud-agent, #187, 对照安卓 ui/cloudagent): 访问令牌只在服务端, 这里只拿名字, 地址与转发结果
 export type CloudTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
@@ -164,7 +167,7 @@ export const caDirect = (id: string, force = false): Promise<CloudAgentDirect> =
 export const caHealth = (id: string) => via(id, "GET", "/health", (o) => o.health(), () => api<{ ok: boolean; version?: string }>(fill(PATH_CLOUD_AGENT_HEALTH, id)));
 export const caWorkspace = (id: string) => via(id, "GET", "/workspace", (o) => o.workspace(), () => api<CloudAgentWorkspace>(fill(PATH_CLOUD_AGENT_WORKSPACE, id)));
 export const caQuota = (id: string) => via(id, "GET", "/quota", (o) => o.quota(), () => api<CloudQuotaReport>(fill(PATH_CLOUD_AGENT_QUOTA, id)));
-export const caPatchAgent = (id: string, agentId: string, p: CloudAgentAgentPatch) => api<CloudAgent>(fill(PATH_CLOUD_AGENT_AGENT, id, agentId), json("PATCH", p));
+export const caPatchAgent = (id: string, agentId: string, p: CloudAgentAgentPatch) => via(id, "PATCH", "/workspace/metadata", (o) => o.patchAgent(agentId, p), () => api<CloudAgent>(fill(PATH_CLOUD_AGENT_AGENT, id, agentId), json("PATCH", p)));
 export const caProjects = (id: string, accountId: string): Promise<CloudAgentProject[]> =>
   via(id, "GET", "/accounts/{id}/projects", (o) => o.projects(accountId), async () => (await api<{ projects: CloudAgentProject[] }>(fill(PATH_CLOUD_AGENT_PROJECTS, id, accountId))).projects ?? []);
 
@@ -177,12 +180,30 @@ export async function caMessages(t: CloudTarget, limit?: number): Promise<CloudM
   return via(t.gateway, "GET", "/messages", (o) => o.agentMessages(t.agentId, { accountId: t.accountId, projectId: t.projectId }, limit), async () => (await api<{ messages: CloudMessage[] }>(path)).messages ?? []);
 }
 
-/** 发消息; 回复由调用方拿 messageId 轮询 reply 接口。 */
-export function caSend(t: CloudTarget, text: string): Promise<CloudAgentSent> {
-  if (t.accountId && t.projectId) {
-    return api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId), json("POST", { text }));
-  }
-  return api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId), json("POST", { text }));
+/**
+ * 发消息 (含运行中插话): 直连网关, 上游 403 换 IP 重试最多 3 次 (协议 withDirectRotate); 直连发出的本机记进行中 (ca-runs), 不经 CF 登记;
+ * 连不上才走旧代理 (服务端登记)。回复由事件流或调用方拿 messageId 取 reply。
+ */
+export async function caSend(t: CloudTarget, text: string): Promise<CloudAgentSent> {
+  let direct = false;
+  const r = await via<CloudAgentSent>(
+    t.gateway,
+    "POST",
+    "/messages",
+    async (o) => {
+      const s = t.accountId && t.projectId ? await o.sendToProject(t.accountId, t.projectId, text) : await o.sendToAgent(t.agentId, text);
+      direct = true;
+      return s as CloudAgentSent;
+    },
+    () =>
+      t.accountId && t.projectId
+        ? api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId), json("POST", { text }))
+        : api<CloudAgentSent>(fill(PATH_CLOUD_AGENT_MESSAGES, t.gateway, t.agentId), json("POST", { text })),
+  );
+  const accountId = r.accountId ?? t.accountId;
+  const projectId = r.projectId ?? t.projectId;
+  if (direct && r.messageId) caRunSent(t.gateway, { messageId: r.messageId, text, at: Date.now(), ...(accountId ? { accountId } : {}), ...(projectId ? { projectId } : {}), ...(t.agentId ? { agentId: t.agentId } : {}) });
+  return { ...r, ...(accountId ? { accountId } : {}), ...(projectId ? { projectId } : {}) };
 }
 
 export const caReply = (t: CloudTarget, messageId: string) =>
@@ -195,7 +216,8 @@ export const caDropWatch = (watchId: string) => api(fill(PATH_CLOUD_AGENT_WATCH,
 // 按账号 (#187): 名称与分组写回云端; 账号只有查额度与换 IP 两种操作
 export type ChatTarget = { gateway: string; accountId: string; projectId: string };
 export const caAccounts = async (id: string): Promise<CloudAccountList> => accountListOf(await via<unknown>(id, "GET", "/accounts", (o) => o.accounts(), () => api<unknown>(fill(PATH_CLOUD_AGENT_ACCOUNTS, id))));
-export const caPatchAccount = (id: string, accountId: string, p: CloudAgentAgentPatch) => api<CloudAccount>(fill(PATH_CLOUD_AGENT_ACCOUNT, id, accountId), json("PATCH", p));
+export const caPatchAccount = (id: string, accountId: string, p: CloudAgentAgentPatch) =>
+  via(id, "PATCH", "/workspace/metadata", (o) => o.patchAccount(accountId, p), () => api<CloudAccount>(fill(PATH_CLOUD_AGENT_ACCOUNT, id, accountId), json("PATCH", p)));
 /** 一个账号的额度: 有时限, 回来的形状整理过; 超时或读不出来抛带原因的错, 调用方记成取不到。 */
 export async function caAccountQuota(id: string, accountId: string): Promise<CloudAccountQuota> {
   const raw = await withTimeout((signal) => via<unknown>(id, "GET", "/accounts/{id}/quota", (o) => o.accountQuota(accountId, signal), () => api<unknown>(fill(PATH_CLOUD_AGENT_ACCOUNT_QUOTA, id, accountId), { signal })), CA_QUOTA_TIMEOUT_MS, TXT_CA_QUOTA_TIMEOUT);
@@ -252,13 +274,18 @@ async function directQuotas(ops: CloudDirectOps, accountIds: readonly string[]):
 }
 export const caProxy = async (id: string, accountId: string): Promise<CloudProxy> =>
   proxyOf(await via<unknown>(id, "GET", "/accounts/{id}/proxy", async (o) => ({ proxy: await o.proxy(accountId) }), () => api<unknown>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY, id, accountId))));
-export const caRotateProxy = (id: string, accountId: string) => api<CloudProxyRotated>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, id, accountId), json("POST", {}));
-export const caDeleteProject = (id: string, accountId: string, projectId: string) => api<{ deleted: true }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECT, id, accountId, projectId), { method: "DELETE" });
+export const caRotateProxy = (id: string, accountId: string) => via(id, "POST", "/accounts/{id}/proxy/rotate", (o) => o.rotate(accountId), () => api<CloudProxyRotated>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, id, accountId), json("POST", {})));
+export const caDeleteProject = (id: string, accountId: string, projectId: string) =>
+  via(id, "DELETE", "/accounts/{id}/projects/{id}", (o) => o.deleteProject(accountId, projectId), () => api<{ deleted: true }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECT, id, accountId, projectId), { method: "DELETE" }));
 export const caWatch = (id: string, accountId: string, projectId?: string) =>
-  api<{ watching: boolean; projectId?: string }>(fill(PATH_CLOUD_AGENT_ACCOUNT_WATCH, id, accountId), json("POST", projectId ? { projectId } : {}));
-export const caNewProject = (id: string, accountId: string, title?: string) => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {}));
-export const caRuns = async (id: string): Promise<CloudRun[]> => runsOf(await api<unknown>(fill(PATH_CLOUD_AGENT_RUNS, id)));
-export const caAddGroup = (id: string, name: string, parentId?: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name, ...(parentId ? { parentId } : {}) }));
+  via(id, "POST", "/accounts/{id}/watch", (o) => o.watch(accountId, projectId), () => api<{ watching: boolean; projectId?: string }>(fill(PATH_CLOUD_AGENT_ACCOUNT_WATCH, id, accountId), json("POST", projectId ? { projectId } : {})));
+export const caNewProject = (id: string, accountId: string, title?: string) =>
+  via(id, "POST", "/accounts/{id}/projects", (o) => o.createProject(accountId, title), () => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {})));
+/** 服务端记的发送 (经代理的发送, 隐藏时交登记的, 桥接行); 只在打开, 手动刷新, 事件流断开时取, 与本机记的合并 (#1737 P3)。 */
+export const caServerRuns = async (id: string): Promise<CloudRun[]> => runsOf(await api<unknown>(fill(PATH_CLOUD_AGENT_RUNS, id)));
+export const caRuns = async (id: string): Promise<CloudRun[]> => runsMerge(caLocalRuns(id), await caServerRuns(id).catch(() => []));
+export const caAddGroup = (id: string, name: string, parentId?: string) =>
+  via(id, "POST", "/workspace/metadata", (o) => o.addGroup(name, parentId), () => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name, ...(parentId ? { parentId } : {}) })));
 /** 新建分组 (可指定上级, #906), 给了账号就把它移进去 (#741, 从账号菜单新建时) */
 export const caAddGroupWith = async (id: string, name: string, accountId?: string, parentId?: string): Promise<CloudAgentGroup> => {
   const g = await caAddGroup(id, name, parentId);
@@ -266,13 +293,19 @@ export const caAddGroupWith = async (id: string, name: string, accountId?: strin
   return g;
 };
 // 移动分组 (#906): parentId 为 null 移到一级 (服务端防环, 限三级)
-export const caMoveGroup = (id: string, groupId: string, parentId: string | null) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { parentId }));
-export const caRenameGroup = (id: string, groupId: string, name: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { name }));
-// 分组折叠跨设备同步 ("未分组" 服务端只回 ok, 不写回云端)
-export const caCollapseGroup = (id: string, groupId: string, collapsed: boolean) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { collapsed }));
-// 停止会话正在跑的回复; 云端不支持时 { ok: false, unsupported: true }, 调用方只停本地
-export const caStop = (t: ChatTarget) => api<CloudAgentStopped>(fill(PATH_CLOUD_AGENT_STOP, t.gateway, t.accountId, t.projectId), json("POST", {}));
-export const caDropGroup = (id: string, groupId: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("DELETE"));
+const changeGroup = (id: string, groupId: string, change: CloudAgentGroupChange) =>
+  via(id, "POST", "/workspace/metadata", (o) => o.changeGroup(groupId, change), () => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", change)));
+export const caMoveGroup = (id: string, groupId: string, parentId: string | null) => changeGroup(id, groupId, { parentId });
+export const caRenameGroup = (id: string, groupId: string, name: string) => changeGroup(id, groupId, { name });
+// 分组折叠跨设备同步; "未分组" 是这边合成的, 不写回云端 (同服务端)
+export const caCollapseGroup = async (id: string, groupId: string, collapsed: boolean) => (groupId === CLOUD_AGENT_UNGROUPED ? undefined : changeGroup(id, groupId, { collapsed }));
+// 停止会话正在跑的回复; 云端不支持时 { ok: false, unsupported: true }, 调用方只停本地; 本机记的进行中记成被中断
+export const caStop = async (t: ChatTarget): Promise<CloudAgentStopped> => {
+  const r = await via(t.gateway, "POST", "/accounts/{id}/projects/{id}/stop", (o) => o.stop(t.accountId, t.projectId), () => api<CloudAgentStopped>(fill(PATH_CLOUD_AGENT_STOP, t.gateway, t.accountId, t.projectId), json("POST", {})));
+  if (r.ok) caRunStopped(t.gateway, t.accountId, t.projectId);
+  return r;
+};
+export const caDropGroup = (id: string, groupId: string) => via(id, "POST", "/workspace/metadata", (o) => o.removeGroup(groupId), () => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("DELETE")));
 // 一页会话消息; before 是上一页的 nextBefore (往前翻)
 export const caChatPage = (t: ChatTarget, limit: number, before?: string) =>
   via(t.gateway, "GET", "/accounts/{id}/projects/{id}/messages", (o) => o.projectMessages(t.accountId, t.projectId, limit, before), () =>

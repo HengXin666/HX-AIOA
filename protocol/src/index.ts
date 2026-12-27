@@ -360,3 +360,4 @@ export * from "./v1/api-fail";
 export * from "./v1/cloud-agent-msg";
 export * from "./v1/cloud-agent-meta";
 export * from "./v1/cloud-agent-direct";
+export * from "./v1/cloud-agent-runs";
