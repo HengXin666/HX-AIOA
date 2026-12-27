@@ -70,15 +70,12 @@ test("contextPrefix: 首次全文, 同戳不发请求, 新戳给增删行, 404 �
   assert.equal(await contextPrefix(ctxRoute(gone, {}, "z"), "z", "auto", null), "");
 });
 
-test("群路由: 读群资料的生效版, 本地比指纹判沿用, 回执走群路由", async () => {
+test("群路由: 读群资料的生效版, 本地比指纹判沿用, 回执走群路由, 沿用不回执", async () => {
   const view = { rev: 1, sha: "c3", text: "## 交付\n- PR\n" };
   const calls = [];
   const call = async (_cfg, method, path, body) => (calls.push([method, path, body]), method === "POST" ? { ok: true } : view);
   const route = chatRoute(call, {}, "群 A");
   assert.match(await contextPrefix(route, "群 A", "key", null), /全文[\s\S]*- PR/);
   assert.match(await contextPrefix(route, "群 A", "key", null), /沿用/);
-  assert.deepEqual(calls.filter(([m]) => m === "POST").map(([, p, b]) => [p, b.mode]), [
-    ["/api/v1/chats/%E7%BE%A4%20A/context/ack", "full"],
-    ["/api/v1/chats/%E7%BE%A4%20A/context/ack", "same"],
-  ]);
+  assert.deepEqual(calls.filter(([m]) => m === "POST").map(([, p, b]) => [p, b.mode]), [["/api/v1/chats/%E7%BE%A4%20A/context/ack", "full"]], "沿用不再回执");
 });

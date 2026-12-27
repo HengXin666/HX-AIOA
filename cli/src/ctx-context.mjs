@@ -72,8 +72,8 @@ export const chatRoute = (call, cfg, room) => {
   };
 };
 
-/** 装载一次并回执, 返回 { r, mode, text, diff }; stamp (触发包带的戳) 与本地缓存同一版时不发请求, 直接沿用。 */
-export async function loadContext(route, room, profile, stamp) {
+/** 装载一次并回执, 返回 { r, mode, text, diff }; stamp (触发包带的戳) 与本地缓存同一版时不发请求, 直接沿用; quiet (收活自动装载) 时沿用不回执, 那一版早回执过。 */
+export async function loadContext(route, room, profile, stamp, quiet = false) {
   const file = cacheFile(profile, room);
   const prev = readCache(file);
   if (stamp && prev?.sha === stamp.sha) return { r: { room, rev: prev.rev, sha: prev.sha, same: true }, mode: "same", text: prev.text, diff: { added: [], removed: [] } };
@@ -85,14 +85,14 @@ export async function loadContext(route, room, profile, stamp) {
     mkdirSync(DIR, { recursive: true, mode: 0o700 });
     writeFileSync(file, JSON.stringify({ sha: r.sha, rev: r.rev, text }), { mode: 0o600 });
   }
-  if (r.sha) await route.ack({ rev: r.rev, sha: r.sha, mode });
+  if (r.sha && !(quiet && mode === "same")) await route.ack({ rev: r.rev, sha: r.sha, mode });
   return { r, mode, text, diff };
 }
 
 /** 收活时前置的那段 (ctx listen 与 next 共用); 群里没写过或装载出错返回空串, 不挡收活。 */
 export async function contextPrefix(route, room, profile, stamp) {
   try {
-    const { r, mode, text, diff } = await loadContext(route, room, profile, stamp);
+    const { r, mode, text, diff } = await loadContext(route, room, profile, stamp, true);
     return r.sha ? contextText(room, { ...r, text }, mode, diff) : "";
   } catch (e) {
     // 旧服务端没有这个接口 (404) 当作没有共享上下文
