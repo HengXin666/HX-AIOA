@@ -2,7 +2,7 @@ import { CTX_DEFAULT_WAIT_S, CTX_HEADER_CURSOR, CTX_MAX_WAIT_S, CTX_Q, PATH_CTX_
 import { GET } from "../constants";
 import { clampInt } from "../http";
 import type { HubStub } from "./agents-route";
-import { CTX_REVOKED_CODE, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS } from "./constants";
+import { CTX_REVOKED_CODE, HEADER_UPGRADE, HELD_NO_WS_MS, SECOND_MS, UPGRADE_WS } from "./constants";
 import { HEADER_CTX_GAP, HEADER_CTX_HELD, heldValue, type HeldPoll } from "./listen";
 
 // /ctx/listen 的长轮询在 Worker 里等 (DO 时长): Worker 先问一次不等的, 没有触发就开一条可休眠 WS 到 DO 等第一帧, 再问一次不等的出回应; DO 全程可休眠
@@ -85,7 +85,7 @@ export async function listenViaWorker(hub: HubStub, req: Request, url: URL, head
   let woke: Woke = { kind: "timeout" };
   if (ws) {
     woke = await wake(ws, ms);
-  } else await sleep(ms); // 连不上 WS 也不在 DO 里等: 按原节奏到点再问
+  } else await sleep(Math.min(ms, HELD_NO_WS_MS)); // 连不上 WS 也不在 DO 里等: 最多 25 秒再问 (#2003, 不随 wait 拉长)
   if (woke.kind === "revoked") return first;
   const gap = idle.gap ? { gap: true } : null;
   return hub.fetch(woke.kind === "trigger" ? ask(woke.seq - 1, gap) : ask(idle.cursor, gap));

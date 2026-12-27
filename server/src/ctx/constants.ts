@@ -28,6 +28,8 @@ export const CTX_REVOKED_CODE = 4401;
 export const DAY_MS = 86_400_000;
 export const HOUR_MS = 3_600_000;
 export const SECOND_MS = 1000;
+// Worker 代等连不上 DO 的 WS 时最多睡多久再问 (#2003): 不随 wait 拉到 55 秒, 降级时消息最多晚 25 秒同改前
+export const HELD_NO_WS_MS = 25 * SECOND_MS;
 export const NEG = "-";
 export const LIST_SEP = ",";
 export const HEADER_UPGRADE = "Upgrade";
