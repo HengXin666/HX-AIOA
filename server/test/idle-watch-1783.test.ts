@@ -76,7 +76,7 @@ test("#1783 cron: 经切点判与送, 每群一条静音消息只 @ 调度方, �
     l2a: { aspects: (p: string) => (p === "ctx.idle.scan" ? [{ plugin: "t", run: async () => scan }] : p === "ctx.idle.alert" && quiet ? [{ plugin: "t", run: async () => ({ sent: false }) }] : []) },
   } as never;
   assert.equal(await idleWatch(core, storage, NOW), 2);
-  assert.deepEqual(posted.map((p) => [p.input.channel, p.input.mentions, p.origin.by, p.route.action]), [["r1", ["ctx:pm"], "u_owner", "silent"], ["r2", ["ctx:pm"], "u_owner", "silent"]]);
+  assert.deepEqual(posted.map((p) => [p.input.channel, p.input.mentions, p.origin.by, (p.origin.source as { id: string }).id, p.route.action]), [["r1", ["ctx:pm"], undefined, "system:idle", "silent"], ["r2", ["ctx:pm"], undefined, "system:idle", "silent"]], "系统身份发, 不带主人 by (#2053)");
   const text = String((posted[0]!.input.data as { text?: string; summary?: string }).text ?? JSON.stringify(posted[0]!.input));
   assert.ok(text.includes("@NeKo-PM") && text.includes(IDLE_ALL_TEXT), text);
   assert.equal(await idleWatch(core, storage, NOW + 60_000), 0, "同一卡点不重复");

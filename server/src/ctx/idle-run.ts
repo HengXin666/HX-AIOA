@@ -101,13 +101,13 @@ export const scanCore =
     return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core) });
   };
 
-/** ctx.idle.alert 的 core: 以 "调度提醒" 的身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 回消息 seq 进送达簿。 */
+/** ctx.idle.alert 的 core: 以 "调度提醒" 的系统身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 不带主人的 by, 免得两端画成主人本人发的 (#2053); 回消息 seq 进送达簿。 */
 export const alertCore =
   (core: Core) =>
-  async ({ uid, room, to, text }: P<"ctx.idle.alert">["in"]): Promise<P<"ctx.idle.alert">["out"]> => {
+  async ({ room, to, text }: P<"ctx.idle.alert">["in"]): Promise<P<"ctx.idle.alert">["out"]> => {
     const input = messageInput({ text });
     if (typeof input === "string") return { sent: false };
-    const ev = await core.pipeline.fromInput({ ...input, channel: room, mentions: to }, { source: { ...IDLE_SOURCE }, sourceInfo: null, by: uid }, ROUTE);
+    const ev = await core.pipeline.fromInput({ ...input, channel: room, mentions: to }, { source: { ...IDLE_SOURCE }, sourceInfo: null }, ROUTE);
     return { sent: true, seq: ev?.seq ?? 0 };
   };
 
