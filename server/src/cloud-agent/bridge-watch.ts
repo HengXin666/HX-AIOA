@@ -13,7 +13,7 @@ import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
 import { listId, liveOf, mediaKey, repliesAfter, stillRunning, turnParts, turnReplies } from "./render";
 import { PREFIX, type CloudAgentService } from "./service";
-import { WatchStore, alignWake, rearm, stepOf } from "./watch";
+import { WAKE_GRID_MS, WatchStore, alignWake, rearm, stepOf } from "./watch";
 import { stable } from "../schema-ver";
 
 // 盯梢闹钟是软定时 (#1367): 盯梢行, 游标, 排程都只在内存, 回收后从开着的回合 (ctx_bridge) 与网关会话重建
@@ -43,10 +43,11 @@ const VPS_UNTIL_MS = Math.min(CTX_BRIDGE_PUSH_QUIET_MS, 6 * 60 * 60_000);
 // ack (#1055): 订了运行事件的网关, 到这个时刻还没 run.started / run.failed / 回复就推 unacked (多醒一次); acked 是 run.started 已推过 delivered
 // start (#1266): 开工确认截止, 到点还没听到网关回音就问一次会话, 上游不在跑判失败; 听到 run.started 或问到在跑就去掉
 // cold (#1367): 回收后从 ctx_bridge 推出来的盯梢行, 游标还不知道: 下一轮取会话时按本回合已写完的回复重画卡并定游标
-// vps (#1407): 接手盯会话的 hxoad 连接, 有变化才回调叫醒; vpsUntil 是 CF 自己的兜底取一次的时刻 (31 分钟), 回收后推出的行没有它, 回到轮询
+// vps (#1407): 接手盯会话的 hxoad 连接, 有变化才回调叫醒; vpsUntil 是 CF 自己的兜底取一次的时刻 (hxoad 最后一次回音后 31 分钟, #1974); 回收后推出的冷行第一轮重建后再交一次 (#1974), 没人接回到轮询
+// kick (#1974 计量): CF 自己盯的行被回调叫醒 (next = 此刻), 只用来给这次闹钟记原因
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean };
-export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck">;
+export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean };
+export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick">;
 // 会话里这条之后已有写完的回复, 回调却没来 (#25885 追问被网关并进前一件的回合, 回调记在前一条上): 按迟到的回调把回复接回群里并开始盯梢; 接上返回 true
 export type BridgeLate = (w: BridgeWatch) => Promise<boolean>;
 // 回收后推盯梢行要的发送信息: 归哪个账号, 哪个网关 Agent, 会话在哪; push 是这条接入逐条回调 (推断: 订了运行事件的新网关)
@@ -90,14 +91,20 @@ export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
   const poll = w.done ? undefined : soon;
   const row: BridgeWatch = { ...w, id, poll, next: soon, tries: 0, errors: 0, ...(doing ? { doing } : {}), ...(gid ? { gid } : {}) };
   store.put(row);
-  const by = svc && !w.done ? await handOff(svc, ctx.core() as Core, row, now) : undefined;
-  const cur = store.list().find((x) => x.id === id);
-  if (by && cur && !cur.done) {
-    const vpsUntil = now + CTX_BRIDGE_TIMEOUT_MS;
-    const media = !!cur.media?.length;
-    store.put({ ...cur, vps: by, vpsUntil, poll: vpsUntil, ...(media ? { mediaAt: cur.mediaAt ?? soon } : {}), next: media ? Math.min(cur.mediaAt ?? soon, vpsUntil) : vpsUntil });
-  }
+  if (svc && !w.done) await handTo(svc, store, ctx.core() as Core, id, now, soon);
   await rearm(store, ctx, TIMER_BRIDGE);
+}
+
+/** 交给 hxoad 盯 (#1407), 接上就只留兜底时刻 (附件照原节奏, mediaAt 没定时用 soon); 没人接或这期间已盯完不动。 */
+async function handTo(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, id: string, now: number, soon: number): Promise<void> {
+  const row = store.list().find((x) => x.id === id);
+  if (!row || row.done || row.pre) return;
+  const by = await handOff(svc, core, row, now);
+  const cur = store.list().find((x) => x.id === id);
+  if (!by || !cur || cur.done) return;
+  const vpsUntil = now + CTX_BRIDGE_TIMEOUT_MS;
+  const media = !!cur.media?.length;
+  store.put({ ...cur, vps: by, vpsUntil, poll: vpsUntil, ...(media ? { mediaAt: cur.mediaAt ?? soon } : {}), next: media ? Math.min(cur.mediaAt ?? soon, vpsUntil) : vpsUntil });
 }
 
 /** hxoad 还盯着这一回合吗 (#1407): 回调的回应据此带 watching。 */
@@ -105,17 +112,19 @@ export const bridgeWatching = (store: WatchStore<BridgeWatch>, gateway: string, 
 
 /**
  * 首条之后的回调 (#756): 叫醒这一回合的盯梢马上取会话接上卡, final 时取完就停; 没在盯 (pre 或已停) 返回 false。
- * hxoad 盯着的 (#1407) 当场取一轮, 兜底时刻不动, 不重设闹钟; via 是 hxoad 的不算网关逐条回调; lost 是 hxoad 不盯了, 回到轮询马上取。
+ * hxoad 盯着的 (#1407) 当场取一轮; hxoad 自己的回调 (有变化 / 安静) 说明它还在盯, 兜底顺延到此刻后 31 分钟 (#1974), 网关的回调不挪兜底;
+ * via 是 hxoad 的不算网关逐条回调; lost 是 hxoad 不盯了, 回到轮询马上取。
  * list 是回调带来的会话 (#1427): 当场这一轮就用它, 不再出网取。
  */
 export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, final: boolean, now = Date.now(), opt: { svc?: Svc; via?: string; lost?: boolean; list?: CloudMessage[] } = {}): Promise<boolean> {
   const was = store.list().find((x) => x.id === idOf(gateway, mid));
   if (!was || was.pre) return false;
   const { vps: _v, vpsUntil: _u, ...polled } = was;
-  const w = opt.lost ? polled : was;
+  const alive = opt.via === "hxoad" && !opt.lost && !!was.vps;
+  const w = opt.lost ? polled : alive ? { ...was, vpsUntil: now + CTX_BRIDGE_TIMEOUT_MS } : was;
   const row: BridgeWatch = { ...w, ...(opt.via === "hxoad" ? {} : { push: true }), ...(final ? { final: true } : {}), tries: 0, ...(w.done ? {} : { poll: now }) };
   if (row.vps && opt.svc) await stepBridge(opt.list ? withList(opt.svc, opt.list) : opt.svc, store, ctx.core() as Core, row, now);
-  else store.put({ ...row, next: w.done ? w.next : now });
+  else store.put({ ...row, next: w.done ? w.next : now, ...(w.done ? {} : { kick: true }) });
   await rearm(store, ctx, TIMER_BRIDGE);
   return true;
 }
@@ -196,8 +205,20 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
   // 到期的回合在同一次唤醒里逐条走 (计量按条归属, #1639); 同一会话这次只取一次
   const svcs = new Map<string, Svc>();
   const svcFor = (uid: string) => svcs.get(uid) ?? (svcs.set(uid, sharedList(svcOf(uid))), svcs.get(uid)!);
-  for (const w of store.list().filter((x) => x.next <= now)) await stepBridge(svcFor(w.uid), store, core, w, now, late);
+  const due = store.list().filter((x) => x.next <= now || (!x.pre && x.next <= now + WAKE_GRID_MS));
+  if (due[0]) core.meter?.relabel(`alarm ${TIMER_BRIDGE} · ${wakeWhy(due[0], now)}`);
+  // 60 秒内到期的盯梢行 (取会话, 兜底, 附件) 这次一起走, 按它自己的到期时刻判, 省下一次唤醒 (#1974); 等回调的 pre 行有可见截止, 不提前
+  for (const { kick: _k, ...w } of due) await stepBridge(svcFor(w.uid), store, core, w, Math.max(now, w.next), late);
   await rearm(store, ctx, TIMER_BRIDGE);
+}
+
+/** 这次闹钟为哪一行醒 (#1974 计量后缀): 等回调的四种截止, 冷行重建, 被回调叫醒, 附件补取, hxoad 在盯的兜底, CF 自己取会话。 */
+export function wakeWhy(w: BridgeWatch, now: number): string {
+  if (w.pre) return w.recheck ? "复核" : w.ack && w.ack <= now ? "未开始" : w.start && w.start <= now && !w.acked ? "开工确认" : "截止前问";
+  if (w.cold) return "冷行";
+  if (w.kick) return "叫醒";
+  if (w.media?.length && w.mediaAt !== undefined && w.mediaAt < (w.done ? Infinity : (w.poll ?? w.next))) return "附件";
+  return w.vps ? "兜底" : "轮询";
 }
 
 /** 一次唤醒里同一会话的消息只取一次 (几个回合在同一对话里时)。 */
@@ -347,6 +368,8 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     const poll = done ? undefined : pollDue ? (vpsUntil ?? gridded(store, w.id, Math.min(now + stepOf(tries, stepsOf(w)), idleAt ?? Infinity), now)) : (w.poll ?? w.next);
     const next = Math.min(poll ?? Infinity, mediaAt ?? Infinity);
     store.put({ ...cur, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(vpsUntil ? { vpsUntil } : {}) });
+    // 冷行重建好游标后再交给 hxoad (#1974): 接上就同首条交接后一样只留兜底, 后续回调当场接; 没人接照旧轮询
+    if (w.cold && !done) await handTo(svc, store, core, w.id, now, next);
   } catch (e) {
     const errors = w.errors + 1;
     if (errors >= MAX_ERRORS) {
