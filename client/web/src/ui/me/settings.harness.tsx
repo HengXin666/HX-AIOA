@@ -11,6 +11,7 @@ import { MOCK_USERS } from "../../core/projects-mock";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
+import { KitImagePicker } from "../kit";
 import { newVersion } from "../../core/version";
 import { checkNotes, primeNotes } from "../../core/release-notes";
 import { mockNotes } from "../../core/release-notes-mock";
@@ -98,7 +99,9 @@ export default function SettingsHarness() {
   }, [ready]);
   return ready ? (
     <div className="h-screen w-full bg-background">
-      <Shell />
+      <KitImagePicker>
+        <Shell />
+      </KitImagePicker>
     </div>
   ) : null;
 }
