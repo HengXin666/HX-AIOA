@@ -9,11 +9,13 @@ const FLASH_MS = 1600;
 const FIND_FRAMES = 8;
 
 const BRIDGE_MODE = "bridge";
+// 回合卡 (#687): 卡上带 face
+const isTurn = (m: Message): boolean => m.kind === "event" && Boolean((m.data?.card as { face?: unknown } | undefined)?.face);
 /** 本群已加载消息的群流框 (#904, 协议 chatConvs): 桥接与否看服务端盖在消息来源上的 mode, 旧消息再看在读名单的 mode; 都没有按非桥接。 */
 export function threadConvs(items: readonly Message[], me: string | undefined, bots?: readonly CtxChatBot[]): ChatConvs {
   const bridged = new Set([...(bots ?? []).filter((b) => b.mode === BRIDGE_MODE).map((b) => b.id), ...items.filter((m) => m.source.mode === BRIDGE_MODE).map((m) => m.source.id)]);
   return chatConvs(
-    items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}) })),
+    items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}), ...(isTurn(m) ? { turn: true } : {}) })),
     (id) => bridged.has(id),
   );
 }
@@ -49,6 +51,10 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
   useEffect(() => {
     const on = (e: Event) => {
       const seq = (e as CustomEvent<number>).detail;
+      // 收进回合卡卡顶的那条 (#28146): 跳到那张卡
+      const card = [...b.asks].find(([, a]) => a === seq)?.[0];
+      const el = card === undefined ? null : document.getElementById(`m-${card}`);
+      if (el) return (e.preventDefault(), flash(el));
       const t = [...b.threads.values()].flat().find((x) => x.replies.includes(seq));
       if (!t) return;
       e.preventDefault();

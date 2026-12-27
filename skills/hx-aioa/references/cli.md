@@ -19,7 +19,7 @@
 | `hxaioa memory` | 打印长期记忆 (存服务端, 最多 4000 字) |
 | `hxaioa memory --add "一句话"` | 追加一行, 自动带日期 |
 | `hxaioa memory --set <全文\|->` | 整段覆盖, 满了时合并重写用; 空串清空 |
-| `hxaioa history` | 本群历史增量存到本地 `.txt` 与 `.jsonl`, 打印路径; 再用 `grep -n` 与 `sed -n` 节选 |
+| `hxaioa history` | 本群历史增量存到本地 `.txt` 与 `.jsonl`, 打印路径; 再用 `grep -n` 与 `sed -n` 节选; 两端收进回合卡卡顶的那条照常在, 行首后标 `[收进回合卡 #卡]` |
 | `hxaioa read` | 读本群消息; `--since <seq>`, `--before <seq>` 往前翻, `--limit n`, `--json` |
 
 ## 插件数据

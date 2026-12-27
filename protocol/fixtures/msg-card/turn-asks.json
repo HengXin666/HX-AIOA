@@ -1,0 +1,274 @@
+[
+  {
+    "name": "只 @ 一个: 收进它的回合卡卡顶",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [
+      [
+        2,
+        1
+      ]
+    ],
+    "hidden": [
+      1
+    ]
+  },
+  {
+    "name": "多 @: 留独立气泡",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk",
+          "ctx:gk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      },
+      {
+        "seq": 3,
+        "ts": 3,
+        "from": "ctx:gk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [],
+    "hidden": []
+  },
+  {
+    "name": "@ 一个 Agent 又 @ 了人: 留气泡",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk",
+          "user:lin"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [],
+    "hidden": []
+  },
+  {
+    "name": "同一个 Agent @ 两遍算一个",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:lin",
+        "mine": false,
+        "mentions": [
+          "ctx:hk",
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [
+      [
+        2,
+        1
+      ]
+    ],
+    "hidden": [
+      1
+    ]
+  },
+  {
+    "name": "不是回合卡 (普通回复) 不收",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1
+      }
+    ],
+    "asks": [],
+    "hidden": []
+  },
+  {
+    "name": "卡是别的 Agent 的不收",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:gk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [],
+    "hidden": []
+  },
+  {
+    "name": "Agent 派的活 (发起的是 Agent) 不收",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "ctx:pm",
+        "mine": false,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [],
+    "hidden": []
+  },
+  {
+    "name": "撤回的卡不收",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true,
+        "deleted": true
+      }
+    ],
+    "asks": [],
+    "hidden": []
+  },
+  {
+    "name": "两张卡引同一条: 只收进最早那张",
+    "msgs": [
+      {
+        "seq": 1,
+        "ts": 1,
+        "from": "u:me",
+        "mine": true,
+        "mentions": [
+          "ctx:hk"
+        ]
+      },
+      {
+        "seq": 2,
+        "ts": 2,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      },
+      {
+        "seq": 4,
+        "ts": 4,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [
+      [
+        2,
+        1
+      ]
+    ],
+    "hidden": [
+      1,
+      4
+    ]
+  },
+  {
+    "name": "引用的那条不在已加载的记录里: 不收",
+    "msgs": [
+      {
+        "seq": 5,
+        "ts": 5,
+        "from": "ctx:hk",
+        "mine": false,
+        "replySeq": 1,
+        "turn": true
+      }
+    ],
+    "asks": [],
+    "hidden": []
+  }
+]

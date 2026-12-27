@@ -139,7 +139,11 @@ internal class GroupRoom(val room: ChatRoomState) {
     /** 本地气泡认领过的待发 (重发用)。 */
     fun cidOf(id: String): String? = claimed[id] ?: id.takeIf { it.startsWith(CID_PREFIX) }?.drop(CID_PREFIX.length)
 
-    fun idOfSeq(seq: Long): String? = source.entries.firstOrNull { it.value.seq == seq }?.key
+    // 收进回合卡卡顶的那条 (#28146): 那条 seq -> 卡 seq
+    private var asks: Map<Long, Long> = emptyMap()
+
+    /** seq 的显示 id; 收进回合卡卡顶的那条给卡的 (#28146)。 */
+    fun idOfSeq(seq: Long): String? = source.entries.firstOrNull { it.value.seq == seq }?.key ?: asks[seq]?.let { c -> source.entries.firstOrNull { it.value.seq == c }?.key }
 
     /**
      * stream 为真是群流: 照切点 ui.chat.topic.stream 的 core 排 (发进议题的不出现, 议题卡放在根 seq, 收进的折在卡下);
@@ -159,13 +163,16 @@ internal class GroupRoom(val room: ChatRoomState) {
         val next = HashMap<String, ServerFrame.Msg>()
         // 桥接与否看服务端盖在消息来源上的 mode (#904), 旧消息再看在读名单的 mode; 都没有按非桥接
         val bridged = list.filter { it.agentMode == BRIDGE_MODE }.mapNotNullTo(HashSet()) { it.sid } + look.owners.filterValues { it.mode == BRIDGE_MODE }.keys
-        val folded = com.hengxin.aioa.proto.MsgConv.chatConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null) }) { it in bridged }
+        val cards = list.associate { it.seq to cardOf(it) }
+        val folded = com.hengxin.aioa.proto.MsgConv.chatConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null, cards[it.seq]?.face != null) }) { it in bridged }
         val bySeq = list.associateBy { it.seq }
+        // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146, 同 Web MessageItem AskQuote): 群流不再单画, 卡的引用画整句; 跳到那条时落到卡上
+        val askOf = folded.asks.mapNotNull { (card, a) -> bySeq[a]?.let { card to it } }.toMap()
+        asks = folded.asks.entries.associate { (card, a) -> a to card }
         val threads = HashMap<String, ThreadRowData>()
         val hiddenIn = HashMap<Long, String>()
         val inThreads = HashMap<String, Boolean>()
         val roots = HashMap<String, List<Pair<String, Long>>>()
-        val cards = list.associate { it.seq to cardOf(it) }
         val tops = HashMap<String, TopicSlot<ServerFrame.Msg>>()
         slots.forEach { s ->
             val m = s.item
@@ -176,7 +183,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             if (s.topic != null || s.under != null) tops[id] = s
             val box = folded.threads[m.seq].orEmpty()
             folded.roots[m.seq]?.let { l -> roots[id] = l.map { r -> com.hengxin.aioa.proto.MsgConv.rootReplyLine(look.owners[r.agent]?.name ?: r.agent, r.n, l.size > 1) to r.anchor } }
-            if (box.isEmpty()) out += toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now))
+            if (box.isEmpty()) out += toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now), askOf[m.seq])
             else {
                 // 框 (切点 ui.chat.thread.multi, core ThreadMulti.block, 同 Web BridgeReplies): 收起时只露最新一条, 块头画在框里第一条露出的消息上方; 每条照普通消息画
                 val key = com.hengxin.aioa.proto.ThreadMulti.key(m.seq)
@@ -190,7 +197,7 @@ internal class GroupRoom(val room: ChatRoomState) {
                         next[xid] = x
                         inThreads[xid] = si > 0 && i == 0
                         if (si == 0 && i == 0) b.line?.let { threads[xid] = ThreadRowData(key, it, threadOpen.containsKey(key), b.toggle) }
-                        out += toMsg(x, xid, me, look, if (first) dividerOf(m.ts, prev, now) else "")
+                        out += toMsg(x, xid, me, look, if (first) dividerOf(m.ts, prev, now) else "", askOf[x.seq])
                         first = false
                     }
                 }
@@ -280,7 +287,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         return Triple(ordered, moved, out)
     }
 
-    private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String): ChatMsg {
+    private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String, ask: ServerFrame.Msg? = null): ChatMsg {
         // 外接令牌的 Agent 改名后旧消息也按在读名单的名字 (#757, 同 Web Conversation)
         val name = look.owners[m.sid]?.name?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) } ?: Names.of(m)
         if (m.deleted != null) return ChatMsg(id, SYSTEM, "${if (m.mine) "你" else name} 撤回了一条消息", hhmm(m.ts), divider = divider, notice = true)
@@ -300,7 +307,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         )
         return ChatMsg(
             id, who, copyText(m), hhmm(m.ts),
-            replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
+            replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = ask?.let { askQuote(it) } ?: m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
             // 派活进度卡自带外框, 不再套气泡 (#636); 桥接回合 (#687) 自 #15364 起照普通发言套气泡, 引用照普通回复画在气泡里
             bare = m.progress != null || m.topicCard != null,
         )
@@ -323,6 +330,11 @@ internal class GroupRoom(val room: ChatRoomState) {
         next.drop(at + ids.size).forEach { room.append(it) }
     }
 }
+
+internal const val ASK_FOLDED = "收进回合卡"
+
+/** 卡顶的那句 (#28146): 发言人 · 收进回合卡, 下面是整句 (引用兜底按它画, 那条不在列表里)。 */
+internal fun askQuote(m: ServerFrame.Msg): ChatQuote = ChatQuote("${Names.of(m)} · $ASK_FOLDED", m.text)
 
 /** 群流里一条消息是不是议题卡 / 结论卡: (议题, 是不是结论卡)。 */
 internal fun topicOf(m: ServerFrame.Msg): Pair<Topic, Boolean>? =

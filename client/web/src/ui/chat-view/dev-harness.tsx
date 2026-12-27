@@ -159,8 +159,8 @@ if (Q.has("card")) {
   const open = { to: "plugin", plugin: "hengxin666.cloud-agent", path: ["gw1", "a1", "p1"] };
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
-// 回合卡 (#687 #22166): &turn [&live] [&chat] [&ins] [&wake], 假数据与假接口在 turn-mock.ts
-const TURNS = turnScenario({ q: Q, ev, now: NOW, lin });
+// 回合卡 (#687 #22166): &turn [&live] [&chat] [&ins] [&wake] [&ask[=multi]], 假数据与假接口在 turn-mock.ts
+const TURNS = turnScenario({ q: Q, ev, now: NOW, lin, me });
 MESSAGES.push(...(TURNS.messages as typeof MESSAGES));
 // &conv (#861, 同安卓 BridgeThreadShotTest): 我 @ 桥接的 Grok (带一张截图), 中间林说了别的, Grok 分段回复 (一条带图), 林引用它的回复补充, 我引用林的补充再补充:
 // 根留在原位, 补充与回复挂在根下, 默认只露最新一条; &conv=open 展开, &conv=menu 展开后右键串里林那条, &conv=jump 点最新一条的引用跳到收着的那条;

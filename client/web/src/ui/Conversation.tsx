@@ -198,7 +198,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const role = meta?.role;
   // 待办 (点子待办插件): 顶栏进本群看板; 消息下挂的待办由插件经插槽 chat.message 给 (#1311); 按账号独享 (#200), 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
-  // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复收成框, 框锚在首条的位置; 非桥接 (CLI 直发) 不进框 (#1059)
+  // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复收成框, 框锚在首条的位置; 非桥接 (CLI 直发) 不进框 (#1059);
+  // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146, bridge.asks), 不再单画; 消息照常在 ev, 接口与 CLI 照常读到
   const bridge = useBridge(thread ? merged.items : undefined, me?.id, bots);
   const bySeq = useMemo(() => new Map(merged.items.map((m) => [m.seq, m])), [merged.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
@@ -315,7 +316,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 工作流 (#819) 以创建者的账号发, 但说话的是工作流, 不算我发的
   const mineOf = (m: Message) => Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
   const nameOf = (m: Message) => (m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m);
-  // 一条消息照群流画 (桥接线程里的也是, #861): 选择态 (#832) 起点之前淡显, 起点及之后能收的带勾选框
+  // 一条消息照群流画 (桥接线程里的也是, #861): 选择态 (#832) 起点之前淡显, 起点及之后能收的带勾选框; 回合卡带上收进卡顶的那条 (#28146)
   const draw = (m: Message, head: boolean, folded?: readonly Message[], acts: MessageActions = act) => {
     const inPick = pick && cands.includes(m.seq) && m.seq >= pick.anchor;
     return (
@@ -333,6 +334,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         picks={picks}
         folded={folded}
         dim={Boolean(pick && !inPick)}
+        ask={bySeq.get(bridge.asks.get(m.seq) ?? 0)}
       />
     );
   };

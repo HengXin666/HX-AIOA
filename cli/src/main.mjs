@@ -242,7 +242,7 @@ const COMMANDS = {
     const ch = await channelOf(cfg, v);
     const h = await syncHistory(cfg, ch, num(v.limit));
     if (v.json) return out(h);
-    out(`${h.file}\n共 ${h.count} 条 (#${h.first} 到 #${h.last}), 本次拉了 ${h.fetched} 条。一行一条, 首行 "#seq 时间 名字: 正文", 多行正文缩进两格。`);
+    out(`${h.file}\n共 ${h.count} 条 (#${h.first} 到 #${h.last}), 本次拉了 ${h.fetched} 条。一行一条, 首行 "#seq 时间 名字: 正文", 多行正文缩进两格; 两端收进回合卡卡顶的那条照常在, 名字后标 [收进回合卡 #卡]。`);
     out(`节选: grep -n "关键词" ${h.file} | tail -20; sed -n '100,160p' ${h.file}; 原始 JSON 在 ${h.json}`);
   },
   async todos(cfg, v) {

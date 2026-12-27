@@ -2,7 +2,8 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 
 // 回合卡 (#687) 的截图假数据, 给 ?chatmock&turn 用: 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json;
 //   &turn&live (#22166) 工作中那张在消息里只有首段 (首段插的那一行), 之后的段由 GET .../turns 补回原地盖上 (插件后端的进行中卡, 刷新与休眠后应看到同一张);
-//   &chat 首段之后林插一句 (卡停在它前面), &wake[=毫秒] 打开时还没拉回, 过一会 (默认 1.5 秒) 连上补的 turn 帧到 (DO 醒来); &ins 工作中那张第一段后插一条主人的补充 (#805)
+//   &chat 首段之后林插一句 (卡停在它前面), &wake[=毫秒] 打开时还没拉回, 过一会 (默认 1.5 秒) 连上补的 turn 帧到 (DO 醒来); &ins 工作中那张第一段后插一条主人的补充 (#805);
+//   &ask (#28146) 每张卡前是我 @Hark 的那条 (卡引用它): 只 @ 一个收进卡顶; &ask=multi 那条 @Hark @Grok, 留气泡
 type Who = { id: string; name: string };
 type Ev = (who: Who, title: string, at: number, extra?: Record<string, unknown>) => { id: string; seq: number; ts: number; [k: string]: unknown };
 type Live = { key: string; ev: Record<string, unknown> };
@@ -11,7 +12,7 @@ const TURN_STRETCH = 6;
 const TURN_STAMPS = new Set(["at", "upd", "liveAt"]);
 const TURN_AGO: [string, number][] = [["done", 40], ["error", 20], ["going", 8.5]];
 
-export function turnScenario({ q, ev, now, lin }: { q: URLSearchParams; ev: Ev; now: number; lin: Who }) {
+export function turnScenario({ q, ev, now, lin, me }: { q: URLSearchParams; ev: Ev; now: number; lin: Who; me?: Who }) {
   const messages: ReturnType<Ev>[] = [];
   const live: Live[] = [];
   if (q.has("turn")) {
@@ -25,7 +26,11 @@ export function turnScenario({ q, ev, now, lin }: { q: URLSearchParams; ev: Ev; 
       const open = now - ago * MIN;
       const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
       if (name === "going" && q.has("ins")) card.parts.splice(1, 0, { type: "note", tone: "info", text: "顺便把飞牛那张换成深色模式的截图", ins: 99, by: "HX", at: open + 2 * MIN });
-      const reply = { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` };
+      const multi = q.get("ask") === "multi";
+      const said = `${multi ? "@Hark @Grok" : "@Hark"} ${x.quote}`;
+      const ask = q.has("ask") && me ? ev(me, said, ago + 0.5, { mentions: multi ? [hark.id, "ctx:ctx_grok"] : [hark.id] }) : null;
+      if (ask) messages.push(ask);
+      const reply = { seq: ask?.seq ?? 0, id: ask?.id ?? `e-turn-${x.name}`, src: "HX", text: said };
       if (name !== "going" || !q.has("live")) messages.push(ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply }));
       else {
         // &live (#22166 主人定 "首段插 1 行把位置定住"): 群流里是首段那一刻插进 ev 的那一行 (只有第一段), 之后的段与动态在插件后端, 由 GET .../turns (或连上时的 turn 帧) 补回, 原地盖在这一行上

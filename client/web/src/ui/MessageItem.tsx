@@ -51,8 +51,8 @@ export const LIVE_ACT: MessageActions = { onReply: NOOP, onForward: NOOP, onSele
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
 export type PickTarget = { channel: string; title: string };
-// folded: 议题卡底下折着的、开议题时从群流收进去的消息 (#832)
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean };
+// folded: 议题卡底下折着的、开议题时从群流收进去的消息 (#832); ask: 收进这张回合卡卡顶的那条 (#28146, 群流不再单画)
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean; ask?: Message };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => kitToast.error(e.message));
 
@@ -69,8 +69,24 @@ function jump(seq: number): void {
 }
 
 const NO_FOLD: readonly Message[] = [];
+export const ASK_FOLDED = "收进回合卡";
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim }: Props) {
+/** 卡顶的那句 (#28146, 切点 ui.chat.message.fold-into-card): 只 @ 这个 Agent 的那条不再单独一行, 发言人与整句画在回合卡顶。 */
+function AskQuote({ m }: { m: Message }) {
+  const names = useMentionNames(m.channel ?? "", m.mentions);
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-0.5 text-left" data-ask={m.seq}>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate font-medium">{m.source.name}</span>
+        <span className="opacity-60">{shortTime(m.ts)}</span>
+        <Badge variant="secondary">{ASK_FOLDED}</Badge>
+      </span>
+      <MessageText text={textOf(m)} names={names} />
+    </div>
+  );
+}
+
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim, ask }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   // 消息行排法 (外观 → 聊天样式): Multica 排法自己的也写名字, 引用收成一行 "回复 谁: 原文"
@@ -132,8 +148,10 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
   const quick = [reactA, reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
-  // 引用块: 都在气泡里; 桥接回合只留发起人 (回的那句就在上面一条)
-  const quote = m.reply && (
+  // 引用块: 都在气泡里; 桥接回合只留发起人 (回的那句就在上面一条); 那句收进卡顶时 (#28146) 整句画在这里
+  const quote = turn && ask ? (
+    <AskQuote m={ask} />
+  ) : m.reply && (
     <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
       {turn || flat ? (
         <span className="flex min-w-0 items-center gap-1">
