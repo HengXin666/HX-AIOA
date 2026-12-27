@@ -34,8 +34,8 @@ import { railOf, tasksIn, waitingOf } from "./chat/chat-tasks";
 import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { useAnswer } from "./agent/useAnswer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "./MessageItem";
-import { BridgeReplies, goToMsg, RootReplies, useBridge } from "./chat/BridgeConv";
-import { revealMsg } from "./chat/reveal";
+import { BridgeReplies, RootReplies, useBridge } from "./chat/BridgeConv";
+import { useRevealFocus } from "./chat/reveal";
 import { LocateKey, MovedHint, railJump, turnUpd, useTurnRows } from "./chat/TurnLayout";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
@@ -150,11 +150,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 定位 (#2118, 切点 ui.chat.message.reveal): 缓存里有就先滚过去; 第一页到了再走 revealMsg, 没加载的往前取, 在议题或别的群换过去, 找不到给原因
   const loaded = Boolean(thread?.synced);
   // 收在桥接线程里的先展开那串, 滚过去亮一下 (#861)
-  useEffect(() => {
-    if (!focus) return;
-    stick.current = false;
-    requestAnimationFrame(() => (loaded ? void revealMsg({ channel }, focus) : goToMsg(focus)));
-  }, [focus, loaded, channel, stick]);
+  useRevealFocus({ channel }, focus, loaded, stick);
 
   // 选择态下点消息切换勾选 (起点之后的才有勾选框); 菜单 "拉出议题" 进选择态 (act 不随状态换, 经 ref 取最新)
   const pickToggle = useRef<((m: Message) => void) | null>(null);

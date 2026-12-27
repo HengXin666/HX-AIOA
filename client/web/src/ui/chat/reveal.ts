@@ -1,3 +1,4 @@
+import { useEffect, type RefObject } from "react";
 import { PATH_EVENTS_BY_SEQS, QUERY_SEQS, type EventsBySeqs } from "@hx-aioa/protocol";
 import { nav } from "../../app/router";
 import { api } from "../../core/auth";
@@ -100,3 +101,13 @@ export async function revealMsg(here: Place, seq: number): Promise<void> {
 /** 消息所在的地方: 议题里的消息是那个议题, 其余是它的群流 */
 export const placeOfMsg = (m: Message): Place => ({ channel: groupOf(m) ?? "", ...(m.topic !== undefined ? { topic: m.topic } : {}) });
 
+
+/** 打开带 seq 的地址时定位 (#2118): ready 前缓存里有就先滚过去, ready 后走 revealMsg; 不让列表贴底抢走位置 */
+export function useRevealFocus(here: Place, focus: number | undefined, ready: boolean, stick: RefObject<boolean>): void {
+  const { channel, topic } = here;
+  useEffect(() => {
+    if (!focus) return;
+    stick.current = false;
+    requestAnimationFrame(() => (ready ? void revealMsg({ channel, ...(topic !== undefined ? { topic } : {}) }, focus) : topic === undefined && goToMsg(focus)));
+  }, [focus, ready, channel, topic, stick]);
+}
