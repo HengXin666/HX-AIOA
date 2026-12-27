@@ -357,9 +357,9 @@ export function TopBar({ area, onSearch, extra }: { area: AreaId; onSearch: () =
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
-      <h1 className="text-sm font-medium">{label}</h1>
+      <h1 className="shrink-0 whitespace-nowrap text-sm font-medium">{label}</h1>
       {!own.ownStatus && (
-        <span className={`ml-2 flex items-center gap-1.5 text-xs ${online ? "text-muted-foreground" : "text-destructive"}`}>
+        <span className={`ml-2 flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs ${online ? "text-muted-foreground" : "text-destructive"}`}>
           <LiveDot tone={online ? "success" : "destructive"} live={online} />
           {LINK_TEXT[state] ?? state}
         </span>
@@ -368,10 +368,10 @@ export function TopBar({ area, onSearch, extra }: { area: AreaId; onSearch: () =
         {extra}
       </div>
       <Bell />
-      <Button variant="outline" size="sm" className="w-56 shrink-0 justify-start text-muted-foreground" onClick={own.search ?? onSearch}>
+      <Button variant="outline" size="sm" className="w-56 min-w-8 shrink justify-start overflow-hidden text-muted-foreground" aria-label="搜索会话与页面" onClick={own.search ?? onSearch}>
         <Search />
-        <span className="flex-1 text-left">搜索会话与页面</span>
-        <Kbd>Ctrl K</Kbd>
+        <span className="min-w-0 flex-1 truncate text-left">搜索会话与页面</span>
+        <Kbd className="max-sm:hidden">Ctrl K</Kbd>
       </Button>
     </header>
   );

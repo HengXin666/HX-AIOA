@@ -81,7 +81,7 @@ export function ChatList({ active }: { active: string | null }) {
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-1 p-3 pb-2">
         <ProjectSwitch />
-        <span className="flex-1 pl-1 text-xs text-muted-foreground">{STATE_TEXT[state]}</span>
+        <span className="flex-1 whitespace-nowrap pl-1 text-xs text-muted-foreground">{STATE_TEXT[state]}</span>
         {owner && (
           <Button size="icon-sm" variant="ghost" aria-label="收藏" title="收藏" onClick={() => setFav(true)}>
             <Star />
