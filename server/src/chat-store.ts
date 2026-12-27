@@ -5,8 +5,7 @@ import { FeedVps } from "./feed-store";
 import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
 import { MsgPinStore } from "./msg-pin/store";
-import { ensureColumns, hasTable } from "./schema";
-import { SNAP_TABLE, snapGet, snapPut } from "./cold-snap";
+import { SNAP_TABLE, ensureColumns, hasTable, snapGet, snapPut } from "./schema";
 import { LegacyUseStore } from "./legacy-use";
 
 type MetaRow = { channel: string; body: string };

@@ -1,7 +1,7 @@
 import { DOMAIN_TARGET_PREFIX, checkPlace, projectOfChat, selfOwnerOf, type ChatPlace, type Domain, type NotifyMode } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "../auth";
 import { PROJECT_INVITE_PREFIX } from "./constants";
-import { snapGet, snapPut } from "../cold-snap";
+import { snapGet, snapPut } from "../schema";
 import { PLACE_SNAP, placeChanged, placeGen, projectTables } from "./schema";
 
 type DomainRow = { id: string; project: string; name: string; ord: number; icon: string | null };

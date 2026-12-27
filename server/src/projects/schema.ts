@@ -1,5 +1,4 @@
-import { SNAP_TABLE, snapDrop } from "../cold-snap";
-import { ensureColumns } from "../schema";
+import { SNAP_TABLE, ensureColumns, snapDrop } from "../schema";
 // 项目模型的主库表 (#259); RoomStore 合并成员时也要用, 两边建表都走这里
 const TABLES = [
   "CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, name TEXT NOT NULL, create_project TEXT NOT NULL, builtin INTEGER NOT NULL, created INTEGER NOT NULL, ord INTEGER NOT NULL)",
