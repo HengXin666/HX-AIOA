@@ -37,6 +37,8 @@ export const ctxScopeTopic = (s: CtxScope): number | undefined => (s.kind === "r
 // 切点 agent.topic.reach 的结果 (#844): 议题范围的令牌能读哪些议题, 能不能读群流; core 只这个议题, 不读群流
 export type CtxTopicReach = { topics: number[]; stream: boolean };
 export const ctxTopicReachCore = (topic: number): CtxTopicReach => ({ topics: [topic], stream: false });
+// 切点 agent.topic.follow 的 core (#2075): 在这个议题发过言又没在跑的桥接 Agent 跟回来
+export const ctxTopicFollowCore = (x: { spoke: boolean; idle: boolean }): { follow: boolean } => ({ follow: x.spoke && x.idle });
 // dispatch (#861): 经令牌看见并调度颁发人网关里的云 Agent, 相当于给颁发人加一个队友; 颁发时显式勾选才给
 // register (#877): 经令牌给别的云 Agent 自助接入 (POST /ctx/register, 切点 agent.register.allow), 子令牌拿不到 register 与 dispatch; provision (#1212): 经令牌在颁发人的机器上开通工作区并配齐直授, 项目映射与 GitHub (POST /ctx/workspaces, 切点 agent.workspace.provision), 子令牌拿不到
 export type CtxPerm = "read" | "listen" | "send" | "dispatch" | "register" | "provision";
@@ -316,6 +318,8 @@ export const bridgeFailReason = (kind: "sendFail" | "replyFail", cause?: string)
   const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX);
   return c ? `${BRIDGE_FAIL[kind][0]} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
 };
+/** 议题范围的 Agent 在别的议题里被 @ (#2075): 写明它现在在哪个议题, 议题没了照旧一句。 */
+export const mentionTopicReason = (t?: { id: number; title: string }): string => (t ? `它现在只在议题#${t.id}「${t.title}」里干活, 去那里 @ 它` : MENTION_REASON.topic);
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
 /** 一条在线状态的工作状态: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中; 到 due 还在工作中就是超时。 */
 export const ctxWorkOf = (e: { work?: CtxWork }, now: number): CtxWork => {

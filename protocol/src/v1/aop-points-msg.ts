@@ -269,6 +269,17 @@ export const AOP_POINTS_MSG = {
     core: "core:topic-only (protocol ctxTopicReachCore)",
     issue: "#844",
   },
+  // 议题里 @ 调去别的议题的桥接 Agent (#2075): 它在这个议题发过言 (spoke) 且没在跑 (idle) 就跟回来, 范围改到这个议题再触发
+  "agent.topic.follow": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), topic: ctx("Topic"), by: ctx("string"), spoke: ctx("boolean"), idle: ctx("boolean") },
+    output: { follow: scalar("boolean") },
+    core: "core:topic-follow (protocol ctxTopicFollowCore)",
+    issue: "#2075",
+  },
   // 外接令牌开 / 改 / 结议题 (#862): mine 是议题里有消息 @ 了它
   "agent.topic.write": {
     run: "server",

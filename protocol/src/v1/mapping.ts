@@ -61,7 +61,8 @@ export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { re
 // 第 5 版 (#1782): 群里引用议题写 议题#N, 两端画成可点胶囊
 // 第 6 版 (#1838): 议题标题对象在前, 类型交给议题卡的分类
 // 第 7 版 (#2046): 等主人定 / 待评审清单逐件 名称 议题#N + 完整链接, 不写光秃 #N
-export const AGENT_INIT_VERSION = 7;
+// 第 8 版 (#2075): 开议题带 --tag, 改卡时 --set-tag 填议题卡的分类
+export const AGENT_INIT_VERSION = 8;
 
 // 手动产品 (Hark) 不经网关, 主人自己把 text 贴进对话; line 说贴到哪
 export type ManualPaste = { line: string; text: string };

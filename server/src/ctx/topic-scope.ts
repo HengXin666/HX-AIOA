@@ -1,6 +1,9 @@
-import { ctxScopeTopic, ctxTopicReachCore, type CtxGrant, type Envelope } from "@hx-aioa/protocol";
+import { ctxScopeTopic, ctxSourceId, ctxTopicFollowCore, ctxTopicReachCore, type CtxGrant, type Envelope } from "@hx-aioa/protocol";
+import { hopOf, senderUid } from "../bots";
+import { groupOf } from "../store";
 import type { Core } from "../core";
 import { aop } from "../aop/run";
+import { agentIdle, moveBridge } from "./pool";
 
 // 议题范围 (#844): 读者能读的议题 (各带开议题时收进来的 seq) 与能不能读群流
 export type TopicReach = { topics: Map<number, Set<number>>; stream: boolean };
@@ -43,4 +46,23 @@ export function reachHas(r: TopicReach, ev: Envelope): boolean {
 export function homeTopic(r: TopicReach | null, g: CtxGrant): number | undefined {
   const id = ctxScopeTopic(g.scope);
   return r && id !== undefined && r.topics.has(id) ? id : undefined;
+}
+
+/**
+ * 切点 agent.topic.follow (#2075): 调度复用 (#1251) 把空闲的桥接 Agent 改去了别的议题, 人在它干过活的议题里 @ 它时,
+ * 它在那里发过言又哪儿都没在跑就跟回来 (范围改到这个议题), 触发与投递状态再按新范围判; 别的情况原样返回。
+ */
+export async function followTopic(core: Core, g: CtxGrant, ev: Envelope): Promise<CtxGrant> {
+  const at = ev.topic, home = ctxScopeTopic(g.scope), room = groupOf(ev);
+  if (!g.target || !g.joined || at === undefined || home === undefined || at === home || hopOf(ev) || g.scope.kind !== "room" || room !== g.scope.channel) return g;
+  const topic = core.chats.topics.get(at);
+  if (!topic || topic.room !== room || topic.status !== "open") return g;
+  try {
+    const spoke = core.chats.topics.stats([at]).some((r) => r.row.who === ctxSourceId(g.id));
+    const out = await aop.run(core, "agent.topic.follow", { grant: g, topic, by: senderUid(core, ev) ?? "", spoke, idle: agentIdle(core, g) }, async (x) => ctxTopicFollowCore(x));
+    return out.follow ? moveBridge(core, g, room, at) : g;
+  } catch (e) {
+    console.warn("议题跟回判定出错, 照原范围:", e);
+    return g;
+  }
 }

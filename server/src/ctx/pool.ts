@@ -101,12 +101,21 @@ export function reuseBridge(core: Core, uid: string, req: CtxDispatchBridgeReq, 
   const g = hit.g;
   const from = (g.scope as Room).topic;
   if (from === req.topic) return { grant: g, delivered: true, reused: { from } };
+  return { grant: moveBridge(core, g, req.room, req.topic), delivered: true, reused: from ? { from } : {} };
+}
+
+/** 桥接令牌改到群里的另一个议题 (不写是群流): 上游对话按议题开, 旧的作废。 */
+export function moveBridge(core: Core, g: CtxGrant, room: string, topic?: number): CtxGrant {
   const { projectId: _old, ...target } = g.target!;
-  const next: CtxGrant = { ...g, scope: { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) }, target };
+  const next: CtxGrant = { ...g, scope: { kind: "room", channel: room, ...(topic ? { topic } : {}) }, target };
   core.ctx.store.update(next);
   core.ctx.store.dropSessions(g.id);
-  return { grant: next, delivered: true, reused: from ? { from } : {} };
+  return next;
 }
+
+/** 这个网关 Agent 在颁发人名下哪儿都没有回合在跑或排队。 */
+export const agentIdle = (core: Core, g: CtxGrant, now = Date.now()): boolean =>
+  !liveBridges(core, g.uid, now).some((x) => x.g.target!.gateway === g.target!.gateway && x.g.target!.agentId === g.target!.agentId && bridgeBusy(x.b));
 
 /**
  * 选人闸门 (#1266): 不管调度方点名还是自动选, 接人前都过一遍。一人同时只做一件: 它任何群里有回合在跑或待报到, 或网关报忙, 就 409 跳过;
