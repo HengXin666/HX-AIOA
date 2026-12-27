@@ -1,4 +1,5 @@
 import type { GwFetch } from "../cloud-agent/gw-prefetch";
+import { seal, unseal } from "../gh/crypto";
 
 // 人员池一拍问 Hub (#1611): Hub 回人员池时在这个头里交 "下一次要从网关取什么", Worker 记住, 下次直接代取再一次交回, 不再先问清单
 // 只有 Hub 会加, Worker 读完就剥掉, 不给调用方; Worker 用它时在请求头里带上它的 key, Hub 对不上 (接入或令牌变了) 就不用这次代取的结果
@@ -41,7 +42,13 @@ export function gwNextFetches(n: GwNext, wantQuota: boolean, now = Date.now()): 
   return [...n.ws, ...(wantQuota ? [...n.quota.filter((q) => now >= q.until).map(({ until: _, ...f }) => f), ...(n.fill ?? [])] : [])];
 }
 
-/** Worker 实例内存里按令牌记的清单 (只在内存, 实例换了就照两拍再问)。 */
+// 清单另记一份同机房边缘缓存 (#23241 第四刀, 同 #2174 列工作区清单): 实例内存只在同一 isolate 有用, 人员池前后两次常落不同实例 (12-27 15–18 时 GET 75–114 次/时对 POST 95–157 次/时, 几乎每次都两拍),
+// 换了实例也一拍代取, 不再先进 Hub 问清单; 清单里有网关令牌, 只存服务端密钥封的密文 (密钥带令牌摘要, 别的令牌那条换过来解不开), 权限与清单对不对仍由 Hub 在 fill 里按 used 判
+const NEXT_HOST = "https://gw-next.aioa.internal/";
+export type NextEdge = { store: Pick<Cache, "match" | "put" | "delete">; secret: string };
+const nextKey = (edge: NextEdge, who: string) => `${edge.secret}\ngw-next\n${who}`;
+
+/** Worker 实例内存里按令牌记的清单; 带 edge 时同机房边缘再记一份, 内存没有再看边缘 (命中回填内存)。 */
 export class GwNextCache {
   private readonly m = new Map<string, { n: GwNext; at: number }>();
 
@@ -52,10 +59,34 @@ export class GwNextCache {
     return x.n;
   }
 
+  async find(who: string, edge: NextEdge | null, now = Date.now()): Promise<GwNext | null> {
+    const hit = this.get(who, now);
+    if (hit || !edge) return hit;
+    const res = await edge.store.match(NEXT_HOST + who).catch(() => undefined);
+    const v = (await res?.json().catch(() => null)) as { at?: unknown; sealed?: unknown } | null | undefined;
+    if (!v || typeof v.at !== "number" || now - v.at > GW_NEXT_TTL_MS || typeof v.sealed !== "string") return null;
+    const n = parseGwNext(await unseal(nextKey(edge, who), v.sealed).catch(() => null));
+    if (n) this.remember(who, n, v.at);
+    return n;
+  }
+
   set(who: string, n: GwNext | null, now = Date.now()): void {
     if (!n) return void this.m.delete(who);
+    this.remember(who, n, now);
+  }
+
+  /** 内存与边缘同改; 空就两处都删。 */
+  async save(who: string, n: GwNext | null, edge: NextEdge | null, now = Date.now()): Promise<void> {
+    this.set(who, n, now);
+    if (!edge) return;
+    if (!n) return void (await edge.store.delete(NEXT_HOST + who).catch(() => false));
+    const body = JSON.stringify({ at: now, sealed: await seal(nextKey(edge, who), JSON.stringify(n)) });
+    await edge.store.put(NEXT_HOST + who, new Response(body, { headers: { "Cache-Control": `max-age=${GW_NEXT_TTL_MS / 1000}` } })).catch(() => undefined);
+  }
+
+  private remember(who: string, n: GwNext, at: number): void {
     if (this.m.size >= GW_NEXT_MAX && !this.m.has(who)) this.m.clear();
-    this.m.set(who, { n, at: now });
+    this.m.set(who, { n, at });
   }
 
   drop(who: string): void {

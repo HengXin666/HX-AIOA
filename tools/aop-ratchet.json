@@ -314,6 +314,7 @@
     "client/web/src/ui/kit/avatar-crop.ts": "ui.avatar.crop",
     "client/web/src/ui/kit/gif-crop.worker.ts": "ui.avatar.crop",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifDecode.kt": "ui.avatar.crop",
+    "protocol/src/v1/avatar.ts": "写死: #2123 头像统一的纯函数契约 (holder, AvatarRef 解析, resolveAvatar, 四步迁移 migrateAvatars), 本身不接请求不改数据; 服务端落库 (#2123 P1b) 时由切点 avatar.resolve / avatar.set 的 core 调它, 插件在切点上改",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifEncode.kt": "ui.avatar.crop",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifCrop.kt": "ui.avatar.crop",
     "client/web/src/ui/cloudagent/RawLog.tsx": "ui.cloudagent.convo.raw",
@@ -874,9 +875,16 @@
     "protocol/src/v1/msg-reveal.ts": "ui.chat.message.reveal",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgReveal.kt": "ui.chat.message.reveal",
     "client/web/src/ui/chat/reveal.check.ts": "ui.chat.message.reveal",
+    "protocol/src/v1/global-progress.ts": "ui.overview.progress",
+    "client/web/src/ui/overview/Progress.tsx": "ui.overview.progress",
+    "client/web/src/ui/overview/progress-sample.ts": "写死: #2216 全局进展截图入口与自测的样例数据 (议题 #31327 真实在途快照), 不进行为路径",
+    "client/web/src/ui/overview/progress.check.ts": "写死: #2216 全局进展分道自测, 不进应用包",
+    "client/web/src/ui/overview/progress.harness.tsx": "写死: #2216 ?mock=progress 截图入口, 生产包里剔除",
     "server/src/plugins/todo-topic.ts": "todo.topic.follow",
     "server/src/plugins/todo-ctx-read.ts": "op.read.todos.run",
-    "cli/src/ctx-todos.mjs": "op.read.todos.run"
+    "cli/src/ctx-todos.mjs": "op.read.todos.run",
+    "client/web/src/ui/chat/ui25810/look.ts": "写死: #25810 群聊信息版式只读外观里的 chatInfo (卡片 / 紧凑 / 完整), dev 截图对照才认 ?look=now, 没有可换的行为",
+    "client/web/src/ui/chat/ui25810/refs.ts": "写死: #25810 从议题结论文字取重点一句与 issue/PR/议题号的纯文本规则, 结构化 links 优先, 不该给插件改"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

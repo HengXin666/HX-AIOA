@@ -87,6 +87,7 @@ export function KitAgentCard({
   body,
   quote,
   head,
+  wrapTitle,
   children,
 }: {
   title: string;
@@ -101,6 +102,8 @@ export function KitAgentCard({
   facts?: KitCell[];
   actions?: ReactNode;
   fold?: string;
+  /** 标题两行内换行再截断 (#25810 议题结单卡); 默认一行截断 */
+  wrapTitle?: boolean;
   body?: ReactNode;
   quote?: ReactNode;
   head?: ReactNode;
@@ -136,7 +139,7 @@ export function KitAgentCard({
         </header>
       ) : (
         <header className="flex min-w-0 items-center gap-2">
-          <h3 className="min-w-0 truncate text-sm font-semibold" title={`${prefix ?? ""}${title}`}>
+                    <h3 className={!wrapTitle ? "min-w-0 truncate text-sm font-semibold" : "line-clamp-2 min-w-0 text-sm font-semibold break-words"} title={`${prefix ?? ""}${title}`}>
             {prefix && <span className="font-normal text-sem-text-muted">{prefix}</span>}
             {title}
           </h3>

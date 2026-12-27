@@ -1,3 +1,6 @@
+import { useChatInfoLook } from "./chat/ui25810/look";
+import { HeaderPeople, HeaderRepo } from "./chat/ui25810/HeaderInfo";
+import { AgentStatusBar, failsOf } from "./chat/ui25810/AgentStatusBar";
 import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, chatRepo, parseMsgCard, type MsgCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
@@ -189,6 +192,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const threadCards = useThreadCards(channel);
   const agentRail = withTalk(railRows(channel, typing, bots, threadCards));
   const listeningNames = pres.listening.map((l) => l.name);
+  // #25810 效果图版式; 出错的 Agent (失败 / 超时) 单独成一组, 给页头状态与底部出错条
+  const infoLook = useChatInfoLook();
+  const fails = failsOf(typing, bots);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots?.filter((b) => b.joined)), openCount ? `${openCount} 个议题进行中` : ""].filter(Boolean).join(" · ");
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
   const owner = me?.role === "owner";
@@ -223,6 +229,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 云 Agent 群消息版式 (#1835, 切点 ui.chat.turn.layout): A 顶到最新留淡提示, B 卡在原位, 短回复与胶囊一点就跳过去
   const turnMode = useTurnLayout();
   const { laid, out: turnOut } = useTurnRows(rows, turnMode, bridge.hidden);
+  const railJumpNow = turnMode === "locate" ? railJump(turnOut, agentRail, (q) => turnUpd(bySeq.get(q))) : undefined;
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
   const pick = tray?.pick ?? null;
@@ -362,11 +369,17 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             )}
           </div>
           {/* 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副标题前 */}
-          <div className="flex min-w-0 items-center gap-2">
-            <RepoChip repo={chatRepo(meta)} point={REPO_POINT.header} />
-            <p className="min-w-0 truncate text-xs text-muted-foreground" title={subline}>{subline}</p>
-          </div>
+          {infoLook === "now" ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <RepoChip repo={chatRepo(meta)} point={REPO_POINT.header} />
+              <p className="min-w-0 truncate text-xs text-muted-foreground" title={subline}>{subline}</p>
+            </div>
+          ) : (
+            <HeaderPeople channel={channel} members={meta?.members} bots={(bots ?? []).filter((b) => b.joined)} working={agentRail.length} failed={fails.length} />
+          )}
         </div>
+        {/* #25810: 仓库挪到右侧动作区, 与 议题 / 待办 / 右栏 同一排 */}
+        {infoLook !== "now" && <HeaderRepo repo={chatRepo(meta)} />}
         {/* 议题 N (#832): 打开右栏并切到 议题 页签 */}
         {canConnect && (
           <Button size="sm" variant={topicsShown ? "secondary" : "ghost"} aria-pressed={topicsShown} onClick={() => (setRailTab("topics"), !pane && onPane())} data-topic-header="">
@@ -435,8 +448,14 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           ))}
       </ChatScroll>
       </ChatImages.Provider>
-      <ChatAgentRail items={agentRail} jump={turnMode === "locate" ? railJump(turnOut, agentRail, (q) => turnUpd(bySeq.get(q))) : undefined} />
-      <ChatStatusLine>{typingLine(typing, Date.now(), true)}</ChatStatusLine>
+      {infoLook === "now" ? (
+        <>
+          <ChatAgentRail items={agentRail} jump={railJumpNow} />
+          <ChatStatusLine>{typingLine(typing, Date.now(), true)}</ChatStatusLine>
+        </>
+      ) : (
+        <AgentStatusBar channel={channel} items={agentRail} fails={fails} bots={bots} jump={railJumpNow} people={typingLine(typing.filter((t) => !t.id.startsWith("ctx:")), Date.now(), true)} />
+      )}
       {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
       {!selected && tray && (
         <TopicTray mode={tray.mode} on={Boolean(tray.pick)} onToggle={toggleOpen} draft={tray.draft} onDraft={(d) => setTray((t) => t && { ...t, draft: d })} total={total} chosen={chosen.length} repo={chatRepo(meta)?.url} busy={busy} onCancel={() => setTray((t) => (t?.mode === "pull" ? null : t && { ...t, pick: null }))} onSubmit={() => void submit()} />

@@ -247,12 +247,14 @@ export function AgentRailList({ items, onPicked }: { items: ChatAgentRailItem[];
  * 后写 "名字 工作中" 或 "N 个 Agent 工作中"; 点开弹层逐个列出它此刻在做什么, 有进度卡的多出 issue, 第几步进度条, 最近检查点与 PR (#779), 点一行打开和它的窗口看进展与回复。没有不画。切点 ui.chat.work.pill 的 core。
  * jump (#1835, 云 Agent 消息版式 原位定位): 给了就写 "名字 工作中 · 跳到它的消息 ↓", 点了直接跳到它最近那张卡, 不弹层。
  */
-export function ChatAgentRail({ items, jump }: { items: ChatAgentRailItem[]; jump?: { label: string; go: () => void } }) {
+// extra: 同一排跟在胶囊后面的东西 (#25810 出错胶囊与谁在输入), 没人工作时只画它
+export function ChatAgentRail({ items, jump, extra }: { items: ChatAgentRailItem[]; jump?: { label: string; go: () => void }; extra?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  if (!items.length) return null;
+  if (!items.length && !extra) return null;
   const label = jump?.label ?? (items.length === 1 ? `${items[0]!.name} ${RAIL_WORKING}` : `${items.length} 个 Agent ${RAIL_WORKING}`);
   return (
-    <div className={`flex px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
+    <div className={`flex min-w-0 flex-wrap items-center gap-2 px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
+      {items.length > 0 && (
       <Popover open={open} onOpenChange={(o) => (jump ? o && jump.go() : setOpen(o))}>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="h-10 max-w-full gap-2.5 rounded-full pr-4 pl-2" data-agent-rail-pill="">
@@ -271,6 +273,8 @@ export function ChatAgentRail({ items, jump }: { items: ChatAgentRailItem[]; jum
           <AgentRailList items={items} onPicked={() => setOpen(false)} />
         </PopoverContent>
       </Popover>
+      )}
+      {extra}
     </div>
   );
 }
