@@ -6,7 +6,7 @@ import { useLinkState, useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
-import { KeyRound } from "lucide-react";
+import { KeyRound, SmilePlus } from "lucide-react";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { AgentIcon, GithubIcon, KitQuiet } from "../kit";
 
@@ -20,6 +20,8 @@ const PAGES: Page[] = [
   { id: "profile", label: "个人信息", icon: <UserRound />, group: "账号", hidden: true, load: lazy(() => import("./Profile")) },
   { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazy(() => import("./Notify")) },
   { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },
+  // 原型 (#2123): 头像管理策划图例, 假数据, 等点头后接后端
+  { id: "avatars", label: "头像", icon: <SmilePlus />, group: "常用", load: lazy(() => import("./Avatars")) },
   { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
   { id: "senders", label: "系统发送者", icon: <Megaphone />, group: "数据", owner: true, load: lazy(() => import("./Senders")) },
   { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazy(() => import("./Plugins")) },
