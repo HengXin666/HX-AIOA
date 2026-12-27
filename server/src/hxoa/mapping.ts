@@ -304,12 +304,16 @@ export class MappingStore {
 
   /** 封存过的关联 (清单或网页指引能解出明文的那些, #1327 唤醒扫已暴露令牌用)。 */
   sealedLinks(): LinkRow[] {
-    return this.flat().filter((r) => r.sealed !== "").map((r) => ({ ...r }));
+    const m = this.saved(); // 唤醒时调: 整份没算过不在这里重算 (init 不写), 照旧按条件读
+    if (!m) return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE sealed <> ''`).toArray().map((r) => ({ ...r }));
+    return [...m.values()].flat().filter((r) => r.sealed !== "").map((r) => ({ ...r }));
   }
 
   allLinks(): { conn: string; tok: string; u: string }[] {
+    const m = this.saved(); // init 补标调: 同上, 整份没算过照旧整表 DISTINCT, 不写
+    if (!m) return this.sql.exec<{ conn: string; tok: string; u: string }>(`SELECT DISTINCT conn, tok, u FROM ${HT.links}`).toArray();
     const seen = new Map<string, { conn: string; tok: string; u: string }>();
-    for (const r of this.flat()) seen.set(JSON.stringify([r.conn, r.tok, r.owner]), { conn: r.conn, tok: r.tok, u: r.owner });
+    for (const r of [...m.values()].flat()) seen.set(JSON.stringify([r.conn, r.tok, r.owner]), { conn: r.conn, tok: r.tok, u: r.owner });
     return [...seen.values()];
   }
 
