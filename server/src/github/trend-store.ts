@@ -131,10 +131,10 @@ export class TrendStore {
   }
 
   /**
-   * 按 k 去重, 内容没变不写; full 时删掉这次没出现的新建仓库 / star; 返回写入的 KV 行数。
+   * 按 k 去重, 内容没变不写; full 时删掉这次没出现的新建仓库 / star (给的是种类列表时只删这几种, #2074 没拿到的部分不删); 返回写入的 KV 行数。
    * 超出保留期的行 (新建仓库 / star 除外) 不写 (#145); 过期整周一起删, 不为切掉最老一周的几行每轮重写一块。
    */
-  async put(rows: TrendRow[], full: boolean, now: number): Promise<number> {
+  async put(rows: TrendRow[], full: boolean | readonly TrendKind[], now: number): Promise<number> {
     const all = await this.load();
     const cut = now - TREND_KEEP_MS;
     const dirty = new Set<string>();
@@ -148,9 +148,10 @@ export class TrendStore {
       all.set(r.k, n);
       dirty.add(baseOf(n));
     }
-    if (full) {
+    const whole = full === true ? KEPT : full || [];
+    if (whole.length) {
       const keep = new Set(rows.filter((r) => kept(r.kind)).map((r) => `${r.kind}\u0001${r.k}`));
-      for (const r of all.values()) if (kept(r.kind) && !keep.has(`${r.kind}\u0001${r.k}`)) (all.delete(r.k), dirty.add(KEPT_KEY));
+      for (const r of all.values()) if (whole.includes(r.kind) && !keep.has(`${r.kind}\u0001${r.k}`)) (all.delete(r.k), dirty.add(KEPT_KEY));
     }
     for (const r of all.values()) if (!kept(r.kind) && weekEnd(weekOf(r.ts)) <= cut) (all.delete(r.k), dirty.add(baseOf(r)));
     return this.flush(all, dirty).catch((e: unknown) => {

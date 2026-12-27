@@ -33,6 +33,17 @@ const a = await ghRead("/api/v1/github/daily?days=14", deps(200));
 same([a.via, a.data, hubCalls], ["direct", { from: "vps" }, 0], "直连有数据: 不请求 Hub");
 same(urls.at(-1), "https://vps/v1/github/daily?days=14", "路径换成 hxoad 的");
 
+// #2074: 走势 (总览与单仓库) 也先直连, 不再只读 Hub 的低频快照
+const t = await ghRead("/api/v1/github/trend?tz=Asia%2FShanghai", deps(200));
+same([t.via, urls.at(-1), hubCalls], ["direct", "https://vps/v1/github/trend?tz=Asia%2FShanghai", 0], "走势直连优先");
+// 模块名放变量里: web 的 tsconfig 没有 node 类型
+const FS: string = "node:fs";
+const { readFileSync } = (await import(FS)) as { readFileSync: (u: URL, enc: "utf8") => string };
+for (const f of ["src/ui/overview/Dev.tsx", "src/ui/resources/Github.tsx"]) {
+  const src = readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+  same([/ghApi<GithubTrendResult>/.test(src), /\bapi<GithubTrendResult>/.test(src)], [true, false], `${f} 的走势走 ghApi`);
+}
+
 const b = await ghRead("/api/v1/github/trend?tz=UTC", deps("down"));
 same([b.via, hubCalls], ["hub", 1], "连不上: 读 Hub 快照, 页面不空");
 

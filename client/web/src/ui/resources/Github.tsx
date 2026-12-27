@@ -97,8 +97,10 @@ function RepoDetail({ repo }: { repo: string }) {
     ]);
   }, [d.data]);
   const tz = encodeURIComponent(localTimeZone());
-  const trend = useOnce(`trend-${repo}`, () =>
-    api<GithubTrendResult>(
+  // 单仓库走势同样先直连 hxoad, 不行读 Hub 快照 (#2074)
+  const [trendRev, setTrendRev] = useState(0);
+  const trend = useOnce(`trend-${repo}-${trendRev}`, () =>
+    ghApi<GithubTrendResult>(
       `${PATH_GITHUB_TREND}?tz=${tz}&repo=${encodeURIComponent(repo)}`,
     ),
   );
@@ -172,7 +174,7 @@ function RepoDetail({ repo }: { repo: string }) {
           </div>
         </KitBlock>
       )}
-      <Trend data={trend.data} className="" />
+      <Trend data={trend.data} className="" onSynced={() => setTrendRev((n) => n + 1)} />
       {d.data && (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-5">
           <Links

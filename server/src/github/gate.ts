@@ -14,13 +14,16 @@ export const githubOf = (core: Core): GithubService => core.l2a.get(GITHUB_PLUGI
 export const githubFor = (core: Core, who: Principal): GithubAcct => githubOf(core).of(dataAcctOf(core, who));
 
 /**
- * 定时同步要跑的账号 (#1405 P3): 切点 vcs.mirror.fresh 说有新鲜镜像的 (VPS 上的 hxoad 在拉, 页面直连读它) 本轮跳过,
- * CF 这份只给直连失败的账号兜底; 切点出错按不新鲜算, 照旧同步。
+ * 定时同步分两拨 (#1405 P3, #2074): 切点 vcs.mirror.fresh 说有新鲜镜像的 (VPS 上的 hxoad 在拉, 页面直连读它) 进 fresh,
+ * 只刷低频走势快照, 不同步仓库与动态; 其余进 stale, CF 照旧整套兜底; 切点出错按不新鲜算。
  */
-export async function cronUsers(core: Core, users: string[]): Promise<string[]> {
+export async function cronSplit(core: Core, users: string[]): Promise<{ stale: string[]; fresh: string[] }> {
   const fresh = await Promise.all(users.map((uid) => mirrorFresh(core, { uid }).then((r) => r.fresh, () => false)));
-  return users.filter((_, i) => !fresh[i]);
+  return { stale: users.filter((_, i) => !fresh[i]), fresh: users.filter((_, i) => fresh[i]) };
 }
+
+/** 定时整套同步要跑的账号: cronSplit 的 stale。 */
+export const cronUsers = async (core: Core, users: string[]): Promise<string[]> => (await cronSplit(core, users)).stale;
 
 /** 旧名: 插件没启用时的 404, 现在是插件宿主的通用实现。 */
 export { pluginOff as githubOff } from "../plugins/sdk/gate";

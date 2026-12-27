@@ -36,6 +36,10 @@ GitHub 插件的只读数据由 VPS 上的 hxoad 定时拉取, 存本机, 浏览
 
 Hub 的 `cron halfHourly` 用总览令牌问账号的 hxoad `GET /v1/github/daily?days=1&tz=0`, 回应的 `syncedAt` 在 70 分钟内就跳过 CF 这份 GitHub 同步 (切点 `vcs.mirror.fresh`, hxoa 插件一层); 连不上, 非 2xx, 没有 `syncedAt` 或过期都照旧同步。hxoad 不用改。webhook 入口与 CI 通知照旧进 CF。
 
+走势快照照旧低频刷新 (#2074): 跳过的只是仓库, 动态与热力回填; 新鲜的账号在 `cron halfHourly` 里另走 `GithubService.snapTrend` (`server/src/github/service.ts`), 规则同整套同步的走势 (历史没补完, 或离上次超过 `TREND_SNAP_MS` 3 小时), 一次最多 3 个账号, 串行, 只调走势 GraphQL, 写 `githubTrend` 状态与变了的快照块, 不碰 `gh_*` 表; 写完推 `pdata_sync` 叫开着的界面重取。没到点时每个新鲜账号每轮只读 1 行 KV (`githubTrend`), 不读令牌。所以 Hub 的 `/github/trend`, `/github/daily` (走势并进每日) 与依赖它们的外部读者 (主页仓库脚本, 博客) 最多落后 3 小时。
+
+两端判断快照新不新鲜用协议 `githubTrendSync` / `githubTrendSyncLabel` (`protocol/src/v1/github.ts`, 切点 `github.trend.sync` 的 `core:`): 超过 `GITHUB_TREND_STALE_MS` (2 小时) 为 `stale` ("停在 12-27 17:34 · 落后 5 小时"), 走势带 `errors` 为 `partial` ("同步失败 (评论) · 上次成功 12-27 17:34", 压过 `stale`), 没有 `syncedAt` 为 `none`; 服务端每日动态与单仓库走势视图只在 `stale` / `partial` 时把这句写进提交柱的说明。
+
 ## 签名读关注清单 (#1376)
 
 hxoad 读 Hub 的关注仓库清单, 口径照 hxoad v2.31.0 已发版的实现, hxoad 不改。服务端 `server/src/hxoa/tracked.ts`, 协议 `githubTrackedSignText` / `GithubTrackedResult` (`protocol/src/v1/github.ts`), `HXOA_TS_HEADER` (`protocol/src/v1/plugin-hxoa-push.ts`)。

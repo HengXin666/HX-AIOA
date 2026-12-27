@@ -82,7 +82,8 @@ class GithubMine(private val context: Context, private val scope: CoroutineScope
         loadedAt = System.currentTimeMillis()
         val tz = java.util.TimeZone.getDefault().getOffset(loadedAt) / MS_PER_MIN
         val q = mapOf("days" to DAILY_DAYS.toString(), "tz" to tz.toString())
-        ApiCache.get(context, CACHE_DAILY, listOf(Constants.GITHUB_DAILY_PATH), q) { o, _ ->
+        // 同走势口径 (#2074): 先直连 hxoad, 不通再读 Hub 快照
+        ghGet(context, CACHE_DAILY, listOf(Constants.GITHUB_DAILY_PATH), q) { o, _ ->
             val d = GhDaily(
                 objects(o.optJSONArray("days")).map {
                     GhDay(

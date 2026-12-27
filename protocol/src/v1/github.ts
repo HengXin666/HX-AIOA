@@ -149,8 +149,46 @@ export type GithubTrendResult = {
   starred: GithubFootprint[];
   backfill: { done: boolean };
   syncedAt?: number;
+  // 可选 (#2074): 上一次拉取里没拿到的部分; 没有表示全拿到了; syncedAt 仍是上次成功 (含部分成功) 的时刻
+  errors?: GithubTrendError[];
 };
 export const GITHUB_TREND_DAYS = 14;
+
+// 走势一次 GraphQL 的各部分 (#2074): 提交, 评审, 新建仓库, star, 我开的 Issue, 我开的 PR, 我的评论
+export const GITHUB_TREND_PARTS = ["commits", "reviews", "created", "starred", "issues", "prs", "comments"] as const;
+export type GithubTrendPart = (typeof GITHUB_TREND_PARTS)[number];
+export type GithubTrendError = { part: GithubTrendPart; message: string };
+export const GITHUB_TREND_PART_LABEL: Record<GithubTrendPart, string> = { commits: "提交", reviews: "评审", created: "新建仓库", starred: "star", issues: "Issue", prs: "PR", comments: "评论" };
+
+// 走势快照多久没刷新算落后 (#2074): Hub 3 小时一刷, 超过 2 小时就提示 (两端与服务端视图共用, 切点 github.trend.sync 的 core:)
+export const GITHUB_TREND_STALE_MS = 2 * 3600_000;
+const SYNC_MIN_MS = 60_000;
+export type GithubTrendSyncState = "ok" | "stale" | "partial" | "none";
+export type GithubTrendSync = { state: GithubTrendSyncState; at?: number; behindHours?: number; failed: GithubTrendPart[] };
+
+/** 走势新不新鲜: 没有 syncedAt 为 none; 有部分没拿到为 partial (压过 stale); 超过 GITHUB_TREND_STALE_MS 为 stale。纯函数。 */
+export function githubTrendSync(r: Pick<GithubTrendResult, "syncedAt" | "errors">, now: number): GithubTrendSync {
+  const failed = [...new Set((r.errors ?? []).map((e) => e.part))];
+  const at = r.syncedAt;
+  if (!at) return { state: "none", failed };
+  const behindHours = Math.max(0, Math.floor((now - at) / HOUR_MS));
+  const state: GithubTrendSyncState = failed.length ? "partial" : now - at > GITHUB_TREND_STALE_MS ? "stale" : "ok";
+  return { state, at, behindHours, failed };
+}
+
+/** "MM-DD HH:mm"; tzMin 为本地时区比 UTC 快几分钟。 */
+export const githubSyncTime = (ts: number, tzMin = 0): string => new Date(ts + tzMin * SYNC_MIN_MS).toISOString().slice(5, 16).replace("T", " ");
+
+/** 一句话: 同步于 12-27 17:34 / 停在 12-27 17:34 · 落后 5 小时 / 同步失败 (评论) · 上次成功 12-27 17:34 / 还没同步过。 */
+export function githubTrendSyncLabel(s: GithubTrendSync, fmt: (ts: number) => string = (ts) => githubSyncTime(ts)): string {
+  if (s.state === "none" || !s.at) return "还没同步过";
+  const t = fmt(s.at);
+  // 全部失败不列部分
+  const which = s.failed.length < GITHUB_TREND_PARTS.length ? ` (${s.failed.map((p) => GITHUB_TREND_PART_LABEL[p]).join(", ")})` : "";
+  if (s.state === "partial") return `同步失败${which} · 上次成功 ${t}`;
+  if (s.state === "stale") return `停在 ${t} · 落后 ${s.behindHours ?? 0} 小时`;
+  return `同步于 ${t}`;
+}
 export const GITHUB_TREND_WEEKS = 12;
 
 // #189: 我的 GitHub 绑定状态; show 为是否在个人信息页展示
