@@ -7,7 +7,8 @@ import { PATH_CTX, PATH_CTX_WORKING } from "./paths.gen.mjs";
 export { PATH_CTX };
 export { PATH_CTX_WORKING };
 const PATH_LISTEN = "/listen";
-const DEFAULT_WAIT_S = 25;
+// 协议 CTX_DEFAULT_WAIT_S (#2003): 一次挂满上限 55 秒, 空等一轮进主 DO 的次数约减半; 读超时跟着 wait (longPollTimeout = wait + 15 秒)
+const DEFAULT_WAIT_S = 55;
 const EXIT_TIMEOUT = 2;
 // 服务端没挂起就回了空 (如 wait=0) 时歇一下, 防止空转刷满限流
 const IDLE_GAP_MS = 1000;

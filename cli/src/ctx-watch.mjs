@@ -18,8 +18,7 @@ const FRAME_OP = "ctx_op";
 const FRAME_SNAP = "ctx_op_snap";
 // 直连 ask 回复到 (#1169): { event: { messageId, gateway, status } }, 只有给了 onAsk 的才用
 const FRAME_ASK = "ctx_ask";
-const DEFAULT_WAIT_S = 25;
-// 协议 CTX_STREAM_MAX_WAIT_S
+// 协议 CTX_STREAM_MAX_WAIT_S; --poll 不给 --wait 时也挂满它 (#2003, 协议默认同值)
 const MAX_WAIT_S = 55;
 // ctx watch 回落到 CF WS 后隔多久看一次副本能不能用 (#1922), 能用就按游标换回
 const RELAY_BACK_MS = 10 * 60_000;
@@ -101,7 +100,7 @@ export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, on
 
 /** WS 连不上时同一接口长轮询; 401 / 403 / 404 停下, 别的错退避再试。 */
 function pollStream(p, v, st, filters, onBatch, signal, io) {
-  const wait = Number.parseInt(v.wait ?? DEFAULT_WAIT_S, 10);
+  const wait = Number.parseInt(v.wait ?? MAX_WAIT_S, 10);
   return pollLoop({
     signal,
     step: async () => {

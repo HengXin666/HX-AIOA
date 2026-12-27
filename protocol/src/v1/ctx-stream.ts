@@ -33,7 +33,8 @@ export const CTX_STREAM_Q = {
 export const CTX_STREAM_SCAN = 2000;
 // 一批最多扫多少条 (长轮询一次回应, WS 一帧)
 export const CTX_STREAM_BATCH = 200;
-export const CTX_STREAM_DEFAULT_WAIT_S = 25;
+// 长轮询不带 wait 时挂多久 (#2003): 同 CTX_DEFAULT_WAIT_S, 等于上限; 上限 55 留足 CF 边缘 100 秒空闲限的余量
+export const CTX_STREAM_DEFAULT_WAIT_S = 55;
 export const CTX_STREAM_MAX_WAIT_S = 55;
 // 心跳: WS 客户端每 heartbeatS 秒发一次 PING_TEXT, 服务端原样回 PONG_TEXT (不唤醒); 2 个周期没回就当断线
 export const CTX_STREAM_HEARTBEAT_S = 30;
