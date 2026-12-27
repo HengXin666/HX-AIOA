@@ -35,7 +35,7 @@ export function bridgeLine(b, now) {
   const state = b.reason ? `${b.label}: ${b.reason}` : b.label;
   const task = b.task ? `派活 #${b.task.seq}` : "派活 无";
   const gw = b.busy === undefined ? `网关 ${b.gateway} ${UNKNOWN}` : `网关 ${b.busy ? "忙" : "闲"}${b.quotaLeft !== undefined ? ` 额度剩 ${b.quotaLeft}%` : b.quotaError ? " 额度未知" : ""}`;
-  return `${b.name} | ${where} | ${state}${b.noWorkspace ? " | 旧接入没带工作区, 连不上 (hxaioa ctx reconnect " + b.id + ")" : ""} | ${task} | 最后活动 ${ago(b.lastActive, now)} | ${gw}`;
+  return `${b.name} | ${where} | ${state}${b.wsBlock ? ` | ${b.wsBlock} (hxaioa ctx reconnect ${b.id})` : ""} | ${task} | 最后活动 ${ago(b.lastActive, now)} | ${gw}`;
 }
 
 export const BRIDGES_SUB = {

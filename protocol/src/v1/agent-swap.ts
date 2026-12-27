@@ -4,9 +4,9 @@ import { quotaErrorLike, quotaPick, type QuotaCandidate } from "./agent-quota";
 import type { CtxQuotaMeter } from "./ctx";
 import type { CtxBridgeState } from "./ctx-bridges";
 
-// 失败原因: 无额度, 网络, 502, 未确认 (超时未回复, 没开工, 送达后没报到)
-export type DispatchFailCause = "quota" | "network" | "502" | "unconfirmed";
-export const DISPATCH_FAIL_CAUSE_TEXT: Record<DispatchFailCause, string> = { quota: "无额度", network: "网络", 502: "502", unconfirmed: "未确认" };
+// 失败原因: 无额度, 不可派 (#2024: 选人闸门 409 与工作区没接上 422, 以前混进无额度), 仅本地使用 (403), 网络, 502, 未确认 (超时未回复, 没开工, 送达后没报到)
+export type DispatchFailCause = "quota" | "blocked" | "local" | "network" | "502" | "unconfirmed";
+export const DISPATCH_FAIL_CAUSE_TEXT: Record<DispatchFailCause, string> = { quota: "无额度", blocked: "不可派", local: "仅本地使用", network: "网络", 502: "502", unconfirmed: "未确认" };
 export type CtxDispatchAgent = { gateway: string; agentId: string; name: string };
 // 走到换人这步不再原样重试 (core 只对网络 / 502 的第 1 次重试)
 export const SWAP_ATTEMPT = 2;

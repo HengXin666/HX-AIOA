@@ -6,13 +6,13 @@ import { invalidateQuota } from "../cloudagent/quotaBus";
 type Pres = { listening: readonly PresenceEntry[]; typing: readonly PresenceEntry[] };
 export type QuotaKey = { gw: string; id: string };
 
-/** 右栏一个 Agent 现在算哪种 (判定是协议 ctxOnlineOf): typing 里的工作状态, 长连在听, 桥接 Agent 的网关连通。 */
-export const botOnline = (b: Pick<CtxChatBot, "id" | "reach">, pres: Pres, now: number): CtxOnline =>
-  ctxOnlineOf({ typing: pres.typing.find((p) => p.id === b.id), listening: pres.listening.some((p) => p.id === b.id), reach: b.reach }, now);
+/** 右栏一个 Agent 现在算哪种 (判定是协议 ctxOnlineOf): typing 里的工作状态, 长连在听, 桥接 Agent 的网关连通, 工作区不通 (#2024, 服务端给的 ws)。 */
+export const botOnline = (b: Pick<CtxChatBot, "id" | "reach" | "ws">, pres: Pres, now: number): CtxOnline =>
+  ctxOnlineOf({ typing: pres.typing.find((p) => p.id === b.id), listening: pres.listening.some((p) => p.id === b.id), reach: b.reach, ws: b.ws }, now);
 
 const TONE = { working: "primary", standby: "success", offline: "muted" } as const;
 export const onlineBadge = (o: CtxOnline): KitBadge => ({ text: o.label, tone: TONE[o.state], ...(o.state === "working" ? { live: true } : {}) });
-/** 次行接在后面的原因: 离线才写 (连不上网关, 出口被拦)。 */
+/** 次行接在后面的原因: 离线才写 (连不上网关, 出口被拦, 工作区不通)。 */
 export const onlineNote = (o: CtxOnline): string => (o.state === "offline" && o.reason ? o.reason : "");
 
 export const botQuotaKey = (b: CtxChatBot): QuotaKey | undefined => (b.joined && b.target?.accountId ? { gw: b.target.gateway, id: b.target.accountId } : undefined);

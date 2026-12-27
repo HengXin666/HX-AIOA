@@ -14,7 +14,7 @@ data class CtxOnline(val state: String, val label: String, val reason: String? =
 
 /**
  * 网关接入的云 Agent 在线判定 (#861, 照协议 ctxOnlineOf 移植, 单测 GatewayOnlineTest 与 Web, 服务端读同一份样例 protocol/fixtures/gateway-online/cases.json):
- * 在干活是工作中; 长连在听, 或网关连通在新鲜期内连得上, 是在线 · 待命; 连不上带原因离线, 连通结论过期写很久没连上, 什么都不知道就是离线。
+ * 工作区不通 (#2024, ws 是服务端给的整句) 先判离线带原因, 哪怕在干活; 在干活是工作中; 长连在听, 或网关连通在新鲜期内连得上, 是在线 · 待命; 连不上带原因离线, 连通结论过期写很久没连上, 什么都不知道就是离线。
  */
 object GatewayOnline {
     const val POINT = "agent.gateway.online"
@@ -31,7 +31,8 @@ object GatewayOnline {
     private fun at(state: String, reason: String? = null) = CtxOnline(state, LABEL.getValue(state), reason)
 
     /** working: 它在在线状态 typing 里且 CtxWork.of 是工作中。 */
-    fun of(working: Boolean, listening: Boolean, reach: CtxReach?, now: Long): CtxOnline = when {
+    fun of(working: Boolean, listening: Boolean, reach: CtxReach?, now: Long, ws: String? = null): CtxOnline = when {
+        !ws.isNullOrEmpty() -> at(OFFLINE, ws)
         working -> at(WORKING)
         listening -> at(STANDBY)
         reach == null -> at(OFFLINE)

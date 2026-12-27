@@ -69,7 +69,7 @@ export default function AgentOps({ seg }: { seg?: string }) {
         <KitChips<OpWait> label={WAIT_LABEL} options={WAIT_CHOICES.map((c) => ({ ...c, count: all.filter((o) => o.cost.wait === c.value).length }))} all value={f.wait} onChange={(wait) => setF({ ...f, wait })} />
         <KitChips<OpAvail> label={AVAIL_LABEL} options={AVAIL_CHOICES.map((c) => ({ ...c, count: all.filter((o) => (c.value === "ready") === opAgentReady(o)).length }))} all value={f.avail} onChange={(avail) => setF({ ...f, avail })} />
       </div>
-      <div className="grid grid-cols-[18rem_minmax(0,1fr)] items-start gap-4">
+      <div className="grid items-start gap-4 md:grid-cols-[18rem_minmax(0,1fr)]">
         <KitBlock title={GROUPS} count={lines.length}>
           <KitRowGroup>
             {lines.map((l) => (

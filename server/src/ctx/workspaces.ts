@@ -1,4 +1,4 @@
-import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, parseCtxWsGrant, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned } from "@hx-aioa/protocol";
+import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, parseCtxWsCheck, parseCtxWsGrant, type CtxGrant, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned, type CtxWsCheck } from "@hx-aioa/protocol";
 import { bearerOf } from "../auth";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
@@ -10,6 +10,9 @@ import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from ".
 import { HEADER_UPGRADE } from "./constants";
 import { GW_NEXT_TTL_MS, HEADER_GW_NEXT, gwNextWho } from "./agents-next";
 import type { CtxReq } from "./route";
+import { clearNoWorkspace } from "./dispatch-fail";
+import { agentsTouch } from "./agents-touch";
+import { pushBots } from "./mention";
 
 // 读各台状态的等待移出 DO (#1590): Worker 交回代取结果走这条内部路径, 外部带来的 fill 头在 Worker 剥掉, 没有就 404
 export const PATH_CTX_WORKSPACES_FILL = `${PATH_CTX_WORKSPACES}/fill`;
@@ -168,4 +171,30 @@ export async function grantWs(c: CtxReq): Promise<Response> {
   const req = parseCtxWsGrant(await readJson(c.req));
   if (typeof req === "string") throw new ApiFail(400, CODE_BAD_REQUEST, req);
   return json(await grantWorkspace(c.core, { grant: c.grant, token: bearerOf(c.req), req }));
+}
+
+/**
+ * 切点 agent.workspace.check (#2024): Agent 报到后自检的结果记进它自己的令牌 (wsCheck), 能不能干活的判据 wsBlockOf 先看它;
+ * 过了就清掉这人以前因回复字眼记的 "工作区没开" (#27878 误判覆盖)。core 只写这把令牌, 不碰别人的。
+ */
+export const checkWorkspace = (core: CtxReq["core"], x: PointIn<"agent.workspace.check">) =>
+  aop.run(core, "agent.workspace.check", x, async (y) => {
+    const g = core.ctx.store.grant(y.grant.id);
+    if (!g) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NOT_FOUND);
+    const next: CtxGrant = { ...g, wsCheck: y.check };
+    core.ctx.store.update(next);
+    if (y.check.ok && g.target) clearNoWorkspace(core, g.uid, g.target.gateway, g.target.agentId);
+    agentsTouch();
+    pushBots(core, [next]);
+    return { grant: next };
+  });
+
+/** POST /ctx/workspaces/check (#2024): 要 read (每把令牌都能报自己的), 只改调用者这把令牌。 */
+export async function checkWs(c: CtxReq): Promise<Response> {
+  needRead(c);
+  const req = parseCtxWsCheck(await readJson(c.req));
+  if (typeof req === "string") throw new ApiFail(400, CODE_BAD_REQUEST, req);
+  const check: CtxWsCheck = { ...req, at: Date.now() };
+  await checkWorkspace(c.core, { grant: c.grant, check });
+  return json({ check });
 }

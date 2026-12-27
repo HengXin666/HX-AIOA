@@ -136,6 +136,7 @@ object CtxJson {
             topic = if (o.has(K_TOPIC)) o.optLong(K_TOPIC) else null,
             reach = CtxReach.parse(o.optJSONObject("reach")),
             group = AgentGroups.parse(o.optJSONObject("group")),
+            ws = o.str("ws"),
         )
     }
 

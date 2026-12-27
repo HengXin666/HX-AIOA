@@ -5,6 +5,7 @@ import { CTX_DISPATCH_NO_PLATFORM, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, ty
 import { ctxBridgeState, type CtxBridgeInfo, type CtxBridges } from "./ctx-bridges";
 import type { CtxGrantSwap } from "./agent-swap";
 import type { CtxAgentRefused } from "./dispatch-fail";
+import { wsBlockOf } from "./ws-ready";
 import { cloudAgentBusy, isLocalLockedAgent } from "./cloud-agent-shape";
 import { CLOUD_AGENT_ROOT_GROUPS, type CloudAgentWorkspace, type CloudQuotaAccount } from "./plugin-cloud-agent";
 import { cloudQuotaLeft } from "./plugin-cloud-agent-account";
@@ -72,12 +73,18 @@ export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWo
 }
 
 /** 桥接令牌合成人员池要的那几样: 报到, 送达, 最近使用, 所在群与议题, 最近一回合。 */
-export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; noWorkspace?: true; autoSwap?: { at: number; why: string }; last: CtxBridgeRow | null };
+export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; wsBlock?: string; wsFailed?: true; autoSwap?: { at: number; why: string }; last: CtxBridgeRow | null };
+
+/** 工作区判据 (#2024) 折成合成要的两样: 不通的原因, 和它是不是自检真没过。 */
+function wsOf(g: Pick<CtxGrant, "workspace" | "wsCheck">): { wsBlock?: string; wsFailed?: true } {
+  const wsBlock = wsBlockOf(g);
+  return wsBlock ? { wsBlock, ...(g.wsCheck && !g.wsCheck.ok ? { wsFailed: true as const } : {}) } : {};
+}
 
 /** 人员池合成要的令牌字段 (主 DO 与读副本镜像同一份); 要有接入目标且是单群范围。 */
 export function bridgeGrantOf(g: CtxGrant & CtxGrantSwap, last: CtxBridgeRow | null): AgentsBridgeGrant {
   const s = g.scope as Extract<CtxGrant["scope"], { kind: "room" }>;
-  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...(g.workspace ? {} : { noWorkspace: true as const }), ...(g.autoSwap ? { autoSwap: g.autoSwap } : {}), last };
+  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...wsOf(g), ...(g.autoSwap ? { autoSwap: g.autoSwap } : {}), last };
 }
 
 /** GET /ctx/bridges 的回应 (#2014): 主 DO 与读副本 (人员池镜像的 bridges) 同一份; 过期的不列, 按最后活动倒序。 */
@@ -86,7 +93,7 @@ export function ctxBridgesOf(list: readonly AgentsBridgeGrant[], now: number): C
     const l = g.last as (CtxBridgeRow & { seq?: number }) | null;
     const { state, reason } = ctxBridgeState(g, l, now);
     const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), ...(l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}), lastActive, expires: g.expires, ...(g.noWorkspace ? { noWorkspace: true as const } : {}) };
+    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), ...(l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}), lastActive, expires: g.expires, ...(g.wsBlock ? { wsBlock: g.wsBlock } : {}) };
   });
   bridges.sort((a, b) => b.lastActive - a.lastActive);
   return { bridges, now };
@@ -97,7 +104,7 @@ export function agentBridgeOf(g: Omit<AgentsBridgeGrant, "gateway" | "agentId" |
   const l = g.last;
   const { state, reason } = ctxBridgeState(g, l, now);
   const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-  return { id: g.id, name: g.name, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), lastActive, ...(g.noWorkspace ? { noWorkspace: true as const } : {}) };
+  return { id: g.id, name: g.name, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), lastActive, ...(g.wsBlock ? { wsBlock: g.wsBlock } : {}) };
 }
 
 /** 同一 Agent 多把令牌时: 在跑的优先, 其次最近活动的。 */

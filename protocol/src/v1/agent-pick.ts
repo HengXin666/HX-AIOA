@@ -41,10 +41,11 @@ export function quotaBlock(a: Pick<CtxGatewayAgent, "quotaLeft" | "quotaOut" | "
   return undefined;
 }
 
-/** 不能自动派的原因 (#1929 唯一判据): 忙, 仅本地使用, 桥接在跑或卡住 (#1251), 拒接过 (#1294), 再加 quotaBlock; 可派给 undefined。 */
+/** 不能自动派的原因 (#1929 唯一判据): 忙, 仅本地使用, 工作区不通 (#2024, wsBlockOf), 桥接在跑或卡住 (#1251), 拒接过 (#1294), 再加 quotaBlock; 可派给 undefined。 */
 export function pickBlock(a: PickRow): string | undefined {
   if (a.busy) return "忙";
   if (a.localOnly) return "仅本地使用";
+  if (a.bridge?.wsBlock) return a.bridge.wsBlock;
   if (a.refused) return "拒接过";
   if (bridgeBlocked(a.bridge)) return "桥接在跑或卡住";
   return quotaBlock(a);

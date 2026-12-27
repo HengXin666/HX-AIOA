@@ -351,8 +351,8 @@ export const DISPATCH_SUB = {
   async reconnect(p, v, [ref]) {
     if (!ref && !v.stale) throw new ApiError(0, RECONNECT_USAGE);
     const { bridges } = await call(p, "GET", `${PATH_CTX}/bridges`);
-    const pick = v.stale ? bridges.filter((b) => b.noWorkspace) : bridges.filter((b) => b.id === ref || same(b.name, ref));
-    if (!pick.length) return out(v.stale ? "没有没带工作区的旧接入" : `找不到 ${ref}; hxaioa ctx bridges 看令牌 id`);
+    const pick = v.stale ? bridges.filter((b) => b.wsBlock) : bridges.filter((b) => b.id === ref || same(b.name, ref));
+    if (!pick.length) return out(v.stale ? "没有工作区不通的接入" : `找不到 ${ref}; hxaioa ctx bridges 看令牌 id`);
     const done = [];
     for (const b of pick) {
       try {
