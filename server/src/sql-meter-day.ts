@@ -37,6 +37,8 @@ export function pathKey(method: string, path: string): string {
 // hxoad 读副本自己去 Hub 取数 (#21337) 标 "副本"
 const CLIENT_TAGS: readonly [RegExp, string][] = [[/hxaioa-cli\//, "cli"], [/hxoad-relay\//, "副本"], [/okhttp/i, "安卓"], [/Mozilla\//, ""]];
 const API_TAG = "接口";
+const AGENTS_WHY = "agents_";
+const CLI_VER_RE = /hxaioa-cli\/(\d{1,3}\.\d{1,3}\.\d{1,3})/;
 // 认不出的客户端再带 UA 首个产品名 (#1669): 定频轮询能按程序认出来; 不带版本, 限长, 入口种类有界
 const UA_NAME_MAX = 24;
 const NO_UA = "无UA";
@@ -61,7 +63,10 @@ export function routeKey(key: string, req: Request): string {
   // 等待的调用方 (#1837): 只认协议里那几种, 入口种类有界
   const base = tag ? `${key} · ${tag}` : key;
   const out = (CTX_WAIT_CALLERS as readonly string[]).includes(caller) ? `${base} · ${caller}` : base;
-  return CTX_RELAY_FALLBACK_RE.test(why) ? `${out} · 回落 ${why}` : out;
+  if (!CTX_RELAY_FALLBACK_RE.test(why)) return out;
+  // 人员池回落 (#2019) 再带命令行版本: agents_whole 多是旧命令行 / 旧 hxoad 没直取整份, 按版本认出该升级谁; 版本只取数字点号, 入口种类有界
+  const ver = why.startsWith(AGENTS_WHY) ? (req.headers.get("User-Agent") ?? "").match(CLI_VER_RE)?.[1] : undefined;
+  return `${out} · 回落 ${why}${ver ? ` · ${ver}` : ""}`;
 }
 
 /** 入口记录并上一天的次数: 次数加, 最后一天取新的 (#1193)。不改入参。 */

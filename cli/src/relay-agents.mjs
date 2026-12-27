@@ -64,7 +64,8 @@ export const bridgesRelayable = (method, path) => method === "GET" && path === P
 
 /** 返回 { data } 或 { why }。 */
 export async function bridgesViaRelay(relay, headers, timeoutMs, now = () => Date.now()) {
-  const got = await jsonOf(await relay.get(SRC, headers, timeoutMs));
+  // 只要镜像 (#2019): hxoad 不再为桥接监控现取各网关整份工作区; 旧 hxoad 不认 ws=0 照取, 结果一样
+  const got = await jsonOf(await relay.get(`${SRC}?ws=0`, headers, timeoutMs));
   if (got.why) return { why: got.why };
   const bridges = got.body?.mirror?.bridges;
   if (!Array.isArray(bridges)) return { why: "agents_bad" };
