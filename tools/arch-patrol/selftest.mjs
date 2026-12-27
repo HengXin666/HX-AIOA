@@ -103,6 +103,10 @@ export function selfTest() {
     ["去注释不把正则里的引号当字符串", blankComments('const r = /"[^"]*"/; // c\nx').trim().endsWith("x") && !blankComments('const r = /"[^"]*"/; // c\nx').includes("// c")],
     ["产品分支: 调用与 via 比较都数, 注释, import, 定义行, 测试不数", productHits(tree).length === 2 && agent.productBranches.items.join() === "server/src/hx/session.ts:3,server/src/hx/session.ts:5"],
     ["种类分支: 本机删除的 local 不算, 看得到种类的文件算, 安卓 main 算", agent.kindBranches.value === 2 && agent.kindBranches.byPart.android === 1],
+    ["种类分支: 函数返回的种类与种类名比较也算, 读能力字段不算", agentMetrics(mem({
+      "protocol/src/v1/ctx.ts": "", "protocol/src/v1/agent-gui.ts": "",
+      "client/web/src/x.tsx": 'import type { AgentKind } from "p";\nif (kindOfSlot(c.slot) === "cloud-poll") a();\nif (keyKind(kindOfSlot(c.slot))) b();\n',
+    })).kindBranches.value === 1],
     ["没有 AgentAdapter 时为 0", agent.adapterRegistry.value === 0],
     ["按模型/公司名与安卓产品写死 (schema 4): 协议产品表的名字比较算, other/custom 与适配器子类不算, 安卓定义行不算", ((m) => m.value === 3 && m.byName === 1 && m.android === 2 && m.inAdapters === 1 && [...m.items].sort().join() === "client/android/app/src/main/java/C.kt:1,client/android/app/src/proto/W.kt:2,client/web/src/a.tsx:2")(agentMetrics(mem({
       "protocol/src/v1/ctx.ts": 'export const CTX_PRODUCTS = ["claude", "codex", "other"] as const;\n',
