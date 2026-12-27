@@ -398,7 +398,7 @@ export class StreamHub {
     const rooms = new Set(ctxRooms(core, sub.grant));
     for (const room of f.rooms.slice(0, CTX_RELAY_READ_ROOMS_MAX)) {
       if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;
-      for (const t of tasks) core.ctx.store.noteRead(sub.grant.id, t, room, what, "");
+      for (const t of tasks) core.ctx.readLog.note(sub.grant.id, t, room, what, "");
     }
   }
 

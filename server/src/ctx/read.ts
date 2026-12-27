@@ -85,7 +85,7 @@ export function relayRoomHeader(rd: CtxReader, res: Response, room: string): Res
 export function noteRead(rd: CtxReader, room: string, what: string, denied = ""): void {
   const tasks = rd.guard?.tasks ?? [];
   if (tasks.includes(room)) return;
-  for (const t of tasks) rd.core.ctx.store.noteRead(rd.grant.id, t, room, what, denied);
+  for (const t of tasks) rd.core.ctx.readLog.note(rd.grant.id, t, room, what, denied);
 }
 
 /** 读不到的群: 被防泄漏拦下的给原因 (并记下), 其余照旧。 */
