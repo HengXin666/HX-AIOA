@@ -106,7 +106,7 @@ internal object V1Decode {
         return LiveInfo(o.optBoolean("ongoing"), if (ok) value else null, if (ok) max else null, until, o.optBoolean("silent"))
     }
 
-    fun ref(o: JSONObject): MsgRef = MsgRef(o.optLong("seq"), o.optString("src"), o.optString("text"))
+    fun ref(o: JSONObject): MsgRef = MsgRef(o.optLong("seq"), o.optString("src"), o.optString("text"), o.optString("id").ifEmpty { null })
 
     fun task(o: JSONObject): TaskSnapshot = TaskSnapshot(
         id = o.getString(KEY_ID),
