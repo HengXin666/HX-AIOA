@@ -10,7 +10,7 @@ import { listTopics } from "../topic/service";
 import { swapLate } from "./auto-swap";
 import { failRows } from "./dispatch-fail";
 import type { GrantPoints } from "./grant-points";
-import { ghKey, idleDue, idleJudge, idleText, leadKey, type IdleBoard, type IdleTopic } from "./idle-watch";
+import { ghKey, idleDue, idleJudge, idleText, leadKey, ownerNameOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
@@ -91,7 +91,7 @@ export const scanCore =
     }
     const rooms = [...new Set([...bridges.map((b) => b.room), ...dispatchers.keys()])];
     const topics: IdleTopic[] = [];
-    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false, undefined, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by.startsWith(CTX_MENTION_PREFIX) && !opener.has(t.by) ? "" : t.by, last: t.last, links: t.links });
+    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false, undefined, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by.startsWith(CTX_MENTION_PREFIX) && !opener.has(t.by) ? "" : t.by, last: t.last, links: t.links, ...(t.card.now ? { now: t.card.now } : {}) });
     let board: IdleBoard[] = [];
     if (core.kernel.isEnabled(uid, TODO_PLUGIN)) {
       const rows = todoSvc(core).todos.list(BOARD_GROUP, uid);
@@ -99,7 +99,7 @@ export const scanCore =
       board = rows.flatMap((t) => boardItemOf(t, "", byId) ?? []);
     }
     const keys = [...new Set(topics.flatMap((t) => t.links.flatMap((l) => ghKey(l.url) ?? [])))];
-    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads });
+    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core) });
   };
 
 /** ctx.idle.alert 的 core: 以 "调度提醒" 的身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 回消息 seq 进送达簿。 */
@@ -118,7 +118,9 @@ export type IdleOpt = { by?: string; force?: boolean };
 export async function idleRound(core: Core, storage: DurableObjectStorage, now = Date.now(), opt: IdleOpt = {}): Promise<CtxIdleRound> {
   const uid = core.users.ownerId();
   // 先自动换掉没报到超时与没开工的 (#1853), 换完再判卡点, 提醒里就是换过之后的样子
-  await swapLate(core, uid, now).catch((e: unknown) => console.warn("对账自动换人失败:", e));
+  // 卡上写明等主人评审 / 本人动作的议题不自动换人 (#27783: 点头前不占人)
+  const owner = ownerNameOf(core);
+  await swapLate(core, uid, now, (topic) => topicWaitOf(core, topic, owner) !== null).catch((e: unknown) => console.warn("对账自动换人失败:", e));
   const scan = await aop.run(core, "ctx.idle.scan", { uid, now }, scanCore(core));
   const before = (await storage.get<Record<string, number>>(KEY_SENT)) ?? {};
   const { due, sent } = idleDue(scan.items, opt.force ? {} : before, now);
@@ -137,9 +139,10 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   const byRoom = new Map<string, CtxIdleItem[]>();
   for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
   for (const [room, items] of byRoom) {
-    const to = [...new Set(items.flatMap((i) => i.to))];
+    // 等主人的 (#27783) 不 @ 人: to 只来自卡点
+    const to = [...new Set(items.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];
     const names = to.map((m) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m);
-    const out = await aop.run(core, "ctx.idle.alert", { uid, room, to, items, text: idleText(names, items, scan.idleAll) }, alertCore(core));
+    const out = await aop.run(core, "ctx.idle.alert", { uid, room, to, items, text: idleText(names, items, scan.idleAll, owner) }, alertCore(core));
     if (out.sent) round.sent.push({ room, seq: out.seq ?? 0, to: names, keys: items.map((i) => i.key) } satisfies CtxIdleSent);
   }
   if (due.length) await storage.put(KEY_SENT, opt.force ? { ...before, ...sent } : sent);

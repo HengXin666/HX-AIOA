@@ -32,7 +32,7 @@ function harness(scan: CtxIdleScan) {
   const storage = { get: async (k: string) => kv.get(k), put: async (k: string, v: unknown) => void kv.set(k, v) } as never;
   let seq = 100;
   const core = {
-    users: { ownerId: () => "u_owner" },
+    users: { ownerId: () => "u_owner", get: () => ({ name: "Heng_Xin" }) },
     ctx: { store: { grant: (id: string) => (id === "pm" ? { name: "NeKo-PM" } : null) } },
     pipeline: { fromInput: async () => ({ seq: ++seq }) },
     l2a: { aspects: (p: string) => (p === "ctx.idle.scan" ? [{ plugin: "t", run: async () => scan }] : []) },

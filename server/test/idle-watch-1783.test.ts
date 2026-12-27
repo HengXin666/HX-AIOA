@@ -70,7 +70,7 @@ test("#1783 cron: 经切点判与送, 每群一条静音消息只 @ 调度方, �
   const storage = { get: async (k: string) => kv.get(k), put: async (k: string, v: unknown) => void kv.set(k, v) } as never;
   let quiet = false;
   const core = {
-    users: { ownerId: () => "u_owner" },
+    users: { ownerId: () => "u_owner", get: () => ({ name: "Heng_Xin" }) },
     ctx: { store: { grant: (id: string) => (id === "pm" ? { name: "NeKo-PM" } : null) } },
     pipeline: { fromInput: async (input: never, origin: never, route: never) => void posted.push({ input, origin, route }) },
     l2a: { aspects: (p: string) => (p === "ctx.idle.scan" ? [{ plugin: "t", run: async () => scan }] : p === "ctx.idle.alert" && quiet ? [{ plugin: "t", run: async () => ({ sent: false }) }] : []) },
