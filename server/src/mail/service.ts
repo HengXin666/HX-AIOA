@@ -3,7 +3,7 @@ import type { Timers } from "../timers";
 import type { Core, Principal } from "../core";
 import { bumpCard, cardNow, previewCard } from "./card";
 import { MailD1, type MailQuery } from "./d1";
-import { MailDocs, docIdOf, isDoc } from "./docs";
+import { MailDocs, docIdOf, isDoc, type CardBatch } from "./docs";
 import { draftMail, ensureMailChat, sameMail } from "./ingest";
 import { migrateHubMail, type MigrateReport } from "./migrate";
 
@@ -37,6 +37,7 @@ type MailEv = Envelope & { kind: "event" };
 const rings = (r: RouteInfo): boolean => r.action === "alert" || r.action === "push";
 
 export type DocIn = { input: MailInput; via: MailVia; dedupe: string | null; who: Principal };
+export type Peek = { id: string; prev: Envelope | null };
 export type DocOut = { id: string; delivered: number; channel?: string; fresh: boolean; same?: boolean };
 
 export class MailService {
@@ -62,49 +63,76 @@ export class MailService {
     this.docs = new MailDocs(core);
   }
 
-  /**
-   * 收一封信存插件后端 (#1594): 解析同内核, 整封信存 VPS, 记索引, 群里聚合卡加一; ev 至多插 1 条 (新起一张卡时)。
-   * VPS 不在时返回 null, 调用方退回内核照旧写 ev (降级写 CF, 读路径兜底 ev)。
-   */
-  async ingest(core: Core, x: DocIn): Promise<DocOut | null> {
-    const id = await docIdOf(x.dedupe);
-    let prev: Envelope | null;
+  /** 收信前要的旧信 (#1968): 切面拿它与转发记录 (D1) 一起等; 冷实例顺带取聚合卡窗口。VPS 不在时返回 null。 */
+  async peek(dedupe: string | null): Promise<Peek | null> {
+    const id = await docIdOf(dedupe);
     try {
-      prev = await this.docs.one(id);
+      const r = await this.docs.peek(id, !this.restored);
+      if (r.batch !== undefined) await this.restore(r.batch);
+      return { id, prev: r.prev };
     } catch {
       return null;
     }
+  }
+
+  /**
+   * 收一封信存插件后端 (#1594): 解析同内核, 整封信存 VPS, 记索引, 群里聚合卡加一; ev 至多插 1 条 (新起一张卡时)。
+   * VPS 不在时返回 null, 调用方退回内核照旧写 ev (降级写 CF, 读路径兜底 ev)。
+   * 往返 (#1968): 旧信一次取 (peek), 整封信与卡窗口一次写, 索引与卡并行; 返回存好的信, 切面不再回 VPS 重读。
+   */
+  async ingest(core: Core, x: DocIn, got?: Peek | null): Promise<(DocOut & { doc?: MailEv }) | null> {
+    const p = got === undefined ? await this.peek(x.dedupe) : got;
+    if (!p) return null;
+    const { id, prev } = p;
     const d = await draftMail(core, x.input, x.via, prev);
     if (sameMail(prev, d, x.input, x.who)) return { id, delivered: 1, channel: MAIL_CHANNEL, fresh: false, same: true };
     const doc = { id, seq: 0, ts: d.ts ?? Date.now(), kind: "event", source: d.source, priority: d.priority, channel: MAIL_CHANNEL, data: d.data } as MailEv;
     if (d.key) doc.dedupeKey = d.key;
+    ensureMailChat(core);
+    const route = await core.pipeline.routeOf(doc, null, this.recent);
+    const plan = await this.plan(core, doc, route);
     try {
-      await this.docs.put(doc);
+      await this.docs.putWith(doc, plan.record);
     } catch {
+      plan.undo();
       return null;
     }
     await core.files.track(prev, doc);
-    await this.index(doc);
-    ensureMailChat(core);
-    const route = await core.pipeline.routeOf(doc, null, this.recent);
     this.recent.push(doc);
     if (this.recent.length > RECENT_DOCS) this.recent.shift();
-    await this.card(core, doc, route);
-    return { id, delivered: route.action === "drop" ? 0 : 1, channel: MAIL_CHANNEL, fresh: !prev };
+    await Promise.all([this.index(doc), plan.apply()]);
+    return { id, delivered: route.action === "drop" ? 0 : 1, channel: MAIL_CHANNEL, fresh: !prev, doc };
   }
 
-  /** 一封信落到卡上: 要响铃, 要新起一张, 或距上次落库已过窗口就连同攒着的立刻落库; 否则攒起来, 发一帧, 排窗口到点。 */
-  private async card(core: Core, doc: MailEv, route: RouteInfo): Promise<void> {
+  /**
+   * 一封信怎么落到卡上: 要响铃, 要新起一张, 或距上次落库已过窗口就连同攒着的立刻落库; 否则攒起来, 发一帧, 排窗口到点。
+   * 内存里的窗口当场改 (同一实例并发的信不丢), 落库与帧等整封信写成后由 apply 做; 写失败 undo 退回。
+   */
+  private async plan(core: Core, doc: MailEv, route: RouteInfo): Promise<{ record: CardBatch; apply: () => Promise<void>; undo: () => void }> {
     await this.restore();
     const now = this.now();
     const { prev, fresh } = await cardNow(core);
     // 要新起一张时攒着的不再算: 它们已随帧上过旧卡, 主人读过那张
+    const before = { batch: this.batch, wrote: this.wrote };
     const docs = fresh ? [doc] : [...(this.batch?.docs ?? []), doc];
-    if (rings(route) || fresh || !prev || now - this.wrote >= CARD_BATCH_MS) return this.write(core, docs, route, now);
-    this.batch = { docs, route };
-    previewCard(core, prev, docs);
-    await this.docs.saveBatch({ ids: docs.map((d) => d.id), route, wrote: this.wrote }).catch(() => undefined);
-    await this.timers?.set(CARD_TIMER, this.wrote + CARD_BATCH_MS, true);
+    if (rings(route) || fresh || !prev || now - this.wrote >= CARD_BATCH_MS) {
+      this.batch = null;
+      this.wrote = now;
+      const undo = () => {
+        if (this.batch === null && this.wrote === now) Object.assign(this, before);
+      };
+      return { record: { ids: [], route, wrote: now }, undo, apply: async () => (await this.timers?.clear(CARD_TIMER), void (await bumpCard(core, docs, route))) };
+    }
+    const batch = { docs, route };
+    this.batch = batch;
+    const undo = () => {
+      if (this.batch === batch) this.batch = before.batch;
+    };
+    return {
+      record: { ids: docs.map((x) => x.id), route, wrote: this.wrote },
+      undo,
+      apply: async () => (previewCard(core, prev, docs), await this.timers?.set(CARD_TIMER, this.wrote + CARD_BATCH_MS, true)),
+    };
   }
 
   private async write(core: Core, docs: MailEv[], route: RouteInfo, now: number): Promise<void> {
@@ -115,16 +143,16 @@ export class MailService {
     await this.docs.saveBatch({ ids: [], route, wrote: now }).catch(() => undefined);
   }
 
-  // 冷实例第一次: 从 VPS 接上次落库时间与攒着的信
-  private async restore(): Promise<void> {
+  // 冷实例第一次: 从 VPS 接上次落库时间与攒着的信 (收信时 peek 已顺带取来就不再单取)
+  private async restore(got?: CardBatch | null): Promise<void> {
     if (this.restored) return;
     this.restored = true;
-    const b = await this.docs.batch().catch(() => null);
+    const b = got !== undefined ? got : await this.docs.batch().catch(() => null);
     if (!b) return;
     this.wrote = Math.max(this.wrote, b.wrote);
     if (this.batch || !b.ids.length) return;
-    const got = await this.docs.get(b.ids).catch(() => new Map<string, Envelope>());
-    const docs = b.ids.flatMap((id) => got.get(id) ?? []) as MailEv[];
+    const fetched = await this.docs.get(b.ids).catch(() => new Map<string, Envelope>());
+    const docs = b.ids.flatMap((id) => fetched.get(id) ?? []) as MailEv[];
     if (docs.length) this.batch = { docs, route: b.route as RouteInfo };
   }
 
