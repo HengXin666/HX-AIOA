@@ -14,6 +14,8 @@ const MIN_MS = 60_000;
 const PROFILE_TTL_MS = 10 * MIN_MS;
 // 一次 cron 最多同步几个账号 (按最久没同步的先来), 子请求额度按这些账号平分; 其余下一轮再同步
 const MAX_ACCOUNTS_PER_RUN = 3;
+// 同一轮先跑过整份同步时, 快照每个账号只给 1 个子请求, 合起来不超过单次调用的子请求上限
+export const SNAP_AFTER_SYNC = MAX_ACCOUNTS_PER_RUN;
 // 账号的全部表 (#200, 子号带账号后缀): 删号时连表一起删
 const ACCT_TABLES = [...GH_TABLES, "gh_activity", "gh_trend"];
 
@@ -150,6 +152,34 @@ export class GithubService {
     }
     if (errors.length) out.error = errors.join("; ");
     return out;
+  }
+
+  /**
+   * 只刷走势快照 (#2074): hxoad 新鲜的账号, 规则同 GithubAcct.sync 的走势; 一次最多 MAX_ACCOUNTS_PER_RUN 个, 串行, 子请求平分;
+   * 都没到点返回 null。拉过就调 onSynced (失败也调: 界面要换上 "同步失败" 的提示)。
+   */
+  async snapTrend(users: string[], onSynced?: (uid: string) => void, budget = SYNC_SHARE): Promise<GithubSyncResult | null> {
+    const list = (await this.withTrendDue(users)).slice(0, MAX_ACCOUNTS_PER_RUN);
+    if (!list.length) return null;
+    const share = Math.max(1, Math.floor(budget / list.length));
+    const out: GithubSyncResult = { ok: true, repos: 0 };
+    const errors: string[] = [];
+    for (const a of list) {
+      const r = await a.snapTrend(share).catch((e: unknown) => ({ ok: false, repos: 0, error: e instanceof Error ? e.message : String(e) }) as GithubSyncResult);
+      if (!r) continue;
+      onSynced?.(a.uid);
+      if (!r.ok) out.ok = false;
+      if (r.error) errors.push(`${a.uid}: ${r.error}`);
+    }
+    if (errors.length) out.error = errors.join("; ");
+    return out;
+  }
+
+  /** 走势到点且有令牌的账号, 快照最旧的在前; 先看到点 (一次 KV 读), 没到点的不读令牌也不占名额。 */
+  private async withTrendDue(users: string[], now = Date.now()): Promise<GithubAcct[]> {
+    const due = (await Promise.all(users.map(async (u) => ({ a: this.of(u), ...(await this.of(u).trendDue(false, now)) })))).filter((x) => x.due);
+    const have = await Promise.all(due.map(async (x) => ((await this.tokenOf(x.a.uid)) ? x : null)));
+    return have.filter((x) => x !== null).sort((x, y) => (x.st.at ?? 0) - (y.st.at ?? 0)).map((x) => x.a);
   }
 
   /** 每天 cron 的热力图 (#134): 只跑启用了且有令牌的账号, 回填页数平分。 */

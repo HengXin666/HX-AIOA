@@ -22,7 +22,7 @@ import { ActivityStore, statsOf } from "./activity";
 import { applyGithubEvent } from "./apply";
 import { fetchBranches } from "./branches";
 import { cfCached, cfDrop } from "../cf-cache";
-import { GITHUB_BRANCH_DEFAULT_DAYS } from "@hx-aioa/protocol";
+import { GITHUB_BRANCH_DEFAULT_DAYS, GITHUB_TREND_PARTS } from "@hx-aioa/protocol";
 import { dailyOf, dayStart, streakOf } from "./daily";
 import { type HeatState, HeatYears, KV_HEAT_STATE, backfillOf, backfillStep, emptyState, noteDate, yearKey, yearOf } from "./backfill";
 import { type LegacyHeat, commitsByDate, dateIn, heatDates } from "./heatmap";
@@ -237,19 +237,43 @@ export class GithubAcct {
       starred: repo ? [] : (await this.trendStore.footprints("star")).map(footprintOf),
       backfill: { done: trendDone(st) },
       ...(st?.at ? { syncedAt: st.at } : {}),
+      ...(st?.errs?.length ? { errors: st.errs } : {}),
     };
-    return { body, tag: `t-${repo ? repoKey(repo) : ""}-${tz}-${today}-${st?.at ?? 0}` };
+    const errs = (st?.errs ?? []).map((e) => e.part).join(".");
+    return { body, tag: `t-${repo ? repoKey(repo) : ""}-${tz}-${today}-${st?.at ?? 0}${errs ? `-e.${errs}` : ""}` };
   }
 
-  /** 走势同步: 一次 GraphQL 拿全, 补历史时多翻几页; 失败只记错误, 不影响仓库同步。 */
+  /** 走势同步: 一次 GraphQL 拿全, 补历史时多翻几页; 失败只记错误 (#2074 整轮失败也按部分记进状态, 变了才写), 不影响仓库同步。 */
   private async syncTrend(token: string, pages: number, st: TrendState, now = Date.now()): Promise<string | null> {
     try {
       await trendStep(this.trendStore, token, st, now, pages);
       await this.storage.put(KV_TREND, st);
-      return null;
+      return st.errs?.length ? `走势: 部分没拿到 (${st.errs.map((e) => `${e.part}: ${e.message}`).join("; ")})` : null;
     } catch (e) {
-      return `走势: ${e instanceof Error ? e.message : String(e)}`;
+      const message = e instanceof Error ? e.message : String(e);
+      const errs = GITHUB_TREND_PARTS.map((part) => ({ part, message }));
+      if (JSON.stringify(errs) !== JSON.stringify(st.errs)) await this.storage.put(KV_TREND, { ...st, errs }).catch(() => undefined);
+      return `走势: ${message}`;
     }
+  }
+
+  /** 走势该不该拉: 手动, 没补完历史, 或离上次超过 TREND_SNAP_MS。 */
+  async trendDue(force: boolean, now: number): Promise<{ st: TrendState; due: boolean }> {
+    const st = (await this.storage.get<TrendState>(KV_TREND)) ?? emptyTrend();
+    return { st, due: force || !trendDone(st) || now - (st.at ?? 0) >= TREND_SNAP_MS };
+  }
+
+  /**
+   * 只刷走势快照 (#2074): hxoad 新鲜的账号定时同步跳过仓库, 动态与热力回填, 但 Hub 快照照旧低频刷新 (规则同 sync);
+   * 没有令牌或没到点返回 null (不写任何东西)。
+   */
+  async snapTrend(share = SYNC_SHARE, now = Date.now()): Promise<GithubSyncResult | null> {
+    const token = await this.tokenFn();
+    if (!token) return null;
+    const { st, due } = await this.trendDue(false, now);
+    if (!due) return null;
+    const err = await this.syncTrend(token, Math.max(1, Math.min(TREND_PAGES, share)), st, now);
+    return { ok: !err, repos: 0, ...(err ? { error: err } : {}) };
   }
 
   /** 热力图状态与年份行的读改写串行执行, cron 与同步同时跑时不会重复累计。 */
@@ -453,8 +477,7 @@ export class GithubAcct {
     const now = Date.now();
     const max = Math.max(1, Math.min(GITHUB_SYNC_MAX_REPOS, Math.floor((share - 1) / SYNC_CALLS_PER_REPO)));
     const room = share - SYNC_CALLS_PER_REPO * Math.min((await this.tracked()).length, max);
-    const st = (await this.storage.get<TrendState>(KV_TREND)) ?? emptyTrend();
-    const due = force || !trendDone(st) || now - (st.at ?? 0) >= TREND_SNAP_MS;
+    const { st, due } = await this.trendDue(force, now);
     const pages = due ? Math.max(1, Math.min(TREND_PAGES, room + 1)) : 0;
     const [r, actErr, trendErr] = await Promise.all([syncGithub(this.store, this.registry, token, await this.choice(), now, max, this.hooks()), this.syncActivity(token, force, now), due ? this.syncTrend(token, pages, st, now) : null]);
     this.synced = null;

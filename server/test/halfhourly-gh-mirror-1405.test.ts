@@ -5,6 +5,7 @@ import type { Core } from "../src/core";
 import { KV_GITHUB_PICKS, KV_GH_TODO_LINKED } from "../src/constants";
 import { LinkedSnap } from "../src/gh/linked-snap";
 import { dueTodoIssues } from "../src/gh/todo-sync";
+import { TREND_SNAP_MS } from "../src/github/acct";
 import { HookFresh } from "../src/github/hook-fresh";
 import { githubPlugin } from "../src/github/plugin";
 import { GithubService } from "../src/github/service";
@@ -30,7 +31,7 @@ afterEach(() => {
   Date.now = realNow;
 });
 
-type Hxoad = { synced: number; down: boolean; probes: number; github: number };
+type Hxoad = { synced: number; down: boolean; probes: number; github: number; paths: string[] };
 
 /** 假 GitHub + 假 hxoad: hxoad 的 /v1/github/daily 回 syncedAt, down 时连不上; 计 GitHub 调用次数。 */
 function fakeNet(h: Hxoad): void {
@@ -47,6 +48,7 @@ function fakeNet(h: Hxoad): void {
       return new Response("404", { status: 404 });
     }
     h.github++;
+    h.paths.push(url.pathname);
     if (url.pathname === "/graphql") return Response.json({ data: {} });
     if (url.pathname === "/user") return Response.json({ login: "me" });
     if (url.pathname === "/repos/o/r") return Response.json({ full_name: "o/r", html_url: "https://github.com/o/r", stargazers_count: 1, default_branch: "main" });
@@ -56,8 +58,8 @@ function fakeNet(h: Hxoad): void {
 }
 
 /** 一个账号 (主人) 启用了 GitHub, 关注 o/r; withMirror 时挂上 hxoa 插件并有一台交过总览公钥的 hxoad。 */
-async function setup(withMirror: boolean) {
-  const h: Hxoad = { synced: T0 - 10 * 60_000, down: false, probes: 0, github: 0 };
+async function setup(withMirror: boolean, trendAt = T0 + 86_400_000) {
+  const h: Hxoad = { synced: T0 - 10 * 60_000, down: false, probes: 0, github: 0, paths: [] };
   fakeNet(h);
   Date.now = () => T0;
   const m = meteredSql();
@@ -65,7 +67,9 @@ async function setup(withMirror: boolean) {
   const svc = new GithubService({ TOKEN_SECRET: "s" } as never, m.sql, kv.storage, { sources: () => [] } as never, () => OWNER);
   await svc.secrets.put(OWNER, "tok", "me", ["repo"]);
   await kv.storage.put(KV_GITHUB_PICKS, { picks: ["o/r"], hidden: [] });
-  await kv.storage.put("githubTrend", { cmtDone: true, iDone: true, pDone: true, at: T0 + 86_400_000 });
+  await kv.storage.put("githubTrend", { cmtDone: true, iDone: true, pDone: true, at: trendAt });
+  // 同 Hub 的 init (#1751): 启用了的账号先补齐表, 之后同步不碰表结构
+  svc.schema([OWNER], [OWNER]);
   const t = chatCore();
   const plugs = [{ id: GITHUB_PLUGIN, svc, aspects: {} }];
   if (withMirror) {
@@ -76,15 +80,16 @@ async function setup(withMirror: boolean) {
     plugs.push({ id: HXOA_PLUGIN, svc: hub as never, aspects: MIRROR_ASPECTS as never });
   }
   const host = aspectHost(() => t.core, plugs);
-  Object.assign(t.core, { l2a: { ...host, users: () => [OWNER], publish: () => undefined } });
+  const changed: string[] = [];
+  Object.assign(t.core, { l2a: { ...host, users: () => [OWNER], publish: (uid: string, ev: string) => void (ev === "core.pdata.changed" && changed.push(uid)) } });
   const ctx = { core: () => t.core as Core } as never;
-  const run = () => githubPlugin.cron!.halfHourly!(svc as never, ctx);
-  return { h, m, kv, run };
+  const run = () => githubPlugin.cron!.halfHourly!(svc as never, ctx) as Promise<{ ok: boolean; repos: number } | null>;
+  return { h, m, kv, run, changed };
 }
 
 const GH_TABLE = /\bgh_[a-z_]+/;
 
-test("hxoad 直连新鲜: 一次 halfHourly 的 GitHub 读写为 0 (gh_* 表 0 条语句, GitHub 0 次调用, KV 0 读写)", async () => {
+test("hxoad 直连新鲜, 走势快照没到点: 一次 halfHourly 的 GitHub 读写为 0 (gh_* 表 0 条语句, GitHub 0 次调用, KV 只读走势状态 1 行)", async () => {
   const s = await setup(true);
   s.m.reset();
   s.kv.reset();
@@ -93,10 +98,30 @@ test("hxoad 直连新鲜: 一次 halfHourly 的 GitHub 读写为 0 (gh_* 表 0 �
   assert.equal(s.h.probes, 1, "只问了 hxoad 一次");
   assert.equal(s.h.github, 0);
   assert.equal(s.m.statements(GH_TABLE).length, 0);
-  assert.equal(s.m.rowsRead(), 0);
+  assert.equal(s.m.rowsRead(), 0, "没到点不读令牌");
   assert.equal(s.m.rowsWritten(), 0);
-  assert.equal(s.kv.reads(), 0);
+  assert.equal(s.kv.reads(), 1, "#2074: 看一眼走势到没到点");
   assert.equal(s.kv.writes(), 0);
+  assert.deepEqual(s.changed, []);
+});
+
+test("#2074 hxoad 直连新鲜, 走势快照到点: 只刷走势 (1 次 GraphQL), 不同步仓库与动态, 不碰 gh_* 表; 刷完叫开着的界面重取", async () => {
+  const s = await setup(true, T0 - TREND_SNAP_MS - 1);
+  s.m.reset();
+  s.kv.reset();
+  const r = await s.run();
+  assert.ok(r && r.ok && r.repos === 0, "只刷快照");
+  assert.deepEqual(s.h.paths, ["/graphql"], "不拉仓库, 动态, 热力");
+  assert.equal(s.m.statements(GH_TABLE).length, 0);
+  assert.equal(s.m.rowsWritten(), 0);
+  assert.equal(s.kv.writes(), 1, "只写走势状态 (这次没有新行)");
+  assert.equal(((await s.kv.storage.get("githubTrend")) as { at: number }).at, T0);
+  assert.deepEqual([...new Set(s.changed)], [OWNER]);
+  // 刚刷过: 下一轮 (半小时后) 不再拉
+  s.h.paths.length = 0;
+  Date.now = () => T0 + 30 * 60_000;
+  assert.equal(await s.run(), null);
+  assert.deepEqual(s.h.paths, []);
 });
 
 test("hxoad 直连不可用 (连不上 / 70 分钟没拉过 / 没装 hxoa 插件): 与改前同样同步", async () => {

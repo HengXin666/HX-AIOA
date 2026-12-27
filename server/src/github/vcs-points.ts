@@ -1,10 +1,33 @@
+import { type GithubTrendError, type GithubTrendSync, githubTrendSync, githubTrendSyncLabel } from "@hx-aioa/protocol";
 import { s } from "../adapters/types";
+import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { prEvent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { num, obj } from "./map";
 import type { GithubService } from "./service";
 
 type PrIn = GrantPoints["vcs.pr.event"]["in"];
+const TREND_SYNC = "github.trend.sync";
+
+// GitHub 插件自己的切点 (契约登记在协议 AOP_POINTS): 走势快照新不新鲜 (#2074), tz 为看的人的时区, label 按它写时刻
+export type GithubPoints = {
+  "github.trend.sync": { in: { uid: string; syncedAt?: number; errors?: GithubTrendError[]; now: number; tz: string }; out: GithubTrendSync & { label: string } };
+};
+
+const hhmm = (tz: string) => {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return (ts: number) => {
+    const p = Object.fromEntries(f.formatToParts(ts).map((x) => [x.type, x.value]));
+    return `${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  };
+};
+
+/** 走势新不新鲜 (#2074): core: 协议 githubTrendSync, 再按时区写一句; 插件可改提示或判定。 */
+export const trendSync = (core: Core, x: GithubPoints[typeof TREND_SYNC]["in"]) =>
+  aop.run(core, TREND_SYNC, x, async (y) => {
+    const r = githubTrendSync(y, y.now);
+    return { ...r, label: githubTrendSyncLabel(r, hhmm(y.tz)) };
+  });
 const OPENED = new Set(["opened", "reopened", "edited", "ready_for_review"]);
 
 /** GitHub 的 pull_request webhook 换成切点 vcs.pr.event 的入参: 合入, 打开 (含改了正文), 没合就关; 其余动作不过切点。 */

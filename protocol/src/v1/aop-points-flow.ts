@@ -206,6 +206,17 @@ export const AOP_POINTS_FLOW = {
     core: "core:not-fresh (server/src/ctx/grant-points.ts mirrorFresh)",
     issue: "#1405",
   },
+  // GitHub 走势快照新不新鲜 (#2074): Hub 快照停更时两端与服务端视图都按它提示; core: 协议 githubTrendSync + githubTrendSyncLabel, 两端没有切点运行时时直接调它
+  "github.trend.sync": {
+    run: "both",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), syncedAt: ctx("number?"), errors: ctx("GithubTrendError[]?"), now: ctx("number"), tz: ctx("string") },
+    output: { state: scalar("GithubTrendSyncState"), at: scalar("number?"), behindHours: scalar("number?"), failed: list("GithubTrendPart[]"), label: scalar("string") },
+    core: "core:github-trend-sync (protocol/src/v1/github.ts githubTrendSync, server/src/github/vcs-points.ts trendSync)",
+    issue: "#2074",
+  },
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": {
     run: "server",

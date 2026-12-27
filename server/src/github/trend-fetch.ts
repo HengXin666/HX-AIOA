@@ -1,3 +1,4 @@
+import type { GithubTrendError, GithubTrendPart } from "@hx-aioa/protocol";
 import { s } from "../adapters/types";
 import { GITHUB_USER_AGENT } from "../constants";
 import { type Obj, forkOf, num, obj } from "./map";
@@ -161,8 +162,49 @@ export function parseTrend(data: Obj, full: boolean): TrendPage {
   return page;
 }
 
+// 拉取的回应: data 是 GraphQL 的 data, errors 是一起回来的错误; 测试的假拉取直接给 data 也认 (没有错误)
 export type TrendFetcher = (token: string, vars: TrendVars) => Promise<Obj>;
+export type TrendReply = { data: Obj; errors: GithubTrendError[] };
 
+// GraphQL 错误 path[1] (查询里的别名) → 部分; 贡献集合与回补再看 path[2]
+const ALIAS: Record<string, GithubTrendPart[]> = { contributionsCollection: ["commits", "reviews"], back: ["issues", "prs"], created: ["created"], starredRepositories: ["starred"], myIssues: ["issues"], myPrs: ["prs"], recent: ["comments"], older: ["comments"] };
+const FIELD: Record<string, GithubTrendPart> = { commitContributionsByRepository: "commits", pullRequestReviewContributions: "reviews", issueContributions: "issues", pullRequestContributions: "prs" };
+// 存下的错误原文最长多少字
+const MSG_MAX = 200;
+
+/** 这一页要了哪些部分: 完整页全要, 之后只有往前翻的评论与回补。 */
+export function partsOf(v: TrendVars): GithubTrendPart[] {
+  if (v.full) return ["commits", "reviews", "created", "starred", "issues", "prs", "comments"];
+  return [...(v.older ? ["comments" as const] : []), ...(v.back && v.bi ? ["issues" as const] : []), ...(v.back && v.bp ? ["prs" as const] : [])];
+}
+
+/** 一条 GraphQL 错误落在哪些部分; 没有 path 或认不出的算这一页要的全部。 */
+function partsOfError(e: Obj, asked: GithubTrendPart[]): GithubTrendPart[] {
+  const path = Array.isArray(e.path) ? e.path.map(String) : [];
+  const hit = ALIAS[path[1] ?? ""];
+  if (!hit) return asked;
+  const one = FIELD[path[2] ?? ""];
+  return one && hit.includes(one) ? [one] : hit;
+}
+
+/**
+ * 回应 → 数据与各部分的错误 (#2074): 有 data 就留下拿到的字段, 错误按部分记; 一点数据都没有才抛。
+ * raw 可以是整个 GraphQL 回应 ({ data, errors }), 也可以直接是 data。
+ */
+export function replyOf(raw: Obj, vars: TrendVars): TrendReply {
+  const wrapped = "data" in raw || "errors" in raw;
+  const data = obj(wrapped ? raw.data : raw);
+  const errs = wrapped ? list(raw.errors) : [];
+  if (raw.data == null && wrapped) throw new Error(errs.map((e) => s(e.message)).join("; ") || "GitHub GraphQL 没有数据");
+  if (!errs.length) return { data, errors: [] };
+  if (data.viewer == null) throw new Error(errs.map((e) => s(e.message)).join("; ") || "GitHub GraphQL 没有数据");
+  const asked = partsOf(vars);
+  const byPart = new Map<GithubTrendPart, string[]>();
+  for (const e of errs) for (const p of partsOfError(e, asked)) byPart.set(p, [...(byPart.get(p) ?? []), s(e.message)]);
+  return { data, errors: [...byPart].map(([part, ms]) => ({ part, message: [...new Set(ms)].join("; ").slice(0, MSG_MAX) })) };
+}
+
+/** 给回整个 GraphQL 回应 (含 errors), 由 replyOf 拆; HTTP 失败才抛。 */
 export const fetchTrend: TrendFetcher = async (token, vars) => {
   const res = await githubNet.fetch(GRAPHQL, {
     method: "POST",
@@ -170,8 +212,5 @@ export const fetchTrend: TrendFetcher = async (token, vars) => {
     body: JSON.stringify({ query: TREND_QUERY, variables: vars }),
   });
   if (!res.ok) throw new Error(`GitHub GraphQL ${res.status}`);
-  const b = obj(await res.json());
-  const errs = list(b.errors);
-  if (errs.length) throw new Error(errs.map((e) => s(e.message)).join("; "));
-  return obj(b.data);
+  return obj(await res.json());
 };

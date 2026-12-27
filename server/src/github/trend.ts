@@ -1,7 +1,7 @@
-import type { GithubFootprint, GithubTrendPoint, GithubTrendSeries } from "@hx-aioa/protocol";
+import type { GithubFootprint, GithubTrendError, GithubTrendPart, GithubTrendPoint, GithubTrendSeries } from "@hx-aioa/protocol";
 import { GITHUB_TREND_DAYS, GITHUB_TREND_WEEKS } from "@hx-aioa/protocol";
 import { lastDates } from "./heatmap";
-import { type TrendFetcher, type TrendPage, type TrendRow, fetchTrend, parseTrend } from "./trend-fetch";
+import { type TrendFetcher, type TrendKind, type TrendPage, type TrendReply, type TrendRow, fetchTrend, parseTrend, partsOf, replyOf } from "./trend-fetch";
 import { TREND_HORIZON_MS, TREND_KEEP_MS, type TrendStore } from "./trend-store";
 
 export { TREND_HORIZON_MS, TREND_KEEP_MS, TrendStore } from "./trend-store";
@@ -11,17 +11,23 @@ const WEEK = 7;
 const KEEP_MS = TREND_KEEP_MS;
 
 // ia / pa: 贡献集合里我开的 Issue / PR 往前翻的游标; 旧状态没有 iDone / pDone, 读到 undefined 就当没翻完 (#145)
-export type TrendState = { at?: number; before?: string; cmtDone: boolean; ia?: string; pa?: string; iDone?: boolean; pDone?: boolean };
+// errs (#2074): 上一次拉取里没拿到的部分, 全拿到时不写; 整轮失败时也记 (at 不动)
+export type TrendState = { at?: number; before?: string; cmtDone: boolean; ia?: string; pa?: string; iDone?: boolean; pDone?: boolean; errs?: GithubTrendError[] };
 export const emptyTrend = (): TrendState => ({ cmtDone: false });
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
+// 每次整份重拿的足迹: 哪一部分 → 哪种行; 这部分没拿到时不按 "这次没出现" 删
+const WHOLE: [GithubTrendPart, TrendKind][] = [["created", "repo"], ["starred", "star"]];
+
 /**
  * 同步一轮: 第一页带全部 (提交, 评审, 新建仓库, star, 最近评论, 我开的 Issue / PR), 之后几页只往前翻
  * 更早的评论与我开的 Issue / PR, 直到翻完或用完 pages。state 原地更新; 返回写入行数。
+ * 部分失败 (#2074): 拿到的照写, 没拿到的部分记进 state.errs, 它的游标不动, 不再往下翻; 第一页一点数据都没有才抛。
  */
 export async function trendStep(store: TrendStore, token: string, state: TrendState, now: number, pages: number, fetcher: TrendFetcher = fetchTrend): Promise<number> {
   let wrote = 0;
+  const errs: GithubTrendError[] = [];
   for (let i = 0; i < Math.max(1, pages); i++) {
     const full = i === 0;
     const older = !state.cmtDone && Boolean(state.before);
@@ -30,31 +36,47 @@ export async function trendStep(store: TrendStore, token: string, state: TrendSt
     if (!full && !older && !bi && !bp) break;
     // to 放到明天: 今天的提交在 GitHub 那边记在 "今天 (提交者本地日期) 太平洋零点", 可能晚于现在
     // 贡献集合只拉保留期内的: 拉一年的话一大半是马上要删的旧提交 (#145)
-    const data = await fetcher(token, { from: iso(now - KEEP_MS), to: iso(now + DAY_MS), full, older, ...(older ? { before: state.before } : {}), back: bi || bp, bi, bp, ...(bi && state.ia ? { ia: state.ia } : {}), ...(bp && state.pa ? { pa: state.pa } : {}) });
-    const page: TrendPage = parseTrend(data, full);
-    wrote += await store.put(page.rows, full, now);
-    advance(state, page, now);
+    const vars = { from: iso(now - KEEP_MS), to: iso(now + DAY_MS), full, older, ...(older ? { before: state.before } : {}), back: bi || bp, bi, bp, ...(bi && state.ia ? { ia: state.ia } : {}), ...(bp && state.pa ? { pa: state.pa } : {}) };
+    let reply: TrendReply;
+    try {
+      reply = replyOf(await fetcher(token, vars), vars);
+    } catch (e) {
+      // 第一页整个失败照旧抛; 之后的页失败, 前面拿到的留着, 这一页要的部分记错
+      if (full) throw e;
+      errs.push(...partsOf(vars).map((part) => ({ part, message: e instanceof Error ? e.message : String(e) })));
+      break;
+    }
+    const failed = new Set(reply.errors.map((e) => e.part));
+    const page: TrendPage = parseTrend(reply.data, full);
+    wrote += await store.put(page.rows, full ? WHOLE.filter(([p]) => !failed.has(p)).map(([, k]) => k) : false, now);
+    advance(state, page, now, failed);
+    if (failed.size) {
+      errs.push(...reply.errors);
+      break;
+    }
   }
   state.at = now;
+  if (errs.length) state.errs = errs;
+  else delete state.errs;
   return wrote;
 }
 
-function advance(state: TrendState, page: TrendPage, now: number): void {
-  advanceBack(state, page, now);
+function advance(state: TrendState, page: TrendPage, now: number, failed: Set<GithubTrendPart>): void {
+  advanceBack(state, page, now, failed);
   const c = page.cmt;
-  if (!c || state.cmtDone) return;
+  if (!c || state.cmtDone || failed.has("comments")) return;
   if (c.before) state.before = c.before;
   if (!c.more || (c.oldest !== undefined && c.oldest < now - TREND_HORIZON_MS)) state.cmtDone = true;
 }
 
-/** 贡献集合往前翻: 没有游标时从最新一页起, 到底或翻过 HORIZON 就停。 */
-function advanceBack(state: TrendState, page: TrendPage, now: number): void {
+/** 贡献集合往前翻: 没有游标时从最新一页起, 到底或翻过 HORIZON 就停; 没拿到的部分不动。 */
+function advanceBack(state: TrendState, page: TrendPage, now: number, failed: Set<GithubTrendPart>): void {
   const step = (b: TrendPage["ic"], done: boolean | undefined, set: (after: string | undefined, done: boolean) => void) => {
     if (!b || done) return;
     set(b.after, !b.more || !b.after || (b.oldest !== undefined && b.oldest < now - TREND_HORIZON_MS));
   };
-  step(page.ic, state.iDone, (a, d) => ((state.ia = a ?? state.ia), (state.iDone = d)));
-  step(page.pc, state.pDone, (a, d) => ((state.pa = a ?? state.pa), (state.pDone = d)));
+  if (!failed.has("issues")) step(page.ic, state.iDone, (a, d) => ((state.ia = a ?? state.ia), (state.iDone = d)));
+  if (!failed.has("prs")) step(page.pc, state.pDone, (a, d) => ((state.pa = a ?? state.pa), (state.pDone = d)));
 }
 
 /** 历史是否补完: 评论与我开的 Issue / PR 都翻到底。 */
