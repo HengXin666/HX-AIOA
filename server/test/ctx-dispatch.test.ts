@@ -417,7 +417,7 @@ test("#1251 在干活的不复用也不再接 (409); 列表行带 bridge, 在跑
   await t.gw.seed([{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g2", name: "调度中", parentId: "g_root_aioa" }]);
   const g = t.grant(["read", "dispatch"]);
   const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
-  const busy: CtxGrant = { ...t.grant(["read", "send"]), id: "ctx_w", name: "服务端-甲", kind: "cloud-user", scope: { kind: "room", channel: "1", topic: 5 }, delivered: 1, joined: 2, target: { gateway: t.mine, agentId: "bot2" } };
+  const busy: CtxGrant = { ...t.grant(["read", "send"]), id: "ctx_w", name: "服务端-甲", kind: "cloud-user", scope: { kind: "room", channel: "1", topic: 5 }, delivered: 1, joined: 2, workspace: true, target: { gateway: t.mine, agentId: "bot2" } };
   const { store } = poolStore([busy], { ctx_w: { seq: 9, gid: "ctx_w", state: "forwarded", at: Date.now(), done: 0, reason: "" } });
   Object.assign(core, { ctx: { store: storeWith(store) } });
   await assert.rejects(bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot2", room: "1", topic: 7, name: "别的职位-乙" } }), (e: ApiFail) => e.status === 409 && /议题 #5/.test(e.message));

@@ -55,7 +55,6 @@ const USAGE = `用法:
   hxaioa ctx me | rooms
   hxaioa ctx workspaces [--prompt 名字]   能用的工作区与该连哪台 (同 hxaioa workspaces)
   hxaioa ctx workspaces new|check <名字> [--near 工作区] [--repo owner/name] [--project 项目]   开通工作区 / 只核验 (要 provision)
-  hxaioa ctx workspaces selfcheck   工作区自检并回报 (登录后自动跑; 连不上工作区时先跑它, 别只回一句)
   hxaioa ctx done                  办完结束: 吊销这把令牌并清掉本档登录
   hxaioa ctx register --name <名字> [--purpose 用途] [--project 项目] [--account 宿主/账号] [--room 群] [--save 档]
                                    令牌有 register 权限时给自己 (或别的云 Agent) 自助接入, 新令牌默认换进本档
@@ -340,10 +339,7 @@ const SUB = {
     const cursor = again ? p.cursor : me.head;
     // relay=1 (#1923): 登录顺带回直连谁存进本档, 之后读不再单独问 /ctx/relay; 旧服务端不带照旧第一次读时问
     saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor, ...(Array.isArray(me.relay?.hosts) ? { relay: { hosts: me.relay.hosts, ttlS: me.relay.ttlS, at: Date.now(), miss: {} } } : {}) });
-    out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始`);
-    // 报到即自检 (#2024): 带工作区接入的当场真连一遍并回报, 不过的人员池与两端右栏写原因, 不算能干活
-    const line = await autoSelfcheck(call, { ...next, name: p.name });
-    if (line) out(line);
+    out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始${await autoSelfcheck(call, { ...next, name: p.name })}`);
   },
   async me(p, v) {
     const me = await call(ready(p), "GET", `${PATH_CTX}/me`);

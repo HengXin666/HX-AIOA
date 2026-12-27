@@ -101,18 +101,18 @@ export async function selfcheck(call, p, v, run = spawnSync) {
   return text;
 }
 
-/** 登录后自动自检: 接入时开了工作区且本机装了 hxoa 才跑 (没装时只提示, 不回报假失败); 出错不影响登录。 */
+/** 报到即自检 (#2024, ctx login 末尾): 接入时开了工作区且本机装了 hxoa 才跑 (没装时只提示, 不回报假失败); 给接在登录那行后的一段 (换行开头) 或空串, 出错不影响登录。 */
 export async function autoSelfcheck(call, p, run = spawnSync) {
   const bin = process.env.HXAIOA_HXOA || "hxoa";
   try {
     const r = await call(p, "GET", PATH_WS);
     if (!r.granted || !(r.workspaces ?? []).some((w) => w.login)) return "";
-    if (run(bin, ["help"], { encoding: "utf8", timeout: STEP_TIMEOUT_MS }).error?.code === "ENOENT") return "带了工作区: 装好 hxoa 后跑 hxaioa workspaces selfcheck 自检并回报, 不过的不算能干活";
+    if (run(bin, ["help"], { encoding: "utf8", timeout: STEP_TIMEOUT_MS }).error?.code === "ENOENT") return "\n带了工作区: 装好 hxoa 后跑 hxaioa workspaces selfcheck 自检并回报, 不过的不算能干活";
     const c = selfcheckOf(r, run);
     await call(p, "POST", PATH_WS_CHECK, c);
-    return c.ok ? `工作区自检过了: ${c.ws.join(", ")}` : `工作区自检没过: ${c.why} (已回报; 修好后跑 hxaioa workspaces selfcheck)`;
+    return c.ok ? `\n工作区自检过了: ${c.ws.join(", ")}` : `\n工作区自检没过: ${c.why} (已回报; 修好后跑 hxaioa workspaces selfcheck)`;
   } catch (e) {
-    return `工作区自检没跑成: ${e.message}`;
+    return `\n工作区自检没跑成: ${e.message}`;
   }
 }
 
