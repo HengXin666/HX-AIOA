@@ -124,6 +124,7 @@ export * from "./v1/agent-adapter";
 export * from "./v1/agent-adapter-hark";
 export * from "./v1/agent-adapters";
 export * from "./v1/agent-face";
+export * from "./v1/avatar";
 export * from "./v1/agent-connect";
 export * from "./v1/push-bot";
 export * from "./v1/connect-prompt";
