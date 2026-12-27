@@ -847,7 +847,10 @@
     "client/web/src/core/ca-runs.ts": "cloud-agent.runs.store",
     "server/src/cloud-agent/ws-seed.ts": "写死: 调度接入一次请求里同一份网关工作区快照的复用 (只读缓存, 15 秒只用一次), 不是提示词/操作/权限/推送/渲染; 改分组仍经 mutate 与 ctx.dispatch.place 切点",
     "server/src/ctx/relay-share-mark.ts": "写死: #2101 读副本回落读的计量标记 (有任务群 / 可共用), 只改本次入口名不改回应与读防护; 是计量口径, 不该给插件改",
-    "server/src/ctx/relay-notes.ts": "写死: #2109 读副本上行的跨群读记账 (旧帧 ctx_relay_read 与攒进 ctx_relay_quota.notes 的) 照原时刻记, 判定与写入同改前 readLog.note, 只是上行帧合批, 不该给插件改"
+    "server/src/ctx/relay-notes.ts": "写死: #2109 读副本上行的跨群读记账 (旧帧 ctx_relay_read 与攒进 ctx_relay_quota.notes 的) 照原时刻记, 判定与写入同改前 readLog.note, 只是上行帧合批, 不该给插件改",
+    "client/web/src/ui/chat/reveal.ts": "ui.chat.message.reveal",
+    "client/web/src/ui/chat/reveal-model.ts": "ui.chat.message.reveal",
+    "client/web/src/ui/chat/reveal.check.ts": "ui.chat.message.reveal"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

@@ -119,13 +119,14 @@ class ChatStore {
     this.publish(r.data.chats.filter((c) => !c.deleted));
   }
 
-  loadThread(channel: string): Promise<void> {
-    const run = this.paging.get(channel) ?? this.pageThread(channel).finally(() => this.paging.delete(channel));
+  // limit: 跳到没加载的引用时一次多取 (#2118), 平时一页 PAGE_SIZE
+  loadThread(channel: string, limit = PAGE_SIZE): Promise<void> {
+    const run = this.paging.get(channel) ?? this.pageThread(channel, limit).finally(() => this.paging.delete(channel));
     this.paging.set(channel, run);
     return run;
   }
 
-  private async pageThread(channel: string): Promise<void> {
+  private async pageThread(channel: string, limit: number): Promise<void> {
     // 页前未读按打开那一刻的已读位置数: 打开会话随即把已读推到最新, 所以在等缓存之前取; 往前翻页沿用第一页的
     const early = this.threads.get(channel)?.gap?.after ?? this.readOf(channel);
     await this.ready;
@@ -136,8 +137,8 @@ class ChatStore {
     let before = older ? (t!.cursor ?? posOf(t!.items[0]!)) : Number.MAX_SAFE_INTEGER;
     const unreadQ = after === undefined ? "" : `&${QUERY_UNREAD_AFTER}=${after}`;
     // 只要群流 (#1326): 议题内消息服务端不读回来, 一个请求就是一页; 游标与到没到头按服务端回的原始条数, 本机去掉的几条不影响
-    const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}&${QUERY_STREAM}=1${unreadQ}`);
-    const page = streamPage(r.data?.messages ?? [], PAGE_SIZE, (m) => m.deleted?.mode !== "delete" && !this.isHidden(m));
+    const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${limit}&${QUERY_STREAM}=1${unreadQ}`);
+    const page = streamPage(r.data?.messages ?? [], limit, (m) => m.deleted?.mode !== "delete" && !this.isHidden(m));
     const got: Message[] = page.shown;
     const full = page.more;
     const n = r.data?.unreadBefore;

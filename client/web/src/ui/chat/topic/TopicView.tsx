@@ -16,6 +16,7 @@ import { topics, useTopics } from "../../../core/topics";
 import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
+import { useRevealFocus } from "../reveal";
 import { threadConvs } from "../BridgeConv";
 import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type RowAction } from "../../chat-view";
 import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitTopicTag, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
@@ -40,9 +41,9 @@ const UNSET = "未写";
 /**
  * 切点 ui.chat.topic.view 的 core (#832, 样图第 3 帧): 议题内页 #/chat/<群>/topic/<id>。
  * 页头 群 > 议题 + 状态, 回群聊, 结议题; 顶上钉着议题卡 (目标, 现在, 来龙去脉, 引用, 关联, 参与者; 点任一项就地改, 改卡留痕可回退);
- * 中间是议题里的消息, 输入框标 "发到议题", 上方是议题里工作中的 Agent。
+ * 中间是议题里的消息, 输入框标 "发到议题", 上方是议题里工作中的 Agent; focus 是 #/chat/<群>/topic/<id>/<seq> 要定位的那条 (#2118, 切点 ui.chat.message.reveal)。
  */
-export function TopicView({ channel, id }: { channel: string; id: number }) {
+export function TopicView({ channel, id, focus }: { channel: string; id: number; focus?: number }) {
   useChats();
   useTopics();
   useFaces();
@@ -76,7 +77,8 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
   const live = merged.tail;
   const pending = chats.outbox.of(channel).filter((p) => p.topic === id);
   const first = msgs[0]?.seq;
-  const { box, onScroll } = useChatScroll(msgs.length + pending.length + live.length, () => (d?.more && first ? topics.open(channel, id, first) : undefined));
+  const { box, onScroll, stick } = useChatScroll(msgs.length + pending.length + live.length, () => (d?.more && first ? topics.open(channel, id, first) : undefined));
+  useRevealFocus({ channel, topic: id }, focus, Boolean(d), stick);
   const [reply, setReply] = useState<Message | null>(null);
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState<{ items: Message[]; mode: ForwardMode } | null>(null);

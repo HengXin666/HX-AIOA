@@ -93,7 +93,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
   const topicId = channel && loc.path[1] === "topic" ? Number(loc.path[2]) || null : null;
   const topicView = channel && topicId && (
     <Suspense fallback={null}>
-      <TopicView key={`${channel}.${topicId}`} channel={channel} id={topicId} />
+      <TopicView key={`${channel}.${topicId}`} channel={channel} id={topicId} focus={Number(loc.path[3]) || undefined} />
     </Suspense>
   );
   const info = channel ? parseInfo(loc.path) : null;
