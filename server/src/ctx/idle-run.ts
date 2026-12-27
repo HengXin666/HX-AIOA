@@ -11,7 +11,7 @@ import { listTopics } from "../topic/service";
 import { swapLate } from "./auto-swap";
 import { failRows } from "./dispatch-fail";
 import type { GrantPoints } from "./grant-points";
-import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
+import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, staleOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
@@ -75,10 +75,11 @@ export async function leadsOf(core: Core, list: ReturnType<typeof liveBridges>, 
 export const scanCore =
   (core: Core) =>
   async ({ uid, now }: P<"ctx.idle.scan">["in"]): Promise<CtxIdleScan> => {
-    const live = core.ctx.store.grants(uid).filter((g) => g.expires > now);
+    const all = core.ctx.store.grants(uid);
+    const live = all.filter((g) => g.expires > now);
     const grants = live.filter((g) => g.scope.kind === "room");
-    // 议题是还在的调度令牌开的才 @ 它; 令牌过期或开的是桥接干活的, 改 @ 本群调度令牌
-    const opener = new Set(live.filter((g) => !AGENT_KIND_CAPS[g.kind].bridged).map((g) => ctxMention(g.id)));
+    // 议题是桥接干活的开的不算开启人; 开启人失效 (过期, 换了新令牌, 收不到 @) 由 staleOf 认, 往下一层找 (#28936)
+    const worker = new Set(live.filter((g) => AGENT_KIND_CAPS[g.kind].bridged).map((g) => ctxMention(g.id)));
     const live2 = liveBridges(core, uid, now);
     const bridges = live2.map((x) => x.b);
     const leads = await leadsOf(core, live2, now);
@@ -91,7 +92,7 @@ export const scanCore =
     }
     const rooms = [...new Set([...bridges.map((b) => b.room), ...dispatchers.keys()])];
     const topics: IdleTopic[] = [];
-    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false, undefined, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by.startsWith(CTX_MENTION_PREFIX) && !opener.has(t.by) ? "" : t.by, last: t.last, links: t.links, ...(t.card.now ? { now: t.card.now } : {}) });
+    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false, undefined, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: worker.has(t.by) ? "" : t.by, last: t.last, links: t.links, ...(t.card.now ? { now: t.card.now } : {}) });
     let board: IdleBoard[] = [];
     if (core.kernel.isEnabled(uid, TODO_PLUGIN)) {
       const rows = todoSvc(core).todos.list(BOARD_GROUP, uid);
@@ -99,7 +100,9 @@ export const scanCore =
       board = rows.flatMap((t) => boardItemOf(t, "", byId) ?? []);
     }
     const keys = [...new Set(topics.flatMap((t) => t.links.flatMap((l) => ghKey(l.url) ?? [])))];
-    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core) });
+    const ids = [...topics.map((t) => t.by), ...[...leads.values()].flat(), ...[...dispatchers.values()].flat().map(ctxMention), ...board.flatMap((r) => (r.leadId ? [ctxMention(r.leadId)] : []))];
+    const stale = staleOf(all, ids, uid, now);
+    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core), stale });
   };
 
 /** ctx.idle.alert 的 core: 以 "调度提醒" 的系统身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 不带主人的 by, 免得两端画成主人本人发的 (#2053); 回消息 seq 进送达簿。 */
@@ -140,6 +143,7 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
   const ok = new Set<string>();
   const nameOf = (m: string) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m;
+  if (scan.stale?.length) round.stale = scan.stale.map((s) => ({ from: nameOf(s.from), why: s.why, ...(s.to ? { to: nameOf(s.to) } : {}) }));
   // 等主人的 (#27783) 不 @ 人: to 只来自卡点
   const toOf = (part: CtxIdleItem[]) => [...new Set(part.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];
   const textOf = (part: CtxIdleItem[]) => idleText(toOf(part).map(nameOf), part, scan.idleAll, owner);

@@ -4,13 +4,21 @@ export const IDLE_KINDS = ["idle", "pending", "board", "close", "wait"] as const
 export type CtxIdleKind = (typeof IDLE_KINDS)[number];
 // key: 去重键 (同一卡点同一原因); to: 要 @ 的调度方 (ctx:<令牌 id>), 空的不送
 export type CtxIdleItem = { key: string; kind: CtxIdleKind; room: string; topic?: number; to: string[]; text: string };
-// noTo: 判出来但没有调度方可 @ 的卡点 (不送, 只进送达簿, #1918)
-export type CtxIdleScan = { items: CtxIdleItem[]; idleAll: boolean; noTo?: CtxIdleItem[] };
+// noTo: 判出来但没有调度方可 @ 的卡点 (不送, 只进送达簿, #1918); stale: 这一轮没 @ 的失效身份 (#28936)
+export type CtxIdleScan = { items: CtxIdleItem[]; idleAll: boolean; noTo?: CtxIdleItem[]; stale?: CtxIdleStale[] };
+// 失效身份 (#28936): 要 @ 的调度方 gone 令牌过期或已收回, superseded 同一网关 Agent 已换新令牌 (改 @ 新的), deaf 收不到调度提醒的 @ (没报到, 只读, 不收主人的 @), dormant 一天没用过令牌
+export const IDLE_STALE_WHY = ["gone", "superseded", "deaf", "dormant"] as const;
+export type CtxIdleStaleWhy = (typeof IDLE_STALE_WHY)[number];
+// from / to: 判定里是 ctx:<令牌 id>, 送达簿里是名字; to 只有 superseded 有
+export type CtxIdleStale = { from: string; to?: string; why: CtxIdleStaleWhy };
+/** 调度方令牌这么久没用过算失效, 不再 @ (#28936)。 */
+export const IDLE_DORMANT_MS = 24 * 3_600_000;
 // 送达簿 (#1918): 每轮对账送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (dedupe 3 小时内提醒过, no_dispatcher 没有调度方可 @, failed 发了没送出, err 是原因, #1853)
 export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: string[] };
 export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" | "failed"; err?: string };
 // by: cron 或手动触发的令牌名; force: 手动触发跳过去重
-export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[] };
+// stale (#28936): 这一轮因失效没 @ 的身份 (名字), 换成了谁
+export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[] };
 /** 送达簿留最近这么多轮 (半小时一轮, 约一天)。 */
 export const IDLE_LOG_MAX = 48;
 export const PATH_CTX_IDLE = "/api/v1/ctx/idle";
