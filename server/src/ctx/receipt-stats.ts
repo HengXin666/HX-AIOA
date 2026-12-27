@@ -28,7 +28,7 @@ async function receiptOf(core: Core, key: string): Promise<Envelope | null> {
   const m = seenOf(core);
   const hit = m.get(key);
   if (hit) return hit;
-  const ev = await core.store.byDedupe(key);
+  const ev = await core.store.byDedupeOnce(key);
   if (ev) m.set(key, ev);
   return ev;
 }
@@ -118,7 +118,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     }
     const ev = (await Promise.all(t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
-    if (!to && (due === false || (due === null && !receiptWanted(receiptTo(core, g, await core.store.bySeq(r.seq), done))))) continue;
+    if (!to && (due === false || (due === null && !receiptWanted(receiptTo(core, g, await core.store.bySeqOnce(r.seq), done))))) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;
     const savedMs = Math.max(0, done - Math.min(...t.map((y) => y.at)));

@@ -373,7 +373,7 @@ export class EventStore {
   async byCid(cid: string, since: number): Promise<Envelope[]> {
     return cidHits(this.sql, await this.latest(RECENT_SCAN), cid, since, (l) => this.over(l));
   }
-
+  byDedupeOnce = (key: string): Envelope | null => this.byDedupe(key); bySeqOnce = (seq: number): Envelope | null => this.bySeq(seq); // 记住查无与原消息 (#1945) 是门面 EvStore 的, 这里只给直接拿 EventStore 当宿主的单测
   byDedupe(key: string): Envelope | null {
     const had = this.dk.get(key), row = had !== undefined ? had : this.dk.set(key, this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe = ? ORDER BY seq DESC LIMIT 1`, key).toArray()[0] ?? null);
     return this.fresh(row && parse(row)) ?? this.pending.byDedupe(key);
