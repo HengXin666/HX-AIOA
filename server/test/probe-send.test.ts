@@ -7,7 +7,7 @@ import { Pipeline } from "../src/pipeline";
 import { Registry } from "../src/registry";
 import { BASE, chatCore } from "./chat-core";
 
-// #29480: 探针告警 (tools/probe.mjs) 用自己的 key 走 /api/send 发给母号; 探针 key 只有 probe scope (api-probes.ts), 以前一律 403
+// 探针告警 (tools/probe.mjs) 用探针自己的 key 走 /api/send 发给母号, 请求体与探针一致
 function hub() {
   const t = chatCore();
   const registry = new Registry(t.sql);
@@ -15,7 +15,8 @@ function hub() {
   const pipeline = new Pipeline({} as never, {} as never, t.store, config as never, {} as never, t.core.sockets, {} as never);
   Object.assign(t.core, { registry, config, pipeline, env: { AUTH_TOKEN: "owner-secret" }, l2a: { aspects: () => [], routes: () => [] } });
   const send = async (key: string, text: string) => {
-    const res = await handleHttp(t.core as Core, new Request(BASE + API_SEND_PATH, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify({ body: { text } }) }));
+    const body = JSON.stringify({ src: "probe-vps", body: { kind: "text", text } });
+    const res = await handleHttp(t.core as Core, new Request(BASE + API_SEND_PATH, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body }));
     return { status: res.status, body: (await res.json()) as { seq?: number } };
   };
   return { registry, send };
