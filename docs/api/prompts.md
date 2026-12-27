@@ -98,13 +98,16 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/v1/prompt-models` | `SpecModelsState`: `{ active, presets, models, steps, stale }` |
+| GET | `/api/v1/prompt-models` | `SpecModelsState`: `{ active, presets, models, steps, stale, vendors }`, `vendors` 是每个厂商现在用的模型 (#2049) |
 | POST | `/api/v1/prompt-models` | 新增 B 模型, 体 `{ name, extends? }` (默认继承当前选中), 返回 `{ model, state }` |
 | PUT | `/api/v1/prompt-model-active` | 选中, 体 `{ id }`, 返回 `{ state }` |
 | GET | `/api/v1/prompt-models/{id}/preview` | `SpecPreview`: `{ model, chain, routes, changed, step? }`, `routes` 是四种接法 (本地 Agent, 云 Agent 用户触发, 定时巡群, 仅推送) 用示例值拼好的接入语, `changed` 是链上改了的每一步与它改在哪个模型; `?step=` 带回这一步现在的生效正文 (编辑框的起始) |
 | PUT | `/api/v1/prompt-models/{id}/steps/{step}` | 只重写一步, 体 `{ text }` (分节步只写那一节的正文), 内置预设 400 |
 | DELETE | `/api/v1/prompt-models/{id}/steps/{step}` | 还原一步; 没改过 404 |
-| DELETE | `/api/v1/prompt-models/{id}` | 删除我的模型; 继承它的改挂到它的父模型, 选中的是它就回到父模型 |
+| DELETE | `/api/v1/prompt-models/{id}` | 删除我的模型; 继承它的改挂到它的父模型, 选中的是它就回到父模型, 绑它的厂商回到预设绑定或选中 |
+| PUT | `/api/v1/prompt-vendors/{vendor}/steps/{step}` | 只对这个厂商 (`cloud:hark`, `local:codex`) 改一步, 体 `{ text }`; 第一次改建它自己的模型 (继承它当前用的, `vendor` 字段标是谁的) 并绑上, 改不进去撤掉; 厂商收不到的步 400, 坏厂商 404 |
+| DELETE | `/api/v1/prompt-vendors/{vendor}/steps/{step}` | 这一步回到它继承的; 没给这个厂商改过 404 |
 
+- 按厂商 (#2049): 厂商键 `family:product`; 发给 Agent 的提示词 (网页指引, 代发接入说明, 初始化与版本补发, 交接包, 劝导, 派活, @ 转发) 经 `agentBook` 按授权的种类与产品取它绑的模型: 自己绑的 > 预设绑定 (`cloud:hark` -> Hark 特化) > 旧的全局选中; 存在 `@models.vendors`。每个厂商收哪些步是协议 `vendorSteps`。
 - 只给主账号 (同第 1 节)。改动广播 `{ "t": "prompt-models", "state" }`, 两端据此换模型表并重拉提示词表。
 - 两端样例 `protocol/fixtures/spec-model/sample.json` 由 `tools/gen-spec-model.ts` 跑真实 PromptStore 生成 (安卓解码单测与截图读它)。

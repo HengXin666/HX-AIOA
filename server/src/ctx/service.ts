@@ -15,7 +15,7 @@ import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, pruneGra
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { bridgeUnsure, syncBridge } from "./bridge-sync";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { forwardTopic, packetContext, turnTopic } from "../topic/service";
 import { CtxReader } from "./view";
 import { triggerFires } from "./trigger-fire";
@@ -170,7 +170,7 @@ export class CtxService {
     // 桥接转发只传信息, 不注入提示词 (#875, AGENTS.md 4.9): 议题只给一行 "在议题 #N「标题」里", 议题怎么用在初始化 (agent-init) 说
     // 结议题后回到群里的 (#881): 新开对话时说明它现在在群里, 跟着这句 @ 一起送 (送达只认群里 @)
     const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : "";
-    const text = withInit(lead, say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) }));
+    const text = withInit(lead, say(agentBook(core.prompts, g), FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) }));
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
       assertAnchored(core, g, to); // #2107 直送过接入说明的群范围桥接只进那个对话, 别的对话 (新开的, 换过议题的) 不发, 标需重接

@@ -350,6 +350,7 @@ object ApiPaths {
     const val PATH_PROMPT_MODEL_ACTIVE = "api/v1/prompt-model-active"
     const val PATH_PROMPT_MODEL_PREVIEW = "api/v1/prompt-models/{id}/preview"
     const val PATH_PROMPT_MODEL_STEP = "api/v1/prompt-models/{id}/steps/{step}"
+    const val PATH_PROMPT_VENDOR_STEP = "api/v1/prompt-vendors/{vendor}/steps/{step}"
     const val PATH_RECEIPT_STATS = "api/v1/receipts/stats"
     const val PATH_REPORTS = "api/v1/reports"
     const val PATH_ROOM_JOIN = "api/v1/rooms/join"

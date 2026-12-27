@@ -1,6 +1,6 @@
 import type { CtxGrant, PromptId } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { scopeText } from "./access";
 import { adapterFor, workspacesFor } from "./grant-points";
 
@@ -25,9 +25,10 @@ export async function agentInitText(core: Core, g: CtxGrant, base: string, works
   const adapter = await adapterFor(core, g.product);
   const manual = adapter.manualSession(g.target);
   const send = g.perms.includes(SEND);
-  const kbGuide = g.perms.includes(READ) ? say(core.prompts, KB_GUIDE) : "";
-  const harkGuide = await adapter.guide(() => say(core.prompts, HARK_GUIDE));
-  return say(core.prompts, INIT, { name: g.name, base, scope: scopeText(core, g.scope), workspaces, send: send && !manual ? SEND : "", archive: send && manual ? "1" : "", kbGuide, harkGuide });
+  const book = agentBook(core.prompts, g); // 按厂商取 (#2049)
+  const kbGuide = g.perms.includes(READ) ? say(book, KB_GUIDE) : "";
+  const harkGuide = await adapter.guide(() => say(book, HARK_GUIDE));
+  return say(book, INIT, { name: g.name, base, scope: scopeText(core, g.scope), workspaces, send: send && !manual ? SEND : "", archive: send && manual ? "1" : "", kbGuide, harkGuide });
 }
 
 /** 经网关送活前补的初始化说明: 服务地址取最近一次 /ctx/* 或接入请求的地址。 */

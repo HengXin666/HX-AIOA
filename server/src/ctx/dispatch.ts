@@ -22,7 +22,7 @@ import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
 import { agentGate, autoGate, bridgeWs, dropStale, reuseBridge, topicHeldUsable, wsLanded, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { ApiFail, clampInt, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT, SECOND_MS } from "./constants";
 import { type GrantPoints, sendSession } from "./grant-points";
@@ -368,7 +368,7 @@ async function nudge(core: Core, g: CtxGrant, now: number): Promise<number> {
   if (g.nudged && now - g.nudged.at < CTX_NUDGE_GAP_MS) return n;
   if (n >= CTX_NUDGE_MAX) throw new ApiFail(409, CODE_CONFLICT, ERR_NUDGE_SPENT);
   const t = g.target!;
-  const text = say(core.prompts, NUDGE_PROMPT, { name: g.name, roomId: g.scope.kind === "room" ? g.scope.channel : "" });
+  const text = say(agentBook(core.prompts, g), NUDGE_PROMPT, { name: g.name, roomId: g.scope.kind === "room" ? g.scope.channel : "" });
   await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text });
   core.ctx.store.update({ ...g, nudged: { n: n + 1, at: now } });
   return n + 1;
