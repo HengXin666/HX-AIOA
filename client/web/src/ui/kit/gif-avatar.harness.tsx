@@ -4,7 +4,7 @@ import { KitAvatar, KitAvatarEdit, KitBlock, useKitImagePicker } from ".";
 import { putAvatar } from "../../core/account";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=gif-avatar (#2129): 动图头像的真实界面图例; &step=crop 选了一张 GIF 后的裁剪弹窗 (默认), &step=done 存好后各尺寸都在动
+// ?mock=gif-avatar (#2129): 动图头像的真实界面图例; &step=crop 选了一张 GIF 后的裁剪弹窗 (默认), &step=done 存好后列表画首帧加 GIF 标, 资料卡里在动
 const W = 320;
 const H = 240;
 const FRAMES = 24;
@@ -77,16 +77,21 @@ export default function GifAvatarHarness() {
           <div className="text-sm text-sem-text-muted">{photo ? "动图头像已换上, 各处一起动" : "点头像选一张 GIF, 圆框里拖动缩放"}</div>
         </div>
       </KitBlock>
-      <KitBlock title="在各处的样子">
-        <div className="flex items-end gap-4">
-          {(["xs", "sm", "default", "lg", "xl"] as const).map((s) => (
-            <div key={s} className="flex flex-col items-center gap-1 text-xs text-sem-text-muted">
-              <KitAvatar face={face} name="Heng_Xin" size={s} />
-              {s}
-            </div>
-          ))}
-        </div>
-      </KitBlock>
+      {([
+        ["列表, 消息, 成员行: 只画首帧, 标 GIF", false],
+        ["资料卡, 换头像入口, 大图: 在动", true],
+      ] as const).map(([title, play]) => (
+        <KitBlock key={title} title={title}>
+          <div className="flex items-end gap-4" data-row={play ? "play" : "still"}>
+            {(["xs", "sm", "default", "lg", "xl"] as const).map((s) => (
+              <div key={s} className="flex flex-col items-center gap-1 text-xs text-sem-text-muted">
+                <KitAvatar face={face} name="Heng_Xin" size={s} play={play} />
+                {s}
+              </div>
+            ))}
+          </div>
+        </KitBlock>
+      ))}
     </div>
   );
 }

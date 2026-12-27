@@ -4,10 +4,11 @@ import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { useEffect, useState } from "react";
 import { BRANDS, brandOf, type BrandId, type ClientLike } from "../../agentgui/brands";
 import { customIcon } from "./agent-icon";
-import { useAvatar } from "../../core/avatars";
+import { useAvatar, useAvatarImage } from "../../core/avatars";
 
 // 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 兜底; 一律圆形。画什么由必填的 face 定 (#469)。
 // 认不出品牌的 Agent 没图画按种子选的内置二次元头像 (#757, 切点 ui.avatar.fallback, 协议 animeAvatarIndex, 图与安卓 anime_avatar_01..61 同一份); 人与非账号来源 (推送来源, 邮件, 通知) 画 FACE_GLYPH (#462); 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457)。
+// 动图头像 (#2129): 默认画首帧, 右下角 "GIF" 标说明它会动 (列表, 消息, 成员行); play 时画原图在动 (资料卡等 KitAvatarEdit 入口与大图)。
 // 系统发送者与 "系统通知" 群画琉璃圆 + 来源图形 (#859, 只经协议 senderLook 取, 切点 ui.sender.face), 不按来源上色, 两端画得一样。
 // 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (pnpm run check:kit 的头像核对守着)。
 // 看板娘 12 张 (与安卓 ca_avatar_01..12 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用
@@ -139,8 +140,13 @@ type Props = {
   name: string;
   size?: KitAvatarSize;
   online?: boolean;
+  /** 动图头像在动: 资料卡与换头像入口 (KitAvatarEdit) 才给; 不给画首帧 + GIF 标 */
+  play?: boolean;
   className?: string;
 };
+
+/** 动图标识小于这个尺寸不画 (xs 头像上糊成一点) */
+const GIF_TAG_MIN_PX = 24;
 
 type IconParts = { id?: string; mono?: boolean; glyph?: string };
 function partsOf(icon?: string | null): IconParts {
@@ -238,24 +244,25 @@ function MonoFace({ url, px }: { url: string; px: number }) {
   );
 }
 
-export function KitAvatar({ face: who, name, size = "default", online, className = "" }: Props) {
+export function KitAvatar({ face: who, name, size = "default", online, play = false, className = "" }: Props) {
   const px = typeof size === "number" ? size : KIT_AVATAR_PX[size];
   const parts = partsOf(who.kind === "place" ? who.icon : null);
   const id = ("photo" in who ? who.photo : null) || parts.id || undefined;
-  const fetched = useAvatar(id);
-  const real = fetched ?? (who.kind === "other" ? who.src : null) ?? null;
+  const fetched = useAvatarImage(id);
+  const real = fetched?.src ?? (who.kind === "other" ? who.src : null) ?? null;
   const place = placeOf(who);
   const sys = place ? undefined : systemOf(who);
   const [broken, setBroken] = useState<string | null>(null);
   useEffect(() => setBroken(null), [real]);
   const photo = real && broken !== real ? real : null;
+  const still = photo && !play ? (fetched?.still ?? null) : null;
   const brandKey = who.kind === "agent" || who.kind === "other" || who.kind === "system" ? who.brand : undefined;
   const brand = photo || place || brandKey === undefined ? null : brandFor(brandKey, name);
   const face = photo ? (
     parts.mono ? (
       <MonoFace url={photo} px={px} />
     ) : (
-      <img data-avatar="photo" src={photo} alt={name} draggable={false} onError={() => setBroken(photo)} className="size-full rounded-full object-cover" />
+      <img data-avatar="photo" data-motion={fetched?.still ? (still ? "still" : "play") : undefined} src={still ?? photo} alt={name} draggable={false} onError={() => setBroken(photo)} className="size-full rounded-full object-cover" />
     )
   ) : place ? (
     <PlaceGlyph place={place} glyph={parts.glyph} px={px} />
@@ -271,6 +278,11 @@ export function KitAvatar({ face: who, name, size = "default", online, className
   return (
     <span data-slot="kit-avatar" data-photo={id} className={`relative inline-block shrink-0 rounded-full ${className}`} style={{ width: px, height: px }}>
       {face}
+      {still && px >= GIF_TAG_MIN_PX && (
+        <span data-avatar-tag="gif" aria-label="动图" className="absolute bottom-0 left-1/2 -translate-x-1/2 rounded-sm bg-sem-background/85 px-0.5 text-[8px] font-semibold leading-[10px] text-sem-text ring-1 ring-sem-text/15">
+          GIF
+        </span>
+      )}
       {online !== undefined && <span aria-hidden className={`absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-sem-background ${online ? "bg-sem-success" : "bg-sem-text-muted"}`} />}
     </span>
   );
