@@ -119,8 +119,7 @@ class CtxApi(private val context: Context) {
     suspend fun bots(channel: String): Result<List<CtxChatBot>> = room(channel).map { it.bots }
 
     /** 同上, 带单独展示的产品 (接入弹窗与群资料的头像用)。 */
-    suspend fun room(channel: String): Result<CtxRoomBots> =
-        call(GET, listOf(Ctx.SEG_CHATS, channel, Ctx.SEG_CHAT_CTX)).toResult { CtxRoomBots(CtxJson.bots(it), CtxJson.featured(it), CtxJson.polls(it), com.hengxin.aioa.proto.ConnectTemplates.parse(it.optJSONArray("templates")), it.optString("templatesError").ifEmpty { null }) }
+    suspend fun room(channel: String): Result<CtxRoomBots> = call(GET, listOf(Ctx.SEG_CHATS, channel, Ctx.SEG_CHAT_CTX)).toResult { roomOf(it) }
 
     suspend fun revoke(id: String): Result<Unit> = call(DELETE, listOf(Ctx.SEG_GRANTS, id)).toResult { }
 
@@ -142,6 +141,10 @@ class CtxApi(private val context: Context) {
         call("PATCH", listOf(SEG_SETTINGS), org.json.JSONObject().put(key, value)).toResult { }
 
     companion object {
+        /** GET chats/{群}/ctx 与 ctx_bots 帧 (#1913) 同一份在读。 */
+        fun roomOf(it: org.json.JSONObject): CtxRoomBots =
+            CtxRoomBots(CtxJson.bots(it), CtxJson.featured(it), CtxJson.polls(it), com.hengxin.aioa.proto.ConnectTemplates.parse(it.optJSONArray("templates")), it.optString("templatesError").ifEmpty { null })
+
         const val NAME_TAKEN = "这个名字已有令牌在用, 换一个"
         const val FILTER_IN_USE = "还有令牌引用这个过滤器, 先吊销它们或改用别的过滤器"
         private const val BAD_REPLY = "服务端回复不完整"
@@ -164,4 +167,21 @@ object CtxGrants {
         if (owner != Me.uid) mine = null
         CtxApi(context.applicationContext).grants().onSuccess { set(it) }
     }
+}
+
+/** 服务端推的本群在读 (ctx_bots 帧, #1913): 按群记最新一份与序号, 群资料在读区据此就地换, 不再整份重读。 */
+object CtxBotsPush {
+    private val rooms = HashMap<String, CtxRoomBots>()
+    private val versions = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+
+    fun put(channel: String, view: org.json.JSONObject) {
+        if (channel.isEmpty()) return
+        rooms[channel] = CtxApi.roomOf(view)
+        versions[channel] = (versions[channel] ?: 0) + 1
+    }
+
+    /** 这个群收到第几份推送 (Compose 里读会随推送重组); 没收到过为 0。 */
+    fun versionOf(channel: String): Int = versions[channel] ?: 0
+
+    fun of(channel: String): CtxRoomBots? = rooms[channel]
 }

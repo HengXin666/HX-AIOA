@@ -22,6 +22,7 @@ import type { DispatchPoints } from "./dispatch-points";
 import type { IdlePoints } from "./idle-watch";
 import { pruneReceiptDue } from "./receipt";
 import { pruneGoneOwners } from "./store-gone";
+import { pushBots } from "./bots-push";
 
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
@@ -317,13 +318,13 @@ export const adapterFor = async (core: Core, product: AgentProduct | undefined):
 export const grantScope = (core: Core, x: In<typeof SCOPE>) => aop.run(core, SCOPE, x, async (y) => (await adapterFor(core, y.product)).grantScope(y));
 
 /** 颁发: core: 只落外接令牌。 */
-export const issueGrant = (core: Core, input: In<typeof ISSUE>) => aop.run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));
+export const issueGrant = (core: Core, input: In<typeof ISSUE>) => aop.run(core, ISSUE, input, async (x) => { const out = core.ctx.store.add(x.uid, x.req, x.minted, x.now); return pushBots(core, [out.grant]), out; }); // 派活颁令牌: 各端就地换在读 (#1913)
 
 /** 吊销的唯一入口 (令牌页, Agent 自己结束, 每天清理, 群信息工作区段): core: 删外接令牌并放掉它的监听。 */
 export async function revokeGrant(core: Core, grant: CtxGrant, cause: GrantCause) {
   const out = await aop.run(core, REVOKE, { grant, cause }, async (x) => {
     const revoked = core.ctx.store.revoke(x.grant.uid, x.grant.id);
-    if (revoked) core.ctx.revoked(x.grant.id);
+    if (revoked) core.ctx.revoked(x.grant.id), pushBots(core, [x.grant]); // 收回: 各端就地换在读 (#1913)
     return { revoked };
   });
   // 释放回未使用 (#906): 尽力而为, 不挡吊销; 颁发失败收回 (workspace) 不算释放。动态导入免得与 dispatch.ts 互相引用

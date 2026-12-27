@@ -174,7 +174,12 @@ export async function pushReach(core: Core, gids: ReadonlySet<string>, now = Dat
 
 async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
-  const uid = readerOf(c, channel);
+  return json(await botsView(c.core, channel, readerOf(c, channel)));
+}
+
+/** 这个人看到的本群在读 (GET chats/{群}/ctx 与 ctx_bots 帧同一份, #1913)。 */
+export async function botsView(core: Core, channel: string, uid: string): Promise<CtxChatBots> {
+  const c = { core };
   const bots: CtxChatBot[] = [];
   // 没接入的只给颁发人看 (#661), 标未接入, 不进显示名排序
   const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
@@ -207,7 +212,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     (r) => ({ templates: r.templates }),
     (e: unknown) => ({ templates: [], templatesError: e instanceof Error ? e.message : String(e) }),
   );
-  return json({ bots, polls, featured, ...tpl } satisfies CtxChatBots);
+  return { bots, polls, featured, ...tpl } satisfies CtxChatBots;
 }
 
 /** 一条消息里 @ 到的外接 Agent 与定时巡群 (#752) 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */

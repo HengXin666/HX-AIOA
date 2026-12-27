@@ -8,6 +8,7 @@ import { roleIn } from "../room-access";
 import { topicNote } from "../topic/service";
 import { revokeGrant } from "./grant-points";
 import { aop } from "../aop/run";
+import { pushBots } from "./bots-push";
 import { errCtxPermMissing, ERR_CTX_RELEASE_ACTION, ERR_CTX_RELEASE_SCOPE, ERR_CTX_RELEASE_WHO } from "./constants";
 
 const DISPATCH = "dispatch";
@@ -51,6 +52,7 @@ function backToRoom(core: Core, g: CtxGrant, by: string, now = Date.now()): void
   const { projectId: _old, ...target } = g.target ?? ({} as NonNullable<CtxGrant["target"]>);
   core.ctx.store.update({ ...g, scope: { kind: "room", channel: s.channel }, released: { by, at: now, topic: s.topic! }, ...(g.target ? { target } : {}) });
   core.ctx.store.dropSessions(g.id);
+  pushBots(core, [g]); // 放回群里: 各端就地换在读 (#1913)
 }
 
 /** 连带删除 (#881 兜底): 议题被删 (删群, 清空) 后, 范围还指着已不在的议题的令牌一并吊销, 不留悬空授权。 */
