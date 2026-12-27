@@ -226,3 +226,27 @@ test("ctx topic create: 缺群 / 缺标题 / seq 不是正整数本地拦, 不�
     await srv.close();
   }
 });
+
+test("ctx topic 分类 (#2075): create --tag 进请求体并打在回执里; --set-tag 改, --set-tag - 去掉 (tag: null), 改卡记录写 分类", async () => {
+  const made = { ...topic(4702, "议题内 @ 误报", "open", 0, 0), tag: "修复" };
+  const cur = topic(4702, "议题内 @ 误报", "open", 0, 0);
+  const { srv, go } = await setup(({ method, path, body }) => {
+    if (method === "POST" && path === `${CTX}/topics`) return { json: { topic: made } };
+    if (method === "PATCH" && path === `${CTX}/topics/4702`) return { json: { topic: cur, edits: [{ ...EDIT, field: "tag", before: null, after: body.tag }] } };
+    return undefined;
+  });
+  try {
+    const r = await go(["topic", "create", "g1", "议题内", "@", "误报", "--tag", "修复"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "已开议题 #4702 [修复]「议题内 @ 误报」(群 g1, 收进 0 条)\n");
+    assert.deepEqual(last(srv, `${CTX}/topics`).body, { room: "g1", title: "议题内 @ 误报", tag: "修复" });
+    const s = await go(["topic", "4702", "--set-tag", "调研"]);
+    assert.equal(s.code, 0, s.stderr);
+    assert.equal(s.stdout, "已更新议题 #4702: 分类\n");
+    assert.deepEqual(last(srv, `${CTX}/topics/4702`).body, { tag: "调研" });
+    await go(["topic", "4702", "--set-tag", "-"]);
+    assert.deepEqual(last(srv, `${CTX}/topics/4702`).body, { tag: null });
+  } finally {
+    await srv.close();
+  }
+});

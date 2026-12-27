@@ -108,10 +108,26 @@ export async function withHandoffReach(core: Core, req: Request, res: Response):
 
 // ---- Worker 侧 ----
 
-/** Worker 实例内存: 直连地址 (10 分钟) 与令牌 hash → 令牌 id (60 秒; hash 与 id 一一对应不会变, 有效与否每次读 VPS 那份)。 */
+// 直连地址还存一份边缘缓存 (#2081): 实例内存只在一个 isolate 里, 换了实例第一次存交接包就进主 Hub 再问一次 (改前每小时 19–26 次);
+// 边缘缓存同机房的实例共用。存的是 Hub 给的那份 (管理令牌是库里的密文, Worker 用 secret 才解得开), 同样 10 分钟。
+const REACH_EDGE = "https://handoff.aioa.internal/reach";
+type ReachEdge = Pick<Cache, "match" | "put">;
+const edgeOf = (): ReachEdge | null => (typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default);
+
+/** Worker 实例内存: 直连地址 (10 分钟, 另存边缘缓存) 与令牌 hash → 令牌 id (60 秒; hash 与 id 一一对应不会变, 有效与否每次读 VPS 那份)。 */
 export class HandoffWorkerCache {
   reach: (Reach & { at: number }) | null = null;
   private readonly ids = new Map<string, { g: string; at: number }>();
+  constructor(private readonly edge: () => ReachEdge | null = edgeOf) {}
+  /** 10 分钟内的直连地址: 先看实例内存, 没有再看边缘缓存 (读不到当没有)。 */
+  async reachNow(now: number): Promise<(Reach & { at: number }) | null> {
+    if (this.reach && now - this.reach.at <= REACH_TTL_MS) return this.reach;
+    const res = await this.edge()?.match(REACH_EDGE).catch(() => undefined);
+    const r = res ? ((await res.json().catch(() => null)) as (Reach & { at: number }) | null) : null;
+    if (!r?.base || !r.token || typeof r.at !== "number" || now - r.at > REACH_TTL_MS) return null;
+    this.reach = r;
+    return r;
+  }
   id(hash: string, now: number): string | null {
     const x = this.ids.get(hash);
     if (!x || now - x.at > ID_TTL_MS) return null;
@@ -121,15 +137,18 @@ export class HandoffWorkerCache {
     if (this.ids.size >= ID_MAX) this.ids.delete(this.ids.keys().next().value as string);
     this.ids.set(hash, { g, at: now });
   }
-  learn(res: Response, now: number): void {
+  async learn(res: Response, now: number): Promise<void> {
     const raw = res.headers.get(HEADER_HANDOFF_REACH);
     if (!raw) return;
     try {
       const r = JSON.parse(raw) as Reach;
-      if (r.base && r.token) this.reach = { base: r.base, token: r.token, at: now };
+      if (!r.base || !r.token) return;
+      this.reach = { base: r.base, token: r.token, at: now };
     } catch {
-      // 认不出不记
+      return; // 认不出不记
     }
+    const body = JSON.stringify(this.reach);
+    await this.edge()?.put(REACH_EDGE, new Response(body, { headers: { "content-type": "application/json", "cache-control": `max-age=${REACH_TTL_MS / 1000}` } })).catch(() => undefined);
   }
 }
 
@@ -157,7 +176,7 @@ async function viaHub(hub: HubStub, req: Request, headers: Headers, body: string
   const h = new Headers(headers);
   h.set(HEADER_HANDOFF_ASK, ON);
   const res = await hub.fetch(new Request(req.url, { method: req.method, headers: h, ...(body === null ? {} : { body }) }));
-  c.learn(res, now);
+  await c.learn(res, now);
   const out = new Response(res.body, res);
   out.headers.delete(HEADER_HANDOFF_REACH);
   out.headers.set(HEADER_HANDOFF_VIA, "hub");
@@ -207,7 +226,7 @@ export async function handoffViaWorker(hub: HubStub, req: Request, url: URL, hea
   if (!token.startsWith(CTX_TOKEN_PREFIX)) return null;
   const now = Date.now();
   const body = req.method === PUT ? await req.text() : null;
-  const reach = c.reach && now - c.reach.at <= REACH_TTL_MS ? c.reach : null;
+  const reach = await c.reachNow(now);
   if (reach && secret) {
     const out = await direct(req, token, body, reach, secret, c, net, now).catch(() => null);
     if (out) return out.headers.set(HEADER_HANDOFF_VIA, "worker"), out;

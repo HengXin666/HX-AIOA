@@ -54,3 +54,19 @@ test("开议题带 tag, 改卡改 tag 留痕, 按号批量查带回 tag; 去掉�
   await t.api(ownerWho, "PATCH", `/api/v1/chats/${G}/topics/${id}`, { tag: "" });
   assert.deepEqual(await refs(), [{ id, room: G, title: "登录页白屏", status: "open" }]);
 });
+
+// #2075: Agent 开议题与改卡时自己填分类, 外接令牌走同一份校验与改卡记录
+test("外接令牌: 开议题带 tag, 改卡改 tag 与去掉都留痕; 超 8 字拒收", async () => {
+  const t = setup();
+  const g = await t.grant({ kind: "room", channel: G });
+  const made = await g.req("POST", "/topics", { room: G, title: "议题内 @ 误报送达失败", tag: "修复" });
+  assert.equal(made.status, 200);
+  const id = (made.body.topic as { id: number; tag?: string }).id;
+  assert.equal((made.body.topic as { tag?: string }).tag, "修复");
+  assert.equal((await g.req("POST", "/topics", { room: G, title: "x", tag: "一二三四五六七八九" })).status, 400);
+  assert.equal((await g.req("PATCH", `/topics/${id}`, { tag: "调研" })).status, 200);
+  assert.equal((await g.req("PATCH", `/topics/${id}`, { tag: null })).status, 200);
+  assert.equal(t.chats.topics.get(id)?.tag, undefined);
+  const edits = (await g.req("GET", `/topics/${id}/edits`)).body.edits as { field: string; before: unknown; after: unknown }[];
+  assert.deepEqual(edits.filter((e) => e.field === "tag").map((e) => [e.before, e.after]), [["修复", "调研"], ["调研", null]]);
+});

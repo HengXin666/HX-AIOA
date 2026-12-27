@@ -1,4 +1,4 @@
-import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxScopeTopic, mentionTopicReason, type CtxGrant, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
@@ -6,7 +6,7 @@ import { groupOf } from "../store";
 import { adapterFor, grantMode, mentionStatus } from "./grant-points";
 import { botName, mentionAllowed } from "./mention";
 import { BRIDGE_KEEP_MS, type CtxStore } from "./store";
-import { topicReach } from "./topic-scope";
+import { reachHas, topicReach } from "./topic-scope";
 import { CtxReader } from "./view";
 
 /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
@@ -21,7 +21,8 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
   if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
   // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
   const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
-  if (!ev.deleted && rd.topicsOnly && !await rd.msg(ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", MENTION_REASON.topic);
+  // 议题范围只看这条在不在它读得到的议题里 (被过滤是下一行的 missed); 原因写明它现在在哪个议题 (#2075)
+  if (!ev.deleted && rd.reach && !rd.reach.stream && !reachHas(rd.reach, ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", mentionTopicReason(homeTopicOf(core, g)));
   if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || await rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
   if (g.target) {
     const b = store.bridgeOf(g.id, x.seq);
@@ -36,6 +37,11 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
   const cause = store.causeOf(g.id, x.channel);
   return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);
 }
+
+const homeTopicOf = (core: Core, g: CtxGrant): { id: number; title: string } | undefined => {
+  const t = core.chats.topics.get(ctxScopeTopic(g.scope) ?? 0);
+  return t ? { id: t.id, title: t.title } : undefined;
+};
 
 // 同一条 @ 同一个 Agent 的推送排队算, 免得后算完的旧状态盖住新的
 const chains = new Map<string, Promise<void>>();

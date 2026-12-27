@@ -79,8 +79,8 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id] [--file 路径 ...]   不带子命令看完整用法
   hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--readonly]   调度: 把网关 Agent 桥接接进群 / 议题 (默认带工作区, --readonly 明说只读), 之后在那里 @ 它派活 (不用 ask 派活)
-  hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--link url] [--close 结论]   议题: 列, 读, 改卡
-  hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题
+  hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--set-tag 分类|-] [--link url] [--close 结论]   议题: 列, 读, 改卡
+  hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题, 带主分类
   hxaioa ctx pin <seq> | unpin <seq> | pins <群>   群内消息置顶 / 取消 / 列表 (不是群置顶); 谁能置顶由服务端按群角色定
   hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--who 谁] [--link url] [--parent id]   任务看板 (#1062): 读整块板 (默认只列顶层), 写自己那组, 可挂到父项下, 已完成的主人勾选清除
   hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]   CF 计量 (#1106): 行读写, 请求, DO 时长与 "入口 + 语句" 明细, --prev 前一天; 跑一次查一次
@@ -117,7 +117,7 @@ const OPTIONS = {
   channel: { ...STR, short: "c" },
   output: { ...STR, short: "o" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry", "seq", "near", "scope", "perms"].map((k) => [k, STR])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "set-tag", "tag", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "platform", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory", "source", "confirm", "proxy", "profiles", "cursor", "kind", "who", "top", "entry", "seq", "near", "scope", "perms"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace", "readonly", "flat", "pick", "apply", "mention-only", "multi", "force", "prev", "follow", "refresh", "clear", "stale", "run"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   // send / ctx send 可多个; report 取最后一个

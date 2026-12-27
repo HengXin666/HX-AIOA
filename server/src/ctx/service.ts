@@ -22,7 +22,7 @@ import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postIn
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { isReceipt, turnSettled } from "./receipt";
 import { markQuotaOut } from "./quota-out";
-import { topicReach } from "./topic-scope";
+import { followTopic, topicReach } from "./topic-scope";
 import { StreamHub } from "./stream-hub";
 import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
@@ -107,7 +107,7 @@ export class CtxService {
       if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
       // 议题范围 (#844) 先经切点 agent.topic.reach 定读得到哪些议题, 别的照旧同步判
       if (ctxScopeTopic(g.scope) === undefined) this.hear(new CtxReader(this.core(), g), ev, cmd);
-      else void topicReach(this.core(), g).then((r) => this.hear(new CtxReader(this.core(), g, undefined, r), ev, cmd));
+      else void followTopic(this.core(), g, ev).then(async (f) => this.hear(new CtxReader(this.core(), f, undefined, await topicReach(this.core(), f)), ev, cmd)); // 跟回被 @ 的议题 (#2075)
     }
     // 引用一条 @ 它 (或它回复) 的消息算补充 (#778, 切点 agent.mention.supplement), 也转给它
     void routeSupplements(this.core(), ev, ids, (rd) => this.route(rd, ev, true));
