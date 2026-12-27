@@ -26,9 +26,14 @@ val RELEASE_TOPICS: Map<String, List<String>> = mapOf(
 private val IMG_HOST = Regex("""^https://(raw\.githubusercontent\.com/HengXin666/hxoa-assets/|github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/)""")
 private val HREF_OK = Regex("""^(https://|#/)""")
 
-/** 种类取自 PR 标题的提交类型, 标签同 Web RELEASE_KIND_LABEL; 枚举顺序就是版内种类的顺序 (同协议 RELEASE_KIND_ORDER: 新功能, 优化, 修复, 改进)。 */
+/** 大类 (#2076, 同协议 ReleaseClass): 更新 = 新功能, 修改 = 改已有的 (优化 / 修复 / 改进); 页面用文字色分大类, 小标签分种类。 */
+enum class ReleaseClass(val label: String) { Update("更新"), Change("修改") }
+
+/** 种类取自 PR 标题的提交类型, 标签同 Web RELEASE_KIND_LABEL (新增, 优化, 修复, 改进); cls 是它的大类 (同协议 releaseClassOf)。 */
 enum class ReleaseKind(val key: String, val label: String) {
-    Feat("feat", "新功能"), Perf("perf", "优化"), Fix("fix", "修复"), Other("other", "改进");
+    Feat("feat", "新增"), Perf("perf", "优化"), Fix("fix", "修复"), Other("other", "改进");
+
+    val cls: ReleaseClass get() = if (this == Feat) ReleaseClass.Update else ReleaseClass.Change
 
     companion object {
         fun of(key: String): ReleaseKind = entries.firstOrNull { it.key == key } ?: Other
@@ -43,26 +48,31 @@ data class ReleaseItem(val area: String, val text: String, val kind: ReleaseKind
     val openUrl: String? get() = href?.takeIf { it.startsWith("https://") }
 }
 
-data class ReleaseKindRun(val kind: ReleaseKind, val items: List<ReleaseItem>)
-data class ReleaseTopicGroup(val topic: String, val kinds: List<ReleaseKindRun>) { val count: Int get() = kinds.sumOf { it.items.size } }
-data class ReleaseAreaGroup(val area: String, val topics: List<ReleaseTopicGroup>) { val count: Int get() = topics.sumOf { it.count } }
+/** 一层的 更新 / 修改 条数 (同协议 ReleaseTally)。 */
+data class ReleaseTally(val update: Int, val change: Int) {
+    companion object {
+        fun of(items: List<ReleaseItem>): ReleaseTally = ReleaseTally(items.count { it.kind.cls == ReleaseClass.Update }, items.count { it.kind.cls == ReleaseClass.Change })
+    }
+}
+data class ReleaseTopicGroup(val topic: String, val items: List<ReleaseItem>) { val tally: ReleaseTally get() = ReleaseTally.of(items) }
+data class ReleaseAreaGroup(val area: String, val topics: List<ReleaseTopicGroup>) { val tally: ReleaseTally get() = ReleaseTally.of(topics.flatMap { it.items }) }
 
-/** 一版的层次 (#1498, 同协议 releaseGrouped): 功能区 → 子类 (表顺序, 综合 在最后) → 种类 → PR 号从小到大。 */
+/** 一版的树 (#1498 #2076, 同协议 releaseGrouped): 功能区 → 子类 (表顺序, 综合 在最后) → 条目, 先更新后修改, 同大类 PR 号从小到大。 */
 fun releaseGrouped(items: List<ReleaseItem>): List<ReleaseAreaGroup> {
     val areaRank = { a: String -> RELEASE_AREAS.indexOf(a).let { if (it < 0) RELEASE_AREAS.size else it } }
     return items.groupBy { it.area }.toList().sortedBy { (a, _) -> areaRank(a) }.map { (area, xs) ->
         val order = RELEASE_TOPICS[area].orEmpty()
         val topicOf = { x: ReleaseItem -> x.topic?.takeIf { it in order } ?: RELEASE_TOPIC_FALLBACK }
         val topics = xs.groupBy(topicOf).toList().sortedBy { (t, _) -> order.indexOf(t).let { if (it < 0) order.size else it } }.map { (t, ts) ->
-            ReleaseTopicGroup(t, ReleaseKind.entries.mapNotNull { k -> ts.filter { it.kind == k }.sortedBy { it.pr }.takeIf { it.isNotEmpty() }?.let { ReleaseKindRun(k, it) } })
+            ReleaseTopicGroup(t, ts.sortedWith(compareBy({ it.kind.cls.ordinal }, { it.pr })))
         }
         ReleaseAreaGroup(area, topics)
     }
 }
 
-/** 更新页筛选 (#1498, 同 Web ReleaseFilter): 种类, 功能区 (null 为全部), 只看亮点。 */
-data class ReleaseFilter(val kind: ReleaseKind? = null, val area: String? = null, val star: Boolean = false) {
-    fun pass(x: ReleaseItem): Boolean = (kind == null || x.kind == kind) && (area == null || x.area == area) && (!star || x.star)
+/** 更新页筛选 (#1498 #2076, 同 Web ReleaseFilter): 更新 / 修改 (null 为全部), 功能区 (null 为全部), 只看亮点。 */
+data class ReleaseFilter(val cls: ReleaseClass? = null, val area: String? = null, val star: Boolean = false) {
+    fun pass(x: ReleaseItem): Boolean = (cls == null || x.kind.cls == cls) && (area == null || x.area == area) && (!star || x.star)
 }
 
 /** 筛过的版本, 空版本去掉。 */
