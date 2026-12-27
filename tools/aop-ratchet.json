@@ -821,7 +821,13 @@
     "server/src/drive/actions.ts": "plugin.action.run",
     "server/src/drive/plugin.ts": "plugin.action.run",
     "server/src/hosts/plugin.ts": "plugin.action.run",
-    "server/src/mail/actions.ts": "plugin.action.run"
+    "server/src/mail/actions.ts": "plugin.action.run",
+    "protocol/src/v1/aop-points-review.ts": "写死: 评审件三个切点 (review.register.match / review.gate.check / review.transition) 的登记表, 纯数据 (#2025)",
+    "protocol/src/v1/todo-review.ts": "review.gate.check",
+    "protocol/src/v1/todo-review-view.ts": "写死: 评审件队列, 横幅与详情段拼成插件界面的纯函数, 只出通用节点; 借看板的 app.page 挂载, 可被别的插件 views 替换 (#2025)",
+    "server/src/plugins/todo-points.ts": "写死: 评审件三个切点的入参出参类型, 纯类型无行为 (#2025)",
+    "server/src/plugins/todo-review.ts": "review.register.match",
+    "server/src/plugins/todo-review-seed.ts": "写死: 存量四件 (#1736 #1737 #1739 #1780) 一次性种子, 只种进有 UI/UX产研大群 的部署, 写入走 setReview (#2025)"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
