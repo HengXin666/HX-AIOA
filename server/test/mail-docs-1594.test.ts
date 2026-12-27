@@ -116,3 +116,19 @@ test("VPS 不在: 退回内核照旧写 ev (降级写 CF), 列表从 ev 读到",
   const list = (await call(h.t.core, h.routes, ownerWho, "GET", PATH_MAIL)).body as unknown as { messages: Envelope[] };
   assert.deepEqual(list.messages.map((x) => x.id).sort(), [a.id, b.id].sort());
 });
+
+// #1968: 每封新信在 DO 里等的 VPS 往返. 改前 取旧信 + 写信 + 写卡窗口 + 切面重读 = 4 (冷实例再多取一次窗口 = 5); 改后 取 1 + 写 1
+test("每封新信只等 2 次 VPS 往返: 旧信与卡窗口一次取, 整封信与卡窗口一次写, 切面不再重读", async () => {
+  const h = harness();
+  const trips: number[] = [];
+  for (let i = 1; i <= 4; i++) {
+    const before = h.vps.calls.length;
+    await mailIn(h.t.core, news(i), "cf");
+    trips.push(h.vps.calls.length - before);
+  }
+  assert.deepEqual(trips, [2, 2, 2, 2]);
+  await h.svc().flushCard(h.t.core);
+  const card = cardOf(h)!;
+  assert.equal(card.data.mailCard?.n, 4, "卡上封数不丢");
+  assert.equal(h.vps.rows(NS_MAIL).filter((r) => isDoc(r.key)).length, 4);
+});

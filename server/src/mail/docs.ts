@@ -46,6 +46,19 @@ export class MailDocs {
     return isDoc(id) ? ((await this.get([id])).get(id) ?? null) : null;
   }
 
+  /** 收信前一次取齐 (#1968): 同 id 的旧信, 冷实例顺带取聚合卡窗口, 一次往返。 */
+  async peek(id: string, withBatch: boolean): Promise<{ prev: Envelope | null; batch?: CardBatch | null }> {
+    const keys = [...(isDoc(id) ? [id] : []), ...(withBatch ? [BATCH_KEY] : [])];
+    const r = keys.length ? await vpsStore(this.core(), NS_MAIL, { op: "get", keys }) : { records: [] };
+    const of = (k: string) => r.records?.find((x) => x.key === k)?.value;
+    return { prev: (of(id) as Envelope | undefined) ?? null, ...(withBatch ? { batch: (of(BATCH_KEY) as CardBatch | undefined) ?? null } : {}) };
+  }
+
+  /** 整封信与聚合卡窗口一次写 (#1968), 不再分两次往返。 */
+  async putWith(doc: Envelope, b: CardBatch): Promise<void> {
+    await vpsStore(this.core(), NS_MAIL, { op: "put", records: [{ key: doc.id, value: doc }, { key: BATCH_KEY, value: b }] });
+  }
+
   async remove(id: string): Promise<void> {
     await vpsStore(this.core(), NS_MAIL, { op: "delete", seg: id });
   }
