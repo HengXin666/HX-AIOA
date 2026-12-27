@@ -1,0 +1,120 @@
+{
+  "about": "tools/gen-gif-crop.ts 生成, 勿手改",
+  "cases": [
+    {
+      "name": "处置与透明, 缩小",
+      "src": "a.gif",
+      "crop": {
+        "x": 4.4,
+        "y": 2.5,
+        "side": 33.6
+      },
+      "edge": 24,
+      "maxBytes": 1048576,
+      "frames": 6,
+      "out": {
+        "size": 538,
+        "frames": 6,
+        "sha256": "7bb598d68e6c4a5b8393ec2feffd3fca227a2093f9ce0417addda4c87074ffcd"
+      }
+    },
+    {
+      "name": "放大取景 (边长不超过框)",
+      "src": "a.gif",
+      "crop": {
+        "x": -3,
+        "y": 10,
+        "side": 60
+      },
+      "edge": 256,
+      "maxBytes": 1048576,
+      "frames": 6,
+      "out": {
+        "size": 748,
+        "frames": 6,
+        "sha256": "5bd02790b327c88d2ab1227eff93dcfd264d0f1f434efad06f127277c2ab83cf"
+      }
+    },
+    {
+      "name": "超过 256 色走中位切分",
+      "src": "b.gif",
+      "crop": {
+        "x": 10,
+        "y": 0,
+        "side": 60
+      },
+      "edge": 40,
+      "maxBytes": 1048576,
+      "frames": 3,
+      "out": {
+        "size": 6312,
+        "frames": 3,
+        "sha256": "bb898617f7854f0738262285ca443a2a04a1d1f03dbc7dd723b2485348baa56a"
+      }
+    },
+    {
+      "name": "隔行单帧",
+      "src": "c.gif",
+      "crop": {
+        "x": 3,
+        "y": 1,
+        "side": 25
+      },
+      "edge": 16,
+      "maxBytes": 1048576,
+      "frames": 1,
+      "out": {
+        "size": 151,
+        "frames": 1,
+        "sha256": "f0b8f6815c325ca2cbc92a8dc5f29f4850fcffbeec970488260900c40704752a"
+      }
+    },
+    {
+      "name": "降到 128 边长",
+      "src": "e.gif",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "side": 160
+      },
+      "edge": 256,
+      "maxBytes": 16000,
+      "frames": 2,
+      "out": {
+        "size": 13859,
+        "frames": 2,
+        "sha256": "7c7b5c3c3cff3c82199d29a3a3a503a94a4eb408117172b7cbb2053a953fba4f"
+      }
+    },
+    {
+      "name": "隔帧合并延时",
+      "src": "d.gif",
+      "crop": {
+        "x": 20,
+        "y": 0,
+        "side": 150
+      },
+      "edge": 256,
+      "maxBytes": 50000,
+      "frames": 8,
+      "out": {
+        "size": 42852,
+        "frames": 4,
+        "sha256": "f857ee91d125864a084268104da664f370641edb61d1516616a07f58a158e4dc"
+      }
+    },
+    {
+      "name": "放不下报错",
+      "src": "d.gif",
+      "crop": {
+        "x": 20,
+        "y": 0,
+        "side": 150
+      },
+      "edge": 256,
+      "maxBytes": 20000,
+      "frames": 8,
+      "error": "动图压到最小仍有 21KB, 超过 19KB, 换一张短一点的"
+    }
+  ]
+}
