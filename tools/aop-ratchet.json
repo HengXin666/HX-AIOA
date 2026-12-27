@@ -314,6 +314,7 @@
     "client/web/src/ui/kit/avatar-crop.ts": "ui.avatar.crop",
     "client/web/src/ui/kit/gif-crop.worker.ts": "ui.avatar.crop",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifDecode.kt": "ui.avatar.crop",
+    "protocol/src/v1/avatar.ts": "写死: #2123 头像统一的纯函数契约 (holder, AvatarRef 解析, resolveAvatar, 四步迁移 migrateAvatars), 本身不接请求不改数据; 服务端落库 (#2123 P1b) 时由切点 avatar.resolve / avatar.set 的 core 调它, 插件在切点上改",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifEncode.kt": "ui.avatar.crop",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifCrop.kt": "ui.avatar.crop",
     "client/web/src/ui/cloudagent/RawLog.tsx": "ui.cloudagent.convo.raw",

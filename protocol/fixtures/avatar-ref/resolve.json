@@ -1,0 +1,160 @@
+{
+  "about": "头像解析样例 (#2123): resolveAvatar; packs 只写 id, 内置包取协议 BUILTIN_PACKS, 用户包见 userPacks; 两端与服务端读同一份",
+  "cases": [
+    {
+      "name": "自己那行优先",
+      "in": {
+        "own": {
+          "photo": "p1"
+        },
+        "follow": {
+          "seed": "s"
+        },
+        "kind": "agent",
+        "key": "k",
+        "defaults": {
+          "agent": "builtin.anime",
+          "gateway": "builtin.mascot",
+          "sender": null
+        },
+        "packs": [
+          "builtin.anime",
+          "builtin.mascot"
+        ]
+      },
+      "out": {
+        "shown": {
+          "img": "p1"
+        },
+        "from": {
+          "via": "own",
+          "photo": true
+        }
+      },
+      "userPacks": []
+    },
+    {
+      "name": "种子在前 61 张按 fnv32 取 (与迁移前 animeAvatarIndex 同一张)",
+      "in": {
+        "own": {
+          "seed": "seedA",
+          "span": 61
+        },
+        "kind": "agent",
+        "key": "k",
+        "defaults": {
+          "agent": "builtin.anime",
+          "gateway": "builtin.mascot",
+          "sender": null
+        },
+        "packs": [
+          "builtin.anime",
+          "builtin.mascot"
+        ]
+      },
+      "out": {
+        "shown": {
+          "builtin": "anime/27"
+        },
+        "from": {
+          "via": "own",
+          "pack": "builtin.anime",
+          "item": "anime/27"
+        }
+      },
+      "userPacks": []
+    },
+    {
+      "name": "网关账号没设: 看板娘按账号 id",
+      "in": {
+        "kind": "gateway",
+        "key": "acct-hark-01",
+        "defaults": {
+          "agent": "builtin.anime",
+          "gateway": "builtin.mascot",
+          "sender": null
+        },
+        "packs": [
+          "builtin.anime",
+          "builtin.mascot"
+        ]
+      },
+      "out": {
+        "shown": {
+          "builtin": "mascot/12"
+        },
+        "from": {
+          "via": "default",
+          "pack": "builtin.mascot",
+          "item": "mascot/12"
+        }
+      },
+      "userPacks": []
+    },
+    {
+      "name": "系统发送者默认不套包",
+      "in": {
+        "kind": "sender",
+        "key": "sys.gh",
+        "defaults": {
+          "agent": "builtin.anime",
+          "gateway": "builtin.mascot",
+          "sender": null
+        },
+        "packs": [
+          "builtin.anime",
+          "builtin.mascot"
+        ]
+      },
+      "out": {
+        "shown": {},
+        "from": {
+          "via": "default"
+        }
+      },
+      "userPacks": []
+    },
+    {
+      "name": "指向的图被删: 落到默认",
+      "in": {
+        "own": {
+          "pack": "user.cats",
+          "item": "gone"
+        },
+        "kind": "agent",
+        "key": "k2",
+        "defaults": {
+          "agent": "builtin.anime",
+          "gateway": "builtin.mascot",
+          "sender": null
+        },
+        "packs": [
+          "builtin.anime",
+          "builtin.mascot",
+          "user.cats"
+        ]
+      },
+      "out": {
+        "shown": {
+          "builtin": "anime/24"
+        },
+        "from": {
+          "via": "default",
+          "pack": "builtin.anime",
+          "item": "anime/24"
+        }
+      },
+      "userPacks": [
+        {
+          "id": "user.cats",
+          "name": "猫",
+          "source": "user",
+          "for": "any",
+          "items": [
+            "c1"
+          ]
+        }
+      ]
+    }
+  ]
+}
