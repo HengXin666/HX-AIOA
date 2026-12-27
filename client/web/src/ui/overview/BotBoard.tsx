@@ -1,9 +1,14 @@
 import { ChartGantt, WifiOff } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useAttention } from "../../app/hooks";
+import { link } from "../../app/router";
+import { groupOf } from "../../core/chats";
 import { DirectSource, useDirect, useTick } from "../../core/direct-source";
 import { LOCALE } from "../../core/constants";
 import { KitBlock, TONE } from "../kit";
 import { BotChart } from "./BotChart";
+import type { WaitItem } from "./BotWait";
+import { rowOf } from "./items";
 import { byPerson } from "./bot-who";
 
 // Agent 看板 (#1667 由 "Bot 看板" 改名; #1115 P5, 入口 #1146, 对齐原作 #17938; 呈现照 Orca「Bot 工作面板」): 一 Agent 一条紧凑轨道, 相邻时段连成可点的块, 拖动读值, 范围与缩放可调 (BotChart)。
@@ -73,6 +78,44 @@ function note(state: string, rows: number, at: number | undefined, error: string
   return `VPS 离线 · 还没有快照${error ? ` · ${error}` : ""}`;
 }
 
+const IGNORE_KEY = "aioa.botboard.waitIgnored";
+const readIgnored = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(IGNORE_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+/** 等我确认轨 (#2181): 等我确认的任务从建立起算, 需要我的事件从发出起算; 忽略的只在本机藏起来, 不动 "需要我" 卡。 */
+function useWaitLane() {
+  const att = useAttention();
+  const [ignored, setIgnored] = useState(readIgnored);
+  const save = (v: string[]) => {
+    setIgnored(v);
+    localStorage.setItem(IGNORE_KEY, JSON.stringify(v));
+  };
+  const all: WaitItem[] = useMemo(
+    () => [
+      ...att.waiting.map((t) => ({ id: `t:${t.id}`, title: t.prompt?.question || t.title, from: t.created, href: t.channel ? link("chat", t.channel) : link("agent") })),
+      ...att.items.map((it) => {
+        const g = groupOf(it.ev);
+        return { id: `e:${it.ids[0] ?? it.ev.seq}`, title: rowOf(it).title, from: it.ev.ts, href: g ? link("chat", g) : undefined };
+      }),
+    ],
+    [att.waiting, att.items],
+  );
+  const live = new Set(all.map((w) => w.id));
+  const hidden = ignored.filter((id) => live.has(id));
+  return {
+    items: all.filter((w) => !hidden.includes(w.id)),
+    ignored: hidden.length,
+    onIgnore: (id: string) => save([...hidden, id]),
+    onRestore: () => save([]),
+  };
+}
+
 export function BotBoard() {
   const s = useDirect(botSource);
   const tick = useTick();
@@ -80,14 +123,17 @@ export function BotBoard() {
   const now = live ? tick : (s.at ?? tick);
   // 行名换真名, 同一人一行 (#1667)
   const rows = useMemo(() => sortRows(byPerson(s.rows, s.who)), [s.rows, s.who]);
-  const doing = rows.filter((r) => r.state === "working").length;
+  const doing = rows.filter((r) => r.state === "working");
+  // 顶栏汇总 (#2181 照 v1.5.6): 忙着几个, 一共同时跑几路
+  const paths = doing.reduce((n, r) => n + Math.max(1, r.sessions), 0);
+  const wait = useWaitLane();
   return (
     <div className="contents" data-point={POINT_BOT_BOARD}>
       <KitBlock
         title={BOT_BOARD_TITLE}
         icon={<BoardIcon />}
         count={rows.length}
-        hint={live ? (doing ? `≥${doing} 进行中 · 北京时间` : "都歇着 · 北京时间") : undefined}
+        hint={live ? (doing.length ? `忙着 ${doing.length} 个 · 并发 ${paths} 路 · 北京时间` : "都歇着 · 北京时间") : undefined}
       >
         {!live && (
           <p role="status" className="flex items-center gap-1.5 px-2 text-xs text-sem-text-muted">
@@ -97,7 +143,7 @@ export function BotBoard() {
         )}
         {rows.length > 0 && (
           <div className={live ? "" : "opacity-60"}>
-            <BotChart rows={rows} now={now} todayOf={(r) => dur(todayMs(r, now))} />
+            <BotChart rows={rows} now={now} todayOf={(r) => dur(todayMs(r, now))} wait={wait} />
           </div>
         )}
       </KitBlock>
