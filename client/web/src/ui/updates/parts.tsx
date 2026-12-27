@@ -196,11 +196,11 @@ function VersionCard({ node, open, onToggle, expanded, onExpanded }: { node: Nod
       data-version={d.note.version}
       className="min-w-0 scroll-mt-56 gap-0 py-0 transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-sem-text-muted/40 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-w-0 items-center gap-2 rounded-xl px-4 py-3 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring">
+      <Button variant="ghost" aria-expanded={open} onClick={onToggle} className="h-auto min-w-0 justify-start gap-2 rounded-xl px-4 py-3 text-left font-normal whitespace-normal hover:bg-transparent">
         <ChevronRight aria-hidden className={`size-4 shrink-0 text-sem-text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
         <span className="min-w-0 flex-1">{renderLabel(node)}</span>
         {node.trailing}
-      </button>
+      </Button>
       {open && (
         <div className="border-t border-sem-border px-2 pt-1 pb-2">
           <Tree<NodeData> aria-label={`${versionLabel(d.note)} ${TREE_LABEL}`} nodes={node.children ?? []} expanded={expanded} onExpandedChange={onExpanded} selectionMode="none" lines indent={INDENT} renderLabel={renderLabel} rowProps={rowProps} className="min-w-0" />
