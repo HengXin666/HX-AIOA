@@ -30,7 +30,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 | 端点 | 副本怎么答 |
 | --- | --- |
-| `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (触发一到即回), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
+| `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (0 到 55, 不给按 55, #2003; 触发一到即回; 上游连上过又断着时最多等 25 秒回 relay_down, 不随 wait 拉长), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
 | `GET /v1/aioa/ctx/stream?cursor&wait[&room&topic&from&kind&mention&limit]` | 消息环里 cursor 之后的批 `{events, cursor, head}`; 没有就挂起。带过滤 (#21337) 只在 hello 的 `matchCore` 为真时照 `ctxStreamMatches` 答, 过滤掉的也算扫过, 批游标跟上; `agent` 只收窄操作状态, 不影响消息 |
 | `GET /v1/aioa/ctx/board` `topics?room=` `bridges` `messages?room=` | 第一次去 Hub 取 (miss) 存起, 之后命中; `room` 的消息 (流里那个群有新消息), `ctx_relay_dirty` 与 `ctx_op` (bridges) 作废 (带 seq / topic 时只作废装着它的, #1680); 最长存 10 分钟 |
 | `GET /v1/aioa/ctx/me` (群议题 #22727) | 第一次去 Hub 取 (miss) 存起, 之后命中; 命中时 `head` 补成 max(存的, 流游标, 触发游标), 其余字节原样。Hub 写到 ctx/me 取自的表 (令牌行 `ctx_grant`, 直授工作区, 映射, 连接令牌) 时推 `ctx_relay_dirty me`, `scope` 与重连也作废; 最长存 10 分钟。旧 hxoad 没有这个接口回带副本头的 404 `relay_not_found`, CLI 只这一次回落 CF, 不记 miss 不跳过这台 |

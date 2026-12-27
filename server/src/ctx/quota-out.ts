@@ -21,7 +21,7 @@ const IDLE_ROOT = CLOUD_AGENT_ROOT_GROUPS[2];
 const marks = new Map<string, number>();
 const keyOf = (uid: string, gateway: string, agentId: string) => `${uid}\n${gateway}\n${agentId}`;
 
-// 移出待命池提交过的 (#2009): 颁发人 + 网关 + agentId → 到这一刻前不重移; 网关收了提交仍留原组时不再每次重写整份分组
+// 移出待命池提交过的 (#2009): 颁发人 + 网关 + agentId → 到这一刻前不重移; 网关收了不保留或一直报 rev 落后时不再每次重写整份分组
 const recycled = new Map<string, number>();
 
 /** 颁发人近期提交过移出待命池的 (人员池镜像, 读副本据此不回落)。 */
@@ -81,6 +81,10 @@ export const recycleCore =
     const ids = agentIds.filter((id) => !held.has(id));
     const hub = ids.length ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, grant.uid) : undefined;
     if (!hub) return { moved: [] };
+    // 判过就记下 (移没移成都记): 网关收下不保留, 一直报 rev 落后, 或这次在跑不移时, 30 分钟内不再为它查网关重提, 读副本同判不回落
+    for (const [k, until] of recycled) if (until <= now) recycled.delete(k);
+    for (const id of ids) recycled.set(keyOf(grant.uid, gateway, id), now + CTX_RECYCLE_RETRY_MS);
+    agentsTouch();
     const { placePatch } = await import("../cloud-agent/workspace");
     const { newGroupId } = await import("./dispatch");
     const svc = hub.of(grant.uid);
@@ -106,9 +110,6 @@ export const recycleCore =
       }
       return { ...(groups !== c.groups ? { groups } : {}), agents };
     });
-    for (const [k, until] of recycled) if (until <= now) recycled.delete(k);
-    for (const id of moved) recycled.set(keyOf(grant.uid, gateway, id), now + CTX_RECYCLE_RETRY_MS);
-    if (moved.length) agentsTouch();
     return { moved };
   };
 
