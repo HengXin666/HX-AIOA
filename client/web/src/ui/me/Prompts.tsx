@@ -20,13 +20,13 @@ import {
 import { countDiff, diffLines } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { CodeEditor } from "@hx/ui/ui/code-editor";
-import { ArrowLeft, FolderGit2, SquareTerminal, Workflow } from "lucide-react";
+import { ArrowLeft, FolderGit2, Workflow } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { kitToast } from "../kit/feedback";
 import { link, useLoc } from "../../app/router";
 import { promptModels, useModelPreview, usePromptModels } from "../../core/prompt-models";
 import { prompts, usePrompts } from "../../core/prompts";
-import { productBrand } from "../chat/connect/connect-model";
+import { agentKitFace } from "../chat/connect/connect-model";
 import { KitActions, KitAvatar, KitBlock, KitConfirm, KitError, KitFold, KitLoading, KitNotice, KitQuiet, KitRow, KitRowGroup, KitTree, type KitTreeGroup } from "../kit";
 import { errText } from "./parts";
 import { PromptEditor } from "./PromptEditor";
@@ -203,8 +203,7 @@ const ownOf = (st: SpecModelsState, vendor: string) => st.models.find((m) => m.v
 const vendorHref = (vendor: string, ...rest: string[]) => link("me", "prompts", VENDOR_SEG, vendor, ...rest);
 
 function VendorIcon({ vendor }: { vendor: string }) {
-  const brand = productBrand(parseVendor(vendor)!.product);
-  return brand ? <KitAvatar face={{ kind: "agent", brand }} name={vendorName(vendor)} size={18} /> : <SquareTerminal className="size-4" />;
+  return <KitAvatar face={agentKitFace({ product: parseVendor(vendor)!.product }, vendor)} name={vendorName(vendor)} size={18} />;
 }
 
 function Vendors({ st, vendor, step }: { st: SpecModelsState; vendor: string; step: string }) {

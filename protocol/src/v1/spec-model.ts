@@ -1,8 +1,8 @@
 import { API_V1 } from "./constants";
 import { checkPrompt, promptDef, promptSections, PROMPT_DEFS, type PromptDef, type PromptId } from "./prompts";
 import { CONNECT_SPECS, type ConnectRoute } from "./connect-prompt";
-import { AGENT_KIND_CAPS, FEATURED_PRODUCTS, OTHER_PRODUCT, type AgentFamily, type AgentKind, type AgentFeatured } from "./agent-kinds";
-import { CLOUD_PRODUCT_TITLE, CTX_PRODUCT_PROMPT, CTX_PRODUCT_TITLE, type AgentProduct, type CloudProduct, type CtxProduct } from "./ctx";
+import { AGENT_FAMILY_LABEL, AGENT_KIND_CAPS, FEATURED_PRODUCTS, kindOfFamily, OTHER_PRODUCT, productName, type AgentFamily, type AgentKind, type AgentFeatured } from "./agent-kinds";
+import { CTX_PRODUCT_PROMPT, type AgentProduct, type CtxProduct } from "./ctx";
 
 // 提示词特化模型 (#1780, 设计 docs/design/spec-model.md): 模型 = 对一组具名步骤每步选一份实现; 步骤是一份提示词整份, 或分节提示词的一节 (如 connect-parts 的 bot 节)
 // 默认模型全部 core; 内置预设 (只读) 与用户的 B 模型都 extends 一个父模型, 只存改了的步 (diff), 还原一步 = 删掉这步的 diff
@@ -203,7 +203,7 @@ export function parseVendor(key: string): { family: AgentFamily; product: AgentP
 }
 export const vendorName = (key: string): string => {
   const v = parseVendor(key);
-  return (v && (v.family === "cloud" ? CLOUD_PRODUCT_TITLE[v.product as CloudProduct] : CTX_PRODUCT_TITLE[v.product as CtxProduct])) || key;
+  return v ? productName(kindOfFamily(v.family, "user"), v.product) || `其他${AGENT_FAMILY_LABEL[v.family]}` : key;
 };
 /** 页面左栏的厂商: 单独展示的产品, 加上已经绑了模型的。 */
 export function vendorList(featured: AgentFeatured = FEATURED_PRODUCTS, bound: readonly string[] = []): { family: AgentFamily; keys: VendorKey[] }[] {
