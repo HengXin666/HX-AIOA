@@ -12,10 +12,9 @@ import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } from "./rotate";
 import { registerHook, upgradeHook } from "./hook-events";
 import { addGroupPatch, cloudDirectFail, findAgent, mutateWorkspace, normalizeProjects, removeGroupPatch, renameGroupPatch, type CloudAgentProject } from "@hx-aioa/protocol";
-import { takeSeed } from "./ws-seed";
 import { ensureColumns } from "../schema";
 import { HubRuns, type RunRow, type RunsVia } from "./run-hub";
-import { RunStore } from "./run-store";
+import { RunStore } from "./run-store"; import { takeSeed } from "./ws-seed";
 import { agentsTouch } from "../ctx/agents-touch";
 
 const TIMEOUT_ERROR = "TimeoutError"; // AbortSignal.timeout 到点时 fetch 抛的错名
