@@ -117,15 +117,10 @@ export function relayState(store, ask, now = () => Date.now()) {
 }
 
 /** 本档的副本: ctx.json profiles[name].relay; 问直连谁走 CF 一次 (旧服务端 404 就 6 小时不再问)。 */
-export function profileRelay(name, { loadCtx, saveCtx }, ask) {
+export function profileRelay(name, { loadCtx, saveCtxProfile }, ask) {
   const store = {
     load: () => loadCtx().profiles?.[name]?.relay,
-    save: (relay) => {
-      const c = loadCtx();
-      const profiles = { ...(c.profiles ?? {}) };
-      profiles[name] = { ...(profiles[name] ?? {}), relay };
-      saveCtx({ ...c, profiles });
-    },
+    save: (relay) => saveCtxProfile(name, { relay }),
   };
   return relayState(store, ask);
 }

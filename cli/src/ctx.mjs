@@ -1,7 +1,7 @@
 // hxaioa ctx: 外接令牌 (#266), 给外部编程 Agent 查过滤后的聊天上下文, 阻塞等 @, 回帖
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
+import { ctxPath, loadCtx, saveCtxProfile } from "./config.mjs";
 import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { awaitReply } from "./ctx-await.mjs";
 import { subscribe } from "./ctx-sub.mjs";
@@ -174,15 +174,10 @@ export function ctxProfile(v) {
   const cfg = { name, server, key: envKey || p.token || "", cursor: p.cursor, trigger: p.trigger, ...(p.id && (!envKey || envKey === p.token) ? { id: p.id } : {}) };
   // VPS 读副本 (#1409): --no-relay 或 HXAIOA_RELAY=0 全走 CF; 直连谁第一次用到时才问
   if (v["no-relay"] || process.env.HXAIOA_RELAY === "0" || !cfg.server || !cfg.key) return cfg;
-  return { ...cfg, relay: profileRelay(name, { loadCtx, saveCtx }, () => call(cfg, "GET", PATH_CTX_RELAY)) };
+  return { ...cfg, relay: profileRelay(name, { loadCtx, saveCtxProfile }, () => call(cfg, "GET", PATH_CTX_RELAY)) };
 }
 
-function saveProfile(name, patch) {
-  const c = loadCtx();
-  const profiles = { ...(c.profiles ?? {}) };
-  profiles[name] = { ...(profiles[name] ?? {}), ...patch };
-  saveCtx({ ...c, profiles });
-}
+const saveProfile = saveCtxProfile;
 
 function query(params) {
   const q = Object.entries(params).filter(([, x]) => x !== undefined && x !== "");
