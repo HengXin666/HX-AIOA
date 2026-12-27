@@ -6,7 +6,7 @@ import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { ERR_CTX_DELIVER, ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, ERR_CTX_SCOPE, ERR_RECONFIGURE_ISSUER, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
-import { say, type PromptBook } from "../prompts/book";
+import { agentBook, say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
 import { issuerSeesScope, readGuardCore } from "./access";
 import { reviewArchive } from "../workflow/points";
@@ -486,10 +486,10 @@ export function workspacesText(book: PromptBook, list: readonly WsContext[]): st
 }
 
 /** 派活会话初始化提示里的工作区一段 (#700): 补发授权颁发后才加的绑定, 只有这次新建的带登录; 外接令牌明文不在手上, 旧的解不出也不带。 */
-export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, { ...x, mint: true })).list);
+export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(agentBook(core.prompts, x.grant), (await workspaceContext(core, { ...x, mint: true })).list);
 
 /** 某个 Agent 或群看到的工作区一段, 不带令牌。 */
-export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
+export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(x.grant ? agentBook(core.prompts, x.grant) : core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
 
 /** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
 export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => aop.run(core, RETRY, x, inner);

@@ -30,7 +30,10 @@ const bodyOf = (p: PromptStore, g: { kind: "local" | "cloud-user"; product: stri
 
 test("厂商收哪些步: 云 Agent 是网页指引一套, 本地专用写法只嵌任务段, 通用的带全部片段", () => {
   assert.ok(vendorSteps(HARK).includes("cloud-user") && vendorSteps(HARK).includes(BOT));
-  assert.deepEqual(vendorSteps(CODEX), ["ctx-connect-codex", "connect-parts#task", "agent-kb-guide"]);
+  assert.deepEqual(vendorSteps(CODEX), ["ctx-connect-codex", "connect-parts#task", "agent-kb-guide", "agent-workspaces", "agent-workspace-line"]);
+  // 只列这个厂商真会收到的: Hark 适配器不给「与 Hark 交流的指南」(#1167), 别的云 Agent 给
+  assert.ok(!vendorSteps(HARK).includes("agent-hark-guide"));
+  assert.ok(vendorSteps(vendorKey("cloud", "grok")).includes("agent-hark-guide"));
   assert.ok(vendorSteps(vendorKey("local", "opencode")).includes("ctx-grant"));
   assert.deepEqual(vendorSteps("bad"), []);
 });
