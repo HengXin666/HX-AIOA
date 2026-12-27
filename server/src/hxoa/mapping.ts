@@ -7,6 +7,7 @@ type Body = { body: string };
 // 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解; 一条授权每个绑定一行, ws 空是 #700 前迁来的 (映射的第一个绑定)
 export type HxoaLogin = { base: string; sealed: string };
 export type LinkRow = AgentLink & HxoaLogin & { ws: string; owner: string };
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0); // 同 SQLite 默认 BINARY 排序
 const LINK_COLS = "grant, conn, tok, ws, base, sealed, u AS owner";
 
 /**
@@ -149,8 +150,13 @@ export class MappingStore {
     return pairs;
   }
 
+  // 按接入 / 封存 / 全部列关联 (#1955): 从整份关联里挑 (冷唤醒读 link_all 1 行), 不再每次按条件读关联表; 顺序同原来走的索引
   links(conn: string): AgentLink[] {
-    return this.sql.exec<AgentLink>(`SELECT grant, conn, tok FROM ${HT.links} WHERE conn = ?`, conn).toArray().map((r) => ({ ...r }));
+    return this.flat().filter((r) => r.conn === conn).sort((a, b) => cmp(a.tok, b.tok) || cmp(a.grant, b.grant)).map(({ grant, conn, tok }) => ({ grant, conn, tok }));
+  }
+
+  private flat(): LinkRow[] {
+    return [...this.grouped().values()].flat();
   }
 
   /** 这条授权的全部连接令牌 (每个绑定一把) 与它们所在接入的主人 (删令牌要用他的管理令牌)。 */
@@ -298,11 +304,17 @@ export class MappingStore {
 
   /** 封存过的关联 (清单或网页指引能解出明文的那些, #1327 唤醒扫已暴露令牌用)。 */
   sealedLinks(): LinkRow[] {
-    return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE sealed <> ''`).toArray().map((r) => ({ ...r }));
+    const m = this.saved(); // 唤醒时调: 整份没算过不在这里重算 (init 不写), 照旧按条件读
+    if (!m) return this.sql.exec<LinkRow>(`SELECT ${LINK_COLS} FROM ${HT.links} WHERE sealed <> ''`).toArray().map((r) => ({ ...r }));
+    return [...m.values()].flat().filter((r) => r.sealed !== "").map((r) => ({ ...r }));
   }
 
   allLinks(): { conn: string; tok: string; u: string }[] {
-    return this.sql.exec<{ conn: string; tok: string; u: string }>(`SELECT DISTINCT conn, tok, u FROM ${HT.links}`).toArray();
+    const m = this.saved(); // init 补标调: 同上, 整份没算过照旧整表 DISTINCT, 不写
+    if (!m) return this.sql.exec<{ conn: string; tok: string; u: string }>(`SELECT DISTINCT conn, tok, u FROM ${HT.links}`).toArray();
+    const seen = new Map<string, { conn: string; tok: string; u: string }>();
+    for (const r of [...m.values()].flat()) seen.set(JSON.stringify([r.conn, r.tok, r.owner]), { conn: r.conn, tok: r.tok, u: r.owner });
+    return [...seen.values()];
   }
 
   /** 这个账号的管理令牌发出去还没收回的连接令牌: 经映射颁发的与离线时没删成的。 */
