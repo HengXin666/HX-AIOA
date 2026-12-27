@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // 懒更新探针: 平时只低频记本地历史, 服务端下发 demand 后才实时推送。
 // 环境变量: AIOA_SERVER (如 https://example.com), AIOA_TOKEN, AIOA_SUBJECT (默认主机名)
-// 告警阈值: AIOA_ALERT_CPU / AIOA_ALERT_MEM (百分比, 默认 90), AIOA_ALERT_TEMP (摄氏度, 默认 85), 设为 0 关闭
+// 告警阈值 (probe-alert.mjs): AIOA_ALERT_CPU / AIOA_ALERT_MEM (百分比, 默认 90), AIOA_ALERT_TEMP (摄氏度, 默认 85),
+//   AIOA_ALERT_LOAD (每核 1 分钟负载, 默认 2), AIOA_ALERT_SWAP (%, 默认 80), AIOA_ALERT_PSI (内存压力 some avg60 %, 默认 20), 设为 0 关闭;
+//   连续 AIOA_ALERT_SUSTAIN 分钟 (默认 3) 才发, 同一项 AIOA_ALERT_COOLDOWN_MIN 分钟 (默认 30) 内不重复, 同一分钟的几项合并一条
+// 告警进群 @ 调度方: AIOA_ALERT_CTX_TOKEN (hxc_ 外接令牌, 要 send 权限) + AIOA_ALERT_ROOM (群), AIOA_ALERT_MENTION (账号 id 或 ctx_ 令牌 id, 逗号分隔),
+//   可选 AIOA_ALERT_TOPIC (议题), AIOA_ALERT_CTX_SERVER (默认 AIOA_SERVER); 没配就只发到主人的探针会话
 // 主机卡片: AIOA_SNAPSHOT_MIN 分钟看一次快照 (默认 10, 没变不发, #2095), AIOA_IP 覆盖显示的 IP
 // 终端: AIOA_SHELL=1 才开启 (还要 key 带 probe:shell 权限, App 端每次输入密码), 需要 python3
 // Agent GUI: AIOA_AGENT=1 才加载 probe-agent.mjs (还要 key 带 probe:agent), 直连监听 AIOA_AGENT_LISTEN
@@ -13,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { dropSocket, watchLink } from "./probe-link.mjs";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 20;
+const PROBE_VERSION = 21;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPDATER = "probe-update.mjs";
 // 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)
@@ -47,7 +51,6 @@ const OS_RELEASE = "/etc/os-release";
 const ROOT = "/";
 const KB = 1024;
 const SNAPSHOT_MS = envNumber("AIOA_SNAPSHOT_MIN", 10) * 60_000;
-const ALERT_SUSTAIN = 3;
 const SEND_PATH = "/api/send";
 // 带上自定义 UA, 避免被 CF 的机器人防护拦下
 const AGENT_UA = "hx-aioa-agent/1";
@@ -59,6 +62,7 @@ if (process.env.AIOA_SELFTEST === "1") {
   if (SHELL_ON) await import("./probe-term.mjs");
   if (AGENT_ON) await import("./probe-agent.mjs");
   await import("./probe-state.mjs");
+  await import("./probe-alert.mjs");
   process.exit(0);
 }
 
@@ -84,12 +88,6 @@ function bootGuard() {
 const justUpdated = bootGuard();
 // 新版一直连不上也算失败: 退出让守护进程重试, 次数到了就回退
 const bootWatch = justUpdated ? setTimeout(() => (console.error("新版启动后一直没连上服务端"), process.exit(1)), BOOT_CONNECT_MS) : undefined;
-const ALERTS = [
-  { key: "cpu", name: "CPU", unit: "%", limit: envNumber("AIOA_ALERT_CPU", 90) },
-  { key: "mem", name: "内存", unit: "%", limit: envNumber("AIOA_ALERT_MEM", 90) },
-  { key: "temp", name: "温度", unit: "°C", limit: envNumber("AIOA_ALERT_TEMP", 85) },
-];
-
 function envNumber(name, fallback) {
   const v = Number(process.env[name]);
   return Number.isFinite(v) && process.env[name] !== "" && process.env[name] !== undefined ? v : fallback;
@@ -316,24 +314,17 @@ function remember(point) {
   if (history.length > HISTORY_POINTS) history.shift();
 }
 
-// 告警在本地判断: 连续 ALERT_SUSTAIN 个低频采样超限才发, 恢复后再发一条, 中间不重复
-const breach = new Map();
-const firing = new Set();
+// 告警在本地判断 (probe-alert.mjs): 连续几分钟超限才发, 冷却内不重复, 同一分钟的合并一条; 配了群就同时进群 @ 调度方
+let alerter = null;
+let alertGroup = null;
 
 function checkAlerts(point) {
-  for (const a of ALERTS) {
-    const v = point.values[a.key];
-    if (!a.limit || v === undefined) continue;
-    const n = v > a.limit ? (breach.get(a.key) ?? 0) + 1 : 0;
-    breach.set(a.key, n);
-    if (n >= ALERT_SUSTAIN && !firing.has(a.key)) {
-      firing.add(a.key);
-      notify(`${a.name} 连续 ${ALERT_SUSTAIN} 分钟高于 ${a.limit}${a.unit} (当前 ${v}${a.unit})`);
-    } else if (n === 0 && firing.has(a.key)) {
-      firing.delete(a.key);
-      notify(`${a.name} 已恢复 (当前 ${v}${a.unit})`);
-    }
-  }
+  if (!alerter) return;
+  const out = alerter.check({ ...point.values, ...alerts.alertValues(point.values.load) });
+  const text = alerts.alertText(subject, out, alerter.sustain);
+  if (!text) return;
+  notify(text);
+  if (alertGroup) alerts.pushGroup(alertGroup, text, { ua: AGENT_UA });
 }
 
 async function notify(text) {
@@ -481,6 +472,13 @@ if (term) console.log("终端已开启 (AIOA_SHELL=1)");
 const agent = AGENT_ON ? await optional("Agent GUI", async () => (await import("./probe-agent.mjs")).createAgent({ send, subject, hub: { server, token, ua: AGENT_UA } })) : null;
 // Agent 子进程是独立进程组, 探针退出时一并结束
 if (agent) for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => (agent.close(), process.exit(0)));
+// 告警模块缺了 (旧版远程更新没带上) 只是不告警
+const alerts = await optional("告警", () => import("./probe-alert.mjs"));
+if (alerts) {
+  alerter = new alerts.Alerter({ rules: alerts.alertRules(), ...alerts.alertOptions() });
+  alertGroup = alerts.groupTarget();
+  if (alertGroup) console.log(`告警进群: ${alertGroup.room}${alertGroup.topic ? ` 议题 #${alertGroup.topic}` : ""} @ ${alertGroup.mentions.join(" ") || "无"}`);
+}
 // 接上重启前的历史: 在线率, 心跳条, 指标走势不因远程更新或重启清零; 模块缺了只是不接
 const keep = await optional("历史数据", () => import("./probe-state.mjs"));
 if (keep) {

@@ -11,7 +11,9 @@ CPU, 内存这类指标只在有人看时才需要实时, 所以采用懒更新,
 5. Hub 只转发给在看这个主体的连接, 内存里缓存最后一个点, 新开始看时先给它。
 
 空闲时探针那条连接只有 ping/pong (自动应答, 不唤醒 DO), 不消耗额度; 全程不写 SQLite。
-告警在探针本地判断: 每分钟采样, 连续 3 次超限发一条消息 (`src` 为 `probe-<主体>`), 恢复后再发一条, 中间不重复。消息走 `/api/send`, 手机不在线时会走兜底推送; 安卓总览页 "需要我" 显示近 24 小时的告警。
+告警在探针本地判断 (`tools/probe-alert.mjs`, #2128): 每分钟采样, 看 CPU, 内存, 温度, 每核负载, swap, 内存压力 (PSI some avg60); 连续 3 次超限发一条消息 (`src` 为 `probe-<主体>`), 同一分钟触发的几项合并成一条, 恢复后再发一条; 同一项发过后 30 分钟内再超限不重复发 (冷却)。消息走 `/api/send`, 手机不在线时会走兜底推送; 安卓总览页 "需要我" 显示近 24 小时的告警。
+
+告警进群 @ 调度方 (议题 #29480 方案 C, 服务端零改动): 探针配了外接令牌 `AIOA_ALERT_CTX_TOKEN` (hxc_, 要 send 权限) 与群 `AIOA_ALERT_ROOM` 时, 同一条告警再经 `/api/ctx/send` 发进群, `mentions` 取 `AIOA_ALERT_MENTION` (账号 id 或 ctx_ 令牌 id, 逗号分隔), 可选 `AIOA_ALERT_TOPIC` 发进议题, `AIOA_ALERT_CTX_SERVER` 默认同 `AIOA_SERVER`。每条带新的 `cid`, 发不出去只记日志。
 
 ## 帧
 
@@ -42,7 +44,7 @@ AIOA_SERVER=https://你的域名 AIOA_TOKEN=... AIOA_SUBJECT=nas-01 node tools/p
 
 需要 Node 22 以上。目前采集 cpu, mem, disk, load, rx / tx (KB/s), temp (有温度传感器时), 均为标准字段名 (`protocol/src/v1/metric-fields.ts`); Beszel, Netdata, Prometheus 的数据进入服务端时也换成同一套名字, 工作台组件不关心来源。
 
-告警阈值: `AIOA_ALERT_CPU`, `AIOA_ALERT_MEM` (百分比, 默认 90), `AIOA_ALERT_TEMP` (摄氏度, 默认 85), 设为 0 关闭。
+告警阈值: `AIOA_ALERT_CPU`, `AIOA_ALERT_MEM` (百分比, 默认 90), `AIOA_ALERT_TEMP` (摄氏度, 默认 85), `AIOA_ALERT_LOAD` (每核 1 分钟负载, 默认 2), `AIOA_ALERT_SWAP` (%, 默认 80), `AIOA_ALERT_PSI` (%, 默认 20), 设为 0 关闭; `AIOA_ALERT_SUSTAIN` 连续几分钟才发 (默认 3), `AIOA_ALERT_COOLDOWN_MIN` 冷却分钟 (默认 30)。
 
 ## 本地联调
 
