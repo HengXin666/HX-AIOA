@@ -14,28 +14,33 @@ const rep = (day: string): CfSqlReport => ({ day, since: 1, at: 2, wakes: 1, ent
 test("ctx cf 对账 (#1906): Watcher 计量, 账单对象与各子号 Hub 计量并行取, 主 Hub 不再逐段等", async () => {
   const day = new Date().toISOString().slice(0, 10);
   const id = (name: string) => ({ toString: () => name, name }) as unknown as DurableObjectId;
-  const stub = { meterReport: async () => (await sleep(DELAY), rep(day)) };
-  const ns = { idFromName: id, get: () => stub };
+  // 按并发判 (不按墙钟): 记每段同时在等的个数, 逐段等时永远是 1, CI 慢也不误红
+  let fetching = 0, watching = 0, subsIn = 0, subsPeak = 0, overlapWatch = false;
+  const watchStub = { meterReport: async () => { watching++; if (fetching) overlapWatch = true; await sleep(DELAY); watching--; return rep(day); } };
+  const hubStub = { meterReport: async () => { subsPeak = Math.max(subsPeak, ++subsIn); await sleep(DELAY); subsIn--; return rep(day); } };
+  const ns = { idFromName: id, get: () => hubStub };
+  const wns = { idFromName: id, get: () => watchStub };
   const users = [{ id: "u1", name: "甲", role: "member" }, { id: "u2", name: "乙", role: "member" }];
   const groups = [HUB_NAME, USER_HUB_PREFIX + "u1", USER_HUB_PREFIX + "u2"].map((o) => ({ sum: { duration: 1, rowsRead: 5, rowsWritten: 5 }, dimensions: { namespaceId: "ns", objectId: o, datetimeFifteenMinutes: new Date().toISOString() } }));
   const real = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = (async (url: string) => {
     calls++;
+    fetching++;
+    if (watching) overlapWatch = true;
     await sleep(DELAY);
+    fetching--;
     if (String(url).includes("graphql")) return new Response(JSON.stringify({ data: { viewer: { accounts: [{ durableObjectsPeriodicGroups: groups }] } } }));
     return new Response(JSON.stringify({ success: true, result: [] }));
   }) as typeof fetch;
   try {
-    const core = { env: { HUB: ns, HXOA_WATCH: ns, CF_API_TOKEN: "t", CF_ACCOUNT_ID: `a-${Date.now()}` }, users: { list: () => users } } as unknown as Core;
-    const t0 = Date.now();
+    const core = { env: { HUB: ns, HXOA_WATCH: wns, CF_API_TOKEN: "t", CF_ACCOUNT_ID: `a-${Date.now()}` }, users: { list: () => users } } as unknown as Core;
     const out = await meterAll(core, rep(day), false, Date.now());
-    const took = Date.now() - t0;
     assert.ok(calls >= 1, "查了账单");
     assert.equal(out.coverError, undefined);
     assert.deepEqual(out.sql.parts?.map((p) => p.name).sort(), ["HxoaWatcher", "主 Hub", "子号 Hub 乙", "子号 Hub 甲"].sort());
-    // 逐段等是 Watcher + 账单 + 两个子号 = 4 × DELAY; 并行后约 2 × DELAY
-    assert.ok(took < DELAY * 3, `并行取, 用了 ${took} ms`);
+    assert.ok(overlapWatch, "Watcher 计量与查账单同时在等");
+    assert.equal(subsPeak, 2, "两个子号 Hub 的计量同时在等");
   } finally {
     globalThis.fetch = real;
   }
