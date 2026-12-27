@@ -79,9 +79,10 @@ export function normalizeNewProject(raw: unknown, title?: string): CloudAgentPro
 }
 
 /** 改分组 / Agent: 取快照叠改动并校验, 带基线 rev 提交; 落后重读重放一次 (#975); 本次新建或改动的分组保留 (#1098), 返回叠好的快照。 */
-export function mutateWorkspace(call: CloudDirectCall, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
+// seed (#2040): 刚读过的快照当第一次提交的基线 (调用方保证只给一次), 带 rev 提交, 落后重读重放时 seed 已空照旧读
+export function mutateWorkspace(call: CloudDirectCall, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch, seed?: () => CloudAgentWorkspace | undefined): Promise<CloudAgentWorkspace> {
   return retryStale(async () => {
-    const current = normalizeWorkspace(await call("GET", "/workspace"));
+    const current = seed?.() ?? normalizeWorkspace(await call("GET", "/workspace"));
     const next = applyPatch(current, build(current));
     const before = new Map(current.groups.map((g) => [g.id, g]));
     const keep = next.groups

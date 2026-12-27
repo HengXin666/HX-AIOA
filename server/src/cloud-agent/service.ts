@@ -14,7 +14,7 @@ import { registerHook, upgradeHook } from "./hook-events";
 import { addGroupPatch, cloudDirectFail, findAgent, mutateWorkspace, normalizeProjects, removeGroupPatch, renameGroupPatch, type CloudAgentProject } from "@hx-aioa/protocol";
 import { ensureColumns } from "../schema";
 import { HubRuns, type RunRow, type RunsVia } from "./run-hub";
-import { RunStore } from "./run-store";
+import { RunStore } from "./run-store"; import { takeSeed } from "./ws-seed";
 import { agentsTouch } from "../ctx/agents-touch";
 
 const TIMEOUT_ERROR = "TimeoutError"; // AbortSignal.timeout 到点时 fetch 抛的错名
@@ -367,7 +367,7 @@ export class CloudAgentService {
 
   /** 改分组 / Agent: 改法在协议 mutateWorkspace (客户端直连同用, #1737)。 */
   private mutate(id: string, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
-    return mutateWorkspace((m, p, b) => this.call(id, m, p, b), build);
+    return mutateWorkspace((m, p, b) => this.call(id, m, p, b), build, () => takeSeed(this, id));
   }
 
   updateWorkspace(id: string, patch: CloudAgentGroupPatch | ((current: CloudAgentWorkspace) => CloudAgentGroupPatch)): Promise<CloudAgentWorkspace> {
