@@ -234,10 +234,16 @@ export class ProjectStore extends PlaceStore {
   }
 
   /** 发言即加入: 群在我看得到的项目里而我还不是项目成员时, 先插成普通成员; 返回是否加入。 */
-  joinOnSend(channel: string, uid: string, now = Date.now()): boolean {
+  /** 发言会不会把他加进项目 (#1977): 只读, 已是成员 (几乎每条发言) 返回 null。 */
+  joinsOnSend(channel: string, uid: string): string | null {
     const project = this.projectOf(channel);
-    if (!project || project === DM_PROJECT_ID || this.projectRole(project, uid)) return false;
-    if (!this.canSee(uid, project)) return false;
+    if (!project || project === DM_PROJECT_ID || this.projectRole(project, uid)) return null;
+    return this.canSee(uid, project) ? project : null;
+  }
+
+  joinOnSend(channel: string, uid: string, now = Date.now()): boolean {
+    const project = this.joinsOnSend(channel, uid);
+    if (!project) return false;
     this.joinProject(project, uid, ROLE_MEMBER, now);
     return true;
   }
